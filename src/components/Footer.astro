@@ -1,0 +1,18 @@
+---
+import { localePath, type Locale } from "../lib/i18n";
+import { linkText } from "../styles/classes";
+
+type Props = { locale: Locale };
+
+const { locale } = Astro.props;
+---
+
+<footer class="flex flex-col gap-3 border-t border-border-strong py-6 text-sm text-muted md:flex-row md:items-center md:justify-between">
+  <p>© 2026 {locale === "vi" ? "Nguyễn Quang Vinh" : "Nguyen Quang Vinh"}</p>
+  <p class="flex flex-wrap items-center gap-x-4 gap-y-1">
+    <a class={linkText} href={localePath(locale, "/rss.xml")}>RSS</a>
+    <a class={linkText} href="mailto:contact@vinhnq.com">Email</a>
+    <a class={linkText} href="https://github.com/Nqvinh7603">GitHub</a>
+    <a class={linkText} href="https://linkedin.com/in/nqvinh76">LinkedIn</a>
+  </p>
+</footer>

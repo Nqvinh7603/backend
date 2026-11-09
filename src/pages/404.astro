@@ -1,0 +1,15 @@
+---
+import Layout from "../layouts/Layout.astro";
+import { getStrings } from "../lib/i18n";
+import { linkText, pageTitle } from "../styles/classes";
+
+const strings = getStrings("vi");
+---
+
+<Layout locale="vi" path="/404/" title="404" hasTranslation={false}>
+  <section class="min-h-[60svh] pt-16 pb-16 sm:pt-24">
+    <h1 class={pageTitle}>404</h1>
+    <p class="mt-4 text-lg text-muted">{strings.notFound}</p>
+    <a class={`${linkText} mt-6`} href="/">{strings.back}</a>
+  </section>
+</Layout>

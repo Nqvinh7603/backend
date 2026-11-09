@@ -1,0 +1,18 @@
+---
+// Dải chữ rỗng cỡ lớn chạy ngang. Rê vào thì chữ đặc lại.
+const topics = ["System Design", "Java", "Spring Boot", "Distributed Systems", "Kafka", "PostgreSQL", "Redis", "Cloud"];
+const renderItems = [...topics, ...topics];
+---
+
+<div class="marquee marquee-outline overflow-hidden py-3 [mask-image:linear-gradient(90deg,transparent,black_8%,black_92%,transparent)]" aria-hidden="true">
+  <div class="marquee-track flex items-center gap-10">
+    {
+      renderItems.map((item) => (
+        <>
+          <span class="text-5xl font-semibold tracking-tight whitespace-nowrap sm:text-7xl">{item}</span>
+          <span class="size-3 rotate-45 border border-muted"></span>
+        </>
+      ))
+    }
+  </div>
+</div>

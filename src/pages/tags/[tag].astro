@@ -1,0 +1,9 @@
+---
+import type { GetStaticPaths } from "astro";
+import { getTagPaths } from "../../lib/posts";
+import TopicDetail from "../../views/TopicDetail.astro";
+
+export const getStaticPaths = (() => getTagPaths("vi")) satisfies GetStaticPaths;
+---
+
+<TopicDetail {...Astro.props} />

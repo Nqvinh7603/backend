@@ -1,0 +1,52 @@
+---
+import Marquee from "../components/Marquee.astro";
+import PostList from "../components/PostList.astro";
+import Title from "../components/Title.astro";
+import Layout from "../layouts/Layout.astro";
+import { getStrings, localePath, otherLocale, type Locale } from "../lib/i18n";
+import { getPosts, getTags } from "../lib/posts";
+import { eyebrow, sectionLabel, tagChip } from "../styles/classes";
+
+type Props = { locale: Locale };
+
+const { locale } = Astro.props;
+const strings = getStrings(locale);
+const posts = await getPosts(locale);
+const tags = getTags(posts);
+const hasTranslation = (await getPosts(otherLocale(locale))).length > 0;
+---
+
+<Layout locale={locale} path="/" hasTranslation={hasTranslation}>
+  <section class="relative pt-14 pb-10 sm:pt-24 sm:pb-14">
+    <div class="hero-glow" aria-hidden="true"></div>
+    <p class={eyebrow} data-enter>{strings.eyebrow}</p>
+    <Title text={strings.heroTitle} class="mt-5 max-w-5xl text-5xl leading-[1.08] font-semibold tracking-[-0.035em] text-foreground sm:text-8xl sm:leading-[1.04]" />
+    <p class="mt-7 max-w-2xl text-lg leading-relaxed text-muted sm:text-xl" data-enter style="--d: 450ms">{strings.heroBody}</p>
+  </section>
+
+  <Marquee />
+
+  <section class="grid gap-12 py-14 sm:py-20 lg:grid-cols-[minmax(0,1fr)_17rem] lg:gap-20">
+    <div>
+      <h2 class={sectionLabel}>{strings.latest}<span class="h-px flex-1 bg-border-strong"></span>{strings.postsCount(posts.length)}</h2>
+      <div class="mt-3"><PostList locale={locale} posts={posts} /></div>
+    </div>
+    {
+      tags.length > 0 && (
+        <aside class="lg:sticky lg:top-24 lg:self-start">
+          <h2 class={sectionLabel}>{strings.topics}</h2>
+          <ul class="mt-5 flex flex-wrap gap-2">
+            {tags.map(({ tag, count }) => (
+              <li>
+                <a class={tagChip} href={localePath(locale, `/tags/${tag}/`)}>
+                  #{tag}
+                  <span class="text-muted tabular-nums">{count}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </aside>
+      )
+    }
+  </section>
+</Layout>

@@ -1,0 +1,69 @@
+---
+import { render } from "astro:content";
+import Icon from "../components/Icon.astro";
+import Layout from "../layouts/Layout.astro";
+import { formatDate, getStrings, localePath, otherLocale, type Locale } from "../lib/i18n";
+import { getPosts, readingMinutes, slugOf, type Post } from "../lib/posts";
+import { linkText, pageTitle, tagChip } from "../styles/classes";
+
+type Props = { locale: Locale; post: Post; newer?: Post; older?: Post };
+
+const { locale, post, newer, older } = Astro.props;
+const strings = getStrings(locale);
+const slug = slugOf(post);
+const { Content, headings } = await render(post);
+const outline = headings.filter((heading) => heading.depth === 2 || heading.depth === 3);
+const hasTranslation = (await getPosts(otherLocale(locale))).some((other) => slugOf(other) === slug);
+const neighbors = [
+  { post: newer, label: strings.newer },
+  { post: older, label: strings.older },
+].filter((neighbor): neighbor is { post: Post; label: string } => neighbor.post !== undefined);
+---
+
+<Layout locale={locale} path={`/posts/${slug}/`} title={post.data.title} description={post.data.description} hasTranslation={hasTranslation}>
+  <article class="pt-10 pb-16 sm:pt-16">
+    <header class="max-w-4xl">
+      <a class={`${linkText} text-sm text-muted`} href={localePath(locale, "/")} data-enter><Icon name="arrowLeft" />{strings.back}</a>
+      <h1 class={`${pageTitle} mt-6`} data-enter style="--d: 80ms">{post.data.title}</h1>
+      <p class="mt-5 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted tabular-nums" data-enter style="--d: 160ms">
+        <time datetime={post.data.date.toISOString().slice(0, 10)}>{formatDate(post.data.date, locale)}</time>
+        <span>{strings.minutes(readingMinutes(post))}</span>
+        {post.data.updated && <span>{strings.updated} {formatDate(post.data.updated, locale)}</span>}
+      </p>
+      {
+        post.data.tags.length > 0 && (
+          <ul class="mt-5 flex flex-wrap gap-2" data-enter style="--d: 240ms">
+            {post.data.tags.map((tag) => (
+              <li><a class={tagChip} href={localePath(locale, `/tags/${tag}/`)}>#{tag}</a></li>
+            ))}
+          </ul>
+        )
+      }
+    </header>
+
+    <div class="mt-12 grid gap-16 xl:grid-cols-[minmax(0,46rem)_15rem] xl:justify-between">
+      <div class="prose min-w-0 max-w-[46rem]" data-enter style="--d: 320ms"><Content /></div>
+      {
+        outline.length > 1 && (
+          <nav class="hidden xl:sticky xl:top-24 xl:block xl:max-h-[calc(100svh-8rem)] xl:self-start xl:overflow-y-auto" aria-label={strings.outline} data-outline>
+            <p class="mb-3 text-sm font-medium text-foreground">{strings.outline}</p>
+            {outline.map((heading) => <a href={`#${heading.slug}`} data-depth={heading.depth}>{heading.text}</a>)}
+          </nav>
+        )
+      }
+    </div>
+
+    {
+      neighbors.length > 0 && (
+        <nav class="mt-16 grid max-w-[46rem] gap-3 sm:grid-cols-2" aria-label={`${strings.newer} / ${strings.older}`}>
+          {neighbors.map(({ post: neighbor, label }) => (
+            <a class="rounded-2xl border border-border-strong p-5 transition-colors hover:border-primary" href={localePath(locale, `/posts/${slugOf(neighbor)}/`)}>
+              <span class="text-sm text-muted">{label}</span>
+              <span class="mt-1 block text-base leading-snug font-medium text-foreground">{neighbor.data.title}</span>
+            </a>
+          ))}
+        </nav>
+      )
+    }
+  </article>
+</Layout>

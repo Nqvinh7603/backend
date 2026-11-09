@@ -1,0 +1,32 @@
+---
+import Layout from "../layouts/Layout.astro";
+import { getStrings, localePath, otherLocale, type Locale } from "../lib/i18n";
+import { getPosts, getTags } from "../lib/posts";
+import { pageTitle, tagChip } from "../styles/classes";
+
+type Props = { locale: Locale };
+
+const { locale } = Astro.props;
+const strings = getStrings(locale);
+const tags = getTags(await getPosts(locale));
+const hasTranslation = (await getPosts(otherLocale(locale))).length > 0;
+---
+
+<Layout locale={locale} path="/tags/" title={strings.allTopics} hasTranslation={hasTranslation}>
+  <section class="min-h-[60svh] pt-10 pb-16 sm:pt-16">
+    <h1 class={pageTitle} data-enter>{strings.allTopics}</h1>
+    {tags.length === 0 && <p class="mt-8 text-base text-muted">{strings.empty}</p>}
+    <ul class="mt-10 flex flex-wrap gap-2" data-enter style="--d: 120ms">
+      {
+        tags.map(({ tag, count }) => (
+          <li>
+            <a class={tagChip} href={localePath(locale, `/tags/${tag}/`)}>
+              #{tag}
+              <span class="text-muted tabular-nums">{count}</span>
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+  </section>
+</Layout>

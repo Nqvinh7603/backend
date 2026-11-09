@@ -1,0 +1,9 @@
+---
+import type { GetStaticPaths } from "astro";
+import { getPostPaths } from "../../lib/posts";
+import PostDetail from "../../views/PostDetail.astro";
+
+export const getStaticPaths = (() => getPostPaths("vi")) satisfies GetStaticPaths;
+---
+
+<PostDetail {...Astro.props} />
