@@ -12,8 +12,15 @@ export function otherLocale(locale: Locale): Locale {
 
 export function formatDate(date: Date, locale: Locale) {
   // Ngày trong frontmatter là nửa đêm UTC, đọc theo múi giờ khác sẽ lệch một ngày.
-  return new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-GB", { dateStyle: "medium", timeZone: "UTC" }).format(date);
+  const options: Intl.DateTimeFormatOptions = locale === "vi" ? { day: "2-digit", month: "2-digit", year: "numeric" } : { dateStyle: "medium" };
+  return new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-GB", { ...options, timeZone: "UTC" }).format(date);
 }
+
+export function formatMonth(date: Date, locale: Locale) {
+  return new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-GB", { month: "long", year: "numeric", timeZone: "UTC" }).format(date);
+}
+
+export const languageNames: Record<Locale, string> = { vi: "Tiếng Việt", en: "English" };
 
 const strings = {
   vi: {
@@ -26,7 +33,7 @@ const strings = {
     latest: "Bài mới nhất",
     topics: "Chủ đề",
     allTopics: "Tất cả chủ đề",
-    empty: "Chưa có bài viết nào bằng tiếng Việt.",
+    empty: "Chưa có bài viết nào.",
     postsCount: (count: number) => `${count} bài viết`,
     minutes: (count: number) => `${count} phút đọc`,
     updated: "Cập nhật",
@@ -48,7 +55,7 @@ const strings = {
     latest: "Latest posts",
     topics: "Topics",
     allTopics: "All topics",
-    empty: "No posts in English yet.",
+    empty: "No posts yet.",
     postsCount: (count: number) => `${count} ${count === 1 ? "post" : "posts"}`,
     minutes: (count: number) => `${count} min read`,
     updated: "Updated",

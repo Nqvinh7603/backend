@@ -2,17 +2,17 @@
 import PostList from "../components/PostList.astro";
 import Layout from "../layouts/Layout.astro";
 import { getStrings, otherLocale, type Locale } from "../lib/i18n";
-import { getPosts, type Post } from "../lib/posts";
+import { getListing, type Post } from "../lib/posts";
 import { pageTitle } from "../styles/classes";
 
 type Props = { locale: Locale; tag: string; posts: Post[] };
 
 const { locale, tag, posts } = Astro.props;
 const strings = getStrings(locale);
-const hasTranslation = (await getPosts(otherLocale(locale))).some((post) => post.data.tags.includes(tag));
+const hasTranslation = (await getListing(otherLocale(locale))).some((post) => post.data.tags.includes(tag));
 ---
 
-<Layout locale={locale} path={`/tags/${tag}/`} title={`#${tag}`} hasTranslation={hasTranslation}>
+<Layout locale={locale} path={`/tags/${tag}/`} title={`#${tag}`} translatedPath={hasTranslation ? `/tags/${tag}/` : undefined}>
   <section class="min-h-[60svh] pt-10 pb-16 sm:pt-16">
     <h1 class={pageTitle} data-enter>#{tag}</h1>
     <p class="mt-4 text-base text-muted" data-enter style="--d: 80ms">{strings.postsCount(posts.length)}</p>

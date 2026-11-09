@@ -1,12 +1,12 @@
 ---
-import { getStrings, localePath, otherLocale, type Locale } from "../lib/i18n";
-import { btnIcon } from "../styles/classes";
+import { getStrings, languageNames, localePath, otherLocale, type Locale } from "../lib/i18n";
+import { btnIcon, btnPill } from "../styles/classes";
 import Icon from "./Icon.astro";
 import LogoMark from "./LogoMark.astro";
 
-type Props = { locale: Locale; path: string; hasTranslation: boolean };
+type Props = { locale: Locale; path: string; translatedPath?: string };
 
-const { locale, path, hasTranslation } = Astro.props;
+const { locale, path, translatedPath } = Astro.props;
 const { nav } = getStrings(locale);
 const translation = otherLocale(locale);
 const links = [
@@ -24,7 +24,7 @@ const links = [
         {links.map((link) => <a class="nav-link inline-flex min-h-11 items-center hover:text-foreground aria-[current]:font-medium aria-[current]:text-foreground" aria-current={link.isCurrent ? "page" : undefined} href={link.href}>{link.label}</a>)}
       </nav>
       <div class="flex items-center gap-2">
-        {hasTranslation && <a class={btnIcon} href={localePath(translation, path)} hreflang={translation} lang={translation} aria-label={nav.language}>{translation.toUpperCase()}</a>}
+        <a class={btnPill} href={localePath(translation, translatedPath ?? "/")} hreflang={translation} lang={translation} aria-label={nav.language}><span class="sm:hidden">{translation.toUpperCase()}</span><span class="hidden sm:inline">{languageNames[translation]}</span></a>
         <button type="button" class={btnIcon} data-theme-toggle aria-label={nav.theme}>
           <Icon name="sun" class="hidden size-4 dark:block" />
           <Icon name="moon" class="size-4 dark:hidden" />

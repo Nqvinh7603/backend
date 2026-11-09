@@ -14,7 +14,14 @@ export async function startDiagrams(blocks: HTMLElement[]) {
   const render = async () => {
     renderCount += 1;
     const isDark = document.documentElement.classList.contains("dark");
-    mermaid.initialize({ startOnLoad: false, theme: isDark ? "dark" : "neutral", fontFamily: "Be Vietnam Pro, sans-serif" });
+    mermaid.initialize({
+      startOnLoad: false,
+      theme: "base",
+      fontFamily: "Be Vietnam Pro, sans-serif",
+      themeVariables: isDark
+        ? { background: "transparent", primaryColor: "#1b1e36", primaryTextColor: "#e9edf5", primaryBorderColor: "#6366f1", lineColor: "#a8afc4", secondaryColor: "#171a26", tertiaryColor: "#10121f" }
+        : { background: "transparent", primaryColor: "#eef0ff", primaryTextColor: "#2c2c2c", primaryBorderColor: "#4f46e5", lineColor: "#5f5f6b", secondaryColor: "#f4f4f6", tertiaryColor: "#ffffff" },
+    });
     for (const [index, figure] of figures.entries()) {
       const source = figure.dataset.source ?? "";
       try {

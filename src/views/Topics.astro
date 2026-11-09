@@ -1,18 +1,17 @@
 ---
 import Layout from "../layouts/Layout.astro";
-import { getStrings, localePath, otherLocale, type Locale } from "../lib/i18n";
-import { getPosts, getTags } from "../lib/posts";
+import { getStrings, localePath, type Locale } from "../lib/i18n";
+import { getListing, getTags } from "../lib/posts";
 import { pageTitle, tagChip } from "../styles/classes";
 
 type Props = { locale: Locale };
 
 const { locale } = Astro.props;
 const strings = getStrings(locale);
-const tags = getTags(await getPosts(locale));
-const hasTranslation = (await getPosts(otherLocale(locale))).length > 0;
+const tags = getTags(await getListing(locale));
 ---
 
-<Layout locale={locale} path="/tags/" title={strings.allTopics} hasTranslation={hasTranslation}>
+<Layout locale={locale} path="/tags/" title={strings.allTopics} translatedPath="/tags/">
   <section class="min-h-[60svh] pt-10 pb-16 sm:pt-16">
     <h1 class={pageTitle} data-enter>{strings.allTopics}</h1>
     {tags.length === 0 && <p class="mt-8 text-base text-muted">{strings.empty}</p>}

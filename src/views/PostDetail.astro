@@ -20,15 +20,16 @@ const neighbors = [
 ].filter((neighbor): neighbor is { post: Post; label: string } => neighbor.post !== undefined);
 ---
 
-<Layout locale={locale} path={`/posts/${slug}/`} title={post.data.title} description={post.data.description} hasTranslation={hasTranslation}>
+<Layout locale={locale} path={`/posts/${slug}/`} title={post.data.title} description={post.data.description} translatedPath={hasTranslation ? `/posts/${slug}/` : undefined}>
   <article class="pt-10 pb-16 sm:pt-16">
-    <header class="max-w-4xl">
+    <header class="max-w-[46rem]">
       <a class={`${linkText} text-sm text-muted`} href={localePath(locale, "/")} data-enter><Icon name="arrowLeft" />{strings.back}</a>
       <h1 class={`${pageTitle} mt-6`} data-enter style="--d: 80ms">{post.data.title}</h1>
       <p class="mt-5 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted tabular-nums" data-enter style="--d: 160ms">
         <time datetime={post.data.date.toISOString().slice(0, 10)}>{formatDate(post.data.date, locale)}</time>
         <span>{strings.minutes(readingMinutes(post))}</span>
         {post.data.updated && <span>{strings.updated} {formatDate(post.data.updated, locale)}</span>}
+        {hasTranslation && <a class="text-primary underline underline-offset-4" href={localePath(otherLocale(locale), `/posts/${slug}/`)} hreflang={otherLocale(locale)} lang={otherLocale(locale)}>{strings.nav.language}</a>}
       </p>
       {
         post.data.tags.length > 0 && (
@@ -41,8 +42,20 @@ const neighbors = [
       }
     </header>
 
-    <div class="mt-12 grid gap-16 xl:grid-cols-[minmax(0,46rem)_15rem] xl:justify-between">
-      <div class="prose min-w-0 max-w-[46rem]" data-enter style="--d: 320ms"><Content /></div>
+    <div class="mt-10 grid xl:grid-cols-[minmax(0,42rem)_16rem] xl:gap-24">
+      <div class="min-w-0 max-w-[42rem]" data-enter style="--d: 320ms">
+        {
+          outline.length > 1 && (
+            <details class="mb-8 rounded-2xl border border-border-strong xl:hidden">
+              <summary class="flex min-h-12 cursor-pointer items-center px-4 text-sm font-medium text-foreground">{strings.outline}</summary>
+              <div class="px-4 pb-3" data-outline>
+                {outline.map((heading) => <a href={`#${heading.slug}`} data-depth={heading.depth}>{heading.text}</a>)}
+              </div>
+            </details>
+          )
+        }
+        <div class="prose"><Content /></div>
+      </div>
       {
         outline.length > 1 && (
           <nav class="hidden xl:sticky xl:top-24 xl:block xl:max-h-[calc(100svh-8rem)] xl:self-start xl:overflow-y-auto" aria-label={strings.outline} data-outline>
@@ -55,7 +68,7 @@ const neighbors = [
 
     {
       neighbors.length > 0 && (
-        <nav class="mt-16 grid max-w-[46rem] gap-3 sm:grid-cols-2" aria-label={`${strings.newer} / ${strings.older}`}>
+        <nav class="mt-16 grid max-w-[42rem] gap-3 sm:grid-cols-2" aria-label={`${strings.newer} / ${strings.older}`}>
           {neighbors.map(({ post: neighbor, label }) => (
             <a class="rounded-2xl border border-border-strong p-5 transition-colors hover:border-primary" href={localePath(locale, `/posts/${slugOf(neighbor)}/`)}>
               <span class="text-sm text-muted">{label}</span>
