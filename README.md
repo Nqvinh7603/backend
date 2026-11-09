@@ -8,7 +8,7 @@ Sổ tay kỹ thuật cá nhân. Astro trên Cloudflare Workers.
 npm run new -- "Tiêu đề bài viết"
 ```
 
-Lệnh này tạo file trong `src/content/posts/vi/` với `draft: true`. Viết xong thì điền `description`, `tags`, xoá dòng `draft`, rồi commit lên `main` để deploy.
+Lệnh này tạo file trong `src/content/posts/vi/` với `draft: true`. Viết xong thì điền `description`, `tags`, xoá dòng `draft`, rồi chạy `npm run deploy` để đăng lên site.
 
 Bản dịch tiếng Anh phải dùng đúng slug của bài gốc:
 
