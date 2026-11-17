@@ -1,6 +1,8 @@
 import { defineCollection } from "astro:content";
 import { glob } from "astro/loaders";
 import { z } from "astro/zod";
+import { LEVELS } from "./lib/callouts.mjs";
+import { AREAS } from "./lib/taxonomy";
 
 const posts = defineCollection({
   // Bài nằm ở vi/<slug>.md hoặc en/<slug>.md. Cùng slug nghĩa là bản dịch của nhau.
@@ -10,6 +12,12 @@ const posts = defineCollection({
     description: z.string(),
     date: z.coerce.date(),
     updated: z.coerce.date().optional(),
+    // Khu vực trên roadmap, mỗi bài một khu vực. Danh sách khu vực nằm ở src/lib/taxonomy.ts.
+    area: z.enum(AREAS).optional(),
+    level: z.enum(LEVELS).optional(),
+    // concept: bài kiến thức; til: điều mới học, ngắn; practice: bài tập, dự án.
+    kind: z.enum(["concept", "til", "practice"]).default("concept"),
+    series: z.string().optional(),
     tags: z.array(z.string().regex(/^[a-z0-9-]+$/, "Tag viết thường, nối bằng dấu gạch ngang")).default([]),
     draft: z.boolean().default(false),
   }),

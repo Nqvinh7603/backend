@@ -1,0 +1,10 @@
+export declare const CALLOUT_KINDS: readonly ["tradeoff", "pitfall", "til", "interview"];
+export type CalloutKind = (typeof CALLOUT_KINDS)[number];
+export declare const LEVELS: readonly ["junior", "mid", "senior"];
+export type Level = (typeof LEVELS)[number];
+export type Callout = { kind: CalloutKind; level?: Level; title: string; id: string; markdown: string };
+export declare function slugify(text: string): string;
+export declare function calloutId(kind: string, title: string): string;
+export declare const calloutsPlugin: unknown;
+export declare function extractCallouts(markdown: string): Callout[];
+export declare function renderCalloutBody(markdown: string): string;

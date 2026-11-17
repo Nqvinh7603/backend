@@ -1,7 +1,9 @@
 import { defineConfig } from "astro/config";
 import mdx from "@astrojs/mdx";
+import { satteri } from "@astrojs/markdown-satteri";
 import sitemap from "@astrojs/sitemap";
 import tailwindcss from "@tailwindcss/vite";
+import { calloutsPlugin } from "./src/lib/callouts.mjs";
 
 export default defineConfig({
   site: "https://blog.vinhnq.com",
@@ -13,6 +15,7 @@ export default defineConfig({
     }),
   ],
   markdown: {
+    processor: satteri({ features: { directive: true }, mdastPlugins: [calloutsPlugin] }),
     syntaxHighlight: { type: "shiki", excludeLangs: ["mermaid"] },
     shikiConfig: { themes: { light: "github-light", dark: "github-dark" }, defaultColor: false },
   },
