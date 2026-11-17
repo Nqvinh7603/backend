@@ -1,0 +1,104 @@
+---
+import Icon from "../components/Icon.astro";
+import StatusMenu from "../components/StatusMenu.astro";
+import { roadmapNodes, stages, type RoadmapNode } from "../data/roadmap";
+import Layout from "../layouts/Layout.astro";
+import { getStrings, localePath, type Locale } from "../lib/i18n";
+import { btnOutline, pageTitle } from "../styles/classes";
+
+type Props = { locale: Locale };
+
+const { locale } = Astro.props;
+const strings = getStrings(locale);
+const legend = [
+  { icon: "circleCheck", tone: "text-success", label: strings.status.done },
+  { icon: "circleDot", tone: "text-primary", label: strings.status.doing },
+  { icon: "circle", tone: "text-muted", label: strings.status.todo },
+] as const;
+const halves = (nodes: RoadmapNode[]) => [nodes.slice(0, Math.ceil(nodes.length / 2)), nodes.slice(Math.ceil(nodes.length / 2))];
+---
+
+<Layout locale={locale} path="/roadmap/" title={strings.roadmap.title} translatedPath="/roadmap/">
+  <div class="pt-8 pb-8 sm:pt-12">
+    <section class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div><h1 class={pageTitle}>{strings.roadmap.title}</h1><p class="mt-2 max-w-2xl text-muted">{strings.roadmap.body}</p></div>
+      <div class="w-full sm:w-64">
+        <div class="flex justify-between text-sm"><span class="text-muted">{strings.roadmap.done}</span><span class="tabular-nums"><b class="font-semibold" data-roadmap-done>0</b><span class="text-muted">/{roadmapNodes.length}</span></span></div>
+        <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-border-strong"><div class="h-full rounded-full bg-success" style="width: 0%" data-roadmap-bar></div></div>
+      </div>
+    </section>
+
+    <div class="mt-6 grid grid-cols-2 gap-x-5 gap-y-2 text-sm text-muted sm:flex sm:flex-wrap sm:items-center">
+      {legend.map(({ icon, tone, label }) => <span class="inline-flex items-center gap-1.5"><Icon name={icon} class={`size-4 shrink-0 ${tone}`} />{label}</span>)}
+      <span class="inline-flex items-center gap-1.5"><span class="h-4 w-6 rounded border border-dashed border-border-strong"></span>{strings.roadmap.noPost}</span>
+    </div>
+
+    <ol class="relative mt-10 grid gap-12">
+      <span class="absolute top-2 bottom-2 left-[15px] w-px bg-border-strong lg:left-1/2" aria-hidden="true"></span>
+      {
+        stages.map((stage) => {
+          const [left, right] = halves(stage.nodes);
+          const leaf = (node: RoadmapNode) => {
+            const href = node.posts[0] ? localePath(locale, `/posts/${node.posts[0]}/`) : undefined;
+            const postCount = new Set(node.posts).size;
+            return (
+              <div class:list={["relative flex min-h-11 items-center gap-2 rounded-xl border bg-surface px-3 py-2 text-sm leading-snug", postCount ? "border-border-strong text-foreground" : "border-dashed border-border-strong text-muted"]}>
+                <StatusMenu locale={locale} nodes={[node.id]} variant="cell" />
+                {href ? <a class="flex min-h-8 min-w-0 flex-1 items-center hover:text-primary" href={href}>{node.title[locale]}</a> : <span class="flex min-h-8 min-w-0 flex-1 items-center">{node.title[locale]}</span>}
+                {postCount > 0 && <span class="shrink-0 text-xs text-muted tabular-nums">{strings.roadmap.postCount(postCount)}</span>}
+              </div>
+            );
+          };
+          return (
+            <li class="relative grid gap-4 pl-10 lg:grid-cols-[minmax(0,1fr)_17rem_minmax(0,1fr)] lg:items-center lg:gap-8 lg:pl-0" id={stage.id}>
+              <span class="absolute top-3 left-[9px] size-[13px] rounded-full border-2 border-background bg-foreground lg:hidden" aria-hidden="true" />
+              <div class="order-2 grid gap-2 lg:order-1">{left.map(leaf)}</div>
+              <div class="relative z-10 order-1 rounded-2xl bg-foreground px-4 py-3 text-background lg:order-2 lg:text-center">
+                <h2 class="text-[15px] font-semibold">{stage.title[locale]}</h2>
+                <p class="mt-1 text-xs opacity-70">{strings.levels[stage.level]} · {stage.goal[locale]}</p>
+              </div>
+              <div class="order-3 grid gap-2">{right.map(leaf)}</div>
+            </li>
+          );
+        })
+      }
+    </ol>
+
+    <div class="mt-12 flex flex-wrap items-center gap-2">
+      <button type="button" class={btnOutline} data-export><Icon name="download" />{strings.roadmap.export}</button>
+      <label class={btnOutline}><Icon name="upload" />{strings.roadmap.import}<input type="file" accept="application/json" class="sr-only" data-import /></label>
+      <p class="text-sm text-muted sm:ml-2">{strings.roadmap.storage}</p>
+    </div>
+    <p class="mt-2 text-sm text-pitfall" hidden data-import-error>{strings.roadmap.importFailed}</p>
+  </div>
+</Layout>
+
+<script>
+  import { bindStatusMenus, exportProgress, importProgress, load, onChange } from "../scripts/progress";
+
+  const nodeIds = [...document.querySelectorAll<HTMLElement>("[data-status-menu]")].map((menu) => menu.dataset.nodes!);
+  function renderTotal() {
+    const store = load();
+    const done = nodeIds.filter((id) => store.nodes[id] === "done").length;
+    document.querySelector("[data-roadmap-done]")!.textContent = `${done}`;
+    document.querySelector<HTMLElement>("[data-roadmap-bar]")!.style.width = `${(done / nodeIds.length) * 100}%`;
+  }
+
+  bindStatusMenus();
+  onChange(renderTotal);
+  renderTotal();
+  document.querySelector("[data-export]")!.addEventListener("click", exportProgress);
+  document.querySelector<HTMLInputElement>("[data-import]")!.addEventListener("change", async (event) => {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    const error = document.querySelector<HTMLElement>("[data-import-error]")!;
+    if (!file) return;
+    try {
+      await importProgress(file);
+      error.hidden = true;
+    } catch {
+      error.hidden = false;
+    }
+    input.value = "";
+  });
+</script>

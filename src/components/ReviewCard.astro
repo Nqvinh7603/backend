@@ -1,0 +1,39 @@
+---
+// Một thẻ trên trang Ôn tập. Thẻ nào cũng gập: đóng thì hiện tiêu đề (và đoạn trích nếu không phải câu hỏi),
+// mở ra là nội dung đầy đủ cùng link về đúng đoạn trong bài. Câu hỏi phỏng vấn ẩn đoạn trích để tự trả lời trước.
+import { getStrings, type Locale } from "../lib/i18n";
+import type { ReviewCard } from "../lib/review";
+import { levelBadge, linkAccent } from "../styles/classes";
+import Icon, { type IconName } from "./Icon.astro";
+
+type Props = { locale: Locale; card: ReviewCard };
+
+const { locale, card } = Astro.props;
+const strings = getStrings(locale);
+const kindStyle: Record<ReviewCard["kind"], { icon: IconName; tone: string }> = {
+  tradeoff: { icon: "split", tone: "text-tradeoff" },
+  pitfall: { icon: "triangleAlert", tone: "text-pitfall" },
+  interview: { icon: "messageQuestion", tone: "text-interview" },
+  til: { icon: "lightbulb", tone: "text-til" },
+};
+const { icon, tone } = kindStyle[card.kind];
+const postName = card.postTitle.split(":")[0];
+---
+
+<details class="group min-w-0 rounded-2xl border border-border bg-surface md:open:col-span-2" data-card data-id={card.id} data-kind={card.kind} data-level={card.level} data-area={card.area} data-slug={card.slug}>
+  <summary class="flex cursor-pointer list-none items-start gap-3 p-4 [&::-webkit-details-marker]:hidden">
+    <span class="min-w-0 flex-1">
+      <span class="flex flex-wrap items-center gap-2">
+        <span class={`inline-flex items-center gap-1.5 text-xs font-medium ${tone}`}><Icon name={icon} class="size-3.5 shrink-0" />{strings.kinds[card.kind]}</span>
+        {card.level && <span class={levelBadge}>{strings.levels[card.level]}</span>}
+      </span>
+      <span class="mt-1.5 block text-[15px] leading-snug font-medium text-pretty" data-card-title>{card.title}</span>
+      {card.kind !== "interview" && card.excerpt && <span class="mt-1.5 line-clamp-2 text-sm leading-relaxed text-muted group-open:hidden">{card.excerpt}</span>}
+    </span>
+    <Icon name="chevronDown" class="mt-1 size-4 shrink-0 text-muted transition group-open:rotate-180" />
+  </summary>
+  <div class="border-t border-border px-4 py-3">
+    <div class="callout-body prose prose-sm" data-card-body set:html={card.html} />
+    <a class={`${linkAccent} mt-1`} href={card.href}>{strings.review.readInPost}: {postName}<Icon name="arrowUpRight" class="size-3.5 shrink-0" /></a>
+  </div>
+</details>

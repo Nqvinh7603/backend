@@ -2,30 +2,43 @@
 import Layout from "../layouts/Layout.astro";
 import { getStrings, localePath, type Locale } from "../lib/i18n";
 import { getListing, getTags } from "../lib/posts";
-import { pageTitle, tagChip } from "../styles/classes";
+import { AREAS, areaNames } from "../lib/taxonomy";
+import { card, chip, pageTitle } from "../styles/classes";
 
 type Props = { locale: Locale };
 
 const { locale } = Astro.props;
 const strings = getStrings(locale);
-const tags = getTags(await getListing(locale));
+const posts = await getListing(locale);
+const tags = getTags(posts);
+const areas = AREAS.map((area) => ({ area, count: posts.filter((post) => post.data.area === area).length })).filter(({ count }) => count > 0);
 ---
 
 <Layout locale={locale} path="/tags/" title={strings.allTopics} translatedPath="/tags/">
-  <section class="min-h-[60svh] pt-10 pb-16 sm:pt-16">
-    <h1 class={pageTitle} data-enter>{strings.allTopics}</h1>
+  <div class="pt-8 pb-8 sm:pt-12">
+    <h1 class={pageTitle}>{strings.allTopics}</h1>
     {tags.length === 0 && <p class="mt-8 text-base text-muted">{strings.empty}</p>}
-    <ul class="mt-10 flex flex-wrap gap-2" data-enter style="--d: 120ms">
-      {
-        tags.map(({ tag, count }) => (
-          <li>
-            <a class={tagChip} href={localePath(locale, `/tags/${tag}/`)}>
-              #{tag}
-              <span class="text-muted tabular-nums">{count}</span>
-            </a>
-          </li>
-        ))
-      }
-    </ul>
-  </section>
+
+    <section class="mt-8">
+      <h2 class="text-lg font-semibold">{strings.topicsPage.areas}</h2>
+      <ul class={`${card} mt-3 divide-y divide-border overflow-hidden`}>
+        {
+          areas.map(({ area, count }) => (
+            <li><a class="flex min-h-12 items-center justify-between gap-4 px-4 py-3 text-[15px] hover:bg-item-hover hover:text-primary" href={`${localePath(locale, "/")}?area=${area}#posts`}>{areaNames[area][locale]}<span class="text-sm text-muted tabular-nums">{strings.postsCount(count)}</span></a></li>
+          ))
+        }
+      </ul>
+    </section>
+
+    <section class="mt-10">
+      <h2 class="text-lg font-semibold">{strings.topicsPage.tags}</h2>
+      <ul class="mt-3 flex flex-wrap gap-2">
+        {
+          tags.map(({ tag, count }) => (
+            <li><a class={chip} href={localePath(locale, `/tags/${tag}/`)}>#{tag}<span class="text-muted tabular-nums">{count}</span></a></li>
+          ))
+        }
+      </ul>
+    </section>
+  </div>
 </Layout>

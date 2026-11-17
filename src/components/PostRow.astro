@@ -1,0 +1,41 @@
+---
+import { getStrings, languageNames, type Locale } from "../lib/i18n";
+import { localeOf, postPath, readingMinutes, type Post } from "../lib/posts";
+import { calloutsOf } from "../lib/review";
+import { levelBadge } from "../styles/classes";
+import Icon, { type IconName } from "./Icon.astro";
+
+type Props = { locale: Locale; post: Post; hidden?: boolean };
+
+const { locale, post, hidden = false } = Astro.props;
+const strings = getStrings(locale);
+const postLocale = localeOf(post);
+const callouts = calloutsOf(post);
+const counts: { kind: "tradeoff" | "pitfall" | "interview"; icon: IconName; tone: string }[] = [
+  { kind: "tradeoff", icon: "split", tone: "text-tradeoff" },
+  { kind: "pitfall", icon: "triangleAlert", tone: "text-pitfall" },
+  { kind: "interview", icon: "messageQuestion", tone: "text-interview" },
+];
+---
+
+<a href={postPath(post)} class="group flex flex-col gap-1.5 px-4 py-3.5 hover:bg-item-hover sm:flex-row sm:items-center sm:gap-4" data-post-row data-area={post.data.area} hidden={hidden}>
+  <div class="min-w-0 flex-1" lang={postLocale}>
+    <p class="text-[15px] leading-snug font-medium text-pretty text-foreground group-hover:text-primary">{post.data.title}</p>
+    <p class="mt-1 hidden text-sm text-muted sm:line-clamp-1">{post.data.description}</p>
+  </div>
+  <div class="flex shrink-0 items-center gap-3 text-xs text-muted">
+    {post.data.level && <span class={levelBadge}>{strings.levels[post.data.level]}</span>}
+    {postLocale !== locale && <span class={levelBadge}>{languageNames[postLocale]}</span>}
+    <span class="flex items-center gap-2.5">
+      {
+        counts.map(({ kind, icon, tone }) => (
+          <span class={`inline-flex items-center gap-1 ${tone}`} title={strings.kinds[kind]}>
+            <Icon name={icon} class="size-3.5 shrink-0" />
+            <span class="tabular-nums">{callouts.filter((callout) => callout.kind === kind).length}</span>
+          </span>
+        ))
+      }
+    </span>
+    <span class="tabular-nums">{strings.minutes(readingMinutes(post))}</span>
+  </div>
+</a>

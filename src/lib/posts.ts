@@ -49,10 +49,7 @@ export function readingMinutes(post: Post) {
 
 export async function getPostPaths(locale: Locale) {
   const posts = await getPosts(locale);
-  return posts.map((post, index) => ({
-    params: { slug: slugOf(post) },
-    props: { locale, post, newer: posts[index - 1], older: posts[index + 1] },
-  }));
+  return posts.map((post) => ({ params: { slug: slugOf(post) }, props: { locale, post } }));
 }
 
 export async function getTagPaths(locale: Locale) {

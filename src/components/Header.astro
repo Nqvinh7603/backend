@@ -1,6 +1,6 @@
 ---
-import { getStrings, languageNames, localePath, otherLocale, type Locale } from "../lib/i18n";
-import { btnIcon, btnPill } from "../styles/classes";
+import { getStrings, localePath, otherLocale, type Locale } from "../lib/i18n";
+import { btnGhost, container } from "../styles/classes";
 import Icon from "./Icon.astro";
 import LogoMark from "./LogoMark.astro";
 
@@ -10,34 +10,71 @@ const { locale, path, translatedPath } = Astro.props;
 const { nav } = getStrings(locale);
 const translation = otherLocale(locale);
 const links = [
-  { label: nav.posts, href: localePath(locale, "/"), isCurrent: path === "/" || path.startsWith("/posts") },
+  { label: nav.home, href: localePath(locale, "/"), isCurrent: path === "/" || path.startsWith("/posts") },
+  { label: nav.roadmap, href: localePath(locale, "/roadmap/"), isCurrent: path.startsWith("/roadmap") },
+  { label: nav.review, href: localePath(locale, "/review/"), isCurrent: path.startsWith("/review") },
   { label: nav.topics, href: localePath(locale, "/tags/"), isCurrent: path.startsWith("/tags") },
-  { label: "Portfolio", href: locale === "vi" ? "https://portfolio.vinhnq.com/vi/" : "https://portfolio.vinhnq.com/", isCurrent: false },
 ];
 ---
 
-<div data-header class="sticky top-0 z-40 border-b border-transparent">
-  <header class="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
-    <a href={localePath(locale, "/")} class="inline-flex min-h-8 items-center gap-2.5 text-base font-semibold text-foreground"><span class="btn-glow flex size-8 shrink-0 items-center justify-center rounded-lg"><LogoMark /></span>blog.vinhnq.com</a>
-    <div class="flex items-center gap-2 md:gap-6">
-      <nav class="hidden items-center gap-6 text-sm text-muted md:flex" aria-label={nav.main}>
-        {links.map((link) => <a class="nav-link inline-flex min-h-11 items-center hover:text-foreground aria-[current]:font-medium aria-[current]:text-foreground" aria-current={link.isCurrent ? "page" : undefined} href={link.href}>{link.label}</a>)}
-      </nav>
-      <div class="flex items-center gap-2">
-        <a class={btnPill} href={localePath(translation, translatedPath ?? "/")} hreflang={translation} lang={translation} aria-label={nav.language}><span class="sm:hidden">{translation.toUpperCase()}</span><span class="hidden sm:inline">{languageNames[translation]}</span></a>
-        <button type="button" class={btnIcon} data-theme-toggle aria-label={nav.theme}>
-          <Icon name="sun" class="hidden size-4 dark:block" />
-          <Icon name="moon" class="size-4 dark:hidden" />
-        </button>
-        <button type="button" class={`${btnIcon} md:hidden`} popovertarget="mobile-menu" aria-label={nav.menu}>
-          <Icon name="menu" />
-        </button>
-      </div>
+<div data-header class="sticky top-0 z-40 border-b border-border-strong bg-background/90 backdrop-blur">
+  <header class={`${container} flex h-16 items-center justify-between gap-4`}>
+    <a href={localePath(locale, "/")} class="inline-flex min-h-8 items-center gap-2.5 text-base font-semibold text-foreground"><span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-background"><LogoMark /></span>blog.vinhnq.com</a>
+    <nav class="hidden items-center gap-1 text-sm md:flex" aria-label={nav.main}>
+      {links.map((link) => <a class="inline-flex h-9 items-center rounded-lg px-3 text-muted hover:text-foreground aria-[current]:bg-border-strong aria-[current]:font-medium aria-[current]:text-foreground" aria-current={link.isCurrent ? "page" : undefined} href={link.href}>{link.label}</a>)}
+    </nav>
+    <div class="flex items-center gap-2">
+      <button type="button" class={btnGhost} data-search-open aria-label={nav.search} aria-keyshortcuts="/"><Icon name="search" /></button>
+      <a class={btnGhost} href={localePath(translation, translatedPath ?? "/")} hreflang={translation} lang={translation} aria-label={nav.language}>{translation.toUpperCase()}</a>
+      <button type="button" class={btnGhost} data-theme-toggle aria-label={nav.theme}>
+        <Icon name="sun" class="hidden size-4 dark:block" />
+        <Icon name="moon" class="size-4 dark:hidden" />
+      </button>
+      <button type="button" class={`${btnGhost} md:hidden`} popovertarget="mobile-menu" aria-label={nav.menu}>
+        <Icon name="menu" />
+      </button>
     </div>
     <nav id="mobile-menu" popover class="fixed inset-x-4 top-16 m-0 w-auto rounded-2xl border border-border bg-surface-overlay p-2 text-foreground shadow-popover" aria-label={nav.mobile}>
       <div class="grid gap-1">
-        {links.map((link) => <a class="flex min-h-11 items-center rounded-xl px-3 text-sm hover:bg-item-hover" href={link.href}>{link.label}</a>)}
+        {links.map((link) => <a class="flex min-h-11 items-center rounded-xl px-3 text-sm hover:bg-item-hover aria-[current]:bg-item-hover aria-[current]:font-medium" aria-current={link.isCurrent ? "page" : undefined} href={link.href}>{link.label}</a>)}
       </div>
     </nav>
   </header>
 </div>
+<dialog class="m-0 mx-auto mt-[10vh] w-[min(42rem,calc(100vw-2rem))] max-w-none rounded-2xl border border-border-strong bg-surface-overlay p-0 text-foreground shadow-popover backdrop:bg-black/50" data-search aria-label={nav.search}>
+  <div class="flex items-center justify-between gap-3 border-b border-border px-4 py-2">
+    <p class="text-sm font-medium">{nav.search}</p>
+    <button type="button" class={btnGhost} data-search-close aria-label={nav.closeSearch}><Icon name="x" /></button>
+  </div>
+  <div class="max-h-[70vh] overflow-y-auto p-4" id="search"></div>
+</dialog>
+
+<script>
+  // Pagefind chỉ có sau khi build (thư mục /pagefind/), nên tải lúc mở hộp tìm kiếm lần đầu.
+  const dialog = document.querySelector<HTMLDialogElement>("[data-search]")!;
+  let isLoaded = false;
+
+  async function openSearch() {
+    dialog.showModal();
+    if (!isLoaded) {
+      isLoaded = true;
+      document.head.append(Object.assign(document.createElement("link"), { rel: "stylesheet", href: "/pagefind/pagefind-ui.css" }));
+      await new Promise((resolve, reject) => document.head.append(Object.assign(document.createElement("script"), { src: "/pagefind/pagefind-ui.js", onload: resolve, onerror: reject })));
+      // @ts-expect-error PagefindUI là biến toàn cục do pagefind-ui.js tạo.
+      new PagefindUI({ element: "#search", showSubResults: true, showImages: false, resetStyles: false });
+    }
+    dialog.querySelector<HTMLInputElement>("input")?.focus();
+  }
+
+  document.querySelector("[data-search-open]")!.addEventListener("click", () => openSearch().catch(() => {}));
+  document.querySelector("[data-search-close]")!.addEventListener("click", () => dialog.close());
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+  document.addEventListener("keydown", (event) => {
+    const target = event.target as HTMLElement;
+    if (event.key !== "/" || dialog.open || target.closest("input, textarea, select, [contenteditable]")) return;
+    event.preventDefault();
+    openSearch().catch(() => {});
+  });
+</script>

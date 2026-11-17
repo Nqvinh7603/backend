@@ -1,9 +1,9 @@
 ---
-import PostList from "../components/PostList.astro";
+import PostRow from "../components/PostRow.astro";
 import Layout from "../layouts/Layout.astro";
 import { getStrings, otherLocale, type Locale } from "../lib/i18n";
 import { getListing, type Post } from "../lib/posts";
-import { pageTitle } from "../styles/classes";
+import { card, pageTitle } from "../styles/classes";
 
 type Props = { locale: Locale; tag: string; posts: Post[] };
 
@@ -13,9 +13,11 @@ const hasTranslation = (await getListing(otherLocale(locale))).some((post) => po
 ---
 
 <Layout locale={locale} path={`/tags/${tag}/`} title={`#${tag}`} translatedPath={hasTranslation ? `/tags/${tag}/` : undefined}>
-  <section class="min-h-[60svh] pt-10 pb-16 sm:pt-16">
-    <h1 class={pageTitle} data-enter>#{tag}</h1>
-    <p class="mt-4 text-base text-muted" data-enter style="--d: 80ms">{strings.postsCount(posts.length)}</p>
-    <div class="mt-8 max-w-4xl"><PostList locale={locale} posts={posts} /></div>
-  </section>
+  <div class="pt-8 pb-8 sm:pt-12">
+    <h1 class={pageTitle}>#{tag}</h1>
+    <p class="mt-2 text-muted">{strings.postsCount(posts.length)}</p>
+    <div class={`${card} mt-6 divide-y divide-border overflow-hidden`}>
+      {posts.map((post) => <PostRow locale={locale} post={post} />)}
+    </div>
+  </div>
 </Layout>

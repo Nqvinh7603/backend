@@ -1,5 +1,4 @@
 const isReducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-const isTouch = matchMedia("(hover: none)").matches;
 const COPIED_MS = 1500;
 
 function revealOnScroll() {
@@ -23,13 +22,11 @@ function revealOnScroll() {
 
 function trackScroll() {
   const bar = document.querySelector<HTMLElement>("[data-progress]");
-  const header = document.querySelector<HTMLElement>("[data-header]");
   let isQueued = false;
   const update = () => {
     isQueued = false;
     const scrollable = document.documentElement.scrollHeight - innerHeight;
     if (bar) bar.style.transform = `scaleX(${scrollable > 0 ? scrollY / scrollable : 0})`;
-    header?.classList.toggle("is-scrolled", scrollY > 24);
   };
   addEventListener("scroll", () => {
     if (isQueued) return;
@@ -37,21 +34,6 @@ function trackScroll() {
     requestAnimationFrame(update);
   }, { passive: true });
   update();
-}
-
-function followPointer() {
-  const aura = document.querySelector<HTMLElement>("[data-aura]");
-  document.addEventListener("pointermove", (event) => {
-    if (aura) {
-      aura.classList.add("is-on");
-      aura.style.transform = `translate(${event.clientX}px, ${event.clientY}px)`;
-    }
-    const spot = (event.target as Element | null)?.closest?.<HTMLElement>("[data-spotlight]");
-    if (!spot) return;
-    const rect = spot.getBoundingClientRect();
-    spot.style.setProperty("--x", `${event.clientX - rect.left}px`);
-    spot.style.setProperty("--y", `${event.clientY - rect.top}px`);
-  }, { passive: true });
 }
 
 function trackOutline() {
@@ -112,7 +94,4 @@ trackScroll();
 trackOutline();
 addCopyButtons();
 bootDiagrams();
-if (!isReducedMotion) {
-  revealOnScroll();
-  if (!isTouch) followPointer();
-}
+if (!isReducedMotion) revealOnScroll();

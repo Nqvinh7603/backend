@@ -1,82 +1,114 @@
 ---
 import { render } from "astro:content";
 import Icon from "../components/Icon.astro";
+import StatusMenu from "../components/StatusMenu.astro";
+import { nextPostOnRoadmap, nodesForPost } from "../data/roadmap";
 import Layout from "../layouts/Layout.astro";
 import { formatDate, getStrings, localePath, otherLocale, type Locale } from "../lib/i18n";
 import { getPosts, readingMinutes, slugOf, type Post } from "../lib/posts";
-import { linkText, pageTitle, tagChip } from "../styles/classes";
+import { calloutsOf } from "../lib/review";
+import { areaNames } from "../lib/taxonomy";
+import { levelBadge } from "../styles/classes";
 
-type Props = { locale: Locale; post: Post; newer?: Post; older?: Post };
+type Props = { locale: Locale; post: Post };
 
-const { locale, post, newer, older } = Astro.props;
+const { locale, post } = Astro.props;
 const strings = getStrings(locale);
 const slug = slugOf(post);
 const { Content, headings } = await render(post);
 const outline = headings.filter((heading) => heading.depth === 2 || heading.depth === 3);
+// Mục lục dính bên phải chỉ giữ tiêu đề cấp 2 để vừa một màn, không phải cuộn riêng.
+const sections = outline.filter((heading) => heading.depth === 2);
 const hasTranslation = (await getPosts(otherLocale(locale))).some((other) => slugOf(other) === slug);
-const neighbors = [
-  { post: newer, label: strings.newer },
-  { post: older, label: strings.older },
-].filter((neighbor): neighbor is { post: Post; label: string } => neighbor.post !== undefined);
+const nodes = nodesForPost(slug);
+const cardCount = calloutsOf(post).length;
+const next = nextPostOnRoadmap(slug);
+const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(candidate) === next.slug);
 ---
 
 <Layout locale={locale} path={`/posts/${slug}/`} title={post.data.title} description={post.data.description} translatedPath={hasTranslation ? `/posts/${slug}/` : undefined}>
-  <article class="pt-10 pb-16 sm:pt-16">
-    <header class="max-w-[46rem]">
-      <a class={`${linkText} text-sm text-muted`} href={localePath(locale, "/")} data-enter><Icon name="arrowLeft" />{strings.back}</a>
-      <h1 class={`${pageTitle} mt-6`} data-enter style="--d: 80ms">{post.data.title}</h1>
-      <p class="mt-5 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted tabular-nums" data-enter style="--d: 160ms">
-        <time datetime={post.data.date.toISOString().slice(0, 10)}>{formatDate(post.data.date, locale)}</time>
-        <span>{strings.minutes(readingMinutes(post))}</span>
-        {post.data.updated && <span>{strings.updated} {formatDate(post.data.updated, locale)}</span>}
-        {hasTranslation && <a class="text-primary underline underline-offset-4" href={localePath(otherLocale(locale), `/posts/${slug}/`)} hreflang={otherLocale(locale)} lang={otherLocale(locale)}>{strings.nav.language}</a>}
-      </p>
-      {
-        post.data.tags.length > 0 && (
-          <ul class="mt-5 flex flex-wrap gap-2" data-enter style="--d: 240ms">
-            {post.data.tags.map((tag) => (
-              <li><a class={tagChip} href={localePath(locale, `/tags/${tag}/`)}>#{tag}</a></li>
-            ))}
-          </ul>
-        )
-      }
-    </header>
-
-    <div class="mt-10 grid xl:grid-cols-[minmax(0,42rem)_16rem] xl:gap-24">
-      <div class="min-w-0 max-w-[42rem]" data-enter style="--d: 320ms">
+  <div class="grid gap-x-16 pt-8 pb-8 sm:pt-12 lg:grid-cols-[minmax(0,1fr)_15rem]">
+    <div class="min-w-0" data-pagefind-body>
+      <header>
+        <p class="flex flex-wrap items-center gap-2 text-sm text-muted">
+          {post.data.area && <a class="inline-flex min-h-8 items-center text-primary underline underline-offset-4" href={`${localePath(locale, "/")}?area=${post.data.area}#posts`}>{areaNames[post.data.area][locale]}</a>}
+          {post.data.area && <span aria-hidden="true">·</span>}
+          {post.data.level && <span class={levelBadge}>{strings.levels[post.data.level]}</span>}
+          {post.data.level && <span aria-hidden="true">·</span>}
+          <span class="tabular-nums">{strings.minutes(readingMinutes(post))}</span>
+          {!post.data.area && <span aria-hidden="true">·</span>}
+          {!post.data.area && <time datetime={post.data.date.toISOString().slice(0, 10)}>{formatDate(post.data.date, locale)}</time>}
+        </p>
+        <h1 class="mt-3 text-3xl leading-tight font-semibold tracking-tight text-balance text-foreground sm:text-4xl">{post.data.title}</h1>
         {
-          outline.length > 1 && (
-            <details class="mb-8 rounded-2xl border border-border-strong xl:hidden">
-              <summary class="flex min-h-12 cursor-pointer items-center px-4 text-sm font-medium text-foreground">{strings.outline}</summary>
-              <div class="px-4 pb-3" data-outline>
-                {outline.map((heading) => <a href={`#${heading.slug}`} data-depth={heading.depth}>{heading.text}</a>)}
-              </div>
-            </details>
+          (nodes.length > 0 || cardCount > 0) && (
+            <div class="mt-5 flex flex-wrap items-center gap-2" data-pagefind-ignore>
+              {nodes.length > 0 && <StatusMenu locale={locale} nodes={nodes.map((node) => node.id)} variant="large" />}
+              {cardCount > 0 && <a class="inline-flex h-10 items-center gap-1.5 rounded-xl px-3 text-sm text-muted hover:bg-item-hover hover:text-foreground" href={`${localePath(locale, "/review/")}?post=${slug}`}><Icon name="layers" />{strings.post.review(cardCount)}</a>}
+            </div>
           )
         }
-        <div class="prose"><Content /></div>
-      </div>
+      </header>
+
       {
         outline.length > 1 && (
-          <nav class="hidden xl:sticky xl:top-24 xl:block xl:max-h-[calc(100svh-8rem)] xl:self-start xl:overflow-y-auto" aria-label={strings.outline} data-outline>
-            <p class="mb-3 text-sm font-medium text-foreground">{strings.outline}</p>
-            {outline.map((heading) => <a href={`#${heading.slug}`} data-depth={heading.depth}>{heading.text}</a>)}
+          <details class="mt-8 rounded-2xl border border-border-strong lg:hidden" data-pagefind-ignore>
+            <summary class="flex min-h-12 cursor-pointer items-center px-4 text-sm font-medium text-foreground">{strings.outline}</summary>
+            <div class="ml-4 border-l border-border-strong pb-3" data-outline>
+              {outline.map((heading) => <a href={`#${heading.slug}`} data-depth={heading.depth}>{heading.text}</a>)}
+            </div>
+          </details>
+        )
+      }
+      <article class="prose mt-10 min-w-0" data-reading={slug}><Content /></article>
+
+      {
+        nextPost && (
+          <nav class="mt-16 rounded-2xl border border-border bg-surface p-5" aria-label={strings.post.next} data-pagefind-ignore>
+            <p class="text-sm text-muted">{strings.post.next} · {next.stage.title[locale]}</p>
+            <a class="mt-1 block text-[15px] font-medium text-foreground hover:text-primary" href={localePath(locale, `/posts/${next.slug}/`)}>{nextPost.data.title}</a>
           </nav>
         )
       }
     </div>
-
     {
-      neighbors.length > 0 && (
-        <nav class="mt-16 grid max-w-[42rem] gap-3 sm:grid-cols-2" aria-label={`${strings.newer} / ${strings.older}`}>
-          {neighbors.map(({ post: neighbor, label }) => (
-            <a class="rounded-2xl border border-border-strong p-5 transition-colors hover:border-primary" href={localePath(locale, `/posts/${slugOf(neighbor)}/`)}>
-              <span class="text-sm text-muted">{label}</span>
-              <span class="mt-1 block text-base leading-snug font-medium text-foreground">{neighbor.data.title}</span>
-            </a>
-          ))}
+      outline.length > 1 && (
+        <nav class="hidden lg:block" aria-label={strings.outline}>
+          <div class="sticky top-24">
+            <p class="text-sm font-medium text-foreground">{strings.outline}</p>
+            <div class="mt-3 border-l border-border-strong" data-outline>
+              {sections.map((heading) => <a href={`#${heading.slug}`} data-depth={heading.depth}>{heading.text}</a>)}
+            </div>
+          </div>
         </nav>
       )
     }
-  </article>
+  </div>
 </Layout>
+
+<script>
+  import { bindStatusMenus, saveReading } from "../scripts/progress";
+
+  bindStatusMenus();
+
+  // Ghi lại đã đọc tới đâu để trang chủ hiện "Đọc tiếp". Lưu tối đa vài lần mỗi giây.
+  const article = document.querySelector<HTMLElement>("[data-reading]");
+  if (article) {
+    let lastSaved = -1;
+    let isQueued = false;
+    const update = () => {
+      isQueued = false;
+      const rect = article.getBoundingClientRect();
+      const total = rect.height - innerHeight;
+      const percent = Math.round(Math.min(1, Math.max(0, -rect.top / Math.max(total, 1))) * 100);
+      if (percent - lastSaved < 5 && percent !== 100) return;
+      lastSaved = percent;
+      saveReading(article.dataset.reading!, percent);
+    };
+    addEventListener("scroll", () => {
+      if (isQueued) return;
+      isQueued = true;
+      setTimeout(update, 400);
+    }, { passive: true });
+  }
+</script>
