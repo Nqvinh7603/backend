@@ -11,14 +11,29 @@ tags: [adr, quality-requirements, technical-debt, solution-design, optimistic-lo
 
 > **Architecture docs** series: [1. arc42, C4 and docs-as-code](/en/posts/tai-lieu-kien-truc-c4-arc42-adr) · **2. ADRs, quality requirements and an address component example**
 
-[Part 1](/en/posts/tai-lieu-kien-truc-c4-arc42-adr) set up the document frame (arc42), the diagrams (C4), and the runtime and deployment views. This part covers three things code never says on its own: **why** this design was chosen (ADRs), **how much** it has to deliver (quality requirements), and **which risks** the team is accepting (the risk and technical-debt register). It ends with a sample solution design for an address component, with a schema run on PostgreSQL 16 and the points a reviewer should push back on.
+[Part 1](/en/posts/tai-lieu-kien-truc-c4-arc42-adr) set up the document frame (arc42), the C4 diagrams, and the runtime and deployment views. This part covers three things code never says on its own: **why** this design was chosen (ADRs), **how much** it has to deliver (quality requirements), and **which risks** the team accepts (the risk and technical-debt register). It ends with a sample solution design for an address component, with a schema run on PostgreSQL 16.
+
+:::summary
+- An ADR is a short note about **one** decision: Context, Decision, **Alternatives**, Consequences (good and bad), Status.
+- Never edit an `Accepted` ADR; when you change your mind, write a new one that `Supersedes` it.
+- A quality requirement must be measurable: load type and level, duration, percentile latency, error rate, measurement environment.
+- The **Actual** column turns wishes into checks; a row that misses its target becomes a risk.
+- Risk register: every row has an owner and a review date; "accepted" must say who accepted it and why.
+- Address schema: generic administrative-level columns, a UNIQUE `request_id` for retries, `version` for optimistic locking.
+- The #1 trap: "1,500 TPS" without measurement conditions lets any system "pass".
+
+**Picture it:** an ADR is meeting minutes that record the reasons and the rejected options; a quality requirement is an exam with a marking scheme, not a reminder to "do a good job".
+:::
 
 ## 1. ADRs: recording decisions and their reasons
 
-An **Architecture Decision Record** is a short note about **one** architecturally significant decision. Michael Nygard's original format has five parts: Title, Status, Context, Decision, Consequences. The course template collects ADRs into a table: order, title, the decision **with its trade-off**, **positive and negative** consequences, status, and a link to the details.
+**Key idea:** an ADR (Architecture Decision Record) captures **one** architectural decision with its reasons, the rejected options and the price paid, so later readers understand why the system is the way it is.
 
-A complete example:
+- Michael Nygard's original format: Title, Status, Context, Decision, Consequences.
+- The course template collects ADRs into a table: order, title, the decision **with its trade-off**, **positive and negative** consequences, status, and a link to the details.
+- The example ADR-004 picks generic administrative-level columns over per-country columns, and skips a fourth level on YAGNI grounds ("you aren't gonna need it": don't build it until it's needed).
 
+::::deep[Full sample ADR: ADR-004 storing addresses by generic administrative levels]
 ```markdown
 # ADR-004: Store addresses in generic administrative-level columns, not per-country fields
 
@@ -44,22 +59,29 @@ nullable column later is a compatible change.
 - Column names aren't self-explanatory; readers need the per-country mapping table.
 - A country with more than 3 levels needs a migration (accepted, see risk R-03).
 ```
+::::
 
+::::deep[Where ADRs live: in the repo or on a wiki]
 :::tradeoff[ADRs in the repo or on a wiki]{level=senior}
-- **In the repo** (`docs/adr/0004-admin-levels.md`, in the same PR as the code): reviewed like code, with git history, sitting next to what it explains; anyone reading the code finds it. Cons: harder for non-technical people to find; decisions spanning several repos need a home.
-- **On a wiki** (Confluence, Notion): easy to read and comment on for product and business. Cons: detached from the code, nobody knows if it's still true, links die when the tool changes.
-- What usually works: a service's ADRs live in that service's repo; company-level decisions live in a dedicated `architecture` repo rendered to an internal site everyone can read.
+- **In the repo** (`docs/adr/0004-admin-levels.md`, in the same PR as the code): reviewed like code, with git history, sitting next to what it explains. Cons: harder for non-technical people to find; decisions spanning several repos need a home.
+- **On a wiki** (Confluence, Notion): easy for product and business to read and comment on. Cons: detached from the code, nobody knows if it's still true, links die when the tool changes.
+- What usually works: a service's ADRs live in that service's repo; company-level decisions live in a dedicated `architecture` repo rendered to an internal site.
 :::
+::::
 
 :::pitfall[Editing an old ADR erases the trail of reasoning]{level=mid}
-An ADR is a historical record: once `Accepted`, you don't rewrite its decision to match the present. When you change your mind, write a new ADR marked `Supersedes ADR-004` and change the old one's status to `Superseded by ADR-011`. Editing the old ADR in place deletes the answer to "why did we do it that way back then?", which is exactly what ADRs exist to preserve. And don't write an ADR without an Alternatives section: with no rejected option there's no decision, only a description.
+An ADR is a historical record: once `Accepted`, you don't rewrite its decision to match the present. When you change your mind, write a new ADR marked `Supersedes ADR-004` and set the old one to `Superseded by ADR-011`. Editing the old ADR in place deletes the answer to "why did we do it that way back then?", which is exactly what ADRs exist to keep.
+
+And don't write an ADR without an Alternatives section: with no rejected option there's no decision, only a description.
 :::
 
-One more short sample ADR, written after a disagreement in code review: exercise 2 of [Code review: resolving disagreements and two worked reviews](/en/posts/code-review-bat-dong-va-review-mau) records the decision to use a 2-second timeout for the fraud check on a synchronous payment flow, with the context in numbers (a 2 s p99, 200 worker threads), the rejected options and why, and the conditions for revisiting it.
+Another short sample ADR, written after a disagreement in code review: exercise 2 of [Code review: resolving disagreements and two worked reviews](/en/posts/code-review-bat-dong-va-review-mau) records the decision to use a 2-second timeout for the fraud check on a synchronous payment flow, with the context in numbers (a 2 s p99, 200 worker threads), the rejected options and why, and the conditions for revisiting it.
 
 ## 2. Quality requirements: measurable, or they don't exist
 
-"The system must be fast and stable" can't be tested, so it can't drive any decision. The course template uses a table: **context, source, metric, expected, actual**. The original example: Payment | end users | TPS | 1500. That row is still missing a lot; a measurable version:
+**Key idea:** "fast and stable" can't be tested, so it can't drive any decision. Every quality requirement needs a number, the conditions and the way it's measured.
+
+The course template uses a table: **context, source, metric, expected, actual**. The original row "Payment | end users | TPS | 1500" is missing a lot; a measurable version:
 
 | Context | Source | Metric | Expected | Actual | How it's measured |
 | --- | --- | --- | --- | --- | --- |
@@ -69,17 +91,27 @@ One more short sample ADR, written after a disagreement in code review: exercise
 | Payment Service | Ops | Monthly availability | ≥ 99.95% (≈ 22 min downtime/month) | 99.97% | SLO from synthetic probes |
 | Primary DB failure | Ops | RPO / RTO | RPO = 0, RTO ≤ 5 min | Not yet drilled | Quarterly failover drill |
 
-The **Actual** column turns the table from a wish list into a check: the latency row is missing its target, and the failover row hasn't been proven; both belong in the risk register in the next section.
+The **Actual** column turns the table from a wish list into a check. The latency row is missing its target and the failover row hasn't been proven: both go into the risk register in the next section. (RPO: the most data you may lose; RTO: the longest you may take to recover.)
 
-arc42 recommends writing them as six-part **quality scenarios**: *source* (who), *stimulus* (what happens), *environment* (under which conditions), *artifact* (which part is affected), *response* (what the system does), *response measure* (how it's measured). Example: "When a Kafka broker (artifact) dies (stimulus) during peak hours (environment), payment creation (response) keeps working and no acknowledged event is lost (measure: 0 lost events, p99 rises by no more than 2× for 1 minute)."
+arc42 recommends writing each requirement as a **quality scenario**: who triggers what, under which conditions, how the system responds, and how that's measured.
+
+::::deep[arc42's six-part quality scenario and an example]
+The six parts: *source* (who), *stimulus* (what happens), *environment* (under which conditions), *artifact* (which part is affected), *response* (what the system does), *response measure* (how it's measured).
+
+Example: "When a Kafka broker (artifact) dies (stimulus) during peak hours (environment), payment creation (response) keeps working and no acknowledged event is lost (measure: 0 lost events, p99 rises by no more than 2× for 1 minute)."
+::::
 
 :::pitfall[A quality requirement without measurement conditions can't be verified]{level=senior}
-"1,500 TPS" on its own isn't a requirement yet: 1,500 TPS of which requests (reads or writes), what payload size, sustained for how long, at what latency, with how much data in the database, on what infrastructure? A system that does 1,500 TPS for 10 seconds against an empty table with p99 = 5 seconds still "passes" to the letter. A minimal quality requirement has: the type of load, the load level, how long it's sustained, a latency threshold as a percentile (not an average), the acceptable error rate, and the measurement environment. When you get a vague requirement ("fast", "handles load well"), ask until you have those numbers.
+"1,500 TPS" on its own isn't a requirement yet. A system doing 1,500 TPS for 10 seconds against an empty table with p99 = 5 seconds still "passes" to the letter.
+
+The minimum: load type (reads or writes, payload size), load level, how long it's sustained, latency as a percentile (not an average), error rate, data volume and the measurement infrastructure. When you get a vague requirement ("fast", "handles load well"), ask until you have those numbers.
 :::
 
 ## 3. The risk and technical-debt register
 
-The template's table: **description, priority, impacted stakeholders, solution, status**.
+**Key idea:** the register records what the team knows isn't right yet, so "everyone knows, nobody acts" becomes owned work with a deadline.
+
+The template: **description, priority, impacted stakeholders, solution, status**. Technical debt is a shortcut taken now that must be paid back later.
 
 | ID | Risk / debt | Priority | Impact | Solution | Status |
 | --- | --- | --- | --- | --- | --- |
@@ -88,14 +120,28 @@ The template's table: **description, priority, impacted stakeholders, solution, 
 | R-03 | Countries with more than 3 administrative levels need a migration | Low | Market-launch team | Add a nullable `admin_level4` when needed | Accepted |
 | TD-01 | Email sent inside the booking transaction | Medium | End users (wrong emails) | Move to a transactional outbox | Backlog |
 
-Two habits make this table useful: every row has an **owner** and a **review date**; and "accepted" is a valid status, but it must say who accepted it and why.
+The table only helps when every row has an **owner** and a **review date**. "Accepted" is a valid status, but it must say who accepted it and why.
 
 ## 4. Example: a solution design for an address component
 
-This section rebuilds, as a pattern, a real-world-style solution design document, with all identifying information removed and only the approach kept.
+**Key idea:** a solution design goes from problem, goals and scope to schema and contracts; every special column in the schema answers a specific risk.
 
-**Problem**: every country and every channel captures addresses differently; the data is inconsistent and hard to verify, and addresses are needed in several flows (onboarding, profile updates). **Goal**: one standardised, localisable address component that is the single source of truth and validates against administrative-area master data. **Scope**: mobile and web channels, the onboarding and profile-update flows; *out of scope*: geocoding, delivery addresses. **Assumptions**: administrative master data exists and is correct; no new infrastructure is needed.
+Rebuilt from a real-world document, with identifying information removed.
 
+- **Problem**: every country and channel captures addresses differently; the data is inconsistent, hard to verify, and needed in several flows.
+- **Goal**: one standardised, localisable address component that is the single source of truth and validates against administrative-area master data.
+- **Scope**: mobile and web, the onboarding and profile-update flows (both need addresses). *Out of scope*: geocoding, delivery addresses.
+- **Assumptions**: administrative master data exists and is correct; no new infrastructure is needed.
+
+What's worth learning (the original's data-type mistakes are in the folded block at the end of this section):
+
+- **Generic administrative-level columns** (`admin_level1..3`) instead of per-country names (ADR-004 in section 1); the decision *not* to add a fourth level is recorded with its reason.
+- **A UNIQUE `request_id`** so the capture flow is safe when the client retries (see [Idempotency part 1](/en/posts/idempotency-trong-he-thong-phan-tan)).
+- **`verify_status` and `capture_method`** as explicit states rather than boolean flags; see how to store enums in [Enums in the database and the API](/en/posts/enum-trong-database-va-api).
+- **`version`** for optimistic locking (write only if the version hasn't changed) when the user and the verification job edit the same address.
+- **`verify_attempts` and `failure_reason`** so operations can answer "why has this address never been verified?".
+
+::::deep[The PostgreSQL 16 schema as run, the results and the API/event contracts]
 The original document has all the parts discussed so far: context and container views (current and target), sequence diagrams for the two capture methods (manual entry, and extraction from a proof-of-residence document), fetching an address, the database design, the API contract and the event contract.
 
 The schema, rewritten for PostgreSQL and run on PostgreSQL 16:
@@ -132,28 +178,36 @@ UPDATE address SET verify_status = 'VERIFIED', version = version + 1, updated_at
 WHERE id = 1 AND version = 0;   -- test run: 1 row; a second statement with version = 0: 0 rows
 ```
 
-Test run: re-inserting the same `request_id` is blocked by `address_request_id_key`; `country_code = 'vn'` is rejected by the check constraint; of two updates with `version = 0`, only one succeeds.
+Test run results:
 
-What's worth learning from this design:
+- Re-inserting the same `request_id` is blocked by `address_request_id_key`.
+- `country_code = 'vn'` is rejected by the check constraint.
+- Of two updates with `version = 0`, only one succeeds.
 
-- **Generic administrative-level columns** (`admin_level1..3`) instead of per-country names (ADR-004 in section 1), with the decision *not* to add a fourth level recorded along with its reason.
-- **A UNIQUE `request_id`** so the capture flow is safe when the client retries (see [Idempotency part 1](/en/posts/idempotency-trong-he-thong-phan-tan)).
-- **`verify_status` and `capture_method`** as explicit states rather than boolean flags; see how to store enums in [Enums in the database and the API](/en/posts/enum-trong-database-va-api).
-- **`version`** for optimistic locking when the user and the verification job edit the same address.
-- **`verify_attempts` and `failure_reason`** so operations can answer "why has this address never been verified?".
+API and event contracts:
 
+- `POST /address-service/v1/addresses` (with an `Idempotency-Key` header or `request_id` in the body) returns the address with its `verify_status`.
+- `GET /address-service/v1/addresses?owner_type=&owner_id=`.
+- `AddressVerified` / `AddressVerificationFailed` events on Kafka keyed by `owner_id` to keep per-owner ordering; the payload carries `address_id` and `version` so consumers can ignore stale events.
+::::
+
+::::deep[Reviewing the original schema: coordinates, country_code, time zones]
 :::pitfall[Too much coordinate precision is waste, too little puts you in the wrong place]{level=mid}
-The original design declares latitude as `DECIMAL(16,14)` and longitude as `DECIMAL(17,14)`. Fourteen decimal places of a degree is about a nanometre, far beyond any phone GPS (which is off by a few metres). Quick reference: 4 decimals ≈ 11 m, 5 ≈ 1.1 m, 6 ≈ 0.11 m. `NUMERIC(9,6)` (or `(10,7)`) is plenty for addresses. On the other hand, a 4-byte `FLOAT` keeps only about 7 significant digits, so at longitude 105.xx the error can reach a few metres. If you need "within radius" queries, use PostGIS's `geography(Point, 4326)` instead of two number columns. In the same spirit: an ISO 3166-1 alpha-2 `country_code` is exactly 2 characters, and the original `VARCHAR(4)` lets junk through; and MySQL's `DATETIME(3)` stores no time zone, so on PostgreSQL use `timestamptz`.
+The original declares latitude as `DECIMAL(16,14)` and longitude as `DECIMAL(17,14)`: fourteen decimal places of a degree ≈ 1 nanometre, while phone GPS is off by a few metres. Quick reference: 4 decimals ≈ 11 m, 5 ≈ 1.1 m, 6 ≈ 0.11 m. `NUMERIC(9,6)` (or `(10,7)`) is plenty for addresses.
+
+On the other hand, a 4-byte `FLOAT` keeps only ~7 significant digits, so at longitude 105.xx the error reaches a few metres. For "within radius" queries, use PostGIS's `geography(Point, 4326)` instead of two number columns.
+
+In the same spirit: an ISO 3166-1 alpha-2 `country_code` is exactly 2 characters, and the original `VARCHAR(4)` lets junk through; MySQL's `DATETIME(3)` stores no time zone, so on PostgreSQL use `timestamptz`.
 :::
+::::
 
 :::tradeoff[Verify addresses against master data synchronously or asynchronously]{level=senior}
-- **Synchronous, fail-closed**: call master data within the request and block the onboarding step on error or timeout. The data is always clean, but onboarding's uptime now depends on master data's uptime, and the call adds latency.
-- **Synchronous, fail-open**: try with a short timeout (say 800 ms) and on failure store `UNVERIFIED` and let the user continue. Users aren't blocked; in exchange you need a re-verification job and business rules for unverified addresses (for example, no card issuance yet).
-- **Asynchronous**: store `UNVERIFIED`, verify in a worker and publish an `AddressVerified` event. The fastest and best at isolating failures, but the UI has to handle a "verifying" state and users may have to come back to fix things.
-This is more a business decision than a technical one: ask product what a wrong address costs, then record the choice in an ADR.
-:::
+- **Synchronous, fail-closed** (block on error): call master data within the request; on error or timeout, block onboarding. The data is always clean, but onboarding's uptime depends on master data, and the call adds latency.
+- **Synchronous, fail-open** (let through on error): a short timeout (say 800 ms); on failure store `UNVERIFIED` and continue. You need a re-verification job and rules for unverified addresses (for example, no card issuance yet).
+- **Asynchronous**: store `UNVERIFIED`, a worker verifies and publishes `AddressVerified`. The fastest and best at isolating failures; the UI must handle a "verifying" state and users may have to come back to fix things.
 
-The API and event contracts in brief: `POST /address-service/v1/addresses` (with an `Idempotency-Key` header or `request_id` in the body) returns the address with its `verify_status`; `GET /address-service/v1/addresses?owner_type=&owner_id=`; `AddressVerified` / `AddressVerificationFailed` events on Kafka keyed by `owner_id` to keep per-owner ordering, with a payload carrying `address_id` and `version` so consumers can ignore stale events.
+This is a business decision: ask product what a wrong address costs, then record it in an ADR.
+:::
 
 ## Exercises
 
@@ -161,6 +215,7 @@ The API and event contracts in brief: `POST /address-service/v1/addresses` (with
 
 Task (paraphrased): pick a decision you've made in your project (for example, UUID vs bigint primary keys) and write an ADR with Context, Decision, Alternatives and Consequences.
 
+::::deep[Sample solution for exercise 1: ADR-002 bigint and UUIDv7]
 Sample solution (abridged):
 
 ```markdown
@@ -180,43 +235,72 @@ the app) used in the API.
 + The API doesn't reveal volumes; internal joins use 8-byte keys.
 - Two identifiers per row; every API must look things up by public_id.
 ```
+::::
 
 ### Exercise 2: Turn a vague requirement into a quality scenario
 
 Task: product says "the homestay search page must be fast and survive the Tết holiday traffic". Rewrite it as a measurable quality requirement.
 
-Solution: "At 2,000 search requests per second sustained for 30 minutes (4× last year's peak), with 200,000 homestays and 50 million availability rows, `GET /homestays` has p95 ≤ 400 ms, p99 ≤ 800 ms and a 5xx rate ≤ 0.1%, measured by a load test on staging sized like production; when database reads slow down, the system serves cached results no older than 5 minutes instead of failing." Then go back to product to confirm each number.
+::::deep[Solution for exercise 2: a quality requirement for homestay search]
+"At 2,000 search requests per second sustained for 30 minutes (4× last year's peak), with 200,000 homestays and 50 million availability rows, `GET /homestays` has p95 ≤ 400 ms, p99 ≤ 800 ms and a 5xx rate ≤ 0.1%, measured by a load test on staging sized like production; when database reads slow down, the system serves cached results no older than 5 minutes instead of failing."
+
+Then go back to product to confirm each number.
+::::
+
+## Remember
+
+- Name the parts of an ADR and explain why one without Alternatives isn't an ADR.
+- Know what to do when you change your mind about an `Accepted` ADR.
+- Rewrite "it must be fast" as a requirement with a percentile, load level, duration and measurement environment.
+- Explain the Actual column and how a row that misses its target ends up in the risk register.
+- Say why the address schema has a UNIQUE `request_id`, a `version` column and generic administrative levels.
 
 ## Interview questions
 
 ### Junior
 
 :::interview[What is an ADR and what does it contain?]{level=junior}
-An Architecture Decision Record is a short note about one architectural decision: title, status, context (the problem and constraints), the decision, the alternatives considered, and both positive and negative consequences. Its purpose is to preserve the reasoning so later readers understand why the system is the way it is.
+**A short note about one architectural decision, so later readers understand why the system is the way it is.**
+
+It contains: title, status, context (the problem and constraints), the decision, the alternatives considered, and both positive and negative consequences.
 :::
 
 :::interview[What is a risk and technical-debt register for?]{level=junior}
-It records what the team knows isn't right yet: risks (an undrilled failover, latency above target) and technical debt (shortcuts taken), with priority, who is affected, how to fix it, status, an owner and a review date. It turns "everyone knows, nobody acts" into owned work, and "we accept the risk" into a decision someone signed off.
+**It records what the team knows isn't right yet, turning "everyone knows, nobody acts" into owned work.**
+
+It covers risks (an undrilled failover, latency above target) and technical debt (shortcuts taken), with priority, who is affected, how to fix it, status, an owner and a review date. "We accept the risk" becomes a decision someone signed off.
 :::
 
 ### Mid
 
 :::interview[Why is "the system must handle 1,500 TPS" not yet a good requirement?]{level=mid}
-It's missing the conditions: request type, payload, how long it's sustained, a percentile latency threshold, error rate, data volume, and the measurement environment. Without them it can't be verified, and a system doing 1,500 TPS for 10 seconds with a multi-second p99 still "passes". Write it as a quality scenario with a concrete response measure.
+**Because without measurement conditions it can't be verified.**
+
+It's missing the request type, payload, how long it's sustained, a percentile latency threshold, error rate, data volume and the measurement environment. A system doing 1,500 TPS for 10 seconds with a multi-second p99 still "passes". Write it as a quality scenario with a concrete response measure.
 :::
 
 :::interview[What do you do when you change your mind about a decision that already has an ADR?]{level=mid}
-Write a new ADR marked Supersedes the old one, set the old one's status to Superseded, and leave its content untouched. That way the history of reasoning survives: anyone can see what was decided back then, why, and why it later changed.
+**Write a new ADR marked Supersedes the old one, set the old one to Superseded, and leave its content untouched.**
+
+That way the history of reasoning survives: anyone can see what was decided back then, why, and why it later changed.
 :::
 
 ### Senior
 
 :::interview[In what order do you present a solution design to reviewers?]{level=senior}
-Start with the problem, goals, scope and out of scope, and constraints; then measurable quality requirements, because they drive the architecture. Then context, containers, runtime views for the main use cases including failure paths, and deployment; then ADRs with the rejected alternatives and trade-offs; and finally risks, technical debt and the open questions I need reviewers to decide. Reviewers should spend their time on requirements and decisions, not on class names.
+**From the problem and requirements to the decisions, then risks and open questions; reviewers should spend their time on requirements and decisions, not class names.**
+
+1. Problem, goals, scope and out of scope, constraints.
+2. Measurable quality requirements, because they drive the architecture.
+3. Context, containers, runtime views for the main use cases including failure paths, deployment.
+4. ADRs with the rejected alternatives and trade-offs.
+5. Risks, technical debt, and the open questions I need reviewers to decide.
 :::
 
 :::interview[Give an example of a quality requirement that changes the architecture.]{level=senior}
-"Payment creation p99 ≤ 300 ms at 1,500 TPS" when the synchronous fraud-check call alone takes 200 ms at p99: that requirement forces the fraud check to go async (let it through, check afterwards, reverse if needed) or a latency budget per hop. Similarly, "RPO = 0" forces synchronous replication, at the cost of higher write latency. Quality requirements are what choose between options, so they must be settled before the design.
+**"Payment creation p99 ≤ 300 ms at 1,500 TPS" when the synchronous fraud-check call alone takes 200 ms at p99.**
+
+That requirement forces the fraud check to go async (let it through, check afterwards, reverse if needed) or a latency budget per hop. Similarly, "RPO = 0" forces synchronous replication, at the cost of higher write latency. Quality requirements are what choose between options, so they must be settled before the design.
 :::
 
 ## Useful phrases for interviews

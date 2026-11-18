@@ -11,17 +11,29 @@ tags: [adapter-pattern, abstract-factory, money-rounding, lombok, spring-depende
 
 > **Design patterns through refactoring** series: [1. Strategy](/en/posts/design-pattern-qua-refactor) · [2. Template Method and composition](/en/posts/template-method-va-composition) · [3. Observer and Spring events](/en/posts/observer-pattern-va-spring-event) · **4. Adapter and Factory**
 
-Two patterns you meet most when integrating with the outside world: **Adapter**, to talk to an SDK whose interface isn't yours without letting its details leak into your business code, and **Factory**, to create or pick the right implementation. This post reviews two pieces of the course's sample code: an adapter for a payment gateway that takes VND (four bugs in one line), and a "factory" that picks the booking service by listing type (misnamed, and never actually injected). The rewritten code runs on JDK 21; the Lombok behaviour was checked with Lombok 1.18.42.
+When you integrate with the outside world, **Adapter** keeps a third-party SDK's details out of your business code, and **Factory** creates or picks the right implementation. This post reviews two pieces of the course's sample code (an adapter converting USD to VND with four bugs in one line, and a "factory" that is misnamed and never actually injected) and rewrites them properly (JDK 21, Lombok 1.18.42). The Spring parts build on [IoC and Dependency Injection](/en/posts/ioc-va-dependency-injection); the booking flow in section 2 is explained in [part 2: Template Method](/en/posts/template-method-va-composition).
 
-It stands on its own. The Spring parts build on [IoC and Dependency Injection](/en/posts/ioc-va-dependency-injection); the booking flow mentioned in section 2 is explained in [part 2: Template Method](/en/posts/template-method-va-composition).
+:::summary
+- An adapter **translates the third party's whole vocabulary** into yours: types, units, error codes, exceptions. Not just a method rename.
+- `(int) amount * 26000` casts before multiplying: 0.99 USD becomes 0 dong. Money is a `BigDecimal` from a string or a `long` in minor units.
+- Round to the currency's number of decimals, convert only once, and store the rate on the transaction.
+- Three things called "factory": simple factory (picks via `switch`/lookup), Factory Method (the subclass picks), Abstract Factory (a family of objects that must match).
+- In Spring your code usually needs to **pick** a bean (a registry), not create objects.
+- The #1 trap: `@RequiredArgsConstructor` only injects `final` fields. Forget `final` and the field is `null`, the app still starts, and the NPE hits on the first request.
+- A timeout from a payment call is "unknown", not a failure.
+
+**Picture it:** an adapter is a travel plug adapter: your device doesn't change, the wall socket doesn't change, only the piece in between does.
+:::
 
 ## 1. Adapter: integrating a payment gateway that takes VND
 
+**Key idea:** an Adapter converts a class's interface into the one the client needs, so neither side has to change. A good adapter also converts units, currency types and error codes, so none of the SDK's details leak out.
+
 ### 1.1. The repo's v1 and v2
 
-The situation: `OrderService` prices things in USD, while a third-party payment gateway (an SDK we can't change) expects amounts in VND. v1 calls the SDK directly with the USD amount; the comment says "failed integration": a customer buying for 12 USD gets charged 12 dong. v2 adds a `PaymentGateway` interface (taking USD) that `OrderService` uses, and a `PaymentAdapter` implementing it: convert USD to VND, then call the SDK. `OrderService` doesn't know the SDK exists. That's Adapter exactly: **convert the interface of a class into the interface the client expects**, so neither side has to change.
+`OrderService` prices things in USD, while the payment SDK (which we can't change) expects VND. v1 calls the SDK directly with the USD amount: a customer buying for 12 USD gets charged 12 dong ("failed integration").
 
-The conversion inside the repo's adapter:
+v2 adds a `PaymentGateway` interface (taking USD) for `OrderService` to use, and a `PaymentAdapter` implementing it: convert USD to VND, then call the SDK. `OrderService` doesn't know the SDK exists. The repo's conversion:
 
 ```java
 private int convertToVND(double amount) {
@@ -50,18 +62,22 @@ double 19.99*26000 = 519739.99999999994, cast to long = 519739
 ```
 
 :::pitfall[(int) amount * 26000 casts before multiplying and drops the cents]{level=mid}
-In Java a cast binds tighter than multiplication, so `(int) amount * 26000` means `((int) amount) * 26000`: 12.99 USD becomes 12 before the multiplication and the customer pays 25,740 VND too little; a 0.99 USD order becomes **0 dong**. Writing `(int) (amount * 26000)` fixes the precedence but leaves two bugs: `int` overflows at around 82,600 USD (99,999 USD comes out negative), and it truncates instead of rounding. Money conversion code needs tests with fractional amounts, amounts below 1, and large amounts.
+A cast binds tighter than multiplication, so this means `((int) amount) * 26000`: 12.99 USD becomes 12 and the customer pays 25,740 VND too little; 0.99 USD becomes **0 dong**. Writing `(int) (amount * 26000)` still leaves two bugs: `int` overflows at around 82,600 USD (99,999 USD comes out negative), and it truncates instead of rounding. Money conversion tests need fractional amounts, amounts below 1, and large amounts.
 :::
 
 :::pitfall[double for money: 19.99 × 26000 is 519739.99999999994]{level=mid}
-`double` stores binary fractions, so 19.99 isn't exact; multiply and truncate and you get 519,739 instead of 519,740. One dong off per transaction is a mismatch when reconciling with the gateway. Money is always a `BigDecimal` built from a **string** (`new BigDecimal("19.99")`, not `new BigDecimal(19.99)`) or an integer in minor units (cents, dong), rounded explicitly with `setScale` and an agreed `RoundingMode`.
+`double` stores binary fractions, so 19.99 isn't exact; multiply and truncate and you get 519,739 instead of 519,740. One dong off per transaction is a reconciliation mismatch. Money is a `BigDecimal` built from a **string** (`new BigDecimal("19.99")`, not `new BigDecimal(19.99)`) or an integer in minor units (cents, dong), rounded with `setScale` and an agreed `RoundingMode`.
 :::
 
-Beyond the arithmetic: the exchange rate (26,000) is hard-coded; the adapter `new`s the SDK and `OrderServiceV2` `new`s the adapter, so neither can be replaced in tests; and the adapter hands the SDK's raw result string back to the client, so third-party details still leak into our code.
+Beyond the arithmetic there are three design flaws:
+
+- The exchange rate (26,000) is hard-coded.
+- The adapter `new`s the SDK and `OrderServiceV2` `new`s the adapter, so neither can be replaced in tests.
+- The adapter returns the SDK's raw result string, so third-party details still leak into our code.
 
 ### 1.3. Adapter done right
 
-A good adapter does more than rename a method. It **translates the third party's whole vocabulary** into ours: data types, units, error codes, exceptions.
+A good adapter **translates the third party's whole vocabulary**: money is `Money` (amount + currency code), results are `Paid`/`Declined` instead of `"00"`/`"51"`, and the rate comes from an injected `FxRates`.
 
 ```java
 // adaptee: the third-party SDK
@@ -117,6 +133,7 @@ static final class LocalPayAdapter implements PaymentGateway {
 }
 ```
 
+::::deep[Output with a fake rate, and the switch over the sealed result]
 With a fake rate of 26,000.50 for the demo:
 
 ```
@@ -128,17 +145,19 @@ rejected: too many decimals for VND: 1.5
 declined: INSUFFICIENT_FUNDS
 ```
 
-The last line comes from a `switch` on `PaymentResult`. Because the interface is `sealed`, the switch needs no `default` and the compiler insists every result is handled: add `Pending` to `permits` and forget a call site, and it's a compile error.
+The last line comes from a `switch` on `PaymentResult`. Because the interface is `sealed` (only the classes in `permits` may implement it), the switch needs no `default` and the compiler insists every result is handled. Add `Pending` to `permits` and forget a call site, and it's a compile error.
+::::
 
 :::til[Currency.getDefaultFractionDigits tells you how many decimals a currency has]{level=junior}
-`java.util.Currency` knows the standard number of decimal places for each ISO 4217 code: VND 0, JPY 0, USD 2, BHD (Bahraini dinar) 3. Use it to validate input (`1.5 VND` is bad data) and to round when converting, instead of hard-coding `setScale(2)` for every currency. Note that a gateway may have its own convention (some expect amounts multiplied by 100 even for VND), and the adapter is where that convention lives.
+`java.util.Currency` knows the standard number of decimals for each ISO 4217 code: VND 0, JPY 0, USD 2, BHD (Bahraini dinar) 3. Use it to validate input (`1.5 VND` is bad data) and to round, instead of hard-coding `setScale(2)`. A gateway may have its own convention (some expect amounts multiplied by 100 even for VND); the adapter is where that convention lives.
 :::
 
 :::tradeoff[Rounding during currency conversion: who absorbs the fraction]{level=senior}
-- **HALF_UP**: what users expect, common for display and for charging customers. Biased upwards when you add up many lines.
-- **HALF_EVEN** (banker's rounding): no average bias when summing many values, common in accounting and aggregate reports.
+- **HALF_UP**: what users expect, common for display and charging. Biased upwards when you add up many lines.
+- **HALF_EVEN** (banker's rounding, ties go to the even digit): no average bias, common in accounting and aggregate reports.
 - **DOWN/FLOOR**: never charges more than the customer agreed to; the business absorbs the fraction.
-More important than which mode: convert **once**, and store the original amount, the converted amount, the rate and when the rate was fetched on the transaction, so reconciliation and refunds use the exact figure you charged. Recomputing a refund at today's rate is a classic source of mismatches.
+
+More important than the mode: convert **once**, and store the original amount, the converted amount, the rate and when it was fetched on the transaction. Recomputing a refund at today's rate is a classic source of mismatches.
 :::
 
 ### 1.4. How Adapter differs from Facade, Decorator and an anti-corruption layer
@@ -151,15 +170,28 @@ More important than which mode: convert **once**, and store the original amount,
 | Proxy | **identical** | control access (lazy loading, security, remoting, Spring's transactions) |
 | Anti-corruption layer | a set of adapters + translators at the boundary | keep your bounded context's model from being "infected" by an external one |
 
-There are two ways to implement Adapter: an **object adapter** (holds the adaptee as a field, as above) and a **class adapter** (extends the adaptee and implements the target). Java allows one superclass, and extending an SDK couples you to everything you don't use, so you almost always want an object adapter.
+::::deep[Object adapter or class adapter]
+An **object adapter** holds the adaptee as a field (as above). A **class adapter** extends the adaptee and implements the target. Java allows one superclass, and extending an SDK couples you to everything you don't use, so you almost always want an object adapter.
+::::
 
 Wrapping a third-party SDK behind your own interface is one case of the boundary rule in clean code; [Clean code: error handling, boundaries and refactoring](/en/posts/clean-code-loi-boundary-va-refactor) adds how to test that boundary without over-mocking and how to translate the SDK's exceptions right there.
 
 ## 2. Factory: three different things called "factory"
 
-The word "factory" is used for at least three things. [Part 2](/en/posts/template-method-va-composition) showed a naming mix-up: the v2 booking flow's `BookingFactory` carries the comment "Abstract Factory", but what it does is pick one of three existing services by listing type.
+**Key idea:** "factory" names three things: a simple factory picks an implementation via `switch` or lookup, Factory Method lets a subclass pick the class, and Abstract Factory creates a family of objects that must match. In Spring the container has already created the beans, so your code usually only needs to **pick**.
+
+[Part 2](/en/posts/template-method-va-composition) showed a naming mix-up: the v2 booking flow's `BookingFactory` carries the comment "Abstract Factory", but it just picks one of three existing services by listing type.
+
+| | Simple factory | Factory Method | Abstract Factory |
+| --- | --- | --- | --- |
+| Shape | a function/class with a `switch` or lookup | one abstract method, implemented by subclasses | an interface with several creation methods |
+| Produces | one object of several kinds | one object, kind chosen by the subclass | a **family** of objects that must match |
+| Mechanism | condition or lookup | inheritance | composition (pass the factory in) |
+| Example | pick the booking service by listing type | email/SMS `ReceiptSender` | payment gateway: URL builder + verifier |
 
 ### 2.1. Simple factory: a function that picks an implementation
+
+Not a GoF pattern, but the one you meet most. Good enough with few types in one module.
 
 ```java
 static BookingHandler simpleFactory(ListingType type, BookingHandler apartment, BookingHandler villa, BookingHandler base) {
@@ -171,15 +203,13 @@ static BookingHandler simpleFactory(ListingType type, BookingHandler apartment, 
 }
 ```
 
-Not a GoF pattern, but the one you meet most. Good enough when there are few types and they live in one module.
-
 :::pitfall[A default branch in a switch on an enum hides new types]{level=mid}
-The sample's `BookingFactory` reads `case APARTMENT -> ...; case VILLA -> ...; default -> baseBookingService;`. When someone adds `RESORT` to the enum, the code still compiles and resorts go down the default path with nobody told. Drop the `default`: a **switch expression** over an enum (Java 14+) must cover every constant, so adding `RESORT` and forgetting the factory becomes a compile error: `the switch expression does not cover all possible input values`. Only use `default` when "every other type takes the common path" is a deliberate business decision, and say so.
+The sample's `BookingFactory` reads `case APARTMENT -> ...; case VILLA -> ...; default -> baseBookingService;`. Add `RESORT` to the enum and it still compiles; resorts silently take the default path. Drop the `default`: a **switch expression** over an enum (Java 14+) must cover every constant, so forgetting the factory is the compile error `the switch expression does not cover all possible input values`. Keep `default` only when "every other type takes the common path" is a documented business decision.
 :::
 
 ### 2.2. Registry: a simple factory that Spring wires for you
 
-When each implementation is a bean, it's cleaner to let each bean say which type it serves, inject the whole list, and build a lookup table:
+When each implementation is a bean: each bean says which type it serves (`type()`), you inject the whole list and build a lookup table. A missing or duplicate handler fails at startup (fail fast).
 
 ```java
 static final class BookingHandlerRegistry {
@@ -205,14 +235,15 @@ startup: two handlers for VILLA
 ```
 
 :::tradeoff[A switch-based simple factory or a Map registry from type to bean]{level=mid}
-- **A switch expression on an enum**: every choice readable in one place; the compiler enforces coverage. But the factory has to know (and inject) every implementation, and a new type means editing the factory.
-- **A registry built from `List<Handler>`**: a new type is a new bean and the factory doesn't change; duplicate and missing checks in the constructor turn misconfiguration into a startup failure. But to find who handles type X you have to look for the class whose `type()` returns X.
+- **A switch expression on an enum**: every choice in one place, coverage enforced by the compiler. But the factory must inject every implementation, and a new type means editing it.
+- **A registry from `List<Handler>`**: a new type is a new bean and the factory doesn't change; misconfiguration fails at startup. But to find who handles type X you have to look for the class whose `type()` returns X.
+
 Under five types that rarely change: switch. Many types, many teams, or implementations in other modules: registry.
 :::
 
 ### 2.3. Factory Method: the subclass decides what to create
 
-Factory Method (GoF) is an abstract method that returns an object, letting **the subclass** decide the concrete class; the rest of the parent uses the object without knowing what it is:
+An abstract method returns an object; **the subclass** picks the concrete class, and the parent uses the object without knowing what it is. It's really a Template Method whose step is "create an object", which is why the two often come together.
 
 ```java
 interface Receipt { String render(String bookingId); }
@@ -234,12 +265,11 @@ sent: <html>booking B-42</html>
 sent: Booking B-42 confirmed
 ```
 
-Notice that this is a Template Method whose step happens to be "create an object". The two patterns often come together.
-
 ### 2.4. Abstract Factory: a family of objects that must match
 
-Abstract Factory creates **several related kinds of object** so that they always belong to the same "family". A real example: integrating several payment gateways. Each gateway needs a payment-URL builder (signed with a secret) and a callback verifier (checking the signature with **the same** algorithm and secret). Using gateway A's URL builder with gateway B's verifier is a bug, and Abstract Factory makes that mix impossible:
+Abstract Factory creates **several related kinds of object** that always belong to one family. Example: each payment gateway needs a payment-URL builder (signed with a secret) and a callback verifier (checking the signature with **the same** algorithm and secret). Mixing gateway A's URL builder with gateway B's verifier is a bug; a `PaymentProvider` that returns both makes the mix impossible.
 
+::::deep[PaymentProvider code with HMAC and constant-time comparison]
 ```java
 interface PaymentUrlBuilder { String build(String orderRef, long amount); }
 interface CallbackVerifier { boolean verify(String query, String signature); }
@@ -269,24 +299,18 @@ verify with another provider's verifier = false
 verify tampered amount = false
 ```
 
-`MessageDigest.isEqual` compares every byte no matter where they differ, so an attacker can't measure response times to guess the signature byte by byte (a timing attack); `String.equals` stops at the first differing byte.
-
-| | Simple factory | Factory Method | Abstract Factory |
-| --- | --- | --- | --- |
-| Shape | a function/class with a `switch` or lookup | one abstract method, implemented by subclasses | an interface with several creation methods |
-| Produces | one object of several kinds | one object, kind chosen by the subclass | a **family** of objects that must match |
-| Mechanism | condition or lookup | inheritance | composition (pass the factory in) |
-| Example | pick the booking service by listing type | email/SMS `ReceiptSender` | payment gateway: URL builder + verifier |
+`MessageDigest.isEqual` compares every byte no matter where they differ. `String.equals` stops at the first differing byte, so an attacker could measure response times to guess the signature byte by byte (a timing attack).
+::::
 
 :::pitfall[Calling a simple factory an Abstract Factory sends readers looking for a family that doesn't exist]{level=mid}
-A pattern name is documentation: a reader who sees "Abstract Factory" looks for an interface with several creation methods and families of implementations, then wastes time wondering what they misunderstood. The repo's `BookingFactory` just picks one of the existing beans, so it's a simple factory or a selector; clearer names are `BookingServiceSelector` or `BookingHandlerRegistry`. It doesn't even "create" anything: Spring created the beans, the factory only picks.
+A pattern name is documentation: a reader who sees "Abstract Factory" looks for an interface with several creation methods and families of implementations. The repo's `BookingFactory` just picks an existing bean, so it's a simple factory or a selector; clearer names are `BookingServiceSelector` or `BookingHandlerRegistry`. It doesn't even "create" anything: Spring created the beans.
 :::
 
 ### 2.5. Spring is already a factory, and the @RequiredArgsConstructor trap
 
-The IoC container is one big factory: it creates objects (beans), decides how many (scope) and wires their dependencies. Your code rarely needs a factory to create objects; it needs to **pick** among beans (a registry) or create objects from runtime data (`ObjectProvider<T>` or a factory bean that takes arguments).
+The IoC container is one big factory: it creates beans, decides how many (scope) and wires dependencies. Your code needs to **pick** a bean (a registry), or create objects from runtime data (`ObjectProvider<T>` or a factory bean that takes arguments).
 
-Precisely because the container does the wiring, wiring bugs are hard to spot when reading code. The v2 booking flow has exactly such a bug in three classes: `BookingV2Controller`, `BookingFactory` and `BaseBookingService` all carry `@RequiredArgsConstructor`, but their dependency fields (all or most of them) are **not `final`**:
+Because the container does the wiring, wiring bugs are hard to spot when reading code. The v2 booking flow has one in three classes: `BookingV2Controller`, `BookingFactory` and `BaseBookingService` all carry `@RequiredArgsConstructor`, but their dependency fields (all or most) are **not `final`**:
 
 ```java
 @Service
@@ -298,7 +322,8 @@ public class BookingFactory {   // Abstract Factory
     private ApartmentBookingService apartmentBookingService;
 ```
 
-I wrote two trimmed-down classes with the same kind of declarations (one with a `final` field and a plain field, one with no `final` field at all), compiled them with Lombok 1.18.42 and printed the generated constructors via reflection:
+::::deep[Lombok 1.18.42 experiment: the generated constructor and the NPE]
+I wrote two trimmed-down classes with the same kind of declarations (one with a `final` field and a plain field, one with no `final` field at all), compiled them with Lombok 1.18.42 and printed the constructors via reflection:
 
 ```
 BookingFactory constructor params: [class Probe$PricingService]
@@ -310,24 +335,32 @@ Lombok only puts `final` fields (and uninitialised `@NonNull` fields) into the c
 ```
 NPE: Cannot invoke "FactoryDemo$PricingService.price(long)" because "this.pricingService" is null
 ```
+::::
 
 :::pitfall[@RequiredArgsConstructor only injects final fields]{level=mid}
-`@RequiredArgsConstructor` generates a constructor for `final` fields (and unassigned `@NonNull` ones). Forget `final` on a field and it's not in the constructor, Spring doesn't inject it, the app still starts normally, and a `NullPointerException` appears on the first request that goes through code using that field. Prevention: always declare dependencies as `private final`; turn on the IDE inspection or an ArchUnit rule "fields in a `@Service` must be final"; have at least one context-starting test (`@SpringBootTest` or a slice test) that calls through each main endpoint.
+Forget `final` and the field isn't in the constructor, Spring doesn't inject it, the app still starts, and a `NullPointerException` appears on the first request that uses it. Prevention:
+
+- Always declare dependencies as `private final`.
+- Turn on the IDE inspection or an ArchUnit rule "fields in a `@Service` must be final".
+- Have at least one context-starting test (`@SpringBootTest` or a slice test) that calls through each main endpoint.
 :::
 
-There's another trap in the same factory that surfaces as soon as you fix the `final`s: the factory injects `BaseBookingService` **by type**, and `ApartmentBookingService` and `VillaBookingService` are both subclasses of it and both beans. Three beans match the type `BaseBookingService`.
+Fix the `final`s and a second trap surfaces: the factory injects `BaseBookingService` **by type**, and `ApartmentBookingService` and `VillaBookingService` are its subclasses and beans too. Three beans match the type.
 
 :::pitfall[Injecting by a parent class whose subclasses are also beans relies on parameter names]{level=senior}
-When several beans match a type, Spring tries `@Primary`, then `@Qualifier`, then matches the constructor **parameter name** against bean names (`baseBookingService`). That last step only works if the class was compiled with `-parameters`: Spring Framework 6.1 dropped reading names from debug info, and Spring Boot's Maven/Gradle plugins turn the flag on for you, but a module built some other way gets `NoUniqueBeanDefinitionException`. Don't let wiring depend on variable names: inject by interface into a registry (section 2.2), or add an explicit `@Qualifier`.
+When several beans match, Spring tries `@Primary`, then `@Qualifier`, then matches the constructor **parameter name** against bean names (`baseBookingService`). That last step only works if the class was compiled with `-parameters`: Spring Framework 6.1 dropped reading names from debug info. Spring Boot's Maven/Gradle plugins turn the flag on for you, but a module built some other way gets `NoUniqueBeanDefinitionException`. Don't let wiring depend on variable names: inject by interface into a registry (section 2.2), or add an explicit `@Qualifier`.
 :::
 
 ### 2.6. Three concepts that get mixed up: Dependency Inversion, IoC, DI
 
-The course explains these three with two pictures, which I'll retell:
+- **Dependency Inversion** (the D in SOLID): code depends on interfaces, not concrete classes. The service depends on `PaymentGateway`, not `LocalPayClient`; the adapter in section 1 exists to keep that dependency direction.
+- **Inversion of Control**: the framework calls your code instead of you calling a library ("don't call us, we'll call you"). Template Method in [part 2](/en/posts/template-method-va-composition) is IoC at the level of one class; Spring is IoC at the level of the whole application.
+- **Dependency Injection**: one concrete way to apply IoC to creating and wiring dependencies: the container assembles objects (beans) and hands them to you.
 
-- **Dependency Inversion** (the D in SOLID): a boss wants pizza. Without inversion, the boss depends directly on each concrete pizza (meat, vegan, cheese). With inversion, the boss depends only on "the pizza staff" (an interface), and the concrete pizzas implement it. In code: the service depends on `PaymentGateway`, not on `LocalPayClient`. The adapter in section 1 exists precisely to keep that dependency direction.
-- **Inversion of Control**: the flow of control is inverted. Normally your code calls a library; with a framework, the framework starts the application and calls your code ("don't call us, we'll call you"). Template Method in [part 2](/en/posts/template-method-va-composition) is IoC at the level of one class; Spring is IoC at the level of the whole application.
-- **Dependency Injection**: building a bike yourself means buying each part from a different shop and assembling it, which is painful. With DI you tell a factory (the IoC container) which bike you want, it assembles it (a bean) and delivers it to you. DI is one concrete way to apply IoC to creating and wiring dependencies.
+::::deep[The course's two pictures: pizza and a bike]
+- **Dependency Inversion**: a boss wants pizza. Without inversion, the boss depends directly on each concrete pizza (meat, vegan, cheese). With inversion, the boss depends only on "the pizza staff" (an interface), and the concrete pizzas implement it.
+- **Dependency Injection**: building a bike yourself means buying each part from a different shop and assembling it, which is painful. With DI you tell a factory (the IoC container) which bike you want, it assembles it (a bean) and delivers it to you.
+::::
 
 Apply Dependency Inversion to a whole codebase and you get hexagonal or clean architecture: the `PaymentGateway` interface lives in the business core, and the VNPay adapter sits at the edge, depending inward; see [Codebase architecture: layered, hexagonal, clean](/en/posts/kien-truc-layered-hexagonal-clean).
 
@@ -339,6 +372,7 @@ Details on the container, scopes and injection styles are in [IoC and Dependency
 
 Task: an e-wallet SDK has `debit(account, amount, idempotencyKey)` that returns a transaction id, throws `WalletDeclinedException` when declined and `IOException` (including `SocketTimeoutException`) on network trouble. Write an adapter to a port of your own with explicit results, and handle the timeout case correctly.
 
+::::deep[Solution to Exercise 1: an Unknown result for timeouts]
 ```java
 sealed interface ChargeResult permits Charged, Rejected, Unknown {}
 record Charged(String providerTxId) implements ChargeResult {}
@@ -373,48 +407,73 @@ ACC-3: mark order PAYMENT_PENDING, schedule status query for order-ACC-3
 ACC-4: bug, propagated: amount must be positive
 ```
 
-Why: when reading the response times out, the wallet may **already** have debited the money. Treat the timeout as a failure and let the customer retry with a new key, and you charge twice; treat it as success and you ship unpaid goods. The right state is "unknown": keep the order in `PAYMENT_PENDING`, query the transaction status with the same idempotency key, or wait for the callback. Programming errors (`IllegalArgumentException`) aren't translated into business results, because hiding them hides bugs.
+When reading the response times out, the wallet may **already** have debited the money. Treat it as a failure and let the customer retry with a new key, and you charge twice; treat it as success and you ship unpaid goods. The right state is "unknown": keep the order in `PAYMENT_PENDING`, query the status with the same idempotency key (a dedup key: resending it never charges twice), or wait for the callback. Programming errors (`IllegalArgumentException`) aren't translated into business results, because hiding them hides bugs.
+::::
 
 ### Exercise 2: Add a gateway to the Abstract Factory
 
 Task: add a third gateway that signs with HMAC-SHA256 and uses a different signature parameter name. What do you change?
 
-Answer: add a new `PaymentProvider` implementation (in the demo it's just `new HmacProvider("otherpay", "HmacSHA256", secret)`; for a gateway with a different format it's its own class implementing both methods). The payment code doesn't change because it only receives a `PaymentProvider`. Combine it with the registry from section 2.2 (keyed by gateway code) to pick a provider per order. The secret comes from a secret manager, not from code or an `application.yml` in git.
+::::deep[Solution to Exercise 2]
+Add a new `PaymentProvider` implementation (in the demo it's just `new HmacProvider("otherpay", "HmacSHA256", secret)`; a gateway with a different format gets its own class implementing both methods). The payment code doesn't change because it only receives a `PaymentProvider`. Combine it with the registry from section 2.2 (keyed by gateway code) to pick a provider per order. The secret comes from a secret manager, not from code or an `application.yml` in git.
+::::
+
+## Remember
+
+- Can you explain why `(int) amount * 26000` loses money, and the other three bugs in that line?
+- Do you know what a good adapter must translate (types, units, error codes, exceptions) and why a timeout is "unknown"?
+- Can you tell simple factory, Factory Method and Abstract Factory apart, with one example each?
+- Do you know when to pick a switch and when a bean registry to choose an implementation?
+- Can you explain the two wiring traps: `@RequiredArgsConstructor` with non-`final` fields, and injecting by a parent class?
 
 ## Interview questions
 
 ### Junior
 
 :::interview[What is the Adapter pattern? Give an example.]{level=junior}
-An adapter wraps a class with a mismatched interface (often a third-party SDK) so it looks like the interface your code needs. Example: your service uses a `PaymentGateway` interface taking `Money`, while the SDK takes an integer amount in VND and returns string codes; the adapter converts the units, calls the SDK and translates the codes into your own result type.
+**An adapter wraps a class with a mismatched interface (often a third-party SDK) so it looks like the interface your code needs.**
+
+Example: your service uses a `PaymentGateway` taking `Money`, while the SDK takes an integer amount in VND and returns string codes; the adapter converts the units, calls the SDK and translates the codes into your own result type.
 :::
 
 :::interview[How does Factory Method differ from Abstract Factory?]{level=junior}
-Factory Method is one method (often abstract) that creates **one** object, with subclasses choosing the concrete type. Abstract Factory is an interface with **several** creation methods for related objects, and each implementation produces a matching family. A simple factory is just a `switch` function picking an implementation; it isn't a GoF pattern.
+**Factory Method creates one object and lets a subclass choose its type; Abstract Factory creates a family of related objects that must match.**
+
+Factory Method is one method (often abstract). Abstract Factory is an interface with **several** creation methods, each implementation producing one family. A simple factory is just a `switch` function picking an implementation; it isn't a GoF pattern.
 :::
 
 ### Mid
 
 :::interview[Why not use double for money? What instead?]{level=mid}
-`double` is binary floating point, so many decimals like 19.99 aren't exact; multiply and truncate and you're off (519,739 instead of 519,740). Use `BigDecimal` built from strings, or a `long` in minor units, with explicit rounding using an agreed `RoundingMode` and the currency's number of decimals.
+**Because `double` is binary floating point and 19.99 isn't exact; use `BigDecimal` built from strings, or a `long` in minor units.**
+
+Multiply and truncate and you get 519,739 instead of 519,740. Round explicitly with an agreed `RoundingMode` and the currency's number of decimals.
 :::
 
 :::interview[What happens with @RequiredArgsConstructor and a non-final field?]{level=mid}
-That field isn't part of the constructor Lombok generates, so Spring doesn't inject it and it stays `null`. The app starts fine; the NPE appears only when code using the field runs. Prevent it with `private final` for all dependencies, static rules (IDE inspections, ArchUnit), and a context-starting test that exercises the main flows.
+**That field isn't in the constructor Lombok generates, so Spring doesn't inject it and it stays `null`.**
+
+The app starts fine; the NPE appears only when code using the field runs. Prevent it with `private final` for all dependencies, static rules (IDE inspections, ArchUnit), and a context-starting test that exercises the main flows.
 :::
 
 :::interview[A factory picks an implementation with a switch that has a default branch. What's your review comment?]{level=mid}
-The `default` branch makes any new enum value silently take the default path. I'd suggest dropping `default` so the switch expression must cover every constant (a new type without a factory case becomes a compile error), or moving to a registry built from `List<Handler>` that checks for gaps and duplicates at startup. Keep `default` only if "every other type takes the common path" is a documented business decision.
+**Drop the `default`, because it makes any new enum value silently take the default path.**
+
+Without `default`, the switch expression must cover every constant: a new type without a factory case becomes a compile error. Or move to a registry built from `List<Handler>` that checks for gaps and duplicates at startup. Keep `default` only if "every other type takes the common path" is a documented business decision.
 :::
 
 ### Senior
 
 :::interview[A call to the payment gateway times out. What should the adapter return?]{level=senior}
-An explicit "unknown" state, not a failure. The money may already have moved; treating it as failed and letting the user retry with a new key charges them twice. The order stays pending, the system queries the transaction status with the same idempotency key, accepts the callback (IPN), and a reconciliation job handles orders pending for too long.
+**An explicit "unknown" state, not a failure, because the money may already have moved.**
+
+Treating it as failed and letting the user retry with a new key charges them twice. The order stays pending; the system queries the transaction status with the same idempotency key, accepts the callback (IPN), and a reconciliation job handles orders pending for too long.
 :::
 
 :::interview[How do Adapter, Facade, Decorator and an anti-corruption layer differ?]{level=senior}
-Adapter changes an interface into what the client needs. Facade offers a simpler interface over a complex subsystem. Decorator keeps the interface and adds behaviour (retry, logging, caching). An anti-corruption layer is a layer at a bounded context's edge, made of adapters and translators, that keeps an outside model (error codes, concepts, units) out of your domain.
+**Adapter changes an interface, Facade simplifies one, Decorator keeps it and adds behaviour, and an anti-corruption layer is a whole boundary layer that keeps an outside model out.**
+
+Facade sits in front of a complex subsystem. Decorator adds retry, logging, caching. An anti-corruption layer lives at a bounded context's edge, made of adapters and translators, so outside error codes, concepts and units don't leak into your domain.
 :::
 
 ## Useful phrases for interviews

@@ -11,15 +11,27 @@ tags: [array, linked-list, stack, queue, cache-locality]
 
 > Cụm bài **Cấu trúc dữ liệu**: **1. Array, Linked List, Stack, Queue** · [2. List, Set, Map](/posts/java-collections-list-set-map) · [3. TreeMap, Comparator, Iterator](/posts/treemap-comparator-va-iterator) · [4. Bên trong ArrayList, HashMap](/posts/java-collections-ben-trong-jdk)
 
-Chương trình nào cũng phải giữ dữ liệu ở đâu đó trong bộ nhớ. Cách mình **sắp xếp** dữ liệu quyết định thao tác nào nhanh, thao tác nào chậm: lấy phần tử thứ 1000, chèn vào đầu, tìm theo key, lấy phần tử mới nhất... Cấu trúc dữ liệu (data structure) là một cách tổ chức dữ liệu **kèm theo** các thao tác trên nó (thêm, sửa, xoá, tìm kiếm). Chọn sai cấu trúc thì code vẫn chạy đúng, nhưng có thể chậm hơn hàng trăm lần khi dữ liệu lớn.
+Cấu trúc dữ liệu (data structure) là một cách tổ chức dữ liệu trong bộ nhớ **kèm theo** các thao tác trên nó (thêm, sửa, xoá, tìm kiếm). Chọn sai thì code vẫn chạy đúng, nhưng có thể chậm hơn hàng trăm lần khi dữ liệu lớn. Đọc xong, bạn giải thích được array, linked list, stack, queue nằm trong bộ nhớ ra sao, mỗi thao tác tốn bao nhiêu và khi nào chọn cái nào.
 
-Đây là phần 1 của cụm bài cấu trúc dữ liệu, đi qua bốn cấu trúc tuyến tính cơ bản ở mức khái niệm: **array, linked list, stack, queue**. Không cần đọc gì trước; nếu chưa quen ký hiệu O(1), O(n) thì lướt qua [Big-O](/posts/thuat-toan-co-ban) trước. Phần 2 và 3 chuyển sang API của Java Collections Framework (List, Set, Map rồi tới TreeMap, Comparator, Iterator), phần 4 mở JDK ra xem `ArrayList`, `ArrayDeque`, `HashMap` thực sự hoạt động thế nào.
+Chưa quen O(1), O(n) thì lướt [Big-O](/posts/thuat-toan-co-ban) trước. Phần 2 và 3 sang API của Java Collections Framework (List, Set, Map, rồi TreeMap, Comparator, Iterator); phần 4 mở JDK xem `ArrayList`, `ArrayDeque`, `HashMap` thực sự hoạt động thế nào.
+
+:::summary
+- Array: các ô nhớ liền kề, nên đọc theo index là O(1); chèn/xoá ở giữa là O(n).
+- Linked list: mỗi phần tử là một node rời, nối bằng tham chiếu. Chèn/xoá O(1) **khi đã có node**, nhưng tìm tới node là O(n).
+- Trade-off chính: đọc ngẫu nhiên nhanh (array) hay chèn/xoá rẻ ở hai đầu (linked list).
+- Bẫy số 1: tin Big-O mà chọn `LinkedList`. Nhờ CPU cache, `ArrayList` thường nhanh hơn, kể cả chèn giữa.
+- Stack = LIFO, chỉ đụng vào đỉnh. Queue = FIFO, thêm ở cuối, lấy ở đầu. Thao tác nào cũng O(1).
+- Trong Java: mặc định `ArrayList`; cần stack hay queue thì `ArrayDeque`.
+- Mảng Java luôn là object trên heap, không nằm trên stack.
+
+**Hình dung:** array là dãy ghế đánh số (biết số là tới thẳng ghế), linked list là trò truy tìm kho báu (mỗi mảnh giấy chỉ chỗ mảnh kế tiếp), stack là chồng đĩa, queue là hàng mua vé.
+:::
 
 ## 1. Array (mảng)
 
-Ví dụ đơn giản: cần tính tổng 10 số. Khai báo 10 biến `a0`, `a1`, ... thì không ổn. Mảng giải quyết việc này: một dãy phần tử **cùng kiểu**, **có thứ tự**, nằm ở các ô nhớ **liền kề nhau**.
+**Ý chính:** mảng là một dãy phần tử **cùng kiểu**, **có thứ tự**, nằm ở các ô nhớ **liền kề nhau**. Vì liền kề nên truy cập theo index là O(1).
 
-Vì liền kề, địa chỉ phần tử thứ `i` tính được ngay: `base + i * elementSize`. Đó là lý do truy cập theo index là O(1).
+Cần tính tổng 10 số mà khai báo 10 biến `a0`, `a1`, ... thì không ổn; một mảng là đủ. Địa chỉ phần tử thứ `i` tính được ngay: `base + i * elementSize`.
 
 ```java
 int[] scores = new int[10];          // 10 phần tử, mặc định = 0
@@ -39,17 +51,24 @@ for (int s : scores) sum += s;
 | Cách hoạt động | Một khối nhớ liền kề | Bọc một mảng tĩnh, khi đầy thì tạo mảng lớn hơn và copy sang |
 
 :::pitfall[Mảng trong Java luôn nằm trên heap, không phải stack]{level=junior}
-Slide nói mảng tĩnh "được cấp phát lúc biên dịch" và "nằm trên stack". Điều này đúng với mảng cục bộ trong C/C++, **không đúng với Java**. Trong Java, mọi mảng đều là object, được tạo lúc chạy (runtime) bằng `new` và nằm trên **heap**. Thứ nằm trên stack chỉ là biến tham chiếu `scores`. Kích thước có thể là một biến (`new int[n]`), chỉ là sau khi tạo thì không đổi được. (JIT có thể tối ưu bằng escape analysis, nhưng đó là chi tiết của JVM, không phải ngữ nghĩa của ngôn ngữ.) Cú pháp đúng là `int[] nums = new int[10];`, không phải `int nums = new int[10]`.
+Slide nói mảng tĩnh "được cấp phát lúc biên dịch" và "nằm trên stack". Điều này đúng với mảng cục bộ trong C/C++, **không đúng với Java**.
+
+- Mọi mảng Java là object, tạo lúc chạy (runtime) bằng `new`, nằm trên **heap**. Trên stack chỉ có biến tham chiếu `scores`.
+- Kích thước có thể là biến (`new int[n]`), nhưng tạo xong thì không đổi được.
+- JIT có thể tối ưu bằng escape analysis, nhưng đó là chi tiết của JVM, không phải ngữ nghĩa của ngôn ngữ.
+- Cú pháp đúng là `int[] nums = new int[10];`, không phải `int nums = new int[10]`.
 :::
 
 ## 2. Linked List (danh sách liên kết)
 
-Mảng có hai điểm yếu:
+**Ý chính:** mỗi phần tử là một **node** riêng, nằm đâu trong bộ nhớ cũng được, nối với nhau bằng tham chiếu. Chèn/xoá chỉ là nối lại con trỏ, đổi lại mất truy cập theo index.
 
-1. Cần một khối nhớ **liền kề** đủ lớn. Với dữ liệu rất lớn, việc này có thể khó.
-2. Chèn/xoá ở giữa phải **dịch** cả đoạn phía sau.
+Nó vá hai điểm yếu của mảng:
 
-Linked list giải quyết bằng cách để mỗi phần tử là một **node** riêng, node nằm ở đâu trong bộ nhớ cũng được. Mỗi node có hai phần: dữ liệu (`data`) và tham chiếu (`next`) tới node kế tiếp. Danh sách giữ `head` (node đầu), thường giữ thêm `tail` (node cuối) và `size`.
+1. Mảng cần một khối nhớ **liền kề** đủ lớn. Với dữ liệu rất lớn, việc này có thể khó.
+2. Chèn/xoá ở giữa mảng phải **dịch** cả đoạn phía sau.
+
+Mỗi node có hai phần: dữ liệu (`data`) và tham chiếu (`next`) tới node kế tiếp. Danh sách giữ `head` (node đầu), thường giữ thêm `tail` (node cuối) và `size`.
 
 ```mermaid
 flowchart LR
@@ -64,10 +83,14 @@ flowchart LR
 
 - **Singly linked list**: mỗi node chỉ trỏ tới node **sau**. Chỉ duyệt được một chiều, từ đầu về cuối.
 - **Doubly linked list**: mỗi node trỏ tới cả node **trước** (`prev`) và node **sau** (`next`). Duyệt được hai chiều, xoá một node đã biết trong O(1), đổi lại tốn thêm một tham chiếu mỗi node.
-- Biến thể khác: **circular linked list** (node cuối trỏ về node đầu), hữu ích cho round-robin.
-- **Circular doubly linked list**: kết hợp cả hai. `next` của node cuối trỏ về node đầu, `prev` của node đầu trỏ về node cuối, nên đi vòng được theo cả hai chiều và từ bất kỳ node nào cũng tới được mọi node. Dùng cho playlist (bài kế/bài trước, hết thì quay vòng), lập lịch round-robin, và cài LRU cache với **một** sentinel duy nhất: `sentinel.next` là phần tử mới nhất, `sentinel.prev` là phần tử cũ nhất cần loại.
 
 `java.util.LinkedList` là **doubly linked list**.
+
+::::deep[Biến thể vòng: circular và circular doubly linked list]
+- **Circular linked list**: node cuối trỏ về node đầu, hữu ích cho round-robin.
+- **Circular doubly linked list**: kết hợp cả hai. `next` của node cuối trỏ về node đầu, `prev` của node đầu trỏ về node cuối, nên đi vòng được theo cả hai chiều và từ bất kỳ node nào cũng tới được mọi node.
+- Dùng cho playlist (bài kế/bài trước, hết thì quay vòng), lập lịch round-robin, và cài LRU cache với **một** sentinel duy nhất: `sentinel.next` là phần tử mới nhất, `sentinel.prev` là phần tử cũ nhất cần loại.
+::::
 
 ### 2.2. Các thao tác cơ bản
 
@@ -102,14 +125,20 @@ Thứ tự gán quan trọng: phải lưu `A.next` (tức B) **trước** khi gh
 :::
 
 :::til[Cache locality khiến ArrayList thường nhanh hơn LinkedList, kể cả khi chèn giữa]{level=mid}
-**Tại sao cache lại quan trọng đến vậy?** CPU không đọc RAM từng byte mà đọc từng **cache line** (thường 64 byte). Duyệt một `int[]` thì một lần đọc mang về 16 phần tử, và bộ prefetcher đoán trước được địa chỉ tiếp theo. Duyệt linked list thì mỗi bước là một lần nhảy con trỏ tới chỗ khác (pointer chasing), dễ cache miss; một lần miss xuống RAM tốn khoảng 100 ns, gấp hàng trăm lần một phép cộng. Vì vậy trong thực tế, kể cả việc chèn ở giữa, `ArrayList` thường **vẫn nhanh hơn** `LinkedList` với kích thước vừa phải: `System.arraycopy` dịch một khối nhớ liền kề cực nhanh, còn `LinkedList` mất phần lớn thời gian để *đi tới* vị trí cần chèn.
+CPU không đọc RAM từng byte mà đọc từng **cache line** (thường 64 byte).
+
+- Duyệt một `int[]`: một lần đọc mang về 16 phần tử, và bộ prefetcher đoán trước được địa chỉ tiếp theo.
+- Duyệt linked list: mỗi bước là một lần nhảy con trỏ tới chỗ khác (pointer chasing), dễ cache miss. Một lần miss xuống RAM tốn khoảng 100 ns, gấp hàng trăm lần một phép cộng.
+- Vì vậy kể cả chèn ở giữa, `ArrayList` thường **vẫn nhanh hơn** `LinkedList` với kích thước vừa phải: `System.arraycopy` dịch một khối nhớ liền kề cực nhanh, còn `LinkedList` mất phần lớn thời gian để *đi tới* vị trí cần chèn.
 
 Quy tắc thực tế: mặc định dùng `ArrayList`. Cần hàng đợi/stack thì dùng `ArrayDeque`. `LinkedList` hiếm khi là lựa chọn tốt nhất.
 :::
 
 ### 2.4. Sentinel node và các thao tác trên doubly linked list
 
-Khi tự cài linked list, phần lớn bug nằm ở các **trường hợp biên**: danh sách rỗng, chèn vào đầu, xoá phần tử cuối... mỗi chỗ một câu `if (head == null)`. Cách gọn hơn là dùng **sentinel node** (còn gọi là dummy node): một node giả **không chứa dữ liệu thật** và **luôn tồn tại**, kể cả khi danh sách rỗng. Với hai sentinel `head` và `tail`, mọi phần tử thật luôn nằm **giữa** chúng, nên node nào cũng có `prev` và `next` khác `null`. Mọi thao tác chèn/xoá dùng cùng một đoạn code, không còn nhánh đặc biệt.
+Khi tự cài linked list, phần lớn bug nằm ở **trường hợp biên** (danh sách rỗng, chèn vào đầu, xoá phần tử cuối), mỗi chỗ một câu `if (head == null)`.
+
+**Sentinel node** (còn gọi là dummy node) là một node giả **không chứa dữ liệu thật** và **luôn tồn tại**, kể cả khi danh sách rỗng. Với hai sentinel `head` và `tail`, mọi phần tử thật nằm **giữa** chúng, nên node nào cũng có `prev` và `next` khác `null`. Chèn/xoá dùng cùng một đoạn code. Giống hai tấm chặn sách ở hai đầu kệ: cuốn nào cũng có hàng xóm hai bên.
 
 Ví dụ trong slide: danh sách có hai phần tử 2 (index 0) và 3 (index 1), hai đầu là hai sentinel giá trị 0 (giá trị gì cũng được, không ai đọc nó).
 
@@ -122,9 +151,16 @@ flowchart LR
 
 Ba thao tác trên doubly linked list có sentinel:
 
-- **get(i)**: nếu `i < size/2` thì đi xuôi từ `head.next`, ngược lại đi ngược từ `tail.prev`. Số bước tối đa là `size/2`, vẫn O(n) nhưng nhanh gấp đôi. Ví dụ lấy index 1 trong danh sách 2 phần tử: đi từ sentinel `tail` lùi một bước là tới.
-- **insert(i, v)**: tìm `succ` là node đang ở vị trí `i` (hoặc sentinel `tail` nếu `i == size`), `pred = succ.prev`. Tạo node mới rồi gán **bốn** con trỏ: `node.prev = pred; node.next = succ; pred.next = node; succ.prev = node;`. Ví dụ chèn 5 vào index 1: `pred` là 2, `succ` là 3, kết quả `2 ⇄ 5 ⇄ 3`.
-- **delete(i)**: lấy `node` ở vị trí `i`, `pred = node.prev`, `succ = node.next`, rồi `pred.next = succ; succ.prev = pred;`. Khi đã cầm node trong tay thì chỉ là O(1), không cần tìm node đứng trước như singly list. Ví dụ xoá index 1 (node 3) ở danh sách `2 ⇄ 3`: node 2 nối thẳng vào sentinel `tail`.
+- **get(i)**: `i < size/2` thì đi xuôi từ `head.next`, ngược lại đi ngược từ `tail.prev`. Tối đa `size/2` bước, vẫn O(n) nhưng nhanh gấp đôi.
+- **insert(i, v)**: `succ` là node đang ở vị trí `i` (hoặc sentinel `tail` nếu `i == size`), `pred = succ.prev`. Tạo node mới rồi gán **bốn** con trỏ: `node.prev`, `node.next`, `pred.next`, `succ.prev`.
+- **delete(i)**: lấy `node` ở vị trí `i`, `pred = node.prev`, `succ = node.next`, rồi `pred.next = succ; succ.prev = pred;`. Đã cầm node trong tay thì chỉ là O(1), không cần tìm node đứng trước như singly list.
+
+::::deep[Code đầy đủ MyDoublyLinkedList với hai sentinel, ví dụ từng thao tác và kết quả chạy thử]
+Ví dụ trên danh sách `2 ⇄ 3` của slide:
+
+- **get(1)**: đi từ sentinel `tail` lùi một bước là tới.
+- **insert(1, 5)**: `pred` là 2, `succ` là 3, kết quả `2 ⇄ 5 ⇄ 3`.
+- **delete(1)** (node 3) ở danh sách `2 ⇄ 3`: node 2 nối thẳng vào sentinel `tail`.
 
 ```java
 public class MyDoublyLinkedList {
@@ -198,24 +234,34 @@ public class MyDoublyLinkedList {
 ```
 
 Chạy thử: `insert(0, 2); insert(1, 3)` cho `[2, 3]`, `get(1)` trả 3; `insert(1, 5)` cho `[2, 5, 3]`; `delete(2)` trả 3 và còn `[2, 5]`; xoá hết rồi `insert(0, 7)` vẫn chạy đúng mà không cần nhánh "list rỗng".
-
-:::tradeoff[Sentinel node hay kiểm tra null ở từng thao tác]{level=mid}
-- **Sentinel**: tốn thêm một hoặc hai node cố định (vài chục byte cho mỗi danh sách), đổi lại code chèn/xoá chỉ có một đường đi, không có `if (head == null)`, `if (node == tail)`. Ít nhánh thì ít bug, dễ chứng minh đúng hơn. Hợp khi tự cài cấu trúc dữ liệu: LRU cache, bài "Design Linked List" trên LeetCode, các list nội bộ trong kernel.
-- **Không sentinel (dùng null)**: không tốn node thừa, nhưng mỗi thao tác phải xử lý riêng list rỗng, phần tử đầu, phần tử cuối. `java.util.LinkedList` chọn cách này: `first`/`last` có thể là `null`, và các method `linkFirst`, `linkLast`, `unlink` đều có nhánh cho trường hợp đó.
-- Khi duyệt danh sách có sentinel, điều kiện dừng là `cur != tail` chứ không phải `cur != null`; quên điều này thì sẽ in ra cả giá trị giả của sentinel.
-:::
+::::
 
 :::pitfall[Chèn vào doubly linked list phải cập nhật đủ bốn con trỏ]{level=junior}
-Với singly list, chèn chỉ cần gán hai con trỏ. Với doubly list cần **bốn**: `node.prev`, `node.next`, `pred.next`, `succ.prev`. Lỗi hay gặp là quên `succ.prev = node`: duyệt xuôi thì thấy đúng, nhưng duyệt ngược (hoặc `get` từ phía `tail`) sẽ nhảy qua node mới, và lần xoá sau làm hỏng cấu trúc. Thứ tự an toàn: lấy sẵn `pred` và `succ` vào biến cục bộ trước, gán hai con trỏ của node mới, rồi mới sửa `pred.next` và `succ.prev`. Khi xoá cũng vậy: phải sửa cả `pred.next` lẫn `succ.prev`. Cách kiểm tra nhanh: sau mỗi thao tác, duyệt xuôi và duyệt ngược phải ra cùng một dãy (đảo thứ tự).
+Singly list chèn chỉ cần hai con trỏ. Doubly list cần **bốn**: `node.prev = pred; node.next = succ; pred.next = node; succ.prev = node;`.
+
+- Lỗi hay gặp: quên `succ.prev = node`. Duyệt xuôi vẫn đúng, nhưng duyệt ngược (hoặc `get` từ phía `tail`) nhảy qua node mới, và lần xoá sau làm hỏng cấu trúc.
+- Thứ tự an toàn: lấy sẵn `pred` và `succ` vào biến cục bộ, gán hai con trỏ của node mới, rồi mới sửa `pred.next` và `succ.prev`.
+- Khi xoá cũng phải sửa cả `pred.next` lẫn `succ.prev`.
+- Kiểm tra nhanh: sau mỗi thao tác, duyệt xuôi và duyệt ngược phải ra cùng một dãy (đảo thứ tự).
+:::
+
+::::deep[Sentinel so với null, và java.util.LinkedList bên trong]
+:::tradeoff[Sentinel node hay kiểm tra null ở từng thao tác]{level=mid}
+- **Sentinel**: tốn thêm một hoặc hai node cố định (vài chục byte cho mỗi danh sách), đổi lại code chèn/xoá chỉ có một đường đi. Ít nhánh thì ít bug, dễ chứng minh đúng hơn. Hợp khi tự cài cấu trúc dữ liệu: LRU cache, bài "Design Linked List" trên LeetCode, các list nội bộ trong kernel.
+- **Không sentinel (dùng null)**: không tốn node thừa, nhưng mỗi thao tác phải xử lý riêng list rỗng, phần tử đầu, phần tử cuối. `java.util.LinkedList` chọn cách này: `first`/`last` có thể là `null`, và `linkFirst`, `linkLast`, `unlink` đều có nhánh cho trường hợp đó.
+- Duyệt danh sách có sentinel thì dừng ở `cur != tail`, không phải `cur != null`; quên là in ra cả giá trị giả của sentinel.
 :::
 
 :::til[java.util.LinkedList không dùng sentinel nhưng get(i) cũng đi từ đầu gần hơn]{level=mid}
-`java.util.LinkedList` giữ `first` và `last` có thể `null` (không có node giả). Method nội bộ `node(int index)` kiểm tra `index < (size >> 1)`: nếu đúng thì đi xuôi từ `first`, ngược lại đi ngược từ `last`. Vì vậy `list.get(size - 1)` là O(1), nhưng `get` ở giữa vẫn tốn khoảng n/2 bước. Duyệt `LinkedList` bằng `for (int i...) list.get(i)` là O(n²); hãy dùng for-each hoặc `Iterator`.
+`java.util.LinkedList` giữ `first` và `last` có thể `null` (không có node giả). Method nội bộ `node(int index)` kiểm tra `index < (size >> 1)`: nếu đúng thì đi xuôi từ `first`, ngược lại đi ngược từ `last`.
+
+Vì vậy `list.get(size - 1)` là O(1), nhưng `get` ở giữa vẫn tốn khoảng n/2 bước. Duyệt `LinkedList` bằng `for (int i...) list.get(i)` là O(n²); hãy dùng for-each hoặc `Iterator`.
 :::
+::::
 
 ## 3. Stack (ngăn xếp)
 
-Stack hoạt động theo kiểu **LIFO** (Last In, First Out): phần tử vào sau cùng được lấy ra đầu tiên, giống chồng đĩa. Người dùng chỉ được đụng vào **đỉnh** (top).
+**Ý chính:** stack là **LIFO** (Last In, First Out): phần tử vào sau cùng được lấy ra đầu tiên, giống chồng đĩa. Chỉ được đụng vào **đỉnh** (top).
 
 | Thao tác | Ý nghĩa | Độ phức tạp |
 | --- | --- | --- |
@@ -228,7 +274,7 @@ Stack hoạt động theo kiểu **LIFO** (Last In, First Out): phần tử vào
 
 Ứng dụng: call stack khi gọi hàm, undo/redo, kiểm tra ngoặc hợp lệ, đổi biểu thức trung tố sang hậu tố, DFS, nút "Back" của trình duyệt.
 
-**Hạn chế:** stack không cho truy cập ngẫu nhiên. Về mặt khái niệm, không có "phần tử thứ i" để lặp bằng `for` theo index; muốn xem hết thì phải lấy ra lần lượt cho đến khi rỗng:
+**Hạn chế:** không có truy cập ngẫu nhiên. Về khái niệm không có "phần tử thứ i" để lặp bằng `for` theo index; muốn xem hết thì phải lấy ra lần lượt đến khi rỗng:
 
 ```java
 Deque<String> stack = new ArrayDeque<>();
@@ -244,7 +290,7 @@ while (!stack.isEmpty()) {
 
 ## 4. Queue (hàng đợi)
 
-Queue hoạt động theo kiểu **FIFO** (First In, First Out): ai đến trước được phục vụ trước, như xếp hàng mua vé. Thêm vào **cuối** (rear), lấy ra ở **đầu** (front).
+**Ý chính:** queue là **FIFO** (First In, First Out): ai đến trước được phục vụ trước, như xếp hàng mua vé. Thêm vào **cuối** (rear), lấy ra ở **đầu** (front).
 
 | Thao tác | Ý nghĩa | Độ phức tạp |
 | --- | --- | --- |
@@ -255,7 +301,7 @@ Queue hoạt động theo kiểu **FIFO** (First In, First Out): ai đến trư�
 
 Ứng dụng: BFS, hàng đợi job, buffer giữa producer và consumer, message queue (Kafka, RabbitMQ là "queue" ở mức hệ thống), thread pool (`ThreadPoolExecutor` dùng một `BlockingQueue`).
 
-Giống stack, queue cũng không hỗ trợ truy cập ngẫu nhiên, phải xử lý lần lượt từng phần tử.
+Giống stack, queue không có truy cập ngẫu nhiên: phải xử lý lần lượt từng phần tử.
 
 :::tradeoff[`offer/poll/peek` hay `add/remove/element` trên Queue]{level=junior}
 Trong Java, `Queue` là **interface**, không phải class. Mỗi thao tác có hai phiên bản:
@@ -271,7 +317,7 @@ Với queue có giới hạn (ví dụ `ArrayBlockingQueue`), `offer` an toàn h
 
 ## Xem minh hoạ trực quan
 
-Các trang animation dưới đây (từ sách của Y. Daniel Liang) giúp thấy rõ từng bước, nên mở ra bấm thử khi ôn:
+**Ý chính:** các trang animation dưới đây (từ sách của Y. Daniel Liang) cho thấy rõ từng bước; nên mở ra bấm thử khi ôn.
 
 - ArrayList: <https://liveexample.pearsoncmg.com/dsanimation13ejava/ArrayListeBook.html>
 - LinkedList: <https://liveexample.pearsoncmg.com/dsanimation/LinkedListeBook.html>
@@ -284,12 +330,17 @@ Các trang animation dưới đây (từ sách của Y. Daniel Liang) giúp th�
 
 **Stack:** tạo stack rỗng, push 18, 2, 6; pop và in; push 17; pop và in; in peek; in size.
 
+**Queue:** enqueue 11, 2, 16; dequeue và in; enqueue 17; dequeue và in; in peek; in size.
+
+::::deep[Lời giải Bài 1 và 2: lần theo từng bước]
+**Stack:**
+
 - Sau 3 lần push: `[18, 2, 6]` (đỉnh là 6). Pop → **6**.
 - Push 17: `[18, 2, 17]`. Pop → **17**.
 - Peek → **2**. Size → **2**.
 - Đáp án: **6, 17, 2, 2**, tức là phương án B.
 
-**Queue:** enqueue 11, 2, 16; dequeue và in; enqueue 17; dequeue và in; in peek; in size.
+**Queue:**
 
 - Sau 3 lần enqueue: `[11, 2, 16]` (đầu là 11). Dequeue → **11**.
 - Enqueue 17: `[2, 16, 17]`. Dequeue → **2**.
@@ -297,9 +348,13 @@ Các trang animation dưới đây (từ sách của Y. Daniel Liang) giúp th�
 - Đáp án: **11, 2, 16, 2**, tức là phương án C.
 
 Mình đã chạy lại cả hai bằng `ArrayDeque` để chắc chắn.
+::::
 
 ### Bài 3: Dùng Stack đảo ngược chuỗi
 
+Viết hàm `reverse(String s)` đảo ngược chuỗi bằng một stack. Bài này để luyện LIFO; trong code thật thì dùng `new StringBuilder(s).reverse()`.
+
+::::deep[Lời giải Bài 3 và bẫy emoji]
 ```java
 static String reverse(String s) {
     Deque<Character> stack = new ArrayDeque<>();
@@ -310,14 +365,16 @@ static String reverse(String s) {
 }
 ```
 
-Bài này để luyện LIFO; trong code thật thì dùng `new StringBuilder(s).reverse()`.
-
 :::pitfall[Đảo chuỗi theo từng `char` làm hỏng emoji (surrogate pair)]{level=mid}
 Đảo chuỗi bằng cách duyệt theo `char` (ví dụ push từng `char` vào stack rồi pop ra) sẽ làm hỏng các ký tự ngoài BMP như emoji (surrogate pair), còn `StringBuilder.reverse()` xử lý đúng trường hợp này.
 :::
+::::
 
 ### Bài 4: Dùng Queue in dãy số theo đúng thứ tự nhập
 
+Đọc `n` rồi `n` số nguyên, dùng một queue để in lại đúng thứ tự đã nhập.
+
+::::deep[Lời giải Bài 4]
 ```java
 Scanner in = new Scanner(System.in);
 int n = in.nextInt();
@@ -327,11 +384,13 @@ while (!queue.isEmpty()) System.out.print(queue.poll() + " ");
 ```
 
 FIFO nên thứ tự in ra trùng với thứ tự nhập vào.
+::::
 
 ### Bài 5: Kiểm tra dãy ngoặc hợp lệ
 
 Đề: cho một chuỗi chứa các loại ngoặc `()`, `[]`, `{}` lẫn ký tự khác, kiểm tra mọi ngoặc có được đóng đúng loại và đúng thứ tự không. Ví dụ `"([]{})"` hợp lệ; `"(]"`, `"(()"`, `"())"`, `"}{"` không hợp lệ. Đây là bài stack kinh điển trong phỏng vấn.
 
+::::deep[Lời giải Bài 5: isBalanced bằng stack, độ phức tạp và biến thể một loại ngoặc]
 Ý tưởng: ngoặc mở thì push; ngoặc đóng thì phải khớp với ngoặc mở **gần nhất chưa đóng**, đúng là phần tử ở đỉnh stack (LIFO).
 
 ```java
@@ -362,46 +421,75 @@ private static char matching(char close) {
 // "(]" -> false, "(()" -> false, "())" -> false, "}{" -> false
 ```
 
-O(n) thời gian, O(n) bộ nhớ trong trường hợp xấu nhất (toàn ngoặc mở). Ba nhánh trả về `false` ứng với ba kiểu sai khác nhau, nên khi phỏng vấn hãy nói rõ từng nhánh bắt lỗi gì. Nếu chỉ có **một** loại ngoặc thì không cần stack: một biến đếm `depth` là đủ (gặp `(` thì tăng, gặp `)` thì giảm, âm là sai). Mình đã chạy lời giải với 8 chuỗi ở trên.
+- O(n) thời gian, O(n) bộ nhớ trong trường hợp xấu nhất (toàn ngoặc mở).
+- Ba nhánh trả về `false` ứng với ba kiểu sai khác nhau, nên khi phỏng vấn hãy nói rõ từng nhánh bắt lỗi gì.
+- Nếu chỉ có **một** loại ngoặc thì không cần stack: một biến đếm `depth` là đủ (gặp `(` thì tăng, gặp `)` thì giảm, âm là sai).
+
+Mình đã chạy lời giải với 8 chuỗi ở trên.
+::::
+
+## Ghi nhớ
+
+- Giải thích được vì sao đọc phần tử thứ `i` của mảng là O(1) còn của linked list là O(n).
+- Biết khi nào chèn/xoá trên linked list thật sự là O(1), và vì sao xoá cuối trên singly list vẫn O(n).
+- Giải thích được vì sao `ArrayList` thường thắng `LinkedList` dù cùng Big-O.
+- Kể được bốn con trỏ phải gán khi chèn vào doubly linked list, và sentinel bỏ nhánh nào.
+- Biết chọn stack hay queue cho một bài toán (ngoặc, DFS, BFS, hàng đợi job).
 
 ## Câu hỏi phỏng vấn
 
 ### Junior
 
 :::interview[Array và ArrayList khác nhau thế nào?]{level=junior}
-Array có kích thước cố định sau khi tạo, chứa được primitive (`int[]`). ArrayList là mảng động bọc một `Object[]`, tự tăng kích thước, chỉ chứa object (nên `int` bị boxing thành `Integer`), có sẵn nhiều method tiện ích và generic.
+**Array có kích thước cố định và chứa được primitive; ArrayList là mảng động tự tăng kích thước, chỉ chứa object.**
+
+ArrayList bọc một `Object[]`, nên `int` bị boxing thành `Integer`. Bù lại nó có sẵn nhiều method tiện ích và generic.
 :::
 
 :::interview[Stack và Queue khác nhau thế nào? Cho ví dụ ứng dụng.]{level=junior}
-Stack là LIFO, chỉ thao tác ở đỉnh: call stack, undo, kiểm tra ngoặc, DFS. Queue là FIFO, thêm ở cuối lấy ở đầu: BFS, hàng đợi job, buffer producer/consumer.
+**Stack là LIFO, chỉ thao tác ở đỉnh; queue là FIFO, thêm ở cuối lấy ở đầu.**
+
+Stack: call stack, undo, kiểm tra ngoặc, DFS. Queue: BFS, hàng đợi job, buffer producer/consumer.
 :::
 
 :::interview[Tại sao truy cập phần tử thứ i của mảng là O(1), còn của linked list là O(n)?]{level=junior}
-Mảng nằm liền kề nên địa chỉ tính thẳng bằng `base + i * size`. Linked list không có công thức địa chỉ, phải đi theo `next` từ `head` qua i node.
+**Mảng nằm liền kề nên địa chỉ tính thẳng bằng `base + i * size`; linked list không có công thức địa chỉ.**
+
+Với linked list phải đi theo `next` từ `head` qua i node.
 :::
 
 :::interview[Singly linked list và doubly linked list khác nhau thế nào?]{level=junior}
-Node của singly list chỉ có `next`, nên chỉ duyệt được một chiều và muốn xoá một node phải biết node đứng trước nó; xoá phần tử cuối vẫn O(n) dù có `tail`. Node của doubly list có thêm `prev`: duyệt hai chiều, xoá một node đã có trong tay là O(1), xoá cuối O(1). Đổi lại mỗi node tốn thêm một tham chiếu. `java.util.LinkedList` là doubly linked list.
+**Node của singly list chỉ có `next`; node của doubly list có thêm `prev`, nên duyệt được hai chiều và xoá một node đang cầm là O(1).**
+
+Singly list chỉ duyệt một chiều, muốn xoá một node phải biết node đứng trước nó; xoá phần tử cuối vẫn O(n) dù có `tail`. Doubly list xoá cuối O(1), đổi lại mỗi node tốn thêm một tham chiếu. `java.util.LinkedList` là doubly linked list.
 :::
 
 ### Mid
 
 :::interview[offer/poll/peek khác add/remove/element thế nào?]{level=mid}
-Nhóm `offer/poll/peek` báo lỗi bằng giá trị trả về (`false`/`null`); nhóm `add/remove/element` ném exception (`IllegalStateException`, `NoSuchElementException`). Với queue có giới hạn hoặc khi rỗng là chuyện bình thường, dùng nhóm đầu.
+**Nhóm `offer/poll/peek` báo lỗi bằng giá trị trả về (`false`/`null`); nhóm `add/remove/element` ném exception.**
+
+Exception là `IllegalStateException` (đầy) và `NoSuchElementException` (rỗng). Với queue có giới hạn hoặc khi rỗng là chuyện bình thường, dùng nhóm đầu.
 :::
 
 :::interview[Cài đặt queue bằng hai stack thế nào? Độ phức tạp ra sao?]{level=mid}
-Dùng stack `in` để nhận phần tử (`offer` = push vào `in`) và stack `out` để trả ra. Khi `poll` mà `out` rỗng thì đổ toàn bộ `in` sang `out`; việc đổ làm đảo thứ tự nên đỉnh `out` chính là phần tử vào sớm nhất. Một lần `poll` có thể tốn O(n), nhưng mỗi phần tử chỉ được chuyển từ `in` sang `out` đúng một lần, nên chi phí **amortized** là O(1) cho mỗi thao tác. Câu hỏi này kiểm tra hiểu LIFO/FIFO và phân tích amortized.
+**Dùng stack `in` để nhận và stack `out` để trả; khi `out` rỗng thì đổ hết `in` sang `out`. Chi phí amortized O(1) mỗi thao tác.**
+
+`offer` = push vào `in`. Khi `poll` mà `out` rỗng thì đổ toàn bộ `in` sang `out`; việc đổ làm đảo thứ tự nên đỉnh `out` chính là phần tử vào sớm nhất. Một lần `poll` có thể tốn O(n), nhưng mỗi phần tử chỉ được chuyển từ `in` sang `out` đúng một lần. Câu hỏi này kiểm tra hiểu LIFO/FIFO và phân tích amortized.
 :::
 
 :::interview[Sentinel (dummy) node là gì và vì sao nó làm code linked list gọn hơn?]{level=mid}
-Sentinel là một node giả không chứa dữ liệu thật và luôn tồn tại, kể cả khi danh sách rỗng. Với sentinel ở đầu và cuối, mọi node thật đều có `prev` và `next` khác `null`, nên chèn và xoá chỉ cần một đoạn code: `pred.next = node; succ.prev = node` hoặc `pred.next = succ; succ.prev = pred`. Không còn nhánh riêng cho list rỗng, phần tử đầu, phần tử cuối. Cái giá là một hai node thừa và phải nhớ dừng duyệt ở `cur != tail`. Ví dụ dùng thực tế: LRU cache tự cài bằng `HashMap` + doubly linked list có sentinel.
+**Sentinel là một node giả không chứa dữ liệu thật và luôn tồn tại, nên mọi node thật đều có `prev` và `next` khác `null`, chèn/xoá chỉ còn một đường code.**
+
+Chèn là `pred.next = node; succ.prev = node`, xoá là `pred.next = succ; succ.prev = pred`. Không còn nhánh riêng cho list rỗng, phần tử đầu, phần tử cuối. Cái giá là một hai node thừa và phải nhớ dừng duyệt ở `cur != tail`. Ví dụ thực tế: LRU cache tự cài bằng `HashMap` + doubly linked list có sentinel.
 :::
 
 ### Senior
 
 :::interview[Vì sao cache locality có thể quan trọng hơn Big-O?]{level=senior}
-Big-O bỏ qua hằng số. Một cache miss tốn ~100 ns, còn đọc từ L1 ~1 ns. Duyệt mảng liền kề tận dụng cache line 64 byte và prefetcher; duyệt linked list là pointer chasing, mỗi bước có thể miss. Vì vậy chèn giữa O(n) của ArrayList (một lần `arraycopy` liền khối) thường nhanh hơn việc *tìm tới* vị trí O(n) trên LinkedList, dù cả hai đều O(n).
+**Vì Big-O bỏ qua hằng số, mà một cache miss tốn ~100 ns so với ~1 ns khi đọc từ L1.**
+
+Duyệt mảng liền kề tận dụng cache line 64 byte và prefetcher; duyệt linked list là pointer chasing, mỗi bước có thể miss. Vì vậy chèn giữa O(n) của ArrayList (một lần `arraycopy` liền khối) thường nhanh hơn việc *tìm tới* vị trí O(n) trên LinkedList, dù cả hai đều O(n).
 :::
 
 ## Từ vựng tiếng Anh
@@ -409,9 +497,6 @@ Big-O bỏ qua hằng số. Một cache miss tốn ~100 ns, còn đọc từ L1 
 | Term | Phát âm | Nghĩa | Ví dụ câu trong phỏng vấn |
 | --- | --- | --- | --- |
 | contiguous memory | /kənˈtɪɡjuəs/ | bộ nhớ liền kề | "Arrays store elements in contiguous memory, so index access is constant time." |
-| node | /noʊd/ | nút | "Each node holds a value and a reference to the next node." |
-| pointer / reference | /ˈpɔɪntər/ | con trỏ / tham chiếu | "Inserting only requires updating two references." |
-| traverse | /trəˈvɜːrs/ | duyệt qua | "To find the k-th element we have to traverse the list from the head." |
 | LIFO / FIFO | /ˈlaɪfoʊ/ /ˈfaɪfoʊ/ | vào sau ra trước / vào trước ra trước | "A stack is LIFO, while a queue is FIFO." |
 | push / pop / peek | /pʊʃ/ /pɑːp/ /piːk/ | đẩy vào / lấy ra / xem đỉnh | "Peek returns the top element without removing it." |
 | enqueue / dequeue | /ɛnˈkjuː/ /diːˈkjuː/ | thêm vào hàng đợi / lấy khỏi hàng đợi | "We enqueue at the tail and dequeue from the head." |
