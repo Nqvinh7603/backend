@@ -11,18 +11,27 @@ tags: [immutability, record, equals-hashcode, final-keyword, defensive-copy]
 
 > **Object-oriented programming** series: [1. Classes, objects, access modifiers](/en/posts/lap-trinh-huong-doi-tuong) · **2. Immutability, equals/hashCode, final** · [3. Inheritance, encapsulation, polymorphism](/en/posts/ke-thua-dong-goi-va-da-hinh) · [4. Abstract classes and interfaces](/en/posts/abstract-class-va-interface) · [5. UML, class relationships](/en/posts/lap-trinh-huong-doi-tuong-phan-2) · [6. Wrappers, BigDecimal, String](/en/posts/wrapper-bigdecimal-va-string)
 
-Can an object change after it's created, when are two objects "equal", and what does `final` actually lock? Those three questions decide whether code is safe to share across threads, whether an object can be a `HashMap` key, and why a bug appears only after someone changes a constant.
+Can an object change after it's created, when are two objects "equal", and what does `final` lock? After this post you can write immutable classes, override `equals`/`hashCode` correctly, and explain why changing a constant breaks another service. Read [part 1](/en/posts/lap-trinh-huong-doi-tuong) first (classes, constructors, `static`).
 
-This part covers immutable objects (including `record`), the `toString`/`equals`/`hashCode` methods every class inherits from `Object`, and `final` in every position. Read [part 1](/en/posts/lap-trinh-huong-doi-tuong) first (classes, constructors, `static`).
+:::summary
+- Immutable class: `private final` fields, no setters, a `final` class, defensive copies of mutable fields.
+- A `record` (Java 16+) is an immutable class in one line, but only **shallowly** immutable: you still need `List.copyOf`.
+- Override `equals` and you **must** override `hashCode`, or `HashMap`/`HashSet` misbehave.
+- `final` locks the **reference**, not the object: a `final List` still accepts `add`.
+- `static` and `final` are independent axes: "class or object?" and "can it be reassigned?".
+- #1 trap: primitive/`String` `static final` constants are copied into the classes that use them; without a recompile, callers keep the old value.
+
+**Picture it:** an immutable object is a printed receipt: to change it you print a new one, and anyone holding the old one can trust it.
+:::
 
 ## 1. Immutable classes and objects
 
-An immutable object can be created and read, but never changed afterwards. The full recipe, a bit more thorough than the slides:
+**Key idea:** an immutable object can be created and read, but never changed; a "modifying" operation returns a new object. That's why threads can share it without locks.
 
 1. All fields are `private final`.
-2. No setters or other state-changing methods. An operation that "modifies" returns a new object.
+2. No setters or other state-changing methods.
 3. The class is `final` (or has private constructors), so subclasses can't add mutable state.
-4. **Defensive copies**: mutable fields (`List`, `Date`, arrays) are copied on the way in and never exposed directly on the way out.
+4. **Defensive copies** (copy on the way in and out): mutable fields (`List`, `Date`, arrays) are copied on the way in and never exposed directly on the way out.
 
 ```java
 public final class Customer {
@@ -43,9 +52,9 @@ public final class Customer {
 }
 ```
 
-The slides' `Circle` has `private double radius` and only a getter. To make it fully immutable, mark the field and the class `final`.
+Benefits: **thread safety** (correct under concurrent use) without locks, safe `HashMap` keys because the hash never changes, easier reasoning and caching.
 
-Benefits: **thread safety without locks**, safe `HashMap` keys (the hash never changes), easier reasoning, and free caching. Java 16+ gives you `record`, one line for an immutable class with a constructor, accessors, `equals`, `hashCode` and `toString`:
+Java 16+ gives you `record`: one line for an immutable class with a constructor, accessors, `equals`, `hashCode` and `toString`. Validation goes in the **compact constructor** (a short constructor that doesn't repeat the parameters):
 
 ```java
 public record Money(BigDecimal amount, String currency) {
@@ -56,20 +65,27 @@ public record Money(BigDecimal amount, String currency) {
 ```
 
 :::pitfall[Records are only shallowly immutable]{level=mid}
-Caveat: records are only *shallowly* immutable. A record holding a mutable `List` still needs a `List.copyOf` in its compact constructor.
-
+Records are only *shallowly* immutable: fields can't be reassigned, but the objects inside can still change. A record holding a mutable `List` still needs `List.copyOf` in its compact constructor.
 :::
+
+::::deep[The slides' Circle isn't fully immutable]
+The slides' `Circle` has `private double radius` and only a getter. No setter isn't enough: to make it fully immutable, mark the field `final` (so the class itself can't reassign it) and the class `final` (so subclasses can't add state or mutating methods).
+::::
 
 ## 2. `Object`'s methods: `toString`, `equals`, `hashCode`
 
-Every class inherits from `java.lang.Object`, so every class has these methods.
+**Key idea:** every class inherits from `java.lang.Object`, so every class has these three methods. The defaults are nearly useless for value objects, and `equals` and `hashCode` are always overridden together.
 
-**`toString()`** is called automatically when you print an object or concatenate it with a string. The default looks like `Animal@1b6d3586` (class name plus a hex hash), which is useless. Override it to make logs and debugging easier, but **never include sensitive data** (passwords, tokens, card numbers).
+| Method | Default | Override it to |
+| --- | --- | --- |
+| `toString()` | `Animal@1b6d3586` (class name plus a hex hash) | ease logging and debugging, but **never include sensitive data** (passwords, tokens, card numbers) |
+| `equals()` | compares references, like `==` | compare contents for **value objects** (`Money`, `Fraction`, `Email`) |
+| `hashCode()` | identity-based hash | match `equals`: equal objects, equal hashes |
 
-**`equals()`** compares references by default (just like `==`). Value objects (`Money`, `Fraction`, `Email`) need to override it to compare contents. The `equals` contract: reflexive, symmetric, transitive, consistent, and `x.equals(null) == false`.
+The `equals` contract: reflexive (`x.equals(x)`), symmetric, transitive, consistent (same result on repeated calls), and `x.equals(null) == false`. `toString()` is called automatically when you print an object or concatenate it with a string.
 
 :::pitfall[Overriding `equals` without `hashCode` breaks `HashMap` and `HashSet`]{level=junior}
-**If you override `equals`, you must override `hashCode`.** The slides leave this out, but it is a classic interview question. The rule: objects that are `equals` must have the same `hashCode`. Break it and `HashMap`/`HashSet` misbehave: you put an object in, and `contains` returns `false`.
+**If you override `equals`, you must override `hashCode`**: objects that are `equals` must have the same `hashCode`. The slides leave this out, but it's a classic interview question. Break it and you put an object into a `HashSet`, then `contains` returns `false`.
 
 ```java
 public final class Point {
@@ -86,13 +102,14 @@ public final class Point {
 }
 ```
 
-Why? `HashMap` uses `hashCode` to find the bucket first, then `equals` to compare within it. Two equal objects with different hashes land in different buckets and are never compared. JPA entities add their own twists (the id exists only after saving, Hibernate proxies), which the [ORM and JPA post](/en/posts/orm-va-jpa) covers. Records generate all three methods correctly for you.
-
+Why? `HashMap` uses `hashCode` to find the **bucket** (a slot) first, then `equals` to compare within it. Two equal objects with different hashes land in different buckets and are never compared. Records generate all three methods correctly for you.
 :::
+
+JPA entities add their own twists (the id exists only after saving, Hibernate proxies), covered in the [ORM and JPA post](/en/posts/orm-va-jpa).
 
 ## 3. `final` in full
 
-`final` means "can't change any more", but what can't change depends on where you put it:
+**Key idea:** `final` means "can't change any more"; what gets locked depends on where you put it. It locks the reference, not the object it points to.
 
 | Applied to | Meaning | Example |
 | --- | --- | --- |
@@ -102,13 +119,13 @@ Why? `HashMap` uses `hashCode` to find the bucket first, then `equals` to compar
 | Method | Subclasses can't override it | `public final String payslip()` |
 | Class | Nobody can extend it | `final class String` |
 
-`final` and `static` **aren't opposites**; they are two independent axes. `static` answers "does this belong to the class or to the object?", while `final` answers "can it be reassigned?". `static final` is the most common combination. Saving memory is only a side effect of `static`; its purpose is to say "this belongs to the class".
+`final` and `static` **aren't opposites** but independent axes: `static` = "class or object?" (saving memory is only a side effect), `final` = "can it be reassigned?". `static final` is the most common combination: a class constant.
 
-A few more points interviewers like:
-
+::::deep[Three final points interviewers like: effectively final, the Java Memory Model, parameters]
 - A local variable used inside a lambda or an anonymous class must be `final` or **effectively final** (never reassigned after initialization), even without the keyword.
-- The Java Memory Model gives `final` fields a guarantee: once another thread sees the fully constructed object, it also sees the correct values of its `final` fields (as long as `this` didn't escape during construction). That's why immutable objects are safe to share across threads.
+- The **Java Memory Model** (the rules for what one thread sees of another's writes) gives `final` fields a guarantee: once another thread sees the fully constructed object, it also sees the correct values of its `final` fields (as long as `this` didn't escape during construction). That's why immutable objects are safe to share across threads.
 - `final` on a method parameter is mostly for readability; it has no effect on the caller, since Java always passes by value.
+::::
 
 :::pitfall[A `final` reference doesn't make the object immutable]{level=junior}
 `final` locks the **reference**, not the **object** it points to.
@@ -120,11 +137,11 @@ tags.add("vip");               // fine: the ArrayList itself is still mutable
 // tags = new ArrayList<>();   // compile error: the reference can't be reassigned
 ```
 
-If the contents must not change either, use an immutable object: `List.copyOf(...)`, `List.of(...)` (calling `add` throws `UnsupportedOperationException`), or a record with defensive copies.
+If the contents must not change either, use `List.copyOf(...)`, `List.of(...)` (calling `add` throws `UnsupportedOperationException`), or a record with defensive copies.
 :::
 
 :::til[Primitive/String `static final` constants get inlined into other classes]{level=senior}
-A `static final` field of a primitive type or `String`, initialized with a constant expression (`static final int MAX = 10;`), is a **compile-time constant**. The compiler copies the value `10` straight into the bytecode of every class that uses `Config.MAX`.
+A `static final` field of a primitive type or `String`, initialized with a constant expression (`static final int MAX = 10;`), is a **compile-time constant** (its value is known at compile time). The compiler copies the value `10` straight into the bytecode of every class that uses `Config.MAX` (this is called inlining).
 
 The consequence: change it to `MAX = 20`, rebuild only `Config`, and other classes **still see 10** until they are recompiled too. In a shared library, don't expose values that may change as public constants; use a method (`static int max()`) or a non-constant type (`Integer`, a value loaded from config) so the value is read at runtime.
 :::
@@ -137,6 +154,7 @@ Each prompt is a short paraphrase. All solutions were run on JDK 21.
 
 Requirements: a `private` numerator and denominator; a constructor, a method that reduces the fraction (dividing by the GCD), a method that returns the `"a/b"` string form, and add, subtract, multiply and divide methods that each return a new fraction; plus a `main` to try it out.
 
+::::deep[Solution to Exercise 1: an immutable Fraction class]
 ```java
 public final class Fraction {
     private final long numerator;
@@ -206,38 +224,69 @@ public final class Fraction {
 }
 ```
 
-Design decisions: it's immutable (every operation returns a new object, like `BigDecimal`); a zero denominator is rejected (the invariant is enforced in the constructor); the sign is normalized; and `equals`/`hashCode` work on the reduced form so that `2/4` equals `1/2`. If numerators and denominators can get very large, the multiplications can overflow `long`; then use `Math.multiplyExact` or switch to `BigInteger`.
+Design decisions:
+
+- Immutable: every operation returns a new object, like `BigDecimal`.
+- A zero denominator is rejected: the invariant (a rule that must always hold) is enforced in the constructor.
+- The sign is normalized: it always lives on the numerator.
+- `equals`/`hashCode` work on the reduced form, so `2/4` equals `1/2`.
+- With very large numerators and denominators the multiplications can overflow `long`; then use `Math.multiplyExact` or switch to `BigInteger`.
+::::
+
+## Remember
+
+- List the four steps of an immutable class, and why a record still needs `List.copyOf`.
+- Explain why overriding `equals` without `hashCode` makes `HashSet.contains` return `false`.
+- Tell `==` from `equals`, and know when `==` is right (primitives, enums).
+- Say what `final` locks in each position, and why a `final List` still accepts new elements.
+- Explain why changing a `static final` constant in a library leaves another service on the old value.
 
 ## Interview questions
 
 ### Junior
 
 :::interview[Can you still add elements to a `final List<String> items` field?]{level=junior}
-Yes. `final` only forbids reassigning the reference (`items = new ArrayList<>()` won't compile); the underlying `ArrayList` is still mutable. If the contents must not change, assign an immutable list (`List.copyOf`, `List.of`) and never hand out a mutable one.
+**Yes. `final` only forbids reassigning the reference; the underlying `ArrayList` is still mutable.**
+
+It's `items = new ArrayList<>()` that won't compile. If the contents must not change, assign an immutable list (`List.copyOf`, `List.of`) and never hand out a mutable one.
 :::
 
 :::interview[What's the difference between `==` and `equals`?]{level=junior}
-For primitives, `==` compares values; for references it compares **identity** (is it the same object?). `equals` compares content when the class overrides it (`String`, `Integer`, records); `Object`'s default is just `==`. So strings must be compared with `equals` (`"a" == new String("a")` is `false`), while enums can use `==` because each constant is unique. Write `"ACTIVE".equals(status)` or `Objects.equals(a, b)` to avoid an NPE when a value may be `null`.
+**`==` compares values for primitives and identity (is it the same object?) for references; `equals` compares content when the class overrides it.**
+
+- Classes that override `equals`: `String`, `Integer`, records. `Object`'s default is just `==`.
+- Compare strings with `equals` (`"a" == new String("a")` is `false`); enums can use `==` because each constant is unique.
+- Write `"ACTIVE".equals(status)` or `Objects.equals(a, b)` to avoid an NPE when a value may be `null`.
 :::
 
 ### Mid
 
 :::interview[Why must you override `hashCode` when you override `equals`?]{level=mid}
-The contract says equal objects must have equal hash codes. `HashMap`/`HashSet` find the bucket by hash before calling `equals`. With different hashes, the objects land in different buckets, and `contains`/`get` give wrong answers even though the objects are "equal".
+**Because the contract says equal objects must have equal hash codes, and `HashMap`/`HashSet` find the bucket by hash before calling `equals`.**
+
+With different hashes, the objects land in different buckets, and `contains`/`get` give wrong answers even though the objects are "equal".
 :::
 
 :::interview[How do you write an immutable class, and why are immutable objects useful?]{level=mid}
-`private final` fields, no setters, a `final` class, and defensive copies of mutable fields on the way in and out; or use a `record` (still copying collections). Benefits: thread safety without locks, safe map keys, easier reasoning, cacheability, and free sharing.
+**`private final` fields, no setters, a `final` class, and defensive copies of mutable fields on the way in and out; or use a `record` (still copying collections).**
+
+Benefits: thread safety without locks, safe map keys, easier reasoning, cacheability, and free sharing.
 :::
 
 :::interview[How does a record differ from a hand-written immutable class? Is a record fully immutable?]{level=mid}
-A record (Java 16) generates `private final` fields, a canonical constructor, accessors, and `equals`/`hashCode`/`toString` over all components; the class is implicitly `final` and can't declare extra instance fields. Validation goes in the compact constructor. But it's only shallowly immutable: a mutable `List` component can still be modified, so copy it with `List.copyOf` in the compact constructor. Records don't suit JPA entities (no-arg constructor, proxies, mutable fields), but they're great for DTOs, value objects and map keys.
+**A record generates everything an immutable class needs, but it's only shallowly immutable: a mutable `List` component can still be modified.**
+
+- A record (Java 16) generates `private final` fields, a canonical constructor, accessors, and `equals`/`hashCode`/`toString` over all components; the class is implicitly `final` and can't declare extra instance fields.
+- Validation and `List.copyOf` go in the compact constructor.
+- Records don't suit JPA entities (no-arg constructor, proxies, mutable fields), but they're great for DTOs, value objects and map keys.
 :::
 
 ### Senior
 
 :::interview[You change a `public static final int` in a shared library and redeploy the library, but another service still uses the old value. Why?]{level=senior}
-A primitive or `String` constant initialized with a constant expression is a compile-time constant: javac copies the value straight into the bytecode of every class that uses it, with no reference to the field left. Swapping the library jar without recompiling the service leaves the old value in place. To avoid it, don't expose values that may change as public constants; use a method like `static int maxRetry()`, read it from config, or use a non-constant type (`Integer.valueOf(3)`). For values that truly never change (`Math.PI`, HTTP status codes), inlining is fine.
+**Because it's a compile-time constant: javac copied the value straight into the service's bytecode, with no reference to the library field left.**
+
+Swapping the library jar without recompiling the service leaves the old value in place. To avoid it, don't expose values that may change as public constants; use a method like `static int maxRetry()`, read it from config, or use a non-constant type (`Integer.valueOf(3)`). For values that truly never change (`Math.PI`, HTTP status codes), inlining is fine.
 :::
 
 ## Useful phrases for interviews

@@ -243,6 +243,8 @@ Pruning chỉ xảy ra khi `WHERE` có điều kiện trên partition key mà pl
 - Thường đi partition trước; chỉ shard khi một node (kể cả đã có read replica) không còn chịu nổi tải ghi hoặc dung lượng.
 :::
 
+Redis Cluster là một ví dụ sharding thu nhỏ dễ quan sát: key được băm vào 16.384 hash slot chia cho các master, client được chuyển hướng bằng `MOVED`/`ASK`, và lệnh nhiều key chỉ chạy được khi các key cùng slot (hash tag), đúng kiểu giới hạn "mất join và transaction chéo shard" ở trên; xem [Redis: persistence, replication, Sentinel và Cluster](/posts/redis-persistence-replication-cluster).
+
 ## 8. Case study: một bảng quá lớn thì làm gì
 
 **Bối cảnh** (kịch bản minh hoạ). Bảng `bookings` đạt 800 triệu dòng, 600 GB. p95 của API "lịch sử đặt chỗ" tăng từ 50 ms lên 900 ms, báo cáo đêm chạy quá giờ, có người đề xuất "chuyển sang shard".

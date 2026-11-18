@@ -11,17 +11,24 @@ tags: [loops, call-stack, variable-scope, pass-by-value, recursion]
 
 > Cụm bài **Java cơ bản**: [1. JVM và JDK](/posts/java-co-ban) · [2. Hello World và ba loại lỗi](/posts/hello-world-va-ba-loai-loi-java) · [3. Biến và kiểu dữ liệu](/posts/bien-va-kieu-du-lieu-java) · [4. Toán tử và rẽ nhánh](/posts/toan-tu-va-re-nhanh-java) · **5. Vòng lặp và hàm** · [6. Mảng và chuỗi](/posts/mang-va-chuoi-java) · [7. Console và file text](/posts/doc-ghi-file-java) · [8. Byte stream và serialization](/posts/byte-stream-va-serialization)
 
-Hai vấn đề tiếp theo mà mọi chương trình gặp phải: **làm một việc nhiều lần** (vòng lặp) và **chia code thành từng việc nhỏ dùng lại được** (hàm). Đi kèm là ba khái niệm hay bị hỏi khi phỏng vấn: call stack, phạm vi biến, và việc Java luôn truyền tham trị.
+Bài này giải quyết hai việc mọi chương trình đều gặp: **làm một việc nhiều lần** (vòng lặp) và **chia code thành việc nhỏ dùng lại được** (hàm). Đọc xong, bạn giải thích được call stack, phạm vi biến và vì sao Java luôn truyền tham trị, ba câu hay bị hỏi khi phỏng vấn. Nên đọc trước [toán tử và rẽ nhánh](/posts/toan-tu-va-re-nhanh-java); bài tiếp theo là [mảng và chuỗi](/posts/mang-va-chuoi-java), và đây là nền cho [cấu trúc dữ liệu](/posts/cau-truc-du-lieu) và [thuật toán](/posts/thuat-toan-co-ban).
 
-Nên đọc trước [toán tử và rẽ nhánh](/posts/toan-tu-va-re-nhanh-java). Bài tiếp theo là [mảng và chuỗi](/posts/mang-va-chuoi-java). Đây cũng là nền cho bài [cấu trúc dữ liệu](/posts/cau-truc-du-lieu) và [thuật toán](/posts/thuat-toan-co-ban).
+:::summary
+- `while` kiểm tra trước (có thể chạy 0 lần), `do-while` chạy trước (ít nhất 1 lần), `for` gom khởi tạo; điều kiện; cập nhật.
+- Sau `continue`: `for` chạy `i++` rồi mới kiểm tra; `while`/`do-while` nhảy thẳng tới điều kiện. Bẫy số 1: `continue` bỏ qua lệnh tăng biến, lặp vô hạn.
+- Hai vòng lồng nhau thường là O(n²); với n = 10⁵ là 10¹⁰ phép tính, không chạy kịp.
+- Mỗi lời gọi hàm đẩy một stack frame (tham số, biến cục bộ, địa chỉ quay về) lên stack của thread; đệ quy quá sâu gây `StackOverflowError`.
+- Java **chỉ có pass-by-value**: với object, thứ được sao chép là tham chiếu. Sửa nội dung object thì caller thấy, gán lại tham số thì không.
+- Trade-off API: hàm âm thầm sửa tham số đầu vào là side effect dễ gây bug; nên trả về giá trị mới hoặc ghi rõ trong tên (`sortInPlace`).
+
+**Hình dung:** truyền object vào hàm giống đưa người khác bản photo địa chỉ nhà bạn. Họ đến sơn lại nhà thì bạn thấy, còn họ sửa địa chỉ trên tờ giấy thì nhà bạn không chuyển đi đâu.
+:::
 
 ## 1. Vòng lặp
 
-Khi một hoặc vài câu lệnh cần chạy lặp lại, ta không copy-paste mà bọc chúng trong vòng lặp. Cách viết một vòng lặp bất kỳ:
+**Ý chính:** khi vài câu lệnh cần chạy lặp lại, bọc chúng trong vòng lặp thay vì copy-paste. Mọi vòng lặp cần một điều kiện dừng và một lệnh làm điều kiện đó thay đổi, để chắc chắn sẽ kết thúc.
 
-1. Xác định các lệnh cần lặp.
-2. Bọc chúng trong một vòng lặp.
-3. Viết điều kiện dừng và lệnh cập nhật biến điều khiển, để vòng lặp chắc chắn sẽ kết thúc.
+Cách viết một vòng lặp bất kỳ: (1) xác định các lệnh cần lặp, (2) bọc chúng trong vòng lặp, (3) viết điều kiện dừng và lệnh cập nhật biến điều khiển.
 
 ### while và do-while
 
@@ -42,7 +49,9 @@ do {
 } while (choice < 1 || choice > 3);
 ```
 
-`do-while` hợp với kiểu "hỏi người dùng cho tới khi nhập hợp lệ". Bug vòng lặp thường nằm ở hai chỗ: **điều kiện sai** (dùng `<=` thay vì `<`, gây lỗi lệch một đơn vị) hoặc **thân vòng lặp không làm điều kiện thay đổi** (lặp vô hạn). Thân vòng lặp được phép rỗng, ví dụ `while (!ready()) ;`, nhưng kiểu chờ bận như vậy ngốn CPU.
+- `do-while` hợp với kiểu "hỏi người dùng cho tới khi nhập hợp lệ".
+- Bug vòng lặp thường nằm ở hai chỗ: **điều kiện sai** (dùng `<=` thay vì `<`, gây *off-by-one*, tức lệch một đơn vị) hoặc **thân vòng lặp không làm điều kiện thay đổi** (lặp vô hạn).
+- Thân vòng lặp được phép rỗng, ví dụ `while (!ready()) ;`. Nhưng kiểu *chờ bận* này (busy-waiting, CPU quay liên tục chỉ để hỏi "xong chưa") ngốn CPU.
 
 ### for và for-each
 
@@ -58,7 +67,7 @@ for (int price : prices) {             // for-each: không có chỉ số, khôn
 ```
 
 :::tradeoff[`for` có chỉ số vs for-each]{level=junior}
-Dùng `for` khi biết trước số lần lặp hoặc cần chỉ số. Dùng `for-each` khi chỉ cần đọc lần lượt từng phần tử. Với `List`, for-each chạy bằng `Iterator`, và xoá phần tử ngay trong vòng lặp sẽ ném `ConcurrentModificationException`. Khi đó dùng `list.removeIf(...)`.
+Dùng `for` khi biết trước số lần lặp hoặc cần chỉ số; dùng for-each khi chỉ cần đọc lần lượt từng phần tử. Với `List`, for-each chạy bằng `Iterator`: xoá phần tử ngay trong vòng lặp sẽ ném `ConcurrentModificationException`. Khi đó dùng `list.removeIf(...)`.
 :::
 
 ### Vòng lặp lồng nhau
@@ -72,7 +81,9 @@ for (int i = 1; i <= 9; i++) {
 }
 ```
 
-Lệnh in bên trong chạy `1 + 2 + … + 9 = 45` lần, tức n(n+1)/2. Đây là cách đếm số phép tính để ước lượng độ phức tạp: hai vòng lồng nhau thường là O(n²). Với n = 10⁵, O(n²) là 10¹⁰ phép tính, không chạy kịp. Lời khuyên của khoá là đừng lồng quá 3 tầng; vượt mức đó thì nên tách hàm hoặc đổi thuật toán (dùng `HashMap`, sắp xếp...). Bản tam giác ở trên là một biến thể; bảng cửu chương đầy đủ dạng lưới 9×9 nằm ở bài tập 3.
+Lệnh in bên trong chạy `1 + 2 + … + 9 = 45` lần, tức n(n+1)/2. Đếm số phép tính như vậy là cách ước lượng độ phức tạp: hai vòng lồng nhau thường là O(n²), và với n = 10⁵ là 10¹⁰ phép tính, không chạy kịp.
+
+Lời khuyên của khoá: đừng lồng quá 3 tầng; vượt mức đó thì tách hàm hoặc đổi thuật toán (dùng `HashMap`, sắp xếp...). Bản tam giác ở trên là một biến thể; bảng cửu chương đầy đủ dạng lưới 9×9 nằm ở bài tập 3.
 
 ### break, continue và nhãn
 
@@ -91,8 +102,9 @@ for (int[] row : grid) {
 }
 ```
 
-Hai ví dụ kinh điển trong sách giáo trình, nên tự đoán output trước khi chạy:
+`break` thoát vòng gần nhất; `break outer` thoát vòng có *nhãn* (label, tên đặt trước vòng lặp) `outer`. `continue` chỉ bỏ phần còn lại của lượt hiện tại.
 
+::::deep[Hai ví dụ kinh điển trong giáo trình: đoán output trước khi chạy]
 ```java
 int sum = 0, number = 0;
 while (number < 20) {
@@ -112,9 +124,10 @@ while (number < 20) {
 ```
 
 Ở ví dụ thứ hai, `number++` nằm **trước** `continue` nên vòng `while` không bị kẹt. Đặt nó ở cuối thân vòng lặp là gặp ngay cái bẫy dưới đây.
+::::
 
 :::pitfall[`continue` trong `while` có thể bỏ qua lệnh tăng biến và lặp vô hạn]{level=junior}
-Sau `continue`, vòng `while`/`do-while` nhảy thẳng tới chỗ kiểm tra điều kiện, còn vòng `for` chạy lệnh cập nhật (`i++`) trước rồi mới kiểm tra. Vì vậy dùng `continue` trong `while` mà đặt lệnh tăng biến ở cuối thân vòng lặp sẽ bị lặp vô hạn:
+Sau `continue`, vòng `while`/`do-while` nhảy thẳng tới chỗ kiểm tra điều kiện, còn vòng `for` chạy lệnh cập nhật (`i++`) trước rồi mới kiểm tra. Vì vậy `continue` trong `while` mà lệnh tăng biến nằm ở cuối thân sẽ lặp vô hạn:
 
 ```java
 int i = 0;
@@ -127,7 +140,7 @@ while (i < 10) {
 
 ## 2. Hàm (method)
 
-Code dài ra thì khó đọc và khó kiểm soát. Ta gom một đoạn code làm **một việc** thành một hàm để dùng lại được, dễ đọc và dễ test.
+**Ý chính:** gom một đoạn code làm **một việc** thành một hàm để dùng lại, dễ đọc và dễ test. Trong Java, mọi "function" đều là **method** vì phải nằm trong class.
 
 ```java
 //  modifier  kiểu trả về  tên        tham số
@@ -141,9 +154,9 @@ static void printReceipt(String customer) {   // void: không trả về gì
 }
 ```
 
-Trong Java, "function" thực chất luôn là **method** vì nó phải nằm trong class. Method `static` gọi qua tên class; method thường gọi qua một object (xem bài [OOP](/posts/lap-trinh-huong-doi-tuong)). **Signature** của method gồm tên và danh sách kiểu tham số. Kiểu trả về không thuộc signature, nên không thể overload hai hàm chỉ khác nhau ở kiểu trả về.
+Method `static` gọi qua tên class; method thường gọi qua một object (xem bài [OOP](/posts/lap-trinh-huong-doi-tuong)). **Signature** gồm tên và danh sách kiểu tham số. Kiểu trả về không thuộc signature, nên không thể overload hai hàm chỉ khác nhau ở kiểu trả về.
 
-Các bộ phận của một method, với thuật ngữ tiếng Anh hay gặp trong sách và khi phỏng vấn:
+Các bộ phận của một method, với thuật ngữ tiếng Anh hay gặp:
 
 ```java
 public static int max(int num1, int num2) {   // method header
@@ -154,16 +167,18 @@ public static int max(int num1, int num2) {   // method header
 int z = max(x, y);                             // x, y là argument
 ```
 
-- **Method header** (phần đầu): modifier (`public static`), kiểu trả về (`int`), tên (`max`) và danh sách tham số `(int num1, int num2)`.
-- **Method body** (thân hàm): các lệnh trong `{}`.
-- **Formal parameter** (tham số hình thức, thường gọi tắt là *parameter*): biến được khai báo trong header, ở đây là `num1`, `num2`.
-- **Actual parameter**, hay **argument** (đối số): giá trị truyền vào lúc gọi, ở đây là `x`, `y`. Giá trị của argument được *sao chép* vào parameter, đó là lý do Java truyền tham trị (xem phần dưới).
-- **Method signature**: tên cộng danh sách kiểu tham số, `max(int, int)`.
-- **Return value**: giá trị mà `return` gửi về chỗ gọi; ở đây nó được gán vào `z`.
+| Thuật ngữ | Nghĩa | Trong ví dụ |
+| --- | --- | --- |
+| **Method header** (phần đầu) | modifier, kiểu trả về, tên, danh sách tham số | `public static int max(int num1, int num2)` |
+| **Method body** (thân hàm) | các lệnh trong `{}` | hai dòng bên trong |
+| **Formal parameter** (tham số, gọi tắt *parameter*) | biến khai báo trong header | `num1`, `num2` |
+| **Actual parameter / argument** (đối số) | giá trị truyền vào lúc gọi; được *sao chép* vào parameter, nên Java truyền tham trị | `x`, `y` |
+| **Method signature** | tên + danh sách kiểu tham số | `max(int, int)` |
+| **Return value** | giá trị `return` gửi về chỗ gọi | gán vào `z` |
 
 ### Call stack và stack frame
 
-Mỗi lần gọi hàm, JVM đẩy một **stack frame** lên stack của thread hiện tại. Frame chứa tham số, biến cục bộ và địa chỉ để quay về. Hàm chạy xong thì frame bị lấy ra. Giống chồng đĩa: đĩa đặt vào sau cùng được lấy ra trước tiên (LIFO).
+Mỗi lần gọi hàm, JVM đẩy một **stack frame** (khung chứa tham số, biến cục bộ và địa chỉ để quay về) lên stack của thread hiện tại. Hàm chạy xong thì frame bị lấy ra. Giống chồng đĩa: đĩa đặt vào sau cùng được lấy ra trước tiên (LIFO, last in first out).
 
 ```mermaid
 sequenceDiagram
@@ -178,17 +193,17 @@ sequenceDiagram
 
 Hệ quả thực tế:
 
-- Mỗi thread có stack riêng (mặc định khoảng 512 KB – 1 MB, chỉnh bằng `-Xss`). Đệ quy quá sâu sẽ ném `StackOverflowError`.
-- Biến cục bộ nằm trên stack nên mỗi thread có bản riêng, không cần đồng bộ. Object thì nằm trên heap và có thể bị nhiều thread dùng chung.
-- Khi đọc stack trace của một exception, dòng trên cùng là frame được đẩy vào sau cùng.
-- Từ Java 21, virtual thread lưu stack của nó trên heap, nhờ vậy tạo được hàng triệu thread. Mô hình frame thì vẫn như trên.
+- Mỗi thread có stack riêng (mặc định khoảng 512 KB – 1 MB, chỉnh bằng `-Xss`). Đệ quy quá sâu ném `StackOverflowError`.
+- Biến cục bộ nằm trên stack nên mỗi thread có bản riêng, không cần đồng bộ. Object nằm trên heap và có thể bị nhiều thread dùng chung.
+- Trong stack trace của exception, dòng trên cùng là frame được đẩy vào sau cùng.
+- Từ Java 21, virtual thread (thread nhẹ do JVM quản lý) lưu stack trên heap, nên tạo được hàng triệu thread. Mô hình frame vẫn như trên.
 
 ### Phạm vi của biến (scope)
 
-- **Biến cục bộ** chỉ sống trong hàm (hoặc khối `{}`) khai báo ra nó. Hàm khác không nhìn thấy được.
-- **Tham số** thực chất cũng là biến cục bộ, được gán giá trị lúc gọi hàm.
-- Biến khai báo trong `for (int i...)` hoặc trong thân vòng lặp chỉ sống trong vòng lặp đó. Hai vòng lặp tách rời nhau đều có thể dùng tên `i`.
-- Java **không cho đặt trùng tên** biến cục bộ đang còn trong phạm vi: không thể khai báo `i` trong vòng lặp nếu bên ngoài, *ở phía trên*, đã có biến cục bộ `i`. Nhưng một biến tên `i` khai báo *sau* vòng lặp thì hợp lệ, vì lúc đó biến `i` của vòng lặp đã hết phạm vi.
+- **Biến cục bộ** chỉ sống trong hàm (hoặc khối `{}`) khai báo ra nó; hàm khác không nhìn thấy.
+- **Tham số** thực chất là biến cục bộ, được gán giá trị lúc gọi hàm.
+- Biến khai báo trong `for (int i...)` hoặc trong thân vòng lặp chỉ sống trong vòng lặp đó, nên hai vòng tách rời đều dùng được tên `i`.
+- Java **không cho đặt trùng tên** biến cục bộ đang còn trong phạm vi: không khai báo `i` trong vòng lặp nếu *phía trên* đã có biến cục bộ `i`. Nhưng `i` khai báo *sau* vòng lặp thì hợp lệ, vì `i` của vòng lặp đã hết phạm vi.
 
 ```java
 static void demo() {
@@ -199,12 +214,12 @@ static void demo() {
 }
 ```
 
-Biến cục bộ được lambda hoặc anonymous class dùng phải là *effectively final*, tức là gán đúng một lần.
+Biến cục bộ được lambda hoặc anonymous class dùng phải là *effectively final*, tức là chỉ được gán đúng một lần.
 
 ### Java luôn truyền tham trị (pass-by-value)
 
 :::pitfall[Java luôn truyền tham trị, kể cả với object]{level=junior}
-Đây là chỗ slide trình bày dễ gây hiểu nhầm, nên mình nói lại cho chính xác. Java **chỉ có pass-by-value**. Với kiểu nguyên thuỷ, giá trị được sao chép là con số. Với kiểu tham chiếu (mảng, object), giá trị được sao chép là **địa chỉ**. Vì vậy:
+Slide trình bày chỗ này dễ gây hiểu nhầm, nên nói lại cho chính xác: Java **chỉ có pass-by-value**. Với kiểu nguyên thuỷ, giá trị được sao chép là con số. Với kiểu tham chiếu (mảng, object), giá trị được sao chép là **địa chỉ**. Vì vậy:
 
 ```java
 static void swap(int a, int b) { int t = a; a = b; b = t; }       // chỉ đổi bản sao
@@ -236,17 +251,20 @@ flowchart LR
 ```
 
 :::tradeoff[Sửa tham số đầu vào vs trả về giá trị mới]{level=mid}
-Nếu là pass-by-reference thật thì một hàm gán lại tham số (`arr = new int[]{0, 0}`) phải làm biến `data` của caller trỏ sang mảng mới. Thực tế không phải vậy, và đó là bằng chứng Java chỉ truyền tham trị. Trong thiết kế API, hàm âm thầm sửa mảng hoặc list mà caller truyền vào là một *side effect* rất dễ gây bug. Nên trả về object mới, hoặc ghi rõ trong tên hàm (`sortInPlace`).
+Nếu là pass-by-reference thật, hàm gán lại tham số (`arr = new int[]{0, 0}`) sẽ làm `data` của caller trỏ sang mảng mới. Thực tế không phải vậy, và đó là bằng chứng Java chỉ truyền tham trị. Trong thiết kế API, hàm âm thầm sửa mảng hoặc list caller truyền vào là một *side effect* (tác dụng phụ: thay đổi trạng thái bên ngoài hàm) rất dễ gây bug. Nên trả về object mới, hoặc ghi rõ trong tên hàm (`sortInPlace`).
 :::
 
 ## Bài tập
 
-Đề đã được viết lại ngắn gọn theo cách của mình. Code đã chạy thử trên JDK 21.
+Đề được viết lại ngắn gọn theo cách của mình. Code đã chạy thử trên JDK 21.
 
 ### Vòng lặp và hàm
 
 **1. Nhập số cho tới khi gặp 0 thì dừng, rồi in tổng.**
 
+**2. Đố cộng:** chương trình sinh ngẫu nhiên hai số, hỏi tổng cho tới khi người dùng trả lời đúng.
+
+::::deep[Lời giải bài 1–2]
 ```java
 Scanner in = new Scanner(System.in);
 long sum = 0;
@@ -258,9 +276,7 @@ do {
 System.out.println("Tổng = " + sum);
 ```
 
-`do-while` hợp ở đây vì luôn phải đọc ít nhất một số. Cộng thêm số 0 cuối cùng không làm thay đổi tổng.
-
-**2. Đố cộng: chương trình sinh ngẫu nhiên hai số, hỏi tổng cho tới khi người dùng trả lời đúng.**
+`do-while` hợp ở bài 1 vì luôn phải đọc ít nhất một số. Cộng thêm số 0 cuối cùng không làm thay đổi tổng.
 
 ```java
 var random = java.util.concurrent.ThreadLocalRandom.current();
@@ -275,9 +291,13 @@ while (true) {
 }
 System.out.println("Đúng sau " + attempts + " lần.");
 ```
+::::
 
-**3. In bảng cửu chương đầy đủ dạng lưới 9×9**: một dòng tiêu đề, hàng số 1 … 9 ở trên cùng, một đường kẻ ngang, rồi 9 hàng dạng `i |` theo sau là `i×1 … i×9`.
+**3. In bảng cửu chương đầy đủ dạng lưới 9×9**: một dòng tiêu đề, hàng số 1 … 9 ở trên cùng, một đường kẻ ngang, rồi 9 hàng dạng `i |` theo sau là `i×1 … i×9`. Lệnh in trong cùng chạy 9 × 9 = 81 lần, O(n²).
 
+Câu hỏi kèm theo trên slide: với `for (int i = 0; i < 10; i++)` lồng `for (int j = 0; j < i; j++)`, lệnh in trong cùng chạy bao nhiêu lần? Vòng trong chạy 0, 1, …, 9 lần, nên tổng là `0 + 1 + … + 9 = 45`, đúng bằng số ô của bảng tam giác ở phần vòng lặp lồng nhau.
+
+::::deep[Lời giải bài 3: bảng cửu chương 9×9 và cách senior cải thiện]
 ```java
 static void printTable(int n) {
     System.out.println("Multiplication Table");
@@ -309,14 +329,23 @@ Multiplication Table
 9 |    9  18  27  36  45  54  63  72  81
 ```
 
-`%4d` căn phải mỗi số trong 4 ô, nên các cột thẳng hàng dù số có một hay hai chữ số. Hàng tiêu đề bắt đầu bằng 4 dấu cách, đúng bằng độ rộng của nhãn `"i | "`, để số 1 … 9 nằm ngay trên cột của chúng. Lệnh in trong cùng chạy 9 × 9 = 81 lần, O(n²).
+`%4d` căn phải mỗi số trong 4 ô, nên các cột thẳng hàng dù số có một hay hai chữ số. Hàng tiêu đề bắt đầu bằng 4 dấu cách, đúng bằng độ rộng nhãn `"i | "`, để số 1 … 9 nằm ngay trên cột của chúng.
 
-Senior sẽ cải thiện: tính độ rộng cột từ giá trị lớn nhất (`String.valueOf(n * n).length() + 1`) và cả độ rộng nhãn, vì với n ≥ 10 nhãn `"10 | "` dài hơn và các cột sẽ lệch; tách phần dựng bảng thành hàm trả về `String` (dùng `StringBuilder`) để viết unit test được, còn phần in ra console để ở ngoài.
+Senior sẽ cải thiện:
 
-Câu hỏi kèm theo trên slide: với `for (int i = 0; i < 10; i++)` lồng `for (int j = 0; j < i; j++)`, lệnh in trong cùng chạy bao nhiêu lần? Vòng trong chạy 0, 1, …, 9 lần, nên tổng là `0 + 1 + … + 9 = 45`. Bản bảng tam giác ở phần vòng lặp lồng nhau cũng in đúng 45 ô.
+- Tính độ rộng cột từ giá trị lớn nhất (`String.valueOf(n * n).length() + 1`) và cả độ rộng nhãn, vì với n ≥ 10 nhãn `"10 | "` dài hơn và các cột sẽ lệch.
+- Tách phần dựng bảng thành hàm trả về `String` (dùng `StringBuilder`) để viết unit test được, còn phần in ra console để ở ngoài.
+::::
 
-**4. Ước chung lớn nhất của hai số** (ví dụ 16 và 24 thì ra 8). Thuật toán Euclid: `gcd(a, b) = gcd(b, a mod b)`, dừng khi `b = 0`.
+**4. Ước chung lớn nhất của hai số** (16 và 24 ra 8). Thuật toán Euclid: `gcd(a, b) = gcd(b, a mod b)`, dừng khi `b = 0`. Độ phức tạp O(log min(a, b)); "thử từng số từ min(a, b) giảm dần" là O(n), chậm hơn hẳn khi số có 9 chữ số.
 
+**5. Chuỗi palindrome** (đọc xuôi và ngược như nhau): `noon` và `et4554te` là true, `ronin` là false. Dùng *hai con trỏ* (một chỉ số chạy từ đầu, một từ cuối, tiến vào giữa): O(n) thời gian, O(1) bộ nhớ.
+
+**6. In 50 số nguyên tố đầu tiên.** **Slide ghi ví dụ "1, 2, 3, 5…", nhưng 1 không phải số nguyên tố.** Số nguyên tố phải lớn hơn 1 và chỉ có hai ước là 1 và chính nó. Cần mọi số nguyên tố nhỏ hơn N lớn thì dùng **sàng Eratosthenes**, O(N log log N).
+
+**7. Đổi hệ 16 sang hệ 10.** Duyệt từ trái sang phải, mỗi bước `result = result * 16 + digit` (thuật toán Horner). Đi làm thì dùng sẵn `Integer.parseInt("1A", 16)`; tự viết để hiểu thuật toán.
+
+::::deep[Lời giải bài 4–7: gcd, palindrome, số nguyên tố, hex]
 ```java
 static long gcd(long a, long b) {
     a = Math.abs(a); b = Math.abs(b);
@@ -329,10 +358,6 @@ static long gcd(long a, long b) {
 }
 ```
 
-Độ phức tạp O(log min(a, b)). Cách "thử từng số từ min(a, b) giảm dần" là O(n), chậm hơn hẳn khi số có 9 chữ số.
-
-**5. Chuỗi palindrome** (đọc xuôi và đọc ngược như nhau): `noon` và `et4554te` là true, `ronin` là false.
-
 ```java
 static boolean isPalindrome(String s) {
     for (int i = 0, j = s.length() - 1; i < j; i++, j--) {
@@ -342,9 +367,7 @@ static boolean isPalindrome(String s) {
 }
 ```
 
-Kỹ thuật hai con trỏ: O(n) thời gian, O(1) bộ nhớ. Cách `new StringBuilder(s).reverse().toString().equals(s)` ngắn hơn nhưng tốn thêm O(n) bộ nhớ.
-
-**6. In 50 số nguyên tố đầu tiên.** **Slide ghi ví dụ "1, 2, 3, 5…", nhưng 1 không phải số nguyên tố.** Số nguyên tố phải lớn hơn 1 và chỉ có hai ước là 1 và chính nó.
+Cách `new StringBuilder(s).reverse().toString().equals(s)` ngắn hơn nhưng tốn thêm O(n) bộ nhớ.
 
 ```java
 static boolean isPrime(int n) {
@@ -366,10 +389,6 @@ static int[] firstPrimes(int count) {
 }
 ```
 
-Cần mọi số nguyên tố nhỏ hơn N (N lớn) thì dùng **sàng Eratosthenes**, độ phức tạp O(N log log N).
-
-**7. Đổi hệ 16 sang hệ 10.** Duyệt từ trái sang phải, mỗi bước `result = result * 16 + digit` (thuật toán Horner).
-
 ```java
 static int hexToDecimal(String hex) {
     int result = 0;
@@ -383,15 +402,22 @@ static int hexToDecimal(String hex) {
     return result;   // "1A" -> 26, "FF" -> 255
 }
 ```
+::::
 
-Thư viện chuẩn có sẵn `Integer.parseInt("1A", 16)`. Tự viết để hiểu thuật toán, còn đi làm thì dùng hàm có sẵn.
+**8. ƯCLN và BCNN của nhiều cặp số** (mỗi số tối đa 9 chữ số; dòng đầu là số bộ test). Mẫu: input `2` / `12 34` / `1234 5678` cho output `2 204` / `2 3503326`.
 
 :::pitfall[`a * b / gcd(a, b)` có thể tràn số: chia trước rồi mới nhân]{level=mid}
-**8. ƯCLN và BCNN của nhiều cặp số** (mỗi số tối đa 9 chữ số; dòng đầu là số bộ test). Cần chú ý BCNN của hai số 9 chữ số có thể tới khoảng 10¹⁸. Kết quả vẫn vừa `long`, nhưng phải **chia trước rồi mới nhân** để giá trị trung gian không bị tràn:
+BCNN của hai số 9 chữ số có thể tới khoảng 10¹⁸. Kết quả vẫn vừa `long`, nhưng tích `a * b` trung gian có thể tràn. Phải **chia trước rồi mới nhân**:
 
 ```java
 static long lcm(long a, long b) { return a / gcd(a, b) * b; }   // không viết a * b / gcd
+```
+:::
 
+**9. Đếm số ước chẵn của N (N ≤ 10⁹, tối đa 100 test).** Duyệt từ 1 tới N là 10⁹ × 100 phép tính, quá chậm. Nhận xét: N lẻ thì không có ước chẵn. N chẵn thì mỗi ước chẵn có dạng `2k`, với `k` là ước của `N/2`, nên chỉ cần đếm ước của `N/2`, mất O(√N). Mẫu: N = 9 cho 0 (9 lẻ), N = 8 cho 3 (các ước chẵn 2, 4, 8).
+
+::::deep[Lời giải bài 8–9: đọc nhiều test nhanh và đếm ước chẵn]
+```java
 public static void main(String[] args) throws IOException {
     BufferedReader br = new BufferedReader(new InputStreamReader(System.in));
     int t = Integer.parseInt(br.readLine().trim());
@@ -405,11 +431,6 @@ public static void main(String[] args) throws IOException {
 }
 ```
 
-Mẫu của đề: input `2` / `12 34` / `1234 5678` cho output `2 204` / `2 3503326`.
-:::
-
-**9. Đếm số ước chẵn của N (N ≤ 10⁹, tối đa 100 test).** Duyệt từ 1 tới N là 10⁹ × 100 phép tính, quá chậm. Nhận xét: N lẻ thì không có ước chẵn nào. N chẵn thì mỗi ước chẵn có dạng `2k`, với `k` là một ước của `N/2`. Vậy chỉ cần đếm số ước của `N/2`, mất O(√N):
-
 ```java
 static int countEvenDivisors(int n) {
     if (n % 2 != 0) return 0;
@@ -421,12 +442,17 @@ static int countEvenDivisors(int n) {
 }
 ```
 
-Mình đã đối chiếu kết quả với cách vét cạn cho mọi n < 500. Mẫu của đề: N = 9 cho 0 (9 lẻ), N = 8 cho 3 (các ước chẵn 2, 4, 8).
+Mình đã đối chiếu `countEvenDivisors` với cách vét cạn cho mọi n < 500.
+::::
 
 ### Bài tập vòng lặp từ tài liệu Hỏi Dân IT
 
 Năm bài ngắn: tổng 1 tới 100 bằng `for`, in số chẵn từ 2 tới 20 bằng `while`, hỏi mật khẩu bằng `do-while` cho tới khi đúng, tìm số đầu tiên chia hết cho 7 trong 1..100 bằng `break`, in các số chẵn từ 1 tới 10 bằng `continue`.
 
+- **Đính chính tài liệu gốc:** vòng lặp `if (i == 5) break;` được chú thích in ra `1 2 4 5`. Đúng ra là `1 2 3 4`, vì `break` dừng trước khi in 5. `1 2 4 5` là kết quả của ví dụ `continue` bỏ qua 3.
+- Hệ thống thật không bao giờ so sánh mật khẩu dạng chữ: lưu hash (bcrypt, Argon2) rồi để thư viện kiểm tra.
+
+::::deep[Lời giải năm bài vòng lặp ngắn]
 ```java
 int sum = 0;
 for (int i = 1; i <= 100; i++) sum += i;              // 5050, cũng bằng 100 * 101 / 2
@@ -451,13 +477,22 @@ for (int i = 1; i <= 10; i++) {
     System.out.print(i + " ");                         // 2 4 6 8 10
 }
 ```
-
-Tài liệu gốc chú thích vòng lặp `if (i == 5) break;` in ra `1 2 4 5`. Đúng ra là `1 2 3 4`: `break` dừng trước khi in 5. Kết quả `1 2 4 5` là của ví dụ `continue` bỏ qua 3. Còn hỏi mật khẩu trong hệ thống thật thì không bao giờ so sánh mật khẩu dạng chữ: lưu hash (bcrypt, Argon2) rồi để thư viện kiểm tra.
+::::
 
 ### Lab 02: quản lý điểm số
 
-Đề (viết lại): (1) cho người dùng nhập liên tục các điểm từ 0 tới 10 bằng `do-while`, điểm ngoài khoảng thì báo lỗi và bỏ qua bằng `continue`, nhập `-1` thì dừng; cộng dồn tổng và đếm số điểm. (2) Sau đó hiện menu bằng `switch`: 1 là in điểm trung bình làm tròn 2 chữ số, 2 là xếp loại học lực (từ 9: Xuất sắc, từ 8: Giỏi, từ 6,5: Khá, từ 5: Trung bình, dưới 5: Yếu), 3 là thoát bằng `return`.
+Đề (viết lại):
 
+1. Cho người dùng nhập liên tục điểm từ 0 tới 10 bằng `do-while`; điểm ngoài khoảng thì báo lỗi và bỏ qua bằng `continue`; nhập `-1` thì dừng. Cộng dồn tổng và đếm số điểm.
+2. Sau đó hiện menu bằng `switch`: 1 in điểm trung bình làm tròn 2 chữ số; 2 xếp loại học lực (từ 9: Xuất sắc, từ 8: Giỏi, từ 6,5: Khá, từ 5: Trung bình, dưới 5: Yếu); 3 thoát bằng `return`.
+
+Ba điểm cần để ý:
+
+- `continue` trong `do-while` nhảy tới **điều kiện** `while (score != STOP)`, không quay lại đầu thân vòng lặp. Nhập `-1` thì điều kiện sai, vòng lặp kết thúc mà không cộng `-1` vào tổng.
+- Trường hợp biên: nhập `-1` ngay từ đầu thì `count == 0`; chia cho 0 với `double` ra `NaN`, nên phải kiểm tra trước. Menu nằm trong vòng lặp để chọn được nhiều lần.
+- Senior sẽ cải tiến: tách `classify` và phép tính trung bình ra để unit test (cả các giá trị biên 5; 6,5; 8; 9), dùng `enum` cho học lực thay vì chuỗi, và không gọi `return` sâu trong `main` khi chương trình lớn dần: để `main` chỉ điều phối, logic nằm ở các hàm trả về giá trị.
+
+::::deep[Lời giải Lab 02 và kết quả chạy thử]
 ```java
 import java.util.Scanner;
 
@@ -524,56 +559,80 @@ public class Lab02 {
 ```
 
 Chạy với input `9, 5, -3, 11, abc, 8.5, -1` rồi chọn `1`, `2`, `7`, `3`: ba giá trị `-3`, `11`, `abc` bị từ chối, trung bình là `7.50`, xếp loại `Khá`, lựa chọn `7` bị báo không hợp lệ, `3` thoát.
+::::
 
-- Chỗ đáng chú ý là `continue` trong `do-while`: nó nhảy tới **điều kiện** `while (score != STOP)` chứ không quay lại đầu thân vòng lặp. Khi người dùng nhập `-1`, điều kiện sai nên vòng lặp kết thúc mà không cộng `-1` vào tổng.
-- Trường hợp biên: người dùng nhập `-1` ngay từ đầu thì `count == 0`, chia cho 0 với `double` sẽ ra `NaN`, nên phải kiểm tra trước. Menu cũng nằm trong vòng lặp để chọn được nhiều lần.
-- Một senior sẽ cải tiến: tách `classify` và phép tính trung bình ra để viết unit test (cả các giá trị biên 5; 6,5; 8; 9), dùng `enum` cho học lực thay vì chuỗi, và không gọi `return` sâu trong `main` khi chương trình lớn dần: để `main` chỉ điều phối, logic nằm ở các hàm trả về giá trị.
+## Ghi nhớ
+
+- Giải thích được `while`, `do-while`, `for` khác nhau ở đâu và khi nào dùng cái nào.
+- Biết sau `continue` thì `for` và `while` nhảy tới đâu, và vì sao `while` có thể lặp vô hạn.
+- Vẽ được call stack khi `main` gọi `total` gọi `tax`, và nói được khi nào gặp `StackOverflowError`.
+- Chứng minh được Java chỉ pass-by-value bằng ví dụ `swapFirstTwo` và `reassign`.
+- Biết vì sao BCNN phải viết `a / gcd * b` thay vì `a * b / gcd`.
 
 ## Câu hỏi phỏng vấn
 
 ### Junior
 
 :::interview[while, do-while và for khác nhau thế nào?]{level=junior}
-`while` kiểm tra điều kiện trước, có thể không chạy lần nào. `do-while` chạy trước rồi mới kiểm tra, luôn chạy ít nhất một lần. `for` gom khởi tạo, điều kiện và cập nhật vào một dòng, hợp khi biết trước số lần lặp. `for-each` dùng để duyệt mảng hoặc `Iterable` khi không cần chỉ số.
+**`while` kiểm tra trước nên có thể chạy 0 lần; `do-while` chạy trước nên luôn chạy ít nhất 1 lần; `for` gom khởi tạo, điều kiện và cập nhật vào một dòng.**
+
+`for` hợp khi biết trước số lần lặp. `for-each` dùng để duyệt mảng hoặc `Iterable` khi không cần chỉ số.
 :::
 
 :::interview[break và continue khác nhau thế nào? Sau continue trong vòng for thì chuyện gì xảy ra?]{level=junior}
-`break` thoát hẳn khỏi vòng lặp gần nhất (hoặc vòng có nhãn). `continue` bỏ phần còn lại của lượt hiện tại. Trong `for`, sau `continue` thì lệnh cập nhật (`i++`) chạy trước rồi mới kiểm tra điều kiện. Trong `while`/`do-while` thì nhảy thẳng tới chỗ kiểm tra điều kiện.
+**`break` thoát hẳn vòng lặp gần nhất (hoặc vòng có nhãn); `continue` chỉ bỏ phần còn lại của lượt hiện tại.**
+
+Trong `for`, sau `continue` thì lệnh cập nhật (`i++`) chạy trước rồi mới kiểm tra điều kiện. Trong `while`/`do-while` thì nhảy thẳng tới chỗ kiểm tra điều kiện.
 :::
 
 :::interview[`return`, `break` và `System.exit` khác nhau thế nào?]{level=junior}
-`break` chỉ thoát khỏi vòng lặp (hoặc `switch`) gần nhất, code sau vòng lặp vẫn chạy. `return` kết thúc cả method hiện tại và trả quyền điều khiển cho nơi gọi; `return` trong `main` kết thúc thread chính, chương trình dừng nếu không còn thread non-daemon nào. `System.exit(code)` dừng ngay cả JVM với mã thoát cho hệ điều hành, bỏ qua các khối `finally` đang dở. Trong ứng dụng server hay thư viện thì gần như không bao giờ gọi `System.exit`.
+**`break` thoát vòng lặp, `return` thoát method, `System.exit` dừng cả JVM.**
+
+- `break` chỉ thoát vòng lặp (hoặc `switch`) gần nhất; code sau vòng lặp vẫn chạy.
+- `return` kết thúc method hiện tại và trả quyền điều khiển cho nơi gọi. `return` trong `main` kết thúc thread chính; chương trình dừng nếu không còn thread non-daemon nào.
+- `System.exit(code)` dừng ngay JVM với mã thoát cho hệ điều hành, bỏ qua các khối `finally` đang dở. Ứng dụng server hay thư viện gần như không bao giờ gọi nó.
 :::
 
 :::interview[Parameter và argument khác nhau thế nào?]{level=junior}
-**Parameter** (formal parameter) là biến khai báo trong header của method, ví dụ `num1`, `num2` trong `int max(int num1, int num2)`. **Argument** (actual parameter) là giá trị cụ thể truyền vào lúc gọi, ví dụ `x`, `y` trong `max(x, y)`. Khi gọi, giá trị của argument được sao chép vào parameter, và parameter sống như một biến cục bộ trong stack frame của method.
+**Parameter là biến khai báo trong header của method; argument là giá trị cụ thể truyền vào lúc gọi.**
+
+Ví dụ `num1`, `num2` trong `int max(int num1, int num2)` là parameter (formal parameter); `x`, `y` trong `max(x, y)` là argument (actual parameter). Khi gọi, giá trị của argument được sao chép vào parameter, và parameter sống như một biến cục bộ trong stack frame của method.
 :::
 
 ### Mid
 
 :::interview[Java là pass-by-value hay pass-by-reference?]{level=mid}
-Luôn là pass-by-value. Với object, giá trị được sao chép là tham chiếu (địa chỉ). Vì vậy hàm sửa được *nội dung* object mà caller đang trỏ tới, nhưng gán lại tham số sang object khác thì không ảnh hưởng gì tới biến của caller.
+**Luôn là pass-by-value; với object, giá trị được sao chép là tham chiếu (địa chỉ).**
+
+Vì vậy hàm sửa được *nội dung* object mà caller đang trỏ tới, nhưng gán lại tham số sang object khác thì không ảnh hưởng gì tới biến của caller.
 :::
 
 :::interview[Stack và heap khác nhau thế nào? StackOverflowError và OutOfMemoryError xảy ra khi nào?]{level=mid}
-Mỗi thread có stack riêng, chứa các frame với biến cục bộ và tham số; frame được giải phóng ngay khi hàm trả về. Heap dùng chung cho mọi thread, chứa object, và do GC dọn dẹp. `StackOverflowError` xảy ra khi đệ quy quá sâu hoặc không có điểm dừng. `OutOfMemoryError: Java heap space` xảy ra khi object còn được tham chiếu vượt quá `-Xmx`, thường do rò rỉ bộ nhớ (cache không giới hạn, listener không gỡ ra).
+**Stack riêng cho từng thread, chứa frame của các lời gọi; heap dùng chung, chứa object và do GC dọn.**
+
+- Frame trên stack chứa biến cục bộ và tham số, được giải phóng ngay khi hàm trả về.
+- `StackOverflowError`: đệ quy quá sâu hoặc không có điểm dừng.
+- `OutOfMemoryError: Java heap space`: object còn được tham chiếu vượt quá `-Xmx`, thường do rò rỉ bộ nhớ (cache không giới hạn, listener không gỡ ra).
 :::
 
 :::interview[Effectively final là gì? Vì sao lambda chỉ dùng được biến cục bộ effectively final?]{level=mid}
-Một biến cục bộ là effectively final nếu nó không khai báo `final` nhưng chỉ được gán đúng một lần. Lambda và anonymous class chỉ **sao chép giá trị** của biến cục bộ vào trong, vì biến đó nằm trên stack frame và có thể biến mất trước khi lambda chạy (ví dụ lambda chạy trên thread khác). Nếu cho phép gán lại thì bản sao và biến gốc sẽ lệch nhau, gây bug khó hiểu, nên compiler cấm luôn. Field thì không bị giới hạn này vì lambda giữ `this` chứ không sao chép field.
+**Effectively final là biến không khai báo `final` nhưng chỉ được gán đúng một lần. Lambda chỉ sao chép giá trị biến cục bộ, nên compiler cấm gán lại để bản sao và bản gốc không lệch nhau.**
+
+Biến cục bộ nằm trên stack frame và có thể biến mất trước khi lambda chạy (ví dụ lambda chạy trên thread khác), nên lambda và anonymous class phải **sao chép giá trị** vào trong. Nếu cho gán lại, bản sao và biến gốc sẽ lệch nhau, gây bug khó hiểu. Field không bị giới hạn này vì lambda giữ `this` chứ không sao chép field.
 :::
 
 ### Senior
 
 :::interview[Đệ quy so với vòng lặp: khi nào nên chuyển đệ quy sang vòng lặp trong Java?]{level=senior}
-Java không tối ưu đệ quy đuôi (tail-call), nên mỗi lần gọi tốn thêm một frame. Đệ quy sâu theo kích thước dữ liệu đầu vào, ví dụ duyệt danh sách liên kết dài hay cây lệch về một phía, có thể làm tràn stack. Khi đó nên chuyển sang vòng lặp với một stack hoặc queue tự quản lý (`ArrayDeque`). Đệ quy vẫn ổn khi độ sâu là O(log n), như duyệt cây cân bằng hay chia để trị.
+**Khi độ sâu đệ quy tăng theo kích thước input, vì Java không tối ưu đệ quy đuôi (tail-call) và mỗi lời gọi tốn thêm một frame.**
+
+Duyệt danh sách liên kết dài hay cây lệch về một phía có thể làm tràn stack. Khi đó chuyển sang vòng lặp với stack hoặc queue tự quản lý (`ArrayDeque`). Đệ quy vẫn ổn khi độ sâu là O(log n), như duyệt cây cân bằng hay chia để trị.
 :::
 
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu dùng khi phỏng vấn |
 | --- | --- | --- | --- |
-| iteration | /ˌɪtəˈreɪʃn/ | một lượt lặp; việc lặp | "Each iteration reads one line from the file." |
 | infinite loop | /ˈɪnfɪnət luːp/ | vòng lặp vô hạn | "The bug was an infinite loop because the counter was never incremented." |
 | off-by-one error | | lỗi lệch một đơn vị | "Using <= instead of < caused an off-by-one error." |
 | nested loop | /ˈnestɪd/ | vòng lặp lồng nhau | "Two nested loops give quadratic time complexity." |
@@ -586,7 +645,6 @@ Java không tối ưu đệ quy đuôi (tail-call), nên mỗi lần gọi tốn
 | sentinel value | /ˈsentɪnl/ | giá trị đánh dấu kết thúc input | "The loop stops when the user enters the sentinel value -1." |
 | early return | /ˈɜːrli rɪˈtɜːrn/ | thoát hàm sớm | "An early return for invalid input keeps the main logic unindented." |
 | parameter / argument | /pəˈræmɪtər/ /ˈɑːrɡjumənt/ | tham số (khai báo) / đối số (lúc gọi) | "The method declares two parameters, and the caller passes two arguments." |
-| method header / body | | phần đầu / thân của method | "The method header lists the modifiers, return type, name and parameters." |
 
 Phần lớn hình minh hoạ trong slide lấy từ sách *Introduction to Java Programming and Data Structures* (Y. Daniel Liang, bản 11), một tài liệu tốt nếu muốn đọc thêm.
 

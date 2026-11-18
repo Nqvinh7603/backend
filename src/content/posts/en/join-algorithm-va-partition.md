@@ -243,6 +243,8 @@ Pruning only happens when `WHERE` has a condition on the partition key that the 
 - Usually partition first; shard only when one node (even with read replicas) can no longer handle the write load or the data size.
 :::
 
+Redis Cluster is a small, easy-to-observe example of sharding: keys hash into 16,384 slots split across the masters, clients get redirected with `MOVED`/`ASK`, and multi-key commands only work when the keys share a slot (hash tags), the same "no cross-shard joins or transactions" limit as above; see [Redis: persistence, replication, Sentinel and Cluster](/en/posts/redis-persistence-replication-cluster).
+
 ## 8. Case study: what to do with a table that's too big
 
 **Context** (an illustrative scenario). The `bookings` table has reached 800 million rows and 600 GB. The p95 of the "booking history" API went from 50 ms to 900 ms, the nightly report overruns, and someone proposes "let's shard".

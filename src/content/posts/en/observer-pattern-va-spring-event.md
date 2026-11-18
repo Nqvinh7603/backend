@@ -217,6 +217,8 @@ The repo's v2 booking flow publishes a Kafka event in the `postProcess` hook, i.
 Rule of thumb: in-process events to decouple code, a broker to decouple systems. Don't use Kafka to let two classes in the same service talk to each other.
 :::
 
+In DDD these events have a name of their own, **domain events** (`BookingConfirmed`, `SeatsReleased`): the aggregate records them, the application service publishes them after saving, and other bounded contexts listen to update their own models; see [DDD and package structure](/en/posts/ddd-va-cau-truc-package).
+
 ## Exercises
 
 ### Exercise 1: Notify asynchronously but keep the order

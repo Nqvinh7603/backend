@@ -1,7 +1,7 @@
 // Kiểm tra phân loại và các khối có loại trong bài: npm run check:posts
 // Build đã kiểm frontmatter theo schema; script này kiểm những thứ schema không thấy được.
 import { readdir, readFile } from "node:fs/promises";
-import { CALLOUT_KINDS, extractCallouts } from "../src/lib/callouts.mjs";
+import { CALLOUT_KINDS, LAYOUT_KINDS, extractCallouts } from "../src/lib/callouts.mjs";
 
 const root = new URL("../src/content/posts/", import.meta.url);
 const problems = [];
@@ -23,7 +23,11 @@ for (const locale of ["vi", "en"]) {
     if (data.series && (!data.area || !data.level)) report(file, "bài trong series phải có area và level");
 
     const lines = source.split("\n");
-    const opened = lines.filter((line) => /^:::[a-z]/.test(line));
+    const layout = Object.fromEntries(LAYOUT_KINDS.map((kind) => [kind, lines.filter((line) => new RegExp(`^:{3,4}${kind}\\b`).test(line)).length]));
+    if (layout.summary > 1) report(file, "chỉ được một khối :::summary");
+    if (lines.some((line) => /^:::deep\b/.test(line))) report(file, "khối deep phải mở bằng ::::deep[...] (bốn dấu hai chấm)");
+    if (layout.deep !== lines.filter((line) => line.trim() === "::::").length) report(file, "số dòng ::::deep không khớp số dòng :::: đóng");
+    const opened = lines.filter((line) => /^:::[a-z]/.test(line) && !/^:::summary\b/.test(line));
     for (const line of lines) {
       if (/\S.*:::(tradeoff|pitfall|til|interview)\b/.test(line)) report(file, `khối phải mở ở đầu dòng: ${line.trim()}`);
     }
@@ -43,7 +47,7 @@ for (const locale of ["vi", "en"]) {
       if (/```mermaid/.test(callout.markdown)) report(file, `không đặt sơ đồ Mermaid trong khối: ${callout.title}`);
     }
     const counts = Object.fromEntries(CALLOUT_KINDS.map((kind) => [kind, callouts.filter((callout) => callout.kind === kind).length]));
-    summaries.set(file, counts);
+    summaries.set(file, { ...counts, ...layout });
   }
 }
 
@@ -52,7 +56,7 @@ for (const [file, counts] of summaries) {
   if (!file.startsWith("vi/")) continue;
   const translated = summaries.get(file.replace(/^vi\//, "en/"));
   if (!translated) continue;
-  for (const kind of CALLOUT_KINDS) {
+  for (const kind of [...CALLOUT_KINDS, ...LAYOUT_KINDS]) {
     if (counts[kind] !== translated[kind]) report(file, `${kind}: vi có ${counts[kind]}, en có ${translated[kind]}`);
   }
 }

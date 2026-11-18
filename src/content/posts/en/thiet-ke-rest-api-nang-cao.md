@@ -11,34 +11,46 @@ tags: [idempotent-method, cursor-pagination, deferred-join, api-gateway, sorting
 
 > **Advanced REST API** series: **1. Idempotent methods, URLs and pagination** · [2. Async jobs, Idempotency-Key and API docs](/en/posts/rest-api-async-job-va-idempotency-key)
 
-[REST API design and Spring Boot](/en/posts/thiet-ke-rest-api-spring-boot) covered the basics: URLs, versioning, error format, HTTP caching. This series picks up where an API that "works" and an API that "works in production" part ways. Part 1 deals with the foundations every API needs: the design mindset, method semantics, URLs behind an API gateway, pagination once tables reach hundreds of thousands or tens of millions of rows, sorting and relationships. [Part 2](/en/posts/rest-api-async-job-va-idempotency-key) walks through two case studies, exporting a 500 MB file and duplicate payment requests, and then how to document an API.
+[REST API design and Spring Boot](/en/posts/thiet-ke-rest-api-spring-boot) covered the basics (URLs, versioning, error format, HTTP caching); this post covers what it takes for an API to "work in production": method semantics, URLs behind a gateway, paginating tables with tens of millions of rows, sorting and relationships. [Part 2](/en/posts/rest-api-async-job-va-idempotency-key) moves on to exporting a 500 MB file, duplicate payment requests and API documentation. Read first: [Web and HTTP](/en/posts/web-va-rest-api) (method semantics, status codes) and [Indexes and query performance](/en/posts/database-phan-3) (why OFFSET is slow).
 
-Read first: [Web and HTTP](/en/posts/web-va-rest-api) (method semantics, status codes) and [Indexes and query performance](/en/posts/database-phan-3) (why OFFSET is slow).
+:::summary
+- Idempotent = calling once or N times leaves the **server state** the same; responses may differ (a second DELETE returning 404 is fine).
+- PUT and DELETE are idempotent; POST isn't; PATCH isn't guaranteed. Automatic retries are only safe for idempotent methods.
+- A service name in the URL lets the gateway route by prefix but leaks internal structure: splitting a service becomes a breaking change.
+- OFFSET has two problems: O(offset) cost and **skipped/duplicated rows** when data changes between pages. Trap #1: a sync job that walks page numbers loses data.
+- Cursor pagination: unique sort key (add `id`), an index matching the `ORDER BY`, an opaque cursor; the price is no jumping to arbitrary pages.
+- A deferred join reads ~10× fewer pages but is still O(offset); on PostgreSQL it only pays off after VACUUM.
+- Sorting goes through an allowlist: it blocks SQL injection and full scans.
+
+**Picture it:** OFFSET is "count 100,000 pages of the book, then keep reading"; a cursor is "open the book where the bookmark is".
+:::
 
 ## 1. Mindset: design first, code second
 
-Designing the API before writing code pays off in three concrete ways:
+**Key idea:** designing the API before coding is far cheaper than fixing it later, because a public API is the hardest thing to change: you don't control the clients.
 
-- **You think at a high level** about how the system behaves, so you cover most cases up front (errors, pagination, retries, permissions).
-- **Fixing it is cheaper**: changing a line in a design doc costs far less than changing an API that a shipped mobile app already depends on.
-- **Teams work in parallel**: frontend, mobile and partner teams build against the contract while the backend is still being written; you can even spin up a mock server from the spec.
+(The "soft" in software means *easy to change*.) Designing first helps you:
 
-The "soft" in software means *easy to change*. Good design is what keeps software changeable, and a public API is the hardest part to change because you don't control the clients.
+- **Think at a high level**: cover errors, pagination, retries and permissions up front.
+- **Fix things cheaply**: changing a line of design beats changing an API a shipped mobile app depends on.
+- **Work in parallel**: frontend, mobile and partners build against the contract and a mock server generated from the spec.
 
-Four principles worth carrying into every API review:
+Four principles for every API review:
 
-1. **Scalable**: does the design still hold when the data grows 100×? (OFFSET pagination, synchronous exports and unbounded responses usually break here.)
-2. **Consistency**: every service follows the same conventions (field names, pagination, error format, error codes). One "odd" API forces every client to write special-case code.
+1. **Scalable**: does it still hold when data grows 100×? (OFFSET, synchronous exports and unbounded responses usually break here.)
+2. **Consistency**: every service shares the same field names, pagination, error format and error codes.
 3. **Inspect every single aspect**: errors, pagination, sorting, authentication, authorisation, idempotency, timeouts, rate limits, payload size.
-4. **No one fits all**: there is no universally right design, only trade-offs that fit a context.
+4. **No one fits all**: only trade-offs that fit a context.
 
 :::tradeoff[Design-first vs code-first OpenAPI]{level=mid}
-- **Design-first**: write the OpenAPI spec (YAML) first, review it, then generate server/client stubs or check the code against the spec. Pros: the contract is reviewed early, the frontend can mock it right away, breaking changes show up clearly in the spec diff. Cons: one more artefact to keep in sync with the code; you need tooling (openapi-generator, spec checks in CI).
-- **Code-first**: write the controllers and generate the spec with springdoc-openapi. Pros: fast, and the spec always matches the code. Cons: nobody sees the contract until it's already implemented, and implementation details (class names, internal fields) leak into the API easily.
-- Go design-first for public APIs or APIs shared by many teams; code-first is acceptable for an internal API owned by one team. Either way, run an **OpenAPI diff** in CI to catch accidental breaking changes.
+- **Design-first**: write the OpenAPI spec (YAML) first, review it, then generate server/client stubs or check the code against the spec. Pros: early contract review, the frontend mocks it right away, breaking changes show up in the spec diff. Cons: one more artefact to keep in sync, and you need tooling (openapi-generator, spec checks in CI).
+- **Code-first**: write the controllers and generate the spec with springdoc-openapi. Pros: fast, the spec always matches the code. Cons: nobody sees the contract until it's implemented, and internals (class names, fields) leak easily.
+- Design-first for public APIs or APIs shared by many teams; code-first is fine for an internal API owned by one team. Either way, run an **OpenAPI diff** in CI to catch breaking changes.
 :::
 
 ## 2. Safe and idempotent: getting the definitions right
+
+**Key idea:** safe = doesn't change server state; idempotent = sending it once or N times leaves the server in the same final state. Both are about the effect on the server, not about the response.
 
 | Method | Safe | Idempotent | Used for |
 | --- | --- | --- | --- |
@@ -48,31 +60,31 @@ Four principles worth carrying into every API review:
 | POST | No | No | Creating, actions |
 | PATCH | No | Not guaranteed | Partial updates |
 
-- **Safe**: the request does not change server state (semantically; writing a log line or bumping a statistics counter doesn't count).
-- **Idempotent**: sending it once or N times leaves the **server state** the same.
+Writing a log line or bumping a statistics counter doesn't count as "changing state".
 
 :::pitfall[Idempotency is about server state, not identical responses]{level=mid}
-The course slide defines idempotent as "the response is the same". That's imprecise: RFC 9110 talks about the *effect on the server*. `DELETE /users/34` returns `204` the first time and `404` the second; the responses differ, but the state is the same (user 34 is gone), so DELETE is still idempotent. Conversely, `GET /time` returns a different body every time and is still safe and idempotent. Getting this wrong leads to bad design, such as forcing the second DELETE to return `204` just to "be idempotent".
+The course slide defines idempotent as "the response is the same", which is imprecise: RFC 9110 talks about the *effect on the server*. `DELETE /users/34` returns `204` the first time and `404` the second, but the state is the same (user 34 is gone), so it's still idempotent. `GET /time` returns a different body every time and is still safe and idempotent. Don't force the second DELETE to return `204` just to "be idempotent".
 :::
 
 Two nuances that come up in interviews:
 
-- **PATCH isn't forbidden from being idempotent**, it just isn't guaranteed to be. A JSON Merge Patch `{"age": 34}` yields `age = 34` no matter how many times you send it, so it is idempotent. A JSON Patch that says "increment `balance` by 10" is not.
-- **POST can be *made* idempotent** with an Idempotency-Key (see [part 2](/en/posts/rest-api-async-job-va-idempotency-key)). HTTP doesn't guarantee it; the server does.
+- **PATCH isn't forbidden from being idempotent**, it just isn't guaranteed: a JSON Merge Patch `{"age": 34}` is, a JSON Patch saying "increment `balance` by 10" is not.
+- **POST can be *made* idempotent** with an Idempotency-Key ([part 2](/en/posts/rest-api-async-job-va-idempotency-key)): the server guarantees it, HTTP doesn't.
 
-Why it matters: clients, proxies, HTTP libraries and service meshes retry automatically on timeouts. Retrying is safe for idempotent methods; blindly retrying a money-transfer POST creates a second transaction.
+Why it matters: clients, proxies, HTTP libraries and service meshes retry automatically on timeouts. Blindly retrying a money-transfer POST creates a second transaction.
 
 ## 3. URL conventions and routing through an API gateway
 
-Conventions that should be shared company-wide:
+**Key idea:** URLs use plural nouns and a version, following one company-wide convention. A service name at the start of the path keeps gateway routing simple, but it belongs on internal APIs only.
 
-- Nouns, not verbs: `/orders`, not `/createOrder`. Actions that don't fit CRUD become sub-resources: `POST /orders/145/cancellation`.
+- Nouns, not verbs: `/orders`, not `/createOrder`. Actions outside CRUD become sub-resources: `POST /orders/145/cancellation`.
 - Plural nouns for collections: `/users`, `/users/34`.
-- Nest URLs to show relationships, but no more than two levels: `/posts/{post_id}/comments`.
+- Nest URLs to show relationships, at most two levels: `/posts/{post_id}/comments`.
 - Version in the path: `/v1/...`.
-- **kebab-case for URLs** (`/order-items`), **snake_case for JSON fields** (`total_amount`), or camelCase, as long as it's consistent. The course uses snake_case.
+- **kebab-case for URLs** (`/order-items`), **snake_case for JSON fields** (`total_amount`) or camelCase, as long as it's consistent. The course uses snake_case.
 
-**A small exercise from the course**: an API gateway sits in front of User Service (team A) and Order Service (team B). The first path segment is the service name so the gateway can route by prefix. Write the method and URL:
+::::deep[A small exercise from the course: URLs behind an API gateway]
+An API gateway sits in front of User Service (team A) and Order Service (team B). The first path segment is the service name so the gateway can route by prefix:
 
 | Requirement | Method + URL |
 | --- | --- |
@@ -80,29 +92,36 @@ Conventions that should be shared company-wide:
 | Get the details of order 145 | `GET /order-service/v1/orders/145` |
 | Update only the age of user 34 | `PATCH /user-service/v1/users/34` with body `{"age": 35}` |
 | Disable user 34 | `DELETE /user-service/v1/users/34` (even if it's a soft delete underneath) |
+::::
 
 :::tradeoff[Service name in public URLs vs gateway mapping]{level=senior}
-- **Service name in the path** (`/order-service/v1/orders`): the gateway routes with a single prefix rule, each team owns its namespace, and adding a service barely touches the gateway config. Cons: it exposes your internal topology; when you split or merge services (say, pulling `payment` out of `order-service`), the public URL changes, which is a breaking change.
+- **Service name in the path** (`/order-service/v1/orders`): the gateway routes with a single prefix rule and each team owns its namespace. Cons: it exposes your internal topology; when you split or merge services (say, pulling `payment` out of `order-service`), the public URL changes, which is a breaking change.
 - **Gateway maps resources** (`/v1/orders` → order-service): URLs stay stable and business-oriented, and internal re-architecture doesn't affect clients. Cons: someone has to maintain the gateway route table, and two teams can fight over a prefix.
-- What I usually see: internal service-to-service APIs keep the service name for simplicity; public APIs for mobile or partners are mapped by resource at the gateway or a BFF.
+- In practice: internal APIs keep the service name; public APIs for mobile or partners are mapped by resource at the gateway or a BFF (a backend dedicated to one kind of client).
 :::
 
-To see prefix routing actually run, [Reverse proxying with Nginx](/en/posts/reverse-proxy-nginx-routing) builds this exact exercise with Docker Compose: Nginx receives `/user-service/v1/users/34` and `/order-service/v1/orders/145`, strips the service name and forwards `/v1/...` to the service behind it. It also explains the most common mistake (`proxy_pass` with or without a URI part) and the `X-Forwarded-*` headers that let a service know the original URL the client called.
+[Reverse proxying with Nginx](/en/posts/reverse-proxy-nginx-routing) builds the exercise above with Docker Compose (Nginx strips the service name and forwards `/v1/...`), plus the `proxy_pass` with/without URI mistake and the `X-Forwarded-*` headers.
 
 ## 4. Pagination at scale
 
+**Key idea:** OFFSET slows down with page depth and skips rows when data changes. Public APIs use cursors; use OFFSET only when you must "jump to page N", together with a deferred join.
+
 ### 4.1. Two parameter styles
 
-- `page` + `size`: `GET /users?page=0&size=20`. Fits admin screens with page numbers.
-- `offset` + `limit`: `GET /events?offset=40&limit=20`. Common for infinite scroll, logs and events.
+**Key idea:** `page`/`size` and `offset`/`limit` have different names but are both offset pagination in SQL.
 
-Under the hood both are **offset pagination**. One small detail causes real bugs: **document whether `page` starts at 0 or 1**. Spring Data defaults to 0, many frontends assume 1; when two teams disagree, the first page silently disappears. Always cap `size` (say, 100) and return `400` rather than truncating quietly.
+- `page` + `size`: `GET /users?page=0&size=20`, fits admin screens with page numbers.
+- `offset` + `limit`: `GET /events?offset=40&limit=20`, common for infinite scroll, logs and events.
+
+A real, common bug: not **documenting whether `page` starts at 0 or 1**. Spring Data defaults to 0, many frontends assume 1; when they disagree, the first page silently disappears. Always cap `size` (say, 100) and return `400` rather than truncating quietly.
 
 ### 4.2. The two problems with `OFFSET`
 
-**Problem 1: performance.** `OFFSET 100000 LIMIT 10` makes the database read and throw away 100,000 rows, so the cost is O(offset). Add a `SELECT COUNT(*)` to show the total number of pages and it has to count every matching row: neither PostgreSQL nor InnoDB keeps a stored row count, because under MVCC every transaction may see a different number of rows.
+**Key idea:** OFFSET costs O(offset), and rows deleted or inserted between two calls slide data across page boundaries.
 
-**Problem 2: resource skipping.** I ran this on PostgreSQL 16 with a `users` table holding ids 1..200000 and 5 rows per page:
+**Problem 1: performance.** `OFFSET 100000 LIMIT 10` reads and throws away 100,000 rows. A `SELECT COUNT(*)` for the page total counts every matching row: neither PostgreSQL nor InnoDB stores a row count, because of MVCC (the database keeps several versions of each row, so every transaction may see a different number of rows).
+
+**Problem 2: resource skipping (missed records).** Tested on PostgreSQL 16, a `users` table with ids 1..200000, 5 rows per page:
 
 ```sql
 SELECT id FROM users ORDER BY id LIMIT 5 OFFSET 0;     -- page 1: 1,2,3,4,5
@@ -111,11 +130,11 @@ SELECT id FROM users ORDER BY id LIMIT 5 OFFSET 5;     -- page 2: 8,9,10,11,12  
 SELECT id FROM users WHERE id > 5 ORDER BY id LIMIT 5; -- keyset: 6,7,8,9,10
 ```
 
-The two deleted rows let 6 and 7 slide up onto page 1, which the user has already read, so they never see them. The reverse happens with inserts at the head of the list: items get **duplicated** on the next page. In a feed that's annoying; in a job that syncs data to another system by walking pages, it's **data loss**.
+Rows 6 and 7 slide up onto page 1, which was already read, so they never show up. Inserts at the head do the reverse: items get **duplicated** on the next page. In a feed that's annoying; in a sync job that walks pages, it's **data loss**.
 
 ### 4.3. Cursor (keyset) pagination
 
-Instead of "skip N rows", filter for "rows **after** the last row of the previous page":
+**Key idea:** instead of "skip N rows", filter for "rows **after** the last row of the previous page". A deep page is as fast as the first one.
 
 ```sql
 -- index: (created_at DESC, id DESC)
@@ -126,11 +145,17 @@ ORDER BY created_at DESC, id DESC
 LIMIT 20;
 ```
 
-On the test table this reads exactly 10 rows (`Index Cond: ROW(created_at, id) < ROW(...)`, 0.02 ms) however deep the cursor is. Three requirements for doing it right:
+On the test table this reads exactly 10 rows (`Index Cond: ROW(created_at, id) < ROW(...)`, 0.02 ms) however deep the cursor is. Three requirements:
 
-1. **The sort key must be unique and stable**: `created_at` can repeat, so add `id` as a tie-breaker. Sorting by a column that changes often (like `updated_at`) lets a row jump back and forth between pages.
+1. **A unique, stable sort key**: `created_at` can repeat, so add `id` as a tie-breaker (an extra column that breaks ties). Avoid columns that change often (like `updated_at`): rows would jump between pages.
 2. **An index that matches** the `ORDER BY` exactly.
-3. **An opaque cursor**: hand the client a `next_cursor` string, not a bare `last_id`. The client doesn't depend on internals, and the server can change the sort key without a breaking change.
+3. **An opaque cursor**: return a `next_cursor` string instead of a bare `last_id`, so clients don't depend on internals and the server can change the sort key without a breaking change.
+
+A suggested response: `{"data": [...], "meta": {"next_cursor": "MTc5MzUyNzIwMDAwMDo5ODE", "has_next": true}}`. Fetch `limit + 1` rows to know `has_next` without a `COUNT(*)`.
+
+Anyone can decode and edit a base64 cursor: the server always re-applies filters and permissions and never trusts the cursor.
+
+::::deep[Java code to encode/decode the cursor, and the base64 trap]
 
 ```java
 record Cursor(Instant createdAt, long id) {
@@ -152,15 +177,16 @@ record Cursor(Instant createdAt, long id) {
 }
 ```
 
-A suggested response: `{"data": [...], "meta": {"next_cursor": "MTc5MzUyNzIwMDAwMDo5ODE", "has_next": true}}`. Fetch `limit + 1` rows to know `has_next` without a `COUNT(*)`.
-
 :::pitfall[Base64 is not encryption: clients can edit the cursor]{level=senior}
-A base64 cursor is only "opaque" as a contract; anyone can decode and modify it. If it only carries a position (`created_at`, `id`), that's fine, because the server re-applies every filter and permission check on each request. It becomes dangerous when you stuff filters or a `tenant_id` into the cursor and trust them: edit the cursor and you're reading another tenant's data. Either keep authorisation conditions out of the cursor, or sign it with an HMAC and reject tampered cursors. It's also wise to let cursors expire when you change their format.
+A base64 cursor is only "opaque" as a contract; anyone can decode and modify it. If it only carries a position (`created_at`, `id`), that's fine, because the server re-applies every filter and permission check on each request. It's dangerous to stuff filters or a `tenant_id` into the cursor and trust them: edit the cursor and you read another tenant's data. The fix: keep authorisation conditions out of the cursor, or sign it with an HMAC and reject tampered ones; let cursors expire when you change their format.
 :::
+::::
 
 ### 4.4. Deferred join when you're stuck with OFFSET
 
-An admin screen that needs "jump to page 37" can't use a cursor. The **deferred join** trick: paginate over a small index that only returns `id`, then join back to fetch full rows for just those 10 ids. The slide's SQL mixes `USING id` with `JOIN ... ON` and doesn't run; here is a working version:
+**Key idea:** paginate over a small index that only returns `id`, then join back for full rows for just those 10 ids. Roughly 10× cheaper, but **still O(offset)**.
+
+Use it when an admin screen needs "jump to page 37" and a cursor won't do. The slide's SQL mixes `USING id` with `JOIN ... ON` and doesn't run; here is a working version:
 
 ```sql
 -- runs on both PostgreSQL and MySQL
@@ -174,34 +200,45 @@ JOIN users u USING (id)
 ORDER BY u.created_at DESC, u.id DESC;   -- a join doesn't preserve order, so sort again
 ```
 
-Measured on PostgreSQL 16, 200,000 rows each with a 500-byte `bio` column, index `(created_at DESC, id DESC)`, after `VACUUM`:
+It's cheaper only because it walks the index instead of full rows. On PostgreSQL, before VACUUM, the trick can even be slower.
+
+::::deep[Deferred join measurements on PostgreSQL 16 and the visibility-map trap]
+200,000 rows, each with a 500-byte `bio` column, index `(created_at DESC, id DESC)`, after `VACUUM`:
 
 | Query | Main plan node | Buffers read |
 | --- | --- | --- |
 | `SELECT * ... LIMIT 10 OFFSET 150000` | Index Scan, fetches 150,010 full rows from the heap | ~11,900 pages |
 | Deferred join | Index Only Scan (Heap Fetches: 0) + 10 PK lookups | ~1,200 pages |
 
-Roughly 10× fewer pages, but it's **still O(offset)**: it's only cheaper because it walks the index instead of full rows.
-
 :::pitfall[On PostgreSQL a deferred join only pays off once the visibility map is vacuumed]{level=senior}
-A deferred join relies on an **index-only scan**. PostgreSQL indexes carry no visibility information, so an index-only scan can skip the heap only for pages the visibility map marks as "all-visible". I ran it right after loading the data (before any VACUUM): the plan said `Heap Fetches: 150010` and the deferred join was actually **slower** than plain OFFSET (12 ms vs 5 ms). After `VACUUM ANALYZE` it showed `Heap Fetches: 0` and read about 10× fewer pages. On a heavily updated table don't assume the trick always helps; measure it with `EXPLAIN (ANALYZE, BUFFERS)`. MySQL InnoDB doesn't have this issue, because secondary indexes always contain the primary key and can be read directly.
-:::
+A deferred join relies on an **index-only scan** (answering from the index alone, without reading the table). PostgreSQL indexes carry no visibility information, so an index-only scan can skip the heap only for pages the visibility map marks as "all-visible". I ran it right after loading the data (before any VACUUM): the plan said `Heap Fetches: 150010` and the deferred join was actually **slower** than plain OFFSET (12 ms vs 5 ms). After `VACUUM ANALYZE` it showed `Heap Fetches: 0` and read about 10× fewer pages.
 
+On a heavily updated table don't assume the trick always helps; measure it with `EXPLAIN (ANALYZE, BUFFERS)`. MySQL InnoDB doesn't have this issue, because secondary indexes always contain the primary key and can be read directly.
+:::
+::::
+
+A page total costs a `COUNT(*)` on every request; the default for public APIs is `has_next` + cursor.
+
+::::deep[Ways to return a page total]
 :::tradeoff[Return a total count or not]{level=mid}
-- **Exact `total`**: the UI can render "page 1 of 523". Cost: an extra `COUNT(*)` scanning every matching row, on every request; on a big table it can be slower than the data query itself.
+- **Exact `total`**: the UI can render "page 1 of 523". Cost: an extra `COUNT(*)` scanning every matching row on every request, sometimes slower than the data query itself.
 - **Only `has_next`** (fetch `limit + 1` rows): cheap, enough for infinite scroll and a "Next" button.
 - **An estimate**: PostgreSQL's `reltuples` in `pg_class` or the row estimate from `EXPLAIN`; show "about 52,000 results" like search engines do.
 - **A capped count**: `SELECT count(*) FROM (SELECT 1 FROM ... LIMIT 10001) t`, rendered as "10,000+".
 Default for public APIs: `has_next` + cursor. Admin screens that need page numbers get a capped count or a cached count.
 :::
+::::
 
 ## 5. Sorting and filtering
 
-Common syntax: `GET /products?sort=price:asc,name:desc` or `sort=+price,-name`. The key point is an **allowlist**: only allow sorting by fields you've defined, for two reasons.
+**Key idea:** only allow sorting by fields on an **allowlist**, map API field names to real columns, and always append `id` as a tie-breaker.
 
-- **Security**: column names in `ORDER BY` can't be bound like values, and concatenating them is SQL injection.
-- **Performance**: every sortable field should have a suitable index; letting clients sort by any column hands them the power to trigger full scans and filesorts on big tables.
+Syntax: `GET /products?sort=price:asc,name:desc` or `sort=+price,-name`. The allowlist is there for:
 
+- **Security**: column names in `ORDER BY` can't be bound like values; concatenating them is SQL injection.
+- **Performance**: every sortable field needs an index; sorting by any column lets clients trigger full scans and filesorts (sorting outside an index) on big tables.
+
+::::deep[Java code: building ORDER BY from an allowlist]
 ```java
 static final Map<String, String> SORTABLE = Map.of(
         "price", "p.price", "name", "p.name", "created_at", "p.created_at");
@@ -223,22 +260,25 @@ static String orderBy(String sort) {
 }
 // orderBy("price:desc,name") -> "p.price DESC, p.name ASC, p.id ASC"
 ```
+::::
 
 :::pitfall[Sorting by arbitrary fields is an injection hole and a full scan]{level=mid}
-Passing `sort` straight from the query string into `ORDER BY` (including through Spring Data's `Sort.by(param)` with a user-supplied property name) opens two risks: SQL/JPQL injection through the column name, and clients sorting by unindexed columns, which forces the database to scan the whole table and sort it. Always map API field names to columns through an allowlist, limit the number of sort fields, and append `id` as a tie-breaker so pagination doesn't repeat or skip rows when sort values tie.
+Passing `sort` straight from the query string into `ORDER BY` opens the door to SQL/JPQL injection through the column name and to full scans, even through Spring Data's `Sort.by(param)` with a user-supplied property name. Always map through an allowlist, limit the number of sort fields (say, 3), and append `id` as a tie-breaker so pagination doesn't repeat or skip rows when sort values tie.
 :::
 
 ## 6. Modelling relationships
 
+**Key idea:** express relationships with nested URLs; add one item with `PUT` (idempotent), add many with a bulk endpoint that caps the batch size.
+
 - **1-N**: `GET /articles/123/comments`.
 - **N-N** (classes and students): `GET /classes/{class_id}/students`.
-- Adding **one** student to a class: the slide uses `POST /classes/{id}/students/{student_id}`. I prefer `PUT`: the URL fully identifies the relationship, and "make sure student s1 is in the class" gives the same result no matter how often you call it, which is exactly idempotent semantics. Removing: `DELETE /classes/{id}/students/{student_id}`.
+- Adding **one** student to a class: the slide uses `POST /classes/{id}/students/{student_id}`. I prefer `PUT`: the URL fully identifies the relationship, and repeating the call changes nothing (exactly idempotent semantics). Removing: `DELETE /classes/{id}/students/{student_id}`.
 - Adding **many** students: `POST /classes/{id}/students` with body `{"student_ids": ["s1", "s2", "s3"]}`.
 
 :::tradeoff[Bulk endpoints: all-or-nothing or per-item results]{level=senior}
 When you add 3 students and s2 doesn't exist:
-- **All-or-nothing** (one transaction, any error rolls everything back): easy to reason about, the client just retries the whole batch. Doesn't fit large batches or cases where partial failure is normal.
-- **Partial success**: process each item and return `207 Multi-Status`, or `200` with a list like `{"student_id": "s2", "status": "NOT_FOUND"}`. Flexible, but the client has to handle each result, and retries must be idempotent (re-adding s1 must not fail), so use upserts or `ON CONFLICT DO NOTHING` in the database.
+- **All-or-nothing** (one transaction, any error rolls everything back): easy to reason about, the client retries the whole batch. Doesn't fit large batches or cases where partial failure is normal.
+- **Partial success**: return `207 Multi-Status`, or `200` with a list like `{"student_id": "s2", "status": "NOT_FOUND"}`. Flexible, but the client handles each result and retries must be idempotent (re-adding s1 must not fail), so use upserts or `ON CONFLICT DO NOTHING`.
 Whichever you pick, **cap the batch size** (say, 100) and document the behaviour.
 :::
 
@@ -248,8 +288,7 @@ Whichever you pick, **cap the batch size** (say, 100) and document the behaviour
 
 Task (paraphrased): a `course-service` manages classes and students. Write method + URL for: listing the students of class 7, adding student s9 to class 7, adding several students at once, removing s9 from the class, renaming the class.
 
-Solution:
-
+::::deep[Solution to exercise 1]
 ```text
 GET    /course-service/v1/classes/7/students?limit=20&cursor=...
 PUT    /course-service/v1/classes/7/students/s9          # idempotent, 204 whether or not s9 was there
@@ -259,51 +298,82 @@ PATCH  /course-service/v1/classes/7                      # {"name": "Advanced Ja
 ```
 
 A senior would also ask: what do we return when the class is full (`409` or `422` with a clear `type`), and is the bulk add all-or-nothing or per item?
+::::
 
 ### Exercise 2: Move a transaction list API to cursors
 
 Task: `GET /v1/transactions?page=&size=` is slow on deep pages and the reconciliation job misses transactions. Redesign it.
 
-Solution: `GET /v1/transactions?limit=50&cursor=<opaque>`; sort `ORDER BY created_at DESC, id DESC`; index `(account_id, created_at DESC, id DESC)` because we always filter by account; cursor = base64 of `created_at|id`; return `next_cursor` and `has_next` (fetch 51 rows). The reconciliation job should iterate by an increasing key (`id > :last_id`), not by page number. Keep the old API around for a while and flag it with a `Deprecation` header.
+::::deep[Solution to exercise 2]
+- `GET /v1/transactions?limit=50&cursor=<opaque>`; sort `ORDER BY created_at DESC, id DESC`.
+- Index `(account_id, created_at DESC, id DESC)` because we always filter by account.
+- Cursor = base64 of `created_at|id`; return `next_cursor` and `has_next` (fetch 51 rows).
+- The reconciliation job iterates by an increasing key (`id > :last_id`), not by page number.
+- Keep the old API for a while and flag it with a `Deprecation` header.
+::::
+
+## Remember
+
+- Explain why a second DELETE returning 404 is still idempotent, and when PATCH is idempotent.
+- Name the two problems with OFFSET and why a sync job that walks page numbers loses data.
+- List the three requirements of cursor pagination, and why you never trust data inside the cursor.
+- Know when to use a deferred join and why on PostgreSQL it can be slower.
+- Know when to keep the service name in the URL and when to let the gateway map resources.
 
 ## Interview questions
 
 ### Junior
 
 :::interview[What's the difference between safe and idempotent? Give a method that is idempotent but not safe.]{level=junior}
-Safe: doesn't change server state (GET, HEAD). Idempotent: calling it once or N times leaves the server in the same final state. Every safe method is idempotent, but not the other way round: PUT and DELETE change data (not safe) yet repeating them yields the same state. Idempotency doesn't require identical responses: a second DELETE may return 404.
+**Safe means not changing server state; idempotent means once or N times ends in the same state. PUT and DELETE are idempotent but not safe.**
+
+Every safe method (GET, HEAD) is idempotent, but not the other way round: PUT and DELETE change data yet repeating them yields the same state. Idempotency doesn't require identical responses: a second DELETE may return 404.
 :::
 
 :::interview[Why must you document whether page starts at 0 or 1?]{level=junior}
-Because the two sides default differently (Spring Data starts at 0, many UIs start at 1). A mismatch loses the first page or repeats a page without any error to warn you. Document it, validate negative values, and cap `size`.
+**Because the two sides default differently (Spring Data starts at 0, many UIs at 1), and a mismatch loses or repeats a page without any error.**
+
+Document it, validate negative values, and cap `size`.
 :::
 
 ### Mid
 
 :::interview[Why is OFFSET slow on big tables, and what other problem does it have?]{level=mid}
-The database has to read and discard every row before the offset, so the cost grows linearly with page depth; a COUNT(*) for the total also scans every matching row. The second problem is resource skipping: rows deleted or inserted between two calls slide across page boundaries, so some rows are missed or repeated. For a data-sync job, a missed row is lost data.
+**The database reads and discards every row before the offset, so the cost grows linearly with page depth; and data changing between calls makes rows go missing or repeat.**
+
+A COUNT(*) for the total also scans every matching row. Resource skipping: rows deleted or inserted between two calls slide across page boundaries. For a data-sync job, a missed row is lost data.
 :::
 
 :::interview[What does cursor pagination need to be correct?]{level=mid}
-A unique, stable sort key (add id as a tie-breaker, avoid columns that change often), an index that matches the ORDER BY, and an opaque cursor so clients don't depend on internals. The server still re-applies every filter and permission check on each request and never trusts data inside the cursor. The cost is that you can't jump to an arbitrary page.
+**A unique, stable sort key, an index that matches the ORDER BY, and an opaque cursor.**
+
+Add id as a tie-breaker and avoid columns that change often. The cursor is opaque so clients don't depend on internals. The server still re-applies every filter and permission check on each request and never trusts data inside the cursor. The cost is that you can't jump to an arbitrary page.
 :::
 
 :::interview[What is a deferred join and when doesn't it help?]{level=mid}
-You paginate over a small index that only returns ids (an index-only scan), then join back to the table to fetch full rows for just that page. It reduces the number of data pages read, but it's still O(offset). It doesn't help when the index can't answer the subquery on its own (so the table is read anyway), or on PostgreSQL when the visibility map hasn't been vacuumed, in which case the index-only scan still visits the heap and can be slower than the plain query.
+**Paginate over a small index that only returns ids, then join back for full rows for just that page; fewer pages read, but still O(offset).**
+
+It doesn't help when the index can't answer the subquery on its own (so the table is read anyway), or on PostgreSQL when the visibility map hasn't been vacuumed, in which case the index-only scan still visits the heap and can be slower than the plain query.
 :::
 
 :::interview[Why allowlist sortable fields?]{level=mid}
-Column names in ORDER BY can't be bound like parameters, so concatenating them is SQL injection. And sorting a big table by an unindexed column means a full scan plus a memory-hungry sort; an allowlist lets you expose only indexed fields. Append id as a tie-breaker so the order is deterministic during pagination.
+**Because column names in ORDER BY can't be bound like parameters, so concatenating them is SQL injection; and sorting by an unindexed column causes a full scan.**
+
+A full scan plus a memory-hungry sort hurts on a big table; an allowlist exposes only indexed fields. Append id as a tie-breaker so the order is deterministic during pagination.
 :::
 
 ### Senior
 
 :::interview[Should the service name be part of a public URL?]{level=senior}
-A service name in the path lets the gateway route with one prefix rule and lets each team own its namespace, but it exposes internal structure: split or merge services and the public URL changes, which is a breaking change. I keep service names for internal service-to-service APIs, and map public APIs for mobile or partners by resource at the gateway or a BFF so URLs stay stable and business-oriented.
+**Not for public APIs: splitting or merging services changes the URL, which is a breaking change. For internal APIs it's fine.**
+
+A service name in the path lets the gateway route with one prefix rule and each team own its namespace, but it exposes internal structure. I keep service names for internal service-to-service APIs, and map public APIs for mobile or partners by resource at the gateway or a BFF so URLs stay stable and business-oriented.
 :::
 
 :::interview[How would you design an endpoint that adds many items at once?]{level=senior}
-Cap the batch size and pick explicit semantics: all-or-nothing in one transaction (easy to reason about, the client retries the whole batch) or partial success with a result per item (207, or 200 with a status list). With partial success, retries must be idempotent: re-adding an existing item must not fail, so use an upsert or ON CONFLICT DO NOTHING. Document the behaviour and test the failure-in-the-middle case.
+**Cap the batch size and pick explicit semantics: all-or-nothing in one transaction, or partial success with a result per item.**
+
+All-or-nothing is easy to reason about; the client retries the whole batch. Partial success returns 207, or 200 with a status list; then retries must be idempotent: re-adding an existing item must not fail, so use an upsert or ON CONFLICT DO NOTHING. Document the behaviour and test the failure-in-the-middle case.
 :::
 
 ## Useful phrases for interviews

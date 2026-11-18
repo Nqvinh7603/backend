@@ -11,15 +11,28 @@ tags: [primitive-types, type-casting, wrapper-classes, autoboxing, integer-overf
 
 > **Java basics** series: [1. JVM and JDK](/en/posts/java-co-ban) · [2. Hello World and the three kinds of errors](/en/posts/hello-world-va-ba-loai-loi-java) · **3. Variables and types** · [4. Operators and branching](/en/posts/toan-tu-va-re-nhanh-java) · [5. Loops and methods](/en/posts/java-co-ban-phan-2) · [6. Arrays and strings](/en/posts/mang-va-chuoi-java) · [7. Console and text files](/en/posts/doc-ghi-file-java) · [8. Byte streams and serialization](/en/posts/byte-stream-va-serialization)
 
-Picking the wrong data type is the source of some of the hardest bugs to spot: overflow that raises no error, money computed in `double` that drifts by a cent, casts that silently drop data.
+Picking the wrong data type causes some of the hardest bugs to spot: overflow that raises no error, money in `double` that drifts by a cent, casts that silently drop data. After this post you can pick the right type, say where primitives and references live in memory, and cast without losing data. Read [the JVM post](/en/posts/java-co-ban) and [Hello World](/en/posts/hello-world-va-ba-loai-loi-java) first; binary and two's complement come next, in [operators and branching](/en/posts/toan-tu-va-re-nhanh-java), alongside the bitwise operators.
 
-This post covers variables, the 8 primitive types, primitives vs references in memory, wrapper classes, naming rules and casting. Binary and two's complement live in [operators and branching](/en/posts/toan-tu-va-re-nhanh-java), next to the bitwise operators. Read [the JVM post](/en/posts/java-co-ban) and [Hello World](/en/posts/hello-world-va-ba-loai-loi-java) first. Next up: [operators and branching](/en/posts/toan-tu-va-re-nhanh-java).
+:::summary
+- 8 primitive types: `byte, short, int, long, float, double, char, boolean`. `String` is a class, not a primitive.
+- A primitive variable holds the value; a reference variable only holds the address of an object on the heap.
+- Wrappers (`Integer`...) work with collections and `null` but cost memory. Unboxing `null` throws `NullPointerException`.
+- Local variables have no default value; only fields and array elements do.
+- Narrowing casts (`(int) 3.99`, `(byte) 200`) lose data without warning. Use `Math.toIntExact` when it must be safe.
+- Trap #1: never use `double` for money (`0.1 + 0.2 = 0.30000000000000004`); use `BigDecimal` or a `long` in the smallest unit.
+
+**Picture it:** a data type is a kind of cup. Pour into a smaller cup (a narrowing cast) and whatever spills is gone, and Java says nothing.
+:::
 
 ## 1. Variables and data types
 
-A **variable** is a name bound to a piece of memory whose value can change while the program runs. A **data type** decides how big that memory is and which operations are allowed on it. Think of it as sorting containers: the box for whole numbers is not the box for text.
+**Key idea:** a variable is a name bound to a piece of memory whose value can change while the program runs. A data type decides how big that memory is and which operations are allowed on it.
+
+Think of sorting containers: the box for whole numbers is not the box for text.
 
 ### The 8 primitive types
+
+**Key idea:** six numeric types (four integer, two floating-point), plus `char` and `boolean`. Knowing the range of `int` (±2.1 billion) and the precision of `float`/`double` covers most decisions.
 
 | Type | Size | Range / precision | Default (as a field) |
 | --- | --- | --- | --- |
@@ -29,22 +42,26 @@ A **variable** is a name bound to a piece of memory whose value can change while
 | `long` | 64 bits | about ±9.2 × 10¹⁸ | `0L` |
 | `float` | 32 bits | about 6–7 significant digits | `0.0f` |
 | `double` | 64 bits | about 15–16 significant digits | `0.0` |
-| `char` | 16 bits | one UTF-16 code unit, `'\u0000'` to `'￿'` | `'\u0000'` |
+| `char` | 16 bits | one UTF-16 code unit, `'\u0000'` to `'\uFFFF'` | `'\u0000'` |
 | `boolean` | not specified | `true` / `false` | `false` |
 
 :::pitfall[Common misconceptions about Java primitive types]{level=junior}
 A few things the slides get slightly wrong:
 
-- `boolean` is **not 1 bit**. The JVM specification leaves its size open. In practice HotSpot uses one byte per element of a `boolean[]` and treats a boolean on the stack as an `int`.
-- Default values apply only to object **fields** and array elements. **Local variables have no default**: reading one before assigning it is a compile error.
+- `boolean` is **not 1 bit**. The JVM specification leaves its size open. HotSpot uses one byte per element of a `boolean[]` and treats a boolean on the stack as an `int`.
+- Defaults exist only for **fields** and array elements. **Local variables have no default**: reading one before assigning it is a compile error.
 - `'\u0000'` is the NUL character, not an "empty character". Java has no `''` literal.
-- The slides say `float`/`double` are precise to "6–7 / 15 decimal places". They mean **significant digits**, counted from the first non-zero digit wherever the decimal point is: `0.123456789f` becomes `0.12345679`, and `1234.56789f` becomes `1234.5679`.
-- A `char` is not always one user-visible character. The emoji 😀 takes two `char`s (a surrogate pair), so `"😀".length() == 2`.
+- `float`/`double` are precise to 6–7 / 15 **significant digits** (counted from the first non-zero digit), not "decimal places": `0.123456789f` becomes `0.12345679`, `1234.56789f` becomes `1234.5679`.
+- A `char` is not always one user-visible character. The emoji 😀 takes two `char`s (a surrogate pair — two UTF-16 units joined together), so `"😀".length() == 2`.
 :::
 
-`String` is **not** a primitive. It is an immutable class; more on that in [wrapper classes, BigDecimal and String](/en/posts/wrapper-bigdecimal-va-string).
+`String` is **not** a primitive. It is an immutable class (it can't be changed once created); more in [wrapper classes, BigDecimal and String](/en/posts/wrapper-bigdecimal-va-string).
 
 ### Where primitives and references live
+
+**Key idea:** a local primitive variable holds the value itself on the stack; a reference variable only holds the *address* of an object on the heap.
+
+The stack is per-method-call memory, cleaned up when the method returns. The heap is shared memory for objects, cleaned up by the GC.
 
 ```mermaid
 flowchart LR
@@ -58,15 +75,25 @@ flowchart LR
   s --> o
 ```
 
-A local primitive variable holds the value itself. A reference variable holds only the *address* of an object on the heap. Keep this picture in mind and it becomes obvious why passing an array to a method lets the method change it while passing an `int` doesn't (see [the loops and methods post](/en/posts/java-co-ban-phan-2)).
+With this picture in mind it's obvious why passing an array to a method lets the method change it while passing an `int` doesn't (see [the loops and methods post](/en/posts/java-co-ban-phan-2)).
 
 ### Why Java separates primitives from references
 
-Reference types include `String`, `Object`, arrays (`int[]` is an object too), collections (`List`, `Map`, `Set`) and every class you write. Java keeps 8 primitive types apart for **performance**: an `int` is 4 bytes stored right in the variable or field, while an object needs a header (roughly 12–16 bytes), a reference pointing to it, and an extra memory load to reach the value. In exchange, primitives have no methods, can't be `null` and can't be used directly with generics.
+**Key idea:** performance. An `int` is 4 bytes stored right in the variable, while an object needs a header, a reference and an extra memory load.
+
+- **Reference types** include `String`, `Object`, arrays (`int[]` is an object too), collections (`List`, `Map`, `Set`) and every class you write.
+- **The cost of an object:** a header of roughly 12–16 bytes (metadata the JVM attaches to every object), plus a reference pointing to it.
+- **The cost of a primitive:** no methods, no `null`, and no direct use with generics.
 
 ### Wrapper classes, boxing and unboxing
 
-Each primitive has a matching "wrapper" class: `byte → Byte`, `short → Short`, `int → Integer`, `long → Long`, `float → Float`, `double → Double`, `char → Character`, `boolean → Boolean`. You need wrappers because collections only hold objects (`List<Integer>`, there is no `List<int>`), because you sometimes need `null` to mean "no value" (a nullable database column), and because wrappers carry handy utility methods.
+**Key idea:** every primitive has a "wrapper" class for places that only accept objects. The compiler converts back and forth for you (autoboxing / unboxing).
+
+The pairs: `byte → Byte`, `short → Short`, `int → Integer`, `long → Long`, `float → Float`, `double → Double`, `char → Character`, `boolean → Boolean`. You need wrappers because:
+
+- collections only hold objects (`List<Integer>`, there is no `List<int>`);
+- you sometimes need `null` to mean "no value" (a nullable database column);
+- wrappers carry handy utility methods.
 
 ```java
 Integer boxed = 42;                    // autoboxing: the compiler writes Integer.valueOf(42)
@@ -78,10 +105,14 @@ Boolean.parseBoolean("yes");           // false: only "true" (case-insensitive) 
 ```
 
 :::pitfall[Unboxing a `null` wrapper throws `NullPointerException`]{level=junior}
-`Map<String, Integer> stock = new HashMap<>(); int q = stock.get("x");` throws `NullPointerException`, because `get` returns `null` and the compiler inserted `.intValue()`. Since Java 14 the message says exactly that: `Cannot invoke "java.lang.Integer.intValue()" because the return value of "java.util.Map.get(Object)" is null`. Use `getOrDefault("x", 0)`, or keep the `Integer` and check for `null`. The `Integer` cache and the other wrapper traps are covered in [wrapper classes, BigDecimal and String](/en/posts/wrapper-bigdecimal-va-string).
+`Map<String, Integer> stock = new HashMap<>(); int q = stock.get("x");` throws `NullPointerException`: `get` returns `null` and the compiler inserted `.intValue()`. Since Java 14 the message says exactly that: `Cannot invoke "java.lang.Integer.intValue()" because the return value of "java.util.Map.get(Object)" is null`.
+
+The fix: `getOrDefault("x", 0)`, or keep the `Integer` and check for `null`. The `Integer` cache and the other wrapper traps are in [wrapper classes, BigDecimal and String](/en/posts/wrapper-bigdecimal-va-string).
 :::
 
 ### Declaration, initialization, `var`, `final`
+
+**Key idea:** declaring reserves memory, initializing puts a value in it. `var` lets the compiler infer the type, `final` allows only one assignment.
 
 ```java
 int quantity;            // declaration: reserve memory for an int
@@ -98,12 +129,14 @@ float ratio = 0.75f;               // 0.75 is a double literal by default; f mak
 Think of a cup: declaring is grabbing an empty cup of the right kind, initializing is pouring the drink in. Pour something that doesn't fit (assign `"abc"` to an `int`) and the compiler stops you right away.
 
 :::tradeoff[When to use `var`]{level=junior}
-`var` is still static typing; you just don't spell the type out. Use it when the right-hand side makes the type obvious (`var users = new ArrayList<User>()`), and avoid it when the right-hand side is a method call whose return type the reader can't guess.
+`var` is still static typing; you just don't spell the type out. Use it when the right-hand side makes the type obvious (`var users = new ArrayList<User>()`). Avoid it when the right-hand side is a method call whose return type the reader can't guess.
 :::
 
 ### Naming
 
-Java conventions (enforced by tools like Checkstyle and Sonar):
+**Key idea:** there are two layers. Hard rules (break them and it won't compile) and conventions (break them and it still runs, but Checkstyle or Sonar will flag it).
+
+Java conventions:
 
 | Kind | Convention | Example |
 | --- | --- | --- |
@@ -113,16 +146,19 @@ Java conventions (enforced by tools like Checkstyle and Sonar):
 | Packages | lowercase, reversed domain | `com.vinhnq.billing` |
 
 The slides list `snake_case` as an option for variable names. It is legal syntax but **not** Java convention. When you see `snake_case` in Java code, it usually mirrors a database column or a JSON field.
-**Hard rules** (break them and the code won't compile, unlike the conventions above):
+
+**Hard rules:**
 
 - Only letters, digits, `_` and `$`. `điểm` is legal too (Unicode letters), but don't use it.
 - Must not start with a digit.
 - Must not be a keyword (`if`, `class`, `new`, `int`...) or the literals `true`, `false`, `null`. Since Java 9, `_` on its own is a keyword too.
 - Case-sensitive: `total` and `Total` are different variables.
 
-Guess before reading the answer: `abc`, `1abc`, `ab_c`, `_abc`, `$abc`, `ab-c`, `_123`, `$123`, `if`, `$if`. Only `1abc` (starts with a digit), `ab-c` (`-` is the minus operator) and `if` (a keyword) are invalid. `$if` is fine because it's no longer a keyword. Legal doesn't mean advisable: `$` is meant for generated code, and `_123` tells the reader nothing.
+Guess first: `abc`, `1abc`, `ab_c`, `_abc`, `$abc`, `ab-c`, `_123`, `$123`, `if`, `$if`. Only `1abc` (starts with a digit), `ab-c` (`-` is the minus operator) and `if` (a keyword) are invalid; `$if` is fine because it's no longer a keyword. Legal doesn't mean advisable: `$` is meant for generated code, and `_123` tells the reader nothing.
 
 ### Casting
+
+**Key idea:** narrow to wide happens automatically (widening); wide to narrow needs `(type)` (narrowing) and can lose data without warning.
 
 ```mermaid
 flowchart LR
@@ -130,8 +166,8 @@ flowchart LR
   char --> int
 ```
 
-- **Implicit (widening) conversion:** follows the arrows and happens automatically. Note that `long → float` and `int → float` are automatic but **can lose precision**, because a `float` only has about 24 bits of mantissa.
-- **Explicit (narrowing) conversion:** goes against the arrows and requires `(type)`. It can lose data **without any warning**.
+- **Implicit (widening):** follows the arrows, done by the compiler. But `int → float` and `long → float`, although automatic, **can lose precision**, because a `float` only has about 24 bits of mantissa.
+- **Explicit (narrowing):** goes against the arrows and requires `(type)`. It loses data **without any warning**.
 
 ```java
 long big = 123_456_789_123L;
@@ -153,12 +189,14 @@ int safe = Math.toIntExact(5_000_000_000L); // throws ArithmeticException instea
 ```
 
 :::pitfall[Narrowing casts and `double` money lose data silently]{level=junior}
-In production, use `Math.toIntExact` wherever a `long` is narrowed to an `int` (ids, sizes, time units). For money, **don't use `double`**; use `BigDecimal` or store integers in the smallest currency unit. `0.1 + 0.2` is `0.30000000000000004`.
+In production, use `Math.toIntExact` wherever a `long` is narrowed to an `int` (ids, sizes, time units). For money, **don't use `double`**: use `BigDecimal` or store integers in the smallest currency unit (cents, đồng). `0.1 + 0.2` is `0.30000000000000004`.
 :::
 
 ### Characters are numbers: ASCII, Unicode and number bases
 
-Computers only store numbers, so every character is given a numeric code. **ASCII** is a 7-bit code (values 0 to 127) dating from the 1960s, covering English letters, digits, punctuation and a few control characters. A few landmarks worth memorizing:
+**Key idea:** computers only store numbers, so every character has a numeric code. In Java a `char` is an unsigned 16-bit integer, so you can do arithmetic with it.
+
+**ASCII** is a 7-bit code (values 0–127) from the 1960s: English letters, digits, punctuation, control characters. A few landmarks worth memorizing:
 
 | Character | Decimal | Hex | Note |
 | --- | --- | --- | --- |
@@ -167,8 +205,6 @@ Computers only store numbers, so every character is given a numeric code. **ASCI
 | `'0'` … `'9'` | 48 … 57 | `0x30` … `0x39` | the character `'0'` is not the number 0 |
 | `'A'` … `'Z'` | 65 … 90 | `0x41` … `0x5A` | |
 | `'a'` … `'z'` | 97 … 122 | `0x61` … `0x7A` | lowercase = uppercase + 32 |
-
-In Java, `char` is an unsigned 16-bit integer, so you can do arithmetic with it:
 
 ```java
 int code = 'e';                    // 101
@@ -185,7 +221,13 @@ System.out.println('A' + 'B');      // 131: adding two chars gives an int
 System.out.println("" + 'A' + 'B'); // AB
 ```
 
-ASCII is just the first 128 codes of **Unicode**. Unicode assigns a number (a *code point*, written like `U+0110` for Đ) to more than 150,000 characters across every writing system. Java stores strings as **UTF-16**: a `char` is one *UTF-16 code unit*, enough for characters from `U+0000` to `U+FFFF`; anything beyond that, such as an emoji, takes two `char`s. So the slides' "cast a `char` to `int` to get its ASCII code" is only true for the first 128 characters: `(int) 'Đ'` is 272, which isn't in any ASCII table. When a string is written to a file or sent over the network it is encoded into bytes, usually as UTF-8. In UTF-8 an ASCII character still takes exactly one byte, which is a big part of why UTF-8 became the universal default.
+The slides say "cast a `char` to `int` to get its ASCII code". That only holds for the first 128 characters: `(int) 'Đ'` is 272, which isn't in any ASCII table.
+
+::::deep[Unicode, UTF-16, UTF-8 and literals in four bases]
+ASCII is just the first 128 codes of **Unicode**. Unicode assigns a number (a *code point*, written like `U+0110` for Đ) to more than 150,000 characters across every writing system.
+
+- Java stores strings as **UTF-16**: a `char` is one *UTF-16 code unit*, enough for characters from `U+0000` to `U+FFFF`. Anything beyond that, such as an emoji, takes two `char`s.
+- When a string is written to a file or sent over the network it is encoded into bytes, usually **UTF-8**. In UTF-8 an ASCII character still takes exactly one byte, which is a big part of why UTF-8 became the universal default.
 
 ASCII charts usually include octal (base 8) and hex (base 16) columns. Java can write integer literals in all four bases:
 
@@ -201,10 +243,13 @@ Integer.toOctalString(65);  // "101"
 Integer.toBinaryString(65); // "1000001"
 ```
 
-Hex is the one you'll meet most at work, because each hex digit maps to exactly 4 bits: colours like `0xFF8800`, error codes, memory addresses in logs, hash values, and `A` escapes in strings.
+Hex is the one you'll meet most at work, because each hex digit maps to exactly 4 bits: colours like `0xFF8800`, error codes, memory addresses in logs, hash values, and `\u0041` escapes in strings.
+::::
 
 :::pitfall[An integer literal with a leading zero is octal]{level=junior}
-`int code = 010;` prints `8`, not `10`, because a literal starting with `0` is read as base 8. And `int month = 09;` doesn't compile at all, since 8 and 9 aren't octal digits. This bites people who type months (`08`), postal codes or branch codes as numbers. Values like these are identifiers, so store them as `String`: the leading zero matters and you never do arithmetic on them.
+`int code = 010;` prints `8`, not `10`, because a literal starting with `0` is base 8. And `int month = 09;` doesn't compile at all, since 8 and 9 aren't octal digits.
+
+This bites people who type months (`08`), postal codes or branch codes as numbers. Values like these are identifiers, so store them as `String`: the leading zero matters and you never do arithmetic on them.
 :::
 
 ## Exercises
@@ -213,7 +258,14 @@ Each prompt is a short paraphrase. All solutions were run on JDK 21.
 
 ### Group 2: variables and data types
 
-**2.1. Solve the linear equation `ax + b = 0`.** Don't forget the `a = 0` case; it is the one people miss:
+- **2.1.** Solve the linear equation `ax + b = 0`. Don't forget `a = 0`, the case people miss.
+- **2.2.** Convert inches to centimeters (1 inch = 2.54 cm).
+- **2.3.** Convert Celsius ↔ Fahrenheit. The input is the current unit plus a value: `C 40` gives `104`, `F 10` gives `-12.2`.
+- **2.4.** Convert minutes into years, days, hours and minutes (a year is 365 days). 71 minutes is `0 years, 0 days, 1 hours, 11 minutes`.
+- **2.5.** Compute the factorial n!.
+
+::::deep[Solutions 2.1–2.5]
+**2.1.**
 
 ```java
 static String solveLinear(double a, double b) {
@@ -222,9 +274,9 @@ static String solveLinear(double a, double b) {
 }
 ```
 
-**2.2. Convert inches to centimeters** (1 inch = 2.54 cm): `return inch * 2.54;`.
+**2.2.** `return inch * 2.54;`.
 
-**2.3. Convert Celsius ↔ Fahrenheit.** The input is the current unit plus a value, e.g. `C 40` gives `104` and `F 10` gives `-12.2`.
+**2.3.**
 
 ```java
 static double convertTemperature(char unit, double value) {
@@ -236,7 +288,7 @@ static double convertTemperature(char unit, double value) {
 }
 ```
 
-**2.4. Convert a number of minutes into years, days, hours and minutes** (a year is 365 days). For example, 71 minutes is `0 years, 0 days, 1 hours, 11 minutes`.
+**2.4.**
 
 ```java
 static String formatMinutes(long totalMinutes) {
@@ -249,9 +301,9 @@ static String formatMinutes(long totalMinutes) {
 }
 ```
 
-The general pattern is `/` for the whole number of the bigger unit and `%` for what's left over. In real code, use `java.time.Duration.ofMinutes(n)`, which already has `toDaysPart()` and `toHoursPart()`.
+The general pattern: `/` gives the whole number of the bigger unit, `%` gives what's left over. In real code, use `java.time.Duration.ofMinutes(n)`, which already has `toDaysPart()` and `toHoursPart()`.
 
-**2.5. Factorial n!**
+**2.5.**
 
 ```java
 static long factorial(int n) {
@@ -263,8 +315,16 @@ static long factorial(int n) {
 ```
 
 `21!` no longer fits in a `long`. Beyond that, use `BigInteger`.
+::::
 
-**2.7. Convert a positive integer below 1000 to Roman numerals.** A greedy walk over a value table that already contains the subtractive pairs such as 900 (CM) and 4 (IV):
+- **2.7.** Convert a positive integer below 1000 to Roman numerals.
+- **2.8.** Check whether three numbers can be the sides of a triangle; if so, classify it and compute its perimeter and area.
+- **2.9.** Check for a perfect number: one that equals the sum of its proper divisors, e.g. 6 = 1 + 2 + 3.
+- **2.10.** Solve the quadratic `ax² + bx + c = 0`.
+- **2.11.** Withdraw an amount using as few banknotes as possible, with denominations 500, 200, 100, 20, 10, 5, 2 and 1.
+
+::::deep[Solutions 2.7–2.11]
+**2.7.** A greedy walk over a value table that already contains the subtractive pairs such as 900 (CM) and 4 (IV):
 
 ```java
 static String toRoman(int n) {
@@ -279,7 +339,7 @@ static String toRoman(int n) {
 }
 ```
 
-**2.8. Check whether three numbers can be the sides of a triangle; if so, classify it and compute its perimeter and area.** Area comes from Heron's formula. Compare doubles with a tolerance `eps`, never with `==`.
+**2.8.** Area comes from Heron's formula. Compare doubles with a tolerance `eps`, never with `==`.
 
 ```java
 static String describeTriangle(double a, double b, double c) {
@@ -297,7 +357,7 @@ static String describeTriangle(double a, double b, double c) {
 }
 ```
 
-**2.9. Perfect numbers.** A perfect number equals the sum of its proper divisors, e.g. 6 = 1 + 2 + 3. You only need to go up to √n, adding both `d` and `n/d` each time you find a divisor:
+**2.9.** Only go up to √n, adding both `d` and `n/d` each time you find a divisor:
 
 ```java
 static boolean isPerfect(long n) {
@@ -313,9 +373,9 @@ static boolean isPerfect(long n) {
 }
 ```
 
-That is O(√n) instead of O(n). For n around 10¹², it is the difference between 10⁶ and 10¹² operations.
+O(√n) instead of O(n). For n around 10¹², that's 10⁶ versus 10¹² operations.
 
-**2.10. Solve the quadratic `ax² + bx + c = 0`.**
+**2.10.**
 
 ```java
 static String solveQuadratic(double a, double b, double c) {
@@ -328,7 +388,7 @@ static String solveQuadratic(double a, double b, double c) {
 }
 ```
 
-**2.11. Withdraw an amount using as few banknotes as possible**, with denominations 500, 200, 100, 20, 10, 5, 2 and 1.
+**2.11.**
 
 ```java
 static java.util.Map<Integer, Integer> withdraw(int amount) {
@@ -340,13 +400,15 @@ static java.util.Map<Integer, Integer> withdraw(int amount) {
     return result;   // 1288 -> {500=2, 200=1, 20=4, 5=1, 2=1, 1=1}, 10 notes in total
 }
 ```
+::::
 
 :::tradeoff[Greedy vs dynamic programming for making change]{level=mid}
-Withdrawing cash greedily with denominations 500, 200, 100, 20, 10, 5, 2, 1 (take as many of the largest note as possible, then move down) is optimal because this is a "canonical" coin system. For arbitrary denominations, say {1, 3, 4} and an amount of 6, greedy picks 4+1+1 (3 coins) while the optimum is 3+3 (2 coins); you'd need dynamic programming.
+Greedy (take as many of the largest note as possible, then move down) is optimal for 500, 200, 100, 20, 10, 5, 2, 1 because this is a "canonical" coin system. For arbitrary denominations, say {1, 3, 4} and an amount of 6, greedy picks 4+1+1 (3 coins) while the optimum is 3+3 (2 coins). Then you need dynamic programming.
 :::
 
-**2.12. Build an order** (only in the second copy of the slides): read the name, price and quantity of 3 products, then print the average price and the order total.
+- **2.12. Build an order** (only in the second copy of the slides): read the name, price and quantity of 3 products, then print the average price and the order total. The key points: money uses `BigDecimal`, and every value is read with `nextLine()` and parsed by hand, which sidesteps the `nextInt`/`nextLine` trap explained in [the console and file I/O post](/en/posts/doc-ghi-file-java).
 
+::::deep[Solution 2.12]
 ```java
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -372,13 +434,13 @@ public class OrderDemo {
     }
 }
 ```
-
-Money uses `BigDecimal`, and every value is read with `nextLine()` and parsed by hand, which sidesteps the `nextInt`/`nextLine` trap explained in [the console and file I/O post](/en/posts/doc-ghi-file-java).
+::::
 
 ### Lab 01: reading from the keyboard and printing results
 
 The task, paraphrased: (1) read a student's name and average score and print it as `"Eric" scored 9.6`; (2) read the two sides of a rectangle and print its perimeter, area and shorter side; (3) read the edge of a cube and print its volume.
 
+::::deep[Solution to Lab 01 and notes]
 ```java
 import java.util.Locale;
 import java.util.Scanner;
@@ -430,58 +492,95 @@ The input `Eric`, `9,6`, `abc`, `4`, `-2`, `2.5`, `3` gives `"Eric" scored 9.6`,
 
 - The task hints at `Math.pow(edge, 3)`. That works, but `pow` is a general function for real exponents: slower, and it always returns a `double`. For a small integer exponent, `edge * edge * edge` is clearer and exact.
 - `Locale.ROOT` keeps the decimal point. Without it, a machine with a Vietnamese locale prints `9,6`.
-- What a senior would add: keep the calculations pure (no I/O) so they can be unit-tested; use `BigDecimal` if scores must be rounded by a formal rule; and always range-check user input rather than trusting it.
+- What a senior would add: keep the calculations pure (no I/O) so they can be unit-tested; use `BigDecimal` if scores must be rounded by a formal rule; always range-check user input rather than trusting it.
+::::
+
+## Remember
+
+- Name the 8 primitive types and explain why `String` isn't one of them.
+- Draw the stack and heap for an `int` variable and a `String` variable.
+- Explain why `int q = map.get("x")` can throw `NullPointerException`.
+- Know when a cast loses data (`(byte) 200`, `(int) 3.99`, `long → float`) and how `Math.toIntExact` guards it.
+- Know why money never goes in a `double`, and what to use instead.
 
 ## Interview questions
 
 ### Junior
 
 :::interview[What are Java's 8 primitive types? Is String one of them?]{level=junior}
-`byte, short, int, long, float, double, char, boolean`. `String` is an immutable class (a reference type); the compiler just gives it special support for `"..."` literals and the `+` operator.
+**`byte, short, int, long, float, double, char, boolean`. `String` is not: it is an immutable class (a reference type).**
+
+The compiler just gives `String` special support for `"..."` literals and the `+` operator.
 :::
 
 :::interview[Which of these are valid identifiers: `1abc`, `_123`, `$if`, `ab-c`, `if`?]{level=junior}
-Valid: `_123` and `$if`. Invalid: `1abc` (starts with a digit), `ab-c` (`-` is an operator), `if` (a keyword). The rules: only letters, digits, `_` and `$`, no leading digit, not a keyword or `true/false/null`, and a lone `_` has been a keyword since Java 9. Legal isn't the same as conventional: variables use `camelCase`, constants `UPPER_SNAKE_CASE`.
+**Valid: `_123` and `$if`. Invalid: `1abc` (starts with a digit), `ab-c` (`-` is an operator), `if` (a keyword).**
+
+The rules: only letters, digits, `_` and `$`; no leading digit; not a keyword or `true/false/null`; a lone `_` has been a keyword since Java 9. Legal isn't the same as conventional: variables use `camelCase`, constants `UPPER_SNAKE_CASE`.
 :::
 
 :::interview[What are wrapper classes for? What is autoboxing?]{level=junior}
-Wrappers (`Integer`, `Long`, `Double`...) turn a primitive into an object so it can go into collections and generics, represent `null`, and offer utilities such as `Integer.parseInt`. Autoboxing is the compiler converting `int` to `Integer` for you (via `Integer.valueOf`); unboxing is the reverse (via `intValue()`). The traps: unboxing `null` throws `NullPointerException`, and comparing two wrappers with `==` compares references.
+**Wrappers turn a primitive into an object so it works with collections and generics, can be `null`, and has utility methods. Autoboxing is the compiler converting `int` to `Integer` for you.**
+
+Autoboxing calls `Integer.valueOf`; unboxing is the reverse, via `intValue()`. The traps: unboxing `null` throws `NullPointerException`, and comparing two wrappers with `==` compares references.
 :::
 
 :::interview[Do local variables have default values?]{level=junior}
-No. Only object fields and array elements get defaults (`0`, `false`, `null`...). Reading a local variable before assigning it is a compile error ("variable might not have been initialized"). That's how the compiler prevents C-style use of garbage values.
+**No. Only object fields and array elements get defaults (`0`, `false`, `null`...).**
+
+Reading a local variable before assigning it is a compile error ("variable might not have been initialized"). That's how the compiler prevents C-style use of garbage values.
 :::
 
 :::interview[What is the type of `'a' + 1`? Why does `c = c + 1` fail for a `char c` while `c += 1` compiles?]{level=junior}
-In arithmetic, a `char` (like a `byte` or `short`) is promoted to `int` first, so `'a' + 1` is the `int` 98. Assigning an `int` to a `char` is a narrowing conversion that needs an explicit cast, `c = (char) (c + 1)`, or the compiler rejects it. The compound assignment `c += 1` already includes that cast, so it compiles. For the same reason, `'A' + 'B'` prints 131 rather than `AB`.
+**`'a' + 1` is an `int` (98), because a `char` is promoted to `int` before arithmetic. `c += 1` includes an implicit cast back to `char`; `c = c + 1` doesn't.**
+
+`byte` and `short` are promoted the same way. Assigning an `int` to a `char` is a narrowing conversion that needs `c = (char) (c + 1)`. For the same reason, `'A' + 'B'` prints 131 rather than `AB`.
 :::
 
 ### Mid
 
 :::interview[What is the difference between implicit and explicit casting? Give an example of data loss.]{level=mid}
-Implicit (widening) casts go from a narrower to a wider type and happen automatically. Explicit (narrowing) casts go the other way and need `(type)`. Examples: `(byte) 200 == -56` (only the low 8 bits survive) and `(int) 3.99 == 3` (truncation). Even the implicit `long → float` conversion can lose precision.
+**Implicit (widening) casts go from a narrower to a wider type automatically. Explicit (narrowing) casts go the other way, need `(type)`, and can lose data.**
+
+Examples: `(byte) 200 == -56` (only the low 8 bits survive) and `(int) 3.99 == 3` (truncation). Even the implicit `long → float` conversion can lose precision.
 :::
 
 :::interview[Why is `0.1 + 0.2 != 0.3`? How do you handle money?]{level=mid}
-`double` is IEEE 754 binary floating point, and 0.1 has no exact binary representation. For money, use `BigDecimal` (created from a `String`, with an explicit `RoundingMode`), or store a `long` in the smallest currency unit (cents, đồng).
+**Because `double` is IEEE 754 binary floating point, and 0.1 has no exact binary representation. For money, use `BigDecimal` or a `long` in the smallest unit.**
+
+Create `BigDecimal` from a `String` with an explicit `RoundingMode`. With a `long`, store cents or đồng.
 :::
 
 :::interview[Does `var` make Java dynamically typed?]{level=mid}
-No. `var` is compile-time type inference for local variables: `var list = new ArrayList<String>()` has the fixed type `ArrayList<String>`, and assigning `list = 5` later is a compile error. `var` can't be used for fields, method parameters or return types, and it needs an initializer (no `var x;` or `var x = null;`).
+**No. `var` is compile-time type inference for local variables; the type is still fixed.**
+
+`var list = new ArrayList<String>()` has the type `ArrayList<String>`, and assigning `list = 5` later is a compile error. `var` can't be used for fields, method parameters or return types, and it needs an initializer (no `var x;` or `var x = null;`).
 :::
 
 :::interview[Where do primitive variables and objects live in memory?]{level=mid}
-Local variables, primitive or reference, live in the stack frame of the running method. Objects, arrays included, live on the heap; a reference variable only holds their address. A primitive that is a field of an object lives inside that object, so on the heap. One nuance: the JIT performs escape analysis, so an object that never escapes a method can be broken into scalar values and never allocated on the heap.
+**Local variables, primitive or reference, live in the running method's stack frame. Objects, arrays included, live on the heap.**
+
+A reference variable only holds the object's address. A primitive that is a field of an object lives inside that object, so on the heap. One nuance: the JIT performs escape analysis (checking whether an object "escapes" the method), so an object that never escapes can be broken into scalar values and never allocated on the heap.
 :::
 
 ### Senior
 
 :::interview[Does integer overflow throw an exception? How do you guard against it in production code?]{level=senior}
-No. Integers are stored in two's complement, so overflow silently wraps (`Integer.MAX_VALUE + 1 == Integer.MIN_VALUE`). Guards: `Math.addExact`, `multiplyExact` and `toIntExact` throw `ArithmeticException`; use `long` for money, counters and timestamps; use `BigInteger` when there's no known bound. A classic bug is the binary-search midpoint `(lo + hi) / 2`; write `lo + (hi - lo) / 2` or `(lo + hi) >>> 1` instead.
+**No. Integers are stored in two's complement, so overflow silently wraps: `Integer.MAX_VALUE + 1 == Integer.MIN_VALUE`.**
+
+Guards:
+
+- `Math.addExact`, `multiplyExact` and `toIntExact` throw `ArithmeticException` on overflow.
+- Use `long` for money, counters and timestamps; `BigInteger` when there's no known bound.
+- Classic bug: the binary-search midpoint `(lo + hi) / 2` overflows. Write `lo + (hi - lo) / 2` or `(lo + hi) >>> 1`.
 :::
 
 :::interview[Why is there no `List<int>`, and how expensive is boxing with large data?]{level=senior}
-Generics are erased to `Object`, and primitives aren't objects, so type arguments must be reference types. A `List<Integer>` with a million elements is an array of references (4–8 bytes each) plus a million `Integer` objects (around 16 bytes each) scattered across the heap, versus 4 contiguous MB for an `int[]`: 4–5 times the memory, many more cache misses, and extra GC pressure. For large numeric data, use primitive arrays, `IntStream`, or primitive-specialised collection libraries (fastutil, Eclipse Collections). Project Valhalla aims to allow generics over value types.
+**Generics are erased to `Object` (type erasure), and primitives aren't objects. With large data, boxing costs 4–5 times the memory of a primitive array.**
+
+A `List<Integer>` with a million elements is an array of references (4–8 bytes each) plus a million `Integer` objects (around 16 bytes each) scattered across the heap. An `int[]` is just 4 contiguous MB. The result: more memory, many more cache misses, extra GC pressure.
+
+For large numeric data, use primitive arrays, `IntStream`, or primitive-specialised collection libraries (fastutil, Eclipse Collections). Project Valhalla aims to allow generics over value types.
 :::
 
 ## Useful phrases for interviews

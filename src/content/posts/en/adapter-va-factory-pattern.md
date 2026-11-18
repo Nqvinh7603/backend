@@ -153,6 +153,8 @@ More important than which mode: convert **once**, and store the original amount,
 
 There are two ways to implement Adapter: an **object adapter** (holds the adaptee as a field, as above) and a **class adapter** (extends the adaptee and implements the target). Java allows one superclass, and extending an SDK couples you to everything you don't use, so you almost always want an object adapter.
 
+Wrapping a third-party SDK behind your own interface is one case of the boundary rule in clean code; [Clean code: error handling, boundaries and refactoring](/en/posts/clean-code-loi-boundary-va-refactor) adds how to test that boundary without over-mocking and how to translate the SDK's exceptions right there.
+
 ## 2. Factory: three different things called "factory"
 
 The word "factory" is used for at least three things. [Part 2](/en/posts/template-method-va-composition) showed a naming mix-up: the v2 booking flow's `BookingFactory` carries the comment "Abstract Factory", but what it does is pick one of three existing services by listing type.
@@ -326,6 +328,8 @@ The course explains these three with two pictures, which I'll retell:
 - **Dependency Inversion** (the D in SOLID): a boss wants pizza. Without inversion, the boss depends directly on each concrete pizza (meat, vegan, cheese). With inversion, the boss depends only on "the pizza staff" (an interface), and the concrete pizzas implement it. In code: the service depends on `PaymentGateway`, not on `LocalPayClient`. The adapter in section 1 exists precisely to keep that dependency direction.
 - **Inversion of Control**: the flow of control is inverted. Normally your code calls a library; with a framework, the framework starts the application and calls your code ("don't call us, we'll call you"). Template Method in [part 2](/en/posts/template-method-va-composition) is IoC at the level of one class; Spring is IoC at the level of the whole application.
 - **Dependency Injection**: building a bike yourself means buying each part from a different shop and assembling it, which is painful. With DI you tell a factory (the IoC container) which bike you want, it assembles it (a bean) and delivers it to you. DI is one concrete way to apply IoC to creating and wiring dependencies.
+
+Apply Dependency Inversion to a whole codebase and you get hexagonal or clean architecture: the `PaymentGateway` interface lives in the business core, and the VNPay adapter sits at the edge, depending inward; see [Codebase architecture: layered, hexagonal, clean](/en/posts/kien-truc-layered-hexagonal-clean).
 
 Details on the container, scopes and injection styles are in [IoC and Dependency Injection](/en/posts/ioc-va-dependency-injection).
 

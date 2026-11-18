@@ -320,6 +320,8 @@ UPDATE product SET stock = stock - 1 WHERE id = :id AND stock >= 1;
 
 Mình chạy thử: lần mua thứ nhất affected rows = 1, lần thứ hai = 0. Trong Java, `int updated = repo.decrementStock(id)`; nếu `updated == 0` thì trả "hết hàng". Câu `UPDATE` lấy X lock trên dòng, nên các request được tuần tự hoá ngay trên dòng đó, không cần `SELECT ... FOR UPDATE` riêng. Thêm `CHECK (stock >= 0)` làm lưới an toàn cuối cùng. Ở quy mô rất lớn, một dòng "nóng" thành nút thắt; khi đó mới cần đến Redis `DECR` hoặc chia kho thành nhiều dòng (bucket).
 
+Cùng mẹo update có điều kiện còn làm handler idempotent: trong case study tự huỷ chuyến xe ở [Redis: chọn cấu trúc dữ liệu](/posts/redis-cau-truc-du-lieu-thuc-te), lệnh huỷ là `UPDATE ride SET status = 'CANCELLED' WHERE id = ? AND status = 'WAITING'`, nên worker chạy trùng hay tranh với tài xế vừa nhận chuyến chỉ nhận về 0 dòng.
+
 ### Bài 2: Job queue nhiều worker
 
 **Đề:** 5 instance cùng xử lý bảng `job`, đôi khi một job bị chạy hai lần. Sửa.

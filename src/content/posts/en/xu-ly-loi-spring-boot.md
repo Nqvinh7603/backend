@@ -67,6 +67,8 @@ A pattern you'll see in tutorials: declaring `private String message;` inside th
 Make them **unchecked**. Business errors are usually handled in one central place (a global handler), and the layers in between do nothing with them. Checked exceptions would force every layer to declare `throws`, adding noise with no value.
 :::
 
+The code-design side of this question (why checked exceptions break Open-Closed, wrapping library exceptions at the boundary with their `cause`) is in [Clean code: error handling, boundaries and refactoring](/en/posts/clean-code-loi-boundary-va-refactor).
+
 Two small details when you write your own exceptions:
 
 - Add a constructor that takes a `Throwable cause` (`super(message, cause)`). When you wrap an infrastructure failure (`SQLException`, `IOException`) in your own exception, the cause keeps the original stack trace; without it the log tells you where the exception was thrown but not why.
@@ -181,6 +183,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 }
 ```
 
+This net catches `Exception`, not `Error`, so an `OutOfMemoryError` still flies past it. And when a pod is `OOMKilled`, the kernel kills the process with SIGKILL, so no handler and no log line gets to run; how the two differ and how to size a JVM container's memory limit is in [Virtual memory, page cache and the JVM in containers](/en/posts/bo-nho-ao-page-cache-va-jvm).
+
 ### Designing the error response
 
 - **Don't send internal details to the client**: no stack traces, no SQL, no class names, no raw messages from system exceptions. That's free reconnaissance for an attacker (library versions, table structure). Details go to the logs; the client gets a safe message plus a **traceId** to correlate with those logs.
@@ -189,6 +193,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 - **One format for the whole system**, including errors from filters and Spring Security (anything that fails before `DispatcherServlet` never reaches `@ControllerAdvice`; handle it with an `AuthenticationEntryPoint`, `AccessDeniedHandler` or the `/error` page).
 - **Log at the right level**: 4xx are usually the client's fault, WARN/INFO is enough; 5xx get ERROR with a stack trace and should trigger alerts.
 - Spring Boot defaults to `server.error.include-stacktrace=never` and `include-message=never`. Don't turn them on in production.
+
+Leaking error details falls under A05 Security Misconfiguration in the OWASP Top 10; how the other items map to Spring Security is in [Web attacks and the OWASP Top 10](/en/posts/tan-cong-web-va-owasp-top-10).
 
 A `traceId` in the error response only helps if it matches the id in your logs and your tracing system. With the OpenTelemetry Java agent, `trace_id` is already in the MDC, so the handler just reads it (or takes it from `Span.current()`) instead of generating its own UUID. How the trace id travels between services in the `traceparent` header, and how to print it in logs, is covered in [Distributed tracing with OpenTelemetry](/en/posts/distributed-tracing-opentelemetry).
 
@@ -236,6 +242,8 @@ This starter brings in Hibernate Validator (the Jakarta Bean Validation implemen
 :::pitfall[Most Bean Validation constraints treat null as valid]{level=junior}
 An easy detail to miss: most constraints (`@Size`, `@Email`, `@Min`, `@Pattern`...) treat **null as valid**. `@Size(min = 10) String password` happily accepts `null`. Combine with `@NotNull`/`@NotBlank` when the field is required.
 :::
+
+`@Pattern` runs `java.util.regex` on user input, and Java regexes have no timeout, so an ambiguous pattern is a ReDoS hole. An `@Size` next to it doesn't help, because Bean Validation doesn't guarantee constraint order; how to write safe patterns and cap input early is in [ReDoS in Java](/en/posts/redos-trong-java-su-co-va-phong-thu).
 
 ```java
 public record CreateUserRequest(

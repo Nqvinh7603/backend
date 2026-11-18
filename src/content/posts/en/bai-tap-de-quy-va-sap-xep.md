@@ -11,13 +11,26 @@ tags: [recursion, sorting, time-complexity, memoization, two-pointers]
 
 > **Backend practice** series: [1. Requirements and data design](/en/posts/pet-project-thuc-hanh) · [2. APIs and overbooking](/en/posts/pet-project-api-va-trien-khai) · [3. Interview review](/en/posts/pet-project-thuc-hanh-phan-2) · **4. Recursion and sorting** · [5. SQL exercises](/en/posts/bai-tap-sql-join-group-by) · [6. SQL on the E-Learning database](/en/posts/bai-tap-sql-e-learning)
 
-This post collects the algorithms review from the practice sessions and the two exercises that go with it: recursion (six small functions) and an alternating largest/smallest sort. Since recursion is a favourite for follow-up questions in interviews (what's the complexity, why the `StackOverflowError`, how would you optimise it), I've added a section on analysing recursive functions, memoization and replacing recursion with an explicit stack. Big-O basics are in [Basic algorithms](/en/posts/thuat-toan-co-ban). How to use it: try the exercises yourself before reading the solutions.
+This post quickly reviews sorting and searching, then goes deep on recursion: complexity, memoization, and replacing recursion with an explicit stack. Afterwards you can handle the usual interview follow-ups and solve the two exercises that come with it. Big-O basics are in [Basic algorithms](/en/posts/thuat-toan-co-ban); try the exercises yourself before opening the solutions.
+
+:::summary
+- Complexity of a recursive function: write the recurrence T(n), e.g. T(n) = T(n/2) + O(1) gives O(log n).
+- Recursion's memory includes the stack: `sum(n)` uses O(n) without allocating anything.
+- Overlapping subproblems → memoization: Fibonacci drops from O(1.618ⁿ) to O(n).
+- Java doesn't optimise tail calls; if depth depends on data → loop + `ArrayDeque`.
+- `Arrays.sort(int[])`: Dual-Pivot Quicksort; `Object[]`/`List.sort`: stable TimSort.
+- #1 trap: recursion passes small tests but throws `StackOverflowError` on real data; raising `-Xss` is only a band-aid.
+
+**Picture it:** each recursive call is a sheet of paper stacked on a desk; the desk (stack) is small, the warehouse (heap) holds far more.
+:::
 
 ## 1. Algorithms review
 
-More in [Basic algorithms](/en/posts/thuat-toan-co-ban).
+**Key idea:** remember the order of the complexity classes and the sorting table below; merge sort and heap sort are always O(n log n), quick sort's worst case is O(n²).
 
-**Complexity classes** (best to worst): O(1) constant, O(log n) logarithmic, O(n) linear, O(n log n), O(n²) quadratic, O(2ⁿ) exponential, O(n!) factorial. There's **time** and **space** complexity, and best / average / worst cases (Big-O usually refers to the worst or amortised case).
+- **Classes** (best to worst): O(1), O(log n), O(n), O(n log n), O(n²), O(2ⁿ), O(n!).
+- There's **time** and **space** complexity, and best / average / worst cases. Big-O usually means the worst or amortised case (amortised: the average cost over many operations).
+- **Stable**: elements with equal keys keep their original order.
 
 | Sorting algorithm | Best | Average | Worst | Extra space | Stable |
 | --- | --- | --- | --- | --- | --- |
@@ -29,9 +42,11 @@ More in [Basic algorithms](/en/posts/thuat-toan-co-ban).
 | Heap sort | O(n log n) | O(n log n) | O(n log n) | O(1) | No |
 
 :::til[Arrays.sort uses Dual-Pivot Quicksort for primitives and TimSort for objects]{level=mid}
-What Java actually uses: `Arrays.sort(int[])` is a **Dual-Pivot Quicksort** (fast, and stability doesn't matter for primitives); `Arrays.sort(Object[])` and `List.sort` use **TimSort** (stable, and O(n) on nearly sorted data).
+- `Arrays.sort(int[])`: **Dual-Pivot Quicksort**, fast; primitives don't need stability.
+- `Arrays.sort(Object[])` and `List.sort`: **TimSort**, stable, O(n) on nearly sorted data.
 :::
 
+::::deep[Search complexity table]
 | Search | Complexity | Requirement |
 | --- | --- | --- |
 | Linear | O(n) | None |
@@ -39,12 +54,15 @@ What Java actually uses: `Arrays.sort(int[])` is a **Dual-Pivot Quicksort** (fas
 | Hash table (`HashMap`) | O(1) average | Worst case O(log n) since Java 8 (buckets become trees) |
 | Balanced tree (`TreeMap`) | O(log n) | When you need ordering or range queries |
 | Graph traversal BFS/DFS | O(V + E) | |
+::::
 
 ## 2. Recursion, the senior view
 
+**Key idea:** interviews ask three things: the complexity, how to optimise when subproblems repeat, and how to avoid `StackOverflowError`.
+
 ### 2.1 The complexity of a recursive function
 
-The quickest route: write the **recurrence** T(n) from the number of recursive calls and the work done at each level, then match it against a few familiar shapes.
+**Key idea:** write the **recurrence** T(n) (the running time expressed in terms of itself on smaller input) from the number of recursive calls and the work per level, then match it to a familiar shape.
 
 | Recurrence | Example | Time | Stack depth |
 | --- | --- | --- | --- |
@@ -54,12 +72,24 @@ The quickest route: write the **recurrence** T(n) from the number of recursive c
 | T(n) = T(n − 1) + O(n) | `reverseNaive` (a new string per level), recursive selection sort | O(n²) | O(n) |
 | T(n) = T(n − 1) + T(n − 2) + O(1) | naive Fibonacci | O(φⁿ) ≈ O(1.618ⁿ) | O(n) |
 
-Two things people forget: **the memory cost of recursion includes the stack**, so `sum(n)` uses O(n) memory without allocating anything; and for divide and conquer, what matters is *number of branches* × *size of each branch*, not just "it halves the input".
+Two things people forget:
+
+- **Recursion's memory includes the stack**, so `sum(n)` uses O(n) memory without allocating anything.
+- For divide and conquer, what matters is *number of branches* × *size of each branch*, not just "it halves the input".
 
 ### 2.2 Memoization: when subproblems repeat
 
-Naive Fibonacci computes `fib(28)` twice, `fib(27)` three times, and so on, growing exponentially. When subproblems **repeat**, remembering their results collapses the complexity from exponential to linear. That is the core idea behind dynamic programming.
+**Key idea:** when subproblems repeat, remember their results (memoization) and the complexity collapses from exponential to linear. That's the root of dynamic programming.
 
+Naive Fibonacci computes `fib(28)` twice, `fib(27)` three times, and so on (`fib(30)` takes 2.7 million calls). Like doing homework without scratch notes: every question is worked out from scratch.
+
+| Version | Time | Memory |
+| --- | --- | --- |
+| `fibNaive` | O(2ⁿ) | O(n) stack |
+| `fibMemo` (top-down) | O(n) | O(n) array + O(n) stack |
+| `fibIter` (bottom-up, two variables) | O(n) | O(1), no stack |
+
+::::deep[Code for the three Fibonacci versions]
 ```java
 // O(2^n): every call splits in two, and subproblems get recomputed over and over
 static long fibNaive(int n) {
@@ -86,19 +116,37 @@ static long fibIter(int n) {
 
 // fibNaive(30) = 832040 after 2,692,537 calls; fibMemo(90) = fibIter(90) = 2880067194370816120
 ```
+::::
 
 :::tradeoff[Memoization (top-down) or tabulation (bottom-up)]{level=mid}
-**Memoization** keeps the recursive shape and adds a cache: easy to write straight from the formula, and it only computes the states you actually need, but it still uses O(depth) stack and can hit `StackOverflowError` for large n. **Tabulation** builds up from the small cases with a loop: no stack, often a smaller memory footprint (Fibonacci needs two variables), but you have to work out the evaluation order yourself and may compute states you never need. In an interview: write the memoized version first to get it right, then offer to convert it to tabulation for large n.
+- **Memoization**: keeps the recursive shape and adds a cache. Easy to write, computes only the states you need, but uses O(depth) stack and can overflow for large n.
+- **Tabulation**: a loop from the small cases up. No stack, often less memory, but you work out the evaluation order yourself and may compute states you never need.
+
+In an interview: write the memoized version first to get it right, then offer to convert it to tabulation for large n.
 :::
 
 :::pitfall[Recursing inside HashMap.computeIfAbsent throws ConcurrentModificationException]{level=senior}
-The "neat" memoization `cache.computeIfAbsent(n, k -> fib(k - 1) + fib(k - 2))` is wrong: the mapping function modifies the very map it's running inside. Since Java 9, `HashMap.computeIfAbsent` detects this and throws `ConcurrentModificationException` (I ran it with `fib(30)` on JDK 21 and it throws immediately); with `ConcurrentHashMap` it's worse, it can hang forever or throw `IllegalStateException`. The Javadoc says the mapping function must not modify the map. Use a separate `get` then `put`, or an array like `fibMemo` above.
+`cache.computeIfAbsent(n, k -> fib(k - 1) + fib(k - 2))` is wrong: the mapping function modifies the very map it runs in, which the Javadoc forbids.
+
+- `HashMap` (since Java 9) detects it and throws `ConcurrentModificationException`. I ran `fib(30)` on JDK 21: it throws immediately.
+- `ConcurrentHashMap` is worse: it can hang forever or throw `IllegalStateException`.
+
+Use a separate `get` then `put`, or an array like `fibMemo`.
 :::
 
 ### 2.3 Replacing recursion with an explicit stack
 
-When recursion depth depends on the data (category trees, nested comments, dependency graphs), bad data can take a service down with a `StackOverflowError`. Java doesn't optimise tail calls, so the reliable fix is to manage the stack yourself: push the "work still to do" onto an `ArrayDeque` on the heap and loop until it's empty.
+**Key idea:** when recursion depth depends on the data, push the "work still to do" onto an `ArrayDeque` on the heap and loop until it's empty. Java doesn't optimise tail calls, so this is the reliable fix.
 
+Data of arbitrary depth (category trees, nested comments, dependency graphs) can take a service down: a degenerate tree 100,000 levels deep makes the recursive version throw `StackOverflowError`, while the loop keeps working.
+
+The conversion rule:
+
+- Each recursive call becomes a `push`; the function body becomes the processing after a `pop`.
+- For post-order results (children before the parent): push an extra "children visited" marker, or use two stacks.
+- For graphs: add a `visited` set, otherwise cyclic data loops forever even without recursion.
+
+::::deep[Code for counting a category tree: recursive and explicit stack]
 ```java
 record Category(String name, List<Category> children) {
     Category(String name) { this(name, new ArrayList<>()); }
@@ -127,8 +175,7 @@ static int countIterative(Category root) {
 // A degenerate tree that is a straight line 100,000 levels deep:
 // countIterative(root) -> 100001; countRecursive(root) -> StackOverflowError
 ```
-
-The conversion rule: each recursive call becomes a `push`, and the function body becomes the processing after a `pop`. If you need post-order results (children before the parent), push an extra "children visited" marker or use two stacks. For graphs, add a `visited` set, otherwise cyclic data loops forever even without recursion.
+::::
 
 ## Exercises
 
@@ -136,8 +183,12 @@ The conversion rule: each recursive call becomes a `push`, and the function body
 
 **Task (paraphrased):** Use recursion to (a) compute 2ⁿ, (b) compute xⁿ, (c) compute 1 + 2 + ... + n, (d) sum the even numbers in an integer array, (e) check whether an array is symmetric, (f) reverse a string.
 
-The general recipe for recursion: a **base case** plus a **step that shrinks the problem** into a smaller instance of itself.
+The general recipe: a **base case** plus a **step that shrinks the problem** into a smaller instance of itself.
 
+- (b) Fast exponentiation is O(log n) instead of O(n); (c) real code uses n(n+1)/2; (f) the string-concatenation version is O(n²), the two-pointer one O(n).
+- The model answer in the slides calls a `pow2` function that is never defined; the version below is complete.
+
+::::deep[Solution to Exercise 1: RecursionDrills]
 ```java
 public final class RecursionDrills {
 
@@ -206,29 +257,33 @@ public final class RecursionDrills {
     }
 }
 ```
+::::
 
 What to keep in mind with recursion in Java:
 
 :::pitfall[Deep recursion throws StackOverflowError and Java doesn't optimise tail calls]{level=mid}
-Each call takes a **stack frame**. The default stack is around 512 KB–1 MB per thread, so recursion a few tens of thousands of levels deep (`sum(100_000)`) throws `StackOverflowError`. Java does **not** optimise tail calls, so rewriting in tail-recursive form won't save you.
+Each call takes a **stack frame** (the memory slot holding that call's parameters and local variables). The default stack is around 512 KB–1 MB per thread, so recursion a few tens of thousands of levels deep (`sum(100_000)`) throws `StackOverflowError`. Java does **not** optimise tail calls (a tail call is a recursive call that is the function's last action), so rewriting in that form won't save you.
 :::
 
+::::deep[More: silent long overflow and choosing recursion or a loop]
 :::pitfall[long overflows silently]{level=junior}
-`long` overflows silently: `powerOfTwo(64)` returns 0. Use `Math.multiplyExact` to detect it, or `BigInteger` for big numbers.
+`powerOfTwo(64)` returns 0 with no error. Use `Math.multiplyExact` to detect it, or `BigInteger` for big numbers.
 :::
 
 :::tradeoff[Recursion or a loop]{level=mid}
-With real data, simple linear problems (summing 1..n, summing the even numbers in an array, checking whether an array is symmetric) should be loops. Recursion pays off when the data is recursive by nature (trees, graphs) or for divide and conquer (merge sort, fast exponentiation).
+Simple linear problems on real data (summing 1..n, summing even numbers, checking symmetry) should be loops. Recursion pays off when the data is recursive by nature (trees, graphs) or for divide and conquer (merge sort, fast exponentiation).
 :::
-
-- The model answer in the slides calls a `pow2` function that is never defined; the version above is complete.
+::::
 
 ### Exercise 2: Alternating largest and smallest
 
 **Task (paraphrased):** Given n distinct integers (n ≤ 1000), print them in the order largest, smallest, second largest, second smallest, and so on. For example `[9, 7, 12, 8, 6, 5]` → `12 5 9 6 8 7`.
 
-**Solution:** sort ascending, then walk two pointers from both ends, taking right then left until they meet.
+**Approach:** sort ascending, then walk two pointers from both ends, taking right then left until they meet. O(n log n) time because of the sort, O(n) space.
 
+Two small bugs in the original answer: it calls `sort(a)` without defining it (it should be `Arrays.sort(a)`), and when n is even it never prints a trailing newline, which glues consecutive test outputs together on judges that run multiple test cases.
+
+::::deep[Solution to Exercise 2: MaxMinOrder]
 ```java
 import java.io.*;
 import java.util.*;
@@ -261,40 +316,62 @@ public class MaxMinOrder {
     }
 }
 ```
+::::
 
-O(n log n) time because of the sort, O(n) space. Two small bugs in the original answer: it calls `sort(a)` without defining it (it should be `Arrays.sort(a)`), and when n is even it never prints a trailing newline, which glues consecutive test outputs together on judges that run multiple test cases.
+## Remember
+
+- Can you write the recurrence for fast exponentiation, merge sort and naive Fibonacci, and derive time and stack depth?
+- Can you explain why calling `pow(x, n/2)` twice throws away the O(log n) advantage?
+- Do you know when to memoize, when to switch to tabulation, and why not to memoize with `computeIfAbsent`?
+- Can you turn a recursive tree walk into a loop with `ArrayDeque`, cycles included?
+- Can you explain why `Arrays.sort` uses different algorithms for `int[]` and `Object[]`?
 
 ## Interview questions
 
 ### Junior
 
 :::interview[What is the base case of a recursive function? What happens if it's missing or wrong?]{level=junior}
-It's the smallest case where the function returns immediately without calling itself (say `n == 0`). Every recursive step has to move closer to it. Without a base case, or with a step that doesn't shrink the problem (a negative n against an `n == 0` check), the function keeps calling itself until the stack runs out and throws `StackOverflowError`. That's why invalid input should be rejected at the top of the function.
+**It's the smallest case where the function returns immediately without calling itself (say `n == 0`). If it's missing or wrong, the function keeps calling itself until it throws `StackOverflowError`.**
+
+Every recursive step has to move closer to the base case. A step that doesn't shrink the problem (a negative n against an `n == 0` check) also recurses forever. That's why invalid input should be rejected at the top of the function.
 :::
 
 :::interview[What is a stable sort, and when does it matter?]{level=junior}
-Stable means elements with equal keys keep their original relative order. It matters when you sort in several passes by several criteria: sort orders by time, then stable-sort by status, and within each status they stay in time order. In Java, `List.sort` and `Arrays.sort(Object[])` use TimSort, which is stable; `Arrays.sort(int[])` uses Dual-Pivot Quicksort, which isn't, but two equal primitives are indistinguishable, so it doesn't matter.
+**Stable means elements with equal keys keep their original relative order. It matters when you sort in several passes by several criteria.**
+
+Example: sort orders by time, then stable-sort by status, and within each status they stay in time order. In Java, `List.sort` and `Arrays.sort(Object[])` use TimSort, which is stable. `Arrays.sort(int[])` uses Dual-Pivot Quicksort, which isn't, but two equal primitives are indistinguishable, so it doesn't matter.
 :::
 
 ### Mid
 
 :::interview[What is the complexity of fast exponentiation and of naive Fibonacci? Explain with recurrences.]{level=mid}
-Fast exponentiation: `pow(x, n)` makes exactly one call to `pow(x, n/2)` plus O(1) work, so T(n) = T(n/2) + O(1): O(log n) time and O(log n) stack. Note that writing `pow(x, n/2) * pow(x, n/2)` (two calls) gives T(n) = 2T(n/2) + O(1) = O(n) and throws the advantage away. Naive Fibonacci: T(n) = T(n−1) + T(n−2) + O(1), so the number of calls grows exponentially, around 1.618ⁿ (`fib(30)` takes about 2.7 million calls), while the stack depth is only O(n).
+**Fast exponentiation: T(n) = T(n/2) + O(1), so O(log n) time and stack. Naive Fibonacci: T(n) = T(n−1) + T(n−2) + O(1), calls grow exponentially around 1.618ⁿ, while the stack is only O(n).**
+
+- `pow(x, n)` makes exactly one call to `pow(x, n/2)` plus O(1) work. Writing `pow(x, n/2) * pow(x, n/2)` (two calls) gives T(n) = 2T(n/2) + O(1) = O(n) and throws the advantage away.
+- `fib(30)` takes about 2.7 million calls.
 :::
 
 :::interview[How do memoization and tabulation differ?]{level=mid}
-Both store subproblem results so nothing is computed twice. Memoization is top-down: keep the recursive function and check the cache before computing; easy to derive from the formula and it only computes the states needed, but it uses stack and can overflow. Tabulation is bottom-up: fill a table from the small cases upwards with a loop; no stack and often less memory, but you have to work out the evaluation order. For Fibonacci, tabulation shrinks to two variables, O(1) memory.
+**Both store subproblem results so nothing is computed twice; memoization goes top-down with recursion, tabulation goes bottom-up with a loop.**
+
+- Memoization: keep the recursive function and check the cache before computing. Easy to derive from the formula and computes only the states needed, but uses stack and can overflow.
+- Tabulation: fill a table from the small cases upwards. No stack and often less memory, but you work out the evaluation order. Fibonacci shrinks to two variables, O(1) memory.
 :::
 
 :::interview[Why does Arrays.sort use different algorithms for int[] and Object[]?]{level=mid}
-For primitives, two equal values are indistinguishable, so stability is irrelevant; Dual-Pivot Quicksort is fast in practice, sorts in place and is cache-friendly. For objects, stability matters (elements "equal" under the comparator are still different objects), so it uses TimSort: stable, O(n log n) worst case and close to O(n) on nearly sorted data, at the cost of O(n) extra memory. A comparator that breaks the contract (not transitive) can make TimSort throw `IllegalArgumentException: Comparison method violates its general contract`.
+**Primitives don't need stability, so it uses the fast Dual-Pivot Quicksort; objects do, so it uses TimSort.**
+
+- Dual-Pivot Quicksort: fast in practice, sorts in place, cache-friendly.
+- TimSort: elements "equal" under the comparator are still different objects. TimSort is stable, O(n log n) worst case and close to O(n) on nearly sorted data, at the cost of O(n) extra memory.
+- A comparator that breaks the contract (not transitive) can make TimSort throw `IllegalArgumentException: Comparison method violates its general contract`.
 :::
 
 ### Senior
 
 :::interview[A recursive function passes its tests but crashes in production with StackOverflowError. What do you do?]{level=senior}
+**Switch to a loop with an explicit stack or queue (`ArrayDeque`), or change the algorithm so the depth is O(log n). Raising `-Xss` is only a band-aid.**
 
-Usually the recursion depth grows with the real data size (a long list, a tree degenerated into a line, cyclic data with no stop condition). Java doesn't optimise tail calls, so the proper fix is to switch to a loop with an explicit stack or queue (`ArrayDeque`), or to change the algorithm so the depth is O(log n). Raising `-Xss` is only a band-aid. Also: test with production-sized data and detect cycles with a visited set.
+Usually the recursion depth grows with the real data size: a long list, a tree degenerated into a line, cyclic data with no stop condition. Java doesn't optimise tail calls, so a tail-recursive rewrite won't help. Also: test with production-sized data and detect cycles with a visited set.
 :::
 
 ## Useful phrases for interviews

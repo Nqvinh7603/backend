@@ -11,11 +11,23 @@ tags: [file-io, scanner, nio-files, try-with-resources, charset]
 
 > **Java basics** series: [1. JVM and JDK](/en/posts/java-co-ban) · [2. Hello World and the three kinds of errors](/en/posts/hello-world-va-ba-loai-loi-java) · [3. Variables and types](/en/posts/bien-va-kieu-du-lieu-java) · [4. Operators and branching](/en/posts/toan-tu-va-re-nhanh-java) · [5. Loops and methods](/en/posts/java-co-ban-phan-2) · [6. Arrays and strings](/en/posts/mang-va-chuoi-java) · **7. Console and text files** · [8. Byte streams and serialization](/en/posts/byte-stream-va-serialization)
 
-Every program needs to take data in and send results out: from the keyboard, to the screen, and most of all from and to files. In a backend, reading and writing text files is everywhere: CSV imports, report exports, config files, log processing.
+A backend reads and writes text files everywhere: CSV imports, report exports, config files, log processing. After this post you can print and read the console properly, read and write text files without losing data or leaking file descriptors, and pick the right API for the file size. Read [arrays and strings](/en/posts/mang-va-chuoi-java) first; byte streams, buffering and serialization are in the next post: [byte streams and serialization](/en/posts/byte-stream-va-serialization).
 
-This post covers `printf`, `Scanner` and the `nextLine` trap, reading and writing text files with `Scanner`, `PrintWriter`, `FileReader`/`FileWriter` and `BufferedReader`/`BufferedWriter`, try-with-resources, and `java.nio.file.Files`. Read [arrays and strings](/en/posts/mang-va-chuoi-java) first. Byte streams, buffering and serialization are in the next post: [byte streams and serialization](/en/posts/byte-stream-va-serialization).
+:::summary
+- `printf` uses `%n` instead of `\n`; `String.format`/`formatted` share the syntax but return the string. Real logging goes through a logger, not `System.out`.
+- The `nextInt()`-then-`nextLine()` trap: the leftover line break makes `nextLine()` return an empty string. Safest fix: always read whole lines and parse them.
+- `FileWriter`, `PrintWriter` and `Files.write` **overwrite** by default; to append you must say so (`true` or `APPEND`).
+- `PrintWriter` swallows write errors and only sets a `checkError()` flag; for important data use `Files.newBufferedWriter` (it throws `IOException`).
+- Whoever opens it closes it, with try-with-resources, including `Files.lines`/`Files.walk`. Forget and you run out of file descriptors: "Too many open files".
+- Main trade-off: small file, `readAllLines`/`readString` (all in RAM); large file, `Files.lines`/`BufferedReader` (lazy, constant RAM).
+- Always pass `StandardCharsets.UTF_8`; for safe writes, write a temp file in the same directory and `ATOMIC_MOVE` it.
+
+**Picture it:** a file descriptor is a room key from a front desk (the OS) that only has so many keys; try-with-resources is the rule that you always hand the key back when you leave, whether you walk out or run out because of a fire alarm.
+:::
 
 ## 1. Reading and writing text
+
+**Key idea:** on the console you print with `System.out.printf` and read with `Scanner`; for text files you read with `Scanner`/`BufferedReader` and write with `PrintWriter`/`BufferedWriter`. The two easiest mistakes: the `nextLine` trap and overwriting by default.
 
 ### Writing to the console
 
@@ -30,9 +42,14 @@ System.out.printf("%-10s|%8.2f|%05d%n", "Coffee", 35.5, 42);
 // Coffee    |   35.50|00042
 ```
 
-Common specifiers: `%d` integer, `%f` / `%.2f` floating point, `%s` string, `%b` boolean, `%c` char, `%n` the platform's line separator (prefer it to `\n`), `%-10s` left-aligned in 10 columns, `%,d` with thousands separators. `String.format` and `"...".formatted(...)` use the same syntax but return the string instead of printing it.
+Common specifiers:
 
-On a backend, don't log with `System.out`. Use a logger (SLF4J + Logback): log levels, async appenders, JSON output, trace ids.
+- `%d` integer, `%f` / `%.2f` floating point, `%s` string, `%b` boolean, `%c` char.
+- `%n` the platform's line separator (prefer it to `\n`).
+- `%-10s` left-aligned in 10 columns, `%,d` with thousands separators.
+- `%f` prints 6 decimal places by default (`3.141593`); for fewer, say so, e.g. `%.3f`.
+
+`String.format` and `"...".formatted(...)` use the same syntax but return the string instead of printing it. On a backend, don't log with `System.out`; use a logger (SLF4J + Logback) for log levels, async appenders, JSON output and trace ids.
 
 ### Reading from the console with Scanner
 
@@ -44,7 +61,7 @@ String line = in.nextLine();      // the rest of the line, up to the line break
 ```
 
 :::pitfall[`nextLine()` right after `nextInt()` returns an empty string]{level=junior}
-**The `nextInt()`-then-`nextLine()` trap:** the user types `25⏎`. `nextInt()` reads `25` but **leaves the `⏎`** in the buffer. The next `nextLine()` hits that `⏎` immediately and returns an empty string, so it looks as if the input was "skipped". Two fixes:
+The user types `25⏎`. `nextInt()` reads `25` but **leaves the `⏎`** in the buffer (a temporary memory area holding data not yet read). The next `nextLine()` hits that `⏎` immediately and returns an empty string, so it looks as if the input was "skipped". Two fixes:
 
 ```java
 // Fix 1: consume the rest of the line
@@ -58,10 +75,12 @@ int age2 = Integer.parseInt(in.nextLine().trim());
 :::
 
 :::tradeoff[`Scanner` vs `BufferedReader` for reading input]{level=mid}
-Always reading whole lines and parsing them yourself (`Integer.parseInt(in.nextLine().trim())`) is more consistent than mixing `nextInt()` with `nextLine()`, and makes error handling easier, since you can catch `NumberFormatException` right where you parse. For very large inputs (competitive programming, files of several hundred MB), `Scanner` is slow because it uses regular expressions; use a `BufferedReader` and split the lines yourself.
+Always reading whole lines and parsing them yourself is more consistent than mixing `nextInt()` with `nextLine()`, and lets you catch `NumberFormatException` right where you parse. For very large inputs (competitive programming, files of several hundred MB), `Scanner` is slow because it uses regular expressions; use a `BufferedReader` and split the lines yourself.
 :::
 
 ### Reading a file
+
+`Scanner` can read a whole file too, token by token (words separated by whitespace):
 
 ```java
 import java.io.File;
@@ -79,6 +98,8 @@ try (Scanner sc = new Scanner(new File("data.txt"))) {   // the slide forgets th
 
 ### Writing a file
 
+`PrintWriter` has the same `print`, `println` and `printf` as `System.out`:
+
 ```java
 import java.io.PrintWriter;
 
@@ -90,30 +111,23 @@ try (PrintWriter out = new PrintWriter("report.txt")) {
 ```
 
 :::pitfall[`PrintWriter` never throws on a failed write]{level=mid}
-`PrintWriter` has the same `print`, `println` and `printf` methods as `System.out`. Three production details the slides skip:
+Three production details the slides skip:
 
 1. **Always close resources.** Without `close()`, buffered data can be lost and file descriptors leak. Always use try-with-resources.
-2. **`PrintWriter` swallows errors:** it never throws `IOException` on a failed write; it only sets a flag you have to check with `checkError()`. For important data, prefer `Files.newBufferedWriter`, which does throw.
-3. **Encoding:** specify `StandardCharsets.UTF_8`. Since Java 18, UTF-8 is the default (JEP 400), but code running on older JDKs still depends on the OS settings.
-:::
-
-:::tradeoff[`Files.readAllLines` vs `Files.lines`]{level=mid}
-The modern NIO.2 (`java.nio.file`) style is shorter:
-
-```java
-Path path = Path.of("data.txt");
-List<String> lines = Files.readAllLines(path);           // small file: load it all into memory
-try (Stream<String> stream = Files.lines(path)) {        // large file: read lazily, line by line
-    long errors = stream.filter(l -> l.contains("ERROR")).count();
-}
-Files.writeString(Path.of("out.txt"), "hello\n");        // write a string in one call
-```
+2. **`PrintWriter` swallows errors:** it never throws `IOException` on a failed write; it only sets a flag you have to check with `checkError()`. For important data, use `Files.newBufferedWriter`, which does throw.
+3. **Encoding:** specify `StandardCharsets.UTF_8`. Since Java 18 UTF-8 is the default (JEP 400), but code running on older JDKs still depends on the OS settings.
 :::
 
 ### `FileReader`, `FileWriter` and `BufferedWriter`
 
-These are the "original" `java.io` classes for text files, still common in older code and in course material:
+These are the "original" `java.io` classes for text files, still common in older code and in course material. Four things to remember:
 
+- **They overwrite by default.** `FileWriter`, `PrintWriter` and `Files.write` all create the file or overwrite it. Forget that and the old data is gone; to append, pass `true` or `StandardOpenOption.APPEND`.
+- **`read()` returns an `int`**, not a `char`, so there's room for `-1` to signal the end of the data.
+- **Unbuffered is very slow.** Reading raw character by character makes a call down to the OS each time (the details are in [the byte streams post](/en/posts/byte-stream-va-serialization)). In practice you read lines with `BufferedReader`/`Files.newBufferedReader`, write with `BufferedWriter`, and wrap a `PrintWriter` around it when you need `printf`.
+- The charset parameter of `FileReader`/`FileWriter` only exists since Java 11.
+
+::::deep[Sample code: FileReader, FileWriter overwrite vs append, Files.write]
 ```java
 try (FileReader reader = new FileReader("lines.txt", StandardCharsets.UTF_8)) {   // the charset parameter needs Java 11+
     int c;
@@ -133,16 +147,20 @@ try (BufferedWriter w = new BufferedWriter(new FileWriter("log.txt", true))) {
 Files.write(Path.of("lines.txt"), List.of("x", "y"));                              // overwrite
 Files.write(Path.of("lines.txt"), List.of("z"), StandardOpenOption.APPEND);         // append
 ```
-
-- `read()` returns an `int` rather than a `char` so there's room for `-1` to signal the end of the data.
-- `FileWriter`, `PrintWriter` and `Files.write` all **overwrite** by default. Forget that and the old data is gone; to append you must say so (`true` or `StandardOpenOption.APPEND`).
-- Reading character by character without a buffer is very slow (the reason is in [the byte streams post](/en/posts/byte-stream-va-serialization)), so in practice you read lines with `BufferedReader` or `Files.newBufferedReader`, write with `BufferedWriter`, and wrap a `PrintWriter` around it when you need `printf`.
-- `%f` in `printf` prints 6 decimal places by default (`3.141593`); for fewer, say so, e.g. `%.3f`.
+::::
 
 ## 2. try-with-resources everywhere
 
-Every stream, reader, writer, `Files.lines`, `Files.list`, `Files.walk`, connection, and file-backed `Scanner` holds an operating-system resource (a file descriptor, a socket). The rule: **whoever opens it closes it, with try-with-resources**.
+**Key idea:** anything holding an OS resource must be closed where it was opened, with try-with-resources. It closes even when an exception is thrown, and it doesn't lose the original error.
 
+The resource here is a file descriptor (FD, the number the OS hands out for each open file or socket) or a socket. What needs closing: every stream, reader, writer, file-backed `Scanner`, connection, and the `Stream` from `Files.lines`, `Files.list` and `Files.walk`. Only `Files.readAllLines`, `readString` and `readAllBytes` close themselves, because they read everything in one go.
+
+- **Several resources** are declared separated by `;` and closed **in reverse order of opening**.
+- **Errors aren't overwritten.** If the `try` body throws and `close()` throws too, the `close()` exception is attached to the main one as *suppressed* (`e.getSuppressed()`). With the old `finally { in.close(); }` style, an exception in `finally` replaces the original one.
+
+Forget to close and the first thing to run out is usually FDs: the process hits its `ulimit -n` and every new file or socket fails with "Too many open files". How to reproduce it, count a JVM's FDs through `/proc/<pid>/fd` and find the leak is in [I/O models: blocking, epoll and file descriptors](/en/posts/io-model-epoll-va-file-descriptor).
+
+::::deep[Two-resource example and the Java 9 syntax]
 ```java
 try (InputStream in = new BufferedInputStream(new FileInputStream("in.mp3"));
      OutputStream out = new BufferedOutputStream(new FileOutputStream("copy.mp3"))) {
@@ -150,15 +168,49 @@ try (InputStream in = new BufferedInputStream(new FileInputStream("in.mp3"));
 }   // closed in reverse order: out first, then in; out gets flushed on close
 ```
 
-- Declare several resources separated by `;`; they are closed **in reverse order of opening**.
-- If the `try` body throws and `close()` throws too, the `close()` exception is attached to the main one as *suppressed* (`e.getSuppressed()`), so the original error isn't lost. With the old `finally { in.close(); }` style, an exception in `finally` replaces the original one.
-- Since Java 9 you can reuse an existing effectively final variable: `try (in) { ... }`.
-- The `Stream<String>` from `Files.lines` must be closed too. Only `Files.readAllLines`, `readString` and `readAllBytes` close themselves, because they read everything in one go.
+Since Java 9 you can reuse an existing effectively final variable (one never reassigned after initialization): `try (in) { ... }`.
+::::
 
 ## 3. `java.nio.file.Files`: the modern default
 
-`java.io.File` dates back to Java 1.0: many of its methods return `false` instead of saying what went wrong (`file.delete()` fails and you never learn why). NIO.2 (Java 7, `Path` + `Files`) throws informative exceptions (`NoSuchFileException`, `AccessDeniedException`), defaults to UTF-8, and covers almost every common operation:
+**Key idea:** new code should use `Path` + `Files` (NIO.2, Java 7) instead of `java.io.File`: errors say why, UTF-8 is the default, and almost every common operation is built in. Pick how to read based on file size.
 
+`java.io.File` dates back to Java 1.0: many of its methods return `false` instead of saying what went wrong (`file.delete()` fails and you never learn why). `Files` throws informative exceptions (`NoSuchFileException`, `AccessDeniedException`).
+
+```mermaid
+flowchart LR
+  A["Need to read a text file"] --> B{"Small file, a few MB?"}
+  B -->|yes| C["Files.readString / readAllLines"]
+  B -->|no| D{"Need per-line control?"}
+  D -->|no| E["Files.lines in try-with-resources"]
+  D -->|yes| F["Files.newBufferedReader + readLine"]
+```
+
+:::tradeoff[`Files.readAllLines` vs `Files.lines`]{level=mid}
+`readAllLines` is concise and closes itself, but loads everything into memory; `Files.lines` is lazy so RAM stays constant, but it must be closed.
+
+```java
+Path path = Path.of("data.txt");
+List<String> lines = Files.readAllLines(path);           // small file: load it all into memory
+try (Stream<String> stream = Files.lines(path)) {        // large file: read lazily, line by line
+    long errors = stream.filter(l -> l.contains("ERROR")).count();
+}
+Files.writeString(Path.of("out.txt"), "hello\n");        // write a string in one call
+```
+:::
+
+**Writing safely while other processes may be reading:** write to a temp file in the **same directory**, then rename it in one step with `ATOMIC_MOVE`. Readers see either the old file or the complete new one, never a half-written file.
+
+```java
+Path target = Path.of("report.txt");
+Path tmp = Files.createTempFile(target.toAbsolutePath().getParent(), "report", ".tmp");
+Files.writeString(tmp, content);
+Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+```
+
+When do you still use `InputStream`/`Reader` directly? When the data doesn't come from a file: an HTTP body, a socket, a resource inside a jar (`getResourceAsStream`), decompressed data. `Files` hands them out when needed, too: `Files.newInputStream`, `Files.newBufferedReader`.
+
+::::deep[Everyday Files operations: read, write, copy, create and walk directories]
 ```java
 Path in = Path.of("data", "students.csv");
 
@@ -182,17 +234,7 @@ try (Stream<Path> files = Files.walk(Path.of("logs"))) {   // walks a directory 
     files.filter(p -> p.toString().endsWith(".log")).forEach(System.out::println);
 }
 ```
-
-A safe way to write a file while other processes may be reading it: write to a temp file in the **same directory**, then rename it in one step with `ATOMIC_MOVE`. Readers see either the old file or the complete new one, never a half-written file.
-
-```java
-Path target = Path.of("report.txt");
-Path tmp = Files.createTempFile(target.toAbsolutePath().getParent(), "report", ".tmp");
-Files.writeString(tmp, content);
-Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-```
-
-When do you still use `InputStream`/`Reader` directly? When the data doesn't come from a file: an HTTP body, a socket, a resource inside a jar (`getResourceAsStream`), decompressed data. `Files` hands them out when needed, too: `Files.newInputStream`, `Files.newBufferedReader`.
+::::
 
 ## Exercises
 
@@ -233,6 +275,7 @@ static long sumIntegersInFile(Path in, Path out) throws IOException {
 
 **3. Read students from a CSV file and write a report.** Each line of `students.txt` looks like `Name,Score`. Read it with a `BufferedReader`, turn each line into a `Student` object, compute the average, then use a `PrintWriter` to write `report.txt` as an aligned table of name, score (2 decimals) and PASS/FAIL (pass at 5 or more), with the average at the bottom. Finally print `Report generated successfully to report.txt`.
 
+::::deep[Solution to exercise 3: full StudentReport, output and what a senior adds]
 ```java
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -320,41 +363,67 @@ Average Score: 7.09
 - An empty file prints `N/A` instead of dividing by zero.
 - `PrintWriter` doesn't throw on failed writes, so call `checkError()` before closing.
 - What a senior would add: use a CSV library (Apache Commons CSV, Jackson CSV), because real CSV has quoted commas, BOMs and header rows; decide explicitly what to do with bad lines (skip and log, or fail the whole batch); write the report to a temp file and `ATOMIC_MOVE` it so nobody reads a half-written report.
+::::
+
+## Remember
+
+- Can you explain why `nextLine()` after `nextInt()` returns an empty string, and the two fixes?
+- Do you know which APIs overwrite by default, and how to append with both `FileWriter` and `Files`?
+- Can you explain the order try-with-resources closes things in, and how suppressed exceptions keep the original error?
+- Do you know when to use `readAllLines`, `Files.lines` or `BufferedReader`, and why to pass an explicit charset?
+- Can you write the temp-file-in-the-same-directory plus `ATOMIC_MOVE` pattern, and say why not `/tmp`?
 
 ## Interview questions
 
 ### Junior
 
 :::interview[Why does `nextLine()` return an empty string right after `nextInt()`?]{level=junior}
-`nextInt()` reads only the number and leaves the line break in the buffer. `nextLine()` immediately reads up to that line break and returns an empty string. Either add an extra `nextLine()` to consume it, or always read whole lines and parse them yourself.
+**Because `nextInt()` reads only the number and leaves the line break in the buffer.**
+
+`nextLine()` immediately reads up to that line break and returns an empty string. Either add an extra `nextLine()` to consume it, or always read whole lines and parse them yourself.
 :::
 
 :::interview[Does `FileWriter` overwrite or append? How do you append?]{level=junior}
-By default `FileWriter`, `PrintWriter` and `Files.write`/`writeString` create a new file or **overwrite** the existing one. To append: `new FileWriter(path, true)`, or `Files.writeString(path, text, StandardOpenOption.CREATE, StandardOpenOption.APPEND)`. For real logging, use a logging library, which also handles appending, file rotation and concurrent writes from many threads.
+**It overwrites by default; to append use `new FileWriter(path, true)` or pass `StandardOpenOption.APPEND`.**
+
+`FileWriter`, `PrintWriter` and `Files.write`/`writeString` all create a new file or overwrite the existing one. With `Files`: `Files.writeString(path, text, StandardOpenOption.CREATE, StandardOpenOption.APPEND)`. For real logging, use a logging library, which also handles appending, file rotation and concurrent writes from many threads.
 :::
 
 ### Mid
 
 :::interview[Why use try-with-resources for files?]{level=mid}
-It guarantees `close()` runs even when an exception is thrown, so buffers are flushed and file descriptors are released. If both the body and `close()` throw, the `close()` exception is attached to the primary one as a *suppressed exception*, so the original error isn't lost. Any `AutoCloseable` works with it.
+**So `close()` always runs, even on an exception: buffers get flushed and file descriptors get released.**
+
+If both the body and `close()` throw, the `close()` exception is attached to the primary one as a *suppressed exception*, so the original error isn't lost. Any `AutoCloseable` works with it.
 :::
 
 :::interview[`Files.readAllLines`, `Files.lines` or `BufferedReader`: which do you pick?]{level=mid}
-`readAllLines`/`readString` load the whole file into memory, are concise and close the file themselves: fine for small files (config, a few MB). `Files.lines` returns a lazy `Stream<String>` with constant memory however big the file is, but it must be closed with try-with-resources. `BufferedReader.readLine` in a loop is lazy too, and suits cases where you need per-line control (counting lines, per-line error handling, stopping early). Specify the charset in all three.
+**Small file: `readAllLines`/`readString`; large file: `Files.lines`; per-line control: `BufferedReader`.**
+
+- `readAllLines`/`readString` load the whole file into memory, are concise and close the file themselves: fine for small files (config, a few MB).
+- `Files.lines` returns a lazy `Stream<String>` with constant memory however big the file is, but it must be closed with try-with-resources.
+- `BufferedReader.readLine` in a loop is lazy too, and suits counting lines, per-line error handling or stopping early.
+- Specify the charset in all three.
 :::
 
 :::interview[Why should you specify a charset when reading or writing text? What changed in Java 18?]{level=mid}
-A file only holds bytes; decode the same bytes with a different charset and you get different text, with no exception to warn you (Vietnamese turns into `Viá»t`). Before Java 18, `FileReader`, `FileWriter`, `Scanner(File)` and `String.getBytes()` used the OS default encoding, so the same code worked on macOS and broke on Windows. Since Java 18 (JEP 400), UTF-8 is the default everywhere. Still, write `StandardCharsets.UTF_8` explicitly so the code is correct on older JDKs and the intent is obvious.
+**Because a file only holds bytes: decode them with the wrong charset and you get wrong text with no exception. Java 18 (JEP 400) made UTF-8 the default on every platform.**
+
+Vietnamese turning into `Viá»t` is the classic example. Before Java 18, `FileReader`, `FileWriter`, `Scanner(File)` and `String.getBytes()` used the OS default encoding, so the same code worked on macOS and broke on Windows. Still, write `StandardCharsets.UTF_8` explicitly so the code is correct on older JDKs and the intent is obvious.
 :::
 
 ### Senior
 
 :::interview[How would you process a 20 GB log file?]{level=senior}
-Not with `readAllLines`; that blows the heap. Stream it line by line with `Files.lines` or a `BufferedReader` so memory stays constant, and specify the charset. If speed matters, split the file into byte ranges and process them in parallel, use memory-mapped I/O (`FileChannel.map`), or move to a stream- or batch-processing tool. Measure before you optimize.
+**Stream it lazily line by line with `Files.lines` or a `BufferedReader` so memory stays constant; never `readAllLines`, which blows the heap.**
+
+Specify the charset. If speed matters, split the file into byte ranges and process them in parallel, use memory-mapped I/O (`FileChannel.map`), or move to a stream- or batch-processing tool. Measure before you optimize.
 :::
 
 :::interview[How do you write a file so other processes never read a half-written version?]{level=senior}
-Write all the content to a temp file **in the same directory** (same filesystem), close it, then rename it over the target with `Files.move(tmp, target, ATOMIC_MOVE, REPLACE_EXISTING)`. The rename is atomic at the OS level, so readers see either the old file or the complete new one. If you must be sure the data reached the disk before the rename (to survive a power cut), call `FileChannel.force(true)` on the temp file. A temp file in another directory (such as `/tmp`) may be on a different filesystem, and then the move is no longer atomic.
+**Write to a temp file in the same directory, close it, then `Files.move(tmp, target, ATOMIC_MOVE, REPLACE_EXISTING)`.**
+
+The rename is atomic at the OS level, so readers see either the old file or the complete new one. If you must be sure the data reached the disk before the rename (to survive a power cut), call `FileChannel.force(true)` on the temp file. A temp file in another directory (such as `/tmp`) may be on a different filesystem, and then the move is no longer atomic.
 :::
 
 ## Useful phrases for interviews

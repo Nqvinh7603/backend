@@ -320,6 +320,8 @@ UPDATE product SET stock = stock - 1 WHERE id = :id AND stock >= 1;
 
 I ran it: the first purchase reports 1 affected row, the second reports 0. In Java, `int updated = repo.decrementStock(id)`; if `updated == 0`, return "sold out". The `UPDATE` takes an X lock on the row, so requests are serialized right there, with no separate `SELECT ... FOR UPDATE` needed. Add `CHECK (stock >= 0)` as a final safety net. At very large scale a single hot row becomes the bottleneck; only then reach for Redis `DECR` or split stock across several rows (buckets).
 
+The same conditional-update trick makes a handler idempotent: in the ride auto-cancel case study in [Redis: choosing data structures](/en/posts/redis-cau-truc-du-lieu-thuc-te), the cancel is `UPDATE ride SET status = 'CANCELLED' WHERE id = ? AND status = 'WAITING'`, so a duplicate worker, or one racing a driver who just accepted the ride, gets 0 affected rows.
+
 ### Exercise 2: A job queue with many workers
 
 **Task:** 5 instances process the `job` table and sometimes a job runs twice. Fix it.

@@ -9,17 +9,26 @@ series: backend-advanced
 tags: [opentelemetry, distributed-tracing, traceparent, sampling, otel-collector]
 ---
 
-When the whole system is one Spring Boot app, debugging a slow request means opening the log, following the thread, reading the stack. When a request goes gateway → booking-service → payment-service → Kafka → notification-service, every service writes its own log, the clocks disagree by a few milliseconds, and nothing tells you which payment log line belongs to which booking request. "Why did this request take 3 seconds?" can't be answered from scattered logs.
+When a request goes gateway → booking-service → payment-service → Kafka → notification-service, every service writes its own log, the clocks disagree by a few milliseconds, and nothing tells you which log line belongs to which request. Distributed tracing gives every request an id that travels with it through every service, so you can answer "why did this request take 3 seconds?". By the end you'll be able to read a `traceparent` header, attach the Java agent, choose between head and tail sampling, and link logs to traces.
 
-**Distributed tracing** gives every request an id that travels with it through every service, and records each piece of work (an HTTP call, a DB query, a message send) as a **span** with a start, an end and a parent. Put together they form a tree, drawn as a waterfall chart, and you can see at a glance where the time went.
+This post starts from the tracing diagram of the course's homestay project (Spring Boot + the OpenTelemetry Java agent + SigNoz), extended from the official OpenTelemetry and W3C docs. Related: [Reverse proxying with Nginx](/en/posts/reverse-proxy-nginx-routing) (passing a request id through the proxy), [Error handling in Spring Boot](/en/posts/xu-ly-loi-spring-boot) (returning a `traceId` in error responses).
 
-This post starts from the tracing diagram of the course's homestay project (Spring Boot + the OpenTelemetry Java agent + SigNoz), rewritten and extended from the official OpenTelemetry and W3C docs: the concepts, the correct `traceparent` format, the agent → Collector → backend architecture, sampling, and linking logs to traces.
+:::summary
+- Trace = one request's journey (16-byte `trace_id`). Span = one piece of work (8-byte `span_id`, a parent, a start and an end).
+- A valid `traceparent` has four lowercase hex fields: `00-<trace 32 hex>-<parent span 16 hex>-<flags>`. The slide's shorthand `<trace>-<span>` gets ignored and the trace breaks.
+- Context lives in a `ThreadLocal`: it's lost across threads, brokers and outboxes unless something carries it.
+- Architecture: API → SDK (or the Java agent) → OTLP (4317 gRPC / 4318 HTTP) → Collector → storage → UI.
+- Head sampling is cheap but blind to errors; tail sampling keeps errors and slow requests, but the Collector is stateful and all spans of a trace must reach one instance.
+- Trap #1: span names containing real ids (`GET /bookings/123`) explode cardinality; use the route template.
 
-Related: [Reverse proxying with Nginx](/en/posts/reverse-proxy-nginx-routing) (passing a request id through the proxy), [Error handling in Spring Boot](/en/posts/xu-ly-loi-spring-boot) (returning a `traceId` in error responses).
+**Picture it:** a trace is the waybill of a parcel. Every depot it passes stamps it (a span) with time in and time out, and writes the previous stamp's number on the new one.
+:::
 
 ## 1. Three signals and where traces fit
 
-OpenTelemetry (OTel) covers three kinds of signals:
+**Key idea:** metrics tell you something's wrong, a trace shows which request was slow and where, and the logs of that exact span give the details. The trace id ties all three together.
+
+OpenTelemetry (OTel) covers three kinds of signals (telemetry: data a system reports about itself):
 
 | Signal | Answers | Example |
 | --- | --- | --- |
@@ -27,11 +36,11 @@ OpenTelemetry (OTel) covers three kinds of signals:
 | Logs | What happened at this particular point? | "payment declined, code=51" |
 | Traces | Where did this request go, where was it slow? | the span tree of one request |
 
-The usual flow: a metric tells you something's wrong (p99 is up) → a trace shows which request, which service and which span is slow → the logs of that exact span give you the details. They're only useful when they're connected, and the trace id is what connects them.
-
 ## 2. Traces and spans
 
-A **trace** is a request's whole journey, identified by a 16-byte `trace_id`. A **span** is one piece of work within it, with:
+**Key idea:** a trace is a request's whole journey; a span is one piece of work in it that knows its parent. Spans sharing a trace id form a tree, drawn as a waterfall chart.
+
+A **trace** is identified by a 16-byte `trace_id`. A **span** has:
 
 - a `span_id` (8 bytes) and a `parent_span_id` (the root span has no parent);
 - a name, a start time and an end time;
@@ -41,7 +50,7 @@ A **trace** is a request's whole journey, identified by a 16-byte `trace_id`. A 
 - a **status**: `Unset`, `Ok` or `Error`;
 - a **span kind**: `Server` (handles a synchronous request), `Client` (makes a synchronous call), `Producer` (hands off work to be done later), `Consumer` (processes that work), `Internal` (in-process work, the default).
 
-The course diagram, redrawn: a request enters Service 1, the agent creates a context (trace `t1`, span `s1`, no parent), calls Service 2 with a header, Service 2 creates a child span `s2` whose parent is `s1`, both agents export spans to the Collector, the Collector writes them to storage, and a UI queries them.
+The course diagram, redrawn: the agent in Service 1 creates the root span and sends the context to Service 2 in a header, Service 2 creates a child span; both export spans to the Collector, which writes them to storage for the UI to query.
 
 ```mermaid
 sequenceDiagram
@@ -76,17 +85,17 @@ trace 0af7651916cd43dd8448eb211c80319c                     0ms ......... 820ms
       └─ send booking-created              PRODUCER                         [=]      8ms
 ```
 
-One look tells you: 610 of the 790 ms are in payment, and nearly all of that is waiting on the external payment gateway.
+One look tells you: 610 of the 790 ms are in payment, nearly all of it waiting on the external payment gateway. When the latency sits with a third party like this, what to log for every outbound call and inbound webhook, how to pass `traceparent` to a partner, and when to alert as p99 approaches their timeout are covered in [Third-party integration](/en/posts/tich-hop-api-ben-thu-ba).
 
 :::pitfall[Span names need low cardinality: use the route template, not the real URL]{level=mid}
-Span names like `GET /bookings/123` and `GET /bookings/124` produce millions of distinct names: the backend can't group them to compute p99 per endpoint, index memory balloons, and storage costs climb. Use the template as the name: `GET /bookings/{id}` (the Spring MVC instrumentation takes `http.route` from the mapping for you). Put concrete values such as the order id in attributes. The same rule applies to metric labels: no user ids, order ids or full URLs.
+Span names like `GET /bookings/123` and `GET /bookings/124` produce millions of distinct names (high cardinality): the backend can't group them to compute p99 per endpoint, index memory balloons, and storage costs climb. Use the template: `GET /bookings/{id}` (the Spring MVC instrumentation takes `http.route` from the mapping). Put the order id in an attribute. Same for metric labels: no user ids, order ids or full URLs.
 :::
 
 ## 3. Context propagation and the `traceparent` header
 
-For Service 2 to know whose child its span is, Service 1 has to send the context along. The common standard is **W3C Trace Context**, made of two headers, `traceparent` and `tracestate`.
+**Key idea:** the caller sends the context in the W3C `traceparent` header, four fields `version-traceid-parentid-flags`. A malformed header is silently ignored and the trace splits in two.
 
-The course diagram writes `traceparent: <trace_id>-<span_id>`. That's a simplification; the real format has four lowercase hex fields:
+Context propagation means carrying the current trace id and span id across a boundary (a service, a thread, a message). The common standard is **W3C Trace Context**: the `traceparent` and `tracestate` headers. The slide writes `traceparent: <trace_id>-<span_id>`; that's a shorthand, and the real format is:
 
 ```text
 traceparent: 00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01
@@ -96,16 +105,17 @@ traceparent: 00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01
              └ version: 00
 ```
 
-- An all-zero `trace-id` or `parent-id` is invalid; the receiver must ignore the header and start a new trace.
+- An all-zero `trace-id` or `parent-id` is invalid; the receiver ignores the header and starts a new trace.
 - The lowest bit of `trace-flags` is the **sampled** flag: the caller may have recorded this trace. The receiver uses it to decide whether to record too (the `parentbased` samplers).
 - `tracestate` carries vendor-specific data as comma-separated `key=value` pairs, up to 32 of them.
 - OTel also has a `baggage` header for application key-value pairs (say `tenant=acme`) that travel through every service.
 
 :::pitfall[A `traceparent` with only the trace id and span id is malformed and gets ignored]{level=mid}
-A valid header has four parts, `version-traceid-parentid-flags`, for example `00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01`, all lowercase. If hand-written code sends `traceparent: <trace>-<span>` (as in the simplified diagram) or uppercase hex, a standards-compliant receiver treats the header as invalid and starts a new trace, so the trace silently splits in two. Use OTel's propagator instead of concatenating strings yourself.
+A valid header has four parts, for example `00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01`, all lowercase. If hand-written code sends `traceparent: <trace>-<span>` (as in the simplified diagram) or uppercase hex, a standards-compliant receiver treats it as invalid and starts a new trace: the trace silently splits in two. Use OTel's propagator instead of concatenating strings.
 :::
 
-To make the structure concrete, here's a hand-rolled version in plain Java 21 (for learning only; real code uses OTel's `W3CTraceContextPropagator`). I ran it on JDK 21:
+::::deep[A hand-rolled traceparent parser and generator in plain Java 21]
+For learning only; real code uses OTel's `W3CTraceContextPropagator`. I ran it on JDK 21:
 
 ```java
 import java.security.SecureRandom;
@@ -181,20 +191,23 @@ simple  Optional.empty
 ```
 
 It's stricter than the spec in one way: the spec asks receivers to try parsing headers with a version above `00` using the first four fields, while this code accepts only the version-`00` format.
+::::
 
 ### Where context gets lost
 
 Inside a process, the context lives in a `ThreadLocal` (OTel's `Context.current()`). It's lost wherever work jumps to another thread or leaves the process without someone carrying it:
 
-- `ExecutorService`, `CompletableFuture.supplyAsync`, `@Async`: the Java agent wraps common executors for you; without it, use `Context.current().wrap(runnable)` or `Context.taskWrapping(executor)`.
-- Message brokers: the context has to go into the message headers. The agent does this for the Kafka client, RabbitMQ and JMS. With Kafka, the consumer span's parent is the producer span, so one trace covers the asynchronous part too.
-- Scheduled jobs and batches reading from an outbox table: there's no incoming request, so each run is a new trace; to connect it with the original request, store the `traceparent` in the outbox row and use a **span link** when processing it.
+- **`ExecutorService`, `CompletableFuture.supplyAsync`, `@Async`**: the Java agent wraps common executors for you; without it, use `Context.current().wrap(runnable)` or `Context.taskWrapping(executor)`.
+- **Message brokers**: the context has to go into the message headers. The agent does this for the Kafka client, RabbitMQ and JMS. With Kafka, the consumer span's parent is the producer span, so one trace covers the asynchronous part too.
+- **Scheduled jobs and batches reading an outbox table**: there's no incoming request, so each run is a new trace. To connect it with the original request, store the `traceparent` in the outbox row and use a **span link** when processing it.
 
 :::pitfall[`baggage` is sent to every downstream service, third parties included]{level=senior}
-Baggage is an ordinary HTTP header, and the propagator adds it to every outgoing request, including calls to partner APIs and payment gateways. Putting an email, a phone number or a token in baggage leaks personal data out of your system, and it makes every request heavier. Keep only short, non-sensitive values (tenant id, A/B experiment name), and consider stripping `baggage` and `traceparent` on calls that leave your system.
+Baggage is an ordinary HTTP header, and the propagator adds it to every outgoing request, including calls to partner APIs and payment gateways. Putting an email, a phone number or a token in baggage leaks personal data, and it makes every request heavier. Keep only short, non-sensitive values (tenant id, A/B experiment name), and consider stripping `baggage` and `traceparent` on calls that leave your system.
 :::
 
 ## 4. OpenTelemetry architecture
+
+**Key idea:** your code depends only on the OTel API; the SDK or the Java agent creates spans and sends them over OTLP to a Collector, which batches, filters and samples before forwarding to storage.
 
 ```mermaid
 flowchart LR
@@ -229,23 +242,28 @@ export OTEL_TRACES_SAMPLER_ARG=0.1
 java -jar booking-service.jar
 ```
 
-A few points from the docs:
+Remember: protocol and port must match, and the default sampler records 100% of traces, far too expensive for a busy production system (section 5).
 
+::::deep[Java agent defaults according to the OTel docs]
 - Since 2.0, the Java agent exports OTLP over **`http/protobuf`** by default (port 4318); before that it was `grpc` (4317). The course README sets `grpc` with endpoint `:4317`: still correct, as long as protocol and port match.
 - Traces, metrics and logs all default to the `otlp` exporter; the default propagators are `tracecontext,baggage`.
-- The default sampler is `parentbased_always_on`: it records 100% of traces, which is fine in development and far too expensive for a busy production system (section 5).
+- The default sampler is `parentbased_always_on`: it records 100% of traces, fine in development and far too expensive for a busy production system.
 - A Collector isn't required: the SDK can send straight to a backend. The OTel docs still recommend running a Collector next to your services so they can offload data quickly and leave retries, batching and filtering of sensitive data to it.
+::::
 
 :::tradeoff[The Java agent, the OTel Spring Boot starter, or Micrometer Tracing]{level=senior}
-- **The Java agent** (zero-code): no code changes, the widest library coverage, upgraded independently of the app. Downsides: slower startup (seconds, which matters for serverless), bytecode instrumentation is hard to debug, no GraalVM native image.
-- **The OpenTelemetry Spring Boot starter**: a build dependency configured through `application.yml`, works with native images. Downsides: covers fewer libraries than the agent, and its version is tied to the app.
+- **The Java agent** (zero-code): no code changes, the widest library coverage, upgraded independently of the app. Downsides: a few seconds of extra startup (which matters for serverless), bytecode instrumentation is hard to debug, no GraalVM native image.
+- **The OpenTelemetry Spring Boot starter**: a build dependency configured through `application.yml`, works with native images. Downsides: covers fewer libraries, and its version is tied to the app.
 - **Micrometer Tracing** (Spring Boot 3's default via Actuator, bridging to OTel or Brave): aligned with Micrometer metrics and Spring's Observation API, exemplars included. Downside: coverage depends on whether each library supports Observation.
 - Pick one. Running the agent together with the starter (or with the Micrometer bridge) easily produces duplicate spans and two trace ids for one request.
 :::
 
 ### Your own spans
 
-The agent already creates spans for HTTP and the DB. Add spans yourself for important business steps inside. The code below uses the OTel API (it needs `opentelemetry-api` and `opentelemetry-instrumentation-annotations`; I didn't run this one because it needs a whole application plus the agent):
+The agent already creates spans for HTTP and the DB; add spans yourself for important business steps, with `@WithSpan` or the OTel API. Call `span.end()` in a `finally`: forget it and the span is never exported.
+
+::::deep[Creating spans with @WithSpan and with the OTel API]
+It needs `opentelemetry-api` and `opentelemetry-instrumentation-annotations`. I didn't run this one because it needs a whole application plus the agent.
 
 ```java
 @Service
@@ -280,16 +298,23 @@ class PricingService {
     }
 }
 ```
+::::
 
 ## 5. Sampling: how much to keep
 
-A quick estimate: 2,000 requests per second, 20 spans per request on average, roughly 1 KB per span after compression. That's 40,000 spans per second, 40 MB/s, about **3.5 TB a day**. Keeping everything costs more in storage and network than the system being observed. Most traces look alike (fast, successful), so you sample.
+**Key idea:** keeping everything costs more than the system being observed, so you sample (keep only part of the traces). Head sampling decides at the start of the trace, cheap but blind to errors; tail sampling decides in the Collector after seeing the whole trace.
 
-**Head sampling** decides when the trace starts, at the first service, based on the trace id. `traceidratio` at 0.1 keeps 10% of traces. The sampled flag travels in `traceparent`, so downstream services using `parentbased_*` follow the root's decision and traces don't have holes. Pros: cheap, simple, stateless. Cons: it decides before knowing whether the request will fail or be slow, so 90% of failing traces are dropped too.
+A quick estimate: 2,000 requests/s × 20 spans × 1 KB per span (compressed) = 40,000 spans/s, 40 MB/s, about **3.5 TB a day**. And most traces look alike (fast, successful).
 
-**Tail sampling** decides after seeing (most of) the trace, in the Collector. Keep every trace with an error, every trace slower than 2 seconds, every payment trace, and 5% of the rest. Pros: you keep the traces worth looking at. Cons: the Collector must hold spans in memory until the trace is done (`decision_wait`), it's stateful, and **all spans of a trace must reach the same Collector instance**.
+| | Head sampling | Tail sampling |
+| --- | --- | --- |
+| Where and when it decides | the first service, when the trace starts, from the trace id | the Collector, after seeing (most of) the trace |
+| Example | `traceidratio` at 0.1 keeps 10% | keep every error, every trace > 2 s, every payment trace, 5% of the rest |
+| Pros | cheap, simple, stateless; the sampled flag travels in `traceparent`, so services using `parentbased_*` follow the root's decision and traces have no holes | keeps exactly the traces worth looking at |
+| Cons | decides before knowing whether the request fails or is slow: 90% of failing traces are dropped too | the Collector holds spans in memory while waiting (`decision_wait`), it's stateful, and **all spans of a trace must reach the same Collector instance** |
 
-I checked the Collector config below with `otelcol-contrib validate` (version 0.114.0) and ran it: I sent four traces (one error, one slow at 3 seconds, one from payment-service, one fast and successful), and the Collector exported only the first three.
+::::deep[A tail-sampling Collector config that was actually run]
+I checked the config below with `otelcol-contrib validate` (version 0.114.0) and ran it: I sent four traces (one error, one slow at 3 seconds, one from payment-service, one fast and successful), and the Collector exported only the first three.
 
 ```yaml
 receivers:
@@ -340,42 +365,45 @@ service:
 ```
 
 :::pitfall[The `otelcol-contrib` image reads its config from `/etc/otelcol-contrib/config.yaml`]{level=mid}
-During my test I mounted the file at `/etc/otelcol/config.yaml`, and the Collector ran and accepted data, but tail sampling "did nothing": every trace was exported. It was actually running the default config bundled with the image (Jaeger and Zipkin receivers, no sampling), because the contrib image reads `/etc/otelcol-contrib/config.yaml`. Always check the startup log to confirm the pipeline has the processors you declared, or pass `--config` explicitly.
+During my test I mounted the file at `/etc/otelcol/config.yaml`. The Collector ran and accepted data, but tail sampling "did nothing": every trace was exported. It was actually running the image's bundled default config (Jaeger and Zipkin receivers, no sampling), because the contrib image reads `/etc/otelcol-contrib/config.yaml`. Always check the startup log to confirm the pipeline has the processors you declared, or pass `--config` explicitly.
 :::
+::::
 
 :::tradeoff[Head sampling vs tail sampling]{level=senior}
-- **Head** (`parentbased_traceidratio` in the SDK): almost free, and the decision travels with the sampled flag, so traces are always complete. But it's blind to outcomes: at 10%, 90% of failing traces are lost, and rare errors may never be recorded.
-- **Tail** (the `tail_sampling` processor in the Collector): keeps errors, slow requests and important endpoints. The cost: every span still has to be sent to the Collector (network and CPU in the service), the Collector needs memory for `num_traces` × spans per trace during `decision_wait`, and you need two Collector tiers with a `loadbalancing` exporter routing by trace id so all spans of a trace land on one instance.
-- They're often combined: generous head sampling (say 50%) to protect the pipeline, then tail sampling in the Collector to pick what matters. Below a few hundred requests per second, keeping 100% with short retention is cheaper than operating tail sampling.
+- **Head** (`parentbased_traceidratio` in the SDK): almost free, and traces are always complete. But it's blind to outcomes: at 10%, 90% of failing traces are lost, and rare errors may never be recorded.
+- **Tail** (the `tail_sampling` processor in the Collector): keeps errors, slow requests and important endpoints. The cost: every span still goes to the Collector (network and CPU in the service), the Collector needs memory for `num_traces` × spans per trace during `decision_wait`, and you need two Collector tiers with a `loadbalancing` exporter routing by trace id.
+- They're often combined: generous head sampling (say 50%) to protect the pipeline, then tail sampling to pick what matters. Below a few hundred requests per second, keeping 100% with short retention is cheaper than operating tail sampling.
 :::
 
 :::pitfall[Per-service sampling ratios leave holes in traces]{level=senior}
-If service A uses `traceidratio` at 10% and service B uses `traceidratio` at 50% without `parentbased`, each decides independently: a trace A keeps may be dropped by B and vice versa, so the UI shows a parent without its children, or orphan spans. Use `parentbased_*` everywhere so the root's decision (carried in the sampled flag of `traceparent`) is respected all the way down, and set the ratio only at the entry point (the gateway or the first service).
+Service A uses `traceidratio` at 10%, service B at 50%, without `parentbased`: each decides independently. A trace A keeps may be dropped by B and vice versa, so the UI shows a parent without its children, or orphan spans. Use `parentbased_*` everywhere so the root's decision (in the sampled flag of `traceparent`) is respected all the way down, and set the ratio only at the entry point (the gateway or the first service).
 :::
 
 ## 6. Linking logs to traces
 
-A trace tells you which span is slow; the details live in the logs. The Java agent puts `trace_id`, `span_id` and `trace_flags` into the Logback and Log4j MDC, so you only need to print them:
+**Key idea:** the Java agent puts `trace_id`, `span_id` and `trace_flags` into the Logback/Log4j MDC; print them and you can go from a span to exactly its log lines.
+
+The MDC (Mapped Diagnostic Context) is a per-thread bag of key-value pairs that the logger adds to each line.
 
 ```xml
 <!-- logback-spring.xml -->
 <pattern>%d{ISO8601} %-5level [%X{trace_id},%X{span_id}] %logger{36} - %msg%n</pattern>
 ```
 
-Better still, log JSON (Spring Boot 3.4 has built-in structured logging: `logging.structured.format.console=ecs` or `logstash`) and ship it over OTLP or a log agent, so from a span in the UI you can jump to exactly its log lines.
-
-Two more places where the trace id earns its keep:
+Better still, log JSON (Spring Boot 3.4 has built-in structured logging: `logging.structured.format.console=ecs` or `logstash`) and ship it over OTLP or a log agent, so a span in the UI links straight to its logs. Two more places where the trace id earns its keep:
 
 - **Error responses**: return the `traceId` in the error body (ProblemDetail) so users or the support team can send it back and engineers can open the trace directly. See [Error handling in Spring Boot](/en/posts/xu-ly-loi-spring-boot).
 - **Exemplars**: histogram metrics (latency, say) carry the trace ids of a few samples; click the spike on the p99 chart and you land on a real trace.
 
 :::til[Spans are exported in batches, and dropped when the queue is full]{level=senior}
-The SDK doesn't send each span as it ends; it hands it to the `BatchSpanProcessor`: a queue of 2,048 spans by default, exported in batches of 512 or every 5 seconds. When the Collector is slow or down, the queue fills and new spans are **silently dropped** so the application isn't slowed down. Watch the SDK's dropped-span metric, and let the SDK flush on shutdown (the agent does it with a shutdown hook; with a hand-configured SDK, call `close()`), or the last spans, often the very spans of the request that was failing during shutdown, are lost.
+The SDK doesn't send each span as it ends; it hands it to the `BatchSpanProcessor`: a queue of 2,048 spans by default, exported in batches of 512 or every 5 seconds. When the Collector is slow or down, the queue fills and new spans are **silently dropped** so the application isn't slowed down. Watch the SDK's dropped-span metric. Let the SDK flush on shutdown (the agent does it with a shutdown hook; with a hand-configured SDK, call `close()`), or the last spans, often those of the request that was failing during shutdown, are lost.
 :::
 
 ## 7. Running it in production
 
-- **Clock skew**: spans from two machines use two clocks. A few milliseconds of skew makes a child span look like it started before its parent. Run NTP/chrony; when reading a waterfall, trust each span's duration more than the relative position of spans from different machines.
+**Key idea:** four things to handle in production: clock skew, sensitive data, CPU/heap cost in the service, and retention.
+
+- **Clock skew**: spans from two machines use two clocks, and a few milliseconds of skew makes a child span look like it started before its parent. Run NTP/chrony; when reading a waterfall, trust each span's duration more than the relative position of spans from different machines.
 - **Sensitive data**: instrumentation can record SQL (parameters are sanitised by default), URLs with tokens in the query string, headers. Filter in the Collector with the `attributes`/`redaction` processors before data leaves your infrastructure.
 - **Cost in the service**: the agent adds a few percent of CPU and some tens of MB of heap; measure before and after. Disable instrumentations you don't need (`OTEL_INSTRUMENTATION_<NAME>_ENABLED=false`) if a library produces lots of tiny spans.
 - **Retention**: traces are valuable for days to a few weeks; set a TTL on the ClickHouse tables instead of keeping them forever.
@@ -386,66 +414,118 @@ The SDK doesn't send each span as it ends; it hands it to the `BatchSpanProcesso
 
 Task: the gateway receives `traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01` and calls booking-service. (a) What are the trace id and the caller's span id, and is it sampled? (b) What header does the gateway send to booking-service? (c) What if the incoming header is `00-4bf92f3577b34da6a3ce929d0e0e4736-0000000000000000-01`?
 
-Solution: (a) Trace id `4bf92f3577b34da6a3ce929d0e0e4736`, parent span id `00f067aa0ba902b7`, flags `01`, so it's sampled. (b) The gateway creates its own span with a new span id, say `53995c3f42cd8ad8`, and sends `00-4bf92f3577b34da6a3ce929d0e0e4736-53995c3f42cd8ad8-01`: same trace id, and the parent-id is **the gateway's** span id, not `00f067aa0ba902b7`. (c) An all-zero parent-id is invalid, so the gateway ignores the header and starts a new trace with a new trace id; if you see this often, some client or proxy upstream is generating broken headers.
+::::deep[Solution to Exercise 1]
+(a) Trace id `4bf92f3577b34da6a3ce929d0e0e4736`, parent span id `00f067aa0ba902b7`, flags `01`, so it's sampled.
+
+(b) The gateway creates its own span with a new span id, say `53995c3f42cd8ad8`, and sends `00-4bf92f3577b34da6a3ce929d0e0e4736-53995c3f42cd8ad8-01`: same trace id, and the parent-id is **the gateway's** span id, not `00f067aa0ba902b7`.
+
+(c) An all-zero parent-id is invalid: the gateway ignores the header and starts a new trace with a new trace id. If you see this often, some client or proxy upstream is generating broken headers.
+::::
 
 ### Exercise 2: A sampling policy for a booking system
 
 Task: the system peaks at 3,000 requests per second, the budget is about 300 GB of traces per day, traces average 15 spans at 1 KB each. Requirements: never lose a failing trace, be able to see slow requests, keep payment flows complete. Design the sampling.
 
-Solution: keeping everything takes 3,000 × 15 × 1 KB = 45 MB/s, about 3.9 TB/day at peak, more than ten times the budget. Use tail sampling in the Collector as in section 5: keep 100% of traces with errors, 100% over 2 seconds, 100% touching `payment-service`, and 5% of the rest. If errors and slow requests make up about 2% and payments about 3%, you keep roughly 5% + 0.95 × 5% ≈ 10%, about 380 GB/day if the whole day ran at peak; the daily average is lower, so it fits. Deployment: tier 1 is a Collector agent (sidecar or DaemonSet) with a `loadbalancing` exporter keyed on `traceID`, tier 2 is a pool of Collectors running `tail_sampling`. The SDK stays at `parentbased_always_on` so every span reaches the Collector. Watch the `otelcol_processor_tail_sampling_*` metrics and Collector memory; if it gets overloaded, add 50% head sampling at the gateway.
+::::deep[Solution to Exercise 2]
+Keeping everything takes 3,000 × 15 × 1 KB = 45 MB/s, about 3.9 TB/day at peak, more than ten times the budget.
+
+Use tail sampling in the Collector as in section 5: keep 100% of traces with errors, 100% over 2 seconds, 100% touching `payment-service`, and 5% of the rest. If errors and slow requests make up about 2% and payments about 3%, you keep roughly 5% + 0.95 × 5% ≈ 10%, about 380 GB/day if the whole day ran at peak. The daily average is lower, so it fits.
+
+Deployment:
+
+- Tier 1: a Collector agent (sidecar or DaemonSet) with a `loadbalancing` exporter keyed on `traceID`. Tier 2: a pool of Collectors running `tail_sampling`.
+- The SDK stays at `parentbased_always_on` so every span reaches the Collector.
+- Watch the `otelcol_processor_tail_sampling_*` metrics and Collector memory; if it gets overloaded, add 50% head sampling at the gateway.
+::::
 
 ### Exercise 3: The trace breaks at Kafka
 
 Task: in SigNoz, the `POST /bookings` trace stops at the `send booking-created` span; notification-service's processing of the message shows up as a separate trace. List the possible causes and how to check each.
 
-Solution: (1) notification-service doesn't run the agent, or Kafka instrumentation is disabled: check the agent's startup log. (2) The message has no `traceparent` header: look with `kafka-console-consumer --property print.headers=true`. A common cause is that the producer sits behind custom code (an outbox relay reading from the DB and sending, for example), so the original request's context is gone; fix it by storing `traceparent` in the outbox row and setting it on the header when sending. (3) The consumer processes batches: one span handles messages from many traces, so the instrumentation uses span links instead of a parent-child relation; in the UI you follow the link to reach the original trace.
+::::deep[Solution to Exercise 3]
+1. notification-service doesn't run the agent, or Kafka instrumentation is disabled: check the agent's startup log.
+2. The message has no `traceparent` header: look with `kafka-console-consumer --property print.headers=true`. A common cause: the producer sits behind custom code (an outbox relay reading from the DB and sending, for example), so the original request's context is gone. Fix it by storing `traceparent` in the outbox row and setting it on the header when sending.
+3. The consumer processes batches: one span handles messages from many traces, so the instrumentation uses span links instead of a parent-child relation. In the UI you follow the link to reach the original trace.
+::::
+
+## Remember
+
+- Can you write out the four fields of `traceparent`, and explain why the `<trace>-<span>` shorthand breaks traces?
+- Can you name the three places context usually gets lost (thread pools, brokers, outbox/jobs) and how to carry it?
+- Can you compare head and tail sampling: where each decides, what it costs, why you route by trace id?
+- Can you explain why span names must be route templates and why baggage must never hold personal data?
+- Do you know the path from a bug report to the cause: `traceId` in the response → trace → logs via the MDC?
 
 ## Interview questions
 
 ### Junior
 
 :::interview[What's the difference between a trace and a span?]{level=junior}
-A trace is a request's whole journey through the system, with one trace id. A span is one piece of work in that trace (an HTTP call, a query, a message send) with a start, an end, attributes and a parent span. Spans sharing a trace id form a tree that shows where the time went.
+**A trace is a request's whole journey (one trace id); a span is one piece of work inside it.**
+
+A span (an HTTP call, a query, a message send) has a start, an end, attributes and a parent span. Spans sharing a trace id form a tree that shows where the time went.
 :::
 
 :::interview[What are logs, metrics and traces each for?]{level=junior}
-Metrics show whether the system is healthy and how it's trending (p99, error rate), and they're cheap to keep for a long time. Traces show where one particular request went and where it was slow. Logs give the details at one point. You typically go from a metric alert to a trace to narrow things down, then to the logs of that span; the trace id ties the three together.
+**Metrics say whether the system is healthy, traces show where one request was slow, logs give the details at one point.**
+
+Metrics (p99, error rate) are cheap to keep for a long time. You typically go from a metric alert to a trace to narrow things down, then to the logs of that span; the trace id ties the three together.
 :::
 
 ### Mid
 
 :::interview[How is context passed between services?]{level=mid}
-Through headers defined by W3C Trace Context: `traceparent` in the form `version-traceid-parentid-flags`, e.g. `00-<32 hex>-<16 hex>-01`, plus `tracestate` for vendor data. The caller puts its own span id in parent-id, and the receiver creates a child span with the same trace id. With message brokers, the context goes in the message headers. Within a process it lives in a ThreadLocal, so it has to be carried along when work moves to another thread.
+**Through W3C Trace Context headers: `traceparent` in the form `version-traceid-parentid-flags`, plus `tracestate` for vendor data.**
+
+For example `00-<32 hex>-<16 hex>-01`. The caller puts its own span id in parent-id, and the receiver creates a child span with the same trace id. With message brokers, the context goes in the message headers. Within a process it lives in a ThreadLocal, so it has to be carried along when work moves to another thread.
 :::
 
 :::interview[What does the OpenTelemetry Java agent do?]{level=mid}
-It's a javaagent that injects bytecode at class-load time to create spans for common libraries (Spring MVC, JDBC, Kafka, HTTP clients), propagates context through headers and executors, puts the trace id into the logging MDC, and exports traces, metrics and logs over OTLP. No code changes; it's configured with `OTEL_*` environment variables. The price is slower startup and no native-image support.
+**It injects bytecode at class-load time to create spans for common libraries automatically, with no code changes.**
+
+It covers Spring MVC, JDBC, Kafka and HTTP clients; propagates context through headers and executors, puts the trace id into the logging MDC, and exports traces, metrics and logs over OTLP. It's configured with `OTEL_*` environment variables. The price is slower startup and no native-image support.
 :::
 
 :::interview[Why run an OTel Collector instead of exporting straight to the backend?]{level=mid}
-Services only have to push data quickly to a nearby Collector; the Collector handles batching, retries, memory limits, scrubbing sensitive data, tail sampling and sending to one or several backends. Switching backends doesn't require redeploying services. For small systems or development, exporting directly is fine.
+**So services only have to push data quickly, while batching, retries, filtering, sampling and routing happen in the Collector.**
+
+The Collector also enforces memory limits, scrubs sensitive data, runs tail sampling and sends to one or several backends. Switching backends doesn't require redeploying services. For small systems or development, exporting directly is fine.
 :::
 
 :::interview[A child span starts before its parent in the waterfall. Why?]{level=mid}
-The two spans were recorded on two machines with two clocks, and the clocks are skewed. Each span's duration is still right because it's measured on one machine, but their relative positions are off by the skew. Run NTP/chrony everywhere and don't draw conclusions from a few milliseconds of offset between services.
+**The two machines' clocks are skewed.**
+
+Each span's duration is still right because it's measured on one machine, but their relative positions are off by the skew. Run NTP/chrony everywhere and don't draw conclusions from a few milliseconds of offset between services.
 :::
 
 ### Senior
 
 :::interview[How do head and tail sampling differ, and which do you pick?]{level=senior}
-Head sampling decides at the start of the trace based on the trace id; it's cheap, the decision travels with the sampled flag so traces stay complete, but it can't know whether the request will fail or be slow. Tail sampling decides in the Collector after seeing the trace; it keeps errors and slow requests, but every span must be sent to the Collector, the Collector is stateful, needs memory, and requires routing by trace id so all spans of a trace reach the same instance. At low volume I keep 100% with short retention; at high volume I use tail sampling to keep errors, slow and critical flows and a small share of the rest, with head sampling in front for protection if needed.
+**Head decides at the start of the trace from the trace id, cheap but blind to errors; tail decides in the Collector after seeing the trace, keeps errors but is costly and stateful.**
+
+- Head: the decision travels with the sampled flag so traces stay complete, but it can't know whether the request will fail or be slow.
+- Tail: every span must reach the Collector, the Collector needs memory, and you must route by trace id so all spans of a trace reach the same instance.
+- Low volume: keep 100% with short retention. High volume: tail sampling keeps errors, slow and critical flows and a small share of the rest, with head sampling in front for protection if needed.
 :::
 
 :::interview[How do you keep a trace intact across Kafka and an outbox?]{level=senior}
-The producer puts `traceparent` in the message headers (the agent does this for the Kafka client), and the consumer reads it and creates a child span or a span link. With an outbox, the original request only writes to the DB and a relay sends the message later on another thread without the context, so you store `traceparent` in the outbox row and the relay sets it back on the header. Batch consumers use span links because one span can't have several parents.
+**Carry `traceparent` in the message headers; with an outbox, store it in the outbox row so the relay can set it back.**
+
+The producer puts `traceparent` in the headers (the agent does this for the Kafka client), and the consumer reads it and creates a child span or a span link. With an outbox, the original request only writes to the DB and a relay sends the message later on another thread without the context, so the relay must take `traceparent` from the row. Batch consumers use span links because one span can't have several parents.
 :::
 
 :::interview[Where does tracing cost you performance or money, and how do you control it?]{level=senior}
-In the service: CPU and heap for instrumentation, agent startup time, the export queue. In the network and storage: spans times requests. Controls: measure before and after enabling, disable instrumentations that produce tiny spans, sample, use templated span names to avoid cardinality explosions, set TTLs in storage, and monitor dropped spans. Export is asynchronous and batched, so a dead Collector doesn't slow requests down; the trade-off is that spans get lost.
+**CPU, heap and startup time in the service, plus network and storage per span; control it with measurement, sampling, low cardinality and TTLs.**
+
+- In the service: CPU and heap for instrumentation, agent startup time, the export queue. In the network and storage: spans times requests.
+- Controls: measure before and after enabling, disable instrumentations that produce tiny spans, sample, use templated span names, set TTLs in storage, and monitor dropped spans.
+- Export is asynchronous and batched, so a dead Collector doesn't slow requests down; the trade-off is that spans get lost.
 :::
 
 :::interview[A user reports a failed request. How do you get from the report to the cause?]{level=senior}
-The error response includes a `traceId` (ProblemDetail), and the user or support sends it to us. I open the trace and look for the span with Error status and the spans taking the time, then open that span's logs via the `trace_id` in the MDC. If the trace wasn't kept because of sampling, that's why the tail-sampling policy must always keep failing traces; and even without a trace, the trace id still filters logs across every service, because logs carry it whether or not the span was sampled.
+**Take the `traceId` from the error response, open the trace to find the Error span, then read that span's logs via the `trace_id` in the MDC.**
+
+The error response includes a `traceId` (ProblemDetail), and the user or support sends it to us. In the trace, I look for the span with Error status and the spans taking the time. That's why the tail-sampling policy must always keep failing traces. Even without a trace, the trace id still filters logs across every service, because logs carry it whether or not the span was sampled.
 :::
 
 ## Useful phrases for interviews

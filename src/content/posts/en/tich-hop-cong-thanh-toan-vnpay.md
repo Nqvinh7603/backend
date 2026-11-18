@@ -11,15 +11,26 @@ tags: [payment-gateway, vnpay, payment-ipn, hmac-signature, state-machine]
 
 > **Payment gateway integration** series: **1. Redirect, signatures and IPN** · [2. Late IPNs, reconciliation and failure modes](/en/posts/thanh-toan-ipn-muon-va-doi-soat)
 
-Most payment bugs aren't in the call to the gateway's API but in what happens **around** it: the user closes the browser halfway through, the gateway calls back three times, the callback arrives after the system has released the seat to someone else, or the amount is off by a factor of 100 because someone forgot the unit. This post walks through one complete integration with a redirect-style gateway (VNPay is the familiar example in Vietnam; MoMo, ZaloPay, OnePay and Stripe Checkout follow the same pattern), following the course's flow diagram with steps numbered 1 to 9.2.3, and then fills in what the slides leave blank. Part 1 covers the "integration": the data model, URL signing, the IPN, the return URL and security. [Part 2](/en/posts/thanh-toan-ipn-muon-va-doi-soat) covers "operations": IPNs that arrive after inventory was released, reconciliation, sandbox testing and a failure-mode table.
+Most payment bugs aren't in the call to the gateway's API but in what happens **around** it: the customer closes the tab halfway, the gateway calls back three times, the amount is off by 100× because someone forgot the unit. This post walks the full VNPay-style redirect flow (MoMo, ZaloPay, OnePay and Stripe Checkout share the pattern) along the course diagram, steps 1 to 9.2.3: the data model, URL signing, the IPN, the return URL and security. [Part 2](/en/posts/thanh-toan-ipn-muon-va-doi-soat) covers operations: IPNs that arrive after inventory was released, reconciliation, sandbox testing and a failure-mode table.
 
-[Idempotency part 2](/en/posts/idempotency-kafka-va-ipn-thanh-toan) already has a minimal IPN handler and explains why IPNs must be idempotent. This is the full picture of the integration. The business example is the airline booking from the [airline booking database series](/en/posts/thiet-ke-database-dat-ve-may-bay), but everything applies unchanged to orders or hotel bookings. Choosing which gateway (the evaluation order of security, reliability, performance and complexity; criteria and fees; the current PCI DSS version) and the general techniques for calling third parties (timeouts, retries, circuit breakers, webhooks) are in the [Third-party integration](/en/posts/tich-hop-api-ben-thu-ba) series; the basics of HMAC signatures are in the [encoding, hashing and signatures post](/en/posts/ma-hoa-hash-va-chu-ky-so).
+Read first: [Idempotency part 2](/en/posts/idempotency-kafka-va-ipn-thanh-toan) (a minimal IPN handler) and the [encoding, hashing and signatures post](/en/posts/ma-hoa-hash-va-chu-ky-so) (HMAC basics). The example is the booking from the [airline booking database series](/en/posts/thiet-ke-database-dat-ve-may-bay), and it applies unchanged to orders. Choosing a gateway (the order of security, reliability, performance, complexity; criteria, fees, the current PCI DSS) and timeouts, retries, circuit breakers and webhooks are in the [Third-party integration](/en/posts/tich-hop-api-ben-thu-ba) series.
 
-The `vnp_*` parameters below follow VNPay's integration docs, version 2.1.0. Gateway specs change; always check against the current documentation the gateway gives you when you register as a merchant. The URL-signing code was run with JDK 21; the SQL was run on PostgreSQL 16.
+:::summary
+- The **IPN** (the gateway calling our server directly, signed) is the source of truth; the **return URL** (the browser coming back) is display only.
+- Each **payment attempt** is its own `payment` row with its own `txn_ref`; a partial unique index keeps at most one `PENDING` attempt per booking.
+- Signing: sort parameters by name, join `name=encoded_value` with `&`, HMAC-SHA512 with the hash secret. The backend computes the amount; `vnp_Amount` = VND × 100.
+- IPN handler: store raw → signature → order → amount → status → update; reply `00` once recorded (failures too), `99` to make the gateway resend.
+- `UPDATE ... WHERE status IN (...)` makes the handler idempotent; slow work (ticketing, email) goes through an outbox.
+- #1 trap: "invalid checksum" usually means **a different string was signed** (space as `+` vs `%20`), not a wrong key.
+
+**Picture it:** the return URL is the customer saying "I paid"; the IPN is a stamped bank statement. Only book what the statement says.
+:::
+
+The `vnp_*` parameters follow VNPay's integration docs, version 2.1.0. Specs change; always check the current docs the gateway gives you when you register as a merchant. The signing code was run with JDK 21, the SQL on PostgreSQL 16.
 
 ## 1. The parties and the flow from 1 to 9.2.3
 
-Seven parties take part: the customer, our frontend (the browser), our backend, the database, the gateway's payment page (PGW FE), the gateway's backend (PGW BE) and the bank.
+**Key idea:** seven parties take part, but the backend trusts only two things: the amount it computed itself (steps 2–4) and the signed IPN (step 9.1). Anything that goes through the browser can be edited or may never arrive.
 
 ```mermaid
 sequenceDiagram
@@ -52,17 +63,23 @@ sequenceDiagram
 | 2–4 | The backend computes the amount, creates records, signs the URL | The amount is computed by the backend, never taken from the client |
 | 5–8 | The customer and the gateway, outside our control | The customer can drop out anywhere |
 | 9.1 | The gateway calls our backend directly (IPN) | **The source of truth**: signed, and resent by the gateway if it doesn't get a valid reply |
-| 9.2 | The browser returns to the return URL | Display only; URL parameters can be edited, and it may never arrive |
+| 9.2 | The browser returns to the return URL | Display only; parameters can be edited, and it may never arrive |
 
-Paths 9.1 and 9.2 run in parallel with **no ordering**. The return URL can arrive a few seconds before the IPN, so at step 9.2.3 the frontend must ask the backend and accept a "processing" state (show a spinner, poll a few times), rather than inferring success or failure from URL parameters.
+Paths 9.1 and 9.2 run in parallel with **no ordering**. The return URL can arrive a few seconds before the IPN. So at step 9.2.3 the frontend asks the backend and accepts a "processing" state, instead of inferring the result from URL parameters.
 
 :::pitfall[Updating payment status from the return URL's parameters]{level=mid}
-The return URL goes through the browser: the user can edit `vnp_ResponseCode=00` in the address bar, and if they close the tab after paying, that request never arrives. A system that settles status from the return URL both invites fraud (even with signature checks, an attacker can replay another order's successful URL unless you check the order id and amount) and misses orders that were actually paid. Use the return URL only to bring the user back to a result page and trigger the frontend to ask the backend; status is updated by the server-to-server IPN and the transaction-query job.
+The return URL goes through the browser: the user can edit `vnp_ResponseCode=00` in the address bar, and if they close the tab after paying, the request never arrives. Settling status from the return URL both invites fraud and misses paid orders. Even with signature checks, an attacker can replay another order's successful URL unless you check the order id and amount.
+
+The return URL only brings the user to a result page and triggers the frontend to ask the backend. Status is updated by the IPN and the transaction-query job.
 :::
 
 ### The money flow is not the information flow
 
-The diagram above is the **information** flow. Money takes a different, slower route: on day T it moves from the customer's account into the gateway's merchant account at the customer's bank, and the gateway reports the result to the backend (the IPN); on day T+1 the gateway transfers the money (minus fees) from its settlement account to the merchant's bank account. The gateway reconciles with both banks along the way.
+**Key idea:** "paid" (a successful IPN, day T) and "money received" (settlement, T+1) are two different events. Revenue reports and the ledger must keep them apart.
+
+- **Day T**: money moves from the customer's account into the gateway's account at the customer's bank; the gateway reports the result to the backend (the IPN).
+- **Day T+1**: the gateway settles (settlement: the actual transfer, minus fees) into the merchant's bank account.
+- The gateway reconciles with both banks along the way ([part 2](/en/posts/thanh-toan-ipn-muon-va-doi-soat)).
 
 ```mermaid
 flowchart LR
@@ -72,11 +89,11 @@ flowchart LR
     P -->|"Day T+1: settlement minus fees"| A[Merchant bank account]
 ```
 
-What this means for the backend: "paid" (a successful IPN) and "money received" (settlement) are two different events at least a day apart; revenue reports and the ledger must tell them apart, as in [part 2](/en/posts/thanh-toan-ipn-muon-va-doi-soat).
-
 ## 2. The data model: booking and payment attempt
 
-A common mistake is attaching payment details straight to the booking (a `payment_status` column, a `txn_ref` column). A booking can have **several payment attempts**: the card is declined and the customer tries a wallet, the URL expires and they click pay again. Each attempt is its own row with its own reference:
+**Key idea:** don't bolt a `payment_status` column onto the booking. A booking has several **payment attempts**, and each attempt is its own `payment` row with its own reference.
+
+For example: the card is declined and the customer tries a wallet, or the URL expires and they click pay again. The `gateway_callback` table stores every callback verbatim for debugging and reconciliation.
 
 ```sql
 CREATE TABLE payment (
@@ -114,7 +131,7 @@ CREATE TABLE gateway_callback (
 );
 ```
 
-Two state machines run side by side. The booking:
+Two state machines (a list of states and the allowed transitions) run side by side. The booking:
 
 ```mermaid
 stateDiagram-v2
@@ -139,37 +156,29 @@ stateDiagram-v2
     REFUND_PENDING --> REFUNDED: gateway confirms refund
 ```
 
-Note the `EXPIRED → SUCCEEDED` edge: if real money was taken, the system must record it, even though it had already given up on the attempt. That's the source of the late-IPN case study in [part 2](/en/posts/thanh-toan-ipn-muon-va-doi-soat).
+Note the `EXPIRED → SUCCEEDED` edge: if real money was taken, it must be recorded, even though we had given up on the attempt. That's the source of the late-IPN case study in [part 2](/en/posts/thanh-toan-ipn-muon-va-doi-soat).
 
 :::tradeoff[One txn_ref per booking or one txn_ref per attempt]{level=senior}
-- **Using the booking code as `vnp_TxnRef`**: simple, easy to look up on the gateway. But a VNPay-style gateway won't accept a reference that has already been used (the docs require it to be unique, at least within the day), so a customer whose first attempt failed can't retry; and you can't tell an old attempt's callback from a new one's.
-- **One `txn_ref` per attempt** (`PAY-<booking>-<n>`): retries are free, every callback matches exactly one `payment` row, and the attempt history is clear. You must handle two attempts both succeeding (the customer opened two tabs): the second one becomes `REFUND_PENDING`.
-- To make two open attempts less likely, a partial unique index allows **at most one `PENDING` payment** per booking: clicking "pay" again while the old URL is still valid returns that same URL instead of creating a new attempt.
+- **Booking code as `vnp_TxnRef`**: simple, easy to look up on the gateway. But a VNPay-style gateway won't accept a used reference again (the docs require uniqueness, at least within the day): a failed first attempt can't be retried, and you can't tell an old attempt's callback from a new one's.
+- **One `txn_ref` per attempt** (`PAY-<booking>-<n>`): free retries, every callback matches exactly one `payment` row, clear history. You must handle two attempts both succeeding (two open tabs): the second becomes `REFUND_PENDING`.
+- A partial unique index (unique only over rows matching its `WHERE`) allows **at most one `PENDING` payment** per booking: clicking "pay" again while the old URL is valid returns that same URL.
 :::
+
+Splitting the tables also splits the code: Payment is its own bounded context (a business area with its own model), and Booking only talks to it through a port. A package skeleton for the Booking / Flight / Payment split is in [DDD and package structure](/en/posts/ddd-va-cau-truc-package).
 
 ## 3. Step 4: building the signed payment URL
 
-The backend gives the frontend a URL pointing at the gateway page, carrying the order details and an **HMAC-SHA512 signature** computed with a secret (the hash secret) that only we and the gateway know. The gateway recomputes the signature; anyone who edits the amount in the URL breaks it.
+**Key idea:** the backend hands the frontend a URL to the gateway page, carrying an **HMAC-SHA512 signature** computed with a hash secret only we and the gateway know. The gateway recomputes it, so anyone who edits the amount breaks the signature.
 
-| Parameter | Meaning | Note |
-| --- | --- | --- |
-| `vnp_Version`, `vnp_Command` | `2.1.0`, `pay` | |
-| `vnp_TmnCode` | Merchant code | Issued at registration |
-| `vnp_Amount` | Amount **times 100** | 6,820,000 VND is sent as `682000000` |
-| `vnp_CurrCode` | `VND` | |
-| `vnp_TxnRef` | Reference of this attempt | Must not repeat |
-| `vnp_OrderInfo` | Order description | No diacritics, avoid special characters |
-| `vnp_ReturnUrl` | Where the browser comes back | From server config, never from the client |
-| `vnp_IpAddr` | Customer's IP | The real IP behind the reverse proxy |
-| `vnp_CreateDate`, `vnp_ExpireDate` | `yyyyMMddHHmmss` in Vietnam time (GMT+7) | The URL's validity window |
-| `vnp_SecureHash` | Signature | Computed over all the other parameters |
+An HMAC is an authentication code computed from the content and a secret key: without the key you can't produce a valid one. How to sign:
 
-How to sign: sort the parameters by name, join `name=url_encoded_value` pairs with `&`, compute HMAC-SHA512 with the hash secret, output hex.
+1. Sort the parameters by name (except `vnp_SecureHash`), drop empty ones.
+2. Join `name=url_encoded_value` pairs with `&`.
+3. Compute HMAC-SHA512 with the hash secret, output hex.
+
+Three parameters people get wrong: `vnp_Amount` is the amount **times 100**; `vnp_TxnRef` must not repeat; `vnp_CreateDate`/`vnp_ExpireDate` are `yyyyMMddHHmmss` in Vietnam time (GMT+7).
 
 ```java
-static final DateTimeFormatter VNP_TIME =
-        DateTimeFormatter.ofPattern("yyyyMMddHHmmss").withZone(ZoneId.of("Asia/Ho_Chi_Minh"));
-
 final class Signer {
     private final byte[] secret;
     Signer(String secret) { this.secret = secret.getBytes(StandardCharsets.UTF_8); }
@@ -200,6 +209,25 @@ final class Signer {
         return MessageDigest.isEqual(expected, given.toLowerCase(Locale.ROOT).getBytes(StandardCharsets.US_ASCII));
     }
 }
+```
+
+::::deep[The vnp_* parameter table, buildPayUrl and test results]
+| Parameter | Meaning | Note |
+| --- | --- | --- |
+| `vnp_Version`, `vnp_Command` | `2.1.0`, `pay` | |
+| `vnp_TmnCode` | Merchant code | Issued at registration |
+| `vnp_Amount` | Amount **times 100** | 6,820,000 VND is sent as `682000000` |
+| `vnp_CurrCode` | `VND` | |
+| `vnp_TxnRef` | Reference of this attempt | Must not repeat |
+| `vnp_OrderInfo` | Order description | No diacritics, avoid special characters |
+| `vnp_ReturnUrl` | Where the browser comes back | From server config, never from the client |
+| `vnp_IpAddr` | Customer's IP | The real IP behind the reverse proxy |
+| `vnp_CreateDate`, `vnp_ExpireDate` | `yyyyMMddHHmmss` in Vietnam time (GMT+7) | The URL's validity window |
+| `vnp_SecureHash` | Signature | Computed over all the other parameters |
+
+```java
+static final DateTimeFormatter VNP_TIME =
+        DateTimeFormatter.ofPattern("yyyyMMddHHmmss").withZone(ZoneId.of("Asia/Ho_Chi_Minh"));
 
 String buildPayUrl(Payment p, String clientIp, Instant now) {
     SortedMap<String, String> q = new TreeMap<>();
@@ -224,26 +252,37 @@ String buildPayUrl(Payment p, String clientIp, Instant now) {
 }
 ```
 
-The full version was run with JDK 21 (with a fake secret): the URL contains `vnp_Amount=682000000` and `vnp_CreateDate=20261118100000` for 03:00 UTC; `verify` returns `true` for the original parameters, `false` after changing `vnp_Amount` to `100`, and still `true` when the signature is upper-cased; `Math.multiplyExact` throws `ArithmeticException` on overflow.
+The full version run with JDK 21 (fake secret):
+
+- The URL contains `vnp_Amount=682000000` and `vnp_CreateDate=20261118100000` for 03:00 UTC.
+- `verify` returns `true` for the original parameters, `false` after changing `vnp_Amount` to `100`, and still `true` when the signature is upper-cased.
+- `Math.multiplyExact` throws `ArithmeticException` on overflow.
+::::
 
 :::pitfall[The signature fails because URL-encoding at signing time differs from the gateway's]{level=senior}
-The number one "invalid checksum" error with VNPay-style gateways isn't a wrong key but **a different string being signed**. Java's `URLEncoder.encode` turns a space into `+`, while many other libraries (JavaScript's `encodeURIComponent`, many HTTP clients) produce `%20`; tested: `Thanh toan` becomes `vnp_OrderInfo=Thanh+toan` versus `vnp_OrderInfo=Thanh%20toan`, two different byte strings and therefore two different signatures. Other sources of drift: forgetting to sort by name, signing empty parameters, signing the decoded string while the gateway signs the encoded one, or letting the framework decode IPN parameters and re-signing them a different way. Write a fixed test with a parameter set and expected signature taken from the docs or from a real sandbox transaction, so any change to the signing code is caught.
+The number one "invalid checksum" error isn't a wrong key but **a different string being signed**. Java's `URLEncoder.encode` turns a space into `+`; JavaScript's `encodeURIComponent` and many HTTP clients produce `%20`. Tested: `Thanh toan` becomes `vnp_OrderInfo=Thanh+toan` versus `vnp_OrderInfo=Thanh%20toan`, two byte strings and so two signatures.
+
+Other sources of drift: not sorting by name, signing empty parameters, signing the decoded string while the gateway signs the encoded one, letting the framework decode IPN parameters and re-signing them differently. Write a fixed test with a parameter set and expected signature (from the docs or a real sandbox transaction) so any change to the signing code is caught.
 :::
 
 :::pitfall[Forgetting the ×100 or comparing amounts in the wrong unit]{level=mid}
-A VNPay-style gateway takes and returns `vnp_Amount` as the amount times 100 (6,820,000 VND is `682000000`). Forget to multiply and the customer is charged 68,200 VND for a 6.8 million ticket while the gateway happily reports success; multiply twice and they're asked for 682 million. On the IPN side, comparing `vnp_Amount` with `payment.amount` without dividing by 100 rejects every transaction as "invalid amount". Put the unit conversion in **exactly one place** (a `GatewayAmount` type or a `toGateway`/`fromGateway` pair), use `long` and `Math.multiplyExact`, and test with real amounts from the product.
+A VNPay-style gateway takes and returns `vnp_Amount` as the amount times 100 (6,820,000 VND is `682000000`). Forget to multiply and the customer pays 68,200 VND for a 6.8 million ticket while the gateway reports success; multiply twice and they're asked for 682 million. On the IPN side, forgetting to divide by 100 before comparing with `payment.amount` rejects every transaction as "invalid amount".
+
+Convert units in **exactly one place** (a `GatewayAmount` type or a `toGateway`/`fromGateway` pair), use `long` and `Math.multiplyExact`, and test with real product amounts.
 :::
 
-A few more rules for this step:
+More rules for this step:
 
-- **The amount comes from the DB**, not from the frontend request. The frontend sends only the `booking_code`.
+- **The amount comes from the DB**, not the request. The frontend sends only the `booking_code`.
 - **The hash secret** lives in a secret manager (Vault, AWS Secrets Manager), not in `application.yml` or the repo, with a rotation procedure.
-- **`vnp_ExpireDate` is shorter than the seat hold**: the URL expires after 15 minutes and seats are held for 20, so a customer who pays at minute 14 still has a seat ([part 2](/en/posts/thanh-toan-ipn-muon-va-doi-soat)).
-- **The customer's IP** comes from `X-Forwarded-For` only when the request came through a reverse proxy you trust (take the address your own proxy appended, not the first element, which the client can set).
+- **`vnp_ExpireDate` is shorter than the seat hold**: the URL expires after 15 minutes and seats are held for 20, so a customer paying at minute 14 still has a seat ([part 2](/en/posts/thanh-toan-ipn-muon-va-doi-soat)).
+- **The customer's IP** comes from `X-Forwarded-For` only behind a reverse proxy you trust, taking the address your own proxy appended, not the first element the client can set.
 
 ## 4. Step 9.1: the IPN handler
 
-A VNPay-style IPN is a `GET` request from the gateway's servers to **the IPN URL registered with the gateway** (configured on the merchant side, not sent per transaction like the return URL), carrying the full result: `vnp_TxnRef`, `vnp_Amount`, `vnp_ResponseCode`, `vnp_TransactionStatus`, `vnp_TransactionNo`, `vnp_BankCode`, `vnp_PayDate`, `vnp_SecureHash`. The backend must reply with JSON `{"RspCode": "..", "Message": ".."}`; the gateway uses that code to decide whether to resend.
+**Key idea:** the IPN (Instant Payment Notification) is a signed `GET` from the gateway's servers to the registered IPN URL. The handler checks in a fixed order, changes state idempotently in one transaction, and replies with an `RspCode` that tells the gateway whether to resend.
+
+The IPN URL is configured on the merchant side, not sent per transaction like the return URL. The request carries `vnp_TxnRef`, `vnp_Amount`, `vnp_ResponseCode`, `vnp_TransactionStatus`, `vnp_TransactionNo`, `vnp_BankCode`, `vnp_PayDate`, `vnp_SecureHash`. The backend replies with JSON `{"RspCode": "..", "Message": ".."}`.
 
 | RspCode | When | What the gateway does |
 | --- | --- | --- |
@@ -254,7 +293,7 @@ A VNPay-style IPN is a `GET` request from the gateway's servers to **the IPN URL
 | `97` | Invalid signature | Logs an error |
 | `99` | Other error (DB down, exception) | Resends later |
 
-The order of checks matters: **store verbatim → signature → order → amount → status → update**.
+Order of checks: **store verbatim → signature → order → amount → status → update**.
 
 ```java
 @RestController
@@ -291,14 +330,7 @@ record IpnReply(@JsonProperty("RspCode") String rspCode, @JsonProperty("Message"
 }
 ```
 
-:::tradeoff[Storing the raw callback in its own transaction or together with processing]{level=senior}
-- **Same transaction** as the status change: simple, the callback and its outcome are always consistent. But when processing fails and rolls back (a DB deadlock, a bug), the callback row disappears too, exactly when you need it most for investigation.
-- **Separate transaction, committed first** (like `callbackLog.save` above): the callback is always there, even when processing fails or the signature is wrong; in exchange you may have callback rows with no matching state change, so `reply_code` must be updated afterwards to show what you replied.
-- **Write to centralized logs** instead of the DB: no extra write load on the DB, but hard to join with payments during reconciliation, and dependent on log retention.
-For payments, choose a separate transaction: the callback table is your evidence in disputes with the gateway or the customer.
-:::
-
-`PaymentResultService.apply` is a **shared function** for both the IPN and the transaction-query job ([part 2](/en/posts/thanh-toan-ipn-muon-va-doi-soat)). It is idempotent and runs in one transaction:
+`PaymentResultService.apply` is a **shared function** for the IPN and the transaction-query job ([part 2](/en/posts/thanh-toan-ipn-muon-va-doi-soat)). It is idempotent (calling it again gives the same result as calling it once) thanks to the status condition in `WHERE`, and runs in one transaction:
 
 ```sql
 -- 1. Move the payment, only from an unsettled status (EXPIRED is accepted: real money was taken)
@@ -318,34 +350,53 @@ WHERE  booking_id = :bookingId AND status = 'PENDING_PAYMENT';
 -- 3b. 0 rows: the booking expired or was cancelled → late IPN (part 2)
 ```
 
-Success is decided on **both** fields: `vnp_ResponseCode = 00` and `vnp_TransactionStatus = 00`. A failed result must also be recorded (payment `FAILED`) and answered with `00`, so the gateway stops resending.
+- Success requires **both** `vnp_ResponseCode = 00` and `vnp_TransactionStatus = 00`.
+- A failed result is recorded too (payment `FAILED`) and answered with `00`, so the gateway stops resending.
+
+::::deep[Storing callbacks in a separate or shared transaction, and handler test results]
+:::tradeoff[Storing the raw callback in its own transaction or together with processing]{level=senior}
+- **Same transaction** as the status change: simple, callback and outcome always consistent. But when processing fails and rolls back (a deadlock, a bug), the callback row disappears too, exactly when you need it to investigate.
+- **Separate transaction, committed first** (like `callbackLog.save` above): the callback is always there, even when processing fails or the signature is wrong. In exchange you may have callback rows with no matching state change, so `reply_code` is updated afterwards to show what you replied.
+- **Centralized logs** instead of the DB: no extra DB write load, but hard to join with payments during reconciliation, and dependent on log retention.
+
+For payments, choose a separate transaction: the callback table is your evidence in disputes with the gateway or the customer.
+:::
 
 Tested: the first successful IPN moves the payment to `SUCCEEDED` and the booking to `PAID` at version 2; the same IPN sent again updates 0 rows in both statements; creating a second `PENDING` attempt for the same booking is rejected by the partial unique index.
+::::
 
 :::pitfall[Slow work in the IPN handler makes the gateway resend and piles up load]{level=senior}
-The gateway waits only briefly for an IPN reply; past that it treats the call as failed and resends. Per the course slides, VNPay resends when the merchant replies `01`, `04`, `97`, `99` or doesn't answer in time, up to 10 times within about 5 minutes (check the current docs); so the handler must cope with both sequential duplicates and two IPNs arriving at the same moment. A handler that calls the ticketing service, sends email or generates an e-invoice before replying is both likely to time out and makes every resend rerun that whole chain. The handler should only: store the callback, check the signature, run the state-change transaction (a few SQL statements), insert an outbox row, and reply. Ticketing and email run after commit via the outbox or a queue. Measure the IPN endpoint's p99 and alert when it gets close to the gateway's timeout.
+The gateway waits only briefly for an IPN reply; past that it treats the call as failed and resends. Per the course slides, VNPay resends when the merchant replies `01`, `04`, `97`, `99` or doesn't answer in time, up to 10 times within about 5 minutes (check the current docs). So the handler must cope with sequential duplicates and two IPNs arriving at once.
+
+Calling ticketing, email or e-invoicing before replying makes timeouts likely and reruns the whole chain on every resend. The handler should only: store the callback, check the signature, run the state-change transaction, insert an outbox row (a table of pending work written in the same transaction, which a worker processes after commit), and reply. Measure the IPN endpoint's p99 and alert when it nears the gateway's timeout.
 :::
 
 ## 5. Step 9.2: the return URL and the result page
 
-The return page does three things: read `vnp_TxnRef` to know which booking, call `GET /bookings/{code}` for the real status, and display it. If the status is still `PENDING_PAYMENT` (the IPN hasn't arrived), show "confirming your payment" and poll a few times with backoff (1s, 2s, 4s), then send the customer to "my bookings". You can check the signature of the return parameters to show an early message, but nothing is written to the DB from this path.
+**Key idea:** the return page only displays the real status fetched from the backend; nothing is written to the DB from this path.
 
-If you like, the backend can treat the browser's return as a **signal** to run one early transaction query with the gateway ([part 2](/en/posts/thanh-toan-ipn-muon-va-doi-soat)) for that attempt instead of waiting for the periodic job. The result still goes through the same `apply` function.
+- Read `vnp_TxnRef` to know which booking, call `GET /bookings/{code}`, display it.
+- Still `PENDING_PAYMENT` (IPN not here yet): show "confirming your payment", poll with backoff (1s, 2s, 4s), then send the customer to "my bookings".
+- You can check the return parameters' signature to show an early message.
+
+The backend can treat the browser's return as a **signal** to query that attempt's transaction early ([part 2](/en/posts/thanh-toan-ipn-muon-va-doi-soat)) instead of waiting for the periodic job. The result still goes through `apply`.
 
 ## 6. HTTPS and security
 
-The course's last slide just says "HTTPS". Here's a fuller list:
+**Key idea:** the course slide just says "HTTPS"; in practice you also need signatures on everything you receive, replay protection from the state machine, and card data that never touches your systems.
 
 - **HTTPS on every hop**: the return URL, the IPN URL, the query API. An IPN over plain HTTP lets a man in the middle read and replay it.
-- **Signatures on everything you receive**, compared with a constant-time function (`MessageDigest.isEqual`) so the signature doesn't leak through response timing.
-- **Signatures don't prevent replay**: a valid IPN sent again still has a valid signature. Replay protection is the job of the state machine and unique constraints (a settled order never changes again).
+- **Verify signatures on everything you receive**, with a constant-time comparison (`MessageDigest.isEqual`: always compares every byte) so the signature doesn't leak through response timing.
+- **Signatures don't prevent replay**: a valid IPN sent again still has a valid signature. Replay protection is the job of the state machine and unique constraints.
 - **Never touch card data**: see the block below.
-- **The return URL is fixed in config**, never taken from the client (no open redirect to a fake page).
+- **The return URL is fixed in config**, never taken from the client (no open redirect, i.e. being abused to send customers to a fake page).
 - **Mask logs**: never log the hash secret; IPN parameters can be logged (no card numbers), but mask emails and phone numbers if present.
 - **Filtering IPN source IPs** against the gateway's published list (if any) is an extra layer, not a replacement for the signature.
 
 :::til[A redirect flow shrinks the merchant's PCI DSS scope]{level=mid}
-PCI DSS is the security standard for any system that stores, processes or transmits card data. When the customer types the card number on **the gateway's page** (redirect) rather than our form, our servers never see the card number, and the merchant usually only has to complete the shortest self-assessment questionnaire (SAQ A) instead of having the whole infrastructure audited. Building your own card form "to look nicer" and sending card numbers through the gateway's API pulls the backend, the logs and the database into audit scope. That's a technical reason, not just convenience, to keep the redirect flow or use the embedded fields the gateway provides.
+PCI DSS is the security standard for any system that stores, processes or transmits card data. When the customer types the card number on **the gateway's page**, our servers never see it, and the merchant usually only completes the shortest self-assessment questionnaire (SAQ A) instead of an audit of the whole infrastructure.
+
+Building your own card form "to look nicer" and sending card numbers through the API pulls the backend, logs and database into audit scope. That's a technical reason, not just convenience, to keep the redirect flow or use the gateway's embedded fields.
 :::
 
 ## Exercises
@@ -354,8 +405,7 @@ PCI DSS is the security standard for any system that stores, processes or transm
 
 Task: a handler receives the return URL; if `vnp_ResponseCode == "00"` it marks the booking `PAID` by `vnp_TxnRef` with `UPDATE booking SET status = 'PAID' WHERE booking_code = ?`, then sends a confirmation email, then redirects to a thank-you page. List the bugs and fix them.
 
-Solution:
-
+::::deep[Solution to exercise 1: eight bugs]
 1. The return URL is used as the source of truth: move to the IPN; the return URL only displays.
 2. No signature check: `verify` before anything else.
 3. No amount check (nor the ×100 unit): compare `vnp_Amount / 100` with `payment.amount`.
@@ -364,47 +414,81 @@ Solution:
 6. The booking code is the `txn_ref`: no retries possible; split out a `payment` table.
 7. The email is sent synchronously before commit: move it to an outbox.
 8. No ledger, no history, no stored callback: add all three in the same transaction (the callback stored separately).
+::::
 
 ### Exercise 2: A fixed test for the signature
 
 Task: write a test that guarantees any change to the signing code is caught, including switching encoding libraries.
 
-Solution: take a parameter set and signature known to be correct (from the docs or a real sandbox transaction, saved as a fixture) and check three things: `sign(fixture)` produces exactly the expected signature; `verify` returns `true` for the fixture and `false` when any single character of any parameter changes; a value with spaces and special characters (`/`, `:`, `&`) signs exactly as the gateway does. Run it in CI; it's cheap and catches "invalid checksum" bugs before they reach production.
+::::deep[Solution to exercise 2: a fixture-based test]
+Take a parameter set and signature known to be correct (from the docs or a real sandbox transaction, saved as a fixture) and check three things:
+
+- `sign(fixture)` produces exactly the expected signature.
+- `verify` returns `true` for the fixture and `false` when any single character of any parameter changes.
+- A value with spaces and special characters (`/`, `:`, `&`) signs exactly as the gateway does.
+
+Run it in CI; it's cheap and catches "invalid checksum" bugs before they reach production.
+::::
+
+## Remember
+
+- Explain why the IPN is the source of truth and the return URL is display only, and why the two paths have no ordering.
+- Sketch the `payment` table split from `booking`, both state machines, and the `EXPIRED → SUCCEEDED` edge.
+- Name the three signing steps and three common causes of "invalid checksum".
+- Recite the IPN handler's check order and what `00`, `01`, `02`, `04`, `97`, `99` mean.
+- Know which work must leave the IPN handler (outbox) and why.
 
 ## Interview questions
 
 ### Junior
 
 :::interview[What is an IPN and how does it differ from the return URL?]{level=junior}
-An IPN (Instant Payment Notification) is a signed server-to-server request from the payment gateway to our backend, resent by the gateway until it gets a valid reply: it's the source of truth. The return URL is the browser coming back to our site after payment, for display only; its parameters can be edited and it may never arrive if the customer closes the tab.
+**The IPN is a signed server-to-server callback and the source of truth; the return URL is the browser coming back, for display only.**
+
+An IPN (Instant Payment Notification) goes straight from the gateway to our backend and is resent until the gateway gets a valid reply. The return URL's parameters can be edited, and it may never arrive if the customer closes the tab.
 :::
 
 :::interview[Why must the backend compute the amount rather than take it from the frontend?]{level=junior}
-The frontend is in the user's hands: editing a request to pay 1,000 VND for a 6 million ticket takes seconds. The backend computes the amount from the booking in the DB and signs it into the URL; the gateway checks the signature so the amount can't be changed in transit, and on the IPN the backend compares the amount with the DB again.
+**Because the frontend is in the user's hands: editing a request to pay 1,000 VND for a 6 million ticket takes seconds.**
+
+The backend computes the amount from the booking in the DB and signs it into the URL. The gateway checks the signature so the amount can't change in transit, and on the IPN the backend compares the amount with the DB again.
 :::
 
 ### Mid
 
 :::interview[What does the HMAC signature on the payment URL protect, and what doesn't it?]{level=mid}
-It protects integrity and origin: nobody can change the amount, order id or return URL without the hash secret, and a forged IPN won't have a valid signature. It doesn't protect against replaying a valid message (that needs the state machine and unique constraints), doesn't keep content secret (that needs HTTPS), and doesn't help if the secret leaks (that needs a secret manager and rotation).
+**It protects integrity and origin; it doesn't stop replay, doesn't hide content, and is useless once the secret leaks.**
+
+Without the hash secret nobody can change the amount, order id or return URL, and a forged IPN won't have a valid signature. Replaying a valid message needs the state machine and unique constraints; secrecy needs HTTPS; a leaked secret needs a secret manager and rotation.
 :::
 
 :::interview[In what order should an IPN handler check things, and which codes does it reply with?]{level=mid}
-Store the raw callback, check the signature (97 if wrong), find the payment by txn_ref (01 if missing), compare the amount in the right unit (04 if different), if already settled reply 02, otherwise run the state-change transaction and reply 00; system errors reply 99 so the gateway resends. Failed results are recorded too and answered with 00.
+**Store raw → signature (97) → order (01) → amount (04) → already settled (02) → state change (00); system errors reply 99 so the gateway resends.**
+
+Compare the amount in the right unit (divide by 100). Failed results are recorded too and answered with 00 so the gateway stops sending.
 :::
 
 :::interview[Why keep a payment table separate from the booking?]{level=mid}
-A booking can have several payment attempts (a declined card, an expired URL, a different method). Each attempt needs its own reference because the gateway won't accept a repeated one, and each callback must match exactly one attempt. A separate table gives a clear history, allows a partial unique "at most one open attempt", and handles two attempts both succeeding.
+**Because one booking has several payment attempts, and each attempt needs its own reference.**
+
+A declined card, an expired URL or a different method each create a new attempt; the gateway won't accept a repeated reference, and each callback must match exactly one attempt. A separate table gives a clear history, allows a partial unique "at most one open attempt", and handles two attempts both succeeding.
 :::
 
 ### Senior
 
 :::interview[What do you say when asked to send the confirmation email right inside the IPN handler?]{level=senior}
-Email can't join a DB transaction: send before commit and you email about orders that roll back; send after commit and a crash in between loses the email; and it slows the handler so the gateway times out and resends. Write an outbox row in the same transaction as the state change, and let a worker send the email after commit, idempotent per booking. The IPN handler only changes state and replies fast.
+**Don't: write an outbox row in the same transaction as the state change, and let a worker send the email after commit.**
+
+Email can't join a DB transaction: send before commit and you email about orders that roll back; send after commit and a crash in between loses the email. It also slows the handler, so the gateway times out and resends. The worker sends idempotently per booking; the IPN handler only changes state and replies fast.
 :::
 
 :::interview[A customer reports "I paid but the site says it failed". How do you investigate?]{level=senior}
-Look up `gateway_callback` by txn_ref: did the IPN arrive, was the signature valid, what did we reply. No IPN: check the IPN URL registered with the gateway and the reverse proxy logs; an IPN answered with 97 points to an encoding mismatch in signing; 04 points to a unit conversion. In parallel, call the transaction-query API to learn the truth on the gateway's side and run apply if it says paid. Finally check the frontend: does the return page poll the backend when the IPN is late, or does it conclude from URL parameters?
+**Start from `gateway_callback` by txn_ref, ask the gateway through the query API in parallel, and check the frontend last.**
+
+- Did the IPN arrive, was the signature valid, what did we reply.
+- No IPN: check the IPN URL registered with the gateway and the reverse proxy logs. Replied 97: suspect an encoding mismatch in signing. Replied 04: suspect the unit conversion.
+- Call the transaction-query API for the gateway's truth and run apply if it says paid.
+- Frontend: does the return page poll the backend when the IPN is late, or conclude from URL parameters?
 :::
 
 ## Useful phrases for interviews

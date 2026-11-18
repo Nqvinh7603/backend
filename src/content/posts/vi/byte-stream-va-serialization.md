@@ -11,13 +11,23 @@ tags: [byte-stream, buffering, decorator-pattern, serialization, deserialization
 
 > Cụm bài **Java cơ bản**: [1. JVM và JDK](/posts/java-co-ban) · [2. Hello World và ba loại lỗi](/posts/hello-world-va-ba-loai-loi-java) · [3. Biến và kiểu dữ liệu](/posts/bien-va-kieu-du-lieu-java) · [4. Toán tử và rẽ nhánh](/posts/toan-tu-va-re-nhanh-java) · [5. Vòng lặp và hàm](/posts/java-co-ban-phan-2) · [6. Mảng và chuỗi](/posts/mang-va-chuoi-java) · [7. Console và file text](/posts/doc-ghi-file-java) · **8. Byte stream và serialization**
 
-[Bài trước](/posts/doc-ghi-file-java) chỉ đọc ghi text. Bài này nhìn vào cả hệ thống class `java.io` bên dưới, để hiểu vì sao cùng là "đọc file" mà có tới năm, sáu cách viết, chọn cách nào trong code thật, và vì sao cơ chế serialization có sẵn của Java bị coi là rủi ro bảo mật.
+[Bài trước](/posts/doc-ghi-file-java) chỉ đọc ghi text; bài này nhìn vào cả hệ class `java.io` bên dưới. Đọc xong, bạn biết vì sao "đọc file" có năm, sáu cách viết, chọn cách nào trong code thật, và vì sao serialization có sẵn của Java là rủi ro bảo mật. Đây là bài cuối cụm Java cơ bản; tiếp theo có thể đọc [OOP](/posts/lap-trinh-huong-doi-tuong).
 
-Bài này gồm byte stream và character stream, cách bọc lồng kiểu Decorator, vì sao buffer giúp nhanh hơn, cách copy file đúng, `InputStream.available()`, `Serializable`, `transient`, `serialVersionUID` và rủi ro deserialization. Nên đọc trước [nhập xuất console và đọc ghi file text](/posts/doc-ghi-file-java). Đây là bài cuối của cụm Java cơ bản; tiếp theo có thể đọc [OOP](/posts/lap-trinh-huong-doi-tuong).
+:::summary
+- Byte stream (`InputStream`/`OutputStream`) cho dữ liệu nhị phân; character stream (`Reader`/`Writer`) cho text, luôn chỉ rõ charset.
+- `java.io` ghép class theo mẫu Decorator: mỗi lớp bọc thêm một khả năng; đóng lớp ngoài cùng là đủ.
+- Đọc từng byte không buffer = một system call mỗi byte: copy 20 MB mất ~37 giây thay vì vài ms.
+- Code thật: `Files.copy` cho file sang file, `in.transferTo(out)` cho stream sang stream.
+- `available()` không phải kích thước file; dùng `Files.size`.
+- `serialVersionUID` khai báo tường minh; `transient` loại field khỏi dữ liệu, đọc lại thành giá trị mặc định.
+- Bẫy số 1: deserialize dữ liệu không tin cậy bằng `ObjectInputStream` có thể bị thực thi mã từ xa. Mặc định dùng JSON hoặc Protobuf.
+
+**Hình dung:** byte stream là đường ống chở byte; mỗi lớp bọc là một khớp nối thêm vào ống (bể chứa, bộ chuyển đổi), đầu ra vẫn là một đoạn ống cùng kiểu.
+:::
 
 ## 1. Byte stream và character stream
 
-Ổ đĩa và mạng chỉ biết **byte**. **Ký tự** chỉ xuất hiện khi giải mã byte theo một bảng mã (charset) như UTF-8. Java tách hai tầng này thành hai họ class:
+**Ý chính:** ổ đĩa và mạng chỉ biết byte; ký tự chỉ có khi giải mã byte theo một charset (bảng mã, ví dụ UTF-8). Java tách hai tầng này thành hai họ class, và ghép chúng bằng cách bọc lồng nhau.
 
 | | Byte stream | Character stream |
 | --- | --- | --- |
@@ -28,7 +38,7 @@ Bài này gồm byte stream và character stream, cách bọc lồng kiểu Deco
 | Có buffer | `BufferedInputStream`, `BufferedOutputStream` | `BufferedReader` (`readLine`), `BufferedWriter` (`newLine`) |
 | Cầu nối | | `InputStreamReader` (byte → char), `OutputStreamWriter` (char → byte) |
 
-Các class này được ghép bằng cách **bọc lồng nhau**, đúng mẫu **Decorator**: mỗi lớp bọc thêm một khả năng (buffer, giải mã charset, định dạng) mà vẫn giữ cùng kiểu `InputStream`/`Reader`.
+Cách bọc lồng là mẫu **Decorator**: mỗi lớp thêm một khả năng (buffer, giải mã charset, định dạng) mà vẫn giữ cùng kiểu `InputStream`/`Reader`. Đóng lớp ngoài cùng là đủ, nó đóng các lớp bên trong.
 
 ```mermaid
 flowchart LR
@@ -48,14 +58,26 @@ try (BufferedReader reader = new BufferedReader(
 }
 ```
 
-Cầu nối `InputStreamReader` là nơi charset được áp dụng. Giải mã một file UTF-8 bằng ISO-8859-1 thì `"Xin chào Việt Nam"` thành `"Xin chÃ o Viá»t Nam"`: không có exception, chỉ có dữ liệu hỏng. `FileReader`/`FileWriter` trước Java 11 không nhận tham số charset và luôn dùng bảng mã mặc định của máy; từ Java 11 đã có constructor nhận `Charset`. Đóng lớp ngoài cùng là đủ, nó sẽ đóng các lớp bên trong.
+`InputStreamReader` là nơi charset được áp dụng. Sai charset không ném exception, chỉ làm hỏng dữ liệu: file UTF-8 đọc bằng ISO-8859-1 biến `"Xin chào Việt Nam"` thành `"Xin chÃ o Viá»t Nam"`.
+
+::::deep[`FileReader`/`FileWriter` trước và sau Java 11]
+Trước Java 11, `FileReader`/`FileWriter` không nhận tham số charset và luôn dùng bảng mã mặc định của máy, nên cùng một code chạy khác nhau giữa Windows và Linux. Từ Java 11 đã có constructor nhận `Charset`. Với code cũ, bọc `InputStreamReader`/`OutputStreamWriter` với `StandardCharsets.UTF_8` như ví dụ trên.
+::::
 
 ## 2. Buffer: vì sao đọc từng byte lại chậm
 
-Mỗi lần `FileInputStream.read()` đọc **một byte** là một lần gọi xuống hệ điều hành (system call), phải chuyển từ user mode sang kernel mode. Một file 20 MB là khoảng 20 triệu system call cho việc đọc và 20 triệu nữa cho việc ghi. Buffer giải quyết việc đó: `BufferedInputStream` đọc một khối 8 KB vào bộ nhớ, các lần `read()` sau lấy từ mảng trong RAM, chỉ khi hết khối mới gọi xuống OS. Phía ghi cũng vậy: `BufferedOutputStream` gom đầy 8 KB (hoặc tới khi `flush()`/`close()`) rồi ghi một lần.
+**Ý chính:** mỗi `FileInputStream.read()` một byte là một system call (lời gọi xuống hệ điều hành, phải chuyển từ user mode sang kernel mode). Buffer gom 8 KB một lần nên số system call giảm từ một mỗi byte xuống một mỗi khối.
+
+- File 20 MB đọc từng byte: khoảng 20 triệu system call để đọc, 20 triệu nữa để ghi.
+- `BufferedInputStream` đọc một khối 8 KB vào RAM; các `read()` sau lấy từ mảng đó, hết khối mới gọi xuống OS.
+- `BufferedOutputStream` gom đầy 8 KB (hoặc tới `flush()`/`close()`) rồi ghi một lần.
+
+Giống đi chợ: mua cả giỏ một lần thay vì chạy ra chợ cho từng quả trứng.
+
+Một system call đi qua những tầng nào (user mode, kernel, page cache, DMA) và vì sao đọc từng byte vẫn chậm cả khi file đã nằm sẵn trong page cache được đo lại ở [I/O model: blocking, epoll và file descriptor](/posts/io-model-epoll-va-file-descriptor).
 
 :::tradeoff[Copy file: từng byte, có buffer, `transferTo` hay `Files.copy`]{level=mid}
-Mình đo copy một file 20 MB trên JDK 21 (máy mình, chỉ để so thứ bậc):
+Copy file 20 MB trên JDK 21 (máy mình, chỉ để so thứ bậc):
 
 | Cách | Thời gian |
 | --- | --- |
@@ -65,25 +87,24 @@ Mình đo copy một file 20 MB trên JDK 21 (máy mình, chỉ để so thứ b
 | `in.transferTo(out)` (Java 9) | ~10 ms |
 | `Files.copy(src, dst)` | ~4 ms |
 
-- Đọc từng byte không buffer chỉ có giá trị minh hoạ, đừng dùng trong code thật.
-- Có buffer nhưng vẫn gọi `read()` từng byte thì nhanh hơn rất nhiều, nhưng vẫn tốn một lời gọi method cho mỗi byte.
-- Copy giữa hai stream (ví dụ từ HTTP request vào file): `in.transferTo(out)`.
-- Copy file sang file: `Files.copy`. JDK và hệ điều hành có thể dùng cơ chế copy trong kernel, không đưa dữ liệu qua heap Java.
+- Từng byte không buffer chỉ để minh hoạ. Có buffer mà vẫn `read()` từng byte thì vẫn tốn một lời gọi method mỗi byte.
+- Stream sang stream (ví dụ HTTP request vào file): `in.transferTo(out)`.
+- File sang file: `Files.copy`. JDK và OS có thể copy ngay trong kernel, dữ liệu không đi qua heap Java.
 :::
 
 :::pitfall[`InputStream.available()` không phải kích thước file]{level=junior}
-`available()` trả về **ước lượng** số byte đọc được ngay mà **không phải chờ** (không bị block), không phải tổng kích thước của dữ liệu.
+`available()` trả về **ước lượng** số byte đọc được ngay mà **không bị block** (không phải chờ), không phải tổng kích thước.
 
-- Với `FileInputStream` trên file cục bộ, nó thường trùng với số byte còn lại, nên code sai vẫn "chạy đúng" trên máy dev.
-- Nó trả về `int`, nên file lớn hơn 2 GB thì bị chặn ở `Integer.MAX_VALUE`. Sau khi đã đọc một phần thì nó chỉ còn là phần còn lại.
-- Với socket, `System.in`, stream nén, HTTP body thì thường là 0 hoặc chỉ là phần đã về trong buffer.
+- Với file cục bộ nó thường trùng số byte còn lại, nên code sai vẫn "chạy đúng" trên máy dev.
+- Kiểu `int`: file trên 2 GB bị chặn ở `Integer.MAX_VALUE`. Đã đọc một phần thì chỉ còn phần còn lại.
+- Socket, `System.in`, stream nén, HTTP body: thường là 0 hoặc chỉ phần đã về buffer.
 
-Cần kích thước file thì dùng `Files.size(path)`. Cần đọc hết stream thì dùng `in.readAllBytes()` (Java 9) hoặc `transferTo`, đừng cấp phát `new byte[in.available()]`.
+Kích thước file: `Files.size(path)`. Đọc hết stream: `in.readAllBytes()` (Java 9) hoặc `transferTo`, đừng `new byte[in.available()]`.
 :::
 
 ## 3. Serialization
 
-**Serialization** là biến một object thành dãy byte (để ghi file, gửi qua mạng, đưa vào cache); **deserialization** là dựng lại object từ dãy byte đó. Cơ chế có sẵn của Java dùng `ObjectOutputStream`/`ObjectInputStream`:
+**Ý chính:** serialization biến object thành dãy byte (để ghi file, gửi mạng, đưa vào cache); deserialization dựng lại object từ dãy byte đó. Cơ chế có sẵn của Java (`ObjectOutputStream`/`ObjectInputStream`) dễ vỡ và nguy hiểm, nên mặc định dùng JSON hoặc Protobuf.
 
 ```java
 class User implements Serializable {
@@ -101,23 +122,22 @@ try (var in = new ObjectInputStream(Files.newInputStream(Path.of("user.bin")))) 
 }
 ```
 
-- `Serializable` là **marker interface**: không có method nào, chỉ đánh dấu "class này cho phép serialize". Mọi field không `transient` cũng phải serializable, nếu không sẽ có `NotSerializableException` lúc chạy.
-- `transient` loại field khỏi dữ liệu ghi ra (mật khẩu, cache, connection). Khi đọc lại, field đó mang giá trị mặc định (`null`/`0`/`false`), **không chạy** initializer của field hay constructor của class.
-- `serialVersionUID` là "số phiên bản" của class. Lúc đọc, JVM so số trong dữ liệu với số trong class hiện tại; khác nhau thì ném `InvalidClassException`. Không khai báo thì JVM tự tính từ cấu trúc class, nên thêm một method hay field cũng có thể làm file cũ không đọc được nữa. Hãy khai báo tường minh. Giá trị nào cũng được (`1L` là phổ biến), các class khác nhau trùng số cũng không sao; chỉ đổi số khi cố ý muốn phá tương thích.
+- **`Serializable`** là marker interface (interface không có method, chỉ để đánh dấu). Mọi field không `transient` cũng phải serializable, nếu không sẽ có `NotSerializableException` lúc chạy.
+- **`transient`** loại field khỏi dữ liệu (mật khẩu, cache, connection). Đọc lại thì field mang giá trị mặc định (`null`/`0`/`false`), **không chạy** initializer hay constructor.
+- **`serialVersionUID`** là số phiên bản của class. Số trong dữ liệu khác số trong class hiện tại thì ném `InvalidClassException`. Luôn khai báo tường minh.
+- Ngày nay hiếm khi tự gọi `ObjectOutputStream`; bạn gặp nó gián tiếp qua Spring Session hay cache dùng `JdkSerializationRedisSerializer`, RMI, hệ thống cũ.
+
+::::deep[Chi tiết `serialVersionUID` và exception]
+- Không khai báo thì JVM tự tính số từ cấu trúc class, nên thêm một method hay field cũng có thể làm file cũ không đọc được nữa.
+- Giá trị nào cũng được (`1L` là phổ biến), các class khác nhau trùng số cũng không sao; chỉ đổi số khi cố ý muốn phá tương thích.
 - IDE cảnh báo thiếu `serialVersionUID` trên custom exception vì `Throwable` implement `Serializable`, nên mọi exception đều serializable.
-- Ngày nay bạn hiếm khi tự gọi `ObjectOutputStream`. Bạn gặp nó gián tiếp: Spring Session hoặc cache dùng `JdkSerializationRedisSerializer`, RMI, các hệ thống cũ.
-
-:::til[Record được deserialize qua canonical constructor]{level=senior}
-Với class thường, deserialization dựng object **không qua constructor** của class đó, nên mọi kiểm tra trong constructor bị bỏ qua: sửa vài byte trong dữ liệu là tạo được `amount = -5` dù constructor cấm số âm.
-
-Record (Java 16) được xử lý khác: JVM đọc giá trị các component từ dữ liệu rồi **gọi canonical constructor**. Compact constructor `record Money(long amount, String currency) { Money { if (amount < 0) throw ... } }` vì vậy vẫn chạy, và dữ liệu bị sửa sẽ ném `InvalidObjectException`. Nếu buộc phải dùng Java serialization, record an toàn hơn class thường.
-:::
+::::
 
 :::pitfall[Deserialize dữ liệu không tin cậy có thể dẫn tới thực thi mã từ xa]{level=senior}
-`ObjectInputStream.readObject()` dựng **bất kỳ class serializable nào có trên classpath** theo đúng tên ghi trong dữ liệu, và chạy các method như `readObject` của chúng trong quá trình đó. Kẻ tấn công ghép các class có sẵn trong thư viện (Commons Collections, Spring...) thành một chuỗi *gadget* để chạy lệnh tuỳ ý; việc ép kiểu `(User)` diễn ra **sau khi** object đã được dựng xong, nên không chặn được gì. Đây là nguồn của nhiều lỗ hổng nghiêm trọng (WebLogic, Jenkins, JBoss khoảng 2015–2016).
+`ObjectInputStream.readObject()` dựng **bất kỳ class serializable nào trên classpath** theo tên ghi trong dữ liệu, và chạy các hook như `readObject` của chúng. Kẻ tấn công ghép các class có sẵn trong thư viện (Commons Collections, Spring...) thành *gadget chain* (chuỗi class bị lợi dụng) để chạy lệnh tuỳ ý. Ép kiểu `(User)` diễn ra **sau khi** object đã dựng xong, nên không chặn được gì. Đây là nguồn của nhiều lỗ hổng nghiêm trọng (WebLogic, Jenkins, JBoss khoảng 2015–2016).
 
 - Không bao giờ deserialize dữ liệu từ nguồn không tin cậy (request, cookie, message queue mở) bằng Java serialization.
-- Nếu buộc phải dùng: đặt allow-list bằng `ObjectInputFilter` (JEP 290, Java 9), ví dụ `ObjectInputFilter.Config.createFilter("com.myapp.dto.*;java.base/*;!*")`, hoặc filter toàn JVM qua `-Djdk.serialFilter=...`.
+- Nếu buộc phải dùng: allow-list bằng `ObjectInputFilter` (JEP 290, Java 9), ví dụ `ObjectInputFilter.Config.createFilter("com.myapp.dto.*;java.base/*;!*")`, hoặc filter toàn JVM qua `-Djdk.serialFilter=...`.
 :::
 
 :::tradeoff[Java serialization hay JSON/Protobuf]{level=senior}
@@ -129,14 +149,28 @@ Record (Java 16) được xử lý khác: JVM đọc giá trị các component t
 | Bảo mật | Rủi ro cao (gadget chain) | An toàn nếu tắt default typing đa hình | An toàn |
 | Kích thước, tốc độ | Lớn, chậm | Trung bình | Nhỏ, nhanh |
 
-Mặc định chọn JSON cho API, cache và message. Chọn Protobuf/Avro khi cần schema chặt, hiệu năng cao hoặc giao tiếp giữa nhiều service (gRPC, Kafka). Với Redis cache trong Spring, cấu hình `GenericJackson2JsonRedisSerializer` (hoặc serializer JSON tương đương) thay cho serializer JDK mặc định. Java serialization chỉ còn hợp lý khi bắt buộc tương thích hệ thống cũ, và luôn đi kèm `ObjectInputFilter`.
+- Mặc định: JSON cho API, cache, message.
+- Protobuf/Avro khi cần schema chặt, hiệu năng cao, nhiều service (gRPC, Kafka).
+- Redis cache trong Spring: cấu hình `GenericJackson2JsonRedisSerializer` (hoặc serializer JSON tương đương) thay serializer JDK mặc định.
+- Java serialization chỉ khi buộc tương thích hệ thống cũ, và luôn kèm `ObjectInputFilter`.
 :::
+
+::::deep[Record khi deserialize: an toàn hơn class thường]
+:::til[Record được deserialize qua canonical constructor]{level=senior}
+Class thường được deserialize **không qua constructor**, nên mọi kiểm tra trong constructor bị bỏ qua: sửa vài byte là tạo được `amount = -5` dù constructor cấm số âm.
+
+Record (Java 16) thì khác: JVM đọc giá trị các component rồi **gọi canonical constructor**. Compact constructor `record Money(long amount, String currency) { Money { if (amount < 0) throw ... } }` vẫn chạy, dữ liệu bị sửa sẽ ném `InvalidObjectException`. Nếu buộc phải dùng Java serialization, record an toàn hơn class thường.
+:::
+::::
 
 ## Bài tập
 
 Đề đã được viết lại ngắn gọn theo cách của mình. Code đã chạy thử trên JDK 21.
 
-**1. Copy một file mp3 bằng `BufferedInputStream`/`BufferedOutputStream` và đo thời gian.** Mở file nguồn bằng `FileInputStream` bọc trong `BufferedInputStream`, mở file đích bằng `FileOutputStream` bọc trong `BufferedOutputStream`, đọc từng byte rồi ghi từng byte, đo thời gian từ lúc bắt đầu tới lúc copy xong và in `Copy completed in XXX ms`. Mình làm thêm hai cách nên dùng trong thực tế để so sánh, và kiểm tra file copy giống hệt file gốc.
+**1. Copy một file mp3 bằng `BufferedInputStream`/`BufferedOutputStream` và đo thời gian.** Mở file nguồn bằng `FileInputStream` bọc trong `BufferedInputStream`, file đích bằng `FileOutputStream` bọc trong `BufferedOutputStream`, đọc và ghi từng byte, đo thời gian và in `Copy completed in XXX ms`.
+
+::::deep[Lời giải Bài 1: ba cách copy, đo hai lượt, kiểm tra file giống hệt]
+Mình làm thêm hai cách nên dùng trong thực tế để so sánh, và kiểm tra file copy giống hệt file gốc.
 
 ```java
 import java.io.*;
@@ -186,12 +220,13 @@ public class CopyTimer {
 }
 ```
 
-Với file 20 MB trên JDK 21, máy mình: lượt 1 là 230 ms / 7 ms / 4 ms, lượt 2 là 140 ms / 3 ms / 3 ms, và cả ba bản copy đều giống hệt file gốc.
+File 20 MB, JDK 21, máy mình: lượt 1 là 230 ms / 7 ms / 4 ms, lượt 2 là 140 ms / 3 ms / 3 ms; cả ba bản copy đều giống hệt file gốc.
 
-- Lượt đầu chậm hơn vì JIT chưa biên dịch vòng lặp và file chưa nằm trong page cache của hệ điều hành. Một lần đo đơn lẻ không đáng tin; muốn đo nghiêm túc thì dùng JMH.
-- Đề dùng `System.currentTimeMillis()`. Đo khoảng thời gian thì nên dùng `System.nanoTime()`: `currentTimeMillis` là giờ đồng hồ hệ thống, có thể nhảy khi NTP chỉnh giờ.
+- Lượt đầu chậm hơn vì JIT chưa biên dịch vòng lặp và file chưa nằm trong page cache. Một lần đo đơn lẻ không đáng tin; đo nghiêm túc thì dùng JMH.
+- Đề dùng `System.currentTimeMillis()`. Đo khoảng thời gian nên dùng `System.nanoTime()`: `currentTimeMillis` là giờ hệ thống, có thể nhảy khi NTP chỉnh giờ.
 - Code trong tài liệu gốc không đóng stream khi có lỗi (và còn thừa một dấu `)`), nên rò rỉ file descriptor nếu copy hỏng giữa chừng. try-with-resources giải quyết việc đó.
-- Một senior sẽ chỉ viết `Files.copy(src, dst)` cho file sang file, `in.transferTo(out)` cho stream sang stream, và kiểm tra dung lượng đĩa còn trống hoặc ghi ra file tạm rồi đổi tên nếu file đích đang được người khác đọc.
+- Một senior chỉ viết `Files.copy(src, dst)` cho file sang file, `in.transferTo(out)` cho stream sang stream, và kiểm tra dung lượng đĩa còn trống hoặc ghi ra file tạm rồi đổi tên nếu file đích đang được người khác đọc.
+::::
 
 **2. Đọc và ghi file nhị phân nhỏ bằng `Files`.**
 
@@ -203,40 +238,62 @@ Files.write(Path.of("sample.bin"), new byte[]{10, 20, 30, 40, 50});
 
 Kiểu `byte` của Java có dấu (-128 tới 127), nên byte `0x89` ở đầu file PNG in ra `-119`. Muốn giá trị 0–255 thì dùng `Byte.toUnsignedInt(data[0])` hoặc `data[0] & 0xFF`.
 
+## Ghi nhớ
+
+- Giải thích được khi nào dùng byte stream, khi nào dùng `Reader`/`Writer`, và charset được áp dụng ở đâu.
+- Vẽ lại được chuỗi Decorator `FileInputStream` → `InputStreamReader` → `BufferedReader`.
+- Giải thích được vì sao đọc từng byte chậm, và biết chọn `Files.copy` hay `transferTo`.
+- Nói được `serialVersionUID`, `transient` làm gì, và giá trị của field `transient` khi đọc lại.
+- Giải thích được gadget chain, và biết thay Java serialization bằng gì hoặc chặn bằng `ObjectInputFilter`.
+
 ## Câu hỏi phỏng vấn
 
 ### Junior
 
 :::interview[Byte stream và character stream khác nhau thế nào? Khi nào dùng loại nào?]{level=junior}
-Byte stream (`InputStream`/`OutputStream`) đọc ghi byte thô, dùng cho mọi loại dữ liệu nhị phân: ảnh, audio, zip. Character stream (`Reader`/`Writer`) làm việc với ký tự đã giải mã theo một charset, dùng cho text. `InputStreamReader`/`OutputStreamWriter` là cầu nối giữa hai loại, và nên luôn chỉ rõ charset (`StandardCharsets.UTF_8`).
+**Byte stream đọc ghi byte thô cho dữ liệu nhị phân; character stream làm việc với ký tự đã giải mã, dùng cho text.**
+
+Byte stream (`InputStream`/`OutputStream`) dùng cho ảnh, audio, zip. Character stream (`Reader`/`Writer`) giải mã theo một charset. `InputStreamReader`/`OutputStreamWriter` là cầu nối giữa hai loại, và nên luôn chỉ rõ charset (`StandardCharsets.UTF_8`).
 :::
 
 :::interview[Marker interface là gì? `Serializable` có method nào không?]{level=junior}
-Marker interface là interface không có method nào, chỉ dùng để "đánh dấu" class có một khả năng mà JVM hoặc thư viện sẽ kiểm tra lúc chạy. `Serializable` là ví dụ điển hình: `ObjectOutputStream` kiểm tra `instanceof Serializable`, không có thì ném `NotSerializableException`. `Cloneable` cũng vậy. Ngày nay người ta thường dùng annotation cho mục đích này, vì annotation mang được thêm thông tin.
+**Marker interface là interface không có method, chỉ đánh dấu class có một khả năng. `Serializable` không có method nào.**
+
+JVM hoặc thư viện kiểm tra dấu này lúc chạy: `ObjectOutputStream` kiểm tra `instanceof Serializable`, không có thì ném `NotSerializableException`. `Cloneable` cũng vậy. Ngày nay người ta thường dùng annotation cho mục đích này, vì annotation mang được thêm thông tin.
 :::
 
 ### Mid
 
 :::interview[Vì sao copy file bằng `read()` từng byte lại chậm? `BufferedInputStream` giúp gì? Có dùng `available()` để biết kích thước file được không?]{level=mid}
-Mỗi `read()` trên `FileInputStream` là một system call, nên file 20 MB tốn hàng chục triệu lần chuyển sang kernel. `BufferedInputStream` đọc từng khối 8 KB vào RAM rồi phục vụ các lần `read()` từ đó. Trong code thật thì dùng `in.transferTo(out)` hoặc `Files.copy`. `available()` chỉ là ước lượng số byte đọc được mà không bị block, là `int` nên bị chặn ở 2 GB, và với socket thường là 0; kích thước file phải lấy bằng `Files.size`.
+**Mỗi `read()` là một system call; buffer gom 8 KB một lần để giảm số lời gọi. `available()` không cho biết kích thước file.**
+
+File 20 MB tốn hàng chục triệu lần chuyển sang kernel. `BufferedInputStream` đọc từng khối 8 KB vào RAM rồi phục vụ các lần `read()` từ đó. Trong code thật thì dùng `in.transferTo(out)` hoặc `Files.copy`. `available()` chỉ là ước lượng số byte đọc được mà không bị block, là `int` nên bị chặn ở 2 GB, và với socket thường là 0; kích thước file phải lấy bằng `Files.size`.
 :::
 
 :::interview[`serialVersionUID` và `transient` dùng để làm gì?]{level=mid}
-`serialVersionUID` là số phiên bản của một class `Serializable`. Khi deserialize, số trong dữ liệu khác số của class hiện tại thì ném `InvalidClassException`. Không khai báo thì JVM tự tính từ cấu trúc class, nên một thay đổi nhỏ cũng phá tương thích; vì vậy nên khai báo tường minh. `transient` loại một field khỏi dữ liệu serialize (mật khẩu, cache, connection); đọc lại thì field đó mang giá trị mặc định, không chạy initializer.
+**`serialVersionUID` là số phiên bản của class để kiểm tra tương thích khi đọc lại; `transient` loại một field khỏi dữ liệu serialize.**
+
+Số trong dữ liệu khác số của class hiện tại thì ném `InvalidClassException`. Không khai báo thì JVM tự tính từ cấu trúc class, nên một thay đổi nhỏ cũng phá tương thích; vì vậy nên khai báo tường minh. Field `transient` (mật khẩu, cache, connection) đọc lại mang giá trị mặc định, không chạy initializer.
 :::
 
 :::interview[Vì sao các class `java.io` lại được bọc lồng nhiều lớp?]{level=mid}
-Đó là mẫu Decorator: mỗi lớp bọc thêm đúng một khả năng mà vẫn giữ cùng kiểu (`InputStream` hoặc `Reader`). `FileInputStream` đọc byte từ file, `BufferedInputStream` thêm buffer, `InputStreamReader` thêm việc giải mã charset, `BufferedReader` thêm `readLine`. Nhờ vậy có thể ghép tuỳ ý (buffer cho socket, giải nén `GZIPInputStream` cho HTTP body) mà không cần một class riêng cho mỗi tổ hợp. Đóng lớp ngoài cùng là đủ, nó đóng dây chuyền vào trong.
+**Đó là mẫu Decorator: mỗi lớp bọc thêm đúng một khả năng mà vẫn giữ cùng kiểu (`InputStream` hoặc `Reader`).**
+
+`FileInputStream` đọc byte từ file, `BufferedInputStream` thêm buffer, `InputStreamReader` thêm việc giải mã charset, `BufferedReader` thêm `readLine`. Nhờ vậy có thể ghép tuỳ ý (buffer cho socket, giải nén `GZIPInputStream` cho HTTP body) mà không cần một class riêng cho mỗi tổ hợp. Đóng lớp ngoài cùng là đủ, nó đóng dây chuyền vào trong.
 :::
 
 ### Senior
 
 :::interview[Vì sao Java serialization bị coi là rủi ro bảo mật? Nên dùng gì thay thế?]{level=senior}
-`readObject()` dựng bất kỳ class serializable nào trên classpath theo tên ghi trong dữ liệu và chạy các hook của chúng trước khi ép kiểu, nên kẻ tấn công có thể ghép các class có sẵn thành gadget chain để thực thi mã từ xa. Ngoài ra định dạng này chỉ Java đọc được, dễ vỡ khi class thay đổi, và cồng kềnh. Thay bằng JSON (Jackson, tắt default typing đa hình) hoặc Protobuf/Avro. Nếu buộc phải dùng thì đặt allow-list bằng `ObjectInputFilter` (JEP 290), và ưu tiên record vì record đi qua canonical constructor khi deserialize.
+**Vì `readObject()` dựng bất kỳ class nào trên classpath theo dữ liệu và chạy hook của chúng trước khi ép kiểu, nên có thể bị gadget chain thực thi mã từ xa. Thay bằng JSON hoặc Protobuf/Avro.**
+
+Ngoài ra định dạng này chỉ Java đọc được, dễ vỡ khi class thay đổi, và cồng kềnh. Với Jackson, tắt default typing đa hình. Nếu buộc phải dùng thì đặt allow-list bằng `ObjectInputFilter` (JEP 290), và ưu tiên record vì record đi qua canonical constructor khi deserialize.
 :::
 
 :::interview[Đo thời gian copy file (hay một đoạn code bất kỳ) thế nào cho đúng?]{level=senior}
-Dùng `System.nanoTime()` (đồng hồ đơn điệu), không dùng `currentTimeMillis()` (có thể nhảy khi chỉnh giờ). Chạy nhiều lần và bỏ các lần đầu để JIT kịp biên dịch; với I/O còn phải để ý page cache của hệ điều hành (lần đọc thứ hai không chạm tới đĩa). Đo trên cùng loại phần cứng và filesystem với production. Với micro-benchmark thì dùng JMH, vì nó lo warm-up, fork JVM và tránh việc JIT loại bỏ code "không dùng tới". Báo cáo phân phối (p50, p99), không chỉ một con số trung bình.
+**Dùng `System.nanoTime()`, chạy nhiều lần có warm-up, và dùng JMH cho micro-benchmark.**
+
+`currentTimeMillis()` có thể nhảy khi chỉnh giờ; `nanoTime` là đồng hồ đơn điệu. Bỏ các lần đầu để JIT kịp biên dịch; với I/O còn phải để ý page cache (lần đọc thứ hai không chạm tới đĩa). Đo trên cùng loại phần cứng và filesystem với production. JMH lo warm-up, fork JVM và tránh việc JIT loại bỏ code "không dùng tới". Báo cáo phân phối (p50, p99), không chỉ một con số trung bình.
 :::
 
 ## Từ vựng tiếng Anh

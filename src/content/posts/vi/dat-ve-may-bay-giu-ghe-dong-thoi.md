@@ -205,6 +205,8 @@ class SeatHoldService {
 
 Đoạn Java này minh hoạ cách gọi và chưa được chạy trong bài (SQL bên trong thì đã chạy thử trực tiếp trên PostgreSQL). Truyền mảng Java vào `ANY(:s)` cần driver PostgreSQL hỗ trợ `String[]` như tham số mảng; với MySQL thì dùng `IN (:s)` với `List`.
 
+Các hàm SQL này nên nằm sau một repository của context bán vé, còn quy tắc "giữ tối đa 10 phút, hết hạn thì nhả ghế" nằm trong aggregate booking; cách chia bounded context (Booking, Flight, Payment) và cây package cho chính bài toán này có ở [DDD và cấu trúc package](/posts/ddd-va-cau-truc-package).
+
 ## 7. Khác biệt khi dùng MySQL 8
 
 | Điểm | PostgreSQL 16 | MySQL 8.4 |
@@ -227,6 +229,8 @@ class SeatHoldService {
 - **Giữ chỗ trên Redis** (DECR hoặc Lua có TTL) trước, ghi DB sau: chịu được flash sale cỡ chục nghìn lượt/giây, đổi lại hai nguồn sự thật phải đối soát. Chỉ đáng khi đo được DB là nút thắt.
 :::
 
+Nếu giữ chỗ trên Redis thì Redis vẫn không được là nguồn sự thật của lượt giữ: replication bất đồng bộ nên một lệnh DECR đã trả "OK" có thể mất khi failover, và RDB/AOF tuỳ cấu hình còn mất thêm vài giây dữ liệu khi restart. DB phải có tiếng nói cuối, Redis chỉ là lớp chắn tải; Redis mất gì trong từng trường hợp có ở [Redis: persistence, replication, Sentinel và Cluster](/posts/redis-persistence-replication-cluster).
+
 Không lớp nào đủ một mình, vì luôn có batch job, script sửa tay hay một đường code mới đi vòng qua service. Một hệ thống đặt chỗ đáng tin có ba lớp:
 
 | Lớp | Cơ chế | Chặn được |
@@ -234,6 +238,8 @@ Không lớp nào đủ một mình, vì luôn có batch job, script sửa tay h
 | Ứng dụng | Conditional update hoặc khoá theo thứ tự, so số dòng | Gần như mọi trường hợp đồng thời |
 | Schema | Khoá chính `(flight_id, seat_code)`, CHECK nối trạng thái với `booking_id`, `CHECK (booked <= sell_limit)`, unique index một phần trên vé còn hiệu lực ([phần 3](/posts/dat-ve-may-bay-booking-ledger-lich-su)) | Bug trong code, script sửa tay |
 | Vận hành | Truy vấn đối soát định kỳ + cảnh báo | Sai lệch giữa các bảng mà ràng buộc không diễn tả được |
+
+Khi thứ cần giữ là một khoảng thời gian chứ không phải một dòng (phòng theo đêm, phòng họp theo khung giờ), `UNIQUE` không diễn tả được "không chồng lấn". PostgreSQL làm được việc đó ở tầng schema bằng exclusion constraint trên GiST (`EXCLUDE USING gist (room_id WITH =, during WITH &&)`), xem [Các loại index ngoài B-tree](/posts/cac-loai-index-gin-gist-lsm-bitmap).
 
 Ví dụ truy vấn đối soát: ghế `BOOKED` mà không có vé còn hiệu lực, hoặc bộ đếm lệch so với số vé đã xuất:
 

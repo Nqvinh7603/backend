@@ -355,6 +355,8 @@ On the hotel details API, if `Hotel` maps a lazy `@OneToMany List<RoomType>` and
 
 Before a real deployment (after M6), check the project against [the Twelve-Factor App](/en/posts/twelve-factor-app): config and secrets come from environment variables instead of `application-prod.yml`, the app shuts down gracefully on SIGTERM (`server.shutdown=graceful`, a readiness probe), and Flyway migrations run as a separate Job rather than on every replica's startup.
 
+At M6 a JWT only answers "who is calling"; "which hotels may this person edit" (roles, permissions, per-object ownership checks) is covered in [Authorization, SSO and OAuth2](/en/posts/phan-quyen-rbac-sso-va-oauth2). Graceful shutdown only works if SIGTERM actually reaches the JVM: start `java` with the shell form in a Dockerfile and PID 1 is `sh`, which swallows the signal; see [Operating systems for backend engineers](/en/posts/he-dieu-hanh-kernel-process-thread). Running the container as a non-root user and rotating logs without filling the disk are in [Linux for backend engineers](/en/posts/linux-file-system-va-shell).
+
 ## 4. Testing strategy
 
 ```mermaid

@@ -279,6 +279,8 @@ CHECK chỉ nhìn được một dòng, nên không diễn tả được "tổng
 Hệ thống có phí, hoàn tiền một phần hoặc chia tiền nên dùng bảng bút toán ngay từ đầu; chuyển đổi sau này phải viết lại toàn bộ báo cáo.
 :::
 
+Bảng `entry` chỉ thêm, không sửa, nên không cần `updated_at` hay `version`, trong khi `booking` cần cả hai. Cột kỹ thuật nào hợp với loại bảng nào, và table template áp lên chính schema đặt vé này, có ở [Quy trình data modeling và table template](/posts/quy-trinh-data-modeling-va-table-template).
+
 ## 4. Khoá lạc quan và booking_history
 
 Booking bị sửa bởi nhiều nguồn: khách (đổi thông tin hành khách), IPN của cổng thanh toán (chuyển `PAID`), job hết hạn (chuyển `EXPIRED`), nhân viên tổng đài (huỷ). Hai nguồn ghi cùng lúc thì một trong hai bị ghi đè âm thầm. Bản v2 dùng mẫu bốn bước ghi trên sơ đồ:

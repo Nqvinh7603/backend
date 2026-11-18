@@ -279,6 +279,8 @@ A CHECK constraint only sees one row, so it can't express "the entries of a tran
 A system with fees, partial refunds or revenue splits should use an entries table from day one; switching later means rewriting every report.
 :::
 
+The `entry` table is append-only, so it needs neither `updated_at` nor `version`, while `booking` needs both. Which technical columns suit which kind of table, with the table template applied to this very booking schema, is in [The data modeling process and table templates](/en/posts/quy-trinh-data-modeling-va-table-template).
+
 ## 4. Optimistic locking and booking_history
 
 A booking is modified from several sources: the customer (editing passenger details), the payment gateway's IPN (to `PAID`), the expiry job (to `EXPIRED`), a call-centre agent (cancellation). When two sources write at the same time, one of them is silently overwritten. v2 uses the four-step pattern noted on its diagram:

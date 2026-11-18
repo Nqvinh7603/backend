@@ -184,6 +184,8 @@ A (woke up) writes with token 1: false
 stored value: B
 ```
 
+Trường hợp 1 có số đo ở [Optimistic hay pessimistic locking](/posts/optimistic-va-pessimistic-locking): Redis lock TTL 5 ms bọc 10 ms xử lý bán ra 311 vé cho chuyến bay 100 ghế; cùng lock đó nhưng kiểm tra cột `version` khi ghi (đóng vai fencing token) thì bán đúng 100.
+
 :::tradeoff[Redis lock một node, Redlock, Redisson watchdog hay fencing token]{level=senior}
 - **Một node `SET NX PX` + token**: đủ cho lock **hiệu quả**; mất khoá khi failover hoặc khi pause lâu hơn TTL.
 - **Redlock**: chịu được một số node chết, nhưng tốn N node độc lập, phụ thuộc giả định về đồng hồ, và vẫn không chống được client bị pause.

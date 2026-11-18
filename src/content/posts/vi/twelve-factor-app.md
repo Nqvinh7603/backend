@@ -9,13 +9,23 @@ series: backend-advanced
 tags: [twelve-factor, cloud-native, externalized-config, graceful-shutdown, stateless-service]
 ---
 
-Cùng một ứng dụng Spring Boot, có team scale từ 2 lên 20 pod trong một phút và rollback trong 30 giây; có team phải build lại jar cho từng môi trường, sửa cấu hình bằng tay trên server, và mỗi lần scale lại lo mất session. Khác biệt thường nằm ở cách ứng dụng được viết, không ở công cụ.
+Cùng một ứng dụng Spring Boot, có team scale từ 2 lên 20 pod trong một phút và rollback trong 30 giây; có team phải build lại jar cho từng môi trường và sợ mất session mỗi lần scale. Khác biệt nằm ở cách viết ứng dụng, không ở công cụ. Bài này đi qua 12 yếu tố với Java 21 + Spring Boot 3 + Docker + Kubernetes, kèm một ứng dụng nhỏ chỉ dùng JDK để thử config qua môi trường và graceful shutdown (đã chạy với JDK 21).
 
-**The Twelve-Factor App** là bộ 12 nguyên tắc do Adam Wiggins và các kỹ sư Heroku viết năm 2011, đúc kết từ việc vận hành hàng trăm nghìn ứng dụng trên Heroku. Từ tháng 11/2024 nó được mở mã nguồn và do cộng đồng duy trì. Hơn mười năm sau, phần lớn các nguyên tắc vẫn là nền của Docker, Kubernetes và mọi nền tảng cloud: một container image chạy được ở mọi môi trường chính là một ứng dụng 12-factor.
+:::summary
+- Config (thứ khác nhau giữa các deploy) nằm ngoài code và image. Phép thử: mở mã nguồn repo ngay mà không lộ secret.
+- Build image **một lần**, tag bằng commit SHA, promote cùng image qua mọi môi trường. Rollback = chạy lại release trước.
+- Process không trạng thái: session, file, dữ liệu nằm ở backing service. Sticky session là vi phạm.
+- Tắt êm khi nhận SIGTERM; trên Kubernetes cần `ENTRYPOINT` dạng exec, `preStop` sleep và grace period đủ dài.
+- Log ra stdout dạng JSON; migration chạy như process một lần từ cùng image.
+- Trade-off chính: biến môi trường đơn giản nhưng dễ lộ; secret manager an toàn hơn nhưng thêm phụ thuộc.
+- Bẫy số 1: `@Scheduled` trong ứng dụng web chạy trên **mọi** replica, scale lên 5 pod là job chạy 5 lần.
 
-Bài này đi qua từng yếu tố: nó nói gì, làm thế nào với Java 21 + Spring Boot 3 + Docker + Kubernetes, lỗi hay gặp, và chỗ nào đã cần hiểu lại. Có một ứng dụng Java nhỏ chỉ dùng JDK để thử config qua môi trường và graceful shutdown, mình đã chạy với JDK 21.
+**Hình dung:** ứng dụng 12-factor giống một container hàng tiêu chuẩn: bên trong đóng gói xong một lần, cảng nào (môi trường nào) cũng bốc dỡ được, chỉ khác tờ khai đi kèm (config).
+:::
 
 ## Tổng quan
+
+**Ý chính:** 12 nguyên tắc do Adam Wiggins và các kỹ sư Heroku viết năm 2011, đúc kết từ việc vận hành hàng trăm nghìn ứng dụng. Phần lớn vẫn là nền của Docker và Kubernetes: một container image chạy được ở mọi môi trường chính là một ứng dụng 12-factor.
 
 | # | Yếu tố | Một câu |
 | --- | --- | --- |
@@ -32,26 +42,32 @@ Bài này đi qua từng yếu tố: nó nói gì, làm thế nào với Java 21
 | XI | Logs | Coi log là dòng sự kiện |
 | XII | Admin processes | Chạy việc quản trị như process chạy một lần |
 
-
 ## I. Codebase: một codebase, nhiều deploy
 
-Một ứng dụng = một repo (hoặc một thư mục rõ ràng trong monorepo). Staging, production, máy dev đều là **deploy** của cùng codebase, có thể ở các commit khác nhau. Nhiều ứng dụng dùng chung code thì tách code đó thành thư viện có version, không copy.
+**Ý chính:** một ứng dụng = một repo (hoặc một thư mục rõ ràng trong monorepo). Staging, production, máy dev đều là **deploy** của cùng codebase, có thể ở các commit khác nhau.
 
-Dấu hiệu vi phạm: nhiều repo cùng là "một ứng dụng" và luôn phải deploy cùng lúc (thật ra là một distributed monolith).
+- Nhiều ứng dụng dùng chung code: tách thành thư viện có version, không copy.
+- Dấu hiệu vi phạm: nhiều repo cùng là "một ứng dụng" và luôn phải deploy cùng lúc (thật ra là một distributed monolith).
 
 ## II. Dependencies: khai báo và cô lập
 
-Mọi dependency khai báo trong `pom.xml`/`build.gradle` với version cố định, build không dựa vào thứ "có sẵn trên máy". Với Java gần như mặc định nhờ Maven/Gradle, nhưng vẫn lọt ở: công cụ hệ thống dùng lúc chạy (`curl`, font, ImageMagick) không có trong image; version động (`LATEST`, `+` trong Gradle) làm build hôm nay khác hôm qua (dùng wrapper và lock file); JDK "cái nào có trên server" thay vì ghi rõ trong image (`eclipse-temurin:21-jre`). Container image là cách cô lập triệt để nhất.
+**Ý chính:** mọi dependency khai báo trong `pom.xml`/`build.gradle` với version cố định; build không dựa vào thứ "có sẵn trên máy". Container image là cách cô lập triệt để nhất.
+
+Maven/Gradle gần như làm sẵn, nhưng vẫn lọt ở ba chỗ:
+
+- Công cụ hệ thống dùng lúc chạy (`curl`, font, ImageMagick) không có trong image.
+- Version động (`LATEST`, `+` trong Gradle) làm build hôm nay khác hôm qua. Dùng wrapper và lock file.
+- JDK "cái nào có trên server" thay vì ghi rõ trong image (`eclipse-temurin:21-jre`).
 
 ## III. Config: lưu trong môi trường
 
-**Config** là mọi thứ khác nhau giữa các lần deploy: URL database, thông tin đăng nhập dịch vụ ngoài, hostname, feature flag theo môi trường. Không phải config: wiring nội bộ không đổi giữa môi trường (bean nào inject vào đâu, route nào map vào controller nào).
+**Ý chính:** config là mọi thứ khác nhau giữa các lần deploy (URL database, thông tin đăng nhập, hostname, feature flag theo môi trường) và phải đưa vào từ môi trường. Phép thử: **có thể mở mã nguồn repo ngay bây giờ mà không lộ thông tin đăng nhập nào không?**
 
-Phép thử của 12factor.net: **có thể mở mã nguồn repo ngay bây giờ mà không lộ thông tin đăng nhập nào không?**
+Không phải config: wiring nội bộ không đổi giữa môi trường (bean nào inject vào đâu, route nào map vào controller nào).
 
-12factor.net phản đối hai cách làm: hằng số trong code, và gom config thành các "môi trường" có tên (`dev`, `test`, `prod`) vì mỗi deploy mới (staging-2, máy của một dev, môi trường demo cho khách) lại cần thêm một nhóm, và các tổ hợp nhanh chóng khó quản lý. Mỗi biến cấu hình nên độc lập và được đặt cho từng deploy.
+12factor.net phản đối hai cách: hằng số trong code, và gom config thành "môi trường" có tên (`dev`, `test`, `prod`). Lý do: mỗi deploy mới (staging-2, máy một dev, môi trường demo) lại cần thêm một nhóm, tổ hợp nhanh chóng khó quản lý. Mỗi biến nên độc lập và đặt cho từng deploy.
 
-Spring Boot hợp với điều này nhờ relaxed binding: `spring.datasource.url` đọc được từ biến môi trường `SPRING_DATASOURCE_URL`, `app.payment.timeout` từ `APP_PAYMENT_TIMEOUT`.
+Spring Boot hợp với điều này nhờ **relaxed binding** (tự khớp tên thuộc tính với tên biến môi trường): `spring.datasource.url` đọc được từ `SPRING_DATASOURCE_URL`, `app.payment.timeout` từ `APP_PAYMENT_TIMEOUT`.
 
 ```yaml
 # application.yml: giá trị mặc định an toàn cho local, production ghi đè bằng env
@@ -73,73 +89,96 @@ record PaymentProperties(@NotNull URI baseUrl, @NotNull Duration timeout, @NotBl
 ```
 
 :::pitfall[Profile `application-prod.yml` chứa URL và mật khẩu production nằm trong repo]{level=mid}
-Profile theo môi trường kéo theo hai vấn đề. Mật khẩu production nằm trong Git là ai đọc được repo cũng có, và xoá đi thì vẫn còn trong lịch sử commit. Image còn bị gắn với môi trường: muốn thêm staging-2 phải thêm file và build lại. Giữ profile cho những khác biệt về **hành vi** (bật tắt một nhóm bean) nếu thật cần; giá trị khác nhau theo deploy đưa qua biến môi trường, ConfigMap, Secret; mật khẩu đưa qua secret manager. Thêm một bước quét secret (gitleaks, GitHub secret scanning) vào CI.
+- Mật khẩu trong Git: ai đọc được repo cũng có, xoá đi vẫn còn trong lịch sử commit.
+- Image bị gắn với môi trường: thêm staging-2 là thêm file và build lại.
+- Cách làm: profile chỉ cho khác biệt về **hành vi** (bật tắt một nhóm bean) nếu thật cần. Giá trị theo deploy đi qua biến môi trường, ConfigMap, Secret; mật khẩu qua secret manager. Thêm bước quét secret (gitleaks, GitHub secret scanning) vào CI.
 :::
 
+::::deep[Biến môi trường hay secret manager cho secret]
 :::tradeoff[Biến môi trường hay secret manager cho thông tin nhạy cảm]{level=senior}
-- **Biến môi trường** (12-factor nguyên bản): đơn giản, mọi ngôn ngữ đọc được, không bị commit nhầm. Nhược: lộ qua `/proc/<pid>/environ`, `docker inspect`, `kubectl describe`, endpoint `/actuator/env` nếu mở; được kế thừa bởi mọi process con; và đổi giá trị phải restart.
-- **Secret manager** (Vault, AWS Secrets Manager, GCP Secret Manager), mount thành file qua Kubernetes Secret hay CSI driver: có kiểm soát truy cập, audit, xoay vòng tự động, có thể nạp lại không cần restart. Nhược: thêm một phụ thuộc lúc khởi động, cấu hình phức tạp hơn.
-- Cách mình làm: config thường qua env/ConfigMap; secret mount thành file (Spring Boot đọc được bằng `spring.config.import=configtree:/run/secrets/`) hoặc lấy từ secret manager. Tinh thần của yếu tố III vẫn giữ: config tách khỏi code và image, chỉ là "môi trường" giờ rộng hơn biến môi trường.
+- **Biến môi trường** (12-factor nguyên bản): đơn giản, mọi ngôn ngữ đọc được, không bị commit nhầm. Nhược: lộ qua `/proc/<pid>/environ`, `docker inspect`, `kubectl describe`, endpoint `/actuator/env` nếu mở; mọi process con kế thừa; đổi giá trị phải restart.
+- **Secret manager** (Vault, AWS Secrets Manager, GCP Secret Manager), mount thành file qua Kubernetes Secret hay CSI driver: kiểm soát truy cập, audit, xoay vòng tự động, nạp lại không cần restart. Nhược: thêm một phụ thuộc lúc khởi động, cấu hình phức tạp hơn.
+- Cách mình làm: config thường qua env/ConfigMap; secret mount thành file (Spring Boot đọc bằng `spring.config.import=configtree:/run/secrets/`) hoặc lấy từ secret manager. Tinh thần yếu tố III vẫn giữ: config tách khỏi code và image, chỉ là "môi trường" giờ rộng hơn biến môi trường.
 :::
+::::
+
+Các nguyên tắc còn lại với secret (quét trong CI, lỡ commit thì xoay khoá trước rồi mới dọn lịch sử Git, xoay vòng không downtime bằng cách chấp nhận khoá cũ và mới song song, che secret trong log) có ở [Encoding, hash, mã hoá và chữ ký](/posts/ma-hoa-hash-va-chu-ky-so).
 
 ## IV. Backing services: tài nguyên gắn vào
 
-Database, Redis, Kafka, SMTP, S3, API bên thứ ba đều là **backing service**, được trỏ tới qua URL và thông tin đăng nhập trong config. Code không phân biệt dịch vụ do mình tự chạy hay dịch vụ thuê ngoài: đổi PostgreSQL tự host sang RDS chỉ là đổi `DATABASE_URL`, không sửa code.
+**Ý chính:** database, Redis, Kafka, SMTP, S3, API bên thứ ba đều là **backing service**, trỏ tới qua URL và thông tin đăng nhập trong config. Đổi PostgreSQL tự host sang RDS chỉ là đổi `DATABASE_URL`, không sửa code.
 
-Hệ quả: ứng dụng phải chịu được việc backing service chậm hoặc mất kết nối (timeout, retry có giới hạn, circuit breaker, health check phân biệt "tôi chết" với "database chết").
+Hệ quả: ứng dụng phải chịu được backing service chậm hoặc mất kết nối. Cần timeout, retry có giới hạn, circuit breaker (ngắt gọi tạm thời khi bên kia lỗi liên tục), và health check phân biệt "tôi chết" với "database chết".
+
+Cũng phải biết backing service hứa gì khi chính nó hỏng. Ví dụ Redis replication bất đồng bộ: master trả "OK" rồi chết trước khi replica nhận lệnh thì sau failover write đó mất. RDB hay AOF, Sentinel hay Cluster mất bao nhiêu dữ liệu có ở [Redis: persistence, replication, Sentinel và Cluster](/posts/redis-persistence-replication-cluster).
 
 ## V. Build, release, run: tách hẳn ba giai đoạn
 
-- **Build**: biến code ở một commit thành artifact chạy được (jar, rồi image). Chạy trong CI.
-- **Release**: artifact + config của một môi trường = một release, có id không đổi (v42). Mỗi release là bất biến; sửa gì cũng tạo release mới.
+**Ý chính:** build tạo artifact, release = artifact + config với id bất biến, run chạy process từ release. Image build **một lần** và promote qua mọi môi trường, nên thứ chạy ở production đúng là thứ đã test.
+
+- **Build**: code ở một commit thành artifact chạy được (jar, rồi image). Chạy trong CI.
+- **Release**: artifact + config của một môi trường, có id không đổi (v42). Sửa gì cũng tạo release mới.
 - **Run**: chạy process từ một release.
 
 Hệ quả thực tế:
 
-- Image được build **một lần** và đưa qua mọi môi trường (dev → staging → prod). Không build lại cho production: thứ chạy ở production phải đúng là thứ đã test ở staging.
-- Tag image theo commit SHA hay version (`booking:a1b2c3`), không deploy bằng tag `latest`, nếu không thì không biết production đang chạy gì và rollback không xác định.
-- Rollback = chạy lại release trước (image cũ + config cũ). Kubernetes làm việc này với `kubectl rollout undo`; GitOps (Argo CD, Flux) giữ release dưới dạng commit trong repo cấu hình.
+- dev → staging → prod dùng cùng image, không build lại.
+- Tag image theo commit SHA hay version (`booking:a1b2c3`), không dùng `latest`, nếu không sẽ không biết production chạy gì và rollback không xác định.
+- Rollback = chạy lại release trước (image cũ + config cũ): `kubectl rollout undo`, hoặc GitOps (Argo CD, Flux) giữ release dưới dạng commit trong repo cấu hình.
 
 ## VI. Processes: không trạng thái, không chia sẻ
 
-Process của ứng dụng không giữ trạng thái cần sống lâu hơn một request. Mọi thứ cần giữ nằm ở backing service. Bộ nhớ và đĩa local chỉ dùng như cache ngắn hạn trong một request (ví dụ xử lý một file upload trước khi đẩy lên S3), không bao giờ giả định request sau sẽ thấy nó, vì request sau gần như chắc chắn tới process khác.
+**Ý chính:** process không giữ trạng thái cần sống lâu hơn một request; mọi thứ cần giữ nằm ở backing service. Request sau gần như chắc chắn tới process khác.
 
-Vi phạm hay gặp trong Spring Boot:
+Bộ nhớ và đĩa local chỉ là cache ngắn hạn trong một request (ví dụ xử lý file upload trước khi đẩy lên S3). Vi phạm hay gặp:
 
-- `HttpSession` lưu trong bộ nhớ Tomcat, rồi dùng sticky session ở load balancer để "chữa". 12factor.net nói rõ sticky session là vi phạm. Dùng token không trạng thái (JWT) hoặc Spring Session với Redis.
+- `HttpSession` trong bộ nhớ Tomcat, "chữa" bằng sticky session (load balancer luôn gửi một người dùng về cùng một server). 12factor.net nói rõ đó là vi phạm. Dùng token không trạng thái (JWT) hoặc Spring Session với Redis.
 - File upload lưu vào `/tmp/uploads` rồi request sau đọc lại.
-- Cache local (Caffeine) được coi là nguồn dữ liệu chứ không phải cache: mỗi pod một bản, lệch nhau.
-- `@Scheduled` trong ứng dụng web: scale lên 5 pod là job chạy 5 lần.
+- Cache local (Caffeine) bị coi là nguồn dữ liệu: mỗi pod một bản, lệch nhau.
+- `@Scheduled` trong ứng dụng web.
 
 :::pitfall[`@Scheduled` chạy trên mọi replica khi scale ngang]{level=mid}
-Job định kỳ khai báo bằng `@Scheduled` trong ứng dụng web chạy ở **mỗi** process. Scale từ 1 lên 5 pod là báo cáo gửi 5 lần, tiền hoàn 5 lần. Cách xử lý: tách thành process type riêng (một Deployment worker 1 replica, hoặc Kubernetes CronJob), hoặc dùng khoá phân tán cho job (ShedLock dựa trên bảng DB), và quan trọng nhất là làm cho job idempotent vì kể cả có khoá, lease hết hạn vẫn có thể cho hai bản chạy chồng.
+Job `@Scheduled` trong ứng dụng web chạy ở **mỗi** process: scale từ 1 lên 5 pod là báo cáo gửi 5 lần, tiền hoàn 5 lần.
+
+- Tách thành process type riêng: Deployment worker 1 replica, hoặc Kubernetes CronJob.
+- Hoặc khoá phân tán cho job (ShedLock dựa trên bảng DB).
+- Quan trọng nhất: job phải idempotent (chạy lại không sai), vì kể cả có khoá, lease hết hạn vẫn có thể cho hai bản chạy chồng.
 :::
 
 ## VII. Port binding: tự mở port
 
-Ứng dụng 12-factor **tự chứa** web server và mở port để phục vụ, không cần được deploy vào một web server có sẵn. Spring Boot với Tomcat/Jetty/Netty nhúng là đúng mô hình này (khác hẳn thời WAR deploy vào Tomcat dùng chung). Port đọc từ config (`server.port=${PORT:8080}`), và một ứng dụng có thể trở thành backing service của ứng dụng khác chỉ bằng URL.
+**Ý chính:** ứng dụng **tự chứa** web server và mở port, không cần deploy vào một web server có sẵn. Spring Boot với Tomcat/Jetty/Netty nhúng là đúng mô hình này (khác thời WAR deploy vào Tomcat dùng chung).
 
-Nên tách port cho actuator (`management.server.port=8081`) để health check và metric không mở ra Internet cùng API.
+- Port đọc từ config: `server.port=${PORT:8080}`.
+- Ứng dụng này thành backing service của ứng dụng khác qua URL.
+- Tách port cho actuator (`management.server.port=8081`) để health check và metric không mở ra Internet cùng API.
 
 ## VIII. Concurrency: scale bằng process
 
-Việc được chia theo **loại process** (`web` nhận HTTP, `worker` xử lý hàng đợi), mỗi loại scale độc lập bằng cách thêm process. Ứng dụng không tự daemon hoá hay ghi file PID; quản lý process giao cho nền tảng. Với Kubernetes: mỗi loại là một Deployment từ **cùng image**, khác lệnh chạy, scale bằng `replicas` hay HPA.
+**Ý chính:** chia việc theo **loại process** (`web` nhận HTTP, `worker` xử lý hàng đợi), mỗi loại scale độc lập bằng cách thêm process. Trên Kubernetes: mỗi loại là một Deployment từ **cùng image**, khác lệnh chạy, scale bằng `replicas` hay HPA.
 
+Ứng dụng không tự daemon hoá hay ghi file PID; nền tảng quản lý process. 12-factor không cấm thread: process là đơn vị để **scale ra**, bên trong vẫn dùng virtual thread hoặc pool.
+
+::::deep[Scale bằng thread hay bằng process: so sánh chi tiết]
 :::tradeoff[Scale bằng thread trong một JVM hay bằng nhiều process]{level=mid}
-- **Trong process**: thread pool, virtual thread của Java 21 tận dụng tốt một máy, dùng chung heap và cache, ít overhead. Nhưng có giới hạn của một máy, một JVM chết là mất hết, và GC pause ảnh hưởng mọi request trong process.
+- **Trong process**: thread pool, virtual thread của Java 21 tận dụng tốt một máy, dùng chung heap và cache, ít overhead. Nhưng bị giới hạn một máy, một JVM chết là mất hết, GC pause ảnh hưởng mọi request trong process.
 - **Nhiều process** (12-factor): scale gần như tuyến tính qua nhiều máy, chịu lỗi tốt, mỗi loại việc scale riêng. Đổi lại: mỗi JVM tốn vài trăm MB, khởi động mất thời gian, cache local bị nhân bản.
-- 12-factor không cấm thread: nó nói process là đơn vị để **scale ra**. Thực tế: virtual thread hoặc pool hợp lý bên trong mỗi process, và số process (pod) theo tải. Tách web và worker thành Deployment riêng để việc nặng ở nền không tranh CPU với request người dùng.
+- Thực tế: virtual thread hoặc pool hợp lý trong mỗi process, số process (pod) theo tải. Tách web và worker thành Deployment riêng để việc nặng ở nền không tranh CPU với request người dùng.
 :::
+::::
 
 ## IX. Disposability: khởi động nhanh, tắt êm
 
-Process có thể bị khởi động hoặc dừng bất cứ lúc nào: deploy, scale, node bị thu hồi. Vì vậy:
+**Ý chính:** process có thể bị bật hoặc dừng bất cứ lúc nào (deploy, scale, node bị thu hồi). Nên phải khởi động nhanh, tắt êm khi nhận SIGTERM, và chịu được chết đột ngột.
 
-- **Khởi động nhanh** (vài giây) để scale và deploy nhanh. Với Spring Boot: lazy init có chọn lọc, bớt auto-configuration không dùng, Class Data Sharing (CDS) hoặc CRaC, native image nếu thật cần.
-- **Tắt êm khi nhận SIGTERM**: process web ngừng nhận kết nối mới, làm xong request đang chạy rồi thoát. Process worker trả job đang làm về hàng đợi (NACK, không commit offset).
-- **Chịu được chết đột ngột**: máy có thể mất điện, process bị `SIGKILL`. Job phải **reentrant**: làm trong transaction hoặc idempotent để chạy lại không sai (xem [Idempotency phần 1](/posts/idempotency-trong-he-thong-phan-tan)).
+- **Khởi động nhanh** (vài giây): lazy init có chọn lọc, bớt auto-configuration không dùng, Class Data Sharing (CDS) hoặc CRaC, native image nếu thật cần.
+- **Tắt êm khi nhận SIGTERM** (tín hiệu "hãy dừng" mà nền tảng gửi trước): process web ngừng nhận kết nối mới, làm xong request đang chạy rồi thoát. Worker trả job đang làm về hàng đợi (NACK, không commit offset).
+- **Chịu được chết đột ngột**: mất điện, `SIGKILL`. Job phải **reentrant** (chạy lại từ đầu vẫn đúng): trong transaction hoặc idempotent (xem [Idempotency phần 1](/posts/idempotency-trong-he-thong-phan-tan)).
 
-Ứng dụng thử dưới đây chỉ dùng JDK: đọc config từ môi trường và từ chối khởi động nếu thiếu, mở port theo `PORT`, log JSON ra stdout, và khi nhận SIGTERM thì báo "chưa sẵn sàng", chờ request đang chạy xong rồi mới dừng.
+Với Spring Boot, từ 3.4 graceful shutdown **bật mặc định** cho web server nhúng (trước đó phải đặt `server.shutdown=graceful`). Thời gian chờ mỗi phase là `spring.lifecycle.timeout-per-shutdown-phase` (mặc định 30s). Phần còn lại nằm ở container và Kubernetes.
+
+::::deep[Ứng dụng thử chỉ dùng JDK: config từ môi trường, SIGTERM và kết quả chạy]
+Ứng dụng đọc config từ môi trường và từ chối khởi động nếu thiếu, mở port theo `PORT`, log JSON ra stdout. Khi nhận SIGTERM nó báo "chưa sẵn sàng", chờ request đang chạy xong rồi mới dừng.
 
 ```java
 import com.sun.net.httpserver.HttpServer;
@@ -211,7 +250,7 @@ public class App {
 }
 ```
 
-Chạy thử: thiếu config thì dừng ngay với một lỗi gom đủ mọi vấn đề:
+Thiếu config thì dừng ngay với một lỗi gom đủ mọi vấn đề:
 
 ```text
 $ PORT=abc java App.java
@@ -229,59 +268,77 @@ work: done
 ```
 
 Request đang chạy vẫn nhận `done`, process thoát sau khi nó xong, và mật khẩu trong `DATABASE_URL` không xuất hiện trong log.
-
-Với Spring Boot, phần lớn đã có sẵn: từ Spring Boot 3.4 graceful shutdown **bật mặc định** cho web server nhúng (trước đó phải đặt `server.shutdown=graceful`), thời gian chờ mỗi phase là `spring.lifecycle.timeout-per-shutdown-phase` (mặc định 30s). Phần còn lại nằm ở cách chạy container và Kubernetes.
+::::
 
 :::pitfall[ENTRYPOINT dạng shell làm JVM không nhận được SIGTERM]{level=mid}
-Với `ENTRYPOINT java -jar app.jar` (dạng shell), PID 1 trong container là `/bin/sh -c`, và shell không chuyển SIGTERM cho JVM. Kubernetes gửi SIGTERM, không có gì xảy ra, hết `terminationGracePeriodSeconds` (mặc định 30 giây) thì SIGKILL: request đang chạy bị cắt, shutdown hook không chạy, span và log cuối cùng mất. Dùng dạng exec `ENTRYPOINT ["java", "-jar", "/app/app.jar"]`, hoặc nếu cần script thì kết thúc bằng `exec java ...`. Kiểm tra: `docker stop` một container phải dừng trong vài giây chứ không phải đúng 10 giây (thời gian chờ mặc định của Docker trước khi SIGKILL).
+Với `ENTRYPOINT java -jar app.jar` (dạng shell), PID 1 trong container là `/bin/sh -c`, và shell không chuyển SIGTERM cho JVM. Hết `terminationGracePeriodSeconds` (mặc định 30 giây) Kubernetes gửi SIGKILL: request đang chạy bị cắt, shutdown hook không chạy, span và log cuối mất.
+
+- Dùng dạng exec `ENTRYPOINT ["java", "-jar", "/app/app.jar"]`, hoặc script kết thúc bằng `exec java ...`.
+- Kiểm tra: `docker stop` phải dừng trong vài giây, không phải đúng 10 giây (thời gian chờ mặc định của Docker trước khi SIGKILL).
 :::
 
+Vì sao PID 1 đặc biệt, exit code 143 với 137 khác nhau thế nào, khi nào cần init thật như `tini` (`docker run --init`) để chuyển tín hiệu và dọn process zombie: xem [Hệ điều hành cho backend](/posts/he-dieu-hanh-kernel-process-thread).
+
 :::pitfall[Pod nhận SIGTERM trước khi được gỡ khỏi load balancer nên vẫn bị gửi request mới]{level=senior}
-Khi xoá pod, Kubernetes gửi SIGTERM và gỡ pod khỏi Endpoints **song song**; kube-proxy, ingress và load balancer cần vài giây để cập nhật. Nếu ứng dụng đóng listener ngay khi nhận SIGTERM, các request vẫn đang được định tuyến tới sẽ nhận lỗi kết nối. Cách hay dùng: `preStop` hook ngủ vài giây (`sleep 5`, hoặc `lifecycle.preStop.sleep` từ Kubernetes 1.30) trước khi SIGTERM tới ứng dụng, readiness chuyển sang lỗi ngay khi bắt đầu tắt, và `terminationGracePeriodSeconds` lớn hơn tổng thời gian preStop cộng thời gian drain của Spring.
+Khi xoá pod, Kubernetes gửi SIGTERM và gỡ pod khỏi Endpoints **song song**; kube-proxy, ingress và load balancer cần vài giây để cập nhật. Ứng dụng đóng listener ngay thì request vẫn đang được định tuyến tới nhận lỗi kết nối.
+
+- `preStop` hook ngủ vài giây (`sleep 5`, hoặc `lifecycle.preStop.sleep` từ Kubernetes 1.30) trước khi SIGTERM tới ứng dụng.
+- Readiness chuyển sang lỗi ngay khi bắt đầu tắt.
+- `terminationGracePeriodSeconds` lớn hơn preStop cộng thời gian drain của Spring.
 :::
 
 ## X. Dev/prod parity: dev giống production
 
-12factor.net chỉ ra ba khoảng cách giữa dev và production: **thời gian** (code viết hôm nay, vài tuần sau mới lên production), **con người** (dev viết, ops deploy) và **công cụ** (dev dùng H2/SQLite, production dùng PostgreSQL). Mục tiêu là thu hẹp cả ba: deploy liên tục nhiều lần mỗi ngày, người viết code tham gia deploy và theo dõi, và dùng cùng loại backing service ở mọi nơi.
+**Ý chính:** thu hẹp ba khoảng cách giữa dev và production: **thời gian** (code viết hôm nay, vài tuần sau mới lên), **con người** (dev viết, ops deploy), **công cụ** (dev dùng H2/SQLite, production dùng PostgreSQL).
 
-Khoảng cách công cụ gây bug khó chịu nhất: test pass trên H2, production lỗi vì khác cú pháp, hành vi lock, kiểu dữ liệu.
+Cách thu hẹp: deploy liên tục nhiều lần mỗi ngày, người viết code tham gia deploy và theo dõi, dùng cùng loại backing service ở mọi nơi. Khoảng cách công cụ gây bug khó chịu nhất: test pass trên H2, production lỗi vì khác cú pháp, lock, kiểu dữ liệu.
 
+Cách mình chọn: Testcontainers (chạy PostgreSQL, Kafka, Redis thật trong Docker khi test) cho mọi test chạm database và broker.
+
+::::deep[H2 hay Testcontainers: so sánh chi tiết]
 :::tradeoff[Test với H2 trong bộ nhớ hay Testcontainers với đúng database production]{level=mid}
-- **H2/HSQLDB**: khởi động trong mili giây, không cần Docker, test chạy nhanh. Nhưng chế độ tương thích PostgreSQL chỉ là gần đúng: không có `jsonb`, `SKIP LOCKED`, partial index, hành vi isolation khác; migration Flyway viết cho PostgreSQL phải có bản riêng. Test xanh không chứng minh được gì về production.
-- **Testcontainers** (PostgreSQL, Kafka, Redis thật trong Docker): đúng version, đúng hành vi; Spring Boot 3.1+ có `@ServiceConnection` nên cấu hình gần như bằng không. Đổi lại: cần Docker trong CI, mỗi lần khởi động container mất vài giây (dùng chung container cho cả suite, hoặc reusable container khi dev).
+- **H2/HSQLDB**: khởi động trong mili giây, không cần Docker. Nhưng chế độ tương thích PostgreSQL chỉ gần đúng: không có `jsonb`, `SKIP LOCKED`, partial index, isolation khác; migration Flyway viết cho PostgreSQL phải có bản riêng. Test xanh không chứng minh gì về production.
+- **Testcontainers** (PostgreSQL, Kafka, Redis thật trong Docker): đúng version, đúng hành vi; Spring Boot 3.1+ có `@ServiceConnection` nên gần như không phải cấu hình. Đổi lại: cần Docker trong CI, mỗi container khởi động mất vài giây (dùng chung cho cả suite, hoặc reusable container khi dev).
 - Mình dùng Testcontainers cho mọi test chạm database và broker, và Docker Compose (Spring Boot 3.1+ tự chạy `compose.yaml` khi dev) để máy dev chạy đúng version như production.
 :::
+::::
 
 ## XI. Logs: dòng sự kiện ra stdout
 
-Ứng dụng không quản lý file log: không tự ghi file, không tự xoay vòng. Nó ghi từng sự kiện ra **stdout** theo dòng, và môi trường chạy (Docker, Kubernetes, agent như Fluent Bit, Vector, OTel Collector) thu, gắn metadata, chuyển tới kho log.
+**Ý chính:** ứng dụng không quản lý file log (không tự ghi file, không tự xoay vòng). Nó ghi từng sự kiện ra **stdout** theo dòng; môi trường chạy (Docker, Kubernetes, agent như Fluent Bit, Vector, OTel Collector) thu, gắn metadata, chuyển tới kho log.
 
-Trong Spring Boot: mặc định Logback đã log ra console, chỉ cần **không** cấu hình `logging.file.name` trong container. Nên log dạng JSON có cấu trúc (Spring Boot 3.4 có sẵn `logging.structured.format.console=ecs` hoặc `logstash`) kèm trace id, để kho log lọc được theo field thay vì regex.
+Logback của Spring Boot mặc định log ra console; chỉ **không** đặt `logging.file.name` trong container. Nên log JSON có cấu trúc (Spring Boot 3.4: `logging.structured.format.console=ecs` hoặc `logstash`) kèm trace id, để lọc theo field thay vì regex.
 
 :::pitfall[Ghi log ra file bên trong container]{level=junior}
-Log ghi vào `/var/log/app.log` trong container nằm trên filesystem tạm của container: `kubectl logs` không thấy, container bị xoá là log mất, và file lớn dần có thể làm đầy đĩa node khiến pod bị evict. Ghi ra stdout/stderr và để nền tảng thu; nếu bắt buộc ghi file (thư viện cũ), mount một volume và chạy sidecar đọc file đó.
+Log ghi vào `/var/log/app.log` nằm trên filesystem tạm của container: `kubectl logs` không thấy, xoá container là mất, file lớn dần làm đầy đĩa node khiến pod bị evict. Ghi ra stdout/stderr; buộc phải ghi file (thư viện cũ) thì mount volume và chạy sidecar đọc nó.
 :::
 
 Tinh thần này (ứng dụng chỉ phát sự kiện, không quyết định chúng đi đâu) nay áp dụng cho cả metric và trace qua OpenTelemetry, xem [Distributed tracing với OpenTelemetry](/posts/distributed-tracing-opentelemetry).
 
 ## XII. Admin processes: việc quản trị chạy một lần
 
-Migration database, script sửa dữ liệu, console REPL chạy như **process chạy một lần**, trong cùng môi trường với process thường: cùng release (cùng image, cùng code), cùng config. Code quản trị nằm cùng repo và được deploy cùng ứng dụng để không lệch version.
+**Ý chính:** migration, script sửa dữ liệu, console REPL chạy như **process chạy một lần**, cùng release (cùng image, cùng code) và cùng config với process thường. Code quản trị nằm cùng repo, deploy cùng ứng dụng để không lệch version.
 
-Với Kubernetes: một Job (hoặc init container, hoặc hook của Helm/Argo CD) chạy từ cùng image với lệnh khác. Không SSH vào pod production để chạy SQL bằng tay: không có review, không có lịch sử, không lặp lại được.
+Trên Kubernetes: một Job (hoặc init container, hook của Helm/Argo CD) chạy từ cùng image, khác lệnh. Không SSH vào pod production để chạy SQL bằng tay: không review, không lịch sử, không lặp lại được.
 
+Migration chạy lúc khởi động thì đơn giản; chạy thành Job riêng trước rollout thì an toàn hơn. Dù cách nào, migration phải tương thích ngược (expand → migrate → contract).
+
+::::deep[Migration lúc khởi động hay Job riêng: so sánh chi tiết]
 :::tradeoff[Chạy migration lúc ứng dụng khởi động hay thành một Job riêng]{level=senior}
-- **Lúc khởi động** (mặc định của Spring Boot với Flyway/Liquibase trên classpath): đơn giản, không quên được. Flyway giữ khoá trên database nên nhiều pod khởi động cùng lúc không chạy migration hai lần, nhưng các pod còn lại đứng chờ; migration dài (thêm index trên bảng lớn) làm pod quá thời gian startup probe và bị restart vòng lặp; và tài khoản DB của ứng dụng phải có quyền DDL.
-- **Job riêng trước khi rollout** (Kubernetes Job, hook pre-upgrade của Helm, bước trong pipeline): migration chạy một lần với tài khoản có quyền DDL, ứng dụng chỉ cần quyền DML, lỗi migration thì dừng rollout trước khi có pod mới. Đổi lại: thêm một bước trong pipeline, và phải đảm bảo thứ tự Job → Deployment.
-- Dù chọn cách nào, migration phải tương thích ngược với version đang chạy (expand → migrate → contract), vì trong lúc rolling update có cả pod cũ và mới cùng chạy trên schema mới.
+- **Lúc khởi động** (mặc định của Spring Boot khi có Flyway/Liquibase): đơn giản, không quên được. Flyway giữ khoá trên database nên nhiều pod không chạy migration hai lần, nhưng các pod khác đứng chờ. Migration dài (thêm index trên bảng lớn) làm pod trượt startup probe và restart vòng lặp. Tài khoản DB của ứng dụng phải có quyền DDL.
+- **Job riêng trước khi rollout** (Kubernetes Job, hook pre-upgrade của Helm, bước pipeline): chạy một lần với tài khoản có quyền DDL, ứng dụng chỉ cần DML, lỗi migration thì dừng rollout trước khi có pod mới. Đổi lại: thêm một bước, phải đảm bảo thứ tự Job → Deployment.
+- Dù chọn cách nào, migration phải tương thích ngược (expand → migrate → contract), vì lúc rolling update pod cũ và mới cùng chạy trên schema mới.
 :::
+::::
 
 ## Những gì 12-factor không nói, hoặc đã cần hiểu lại
 
-- Viết năm 2011 cho PaaS kiểu Heroku. Ngày nay Kubernetes gánh phần lớn yếu tố V, VI, VIII, IX, XI ở tầng nền tảng, nhưng ứng dụng vẫn phải được viết đúng (config ngoài, không trạng thái, xử lý SIGTERM).
-- "Biến môi trường" nên hiểu là "do môi trường cung cấp": ConfigMap, Secret mount thành file, secret manager. "Logs" mở rộng thành telemetry: log có cấu trúc, metric, trace.
+**Ý chính:** tinh thần vẫn đúng, nhưng vài khái niệm cần hiểu rộng ra và còn thiếu vài mảng.
+
+- Viết năm 2011 cho PaaS kiểu Heroku. Nay Kubernetes gánh phần lớn yếu tố V, VI, VIII, IX, XI ở tầng nền tảng, nhưng ứng dụng vẫn phải viết đúng (config ngoài, không trạng thái, xử lý SIGTERM).
+- "Biến môi trường" nên hiểu là "do môi trường cung cấp": ConfigMap, Secret mount thành file, secret manager. "Logs" thành telemetry: log có cấu trúc, metric, trace.
 - Còn thiếu: health check, bảo mật giữa service, API contract, chịu lỗi khi backing service chậm. "Beyond the Twelve-Factor App" (Kevin Hoffman, 2016) bổ sung API first, telemetry, authentication and authorization.
-- Tháng 11/2024 Heroku mở mã nguồn 12-factor cho cộng đồng cập nhật; các chủ đề được bàn nhiều nhất là logging, telemetry và định danh ứng dụng.
+- Tháng 11/2024 Heroku mở mã nguồn 12-factor cho cộng đồng duy trì; chủ đề được bàn nhiều nhất là logging, telemetry và định danh ứng dụng.
 
 ## Bài tập
 
@@ -289,8 +346,7 @@ Với Kubernetes: một Job (hoặc init container, hoặc hook của Helm/Argo 
 
 Đề: một service Spring Boot có các đặc điểm sau. Chỉ ra yếu tố bị vi phạm và cách sửa. (a) `application-prod.yml` trong repo chứa mật khẩu DB. (b) CI build jar cho staging, sau khi test xong thì build lại jar cho production. (c) Session đăng nhập lưu trong `HttpSession`, load balancer bật sticky session. (d) Log ghi vào `/app/logs/app.log`. (e) Job đối soát `@Scheduled(cron = "0 0 2 * * *")` trong cùng ứng dụng, chạy 4 replica. (f) Migration chạy bằng cách dev SSH vào server và chạy `psql -f`. (g) Test dùng H2, production dùng PostgreSQL 16. (h) `Dockerfile` có `ENTRYPOINT java -jar app.jar`.
 
-Giải:
-
+::::deep[Lời giải bài 1]
 | | Yếu tố | Sửa |
 | --- | --- | --- |
 | a | III Config | Bỏ khỏi repo, đổi mật khẩu (đã lộ trong lịch sử Git), đưa vào Secret/secret manager, thêm quét secret trong CI |
@@ -301,13 +357,13 @@ Giải:
 | f | XII Admin processes | Flyway trong repo, chạy bằng Kubernetes Job từ cùng image trước khi rollout |
 | g | X Dev/prod parity | Testcontainers PostgreSQL 16 |
 | h | IX Disposability | `ENTRYPOINT ["java", "-jar", "/app/app.jar"]` để JVM nhận SIGTERM |
+::::
 
 ### Bài 2: Cấu hình tắt êm trên Kubernetes
 
 Đề: service xử lý request tối đa khoảng 10 giây. Mỗi lần deploy, client thấy vài chục lỗi 502 và "connection reset". Viết cấu hình Spring Boot và Kubernetes để deploy không lỗi.
 
-Giải:
-
+::::deep[Lời giải bài 2]
 ```yaml
 # application.yml
 server:
@@ -342,54 +398,94 @@ spec:
               sleep: { seconds: 5 }          # Kubernetes 1.30+; bản cũ: exec ["sleep", "5"] (cần sleep trong image)
 ```
 
-Giải thích: `preStop` cho ingress và kube-proxy vài giây để gỡ pod khỏi danh sách trước khi ứng dụng đóng listener; sau đó Spring nhận SIGTERM, readiness chuyển sang `REFUSING_TRAFFIC`, web server ngừng nhận kết nối mới và chờ tối đa 20 giây cho request đang chạy (gấp đôi thời gian request dài nhất); `terminationGracePeriodSeconds` bao trọn cả hai cộng phần dư cho đóng connection pool, flush log và span. Kèm `ENTRYPOINT` dạng exec và `maxUnavailable: 0` trong chiến lược rolling update. Mình chưa chạy cấu hình Kubernetes này; phần graceful shutdown của JVM đã thử ở mục IX.
+Thứ tự khi tắt:
+
+1. `preStop` cho ingress và kube-proxy vài giây gỡ pod khỏi danh sách trước khi ứng dụng đóng listener.
+2. Spring nhận SIGTERM, readiness chuyển sang `REFUSING_TRAFFIC`, web server ngừng nhận kết nối mới và chờ tối đa 20 giây cho request đang chạy (gấp đôi request dài nhất).
+3. `terminationGracePeriodSeconds` bao trọn cả hai, cộng phần dư cho đóng connection pool, flush log và span.
+
+Kèm `ENTRYPOINT` dạng exec và `maxUnavailable: 0` trong chiến lược rolling update. Mình chưa chạy cấu hình Kubernetes này; phần graceful shutdown của JVM đã thử ở mục IX.
+::::
+
+## Ghi nhớ
+
+- Giải thích được config theo 12-factor là gì, phép thử "mở mã nguồn repo", và vì sao `application-prod.yml` chứa mật khẩu là vi phạm.
+- Biết vì sao build image một lần, tag bằng commit SHA, và rollback chỉ là chạy lại release trước.
+- Kể được ít nhất ba vi phạm "process có trạng thái" trong Spring Boot, gồm `@Scheduled` trên nhiều replica, và cách sửa.
+- Mô tả được chuỗi tắt pod không rơi request: `ENTRYPOINT` exec, `preStop`, readiness, graceful shutdown, grace period.
+- Biết khi nào chạy migration lúc khởi động, khi nào thành Job, và vì sao phải expand/contract.
 
 ## Câu hỏi phỏng vấn
 
 ### Junior
 
 :::interview[12-Factor App là gì, vì sao còn quan trọng?]{level=junior}
-Là 12 nguyên tắc viết ứng dụng chạy tốt trên nền tảng cloud, do Heroku đúc kết năm 2011. Nó còn quan trọng vì Docker và Kubernetes giả định ứng dụng tuân theo phần lớn các nguyên tắc đó: config ngoài image, process không trạng thái scale ngang được, log ra stdout, tắt êm khi nhận SIGTERM. Ứng dụng vi phạm thì chạy được trên Kubernetes nhưng khó scale, khó deploy không lỗi.
+**12 nguyên tắc viết ứng dụng chạy tốt trên cloud, do Heroku đúc kết năm 2011. Nó còn quan trọng vì Docker và Kubernetes giả định ứng dụng tuân theo phần lớn các nguyên tắc đó.**
+
+Cụ thể: config ngoài image, process không trạng thái scale ngang được, log ra stdout, tắt êm khi nhận SIGTERM. Ứng dụng vi phạm vẫn chạy được trên Kubernetes nhưng khó scale, khó deploy không lỗi.
 :::
 
 :::interview[Vì sao không nên ghi log ra file trong container?]{level=junior}
-Filesystem của container là tạm: container bị xoá là log mất, `kubectl logs` không đọc được file, và file lớn dần làm đầy đĩa node. Ứng dụng nên ghi sự kiện ra stdout, nền tảng thu và chuyển tới kho log; ứng dụng không cần biết log đi đâu.
+**Vì filesystem của container là tạm: xoá container là mất log, `kubectl logs` không đọc được file, và file lớn dần làm đầy đĩa node.**
+
+Ứng dụng nên ghi sự kiện ra stdout, nền tảng thu và chuyển tới kho log; ứng dụng không cần biết log đi đâu.
 :::
 
 ### Mid
 
 :::interview[Config theo 12-factor nghĩa là gì? Spring profile có vi phạm không?]{level=mid}
-Config là những gì khác nhau giữa các deploy (URL, thông tin đăng nhập, hostname) và phải nằm ngoài code, đưa vào qua môi trường; phép thử là mở mã nguồn repo ngay mà không lộ secret. Profile chứa giá trị theo môi trường (`application-prod.yml` có URL, mật khẩu) là vi phạm: secret vào Git, image gắn với môi trường, thêm môi trường phải thêm file. Profile cho khác biệt về hành vi thì chấp nhận được; giá trị đi qua env, ConfigMap, Secret.
+**Config là những gì khác nhau giữa các deploy, phải nằm ngoài code và đưa vào qua môi trường. Profile chứa giá trị theo môi trường là vi phạm; profile cho khác biệt về hành vi thì chấp nhận được.**
+
+Config gồm URL, thông tin đăng nhập, hostname; phép thử là mở mã nguồn repo ngay mà không lộ secret. `application-prod.yml` có URL, mật khẩu thì secret vào Git, image gắn với môi trường, thêm môi trường phải thêm file. Giá trị nên đi qua env, ConfigMap, Secret.
 :::
 
 :::interview[Process không trạng thái nghĩa là gì trong một ứng dụng Spring Boot?]{level=mid}
-Không có gì cần sống lâu hơn một request nằm trong bộ nhớ hay đĩa của process: session ở Redis hoặc token, file upload lên object storage, dữ liệu ở database. Như vậy request nào tới pod nào cũng được, scale và restart không làm mất gì, không cần sticky session. Cache local được phép nhưng chỉ là cache, mất đi không sai dữ liệu.
+**Không có gì cần sống lâu hơn một request nằm trong bộ nhớ hay đĩa của process.**
+
+Session ở Redis hoặc token, file upload lên object storage, dữ liệu ở database. Như vậy request nào tới pod nào cũng được, scale và restart không mất gì, không cần sticky session. Cache local được phép nhưng chỉ là cache, mất đi không sai dữ liệu.
 :::
 
 :::interview[Build, release, run khác nhau thế nào và vì sao phải tách?]{level=mid}
-Build biến code thành artifact (image), release là artifact cộng config của một môi trường với id bất biến, run là chạy process từ release. Tách ra để image được build một lần và promote qua các môi trường (thứ chạy ở production đúng là thứ đã test), rollback chỉ là chạy release trước, và không ai sửa code trên server. Vì vậy tag image bằng commit SHA, không dùng `latest`.
+**Build tạo artifact (image), release là artifact cộng config của một môi trường với id bất biến, run là chạy process từ release. Tách ra để build một lần và promote cùng image qua mọi môi trường.**
+
+Nhờ đó thứ chạy ở production đúng là thứ đã test, rollback chỉ là chạy release trước, và không ai sửa code trên server. Vì vậy tag image bằng commit SHA, không dùng `latest`.
 :::
 
 :::interview[Một service gọi Redis bị chậm làm mọi request treo. Yếu tố "backing service" gợi ý gì?]{level=mid}
-Backing service là tài nguyên gắn vào qua config và có thể chậm, chết hay bị thay bất cứ lúc nào, nên ứng dụng phải coi đó là chuyện bình thường: timeout ngắn cho mọi lời gọi, retry có giới hạn, circuit breaker, fallback nếu Redis chỉ là cache. Health check cũng phải phân biệt: Redis chết không có nghĩa là process chết, nên không đưa nó vào liveness, nếu không Kubernetes sẽ restart hàng loạt pod khoẻ.
+**Backing service có thể chậm, chết hay bị thay bất cứ lúc nào, nên ứng dụng phải coi đó là chuyện bình thường: timeout ngắn, retry có giới hạn, circuit breaker, fallback nếu Redis chỉ là cache.**
+
+Health check cũng phải phân biệt: Redis chết không có nghĩa process chết, nên không đưa nó vào liveness, nếu không Kubernetes sẽ restart hàng loạt pod khoẻ.
 :::
 
 ### Senior
 
 :::interview[Làm sao để deploy một service Spring Boot trên Kubernetes không làm rơi request nào?]{level=senior}
-Ứng dụng phải nhận được SIGTERM (`ENTRYPOINT` dạng exec), có graceful shutdown (mặc định từ Boot 3.4) với timeout lớn hơn request dài nhất, readiness probe chuyển lỗi khi bắt đầu tắt. Kubernetes cần `preStop` sleep vài giây để load balancer gỡ pod trước khi ứng dụng đóng listener, `terminationGracePeriodSeconds` lớn hơn preStop cộng thời gian drain, rolling update với `maxUnavailable: 0` và readiness đúng nghĩa để pod mới chỉ nhận traffic khi sẵn sàng. Worker thì không commit offset hay ack cho tới khi xong, và job idempotent để chạy lại an toàn.
+**Ứng dụng phải nhận được SIGTERM và tắt êm; Kubernetes phải gỡ pod khỏi load balancer trước khi ứng dụng đóng listener, và chỉ gửi traffic tới pod mới khi nó sẵn sàng.**
+
+- Ứng dụng: `ENTRYPOINT` dạng exec, graceful shutdown (mặc định từ Boot 3.4) với timeout lớn hơn request dài nhất, readiness chuyển lỗi khi bắt đầu tắt.
+- Kubernetes: `preStop` sleep vài giây, `terminationGracePeriodSeconds` lớn hơn preStop cộng thời gian drain, rolling update với `maxUnavailable: 0` và readiness đúng nghĩa.
+- Worker: không commit offset hay ack tới khi xong, job idempotent để chạy lại an toàn.
 :::
 
 :::interview[Migration database nên chạy ở đâu khi có nhiều replica và rolling update?]{level=senior}
-Mình thích chạy thành Job riêng từ cùng image trước khi rollout, với tài khoản có quyền DDL, để lỗi migration chặn rollout và ứng dụng chỉ cần quyền DML. Chạy lúc khởi động đơn giản và Flyway có khoá nên không chạy hai lần, nhưng migration dài làm pod trượt startup probe. Quan trọng hơn chỗ chạy là migration phải tương thích ngược theo expand/contract, vì trong lúc rolling update pod cũ và mới cùng chạy trên schema mới.
+**Mình thích chạy thành Job riêng từ cùng image trước khi rollout, với tài khoản có quyền DDL. Quan trọng hơn chỗ chạy: migration phải tương thích ngược theo expand/contract.**
+
+Job riêng giúp lỗi migration chặn rollout và ứng dụng chỉ cần quyền DML. Chạy lúc khởi động đơn giản và Flyway có khoá nên không chạy hai lần, nhưng migration dài làm pod trượt startup probe. Expand/contract cần vì lúc rolling update pod cũ và mới cùng chạy trên schema mới.
 :::
 
 :::interview[Theo bạn, phần nào của 12-factor đã lỗi thời hoặc thiếu?]{level=senior}
-Tinh thần vẫn đúng, nhưng vài chỗ cần hiểu rộng ra: config không chỉ là biến môi trường mà gồm Secret mount thành file và secret manager có xoay vòng; log mở rộng thành telemetry có cấu trúc gồm cả metric và trace. Còn thiếu: health check, bảo mật giữa các service, API contract, khả năng chịu lỗi khi backing service chậm. Kubernetes cũng đã gánh phần quản lý process, nên trách nhiệm của ứng dụng tập trung vào không trạng thái, config ngoài và xử lý vòng đời đúng.
+**Tinh thần vẫn đúng, nhưng config và log cần hiểu rộng ra, và còn thiếu health check, bảo mật giữa service, API contract, chịu lỗi khi backing service chậm.**
+
+Config không chỉ là biến môi trường mà gồm Secret mount thành file và secret manager có xoay vòng; log mở rộng thành telemetry có cấu trúc gồm cả metric và trace. Kubernetes đã gánh phần quản lý process, nên trách nhiệm của ứng dụng tập trung vào không trạng thái, config ngoài và xử lý vòng đời đúng.
 :::
 
 :::interview[Bạn thêm `@Scheduled` vào một service đang chạy 6 replica. Bạn sẽ hỏi gì khi review?]{level=senior}
-Job sẽ chạy 6 lần, có chấp nhận được không? Nếu không, tách thành CronJob hoặc worker một replica, hoặc dùng khoá phân tán như ShedLock. Job có idempotent không, vì kể cả có khoá thì lease hết hạn hay retry vẫn có thể chạy chồng. Job chạy lâu có chặn graceful shutdown không, và nếu pod bị kill giữa chừng thì lần sau có chạy tiếp đúng không. Cuối cùng là có metric và cảnh báo khi job không chạy hoặc lỗi.
+**Câu đầu tiên: job sẽ chạy 6 lần, có chấp nhận được không? Sau đó là idempotent, shutdown và giám sát.**
+
+- Nếu không chấp nhận: tách thành CronJob hoặc worker một replica, hoặc khoá phân tán như ShedLock.
+- Job có idempotent không, vì kể cả có khoá thì lease hết hạn hay retry vẫn có thể chạy chồng.
+- Job chạy lâu có chặn graceful shutdown không; pod bị kill giữa chừng thì lần sau có chạy tiếp đúng không.
+- Có metric và cảnh báo khi job không chạy hoặc lỗi không.
 :::
 
 ## Từ vựng tiếng Anh

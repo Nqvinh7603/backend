@@ -205,6 +205,8 @@ class SeatHoldService {
 
 This Java illustrates the calls and wasn't run for this post (the SQL inside it was run directly on PostgreSQL). Passing a Java array to `ANY(:s)` relies on the PostgreSQL driver binding `String[]` as an array parameter; on MySQL use `IN (:s)` with a `List`.
 
+These SQL calls belong behind a repository in the booking context, while the rule "hold for at most 10 minutes, release the seats on expiry" belongs to the booking aggregate; how this very problem splits into bounded contexts (Booking, Flight, Payment) and a package tree is in [DDD and package structure](/en/posts/ddd-va-cau-truc-package).
+
 ## 7. Differences on MySQL 8
 
 | Point | PostgreSQL 16 | MySQL 8.4 |
@@ -227,6 +229,8 @@ This Java illustrates the calls and wasn't run for this post (the SQL inside it 
 - **Hold in Redis first** (DECR or a Lua script with a TTL), write to the DB afterwards: survives flash sales at tens of thousands of requests a second, at the price of two sources of truth to reconcile. Only worth it once you've measured the DB as the bottleneck.
 :::
 
+If you do hold in Redis, Redis still can't be the source of truth for holds: replication is asynchronous, so a DECR that already returned "OK" can vanish on failover, and depending on RDB/AOF settings a restart loses a few more seconds of data. The database has the final say and Redis only absorbs load; what Redis loses in each case is in [Redis: persistence, replication, Sentinel and Cluster](/en/posts/redis-persistence-replication-cluster).
+
 No single layer is enough, because there's always a batch job, a hand-written fix-up script or a new code path that bypasses the service. A trustworthy reservation system has three layers:
 
 | Layer | Mechanism | Catches |
@@ -234,6 +238,8 @@ No single layer is enough, because there's always a batch job, a hand-written fi
 | Application | Conditional update or ordered locking, row-count check | Almost every concurrent case |
 | Schema | Primary key `(flight_id, seat_code)`, CHECK tying status to `booking_id`, `CHECK (booked <= sell_limit)`, a partial unique index on active tickets ([part 3](/en/posts/dat-ve-may-bay-booking-ledger-lich-su)) | Bugs in code, manual scripts |
 | Operations | Periodic reconciliation queries + alerts | Drift between tables that constraints can't express |
+
+When what you hold is a time range rather than a row (a room by the night, a meeting room by the slot), `UNIQUE` can't express "no overlap". PostgreSQL enforces it at the schema layer with a GiST exclusion constraint (`EXCLUDE USING gist (room_id WITH =, during WITH &&)`); see [Index types beyond the B-tree](/en/posts/cac-loai-index-gin-gist-lsm-bitmap).
 
 An example reconciliation query: seats marked `BOOKED` with no active ticket, or a counter that disagrees with the tickets issued:
 

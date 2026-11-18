@@ -11,13 +11,25 @@ tags: [enum, enum-constructor, constant-specific-body, enum-valueof, exhaustive-
 
 > **Enums and nested classes** series: **1. Enums are classes** · [2. Enums in production](/en/posts/enum-trong-database-va-api) · [3. Nested classes and lambdas](/en/posts/nested-class-va-lambda)
 
-Both topics in this series tend to get filed under "minor syntax": enums are for declaring a few constants, nested classes are for keeping code tidy. In production, both have real consequences. An enum persisted the wrong way can silently corrupt every existing row because someone inserted a constant in the middle. An inner class registered as a listener can pin a 50 MB object in memory forever. A new constant added to an enum in an API response can break old clients during deserialization.
+Enums tend to get filed under "minor syntax" for declaring a few constants, but getting them wrong causes real production bugs. After this post you can design an enum as a class (fields, methods, strategies), avoid the traps in `valueOf`/`values()`/`ordinal()`, use exhaustive switches, and know when a sealed interface with records beats an enum. You should know classes, constructors, `static` and `final` first ([OOP part 1](/en/posts/lap-trinh-huong-doi-tuong), [part 2](/en/posts/bat-bien-equals-hashcode-va-final)); all code targets Java 21.
 
-This first part goes from "why an enum beats `static final String`" to designing enums as real classes (fields, methods, strategies), the traps in `valueOf`/`values()`/`ordinal()`, exhaustive switches, and when an enum isn't enough and you need a sealed interface with records. [Part 2](/en/posts/enum-trong-database-va-api) covers `EnumSet`/`EnumMap`, the enum singleton and enums at system boundaries (database, JSON, APIs); [part 3](/en/posts/nested-class-va-lambda) covers the four kinds of nested class, effectively final and lambdas. You should know classes, constructors, `static` and `final` first ([OOP part 1](/en/posts/lap-trinh-huong-doi-tuong), [part 2](/en/posts/bat-bien-equals-hashcode-va-final)). All code targets Java 21.
+:::summary
+- An enum is a **distinct type** with a closed set of values: the compiler rejects unknown values, which `String`/`int` constants can't do.
+- An enum is a class: it implicitly `extends Enum`, its constructor is always `private`, and each constant is **a single object**, so compare with `==`.
+- You can attach `final` fields, methods, per-constant bodies and interfaces: each constant becomes a ready-made strategy.
+- `valueOf` throws and is case-sensitive; parse external input through a prebuilt `Map`, `Locale.ROOT`, and return `Optional`. Don't use `ordinal()` in business code.
+- A switch expression without `default`: add a constant and the compiler flags every place to fix. Only write a `default` (and make it loud) for enums owned by someone else.
+- Trap #1: an enum constructor can't use the enum's own static fields; build lookup tables in a `static {}` block after the constants.
+- Trade-off: every value has the same shape, use an enum; each case carries different data, use a sealed interface + records.
+
+**Picture it:** an enum is a boxed chess set: the pieces are known up front, each one is unique, nobody casts a new piece mid-game, and each kind of piece has its own way of moving.
+:::
+
+The next two parts cover enums at system boundaries and nested classes. [Part 2](/en/posts/enum-trong-database-va-api): `EnumSet`/`EnumMap`, the enum singleton, enums in databases, JSON and APIs (persist one the wrong way and inserting a constant in the middle corrupts every existing row; add a constant to an API enum and old clients break during deserialization). [Part 3](/en/posts/nested-class-va-lambda): the four kinds of nested class, effectively final and lambdas (an inner class registered as a listener can pin a 50 MB object in memory forever).
 
 ## 1. From `static final` constants to enums
 
-The old way to represent a fixed set of values is a bunch of constants:
+**Key idea:** `String`/`int` constants let the compiler accept any string or number at all. An enum is its own type, so only the declared values compile.
 
 ```java
 public final class Roles {
@@ -34,9 +46,7 @@ grant("SUPERADMIN");  // still compiles
 grant("admin");       // still compiles, wrong case
 ```
 
-The parameter type is `String`, so the compiler can't stop anyone from passing any string at all. Using `int` (`static final int ADMIN = 1`) is even worse: logs show a bare `1` nobody understands, and `grant(STATUS_ACTIVE)` (an `int` constant from a completely different concept) slips through.
-
-An enum fixes exactly this: it's a **distinct type** with a closed set of values known at compile time.
+Using `int` (`static final int ADMIN = 1`) is even worse: logs show a bare `1` nobody understands, and `grant(STATUS_ACTIVE)` (an `int` constant from another concept) slips through.
 
 ```java
 public enum Role { ADMIN, EDITOR, VIEWER }
@@ -47,19 +57,21 @@ grant(Role.ADMIN);     // only these three values (or null) are accepted
 // grant("ADMIN");     // compile error
 ```
 
-The benefit isn't just "safer in a big team". Enums have a readable `toString()`, are safe to compare with `==`, work in `switch` with exhaustiveness checking, come with the specialized `EnumSet`/`EnumMap`, and, most importantly, let you attach **data and behavior** to each value.
+Beyond type safety, enums have a readable `toString()`, `==` comparison, exhaustive switches, the specialized `EnumSet`/`EnumMap`, and most importantly they let you attach **data and behavior** to each value.
 
 :::tradeoff[Enum or `String`/`int` constants]{level=junior}
-- **Enum**: a distinct type, so the compiler rejects unknown values, `switch` checks exhaustiveness, and you can attach fields and methods and use `EnumSet`/`EnumMap`. The cost: the set of values is fixed at compile time, so adding one means rebuilding and redeploying.
-- **`String`/`int` constants**: flexible, but the compiler can't tell a valid string from any other string, so all validation moves to runtime.
-- Use an enum when the set of values is decided by **code** and rarely changes (order status, payment type, system permissions). When the set is decided by **data** (product categories, regions an admin can add), keep it in a database table, not in an enum or constants.
+- **Enum**: the compiler rejects unknown values, `switch` checks exhaustiveness, you can attach fields and methods, and you get `EnumSet`/`EnumMap`. The cost: the set is fixed at compile time, so adding a value means rebuilding and redeploying.
+- **`String`/`int` constants**: flexible, but the compiler can't tell a valid string from any other; all validation moves to runtime.
+- Use an enum when the set is decided by **code** and rarely changes (order status, payment type, system permissions). When it's decided by **data** (product categories, regions an admin can add), keep it in a database table.
 :::
 
 ## 2. An enum is a class
 
+**Key idea:** the compiler turns an enum into a `final` class extending `java.lang.Enum`, with each constant a `static final` object created once. That's why enums have fields, constructors and methods, and can implement interfaces.
+
 ### 2.1. What the compiler generates
 
-The declaration `enum Role { ADMIN, EDITOR, VIEWER }` is compiled into something very close to this:
+`enum Role { ADMIN, EDITOR, VIEWER }` compiles into something very close to this:
 
 ```java
 public final class Role extends java.lang.Enum<Role> {   // final unless a constant has a body
@@ -75,19 +87,19 @@ public final class Role extends java.lang.Enum<Role> {   // final unless a const
 }
 ```
 
-The rules follow from that:
+The rules that follow:
 
-- Each constant is **a single object** in the JVM (per class loader). That's why `==` is correct, and it's even more null-safe than `equals`.
-- An enum already implicitly `extends Enum<E>`, so it **can't extend another class**, but it **can implement interfaces**.
-- The constructor is always `private` (declaring it `public` is a compile error). You can't `new Role(...)`, not even through reflection.
-- `Enum` implements `Comparable` (by `ordinal`) and `Serializable`. `equals` and `hashCode` are `final` and identity-based.
-- Built-in methods: `name()` (exactly as declared, `final`), `ordinal()` (position, starting at 0), `toString()` (defaults to `name()`, can be overridden), `compareTo`, `getDeclaringClass()`.
+- Each constant is **a single object** in the JVM (per class loader), so `==` is correct and more null-safe than `equals`.
+- It already implicitly `extends Enum<E>`, so it **can't extend another class**, but it **can implement interfaces**.
+- The constructor is always `private` (declaring it `public` is a compile error). You can't `new` one, not even through reflection.
+- `Enum` implements `Comparable` (by `ordinal`) and `Serializable`; `equals` and `hashCode` are `final` and identity-based (they compare the object itself, not its contents).
+- Built-in methods: `name()` (exactly as declared, `final`), `ordinal()` (position, from 0), `toString()` (defaults to `name()`, overridable), `compareTo`, `getDeclaringClass()`.
 
-The type `Enum<E extends Enum<E>>` is an example of a recursive generic bound; see the [generics post](/en/posts/generics-trong-java).
+`Enum<E extends Enum<E>>` is a recursive generic bound (a type that refers to itself); see the [generics post](/en/posts/generics-trong-java).
 
 ### 2.2. Fields, constructors and methods
 
-Since it's a class, an enum has fields, constructors and methods like any other. Fields should be `final`: an enum constant is a JVM-wide shared singleton, so a mutable field is global mutable state.
+Fields should be `final`: an enum constant is a JVM-wide shared singleton, so a mutable field is global mutable state (state anyone anywhere can change).
 
 ```java
 public enum Priority {
@@ -116,12 +128,12 @@ public enum Priority {
 The list of constants must come **first** in the enum body, terminated by `;` if fields or methods follow.
 
 :::pitfall[An enum constructor can't use the enum's own static fields]{level=mid}
-Enum constants are created **before** the enum's other static fields are initialized. So:
-- Referencing a static field directly in the constructor is a compile error: `illegal reference to static field from initializer`.
-- Going through a static method compiles, but fails at runtime with `ExceptionInInitializerError` (caused by a `NullPointerException`, because the map is still `null`).
-- Referencing a constant declared **later** in a constructor argument (`PENDING(EnumSet.of(SHIPPED))`) is an `illegal forward reference`.
+Enum constants are created **before** the enum's other static fields are initialized:
+- Using a static field directly in the constructor: compile error `illegal reference to static field from initializer`.
+- Going through a static method: compiles, but fails at runtime with `ExceptionInInitializerError` (caused by a `NullPointerException`, because the map is still `null`).
+- Referencing a constant declared **later** in a constructor argument (`PENDING(EnumSet.of(SHIPPED))`): `illegal forward reference`.
 
-The fix: build lookup tables or transition tables in a `static { ... }` block placed **after** the constants, or use a method with a `switch` on `this`.
+The fix: build lookup or transition tables in a `static { ... }` block placed **after** the constants, or use a method with a `switch` on `this`.
 :::
 
 ### 2.3. Constant-specific bodies
@@ -156,13 +168,15 @@ public enum ShippingMethod {
 }
 ```
 
-Compared with a single method containing `switch (this)`, this keeps each constant's logic right next to the constant, and adding a constant without implementing `fee` is a compile error.
+Compared with one method containing `switch (this)`, each constant's logic sits right next to the constant, and adding a constant without implementing `fee` is a compile error.
 
-A detail few people notice: a constant with a body is actually an **anonymous subclass** of the enum. `ShippingMethod.EXPRESS.getClass()` returns `ShippingMethod$2`, not `ShippingMethod`, and `getClass().isEnum()` is `false`. Code that needs the enum type (for example a hand-written serializer) must use `getDeclaringClass()`.
+::::deep[A constant with a body is an anonymous subclass: getClass and getDeclaringClass]
+A constant with a body is actually an **anonymous subclass** (a nameless subclass) of the enum. `ShippingMethod.EXPRESS.getClass()` returns `ShippingMethod$2`, not `ShippingMethod`, and `getClass().isEnum()` is `false`. Code that needs the enum type (for example a hand-written serializer) must use `getDeclaringClass()`. It's also why the generated class is no longer `final` once a constant has a body.
+::::
 
 ### 2.4. Implementing interfaces: strategies as enums
 
-Enums can implement interfaces, so each constant is a ready-made strategy with no object creation needed:
+Enums can implement interfaces, so each constant is a ready-made strategy (an interchangeable way of doing something) with no object creation needed:
 
 ```java
 public enum Operation implements DoubleBinaryOperator {
@@ -196,19 +210,20 @@ public enum Operation implements DoubleBinaryOperator {
 double result = Operation.fromSymbol("*").orElseThrow().applyAsDouble(3, 4);   // 12.0
 ```
 
-There are two ways to express the same idea here: a body per constant (section 2.3) or a lambda passed to the constructor. Lambdas are shorter when constants differ by a single expression; bodies fit better when each constant overrides several methods or has longer logic.
-
-Because callers only depend on the `DoubleBinaryOperator` interface, you can later add another enum (`ScientificOperation`) implementing the same interface. That's how you "extend" an otherwise closed set.
+- **A lambda passed to the constructor** is shorter when constants differ by a single expression; **a body per constant** (section 2.3) fits better when each overrides several methods or has longer logic.
+- Callers only depend on `DoubleBinaryOperator`, so you can later add another enum (`ScientificOperation`) implementing it. That's how you "extend" an otherwise closed set.
 
 :::tradeoff[Strategy as an enum or as an interface with beans]{level=senior}
-- **Enum strategy**: the set of strategies is closed and known at compile time, stateless, with no dependencies (fee formulas, operators, rounding rules). Cheap, no configuration, and `switch` checks exhaustiveness.
-- **Interface with multiple Spring bean implementations**: when each strategy needs dependencies (repositories, HTTP clients, config), needs to be mocked in tests, or the set is open (plugins, adding a new payment provider without touching an enum). Look them up through a `Map<Type, Strategy>` injected by the container.
-- Signs you picked wrong: the enum starts calling a static `ApplicationContext.getBean(...)` or holds a mutable field so something can be "injected" into it. Switch to beans and keep the enum only as the **key** for choosing a bean.
+- **Enum strategy**: a closed set known at compile time, stateless, no dependencies (fee formulas, operators, rounding rules). Cheap, no configuration, and `switch` checks exhaustiveness.
+- **Interface with multiple Spring beans**: when a strategy needs dependencies (repositories, HTTP clients, config), needs mocking in tests, or the set is open (plugins, a new payment provider without touching an enum). Look them up through a `Map<Type, Strategy>` injected by the container.
+- Signs you picked wrong: the enum calls a static `ApplicationContext.getBean(...)` or holds a mutable field so something can be "injected". Switch to beans and keep the enum only as the **key** for choosing one.
 :::
 
 ## 3. `values()`, `valueOf()` and `ordinal()`
 
-`valueOf(String)` maps a name to a constant: it's case-sensitive, doesn't trim, and **throws** instead of returning `null`.
+**Key idea:** `valueOf` matches the name exactly and throws when it's wrong, so never feed external input straight into it. `ordinal()` changes when someone reorders the constants, so don't build business logic on it.
+
+`valueOf(String)` is case-sensitive, doesn't trim, and **throws** instead of returning `null`:
 
 ```java
 Color.valueOf("RED");    // RED
@@ -216,7 +231,7 @@ Color.valueOf("red");    // IllegalArgumentException: No enum constant Color.red
 Color.valueOf(null);     // NullPointerException: Name is null
 ```
 
-When the value comes from a user, a query parameter or a CSV file, don't let that exception surface as a 500. Write a safe lookup that normalizes input and returns an `Optional`:
+For input from users, query parameters or CSV files, don't let that exception surface as a 500. Look up safely, normalize the input, return an `Optional`:
 
 ```java
 private static final Map<String, OrderStatus> BY_NAME = new HashMap<>();
@@ -231,23 +246,27 @@ public static Optional<OrderStatus> parse(String raw) {
 ```
 
 :::pitfall[`valueOf` throws, is case-sensitive, and your own `toUpperCase` depends on the locale]{level=mid}
-- `Enum.valueOf` throws `IllegalArgumentException` for an unknown name and `NullPointerException` for `null`; it never returns `null`. Using `try/catch` on the normal path is slow and hard to read; look up through a prebuilt `Map` and return an `Optional`.
+- `Enum.valueOf` throws `IllegalArgumentException` for an unknown name and `NullPointerException` for `null`; it never returns `null`. `try/catch` on the normal path is slow and hard to read; look up through a prebuilt `Map`.
 - It matches `name()` exactly: `"shipped"` and `" SHIPPED "` both fail.
-- When normalizing, always use `toUpperCase(Locale.ROOT)`. Under a Turkish locale, `"title".toUpperCase()` gives `"TİTLE"` (dotted capital I), and `valueOf` fails only on servers configured with that locale.
-- In the web layer, Spring converts query parameters to enums via `valueOf`; unknown values become `MethodArgumentTypeMismatchException`, which you should map to a 400 in your exception handler instead of letting it become a 500.
+- Always use `toUpperCase(Locale.ROOT)`. Under a Turkish locale, `"title".toUpperCase()` gives `"TİTLE"` (dotted capital I), and `valueOf` fails only on servers configured with that locale.
+- Spring converts query parameters to enums via `valueOf`; unknown values become `MethodArgumentTypeMismatchException`, which you should map to a 400 in your exception handler.
 :::
 
+`ordinal()` is the declaration position, there for `EnumSet`/`EnumMap` inside the JDK. Reordering, inserting a constant in the middle or removing one all shift the other ordinals. If you need a stable number (a code sent to another system, a priority level), declare a dedicated field.
+
+::::deep[`values()` allocates a new array, and `compareTo` is ordinal-based]
 :::pitfall[`values()` allocates a new array on every call]{level=mid}
-Java arrays are always mutable, so `values()` has to return a **copy** (`$VALUES.clone()`) to stop anyone from modifying the list of constants: `Color.values() == Color.values()` is `false`. Calling `values()` in a hot loop or on every request parse is wasted allocation. Compute it once, e.g. `private static final List<Color> ALL = List.of(values());`, or build a lookup `Map` instead of scanning `values()` to find a constant by field.
+Java arrays are always mutable, so `values()` has to return a **copy** (`$VALUES.clone()`) so nobody can modify the list of constants: `Color.values() == Color.values()` is `false`. Calling `values()` in a hot loop or on every request parse is wasted allocation. Compute it once, e.g. `private static final List<Color> ALL = List.of(values());`, or build a lookup `Map` instead of scanning `values()` to find a constant by field.
 :::
 
-`ordinal()` is the declaration position. It exists for `EnumSet`/`EnumMap` inside the JDK; business code should almost never touch it. Reordering the declarations, inserting a constant in the middle or removing one all shift the ordinals of other constants. If you need a stable number (a code sent to another system, a priority level), declare a dedicated field.
-
-`compareTo` is ordinal-based too. Using it for "levels" like `needsPaging()` above is fine when declaration order **is** the business order, but say so in a comment so nobody later sorts the constants alphabetically.
+`compareTo` is ordinal-based too. Using it for "levels" like `needsPaging()` in section 2.2 is fine when declaration order **is** the business order. Say so in a comment so nobody later sorts the constants alphabetically.
+::::
 
 ## 4. Switching on enums and exhaustiveness
 
-A switch expression (Java 14+, see [Java basics](/en/posts/toan-tu-va-re-nhanh-java)) on an enum is checked for **exhaustiveness**: without a `default`, a missing constant is a compile error.
+**Key idea:** a switch expression on an enum without a `default` is checked for **exhaustiveness** (covering every case): a missing constant doesn't compile. Adding a constant becomes a to-do list produced by the compiler.
+
+Switch expressions arrived in Java 14 (see [Java basics](/en/posts/toan-tu-va-re-nhanh-java)):
 
 ```java
 static String label(Status s) {
@@ -258,22 +277,22 @@ static String label(Status s) {
 }
 ```
 
-This turns "add a constant" into a to-do list produced by the compiler. But it only holds when every call site is **recompiled**. If the enum lives in a library that gets upgraded while the calling code isn't rebuilt, a switch expression that meets an unknown constant throws `MatchException` (Java 21; previously `IncompatibleClassChangeError`). An old-style switch statement silently matches nothing.
+The check only holds when every call site is **recompiled**. If the enum lives in a library that gets upgraded while the caller isn't rebuilt, a switch expression that meets an unknown constant throws `MatchException` (Java 21; previously `IncompatibleClassChangeError`). An old-style switch statement silently matches nothing.
 
-Two more details:
-
+::::deep[`null` in a switch and how to write `case` labels]
 - Switching on an enum variable that is `null` throws `NullPointerException`, even with a `default`. Since Java 21 you can write `case null ->` when `null` is a legitimate case.
 - `case` labels use the bare constant name (`case ACTIVE`), no `Status.` prefix needed (since Java 21 the qualified form is allowed too).
+::::
 
 :::tradeoff[Should a switch on an enum have a `default`]{level=mid}
-- **No `default`** (switch expression): the compiler points to every place that needs updating when a constant is added. This is the default choice for enums your own service owns.
-- **With `default`**: turns that check off; new constants silently fall into the `default` branch, which is usually wrong business behavior that nobody notices.
-- The reasonable exception: an external enum that may gain values you don't control (a library enum, or an `UNKNOWN` value from deserialization). Then write a `default`, but make it **loud**: log a warning with the value, bump a metric, or throw a clear exception, instead of returning a "sensible" value.
+- **No `default`** (switch expression): the compiler points to every place to update when a constant is added. The default choice for enums your own service owns.
+- **With `default`**: turns that check off; new constants silently fall into `default`, usually wrong business behavior nobody notices.
+- The reasonable exception: an external enum that may gain values you don't control (a library enum, an `UNKNOWN` value from deserialization). Then write a `default`, but make it **loud**: log a warning with the value, bump a metric, or throw a clear exception, instead of returning a "sensible" value.
 :::
 
 ### When each case carries different data: sealed interfaces and records
 
-Enums fit when every value has **the same shape** (the same fields). When each case carries different data, say a card payment needs the last four digits, a bank transfer needs an IBAN and a wallet needs a provider and a balance, an enum with a pile of nullable fields is a bad design. Java 17+ has the right tool: a **sealed interface** plus **records**, and since Java 21 **pattern matching in switch**, which is also checked for exhaustiveness.
+Enums fit when every value has **the same shape** (the same fields). When each case carries different data (a card needs the last four digits, a bank transfer an IBAN, a wallet a provider and a balance), an enum with a pile of nullable fields is a bad design. The right tool is a **sealed interface** (Java 17+, an interface only the listed classes may implement) plus **records**, with **pattern matching in switch** (Java 21), which is also checked for exhaustiveness.
 
 ```java
 sealed interface Payment permits Card, BankTransfer, Wallet {}
@@ -292,9 +311,9 @@ static String describe(Payment p) {
 ```
 
 :::tradeoff[Enum or sealed interface with records]{level=senior}
-- **Enum**: each value is a singleton with the same set of fields and no per-use state. You get `values()`, `EnumSet`/`EnumMap`, and simple persistence and JSON (a single string).
-- **Sealed interface + records**: each case is its own type with its own data and can have many instances. Switches are still exhaustive, but there's no `values()`, and persistence or JSON needs design work (a discriminator column, `@JsonTypeInfo`).
-- Rule of thumb: "**which value** from a fixed list is this" calls for an enum; "**which case** is this, and what data does each case carry" calls for sealed + records. They combine well: a sealed hierarchy can have enum-typed fields.
+- **Enum**: each value is a singleton with the same fields and no per-use state. You get `values()`, `EnumSet`/`EnumMap`, and simple persistence and JSON (a single string).
+- **Sealed interface + records**: each case is its own type with its own data and many instances. Switches stay exhaustive, but there's no `values()`, and persistence or JSON needs design work (a discriminator column, `@JsonTypeInfo`).
+- Rule of thumb: "**which value** from a fixed list is this" calls for an enum; "**which case** is this, and what data does it carry" calls for sealed + records. They combine well: a sealed hierarchy can have enum-typed fields.
 :::
 
 ## Exercises
@@ -303,7 +322,8 @@ static String describe(Payment p) {
 
 **Task (paraphrased):** create an order-status enum with pending, shipped, delivered and cancelled; each status has a Vietnamese description and a method telling whether it's final (delivered or cancelled). Read a string typed by the user and print the description and the final flag; on invalid input, report it instead of crashing.
 
-**Solution:** don't call `valueOf` directly (it throws and is case-sensitive); build a lookup map once and normalize the input.
+::::deep[Solution to Exercise 1: a lookup map and normalized input]
+Don't call `valueOf` directly (it throws and is case-sensitive); build a lookup map once and normalize the input.
 
 ```java
 import java.util.*;
@@ -350,12 +370,14 @@ public class OrderStatusDemo {
 ```
 
 The map is built in a `static` block placed after the constants, so it avoids the "constructor uses a static field" error.
+::::
 
 ### 2. Upgrading it to a state machine
 
 **Task:** extend exercise 1 into a real state machine: add paid and refunded statuses, declare which status may move to which, and reject invalid moves (e.g. a delivered order can't be cancelled).
 
-**Solution:** the transition table is an `EnumMap<OrderStatus, Set<OrderStatus>>` built in a `static` block (you can't pass `EnumSet.of(SHIPPED)` to `PENDING`'s constructor; that's a forward reference). The static block also checks that every status is covered, so adding a constant and forgetting its transitions fails at startup rather than in the middle of a request.
+::::deep[Solution to Exercise 2: a transition table in an EnumMap]
+The transition table is an `EnumMap<OrderStatus, Set<OrderStatus>>` built in a `static` block (you can't pass `EnumSet.of(SHIPPED)` to `PENDING`'s constructor; that's a forward reference). The static block also checks that every status is covered, so adding a constant and forgetting its transitions fails at startup rather than in the middle of a request.
 
 ```java
 enum OrderStatus {
@@ -400,38 +422,61 @@ o.moveTo(OrderStatus.SHIPPED);
 o.moveTo(OrderStatus.CANCELLED);   // IllegalStateException: Order A001: SHIPPED -> CANCELLED is not allowed
 ```
 
-Alternative: a `Set<OrderStatus> next()` method with a switch expression on `this`. The upside is that the compiler catches a missing constant at build time; the downside is a new `EnumSet` per call unless you cache it. In a real system, transitions with extra conditions (refunds only within 7 days) belong in a service; the enum only holds the table of valid moves.
+Alternative: a `Set<OrderStatus> next()` method with a switch expression on `this`. Upside: the compiler catches a missing constant at build time; downside: a new `EnumSet` per call unless you cache it. In a real system, transitions with extra conditions (refunds only within 7 days) belong in a service; the enum only holds the table of valid moves.
+::::
+
+## Remember
+
+- Explain why an enum is safer than `String`/`int` constants, and when a set of values belongs in a database table.
+- Describe what the compiler generates for an enum, and why `==` is the right comparison.
+- Know why an enum constructor can't use static fields, and where to build lookup tables instead.
+- Parse an enum from user input without a 500 and without depending on the locale.
+- Know when to leave out `default` in a switch, and when to move to a sealed interface + records.
 
 ## Interview questions
 
 ### Junior
 
 :::interview[Why use an enum instead of `static final String` constants?]{level=junior}
-An enum is a distinct type, so the compiler only accepts the declared values; with `String`, any string compiles and mistakes only show up at runtime. Enums can also be compared with `==`, used in switches with exhaustiveness checks, carry fields and methods per value, and come with the fast `EnumSet`/`EnumMap`.
+**Because an enum is a distinct type: the compiler only accepts the declared values, while with `String` any string compiles.**
+
+With `String`, mistakes only show up at runtime. Enums can also be compared with `==`, used in switches with exhaustiveness checks, carry fields and methods per value, and come with the fast `EnumSet`/`EnumMap`.
 :::
 
 :::interview[Can an enum have a constructor? Why can't you call `new` on it?]{level=junior}
-Yes, enums have fields, constructors and methods like classes. The constructor is always (implicitly) `private`, because the only instances are the constants the JVM creates once when the enum is loaded. You can't `new` one, you can't create one via reflection (`Cannot reflectively create enum objects`), and an enum can't extend another class because it already implicitly extends `Enum`, though it can implement interfaces.
+**Yes, but the constructor is always implicitly `private`: the only instances are the constants the JVM creates once when the enum is loaded.**
+
+Enums have fields, constructors and methods like classes. You can't `new` one and can't create one via reflection (`Cannot reflectively create enum objects`). An enum can't extend another class because it already implicitly extends `Enum`, though it can implement interfaces.
 :::
 
 :::interview[Do you compare enum values with `==` or `equals`?]{level=junior}
-`==`. Each constant is a single instance, so `==` is semantically correct, fast, null-safe (`status == Status.ACTIVE` doesn't throw when `status` is null), and type-checked at compile time: comparing two different enum types with `==` is a compile error, whereas `equals` silently returns `false`.
+**`==`: each constant is a single instance, so `==` is semantically correct, fast and null-safe.**
+
+`status == Status.ACTIVE` doesn't throw when `status` is null. `==` is also type-checked at compile time: comparing two different enum types with `==` is a compile error, whereas `equals` silently returns `false`.
 :::
 
 ### Mid
 
 :::interview[What does `Status.valueOf("active")` return when the constant is named `ACTIVE`? How do you parse enums from user input?]{level=mid}
-It throws `IllegalArgumentException`, because `valueOf` matches `name()` exactly and is case-sensitive; `null` throws `NullPointerException`. For external input, prebuild a `Map<String, Status>` (or one keyed by a dedicated code), normalize with `strip()` and `toUpperCase(Locale.ROOT)`, return an `Optional`, and in the web layer map invalid values to a 400 rather than letting them become a 500.
+**It throws `IllegalArgumentException`, because `valueOf` matches `name()` exactly and is case-sensitive; `null` throws `NullPointerException`.**
+
+For external input, prebuild a `Map<String, Status>` (or one keyed by a dedicated code), normalize with `strip()` and `toUpperCase(Locale.ROOT)`, and return an `Optional`. In the web layer, map invalid values to a 400 rather than letting them become a 500.
 :::
 
 :::interview[A switch expression on an enum has no `default`. What happens when you add a new constant?]{level=mid}
-If the calling code is recompiled: a compile error, "the switch expression does not cover all possible input values", which is good because the compiler points to every place that needs handling. If the enum lives in a library that gets upgraded without rebuilding the caller: at runtime, hitting the new constant makes the switch expression throw `MatchException` (Java 21; previously `IncompatibleClassChangeError`). Adding a `default` turns the check off, so only do it for enums owned by someone else, and make the `default` branch fail loudly.
+**If the calling code is recompiled: a compile error, which is good. If it isn't rebuilt: a `MatchException` at runtime.**
+
+- Recompiled: "the switch expression does not cover all possible input values"; the compiler points to every place that needs handling.
+- The enum lives in a library that gets upgraded without rebuilding the caller: hitting the new constant makes the switch expression throw `MatchException` (Java 21; previously `IncompatibleClassChangeError`).
+- Adding a `default` turns the check off, so only do it for enums owned by someone else, and make the `default` branch fail loudly.
 :::
 
 ### Senior
 
 :::interview[When do you choose a sealed interface with records over an enum?]{level=senior}
-When the cases carry different data: a card payment needs the last four digits, a bank transfer needs an account number, a wallet needs a provider. An enum forces every constant to have the same fields and to be a singleton, which ends in a pile of nullable fields. A sealed interface with records gives each case its own type and data, allows many instances, and pattern-matching switches are still checked for exhaustiveness. You give up `values()` and `EnumSet`/`EnumMap`, and persistence or JSON needs a discriminator. For a plain fixed list of same-shaped values, stick with an enum.
+**When the cases carry different data; for a plain fixed list of same-shaped values, stick with an enum.**
+
+For example a card payment needs the last four digits, a bank transfer an account number, a wallet a provider. An enum forces every constant to have the same fields and be a singleton, which ends in a pile of nullable fields. A sealed interface with records gives each case its own type and data, allows many instances, and pattern-matching switches are still checked for exhaustiveness. You give up `values()` and `EnumSet`/`EnumMap`, and persistence or JSON needs a discriminator.
 :::
 
 ## Useful phrases for interviews

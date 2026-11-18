@@ -11,13 +11,23 @@ tags: [arrays, multidimensional-arrays, jagged-arrays, string, stringbuilder]
 
 > **Java basics** series: [1. JVM and JDK](/en/posts/java-co-ban) · [2. Hello World and the three kinds of errors](/en/posts/hello-world-va-ba-loai-loi-java) · [3. Variables and types](/en/posts/bien-va-kieu-du-lieu-java) · [4. Operators and branching](/en/posts/toan-tu-va-re-nhanh-java) · [5. Loops and methods](/en/posts/java-co-ban-phan-2) · **6. Arrays and strings** · [7. Console and text files](/en/posts/doc-ghi-file-java) · [8. Byte streams and serialization](/en/posts/byte-stream-va-serialization)
 
-The problem: read 100 scores and compute the average. Declaring 100 variables isn't an option; you need a structure that holds many values of the same type. That's an **array**. And the data a backend handles most is the **string**: names, emails, JSON, SQL.
+To read 100 scores and average them you can't declare 100 variables; you need an **array** to hold many values of the same type. **Strings** are the data a backend handles most (names, emails, JSON, SQL), and comparing and concatenating them has a few traps worth knowing. Read [loops and methods](/en/posts/java-co-ban-phan-2) first (especially pass-by-value); next up is [console I/O and text files](/en/posts/doc-ghi-file-java).
 
-This post covers one-dimensional, two-dimensional and jagged arrays, the `Arrays` utilities, everyday `String` methods, comparing strings and `StringBuilder`. Read [loops and methods](/en/posts/java-co-ban-phan-2) first (especially pass-by-value). Next up: [console I/O and text files](/en/posts/doc-ghi-file-java).
+:::summary
+- Array: fixed size, one element type, contiguous, indexes 0 to `length - 1`. Access is O(1); out of range throws `ArrayIndexOutOfBoundsException`.
+- `array.length` is a field; `string.length()` and `list.size()` are methods.
+- A 2D array is an array of arrays: rows can differ in length (jagged), and row-by-row iteration beats column-by-column.
+- `Arrays.copyOf`/`clone()` copy shallowly. Compare arrays with `Arrays.equals`, print them with `Arrays.toString`/`deepToString`.
+- `String` is immutable: compare content with `equals` (constant on the left), concatenate in loops with `StringBuilder` (avoids O(n²)).
+- Trade-off: arrays are fast and compact but can't grow; for that use `ArrayList` (also an array, copied into a bigger one when full).
+- #1 trap: `==` on strings is sometimes "accidentally" true thanks to the string pool. Also, `split` takes a regex and `toUpperCase()` depends on the locale.
+
+**Picture it:** an array is a row of numbered gym lockers: knowing the number takes you straight there, but you can't bolt an extra locker onto the row.
+:::
 
 ## 1. Arrays
 
-The problem: read 100 numbers and add them up. Declaring `number0 … number99` is not an option. An **array** is a data structure of **fixed size** that stores elements of **the same type** **contiguously** in memory, accessed by an index starting at 0.
+**Key idea:** an array is one contiguous block of fixed size, every slot the same type, indexed from 0. Because the slots sit side by side, access by index is O(1).
 
 ### One-dimensional arrays
 
@@ -37,11 +47,11 @@ for (int id : ids) System.out.println(id);              // read
 - Default element values: `0` for numeric types, `false` for `boolean`, `'\u0000'` for `char`, `null` for references.
 - `length` is a **field**, not a method (unlike `String.length()` and `List.size()`).
 - Accessing anything outside `[0, length)` throws `ArrayIndexOutOfBoundsException`. The JVM always checks bounds, so Java has no C-style buffer overflows.
-- The size is fixed once created. If you need a growable array, use `ArrayList`. Internally it is also an array; when it fills up, it allocates a new one about 1.5 times larger and copies the data over.
-- One slide example says "assign 0 … 5 to a 5-element array". A 5-element array only holds indexes 0 … 4.
+- The size is fixed once created. For a growable array use `ArrayList`: internally also an array, and when it fills up it allocates one about 1.5 times larger and copies the data over.
+- One slide example says "assign 0 … 5 to a 5-element array". A 5-element array only has indexes 0 … 4.
 
 :::til[Array access is O(1) and cache-friendly]{level=junior}
-**Why is array access O(1)?** The address of element `i` = the array's base address + `i × element size`, which the CPU computes instantly. Contiguous elements also play well with the **CPU cache**: iterating over an `int[]` is much faster than iterating over a `LinkedList<Integer>`, even though both are O(n).
+The address of element `i` = the array's base address + `i × element size`, which the CPU computes instantly. Contiguous elements also play well with the **CPU cache** (a small, very fast memory inside the CPU that loads whole blocks of neighbouring data). That's why iterating over an `int[]` is much faster than over a `LinkedList<Integer>`, even though both are O(n).
 :::
 
 ### Arrays and methods
@@ -60,7 +70,9 @@ static void print(int[] array) {       // takes an array
 }
 ```
 
-If a method changes the elements of an array it receives, the caller sees the change (see [pass-by-value](/en/posts/java-co-ban-phan-2)). The two copies of the slides word this differently, one says the changes are "applied" and the other that they are "kept", but they mean the same thing: changes made inside the method **persist** after it returns. Handy utilities:
+If a method changes the elements of an array it receives, the caller sees the change (see [pass-by-value](/en/posts/java-co-ban-phan-2)). The two copies of the slides word this differently (the changes are "applied" vs "kept"), but they mean the same thing: changes made inside the method **persist** after it returns.
+
+Handy `Arrays` utilities:
 
 ```java
 int[] copy = Arrays.copyOf(src, src.length);   // shallow copy
@@ -72,7 +84,7 @@ Arrays.equals(a, b);                           // compares contents; a == b only
 
 ### Two-dimensional and jagged arrays
 
-2D arrays model tabular data: matrices, game boards, a table of distances between cities. In Java, a 2D array is really an **array of arrays**: each row is its own array object.
+2D arrays model tabular data: matrices, game boards, a table of distances between cities. In Java it is an **array of arrays**: each row is its own array object.
 
 ```java
 int[][] matrix = new int[2][3];          // 2 rows, 3 columns
@@ -104,19 +116,22 @@ flowchart LR
   T --> R3[row 3: 4 cells]
 ```
 
-A performance note: iterating row by row (`[r][c]` with `c` in the inner loop) is faster than column by column, because a row's elements are contiguous. For a quick print of a 2D array, use `Arrays.deepToString(grid)`.
+- Iterating row by row (`[r][c]` with `c` in the inner loop) is faster than column by column, because a row's elements are contiguous.
+- For a quick print of a 2D array: `Arrays.deepToString(grid)`.
 
 ### Multi-dimensional arrays
 
-Generalizing: an n-dimensional array has n pairs of `[]`, e.g. `int[][][] cube = new int[2][3][4];`. The slide's syntax `new [size1]...[sizeN]` is missing the element type; it should read `new int[size1]...[sizeN]`.
+An n-dimensional array has n pairs of `[]`, e.g. `int[][][] cube = new int[2][3][4];`. The slide's syntax `new [size1]...[sizeN]` is missing the element type; it should read `new int[size1]...[sizeN]`.
 
 :::pitfall[A 3D point needs a 1D array of length 3, not a 3D array]{level=junior}
-The slides also say "to store the coordinates of a point in Oxyz space, use a 3D array". That example is **off**: a point with three coordinates needs a **one-dimensional** array of length 3 (`double[] p = {x, y, z}`), or better, `record Point(double x, double y, double z)`. A 3D array is for volumetric data, such as the temperature at every cell `[x][y][z]` of a grid, or an RGB image `[height][width][3]`.
+The slides say "to store the coordinates of a point in Oxyz space, use a 3D array". That example is **off**: three coordinates need a **one-dimensional** array of length 3 (`double[] p = {x, y, z}`), or better, `record Point(double x, double y, double z)`. A 3D array is for volumetric data: the temperature at every cell `[x][y][z]` of a grid, or an RGB image `[height][width][3]`.
 :::
 
 ## 2. Strings
 
-`String` is a class, not a primitive, and it's **immutable**: every method that "changes" a string returns a new one and leaves the original alone. Internally a string is a byte array plus a flag for its encoding (Latin-1 or UTF-16, the "compact strings" optimisation since Java 9), so many operations mirror arrays: it has a length, zero-based indexes, and an out-of-range index throws `StringIndexOutOfBoundsException`.
+**Key idea:** `String` is an immutable class: every method that "changes" a string returns a new one. Two rules follow: compare with `equals`, and build repeatedly with `StringBuilder`.
+
+`String` is not a primitive. Internally it is a byte array plus an encoding flag (Latin-1 or UTF-16, the "compact strings" optimisation since Java 9). So many operations mirror arrays: it has a length, zero-based indexes, and an out-of-range index throws `StringIndexOutOfBoundsException`.
 
 ### Everyday methods
 
@@ -141,12 +156,16 @@ String.join("-", "a", "b"); // "a-b"
 char[] chars = s.toCharArray();  // string -> char array; new String(chars) goes back
 ```
 
-`split`, `replaceAll` and `matches` take a **regex**, not a plain string: `"a.b".split(".")` returns an empty array because `.` matches any character (you need `split("\\.")`), and `replaceAll`/`matches` compile the pattern again on every call (`split` has a fast path for one-character separators such as `","` or `"\\."`). Details in [Regex: syntax, the Java API and exercises](/en/posts/regex-cu-phap-va-bai-tap).
+`split`, `replaceAll` and `matches` take a **regex** (a pattern), not a plain string:
+
+- `"a.b".split(".")` returns an empty array because `.` matches any character; you need `split("\\.")`.
+- `replaceAll`/`matches` compile the pattern again on every call. `split` has a fast path for one-character separators such as `","` or `"\\."`.
+- Details in [Regex: syntax, the Java API and exercises](/en/posts/regex-cu-phap-va-bai-tap).
 
 Some material claims `" Java Basic ".length()` is 13. Count again: 1 space + 4 letters + 1 space + 5 letters + 1 space = 12.
 
 :::pitfall[`toUpperCase()` without arguments depends on the machine's locale]{level=mid}
-`"title".toUpperCase()` uses the JVM's default locale. With a Turkish locale the result is `"TİTLE"` (a dotted capital I), and `"TITLE".toLowerCase()` gives `"tıtle"`. Code that compares keys, HTTP headers or enum names, such as `status.toUpperCase().equals("ACTIVE")`, breaks on a server with a different locale. For technical strings (as opposed to text shown to users), always write `toUpperCase(Locale.ROOT)`, or use `equalsIgnoreCase`.
+`"title".toUpperCase()` uses the JVM's default locale (language and region setting). With a Turkish locale the result is `"TİTLE"` (a dotted capital I), and `"TITLE".toLowerCase()` gives `"tıtle"`. Code that compares keys, HTTP headers or enum names, such as `status.toUpperCase().equals("ACTIVE")`, breaks on a server with a different locale. For technical strings (not shown to users), always write `toUpperCase(Locale.ROOT)` or use `equalsIgnoreCase`.
 :::
 
 ### Comparing strings: `==` vs `equals`
@@ -160,11 +179,11 @@ a.equals(b);                  // true: same content
 a == c;                       // true: both are the same literal in the string pool
 ```
 
-The JVM shares one object for identical literals (the string pool), so `==` is sometimes "accidentally" true. Don't rely on it: **always compare content with `equals`**, and put the constant on the left (`"ACTIVE".equals(status)`) so a `null` `status` doesn't throw `NullPointerException`.
+The JVM shares one object for identical literals (the **string pool**), so `==` is sometimes "accidentally" true. Don't rely on it: **always compare content with `equals`**. Put the constant on the left (`"ACTIVE".equals(status)`) so a `null` `status` doesn't throw `NullPointerException`.
 
 ### Concatenation in a loop and `StringBuilder`
 
-Because `String` is immutable, `result = result + i` in a loop creates a new string each time and copies all the old content, for O(n²) in total. `StringBuilder` keeps a growable array, so `append` is amortized O(1):
+`result = result + i` in a loop creates a new string each time and copies all the old content, for O(n²) in total. `StringBuilder` keeps a growable array, so `append` is **amortized** O(1) (it occasionally has to grow the array, but spread over all calls the cost per call is constant):
 
 ```java
 StringBuilder sb = new StringBuilder();
@@ -175,13 +194,26 @@ sb.reverse();                    // reverse; there are also delete(start, end) a
 String result = sb.toString();
 ```
 
-For a few values on one line (`"Hello " + name + "!"`), just use `+`; the compiler optimises it. `StringBuffer` is like `StringBuilder` but every method is `synchronized`; older material recommends it "for multithreaded code", but that's rarely right in practice: each thread should build its own string. The string pool, `intern()` and a fuller comparison of the options are in [wrapper classes, BigDecimal and String](/en/posts/wrapper-bigdecimal-va-string).
+- For a few values on one line (`"Hello " + name + "!"`), just use `+`; the compiler optimises it.
+- `StringBuffer` is like `StringBuilder` but every method is `synchronized`. Older material recommends it "for multithreaded code", but that's rarely right: each thread should build its own string.
+- The string pool, `intern()` and a fuller comparison of the options are in [wrapper classes, BigDecimal and String](/en/posts/wrapper-bigdecimal-va-string).
 
 ## Exercises
 
 Each prompt is a short paraphrase. All solutions were run on JDK 21.
 
-**1. Sum the elements of an array.** Use a `long` accumulator to avoid overflow:
+1. **Sum the elements of an array.**
+2. **Return the index of n in an array, or -1 if it's missing.**
+3. **Largest element of a 2D array.**
+4. **Symmetric array** (reads the same both ways, e.g. `[1, 2, 3, 2, 1]`), printing YES/NO.
+5. **Find the value that appears more than once and whose first occurrence comes earliest**; print `NO` if there is none. N can be 100,000. Input: the first line is the number of test cases T, and each test has a line with N followed by a line of N numbers. Sample: `10 5 3 4 3 5 6` gives `5`, `1 2 3 4` gives `NO`.
+6. **Multiply an N×M matrix A by its transpose.** Read several test cases (the first line is the count, then each test has `n m` followed by n rows of the matrix) and print `Test k:` before each result matrix, with exactly one space between numbers.
+7. **Read 5 integers into an array and print their sum and the largest one.**
+8. **Compute the total and average of `{8.5, 7.0, 9.0, 6.5, 8.0}` with for-each.**
+9. **Find the winner on a 3×3 tic-tac-toe board** (a `char[3][3]`, empty cells are `' '`): a player wins with three identical marks in a row, a column or a diagonal.
+
+::::deep[Solutions 1–5: sum, search, 2D max, symmetry, first repeated value]
+**1.** Use a `long` accumulator to avoid overflow:
 
 ```java
 static long sum(int[] a) {
@@ -191,7 +223,7 @@ static long sum(int[] a) {
 }
 ```
 
-**2. Return the index of n in an array, or -1 if it's missing** (linear search, O(n)):
+**2.** Linear search, O(n):
 
 ```java
 static int indexOf(int[] a, int target) {
@@ -200,7 +232,7 @@ static int indexOf(int[] a, int target) {
 }
 ```
 
-**3. Largest element of a 2D array.** Start from `Integer.MIN_VALUE`, not 0, because the array might be all negative, and handle empty rows:
+**3.** Start from `Integer.MIN_VALUE`, not 0, because the array might be all negative, and handle empty rows:
 
 ```java
 static int max2D(int[][] m) {
@@ -212,7 +244,7 @@ static int max2D(int[][] m) {
 }
 ```
 
-**4. Symmetric array** (reads the same both ways, e.g. `[1, 2, 3, 2, 1]`), printing YES/NO. Same two-pointer idea as the palindrome exercise in [the loops and methods post](/en/posts/java-co-ban-phan-2):
+**4.** Same two-pointer idea as the palindrome exercise in [the loops and methods post](/en/posts/java-co-ban-phan-2):
 
 ```java
 static boolean isSymmetric(int[] a) {
@@ -221,7 +253,7 @@ static boolean isSymmetric(int[] a) {
 }
 ```
 
-**5. Find the value that appears more than once and whose first occurrence comes earliest**; print `NO` if there is none. N can be 100,000, so O(n²) is out. Count frequencies with a `HashMap`, then scan the array again from the start:
+**5.** With N up to 100,000, O(n²) is out. Count frequencies with a `HashMap`, then scan the array again from the start; O(n) time and O(n) memory:
 
 ```java
 static String firstRepeated(int[] a) {
@@ -233,9 +265,11 @@ static String firstRepeated(int[] a) {
 // [1, 5, 3, 4, 5, 3] -> 5 (both 5 and 3 repeat, but 5 appears first)
 ```
 
-O(n) time and O(n) memory. The input format: the first line is the number of test cases T, and each test has a line with N followed by a line of N numbers. The exercise's sample: `10 5 3 4 3 5 6` gives `5` (both 5 and 3 repeat, but 5 appears first) and `1 2 3 4` gives `NO`.
+The sample `10 5 3 4 3 5 6` works the same way: both 5 and 3 repeat, but 5 appears first.
+::::
 
-**6. Multiply an N×M matrix A by its transpose.** The result is N×N, with `C[i][j] = Σₖ A[i][k] · A[j][k]`. There's no need to build the transpose, because `Aᵀ[k][j] = A[j][k]`:
+::::deep[Solution 6: matrix times its transpose, reading several test cases]
+The result is N×N, with `C[i][j] = Σₖ A[i][k] · A[j][k]`. There's no need to build the transpose, because `Aᵀ[k][j] = A[j][k]`:
 
 ```java
 static long[][] timesTranspose(int[][] a) {
@@ -253,7 +287,7 @@ static long[][] timesTranspose(int[][] a) {
 
 The result is always symmetric (`C[i][j] == C[j][i]`), so you can compute just the upper triangle and mirror it, halving the work.
 
-The exercise reads several test cases (the first line is the count, then each test has `n m` followed by n rows of the matrix) and prints `Test k:` before each result matrix, with exactly one space between numbers:
+Reading the test cases and printing the output:
 
 ```java
 // import java.io.*; import java.util.StringJoiner;
@@ -279,8 +313,10 @@ public static void main(String[] args) throws IOException {
 ```
 
 The sample `1` / `2 2` / `1 2` / `3 4` prints `Test 1:` / `5 11` / `11 25`. `StringJoiner` takes care of "exactly one space, nothing trailing", a classic reason for wrong-answer verdicts on judge sites.
+::::
 
-**7. Read 5 integers into an array and print their sum and the largest one.**
+::::deep[Solutions 7–9: reading an array, for-each, tic-tac-toe]
+**7.** Use the first element as the starting max, not 0:
 
 ```java
 Scanner in = new Scanner(System.in);
@@ -298,7 +334,7 @@ for (int x : a) {
 System.out.println("Sum: " + sum + ", largest: " + max);   // {3, 15, 7, 12, 15} -> 52 and 15
 ```
 
-**8. Compute the total and average of `{8.5, 7.0, 9.0, 6.5, 8.0}` with for-each.**
+**8.**
 
 ```java
 double[] scores = {8.5, 7.0, 9.0, 6.5, 8.0};
@@ -309,7 +345,7 @@ System.out.printf("Total: %.1f, average: %.2f%n", total, total / scores.length);
 
 For-each doesn't give you the index. If you need to print "subject i", go back to an indexed `for`.
 
-**9. Find the winner on a 3×3 tic-tac-toe board** (a `char[3][3]`, empty cells are `' '`): a player wins with three identical marks in a row, a column or a diagonal.
+**9.**
 
 ```java
 static char winner(char[][] b) {
@@ -325,11 +361,15 @@ static char winner(char[][] b) {
 ```
 
 The same thinking applies to digital images: a greyscale image is an `int[height][width]`, a colour image an `int[height][width][3]` (R, G, B). The original material writes `Int[][]` (a capital I doesn't compile) and claims `arr[0][1]` of a freshly created array prints 20; a new array is all zeros.
+::::
 
 ### Lab 03: a score list with two parallel arrays
 
 The task, paraphrased: read the names and scores of 3 students, store names in a `String[]` and scores in a `double[]`; print the list, print the class average, then print the students scoring 8 or more.
 
+Parallel arrays suit this chapter (classes come later), but they're fragile: sort one array and forget the other, and names and scores no longer match. A senior would group each student into a `record` and use a `List`.
+
+::::deep[Lab 03 solution and the record-based rewrite]
 ```java
 import java.util.Scanner;
 
@@ -370,7 +410,7 @@ public class Lab03 {
 
 With the input Nam 8.5, An 6, Huy 9: the average is `7.83`, and the students with 8 or more are `Nam - 8.5` and `Huy - 9.0`. The sample output in the original material shows "Linh - 8.5", but nobody called Linh is in the input; it should be Nam.
 
-Parallel arrays suit this chapter (classes come later), but they're fragile: sort one array and forget the other, and names and scores no longer match. A senior would group each student into one object and use a `List`:
+The rewrite with a `record` and a `List`:
 
 ```java
 record Student(String name, double score) {}
@@ -381,45 +421,75 @@ List<String> good = students.stream().filter(s -> s.score() >= 8).map(Student::n
 ```
 
 `average()` returns an `OptionalDouble`, so the empty-list case has to be handled explicitly instead of silently dividing by zero.
+::::
+
+## Remember
+
+- Can you explain why array access is O(1) and why row-by-row iteration beats column-by-column?
+- Can you tell `length`, `length()` and `size()` apart, and compare, print and deep-copy a 2D array?
+- Can you explain why `==` on strings is sometimes true, and why you still need `equals`?
+- Do you know when to use `+`, when to use `StringBuilder`, and why `StringBuffer` is almost never needed?
+- Do you remember the three `String` traps: `split` takes a regex, `toUpperCase()` depends on the locale, `length()` counts UTF-16 units?
 
 ## Interview questions
 
 ### Junior
 
 :::interview[What are the default element values of `new int[3]`, `new boolean[2]` and `new String[2]`?]{level=junior}
-`0`, `false` and `null`. Local variables have no default value; reading one before assignment is a compile error.
+**`0`, `false` and `null`.**
+
+Local variables have no default value; reading one before assignment is a compile error.
 :::
 
 :::interview[What is the difference between `length`, `length()` and `size()`?]{level=junior}
-`array.length` is a **field** of an array (no parentheses). `string.length()` is a **method** on `String` that returns the number of UTF-16 units (an emoji can count as 2). `list.size()` is a method on collections. They differ because arrays are a special JVM type, while `String` and `List` are ordinary classes.
+**`array.length` is a field of an array, `string.length()` is a method on `String`, `list.size()` is a method on collections.**
+
+`string.length()` returns the number of UTF-16 units (an emoji can count as 2). They differ because arrays are a special JVM type, while `String` and `List` are ordinary classes.
 :::
 
 :::interview[How do you compare two strings, and two arrays, correctly?]{level=junior}
-Strings: `a.equals(b)` compares content, `a == b` only compares references (sometimes true thanks to the string pool, never rely on it). Write `"CONST".equals(x)` or `Objects.equals(a, b)` to be null-safe. Arrays: an array's `equals` also only compares references, so use `Arrays.equals(a, b)`, and `Arrays.deepEquals` for multi-dimensional arrays.
+**Strings with `equals`; arrays with `Arrays.equals` (or `Arrays.deepEquals` for multi-dimensional arrays).**
+
+- Strings: `a == b` only compares references (sometimes true thanks to the string pool, never rely on it). Write `"CONST".equals(x)` or `Objects.equals(a, b)` to be null-safe.
+- Arrays: an array's own `equals` also only compares references.
 :::
 
 ### Mid
 
 :::interview[How is a 2D array stored in Java? Why is row-by-row iteration faster than column-by-column?]{level=mid}
-It's an array of references, and each row is a separate 1D array that can have its own length. Elements within a row are contiguous, so row-major iteration uses CPU cache lines well. Column-major iteration hops between different objects and causes cache misses.
+**A 2D array is an array of references, each row a separate 1D array; row-by-row iteration reads neighbouring cells, so it uses the cache well.**
+
+Rows can have different lengths. Elements within a row are contiguous, so row-major iteration uses CPU cache lines (the block of data the CPU loads at once) well. Column-major iteration hops between different objects and causes cache misses.
 :::
 
 :::interview[Why is `+` concatenation in a loop slow? How do `StringBuilder` and `StringBuffer` differ?]{level=mid}
-`String` is immutable, so each `s = s + x` creates a new string and copies all the old content: n concatenations cost O(n²). `StringBuilder` keeps a growable array, so `append` is amortized O(1). `StringBuffer` has the same API but every method is `synchronized`, which is slightly slower and almost never needed, because a string under construction usually belongs to one thread. For a few values on one line, just use `+`; since Java 9 the compiler emits an optimised `invokedynamic` call for it.
+**Each `s = s + x` creates a new string and copies all the old content, so n concatenations cost O(n²); `StringBuilder` appends in amortized O(1), and `StringBuffer` does the same but `synchronized`.**
+
+- `StringBuilder` keeps a growable array.
+- `StringBuffer` has the same API with every method `synchronized`, which is slightly slower and almost never needed, because a string under construction usually belongs to one thread.
+- For a few values on one line, just use `+`; since Java 9 the compiler emits an optimised `invokedynamic` call for it.
 :::
 
 :::interview[What does it mean that `Arrays.copyOf` makes a shallow copy? How do you copy a 2D array?]{level=mid}
-`Arrays.copyOf`, `clone()` and `System.arraycopy` copy **each cell's value**. For a primitive array that's a real copy. For an array of objects or a 2D array, each cell is a reference, so the new array still points to the same objects (or rows): changing `copy[0][0]` changes `original[0][0]` too. To deep-copy a 2D array, copy each row: `int[][] copy = new int[m.length][]; for (int i = 0; i < m.length; i++) copy[i] = m[i].clone();`.
+**A shallow copy copies each cell's value; in an object array or a 2D array the cells are references, so the copy still shares the underlying objects. To deep-copy a 2D array, copy each row.**
+
+`Arrays.copyOf`, `clone()` and `System.arraycopy` all copy shallowly. For a primitive array that's a real copy. For a 2D array, changing `copy[0][0]` changes `original[0][0]` too. Deep copy: `int[][] copy = new int[m.length][]; for (int i = 0; i < m.length; i++) copy[i] = m[i].clone();`.
 :::
 
 ### Senior
 
 :::interview[Why is `ArrayList.add` amortized O(1) when it sits on top of a fixed-size array?]{level=senior}
-When the array is full, `ArrayList` allocates one about 1.5 times larger and copies everything over, which is O(n). Because capacity grows geometrically, the total copying cost across n adds is O(n), or O(1) per add on average. If you know the size up front, use `new ArrayList<>(expectedSize)` to avoid repeated copies and the extra garbage they create.
+**Because each time it fills up, capacity grows by about 1.5 times, so the total copying across n adds is only O(n), or O(1) per add.**
+
+A single resize costs O(n), but it happens rarely. If you know the size up front, use `new ArrayList<>(expectedSize)` to avoid repeated copies and the extra garbage they create.
 :::
 
 :::interview[Which algorithms does `Arrays.sort` use for primitive and object arrays, and why do they differ?]{level=senior}
-Primitive arrays use dual-pivot quicksort: very fast and memory-light, but not stable. That's fine, because two identical `5`s can't be told apart. Object arrays use TimSort: it's **stable** (equal elements keep their original order, which matters when you sort by several criteria in turn), and very fast on partially ordered data, at the cost of up to n/2 extra memory. For very large arrays there's `Arrays.parallelSort`, which runs on the ForkJoinPool.
+**Primitives use dual-pivot quicksort (fast, memory-light, not stable); objects use TimSort (stable). They differ because only objects need equal elements to keep their order.**
+
+- Two identical `5`s can't be told apart, so instability doesn't matter for primitives.
+- TimSort is **stable** (equal elements keep their original order, which matters when you sort by several criteria in turn), very fast on partially ordered data, at the cost of up to n/2 extra memory.
+- For very large arrays there's `Arrays.parallelSort`, which runs on the ForkJoinPool.
 :::
 
 ## Useful phrases for interviews

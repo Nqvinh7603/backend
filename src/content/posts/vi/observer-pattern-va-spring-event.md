@@ -217,6 +217,8 @@ Bản v2 của luồng đặt phòng trong repo phát event Kafka trong hook `po
 Quy tắc: event trong process để tách code, broker để tách hệ thống. Đừng dùng Kafka để hai class trong cùng một service nói chuyện với nhau.
 :::
 
+Trong DDD, các event này có tên riêng là **domain event** (`BookingConfirmed`, `SeatsReleased`): aggregate ghi nhận, application service publish sau khi lưu, và các bounded context khác lắng nghe để cập nhật model của mình; xem [DDD và cấu trúc package](/posts/ddd-va-cau-truc-package).
+
 ## Bài tập
 
 ### Bài 1: Notify bất đồng bộ nhưng giữ thứ tự

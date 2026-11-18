@@ -11,13 +11,25 @@ tags: [enum, enum-constructor, constant-specific-body, enum-valueof, exhaustive-
 
 > Cụm bài **Enum và nested class**: **1. Enum là một class** · [2. Enum ở production](/posts/enum-trong-database-va-api) · [3. Nested class và lambda](/posts/nested-class-va-lambda)
 
-Hai chủ đề trong cụm bài này thường bị xem là "cú pháp phụ": enum chỉ để khai báo vài hằng số, nested class chỉ để gom code cho gọn. Thực tế cả hai đều có hệ quả lớn ở production. Một enum lưu sai cách xuống database có thể làm sai toàn bộ dữ liệu cũ chỉ vì ai đó chèn thêm một hằng vào giữa. Một inner class đăng ký làm listener có thể giữ lại cả object 50 MB không bao giờ được thu hồi. Một hằng mới thêm vào enum của API có thể làm client cũ chết khi deserialize.
+Enum hay bị xem là "cú pháp phụ" để khai báo vài hằng, nhưng dùng sai thì hỏng thật ở production. Đọc xong, bạn thiết kế được enum như một class (field, method, strategy), tránh bẫy của `valueOf`/`values()`/`ordinal()`, dùng switch đủ trường hợp, và biết khi nào cần sealed interface cộng record thay cho enum. Nên nắm class, constructor, `static` và `final` trước ([OOP phần 1](/posts/lap-trinh-huong-doi-tuong), [phần 2](/posts/bat-bien-equals-hashcode-va-final)); code dùng Java 21.
 
-Phần 1 này đi từ "vì sao enum tốt hơn `static final String`" tới cách thiết kế enum như một class thật (field, method, strategy), các bẫy của `valueOf`/`values()`/`ordinal()`, switch kiểm tra đủ trường hợp, và khi nào enum không đủ mà cần sealed interface cộng record. [Phần 2](/posts/enum-trong-database-va-api) nói về `EnumSet`/`EnumMap`, enum singleton và enum ở biên hệ thống (database, JSON, API); [phần 3](/posts/nested-class-va-lambda) nói về bốn loại nested class, effectively final và lambda. Nên nắm class, constructor, `static` và `final` trước ([OOP phần 1](/posts/lap-trinh-huong-doi-tuong), [phần 2](/posts/bat-bien-equals-hashcode-va-final)). Code dùng Java 21.
+:::summary
+- Enum là một **kiểu riêng** với tập giá trị đóng: compiler chặn giá trị lạ, điều hằng `String`/`int` không làm được.
+- Enum là class: ngầm `extends Enum`, constructor luôn `private`, mỗi hằng là **một object duy nhất** nên so bằng `==`.
+- Gắn được field `final`, method, thân riêng từng hằng, implement interface: mỗi hằng thành một strategy có sẵn.
+- `valueOf` ném exception và phân biệt hoa thường; input bên ngoài thì tra qua `Map` dựng sẵn, `Locale.ROOT`, trả `Optional`. Đừng dùng `ordinal()` trong nghiệp vụ.
+- Switch expression không `default`: thêm hằng là compiler báo mọi chỗ cần sửa. Chỉ viết `default` (và làm nó ồn ào) cho enum của bên ngoài.
+- Bẫy số 1: constructor enum không dùng được static field của chính enum; dựng bảng tra trong khối `static {}` đặt sau các hằng.
+- Trade-off: mọi giá trị cùng hình dạng thì dùng enum; mỗi trường hợp mang dữ liệu khác thì dùng sealed interface + record.
+
+**Hình dung:** enum như bộ quân cờ trong hộp: số quân biết trước, mỗi quân là duy nhất, không ai đúc thêm quân giữa ván, và mỗi loại quân có luật đi riêng.
+:::
+
+Hai phần sau của cụm bài nói về enum ở biên hệ thống và nested class. [Phần 2](/posts/enum-trong-database-va-api): `EnumSet`/`EnumMap`, enum singleton, enum ở database, JSON, API (lưu sai cách thì chèn một hằng vào giữa làm sai cả dữ liệu cũ; thêm hằng vào enum của API làm client cũ chết khi deserialize). [Phần 3](/posts/nested-class-va-lambda): bốn loại nested class, effectively final và lambda (một inner class làm listener có thể giữ cả object 50 MB không bao giờ được thu hồi).
 
 ## 1. Từ hằng số `static final` đến enum
 
-Cách cũ để biểu diễn một tập giá trị cố định là khai báo hằng số:
+**Ý chính:** hằng `String`/`int` để compiler nhận mọi chuỗi hay số bất kỳ. Enum là một kiểu riêng, nên chỉ các giá trị đã khai báo mới biên dịch được.
 
 ```java
 public final class Roles {
@@ -34,9 +46,7 @@ grant("SUPERADMIN");  // vẫn biên dịch được
 grant("admin");       // vẫn biên dịch được, nhưng sai chữ hoa
 ```
 
-Kiểu của tham số là `String`, nên compiler không thể ngăn ai truyền một chuỗi bất kỳ. Dùng `int` (`static final int ADMIN = 1`) còn tệ hơn: log in ra số `1` không ai hiểu, và `grant(STATUS_ACTIVE)` (một hằng `int` của khái niệm khác) vẫn lọt qua.
-
-Enum giải quyết đúng chỗ này: nó là một **kiểu riêng** với một tập giá trị đóng, biết trước lúc biên dịch.
+Dùng `int` (`static final int ADMIN = 1`) còn tệ hơn: log in ra số `1` không ai hiểu, và `grant(STATUS_ACTIVE)` (hằng `int` của khái niệm khác) vẫn lọt qua.
 
 ```java
 public enum Role { ADMIN, EDITOR, VIEWER }
@@ -47,19 +57,21 @@ grant(Role.ADMIN);     // chỉ nhận được 3 giá trị này (hoặc null)
 // grant("ADMIN");     // lỗi biên dịch
 ```
 
-Lợi ích không chỉ là "an toàn khi làm việc nhóm": enum có `toString()` dễ đọc, so sánh bằng `==` an toàn, dùng được trong `switch` với kiểm tra đủ trường hợp, có `EnumSet`/`EnumMap` chuyên dụng, và quan trọng nhất là gắn được **dữ liệu và hành vi** vào từng giá trị.
+Ngoài an toàn kiểu, enum còn có `toString()` dễ đọc, so sánh bằng `==`, switch kiểm tra đủ trường hợp, `EnumSet`/`EnumMap` chuyên dụng, và quan trọng nhất: gắn được **dữ liệu và hành vi** vào từng giá trị.
 
 :::tradeoff[Enum hay hằng số `String`/`int`]{level=junior}
-- **Enum**: kiểu riêng nên compiler chặn giá trị lạ, `switch` kiểm tra đủ trường hợp, gắn được field và method, có `EnumSet`/`EnumMap`. Cái giá: tập giá trị cố định lúc biên dịch, thêm giá trị là phải build và deploy lại.
-- **Hằng `String`/`int`**: linh hoạt, nhưng compiler không phân biệt được "chuỗi hợp lệ" với chuỗi bất kỳ; validation dồn hết xuống runtime.
-- Chọn enum khi tập giá trị do **code** quyết định và ít đổi (trạng thái đơn hàng, loại thanh toán, quyền hệ thống). Khi tập giá trị do **dữ liệu** quyết định (danh mục sản phẩm, mã tỉnh thành admin tự thêm), lưu nó trong bảng DB, đừng dùng enum hay hằng số.
+- **Enum**: compiler chặn giá trị lạ, `switch` kiểm tra đủ trường hợp, gắn được field và method, có `EnumSet`/`EnumMap`. Cái giá: tập giá trị cố định lúc biên dịch, thêm giá trị là phải build và deploy lại.
+- **Hằng `String`/`int`**: linh hoạt, nhưng compiler không phân biệt chuỗi hợp lệ với chuỗi bất kỳ; validation dồn hết xuống runtime.
+- Chọn enum khi tập giá trị do **code** quyết định và ít đổi (trạng thái đơn hàng, loại thanh toán, quyền hệ thống). Khi tập giá trị do **dữ liệu** quyết định (danh mục sản phẩm, mã tỉnh thành admin tự thêm), lưu trong bảng DB.
 :::
 
 ## 2. Enum là một class
 
+**Ý chính:** compiler biến enum thành một class `final` kế thừa `java.lang.Enum`, mỗi hằng là một `static final` object tạo một lần. Vì vậy enum có field, constructor, method, và implement được interface.
+
 ### 2.1. Compiler sinh ra gì
 
-Khai báo `enum Role { ADMIN, EDITOR, VIEWER }` được compiler biến thành gần giống thế này:
+`enum Role { ADMIN, EDITOR, VIEWER }` được biên dịch gần giống thế này:
 
 ```java
 public final class Role extends java.lang.Enum<Role> {   // final nếu không hằng nào có thân riêng
@@ -75,19 +87,19 @@ public final class Role extends java.lang.Enum<Role> {   // final nếu không h
 }
 ```
 
-Từ đó suy ra các quy tắc:
+Các quy tắc suy ra từ đó:
 
-- Mỗi hằng là **một object duy nhất** trong JVM (mỗi class loader). Vì vậy so sánh bằng `==` là đúng, và còn an toàn với `null` hơn `equals`.
-- Enum đã ngầm `extends Enum<E>` nên **không kế thừa được class khác**, nhưng **implement được interface**.
-- Constructor luôn là `private` (viết `public` là lỗi biên dịch). Không thể `new Role(...)`, kể cả bằng reflection.
-- `Enum` đã implement `Comparable` (so theo `ordinal`) và `Serializable`. `equals` và `hashCode` là `final`, dựa trên identity.
-- Các method có sẵn: `name()` (tên đúng như khai báo, `final`), `ordinal()` (vị trí, bắt đầu từ 0), `toString()` (mặc định bằng `name()`, override được), `compareTo`, `getDeclaringClass()`.
+- Mỗi hằng là **một object duy nhất** trong JVM (mỗi class loader), nên `==` là đúng, và an toàn với `null` hơn `equals`.
+- Đã ngầm `extends Enum<E>` nên **không kế thừa được class khác**, nhưng **implement được interface**.
+- Constructor luôn `private` (viết `public` là lỗi biên dịch). Không `new` được, kể cả bằng reflection.
+- `Enum` đã implement `Comparable` (so theo `ordinal`) và `Serializable`; `equals`, `hashCode` là `final`, dựa trên identity (danh tính object, không so nội dung).
+- Method có sẵn: `name()` (tên đúng như khai báo, `final`), `ordinal()` (vị trí, từ 0), `toString()` (mặc định bằng `name()`, override được), `compareTo`, `getDeclaringClass()`.
 
-Kiểu `Enum<E extends Enum<E>>` là một ví dụ của recursive generic bound, xem thêm ở [bài generics](/posts/generics-trong-java).
+`Enum<E extends Enum<E>>` là một recursive generic bound (kiểu tự tham chiếu chính nó), xem [bài generics](/posts/generics-trong-java).
 
 ### 2.2. Field, constructor và method
 
-Vì là class, enum có field, constructor và method như bình thường. Field nên là `final`: hằng enum là singleton dùng chung toàn JVM, để field thay đổi được là tạo ra global mutable state.
+Field nên là `final`: hằng enum là singleton dùng chung toàn JVM, field thay đổi được tức là global mutable state (trạng thái toàn cục ai cũng sửa được).
 
 ```java
 public enum Priority {
@@ -113,20 +125,20 @@ public enum Priority {
 }
 ```
 
-Danh sách hằng phải đứng **đầu tiên** trong thân enum, kết thúc bằng dấu `;` nếu sau đó còn field hoặc method.
+Danh sách hằng phải đứng **đầu tiên** trong thân enum, kết thúc bằng `;` nếu sau đó còn field hoặc method.
 
 :::pitfall[Constructor của enum không được dùng static field của chính enum đó]{level=mid}
-Các hằng enum được tạo **trước** khi các static field khác của enum được khởi tạo. Vì vậy:
-- Truy cập trực tiếp static field trong constructor là lỗi biên dịch: `illegal reference to static field from initializer`.
-- Gọi gián tiếp qua một static method thì biên dịch được nhưng chạy sẽ ném `ExceptionInInitializerError` (bên trong là `NullPointerException`, vì map vẫn còn `null`).
-- Tham chiếu tới hằng khai báo **sau** trong tham số constructor (`PENDING(EnumSet.of(SHIPPED))`) là lỗi `illegal forward reference`.
+Các hằng được tạo **trước** khi các static field khác của enum được khởi tạo:
+- Dùng static field trực tiếp trong constructor: lỗi biên dịch `illegal reference to static field from initializer`.
+- Gọi gián tiếp qua static method: biên dịch được, nhưng chạy ném `ExceptionInInitializerError` (bên trong là `NullPointerException`, vì map còn `null`).
+- Tham chiếu hằng khai báo **sau** trong tham số constructor (`PENDING(EnumSet.of(SHIPPED))`): lỗi `illegal forward reference`.
 
-Cách đúng: build bảng tra cứu hoặc bảng chuyển trạng thái trong một khối `static { ... }` đặt **sau** các hằng, hoặc dùng một method có `switch` trên `this`.
+Cách đúng: dựng bảng tra cứu hay bảng chuyển trạng thái trong khối `static { ... }` đặt **sau** các hằng, hoặc dùng method có `switch` trên `this`.
 :::
 
 ### 2.3. Thân riêng cho từng hằng (constant-specific body)
 
-Mỗi hằng có thể có thân riêng, override method của enum. Khi đó enum thường khai báo một method `abstract` để buộc **mọi** hằng phải implement:
+Mỗi hằng có thể có thân riêng, override method của enum. Enum thường khai báo một method `abstract` để buộc **mọi** hằng phải implement:
 
 ```java
 public enum ShippingMethod {
@@ -156,13 +168,15 @@ public enum ShippingMethod {
 }
 ```
 
-So với một method chứa `switch (this)`, cách này đặt logic của mỗi hằng ngay cạnh hằng đó, và thêm hằng mới mà quên implement `fee` là lỗi biên dịch.
+So với một method chứa `switch (this)`, logic của mỗi hằng nằm ngay cạnh hằng đó, và thêm hằng mới mà quên implement `fee` là lỗi biên dịch.
 
-Một chi tiết ít người để ý: hằng có thân riêng thực chất là một **anonymous subclass** của enum. `ShippingMethod.EXPRESS.getClass()` trả về `ShippingMethod$2`, không phải `ShippingMethod`, và `getClass().isEnum()` là `false`. Code cần biết kiểu enum (ví dụ khi tự viết serializer) phải dùng `getDeclaringClass()`.
+::::deep[Hằng có thân riêng là anonymous subclass: getClass và getDeclaringClass]
+Hằng có thân riêng thực chất là một **anonymous subclass** (lớp con không tên) của enum. `ShippingMethod.EXPRESS.getClass()` trả về `ShippingMethod$2`, không phải `ShippingMethod`, và `getClass().isEnum()` là `false`. Code cần biết kiểu enum (ví dụ khi tự viết serializer) phải dùng `getDeclaringClass()`. Đây cũng là lý do class sinh ra không còn `final` khi có hằng mang thân riêng.
+::::
 
 ### 2.4. Implement interface và strategy bằng enum
 
-Enum implement được interface, nên mỗi hằng là một strategy có sẵn, không cần tạo object:
+Enum implement được interface, nên mỗi hằng là một strategy (một cách xử lý thay thế được) có sẵn, không cần tạo object:
 
 ```java
 public enum Operation implements DoubleBinaryOperator {
@@ -196,19 +210,20 @@ public enum Operation implements DoubleBinaryOperator {
 double result = Operation.fromSymbol("*").orElseThrow().applyAsDouble(3, 4);   // 12.0
 ```
 
-Ở đây có hai cách viết cho cùng một ý: thân riêng cho từng hằng (mục 2.3) và truyền lambda vào constructor. Lambda gọn hơn khi mỗi hằng chỉ khác nhau ở một biểu thức; thân riêng hợp hơn khi mỗi hằng override nhiều method hoặc logic dài.
-
-Vì phía gọi chỉ phụ thuộc vào interface `DoubleBinaryOperator`, sau này có thể thêm một enum khác (`ScientificOperation`) cùng implement interface đó. Đây là cách "mở rộng" một tập giá trị vốn đóng.
+- **Lambda vào constructor** gọn hơn khi các hằng chỉ khác nhau ở một biểu thức; **thân riêng** (mục 2.3) hợp hơn khi mỗi hằng override nhiều method hoặc logic dài.
+- Phía gọi chỉ phụ thuộc `DoubleBinaryOperator`, nên sau này thêm được một enum khác (`ScientificOperation`) cùng implement. Đó là cách "mở rộng" một tập giá trị vốn đóng.
 
 :::tradeoff[Strategy bằng enum hay strategy bằng interface và bean]{level=senior}
-- **Enum strategy**: tập strategy đóng, biết hết lúc biên dịch, không có state và không cần dependency (công thức tính phí, phép toán, cách làm tròn). Rẻ, không cần cấu hình, `switch` kiểm tra đủ trường hợp.
-- **Interface + nhiều implementation là Spring bean**: khi mỗi strategy cần dependency (repository, HTTP client, config), cần mock trong test, hoặc tập strategy mở (plugin, thêm provider thanh toán mới mà không sửa enum). Tra cứu bằng `Map<Type, Strategy>` do container inject.
-- Dấu hiệu chọn sai: enum bắt đầu gọi static `ApplicationContext.getBean(...)` hoặc giữ field mutable để "inject" vào. Lúc đó hãy chuyển sang bean, và giữ enum chỉ làm **khoá** để chọn bean.
+- **Enum strategy**: tập strategy đóng, biết hết lúc biên dịch, không state, không dependency (công thức phí, phép toán, cách làm tròn). Rẻ, không cấu hình, `switch` kiểm tra đủ trường hợp.
+- **Interface + nhiều Spring bean**: khi strategy cần dependency (repository, HTTP client, config), cần mock trong test, hoặc tập strategy mở (plugin, thêm provider thanh toán mà không sửa enum). Tra bằng `Map<Type, Strategy>` do container inject.
+- Dấu hiệu chọn sai: enum gọi static `ApplicationContext.getBean(...)` hoặc giữ field mutable để "inject". Lúc đó chuyển sang bean, giữ enum chỉ làm **khoá** để chọn bean.
 :::
 
 ## 3. `values()`, `valueOf()` và `ordinal()`
 
-`valueOf(String)` đổi tên thành hằng: phân biệt hoa thường, không trim, và **ném exception** chứ không trả `null`.
+**Ý chính:** `valueOf` khớp chính xác tên và ném exception khi sai, nên đừng đưa input bên ngoài thẳng vào nó. `ordinal()` đổi khi ai đó sắp lại hằng, nên đừng dựa vào nó trong nghiệp vụ.
+
+`valueOf(String)` phân biệt hoa thường, không trim, và **ném exception** chứ không trả `null`:
 
 ```java
 Color.valueOf("RED");    // RED
@@ -216,7 +231,7 @@ Color.valueOf("red");    // IllegalArgumentException: No enum constant Color.red
 Color.valueOf(null);     // NullPointerException: Name is null
 ```
 
-Khi giá trị đến từ người dùng, query param hay file CSV, đừng để exception này bay lên thành lỗi 500. Viết một method tra cứu an toàn, chuẩn hoá đầu vào và trả về `Optional`:
+Với input từ người dùng, query param hay file CSV, đừng để exception này thành lỗi 500. Tra cứu an toàn, chuẩn hoá đầu vào, trả `Optional`:
 
 ```java
 private static final Map<String, OrderStatus> BY_NAME = new HashMap<>();
@@ -231,23 +246,27 @@ public static Optional<OrderStatus> parse(String raw) {
 ```
 
 :::pitfall[`valueOf` ném exception, phân biệt hoa thường và phụ thuộc locale khi bạn tự `toUpperCase`]{level=mid}
-- `Enum.valueOf` ném `IllegalArgumentException` với tên không tồn tại và `NullPointerException` với `null`; nó không bao giờ trả về `null`. Dùng `try/catch` cho luồng bình thường vừa chậm vừa khó đọc; hãy tra cứu qua một `Map` dựng sẵn và trả về `Optional`.
-- Nó so khớp chính xác `name()`: `"shipped"` hay `" SHIPPED "` đều hỏng.
-- Khi chuẩn hoá, luôn dùng `toUpperCase(Locale.ROOT)`. Với locale tiếng Thổ Nhĩ Kỳ, `"title".toUpperCase()` cho ra `"TİTLE"` (chữ I có chấm), và `valueOf` sẽ thất bại chỉ trên máy chủ cấu hình locale đó.
-- Ở tầng web, Spring đổi query param sang enum bằng `valueOf`; giá trị lạ thành `MethodArgumentTypeMismatchException`, cần map sang 400 trong exception handler chứ không để thành 500.
+- `Enum.valueOf` ném `IllegalArgumentException` với tên lạ và `NullPointerException` với `null`, không bao giờ trả `null`. `try/catch` cho luồng bình thường vừa chậm vừa khó đọc; hãy tra qua `Map` dựng sẵn.
+- Nó khớp chính xác `name()`: `"shipped"` hay `" SHIPPED "` đều hỏng.
+- Luôn dùng `toUpperCase(Locale.ROOT)`. Với locale Thổ Nhĩ Kỳ, `"title".toUpperCase()` ra `"TİTLE"` (chữ I có chấm), và `valueOf` chỉ thất bại trên máy chủ cấu hình locale đó.
+- Spring đổi query param sang enum bằng `valueOf`; giá trị lạ thành `MethodArgumentTypeMismatchException`, cần map sang 400 trong exception handler.
 :::
 
+`ordinal()` là vị trí khai báo, phục vụ `EnumSet`/`EnumMap` bên trong JDK. Đổi thứ tự, chèn hằng vào giữa hay xoá một hằng đều làm ordinal của hằng khác đổi theo. Cần con số ổn định (mã gửi hệ thống khác, mức ưu tiên) thì khai báo field riêng.
+
+::::deep[`values()` cấp phát mảng mới, và `compareTo` dựa trên ordinal]
 :::pitfall[`values()` tạo một mảng mới ở mỗi lần gọi]{level=mid}
-Mảng trong Java luôn thay đổi được, nên `values()` phải trả về một **bản sao** (`$VALUES.clone()`) để không ai sửa được danh sách hằng: `Color.values() == Color.values()` là `false`. Gọi `values()` trong một vòng lặp nóng hoặc trong mỗi lần parse request là cấp phát vô ích. Hãy tính một lần: `private static final List<Color> ALL = List.of(values());` hoặc dựng sẵn `Map` để tra cứu, thay vì duyệt `values()` để tìm theo field.
+Mảng Java luôn sửa được, nên `values()` phải trả **bản sao** (`$VALUES.clone()`) để không ai sửa danh sách hằng: `Color.values() == Color.values()` là `false`. Gọi `values()` trong vòng lặp nóng hay mỗi lần parse request là cấp phát vô ích. Tính một lần: `private static final List<Color> ALL = List.of(values());`, hoặc dựng sẵn `Map` thay vì duyệt `values()` để tìm theo field.
 :::
 
-`ordinal()` là vị trí khai báo. Nó phục vụ cho `EnumSet`/`EnumMap` bên trong JDK; code nghiệp vụ gần như không nên đụng tới nó. Đổi thứ tự khai báo, chèn hằng mới vào giữa, hay xoá một hằng đều làm ordinal của các hằng khác đổi theo. Nếu cần một con số ổn định (mã gửi sang hệ thống khác, mức độ ưu tiên), hãy khai báo field riêng.
-
-`compareTo` cũng dựa trên ordinal. Dùng nó cho "mức độ" như `needsPaging()` ở trên là chấp nhận được khi thứ tự khai báo **chính là** thứ tự nghiệp vụ, nhưng hãy ghi chú điều đó trong code để người sau không sắp xếp lại các hằng theo bảng chữ cái.
+`compareTo` cũng dựa trên ordinal. Dùng nó cho "mức độ" như `needsPaging()` ở mục 2.2 là chấp nhận được khi thứ tự khai báo **chính là** thứ tự nghiệp vụ. Hãy ghi chú điều đó trong code để người sau không sắp các hằng theo bảng chữ cái.
+::::
 
 ## 4. Switch trên enum và kiểm tra đủ trường hợp
 
-Switch expression (Java 14+, xem [Java cơ bản](/posts/toan-tu-va-re-nhanh-java)) trên enum được compiler kiểm tra **exhaustive**: nếu không có `default` và thiếu một hằng, code không biên dịch.
+**Ý chính:** switch expression trên enum không có `default` được compiler kiểm tra **exhaustive** (đủ mọi trường hợp): thiếu một hằng là không biên dịch. Thêm hằng mới thành danh sách việc do compiler đưa ra.
+
+Switch expression có từ Java 14 (xem [Java cơ bản](/posts/toan-tu-va-re-nhanh-java)):
 
 ```java
 static String label(Status s) {
@@ -258,22 +277,22 @@ static String label(Status s) {
 }
 ```
 
-Điều này biến việc thêm một hằng mới thành một danh sách việc phải làm do compiler đưa ra. Nhưng nó chỉ đúng khi mọi chỗ dùng được **biên dịch lại**. Nếu enum nằm ở một thư viện được nâng version còn code gọi không build lại, switch expression gặp hằng lạ sẽ ném `MatchException` (Java 21; trước đó là `IncompatibleClassChangeError`). Switch statement kiểu cũ thì lặng lẽ không vào nhánh nào.
+Kiểm tra này chỉ đúng khi mọi chỗ dùng được **biên dịch lại**. Nếu enum nằm ở thư viện được nâng version mà code gọi không build lại, switch expression gặp hằng lạ ném `MatchException` (Java 21; trước đó là `IncompatibleClassChangeError`). Switch statement kiểu cũ thì lặng lẽ không vào nhánh nào.
 
-Hai chi tiết khác:
-
-- Switch trên một biến enum đang là `null` ném `NullPointerException`, kể cả khi có `default`. Từ Java 21 có thể viết `case null ->` nếu `null` là trường hợp hợp lệ.
-- Trong nhãn `case` chỉ viết tên hằng (`case ACTIVE`), không cần `Status.ACTIVE` (từ Java 21 viết đầy đủ cũng được).
+::::deep[`null` trong switch và cách viết nhãn `case`]
+- Switch trên biến enum đang `null` ném `NullPointerException`, kể cả khi có `default`. Từ Java 21 viết được `case null ->` nếu `null` là trường hợp hợp lệ.
+- Nhãn `case` chỉ cần tên hằng (`case ACTIVE`), không cần `Status.ACTIVE` (từ Java 21 viết đầy đủ cũng được).
+::::
 
 :::tradeoff[Có nên viết `default` trong switch trên enum]{level=mid}
-- **Không có `default`** (switch expression): compiler báo mọi chỗ cần sửa khi thêm hằng mới. Đây là lựa chọn mặc định cho enum do chính service sở hữu.
-- **Có `default`**: tắt kiểm tra đó; hằng mới lặng lẽ rơi vào nhánh `default`, thường là sai nghiệp vụ mà không ai biết.
-- Ngoại lệ hợp lý: enum của bên ngoài có thể có thêm giá trị mà ta không kiểm soát (enum từ thư viện, hoặc một giá trị `UNKNOWN` khi deserialize). Khi đó viết `default` nhưng làm nó **ồn ào**: log cảnh báo kèm giá trị, tăng metric, hoặc ném exception rõ ràng, thay vì trả về một giá trị "hợp lý".
+- **Không có `default`** (switch expression): compiler báo mọi chỗ cần sửa khi thêm hằng. Lựa chọn mặc định cho enum do chính service sở hữu.
+- **Có `default`**: tắt kiểm tra đó; hằng mới lặng lẽ rơi vào `default`, thường là sai nghiệp vụ mà không ai biết.
+- Ngoại lệ hợp lý: enum bên ngoài có thể thêm giá trị ta không kiểm soát (enum thư viện, giá trị `UNKNOWN` khi deserialize). Khi đó viết `default` nhưng làm nó **ồn ào**: log cảnh báo kèm giá trị, tăng metric, hoặc ném exception rõ ràng, thay vì trả một giá trị "hợp lý".
 :::
 
 ### Khi mỗi trường hợp mang dữ liệu khác nhau: sealed interface và record
 
-Enum hợp khi mọi giá trị có **cùng hình dạng** (cùng các field). Khi mỗi trường hợp mang dữ liệu khác nhau, ví dụ thanh toán bằng thẻ cần 4 số cuối, chuyển khoản cần IBAN, ví điện tử cần nhà cung cấp và số dư, thì một enum với một đống field nullable là thiết kế tệ. Java 17+ có công cụ đúng cho việc này: **sealed interface** cộng **record**, và từ Java 21 là **pattern matching trong switch**, cũng được kiểm tra đủ trường hợp.
+Enum hợp khi mọi giá trị có **cùng hình dạng** (cùng các field). Khi mỗi trường hợp mang dữ liệu khác (thẻ cần 4 số cuối, chuyển khoản cần IBAN, ví điện tử cần nhà cung cấp và số dư), một enum với đống field nullable là thiết kế tệ. Công cụ đúng là **sealed interface** (Java 17+, interface chỉ cho các class được liệt kê implement) cộng **record**, và **pattern matching trong switch** (Java 21), cũng được kiểm tra đủ trường hợp.
 
 ```java
 sealed interface Payment permits Card, BankTransfer, Wallet {}
@@ -292,18 +311,19 @@ static String describe(Payment p) {
 ```
 
 :::tradeoff[Enum hay sealed interface cộng record]{level=senior}
-- **Enum**: mỗi giá trị là một singleton, cùng tập field, không có state riêng theo từng lần dùng. Có sẵn `values()`, `EnumSet`/`EnumMap`, lưu DB và JSON đơn giản (một chuỗi).
-- **Sealed interface + record**: mỗi trường hợp là một kiểu riêng với dữ liệu riêng, tạo được nhiều instance. Switch vẫn exhaustive, nhưng không có `values()`, và lưu DB hay JSON cần thiết kế (cột discriminator, `@JsonTypeInfo`).
-- Quy tắc: "đây là **giá trị nào** trong một danh sách cố định" thì dùng enum; "đây là **trường hợp nào**, và mỗi trường hợp mang dữ liệu gì" thì dùng sealed + record. Hai thứ kết hợp được: sealed hierarchy có thể chứa field kiểu enum.
+- **Enum**: mỗi giá trị là singleton, cùng tập field, không có state riêng theo từng lần dùng. Có sẵn `values()`, `EnumSet`/`EnumMap`, lưu DB và JSON đơn giản (một chuỗi).
+- **Sealed interface + record**: mỗi trường hợp là một kiểu với dữ liệu riêng, nhiều instance. Switch vẫn exhaustive, nhưng không có `values()`, và lưu DB hay JSON cần thiết kế (cột discriminator, `@JsonTypeInfo`).
+- Quy tắc: "đây là **giá trị nào** trong danh sách cố định" thì enum; "đây là **trường hợp nào**, mỗi trường hợp mang dữ liệu gì" thì sealed + record. Kết hợp được: sealed hierarchy có thể chứa field kiểu enum.
 :::
 
 ## Bài tập
 
 ### 1. Nhập trạng thái đơn hàng an toàn
 
-**Đề (diễn giải):** tạo enum trạng thái đơn hàng gồm chờ xác nhận, đang giao, đã giao, đã huỷ; mỗi trạng thái có mô tả tiếng Việt và một method cho biết đó có phải trạng thái cuối (đã giao hoặc đã huỷ) không. Đọc chuỗi người dùng nhập, in mô tả và cờ trạng thái cuối; nếu nhập sai thì báo không hợp lệ thay vì crash.
+**Đề (diễn giải):** tạo enum trạng thái đơn hàng gồm chờ xác nhận, đang giao, đã giao, đã huỷ; mỗi trạng thái có mô tả tiếng Việt và một method cho biết đó có phải trạng thái cuối (đã giao hoặc đã huỷ) không. Đọc chuỗi người dùng nhập, in mô tả và cờ trạng thái cuối; nhập sai thì báo không hợp lệ thay vì crash.
 
-**Lời giải:** không dùng `valueOf` trực tiếp (nó ném exception và phân biệt hoa thường); dựng map tra cứu một lần và chuẩn hoá đầu vào.
+::::deep[Lời giải Bài 1: map tra cứu và chuẩn hoá đầu vào]
+Không dùng `valueOf` trực tiếp (nó ném exception và phân biệt hoa thường); dựng map tra cứu một lần và chuẩn hoá đầu vào.
 
 ```java
 import java.util.*;
@@ -350,12 +370,14 @@ public class OrderStatusDemo {
 ```
 
 Map được dựng trong khối `static` đặt sau các hằng, nên không dính lỗi "constructor dùng static field".
+::::
 
 ### 2. Nâng cấp thành máy trạng thái
 
 **Đề:** mở rộng bài 1 thành máy trạng thái thật: thêm trạng thái đã thanh toán và đã hoàn tiền, khai báo trạng thái nào được chuyển sang trạng thái nào, và chặn chuyển sai (ví dụ đã giao rồi thì không huỷ được).
 
-**Lời giải:** bảng chuyển trạng thái là `EnumMap<OrderStatus, Set<OrderStatus>>` dựng trong khối `static` (không thể truyền `EnumSet.of(SHIPPED)` vào constructor của `PENDING` vì là forward reference). Khối static cũng kiểm tra mọi trạng thái đều đã được khai báo, để thêm hằng mới mà quên thì app hỏng ngay lúc khởi động chứ không hỏng ở giữa một request.
+::::deep[Lời giải Bài 2: bảng chuyển trạng thái bằng EnumMap]
+Bảng chuyển trạng thái là `EnumMap<OrderStatus, Set<OrderStatus>>` dựng trong khối `static` (không truyền được `EnumSet.of(SHIPPED)` vào constructor của `PENDING` vì là forward reference). Khối static cũng kiểm tra mọi trạng thái đều đã khai báo, để thêm hằng mà quên thì app hỏng ngay lúc khởi động chứ không hỏng giữa một request.
 
 ```java
 enum OrderStatus {
@@ -400,38 +422,61 @@ o.moveTo(OrderStatus.SHIPPED);
 o.moveTo(OrderStatus.CANCELLED);   // IllegalStateException: Order A001: SHIPPED -> CANCELLED is not allowed
 ```
 
-Cách khác: method `Set<OrderStatus> next()` với switch expression trên `this`. Ưu điểm là compiler bắt thiếu hằng ngay lúc build; nhược điểm là tạo `EnumSet` mới mỗi lần gọi trừ khi cache lại. Trong hệ thống thật, khi chuyển trạng thái còn có điều kiện phụ (chỉ hoàn tiền trong 7 ngày), logic đó thuộc về service; enum chỉ giữ bảng chuyển hợp lệ.
+Cách khác: method `Set<OrderStatus> next()` với switch expression trên `this`. Ưu điểm: compiler bắt thiếu hằng ngay lúc build; nhược điểm: tạo `EnumSet` mới mỗi lần gọi trừ khi cache. Trong hệ thống thật, chuyển trạng thái có điều kiện phụ (chỉ hoàn tiền trong 7 ngày) thuộc về service; enum chỉ giữ bảng chuyển hợp lệ.
+::::
+
+## Ghi nhớ
+
+- Giải thích được vì sao enum an toàn hơn hằng `String`/`int`, và khi nào tập giá trị nên nằm trong bảng DB.
+- Kể được compiler sinh gì cho một enum, và vì sao so bằng `==` là đúng.
+- Biết vì sao constructor enum không dùng được static field, và dựng bảng tra ở đâu cho đúng.
+- Parse được enum từ input người dùng mà không ném 500, không phụ thuộc locale.
+- Biết khi nào bỏ `default` trong switch, và khi nào chuyển sang sealed interface + record.
 
 ## Câu hỏi phỏng vấn
 
 ### Junior
 
 :::interview[Vì sao nên dùng enum thay cho các hằng `static final String`?]{level=junior}
-Enum là một kiểu riêng nên compiler chỉ cho truyền đúng các giá trị đã khai báo; với `String`, bất kỳ chuỗi nào cũng biên dịch được và lỗi chỉ lộ ra lúc chạy. Enum còn so sánh được bằng `==`, dùng trong switch có kiểm tra đủ trường hợp, gắn được field và method cho từng giá trị, và có `EnumSet`/`EnumMap` hiệu năng cao.
+**Vì enum là một kiểu riêng: compiler chỉ cho truyền đúng các giá trị đã khai báo, còn với `String` thì chuỗi nào cũng biên dịch được.**
+
+Lỗi với `String` chỉ lộ ra lúc chạy. Enum còn so được bằng `==`, dùng trong switch có kiểm tra đủ trường hợp, gắn được field và method cho từng giá trị, và có `EnumSet`/`EnumMap` hiệu năng cao.
 :::
 
 :::interview[Enum có constructor không? Vì sao không gọi `new` được?]{level=junior}
-Có, enum có field, constructor và method như class. Constructor luôn là `private` (ngầm định), vì các instance duy nhất là các hằng được JVM tạo một lần khi load enum. Không thể `new`, không thể tạo bằng reflection (`Cannot reflectively create enum objects`), và enum không kế thừa class khác được vì đã ngầm `extends Enum`, nhưng implement interface thì được.
+**Có, nhưng constructor luôn ngầm `private`: các instance duy nhất là các hằng được JVM tạo một lần khi load enum.**
+
+Enum có field, constructor và method như class. Không thể `new`, không thể tạo bằng reflection (`Cannot reflectively create enum objects`). Enum không kế thừa class khác được vì đã ngầm `extends Enum`, nhưng implement interface thì được.
 :::
 
 :::interview[So sánh hai giá trị enum bằng `==` hay `equals`?]{level=junior}
-Dùng `==`. Mỗi hằng là một instance duy nhất nên `==` đúng về ngữ nghĩa, nhanh, an toàn với `null` (`status == Status.ACTIVE` không ném NPE khi `status` null), và được kiểm tra kiểu lúc biên dịch: so sánh hai enum khác loại bằng `==` là lỗi biên dịch, trong khi `equals` thì lặng lẽ trả `false`.
+**Dùng `==`: mỗi hằng là một instance duy nhất nên `==` đúng về ngữ nghĩa, nhanh và an toàn với `null`.**
+
+`status == Status.ACTIVE` không ném NPE khi `status` null. `==` còn được kiểm tra kiểu lúc biên dịch: so hai enum khác loại bằng `==` là lỗi biên dịch, còn `equals` thì lặng lẽ trả `false`.
 :::
 
 ### Mid
 
 :::interview[`Status.valueOf("active")` với hằng tên `ACTIVE` cho kết quả gì? Bạn parse enum từ input người dùng thế nào?]{level=mid}
-Ném `IllegalArgumentException`, vì `valueOf` so khớp chính xác `name()`, phân biệt hoa thường; `null` thì ném `NullPointerException`. Với input bên ngoài, dựng sẵn một `Map<String, Status>` (hoặc theo mã riêng), chuẩn hoá bằng `strip()` và `toUpperCase(Locale.ROOT)`, trả về `Optional`, và ở tầng web map giá trị không hợp lệ sang 400 chứ không để thành 500.
+**Ném `IllegalArgumentException`, vì `valueOf` khớp chính xác `name()` và phân biệt hoa thường; `null` thì ném `NullPointerException`.**
+
+Với input bên ngoài: dựng sẵn một `Map<String, Status>` (hoặc theo mã riêng), chuẩn hoá bằng `strip()` và `toUpperCase(Locale.ROOT)`, trả `Optional`. Ở tầng web, map giá trị không hợp lệ sang 400 chứ không để thành 500.
 :::
 
 :::interview[Switch expression trên enum không có `default`. Thêm một hằng mới vào enum thì chuyện gì xảy ra?]{level=mid}
-Nếu code dùng được biên dịch lại: lỗi biên dịch "the switch expression does not cover all possible input values", đây là điều tốt vì compiler chỉ ra mọi chỗ cần xử lý. Nếu enum nằm ở thư viện được nâng version mà code gọi không build lại: lúc chạy gặp hằng mới, switch expression ném `MatchException` (Java 21; trước đó `IncompatibleClassChangeError`). Thêm `default` sẽ tắt kiểm tra này, nên chỉ thêm khi enum do bên ngoài sở hữu, và làm nhánh `default` báo lỗi rõ ràng.
+**Nếu code dùng được biên dịch lại: lỗi biên dịch, và đó là điều tốt. Nếu không build lại: lúc chạy ném `MatchException`.**
+
+- Biên dịch lại: "the switch expression does not cover all possible input values"; compiler chỉ ra mọi chỗ cần xử lý.
+- Enum ở thư viện được nâng version mà code gọi không build lại: gặp hằng mới, switch expression ném `MatchException` (Java 21; trước đó `IncompatibleClassChangeError`).
+- Thêm `default` tắt kiểm tra này, nên chỉ thêm khi enum do bên ngoài sở hữu, và làm nhánh `default` báo lỗi rõ ràng.
 :::
 
 ### Senior
 
 :::interview[Khi nào bạn chọn sealed interface cộng record thay vì enum?]{level=senior}
-Khi các trường hợp mang dữ liệu khác nhau: thanh toán bằng thẻ cần 4 số cuối, chuyển khoản cần số tài khoản, ví điện tử cần nhà cung cấp. Enum buộc mọi hằng có cùng field và là singleton, nên sẽ thành một đống field nullable. Sealed interface + record cho mỗi trường hợp một kiểu với dữ liệu riêng, nhiều instance, và switch pattern matching vẫn được kiểm tra đủ trường hợp. Đổi lại mất `values()`, `EnumSet`/`EnumMap`, và lưu DB hay JSON phải thiết kế discriminator. Nếu chỉ là danh sách giá trị cố định cùng hình dạng thì vẫn dùng enum.
+**Khi các trường hợp mang dữ liệu khác nhau; nếu chỉ là danh sách giá trị cố định cùng hình dạng thì vẫn dùng enum.**
+
+Ví dụ thẻ cần 4 số cuối, chuyển khoản cần số tài khoản, ví điện tử cần nhà cung cấp. Enum buộc mọi hằng cùng field và là singleton, nên thành đống field nullable. Sealed interface + record cho mỗi trường hợp một kiểu với dữ liệu riêng, nhiều instance, và switch pattern matching vẫn kiểm tra đủ trường hợp. Đổi lại mất `values()`, `EnumSet`/`EnumMap`, và lưu DB hay JSON phải thiết kế discriminator.
 :::
 
 ## Từ vựng tiếng Anh

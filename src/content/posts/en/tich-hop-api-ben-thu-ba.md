@@ -11,43 +11,67 @@ tags: [third-party-integration, webhook, anti-corruption-layer, vendor-selection
 
 > **Third-party integration** series: **1. Choosing a provider, webhooks and an anti-corruption layer** · [2. Timeouts, retries, circuit breakers and bulkheads](/en/posts/timeout-retry-va-circuit-breaker)
 
-Every system ends up calling out: a payment gateway, a carrier sending SMS OTPs, an eKYC service, a shipping company, an e-invoicing provider. Each integration is a dependency you don't control: it's slow when you need it fast, returns cryptic errors, calls your webhook three times, changes its API version, and occasionally dies outright at peak hour. The course uses the VNPay QR gateway as its running example, and that specific material is already covered in the [payment gateway post](/en/posts/tich-hop-cong-thanh-toan-vnpay) and the [late IPNs and reconciliation post](/en/posts/thanh-toan-ipn-muon-va-doi-soat). This post extracts the **general playbook** that applies to any third party: the order to evaluate requirements in, choosing a provider, choosing an integration style, receiving webhooks safely, hiding the provider behind your own interface, logging and testing. The techniques that stop a slow or dead provider from taking your system down (timeouts, retries, circuit breakers, bulkheads) are in [part 2](/en/posts/timeout-retry-va-circuit-breaker).
+Every third-party integration (payment gateway, SMS OTP, eKYC, shipping) is a dependency you don't control: slow, cryptic errors, duplicate webhooks, API changes. This post extracts the **general playbook**: evaluating requirements, choosing a provider, choosing an integration style, receiving webhooks safely, hiding the provider behind your own interface, logging and testing. The concrete VNPay QR example lives in the [payment gateway post](/en/posts/tich-hop-cong-thanh-toan-vnpay) and the [late IPNs and reconciliation post](/en/posts/thanh-toan-ipn-muon-va-doi-soat); timeouts, retries, circuit breakers and bulkheads are in [part 2](/en/posts/timeout-retry-va-circuit-breaker).
 
-The Java webhook-verification code in this post has been run on JDK 21; the interface and Spring configuration are sketches and weren't run.
+:::summary
+- Evaluate in this order: security → reliability → performance → complexity (by the cost of getting it wrong).
+- Long tasks (payments, eKYC): create synchronously, receive the result asynchronously via webhook.
+- Webhooks are the main path; polling and a sweep job are the safety net, all through one idempotent update function.
+- Webhooks: verify the signature on the **raw body**, check the timestamp, dedupe by event id, store and return 2xx fast.
+- Duplicate and out-of-order webhooks: a forward-only state machine (conditional UPDATE).
+- Anti-corruption layer: the provider's status codes live only in the adapter; unknown codes become `Unknown` and alert.
+- Trap #1: computing the HMAC over re-serialized JSON, so the signature "sometimes fails", and someone turns verification off.
+
+**Picture it:** the provider speaks a foreign language; the adapter is the company's only interpreter, so changing partners means changing the interpreter, not retraining the whole company.
+:::
 
 ## 1. Requirements analysis: what to evaluate, in what order
 
-The course proposes this order: **security**, then **reliability**, then **performance** (throughput, latency), then **complexity**. The reasoning is the cost of getting it wrong: a security hole in a financial integration can lose real money you never get back; poor reliability corrupts order state and forces manual reconciliation; poor performance can be patched with caches, queues or more machines; and complexity is a cost you pay gradually in engineering time.
+**Key idea:** security, then reliability, then performance (throughput, latency), then complexity. The order follows the cost of getting it wrong: whatever loses the most when it fails is checked first.
 
-For the course's problem (a product that needs to take payments online, automatically), the requirements read: automated payments, strong security, low fees, many payment methods, plus soft factors like stability, technical support, promotions, UI, integration speed and the merchant portal. The answer is to integrate a payment gateway rather than dealing with each bank yourself.
+- **Security** wrong: you can lose real money you never get back.
+- **Reliability** wrong: orders end up in the wrong state, forcing manual reconciliation.
+- **Performance** poor: still fixable with caches, queues, more machines.
+- **Complexity**: paid gradually in engineering time.
+
+::::deep[The course's online-payments problem]
+A product needs to take payments online, automatically. Requirements: automated payments, strong security, low fees, many payment methods, plus soft factors (stability, technical support, promotions, UI, integration speed, merchant portal). The answer: integrate a payment gateway rather than dealing with each bank yourself.
+::::
 
 ### 1.1. Choosing a provider
 
-The course is explicit that it isn't advertising anyone: every provider has strengths and weaknesses, and the choice depends on your specific requirements. These are the criteria I use to compare:
+There is no "best" provider: each has strengths and weaknesses, and the choice depends on your requirements. Compare across seven groups: security, fees, reliability, settlement, integration, operations, and exit cost (switching to someone else). Two things are often missed: the slide lists PCI DSS 3.2.1, a retired version; and the fees on the slide are only a snapshot in time.
 
+::::deep[Provider selection criteria, the slide's fees and current PCI DSS]
 | Criterion | Concrete questions |
 | --- | --- |
 | Security, compliance | Current PCI DSS certification, at what level? How are requests signed? Fixed IPs for callbacks? |
 | Fees | Per transaction (percentage + fixed fee), setup fee, monthly fee, refund fees |
 | Reliability | Uptime SLA, maintenance windows, incident history, is there a status-query API, how are callbacks retried |
-| Settlement | T+1 or T+n, reconciliation via files or an API |
+| Settlement | Settlement (money landing in the merchant account) T+1 or T+n, reconciliation via files or an API |
 | Integration | Docs, sandbox, SDKs, API versioning, time to get the first flow running |
 | Operations | Technical support, merchant portal, partial refunds, reporting |
 | Exit | What does switching cost: are card tokens portable, any contractual lock-in |
 
-The slides list the compliance level and domestic QR fee schedule of five popular gateways at the time they were made (roughly 1.1% plus a fixed fee of a couple of thousand dong per transaction, with some adding a setup fee and a monthly fee). These numbers change with contracts and over time, so use the table as a template to fill in yourself, not as reference data.
+The slides list the compliance level and domestic QR fee schedule of five popular gateways at the time they were made: roughly 1.1% plus a couple of thousand dong per transaction, with some adding a setup fee and a monthly fee. These numbers change with contracts and over time. Use the table as a template to fill in yourself, not as reference data.
 
 :::pitfall[PCI DSS 3.2.1 is retired, and the fees on the slide are a snapshot]{level=mid}
-The slide's compliance table shows most providers at PCI DSS 3.2.1. That version was retired by the PCI SSC on 31 March 2024; the current version is 4.0.1, whose "future-dated" requirements became mandatory on 31 March 2025 (for example MFA for all access to the cardholder data environment, and control of scripts on payment pages). When you evaluate a provider, ask for a valid **Attestation of Compliance** rather than trusting a line on their website. Likewise, fee schedules are negotiable and change over time; record the decision in an ADR along with the date the numbers were taken.
+The slide shows most providers at PCI DSS 3.2.1. That version was retired by the PCI SSC on 31 March 2024; the current version is 4.0.1, whose "future-dated" requirements became mandatory on 31 March 2025 (for example MFA for all access to the cardholder data environment, and control of scripts on payment pages). Ask for a valid **Attestation of Compliance** (AOC) rather than trusting a line on their website. Fee schedules are negotiable and change over time, so record the decision in an ADR (Architecture Decision Record) along with the date the numbers were taken.
 :::
+::::
 
 :::tradeoff[One provider or several]{level=senior}
-**One provider**: integrate once, reconcile one source, easier to negotiate volume pricing; but when they have an incident you lose revenue, and switching is hard. **Several providers** (say two payment gateways, two SMS carriers): failover when one dies, routing by fee or success rate; the cost is a shared abstraction, reconciling multiple sources, and twice the testing. For SMS OTPs, multiple providers is close to mandatory, because delivery rates swing by carrier and time of day. For payment gateways, start with one but put it behind your own interface (section 4) so adding a second later doesn't mean rewriting the checkout flow.
+- **One provider**: integrate once, reconcile one source, easier to negotiate volume pricing. But their incident is your lost revenue, and switching is hard.
+- **Several providers**: failover when one dies, routing by fee or success rate. The cost is a shared abstraction, reconciling multiple sources, twice the testing.
+- SMS OTP: several providers is close to mandatory, because delivery rates swing by carrier and time of day.
+- Payment gateways: start with one, behind your own interface (section 4), so adding a second doesn't mean rewriting the checkout flow.
 :::
 
 ## 2. Synchronous or asynchronous
 
-The course's QR flow uses both: the backend calls synchronously to create the payment URL (step 4), while the result arrives **asynchronously**, through a server-to-server IPN (step 9.1) and through the browser returning (step 9.2). That's the general shape of any task a third party can't finish instantly: payments, eKYC, invoicing, shipping.
+**Key idea:** if the third party finishes instantly, call synchronously; if it takes a while, call synchronously to create the request and receive the result asynchronously. The VNPay QR flow is the example: the payment URL is created synchronously (step 4), and the result arrives through a server-to-server IPN (step 9.1) and through the browser returning (step 9.2).
+
+The same shape fits payments, eKYC, invoicing and shipping.
 
 ```mermaid
 flowchart LR
@@ -60,25 +84,36 @@ flowchart LR
 | Style | When to use it | The cost |
 | --- | --- | --- |
 | Synchronous call, wait for the result | Fast tasks (under 1–2 s) where you need the answer now: exchange rates, address validation | Their latency and errors become yours |
-| Synchronous create, result via webhook | Long or user-dependent tasks: payments, eKYC | A public endpoint to protect, plus duplicates, reordering and lost webhooks |
+| Synchronous create, result via webhook | Long or user-dependent tasks: payments, eKYC | A public endpoint to protect; duplicates, reordering, lost webhooks |
 | Synchronous create, poll for status | The provider has no webhooks, or you can't expose an endpoint | Extra requests, latency tied to the poll interval, easy to hit rate limits |
-| Put the call on your own queue, a worker calls out | The user doesn't need to wait: emails, SMS notifications, pushing orders to a carrier | One more broker, intermediate states, and you need a dead-letter path |
+| Put it on your own queue, a worker calls out | The user doesn't need to wait: emails, SMS notifications, pushing orders to a carrier | One more broker, intermediate states, a dead-letter path |
+
+A webhook is the third party calling an endpoint of yours when something happens; polling is you asking them periodically. The queue + worker style decouples the provider's latency from the user's request and flattens load spikes; choosing a broker is covered in the [message broker post](/en/posts/message-broker-va-cach-chon).
 
 :::tradeoff[Trust webhooks, polling, or both]{level=senior}
-Webhooks give low latency and cost no requests, but may never arrive (your endpoint was down when they called and they ran out of retries, a misconfigured URL, a firewall). Polling is more dependable but slower and eats quota. A robust design uses **both**, through the same idempotent update function: the webhook is the main path; when the user comes back, or a request passes its deadline without a result, you actively query the status; and a scheduled job sweeps stuck requests. That's exactly the "improvements" slide at the end of the course: the IPN can be missed, so step 9.2.3 actively asks the gateway, and if both paths are missed the backend sweeps periodically. Last comes daily reconciliation against the provider's files, as in the [reconciliation post](/en/posts/thanh-toan-ipn-muon-va-doi-soat).
-:::
+Webhooks are low-latency and cost no requests, but may never arrive: your endpoint was down when they called and they ran out of retries, a wrong URL, a firewall. Polling is more dependable but slower and eats quota.
 
-The last style in the table (a queue plus a worker that calls out) decouples the provider's latency from your user's request and flattens load spikes; the why and how of choosing a broker are in the [message broker post](/en/posts/message-broker-va-cach-chon).
+A robust design uses **both**, through the same idempotent update function:
+
+1. The webhook is the main path.
+2. When the user comes back, or a request passes its deadline without a result, actively query the status (step 9.2.3 on the course's "improvements" slide).
+3. A scheduled job sweeps stuck requests, for when both paths above are missed.
+4. Daily reconciliation against the provider's files, as in the [reconciliation post](/en/posts/thanh-toan-ipn-muon-va-doi-soat).
+:::
 
 ## 3. Receiving webhooks safely
 
-A webhook is a public endpoint that anyone on the Internet can call. The checklist, in processing order:
+**Key idea:** a webhook is a public endpoint anyone can call. Verify the signature on the raw body, block replays, store and answer fast, and tolerate duplicates and reordering.
 
-1. **Verify the signature on the raw body.** The sender signs with an HMAC under a secret specific to you (or a digital signature, verified with their public key). The slides present this as the one mechanism that solves integrity and authenticity together; the difference between HMACs and signatures is in the [encoding, hashing and signatures post](/en/posts/ma-hoa-hash-va-chu-ky-so).
-2. **Replay protection**: a valid signature doesn't mean it's the first delivery. The sender includes a timestamp inside the signed content; reject anything more than 5 minutes off. On top of that, dedupe by event id.
-3. **Filter by source IP** against the provider's published list (the course mentions this) as an extra layer, never a replacement for the signature.
-4. **Store it verbatim, answer fast**: write the event to the DB (or an outbox) and return 2xx; heavy processing runs later. Senders have short timeouts; slow handling means redelivery.
-5. **Return the right code** per their docs, because the reply code decides whether they retry (per the course: `00` on success, `01` when the order isn't found, and at the very least a try/catch so failures don't turn into stack traces).
+The checklist, in processing order:
+
+1. **Verify the signature on the raw body.** The sender signs with an HMAC (a hash keyed with a shared secret) under a secret specific to you, or with a digital signature you verify with their public key. It guarantees integrity and origin together; HMACs versus signatures are compared in the [encoding, hashing and signatures post](/en/posts/ma-hoa-hash-va-chu-ky-so).
+2. **Replay protection** (replay: an attacker resends an old valid request). A valid signature doesn't mean it's the first delivery. The timestamp sits inside the signed content; reject anything more than 5 minutes off. Also dedupe by event id.
+3. **Filter by source IP** against the provider's published list, only as an extra layer, never instead of the signature.
+4. **Store it verbatim, answer fast**: write the event to the DB (or an outbox) and return 2xx; heavy processing runs later. Slow handling means redelivery.
+5. **Return the right code** per their docs, because the code decides whether they retry. Per the slides: `00` on success, `01` when the order isn't found, and at the very least a try/catch so failures don't become stack traces.
+
+The verification code below has been run on JDK 21. `MessageDigest.isEqual` compares in constant time, so an attacker can't guess the signature byte by byte from response timing.
 
 ```java
 static String sign(byte[] secret, long ts, String body) throws Exception {
@@ -99,19 +134,27 @@ static String verifyWebhook(byte[] secret, String tsHeader, String sigHeader, St
 // valid: accept; tampered body: signature mismatch; redelivered 10 minutes later: outside 5-minute window (verified)
 ```
 
-You also need to know how the sender retries. A VNPay-style gateway resends the IPN when the merchant replies `01`, `04`, `97`, `99` or doesn't answer in time, up to 10 times within about 5 minutes (per the course slides; check the current docs). So your handler will see duplicates: sequential (one request, then another later) or **concurrent** (two at once), and it must be idempotent and safe under concurrency; the `UPDATE ... WHERE status = 'PENDING'` plus unique-constraint approach is in [idempotency part 2](/en/posts/idempotency-kafka-va-ipn-thanh-toan).
+**How the sender retries:** VNPay resends the IPN when the merchant replies `01`, `04`, `97`, `99` or doesn't answer in time, up to 10 times within about 5 minutes (per the slides; check the current docs). So your handler sees duplicates, sequential or **concurrent**, and must be idempotent and safe under concurrency. The `UPDATE ... WHERE status = 'PENDING'` plus unique-constraint approach is in [idempotency part 2](/en/posts/idempotency-kafka-va-ipn-thanh-toan).
 
 :::pitfall[Verifying the signature on re-serialized JSON instead of the raw body]{level=senior}
-The controller takes `@RequestBody WebhookEvent event`, then calls `objectMapper.writeValueAsString(event)` to compute the HMAC. The re-serialized string is almost guaranteed to differ from the original bytes: field order, whitespace, number formatting, whether Unicode gets escaped. The result is a signature that "sometimes fails", until someone turns verification off to make it work. Always take the raw body (`@RequestBody byte[] raw` or `String`), verify against exactly those bytes, and only then parse. For VNPay-style gateways that sign the query string, the equivalent bug is re-encoding parameters differently from the gateway.
+The controller takes `@RequestBody WebhookEvent event`, then computes the HMAC over `objectMapper.writeValueAsString(event)`. The re-serialized string almost certainly differs from the original bytes: field order, whitespace, number formatting, whether Unicode is escaped. The result: a signature that "sometimes fails", until someone turns verification off to make it work.
+
+Always take the raw body (`@RequestBody byte[] raw` or `String`), verify against exactly those bytes, and only then parse. For gateways like VNPay that sign the query string, the equivalent bug is re-encoding parameters differently from the gateway.
 :::
 
 :::pitfall[Webhooks arrive duplicated, late and out of order]{level=mid}
-Senders deliver at least once: the same event can arrive several times, and `payment.refunded` can arrive before `payment.succeeded` when the first delivery of the latter failed and was retried later. Applying events in arrival order overwrites the newer state with the older one. The fix: dedupe by event id; move state through a state machine that only goes forward (a conditional UPDATE on the current state); and when in doubt, treat the webhook as a "something changed" signal and call their API for the latest state.
+Senders deliver at least once (one or more times). `payment.refunded` can arrive before `payment.succeeded` when the first delivery of the latter failed and was retried later. Applying events in arrival order overwrites the newer state with the older one.
+
+- Dedupe by event id.
+- Move state through a forward-only state machine (a conditional UPDATE on the current state).
+- When in doubt, treat the webhook as a "something changed" signal and call their API for the latest state.
 :::
 
 ## 4. An anti-corruption layer: keep their model out of your system
 
-A common design mistake is letting the provider's DTOs and status codes flow straight into business code: `if (resp.getVnpResponseCode().equals("00"))` scattered across the order service. When you switch or add a provider, you edit everywhere. Put each third party behind an **anti-corruption layer**: an interface you define in your own domain language, plus one adapter per provider that handles signing, calling and mapping error codes.
+**Key idea:** put each third party behind an **anti-corruption layer**: an interface you define in your own domain language, plus one adapter per provider that handles signing, calling and mapping error codes.
+
+The common mistake: the provider's DTOs and status codes flow straight into business code, like `if (resp.getVnpResponseCode().equals("00"))` scattered across the order service. Switching providers means editing everywhere. The code below is a sketch and wasn't run.
 
 ```java
 public interface PaymentGateway {
@@ -128,31 +171,43 @@ public sealed interface GatewayStatus {
 }
 ```
 
-The adapter is the only place that knows about `vnp_ResponseCode`, the ×100 amount unit, or how parameters are encoded for signing. It's the [Adapter pattern](/en/posts/adapter-va-factory-pattern) applied at a system boundary. A few more jobs belong in this layer:
+The adapter is the only place that knows about `vnp_ResponseCode`, the ×100 amount unit, or how parameters are encoded for signing. It's the [Adapter pattern](/en/posts/adapter-va-factory-pattern) applied at a system boundary.
 
-- **Pin API and library versions** (the course mentions this): start on the latest supported version, then upgrade deliberately; turn on dependency vulnerability scanning (Dependabot, OWASP Dependency-Check), because the provider's SDK drags in a whole tree of libraries.
+::::deep[Other jobs of the adapter layer: versions, secrets, unknown codes]
+- **Pin API and library versions**: start on the latest supported version, then upgrade deliberately. Turn on dependency vulnerability scanning (Dependabot, OWASP Dependency-Check), because the provider's SDK drags in a whole tree of libraries.
 - **One secret per environment and per provider**, in a secret manager, rotatable.
 - **Map unknown codes to `Unknown` and alert**, never default them to success or failure.
+::::
 
 ## 5. Logging and tracing every step
 
-The course says to log the input and output of every step in the flow, on the success path, the failure path and exceptions alike, and to look at the Nginx log for the step where the browser comes back. The reason: when a customer says "I paid but the order is still pending", whoever is on call needs to tell, within minutes, how far the request got. In practice:
+**Key idea:** log the input and output of every step, on the success path, the failure path and exceptions alike. When a customer says "I paid but the order is still pending", whoever is on call must tell within minutes how far the request got.
 
-- Every outbound call and every inbound webhook writes one structured log line: provider, operation, our reference, their transaction id, HTTP status, business code, duration, attempt number, trace id.
-- Store the important requests and responses verbatim (with sensitive data masked) in a dedicated table for reconciliation and disputes; centralized logs have short retention.
+Check the Nginx log too, for the step where the browser comes back. At a minimum you need:
+
+- One structured log line per outbound call and per inbound webhook, carrying your reference and their transaction id.
+- Verbatim copies of the important requests/responses in a dedicated table, for reconciliation and disputes.
+- Per-provider metrics, and a trace id propagated on outbound calls.
+
+::::deep[Details: log fields, the verbatim table, metrics and trace ids]
+- The structured log line holds: provider, operation, our reference, their transaction id, HTTP status, business code, duration, attempt number, trace id.
+- Store the important requests and responses verbatim (with sensitive data masked) in a dedicated table, because centralized logs have short retention.
 - Metrics per provider: p50/p99 latency, error rate by code, circuit-breaker state, webhooks rejected for bad signatures. Alert when p99 approaches their timeout or the error rate climbs.
-- Propagate the trace id on outbound calls (the `traceparent` header) if they support it; at a minimum send your own reference so you can cross-check. Setting up tracing is covered in the [distributed tracing post](/en/posts/distributed-tracing-opentelemetry).
+- Propagate the trace id in the `traceparent` header if they support it; at a minimum send your own reference so you can cross-check. Setting up tracing is covered in the [distributed tracing post](/en/posts/distributed-tracing-opentelemetry).
+::::
 
 :::til[Recording "what we replied" matters as much as "what they sent"]{level=mid}
-In a dispute with a provider ("the gateway says it sent the IPN, we say we never got it"), the receiving side's logs often only have the incoming request. But the real question is which code you replied with and how fast: reply `99` or time out and they retry, reply `00` and they stop. Storing the reply code and the handling time next to the callback record answers that immediately, and exposes subtle bugs like a handler that replies `00` before its transaction commits.
+In a dispute ("the gateway says it sent the IPN, we say we never got it"), the receiving side's logs often only have the incoming request. The real question is which code you replied with and how fast: reply `99` or time out and they retry, reply `00` and they stop. Storing the reply code and handling time next to the callback record answers that immediately, and exposes subtle bugs like a handler that replies `00` before its transaction commits.
 :::
 
 ## 6. Testing the integration
 
-- The provider's **sandbox** for end-to-end flows and whatever scenarios they can simulate (success, customer cancels, wrong OTP). Testing payments in a sandbox is covered in the [reconciliation post](/en/posts/thanh-toan-ipn-muon-va-doi-soat).
-- A **fake server** (WireMock, MockWebServer, or the JDK's `HttpServer` as in [part 2](/en/posts/timeout-retry-va-circuit-breaker)) in CI to test what the sandbox can't: responding slower than the timeout, 503 then 200, unknown codes, connections dropped mid-response, duplicate and out-of-order webhooks.
-- **Signature tests with fixed vectors**: a sample payload, secret and signature taken from their docs, so that a library or encoding change can't silently break signing.
-- **Contract tests** for the adapter: real (masked) sample responses are recorded and the adapter must map them correctly; when they change their API, the test goes red before production does.
+**Key idea:** the sandbox for end-to-end flows, a fake server in CI for failures the sandbox can't produce, and fixed tests for signatures and mapping so nothing breaks silently.
+
+- **Sandbox**: success, customer cancels, wrong OTP. Details in the [reconciliation post](/en/posts/thanh-toan-ipn-muon-va-doi-soat).
+- **Fake server** (WireMock, MockWebServer, the JDK's `HttpServer` as in [part 2](/en/posts/timeout-retry-va-circuit-breaker)): slower than the timeout, 503 then 200, unknown codes, connections dropped mid-response, duplicate and out-of-order webhooks.
+- **Fixed signature vectors**: a sample payload, secret and signature from their docs.
+- **Contract tests** for the adapter: real (masked) sample responses must map correctly; when they change their API, the test goes red before production does.
 
 ## Exercises
 
@@ -160,42 +215,80 @@ In a dispute with a provider ("the gateway says it sent the IPN, we say we never
 
 An eKYC service accepts an ID-card photo and a selfie and returns a result after 5–60 seconds via webhook; it has no batch status API but does have a per-request status API. Design the flow.
 
-**Solution**: A `kyc_request(id, user_id, provider_ref, status, created_at, updated_at)` table with states `SUBMITTED → PROCESSING → APPROVED | REJECTED | NEEDS_REVIEW`. The user uploads; the backend stores the images (encrypted, see [the personal data post](/en/posts/luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan)), creates the record and queues the call; a worker calls the provider with `kyc_request.id` as the idempotency key, with a timeout and jittered retries, and stores `provider_ref`. The webhook: verify the signature on the raw body and the timestamp, store it verbatim, apply a conditional (forward-only) state transition, reply 2xx immediately. A job runs every minute to query requests stuck in `PROCESSING` for over 2 minutes, rate-limited so it stays within quota. The frontend shows "verifying" and gets the result by polling your own backend or via server-sent events. Unknown codes become `NEEDS_REVIEW` for manual review. Metrics: time from submission to result, and the lost-webhook rate (results that came from the job rather than the webhook).
+::::deep[Solution to Exercise 1: an asynchronous eKYC flow]
+- **Table** `kyc_request(id, user_id, provider_ref, status, created_at, updated_at)`, states `SUBMITTED → PROCESSING → APPROVED | REJECTED | NEEDS_REVIEW`.
+- **Submit**: the user uploads; the backend stores the images (encrypted, see [the personal data post](/en/posts/luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan)), creates the record and queues the call.
+- **Worker** calls the provider with `kyc_request.id` as the idempotency key, with a timeout and jittered retries, and stores `provider_ref`.
+- **Webhook**: verify the signature on the raw body and the timestamp, store it verbatim, apply a conditional (forward-only) state transition, reply 2xx immediately.
+- **Job** runs every minute to query requests stuck in `PROCESSING` for over 2 minutes, rate-limited so it stays within quota.
+- **Frontend** shows "verifying" and gets the result by polling your own backend or via server-sent events.
+- Unknown codes become `NEEDS_REVIEW` for manual review.
+- **Metrics**: time from submission to result; the lost-webhook rate (results that came from the job rather than the webhook).
+::::
+
+## Remember
+
+- Explain why security is evaluated first and complexity last.
+- Know when to call synchronously, when to use webhooks, polling or a queue, and why to use webhooks and polling together.
+- List the five steps of receiving a webhook safely, and why the signature must be checked on the raw body.
+- Know how to handle duplicate, concurrent and out-of-order webhooks.
+- Explain what an anti-corruption layer keeps out of business code, and why unknown codes must become `Unknown`.
 
 ## Interview questions
 
 ### Junior
 
 :::interview[What is a webhook, and how is it different from polling?]{level=junior}
-A webhook is the third party calling an endpoint of yours when something happens; polling is you asking them periodically. Webhooks are fast and cheap in requests, but they can be lost, duplicated or reordered, and they need a public endpoint protected by a signature. Polling is more dependable but slower and eats quota. A good system uses webhooks as the main path and polling as the safety net.
+**A webhook is the third party calling an endpoint of yours when something happens; polling is you asking them periodically.**
+
+Webhooks are fast and cheap in requests, but they can be lost, duplicated or reordered, and they need a public endpoint protected by a signature. Polling is more dependable but slower and eats quota. A good system uses webhooks as the main path and polling as the safety net.
 :::
 
 :::interview[Why must a webhook or IPN handler be idempotent?]{level=junior}
-Senders deliver at least once: they resend when they don't get a valid reply in time (a VNPay-style gateway resends up to about 10 times in 5 minutes), so the same event can arrive several times, even twice at the same moment. A non-idempotent handler credits money twice or decrements stock twice. Dedupe by event id and apply state changes with a conditional UPDATE so the second delivery does nothing.
+**Because senders deliver at least once, so the same event can arrive several times, even twice at the same moment.**
+
+They resend when they don't get a valid reply in time (a VNPay-style gateway resends up to about 10 times in 5 minutes). A non-idempotent handler credits money twice or decrements stock twice. Dedupe by event id and apply state changes with a conditional UPDATE so the second delivery does nothing.
 :::
 
 ### Mid
 
 :::interview[How do you protect a webhook endpoint?]{level=mid}
-Verify the HMAC (or digital signature) on the raw body with a constant-time comparison; check a timestamp inside the signed content against replays; dedupe by event id; filter source IPs as an extra layer; store the event verbatim and return 2xx fast, processing later; move state through a forward-only state machine so duplicates and reordering are harmless; and reply with the documented codes, because they decide whether the sender retries.
+**Verify the signature on the raw body, block replays with a signed timestamp and the event id, then store and return 2xx fast.**
+
+- Verify the HMAC (or digital signature) on the raw body, with a constant-time comparison.
+- Check a timestamp inside the signed content; dedupe by event id.
+- Filter source IPs as an extra layer.
+- Store the event verbatim, return 2xx fast, process later.
+- A forward-only state machine so duplicates and reordering are harmless.
+- Reply with the documented codes, because they decide whether the sender retries.
 :::
 
 :::interview[Why wrap a provider behind your own interface?]{level=mid}
-So the provider's status codes, DTOs, amount units and signing rules don't leak into business code (an anti-corruption layer). Switching or adding a provider means adding an adapter; business tests use a fake of the interface; unknown codes map to an `Unknown` state that raises an alert instead of being mistaken for success.
+**So the provider's status codes, DTOs, amount units and signing rules don't leak into business code (an anti-corruption layer).**
+
+Switching or adding a provider means adding an adapter. Business tests use a fake of the interface. Unknown codes map to an `Unknown` state that raises an alert instead of being mistaken for success.
 :::
 
 :::interview[A `refunded` webhook arrives before `succeeded`. How do you handle it?]{level=mid}
-Don't apply events in arrival order. State goes through a state machine that only allows forward transitions (a conditional UPDATE on the current state), so an older event arriving late is ignored rather than overwriting. When an event doesn't fit the current state, treat it as a signal, call the provider's API for the latest state, and apply that through the same update function. Store every event verbatim for investigation.
+**Don't apply events in arrival order: a forward-only state machine ignores an older event that arrives late instead of letting it overwrite.**
+
+Apply transitions with a conditional UPDATE on the current state. When an event doesn't fit the current state, treat it as a signal, call the provider's API for the latest state, and apply that through the same update function. Store every event verbatim for investigation.
 :::
 
 ### Senior
 
 :::interview[How do you choose between two payment gateways, and how do you keep the option to switch?]{level=senior}
-Evaluate in the order security, reliability, performance, complexity, plus cost: current PCI DSS certification (ask for the AOC), how requests are signed and callbacks protected, SLA and incident history, whether there's a status-query API and reconciliation files, settlement timing, total fees (per transaction, fixed, refunds), sandbox quality and support. Record the decision in an ADR with the date of the numbers. To keep switching possible: your own `PaymentGateway` interface, one adapter per provider, a provider-independent payment-attempt table, no card data on your side (redirect or hosted fields), and contract tests per adapter.
+**Evaluate security, reliability, performance and complexity, plus cost, and record it in an ADR; keep switching possible with your own interface and adapters.**
+
+- Criteria: current PCI DSS (ask for the AOC), how requests are signed and callbacks protected, SLA and incident history, a status-query API and reconciliation files, settlement timing, total fees (per transaction, fixed, refunds), sandbox quality and support.
+- Record the decision in an ADR with the date of the numbers.
+- To keep switching possible: a `PaymentGateway` interface, one adapter per provider, a provider-independent payment-attempt table, no card data on your side (redirect or hosted fields), contract tests per adapter.
 :::
 
 :::interview[An eKYC integration returns results after 5–60 seconds. Synchronous or asynchronous?]{level=senior}
-Asynchronous: holding a user request for 60 seconds holds a thread, tends to hit load balancer timeouts and can't absorb retries. Create the request (through a queue and worker, with the request id as the idempotency key), receive the result via a signed webhook, and add a job that queries the status of requests stuck past their deadline. The frontend shows "verifying" and asks your backend (polling or server-sent events), never the provider directly.
+**Asynchronous: holding a user request for 60 seconds holds a thread, tends to hit load balancer timeouts and can't absorb retries.**
+
+Create the request through a queue and worker, with the request id as the idempotency key. Receive the result via a signed webhook, plus a job that queries the status of requests stuck past their deadline. The frontend shows "verifying" and asks your backend (polling or server-sent events), never the provider directly.
 :::
 
 ## Useful phrases for interviews

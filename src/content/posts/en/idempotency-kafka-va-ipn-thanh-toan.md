@@ -11,13 +11,31 @@ tags: [idempotent-consumer, kafka-producer, payment-ipn, transactional-outbox, r
 
 > **Idempotency** series: [1. Concepts, APIs and the database](/en/posts/idempotency-trong-he-thong-phan-tan) · **2. Kafka and payment-gateway IPNs**
 
-[Part 1](/en/posts/idempotency-trong-he-thong-phan-tan) explained why every channel in a distributed system is at-least-once, and how to deduplicate at the API and database layers (unique constraints, conditional updates, an idempotency-key table sharing a transaction with the business change). This part applies the same ideas to the two places where duplicates happen most often in production: Kafka redelivering messages, and payment gateways calling your callback again. It ends with a summary table across all layers.
+[Part 1](/en/posts/idempotency-trong-he-thong-phan-tan) explained why every channel is at-least-once, and how to deduplicate at the API and database layers. This part applies the same ideas to the two places where duplicates happen most often in production: Kafka redelivering messages, and payment gateways calling your callback again. Afterwards you can write a consumer and an IPN handler that are harmless to repeat.
 
 Read first: [part 1](/en/posts/idempotency-trong-he-thong-phan-tan), and [transactions and locking](/en/posts/transaction-isolation-locking) for conditional updates.
 
+:::summary
+- A consumer deduplicates with a `processed_message` table: INSERT `ON CONFLICT DO NOTHING` **in the same transaction** as the business change, commit the offset afterwards.
+- Trap #1: if the producer retries at the application level with a fresh `message_id`, deduplicating on the id doesn't help. Use a stable business key.
+- The idempotent producer (PID + sequence) only covers the client's own internal retries, within one session. It needs `acks=all`, `max.in.flight ≤ 5`.
+- On by default since Kafka 3.0, but setting `acks=1` without spelling out `enable.idempotence` silently turns it off.
+- The IPN is the source of truth, the return URL is display-only, a reconciliation job patches missed orders.
+- IPN handler: signature → amount → state machine (only out of `PENDING_PAYMENT`). A resend gets "already confirmed", not an error.
+- Side effects outside the DB (email, APIs): accept duplicates, or route them through a to-do table.
+
+**Picture it:** the dedupe table is a delivery sign-off book: once a parcel is signed for, a courier bringing it again just hears "already received".
+:::
+
 ## 1. Idempotent Kafka consumers
 
-An at-least-once consumer works in this order: receive a message → process it → commit the offset. A crash after processing but before the commit, or a rebalance in the middle, and the message is delivered again. Producers can send duplicates too (an outbox republishing, application-level retries). So the consumer has to deduplicate on its own:
+**Key idea:** an at-least-once consumer can receive the same message again, so record a "processed" marker in the database in the same transaction as the business change. A redelivered message hits the primary key and is skipped.
+
+The order: receive a message → process it → commit the offset (the position read up to in the partition). A message is delivered again when:
+
+- The consumer crashes after processing, before the offset commit.
+- A rebalance (Kafka reassigning partitions among the group's consumers) happens midway.
+- The producer sends a duplicate: an outbox republishes, or the application retries.
 
 ```sql
 CREATE TABLE processed_message (
@@ -45,56 +63,67 @@ public void onFundTransfer(FundTransferEvent event) {
 // the message comes back, the dedupe INSERT hits the key and is skipped. The notification is never written twice.
 ```
 
-Things to think through:
-
-:::pitfall[Deduplicating on message_id misses duplicates where the producer created a new message]{level=senior}
-A `(consumer_group, message_id)` key only protects against **the same message** being delivered again (a rebalance, a crash before the offset commit). If the producer retries at the application level (catching an exception and calling send again, or an outbox republishing a message that went out but wasn't marked yet) and generates a fresh UUID for `message_id` each time, the consumer sees two different messages and processes both. Use a stable business key where one exists (`transaction_id`, `order_id + event_type`), or have the producer generate `message_id` once and store it with the outbox row so a republish reuses the same id.
-:::
-
-:::tradeoff[Side effects outside the database in a consumer: accept duplicates or route through the DB]{level=senior}
-Sending an email, a push notification or calling a partner API can't join the database transaction with the dedupe table, so a crash right after sending but before committing still sends again.
-- **Accept at-least-once**: fine for effects that are harmless when repeated (a "your order shipped" email arriving twice). Cheap, no extra infrastructure.
-- **Write a "to-do" row to the database** (in the same transaction as the dedupe row), and let a separate worker perform it and mark it done, calling the external party with that task's own idempotency key. Right for anything involving money or that must not repeat (calling a refund API), at the cost of an extra table, a worker and some latency.
-- **Ask before acting** (if the external party has a lookup API): check "already sent/refunded?" before each call; one extra request, and still a small gap without an idempotency key.
-:::
+Two more things:
 
 - **Ordering**: an old message can arrive after a newer one (retries, multiple partitions). Store a `version` or `event_time` on the target row and only update when the incoming one is newer: `UPDATE ... WHERE id = ? AND version < ?`.
-- **Cleanup**: keep `processed_message` longer than the window in which a message can be redelivered (topic retention + your maximum replay window), then purge in batches or partition the table by day.
+- **Cleanup**: keep `processed_message` longer than topic retention + your maximum replay window, then purge in batches or partition the table by day.
+
+:::pitfall[Deduplicating on message_id misses duplicates where the producer created a new message]{level=senior}
+A `(consumer_group, message_id)` key only protects against **the same message** being delivered again. If the producer retries at the application level (catching an exception and calling send again, or an outbox republishing a message that went out but wasn't marked yet) and generates a fresh UUID each time, the consumer sees two different messages and processes both. Use a stable business key where one exists (`transaction_id`, `order_id + event_type`), or generate `message_id` once and store it with the outbox row so a republish reuses the same id.
+:::
+
+::::deep[Side effects outside the database: three ways to handle them]
+:::tradeoff[Side effects outside the database in a consumer: accept duplicates or route through the DB]{level=senior}
+Sending an email, a push notification or calling a partner API can't join the database transaction with the dedupe table. A crash right after sending but before committing still sends again.
+- **Accept at-least-once**: fine for effects that are harmless when repeated (a "your order shipped" email arriving twice). Cheap, no extra infrastructure.
+- **Write a "to-do" row to the database** in the same transaction as the dedupe row; a separate worker performs it, marks it done, and calls the external party with that task's own idempotency key. Right for anything involving money or that must not repeat (calling a refund API). The cost: an extra table, a worker and some latency.
+- **Ask before acting** (if the external party has a lookup API): check "already sent/refunded?" before each call. One extra request, and still a small gap without an idempotency key.
+:::
+::::
 
 ## 2. Kafka's idempotent producer
 
-A producer sends a batch, the broker writes it but the ack is lost, the producer retries: without protection the broker writes the batch **twice**. `enable.idempotence=true` solves exactly this case:
+**Key idea:** `enable.idempotence=true` lets the broker recognise a batch the producer resent after a lost ack, using a PID and sequence numbers. It only covers the client's own internal retries and doesn't replace deduplication in the consumer.
 
-- Each producer gets a **Producer ID** (PID) and an epoch; each batch sent to a partition carries an increasing **sequence number**.
-- The broker remembers the last sequence for each (PID, partition): a batch with a sequence it has already seen is dropped (and acknowledged as success), a batch that skips ahead is rejected instead of being written out of order.
-- Requirements: `acks=all`, `retries > 0`, `max.in.flight.requests.per.connection ≤ 5`.
+The problem: the broker writes a batch but the ack is lost, the producer retries, and the broker writes it **twice**. How idempotence solves it:
+
+- Each producer gets a **Producer ID** (PID) and an epoch (the producer's generation number); each batch sent to a partition carries an increasing **sequence number**.
+- The broker remembers the last sequence for each (PID, partition): a batch with a sequence it has already seen is dropped (and still acknowledged as success); a batch that skips ahead is rejected instead of being written out of order.
+- Requirements: `acks=all`, `retries > 0`, `max.in.flight.requests.per.connection ≤ 5` (unacknowledged requests per connection).
 - Since Kafka 3.0, idempotence is **on by default** in the producer.
-
-:::til[The 5 in max.in.flight comes from the broker remembering only the last 5 batches]{level=senior}
-For each (producer ID, partition), the broker keeps metadata for the **last 5 batches** so it can recognise a resent one. That's why an idempotent producer allows at most 5 unacknowledged requests per connection: a retry of any of those batches is still recognised, and a batch arriving with an out-of-order sequence is rejected rather than written in the wrong order. Before idempotence existed (older Kafka), keeping order across retries meant setting `max.in.flight=1` and paying for it in throughput.
-:::
 
 Its scope is narrower than many people assume:
 
-- It only deduplicates within one producer **session**: a restart gets a new PID; to survive restarts you need a `transactional.id`.
-- It only covers duplicates caused by **the client's own internal retries**. If the application itself calls `send()` twice (a try/catch, an outbox republish), those are two distinct messages to the broker.
-- It says nothing about the consumer side.
+- Only within one producer **session**: a restart gets a new PID; to survive restarts you need a `transactional.id`.
+- Only **the client's own internal retries**. If the application calls `send()` twice (a try/catch, an outbox republish), those are two distinct messages.
+- Nothing about the consumer side.
 
 :::pitfall[Setting acks=1 silently turns the idempotent producer off]{level=senior}
-Because idempotence has been on by default since Kafka 3.0, many people assume they always have it. But if you explicitly set `acks=1` (or `retries=0`, or `max.in.flight > 5`) without setting `enable.idempotence`, the producer quietly disables idempotence to honour the conflicting setting. Conversely, explicitly setting `enable.idempotence=true` together with `acks=1` makes the producer fail at startup with a `ConfigException`. The safe habit: always spell out `enable.idempotence=true` and `acks=all` for important data, so conflicts surface immediately instead of silently.
+Idempotence has been on by default since Kafka 3.0, but setting `acks=1` (or `retries=0`, or `max.in.flight > 5`) without setting `enable.idempotence` makes the producer quietly turn it off. Explicitly setting `enable.idempotence=true` together with `acks=1`, on the other hand, fails at startup with a `ConfigException`. So always spell out `enable.idempotence=true` and `acks=all` for important data, so conflicts surface immediately.
 :::
 
-The course's sample wallet service gets this part right (`acks=all`, `retries=30`, `enable.idempotence=true`, `max.in.flight=5`), but two details undermine it: it sends messages **without a key**, so transactions for the same account land on different partitions and lose their order; and it wraps `kafkaTemplate.send()` in a try/catch, even though `send()` is asynchronous and broker errors live in the returned `CompletableFuture` rather than being thrown. Use `debit_account` or `transaction_id` as the key, and handle the future's outcome.
+::::deep[Why 5, the sample wallet service's mistakes, and why an outbox republishes]
+:::til[The 5 in max.in.flight comes from the broker remembering only the last 5 batches]{level=senior}
+For each (producer ID, partition), the broker keeps metadata for the **last 5 batches** so it can recognise a resent one. That's why an idempotent producer allows at most 5 unacknowledged requests per connection: a retry of any of them is still recognised, and a batch with an out-of-order sequence is rejected rather than written in the wrong order. Before idempotence existed (older Kafka), keeping order across retries meant setting `max.in.flight=1` and paying for it in throughput.
+:::
 
-The "outbox republishes" case above comes from how a relay works: it sends the message and only then marks the outbox row as sent, so dying between the two steps means sending again. The "transactional outbox" section of [Case study: a synchronous fraud check over Kafka](/en/posts/kafka-request-reply-case-study) has an outbox schema, a relay query using `FOR UPDATE SKIP LOCKED`, and the trade-off between a polling relay and CDC (Debezium reading the WAL or binlog): CDC has lower latency and doesn't scan the table, at the cost of running Kafka Connect; both are at-least-once.
+**The course's sample wallet service** gets this part right (`acks=all`, `retries=30`, `enable.idempotence=true`, `max.in.flight=5`), but two details undermine it:
+
+- It sends messages **without a key**, so transactions for the same account land on different partitions and lose their order. Fix: use `debit_account` or `transaction_id` as the key.
+- It wraps `kafkaTemplate.send()` in a try/catch. But `send()` is asynchronous: broker errors live in the returned `CompletableFuture` rather than being thrown. Fix: handle the future's outcome.
+
+**Why an outbox republishes:** the relay (the process that reads the outbox table and pushes to Kafka) sends the message and only then marks the row as sent, so dying between the two steps means sending again. The "transactional outbox" section of [Case study: a synchronous fraud check over Kafka](/en/posts/kafka-request-reply-case-study) has an outbox schema, a relay query using `FOR UPDATE SKIP LOCKED`, and the trade-off between a polling relay and CDC (Debezium reading the WAL or binlog). CDC has lower latency and doesn't scan the table, at the cost of running Kafka Connect. Both are at-least-once.
+::::
 
 ## 3. Case study: a payment gateway's IPN
 
+**Key idea:** the gateway reports the result by two routes, and only the signed IPN is trusted. The IPN handler checks the signature and amount, only transitions out of `PENDING_PAYMENT`, and replies "already confirmed" to a resend.
+
 ### 3.1. The flow
 
-This section only covers the idempotency side of the IPN. The full integration flow (building the payment URL, signing and verifying the HMAC signature, the return URL, the IPN and the response codes sent back to the gateway) is in [Integrating a VNPay-style payment gateway](/en/posts/tich-hop-cong-thanh-toan-vnpay).
+This section only covers the idempotency side. The full integration flow (building the URL, signing and verifying the HMAC signature, response codes) is in [Integrating a VNPay-style payment gateway](/en/posts/tich-hop-cong-thanh-toan-vnpay).
 
-With a redirect-style gateway (VNPay and similar): the backend creates an order in `PENDING_PAYMENT` and returns a signed payment URL to the frontend; the user pays on the gateway's page; then the result comes back by **two routes**:
+With a redirect-style gateway (VNPay and similar), the backend creates an order in `PENDING_PAYMENT` and returns a signed URL. The user pays on the gateway's page, then the result comes back by **two routes**:
 
 ```mermaid
 sequenceDiagram
@@ -112,8 +141,8 @@ sequenceDiagram
     BE-->>FE: status from the database
 ```
 
-- **IPN** (Instant Payment Notification): the gateway calls the backend directly. This is the **source of truth**. The gateway resends it if it doesn't get a correctly formatted reply.
-- **Return URL**: the browser comes back, for display only. Users can edit its parameters, or close the tab before the redirect, so the frontend must ask the backend for the real status.
+- **IPN** (Instant Payment Notification): the gateway calls the backend directly; this is the **source of truth**. Without a correctly formatted reply, the gateway resends it.
+- **Return URL**: the browser comes back, for display only. Its parameters can be edited and the tab may be closed, so the frontend must ask the backend for the real status.
 
 ### 3.2. An idempotent IPN handler
 
@@ -135,23 +164,24 @@ public IpnReply ipn(@RequestParam Map<String, String> params) {
 }
 ```
 
-The key points:
-
 1. **Verify the signature and the amount** before trusting any parameter. Compare amounts in minor units (VNPay-style gateways send the amount multiplied by 100).
-2. **State machine**: only transition out of `PENDING_PAYMENT`; final states (`PAID`, `FAILED`, `EXPIRED`) are never overwritten. The conditional update referees two IPNs arriving at once.
-3. **Reply codes** exactly as the gateway's spec defines them for each case (already confirmed, bad checksum, wrong amount, order not found); the gateway uses them to decide whether to resend. Reply "already confirmed" to a resend rather than an error, or the gateway will keep retrying forever.
-4. **A unique constraint on the gateway's transaction number** in the payment/ledger table, as the last line of defence against bugs in the code.
-5. **The IPN never arrives**: a periodic reconciliation job calls the gateway's transaction-query API for orders stuck in `PENDING_PAYMENT` for more than N minutes; once the payment window has passed, mark them `EXPIRED` and release the held nights/seats.
+2. **State machine** (the set of states and allowed transitions): only transition out of `PENDING_PAYMENT`; final states (`PAID`, `FAILED`, `EXPIRED`) are never overwritten. The conditional update referees two IPNs arriving at once.
+3. **Reply codes** exactly as the gateway's spec defines them for each case (already confirmed, bad checksum, wrong amount, order not found); the gateway uses them to decide whether to resend. A resend gets "already confirmed", not an error, or the gateway keeps retrying forever.
+4. **A unique constraint on the gateway's transaction number** in the payment/ledger table: the last line of defence against bugs in the code.
+5. **The IPN never arrives**: a periodic reconciliation job calls the gateway's transaction-query API for orders stuck in `PENDING_PAYMENT` for more than N minutes. Once the payment window has passed, mark them `EXPIRED` and release the held nights/seats.
 
 :::tradeoff[Trust the IPN, the return URL, or ask the gateway yourself]{level=senior}
-- **Return URL**: reaches the user fastest but travels through the browser, can be edited and may never arrive. Display only.
+- **Return URL**: fastest, but travels through the browser, can be edited and may never arrive. Display only.
 - **IPN**: server-to-server, signed, retried; the primary source of truth. It can be late, duplicated, or lost entirely if your endpoint is down for long.
-- **Active query** (the transaction-query API): the most certain, used for reconciliation and for overdue IPNs. Costs requests and is rate-limited, so it doesn't replace the IPN for every order.
+- **Active query** (the transaction-query API): the most certain, used for reconciliation and overdue IPNs. Costs requests and is rate-limited, so it doesn't replace the IPN for every order.
 A sound design uses all three: the IPN updates the status, the return URL triggers the frontend to ask the backend, and the reconciliation job patches the orders that slipped through.
 :::
 
 ## 4. What to store, what to return, how long to keep it
 
+**Key idea:** every layer needs a dedupe key, but what it stores and how long it keeps it differ. Temporary keys (an Idempotency-Key, a consumer marker) expire; keys that live in the real data (records, transactions) are kept forever.
+
+::::deep[Summary table for six layers: key, stored, returned, retention]
 | Layer | Dedupe key | Stored | Returned to the repeat | Kept for |
 | --- | --- | --- | --- | --- |
 | API | `(client_id, Idempotency-Key)` | Body hash, status, response status + body | The original response; `422` if the body differs; `409` if in progress | 24 hours to a few days |
@@ -160,6 +190,7 @@ A sound design uses all three: the IPN updates the status, the return URL trigge
 | Consumer | `(consumer_group, message_id)` or a business id | A "processed" marker | Skip, commit the offset | > retention + replay window |
 | Kafka producer | (PID, partition, sequence) | Kept by the broker | A successful ack | For the producer session |
 | IPN | Order id + final state, unique gateway transaction number | Transaction, ledger entries | The "already confirmed" code | Forever |
+::::
 
 ## Exercises
 
@@ -167,38 +198,71 @@ A sound design uses all three: the IPN updates the status, the return URL trigge
 
 Task: a producer has `acks=1`, `retries=10`, `max.in.flight.requests.per.connection=10`, no `enable.idempotence`, and sends messages without keys. List the risks and fix them.
 
-Solution: `acks=1` and `max.in.flight=10` switch idempotence off; a retry after a lost ack writes a duplicate; more than one in-flight request without idempotence lets retries reorder writes; `acks=1` loses data if the leader dies before followers copy it. Without keys there's no per-account ordering. Fix: `acks=all`, `enable.idempotence=true`, `max.in.flight=5`, key = `account_id`, topic `min.insync.replicas=2`, and the consumer still deduplicates on a business id.
+::::deep[Solution to Exercise 1]
+Risks:
+
+- `acks=1` and `max.in.flight=10` switch idempotence off; a retry after a lost ack writes a duplicate.
+- More than one in-flight request without idempotence lets retries reorder writes.
+- `acks=1` loses data if the leader dies before followers copy it.
+- Without keys there's no per-account ordering.
+
+Fix: `acks=all`, `enable.idempotence=true`, `max.in.flight=5`, key = `account_id`, topic `min.insync.replicas=2`, and the consumer still deduplicates on a business id.
+::::
+
+## Remember
+
+- Explain why deduplication must share a transaction with the business change, and when the offset is committed.
+- Know when deduplicating on `message_id` fails, and why a business key is better.
+- State the PID + sequence mechanism, the three config requirements and the three limits of the idempotent producer.
+- Draw the gateway's two result routes and say which one is the source of truth.
+- List the steps of an IPN handler, including what happens when the IPN never arrives.
 
 ## Interview questions
 
 ### Junior
 
 :::interview[Why not update the payment status from the return URL?]{level=junior}
-The return URL travels through the browser: the user can edit its parameters, or close the tab before the redirect so it never arrives. Use it only for display and to make the frontend ask the backend for the real status. The status is updated from the signed server-to-server IPN, plus a reconciliation job.
+**Because the return URL travels through the browser: its parameters can be edited, and it may never arrive.**
+
+If the user closes the tab before the redirect, it never comes. Use it only for display and to make the frontend ask the backend for the real status. The status is updated from the signed server-to-server IPN, plus a reconciliation job.
 :::
 
 ### Mid
 
 :::interview[How do you build an idempotent Kafka consumer?]{level=mid}
-In one database transaction: insert (consumer_group, message_id or a business id) into a processed_message table with ON CONFLICT DO NOTHING, and only if the insert succeeded, write the business change; commit the offset after the transaction commits. A redelivered message hits the key and is skipped. Handle ordering with a version or event_time, and purge the dedupe table after retention plus the replay window.
+**In one database transaction: insert a "processed" marker with ON CONFLICT DO NOTHING, and only if it was inserted, write the business change; commit the offset after the transaction commits.**
+
+The key is (consumer_group, message_id or a business id) in a processed_message table. A redelivered message hits the key and is skipped. Handle ordering with a version or event_time, and purge the dedupe table after retention plus the replay window.
 :::
 
 :::interview[How long should a processed_message table be kept?]{level=mid}
-Longer than the period during which a message can be redelivered: the topic's retention plus the largest replay window you allow (resetting offsets during an incident). Anything shorter and a replay reprocesses old messages. Purge in batches or partition the table by day so deletes are cheap; if you deduplicate on a business key stored in the data table itself, there's nothing to purge.
+**Longer than the period during which a message can be redelivered: the topic's retention plus your largest replay window.**
+
+The replay window is when you reset offsets during an incident. Anything shorter and a replay reprocesses old messages. Purge in batches or partition the table by day so deletes are cheap; if you deduplicate on a business key stored in the data table itself, there's nothing to purge.
 :::
 
 ### Senior
 
 :::interview[How does Kafka's idempotent producer work, and what are its limits?]{level=senior}
-The producer has a PID and epoch, and each batch to a partition carries a sequence number; the broker remembers recent sequences per (PID, partition), drops duplicate batches and rejects out-of-order ones. It needs acks=all, retries > 0, max.in.flight ≤ 5; it's on by default since Kafka 3.0 but silently disabled if you set acks=1 without spelling out enable.idempotence. Limits: only within one producer session (a restart gets a new PID, so you need a transactional.id), only for the client's own internal retries, not for the application calling send twice, and nothing about consumers.
+**The broker remembers recent sequences per (PID, partition), drops duplicate batches and rejects out-of-order ones. It only covers the client's own internal retries, within one producer session.**
+
+- The producer has a PID and epoch, and each batch to a partition carries a sequence number.
+- It needs acks=all, retries > 0, max.in.flight ≤ 5. On by default since Kafka 3.0, but silently disabled if you set acks=1 without spelling out enable.idempotence.
+- Limits: a restart gets a new PID (you need a transactional.id), it doesn't stop the application calling send twice, and it says nothing about consumers.
 :::
 
 :::interview[How would you design a payment gateway IPN handler?]{level=senior}
-Verify the signature, find the order, compare the amount, and only then act. If the order is already in a final state, reply "already confirmed" so the gateway stops resending. Update through a state-machine conditional update (only from PENDING_PAYMENT), write the transaction and ledger entries in the same transaction, and keep a unique constraint on the gateway's transaction number. The return URL is display-only. A reconciliation job queries the gateway for overdue pending orders, marks them EXPIRED and releases held resources.
+**Verify the signature, find the order, compare the amount, and only then update through a state-machine conditional update. If the order is already final, reply "already confirmed" so the gateway stops resending.**
+
+- Only transition out of PENDING_PAYMENT; write the transaction and ledger entries in the same transaction; keep a unique constraint on the gateway's transaction number.
+- The return URL is display-only.
+- A reconciliation job queries the gateway for overdue pending orders, marks them EXPIRED and releases held resources.
 :::
 
 :::interview[Kafka has exactly-once, so why must consumers still be idempotent?]{level=senior}
-Kafka's exactly-once (idempotent producer, transactions, read_committed) only covers the read-from-Kafka, process, write-to-Kafka loop, where offsets and output commit in the same Kafka transaction. Writing to PostgreSQL, calling an API or sending an email falls outside that transaction; a crash between the database write and the offset commit still reprocesses the message. Side effects outside Kafka still need deduplication in the database, in the same transaction as the business change.
+**Because Kafka's exactly-once only covers the read-from-Kafka → process → write-to-Kafka loop; database writes, API calls and emails fall outside that transaction.**
+
+Exactly-once (idempotent producer, transactions, read_committed) commits offsets and output in the same Kafka transaction. A crash between the PostgreSQL write and the offset commit still reprocesses the message. Side effects outside Kafka still need deduplication in the database, in the same transaction as the business change.
 :::
 
 ## Useful phrases for interviews

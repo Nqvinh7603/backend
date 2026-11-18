@@ -11,35 +11,44 @@ tags: [jpa, entity-relationships, mapped-by, owning-side, cascade, many-to-many]
 
 > **ORM and JPA** series: [1. Entities and repositories](/en/posts/orm-va-jpa) · **2. Entity relationships** · [3. The E-Learning schema, DTOs, JSON](/en/posts/jpa-anh-xa-e-learning-va-json) · [4. Persistence context and N+1](/en/posts/jpa-persistence-context-va-n-plus-1) · [5. JPQL, @Transactional, locking](/en/posts/orm-va-jpa-phan-2)
 
-[Part 1](/en/posts/orm-va-jpa) built entities, repositories and services for individual tables. In this part the entities start pointing at each other: which table holds the foreign key, which entity "owns" the relationship, what `mappedBy` really means, and how far a cascade can safely reach. It's also where the slides get the terminology backwards, and where the classic bug "I added it to the list but the FK column is still `null`" comes from.
+[Part 1](/en/posts/orm-va-jpa) built entities for individual tables; in this part they start pointing at each other. Afterwards you'll know where the foreign key goes, which entity is the owning side, what `mappedBy` really means and how far a cascade can safely reach. Read part 1 and the ERD and foreign key material in the [Databases](/en/posts/database-erd-join-group-by) series first.
 
-What's covered: mapping one-to-one, one-to-many and many-to-many (owning side, `mappedBy`, cascades, `orphanRemoval`) on a trimmed-down model. Read part 1 and the ERD and foreign key material in the [Databases](/en/posts/database-erd-join-group-by) series first. After this, [part 3](/en/posts/jpa-anh-xa-e-learning-va-json) applies these mappings to the course's real E-Learning schema and deals with JSON recursion, [part 4](/en/posts/jpa-persistence-context-va-n-plus-1) covers the persistence context and N+1, and [part 5](/en/posts/orm-va-jpa-phan-2) covers JPQL, `@Transactional` and locking.
+:::summary
+- The FK goes on the "many" side; for one-to-one, on the dependent table with `UNIQUE`; many-to-many needs a join table.
+- Owning side = the FK holder (`@JoinColumn`/`@JoinTable`); the `mappedBy` side is the inverse side. The slides have it backwards.
+- Trap #1: change only the `mappedBy` side and the FK stays `null`. Use helper methods that update both sides.
+- Make every association LAZY and fetch deliberately when needed.
+- Cascade `ALL`/`orphanRemoval` only for true composition (the child can't live without its parent); never on `@ManyToMany`.
+- Use a `Set`, not a `List`, for `@ManyToMany`. A relationship that needs extra columns becomes its own join entity.
+
+**Picture it:** the FK is the owner's name on a car's registration. The list of cars in the owner's notebook (`mappedBy`) is just for looking things up; to really change owners you update the registration.
+:::
 
 ## 1. Relationships between entities
 
+**Key idea:** relationships in Java must match the foreign keys in the database; JPA needs to know which side holds the FK so it can write that column.
+
+After this: [part 3](/en/posts/jpa-anh-xa-e-learning-va-json) applies these mappings to the course's real E-Learning schema and deals with JSON recursion, [part 4](/en/posts/jpa-persistence-context-va-n-plus-1) covers the persistence context and N+1, and [part 5](/en/posts/orm-va-jpa-phan-2) covers JPQL, `@Transactional` and locking.
+
 ### 1.1. Entities, attributes, relationships
 
-- **Entity**: something the system needs to store, e.g. Teacher, Course, Student.
-- **Attribute**: a property of an entity: id, name, age...
-- **Relationship**: how entities relate. Three kinds:
-  - **One-to-one (1-1)**: each student may borrow exactly one book, and each book goes to one student.
-  - **One-to-many (1-n)**: each student may borrow many books.
-  - **Many-to-many (n-n)**: a student attends many classes, a class has many students.
+**Key idea:** an entity is something to store (Teacher, Course), attributes are its properties (id, name), and a relationship links entities. There are three kinds.
+
+- **One-to-One (1-1)**: each student borrows only one book, and each book is lent to one student.
+- **One-to-Many (1-n)**: each student can borrow many books.
+- **Many-to-Many (n-n)**: a student attends many classes, and a class has many students.
 
 ### 1.2. How a relational database represents them
 
-A relational database is a set of tables, one per entity, linked by keys:
+**Key idea:** tables are linked by foreign keys (FK — a column pointing at another table's primary key; the database won't let it point at a row that doesn't exist). The kind of relationship decides where the FK goes.
 
-- **Primary key**: a column (or set of columns) that uniquely identifies each row.
-- **Foreign key**: a column pointing at another table's primary key; it's the "common ground" that joins two tables. The database enforces it: you can't point at a row that doesn't exist.
+| Relationship | Where the FK goes | Why |
+| --- | --- | --- |
+| 1-1 | **the dependent table** (the one that can't exist on its own), plus **UNIQUE** | without UNIQUE two rows can point at the same parent, and you've built a 1-n by accident |
+| 1-n | **must** be on the "many" side (each book stores `student_id`) | on the "one" side a cell would hold several values, breaking first normal form |
+| n-n | a **join table** with two FK columns | the pair usually forms the join table's primary key |
 
-Where the foreign key goes:
-
-- **1-1**: in theory either table works, but **put it on the dependent table** (the one that can't exist on its own) and add a **UNIQUE** constraint on it; otherwise the database happily allows two rows to point at the same parent and you've built a 1-n by accident.
-- **1-n**: the FK **must** go on the "many" side (each book stores `student_id`). Putting it on the "one" side would need several values in one cell, breaking first normal form.
-- **n-n**: you need a **join table** with two FK columns pointing at both tables; the pair usually forms the join table's primary key.
-
-A trimmed-down design used for the examples in this post (the course's full schema, with chapters, lessons, learning progress and addresses, is mapped in [part 3](/en/posts/jpa-anh-xa-e-learning-va-json)):
+The trimmed-down model used in this post (the full schema, with chapters, lessons, progress and addresses, is in [part 3](/en/posts/jpa-anh-xa-e-learning-va-json)):
 
 ```mermaid
 erDiagram
@@ -82,24 +91,25 @@ erDiagram
   }
 ```
 
-Notice that Student-Course is fundamentally many-to-many, but because we need extra data (enrolment date, payment status, progress) the join table becomes an entity of its own, `Enrollment`. That's what most real systems end up doing.
+Student-Course is fundamentally many-to-many, but it needs extra data (enrolment date, payment, progress), so the join table becomes its own entity, `Enrollment` (what most real systems do).
 
 ### 1.3. Owning side and mappedBy (the slides get this backwards)
 
-Before going through each kind, here's the single most important concept for bidirectional relationships in JPA:
-
-- **Owning side**: the entity that **holds the foreign key**, marked with `@JoinColumn` (or `@JoinTable` for many-to-many). Hibernate **only looks at this side** when deciding what to write to the FK column.
-- **Inverse side**: the entity that declares `mappedBy = "fieldOnTheOtherSide"`. It exists purely for navigation in Java; **changes made only here are not written to the database**.
-
-:::pitfall[Changes made only on the `mappedBy` side are not written to the database]{level=mid}
-In a bidirectional JPA relationship, the side holding the foreign key (`@JoinColumn`) is the *owning* side, the side declaring `mappedBy` is the *inverse* side, and Hibernate only looks at the owning side when writing the FK column. The slides describe `mappedBy` as "marks the entity that owns the relationship (the one without the foreign key)". The part about the FK location is right (the `mappedBy` side holds no FK), but **the terminology is reversed**: per the JPA spec the `mappedBy` side is the *inverse* side and the FK holder is the *owning* side. Getting this wrong leads to a classic bug: calling `teacher.getCourses().add(course)` without `course.setTeacher(teacher)` leaves `teacher_id` as `null`.
-:::
+**Key idea:** the owning side is the entity holding the FK (with `@JoinColumn`, or `@JoinTable` for many-to-many); Hibernate only looks at this side when writing the FK column. The side declaring `mappedBy` is the inverse side, there purely for navigation in Java.
 
 The value of `mappedBy` is the **Java field name** on the other entity, not a column name.
 
+:::pitfall[Changes made only on the `mappedBy` side are not written to the database]{level=mid}
+The slides describe `mappedBy` as "marks the entity that owns the relationship (the one without the foreign key)". The part about the FK location is right, but **the terminology is reversed**: per the JPA spec the `mappedBy` side is the *inverse* side and the FK holder is the *owning* side.
+
+Getting this wrong leads to a classic bug: calling `teacher.getCourses().add(course)` without `course.setTeacher(teacher)` leaves `teacher_id` as `null`.
+:::
+
 ### 1.4. One-to-one
 
-Example: each `User` has exactly one `UserProfile` (full name, date of birth), and a profile can't exist without its user.
+**Key idea:** put `@OneToOne` + `@JoinColumn` on the dependent table (`UserProfile`) and `mappedBy` on the main one (`User`). Use `@MapsId` so the profile shares the user's primary key.
+
+Example: each `User` has exactly one `UserProfile` (full name, date of birth).
 
 ```java
 @Entity
@@ -123,7 +133,7 @@ public class User {
 @Table(name = "user_profiles")
 public class UserProfile {
     @Id
-    private Long id; // shares its value with users.id
+    private Long id; // same value as users.id
 
     @OneToOne(fetch = FetchType.LAZY)
     @MapsId
@@ -134,21 +144,22 @@ public class UserProfile {
 }
 ```
 
-- `@OneToOne` declares the one-to-one relationship.
-- `@JoinColumn(name = "user_id")` on `UserProfile`: this is the owning side, holding the FK to `users`.
-- `mappedBy = "user"` on `User`: the inverse side; `"user"` is the field name in `UserProfile`.
-- `cascade = CascadeType.ALL`: persist, merge, remove... on `User` propagate to `UserProfile`. Reasonable here because the profile belongs to the user.
-- The slides use `fetch = FetchType.EAGER`: loading a user loads the profile too. EAGER is indeed the default for `@OneToOne` and `@ManyToOne`, but the recommendation is to **always set LAZY** and fetch deliberately when needed (see [part 4 of the series](/en/posts/jpa-persistence-context-va-n-plus-1)).
+- `@JoinColumn(name = "user_id")` on `UserProfile`: the owning side, holding the FK to `users`. `mappedBy = "user"` on `User`: the inverse side.
+- `CascadeType.ALL`: every operation on `User` propagates to `UserProfile`, which is reasonable because the profile belongs to the user.
+- The slides use `FetchType.EAGER`. EAGER is indeed the default for `@OneToOne` and `@ManyToOne`, but you should **always set LAZY** and fetch when needed (see [part 4 of the series](/en/posts/jpa-persistence-context-va-n-plus-1)).
+- Senior tip: with `@MapsId`, `user_profiles.user_id` is both PK and FK: no separate id column or index, and you look up a profile with `findById(userId)`.
 
-Senior tip: `@MapsId` makes `UserProfile` share the primary key of `User` (`user_profiles.user_id` is both PK and FK). No separate id column, no extra index, and looking up a profile is just `findById(userId)`.
-
+::::deep[Why the inverse side of a @OneToOne is still loaded eagerly]
 :::pitfall[The inverse side of a `@OneToOne` can't be lazy]{level=senior}
-In a bidirectional `@OneToOne` (say `User` has a `profile` field with `mappedBy`, and `UserProfile` holds the FK), **the inverse side of a @OneToOne can't be lazy** in Hibernate without bytecode enhancement: Hibernate has to query to find out whether it's `null` or not, so loading a `User` always triggers a query for its `UserProfile`. If you don't really need to navigate from `User`, drop the `profile` field altogether.
+In a bidirectional `@OneToOne` (`User.profile` has `mappedBy`, `UserProfile` holds the FK), the inverse side **can't be lazy** in Hibernate without bytecode enhancement. Hibernate has to query to find out whether it's `null` or not, so loading a `User` always triggers a query for its `UserProfile`. If you don't really need to navigate from `User`, drop the `profile` field altogether.
 :::
+::::
 
 ### 1.5. One-to-many
 
-Example: a `Teacher` teaches many `Course`s, each `Course` has one `Teacher`. The FK `teacher_id` lives in `courses` (the many side).
+**Key idea:** `@ManyToOne` + `@JoinColumn` on the "many" side is always the owning side; `@OneToMany(mappedBy)` goes on the "one" side. The `addCourse` helper writes both sides so the FK isn't `null`.
+
+Example: a `Teacher` teaches many `Course`s. The FK `teacher_id` lives in `courses`.
 
 ```java
 @Entity
@@ -183,20 +194,24 @@ public class Course {
 }
 ```
 
-- `@OneToMany` on the "one" side, `@ManyToOne` on the "many" side.
-- `@ManyToOne` + `@JoinColumn` is the owning side. In a bidirectional one-to-many, the owning side is **always** the `@ManyToOne`.
-- `fetch = FetchType.LAZY` on `@OneToMany` (also the default): loading a `Teacher` doesn't query `courses` until you touch it, e.g. `teacher.getCourses().size()`.
+- `@OneToMany` is LAZY by default: `courses` is only queried when you touch it (`teacher.getCourses().size()`).
+- **`orphanRemoval = true`** is not the same as `CascadeType.REMOVE`: it deletes a child once it's **removed from the collection**; `REMOVE` deletes children only when the **parent is deleted**. Use it for true composition (`Order` and `OrderLine`).
 
 :::tradeoff[Cascade `ALL` vs only `PERSIST`/`MERGE` on `@OneToMany`]{level=mid}
-The slides use `cascade = CascadeType.ALL` on `Teacher.courses`. Think twice: `ALL` includes `REMOVE`, so deleting a teacher **deletes every course** (and if courses cascade to enrolments, student data goes too). For important business data you usually cascade only `PERSIST`/`MERGE`, or nothing. `ALL` (with `orphanRemoval`) only fits true composition, where the child can't exist without its parent (e.g. `Order` and `OrderLine`).
+The slides use `CascadeType.ALL` on `Teacher.courses`. But `ALL` includes `REMOVE`: deleting a teacher **deletes every course**, and if courses cascade to enrolments, student data goes too.
+
+For important business data you usually cascade only `PERSIST`/`MERGE`, or nothing. `ALL` (with `orphanRemoval`) only fits true composition, where the child can't exist without its parent (`Order` and `OrderLine`).
 :::
 
-- **`orphanRemoval = true`** is not the same as `CascadeType.REMOVE`: it deletes a child once it's **removed from the collection** (no parent any more), while `REMOVE` deletes children only when the **parent is deleted**. Use it for true composition (e.g. `Order` and `OrderLine`).
-- **Avoid a unidirectional `@OneToMany` without `@JoinColumn`**: Hibernate then creates a `teacher_courses` join table as if it were many-to-many, with an extra table and extra SQL. If you only need one direction, pick `@ManyToOne`.
+::::deep[The unidirectional @OneToMany without @JoinColumn trap]
+**Avoid a unidirectional `@OneToMany` without `@JoinColumn`**: Hibernate then creates a `teacher_courses` join table as if it were many-to-many, with an extra table and extra SQL. If you only need one direction, pick `@ManyToOne`.
+::::
 
 ### 1.6. Many-to-many
 
-The slides' example: each `User` has many `Address`es and each `Address` houses many `User`s. In the pet project: a `Course` has many `Tag`s and a `Tag` belongs to many `Course`s.
+**Key idea:** the owning side gets `@ManyToMany` + `@JoinTable`, the other side `mappedBy`. Use a `Set`, never cascade removals, and promote the join table to an entity once it needs extra columns.
+
+The slides use `User` - `Address` (a person lives at many addresses, an address houses many people); the pet project uses `Course` - `Tag`.
 
 ```java
 @Entity
@@ -226,22 +241,18 @@ public class Tag {
 }
 ```
 
-- `@ManyToMany` declares the many-to-many relationship.
-- `@JoinTable` sits on the owning side: `name` is the join table, `joinColumns` is the FK back to the entity *declaring* `@JoinTable`, `inverseJoinColumns` is the FK to the other entity.
-- `mappedBy = "tags"` on `Tag`: the inverse side.
-
-What the slides leave out:
+- `@JoinTable`: `name` is the join table, `joinColumns` is the FK back to the entity *declaring* `@JoinTable`, `inverseJoinColumns` is the FK to the other entity.
+- **Never cascade `REMOVE`/`ALL` on `@ManyToMany`**: deleting a course would delete tags that other courses still use.
 
 :::pitfall[A `List` in `@ManyToMany` deletes and re-inserts the whole join table]{level=mid}
-**Use a `Set`, not a `List`** for `@ManyToMany`. A `List` without `@OrderColumn` is a Hibernate "bag": removing one element makes Hibernate **delete all** of that entity's rows in the join table and re-insert the rest.
+**Use a `Set`, not a `List`.** A `List` without `@OrderColumn` is a Hibernate "bag": removing one element makes Hibernate **delete all** of that entity's rows in the join table and re-insert the rest.
 :::
-
-- **Never use `CascadeType.REMOVE` or `ALL` on `@ManyToMany`**: deleting a course would delete its tags, which other courses still use.
 
 :::tradeoff[`@ManyToMany` vs a dedicated join entity]{level=mid}
-`@ManyToMany` + `@JoinTable` is enough when the join table holds only the two FK columns (e.g. `course_tags`). **If the join table needs extra columns** (enrolment date, grade...), `@ManyToMany` is no longer enough; promote it to an entity with two `@ManyToOne`s, like `Enrollment`. You manage one more entity, but you can store attributes of the relationship and put a unique constraint on the FK pair.
+`@ManyToMany` + `@JoinTable` is enough when the join table holds only the two FK columns (`course_tags`). **If it needs extra columns** (enrolment date, grade...), promote it to an entity with two `@ManyToOne`s, like `Enrollment`. You manage one more entity, but you can store attributes of the relationship and put a unique constraint on the FK pair.
 :::
 
+::::deep[The Enrollment join entity code]
 ```java
 @Entity
 @Table(name = "enrollments",
@@ -261,8 +272,11 @@ public class Enrollment {
     private Instant enrolledAt;
 }
 ```
+::::
 
 ### 1.7. Cheat sheet
+
+**Key idea:** the owning side is always the one carrying column information (`@JoinColumn`, `@MapsId`, `@JoinTable`); the inverse side is always `mappedBy`.
 
 | Annotation | Owning side has | Inverse side has | Default fetch |
 | --- | --- | --- | --- |
@@ -276,42 +290,65 @@ This lesson's relationship-mapping exercise works on the full E-Learning schema,
 
 ### Further reading from the slides
 
-The slides suggest reading up on entity relationships (covered in section 1), Spring **filters** (servlet filters that run before the DispatcherServlet, used for logging, trace ids and authentication) and **Dependency Injection** (see [IoC and Dependency Injection](/en/posts/ioc-va-dependency-injection)).
+::::deep[Three topics the slides suggest reading up on]
+The slides suggest reading up on entity relationships (section 1), Spring **filters** (servlet filters that run before the DispatcherServlet, used for logging, trace ids and authentication) and **Dependency Injection** (see [IoC and Dependency Injection](/en/posts/ioc-va-dependency-injection)).
+::::
+
+## Remember
+
+- Can you say where the FK goes for 1-1, 1-n and n-n, and why 1-1 needs `UNIQUE`?
+- Can you explain why `teacher.getCourses().add(course)` alone leaves `teacher_id` as `null`?
+- Do you know when cascade `ALL`/`orphanRemoval` is safe, and when it deletes data by mistake?
+- Can you explain why `@ManyToMany` should use a `Set`, and when to promote it to a join entity?
 
 ## Interview questions
 
 ### Junior
 
 :::interview[In a one-to-many relationship, where does the foreign key go and why?]{level=junior}
-On the "many" table (each course stores `teacher_id`). On the "one" side a single cell would have to hold many values, which breaks first normal form. In JPA the `@ManyToOne` side holds the FK and is the owning side.
+**On the "many" table (each course stores `teacher_id`).**
+
+On the "one" side a single cell would have to hold many values, which breaks first normal form. In JPA the `@ManyToOne` side holds the FK and is the owning side.
 :::
 
 :::interview[What is mappedBy for?]{level=junior}
-It marks the inverse side of a bidirectional relationship; its value is the field name on the other entity. The `mappedBy` side holds no FK and changes made only there aren't written to the database; Hibernate relies solely on the owning side (the one with `@JoinColumn`/`@JoinTable`).
+**It marks the inverse side of a bidirectional relationship; its value is the field name on the other entity.**
+
+The `mappedBy` side holds no FK, and changes made only there aren't written to the database. Hibernate relies solely on the owning side (the one with `@JoinColumn`/`@JoinTable`).
 :::
 
 :::interview[What does a unidirectional `@OneToMany` without `@JoinColumn` produce?]{level=junior}
-Hibernate treats it like a many-to-many and creates an extra join table (e.g. `teacher_courses`); every child you add means another INSERT into that table, even though the business only needs a `teacher_id` column on the child table. If you need only one direction, map `@ManyToOne` on the child; if you need both, add `@OneToMany(mappedBy = ...)` on the parent.
+**An extra join table (e.g. `teacher_courses`), because Hibernate treats it like a many-to-many.**
+
+Every child you add means another INSERT into that table, even though the business only needs a `teacher_id` column on the child table. If you need only one direction, map `@ManyToOne` on the child; if you need both, add `@OneToMany(mappedBy = ...)` on the parent.
 :::
 
 ### Mid
 
 :::interview[How do CascadeType.REMOVE and orphanRemoval differ?]{level=mid}
-`REMOVE` deletes children when the parent is deleted. `orphanRemoval` deletes a child when it's removed from the parent's collection (the link is broken), even if the parent lives on. Both only make sense for true ownership, and never on `@ManyToMany`.
+**`REMOVE` deletes children when the parent is deleted; `orphanRemoval` deletes a child when it's removed from the parent's collection, even if the parent lives on.**
+
+Both only make sense for true ownership, and never on `@ManyToMany`.
 :::
 
 :::interview[Why use a Set instead of a List for @ManyToMany?]{level=mid}
-A `List` without an order column is a bag: removing one element makes Hibernate delete all of that entity's rows in the join table and re-insert the rest. A `Set` lets it delete exactly one row. Fetch-joining two bags at once also throws `MultipleBagFetchException`.
+**Because a `List` without an order column is a bag: removing one element makes Hibernate delete all of that entity's rows in the join table and re-insert the rest.**
+
+A `Set` lets it delete exactly one row. Fetch-joining two bags at once also throws `MultipleBagFetchException`.
 :::
 
 :::interview[When do you use `@ManyToMany`, and when do you turn the join table into its own entity?]{level=mid}
-`@ManyToMany` + `@JoinTable` when the join table holds only the two FK columns (course–tag, user–address). As soon as the relationship needs attributes of its own (enrolment date, grade, status, rating), it must be a separate entity with two `@ManyToOne`s and a unique constraint on the FK pair. Many teams default to a separate entity from day one, because relationships tend to grow columns.
+**`@ManyToMany` when the join table holds only the two FK columns; once the relationship needs attributes of its own, make it an entity.**
+
+Two-column examples: course–tag, user–address. With an enrolment date, grade, status or rating it must be a separate entity with two `@ManyToOne`s and a unique constraint on the FK pair. Many teams default to a separate entity from day one, because relationships tend to grow columns.
 :::
 
 ### Senior
 
 :::interview[Why is the inverse side of a @OneToOne loaded eagerly even when marked LAZY?]{level=senior}
-To create a proxy, Hibernate must know whether the association is `null` or not. The owning side has an FK column, so it knows immediately; the inverse side has no column and must query the other table. Workarounds: use `@MapsId` and map only the child-to-parent direction, enable bytecode enhancement, or replace the association with an explicit query when needed.
+**Because to create a proxy Hibernate must know whether the association is `null`, and the inverse side has no FK column, so it has to query the other table.**
+
+The owning side has an FK column, so it knows immediately. Workarounds: use `@MapsId` and map only the child-to-parent direction, enable bytecode enhancement, or replace the association with an explicit query when needed.
 :::
 
 ## Useful phrases for interviews
@@ -324,12 +361,6 @@ To create a proxy, Hibernate must know whether the association is `null` or not.
 - "A unidirectional many-to-one is usually all you need; I add the collection side only when navigation really needs it."
 - "Cascade ALL with orphan removal only makes sense for true composition, like an order and its lines."
 - "I use a Set for many-to-many, otherwise Hibernate rewrites the whole join table on every removal."
-
-## Summary
-
-- The FK goes on the many side; for one-to-one put it on the dependent table with `UNIQUE`; many-to-many needs a join table.
-- The FK holder is the owning side, the `mappedBy` side is the inverse side; keep both sides in sync with helper methods.
-- LAZY by default; cascade `ALL`/`orphanRemoval` only for true composition; `Set` for `@ManyToMany`; a relationship with attributes gets its own join entity.
 
 Next up: [ORM and JPA part 3: mapping the E-Learning schema, DTOs and JSON recursion](/en/posts/jpa-anh-xa-e-learning-va-json).
 

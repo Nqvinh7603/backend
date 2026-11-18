@@ -11,15 +11,26 @@ tags: [payment-gateway, vnpay, payment-ipn, hmac-signature, state-machine]
 
 > Cụm bài **Tích hợp cổng thanh toán**: **1. Redirect, chữ ký và IPN** · [2. IPN tới muộn, đối soát và failure mode](/posts/thanh-toan-ipn-muon-va-doi-soat)
 
-Phần lớn bug thanh toán không nằm ở chỗ gọi API của cổng, mà ở những gì xảy ra **xung quanh**: người dùng đóng trình duyệt giữa chừng, cổng gọi callback ba lần, callback tới sau khi hệ thống đã nhả chỗ cho người khác, hay số tiền lệch 100 lần vì quên đơn vị. Bài này đi trọn một lần tích hợp cổng thanh toán kiểu redirect (VNPay là ví dụ quen thuộc ở Việt Nam; Momo, ZaloPay, OnePay hay Stripe Checkout cùng một khuôn), theo sơ đồ luồng của khoá học với các bước đánh số từ 1 tới 9.2.3, rồi đi tiếp những phần slide để trống. Phần 1 này lo phần "tích hợp": mô hình dữ liệu, ký URL, IPN, return URL và bảo mật. [Phần 2](/posts/thanh-toan-ipn-muon-va-doi-soat) lo phần "vận hành": IPN tới sau khi đã nhả chỗ, đối soát, test trên sandbox và bảng failure mode.
+Phần lớn bug thanh toán không nằm ở lời gọi API của cổng, mà ở những gì xảy ra **xung quanh**: khách đóng tab giữa chừng, cổng gọi callback ba lần, số tiền lệch 100 lần vì quên đơn vị. Bài này đi trọn luồng redirect kiểu VNPay (Momo, ZaloPay, OnePay, Stripe Checkout cùng khuôn) theo sơ đồ khoá học, bước 1 tới 9.2.3, gồm mô hình dữ liệu, ký URL, IPN, return URL và bảo mật. [Phần 2](/posts/thanh-toan-ipn-muon-va-doi-soat) lo phần vận hành: IPN tới sau khi đã nhả chỗ, đối soát, test trên sandbox và bảng failure mode.
 
-Bài [Idempotency phần 2](/posts/idempotency-kafka-va-ipn-thanh-toan) đã có handler IPN tối giản và lý do IPN phải idempotent. Ở đây là bức tranh đầy đủ của cả tích hợp. Ví dụ nghiệp vụ là booking vé máy bay của [cụm bài thiết kế database đặt vé](/posts/thiet-ke-database-dat-ve-may-bay), nhưng mọi thứ áp dụng y nguyên cho đơn hàng hay đặt phòng. Phần chọn cổng nào (thứ tự đánh giá bảo mật, độ tin cậy, hiệu năng, độ phức tạp; tiêu chí và phí; PCI DSS phiên bản hiện hành) và các kỹ thuật chung khi gọi bên thứ ba (timeout, retry, circuit breaker, webhook) nằm ở cụm [Tích hợp bên thứ ba](/posts/tich-hop-api-ben-thu-ba); cơ sở của chữ ký HMAC ở [bài encoding, hash và chữ ký](/posts/ma-hoa-hash-va-chu-ky-so).
+Nên đọc trước: [Idempotency phần 2](/posts/idempotency-kafka-va-ipn-thanh-toan) (handler IPN tối giản) và [bài encoding, hash và chữ ký](/posts/ma-hoa-hash-va-chu-ky-so) (cơ sở HMAC). Ví dụ là booking của [cụm bài thiết kế database đặt vé](/posts/thiet-ke-database-dat-ve-may-bay), áp dụng y nguyên cho đơn hàng. Chọn cổng nào (thứ tự bảo mật, độ tin cậy, hiệu năng, độ phức tạp; tiêu chí, phí, PCI DSS hiện hành) và timeout, retry, circuit breaker, webhook nằm ở cụm [Tích hợp bên thứ ba](/posts/tich-hop-api-ben-thu-ba).
 
-Các tham số `vnp_*` dưới đây theo tài liệu tích hợp VNPay phiên bản 2.1.0. Spec của cổng có thể thay đổi; luôn đối chiếu với tài liệu hiện hành do cổng cấp khi đăng ký merchant. Code ký URL đã chạy thử với JDK 21; SQL đã chạy thử trên PostgreSQL 16.
+:::summary
+- **IPN** (cổng gọi thẳng server mình, có chữ ký) là nguồn sự thật; **return URL** (trình duyệt quay về) chỉ để hiển thị.
+- Mỗi **lần thử thanh toán** là một dòng `payment` với `txn_ref` riêng; partial unique index giữ tối đa một lần thử `PENDING` mỗi booking.
+- Ký URL: sắp tham số theo tên, nối `ten=giatri_da_encode` bằng `&`, HMAC-SHA512 với hash secret. Số tiền do backend tính, `vnp_Amount` = VND × 100.
+- Handler IPN: lưu nguyên văn → chữ ký → đơn → số tiền → trạng thái → cập nhật; trả `00` khi đã ghi (cả thất bại), `99` để cổng gửi lại.
+- `UPDATE ... WHERE status IN (...)` làm handler idempotent; việc chậm (xuất vé, email) đi qua outbox.
+- Bẫy số 1: "invalid checksum" thường do **chuỗi đem ký** khác cổng (dấu cách thành `+` hay `%20`), không phải sai khoá.
+
+**Hình dung:** return URL là khách tự kể "tôi trả rồi", IPN là sao kê ngân hàng có đóng dấu. Chỉ ghi sổ theo sao kê.
+:::
+
+Các tham số `vnp_*` theo tài liệu tích hợp VNPay phiên bản 2.1.0. Spec có thể đổi; luôn đối chiếu tài liệu hiện hành cổng cấp khi đăng ký merchant. Code ký URL đã chạy thử với JDK 21, SQL trên PostgreSQL 16.
 
 ## 1. Các bên và luồng từ 1 đến 9.2.3
 
-Bảy bên tham gia: khách hàng, frontend của mình (trình duyệt), backend của mình, database, trang thanh toán của cổng (PGW FE), backend của cổng (PGW BE) và ngân hàng.
+**Ý chính:** bảy bên tham gia, nhưng backend chỉ tin hai thứ: số tiền do chính nó tính (bước 2–4) và IPN có chữ ký (bước 9.1). Mọi thứ đi qua trình duyệt đều sửa được hoặc có thể không tới.
 
 ```mermaid
 sequenceDiagram
@@ -52,17 +63,23 @@ sequenceDiagram
 | 2–4 | Backend tính số tiền, tạo bản ghi, ký URL | Số tiền do backend tính, không lấy từ client |
 | 5–8 | Khách và cổng, ngoài tầm kiểm soát của mình | Khách có thể bỏ ngang ở bất kỳ đâu |
 | 9.1 | Cổng gọi thẳng backend (IPN) | **Nguồn sự thật**, có chữ ký, cổng gửi lại khi không nhận được phản hồi hợp lệ |
-| 9.2 | Trình duyệt quay về return URL | Chỉ để hiển thị; tham số trên URL sửa được, và có thể không bao giờ tới |
+| 9.2 | Trình duyệt quay về return URL | Chỉ để hiển thị; tham số sửa được, và có thể không bao giờ tới |
 
-Hai đường 9.1 và 9.2 chạy song song và **không có thứ tự**. Return URL có thể tới trước IPN vài giây, nên ở bước 9.2.3 frontend phải hỏi backend và chấp nhận trạng thái "đang xử lý" (hiển thị spinner, hỏi lại vài lần), chứ không suy ra thành công hay thất bại từ tham số trên URL.
+Hai đường 9.1 và 9.2 chạy song song, **không có thứ tự**. Return URL có thể tới trước IPN vài giây. Vì vậy ở bước 9.2.3 frontend hỏi backend và chấp nhận trạng thái "đang xử lý", không suy ra kết quả từ tham số URL.
 
 :::pitfall[Cập nhật trạng thái thanh toán theo tham số của return URL]{level=mid}
-Return URL đi qua trình duyệt: người dùng sửa được `vnp_ResponseCode=00` trên thanh địa chỉ, và nếu họ đóng tab sau khi trả tiền thì request đó không bao giờ tới. Hệ thống chốt trạng thái theo return URL vừa cho phép gian lận (dù có kiểm chữ ký, kẻ gian có thể phát lại URL thành công của một đơn khác nếu không kiểm mã đơn và số tiền) vừa bỏ sót đơn đã trả tiền. Return URL chỉ dùng để đưa người dùng về trang kết quả và kích hoạt frontend hỏi backend; trạng thái do IPN server-to-server và job truy vấn giao dịch cập nhật.
+Return URL đi qua trình duyệt: khách sửa được `vnp_ResponseCode=00` trên thanh địa chỉ, và đóng tab sau khi trả tiền thì request không bao giờ tới. Chốt trạng thái theo return URL vừa cho gian lận, vừa bỏ sót đơn đã trả. Dù có kiểm chữ ký, kẻ gian vẫn phát lại được URL thành công của đơn khác nếu không kiểm mã đơn và số tiền.
+
+Return URL chỉ đưa khách về trang kết quả và kích hoạt frontend hỏi backend. Trạng thái do IPN và job truy vấn giao dịch cập nhật.
 :::
 
 ### Luồng tiền khác luồng thông tin
 
-Sơ đồ trên là luồng **thông tin**. Tiền đi đường khác và chậm hơn: ngày T, tiền từ tài khoản của khách chuyển vào tài khoản merchant của cổng tại ngân hàng của khách, và cổng báo kết quả cho backend (IPN); ngày T+1, cổng chuyển tiền (đã trừ phí) từ tài khoản quyết toán của cổng sang tài khoản ngân hàng của merchant. Giữa hai ngân hàng và cổng có đối soát hai phía.
+**Ý chính:** "đã thanh toán" (IPN thành công, ngày T) và "tiền đã về" (settlement, T+1) là hai sự kiện khác nhau. Báo cáo doanh thu và sổ cái phải tách hai thứ này.
+
+- **Ngày T**: tiền từ tài khoản khách chuyển vào tài khoản của cổng tại ngân hàng của khách; cổng báo kết quả cho backend (IPN).
+- **Ngày T+1**: cổng quyết toán (settlement — chuyển tiền thật, đã trừ phí) sang tài khoản ngân hàng của merchant.
+- Giữa hai ngân hàng và cổng có đối soát hai phía ([phần 2](/posts/thanh-toan-ipn-muon-va-doi-soat)).
 
 ```mermaid
 flowchart LR
@@ -72,11 +89,11 @@ flowchart LR
     P -->|"Ngày T+1: quyết toán trừ phí"| A[Tài khoản ngân hàng merchant]
 ```
 
-Hệ quả cho backend: "đã thanh toán" (IPN thành công) và "tiền đã về" (settlement) là hai sự kiện khác nhau, cách nhau ít nhất một ngày; báo cáo doanh thu và sổ cái phải phân biệt, như ở [phần 2](/posts/thanh-toan-ipn-muon-va-doi-soat).
-
 ## 2. Mô hình dữ liệu: booking và payment attempt
 
-Sai lầm phổ biến là gắn thẳng thông tin thanh toán vào booking (một cột `payment_status`, một cột `txn_ref`). Một booking có thể có **nhiều lần thử thanh toán**: thẻ bị từ chối rồi thử ví, URL hết hạn rồi bấm thanh toán lại. Mỗi lần thử là một dòng riêng với mã tham chiếu riêng:
+**Ý chính:** đừng gắn cột `payment_status` thẳng vào booking. Một booking có nhiều **lần thử thanh toán** (payment attempt), mỗi lần thử là một dòng `payment` với mã tham chiếu riêng.
+
+Ví dụ: thẻ bị từ chối rồi thử ví, URL hết hạn rồi bấm lại. Bảng `gateway_callback` lưu nguyên văn mọi callback để debug và đối soát.
 
 ```sql
 CREATE TABLE payment (
@@ -114,7 +131,7 @@ CREATE TABLE gateway_callback (
 );
 ```
 
-Hai state machine chạy cạnh nhau. Booking:
+Hai state machine (máy trạng thái: danh sách trạng thái và các bước chuyển được phép) chạy cạnh nhau. Booking:
 
 ```mermaid
 stateDiagram-v2
@@ -139,37 +156,29 @@ stateDiagram-v2
     REFUND_PENDING --> REFUNDED: cổng xác nhận hoàn
 ```
 
-Chú ý cạnh `EXPIRED → SUCCEEDED`: tiền thật đã bị trừ thì hệ thống phải ghi nhận, dù mình đã coi lần thử là hết hạn. Đây là nguồn của case study IPN tới muộn ở [phần 2](/posts/thanh-toan-ipn-muon-va-doi-soat).
+Chú ý cạnh `EXPIRED → SUCCEEDED`: tiền thật đã bị trừ thì phải ghi nhận, dù mình đã coi lần thử là hết hạn. Đây là nguồn của case study IPN tới muộn ở [phần 2](/posts/thanh-toan-ipn-muon-va-doi-soat).
 
 :::tradeoff[Một txn_ref cho mỗi booking hay một txn_ref cho mỗi lần thử]{level=senior}
-- **Dùng mã booking làm `vnp_TxnRef`**: đơn giản, tra cứu ở cổng dễ. Nhưng cổng kiểu VNPay không chấp nhận gửi lại một mã tham chiếu đã dùng (tài liệu yêu cầu mã không trùng, ít nhất trong ngày), nên khách thanh toán thất bại lần một thì không thử lại được; và không phân biệt được callback của lần thử cũ với lần thử mới.
-- **Mỗi lần thử một `txn_ref`** (`PAY-<booking>-<n>`): thử lại thoải mái, mỗi callback khớp đúng một dòng `payment`, lịch sử các lần thử rõ ràng. Phải xử lý được việc hai lần thử cùng thành công (khách mở hai tab): lần thứ hai thành `REFUND_PENDING`.
-- Để giảm khả năng hai lần thử cùng mở, partial unique index cho phép **tối đa một payment `PENDING`** mỗi booking: bấm "thanh toán" lần nữa khi URL cũ chưa hết hạn thì trả lại đúng URL cũ thay vì tạo lần thử mới.
+- **Mã booking làm `vnp_TxnRef`**: đơn giản, tra ở cổng dễ. Nhưng cổng kiểu VNPay không nhận lại mã đã dùng (tài liệu yêu cầu không trùng, ít nhất trong ngày): thanh toán lỗi lần một thì không thử lại được, và không phân biệt callback của lần thử cũ với mới.
+- **Mỗi lần thử một `txn_ref`** (`PAY-<booking>-<n>`): thử lại thoải mái, mỗi callback khớp đúng một dòng `payment`, lịch sử rõ. Phải xử lý hai lần thử cùng thành công (khách mở hai tab): lần thứ hai thành `REFUND_PENDING`.
+- Partial unique index (unique chỉ áp cho các dòng thoả `WHERE`) giữ **tối đa một payment `PENDING`** mỗi booking: bấm "thanh toán" lần nữa khi URL cũ còn hạn thì trả lại đúng URL cũ.
 :::
+
+Tách bảng cũng là tách code: Payment là một bounded context (vùng nghiệp vụ có model riêng) riêng, Booking chỉ gọi nó qua một port. Khung package cho cách chia Booking, Flight, Payment có ở [DDD và cấu trúc package](/posts/ddd-va-cau-truc-package).
 
 ## 3. Bước 4: tạo URL thanh toán có chữ ký
 
-Backend gửi cho frontend một URL trỏ sang trang cổng, chứa thông tin đơn và **chữ ký HMAC-SHA512** tính bằng khoá bí mật (hash secret) mà chỉ mình và cổng biết. Cổng tính lại chữ ký; ai sửa số tiền trên URL sẽ làm chữ ký sai.
+**Ý chính:** backend trả cho frontend một URL sang trang cổng, kèm **chữ ký HMAC-SHA512** tính bằng hash secret chỉ mình và cổng biết. Cổng tính lại chữ ký, nên ai sửa số tiền trên URL sẽ làm chữ ký sai.
 
-| Tham số | Ý nghĩa | Ghi chú |
-| --- | --- | --- |
-| `vnp_Version`, `vnp_Command` | `2.1.0`, `pay` | |
-| `vnp_TmnCode` | Mã merchant | Cổng cấp khi đăng ký |
-| `vnp_Amount` | Số tiền **nhân 100** | 6.820.000đ gửi `682000000` |
-| `vnp_CurrCode` | `VND` | |
-| `vnp_TxnRef` | Mã tham chiếu của lần thử | Không được trùng |
-| `vnp_OrderInfo` | Mô tả đơn | Không dấu, tránh ký tự đặc biệt |
-| `vnp_ReturnUrl` | URL trình duyệt quay về | Lấy từ cấu hình server, không nhận từ client |
-| `vnp_IpAddr` | IP của khách | Lấy đúng IP thật sau reverse proxy |
-| `vnp_CreateDate`, `vnp_ExpireDate` | `yyyyMMddHHmmss` theo giờ Việt Nam (GMT+7) | Hạn của URL |
-| `vnp_SecureHash` | Chữ ký | Tính trên mọi tham số còn lại |
+HMAC là mã xác thực tính từ nội dung và một khoá bí mật: không có khoá thì không tạo được chữ ký đúng. Cách ký:
 
-Cách ký: sắp xếp tham số theo tên, nối thành `ten=giatri_da_url_encode` bằng `&`, tính HMAC-SHA512 với hash secret, ra chuỗi hex.
+1. Sắp tham số theo tên (trừ `vnp_SecureHash`), bỏ tham số rỗng.
+2. Nối thành `ten=giatri_da_url_encode` bằng `&`.
+3. Tính HMAC-SHA512 với hash secret, ra chuỗi hex.
+
+Ba tham số dễ sai: `vnp_Amount` là số tiền **nhân 100**; `vnp_TxnRef` không được trùng; `vnp_CreateDate`/`vnp_ExpireDate` dạng `yyyyMMddHHmmss` theo giờ Việt Nam (GMT+7).
 
 ```java
-static final DateTimeFormatter VNP_TIME =
-        DateTimeFormatter.ofPattern("yyyyMMddHHmmss").withZone(ZoneId.of("Asia/Ho_Chi_Minh"));
-
 final class Signer {
     private final byte[] secret;
     Signer(String secret) { this.secret = secret.getBytes(StandardCharsets.UTF_8); }
@@ -200,6 +209,25 @@ final class Signer {
         return MessageDigest.isEqual(expected, given.toLowerCase(Locale.ROOT).getBytes(StandardCharsets.US_ASCII));
     }
 }
+```
+
+::::deep[Bảng tham số vnp_*, hàm buildPayUrl và kết quả chạy thử]
+| Tham số | Ý nghĩa | Ghi chú |
+| --- | --- | --- |
+| `vnp_Version`, `vnp_Command` | `2.1.0`, `pay` | |
+| `vnp_TmnCode` | Mã merchant | Cổng cấp khi đăng ký |
+| `vnp_Amount` | Số tiền **nhân 100** | 6.820.000đ gửi `682000000` |
+| `vnp_CurrCode` | `VND` | |
+| `vnp_TxnRef` | Mã tham chiếu của lần thử | Không được trùng |
+| `vnp_OrderInfo` | Mô tả đơn | Không dấu, tránh ký tự đặc biệt |
+| `vnp_ReturnUrl` | URL trình duyệt quay về | Lấy từ cấu hình server, không nhận từ client |
+| `vnp_IpAddr` | IP của khách | Lấy đúng IP thật sau reverse proxy |
+| `vnp_CreateDate`, `vnp_ExpireDate` | `yyyyMMddHHmmss` theo giờ Việt Nam (GMT+7) | Hạn của URL |
+| `vnp_SecureHash` | Chữ ký | Tính trên mọi tham số còn lại |
+
+```java
+static final DateTimeFormatter VNP_TIME =
+        DateTimeFormatter.ofPattern("yyyyMMddHHmmss").withZone(ZoneId.of("Asia/Ho_Chi_Minh"));
 
 String buildPayUrl(Payment p, String clientIp, Instant now) {
     SortedMap<String, String> q = new TreeMap<>();
@@ -224,26 +252,37 @@ String buildPayUrl(Payment p, String clientIp, Instant now) {
 }
 ```
 
-Chạy thử bản đầy đủ với JDK 21 (khoá giả): URL sinh ra có `vnp_Amount=682000000`, `vnp_CreateDate=20261118100000` cho thời điểm 03:00 UTC; `verify` trả `true` với tham số gốc, `false` khi sửa `vnp_Amount` thành `100`, vẫn `true` khi chữ ký viết hoa; `Math.multiplyExact` ném `ArithmeticException` khi tràn số.
+Chạy thử bản đầy đủ với JDK 21 (khoá giả):
+
+- URL sinh ra có `vnp_Amount=682000000`, `vnp_CreateDate=20261118100000` cho thời điểm 03:00 UTC.
+- `verify` trả `true` với tham số gốc, `false` khi sửa `vnp_Amount` thành `100`, vẫn `true` khi chữ ký viết hoa.
+- `Math.multiplyExact` ném `ArithmeticException` khi tràn số.
+::::
 
 :::pitfall[Chữ ký sai vì cách URL-encode lúc ký khác với cổng]{level=senior}
-Lỗi "invalid checksum" số một khi tích hợp cổng kiểu VNPay không phải sai khoá mà là **sai chuỗi được ký**. `URLEncoder.encode` của Java mã hoá dấu cách thành `+`, nhiều thư viện khác (JavaScript `encodeURIComponent`, nhiều HTTP client) mã hoá thành `%20`; chạy thử: `Thanh toan` ra `vnp_OrderInfo=Thanh+toan` và `vnp_OrderInfo=Thanh%20toan`, hai chuỗi byte khác nhau nên hai chữ ký khác nhau. Các nguồn lệch khác: quên sắp xếp theo tên, ký cả tham số rỗng, ký chuỗi đã decode trong khi cổng ký chuỗi đã encode, hoặc để framework decode tham số IPN rồi ký lại theo kiểu khác. Viết một test cố định với bộ tham số và chữ ký mẫu lấy từ tài liệu hoặc từ một giao dịch sandbox thật, để mọi thay đổi code ký đều bị test bắt.
+Lỗi "invalid checksum" số một không phải sai khoá mà là **sai chuỗi được ký**. `URLEncoder.encode` của Java biến dấu cách thành `+`; JavaScript `encodeURIComponent` và nhiều HTTP client biến thành `%20`. Chạy thử: `Thanh toan` ra `vnp_OrderInfo=Thanh+toan` và `vnp_OrderInfo=Thanh%20toan`, hai chuỗi byte khác nên hai chữ ký khác.
+
+Nguồn lệch khác: quên sắp theo tên, ký cả tham số rỗng, ký chuỗi đã decode trong khi cổng ký chuỗi đã encode, để framework decode tham số IPN rồi ký lại kiểu khác. Viết một test cố định với tham số và chữ ký mẫu (từ tài liệu hoặc giao dịch sandbox thật) để mọi thay đổi code ký đều bị bắt.
 :::
 
 :::pitfall[Quên nhân 100 hoặc so số tiền sai đơn vị]{level=mid}
-Cổng kiểu VNPay nhận và trả `vnp_Amount` bằng số tiền nhân 100 (6.820.000đ là `682000000`). Quên nhân thì khách chỉ bị trừ 68.200đ cho vé 6,8 triệu và cổng vẫn báo thành công; nhân hai lần thì khách bị đòi 682 triệu. Ở chiều IPN, so `vnp_Amount` với `payment.amount` mà quên chia 100 thì mọi giao dịch bị từ chối "sai số tiền". Đặt việc đổi đơn vị ở **đúng một chỗ** (một kiểu `GatewayAmount` hoặc hai hàm `toGateway`/`fromGateway`), dùng `long` và `Math.multiplyExact`, và test với số tiền thật của sản phẩm.
+Cổng kiểu VNPay nhận và trả `vnp_Amount` bằng số tiền nhân 100 (6.820.000đ là `682000000`). Quên nhân thì khách chỉ bị trừ 68.200đ cho vé 6,8 triệu và cổng vẫn báo thành công; nhân hai lần thì khách bị đòi 682 triệu. Ở chiều IPN, quên chia 100 khi so với `payment.amount` thì mọi giao dịch bị từ chối "sai số tiền".
+
+Đổi đơn vị ở **đúng một chỗ** (kiểu `GatewayAmount` hoặc cặp `toGateway`/`fromGateway`), dùng `long` và `Math.multiplyExact`, test với số tiền thật của sản phẩm.
 :::
 
-Thêm vài quy tắc cho bước này:
+Quy tắc khác cho bước này:
 
-- **Số tiền lấy từ DB**, không từ request của frontend. Frontend chỉ gửi `booking_code`.
+- **Số tiền lấy từ DB**, không từ request. Frontend chỉ gửi `booking_code`.
 - **Hash secret** nằm trong secret manager (Vault, AWS Secrets Manager), không trong `application.yml` hay repo; có quy trình xoay khoá.
-- **`vnp_ExpireDate` ngắn hơn hạn giữ chỗ**: URL hết hạn sau 15 phút thì ghế giữ 20 phút, để khách trả tiền ở phút thứ 14 vẫn còn ghế ([phần 2](/posts/thanh-toan-ipn-muon-va-doi-soat)).
-- **IP khách** lấy từ header `X-Forwarded-For` chỉ khi request đi qua reverse proxy mình tin (lấy địa chỉ do proxy của mình thêm vào, không lấy phần tử đầu tiên do client tự gửi).
+- **`vnp_ExpireDate` ngắn hơn hạn giữ chỗ**: URL hết hạn sau 15 phút thì ghế giữ 20 phút, để khách trả ở phút 14 vẫn còn ghế ([phần 2](/posts/thanh-toan-ipn-muon-va-doi-soat)).
+- **IP khách** lấy từ `X-Forwarded-For` chỉ khi qua reverse proxy mình tin, và lấy địa chỉ do proxy của mình thêm vào, không lấy phần tử đầu do client tự gửi.
 
 ## 4. Bước 9.1: handler IPN
 
-IPN của cổng kiểu VNPay là một request `GET` từ server của cổng tới **IPN URL đã đăng ký với cổng** (cấu hình ở phía merchant, không gửi theo từng giao dịch như return URL), mang toàn bộ kết quả: `vnp_TxnRef`, `vnp_Amount`, `vnp_ResponseCode`, `vnp_TransactionStatus`, `vnp_TransactionNo`, `vnp_BankCode`, `vnp_PayDate`, `vnp_SecureHash`. Backend phải trả JSON `{"RspCode": "..", "Message": ".."}`; cổng dựa vào mã này để quyết định có gửi lại hay không.
+**Ý chính:** IPN (Instant Payment Notification) là request `GET` có chữ ký từ server cổng tới IPN URL đã đăng ký. Handler kiểm theo thứ tự cố định, chuyển trạng thái idempotent trong một transaction, rồi trả `RspCode` để cổng biết có gửi lại không.
+
+IPN URL cấu hình ở phía merchant, không gửi theo từng giao dịch như return URL. Request mang `vnp_TxnRef`, `vnp_Amount`, `vnp_ResponseCode`, `vnp_TransactionStatus`, `vnp_TransactionNo`, `vnp_BankCode`, `vnp_PayDate`, `vnp_SecureHash`. Backend trả JSON `{"RspCode": "..", "Message": ".."}`.
 
 | RspCode | Khi nào | Cổng làm gì |
 | --- | --- | --- |
@@ -254,7 +293,7 @@ IPN của cổng kiểu VNPay là một request `GET` từ server của cổng t
 | `97` | Chữ ký không hợp lệ | Ghi nhận lỗi |
 | `99` | Lỗi khác (DB chết, exception) | Gửi lại sau |
 
-Thứ tự kiểm tra quan trọng: **lưu nguyên văn → chữ ký → đơn → số tiền → trạng thái → cập nhật**.
+Thứ tự kiểm tra: **lưu nguyên văn → chữ ký → đơn → số tiền → trạng thái → cập nhật**.
 
 ```java
 @RestController
@@ -291,14 +330,7 @@ record IpnReply(@JsonProperty("RspCode") String rspCode, @JsonProperty("Message"
 }
 ```
 
-:::tradeoff[Lưu nguyên văn callback trong transaction riêng hay chung với xử lý]{level=senior}
-- **Chung một transaction** với việc chuyển trạng thái: đơn giản, callback và kết quả xử lý luôn nhất quán. Nhưng khi xử lý lỗi và rollback (DB deadlock, bug), bản ghi callback cũng mất, đúng lúc mình cần nó nhất để điều tra.
-- **Transaction riêng, commit trước** (như `callbackLog.save` ở trên): callback luôn còn, kể cả khi xử lý thất bại hay chữ ký sai; đổi lại có thể có dòng callback mà không có thay đổi trạng thái tương ứng, nên cột `reply_code` phải được cập nhật sau để biết mình đã trả lời gì.
-- **Ghi ra log tập trung** thay vì DB: không thêm tải ghi cho DB, nhưng khó JOIN với payment khi đối soát và phụ thuộc thời gian lưu log.
-Với thanh toán, nên chọn transaction riêng: bảng callback là bằng chứng khi tranh chấp với cổng hoặc với khách.
-:::
-
-`PaymentResultService.apply` là **hàm dùng chung** cho cả IPN và job truy vấn giao dịch ([phần 2](/posts/thanh-toan-ipn-muon-va-doi-soat)). Nó idempotent và chạy trong một transaction:
+`PaymentResultService.apply` là **hàm dùng chung** cho IPN và job truy vấn giao dịch ([phần 2](/posts/thanh-toan-ipn-muon-va-doi-soat)). Nó idempotent (gọi lại nhiều lần cho cùng kết quả như một lần) nhờ điều kiện trạng thái trong `WHERE`, và chạy trong một transaction:
 
 ```sql
 -- 1. Chuyển payment, chỉ từ trạng thái chưa chốt (EXPIRED vẫn nhận: tiền thật đã bị trừ)
@@ -318,34 +350,53 @@ WHERE  booking_id = :bookingId AND status = 'PENDING_PAYMENT';
 -- 3b. 0 dòng: booking đã hết hạn hoặc bị huỷ → IPN tới muộn (phần 2)
 ```
 
-Kiểm tra thành công dựa trên **cả hai** trường: `vnp_ResponseCode = 00` và `vnp_TransactionStatus = 00`. Kết quả thất bại cũng phải được ghi (payment `FAILED`) và trả `00`, để cổng ngừng gửi.
+- Thành công khi **cả hai**: `vnp_ResponseCode = 00` và `vnp_TransactionStatus = 00`.
+- Kết quả thất bại cũng ghi (payment `FAILED`) và trả `00`, để cổng ngừng gửi.
+
+::::deep[Lưu callback ở transaction riêng hay chung, và kết quả chạy thử handler]
+:::tradeoff[Lưu nguyên văn callback trong transaction riêng hay chung với xử lý]{level=senior}
+- **Chung một transaction** với chuyển trạng thái: đơn giản, callback và kết quả luôn nhất quán. Nhưng khi xử lý lỗi và rollback (deadlock, bug), bản ghi callback mất theo, đúng lúc cần nó nhất để điều tra.
+- **Transaction riêng, commit trước** (như `callbackLog.save` ở trên): callback luôn còn, kể cả khi xử lý lỗi hay chữ ký sai. Đổi lại có thể có dòng callback không kèm thay đổi trạng thái, nên `reply_code` phải cập nhật sau để biết mình đã trả lời gì.
+- **Ghi ra log tập trung** thay vì DB: không thêm tải ghi cho DB, nhưng khó JOIN với payment khi đối soát và phụ thuộc thời gian lưu log.
+
+Với thanh toán, chọn transaction riêng: bảng callback là bằng chứng khi tranh chấp với cổng hoặc với khách.
+:::
 
 Chạy thử: IPN thành công lần đầu chuyển payment sang `SUCCEEDED` và booking sang `PAID` version 2; cùng IPN gửi lại cập nhật 0 dòng ở cả hai câu; tạo lần thử `PENDING` thứ hai cho cùng booking bị partial unique index từ chối.
+::::
 
 :::pitfall[Gọi việc chậm trong handler IPN làm cổng gửi lại và tạo tải dồn]{level=senior}
-Cổng chờ phản hồi IPN trong một khoảng ngắn; quá thời gian là coi như thất bại và gửi lại. Theo slide khoá học, VNPay gửi lại khi merchant trả `01`, `04`, `97`, `99` hoặc không trả lời kịp, tối đa 10 lần trong khoảng 5 phút (đối chiếu tài liệu hiện hành); nghĩa là handler phải chịu được cả trùng lần lượt lẫn hai IPN tới đồng thời. Handler mà gọi dịch vụ xuất vé, gửi email, sinh hoá đơn điện tử trước khi trả lời thì vừa dễ quá hạn, vừa làm mỗi lần gửi lại chạy lại toàn bộ chuỗi đó. Handler chỉ nên: lưu callback, kiểm chữ ký, chạy transaction chuyển trạng thái (vài câu SQL), chèn bản ghi outbox, trả lời. Xuất vé và email chạy sau commit qua outbox hoặc queue. Đo p99 của endpoint IPN và đặt cảnh báo khi nó gần ngưỡng timeout của cổng.
+Cổng chỉ chờ phản hồi IPN một lúc ngắn; quá hạn là coi như lỗi và gửi lại. Theo slide khoá học, VNPay gửi lại khi merchant trả `01`, `04`, `97`, `99` hoặc không trả lời kịp, tối đa 10 lần trong khoảng 5 phút (đối chiếu tài liệu hiện hành). Nên handler phải chịu được cả trùng lần lượt lẫn hai IPN tới đồng thời.
+
+Gọi xuất vé, gửi email, sinh hoá đơn điện tử trước khi trả lời thì vừa dễ quá hạn, vừa chạy lại cả chuỗi mỗi lần gửi lại. Handler chỉ nên: lưu callback, kiểm chữ ký, chạy transaction chuyển trạng thái, chèn outbox (bảng chờ gửi, ghi chung transaction, worker đọc ra xử lý sau commit), trả lời. Đo p99 của endpoint IPN và cảnh báo khi gần ngưỡng timeout của cổng.
 :::
 
 ## 5. Bước 9.2: return URL và màn hình kết quả
 
-Trang return chỉ làm ba việc: đọc `vnp_TxnRef` để biết booking nào, gọi `GET /bookings/{code}` lấy trạng thái thật, và hiển thị. Nếu trạng thái còn `PENDING_PAYMENT` (IPN chưa tới), hiển thị "đang xác nhận thanh toán" và hỏi lại vài lần với backoff (1s, 2s, 4s), sau đó gửi khách tới trang "đơn của tôi". Có thể kiểm chữ ký của tham số return để hiện thông báo sớm, nhưng không ghi gì xuống DB từ đường này.
+**Ý chính:** trang return chỉ hiển thị trạng thái thật lấy từ backend; không ghi gì xuống DB từ đường này.
 
-Nếu muốn, backend có thể dùng việc trình duyệt quay về như một **tín hiệu** để chạy sớm một lần truy vấn giao dịch với cổng ([phần 2](/posts/thanh-toan-ipn-muon-va-doi-soat)) cho đúng lần thử đó, thay vì chờ job định kỳ. Kết quả vẫn đi qua cùng hàm `apply`.
+- Đọc `vnp_TxnRef` để biết booking nào, gọi `GET /bookings/{code}`, hiển thị.
+- Còn `PENDING_PAYMENT` (IPN chưa tới): hiện "đang xác nhận thanh toán", hỏi lại với backoff (1s, 2s, 4s), sau đó đưa khách tới trang "đơn của tôi".
+- Có thể kiểm chữ ký tham số return để báo sớm.
+
+Backend có thể coi việc trình duyệt quay về là **tín hiệu** để truy vấn giao dịch sớm cho đúng lần thử đó ([phần 2](/posts/thanh-toan-ipn-muon-va-doi-soat)), thay vì chờ job định kỳ. Kết quả vẫn đi qua hàm `apply`.
 
 ## 6. HTTPS và bảo mật
 
-Slide cuối của khoá học chỉ ghi "HTTPS". Đây là danh sách đầy đủ hơn:
+**Ý chính:** slide khoá học chỉ ghi "HTTPS"; thực tế cần thêm chữ ký trên mọi thứ nhận vào, chống phát lại bằng state machine, và không để dữ liệu thẻ chạm vào hệ thống của mình.
 
-- **HTTPS ở mọi chặng**: return URL, IPN URL, API truy vấn. IPN qua HTTP thường cho phép kẻ ở giữa đọc và phát lại.
-- **Chữ ký trên mọi thứ nhận vào**, so sánh bằng hàm thời gian hằng (`MessageDigest.isEqual`) để không lộ chữ ký qua thời gian phản hồi.
-- **Chữ ký không chống phát lại**: một IPN hợp lệ gửi lại vẫn có chữ ký đúng. Chống phát lại là việc của state machine và unique constraint (đơn đã chốt thì không đổi nữa).
+- **HTTPS ở mọi chặng**: return URL, IPN URL, API truy vấn. IPN qua HTTP thường cho kẻ ở giữa đọc và phát lại.
+- **Kiểm chữ ký mọi thứ nhận vào**, so bằng hàm thời gian hằng (`MessageDigest.isEqual`: luôn so hết mọi byte) để không lộ chữ ký qua thời gian phản hồi.
+- **Chữ ký không chống phát lại**: IPN hợp lệ gửi lại vẫn đúng chữ ký. Chống phát lại là việc của state machine và unique constraint.
 - **Không chạm vào dữ liệu thẻ**: xem khối dưới.
-- **Return URL cố định trong cấu hình**, không nhận từ client (tránh open redirect sang trang giả).
+- **Return URL cố định trong cấu hình**, không nhận từ client (tránh open redirect — bị lợi dụng để chuyển khách sang trang giả).
 - **Che log**: không log hash secret; log tham số IPN được (không có số thẻ), nhưng che email, số điện thoại nếu có.
-- **Lọc IP nguồn của IPN** theo danh sách IP cổng công bố (nếu có) là lớp phụ, không thay chữ ký.
+- **Lọc IP nguồn của IPN** theo danh sách cổng công bố (nếu có) là lớp phụ, không thay chữ ký.
 
 :::til[Luồng redirect thu nhỏ phạm vi PCI DSS của merchant]{level=mid}
-PCI DSS là bộ tiêu chuẩn bảo mật cho mọi hệ thống lưu, xử lý hoặc truyền dữ liệu thẻ. Khi khách nhập số thẻ trên **trang của cổng** (redirect) thay vì form của mình, server của mình không bao giờ thấy số thẻ, và merchant thường chỉ phải tự đánh giá theo bảng câu hỏi ngắn nhất (SAQ A) thay vì phải được kiểm toán toàn bộ hạ tầng. Tự làm form nhập thẻ "cho đẹp" rồi gửi số thẻ qua API của cổng là kéo cả backend, log và database vào phạm vi kiểm toán. Đây là một lý do kỹ thuật, không chỉ là tiện lợi, để giữ luồng redirect hoặc dùng field nhúng do cổng cung cấp.
+PCI DSS là bộ tiêu chuẩn bảo mật cho mọi hệ thống lưu, xử lý hoặc truyền dữ liệu thẻ. Khi khách nhập số thẻ trên **trang của cổng**, server mình không bao giờ thấy số thẻ, và merchant thường chỉ phải tự đánh giá theo bảng câu hỏi ngắn nhất (SAQ A) thay vì kiểm toán toàn bộ hạ tầng.
+
+Tự làm form nhập thẻ "cho đẹp" rồi gửi số thẻ qua API là kéo cả backend, log và database vào phạm vi kiểm toán. Đó là lý do kỹ thuật, không chỉ là tiện, để giữ luồng redirect hoặc dùng field nhúng do cổng cung cấp.
 :::
 
 ## Bài tập
@@ -354,57 +405,90 @@ PCI DSS là bộ tiêu chuẩn bảo mật cho mọi hệ thống lưu, xử lý
 
 Đề: một handler nhận return URL, nếu `vnp_ResponseCode == "00"` thì cập nhật booking `PAID` theo `vnp_TxnRef` bằng `UPDATE booking SET status = 'PAID' WHERE booking_code = ?`, rồi gửi email xác nhận, rồi redirect sang trang cảm ơn. Liệt kê lỗi và sửa.
 
-Lời giải:
-
+::::deep[Lời giải bài 1: tám lỗi]
 1. Dùng return URL làm nguồn sự thật: chuyển sang IPN, return chỉ hiển thị.
 2. Không kiểm chữ ký: thêm `verify` trước mọi thứ.
 3. Không kiểm số tiền (và đơn vị nhân 100): so `vnp_Amount / 100` với `payment.amount`.
 4. Không kiểm `vnp_TransactionStatus`: kiểm cả hai mã.
-5. UPDATE không điều kiện trạng thái: một booking `EXPIRED` hay `CANCELLED` cũng bị đè thành `PAID`; thêm `AND status = 'PENDING_PAYMENT'` và xử lý nhánh 0 dòng.
+5. UPDATE không điều kiện trạng thái: booking `EXPIRED` hay `CANCELLED` cũng bị đè thành `PAID`; thêm `AND status = 'PENDING_PAYMENT'` và xử lý nhánh 0 dòng.
 6. Mã booking làm `txn_ref`: không thử lại được; tách bảng `payment`.
 7. Gửi email đồng bộ trước khi commit: chuyển qua outbox.
 8. Không ghi sổ cái, không ghi lịch sử, không lưu callback: thêm cả ba trong cùng transaction (callback lưu riêng).
+::::
 
 ### Bài 2: Viết test cố định cho chữ ký
 
 Đề: viết test bảo đảm mọi thay đổi trong code ký đều bị phát hiện, kể cả đổi thư viện encode.
 
-Lời giải: lấy một bộ tham số và chữ ký đã biết đúng (từ tài liệu hoặc một giao dịch sandbox thật, lưu làm fixture), rồi kiểm ba điều: `sign(fixture)` ra đúng chữ ký mẫu; `verify` trả `true` với fixture và `false` khi đổi một ký tự của bất kỳ tham số nào; một giá trị có dấu cách và ký tự đặc biệt (`/`, `:`, `&`) ký ra đúng như cổng. Chạy test này trong CI; nó rẻ và bắt được lỗi "invalid checksum" trước khi lên production.
+::::deep[Lời giải bài 2: test với fixture]
+Lấy một bộ tham số và chữ ký đã biết đúng (từ tài liệu hoặc giao dịch sandbox thật, lưu làm fixture), rồi kiểm ba điều:
+
+- `sign(fixture)` ra đúng chữ ký mẫu.
+- `verify` trả `true` với fixture và `false` khi đổi một ký tự của bất kỳ tham số nào.
+- Một giá trị có dấu cách và ký tự đặc biệt (`/`, `:`, `&`) ký ra đúng như cổng.
+
+Chạy test này trong CI; nó rẻ và bắt được lỗi "invalid checksum" trước khi lên production.
+::::
+
+## Ghi nhớ
+
+- Giải thích được vì sao IPN là nguồn sự thật còn return URL chỉ để hiển thị, và vì sao hai đường không có thứ tự.
+- Vẽ được bảng `payment` tách khỏi `booking`, hai state machine và cạnh `EXPIRED → SUCCEEDED`.
+- Kể được ba bước ký URL và ba nguồn "invalid checksum" hay gặp.
+- Đọc thuộc thứ tự kiểm của handler IPN và ý nghĩa `00`, `01`, `02`, `04`, `97`, `99`.
+- Biết khi nào việc gì phải ra khỏi handler IPN (outbox) và vì sao.
 
 ## Câu hỏi phỏng vấn
 
 ### Junior
 
 :::interview[IPN là gì, khác return URL thế nào?]{level=junior}
-IPN (Instant Payment Notification) là request server-to-server từ cổng thanh toán tới backend, có chữ ký, cổng gửi lại nếu không nhận được phản hồi hợp lệ: đó là nguồn sự thật. Return URL là trình duyệt quay về trang của mình sau khi thanh toán, chỉ để hiển thị; tham số sửa được và có thể không bao giờ tới nếu khách đóng tab.
+**IPN là callback server-to-server có chữ ký, là nguồn sự thật; return URL là trình duyệt quay về, chỉ để hiển thị.**
+
+IPN (Instant Payment Notification) đi thẳng từ cổng tới backend, cổng gửi lại nếu không nhận được phản hồi hợp lệ. Return URL có tham số sửa được và có thể không bao giờ tới nếu khách đóng tab.
 :::
 
 :::interview[Vì sao số tiền phải do backend tính chứ không lấy từ frontend?]{level=junior}
-Frontend nằm trong tay người dùng: sửa request để trả 1.000đ cho vé 6 triệu là chuyện vài giây. Backend tính số tiền từ booking trong DB, ký vào URL; cổng kiểm chữ ký nên số tiền không sửa được trên đường đi, và lúc nhận IPN backend so lại số tiền với DB.
+**Vì frontend nằm trong tay người dùng: sửa request để trả 1.000đ cho vé 6 triệu chỉ mất vài giây.**
+
+Backend tính số tiền từ booking trong DB và ký vào URL. Cổng kiểm chữ ký nên số tiền không sửa được trên đường đi, và lúc nhận IPN backend so lại số tiền với DB.
 :::
 
 ### Mid
 
 :::interview[Chữ ký HMAC trên URL thanh toán bảo vệ được gì và không bảo vệ được gì?]{level=mid}
-Bảo vệ tính toàn vẹn và nguồn gốc: không ai sửa được số tiền, mã đơn hay return URL mà không có hash secret, và IPN giả không có chữ ký đúng. Không bảo vệ: phát lại một thông điệp hợp lệ (cần state machine và unique constraint), bí mật nội dung (cần HTTPS), và không giúp gì nếu secret bị lộ (cần secret manager, xoay khoá).
+**Bảo vệ toàn vẹn và nguồn gốc; không chống phát lại, không giữ bí mật nội dung, vô dụng nếu lộ secret.**
+
+Không có hash secret thì không ai sửa được số tiền, mã đơn hay return URL, và IPN giả không có chữ ký đúng. Phát lại thông điệp hợp lệ cần state machine và unique constraint; bí mật nội dung cần HTTPS; lộ secret cần secret manager và xoay khoá.
 :::
 
 :::interview[Handler IPN nên kiểm tra theo thứ tự nào và trả mã gì?]{level=mid}
-Lưu nguyên văn callback, kiểm chữ ký (sai trả 97), tìm payment theo txn_ref (không thấy trả 01), so số tiền đúng đơn vị (lệch trả 04), nếu đã chốt trả 02, còn lại chạy transaction chuyển trạng thái và trả 00; lỗi hệ thống trả 99 để cổng gửi lại. Kết quả thất bại cũng ghi lại và trả 00.
+**Lưu nguyên văn → chữ ký (97) → đơn (01) → số tiền (04) → đã chốt (02) → chuyển trạng thái (00); lỗi hệ thống trả 99 để cổng gửi lại.**
+
+So số tiền đúng đơn vị (chia 100). Kết quả thất bại cũng ghi lại và trả 00 để cổng ngừng gửi.
 :::
 
 :::interview[Vì sao tách bảng payment khỏi booking?]{level=mid}
-Một booking có nhiều lần thử thanh toán (thẻ bị từ chối, URL hết hạn, đổi phương thức). Mỗi lần thử cần mã tham chiếu riêng vì cổng không nhận mã trùng, và mỗi callback phải khớp đúng một lần thử. Tách bảng cho lịch sử rõ ràng, cho phép partial unique "tối đa một lần thử đang mở", và xử lý được hai lần thử cùng thành công.
+**Vì một booking có nhiều lần thử thanh toán, và mỗi lần thử cần mã tham chiếu riêng.**
+
+Thẻ bị từ chối, URL hết hạn, đổi phương thức đều tạo lần thử mới; cổng không nhận mã trùng, và mỗi callback phải khớp đúng một lần thử. Tách bảng cho lịch sử rõ, cho phép partial unique "tối đa một lần thử đang mở", và xử lý được hai lần thử cùng thành công.
 :::
 
 ### Senior
 
 :::interview[Bạn nghĩ gì khi được yêu cầu gửi email xác nhận ngay trong handler IPN?]{level=senior}
-Email không vào được transaction DB: gửi trước commit thì có email cho đơn rollback, gửi sau commit thì crash giữa chừng là mất email; và làm handler chậm, cổng timeout rồi gửi lại. Ghi bản ghi outbox trong cùng transaction chuyển trạng thái, worker gửi email sau commit với idempotency theo booking. Handler IPN chỉ chuyển trạng thái và trả lời nhanh.
+**Không nên: ghi outbox trong cùng transaction chuyển trạng thái, worker gửi email sau commit.**
+
+Email không vào được transaction DB: gửi trước commit thì có email cho đơn rollback, gửi sau commit thì crash giữa chừng là mất email. Nó còn làm handler chậm, cổng timeout rồi gửi lại. Worker gửi email với idempotency theo booking; handler IPN chỉ chuyển trạng thái và trả lời nhanh.
 :::
 
 :::interview[Khách báo "trả tiền rồi mà web báo thất bại". Bạn điều tra theo thứ tự nào?]{level=senior}
-Tra bảng `gateway_callback` theo txn_ref: IPN có tới không, chữ ký có hợp lệ không, mình trả mã gì. Không có IPN thì kiểm IPN URL đăng ký với cổng và log của reverse proxy; có IPN nhưng trả 97 thì nghi lệch cách encode khi ký; trả 04 thì nghi đổi đơn vị. Song song gọi API truy vấn giao dịch để biết sự thật phía cổng và chạy hàm apply nếu cổng báo đã trả. Cuối cùng kiểm frontend: trang return có hỏi lại backend khi IPN tới chậm không, hay kết luận từ tham số URL.
+**Bắt đầu từ bảng `gateway_callback` theo txn_ref, song song hỏi cổng qua API truy vấn, cuối cùng kiểm frontend.**
+
+- IPN có tới không, chữ ký hợp lệ không, mình trả mã gì.
+- Không có IPN: kiểm IPN URL đăng ký với cổng và log reverse proxy. Trả 97: nghi lệch cách encode khi ký. Trả 04: nghi đổi đơn vị.
+- Gọi API truy vấn giao dịch để biết sự thật phía cổng, chạy hàm apply nếu cổng báo đã trả.
+- Frontend: trang return có hỏi lại backend khi IPN tới chậm không, hay kết luận từ tham số URL.
 :::
 
 ## Từ vựng tiếng Anh

@@ -11,31 +11,45 @@ tags: [arc42, c4-model, runtime-view, docs-as-code]
 
 > **Architecture docs** series: **1. arc42, C4 and docs-as-code** · [2. ADRs, quality requirements and an address component example](/en/posts/adr-va-quality-requirement)
 
-Code tells you what a system *does*. It doesn't tell you what it *must achieve* (1,500 TPS? p99 under 300 ms?), *why* it uses PostgreSQL rather than MongoDB, which options were rejected and for what reason, or which risks the team has knowingly accepted. Six months later a newcomer (or you) sees the result without the reasoning, and either is too scared to change anything or changes it and breaks the very constraint that shaped the design.
+Code tells you what a system *does*, but not what it *must achieve* (1,500 TPS? p99 under 300 ms?), *why* it uses PostgreSQL rather than MongoDB, or which risks the team has accepted. Six months later a newcomer either doesn't dare change anything, or changes it and breaks the very constraint that shaped the design. After this post you'll know when docs are worth writing, how to frame them with arc42, draw C4 diagrams and keep docs alive with docs-as-code.
 
-This series covers the common toolkit for writing down what code can't say. Part 1: when it's worth writing, arc42 (the frame for the whole document), C4 (how to draw diagrams), runtime and deployment views, and docs-as-code so the docs don't rot. [Part 2](/en/posts/adr-va-quality-requirement): ADRs (recording decisions), quality requirements (turning "fast" and "stable" into numbers), the risk register, and a sample solution design for an address component. Per-endpoint API documentation is covered in [Async jobs, Idempotency-Key and API docs](/en/posts/rest-api-async-job-va-idempotency-key).
+[Part 2](/en/posts/adr-va-quality-requirement) covers ADRs (recording decisions), quality requirements (turning "fast" and "stable" into numbers), the risk register and a sample solution design for an address component. Per-endpoint API documentation is in [Async jobs, Idempotency-Key and API docs](/en/posts/rest-api-async-job-va-idempotency-key).
+
+:::summary
+- Write only when **(Cx − Cy) > Cmd**: what you save beats the cost of writing and maintaining. Apply it per section, not to the whole document.
+- Record what is *durable* and *can't be derived from code*: goals, constraints, context, decisions, quality requirements, risks.
+- arc42 = 12 sections so you don't forget things; you needn't fill them all. Main value: every document has the same structure.
+- C4 = four zoom levels: Context, Container, Component, Code. "C4" means four Cs, not "level 4".
+- Runtime view: one sequence diagram per use case, failure paths included. Deployment view: spell out where staging differs from prod.
+- #1 trap: wrong docs are worse than none, because readers trust them. Fight it with docs-as-code.
+
+**Picture it:** C4 is like Google Maps: zoom from the country (Context) to the city (Container) to the streets (Component), and each map stays at one level.
+:::
 
 ## 1. Why (and when) to write architecture docs
 
-Four practical goals:
+**Key idea:** write docs when what they save outweighs the cost of writing and maintaining them: **(Cx − Cy) > Cmd**. And only write what the code can't say by itself.
 
-- **Knowledge sharing**: newcomers onboard in days instead of weeks of asking around.
-- **Teamwork**: several teams share the same understanding of a service boundary or a data flow.
-- **Analysis**: put the architecture next to the requirements and check it meets them before building.
-- **Communication**: with product, security, ops and partners, each of whom needs a different level of detail.
+Four goals: **knowledge sharing** (onboarding in days, not weeks), **teamwork** (several teams share one understanding of a service boundary), **analysis** (check the architecture against the requirements before building), **communication** (product, security, ops and partners each need a different level of detail).
 
-The course template offers a neat economic rule: **write documentation when (Cx − Cy) > Cmd**, where Cx is the cost without docs, Cy the cost with docs, and Cmd the cost of writing and maintaining them. Example: every newcomer spends 3 days asking about the payment flow (Cx); with docs it takes 1 day (Cy); the team hires 6 people a year, saving 12 person-days; if writing takes 3 days and updating takes 2 days a year (Cmd = 5), it's worth it. An internal script two people use is not.
+In the course's rule, Cx is the cost without docs, Cy the cost with docs, and Cmd the cost of writing and maintaining them. Example: a newcomer spends 3 days asking about the payment flow (Cx); with docs it takes 1 day (Cy). The team hires 6 people a year, saving 12 person-days; writing takes 3 days and updating 2 days a year (Cmd = 5), so it's worth it. An internal script two people use is not.
 
 :::tradeoff[How much documentation is enough]{level=senior}
-- **Too little** (just code and a README): decisions get forgotten, the same debate comes back every quarter, newcomers break constraints they never knew about.
-- **Too much** (an 80-page document describing every class): nobody reads it, nobody updates it, and wrong docs are worse than none because readers trust them.
-- **The balance**: write down what is *durable* and *can't be derived from the code*: goals and constraints, context and boundaries, decisions and their reasons (ADRs), quality requirements, risks. Leave whatever changes with every commit (classes, fields) to the code and generated tooling. Apply the (Cx − Cy) > Cmd rule per section, not to the document as a whole.
+- **Too little** (just code and a README): decisions get forgotten, old debates return every quarter, newcomers break constraints they never knew about.
+- **Too much** (80 pages describing every class): nobody reads it, nobody updates it, and wrong docs are worse than none because readers trust them.
+- **The balance**: record what is *durable* and *can't be derived from code* (goals, constraints, context, boundaries, ADRs, quality requirements, risks). Leave whatever changes with every commit (classes, fields) to the code and generated tooling. Apply (Cx − Cy) > Cmd per section.
 :::
 
 ## 2. arc42: a 12-section frame
 
-arc42 is an open-source template for architecture documentation with 12 sections:
+**Key idea:** arc42 is an open-source template with 12 sections, which fall into the four groups below.
 
+- **Background** (1–3): Introduction and Goals, Constraints, Context and Scope.
+- **Solution** (4–7): Solution Strategy, Building Block View, Runtime View, Deployment View.
+- **Crosscutting and decisions** (8–9): Crosscutting Concepts, Architecture Decisions (the ADRs).
+- **Quality and risk** (10–12): Quality Requirements, Risks and Technical Debts, Glossary.
+
+::::deep[arc42's 12 sections: the question each one answers]
 | # | Section | Answers |
 | --- | --- | --- |
 | 1 | Introduction and Goals | What the system is for, the 3–5 most important quality goals, who the stakeholders are |
@@ -50,15 +64,20 @@ arc42 is an open-source template for architecture documentation with 12 sections
 | 10 | Quality Requirements | The quality tree and measurable quality scenarios |
 | 11 | Risks and Technical Debts | Known risks, technical debt, and plans to deal with them |
 | 12 | Glossary | Business and technical terms |
+::::
 
 :::til[arc42 doesn't require you to fill in all 12 sections]{level=mid}
-arc42 is a checklist so you *don't forget* things, not a form to complete. Its authors encourage leaving out sections that add no value for your system, starting lean and filling in over time. The biggest win is that every document in the company has the same structure: readers know decisions always live in section 9 and risks in section 11.
+arc42 is a checklist so you *don't forget* things, not a form to complete. Its authors encourage dropping sections that add no value, starting lean and filling in over time. The biggest win: every document in the company has the same structure, so readers know decisions always live in section 9 and risks in section 11.
 :::
 
 ## 3. A trimmed template for everyday use
 
-The course template folds arc42 into parts that are easy to write for a solution design:
+**Key idea:** the course template folds arc42 into 7 parts for a solution design. Two things to remember: write down what is *out of* scope too, and list the tech stack **with versions**.
 
+- **General** ≈ arc42 sections 1–3. **Solution design** ≈ section 4. **System architecture** ≈ sections 5–7. ADRs, quality requirements, risks, glossary ≈ sections 9–12.
+- Section 8 (crosscutting) isn't in the template; I usually add a short part for the error format, idempotency and logging/tracing.
+
+::::deep[The template's seven parts and what goes in each]
 1. **General**: introduction; requirements (functional and non-functional); objectives; constraints; **context** (a context diagram plus a table of related components/systems: name, role, owning team); **scope** (in scope and *out of* scope, the latter just as important).
 2. **Solution design**: a description of the solution; a tech stack table **with versions** (Java 21, Spring Boot 3.3, PostgreSQL 16...), because "we use Kafka" and "we use Kafka 2.8 with ZooKeeper" are very different operational stories.
 3. **System architecture**: a logical view in C4 (containers, components); runtime views (one sequence diagram per use case); a deployment view (dev, staging, prod).
@@ -66,14 +85,17 @@ The course template folds arc42 into parts that are easy to write for a solution
 5. **Quality requirements table**.
 6. **Risks & technical debt**.
 7. **Glossary** and **change history** (who changed what, when and why).
+::::
 
-Mapping to arc42: General ≈ sections 1–3, Solution design ≈ section 4, System architecture ≈ sections 5–7, and the rest matches sections 9–12. Section 8 (crosscutting) isn't in the template; I usually add a short part for conventions like the error format, idempotency and logging/tracing.
+The ADR table should record the **weight** of each criterion and the **revisit conditions**, not just the chosen option.
 
-A good ADR records more than the chosen option. When the decision came from scoring several options, also record the **weight** of each criterion (latency, cost, time to market) and the **revisit conditions** ("revisit when load exceeds X", "when the team has someone to run Kafka"), so that when the context changes, the next person knows why the old decision made sense and when to change it. How to agree on weights before scoring, and the ideality formula for scoring, are in [Analysing trade-offs like a senior](/en/posts/phan-tich-trade-off-nhu-senior).
+::::deep[What a good ADR records beyond the chosen option]
+A good ADR (Architecture Decision Record — a short record of one architectural decision and its reasons) records more than the chosen option. When the decision came from scoring several options, also record the **weight** of each criterion (latency, cost, time to market) and the **revisit conditions** ("when load exceeds X", "when the team has someone to run Kafka"). When the context changes, the next person knows why the old decision made sense and when to change it. How to agree on weights before scoring, and the ideality formula, are in [Analysing trade-offs like a senior](/en/posts/phan-tich-trade-off-nhu-senior).
+::::
 
 ## 4. The C4 model: four zoom levels
 
-C4 (by Simon Brown) draws architecture at four levels, each zooming into part of the one above:
+**Key idea:** C4 (by Simon Brown) draws architecture at four levels, each zooming into part of the one above. Each diagram stays at **one** level.
 
 | Level | Name | Shows | Audience |
 | --- | --- | --- | --- |
@@ -83,10 +105,12 @@ C4 (by Simon Brown) draws architecture at four levels, each zooming into part of
 | 4 | Code | Classes, tables (UML, ERD) | Rarely worth drawing by hand; let the IDE generate it |
 
 :::pitfall[Numbering diagrams C0–C4 muddles the C4 model's levels]{level=mid}
-The course template calls the context diagram "C0/C1" and the following levels C2 (container), C3 (component), C4 (code). That numbering is misleading: the "C4" in the model's name means **four Cs** (Context, Containers, Components, Code), not "level 4", and the levels are numbered 1–4 as in the table above. There is no "level 0"; the closest thing is the *System Landscape diagram*, a supplementary diagram showing many of the company's systems together. In docs, refer to the levels by name (Context, Container, Component) so nobody has to guess.
+The course template calls the context diagram "C0/C1", then C2 (container), C3 (component), C4 (code). That numbering is misleading: the "C4" in the model's name means **four Cs** (Context, Containers, Components, Code), not "level 4", and the levels are numbered 1–4.
+
+There is no "level 0"; the closest thing is the *System Landscape diagram*, a supplementary diagram showing many of the company's systems. In docs, refer to levels by name (Context, Container, Component) so nobody has to guess.
 :::
 
-An example context and container view for a customer onboarding system with an address component (levels 1 and 2 merged into one picture for brevity):
+An onboarding system with an address component (levels 1 and 2 merged into one picture):
 
 ```mermaid
 flowchart LR
@@ -111,11 +135,16 @@ flowchart LR
     address -->|publish AddressVerified| bus
 ```
 
-Rules that make a diagram readable without its author standing next to it: every box has a **name, technology and responsibility**; every arrow has a **label** saying what it does and over which protocol; there's a legend for shapes and colours; and each diagram sits at **one** zoom level.
+A diagram is readable without its author standing next to it when:
+
+- Every box has a **name, technology and responsibility**.
+- Every arrow has a **label**: what it does, over which protocol.
+- There's a legend (key to the symbols) for shapes and colours.
+- Each diagram sits at **one** zoom level.
 
 ## 5. Runtime view: one sequence diagram per use case
 
-The building block view shows *what exists*; the runtime view shows *how the pieces cooperate*. Draw one diagram per important use case, failure paths included, because that's where reviewers find problems.
+**Key idea:** the building block view shows *what exists*; the runtime view shows *how the pieces cooperate*. Draw the failure paths too, because that's where reviewers find problems.
 
 ```mermaid
 sequenceDiagram
@@ -141,12 +170,13 @@ sequenceDiagram
     end
 ```
 
-The "master data timeout" branch forces a question the happy path hides: do we store `UNVERIFIED` and let the user continue (fail-open), or block onboarding (fail-closed)? That's a business decision, so it deserves an ADR (see [part 2](/en/posts/adr-va-quality-requirement)).
+The "master data timeout" branch forces a question the happy path hides: store `UNVERIFIED` and let the user continue (fail-open — on error, let it through) or block onboarding (fail-closed — on error, stop)? That's a business decision, so it deserves an ADR (see [part 2](/en/posts/adr-va-quality-requirement)).
 
 ## 6. Deployment view
 
-Write down what runs in each environment, how many instances, and where they differ:
+**Key idea:** write down what runs in each environment, how many instances, and **where they differ**, so you know what a staging test proves about prod.
 
+::::deep[Sample deployment view: dev, staging and production for the Address Service]
 | | Dev | Staging | Production |
 | --- | --- | --- | --- |
 | Address Service | 1 pod | 2 pods | 3–10 pods, HPA on CPU, 2 zones |
@@ -154,22 +184,35 @@ Write down what runs in each environment, how many instances, and where they dif
 | Kafka | 1 broker | 3 brokers | 3 brokers, RF 3, `min.insync.replicas=2` |
 | Master data | Mock (WireMock) | Provider sandbox | Production endpoint, 800 ms timeout |
 | Data | Fake seed | Anonymised copy | Real |
+::::
 
 :::pitfall[A deployment view that hides where staging differs from production]{level=mid}
-The two most common sources of "works in staging, dies in prod" are external dependencies (staging calls a mock or sandbox with generous timeouts, prod calls the real endpoint with an 800 ms timeout) and data (staging has a few thousand rows, prod has tens of millions, so query plans look completely different). The deployment view must spell out each such difference, along with instance counts and HA setup, so reviewers know what a staging test result does and doesn't tell them about production.
+The two most common sources of "works in staging, dies in prod":
+
+- **External dependencies**: staging calls a mock or sandbox with generous timeouts, prod calls the real endpoint with an 800 ms timeout.
+- **Data**: staging has a few thousand rows, prod has tens of millions, so query plans look completely different.
+
+Spell out each such difference, along with instance counts and HA setup, so reviewers know what a staging test tells them about prod.
 :::
 
 ## 7. Docs-as-code
 
-Treat documentation like code: write it in Markdown/AsciiDoc in the repo, draw diagrams as text (Mermaid, PlantUML, Structurizr DSL), review it through pull requests, and have CI build a static site and check for dead links.
+**Key idea:** treat documentation like code: Markdown/AsciiDoc in the repo, diagrams as text (Mermaid, PlantUML, Structurizr DSL), reviews through pull requests, and CI that builds a static site and checks for dead links.
 
+::::deep[Text vs drag-and-drop diagrams: the detailed comparison]
 :::tradeoff[Text-based diagrams (diagram-as-code) vs drag-and-drop tools]{level=mid}
-- **Text** (Mermaid, PlantUML, Structurizr DSL): diffable in PRs, changed in the same commit as the code, no "master file" sitting on someone's laptop. Structurizr also generates several C4 views from *one* model, so the diagrams never contradict each other. Cons: automatic layout is sometimes ugly, and polished presentation diagrams are hard.
+- **Text** (Mermaid, PlantUML, Structurizr DSL): diffable in PRs, changed in the same commit as the code, no "master file" on someone's laptop. Structurizr generates several C4 views from *one* model, so the diagrams never contradict each other. Cons: automatic layout is sometimes ugly, and polished presentation diagrams are hard.
 - **Drag-and-drop** (draw.io, Excalidraw, Figma): pretty and fast for workshops and slides. Cons: binary or XML files are hard to review, each diagram is a separate drawing so they drift apart, and usually nobody updates them.
-- Use text for diagrams that live in architecture docs; use drag-and-drop for discussions, then move the outcome into text. (draw.io's `.drawio.svg` files kept in the repo are a middle ground.)
+- Use text for diagrams that live in the docs; use drag-and-drop for discussions, then move the outcome into text. (draw.io's `.drawio.svg` files in the repo are a middle ground.)
 :::
+::::
 
-A few ways to stop docs from going stale: keep `docs/` next to the code and add "update docs if needed" to the PR template; make an ADR mandatory for architectural changes in the review checklist; generate the mechanical parts (API spec, ERD) from code; and enforce architecture rules with automated tests (ArchUnit for Java) so the component diagram isn't just wishful thinking.
+Ways to stop docs from going stale:
+
+- Keep `docs/` next to the code; add "update docs if needed" to the PR template.
+- Make an ADR mandatory for architectural changes in the review checklist.
+- Generate the mechanical parts (API spec, ERD) from code.
+- Enforce architecture rules with automated tests (ArchUnit for Java), so the component diagram isn't just wishful thinking.
 
 ## Exercises
 
@@ -177,38 +220,66 @@ A few ways to stop docs from going stale: keep `docs/` next to the code and add 
 
 Task (paraphrased): draw a C4 Container diagram for the homestay booking project (app, API, database, cache, payment gateway).
 
-Solution: boxes `Web app (React)`, `Booking API (Spring Boot)`, `PostgreSQL + PostGIS`, `Redis (search cache)`, external systems `Payment gateway`, `Email provider`; labelled arrows: "HTTPS/JSON: search, book", "JDBC", "RESP: read/write cache", "HTTPS redirect + IPN", "SMTP/API: send confirmations". Check: every box has a technology and a responsibility, and there are no classes or tables (those belong to another level).
+::::deep[Solution to exercise 1]
+Boxes `Web app (React)`, `Booking API (Spring Boot)`, `PostgreSQL + PostGIS`, `Redis (search cache)`, external systems `Payment gateway`, `Email provider`. Labelled arrows: "HTTPS/JSON: search, book", "JDBC", "RESP: read/write cache", "HTTPS redirect + IPN", "SMTP/API: send confirmations".
+
+Check: every box has a technology and a responsibility, and there are no classes or tables (those belong to another level).
+::::
+
+## Remember
+
+- Explain the (Cx − Cy) > Cmd rule with a worked example.
+- List what belongs in the docs (durable, not derivable from code) and what to leave to the code.
+- Name the four C4 levels, who reads each, and why "C4" doesn't mean "level 4".
+- Know why a runtime view needs failure paths and a deployment view must show where staging differs from prod.
+- Name at least three docs-as-code practices that keep docs from going stale.
 
 ## Interview questions
 
 ### Junior
 
 :::interview[What is arc42 and what is it for?]{level=junior}
-An open-source template for architecture documentation with 12 sections: goals, constraints, context, solution strategy, building blocks, runtime, deployment, crosscutting concepts, decisions, quality requirements, risks, glossary. You don't have to fill in every section; the main value is that every document shares the same structure, so readers know where to look.
+**An open-source template for architecture documentation with 12 sections, so that every document shares the same structure.**
+
+The 12 sections: goals, constraints, context, solution strategy, building blocks, runtime, deployment, crosscutting concepts, decisions, quality requirements, risks, glossary. You don't have to fill in every one; the main value is that readers know where to look.
 :::
 
 :::interview[What are the levels of the C4 model?]{level=junior}
-System Context (the system as one box with its users and external systems), Container (deployable units such as apps, services, databases, queues), Component (modules inside one container), and Code (classes, tables). Each level zooms into part of the one above; the Code level is rarely worth drawing by hand.
+**System Context, Container, Component and Code; each level zooms into part of the one above.**
+
+Context: the system as one box with its users and external systems. Container: deployable units such as apps, services, databases, queues. Component: modules inside one container. Code: classes, tables; rarely worth drawing by hand.
 :::
 
 ### Mid
 
 :::interview[How does a runtime view differ from a building block view?]{level=mid}
-The building block view is the static structure: which containers and components exist and how they depend on each other. The runtime view shows how they cooperate in each scenario, usually as a sequence diagram, including error and timeout paths. Many problems (chains of synchronous calls, missing idempotency, fail-open vs fail-closed) only become visible in the runtime view.
+**The building block view is the static structure (what exists, how it depends on what); the runtime view shows how the pieces cooperate in each scenario.**
+
+The runtime view is usually a sequence diagram, including error and timeout paths. Many problems (chains of synchronous calls, missing idempotency, fail-open vs fail-closed) only become visible there.
 :::
 
 :::interview[What makes a good architecture diagram?]{level=mid}
-It stays at one zoom level; every box has a name, technology and responsibility; every arrow is labelled with what it does and over which protocol; there's a legend for shapes and colours; and your own system is clearly distinguished from external ones. A reader should understand it without the author explaining it.
+**A reader understands it without the author explaining it.**
+
+It stays at one zoom level; every box has a name, technology and responsibility; every arrow is labelled with what it does and over which protocol; there's a legend for shapes and colours; and your own system is clearly distinguished from external ones.
 :::
 
 ### Senior
 
 :::interview[How do you keep architecture documentation from going stale?]{level=senior}
-Docs-as-code: docs and text-based diagrams in the repo, reviewed in the same PR as the code, with CI building them and checking links. Hand-write only the durable parts (goals, constraints, decisions, quality requirements) and generate the mechanical parts from code (API spec, ERD). Put ADRs and doc updates on the review checklist. Enforce architecture rules with tests (ArchUnit) so the component diagram is executed, not just hoped for. Give docs an owner and a review date.
+**Docs-as-code: docs and text-based diagrams in the repo, reviewed in the same PR as the code, with only the durable parts written by hand.**
+
+- CI builds the docs and checks links.
+- Hand-write goals, constraints, decisions and quality requirements; generate the mechanical parts (API spec, ERD) from code.
+- Put ADRs and doc updates on the review checklist.
+- Enforce architecture rules with tests (ArchUnit) so the component diagram is executed, not just hoped for.
+- Give docs an owner and a review date.
 :::
 
 :::interview[When should you not write architecture documentation?]{level=senior}
-When writing and maintaining it costs more than it saves: an internal script with few users, a throwaway prototype, or anything that changes with every commit and is already clear from the code. Even for small systems, though, a few-line ADR for a hard-to-reverse decision (the database, service boundaries, the money data model) is almost always worth it.
+**When writing and maintaining it costs more than it saves.**
+
+For example: an internal script with few users, a throwaway prototype, or anything that changes with every commit and is already clear from the code. Even for small systems, though, a few-line ADR for a hard-to-reverse decision (the database, service boundaries, the money data model) is almost always worth it.
 :::
 
 ## Useful phrases for interviews

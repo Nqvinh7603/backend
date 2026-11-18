@@ -11,13 +11,24 @@ tags: [git-remote, git-clone, gitignore, semantic-versioning, git-tag]
 
 > **Git** series: [1. Commits and the object model](/en/posts/git) · **2. Remotes, tags and backups** · [3. Branching, merge, rebase and PRs](/en/posts/git-branching-merge-rebase)
 
-[Part 1](/en/posts/git) was about what happens on your own machine: Git's three areas, the object model and how to write commits. This part takes the repo off your machine: adding a remote and pushing to GitHub, cloning onto another machine, turning commit-and-push into a daily habit (and knowing exactly what is **not** backed up), then numbering versions with Semantic Versioning and marking releases with tags.
+[Part 1](/en/posts/git) was about what happens on your own machine: Git's three areas, the object model and how to write commits. This part takes the repo off your machine: pushing to GitHub, cloning onto another machine, knowing exactly what is **not** backed up, then numbering versions with Semantic Versioning and tags. Read part 1 first, especially the section on commit conventions, because the versioning scheme at the end builds on it.
 
-Read part 1 first, especially the section on commit conventions, because the versioning scheme at the end builds on it.
+:::summary
+- A remote is a copy of the repo somewhere else (GitHub, GitLab). Git is the tool, GitHub is a service.
+- `clone` once on a new machine; after that only `fetch` (download) or `pull` (= `fetch` + merge/rebase).
+- Git only backs up what is **committed and pushed**. Stashes, unpushed branches and ignored files stay on your machine.
+- `.gitignore` doesn't untrack a committed file: use `git rm --cached`, and treat a committed secret as leaked.
+- SemVer `MAJOR.MINOR.PATCH`: breaking change → MAJOR, new feature → MINOR, bug fix → PATCH.
+- Releases use annotated tags. Trap #1: a plain `git push` does **not** push tags.
+
+**Picture it:** committing is saving your work to your own disk; pushing is putting a copy in a bank vault. Until you do, a house fire takes everything.
+:::
 
 ## 1. GitHub and remotes
 
-A repo that only lives on your laptop dies with your laptop, and nobody else can see it. You need a safe copy somewhere else: a **remote**. **GitHub** is a platform for hosting and sharing Git repos (others: GitLab, Bitbucket, Gitea). Keep the distinction clear: Git is the tool, GitHub is a service.
+**Key idea:** a remote is a copy of the repo on another machine (usually GitHub), so your code doesn't die with your laptop and others can see it. Add it with `git remote add`, send with `git push`, receive with `git fetch`/`git pull`.
+
+**GitHub** is a platform for hosting and sharing Git repos (others: GitLab, Bitbucket, Gitea).
 
 ```bash
 # 1. Create an empty repo on GitHub (web UI, or: gh repo create booking-service --private)
@@ -39,7 +50,9 @@ The slides use `git push origin master`. Since around 2020, GitHub and many orga
 
 ### Clone: getting a repo onto a new machine
 
-The GitHub slide has two pictures: the first machine pushes its commit history to GitHub, then a **different** laptop downloads that same history. The command for the second step is `git clone`:
+**Key idea:** `git clone <url>` makes a full copy of the repo (history included) on a machine that doesn't have it. Clone once, then just fetch and pull.
+
+The GitHub slide has two pictures: the first machine pushes its history to GitHub, then a **different** laptop downloads that same history with `git clone`.
 
 ```bash
 git clone git@github.com:<user>/booking-service.git           # creates booking-service/
@@ -47,30 +60,42 @@ git clone git@github.com:<user>/booking-service.git my-dir    # pick a different
 git clone -b develop git@github.com:<user>/booking-service.git # check out develop straight away
 ```
 
-`git clone` does several things at once: it creates the folder, runs `git init`, adds a remote called `origin` pointing at the URL, downloads **all** objects and history, creates remote-tracking branches (`origin/main`, `origin/develop`, ...), then creates a local `main` that tracks `origin/main` and checks it out. Other branches have no local copy yet, but `git switch develop` creates a local branch tracking `origin/develop` for you.
-
 | Command | Use it when | What it does |
 | --- | --- | --- |
 | `git clone <url>` | The machine **doesn't have** the repo yet | Creates a new repo, once |
 | `git fetch` | You already have the repo | Downloads new commits, updates only `origin/*` |
 | `git pull` | You already have the repo | `fetch` + integrate into the current branch |
 
-In short: clone once, then fetch and pull. Re-cloning every time you want updates wastes time and throws away any unpushed branches and stashes in the old copy.
+Re-cloning every time you want updates wastes time and throws away any unpushed branches and stashes in the old copy.
+
+::::deep[What git clone does under the hood, and shallow clones in CI]
+`git clone` does several things at once:
+
+1. Creates the folder and runs `git init`.
+2. Adds a remote called `origin` pointing at the URL.
+3. Downloads **all** objects and history.
+4. Creates remote-tracking branches (`origin/main`, `origin/develop`, ...), a record of where the remote was at the last fetch.
+5. Creates a local `main` that tracks `origin/main` and checks it out.
+
+Other branches have no local copy yet, but `git switch develop` creates a local branch tracking `origin/develop` for you.
 
 :::tradeoff[Full clone vs shallow clone (`--depth 1`) in CI]{level=mid}
-`git clone --depth 1 <url>` fetches only the latest commit without the history, so it's much faster and lighter on a long-lived repo. It suits CI jobs that only build and test the current code (GitHub Actions' `actions/checkout` defaults to `fetch-depth: 1`).
+`git clone --depth 1 <url>` fetches only the latest commit without the history: much faster and lighter on a long-lived repo. It suits CI jobs that only build and test the current code (GitHub Actions' `actions/checkout` defaults to `fetch-depth: 1`).
 
-The cost: history is cut off, so `git log`, `git blame` and `git bisect` are incomplete, `git describe` finds no tags ("No names found"), and tools that derive things from commits (semantic-release, diff-based coverage, SonarQube) can get it wrong. Jobs that need history should clone fully (`fetch-depth: 0`) or backfill with `git fetch --unshallow`. A middle ground for huge repos is `git clone --filter=blob:none`: full commit history, with file contents downloaded only when needed.
+The cost: `git log`, `git blame` and `git bisect` are incomplete; `git describe` finds no tags ("No names found"); tools that derive things from commits (semantic-release, diff-based coverage, SonarQube) can get it wrong. Jobs that need history use `fetch-depth: 0` or `git fetch --unshallow`. A middle ground for huge repos: `git clone --filter=blob:none` — full commit history, file contents downloaded only when needed.
 :::
+::::
 
 ## 2. A daily habit: commit, push, and Git as a backup
 
-A very practical piece of advice for learners: **every time you finish a lesson (or a piece of work), commit it and push it to GitHub/GitLab right away**. The habit buys you two things at once:
+**Key idea:** every time you finish a lesson (or a piece of work), commit and push it right away. You get practice and an off-machine copy of your code at the same time.
 
-1. **Practice.** Running `git add`, `git commit` and `git push` every day turns them into reflexes. Whether you join as an intern or a hire, Git is something people assume you already know.
-2. **A copy that lives off your machine.** Laptop broken, stolen, disk dead: `git clone` on another machine and carry on, instead of rewriting everything from scratch.
+1. **Practice.** `add`, `commit` and `push` every day turn into reflexes. Whether you join as an intern or a hire, people assume you already know Git.
+2. **An off-machine copy.** Laptop broken, stolen, disk dead: `git clone` on another machine and carry on.
 
 ### One-time setup on a new machine
+
+**Key idea:** set your name, email, default branch, global gitignore and SSH key once per machine.
 
 ```bash
 git config --global user.name  "Nguyen Van A"
@@ -83,15 +108,16 @@ ssh-keygen -t ed25519 -C "a@example.com"             # create an SSH key, paste 
 ssh -T git@github.com                                # check the connection
 ```
 
-The project's `.gitignore` lists what the *project* generates (`target/`, `build/`, `.env`). `.DS_Store`, `.idea/` and `*.iml` are about your machine, so they belong in the global gitignore instead of being repeated in every repo.
+- The project's `.gitignore`: what the *project* generates (`target/`, `build/`, `.env`).
+- The global gitignore: your machine's junk (`.DS_Store`, `.idea/`, `*.iml`), so you don't repeat it in every repo.
 
 :::pitfall[Adding a file to .gitignore doesn't stop Git tracking it once committed]{level=junior}
-`.gitignore` only applies to **untracked** files. If `application-local.yml` was ever committed, adding it to `.gitignore` changes nothing: Git keeps tracking it and keeps reporting changes. Remove it from the index with `git rm --cached application-local.yml` (the file stays on disk) and commit. If the file holds a password, that password is still in the history: treat it as leaked and rotate it.
+`.gitignore` only applies to **untracked** files. If `application-local.yml` was ever committed, adding it to `.gitignore` changes nothing: Git keeps tracking it and reporting changes. Remove it from the index with `git rm --cached application-local.yml` (the file stays on disk) and commit. If the file holds a password, it's still in the history: treat it as leaked and rotate it.
 :::
 
 ### Git is a backup, but only for what's committed and pushed
 
-"I pushed it to Git, so it's backed up" is only partly true. None of the following lives on the remote:
+**Key idea:** "I pushed it to Git, so it's backed up" is only partly true. The five things below do **not** live on the remote.
 
 | What | Why it isn't backed up | What to do |
 | --- | --- | --- |
@@ -107,8 +133,9 @@ git log --oneline origin/main..main  # exactly the commits the remote doesn't ha
 git branch -vv                       # which branch tracks which remote, and which has no upstream
 ```
 
-The senior view: for company code, "it's on GitHub" isn't a backup policy. Remotes get lost too: a repo deleted by mistake, a locked account, someone force-pushing over history. Organisations usually turn on branch protection to forbid force pushes to main, and mirror the repos somewhere else on a schedule:
+For company code, "it's on GitHub" isn't a backup policy. Remotes get lost too: a repo deleted by mistake, a locked account, someone force-pushing over history. Organisations usually turn on branch protection (no force pushes to main) and mirror repos somewhere else on a schedule.
 
+::::deep[Organisation-level backups: mirrors and git bundle]
 ```bash
 git clone --mirror git@github.com:acme/booking-service.git   # a full copy of every ref
 git -C booking-service.git remote update --prune             # refresh it on a schedule (cron)
@@ -117,17 +144,20 @@ git clone booking-2026-11-17.bundle restored                 # restore from the 
 ```
 
 :::til[git bundle packs a whole repository, history included, into one file]{level=mid}
-`git bundle create repo.bundle --all` packs every branch, tag and the complete history into **a single file**. That file works like a remote (`git clone repo.bundle`, `git fetch repo.bundle`), which makes it handy for backups to an external drive, moving a repo across a network that can't reach GitHub, or archiving a finished project.
+`git bundle create repo.bundle --all` packs every branch, tag and the complete history into **a single file**. That file works like a remote (`git clone repo.bundle`, `git fetch repo.bundle`). Handy for backups to an external drive, moving a repo across a network that can't reach GitHub, or archiving a finished project.
 :::
+::::
 
-Two more notes on the daily push habit:
+Two more notes:
 
-- **Don't commit large or generated files** (`.jar`, `target/`, videos, database dumps). Git keeps every version of every file forever, so the repo grows and everyone who clones it downloads all of it. For large binaries that genuinely need versioning, use Git LFS.
+- **Don't commit large or generated files** (`.jar`, `target/`, videos, database dumps). Git keeps every version forever, so the repo grows and everyone who clones downloads all of it. For large binaries that genuinely need versioning, use Git LFS.
 - **"wip" commits on your own branch are fine.** The goal is not to lose work; clean them up with an interactive rebase before you open a pull request (see [part 3](/en/posts/git-branching-merge-rebase)).
 
 ## 3. Version numbers (Semantic Versioning) and tags
 
-The version-control slide has a picture of a release timeline: a few `0.9.x` betas during development, then `1.0.0`, patch releases `1.0.1` to `1.0.3`, `1.1`, `1.2.x`, and finally a jump to `2.0.0`. The way to read those numbers is **Semantic Versioning (SemVer)**, written `MAJOR.MINOR.PATCH`:
+**Key idea:** SemVer reads a `MAJOR.MINOR.PATCH` version as a promise about compatibility. Each release is marked with a tag: a fixed pointer to one commit.
+
+The slide shows a release timeline: a few `0.9.x` betas, then `1.0.0`, patches `1.0.1` to `1.0.3`, `1.1`, `1.2.x`, and finally a jump to `2.0.0`.
 
 | Part | Bump it when | Example |
 | --- | --- | --- |
@@ -137,11 +167,11 @@ The version-control slide has a picture of a release timeline: a few `0.9.x` bet
 
 - Bumping a higher part resets the lower ones to zero (`1.4.2` → `2.0.0`, not `2.4.2`).
 - `0.y.z` means **unstable**: the API can change at any time, so the `0.9` "beta" on the slide promises nothing yet. `1.0.0` is the first public API commitment.
-- Pre-release suffixes such as `2.0.0-rc.1` or `1.0.0-beta.2` sort **before** the matching final release.
+- Pre-release suffixes (`2.0.0-rc.1`, `1.0.0-beta.2`) sort **before** the matching final release.
 
-This ties back to Conventional Commits from [part 1](/en/posts/git): `fix` bumps PATCH, `feat` bumps MINOR, and `!` or `BREAKING CHANGE:` bumps MAJOR. Tools like semantic-release read the commit history and pick the next number for you.
+This ties back to Conventional Commits from [part 1](/en/posts/git): `fix` → PATCH, `feat` → MINOR, `!` or `BREAKING CHANGE:` → MAJOR. Tools like semantic-release read the commit history and pick the next number for you.
 
-In Git you mark a release with a **tag**: a fixed pointer to one commit. Unlike a branch, it doesn't move when new commits arrive.
+Unlike a branch, a tag doesn't move when new commits arrive.
 
 ```bash
 git tag -a v1.2.0 -m "Release 1.2.0: hotel search by price"   # annotated tag
@@ -154,16 +184,16 @@ git describe                             # v1.2.0-3-g8a6504e: three commits past
 ```
 
 :::tradeoff[Annotated tags vs lightweight tags]{level=mid}
-Git has two kinds of tag:
-
 - **Lightweight** (`git tag v1.2.0`): just a ref pointing straight at a commit, like a branch that never moves. No tagger, date or message.
-- **Annotated** (`git tag -a v1.2.0 -m "..."`): a separate `tag` object in Git with a tagger, a timestamp, a message, and optionally a signature (`-s`) proving who cut the release.
+- **Annotated** (`git tag -a v1.2.0 -m "..."`): a separate `tag` object with a tagger, a timestamp, a message, and optionally a signature (`-s`) proving who cut the release.
 
 Use annotated tags for releases: `git describe` and `git push --follow-tags` only look at annotated tags by default. Lightweight tags are fine as private, temporary bookmarks.
 :::
 
 :::pitfall[`git push` doesn't push tags to the remote]{level=junior}
-You create a tag, run `git push`, and the tag still isn't on GitHub: by default, push only sends branches. Push tags explicitly with `git push origin v1.2.0`, or with `git push --follow-tags` (annotated tags only; lightweight ones are skipped). `git push --tags` pushes **every** local tag, including scratch tags you never meant to publish. And once a tag is public, don't delete it and recreate it on a different commit: machines that already fetched the old one won't update it, so the same "v1.2.0" ends up meaning two different commits. If a release is broken, ship `v1.2.1`.
+You create a tag, run `git push`, and the tag still isn't on GitHub: by default push only sends branches. Push tags explicitly with `git push origin v1.2.0`, or `git push --follow-tags` (annotated only; lightweight ones are skipped). `git push --tags` pushes **every** local tag, scratch tags included.
+
+Once a tag is public, don't delete it and recreate it on another commit: machines that fetched the old one won't update, so the same "v1.2.0" means two commits. If a release is broken, ship `v1.2.1`.
 :::
 
 ## Exercises
@@ -172,8 +202,7 @@ You create a tag, run `git push`, and the tag still isn't on GitHub: by default,
 
 **Task (paraphrased):** Create a GitHub (or GitLab) repo for your course code. After each lesson, commit that lesson's code and push it to the remote. Two goals: practise Git commands every day, and always have a copy of the code off your machine.
 
-**Solution:**
-
+::::deep[Solution to Exercise 1: create the repo, push every lesson, rehearse a restore]
 ```bash
 mkdir java-core-notes && cd java-core-notes
 git init
@@ -203,44 +232,79 @@ git clone git@github.com:<user>/java-core-notes.git /tmp/restore-test
 java /tmp/restore-test/lesson15-hello-world/HelloWorld.java
 ```
 
-Why: the `.gitignore` exists from the very first commit, so `.class` files and `.env` never sneak in. One commit per lesson with a Conventional Commits message (`feat(lesson15): ...`) turns `git log --oneline` into a progress log. The restore drill matters more than it looks: a backup you've never restored may not actually work.
+- The `.gitignore` exists from the very first commit, so `.class` files and `.env` never sneak in.
+- One commit per lesson with a Conventional Commits message (`feat(lesson15): ...`) turns `git log --oneline` into a progress log.
+- The restore drill matters more than it looks: a backup you've never restored may not actually work.
 
-What a senior would add: an alias to run before shutting the laptop, `git config --global alias.unpushed "log --branches --not --remotes --oneline"`, which lists unpushed commits on **every** branch, not just the current one; a pre-commit hook that scans for secrets (gitleaks) so `.env` never gets pushed; and `git push --all origin` when the repo has many exercise branches.
+What a senior would add:
+
+- An alias to run before shutting the laptop: `git config --global alias.unpushed "log --branches --not --remotes --oneline"` — lists unpushed commits on **every** branch, not just the current one.
+- A pre-commit hook that scans for secrets (gitleaks) so `.env` never gets pushed.
+- `git push --all origin` when the repo has many exercise branches.
+::::
+
+## Remember
+
+- Explain how `clone`, `fetch` and `pull` differ and when to use each.
+- Name the five things that are **not** backed up even after "I pushed to GitHub", and the commands that show what hasn't gone out.
+- Know why `.gitignore` doesn't untrack a committed file and what to do after committing a secret.
+- Read a SemVer number and map `fix`/`feat`/`!` to the part that gets bumped.
+- Know to use annotated tags for releases, how to push them, and why you never move a published tag.
 
 ## Interview questions
 
 ### Junior
 
 :::interview[git fetch vs git pull?]{level=junior}
-`fetch` downloads new commits from the remote and updates the remote-tracking branches (`origin/main`) without touching your branches or files. `pull` is `fetch` plus integration (merge, or rebase with `--rebase`) into the current branch.
+**`fetch` only downloads; `pull` downloads and then integrates into the current branch.**
+
+`fetch` updates the remote-tracking branches (`origin/main`) without touching your branches or files. `pull` is `fetch` plus a merge (or a rebase with `--rebase`).
 :::
 
 :::interview[`.gitignore` already lists `.env`, yet Git still reports changes to `.env`. Why, and how do you fix it?]{level=junior}
-`.gitignore` only applies to untracked files. `.env` was committed at some point, so Git keeps tracking it. Remove it from the index with `git rm --cached .env` and commit; the file stays on disk. If `.env` holds secrets, they're already in the history, so rotate them right away.
+**`.gitignore` only applies to untracked files; `.env` was committed at some point, so Git keeps tracking it.**
+
+Remove it from the index with `git rm --cached .env` and commit; the file stays on disk. If `.env` holds secrets, they're already in the history, so rotate them right away.
 :::
 
 :::interview[How is `git clone` different from `git pull`?]{level=junior}
-`clone` is a one-off for a machine that doesn't have the repo: it creates the folder, adds the `origin` remote, downloads the whole history and checks out the default branch. `pull` is for a repo you already have: it fetches the remote's new commits and integrates them into your current branch.
+**`clone` is a one-off for a machine without the repo; `pull` is for a repo you already have, to get new commits.**
+
+`clone` creates the folder, adds the `origin` remote, downloads the whole history and checks out the default branch. `pull` fetches the remote's new commits and integrates them into your current branch.
 :::
 
 :::interview[How do you read version `2.3.1` under Semantic Versioning?]{level=junior}
-`MAJOR.MINOR.PATCH`: 2 is the major (bumped for breaking changes), 3 the minor (new backward-compatible features), 1 the patch (bug fixes only). Moving to `2.4.0` gives you new features and is safe to upgrade; moving to `3.0.0` means reading the changelog, because something breaks. A `0.x` version is considered unstable.
+**`MAJOR.MINOR.PATCH`: 2 is the major (breaking changes), 3 the minor (new backward-compatible features), 1 the patch (bug fixes only).**
+
+Moving to `2.4.0` gives you new features and is safe to upgrade; moving to `3.0.0` means reading the changelog, because something breaks. A `0.x` version is considered unstable.
 :::
 
 ### Mid
 
 :::interview[Is pushing to GitHub every day enough of a backup?]{level=mid}
-Only for what's committed and pushed. Uncommitted changes, unpushed commits, local branches without an upstream, stashes and ignored files all stay on your machine (`git status -sb` and `git log --branches --not --remotes` show what hasn't gone out). For an organisation's code the remote can be lost as well (a deleted repo, a force push over history), so you want branch protection, scheduled mirrors or `git bundle` copies elsewhere, and an occasional real restore test.
+**Only for what's committed and pushed.**
+
+- Uncommitted changes, unpushed commits, local branches without an upstream, stashes and ignored files all stay on your machine. `git status -sb` and `git log --branches --not --remotes` show what hasn't gone out.
+- For an organisation's code the remote can be lost too (a deleted repo, a force push over history): you want branch protection, scheduled mirrors or `git bundle` copies elsewhere, and an occasional real restore test.
 :::
 
 :::interview[What's the difference between annotated and lightweight tags, and which should a release use?]{level=mid}
-A lightweight tag is just a ref pointing at a commit. An annotated tag is its own object with a tagger, a date, a message and an optional GPG signature. Releases should use annotated tags: you get traceability, and `git describe` and `git push --follow-tags` only use annotated tags by default. Remember that a plain `git push` doesn't send tags, and never move a published tag to another commit; cut a new patch release instead.
+**Releases use annotated tags: their own object with a tagger, date, message and optional GPG signature; a lightweight tag is just a ref pointing at a commit.**
+
+Annotated tags give you traceability, and `git describe` and `git push --follow-tags` only use them by default. Remember: a plain `git push` doesn't send tags, and never move a published tag to another commit; cut a new patch release instead.
 :::
 
 ### Senior
 
 :::interview[How would you automate releasing versions from commit history, and what tends to go wrong?]{level=senior}
-Enforce Conventional Commits (commitlint in CI), then on the main branch let semantic-release or release-please read the commits since the last tag, work out the next SemVer version, generate the changelog, create an annotated tag and build the artifact from exactly that commit. What goes wrong: the CI job uses a shallow clone and can't see the previous tags (it needs `fetch-depth: 0`); squash merges lose each commit's type if PR titles don't follow the convention; someone deletes and recreates a tag so one version points at two commits (turn on protected tags and treat tags as immutable); and a breaking change isn't marked with `!`, so it only bumps the minor.
+**Enforce Conventional Commits in CI, then let semantic-release or release-please compute the version, generate the changelog and create an annotated tag on the main branch.**
+
+The tool reads the commits since the last tag, works out the next SemVer version, generates the changelog, creates an annotated tag and builds the artifact from exactly that commit. commitlint in CI enforces the convention. What goes wrong:
+
+- The CI job uses a shallow clone and can't see previous tags (it needs `fetch-depth: 0`).
+- Squash merges lose each commit's type if PR titles don't follow the convention.
+- Someone deletes and recreates a tag, so one version points at two commits (turn on protected tags, treat tags as immutable).
+- A breaking change isn't marked with `!`, so it only bumps the minor.
 :::
 
 ## Useful phrases for interviews

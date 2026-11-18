@@ -184,6 +184,8 @@ A (woke up) writes with token 1: false
 stored value: B
 ```
 
+Case 1 is measured in [Optimistic or pessimistic locking](/en/posts/optimistic-va-pessimistic-locking): a Redis lock with a 5 ms TTL around 10 ms of work sold 311 seats on a 100-seat flight; the same lock plus a `version` check on write (acting as the fencing token) sold exactly 100.
+
 :::tradeoff[Single-node Redis lock, Redlock, a Redisson watchdog or fencing tokens]{level=senior}
 - **Single node `SET NX PX` + token**: enough for an **efficiency** lock; loses the lock on failover or on a pause longer than the TTL.
 - **Redlock**: survives some nodes dying, but costs N independent nodes, depends on clock assumptions, and still doesn't protect against a paused client.

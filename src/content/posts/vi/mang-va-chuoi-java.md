@@ -11,13 +11,23 @@ tags: [arrays, multidimensional-arrays, jagged-arrays, string, stringbuilder]
 
 > Cụm bài **Java cơ bản**: [1. JVM và JDK](/posts/java-co-ban) · [2. Hello World và ba loại lỗi](/posts/hello-world-va-ba-loai-loi-java) · [3. Biến và kiểu dữ liệu](/posts/bien-va-kieu-du-lieu-java) · [4. Toán tử và rẽ nhánh](/posts/toan-tu-va-re-nhanh-java) · [5. Vòng lặp và hàm](/posts/java-co-ban-phan-2) · **6. Mảng và chuỗi** · [7. Console và file text](/posts/doc-ghi-file-java) · [8. Byte stream và serialization](/posts/byte-stream-va-serialization)
 
-Bài toán: đọc 100 điểm số rồi tính trung bình. Khai báo 100 biến là không khả thi; cần một cấu trúc chứa được nhiều giá trị cùng kiểu. Đó là **mảng**. Còn dữ liệu được dùng nhiều nhất trong backend là **chuỗi**: tên, email, JSON, câu SQL.
+Đọc 100 điểm số rồi tính trung bình thì không thể khai báo 100 biến; cần **mảng** để chứa nhiều giá trị cùng kiểu. Còn **chuỗi** là dữ liệu backend dùng nhiều nhất (tên, email, JSON, câu SQL), và có vài bẫy so sánh, nối chuỗi phải biết. Nên đọc trước [vòng lặp và hàm](/posts/java-co-ban-phan-2) (nhất là phần pass-by-value); bài tiếp theo là [nhập xuất console và đọc ghi file text](/posts/doc-ghi-file-java).
 
-Bài này gồm mảng một chiều, hai chiều, răng cưa, các tiện ích của `Arrays`, các method `String` hay dùng, so sánh chuỗi và `StringBuilder`. Nên đọc trước [vòng lặp và hàm](/posts/java-co-ban-phan-2) (nhất là phần pass-by-value). Bài tiếp theo là [nhập xuất console và đọc ghi file text](/posts/doc-ghi-file-java).
+:::summary
+- Mảng: kích thước cố định, cùng kiểu, nằm liền nhau, chỉ số từ 0 tới `length - 1`. Truy cập O(1), ngoài biên ném `ArrayIndexOutOfBoundsException`.
+- `array.length` là field; `string.length()` và `list.size()` là method.
+- Mảng 2D là mảng của các mảng: các hàng có thể dài khác nhau (răng cưa), duyệt theo hàng nhanh hơn theo cột.
+- `Arrays.copyOf`/`clone()` chỉ copy nông. So sánh mảng bằng `Arrays.equals`, in bằng `Arrays.toString`/`deepToString`.
+- `String` bất biến: so sánh nội dung bằng `equals` (hằng số bên trái), nối trong vòng lặp bằng `StringBuilder` (tránh O(n²)).
+- Trade-off: mảng nhanh, gọn nhưng không co giãn; cần co giãn thì dùng `ArrayList` (cũng là mảng, đầy thì copy sang mảng lớn hơn).
+- Bẫy số 1: `==` với chuỗi đôi khi "tình cờ" đúng nhờ string pool. Ngoài ra `split` nhận regex, `toUpperCase()` phụ thuộc locale.
+
+**Hình dung:** mảng như dãy tủ khoá đánh số ở phòng gym: biết số tủ là đi thẳng tới, nhưng không gắn thêm tủ vào dãy được.
+:::
 
 ## 1. Mảng
 
-Bài toán: đọc 100 số rồi tính tổng. Khai báo 100 biến `number0 … number99` là không khả thi. **Mảng** là cấu trúc dữ liệu có **kích thước cố định**, chứa các phần tử **cùng kiểu**, nằm **liên tiếp** trong bộ nhớ và được truy cập qua chỉ số bắt đầu từ 0.
+**Ý chính:** mảng là một khối ô nhớ liền nhau, cố định kích thước, mỗi ô cùng kiểu và được đánh chỉ số từ 0. Nhờ nằm liền nhau nên truy cập theo chỉ số là O(1).
 
 ### Mảng một chiều
 
@@ -34,14 +44,14 @@ for (int i = 0; i < ids.length; i++) ids[i] = i * 10;   // gán bằng vòng l�
 for (int id : ids) System.out.println(id);              // đọc
 ```
 
-- Giá trị mặc định khi cấp phát: `0` cho các kiểu số, `false` cho `boolean`, `'\u0000'` cho `char`, `null` cho kiểu tham chiếu.
-- `length` là **field**, không phải method (khác với `String.length()` và `List.size()`).
-- Truy cập ngoài khoảng `[0, length)` ném `ArrayIndexOutOfBoundsException`. JVM luôn kiểm tra biên, nên Java không có lỗi tràn bộ đệm kiểu C.
-- Kích thước cố định sau khi tạo. Cần mảng co giãn được thì dùng `ArrayList`. Bên trong nó cũng là một mảng; khi đầy thì tạo mảng mới lớn hơn khoảng 1,5 lần rồi copy dữ liệu sang.
-- Slide có ví dụ "gán giá trị từ 0 … 5 cho mảng 5 phần tử". Thực ra mảng 5 phần tử chỉ chứa được 0 … 4.
+- Giá trị mặc định khi cấp phát: `0` cho kiểu số, `false` cho `boolean`, `'\u0000'` cho `char`, `null` cho kiểu tham chiếu.
+- `length` là **field**, không phải method (khác `String.length()` và `List.size()`).
+- Truy cập ngoài `[0, length)` ném `ArrayIndexOutOfBoundsException`. JVM luôn kiểm tra biên, nên Java không có lỗi tràn bộ đệm kiểu C.
+- Kích thước cố định sau khi tạo. Cần co giãn thì dùng `ArrayList`: bên trong cũng là mảng, khi đầy thì tạo mảng mới lớn hơn khoảng 1,5 lần rồi copy sang.
+- Slide có ví dụ "gán giá trị từ 0 … 5 cho mảng 5 phần tử". Thực ra mảng 5 phần tử chỉ có chỉ số 0 … 4.
 
 :::til[Truy cập mảng là O(1) và thân thiện với CPU cache]{level=junior}
-**Vì sao truy cập mảng là O(1)?** Địa chỉ của phần tử `i` = địa chỉ đầu mảng + `i × kích thước phần tử`. CPU tính ra ngay được. Các phần tử nằm liền nhau còn giúp tận dụng **CPU cache**: duyệt `int[]` nhanh hơn nhiều so với duyệt `LinkedList<Integer>` dù cả hai đều O(n).
+Địa chỉ phần tử `i` = địa chỉ đầu mảng + `i × kích thước phần tử`, CPU tính ra ngay. Phần tử nằm liền nhau còn tận dụng được **CPU cache** (bộ nhớ nhỏ, rất nhanh trong CPU, nạp sẵn cả khối dữ liệu kề nhau). Vì thế duyệt `int[]` nhanh hơn nhiều so với `LinkedList<Integer>` dù cả hai đều O(n).
 :::
 
 ### Mảng và hàm
@@ -60,7 +70,9 @@ static void print(int[] array) {       // nhận một mảng
 }
 ```
 
-Hàm nhận mảng và sửa phần tử thì caller sẽ thấy thay đổi (lý do ở phần [pass-by-value](/posts/java-co-ban-phan-2)). Hai bản slide diễn đạt chỗ này khác nhau ("bị thay đổi" và "được giữ nguyên"), nhưng cùng một ý: thay đổi bên trong hàm **vẫn còn** sau khi hàm kết thúc. Một số công cụ hay dùng:
+Hàm nhận mảng và sửa phần tử thì caller sẽ thấy thay đổi (lý do ở phần [pass-by-value](/posts/java-co-ban-phan-2)). Hai bản slide diễn đạt khác nhau ("bị thay đổi" và "được giữ nguyên") nhưng cùng một ý: thay đổi trong hàm **vẫn còn** sau khi hàm kết thúc.
+
+Các tiện ích hay dùng của `Arrays`:
 
 ```java
 int[] copy = Arrays.copyOf(src, src.length);   // sao chép nông
@@ -72,7 +84,7 @@ Arrays.equals(a, b);                           // so sánh nội dung; a == b ch
 
 ### Mảng hai chiều và mảng răng cưa
 
-Mảng 2D dùng cho dữ liệu dạng bảng: ma trận, bàn cờ, bảng khoảng cách giữa các thành phố. Trong Java, mảng 2D thực ra là **mảng của các mảng**: mỗi hàng là một object mảng riêng.
+Mảng 2D dùng cho dữ liệu dạng bảng: ma trận, bàn cờ, bảng khoảng cách giữa các thành phố. Trong Java nó là **mảng của các mảng**: mỗi hàng là một object mảng riêng.
 
 ```java
 int[][] matrix = new int[2][3];          // 2 hàng, 3 cột
@@ -104,19 +116,22 @@ flowchart LR
   T --> R3[hàng 3: 4 ô]
 ```
 
-Lưu ý hiệu năng: duyệt theo hàng (`[r][c]` với `c` chạy ở vòng trong) nhanh hơn duyệt theo cột, vì các phần tử trong một hàng nằm liền nhau. In nhanh mảng 2D thì dùng `Arrays.deepToString(grid)`.
+- Duyệt theo hàng (`[r][c]`, `c` chạy ở vòng trong) nhanh hơn duyệt theo cột, vì phần tử trong một hàng nằm liền nhau.
+- In nhanh mảng 2D: `Arrays.deepToString(grid)`.
 
 ### Mảng nhiều chiều
 
-Tổng quát lên: mảng n chiều có n cặp `[]`, ví dụ `int[][][] cube = new int[2][3][4];`. Cú pháp trong slide viết `new [size1]...[sizeN]` là thiếu tên kiểu; đúng ra phải là `new int[size1]...[sizeN]`.
+Mảng n chiều có n cặp `[]`, ví dụ `int[][][] cube = new int[2][3][4];`. Slide viết `new [size1]...[sizeN]` là thiếu tên kiểu; đúng ra là `new int[size1]...[sizeN]`.
 
 :::pitfall[Điểm 3D cần mảng một chiều dài 3, không phải mảng 3 chiều]{level=junior}
-Slide còn lấy ví dụ "lưu toạ độ một điểm trong không gian Oxyz thì dùng mảng 3 chiều". Ví dụ này **chưa đúng**: một điểm có 3 toạ độ chỉ cần mảng **một chiều** dài 3 (`double[] p = {x, y, z}`), hoặc tốt hơn là `record Point(double x, double y, double z)`. Mảng 3 chiều dùng cho dữ liệu dạng khối, ví dụ nhiệt độ tại từng ô `[x][y][z]` của một không gian lưới, hay ảnh RGB `[height][width][3]`.
+Slide nói "lưu toạ độ một điểm trong không gian Oxyz thì dùng mảng 3 chiều". Ví dụ này **chưa đúng**: 3 toạ độ chỉ cần mảng **một chiều** dài 3 (`double[] p = {x, y, z}`), tốt hơn nữa là `record Point(double x, double y, double z)`. Mảng 3 chiều dành cho dữ liệu dạng khối: nhiệt độ tại từng ô `[x][y][z]` của một lưới, hay ảnh RGB `[height][width][3]`.
 :::
 
 ## 2. Chuỗi (String)
 
-`String` là class, không phải kiểu nguyên thuỷ, và **bất biến**: mọi method "sửa" chuỗi đều trả về một chuỗi mới, chuỗi cũ giữ nguyên. Bên trong, chuỗi là một mảng byte cộng một cờ cho biết bảng mã (Latin-1 hoặc UTF-16, tối ưu "compact strings" từ Java 9), nên nhiều thao tác giống hệt thao tác trên mảng: có độ dài, có chỉ số từ 0, truy cập ngoài khoảng ném `StringIndexOutOfBoundsException`.
+**Ý chính:** `String` là class bất biến: mọi method "sửa" chuỗi đều trả về chuỗi mới. Từ đó suy ra hai quy tắc: so sánh bằng `equals`, nối nhiều lần bằng `StringBuilder`.
+
+`String` không phải kiểu nguyên thuỷ. Bên trong là một mảng byte cộng một cờ bảng mã (Latin-1 hoặc UTF-16, tối ưu "compact strings" từ Java 9). Vì vậy nhiều thao tác giống mảng: có độ dài, chỉ số từ 0, truy cập ngoài khoảng ném `StringIndexOutOfBoundsException`.
 
 ### Các method hay dùng
 
@@ -141,12 +156,16 @@ String.join("-", "a", "b"); // "a-b"
 char[] chars = s.toCharArray();  // chuỗi -> mảng char; new String(chars) để đổi ngược lại
 ```
 
-`split`, `replaceAll`, `matches` nhận tham số là **regex**, không phải chuỗi thường: `"a.b".split(".")` trả về mảng rỗng vì `.` khớp mọi ký tự (phải viết `split("\\.")`), và `replaceAll`/`matches` biên dịch lại pattern ở mỗi lần gọi (`split` có đường tắt cho separator một ký tự như `","` hay `"\\."`). Chi tiết ở [Regex: cú pháp, Java API và bài tập](/posts/regex-cu-phap-va-bai-tap).
+`split`, `replaceAll`, `matches` nhận **regex** (biểu thức mẫu), không phải chuỗi thường:
+
+- `"a.b".split(".")` trả về mảng rỗng vì `.` khớp mọi ký tự; phải viết `split("\\.")`.
+- `replaceAll`/`matches` biên dịch lại pattern ở mỗi lần gọi. `split` có đường tắt cho separator một ký tự như `","` hay `"\\."`.
+- Chi tiết ở [Regex: cú pháp, Java API và bài tập](/posts/regex-cu-phap-va-bai-tap).
 
 Một số tài liệu ghi `" Java Basic ".length()` là 13. Đếm lại: 1 dấu cách + 4 chữ + 1 dấu cách + 5 chữ + 1 dấu cách = 12.
 
 :::pitfall[`toUpperCase()` không tham số phụ thuộc locale của máy]{level=mid}
-`"title".toUpperCase()` dùng locale mặc định của JVM. Trên máy đặt locale tiếng Thổ Nhĩ Kỳ, kết quả là `"TİTLE"` (chữ I có dấu chấm), và `"TITLE".toLowerCase()` ra `"tıtle"`. Code so sánh key, header HTTP, tên enum kiểu `status.toUpperCase().equals("ACTIVE")` sẽ hỏng khi chạy trên server đặt locale khác. Với chuỗi kỹ thuật (không phải chữ hiển thị cho người dùng), luôn viết `toUpperCase(Locale.ROOT)`, hoặc dùng `equalsIgnoreCase`.
+`"title".toUpperCase()` dùng locale (thiết lập ngôn ngữ, vùng) mặc định của JVM. Với locale tiếng Thổ Nhĩ Kỳ, kết quả là `"TİTLE"` (chữ I có chấm), và `"TITLE".toLowerCase()` ra `"tıtle"`. Code so sánh key, header HTTP, tên enum kiểu `status.toUpperCase().equals("ACTIVE")` sẽ hỏng trên server đặt locale khác. Với chuỗi kỹ thuật (không hiển thị cho người dùng), luôn viết `toUpperCase(Locale.ROOT)` hoặc dùng `equalsIgnoreCase`.
 :::
 
 ### So sánh chuỗi: `==` và `equals`
@@ -160,11 +179,11 @@ a.equals(b);                  // true: cùng nội dung
 a == c;                       // true: cả hai là cùng một literal trong string pool
 ```
 
-Literal giống nhau được JVM dùng chung một object (string pool), nên `==` đôi khi "tình cờ" đúng. Đừng dựa vào điều đó: **so sánh nội dung luôn dùng `equals`**, và viết hằng số ở bên trái (`"ACTIVE".equals(status)`) để không bị `NullPointerException` khi `status` là `null`.
+JVM dùng chung một object cho các literal giống nhau (**string pool**), nên `==` đôi khi "tình cờ" đúng. Đừng dựa vào đó: **so sánh nội dung luôn dùng `equals`**. Viết hằng số bên trái (`"ACTIVE".equals(status)`) để không bị `NullPointerException` khi `status` là `null`.
 
 ### Nối chuỗi trong vòng lặp và `StringBuilder`
 
-Vì `String` bất biến, `result = result + i` trong vòng lặp tạo một chuỗi mới mỗi lượt và copy lại toàn bộ nội dung cũ, tổng chi phí là O(n²). `StringBuilder` giữ một mảng có thể nới rộng, `append` có chi phí O(1) khấu hao:
+`result = result + i` trong vòng lặp tạo chuỗi mới mỗi lượt và copy lại toàn bộ nội dung cũ, tổng chi phí O(n²). `StringBuilder` giữ một mảng nới rộng được, nên `append` tốn O(1) **khấu hao** (thỉnh thoảng phải nới mảng, nhưng chia đều ra mỗi lần vẫn là hằng số):
 
 ```java
 StringBuilder sb = new StringBuilder();
@@ -175,13 +194,26 @@ sb.reverse();                    // đảo ngược; còn có delete(start, end)
 String result = sb.toString();
 ```
 
-Nối vài chuỗi trên một dòng (`"Xin chào " + name + "!"`) thì cứ dùng `+`, compiler tự tối ưu. `StringBuffer` giống `StringBuilder` nhưng mọi method đều `synchronized`; tài liệu cũ khuyên dùng nó khi "lập trình đa luồng", nhưng thực tế hiếm khi đúng: mỗi thread nên tự build chuỗi của mình. Phần string pool, `intern()` và so sánh chi tiết các lựa chọn nằm trong [bài wrapper, BigDecimal và String](/posts/wrapper-bigdecimal-va-string).
+- Nối vài chuỗi trên một dòng (`"Xin chào " + name + "!"`) thì cứ dùng `+`, compiler tự tối ưu.
+- `StringBuffer` giống `StringBuilder` nhưng mọi method đều `synchronized`. Tài liệu cũ khuyên dùng khi "lập trình đa luồng", nhưng hiếm khi đúng: mỗi thread nên tự build chuỗi của mình.
+- String pool, `intern()` và so sánh chi tiết các lựa chọn nằm trong [bài wrapper, BigDecimal và String](/posts/wrapper-bigdecimal-va-string).
 
 ## Bài tập
 
 Đề đã được viết lại ngắn gọn theo cách của mình. Code đã chạy thử trên JDK 21.
 
-**1. Tính tổng các phần tử của mảng.** Dùng `long` cho biến tổng để tránh tràn:
+1. **Tính tổng các phần tử của mảng.**
+2. **Tìm vị trí của n trong mảng, không có thì trả về -1.**
+3. **Phần tử lớn nhất của mảng 2D.**
+4. **Mảng đối xứng** (đọc xuôi và ngược như nhau, ví dụ `[1, 2, 3, 2, 1]`), in YES/NO.
+5. **Tìm số xuất hiện nhiều hơn một lần và có vị trí (lần xuất hiện đầu tiên) nhỏ nhất**; không có thì in `NO`. N tối đa 100 000. Input: dòng đầu là số bộ test T, mỗi bộ gồm một dòng N và một dòng N số. Mẫu: `10 5 3 4 3 5 6` cho `5`, `1 2 3 4` cho `NO`.
+6. **Tính tích của ma trận A (cỡ N×M) với ma trận chuyển vị của nó.** Đọc nhiều bộ test (dòng đầu là số bộ test, mỗi bộ gồm `n m` rồi n dòng của ma trận), in `Test k:` trước mỗi ma trận kết quả, các số cách nhau đúng một dấu cách.
+7. **Nhập 5 số nguyên vào mảng, in tổng và số lớn nhất.**
+8. **Tính tổng và điểm trung bình của mảng `{8.5, 7.0, 9.0, 6.5, 8.0}` bằng for-each.**
+9. **Kiểm tra người thắng trên bàn cờ caro 3×3** (mảng `char[3][3]`, ô trống là `' '`): thắng khi có 3 ký tự giống nhau trên một hàng, một cột hoặc một đường chéo.
+
+::::deep[Lời giải bài 1–5: tổng, tìm kiếm, max 2D, đối xứng, số lặp đầu tiên]
+**1.** Dùng `long` cho biến tổng để tránh tràn:
 
 ```java
 static long sum(int[] a) {
@@ -191,7 +223,7 @@ static long sum(int[] a) {
 }
 ```
 
-**2. Tìm vị trí của n trong mảng, không có thì trả về -1** (tìm kiếm tuyến tính, O(n)):
+**2.** Tìm kiếm tuyến tính, O(n):
 
 ```java
 static int indexOf(int[] a, int target) {
@@ -200,7 +232,7 @@ static int indexOf(int[] a, int target) {
 }
 ```
 
-**3. Phần tử lớn nhất của mảng 2D.** Khởi tạo bằng `Integer.MIN_VALUE` chứ không phải 0, vì mảng có thể toàn số âm. Đồng thời phải xử lý trường hợp có hàng rỗng:
+**3.** Khởi tạo bằng `Integer.MIN_VALUE` chứ không phải 0, vì mảng có thể toàn số âm. Đồng thời xử lý trường hợp có hàng rỗng:
 
 ```java
 static int max2D(int[][] m) {
@@ -212,7 +244,7 @@ static int max2D(int[][] m) {
 }
 ```
 
-**4. Mảng đối xứng** (đọc xuôi và ngược như nhau, ví dụ `[1, 2, 3, 2, 1]`), in YES/NO. Vẫn là kỹ thuật hai con trỏ như bài palindrome ở [bài vòng lặp và hàm](/posts/java-co-ban-phan-2):
+**4.** Kỹ thuật hai con trỏ như bài palindrome ở [bài vòng lặp và hàm](/posts/java-co-ban-phan-2):
 
 ```java
 static boolean isSymmetric(int[] a) {
@@ -221,7 +253,7 @@ static boolean isSymmetric(int[] a) {
 }
 ```
 
-**5. Tìm số xuất hiện nhiều hơn một lần và có vị trí (lần xuất hiện đầu tiên) nhỏ nhất**; không có thì in `NO`. N tối đa 100 000 nên không được dùng O(n²). Đếm tần suất bằng `HashMap` rồi duyệt lại mảng từ đầu:
+**5.** N tới 100 000 nên không dùng O(n²). Đếm tần suất bằng `HashMap` rồi duyệt lại mảng từ đầu; O(n) thời gian, O(n) bộ nhớ:
 
 ```java
 static String firstRepeated(int[] a) {
@@ -233,9 +265,11 @@ static String firstRepeated(int[] a) {
 // [1, 5, 3, 4, 5, 3] -> 5 (cả 5 và 3 đều lặp, nhưng 5 xuất hiện trước)
 ```
 
-O(n) thời gian, O(n) bộ nhớ. Input của đề: dòng đầu là số bộ test T, mỗi bộ gồm một dòng N và một dòng N số. Mẫu của đề: `10 5 3 4 3 5 6` cho `5` (cả 5 và 3 đều lặp, nhưng 5 xuất hiện trước), `1 2 3 4` cho `NO`.
+Với mẫu `10 5 3 4 3 5 6` cũng vậy: cả 5 và 3 đều lặp, nhưng 5 xuất hiện trước.
+::::
 
-**6. Tính tích của ma trận A (cỡ N×M) với ma trận chuyển vị của nó.** Kết quả là ma trận N×N, với `C[i][j] = Σₖ A[i][k] · A[j][k]`. Không cần tạo ma trận chuyển vị, vì `Aᵀ[k][j] = A[j][k]`:
+::::deep[Lời giải bài 6: nhân ma trận với chuyển vị và đọc nhiều bộ test]
+Kết quả là ma trận N×N, với `C[i][j] = Σₖ A[i][k] · A[j][k]`. Không cần tạo ma trận chuyển vị, vì `Aᵀ[k][j] = A[j][k]`:
 
 ```java
 static long[][] timesTranspose(int[][] a) {
@@ -251,9 +285,9 @@ static long[][] timesTranspose(int[][] a) {
 }
 ```
 
-Kết quả luôn là ma trận đối xứng (`C[i][j] == C[j][i]`), nên có thể chỉ tính nửa trên rồi chép sang nửa dưới để giảm một nửa số phép tính.
+Kết quả luôn đối xứng (`C[i][j] == C[j][i]`), nên có thể chỉ tính nửa trên rồi chép sang nửa dưới, giảm một nửa số phép tính.
 
-Đề yêu cầu đọc nhiều bộ test (dòng đầu là số bộ test, mỗi bộ gồm `n m` rồi n dòng của ma trận) và in `Test k:` trước mỗi ma trận kết quả, các số cách nhau đúng một dấu cách:
+Phần đọc nhiều bộ test và in kết quả:
 
 ```java
 // import java.io.*; import java.util.StringJoiner;
@@ -279,8 +313,10 @@ public static void main(String[] args) throws IOException {
 ```
 
 Mẫu `1` / `2 2` / `1 2` / `3 4` cho ra `Test 1:` / `5 11` / `11 25`. `StringJoiner` lo phần "đúng một dấu cách, không thừa ở cuối dòng", lỗi hay khiến bài bị chấm sai trên các trang luyện thuật toán.
+::::
 
-**7. Nhập 5 số nguyên vào mảng, in tổng và số lớn nhất.**
+::::deep[Lời giải bài 7–9: nhập mảng, for-each, bàn cờ caro]
+**7.** Lấy phần tử đầu làm mốc cho max, không dùng 0:
 
 ```java
 Scanner in = new Scanner(System.in);
@@ -298,7 +334,7 @@ for (int x : a) {
 System.out.println("Tổng các số là: " + sum + ", số lớn nhất là: " + max);   // {3, 15, 7, 12, 15} -> 52 và 15
 ```
 
-**8. Tính tổng và điểm trung bình của mảng `{8.5, 7.0, 9.0, 6.5, 8.0}` bằng for-each.**
+**8.**
 
 ```java
 double[] scores = {8.5, 7.0, 9.0, 6.5, 8.0};
@@ -309,7 +345,7 @@ System.out.printf("Tổng: %.1f, trung bình: %.2f%n", total, total / scores.len
 
 For-each không cho biết chỉ số. Cần in "môn thứ i" thì quay về `for` có chỉ số.
 
-**9. Kiểm tra người thắng trên bàn cờ caro 3×3** (mảng `char[3][3]`, ô trống là `' '`): thắng khi có 3 ký tự giống nhau trên một hàng, một cột hoặc một đường chéo.
+**9.**
 
 ```java
 static char winner(char[][] b) {
@@ -325,11 +361,15 @@ static char winner(char[][] b) {
 ```
 
 Cùng cách nghĩ dùng cho ảnh số: ảnh xám là `int[height][width]`, ảnh màu là `int[height][width][3]` (R, G, B). Tài liệu gốc ghi `Int[][]` (chữ I hoa, không biên dịch được) và nói `arr[0][1]` của một mảng vừa tạo in ra 20; thực ra mảng mới tạo toàn số 0.
+::::
 
 ### Lab 03: danh sách điểm bằng hai mảng song song
 
 Đề (viết lại): nhập tên và điểm của 3 học sinh, lưu tên vào `String[]` và điểm vào `double[]`; in danh sách, in điểm trung bình của lớp, rồi in những học sinh có điểm từ 8 trở lên.
 
+Hai mảng song song hợp với chương này (chưa học class), nhưng dễ vỡ: sắp xếp một mảng mà quên mảng kia là tên và điểm lệch nhau. Một senior sẽ gom mỗi học sinh thành một `record` và dùng `List`.
+
+::::deep[Lời giải Lab 03 và cách viết lại bằng record]
 ```java
 import java.util.Scanner;
 
@@ -370,7 +410,7 @@ public class Lab03 {
 
 Với input Nam 8.5, An 6, Huy 9: trung bình `7.83`, học sinh từ 8 điểm là `Nam - 8.5` và `Huy - 9.0`. Output mẫu trong tài liệu gốc ghi "Linh - 8.5", nhưng input không có ai tên Linh; đúng ra là Nam.
 
-Hai mảng song song là cách hợp với chương này (chưa học class), nhưng dễ vỡ: sắp xếp một mảng mà quên mảng kia là tên và điểm lệch nhau. Một senior sẽ gom mỗi học sinh thành một object và dùng `List`:
+Viết lại bằng `record` và `List`:
 
 ```java
 record Student(String name, double score) {}
@@ -380,46 +420,76 @@ double average = students.stream().mapToDouble(Student::score).average().orElse(
 List<String> good = students.stream().filter(s -> s.score() >= 8).map(Student::name).toList(); // [Nam, Huy]
 ```
 
-`average()` trả về `OptionalDouble`, nên trường hợp danh sách rỗng phải được xử lý rõ ràng thay vì âm thầm chia cho 0.
+`average()` trả về `OptionalDouble`, nên danh sách rỗng phải được xử lý rõ ràng thay vì âm thầm chia cho 0.
+::::
+
+## Ghi nhớ
+
+- Giải thích được vì sao truy cập mảng là O(1) và vì sao duyệt theo hàng nhanh hơn theo cột.
+- Phân biệt được `length`, `length()`, `size()`, và biết so sánh, in, copy sâu một mảng 2D.
+- Giải thích được vì sao `==` với chuỗi đôi khi đúng, và vì sao vẫn phải dùng `equals`.
+- Biết khi nào dùng `+`, khi nào dùng `StringBuilder`, và vì sao `StringBuffer` hầu như không cần.
+- Nhớ ba bẫy của `String`: `split` nhận regex, `toUpperCase()` phụ thuộc locale, `length()` đếm đơn vị UTF-16.
 
 ## Câu hỏi phỏng vấn
 
 ### Junior
 
 :::interview[Giá trị mặc định của các phần tử trong `new int[3]`, `new boolean[2]`, `new String[2]` là gì?]{level=junior}
-`0`, `false`, `null`. Biến cục bộ thì không có giá trị mặc định: dùng khi chưa gán sẽ bị lỗi biên dịch.
+**`0`, `false`, `null`.**
+
+Biến cục bộ thì không có giá trị mặc định: dùng khi chưa gán sẽ bị lỗi biên dịch.
 :::
 
 :::interview[`length`, `length()` và `size()` khác nhau thế nào?]{level=junior}
-`array.length` là một **field** của mảng (không có ngoặc). `string.length()` là **method** của `String`, trả về số đơn vị UTF-16 (emoji có thể tính là 2). `list.size()` là method của các collection. Ba cách viết khác nhau vì mảng là kiểu đặc biệt của JVM, còn `String` và `List` là class bình thường.
+**`array.length` là field của mảng, `string.length()` là method của `String`, `list.size()` là method của collection.**
+
+`string.length()` trả về số đơn vị UTF-16 (emoji có thể tính là 2). Ba cách viết khác nhau vì mảng là kiểu đặc biệt của JVM, còn `String` và `List` là class bình thường.
 :::
 
 :::interview[So sánh hai chuỗi và hai mảng thế nào cho đúng?]{level=junior}
-Chuỗi: `a.equals(b)` so sánh nội dung, `a == b` chỉ so sánh địa chỉ (đôi khi đúng do string pool, đừng dựa vào). Viết `"CONST".equals(x)` hoặc `Objects.equals(a, b)` để an toàn với `null`. Mảng: `a.equals(b)` của mảng cũng chỉ so sánh địa chỉ, phải dùng `Arrays.equals(a, b)`, và `Arrays.deepEquals` cho mảng nhiều chiều.
+**Chuỗi dùng `equals`; mảng dùng `Arrays.equals` (hoặc `Arrays.deepEquals` cho nhiều chiều).**
+
+- Chuỗi: `a == b` chỉ so sánh địa chỉ (đôi khi đúng do string pool, đừng dựa vào). Viết `"CONST".equals(x)` hoặc `Objects.equals(a, b)` để an toàn với `null`.
+- Mảng: `a.equals(b)` của mảng cũng chỉ so sánh địa chỉ.
 :::
 
 ### Mid
 
 :::interview[Mảng 2D trong Java được lưu thế nào? Vì sao duyệt theo hàng nhanh hơn duyệt theo cột?]{level=mid}
-Mảng 2D là mảng của các tham chiếu, mỗi hàng là một mảng 1D riêng và có thể dài khác nhau. Các phần tử trong cùng một hàng nằm liền nhau, nên duyệt theo hàng tận dụng được cache line của CPU. Duyệt theo cột thì nhảy qua lại giữa các object khác nhau, dễ bị cache miss.
+**Mảng 2D là mảng của các tham chiếu, mỗi hàng là một mảng 1D riêng; duyệt theo hàng đọc các ô liền nhau nên tận dụng được cache.**
+
+Các hàng có thể dài khác nhau. Phần tử trong cùng một hàng nằm liền nhau, nên duyệt theo hàng tận dụng được cache line của CPU (khối dữ liệu CPU nạp một lần). Duyệt theo cột thì nhảy qua lại giữa các object khác nhau, dễ bị cache miss.
 :::
 
 :::interview[Vì sao nối chuỗi bằng `+` trong vòng lặp chậm? `StringBuilder` và `StringBuffer` khác nhau thế nào?]{level=mid}
-`String` bất biến, nên mỗi lần `s = s + x` tạo một chuỗi mới và copy toàn bộ nội dung cũ sang: n lần nối tốn O(n²). `StringBuilder` giữ một mảng nới rộng được, `append` có chi phí O(1) khấu hao. `StringBuffer` có cùng API nhưng mọi method đều `synchronized`, chậm hơn một chút và hầu như không cần, vì chuỗi đang build thường chỉ thuộc về một thread. Nối vài giá trị trên một dòng thì cứ dùng `+`; từ Java 9 compiler sinh lời gọi `invokedynamic` tối ưu cho việc đó.
+**Mỗi lần `s = s + x` tạo chuỗi mới và copy toàn bộ nội dung cũ, n lần nối tốn O(n²); `StringBuilder` nối với O(1) khấu hao, `StringBuffer` giống vậy nhưng `synchronized`.**
+
+- `StringBuilder` giữ một mảng nới rộng được.
+- `StringBuffer` cùng API, mọi method `synchronized`, chậm hơn một chút và hầu như không cần, vì chuỗi đang build thường chỉ thuộc về một thread.
+- Nối vài giá trị trên một dòng thì cứ dùng `+`; từ Java 9 compiler sinh lời gọi `invokedynamic` tối ưu cho việc đó.
 :::
 
 :::interview[`Arrays.copyOf` là copy nông nghĩa là sao? Copy mảng 2D thế nào?]{level=mid}
-`Arrays.copyOf`, `clone()` và `System.arraycopy` chỉ copy **giá trị của từng ô**. Với mảng primitive thì đó là bản sao thật. Với mảng object hay mảng 2D, mỗi ô là một tham chiếu, nên mảng mới vẫn trỏ tới đúng các object (hoặc các hàng) cũ: sửa `copy[0][0]` thì `original[0][0]` cũng đổi. Muốn copy sâu mảng 2D thì copy từng hàng: `int[][] copy = new int[m.length][]; for (int i = 0; i < m.length; i++) copy[i] = m[i].clone();`.
+**Copy nông là chỉ copy giá trị từng ô; với mảng object hay mảng 2D, ô là tham chiếu nên bản sao vẫn dùng chung object bên dưới. Copy sâu mảng 2D thì copy từng hàng.**
+
+`Arrays.copyOf`, `clone()` và `System.arraycopy` đều copy nông. Với mảng primitive, đó là bản sao thật. Với mảng 2D, sửa `copy[0][0]` thì `original[0][0]` cũng đổi. Copy sâu: `int[][] copy = new int[m.length][]; for (int i = 0; i < m.length; i++) copy[i] = m[i].clone();`.
 :::
 
 ### Senior
 
 :::interview[Vì sao `ArrayList` thêm phần tử với chi phí O(1) khấu hao, trong khi bên dưới là mảng cố định?]{level=senior}
-Khi mảng đầy, `ArrayList` tạo mảng mới lớn hơn khoảng 1,5 lần rồi copy sang, tốn O(n). Vì mỗi lần nới đều nhân dung lượng lên theo một hệ số, tổng chi phí copy qua n lần thêm là O(n), chia đều ra mỗi lần thêm là O(1). Nếu biết trước kích thước thì khởi tạo sẵn `new ArrayList<>(expectedSize)` để tránh phải copy nhiều lần và đỡ tạo rác cho GC.
+**Vì mỗi lần đầy, dung lượng được nhân lên khoảng 1,5 lần, nên tổng chi phí copy qua n lần thêm chỉ là O(n), tức O(1) mỗi lần.**
+
+Một lần nới mảng tốn O(n), nhưng rất hiếm khi xảy ra. Nếu biết trước kích thước thì khởi tạo `new ArrayList<>(expectedSize)` để tránh copy nhiều lần và đỡ tạo rác cho GC.
 :::
 
 :::interview[`Arrays.sort` dùng thuật toán gì cho mảng primitive và mảng object? Vì sao khác nhau?]{level=senior}
-Mảng primitive dùng dual-pivot quicksort: rất nhanh và tốn ít bộ nhớ, nhưng không ổn định (stable). Điều đó không sao, vì hai số `5` giống hệt nhau thì không phân biệt được thứ tự. Mảng object dùng TimSort: **ổn định** (hai phần tử bằng nhau giữ nguyên thứ tự ban đầu, quan trọng khi sắp xếp nhiều lần theo các tiêu chí khác nhau), chạy rất nhanh với dữ liệu đã gần có thứ tự, đổi lại tốn thêm tối đa n/2 bộ nhớ. Mảng rất lớn thì có `Arrays.parallelSort`, chạy song song trên ForkJoinPool.
+**Primitive dùng dual-pivot quicksort (nhanh, ít bộ nhớ, không ổn định); object dùng TimSort (ổn định). Khác nhau vì chỉ object mới cần giữ thứ tự của các phần tử bằng nhau.**
+
+- Hai số `5` giống hệt nhau không phân biệt được, nên với primitive, không ổn định cũng không sao.
+- TimSort **ổn định** (phần tử bằng nhau giữ nguyên thứ tự ban đầu, quan trọng khi sắp xếp nhiều lần theo các tiêu chí khác nhau), rất nhanh với dữ liệu gần có thứ tự, đổi lại tốn thêm tối đa n/2 bộ nhớ.
+- Mảng rất lớn thì có `Arrays.parallelSort`, chạy song song trên ForkJoinPool.
 :::
 
 ## Từ vựng tiếng Anh

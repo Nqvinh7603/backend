@@ -11,20 +11,35 @@ tags: [json-column, online-ddl, data-types, database-view, materialized-view]
 
 > Cụm bài **Data modeling**: [1. Quy trình data modeling](/posts/quy-trinh-data-modeling-va-table-template) · **2. Cột JSON, DDL online, kiểu dữ liệu và view** · [3. Case study đa ngôn ngữ, sắp xếp, lịch và báo cáo](/posts/data-modeling-case-study-da-ngon-ngu-sap-xep-lich)
 
-Schema không đứng yên: sản phẩm thêm thuộc tính mới mỗi sprint, bảng lớn lên tới hàng trăm triệu dòng, và người ta bắt đầu viết view để "cho gọn". Bài này là nửa sau của quy trình data modeling: mở rộng schema bằng cột JSON hay cột thật, thay đổi schema không downtime, chọn kiểu dữ liệu cho chuỗi, số, tiền và thời gian, và dùng view đúng chỗ. Slide gốc viết cho MySQL đời cũ nên vài lời khuyên đã lỗi thời; mỗi chỗ như vậy được kiểm lại trên MySQL 8.4 và PostgreSQL 16 (Docker, laptop Apple Silicon, số liệu chỉ nên đọc như tỉ lệ).
+Schema không đứng yên: thuộc tính mới mỗi sprint, bảng lớn tới hàng trăm triệu dòng, view mọc ra "cho gọn". Đọc xong, bạn biết mở rộng schema bằng cột JSON hay cột thật, đổi schema không downtime, chọn kiểu cho chuỗi, số, tiền, thời gian, và dùng view đúng chỗ. Slide gốc viết cho MySQL cũ, nên mỗi lời khuyên được kiểm lại trên MySQL 8.4 và PostgreSQL 16 (Docker, Apple Silicon, số liệu chỉ nên đọc như tỉ lệ).
 
 Nên đọc trước: [phần 1](/posts/quy-trinh-data-modeling-va-table-template) cho table template và cột `data` JSON, và [bài database cơ bản](/posts/database) cho ba thuật toán ALTER của MySQL.
 
+:::summary
+- Cột dự phòng `c1..c6` là anti-pattern: MySQL 8 thêm cột bằng `INSTANT` (~3 ms trên 1 triệu dòng), PostgreSQL 11+ thêm cột có default hằng chỉ sửa metadata.
+- Trường JSON index được: generated column (MySQL), expression index hoặc GIN (PostgreSQL).
+- Thuộc tính để lọc, JOIN, sắp xếp, ràng buộc → cột thật. Thuộc tính thưa, chỉ hiển thị → JSON.
+- ALTER "online" vẫn cần metadata lock một chốc; transaction dài có thể làm cả bảng đứng. Đặt `lock_timeout` ngắn và thử lại.
+- Tiền: `DECIMAL` hoặc số nguyên đơn vị nhỏ nhất, không bao giờ `FLOAT`/`DOUBLE`. MySQL: `TIMESTAMP` mới là kiểu đổi theo `time_zone`, và dừng ở 2038.
+- Bẫy số 1 của view: view có `GROUP BY` bị JOIN vào sẽ được tính toàn bộ trước khi lọc (65 ms so với 0,05 ms).
+- View PostgreSQL mặc định chạy với quyền chủ view; `security_invoker` để kiểm quyền người gọi.
+
+**Hình dung:** view là công thức nấu ăn, không phải món ăn. Mỗi lần gọi là nấu lại từ đầu; materialized view mới là món nấu sẵn để trong tủ, ăn nhanh nhưng có thể đã nguội.
+:::
+
 ## 1. Mở rộng schema: cột JSON, cột dự phòng và DDL online
 
-Phần "table format" của slide xuất phát từ ba vấn đề của MySQL cũ:
+**Ý chính:** ba lý do khiến slide đề xuất cột JSON và cột dự phòng là giới hạn của MySQL cũ. MySQL 8 và PostgreSQL đã gỡ hết, nên giờ cứ thêm cột thật qua migration, chỉ dùng JSON cho phần thưa.
 
-1. Thêm cột cần khoá cả bảng, tức là downtime. Giải pháp của slide: cột `data JSON` để thêm thuộc tính mà không cần `ALTER`.
-2. Cần index một trường trong JSON, nhưng MySQL cũ không index được biểu thức. Giải pháp của slide: **tạo sẵn các cột dự phòng** `c1 VARCHAR(200)`, `c2`, …, `c6 INT` lúc tạo bảng, khi cần thì dùng; nhược điểm là phải ghi tài liệu ý nghĩa từng cột.
-3. Trước MySQL 5.6, thêm index khoá cả bảng. Giải pháp: `pt-online-schema-change` (tạo bảng mới, chép dần dữ liệu, dùng trigger đồng bộ thay đổi, rồi đổi tên) hoặc từ 5.6 dùng Online DDL `ALGORITHM=INPLACE, LOCK=NONE`.
+| Vấn đề của MySQL cũ | Giải pháp slide | Hiện nay |
+| --- | --- | --- |
+| Thêm cột khoá cả bảng (downtime) | cột `data JSON`, thêm thuộc tính không cần `ALTER` | `INSTANT` (MySQL 8), sửa metadata (PG 11+) |
+| Không index được biểu thức trên JSON | **tạo sẵn cột dự phòng** `c1 VARCHAR(200)`, `c2`, …, `c6 INT`, ghi tài liệu ý nghĩa từng cột | generated column, expression index, GIN |
+| Trước MySQL 5.6, thêm index khoá bảng | `pt-online-schema-change` hoặc Online DDL `INPLACE, LOCK=NONE` (từ 5.6) | Online DDL |
 
-Vấn đề 1 và 2 đã được MySQL 8 và PostgreSQL giải quyết, nên giải pháp cột dự phòng nay là anti-pattern. Đo trên bảng 1 triệu dòng:
+Đo trên 1 triệu dòng: thêm cột bằng `INSTANT` mất 3,6 ms, cách cũ `COPY` mất 3,56 s vì chép lại cả bảng.
 
+::::deep[Bảng đo ALTER trên MySQL 8.4 và PostgreSQL 16 (1 triệu dòng)]
 | Thao tác (MySQL 8.4, 1 triệu dòng) | Thời gian |
 | --- | --- |
 | `ADD COLUMN nickname VARCHAR(50) NULL, ALGORITHM=INSTANT` | 3,6 ms |
@@ -38,7 +53,10 @@ Vấn đề 1 và 2 đã được MySQL 8 và PostgreSQL giải quyết, nên gi
 | `ADD COLUMN loyalty_tier smallint NOT NULL DEFAULT 0` | 0,8 ms (chỉ sửa metadata, từ PG 11) |
 | `ADD COLUMN signup_token uuid NOT NULL DEFAULT gen_random_uuid()` | 1,0 s (default "volatile" nên phải ghi lại cả bảng) |
 
-Index trường JSON cũng không cần cột dự phòng nữa:
+`pt-online-schema-change` làm theo bốn bước: tạo bảng mới, chép dần dữ liệu, dùng trigger đồng bộ thay đổi, rồi đổi tên.
+::::
+
+Index trường JSON không cần cột dự phòng nữa. **Generated column** là cột do database tự tính từ một biểu thức; **expression index** index thẳng kết quả biểu thức; **GIN** là index ngược, tra "JSON này có chứa khoá/giá trị kia không".
 
 ```sql
 -- MySQL 8: generated column ảo + index thường
@@ -61,31 +79,53 @@ SELECT count(*) FROM app_user WHERE data @> '{"tags":["t13"]}';              -- 
 ```
 
 :::pitfall[Cột dự phòng c1..c6 tạo sẵn là anti-pattern với database hiện đại]{level=mid}
-Giải pháp "tạo sẵn cột `c1 VARCHAR(200)`, `c2`, …, `c6 INT` rồi dùng dần" ra đời khi MySQL cũ phải khoá bảng để thêm cột và không index được biểu thức JSON. Hiện nay cả hai lý do đã hết: MySQL 8.0.29+ thêm cột ở bất kỳ vị trí nào bằng `ALGORITHM=INSTANT` (đo được 3 ms trên 1 triệu dòng), PostgreSQL 11+ thêm cột có default hằng số chỉ bằng sửa metadata (0,8 ms), và trường JSON index được qua generated column, functional index hay GIN. Cột dự phòng để lại tên vô nghĩa, kiểu dữ liệu đoán trước sai, ORM và tài liệu khó hiểu, và chẳng ai dám xoá. Hãy thêm cột thật đúng tên, đúng kiểu, qua migration (Flyway, Liquibase).
+Mẹo "tạo sẵn `c1 VARCHAR(200)`, `c2`, …, `c6 INT` rồi dùng dần" ra đời khi MySQL cũ phải khoá bảng để thêm cột và không index được biểu thức JSON. Cả hai lý do đã hết:
+
+- MySQL 8.0.29+ thêm cột ở bất kỳ vị trí nào bằng `ALGORITHM=INSTANT` (3 ms trên 1 triệu dòng).
+- PostgreSQL 11+ thêm cột có default hằng chỉ bằng sửa metadata (0,8 ms).
+- Trường JSON index được qua generated column, functional index hay GIN.
+
+Cột dự phòng để lại tên vô nghĩa, kiểu đoán sai, ORM và tài liệu khó hiểu, chẳng ai dám xoá. Hãy thêm cột thật đúng tên, đúng kiểu, qua migration (Flyway, Liquibase).
 :::
 
 :::tradeoff[Thuộc tính mới vào cột JSON hay thành cột thật]{level=senior}
-- **Cột thật** khi thuộc tính dùng để lọc, JOIN, sắp xếp, cần ràng buộc (`NOT NULL`, `CHECK`, FK) hoặc có mặt ở hầu hết các dòng. Database biết kiểu, có thống kê chính xác cho planner, và lưu gọn hơn.
-- **Cột JSON** cho thuộc tính thưa, khác nhau theo loại bản ghi (metadata theo kênh bán, cấu hình theo tenant), hoặc dữ liệu chỉ đọc và hiển thị nguyên khối. Slide gợi ý "tận dụng JSON nếu có thể"; mình sửa thành "tận dụng JSON cho phần thưa và ít truy vấn".
-- Vùng giữa: thuộc tính trong JSON nhưng thỉnh thoảng cần lọc thì thêm generated column hoặc expression index; khi nó thành điều kiện lọc chính thì nâng thành cột thật.
-- Dấu hiệu dùng JSON quá tay: code đầy `data->>'...'` trong `WHERE`, không ai biết JSON có những khoá nào, và mỗi dòng một cấu trúc khác nhau. Khi đó cần JSON Schema kiểm ở tầng ứng dụng hoặc `CHECK (jsonb_typeof(...))`.
+- **Cột thật** khi thuộc tính dùng để lọc, JOIN, sắp xếp, cần ràng buộc (`NOT NULL`, `CHECK`, FK) hoặc có ở hầu hết các dòng. Database biết kiểu, có thống kê chính xác cho planner, lưu gọn hơn.
+- **Cột JSON** cho thuộc tính thưa, khác nhau theo loại bản ghi (metadata theo kênh bán, cấu hình theo tenant), hoặc chỉ đọc và hiển thị nguyên khối. Slide nói "tận dụng JSON nếu có thể"; mình sửa thành "tận dụng JSON cho phần thưa và ít truy vấn".
+- **Vùng giữa:** thỉnh thoảng cần lọc thì thêm generated column hoặc expression index; khi thành điều kiện lọc chính thì nâng thành cột thật.
+- **Dấu hiệu quá tay:** `data->>'...'` đầy `WHERE`, không ai biết JSON có khoá nào, mỗi dòng một cấu trúc. Khi đó cần JSON Schema ở tầng ứng dụng hoặc `CHECK (jsonb_typeof(...))`.
 :::
 
-Vấn đề 3 (thêm index không khoá bảng) đã có Online DDL; công cụ ngoài như `pt-online-schema-change` (dùng trigger) và `gh-ost` (đọc binlog, không trigger) vẫn hữu ích khi thao tác chỉ chạy được bằng `COPY` hoặc khi cần điều tiết tốc độ. PostgreSQL dùng `CREATE INDEX CONCURRENTLY`. Ba thuật toán ALTER của MySQL và cách đổi schema theo kiểu expand/contract đã có ở [bài database cơ bản](/posts/database), không nhắc lại ở đây.
+**Online DDL** (đổi schema mà vẫn cho đọc ghi) lo việc thêm index; PostgreSQL dùng `CREATE INDEX CONCURRENTLY`. Công cụ ngoài `pt-online-schema-change` (dùng trigger) và `gh-ost` (đọc binlog, không trigger) vẫn hữu ích khi thao tác chỉ chạy được bằng `COPY` hoặc cần điều tiết tốc độ. Ba thuật toán ALTER và cách đổi schema kiểu expand/contract có ở [bài database cơ bản](/posts/database).
 
 :::pitfall[ALTER "online" vẫn có thể làm tắc cả bảng vì metadata lock]{level=senior}
-Ngay cả `ALGORITHM=INSTANT` hay `INPLACE, LOCK=NONE` của MySQL cũng cần lấy exclusive metadata lock trong chốc lát ở đầu và cuối thao tác (slide gọi là "khoá nhỏ ở cuối"). Nếu đang có một transaction dài chạm vào bảng (một báo cáo chạy 10 phút, một phiên quên commit), lệnh ALTER phải chờ, và mọi truy vấn mới vào bảng đó xếp hàng sau lệnh ALTER: cả bảng đứng im. PostgreSQL có hiện tượng tương tự với `ACCESS EXCLUSIVE`. Phòng tránh: đặt `lock_wait_timeout` (MySQL) hoặc `lock_timeout` (PostgreSQL) ngắn, ví dụ 3 giây, cho phiên chạy migration và thử lại; kiểm tra transaction dài trước khi chạy.
+**Metadata lock** là khoá trên định nghĩa bảng. Ngay cả `INSTANT` hay `INPLACE, LOCK=NONE` cũng cần exclusive metadata lock trong chốc lát ở đầu và cuối (slide gọi là "khoá nhỏ ở cuối").
+
+Nếu một transaction dài đang chạm bảng (báo cáo 10 phút, phiên quên commit), ALTER phải chờ, và mọi truy vấn mới xếp hàng sau ALTER: cả bảng đứng im. PostgreSQL bị tương tự với `ACCESS EXCLUSIVE`.
+
+Phòng tránh: đặt `lock_wait_timeout` (MySQL) hoặc `lock_timeout` (PostgreSQL) ngắn, ví dụ 3 giây, cho phiên migration và thử lại; kiểm tra transaction dài trước khi chạy.
 :::
 
 ## 2. Chọn kiểu dữ liệu
 
-Ba nguyên tắc chung từ slide vẫn đúng: **nhỏ hơn thường tốt hơn**, **đơn giản là tốt**, **tránh NULL nếu được**. Chi tiết theo từng nhóm:
+**Ý chính:** ba nguyên tắc của slide vẫn đúng: **nhỏ hơn thường tốt hơn**, **đơn giản là tốt**, **tránh NULL nếu được**. Hai chỗ cần sửa: múi giờ của `TIMESTAMP`/`DATETIME`, và "tránh NULL" không phải bịa giá trị giả.
 
-**Chuỗi.** `VARCHAR` trong MySQL chỉ dùng số byte cần thiết cộng 1–2 byte độ dài; hợp với chuỗi ngắn, đọc nhiều (tên, tiêu đề). `TEXT`/`BLOB` có thể được InnoDB đưa ra trang lưu riêng, không index được toàn bộ độ dài (chỉ index prefix) và không dùng index để sắp xếp; hợp với log, nội dung bình luận. Slide nói `TEXT` hợp với dữ liệu "cập nhật thường xuyên"; tần suất cập nhật không phải tiêu chí chọn, độ dài và cách truy vấn mới là. Với PostgreSQL thì khác hẳn: `varchar(n)` và `text` lưu giống nhau, giá trị dài hơn khoảng 2 KB được nén và đẩy ra bảng TOAST tự động; `varchar(n)` chỉ thêm một ràng buộc độ dài.
+| Nhóm | Chọn gì | Lưu ý |
+| --- | --- | --- |
+| Chuỗi | `VARCHAR` cho chuỗi ngắn, đọc nhiều; `TEXT` cho log, bình luận | tiêu chí là độ dài và cách truy vấn, không phải tần suất cập nhật như slide nói |
+| Số nguyên | kiểu nhỏ nhất đủ chứa; id có thể lớn thì `BIGINT` ngay từ đầu | `INT(1)` = `INT(11)`, số trong ngoặc chỉ là độ rộng hiển thị |
+| Tiền | `DECIMAL(p, s)` hoặc số nguyên theo đơn vị nhỏ nhất | không `FLOAT`/`DOUBLE` |
+| Thời gian | lưu UTC, có phần lẻ giây | `TIMESTAMP` của MySQL dừng ở 2038 |
+| NULL | `NOT NULL` + default cho cột luôn có giá trị | dữ liệu chưa biết thì để `NULL` |
 
-**Số nguyên.** Chọn kiểu nhỏ nhất đủ chứa: `SMALLINT`, `INT`, `BIGINT`. Id của bảng có thể lớn thì dùng `BIGINT` ngay từ đầu, vì đổi kiểu khoá chính sau này là migrate cả bảng và mọi bảng tham chiếu. `INT(1)` và `INT(11)` giống hệt nhau về lưu trữ và miền giá trị: số trong ngoặc chỉ là độ rộng hiển thị. MySQL 8.4 cảnh báo `Integer display width is deprecated` khi tạo bảng, bỏ nó khỏi định nghĩa, và `INT(1)` vẫn lưu được 123456789.
+::::deep[Chi tiết chuỗi và số nguyên trên MySQL và PostgreSQL]
+**Chuỗi trong MySQL.** `VARCHAR` chỉ dùng số byte cần thiết cộng 1–2 byte độ dài. `TEXT`/`BLOB` có thể được InnoDB đưa ra trang lưu riêng, không index được toàn bộ độ dài (chỉ index prefix) và không dùng index để sắp xếp.
 
-**Tiền.** Không dùng `FLOAT`/`DOUBLE`: chuẩn IEEE 754 lưu giá trị gần nhất ở hệ cơ số 2, và 0,1 không biểu diễn chính xác được. Chạy trên JDK 21:
+**Chuỗi trong PostgreSQL** khác hẳn: `varchar(n)` và `text` lưu giống nhau. Giá trị dài hơn khoảng 2 KB được nén và đẩy ra bảng **TOAST** (bảng phụ chứa giá trị lớn) tự động; `varchar(n)` chỉ thêm ràng buộc độ dài.
+
+**Số nguyên.** Đổi kiểu khoá chính sau này là migrate cả bảng và mọi bảng tham chiếu, nên chọn `BIGINT` sớm. MySQL 8.4 cảnh báo `Integer display width is deprecated` khi tạo bảng, bỏ độ rộng khỏi định nghĩa, và `INT(1)` vẫn lưu được 123456789.
+::::
+
+**Tiền.** Chuẩn IEEE 754 của `FLOAT`/`DOUBLE` lưu giá trị gần nhất ở hệ cơ số 2, nên 0,1 không biểu diễn chính xác được. Chạy trên JDK 21:
 
 ```java
 double d = 0;
@@ -101,28 +141,37 @@ BigDecimal.valueOf(0.1);  // 0.1
 new BigDecimal("100.00").divide(new BigDecimal("3"), 2, RoundingMode.HALF_EVEN); // 33.33, nhân 3 = 99.99
 ```
 
-Trong database dùng `DECIMAL(p, s)` hoặc số nguyên theo đơn vị nhỏ nhất (cent, đồng) như schema [đặt vé máy bay](/posts/dat-ve-may-bay-booking-ledger-lich-su). Dòng cuối nhắc rằng kiểu đúng chưa đủ: chia tiền vẫn phải chọn cách làm tròn và xử lý phần dư (100,00 chia 3 người thì một người trả 33,34).
+Trong database dùng `DECIMAL` hoặc số nguyên như schema [đặt vé máy bay](/posts/dat-ve-may-bay-booking-ledger-lich-su). Dòng cuối nhắc: chia tiền vẫn phải chọn cách làm tròn và chỗ cho phần dư (100,00 chia 3 thì một người trả 33,34).
 
 **Thời gian.** Slide so sánh `TIMESTAMP` và `DATETIME` của MySQL nhưng đảo ngược phần múi giờ:
 
 :::pitfall[Trong MySQL, TIMESTAMP mới là kiểu phụ thuộc time_zone, không phải DATETIME]{level=mid}
-Slide ghi `DATETIME` "phụ thuộc time zone"; thực tế ngược lại. `TIMESTAMP` được đổi từ `time_zone` của phiên sang UTC khi ghi và đổi ngược lại khi đọc; `DATETIME` lưu nguyên giá trị, không biết múi giờ là gì. Thử trên MySQL 8.4: ghi `'2026-11-18 09:00:00'` vào cả hai cột với `time_zone = '+07:00'`, rồi đọc với `time_zone = '+00:00'` thì `TIMESTAMP` trả `02:00`, `DATETIME` vẫn `09:00`. `TIMESTAMP` còn có giới hạn năm 2038: ghi `'2038-01-19 03:14:08'` (UTC) bị lỗi 1292. Về dung lượng, từ MySQL 5.6.4 `DATETIME` chiếm 5 byte, `TIMESTAMP` 4 byte, cộng 0–3 byte cho phần lẻ giây. Với dữ liệu sống quá 2038 (hợp đồng, lịch trả góp, hạn bảo hành) đừng dùng `TIMESTAMP`.
+Slide ghi `DATETIME` "phụ thuộc time zone"; thực tế ngược lại. `TIMESTAMP` đổi từ `time_zone` của phiên sang UTC khi ghi và đổi ngược khi đọc; `DATETIME` lưu nguyên, không biết múi giờ.
+
+- MySQL 8.4: ghi `'2026-11-18 09:00:00'` vào hai cột với `time_zone = '+07:00'`, đọc với `'+00:00'`: `TIMESTAMP` trả `02:00`, `DATETIME` vẫn `09:00`.
+- `TIMESTAMP` dừng ở 2038: ghi `'2038-01-19 03:14:08'` (UTC) bị lỗi 1292.
+- Dung lượng từ MySQL 5.6.4: `DATETIME` 5 byte, `TIMESTAMP` 4 byte, cộng 0–3 byte cho phần lẻ giây.
+
+Dữ liệu sống quá 2038 (hợp đồng, lịch trả góp, hạn bảo hành) đừng dùng `TIMESTAMP`.
 :::
 
-Các thực hành slide gợi ý: lưu phần lẻ giây (`TIMESTAMP(3)`), lưu thêm múi giờ khi thời điểm gắn với địa phương (giờ hẹn khám, giờ cất cánh), và để JVM, hệ điều hành, database cùng chạy ở UTC. Chi tiết về `timestamptz`, `Instant` và DST có ở hai bài [ngày giờ trong backend](/posts/datetime-timezone-cho-backend) và [lưu ngày giờ trong database và JSON](/posts/luu-ngay-gio-trong-database-va-json).
+Slide gợi ý: lưu phần lẻ giây (`TIMESTAMP(3)`), lưu thêm múi giờ khi thời điểm gắn với địa phương (giờ hẹn khám, giờ cất cánh), cho JVM, OS, database cùng chạy UTC. `timestamptz`, `Instant` và DST có ở [ngày giờ trong backend](/posts/datetime-timezone-cho-backend) và [lưu ngày giờ trong database và JSON](/posts/luu-ngay-gio-trong-database-va-json).
 
-**NULL.** Slide (theo sách High Performance MySQL) khuyên tránh cột nullable vì làm index, thống kê và phép so sánh phức tạp hơn. Nên hiểu đúng mức: đặt `NOT NULL` kèm default có nghĩa cho mọi cột **luôn có giá trị**; nhưng đừng bịa giá trị giả (`'1970-01-01'`, `-1`, chuỗi rỗng) cho dữ liệu thật sự chưa biết, vì giá trị giả còn tệ hơn `NULL`: truy vấn đếm, trung bình, so sánh sẽ âm thầm sai. `paid_at` của một đơn chưa thanh toán nên là `NULL`.
+**NULL.** Slide (theo High Performance MySQL) khuyên tránh cột nullable vì làm index, thống kê, so sánh phức tạp hơn. Nhưng đừng bịa giá trị giả (`'1970-01-01'`, `-1`, chuỗi rỗng) cho dữ liệu chưa biết: đếm, trung bình, so sánh sẽ âm thầm sai. `paid_at` của đơn chưa thanh toán nên là `NULL`.
 
 ## 3. View: tiện nhưng dễ đánh lừa
 
-View là một bảng ảo: chỉ lưu câu truy vấn, không lưu dữ liệu, dữ liệu vẫn nằm ở bảng gốc. Ví dụ trên slide: `CREATE VIEW simple_bookings AS SELECT book_ref, date(book_date), total_amount FROM bookings`.
+**Ý chính:** view chỉ lưu câu truy vấn, dữ liệu vẫn ở bảng gốc. Nó nhanh khi database gộp được vào truy vấn của bạn, và chậm bất ngờ khi phải tính toàn bộ view trước (view có `GROUP BY` bị JOIN vào).
 
-MySQL thực thi view theo một trong hai thuật toán:
+Ví dụ slide: `CREATE VIEW simple_bookings AS SELECT book_ref, date(book_date), total_amount FROM bookings`. MySQL chạy view theo hai thuật toán:
 
-- **MERGE** (mặc định khi được): gộp câu truy vấn của người dùng với định nghĩa view thành một câu, chạy thẳng trên bảng gốc, nên dùng được index.
-- **TEMPTABLE**: chạy câu của view, đổ kết quả vào bảng tạm, rồi chạy câu của người dùng trên bảng tạm. Bắt buộc khi view có `GROUP BY`, `DISTINCT`, hàm tổng hợp, `LIMIT`, `UNION`. Ép `ALGORITHM=MERGE` cho view như vậy chỉ nhận cảnh báo 1354 và MySQL tự dùng TEMPTABLE.
+- **MERGE** (mặc định khi được): gộp câu của người dùng với định nghĩa view thành một câu chạy thẳng trên bảng gốc, nên dùng được index.
+- **TEMPTABLE**: tính view vào bảng tạm rồi mới chạy câu của người dùng. Bắt buộc khi view có `GROUP BY`, `DISTINCT`, hàm tổng hợp, `LIMIT`, `UNION`. Ép `ALGORITHM=MERGE` chỉ nhận cảnh báo 1354 và MySQL vẫn dùng TEMPTABLE.
 
-Thí nghiệm trên MySQL 8.4 với bảng `click` 500.000 dòng và view `v_click_count` (`GROUP BY user_id`):
+Sách cũ nói TEMPTABLE thì "mất index"; từ MySQL 8.0.22, điều kiện trên cột nhóm được đẩy vào trong view, nhưng điều kiện qua JOIN thì không.
+
+::::deep[Thí nghiệm view trên MySQL 8.4 và PostgreSQL 16]
+MySQL 8.4, bảng `click` 500.000 dòng, view `v_click_count` (`GROUP BY user_id`):
 
 | Truy vấn | Kết quả |
 | --- | --- |
@@ -131,17 +180,25 @@ Thí nghiệm trên MySQL 8.4 với bảng `click` 500.000 dòng và view `v_cli
 | JOIN `app_user` (3 user) với `v_click_count` | **Materialize toàn bộ view**: quét 500.000 dòng, gom 20.000 nhóm, 65 ms |
 | Cùng truy vấn viết thẳng trên bảng `click` | Lookup index cho 3 user, 0,05 ms |
 
-:::til[Từ MySQL 8.0.22, điều kiện lọc được đẩy vào trong view có GROUP BY]{level=senior}
-Sách cũ nói view dùng thuật toán TEMPTABLE thì "mất index". Từ MySQL 8.0.22, optimizer có derived condition pushdown: với view `v_click_count` (`GROUP BY user_id`) trên 500.000 dòng, `SELECT * FROM v_click_count WHERE user_id = 42` vẫn chạy `ref` trên index `idx_user` và chỉ đọc 25 dòng, vì điều kiện trên cột nhóm được đẩy vào trước khi tổng hợp. Điều kiện trên cột tổng hợp (`cnt > 30`) hay điều kiện đến từ JOIN thì không được đẩy. Bật tắt bằng `optimizer_switch='derived_condition_pushdown=on'`.
-:::
+**Bảng dẫn xuất** (derived table) là kết quả trung gian của một subquery trong `FROM`. PostgreSQL 16 cũng vậy: lọc trực tiếp trên view 0,06 ms, JOIN với dải `author_id` cao thì phải tổng hợp 1,8 triệu dòng, 242 ms.
 
-Dòng thứ hai là điểm slide chưa cập nhật: từ MySQL 8.0.22, điều kiện trên cột `GROUP BY` được đẩy vào bảng dẫn xuất (derived condition pushdown), nên "TEMPTABLE thì mất index" không còn đúng tuyệt đối. Nhưng điều kiện đi qua JOIN thì không được đẩy, và PostgreSQL 16 cũng vậy: lọc trực tiếp trên view 0,06 ms, JOIN với dải `author_id` cao thì phải tổng hợp 1,8 triệu dòng, 242 ms.
+:::til[Từ MySQL 8.0.22, điều kiện lọc được đẩy vào trong view có GROUP BY]{level=senior}
+Từ MySQL 8.0.22, optimizer có **derived condition pushdown**. Với view `v_click_count` (`GROUP BY user_id`) trên 500.000 dòng, `SELECT * FROM v_click_count WHERE user_id = 42` vẫn chạy `ref` trên `idx_user` và chỉ đọc 25 dòng, vì điều kiện trên cột nhóm được áp trước khi tổng hợp.
+
+Điều kiện trên cột tổng hợp (`cnt > 30`) hay điều kiện đến từ JOIN thì không được đẩy. Bật tắt bằng `optimizer_switch='derived_condition_pushdown=on'`.
+:::
+::::
 
 :::pitfall[View có GROUP BY bị JOIN vào sẽ được tính toàn bộ trước khi lọc]{level=senior}
-Một view có `GROUP BY` trông như một bảng nhỏ gọn, nên rất dễ đem JOIN vào truy vấn khác. MySQL (thuật toán TEMPTABLE) và PostgreSQL đều đẩy được điều kiện lọc trực tiếp trên cột nhóm vào trong view, nhưng điều kiện đi qua JOIN thì không: database tính toàn bộ view rồi mới ghép. Đo trên MySQL 8.4: JOIN 3 user với view đếm click (500.000 dòng) mất 65 ms vì phải gom cả 20.000 nhóm; viết thẳng trên bảng gốc chỉ 0,05 ms. PostgreSQL 16 với 2 triệu bài viết: 242 ms so với 0,06 ms. Luôn xem `EXPLAIN` của truy vấn dùng view, đặc biệt khi view lồng view.
+View có `GROUP BY` trông như một bảng nhỏ gọn, nên dễ bị đem JOIN vào truy vấn khác. MySQL (TEMPTABLE) và PostgreSQL đẩy được điều kiện lọc trên cột nhóm, nhưng không đẩy điều kiện qua JOIN: database tính toàn bộ view rồi mới ghép.
+
+- MySQL 8.4: JOIN 3 user với view đếm click (500.000 dòng) mất 65 ms vì gom cả 20.000 nhóm; viết thẳng trên bảng gốc 0,05 ms.
+- PostgreSQL 16 với 2 triệu bài viết: 242 ms so với 0,06 ms.
+
+Luôn xem `EXPLAIN` của truy vấn dùng view, nhất là view lồng view.
 :::
 
-MySQL không có materialized view. PostgreSQL có:
+**Materialized view** lưu sẵn kết quả, phải refresh để cập nhật. MySQL không có; PostgreSQL có:
 
 ```sql
 CREATE MATERIALIZED VIEW mv_post_count AS
@@ -154,15 +211,22 @@ CREATE UNIQUE INDEX ON mv_post_count (author_id);
 REFRESH MATERIALIZED VIEW CONCURRENTLY mv_post_count;  -- 417 ms, người đọc không bị chặn
 ```
 
-`REFRESH` thường khoá view với người đọc trong suốt thời gian chạy; `CONCURRENTLY` không chặn đọc nhưng cần unique index và chạy chậm hơn vì phải so sánh từng dòng. Dữ liệu trễ tới lần refresh kế tiếp, nên view này hợp cho báo cáo, không hợp cho số dư tài khoản.
+`REFRESH` thường khoá người đọc suốt lúc chạy; `CONCURRENTLY` thì không, nhưng chậm hơn vì so từng dòng. Dữ liệu trễ tới lần refresh kế: hợp báo cáo, không hợp số dư.
 
-Ba công dụng của view mà slide nêu, kèm chi tiết:
+Ba công dụng của view theo slide:
 
-1. **Đơn giản hoá truy vấn phức tạp** (JOIN, hàm). Hữu ích cho người phân tích dữ liệu, nhưng với code ứng dụng, mình thích để truy vấn trong repository nơi có thể đọc và test.
-2. **Lớp bảo mật**: nhân sự chỉ thấy hồ sơ, kế toán chỉ thấy số dư. Ở PostgreSQL, view mặc định chạy với quyền của **chủ view**: thử trên PG 16, role `hr` không có quyền trên bảng `author` vẫn đọc được 100.000 dòng qua view. Từ PG 15 có `WITH (security_invoker = true)` để view kiểm quyền của người gọi (khi đó `hr` nhận `permission denied`); còn `security_barrier` chặn việc hàm do người dùng viết đọc lén dòng bị lọc. Chọn chế độ nào là quyết định bảo mật có chủ đích, không phải mặc định.
-3. **Tương thích ngược**: đổi tên bảng `user` thành `account` nhưng tạo view `user` trỏ vào `account` để code cũ chạy tiếp trong lúc chuyển dần.
+1. **Đơn giản hoá truy vấn phức tạp** (JOIN, hàm): hợp với người phân tích; code ứng dụng thì mình để truy vấn trong repository cho dễ đọc, dễ test.
+2. **Lớp bảo mật**: nhân sự chỉ thấy hồ sơ, kế toán chỉ thấy số dư. Ở PostgreSQL, view mặc định chạy với quyền của **chủ view**, nên chọn chế độ là quyết định bảo mật có chủ đích.
+3. **Tương thích ngược**: đổi tên bảng `user` thành `account`, tạo view `user` trỏ vào `account` để code cũ chạy tiếp.
 
-View đơn giản (một bảng, không tổng hợp) **cập nhật được** ở cả MySQL và PostgreSQL. Slide khuyên không dùng; nếu dùng, thêm `WITH CHECK OPTION` để không ghi được dòng nằm ngoài điều kiện của view. Thử: view `v_sg_author` lọc `country = 'SG'`, lệnh đổi một tác giả sang `VN` qua view bị từ chối với `new row violates check option`.
+View đơn giản (một bảng, không tổng hợp) **cập nhật được** ở cả hai database. Slide khuyên không dùng; nếu dùng, thêm `WITH CHECK OPTION` để không ghi được dòng nằm ngoài điều kiện của view.
+
+::::deep[Thử nghiệm quyền của view và WITH CHECK OPTION trên PostgreSQL 16]
+- **Quyền chủ view:** role `hr` không có quyền trên bảng `author` vẫn đọc được 100.000 dòng qua view.
+- **`WITH (security_invoker = true)`** (từ PG 15): view kiểm quyền người gọi, khi đó `hr` nhận `permission denied`.
+- **`security_barrier`**: chặn hàm do người dùng viết đọc lén dòng bị lọc.
+- **`WITH CHECK OPTION`:** view `v_sg_author` lọc `country = 'SG'`; lệnh đổi một tác giả sang `VN` qua view bị từ chối với `new row violates check option`.
+::::
 
 ## Bài tập
 
@@ -170,7 +234,8 @@ View đơn giản (một bảng, không tổng hợp) **cập nhật được** 
 
 **Đề:** bảng `customer` cũ có `c1 VARCHAR(200)` đang chứa mã giới thiệu và `c5 INT` đang chứa hạng thành viên. Đổi thành cột có tên, không downtime.
 
-**Lời giải** (dàn ý, chưa chạy toàn bộ trên dữ liệu thật): áp dụng expand/contract.
+::::deep[Lời giải Bài 1: expand/contract sáu bước]
+Dàn ý, chưa chạy toàn bộ trên dữ liệu thật. **Expand/contract**: thêm cái mới song song, chuyển dần, rồi mới bỏ cái cũ.
 
 1. **Expand**: `ALTER TABLE customer ADD COLUMN referral_code VARCHAR(20) NULL, ADD COLUMN loyalty_tier TINYINT NULL, ALGORITHM=INSTANT`.
 2. **Ghi kép**: phiên bản ứng dụng mới ghi cả `c1` và `referral_code`, đọc vẫn từ `c1`.
@@ -178,13 +243,13 @@ View đơn giản (một bảng, không tổng hợp) **cập nhật được** 
 4. **Kiểm tra**: đếm dòng lệch nhau bằng 0; thêm `NOT NULL` và index nếu cần.
 5. **Chuyển đọc** sang cột mới; sau một chu kỳ release, ngừng ghi `c1`, `c5`.
 6. **Contract**: `DROP COLUMN c1, DROP COLUMN c5` (MySQL 8.0.29+ làm được bằng `INSTANT`).
+::::
 
 ### Bài 2: Sửa truy vấn JOIN với view đếm
 
 **Đề:** màn hình quản trị hiển thị 3 tác giả kèm số bài viết bằng cách JOIN bảng `author` với view `v_post_count` (`SELECT author_id, count(*) FROM post GROUP BY author_id`). Trên 2 triệu bài viết, truy vấn mất hàng trăm mili giây. Giải thích và sửa.
 
-**Lời giải** (chạy trên PostgreSQL 16):
-
+::::deep[Lời giải Bài 2: LATERAL thay cho JOIN với view (PostgreSQL 16)]
 ```sql
 -- Trước: view bị tổng hợp gần như toàn bộ rồi mới merge join
 SELECT a.author_id, v.cnt
@@ -204,55 +269,85 @@ WHERE a.author_id BETWEEN 90000 AND 90002;
 -- Execution Time: 1.049 ms
 ```
 
-Điều kiện `author_id BETWEEN ...` nằm trên bảng `author`, nên planner không đẩy được nó vào trong `GROUP BY` của view; nó chọn merge join và phải tổng hợp mọi tác giả có id nhỏ hơn 90.002. Viết `LATERAL` (hoặc subquery tương quan trong `SELECT`) biến bài toán thành 3 lần tra index `post (author_id, ...)`. Trên MySQL 8.4 cách tương tự là viết thẳng trên bảng `click` với `GROUP BY` sau JOIN (0,05 ms so với 65 ms ở mục 3). Nếu màn hình cần số đếm cho rất nhiều tác giả cùng lúc, cột đếm phi chuẩn hoá ở [phần 1](/posts/quy-trinh-data-modeling-va-table-template) hoặc materialized view hợp hơn.
+Điều kiện `author_id BETWEEN ...` nằm trên bảng `author`, nên planner không đẩy được vào trong `GROUP BY` của view. Nó chọn merge join và phải tổng hợp mọi tác giả có id nhỏ hơn 90.002.
 
+Viết `LATERAL` (hoặc subquery tương quan trong `SELECT`) biến bài toán thành 3 lần tra index `post (author_id, ...)`. Trên MySQL 8.4 cách tương tự là viết thẳng trên bảng `click` với `GROUP BY` sau JOIN (0,05 ms so với 65 ms ở mục 3). Nếu cần số đếm cho rất nhiều tác giả cùng lúc, cột đếm phi chuẩn hoá ở [phần 1](/posts/quy-trinh-data-modeling-va-table-template) hoặc materialized view hợp hơn.
+::::
+
+## Ghi nhớ
+
+- Giải thích được vì sao cột dự phòng `c1..c6` từng hợp lý và vì sao giờ là anti-pattern.
+- Biết khi nào thuộc tính vào JSON, khi nào thành cột thật, và cách index trường JSON trên MySQL lẫn PostgreSQL.
+- Giải thích được vì sao ALTER "online" vẫn làm tắc bảng, và cách phòng.
+- Biết kiểu nào cho tiền và thời gian, và chỉ ra được chỗ slide sai về `TIMESTAMP`/`DATETIME`.
+- Giải thích được khi nào view dùng được index và khi nào bị tính toàn bộ; biết bẫy quyền của view PostgreSQL.
 
 ## Câu hỏi phỏng vấn
 
 ### Junior
 
 :::interview[View có lưu dữ liệu không?]{level=junior}
-View thường không lưu dữ liệu, chỉ lưu câu truy vấn; mỗi lần đọc view, database chạy lại câu đó trên bảng gốc. Materialized view (PostgreSQL có, MySQL không) thì lưu sẵn kết quả và phải refresh để cập nhật.
+**View thường không lưu dữ liệu, chỉ lưu câu truy vấn.**
+
+Mỗi lần đọc view, database chạy lại câu đó trên bảng gốc. Materialized view (PostgreSQL có, MySQL không) thì lưu sẵn kết quả và phải refresh để cập nhật.
 :::
 
 :::interview[Vì sao không lưu tiền bằng FLOAT hoặc DOUBLE?]{level=junior}
-IEEE 754 lưu giá trị gần nhất ở hệ nhị phân, nên 0,1 không biểu diễn chính xác; cộng mười lần 0,10 bằng `double` trong Java ra 0,9999999999999999. Dùng `DECIMAL` trong database và `BigDecimal` (tạo từ chuỗi hoặc `valueOf`) trong Java, hoặc số nguyên theo đơn vị nhỏ nhất.
+**Vì IEEE 754 lưu giá trị gần nhất ở hệ nhị phân, nên 0,1 không biểu diễn chính xác.**
+
+Cộng mười lần 0,10 bằng `double` trong Java ra 0,9999999999999999. Dùng `DECIMAL` trong database và `BigDecimal` (tạo từ chuỗi hoặc `valueOf`) trong Java, hoặc số nguyên theo đơn vị nhỏ nhất.
 :::
 
 :::interview[INT(1) và INT(11) khác nhau thế nào?]{level=junior}
-Về lưu trữ và miền giá trị thì không khác: cả hai đều là `INT` 4 byte. Số trong ngoặc chỉ là độ rộng hiển thị, đã bị MySQL 8 đánh dấu lỗi thời và bỏ khỏi định nghĩa bảng.
+**Về lưu trữ và miền giá trị thì không khác: cả hai đều là `INT` 4 byte.**
+
+Số trong ngoặc chỉ là độ rộng hiển thị, đã bị MySQL 8 đánh dấu lỗi thời và bỏ khỏi định nghĩa bảng.
 :::
 
 ### Mid
 
 :::interview[TIMESTAMP và DATETIME trong MySQL khác nhau thế nào?]{level=mid}
-`TIMESTAMP` đổi theo `time_zone` của phiên khi ghi và đọc, lưu nội bộ UTC, 4 byte, chỉ tới 2038-01-19. `DATETIME` lưu nguyên giá trị không múi giờ, 5 byte, tới năm 9999. Dữ liệu vượt 2038 hoặc là giờ địa phương có chủ đích thì dùng `DATETIME` kèm cột múi giờ; thời điểm hệ thống thì lưu UTC.
+**`TIMESTAMP` đổi theo `time_zone` của phiên và dừng ở 2038; `DATETIME` lưu nguyên, không múi giờ.**
+
+`TIMESTAMP` lưu nội bộ UTC, 4 byte, chỉ tới 2038-01-19. `DATETIME` 5 byte, tới năm 9999. Dữ liệu vượt 2038 hoặc là giờ địa phương có chủ đích thì dùng `DATETIME` kèm cột múi giờ; thời điểm hệ thống thì lưu UTC.
 :::
 
 :::interview[View MERGE và TEMPTABLE trong MySQL khác nhau thế nào?]{level=mid}
-MERGE gộp câu của người dùng với định nghĩa view rồi chạy trên bảng gốc, dùng được index. TEMPTABLE tính kết quả view vào bảng tạm rồi mới chạy câu của người dùng; bắt buộc khi view có `GROUP BY`, `DISTINCT`, tổng hợp, `LIMIT`, `UNION`. Từ 8.0.22 điều kiện trên cột nhóm được đẩy vào trong, nhưng điều kiện qua JOIN thì không.
+**MERGE gộp câu của người dùng vào view và chạy trên bảng gốc; TEMPTABLE tính view vào bảng tạm trước.**
+
+MERGE dùng được index. TEMPTABLE bắt buộc khi view có `GROUP BY`, `DISTINCT`, tổng hợp, `LIMIT`, `UNION`. Từ 8.0.22 điều kiện trên cột nhóm được đẩy vào trong, nhưng điều kiện qua JOIN thì không.
 :::
 
 :::interview[varchar(n) và text trong PostgreSQL khác nhau thế nào?]{level=mid}
-Về lưu trữ thì giống nhau; `varchar(n)` chỉ thêm ràng buộc độ dài. Giá trị dài được nén và đẩy ra TOAST tự động ở cả hai. Khác với MySQL, nơi `TEXT` có thể nằm ngoài trang, chỉ index được prefix và không dùng index để sắp xếp.
+**Về lưu trữ thì giống nhau; `varchar(n)` chỉ thêm ràng buộc độ dài.**
+
+Giá trị dài được nén và đẩy ra TOAST tự động ở cả hai. Khác với MySQL, nơi `TEXT` có thể nằm ngoài trang, chỉ index được prefix và không dùng index để sắp xếp.
 :::
 
 ### Senior
 
 :::interview[Khi nào đưa thuộc tính vào cột JSON, khi nào thành cột thật?]{level=senior}
-Cột thật khi cần lọc, JOIN, sắp xếp, ràng buộc, hoặc hầu hết dòng có giá trị. JSON cho thuộc tính thưa, khác nhau theo loại bản ghi, chỉ hiển thị. Cần lọc thỉnh thoảng thì generated column hoặc expression/GIN index; thành điều kiện chính thì nâng thành cột thật. Thêm cột giờ đã rẻ (`INSTANT` ở MySQL 8, default hằng ở PG 11+), nên lý do "tránh ALTER" không còn.
+**Cột thật khi cần lọc, JOIN, sắp xếp, ràng buộc, hoặc hầu hết dòng có giá trị; JSON cho thuộc tính thưa, chỉ hiển thị.**
+
+JSON hợp với thuộc tính khác nhau theo loại bản ghi. Cần lọc thỉnh thoảng thì generated column hoặc expression/GIN index; thành điều kiện chính thì nâng thành cột thật. Thêm cột giờ đã rẻ (`INSTANT` ở MySQL 8, default hằng ở PG 11+), nên lý do "tránh ALTER" không còn.
 :::
 
 :::interview[Lệnh ALTER online vẫn làm tắc production. Vì sao và phòng thế nào?]{level=senior}
-ALTER cần exclusive metadata lock trong chốc lát; nếu có transaction dài đang chạm bảng, ALTER chờ, và mọi truy vấn mới xếp hàng sau ALTER, nên cả bảng đứng. Phòng bằng `lock_wait_timeout`/`lock_timeout` ngắn cho phiên migration kèm thử lại, kiểm tra transaction dài trước khi chạy, và chạy giờ thấp điểm.
+**Vì ALTER vẫn cần exclusive metadata lock trong chốc lát, và phải chờ transaction dài đang chạm bảng.**
+
+Trong lúc ALTER chờ, mọi truy vấn mới xếp hàng sau nó, nên cả bảng đứng. Phòng bằng `lock_wait_timeout`/`lock_timeout` ngắn cho phiên migration kèm thử lại, kiểm tra transaction dài trước khi chạy, và chạy giờ thấp điểm.
 :::
 
 :::interview[Dùng view làm lớp phân quyền trong PostgreSQL cần chú ý gì?]{level=senior}
-Mặc định view chạy với quyền của chủ view, nên role chỉ được cấp quyền trên view vẫn đọc được bảng gốc qua nó; đó là cơ chế phân quyền, nhưng cũng là lỗ hổng nếu không chủ đích. Từ PG 15, `security_invoker = true` bắt view kiểm quyền người gọi. `security_barrier` ngăn hàm do người dùng viết nhìn thấy dòng bị lọc. Với phân quyền theo dòng, cân nhắc row-level security.
+**Mặc định view chạy với quyền của chủ view, nên role chỉ được cấp quyền trên view vẫn đọc được bảng gốc qua nó.**
+
+Đó là cơ chế phân quyền, nhưng cũng là lỗ hổng nếu không chủ đích. Từ PG 15, `security_invoker = true` bắt view kiểm quyền người gọi. `security_barrier` ngăn hàm do người dùng viết nhìn thấy dòng bị lọc. Với phân quyền theo dòng, cân nhắc row-level security.
 :::
 
 :::interview[REFRESH MATERIALIZED VIEW CONCURRENTLY cần gì và đổi lại được gì?]{level=senior}
-Cần một unique index không có `WHERE` trên materialized view, nếu không PostgreSQL báo lỗi. Đổi lại người đọc không bị chặn trong lúc refresh; cái giá là refresh chậm hơn vì phải so từng dòng giữa kết quả cũ và mới. Dữ liệu vẫn trễ tới lần refresh kế tiếp.
+**Cần một unique index không có `WHERE` trên materialized view; đổi lại người đọc không bị chặn trong lúc refresh.**
+
+Thiếu unique index thì PostgreSQL báo lỗi. Cái giá là refresh chậm hơn vì phải so từng dòng giữa kết quả cũ và mới. Dữ liệu vẫn trễ tới lần refresh kế tiếp.
 :::
 
 ## Từ vựng tiếng Anh

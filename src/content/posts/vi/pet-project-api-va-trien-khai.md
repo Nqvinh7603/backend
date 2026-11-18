@@ -355,6 +355,8 @@ LIMIT :size OFFSET :offset;
 
 Trước khi deploy thật (sau M6), kiểm lại dự án theo [12-Factor App](/posts/twelve-factor-app): config và secret lấy từ biến môi trường chứ không nằm trong `application-prod.yml`, ứng dụng tắt êm khi nhận SIGTERM (`server.shutdown=graceful`, readiness probe), và migration Flyway chạy thành một Job riêng thay vì lúc mỗi replica khởi động.
 
+Ở M6, JWT mới chỉ trả lời "ai đang gọi"; câu "người này được sửa khách sạn nào" (role, permission, kiểm tra quyền sở hữu từng object) xem ở [Phân quyền, SSO và OAuth2](/posts/phan-quyen-rbac-sso-va-oauth2). Tắt êm chỉ chạy được nếu SIGTERM tới được JVM: chạy `java` qua shell form trong Dockerfile thì process PID 1 là `sh` và tín hiệu bị nuốt, xem [Hệ điều hành cho backend](/posts/he-dieu-hanh-kernel-process-thread); còn chạy container bằng user không phải root và xoay log không làm đầy đĩa có ở [Linux cho backend](/posts/linux-file-system-va-shell).
+
 ## 4. Chiến lược test
 
 ```mermaid

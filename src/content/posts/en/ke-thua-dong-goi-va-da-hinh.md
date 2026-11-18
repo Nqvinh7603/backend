@@ -11,11 +11,22 @@ tags: [inheritance, encapsulation, polymorphism, dynamic-dispatch, method-overlo
 
 > **Object-oriented programming** series: [1. Classes, objects, access modifiers](/en/posts/lap-trinh-huong-doi-tuong) · [2. Immutability, equals/hashCode, final](/en/posts/bat-bien-equals-hashcode-va-final) · **3. Inheritance, encapsulation, polymorphism** · [4. Abstract classes and interfaces](/en/posts/abstract-class-va-interface) · [5. UML, class relationships](/en/posts/lap-trinh-huong-doi-tuong-phan-2) · [6. Wrappers, BigDecimal, String](/en/posts/wrapper-bigdecimal-va-string)
 
-Inheritance lets you reuse code, polymorphism lets you add a new kind of thing without touching old code, and encapsulation keeps every object in a valid state. Misused, they do the opposite: a deep hierarchy lets a small change in a parent break its children, and a setter for every field scatters business logic everywhere.
+Inheritance reuses code, polymorphism lets you add a new kind of thing without touching old code, and encapsulation keeps every object valid; misused, deep hierarchies turn fragile and business logic scatters everywhere. After this post you can explain `extends`/`super`/`@Override`, how the JVM picks a method at runtime, and the traps interviewers like. Read [part 1](/en/posts/lap-trinh-huong-doi-tuong) first (classes, constructors, access modifiers); abstraction and object initialization order are in [part 4](/en/posts/abstract-class-va-interface).
 
-This part covers three of the four OOP pillars, from the syntax (`extends`, `super`, `@Override`) to how the JVM picks a method at runtime and the traps that come up in interviews. Read [part 1](/en/posts/lap-trinh-huong-doi-tuong) first (classes, constructors, access modifiers). The fourth pillar, abstraction, together with object initialization order, is in [part 4](/en/posts/abstract-class-va-interface).
+:::summary
+- Inheritance is an "is-a" relationship and the tightest coupling between two classes. Default to composition.
+- A subclass must stand in for its parent without changing behavior (Liskov). `Square extends Rectangle` with setters is the classic counterexample.
+- Encapsulation = guarding invariants with behavior (`withdraw`), not getters and setters for every field.
+- Overloads are picked at compile time from the arguments' **declared** types; overrides at runtime from the object's **actual** type.
+- The declared type decides what you can call, the runtime type decides what runs. Fields and static methods aren't polymorphic (they're only hidden).
+- Trap #1: `list.remove(1)` on a `List<Integer>` removes by index, not by value.
+
+**Picture it:** calling `shape.area()` is like pressing "play" on a universal remote: one button, and the TV, speaker or projector each knows what to do.
+:::
 
 ## 1. The four pillars of OOP
+
+**Key idea:** OOP rests on four pillars: encapsulation, inheritance, polymorphism and abstraction. This post covers the first three; abstraction (abstract classes, interfaces) is in [part 4](/en/posts/abstract-class-va-interface).
 
 ```mermaid
 flowchart LR
@@ -25,11 +36,9 @@ flowchart LR
   OOP --> A[Abstraction<br/>expose only what matters]
 ```
 
-This post covers inheritance, encapsulation and polymorphism; abstraction (abstract classes, interfaces) is in [part 4](/en/posts/abstract-class-va-interface).
-
 ## 2. Inheritance
 
-Inheritance creates a new class (subclass) based on, and extending, an existing one (superclass). The relationship is **"is-a"**: a `Dog` is an `Animal`.
+**Key idea:** a subclass is built by extending an existing superclass, in an **"is-a"** relationship: a `Dog` is an `Animal`. Java allows only one parent class, and inheritance should be used sparingly.
 
 ```java
 class Animal {
@@ -56,31 +65,36 @@ class Dog extends Animal {
 }
 ```
 
-- `super(...)` calls the parent constructor; `super.method()` calls the parent's version of a method. If you don't write `super(...)`, the compiler inserts a no-arg `super()`, which fails to compile when the parent has no no-arg constructor. Since Java 25 (JEP 513) you may put some statements *before* `super(...)`, for example argument validation, as long as they don't touch `this`.
-- `this` refers to the current object.
-- A subclass **can't access** the parent's `private` fields directly; it has to go through `public` or `protected` methods. The field still *exists* inside the subclass object.
-- Java allows only **single inheritance of classes** (one `extends`), which avoids the "diamond problem". A class can `implements` many interfaces.
-- Every class implicitly extends `java.lang.Object`.
-- Constructors are **not inherited**: a subclass declares its own constructors and calls the right `super(...)`. `static` members are inherited (reachable through the subclass name) but aren't polymorphic.
-- A `final class` (like `String`) can't be extended, and a `final` method can't be overridden.
+| Rule | Detail |
+| --- | --- |
+| `super(...)` / `super.method()` | Calls the parent constructor / the parent's version of a method. Leave it out and the compiler inserts a no-arg `super()`, which fails to compile if the parent has no such constructor. |
+| `this` | Refers to the current object. |
+| The parent's `private` fields | Still *exist* inside the subclass object, but the subclass can't touch them directly; it goes through `public`/`protected` methods. |
+| Single inheritance | A class `extends` only one class (avoiding the "diamond problem") but can `implements` many interfaces. Every class implicitly extends `java.lang.Object`. |
+| Constructors | **Not inherited**: a subclass declares its own and calls the right `super(...)`. |
+| `static` members | Inherited (reachable through the subclass name) but not polymorphic. |
+| `final` | A `final class` (like `String`) can't be extended; a `final` method can't be overridden. |
 
-**Don't extend classes casually.** The slides give this advice, and they're right; here is why:
+Since Java 25 (JEP 513) you may put some statements *before* `super(...)`, for example argument validation, as long as they don't touch `this`.
+
+The slides say "don't extend classes casually", and they're right. Here is why:
 
 :::pitfall[Extending a concrete class couples you to its implementation]{level=mid}
-- Inheritance is the **tightest coupling** between two classes: the subclass depends on the parent's implementation details (the *fragile base class* problem).
-- The classic example: `class InstrumentedSet extends HashSet` counts additions by overriding both `add` and `addAll`. But `HashSet.addAll` calls `add` internally, so every element is counted twice.
-- `Stack extends Vector` in the JDK is a design mistake: `Stack` exposes `add(index, e)` and breaks its own LIFO behavior.
+This is the *fragile base class* problem: change the parent's internals and the subclass breaks.
 
+- `class InstrumentedSet extends HashSet` counts additions by overriding both `add` and `addAll`. But `HashSet.addAll` calls `add` internally, so every element is counted twice.
+- `Stack extends Vector` in the JDK is a design mistake: `Stack` exposes `add(index, e)` and breaks LIFO.
 :::
 
 :::tradeoff[Composition vs inheritance]{level=mid}
-- The principle: **favor composition over inheritance** (see [part 5](/en/posts/lap-trinh-huong-doi-tuong-phan-2)). Inherit only for a genuine is-a relationship that respects the **Liskov Substitution Principle**: anywhere a parent is used, a child must work without changing the behavior. The famous counterexample is `Square extends Rectangle`: a square's `setWidth` must also change the height, so code written for `Rectangle` breaks when handed a `Square`.
-
+**Favor composition** (wrap an object and delegate to it, see [part 5](/en/posts/lap-trinh-huong-doi-tuong-phan-2)). Inherit only for a genuine is-a relationship that respects the **Liskov Substitution Principle**: anywhere a parent is used, a child must work without changing the behavior. The famous counterexample: `Square extends Rectangle` (see right below).
 :::
 
 ### Example: the quadrilateral tree and the limits of "is-a"
 
-The slides illustrate inheritance with a familiar geometry tree: the quadrilateral is the root; a parallelogram is a quadrilateral; rectangles and rhombuses are both parallelograms; and a square is a rectangle. Redrawn as a UML class diagram:
+**Key idea:** the geometry tree is mathematically correct, but a mathematical "is-a" isn't enough for a safe class hierarchy. Math talks about **properties** of shapes; classes also carry **behavior**, especially state-changing behavior.
+
+The slides draw: the quadrilateral is the root; a parallelogram is a quadrilateral; rectangles and rhombuses are parallelograms; a square is a rectangle. Redrawn as a UML class diagram:
 
 ```mermaid
 classDiagram
@@ -96,16 +110,14 @@ classDiagram
   Rectangle <|-- Square
 ```
 
-Every arrow goes **from the subclass up to the parent**, with a hollow triangle touching the parent: "the child knows its parent; the parent doesn't know its children".
+Arrows go **from the subclass up to the parent**, with a hollow triangle touching the parent: the child knows its parent, the parent doesn't know its children.
 
 :::pitfall[UML inheritance arrows point from the subclass to the parent]{level=junior}
-The quadrilateral picture on the slide draws arrows from parent to child (Quadrilateral → Parallelogram), which reads more like a taxonomy chart than UML. In a UML class diagram, generalization is a solid line with a **hollow triangle at the parent's end**, and the arrow runs from the subclass (`Square`) to the parent (`Rectangle`). The reason: the subclass depends on the parent (the `extends` lives in the subclass's code), while the parent knows nothing about its subclasses.
+The slide draws arrows from parent to child (Quadrilateral → Parallelogram), which reads more like a taxonomy chart than UML. In UML, generalization (the inheritance relationship) is a solid line with a **hollow triangle at the parent's end**, running from `Square` to `Rectangle`. The reason: the `extends` lives in the subclass's code, so the subclass depends on the parent, not the other way round.
 :::
 
-The tree is mathematically correct, but a mathematical "is-a" isn't enough to make a safe class hierarchy. Math talks about **properties** of shapes (a square *satisfies* every condition of a rectangle). Classes also carry **behavior**, and state-changing behavior in particular.
-
 :::pitfall[`Square extends Rectangle` breaks Liskov once shapes have setters]{level=mid}
-A square is a rectangle in geometry, but if `Rectangle` has independent `setWidth`/`setHeight`, then `Square` must change both sides together, and code that is correct for `Rectangle` breaks when it gets a `Square`:
+If `Rectangle` has independent `setWidth`/`setHeight`, `Square` must change both sides together. Code that is correct for `Rectangle` then breaks when it gets a `Square`:
 
 ```java
 static void stretch(Rectangle r) {
@@ -115,11 +127,10 @@ static void stretch(Rectangle r) {
 }
 ```
 
-The fix: make shapes **immutable** (records, no setters, "resizing" returns a new object), or have the shapes implement a common `sealed interface Shape` instead of extending each other. Once there's no state-changing behavior, "a square is a rectangle" is safe again, because no operation can break the equal-sides condition.
+The fix: make shapes **immutable** (records, no setters, "resizing" returns a new object), or have them implement a common `sealed interface Shape` instead of extending each other. With no state-changing operations left, "a square is a rectangle" is safe again.
 :::
 
-The safe version (run on JDK 21):
-
+::::deep[The safe version: sealed interface and records (run on JDK 21)]
 ```java
 sealed interface Shape permits Rect, Sq { double area(); }
 
@@ -137,13 +148,14 @@ Sq sq = new Sq(3);
 Rect wider = sq.asRect().withWidth(5);
 System.out.println(sq.area() + " " + wider.area());          // 9.0 15.0, and sq is unchanged
 ```
+::::
 
 ## 3. Encapsulation
 
-Encapsulation means **hiding internal state** and letting the outside world affect it only through controlled methods, so the object always upholds its *invariants* (rules that must always hold).
+**Key idea:** encapsulation means **hiding internal state** and letting the outside affect it only through controlled methods. That way the object always upholds its *invariants* (rules that must always hold, such as "the balance never goes negative").
 
 :::pitfall[Getters and setters for every field is not encapsulation]{level=mid}
-The slides say "data should be private and accessed through getters and setters". That's true but not enough. A class with all-private fields and a setter for every one of them is **no different from public fields**. Real encapsulation moves *behavior* into the object (*tell, don't ask*):
+The slides say "data should be private and accessed through getters and setters": true but not enough. Private fields with a setter for each one are **no different from public fields**. Real encapsulation moves *behavior* into the object (*tell, don't ask*: tell the object to do the job instead of pulling its data out and doing it for it):
 
 ```java
 // Not encapsulated: the business rule lives outside, and anyone can make the balance negative
@@ -162,14 +174,13 @@ public class Account {
     public BigDecimal balance() { return balance; }
 }
 ```
-
 :::
 
-The slides' example: every shape computes its area differently, so the area logic should **belong to each shape's own class**, not live in an outside `if (shape is Circle) ... else if (shape is Square) ...` function. That leads straight to polymorphism.
+The slides' example: every shape computes its area differently, so that logic should **belong to each shape's own class**, not to an outside `if (shape is Circle) ... else if (shape is Square) ...` chain. That leads straight to polymorphism.
 
 ## 4. Polymorphism
 
-Polymorphism means the same method call behaves differently depending on the object, which lets you write shared code that works with many kinds of objects. It comes in two forms:
+**Key idea:** the same method call behaves differently depending on the object, so one piece of code works for many kinds of objects. It comes in two forms: overloading (picked at compile time) and overriding (picked at runtime).
 
 | | Overloading | Overriding |
 | --- | --- | --- |
@@ -179,7 +190,7 @@ Polymorphism means the same method call behaves differently depending on the obj
 | Chosen by | The *declared* types of the arguments | The *actual* runtime type of the object |
 | `static`/`private`/`final` | Can be overloaded | Can't be overridden |
 
-*Compile time* is when `javac` (and your IDE's red squiggles) checks types; *runtime* is when the JVM executes the bytecode. That's why overload selection, calling a method that doesn't exist and assigning the wrong type are all caught by the compiler, while a bad downcast or a `null` only shows up when the program runs (see the three kinds of errors in [Java basics](/en/posts/hello-world-va-ba-loai-loi-java)).
+*Compile time* is when `javac` (and your IDE's red squiggles) checks types; *runtime* is when the JVM executes the bytecode. Overload selection, calling a missing method and assigning the wrong type are caught by the compiler; a bad downcast or a `null` only shows up at runtime (see the three kinds of errors in [Java basics](/en/posts/hello-world-va-ba-loai-loi-java)).
 
 ```java
 abstract class Shape {
@@ -201,17 +212,17 @@ double total = 0;
 for (Shape s : shapes) total += s.area();   // the JVM picks area() by each object's real type
 ```
 
-Add a `Triangle` and that loop **doesn't change at all**. That is the **Open/Closed Principle**: open for extension, closed for modification.
+Add a `Triangle` and that loop **doesn't change**. That is the **Open/Closed Principle**: open for extension, closed for modification.
 
-Some finer points about overriding, a few of which the slides get slightly wrong:
+Override rules worth remembering (a few of which the slides get slightly wrong):
 
-- Per the Java spec, a method signature is just **the name plus the parameter types**. The return type isn't part of it, but an override must return the same type or a subtype (covariant return).
+- Per the Java spec, a signature is just **the name plus the parameter types**. The return type isn't part of it, but an override must return the same type or a subtype (covariant return).
 - An override can't narrow access (a `public` parent method can't become `protected`) and can't throw broader checked exceptions.
-- Always add `@Override`. If you misspell the name or the parameters, the compiler complains instead of silently creating an overload.
+- Always add `@Override`: misspell the name or parameters and the compiler complains instead of silently creating an overload.
 - `private` methods can't be overridden, because subclasses can't see them.
 
 :::pitfall[Static methods are hidden, not overridden]{level=mid}
-- `static` methods are inherited but **not overridden**. A static method with the same signature in a subclass **hides** the parent's: which one runs depends on the *declared* type, not the runtime type.
+A `static` method with the same signature in a subclass only **hides** the parent's. Which one runs depends on the *declared* type, not the runtime type.
 
 ```java
 class Parent { static String who() { return "Parent"; } }
@@ -219,16 +230,15 @@ class Child extends Parent { static String who() { return "Child"; } }
 Parent p = new Child();
 p.who();   // "Parent": statics are resolved by declared type, with no dynamic dispatch
 ```
-
 :::
 
 :::pitfall[`list.remove(1)` on a `List<Integer>` removes by index]{level=junior}
-A common overloading trap: with a `List<Integer>`, `list.remove(1)` removes **the element at index 1**, because `remove(int index)` is a closer match than `remove(Object o)`. To remove the value 1, write `list.remove(Integer.valueOf(1))`.
-
+With a `List<Integer>`, `list.remove(1)` removes **the element at index 1**, because `remove(int index)` is a closer match than `remove(Object o)`. To remove the value 1, write `list.remove(Integer.valueOf(1))`.
 :::
 
+::::deep[Overload resolution rules and dynamic dispatch under the hood]
 :::pitfall[Overloads are resolved in three phases: widening, then boxing, then varargs]{level=mid}
-When several overloads match, the compiler searches in order: (1) an exact match or primitive widening (`int` → `long`), (2) only then boxing/unboxing, (3) finally varargs. Within a phase it picks the **most specific** method.
+When several overloads match, the compiler searches in order: (1) an exact match or primitive widening (`int` → `long`), (2) boxing/unboxing, (3) varargs. Within a phase it picks the **most specific** method.
 
 ```java
 static void m(long x)    { }   // m(5) picks this one: widening beats boxing
@@ -240,20 +250,17 @@ static void n(String s)  { }   // n(null) picks String: the most specific
 // With both p(String) and p(Integer), p(null) fails: reference to p is ambiguous
 ```
 
-You can't overload on the return type alone (`int add(int, int)` plus `double add(int, int)` is a duplicate-method error), because a call like `add(1, 2)` gives the compiler no way to choose. Adding an overload to a public API can silently change which method old code calls the next time it's compiled.
+You can't overload on the return type alone (`int add(int, int)` plus `double add(int, int)` is a duplicate-method error), because `add(1, 2)` gives the compiler no way to choose. Adding an overload to a public API can silently change which method old code calls the next time it's compiled.
 :::
 
 :::til[The JIT makes monomorphic virtual calls almost free]{level=senior}
-**What happens under the hood?** An instance method call compiles to `invokevirtual`. Each class has a **vtable** (virtual method table), and at runtime the JVM looks up the entry for the object's actual class. The JIT goes further: if a call site has only ever seen one class (a monomorphic call site), it inlines the method, so polymorphism costs almost nothing.
-
+An instance method call compiles to `invokevirtual`. Each class has a **vtable** (virtual method table), and at runtime the JVM looks up the entry for the object's actual class. The JIT goes further: a call site that has only ever seen one class (a monomorphic call site) gets the method inlined, so polymorphism costs almost nothing.
 :::
+::::
 
 ### Upcasting, downcasting and `instanceof`
 
-A reference variable has two "types" you need to keep apart:
-
-- The **declared type** (compile-time type): whatever is on the left of `=`. The compiler uses it to decide which methods you are **allowed to call**.
-- The **runtime type**: the class of the object actually sitting on the heap. The JVM uses it to pick **which version** of an overridden method runs.
+**Key idea:** the **declared type** (left of `=`) decides which methods you're *allowed to call*; the **runtime type** (the class of the object on the heap) decides *which version* runs. Upcasts are always safe; a wrong downcast throws `ClassCastException` at runtime.
 
 ```java
 class Animal {
@@ -276,9 +283,9 @@ Animal c = new Cat();
 Dog x = (Dog) c;          // compiles, but throws ClassCastException at runtime
 ```
 
-- An **upcast** (child → parent) is always valid, because a `Dog` is an `Animal`. That's what lets a `List<Shape>` hold every kind of shape.
-- A **downcast** (parent → child) is only correct when the object really is that subclass. Otherwise the JVM throws `ClassCastException` at runtime. Casting `null` to any type never fails; you just get `null`.
-- Casting between classes on unrelated branches (`(String) dog`) is rejected by the compiler straight away.
+- An **upcast** (child → parent) is always valid, which is what lets a `List<Shape>` hold every kind of shape.
+- A **downcast** (parent → child) is only correct when the object really is that subclass. Casting `null` to any type never fails; you just get `null`.
+- Casting between unrelated branches (`(String) dog`) is rejected by the compiler straight away.
 - `x instanceof T` returns `false` when `x` is `null`, so no separate null check is needed.
 
 Since **Java 16** (JEP 394), `instanceof` supports pattern matching: test and cast in one step, with the variable in scope only where the condition is definitely true.
@@ -292,15 +299,16 @@ if (o instanceof String s && s.length() > 3) { ... }   // usable right inside th
 ```
 
 :::tradeoff[Downcasts all over the code mean polymorphism is missing]{level=senior}
-A chain of `if (x instanceof A) ... else if (x instanceof B) ...` repeated across the codebase means the behavior lives **outside** the types. Add a subclass and you have to hunt down every chain; miss one and it silently does the wrong thing.
+A chain of `if (x instanceof A) ... else if (x instanceof B) ...` repeated across the codebase means the behavior lives **outside** the types. Add a subclass and you must hunt down every chain; miss one and it silently does the wrong thing.
 
-- **Push the behavior into the type**: add an abstract method (`shape.area()`) and let dynamic dispatch choose. Best when the set of subclasses is open and the behavior belongs to the object itself.
+- **Push the behavior into the type** (an abstract method like `shape.area()`): best when the set of subclasses is open and the behavior belongs to the object.
 - **Sealed hierarchy + pattern-matching `switch`** (Java 21): best when the set of cases is closed (`Success | Failure`) and the logic belongs to the caller (mapping to an HTTP response or a DTO). The compiler checks exhaustiveness, so adding a subclass breaks every incomplete `switch` at compile time.
-- `instanceof` is still fine at system boundaries: `equals(Object o)`, handling an `Object` coming from a library, classifying exceptions.
+- `instanceof` is still fine at system boundaries: `equals(Object o)`, an `Object` coming from a library, classifying exceptions.
 :::
 
+::::deep[Fields aren't polymorphic: a field-hiding example]
 :::pitfall[Fields aren't polymorphic: field access uses the declared type]{level=mid}
-Only instance methods are picked by the runtime type. **Fields** are picked by the **declared** type. A subclass field with the same name merely **hides** the parent's, and the object ends up with two separate fields.
+Only instance methods are picked by the runtime type; **fields** are picked by the **declared** type. A subclass field with the same name merely **hides** the parent's, and the object ends up with two separate fields.
 
 ```java
 class Parent { String name = "parent"; String name() { return name; } }
@@ -317,6 +325,7 @@ p.name();          // "child":  method chosen by the runtime type Child
 
 How to avoid it: keep fields `private`, access them through methods, and never reuse a field name between parent and child.
 :::
+::::
 
 ## Exercises
 
@@ -324,8 +333,14 @@ Each prompt is a short paraphrase. All solutions were run on JDK 21.
 
 ### 1. Lab 05: `Person` → `Employee` → `Manager`
 
-**Task (paraphrased):** three classes in a chain. `Person` has a name, an age, a constructor, getters/setters and a method that introduces the person. `Employee` extends `Person`, adds an employee id and a salary; its constructor calls `super(name, age)`; it overrides the introduction to also print the id and salary; and it has two salary methods: without arguments it returns the salary, with a bonus argument it returns salary plus bonus. `Manager` extends `Employee`, adds a department, and overrides the introduction while reusing the parent's version. In `main`, create a 25-year-old manager with id M001, salary 2000, department Sales; call the introduction and both salary methods (bonus 500).
+**Task (paraphrased):** three classes in a chain.
 
+- `Person`: a name, an age, a constructor, getters/setters and a method that introduces the person.
+- `Employee` extends `Person`: adds an employee id and a salary; its constructor calls `super(name, age)`; it overrides the introduction to also print the id and salary; two salary methods: without arguments it returns the salary, with a bonus argument it returns salary plus bonus.
+- `Manager` extends `Employee`: adds a department and overrides the introduction while reusing the parent's version.
+- `main`: create a 25-year-old manager with id M001, salary 2000, department Sales; call the introduction and both salary methods (bonus 500).
+
+::::deep[Lab 05 solution and a senior's review]
 ```java
 import java.math.BigDecimal;
 import java.util.Objects;
@@ -423,51 +438,91 @@ Salary with bonus: 2500
 
 What to notice:
 
-- `super(name, age)` must be the first statement of the constructor. `Person` has no no-arg constructor, so leaving this line out is a compile error (the compiler only inserts an implicit no-arg `super()`).
+- `super(name, age)` must be the first statement. `Person` has no no-arg constructor, so leaving this line out is a compile error (the compiler only inserts an implicit no-arg `super()`).
 - `super.introduce()` forms a chain `Manager` → `Employee` → `Person`: each level prints only its own part, with no copied code.
-- The two `calculateSalary` methods are **overloads**: different parameter lists, chosen at compile time. `introduce` is an **override**: chosen at runtime, so `Person p = m; p.introduce()` still prints the department.
+- The two `calculateSalary` methods are **overloads** (different parameters, chosen at compile time). `introduce` is an **override** (chosen at runtime), so `Person p = m; p.introduce()` still prints the department.
 - `calculateSalary(bonus)` calls `calculateSalary()` instead of reading the `salary` field directly. If a subclass overrides the base calculation (say a manager gets 110%, as in another overriding exercise in the material), the bonus version stays correct automatically.
 
-A senior reviewer would point out that `Person → Employee → Manager` is the textbook example and often wrong in real life. "Manager" is a **role** that can change (promotions), not a fixed type of the object, and Java can't change the class of a live object: a promotion means creating a new object and losing its identity. A sturdier design gives `Employee` a `Position` or `Role` field (composition, see [part 5](/en/posts/lap-trinh-huong-doi-tuong-phan-2)). Also, `introduce()` prints straight to the console, mixing logic with presentation; returning a `String` or overriding `toString()` makes it testable. Salaries are `BigDecimal`, and a negative bonus is rejected.
+A senior reviewer's notes:
+
+- `Person → Employee → Manager` is the textbook example and often wrong in real life. "Manager" is a **role** that can change (promotions), not a fixed type. Java can't change the class of a live object, so a promotion means creating a new object and losing its identity.
+- A sturdier design gives `Employee` a `Position` or `Role` field (composition, see [part 5](/en/posts/lap-trinh-huong-doi-tuong-phan-2)).
+- `introduce()` prints straight to the console, mixing logic with presentation; returning a `String` or overriding `toString()` makes it testable.
+- Salaries are `BigDecimal`, and a negative bonus is rejected.
+::::
+
+## Remember
+
+- Explain why composition is preferred, with the `InstrumentedSet` and `Stack extends Vector` examples.
+- Explain why `Square extends Rectangle` breaks Liskov, and when it becomes acceptable.
+- Tell overloading from overriding: when each is picked and by which type; and why statics and fields are only hidden.
+- Know what the declared type and the runtime type each decide, and when a downcast is safe.
+- Know the order in which the compiler picks an overload (widening → boxing → varargs) and the `list.remove(1)` trap.
 
 ## Interview questions
 
 ### Junior
 
 :::interview[What are the four pillars of OOP? Give an example of each.]{level=junior}
-Encapsulation: `Account.withdraw()` checks the balance itself. Inheritance: `Dog extends Animal`. Polymorphism: `shape.area()` runs the version matching the object's real type. Abstraction: code depends on a `PaymentGateway` interface without knowing whether Stripe or VNPay sits behind it.
+**Encapsulation, inheritance, polymorphism and abstraction.**
+
+- Encapsulation: `Account.withdraw()` checks the balance itself.
+- Inheritance: `Dog extends Animal`.
+- Polymorphism: `shape.area()` runs the version matching the object's real type.
+- Abstraction: code depends on a `PaymentGateway` interface without knowing whether Stripe or VNPay sits behind it.
 :::
 
 :::interview[Does Java support multiple inheritance? What is `super` for?]{level=junior}
-A class can `extend` only one class (avoiding the "diamond problem" when two parents carry conflicting state or implementations), but it can `implement` many interfaces. `super(...)` calls a parent constructor and must be the first statement of a constructor; if you leave it out, the compiler inserts a no-arg `super()`. `super.method()` calls the parent's version from inside an override. Constructors aren't inherited, so a subclass always declares its own.
+**Not for classes: a class can `extend` only one class, but it can `implement` many interfaces. `super` calls the parent's constructor or methods.**
+
+Single inheritance avoids the "diamond problem" when two parents carry conflicting state or implementations. `super(...)` must be the first statement of a constructor; leave it out and the compiler inserts a no-arg `super()`. `super.method()` calls the parent's version from inside an override. Constructors aren't inherited, so a subclass always declares its own.
 :::
 
 ### Mid
 
 :::interview[What is the difference between overloading and overriding? Can static methods be overridden?]{level=mid}
-Overloading means the same name with different parameters, resolved at compile time from the declared argument types. Overriding means a subclass redefines a method with the same signature, resolved at runtime from the object's actual type. Static methods can't be overridden, only *hidden*: which one runs depends on the variable's declared type.
+**Overloads are picked at compile time from the arguments' declared types; overrides at runtime from the object's actual type. Static methods can't be overridden, only hidden.**
+
+Overloading means the same name with different parameters. Overriding means a subclass redefines a method with the same signature. With statics (hiding), which one runs depends on the variable's declared type.
 :::
 
 :::interview[Given `Animal a = new Dog();`, which methods can `a` call? When is a downcast safe?]{level=mid}
-The declared type `Animal` decides which methods you can call (not `Dog`'s own `wagTail()`), and the runtime type `Dog` decides which version runs (`a.sound()` runs `Dog`'s). Fields aren't polymorphic: `a.name` reads the field declared in `Animal`. A downcast is only safe when the object really is the target type, otherwise you get `ClassCastException`; check with `instanceof`, or since Java 16 write `if (a instanceof Dog d)`. `instanceof` on `null` returns `false`.
+**The declared type `Animal` decides what you can call, the runtime type `Dog` decides which version runs. A downcast is safe only when the object really is the target type.**
+
+`a` can't call `Dog`'s own `wagTail()`, but `a.sound()` runs `Dog`'s version. Fields aren't polymorphic: `a.name` reads the field declared in `Animal`. A wrong downcast throws `ClassCastException`; check with `instanceof`, or since Java 16 write `if (a instanceof Dog d)`. `instanceof` on `null` returns `false`.
 :::
 
 :::interview[When several overloads match a call, which one does the compiler pick?]{level=mid}
-It searches in three phases: an exact match or primitive widening, then boxing/unboxing, and only then varargs; within a phase it picks the most specific method. With `m(long)` and `m(Integer)`, `m(5)` calls `m(long)`; with `n(Object)` and `n(String)`, `n(null)` calls `n(String)`; with `p(String)` and `p(Integer)`, `p(null)` is an ambiguity error. All of this uses the declared types of the arguments, not their runtime types, and you can't overload on the return type alone.
+**Three phases: exact match or widening, then boxing/unboxing, then varargs; within a phase, the most specific method wins.**
+
+- `m(long)` and `m(Integer)`: `m(5)` calls `m(long)`.
+- `n(Object)` and `n(String)`: `n(null)` calls `n(String)`.
+- `p(String)` and `p(Integer)`: `p(null)` is an ambiguity error.
+
+All of this uses the declared types of the arguments, not their runtime types, and you can't overload on the return type alone.
 :::
 
 ### Senior
 
 :::interview[What does "favor composition over inheritance" mean? Give an example of inheritance causing harm.]{level=senior}
-Inheritance ties a subclass to its parent's implementation details (the fragile base class problem). Examples: a counting subclass of `HashSet` double-counts because `addAll` calls `add` internally, and `Stack extends Vector` exposes methods that break LIFO. Composition (wrapping an object and delegating to it) depends only on the public API, is more flexible, and can be swapped at runtime. Inherit only for a real is-a relationship that respects the Liskov Substitution Principle.
+**Inheritance ties a subclass to its parent's implementation details (fragile base class); composition depends only on the public API, so it's more flexible.**
+
+- A counting subclass of `HashSet` double-counts because `addAll` calls `add` internally.
+- `Stack extends Vector` exposes methods that break LIFO.
+
+Composition (wrapping an object and delegating to it) can also be swapped at runtime. Inherit only for a real is-a relationship that respects the Liskov Substitution Principle.
 :::
 
 :::interview[How does dynamic dispatch work in the JVM? Is it expensive?]{level=senior}
-Instance calls use `invokevirtual`/`invokeinterface`, and the JVM looks up the vtable/itable for the object's actual class. The JIT profiles each call site: monomorphic and bimorphic sites get inlined behind a cheap type check, and only megamorphic sites pay for a real table lookup. In practice, polymorphism is rarely a performance bottleneck.
+**The JVM looks up the vtable/itable for the object's actual class, and the JIT inlines call sites that see few types, so it's rarely a bottleneck.**
+
+Instance calls use `invokevirtual`/`invokeinterface`. The JIT profiles each call site: monomorphic (one type) and bimorphic (two types) sites get inlined behind a cheap type check. Only megamorphic sites pay for a real table lookup.
 :::
 
 :::interview[A square is a rectangle in geometry. So what's wrong with `Square extends Rectangle`, and when is it acceptable?]{level=senior}
-LSP requires a subclass to honor every behavioral contract of its parent, not just a conceptual is-a. If `Rectangle` lets you change width and height independently, `Square` can't keep that contract (changing the height also changes the width), so code written against `Rectangle` gets wrong results with a `Square`. If shapes are immutable (no setters, changes return new objects), the contract shrinks to reads like `area()`, which a square satisfies, so the inheritance becomes acceptable. In practice I usually prefer a `sealed interface Shape` with sibling records: it's simpler, and switches over it are checked for exhaustiveness.
+**LSP requires a subclass to honor every behavioral contract of its parent, and `Square` can't honor "width and height change independently". It's acceptable once shapes are immutable.**
+
+Changing a `Square`'s height also changes its width, so code written against `Rectangle` gets wrong results. If shapes are immutable (no setters, changes return new objects), the contract shrinks to reads like `area()`, which a square satisfies. In practice I usually prefer a `sealed interface Shape` with sibling records: simpler, and a `switch` over it is checked for exhaustiveness.
 :::
 
 ## Useful phrases for interviews

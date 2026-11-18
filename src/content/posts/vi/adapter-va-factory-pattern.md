@@ -153,6 +153,8 @@ Quan trọng hơn chọn mode nào: chỉ đổi tiền **một lần**, lưu c�
 
 Hai cách cài Adapter: **object adapter** (giữ adaptee làm field, như ở trên) và **class adapter** (kế thừa adaptee và implement target). Java chỉ cho kế thừa một class, và kế thừa SDK là phụ thuộc vào cả những gì mình không dùng, nên gần như luôn chọn object adapter.
 
+Bọc SDK bên thứ ba sau interface của mình là một trường hợp của quy tắc boundary trong clean code; bài [Clean code: xử lý lỗi, boundary và refactor](/posts/clean-code-loi-boundary-va-refactor) bàn thêm cách test boundary đó mà không mock quá tay và cách dịch exception của SDK ngay tại đó.
+
 ## 2. Factory: ba thứ khác nhau cùng mang tên factory
 
 Từ "factory" bị dùng cho ít nhất ba thứ. [Bài 2](/posts/template-method-va-composition) đã cho thấy chuyện gọi nhầm tên: `BookingFactory` của luồng đặt phòng v2 có comment "Abstract Factory", nhưng thứ nó làm là chọn một trong ba service có sẵn theo loại chỗ ở.
@@ -326,6 +328,8 @@ Khoá học giải thích ba khái niệm này bằng hai hình ảnh, mình k�
 - **Dependency Inversion** (chữ D trong SOLID): ông chủ muốn ăn pizza. Không có đảo ngược, ông chủ phụ thuộc trực tiếp vào từng loại pizza cụ thể (pizza thịt, pizza chay, pizza phô mai). Có đảo ngược, ông chủ chỉ phụ thuộc vào "nhân viên làm pizza" (một interface), và các loại pizza cụ thể implement interface đó. Trong code: service phụ thuộc `PaymentGateway`, không phụ thuộc `LocalPayClient`. Adapter ở mục 1 tồn tại chính là để giữ được hướng phụ thuộc này.
 - **Inversion of Control**: luồng điều khiển bị đảo. Bình thường code của mình gọi thư viện; với framework, framework khởi động ứng dụng và gọi code của mình ("đừng gọi chúng tôi, chúng tôi sẽ gọi bạn"). Template Method ở [bài 2](/posts/template-method-va-composition) là IoC ở mức một class; Spring là IoC ở mức cả ứng dụng.
 - **Dependency Injection**: tự lắp một chiếc xe đạp là đi mua từng linh kiện ở từng cửa hàng rồi tự ráp, rất cực. Với DI, bạn đăng ký với một nhà máy (IoC container) loại xe mình muốn, nhà máy ráp xong (bean) và giao tận tay. DI là một cách cụ thể để thực hiện IoC cho việc tạo và lắp dependency.
+
+Áp Dependency Inversion cho cả codebase thì thành kiến trúc hexagonal hay clean: interface `PaymentGateway` nằm ở lõi nghiệp vụ, adapter VNPay nằm ở rìa và phụ thuộc hướng vào trong; xem [Kiến trúc codebase: layered, hexagonal, clean](/posts/kien-truc-layered-hexagonal-clean).
 
 Chi tiết về container, scope và các kiểu injection nằm ở bài [IoC và Dependency Injection](/posts/ioc-va-dependency-injection).
 

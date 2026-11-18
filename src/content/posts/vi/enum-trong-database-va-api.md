@@ -11,13 +11,23 @@ tags: [enumset, enummap, enum-singleton, jpa-enumerated, api-evolution]
 
 > Cụm bài **Enum và nested class**: [1. Enum là một class](/posts/enum-va-nested-class) · **2. Enum ở production** · [3. Nested class và lambda](/posts/nested-class-va-lambda)
 
-Bên trong một JVM, enum gần như không thể dùng sai. Rắc rối đến khi cần hiệu năng với tập hợp enum, khi cần một singleton thật sự, và nhất là khi giá trị enum rời khỏi JVM: xuống database, ra JSON, sang client khác. Một enum lưu sai cách có thể làm sai toàn bộ dữ liệu cũ chỉ vì ai đó chèn thêm một hằng vào giữa; một hằng mới trong response API có thể làm client cũ chết khi deserialize.
+Trong một JVM, enum gần như không thể dùng sai; rắc rối đến khi giá trị enum rời JVM để xuống database, ra JSON, sang client khác. Đọc xong, bạn chọn đúng `EnumSet`/`EnumMap`, viết enum singleton, lưu enum với JPA mà không hỏng dữ liệu cũ, và thêm hằng vào API mà không làm chết client. Nên đọc [phần 1](/posts/enum-va-nested-class) trước (enum là một class, `values`/`valueOf`/`ordinal`).
 
-Phần này nói về `EnumSet`/`EnumMap`, enum singleton, cách lưu enum với JPA và cách tiến hoá enum trong API mà không làm hỏng dữ liệu hay client cũ. Nên đọc [phần 1](/posts/enum-va-nested-class) trước (enum là một class, `values`/`valueOf`/`ordinal`).
+:::summary
+- `EnumSet` là bit vector (≤ 64 hằng thì chỉ là một `long`), `EnumMap` là mảng theo `ordinal`: nhanh hơn `HashSet`/`HashMap`, duyệt theo thứ tự khai báo, không nhận `null`.
+- Enum một hằng là singleton tốt nhất: thread-safe, chống reflection, chống serialization. Trong Spring thì dùng bean.
+- Bẫy số 1: `EnumType.ORDINAL` lưu vị trí, chèn một hằng vào giữa là dữ liệu cũ lặng lẽ sai.
+- `STRING` an toàn khi sắp xếp lại nhưng gắn tên hằng với DB; `AttributeConverter` + mã ổn định tách hẳn hai thứ (trade-off: thêm code).
+- **Thêm** một hằng vào response API cũng có thể là breaking change: Jackson mặc định ném `InvalidFormatException`.
+- Client nên là tolerant reader (`UNKNOWN` + `@JsonEnumDefaultValue`); server vẫn trả 400 cho giá trị lạ ở request.
+- Serialization chỉ ghi **tên** hằng; `hashCode()` của enum đổi giữa các lần chạy JVM.
+
+**Hình dung:** tên và thứ tự hằng enum giống số nhà trên một con phố. Trong nhà mình đổi gì cũng được, nhưng khi bưu điện (DB, client) đã ghi lại địa chỉ thì đánh lại số nhà là thư gửi nhầm.
+:::
 
 ## 1. EnumSet và EnumMap
 
-Khi key là enum, đừng dùng `HashSet`/`HashMap`. JDK có hai cấu trúc chuyên dụng, nhanh và gọn hơn nhiều:
+**Ý chính:** khi phần tử hay key là enum, dùng `EnumSet`/`EnumMap` thay cho `HashSet`/`HashMap`. Chúng dựa trên `ordinal` nên chỉ là phép toán bit và truy cập mảng.
 
 ```java
 enum Permission { READ, WRITE, DELETE, ADMIN }
@@ -30,20 +40,22 @@ Map<PaymentMethod, Long> totals = new EnumMap<>(PaymentMethod.class);
 totals.merge(PaymentMethod.CARD, 100L, Long::sum);
 ```
 
-- `EnumSet` là một **bit vector**: mỗi hằng là một bit ở vị trí `ordinal`. `contains`, `add`, `remove` là phép toán bit; `containsAll`, `retainAll` trên hai `EnumSet` là AND/OR giữa các `long`.
-- `EnumMap` là một **mảng** đánh chỉ số bằng `ordinal`: không tính hash, không có collision, không tạo `Entry` object cho mỗi phần tử.
-- Cả hai duyệt theo **thứ tự khai báo** của enum, ổn định và dễ đoán (khác với `HashMap`).
-- Cả hai không nhận `null` làm phần tử hay key (`NullPointerException`). Cả hai không thread-safe; cần thì bọc bằng `Collections.synchronizedMap` hoặc dùng `ConcurrentHashMap`.
+| | `EnumSet` | `EnumMap` |
+| --- | --- | --- |
+| Bên trong | **bit vector** (dãy bit): mỗi hằng một bit ở vị trí `ordinal` | **mảng** đánh chỉ số bằng `ordinal` |
+| Thao tác | `contains`/`add`/`remove` là phép bit; `containsAll`/`retainAll` giữa hai `EnumSet` là AND/OR giữa các `long` | không tính hash, không collision, không tạo `Entry` cho mỗi phần tử |
 
-`EnumSet` thay thế hoàn toàn kiểu "bit flags" (`int flags = READ | WRITE`) của C: cùng hiệu năng nhưng có kiểu, in ra đọc được.
+- Cả hai duyệt theo **thứ tự khai báo** của enum, ổn định và dễ đoán (khác `HashMap`).
+- Cả hai không nhận `null` (`NullPointerException`) và không thread-safe; cần thì bọc `Collections.synchronizedMap` hoặc dùng `ConcurrentHashMap`.
+- `EnumSet` thay hoàn toàn kiểu "bit flags" của C (`int flags = READ | WRITE`): cùng hiệu năng nhưng có kiểu, in ra đọc được.
 
 :::til[`EnumSet` có hai bản cài đặt, chọn tự động theo số hằng]{level=mid}
-`EnumSet` là abstract class; các factory method (`of`, `noneOf`, `allOf`) chọn implementation theo số hằng của enum. Enum có tối đa 64 hằng dùng `RegularEnumSet`, lưu toàn bộ tập trong **một** `long`. Enum lớn hơn dùng `JumboEnumSet`, một mảng `long[]`. Vì vậy một `EnumSet` quyền hạn hay ngày trong tuần thực chất chỉ là một con số 64 bit, và phép hợp/giao giữa hai tập là một phép OR/AND.
+`EnumSet` là abstract class; factory method (`of`, `noneOf`, `allOf`) chọn implementation theo số hằng. Tối đa 64 hằng dùng `RegularEnumSet`, cả tập nằm trong **một** `long`. Lớn hơn dùng `JumboEnumSet`, một mảng `long[]`. Vì vậy một `EnumSet` quyền hạn hay ngày trong tuần chỉ là một số 64 bit, hợp/giao là một phép OR/AND.
 :::
 
 ## 2. Enum singleton
 
-Một enum có đúng một hằng là cách viết singleton mà Effective Java khuyên dùng:
+**Ý chính:** enum có đúng một hằng là cách viết singleton Effective Java khuyên dùng, vì JVM lo hộ khởi tạo, reflection và serialization.
 
 ```java
 public enum IdGenerator {
@@ -57,27 +69,27 @@ public enum IdGenerator {
 long id = IdGenerator.INSTANCE.next();
 ```
 
-Lý do nó tốt hơn singleton tự viết (`private static final` + constructor `private`):
+So với singleton tự viết (`private static final` + constructor `private`):
 
-- **Thread-safe khi khởi tạo** miễn phí: JVM đảm bảo class được khởi tạo đúng một lần, kể cả nhiều thread cùng truy cập. Không cần double-checked locking.
+- **Thread-safe khi khởi tạo** miễn phí: JVM khởi tạo class đúng một lần dù nhiều thread cùng truy cập. Không cần double-checked locking.
 - **Chống reflection**: `Constructor.newInstance` trên enum ném `IllegalArgumentException: Cannot reflectively create enum objects`. Với class thường, `setAccessible(true)` là tạo được instance thứ hai.
-- **Chống serialization**: deserialize một hằng enum luôn trả về **đúng** instance đang có trong JVM. Singleton thường phải tự viết `readResolve()` mới đạt được điều này.
+- **Chống serialization**: deserialize luôn trả về **đúng** instance đang có. Singleton thường phải tự viết `readResolve()`.
 
-Nhược điểm: không lazy được theo nghĩa riêng (khởi tạo khi enum được load lần đầu, thường là đủ), không kế thừa class khác được, và như mọi singleton tĩnh, khó thay thế trong test. Trong ứng dụng Spring, singleton thường là **bean scope singleton** do container quản lý (xem [IoC và DI](/posts/ioc-va-dependency-injection)); enum singleton hợp với tiện ích không có dependency và code ngoài container.
+Nhược điểm: không lazy riêng được (khởi tạo khi enum load lần đầu, thường là đủ), không kế thừa class khác, và như mọi singleton tĩnh, khó thay trong test. Trong Spring, singleton thường là **bean scope singleton** do container quản lý (xem [IoC và DI](/posts/ioc-va-dependency-injection)); enum singleton hợp với tiện ích không có dependency và code ngoài container.
 
 ## 3. Enum ở biên hệ thống: database, API, serialization
 
-Bên trong một JVM, enum rất an toàn. Rắc rối bắt đầu khi giá trị enum **rời khỏi** JVM: xuống DB, ra JSON, sang service khác. Khi đó, tên và thứ tự hằng trở thành một phần của **hợp đồng** với dữ liệu cũ và với client.
+**Ý chính:** khi giá trị enum rời JVM, tên và thứ tự hằng trở thành **hợp đồng** với dữ liệu cũ và với client. Đổi chúng phải đi qua migration hoặc quy trình tiến hoá API.
 
 ### 3.1. JPA: `ORDINAL`, `STRING` hay mã ổn định
 
-`@Enumerated` mặc định là `EnumType.ORDINAL`, tức lưu số thứ tự. Bài [ORM và JPA](/posts/orm-va-jpa) đã nhắc phải dùng `STRING`; ở đây là lý do chi tiết.
+**Ý chính:** đừng dùng `ORDINAL` (mặc định của `@Enumerated`). Dùng `STRING`, hoặc `AttributeConverter` với mã riêng khi muốn tên hằng đổi tự do. Bài [ORM và JPA](/posts/orm-va-jpa) đã nhắc dùng `STRING`; đây là lý do chi tiết.
 
 :::pitfall[`EnumType.ORDINAL` lưu vị trí khai báo, nên sắp xếp lại enum là làm hỏng dữ liệu cũ]{level=mid}
-Với `ORDINAL`, cột chứa `0, 1, 2...`. Chèn `PAID` vào giữa `PENDING` và `SHIPPED` khiến mọi bản ghi `SHIPPED` cũ (đang lưu `1`) bây giờ đọc ra là `PAID`. Không có exception nào, dữ liệu chỉ lặng lẽ sai, và thường bị phát hiện khi khách hàng phàn nàn. Xoá một hằng còn tệ hơn: các số phía sau đều lệch. Đây là lỗi không đảo ngược được nếu không có backup. Luôn dùng `@Enumerated(EnumType.STRING)` hoặc một `AttributeConverter` với mã riêng; cân nhắc thêm CHECK constraint ở DB để giá trị lạ bị chặn ngay.
+Cột chứa `0, 1, 2...`. Chèn `PAID` vào giữa `PENDING` và `SHIPPED` khiến mọi bản ghi `SHIPPED` cũ (lưu `1`) giờ đọc ra `PAID`. Không có exception, dữ liệu lặng lẽ sai, thường lộ ra khi khách phàn nàn. Xoá một hằng còn tệ hơn: mọi số phía sau đều lệch. Không có backup thì không đảo ngược được. Luôn dùng `@Enumerated(EnumType.STRING)` hoặc `AttributeConverter` với mã riêng, và cân nhắc CHECK constraint ở DB để chặn giá trị lạ.
 :::
 
-`STRING` an toàn với việc sắp xếp lại, nhưng lại gắn tên hằng Java với dữ liệu: đổi tên `E_WALLET` thành `WALLET` để code đẹp hơn là phải migrate dữ liệu, và mọi service khác đọc chung bảng đó cũng phải đổi theo. Cách tách hẳn hai thứ là cho enum một **mã ổn định** và dùng converter:
+`STRING` gắn tên hằng Java với dữ liệu: đổi `E_WALLET` thành `WALLET` cho đẹp là phải migrate, và mọi service đọc chung bảng cũng phải đổi theo. Cách tách hẳn là cho enum một **mã ổn định** và dùng converter (`AttributeConverter` — lớp JPA dịch giá trị Java sang giá trị cột và ngược lại):
 
 ```java
 public enum PaymentMethod {
@@ -109,44 +121,49 @@ public class PaymentMethodConverter implements AttributeConverter<PaymentMethod,
 }
 ```
 
-Lưu ý: khi để Hibernate 6 tự sinh schema, cột enum thường đi kèm CHECK constraint liệt kê các giá trị (hoặc kiểu `ENUM` native trên MySQL). Thêm hằng mới vào Java mà chưa chạy migration sửa constraint thì INSERT sẽ lỗi. Ở production, schema nên được quản lý bằng Flyway/Liquibase và migration này phải đi **trước** bản deploy dùng hằng mới.
-
 :::tradeoff[`EnumType.STRING` hay `AttributeConverter` với mã ổn định]{level=senior}
-- **`STRING`**: không cần code thêm, dữ liệu đọc được ngay trong SQL. Cái giá: tên hằng Java trở thành hợp đồng với DB; đổi tên là migration, và cột tốn chỗ hơn một mã ngắn.
-- **Converter + mã riêng**: tên trong code đổi thoải mái, mã DB ổn định và ngắn, có thể khớp với mã của hệ thống cũ. Cái giá: thêm code, phải đảm bảo mã duy nhất (map dựng bằng `toUnmodifiableMap` sẽ ném lỗi ngay khi khởi động nếu trùng), và query JPQL so sánh với hằng vẫn chạy nhưng ai đọc SQL thô phải biết bảng mã.
-- `ORDINAL` gần như không bao giờ là lựa chọn đúng; tiết kiệm vài byte không đáng với rủi ro hỏng dữ liệu.
+- **`STRING`**: không cần code thêm, đọc được ngay trong SQL. Giá: tên hằng Java thành hợp đồng với DB, đổi tên là migration, cột tốn chỗ hơn mã ngắn.
+- **Converter + mã riêng**: tên trong code đổi thoải mái, mã DB ngắn và ổn định, có thể khớp mã của hệ thống cũ. Giá: thêm code, phải đảm bảo mã duy nhất (`toUnmodifiableMap` ném lỗi ngay khi khởi động nếu trùng); JPQL so sánh với hằng vẫn chạy, nhưng ai đọc SQL thô phải biết bảng mã.
+- `ORDINAL` gần như không bao giờ đúng; tiết kiệm vài byte không đáng rủi ro hỏng dữ liệu.
 :::
 
-Phía database cũng nên tự giữ tập giá trị hợp lệ chứ không chỉ trông vào enum Java. Schema của address component trong bài [Tài liệu kiến trúc phần 2: ADR và ví dụ address component](/posts/adr-va-quality-requirement) là một ví dụ: `capture_method`, `verify_status`, `channel` là cột `text` lưu tên hằng, và hai cột đầu có `CHECK (... IN (...))` nên một giá trị lạ bị từ chối ngay khi insert, kể cả khi ghi từ script SQL không đi qua code Java. Thêm một giá trị enum lúc đó là thêm một migration sửa CHECK.
+Thêm hằng mới vào Java thì **migration DB phải đi trước** bản deploy ghi hằng đó. Phía DB cũng nên tự giữ tập giá trị hợp lệ (CHECK constraint), không chỉ trông vào enum Java.
+
+::::deep[Hibernate 6 tự sinh CHECK constraint, và ví dụ schema address component]
+Khi để Hibernate 6 tự sinh schema, cột enum thường kèm CHECK constraint liệt kê các giá trị (hoặc kiểu `ENUM` native trên MySQL). Thêm hằng mới vào Java mà chưa chạy migration sửa constraint thì INSERT lỗi. Ở production, schema nên quản lý bằng Flyway/Liquibase, và migration này phải đi **trước** bản deploy dùng hằng mới.
+
+Schema của address component trong bài [Tài liệu kiến trúc phần 2: ADR và ví dụ address component](/posts/adr-va-quality-requirement) là một ví dụ DB tự giữ tập giá trị: `capture_method`, `verify_status`, `channel` là cột `text` lưu tên hằng, và hai cột đầu có `CHECK (... IN (...))`. Giá trị lạ bị từ chối ngay khi insert, kể cả khi ghi từ script SQL không đi qua code Java. Thêm một giá trị enum lúc đó là thêm một migration sửa CHECK.
+::::
 
 ### 3.2. Enum trong API và việc tiến hoá
 
-Đổi tên hay xoá một hằng trong enum được public qua REST API là breaking change rõ ràng. Điều ít người nghĩ tới: **thêm** một hằng cũng có thể là breaking change với client.
+**Ý chính:** đổi tên hay xoá hằng trong API là breaking change rõ ràng; **thêm** hằng cũng có thể là breaking change. Server chỉ thêm và báo trước, client đọc dễ dãi, request đầu vào thì validate chặt.
 
 :::pitfall[Thêm một giá trị enum vào response API có thể làm client cũ chết]{level=senior}
-Client Java dùng Jackson với cấu hình mặc định gặp một chuỗi enum không biết sẽ ném `InvalidFormatException`, cả response không parse được. Client có switch exhaustive trên enum đó (Kotlin `when`, TypeScript union, Java sau khi generate code từ OpenAPI) sẽ hỏng logic hoặc ném lỗi. Cách làm:
-- Phía server: ghi rõ trong tài liệu API rằng enum có thể có thêm giá trị; không bao giờ đổi tên hay xoá, chỉ deprecate; khi cần, bật giá trị mới sau khi client đã nâng cấp.
-- Phía client (tolerant reader): thêm hằng `UNKNOWN` đánh dấu `@JsonEnumDefaultValue` và bật `DeserializationFeature.READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE`, rồi xử lý `UNKNOWN` một cách an toàn.
-- Với request đầu vào, ngược lại, nên **từ chối** giá trị lạ bằng 400 thay vì lặng lẽ map sang `UNKNOWN`.
+Client Java dùng Jackson mặc định gặp chuỗi enum lạ sẽ ném `InvalidFormatException`, cả response không parse được. Client có switch exhaustive (Kotlin `when`, TypeScript union, Java generate từ OpenAPI) hỏng logic hoặc ném lỗi. Cách làm:
+- Server: ghi rõ trong tài liệu API rằng enum có thể có thêm giá trị; không đổi tên hay xoá, chỉ deprecate; khi cần, bật giá trị mới sau khi client đã nâng cấp.
+- Client (tolerant reader — bên đọc chấp nhận dữ liệu lạ thay vì chết): thêm hằng `UNKNOWN` đánh dấu `@JsonEnumDefaultValue`, bật `DeserializationFeature.READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE`, rồi xử lý `UNKNOWN` an toàn.
+- Request đầu vào thì ngược lại: **từ chối** giá trị lạ bằng 400, đừng lặng lẽ map sang `UNKNOWN`.
 :::
 
-Xem thêm phần thiết kế và version API ở [thiết kế REST API](/posts/thiet-ke-rest-api-spring-boot).
+Xem thêm thiết kế và version API ở [thiết kế REST API](/posts/thiet-ke-rest-api-spring-boot).
 
 ### 3.3. Serialization của enum
 
-**Java serialization** đối xử với enum đặc biệt: chỉ ghi **tên** hằng. Khi đọc lại, JVM gọi `Enum.valueOf` để lấy instance đang có. Hệ quả:
+**Ý chính:** cả Java serialization lẫn Jackson chỉ ghi **tên** hằng (`name()`), nên đổi tên hay xoá hằng làm dữ liệu cũ không đọc lại được. Muốn JSON dùng mã riêng thì dùng `@JsonValue` + `@JsonCreator`.
 
-- Field của hằng enum **không** được serialize. Nếu (dù không nên) enum có field mutable, giá trị sau khi deserialize là giá trị hiện tại trong JVM nhận, không phải giá trị lúc ghi.
+- **Java serialization**: ghi tên, đọc lại bằng `Enum.valueOf`, nên ra đúng instance đang có. Field của hằng **không** được ghi. Đổi tên hay xoá hằng thì dữ liệu cũ ném `InvalidObjectException`.
+- **Jackson**: mặc định ghi `name()` (không phải `toString()`, trừ khi bật `WRITE_ENUMS_USING_TO_STRING`). Mã riêng: `@JsonValue` trên method trả về mã, và static factory có `@JsonCreator` để đọc lại.
+- `hashCode()` của enum là identity hash, **khác nhau giữa các lần chạy JVM**. Đừng dùng nó để chia partition, tính shard hay lưu xuống đâu; cần giá trị ổn định thì dùng `name().hashCode()` hoặc mã riêng.
+
+::::deep[Java serialization bỏ qua những gì của enum]
+- Field của hằng enum không được serialize. Nếu (dù không nên) enum có field mutable, giá trị sau khi deserialize là giá trị hiện tại trong JVM nhận, không phải giá trị lúc ghi.
 - `serialVersionUID` khai báo trong enum bị bỏ qua (luôn là `0L`); các method `readObject`, `writeObject`, `readResolve` tự viết cũng bị bỏ qua.
-- Đổi tên hoặc xoá hằng làm dữ liệu đã serialize trước đó không đọc lại được (`InvalidObjectException`).
-
-**Jackson** mặc định cũng ghi `name()` (không phải `toString()`, trừ khi bật `WRITE_ENUMS_USING_TO_STRING`). Muốn JSON dùng mã riêng, đặt `@JsonValue` trên method trả về mã, và một static factory có `@JsonCreator` để đọc lại.
 
 :::til[Deserialize enum chỉ dựa vào tên, không mang theo field]{level=mid}
-Java serialization ghi một hằng enum chỉ bằng tên của nó và đọc lại bằng `Enum.valueOf`, nên kết quả luôn là **đúng instance** đang có trong JVM (`deserialized == Singleton.INSTANCE` là `true`). Field của enum không được ghi: ghi ra lúc field là 42, sửa thành 7, đọc lại sẽ thấy 7. Đây chính là lý do enum là singleton chống được serialization, và cũng là lý do `serialVersionUID` hay `readResolve` trong enum chẳng có tác dụng gì.
+Java serialization ghi hằng enum bằng tên và đọc lại bằng `Enum.valueOf`, nên luôn ra **đúng instance** đang có (`deserialized == Singleton.INSTANCE` là `true`). Field không được ghi: ghi ra lúc field là 42, sửa thành 7, đọc lại thấy 7. Đó là lý do enum singleton chống được serialization, và cũng là lý do `serialVersionUID` hay `readResolve` trong enum chẳng có tác dụng gì.
 :::
-
-Một chi tiết nhỏ: `hashCode()` của enum là identity hash, **khác nhau giữa các lần chạy JVM**. Đừng dùng nó để chia partition, tính shard hay lưu xuống đâu đó; dùng `name().hashCode()` hoặc một mã riêng nếu cần giá trị ổn định.
+::::
 
 ## Bài tập
 
@@ -154,7 +171,8 @@ Một chi tiết nhỏ: `hashCode()` của enum là identity hash, **khác nhau 
 
 **Đề:** enum phương thức thanh toán phải lưu xuống DB bằng mã một ký tự cố định (để đổi tên hằng trong code không ảnh hưởng dữ liệu), báo lỗi rõ ràng khi gặp mã lạ, và tính tổng tiền theo từng phương thức từ danh sách giao dịch.
 
-**Lời giải:** enum `PaymentMethod` và `PaymentMethodConverter` ở mục 3.1. Tổng theo phương thức dùng `EnumMap`:
+::::deep[Lời giải Bài 1: mã ổn định và tổng bằng EnumMap]
+Enum `PaymentMethod` và `PaymentMethodConverter` ở mục 3.1. Tổng theo phương thức dùng `EnumMap`:
 
 ```java
 record Txn(PaymentMethod method, long amount) {}
@@ -168,12 +186,14 @@ static Map<PaymentMethod, Long> totals(List<Txn> txns) {
 // {CARD=150, BANK_TRANSFER=10}  (luôn theo thứ tự khai báo)
 ```
 
-`toUnmodifiableMap` khi dựng `BY_CODE` ném `IllegalStateException` nếu hai hằng trùng mã, nên lỗi khai báo bị phát hiện ngay lúc enum được load. Thêm một unit test duyệt `values()` và kiểm tra `fromCode(m.code()) == m` để khoá hợp đồng này.
+`toUnmodifiableMap` khi dựng `BY_CODE` ném `IllegalStateException` nếu hai hằng trùng mã, nên lỗi khai báo lộ ra ngay lúc enum load. Thêm một unit test duyệt `values()` và kiểm tra `fromCode(m.code()) == m` để khoá hợp đồng này.
+::::
 
 ### 2. Phân quyền bằng `EnumSet` và lưu xuống DB dạng bitmask
 
 **Đề:** hệ thống có các quyền (đọc, ghi, xoá, xuất file, quản trị) và các vai trò, mỗi vai trò là một tập quyền. Viết hàm kiểm tra một người dùng (có thể có nhiều vai trò) có một quyền nào đó không, và lưu tập quyền hiệu lực của họ xuống một cột số nguyên `BIGINT`, đọc lại được.
 
+::::deep[Lời giải Bài 2: EnumSet, bit cố định và giới hạn của bitmask]
 ```java
 import java.util.*;
 
@@ -242,42 +262,67 @@ public class Perms {
 }
 ```
 
-Giải thích:
+- Mỗi vai trò giữ một `EnumSet` bọc `Collections.unmodifiableSet`, vì hằng enum là singleton dùng chung toàn JVM; để set sửa được là tạo global mutable state.
+- Bitmask dùng field `bit` khai báo tường minh, **không** dùng `ordinal()`. Đây đúng là bẫy của `EnumType.ORDINAL`: chèn quyền mới vào giữa enum sẽ đổi nghĩa mọi mask đã lưu.
+- Khối `static` kiểm tra trùng bit ngay khi enum load; `fromMask` gặp bit lạ (do bản code mới hơn ghi) thì ném lỗi rõ ràng thay vì lặng lẽ bỏ qua.
 
-- Mỗi vai trò giữ một `EnumSet` bọc bằng `Collections.unmodifiableSet`, vì hằng enum là singleton dùng chung toàn JVM; để set sửa được là tạo global mutable state.
-- Bitmask dùng field `bit` khai báo tường minh, **không** dùng `ordinal()`. Đây đúng là bẫy của `EnumType.ORDINAL`: chèn một quyền mới vào giữa enum sẽ đổi nghĩa mọi mask đã lưu.
-- Khối `static` kiểm tra trùng bit ngay khi enum được load; `fromMask` gặp bit lạ (dữ liệu do một bản code mới hơn ghi) thì ném lỗi rõ ràng thay vì lặng lẽ bỏ qua.
+Góc nhìn senior: bitmask gọn nhưng khó query bằng SQL (`WHERE perms & 8 <> 0` không dùng được index), khó đọc khi debug, và giới hạn 64 quyền với `long`. Cần lọc người dùng theo quyền thì dùng bảng nối `role_permission`. Trong Spring Security, quyền thường là chuỗi `GrantedAuthority`; enum chỉ là nguồn sinh ra các chuỗi đó.
+::::
 
-Một senior sẽ cân nhắc: bitmask gọn nhưng khó query bằng SQL (`WHERE perms & 8 <> 0` không dùng được index) và khó đọc khi debug, lại giới hạn 64 quyền với `long`. Cần lọc người dùng theo quyền thì dùng bảng nối `role_permission`. Trong Spring Security, quyền thường là chuỗi `GrantedAuthority`; enum chỉ là nguồn sinh ra các chuỗi đó.
+## Ghi nhớ
+
+- Giải thích được vì sao `EnumSet`/`EnumMap` nhanh hơn `HashSet`/`HashMap`, và giới hạn của chúng (`null`, thread-safety).
+- Kể được ba lý do enum singleton tốt hơn singleton tự viết, và khi nào nên dùng bean Spring thay thế.
+- Giải thích được vì sao `ORDINAL` làm hỏng dữ liệu, và chọn được giữa `STRING` với converter + mã ổn định.
+- Biết vì sao thêm một hằng vào response API có thể làm client chết, và phía server, client, request mỗi bên làm gì.
+- Biết serialization của enum ghi gì, bỏ qua gì, và vì sao không lưu `hashCode()` của enum.
 
 ## Câu hỏi phỏng vấn
 
 ### Mid
 
 :::interview[Vì sao `EnumMap` và `EnumSet` nhanh hơn `HashMap`/`HashSet` khi key là enum?]{level=mid}
-`EnumSet` là bit vector: enum tối đa 64 hằng dùng một `long`, mỗi hằng một bit theo ordinal, nên thêm/kiểm tra/hợp/giao là phép toán bit. `EnumMap` là một mảng đánh chỉ số bằng ordinal: không tính hash, không collision, không tạo `Entry` cho mỗi phần tử. Cả hai còn duyệt theo thứ tự khai báo. Đổi lại chúng không nhận `null` và không thread-safe.
+**Vì chúng dựa trên `ordinal`: `EnumSet` là bit vector, `EnumMap` là mảng, nên không tính hash và không collision.**
+
+`EnumSet` của enum tối đa 64 hằng chỉ là một `long`, mỗi hằng một bit, nên thêm/kiểm tra/hợp/giao là phép bit. `EnumMap` đánh chỉ số mảng bằng ordinal, không tạo `Entry` cho mỗi phần tử. Cả hai duyệt theo thứ tự khai báo. Đổi lại chúng không nhận `null` và không thread-safe.
 :::
 
 :::interview[Bạn lưu một `EnumSet` xuống database dạng bitmask. Cần chú ý những gì?]{level=mid}
-Mỗi hằng phải có một vị trí bit cố định khai báo tường minh, không dùng `ordinal()`, nếu không chèn hay sắp xếp lại hằng sẽ đổi nghĩa mọi mask đã lưu. Kiểm tra trùng bit khi enum load, và khi đọc gặp bit lạ thì báo lỗi hoặc log rõ ràng (có thể do bản code mới hơn ghi). `long` chỉ chứa được 64 quyền. Bitmask khó query (`perms & 8 <> 0` không dùng index) và khó đọc khi debug; nếu cần lọc theo quyền thì bảng nối hoặc cột mảng chuỗi thường tốt hơn.
+**Mỗi hằng cần một vị trí bit cố định khai báo tường minh, không dùng `ordinal()`; và biết rằng bitmask khó query.**
+
+Dùng `ordinal()` thì chèn hay sắp xếp lại hằng sẽ đổi nghĩa mọi mask đã lưu. Kiểm tra trùng bit khi enum load; khi đọc gặp bit lạ thì báo lỗi hoặc log rõ ràng (có thể do bản code mới hơn ghi). `long` chỉ chứa 64 quyền. Bitmask khó query (`perms & 8 <> 0` không dùng index) và khó đọc khi debug; cần lọc theo quyền thì bảng nối hoặc cột mảng chuỗi thường tốt hơn.
 :::
 
 :::interview[Jackson serialize enum thế nào? Muốn JSON dùng mã riêng thay vì tên hằng thì làm sao?]{level=mid}
-Mặc định Jackson ghi `name()` và đọc lại bằng tên chính xác; gặp giá trị lạ thì ném `InvalidFormatException`. Có thể bật `WRITE_ENUMS_USING_TO_STRING`/`READ_ENUMS_USING_TO_STRING` để dùng `toString()`. Muốn mã riêng ổn định: đặt `@JsonValue` trên method trả về mã, và một static factory có `@JsonCreator` để đọc lại từ mã. Với client cần chịu được giá trị mới, thêm hằng `UNKNOWN` có `@JsonEnumDefaultValue` và bật `READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE`.
+**Mặc định Jackson ghi `name()` và đọc lại theo đúng tên; muốn mã riêng thì `@JsonValue` để ghi và `@JsonCreator` để đọc.**
+
+Gặp giá trị lạ, Jackson ném `InvalidFormatException`. Có thể bật `WRITE_ENUMS_USING_TO_STRING`/`READ_ENUMS_USING_TO_STRING` để dùng `toString()`. Mã riêng ổn định: `@JsonValue` trên method trả về mã, và static factory có `@JsonCreator`. Client cần chịu được giá trị mới thì thêm hằng `UNKNOWN` có `@JsonEnumDefaultValue` và bật `READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE`.
 :::
 
 ### Senior
 
 :::interview[Bạn lưu enum xuống database thế nào, và tiến hoá enum đó ra sao khi hệ thống đã có dữ liệu?]{level=senior}
-Không dùng `EnumType.ORDINAL`: chèn hay xoá hằng làm lệch số thứ tự, dữ liệu cũ đọc sai mà không có lỗi. `EnumType.STRING` an toàn với việc sắp xếp lại nhưng gắn tên hằng Java với dữ liệu. Khi cần tách hẳn, cho enum một mã ổn định và dùng `AttributeConverter`. Tiến hoá: thêm hằng thì chạy migration (sửa CHECK constraint hoặc kiểu ENUM của DB) trước khi deploy code ghi giá trị mới, và đảm bảo bản code cũ đang chạy song song (rolling deploy) không chết khi đọc giá trị mới. Đổi tên thì làm theo kiểu expand/contract: thêm giá trị mới, migrate dữ liệu, rồi mới bỏ giá trị cũ. Không bao giờ xoá một hằng khi còn dữ liệu dùng nó.
+**Lưu bằng `STRING` hoặc converter với mã ổn định, không bao giờ `ORDINAL`; tiến hoá theo kiểu migration trước, code sau, đổi tên bằng expand/contract.**
+
+- `ORDINAL`: chèn hay xoá hằng làm lệch số thứ tự, dữ liệu cũ đọc sai mà không có lỗi.
+- `STRING` an toàn với sắp xếp lại nhưng gắn tên hằng Java với dữ liệu; cần tách hẳn thì cho enum mã ổn định và dùng `AttributeConverter`.
+- Thêm hằng: chạy migration (sửa CHECK constraint hoặc kiểu ENUM của DB) trước khi deploy code ghi giá trị mới, và đảm bảo bản code cũ chạy song song (rolling deploy) không chết khi đọc giá trị mới.
+- Đổi tên: thêm giá trị mới, migrate dữ liệu, rồi mới bỏ giá trị cũ. Không bao giờ xoá hằng khi còn dữ liệu dùng nó.
 :::
 
 :::interview[Vì sao enum được coi là cách tốt nhất để viết singleton? Nó có nhược điểm gì?]{level=senior}
-JVM đảm bảo hằng enum được tạo đúng một lần khi class khởi tạo, nên thread-safe mà không cần lock. Reflection không tạo thêm được instance. Deserialize luôn trả về đúng instance hiện có vì enum chỉ được serialize bằng tên. Nhược điểm: không kế thừa class khác, khởi tạo khi enum được load, và như mọi singleton tĩnh, là global state khó thay thế trong test. Trong ứng dụng Spring, singleton thường nên là bean do container quản lý để inject và mock được; enum singleton hợp với tiện ích không có dependency.
+**Vì JVM đảm bảo đúng một instance trước cả đa luồng, reflection và serialization; nhược điểm là global state khó thay trong test.**
+
+Hằng enum được tạo đúng một lần khi class khởi tạo, nên thread-safe mà không cần lock. Reflection không tạo thêm được instance. Deserialize luôn trả đúng instance hiện có vì enum chỉ được serialize bằng tên. Nhược điểm: không kế thừa class khác, khởi tạo khi enum load, và là global state khó thay trong test. Trong Spring, singleton nên là bean do container quản lý để inject và mock được; enum singleton hợp với tiện ích không có dependency.
 :::
 
 :::interview[Bạn thêm một giá trị mới vào enum đang được trả về trong REST API. Đây có phải breaking change không? Bạn thiết kế thế nào?]{level=senior}
-Có thể là breaking change với client: client dùng Jackson mặc định ném `InvalidFormatException` khi gặp giá trị lạ, client có switch exhaustive hay code generate từ OpenAPI có thể hỏng logic. Thiết kế: ghi rõ trong hợp đồng API rằng enum có thể mở rộng; client áp dụng tolerant reader (hằng `UNKNOWN` với `@JsonEnumDefaultValue` và `READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE`); server chỉ thêm, không đổi tên hay xoá, có thể bật giá trị mới sau khi client chính đã nâng cấp hoặc theo version API. Với request đầu vào thì vẫn validate chặt và trả 400 cho giá trị lạ.
+**Có thể có: client chưa biết giá trị mới có thể chết khi parse, nên hợp đồng phải nói enum mở rộng được và client phải đọc dễ dãi.**
+
+- Client dùng Jackson mặc định ném `InvalidFormatException`; client có switch exhaustive hay code generate từ OpenAPI có thể hỏng logic.
+- Hợp đồng API ghi rõ enum có thể mở rộng; client áp dụng tolerant reader (`UNKNOWN` với `@JsonEnumDefaultValue` và `READ_UNKNOWN_ENUM_VALUES_USING_DEFAULT_VALUE`).
+- Server chỉ thêm, không đổi tên hay xoá; có thể bật giá trị mới sau khi client chính đã nâng cấp hoặc theo version API.
+- Request đầu vào vẫn validate chặt và trả 400 cho giá trị lạ.
 :::
 
 ## Từ vựng tiếng Anh

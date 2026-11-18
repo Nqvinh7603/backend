@@ -210,7 +210,7 @@ public class ReportService {
 Quan hệ phụ thuộc (A chỉ dùng B tạm thời, qua tham số hay biến cục bộ) hay bị giải thích sai. Slide có hai chỗ nhầm: đặt tiêu đề là "mối quan hệ *liên kết* (dependencies)", trong khi đây là quan hệ *phụ thuộc*; và viết "thay đổi class A ảnh hưởng tới class B thì A phụ thuộc B", tức là bị ngược chiều. Đúng là: **A phụ thuộc B khi thay đổi ở B có thể buộc A phải thay đổi theo.** Mũi tên nét đứt đi từ A (bên dùng) tới B (bên được dùng).
 :::
 
-Liên hệ với thực tế: Spring constructor injection biến dependency thành một field (về hình thức là association), nhưng kiểu của field là **interface**. Đây là Dependency Inversion Principle: cả hai bên cùng phụ thuộc vào abstraction. Xem thêm ở bài [IoC và Dependency Injection](/posts/ioc-va-dependency-injection).
+Liên hệ với thực tế: Spring constructor injection biến dependency thành một field (về hình thức là association), nhưng kiểu của field là **interface**. Đây là Dependency Inversion Principle: cả hai bên cùng phụ thuộc vào abstraction. Xem thêm ở bài [IoC và Dependency Injection](/posts/ioc-va-dependency-injection). Áp nguyên tắc này ở tầng cả codebase (repository interface nằm trong domain, implementation JPA nằm ở rìa) chính là ý tưởng của kiến trúc hexagonal và clean, xem [Kiến trúc codebase](/posts/kien-truc-layered-hexagonal-clean).
 
 ### Composition hơn inheritance: ví dụ cụ thể
 

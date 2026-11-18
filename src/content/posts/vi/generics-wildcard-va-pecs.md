@@ -11,17 +11,30 @@ tags: [wildcard, pecs, upper-bounded-wildcard, lower-bounded-wildcard, wildcard-
 
 > Cụm bài **Generics trong Java**: [1. Generic class, method, bounded type](/posts/generics-trong-java) · **2. Wildcard và PECS** · [3. Type erasure và type token](/posts/generics-type-erasure)
 
-[Phần 1](/posts/generics-trong-java) kết thúc ở invariance: `List<Integer>` không phải `List<Number>`, an toàn nhưng cứng nhắc. Phần 2 này nói về công cụ để nới lỏng nó một cách an toàn: **wildcard** `<?>`, `<? extends T>`, `<? super T>`, và quy tắc **PECS** giúp chọn đúng loại cho từng tham số. Đây là phần hay bị hỏi nhất khi phỏng vấn về generics, và cũng là chìa khoá để đọc nhanh chữ ký các API trong JDK như `Collections.copy`, `Stream.map`, `List.sort`. Cuối bài là Lab 10 (kho hàng với `InventoryItem<T>`) có lời giải chạy được.
+[Phần 1](/posts/generics-trong-java) kết thúc ở invariance: `List<Integer>` không phải `List<Number>`, an toàn nhưng cứng nhắc. Bài này nói về **wildcard** (`<?>`, `<? extends T>`, `<? super T>`) và quy tắc **PECS**, công cụ để nới lỏng điều đó mà vẫn an toàn. Đọc xong, bạn chọn đúng wildcard cho từng tham số và đọc nhanh chữ ký JDK như `Collections.copy`, `Stream.map`, `List.sort`. Nên đọc phần 1 trước; vì sao generics không kiểm tra được lúc runtime nằm ở [phần 3](/posts/generics-type-erasure).
 
-Nên đọc phần 1 trước. Vì sao generics không kiểm tra được lúc runtime nằm ở [phần 3](/posts/generics-type-erasure).
+:::summary
+- `List<?>`: list của một kiểu chưa biết. Nhận mọi list, đọc ra `Object`, không `add` được (trừ `null`).
+- `? extends T`: **đọc** ra `T`, không ghi được. `? super T`: **ghi** `T` vào, đọc ra chỉ là `Object`.
+- PECS: tham số cung cấp dữ liệu (producer) → `extends`; tham số nhận dữ liệu (consumer) → `super`; vừa đọc vừa ghi → `T`.
+- Type parameter chỉ xuất hiện một lần trong chữ ký → dùng wildcard. Cần liên kết nhiều vị trí hoặc cần ghi → dùng `T`.
+- Đánh đổi: wildcard làm API nhận được nhiều đối số hơn, nhưng chữ ký khó đọc hơn. Không trả về kiểu có wildcard.
+- Bẫy số 1: `<T> total(List<Item<T>>)` buộc mọi phần tử cùng một `T`, nên không nhận list trộn `Item<Integer>` và `Item<String>`.
+
+**Hình dung:** `? extends Number` là chiếc hộp dán nhãn "bên trong là một loại số nào đó": lấy ra chắc chắn được số, nhưng không dám bỏ gì vào. `? super Integer` là chiếc thùng "nhận Integer": bỏ vào luôn được, lấy ra thì chỉ biết đó là một đồ vật.
+:::
 
 ## 1. Wildcard và quy tắc PECS
 
-Invariance an toàn nhưng cứng nhắc. Hàm tính tổng nhận `List<Number>` sẽ không nhận `List<Integer>`, trong khi việc đọc số từ một `List<Integer>` hoàn toàn an toàn. **Wildcard** `?` cho phép nói "một kiểu nào đó mà tôi không biết chính xác", kèm hoặc không kèm giới hạn.
+**Ý chính:** wildcard `?` nghĩa là "một kiểu nào đó mà tôi không biết chính xác". Chọn loại nào tuỳ vào việc method **đọc** từ tham số (`extends`) hay **ghi** vào tham số (`super`).
+
+Invariance nghĩa là kiểu generic không kế thừa theo type argument. Hệ quả: hàm tính tổng nhận `List<Number>` sẽ từ chối `List<Integer>`, dù đọc số từ `List<Integer>` hoàn toàn an toàn. Wildcard sinh ra để gỡ chỗ cứng này.
 
 ### 1.1. Unbounded wildcard `<?>`
 
-`List<?>` nghĩa là "list của một kiểu cụ thể nào đó, tôi không biết là kiểu gì". Dùng khi code chỉ cần những thao tác không phụ thuộc kiểu phần tử: `size()`, `isEmpty()`, `clear()`, `remove(...)`, đọc phần tử ra dưới dạng `Object`.
+**Ý chính:** `List<?>` là cách viết type-safe của "list gì cũng được". Dùng khi code không phụ thuộc kiểu phần tử.
+
+Các thao tác dùng được: `size()`, `isEmpty()`, `clear()`, `remove(...)`, và đọc phần tử ra dưới dạng `Object`.
 
 ```java
 static void printAll(Collection<?> items) {
@@ -29,7 +42,7 @@ static void printAll(Collection<?> items) {
 }
 ```
 
-Không thể `add` vào `List<?>` (trừ `null`), vì compiler không biết kiểu thật là gì để kiểm tra. Ba thứ hay bị nhầm với nhau:
+Không thể `add` vào `List<?>` (trừ `null`), vì compiler không biết kiểu thật để kiểm tra. Ba thứ hay bị nhầm với nhau:
 
 | | `List<Object>` | `List<?>` | `List` (raw) |
 | --- | --- | --- | --- |
@@ -38,9 +51,9 @@ Không thể `add` vào `List<?>` (trừ `null`), vì compiler không biết ki�
 | Đọc phần tử | `Object` | `Object` | `Object` |
 | Type-safe | Có | Có | Không |
 
-`List<?>` là cách viết type-safe của "list gì cũng được". Raw `List` thì không phải: nó tắt luôn việc kiểm tra kiểu.
+Raw `List` (list viết thiếu type argument) tắt luôn việc kiểm tra kiểu, nên không thay được `List<?>`.
 
-Khi thật sự cần ghi vào một `List<?>` (ví dụ đổi chỗ hai phần tử), dùng **wildcard capture helper**: một method generic private "bắt" kiểu chưa biết thành một `T` có tên:
+Khi thật sự cần ghi vào một `List<?>` (ví dụ đổi chỗ hai phần tử), dùng **wildcard capture helper**. Đó là một method generic private "bắt" kiểu chưa biết thành một `T` có tên:
 
 ```java
 public static void swapFirstTwo(List<?> list) {
@@ -56,7 +69,8 @@ private static <T> void swapHelper(List<T> list) {
 
 Chữ ký public vẫn gọn (`List<?>`), phần cài đặt vẫn type-safe. `Collections.swap` và `Collections.reverse` trong JDK dùng chữ ký `List<?>` như vậy.
 
-So sánh `<?>` với một type parameter `T` theo việc có thể làm gì với list:
+::::deep[Bảng so sánh `List<?>` với type parameter `T`]
+So sánh theo việc có thể làm gì với list:
 
 | | `List<?>` | `<T> ... List<T>` |
 | --- | --- | --- |
@@ -67,10 +81,13 @@ So sánh `<?>` với một type parameter `T` theo việc có thể làm gì v�
 | `remove`, `clear` | Được | Được |
 | Đọc phần tử | Ra `Object` | Ra `T`, không cần cast |
 | Hợp với | Method chỉ đọc hoặc xoá, không quan tâm kiểu | Method cần ghi, trả về, hoặc liên kết kiểu giữa nhiều tham số |
+::::
 
 ### 1.2. Upper bounded wildcard `<? extends T>`
 
-`List<? extends Number>` nhận `List<Number>`, `List<Integer>`, `List<Double>`... Bạn **đọc** được phần tử dưới dạng `Number`, nhưng **không ghi** được (trừ `null`):
+**Ý chính:** `? extends T` cho **đọc** phần tử ra dưới dạng `T`, nhưng **không ghi** được (trừ `null`).
+
+`List<? extends Number>` nhận `List<Number>`, `List<Integer>`, `List<Double>`...
 
 ```java
 static double sum(Collection<? extends Number> numbers) {
@@ -91,7 +108,9 @@ Lý do không ghi được: compiler chỉ biết "đây là list của một ki
 
 ### 1.3. Lower bounded wildcard `<? super T>`
 
-`List<? super Integer>` nhận `List<Integer>`, `List<Number>`, `List<Object>`. Bạn **ghi** được `Integer` (và lớp con của nó) vào, nhưng khi **đọc** thì chỉ biết chắc phần tử là `Object`:
+**Ý chính:** `? super T` cho **ghi** `T` (và lớp con của nó) vào, nhưng khi **đọc** chỉ biết chắc phần tử là `Object`.
+
+`List<? super Integer>` nhận `List<Integer>`, `List<Number>`, `List<Object>`.
 
 ```java
 static void fillWithIndexes(List<? super Integer> out, int count) {
@@ -109,11 +128,13 @@ void readBack(List<? super Integer> list) {
 
 ### 1.4. PECS: Producer Extends, Consumer Super
 
-Hai mục trên gom lại thành một quy tắc ngắn (Joshua Bloch đặt tên trong *Effective Java*):
+**Ý chính:** tham số bạn đọc `T` ra thì dùng `? extends T`, tham số bạn ghi `T` vào thì dùng `? super T`. Vừa đọc vừa ghi thì dùng đúng `T`.
 
-- Tham số **cung cấp** (produce) giá trị `T` cho bạn đọc → dùng `? extends T`.
-- Tham số **nhận** (consume) giá trị `T` bạn ghi vào → dùng `? super T`.
-- Vừa đọc vừa ghi → dùng đúng `T`, không wildcard.
+Tên quy tắc do Joshua Bloch đặt trong *Effective Java*:
+
+- Tham số **cung cấp** (produce) giá trị `T` cho bạn đọc → `? extends T`.
+- Tham số **nhận** (consume) giá trị `T` bạn ghi vào → `? super T`.
+- Vừa đọc vừa ghi → `T`, không wildcard.
 
 Ví dụ kinh điển là hàm copy, chữ ký giống hệt `Collections.copy` trong JDK:
 
@@ -130,7 +151,7 @@ copyInto(numbers, ints);                 // T = Integer: src là List<Integer>, 
 
 Nếu chữ ký là `copy(List<T> dest, List<T> src)` thì lời gọi trên không compile được: không có `T` nào vừa bằng `Number` vừa bằng `Integer`.
 
-PECS xuất hiện khắp JDK, nhận ra được nó giúp bạn đọc chữ ký API nhanh hơn nhiều:
+PECS xuất hiện khắp JDK. Nhận ra nó giúp đọc chữ ký API nhanh hơn nhiều:
 
 | API | Chữ ký | Đọc theo PECS |
 | --- | --- | --- |
@@ -158,10 +179,6 @@ flowchart BT
 
 `List<Integer>` và `List<Number>` không nối trực tiếp với nhau, nhưng cả hai cùng là con của `List<? extends Number>`.
 
-:::pitfall[`Collections.copy` không tự mở rộng list đích]{level=mid}
-`Collections.copy(dest, src)` ghi đè bằng `set(i, ...)`, không gọi `add`. Nếu `dest.size() < src.size()` nó ném `IndexOutOfBoundsException: Source does not fit in dest`, kể cả khi `dest` là `new ArrayList<>(100)` (capacity 100 nhưng size vẫn là 0). Muốn sao chép sang list mới thì dùng `new ArrayList<>(src)` hoặc `dest.addAll(src)`; `Collections.copy` chỉ hợp khi muốn ghi đè phần đầu của một list đã có đủ phần tử.
-:::
-
 :::tradeoff[Wildcard hay type parameter trong chữ ký method]{level=senior}
 `static void printAll(List<?> list)` và `static <T> void printAll(List<T> list)` nhận cùng tập đối số. Cách chọn:
 
@@ -171,17 +188,40 @@ flowchart BT
 - Bên trong có thể kết hợp: chữ ký public dùng wildcard, cài đặt gọi helper `<T>` (wildcard capture).
 :::
 
-:::til[Một lời gọi `List.of(...)` có thể khớp `List<Number>` dù biến `List<Integer>` thì không]{level=mid}
-Với `static double total(List<Number> l)`, lời gọi `total(List.of(1, 2))` compile được: target typing của Java 8+ suy ra `List.of` phải trả `List<Number>` để khớp tham số. Nhưng `List<Integer> x = List.of(1, 2); total(x);` thì lỗi, vì `x` đã có kiểu cố định và generics là invariant. Đừng để ví dụ kiểu đầu đánh lừa rằng chữ ký `List<Number>` đủ linh hoạt; với API thật vẫn nên viết `List<? extends Number>`.
+::::deep[Hai chi tiết dễ vấp: `Collections.copy` và target typing của `List.of`]
+:::pitfall[`Collections.copy` không tự mở rộng list đích]{level=mid}
+`Collections.copy(dest, src)` ghi đè bằng `set(i, ...)`, không gọi `add`. Nếu `dest.size() < src.size()` nó ném `IndexOutOfBoundsException: Source does not fit in dest`, kể cả khi `dest` là `new ArrayList<>(100)` (capacity 100 nhưng size vẫn là 0).
+
+Muốn sao chép sang list mới thì dùng `new ArrayList<>(src)` hoặc `dest.addAll(src)`. `Collections.copy` chỉ hợp khi muốn ghi đè phần đầu của một list đã có đủ phần tử.
 :::
+
+:::til[Một lời gọi `List.of(...)` có thể khớp `List<Number>` dù biến `List<Integer>` thì không]{level=mid}
+Với `static double total(List<Number> l)`, lời gọi `total(List.of(1, 2))` compile được. Lý do là target typing của Java 8+ (compiler suy kiểu từ chỗ giá trị được dùng): `List.of` phải trả `List<Number>` để khớp tham số.
+
+Nhưng `List<Integer> x = List.of(1, 2); total(x);` thì lỗi, vì `x` đã có kiểu cố định và generics là invariant. Đừng để ví dụ đầu đánh lừa rằng chữ ký `List<Number>` đủ linh hoạt; với API thật vẫn nên viết `List<? extends Number>`.
+:::
+::::
 
 ## Bài tập
 
 ### Bài 1: Lab 10: kho hàng với `InventoryItem<T>`
 
-Đề (diễn đạt lại): class `InventoryItem<T>` có mã (số hoặc SKU chuỗi), tên, giá, constructor và getter/setter; class tiện ích `InventoryUtils` có generic method `printItemInfo` in một item theo dạng `ID: ..., Name: ..., Price: ...` và generic method `calculateTotalPrice` tính tổng giá của một list item; trong `main` tạo một list chứa cả item mã số lẫn item mã chuỗi, in từng item rồi in tổng tiền (ví dụ hai item 1500 và 1200 thì in `Total price: 2700.0`).
+**Đề (diễn đạt lại):**
 
-Cái bẫy trong đề: nếu viết `static <T> double calculateTotalPrice(List<InventoryItem<T>> items)` thì **không** truyền được list chứa cả `InventoryItem<Integer>` lẫn `InventoryItem<String>`, vì `T` phải là một kiểu duy nhất. Hàm tính tổng không quan tâm kiểu mã, nên dùng wildcard. Lời giải đầy đủ, chạy được bằng `java Main.java`:
+- Class `InventoryItem<T>` có mã (số hoặc SKU chuỗi), tên, giá, constructor và getter/setter.
+- Class tiện ích `InventoryUtils` có generic method `printItemInfo` in một item theo dạng `ID: ..., Name: ..., Price: ...`, và generic method `calculateTotalPrice` tính tổng giá của một list item.
+- Trong `main`: tạo một list chứa cả item mã số lẫn item mã chuỗi, in từng item rồi in tổng tiền. Ví dụ hai item 1500 và 1200 thì in `Total price: 2700.0`.
+
+Cái bẫy trong đề: nếu viết `static <T> double calculateTotalPrice(List<InventoryItem<T>> items)` thì **không** truyền được list chứa cả `InventoryItem<Integer>` lẫn `InventoryItem<String>`, vì `T` phải là một kiểu duy nhất. Hàm tính tổng không quan tâm kiểu mã, nên dùng wildcard.
+
+:::pitfall[`List<Box<T>>` không nhận list trộn `Box<Integer>` và `Box<String>`]{level=mid}
+Chữ ký `static <T> double total(List<InventoryItem<T>> items)` buộc mọi phần tử có **cùng** `T`. Một `List<InventoryItem<?>>` chứa cả item mã số lẫn item mã chuỗi sẽ không truyền vào được (`method cannot be applied to given types`).
+
+Nếu method không cần biết `T`, dùng `Collection<? extends InventoryItem<?>>`: nhận cả list trộn lẫn list đồng nhất `List<InventoryItem<Integer>>`.
+:::
+
+::::deep[Lời giải Bài 1: code đầy đủ, output và giải thích]
+Chạy được bằng `java Main.java`:
 
 ```java
 import java.math.BigDecimal;
@@ -270,16 +310,18 @@ Giải thích:
 - `findById` là chỗ `T` thật sự cần: nó buộc kiểu id cần tìm phải trùng kiểu id của item, nên `findById(laptops, "2")` bị chặn ngay lúc compile.
 - Giá dùng `BigDecimal` thay vì `double` như đề để tổng tiền không bị sai số làm tròn; `new BigDecimal("1500.0")` in ra đúng `1500.0` như output mẫu.
 
-Một senior sẽ cải thiện thêm: bỏ setter của `price` và `name` (item bất biến, đổi giá thì tạo bản mới hoặc ghi lịch sử giá), dùng `record InventoryItem<T>(T id, String name, BigDecimal price)` với compact constructor để validate, và cân nhắc lại việc cho mã có hai kiểu: trong hệ thống thật, một kiểu `Sku` riêng (record bọc `String`) rõ nghĩa hơn generic `T`.
+Một senior sẽ cải thiện thêm:
 
-:::pitfall[`List<Box<T>>` không nhận list trộn `Box<Integer>` và `Box<String>`]{level=mid}
-Chữ ký `static <T> double total(List<InventoryItem<T>> items)` buộc mọi phần tử có **cùng** `T`. Một `List<InventoryItem<?>>` chứa cả item mã số lẫn item mã chuỗi sẽ không truyền vào được (`method cannot be applied to given types`). Nếu method không cần biết `T`, dùng `Collection<? extends InventoryItem<?>>`: nhận cả list trộn lẫn list đồng nhất `List<InventoryItem<Integer>>`.
-:::
+- Bỏ setter của `price` và `name`: item bất biến, đổi giá thì tạo bản mới hoặc ghi lịch sử giá.
+- Dùng `record InventoryItem<T>(T id, String name, BigDecimal price)` với compact constructor để validate.
+- Cân nhắc lại việc cho mã có hai kiểu: trong hệ thống thật, một kiểu `Sku` riêng (record bọc `String`) rõ nghĩa hơn generic `T`.
+::::
 
 ### Bài 2: Cache LRU generic
 
-Đề: viết `LruCache<K, V>` giới hạn số phần tử, loại phần tử lâu không dùng nhất khi đầy, có `getOrCompute(key, loader)`.
+**Đề:** viết `LruCache<K, V>` giới hạn số phần tử, loại phần tử lâu không dùng nhất khi đầy, có `getOrCompute(key, loader)`. Mục đích chính là luyện chữ ký PECS cho `loader` và `putAll`.
 
+::::deep[Lời giải Bài 2: `LruCache` trên `LinkedHashMap`]
 ```java
 final class LruCache<K, V> {
     private final int capacity;
@@ -316,11 +358,12 @@ Function<Object, Integer> hash = Object::hashCode;
 cache.getOrCompute("d", hash);             // Function<Object, Integer> dùng được nhờ ? super K
 ```
 
-Lưu ý: cache này **không thread-safe**. Trong production dùng Caffeine (hoặc `Collections.synchronizedMap` nếu tải nhẹ); đừng tự viết cache đồng thời. Bài này chủ yếu để luyện chữ ký PECS cho `loader` và `putAll`.
+Lưu ý: cache này **không thread-safe**. Trong production dùng Caffeine (hoặc `Collections.synchronizedMap` nếu tải nhẹ); đừng tự viết cache đồng thời.
+::::
 
 ### Bài 3: Sửa chữ ký sai
 
-Đề: các chữ ký sau compile được nhưng quá cứng. Sửa để chúng nhận được mọi đối số hợp lý.
+**Đề:** các chữ ký sau compile được nhưng quá cứng. Sửa để chúng nhận được mọi đối số hợp lý.
 
 ```java
 // Trước
@@ -330,8 +373,7 @@ static <T> T maxBy(List<T> items, Comparator<T> cmp)
 static <T> void forEachMatching(List<T> src, Predicate<T> p, Consumer<T> action)
 ```
 
-Lời giải:
-
+::::deep[Lời giải Bài 3: bốn chữ ký sau khi áp PECS]
 ```java
 static double average(Collection<? extends Number> nums) {
     if (nums.isEmpty()) throw new IllegalArgumentException("empty");
@@ -371,41 +413,70 @@ forEachMatching(List.of(1, 2, 3, 4),
 ```
 
 Ngoài wildcard, chữ ký mới còn nới `List` thành `Collection`/`Iterable`: chỉ yêu cầu đúng khả năng mà method dùng tới.
+::::
+
+## Ghi nhớ
+
+- Giải thích được vì sao không `add` được vào `List<? extends Number>` và không đọc ra `Integer` được từ `List<? super Integer>`.
+- Phân biệt được `List<?>`, `List<Object>` và raw `List`.
+- Đọc được chữ ký `Collections.copy`, `List.sort`, `Stream.map` theo PECS.
+- Biết khi nào dùng wildcard, khi nào dùng type parameter, và vì sao không trả về kiểu có wildcard.
+- Viết được chữ ký hàm nhận list trộn `InventoryItem<Integer>` và `InventoryItem<String>`.
 
 ## Câu hỏi phỏng vấn
 
 ### Junior
 
 :::interview[`List<?>`, `List<Object>` và `List` khác nhau thế nào?]{level=junior}
-`List<Object>` là list chứa mọi thứ, nhưng không nhận `List<String>` làm đối số (invariance). `List<?>` là list của một kiểu nào đó không biết, nhận được mọi list, đọc ra `Object`, không add được (trừ `null`), vẫn type-safe. `List` raw tắt kiểm tra kiểu, add gì cũng được và có thể làm hỏng list, chỉ để tương thích code cũ.
+**`List<Object>` chứa mọi thứ nhưng không nhận `List<String>`; `List<?>` nhận mọi list và vẫn type-safe; raw `List` tắt kiểm tra kiểu.**
+
+- `List<Object>`: không nhận `List<String>` làm đối số vì invariance.
+- `List<?>`: list của một kiểu chưa biết, đọc ra `Object`, không add được (trừ `null`).
+- `List` raw: add gì cũng được và có thể làm hỏng list, chỉ để tương thích code cũ.
 :::
 
 :::interview[Vì sao không `add` được `Integer` vào `List<? extends Number>`?]{level=junior}
-`List<? extends Number>` có thể đang là `List<Double>`, `List<Integer>` hay `List<Number>`; compiler chỉ biết "list của một kiểu con nào đó của `Number`". Thêm `Integer` vào một `List<Double>` sẽ phá list, và không có giá trị nào (ngoài `null`) chắc chắn hợp lệ với mọi kiểu con. Vì vậy `? extends` chỉ để **đọc** (ra `Number`); muốn ghi thì dùng `? super Integer`.
+**Vì list đó có thể đang là `List<Double>`, và thêm `Integer` vào sẽ phá list.**
+
+Compiler chỉ biết "list của một kiểu con nào đó của `Number`": có thể là `List<Double>`, `List<Integer>` hay `List<Number>`. Không có giá trị nào (ngoài `null`) chắc chắn hợp lệ với mọi kiểu con. Vì vậy `? extends` chỉ để **đọc** (ra `Number`); muốn ghi thì dùng `? super Integer`.
 :::
 
 ### Mid
 
 :::interview[PECS là gì? Cho ví dụ trong JDK.]{level=mid}
-Producer Extends, Consumer Super: tham số mà method đọc `T` ra thì dùng `? extends T`, tham số mà method ghi `T` vào thì dùng `? super T`, vừa đọc vừa ghi thì dùng `T`. Ví dụ `Collections.copy(List<? super T> dest, List<? extends T> src)`, `Collection.addAll(Collection<? extends E>)`, `List.sort(Comparator<? super E>)`, `Stream.map(Function<? super T, ? extends R>)`.
+**Producer Extends, Consumer Super: tham số mà method đọc `T` ra thì dùng `? extends T`, tham số mà method ghi `T` vào thì dùng `? super T`.** Vừa đọc vừa ghi thì dùng `T`.
+
+Ví dụ: `Collections.copy(List<? super T> dest, List<? extends T> src)`, `Collection.addAll(Collection<? extends E>)`, `List.sort(Comparator<? super E>)`, `Stream.map(Function<? super T, ? extends R>)`.
 :::
 
 :::interview[Viết chữ ký cho hàm tính tổng giá của một list chứa cả `InventoryItem<Integer>` lẫn `InventoryItem<String>`.]{level=mid}
-`static BigDecimal total(Collection<? extends InventoryItem<?>> items)`. Chữ ký `<T> total(List<InventoryItem<T>>)` sai vì `T` phải là một kiểu duy nhất cho cả list, nên list trộn không truyền vào được. `InventoryItem<?>` nói "item với mã kiểu gì cũng được", `? extends` cho phép truyền cả `List<InventoryItem<Integer>>`; method chỉ đọc giá nên đây là producer.
+**`static BigDecimal total(Collection<? extends InventoryItem<?>> items)`.**
+
+Chữ ký `<T> total(List<InventoryItem<T>>)` sai vì `T` phải là một kiểu duy nhất cho cả list, nên list trộn không truyền vào được. `InventoryItem<?>` nói "item với mã kiểu gì cũng được", `? extends` cho phép truyền cả `List<InventoryItem<Integer>>`. Method chỉ đọc giá nên đây là producer.
 :::
 
 :::interview[Wildcard capture là gì? Khi nào cần helper method?]{level=mid}
-Khi gặp một biểu thức kiểu `List<?>`, compiler đặt cho kiểu chưa biết một tên tạm (capture, hiện trong lỗi dạng `CAP#1`). Bạn không viết được tên đó, nên không thể `set` phần tử vừa đọc ra trở lại list. Cách giải là gọi một private generic method `<T> void helper(List<T> list)`: compiler suy ra `T` = kiểu đã capture, và bên trong helper đọc ghi bình thường. Nhờ vậy chữ ký public vẫn là `List<?>` gọn gàng, như `Collections.swap` và `Collections.reverse`.
+**Capture là việc compiler đặt một tên tạm cho kiểu chưa biết của `List<?>`. Cần helper khi phải ghi lại vào list đó.**
+
+Tên tạm hiện trong lỗi dạng `CAP#1`. Bạn không viết được tên đó, nên không thể `set` phần tử vừa đọc ra trở lại list. Cách giải là gọi một private generic method `<T> void helper(List<T> list)`: compiler suy ra `T` = kiểu đã capture, và bên trong helper đọc ghi bình thường. Nhờ vậy chữ ký public vẫn là `List<?>` gọn gàng, như `Collections.swap` và `Collections.reverse`.
 :::
 
 :::interview[Vì sao `List.sort` nhận `Comparator<? super E>` chứ không phải `Comparator<E>`?]{level=mid}
-Comparator **tiêu thụ** phần tử (nhận vào để so sánh), nên theo PECS là `? super E`. Nhờ đó một `Comparator<Number>` hay `Comparator<Object>` dùng được để sort `List<Integer>`, và một comparator viết cho lớp cha (`Comparator<Employee>`) dùng được cho list lớp con (`List<Manager>`). Với `Comparator<E>` thì phải viết lại comparator cho từng kiểu con.
+**Vì comparator tiêu thụ phần tử (nhận vào để so sánh), nên theo PECS là `? super E`.**
+
+Nhờ đó một `Comparator<Number>` hay `Comparator<Object>` dùng được để sort `List<Integer>`, và một comparator viết cho lớp cha (`Comparator<Employee>`) dùng được cho list lớp con (`List<Manager>`). Với `Comparator<E>` thì phải viết lại comparator cho từng kiểu con.
 :::
 
 ### Senior
 
 :::interview[Khi nào dùng wildcard, khi nào dùng type parameter trong chữ ký method?]{level=senior}
-Type parameter chỉ xuất hiện một lần → wildcard (gọn, rõ ý). Cần liên kết nhiều vị trí (input và output cùng kiểu, hai tham số cùng kiểu) hoặc cần ghi phần tử → type parameter. Áp PECS cho từng tham số. Không trả về kiểu có wildcard vì ép caller mang theo nó. Khi chữ ký public dùng `List<?>` mà cài đặt cần ghi, dùng private helper `<T>` (wildcard capture).
+**Type parameter chỉ xuất hiện một lần → wildcard. Cần liên kết nhiều vị trí hoặc cần ghi phần tử → type parameter.**
+
+- Wildcard gọn và rõ ý hơn khi không quan tâm kiểu.
+- "Liên kết" nghĩa là input và output cùng kiểu, hoặc hai tham số cùng kiểu.
+- Áp PECS cho từng tham số.
+- Không trả về kiểu có wildcard vì ép caller mang theo nó.
+- Khi chữ ký public dùng `List<?>` mà cài đặt cần ghi, dùng private helper `<T>` (wildcard capture).
 :::
 
 ## Từ vựng tiếng Anh

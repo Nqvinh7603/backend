@@ -5,6 +5,9 @@ import { defineMdastPlugin, markdownToHtml } from "satteri";
 
 export const CALLOUT_KINDS = ["tradeoff", "pitfall", "til", "interview"];
 export const LEVELS = ["junior", "mid", "senior"];
+// Khối bố cục, không đưa vào trang ôn tập: `:::summary` (Nhớ nhanh, đầu bài) và `::::deep[Tiêu đề]` (Đào sâu, gập sẵn).
+// `deep` mở bằng bốn dấu hai chấm để chứa được khối `:::` bên trong.
+export const LAYOUT_KINDS = ["summary", "deep"];
 
 export function slugify(text) {
   return text
@@ -41,6 +44,20 @@ export const calloutsPlugin = defineMdastPlugin({
     ctx.replaceNode(node, { type: "paragraph", children: [{ type: "text", value: directiveSource(node, "::") }] });
   },
   containerDirective(node, ctx) {
+    if (LAYOUT_KINDS.includes(node.name)) {
+      const [head, ...others] = node.children;
+      const labelled = head?.data?.directiveLabel === true;
+      const isDeep = node.name === "deep";
+      ctx.replaceNode(node, {
+        ...node,
+        data: { hName: isDeep ? "details" : "aside", hProperties: { className: [isDeep ? "deep" : "summary-box"] } },
+        children: [
+          { type: "paragraph", data: { hName: isDeep ? "summary" : "p", hProperties: { className: ["layout-title"] } }, children: labelled ? head.children : [] },
+          { type: "blockquote", data: { hName: "div", hProperties: { className: ["layout-body"] } }, children: labelled ? others : node.children },
+        ],
+      });
+      return;
+    }
     if (!CALLOUT_KINDS.includes(node.name)) return;
     const [first, ...rest] = node.children;
     const hasLabel = first?.data?.directiveLabel === true;

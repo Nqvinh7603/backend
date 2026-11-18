@@ -67,6 +67,8 @@ Mẫu hay gặp trong tài liệu: khai báo `private String message;` bên tron
 Nên là **unchecked**. Lỗi nghiệp vụ thường được xử lý tập trung ở một chỗ (global handler), các tầng ở giữa không làm gì với nó. Checked exception sẽ buộc mọi tầng phải khai báo `throws`, gây nhiễu mà không thêm giá trị.
 :::
 
+Góc nhìn thiết kế code của câu hỏi này (vì sao checked exception phá Open-Closed, bọc exception của thư viện ngay tại boundary kèm `cause`) có ở [Clean code: xử lý lỗi, boundary và refactor](/posts/clean-code-loi-boundary-va-refactor).
+
 Hai chi tiết nhỏ khi tự viết exception:
 
 - Nên có thêm constructor nhận `Throwable cause` (`super(message, cause)`). Khi bọc một lỗi hạ tầng (`SQLException`, `IOException`) vào exception của mình, cause giữ lại stack trace gốc; thiếu nó, log chỉ còn dòng "ném ở đâu" mà mất "vì sao".
@@ -181,6 +183,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 }
 ```
 
+Lưới này bắt `Exception`, không bắt `Error`: một `OutOfMemoryError` vẫn văng qua nó. Còn khi pod bị `OOMKilled` thì kernel giết process bằng SIGKILL nên không handler hay dòng log nào kịp chạy; hai trường hợp khác nhau ra sao và cách đặt memory limit cho JVM xem ở [Bộ nhớ ảo, page cache và JVM trong container](/posts/bo-nho-ao-page-cache-va-jvm).
+
 ### Thiết kế error response
 
 - **Không trả chi tiết nội bộ cho client**: không stack trace, không câu SQL, không tên class, không message của exception hệ thống. Đó là thông tin cho attacker (lộ phiên bản thư viện, cấu trúc bảng). Chi tiết đi vào log; client chỉ nhận message an toàn kèm **traceId** để đối chiếu log.
@@ -189,6 +193,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 - **Một format duy nhất** cho toàn hệ thống, kể cả lỗi từ filter/Spring Security (những lỗi xảy ra trước `DispatcherServlet` không đi qua `@ControllerAdvice`; phải xử lý bằng `AuthenticationEntryPoint`, `AccessDeniedHandler` hoặc trang lỗi `/error`).
 - **Log đúng mức**: lỗi 4xx thường là lỗi của client, log WARN/INFO là đủ; 5xx log ERROR có stack trace và nên có alert.
 - Spring Boot mặc định `server.error.include-stacktrace=never` và `include-message=never`. Đừng bật chúng ở production.
+
+Lộ chi tiết lỗi là một mục của A05 Security Misconfiguration trong OWASP Top 10; các mục còn lại ứng với Spring Security thế nào có ở [Tấn công web và OWASP Top 10](/posts/tan-cong-web-va-owasp-top-10).
 
 `traceId` trong response lỗi chỉ có ích khi nó trùng với id trong log và trong hệ thống tracing. Với OpenTelemetry Java agent, `trace_id` đã có sẵn trong MDC nên handler chỉ cần đọc ra (hoặc lấy từ `Span.current()`) thay vì tự sinh một UUID riêng. Cách trace id đi qua các service bằng header `traceparent`, và cách in nó vào log, ở bài [Distributed tracing với OpenTelemetry](/posts/distributed-tracing-opentelemetry).
 
@@ -236,6 +242,8 @@ Starter này kéo Hibernate Validator (implementation của Jakarta Bean Validat
 :::pitfall[Hầu hết constraint Bean Validation coi null là hợp lệ]{level=junior}
 Chi tiết hay bị bỏ qua: hầu hết constraint (`@Size`, `@Email`, `@Min`, `@Pattern`...) coi **null là hợp lệ**. `@Size(min = 10) String password` vẫn cho qua `null`. Muốn bắt buộc thì kết hợp với `@NotNull`/`@NotBlank`.
 :::
+
+`@Pattern` chạy `java.util.regex` trên input của người dùng, và regex Java không có timeout: một pattern viết nhập nhằng là lỗ ReDoS. Đặt `@Size` bên cạnh cũng không chặn được, vì Bean Validation không đảm bảo thứ tự chạy constraint; cách viết pattern an toàn và giới hạn input từ sớm có ở [ReDoS trong Java](/posts/redos-trong-java-su-co-va-phong-thu).
 
 ```java
 public record CreateUserRequest(

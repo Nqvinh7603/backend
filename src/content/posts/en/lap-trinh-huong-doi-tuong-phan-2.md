@@ -210,7 +210,7 @@ public class ReportService {
 Dependency (A only uses B temporarily, as a parameter or local variable) is often explained wrong. The slides have two slips: the section is titled "*association* (dependencies)" when it's really about dependency, and it says "if changing class A affects class B, then A depends on B", which is backwards. Correctly: **A depends on B when a change in B may force A to change.** The dashed arrow points from A (the user) to B (the thing being used).
 :::
 
-Tying it to practice: Spring constructor injection turns a dependency into a field (formally an association), but the field's type is an **interface**. That's the Dependency Inversion Principle: both sides depend on an abstraction. More in the [IoC and Dependency Injection post](/en/posts/ioc-va-dependency-injection).
+Tying it to practice: Spring constructor injection turns a dependency into a field (formally an association), but the field's type is an **interface**. That's the Dependency Inversion Principle: both sides depend on an abstraction. More in the [IoC and Dependency Injection post](/en/posts/ioc-va-dependency-injection). Applied to a whole codebase (the repository interface in the domain, the JPA implementation at the edge), the same principle is the core idea of hexagonal and clean architecture; see [Codebase architecture](/en/posts/kien-truc-layered-hexagonal-clean).
 
 ### Composition over inheritance, concretely
 
