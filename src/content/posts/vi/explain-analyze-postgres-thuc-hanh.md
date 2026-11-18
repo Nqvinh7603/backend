@@ -149,6 +149,8 @@ EXPLAIN ANALYZE SELECT * FROM tickets0 WHERE passenger_id LIKE '%53 429919';
 Với database tạo bằng `en_US.UTF-8` (mặc định của nhiều image và bản cài), `CREATE INDEX ON t (col)` phục vụ `col = ?` nhưng **không** phục vụ `col LIKE 'abc%'`; plan rơi về Seq Scan mà không báo lỗi gì. Cần index riêng với `COLLATE "C"` hoặc operator class `text_pattern_ops`, và index đó lại không phục vụ `ORDER BY col` theo collation ngôn ngữ. Wildcard đứng đầu (`'%abc'`) không B-tree nào cứu được: dùng `pg_trgm` với GIN (đọc nhanh, ghi chậm hơn) hoặc GiST, hoặc expression index trên `reverse(col)` nếu chỉ cần tìm hậu tố. MySQL InnoDB thì dùng được index cho `LIKE 'abc%'` với collation thông thường.
 :::
 
+`pg_trgm` giải quyết được tìm chuỗi con, nhưng không chấm điểm độ liên quan, không có analyzer cho tiếng Việt có dấu hay gợi ý khi gõ. Khi tìm kiếm cần những thứ đó, hoặc tải tìm kiếm bắt đầu ảnh hưởng tới database giao dịch, xem bài [Elasticsearch: analyzer, inverted index và mapping](/posts/elasticsearch-indexing-co-ban), mở đầu bằng trade-off "tìm kiếm bằng PostgreSQL hay thêm Elasticsearch".
+
 ## Bước 4: Khi nào planner bỏ index
 
 **Câu hỏi:** có index trên `book_date`. Truy vấn một ngày, một tháng, một năm sẽ dùng plan gì? Hãy tự đoán trước khi chạy.
@@ -290,6 +292,8 @@ Lưu ý khi chạy lại script mẫu của khoá: câu `EXPLAIN` cuối cùng t
 | Q6 | Báo cáo doanh thu theo ngày đặt | Không thêm B-tree cho báo cáo đêm; dùng bảng tổng hợp theo ngày, hoặc BRIN nếu dữ liệu ghi theo thời gian |
 
 **Đã chọn.** Năm index cho Q1–Q5, mỗi index gắn với một truy vấn có thật (Q4 còn là bất biến nghiệp vụ). Q6 đi đường gián tiếp vì quét phần lớn dữ liệu, như bước 4 cho thấy. Pull request thêm index phải kèm câu truy vấn và plan trước/sau.
+
+Schema ở đây là bộ dữ liệu demo để đo. Bài [Thiết kế database đặt vé máy bay](/posts/thiet-ke-database-dat-ve-may-bay) thiết kế một schema đặt vé từ đầu (chuyến bay, sơ đồ ghế, ghế trống theo từng ghế hay theo bộ đếm, overbooking) và chọn index cho schema đó, trong đó có partial index trên ghế còn trống.
 
 :::pitfall[PostgreSQL không tự tạo index cho foreign key]{level=mid}
 `REFERENCES bookings` chỉ tạo ràng buộc; index tự động chỉ có ở phía được tham chiếu (PK của `bookings`). Thiếu index trên `tickets.book_ref` thì truy vấn "vé của một booking" phải seq scan, và tệ hơn, mỗi lần xoá hoặc đổi khoá một dòng `bookings`, PostgreSQL phải quét `tickets` để kiểm tra ràng buộc. MySQL InnoDB thì tự tạo index cho cột foreign key nếu chưa có. Thói quen tốt: mọi cột FK đều có index, trừ khi bảng rất nhỏ hoặc không bao giờ join/xoá theo cột đó.

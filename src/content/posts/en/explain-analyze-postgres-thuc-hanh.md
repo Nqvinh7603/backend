@@ -149,6 +149,8 @@ EXPLAIN ANALYZE SELECT * FROM tickets0 WHERE passenger_id LIKE '%53 429919';
 In a database created with `en_US.UTF-8` (the default of many images and installers), `CREATE INDEX ON t (col)` serves `col = ?` but **not** `col LIKE 'abc%'`; the plan silently falls back to a Seq Scan. You need a separate index with `COLLATE "C"` or the `text_pattern_ops` operator class, and that index in turn can't serve `ORDER BY col` in the linguistic collation. No B-tree helps with a leading wildcard (`'%abc'`): use `pg_trgm` with GIN (fast reads, slower writes) or GiST, or an expression index on `reverse(col)` if you only need suffix search. MySQL InnoDB, by contrast, can use an index for `LIKE 'abc%'` with ordinary collations.
 :::
 
+`pg_trgm` handles substring search, but it doesn't score relevance, has no analyzer for accented Vietnamese and no search-as-you-type. When search needs those, or search load starts to hurt the transactional database, see [Elasticsearch: analyzers, the inverted index and mappings](/en/posts/elasticsearch-indexing-co-ban), which opens with the "search in PostgreSQL or add Elasticsearch" trade-off.
+
 ## Step 4: When the planner skips the index
 
 **Question:** there's an index on `book_date`. Which plan will a one-day, one-month and one-year query use? Guess before you run them.
@@ -290,6 +292,8 @@ A note if you re-run the course's sample script: its final `EXPLAIN` queries `se
 | Q6 | Revenue by booking date | No B-tree just for the nightly report; use a daily summary table, or BRIN if data is written in time order |
 
 **Decision.** Five indexes for Q1–Q5, each tied to a real query (Q4 also enforces a business invariant). Q6 goes the indirect way because it scans most of the data, as step 4 showed. A pull request that adds an index must include the query it serves and the before/after plans.
+
+The schema here is a demo dataset for measuring. [Designing an airline booking database](/en/posts/thiet-ke-database-dat-ve-may-bay) designs a booking schema from scratch (flights, seat maps, seat inventory per seat or as a counter, overbooking) and picks indexes for it, including a partial index over free seats.
 
 :::pitfall[PostgreSQL doesn't create indexes for foreign keys]{level=mid}
 `REFERENCES bookings` only creates the constraint; the automatic index exists only on the referenced side (the PK of `bookings`). Without an index on `tickets.book_ref`, "tickets of a booking" is a seq scan, and worse, every delete or key change on a `bookings` row makes PostgreSQL scan `tickets` to check the constraint. MySQL InnoDB, on the other hand, creates an index on the foreign key column if none exists. A good habit: every FK column gets an index, unless the table is tiny or you never join or delete by that column.

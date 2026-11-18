@@ -117,6 +117,8 @@ Lưu ý: khi để Hibernate 6 tự sinh schema, cột enum thường đi kèm C
 - `ORDINAL` gần như không bao giờ là lựa chọn đúng; tiết kiệm vài byte không đáng với rủi ro hỏng dữ liệu.
 :::
 
+Phía database cũng nên tự giữ tập giá trị hợp lệ chứ không chỉ trông vào enum Java. Schema của address component trong bài [Tài liệu kiến trúc phần 2: ADR và ví dụ address component](/posts/adr-va-quality-requirement) là một ví dụ: `capture_method`, `verify_status`, `channel` là cột `text` lưu tên hằng, và hai cột đầu có `CHECK (... IN (...))` nên một giá trị lạ bị từ chối ngay khi insert, kể cả khi ghi từ script SQL không đi qua code Java. Thêm một giá trị enum lúc đó là thêm một migration sửa CHECK.
+
 ### 3.2. Enum trong API và việc tiến hoá
 
 Đổi tên hay xoá một hằng trong enum được public qua REST API là breaking change rõ ràng. Điều ít người nghĩ tới: **thêm** một hằng cũng có thể là breaking change với client.

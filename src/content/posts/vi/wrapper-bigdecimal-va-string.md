@@ -142,6 +142,8 @@ BigDecimal.ONE.divide(new BigDecimal("3"), 4, RoundingMode.HALF_UP);   // 0.3333
 - Lưu tiền bằng `BigDecimal` thì chính xác nhưng chậm và dài dòng. Một cách khác là lưu tiền bằng `long` theo đơn vị nhỏ nhất (cent, đồng): nhanh hơn, nhưng phải tự quản lý chuyện làm tròn và đơn vị tiền tệ.
 :::
 
+Chọn đúng `RoundingMode` chưa đủ; còn phải chọn làm tròn **ở đâu**. VAT 10% trên ba dòng 333.333đ: làm tròn VAT từng dòng rồi cộng được 99.999đ, làm tròn VAT của tổng được 100.000đ. Pitfall "tổng các dòng VAT đã làm tròn khác VAT của tổng" trong bài [Đặt vé máy bay: booking, ledger và lịch sử](/posts/dat-ve-may-bay-booking-ledger-lich-su) giải thích vì sao 1 đồng lệch đó làm đối soát báo lỗi hàng ngày, và cách chốt một quy tắc làm tròn duy nhất.
+
 ## 3. String, StringBuilder (và StringBuffer)
 
 **`String` bất biến.** Mọi method "sửa" chuỗi (`concat`, `replace`, `toUpperCase`, `substring`...) đều trả về **chuỗi mới**, chuỗi cũ giữ nguyên. Lý do thiết kế như vậy:

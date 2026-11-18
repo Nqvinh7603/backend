@@ -373,6 +373,8 @@ Mỗi request gọi sang dependency chậm giữ một thread của server (Tomc
 - HTTP/2 ghép nhiều request trên một connection, HTTP/3 chuyển sang QUIC để hết head-of-line blocking. Client HTTP phải được dùng chung (connection pool) và luôn có timeout.
 - CORS là cơ chế của trình duyệt để bảo vệ người dùng, không thay thế được xác thực ở server.
 
+**Đọc tiếp:** [Phần 2: Thiết kế REST API và Spring Boot](/posts/thiet-ke-rest-api-spring-boot) dùng các ngữ nghĩa trên để đặt URL, phân trang và thiết kế format lỗi. Sau đó, [REST API nâng cao](/posts/thiet-ke-rest-api-nang-cao) đi sâu hơn: định nghĩa chặt của safe và idempotent, URL khi đi qua API gateway, cursor pagination và sắp xếp an toàn ở quy mô lớn.
+
 ---
 
 Ghi chép dựa trên khoá Fundamentals of Backend (Ronin Engineer), viết lại theo cách hiểu của mình.

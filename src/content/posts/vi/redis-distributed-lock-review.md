@@ -195,6 +195,8 @@ stored value: B
 Code cũ hay viết `SETNX key 1` rồi `EXPIRE key 30`: hai lệnh không nguyên tử, client chết giữa hai lệnh để lại khoá không bao giờ hết hạn. Từ Redis 2.6.12, `SET key value NX PX ms` làm cả hai trong một lệnh; `setIfAbsent(key, value, Duration)` của Spring Data Redis gửi đúng lệnh này. Redis 6.2 thêm `SET ... GET`, Redis 7 thêm `EXPIRETIME`, tiện khi debug khoá.
 :::
 
+Phân tích ở trên là để hiểu lỗi. Trong một PR thật, các lỗi này phải được viết thành comment mà tác giả đọc là biết sửa gì. Mục "Review mẫu 2" của bài [Code review: hai buổi review mẫu](/posts/code-review-bat-dong-va-review-mau) viết lại chính các lỗi này thành comment review có nhãn (TODO, QUESTION, FYI), mỗi comment kèm hậu quả cụ thể ("khoá 30 giây thành 8 tiếng") và cách sửa.
+
 ## 5. Viết lại
 
 API trả `Lease` là `AutoCloseable`, nên dùng được với try-with-resources và không thể quên nhả:

@@ -69,6 +69,8 @@ The course template folds arc42 into parts that are easy to write for a solution
 
 Mapping to arc42: General ≈ sections 1–3, Solution design ≈ section 4, System architecture ≈ sections 5–7, and the rest matches sections 9–12. Section 8 (crosscutting) isn't in the template; I usually add a short part for conventions like the error format, idempotency and logging/tracing.
 
+A good ADR records more than the chosen option. When the decision came from scoring several options, also record the **weight** of each criterion (latency, cost, time to market) and the **revisit conditions** ("revisit when load exceeds X", "when the team has someone to run Kafka"), so that when the context changes, the next person knows why the old decision made sense and when to change it. How to agree on weights before scoring, and the ideality formula for scoring, are in [Analysing trade-offs like a senior](/en/posts/phan-tich-trade-off-nhu-senior).
+
 ## 4. The C4 model: four zoom levels
 
 C4 (by Simon Brown) draws architecture at four levels, each zooming into part of the one above:

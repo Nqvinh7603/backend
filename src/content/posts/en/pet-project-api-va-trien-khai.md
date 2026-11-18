@@ -243,6 +243,8 @@ class BookingController {
 }
 ```
 
+One easy mistake in the DTO above: `@FutureOrPresent`, like every `LocalDate.now()`, takes "today" from the JVM's time zone. With the server on UTC, a guest in Vietnam can book a night that has already passed between 00:00 and 07:00 local time, while a guest further west gets a valid booking rejected. "Today" must be the date in the **hotel's** time zone: store a `ZoneId` per hotel and check in the service with `LocalDate.now(clock.withZone(hotel.zone()))` and an injected `Clock`, instead of `@FutureOrPresent`. Count nights with the half-open convention `[checkin, checkout)`, consistently across the inventory query, the nights calculation and the price. The full case study, with a table of real outputs, is in [Dates and times in the backend](/en/posts/datetime-timezone-cho-backend).
+
 ### 3.3 Service: transactions and business rules
 
 ```java
@@ -304,11 +306,15 @@ Business exceptions are `RuntimeException`s, so `@Transactional` rolls back by d
 Two concurrent requests with the same `Idempotency-Key` might both miss the existing booking. The `(user_id, idempotency_key)` unique constraint makes the second one fail with `DataIntegrityViolationException`; catch it and return the booking that already exists.
 :::
 
+Note: the real guard for idempotency is the `UNIQUE (user_id, idempotency_key)` constraint on the `booking` table, not the `findBy...` call at the top of the method. You can make it tighter by flipping the order: claim the key with `INSERT ... ON CONFLICT DO NOTHING` first, then reserve inventory, so a retry never reaches the "is there a room left" logic. The confirmation email and the "booking created" event must not be sent inside this transaction either: write them to an **outbox** table in the same transaction and let a separate process read the outbox and send them. [Idempotency part 1](/en/posts/idempotency-trong-he-thong-phan-tan) analyses exactly this bug in a homestay booking project: a `request_id` column without UNIQUE makes a retry report "room already taken" for a booking that actually succeeded.
+
 - `@Transactional` only works through the proxy: calling a `@Transactional` method from inside the same class (`this.create(...)`) bypasses the transaction.
 
 :::pitfall[Compare BigDecimal with compareTo, not equals]{level=junior}
 Money is `BigDecimal` with an explicit `RoundingMode`, compared with `compareTo`, not `equals` (`2.0` and `2.00` are not `equals`).
 :::
+
+Once you cache hotel details or room prices (see the interview question on scaling search), deleting the cache entry after a change must happen **after commit**, not right after `save()` inside the `@Transactional` method: at that point the database hasn't committed, so a reader that misses reads the old value and puts it back in the cache. Use `@TransactionalEventListener(phase = AFTER_COMMIT)` or a transaction-aware cache manager; the reasoning and the remaining races are in [Cache-aside and keeping the cache consistent with the database](/en/posts/cache-aside-va-invalidation).
 
 ### 3.4 The search query and the N+1 problem
 
@@ -346,6 +352,8 @@ On the hotel details API, if `Hotel` maps a lazy `@OneToMany List<RoomType>` and
 | M4 | Booking API + overbooking protection + idempotency | BDD Story 3 passes, including the concurrency test |
 | M5 | Coupons, reviews, booking expiry job | Matching tests pass |
 | M6 | Security (JWT), observability (Actuator, Micrometer), load test | Meets the NFRs in [section 1.5 of part 1](/en/posts/pet-project-thuc-hanh) |
+
+Before a real deployment (after M6), check the project against [the Twelve-Factor App](/en/posts/twelve-factor-app): config and secrets come from environment variables instead of `application-prod.yml`, the app shuts down gracefully on SIGTERM (`server.shutdown=graceful`, a readiness probe), and Flyway migrations run as a separate Job rather than on every replica's startup.
 
 ## 4. Testing strategy
 
@@ -412,6 +420,12 @@ class BookingConcurrencyIT {
     }
 }
 ```
+
+**Further reading:** posts that go deeper into each part of the booking flow.
+
+- [Airline booking: holding seats correctly when many people book at once](/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi): the same no-double-selling problem, comparing a conditional update, `FOR UPDATE SKIP LOCKED`, locking in a fixed order and a job that releases expired holds.
+- [Integrating a VNPay-style payment gateway](/en/posts/tich-hop-cong-thanh-toan-vnpay): the step after a `PENDING` booking, covering the redirect, signatures and the IPN.
+- [Payments after the integration: late IPNs and reconciliation](/en/posts/thanh-toan-ipn-muon-va-doi-soat): an IPN that arrives after the booking has expired, reconciliation and a failure-mode table.
 
 ## Exercises
 

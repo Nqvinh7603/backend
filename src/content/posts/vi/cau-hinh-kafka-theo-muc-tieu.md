@@ -61,6 +61,8 @@ Ba lưu ý chung trước khi đọc bảng:
 Muốn producer báo lỗi nhanh, nhiều người đặt `delivery.timeout.ms=30000`. Với `request.timeout.ms` mặc định 30.000 và `linger.ms=10`, producer **không khởi tạo được**: `ConfigException: delivery.timeout.ms should be equal to or larger than linger.ms + request.timeout.ms` (đã gặp khi chạy lab với client 4.1). Muốn timeout ngắn thì giảm cả `request.timeout.ms`, ví dụ `request.timeout.ms=10000`, `delivery.timeout.ms=15000`, và nhớ rằng `delivery.timeout.ms` là giới hạn cho cả gửi lẫn mọi lần retry.
 :::
 
+Cấu hình producer cho durability chỉ có ích nếu code thật sự nhìn thấy lỗi gửi. `KafkaTemplate.send()` là bất đồng bộ: lỗi như hết `delivery.timeout.ms` hay `NotEnoughReplicasException` nằm trong `CompletableFuture` trả về, nên `try/catch` quanh `send()` không bắt được; phải xử lý trong `whenComplete`. Và khi event đi kèm một lần ghi DB, `acks=all` không cứu được dual write: cần transactional outbox. Cả hai được phân tích trên code thật ở bài [Case study: gọi fraud-check đồng bộ qua Kafka](/posts/kafka-request-reply-case-study) (mục `send()` bất đồng bộ và mục transactional outbox).
+
 ## 3. Consumer
 
 | Tham số | Gợi ý | Ghi chú |

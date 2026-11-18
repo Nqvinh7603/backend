@@ -42,6 +42,8 @@ sequenceDiagram
 
 Không retry thì có thể mất giao dịch; retry thì có thể trừ tiền hai lần. Lối ra duy nhất là để bên **nhận** nhận ra lần thứ hai và không làm lại. Vì vậy người ta hay nói "exactly-once processing" (hay effectively-once) chứ không phải "exactly-once delivery".
 
+Ghi chú: retry không chỉ đến từ client. Reverse proxy cũng retry: Nginx với `proxy_next_upstream` chuyển request sang backend khác khi backend đầu lỗi kết nối hoặc timeout. Từ 1.9.13 nó không retry `POST`/`PATCH` đã gửi đi, nhưng ai đó bật `proxy_next_upstream error timeout non_idempotent;` thì một `POST /orders` đã ghi DB xong, chỉ timeout ở bước trả response, sẽ được gửi lại và tạo đơn lần hai, mà client không hề retry. Chi tiết và cách giới hạn số lần thử ở bài [Reverse proxy với Nginx](/posts/reverse-proxy-nginx-routing).
+
 :::til[Exactly-once của Kafka chỉ áp dụng trong phạm vi Kafka]{level=senior}
 Kafka có exactly-once semantics (idempotent producer + transaction + consumer `isolation.level=read_committed`), nhưng nó chỉ bảo đảm cho luồng **đọc từ Kafka, xử lý, ghi lại vào Kafka** (Kafka Streams dùng đúng cơ chế này). Ngay khi consumer ghi vào PostgreSQL, gọi API cổng thanh toán hay gửi email, side effect đó nằm ngoài transaction của Kafka; crash giữa lúc ghi DB và commit offset vẫn dẫn tới xử lý lại. Muốn đúng thì consumer vẫn phải tự idempotent.
 :::
@@ -211,6 +213,8 @@ Một cột `request_id NOT NULL` mà không có unique index chỉ là dữ li�
 :::
 
 Một lỗi kèm theo trong cùng đoạn code: gửi email và publish event Kafka **bên trong** transaction đặt phòng. Commit thất bại thì email "đặt thành công" đã đi; crash sau commit thì event bị mất. Cách sửa chuẩn là **transactional outbox**: ghi event vào bảng `outbox` trong cùng transaction, một tiến trình riêng đọc outbox và publish. Outbox là at-least-once, nên consumer phía sau phải idempotent (xem [phần 2](/posts/idempotency-kafka-va-ipn-thanh-toan)).
+
+Bài [Code review: hai buổi review mẫu](/posts/code-review-bat-dong-va-review-mau) review chính luồng đặt phòng này và viết các lỗi trên (thiếu UNIQUE cho `request_id`, email và event trong transaction) thành comment review có nhãn, kèm hậu quả và đề xuất sửa.
 
 ## 5. Lock không thay thế được idempotency
 

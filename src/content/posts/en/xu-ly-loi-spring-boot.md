@@ -78,6 +78,8 @@ Two small details when you write your own exceptions:
 By default, Spring only **rolls back** on `RuntimeException` or `Error`. If a `@Transactional` method throws a checked exception, the transaction still **commits**. Either use unchecked exceptions or declare `@Transactional(rollbackFor = Exception.class)`. This comes up in interviews all the time.
 :::
 
+A rollback can also only undo what lives in the database. A "save then publish" `@Transactional` method (`repo.save(order); kafkaTemplate.send(...)`) can still drift even when exceptions are handled correctly: if the commit succeeds and the publish fails, other services never learn the order exists; if the publish goes out and the transaction then rolls back, they learn about an order that doesn't exist. The "writing to the database and then publishing is a dual write" pitfall in [Message brokers and how to choose one](/en/posts/message-broker-va-cach-chon) explains why and how a transactional outbox fixes it.
+
 ## 2. Exceptions in Spring Boot
 
 ### The problem with try-catch everywhere
@@ -187,6 +189,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 - **One format for the whole system**, including errors from filters and Spring Security (anything that fails before `DispatcherServlet` never reaches `@ControllerAdvice`; handle it with an `AuthenticationEntryPoint`, `AccessDeniedHandler` or the `/error` page).
 - **Log at the right level**: 4xx are usually the client's fault, WARN/INFO is enough; 5xx get ERROR with a stack trace and should trigger alerts.
 - Spring Boot defaults to `server.error.include-stacktrace=never` and `include-message=never`. Don't turn them on in production.
+
+A `traceId` in the error response only helps if it matches the id in your logs and your tracing system. With the OpenTelemetry Java agent, `trace_id` is already in the MDC, so the handler just reads it (or takes it from `Span.current()`) instead of generating its own UUID. How the trace id travels between services in the `traceparent` header, and how to print it in logs, is covered in [Distributed tracing with OpenTelemetry](/en/posts/distributed-tracing-opentelemetry).
 
 ## 3. DTO validation
 

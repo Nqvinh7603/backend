@@ -157,6 +157,8 @@ Kafka describes itself as a **distributed event streaming platform**, not just a
 
 One more distinction that post 4 relies on: an **event** ("OrderPlaced", past tense, the sender doesn't care who handles it) is not a **command** ("ReserveStock", an instruction to a specific party that expects an outcome). Putting commands on a shared event topic is a design smell worth questioning.
 
+A common anti-pattern that comes from mixing these up is using a broker as a synchronous call: send a command and hold the HTTP request open waiting for a reply. [Case study: a synchronous fraud check over Kafka and Redis](/en/posts/kafka-request-reply-case-study) reviews such a design (a servlet thread waiting up to 5 minutes, a timeout that turns into an empty HTTP 200, commands and events on one topic), then compares the alternatives and concludes when request-reply over Kafka is still acceptable.
+
 An **event streaming** platform has to handle three things: getting events in and out, **storing** them durably according to retention, and preserving **order**. *Streaming* (moving a flow of events) is not *stream processing* (computing over it, as Kafka Streams or Flink do). Kafka was built at LinkedIn and open-sourced in 2011; around its storage core sit Kafka Connect (data integration), Kafka Streams/ksqlDB (stream processing) and five API families: Producer, Consumer, Streams, Connect and Admin.
 
 :::til[Kafka 4.x adds "share groups": queue-style consumption on Kafka topics]{level=senior}

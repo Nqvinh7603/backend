@@ -205,6 +205,10 @@ public class ReportService {
 Từ Spring 4.3, class chỉ có **một constructor** thì không cần `@Autowired`. Với Lombok, `@RequiredArgsConstructor` + field `final` sinh constructor này giúp bạn.
 :::
 
+:::pitfall[`@RequiredArgsConstructor` chỉ inject field `final`, field thường giữ `null`]{level=mid}
+Lombok `@RequiredArgsConstructor` chỉ đưa field `final` (và field `@NonNull` chưa gán) vào constructor mà nó sinh ra. Quên `final` ở một dependency (`private PricingService pricingService;`) thì field đó không có trong constructor, Spring không inject, context vẫn khởi động bình thường, và `NullPointerException` chỉ xuất hiện ở request đầu tiên đi qua nhánh dùng field đó. Luôn khai báo dependency là `private final`, và có ít nhất một test khởi động context gọi qua các endpoint chính.
+:::
+
 ### Setter injection
 
 ```java
@@ -251,6 +255,8 @@ public PaymentRouter(List<PaymentGateway> gateways) { ... }         //    hoặc
 
 Cách 3 rất hợp với **strategy pattern**: thêm cổng thanh toán mới chỉ cần thêm một bean, không sửa router.
 :::
+
+Bài [Adapter và Factory](/posts/adapter-va-factory-pattern) dùng cách 3 để dựng một registry `Map<ListingType, BookingHandler>` từ `List<BookingHandler>` có kiểm tra trùng và thiếu ngay lúc khởi động, so sánh nó với simple factory bằng `switch`, và chạy thử bẫy `@RequiredArgsConstructor` cùng bẫy inject theo class cha khi các lớp con cũng là bean. Bài đó cũng kể lại hai hình ảnh của khoá học (ông chủ và nhân viên làm pizza, nhà máy lắp xe đạp) để phân biệt Dependency Inversion, IoC và DI.
 
 Dependency không bắt buộc: `Optional<T>`, `@Autowired(required = false)`, hoặc `ObjectProvider<T>` (lazy, có `getIfAvailable()`).
 

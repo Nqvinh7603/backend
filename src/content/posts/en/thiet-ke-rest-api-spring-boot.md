@@ -93,6 +93,8 @@ JSON is a text format for structured data (objects, arrays, strings, numbers, bo
 JavaScript numbers are 64-bit doubles, so a `long` id above 2^53 gets rounded in the frontend. Serialize Snowflake-style ids as strings. For money, use `BigDecimal` or an integer amount in the smallest unit (cents), never `double`.
 :::
 
+Dates and times in JSON need a shared convention too: instants as RFC 3339 strings in UTC (`"2023-09-25T09:20:52.342Z"`), plain dates as `"2023-10-01"`, and never let Jackson turn a `LocalDate` into the array `[2023,10,1]`. A table of real Jackson output for each configuration, plus the traps when reading an `OffsetDateTime`, is in [Storing dates and times in PostgreSQL, MySQL and JSON](/en/posts/luu-ngay-gio-trong-database-va-json).
+
 ### 2.6. URL conventions
 
 The conventions from the slides, with the reasoning behind them:
@@ -152,6 +154,8 @@ With an index on `(created_at, id)` every page is equally fast. The trade-off is
 
 Always **cap `size`** (say, 100) so a client can't pull the whole table in one request.
 :::
+
+[Advanced REST API design](/en/posts/thiet-ke-rest-api-nang-cao) takes this further at scale: the conditions a cursor needs to be correct and how to stop clients tampering with it, the deferred join for when you must use `OFFSET`, whitelisting sort fields, and a strict definition of safe and idempotent for each method.
 
 ### 2.8. Versioning
 
@@ -366,6 +370,8 @@ Endpoints for the E-Learning pet project, following the tables in its schema (te
 | Manage teachers (a separate table, not a role) | `GET/POST /api/v1/teachers`, `GET/PATCH /api/v1/teachers/{teacher_id}` |
 
 Progress and reviews use `PUT` because each enrolment has exactly **one** progress record per lesson and **one** review: the client sends the desired state, and sending it again gives the same result (idempotent), so a mobile app retrying on a flaky network can't create duplicates. The `/me/...` routes take the learner from the login token instead of a `user_id` in the URL, so nobody can edit someone else's progress by changing an id.
+
+By contrast, `POST /api/v1/chapters/{chapter_id}/lessons` (add a lesson) or a payment API is not idempotent: an app that retries after losing the response creates another record. The standard fix is for the client to send an `Idempotency-Key` header and for the server to rely on a unique constraint to return the result of the first attempt; an implementation tested on PostgreSQL is in [Idempotency part 1](/en/posts/idempotency-trong-he-thong-phan-tan).
 
 ```java
 public record CourseRequest(

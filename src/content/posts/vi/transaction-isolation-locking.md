@@ -192,6 +192,8 @@ COMMIT;
 
 Nhiều worker chạy song song mà không giành nhau cùng một job và không phải chờ nhau. `NOWAIT` thì báo lỗi ngay thay vì chờ lock.
 
+Bản đầy đủ của mẫu job queue này, có lease `locked_until` cho worker chết giữa chừng, job dọn dẹp trả việc quá hạn về hàng chờ và partial index chỉ trên các dòng còn chờ, nằm ở mục "Database làm queue" của bài [Message broker và cách chọn broker](/posts/message-broker-va-cach-chon).
+
 :::tradeoff[Job queue trong database (`SKIP LOCKED`) hay message broker]{level=senior}
 Bảng `job` + `FOR UPDATE SKIP LOCKED` đủ cho hàng chục đến vài trăm job mỗi giây và có một ưu điểm lớn: tạo job **trong cùng transaction** với dữ liệu nghiệp vụ (đặt đơn và tạo job gửi email cùng commit hoặc cùng rollback), không cần thêm hạ tầng. Cái giá: mọi worker poll database, bảng job phình to nếu không dọn, và khó fan-out một sự kiện cho nhiều consumer.
 
@@ -206,6 +208,8 @@ T1 khoá A rồi chờ B, T2 khoá B rồi chờ A. InnoDB phát hiện vòng ch
 2. Giữ transaction **ngắn**, không gọi mạng bên trong.
 3. Có index cho điều kiện `WHERE` của `UPDATE`/`DELETE` để khoá ít dòng.
 4. **Retry** có giới hạn khi gặp deadlock, vì deadlock là chuyện bình thường của hệ thống đồng thời, không phải bug cần loại bỏ tuyệt đối. Xem chi tiết lần gần nhất bằng `SHOW ENGINE INNODB STATUS`.
+
+Bài [Đặt vé máy bay: giữ ghế khi nhiều người cùng đặt](/posts/dat-ve-may-bay-giu-ghe-dong-thoi) áp các ý trên vào một bài toán thật: chạy thử deadlock khi khoá ghế theo thứ tự khách bấm (và sửa bằng `ORDER BY` cố định), cạm bẫy `SKIP LOCKED` báo hết ghế trong khi vẫn còn ghế, và conditional update cho bộ đếm ghế không cần khoá trước.
 
 ### 3.4. MVCC: đọc không chặn ghi
 
@@ -235,6 +239,8 @@ COMMIT;
 
 Cách đúng là để **unique constraint** làm việc kiểm tra: `INSERT ... ON DUPLICATE KEY UPDATE` hoặc `INSERT IGNORE` rồi xem affected rows (MySQL), `INSERT ... ON CONFLICT DO NOTHING` (Postgres). Hoặc cứ insert và bắt lỗi duplicate key. Không có unique constraint thì không có cách nào chắc chắn chặn được dòng trùng.
 :::
+
+Unique constraint còn là nền của idempotency. Bài [Idempotency phần 1](/posts/idempotency-trong-he-thong-phan-tan) giải thích vì sao một cái lock (kể cả `FOR UPDATE` hay Redis lock) không phải idempotency: lock chặn chạy song song chứ không chặn retry tới sau khi lần đầu đã xong. Bài đó cũng đo hành vi chờ của unique index: ở PostgreSQL, `INSERT ... ON CONFLICT DO NOTHING` thứ hai **chờ** transaction đang giữ cùng key commit hoặc rollback rồi mới trả kết quả.
 
 ### 3.6. Retry đúng cách
 
@@ -282,6 +288,8 @@ Khi InnoDB chọn transaction của bạn làm nạn nhân deadlock (lỗi 1213)
 Quy tắc: vòng retry nằm **ngoài** ranh giới transaction (`TransactionTemplate` trong vòng lặp, hoặc `@Retryable` bọc ngoài method `@Transactional`), có giới hạn số lần và có backoff ngẫu nhiên. Thao tác bên trong phải chạy lại an toàn, nên đừng gửi email hay gọi API bên ngoài trong transaction có thể bị retry.
 :::
 
+Muốn xem các lỗi này được chỉ ra trong một PR thật, bài [Code review: hai buổi review mẫu](/posts/code-review-bat-dong-va-review-mau) review luồng đặt phòng của một dự án Spring Boot, trong đó có gửi email và phát event ngay trong transaction.
+
 ### 3.7. Advisory lock: khoá theo tên
 
 Đôi khi thứ cần khoá không phải một dòng mà là một "việc": chỉ một instance được chạy job đối soát lúc 2 giờ sáng, hay chỉ một request được tạo báo cáo cho khách 42 tại một thời điểm.
@@ -289,6 +297,8 @@ Quy tắc: vòng retry nằm **ngoài** ranh giới transaction (`TransactionTem
 :::til[Database có sẵn advisory lock để khoá theo tên, không cần bảng]{level=senior}
 MySQL có `GET_LOCK('report:42', 5)` (chờ tối đa 5 giây, trả 1 nếu lấy được) và `RELEASE_LOCK('report:42')`. Lock này gắn với **session/connection**, không gắn với transaction: commit không nhả nó, và với connection pool, quên `RELEASE_LOCK` thì lock sống tới khi connection bị đóng. PostgreSQL có `pg_advisory_xact_lock(key)` tự nhả khi transaction kết thúc, an toàn hơn với pool, và `pg_try_advisory_lock` để thử không chờ. Thư viện như ShedLock dùng ý tưởng tương tự (bằng một bảng lock) để `@Scheduled` chỉ chạy trên một instance.
 :::
+
+Khi việc cần khoá không nằm trong một transaction DB (gọi API bên ngoài, job chạy trên nhiều pod), người ta hay nghĩ tới Redis lock. Mục "Khi nào không cần Redis lock" của bài [Review code distributed lock bằng Redis](/posts/redis-distributed-lock-review) so sánh Redis lock với các cơ chế của database (câu lệnh có điều kiện, optimistic lock, `FOR UPDATE`, advisory lock) và chỉ ra lúc nào mới thật sự cần Redis.
 
 ## Bài tập
 

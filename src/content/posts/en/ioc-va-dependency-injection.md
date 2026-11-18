@@ -205,6 +205,10 @@ public class ReportService {
 Since Spring 4.3, a class with a **single constructor** doesn't need `@Autowired`. With Lombok, `@RequiredArgsConstructor` plus `final` fields generates that constructor for you.
 :::
 
+:::pitfall[`@RequiredArgsConstructor` only injects `final` fields; a non-final field stays `null`]{level=mid}
+Lombok's `@RequiredArgsConstructor` only puts `final` fields (and uninitialised `@NonNull` fields) into the constructor it generates. Forget `final` on one dependency (`private PricingService pricingService;`) and that field isn't in the constructor, Spring never injects it, the context starts up fine, and a `NullPointerException` shows up only on the first request that goes down the path using it. Always declare dependencies as `private final`, and have at least one test that starts the context and calls through the main endpoints.
+:::
+
 ### Setter injection
 
 ```java
@@ -251,6 +255,8 @@ public PaymentRouter(List<PaymentGateway> gateways) { ... }         //    or a L
 
 Option 3 is a natural fit for the **strategy pattern**: adding a new payment provider means adding a bean, not editing the router.
 :::
+
+[Adapter and Factory](/en/posts/adapter-va-factory-pattern) uses option 3 to build a `Map<ListingType, BookingHandler>` registry from a `List<BookingHandler>`, with duplicate and missing checks at startup, compares it with a `switch`-based simple factory, and reproduces both the `@RequiredArgsConstructor` trap and the trap of injecting by a parent class whose subclasses are also beans. It also retells the course's two analogies (the boss and the pizza maker, the bicycle factory) to tell Dependency Inversion, IoC and DI apart.
 
 For optional dependencies: `Optional<T>`, `@Autowired(required = false)`, or `ObjectProvider<T>` (lazy, with `getIfAvailable()`).
 

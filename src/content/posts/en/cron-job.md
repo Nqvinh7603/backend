@@ -290,6 +290,8 @@ CREATE TABLE shedlock (
 - `lockAtMostFor`: the lock expires after this long if the pod dies mid-run. It must be **longer** than the job's real runtime, or another pod will start a parallel run while the first is still going.
 - `lockAtLeastFor`: hold the lock at least this long, so a very fast job doesn't get rerun for the same fire time by a pod whose clock is a few seconds off.
 
+ShedLock answers "only one pod runs the job". When the problem becomes "thousands of small tasks to share across workers, each retried on its own, or one event that several consumers need", cron is no longer the right tool: the next step is a queue, either a job table with `FOR UPDATE SKIP LOCKED` or a message broker. [Message brokers and how to choose one](/en/posts/message-broker-va-cach-chon) compares the two and has the full table-as-queue version (leases, a sweeper, a dead-letter state).
+
 ### Idempotency
 
 A lock makes duplicate runs less likely but doesn't eliminate them (locks expire, retries, manual runs). The job must be **idempotent**: running it twice gives the same result as running it once.
@@ -297,6 +299,8 @@ A lock makes duplicate runs less likely but doesn't eliminate them (locks expire
 - Delete by **condition** (`status = 'INACTIVE' AND updated_at < cutoff`), not by "the list of IDs computed yesterday".
 - Write results keyed by a natural key (`report_date`) with a UNIQUE constraint or an upsert.
 - For notifications, record a "sent" row keyed by (user, type, date) so later runs skip it.
+
+A complete example of a job that runs on several pods and stays idempotent is exercise 2 of [Airline booking: holding seats correctly when many people book at once](/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi): a job that releases expired seat holds every minute on 4 pods, in batches of 1,000 rows with `FOR UPDATE SKIP LOCKED`, so the pods split the work instead of blocking each other, and the `status = 'HELD'` condition is re-checked after locking so no seat is released twice.
 
 ### Time zones and daylight saving time
 
@@ -310,6 +314,8 @@ For time zones with **DST**, I tried the Spring cron `0 30 2 * * *` with `zone =
 
 `Asia/Ho_Chi_Minh` has no DST so you won't hit this, but if you serve several countries, avoid scheduling between 1 and 3 a.m. local time, or use UTC, and keep jobs idempotent.
 :::
+
+Note: the two rules in short. Always declare `@Scheduled(cron = "...", zone = "Asia/Ho_Chi_Minh")` (or `zone = "UTC"`) instead of relying on the JVM's time zone, and in DST zones don't schedule jobs between 01:00 and 03:00 local time. Why the JVM, the OS and the container can each carry a different time zone, and how DST makes a day 23 or 25 hours long, is covered in [Dates and times in the backend](/en/posts/datetime-timezone-cho-backend).
 
 ### Make it testable
 

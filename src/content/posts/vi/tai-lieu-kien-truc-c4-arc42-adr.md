@@ -67,6 +67,8 @@ Template của khoá học gom arc42 thành các phần dễ viết cho một so
 7. **Glossary** và **change history** (ai sửa gì, khi nào, vì sao).
 
 Ánh xạ sang arc42: General ≈ mục 1–3, Solution design ≈ mục 4, System architecture ≈ mục 5–7, phần còn lại khớp mục 9–12. Mục 8 (crosscutting) không có trong template; mình hay thêm một phần ngắn cho những quy ước như format lỗi, idempotency, logging/tracing.
+
+Một ADR tốt không chỉ ghi phương án đã chọn. Khi quyết định đến từ việc chấm điểm nhiều phương án, ghi luôn **trọng số** của từng tiêu chí (độ trễ, chi phí, thời gian ra mắt) và **điều kiện xem lại** ("xem lại khi tải vượt X", "khi team có người vận hành Kafka"), để khi bối cảnh đổi, người sau biết quyết định cũ hợp lý vì đâu và lúc nào nên đổi. Cách chốt trọng số trước khi chấm, và công thức ideality để chấm, ở bài [Phân tích trade-off như senior](/posts/phan-tich-trade-off-nhu-senior).
 ## 4. C4 model: bốn mức zoom
 
 C4 (Simon Brown) là cách vẽ sơ đồ kiến trúc theo bốn mức, mỗi mức phóng to một phần của mức trên:

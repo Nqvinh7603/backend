@@ -78,6 +78,8 @@ Hai chi tiết nhỏ khi tự viết exception:
 Mặc định Spring chỉ **rollback** khi gặp `RuntimeException` hoặc `Error`. Nếu method `@Transactional` ném checked exception, transaction vẫn **commit**. Hoặc dùng unchecked, hoặc khai báo `@Transactional(rollbackFor = Exception.class)`. Đây là câu hỏi phỏng vấn rất hay gặp.
 :::
 
+Rollback cũng chỉ hoàn tác được những gì nằm trong database. Một method `@Transactional` kiểu "save rồi publish" (`repo.save(order); kafkaTemplate.send(...)`) vẫn có thể lệch dù exception được xử lý đúng: commit thành công mà publish lỗi thì service khác không bao giờ biết đơn hàng tồn tại, còn publish xong rồi rollback thì họ biết về một đơn hàng không có thật. Pitfall "ghi database rồi publish message là dual write" trong bài [Message broker và cách chọn broker](/posts/message-broker-va-cach-chon) giải thích vì sao và cách sửa bằng transactional outbox.
+
 ## 2. Exception trong Spring Boot
 
 ### Vấn đề của try-catch ở mọi nơi
@@ -187,6 +189,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 - **Một format duy nhất** cho toàn hệ thống, kể cả lỗi từ filter/Spring Security (những lỗi xảy ra trước `DispatcherServlet` không đi qua `@ControllerAdvice`; phải xử lý bằng `AuthenticationEntryPoint`, `AccessDeniedHandler` hoặc trang lỗi `/error`).
 - **Log đúng mức**: lỗi 4xx thường là lỗi của client, log WARN/INFO là đủ; 5xx log ERROR có stack trace và nên có alert.
 - Spring Boot mặc định `server.error.include-stacktrace=never` và `include-message=never`. Đừng bật chúng ở production.
+
+`traceId` trong response lỗi chỉ có ích khi nó trùng với id trong log và trong hệ thống tracing. Với OpenTelemetry Java agent, `trace_id` đã có sẵn trong MDC nên handler chỉ cần đọc ra (hoặc lấy từ `Span.current()`) thay vì tự sinh một UUID riêng. Cách trace id đi qua các service bằng header `traceparent`, và cách in nó vào log, ở bài [Distributed tracing với OpenTelemetry](/posts/distributed-tracing-opentelemetry).
 
 ## 3. Validate DTO
 

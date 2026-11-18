@@ -195,6 +195,8 @@ stored value: B
 Old code often does `SETNX key 1` followed by `EXPIRE key 30`: two non-atomic commands, so a client that dies between them leaves a lock that never expires. Since Redis 2.6.12, `SET key value NX PX ms` does both in one command, and Spring Data Redis's `setIfAbsent(key, value, Duration)` sends exactly that. Redis 6.2 added `SET ... GET` and Redis 7 added `EXPIRETIME`, both handy when debugging locks.
 :::
 
+The analysis above is for understanding the bugs. In a real PR, they have to be written as comments the author can act on. The "worked review 2" section of [Code review: two worked reviews](/en/posts/code-review-bat-dong-va-review-mau) turns these same bugs into labelled review comments (TODO, QUESTION, FYI), each with a concrete consequence ("a 30-second lock becomes an 8-hour one") and a fix.
+
 ## 5. The rewrite
 
 The API returns a `Lease` that is `AutoCloseable`, so it works with try-with-resources and can't be forgotten:

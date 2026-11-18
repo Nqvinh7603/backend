@@ -367,6 +367,8 @@ Every request that calls the slow dependency holds a server thread (Tomcat has 2
 - HTTP/2 multiplexes requests over one connection, and HTTP/3 moves to QUIC to get rid of head-of-line blocking. HTTP clients must be shared (connection pool) and always have timeouts.
 - CORS is a browser mechanism that protects users; it is no substitute for authentication on the server.
 
+**Further reading:** [Part 2: REST API design and Spring Boot](/en/posts/thiet-ke-rest-api-spring-boot) uses these semantics to design URLs, pagination and an error format. After that, [Advanced REST API design](/en/posts/thiet-ke-rest-api-nang-cao) goes deeper: a strict definition of safe and idempotent, URLs behind an API gateway, and cursor pagination and safe sorting at scale.
+
 ---
 
 Notes based on the Fundamentals of Backend course (Ronin Engineer), rewritten in my own words.

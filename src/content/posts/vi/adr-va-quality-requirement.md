@@ -54,6 +54,8 @@ khi cần sẽ thêm cột nullable, là thay đổi tương thích.
 :::pitfall[Sửa nội dung ADR cũ làm mất dấu vết lý do]{level=mid}
 ADR là bản ghi lịch sử: một khi đã `Accepted`, không sửa nội dung quyết định cho khớp hiện tại. Khi đổi ý, viết ADR mới, ghi `Supersedes ADR-004`, và đổi trạng thái ADR cũ thành `Superseded by ADR-011`. Sửa thẳng ADR cũ xoá mất câu trả lời cho câu hỏi "hồi đó vì sao làm vậy", tức là đúng thứ ADR sinh ra để giữ. Cũng đừng viết ADR không có mục Alternatives: không có phương án bị loại thì không có quyết định, chỉ có mô tả.
 :::
+Thêm một ADR mẫu ngắn, viết sau một cuộc tranh luận trong code review: bài tập 2 của bài [Code review: giải quyết bất đồng và hai buổi review mẫu](/posts/code-review-bat-dong-va-review-mau) ghi lại quyết định timeout 2 giây cho bước kiểm tra gian lận trên luồng thanh toán đồng bộ, có đủ bối cảnh bằng con số (p99 2 s, 200 worker thread), các phương án bị loại kèm lý do, và điều kiện xem lại.
+
 ## 2. Quality requirement: đo được, hoặc coi như không có
 
 "Hệ thống phải nhanh và ổn định" không kiểm tra được, nên không dùng để quyết định gì được. Template của khoá học dùng bảng: **context, source, metric, expected, actual**. Ví dụ gốc: Payment | end users | TPS | 1500. Dòng đó vẫn thiếu nhiều thứ; một bản đo được:

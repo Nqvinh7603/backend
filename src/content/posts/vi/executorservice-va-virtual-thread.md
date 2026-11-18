@@ -279,6 +279,8 @@ Thread trong pool được tái sử dụng cho task khác, nên giá trị `Thr
 Quy tắc: `set` ở đâu thì `remove()` trong `finally` ngay tại đó. Với MDC/SecurityContext khi đẩy việc sang executor khác, dùng `TaskDecorator` của Spring để copy ngữ cảnh vào và dọn sạch sau khi task xong. Thread mới **không** tự thừa hưởng ThreadLocal của thread tạo ra nó.
 :::
 
+Mặt kia của vấn đề là ngữ cảnh **bị mất** khi việc nhảy sang thread khác: trace id trong MDC và span hiện tại của OpenTelemetry đều nằm trong `ThreadLocal`, nên một task đẩy sang executor tự tạo sẽ ghi log không có trace id và sinh span không có cha. Bài [Distributed tracing với OpenTelemetry](/posts/distributed-tracing-opentelemetry), mục "Context bị mất ở đâu", liệt kê các chỗ đó (`ExecutorService`, `CompletableFuture.supplyAsync`, `@Async`, message broker, job đọc outbox) và cách mang context theo bằng `Context.current().wrap(...)` hoặc `Context.taskWrapping(executor)`.
+
 ## Bài tập
 
 ### Bài 1: Lấy giá song song có giới hạn và hạn chót

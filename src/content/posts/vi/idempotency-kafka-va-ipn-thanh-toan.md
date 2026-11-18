@@ -86,9 +86,13 @@ Vì idempotence mặc định bật từ Kafka 3.0, nhiều người nghĩ mình
 
 Service ví mẫu của khoá học cấu hình đúng phần này (`acks=all`, `retries=30`, `enable.idempotence=true`, `max.in.flight=5`), nhưng có hai chỗ làm mất giá trị của nó: gửi message **không có key**, nên các giao dịch của cùng một tài khoản rơi vào nhiều partition và mất thứ tự; và bọc `kafkaTemplate.send()` trong try/catch, trong khi `send()` là bất đồng bộ, lỗi broker nằm trong `CompletableFuture` trả về chứ không ném ra. Dùng `debit_account` hoặc `transaction_id` làm key, và xử lý kết quả của future.
 
+Chuyện "outbox publish lại" ở trên đến từ cách relay hoạt động: nó gửi message rồi mới đánh dấu bản ghi outbox là đã gửi, nên chết giữa hai bước là gửi lại. Mục "Transactional outbox" của bài [Case study: gọi fraud-check đồng bộ qua Kafka](/posts/kafka-request-reply-case-study) có schema outbox, câu relay dùng `FOR UPDATE SKIP LOCKED`, và trade-off giữa relay polling với CDC (Debezium đọc WAL hoặc binlog): CDC có độ trễ thấp hơn và không quét bảng, đổi lại thêm Kafka Connect phải vận hành; cả hai đều at-least-once.
+
 ## 3. Case study: IPN của cổng thanh toán
 
 ### 3.1. Luồng
+
+Mục này chỉ tập trung vào phần idempotent của IPN. Toàn bộ luồng tích hợp (tạo URL thanh toán, ký và kiểm chữ ký HMAC, return URL, IPN, mã phản hồi cho cổng) có ở bài [Tích hợp cổng thanh toán kiểu VNPay](/posts/tich-hop-cong-thanh-toan-vnpay).
 
 Với cổng thanh toán kiểu redirect (VNPay và tương tự): backend tạo đơn `PENDING_PAYMENT`, trả URL thanh toán đã ký cho frontend; người dùng thanh toán trên trang của cổng; sau đó có **hai đường** báo kết quả về:
 

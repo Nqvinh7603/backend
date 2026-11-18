@@ -73,6 +73,8 @@ Two shapes of race you'll see all the time:
 - **Read-modify-write**: `count++`, `balance -= amount`, `map.put(k, map.get(k) + 1)`.
 - **Check-then-act**: `if (stock > 0) stock--`, `if (!map.containsKey(k)) map.put(k, v)`, "check that the username is free, then insert". Each step may be correct on its own, but between the check and the act another thread has changed the state.
 
+Races are not limited to threads inside one JVM. A cache and a database are two stores with no shared transaction, so a writer deleting a cache key while a slow reader refills it with the old value is also a check-then-act race. [Cache-aside and keeping the cache consistent with the database](/en/posts/cache-aside-va-invalidation) walks through each interleaving that causes stale data with sequence diagrams and shows how to close the gap (delete after commit, TTL, versions, leases).
+
 The three fixes in the demo:
 
 - **`synchronized`**: every object has a **monitor** (intrinsic lock). Only one thread at a time can be inside a `synchronized` block on the same monitor; the others go `BLOCKED`. A `static synchronized` method locks on `RaceCondition.class`, an instance method locks on `this`. The lock is **reentrant**: the thread holding it can enter again.

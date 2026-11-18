@@ -202,6 +202,8 @@ Nguyên tắc của mình:
 3. Ghi lại lý do trong migration hoặc ADR, để người sau không "sửa lại cho chuẩn" rồi làm hỏng hiệu năng.
 :::
 
+Một ví dụ phi chuẩn hoá có chủ đích được làm trọn vẹn: `booking.total_amount` trong bài [Đặt vé máy bay: booking, ledger và lịch sử](/posts/dat-ve-may-bay-booking-ledger-lich-su). Tổng tiền tính được từ các dòng `booking_line` nhưng vẫn được lưu, vì đó là con số đã chốt lúc checkout và gửi sang cổng thanh toán. Bài đó áp đủ ba nguyên tắc trên: các dòng là nguồn sự thật, header được ghi trong cùng transaction và có CHECK, và một truy vấn đối soát định kỳ phải trả về 0 dòng.
+
 ## Bài tập
 
 ### Bài 1: Năm câu đố "bảng này ở dạng chuẩn nào?" trên slide

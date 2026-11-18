@@ -55,6 +55,8 @@ nullable column later is a compatible change.
 An ADR is a historical record: once `Accepted`, you don't rewrite its decision to match the present. When you change your mind, write a new ADR marked `Supersedes ADR-004` and change the old one's status to `Superseded by ADR-011`. Editing the old ADR in place deletes the answer to "why did we do it that way back then?", which is exactly what ADRs exist to preserve. And don't write an ADR without an Alternatives section: with no rejected option there's no decision, only a description.
 :::
 
+One more short sample ADR, written after a disagreement in code review: exercise 2 of [Code review: resolving disagreements and two worked reviews](/en/posts/code-review-bat-dong-va-review-mau) records the decision to use a 2-second timeout for the fraud check on a synchronous payment flow, with the context in numbers (a 2 s p99, 200 worker threads), the rejected options and why, and the conditions for revisiting it.
+
 ## 2. Quality requirements: measurable, or they don't exist
 
 "The system must be fast and stable" can't be tested, so it can't drive any decision. The course template uses a table: **context, source, metric, expected, actual**. The original example: Payment | end users | TPS | 1500. That row is still missing a lot; a measurable version:

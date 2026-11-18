@@ -232,6 +232,8 @@ final class CountingList<E> {
 Composition cho phép thay đổi hành vi lúc chạy (truyền vào một `List` khác), test dễ hơn, và không bị lộ ra những method không mong muốn của lớp cha. Đây là nền của các pattern Decorator, Strategy, Adapter.
 :::
 
+Một ví dụ lớn hơn trên code nghiệp vụ thật: bài [Template Method hay composition](/posts/template-method-va-composition) refactor luồng đặt phòng từ v0 lên v2 bằng Template Method (kế thừa), rồi viết lại cùng hành vi bằng composition (danh sách rule và listener ghép theo loại). Bài đó chỉ ra lúc kế thừa bắt đầu vỡ: khi các biến thể cần **kết hợp** ("căn hộ + khách doanh nghiệp + đặt dài ngày") thì mỗi lớp con chỉ chọn được một lớp cha, kèm các bẫy như override mà quên gọi `super` hay gọi method có thể override trong constructor.
+
 ## Bài tập
 
 Code đã chạy thử trên JDK 21.

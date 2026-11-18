@@ -157,6 +157,8 @@ Kafka tự mô tả là **distributed event streaming platform**, không chỉ l
 
 Thêm một phân biệt nữa mà bài 4 cần: **event** ("OrderPlaced", thì quá khứ, bên gửi không quan tâm ai xử lý) khác **command** ("ReserveStock", mệnh lệnh, gửi cho một bên cụ thể, mong có kết quả). Đặt command vào một topic event chung là một dấu hiệu thiết kế cần xem lại.
 
+Một anti-pattern hay gặp khi lẫn hai khái niệm này là dùng broker như một lời gọi đồng bộ: gửi command rồi giữ request HTTP chờ reply. Bài [Case study: gọi fraud-check đồng bộ qua Kafka và Redis](/posts/kafka-request-reply-case-study) review một thiết kế như vậy (thread servlet chờ tới 5 phút, timeout biến thành HTTP 200 rỗng, command và event chung topic), rồi so sánh các phương án thay thế và kết luận khi nào request-reply qua Kafka còn chấp nhận được.
+
 Một nền tảng **event streaming** phải giải ba việc: đưa event vào/ra, **lưu** event bền vững theo retention, và giữ **thứ tự**. *Streaming* (vận chuyển luồng event) khác *stream processing* (tính toán trên luồng, như Kafka Streams hay Flink). Kafka do LinkedIn làm ra, mở mã nguồn năm 2011; ngoài lõi lưu trữ còn có Kafka Connect (tích hợp dữ liệu), Kafka Streams/ksqlDB (xử lý luồng) và năm nhóm API: Producer, Consumer, Streams, Connect, Admin.
 
 :::til[Kafka 4.x có "share group": tiêu thụ kiểu queue trên topic Kafka]{level=senior}

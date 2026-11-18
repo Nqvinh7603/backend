@@ -142,6 +142,8 @@ BigDecimal.ONE.divide(new BigDecimal("3"), 4, RoundingMode.HALF_UP);   // 0.3333
 - Storing money as `BigDecimal` is exact but slower and verbose. An alternative is storing it as a `long` in the smallest unit (cents, đồng): faster, but you handle rounding and currency yourself.
 :::
 
+Picking the right `RoundingMode` isn't enough; you also have to decide **where** to round. 10% VAT on three lines of 333,333 VND: rounding the VAT per line and adding gives 99,999 VND, rounding the VAT of the total gives 100,000 VND. The "the sum of rounded VAT lines differs from the VAT on the total" pitfall in [Airline booking: a double-entry ledger and change history](/en/posts/dat-ve-may-bay-booking-ledger-lich-su) explains why that one-dong difference makes reconciliation fail every day, and how to settle on a single rounding rule.
+
 ## 3. String, StringBuilder (and StringBuffer)
 
 **`String` is immutable.** Every method that "modifies" a string (`concat`, `replace`, `toUpperCase`, `substring`...) returns a **new string** and leaves the original untouched. The reasons behind that design:

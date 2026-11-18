@@ -172,6 +172,8 @@ Một điều kiện là **sargable** (Search ARGument ABLE) khi DB dùng đư�
 Nếu thật sự cần lọc theo biểu thức: MySQL 8.0.13+ có **functional index** `CREATE INDEX idx ON t ((LOWER(email)))`. Postgres có expression index tương tự.
 :::
 
+Cột thời gian còn có thêm một bẫy ở PostgreSQL: `WHERE created_at::date = '2024-06-10'` vừa không sargable vừa tính "ngày 10/06" theo `TimeZone` của session, nên app (UTC) và máy dev (giờ Việt Nam) cho hai kết quả khác nhau. Cách viết khoảng nửa mở có offset tường minh ở bài [Lưu ngày giờ trong PostgreSQL, MySQL và JSON](/posts/luu-ngay-gio-trong-database-va-json).
+
 ### 1.8. Cái giá của index
 
 Index không miễn phí:
@@ -183,6 +185,12 @@ Index không miễn phí:
 :::til[MySQL 8 có invisible index để gỡ index an toàn]{level=senior}
 Để gỡ index an toàn trên production, MySQL 8 có **invisible index**: `ALTER TABLE orders ALTER INDEX idx_x INVISIBLE`. Optimizer bỏ qua nó nhưng index vẫn được duy trì; nếu có query chậm đi thì bật lại ngay, không phải build lại. Bảng `sys.schema_unused_indexes` (MySQL) và `pg_stat_user_indexes` (Postgres) giúp tìm index không ai dùng.
 :::
+
+:::pitfall[PostgreSQL không tự tạo index cho cột khoá ngoại (MySQL InnoDB thì có)]{level=mid}
+Khai báo `FOREIGN KEY (customer_id) REFERENCES customers(id)` chỉ tạo ràng buộc. MySQL InnoDB bắt buộc cột khoá ngoại phải có index và tự tạo nếu chưa có, nhưng PostgreSQL thì **không**: index tự động chỉ có ở phía được tham chiếu (khoá chính của `customers`). Thiếu index trên `orders.customer_id` ở PostgreSQL thì truy vấn "đơn hàng của một khách" phải quét cả bảng, và mỗi lần xoá hoặc đổi khoá một dòng `customers`, database phải quét `orders` để kiểm tra ràng buộc (kèm giữ khoá trong lúc quét). Mang schema từ MySQL sang PostgreSQL thì phải tự thêm `CREATE INDEX` cho các cột FK cần join hoặc xoá theo.
+:::
+
+Muốn luyện cách chọn index từ danh sách truy vấn cho một schema thật, bài [Thiết kế database đặt vé máy bay](/posts/thiet-ke-database-dat-ve-may-bay) có bảng index cho từng truy vấn chính (tìm chuyến theo tuyến và ngày, sơ đồ ghế, đếm ghế trống bằng partial index) và bài tập thiết kế index cho schema đặt vé.
 
 ## 2. Đọc EXPLAIN
 
@@ -206,6 +214,8 @@ Quy trình tối ưu một query chậm mà mình hay làm:
 3. Lệch xa thì cập nhật statistics trước khi thêm index.
 4. Kiểm tra sargability, thứ tự cột index, có covering được không.
 5. Đo lại với dữ liệu cỡ production. Index "nhanh" trên 1.000 dòng chẳng chứng minh được gì.
+
+Bài này đọc `EXPLAIN` của MySQL. Với PostgreSQL, bài [SQL chạy thế nào và cách đọc execution plan](/posts/sql-chay-the-nao-va-execution-plan) giải thích planner chọn plan dựa vào đâu, các kiểu scan và cách đọc từng node của `EXPLAIN (ANALYZE, BUFFERS)`; còn [Lab index PostgreSQL trên dataset hãng bay](/posts/explain-analyze-postgres-thuc-hanh) chạy thật từng bước (B-tree, hash, `LIKE` và `pg_trgm`, thứ tự cột composite, `INCLUDE`) và so sánh plan trước và sau khi thêm index.
 
 ## 3. Bài toán N+1
 
@@ -317,6 +327,8 @@ JOIN (SELECT id FROM orders ORDER BY created_at DESC, id DESC LIMIT 20 OFFSET 40
   ON page.id = o.id
 ORDER BY o.created_at DESC, o.id DESC;
 ```
+
+Deferred join có nghĩa là DB vẫn phải bỏ qua 40.000 entry, chỉ là bỏ qua trên index gọn thay vì trên dòng đầy đủ. Bài [REST API nâng cao](/posts/thiet-ke-rest-api-nang-cao) đo mẹo này trên PostgreSQL và chỉ ra một điều kiện: nó dựa vào index-only scan, nên chỉ nhanh khi visibility map đã được VACUUM (ngay sau khi nạp dữ liệu, deferred join còn chậm hơn OFFSET thường). Bài đó cũng có cursor pagination ở mức API: cursor không bị client sửa và whitelist field sort.
 
 Và `SELECT COUNT(*)` để hiện "tổng số trang" cũng phải quét toàn bộ dữ liệu khớp, vì InnoDB không lưu sẵn số dòng do MVCC. Với bảng lớn, cân nhắc bỏ tổng số trang, hoặc hiển thị số ước lượng.
 

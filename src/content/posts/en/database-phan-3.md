@@ -172,6 +172,8 @@ A predicate is **sargable** (Search ARGument ABLE) when the database can use an 
 If you really need to filter on an expression: MySQL 8.0.13+ supports **functional indexes**, `CREATE INDEX idx ON t ((LOWER(email)))`. Postgres has equivalent expression indexes.
 :::
 
+Timestamp columns have one more trap in PostgreSQL: `WHERE created_at::date = '2024-06-10'` is not sargable and also computes "June 10" in the session's `TimeZone`, so the app (on UTC) and a developer's laptop (on Vietnam time) get different answers. How to write it as a half-open range with an explicit offset is in [Storing dates and times in PostgreSQL, MySQL and JSON](/en/posts/luu-ngay-gio-trong-database-va-json).
+
 ### 1.8. What indexes cost
 
 Indexes aren't free:
@@ -183,6 +185,12 @@ Indexes aren't free:
 :::til[MySQL 8 invisible indexes let you remove an index safely]{level=senior}
 To remove an index safely in production, MySQL 8 has **invisible indexes**: `ALTER TABLE orders ALTER INDEX idx_x INVISIBLE`. The optimizer ignores it but it's still maintained; if a query regresses you flip it back instantly with no rebuild. `sys.schema_unused_indexes` (MySQL) and `pg_stat_user_indexes` (Postgres) help find indexes nobody uses.
 :::
+
+:::pitfall[PostgreSQL does not index foreign keys automatically (MySQL InnoDB does)]{level=mid}
+Declaring `FOREIGN KEY (customer_id) REFERENCES customers(id)` only creates a constraint. MySQL InnoDB requires an index on the foreign-key column and creates one if it's missing, but PostgreSQL does **not**: the only automatic index is on the referenced side (the primary key of `customers`). Without an index on `orders.customer_id` in PostgreSQL, "orders of one customer" is a full table scan, and every time you delete a `customers` row or change its key, the database has to scan `orders` to check the constraint (holding locks while it does). When you move a schema from MySQL to PostgreSQL, add a `CREATE INDEX` yourself for every FK column you join or delete by.
+:::
+
+To practise picking indexes from a list of queries on a real schema, [Designing an airline booking database](/en/posts/thiet-ke-database-dat-ve-may-bay) has an index table for each main query (searching flights by route and date, the seat map, counting free seats with a partial index) and an exercise on indexing the booking schema.
 
 ## 2. Reading EXPLAIN
 
@@ -206,6 +214,8 @@ My usual routine for a slow query:
 3. If they're far off, refresh statistics before adding indexes.
 4. Check sargability, index column order, and whether a covering index is possible.
 5. Measure again on production-sized data. An index that's "fast" on 1,000 rows proves nothing.
+
+This post reads MySQL's `EXPLAIN`. For PostgreSQL, [How SQL runs and how to read a PostgreSQL execution plan](/en/posts/sql-chay-the-nao-va-execution-plan) explains what the planner bases its choice on, the scan types and how to read each node of `EXPLAIN (ANALYZE, BUFFERS)`, while [a PostgreSQL index lab on an airline dataset](/en/posts/explain-analyze-postgres-thuc-hanh) runs each step for real (B-tree, hash, `LIKE` and `pg_trgm`, composite column order, `INCLUDE`) and compares the plans before and after each index.
 
 ## 3. The N+1 problem
 
@@ -317,6 +327,8 @@ JOIN (SELECT id FROM orders ORDER BY created_at DESC, id DESC LIMIT 20 OFFSET 40
   ON page.id = o.id
 ORDER BY o.created_at DESC, o.id DESC;
 ```
+
+A deferred join still skips 40,000 entries; it just skips them in a compact index instead of full rows. [Advanced REST API design](/en/posts/thiet-ke-rest-api-nang-cao) measures the trick on PostgreSQL and finds a condition: it relies on an index-only scan, so it is only fast once the visibility map has been VACUUMed (right after a bulk load, the deferred join was slower than a plain OFFSET). That post also covers cursor pagination at the API level: cursors clients can't tamper with, and a whitelist of sort fields.
 
 And `SELECT COUNT(*)` for "total pages" also has to scan all matching data, because InnoDB doesn't keep an exact row count (thanks to MVCC). On big tables, consider dropping the total page count or showing an estimate.
 

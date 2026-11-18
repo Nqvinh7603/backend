@@ -87,6 +87,8 @@ Conventions that should be shared company-wide:
 - What I usually see: internal service-to-service APIs keep the service name for simplicity; public APIs for mobile or partners are mapped by resource at the gateway or a BFF.
 :::
 
+To see prefix routing actually run, [Reverse proxying with Nginx](/en/posts/reverse-proxy-nginx-routing) builds this exact exercise with Docker Compose: Nginx receives `/user-service/v1/users/34` and `/order-service/v1/orders/145`, strips the service name and forwards `/v1/...` to the service behind it. It also explains the most common mistake (`proxy_pass` with or without a URI part) and the `X-Forwarded-*` headers that let a service know the original URL the client called.
+
 ## 4. Pagination at scale
 
 ### 4.1. Two parameter styles

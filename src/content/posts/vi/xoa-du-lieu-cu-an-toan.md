@@ -101,6 +101,8 @@ Nhớ rằng archive cũng là dữ liệu: cần **thời hạn lưu trữ** (r
 Xoá theo batch (mỗi batch một transaction ngắn) dùng được với mọi bảng nhưng vẫn tốn WAL, lock và dead tuple. Nếu bảng partition theo tháng (`PARTITION BY RANGE (created_at)`), dọn dữ liệu cũ chỉ là `DETACH`/`DROP PARTITION`: gần như tức thì, không sinh dead tuple. Phù hợp với log, event, lịch sử; ít phù hợp với dữ liệu nghiệp vụ mà trạng thái `INACTIVE` không gắn với thời điểm tạo.
 :::
 
+Con số đo thật cho so sánh này nằm ở mục partition của bài [JOIN chạy thế nào và khi nào partition bảng](/posts/join-algorithm-va-partition): trên PostgreSQL, bỏ dữ liệu một tháng (khoảng 65.000 dòng) bằng `DELETE` mất 316 ms và sinh WAL cùng dead tuple, còn `DETACH PARTITION` mất 2 ms. Bài đó cũng chỉ ra cái giá của partition: khoá chính và unique phải chứa partition key, và truy vấn không lọc theo partition key phải đọc mọi partition.
+
 ### Quan sát được
 
 - Log khi bắt đầu, khi kết thúc, số dòng đã archive/xoá, thời gian chạy.

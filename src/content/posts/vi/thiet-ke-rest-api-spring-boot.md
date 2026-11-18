@@ -93,6 +93,8 @@ JSON là định dạng text để biểu diễn dữ liệu có cấu trúc (ob
 JSON number trong JavaScript là double 64-bit, nên id kiểu `long` lớn hơn 2^53 sẽ bị làm tròn ở frontend. Với id kiểu Snowflake, hãy serialize thành string. Tiền tệ nên dùng `BigDecimal` hoặc số nguyên đơn vị nhỏ nhất (đồng, cent), không dùng `double`.
 :::
 
+Ngày giờ trong JSON cũng cần quy ước chung: thời điểm là chuỗi RFC 3339 ở UTC (`"2023-09-25T09:20:52.342Z"`), ngày thuần là `"2023-10-01"`, đừng để Jackson trả `LocalDate` thành mảng `[2023,10,1]`. Bảng kết quả chạy thật của Jackson với từng cấu hình, và các bẫy khi đọc `OffsetDateTime`, ở bài [Lưu ngày giờ trong PostgreSQL, MySQL và JSON](/posts/luu-ngay-gio-trong-database-va-json).
+
 ### 2.6. Quy ước đặt URL
 
 Các quy ước slide đưa ra, kèm lý do:
@@ -152,6 +154,8 @@ Có index trên `(created_at, id)` thì mọi trang đều nhanh như nhau. Đ�
 
 Luôn **giới hạn `size` tối đa** (ví dụ 100) để client không kéo cả bảng trong một request.
 :::
+
+Bài [REST API nâng cao](/posts/thiet-ke-rest-api-nang-cao) đi tiếp phần này ở quy mô lớn: cursor pagination có điều kiện đúng và cursor không bị client sửa, deferred join khi buộc phải dùng `OFFSET`, whitelist field sort, cùng định nghĩa chặt của safe và idempotent cho từng method.
 
 ### 2.8. Versioning
 
@@ -366,6 +370,8 @@ Thiết kế endpoint cho pet project E-Learning, bám theo các bảng của sc
 | Quản lý giáo viên (bảng riêng, không phải role) | `GET/POST /api/v1/teachers`, `GET/PATCH /api/v1/teachers/{teacher_id}` |
 
 Tiến độ và review dùng `PUT` vì mỗi lượt đăng ký chỉ có **một** bản ghi tiến độ cho mỗi bài và **một** review: client gửi trạng thái mong muốn, gửi lại bao nhiêu lần cũng ra cùng kết quả (idempotent), nên app mobile retry khi mạng chập chờn không tạo bản trùng. `/me/...` lấy học viên từ token đăng nhập thay vì nhận `user_id` trên URL, để không ai sửa được tiến độ của người khác bằng cách đổi id.
+
+Ngược lại, `POST /api/v1/chapters/{chapter_id}/lessons` (thêm bài học) hay một API thanh toán không idempotent: app retry sau khi mất response là tạo thêm một bản ghi. Cách chuẩn là client gửi header `Idempotency-Key` và server dựa vào một unique constraint để trả lại kết quả của lần đầu; cài đặt và chạy thử trên PostgreSQL ở bài [Idempotency phần 1](/posts/idempotency-trong-he-thong-phan-tan).
 
 ```java
 public record CourseRequest(

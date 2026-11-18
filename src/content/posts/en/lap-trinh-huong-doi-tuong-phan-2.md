@@ -232,6 +232,8 @@ final class CountingList<E> {
 Composition lets you change behavior at runtime (pass in a different `List`), is easier to test, and doesn't drag in unwanted parent methods. It's the basis of the Decorator, Strategy and Adapter patterns.
 :::
 
+A bigger example on real business code: [Template Method or composition](/en/posts/template-method-va-composition) refactors a booking flow from v0 to v2 with Template Method (inheritance), then rewrites the same behaviour with composition (a list of rules and listeners assembled per type). It shows where inheritance starts to break: once variants need to **combine** ("apartment + business guest + long stay"), each subclass can pick only one parent, plus traps such as overriding a step and forgetting to call `super`, or calling an overridable method from a constructor.
+
 ## Exercises
 
 All solutions were run on JDK 21.

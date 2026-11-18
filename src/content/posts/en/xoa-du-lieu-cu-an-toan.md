@@ -101,6 +101,8 @@ Remember that archives are data too: they need a **retention period** and must f
 Batched deletes (one short transaction per batch) work on any table but still cost WAL, locks and dead tuples. If the table is partitioned by month (`PARTITION BY RANGE (created_at)`), cleaning up old data is just `DETACH`/`DROP PARTITION`: nearly instant, no dead tuples. Great for logs, events and history; less so for business data whose `INACTIVE` status isn't tied to when the row was created.
 :::
 
+Real numbers for this comparison are in the partitioning section of [How joins run and when to partition a table](/en/posts/join-algorithm-va-partition): on PostgreSQL, removing one month of data (about 65,000 rows) took 316 ms with `DELETE` and produced WAL and dead tuples, while `DETACH PARTITION` took 2 ms. That post also shows what partitioning costs: primary keys and unique constraints must include the partition key, and a query that doesn't filter on the partition key has to read every partition.
+
 ### Make it observable
 
 - Log the start, the end, the number of rows archived/deleted and the duration.

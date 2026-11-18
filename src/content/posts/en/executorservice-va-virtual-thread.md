@@ -279,6 +279,8 @@ Pool threads are reused for other tasks, so a `ThreadLocal` value that was `set`
 Rule: wherever you `set`, `remove()` in a `finally` right there. When you hand MDC/SecurityContext over to another executor, use Spring's `TaskDecorator` to copy the context in and clean it up after the task. A new thread does **not** inherit the ThreadLocals of the thread that created it.
 :::
 
+The flip side is context that gets **lost** when work hops to another thread: the trace id in the MDC and OpenTelemetry's current span both live in a `ThreadLocal`, so a task handed to a hand-made executor logs without a trace id and creates spans with no parent. The "where context gets lost" section of [Distributed tracing with OpenTelemetry](/en/posts/distributed-tracing-opentelemetry) lists those places (`ExecutorService`, `CompletableFuture.supplyAsync`, `@Async`, message brokers, jobs reading an outbox) and how to carry the context along with `Context.current().wrap(...)` or `Context.taskWrapping(executor)`.
+
 ## Exercises
 
 ### Exercise 1: Fetching prices in parallel with a limit and a deadline

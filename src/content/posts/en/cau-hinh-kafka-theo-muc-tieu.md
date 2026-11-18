@@ -61,6 +61,8 @@ Three general notes before the tables:
 To fail fast, people set `delivery.timeout.ms=30000`. With the default `request.timeout.ms` of 30,000 and `linger.ms=10`, the producer **won't even start**: `ConfigException: delivery.timeout.ms should be equal to or larger than linger.ms + request.timeout.ms` (I hit this running the lab with client 4.1). For a short timeout, lower both, e.g. `request.timeout.ms=10000` and `delivery.timeout.ms=15000`, and remember `delivery.timeout.ms` bounds the send plus all of its retries.
 :::
 
+Tuning the producer for durability only helps if the code actually sees send failures. `KafkaTemplate.send()` is asynchronous: errors such as an expired `delivery.timeout.ms` or `NotEnoughReplicasException` live in the returned `CompletableFuture`, so a `try/catch` around `send()` never catches them; handle them in `whenComplete`. And when the event goes with a database write, `acks=all` doesn't save you from a dual write: you need a transactional outbox. Both are analysed on real code in [Case study: a synchronous fraud check over Kafka](/en/posts/kafka-request-reply-case-study) (the asynchronous `send()` section and the transactional outbox section).
+
 ## 3. Consumer
 
 | Setting | Suggestion | Notes |

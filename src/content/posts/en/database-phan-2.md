@@ -202,6 +202,8 @@ My rules of thumb:
 3. Write down why, in the migration or an ADR, so the next person doesn't "fix it back to normal form" and kill performance.
 :::
 
+A fully worked example of deliberate denormalisation: `booking.total_amount` in [Airline booking: a double-entry ledger and change history](/en/posts/dat-ve-may-bay-booking-ledger-lich-su). The total can be computed from the `booking_line` rows but is stored anyway, because it is the amount fixed at checkout and sent to the payment gateway. That post applies all three rules above: the lines are the source of truth, the header is written in the same transaction and has a CHECK, and a periodic reconciliation query must return zero rows.
+
 ## Exercises
 
 ### Exercise 1: The slides' five "which normal form is this table in?" quizzes

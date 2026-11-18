@@ -73,6 +73,8 @@ Có hai dạng race hay gặp:
 - **Read-modify-write**: `count++`, `balance -= amount`, `map.put(k, map.get(k) + 1)`.
 - **Check-then-act**: `if (stock > 0) stock--`, `if (!map.containsKey(k)) map.put(k, v)`, "kiểm tra username tồn tại rồi insert". Mỗi bước có thể đúng, nhưng giữa bước kiểm tra và bước hành động, thread khác đã thay đổi trạng thái.
 
+Race không chỉ xảy ra giữa các thread trong một JVM. Cache và database là hai nơi lưu trữ không có giao dịch chung, nên một writer xoá cache và một reader chậm nạp lại giá trị cũ cũng là một race check-then-act. Bài [Cache-aside và bài toán lệch dữ liệu cache–DB](/posts/cache-aside-va-invalidation) dựng lại từng thứ tự xen kẽ gây lệch bằng sequence diagram và chỉ ra cách đóng khe hở (xoá sau commit, TTL, version, lease).
+
 Ba cách sửa trong demo:
 
 - **`synchronized`**: mỗi object có một **monitor** (intrinsic lock). Chỉ một thread được ở trong khối `synchronized` của cùng một monitor tại một thời điểm; thread khác vào trạng thái `BLOCKED`. Method `static synchronized` khoá trên `RaceCondition.class`, method thường khoá trên `this`. Khoá là **reentrant**: thread đang giữ có thể vào lại.

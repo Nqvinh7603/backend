@@ -42,6 +42,8 @@ sequenceDiagram
 
 Without retries you may lose a payment; with retries you may debit twice. The only way out is for the **receiver** to recognise the second attempt and not redo it. That's why people say "exactly-once processing" (or effectively-once) rather than "exactly-once delivery".
 
+Note: retries don't only come from clients. Reverse proxies retry too: Nginx with `proxy_next_upstream` passes a request to the next backend when the first one fails to connect or times out. Since 1.9.13 it won't retry a `POST`/`PATCH` that was already sent, but if someone enables `proxy_next_upstream error timeout non_idempotent;`, a `POST /orders` that already wrote to the database and only timed out while sending the response gets sent again and creates a second order, without the client ever retrying. Details, and how to cap the number of tries, are in [Reverse proxying with Nginx](/en/posts/reverse-proxy-nginx-routing).
+
 :::til[Kafka's exactly-once only holds inside Kafka]{level=senior}
 Kafka offers exactly-once semantics (idempotent producer + transactions + consumers with `isolation.level=read_committed`), but it only covers the **read from Kafka, process, write back to Kafka** loop (which is exactly what Kafka Streams uses). As soon as a consumer writes to PostgreSQL, calls a payment API or sends an email, that side effect lives outside Kafka's transaction; a crash between the database write and the offset commit still means reprocessing. The consumer has to be idempotent on its own.
 :::
@@ -211,6 +213,8 @@ A `request_id NOT NULL` column without a unique index is decoration. Checking in
 :::
 
 A related bug in the same code: the confirmation email and the Kafka event are sent **inside** the booking transaction. If the commit fails, the "booking confirmed" email is already out; if the process crashes after the commit, the event is lost. The standard fix is a **transactional outbox**: write the event to an `outbox` table in the same transaction, and have a separate process read the outbox and publish. An outbox is at-least-once, so downstream consumers must be idempotent (see [part 2](/en/posts/idempotency-kafka-va-ipn-thanh-toan)).
+
+[Code review: two worked reviews](/en/posts/code-review-bat-dong-va-review-mau) reviews this same booking flow and writes the bugs above (no UNIQUE on `request_id`, email and events inside the transaction) as labelled review comments, each with its consequence and a suggested fix.
 
 ## 5. Locks don't replace idempotency
 

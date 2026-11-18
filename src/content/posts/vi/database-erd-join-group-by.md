@@ -211,6 +211,8 @@ Những điểm hay vấp:
 
 Về cách DBMS thực thi JOIN: MySQL chủ yếu dùng **nested loop join** (có index trên cột join thì mỗi vòng là một lần tra B+tree) và từ 8.0.18 có **hash join** cho join không có index. PostgreSQL có thêm **merge join**. Đây là lý do cột FK gần như luôn cần index.
 
+Ba thuật toán này chạy ra sao, mỗi cái cần index hay bộ nhớ thế nào và planner chọn cái nào khi nào, có plan thật trên PostgreSQL và mô phỏng bằng Java, ở bài [JOIN chạy thế nào: nested loop, hash join, merge join](/posts/join-algorithm-va-partition).
+
 ## 3. GROUP BY và HAVING
 
 **`GROUP BY`** gom các dòng có cùng giá trị ở một hoặc nhiều cột thành một nhóm, rồi tính hàm tổng hợp cho mỗi nhóm: `COUNT`, `SUM`, `AVG`, `MAX`, `MIN`.

@@ -243,6 +243,8 @@ class BookingController {
 }
 ```
 
+Một chỗ dễ sai trong DTO trên: `@FutureOrPresent` và mọi lệnh `LocalDate.now()` lấy "hôm nay" theo timezone của JVM. Server chạy UTC thì khách ở Việt Nam đặt được đêm đã qua trong khoảng 00:00–07:00, còn khách ở múi giờ phía tây bị từ chối đơn hợp lệ. "Hôm nay" phải là ngày theo timezone của **khách sạn**: lưu `ZoneId` cho từng khách sạn và kiểm tra trong service bằng `LocalDate.now(clock.withZone(hotel.zone()))` với `Clock` được inject, thay cho `@FutureOrPresent`. Số đêm theo quy ước nửa mở `[checkin, checkout)`, nhất quán giữa câu query tồn kho, hàm tính số đêm và giá tiền. Case study đầy đủ, có bảng kết quả chạy thật, ở bài [Ngày giờ trong backend](/posts/datetime-timezone-cho-backend).
+
 ### 3.3 Service: transaction và quy tắc nghiệp vụ
 
 ```java
@@ -304,11 +306,15 @@ Ngoại lệ nghiệp vụ là `RuntimeException` nên `@Transactional` rollback
 Hai request cùng `Idempotency-Key` đến đồng thời đều có thể không thấy booking cũ; unique constraint `(user_id, idempotency_key)` sẽ làm request thứ hai lỗi `DataIntegrityViolationException` — bắt lỗi này và trả lại booking đã có.
 :::
 
+Ghi chú: chốt chặn thật của idempotency là constraint `UNIQUE (user_id, idempotency_key)` trên bảng `booking`, không phải câu `findBy...` ở đầu method. Có thể đảo thứ tự cho chắc: claim key bằng `INSERT ... ON CONFLICT DO NOTHING` trước, rồi mới trừ tồn kho, để một retry không bao giờ chạm tới logic "còn phòng không". Email xác nhận và event "đã đặt phòng" cũng không được gửi bên trong transaction này: ghi chúng vào bảng **outbox** trong cùng transaction, một tiến trình khác đọc outbox và gửi. Bài [Idempotency phần 1](/posts/idempotency-trong-he-thong-phan-tan) phân tích đúng bug này trên một project đặt homestay: cột `request_id` không có UNIQUE làm retry báo "phòng đã có người đặt" cho một lần đặt thành công.
+
 - `@Transactional` chỉ có tác dụng khi gọi qua proxy: gọi một method `@Transactional` từ chính class đó (`this.create(...)`) sẽ bỏ qua transaction.
 
 :::pitfall[BigDecimal phải so sánh bằng compareTo, không dùng equals]{level=junior}
 Tiền là `BigDecimal` với `RoundingMode` rõ ràng, so sánh bằng `compareTo` chứ không phải `equals` (`2.0` và `2.00` không `equals` nhau).
 :::
+
+Khi thêm cache cho chi tiết khách sạn hoặc giá phòng (xem câu hỏi phỏng vấn về mở rộng tìm kiếm), việc xoá cache sau khi đổi dữ liệu phải chạy **sau commit**, không phải ngay sau `save()` bên trong method `@Transactional`: lúc đó DB chưa commit, một reader miss sẽ đọc giá trị cũ và nạp lại vào cache. Dùng `@TransactionalEventListener(phase = AFTER_COMMIT)` hoặc cache manager transaction-aware; lý do và các race còn lại ở bài [Cache-aside và bài toán lệch dữ liệu cache–DB](/posts/cache-aside-va-invalidation).
 
 ### 3.4 Truy vấn tìm kiếm và vấn đề N+1
 
@@ -346,6 +352,8 @@ LIMIT :size OFFSET :offset;
 | M4 | API đặt phòng + chống overbooking + idempotency | BDD Story 3 pass, kể cả test đồng thời |
 | M5 | Coupon, review, job hết hạn booking | Test tương ứng pass |
 | M6 | Bảo mật (JWT), observability (Actuator, Micrometer), load test | Đạt NFR ở [mục 1.5 phần 1](/posts/pet-project-thuc-hanh) |
+
+Trước khi deploy thật (sau M6), kiểm lại dự án theo [12-Factor App](/posts/twelve-factor-app): config và secret lấy từ biến môi trường chứ không nằm trong `application-prod.yml`, ứng dụng tắt êm khi nhận SIGTERM (`server.shutdown=graceful`, readiness probe), và migration Flyway chạy thành một Job riêng thay vì lúc mỗi replica khởi động.
 
 ## 4. Chiến lược test
 
@@ -412,6 +420,12 @@ class BookingConcurrencyIT {
     }
 }
 ```
+
+**Đọc tiếp:** các bài đi sâu vào từng phần của luồng đặt chỗ.
+
+- [Đặt vé máy bay: giữ ghế đúng khi nhiều người cùng đặt](/posts/dat-ve-may-bay-giu-ghe-dong-thoi): cùng bài toán chống bán trùng, so sánh conditional update, `FOR UPDATE SKIP LOCKED`, khoá theo thứ tự cố định và job trả chỗ hết hạn.
+- [Tích hợp cổng thanh toán kiểu VNPay](/posts/tich-hop-cong-thanh-toan-vnpay): bước sau booking `PENDING`, gồm redirect, chữ ký và IPN.
+- [Thanh toán sau khi tích hợp: IPN tới muộn và đối soát](/posts/thanh-toan-ipn-muon-va-doi-soat): IPN tới sau khi booking đã hết hạn, đối soát và bảng failure mode.
 
 ## Bài tập
 

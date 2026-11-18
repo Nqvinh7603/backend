@@ -192,6 +192,8 @@ COMMIT;
 
 Several workers run in parallel without grabbing the same job and without waiting on each other. `NOWAIT` raises an error immediately instead of waiting for the lock.
 
+The full version of this job-queue pattern, with a `locked_until` lease for workers that die mid-job, a sweeper that returns expired jobs to the queue and a partial index over the waiting rows only, is in the "database as a queue" section of [Message brokers and how to choose one](/en/posts/message-broker-va-cach-chon).
+
 :::tradeoff[A job queue in the database (`SKIP LOCKED`) vs a message broker]{level=senior}
 A `job` table with `FOR UPDATE SKIP LOCKED` handles tens to a few hundred jobs per second and has one big advantage: you create the job **in the same transaction** as the business data (placing an order and queuing its confirmation email commit or roll back together), with no extra infrastructure. The costs: every worker polls the database, the job table bloats unless you clean it, and fanning one event out to many consumers is awkward.
 
@@ -206,6 +208,8 @@ T1 locks A then waits for B; T2 locks B then waits for A. InnoDB detects the cyc
 2. Keep transactions **short**; no network calls inside them.
 3. Index the `WHERE` columns of your `UPDATE`/`DELETE` statements so they lock fewer rows.
 4. **Retry** a bounded number of times on deadlock. Deadlocks are a normal part of concurrent systems, not a bug you can eliminate completely. Inspect the latest one with `SHOW ENGINE INNODB STATUS`.
+
+[Airline booking: holding seats when many people book at once](/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi) applies these ideas to a real problem: a live demo of the deadlock you get by locking seats in the order the customer clicked them (fixed with a stable `ORDER BY`), the `SKIP LOCKED` trap that reports "sold out" while seats are still free, and a conditional update for the seat counter that needs no up-front lock.
 
 ### 3.4. MVCC: readers don't block writers
 
@@ -235,6 +239,8 @@ Under REPEATABLE READ, a `SELECT ... FOR UPDATE` that finds nothing takes a **ga
 
 The right way is to let a **unique constraint** do the check: `INSERT ... ON DUPLICATE KEY UPDATE`, or `INSERT IGNORE` and look at the affected rows (MySQL); `INSERT ... ON CONFLICT DO NOTHING` (Postgres). Or just insert and catch the duplicate-key error. Without a unique constraint there is no reliable way to prevent duplicates.
 :::
+
+Unique constraints are also the foundation of idempotency. [Idempotency part 1](/en/posts/idempotency-trong-he-thong-phan-tan) explains why a lock (`FOR UPDATE` or a Redis lock alike) is not idempotency: a lock stops two runs at the same time, not a retry that arrives after the first run has finished. It also measures how a unique index makes others wait: in PostgreSQL, a second `INSERT ... ON CONFLICT DO NOTHING` **waits** for the transaction holding the same key to commit or roll back before it returns.
 
 ### 3.6. Retrying the right way
 
@@ -282,6 +288,8 @@ When InnoDB picks your transaction as the deadlock victim (error 1213), it **rol
 The rule: the retry loop lives **outside** the transaction boundary (`TransactionTemplate` inside the loop, or `@Retryable` wrapping the `@Transactional` method), with a bounded number of attempts and randomized backoff. The work inside must be safe to re-run, so don't send emails or call external APIs inside a transaction that may be retried.
 :::
 
+To see these mistakes called out in a real PR, [Code review: two worked reviews](/en/posts/code-review-bat-dong-va-review-mau) reviews the booking flow of a Spring Boot project, including sending email and publishing events inside the transaction.
+
 ### 3.7. Advisory locks: locking by name
 
 Sometimes what you need to lock isn't a row but a "task": only one instance may run the 2 a.m. reconciliation job, or only one request may build customer 42's report at a time.
@@ -289,6 +297,8 @@ Sometimes what you need to lock isn't a row but a "task": only one instance may 
 :::til[Databases have built-in advisory locks for locking by name, no table needed]{level=senior}
 MySQL has `GET_LOCK('report:42', 5)` (waits up to 5 seconds, returns 1 on success) and `RELEASE_LOCK('report:42')`. The lock belongs to the **session/connection**, not the transaction: commit doesn't release it, and with a connection pool a forgotten `RELEASE_LOCK` keeps the lock alive until that connection closes. PostgreSQL has `pg_advisory_xact_lock(key)`, released automatically at the end of the transaction (safer with a pool), and `pg_try_advisory_lock` to try without waiting. Libraries like ShedLock use the same idea (with a lock table) so a `@Scheduled` job runs on only one instance.
 :::
+
+When the work you need to lock is not inside a database transaction (calling an external API, a job running on several pods), people reach for a Redis lock. The "when you don't need a Redis lock" section of [Reviewing a Redis distributed lock](/en/posts/redis-distributed-lock-review) compares a Redis lock with the database's own tools (conditional updates, optimistic locking, `FOR UPDATE`, advisory locks) and shows when Redis is actually needed.
 
 ## Exercises
 

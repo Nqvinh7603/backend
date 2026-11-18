@@ -211,6 +211,8 @@ Common stumbling points:
 
 How the DBMS actually executes a join: MySQL mostly uses **nested loop joins** (with an index on the join column, each iteration is one B+tree lookup) and since 8.0.18 also has a **hash join** for non-indexed joins. PostgreSQL also has **merge joins**. This is why FK columns almost always need an index.
 
+How these three algorithms run, what each needs in terms of indexes or memory, and when the planner picks which, with real PostgreSQL plans and a Java simulation, is in [How joins run: nested loop, hash join, merge join](/en/posts/join-algorithm-va-partition).
+
 ## 3. GROUP BY and HAVING
 
 **`GROUP BY`** collapses rows that share values in one or more columns into groups, then computes aggregates per group: `COUNT`, `SUM`, `AVG`, `MAX`, `MIN`.

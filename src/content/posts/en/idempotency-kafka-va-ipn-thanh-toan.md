@@ -86,9 +86,13 @@ Because idempotence has been on by default since Kafka 3.0, many people assume t
 
 The course's sample wallet service gets this part right (`acks=all`, `retries=30`, `enable.idempotence=true`, `max.in.flight=5`), but two details undermine it: it sends messages **without a key**, so transactions for the same account land on different partitions and lose their order; and it wraps `kafkaTemplate.send()` in a try/catch, even though `send()` is asynchronous and broker errors live in the returned `CompletableFuture` rather than being thrown. Use `debit_account` or `transaction_id` as the key, and handle the future's outcome.
 
+The "outbox republishes" case above comes from how a relay works: it sends the message and only then marks the outbox row as sent, so dying between the two steps means sending again. The "transactional outbox" section of [Case study: a synchronous fraud check over Kafka](/en/posts/kafka-request-reply-case-study) has an outbox schema, a relay query using `FOR UPDATE SKIP LOCKED`, and the trade-off between a polling relay and CDC (Debezium reading the WAL or binlog): CDC has lower latency and doesn't scan the table, at the cost of running Kafka Connect; both are at-least-once.
+
 ## 3. Case study: a payment gateway's IPN
 
 ### 3.1. The flow
+
+This section only covers the idempotency side of the IPN. The full integration flow (building the payment URL, signing and verifying the HMAC signature, the return URL, the IPN and the response codes sent back to the gateway) is in [Integrating a VNPay-style payment gateway](/en/posts/tich-hop-cong-thanh-toan-vnpay).
 
 With a redirect-style gateway (VNPay and similar): the backend creates an order in `PENDING_PAYMENT` and returns a signed payment URL to the frontend; the user pays on the gateway's page; then the result comes back by **two routes**:
 

@@ -290,6 +290,8 @@ CREATE TABLE shedlock (
 - `lockAtMostFor`: lock tự hết hạn sau thời gian này nếu pod chết giữa chừng. Phải **dài hơn** thời gian chạy thật của job, nếu không pod khác sẽ chạy song song khi job vẫn đang chạy.
 - `lockAtLeastFor`: giữ lock tối thiểu bấy nhiêu, chống trường hợp job chạy quá nhanh và pod khác (đồng hồ lệch vài giây) chạy lại cùng mốc.
 
+ShedLock trả lời câu hỏi "chỉ một pod chạy job". Khi bài toán đổi thành "có hàng nghìn việc nhỏ cần chia cho nhiều worker, retry riêng từng việc, hoặc một sự kiện cần tới nhiều consumer", cron không còn là công cụ đúng: bước tiếp theo là một queue, hoặc bảng job với `FOR UPDATE SKIP LOCKED`, hoặc message broker. Bài [Message broker và cách chọn broker](/posts/message-broker-va-cach-chon) so sánh hai hướng đó và có bản đầy đủ của queue dạng bảng (lease, job dọn dẹp, dead letter).
+
 ### Idempotency
 
 Lock giảm khả năng chạy trùng nhưng không triệt tiêu (lock hết hạn, retry, chạy tay). Job phải **idempotent**: chạy hai lần cho cùng kết quả như một lần.
@@ -297,6 +299,8 @@ Lock giảm khả năng chạy trùng nhưng không triệt tiêu (lock hết h�
 - Xoá theo **điều kiện** (`status = 'INACTIVE' AND updated_at < cutoff`) chứ không theo "danh sách id đã tính sẵn từ hôm qua".
 - Ghi lại kết quả theo khoá tự nhiên (`report_date`) với UNIQUE constraint hoặc upsert.
 - Gửi thông báo thì lưu bản ghi "đã gửi" với khoá (user, loại, ngày) để lần chạy sau bỏ qua.
+
+Một ví dụ đầy đủ cho job vừa chạy trên nhiều pod vừa idempotent là bài tập 2 của bài [Đặt vé máy bay: giữ ghế đúng khi nhiều người cùng đặt](/posts/dat-ve-may-bay-giu-ghe-dong-thoi): job trả ghế hết hạn chạy mỗi phút trên 4 pod, xử lý theo lô 1.000 dòng với `FOR UPDATE SKIP LOCKED` nên các pod chia nhau việc thay vì chặn nhau, và điều kiện `status = 'HELD'` được kiểm tra lại sau khi khoá nên không ghế nào bị trả hai lần.
 
 ### Timezone và giờ mùa hè
 
@@ -310,6 +314,8 @@ Với múi giờ có **DST** (giờ mùa hè), mình đã thử cron Spring `0 3
 
 `Asia/Ho_Chi_Minh` không có DST nên không gặp, nhưng nếu hệ thống phục vụ nhiều nước thì tránh lên lịch trong khoảng 1h-3h sáng theo giờ địa phương, hoặc dùng UTC, và giữ job idempotent.
 :::
+
+Ghi chú: tóm lại hai quy tắc, luôn khai báo `@Scheduled(cron = "...", zone = "Asia/Ho_Chi_Minh")` (hoặc `zone = "UTC"`) thay vì dựa vào timezone của JVM, và ở vùng có DST thì không đặt job vào khoảng 01:00–03:00 giờ địa phương. Lý do vì sao JVM, OS và container có thể mang ba timezone khác nhau, cùng cách DST làm một ngày dài 23 hoặc 25 giờ, ở bài [Ngày giờ trong backend](/posts/datetime-timezone-cho-backend).
 
 ### Test được
 

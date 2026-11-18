@@ -87,6 +87,8 @@ Quy ước nên thống nhất toàn công ty:
 - Thực tế hay dùng: API nội bộ (service gọi service) giữ tên service cho đơn giản; API công khai cho mobile/đối tác thì ánh xạ theo resource ở gateway hoặc BFF.
 :::
 
+Muốn thấy routing theo prefix chạy thật, bài [Reverse proxy với Nginx](/posts/reverse-proxy-nginx-routing) dựng đúng bài tập này bằng Docker Compose: Nginx nhận `/user-service/v1/users/34` và `/order-service/v1/orders/145`, bỏ phần tên service rồi chuyển `/v1/...` cho service bên trong. Bài đó cũng giải thích chỗ hay sai nhất (`proxy_pass` có hay không có phần URI) và các header `X-Forwarded-*` để service biết URL gốc mà client đã gọi.
+
 ## 4. Phân trang ở quy mô lớn
 
 ### 4.1. Hai kiểu tham số

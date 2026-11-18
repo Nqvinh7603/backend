@@ -117,6 +117,8 @@ Note: when Hibernate 6 generates the schema, enum columns usually come with a CH
 - `ORDINAL` is almost never the right choice; saving a few bytes isn't worth the risk of corrupted data.
 :::
 
+The database should also guard the set of valid values itself instead of relying only on the Java enum. The address component schema in [Architecture docs part 2: ADRs and an address component example](/en/posts/adr-va-quality-requirement) is an example: `capture_method`, `verify_status` and `channel` are `text` columns storing the constant names, and the first two have a `CHECK (... IN (...))`, so an unknown value is rejected at insert time, even from an SQL script that never goes through the Java code. Adding an enum value then means a migration that updates the CHECK.
+
 ### 3.2. Enums in APIs and how they evolve
 
 Renaming or removing a constant from an enum exposed in a REST API is an obvious breaking change. What fewer people think about: **adding** a constant can also break clients.
