@@ -1,17 +1,21 @@
 ---
-title: "A hotel booking pet project: from vague requirements to a Spring Boot plan"
-description: "Requirements analysis, entities, ERD, API list and a Spring Boot implementation plan for a hotel booking system, seen through a senior engineer's eyes."
+title: "Requirements analysis and data design through a hotel booking example"
+description: "Using the instructor's hotel booking example to turn a vague brief into a verifiable spec (open questions, scope, BDD, measurable NFRs), then designing the entities, reviewing the design, the ERD and the DDL, seen through a senior engineer's eyes, then applying the method to the E-Learning pet project."
 date: 2026-11-17
 area: system-design
 level: mid
 kind: practice
 series: backend-fundamentals
-tags: [requirements-analysis, erd, overbooking, idempotency-key, conditional-update, testcontainers]
+tags: [requirements-analysis, bdd, non-functional-requirements, erd, schema-design]
 ---
 
-Once you've learned Java, databases, REST APIs and ORM, the next step is to put them together into a product. The course's practice sessions pick a familiar problem: a **hotel booking system** (a tiny Booking.com or Agoda). The brief is only a few lines: "users search for hotels by location, number of guests and dates; view a hotel's details and its room types; then make a booking."
+> **Backend practice** series: **1. Requirements and data design** · [2. APIs and overbooking](/en/posts/pet-project-api-va-trien-khai) · [3. Interview review](/en/posts/pet-project-thuc-hanh-phan-2) · [4. Recursion and sorting](/en/posts/bai-tap-de-quy-va-sap-xep) · [5. SQL exercises](/en/posts/bai-tap-sql-join-group-by) · [6. SQL on the E-Learning database](/en/posts/bai-tap-sql-e-learning)
 
-It sounds simple, but this is exactly the kind of vague requirement juniors start coding against right away, while seniors stop and ask questions. This post follows the proper sequence: **requirements analysis → design (entities, ERD, APIs) → Spring Boot implementation plan → testing strategy**. The Java/SQL exercise walkthroughs and interview review from the same sessions are in [part 2](/en/posts/pet-project-thuc-hanh-phan-2).
+Once you've learned Java, databases, REST APIs and ORM, the next step is to put them together into a product. In the requirements-and-design session, the instructor uses a familiar problem as a **worked example**: a **hotel booking system** (a tiny Booking.com or Agoda). The brief is only a few lines: "users search for hotels by location, number of guests and dates; view a hotel's details and its room types; then make a booking."
+
+> **Note:** the hotel system is **not** the course's pet project. The pet project learners build themselves is the **online-course (E-Learning) platform**: the "Hello course online project" homework, the schema in practice session 2 and the endpoints all revolve around it. The hotel example teaches the *method*; section 3 below applies that method to E-Learning.
+
+It sounds simple, but this is exactly the kind of vague requirement juniors start coding against right away, while seniors stop and ask questions. This post follows the proper sequence: **requirements analysis → design (entities, ERD, APIs) → Spring Boot implementation plan → testing strategy**, spread over two posts. This is the first part: turning the brief into a verifiable spec and designing the data. The API list, the overbooking problem, the implementation plan and the testing strategy are in [part 2](/en/posts/pet-project-api-va-trien-khai); the exercise walkthroughs and interview review from the practice sessions are in [part 3](/en/posts/pet-project-thuc-hanh-phan-2), [part 4](/en/posts/bai-tap-de-quy-va-sap-xep) and [part 5](/en/posts/bai-tap-sql-join-group-by).
 
 ## 1. Requirements analysis: turning vague words into a spec
 
@@ -366,411 +370,55 @@ CREATE TABLE booking (
 The `chk_no_overbooking` constraint is the **last safety net** (MySQL only enforces `CHECK` from 8.0.16): even if the code has a bug, the database refuses negative or over-capacity values. Indexes, locking and normalisation are covered in the [Database](/en/posts/database) post.
 :::
 
-## 3. API list
+## 3. Applying the method to the E-Learning pet project
 
-Shared conventions (details in [Web and REST APIs](/en/posts/web-va-rest-api)): `/api/v1` prefix, JSON, ISO `yyyy-MM-dd` dates, errors as **Problem Details (RFC 9457)**, paginated lists.
+The hotel system above is the instructor's **worked example**. The course's actual pet project is the online-course platform, and the method is exactly the same: list the open questions, fix the scope, write BDD scenarios, set measurable NFRs, and only then design. The schema the course hands out (learners, teachers and admins in separate tables; course → chapter → lesson; enrolments with a rating/review; per-lesson START/PROCESSING/DONE progress) is analysed and queried in [SQL exercises on the E-Learning database](/en/posts/bai-tap-sql-e-learning); the endpoint list is in [Designing REST APIs — Exercise 2](/en/posts/thiet-ke-rest-api-spring-boot); the step-by-step ERD is in [Databases: ERDs, foreign keys, JOINs and GROUP BY](/en/posts/database-erd-join-group-by).
 
-| # | Method | Path | Purpose | Success | Main errors |
-| --- | --- | --- | --- | --- | --- |
-| 1 | GET | `/api/v1/hotels?city=&sleeps=&checkin=&checkout=&rooms=&page=&size=&sort=` | Search hotels with availability | 200 | 400 |
-| 2 | GET | `/api/v1/hotels/{hotelId}` | Hotel details + room types | 200 | 404 |
-| 3 | GET | `/api/v1/hotels/{hotelId}/room-types?checkin=&checkout=` | Available room types + nightly prices | 200 | 400, 404 |
-| 4 | POST | `/api/v1/bookings` (header `Idempotency-Key`) | Create a booking | 201 | 400, 409, 422 |
-| 5 | GET | `/api/v1/bookings/{bookingId}` | View my booking | 200 | 403, 404 |
-| 6 | GET | `/api/v1/users/me/bookings` | Booking history | 200 | 401 |
-| 7 | POST | `/api/v1/bookings/{bookingId}/confirm` | Confirm (after payment) | 200 | 409 |
-| 8 | GET | `/api/v1/hotels/{hotelId}/reviews` | List reviews | 200 | 404 |
-| 9 | POST | `/api/v1/bookings/{bookingId}/review` | Review a stay | 201 | 409 |
+**Open questions I'd ask before designing:**
 
-:::tradeoff[Search with GET and query parameters or POST /search]{level=junior}
-Why is search a `GET` with query parameters rather than `POST /hotels/search`? Because it's a **read-only, safe, idempotent** operation. With `GET` it can be cached (CDN, browser) and the link can be bookmarked and shared. The parameters build up step by step: `?city=hanoi`, then `&sleeps=2`, then `&checkin=...&checkout=...`. They're all filters, so they belong in the query string, whereas `hotelId` identifies a resource and goes in the path.
-:::
-
-A sample booking request and response:
-
-```http
-POST /api/v1/bookings
-Content-Type: application/json
-Authorization: Bearer <token>
-Idempotency-Key: 6f1c2e0a-9b7d-4c1e-8f3a-2d5b7c9e1a40
-
-{
-  "hotelId": 42,
-  "roomTypeId": 7,
-  "checkin": "2026-12-01",
-  "checkout": "2026-12-03",
-  "quantity": 2,
-  "couponCodes": ["WINTER10"],
-  "paymentMethod": "PAY_AT_HOTEL",
-  "contact": { "name": "Nguyen Van A", "phone": "+84901234567", "email": "a@example.com" }
-}
-```
-
-```http
-HTTP/1.1 201 Created
-Location: /api/v1/bookings/1001
-
-{
-  "id": 1001,
-  "status": "PENDING",
-  "nights": 2,
-  "quantity": 2,
-  "originalPrice": 4000000.00,
-  "fee": 200000.00,
-  "discountTotal": 400000.00,
-  "finalPrice": 3800000.00,
-  "expiresAt": "2026-11-17T10:15:00Z"
-}
-```
-
-```http
-HTTP/1.1 409 Conflict
-Content-Type: application/problem+json
-
-{
-  "type": "https://api.example.com/problems/room-unavailable",
-  "title": "Room unavailable",
-  "status": 409,
-  "detail": "Room type 7 has fewer than 2 rooms left on 2026-12-02"
-}
-```
-
-## 4. The hardest part: preventing overbooking
-
-:::pitfall[Check-then-act on inventory causes overbooking]{level=mid}
-The naive approach: read the number of free rooms, and if there are enough, write the booking and decrement.
-
-```java
-// WRONG under concurrency: check-then-act
-int available = inventoryRepo.available(roomTypeId, date);
-if (available >= qty) {
-    inventoryRepo.setBooked(roomTypeId, date, booked + qty);   // two threads both pass the if
-}
-```
-
-Two requests read at the same time, both see "1 room left", both write: overbooked.
-:::
-
-:::tradeoff[Preventing overbooking: conditional update, pessimistic lock, optimistic lock or Redis]{level=senior}
-Ways to prevent overbooking when many requests book the same room type at once:
-
-| Approach | Idea | Pros | Cons |
-| --- | --- | --- | --- |
-| **Conditional (atomic) update** | `UPDATE ... SET booked = booked + q WHERE ... AND total - booked >= q`, then check the affected row count | One SQL statement, no read first, very fast | The condition lives in SQL |
-| Pessimistic locking | `SELECT ... FOR UPDATE`, then update | Easy to follow; complex checks can stay in Java | Holds locks longer; deadlock risk if lock order differs |
-| Optimistic locking | A `version` column, update `WHERE version = ?`, retry on failure | No locks held | High contention (hot rooms, holidays) means endless retries |
-| Holds in Redis | Place a TTL "hold" first, write to the DB later | Handles huge load | Another system, and two sources of truth to keep in sync |
-
-For a pet project, and for plenty of real systems, the **conditional update** is the best choice. In InnoDB, an `UPDATE` reads the latest committed version of each row and holds a write lock on it until the transaction ends, so the second request waits, then re-evaluates the condition against the new data and updates nothing.
-:::
-
-```sql
-UPDATE room_inventory
-SET    booked_rooms = booked_rooms + :qty
-WHERE  room_type_id = :roomTypeId
-  AND  stay_date >= :checkin AND stay_date < :checkout
-  AND  total_rooms - booked_rooms >= :qty;
--- Success if and only if the affected row count == number of nights
-```
-
-```mermaid
-sequenceDiagram
-  participant C as Client
-  participant API as BookingController
-  participant S as BookingService
-  participant DB as MySQL
-  C->>API: POST /bookings (Idempotency-Key)
-  API->>S: create(command)
-  S->>DB: SELECT booking WHERE user_id AND idempotency_key
-  alt already exists
-    S-->>API: return the existing booking
-  else new
-    S->>DB: BEGIN
-    S->>DB: UPDATE room_inventory ... AND total - booked >= qty
-    alt rows != nights
-      S->>DB: ROLLBACK
-      S-->>API: RoomUnavailableException (409)
-    else enough rooms
-      S->>DB: SELECT nightly prices, compute total, claim coupon (UPDATE coupon SET remaining = remaining - 1 WHERE remaining > 0)
-      S->>DB: INSERT booking (PENDING, expires_at = now + 15 min)
-      S->>DB: COMMIT
-      S-->>API: Booking
-    end
-  end
-  API-->>C: 201 Created
-```
-
-`PENDING` bookings that expire without confirmation must release their rooms. That's a job for a scheduled task (see [Cron jobs](/en/posts/cron-job)): every minute, pick `PENDING` bookings with `expires_at < now()`, move them to `EXPIRED` and give the `booked_rooms` back. Use a conditional update on the status too (`WHERE status = 'PENDING'`) so it can't run twice when there are several instances.
-
-## 5. Spring Boot implementation plan
-
-### 5.1 Package layout: by feature, layered inside
-
-```text
-com.example.booking
-├── hotel
-│   ├── api          HotelController, HotelSearchRequest, HotelSummaryResponse
-│   ├── application  HotelQueryService
-│   ├── domain       Hotel, Location, RoomType
-│   └── infra        HotelRepository, HotelSearchRepository (native query)
-├── inventory
-│   ├── domain       RoomInventory, RoomInventoryId
-│   └── infra        RoomInventoryRepository
-├── booking
-│   ├── api          BookingController, CreateBookingRequest, BookingResponse
-│   ├── application  BookingService, PricingService, BookingExpiryJob
-│   ├── domain       Booking, BookingStatus, money rules
-│   └── infra        BookingRepository
-├── coupon ...
-├── review ...
-└── common           GlobalExceptionHandler, ProblemDetail mapping, auditing config
-```
-
-Packaging by feature means a booking change only touches the `booking` folder. Inside each feature the layers remain:
-
-```mermaid
-flowchart TB
-  C[Controller<br/>HTTP, DTO validation, status codes] --> S[Service<br/>use cases, transactions, business rules]
-  S --> R[Repository<br/>Spring Data JPA, native queries]
-  R --> DB[(MySQL)]
-```
-
-The dependency rule: controller → service → repository, **never backwards and never skipping a layer**, and JPA entities never leave the service layer (controllers accept and return DTOs). You can lock this in with an **ArchUnit** test instead of relying on code review:
-
-```java
-@AnalyzeClasses(packages = "com.example.booking")
-class ArchitectureTest {
-    @ArchTest
-    static final ArchRule layers = layeredArchitecture().consideringAllDependencies()
-            .layer("Api").definedBy("..api..")
-            .layer("Application").definedBy("..application..")
-            .layer("Infra").definedBy("..infra..")
-            .whereLayer("Api").mayNotBeAccessedByAnyLayer()
-            .whereLayer("Application").mayOnlyBeAccessedByLayers("Api")
-            .whereLayer("Infra").mayOnlyBeAccessedByLayers("Application");
-}
-```
-
-### 5.2 Controller and DTOs
-
-```java
-public record CreateBookingRequest(
-        @NotNull Long hotelId,
-        @NotNull Long roomTypeId,
-        @NotNull @FutureOrPresent LocalDate checkin,
-        @NotNull LocalDate checkout,
-        @Min(1) @Max(10) int quantity,
-        List<@NotBlank String> couponCodes,
-        @NotNull PaymentMethod paymentMethod,
-        @NotNull @Valid Contact contact) {
-
-    public record Contact(@NotBlank String name,
-                          @NotBlank @Pattern(regexp = "^\\+?[0-9]{8,15}$") String phone,
-                          @NotBlank @Email String email) {}
-
-    @AssertTrue(message = "checkout must be after checkin and stay at most 30 nights")
-    boolean isValidStay() {
-        if (checkin == null || checkout == null) return true;   // let @NotNull report it
-        long nights = ChronoUnit.DAYS.between(checkin, checkout);
-        return nights >= 1 && nights <= 30;
-    }
-}
-
-@RestController
-@RequestMapping("/api/v1/bookings")
-@RequiredArgsConstructor
-class BookingController {
-    private final BookingService bookingService;
-
-    @PostMapping
-    ResponseEntity<BookingResponse> create(@RequestHeader("Idempotency-Key") @Size(max = 64) String idemKey,
-                                           @AuthenticationPrincipal AppUser user,
-                                           @Valid @RequestBody CreateBookingRequest req) {
-        BookingResponse body = bookingService.create(user.id(), idemKey, req);
-        return ResponseEntity.created(URI.create("/api/v1/bookings/" + body.id())).body(body);
-    }
-}
-```
-
-### 5.3 Service: transactions and business rules
-
-```java
-@Service
-@RequiredArgsConstructor
-public class BookingService {
-    private final BookingRepository bookings;
-    private final RoomInventoryRepository inventory;
-    private final PricingService pricing;
-    private final CouponService coupons;
-    private final Clock clock;   // inject a Clock so time is testable
-
-    @Transactional
-    public BookingResponse create(long userId, String idemKey, CreateBookingRequest req) {
-        Optional<Booking> existing = bookings.findByUserIdAndIdempotencyKey(userId, idemKey);
-        if (existing.isPresent()) {
-            return BookingResponse.from(existing.get());
-        }
-
-        int nights = (int) ChronoUnit.DAYS.between(req.checkin(), req.checkout());
-        int updated = inventory.reserve(req.roomTypeId(), req.checkin(), req.checkout(), req.quantity());
-        if (updated != nights) {
-            // a RuntimeException -> @Transactional rolls everything back, including nights already decremented
-            throw new RoomUnavailableException(req.roomTypeId(), req.checkin(), req.checkout());
-        }
-
-        List<BigDecimal> nightly = inventory.pricesFor(req.roomTypeId(), req.checkin(), req.checkout());
-        PriceBreakdown price = pricing.calculate(nightly, req.quantity(), coupons.claim(req.couponCodes()));
-
-        Booking booking = Booking.pending(userId, req, nights, price, idemKey,
-                Instant.now(clock).plus(Duration.ofMinutes(15)));
-        return BookingResponse.from(bookings.save(booking));
-    }
-}
-```
-
-```java
-public interface RoomInventoryRepository extends JpaRepository<RoomInventory, RoomInventoryId> {
-
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("""
-           update RoomInventory i
-              set i.bookedRooms = i.bookedRooms + :qty
-            where i.id.roomTypeId = :roomTypeId
-              and i.id.stayDate >= :checkin and i.id.stayDate < :checkout
-              and i.totalRooms - i.bookedRooms >= :qty
-           """)
-    int reserve(long roomTypeId, LocalDate checkin, LocalDate checkout, int qty);
-}
-```
-
-Things to watch:
-
-:::pitfall[@Transactional doesn't roll back on checked exceptions]{level=mid}
-Business exceptions are `RuntimeException`s, so `@Transactional` rolls back by default. With a checked exception, Spring does **not** roll back unless you set `rollbackFor`, which is a classic bug (see [Exceptions in Java](/en/posts/exception-trong-java)).
-:::
-
-:::pitfall[Two concurrent requests with the same Idempotency-Key both miss the existing booking]{level=senior}
-Two concurrent requests with the same `Idempotency-Key` might both miss the existing booking. The `(user_id, idempotency_key)` unique constraint makes the second one fail with `DataIntegrityViolationException`; catch it and return the booking that already exists.
-:::
-
-- `@Transactional` only works through the proxy: calling a `@Transactional` method from inside the same class (`this.create(...)`) bypasses the transaction.
-
-:::pitfall[Compare BigDecimal with compareTo, not equals]{level=junior}
-Money is `BigDecimal` with an explicit `RoundingMode`, compared with `compareTo`, not `equals` (`2.0` and `2.00` are not `equals`).
-:::
-
-### 5.4 The search query and the N+1 problem
-
-```sql
-SELECT h.id, h.name, h.rating, l.city, MIN(avail.min_price) AS from_price
-FROM hotel h
-JOIN location  l  ON l.hotel_id = h.id
-JOIN room_type rt ON rt.hotel_id = h.id AND rt.sleeps >= :sleeps
-JOIN (
-    SELECT room_type_id, MIN(price) AS min_price
-    FROM   room_inventory
-    WHERE  stay_date >= :checkin AND stay_date < :checkout
-    GROUP  BY room_type_id
-    HAVING COUNT(*) = :nights                       -- data exists for every night
-       AND MIN(total_rooms - booked_rooms) >= :rooms -- even the fullest night has enough rooms
-) avail ON avail.room_type_id = rt.id
-WHERE l.city = :city AND h.status = 'ACTIVE'
-GROUP BY h.id, h.name, h.rating, l.city
-ORDER BY from_price
-LIMIT :size OFFSET :offset;
-```
-
-:::pitfall[Walking a lazy @OneToMany across a list causes N+1 queries]{level=mid}
-On the hotel details API, if `Hotel` maps a lazy `@OneToMany List<RoomType>` and you loop over a list of hotels, Hibernate fires 1 + N queries. Use `@EntityGraph(attributePaths = {"location", "roomTypes"})` or a `join fetch` for the details page, and a **DTO projection** (like the native query above) for list pages. More in [ORM and JPA](/en/posts/orm-va-jpa).
-:::
-
-### 5.5 Milestones
-
-| Milestone | Scope | Definition of done |
+| Topic | Question | Assumption for the pet project |
 | --- | --- | --- |
-| M0 | Project skeleton: Spring Boot 3, Java 21, Flyway, MySQL via Docker Compose, CI running tests | `./mvnw verify` green in CI |
-| M1 | Entities + migrations + seed data (1,000 fake hotels) | `@DataJpaTest` with Testcontainers passes |
-| M2 | Hotel details API + shared error handling | BDD Story 2 passes |
-| M3 | Search API + indexes + pagination | BDD Story 1 passes, `EXPLAIN` shows no full scan |
-| M4 | Booking API + overbooking protection + idempotency | BDD Story 3 passes, including the concurrency test |
-| M5 | Coupons, reviews, booking expiry job | Matching tests pass |
-| M6 | Security (JWT), observability (Actuator, Micrometer), load test | Meets the NFRs in section 1.5 |
+| Teachers | Can a course have several instructors? (the conceptual diagram says N–M, the physical schema says 1–N) | 1–N: one teacher per course |
+| Accounts | Can one person both learn and teach? | No; keep the three tables from the course's schema and log it as design debt |
+| "Lesson completed" | How much of a video counts as DONE? Is opening a PDF enough? | The learner clicks "Complete"; videos need at least 90% watched |
+| Enrolment status | When does it go START → PROCESSING → DONE? | First lesson opened → PROCESSING; every ACTIVE lesson DONE → DONE |
+| Ratings | Can you rate before finishing? Can you change it? | Only enrolled learners can rate; one 1–5 rating per enrolment, editable |
+| Content changes | How does the % change when a teacher adds or hides lessons? | Computed over ACTIVE lessons; a DONE course is not pulled back |
+| Locked accounts | Can an INACTIVE learner still see their courses? | They can't log in; their learning data is kept |
 
-## 6. Testing strategy
+**BDD for the main flow:**
 
-```mermaid
-flowchart TB
-  E2E[E2E / load tests<br/>few, run before release] --> INT
-  INT[Integration tests<br/>Testcontainers MySQL, @SpringBootTest] --> SLICE
-  SLICE[Slice tests<br/>@WebMvcTest, @DataJpaTest] --> UNIT
-  UNIT[Unit tests<br/>PricingService, domain rules: the most numerous and fastest]
+```gherkin
+Scenario: A learner enrols in a course
+  Given learner "an" is ACTIVE and course "Java Core" is ACTIVE
+  When "an" calls POST /api/v1/courses/12/enrollments
+  Then the response is 201 and the enrolment has status START
+
+Scenario: Enrolling twice
+  Given "an" is already enrolled in course 12
+  When "an" calls POST /api/v1/courses/12/enrollments again
+  Then the response is 409 and no second enrolment exists
+
+Scenario: Finishing the last lesson completes the course
+  Given course 12 has 3 ACTIVE lessons and "an" has 2 of them DONE
+  When "an" calls PUT /api/v1/me/courses/12/lessons/7/progress with {"status": "DONE"}
+  Then lesson 7's progress is DONE and the enrolment in course 12 becomes DONE
+
+Scenario: A lesson from another course can't be marked
+  Given lesson 99 belongs to course 15, which "an" is not enrolled in
+  When "an" calls PUT /api/v1/me/courses/12/lessons/99/progress
+  Then the response is 404 and no progress record is created
 ```
 
-| Type | What it tests | Examples |
-| --- | --- | --- |
-| Unit | Pure logic, no Spring | Pricing: nights with different prices, % coupon, fixed coupon, discount never exceeds the total |
-| `@WebMvcTest` | HTTP mapping, validation, error codes | checkout before checkin → 400 with field errors; missing `Idempotency-Key` → 400 |
-| `@DataJpaTest` + Testcontainers | Real queries on real MySQL | `reserve` returns the right row count; search excludes a hotel sold out for one night |
-| Integration | The whole flow | Booking → inventory drops; resending the same key → same booking |
-| Concurrency | No overbooking | 20 threads racing for 1 room → exactly 1 succeeds |
+**Measurable NFRs:** the "my courses" page at p95 < 300 ms for a learner with 50 enrolments; progress updates at p95 < 150 ms; resending the same progress request never creates a duplicate record (idempotent).
 
-:::tradeoff[Testing with H2 or real MySQL via Testcontainers]{level=mid}
-Use real MySQL through Testcontainers instead of H2. H2 differs from MySQL in syntax, `CHECK` enforcement and locking behaviour, so a test that passes on H2 proves nothing about production.
+:::pitfall[An enrolment's DONE status must be derived consistently from per-lesson progress]{level=mid}
+In the E-Learning pet project, `user_course.status` (START/PROCESSING/DONE) and `user_course_lesson.status` are two sources for the same fact. If the service updates a lesson's progress but forgets the enrolment (or does it in a separate transaction), you get a DONE course with unfinished lessons, or the other way round. Update both in **one transaction**, write the transition rules down (including what happens when a teacher adds a lesson to a course someone has finished), and run a periodic reconciliation query to catch drift.
 :::
-
-```java
-@SpringBootTest
-@Testcontainers
-class BookingConcurrencyIT {
-
-    @Container @ServiceConnection
-    static MySQLContainer<?> mysql = new MySQLContainer<>("mysql:8.4");
-
-    @Autowired BookingService bookingService;
-    @Autowired TestData testData;
-
-    @Test
-    void onlyOneBookingWinsTheLastRoom() throws Exception {
-        long roomTypeId = testData.roomTypeWithRooms(1, LocalDate.of(2026, 12, 1), 2);
-        int threads = 20;
-        ExecutorService pool = Executors.newFixedThreadPool(threads);
-        CountDownLatch start = new CountDownLatch(1);
-        List<Future<Boolean>> results = new ArrayList<>();
-
-        for (int i = 0; i < threads; i++) {
-            long userId = testData.newUser();
-            results.add(pool.submit(() -> {
-                start.await();
-                try {
-                    bookingService.create(userId, UUID.randomUUID().toString(),
-                            testData.request(roomTypeId, 1));
-                    return true;
-                } catch (RoomUnavailableException e) {
-                    return false;
-                }
-            }));
-        }
-        start.countDown();
-
-        long success = 0;
-        for (Future<Boolean> f : results) if (f.get()) success++;
-        pool.shutdown();
-
-        assertThat(success).isEqualTo(1);
-        assertThat(testData.bookedRooms(roomTypeId)).allMatch(b -> b == 1);
-    }
-}
-```
 
 ## Exercises
 
-### Exercise 1: From requirements to three APIs (the main practice task)
-
-**Task (paraphrased):** For the booking system above, identify the entities and relationships, draw the ERD, and design three APIs: search hotels by location, guests and dates; get a hotel's details with its room types; and create a booking.
-
-**Solution:** sections 1–5 of this post. Entities are in 2.1, the ERD in 2.3, and the APIs in section 3 (search is `GET /api/v1/hotels` with query parameters, details is `GET /api/v1/hotels/{id}`, booking is `POST /api/v1/bookings`). What this adds on top of a minimal answer: a per-night inventory table, booking statuses, an idempotency key, and a conditional update to prevent overbooking.
-
-### Exercise 2: Database design for a messaging app
+### Exercise 1: Database design for a messaging app
 
 **Task (paraphrased):** Design the database for a chat app where users can message each other one-to-one or create group chat rooms.
 
@@ -872,39 +520,9 @@ The reasoning behind each decision:
 - Soft delete (`deleted_at`) lets you show "message was unsent" and supports moderation.
 - At large scale (billions of messages), the `message` table is usually partitioned or sharded by `conversation_id`, or moved to a wide-column store such as Cassandra, because access is always per conversation and by time.
 
-### Exercise 3 (my own): Extending the requirements with cancellations
-
-**Task:** Product wants "free cancellation if it's more than 24 hours before check-in". Write the BDD scenarios and point out what has to change.
-
-**Solution:**
-
-```gherkin
-Scenario: Free cancellation
-  Given a CONFIRMED booking with check-in in 3 days
-  When the owner calls POST /api/v1/bookings/1001/cancel
-  Then the status becomes CANCELLED, each night's rooms are released and the coupon use is restored
-
-Scenario: Past the free-cancellation window
-  Given check-in is in 10 hours
-  When the owner cancels
-  Then the response is 422 "cancellation window closed"
-
-Scenario: Cancelling twice
-  Given the booking is already CANCELLED
-  When the owner cancels again
-  Then the response is 200 with the same status (idempotent), and rooms are not released a second time
-```
-
-What changes: add the `CONFIRMED → CANCELLED` (and `PENDING → CANCELLED`) transitions; the room-release update is conditional on `WHERE status IN ('PENDING','CONFIRMED')` so it only happens once; and "24 hours before check-in" must be computed in the **hotel's time zone**, which means adding a `time_zone` column to hotel. A seemingly tiny requirement drags in a schema change, which is exactly the kind of thing you want to discover at the spec stage rather than while coding.
-
 ## Interview questions
 
 ### Junior
-
-:::interview[Why is the search API a GET with query parameters rather than a POST?]{level=junior}
-
-Search only reads data and doesn't change state, so it's safe and idempotent, which is exactly what GET means. GET responses can be cached, and the link can be bookmarked and shared. Filters go in the query string; resource identifiers (like hotelId) go in the path. POST only makes sense when the filter is too complex or too long for a URL.
-:::
 
 :::interview[Why should a booking store its price instead of joining to the room type's current price?]{level=junior}
 
@@ -916,48 +534,33 @@ Because prices change over time. A booking is a settled transaction: the guest p
 With a junction table `booking_coupon(booking_id, coupon_id)` whose composite primary key is made of two foreign keys. The junction table can also hold data about the relationship itself, such as the discount applied to that booking.
 :::
 
+:::interview[Why do money columns use DECIMAL instead of FLOAT/DOUBLE?]{level=junior}
+FLOAT/DOUBLE are binary floating-point numbers that can't represent many decimal fractions exactly (`0.1 + 0.2` isn't `0.3`). Errors accumulate across calculations and break reconciliation. `DECIMAL(p, s)` stores exact decimals with a fixed number of digits. In Java, use `BigDecimal` with an explicit `RoundingMode`, or store integers in the smallest unit (cents, dong).
+:::
+
 ### Mid
 
-:::interview[What is each layer (controller, service, repository) responsible for? Why not return entities from controllers?]{level=mid}
-
-The controller handles HTTP: it accepts and validates DTOs, calls the service, and maps results and errors to status codes. The service holds use cases, business rules and transaction boundaries. The repository handles data access. Returning entities turns your database structure into your API contract (rename a column and clients break), and it invites lazy-loading errors outside the transaction, JSON cycles on bidirectional relationships and leaked sensitive fields. DTOs decouple the API contract from the data model.
+:::interview[Why store inventory per room type per night instead of an available_rooms column?]{level=mid}
+Availability differs from one night to the next. A single number can't answer "is a room free from date A to date B?", and a booking this month would eat into another month's rooms. A `room_inventory(room_type_id, stay_date)` table lets you check and decrement each night with one conditional update, add `CHECK (booked_rooms <= total_rooms)` as a safety net, and keep the nightly price there too. The costs: you have to pre-generate rows for future dates (a job that creates inventory a few months ahead), and the table is bigger: 10,000 hotels × a few room types × 365 nights is in the tens of millions of rows, which a composite primary key handles fine.
 :::
 
-:::interview[What is an idempotency key and how would you implement it for the booking API?]{level=mid}
-
-The client generates a unique key (a UUID) for each booking intent and sends it in a header. The server stores the key with the booking under a unique constraint on (user_id, key). If the same key arrives again, the server returns the original result instead of creating a new booking, so clients can safely retry after a timeout. You also have to handle two requests with the same key arriving concurrently: the unique constraint rejects the second one, so you catch that error and return the existing booking.
+:::interview["The system must be fast": how do you turn a non-functional requirement like that into something verifiable?]{level=mid}
+Attach a number, a load condition and a way to measure it, for example "search API p95 < 300 ms at 50 req/s with 10,000 hotels, measured with k6 on seeded data". Use percentiles rather than averages, because averages hide the slow tail that real users hit. Do the same for availability (99.9% per month), correctness (no overbooking, checked by a concurrency test and a constraint), security and operations. An NFR with no way to measure it can't be reviewed or signed off.
 :::
 
-:::interview[Why test against real MySQL (Testcontainers) instead of H2?]{level=mid}
-
-H2 differs from MySQL in syntax, date functions, CHECK enforcement, collations and locking/isolation behaviour. The most critical parts of this system (the conditional update, unique constraints, the search query) are exactly where H2 can give different results. Testcontainers runs the same MySQL version as production, so the tests mean something.
-:::
-
-:::interview[Why might a @Transactional method fail to roll back on an exception?]{level=mid}
-
-Common causes: the exception is checked (by default Spring only rolls back on RuntimeException and Error, so you need `rollbackFor`); the exception is caught and swallowed inside the method; the method is called internally via `this` and bypasses the proxy; the method isn't public (with proxy-based transactions in older Spring versions); or the table engine doesn't support transactions.
+:::interview[What would you ask before designing the E-Learning pet project?]{level=mid}
+The things that change the schema or the flows: one teacher per course or several; whether one person can both learn and teach; what "lesson completed" means for a video or a PDF; when an enrolment moves START → PROCESSING → DONE; who can rate and whether ratings can be edited; how the progress percentage changes when lessons are added or hidden. Where nobody can answer, pick an assumption, write it down, and turn it into a BDD scenario so that a later change breaks a test straight away.
 :::
 
 ### Senior
-
-:::interview[Two people book the last room at the same time. How do you prevent overbooking?]{level=senior}
-
-Store inventory per room type per night. Inside a transaction, run one conditional UPDATE, `booked = booked + q WHERE ... AND total - booked >= q`, over the date range, then check that the affected row count equals the number of nights; if not, roll back and return 409. InnoDB locks each row on update and re-evaluates the condition against the latest version, so the second request fails. Add a CHECK constraint `booked <= total` as a safety net. Alternatives: SELECT FOR UPDATE, optimistic locking with a version column (poor under high contention), or Redis holds at very large scale. And you need a concurrency test that proves it.
-:::
 
 :::interview[How do you turn a vague requirement like "users can book a room" into a spec?]{level=senior}
 
 Identify the actors and their goals; list the open questions (payment, how long rooms are held, cancellation, multiple rooms, time zones, concurrent bookings); state what's in and out of scope; write Given/When/Then acceptance criteria covering the happy path, edge cases and errors; and set measurable NFRs (p95 latency, load, zero overbooking, availability). Anything that can't be answered right away becomes a documented assumption with an owner to confirm it. The result is something reviewable that maps directly to tests.
 :::
 
-:::interview[The service runs as 3 instances. How do you stop the expired-booking job from running twice?]{level=senior}
-
-Make the operation itself safe to run twice: a conditional status update, `WHERE status = 'PENDING' AND expires_at < now()`, and only release rooms for the rows whose status actually changed, in the same transaction. Add a second layer with a distributed lock such as ShedLock (a lock table in the database) so only one instance runs each cycle, or use `SELECT ... FOR UPDATE SKIP LOCKED` so instances split the work in batches.
-:::
-
-:::interview[Search traffic grows 100x. How do you scale it?]{level=senior}
-
-Measure first: p95, `EXPLAIN` plans, cache hit ratio. Then, in order of cost: the right indexes (city, sleeps, the inventory primary key); read replicas for search (a few seconds of lag is fine because search results are only indicative, and the booking step re-checks availability for real); caching results per parameter set with a short TTL; and finally moving search to a search engine (Elasticsearch/OpenSearch) kept in sync via events or CDC. Bookings still go to the primary database to keep them consistent.
+:::interview[Design the database for a chat app with both one-to-one and group chats. What changes at billions of messages?]{level=senior}
+Treat a one-to-one chat as a conversation with exactly two members, so three tables are enough: `conversation`, `conversation_member`, `message`. Prevent duplicate one-to-one chats with a unique `direct_key` ("smaller id:larger id"). Store read state as `last_read_message_id` on the member row instead of a per-message read table. Load messages with keyset pagination on an `(conversation_id, id)` index. At very large scale: partition or shard by `conversation_id`, since every access goes through one conversation; or move `message` to a wide-column store like Cassandra with `conversation_id` plus a time bucket as the partition key so partitions don't grow forever, and Snowflake-style message ids so messages still sort by time without a global auto-increment.
 :::
 
 ## Useful phrases for interviews
@@ -965,12 +568,11 @@ Measure first: p95, `EXPLAIN` plans, cache hit ratio. Then, in order of cost: th
 - "Before I write any code, I list the open questions and write down my assumptions."
 - "Let me put a number on that: by 'fast' we mean a p95 under 300 milliseconds at 50 requests per second."
 - "The key invariant here is that booked rooms never exceed total rooms for any night."
-- "Check-then-act is a race condition, so I'd use a conditional update and check the affected row count."
 - "The booking stores a price snapshot, because rates change over time but the agreed price shouldn't."
-- "I keep entities inside the service layer and only expose DTOs at the API boundary."
-- "I'd rather enforce the layering with an ArchUnit test than rely on reviewers to catch it."
-- "For this kind of test I use Testcontainers, because H2 behaves differently from MySQL under concurrency."
-- "That requirement looks small, but it actually forces a schema change, so it's better to catch it at the spec stage."
+- "I model a one-to-one chat as a conversation with exactly two members, so there's only one message table."
+- "Inventory lives per room type per night, because availability differs from one night to the next."
+- "Money goes into DECIMAL columns and BigDecimal in Java, never floating point."
+- "Anything we deliberately leave out goes on an explicit out-of-scope list, so nobody is surprised later."
 
 ---
 

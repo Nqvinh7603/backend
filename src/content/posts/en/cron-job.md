@@ -1,17 +1,19 @@
 ---
-title: "Cron jobs: cron expressions, Spring @Scheduled and running jobs safely in production"
-description: "How Unix, Spring and Quartz cron syntax differ, the traps in @Scheduled, running on many instances with ShedLock, deleting data in batches and backing up before you delete."
+title: "Cron jobs: cron expressions and @Scheduled in Spring Boot"
+description: "How Unix, Spring and Quartz cron syntax differ, fixedRate vs fixedDelay, and the traps in @Scheduled: one shared thread, swallowed exceptions, no catch-up, multiple instances with ShedLock, time zones and DST."
 date: 2026-11-17
 area: spring
 level: mid
 kind: concept
 series: backend-fundamentals
-tags: [cron-expression, scheduled, shedlock, quartz, batch-delete, idempotency]
+tags: [cron-expression, scheduled, shedlock, quartz, idempotency]
 ---
+
+> **Cron jobs** series: **1. Cron expressions and @Scheduled** · [2. Deleting old data safely](/en/posts/xoa-du-lieu-cu-an-toan)
 
 A lot of backend work isn't triggered by a user request; it has to **run on a schedule**: cleaning up old data, sending a summary email every morning, end-of-day payment reconciliation, refreshing caches. **Cron jobs** are how you schedule that kind of work.
 
-This post starts from a concrete problem, walks through cron expression syntax (and the very bug-prone differences between Unix, Spring and Quartz), then covers `@Scheduled` in Spring Boot and everything you need to worry about once a job runs for real in production: multiple instances, duplicate runs, deleting millions of rows, time zones.
+This is part 1 of the series: the problem, cron expression syntax (and the very bug-prone differences between Unix, Spring and Quartz), `@Scheduled` in Spring Boot, and what you have to worry about once a job runs for real in production: one shared thread, swallowed exceptions, no catch-up, multiple instances, idempotency, time zones. [Part 2](/en/posts/xoa-du-lieu-cu-an-toan) solves the cleanup problem end to end: deleting millions of rows in batches, backing up before deleting, partitioning, and the full exercise.
 
 ## 1. The problem
 
@@ -32,7 +34,7 @@ Why bother:
 
 - **Automates repetitive work**: backups, emails, data syncs, cleanup.
 - **Saves effort**: nobody has to remember to run it by hand.
-- **On time and consistent**: it runs on schedule, the same way every time (as long as you handle the failure modes in section 6).
+- **On time and consistent**: it runs on schedule, the same way every time (as long as you handle the failure modes in section 5).
 
 ## 3. Cron expressions
 
@@ -224,7 +226,7 @@ For repeating `@Scheduled` tasks, the default `ErrorHandler` **logs and swallows
 
 ### No catch-up
 
-If the app is being deployed, or is down, exactly at 00:00, that run is **lost**. For a job that runs every minute, who cares; for a job that **runs once a year** (like the exercise below), you're waiting another year. Designing jobs as "run often + a data-driven condition" makes them self-healing (see the exercise).
+If the app is being deployed, or is down, exactly at 00:00, that run is **lost**. For a job that runs every minute, who cares; for a job that **runs once a year** (like the exercise in [part 2](/en/posts/xoa-du-lieu-cu-an-toan#exercises)), you're waiting another year. Designing jobs as "run often + a data-driven condition" makes them self-healing (see [part 2](/en/posts/xoa-du-lieu-cu-an-toan)).
 
 ### Running on several instances
 
@@ -324,248 +326,6 @@ void purgeRunsAtMidnightOnJuneFirst() {
 }
 ```
 
-## 6. Deleting old data safely
-
-### Don't delete it all in one go
-
-```sql
--- Dangerous on a large table
-DELETE FROM orders WHERE status = 'INACTIVE' AND updated_at < now() - interval '6 months';
-```
-
-:::pitfall[One `DELETE` of millions of rows hurts the whole database]{level=mid}
-A single `DELETE` that removes millions of rows (e.g. purging old `INACTIVE` rows in one go) will:
-
-- Hold one **very long transaction**: locking those rows and blocking anything else that touches them.
-- Generate a huge amount of **WAL/binlog**, causing **replication lag** on replicas and possibly filling the disk.
-- In PostgreSQL, leave millions of dead tuples for `VACUUM`; in MySQL InnoDB, bloat the undo log.
-- Roll back everything if it fails halfway, wasting all that time.
-
-The fix: delete in small batches, each in its own short transaction.
-:::
-
-### Delete in batches, one transaction per batch
-
-```mermaid
-flowchart TD
-  S[Job starts, acquires the lock] --> Q[Fetch up to N matching ids]
-  Q --> E{Any rows left?}
-  E -- no --> D[Log, emit metrics, release the lock]
-  E -- yes --> A[Copy them to the archive table]
-  A --> X[Delete those N rows]
-  X --> C[Commit the batch transaction]
-  C --> P[Short pause to let the DB breathe]
-  P --> Q
-```
-
-PostgreSQL: archive and delete in **a single statement** (one transaction) with a data-modifying CTE:
-
-```sql
-WITH batch AS (
-    SELECT id
-    FROM products
-    WHERE status = 'INACTIVE' AND updated_at < :cutoff
-    ORDER BY id
-    LIMIT :batchSize
-    FOR UPDATE SKIP LOCKED
-),
-archived AS (
-    INSERT INTO products_archive              -- same columns as products + archived_at at the end
-    SELECT p.*, now()
-    FROM products p
-    JOIN batch b ON b.id = p.id
-    RETURNING id
-)
-DELETE FROM products p
-USING archived a
-WHERE p.id = a.id;
-```
-
-MySQL supports `DELETE ... ORDER BY id LIMIT 1000` directly on a single table, so you can do `INSERT INTO ... SELECT ... LIMIT` and then `DELETE` the same IDs in one transaction.
-
-Things to think about:
-
-- **An index** for the filter, e.g. `(status, updated_at)` or a partial index `WHERE status = 'INACTIVE'`. Without one, every batch is a full scan.
-- **Batch size**: 500-5000 rows depending on row width; measure each batch and keep it under a few seconds.
-- **Foreign keys**: delete children first (`order_items` before `orders`), or only delete a parent when all its children qualify too. Be careful with `ON DELETE CASCADE` on large tables: one parent row can drag tens of thousands of children into the same transaction.
-- **Off-peak hours** and a **total time budget**: stop after X minutes and continue next time. Because you delete by condition, resuming anywhere is correct.
-
-### Back up before you delete
-
-:::tradeoff[Backing up before a hard delete: archive table, object storage or DB backups]{level=mid}
-A hard delete **can't be undone**. Your options:
-
-| Approach | Pros | Cons |
-| --- | --- | --- |
-| Archive table in the same DB (archive and delete in one transaction) | Atomic with the delete, easy to restore with SQL | Still uses space in the primary DB |
-| Export to object storage (S3, GCS) as Parquet/CSV/JSON first, then delete | Cheap, off the primary DB | Not atomic: confirm the file is fully written and row counts match before deleting |
-| Rely on DB backups/PITR | No code | Restoring a handful of rows from a full backup is painful |
-:::
-
-Remember that archives are data too: they need a **retention period** and must follow personal-data regulations. Personal data a user asked you to erase may have to be truly deleted rather than archived.
-
-### The large-scale alternative: partitioning
-
-:::tradeoff[Cleaning up old data: DROP PARTITION or batched deletes]{level=senior}
-Batched deletes (one short transaction per batch) work on any table but still cost WAL, locks and dead tuples. If the table is partitioned by month (`PARTITION BY RANGE (created_at)`), cleaning up old data is just `DETACH`/`DROP PARTITION`: nearly instant, no dead tuples. Great for logs, events and history; less so for business data whose `INACTIVE` status isn't tied to when the row was created.
-:::
-
-### Make it observable
-
-- Log the start, the end, the number of rows archived/deleted and the duration.
-- Metrics: `job_last_success_timestamp`, `rows_deleted_total`, duration.
-- An alert for "the job hasn't succeeded in 25 hours" (a **dead man's switch**). A failing job at least leaves logs; a job that **never ran** leaves nothing at all.
-
-## Exercises
-
-### The task
-
-The task (paraphrased): finish the pet project, and write a job that runs at **00:00:00 on June 1 every year** to delete `INACTIVE` records from the system's tables.
-
-### Solution
-
-The Spring cron expression: `0 0 0 1 6 *` (sec min hour day month weekday), with `zone = "Asia/Ho_Chi_Minh"`. I checked it: the next runs are 2026-06-01, 2027-06-01, 2028-06-01...
-
-Configuration, so the schedule can change without a rebuild:
-
-```yaml
-jobs:
-  purge-inactive:
-    cron: "0 0 0 1 6 *"
-    zone: "Asia/Ho_Chi_Minh"
-    retention: P6M          # only delete rows that have been INACTIVE for over 6 months
-    batch-size: 1000
-    max-duration: PT2H
-```
-
-```java
-@ConfigurationProperties("jobs.purge-inactive")
-public record PurgeProperties(String cron, String zone, Period retention,
-                              int batchSize, Duration maxDuration) {}
-```
-
-Each table is described by a `PurgeTarget`; list order is deletion order (children before parents):
-
-```java
-public record PurgeTarget(String table, String archiveTable) {}
-
-@Configuration
-@EnableConfigurationProperties(PurgeProperties.class)
-class PurgeTargets {
-    @Bean
-    List<PurgeTarget> purgeTargets() {
-        return List.of(
-                new PurgeTarget("order_items", "order_items_archive"),
-                new PurgeTarget("orders", "orders_archive"),
-                new PurgeTarget("products", "products_archive"),
-                new PurgeTarget("categories", "categories_archive"));
-    }
-}
-```
-
-The service does the real work, one transaction per batch:
-
-```java
-@Service
-@Slf4j
-public class InactivePurgeService {
-
-    private final JdbcTemplate jdbc;
-    private final TransactionTemplate tx;
-    private final List<PurgeTarget> targets;
-    private final PurgeProperties props;
-    private final Clock clock;
-
-    public InactivePurgeService(JdbcTemplate jdbc, PlatformTransactionManager txManager,
-                                List<PurgeTarget> targets, PurgeProperties props, Clock clock) {
-        this.jdbc = jdbc;
-        this.tx = new TransactionTemplate(txManager);
-        this.targets = targets;
-        this.props = props;
-        this.clock = clock;
-    }
-
-    public void purgeAll() {
-        Instant deadline = clock.instant().plus(props.maxDuration());
-        OffsetDateTime cutoff = OffsetDateTime.now(clock).minus(props.retention());
-
-        for (PurgeTarget target : targets) {
-            long total = 0;
-            int deleted;
-            do {
-                if (clock.instant().isAfter(deadline)) {
-                    log.warn("Purge stopped at {} (time budget used up), {} rows so far", target.table(), total);
-                    return;                                   // next run continues, since we delete by condition
-                }
-                deleted = tx.execute(status -> purgeBatch(target, cutoff));
-                total += deleted;
-            } while (deleted == props.batchSize());
-            log.info("Purged {} rows from {}", total, target.table());
-        }
-    }
-
-    private int purgeBatch(PurgeTarget t, OffsetDateTime cutoff) {
-        // Table names come from internal config (never user input), so string formatting is fine here
-        String sql = """
-                WITH batch AS (
-                    SELECT id FROM %1$s
-                    WHERE status = 'INACTIVE' AND updated_at < ?
-                    ORDER BY id
-                    LIMIT ?
-                    FOR UPDATE SKIP LOCKED
-                ),
-                archived AS (
-                    INSERT INTO %2$s
-                    SELECT src.*, now() FROM %1$s src JOIN batch b ON b.id = src.id
-                    RETURNING id
-                )
-                DELETE FROM %1$s src USING archived a WHERE src.id = a.id
-                """.formatted(t.table(), t.archiveTable());
-        return jdbc.update(sql, cutoff, props.batchSize());
-    }
-}
-```
-
-The job only handles scheduling and the lock:
-
-```java
-@Component
-@Slf4j
-class InactivePurgeJob {
-    private final InactivePurgeService service;
-
-    InactivePurgeJob(InactivePurgeService service) {
-        this.service = service;
-    }
-
-    @Scheduled(cron = "${jobs.purge-inactive.cron}", zone = "${jobs.purge-inactive.zone}")
-    @SchedulerLock(name = "purge-inactive", lockAtMostFor = "PT3H", lockAtLeastFor = "PT1M")
-    void run() {
-        long start = System.nanoTime();
-        log.info("purge-inactive started");
-        try {
-            service.purgeAll();
-            log.info("purge-inactive finished in {} ms", (System.nanoTime() - start) / 1_000_000);
-        } catch (RuntimeException e) {
-            log.error("purge-inactive failed", e);   // + metric/alert
-            throw e;
-        }
-    }
-}
-```
-
-Why these choices:
-
-- **`lockAtMostFor` (3h) is longer than `max-duration` (2h)** so the lock can't expire while the job is still running.
-- **Delete by condition, in batches**: safe to rerun any number of times (idempotent), fine to stop halfway.
-- **Archive and delete in the same transaction**: no row is ever deleted without being backed up first.
-
-:::tradeoff[A once-a-year job or a nightly job with a data-driven condition]{level=mid}
-**A warning about "once a year"** (e.g. a job that purges `INACTIVE` rows at 00:00 on June 1): `@Scheduled` doesn't catch up on missed runs, so if the app is mid-deploy on the night of May 31, you wait another 12 months. I'd suggest running **nightly** (`0 0 2 * * *`) with the same "INACTIVE for over 6 months" condition: small deletes each time, steady load, and a missed night is caught up the next. If the business really needs June 1, that's a question to clarify with whoever wrote the requirement (why June 1? is there a regulation behind it?).
-:::
-
-Suggested test: Testcontainers PostgreSQL; insert `ACTIVE`, recent `INACTIVE` and old `INACTIVE` rows; inject a fixed `Clock`; run `purgeAll()` with `batchSize = 2`; assert only the old `INACTIVE` rows disappear from the main table and show up in the archive; run it again and assert nothing changes.
-
 ## Interview questions
 
 ### Junior
@@ -610,10 +370,6 @@ No. `@Scheduled` keeps no state; a missed fire time is simply gone. For catch-up
 Three times, once per instance. Use a distributed lock (ShedLock on a DB or Redis) so only one instance runs it; or a Quartz cluster, a Kubernetes CronJob with `concurrencyPolicy: Forbid`, or a dedicated worker. Even with a lock, the job must be idempotent, because locks can expire and people run jobs by hand.
 :::
 
-:::interview[How would you delete 50 million old rows from a live production table?]{level=senior}
-Not with a single DELETE. Index the filter; delete in small batches, each in a short transaction, archiving in the same transaction before deleting; pause between batches and watch replication lag; run off-peak with a time budget. Long term, partition by time so cleanup becomes DROP PARTITION.
-:::
-
 :::interview[How do you choose ShedLock's `lockAtMostFor`?]{level=senior}
 It must be longer than the job's longest possible runtime, or the lock expires mid-run and another instance starts in parallel. But not absurdly long, because if a pod dies the job is blocked until the lock expires. Pair it with a time budget inside the job itself.
 :::
@@ -632,10 +388,10 @@ When you need catch-up runs, schedules that change at runtime, a history of each
 - "I always use weekday names instead of numbers, because Quartz counts Sunday as one."
 - "By default every scheduled method shares a single thread, so one slow job can starve the rest."
 - "With multiple replicas, I put a ShedLock on the job and still make it idempotent."
-- "I'd never delete millions of rows in one statement; I'd archive and delete in small batches, each in its own transaction."
 - "Spring's scheduler doesn't catch up on missed runs, so I prefer jobs that run often with a data-driven condition."
 - "I set the zone explicitly, because containers usually run in UTC."
-- "We alert when the job hasn't reported success in a while, because a job that never runs doesn't log anything."
+- "`fixedRate` is measured from the start of each run and `fixedDelay` from the end, and with the default scheduler neither one overlaps."
+- "I unit test the cron expression itself with `CronExpression.next` instead of waiting for the clock."
 
 ---
 

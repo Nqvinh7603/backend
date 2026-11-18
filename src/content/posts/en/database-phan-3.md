@@ -1,15 +1,19 @@
 ---
-title: "Databases (part 3): Indexes, transactions, isolation, locking and production problems"
-description: "How databases really behave: B+tree indexes, composite and covering indexes, EXPLAIN, ACID, isolation levels and anomalies, locking and MVCC, N+1, keyset pagination and soft delete."
+title: "Databases: indexes, EXPLAIN, N+1, pagination and soft delete"
+description: "Why a correct SQL query can still be slow: B+trees, clustered and composite indexes, covering indexes, sargability, reading EXPLAIN, the N+1 problem, keyset pagination and the real cost of soft delete."
 date: 2026-11-17
 area: database
 level: senior
 kind: concept
 series: backend-fundamentals
-tags: [b-tree-index, composite-index, isolation-level, mvcc, optimistic-locking, keyset-pagination]
+tags: [b-tree-index, composite-index, covering-index, explain, keyset-pagination, soft-delete]
 ---
 
-[Part 1](/en/posts/database) and [part 2](/en/posts/database-phan-2) answered "what to store, where, and how to query it". This part goes further: **why a correct query can still be slow, and why correct code can still be wrong once requests run concurrently.** The course doesn't go deep here, but these topics are almost guaranteed to come up in a senior backend interview and in production incidents.
+> **Databases** series: [1. Tables and basic SQL](/en/posts/database) · [2. ERD, joins, GROUP BY](/en/posts/database-erd-join-group-by) · [3. Normalization](/en/posts/database-phan-2) · [4. Library exercise](/en/posts/database-bai-tap-thu-vien) · **5. Indexes and query performance** · [6. Transactions and locking](/en/posts/transaction-isolation-locking)
+
+The earlier posts answered "what to store, where, and how to query it". This one answers the next question: **why can a correct query still be slow, and how do you fix it?** It covers indexes (B+trees, clustered vs secondary, composite, covering, selectivity, sargability), reading `EXPLAIN`, the N+1 problem with ORMs, OFFSET vs keyset pagination, and soft delete. The course doesn't go deep here, but these topics are almost guaranteed to come up in a senior backend interview and in production incidents.
+
+Read first: [joins and GROUP BY](/en/posts/database-erd-join-group-by), so the syntax is familiar. Staying correct under concurrent requests (transactions, isolation levels, locking, MVCC) has its own post: [Transactions, isolation levels and locking](/en/posts/transaction-isolation-locking).
 
 Dialect: MySQL 8 with InnoDB. The `EXPLAIN` output below is real, from MySQL 8.4 on an `orders` table with 50,000 rows. Where PostgreSQL behaves differently in a way that matters, I say so.
 
@@ -203,166 +207,7 @@ My usual routine for a slow query:
 4. Check sargability, index column order, and whether a covering index is possible.
 5. Measure again on production-sized data. An index that's "fast" on 1,000 rows proves nothing.
 
-## 3. Transactions and ACID
-
-A **transaction** groups operations into one unit: either all of them succeed or none of them happen.
-
-```sql
-START TRANSACTION;
-UPDATE account SET balance = balance - 500000 WHERE id = 1;
-UPDATE account SET balance = balance + 500000 WHERE id = 2;
-INSERT INTO transfer_log (from_id, to_id, amount) VALUES (1, 2, 500000);
-COMMIT;   -- or ROLLBACK on error
-```
-
-| Property | Meaning | How InnoDB does it |
-| --- | --- | --- |
-| **Atomicity** | All or nothing | The **undo log** keeps old values for rollback |
-| **Consistency** | Moves from one valid state to another (constraints always hold) | Constraints, FKs, plus correct application logic |
-| **Isolation** | Concurrent transactions don't see each other's half-finished state (to a degree set by the isolation level) | Locks + MVCC |
-| **Durability** | Once committed, it survives a crash | The **redo log** (WAL) is written and fsynced at commit; data pages are flushed later |
-
-:::tradeoff[`innodb_flush_log_at_trx_commit`: safety vs commit speed]{level=senior}
-On durability: `innodb_flush_log_at_trx_commit = 1` (the default) fsyncs the redo log on every commit, which is the safest. Setting it to 2 or 0 is faster but can lose about a second of transactions if the OS or machine crashes. Postgres has `synchronous_commit` for the same trade-off.
-:::
-
-:::pitfall[`@Transactional` is ignored when called from a method in the same class]{level=mid}
-On the Spring side: `@Transactional` opens the transaction through a proxy. Calling a `@Transactional` method from another method **in the same class** (self-invocation) bypasses the proxy, so there's no transaction. By default Spring only rolls back on `RuntimeException`/`Error`, not on checked exceptions unless you set `rollbackFor`. And don't make HTTP calls to other services inside a transaction: a long transaction holds locks and a pool connection the whole time.
-:::
-
-## 4. Isolation levels and anomalies
-
-Running transactions concurrently can produce these anomalies:
-
-| Anomaly | Description |
-| --- | --- |
-| **Dirty read** | Reading another transaction's **uncommitted** data (which it then rolls back). |
-| **Non-repeatable read** | Reading the same row twice in one transaction and getting different values, because another transaction updated and committed in between. |
-| **Phantom read** | Running the same condition twice and seeing **new rows** the second time (inserted by another transaction). |
-| **Lost update** | Two transactions read, then write based on what they read; the later write silently overwrites the earlier one. |
-| **Write skew** | Two transactions read the same data, each writes a **different row**, and together the results break a rule (e.g. "at least one doctor must be on call", and two doctors request leave at the same moment). |
-
-The SQL standard defines four levels:
-
-| Level | Dirty read | Non-repeatable | Phantom |
-| --- | --- | --- | --- |
-| READ UNCOMMITTED | Possible | Possible | Possible |
-| READ COMMITTED | No | Possible | Possible |
-| REPEATABLE READ | No | No | Possible (per the standard) |
-| SERIALIZABLE | No | No | No |
-
-Real databases differ from the standard in important ways, and senior interviews love to dig into this:
-
-:::pitfall[InnoDB REPEATABLE READ doesn't prevent lost updates or write skew]{level=senior}
-Real isolation levels differ from the SQL standard:
-
-- **MySQL InnoDB defaults to REPEATABLE READ.** Plain reads (consistent reads) use a snapshot taken at the first read, so they don't see phantoms. Locking reads (`SELECT ... FOR UPDATE`, `UPDATE`, `DELETE`) read the **latest version** and use **next-key locks** (row lock + the gap before it) to block phantom inserts. But InnoDB's RR **doesn't detect lost updates** and **doesn't prevent write skew**.
-- **PostgreSQL defaults to READ COMMITTED.** Its REPEATABLE READ is true snapshot isolation: if two transactions modify the same row, the second fails with `could not serialize access due to concurrent update` and has to retry, so lost updates are prevented. Postgres SERIALIZABLE (SSI) also prevents write skew.
-- Oracle has neither READ UNCOMMITTED nor REPEATABLE READ.
-:::
-
-### Lost update: a real run
-
-I ran this on MySQL 8.4 (default REPEATABLE READ): a wallet holds 100, T1 adds 10, T2 adds 50, and each **reads the value into the application and writes back the computed result**.
-
-```mermaid
-sequenceDiagram
-  participant T1
-  participant DB as wallet.balance
-  participant T2
-  T1->>DB: SELECT balance (100)
-  T2->>DB: SELECT balance (100)
-  T2->>DB: UPDATE balance = 100 + 50
-  T2->>DB: COMMIT (150)
-  T1->>DB: UPDATE balance = 100 + 10
-  T1->>DB: COMMIT (110, T2's +50 is lost)
-```
-
-The final balance is **110** instead of 160. Raising the isolation level to RR doesn't save you in MySQL. Four ways to fix it:
-
-```sql
--- 1. Atomic update: let the database read-modify-write the latest version
-UPDATE wallet SET balance = balance + 10 WHERE id = 1;
-
--- 2. With a business condition: decrement stock only if there's some left
-UPDATE product SET stock = stock - 1 WHERE id = ? AND stock >= 1;
--- affected rows = 0 means sold out
-
--- 3. Pessimistic locking: lock the row when reading
-START TRANSACTION;
-SELECT balance FROM wallet WHERE id = 1 FOR UPDATE;
-UPDATE wallet SET balance = ? WHERE id = 1;
-COMMIT;
-
--- 4. Optimistic locking: a version column
-UPDATE wallet SET balance = ?, version = version + 1
-WHERE id = 1 AND version = ?;
--- affected rows = 0 means someone changed it first: re-read and retry
-```
-
-:::tradeoff[Optimistic vs pessimistic locking]{level=senior}
-When the application reads a value and writes it back (prone to lost updates), you can lock optimistically with a `version` column (`UPDATE ... WHERE id = ? AND version = ?`) or pessimistically with `SELECT ... FOR UPDATE`.
-
-JPA/Hibernate gives you `@Version` for optimistic locking (throws `OptimisticLockException`) and `@Lock(LockModeType.PESSIMISTIC_WRITE)` for pessimistic locking.
-
-| | Optimistic | Pessimistic |
-| --- | --- | --- |
-| Good for | Rare conflicts, read-heavy | Frequent conflicts, expensive retries |
-| Cost | Retries on conflict | Holds locks, lowers throughput, can deadlock |
-| Works across requests | Yes (send the version to the client) | No (locks only live inside a transaction) |
-:::
-
-## 5. Locking and MVCC
-
-### 5.1. Lock types in InnoDB
-
-- **Shared (S)** and **exclusive (X)** row locks. `SELECT ... FOR SHARE` takes S; `FOR UPDATE`/`UPDATE`/`DELETE` take X.
-
-:::pitfall[An `UPDATE` on an unindexed column can lock the whole table]{level=senior}
-InnoDB locks **index records**, not abstract "rows". `UPDATE ... WHERE note = 'x'` on an unindexed column has to scan and **lock every row it scans** (under RR). A single UPDATE missing an index can lock the whole table.
-:::
-
-- A **gap lock** locks the space between index records; a **next-key lock** = record lock + the gap before it. They exist under RR to prevent phantoms, and they're the source of "mysterious" deadlocks when several transactions insert into the same range. Under READ COMMITTED, InnoDB uses almost no gap locks.
-- **Metadata locks (MDL):** `ALTER TABLE` has to wait for every transaction using the table to finish. One forgotten uncommitted transaction plus one `ALTER` and every subsequent query queues up behind it. A classic production incident.
-
-### 5.2. `SKIP LOCKED` and `NOWAIT`
-
-The "job queue in the database" pattern (MySQL 8+, Postgres 9.5+):
-
-```sql
-START TRANSACTION;
-SELECT id FROM job
-WHERE status = 'READY' AND run_at <= NOW()
-ORDER BY run_at
-LIMIT 10
-FOR UPDATE SKIP LOCKED;     -- skip rows another worker already locked
-UPDATE job SET status = 'RUNNING' WHERE id IN (...);
-COMMIT;
-```
-
-Several workers run in parallel without grabbing the same job and without waiting on each other. `NOWAIT` raises an error immediately instead of waiting for the lock.
-
-### 5.3. Deadlocks
-
-T1 locks A then waits for B; T2 locks B then waits for A. InnoDB detects the cycle and rolls one back (error 1213) so the other can continue. Prevention:
-
-1. **Lock in a consistent order**, e.g. a transfer always locks the account with the smaller id first.
-2. Keep transactions **short**; no network calls inside them.
-3. Index the `WHERE` columns of your `UPDATE`/`DELETE` statements so they lock fewer rows.
-4. **Retry** a bounded number of times on deadlock. Deadlocks are a normal part of concurrent systems, not a bug you can eliminate completely. Inspect the latest one with `SHOW ENGINE INNODB STATUS`.
-
-### 5.4. MVCC: readers don't block writers
-
-**MVCC** (Multi-Version Concurrency Control): instead of making readers wait for writers, the database keeps **multiple versions** of a row, and each transaction reads the version that matches its snapshot.
-
-- **InnoDB:** the newest version lives in the clustered index; older versions are reconstructed from the **undo log** via a chain of pointers. Each consistent read has a **read view** (the list of active transactions) that decides which version is visible. RC creates a new read view for **every statement**; RR creates **one** for the whole transaction.
-- **PostgreSQL:** every `UPDATE` writes a **new copy of the row** into the heap and marks the old one with `xmax`. `VACUUM` cleans up the old versions later.
-
-:::pitfall[Long-running transactions bloat the undo log or dead tuples]{level=senior}
-With MVCC, the production consequence is: **long-running transactions are the enemy**. They hold an old snapshot, so the undo log (MySQL, watch the *history list length*) or dead tuples (Postgres) can't be purged. Tables bloat and every query gets slower. A batch job holding a transaction open for two hours, or a console session that ran `BEGIN` before lunch, can both cause this.
-:::
-
-## 6. The N+1 problem
+## 3. The N+1 problem
 
 ```java
 // Load 100 orders
@@ -410,9 +255,9 @@ Traps when fixing N+1:
 - Fetching two `List` collections (bags) at once throws `MultipleBagFetchException`. Even if you dodge it with `Set`, you still get a Cartesian product. Split it into several queries.
 - Setting `FetchType.EAGER` to "fix" N+1 is the wrong direction: N+1 still happens with JPQL queries, it just happens every time. Default every association to `LAZY` and fetch deliberately per use case.
 
-## 7. Pagination: OFFSET vs keyset
+## 4. Pagination: OFFSET vs keyset
 
-### 7.1. OFFSET gets slower with every page
+### 4.1. OFFSET gets slower with every page
 
 ```sql
 SELECT * FROM orders ORDER BY id LIMIT 20 OFFSET 40000;
@@ -425,7 +270,7 @@ SELECT * FROM orders ORDER BY id LIMIT 20 OFFSET 40000;
 
 To return 20 rows, the database **reads and throws away 40,000 rows**. The deeper the page, the slower it gets, linearly in the offset. On top of that, if rows are inserted or deleted between two requests, users see **duplicated or skipped** rows as they page.
 
-### 7.2. Keyset (cursor) pagination
+### 4.2. Keyset (cursor) pagination
 
 Instead of "skip N rows", say "give me the rows **after** the last row of the previous page":
 
@@ -475,7 +320,7 @@ ORDER BY o.created_at DESC, o.id DESC;
 
 And `SELECT COUNT(*)` for "total pages" also has to scan all matching data, because InnoDB doesn't keep an exact row count (thanks to MVCC). On big tables, consider dropping the total page count or showing an estimate.
 
-## 8. Soft delete
+## 5. Soft delete
 
 Instead of `DELETE`, set `deleted_at = NOW()` and filter `WHERE deleted_at IS NULL` everywhere.
 
@@ -533,35 +378,23 @@ WHERE created_at >= '2026-03-01' AND created_at < '2026-04-01'
 
 The half-open range `[start of month, start of next month)` is correct at any timestamp precision (including fractional seconds), unlike `BETWEEN '2026-03-01' AND '2026-03-31 23:59:59'`, which can miss rows in the last second.
 
-### Exercise 3: A flash sale that never oversells
-
-**Task:** 1,000 concurrent requests try to buy a product with 1 unit left. The current code reads `stock`, and `if (stock > 0)` runs `UPDATE stock = stock - 1`. More than one unit gets sold. Fix it.
-
-**Solution:** drop the application-level check-then-act and push the condition into an atomic `UPDATE`:
-
-```sql
-UPDATE product SET stock = stock - 1 WHERE id = :id AND stock >= 1;
-```
-
-I ran it: the first purchase reports 1 affected row, the second reports 0. In Java, `int updated = repo.decrementStock(id)`; if `updated == 0`, return "sold out". The `UPDATE` takes an X lock on the row, so requests are serialized right there, with no separate `SELECT ... FOR UPDATE` needed. Add `CHECK (stock >= 0)` as a final safety net. At very large scale a single hot row becomes the bottleneck; only then reach for Redis `DECR` or split stock across several rows (buckets).
-
-### Exercise 4: Move a paginated API to keyset
+### Exercise 3: Move a paginated API to keyset
 
 **Task:** `GET /orders?page=2000&size=20` is slow. Switch to cursors.
 
-**Solution:** the new API is `GET /orders?size=20&cursor=<opaque>`. The server decodes the cursor into `(created_at, id)`, runs the keyset query from section 7.2, and returns `items` plus a `next_cursor` (encoded from the last row), or `null` at the end. It needs an index on `(created_at, id)`. Keep the old API around for a while for existing clients (deprecate it gradually), since keyset can't "jump to page 2000".
+**Solution:** the new API is `GET /orders?size=20&cursor=<opaque>`. The server decodes the cursor into `(created_at, id)`, runs the keyset query from section 4.2, and returns `items` plus a `next_cursor` (encoded from the last row), or `null` at the end. It needs an index on `(created_at, id)`. Keep the old API around for a while for existing clients (deprecate it gradually), since keyset can't "jump to page 2000".
 
-### Exercise 5: A job queue with many workers
-
-**Task:** 5 instances process the `job` table and sometimes a job runs twice. Fix it.
-
-**Solution:** each worker claims jobs with `SELECT ... FOR UPDATE SKIP LOCKED` and switches them to `RUNNING` in the same transaction (section 5.2). It needs an index on `(status, run_at)`. Add `locked_until`/a heartbeat so jobs from a worker that died mid-run get picked up again, and make handlers **idempotent**, because "exactly once" doesn't exist once crashes are involved.
-
-### Exercise 6: Unique email with soft delete
+### Exercise 4: Unique email with soft delete
 
 **Task:** the user table uses soft delete, and someone who deletes their account and signs up again with the same email gets a duplicate error. Fix it while still guaranteeing no two *active* accounts share an email.
 
-**Solution:** the `active_email` generated column plus a unique key (section 8). I ran it: soft-deleting `a@x.com` and inserting `a@x.com` again succeeds, leaving two rows with only one active. On Postgres, use a partial unique index.
+**Solution:** the `active_email` generated column plus a unique key (section 5). I ran it: soft-deleting `a@x.com` and inserting `a@x.com` again succeeds, leaving two rows with only one active. On Postgres, use a partial unique index.
+
+### Exercise 5: Read an EXPLAIN with `Using filesort`
+
+**Task:** an admin screen runs `SELECT id, total, created_at FROM orders WHERE status = 'PAID' ORDER BY created_at DESC LIMIT 50`, and `EXPLAIN` shows `type: ALL`, `Extra: Using where; Using filesort`. Explain each part and propose a fix.
+
+**Solution:** `type: ALL` means a full table scan, because no index starts with `status`. `Using filesort` means that after filtering, the database has to sort every `PAID` row by `created_at` itself before taking the first 50, so the `LIMIT` does nothing to reduce the scan. Fix it with an index on `(status, created_at)`: the equality column first, the sort column last. The database then jumps straight to the `status = 'PAID'` slice of the index, reads it backwards by `created_at`, and stops after 50 rows (`Backward index scan`, no more filesort). Each row still needs a lookup back to the table for `total`; to drop that step too, use `(status, created_at, total)`. Note the selectivity angle: `status` has few distinct values, but the index still pays off here because it serves the **sort + LIMIT**, not the filter. Finally, measure again with `EXPLAIN ANALYZE` on production-sized data.
 
 ## Interview questions
 
@@ -571,12 +404,12 @@ I ran it: the first purchase reports 1 affected row, the second reports 0. In Ja
 An auxiliary data structure (usually a B+tree) kept sorted by some columns, so lookups take O(log n) instead of a full O(n) scan. The trade-off is slower writes and extra storage.
 :::
 
-:::interview[What does ACID stand for?]{level=junior}
-Atomicity (all or nothing), Consistency (constraints always hold), Isolation (concurrent transactions don't see each other's partial state, to the degree set by the isolation level), Durability (committed data survives a crash, thanks to the redo log/WAL).
-:::
-
 :::interview[What's the N+1 problem?]{level=junior}
 One query loads N parent records, then each record triggers another query for related data (usually via ORM lazy loading): 1 + N queries in total. Fix it with JOIN FETCH, an entity graph, batch fetching or a DTO projection.
+:::
+
+:::interview[When should you **not** add an index?]{level=junior}
+When the table is tiny (a full scan is cheap anyway), when the column has low selectivity and doesn't serve a sort, when the table is write-heavy and queries on that column are rare, or when the new index is a prefix of an existing one (`(a)` is redundant next to `(a, b)`). Every index slows down `INSERT`/`UPDATE` and takes space in the buffer pool.
 :::
 
 ### Mid
@@ -593,26 +426,14 @@ An index that contains every column the query needs, so the database never visit
 The database reads and discards `offset` rows before returning anything, so the cost grows linearly with page depth. Use keyset pagination: `WHERE (sort_key, id) < (last_sort_key, last_id) ORDER BY sort_key DESC, id DESC LIMIT n` with a matching index. On MySQL, expand it into the OR form to get a range scan.
 :::
 
-:::interview[Optimistic vs pessimistic locking: what's the difference and when do you use each?]{level=mid}
-Optimistic: no locks; check a version column on write and retry on conflict. Good when conflicts are rare and you need it to span several requests. Pessimistic: `SELECT ... FOR UPDATE` locks the row for the transaction. Good when conflicts are frequent or retries are expensive, but it lowers throughput and can deadlock.
+:::interview[An API suddenly got slow. How do you investigate the SQL?]{level=mid}
+Get the real query and parameters from the slow query log or APM. Run `EXPLAIN ANALYZE` to find the most expensive step and compare estimated `rows` with actual rows; if they're far apart, refresh statistics first. Then check `type` (any `ALL`?), `key`/`key_len` (how many index columns are used), `Extra` (`Using filesort`, `Using temporary`), sargability, and the column order of the composite index. After the fix, measure again on production-sized data.
 :::
 
 ### Senior
 
-:::interview[Does MySQL's REPEATABLE READ prevent lost updates? How does PostgreSQL compare?]{level=senior}
-No, not when the application reads a value and writes back a computed one. InnoDB lets the `UPDATE` overwrite the latest version without complaint. PostgreSQL's REPEATABLE READ detects that the row changed after its snapshot and throws a serialization error so the application can retry. Database-agnostic fixes: an atomic update (`SET x = x + ?`), a condition in WHERE, `FOR UPDATE`, or an optimistic version column.
-:::
-
-:::interview[What is write skew and which isolation level prevents it?]{level=senior}
-Two transactions read the same data that satisfies a rule, each modifies a different row, and together they break the rule (two doctors both going off call when only two are on). Snapshot isolation (MySQL RR, Postgres RR) doesn't stop it. You need SERIALIZABLE (Postgres SSI), explicit locks on the data you read (`FOR UPDATE` on the relevant rows, or locking a single "representative" row), or turning the rule into a database constraint.
-:::
-
-:::interview[How does MVCC work in InnoDB, and why are long transactions dangerous?]{level=senior}
-Each row stores the id of the last transaction that changed it and a pointer to the undo log holding older versions. A consistent read uses its read view to pick the visible version, rebuilding it from undo if necessary. A long transaction keeps an old read view alive, so purge can't clean up the undo log (the history list length grows) and every read has to walk longer version chains, slowing everything down. It also holds locks and metadata locks that can block `ALTER TABLE`.
-:::
-
-:::interview[An UPDATE causes wide locking and deadlocks. How do you investigate?]{level=senior}
-Check whether its `WHERE` uses an index, because InnoDB locks every index record it scans, so a full scan locks the whole table. Look at `SHOW ENGINE INNODB STATUS` (LATEST DETECTED DEADLOCK) and `performance_schema.data_locks` to see which locks are held and awaited. Fixes: add the index, lock in a consistent order, shorten transactions, consider READ COMMITTED to reduce gap locking if the business allows it, and retry on deadlock.
+:::interview[Why is a UUID v4 primary key bad for InnoDB, and what would you use instead?]{level=senior}
+InnoDB stores rows physically ordered by the PK. A random UUID v4 makes every insert land somewhere random in the tree, causing page splits, half-empty pages and a much larger set of "hot" pages the buffer pool must hold. The 16-byte key (36 bytes if stored as text) is also copied into every secondary index. Options: a `BIGINT AUTO_INCREMENT` internal PK plus a unique UUID column for external use, or a time-ordered id such as UUIDv7/ULID stored as `BINARY(16)`. MySQL's `UUID_TO_BIN(uuid, 1)` swaps the time parts of a UUID v1 so it becomes increasing.
 :::
 
 :::interview[Are you in favour of soft delete?]{level=senior}
@@ -625,11 +446,11 @@ It depends on the data. Yes for data that may need restoring or must keep histor
 - "This predicate isn't sargable because the column is wrapped in a function, so I'd rewrite it as a half-open range."
 - "I'd put the equality columns first in the composite index and the sort column last, so the database can skip the filesort."
 - "In InnoDB the primary key is the clustered index, which is why I want it short and monotonically increasing."
-- "MySQL's REPEATABLE READ doesn't detect lost updates, so I'd use an atomic update or a version column."
-- "To avoid deadlocks we always acquire locks in the same order and keep transactions short."
 - "OFFSET pagination degrades linearly with page depth, so for an infinite feed I'd switch to keyset pagination."
 - "N+1 usually comes from lazy loading inside a loop; I'd fix it with a fetch join or batch fetching and add a test that counts queries."
 - "Soft delete is useful, but it has real costs: every query needs the filter and unique constraints need a partial index."
+- "Before adding an index, I'd check whether the optimizer's row estimates are anywhere near the actual numbers."
+- "A random UUID primary key scatters inserts across the clustered index, so I'd use a time-ordered id instead."
 
 ---
 

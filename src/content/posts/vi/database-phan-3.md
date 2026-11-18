@@ -1,15 +1,19 @@
 ---
-title: "Database (phần 3): Index, transaction, isolation, locking và các bài toán production"
-description: "Đi sâu vào cách database chạy thật: B+tree index, composite và covering index, EXPLAIN, ACID, isolation level và anomaly, locking/MVCC, N+1, phân trang keyset và soft delete."
+title: "Database: index, EXPLAIN, N+1, phân trang và soft delete"
+description: "Vì sao một câu SQL đúng vẫn chậm: B+tree, clustered và composite index, covering index, sargable, đọc EXPLAIN, bài toán N+1, phân trang keyset và cái giá của soft delete."
 date: 2026-11-17
 area: database
 level: senior
 kind: concept
 series: backend-fundamentals
-tags: [b-tree-index, composite-index, isolation-level, mvcc, optimistic-locking, keyset-pagination]
+tags: [b-tree-index, composite-index, covering-index, explain, keyset-pagination, soft-delete]
 ---
 
-[Phần 1](/posts/database) và [phần 2](/posts/database-phan-2) trả lời câu hỏi "lưu gì, lưu ở đâu, truy vấn thế nào". Phần này đi tiếp: **vì sao một câu SQL đúng vẫn chậm, và vì sao code đúng vẫn sai khi có nhiều request đồng thời.** Đây là những thứ khoá học không đi sâu nhưng gần như chắc chắn xuất hiện trong phỏng vấn backend senior và trong sự cố production.
+> Cụm bài **Database**: [1. Bảng và SQL cơ bản](/posts/database) · [2. ERD, JOIN, GROUP BY](/posts/database-erd-join-group-by) · [3. Chuẩn hoá](/posts/database-phan-2) · [4. Bài tập thư viện](/posts/database-bai-tap-thu-vien) · **5. Index và hiệu năng truy vấn** · [6. Transaction và locking](/posts/transaction-isolation-locking)
+
+Các bài trước trả lời câu hỏi "lưu gì, lưu ở đâu, truy vấn thế nào". Bài này trả lời câu hỏi tiếp theo: **vì sao một câu SQL đúng vẫn chậm, và sửa thế nào.** Nội dung gồm index (B+tree, clustered/secondary, composite, covering, selectivity, sargable), cách đọc `EXPLAIN`, bài toán N+1 khi dùng ORM, phân trang OFFSET và keyset, và soft delete. Đây là những thứ khoá học không đi sâu nhưng gần như chắc chắn xuất hiện trong phỏng vấn backend senior và trong sự cố production.
+
+Nên đọc trước: [JOIN và GROUP BY](/posts/database-erd-join-group-by) để quen cú pháp. Phần "đúng khi có nhiều request đồng thời" (transaction, isolation level, locking, MVCC) nằm ở bài [Transaction, isolation level và locking](/posts/transaction-isolation-locking).
 
 Dialect: MySQL 8 với InnoDB. Các output `EXPLAIN` dưới đây là kết quả thật mình chạy trên MySQL 8.4 với bảng `orders` 50.000 dòng. Chỗ nào PostgreSQL khác đáng kể đều có ghi chú.
 
@@ -203,166 +207,7 @@ Quy trình tối ưu một query chậm mà mình hay làm:
 4. Kiểm tra sargability, thứ tự cột index, có covering được không.
 5. Đo lại với dữ liệu cỡ production. Index "nhanh" trên 1.000 dòng chẳng chứng minh được gì.
 
-## 3. Transaction và ACID
-
-**Transaction** là một nhóm thao tác được xử lý như một đơn vị: thành công hết hoặc không có gì xảy ra.
-
-```sql
-START TRANSACTION;
-UPDATE account SET balance = balance - 500000 WHERE id = 1;
-UPDATE account SET balance = balance + 500000 WHERE id = 2;
-INSERT INTO transfer_log (from_id, to_id, amount) VALUES (1, 2, 500000);
-COMMIT;   -- hoặc ROLLBACK nếu có lỗi
-```
-
-| Tính chất | Ý nghĩa | InnoDB làm thế nào |
-| --- | --- | --- |
-| **Atomicity** | Tất cả hoặc không gì cả | **Undo log** lưu giá trị cũ để rollback |
-| **Consistency** | Chuyển từ trạng thái hợp lệ sang trạng thái hợp lệ (ràng buộc luôn đúng) | Constraint, FK, cộng với logic đúng của ứng dụng |
-| **Isolation** | Transaction đồng thời không thấy trạng thái dở dang của nhau (ở mức độ tuỳ isolation level) | Lock + MVCC |
-| **Durability** | Đã commit thì không mất khi crash | **Redo log** (WAL) được ghi và fsync khi commit, rồi mới ghi dần page dữ liệu |
-
-:::tradeoff[`innodb_flush_log_at_trx_commit`: an toàn hay tốc độ commit]{level=senior}
-Về durability: `innodb_flush_log_at_trx_commit = 1` (mặc định) fsync redo log mỗi lần commit, an toàn nhất. Đặt 2 hoặc 0 nhanh hơn nhưng có thể mất khoảng 1 giây giao dịch khi crash hệ điều hành/máy. Postgres có `synchronous_commit` với ý tương tự.
-:::
-
-:::pitfall[`@Transactional` bị bỏ qua khi gọi từ method trong cùng class]{level=mid}
-Phía Spring: `@Transactional` mở transaction qua proxy. Gọi một method `@Transactional` từ method khác **trong cùng class** (self-invocation) thì không đi qua proxy, nên không có transaction. Mặc định Spring chỉ rollback với `RuntimeException`/`Error`, không rollback với checked exception trừ khi khai `rollbackFor`. Và đừng gọi HTTP sang service khác bên trong transaction: transaction kéo dài sẽ giữ lock và giữ connection trong pool.
-:::
-
-## 4. Isolation level và các anomaly
-
-Chạy nhiều transaction đồng thời có thể sinh ra các hiện tượng sau:
-
-| Anomaly | Mô tả |
-| --- | --- |
-| **Dirty read** | Đọc được dữ liệu transaction khác **chưa commit** (rồi nó rollback). |
-| **Non-repeatable read** | Đọc cùng một dòng hai lần trong một transaction, ra hai giá trị khác nhau vì transaction khác đã update và commit. |
-| **Phantom read** | Chạy cùng một điều kiện hai lần, lần sau xuất hiện **dòng mới** (do transaction khác insert). |
-| **Lost update** | Hai transaction cùng đọc rồi cùng ghi dựa trên giá trị đã đọc; ghi sau đè mất ghi trước. |
-| **Write skew** | Hai transaction đọc cùng một tập dữ liệu, mỗi bên ghi vào **dòng khác nhau**, và tổ hợp kết quả vi phạm ràng buộc (ví dụ: "luôn phải có ít nhất 1 bác sĩ trực", hai bác sĩ cùng xin nghỉ cùng lúc). |
-
-Chuẩn SQL định nghĩa bốn mức:
-
-| Level | Dirty read | Non-repeatable | Phantom |
-| --- | --- | --- | --- |
-| READ UNCOMMITTED | Có thể | Có thể | Có thể |
-| READ COMMITTED | Không | Có thể | Có thể |
-| REPEATABLE READ | Không | Không | Có thể (theo chuẩn) |
-| SERIALIZABLE | Không | Không | Không |
-
-Thực tế từng DB khác chuẩn đáng kể, và phỏng vấn senior hay xoáy vào đây:
-
-:::pitfall[REPEATABLE READ của InnoDB không chống lost update và write skew]{level=senior}
-Isolation level thực tế của từng DB khác chuẩn SQL:
-
-- **MySQL InnoDB mặc định REPEATABLE READ.** Đọc thường (consistent read) dùng một snapshot tạo ở lần đọc đầu tiên, nên không thấy phantom. Đọc có khoá (`SELECT ... FOR UPDATE`, `UPDATE`, `DELETE`) đọc **bản mới nhất** và dùng **next-key lock** (khoá dòng + khoảng trống trước nó) để chặn insert phantom. Nhưng InnoDB RR **không phát hiện lost update** và **không chống write skew**.
-- **PostgreSQL mặc định READ COMMITTED.** Mức REPEATABLE READ của Postgres là snapshot isolation thật: nếu hai transaction cùng sửa một dòng, transaction thứ hai bị lỗi `could not serialize access due to concurrent update` và phải retry, nên lost update bị chặn. SERIALIZABLE của Postgres (SSI) chặn được cả write skew.
-- Oracle không có READ UNCOMMITTED và REPEATABLE READ.
-:::
-
-### Lost update: ví dụ thật
-
-Mình chạy thử trên MySQL 8.4 (mặc định REPEATABLE READ): ví có 100, T1 cộng 10, T2 cộng 50, mỗi bên **đọc giá trị trong ứng dụng rồi ghi lại**.
-
-```mermaid
-sequenceDiagram
-  participant T1
-  participant DB as wallet.balance
-  participant T2
-  T1->>DB: SELECT balance (100)
-  T2->>DB: SELECT balance (100)
-  T2->>DB: UPDATE balance = 100 + 50
-  T2->>DB: COMMIT (150)
-  T1->>DB: UPDATE balance = 100 + 10
-  T1->>DB: COMMIT (110, mất 50 của T2)
-```
-
-Kết quả cuối là **110** thay vì 160. Nâng isolation level lên RR không cứu được trong MySQL. Có bốn cách sửa:
-
-```sql
--- 1. Cập nhật nguyên tử: để DB tự đọc-sửa-ghi trên bản mới nhất
-UPDATE wallet SET balance = balance + 10 WHERE id = 1;
-
--- 2. Có điều kiện nghiệp vụ: trừ kho chỉ khi còn hàng
-UPDATE product SET stock = stock - 1 WHERE id = ? AND stock >= 1;
--- affected rows = 0 nghĩa là hết hàng
-
--- 3. Khoá bi quan (pessimistic): khoá dòng ngay khi đọc
-START TRANSACTION;
-SELECT balance FROM wallet WHERE id = 1 FOR UPDATE;
-UPDATE wallet SET balance = ? WHERE id = 1;
-COMMIT;
-
--- 4. Khoá lạc quan (optimistic): cột version
-UPDATE wallet SET balance = ?, version = version + 1
-WHERE id = 1 AND version = ?;
--- affected rows = 0 nghĩa là có người sửa trước, đọc lại rồi thử lại
-```
-
-:::tradeoff[Optimistic locking và pessimistic locking]{level=senior}
-Khi ứng dụng đọc giá trị rồi ghi lại (dễ gây lost update), có thể khoá lạc quan bằng cột `version` (`UPDATE ... WHERE id = ? AND version = ?`) hoặc khoá bi quan bằng `SELECT ... FOR UPDATE`.
-
-JPA/Hibernate có `@Version` cho khoá lạc quan (ném `OptimisticLockException`) và `@Lock(LockModeType.PESSIMISTIC_WRITE)` cho khoá bi quan.
-
-| | Optimistic | Pessimistic |
-| --- | --- | --- |
-| Phù hợp | Xung đột hiếm, đọc nhiều | Xung đột thường xuyên, mỗi lần thử lại tốn kém |
-| Chi phí | Retry khi xung đột | Giữ lock, giảm throughput, có thể deadlock |
-| Giữ được qua nhiều request | Có (version gửi về client) | Không (lock chỉ sống trong transaction) |
-:::
-
-## 5. Locking và MVCC
-
-### 5.1. Các loại lock trong InnoDB
-
-- **Shared (S)** và **Exclusive (X)** lock ở mức dòng. `SELECT ... FOR SHARE` lấy S, `FOR UPDATE`/`UPDATE`/`DELETE` lấy X.
-
-:::pitfall[`UPDATE` trên cột không có index có thể khoá cả bảng]{level=senior}
-InnoDB khoá **bản ghi trong index**, không khoá "dòng" trừu tượng. `UPDATE ... WHERE note = 'x'` trên cột không có index phải quét và **khoá mọi dòng đã quét** (ở RR). Một câu update thiếu index có thể khoá cả bảng.
-:::
-
-- **Gap lock** khoá khoảng trống giữa các bản ghi index; **next-key lock** = record lock + gap lock trước nó. Chúng có ở RR để chống phantom, và là nguồn deadlock "khó hiểu" khi nhiều transaction insert vào cùng một khoảng. Ở READ COMMITTED, InnoDB gần như không dùng gap lock.
-- **Metadata lock (MDL):** `ALTER TABLE` phải chờ mọi transaction đang dùng bảng kết thúc. Một transaction quên commit + một lệnh `ALTER` = mọi query sau đều xếp hàng chờ. Đây là một sự cố production kinh điển.
-
-### 5.2. `SKIP LOCKED` và `NOWAIT`
-
-Mẫu "job queue trong database" (MySQL 8+, Postgres 9.5+):
-
-```sql
-START TRANSACTION;
-SELECT id FROM job
-WHERE status = 'READY' AND run_at <= NOW()
-ORDER BY run_at
-LIMIT 10
-FOR UPDATE SKIP LOCKED;     -- worker khác đã khoá dòng nào thì bỏ qua dòng đó
-UPDATE job SET status = 'RUNNING' WHERE id IN (...);
-COMMIT;
-```
-
-Nhiều worker chạy song song mà không giành nhau cùng một job và không phải chờ nhau. `NOWAIT` thì báo lỗi ngay thay vì chờ lock.
-
-### 5.3. Deadlock
-
-T1 khoá A rồi chờ B, T2 khoá B rồi chờ A. InnoDB phát hiện vòng chờ, rollback một bên (lỗi 1213) để bên kia chạy tiếp. Cách phòng:
-
-1. **Khoá theo thứ tự nhất quán**, ví dụ chuyển tiền luôn khoá tài khoản có id nhỏ trước.
-2. Giữ transaction **ngắn**, không gọi mạng bên trong.
-3. Có index cho điều kiện `WHERE` của `UPDATE`/`DELETE` để khoá ít dòng.
-4. **Retry** có giới hạn khi gặp deadlock, vì deadlock là chuyện bình thường của hệ thống đồng thời, không phải bug cần loại bỏ tuyệt đối. Xem chi tiết lần gần nhất bằng `SHOW ENGINE INNODB STATUS`.
-
-### 5.4. MVCC: đọc không chặn ghi
-
-**MVCC** (Multi-Version Concurrency Control): thay vì bắt người đọc chờ người ghi, DB giữ **nhiều phiên bản** của một dòng. Mỗi transaction đọc phiên bản phù hợp với snapshot của nó.
-
-- **InnoDB:** dòng mới nằm trong clustered index; các phiên bản cũ được dựng lại từ **undo log** theo chuỗi con trỏ. Mỗi consistent read có một **read view** (danh sách transaction đang chạy) để quyết định phiên bản nào "nhìn thấy được". RC tạo read view mới cho **mỗi câu lệnh**, RR tạo **một lần** cho cả transaction.
-- **PostgreSQL:** mỗi lần `UPDATE` tạo **một bản sao dòng mới** trong heap, bản cũ được đánh dấu bằng `xmax`. `VACUUM` dọn bản cũ sau.
-
-:::pitfall[Transaction chạy lâu làm undo log hoặc dead tuple phình to]{level=senior}
-Với MVCC, hệ quả production: **transaction chạy lâu là kẻ thù**. Nó giữ snapshot cũ, nên undo log (MySQL, theo dõi qua *history list length*) hoặc dead tuple (Postgres) không dọn được. Bảng phình to, mọi query chậm dần. Một batch job mở transaction 2 tiếng, hay một phiên console để `BEGIN` rồi đi ăn trưa, đều có thể gây chuyện này.
-:::
-
-## 6. Bài toán N+1
+## 3. Bài toán N+1
 
 ```java
 // Lấy 100 đơn hàng
@@ -410,9 +255,9 @@ Bẫy khi sửa N+1:
 - Fetch cùng lúc hai collection kiểu `List` (bag) gây `MultipleBagFetchException`. Kể cả dùng `Set` để né, kết quả vẫn là tích Descartes. Tách thành nhiều query.
 - Đặt `FetchType.EAGER` để "sửa" N+1 là sai hướng: N+1 vẫn xảy ra với query JPQL, chỉ là lúc nào cũng xảy ra. Mặc định nên để mọi association là `LAZY` và fetch có chủ đích theo từng use case.
 
-## 7. Phân trang: OFFSET và keyset
+## 4. Phân trang: OFFSET và keyset
 
-### 7.1. OFFSET chậm dần theo số trang
+### 4.1. OFFSET chậm dần theo số trang
 
 ```sql
 SELECT * FROM orders ORDER BY id LIMIT 20 OFFSET 40000;
@@ -425,7 +270,7 @@ SELECT * FROM orders ORDER BY id LIMIT 20 OFFSET 40000;
 
 Để trả về 20 dòng, DB phải **đọc và bỏ đi 40.000 dòng**. Trang càng sâu càng chậm, tuyến tính theo offset. Ngoài ra, nếu có dòng được insert/xoá giữa hai lần gọi, người dùng sẽ thấy **trùng hoặc sót** dòng khi chuyển trang.
 
-### 7.2. Keyset (cursor) pagination
+### 4.2. Keyset (cursor) pagination
 
 Thay vì "bỏ qua N dòng", ta nói "lấy những dòng **sau** dòng cuối của trang trước":
 
@@ -475,7 +320,7 @@ ORDER BY o.created_at DESC, o.id DESC;
 
 Và `SELECT COUNT(*)` để hiện "tổng số trang" cũng phải quét toàn bộ dữ liệu khớp, vì InnoDB không lưu sẵn số dòng do MVCC. Với bảng lớn, cân nhắc bỏ tổng số trang, hoặc hiển thị số ước lượng.
 
-## 8. Soft delete
+## 5. Soft delete
 
 Thay vì `DELETE`, đánh dấu `deleted_at = NOW()` và lọc `WHERE deleted_at IS NULL` ở mọi nơi.
 
@@ -533,35 +378,23 @@ WHERE created_at >= '2026-03-01' AND created_at < '2026-04-01'
 
 Khoảng nửa mở `[đầu tháng, đầu tháng sau)` đúng với mọi độ chính xác của thời gian (kể cả có phần giây lẻ), khác với `BETWEEN '2026-03-01' AND '2026-03-31 23:59:59'` dễ sót dòng ở giây cuối.
 
-### Bài 3: Bán hàng flash sale không bị âm kho
-
-**Đề:** 1.000 request đồng thời mua sản phẩm còn 1 cái. Code hiện tại: đọc `stock`, `if (stock > 0)` thì `UPDATE stock = stock - 1`. Kết quả bán được nhiều hơn 1. Sửa.
-
-**Lời giải:** bỏ check-then-act ở tầng ứng dụng, đẩy điều kiện vào câu `UPDATE` nguyên tử:
-
-```sql
-UPDATE product SET stock = stock - 1 WHERE id = :id AND stock >= 1;
-```
-
-Mình chạy thử: lần mua thứ nhất affected rows = 1, lần thứ hai = 0. Trong Java, `int updated = repo.decrementStock(id)`; nếu `updated == 0` thì trả "hết hàng". Câu `UPDATE` lấy X lock trên dòng, nên các request được tuần tự hoá ngay trên dòng đó, không cần `SELECT ... FOR UPDATE` riêng. Thêm `CHECK (stock >= 0)` làm lưới an toàn cuối cùng. Ở quy mô rất lớn, một dòng "nóng" thành nút thắt; khi đó mới cần đến Redis `DECR` hoặc chia kho thành nhiều dòng (bucket).
-
-### Bài 4: Chuyển API phân trang sang keyset
+### Bài 3: Chuyển API phân trang sang keyset
 
 **Đề:** `GET /orders?page=2000&size=20` chậm. Đổi sang cursor.
 
-**Lời giải:** API mới `GET /orders?size=20&cursor=<opaque>`. Server giải mã cursor thành `(created_at, id)` rồi chạy câu keyset ở mục 7.2, trả về `items` và `next_cursor` (mã hoá từ dòng cuối), hoặc `null` khi hết. Cần index `(created_at, id)`. Giữ API cũ một thời gian cho client cũ (deprecate dần), vì keyset không hỗ trợ "nhảy tới trang 2000".
+**Lời giải:** API mới `GET /orders?size=20&cursor=<opaque>`. Server giải mã cursor thành `(created_at, id)` rồi chạy câu keyset ở mục 4.2, trả về `items` và `next_cursor` (mã hoá từ dòng cuối), hoặc `null` khi hết. Cần index `(created_at, id)`. Giữ API cũ một thời gian cho client cũ (deprecate dần), vì keyset không hỗ trợ "nhảy tới trang 2000".
 
-### Bài 5: Job queue nhiều worker
-
-**Đề:** 5 instance cùng xử lý bảng `job`, đôi khi một job bị chạy hai lần. Sửa.
-
-**Lời giải:** mỗi worker lấy job bằng `SELECT ... FOR UPDATE SKIP LOCKED` rồi đổi trạng thái sang `RUNNING` trong cùng transaction (mục 5.2). Cần index `(status, run_at)`. Thêm `locked_until`/`heartbeat` để job của worker chết giữa chừng được nhận lại, và làm handler **idempotent**, vì "exactly once" không có thật khi có crash.
-
-### Bài 6: Email unique với soft delete
+### Bài 4: Email unique với soft delete
 
 **Đề:** bảng user có soft delete, người dùng xoá tài khoản rồi đăng ký lại bằng cùng email thì bị lỗi trùng. Sửa mà vẫn đảm bảo không có hai tài khoản *đang hoạt động* cùng email.
 
-**Lời giải:** generated column `active_email` + unique (mục 8), mình đã chạy thử: xoá mềm `a@x.com` rồi insert lại `a@x.com` thành công, bảng có hai dòng, chỉ một dòng active. Trên Postgres dùng partial unique index.
+**Lời giải:** generated column `active_email` + unique (mục 5), mình đã chạy thử: xoá mềm `a@x.com` rồi insert lại `a@x.com` thành công, bảng có hai dòng, chỉ một dòng active. Trên Postgres dùng partial unique index.
+
+### Bài 5: Đọc một EXPLAIN có `Using filesort`
+
+**Đề:** màn hình admin chạy `SELECT id, total, created_at FROM orders WHERE status = 'PAID' ORDER BY created_at DESC LIMIT 50` và `EXPLAIN` cho `type: ALL`, `Extra: Using where; Using filesort`. Giải thích từng phần và đề xuất sửa.
+
+**Lời giải:** `type: ALL` nghĩa là quét cả bảng vì không có index nào bắt đầu bằng `status`. `Using filesort` nghĩa là sau khi lọc, DB phải tự sắp xếp mọi dòng `PAID` theo `created_at` rồi mới lấy 50 dòng đầu, nên `LIMIT` không giúp gì cho phần quét. Sửa bằng index `(status, created_at)`: cột so sánh bằng trước, cột sắp xếp sau. Khi đó DB đi thẳng tới đoạn `status = 'PAID'` của index, đọc ngược theo `created_at` và dừng sau 50 dòng (`Backward index scan`, không còn filesort). Mỗi dòng vẫn phải lookup về bảng để lấy `total`; nếu muốn bỏ luôn bước này thì dùng `(status, created_at, total)`. Lưu ý selectivity: `status` ít giá trị, nhưng ở đây index vẫn đáng giá vì nó phục vụ **sắp xếp + LIMIT**, chứ không phải để lọc. Cuối cùng, đo lại bằng `EXPLAIN ANALYZE` trên dữ liệu cỡ production.
 
 ## Câu hỏi phỏng vấn
 
@@ -571,12 +404,12 @@ Mình chạy thử: lần mua thứ nhất affected rows = 1, lần thứ hai = 
 Là cấu trúc dữ liệu phụ (thường là B+tree) sắp xếp sẵn theo cột, cho phép tìm trong O(log n) thay vì quét cả bảng O(n). Đổi lại, ghi chậm hơn và tốn bộ nhớ.
 :::
 
-:::interview[ACID là gì?]{level=junior}
-Atomicity (tất cả hoặc không gì cả), Consistency (luôn giữ ràng buộc hợp lệ), Isolation (transaction đồng thời không thấy trạng thái dở dang của nhau theo mức isolation), Durability (đã commit thì không mất khi crash, nhờ redo log/WAL).
-:::
-
 :::interview[Bài toán N+1 là gì?]{level=junior}
 Một query lấy N bản ghi cha, rồi mỗi bản ghi lại kích hoạt một query lấy dữ liệu liên quan (thường do lazy loading của ORM): tổng 1 + N query. Sửa bằng JOIN FETCH, entity graph, batch fetching hoặc DTO projection.
+:::
+
+:::interview[Khi nào **không** nên thêm index?]{level=junior}
+Khi bảng rất nhỏ (quét cả bảng vẫn rẻ), khi cột có selectivity thấp và không phục vụ sắp xếp, khi bảng ghi rất nhiều mà truy vấn đọc theo cột đó hiếm, hoặc khi index mới là tiền tố của một index đã có (`(a)` thừa khi đã có `(a, b)`). Mỗi index làm chậm `INSERT`/`UPDATE` và chiếm buffer pool.
 :::
 
 ### Mid
@@ -593,26 +426,14 @@ Index chứa mọi cột mà query cần, nên DB không phải quay về bảng
 DB phải đọc rồi bỏ đi `offset` dòng trước khi trả về kết quả, chi phí tuyến tính theo độ sâu trang. Thay bằng keyset pagination: `WHERE (sort_key, id) < (last_sort_key, last_id) ORDER BY sort_key DESC, id DESC LIMIT n` với index phù hợp. Trên MySQL nên khai triển thành dạng OR để có range scan.
 :::
 
-:::interview[Optimistic và pessimistic locking khác nhau thế nào? Khi nào dùng cái nào?]{level=mid}
-Optimistic: không khoá, kiểm tra cột version khi ghi, xung đột thì retry. Hợp khi xung đột hiếm và cần giữ qua nhiều request. Pessimistic: `SELECT ... FOR UPDATE` khoá dòng trong transaction. Hợp khi xung đột thường xuyên hoặc retry đắt, nhưng giảm throughput và có thể deadlock.
+:::interview[Một API đột nhiên chậm, bạn điều tra câu SQL thế nào?]{level=mid}
+Lấy câu SQL và tham số thật từ slow query log hoặc APM. Chạy `EXPLAIN ANALYZE` để xem bước tốn nhất và so `rows` ước lượng với thực tế; lệch xa thì cập nhật statistics trước. Sau đó kiểm tra `type` (có `ALL` không), `key`/`key_len` (dùng mấy cột index), `Extra` (`Using filesort`, `Using temporary`), sargability và thứ tự cột của composite index. Sửa xong phải đo lại trên dữ liệu cỡ production.
 :::
 
 ### Senior
 
-:::interview[MySQL REPEATABLE READ có chống được lost update không? So với PostgreSQL.]{level=senior}
-Không, nếu ứng dụng đọc giá trị rồi ghi lại giá trị tính sẵn. InnoDB cho câu `UPDATE` ghi đè lên bản mới nhất mà không báo lỗi. PostgreSQL REPEATABLE READ phát hiện dòng đã bị transaction khác sửa sau snapshot và ném serialization error để ứng dụng retry. Cách sửa trung lập DB: update nguyên tử (`SET x = x + ?`), điều kiện trong WHERE, `FOR UPDATE`, hoặc optimistic version.
-:::
-
-:::interview[Write skew là gì, isolation level nào chặn được?]{level=senior}
-Hai transaction cùng đọc một tập dữ liệu thoả ràng buộc, mỗi bên sửa một dòng khác nhau, tổ hợp lại vi phạm ràng buộc (hai bác sĩ cùng xin nghỉ khi chỉ còn hai người trực). Snapshot isolation (MySQL RR, Postgres RR) không chặn được. Cần SERIALIZABLE (Postgres SSI), hoặc khoá tường minh tập dữ liệu đã đọc (`FOR UPDATE` trên các dòng liên quan, hoặc khoá một dòng "đại diện"), hoặc biến ràng buộc thành constraint của DB.
-:::
-
-:::interview[MVCC hoạt động thế nào trong InnoDB và vì sao transaction dài nguy hiểm?]{level=senior}
-Mỗi dòng có id transaction cuối cùng sửa nó và con trỏ tới undo log chứa phiên bản cũ. Consistent read dùng read view để chọn phiên bản nhìn thấy được, dựng lại từ undo nếu cần. Transaction dài giữ read view cũ nên purge không dọn được undo log (history list length tăng), mọi đọc phải lội qua chuỗi phiên bản dài hơn, hiệu năng giảm. Nó còn giữ lock và metadata lock, có thể chặn `ALTER TABLE`.
-:::
-
-:::interview[Một câu UPDATE gây khoá diện rộng và deadlock, bạn điều tra thế nào?]{level=senior}
-Kiểm tra `WHERE` có dùng index không, vì InnoDB khoá mọi bản ghi index nó quét, quét cả bảng là khoá cả bảng. Xem `SHOW ENGINE INNODB STATUS` (phần LATEST DETECTED DEADLOCK), `performance_schema.data_locks` để biết khoá nào đang giữ/chờ. Sửa: thêm index, khoá theo thứ tự nhất quán, rút ngắn transaction, cân nhắc READ COMMITTED để giảm gap lock nếu nghiệp vụ cho phép, và retry khi deadlock.
+:::interview[Vì sao UUID v4 làm khoá chính có hại trong InnoDB, và nên dùng gì?]{level=senior}
+InnoDB sắp xếp dữ liệu vật lý theo PK. UUID v4 ngẫu nhiên nên mỗi insert rơi vào một chỗ bất kỳ trong cây, gây page split, page chỉ đầy một phần và buffer pool phải giữ nhiều page "nóng" hơn. UUID 16 byte (hoặc 36 byte nếu lưu dạng chuỗi) còn bị chép vào mọi secondary index. Lựa chọn: `BIGINT AUTO_INCREMENT` làm PK nội bộ và một cột UUID unique để lộ ra ngoài; hoặc ID tăng theo thời gian như UUIDv7/ULID lưu dạng `BINARY(16)`. MySQL có `UUID_TO_BIN(uuid, 1)` để đảo các phần thời gian của UUID v1 cho tăng dần.
 :::
 
 :::interview[Bạn có ủng hộ soft delete không?]{level=senior}
@@ -629,17 +450,13 @@ Tuỳ dữ liệu. Ủng hộ cho dữ liệu cần khôi phục hoặc cần gi
 | leftmost prefix | /ˈleftməʊst ˈpriːfɪks/ | tiền tố bên trái | "The composite index only helps queries that use its leftmost prefix." |
 | selectivity | /səˌlekˈtɪvəti/ | độ chọn lọc | "A status column has low selectivity, so an index on it alone rarely helps." |
 | execution plan | /ˌeksɪˈkjuːʃn plæn/ | kế hoạch thực thi | "Let's check the execution plan before adding another index." |
-| isolation level | /ˌaɪsəˈleɪʃn ˈlevl/ | mức cô lập | "Postgres defaults to READ COMMITTED, while MySQL defaults to REPEATABLE READ." |
-| lost update | /lɒst ˈʌpdeɪt/ | mất cập nhật | "A read-modify-write in application code caused a lost update." |
-| write skew | /raɪt skjuː/ | lệch ghi | "Snapshot isolation doesn't prevent write skew; you need SERIALIZABLE or explicit locks." |
-| deadlock | /ˈdedlɒk/ | khoá chết | "We avoid deadlocks by always locking accounts in ascending id order." |
-| pessimistic locking | /ˌpesɪˈmɪstɪk ˈlɒkɪŋ/ | khoá bi quan | "Pessimistic locking makes sense when conflicts are frequent." |
-| optimistic locking | /ˌɒptɪˈmɪstɪk ˈlɒkɪŋ/ | khoá lạc quan | "With optimistic locking, a version column detects concurrent changes." |
-| snapshot | /ˈsnæpʃɒt/ | ảnh chụp dữ liệu tại một thời điểm | "Each transaction reads from a consistent snapshot." |
+| sargable | /ˈsɑːɡəbl/ | điều kiện dùng được index | "Wrapping the column in DATE() makes the predicate non-sargable." |
+| filesort | /ˈfaɪlsɔːt/ | bước sắp xếp thêm ngoài index | "Using filesort tells me the index doesn't match the ORDER BY." |
+| lazy loading | /ˈleɪzi ˈləʊdɪŋ/ | chỉ tải dữ liệu liên quan khi được truy cập | "Lazy loading inside a loop is the usual cause of N+1 queries." |
 | keyset pagination | /ˈkiːset ˌpædʒɪˈneɪʃn/ | phân trang theo con trỏ | "Keyset pagination keeps deep pages as fast as the first one." |
 | tie-breaker | /ˈtaɪ ˌbreɪkə/ | tiêu chí phụ phá hoà | "I always add the id as a tie-breaker so the sort order is unique." |
-| idempotent | /ˌaɪdemˈpəʊtənt/ | chạy nhiều lần cùng kết quả | "Job handlers must be idempotent because retries will happen." |
-| bloat | /bləʊt/ | phình to | "Long-running transactions cause table bloat in Postgres." |
+| soft delete | /sɒft dɪˈliːt/ | xoá mềm bằng cờ/thời điểm xoá | "Soft delete needs a partial unique index, otherwise re-registration fails." |
+| page split | /peɪdʒ splɪt/ | tách một page index đầy thành hai | "Random UUID keys cause page splits all over the clustered index." |
 
 ---
 

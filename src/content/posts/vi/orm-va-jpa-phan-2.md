@@ -1,5 +1,5 @@
 ---
-title: "ORM và JPA (phần 2): JPQL, native query, @Transactional và locking"
+title: "ORM và JPA: JPQL, native query, @Transactional và locking"
 description: "Giới hạn của derived query, JPQL và native query với @Query và @Modifying, truy vấn động, các cạm bẫy của @Transactional, optimistic và pessimistic locking, open-session-in-view."
 date: 2026-11-17
 area: database
@@ -9,7 +9,9 @@ series: backend-fundamentals
 tags: [jpa, jpql, native-query, transactional, optimistic-locking, open-session-in-view]
 ---
 
-[Phần 1](/posts/orm-va-jpa) đã nói về entity, quan hệ, persistence context và N+1. Phần này giải quyết hai vấn đề slide buổi ORM 3 đặt ra: **truy vấn phức tạp** khi derived query không đủ, và **cập nhật hiệu quả** khi không muốn select rồi mới update. Sau đó là các chủ đề senior: `@Transactional` hoạt động thế nào và hỏng ở đâu, khoá lạc quan và bi quan, và vì sao nên tắt open-session-in-view.
+> Cụm bài **ORM và JPA**: [1. Entity và repository](/posts/orm-va-jpa) · [2. Quan hệ entity](/posts/jpa-quan-he-va-persistence-context) · [3. Schema E-Learning, DTO, JSON](/posts/jpa-anh-xa-e-learning-va-json) · [4. Persistence context và N+1](/posts/jpa-persistence-context-va-n-plus-1) · **5. JPQL, @Transactional, locking**
+
+[Bài 1](/posts/orm-va-jpa) đã nói về entity và repository, [bài 2](/posts/jpa-quan-he-va-persistence-context) và [bài 3](/posts/jpa-anh-xa-e-learning-va-json) về quan hệ entity và schema E-Learning, [bài 4](/posts/jpa-persistence-context-va-n-plus-1) về persistence context và N+1. Bài này giải quyết hai vấn đề slide buổi ORM 3 đặt ra: **truy vấn phức tạp** khi derived query không đủ, và **cập nhật hiệu quả** khi không muốn select rồi mới update. Sau đó là các chủ đề senior: `@Transactional` hoạt động thế nào và hỏng ở đâu, khoá lạc quan và bi quan, và vì sao nên tắt open-session-in-view.
 
 ## 1. Đặt vấn đề
 
@@ -139,9 +141,14 @@ int updateStatusNative(@Param("username") String username, @Param("status") Stri
         on duplicate key update views = views + 1
         """, nativeQuery = true)
 void incrementViews(@Param("courseId") Long courseId); // upsert đặc thù MySQL
+
+@Modifying
+@Transactional
+@Query(value = "delete from users where status = :status and updated_date < :before", nativeQuery = true)
+int deleteInactiveBefore(@Param("status") String status, @Param("before") LocalDateTime before);
 ```
 
-(Ví dụ native delete trong slide thiếu khai báo method, và dùng lẫn tên bảng `user`/`users`; bản ở trên đã thống nhất là `users`.)
+(Ví dụ native delete trong slide chỉ có câu SQL mà thiếu khai báo method, và dùng lẫn tên bảng `user`/`users`. `deleteInactiveBefore` ở trên là bản đầy đủ: `@Modifying` + `@Transactional`, tham số có `@Param`, trả về số dòng bị xoá; tất cả thống nhất dùng `users`.)
 
 Truy vấn báo cáo với window function, thứ JPQL chuẩn không làm được:
 
@@ -381,7 +388,7 @@ public void enroll(long courseId, long studentId) { ... }
 
 (Thứ tự proxy quan trọng: retry phải bọc **bên ngoài** transaction, mỗi lần thử là một transaction mới. Spring Retry mặc định có order cao hơn transaction nên đúng như vậy; tách ra hai bean là cách chắc chắn nhất.)
 
-`@Version` cũng là cách đúng để làm optimistic concurrency qua HTTP: trả version dưới dạng `ETag`, client gửi lại bằng `If-Match`, version lệch thì trả `412` (xem bài [Web và REST API](/posts/web-va-rest-api)).
+`@Version` cũng là cách đúng để làm optimistic concurrency qua HTTP: trả version dưới dạng `ETag`, client gửi lại bằng `If-Match`, version lệch thì trả `412` (xem bài [thiết kế REST API](/posts/thiet-ke-rest-api-spring-boot)).
 
 ### 6.2. Pessimistic locking
 

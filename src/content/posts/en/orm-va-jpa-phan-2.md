@@ -1,5 +1,5 @@
 ---
-title: "ORM and JPA (part 2): JPQL, native queries, @Transactional and locking"
+title: "ORM and JPA: JPQL, native queries, @Transactional and locking"
 description: "Where derived queries fall short, JPQL and native queries with @Query and @Modifying, dynamic queries, @Transactional pitfalls, optimistic vs pessimistic locking and open-session-in-view."
 date: 2026-11-17
 area: database
@@ -9,7 +9,9 @@ series: backend-fundamentals
 tags: [jpa, jpql, native-query, transactional, optimistic-locking, open-session-in-view]
 ---
 
-[Part 1](/en/posts/orm-va-jpa) covered entities, relationships, the persistence context and N+1. This part tackles the two problems raised in the third ORM lesson: **complex queries** that derived queries can't express, and **efficient updates** that don't need a SELECT first. Then come the senior topics: how `@Transactional` works and where it breaks, optimistic vs pessimistic locking, and why you should turn off open-session-in-view.
+> **ORM and JPA** series: [1. Entities and repositories](/en/posts/orm-va-jpa) · [2. Entity relationships](/en/posts/jpa-quan-he-va-persistence-context) · [3. The E-Learning schema, DTOs, JSON](/en/posts/jpa-anh-xa-e-learning-va-json) · [4. Persistence context and N+1](/en/posts/jpa-persistence-context-va-n-plus-1) · **5. JPQL, @Transactional, locking**
+
+[Part 1](/en/posts/orm-va-jpa) covered entities and repositories, and [parts 2](/en/posts/jpa-quan-he-va-persistence-context) and [3](/en/posts/jpa-anh-xa-e-learning-va-json) entity relationships and the E-Learning schema, and [part 4](/en/posts/jpa-persistence-context-va-n-plus-1) the persistence context and N+1. This part tackles the two problems raised in the third ORM lesson: **complex queries** that derived queries can't express, and **efficient updates** that don't need a SELECT first. Then come the senior topics: how `@Transactional` works and where it breaks, optimistic vs pessimistic locking, and why you should turn off open-session-in-view.
 
 ## 1. The problems
 
@@ -139,9 +141,14 @@ int updateStatusNative(@Param("username") String username, @Param("status") Stri
         on duplicate key update views = views + 1
         """, nativeQuery = true)
 void incrementViews(@Param("courseId") Long courseId); // MySQL-specific upsert
+
+@Modifying
+@Transactional
+@Query(value = "delete from users where status = :status and updated_date < :before", nativeQuery = true)
+int deleteInactiveBefore(@Param("status") String status, @Param("before") LocalDateTime before);
 ```
 
-(The slides' native delete example is missing its method declaration and mixes the table names `user` and `users`; the versions above stick to `users`.)
+(The slides' native delete example has only the SQL, with no method declaration, and mixes the table names `user` and `users`. `deleteInactiveBefore` above is the complete version: `@Modifying` + `@Transactional`, `@Param` on each parameter, returning the number of deleted rows; everything uses `users`.)
 
 A reporting query with a window function, which standard JPQL can't express:
 
@@ -381,7 +388,7 @@ public void enroll(long courseId, long studentId) { ... }
 
 (Proxy order matters: the retry must wrap the transaction from **outside**, so each attempt is a fresh transaction. Spring Retry's advice is ordered ahead of the transaction advice by default, so this works; splitting them into two beans is the bulletproof option.)
 
-`@Version` is also the right way to do optimistic concurrency over HTTP: expose the version as an `ETag`, have the client send it back with `If-Match`, and return `412` on a mismatch (see [Web and REST APIs](/en/posts/web-va-rest-api)).
+`@Version` is also the right way to do optimistic concurrency over HTTP: expose the version as an `ETag`, have the client send it back with `If-Match`, and return `412` on a mismatch (see [REST API design](/en/posts/thiet-ke-rest-api-spring-boot)).
 
 ### 6.2. Pessimistic locking
 

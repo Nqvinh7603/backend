@@ -1,15 +1,17 @@
 ---
-title: "Lập trình hướng đối tượng (phần 2): thiết kế class, UML, wrapper, BigDecimal và String"
-description: "Đọc và vẽ UML class diagram, 6 quan hệ giữa các class và cách viết chúng bằng code, wrapper class, BigInteger/BigDecimal cho tiền, String và StringBuilder."
+title: "Lập trình hướng đối tượng: UML class diagram và 6 quan hệ giữa các class"
+description: "Đọc và vẽ UML class diagram, 6 quan hệ giữa các class (kế thừa, triển khai, composition, aggregation, association, dependency) và cách viết chúng bằng code."
 date: 2026-11-17
 area: oop-design
 level: mid
 kind: concept
 series: backend-fundamentals
-tags: [uml-class-diagram, composition, wrapper-class, bigdecimal, stringbuilder]
+tags: [uml-class-diagram, composition, aggregation, dependency, generalization]
 ---
 
-[Phần 1](/posts/lap-trinh-huong-doi-tuong) đã nói về class, object và 4 tính chất OOP. Biết cú pháp chưa đủ: khi hệ thống có vài chục class, câu hỏi khó hơn là **các class nên quan hệ với nhau thế nào**. Ai giữ ai, ai tạo ra ai, xoá cái này thì cái kia có mất theo không. Phần này nói về cách vẽ và đọc thiết kế bằng UML, 6 kiểu quan hệ giữa class, và vài class "nền" mà backend Java dùng hằng ngày: wrapper, `BigDecimal`, `String`, `StringBuilder`.
+> Cụm bài **Lập trình hướng đối tượng**: [1. Class, object, access modifier](/posts/lap-trinh-huong-doi-tuong) · [2. Bất biến, equals/hashCode, final](/posts/bat-bien-equals-hashcode-va-final) · [3. Kế thừa, đóng gói, đa hình](/posts/ke-thua-dong-goi-va-da-hinh) · [4. Abstract class, interface](/posts/abstract-class-va-interface) · **5. UML, quan hệ giữa class** · [6. Wrapper, BigDecimal, String](/posts/wrapper-bigdecimal-va-string)
+
+Các phần trước đã nói về [class và object](/posts/lap-trinh-huong-doi-tuong), [object bất biến và `equals`/`hashCode`](/posts/bat-bien-equals-hashcode-va-final), [kế thừa và đa hình](/posts/ke-thua-dong-goi-va-da-hinh), [abstract class và interface](/posts/abstract-class-va-interface). Biết cú pháp chưa đủ: khi hệ thống có vài chục class, câu hỏi khó hơn là **các class nên quan hệ với nhau thế nào**. Ai giữ ai, ai tạo ra ai, xoá cái này thì cái kia có mất theo không. Phần này nói về cách vẽ và đọc thiết kế bằng UML class diagram và 6 kiểu quan hệ giữa class. Các class "nền" mà backend Java dùng hằng ngày (wrapper, `BigInteger`/`BigDecimal`, `String`, `StringBuilder`) nằm ở [phần 6](/posts/wrapper-bigdecimal-va-string).
 
 ## 1. UML class diagram
 
@@ -75,7 +77,7 @@ Xếp theo mức độ gắn kết từ mạnh nhất tới yếu nhất: kế t
 
 ### 2.1. Kế thừa
 
-`Dog` là một `Animal`, `SavingsAccount` là một `BankAccount`. Lớp con nhận lại thuộc tính và method của lớp cha (xem phần kế thừa ở [phần 1](/posts/lap-trinh-huong-doi-tuong)).
+`Dog` là một `Animal`, `SavingsAccount` là một `BankAccount`. Lớp con nhận lại thuộc tính và method của lớp cha (xem [phần 3](/posts/ke-thua-dong-goi-va-da-hinh)).
 
 ```java
 abstract class BankAccount {
@@ -88,6 +90,8 @@ class SavingsAccount extends BankAccount {
 }
 ```
 
+Khi nhiều lớp con cùng kế thừa một lớp cha (ví dụ `Shape` có `Polygon`, `Ellipse`, `Spline`), UML cho hai cách vẽ: mỗi lớp con một mũi tên riêng, mỗi mũi tên có tam giác riêng chạm vào lớp cha (*separate target*); hoặc gộp các đường lại thành một cây, chỉ dùng **một** tam giác chung ở lớp cha (*shared target*). Hai cách có cùng ý nghĩa; cách gộp gọn hơn khi có nhiều lớp con.
+
 ### 2.2. Triển khai (realization)
 
 Quan hệ giữa interface và class cài đặt nó.
@@ -99,6 +103,8 @@ class EmailNotifier implements Notifier {
     @Override public void send(String to, String message) { /* gọi SMTP */ }
 }
 ```
+
+Ví dụ trong slide (`Vehicle` có `Car`, `Ship` cài đặt) ghi thuộc tính là `+ $name`, đây là kiểu viết biến của PHP. Theo UML cho Java thì viết `+name: String`.
 
 ### 2.3. Thành phần (composition): "sống cùng, chết cùng"
 
@@ -126,6 +132,23 @@ record OrderLine(String sku, int qty, BigDecimal unitPrice) {
 
 :::pitfall[Trong composition, tổng thể tạo ra phần, không phải class thành phần]{level=mid}
 Với composition (ví dụ `Order` sở hữu các `OrderLine`), **slide ghi chỗ này bị nhầm:** "các thuộc tính đó phải được khởi tạo bên trong class *thành phần*". Đúng ra phải là bên trong class **tổng thể**: tổng thể tạo ra phần (`lines.add(new OrderLine(...))` nằm trong `Order`) và kiểm soát vòng đời của nó.
+:::
+
+:::pitfall[Class có setter nhận phần từ bên ngoài là aggregation, không phải composition]{level=mid}
+Ví dụ composition trong slide là `Human` gồm `Head` và `Body`, nhưng `Human` lại có `setHead(Head)` và `setBody(Body)` public. Như vậy phần được tạo **ở bên ngoài** rồi gắn vào, có thể bị chia sẻ hoặc tráo đổi: đó là aggregation. Muốn đúng composition thì tổng thể tự tạo phần và không lộ setter:
+
+```java
+public final class Human {
+    private final Head head;
+    private final Body body;
+
+    public Human(String name) {
+        this.head = new Head(name);   // phần sinh ra cùng tổng thể
+        this.body = new Body();
+    }
+    // không có setHead/setBody; nếu cần đọc thì trả về bản sao hoặc giá trị bất biến
+}
+```
 :::
 
 Trong JPA, composition tương ứng với `@OneToMany(cascade = ALL, orphanRemoval = true)` hoặc `@Embedded`. Trong Domain-Driven Design, đây chính là **aggregate**: `Order` là aggregate root, mọi thay đổi đối với `OrderLine` đều phải đi qua `Order` để giữ invariant (ví dụ tổng tiền không vượt hạn mức).
@@ -209,146 +232,13 @@ final class CountingList<E> {
 Composition cho phép thay đổi hành vi lúc chạy (truyền vào một `List` khác), test dễ hơn, và không bị lộ ra những method không mong muốn của lớp cha. Đây là nền của các pattern Decorator, Strategy, Adapter.
 :::
 
-## 3. Wrapper class
-
-Kiểu nguyên thuỷ không phải object, nên không dùng được ở những chỗ cần object: generics (`List<int>` không hợp lệ), giá trị `null`, các method tiện ích. Mỗi kiểu nguyên thuỷ có một **wrapper class** tương ứng:
-
-| Primitive | Wrapper | | Primitive | Wrapper |
-| --- | --- | --- | --- | --- |
-| `byte` | `Byte` | | `float` | `Float` |
-| `short` | `Short` | | `double` | `Double` |
-| `int` | `Integer` | | `char` | `Character` |
-| `long` | `Long` | | `boolean` | `Boolean` |
-
-- Wrapper là class **bất biến** và `final`.
-- **Autoboxing / unboxing:** compiler tự chuyển đổi `int ↔ Integer`. `Integer c = a + b;` chạy được vì `a` và `b` được unbox thành `int`, cộng lại, rồi kết quả được box ngược thành `Integer`.
-
-```java
-Integer a = 1, b = 2;
-Integer c = a + b;                       // unbox, cộng, rồi box: Integer.valueOf(a.intValue() + b.intValue())
-
-int parsed = Integer.parseInt("42");     // String -> int
-Integer boxed = Integer.valueOf("42");   // String -> Integer (có dùng cache)
-String bin = Integer.toBinaryString(10); // "1010"
-int max = Integer.MAX_VALUE;             // 2147483647
-Character.isDigit('7');                  // true
-Boolean.parseBoolean("TRUE");            // true (không phân biệt hoa thường)
-Double.compare(0.1 + 0.2, 0.3);          // 1
-```
-
-Ba cái bẫy production:
-
-:::pitfall[Wrapper: `==`, unbox `null` và chi phí boxing gây lỗi production]{level=mid}
-1. **`==` trên wrapper (`Integer`, `Long`...):** `Integer.valueOf` cache các giá trị từ -128 tới 127. `Integer x = 127, y = 127; x == y` cho ra `true`, nhưng với 128 thì cho ra `false`. Luôn dùng `equals`.
-2. **Unbox `null` sẽ ném `NullPointerException`:** `Integer count = map.get("x"); int c = count;` sẽ nổ nếu key không có trong map. Kiểu trả về `Integer` từ JPA hay JSON có thể là `null`.
-3. **Chi phí:** `Long sum = 0L; for (...) sum += i;` tạo ra hàng triệu object `Long`. Trong vòng lặp nóng hãy dùng primitive, dùng `IntStream`, hoặc dùng thư viện collection cho primitive.
-:::
-
-:::pitfall[`list.remove(1)` trên `List<Integer>` xoá theo vị trí, không theo giá trị]{level=junior}
-Bẫy overload khi có autoboxing: với `List<Integer>`, `list.remove(1)` xoá phần tử ở **vị trí** 1, còn `list.remove(Integer.valueOf(1))` xoá **giá trị** 1.
-:::
-
-## 4. BigInteger và BigDecimal
-
-`long` chỉ tới khoảng 9,2 × 10¹⁸, còn `double` thì không chính xác. Khi cần số nguyên cực lớn hoặc số thập phân chính xác tuyệt đối, ta dùng:
-
-- **`BigInteger`**: số nguyên có độ lớn tuỳ ý (về lý thuyết bị giới hạn bởi bộ nhớ). Dùng cho mật mã (RSA), giai thừa lớn, ID cực lớn.
-- **`BigDecimal`**: số thập phân chính xác, gồm một `BigInteger` (unscaled value) và một `scale` (số chữ số sau dấu phẩy). Đây là **chuẩn để tính tiền**.
-
-Cả hai đều bất biến, và phép tính dùng method (`add`, `subtract`, `multiply`, `divide`, `remainder`/`mod`, `pow`) thay vì toán tử.
-
-```java
-BigInteger big = BigInteger.TWO.pow(100);                 // 1267650600228229401496703205376
-BigInteger r = new BigInteger("123456789123456789").mod(BigInteger.valueOf(97));
-
-BigDecimal price = new BigDecimal("19.99");               // tạo từ String
-BigDecimal qty = BigDecimal.valueOf(3);
-BigDecimal total = price.multiply(qty);                    // 59.97
-total = total.add(new BigDecimal("0.03"));                 // 60.00 (phải gán lại vì bất biến)
-```
-
-Những bẫy của `BigDecimal` mà phỏng vấn senior hay hỏi:
-
-:::pitfall[`BigDecimal`: constructor `double`, `equals` và `compareTo`, chia không có scale]{level=senior}
-```java
-new BigDecimal(0.1);          // 0.1000000000000000055511151231257827021181583404541015625  (SAI)
-new BigDecimal("0.1");        // 0.1  (đúng)
-BigDecimal.valueOf(0.1);      // 0.1  (đúng: đi qua Double.toString)
-
-new BigDecimal("2.0").equals(new BigDecimal("2.00"));          // false: equals so sánh cả scale
-new BigDecimal("2.0").compareTo(new BigDecimal("2.00")) == 0;  // true: so sánh giá trị thì dùng compareTo
-
-BigDecimal.ONE.divide(new BigDecimal("3"));                    // ArithmeticException: số thập phân vô hạn
-BigDecimal.ONE.divide(new BigDecimal("3"), 4, RoundingMode.HALF_UP);   // 0.3333
-```
-
-- Luôn tạo từ `String` hoặc dùng `valueOf`, **không dùng constructor nhận `double`**.
-- Phép chia luôn phải chỉ rõ scale và `RoundingMode` (hoặc một `MathContext`).
-- So sánh giá trị bằng `compareTo`. Hệ quả: `BigDecimal` làm key của `HashMap`/`HashSet` có thể gây bất ngờ, vì `2.0` và `2.00` bị coi là hai key khác nhau. Có thể gọi `stripTrailingZeros()` trước.
-:::
-
-:::tradeoff[Tiền: `HALF_UP` hay `HALF_EVEN`, `BigDecimal` hay `long` theo đơn vị nhỏ nhất]{level=senior}
-- Quy ước làm tròn tiền phải theo nghiệp vụ: `HALF_UP` là cách làm tròn thông thường, `HALF_EVEN` (làm tròn kiểu ngân hàng) giảm sai lệch tích luỹ khi tổng hợp nhiều số. Cột DB tương ứng là `NUMERIC(19, 4)` hoặc tương tự, **không dùng `FLOAT`**.
-- Lưu tiền bằng `BigDecimal` thì chính xác nhưng chậm và dài dòng. Một cách khác là lưu tiền bằng `long` theo đơn vị nhỏ nhất (cent, đồng): nhanh hơn, nhưng phải tự quản lý chuyện làm tròn và đơn vị tiền tệ.
-:::
-
-## 5. String, StringBuilder (và StringBuffer)
-
-**`String` bất biến.** Mọi method "sửa" chuỗi (`concat`, `replace`, `toUpperCase`, `substring`...) đều trả về **chuỗi mới**, chuỗi cũ giữ nguyên. Lý do thiết kế như vậy:
-
-- **String pool:** các literal giống nhau dùng chung một object, nhờ vậy tiết kiệm bộ nhớ. Việc chia sẻ này chỉ an toàn khi chuỗi không bị sửa được.
-- **Bảo mật:** đường dẫn file, URL, tên class được truyền đi rồi thì không ai sửa được nữa.
-- **Thread-safe** và **cache được hash**, nên chuỗi là loại key rất tốt cho `HashMap`.
-
-```java
-String s1 = "hi";
-String s2 = "hi";                 // cùng object trong pool với s1
-String s3 = new String("hi");     // object mới trên heap
-s1 == s2;          // true
-s1 == s3;          // false
-s1.equals(s3);     // true: luôn dùng equals để so sánh chuỗi
-s1 == s3.intern(); // true: intern() trả về bản trong pool
-```
-
-**`StringBuilder`** là chuỗi **có thể thay đổi**: các method `append`, `insert`, `delete`, `reverse`, `setCharAt` sửa trực tiếp trên một mảng ký tự bên trong, và mảng này tự nới khi đầy.
-
-```java
-StringBuilder sb = new StringBuilder("abc");
-sb.reverse().insert(0, '>').append(42);   // ">cba42": các method trả về chính sb nên gọi nối tiếp được
-String result = sb.toString();
-```
-
-:::tradeoff[`String`, `StringBuilder` hay `StringBuffer`]{level=mid}
-| | `String` | `StringBuilder` | `StringBuffer` |
-| --- | --- | --- | --- |
-| Thay đổi được | Không | Có | Có |
-| Thread-safe | Có (vì bất biến) | Không | Có (các method `synchronized`) |
-| Dùng khi | Hầu hết mọi trường hợp | Ghép chuỗi trong vòng lặp | Code cũ; hiếm khi cần tới |
-
-**Khi nào cần `StringBuilder`?** Nối chuỗi bằng `+` trong một biểu thức đơn lẻ thì không sao: compiler đã tối ưu (từ Java 9 dùng `invokedynamic` với `StringConcatFactory`). Nhưng nối chuỗi trong **vòng lặp** thì mỗi vòng tạo ra một `String` mới và copy lại toàn bộ nội dung cũ, nên độ phức tạp là O(n²):
-
-```java
-String csv = "";
-for (String id : ids) csv += id + ",";         // O(n²): tạo n chuỗi trung gian
-
-StringBuilder sb = new StringBuilder(ids.size() * 8);
-for (String id : ids) sb.append(id).append(','); // O(n)
-
-String joined = String.join(",", ids);           // gọn nhất cho trường hợp này
-```
-:::
-
-:::til[Compact strings (Java 9) và string pool nằm trên heap]{level=mid}
-Một vài chi tiết bên trong của `String`: từ Java 9, *compact strings* lưu chuỗi chỉ gồm ký tự Latin-1 bằng 1 byte cho mỗi ký tự thay vì 2 byte, giúp giảm bộ nhớ heap đáng kể. String pool nằm trên heap (từ Java 7), nên được GC dọn như object bình thường. Các method nên biết: `isBlank`, `strip`, `repeat`, `lines` (Java 11), text block `"""` (Java 15), `formatted` (Java 15).
-:::
-
 ## Bài tập
 
 Code đã chạy thử trên JDK 21.
 
 ### 1. Vẽ UML class diagram cho class phân số ở buổi trước
 
-Class `Fraction` (lời giải đầy đủ ở [phần 1](/posts/lap-trinh-huong-doi-tuong)) có tử số và mẫu số `private`, có constructor, method rút gọn, method chuyển sang chuỗi, và 4 phép toán trả về phân số mới.
+Class `Fraction` (lời giải đầy đủ ở [phần 2](/posts/bat-bien-equals-hashcode-va-final)) có tử số và mẫu số `private`, có constructor, method rút gọn, method chuyển sang chuỗi, và 4 phép toán trả về phân số mới.
 
 ```mermaid
 classDiagram
@@ -432,44 +322,6 @@ System.out.println(order.total() + " " + order.checkout(new CardPayment()));   /
 
 Xoá `Order` thì các `OrderLine` mất theo (composition). Xoá `Category` thì `Product` vẫn còn (aggregation). `Order` chỉ dùng `PaymentMethod` trong lúc `checkout` (dependency).
 
-### 3. Viết code dùng các method của wrapper, String, StringBuilder, BigInteger, BigDecimal
-
-```java
-// Wrapper
-int n = Integer.parseInt("2024");
-Integer cached1 = 100, cached2 = 100;
-System.out.println(cached1 == cached2);                    // true (nằm trong cache)
-System.out.println(Integer.valueOf(1000).equals(1000));    // true
-System.out.println(Integer.toHexString(255) + " " + Long.MAX_VALUE + " " + Character.toUpperCase('a'));
-System.out.println(Integer.compare(3, 7) + " " + Integer.sum(3, 7) + " " + Integer.bitCount(7));
-
-// String
-String s = "  Backend Java  ";
-System.out.println(s.strip().toLowerCase().replace("java", "Spring"));   // "backend Spring"
-System.out.println("a,b,,c".split(",").length);           // 4
-System.out.println("ha".repeat(3) + " " + "abc".contains("b") + " " + "abc".indexOf('c'));
-System.out.println(String.join("-", List.of("2026", "11", "17")));       // 2026-11-17
-System.out.println("Xin chào %s, bạn %d tuổi".formatted("Vinh", 28));
-
-// StringBuilder
-StringBuilder sb = new StringBuilder();
-for (int i = 1; i <= 5; i++) sb.append(i).append(i < 5 ? "," : "");
-sb.insert(0, '[').append(']');
-System.out.println(sb + " " + sb.length() + " " + sb.reverse());         // [1,2,3,4,5] 11 ]5,4,3,2,1[
-
-// BigInteger: 30! vượt xa long
-BigInteger fact = BigInteger.ONE;
-for (int i = 2; i <= 30; i++) fact = fact.multiply(BigInteger.valueOf(i));
-System.out.println(fact + " " + fact.bitLength() + " bits " + BigInteger.valueOf(97).isProbablePrime(20));
-
-// BigDecimal: tính tiền
-BigDecimal price = new BigDecimal("199000");
-BigDecimal vat = price.multiply(new BigDecimal("0.08")).setScale(0, RoundingMode.HALF_UP);
-BigDecimal perPerson = price.add(vat).divide(BigDecimal.valueOf(3), 0, RoundingMode.HALF_EVEN);
-System.out.println(vat + " " + price.add(vat) + " " + perPerson);        // 15920 214920 71640
-System.out.println(new BigDecimal("1.10").stripTrailingZeros().toPlainString());   // 1.1
-```
-
 ## Câu hỏi phỏng vấn
 
 ### Junior
@@ -478,12 +330,8 @@ System.out.println(new BigDecimal("1.10").stripTrailingZeros().toPlainString());
 Lần lượt là public, private, protected, package-private. Thành viên static được gạch chân, method abstract viết nghiêng, `/` đánh dấu thuộc tính dẫn xuất (tính từ dữ liệu khác).
 :::
 
-:::interview[Wrapper class là gì? Autoboxing là gì?]{level=junior}
-Wrapper là class bọc một giá trị primitive (`Integer` bọc `int`...) để dùng được ở những chỗ cần object, như generics hay giá trị `null`. Autoboxing/unboxing là compiler tự chuyển đổi qua lại giữa primitive và wrapper, bên dưới là các lời gọi `valueOf()` và `intValue()`.
-:::
-
-:::interview[Vì sao String bất biến?]{level=junior}
-Để dùng chung được trong string pool, để an toàn khi làm tham số nhạy cảm (đường dẫn, URL, tên class), để thread-safe, và để cache được hash, nhờ vậy chuỗi là key tốt cho `HashMap`.
+:::interview[Trong UML, kế thừa và triển khai interface được vẽ khác nhau thế nào?]{level=junior}
+Kế thừa (generalization): đường **liền**, đầu tam giác rỗng, đi từ lớp con tới lớp cha. Triển khai (realization): đường **đứt**, đầu tam giác rỗng, đi từ class tới interface. Nhiều lớp con có thể vẽ mỗi lớp một mũi tên, hoặc gộp chung một tam giác ở lớp cha; hai cách có cùng ý nghĩa.
 :::
 
 ### Mid
@@ -492,16 +340,12 @@ Wrapper là class bọc một giá trị primitive (`Integer` bọc `int`...) đ
 Composition: tổng thể sở hữu và tạo ra phần, phần mất theo khi tổng thể mất (`Order` và `OrderLine`). Aggregation: phần được tạo ở ngoài rồi truyền vào, sống độc lập và có thể được chia sẻ (`Team` và `Player`). Trong code, điểm khác nằm ở chỗ ai gọi `new` và ai chịu trách nhiệm vòng đời. Ở database, điều này thể hiện qua cascade delete và orphan removal.
 :::
 
-:::interview[String, StringBuilder và StringBuffer khác nhau thế nào? Khi nào dùng cái nào?]{level=mid}
-`String` bất biến. `StringBuilder` thay đổi được nhưng không thread-safe, nhanh. `StringBuffer` thay đổi được và thread-safe nhờ `synchronized`, nên chậm hơn và hiếm khi cần. Ghép chuỗi trong vòng lặp thì dùng `StringBuilder` (hoặc `String.join`, `Collectors.joining`). Nối trong một biểu thức đơn lẻ thì dùng `+` vì compiler đã tối ưu.
+:::interview[Association và dependency khác nhau thế nào khi nhìn vào code?]{level=mid}
+Association: A giữ tham chiếu tới B lâu dài, thường là một field (`Driver` có field `Car`). Dependency: A chỉ dùng B tạm thời, qua tham số, biến cục bộ, kiểu trả về hoặc lời gọi static (`ReportService.export(report, renderer)`). Chiều của dependency: A phụ thuộc B khi thay đổi ở B có thể buộc A thay đổi theo, mũi tên nét đứt đi từ A tới B.
 :::
 
-:::interview[`Integer a = 1000, b = 1000; a == b` cho kết quả gì? Còn `int c = mapOfInteger.get("missing");` thì sao?]{level=mid}
-Câu đầu cho `false`, vì 1000 nằm ngoài cache -128 tới 127 nên là hai object khác nhau. Câu sau ném `NullPointerException`, vì unbox giá trị `null`.
-:::
-
-:::interview[Vì sao không dùng `double` để tính tiền? Dùng `BigDecimal` thế nào cho đúng?]{level=mid}
-`double` là số nhị phân, không biểu diễn chính xác được 0,1, nên sai số tích luỹ dần. Với `BigDecimal`: tạo từ `String` hoặc `valueOf`, phép chia phải chỉ rõ scale và `RoundingMode`, so sánh bằng `compareTo` (vì `equals` so cả scale), thống nhất quy tắc làm tròn với nghiệp vụ, và cột DB dùng kiểu `NUMERIC`/`DECIMAL`.
+:::interview[`Car` có `setEngine(Engine)` public. Quan hệ `Car`–`Engine` có phải composition không?]{level=mid}
+Không hẳn. Nếu engine được tạo ở ngoài rồi gắn vào và có thể tráo đổi hay dùng chung, thì vòng đời của nó không do `Car` quyết định: đó là aggregation. Muốn là composition, `Car` phải tự tạo `Engine` (trong constructor hoặc factory của chính nó), không lộ setter nhận engine từ ngoài, và engine mất theo khi car mất. Ở tầng persistence, điều đó tương ứng với cascade và orphan removal.
 :::
 
 ### Senior
@@ -510,12 +354,8 @@ Câu đầu cho `false`, vì 1000 nằm ngoài cache -128 tới 127 nên là hai
 Tiêu chí: vòng đời và ranh giới nhất quán (consistency boundary). Nếu phần chỉ có nghĩa bên trong tổng thể và mọi invariant phải được kiểm tra cùng nhau, thì đó là composition, tương ứng với aggregate trong DDD: lưu và xoá cùng nhau, cascade, chỉ sửa được qua aggregate root, nằm trong một transaction. Nếu phần sống độc lập và được nhiều nơi tham chiếu, thì nên tham chiếu bằng ID thay vì giữ object, không cascade, để tránh aggregate phình to và tránh khoá trên quá nhiều bản ghi.
 :::
 
-:::interview[`BigDecimal` dùng làm key trong HashMap hoặc HashSet có vấn đề gì?]{level=senior}
-`equals`/`hashCode` tính cả scale, nên `2.0` và `2.00` là hai key khác nhau, trong khi `compareTo` lại coi chúng bằng nhau. `TreeMap` dùng `compareTo` nên gộp chúng làm một; `HashMap` thì không. Cách xử lý: chuẩn hoá bằng `stripTrailingZeros()` hoặc `setScale` cố định trước khi dùng làm key, hoặc dùng `TreeMap`.
-:::
-
-:::interview[Bạn nối chuỗi để build một file CSV vài triệu dòng. Có những lưu ý gì về hiệu năng và bộ nhớ?]{level=senior}
-Không dùng `+=` trong vòng lặp (O(n²)). Ngay cả `StringBuilder` cho cả file cũng có thể giữ hàng trăm MB trên heap. Tốt hơn là stream thẳng ra `BufferedWriter` hoặc thẳng vào response output stream, ghi từng dòng; đặt sẵn capacity hợp lý cho `StringBuilder` của từng dòng; chú ý escape ký tự đặc biệt của CSV và chỉ rõ UTF-8. Nếu export qua HTTP thì dùng streaming response để không chặn bộ nhớ và không bị timeout.
+:::interview[Ngoài phỏng vấn, khi nào bạn vẽ UML class diagram và vẽ chi tiết tới mức nào?]{level=senior}
+Khi thiết kế một module mới có nhiều class tương tác (domain model, aggregate, các strategy), hoặc khi review một thay đổi lớn. Chỉ vẽ class và quan hệ quan trọng cho quyết định đang bàn, bỏ getter/setter và field phụ. Nên viết sơ đồ dạng code (Mermaid, PlantUML) nằm cùng repo để review chung với code và dễ cập nhật; sơ đồ lệch khỏi code còn tệ hơn không có. Ở mức hệ thống (service, database, queue) thì dùng sơ đồ kiến trúc như C4 thay vì class diagram.
 :::
 
 ## Từ vựng tiếng Anh
@@ -534,12 +374,7 @@ Không dùng `+=` trong vòng lặp (O(n²)). Ngay cả `StringBuilder` cho cả
 | multiplicity | /ˌmʌltɪˈplɪsəti/ | bội số của quan hệ | "The multiplicity on that side is zero or more." |
 | lifecycle | /ˈlaɪfsaɪkl/ | vòng đời | "Whoever creates the object owns its lifecycle." |
 | aggregate root | /ˈæɡrɪɡət ruːt/ | gốc của aggregate (DDD) | "All changes to order lines go through the aggregate root." |
-| boxing / unboxing | /ˈbɑːksɪŋ/ | đóng gói / mở gói primitive | "Unboxing a null Integer throws a NullPointerException." |
-| arbitrary precision | /ˈɑːrbɪtreri prɪˈsɪʒn/ | độ chính xác tuỳ ý | "BigDecimal gives arbitrary precision for monetary values." |
-| rounding mode | /ˈraʊndɪŋ moʊd/ | chế độ làm tròn | "We use HALF_EVEN as the rounding mode for aggregated reports." |
-| string pool | /strɪŋ puːl/ | vùng chứa chuỗi dùng chung | "String literals are interned in the string pool." |
-| mutable | /ˈmjuːtəbl/ | thay đổi được | "StringBuilder is mutable and not thread-safe." |
 
 ---
 
-Ghi chép dựa trên khoá Fundamentals of Backend (Ronin Engineer), viết lại theo cách hiểu của mình.
+Ghi chép dựa trên khoá Fundamentals of Backend (Ronin Engineer), viết lại theo cách hiểu của mình. Sách tham khảo của slide: Y. Daniel Liang, *Introduction to Java Programming and Data Structures* (bản 11), nhiều sơ đồ trong slide lấy từ sách này.

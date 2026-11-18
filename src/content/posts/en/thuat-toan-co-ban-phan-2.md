@@ -1,5 +1,5 @@
 ---
-title: "Basic Algorithms (Part 2): Merge Sort, Quicksort and How Java Really Sorts"
+title: "Basic Algorithms: Merge Sort, Quicksort and How Java Really Sorts"
 description: "Two O(n log n) divide-and-conquer sorts, how to defuse quicksort's worst case, and why Arrays.sort uses dual-pivot quicksort for primitives but TimSort for objects."
 date: 2026-11-17
 area: dsa
@@ -9,7 +9,9 @@ series: backend-fundamentals
 tags: [merge-sort, quicksort, timsort, dual-pivot-quicksort, comparator, external-sort]
 ---
 
-In [part 1](/en/posts/thuat-toan-co-ban) we covered the three O(n²) sorts. With a million elements, O(n²) is about 10¹² operations, roughly an hour of work. This part introduces two **divide-and-conquer** algorithms that bring the cost down to **O(n log n)**: **merge sort** and **quicksort**. After that comes the part that matters most for Java developers: which algorithms `Arrays.sort` and `Collections.sort` actually use, and the traps waiting for you when you write a `Comparator`.
+> **Basic algorithms** series: [1. Big-O and O(n²) sorts](/en/posts/thuat-toan-co-ban) · [2. Recursion and binary search](/en/posts/de-quy-va-tim-kiem-nhi-phan) · **3. Merge sort and quicksort**
+
+In [part 1](/en/posts/thuat-toan-co-ban) we covered the three O(n²) sorts, and [part 2](/en/posts/de-quy-va-tim-kiem-nhi-phan) covered recursion, which both algorithms here are built on. With a million elements, O(n²) is about 10¹² operations, roughly an hour of work. This part introduces two **divide-and-conquer** algorithms that bring the cost down to **O(n log n)**: **merge sort** and **quicksort**. After that comes the part that matters most for Java developers: which algorithms `Arrays.sort` and `Collections.sort` actually use, and the traps waiting for you when you write a `Comparator`.
 
 The general recipe for divide and conquer:
 
@@ -339,6 +341,13 @@ Comparator<Integer> good = Integer::compare;        // or Comparator.naturalOrde
 :::tradeoff[Sort in the database or in the application]{level=mid}
 The practical backend rule: **sort where the data lives**. `ORDER BY created_at DESC LIMIT 20` with an index on `created_at` lets the database read 20 rows in index order without sorting anything. Pulling a million rows into the application to `list.sort(...)` them costs network, heap and GC pressure. Sort in the application only when the data is already in memory or the order depends on logic you can't express in SQL. For a "top K" over a large stream, use a size-K `PriorityQueue`, O(n log K), instead of sorting everything.
 :::
+
+## Interactive visualisations
+
+HackerEarth's visualisers let you enter an array and step through every split, merge and partition:
+
+- Merge sort: <https://www.hackerearth.com/practice/algorithms/sorting/merge-sort/visualize/>
+- Quick sort: <https://www.hackerearth.com/practice/algorithms/sorting/quick-sort/visualize/>
 
 ## Exercises
 

@@ -1,0 +1,451 @@
+---
+title: "Bên trong Java Collections: ArrayList, LinkedList, ArrayDeque và HashMap"
+description: "ArrayList tăng kích thước thế nào, vì sao LinkedList và Stack hiếm khi là lựa chọn đúng, HashMap băm, treeify và resize ra sao, Sequenced Collections của Java 21, bảng Big-O tổng hợp, và tự viết lại ArrayList, LinkedList."
+date: 2026-11-17
+area: dsa
+level: senior
+kind: concept
+series: backend-fundamentals
+tags: [arraylist, hashmap, arraydeque, amortized-analysis, load-factor, sequenced-collections]
+---
+
+> Cụm bài **Cấu trúc dữ liệu**: [1. Array, Linked List, Stack, Queue](/posts/cau-truc-du-lieu) · [2. List, Set, Map](/posts/java-collections-list-set-map) · [3. TreeMap, Comparator, Iterator](/posts/treemap-comparator-va-iterator) · **4. Bên trong ArrayList, HashMap**
+
+Dùng `ArrayList` và `HashMap` thì ai cũng biết. Phỏng vấn senior hỏi tiếp: `add` tốn bao nhiêu khi mảng đầy, vì sao `LinkedList` thường thua `ArrayList` kể cả khi chèn giữa, `HashMap` làm gì khi hai key trùng bucket, vì sao `Stack` bị coi là class lỗi thời. Phần 4 này mở JDK ra trả lời những câu đó, kèm bảng Big-O tổng hợp và hai bài tự viết lại `ArrayList`, `LinkedList`.
+
+Nên đọc trước [phần 1](/posts/cau-truc-du-lieu) (array, linked list, stack, queue ở mức khái niệm), [phần 2](/posts/java-collections-list-set-map) (API của List, Set, Map) và [phần 3](/posts/treemap-comparator-va-iterator) (TreeMap, Comparator, Iterator).
+
+## 1. Bên trong JDK (phần senior hay bị hỏi)
+
+### 1.1. ArrayList tăng kích thước thế nào
+
+- `new ArrayList<>()` **chưa** cấp phát mảng 10 phần tử ngay. Nó trỏ tới một mảng rỗng dùng chung; lần `add` đầu tiên mới tạo mảng **capacity 10**. (Slide nói "mặc định là 10" là đúng về con số, nhưng nó được cấp phát lười.)
+- Khi đầy, capacity mới ≈ **1.5 lần** capacity cũ: `old + (old >> 1)`. Sau đó `Arrays.copyOf` copy sang mảng mới.
+- Vì mỗi lần tăng gấp 1.5, tổng chi phí copy cho n lần `add` vẫn là O(n), nên `add` cuối danh sách là **O(1) amortized**. Một lần `add` riêng lẻ có thể tốn O(n) (đúng lúc resize). Với hệ thống nhạy về latency, đó là một cú "spike".
+- Biết trước kích thước thì khai báo luôn: `new ArrayList<>(expectedSize)` hoặc gọi `ensureCapacity(n)` để tránh nhiều lần resize.
+- `trimToSize()` thu mảng về đúng `size` để giảm bộ nhớ.
+- `remove(index)` dùng `System.arraycopy` để dịch, rồi gán ô cuối bằng `null` để GC thu hồi được object. Quên bước gán `null` này là một kiểu **memory leak** kinh điển khi tự viết cấu trúc dữ liệu.
+- `ArrayList` có biến `modCount`; iterator kiểm tra nó để phát hiện danh sách bị sửa trong lúc duyệt và ném `ConcurrentModificationException` (cơ chế **fail-fast**, không phải cơ chế đồng bộ, đừng dựa vào nó cho tính đúng đắn đa luồng).
+- `ArrayList` **không thread-safe**. Cần đa luồng thì cân nhắc `Collections.synchronizedList`, `CopyOnWriteArrayList` (đọc rất nhiều, ghi rất ít), hoặc thiết kế lại để không chia sẻ list.
+
+### 1.2. LinkedList trong JDK
+
+- Là **doubly linked list**, implement cả `List` lẫn `Deque`.
+- `get(i)` đi từ đầu gần hơn: nếu `i < size/2` thì đi từ `first`, ngược lại đi từ `last`. Vẫn là O(n).
+- Mỗi phần tử là một object `Node` (item, next, prev): khoảng 24 byte mỗi node với compressed oops, chưa tính object phần tử. `ArrayList` chỉ tốn 4 byte tham chiếu cho mỗi phần tử. Nhiều object nhỏ hơn cũng có nghĩa là GC phải làm việc nhiều hơn.
+- Ưu điểm thật sự duy nhất: xoá/chèn **qua `ListIterator`** tại vị trí đang đứng là O(1). Còn làm queue/stack thì `ArrayDeque` tốt hơn.
+
+### 1.3. Đừng dùng `Stack`, hãy dùng `ArrayDeque`
+
+:::tradeoff[`java.util.Stack` hay `ArrayDeque` để làm stack]{level=mid}
+`java.util.Stack` là class cũ từ Java 1.0:
+
+- Kế thừa `Vector`, mọi method đều `synchronized`: tốn chi phí lock dù chỉ dùng một luồng.
+- Vì là một `Vector`, nó lộ ra `get(i)`, `add(i, e)`, `remove(i)`... phá vỡ tính chất LIFO.
+- Javadoc của chính JDK khuyên dùng `Deque` thay thế.
+
+`ArrayDeque` là **mảng vòng** (circular array) có thể tự tăng kích thước, với hai chỉ số `head` và `tail`. Thêm/xoá ở cả hai đầu đều O(1) amortized, không tạo object node, thân thiện cache. Lưu ý: `ArrayDeque` **không cho phép `null`** (vì `null` được dùng làm tín hiệu "rỗng" của `poll`/`peek`), và không thread-safe.
+:::
+
+```java
+Deque<Integer> stack = new ArrayDeque<>();
+stack.push(1);         // addFirst
+stack.pop();           // removeFirst
+
+Deque<Integer> queue = new ArrayDeque<>();
+queue.offer(1);        // addLast
+queue.poll();          // pollFirst
+```
+
+:::tradeoff[Queue có giới hạn hay không giới hạn cho producer/consumer]{level=senior}
+Cho đa luồng: `ArrayBlockingQueue` (có giới hạn, một lock), `LinkedBlockingQueue` (hai lock tách put/take), `ConcurrentLinkedQueue`/`ConcurrentLinkedDeque` (lock-free). Trong production nên ưu tiên queue **có giới hạn** để có backpressure, tránh `OutOfMemoryError` khi consumer chậm hơn producer.
+:::
+
+### 1.4. HashMap hoạt động thế nào
+
+```mermaid
+flowchart LR
+  K["key.hashCode()"] --> M["h ^ (h >>> 16)"]
+  M --> I["index = hash & (n - 1)"]
+  I --> T["table[index]"]
+  T --> B1["Node(k1,v1)"] --> B2["Node(k2,v2)"]
+  T -. "bucket >= 8 node và table >= 64" .-> RB["Red-black tree"]
+```
+
+- Bên trong là một mảng `table` các **bucket**. Capacity mặc định 16, luôn là lũy thừa của 2, nên tính index bằng phép AND `hash & (n - 1)` thay vì `%`.
+- Hash được "trộn" bằng `h ^ (h >>> 16)` để các bit cao cũng ảnh hưởng tới index.
+- Các key trùng bucket (collision) được nối thành linked list. Từ **Java 8**, khi một bucket có từ 8 node trở lên **và** table đã ≥ 64 ô, bucket đó chuyển thành **cây đỏ-đen**, nên worst case từ O(n) xuống O(log n). Nếu table còn nhỏ hơn 64 thì HashMap chọn resize thay vì treeify.
+- **Load factor** mặc định 0.75: khi `size > capacity * 0.75`, table **gấp đôi** và các entry được chia lại. Mỗi entry hoặc giữ nguyên index hoặc dịch thêm đúng `oldCapacity`.
+- `get`/`put` trung bình O(1) nếu `hashCode` phân bố tốt. `hashCode()` luôn trả về hằng số thì mọi key dồn vào một bucket.
+- Cho phép **một** key `null` (nằm ở bucket 0) và nhiều value `null`.
+- **Không thread-safe.** Nhiều luồng cùng `put` có thể mất dữ liệu (trước Java 8 còn có thể tạo vòng lặp vô hạn khi resize). Dùng `ConcurrentHashMap`.
+- **Đừng dùng object mutable làm key**: đổi field tham gia vào `hashCode` sau khi `put` thì không bao giờ `get` lại được nữa. Record và `String` là key tốt vì immutable.
+- `HashSet` thực chất là một `HashMap` với value là một object dummy.
+- `LinkedHashMap` giữ thứ tự chèn; dựng với `accessOrder = true` và override `removeEldestEntry` là thành một **LRU cache** đơn giản. `TreeMap` là cây đỏ-đen, O(log n), có `floorKey`, `ceilingKey`, `subMap`.
+
+### 1.5. Java 21: Sequenced Collections
+
+:::til[Java 21 Sequenced Collections: `getFirst()`, `getLast()`, `reversed()`]{level=mid}
+Java 21 (JEP 431) thêm interface `SequencedCollection` với `getFirst()`, `getLast()`, `addFirst()`, `addLast()`, `removeFirst()`, `removeLast()`, `reversed()`. `List`, `Deque`, `LinkedHashSet` đều có. Nghĩa là từ Java 21 viết `list.getLast()` thay cho `list.get(list.size() - 1)`. Thú vị là bài tập tự viết ArrayList/LinkedList trong khoá học yêu cầu tự cài đúng những method này.
+:::
+
+### 1.6. Bảng Big-O tổng hợp
+
+| Cấu trúc | Truy cập index | Tìm theo giá trị | Thêm đầu | Thêm cuối | Thêm/xoá giữa | Xoá đầu | Xoá cuối |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `int[]` | O(1) | O(n) | không | không | không | không | không |
+| `ArrayList` | O(1) | O(n) | O(n) | O(1)* | O(n) | O(n) | O(1) |
+| `LinkedList` | O(n) | O(n) | O(1) | O(1) | O(n) tìm + O(1) nối | O(1) | O(1) |
+| `ArrayDeque` | không | O(n) | O(1)* | O(1)* | không | O(1) | O(1) |
+| `PriorityQueue` | không | O(n) | `offer` O(log n) | | | `poll` O(log n) | |
+| `HashMap`/`HashSet` | không | O(1) trung bình, O(log n) worst (Java 8+) | | `put` O(1) TB | | `remove` O(1) TB | |
+| `TreeMap`/`TreeSet` | không | O(log n) | | `put` O(log n) | | `remove` O(log n) | |
+
+\* amortized.
+
+Thêm một số điểm nhỏ mà hay bị quên:
+
+:::pitfall[`List.of` là bất biến, `Arrays.asList` có kích thước cố định]{level=junior}
+- `List.of(...)` trả về list **bất biến**: `add` ném `UnsupportedOperationException`, và không chấp nhận `null`.
+- `Arrays.asList(...)` trả về list **kích thước cố định**, bọc mảng gốc: `set` được, `add`/`remove` thì không; sửa list là sửa mảng.
+:::
+- Với `int` số lượng lớn, `ArrayList<Integer>` tốn hơn `int[]` nhiều lần do boxing (mỗi `Integer` là một object ~16 byte). Code xử lý số liệu lớn nên dùng mảng primitive hoặc `IntStream`.
+
+## Bài tập
+
+### Bài 1: Tự viết ArrayList và bổ sung method
+
+Đề: từ class ArrayList tự viết trong bài, thêm `clear`, `contains`, `get`, `indexOf`, `lastIndexOf`, `set`, `trimToSize`, `addFirst`, `addLast`, `removeFirst`, `removeLast`, `getFirst`, `getLast`.
+
+:::pitfall[ArrayList tự viết phải so `size` với `array.length`, không với trường `capacity` riêng]{level=junior}
+Trong code mẫu ArrayList tự viết của slide, trường `capacity` được khai báo nhưng không bao giờ được gán, nên luôn bằng 0. Lần `add` đầu tiên `isFull()` trả `true` (0 == 0) và mảng bị thay bằng mảng **1 phần tử**; từ lần thứ hai `isFull()` luôn `false` (size ≠ 0) nên `add` thứ hai ném `ArrayIndexOutOfBoundsException`. Cách sửa: so sánh `size` với `array.length`, bỏ hẳn trường `capacity`. Ngoài ra nên dùng generic `<E>` thay vì `Object`, và ném exception thay vì in "Index is invalid" rồi lặng lẽ bỏ qua.
+:::
+
+Lời giải của mình (generic, đã chạy test):
+
+```java
+import java.util.Arrays;
+import java.util.NoSuchElementException;
+import java.util.Objects;
+
+public class MyArrayList<E> {
+    private static final int DEFAULT_CAPACITY = 10;
+    private Object[] data;
+    private int size;
+
+    public MyArrayList() { this(DEFAULT_CAPACITY); }
+
+    public MyArrayList(int initialCapacity) {
+        if (initialCapacity < 0) throw new IllegalArgumentException("capacity < 0");
+        data = new Object[initialCapacity];
+    }
+
+    public int size() { return size; }
+    public boolean isEmpty() { return size == 0; }
+
+    private void growIfFull() {
+        if (size == data.length) {
+            // tăng ~1.5 lần giống JDK; max(...) để xử lý capacity 0 hoặc 1
+            int newCap = Math.max(DEFAULT_CAPACITY, data.length + (data.length >> 1));
+            data = Arrays.copyOf(data, newCap);
+        }
+    }
+
+    private void checkIndex(int index) {
+        if (index < 0 || index >= size)
+            throw new IndexOutOfBoundsException("index=" + index + ", size=" + size);
+    }
+
+    public void add(E e) { add(size, e); }
+
+    public void add(int index, E e) {
+        if (index < 0 || index > size)        // index == size nghĩa là thêm vào cuối
+            throw new IndexOutOfBoundsException("index=" + index + ", size=" + size);
+        growIfFull();
+        System.arraycopy(data, index, data, index + 1, size - index);
+        data[index] = e;
+        size++;
+    }
+
+    @SuppressWarnings("unchecked")
+    public E get(int index) {
+        checkIndex(index);
+        return (E) data[index];
+    }
+
+    public E set(int index, E e) {
+        E old = get(index);
+        data[index] = e;
+        return old;
+    }
+
+    public E remove(int index) {
+        E old = get(index);
+        System.arraycopy(data, index + 1, data, index, size - index - 1);
+        data[--size] = null;                   // không giữ tham chiếu thừa -> tránh leak
+        return old;
+    }
+
+    public int indexOf(Object o) {
+        for (int i = 0; i < size; i++)
+            if (Objects.equals(o, data[i])) return i;   // xử lý được cả null
+        return -1;
+    }
+
+    public int lastIndexOf(Object o) {
+        for (int i = size - 1; i >= 0; i--)
+            if (Objects.equals(o, data[i])) return i;
+        return -1;
+    }
+
+    public boolean contains(Object o) { return indexOf(o) >= 0; }
+
+    public void clear() {
+        data = new Object[DEFAULT_CAPACITY];   // đề yêu cầu trả về kích thước mặc định
+        size = 0;
+    }
+
+    public void trimToSize() {
+        if (data.length > size) data = Arrays.copyOf(data, size);
+    }
+
+    public void addFirst(E e) { add(0, e); }        // O(n)
+    public void addLast(E e)  { add(size, e); }     // O(1) amortized
+    public E removeFirst() { requireNotEmpty(); return remove(0); }
+    public E removeLast()  { requireNotEmpty(); return remove(size - 1); }
+    public E getFirst()    { requireNotEmpty(); return get(0); }
+    public E getLast()     { requireNotEmpty(); return get(size - 1); }
+
+    private void requireNotEmpty() {
+        if (size == 0) throw new NoSuchElementException("list is empty");
+    }
+
+    @Override
+    public String toString() {             // slide 1.3 "show()": [a, b, c]
+        StringBuilder sb = new StringBuilder("[");
+        for (int i = 0; i < size; i++) {
+            if (i > 0) sb.append(", ");     // dấu phẩy chỉ đặt GIỮA hai phần tử
+            sb.append(data[i]);
+        }
+        return sb.append(']').toString();
+    }
+}
+```
+
+Giải thích nhanh:
+
+- `System.arraycopy` xử lý đúng cả khi vùng nguồn và đích chồng nhau, nên dùng nó để dịch phải (khi chèn) và dịch trái (khi xoá), thay cho vòng `for` thủ công.
+- `getFirst` trên list rỗng ném `NoSuchElementException`, giống hành vi của `ArrayList.getFirst()` trong Java 21.
+- `Objects.equals` giúp `indexOf(null)` hoạt động đúng.
+- `toString()` thay cho `show()` của slide (in dạng `[a, b, c]`): đặt dấu phẩy **trước** mọi phần tử trừ phần tử đầu, nên không bị thừa dấu phẩy ở cuối. Override `toString` tốt hơn một method tự in ra `System.out`, vì chuỗi dùng được cho log, test và debugger. List rỗng in ra `[]`.
+
+:::tradeoff[Hệ số tăng capacity: `size*2+1` của slide hay 1.5x của JDK]{level=mid}
+Slide cho `ensureCapacity` tăng mảng lên `size * 2 + 1`, còn JDK dùng `old + (old >> 1)` (khoảng 1.5x); lời giải ở trên làm theo JDK. Cả hai đều tăng theo **cấp số nhân** nên `add` cuối vẫn là O(1) amortized; chỉ hằng số thay đổi.
+- **Hệ số lớn (2x)**: ít lần copy hơn, nhưng mảng có thể trống tới gần một nửa, tốn bộ nhớ hơn. Phần `+1` để capacity 0 không bị kẹt ở 0.
+- **Hệ số nhỏ (1.5x)**: lãng phí tối đa khoảng một phần ba, đổi lại copy thường hơn. Với hệ số < 2, các khối nhớ cũ đã giải phóng có lúc cộng lại đủ chỗ cho mảng mới, nên allocator dễ tái sử dụng.
+- Sai lầm thật sự là tăng theo **hằng số cộng** (ví dụ `+10` mỗi lần): khi đó n lần `add` tốn O(n²) copy.
+:::
+
+### Bài 2: Tự viết LinkedList và bổ sung method
+
+Đề: từ class LinkedList (singly, có `head`, `tail`, `size`) trong bài, thêm `clear`, `contains`, `indexOf`, `lastIndexOf`, `set`, `getFirst`, `getLast`.
+
+:::pitfall[Lỗi hay gặp khi tự viết singly linked list]{level=junior}
+Code mẫu singly linked list (có `head`, `tail`, `size`) trong slide có vài lỗi đáng học:
+- `addLast` gọi `get(size - 1)` để tìm node cuối (O(n)) trong khi đã có sẵn `tail` (O(1)).
+- `removeLast` khi list chỉ có 1 phần tử gọi `get(-1)` → trả về `null` → `NullPointerException`.
+- `remove(i)` tìm `Node(i-1)` rồi lại duyệt lại từ đầu để tìm `Node(i+1)`, trong khi `Node(i+1)` chính là `node(i-1).next.next`. Và nếu xoá đúng node cuối qua nhánh "giữa" thì `tail` không được cập nhật.
+- `show()` gọi `get(i)` trong vòng lặp nên là **O(n²)**. Duyệt linked list luôn phải đi theo `next`.
+- Class `Node` không có constructor `Node(e)` mà code lại gọi `new Node(e)`.
+- Các lỗi nhỏ hơn nhưng vẫn nên biết: tên method `removeFist` bị gõ sai; `get(n)` với `n` ngoài phạm vi lặng lẽ trả `null` thay vì ném exception; `add(i, e)` với `i > size` lặng lẽ thêm vào cuối thay vì báo lỗi; `remove(i)` với `i >= size` làm hỏng danh sách. Lời giải bên dưới kiểm tra index và ném `IndexOutOfBoundsException` cho tất cả các trường hợp này.
+:::
+
+```java
+import java.util.NoSuchElementException;
+import java.util.Objects;
+
+public class MyLinkedList<E> {
+    private static final class Node<E> {
+        E data;
+        Node<E> next;
+        Node(E data) { this.data = data; }
+    }
+
+    private Node<E> head;
+    private Node<E> tail;
+    private int size;
+
+    public int size() { return size; }
+
+    private Node<E> node(int index) {
+        if (index < 0 || index >= size)
+            throw new IndexOutOfBoundsException("index=" + index + ", size=" + size);
+        Node<E> cur = head;
+        for (int i = 0; i < index; i++) cur = cur.next;
+        return cur;
+    }
+
+    public void addFirst(E e) {
+        Node<E> n = new Node<>(e);
+        n.next = head;
+        head = n;
+        if (tail == null) tail = n;     // list đang rỗng
+        size++;
+    }
+
+    public void addLast(E e) {          // O(1) nhờ có tail
+        Node<E> n = new Node<>(e);
+        if (tail == null) {
+            head = tail = n;
+        } else {
+            tail.next = n;
+            tail = n;
+        }
+        size++;
+    }
+
+    public void add(int index, E e) {
+        if (index < 0 || index > size)
+            throw new IndexOutOfBoundsException("index=" + index + ", size=" + size);
+        if (index == 0)    { addFirst(e); return; }
+        if (index == size) { addLast(e);  return; }
+        Node<E> prev = node(index - 1);
+        Node<E> n = new Node<>(e);
+        n.next = prev.next;             // nối node mới vào phần sau TRƯỚC
+        prev.next = n;                  // rồi mới đổi con trỏ của prev
+        size++;
+    }
+
+    public E removeFirst() {
+        if (head == null) throw new NoSuchElementException();
+        E val = head.data;
+        head = head.next;
+        if (head == null) tail = null;  // vừa xoá phần tử cuối cùng
+        size--;
+        return val;
+    }
+
+    public E removeLast() {             // vẫn O(n): singly list phải tìm node áp chót
+        if (size <= 1) return removeFirst();
+        Node<E> prev = node(size - 2);
+        E val = tail.data;
+        prev.next = null;
+        tail = prev;
+        size--;
+        return val;
+    }
+
+    public E remove(int index) {
+        if (index == 0) return removeFirst();
+        Node<E> prev = node(index - 1);
+        Node<E> target = prev.next;
+        if (target == null) throw new IndexOutOfBoundsException("index=" + index);
+        prev.next = target.next;
+        if (target == tail) tail = prev;
+        size--;
+        return target.data;
+    }
+
+    public E get(int index) { return node(index).data; }
+
+    public E set(int index, E e) {
+        Node<E> n = node(index);
+        E old = n.data;
+        n.data = e;
+        return old;
+    }
+
+    public int indexOf(Object o) {
+        int i = 0;
+        for (Node<E> cur = head; cur != null; cur = cur.next, i++)
+            if (Objects.equals(o, cur.data)) return i;
+        return -1;
+    }
+
+    public int lastIndexOf(Object o) {  // singly list không đi lùi được: duyệt một lượt, nhớ lần khớp cuối
+        int i = 0, last = -1;
+        for (Node<E> cur = head; cur != null; cur = cur.next, i++)
+            if (Objects.equals(o, cur.data)) last = i;
+        return last;
+    }
+
+    public boolean contains(Object o) { return indexOf(o) >= 0; }
+
+    public void clear() {
+        head = tail = null;             // các node không còn ai tham chiếu, GC sẽ dọn
+        size = 0;
+    }
+
+    public E getFirst() {
+        if (head == null) throw new NoSuchElementException();
+        return head.data;
+    }
+
+    public E getLast() {
+        if (tail == null) throw new NoSuchElementException();
+        return tail.data;
+    }
+
+    @Override
+    public String toString() {          // O(n), đi theo next thay vì gọi get(i)
+        StringBuilder sb = new StringBuilder("[");
+        for (Node<E> cur = head; cur != null; cur = cur.next) {
+            sb.append(cur.data);
+            if (cur.next != null) sb.append(" -> ");
+        }
+        return sb.append("]").toString();
+    }
+}
+```
+
+Đề có ghi `clear()` "đặt về kích thước mặc định", nhưng linked list không có capacity, nên ở đây chỉ cần bỏ hết tham chiếu.
+
+## Câu hỏi phỏng vấn
+
+### Mid
+
+:::interview[ArrayList tăng kích thước như thế nào và vì sao add là O(1) amortized?]{level=mid}
+Constructor mặc định dùng mảng rỗng; lần add đầu cấp 10 ô. Khi đầy, tạo mảng mới khoảng 1.5 lần và copy sang. Vì capacity tăng theo cấp số nhân, tổng chi phí copy qua n lần add bị chặn bởi một hằng số nhân n, nên trung bình mỗi lần add là O(1), dù một lần riêng lẻ có thể là O(n).
+:::
+
+:::interview[Khi nào LinkedList thực sự tốt hơn ArrayList?]{level=mid}
+Hiếm khi. Chỉ khi chèn/xoá nhiều ở giữa thông qua một `ListIterator` đang đứng sẵn ở vị trí đó, hoặc khi cần thêm/xoá ở đầu mà không muốn dùng `ArrayDeque`. Trong đa số benchmark, ArrayList thắng nhờ cache locality và ít object hơn; LinkedList tốn ~24 byte overhead mỗi node và làm GC vất vả hơn.
+:::
+
+:::interview[Vì sao nên dùng ArrayDeque thay cho Stack?]{level=mid}
+`Stack` kế thừa `Vector`: mọi method đều synchronized (chậm không cần thiết), và lộ các method truy cập theo index nên phá vỡ LIFO. `ArrayDeque` là mảng vòng, push/pop O(1) amortized, không lock, không tạo node. Javadoc khuyến nghị dùng `Deque`.
+:::
+
+### Senior
+
+:::interview[Mô tả cách HashMap hoạt động trong Java 8+.]{level=senior}
+Mảng bucket kích thước lũy thừa 2 (mặc định 16). Hash được trộn bằng `h ^ (h >>> 16)`, index = `hash & (n-1)`. Collision nối thành list; bucket từ 8 node trở lên và table ≥ 64 thì chuyển thành cây đỏ-đen (worst case O(log n)), giảm còn 6 thì về lại list. Vượt `capacity * 0.75` thì gấp đôi table và chia lại entry. Không thread-safe; cho phép một key null.
+:::
+
+:::interview[Dùng object mutable làm key của HashMap có vấn đề gì?]{level=senior}
+Nếu field tham gia `hashCode` bị đổi sau khi put, entry vẫn nằm ở bucket cũ còn `get` tính ra bucket mới, nên không tìm thấy. Entry đó thành "rác" không lấy lại được, gây memory leak. Dùng key immutable (String, record, Long).
+:::
+
+:::interview[Chọn queue nào cho producer/consumer trong production? Vì sao bounded?]{level=senior}
+`ArrayBlockingQueue` hoặc `LinkedBlockingQueue` **có capacity**. Queue không giới hạn che giấu việc consumer chậm hơn producer cho tới khi heap đầy và `OutOfMemoryError`. Queue có giới hạn tạo backpressure: producer bị chặn hoặc nhận `false` từ `offer`, từ đó có thể từ chối request, đổ ra chỗ khác hoặc scale consumer. `ThreadPoolExecutor` mặc định của `Executors.newFixedThreadPool` dùng `LinkedBlockingQueue` không giới hạn; đây là một cái bẫy hay gặp.
+:::
+
+:::interview[Thiết kế LRU cache bằng Java Collections như thế nào?]{level=senior}
+Dùng `LinkedHashMap(capacity, 0.75f, true)` (accessOrder = true để mỗi lần get đẩy entry về cuối) và override `removeEldestEntry` trả về `size() > capacity`. Get/put O(1). Tự làm thì kết hợp HashMap (key → node) với doubly linked list. Đa luồng thì cần lock, hoặc dùng thư viện như Caffeine.
+:::
+
+## Từ vựng tiếng Anh
+
+| Term | Phát âm | Nghĩa | Ví dụ câu trong phỏng vấn |
+| --- | --- | --- | --- |
+| amortized | /ˈæmərtaɪzd/ | chi phí trung bình (khấu hao) | "Appending to an ArrayList is amortized O(1)." |
+| capacity | /kəˈpæsəti/ | sức chứa | "Capacity is the length of the backing array, size is how many elements it holds." |
+| resize / grow | /riːˈsaɪz/ | tăng kích thước | "When the array is full, it grows by about fifty percent." |
+| collision | /kəˈlɪʒən/ | va chạm (trùng bucket) | "Collisions are chained in a bucket and treeified when they get long." |
+| load factor | /loʊd ˈfæktər/ | hệ số tải | "The default load factor of 0.75 trades memory for fewer collisions." |
+| bucket | /ˈbʌkɪt/ | ô chứa trong bảng băm | "The key's hash decides which bucket it lands in." |
+| thread-safe | /θrɛd seɪf/ | an toàn đa luồng | "HashMap isn't thread-safe; use ConcurrentHashMap instead." |
+| backpressure | /ˈbækˌprɛʃər/ | áp lực ngược | "A bounded queue gives us backpressure when consumers fall behind." |
+| boxing | /ˈbɑːksɪŋ/ | đóng gói primitive thành object | "A List of Integer has boxing overhead compared with an int array." |
+
+Ghi chép dựa trên khoá Fundamentals of Backend (Ronin Engineer) và tài liệu Java Core của Hỏi Dân IT, cộng thêm kiến thức tự tìm hiểu, viết lại theo cách hiểu của mình.

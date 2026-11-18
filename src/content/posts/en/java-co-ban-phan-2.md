@@ -1,15 +1,19 @@
 ---
-title: "Java basics (part 2): loops, methods, arrays and file I/O"
-description: "Loops, the call stack, variable scope, pass-by-value, one- and multi-dimensional arrays, Scanner, PrintWriter, and modern file I/O in Java."
+title: "Java basics: loops, methods, the call stack and pass-by-value"
+description: "while, do-while, for, break/continue and labels, methods, the call stack, variable scope and why Java is always pass-by-value."
 date: 2026-11-17
 area: java-core
 level: junior
 kind: concept
 series: backend-fundamentals
-tags: [loops, call-stack, pass-by-value, arrays, file-io, serialization]
+tags: [loops, call-stack, variable-scope, pass-by-value, recursion]
 ---
 
-[Part 1](/en/posts/java-co-ban) covered variables, operators and branching. This part tackles the next two problems every program runs into: **doing something many times** (loops and methods) and **handling lots of data at once** (arrays and files). It also lays the groundwork for the [data structures](/en/posts/cau-truc-du-lieu) and [algorithms](/en/posts/thuat-toan-co-ban) posts.
+> **Java basics** series: [1. JVM and JDK](/en/posts/java-co-ban) · [2. Hello World and the three kinds of errors](/en/posts/hello-world-va-ba-loai-loi-java) · [3. Variables and types](/en/posts/bien-va-kieu-du-lieu-java) · [4. Operators and branching](/en/posts/toan-tu-va-re-nhanh-java) · **5. Loops and methods** · [6. Arrays and strings](/en/posts/mang-va-chuoi-java) · [7. Console and text files](/en/posts/doc-ghi-file-java) · [8. Byte streams and serialization](/en/posts/byte-stream-va-serialization)
+
+Two problems every program runs into next: **doing something many times** (loops) and **splitting code into small reusable pieces** (methods). Along with them come three concepts interviewers love: the call stack, variable scope, and the fact that Java is always pass-by-value.
+
+Read [operators and branching](/en/posts/toan-tu-va-re-nhanh-java) first. Next up: [arrays and strings](/en/posts/mang-va-chuoi-java). This also lays the groundwork for the [data structures](/en/posts/cau-truc-du-lieu) and [algorithms](/en/posts/thuat-toan-co-ban) posts.
 
 ## 1. Loops
 
@@ -68,7 +72,7 @@ for (int i = 1; i <= 9; i++) {
 }
 ```
 
-The inner print runs `1 + 2 + … + 9 = 45` times, which is n(n+1)/2. Counting operations like this is how you estimate complexity: two nested loops are usually O(n²). With n = 10⁵, O(n²) means 10¹⁰ operations, which won't finish in time. The course's rule of thumb is to avoid nesting more than three levels; beyond that, extract a method or change the algorithm (a `HashMap`, sorting...).
+The inner print runs `1 + 2 + … + 9 = 45` times, which is n(n+1)/2. Counting operations like this is how you estimate complexity: two nested loops are usually O(n²). With n = 10⁵, O(n²) means 10¹⁰ operations, which won't finish in time. The course's rule of thumb is to avoid nesting more than three levels; beyond that, extract a method or change the algorithm (a `HashMap`, sorting...). The triangle above is a variant; the full 9×9 multiplication grid is exercise 3.
 
 ### break, continue and labels
 
@@ -86,6 +90,28 @@ for (int[] row : grid) {
     }
 }
 ```
+
+Two classic textbook examples; predict the output before you run them:
+
+```java
+int sum = 0, number = 0;
+while (number < 20) {
+    number++;
+    sum += number;
+    if (sum >= 100) break;     // stop once the total reaches 100
+}
+// number = 14, sum = 105 (1 + 2 + … + 13 = 91 < 100; adding 14 crosses it)
+
+sum = 0; number = 0;
+while (number < 20) {
+    number++;
+    if (number == 10 || number == 11) continue;
+    sum += number;
+}
+// sum = 189: 1..20 adds up to 210, minus 10 and 11
+```
+
+In the second example, `number++` comes **before** `continue`, so the `while` loop can't get stuck. Move it to the end of the body and you walk straight into the trap below.
 
 :::pitfall[`continue` in a `while` loop can skip the increment and loop forever]{level=junior}
 After `continue`, a `while`/`do-while` loop jumps straight to the condition, whereas a `for` loop runs its update (`i++`) first and then checks the condition. That is why `continue` in a `while` loop whose increment sits at the end of the body causes an infinite loop:
@@ -116,6 +142,24 @@ static void printReceipt(String customer) {   // void: returns nothing
 ```
 
 In Java a "function" is always a **method**, because it has to live inside a class. `static` methods are called through the class name; instance methods are called on an object (see the [OOP post](/en/posts/lap-trinh-huong-doi-tuong)). A method's **signature** is its name plus its parameter types. The return type is not part of it, so you can't overload two methods that differ only in return type.
+
+The parts of a method, with the English terms you'll meet in textbooks and interviews:
+
+```java
+public static int max(int num1, int num2) {   // method header
+    int result = num1 > num2 ? num1 : num2;    // method body: everything inside {}
+    return result;                             // return value
+}
+
+int z = max(x, y);                             // x and y are arguments
+```
+
+- **Method header**: the modifiers (`public static`), return type (`int`), name (`max`) and parameter list `(int num1, int num2)`.
+- **Method body**: the statements inside `{}`.
+- **Formal parameters** (usually just *parameters*): the variables declared in the header, here `num1` and `num2`.
+- **Actual parameters**, or **arguments**: the values passed at the call site, here `x` and `y`. Each argument's value is *copied* into its parameter, which is why Java is pass-by-value (see below).
+- **Method signature**: the name plus the parameter types, `max(int, int)`.
+- **Return value**: what `return` hands back to the caller; here it's assigned to `z`.
 
 ### The call stack and stack frames
 
@@ -195,376 +239,6 @@ flowchart LR
 With real pass-by-reference, a method that reassigns its parameter (`arr = new int[]{0, 0}`) would make the caller's `data` point to the new array. It doesn't, which proves Java passes by value. In API design, a method that quietly mutates an array or list passed in by the caller has a *side effect* that breeds bugs. Prefer returning a new object, or make it explicit in the name (`sortInPlace`).
 :::
 
-## 3. Arrays
-
-The problem: read 100 numbers and add them up. Declaring `number0 … number99` is not an option. An **array** is a data structure of **fixed size** that stores elements of **the same type** **contiguously** in memory, accessed by an index starting at 0.
-
-### One-dimensional arrays
-
-```java
-double[] scores;                 // declaration (preferred style)
-double scores2[];                // also legal (C style), but avoid it
-scores = new double[5];          // allocate 5 elements, all 0.0
-
-int[] ids = new int[3];          // declare + allocate
-ids[0] = 7;                      // assign by index, 0 <= index < length
-int[] primes = {2, 3, 5, 7};     // declare + fill in one go
-
-for (int i = 0; i < ids.length; i++) ids[i] = i * 10;   // fill with a loop
-for (int id : ids) System.out.println(id);              // read
-```
-
-- Default element values: `0` for numeric types, `false` for `boolean`, `'\u0000'` for `char`, `null` for references.
-- `length` is a **field**, not a method (unlike `String.length()` and `List.size()`).
-- Accessing anything outside `[0, length)` throws `ArrayIndexOutOfBoundsException`. The JVM always checks bounds, so Java has no C-style buffer overflows.
-- The size is fixed once created. If you need a growable array, use `ArrayList`. Internally it is also an array; when it fills up, it allocates a new one about 1.5 times larger and copies the data over.
-- One slide example says "assign 0 … 5 to a 5-element array". A 5-element array only holds indexes 0 … 4.
-
-:::til[Array access is O(1) and cache-friendly]{level=junior}
-**Why is array access O(1)?** The address of element `i` = the array's base address + `i × element size`, which the CPU computes instantly. Contiguous elements also play well with the **CPU cache**: iterating over an `int[]` is much faster than iterating over a `LinkedList<Integer>`, even though both are O(n).
-:::
-
-### Arrays and methods
-
-```java
-static int[] range(int n) {            // returns an array
-    int[] result = new int[n];
-    for (int i = 0; i < n; i++) result[i] = i;
-    return result;
-}
-
-static void print(int[] array) {       // takes an array
-    for (int i = 0; i < array.length; i++) {
-        System.out.printf("a[%d] = %d%n", i, array[i]);
-    }
-}
-```
-
-If a method changes the elements of an array it receives, the caller sees the change (see pass-by-value above). The two copies of the slides word this differently, one says the changes are "applied" and the other that they are "kept", but they mean the same thing: changes made inside the method **persist** after it returns. Handy utilities:
-
-```java
-int[] copy = Arrays.copyOf(src, src.length);   // shallow copy
-Arrays.sort(copy);                             // primitives: dual-pivot quicksort; objects: TimSort (stable)
-int pos = Arrays.binarySearch(copy, 42);       // the array must already be sorted
-System.out.println(Arrays.toString(copy));     // printing the array directly gives "[I@1b6d3586"
-Arrays.equals(a, b);                           // compares contents; a == b only compares references
-```
-
-### Two-dimensional and jagged arrays
-
-2D arrays model tabular data: matrices, game boards, a table of distances between cities. In Java, a 2D array is really an **array of arrays**: each row is its own array object.
-
-```java
-int[][] matrix = new int[2][3];          // 2 rows, 3 columns
-matrix[1][2] = 9;
-int[][] grid = {{1, 2}, {3, 4}, {5, 6}};
-
-for (int r = 0; r < grid.length; r++) {
-    for (int c = 0; c < grid[r].length; c++) {   // use grid[r].length; don't assume equal rows
-        System.out.print(grid[r][c] + " ");
-    }
-    System.out.println();
-}
-```
-
-Because each row is a separate array, rows can have different lengths. That is a **jagged array**:
-
-```java
-int[][] triangle = new int[4][];        // 4 rows, no columns yet
-for (int r = 0; r < triangle.length; r++) {
-    triangle[r] = new int[r + 1];       // row r has r+1 elements
-}
-```
-
-```mermaid
-flowchart LR
-  T[triangle] --> R0[row 0: 1 cell]
-  T --> R1[row 1: 2 cells]
-  T --> R2[row 2: 3 cells]
-  T --> R3[row 3: 4 cells]
-```
-
-A performance note: iterating row by row (`[r][c]` with `c` in the inner loop) is faster than column by column, because a row's elements are contiguous. For a quick print of a 2D array, use `Arrays.deepToString(grid)`.
-
-### Multi-dimensional arrays
-
-Generalizing: an n-dimensional array has n pairs of `[]`, e.g. `int[][][] cube = new int[2][3][4];`. The slide's syntax `new [size1]...[sizeN]` is missing the element type; it should read `new int[size1]...[sizeN]`.
-
-:::pitfall[A 3D point needs a 1D array of length 3, not a 3D array]{level=junior}
-The slides also say "to store the coordinates of a point in Oxyz space, use a 3D array". That example is **off**: a point with three coordinates needs a **one-dimensional** array of length 3 (`double[] p = {x, y, z}`), or better, `record Point(double x, double y, double z)`. A 3D array is for volumetric data, such as the temperature at every cell `[x][y][z]` of a grid, or an RGB image `[height][width][3]`.
-:::
-
-## 4. Reading and writing text
-
-### Writing to the console
-
-| Method | What it does |
-| --- | --- |
-| `System.out.print(x)` | prints without a newline |
-| `System.out.println(x)` | prints, then a newline |
-| `System.out.printf(format, args...)` | prints using a format string |
-
-```java
-System.out.printf("%-10s|%8.2f|%05d%n", "Coffee", 35.5, 42);
-// Coffee    |   35.50|00042
-```
-
-Common specifiers: `%d` integer, `%f` / `%.2f` floating point, `%s` string, `%b` boolean, `%c` char, `%n` the platform's line separator (prefer it to `\n`), `%-10s` left-aligned in 10 columns, `%,d` with thousands separators. `String.format` and `"...".formatted(...)` use the same syntax but return the string instead of printing it.
-
-On a backend, don't log with `System.out`. Use a logger (SLF4J + Logback): log levels, async appenders, JSON output, trace ids.
-
-### Reading from the console with Scanner
-
-```java
-Scanner in = new Scanner(System.in);
-String word = in.next();          // one "word", stops at whitespace
-int age = in.nextInt();           // likewise: nextByte, nextShort, nextLong, nextFloat, nextDouble, nextBoolean
-String line = in.nextLine();      // the rest of the line, up to the line break
-```
-
-:::pitfall[`nextLine()` right after `nextInt()` returns an empty string]{level=junior}
-**The `nextInt()`-then-`nextLine()` trap:** the user types `25⏎`. `nextInt()` reads `25` but **leaves the `⏎`** in the buffer. The next `nextLine()` hits that `⏎` immediately and returns an empty string, so it looks as if the input was "skipped". Two fixes:
-
-```java
-// Fix 1: consume the rest of the line
-int age = in.nextInt();
-in.nextLine();                          // swallow the leftover line break
-String name = in.nextLine();
-
-// Fix 2 (my preference): always read whole lines and parse them yourself
-int age2 = Integer.parseInt(in.nextLine().trim());
-```
-:::
-
-:::tradeoff[`Scanner` vs `BufferedReader` for reading input]{level=mid}
-Always reading whole lines and parsing them yourself (`Integer.parseInt(in.nextLine().trim())`) is more consistent than mixing `nextInt()` with `nextLine()`, and makes error handling easier, since you can catch `NumberFormatException` right where you parse. For very large inputs (competitive programming, files of several hundred MB), `Scanner` is slow because it uses regular expressions; use a `BufferedReader` and split the lines yourself.
-:::
-
-### Reading a file
-
-```java
-import java.io.File;
-import java.io.FileNotFoundException;
-import java.util.Scanner;
-
-try (Scanner sc = new Scanner(new File("data.txt"))) {   // the slide forgets the new before File
-    while (sc.hasNext()) {          // is there another token?
-        System.out.println(sc.next());
-    }
-} catch (FileNotFoundException e) {
-    System.err.println("File not found: " + e.getMessage());
-}
-```
-
-### Writing a file
-
-```java
-import java.io.PrintWriter;
-
-try (PrintWriter out = new PrintWriter("report.txt")) {
-    out.println("Report");
-    out.print("Total: ");
-    out.printf("%d%n", 123);
-}   // try-with-resources calls close() for you, even if an exception is thrown
-```
-
-:::pitfall[`PrintWriter` never throws on a failed write]{level=mid}
-`PrintWriter` has the same `print`, `println` and `printf` methods as `System.out`. Three production details the slides skip:
-
-1. **Always close resources.** Without `close()`, buffered data can be lost and file descriptors leak. Always use try-with-resources.
-2. **`PrintWriter` swallows errors:** it never throws `IOException` on a failed write; it only sets a flag you have to check with `checkError()`. For important data, prefer `Files.newBufferedWriter`, which does throw.
-3. **Encoding:** specify `StandardCharsets.UTF_8`. Since Java 18, UTF-8 is the default (JEP 400), but code running on older JDKs still depends on the OS settings.
-:::
-
-:::tradeoff[`Files.readAllLines` vs `Files.lines`]{level=mid}
-The modern NIO.2 (`java.nio.file`) style is shorter:
-
-```java
-Path path = Path.of("data.txt");
-List<String> lines = Files.readAllLines(path);           // small file: load it all into memory
-try (Stream<String> stream = Files.lines(path)) {        // large file: read lazily, line by line
-    long errors = stream.filter(l -> l.contains("ERROR")).count();
-}
-Files.writeString(Path.of("out.txt"), "hello\n");        // write a string in one call
-```
-:::
-
-## 5. Java I/O in more depth: byte streams, buffering and serialization
-
-Section 4 only read and wrote text. This section looks at the whole `java.io` class family underneath, so it's clear why there are five or six ways to "read a file" and which one to pick in real code.
-
-### 5.1. Byte streams and character streams
-
-Disks and networks only know **bytes**. **Characters** appear only once bytes are decoded with a charset such as UTF-8. Java splits these two layers into two class families:
-
-| | Byte streams | Character streams |
-| --- | --- | --- |
-| Base classes | `InputStream` / `OutputStream` | `Reader` / `Writer` |
-| Unit | `byte` (`read()` returns 0–255, or -1 at the end) | UTF-16 `char` (`read()` returns the char code, or -1 at the end) |
-| Used for | Images, audio, video, zip, PDF, any binary data | Text: `.txt`, `.csv`, `.json`, `.html` |
-| File classes | `FileInputStream`, `FileOutputStream` | `FileReader`, `FileWriter` |
-| Buffered | `BufferedInputStream`, `BufferedOutputStream` | `BufferedReader` (`readLine`), `BufferedWriter` (`newLine`) |
-| Bridge | | `InputStreamReader` (bytes → chars), `OutputStreamWriter` (chars → bytes) |
-
-You combine these classes by **wrapping one inside another**, which is the **Decorator** pattern: each layer adds one capability (buffering, charset decoding, formatting) while keeping the same `InputStream`/`Reader` type.
-
-```mermaid
-flowchart LR
-  F["FileInputStream<br/>reads bytes from the file"] --> R["InputStreamReader<br/>decodes bytes → chars as UTF-8"]
-  R --> B["BufferedReader<br/>reads in blocks, adds readLine()"]
-  B --> P["Your code"]
-```
-
-```java
-// Read text from any InputStream (file, socket, HTTP body) with an explicit charset
-try (BufferedReader reader = new BufferedReader(
-        new InputStreamReader(new FileInputStream("vi.txt"), StandardCharsets.UTF_8))) {
-    String line;
-    while ((line = reader.readLine()) != null) {
-        System.out.println(line);
-    }
-}
-```
-
-The `InputStreamReader` bridge is where the charset gets applied. Decode a UTF-8 file as ISO-8859-1 and `"Xin chào Việt Nam"` turns into `"Xin chÃ o Viá»t Nam"`: no exception, just corrupted data. Before Java 11, `FileReader`/`FileWriter` had no charset parameter and always used the platform default; Java 11 added constructors that take a `Charset`. Closing the outermost wrapper is enough; it closes the inner ones.
-
-### 5.2. Buffering: why reading one byte at a time is slow
-
-Every `FileInputStream.read()` that fetches **one byte** is a call into the operating system (a system call), with a switch from user mode to kernel mode. A 20 MB file means about 20 million system calls to read it and another 20 million to write it. A buffer fixes that: `BufferedInputStream` reads an 8 KB block into memory, later `read()` calls are served from that array in RAM, and only when the block runs out does it go back to the OS. Writing works the same way: `BufferedOutputStream` fills 8 KB (or waits for `flush()`/`close()`) and then writes once.
-
-:::tradeoff[Copying a file: byte by byte, buffered, `transferTo` or `Files.copy`]{level=mid}
-I timed copying a 20 MB file on JDK 21 (my machine, only the ranking matters):
-
-| Approach | Time |
-| --- | --- |
-| `FileInputStream.read()` one byte at a time, no buffer | ~37 seconds |
-| Wrapped in `BufferedInputStream`/`BufferedOutputStream`, still one byte at a time | ~150 ms |
-| Reading into a `byte[8192]` yourself | ~15 ms |
-| `in.transferTo(out)` (Java 9) | ~10 ms |
-| `Files.copy(src, dst)` | ~4 ms |
-
-- Unbuffered byte-by-byte copying is only good for demonstrations; never ship it.
-- Buffered but still calling `read()` per byte is vastly faster, yet it still pays one method call per byte.
-- Copying between two streams (say, an HTTP request body into a file): `in.transferTo(out)`.
-- Copying a file to a file: `Files.copy`. The JDK and the OS can use an in-kernel copy, so the data never passes through the Java heap.
-:::
-
-### 5.3. try-with-resources everywhere
-
-Every stream, reader, writer, `Files.lines`, `Files.list`, `Files.walk`, connection, and file-backed `Scanner` holds an operating-system resource (a file descriptor, a socket). The rule: **whoever opens it closes it, with try-with-resources**.
-
-```java
-try (InputStream in = new BufferedInputStream(new FileInputStream("in.mp3"));
-     OutputStream out = new BufferedOutputStream(new FileOutputStream("copy.mp3"))) {
-    in.transferTo(out);
-}   // closed in reverse order: out first, then in; out gets flushed on close
-```
-
-- Declare several resources separated by `;`; they are closed **in reverse order of opening**.
-- If the `try` body throws and `close()` throws too, the `close()` exception is attached to the main one as *suppressed* (`e.getSuppressed()`), so the original error isn't lost. With the old `finally { in.close(); }` style, an exception in `finally` replaces the original one.
-- Since Java 9 you can reuse an existing effectively final variable: `try (in) { ... }`.
-- The `Stream<String>` from `Files.lines` must be closed too. Only `Files.readAllLines`, `readString` and `readAllBytes` close themselves, because they read everything in one go.
-
-:::pitfall[`InputStream.available()` is not the file size]{level=junior}
-`available()` returns an **estimate** of how many bytes can be read right now **without blocking**, not the total size of the data.
-
-- For a `FileInputStream` on a local file it often happens to equal the remaining bytes, so the wrong code still "works" on a dev machine.
-- It returns an `int`, so for files over 2 GB it is capped at `Integer.MAX_VALUE`. After a partial read it only reports what's left.
-- For sockets, `System.in`, compressed streams and HTTP bodies it is usually 0, or only what has arrived in the buffer so far.
-
-To get a file's size, use `Files.size(path)`. To read a whole stream, use `in.readAllBytes()` (Java 9) or `transferTo`; never allocate `new byte[in.available()]`.
-:::
-
-### 5.4. `java.nio.file.Files`: the modern default
-
-`java.io.File` dates back to Java 1.0: many of its methods return `false` instead of saying what went wrong (`file.delete()` fails and you never learn why). NIO.2 (Java 7, `Path` + `Files`) throws informative exceptions (`NoSuchFileException`, `AccessDeniedException`), defaults to UTF-8, and covers almost every common operation:
-
-```java
-Path in = Path.of("data", "students.csv");
-
-String all = Files.readString(in);                         // small file, UTF-8 by default
-byte[] bytes = Files.readAllBytes(Path.of("logo.png"));    // small binary file
-long size = Files.size(in);                                // the real size
-boolean exists = Files.exists(in);
-
-try (BufferedReader r = Files.newBufferedReader(in);       // large file: line by line, buffered
-     BufferedWriter w = Files.newBufferedWriter(Path.of("report.txt"))) {
-    String line;
-    while ((line = r.readLine()) != null) {
-        w.write(line.toUpperCase());
-        w.newLine();
-    }
-}
-
-Files.copy(src, dst, StandardCopyOption.REPLACE_EXISTING);
-Files.createDirectories(Path.of("out", "2026", "11"));     // creates the whole directory tree
-try (Stream<Path> files = Files.walk(Path.of("logs"))) {   // walks a directory tree; must be closed
-    files.filter(p -> p.toString().endsWith(".log")).forEach(System.out::println);
-}
-```
-
-A safe way to write a file while other processes may be reading it: write to a temp file in the **same directory**, then rename it in one step with `ATOMIC_MOVE`. Readers see either the old file or the complete new one, never a half-written file.
-
-```java
-Path target = Path.of("report.txt");
-Path tmp = Files.createTempFile(target.toAbsolutePath().getParent(), "report", ".tmp");
-Files.writeString(tmp, content);
-Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-```
-
-When do you still use `InputStream`/`Reader` directly? When the data doesn't come from a file: an HTTP body, a socket, a resource inside a jar (`getResourceAsStream`), decompressed data. `Files` hands them out when needed, too: `Files.newInputStream`, `Files.newBufferedReader`.
-
-### 5.5. Serialization
-
-**Serialization** turns an object into a sequence of bytes (to write to a file, send over the network, put in a cache); **deserialization** rebuilds the object from those bytes. Java's built-in mechanism uses `ObjectOutputStream`/`ObjectInputStream`:
-
-```java
-class User implements Serializable {
-    private static final long serialVersionUID = 1L;
-    private String name;
-    private transient String password;     // not written out
-    private transient int loginCount = 5;  // reads back as 0, not 5
-}
-
-try (var out = new ObjectOutputStream(Files.newOutputStream(Path.of("user.bin")))) {
-    out.writeObject(user);
-}
-try (var in = new ObjectInputStream(Files.newInputStream(Path.of("user.bin")))) {
-    User u = (User) in.readObject();       // password = null, loginCount = 0
-}
-```
-
-- `Serializable` is a **marker interface**: it has no methods and only flags "this class may be serialized". Every non-`transient` field must be serializable too, or you get `NotSerializableException` at runtime.
-- `transient` excludes a field from the written data (passwords, caches, connections). On the way back, the field holds its default value (`null`/`0`/`false`); neither the field initializer nor the class's constructor runs.
-- `serialVersionUID` is the class's "version number". On read, the JVM compares the number in the data with the one in the current class and throws `InvalidClassException` if they differ. If you don't declare it, the JVM computes one from the class structure, so adding a method or a field may make old data unreadable. Declare it explicitly. Any value works (`1L` is common), and different classes sharing the same number is fine; change it only when you deliberately want to break compatibility.
-- IDEs warn about a missing `serialVersionUID` on custom exceptions because `Throwable` implements `Serializable`, so every exception is serializable.
-- These days you rarely call `ObjectOutputStream` yourself. You meet it indirectly: Spring Session or caches using `JdkSerializationRedisSerializer`, RMI, legacy systems.
-
-:::til[Records are deserialized through their canonical constructor]{level=senior}
-For an ordinary class, deserialization builds the object **without running that class's constructor**, so every check in the constructor is skipped: tweak a few bytes and you get `amount = -5` even though the constructor forbids negatives.
-
-Records (Java 16) are handled differently: the JVM reads the component values from the stream and then **calls the canonical constructor**. A compact constructor like `record Money(long amount, String currency) { Money { if (amount < 0) throw ... } }` therefore still runs, and tampered data throws `InvalidObjectException`. If you're stuck with Java serialization, records are safer than ordinary classes.
-:::
-
-:::pitfall[Deserializing untrusted data can lead to remote code execution]{level=senior}
-`ObjectInputStream.readObject()` instantiates **any serializable class on the classpath** named in the data, and runs hooks such as their `readObject` methods along the way. Attackers chain classes that already exist in libraries (Commons Collections, Spring...) into a *gadget chain* that runs arbitrary commands; the `(User)` cast happens only **after** the object graph is built, so it stops nothing. This was behind several critical vulnerabilities (WebLogic, Jenkins, JBoss around 2015–2016).
-
-- Never deserialize data from an untrusted source (requests, cookies, an open message queue) with Java serialization.
-- If you must, set an allow-list with `ObjectInputFilter` (JEP 290, Java 9), e.g. `ObjectInputFilter.Config.createFilter("com.myapp.dto.*;java.base/*;!*")`, or a JVM-wide filter via `-Djdk.serialFilter=...`.
-:::
-
-:::tradeoff[Java serialization vs JSON/Protobuf]{level=senior}
-| | Java serialization | JSON (Jackson) | Protobuf/Avro |
-| --- | --- | --- | --- |
-| Human-readable | No | Yes | No |
-| Readable from other languages | Java only | Every language | Every language (with the schema) |
-| Class evolution | Brittle (`serialVersionUID`, renaming a package breaks it) | Flexible: ignores unknown fields, has defaults | Clear rules based on field numbers |
-| Security | High risk (gadget chains) | Safe with polymorphic default typing turned off | Safe |
-| Size, speed | Large, slow | Medium | Small, fast |
-
-Default to JSON for APIs, caches and messages. Pick Protobuf/Avro when you need a strict schema, high throughput, or communication across many services (gRPC, Kafka). For a Redis cache in Spring, configure `GenericJackson2JsonRedisSerializer` (or an equivalent JSON serializer) instead of the default JDK serializer. Java serialization only makes sense when you're forced to stay compatible with a legacy system, and then always with an `ObjectInputFilter`.
-:::
-
 ## Exercises
 
 Each prompt is a short paraphrase. All solutions were run on JDK 21.
@@ -602,7 +276,44 @@ while (true) {
 System.out.println("Correct after " + attempts + " attempt(s).");
 ```
 
-**3. Print the multiplication table**: see the nested-loops section above. The slide's follow-up question, "how many times does the print run?", has the answer 45.
+**3. Print the full 9×9 multiplication grid**: a title line, a header row with 1 … 9, a horizontal rule, then nine rows of the form `i |` followed by `i×1 … i×9`.
+
+```java
+static void printTable(int n) {
+    System.out.println("Multiplication Table");
+    System.out.print("    ");                       // leave room for the "i | " label column
+    for (int j = 1; j <= n; j++) System.out.printf("%4d", j);
+    System.out.println();
+    System.out.println("-".repeat(4 + 4 * n));
+    for (int i = 1; i <= n; i++) {
+        System.out.printf("%d | ", i);
+        for (int j = 1; j <= n; j++) System.out.printf("%4d", i * j);
+        System.out.println();
+    }
+}
+// printTable(9);
+```
+
+```text
+Multiplication Table
+       1   2   3   4   5   6   7   8   9
+----------------------------------------
+1 |    1   2   3   4   5   6   7   8   9
+2 |    2   4   6   8  10  12  14  16  18
+3 |    3   6   9  12  15  18  21  24  27
+4 |    4   8  12  16  20  24  28  32  36
+5 |    5  10  15  20  25  30  35  40  45
+6 |    6  12  18  24  30  36  42  48  54
+7 |    7  14  21  28  35  42  49  56  63
+8 |    8  16  24  32  40  48  56  64  72
+9 |    9  18  27  36  45  54  63  72  81
+```
+
+`%4d` right-aligns each number in four characters, so the columns line up whether a number has one digit or two. The header row starts with four spaces, exactly the width of the `"i | "` label, so 1 … 9 sit right above their columns. The innermost print runs 9 × 9 = 81 times: O(n²).
+
+What a senior would improve: derive the column width from the largest value (`String.valueOf(n * n).length() + 1`) and the label width too, because for n ≥ 10 the label `"10 | "` is longer and the columns drift; and move the table building into a method that returns a `String` (via `StringBuilder`) so it can be unit-tested, keeping the console printing outside.
+
+The slide's follow-up question: with `for (int i = 0; i < 10; i++)` around `for (int j = 0; j < i; j++)`, how many times does the inner print run? The inner loop runs 0, 1, …, 9 times, so `0 + 1 + … + 9 = 45`. The triangular table in the nested-loops section also prints exactly 45 cells.
 
 **4. Greatest common divisor of two numbers** (e.g. 16 and 24 give 8). Euclid's algorithm: `gcd(a, b) = gcd(b, a mod b)`, stopping when `b = 0`.
 
@@ -675,83 +386,8 @@ static int hexToDecimal(String hex) {
 
 The standard library already has `Integer.parseInt("1A", 16)`. Write it yourself to understand the algorithm; at work, use the built-in.
 
-### Arrays and files
-
-**8. Sum the elements of an array.** Use a `long` accumulator to avoid overflow:
-
-```java
-static long sum(int[] a) {
-    long s = 0;
-    for (int x : a) s += x;
-    return s;               // or Arrays.stream(a).asLongStream().sum()
-}
-```
-
-**9. Return the index of n in an array, or -1 if it's missing** (linear search, O(n)):
-
-```java
-static int indexOf(int[] a, int target) {
-    for (int i = 0; i < a.length; i++) if (a[i] == target) return i;
-    return -1;
-}
-```
-
-**10. Largest element of a 2D array.** Start from `Integer.MIN_VALUE`, not 0, because the array might be all negative, and handle empty rows:
-
-```java
-static int max2D(int[][] m) {
-    int max = Integer.MIN_VALUE;
-    boolean any = false;
-    for (int[] row : m) for (int x : row) { max = Math.max(max, x); any = true; }
-    if (!any) throw new IllegalArgumentException("Empty matrix");
-    return max;
-}
-```
-
-**11. Write a 3D array to a text file.**
-
-```java
-static void write3D(int[][][] cube, Path file) throws IOException {
-    try (PrintWriter out = new PrintWriter(Files.newBufferedWriter(file))) {
-        for (int layer = 0; layer < cube.length; layer++) {
-            out.printf("Layer %d%n", layer);
-            for (int[] row : cube[layer]) {
-                StringJoiner line = new StringJoiner(" ");
-                for (int x : row) line.add(String.valueOf(x));
-                out.println(line);
-            }
-        }
-    }
-}
-```
-
-**12. Read every integer in a file, sum them, and write the result to another file.** The file may contain other text, so skip tokens that aren't numbers:
-
-```java
-static long sumIntegersInFile(Path in, Path out) throws IOException {
-    long total = 0;
-    try (Scanner sc = new Scanner(in)) {
-        while (sc.hasNext()) {
-            if (sc.hasNextLong()) total += sc.nextLong();
-            else sc.next();                 // skip non-numeric tokens
-        }
-    }
-    Files.writeString(out, total + System.lineSeparator());
-    return total;
-}
-```
-
-**13. Symmetric array** (reads the same both ways, e.g. `[1, 2, 3, 2, 1]`), printing YES/NO. Same two-pointer idea as the palindrome:
-
-```java
-static boolean isSymmetric(int[] a) {
-    for (int i = 0, j = a.length - 1; i < j; i++, j--) if (a[i] != a[j]) return false;
-    return true;
-}
-```
-
 :::pitfall[`a * b / gcd(a, b)` can overflow: divide before multiplying]{level=mid}
-**14. GCD and LCM for several pairs** (each number has at most 9 digits; the first line gives the number of test cases). Watch out: the LCM of two 9-digit numbers can reach about 10¹⁸. That still fits in a `long`, but you must **divide before multiplying** so the intermediate value doesn't overflow:
+**8. GCD and LCM for several pairs** (each number has at most 9 digits; the first line gives the number of test cases). Watch out: the LCM of two 9-digit numbers can reach about 10¹⁸. That still fits in a `long`, but you must **divide before multiplying** so the intermediate value doesn't overflow:
 
 ```java
 static long lcm(long a, long b) { return a / gcd(a, b) * b; }   // not a * b / gcd
@@ -768,23 +404,11 @@ public static void main(String[] args) throws IOException {
     System.out.print(out);   // buffer the output and print once; much faster than println per line
 }
 ```
+
+The exercise's sample: input `2` / `12 34` / `1234 5678` gives output `2 204` / `2 3503326`.
 :::
 
-**15. Find the value that appears more than once and whose first occurrence comes earliest**; print `NO` if there is none. N can be 100,000, so O(n²) is out. Count frequencies with a `HashMap`, then scan the array again from the start:
-
-```java
-static String firstRepeated(int[] a) {
-    Map<Integer, Integer> count = new HashMap<>();
-    for (int x : a) count.merge(x, 1, Integer::sum);
-    for (int x : a) if (count.get(x) > 1) return String.valueOf(x);
-    return "NO";
-}
-// [1, 5, 3, 4, 5, 3] -> 5 (both 5 and 3 repeat, but 5 appears first)
-```
-
-O(n) time and O(n) memory.
-
-**16. Count the even divisors of N (N ≤ 10⁹, up to 100 test cases).** Checking every number from 1 to N is 10⁹ × 100 operations, far too slow. The insight: an odd N has no even divisors. For an even N, every even divisor has the form `2k` where `k` divides `N/2`. So you only need to count the divisors of `N/2`, which takes O(√N):
+**9. Count the even divisors of N (N ≤ 10⁹, up to 100 test cases).** Checking every number from 1 to N is 10⁹ × 100 operations, far too slow. The insight: an odd N has no even divisors. For an even N, every even divisor has the form `2k` where `k` divides `N/2`. So you only need to count the divisors of `N/2`, which takes O(√N):
 
 ```java
 static int countEvenDivisors(int n) {
@@ -797,25 +421,113 @@ static int countEvenDivisors(int n) {
 }
 ```
 
-I cross-checked this against brute force for every n < 500.
+I cross-checked this against brute force for every n < 500. The exercise's sample: N = 9 gives 0 (9 is odd) and N = 8 gives 3 (the even divisors 2, 4 and 8).
 
-**17. Multiply an N×M matrix A by its transpose.** The result is N×N, with `C[i][j] = Σₖ A[i][k] · A[j][k]`. There's no need to build the transpose, because `Aᵀ[k][j] = A[j][k]`:
+### Loop exercises from the Hỏi Dân IT material
+
+Five short ones: sum 1 to 100 with `for`, print the even numbers from 2 to 20 with `while`, ask for a password with `do-while` until it's right, find the first multiple of 7 in 1..100 with `break`, and print the even numbers from 1 to 10 with `continue`.
 
 ```java
-static long[][] timesTranspose(int[][] a) {
-    int n = a.length, m = a[0].length;
-    long[][] c = new long[n][n];
-    for (int i = 0; i < n; i++)
-        for (int j = 0; j < n; j++) {
-            long s = 0;
-            for (int k = 0; k < m; k++) s += (long) a[i][k] * a[j][k];
-            c[i][j] = s;
-        }
-    return c;   // [[1,2],[3,4]] -> [[5,11],[11,25]]
+int sum = 0;
+for (int i = 1; i <= 100; i++) sum += i;              // 5050, which is also 100 * 101 / 2
+
+int even = 2;
+while (even <= 20) { System.out.print(even + " "); even += 2; }
+
+Scanner in = new Scanner(System.in);
+String input;
+do {
+    System.out.print("Password: ");
+    input = in.nextLine();
+} while (!"secret".equals(input));                     // compare content with equals, not ==
+System.out.println("Logged in!");
+
+for (int i = 1; i <= 100; i++) {
+    if (i % 7 == 0) { System.out.println(i); break; }  // 7
+}
+
+for (int i = 1; i <= 10; i++) {
+    if (i % 2 != 0) continue;                          // skip odd numbers
+    System.out.print(i + " ");                         // 2 4 6 8 10
 }
 ```
 
-The result is always symmetric (`C[i][j] == C[j][i]`), so you can compute just the upper triangle and mirror it, halving the work.
+The original material annotates the `if (i == 5) break;` loop with the output `1 2 4 5`. The correct output is `1 2 3 4`: `break` stops before 5 is printed. `1 2 4 5` belongs to the `continue` example that skips 3. And a real system never compares plaintext passwords: store a hash (bcrypt, Argon2) and let the library verify it.
+
+### Lab 02: a score manager
+
+The task, paraphrased: (1) let the user keep entering scores from 0 to 10 in a `do-while` loop, reject out-of-range values with `continue`, stop on `-1`, and keep a running total and count. (2) Then show a menu driven by `switch`: 1 prints the average rounded to 2 decimals, 2 prints the grade (from 9: Excellent, from 8: Very good, from 6.5: Good, from 5: Average, below 5: Weak), 3 exits with `return`.
+
+```java
+import java.util.Scanner;
+
+public class Lab02 {
+    static final double STOP = -1;
+
+    static String classify(double average) {
+        if (average >= 9) return "Excellent";
+        else if (average >= 8) return "Very good";
+        else if (average >= 6.5) return "Good";
+        else if (average >= 5) return "Average";
+        else return "Weak";
+    }
+
+    public static void main(String[] args) {
+        Scanner in = new Scanner(System.in);
+        double sum = 0;
+        int count = 0;
+        double score;
+
+        // Feature 1: read scores until -1
+        do {
+            System.out.print("Enter a score (0-10, -1 to stop): ");
+            String raw = in.nextLine().trim();
+            try {
+                score = Double.parseDouble(raw);
+            } catch (NumberFormatException e) {
+                score = Double.NaN;                 // letters, empty input... treated as invalid
+            }
+            if (score == STOP) continue;            // continue jumps to the while condition, which is false, so we stop
+            if (!(score >= 0 && score <= 10)) {     // written this way so NaN also lands here
+                System.out.println("Invalid score. Try again.");
+                continue;
+            }
+            sum += score;
+            count++;
+        } while (score != STOP);
+
+        // Feature 2: the menu
+        while (true) {
+            System.out.println("===== MENU =====");
+            System.out.println("1. Average score");
+            System.out.println("2. Grade");
+            System.out.println("3. Exit");
+            System.out.print("Choice: ");
+            switch (in.nextLine().trim()) {
+                case "1" -> {
+                    if (count == 0) System.out.println("No scores yet.");
+                    else System.out.printf("Average: %.2f%n", sum / count);
+                }
+                case "2" -> {
+                    if (count == 0) System.out.println("No scores yet.");
+                    else System.out.println("Grade: " + classify(sum / count));
+                }
+                case "3" -> {
+                    System.out.println("Bye!");
+                    return;                         // leaves main, which ends the program
+                }
+                default -> System.out.println("Unknown option.");
+            }
+        }
+    }
+}
+```
+
+Running it with `9, 5, -3, 11, abc, 8.5, -1` and then choosing `1`, `2`, `7`, `3`: the values `-3`, `11` and `abc` are rejected, the average is `7.50`, the grade is `Good`, option `7` is reported as unknown, and `3` exits.
+
+- The interesting part is `continue` inside `do-while`: it jumps to the **condition** `while (score != STOP)`, not back to the top of the body. When the user types `-1`, the condition is false, so the loop ends without adding `-1` to the total.
+- Edge case: if the user types `-1` straight away, `count == 0`, and dividing a `double` by zero gives `NaN`, so check first. The menu sits in a loop so you can pick several options.
+- What a senior would improve: pull `classify` and the average calculation out so they can be unit-tested (including the boundaries 5, 6.5, 8 and 9), use an `enum` for grades instead of strings, and avoid `return` deep inside `main` as the program grows: keep `main` as a coordinator and put the logic in methods that return values.
 
 ## Interview questions
 
@@ -829,16 +541,12 @@ The result is always symmetric (`C[i][j] == C[j][i]`), so you can compute just t
 `break` leaves the nearest loop (or a labeled one). `continue` skips the rest of the current iteration. In a `for` loop, the update (`i++`) runs next and then the condition is checked. In `while`/`do-while`, control jumps straight to the condition.
 :::
 
-:::interview[What are the default element values of `new int[3]`, `new boolean[2]` and `new String[2]`?]{level=junior}
-`0`, `false` and `null`. Local variables have no default value; reading one before assignment is a compile error.
+:::interview[How do `return`, `break` and `System.exit` differ?]{level=junior}
+`break` only leaves the innermost loop (or `switch`); code after the loop still runs. `return` ends the current method and hands control back to the caller; `return` in `main` ends the main thread, and the program stops if no non-daemon threads remain. `System.exit(code)` halts the whole JVM with an exit code for the OS, skipping any pending `finally` blocks. Server applications and libraries should almost never call `System.exit`.
 :::
 
-:::interview[Why does `nextLine()` return an empty string right after `nextInt()`?]{level=junior}
-`nextInt()` reads only the number and leaves the line break in the buffer. `nextLine()` immediately reads up to that line break and returns an empty string. Either add an extra `nextLine()` to consume it, or always read whole lines and parse them yourself.
-:::
-
-:::interview[What's the difference between byte streams and character streams, and when do you use each?]{level=junior}
-Byte streams (`InputStream`/`OutputStream`) read and write raw bytes and suit any binary data: images, audio, zip files. Character streams (`Reader`/`Writer`) work with characters decoded through a charset and are meant for text. `InputStreamReader`/`OutputStreamWriter` bridge the two, and you should always pass an explicit charset (`StandardCharsets.UTF_8`).
+:::interview[What is the difference between a parameter and an argument?]{level=junior}
+A **parameter** (formal parameter) is the variable declared in the method header, like `num1` and `num2` in `int max(int num1, int num2)`. An **argument** (actual parameter) is the concrete value passed at the call, like `x` and `y` in `max(x, y)`. On the call, each argument's value is copied into its parameter, which then lives as a local variable in the method's stack frame.
 :::
 
 ### Mid
@@ -851,35 +559,11 @@ Always pass-by-value. For objects, the value being copied is the reference. So a
 Each thread has its own stack of frames holding locals and parameters, and a frame is freed as soon as its method returns. The heap is shared by all threads, holds objects, and is cleaned up by the GC. `StackOverflowError` comes from recursion that is too deep or has no base case. `OutOfMemoryError: Java heap space` happens when reachable objects exceed `-Xmx`, typically because of a leak (an unbounded cache, listeners that are never removed).
 :::
 
-:::interview[How is a 2D array stored in Java? Why is row-by-row iteration faster than column-by-column?]{level=mid}
-It's an array of references, and each row is a separate 1D array that can have its own length. Elements within a row are contiguous, so row-major iteration uses CPU cache lines well. Column-major iteration hops between different objects and causes cache misses.
-:::
-
-:::interview[Why use try-with-resources for files?]{level=mid}
-It guarantees `close()` runs even when an exception is thrown, so buffers are flushed and file descriptors are released. If both the body and `close()` throw, the `close()` exception is attached to the primary one as a *suppressed exception*, so the original error isn't lost. Any `AutoCloseable` works with it.
-:::
-
-:::interview[Why is copying a file with byte-by-byte `read()` slow? How does `BufferedInputStream` help? Can `available()` tell you the file size?]{level=mid}
-Each `read()` on a `FileInputStream` is a system call, so a 20 MB file costs tens of millions of switches into the kernel. `BufferedInputStream` reads 8 KB blocks into RAM and serves later `read()` calls from there. In real code, use `in.transferTo(out)` or `Files.copy`. `available()` is only an estimate of the bytes readable without blocking; it's an `int` capped at 2 GB and is usually 0 for sockets. Get the file size with `Files.size`.
-:::
-
-:::interview[What are `serialVersionUID` and `transient` for?]{level=mid}
-`serialVersionUID` is the version number of a `Serializable` class. On deserialization, if the number in the data differs from the current class's, you get `InvalidClassException`. If you don't declare it, the JVM derives one from the class structure, so a small change breaks compatibility; declare it explicitly. `transient` excludes a field from serialization (passwords, caches, connections); on the way back it holds its default value and its initializer doesn't run.
+:::interview[What does effectively final mean, and why can lambdas only use effectively final locals?]{level=mid}
+A local variable is effectively final if it isn't declared `final` but is assigned exactly once. Lambdas and anonymous classes **copy the value** of a captured local, because the local lives in a stack frame that may be gone by the time the lambda runs (on another thread, say). If reassignment were allowed, the copy and the original would drift apart and cause confusing bugs, so the compiler forbids it. Fields aren't restricted this way, because the lambda captures `this` rather than copying the field.
 :::
 
 ### Senior
-
-:::interview[Why is `ArrayList.add` amortized O(1) when it sits on top of a fixed-size array?]{level=senior}
-When the array is full, `ArrayList` allocates one about 1.5 times larger and copies everything over, which is O(n). Because capacity grows geometrically, the total copying cost across n adds is O(n), or O(1) per add on average. If you know the size up front, use `new ArrayList<>(expectedSize)` to avoid repeated copies and the extra garbage they create.
-:::
-
-:::interview[How would you process a 20 GB log file?]{level=senior}
-Not with `readAllLines`; that blows the heap. Stream it line by line with `Files.lines` or a `BufferedReader` so memory stays constant, and specify the charset. If speed matters, split the file into byte ranges and process them in parallel, use memory-mapped I/O (`FileChannel.map`), or move to a stream- or batch-processing tool. Measure before you optimize.
-:::
-
-:::interview[Why is Java serialization considered a security risk, and what do you use instead?]{level=senior}
-`readObject()` instantiates any serializable class on the classpath named in the data and runs its hooks before your cast happens, so attackers can chain existing classes into a gadget chain for remote code execution. On top of that, the format is Java-only, brittle when classes change, and bulky. Use JSON (Jackson, with polymorphic default typing off) or Protobuf/Avro. If you're stuck with it, set an allow-list with `ObjectInputFilter` (JEP 290), and prefer records, which go through the canonical constructor on deserialization.
-:::
 
 :::interview[Recursion versus loops: when should you rewrite recursion as iteration in Java?]{level=senior}
 Java has no tail-call optimization, so every call costs a frame. Recursion whose depth grows with the input size, such as walking a long linked list or a degenerate tree, can overflow the stack. Rewrite it as a loop with an explicit stack or queue (`ArrayDeque`). Recursion is fine when the depth is O(log n), as with balanced trees or divide and conquer.
@@ -891,13 +575,14 @@ Java has no tail-call optimization, so every call costs a frame. Recursion whose
 - "Two nested loops over the same input give me **quadratic complexity**, so I'd swap the inner loop for a hash lookup."
 - "Java is **strictly pass-by-value**; for objects, it's the **reference** that gets copied."
 - "That method **mutates its argument**, which is a hidden side effect; I'd rather return a new list."
-- "Arrays are **contiguous in memory**, which makes them **cache-friendly**."
-- "I always wrap I/O in **try-with-resources** so the handle is released even on failure."
-- "For a file that doesn't fit in memory, I **stream it lazily** instead of loading it all at once."
-- "**Buffering cuts the number of system calls** from one per byte to one per block."
-- "I always **pass an explicit charset** when turning bytes into text."
-- "I wouldn't **deserialize untrusted data** with Java serialization; I'd use JSON with a fixed schema instead."
 - "This recursion depth is **proportional to the input**, so I'd convert it to an **iterative version** with an explicit stack."
+- "The loop stops on a **sentinel value**, `-1`, which is never added to the total."
+- "`continue` in a `do-while` **jumps straight to the condition**, not back to the top of the body."
+- "I validate input with an **early return** so the happy path stays flat."
+- "The method declares two **parameters**, and the caller passes two **arguments**; their values are copied in."
+- "The **method header** gives the modifiers, return type, name and parameter list; the **body** holds the logic."
+
+Most of the diagrams in the slides come from *Introduction to Java Programming and Data Structures* by Y. Daniel Liang (11th edition), a good book if you want to read further.
 
 ---
 

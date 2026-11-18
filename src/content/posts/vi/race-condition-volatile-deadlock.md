@@ -1,0 +1,437 @@
+---
+title: "Concurrency trong Java: race condition, volatile và deadlock"
+description: "Vì sao count++ mất lượt cộng, synchronized vs AtomicInteger vs LongAdder, visibility và happens-before với volatile, deadlock: phát hiện bằng thread dump và phòng tránh."
+date: 2026-11-17
+area: concurrency
+level: mid
+kind: concept
+series: backend-fundamentals
+tags: [race-condition, synchronized, atomic, volatile, happens-before, deadlock]
+---
+
+> Cụm bài **Thread và concurrency trong Java**: [1. Tạo thread và vòng đời](/posts/thread-va-concurrency-co-ban) · **2. Race condition, volatile, deadlock** · [3. ExecutorService và virtual thread](/posts/executorservice-va-virtual-thread)
+
+Phần 1 đã cho thấy cách tạo và điều khiển thread. Rắc rối thật sự bắt đầu khi các thread **dùng chung dữ liệu**: số đếm bị lệch, thread này không thấy thay đổi của thread kia, hoặc hai thread chờ nhau mãi mãi. Phần này đi qua đúng ba vấn đề đó: race condition (và ba cách sửa: `synchronized`, `AtomicInteger`, `LongAdder`), visibility với `volatile` và happens-before, rồi deadlock: cách phát hiện bằng thread dump và cách phòng tránh.
+
+Nên đọc [phần 1](/posts/thread-va-concurrency-co-ban) trước, nhất là trạng thái `BLOCKED` và `join()`. Mọi demo đều đã chạy trên JDK 21.
+
+## 1. Race condition: khi nhiều thread cùng sửa một biến
+
+```java
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.LongAdder;
+
+public class RaceCondition {
+    static final int THREADS = 4;
+    static final int PER_THREAD = 1_000_000;
+
+    static int unsafeCount = 0;
+
+    static int syncCount = 0;
+    static synchronized void syncIncrement() { syncCount++; }
+
+    static final AtomicInteger atomicCount = new AtomicInteger();
+    static final LongAdder adder = new LongAdder();
+
+    static void runInParallel(Runnable increment) throws InterruptedException {
+        List<Thread> threads = new ArrayList<>();
+        for (int i = 0; i < THREADS; i++) {
+            Thread t = new Thread(() -> {
+                for (int j = 0; j < PER_THREAD; j++) increment.run();
+            });
+            threads.add(t);
+            t.start();
+        }
+        for (Thread t : threads) t.join();
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        runInParallel(() -> unsafeCount++);
+        runInParallel(RaceCondition::syncIncrement);
+        runInParallel(atomicCount::incrementAndGet);
+        runInParallel(adder::increment);
+
+        System.out.println("expected     = " + THREADS * PER_THREAD);
+        System.out.println("unsafe       = " + unsafeCount);
+        System.out.println("synchronized = " + syncCount);
+        System.out.println("atomic       = " + atomicCount.get());
+        System.out.println("LongAdder    = " + adder.sum());
+    }
+}
+// expected     = 4000000
+// unsafe       = 1252965   (mỗi lần chạy ra một số khác)
+// synchronized = 4000000
+// atomic       = 4000000
+// LongAdder    = 4000000
+```
+
+Vì sao mất gần 70% lượt cộng? `count++` thật ra là ba bước: **đọc** `count` vào thanh ghi, **cộng 1**, **ghi** lại. Hai thread cùng đọc giá trị 10, cùng cộng thành 11, cùng ghi 11: hai lần tăng nhưng chỉ được một. Đây là **race condition**: kết quả phụ thuộc vào thứ tự xen kẽ của các thread. (Bài [Java cơ bản](/posts/java-co-ban) có nhắc chuyện `i++` không atomic, đây là bản demo đầy đủ.)
+
+Có hai dạng race hay gặp:
+- **Read-modify-write**: `count++`, `balance -= amount`, `map.put(k, map.get(k) + 1)`.
+- **Check-then-act**: `if (stock > 0) stock--`, `if (!map.containsKey(k)) map.put(k, v)`, "kiểm tra username tồn tại rồi insert". Mỗi bước có thể đúng, nhưng giữa bước kiểm tra và bước hành động, thread khác đã thay đổi trạng thái.
+
+Ba cách sửa trong demo:
+
+- **`synchronized`**: mỗi object có một **monitor** (intrinsic lock). Chỉ một thread được ở trong khối `synchronized` của cùng một monitor tại một thời điểm; thread khác vào trạng thái `BLOCKED`. Method `static synchronized` khoá trên `RaceCondition.class`, method thường khoá trên `this`. Khoá là **reentrant**: thread đang giữ có thể vào lại.
+- **`AtomicInteger`**: dùng lệnh CPU **compare-and-swap (CAS)**: "nếu giá trị vẫn là 10 thì ghi 11, nếu không thì báo thất bại để thử lại". Không chặn thread nào.
+- **`LongAdder`**: chia bộ đếm thành nhiều ô, mỗi thread cộng vào ô của mình, khi đọc thì cộng tổng. Nhanh nhất khi nhiều thread cùng ghi liên tục (metrics, rate counter), nhưng `sum()` không phải snapshot nguyên tử.
+
+:::tradeoff[`synchronized` vs `AtomicInteger` vs `LongAdder` cho trạng thái dùng chung]{level=mid}
+- **`synchronized` (hoặc `ReentrantLock`)**: bảo vệ được **nhiều biến cùng lúc** và cả chuỗi check-then-act (`if (stock > 0) stock--`). Đơn giản, dễ đọc. Cái giá: thread phải chờ nhau khi tranh chấp cao; giữ lock trong lúc gọi I/O sẽ làm cả hệ thống chậm theo.
+- **`AtomicInteger`/`AtomicLong`/`AtomicReference`**: lock-free nhờ CAS, rất nhanh cho **một biến**. Check-then-act phải viết thành vòng CAS (`compareAndSet`, `updateAndGet`). Không ghép được hai biến atomic thành một thao tác nguyên tử.
+- **`LongAdder`**: nhanh nhất khi rất nhiều thread cùng **cộng**, đổi lại tốn bộ nhớ hơn và đọc tổng không nguyên tử. Hợp cho metrics, không hợp cho logic "nếu còn hàng thì trừ".
+
+Chọn theo thứ tự: không chia sẻ trạng thái (mỗi thread dữ liệu riêng, hoặc object bất biến) > một biến thì atomic > nhiều biến hoặc logic phức tạp thì lock > trạng thái phải đúng giữa nhiều instance của app thì lock/constraint ở **database**, vì lock trong JVM không có tác dụng giữa hai pod.
+:::
+
+:::pitfall[`synchronized` và `ReentrantLock` không loại trừ lẫn nhau]{level=mid}
+`synchronized (account)` dùng monitor ẩn của object; `account.lock.lock()` dùng một object `ReentrantLock` riêng. Hai cơ chế không biết gì về nhau. Nếu một đường code chuyển tiền dùng `synchronized` còn đường khác dùng `ReentrantLock` trên cùng tài khoản, hai thread có thể sửa `balance` cùng lúc. Khi viết demo cho bài này, trộn hai kiểu khoá cho 100.000 lần chuyển giữa 5 tài khoản, tổng tiền từ 5.000 thành 6.051.
+
+Một trạng thái chỉ được bảo vệ bởi **đúng một** lock, và mọi chỗ đọc/ghi trạng thái đó đều phải dùng lock ấy (kể cả chỗ chỉ đọc). Nên ghi chú rõ "field này được bảo vệ bởi lock nào".
+:::
+
+## 2. Visibility, `volatile` và happens-before
+
+Race condition không phải vấn đề duy nhất. Có một vấn đề tinh vi hơn: **thread này ghi, thread kia không thấy**.
+
+```java
+public class Visibility {
+    static boolean running = true;           // thử thêm volatile
+
+    public static void main(String[] args) throws InterruptedException {
+        Thread worker = new Thread(() -> {
+            long spins = 0;
+            while (running) {
+                spins++;                         // không có sync, không I/O
+            }
+            System.out.println("stopped after " + spins + " spins");
+        });
+        worker.start();
+        Thread.sleep(1000);                      // để JIT kịp biên dịch vòng lặp
+        running = false;
+        System.out.println("main set running = false");
+        worker.join(3000);
+        System.out.println("worker alive after 3s? " + worker.isAlive());
+        System.exit(0);
+    }
+}
+// Không volatile:  main set running = false
+//                  worker alive after 3s? true      <- treo vĩnh viễn
+// Có volatile:     main set running = false
+//                  stopped after 3673716389 spins
+//                  worker alive after 3s? false
+```
+
+Không có `volatile`, JIT được phép coi `running` không đổi trong vòng lặp (không có gì đồng bộ ở đó) và kéo phép đọc ra ngoài, biến vòng lặp thành `while (true)`. CPU cũng có cache và store buffer riêng từng core. **Java Memory Model (JMM)** chỉ bảo đảm một thread thấy giá trị thread khác ghi nếu giữa hai hành động có quan hệ **happens-before**.
+
+Những quan hệ happens-before hay dùng nhất:
+
+| Quy tắc | Ý nghĩa |
+| --- | --- |
+| Thứ tự trong một thread | Lệnh trước happens-before lệnh sau, trong cùng thread |
+| Monitor | `unlock` một monitor happens-before mọi lần `lock` sau đó trên **cùng** monitor |
+| `volatile` | Ghi một biến volatile happens-before mọi lần đọc sau đó của biến ấy |
+| `Thread.start()` | Mọi thứ trước `t.start()` thấy được trong thread `t` |
+| `Thread.join()` | Mọi thứ thread `t` làm thấy được sau khi `t.join()` trả về |
+| Executor, `Future` | Nộp task happens-before lúc task chạy; task kết thúc happens-before `future.get()` trả về |
+| Bắc cầu | A hb B và B hb C thì A hb C |
+
+Nhờ quy tắc bắc cầu, `volatile` còn "kéo theo" các biến thường: thread A ghi `config = ...` rồi ghi `volatile ready = true`; thread B đọc thấy `ready == true` thì chắc chắn thấy `config` mới. Đây là cách các class trong `java.util.concurrent` công bố dữ liệu an toàn.
+
+:::pitfall[`volatile` bảo đảm nhìn thấy, không bảo đảm nguyên tử]{level=mid}
+`volatile` làm hai việc: mọi lần ghi được thread khác thấy ngay, và chặn compiler/CPU sắp xếp lại lệnh qua phép đọc/ghi đó. Nó **không** biến `count++` thành thao tác nguyên tử: `volatile int count` vẫn mất lượt cộng khi nhiều thread cùng tăng, vì đọc-cộng-ghi vẫn là ba bước có thể xen kẽ.
+
+Dùng `volatile` cho **cờ trạng thái một-người-ghi** (`running`, `shutdownRequested`) hoặc để công bố một reference tới object bất biến. Bộ đếm hay check-then-act thì dùng `AtomicXxx` hoặc lock. Mẫu double-checked locking cho singleton cũng **bắt buộc** `volatile` ở field instance, nếu không thread khác có thể thấy object chưa khởi tạo xong.
+:::
+
+## 3. Deadlock
+
+Deadlock xảy ra khi các thread giữ lock và chờ lock của nhau theo vòng tròn, không ai nhả.
+
+```java
+import java.lang.management.ManagementFactory;
+import java.lang.management.ThreadInfo;
+import java.lang.management.ThreadMXBean;
+
+public class Deadlock {
+    static final Object ORDERS = new Object();
+    static final Object INVENTORY = new Object();
+
+    static void pause() {
+        try { Thread.sleep(50); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+    }
+
+    public static void main(String[] args) throws InterruptedException {
+        Thread checkout = new Thread(() -> {
+            synchronized (ORDERS) {
+                pause();
+                synchronized (INVENTORY) { System.out.println("checkout done"); }
+            }
+        }, "checkout");
+        Thread restock = new Thread(() -> {
+            synchronized (INVENTORY) {
+                pause();
+                synchronized (ORDERS) { System.out.println("restock done"); }
+            }
+        }, "restock");
+        checkout.setDaemon(true);   // để demo thoát được dù 2 thread kẹt mãi
+        restock.setDaemon(true);
+        checkout.start();
+        restock.start();
+        Thread.sleep(500);
+
+        ThreadMXBean mx = ManagementFactory.getThreadMXBean();
+        long[] ids = mx.findDeadlockedThreads();
+        if (ids != null) {
+            for (ThreadInfo info : mx.getThreadInfo(ids)) {
+                System.out.println(info.getThreadName() + " waits for " + info.getLockName()
+                        + " held by " + info.getLockOwnerName());
+            }
+        }
+    }
+}
+// checkout waits for java.lang.Object@78b66d36 held by restock
+// restock waits for java.lang.Object@6f96c77 held by checkout
+```
+
+```mermaid
+flowchart LR
+  C[Thread checkout] -- giữ --> O((ORDERS))
+  R[Thread restock] -- giữ --> I((INVENTORY))
+  C -. chờ .-> I
+  R -. chờ .-> O
+```
+
+Deadlock cần đủ **bốn điều kiện** (Coffman): loại trừ lẫn nhau (lock chỉ một người giữ), giữ và chờ (giữ lock này trong khi chờ lock khác), không cưỡng đoạt được (không ai giật lock khỏi tay thread khác), và chờ vòng tròn. Phá **một** điều kiện là đủ tránh deadlock.
+
+### Phát hiện
+
+- `jstack <pid>` hoặc `jcmd <pid> Thread.print`: thread dump có sẵn mục "Found one Java-level deadlock", chỉ rõ thread nào giữ và chờ lock nào, ở dòng code nào:
+
+```text
+Found one Java-level deadlock:
+=============================
+"checkout":
+  waiting to lock monitor 0x00000076a36b50a0 (object 0x0000007010375760, a java.lang.Object),
+  which is held by "restock"
+"restock":
+  waiting to lock monitor 0x00000076a36b5180 (object 0x0000007010375750, a java.lang.Object),
+  which is held by "checkout"
+...
+"checkout":
+	at Deadlock.lambda$main$0(Deadlock.java:17)
+	- waiting to lock <0x0000007010375760> (a java.lang.Object)
+	- locked <0x0000007010375750> (a java.lang.Object)
+```
+
+- Trong code: `ThreadMXBean.findDeadlockedThreads()` (như demo), có thể gắn vào health check hoặc job giám sát.
+- Dấu hiệu ngoài đời: CPU gần 0 nhưng request treo, số thread `BLOCKED` tăng dần. Lấy 2–3 thread dump cách nhau vài giây để phân biệt deadlock (đứng yên) với tranh chấp lock nặng (có tiến triển).
+
+Với deadlock ở **database** (hai transaction khoá row theo thứ tự ngược nhau), DB tự phát hiện và huỷ một transaction; ý tưởng phòng tránh y hệt: cập nhật row theo thứ tự cố định.
+
+### Phòng tránh
+
+```java
+// Cách 1: luôn khoá theo một thứ tự toàn cục (ở đây là id tăng dần)
+static void transferOrdered(Account from, Account to, long amount) {
+    Account first = from.id < to.id ? from : to;
+    Account second = first == from ? to : from;
+    synchronized (first) {
+        synchronized (second) {
+            if (from.balance < amount) return;
+            from.balance -= amount;
+            to.balance += amount;
+        }
+    }
+}
+
+// Cách 2: tryLock có timeout, không lấy đủ thì nhả hết và thử lại
+static boolean transferTryLock(Account from, Account to, long amount) throws InterruptedException {
+    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
+    while (System.nanoTime() < deadline) {
+        if (from.lock.tryLock(10, TimeUnit.MILLISECONDS)) {
+            try {
+                if (to.lock.tryLock(10, TimeUnit.MILLISECONDS)) {
+                    try {
+                        if (from.balance < amount) return false;
+                        from.balance -= amount;
+                        to.balance += amount;
+                        return true;
+                    } finally {
+                        to.lock.unlock();
+                    }
+                }
+            } finally {
+                from.lock.unlock();
+            }
+        }
+        Thread.sleep(ThreadLocalRandom.current().nextInt(1, 5)); // backoff ngẫu nhiên tránh livelock
+    }
+    return false;
+}
+```
+
+Cả hai cách đều đã chạy 100.000 lần chuyển ngẫu nhiên giữa 5 tài khoản trên 8 thread: không treo, tổng tiền giữ nguyên 5.000. (Đầy đủ ở Bài tập 2.)
+
+:::tradeoff[Khoá theo thứ tự cố định vs `tryLock` có timeout để tránh deadlock]{level=mid}
+- **Lock ordering**: mọi chỗ cần nhiều lock đều lấy theo cùng một thứ tự toàn cục (theo id, theo tên bảng...). Phá điều kiện "chờ vòng tròn". Đơn giản, không tốn thêm gì lúc chạy, dùng được với `synchronized`. Khó khi các lock không có thứ tự tự nhiên, hoặc khi lock được lấy trong code của thư viện khác mà ta không kiểm soát.
+- **`tryLock(timeout)`** (`ReentrantLock`): không lấy được thì nhả lock đang giữ và thử lại, phá điều kiện "giữ và chờ". Chịu được thứ tự lấy lock bất kỳ, có thể báo lỗi thay vì treo vô hạn. Đổi lại code dài hơn, phải `unlock` trong `finally`, và có nguy cơ **livelock** (hai thread cùng nhả rồi cùng thử lại mãi) nên cần backoff ngẫu nhiên.
+
+Tốt hơn cả: thiết kế để không cần giữ nhiều lock cùng lúc (gom trạng thái vào một chỗ, giữ lock thật ngắn, không gọi I/O hay callback lạ trong lúc giữ lock).
+:::
+
+## Bài tập
+
+### Bài 1: Bán hàng giới hạn số lượng
+
+Đề: flash sale có 100 sản phẩm, 10.000 request mua cùng lúc trên 16 thread. Viết `buy()` trả `true` nếu mua được. Không được bán quá 100.
+
+Lỗi hay gặp: dùng `AtomicInteger` nhưng tách `get()` và `decrementAndGet()`. Từng bước atomic, cả cụm check-then-act thì không:
+
+```java
+boolean buy() {                       // SAI
+    if (left.get() > 0) {
+        sleepQuietly();               // giả lập chút xử lý giữa check và act
+        left.decrementAndGet();
+        return true;
+    }
+    return false;
+}
+```
+
+Hai lời giải đúng:
+
+```java
+// Lock-free: vòng CAS
+boolean buy() {
+    while (true) {
+        int current = left.get();
+        if (current == 0) return false;
+        if (left.compareAndSet(current, current - 1)) return true;
+    }
+}
+
+// Khoá: đơn giản, dễ mở rộng khi cần đổi nhiều field cùng lúc
+synchronized boolean buy() {
+    if (left == 0) return false;
+    left--;
+    return true;
+}
+```
+
+Kết quả chạy thử (dùng `CountDownLatch` làm "phát súng" để mọi thread bắt đầu cùng lúc):
+
+```text
+naive  sold=114 left=-14
+cas    sold=100 left=0
+locked sold=100
+```
+
+Ghi chú senior: khi app chạy nhiều instance, tồn kho phải được trừ ở **database** (`UPDATE product SET stock = stock - 1 WHERE id = ? AND stock > 0` rồi kiểm tra số dòng bị ảnh hưởng) hoặc Redis `DECR`; lock trong JVM chỉ bảo vệ được trong một process.
+
+### Bài 2: Chuyển tiền không deadlock
+
+Đề: 5 tài khoản, mỗi tài khoản 1.000. Chạy 100.000 lệnh chuyển ngẫu nhiên trên 8 thread. Yêu cầu: không deadlock, tổng tiền luôn là 5.000. Viết hai phiên bản: lock ordering và `tryLock`.
+
+```java
+import java.util.concurrent.*;
+import java.util.concurrent.locks.ReentrantLock;
+
+public class Transfer {
+    static final class Account {
+        final long id;
+        long balance;
+        final ReentrantLock lock = new ReentrantLock();
+        Account(long id, long balance) { this.id = id; this.balance = balance; }
+    }
+
+    // transferOrdered và transferTryLock: như ở mục 3
+
+    public static void main(String[] args) throws Exception {
+        run(false);
+        run(true);
+    }
+
+    static void run(boolean useTryLock) throws Exception {
+        Account[] accounts = new Account[5];
+        for (int i = 0; i < accounts.length; i++) accounts[i] = new Account(i, 1_000);
+
+        try (ExecutorService pool = Executors.newFixedThreadPool(8)) {
+            for (int i = 0; i < 100_000; i++) {
+                pool.submit(() -> {
+                    var rnd = ThreadLocalRandom.current();
+                    Account a = accounts[rnd.nextInt(accounts.length)];
+                    Account b = accounts[rnd.nextInt(accounts.length)];
+                    if (a == b) return null;
+                    if (useTryLock) transferTryLock(a, b, rnd.nextInt(1, 50));
+                    else transferOrdered(a, b, rnd.nextInt(1, 50));
+                    return null;
+                });
+            }
+        }
+        long total = 0;
+        for (Account a : accounts) total += a.balance;
+        System.out.println((useTryLock ? "tryLock" : "ordered") + " total = " + total + " (expected 5000)");
+    }
+}
+// ordered total = 5000 (expected 5000)
+// tryLock total = 5000 (expected 5000)
+```
+
+Ba điểm cần để ý: lambda dùng `Callable` (có `return null`) để được phép ném `InterruptedException` của `tryLock`; đọc `balance` sau khi pool đã đóng là an toàn nhờ happens-before của `close()`/`awaitTermination`; và **không** trộn hai phiên bản trên cùng tài khoản trong một lần chạy (xem pitfall về `synchronized` và `ReentrantLock` ở mục 1). Muốn tự thấy deadlock, đổi `transferOrdered` thành khoá `from` rồi `to` (không sắp thứ tự): chương trình sẽ treo và `jstack` báo "Found one Java-level deadlock".
+
+## Câu hỏi phỏng vấn
+
+### Junior
+
+:::interview[`synchronized` hoạt động thế nào?]{level=junior}
+Mỗi object có một **monitor** (intrinsic lock). Tại một thời điểm chỉ một thread được ở trong khối `synchronized` của cùng một monitor; thread khác muốn vào sẽ ở trạng thái `BLOCKED`. Method thường khoá trên `this`, method `static synchronized` khoá trên object `Class`. Lock là reentrant (thread đang giữ vào lại được) và được nhả cả khi ra khỏi khối bằng exception. Ngoài loại trừ lẫn nhau, unlock còn happens-before lần lock sau trên cùng monitor nên dữ liệu ghi trong khối được thread sau nhìn thấy.
+:::
+
+### Mid
+
+:::interview[Race condition là gì? `count++` trên biến dùng chung sửa thế nào?]{level=mid}
+Kết quả phụ thuộc thứ tự xen kẽ của các thread. `count++` là đọc-cộng-ghi, hai thread cùng đọc một giá trị sẽ mất một lượt cộng. Sửa bằng `AtomicInteger.incrementAndGet()` (CAS), `LongAdder` (nhiều thread cùng ghi, ví dụ metrics), hoặc `synchronized`/lock khi cần bảo vệ nhiều biến hay cả chuỗi check-then-act. `volatile` không sửa được.
+:::
+
+:::interview[`volatile` bảo đảm gì và không bảo đảm gì?]{level=mid}
+Bảo đảm **visibility** (ghi xong thì thread khác đọc thấy) và **ordering** (không bị sắp xếp lại qua phép truy cập volatile; ghi volatile happens-before đọc sau đó). Không bảo đảm **atomicity** cho thao tác nhiều bước. Dùng cho cờ dừng, công bố reference tới object bất biến, double-checked locking.
+:::
+
+:::interview[Vì sao `if (left.get() > 0) left.decrementAndGet()` vẫn bán quá số lượng dù dùng `AtomicInteger`?]{level=mid}
+Từng thao tác atomic, nhưng cả cụm **check-then-act** thì không: nhiều thread cùng thấy `left == 1`, cùng qua `if`, rồi cùng trừ, tồn kho thành số âm. Sửa bằng vòng CAS (`compareAndSet(current, current - 1)` chỉ thành công nếu không ai đổi giá trị giữa chừng), bằng `updateAndGet` với điều kiện, hoặc đặt cả kiểm tra lẫn trừ trong một khối `synchronized`.
+:::
+
+### Senior
+
+:::interview[Deadlock là gì, phát hiện và phòng tránh thế nào?]{level=senior}
+Các thread giữ lock và chờ lock của nhau theo vòng tròn. Cần đủ bốn điều kiện Coffman: loại trừ lẫn nhau, giữ và chờ, không cưỡng đoạt, chờ vòng tròn. Phát hiện: `jstack`/`jcmd Thread.print` (tự in "Found one Java-level deadlock"), `ThreadMXBean.findDeadlockedThreads()`, dấu hiệu CPU thấp mà request treo. Phòng tránh: khoá theo thứ tự toàn cục, `tryLock` có timeout + backoff, giữ lock ngắn và không gọi I/O/callback lạ khi đang giữ lock, hạn chế cần nhiều lock cùng lúc.
+:::
+
+:::interview[Happens-before là gì? Kể vài quan hệ happens-before quan trọng.]{level=senior}
+Là quy tắc của Java Memory Model: nếu A happens-before B thì mọi thứ A ghi đều thấy được ở B và không bị sắp xếp lại qua nhau. Không có quan hệ này thì thread khác có thể thấy giá trị cũ, thậm chí object khởi tạo dở. Các quan hệ chính: thứ tự lệnh trong một thread; unlock monitor → lock sau trên cùng monitor; ghi volatile → đọc sau đó; `Thread.start()` → code trong thread; code trong thread → `join()` trả về; nộp task vào executor → task chạy; task xong → `Future.get()` trả về; và tính bắc cầu.
+:::
+
+:::interview[App chạy 3 instance, `synchronized` có chặn được việc bán quá tồn kho không?]{level=senior}
+Không. Lock của JVM chỉ có hiệu lực trong một process; ba pod là ba monitor khác nhau. Bất biến dùng chung giữa các instance phải được bảo đảm ở nơi dùng chung: câu `UPDATE ... SET stock = stock - 1 WHERE id = ? AND stock > 0` rồi kiểm tra số dòng bị ảnh hưởng, row lock (`SELECT ... FOR UPDATE`), optimistic locking bằng cột version, hoặc `DECR` nguyên tử trên Redis. Lock trong JVM vẫn hữu ích để giảm tranh chấp trong một instance, nhưng không phải chốt chặn cuối.
+:::
+
+## Từ vựng tiếng Anh
+
+| Term | Phát âm | Nghĩa | Ví dụ câu trong phỏng vấn |
+| --- | --- | --- | --- |
+| race condition | /reɪs kənˈdɪʃən/ | tranh chấp dữ liệu | "The lost updates were caused by a race condition on a shared counter." |
+| atomic | /əˈtɒmɪk/ | nguyên tử, không chia cắt | "`count++` isn't atomic; it's a read, an add and a write." |
+| visibility | /ˌvɪzəˈbɪləti/ | khả năng nhìn thấy thay đổi | "Without `volatile`, there's no visibility guarantee between threads." |
+| happens-before | /ˈhæpənz bɪˈfɔːr/ | quan hệ xảy ra trước | "Unlocking a monitor happens-before every subsequent lock on it." |
+| deadlock | /ˈdɛdlɒk/ | khoá chết | "Two threads acquired the same locks in opposite order and deadlocked." |
+| livelock | /ˈlaɪvlɒk/ | các thread liên tục nhường nhau mà không tiến triển | "We added random backoff to the retry loop to avoid livelock." |
+| contention | /kənˈtɛnʃən/ | tranh chấp tài nguyên | "Lock contention went up as soon as we added more threads." |
+| thread dump | /θrɛd dʌmp/ | ảnh chụp trạng thái mọi thread | "I'd take two or three thread dumps a few seconds apart." |
+
+---
+
+Ghi chép dựa trên tài liệu Java Core của Hỏi Dân IT và kiến thức tự tìm hiểu, viết lại theo cách hiểu của mình.

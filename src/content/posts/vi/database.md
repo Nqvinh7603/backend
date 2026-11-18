@@ -1,19 +1,19 @@
 ---
-title: "Database (phần 1): Bảng, SQL, ERD, JOIN và GROUP BY"
-description: "Từ lý do cần database đến cách thiết kế ERD, tạo quan hệ 1-1, 1-n, n-n, viết JOIN, GROUP BY, HAVING và hiểu thứ tự thực thi của một câu SQL."
+title: "Database: bảng, kiểu dữ liệu, khoá chính và SQL cơ bản"
+description: "Vì sao cần database thay vì file, DBMS là gì, bảng, kiểu dữ liệu, khoá chính, các nhóm lệnh SQL, NULL, và cách thay đổi schema an toàn khi bảng đã lớn."
 date: 2026-11-17
 area: database
 level: junior
 kind: concept
 series: backend-fundamentals
-tags: [primary-key, foreign-key, erd, join, group-by, null-handling]
+tags: [primary-key, data-types, null-handling, ddl, schema-migration, utf8mb4]
 ---
 
-Gần như mọi backend đều xoay quanh một việc: lưu dữ liệu sao cho đúng, đọc lại cho nhanh, và không để nó hỏng khi nhiều request cùng chạm vào. Database giải quyết đúng bài toán đó. Bài này là phần 1 của loạt ghi chép về database:
+> Cụm bài **Database**: **1. Bảng và SQL cơ bản** · [2. ERD, JOIN, GROUP BY](/posts/database-erd-join-group-by) · [3. Chuẩn hoá](/posts/database-phan-2) · [4. Bài tập thư viện](/posts/database-bai-tap-thu-vien) · [5. Index và hiệu năng truy vấn](/posts/database-phan-3) · [6. Transaction và locking](/posts/transaction-isolation-locking)
 
-- **Phần 1 (bài này):** database là gì, bảng, kiểu dữ liệu, khoá chính, các lệnh SQL, ERD, quan hệ 1-1/1-n/n-n, JOIN, GROUP BY/HAVING, thứ tự thực thi SQL.
-- **[Phần 2](/posts/database-phan-2):** chuẩn hoá dữ liệu 1NF → 5NF, khi nào nên phi chuẩn hoá, và bài tập lớn "hệ thống quản lý thư viện" với 30 câu truy vấn.
-- **[Phần 3](/posts/database-phan-3):** index (B+tree, composite, covering, EXPLAIN), transaction, isolation level, locking/MVCC, N+1, phân trang, soft delete.
+Gần như mọi backend đều xoay quanh một việc: lưu dữ liệu sao cho đúng, đọc lại cho nhanh, và không để nó hỏng khi nhiều request cùng chạm vào. Database giải quyết đúng bài toán đó.
+
+Đây là bài mở đầu của cụm Database, không cần đọc gì trước. Bài này nói về **một bảng đơn lẻ**: vì sao cần database thay vì file, DBMS là gì, bảng, kiểu dữ liệu, khoá chính, các nhóm lệnh SQL, cách lọc/sắp xếp/tổng hợp và cái bẫy NULL. Cuối bài là phần khoá học không nhắc nhưng senior phải biết: **thay đổi schema thế nào khi bảng đã có trăm triệu dòng và đang nhận traffic**. Bài tiếp theo ([ERD, JOIN, GROUP BY](/posts/database-erd-join-group-by)) nối nhiều bảng lại với nhau.
 
 Mọi ví dụ dùng **MySQL 8** (InnoDB) vì khoá học dùng MySQL. Chỗ nào PostgreSQL khác đáng kể mình sẽ ghi chú.
 
@@ -29,7 +29,7 @@ Trước khi có database, dữ liệu nằm rải rác trong file (CSV, file te
 | **Bảo mật kém** (security) | Quyền chỉ ở mức file: đọc được là đọc hết, không thể "cho xem cột tên nhưng ẩn cột lương". |
 | **Truy cập đồng thời khó** (concurrent access) | Hai tiến trình cùng ghi một file, dòng của người này đè lên dòng của người kia. |
 
-Thêm một điểm slide không nói: file system **không có transaction**. Nếu chương trình chết giữa lúc ghi hai file, bạn có một nửa dữ liệu mới và một nửa dữ liệu cũ. Database đảm bảo ACID (phần 3) để chuyện này không xảy ra.
+Thêm một điểm slide không nói: file system **không có transaction**. Nếu chương trình chết giữa lúc ghi hai file, bạn có một nửa dữ liệu mới và một nửa dữ liệu cũ. Database đảm bảo ACID ([bài transaction](/posts/transaction-isolation-locking)) để chuyện này không xảy ra.
 
 ## 2. Data, Database, DBMS
 
@@ -83,6 +83,39 @@ Khác Excel ở chỗ: kiểu dữ liệu của cột được DBMS **ép buộc
 
 Khác biệt với PostgreSQL đáng nhớ: Postgres có `timestamptz`, `uuid`, `jsonb`, mảng, và `TEXT` không chậm hơn `VARCHAR`.
 
+**Kiểu Java tương ứng với kiểu cột nào?** Khi dùng JPA/Hibernate ([ORM và JPA](/posts/orm-va-jpa)), mỗi field Java được ánh xạ sang một kiểu cột. Bảng dưới là ánh xạ mặc định của Hibernate 6, kèm kiểu MySQL thực tế khi để Hibernate sinh bảng:
+
+| Kiểu Java | Kiểu SQL chuẩn | MySQL | Ghi chú |
+| --- | --- | --- | --- |
+| `int` / `Integer` | `INTEGER` | `INT` | |
+| `long` / `Long` | `BIGINT` | `BIGINT` | Kiểu hợp lý cho id |
+| `short` / `Short`, `byte` / `Byte` | `SMALLINT`, `TINYINT` | `SMALLINT`, `TINYINT` | |
+| `float` / `Float`, `double` / `Double` | `FLOAT`, `DOUBLE PRECISION` | `FLOAT`, `DOUBLE` | Không dùng cho tiền |
+| `BigDecimal` | `NUMERIC` / `DECIMAL` | `DECIMAL(38,2)` | Nên khai báo `@Column(precision = 12, scale = 2)` |
+| `String` | `VARCHAR` | `VARCHAR(255)` | Độ dài mặc định 255, đổi bằng `@Column(length = ...)` |
+| `char` / `Character` | `CHAR(1)` | `CHAR(1)` | |
+| `boolean` / `Boolean` | `BOOLEAN` | `BIT(1)` | Viết migration tay thì `BOOLEAN` (= `TINYINT(1)`) cũng đọc được; PostgreSQL có `boolean` thật |
+| `LocalDate`, `LocalTime` | `DATE`, `TIME` | `DATE`, `TIME` | |
+| `LocalDateTime` | `TIMESTAMP` | `DATETIME(6)` | Không có timezone |
+| `Instant`, `OffsetDateTime` | `TIMESTAMP WITH TIME ZONE` | `DATETIME(6)` hoặc `TIMESTAMP(6)` | MySQL không lưu được offset, quy ước lưu UTC; PostgreSQL dùng `timestamptz` |
+| `UUID` | (không có trong chuẩn) | `BINARY(16)` | PostgreSQL có kiểu `uuid` |
+| `enum` | | `TINYINT` (ORDINAL) hoặc `VARCHAR`/`ENUM` (STRING) | Luôn dùng `@Enumerated(EnumType.STRING)`, xem [Enum trong database và API](/posts/enum-trong-database-va-api) |
+| `byte[]` | `VARBINARY` / `BLOB` | `VARBINARY(255)` | File lớn nên để ở object storage, DB chỉ lưu đường dẫn |
+
+:::pitfall[Bảng "Data Types" trên slide là kiểu của Hibernate, không phải kiểu cột MySQL]{level=junior}
+Slide phần kiểu dữ liệu chiếu một bảng gồm các tên như `integer`, `long`, `big_decimal`, `yes_no`, `true_false` kèm kiểu Java và kiểu SQL ANSI. Đó là bảng **kiểu ánh xạ của Hibernate** (Hibernate 5), không phải danh sách kiểu cột của MySQL: trong MySQL không có cột `yes_no` hay `long`. `yes_no` và `true_false` là cách Hibernate 5 lưu `boolean` thành `CHAR(1)` `'Y'/'N'` hoặc `'T'/'F'`. Từ Hibernate 6 các tên kiểu này bị bỏ, thay bằng converter: `@Convert(converter = YesNoConverter.class)` hoặc `TrueFalseConverter`, `NumericBooleanConverter` (gói `org.hibernate.type`). Khi thiết kế bảng, hãy nghĩ theo kiểu cột của DBMS (bảng phía trên), còn ánh xạ sang Java là việc của ORM.
+:::
+
+Hai cái bẫy về chuỗi trong MySQL mà gần như dự án nào cũng gặp một lần:
+
+:::pitfall[`utf8` của MySQL chỉ lưu tối đa 3 byte mỗi ký tự, emoji sẽ lỗi]{level=mid}
+Trong MySQL, `utf8` là bí danh của `utf8mb3`: mỗi ký tự tối đa 3 byte, nên không lưu được emoji hay một số chữ Hán hiếm (cần 4 byte). Với strict mode, insert báo lỗi `Incorrect string value`; không có strict mode thì chuỗi bị cắt. Luôn dùng `utf8mb4` (mặc định từ MySQL 8.0) cho database, bảng, cột và cả kết nối JDBC. Đổi charset của một bảng lớn về sau là thao tác chép lại toàn bộ bảng.
+:::
+
+:::pitfall[Collation mặc định `utf8mb4_0900_ai_ci` coi `e`, `E` và `ê` là bằng nhau]{level=mid}
+`ai_ci` nghĩa là accent-insensitive, case-insensitive. Vì vậy `WHERE name = 'le'` khớp cả `'Lê'`, và `UNIQUE(email)` chặn `An@x.com` khi đã có `an@x.com`. Với email thì thường đó là điều mong muốn; với mã giảm giá, token, mã băm phân biệt hoa thường thì không. Đặt collation `utf8mb4_bin` (hoặc `utf8mb4_0900_as_cs`) cho các cột cần so sánh chính xác. PostgreSQL ngược lại: mặc định phân biệt hoa thường, muốn không phân biệt thì dùng `citext` hoặc unique index trên `lower(email)`.
+:::
+
 ### 3.3. Khoá chính (primary key)
 
 Vấn đề: bảng có hai dòng `("Trang", 25)` giống hệt nhau. Muốn sửa hay xoá đúng một người thì làm sao chỉ ra là dòng nào?
@@ -104,7 +137,7 @@ CREATE TABLE person (
 :::
 
 :::pitfall[UUID v4 ngẫu nhiên làm khoá chính gây phân mảnh clustered index của InnoDB]{level=mid}
-**Trong InnoDB, PK chính là clustered index**: dữ liệu của cả dòng nằm ngay trong lá của cây B+tree sắp theo PK. Vì vậy PK nên ngắn và tăng dần. UUID v4 ngẫu nhiên làm PK khiến insert rơi vào chỗ bất kỳ trong cây, gây page split và phân mảnh. Nếu cần UUID, dùng UUID v7 hoặc ULID (có thứ tự theo thời gian), lưu dạng `BINARY(16)`. Chi tiết ở [phần 3](/posts/database-phan-3).
+**Trong InnoDB, PK chính là clustered index**: dữ liệu của cả dòng nằm ngay trong lá của cây B+tree sắp theo PK. Vì vậy PK nên ngắn và tăng dần. UUID v4 ngẫu nhiên làm PK khiến insert rơi vào chỗ bất kỳ trong cây, gây page split và phân mảnh. Nếu cần UUID, dùng UUID v7 hoặc ULID (có thứ tự theo thời gian), lưu dạng `BINARY(16)`. Chi tiết ở [bài index](/posts/database-phan-3).
 :::
 
 - Slide dùng `id VARCHAR(50)` làm PK. Chạy được, nhưng PK chuỗi dài làm mọi secondary index phình to, vì mỗi secondary index trong InnoDB đều chứa bản sao của PK.
@@ -117,11 +150,23 @@ CREATE TABLE person (
 
 | Nhóm | Lệnh | Mục đích |
 | --- | --- | --- |
-| DDL (Data Definition) | `CREATE`, `ALTER`, `DROP`, `TRUNCATE` | Định nghĩa cấu trúc |
+| DDL (Data Definition) | `CREATE`, `ALTER`, `DROP`, `TRUNCATE`, `RENAME` | Định nghĩa cấu trúc |
 | DML (Data Manipulation) | `INSERT`, `UPDATE`, `DELETE` | Thay đổi dữ liệu |
 | DQL (Data Query) | `SELECT` | Đọc dữ liệu |
 | DCL (Data Control) | `GRANT`, `REVOKE` | Phân quyền |
 | TCL (Transaction Control) | `BEGIN`, `COMMIT`, `ROLLBACK`, `SAVEPOINT` | Quản lý transaction |
+
+Hai ghi chú về cách chia nhóm. Thứ nhất, **`RENAME`** cũng là DDL: đổi tên bảng hoặc cột mà không đụng tới dữ liệu.
+
+```sql
+RENAME TABLE student TO students;                      -- MySQL
+ALTER TABLE students RENAME TO learners;               -- cú pháp chung MySQL/PostgreSQL
+ALTER TABLE learners RENAME COLUMN full_name TO name;  -- MySQL 8+, PostgreSQL
+```
+
+Đổi tên trên production nhanh (chỉ sửa metadata) nhưng làm hỏng ngay mọi code đang dùng tên cũ, nên phải đi theo kiểu expand/contract ở mục 5.2.
+
+Thứ hai, có hai quy ước: nhiều tài liệu (kể cả slide của khoá) xếp `SELECT` vào **DML** vì nó "thao tác" dữ liệu, số khác tách riêng thành **DQL** như bảng trên. Cả hai đều gặp trong phỏng vấn; quan trọng là hiểu `SELECT` chỉ đọc, không thay đổi dữ liệu.
 
 :::til[DDL trong MySQL tự commit, còn PostgreSQL có transactional DDL]{level=mid}
 Trong MySQL, DDL (`CREATE`, `ALTER`, `DROP`...) tự động commit transaction đang mở (implicit commit), nên không thể rollback một `ALTER TABLE`. PostgreSQL thì có transactional DDL: `ALTER TABLE` nằm trong transaction và rollback được, rất tiện khi chạy migration.
@@ -197,211 +242,58 @@ Những thứ cần hiểu chứ không chỉ thuộc cú pháp:
 **`LIMIT` không có `ORDER BY`** cho thứ tự không xác định. Hôm nay đúng, mai đổi execution plan là lệch trang. Luôn `ORDER BY` theo một khoá duy nhất (ví dụ thêm `id` vào cuối) khi phân trang.
 :::
 
-## 5. Mô hình hoá: ERD
 
-**ERD** (Entity-Relationship Diagram) là sơ đồ thể hiện các thực thể trong hệ thống và quan hệ giữa chúng. Đây là bước thiết kế *trước khi* viết `CREATE TABLE`. Có ba thành phần:
+## 5. Thay đổi schema khi bảng đã có dữ liệu
 
-- **Thực thể** (entity): đối tượng cần lưu: Student, Course, Teacher...
-- **Thuộc tính** (attribute): đặc điểm của thực thể: id, tên, ngày sinh...
-- **Quan hệ** (relationship): cách các thực thể gắn với nhau: 1-1, 1-n, n-n.
+`ALTER TABLE` trên bảng vài trăm dòng chạy trong mili giây. Cùng câu lệnh đó trên bảng `orders` 100 triệu dòng đang nhận traffic có thể chặn mọi lệnh ghi trong hàng giờ. Khoá học chỉ dạy cú pháp `ALTER`; phần này là những gì cần biết trước khi chạy nó trên production.
 
-Ví dụ bài toán trên slide: hệ thống khoá học online, nơi học viên đăng ký khoá học. Các thực thể có thể có: **Teacher, Student, Course, Chapter, Lesson, Admin**. Phần thực hành bên dưới mình sẽ vẽ đầy đủ.
+### 5.1. MySQL thực hiện ALTER theo ba cách
 
-### 5.1. Ba loại quan hệ
+| Thuật toán | Làm gì | Ví dụ thao tác | Ghi đồng thời? |
+| --- | --- | --- | --- |
+| `INSTANT` | Chỉ sửa metadata, không đụng dữ liệu | Thêm cột (cuối bảng từ 8.0.12, mọi vị trí từ 8.0.29), đổi giá trị `DEFAULT`, đổi tên cột | Có |
+| `INPLACE` | Xây lại cấu trúc ngay trong bảng | Thêm secondary index, bỏ cột trên bản chưa hỗ trợ INSTANT | Thường có |
+| `COPY` | Tạo bảng mới, chép từng dòng sang, rồi đổi tên | Đổi kiểu cột (`INT` → `BIGINT`), đổi charset | **Không** |
 
-| Quan hệ | Ví dụ | Cách cài đặt |
-| --- | --- | --- |
-| **1-1** | Một sinh viên có đúng một thẻ sinh viên | FK ở một bên **kèm `UNIQUE`** |
-| **1-n** | Một khoá học có nhiều chương | FK đặt ở bảng phía **nhiều** (`chapter.course_id`) |
-| **n-n** | Sinh viên học nhiều môn, môn có nhiều sinh viên | **Bảng trung gian** chứa hai FK |
-
-```mermaid
-erDiagram
-  STUDENT ||--|| STUDENT_CARD : "has"
-  COURSE  ||--o{ CHAPTER      : "contains"
-  STUDENT ||--o{ STUDENT_SUBJECT : "enrolls"
-  SUBJECT ||--o{ STUDENT_SUBJECT : "is taken in"
-```
-
-### 5.2. Relational database, khoá chính và khoá ngoại
-
-- **Relational database:** dữ liệu được tổ chức thành nhiều bảng; mỗi bảng biểu diễn một thực thể; các bảng liên kết với nhau bằng khoá.
-- **Khoá chính (PK):** định danh duy nhất mỗi dòng trong bảng.
-- **Khoá ngoại (FK):** cột ở bảng này trỏ tới PK (hoặc cột UNIQUE) của bảng khác. Đó là "điểm chung" để nối hai bảng. DBMS sẽ chặn việc tạo FK trỏ tới dòng không tồn tại (**referential integrity**).
+Mẹo an toàn: ghi rõ thuật toán mong muốn. Nếu MySQL không làm được theo cách đó, câu lệnh báo lỗi ngay thay vì âm thầm chép cả bảng và khoá ghi.
 
 ```sql
-CREATE TABLE student (
-  id   BIGINT AUTO_INCREMENT PRIMARY KEY,
-  name VARCHAR(100) NOT NULL
-);
+-- Báo lỗi nếu không làm được INSTANT, thay vì lặng lẽ rơi về COPY
+ALTER TABLE orders ADD COLUMN note VARCHAR(255) NULL, ALGORITHM=INSTANT;
 
--- 1-1: UNIQUE trên student_id là thứ biến 1-n thành 1-1
-CREATE TABLE student_card (
-  id         BIGINT AUTO_INCREMENT PRIMARY KEY,
-  student_id BIGINT NOT NULL UNIQUE,
-  issued_on  DATE   NOT NULL,
-  CONSTRAINT fk_card_student FOREIGN KEY (student_id) REFERENCES student(id)
-);
+-- Thêm index mà vẫn cho phép INSERT/UPDATE trong lúc xây
+ALTER TABLE orders ADD INDEX idx_orders_created (created_at), ALGORITHM=INPLACE, LOCK=NONE;
 
--- 1-n: FK ở phía "nhiều"
-CREATE TABLE book (
-  id          BIGINT AUTO_INCREMENT PRIMARY KEY,
-  title       VARCHAR(200) NOT NULL,
-  borrower_id BIGINT NULL,
-  CONSTRAINT fk_book_student FOREIGN KEY (borrower_id) REFERENCES student(id)
-);
-
--- n-n: bảng trung gian, PK ghép để không đăng ký trùng
-CREATE TABLE subject (
-  id   BIGINT AUTO_INCREMENT PRIMARY KEY,
-  name VARCHAR(100) NOT NULL
-);
-CREATE TABLE student_subject (
-  student_id  BIGINT   NOT NULL,
-  subject_id  BIGINT   NOT NULL,
-  enrolled_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (student_id, subject_id),
-  KEY idx_ss_subject (subject_id),
-  CONSTRAINT fk_ss_student FOREIGN KEY (student_id) REFERENCES student(id),
-  CONSTRAINT fk_ss_subject FOREIGN KEY (subject_id) REFERENCES subject(id)
-);
+-- Đổi kiểu khoá chính: chỉ chạy được bằng COPY, chặn ghi suốt thời gian chép.
+-- Các cột FK trỏ vào orders.id cũng phải đổi theo.
+ALTER TABLE orders MODIFY id BIGINT NOT NULL AUTO_INCREMENT;
 ```
 
-**Những chỗ slide chưa chuẩn, cần sửa khi tự làm:**
+Đây là lý do bảng 3.2 khuyên dùng `BIGINT` cho id ngay từ đầu: `INT` có dấu hết ở khoảng 2,1 tỉ, và đến lúc gần hết thì đổi kiểu là thao tác `COPY` trên đúng bảng lớn nhất hệ thống.
 
-:::pitfall[Quan hệ 1-1 cần `UNIQUE` trên khoá ngoại, thiếu nó là thành 1-n]{level=junior}
-Cài quan hệ 1-1 (sinh viên ↔ thẻ sinh viên) bằng cách chỉ thêm `student_id` làm FK vào bảng thẻ mà **không có `UNIQUE`** thì một sinh viên vẫn có nhiều thẻ, tức là thành 1-n. FK về mặt kỹ thuật đặt bên nào cũng được, nhưng nên đặt ở bảng *phụ thuộc* (thẻ không tồn tại nếu không có sinh viên) và luôn kèm `UNIQUE`.
+:::pitfall[ALTER TABLE "online" vẫn có thể làm treo cả bảng vì metadata lock]{level=senior}
+Mọi `ALTER TABLE`, kể cả `ALGORITHM=INSTANT`, đều cần **metadata lock (MDL) độc quyền** trong một khoảnh khắc. Nếu đang có một transaction chạy lâu đã đọc bảng đó (giữ MDL dạng shared tới khi commit), `ALTER` phải chờ. Tệ hơn: trong lúc `ALTER` chờ, **mọi câu SELECT/UPDATE mới** trên bảng xếp hàng sau nó, và ứng dụng trông như sập. Cách phòng: trước khi migrate thì kiểm tra transaction dài (`information_schema.innodb_trx`), đặt `SET SESSION lock_wait_timeout = 5;` để `ALTER` bỏ cuộc sớm rồi thử lại, thay vì giữ hàng đợi cả phút.
 :::
 
-2. Bảng trung gian trên slide dùng `ID` tự tăng làm PK nhưng **không có `UNIQUE(student_id, subject_id)`**, nên một sinh viên có thể đăng ký cùng một môn hai lần. Dùng PK ghép như trên, hoặc giữ surrogate id nhưng thêm unique constraint.
-3. Một số DDL trên slide có lỗi gõ (`create table chaper`, dấu phẩy thừa trước `)`, bảng Course đặt tên cột `SUBJECT_ID`, Chapter đặt `BOOK_ID`). Chạy y nguyên sẽ báo lỗi cú pháp.
-4. Thứ tự cột trong PK ghép quan trọng: `(student_id, subject_id)` phục vụ tốt "môn của sinh viên X". Muốn tra ngược "sinh viên của môn Y" nhanh thì cần thêm index `(subject_id)`, như `idx_ss_subject` ở trên. MySQL tự tạo index cho FK nếu chưa có, **PostgreSQL thì không**, phải tự tạo.
+PostgreSQL có các quy tắc riêng nhưng tinh thần giống nhau: từ PG 11, thêm cột có `DEFAULT` hằng số chỉ sửa metadata; tạo index không chặn ghi thì dùng `CREATE INDEX CONCURRENTLY`; đổi `int` sang `bigint` vẫn phải viết lại cả bảng.
 
-### 5.3. `ON DELETE` và `ON UPDATE`
+### 5.2. Expand/contract: đổi schema mà không cần dừng hệ thống
 
-Slide không nhắc, nhưng phỏng vấn hay hỏi: khi xoá dòng cha thì dòng con ra sao?
+Khi deploy kiểu rolling, **code cũ và code mới chạy song song** trong vài phút. Vì vậy một migration phải tương thích với cả hai phiên bản code. Đổi tên cột `fullname` thành `display_name` bằng một lệnh `RENAME COLUMN` sẽ làm code cũ lỗi ngay lập tức. Cách làm an toàn chia thành nhiều bước, mỗi bước một lần deploy:
 
-| Tuỳ chọn | Hành vi |
-| --- | --- |
-| `RESTRICT` / `NO ACTION` (mặc định) | Chặn xoá cha nếu còn con |
-| `CASCADE` | Xoá luôn con |
-| `SET NULL` | Đặt FK của con về NULL |
+1. **Expand:** thêm cột `display_name` cho phép NULL (INSTANT).
+2. **Ghi cả hai:** code mới ghi vào cả `fullname` và `display_name`.
+3. **Backfill:** chép dữ liệu cũ sang theo lô nhỏ, ví dụ `UPDATE ... WHERE id BETWEEN ? AND ? AND display_name IS NULL` mỗi lần 5.000 dòng, nghỉ giữa các lô để replica kịp đuổi theo.
+4. **Chuyển đọc:** code đọc từ `display_name`; thêm `NOT NULL` nếu cần.
+5. **Contract:** khi không còn code nào dùng `fullname`, bỏ cột cũ.
 
-:::tradeoff[`ON DELETE CASCADE` hay `RESTRICT` cho khoá ngoại]{level=mid}
-Khi xoá dòng cha: `RESTRICT`/`NO ACTION` (mặc định) chặn xoá nếu còn con, `CASCADE` xoá luôn con, `SET NULL` đặt FK của con về NULL.
-
-`CASCADE` tiện nhưng nguy hiểm: một lệnh `DELETE` có thể âm thầm xoá hàng nghìn dòng ở ba bảng khác. Với dữ liệu nghiệp vụ quan trọng (đơn hàng, thanh toán), mình thường để `RESTRICT` và xử lý xoá có chủ đích trong code, hoặc dùng soft delete ([phần 3](/posts/database-phan-3)).
+:::tradeoff[Đổi schema bảng lớn: ALTER trực tiếp, công cụ online hay expand/contract]{level=senior}
+- **`ALTER` trực tiếp:** đơn giản nhất. Dùng khi thao tác là `INSTANT`/`INPLACE` không chặn ghi, hoặc bảng đủ nhỏ để thời gian khoá chấp nhận được.
+- **Công cụ online (gh-ost, pt-online-schema-change):** tạo bảng "bóng" với schema mới, chép dữ liệu dần dần, đồng bộ các thay đổi mới (gh-ost đọc binlog, pt-osc dùng trigger), cuối cùng đổi tên nguyên tử. Không khoá ghi lâu, nhưng tốn gấp đôi dung lượng, chạy hàng giờ và thêm tải cho DB. Dùng cho thao tác `COPY` như đổi kiểu cột.
+- **Expand/contract ở tầng ứng dụng:** nhiều lần deploy, phải viết code ghi hai nơi và job backfill, nhưng mỗi bước đều rollback được và không bao giờ phá code đang chạy. Bắt buộc khi thay đổi *không tương thích ngược* như đổi tên hoặc tách cột.
 :::
 
-## 6. JOIN: lấy dữ liệu từ nhiều bảng
-
-Khi thông tin nằm ở nhiều bảng có quan hệ, ta dùng `JOIN`.
-
-```mermaid
-flowchart LR
-  subgraph INNER["INNER JOIN"]
-    i1["Chỉ dòng khớp ở cả hai bảng"]
-  end
-  subgraph LEFT["LEFT JOIN"]
-    l1["Mọi dòng bảng trái + dòng khớp bên phải (không khớp thì NULL)"]
-  end
-  subgraph RIGHT["RIGHT JOIN"]
-    r1["Mọi dòng bảng phải + dòng khớp bên trái (không khớp thì NULL)"]
-  end
-```
-
-```sql
--- INNER JOIN: sinh viên và sách họ đang mượn (chỉ ai có mượn)
-SELECT s.name, b.title
-FROM student s
-INNER JOIN book b ON b.borrower_id = s.id;
-
--- LEFT JOIN: mọi sinh viên, ai không mượn thì title = NULL
-SELECT s.name, b.title
-FROM student s
-LEFT JOIN book b ON b.borrower_id = s.id;
-
--- Mọi cuốn sách, sách chưa ai mượn thì name = NULL.
--- Có thể viết RIGHT JOIN, nhưng đảo bảng rồi dùng LEFT JOIN thì dễ đọc hơn.
-SELECT b.title, s.name
-FROM book b
-LEFT JOIN student s ON s.id = b.borrower_id;
-```
-
-Kết quả với dữ liệu mẫu (An mượn 2 cuốn, Binh và Chi không mượn, cuốn SICP chưa ai mượn):
-
-| Câu | Kết quả |
-| --- | --- |
-| INNER | (An, Clean Code), (An, DDIA) |
-| LEFT từ student | (An, Clean Code), (An, DDIA), (Binh, NULL), (Chi, NULL) |
-| LEFT từ book | (Clean Code, An), (DDIA, An), (SICP, NULL) |
-
-Một bản slide định nghĩa RIGHT JOIN là "trả về các hàng từ bảng bên trái và các hàng khớp từ bảng phải". Câu đó sai: RIGHT JOIN giữ **mọi dòng bảng phải**. Code ví dụ trên slide thì đúng.
-
-Những điểm hay vấp:
-
-:::pitfall[Điều kiện bảng phải đặt ở `WHERE` biến LEFT JOIN thành INNER JOIN]{level=mid}
-**Điều kiện đặt ở `ON` khác đặt ở `WHERE` với LEFT JOIN.** `LEFT JOIN book b ON b.borrower_id = s.id AND b.year > 2020` giữ mọi sinh viên. Còn `... WHERE b.year > 2020` loại sinh viên không mượn (vì `NULL > 2020` là UNKNOWN), LEFT JOIN âm thầm biến thành INNER JOIN.
-:::
-
-- **`FULL OUTER JOIN`:** PostgreSQL có, MySQL không có. Trong MySQL, giả lập bằng `LEFT JOIN ... UNION ... RIGHT JOIN`.
-- **`CROSS JOIN`** (tích Descartes): N × M dòng. Quên điều kiện join là ra cái này.
-- **Self join:** bảng join với chính nó, ví dụ `employee e JOIN employee m ON e.manager_id = m.id`.
-
-:::pitfall[JOIN hai quan hệ 1-n cùng lúc làm nhân kết quả tổng hợp (fan-out)]{level=mid}
-**JOIN nhân dòng (fan-out):** join một khách hàng với 5 đơn hàng và 3 địa chỉ sẽ ra 15 dòng. Lúc đó `SUM(order.total)` bị nhân ba. Cách khắc phục: tổng hợp trong subquery trước rồi mới join.
-:::
-
-Về cách DBMS thực thi JOIN: MySQL chủ yếu dùng **nested loop join** (có index trên cột join thì mỗi vòng là một lần tra B+tree) và từ 8.0.18 có **hash join** cho join không có index. PostgreSQL có thêm **merge join**. Đây là lý do cột FK gần như luôn cần index.
-
-## 7. GROUP BY và HAVING
-
-**`GROUP BY`** gom các dòng có cùng giá trị ở một hoặc nhiều cột thành một nhóm, rồi tính hàm tổng hợp cho mỗi nhóm: `COUNT`, `SUM`, `AVG`, `MAX`, `MIN`.
-
-**`HAVING`** lọc **nhóm** dựa trên kết quả tổng hợp. `WHERE` lọc **dòng** trước khi gom nhóm.
-
-```sql
--- Đếm số sách theo nơi xuất bản
-SELECT publisher_city, COUNT(*) AS book_count
-FROM book
-GROUP BY publisher_city;
-
--- Môn học mà mọi bài thi đều trên 7 điểm, kèm số lượt thi
-SELECT subject_name, COUNT(*) AS attempts
-FROM exam_result
-GROUP BY subject_name
-HAVING MIN(score) > 7;
-
--- WHERE và HAVING cùng lúc: chỉ tính đơn đã thanh toán,
--- rồi chỉ giữ khách có tổng chi tiêu trên 10 triệu
-SELECT customer_id, SUM(total) AS spent
-FROM orders
-WHERE status = 'PAID'
-GROUP BY customer_id
-HAVING SUM(total) > 10000000;
-```
-
-Mẹo hay dùng: `HAVING MIN(score) > 7` diễn đạt "**mọi** dòng trong nhóm đều thoả", còn `HAVING MAX(score) > 7` là "**ít nhất một** dòng thoả".
-
-**Quy tắc vàng của GROUP BY:** mỗi cột trong `SELECT` phải nằm trong `GROUP BY`, hoặc nằm trong hàm tổng hợp, hoặc **phụ thuộc hàm** vào cột đã group (ví dụ group theo `teacher.id` là PK thì được phép select `teacher.name`). MySQL 8 bật `ONLY_FULL_GROUP_BY` mặc định để ép quy tắc này. MySQL 5.6 trở về trước thì cho select cột bất kỳ và trả về giá trị "ngẫu nhiên" trong nhóm, một nguồn bug kinh điển. PostgreSQL cũng chấp nhận trường hợp phụ thuộc vào PK.
-
-## 8. Thứ tự thực thi logic của một câu SELECT
-
-Ta *viết* `SELECT ... FROM ... WHERE ...`, nhưng DBMS *xử lý logic* theo thứ tự khác:
-
-```mermaid
-flowchart LR
-  A["1. FROM + JOIN"] --> B["2. WHERE"] --> C["3. GROUP BY"] --> D["4. HAVING"] --> E["5. SELECT<br/>(tính biểu thức, alias, window function)"] --> F["6. DISTINCT"] --> G["7. ORDER BY"] --> H["8. LIMIT / OFFSET"]
-```
-
-Hệ quả thực tế:
-
-- `WHERE` **không** dùng được alias đặt trong `SELECT` và không dùng được hàm tổng hợp, vì lúc đó SELECT chưa chạy và chưa có nhóm. Muốn lọc theo tổng hợp thì dùng `HAVING`.
-- `ORDER BY` dùng được alias vì chạy sau `SELECT`.
-- `LIMIT` chạy cuối cùng: `LIMIT 10` không làm phần group/sort bớt nặng nếu thiếu index phù hợp.
-- Khác biệt dialect: MySQL nới lỏng, cho dùng alias trong `GROUP BY` và `HAVING`. PostgreSQL cho dùng alias trong `GROUP BY`/`ORDER BY` nhưng **không** cho trong `HAVING`/`WHERE`. Viết đúng chuẩn (lặp lại biểu thức trong `HAVING`) để code chạy được trên cả hai.
-
-Đây là thứ tự **logic**. Optimizer được phép đổi thứ tự **vật lý** (đẩy điều kiện xuống sớm, dùng index để khỏi sort) miễn kết quả không đổi.
+Cuối cùng, migration phải được **quản lý phiên bản** như code: dùng Flyway hoặc Liquibase để mỗi thay đổi là một file `V7__add_display_name.sql` được review và chạy đúng một lần trên mọi môi trường. Đừng để Hibernate `ddl-auto=update` tự sửa schema production (xem thêm ở [bài ORM](/posts/orm-va-jpa)).
 
 ## Bài tập
 
@@ -445,305 +337,17 @@ Giải thích:
 - (d) **không** xoá Dung, vì `NULL < 5` là UNKNOWN. Đúng ý nghiệp vụ hay không thì phải hỏi lại người ra yêu cầu.
 - (e) thêm `student_id` làm tiêu chí phụ để thứ tự luôn xác định khi hai người bằng điểm.
 
-### Bài 2: ERD hệ thống khoá học online
+### Luyện thêm: các trang thực hành SQL
 
-**Đề:** thiết kế database cho hệ thống khoá học online: học viên đăng ký khoá học, đánh giá và chấm sao; quản lý giáo viên và khoá học. Làm theo bốn bước: xác định thực thể, thêm thuộc tính, xác định quan hệ, tạo bảng.
+Slide giới thiệu bốn chỗ để luyện SQL ngoài bài tập của khoá:
 
-**Bước 1, thực thể:** Teacher, Learner (học viên), Course, Chapter, Lesson, Admin. Thêm hai thực thể "sinh ra từ quan hệ": Enrollment (học viên đăng ký khoá, kèm rating/review) và LessonProgress (tiến độ từng bài).
+- [w3resource SQL tutorial](https://www.w3resource.com/sql/tutorials.php): lý thuyết kèm rất nhiều bài tập nhỏ theo từng chủ đề.
+- [SQLBolt](https://sqlbolt.com/): bài học tương tác ngắn, chạy query ngay trên trình duyệt. Hợp để ôn nhanh SELECT, JOIN, GROUP BY.
+- [sql-practice.com](https://www.sql-practice.com/): bộ bài tập trên một database bệnh viện, chia theo độ khó.
+- [SQLPad](https://sqlpad.io/): bài tập theo kiểu câu hỏi phỏng vấn của các công ty.
 
-**Bước 2 và 3, thuộc tính và quan hệ:**
+Cách luyện hiệu quả: tự viết câu trả lời trước, chạy, rồi mới xem lời giải; với mỗi câu thử nghĩ thêm "nếu bảng có 10 triệu dòng thì cần index gì".
 
-```mermaid
-erDiagram
-  TEACHER ||--o{ COURSE : teaches
-  COURSE  ||--o{ CHAPTER : has
-  CHAPTER ||--o{ LESSON : has
-  LEARNER ||--o{ ENROLLMENT : makes
-  COURSE  ||--o{ ENROLLMENT : receives
-  LEARNER ||--o{ LESSON_PROGRESS : tracks
-  LESSON  ||--o{ LESSON_PROGRESS : "is tracked in"
-  TEACHER {
-    int id PK
-    string name
-  }
-  COURSE {
-    int id PK
-    string title
-    int teacher_id FK
-  }
-  CHAPTER {
-    int id PK
-    int course_id FK
-    string title
-    int position
-  }
-  LESSON {
-    int id PK
-    int chapter_id FK
-    string title
-    int position
-  }
-  LEARNER {
-    int id PK
-    string name
-    string status
-  }
-  ENROLLMENT {
-    int learner_id PK
-    int course_id PK
-    int rating
-    datetime enrolled_at
-  }
-  LESSON_PROGRESS {
-    int learner_id PK
-    int lesson_id PK
-    string status
-    datetime updated_at
-  }
-```
-
-Admin là một vai trò quản trị, không có quan hệ dữ liệu với khoá học, nên mình để ngoài sơ đồ. Thực tế thường gộp Admin/Teacher/Learner vào một bảng `user` + bảng `role`.
-
-**Bước 4, tạo bảng:**
-
-```sql
-CREATE TABLE teacher (
-  id   INT AUTO_INCREMENT PRIMARY KEY,
-  name VARCHAR(100) NOT NULL
-);
-
-CREATE TABLE learner (
-  id     INT AUTO_INCREMENT PRIMARY KEY,
-  name   VARCHAR(100) NOT NULL,
-  status VARCHAR(10)  NOT NULL DEFAULT 'ACTIVE'
-);
-
-CREATE TABLE course (
-  id         INT AUTO_INCREMENT PRIMARY KEY,
-  title      VARCHAR(200) NOT NULL,
-  teacher_id INT NULL,                         -- khoá học có thể chưa được phân công
-  FOREIGN KEY (teacher_id) REFERENCES teacher(id)
-);
-
-CREATE TABLE enrollment (
-  learner_id  INT      NOT NULL,
-  course_id   INT      NOT NULL,
-  rating      TINYINT  NULL CHECK (rating BETWEEN 1 AND 5),
-  enrolled_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (learner_id, course_id),
-  KEY idx_enroll_course (course_id),
-  FOREIGN KEY (learner_id) REFERENCES learner(id),
-  FOREIGN KEY (course_id)  REFERENCES course(id)
-);
-
-CREATE TABLE chapter (
-  id        INT AUTO_INCREMENT PRIMARY KEY,
-  course_id INT NOT NULL,
-  title     VARCHAR(200) NOT NULL,
-  position  INT NOT NULL,
-  FOREIGN KEY (course_id) REFERENCES course(id)
-);
-
-CREATE TABLE lesson (
-  id         INT AUTO_INCREMENT PRIMARY KEY,
-  chapter_id INT NOT NULL,
-  title      VARCHAR(200) NOT NULL,
-  position   INT NOT NULL,
-  FOREIGN KEY (chapter_id) REFERENCES chapter(id)
-);
-
-CREATE TABLE lesson_progress (
-  learner_id INT NOT NULL,
-  lesson_id  INT NOT NULL,
-  status     ENUM('IN_PROGRESS', 'COMPLETED') NOT NULL,
-  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (learner_id, lesson_id),
-  KEY idx_progress_lesson (lesson_id),
-  FOREIGN KEY (learner_id) REFERENCES learner(id),
-  FOREIGN KEY (lesson_id)  REFERENCES lesson(id)
-);
-```
-
-Quyết định thiết kế đáng nói:
-
-- "Chưa bắt đầu" **không lưu thành dòng**. Không có dòng trong `lesson_progress` nghĩa là chưa học. Nhờ vậy không phải insert hàng nghìn dòng mỗi khi học viên đăng ký một khoá.
-- Cột `position` để sắp thứ tự chương/bài. Đừng dựa vào `id` vì giáo viên sẽ muốn đổi thứ tự.
-- Slide có hai câu truy vấn mẫu cho bước này. "Danh sách tên học viên đang hoạt động": `SELECT name FROM learner WHERE status = 'ACTIVE';`. "Khoá học của học viên id = 1": `SELECT c.* FROM enrollment e JOIN course c ON c.id = e.course_id WHERE e.learner_id = 1;`.
-
-### Bài 3: Ba câu truy vấn trên mô hình sinh viên, thẻ, môn học
-
-Dùng các bảng `student`, `student_card`, `subject`, `student_subject` ở mục 5.2.
-
-**(a) Thông tin sinh viên và số môn mỗi người đã học.**
-
-```sql
-SELECT s.id, s.name, COUNT(ss.subject_id) AS subject_count
-FROM student s
-LEFT JOIN student_subject ss ON ss.student_id = s.id
-GROUP BY s.id, s.name;
-```
-
-Phải dùng `LEFT JOIN` và `COUNT(ss.subject_id)` (không phải `COUNT(*)`). Sinh viên chưa học môn nào vẫn xuất hiện với số 0. `COUNT(*)` sẽ đếm cả dòng NULL do LEFT JOIN tạo ra và trả về 1, sai.
-
-**(b) Sinh viên và thông tin thẻ tương ứng.**
-
-```sql
-SELECT s.id, s.name, c.id AS card_id, c.issued_on
-FROM student s
-LEFT JOIN student_card c ON c.student_id = s.id;
-```
-
-Nhờ `UNIQUE(student_id)`, mỗi sinh viên ra tối đa một dòng. Dùng `INNER JOIN` nếu chỉ muốn sinh viên đã có thẻ.
-
-**(c) Môn học và số sinh viên đã học môn đó.**
-
-```sql
-SELECT sub.id, sub.name, COUNT(ss.student_id) AS student_count
-FROM subject sub
-LEFT JOIN student_subject ss ON ss.subject_id = sub.id
-GROUP BY sub.id, sub.name
-ORDER BY student_count DESC;
-```
-
-Index `idx_ss_subject (subject_id)` giúp câu này không phải quét toàn bảng trung gian.
-
-### Bài 4: Chín bài luyện GROUP BY/HAVING trên hệ thống khoá học
-
-Dùng schema ở Bài 2. Dữ liệu mẫu: 4 giáo viên (Quang chưa dạy khoá nào), 6 khoá (Kafka chưa có giáo viên), 3 học viên.
-
-**4.1. Số khoá học mỗi giáo viên được phân công.**
-
-```sql
-SELECT teacher_id, COUNT(*) AS course_count
-FROM course
-WHERE teacher_id IS NOT NULL
-GROUP BY teacher_id;
-```
-
-Thiếu `WHERE teacher_id IS NOT NULL` thì sẽ có một nhóm `NULL` chứa các khoá chưa phân công.
-
-**4.2. Như trên nhưng có id, tên giáo viên; chỉ lấy giáo viên có từ 1 khoá trở lên.**
-
-```sql
-SELECT t.id, t.name, COUNT(c.id) AS course_count
-FROM teacher t
-JOIN course c ON c.teacher_id = t.id
-GROUP BY t.id, t.name;
-```
-
-`INNER JOIN` đã loại giáo viên không có khoá nào, nên điều kiện "≥ 1" thoả sẵn. Nếu ngưỡng là 2 thì thêm `HAVING COUNT(c.id) >= 2`.
-
-**4.3. Như 4.2 nhưng phân trang, mỗi trang tối đa 2 dòng, lấy trang 2.**
-
-```sql
-SELECT t.id, t.name, COUNT(c.id) AS course_count
-FROM teacher t
-JOIN course c ON c.teacher_id = t.id
-GROUP BY t.id, t.name
-ORDER BY t.id
-LIMIT 2 OFFSET 2;            -- OFFSET = (page - 1) * size
-```
-
-Lời giải gốc trên slide thiếu `ORDER BY`. Không có nó, "trang 2" không được đảm bảo ổn định giữa các lần gọi. Với bảng lớn, OFFSET còn chậm dần theo số trang. Cách thay thế (keyset pagination) ở [phần 3](/posts/database-phan-3).
-
-**4.4. Như 4.2 nhưng gồm cả giáo viên chưa dạy khoá nào.**
-
-```sql
-SELECT t.id, t.name, COUNT(c.id) AS course_count
-FROM teacher t
-LEFT JOIN course c ON c.teacher_id = t.id
-GROUP BY t.id, t.name;
-```
-
-Quang xuất hiện với `course_count = 0`. Đảo bảng gốc thành `teacher` rồi `LEFT JOIN` là mấu chốt.
-
-**4.5. Học viên và mọi khoá học họ đã đăng ký.**
-
-```sql
-SELECT l.id, l.name, c.title
-FROM learner l
-JOIN enrollment e ON e.learner_id = l.id
-JOIN course c     ON c.id = e.course_id
-ORDER BY l.id, c.id;
-```
-
-**4.6. Điểm đánh giá trung bình mỗi khoá, chỉ lấy khoá có trung bình ≥ 4.0.**
-
-```sql
-SELECT c.id, c.title,
-       ROUND(AVG(e.rating), 2) AS avg_rating,
-       COUNT(e.rating)         AS rating_count
-FROM course c
-JOIN enrollment e ON e.course_id = c.id
-GROUP BY c.id, c.title
-HAVING AVG(e.rating) >= 4.0;
-```
-
-Mình thêm `rating_count`: trung bình 5.0 từ 1 lượt đánh giá không đáng tin bằng 4.6 từ 2.000 lượt. Hệ thống thật thường cần một ngưỡng tối thiểu (`HAVING COUNT(e.rating) >= 10`) hoặc dùng trung bình có trọng số (Bayesian average). Slide gõ thiếu chữ `S` ở `SELECT` trong lời giải.
-
-**4.7. Học viên, khoá đã đăng ký và giáo viên của khoá đó.**
-
-```sql
-SELECT l.name AS learner, c.title AS course, t.name AS teacher
-FROM learner l
-JOIN enrollment e ON e.learner_id = l.id
-JOIN course c     ON c.id = e.course_id
-LEFT JOIN teacher t ON t.id = c.teacher_id
-ORDER BY l.id, c.id;
-```
-
-`LEFT JOIN teacher` để khoá chưa có giáo viên không làm mất dòng đăng ký.
-
-**4.8. Học viên, khoá đã đăng ký, các chương/bài của khoá và trạng thái học của từng bài.**
-
-```sql
-SELECT l.name  AS learner,
-       c.title AS course,
-       ch.title AS chapter,
-       ls.title AS lesson,
-       COALESCE(p.status, 'NOT_STARTED') AS status
-FROM enrollment e
-JOIN learner l  ON l.id = e.learner_id
-JOIN course c   ON c.id = e.course_id
-JOIN chapter ch ON ch.course_id = c.id
-JOIN lesson ls  ON ls.chapter_id = ch.id
-LEFT JOIN lesson_progress p
-       ON p.lesson_id = ls.id
-      AND p.learner_id = e.learner_id
-ORDER BY l.id, c.id, ch.position, ls.position;
-```
-
-Lời giải trên slide có hai vấn đề đáng học. (1) Sau `LEFT JOIN` bảng tiến độ lại `INNER JOIN` bảng học viên theo cột của bảng tiến độ, nên mọi bài "chưa học" (cột NULL) bị loại, LEFT JOIN mất tác dụng. (2) Có `GROUP BY` mà không có hàm tổng hợp nào, thực chất chỉ là `DISTINCT` trá hình. Cách đúng: bắt đầu từ `enrollment` (ai học khoá nào) để sinh ra mọi cặp (học viên, bài), rồi LEFT JOIN tiến độ với **cả hai** điều kiện `lesson_id` và `learner_id` trong `ON`.
-
-**4.9. Mỗi bài học: thông tin khoá/chương/bài, số người đã hoàn thành, đang học, chưa bắt đầu.** (Slide không có lời giải.)
-
-```sql
-SELECT c.title  AS course,
-       ch.title AS chapter,
-       ls.title AS lesson,
-       COUNT(e.learner_id)                                AS enrolled,
-       COUNT(CASE WHEN p.status = 'COMPLETED'   THEN 1 END) AS completed,
-       COUNT(CASE WHEN p.status = 'IN_PROGRESS' THEN 1 END) AS in_progress,
-       COUNT(e.learner_id) - COUNT(p.learner_id)          AS not_started
-FROM course c
-JOIN chapter ch ON ch.course_id = c.id
-JOIN lesson ls  ON ls.chapter_id = ch.id
-LEFT JOIN enrollment e      ON e.course_id = c.id
-LEFT JOIN lesson_progress p ON p.lesson_id = ls.id AND p.learner_id = e.learner_id
-GROUP BY c.id, c.title, ch.id, ch.title, ch.position, ls.id, ls.title, ls.position
-ORDER BY c.id, ch.position, ls.position;
-```
-
-Kỹ thuật ở đây là **conditional aggregation**: `COUNT(CASE WHEN ... THEN 1 END)` đếm có điều kiện trong một lần quét, thay vì ba subquery. "Chưa bắt đầu" = số người đăng ký trừ số người có dòng tiến độ. Kết quả mẫu:
-
-| course | chapter | lesson | enrolled | completed | in_progress | not_started |
-| --- | --- | --- | --- | --- | --- | --- |
-| Java Core | Basics | Variables | 2 | 2 | 0 | 0 |
-| Java Core | Basics | Loops | 2 | 0 | 1 | 1 |
-| Java Core | OOP | Classes | 2 | 0 | 0 | 2 |
-| SQL | Select | WHERE | 2 | 1 | 0 | 1 |
-
-MySQL cho viết gọn `SUM(p.status = 'COMPLETED')`, nhưng hàm này trả `NULL` (không phải 0) khi mọi dòng là NULL, và không chạy trên PostgreSQL (Postgres có cú pháp riêng `COUNT(*) FILTER (WHERE ...)`). Dạng `COUNT(CASE ...)` chạy được ở cả hai.
 
 ## Câu hỏi phỏng vấn
 
@@ -753,42 +357,34 @@ MySQL cho viết gọn `SUM(p.status = 'COMPLETED')`, nhưng hàm này trả `NU
 Cả hai đều đảm bảo không trùng giá trị. PK thì không được NULL và mỗi bảng chỉ có một. Unique key có thể có nhiều cái mỗi bảng và (trong MySQL/Postgres) cho phép nhiều NULL. Trong InnoDB, PK còn là clustered index quyết định cách dữ liệu được sắp xếp trên đĩa.
 :::
 
-:::interview[WHERE khác HAVING thế nào?]{level=junior}
-`WHERE` lọc từng dòng trước khi gom nhóm và không dùng được hàm tổng hợp. `HAVING` lọc các nhóm sau `GROUP BY` và dùng được `COUNT`, `SUM`... Điều kiện nào lọc được bằng `WHERE` thì nên đặt ở `WHERE`, vì giảm số dòng phải gom.
-:::
-
-:::interview[INNER JOIN và LEFT JOIN khác nhau ra sao?]{level=junior}
-INNER chỉ giữ dòng khớp ở cả hai bảng. LEFT giữ mọi dòng bảng trái, cột bảng phải là NULL nếu không khớp. Ví dụ "liệt kê mọi khách hàng kèm số đơn, kể cả khách chưa mua" phải dùng LEFT JOIN + `COUNT(o.id)`.
-:::
-
 :::interview[DELETE, TRUNCATE, DROP khác nhau thế nào?]{level=junior}
 `DELETE` xoá dòng theo điều kiện, ghi log từng dòng, rollback được, chạy trigger. `TRUNCATE` xoá toàn bộ dòng rất nhanh, reset auto-increment, trong MySQL là DDL nên không rollback được. `DROP` xoá cả bảng lẫn cấu trúc.
 :::
 
-:::interview[Cài đặt quan hệ nhiều-nhiều như thế nào?]{level=junior}
-Tạo bảng trung gian chứa hai FK trỏ về hai bảng, đặt PK ghép (hoặc UNIQUE) trên cặp FK để không trùng, thêm index cho FK thứ hai để tra ngược. Bảng trung gian thường có thêm thuộc tính của chính quan hệ như ngày đăng ký, rating.
+:::interview[Vì sao dùng database thay vì tự lưu dữ liệu vào file?]{level=junior}
+File dẫn tới dư thừa và không nhất quán (cùng dữ liệu chép nhiều nơi), truy vấn phải tự viết code, phân quyền chỉ ở mức cả file, và nhiều tiến trình ghi cùng lúc thì đè lên nhau. Quan trọng nhất là file không có transaction: chết giữa chừng thì dữ liệu nửa cũ nửa mới. DBMS cho ta ngôn ngữ truy vấn, ràng buộc, phân quyền chi tiết, kiểm soát đồng thời, ACID và backup/recovery.
+:::
+
+:::interview[`CHAR`, `VARCHAR` và `TEXT` khác nhau thế nào?]{level=junior}
+`CHAR(n)` độ dài cố định, chuỗi ngắn hơn được đệm khoảng trắng; hợp cho mã có độ dài cố định như mã quốc gia `CHAR(2)`. `VARCHAR(n)` độ dài thay đổi, lưu thêm 1–2 byte độ dài; là lựa chọn mặc định cho chuỗi có giới hạn. `TEXT` cho chuỗi dài; trong MySQL nó không index được toàn bộ (phải dùng prefix index), không có `DEFAULT` dạng literal và có thể được lưu ngoài trang dữ liệu chính. Trong PostgreSQL, `TEXT` và `VARCHAR` có hiệu năng như nhau.
+:::
+
+:::interview[Field `boolean`, `BigDecimal`, `Instant` trong entity Java thành cột kiểu gì trong MySQL?]{level=junior}
+Hibernate 6 mặc định: `boolean` thành `BIT(1)` (migration viết tay thường dùng `BOOLEAN` = `TINYINT(1)`), `BigDecimal` thành `DECIMAL(38,2)` nên luôn khai báo `precision`/`scale` cho tiền, `Instant` thành `DATETIME(6)`/`TIMESTAMP(6)` và quy ước lưu UTC vì MySQL không lưu offset (PostgreSQL có `timestamptz`). `String` mặc định `VARCHAR(255)`, enum nên lưu dạng chuỗi với `EnumType.STRING`. Các tên `yes_no`, `true_false` là kiểu ánh xạ cũ của Hibernate 5, không phải kiểu cột.
 :::
 
 ### Mid
-
-:::interview[Vì sao `COUNT(*)` và `COUNT(column)` cho kết quả khác nhau sau LEFT JOIN?]{level=mid}
-`COUNT(*)` đếm mọi dòng, kể cả dòng mà LEFT JOIN điền NULL. `COUNT(col)` bỏ qua NULL. Đếm "số đơn mỗi khách" bằng `COUNT(*)` sẽ ra 1 cho khách không có đơn nào. Phải đếm một cột của bảng bên phải, thường là PK của nó.
-:::
-
-:::interview[Thứ tự thực thi logic của SELECT? Vì sao không dùng alias trong WHERE được?]{level=mid}
-FROM/JOIN → WHERE → GROUP BY → HAVING → SELECT → DISTINCT → ORDER BY → LIMIT. Alias được tạo ở bước SELECT, sau WHERE, nên WHERE chưa "thấy" nó. ORDER BY chạy sau nên dùng được. MySQL nới lỏng cho phép alias trong HAVING, còn PostgreSQL thì không.
-:::
 
 :::interview[`NOT IN` có bẫy gì?]{level=mid}
 Nếu subquery trả về dù chỉ một NULL, `x NOT IN (...)` thành UNKNOWN với mọi x và kết quả rỗng. Dùng `NOT EXISTS` hoặc `LEFT JOIN ... WHERE right.id IS NULL` (anti-join) để an toàn.
 :::
 
-:::interview[LEFT JOIN rồi đặt điều kiện bảng phải trong WHERE thì sao?]{level=mid}
-Các dòng không khớp có cột bên phải là NULL. Điều kiện như `WHERE r.status = 'X'` cho UNKNOWN nên loại chúng, kết quả giống hệt INNER JOIN. Muốn giữ dòng bảng trái thì đặt điều kiện trong `ON`.
+:::interview[`AVG(score)` trên cột có NULL cho kết quả gì?]{level=mid}
+Hàm tổng hợp bỏ qua NULL, nên `AVG` chia cho số dòng **có điểm**, không phải tổng số dòng. Bốn sinh viên mà một người chưa có điểm thì trung bình tính trên ba người. Nếu nghiệp vụ coi "chưa có điểm" là 0 thì viết `AVG(COALESCE(score, 0))`. Tương tự, `COUNT(score)` khác `COUNT(*)`. Đây là câu hỏi để kiểm tra bạn có hiểu NULL là "không biết" chứ không phải 0.
 :::
 
-:::interview[Khi nào dùng `ON DELETE CASCADE`?]{level=mid}
-Khi bảng con là một phần không tách rời của bảng cha và không có giá trị nghiệp vụ riêng, ví dụ dòng chi tiết của giỏ hàng tạm. Với dữ liệu tài chính, lịch sử, audit thì tránh: một lệnh xoá có thể lan rộng ngoài ý muốn. Nên dùng `RESTRICT` và xoá/lưu trữ có chủ đích.
+:::interview[`utf8` và `utf8mb4` trong MySQL khác nhau ra sao?]{level=mid}
+`utf8` của MySQL thực chất là `utf8mb3`, tối đa 3 byte mỗi ký tự, nên không lưu được emoji và một số ký tự hiếm cần 4 byte. `utf8mb4` mới là UTF-8 đầy đủ và là mặc định từ MySQL 8.0. Cần đặt `utf8mb4` ở mọi tầng: database, bảng, cột và kết nối. Kèm theo đó, chú ý collation mặc định `utf8mb4_0900_ai_ci` không phân biệt hoa thường và dấu, ảnh hưởng tới so sánh và unique constraint.
 :::
 
 ### Senior
@@ -797,16 +393,12 @@ Khi bảng con là một phần không tách rời của bảng cha và không c
 Auto-increment: nhỏ, tăng dần, tốt cho clustered index; nhưng lộ số lượng bản ghi, khó sinh id phía client, khó gộp dữ liệu nhiều shard. UUID v4: sinh ở đâu cũng được, nhưng ngẫu nhiên nên insert rải khắp B+tree, gây page split, buffer pool kém hiệu quả, và 16 byte bị lặp trong mọi secondary index. UUID v7/ULID có tiền tố thời gian, giữ được tính "gần tăng dần" mà vẫn phân tán được. Lưu dạng `BINARY(16)` (MySQL) hoặc `uuid` (Postgres), không lưu `VARCHAR(36)`.
 :::
 
-:::interview[JOIN gây fan-out làm SUM sai, xử lý thế nào?]{level=senior}
-Khi join một bảng cha với hai bảng con 1-n cùng lúc, số dòng là tích hai bên nên tổng bị nhân. Cách sửa: tổng hợp từng bảng con trong subquery/CTE theo khoá cha trước, rồi join các kết quả đã gom (mỗi cái 1 dòng/cha). Hoặc dùng subquery tương quan trong SELECT. Kiểm tra bằng cách so `COUNT(*)` trước và sau join.
-:::
-
-:::interview[Database thực thi JOIN thế nào và tại sao cột FK cần index?]{level=senior}
-Nested loop join: với mỗi dòng bảng ngoài, tra bảng trong. Có index thì mỗi lần tra là O(log n), không có thì là quét toàn bảng, thành O(n × m). MySQL 8.0.18+ có hash join cho trường hợp không có index; PostgreSQL có thêm merge join. Index cột FK còn giúp xoá/sửa dòng cha nhanh, vì DB phải kiểm tra bảng con. Postgres không tự tạo index cho FK nên đây là lỗi hiệu năng hay gặp.
-:::
-
 :::interview[Lưu tiền bằng kiểu gì? Thời gian bằng kiểu gì?]{level=senior}
 Tiền: `DECIMAL` (hoặc số nguyên theo đơn vị nhỏ nhất như cent/đồng), không dùng FLOAT/DOUBLE vì sai số nhị phân. Thời gian: lưu theo UTC. Trong MySQL, `DATETIME` không có timezone (ứng dụng tự đảm bảo UTC), `TIMESTAMP` có quy đổi nhưng giới hạn năm 2038. Trong Postgres nên dùng `timestamptz`. Phía Java map sang `Instant`/`OffsetDateTime`, đừng dùng `LocalDateTime` cho thời điểm tuyệt đối.
+:::
+
+:::interview[Làm sao thêm cột hoặc đổi kiểu cột trên bảng 100 triệu dòng mà không downtime?]{level=senior}
+Trước hết xem thao tác thuộc loại nào: thêm cột, đổi default là `INSTANT`; thêm index là `INPLACE` không chặn ghi; đổi kiểu cột là `COPY`, chặn ghi. Ghi rõ `ALGORITHM=INSTANT`/`LOCK=NONE` để MySQL báo lỗi thay vì âm thầm chép bảng, và đặt `lock_wait_timeout` thấp vì `ALTER` vẫn cần metadata lock trong chốc lát. Thao tác `COPY` thì dùng gh-ost hoặc pt-online-schema-change. Thay đổi không tương thích ngược (đổi tên, tách cột) thì làm expand/contract: thêm cột mới, ghi cả hai, backfill theo lô, chuyển đọc, rồi mới bỏ cột cũ. Tất cả được quản lý bằng Flyway/Liquibase.
 :::
 
 ## Từ vựng tiếng Anh
@@ -815,21 +407,17 @@ Tiền: `DECIMAL` (hoặc số nguyên theo đơn vị nhỏ nhất như cent/đ
 | --- | --- | --- | --- |
 | redundancy | /rɪˈdʌndənsi/ | sự dư thừa | "Storing the address in three files creates redundancy and, sooner or later, inconsistency." |
 | consistency | /kənˈsɪstənsi/ | tính nhất quán | "Foreign keys help us keep the data consistent across tables." |
-| entity | /ˈentɪti/ | thực thể | "I started by listing the core entities: user, course, and enrollment." |
-| attribute | /ˈætrɪbjuːt/ | thuộc tính | "Each attribute becomes a column with a concrete data type." |
-| relationship | /rɪˈleɪʃnʃɪp/ | quan hệ | "It's a many-to-many relationship, so I added a junction table." |
 | primary key | /ˈpraɪmeri kiː/ | khoá chính | "I prefer a surrogate primary key and a unique constraint on the natural key." |
-| foreign key | /ˈfɒrən kiː/ | khoá ngoại | "The foreign key lives on the 'many' side of a one-to-many relationship." |
-| junction table | /ˈdʒʌŋkʃn ˈteɪbl/ | bảng trung gian | "The junction table has a composite primary key on both foreign keys." |
 | constraint | /kənˈstreɪnt/ | ràng buộc | "A CHECK constraint rejects negative prices at the database level." |
-| referential integrity | /ˌrefəˈrenʃl ɪnˈteɡrəti/ | toàn vẹn tham chiếu | "Referential integrity guarantees that every order points to a real customer." |
-| aggregate function | /ˈæɡrɪɡət ˈfʌŋkʃn/ | hàm tổng hợp | "Aggregate functions like COUNT and AVG ignore NULL values." |
-| clause | /klɔːz/ | mệnh đề | "The HAVING clause filters groups, while WHERE filters rows." |
 | declarative | /dɪˈklærətɪv/ | khai báo (nói "muốn gì") | "SQL is declarative: you describe the result and the optimizer picks the plan." |
-| cardinality | /ˌkɑːdɪˈnæləti/ | lực lượng quan hệ / số giá trị khác nhau | "The cardinality between student and card is one-to-one." |
-| fan-out | /ˈfæn aʊt/ | nhân dòng khi join | "Joining two child tables caused a fan-out, so the totals were doubled." |
 | deterministic | /dɪˌtɜːmɪˈnɪstɪk/ | xác định, lặp lại được | "Without ORDER BY, pagination isn't deterministic." |
 | nullable | /ˈnʌləbl/ | cho phép NULL | "The teacher_id column is nullable because a course may not be assigned yet." |
+| surrogate key | /ˈsʌrəɡət kiː/ | khoá thay thế (id tự sinh, không mang nghĩa nghiệp vụ) | "I use a surrogate key as the primary key and keep the email unique." |
+| three-valued logic | /θriː ˈvæljuːd ˈlɒdʒɪk/ | logic ba giá trị (TRUE, FALSE, UNKNOWN) | "Because of three-valued logic, `NULL = NULL` is unknown, not true." |
+| collation | /kəˈleɪʃn/ | quy tắc so sánh và sắp xếp chuỗi | "The default collation is case-insensitive, so the unique index treats these emails as duplicates." |
+| migration | /maɪˈɡreɪʃn/ | thay đổi schema có phiên bản | "Every schema change goes through a versioned Flyway migration." |
+| backfill | /ˈbækfɪl/ | điền dữ liệu cũ vào cột mới | "We backfilled the new column in batches of five thousand rows." |
+| backward compatible | /ˈbækwəd kəmˈpætəbl/ | tương thích ngược | "The migration has to be backward compatible, because old and new code run side by side during a rolling deploy." |
 
 ---
 

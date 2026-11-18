@@ -564,7 +564,7 @@ class OrderService {
 }
 ```
 
-Vì `@Validated` dựa vào proxy, gọi `place` từ chính `OrderService` (`this.place(...)`) sẽ không được validate. Xem thêm cách thiết kế `BusinessException` và xử lý lỗi tập trung ở bài [Exception trong Java](/posts/exception-trong-java).
+Vì `@Validated` dựa vào proxy, gọi `place` từ chính `OrderService` (`this.place(...)`) sẽ không được validate. Xem thêm cách thiết kế `BusinessException` và xử lý lỗi tập trung ở bài [Exception trong Java](/posts/xu-ly-loi-spring-boot).
 
 ## Câu hỏi phỏng vấn
 

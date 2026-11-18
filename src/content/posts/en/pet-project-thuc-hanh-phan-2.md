@@ -1,17 +1,19 @@
 ---
-title: "Practice part 2: recursion, sorting and SQL exercises plus a backend interview review"
-description: "My solutions to the recursion, sorting and two SQL exercise sets, plus a pre-interview review of Java Core, Spring Boot, algorithms, databases and the web."
+title: "Backend interview review: Java Core, Spring Boot and the web"
+description: "A quick pre-interview review of the fundamentals: JDK/JRE/JVM, the four OOP pillars, == vs equals, final, overloading vs overriding, pass-by-value, data structures, IoC/DI, URL parameters and HTTPS."
 date: 2026-11-17
-area: database
+area: java-core
 level: junior
 kind: practice
 series: backend-fundamentals
-tags: [recursion, sorting, left-join, group-by-having, normalization, sargable]
+tags: [pass-by-value, equals-hashcode, abstract-class-vs-interface, constructor-injection, https]
 ---
 
-[Part 1](/en/posts/pet-project-thuc-hanh) went from requirements to the design of a booking system. The practice sessions have another half: **exercise walkthroughs** (recursion, sorting, two sets of SQL questions) and a **fundamentals review** in interview-question form covering Java Core, Spring Boot, algorithms, databases and the web. This post collects all of it, with my own solutions and the places where I think the original answers are wrong.
+> **Backend practice** series: [1. Requirements and data design](/en/posts/pet-project-thuc-hanh) · [2. APIs and overbooking](/en/posts/pet-project-api-va-trien-khai) · **3. Interview review** · [4. Recursion and sorting](/en/posts/bai-tap-de-quy-va-sap-xep) · [5. SQL exercises](/en/posts/bai-tap-sql-join-group-by) · [6. SQL on the E-Learning database](/en/posts/bai-tap-sql-e-learning)
 
-How to use it: treat the review sections as flashcards, and try the exercises yourself before reading the solutions.
+Besides the hotel booking pet project in [part 1](/en/posts/pet-project-thuc-hanh) and [part 2](/en/posts/pet-project-api-va-trien-khai), the course's practice sessions include a **fundamentals review** in interview-question form. This post collects the Java Core, Spring Boot and web parts of that review, with the places where I think the original answers are wrong. The algorithms review goes with the recursion and sorting exercises in [part 4](/en/posts/bai-tap-de-quy-va-sap-xep); the database review goes with the two SQL exercise sets in [part 5](/en/posts/bai-tap-sql-join-group-by).
+
+How to use it: treat it as flashcards, answer each heading yourself before reading the explanation.
 
 ## 1. Java Core review
 
@@ -246,7 +248,7 @@ class LegacyService {
 
 Why constructor injection: fields can be `final` (immutable), required dependencies are explicit, the object is always in a valid state, you can test with a plain `new` without Spring, and too many constructor parameters is a signal that the class does too much. With a single constructor you don't even need `@Autowired`.
 
-**Layers** (covered in depth in [part 1](/en/posts/pet-project-thuc-hanh)): Controller (HTTP) → Service (business logic, transactions) → Repository (data), plus supporting pieces: DTOs, entities, mappers, exception handlers, config.
+**Layers** (covered in depth in [part 2](/en/posts/pet-project-api-va-trien-khai)): Controller (HTTP) → Service (business logic, transactions) → Repository (data), plus supporting pieces: DTOs, entities, mappers, exception handlers, config.
 
 **Reading parameters from the URL:**
 
@@ -266,36 +268,9 @@ record UserFilter(String city, Integer minAge) {}
 List<UserDto> search(UserFilter filter) { ... }
 ```
 
-The convention: **path variables** identify a *resource* (`/users/1`), **query params** *filter, sort and paginate* (`?city=hanoi&page=2`). There's also `@RequestBody` (the JSON body), `@RequestHeader` and `@CookieValue`. REST details are in [Web and REST APIs](/en/posts/web-va-rest-api).
+The convention: **path variables** identify a *resource* (`/users/1`), **query params** *filter, sort and paginate* (`?city=hanoi&page=2`). There's also `@RequestBody` (the JSON body), `@RequestHeader` and `@CookieValue`. REST details are in [Web and REST APIs](/en/posts/thiet-ke-rest-api-spring-boot).
 
-## 3. Algorithms review
-
-More in [Basic algorithms](/en/posts/thuat-toan-co-ban).
-
-**Complexity classes** (best to worst): O(1) constant, O(log n) logarithmic, O(n) linear, O(n log n), O(n²) quadratic, O(2ⁿ) exponential, O(n!) factorial. There's **time** and **space** complexity, and best / average / worst cases (Big-O usually refers to the worst or amortised case).
-
-| Sorting algorithm | Best | Average | Worst | Extra space | Stable |
-| --- | --- | --- | --- | --- | --- |
-| Bubble sort | O(n) | O(n²) | O(n²) | O(1) | Yes |
-| Selection sort | O(n²) | O(n²) | O(n²) | O(1) | No |
-| Insertion sort | O(n) | O(n²) | O(n²) | O(1) | Yes |
-| Merge sort | O(n log n) | O(n log n) | O(n log n) | O(n) | Yes |
-| Quick sort | O(n log n) | O(n log n) | O(n²) | O(log n) | No |
-| Heap sort | O(n log n) | O(n log n) | O(n log n) | O(1) | No |
-
-:::til[Arrays.sort uses Dual-Pivot Quicksort for primitives and TimSort for objects]{level=mid}
-What Java actually uses: `Arrays.sort(int[])` is a **Dual-Pivot Quicksort** (fast, and stability doesn't matter for primitives); `Arrays.sort(Object[])` and `List.sort` use **TimSort** (stable, and O(n) on nearly sorted data).
-:::
-
-| Search | Complexity | Requirement |
-| --- | --- | --- |
-| Linear | O(n) | None |
-| Binary | O(log n) | Sorted data with O(1) random access |
-| Hash table (`HashMap`) | O(1) average | Worst case O(log n) since Java 8 (buckets become trees) |
-| Balanced tree (`TreeMap`) | O(log n) | When you need ordering or range queries |
-| Graph traversal BFS/DFS | O(V + E) | |
-
-## 4. Web review
+## 3. Web review
 
 **Common HTTP methods:**
 
@@ -310,539 +285,6 @@ What Java actually uses: `Arrays.sort(int[])` is a **Dual-Pivot Quicksort** (fas
 
 **HTTP vs HTTPS:** HTTPS is HTTP over **TLS**. TLS gives you three things: **confidentiality** (a man in the middle can't read the traffic), **integrity** (packets can't be altered undetected) and **server authentication** (a CA-signed certificate proves you're really talking to `example.com`). During the TLS handshake, both sides use asymmetric cryptography (ECDHE key exchange plus a certificate signature) to agree on a session key, then switch to symmetric encryption (AES-GCM, ChaCha20) for the data because it's much faster. Default ports are 80 and 443. TLS 1.3 cuts the handshake to one round trip. Today HTTPS is mandatory (browsers only speak HTTP/2 over TLS, and the HSTS header tells browsers to always use HTTPS).
 
-## 5. Database review
-
-More in [Databases](/en/posts/database).
-
-An **ERD** (Entity Relationship Diagram) describes data with **entities** (they become tables), **attributes** (columns, including the primary key) and **relationships** with their **cardinality**:
-
-- **1–1**: a user has one profile. Implemented with a unique foreign key (or a shared primary key).
-- **1–N**: a customer has many orders. Implemented with a foreign key on the "many" side.
-- **N–M**: students and courses. Implemented with a junction table holding two foreign keys.
-
-**Join types:**
-
-```mermaid
-flowchart LR
-  I[INNER JOIN<br/>only rows that match in both tables]
-  L[LEFT JOIN<br/>every left row + matching right rows, NULL when no match]
-  R[RIGHT JOIN<br/>the mirror of LEFT]
-  F[FULL OUTER JOIN<br/>everything from both sides - MySQL lacks it, emulate with LEFT UNION RIGHT]
-  C[CROSS JOIN<br/>Cartesian product]
-  S[SELF JOIN<br/>a table joined to itself]
-```
-
-**GROUP BY, HAVING and aggregate functions:** aggregate functions (`COUNT`, `SUM`, `AVG`, `MIN`, `MAX`) collapse many rows into one value. `GROUP BY` splits rows into groups so you aggregate per group. `WHERE` filters **rows before** grouping; `HAVING` filters **groups after** aggregation. Note that `COUNT(*)` counts rows while `COUNT(col)` skips NULLs, which decides the result of a LEFT JOIN.
-
-**The logical order of a SELECT:**
-
-```mermaid
-flowchart LR
-  A[FROM / JOIN] --> B[WHERE] --> C[GROUP BY] --> D[HAVING] --> E[SELECT<br/>expressions, aliases, window functions] --> F[DISTINCT] --> G[ORDER BY] --> H[LIMIT / OFFSET]
-```
-
-Consequences: you can't use a SELECT alias in WHERE (it doesn't exist yet), but you can in ORDER BY. MySQL relaxes the rules and allows aliases in HAVING, but PostgreSQL and standard SQL don't. This is the *logical* order; the optimiser may execute things differently as long as the result is the same.
-
-**Normalisation:**
-
-- **1NF**: every cell holds one atomic value, no repeating groups. Wrong: a `phones = "0901,0902"` column. Right: a `user_phone(user_id, phone)` table.
-- **2NF**: 1NF, and every non-key column depends on the **whole** primary key (only relevant for composite keys). Wrong: `enrollment(student_id, course_id, course_title)`, where `course_title` depends only on `course_id`. Right: move `course_title` to `course`.
-- **3NF**: 2NF, and no **transitive dependencies** (non-key columns depending on other non-key columns). Wrong: `employee(id, dept_id, dept_name)`, where `dept_name` depends on `dept_id`. Right: split out a `department` table.
-
-:::tradeoff[Normalise or denormalise deliberately]{level=senior}
-The senior view: normalise to avoid update anomalies; **denormalise deliberately** (pre-computed totals, price snapshots in orders, read models for reports) for fast reads, as long as you know who's responsible for keeping the copies in sync.
-:::
-
-## Exercises
-
-### Exercise 1: Recursion
-
-**Task (paraphrased):** Use recursion to (a) compute 2ⁿ, (b) compute xⁿ, (c) compute 1 + 2 + ... + n, (d) sum the even numbers in an integer array, (e) check whether an array is symmetric, (f) reverse a string.
-
-The general recipe for recursion: a **base case** plus a **step that shrinks the problem** into a smaller instance of itself.
-
-```java
-public final class RecursionDrills {
-
-    // (a) 2^n = 2 * 2^(n-1); stop at n = 0. A bit shift works too: 1L << n (n < 63)
-    static long powerOfTwo(int n) {
-        if (n < 0) throw new IllegalArgumentException("n must be >= 0");
-        return n == 0 ? 1 : 2 * powerOfTwo(n - 1);
-    }
-
-    // (b) Straightforward: x^n = x * x^(n-1) -> O(n) calls, n frames deep
-    static long powLinear(long x, int n) {
-        return n == 0 ? 1 : x * powLinear(x, n - 1);
-    }
-
-    // (b) Better: fast exponentiation, x^n = (x^(n/2))^2 [* x if n is odd] -> O(log n)
-    static long pow(long x, int n) {
-        if (n < 0) throw new IllegalArgumentException("n must be >= 0");
-        if (n == 0) return 1;
-        long half = pow(x, n / 2);
-        long sq = Math.multiplyExact(half, half);              // throws ArithmeticException on overflow
-        return (n % 2 == 0) ? sq : Math.multiplyExact(sq, x);
-    }
-
-    // (c) S(n) = n + S(n-1); stop at n = 0. (In real code use n(n+1)/2, which is O(1))
-    static long sum(int n) {
-        return n <= 0 ? 0 : n + sum(n - 1);
-    }
-
-    // (d) Sum of even numbers from index i to the end
-    static long sumEven(int[] a, int i) {
-        if (i == a.length) return 0;
-        int self = (a[i] % 2 == 0) ? a[i] : 0;                // a[i] % 2 == 0 also works for negatives
-        return self + sumEven(a, i + 1);
-    }
-
-    // (e) Symmetric if both ends match and the middle is symmetric too
-    static boolean isSymmetric(int[] a, int left, int right) {
-        if (left >= right) return true;
-        return a[left] == a[right] && isSymmetric(a, left + 1, right - 1);
-    }
-
-    // (f) reverse(s) = reverse(s[1..]) + s[0]: readable, but O(n^2) because each level builds a new string
-    static String reverseNaive(String s) {
-        return s.length() <= 1 ? s : reverseNaive(s.substring(1)) + s.charAt(0);
-    }
-
-    // (f) O(n) version: swap inside a char array with two pointers
-    static String reverse(String s) {
-        char[] c = s.toCharArray();
-        swap(c, 0, c.length - 1);
-        return new String(c);
-    }
-    private static void swap(char[] c, int l, int r) {
-        if (l >= r) return;
-        char t = c[l]; c[l] = c[r]; c[r] = t;
-        swap(c, l + 1, r - 1);
-    }
-
-    public static void main(String[] args) {
-        System.out.println(powerOfTwo(10));                                 // 1024
-        System.out.println(pow(3, 13));                                     // 1594323
-        System.out.println(sum(100));                                       // 5050
-        System.out.println(sumEven(new int[]{1, 2, 3, 4, -6}, 0));          // 0
-        System.out.println(isSymmetric(new int[]{1, 2, 3, 2, 1}, 0, 4));    // true
-        System.out.println(reverse("backend"));                             // dnekcab
-    }
-}
-```
-
-What to keep in mind with recursion in Java:
-
-:::pitfall[Deep recursion throws StackOverflowError and Java doesn't optimise tail calls]{level=mid}
-Each call takes a **stack frame**. The default stack is around 512 KB–1 MB per thread, so recursion a few tens of thousands of levels deep (`sum(100_000)`) throws `StackOverflowError`. Java does **not** optimise tail calls, so rewriting in tail-recursive form won't save you.
-:::
-
-:::pitfall[long overflows silently]{level=junior}
-`long` overflows silently: `powerOfTwo(64)` returns 0. Use `Math.multiplyExact` to detect it, or `BigInteger` for big numbers.
-:::
-
-:::tradeoff[Recursion or a loop]{level=mid}
-With real data, simple linear problems (summing 1..n, summing the even numbers in an array, checking whether an array is symmetric) should be loops. Recursion pays off when the data is recursive by nature (trees, graphs) or for divide and conquer (merge sort, fast exponentiation).
-:::
-
-- The model answer in the slides calls a `pow2` function that is never defined; the version above is complete.
-
-### Exercise 2: Alternating largest and smallest
-
-**Task (paraphrased):** Given n distinct integers (n ≤ 1000), print them in the order largest, smallest, second largest, second smallest, and so on. For example `[9, 7, 12, 8, 6, 5]` → `12 5 9 6 8 7`.
-
-**Solution:** sort ascending, then walk two pointers from both ends, taking right then left until they meet.
-
-```java
-import java.io.*;
-import java.util.*;
-
-public class MaxMinOrder {
-
-    static int[] arrange(int[] input) {
-        int[] a = input.clone();          // don't mutate the caller's array
-        Arrays.sort(a);
-        int[] out = new int[a.length];
-        int lo = 0, hi = a.length - 1, k = 0;
-        while (lo <= hi) {
-            out[k++] = a[hi--];
-            if (lo <= hi) out[k++] = a[lo++];
-        }
-        return out;
-    }
-
-    public static void main(String[] args) throws IOException {
-        BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
-        StreamTokenizer st = new StreamTokenizer(in);   // faster than Scanner for large input
-        st.nextToken();
-        int n = (int) st.nval;
-        int[] a = new int[n];
-        for (int i = 0; i < n; i++) { st.nextToken(); a[i] = (int) st.nval; }
-
-        StringJoiner sj = new StringJoiner(" ");
-        for (int v : arrange(a)) sj.add(String.valueOf(v));
-        System.out.println(sj);
-    }
-}
-```
-
-O(n log n) time because of the sort, O(n) space. Two small bugs in the original answer: it calls `sort(a)` without defining it (it should be `Arrays.sort(a)`), and when n is even it never prints a trailing newline, which glues consecutive test outputs together on judges that run multiple test cases.
-
-### Exercise 3: SQL on a library database (15 questions)
-
-The task uses a library database: books, publishers, members (library cards), employees and loan invoices. I renamed things to snake_case and **added a `return_date` column**: several questions ask about "not yet returned" and "returned on time", which can't be answered correctly without a return date.
-
-```sql
-publisher(pub_id PK, name, city)
-book(book_id PK, title, pub_id FK, price, type)
-member(card_no PK, name, address, phone)
-employee(emp_id PK, name)
-book_invoice(invoice_no PK, book_id FK, card_no FK, emp_id FK,
-             date_out DATE, due_date DATE, return_date DATE NULL)  -- one invoice per book
-```
-
-**Q1. Books borrowed at least once, with their publisher.**
-
-```sql
-SELECT b.title, p.name AS publisher
-FROM book b
-JOIN publisher p ON p.pub_id = b.pub_id
-WHERE EXISTS (SELECT 1 FROM book_invoice i WHERE i.book_id = b.book_id);
-```
-
-`EXISTS` stops at the first invoice and never produces duplicates; `JOIN ... DISTINCT title` would wrongly merge two different books that share a title.
-
-**Q2. Number of books each publisher has published** (including publishers with none).
-
-```sql
-SELECT p.pub_id, p.name, COUNT(b.book_id) AS total_books
-FROM publisher p
-LEFT JOIN book b ON b.pub_id = p.pub_id
-GROUP BY p.pub_id, p.name;
-```
-
-:::pitfall[COUNT(*) after a LEFT JOIN counts an unmatched row as 1]{level=mid}
-When counting across a `LEFT JOIN` (say, books per publisher), use `COUNT(b.book_id)`, not `COUNT(*)`: a publisher with no books still produces one row (with NULLs on the right), and `COUNT(*)` would count it as 1.
-:::
-
-**Q3. Books priced above the average, with their publisher.**
-
-```sql
-SELECT b.title, p.name AS publisher, b.price
-FROM book b
-JOIN publisher p ON p.pub_id = b.pub_id
-WHERE b.price > (SELECT AVG(price) FROM book);
-```
-
-**Q4. Every member and how many books they've borrowed** (including members who never borrowed).
-
-```sql
-SELECT m.card_no, m.name, COUNT(i.invoice_no) AS total_borrowed
-FROM member m
-LEFT JOIN book_invoice i ON i.card_no = m.card_no
-GROUP BY m.card_no, m.name;
-```
-
-**Q5. The most and least expensive books, with their publisher** (all of them if several share the price).
-
-```sql
-SELECT title, publisher, price
-FROM (
-  SELECT b.title, p.name AS publisher, b.price,
-         RANK() OVER (ORDER BY b.price DESC) AS r_desc,
-         RANK() OVER (ORDER BY b.price ASC)  AS r_asc
-  FROM book b JOIN publisher p ON p.pub_id = b.pub_id
-) t
-WHERE r_desc = 1 OR r_asc = 1;
-```
-
-:::tradeoff[Fetching the max and min rows: a window function or two subqueries]{level=mid}
-To fetch the rows with the highest and lowest price (keeping ties), two subqueries, `price = (SELECT MAX(...)) OR price = (SELECT MIN(...))`, work; the window-function version with `RANK() OVER (ORDER BY price ...)` (MySQL 8+) scans the table only once.
-:::
-
-**Q6. Total number of books published by all publishers.** The original task phrases this almost exactly like Q2; I read it as *one grand total*:
-
-```sql
-SELECT COUNT(*) AS total_books FROM book WHERE pub_id IS NOT NULL;
-```
-
-**Q7. Books with at least one loan returned on time, with their publisher.**
-
-```sql
-SELECT b.title, p.name AS publisher
-FROM book b
-JOIN publisher p ON p.pub_id = b.pub_id
-WHERE EXISTS (
-  SELECT 1 FROM book_invoice i
-  WHERE i.book_id = b.book_id
-    AND i.return_date IS NOT NULL
-    AND i.return_date <= i.due_date
-);
-```
-
-Correction: the original answer compares `due_date >= date_out`, which is practically always true (the due date is always after the loan date), so it says nothing about lateness. "On time" means comparing the **actual return date** with the due date.
-
-**Q8. Members who have borrowed books, with their count, in descending order.**
-
-```sql
-SELECT m.*, COUNT(*) AS total_borrowed
-FROM member m
-JOIN book_invoice i ON i.card_no = m.card_no
-GROUP BY m.card_no
-ORDER BY total_borrowed DESC;
-```
-
-Correction: the original uses a `LEFT JOIN` (which includes members who never borrowed, contrary to the task) and has no `ORDER BY`. `SELECT m.*` with `GROUP BY m.card_no` is valid in MySQL because the columns are functionally dependent on the primary key.
-
-**Q9. Publishers with at least two books.**
-
-```sql
-SELECT p.pub_id, p.name, COUNT(*) AS total_books
-FROM publisher p
-JOIN book b ON b.pub_id = p.pub_id
-GROUP BY p.pub_id, p.name
-HAVING COUNT(*) >= 2;
-```
-
-**Q10. Members who borrowed "crime story" books at least twice.**
-
-```sql
-SELECT m.card_no, m.name, COUNT(*) AS crime_borrowed
-FROM member m
-JOIN book_invoice i ON i.card_no = m.card_no
-JOIN book b         ON b.book_id = i.book_id
-WHERE b.type = 'crime story'
-GROUP BY m.card_no, m.name
-HAVING COUNT(*) >= 2;
-```
-
-The original uses a `LEFT JOIN` and then filters `WHERE b.type = ...`. A condition on the right-hand table turns the LEFT JOIN into an INNER JOIN anyway, so write the INNER JOIN to make the intent clear. Also, `HAVING alias >= 2` only works in MySQL; `HAVING COUNT(*) >= 2` works everywhere.
-
-**Q11. Books currently on loan and not returned, their loan date and days overdue.**
-
-```sql
-SELECT b.title, i.date_out, i.due_date,
-       GREATEST(DATEDIFF(CURRENT_DATE, i.due_date), 0) AS days_overdue
-FROM book_invoice i
-JOIN book b ON b.book_id = i.book_id
-WHERE i.return_date IS NULL;
-```
-
-Correction: the original only filters `due_date < NOW()` and never checks that the book is **unreturned**, so books returned long ago still show up as "overdue". `GREATEST(..., 0)` makes books that aren't due yet show 0 instead of a negative number.
-
-**Q12. Unreturned books more than 7 days overdue, with their publisher.**
-
-```sql
-SELECT b.title, p.name AS publisher, DATEDIFF(CURRENT_DATE, i.due_date) AS days_overdue
-FROM book_invoice i
-JOIN book b      ON b.book_id = i.book_id
-JOIN publisher p ON p.pub_id = b.pub_id
-WHERE i.return_date IS NULL
-  AND i.due_date < CURRENT_DATE - INTERVAL 7 DAY;
-```
-
-:::pitfall[Wrapping a column in a function makes the predicate non-sargable]{level=mid}
-Writing the condition as `due_date < (a constant)` instead of `DATEDIFF(NOW(), due_date) > 7` lets MySQL use an index on `due_date` (wrapping the column in a function makes it *non-sargable*).
-:::
-
-**Q13. How many invoices each employee created today** (including employees with none).
-
-```sql
-SELECT e.emp_id, e.name, COUNT(i.invoice_no) AS invoices_today
-FROM employee e
-LEFT JOIN book_invoice i
-       ON i.emp_id = e.emp_id
-      AND i.date_out >= CURRENT_DATE
-      AND i.date_out <  CURRENT_DATE + INTERVAL 1 DAY
-GROUP BY e.emp_id, e.name;
-```
-
-:::pitfall[A WHERE condition on the right-hand table turns a LEFT JOIN into an INNER JOIN]{level=mid}
-The classic LEFT JOIN trap: putting a condition on the right-hand table (say, the invoice date) in `WHERE` removes the left-hand rows with no match (their right-hand columns are NULL), so the result can never contain a 0. Conditions on the right-hand table belong in `ON`. Using the range `[today, tomorrow)` instead of `DATE(date_out) = CURDATE()` keeps the index usable (and is correct even if `date_out` is a DATETIME).
-:::
-
-**Q14. Books from Hanoi publishers that have been borrowed, with their loan count.**
-
-```sql
-SELECT b.book_id, b.title, COUNT(*) AS times_borrowed
-FROM book b
-JOIN publisher p    ON p.pub_id = b.pub_id
-JOIN book_invoice i ON i.book_id = b.book_id
-WHERE p.city = 'Hanoi'
-GROUP BY b.book_id, b.title;
-```
-
-**Q15. Books from Hanoi publishers priced below the average.**
-
-```sql
-SELECT b.title, b.price
-FROM book b
-JOIN publisher p ON p.pub_id = b.pub_id
-WHERE p.city = 'Hanoi'
-  AND b.price < (SELECT AVG(price) FROM book);
-```
-
-The task is ambiguous: the average of *all* books, or of *Hanoi* books? I took it literally (all books). If it means Hanoi books, the subquery must also filter on `city = 'Hanoi'`. At work, ask about ambiguities like this instead of guessing.
-
-### Exercise 4: SQL on an online learning platform (9 questions)
-
-The task uses an e-learning database (the slide shows the schema as an image, so I built an equivalent one): users have a student/teacher role and an account status; teachers teach courses; courses have chapters, chapters have lessons; students enrol in courses, complete lessons and rate courses.
-
-```sql
-app_user(id PK, username UK, full_name, role ENUM('STUDENT','TEACHER'), status ENUM('ACTIVE','INACTIVE'))
-course(id PK, title, teacher_id FK -> app_user, status)
-chapter(id PK, course_id FK, title, position)
-lesson(id PK, chapter_id FK, title, position)
-enrollment(student_id FK, course_id FK, enrolled_at, PRIMARY KEY (student_id, course_id))
-lesson_completion(student_id FK, lesson_id FK, completed_at, PRIMARY KEY (student_id, lesson_id))
-course_rating(student_id FK, course_id FK, stars TINYINT, created_at, PRIMARY KEY (student_id, course_id))
-```
-
-**Q1. Top 5 highest-rated courses.**
-
-```sql
-SELECT c.id, c.title, ROUND(AVG(r.stars), 2) AS avg_stars, COUNT(*) AS ratings
-FROM course c
-JOIN course_rating r ON r.course_id = c.id
-GROUP BY c.id, c.title
-HAVING COUNT(*) >= 10                -- stop a course with a single 5-star rating from topping the list
-ORDER BY avg_stars DESC, ratings DESC
-LIMIT 5;
-```
-
-:::tradeoff[Ranking by average rating: a minimum count or a weighted average]{level=mid}
-Ranking courses by average rating puts a course with a single 5-star rating on top. A minimum number of ratings (`HAVING COUNT(*) >= 10`) is a product decision; real platforms often use a weighted (Bayesian) average to balance score against volume.
-:::
-
-**Q2. Top 5 students enrolled in the most courses.**
-
-```sql
-SELECT u.id, u.full_name, COUNT(*) AS courses
-FROM app_user u
-JOIN enrollment e ON e.student_id = u.id
-WHERE u.role = 'STUDENT'
-GROUP BY u.id, u.full_name
-ORDER BY courses DESC
-LIMIT 5;
-```
-
-`LIMIT 5` cuts arbitrarily if the 5th and 6th students are tied. To keep ties, use `DENSE_RANK() OVER (ORDER BY COUNT(*) DESC)` and filter `rank <= 5`.
-
-**Q3. Top 5 courses with the most chapters and lessons.**
-
-```sql
-SELECT c.id, c.title,
-       COUNT(DISTINCT ch.id) AS chapters,
-       COUNT(l.id)           AS lessons
-FROM course c
-LEFT JOIN chapter ch ON ch.course_id = c.id
-LEFT JOIN lesson  l  ON l.chapter_id = ch.id
-GROUP BY c.id, c.title
-ORDER BY lessons DESC, chapters DESC
-LIMIT 5;
-```
-
-:::pitfall[Fan-out from joining down to a child table inflates COUNT]{level=mid}
-The *fan-out* trap: when joining `course → chapter → lesson`, each chapter repeats once per lesson, so chapters must be counted with `COUNT(DISTINCT ch.id)`.
-:::
-
-**Q4. A student's 5 most recently completed lessons.**
-
-```sql
-SELECT l.id, l.title, c.title AS course, lc.completed_at
-FROM lesson_completion lc
-JOIN lesson  l  ON l.id = lc.lesson_id
-JOIN chapter ch ON ch.id = l.chapter_id
-JOIN course  c  ON c.id = ch.course_id
-WHERE lc.student_id = :studentId
-ORDER BY lc.completed_at DESC
-LIMIT 5;
--- Suggested index: (student_id, completed_at), so the whole history isn't sorted
-```
-
-**Q5. For a specific course, how many lessons each student has completed in each chapter** (student name, course title, chapter title, completed count).
-
-```sql
-SELECT u.full_name, c.title AS course, ch.title AS chapter,
-       COUNT(lc.lesson_id) AS completed_lessons
-FROM enrollment e
-JOIN app_user u ON u.id = e.student_id
-JOIN course   c ON c.id = e.course_id
-JOIN chapter ch ON ch.course_id = c.id
-LEFT JOIN lesson l ON l.chapter_id = ch.id
-LEFT JOIN lesson_completion lc ON lc.lesson_id = l.id AND lc.student_id = e.student_id
-WHERE c.id = :courseId
-GROUP BY u.id, u.full_name, c.title, ch.id, ch.title, ch.position
-ORDER BY u.full_name, ch.position;
-```
-
-Starting from `enrollment` and LEFT JOINing down to completions means students who haven't started a chapter still show 0.
-
-**Q6. Courses that have students with locked accounts, and who those students are.**
-
-```sql
-SELECT c.id AS course_id, c.title,
-       COUNT(*) AS inactive_students,
-       GROUP_CONCAT(u.username ORDER BY u.username) AS usernames
-FROM enrollment e
-JOIN app_user u ON u.id = e.student_id AND u.status = 'INACTIVE'
-JOIN course   c ON c.id = e.course_id
-GROUP BY c.id, c.title;
-```
-
-The original wording is a little ambiguous (and close to Q8); I read it as "group by course and list the locked students".
-
-**Q7. Top 5 teachers currently teaching the most courses.**
-
-```sql
-SELECT u.id, u.full_name, COUNT(*) AS active_courses
-FROM app_user u
-JOIN course c ON c.teacher_id = u.id AND c.status = 'ACTIVE'
-WHERE u.role = 'TEACHER'
-GROUP BY u.id, u.full_name
-ORDER BY active_courses DESC
-LIMIT 5;
-```
-
-**Q8. Students with locked accounts who are enrolled in courses: username and course title.**
-
-```sql
-SELECT u.username, c.title AS course
-FROM app_user u
-JOIN enrollment e ON e.student_id = u.id
-JOIN course     c ON c.id = e.course_id
-WHERE u.status = 'INACTIVE'
-ORDER BY u.username, c.title;
-```
-
-**Q9. Percentage of lessons completed by each student in each course.**
-
-```sql
-WITH course_size AS (
-  SELECT ch.course_id, COUNT(l.id) AS total_lessons
-  FROM chapter ch JOIN lesson l ON l.chapter_id = ch.id
-  GROUP BY ch.course_id
-),
-done AS (
-  SELECT lc.student_id, ch.course_id, COUNT(*) AS completed
-  FROM lesson_completion lc
-  JOIN lesson  l  ON l.id = lc.lesson_id
-  JOIN chapter ch ON ch.id = l.chapter_id
-  GROUP BY lc.student_id, ch.course_id
-)
-SELECT u.full_name, c.title,
-       COALESCE(d.completed, 0) AS completed,
-       cs.total_lessons,
-       ROUND(100.0 * COALESCE(d.completed, 0) / NULLIF(cs.total_lessons, 0), 2) AS percent_done
-FROM enrollment e
-JOIN app_user u     ON u.id = e.student_id
-JOIN course   c     ON c.id = e.course_id
-LEFT JOIN course_size cs ON cs.course_id = e.course_id
-LEFT JOIN done d    ON d.student_id = e.student_id AND d.course_id = e.course_id
-ORDER BY c.title, percent_done DESC;
-```
-
-Computing totals and completions in two separate CTEs and joining them afterwards avoids the fan-out that would multiply the counts. `NULLIF(..., 0)` prevents division by zero for courses without lessons, and `100.0` forces decimal rather than integer division. In a real system, progress is usually stored (an `enrollment_progress` table updated whenever a lesson is completed) instead of being recomputed with a heavy query every time someone opens the page.
-
 ## Interview questions
 
 ### Junior
@@ -850,11 +292,6 @@ Computing totals and completions in two separate CTEs and joining them afterward
 :::interview[When you override equals(), what else must you do, and why?]{level=junior}
 
 Override `hashCode()` so that objects that are `equals` have the same hash code. `HashMap`/`HashSet` find the bucket by hashCode first and only then compare with equals; if two equal objects have different hashes, the map treats them as different keys. Records and Lombok's `@EqualsAndHashCode` generate both for you.
-:::
-
-:::interview[WHERE vs HAVING?]{level=junior}
-
-WHERE filters individual rows before GROUP BY and can't use aggregate functions. HAVING filters groups after aggregation, so it can use `COUNT(*) >= 2`. If a filter can go in WHERE, put it there: fewer rows to group.
 :::
 
 :::interview[When do you use @PathVariable vs @RequestParam?]{level=junior}
@@ -868,11 +305,6 @@ Always pass-by-value. For objects the value being copied is the reference, so a 
 :::
 
 ### Mid
-
-:::interview[Why does putting a right-table condition in WHERE break a LEFT JOIN?]{level=mid}
-
-A LEFT JOIN keeps unmatched left rows by filling the right side with NULLs. WHERE runs after the join, and a condition such as `i.date_out = today` evaluates to unknown for NULL, so the row is dropped and the LEFT JOIN becomes an INNER JOIN. To keep unmatched rows (so they count as 0), put the condition in the ON clause.
-:::
 
 :::interview[Why prefer constructor injection?]{level=mid}
 
@@ -894,34 +326,67 @@ Almost always ArrayList: O(1) access, contiguous memory that's friendly to the C
 It protects the confidentiality and integrity of data in transit, and authenticates the server through its certificate. It doesn't protect data once it reaches the server (storage, logs), bugs in the application itself (SQL injection, broken authorisation), or metadata such as IP addresses and the domain name (SNI is still visible unless ECH is used).
 :::
 
-### Senior
-
-:::interview[A recursive function passes its tests but crashes in production with StackOverflowError. What do you do?]{level=senior}
-
-Usually the recursion depth grows with the real data size (a long list, a tree degenerated into a line, cyclic data with no stop condition). Java doesn't optimise tail calls, so the proper fix is to switch to a loop with an explicit stack or queue (`ArrayDeque`), or to change the algorithm so the depth is O(log n). Raising `-Xss` is only a band-aid. Also: test with production-sized data and detect cycles with a visited set.
-:::
-
-:::interview[When would you deliberately denormalise data?]{level=senior}
-
-When an important read has to join many tables or re-aggregate constantly (course progress, comment counts, order totals), or when data must be frozen at a point in time (prices in an order, the shipping address). The conditions: you know the source of truth, you have a sync mechanism (same transaction, events, a reconciliation job), and the extra write cost or lag is acceptable.
-:::
-
-:::interview[A report query using DATE(created_at) = CURDATE() keeps getting slower. Why, and how do you fix it?]{level=senior}
-
-Wrapping the column in a function makes the predicate non-sargable: MySQL can't use the B-tree index on `created_at` and has to scan everything, which gets slower as the table grows. Rewrite it as a range, `created_at >= CURDATE() AND created_at < CURDATE() + INTERVAL 1 DAY`, and confirm with `EXPLAIN`. A functional index (MySQL 8.0.13+) or an indexed generated column also works, but rewriting the condition is the simplest fix.
-:::
-
 ## Useful phrases for interviews
 
-- "Every recursive solution needs a base case and a step that makes the problem smaller."
-- "Since the JVM doesn't do tail-call optimisation, I'd turn deep recursion into a loop with an explicit stack."
 - "Java is strictly pass-by-value; for objects, what gets copied is the reference."
 - "By default, equals is just reference equality, unless the class overrides it."
-- "Filters on the right-hand table go in the ON clause, otherwise the LEFT JOIN silently becomes an INNER JOIN."
-- "I'd rewrite that predicate as a date range so it stays sargable and can use the index."
-- "Joining down to the child table fans out the rows, so I count distinct ids or aggregate in a CTE first."
-- "The requirement is ambiguous here, so I'd confirm which average they mean before writing the query."
 - "I go with constructor injection so dependencies are explicit and can be final."
+- "Encapsulation isn't about getters and setters; it's about the object protecting its own invariants."
+- "Overloading is resolved at compile time from the declared types; overriding is resolved at runtime from the actual object."
+- "I default to an interface for the contract and reach for an abstract class only when subclasses genuinely share state."
+- "ArrayList beats LinkedList almost every time because of cache locality; for a double-ended queue I use ArrayDeque."
+- "HTTPS protects data in transit and authenticates the server, but it does nothing for SQL injection or broken authorization."
+
+## Appendix: describing a project on your CV and in interviews
+
+"Tell me about a project you worked on" comes up in almost every interview, and for a junior the pet project *is* that project. The course sketched a six-point template on the whiteboard; here it is in my own words, filled in with this series' own [hotel booking pet project](/en/posts/pet-project-thuc-hanh).
+
+### The six-point template
+
+| # | Point | Example (hotel pet project) | Why the interviewer needs it |
+| --- | --- | --- | --- |
+| 1 | Project name | Hotel Booking System | Easy to refer back to and dig into |
+| 2 | Role | Backend Developer | Shows what you owned; follow-ups will target it |
+| 3 | Team size | 4 people (2 backend, 1 frontend, 1 tester), or "solo" | Shows scope: did you do everything, or coordinate, review and split work |
+| 4 | Main function and users | Hotel staff manage rooms; travellers search and book rooms | Shows the business problem, not just the tech stack |
+| 5 | Problem you hit and how you solved it | Two guests booking the same room at once caused overbooking; solved with a MySQL transaction plus a conditional update, see [preventing overbooking](/en/posts/pet-project-api-va-trien-khai) | This is where real skill shows; the interviewer will dig here |
+| 6 | Result, as a **measurable number** | Booking API p95 < 200 ms at 100 concurrent users (measured with k6), zero double bookings in a 1,000-parallel-request test | A number turns "done" into "done well", and gives the interviewer something to probe |
+
+*The numbers in this table and the sample below are illustrative, not real measurements. On your CV, only put numbers you measured yourself and can explain.*
+
+The CV version (3–4 lines is enough):
+
+> **Hotel Booking System** · Backend Developer · team of 4 · Java 21, Spring Boot, MySQL
+> A system for hotel staff to manage rooms and for guests to search and book them. Prevented double booking under concurrent requests with a transaction and a conditional update; wrote integration tests with Testcontainers. Booking API p95 < 200 ms at 100 concurrent users; zero overbookings in a 1,000-parallel-request load test.
+
+The spoken version (about 60 seconds) follows the same six points, one or two sentences each, and pauses after points 5 and 6 so the interviewer can choose where to dig.
+
+### Prepare for the follow-up questions
+
+Every number and every keyword on your CV is an invitation to ask more. Have answers ready for at least these:
+
+- "Which isolation level did you use, and why? What happens if you leave the default?" (review [transactions, isolation levels and locking](/en/posts/transaction-isolation-locking)).
+- "How did you measure 200 ms: average or p95/p99? How many users, how much data, which tool, what hardware?"
+- "If traffic grew 10x, what would break first?" (the connection pool, row locks on the room, a search query missing an index).
+- "Which parts did you build yourself, and which were someone else's?" and "What would you do differently?"
+
+:::pitfall[A number on your CV that you can't explain backfires]{level=junior}
+"Fast API" or "optimized performance" says nothing; but writing "< 200 ms" and then not knowing whether it's the average or p95, how many requests it was measured with, or on how much data, is worse: the interviewer starts doubting everything else. Only put numbers you **measured yourself** and can describe the conditions for. The same goes for keywords: if you list "Kafka" or "Redis", be ready to say why you needed it and what happens when it fails. One more common mistake: saying "we did" throughout; make clear which part *you* did.
+:::
+
+:::tradeoff[Listing technologies vs describing problems you solved]{level=junior}
+- **Listing technologies** ("Spring Boot, JPA, MySQL, Docker, Redis"): easy to write and gets you past HR keyword filters, but doesn't set you apart from someone who followed a tutorial.
+- **Describing the problem and the fix** ("prevented overbooking with a conditional update inside a transaction"): harder to write, but shows you understand *why*, and steers the interview toward your strongest ground.
+- A sensible mix: one short tech-stack line for the filters, and the rest spent on problems, solutions and measured results.
+:::
+
+:::interview[Tell me about a project you worked on.]{level=junior}
+Follow the template: project name; role (Backend Developer); team size and which part you owned; what the system does and for whom; the hardest problem and how you solved it; the result with a number. For example: "Hotel Booking System. I was the backend developer in a team of four. Guests book rooms and staff manage them. The hardest part was two people booking the same room at the same moment; I used a transaction with a conditional update so only one booking succeeds. The booking API's p95 is under 200 ms at 100 concurrent users." Keep it to about a minute, then let the interviewer pick where to dig.
+:::
+
+:::interview[Your CV says "API p95 < 200 ms". How did you measure that?]{level=mid}
+Give the full measurement setup: the tool (k6, JMeter, Gatling), the scenario (how many concurrent users, for how long, read/write mix), the data (how many rows in the tables), the environment (local machine or staging, and its specs), and that the metric is a percentile (p95/p99) rather than an average, because averages hide slow requests. Add the bottleneck you found and what you changed (say, an index or a bigger connection pool). If you only measured on your laptop, say so; being honest about the limits of a measurement earns more credit than a pretty number.
+:::
 
 ---
 

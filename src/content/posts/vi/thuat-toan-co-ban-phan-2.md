@@ -1,5 +1,5 @@
 ---
-title: "Thuật toán cơ bản (phần 2): Merge sort, Quick sort và cách Java thực sự sắp xếp"
+title: "Thuật toán cơ bản: Merge sort, Quick sort và cách Java thực sự sắp xếp"
 description: "Hai thuật toán chia để trị O(n log n), cách chống worst case của quick sort, và vì sao Arrays.sort dùng dual-pivot quicksort cho primitive nhưng TimSort cho object."
 date: 2026-11-17
 area: dsa
@@ -9,7 +9,9 @@ series: backend-fundamentals
 tags: [merge-sort, quicksort, timsort, dual-pivot-quicksort, comparator, external-sort]
 ---
 
-Ở [phần 1](/posts/thuat-toan-co-ban) mình đã đi qua ba thuật toán sắp xếp O(n²). Với một triệu phần tử, O(n²) là khoảng 10¹² phép tính, chạy cả tiếng đồng hồ. Phần này giới thiệu hai thuật toán **chia để trị** (divide and conquer) đưa chi phí về **O(n log n)**: **merge sort** và **quick sort**. Sau đó là phần quan trọng với người làm Java: `Arrays.sort` và `Collections.sort` thực sự dùng thuật toán gì, và những cái bẫy khi viết `Comparator`.
+> Cụm bài **Thuật toán cơ bản**: [1. Big-O và sắp xếp O(n²)](/posts/thuat-toan-co-ban) · [2. Đệ quy và tìm kiếm nhị phân](/posts/de-quy-va-tim-kiem-nhi-phan) · **3. Merge sort, quick sort**
+
+Ở [phần 1](/posts/thuat-toan-co-ban) mình đã đi qua ba thuật toán sắp xếp O(n²), còn [phần 2](/posts/de-quy-va-tim-kiem-nhi-phan) là đệ quy, nền tảng của cả hai thuật toán trong bài này. Với một triệu phần tử, O(n²) là khoảng 10¹² phép tính, chạy cả tiếng đồng hồ. Phần này giới thiệu hai thuật toán **chia để trị** (divide and conquer) đưa chi phí về **O(n log n)**: **merge sort** và **quick sort**. Sau đó là phần quan trọng với người làm Java: `Arrays.sort` và `Collections.sort` thực sự dùng thuật toán gì, và những cái bẫy khi viết `Comparator`.
 
 Ý tưởng chung của chia để trị:
 
@@ -339,6 +341,13 @@ Comparator<Integer> good = Integer::compare;        // hoặc Comparator.natural
 :::tradeoff[Sort ở database hay ở ứng dụng]{level=mid}
 Quy tắc thực tế cho backend: **sort ở nơi dữ liệu nằm**. `ORDER BY created_at DESC LIMIT 20` với index trên `created_at` thì database chỉ đọc 20 dòng theo thứ tự của index, không sort gì cả. Kéo 1 triệu dòng lên ứng dụng để `list.sort(...)` vừa tốn mạng, vừa tốn heap, vừa tạo áp lực GC. Chỉ sort ở ứng dụng khi dữ liệu đã nằm sẵn trong bộ nhớ hoặc thứ tự phụ thuộc logic không biểu diễn được trong SQL. Cần "top K" trong luồng dữ liệu lớn thì dùng `PriorityQueue` kích thước K, O(n log K), thay vì sort toàn bộ.
 :::
+
+## Xem minh hoạ trực quan
+
+Visualiser của HackerEarth cho phép nhập mảng và xem từng bước chia, gộp, phân hoạch:
+
+- Merge sort: <https://www.hackerearth.com/practice/algorithms/sorting/merge-sort/visualize/>
+- Quick sort: <https://www.hackerearth.com/practice/algorithms/sorting/quick-sort/visualize/>
 
 ## Bài tập
 

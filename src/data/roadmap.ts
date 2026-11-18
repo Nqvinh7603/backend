@@ -17,14 +17,15 @@ export const stages: RoadmapStage[] = [
     goal: { vi: "Viết được chương trình Java đúng và đọc được code người khác", en: "Write correct Java and read other people's code" },
     level: "junior",
     nodes: [
-      node("jvm", "JDK, JRE, JVM", "JDK, JRE, JVM", ["java-co-ban"]),
-      node("types-control", "Kiểu dữ liệu, toán tử, điều kiện", "Types, operators, conditions", ["java-co-ban"]),
-      node("loops-methods-io", "Vòng lặp, hàm, mảng, file", "Loops, methods, arrays, files", ["java-co-ban-phan-2"]),
-      node("oop-pillars", "OOP: 4 tính chất", "OOP: the four pillars", ["lap-trinh-huong-doi-tuong"]),
-      node("class-design", "Thiết kế class, UML", "Class design, UML", ["lap-trinh-huong-doi-tuong-phan-2"]),
-      node("enum-nested", "Enum, nested class", "Enums, nested classes", ["enum-va-nested-class"]),
+      node("jvm", "JDK, JRE, JVM", "JDK, JRE, JVM", ["java-co-ban", "hello-world-va-ba-loai-loi-java"]),
+      node("types-control", "Kiểu dữ liệu, toán tử, điều kiện", "Types, operators, conditions", ["bien-va-kieu-du-lieu-java", "toan-tu-va-re-nhanh-java"]),
+      node("loops-methods-io", "Vòng lặp, hàm, mảng, chuỗi", "Loops, methods, arrays, strings", ["java-co-ban-phan-2", "mang-va-chuoi-java"]),
+      node("java-io", "Nhập xuất, file, serialization", "I/O, files, serialization", ["doc-ghi-file-java", "byte-stream-va-serialization"]),
+      node("oop-pillars", "OOP: 4 tính chất", "OOP: the four pillars", ["lap-trinh-huong-doi-tuong", "bat-bien-equals-hashcode-va-final", "ke-thua-dong-goi-va-da-hinh", "abstract-class-va-interface"]),
+      node("class-design", "Thiết kế class, UML", "Class design, UML", ["lap-trinh-huong-doi-tuong-phan-2", "wrapper-bigdecimal-va-string"]),
+      node("enum-nested", "Enum, nested class", "Enums, nested classes", ["enum-va-nested-class", "enum-trong-database-va-api", "nested-class-va-lambda"]),
       node("exceptions", "Exception", "Exceptions", ["exception-trong-java"]),
-      node("git", "Git", "Git", ["git"]),
+      node("git", "Git", "Git", ["git", "git-remote-tag-va-backup", "git-branching-merge-rebase"]),
     ],
   },
   {
@@ -34,8 +35,8 @@ export const stages: RoadmapStage[] = [
     level: "junior",
     nodes: [
       node("big-o", "Big-O", "Big-O", ["thuat-toan-co-ban"]),
-      node("linear-structures", "Array, List, Stack, Queue, Map", "Arrays, lists, stacks, queues, maps", ["cau-truc-du-lieu"]),
-      node("sorting-searching", "Sắp xếp, tìm kiếm, đệ quy", "Sorting, searching, recursion", ["thuat-toan-co-ban", "thuat-toan-co-ban-phan-2"]),
+      node("linear-structures", "Array, List, Stack, Queue, Map", "Arrays, lists, stacks, queues, maps", ["cau-truc-du-lieu", "java-collections-list-set-map", "treemap-comparator-va-iterator", "java-collections-ben-trong-jdk"]),
+      node("sorting-searching", "Sắp xếp, tìm kiếm, đệ quy", "Sorting, searching, recursion", ["thuat-toan-co-ban", "de-quy-va-tim-kiem-nhi-phan", "thuat-toan-co-ban-phan-2", "bai-tap-de-quy-va-sap-xep"]),
       node("trees-heaps", "Cây, heap", "Trees, heaps"),
       node("graphs-dp", "Đồ thị, quy hoạch động", "Graphs, dynamic programming"),
     ],
@@ -46,12 +47,14 @@ export const stages: RoadmapStage[] = [
     goal: { vi: "Viết Java hiện đại, hiểu chuyện gì xảy ra trong JVM", en: "Write modern Java and understand what the JVM does" },
     level: "mid",
     nodes: [
-      node("generics", "Generics", "Generics", ["generics-trong-java"]),
+      node("generics", "Generics", "Generics", ["generics-trong-java", "generics-wildcard-va-pecs", "generics-type-erasure"]),
       node("lambda-stream", "Lambda, Stream API", "Lambdas, Stream API"),
       node("modern-java", "Java 17–21: record, sealed, pattern matching", "Java 17–21: records, sealed types, pattern matching"),
-      node("threads", "Thread, ExecutorService", "Threads, ExecutorService", ["thread-va-concurrency-co-ban"]),
-      node("jmm-locks", "Lock, volatile, Java Memory Model", "Locks, volatile, the Java Memory Model"),
+      node("threads", "Thread, ExecutorService", "Threads, ExecutorService", ["thread-va-concurrency-co-ban", "executorservice-va-virtual-thread"]),
+      node("jmm-locks", "Race condition, volatile, deadlock", "Race conditions, volatile, deadlock", ["race-condition-volatile-deadlock"]),
       node("async", "CompletableFuture, virtual thread", "CompletableFuture, virtual threads"),
+      node("design-patterns", "Design pattern qua refactor", "Design patterns through refactoring", ["design-pattern-qua-refactor", "template-method-va-composition", "observer-pattern-va-spring-event", "adapter-va-factory-pattern"]),
+      node("datetime", "Ngày giờ, timezone", "Dates, times, time zones", ["datetime-timezone-cho-backend", "luu-ngay-gio-trong-database-va-json"]),
       node("jvm-gc", "Bộ nhớ JVM, GC", "JVM memory, GC"),
     ],
   },
@@ -61,10 +64,11 @@ export const stages: RoadmapStage[] = [
     goal: { vi: "Thiết kế schema và viết truy vấn chạy nhanh, đúng khi đồng thời", en: "Design schemas and write queries that are fast and correct under concurrency" },
     level: "mid",
     nodes: [
-      node("sql", "SQL, JOIN, GROUP BY", "SQL, joins, GROUP BY", ["database"]),
-      node("schema-design", "Chuẩn hoá, thiết kế schema", "Normalization, schema design", ["database-phan-2"]),
-      node("index-transaction", "Index, transaction, isolation", "Indexes, transactions, isolation", ["database-phan-3"]),
-      node("orm", "ORM, JPA, Hibernate", "ORM, JPA, Hibernate", ["orm-va-jpa", "orm-va-jpa-phan-2"]),
+      node("sql", "SQL, JOIN, GROUP BY", "SQL, joins, GROUP BY", ["database", "database-erd-join-group-by", "bai-tap-sql-join-group-by", "bai-tap-sql-e-learning"]),
+      node("schema-design", "Chuẩn hoá, thiết kế schema", "Normalization, schema design", ["database-phan-2", "database-bai-tap-thu-vien", "thiet-ke-database-dat-ve-may-bay", "dat-ve-may-bay-booking-ledger-lich-su"]),
+      node("index-performance", "Index, EXPLAIN, phân trang", "Indexes, EXPLAIN, pagination", ["database-phan-3", "sql-chay-the-nao-va-execution-plan", "explain-analyze-postgres-thuc-hanh"]),
+      node("transaction-locking", "Transaction, isolation, locking", "Transactions, isolation, locking", ["transaction-isolation-locking", "dat-ve-may-bay-giu-ghe-dong-thoi"]),
+      node("orm", "ORM, JPA, Hibernate", "ORM, JPA, Hibernate", ["orm-va-jpa", "jpa-quan-he-va-persistence-context", "jpa-anh-xa-e-learning-va-json", "jpa-persistence-context-va-n-plus-1", "orm-va-jpa-phan-2"]),
       node("redis-nosql", "Redis, NoSQL", "Redis, NoSQL"),
     ],
   },
@@ -74,14 +78,14 @@ export const stages: RoadmapStage[] = [
     goal: { vi: "Làm ra API chạy được trên production", en: "Ship APIs that hold up in production" },
     level: "mid",
     nodes: [
-      node("http-rest", "HTTP, REST, thiết kế API", "HTTP, REST, API design", ["web-va-rest-api"]),
+      node("http-rest", "HTTP, REST, thiết kế API", "HTTP, REST, API design", ["web-va-rest-api", "thiet-ke-rest-api-spring-boot", "thiet-ke-rest-api-nang-cao", "rest-api-async-job-va-idempotency-key"]),
       node("ioc-di", "IoC, DI, Spring container", "IoC, DI, the Spring container", ["ioc-va-dependency-injection"]),
-      node("error-handling", "Spring Boot, xử lý lỗi toàn cục", "Spring Boot, global error handling", ["exception-trong-java"]),
+      node("error-handling", "Spring Boot, xử lý lỗi toàn cục", "Spring Boot, global error handling", ["xu-ly-loi-spring-boot"]),
       node("transactional", "@Transactional", "@Transactional", ["orm-va-jpa-phan-2"]),
-      node("scheduling", "Cron job, @Scheduled", "Cron jobs, @Scheduled", ["cron-job"]),
+      node("scheduling", "Cron job, @Scheduled", "Cron jobs, @Scheduled", ["cron-job", "xoa-du-lieu-cu-an-toan"]),
       node("security", "Spring Security, JWT, OAuth2", "Spring Security, JWT, OAuth2"),
       node("testing", "Test: unit, slice, integration", "Testing: unit, slice, integration"),
-      node("practice", "Dự án thực hành", "Practice project", ["pet-project-thuc-hanh", "pet-project-thuc-hanh-phan-2"]),
+      node("practice", "Dự án thực hành", "Practice project", ["pet-project-thuc-hanh", "pet-project-api-va-trien-khai", "pet-project-thuc-hanh-phan-2"]),
     ],
   },
   {
@@ -93,7 +97,9 @@ export const stages: RoadmapStage[] = [
       node("build-tools", "Maven, Gradle", "Maven, Gradle"),
       node("docker", "Docker", "Docker"),
       node("ci-cd", "CI/CD", "CI/CD"),
-      node("observability", "Log, metric, tracing", "Logging, metrics, tracing"),
+      node("reverse-proxy", "Reverse proxy, Nginx", "Reverse proxy, Nginx", ["reverse-proxy-nginx-routing"]),
+      node("twelve-factor", "Ứng dụng 12-factor", "Twelve-factor apps", ["twelve-factor-app"]),
+      node("observability", "Log, metric, tracing", "Logging, metrics, tracing", ["distributed-tracing-opentelemetry"]),
       node("owasp", "OWASP Top 10", "OWASP Top 10"),
     ],
   },
@@ -103,10 +109,12 @@ export const stages: RoadmapStage[] = [
     goal: { vi: "Thiết kế hệ thống chịu tải, chịu lỗi, và giải thích được trade-off", en: "Design for load and failure, and explain the trade-offs" },
     level: "senior",
     nodes: [
-      node("cache", "Cache", "Caching"),
-      node("queues", "Message queue, Kafka", "Message queues, Kafka"),
-      node("consistency", "CAP, consistency, idempotency", "CAP, consistency, idempotency"),
-      node("scaling-data", "Replication, sharding", "Replication, sharding"),
+      node("cache", "Cache: cache-aside, sự cố, distributed lock", "Caching: cache-aside, failures, distributed locks", ["cache-aside-va-invalidation", "su-co-cache-avalanche-breakdown-penetration", "redis-distributed-lock-review"]),
+      node("queues", "Message broker, Kafka", "Message brokers, Kafka", ["message-broker-va-cach-chon", "kafka-vi-sao-nhanh-va-ben", "cau-hinh-kafka-theo-muc-tieu", "kafka-request-reply-case-study", "on-thi-ccdak"]),
+      node("consistency", "CAP, consistency, idempotency", "CAP, consistency, idempotency", ["idempotency-trong-he-thong-phan-tan", "idempotency-kafka-va-ipn-thanh-toan"]),
+      node("scaling-data", "JOIN, partition, replication, sharding", "Joins, partitioning, replication, sharding", ["join-algorithm-va-partition"]),
+      node("payments", "Thanh toán, cổng thanh toán, ledger", "Payments, gateways, ledgers", ["tich-hop-cong-thanh-toan-vnpay", "thanh-toan-ipn-muon-va-doi-soat"]),
+      node("search", "Tìm kiếm full-text, Elasticsearch", "Full-text search, Elasticsearch", ["elasticsearch-indexing-co-ban"]),
       node("microservices", "Microservices, resilience pattern", "Microservices, resilience patterns"),
       node("api-protocols", "gRPC, GraphQL", "gRPC, GraphQL"),
     ],
@@ -117,12 +125,13 @@ export const stages: RoadmapStage[] = [
     goal: { vi: "Không chỉ code: dẫn dắt kỹ thuật và chịu trách nhiệm kết quả", en: "Beyond code: lead technically and own the outcome" },
     level: "senior",
     nodes: [
-      node("design-docs", "Viết design doc, RFC", "Writing design docs, RFCs"),
-      node("code-review", "Code review", "Code review"),
+      node("design-docs", "Viết design doc, RFC", "Writing design docs, RFCs", ["tai-lieu-kien-truc-c4-arc42-adr", "adr-va-quality-requirement"]),
+      node("code-review", "Code review", "Code review", ["code-review-hieu-qua", "code-review-bat-dong-va-review-mau"]),
       node("incidents", "Xử lý sự cố, postmortem", "Incidents, postmortems"),
       node("estimation", "Ước lượng, chia việc", "Estimating, breaking down work"),
       node("mentoring", "Mentoring", "Mentoring"),
-      node("interview-tradeoffs", "Nói về trade-off trong phỏng vấn", "Talking trade-offs in interviews"),
+      node("problem-solving", "Giải quyết vấn đề", "Problem solving", ["giai-quyet-van-de-va-trade-off"]),
+      node("interview-tradeoffs", "Phân tích và nói về trade-off", "Analysing and talking trade-offs", ["phan-tich-trade-off-nhu-senior"]),
     ],
   },
 ];
@@ -133,13 +142,12 @@ export function nodesForPost(slug: string) {
   return roadmapNodes.filter((roadmapNode) => roadmapNode.posts.includes(slug));
 }
 
-// Bài tiếp theo trên roadmap: bài đầu tiên của chủ đề kế sau chủ đề cuối cùng có bài này.
+// Bài tiếp theo trên roadmap: bài kế sau lần xuất hiện cuối của bài này, đi theo thứ tự chặng → chủ đề → bài.
+// Nhờ vậy các phần của một cụm bài nối nhau trước khi sang chủ đề khác.
 export function nextPostOnRoadmap(slug: string) {
-  const lastIndex = roadmapNodes.findLastIndex((roadmapNode) => roadmapNode.posts.includes(slug));
+  const order = stages.flatMap((stage) => stage.nodes.flatMap((roadmapNode) => roadmapNode.posts.map((post) => ({ post, stage }))));
+  const lastIndex = order.findLastIndex((entry) => entry.post === slug);
   if (lastIndex === -1) return undefined;
-  for (const roadmapNode of roadmapNodes.slice(lastIndex + 1)) {
-    const next = roadmapNode.posts.find((post) => post !== slug);
-    if (next) return { slug: next, stage: stages.find((stage) => stage.nodes.includes(roadmapNode))! };
-  }
-  return undefined;
+  const next = order.slice(lastIndex + 1).find((entry) => entry.post !== slug);
+  return next && { slug: next.post, stage: next.stage };
 }

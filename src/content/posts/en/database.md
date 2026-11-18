@@ -1,19 +1,19 @@
 ---
-title: "Databases (part 1): Tables, SQL, ERDs, JOINs and GROUP BY"
-description: "From why we need a database at all to designing an ERD, modelling 1-1, 1-n and n-n relationships, writing JOINs, GROUP BY and HAVING, and understanding the logical order a query runs in."
+title: "Databases: tables, data types, primary keys and basic SQL"
+description: "Why a database beats plain files, what a DBMS does, tables, data types, primary keys, the SQL command groups, NULL, and how to change a schema safely once a table is big."
 date: 2026-11-17
 area: database
 level: junior
 kind: concept
 series: backend-fundamentals
-tags: [primary-key, foreign-key, erd, join, group-by, null-handling]
+tags: [primary-key, data-types, null-handling, ddl, schema-migration, utf8mb4]
 ---
 
-Almost every backend boils down to one job: store data correctly, read it back quickly, and keep it intact when many requests touch it at once. That is exactly what a database is for. This is part 1 of my database notes:
+> **Databases** series: **1. Tables and basic SQL** · [2. ERD, joins, GROUP BY](/en/posts/database-erd-join-group-by) · [3. Normalization](/en/posts/database-phan-2) · [4. Library exercise](/en/posts/database-bai-tap-thu-vien) · [5. Indexes and query performance](/en/posts/database-phan-3) · [6. Transactions and locking](/en/posts/transaction-isolation-locking)
 
-- **Part 1 (this post):** what a database is, tables, data types, primary keys, SQL commands, ERDs, 1-1/1-n/n-n relationships, JOINs, GROUP BY/HAVING, and the logical execution order of SQL.
-- **[Part 2](/en/posts/database-phan-2):** normalization from 1NF to 5NF, when to denormalize, and a big "library management system" exercise with 30 queries.
-- **[Part 3](/en/posts/database-phan-3):** indexes (B+trees, composite, covering, EXPLAIN), transactions, isolation levels, locking/MVCC, N+1, pagination and soft delete.
+Almost every backend boils down to one job: store data correctly, read it back quickly, and keep it intact when many requests touch it at once. That is exactly what a database is for.
+
+This is the first post in the Databases series, and you don't need anything before it. It's about **a single table**: why a database beats plain files, what a DBMS is, tables, data types, primary keys, the SQL command groups, filtering/sorting/aggregating, and the NULL trap. It ends with something the course skips but a senior is expected to know: **how to change a schema when the table already has a hundred million rows and live traffic**. The next post ([ERD, joins, GROUP BY](/en/posts/database-erd-join-group-by)) connects several tables together.
 
 All examples use **MySQL 8** (InnoDB), since that's what the course uses. Where PostgreSQL behaves differently in a way that matters, I call it out.
 
@@ -29,7 +29,7 @@ Before databases, data lived in files: CSVs, text files, home-grown binary forma
 | **Weak security** | Permissions only work at file level: if you can read the file you can read everything. You can't say "show the name column but hide salary". |
 | **Difficult concurrent access** | Two processes write the same file and one overwrites the other's lines. |
 
-One more point the slides skip: a file system has **no transactions**. If your program dies halfway through writing two files, you're left with half new and half old data. A database gives you ACID guarantees (part 3) so that can't happen.
+One more point the slides skip: a file system has **no transactions**. If your program dies halfway through writing two files, you're left with half new and half old data. A database gives you ACID guarantees ([transactions post](/en/posts/transaction-isolation-locking)) so that can't happen.
 
 ## 2. Data, database, DBMS
 
@@ -83,6 +83,39 @@ Unlike Excel, the DBMS **enforces** column types and constraints (NOT NULL, UNIQ
 
 PostgreSQL differences worth knowing: it has `timestamptz`, `uuid`, `jsonb` and arrays, and `TEXT` is no slower than `VARCHAR`.
 
+**Which column type does a Java type end up as?** With JPA/Hibernate ([ORM and JPA](/en/posts/orm-va-jpa)), every Java field is mapped to a column type. This is Hibernate 6's default mapping, plus the MySQL type you get when Hibernate generates the table:
+
+| Java type | Standard SQL type | MySQL | Notes |
+| --- | --- | --- | --- |
+| `int` / `Integer` | `INTEGER` | `INT` | |
+| `long` / `Long` | `BIGINT` | `BIGINT` | The sensible type for ids |
+| `short` / `Short`, `byte` / `Byte` | `SMALLINT`, `TINYINT` | `SMALLINT`, `TINYINT` | |
+| `float` / `Float`, `double` / `Double` | `FLOAT`, `DOUBLE PRECISION` | `FLOAT`, `DOUBLE` | Never for money |
+| `BigDecimal` | `NUMERIC` / `DECIMAL` | `DECIMAL(38,2)` | Declare `@Column(precision = 12, scale = 2)` explicitly |
+| `String` | `VARCHAR` | `VARCHAR(255)` | Default length 255, change it with `@Column(length = ...)` |
+| `char` / `Character` | `CHAR(1)` | `CHAR(1)` | |
+| `boolean` / `Boolean` | `BOOLEAN` | `BIT(1)` | In hand-written migrations `BOOLEAN` (= `TINYINT(1)`) reads fine too; PostgreSQL has a real `boolean` |
+| `LocalDate`, `LocalTime` | `DATE`, `TIME` | `DATE`, `TIME` | |
+| `LocalDateTime` | `TIMESTAMP` | `DATETIME(6)` | No time zone |
+| `Instant`, `OffsetDateTime` | `TIMESTAMP WITH TIME ZONE` | `DATETIME(6)` or `TIMESTAMP(6)` | MySQL can't store the offset, so store UTC by convention; PostgreSQL uses `timestamptz` |
+| `UUID` | (not in the standard) | `BINARY(16)` | PostgreSQL has a native `uuid` type |
+| `enum` | | `TINYINT` (ORDINAL) or `VARCHAR`/`ENUM` (STRING) | Always use `@Enumerated(EnumType.STRING)`; see [Enums in the database and the API](/en/posts/enum-trong-database-va-api) |
+| `byte[]` | `VARBINARY` / `BLOB` | `VARBINARY(255)` | Put large files in object storage and keep only the path in the DB |
+
+:::pitfall[The slides' "Data Types" table lists Hibernate types, not MySQL column types]{level=junior}
+The data types slide shows a table of names like `integer`, `long`, `big_decimal`, `yes_no` and `true_false`, each with a Java type and an ANSI SQL type. That's **Hibernate's (version 5) mapping-type table**, not a list of MySQL column types: MySQL has no `yes_no` or `long` column. `yes_no` and `true_false` were Hibernate 5's way of storing a `boolean` as `CHAR(1)` `'Y'/'N'` or `'T'/'F'`. Hibernate 6 dropped those type names in favour of converters: `@Convert(converter = YesNoConverter.class)`, or `TrueFalseConverter` and `NumericBooleanConverter` (package `org.hibernate.type`). When you design a table, think in the DBMS's column types (the table above) and leave the Java mapping to the ORM.
+:::
+
+Two string traps in MySQL that almost every project hits once:
+
+:::pitfall[MySQL's `utf8` stores at most 3 bytes per character, so emoji fail]{level=mid}
+In MySQL, `utf8` is an alias for `utf8mb3`: at most 3 bytes per character, so it can't store emoji or some rare CJK characters (which need 4 bytes). In strict mode the insert fails with `Incorrect string value`; without strict mode the string gets truncated. Always use `utf8mb4` (the default since MySQL 8.0) for the database, tables, columns and the JDBC connection. Changing the charset of a big table later means copying the whole table.
+:::
+
+:::pitfall[The default collation `utf8mb4_0900_ai_ci` treats `e`, `E` and `ê` as equal]{level=mid}
+`ai_ci` means accent-insensitive, case-insensitive. So `WHERE name = 'le'` also matches `'Lê'`, and `UNIQUE(email)` rejects `An@x.com` once `an@x.com` exists. For email that's usually what you want; for discount codes, tokens or case-sensitive hashes it isn't. Give columns that need exact comparison the `utf8mb4_bin` (or `utf8mb4_0900_as_cs`) collation. PostgreSQL is the other way round: case-sensitive by default, so for case-insensitive matching use `citext` or a unique index on `lower(email)`.
+:::
+
 ### 3.3. Primary key
 
 The problem: a table has two identical rows `("Trang", 25)`. How do you update or delete exactly one of them?
@@ -104,7 +137,7 @@ Going beyond the slides:
 :::
 
 :::pitfall[Random UUID v4 primary keys fragment InnoDB's clustered index]{level=mid}
-**In InnoDB the primary key *is* the clustered index**: the whole row lives in the leaves of a B+tree ordered by the PK. So the PK should be short and increasing. A random UUID v4 as the PK makes inserts land anywhere in the tree, causing page splits and fragmentation. If you need UUIDs, use UUID v7 or ULID (time-ordered) stored as `BINARY(16)`. More in [part 3](/en/posts/database-phan-3).
+**In InnoDB the primary key *is* the clustered index**: the whole row lives in the leaves of a B+tree ordered by the PK. So the PK should be short and increasing. A random UUID v4 as the PK makes inserts land anywhere in the tree, causing page splits and fragmentation. If you need UUIDs, use UUID v7 or ULID (time-ordered) stored as `BINARY(16)`. More in the [indexes post](/en/posts/database-phan-3).
 :::
 
 - The slides use `id VARCHAR(50)` as the PK. It works, but a long string PK bloats every secondary index, because every InnoDB secondary index stores a copy of the PK.
@@ -117,11 +150,23 @@ Going beyond the slides:
 
 | Group | Commands | Purpose |
 | --- | --- | --- |
-| DDL (Data Definition) | `CREATE`, `ALTER`, `DROP`, `TRUNCATE` | Define structure |
+| DDL (Data Definition) | `CREATE`, `ALTER`, `DROP`, `TRUNCATE`, `RENAME` | Define structure |
 | DML (Data Manipulation) | `INSERT`, `UPDATE`, `DELETE` | Change data |
 | DQL (Data Query) | `SELECT` | Read data |
 | DCL (Data Control) | `GRANT`, `REVOKE` | Permissions |
 | TCL (Transaction Control) | `BEGIN`, `COMMIT`, `ROLLBACK`, `SAVEPOINT` | Manage transactions |
+
+Two notes on the grouping. First, **`RENAME`** is DDL too: it renames a table or column without touching the data.
+
+```sql
+RENAME TABLE student TO students;                      -- MySQL
+ALTER TABLE students RENAME TO learners;               -- works in MySQL and PostgreSQL
+ALTER TABLE learners RENAME COLUMN full_name TO name;  -- MySQL 8+, PostgreSQL
+```
+
+A rename in production is fast (metadata only) but instantly breaks every piece of code still using the old name, so it has to go through the expand/contract steps from section 5.2.
+
+Second, there are two conventions: many sources (the course slides included) put `SELECT` under **DML** because it "manipulates" data, while others give it its own group, **DQL**, as in the table above. You'll hear both in interviews; what matters is knowing that `SELECT` only reads and never changes data.
 
 :::til[MySQL DDL commits implicitly; PostgreSQL DDL is transactional]{level=mid}
 In MySQL, DDL (`CREATE`, `ALTER`, `DROP`...) causes an implicit commit of the open transaction, so you can't roll back an `ALTER TABLE`. PostgreSQL supports transactional DDL: an `ALTER TABLE` inside a transaction can be rolled back, which is very handy for migrations.
@@ -197,211 +242,58 @@ Things to understand rather than just memorize:
 **`LIMIT` without `ORDER BY`** gives an undefined order. It looks right today; tomorrow the plan changes and your pages shift. Always `ORDER BY` a unique key (e.g. append `id`) when paginating.
 :::
 
-## 5. Modelling: the ERD
 
-An **ERD** (Entity-Relationship Diagram) shows the entities in a system and how they relate. It's the design step *before* you write `CREATE TABLE`. It has three building blocks:
+## 5. Changing the schema once the table has data
 
-- **Entity:** a thing you need to store: Student, Course, Teacher...
-- **Attribute:** a property of an entity: id, name, date of birth...
-- **Relationship:** how entities connect: 1-1, 1-n, n-n.
+`ALTER TABLE` on a table with a few hundred rows takes milliseconds. The same statement on a 100-million-row `orders` table under live traffic can block every write for hours. The course only teaches the `ALTER` syntax; this section is what you need to know before running it in production.
 
-The slide scenario is an online course platform where learners sign up for courses. Candidate entities: **Teacher, Student, Course, Chapter, Lesson, Admin**. I draw the full model in the exercises below.
+### 5.1. Three ways MySQL runs an ALTER
 
-### 5.1. Three kinds of relationship
+| Algorithm | What it does | Example operations | Concurrent writes? |
+| --- | --- | --- | --- |
+| `INSTANT` | Changes metadata only, data untouched | Add a column (at the end from 8.0.12, anywhere from 8.0.29), change a `DEFAULT`, rename a column | Yes |
+| `INPLACE` | Rebuilds structures inside the table | Add a secondary index, drop a column on versions without INSTANT support | Usually |
+| `COPY` | Creates a new table, copies every row, then renames | Change a column type (`INT` → `BIGINT`), change the charset | **No** |
 
-| Relationship | Example | How to implement |
-| --- | --- | --- |
-| **1-1** | A student has exactly one student card | FK on one side **plus `UNIQUE`** |
-| **1-n** | A course has many chapters | FK on the **many** side (`chapter.course_id`) |
-| **n-n** | Students take many subjects; subjects have many students | A **junction table** with two FKs |
-
-```mermaid
-erDiagram
-  STUDENT ||--|| STUDENT_CARD : "has"
-  COURSE  ||--o{ CHAPTER      : "contains"
-  STUDENT ||--o{ STUDENT_SUBJECT : "enrolls"
-  SUBJECT ||--o{ STUDENT_SUBJECT : "is taken in"
-```
-
-### 5.2. Relational databases, primary keys and foreign keys
-
-- **Relational database:** data is organized into many tables; each table represents an entity; tables are linked by keys.
-- **Primary key (PK):** uniquely identifies each row in a table.
-- **Foreign key (FK):** a column in one table that points to the PK (or a UNIQUE column) of another table. It's the "common ground" that links two tables. The DBMS refuses an FK value that points to a non-existent row (**referential integrity**).
+A safety habit: state the algorithm you expect. If MySQL can't do it that way, the statement fails immediately instead of quietly copying the whole table and blocking writes.
 
 ```sql
-CREATE TABLE student (
-  id   BIGINT AUTO_INCREMENT PRIMARY KEY,
-  name VARCHAR(100) NOT NULL
-);
+-- Fail if INSTANT isn't possible, rather than silently falling back to COPY
+ALTER TABLE orders ADD COLUMN note VARCHAR(255) NULL, ALGORITHM=INSTANT;
 
--- 1-1: the UNIQUE on student_id is what turns 1-n into 1-1
-CREATE TABLE student_card (
-  id         BIGINT AUTO_INCREMENT PRIMARY KEY,
-  student_id BIGINT NOT NULL UNIQUE,
-  issued_on  DATE   NOT NULL,
-  CONSTRAINT fk_card_student FOREIGN KEY (student_id) REFERENCES student(id)
-);
+-- Add an index while still allowing INSERT/UPDATE during the build
+ALTER TABLE orders ADD INDEX idx_orders_created (created_at), ALGORITHM=INPLACE, LOCK=NONE;
 
--- 1-n: FK on the "many" side
-CREATE TABLE book (
-  id          BIGINT AUTO_INCREMENT PRIMARY KEY,
-  title       VARCHAR(200) NOT NULL,
-  borrower_id BIGINT NULL,
-  CONSTRAINT fk_book_student FOREIGN KEY (borrower_id) REFERENCES student(id)
-);
-
--- n-n: junction table with a composite PK to prevent duplicate enrolments
-CREATE TABLE subject (
-  id   BIGINT AUTO_INCREMENT PRIMARY KEY,
-  name VARCHAR(100) NOT NULL
-);
-CREATE TABLE student_subject (
-  student_id  BIGINT   NOT NULL,
-  subject_id  BIGINT   NOT NULL,
-  enrolled_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (student_id, subject_id),
-  KEY idx_ss_subject (subject_id),
-  CONSTRAINT fk_ss_student FOREIGN KEY (student_id) REFERENCES student(id),
-  CONSTRAINT fk_ss_subject FOREIGN KEY (subject_id) REFERENCES subject(id)
-);
+-- Changing the primary key type only works with COPY and blocks writes for the whole copy.
+-- Every FK column pointing at orders.id has to change too.
+ALTER TABLE orders MODIFY id BIGINT NOT NULL AUTO_INCREMENT;
 ```
 
-**Where the slides fall short, and what to fix when you do it yourself:**
+This is why the table in 3.2 says to use `BIGINT` for ids from day one: a signed `INT` runs out at about 2.1 billion, and by the time you're close, changing the type is a `COPY` on the biggest table you have.
 
-:::pitfall[A 1-1 relationship needs `UNIQUE` on the foreign key, or it is really 1-n]{level=junior}
-Implementing a 1-1 relationship (student ↔ student card) by just adding `student_id` as an FK on the card table **without `UNIQUE`** lets a student have many cards, so it's really 1-n. Technically the FK can go on either side, but put it on the *dependent* table (a card can't exist without a student) and always add `UNIQUE`.
+:::pitfall[An "online" ALTER TABLE can still freeze the whole table through a metadata lock]{level=senior}
+Every `ALTER TABLE`, even `ALGORITHM=INSTANT`, needs an **exclusive metadata lock (MDL)** for a brief moment. If a long-running transaction has read that table (it holds a shared MDL until it commits), the `ALTER` has to wait. Worse: while the `ALTER` waits, **every new SELECT/UPDATE** on the table queues up behind it, and the application looks like it's down. To prevent it: check for long transactions before migrating (`information_schema.innodb_trx`), and set `SET SESSION lock_wait_timeout = 5;` so the `ALTER` gives up early and retries instead of holding the queue for a minute.
 :::
 
-2. The slides' junction table uses an auto-increment `ID` as PK but **no `UNIQUE(student_id, subject_id)`**, so a student can enrol in the same subject twice. Use a composite PK as above, or keep the surrogate id and add a unique constraint.
-3. Some slide DDL has typos (`create table chaper`, a trailing comma before `)`, a Course table with a `SUBJECT_ID` column, a Chapter table with `BOOK_ID`). Run it as-is and you'll get syntax errors.
-4. Column order in a composite PK matters: `(student_id, subject_id)` is great for "subjects of student X". For the reverse lookup "students of subject Y" you need an extra index on `(subject_id)`, which is `idx_ss_subject` above. MySQL creates an index for an FK automatically if none exists; **PostgreSQL doesn't**, so you have to create it yourself.
+PostgreSQL has its own rules, but the spirit is the same: since PG 11, adding a column with a constant `DEFAULT` is metadata-only; build an index without blocking writes with `CREATE INDEX CONCURRENTLY`; changing `int` to `bigint` still rewrites the whole table.
 
-### 5.3. `ON DELETE` and `ON UPDATE`
+### 5.2. Expand/contract: changing the schema without stopping the system
 
-The slides don't mention it, but interviewers like to ask: what happens to child rows when a parent row is deleted?
+During a rolling deploy, **old and new code run side by side** for a few minutes. So a migration has to work with both versions. Renaming `fullname` to `display_name` with a single `RENAME COLUMN` breaks the old code instantly. The safe way splits it into steps, one deploy each:
 
-| Option | Behaviour |
-| --- | --- |
-| `RESTRICT` / `NO ACTION` (default) | Block deleting the parent while children exist |
-| `CASCADE` | Delete the children too |
-| `SET NULL` | Set the children's FK to NULL |
+1. **Expand:** add a nullable `display_name` column (INSTANT).
+2. **Dual-write:** the new code writes both `fullname` and `display_name`.
+3. **Backfill:** copy old data across in small batches, e.g. `UPDATE ... WHERE id BETWEEN ? AND ? AND display_name IS NULL` 5,000 rows at a time, pausing between batches so replicas can keep up.
+4. **Switch reads:** the code reads from `display_name`; add `NOT NULL` if needed.
+5. **Contract:** once no code uses `fullname`, drop the old column.
 
-:::tradeoff[`ON DELETE CASCADE` vs `RESTRICT` on a foreign key]{level=mid}
-When a parent row is deleted: `RESTRICT`/`NO ACTION` (default) blocks the delete while children exist, `CASCADE` deletes the children too, `SET NULL` sets the children's FK to NULL.
-
-`CASCADE` is handy but dangerous: one `DELETE` can silently remove thousands of rows across three other tables. For important business data (orders, payments) I usually keep `RESTRICT` and handle deletion deliberately in code, or use soft delete ([part 3](/en/posts/database-phan-3)).
+:::tradeoff[Changing a big table's schema: plain ALTER, an online tool, or expand/contract]{level=senior}
+- **Plain `ALTER`:** the simplest. Use it when the operation is `INSTANT`/`INPLACE` without blocking writes, or the table is small enough that the lock time is acceptable.
+- **Online tools (gh-ost, pt-online-schema-change):** create a "shadow" table with the new schema, copy data gradually, keep new changes in sync (gh-ost reads the binlog, pt-osc uses triggers), and finally swap names atomically. No long write lock, but double the disk space, hours of runtime and extra load on the DB. Use them for `COPY` operations such as changing a column type.
+- **Expand/contract in the application:** several deploys, dual-write code and a backfill job, but every step can be rolled back and running code never breaks. Mandatory for *backward-incompatible* changes like renaming or splitting a column.
 :::
 
-## 6. JOINs: reading from several tables
-
-When the information you need is spread across related tables, you use `JOIN`.
-
-```mermaid
-flowchart LR
-  subgraph INNER["INNER JOIN"]
-    i1["Only rows that match in both tables"]
-  end
-  subgraph LEFT["LEFT JOIN"]
-    l1["Every row of the left table + matching right rows (NULL if none)"]
-  end
-  subgraph RIGHT["RIGHT JOIN"]
-    r1["Every row of the right table + matching left rows (NULL if none)"]
-  end
-```
-
-```sql
--- INNER JOIN: students and the books they've borrowed (only those who borrowed)
-SELECT s.name, b.title
-FROM student s
-INNER JOIN book b ON b.borrower_id = s.id;
-
--- LEFT JOIN: every student; title is NULL for those who borrowed nothing
-SELECT s.name, b.title
-FROM student s
-LEFT JOIN book b ON b.borrower_id = s.id;
-
--- Every book; name is NULL for books nobody has borrowed.
--- You could write a RIGHT JOIN, but swapping the tables and using LEFT JOIN reads better.
-SELECT b.title, s.name
-FROM book b
-LEFT JOIN student s ON s.id = b.borrower_id;
-```
-
-Results with sample data (An borrowed 2 books, Binh and Chi borrowed none, SICP is on the shelf):
-
-| Query | Result |
-| --- | --- |
-| INNER | (An, Clean Code), (An, DDIA) |
-| LEFT from student | (An, Clean Code), (An, DDIA), (Binh, NULL), (Chi, NULL) |
-| LEFT from book | (Clean Code, An), (DDIA, An), (SICP, NULL) |
-
-The slides define RIGHT JOIN as "returns rows from the left table and matching rows from the right". That's wrong: a RIGHT JOIN keeps **every row of the right table**. The slide's example code is correct, though.
-
-Common stumbling points:
-
-:::pitfall[A right-table condition in `WHERE` turns a LEFT JOIN into an INNER JOIN]{level=mid}
-**With a LEFT JOIN, a condition in `ON` is not the same as one in `WHERE`.** `LEFT JOIN book b ON b.borrower_id = s.id AND b.year > 2020` keeps every student. `... WHERE b.year > 2020` drops students with no books (because `NULL > 2020` is UNKNOWN), silently turning the LEFT JOIN into an INNER JOIN.
-:::
-
-- **`FULL OUTER JOIN`:** PostgreSQL has it, MySQL doesn't. In MySQL, emulate it with `LEFT JOIN ... UNION ... RIGHT JOIN`.
-- **`CROSS JOIN`** (Cartesian product): N × M rows. Forget the join condition and that's what you get.
-- **Self join:** a table joined to itself, e.g. `employee e JOIN employee m ON e.manager_id = m.id`.
-
-:::pitfall[Joining two one-to-many relations at once multiplies aggregates (fan-out)]{level=mid}
-**Join fan-out:** joining one customer to 5 orders and 3 addresses gives 15 rows, and `SUM(order.total)` is now tripled. Fix it by aggregating in a subquery first and joining afterwards.
-:::
-
-How the DBMS actually executes a join: MySQL mostly uses **nested loop joins** (with an index on the join column, each iteration is one B+tree lookup) and since 8.0.18 also has a **hash join** for non-indexed joins. PostgreSQL also has **merge joins**. This is why FK columns almost always need an index.
-
-## 7. GROUP BY and HAVING
-
-**`GROUP BY`** collapses rows that share values in one or more columns into groups, then computes aggregates per group: `COUNT`, `SUM`, `AVG`, `MAX`, `MIN`.
-
-**`HAVING`** filters **groups** based on aggregate results. `WHERE` filters **rows** before grouping.
-
-```sql
--- Count books per publishing city
-SELECT publisher_city, COUNT(*) AS book_count
-FROM book
-GROUP BY publisher_city;
-
--- Subjects where every exam score is above 7, with the number of attempts
-SELECT subject_name, COUNT(*) AS attempts
-FROM exam_result
-GROUP BY subject_name
-HAVING MIN(score) > 7;
-
--- WHERE and HAVING together: only paid orders,
--- then only customers who spent more than 10M
-SELECT customer_id, SUM(total) AS spent
-FROM orders
-WHERE status = 'PAID'
-GROUP BY customer_id
-HAVING SUM(total) > 10000000;
-```
-
-A handy trick: `HAVING MIN(score) > 7` means "**every** row in the group satisfies it", while `HAVING MAX(score) > 7` means "**at least one** row does".
-
-**The golden rule of GROUP BY:** every column in `SELECT` must be in `GROUP BY`, or inside an aggregate, or **functionally dependent** on a grouped column (grouping by `teacher.id`, the PK, lets you select `teacher.name`). MySQL 8 enables `ONLY_FULL_GROUP_BY` by default to enforce this. MySQL 5.6 and earlier let you select any column and returned an arbitrary value from the group, a classic source of bugs. PostgreSQL also accepts the PK-dependency case.
-
-## 8. The logical execution order of SELECT
-
-We *write* `SELECT ... FROM ... WHERE ...`, but the DBMS *logically processes* it in a different order:
-
-```mermaid
-flowchart LR
-  A["1. FROM + JOIN"] --> B["2. WHERE"] --> C["3. GROUP BY"] --> D["4. HAVING"] --> E["5. SELECT<br/>(expressions, aliases, window functions)"] --> F["6. DISTINCT"] --> G["7. ORDER BY"] --> H["8. LIMIT / OFFSET"]
-```
-
-What this means in practice:
-
-- `WHERE` **can't** use an alias defined in `SELECT` or an aggregate, because SELECT hasn't run and groups don't exist yet. Filter on aggregates with `HAVING`.
-- `ORDER BY` can use aliases because it runs after `SELECT`.
-- `LIMIT` runs last: `LIMIT 10` doesn't make the grouping/sorting cheaper unless an index lets the engine stop early.
-- Dialect differences: MySQL is lenient and allows aliases in `GROUP BY` and `HAVING`. PostgreSQL allows them in `GROUP BY`/`ORDER BY` but **not** in `HAVING`/`WHERE`. Writing standard SQL (repeat the expression in `HAVING`) keeps your code portable.
-
-This is the **logical** order. The optimizer is free to change the **physical** order (push predicates down early, use an index to skip sorting) as long as the result is the same.
+Finally, migrations must be **versioned** like code: use Flyway or Liquibase so each change is a `V7__add_display_name.sql` file that gets reviewed and runs exactly once on every environment. Don't let Hibernate's `ddl-auto=update` modify the production schema (more in the [ORM post](/en/posts/orm-va-jpa)).
 
 ## Exercises
 
@@ -445,305 +337,17 @@ Notes:
 - (d) does **not** delete Dung, because `NULL < 5` is UNKNOWN. Whether that's the intended behaviour is a question for whoever wrote the requirement.
 - (e) adds `student_id` as a tie-breaker so the order is always deterministic when two scores are equal.
 
-### Exercise 2: ERD for an online course platform
+### More practice: SQL exercise sites
 
-**Task:** design the database for an online course platform: learners enrol in courses and leave ratings and reviews; the platform manages teachers and courses. Go through four steps: identify entities, add attributes, define relationships, create the tables.
+The slides recommend four places to practise SQL beyond the course exercises:
 
-**Step 1, entities:** Teacher, Learner, Course, Chapter, Lesson, Admin. Plus two entities that "come out of" relationships: Enrollment (a learner in a course, with rating/review) and LessonProgress (progress per lesson).
+- [w3resource SQL tutorial](https://www.w3resource.com/sql/tutorials.php): theory plus lots of small exercises per topic.
+- [SQLBolt](https://sqlbolt.com/): short interactive lessons with queries you run in the browser. Good for a quick refresher on SELECT, JOIN and GROUP BY.
+- [sql-practice.com](https://www.sql-practice.com/): exercises on a hospital database, sorted by difficulty.
+- [SQLPad](https://sqlpad.io/): exercises in the style of company interview questions.
 
-**Steps 2 and 3, attributes and relationships:**
+What works best: write your answer first, run it, and only then look at the solution; for each one, also ask yourself "what index would this need with 10 million rows?".
 
-```mermaid
-erDiagram
-  TEACHER ||--o{ COURSE : teaches
-  COURSE  ||--o{ CHAPTER : has
-  CHAPTER ||--o{ LESSON : has
-  LEARNER ||--o{ ENROLLMENT : makes
-  COURSE  ||--o{ ENROLLMENT : receives
-  LEARNER ||--o{ LESSON_PROGRESS : tracks
-  LESSON  ||--o{ LESSON_PROGRESS : "is tracked in"
-  TEACHER {
-    int id PK
-    string name
-  }
-  COURSE {
-    int id PK
-    string title
-    int teacher_id FK
-  }
-  CHAPTER {
-    int id PK
-    int course_id FK
-    string title
-    int position
-  }
-  LESSON {
-    int id PK
-    int chapter_id FK
-    string title
-    int position
-  }
-  LEARNER {
-    int id PK
-    string name
-    string status
-  }
-  ENROLLMENT {
-    int learner_id PK
-    int course_id PK
-    int rating
-    datetime enrolled_at
-  }
-  LESSON_PROGRESS {
-    int learner_id PK
-    int lesson_id PK
-    string status
-    datetime updated_at
-  }
-```
-
-Admin is a management role with no data relationship to courses, so I left it off the diagram. Real systems usually merge Admin/Teacher/Learner into one `user` table plus a `role` table.
-
-**Step 4, the tables:**
-
-```sql
-CREATE TABLE teacher (
-  id   INT AUTO_INCREMENT PRIMARY KEY,
-  name VARCHAR(100) NOT NULL
-);
-
-CREATE TABLE learner (
-  id     INT AUTO_INCREMENT PRIMARY KEY,
-  name   VARCHAR(100) NOT NULL,
-  status VARCHAR(10)  NOT NULL DEFAULT 'ACTIVE'
-);
-
-CREATE TABLE course (
-  id         INT AUTO_INCREMENT PRIMARY KEY,
-  title      VARCHAR(200) NOT NULL,
-  teacher_id INT NULL,                         -- a course may not be assigned yet
-  FOREIGN KEY (teacher_id) REFERENCES teacher(id)
-);
-
-CREATE TABLE enrollment (
-  learner_id  INT      NOT NULL,
-  course_id   INT      NOT NULL,
-  rating      TINYINT  NULL CHECK (rating BETWEEN 1 AND 5),
-  enrolled_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (learner_id, course_id),
-  KEY idx_enroll_course (course_id),
-  FOREIGN KEY (learner_id) REFERENCES learner(id),
-  FOREIGN KEY (course_id)  REFERENCES course(id)
-);
-
-CREATE TABLE chapter (
-  id        INT AUTO_INCREMENT PRIMARY KEY,
-  course_id INT NOT NULL,
-  title     VARCHAR(200) NOT NULL,
-  position  INT NOT NULL,
-  FOREIGN KEY (course_id) REFERENCES course(id)
-);
-
-CREATE TABLE lesson (
-  id         INT AUTO_INCREMENT PRIMARY KEY,
-  chapter_id INT NOT NULL,
-  title      VARCHAR(200) NOT NULL,
-  position   INT NOT NULL,
-  FOREIGN KEY (chapter_id) REFERENCES chapter(id)
-);
-
-CREATE TABLE lesson_progress (
-  learner_id INT NOT NULL,
-  lesson_id  INT NOT NULL,
-  status     ENUM('IN_PROGRESS', 'COMPLETED') NOT NULL,
-  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (learner_id, lesson_id),
-  KEY idx_progress_lesson (lesson_id),
-  FOREIGN KEY (learner_id) REFERENCES learner(id),
-  FOREIGN KEY (lesson_id)  REFERENCES lesson(id)
-);
-```
-
-Design decisions worth pointing out:
-
-- "Not started" is **not stored as a row**. No row in `lesson_progress` means the learner hasn't started. That way enrolling in a course doesn't insert thousands of rows.
-- A `position` column orders chapters and lessons. Don't rely on `id`, because teachers will want to reorder them.
-- The slides list two sample queries for this step. "Names of active learners": `SELECT name FROM learner WHERE status = 'ACTIVE';`. "Courses of learner 1": `SELECT c.* FROM enrollment e JOIN course c ON c.id = e.course_id WHERE e.learner_id = 1;`.
-
-### Exercise 3: Three queries on the student/card/subject model
-
-Using `student`, `student_card`, `subject` and `student_subject` from section 5.2.
-
-**(a) Each student's details and how many subjects they've taken.**
-
-```sql
-SELECT s.id, s.name, COUNT(ss.subject_id) AS subject_count
-FROM student s
-LEFT JOIN student_subject ss ON ss.student_id = s.id
-GROUP BY s.id, s.name;
-```
-
-You need the `LEFT JOIN` and `COUNT(ss.subject_id)` (not `COUNT(*)`), so students with no subjects show up with 0. `COUNT(*)` would count the NULL row produced by the LEFT JOIN and return 1, which is wrong.
-
-**(b) Each student with their card details.**
-
-```sql
-SELECT s.id, s.name, c.id AS card_id, c.issued_on
-FROM student s
-LEFT JOIN student_card c ON c.student_id = s.id;
-```
-
-Thanks to `UNIQUE(student_id)`, each student produces at most one row. Use an `INNER JOIN` if you only want students who already have a card.
-
-**(c) Each subject with the number of students who took it.**
-
-```sql
-SELECT sub.id, sub.name, COUNT(ss.student_id) AS student_count
-FROM subject sub
-LEFT JOIN student_subject ss ON ss.subject_id = sub.id
-GROUP BY sub.id, sub.name
-ORDER BY student_count DESC;
-```
-
-The `idx_ss_subject (subject_id)` index stops this from scanning the whole junction table.
-
-### Exercise 4: Nine GROUP BY/HAVING drills on the course platform
-
-Using the schema from Exercise 2. Sample data: 4 teachers (Quang teaches nothing), 6 courses (Kafka has no teacher yet), 3 learners.
-
-**4.1. Number of courses assigned to each teacher.**
-
-```sql
-SELECT teacher_id, COUNT(*) AS course_count
-FROM course
-WHERE teacher_id IS NOT NULL
-GROUP BY teacher_id;
-```
-
-Without `WHERE teacher_id IS NOT NULL` you get a `NULL` group holding the unassigned courses.
-
-**4.2. Same, with the teacher's id and name; only teachers with at least one course.**
-
-```sql
-SELECT t.id, t.name, COUNT(c.id) AS course_count
-FROM teacher t
-JOIN course c ON c.teacher_id = t.id
-GROUP BY t.id, t.name;
-```
-
-The `INNER JOIN` already drops teachers with no courses, so "≥ 1" holds automatically. If the threshold were 2, add `HAVING COUNT(c.id) >= 2`.
-
-**4.3. Same as 4.2 but paginated, at most 2 rows per page, return page 2.**
-
-```sql
-SELECT t.id, t.name, COUNT(c.id) AS course_count
-FROM teacher t
-JOIN course c ON c.teacher_id = t.id
-GROUP BY t.id, t.name
-ORDER BY t.id
-LIMIT 2 OFFSET 2;            -- OFFSET = (page - 1) * size
-```
-
-The slide's solution has no `ORDER BY`, so "page 2" isn't guaranteed to be stable between calls. On large tables OFFSET also gets slower with every page. The alternative (keyset pagination) is in [part 3](/en/posts/database-phan-3).
-
-**4.4. Same as 4.2 but including teachers with no courses.**
-
-```sql
-SELECT t.id, t.name, COUNT(c.id) AS course_count
-FROM teacher t
-LEFT JOIN course c ON c.teacher_id = t.id
-GROUP BY t.id, t.name;
-```
-
-Quang shows up with `course_count = 0`. The key is driving from `teacher` and using a `LEFT JOIN`.
-
-**4.5. Every learner with all the courses they've enrolled in.**
-
-```sql
-SELECT l.id, l.name, c.title
-FROM learner l
-JOIN enrollment e ON e.learner_id = l.id
-JOIN course c     ON c.id = e.course_id
-ORDER BY l.id, c.id;
-```
-
-**4.6. Average rating per course, only courses averaging ≥ 4.0.**
-
-```sql
-SELECT c.id, c.title,
-       ROUND(AVG(e.rating), 2) AS avg_rating,
-       COUNT(e.rating)         AS rating_count
-FROM course c
-JOIN enrollment e ON e.course_id = c.id
-GROUP BY c.id, c.title
-HAVING AVG(e.rating) >= 4.0;
-```
-
-I added `rating_count`: a 5.0 average from one rating is less trustworthy than 4.6 from 2,000. Real systems usually need a minimum (`HAVING COUNT(e.rating) >= 10`) or a weighted (Bayesian) average. The slide's solution is missing the `S` in `SELECT`.
-
-**4.7. Learners, their courses, and each course's teacher.**
-
-```sql
-SELECT l.name AS learner, c.title AS course, t.name AS teacher
-FROM learner l
-JOIN enrollment e ON e.learner_id = l.id
-JOIN course c     ON c.id = e.course_id
-LEFT JOIN teacher t ON t.id = c.teacher_id
-ORDER BY l.id, c.id;
-```
-
-`LEFT JOIN teacher` so a course without a teacher doesn't make the enrolment disappear.
-
-**4.8. Learners, their courses, the chapters/lessons of those courses, and each learner's status per lesson.**
-
-```sql
-SELECT l.name  AS learner,
-       c.title AS course,
-       ch.title AS chapter,
-       ls.title AS lesson,
-       COALESCE(p.status, 'NOT_STARTED') AS status
-FROM enrollment e
-JOIN learner l  ON l.id = e.learner_id
-JOIN course c   ON c.id = e.course_id
-JOIN chapter ch ON ch.course_id = c.id
-JOIN lesson ls  ON ls.chapter_id = ch.id
-LEFT JOIN lesson_progress p
-       ON p.lesson_id = ls.id
-      AND p.learner_id = e.learner_id
-ORDER BY l.id, c.id, ch.position, ls.position;
-```
-
-The slide's solution has two instructive problems. (1) After the `LEFT JOIN` to the progress table, it `INNER JOIN`s the student table on a column from the progress table, which drops every "not started" lesson (NULL column), so the LEFT JOIN achieves nothing. (2) It has a `GROUP BY` with no aggregates, which is just a disguised `DISTINCT`. The right approach: start from `enrollment` (who takes which course) to produce every (learner, lesson) pair, then LEFT JOIN progress with **both** `lesson_id` and `learner_id` in the `ON` clause.
-
-**4.9. For each lesson: course/chapter/lesson info plus how many learners completed it, are in progress, and haven't started.** (No solution on the slides.)
-
-```sql
-SELECT c.title  AS course,
-       ch.title AS chapter,
-       ls.title AS lesson,
-       COUNT(e.learner_id)                                AS enrolled,
-       COUNT(CASE WHEN p.status = 'COMPLETED'   THEN 1 END) AS completed,
-       COUNT(CASE WHEN p.status = 'IN_PROGRESS' THEN 1 END) AS in_progress,
-       COUNT(e.learner_id) - COUNT(p.learner_id)          AS not_started
-FROM course c
-JOIN chapter ch ON ch.course_id = c.id
-JOIN lesson ls  ON ls.chapter_id = ch.id
-LEFT JOIN enrollment e      ON e.course_id = c.id
-LEFT JOIN lesson_progress p ON p.lesson_id = ls.id AND p.learner_id = e.learner_id
-GROUP BY c.id, c.title, ch.id, ch.title, ch.position, ls.id, ls.title, ls.position
-ORDER BY c.id, ch.position, ls.position;
-```
-
-The technique is **conditional aggregation**: `COUNT(CASE WHEN ... THEN 1 END)` counts conditionally in a single pass instead of three subqueries. "Not started" is enrolled learners minus learners with a progress row. Sample output:
-
-| course | chapter | lesson | enrolled | completed | in_progress | not_started |
-| --- | --- | --- | --- | --- | --- | --- |
-| Java Core | Basics | Variables | 2 | 2 | 0 | 0 |
-| Java Core | Basics | Loops | 2 | 0 | 1 | 1 |
-| Java Core | OOP | Classes | 2 | 0 | 0 | 2 |
-| SQL | Select | WHERE | 2 | 1 | 0 | 1 |
-
-MySQL lets you write the shorter `SUM(p.status = 'COMPLETED')`, but that returns `NULL` (not 0) when every row is NULL, and it doesn't run on PostgreSQL (which has its own `COUNT(*) FILTER (WHERE ...)`). The `COUNT(CASE ...)` form works on both.
 
 ## Interview questions
 
@@ -753,42 +357,34 @@ MySQL lets you write the shorter `SUM(p.status = 'COMPLETED')`, but that returns
 Both prevent duplicates. A PK can't be NULL and there's only one per table. You can have many unique keys per table and (in MySQL/Postgres) they allow multiple NULLs. In InnoDB the PK is also the clustered index that determines how rows are laid out on disk.
 :::
 
-:::interview[What's the difference between WHERE and HAVING?]{level=junior}
-`WHERE` filters individual rows before grouping and can't use aggregates. `HAVING` filters groups after `GROUP BY` and can use `COUNT`, `SUM` and so on. Anything you can filter in `WHERE` should go there, because it shrinks the data before grouping.
-:::
-
-:::interview[INNER JOIN vs LEFT JOIN?]{level=junior}
-INNER keeps only rows that match on both sides. LEFT keeps every row from the left table and fills the right-hand columns with NULL when there's no match. "List every customer with their order count, including customers who never bought anything" needs a LEFT JOIN with `COUNT(o.id)`.
-:::
-
 :::interview[DELETE vs TRUNCATE vs DROP?]{level=junior}
 `DELETE` removes rows matching a condition, logs each one, can be rolled back and fires triggers. `TRUNCATE` removes all rows very quickly and resets auto-increment; in MySQL it's DDL, so no rollback. `DROP` removes the table and its structure.
 :::
 
-:::interview[How do you implement a many-to-many relationship?]{level=junior}
-With a junction table holding two FKs to the two tables, a composite PK (or UNIQUE) on the pair to prevent duplicates, and an index on the second FK for reverse lookups. The junction table often carries attributes of the relationship itself, like an enrolment date or a rating.
+:::interview[Why use a database instead of storing data in files yourself?]{level=junior}
+Files lead to redundancy and inconsistency (the same data copied in several places), every query means writing code by hand, permissions only work per file, and concurrent writers overwrite each other. Most importantly, files have no transactions: crash halfway and you're left with half old, half new data. A DBMS gives you a query language, constraints, fine-grained permissions, concurrency control, ACID, and backup/recovery.
+:::
+
+:::interview[How do `CHAR`, `VARCHAR` and `TEXT` differ?]{level=junior}
+`CHAR(n)` is fixed-length and pads shorter values with spaces; it suits fixed-size codes like a country code `CHAR(2)`. `VARCHAR(n)` is variable-length with a 1–2 byte length prefix; it's the default choice for bounded strings. `TEXT` is for long strings; in MySQL it can't be fully indexed (you need a prefix index), can't have a literal `DEFAULT`, and may be stored off the main data page. In PostgreSQL, `TEXT` and `VARCHAR` perform the same.
+:::
+
+:::interview[What column types do `boolean`, `BigDecimal` and `Instant` fields become in MySQL?]{level=junior}
+Hibernate 6 defaults: `boolean` becomes `BIT(1)` (hand-written migrations often use `BOOLEAN` = `TINYINT(1)`), `BigDecimal` becomes `DECIMAL(38,2)`, so always declare `precision`/`scale` for money, and `Instant` becomes `DATETIME(6)`/`TIMESTAMP(6)` with the convention of storing UTC, since MySQL can't keep the offset (PostgreSQL has `timestamptz`). `String` defaults to `VARCHAR(255)`, and enums should be stored as strings with `EnumType.STRING`. Names like `yes_no` and `true_false` are Hibernate 5 mapping types, not column types.
 :::
 
 ### Mid
-
-:::interview[Why do `COUNT(*)` and `COUNT(column)` differ after a LEFT JOIN?]{level=mid}
-`COUNT(*)` counts every row, including the NULL-filled rows the LEFT JOIN produces. `COUNT(col)` skips NULLs. Counting "orders per customer" with `COUNT(*)` returns 1 for customers with no orders. Count a column from the right-hand table, usually its PK.
-:::
-
-:::interview[What's the logical execution order of SELECT, and why can't you use an alias in WHERE?]{level=mid}
-FROM/JOIN → WHERE → GROUP BY → HAVING → SELECT → DISTINCT → ORDER BY → LIMIT. Aliases are created in the SELECT step, after WHERE, so WHERE can't see them. ORDER BY runs later, so it can. MySQL leniently allows aliases in HAVING; PostgreSQL doesn't.
-:::
 
 :::interview[What's the trap with `NOT IN`?]{level=mid}
 If the subquery returns even one NULL, `x NOT IN (...)` becomes UNKNOWN for every x and the result is empty. Use `NOT EXISTS` or `LEFT JOIN ... WHERE right.id IS NULL` (an anti-join) instead.
 :::
 
-:::interview[What happens if you LEFT JOIN and then filter the right table in WHERE?]{level=mid}
-Unmatched rows have NULLs in the right-hand columns. A condition like `WHERE r.status = 'X'` evaluates to UNKNOWN for them and drops them, so the result is identical to an INNER JOIN. To keep the left rows, move the condition into `ON`.
+:::interview[What does `AVG(score)` return on a column with NULLs?]{level=mid}
+Aggregates ignore NULL, so `AVG` divides by the number of rows **that have a score**, not by the total row count. Four students where one has no score yet gives an average over three. If the business treats "no score" as 0, write `AVG(COALESCE(score, 0))`. Likewise, `COUNT(score)` differs from `COUNT(*)`. The question checks whether you understand that NULL means "unknown", not 0.
 :::
 
-:::interview[When would you use `ON DELETE CASCADE`?]{level=mid}
-When the child rows are an inseparable part of the parent with no business value of their own, e.g. the lines of a temporary shopping cart. Avoid it for financial, historical or audit data: one delete can spread much further than intended. Prefer `RESTRICT` and deliberate deletion or archiving.
+:::interview[What's the difference between `utf8` and `utf8mb4` in MySQL?]{level=mid}
+MySQL's `utf8` is really `utf8mb3`, at most 3 bytes per character, so it can't store emoji and some rare characters that need 4 bytes. `utf8mb4` is real UTF-8 and the default since MySQL 8.0. Set `utf8mb4` at every layer: database, table, column and connection. Also watch the default collation `utf8mb4_0900_ai_ci`, which is case- and accent-insensitive and affects comparisons and unique constraints.
 :::
 
 ### Senior
@@ -797,29 +393,24 @@ When the child rows are an inseparable part of the parent with no business value
 Auto-increment: small and increasing, ideal for a clustered index; but it leaks record counts, can't be generated client-side, and makes merging shards awkward. UUID v4: can be generated anywhere, but it's random, so inserts scatter across the B+tree, causing page splits and poor buffer pool usage, and its 16 bytes are repeated in every secondary index. UUID v7/ULID have a time prefix, so they stay roughly increasing while remaining globally unique. Store them as `BINARY(16)` (MySQL) or `uuid` (Postgres), never `VARCHAR(36)`.
 :::
 
-:::interview[A JOIN fans out and SUM comes out wrong. How do you fix it?]{level=senior}
-Joining a parent to two 1-n child tables at once multiplies the rows, so totals get multiplied too. Aggregate each child table per parent key in a subquery/CTE first, then join those one-row-per-parent results. A correlated subquery in SELECT also works. Sanity-check by comparing `COUNT(*)` before and after the join.
-:::
-
-:::interview[How does a database execute a JOIN, and why do FK columns need an index?]{level=senior}
-Nested loop join: for each row of the outer table, look up the inner table. With an index each lookup is O(log n); without one it's a full scan, so O(n × m) overall. MySQL 8.0.18+ adds hash joins for the no-index case; PostgreSQL also has merge joins. An index on the FK also speeds up deleting or updating parent rows, because the database has to check the child table. Postgres doesn't create FK indexes automatically, which is a common performance bug.
-:::
-
 :::interview[What types do you use for money and for time?]{level=senior}
 Money: `DECIMAL` (or an integer in the smallest unit, like cents), never FLOAT/DOUBLE because of binary rounding. Time: store UTC. In MySQL, `DATETIME` has no time zone (the application must guarantee UTC), while `TIMESTAMP` converts but stops at 2038. In Postgres, use `timestamptz`. On the Java side map to `Instant`/`OffsetDateTime`, not `LocalDateTime`, for absolute points in time.
 :::
 
+:::interview[How do you add a column or change a column type on a 100-million-row table without downtime?]{level=senior}
+First, find out what kind of operation it is: adding a column or changing a default is `INSTANT`; adding an index is `INPLACE` without blocking writes; changing a column type is `COPY` and blocks writes. State `ALGORITHM=INSTANT`/`LOCK=NONE` so MySQL errors out instead of silently copying the table, and set a low `lock_wait_timeout`, because the `ALTER` still needs a metadata lock for a moment. For `COPY` operations, use gh-ost or pt-online-schema-change. For backward-incompatible changes (renaming or splitting a column), use expand/contract: add the new column, dual-write, backfill in batches, switch reads, then drop the old one. All of it managed with Flyway/Liquibase.
+:::
+
 ## Useful phrases for interviews
 
-- "I'd start by identifying the core entities and their relationships, then turn that ERD into tables."
-- "This is a one-to-many relationship, so the foreign key goes on the 'many' side."
-- "For a many-to-many relationship I'd add a junction table with a composite primary key on both foreign keys."
 - "I'd enforce that rule in the database with a unique constraint, not just in application code."
-- "Since we need customers with zero orders as well, this has to be a LEFT JOIN, and I'd count the order id rather than star."
-- "WHERE filters rows before grouping; HAVING filters the groups afterwards."
-- "Logically the query runs FROM, WHERE, GROUP BY, HAVING, SELECT, ORDER BY, and LIMIT last."
 - "Without an ORDER BY, the result order isn't guaranteed, so pagination wouldn't be deterministic."
 - "I keep money in DECIMAL and timestamps in UTC to avoid rounding and time-zone bugs."
+- "NULL means unknown, so I compare with IS NULL and I'm careful with NOT IN and with averages over nullable columns."
+- "I'd use a surrogate primary key and put a unique constraint on the natural key, like the email."
+- "I always set the charset to utf8mb4, because MySQL's utf8 can't store emoji."
+- "Before touching a big table in production, I check whether the ALTER can run INSTANT or INPLACE."
+- "For a breaking change I'd use expand and contract: add the column, dual-write, backfill, switch reads, then drop the old one."
 
 ---
 

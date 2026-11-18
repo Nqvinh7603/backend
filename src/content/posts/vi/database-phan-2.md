@@ -1,15 +1,17 @@
 ---
-title: "Database (phần 2): Chuẩn hoá dữ liệu 1NF–5NF và bài tập hệ thống thư viện"
-description: "Hiểu phụ thuộc hàm, các dạng chuẩn từ 1NF đến 5NF, khi nào nên phi chuẩn hoá, và tự thiết kế rồi truy vấn một database quản lý thư viện với 30 câu SQL."
+title: "Database: chuẩn hoá dữ liệu 1NF–5NF và phi chuẩn hoá"
+description: "Hiểu phụ thuộc hàm, ba loại anomaly, các dạng chuẩn từ 1NF, 2NF, 3NF, BCNF đến 4NF, 5NF, và khi nào nên cố ý phi chuẩn hoá."
 date: 2026-11-17
 area: database
 level: mid
 kind: concept
 series: backend-fundamentals
-tags: [normalization, functional-dependency, normal-forms, denormalization, partial-unique-index, sargable]
+tags: [normalization, functional-dependency, normal-forms, bcnf, denormalization]
 ---
 
-[Phần 1](/posts/database) đã nói về bảng, quan hệ và cách viết truy vấn. Phần này trả lời câu hỏi khó hơn: **chia dữ liệu vào các bảng như thế nào cho đúng?** Chia sai thì cùng một thông tin nằm ở nhiều chỗ, sửa chỗ này quên chỗ kia, và có những dữ liệu không thể lưu nếu chưa có dữ liệu khác. Chuẩn hoá (normalization) là bộ quy tắc giúp tránh những lỗi đó. Nửa sau của bài là bài tập lớn: thiết kế và truy vấn database cho một thư viện.
+> Cụm bài **Database**: [1. Bảng và SQL cơ bản](/posts/database) · [2. ERD, JOIN, GROUP BY](/posts/database-erd-join-group-by) · **3. Chuẩn hoá** · [4. Bài tập thư viện](/posts/database-bai-tap-thu-vien) · [5. Index và hiệu năng truy vấn](/posts/database-phan-3) · [6. Transaction và locking](/posts/transaction-isolation-locking)
+
+Bài này trả lời một câu hỏi khó hơn việc viết truy vấn: **chia dữ liệu vào các bảng như thế nào cho đúng?** Chia sai thì cùng một thông tin nằm ở nhiều chỗ, sửa chỗ này quên chỗ kia, và có những dữ liệu không thể lưu nếu chưa có dữ liệu khác. Chuẩn hoá (normalization) là bộ quy tắc giúp tránh những lỗi đó. Nên đọc trước [bảng, khoá chính](/posts/database) và [ERD, khoá ngoại](/posts/database-erd-join-group-by). Muốn luyện tay ngay sau bài này thì làm [bài tập hệ thống thư viện](/posts/database-bai-tap-thu-vien).
 
 Dialect: MySQL 8. Mọi câu SQL trong bài đã chạy thử trên MySQL 8.4.
 
@@ -119,6 +121,8 @@ Ví dụ (cùng tinh thần với slide): bảng nhân viên lưu mã bưu chín
 
 Sửa: tách `zip_code(zip, city, province)`; `employee(emp_id, name, zip)`.
 
+(Trên slide, trang mở đầu phần 3NF ghi nhầm tiêu đề thành "3NF (First normal form)"; đúng phải là *Third* normal form.)
+
 Mẹo nhớ kinh điển cho 3NF: *mỗi cột không khoá phải mô tả "the key, the whole key, and nothing but the key"*. "The key" là 1NF, "the whole key" là 2NF, "nothing but the key" là 3NF.
 
 ## 5. BCNF: phần slide chưa nói
@@ -152,6 +156,10 @@ Sửa: `employee_skill(emp, skill)` và `employee_language(emp, language)`.
 
 Ví dụ trên slide giống hệt cấu trúc này: sinh viên, khoá học và sở thích, trong đó khoá học và sở thích của một sinh viên độc lập với nhau, nên tách thành hai bảng.
 
+:::pitfall[Ví dụ 4NF chỉ đúng khi hai tập giá trị độc lập, "mỗi khoá học ứng với một sở thích" là hiểu sai]{level=mid}
+Slide 4NF dẫn dắt bằng câu "mỗi khoá học thì tương ứng với một sở thích", rồi hỏi "nếu sinh viên có nhiều sở thích thì sao?". Câu dẫn đó đi ngược ý của phụ thuộc đa trị: nếu khoá học và sở thích thật sự gắn với nhau (học Piano thì sở thích là Âm nhạc) thì `(student, course, hobby)` là một sự thật ba ngôi hợp lệ và **không** được tách. Bảng chỉ vi phạm 4NF khi `student ↠ course` và `student ↠ hobby` **độc lập**: tập khoá học của một sinh viên không nói gì về tập sở thích, nên bảng buộc phải lưu tích Descartes. Trước khi tách, hỏi: "giữa hai cột này có quy tắc nghiệp vụ nào không?".
+:::
+
 Trong thực tế, 4NF thường đã đạt "tự nhiên" nếu bạn mô hình hoá mỗi quan hệ n-n bằng một bảng trung gian riêng. Lỗi 4NF hay xuất hiện khi ai đó cố gộp hai bảng trung gian thành một.
 
 ## 7. 5NF: phụ thuộc kết nối
@@ -172,7 +180,7 @@ Với quy tắc này, bảng 3 cột là kết quả join của ba bảng 2 cộ
 Bảng `(agent, company, product)` chỉ tách được thành ba bảng hai cột `agent_company`, `agent_product`, `company_product` khi có quy tắc vòng "A đại diện C, A bán P, C sản xuất P thì A bán P của C". Nếu không có quy tắc đó (A1 chỉ bán *một số* tổ hợp cụ thể), tách ra ba bảng rồi join lại sẽ sinh ra dòng giả (spurious tuples). Khi đó bảng 3 cột đã ở 5NF và **không được** tách. 5NF phụ thuộc vào **quy tắc nghiệp vụ**, không nhìn dữ liệu mà biết được.
 :::
 
-Ví dụ trên slide (môn học, giáo viên, kỳ học, trong đó cần cả ba mới thành một sự thật hợp lệ) minh hoạ trường hợp này: khoá là cả ba cột, và câu hỏi "kỳ sau thầy John chưa biết dạy môn nào thì lưu thế nào?" cho thấy sự thật "John dạy được môn X" và "John dạy kỳ 3" là những sự thật riêng, nên tách thành các bảng hai cột tương ứng.
+Ví dụ trên slide (môn học, giáo viên, kỳ học) tách bảng ba cột thành ba bảng hai cột nhưng **không nêu quy tắc vòng** làm cho phép tách đó không mất thông tin. Quy tắc cần có là: "nếu giáo viên dạy được môn X, **và** giáo viên dạy trong kỳ K, **và** môn X được mở trong kỳ K, **thì** giáo viên dạy môn X trong kỳ K". Có quy tắc này thì tách đúng; không có thì phải giữ bảng ba cột (xem khối cạm bẫy ngay trên). Với giả định đó, ví dụ minh hoạ trường hợp này: khoá là cả ba cột, và câu hỏi "kỳ sau thầy John chưa biết dạy môn nào thì lưu thế nào?" cho thấy sự thật "John dạy được môn X" và "John dạy kỳ 3" là những sự thật riêng, nên tách thành các bảng hai cột tương ứng.
 
 ## 8. Phi chuẩn hoá: khi nào phá luật
 
@@ -196,9 +204,62 @@ Nguyên tắc của mình:
 
 ## Bài tập
 
-### Bài 1: Bảng này đạt dạng chuẩn nào?
+### Bài 1: Năm câu đố "bảng này ở dạng chuẩn nào?" trên slide
 
-Slide có năm câu đố dạng "bảng này ở chuẩn nào?" bằng hình ảnh. Mình tự soạn năm bảng tương tự để luyện.
+Slide cuối buổi chuẩn hoá có năm câu đố, mỗi câu là một bảng (dạng hình ảnh) và hỏi bảng đang ở dạng chuẩn nào. Mình chép lại cấu trúc từng bảng bằng lời, rồi giải. Cách làm chung: (1) mọi ô có nguyên tử không, có nhóm cột lặp không → 1NF; (2) PK có ghép không, có cột nào chỉ phụ thuộc một phần PK không → 2NF; (3) có chuỗi `PK → X → Y` với X không phải khoá không → 3NF.
+
+**Câu 1.** Bảng đăng ký tình nguyện viên `Registration(RegistrationID PK, RegistrationDate, VolunteerID, LastName, FirstName, StreetAddress, City, State, Zip, Phone, Email)`. Dữ liệu mẫu có tình nguyện viên 101 (cùng họ tên, địa chỉ, điện thoại, email) xuất hiện ở hai lượt đăng ký khác nhau.
+
+<details><summary>Đáp án</summary>
+
+Đạt **2NF, chưa đạt 3NF**. Mọi ô đều nguyên tử và PK chỉ có một cột nên không thể có phụ thuộc một phần (đạt 2NF). Nhưng `RegistrationID → VolunteerID → LastName, FirstName, StreetAddress, Phone, Email` là phụ thuộc bắc cầu: thông tin của người tình nguyện bị chép lại ở mỗi lần họ đăng ký, đúng như dòng lặp của tình nguyện viên 101. Còn một chuỗi nữa: `Zip → City, State`.
+
+Sửa: `Volunteer(VolunteerID PK, LastName, FirstName, StreetAddress, Zip, Phone, Email)`, `Registration(RegistrationID PK, RegistrationDate, VolunteerID FK)`. Có tách tiếp `ZipCode(Zip, City, State)` hay không là chuyện cân nhắc: đúng 3NF thì tách, nhưng nhiều hệ thống giữ City/State trong địa chỉ vì mã bưu chính ngoài đời không ánh xạ sạch sẽ một-một với thành phố.
+</details>
+
+**Câu 2.** Cũng bảng đăng ký, nhưng địa chỉ có một cột gộp "City, State, Zip Code" (ví dụ `Aurora, IL 60505`) và có ba cột `ActivityID1`, `ActivityID2`, `ActivityID3` cho các hoạt động người đó đăng ký.
+
+<details><summary>Đáp án</summary>
+
+**Chưa đạt 1NF.** Có hai lỗi: cột "City, State, Zip Code" chứa một giá trị ghép, không nguyên tử (muốn lọc theo bang phải cắt chuỗi); `ActivityID1..3` là **nhóm cột lặp** (repeating group), đăng ký 4 hoạt động là phải sửa schema, còn tìm "ai đăng ký hoạt động X" phải `OR` ba cột.
+
+Sửa: tách `City`, `State`, `Zip` thành ba cột, và đưa hoạt động ra bảng con `RegistrationActivity(RegistrationID, ActivityID, PRIMARY KEY (RegistrationID, ActivityID))`. Sau đó áp tiếp cách giải của câu 1 để lên 3NF.
+</details>
+
+**Câu 3.** `Invoice(InvoiceNumber PK, Date, PatronNumber)`.
+
+<details><summary>Đáp án</summary>
+
+Đạt **3NF** (và cả BCNF). PK một cột, mọi cột không khoá (`Date`, `PatronNumber`) chỉ phụ thuộc vào `InvoiceNumber`, không có cột nào phụ thuộc cột không khoá khác. `PatronNumber` là FK trỏ sang bảng khách; chỉ lưu mã chứ không chép tên khách vào hoá đơn nên không có bắc cầu.
+</details>
+
+**Câu 4.** `Booking(BookingID, ModelID, ModelLastName, ModelFirstName, ModelTypeID, TypeDescription, HourlyFee)`, PK ghép `(BookingID, ModelID)`: một lượt đặt có thể thuê nhiều người mẫu.
+
+<details><summary>Đáp án</summary>
+
+Đạt **1NF, chưa đạt 2NF.** `ModelLastName`, `ModelFirstName`, `ModelTypeID` chỉ phụ thuộc `ModelID`, một phần của PK ghép (phụ thuộc một phần). Ngoài ra `ModelID → ModelTypeID → TypeDescription, HourlyFee` là bắc cầu, nên kể cả sửa xong 2NF vẫn chưa đạt 3NF.
+
+Sửa thẳng lên 3NF:
+
+- `ModelType(ModelTypeID PK, TypeDescription, HourlyFee)`
+- `Model(ModelID PK, LastName, FirstName, ModelTypeID FK)`
+- `BookingModel(BookingID, ModelID, PRIMARY KEY (BookingID, ModelID))`, cộng một bảng `Booking(BookingID PK, ...)` cho thông tin của chính lượt đặt.
+
+Một điểm nghiệp vụ: nếu giá thuê được chốt tại thời điểm đặt thì nên lưu `agreed_hourly_fee` trong `BookingModel`. Đó là ảnh chụp lịch sử, không vi phạm chuẩn (giống `unit_price` trong `order_item` ở mục 3).
+</details>
+
+**Câu 5.** Hai bảng: `Booking(BookingID PK, Date, ClientID FK)` và `Client(ClientID PK, Name, Phone, Email)`.
+
+<details><summary>Đáp án</summary>
+
+Cả hai bảng đạt **3NF**. Đây chính là kết quả "đã tách đúng": thông tin khách nằm ở `Client`, lượt đặt chỉ giữ `ClientID`. Đề cố ý cho dạng hai bảng để kiểm tra xem người làm có nhận ra một thiết kế đã chuẩn hay không, thay vì lúc nào cũng đi tìm lỗi.
+</details>
+
+Tổng kết năm câu: 2NF, chưa 1NF, 3NF, 1NF, 3NF. Điểm hay nhầm là câu 1: thấy dữ liệu lặp liền kết luận "chưa đạt 1NF", trong khi lặp dữ liệu giữa các dòng là triệu chứng của vi phạm 2NF/3NF, còn 1NF chỉ nói về giá trị trong từng ô và nhóm cột lặp.
+
+### Bài 2 (luyện thêm): năm bảng tự soạn, phủ cả BCNF và 4NF
+
+Năm câu đố trên slide chỉ dừng ở 3NF. Năm bảng dưới đây mình tự soạn để luyện thêm các dạng chuẩn cao hơn.
 
 **(a)** `course(course_id PK, title, tags)` với `tags = 'java,spring,backend'`.
 
@@ -235,533 +296,6 @@ Chưa đạt **1NF**: `tags` chứa nhiều giá trị. Tách thành `course_tag
 Đạt BCNF, **chưa đạt 4NF**: `restaurant ↠ dish` và `restaurant ↠ delivery_area` là hai phụ thuộc đa trị độc lập. Tách `restaurant_dish` và `restaurant_area`.
 </details>
 
-### Bài 2: Hệ thống quản lý thư viện
-
-**Đề (diễn giải lại):** thư viện quản lý **thành viên**, **nhân viên**, **nhà xuất bản**, **sách** và **phiếu mượn**. Quy tắc:
-
-- Một thành viên mượn được nhiều sách. Tại một thời điểm, một cuốn sách chỉ nằm trong tay một thành viên.
-- Mỗi lần mượn tạo một phiếu mượn. Mỗi phiếu do đúng một nhân viên lập; một nhân viên lập nhiều phiếu.
-- Một nhà xuất bản in nhiều sách; mỗi sách thuộc đúng một nhà xuất bản.
-
-Thuộc tính và ràng buộc chính:
-
-- Thành viên: mã thẻ (chuỗi ≤ 5 ký tự, khoá), họ, tên (≤ 15), địa chỉ (≤ 50), ngày sinh, giới tính (chỉ `M`/`F`), số điện thoại (≤ 15); tất cả bắt buộc.
-- Nhân viên: mã tự tăng, họ, tên, ngày sinh (bắt buộc), ngày vào làm.
-- Sách: mã (≤ 5 ký tự), thể loại (một trong: novel, historical, for kids, poems, crime story, science fiction, science), giá (decimal 3 chữ số thập phân), tiêu đề (bắt buộc).
-- Nhà xuất bản: mã tự tăng, tên, thành phố (≤ 50), điện thoại (≤ 15); bắt buộc.
-- Phiếu mượn: số phiếu tự tăng, ngày mượn, hạn trả (ngày mượn phải trước hạn trả), tiền phạt (decimal 3 chữ số thập phân, không âm, mặc định 0).
-
-#### Phân tích và sửa đề trước khi code
-
-Đây là bước người làm senior nên làm với mọi yêu cầu: **đọc kỹ xem mô hình có trả lời được các câu hỏi nghiệp vụ không**.
-
-1. **Thiếu ngày trả thực tế.** Đề hỏi "sách đã mượn nhưng chưa trả", "phiếu không bị trễ hạn", nhưng không có cột nào cho biết sách đã trả hay chưa. Mình thêm `returned_at DATETIME NULL` (NULL = chưa trả).
-
-:::til[MySQL không có partial index: giả lập bằng generated column + UNIQUE]{level=mid}
-**"Một cuốn sách chỉ được mượn bởi một thành viên".** Lời giải gốc cài bằng `UNIQUE(book_id)` trên phiếu mượn. Như vậy mỗi cuốn sách **cả đời chỉ được mượn một lần**, không hợp lý. Ý đúng là "tại một thời điểm chỉ có một phiếu *đang mở*". MySQL không có partial index, nên mình dùng generated column + unique: cột `open_book_id` bằng `book_id` khi chưa trả, `NULL` khi đã trả. MySQL cho phép nhiều NULL trong unique index, nên chỉ phiếu đang mở bị kiểm tra. PostgreSQL viết gọn hơn: `CREATE UNIQUE INDEX ... ON loan(book_id) WHERE returned_at IS NULL`.
-:::
-
-3. Quan hệ "Book 1-1 Book_Invoice" trong lời giải gốc vì thế phải sửa thành **Book 1-n Loan** (theo thời gian), với tối đa một phiếu mở.
-4. Ngày mượn, hạn trả nên `NOT NULL`. Lời giải gốc để nullable, và thiếu `CHECK (penalty >= 0)` dù đề yêu cầu.
-5. Thể loại sách: `CHECK ... IN (...)` chạy được (MySQL ≥ 8.0.16). Nếu thể loại thay đổi thường xuyên, bảng tra cứu `book_type` + FK sẽ tốt hơn vì thêm thể loại không cần `ALTER TABLE`.
-
-#### ERD
-
-```mermaid
-erDiagram
-  MEMBER    ||--o{ LOAN : borrows
-  EMPLOYEE  ||--o{ LOAN : issues
-  BOOK      ||--o{ LOAN : "is lent in"
-  PUBLISHER ||--o{ BOOK : publishes
-  MEMBER {
-    string card_no PK
-    string surname
-    string given_name
-    string address
-    date birth_date
-    char gender
-    string phone
-  }
-  EMPLOYEE {
-    int emp_id PK
-    string surname
-    string given_name
-    date birth_date
-    datetime hired_at
-  }
-  PUBLISHER {
-    int pub_id PK
-    string name
-    string city
-    string phone
-  }
-  BOOK {
-    string book_id PK
-    string type
-    decimal price
-    string title
-    int pub_id FK
-  }
-  LOAN {
-    int invoice_no PK
-    string card_no FK
-    int emp_id FK
-    string book_id FK
-    datetime date_out
-    datetime due_date
-    datetime returned_at
-    decimal penalty
-  }
-```
-
-#### Tạo bảng
-
-```sql
-CREATE TABLE member (
-  card_no    VARCHAR(5)  PRIMARY KEY,
-  surname    VARCHAR(15) NOT NULL,
-  given_name VARCHAR(15) NOT NULL,
-  address    VARCHAR(50) NOT NULL,
-  birth_date DATE        NOT NULL,
-  gender     CHAR(1)     NOT NULL CHECK (gender IN ('M', 'F')),
-  phone      VARCHAR(15) NOT NULL
-);
-
-CREATE TABLE employee (
-  emp_id     INT AUTO_INCREMENT PRIMARY KEY,
-  surname    VARCHAR(15) NOT NULL,
-  given_name VARCHAR(15) NOT NULL,
-  birth_date DATE        NOT NULL,
-  hired_at   DATETIME
-);
-
-CREATE TABLE publisher (
-  pub_id INT AUTO_INCREMENT PRIMARY KEY,
-  name   VARCHAR(50) NOT NULL,
-  city   VARCHAR(50) NOT NULL,
-  phone  VARCHAR(15) NOT NULL
-);
-
-CREATE TABLE book (
-  book_id VARCHAR(5)    PRIMARY KEY,
-  type    VARCHAR(20)   NOT NULL CHECK (type IN ('novel', 'historical', 'for kids', 'poems',
-                                                 'crime story', 'science fiction', 'science')),
-  price   DECIMAL(10,3) NOT NULL CHECK (price >= 0),
-  title   VARCHAR(255)  NOT NULL,
-  pub_id  INT           NOT NULL,
-  CONSTRAINT fk_book_publisher FOREIGN KEY (pub_id) REFERENCES publisher(pub_id)
-);
-
-CREATE TABLE loan (
-  invoice_no   INT AUTO_INCREMENT PRIMARY KEY,
-  card_no      VARCHAR(5)    NOT NULL,
-  emp_id       INT           NOT NULL,
-  book_id      VARCHAR(5)    NOT NULL,
-  date_out     DATETIME      NOT NULL,
-  due_date     DATETIME      NOT NULL,
-  returned_at  DATETIME      NULL,
-  penalty      DECIMAL(10,3) NOT NULL DEFAULT 0 CHECK (penalty >= 0),
-  -- chỉ có giá trị khi phiếu còn mở -> unique chỉ áp lên phiếu đang mở
-  open_book_id VARCHAR(5) AS (CASE WHEN returned_at IS NULL THEN book_id END) STORED,
-  CONSTRAINT chk_loan_dates CHECK (date_out < due_date),
-  CONSTRAINT uq_loan_one_open_per_book UNIQUE (open_book_id),
-  CONSTRAINT fk_loan_member   FOREIGN KEY (card_no) REFERENCES member(card_no),
-  CONSTRAINT fk_loan_employee FOREIGN KEY (emp_id)  REFERENCES employee(emp_id),
-  CONSTRAINT fk_loan_book     FOREIGN KEY (book_id) REFERENCES book(book_id),
-  KEY idx_loan_card (card_no),
-  KEY idx_loan_book (book_id),
-  KEY idx_loan_emp_date (emp_id, date_out)
-);
-```
-
-:::pitfall[Check-then-insert ở tầng ứng dụng không chặn được hai lượt mượn đồng thời]{level=mid}
-Bảng `loan` có unique index `uq_loan_one_open_per_book` để mỗi cuốn sách chỉ có một phiếu mượn đang mở. Thử cho mượn một cuốn đang có người giữ sẽ bị chặn ngay ở tầng database:
-
-```text
-ERROR 1062 (23000): Duplicate entry 'B0001' for key 'loan.uq_loan_one_open_per_book'
-```
-
-Ràng buộc này quan trọng hơn mọi `if` trong code Java. Hai thủ thư cùng bấm "cho mượn" cùng lúc, check-then-insert ở tầng ứng dụng sẽ lọt, còn unique index thì không (xem race condition ở [phần 3](/posts/database-phan-3)).
-:::
-
-#### Dữ liệu mẫu
-
-Ngày mượn tính tương đối theo `NOW()` để kết quả "quá hạn", "hôm nay" luôn có ý nghĩa bất kể bạn chạy lúc nào.
-
-```sql
-INSERT INTO member VALUES
- ('M0001', 'Vu',   'Minh Anh',  '12 Hang Bai, Hanoi',  '1996-02-14', 'F', '0901000001'),
- ('M0002', 'Dang', 'Quoc Bao',  '45 Le Loi, Hue',      '1991-08-30', 'M', '0901000002'),
- ('M0003', 'Ngo',  'Thanh Tam', '7 Tran Phu, Da Nang', '2000-12-01', 'M', '0901000003'),
- ('M0004', 'Ly',   'Thu Ha',    '88 Nguyen Hue, HCMC', '1989-05-19', 'F', '0901000004');
-
-INSERT INTO employee (surname, given_name, birth_date, hired_at) VALUES
- ('Bui', 'Duc Long', '1990-03-03', '2023-01-09 08:00:00'),
- ('Mai', 'Ngoc Lan', '1995-10-21', '2024-06-01 08:00:00'),
- ('Cao', 'Van Khoa', '1987-07-07', '2022-02-14 08:00:00');
-
-INSERT INTO publisher (name, city, phone) VALUES
- ('Red River Books',   'Hanoi',            '0241000001'),
- ('Southern Press',    'Ho Chi Minh City', '0281000002'),
- ('Central Coast Pub', 'Da Nang',          '0236100003'),
- ('Tiny Shelf',        'Hanoi',            '0241000004');
-
-INSERT INTO book VALUES
- ('B0001', 'novel',           21.500, 'The Quiet Harbor',       1),
- ('B0002', 'historical',      18.000, 'Dynasties of the Delta', 2),
- ('B0003', 'crime story',     24.900, 'The Last Alibi',         1),
- ('B0004', 'crime story',     19.750, 'Cold Ledger',            3),
- ('B0005', 'science fiction', 27.000, 'Orbit of Glass',         2),
- ('B0006', 'for kids',         8.500, 'Little Lantern',         4),
- ('B0007', 'science',         32.000, 'How Engines Think',      1),
- ('B0008', 'poems',           12.250, 'Monsoon Lines',          3),
- ('B0009', 'novel',           16.000, 'Paper Kites',            1);
-
-INSERT INTO loan (card_no, emp_id, book_id, date_out, due_date, returned_at) VALUES
- ('M0001', 1, 'B0003', NOW() - INTERVAL 60 DAY, NOW() - INTERVAL 46 DAY, NOW() - INTERVAL 50 DAY), -- trả đúng hạn
- ('M0001', 2, 'B0004', NOW() - INTERVAL 40 DAY, NOW() - INTERVAL 26 DAY, NOW() - INTERVAL 20 DAY), -- trả trễ
- ('M0001', 1, 'B0001', NOW() - INTERVAL 20 DAY, NOW() - INTERVAL 6 DAY,  NULL),                    -- quá hạn 6 ngày
- ('M0002', 3, 'B0005', NOW() - INTERVAL 30 DAY, NOW() - INTERVAL 16 DAY, NULL),                    -- quá hạn 16 ngày
- ('M0002', 1, 'B0002', NOW() - INTERVAL 10 DAY, NOW() + INTERVAL 4 DAY,  NULL),                    -- đang mượn, chưa tới hạn
- ('M0003', 2, 'B0003', NOW() - INTERVAL 1 HOUR, NOW() + INTERVAL 14 DAY, NULL),                    -- mượn hôm nay
- ('M0003', 2, 'B0006', NOW() - INTERVAL 2 HOUR, NOW() + INTERVAL 14 DAY, NULL);                    -- mượn hôm nay
-```
-
-#### 30 câu truy vấn
-
-Đề gốc có 30 yêu cầu, nhưng đáp án chỉ có cho 15 câu đầu, và câu 15 trong đáp án lọc nhầm mã thành viên (đề hỏi M0002, đáp án dùng M0001). Dưới đây là lời giải của mình cho cả 30 câu.
-
-**1. Toàn bộ thông tin sách.**
-
-```sql
-SELECT * FROM book;
-```
-
-Trong code thật nên liệt kê cột thay vì `*`: tránh kéo cột thừa qua mạng, và thêm cột mới vào bảng không làm vỡ mapping.
-
-**2. Tên và địa chỉ của các thành viên nam.**
-
-```sql
-SELECT CONCAT(surname, ' ', given_name) AS full_name, address
-FROM member
-WHERE gender = 'M';
-```
-
-**3. Tổng giá của tất cả sách.**
-
-```sql
-SELECT SUM(price) AS total_price FROM book;
-```
-
-**4. Tên và ngày sinh nhân viên, sắp theo ngày sinh tăng dần.**
-
-```sql
-SELECT surname, given_name, birth_date
-FROM employee
-ORDER BY birth_date ASC;
-```
-
-**5. Tên và giá sách loại `novel`, giá từ cao xuống thấp.**
-
-```sql
-SELECT title, price
-FROM book
-WHERE type = 'novel'
-ORDER BY price DESC;
-```
-
-**6. Số nhà xuất bản trong hệ thống.**
-
-```sql
-SELECT COUNT(*) AS publisher_count FROM publisher;
-```
-
-**7. Tên sách và hạn trả của những phiếu đang quá hạn.**
-
-```sql
-SELECT b.title, l.due_date
-FROM loan l
-JOIN book b ON b.book_id = l.book_id
-WHERE l.returned_at IS NULL
-  AND l.due_date < NOW();
-```
-
-Không có `returned_at IS NULL` thì sách đã trả từ lâu vẫn bị tính là quá hạn. Đây chính là lỗi của đáp án gốc, vì mô hình gốc không có cột ngày trả.
-
-**8. Số sách theo từng thể loại.**
-
-```sql
-SELECT type, COUNT(*) AS book_count
-FROM book
-GROUP BY type
-ORDER BY book_count DESC;
-```
-
-**9. Mọi thông tin sách mà thành viên M0001 đã mượn.**
-
-```sql
-SELECT DISTINCT b.*
-FROM loan l
-JOIN book b ON b.book_id = l.book_id
-WHERE l.card_no = 'M0001';
-```
-
-`DISTINCT` vì một người có thể mượn cùng một cuốn nhiều lần. Dạng `WHERE b.book_id IN (SELECT book_id FROM loan WHERE card_no = 'M0001')` cũng đúng và tự loại trùng.
-
-**10. Đặt giá mọi sách `historical` thành 25.99.**
-
-```sql
-UPDATE book SET price = 25.990 WHERE type = 'historical';
-```
-
-**11. Xoá các sách có giá dưới 10.**
-
-```sql
-DELETE FROM book
-WHERE price < 10
-  AND NOT EXISTS (SELECT 1 FROM loan l WHERE l.book_id = book.book_id);
-```
-
-:::tradeoff[Xoá dòng đã có lịch sử: bỏ qua, xoá lịch sử hay soft delete]{level=mid}
-`DELETE FROM book WHERE price < 10` trơn sẽ **lỗi FK** nếu cuốn đó từng có phiếu mượn (ở dữ liệu mẫu, "Little Lantern" giá 8.5 đang được mượn). Có ba lựa chọn: bỏ qua sách có lịch sử (như trên), xoá lịch sử mượn trước (mất dữ liệu kiểm toán, không nên), hoặc soft delete (`is_active = 0`). Với thư viện, mình chọn soft delete. Câu hỏi đúng cần hỏi lại người ra yêu cầu là "xoá" nghĩa là gì.
-:::
-
-**12. Tên sách và ngày mượn của sách thể loại `science fiction`.**
-
-```sql
-SELECT b.title, l.date_out
-FROM loan l
-JOIN book b ON b.book_id = l.book_id
-WHERE b.type = 'science fiction';
-```
-
-**13. Giá trung bình của tất cả sách.**
-
-```sql
-SELECT ROUND(AVG(price), 3) AS avg_price FROM book;
-```
-
-**14. Tên sách và tên NXB của sách có tiêu đề bắt đầu bằng "The".**
-
-```sql
-SELECT b.title, p.name AS publisher
-FROM book b
-JOIN publisher p ON p.pub_id = b.pub_id
-WHERE b.title LIKE 'The%';
-```
-
-:::pitfall[`LIKE` không phân biệt hoa thường trên MySQL 8 nhưng có trên PostgreSQL]{level=junior}
-Collation mặc định của MySQL 8 (`utf8mb4_0900_ai_ci`) không phân biệt hoa thường, nên `'the%'` cũng khớp. PostgreSQL phân biệt, phải dùng `ILIKE` hoặc `lower()`.
-:::
-
-**15. Tên sách và ngày mượn mà thành viên M0002 đã mượn, với sách giá trên 20.**
-
-```sql
-SELECT b.title, l.date_out
-FROM loan l
-JOIN book b ON b.book_id = l.book_id
-WHERE l.card_no = 'M0002'
-  AND b.price > 20;
-```
-
-**16. Sách và tên NXB, chỉ những sách có ít nhất một phiếu mượn.**
-
-```sql
-SELECT b.book_id, b.title, p.name AS publisher
-FROM book b
-JOIN publisher p ON p.pub_id = b.pub_id
-WHERE EXISTS (SELECT 1 FROM loan l WHERE l.book_id = b.book_id);
-```
-
-:::tradeoff[`EXISTS` hay `JOIN` để lọc "có ít nhất một"]{level=mid}
-`EXISTS` là **semi-join**: dừng ở phiếu đầu tiên tìm thấy và không nhân dòng. `JOIN loan` thì sách mượn 2 lần xuất hiện 2 lần, phải thêm `DISTINCT`.
-:::
-
-**17. Số sách mỗi NXB đã xuất bản.**
-
-```sql
-SELECT p.pub_id, p.name, COUNT(b.book_id) AS book_count
-FROM publisher p
-LEFT JOIN book b ON b.pub_id = p.pub_id
-GROUP BY p.pub_id, p.name;
-```
-
-`LEFT JOIN` để NXB chưa có sách nào vẫn hiện với số 0.
-
-**18. Tên sách và NXB của sách có giá cao hơn giá trung bình.**
-
-```sql
-SELECT b.title, p.name AS publisher, b.price
-FROM book b
-JOIN publisher p ON p.pub_id = b.pub_id
-WHERE b.price > (SELECT AVG(price) FROM book);
-```
-
-Subquery không tương quan (non-correlated) chỉ chạy một lần.
-
-**19. Mọi thành viên và số lần mượn sách của họ.**
-
-```sql
-SELECT m.card_no, m.surname, m.given_name, COUNT(l.invoice_no) AS loan_count
-FROM member m
-LEFT JOIN loan l ON l.card_no = m.card_no
-GROUP BY m.card_no, m.surname, m.given_name;
-```
-
-M0004 chưa mượn lần nào, hiện với số 0.
-
-**20. Tên sách và NXB của sách đắt nhất và rẻ nhất.**
-
-```sql
-SELECT b.title, p.name AS publisher, b.price
-FROM book b
-JOIN publisher p ON p.pub_id = b.pub_id
-WHERE b.price = (SELECT MAX(price) FROM book)
-   OR b.price = (SELECT MIN(price) FROM book);
-```
-
-:::pitfall[`ORDER BY ... LIMIT 1` bỏ sót các dòng đồng hạng]{level=junior}
-Lọc `WHERE price = (SELECT MAX(price) FROM book) OR price = (SELECT MIN(price) FROM book)` trả về **mọi** cuốn đồng hạng. `ORDER BY price DESC LIMIT 1` chỉ lấy một cuốn, có thể bỏ sót.
-:::
-
-**21. Tổng số sách các NXB đã xuất bản.**
-
-Đề hơi mơ hồ. Nếu chỉ cần một con số thì `SELECT COUNT(*) FROM book;`. Mình hiểu là "số sách mỗi NXB kèm dòng tổng":
-
-```sql
-SELECT COALESCE(p.name, 'TOTAL') AS publisher, COUNT(*) AS book_count
-FROM book b
-JOIN publisher p ON p.pub_id = b.pub_id
-GROUP BY p.name WITH ROLLUP;
-```
-
-:::til[`WITH ROLLUP` thêm dòng tổng, `GROUPING()` phân biệt nó với NULL thật]{level=mid}
-`WITH ROLLUP` thêm dòng tổng cộng (cột nhóm bằng NULL). PostgreSQL viết `GROUP BY ROLLUP (p.name)`. Lưu ý `COALESCE` sẽ nhầm nếu cột nhóm vốn có NULL thật; khi đó dùng hàm `GROUPING(p.name)` để phân biệt.
-:::
-
-**22. Sách và NXB của sách có ít nhất một phiếu mượn được trả đúng hạn.**
-
-```sql
-SELECT b.title, p.name AS publisher
-FROM book b
-JOIN publisher p ON p.pub_id = b.pub_id
-WHERE EXISTS (
-  SELECT 1 FROM loan l
-  WHERE l.book_id = b.book_id
-    AND l.returned_at IS NOT NULL
-    AND l.returned_at <= l.due_date
-);
-```
-
-"Không trễ hạn" cần định nghĩa rõ: mình hiểu là *đã trả* và *trả trước hạn*. Phiếu đang mở mà chưa tới hạn thì chưa thể kết luận.
-
-**23. Thành viên đã từng mượn sách và số lần mượn, sắp giảm dần.**
-
-```sql
-SELECT m.card_no, m.surname, m.given_name, COUNT(*) AS loan_count
-FROM member m
-JOIN loan l ON l.card_no = m.card_no
-GROUP BY m.card_no, m.surname, m.given_name
-ORDER BY loan_count DESC;
-```
-
-Khác câu 19: dùng `INNER JOIN` vì chỉ lấy người *đã* mượn.
-
-**24. Số sách mỗi NXB, chỉ giữ NXB có từ 2 sách trở lên.**
-
-```sql
-SELECT p.pub_id, p.name, COUNT(*) AS book_count
-FROM publisher p
-JOIN book b ON b.pub_id = p.pub_id
-GROUP BY p.pub_id, p.name
-HAVING COUNT(*) >= 2;
-```
-
-**25. Thành viên đã mượn sách `crime story` ít nhất hai lần.**
-
-```sql
-SELECT m.card_no, m.surname, m.given_name, COUNT(*) AS crime_loans
-FROM member m
-JOIN loan l ON l.card_no = m.card_no
-JOIN book b ON b.book_id = l.book_id
-WHERE b.type = 'crime story'
-GROUP BY m.card_no, m.surname, m.given_name
-HAVING COUNT(*) >= 2;
-```
-
-Lọc thể loại ở `WHERE` (trước khi gom), ngưỡng số lượng ở `HAVING` (sau khi gom). Nếu cần "hai cuốn *khác nhau*" thì dùng `COUNT(DISTINCT l.book_id)`.
-
-**26. Sách đang mượn chưa trả, ngày mượn và số ngày quá hạn.**
-
-```sql
-SELECT b.title, l.date_out,
-       GREATEST(DATEDIFF(CURRENT_DATE, l.due_date), 0) AS days_overdue
-FROM loan l
-JOIN book b ON b.book_id = l.book_id
-WHERE l.returned_at IS NULL;
-```
-
-`DATEDIFF(a, b)` trong MySQL trả về `a - b` tính theo ngày. `GREATEST(..., 0)` để sách chưa tới hạn hiện 0 thay vì số âm. PostgreSQL: `GREATEST(CURRENT_DATE - l.due_date::date, 0)`.
-
-**27. Tên sách và NXB của sách chưa trả, quá hạn hơn 7 ngày.**
-
-```sql
-SELECT b.title, p.name AS publisher,
-       DATEDIFF(CURRENT_DATE, l.due_date) AS days_overdue
-FROM loan l
-JOIN book b      ON b.book_id = l.book_id
-JOIN publisher p ON p.pub_id = b.pub_id
-WHERE l.returned_at IS NULL
-  AND l.due_date < CURRENT_DATE - INTERVAL 7 DAY;
-```
-
-:::pitfall[Bọc cột trong hàm làm điều kiện không dùng được index]{level=mid}
-Viết điều kiện dạng `due_date < <hằng số>` thay vì `DATEDIFF(...) > 7`. Bọc cột trong hàm sẽ không dùng được index trên `due_date` (điều kiện không còn **sargable**), còn so cột trơn với một hằng số tính sẵn thì dùng được.
-:::
-
-**28. Hôm nay mỗi nhân viên lập bao nhiêu phiếu.**
-
-```sql
-SELECT e.emp_id, e.surname, e.given_name, COUNT(l.invoice_no) AS invoices_today
-FROM employee e
-LEFT JOIN loan l
-       ON l.emp_id = e.emp_id
-      AND l.date_out >= CURRENT_DATE
-      AND l.date_out <  CURRENT_DATE + INTERVAL 1 DAY
-GROUP BY e.emp_id, e.surname, e.given_name;
-```
-
-:::pitfall[Đếm theo "hôm nay": điều kiện trong `ON`, khoảng nửa mở và timezone]{level=mid}
-Khi đếm số phiếu mỗi nhân viên lập "hôm nay" bằng `employee LEFT JOIN loan`, có ba điểm dễ sai:
-
-- Điều kiện ngày nằm trong `ON` (không phải `WHERE`) để nhân viên không lập phiếu nào vẫn hiện số 0.
-- Dùng khoảng nửa mở `[hôm nay, ngày mai)` thay vì `DATE(date_out) = CURRENT_DATE`, để index `(emp_id, date_out)` dùng được.
-- "Hôm nay" theo timezone nào? `CURRENT_DATE` lấy timezone của session MySQL. Nếu server chạy UTC mà thư viện ở Việt Nam (UTC+7) thì 0h–7h sáng bị tính nhầm sang ngày hôm trước. Nên tính mốc ngày ở ứng dụng theo timezone nghiệp vụ rồi truyền vào làm tham số.
-:::
-
-**29. Sách có ít nhất một phiếu mượn và thuộc NXB ở Hà Nội, kèm số lần được mượn.**
-
-```sql
-SELECT b.title, COUNT(*) AS loan_count
-FROM book b
-JOIN publisher p ON p.pub_id = b.pub_id
-JOIN loan l      ON l.book_id = b.book_id
-WHERE p.city = 'Hanoi'
-GROUP BY b.book_id, b.title;
-```
-
-**30. Sách có giá thấp hơn giá trung bình toàn bộ và thuộc NXB ở Hà Nội.**
-
-```sql
-SELECT b.title, b.price
-FROM book b
-JOIN publisher p ON p.pub_id = b.pub_id
-WHERE p.city = 'Hanoi'
-  AND b.price < (SELECT AVG(price) FROM book);
-```
-
-"Giá trung bình của tất cả sách" là trung bình toàn bảng, không phải trung bình của sách Hà Nội, nên subquery không lọc theo thành phố. Nếu đề muốn trung bình của riêng sách Hà Nội thì subquery cũng phải join và lọc theo `city`. Lại là một chỗ cần hỏi lại yêu cầu.
-
 ## Câu hỏi phỏng vấn
 
 ### Junior
@@ -782,6 +316,10 @@ Không. Phụ thuộc một phần chỉ xảy ra khi khoá có từ hai cột t
 Vi phạm 1NF. Không thể đặt FK hay unique trên từng tag, tìm theo tag phải `LIKE '%b%'` (không dùng được index, còn khớp nhầm "bb"), thêm/xoá một tag phải parse chuỗi. Nên tách thành bảng `item_tag(item_id, tag)`.
 :::
 
+:::interview[Bảng có các cột `phone1`, `phone2`, `phone3` (hoặc `ActivityID1..3`) vi phạm dạng chuẩn nào? Còn dữ liệu bị lặp giữa các dòng thì sao?]{level=junior}
+Các cột đánh số là **nhóm cột lặp**, vi phạm 1NF: thêm phần tử thứ tư phải sửa schema, tìm theo giá trị phải `OR` nhiều cột. Sửa bằng bảng con `(owner_id, value)`. Còn dữ liệu lặp giữa các dòng (cùng tên, địa chỉ của một người xuất hiện ở nhiều dòng) không phải lỗi 1NF mà là triệu chứng của phụ thuộc một phần (2NF) hoặc bắc cầu (3NF): thông tin đó phụ thuộc vào một cột khác chứ không phải khoá, nên phải tách ra bảng riêng.
+:::
+
 ### Mid
 
 :::interview[3NF khác BCNF thế nào? Cho ví dụ.]{level=mid}
@@ -796,8 +334,8 @@ BCNF đòi hỏi mọi định thức (vế trái của phụ thuộc hàm) ph�
 Không, nếu nghĩa là "giá tại thời điểm mua". Đó là một sự thật lịch sử phụ thuộc vào cả dòng đơn hàng, khác với giá hiện tại ở bảng `product`. Không lưu thì đổi giá sản phẩm sẽ làm sai mọi hoá đơn cũ.
 :::
 
-:::interview[Làm sao đảm bảo "một cuốn sách chỉ có một phiếu mượn đang mở" ở tầng database?]{level=mid}
-PostgreSQL: partial unique index `UNIQUE (book_id) WHERE returned_at IS NULL`. MySQL: generated column bằng `book_id` khi chưa trả, NULL khi đã trả, rồi đặt unique trên cột đó (unique cho phép nhiều NULL). Kiểm tra trong code thôi thì không đủ vì race condition giữa hai request đồng thời.
+:::interview[Chuẩn hoá có làm hệ thống chậm đi không?]{level=mid}
+Đường ghi thường nhanh hơn (sửa một chỗ, dòng nhỏ hơn, ít index hơn mỗi bảng). Đường đọc có thể cần thêm join, nhưng join theo khoá có index trên OLTP thường rẻ. Chậm thật chỉ xuất hiện ở các truy vấn tổng hợp lớn hoặc đường đọc rất nóng, và khi đó mới phi chuẩn hoá có chọn lọc, dựa trên số đo chứ không dựa trên phỏng đoán.
 :::
 
 ### Senior
@@ -812,6 +350,10 @@ Hiếm. Nó chỉ xuất hiện khi có quy tắc nghiệp vụ dạng vòng (A�
 
 :::interview[Schema chuẩn hoá cho OLTP khác thế nào với schema cho báo cáo/OLAP?]{level=senior}
 OLTP: nhiều ghi nhỏ, cần đúng, nên chuẩn hoá 3NF/BCNF, index phục vụ truy vấn điểm. OLAP: đọc quét lớn, ít ghi, nên dùng star/snowflake schema (bảng fact + dimension phi chuẩn hoá), thường lưu dạng cột (columnar) trong kho dữ liệu riêng, nạp qua ETL/CDC. Trộn hai loại tải trên một DB làm báo cáo nặng khoá/chiếm IO của giao dịch.
+:::
+
+:::interview[Bảng production 50 triệu dòng đang vi phạm 3NF. Bạn tách bảng thế nào mà không downtime?]{level=senior}
+Dùng mô hình **expand–contract** (parallel change) qua nhiều lần deploy: (1) tạo bảng mới, chưa ai đọc; (2) code ghi song song vào cả cột cũ và bảng mới; (3) backfill dữ liệu cũ theo lô nhỏ (vài nghìn dòng mỗi lô, có nghỉ) để không khoá bảng lâu và không làm replica lag; (4) đối soát hai nguồn; (5) chuyển đường đọc sang bảng mới, có feature flag để quay lại; (6) dừng ghi cột cũ rồi mới `DROP`. Mỗi bước đều rollback được. `ALTER TABLE` lớn trên MySQL nên dùng online DDL (`ALGORITHM=INPLACE/INSTANT`) hoặc công cụ như gh-ost/pt-online-schema-change.
 :::
 
 ## Từ vựng tiếng Anh
@@ -829,10 +371,8 @@ OLTP: nhiều ghi nhỏ, cần đúng, nên chuẩn hoá 3NF/BCNF, index phục 
 | atomic | /əˈtɒmɪk/ | nguyên tử, không chia nhỏ | "A comma-separated list in one column is not atomic." |
 | spurious tuple | /ˈspjʊəriəs ˈtjuːpl/ | dòng giả sinh ra khi join | "Splitting the table without the business rule would create spurious tuples on join." |
 | source of truth | /sɔːs əv truːθ/ | nguồn dữ liệu gốc | "The orders table is the source of truth; the counter is just a cache." |
-| generated column | /ˈdʒenəreɪtɪd ˈkɒləm/ | cột sinh tự động | "I used a generated column to emulate a partial unique index in MySQL." |
-| sargable | /ˈsɑːɡəbl/ | điều kiện dùng được index | "Wrapping the column in DATE() makes the predicate non-sargable." |
-| semi-join | /ˈsemi dʒɔɪn/ | phép nửa kết nối (EXISTS) | "EXISTS acts as a semi-join, so it doesn't duplicate rows." |
-| ambiguous requirement | /æmˈbɪɡjuəs rɪˈkwaɪəmənt/ | yêu cầu mơ hồ | "The requirement was ambiguous, so I confirmed whether 'delete' meant hard or soft delete." |
+| expand–contract migration | /ɪkˈspænd ˈkɒntrækt/ | đổi schema theo kiểu mở rộng rồi thu hẹp, không downtime | "I'd split the table with an expand–contract migration so every step can be rolled back." |
+| lossless decomposition | /ˈlɒsləs ˌdiːkɒmpəˈzɪʃn/ | tách bảng không mất thông tin | "A normal-form decomposition must be lossless: joining the pieces gives back exactly the original rows." |
 
 ---
 
