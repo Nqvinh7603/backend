@@ -335,6 +335,8 @@ PostgreSQL lets you write `WHERE (created_at, id) < (:c, :i)` (a row value compa
 
 The cursor is usually encoded (base64 of `created_at|id`) into an opaque `next_cursor` string so clients don't depend on internal details.
 
+In Spring Data JPA, OFFSET is `Pageable` + `Page` (with an extra `COUNT(*)`), while `Slice` fetches `size + 1` rows to skip the count: see [the pagination and dynamic filters post](/en/posts/phan-trang-va-loc-dong-jpa-specification).
+
 ::::deep[If you're stuck with OFFSET: deferred join, and the cost of COUNT(*)]
 The **deferred join** trick: paginate over a covering index to get just the ids, then join back for the full columns of those 20 rows.
 

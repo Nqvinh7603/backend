@@ -158,7 +158,7 @@ Kafka không xoá khi đọc. Mỗi consumer group chỉ lưu **một con số c
 
 10.000 record gửi lẻ là 10.000 lượt đi-về; gửi batch 500 record chỉ còn 20 request.
 
-Producer gom record theo partition vào batch (`batch.size`, mặc định 16 KB) và chờ tối đa `linger.ms` để batch đầy hơn. Kafka 4.0 đổi mặc định `linger.ms` từ 0 thành 5 ms (KIP-1030): chờ vài ms cho throughput tốt hơn mà latency gần như không đổi. Consumer cũng kéo theo batch (`fetch.min.bytes`, `max.poll.records`).
+Producer gom record theo partition vào batch (`batch.size`, mặc định 16 KB) và chờ tối đa `linger.ms` để batch đầy hơn. Kafka 4.0 đổi mặc định `linger.ms` từ 0 thành 5 ms (KIP-1030): chờ vài ms cho throughput tốt hơn mà latency gần như không đổi. Consumer cũng kéo theo batch (`fetch.min.bytes`, `max.poll.records`). Số đo thật của `linger.ms` và nén trên Kafka 4.3 có ở [bài producer bên trong](/posts/kafka-producer-ben-trong).
 
 :::tradeoff[`linger.ms` lớn hơn: throughput tăng, latency tăng]{level=senior}
 - `linger.ms=0`: gửi ngay khi I/O thread rảnh. Latency thấp nhất, nhưng batch nhỏ, nhiều request, tốn CPU và mạng hơn trên mỗi record.
@@ -224,7 +224,7 @@ flowchart LR
 :::tradeoff[Nhiều partition: throughput và song song cao hơn, nhưng có giá]{level=senior}
 - **Lợi**: nhiều consumer song song hơn, tải ghi đều hơn. Công thức thô: số partition ≥ max(throughput mục tiêu / throughput producer trên một partition, throughput mục tiêu / throughput mỗi consumer). Cần 1 GB/s, mỗi consumer 50 MB/s → ít nhất 20 partition.
 - **Giá**: mỗi partition là file segment và index mở trên broker. Follower phải sao chép nhiều hơn, commit chậm hơn khi giữa một cặp broker có nhiều partition. Producer giữ một batch cho mỗi partition nên tốn RAM, batch nhỏ hơn. Rebalance và bầu leader khi broker chết lâu hơn.
-- **Không giảm được**, tăng thì phá thứ tự theo key. Ước lượng cho tải tương lai: thường vài chục partition cho topic quan trọng, không phải hàng nghìn.
+- **Không giảm được**, tăng thì phá thứ tự theo key. Ước lượng cho tải tương lai: thường vài chục partition cho topic quan trọng, không phải hàng nghìn. Cách tính chi tiết và cách chuyển sang topic mới khi cần giảm: [số partition, lag và tác vụ chạy lâu](/posts/kafka-so-partition-lag-va-tac-vu-dai).
 :::
 
 ## 6. Vì sao Kafka bền: replication, ISR, acks
@@ -268,6 +268,8 @@ sequenceDiagram
 | `1` | Leader đã ghi vào log của nó | Leader chết trước khi follower kịp sao chép |
 | `all` (`-1`) | Mọi replica **trong ISR hiện tại** đã có record | Chỉ khi tất cả replica trong ISR cùng mất |
 
+Trong lúc chờ follower, request `acks=all` nằm trong "purgatory" của broker, được hẹn giờ bằng hierarchical timing wheel ([timing wheel hoạt động thế nào](/posts/he-thong-liveness-timing-wheel-va-disruptor)).
+
 Lỗ hổng của `acks=all`: ISR co lại chỉ còn leader thì "mọi replica trong ISR" chỉ là một máy, bền như `acks=1`. `min.insync.replicas` chặn lỗ này: với `acks=all`, ISR nhỏ hơn ngưỡng thì leader **từ chối ghi** (`NotEnoughReplicasException`) thay vì nhận rồi có nguy cơ mất.
 
 Thí nghiệm trên cluster 3 broker, dừng broker 3:
@@ -308,7 +310,7 @@ Leader chết thì controller chọn leader mới **trong ISR**, nên leader m�
 
 Retry gây **trùng** (leader đã ghi nhưng ACK mất, producer gửi lại) và **đảo thứ tự** (nhiều request đang bay, `max.in.flight.requests.per.connection` > 1: batch 1 lỗi, retry sau khi batch 2 đã thành công).
 
-`enable.idempotence=true` (idempotent: làm lại nhiều lần vẫn như một lần; mặc định từ Kafka 3.0, cùng với `acks=all`) giải cả hai. Mỗi producer có **producer id**, mỗi batch có **sequence number** theo partition; broker bỏ batch có sequence đã thấy và từ chối batch đến sai thứ tự. Giới hạn: `max.in.flight.requests.per.connection` ≤ 5, và chỉ chống trùng **trong một phiên producer** (restart có id mới; muốn chống trùng xuyên phiên thì dùng `transactional.id`).
+`enable.idempotence=true` (idempotent: làm lại nhiều lần vẫn như một lần; mặc định từ Kafka 3.0, cùng với `acks=all`) giải cả hai. Mỗi producer có **producer id**, mỗi batch có **sequence number** theo partition; broker bỏ batch có sequence đã thấy và từ chối batch đến sai thứ tự. Giới hạn: `max.in.flight.requests.per.connection` ≤ 5, và chỉ chống trùng **trong một phiên producer** (restart có id mới; muốn chống trùng xuyên phiên thì dùng `transactional.id`). Transaction chạy bên trong thế nào (coordinator, control marker, LSO, fencing) có ở [bài producer bên trong](/posts/kafka-producer-ben-trong).
 
 `send` là bất đồng bộ: nó chỉ đưa record vào buffer và trả về `Future<RecordMetadata>`. Bọc `send` trong `try/catch` không bắt được lỗi broker; lỗi chỉ đến qua callback hoặc `future.get()`.
 

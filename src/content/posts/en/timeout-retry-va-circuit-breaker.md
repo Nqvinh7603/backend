@@ -37,6 +37,8 @@ Tomcat has 200 threads by default; when a third party hangs, they get held one b
 | **Read timeout** (or a whole-request timeout) | waiting for the response | the provider's real p99 plus a margin, not "30 seconds to be safe" |
 | **Deadline** (overall operation timeout) | every call, retries included | within your own API's promise, e.g. 3 s |
 
+Between internal services, gRPC has deadlines built in and propagates them through every hop, so downstream services know how much time is left; see [Communication in system design: REST, gRPC, HTTP/2](/en/posts/giao-tiep-dong-bo-rest-grpc-http2).
+
 ```java
 HttpClient http = HttpClient.newBuilder()
         .connectTimeout(Duration.ofSeconds(1))
@@ -74,7 +76,7 @@ Every outbound client needs explicit connect and read timeouts, reviewed as part
 
 A transient failure is one that clears on its own within seconds (a network blip, a 503 while the other side deploys). Three questions before retrying:
 
-1. **Is this error worth retrying?** Yes: timeouts, connection errors, 429, 502, 503, 504. No: 400, 401, 403, 404, 422 (sending the same thing again fails the same way). 500 depends: many APIs return 500 for data errors.
+1. **Is this error worth retrying?** Yes: timeouts, connection errors, 429, 502, 503, 504. No: 400, 401, 403, 404, 422 (sending the same thing again fails the same way). 500 depends: many APIs return 500 for data errors. On a 429, wait for the `Retry-After` header if there is one; how the server side produces a 429 is in [Rate limiting: five algorithms and a token bucket on Redis](/en/posts/rate-limiting-thuat-toan-va-redis).
 2. **Is it safe to resend?** GET is safe. A POST that creates a transaction is only safe if the other side supports an **idempotency key**: the same key returns the previous result instead of creating a second transaction. Without one, a timeout on a money transfer is an "unknown" state: query the status before resending. Designing keys is covered in the [idempotency post](/en/posts/idempotency-trong-he-thong-phan-tan).
 3. **How long to wait between attempts?** **Exponential backoff** (the wait doubles after each attempt) with a cap, plus **jitter** (a random wait) so thousands of clients don't retry at the same instant.
 
@@ -133,6 +135,8 @@ Retrying a dead service only holds more threads and keeps it from recovering, be
 - **CLOSED**: calls go through and failures are counted.
 - **OPEN**: past the threshold, every call is rejected immediately for a while.
 - **HALF_OPEN**: when the wait is over, a few trial calls are allowed; success closes the circuit, failure opens it again.
+
+In microservices, every call between services is a "third party" in this sense: one slow service holds threads all the way up the chain; see [Microservices: when to split and finding service boundaries](/en/posts/microservices-ranh-gioi-service).
 
 ```mermaid
 stateDiagram-v2

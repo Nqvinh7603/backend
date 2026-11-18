@@ -114,7 +114,7 @@ Cần cả **idle timeout** (15–30 phút không hoạt động) và **absolute
 
 ### 3.2. Session có khó scale không?
 
-Slide nói session "stateful nên khó scale". Chỉ đúng khi session nằm trong RAM từng instance; Spring Session + Redis cho mọi instance dùng chung, thêm một lần đọc dưới 1 ms mỗi request.
+Slide nói session "stateful nên khó scale". Chỉ đúng khi session nằm trong RAM từng instance; Spring Session + Redis cho mọi instance dùng chung, thêm một lần đọc dưới 1 ms mỗi request. Cách đưa session ra database bằng Spring Session JDBC, giới hạn số phiên và remember-me có ở [bài Spring Session và remember-me](/posts/spring-session-va-remember-me).
 
 :::tradeoff[Session lưu trong Redis hay JWT stateless]{level=senior}
 - **Session + Redis**: thu hồi tức thì, cookie nhỏ, không đưa dữ liệu ra client, dễ làm "đăng xuất mọi thiết bị". Cái giá: mọi request phụ thuộc Redis, chỉ hợp khi các service cùng tin một store.
@@ -255,6 +255,8 @@ Dòng cuối là gợi ý "embed session into token" của slide; thường ch�
 ## 7. Spring Security 6
 
 **Ý chính:** web dùng session thì đặt cờ cookie và thêm Redis; API nhận JWT là resource server (service tự kiểm token): cố định thuật toán, kiểm `aud`. Bẫy khi lên Spring Boot 3: SecurityContext không tự lưu vào session.
+
+Lab chạy thật cho hai phía nằm ở hai bài riêng: web session với filter chain và `UserDetailsService` trong [form login với Spring Security](/posts/spring-security-form-login), API stateless phát và kiểm JWT trong [Spring Security cho REST API](/posts/spring-security-rest-jwt-resource-server).
 
 ::::deep[Cấu hình session, resource server JWT và bẫy SecurityContext]
 Cấu hình Spring Security 6 dưới đây chưa chạy trong ứng dụng thật. Ứng dụng web dùng session (Spring Boot 3):

@@ -120,6 +120,7 @@ Những điều slide không nói nhưng hay gây bug:
 - **Bỏ qua `@Version`**: không tăng version (trừ khi tự `set u.version = u.version + 1`), nên optimistic locking không bảo vệ được.
 - **Bỏ qua cascade và callback** (`@PreUpdate`, `@PreRemove`, Envers audit). Bulk delete cha không xoá con; FK constraint sẽ báo lỗi.
 - **Bỏ qua cache cấp 2** theo từng entity: Hibernate invalidate cả vùng cache của entity đó.
+- **`clearAutomatically` cũng có giá**: nó detach mọi entity đã load, nên thay đổi trên chúng sau câu bulk âm thầm mất. [Bài giỏ hàng và đặt hàng](/posts/gio-hang-va-dat-hang-spring) gặp đúng lỗi này với giỏ hàng: chỉ giữ `flushAutomatically`, rồi `refresh` entity nào cần giá trị mới.
 :::
 
 ### 2.3. Hạn chế của JPQL
@@ -277,7 +278,7 @@ Page<Course> page = courseRepository.findAll(
         PageRequest.of(filter.page(), Math.min(filter.size(), 100), Sort.by("createdAt").descending()));
 ```
 
-`Specification.allOf` có từ Spring Data JPA 3.0; bản cũ dùng `Specification.where(a).and(b)`.
+`Specification.allOf` có từ Spring Data JPA 3.0; bản cũ dùng `Specification.where(a).and(b)`. Phân trang kèm bộ lọc động (`Pageable`, `Page` hay `Slice`, gộp OR các khoảng giá, chặn cột sort lạ) có ở [bài phân trang và lọc động](/posts/phan-trang-va-loc-dong-jpa-specification).
 
 :::pitfall[`(:p is null or col = :p)` làm DB khó chọn index]{level=mid}
 Mẹo hay gặp nhưng nên tránh: JPQL kiểu `where (:status is null or c.status = :status)`. Viết nhanh, nhưng DB khó chọn index tốt cho mọi tổ hợp. Thêm nữa, `like '%keyword%'` không dùng được index B-tree; tìm kiếm thật nên dùng full-text index hoặc Elasticsearch.
@@ -512,6 +513,8 @@ Vì sao nên **tắt**:
 
 Tắt bằng `spring.jpa.open-in-view=false`. Chỗ nào từng dựa vào nó sẽ ném `LazyInitializationException`, và đó là điều tốt: nó chỉ đúng chỗ cần fetch join, entity graph hoặc DTO projection trong service.
 :::
+
+Cùng gốc vấn đề: entity cất vào HTTP session cũng mất persistence context ở request sau, chạm field lazy là lỗi; [bài session và remember-me](/posts/spring-session-va-remember-me) giải thích vì sao session chỉ nên giữ id hoặc DTO.
 
 ## Bài tập
 

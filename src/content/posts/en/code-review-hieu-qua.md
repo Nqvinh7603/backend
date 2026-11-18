@@ -82,7 +82,7 @@ When a change touches a public method or a shared type, open the IDE (or the rev
 
 ## 3. The process
 
-**Key idea:** minor change → asynchronous peer review on the MR; major change → a group review session. The author carries most of the responsibility: self-review, write the description, assign reviewers only once CI is green.
+**Key idea:** minor change → asynchronous peer review on the MR; major change → a group review session. The author carries most of the responsibility: self-review, write the description, assign reviewers only once CI is green. The same holds for code an AI agent wrote: the author verifies it before asking for review ([working with AI coding agents](/en/posts/lam-viec-voi-ai-coding-agent-cho-backend)).
 
 Peer review needs one (or two) reviewers. Group review: the author walks the people affected through the design and the risky parts. For architectural changes, get a design doc approved **before** writing code, so the code review doesn't turn into a design debate.
 

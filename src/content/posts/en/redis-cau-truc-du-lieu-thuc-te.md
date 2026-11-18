@@ -324,6 +324,8 @@ An atomic claim only stops duplicate processing. The two biggest remaining holes
 4. **Clock skew between instances**: workers compare scores with their own machine's clock. A skew of a few hundred ms only makes cancellations slightly early or late; for large skews, use Redis's `TIME` as the shared reference.
 5. **Losing Redis data** (an asynchronous failover, an accidental flush): the database safety-net scan from point 1 covers this case too. This is why Redis shouldn't be the only place that knows "which rides need cancelling".
 6. **One giant ZSET on Cluster** is one key on one node. With millions of elements, split it into bucketed keys (`order:pending-timeout:{0..15}` by a hash of the orderId) and have each worker scan the buckets.
+
+When timers are reset constantly (a million devices sending heartbeats, ~333K resets per second), each reset is a round trip to Redis; the ZSET is compared with an in-memory timing wheel in [A liveness system: from a Redis sorted set to a timing wheel and the LMAX Disruptor](/en/posts/he-thong-liveness-timing-wheel-va-disruptor).
 ::::
 
 ## 9. Good habits when using Redis
@@ -334,6 +336,7 @@ An atomic claim only stops duplicate processing. The two biggest remaining holes
 - **Don't run long jobs on the server**: Lua scripts with big loops, O(N) commands on large collections (section 5, [part 1](/en/posts/redis-ben-trong-vi-sao-nhanh)).
 - **Short TTLs for caches, and spread them** with jitter so keys don't expire all at once ([cache failures](/en/posts/su-co-cache-avalanche-breakdown-penetration)).
 - **Avoid big keys**: a string over 10 KB or a collection over 5,000 members is already worth a second look. Find them with `redis-cli --bigkeys`, `--memkeys`, `MEMORY USAGE`; delete them with `UNLINK` instead of `DEL` ([the big key section](/en/posts/su-co-cache-avalanche-breakdown-penetration)).
+- **Know one node's ceiling**: roughly 50K SET/s and 80K GET/s without pipelining, and keep each instance ≤ 32 GB; the numbers and a 1-million-QPS counter case study are in [Caching in system design: cache tiers and large-scale counters](/en/posts/cache-nhieu-tang-va-bo-dem-quy-mo-lon).
 
 ::::deep[Four more habits and a complexity table for common commands]
 - **Choose the right structure** instead of stuffing everything into a JSON string.

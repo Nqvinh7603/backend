@@ -162,6 +162,7 @@ Don't "filter dangerous characters on input": at input time you don't know wheth
 
 - Thymeleaf's `th:text` escapes by default, `th:utext` doesn't. React escapes everything except `dangerouslySetInnerHTML`.
 - User-authored HTML must go through an **allowlist-based sanitizer** (OWASP Java HTML Sanitizer, jsoup `Safelist`).
+- Uploads are an attack channel too: an HTML/SVG file served from your origin is XSS, and the client's filename pasted into a path is path traversal; magic-byte checks, generated names and safe serving are in [file upload in Spring MVC](/en/posts/upload-file-spring-mvc).
 
 ### 3.3. Content Security Policy
 
@@ -208,7 +209,7 @@ sequenceDiagram
 
 ### 4.3. Spring Security 6 and CSRF
 
-CSRF is on by default for POST, PUT, PATCH and DELETE. Since version 6 the token is loaded **lazily** and masked with XOR (against BREACH), so the SPA setup differs from version 5.
+CSRF is on by default for POST, PUT, PATCH and DELETE. Since version 6 the token is loaded **lazily** and masked with XOR (against BREACH), so the SPA setup differs from version 5. In server-rendered forms Thymeleaf's `th:action` adds the hidden token for you; a custom login page with CSRF is built in [form login with Spring Security](/en/posts/spring-security-form-login).
 
 ::::deep[SameSite vs CSRF tokens, and the CSRF setup for an SPA]
 :::tradeoff[Rely on SameSite alone or keep CSRF tokens]{level=senior}
@@ -247,7 +248,7 @@ The `csrf.disable()` in many tutorials is only correct for a **pure bearer-token
 L7 defenses:
 
 - **CDN caching** for public content.
-- **Rate limiting** in Nginx (`limit_req`) and in the app (Bucket4j, Resilience4j, Redis), token bucket or sliding window, answering `429` with `Retry-After`.
+- **Rate limiting** in Nginx (`limit_req`) and in the app (Bucket4j, Resilience4j, Redis), token bucket or sliding window, answering `429` with `Retry-After` (five algorithms compared and a token bucket on Redis in [the rate limiting post](/en/posts/rate-limiting-thuat-toan-va-redis)).
 - **Caps on everything the client controls**: body size, page `size`, search string length.
 - **Login endpoint**: rate-limit before hashing the password, since each hash costs ~100 ms of CPU on purpose.
 - **Timeouts and bulkheads** (splitting resources into separate compartments) so a hammered endpoint can't eat every thread ([web and REST APIs](/en/posts/web-va-rest-api)).
@@ -268,7 +269,7 @@ Bcrypt or Argon2 is tuned so each hash costs around 100 ms of CPU (against offli
 
 **Key idea:** the OWASP Top 10 ranks ten common web risk categories; the slides don't name it, but interviews ask about it constantly. The 2021 edition opens with Broken Access Control, Cryptographic Failures, Injection.
 
-A memory hook for Spring: A01 ownership checks, A03 bound parameters, A05 don't expose actuator, A06 dependency scanning in CI, A10 host allowlists.
+A memory hook for Spring: A01 ownership checks, A03 bound parameters, A05 don't expose actuator, A06 dependency scanning in CI, A10 host allowlists. A common access-control bug is mass assignment: binding the request straight onto the entity, so a client that adds `role=ADMIN` gets it written; the form-DTO fix is in [form binding and validation in Spring MVC](/en/posts/form-binding-va-validation-spring-mvc).
 
 ::::deep[The full OWASP Top 10 (2021) with Java/Spring controls]
 | Item (2021) | Controls in Java/Spring |

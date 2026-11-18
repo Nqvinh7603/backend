@@ -96,6 +96,8 @@ Rollback chỉ hoàn tác được những gì nằm trong database. Method ki�
 
 **Ý chính:** controller và service chỉ việc ném exception; một class `@RestControllerAdvice` bắt tất cả và trả về cùng một format `ProblemDetail`, kèm mức log đúng.
 
+Đường đi của request qua `DispatcherServlet`, nơi exception từ handler được chuyển cho `@ControllerAdvice`, có ở [Spring MVC: DispatcherServlet, controller và view](/posts/spring-mvc-dispatcherservlet-va-view).
+
 ### Vấn đề của try-catch ở mọi nơi
 
 ```java
@@ -201,6 +203,10 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
 Lưới này bắt `Exception`, không bắt `Error`: `OutOfMemoryError` vẫn văng qua. Còn pod bị `OOMKilled` thì kernel giết process bằng SIGKILL, không handler hay dòng log nào kịp chạy. Hai trường hợp khác nhau ra sao và cách đặt memory limit cho JVM xem ở [Bộ nhớ ảo, page cache và JVM trong container](/posts/bo-nho-ao-page-cache-va-jvm).
 
+:::pitfall[Lưới `@ExceptionHandler(Exception.class)` biến 403 thành 500]{level=mid}
+`@PreAuthorize` ném `AccessDeniedException` bên trong lời gọi controller, nên lưới bắt `Exception` nuốt nó và trả 500. Thêm handler riêng ném lại (`throw ex`) `AccessDeniedException` và `AuthenticationException` để Spring Security trả 403/401. Ngược lại, 401/403 sinh trong filter chain (thiếu token, rule URL) không bao giờ tới `@ControllerAdvice`. Lab gặp đúng lỗi này ở [lỗi thường gặp trong Spring Boot](/posts/loi-thuong-gap-spring-boot-va-cach-debug).
+:::
+
 ### Thiết kế error response
 
 - **Không trả chi tiết nội bộ**: không stack trace, SQL, tên class, message của exception hệ thống. Đó là thông tin cho attacker (phiên bản thư viện, cấu trúc bảng). Chi tiết vào log; client nhận message an toàn kèm **traceId** để đối chiếu.
@@ -232,6 +238,8 @@ Cách trace id đi qua các service bằng header `traceparent`, và cách in n�
 ## 3. Validate DTO
 
 **Ý chính:** validate ở nhiều lớp: hình thức ở DTO bằng Bean Validation, nghiệp vụ ở service, và constraint database là chốt chặn cuối. Lỗi validate nên để bay ra global handler, không xử lý trong từng controller.
+
+Bản cho form Thymeleaf (`BindingResult`, hiện lỗi trên view) có ở [form binding và validation trong Spring MVC](/posts/form-binding-va-validation-spring-mvc); DTO record, custom constraint và chuẩn hoá trước khi kiểm trùng có ở [DTO, response và validation cho REST API](/posts/dto-response-va-validation-rest-spring).
 
 Ba lớp validation:
 

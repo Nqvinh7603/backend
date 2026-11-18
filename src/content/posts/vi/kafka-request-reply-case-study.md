@@ -363,6 +363,8 @@ UPDATE outbox SET published_at = now() WHERE id = ANY(?);
 - Thay relay polling được bằng CDC (change data capture: Debezium đọc WAL của PostgreSQL hoặc binlog của MySQL), so sánh ở khối dưới.
 - MySQL 8.0+ cũng có `FOR UPDATE SKIP LOCKED`.
 
+Đọc thêm: [dual write và outbox với Debezium](/posts/kafka-dual-write-exactly-once-va-thu-tu); [outbox không thay được saga](/posts/distributed-transaction-saga-2pc-outbox) khi nhiều service cùng phải đổi dữ liệu; và [thiết kế phát hiện gian lận bất đồng bộ](/posts/phat-hien-gian-lan-voi-kafka-redis), detector đứng sau Kafka, ngoài đường thanh toán.
+
 :::tradeoff[Outbox qua polling relay hay CDC (Debezium)]{level=senior}
 - **Polling relay**: chỉ cần DB và một job, dễ debug. Độ trễ = chu kỳ poll (100 ms–1 s), tải truy vấn đều đặn, phải dọn bảng outbox.
 - **CDC**: trễ thấp, không thêm truy vấn, thứ tự theo commit. Nhưng thêm Kafka Connect + Debezium, và replication slot của PostgreSQL bị bỏ quên sẽ giữ WAL làm đầy đĩa.

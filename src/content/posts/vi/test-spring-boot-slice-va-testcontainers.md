@@ -154,7 +154,7 @@ Các kịch bản trong `AuthFlowIntegrationTest` (12 test, `@Nested` theo nhóm
 | MethodSecurity | có permission URL nhưng thiếu role ADMIN; ADMIN xoá chính mình | 403 do `@PreAuthorize`; 400 |
 | RefreshRotation | xoay vòng; dùng lại token cũ; logout; thiếu cookie | token mới; 401 và thu hồi cả family; cookie `Max-Age=0`; 401 |
 
-Bài này chỉ bàn cách test. Cấu hình resource server, refresh token xoay vòng và `AuthorizationManager` theo permission giải thích ở cụm bài Spring Security cho REST; lý thuyết JWT ở bài [xác thực](/posts/xac-thuc-session-cookie-va-jwt).
+Bài này chỉ bàn cách test. Cấu hình resource server giải thích ở [Spring Security cho REST API](/posts/spring-security-rest-jwt-resource-server), refresh token xoay vòng và `AuthorizationManager` theo permission ở [refresh token xoay vòng và phân quyền](/posts/refresh-token-xoay-vong-va-phan-quyen-spring); lý thuyết JWT ở bài [xác thực](/posts/xac-thuc-session-cookie-va-jwt).
 
 :::til[Integration test bắt được việc catch-all handler biến 403 thành 500]{level=senior}
 `@PreAuthorize` ném `AccessDeniedException` **bên trong** lời gọi controller, nên `@RestControllerAdvice` thấy nó trước filter của Spring Security. Advice có `@ExceptionHandler(Exception.class)` sẽ nuốt nó và trả 500. Trong lab, gỡ handler chuyển tiếp `AccessDeniedException` ra thì test `MethodSecurity` đỏ: mong 403, nhận 500. Slice test với mock không bao giờ thấy lỗi này, vì cần advice thật, method security thật và chain thật cùng lúc.

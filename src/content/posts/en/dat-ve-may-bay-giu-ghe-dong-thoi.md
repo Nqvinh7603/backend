@@ -67,7 +67,7 @@ Why it's correct under concurrency:
 - **PostgreSQL (READ COMMITTED):** when the UPDATE hits a row someone else just modified, it waits for them to finish, then **re-evaluates the WHERE against the new row version** (the EvalPlanQual mechanism).
 - **MySQL InnoDB:** an UPDATE is always a "current read" (it reads the latest committed version and locks it), even at REPEATABLE READ.
 
-Both mechanisms are covered in [transactions and locking](/en/posts/transaction-isolation-locking).
+Both mechanisms are covered in [transactions and locking](/en/posts/transaction-isolation-locking). [The cart and checkout post](/en/posts/gio-hang-va-dat-hang-spring) uses the same pattern to decrement stock from Spring Data JPA (`UPDATE ... WHERE stock >= :qty`), along with the `clearAutomatically` trap of `@Modifying`.
 
 ### 2.1. The hot row: how much can a counter take
 

@@ -67,7 +67,7 @@ Vì sao đúng dưới đồng thời:
 - **PostgreSQL (READ COMMITTED):** gặp dòng vừa bị người khác sửa, UPDATE chờ người đó xong rồi **đánh giá lại WHERE trên phiên bản mới** (cơ chế EvalPlanQual).
 - **MySQL InnoDB:** UPDATE luôn là "current read" (đọc bản mới nhất đã commit và khoá nó), kể cả ở REPEATABLE READ.
 
-Chi tiết hai cơ chế ở [transaction và locking](/posts/transaction-isolation-locking).
+Chi tiết hai cơ chế ở [transaction và locking](/posts/transaction-isolation-locking). [Bài giỏ hàng và đặt hàng](/posts/gio-hang-va-dat-hang-spring) dùng đúng mẫu này để trừ tồn kho từ Spring Data JPA (`UPDATE ... WHERE stock >= :qty`), kèm bẫy `clearAutomatically` của `@Modifying`.
 
 ### 2.1. Dòng nóng: bộ đếm chịu được bao nhiêu
 

@@ -124,7 +124,7 @@ Format: Spotless với google-java-format trong build (`spotlessCheck` làm hỏ
 - **Object thật**: cho value object và logic thuần (`PriceCalculator`, `Voucher`). Không có lý do gì để mock chúng.
 - **Fake** (cài đặt đơn giản chạy thật, như repository bằng `HashMap`, `Clock.fixed`): cho phụ thuộc có trạng thái. Test kiểm kết quả cuối thay vì chuỗi lời gọi, nên sống sót qua refactor.
 - **Mock**: khi tương tác **là** hành vi cần kiểm (gửi đúng một email, publish đúng event), hoặc phụ thuộc chậm, khó dựng. Cần năm mock thường là class làm quá nhiều.
-- Phần tích hợp thật (SQL, Kafka) thì test bằng Testcontainers thay vì mock JDBC.
+- Phần tích hợp thật (SQL, Kafka) thì test bằng Testcontainers thay vì mock JDBC. Cách dựng slice test và Testcontainers trong Spring Boot: [test Spring Boot](/posts/test-spring-boot-slice-va-testcontainers).
 :::
 
 ## 4. Boundary: nơi code của mình gặp code của người khác

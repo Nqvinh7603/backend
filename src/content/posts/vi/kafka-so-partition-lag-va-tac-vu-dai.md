@@ -136,7 +136,7 @@ try (Admin admin = Admin.create(props)) {
 
 **Ý chính:** consumer nên xử lý càng nhanh càng tốt. Khi một record cần vài phút (báo cáo, job ML, hồ sơ vay), có ba cách: xử lý bất đồng bộ, nới tham số liveness, hoặc chia thành pipeline nhiều stage.
 
-Vấn đề: consumer bị coi là chết khi không gọi `poll()` trong `max.poll.interval.ms` (mặc định 5 phút), hoặc không gửi heartbeat trong `session.timeout.ms` (mặc định 45 giây). Bị coi là chết thì group rebalance, partition chuyển cho consumer khác, record đang xử lý dở bị xử lý lại, rồi consumer mới cũng chậm như vậy: vòng lặp rebalance.
+Vấn đề: consumer bị coi là chết khi không gọi `poll()` trong `max.poll.interval.ms` (mặc định 5 phút), hoặc không gửi heartbeat trong `session.timeout.ms` (mặc định 45 giây). Bị coi là chết thì group rebalance, partition chuyển cho consumer khác, record đang xử lý dở bị xử lý lại, rồi consumer mới cũng chậm như vậy: vòng lặp rebalance. Cơ chế heartbeat, coordinator và số đo của vòng lặp này có trong bài [consumer group, rebalance và liveness](/posts/kafka-consumer-group-rebalance-va-liveness).
 
 | Cách | Làm gì | Được | Mất |
 | --- | --- | --- | --- |
@@ -179,6 +179,8 @@ Hai loại lỗi cần tách:
 
 - **Lỗi tạm thời** (DB timeout, API 503): retry có ích.
 - **Lỗi vĩnh viễn** (không deserialize được, dữ liệu sai nghiệp vụ): retry vô ích, đẩy thẳng sang DLT.
+
+Với client thuần (không Spring), record không deserialize được làm `poll()` ném lỗi ở cùng offset mãi cho tới khi bạn `seek` qua; xem [bài consumer group](/posts/kafka-consumer-group-rebalance-va-liveness).
 
 | Kiểu retry | Cách làm | Thứ tự theo key | Khi nào dùng |
 | --- | --- | --- | --- |

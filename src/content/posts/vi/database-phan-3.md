@@ -335,6 +335,8 @@ PostgreSQL viết gọn `WHERE (created_at, id) < (:c, :i)` (row value compariso
 
 Con trỏ thường mã hoá (base64 của `created_at|id`) thành chuỗi `next_cursor` để client không phụ thuộc cấu trúc bên trong.
 
+Trong Spring Data JPA, OFFSET là `Pageable` + `Page` (kèm một câu `COUNT(*)`), còn `Slice` lấy `size + 1` dòng để bỏ câu đếm: xem [bài phân trang và lọc động](/posts/phan-trang-va-loc-dong-jpa-specification).
+
 ::::deep[Nếu bắt buộc dùng OFFSET: deferred join, và cái giá của COUNT(*)]
 Mẹo **deferred join**: phân trang trên covering index chỉ lấy id, rồi join lại lấy cột đầy đủ cho 20 dòng.
 

@@ -267,6 +267,8 @@ class JpaBookingRepositoryAdapter implements BookingRepository {
 - **Pros according to the slides**: independence from frameworks, databases and external services; easier maintenance and collaboration; easier testing; flexibility; easier extension.
 - **Cons**: it takes time to set up; frameworks force you to break the rule in a few places (Spring and JPA annotations); it is complex, has to be learned, and is easy to get wrong (all the layers exist but the logic still sits in the controller).
 
+The choice should start from your architectural drivers (business rules, deadline, team size, quality attributes), not from hype: see [Pragmatic software architecture: architectural drivers](/en/posts/kien-truc-phan-mem-thuc-dung-architectural-driver).
+
 :::tradeoff[Should this project adopt clean/hexagonal architecture?]{level=mid}
 - **Yes**: apps with many business rules (booking, payments, insurance, pricing) that will live for years, with a large team or several teams, many entry and exit points (REST, Kafka, batch), or external providers that may need to be swapped.
 - **No**: small projects, teams of 1–3 people, short lifetimes; internal tools, core libraries, services that are almost pure CRUD or just move data around. A tidy layered architecture with DTOs at the boundary is enough.

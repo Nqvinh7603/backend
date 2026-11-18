@@ -229,6 +229,8 @@ SELECT id, name FROM homestay ORDER BY loc <-> point(105.85, 21.03) LIMIT 5;
 - **Bitmap scan lúc chạy** (PostgreSQL): không có bitmap index trên đĩa. Executor dùng B-tree/GIN/GiST dựng bitmap **trong bộ nhớ** (`Bitmap Index Scan`), có thể AND/OR nhiều bitmap (`BitmapAnd`, `BitmapOr`), rồi đọc heap theo thứ tự vật lý.
 - MySQL không có cả hai; gần nhất là **index merge** (`Using union(idx_author, idx_lang)` cho `author_id = 42 OR lang = 'ja'` trong lab).
 
+Vì sao kho dữ liệu dạng cột (ClickHouse) hợp với báo cáo quét nhiều dòng nhưng ít cột có ở [bài chọn database](/posts/chon-database-sql-nosql-newsql).
+
 :::pitfall[Bitmap index lưu sẵn không dùng cho bảng OLTP]{level=senior}
 Trong bitmap index kiểu Oracle, một bit ứng một dòng nhưng khoá khi cập nhật nằm trên cả một đoạn bitmap phủ rất nhiều dòng. Hai transaction đổi `status` của hai đơn khác nhau có thể tranh cùng đoạn, gây chờ khoá và deadlock; mỗi lần cập nhật còn phải giải nén rồi nén lại. Bitmap index chỉ hợp kho dữ liệu nạp theo lô. Bảng `orders` ghi liên tục thì trên PostgreSQL dùng partial index, bảng đếm tổng hợp, hoặc đẩy báo cáo sang kho dữ liệu riêng.
 :::
@@ -294,6 +296,8 @@ Slide của khoá học phân loại index theo cấu trúc dữ liệu (B+tree,
 | Khoảng chồng lấn, chống trùng | `during && ?` | GiST + exclusion constraint | Khoá + kiểm tra |
 | Gần nhất | `ORDER BY loc <-> ?` | GiST / SP-GiST / PostGIS | `SPATIAL` lọc theo vùng |
 | Giá trị hiếm trong cột ít giá trị | `status = 'PROCESSING'` | Partial index | Index thường |
+
+Ví dụ thực tế của dòng `LIKE '%abc%'` là ô tìm sản phẩm trong [bài phân trang và lọc động](/posts/phan-trang-va-loc-dong-jpa-specification): `lower(name) like '%tuf%'` quét cả bảng cho tới khi có GIN `pg_trgm`.
 
 ## 7. Case study: tìm bài theo tag, từ khoá và thời gian
 

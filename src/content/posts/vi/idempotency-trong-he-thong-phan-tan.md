@@ -52,7 +52,7 @@ sequenceDiagram
 
 Nên người ta nói "exactly-once processing" (hay effectively-once), không nói "exactly-once delivery".
 
-Phía bên gửi, retry sao cho không thành retry storm (chỉ retry lỗi tạm thời, giới hạn số lần, backoff có jitter, circuit breaker khi bên kia đã chết hẳn) có ở [Timeout, retry và circuit breaker](/posts/timeout-retry-va-circuit-breaker).
+Phía bên gửi, retry sao cho không thành retry storm (chỉ retry lỗi tạm thời, giới hạn số lần, backoff có jitter, circuit breaker khi bên kia đã chết hẳn) có ở [Timeout, retry và circuit breaker](/posts/timeout-retry-va-circuit-breaker). Ở góc chọn giao thức, [bài giao tiếp đồng bộ REST và gRPC](/posts/giao-tiep-dong-bo-rest-grpc-http2) dùng cùng bảng mức bảo đảm này và chỉ bật retry của gRPC cho method idempotent.
 
 ::::deep[Retry đến từ cả reverse proxy, và giới hạn exactly-once của Kafka]
 Reverse proxy cũng retry: Nginx với `proxy_next_upstream` chuyển request sang backend khác khi backend đầu lỗi kết nối hoặc timeout. Từ 1.9.13 nó không retry `POST`/`PATCH` đã gửi đi.
@@ -107,9 +107,11 @@ Dùng `INSERT ... ON DUPLICATE KEY UPDATE id = id` (no-op) hoặc bắt lỗi `1
 :::
 ::::
 
+[Bài giỏ hàng và đặt hàng](/posts/gio-hang-va-dat-hang-spring) dùng đúng cách này cho nút đặt hàng: unique `(user_id, request_id)` trên `orders` chặn double click, trong cùng transaction với bước trừ kho.
+
 ### 2.3. Bảng khử trùng (dedupe store)
 
-Khi không có khoá tự nhiên, ghi "đã xử lý" vào bảng riêng: idempotency key cho API, `processed_message` cho consumer. Bảng dedupe và thay đổi nghiệp vụ phải ghi trong **cùng một transaction**, nếu không sẽ có khe hở.
+Khi không có khoá tự nhiên, ghi "đã xử lý" vào bảng riêng: idempotency key cho API, `processed_message` cho consumer. Bảng dedupe và thay đổi nghiệp vụ phải ghi trong **cùng một transaction**, nếu không sẽ có khe hở. Một biến thể ngắn hạn ở [thiết kế chat kiểu Discord](/posts/thiet-ke-he-thong-chat-discord): client gắn `nonce` vào mỗi tin, server nhớ `(user_id, nonce) → message_id` vài phút, gửi lại thì trả tin cũ thay vì tạo tin mới.
 
 :::tradeoff[Chọn cách nào để idempotent]{level=senior}
 | Cách | Mạnh | Giá / giới hạn |
@@ -125,6 +127,8 @@ Hệ thống tiền thường kết hợp: idempotency key ở API, state machin
 ## 3. Idempotency-Key ở API: cài đặt và chạy thử
 
 **Ý chính:** trong **một transaction**: claim key bằng `INSERT ... ON CONFLICT DO NOTHING` → chạy nghiệp vụ → lưu response vào cùng dòng. Key đã có thì trả lại response cũ, hoặc `422` nếu body khác.
+
+Cùng nhu cầu xuất hiện ở [thiết kế URL shortener](/posts/thiet-ke-url-shortener): `POST` tạo link cần idempotency key để một lần bấm không sinh hai link.
 
 Bảng lưu key (PostgreSQL):
 

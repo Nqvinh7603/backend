@@ -171,7 +171,7 @@ Khi vận hành thật còn thêm:
 - Commit DB thành công nhưng publish lỗi: các service khác không bao giờ biết đơn hàng tồn tại.
 - Publish trước rồi transaction DB rollback: các service khác biết một đơn hàng không tồn tại.
 
-Cách chuẩn là **transactional outbox**: ghi event vào bảng `outbox` trong cùng transaction với dữ liệu nghiệp vụ. Một relay (poller, hoặc CDC như Debezium đọc binlog/WAL) đẩy sang broker. Consumer vẫn phải idempotent vì relay giao at-least-once.
+Cách chuẩn là **transactional outbox**: ghi event vào bảng `outbox` trong cùng transaction với dữ liệu nghiệp vụ. Một relay (poller, hoặc CDC như Debezium đọc binlog/WAL) đẩy sang broker. Consumer vẫn phải idempotent vì relay giao at-least-once. Vì sao emit trước hay bọc transaction đều hỏng, và outbox với Debezium: [dual write, exactly-once và thứ tự](/posts/kafka-dual-write-exactly-once-va-thu-tu). Outbox chỉ sửa dual write trong một service; transaction xuyên nhiều service cần saga ([distributed transaction](/posts/distributed-transaction-saga-2pc-outbox)).
 :::
 
 ::::deep[Hai lỗi thiết kế nữa: distributed monolith và publish giữa transaction]
@@ -350,6 +350,8 @@ Khi nào chọn list, stream hay hẳn một broker cho một việc cụ thể,
 - **Nhược điểm (theo slide)**: xoá message khi ack nên không replay; throughput trung bình; tốn tài nguyên khi queue dài; hệ sinh thái streaming nhỏ.
 - **Cập nhật**: từ 3.9 (2021) có **RabbitMQ Streams**, queue dạng log không xoá khi đọc, đọc lại theo offset. "Không replay" chỉ đúng với classic/quorum queue. RabbitMQ 4.0 bỏ classic mirrored queue; cần replication thì dùng **quorum queue** (Raft).
 
+Chọn Kafka hay RabbitMQ cho giao tiếp giữa backend, cùng các cách đẩy dữ liệu realtime xuống client: [Giao tiếp trong system design, phần 2](/posts/giao-tiep-realtime-va-message-broker).
+
 ### 8.4. NATS
 
 - **Ưu điểm (theo slide)**: hiệu năng thô cao, routing theo subject (`orders.*`), một binary nhỏ, ít việc vận hành.
@@ -368,6 +370,8 @@ Kafka là log phân tán: message được append vào partition và giữ theo 
 
 - **Được**: throughput rất cao, replay, nhiều nhóm consumer độc lập, thứ tự trong partition, hệ sinh thái lớn nhất (Connect, Streams, Schema Registry, nhiều dịch vụ managed).
 - **Mất**: latency không thấp nhất; không có sẵn routing phức tạp, delay message hay priority; số consumer song song bị giới hạn bởi số partition; vận hành cluster không đơn giản (dù KRaft từ Kafka 4.0 đã bỏ ZooKeeper).
+
+Ví dụ Kafka làm đường vào cho 333K heartbeat/s, mỗi worker giữ timer theo partition: [case study liveness cho 1 triệu thiết bị IoT](/posts/thiet-ke-he-thong-liveness-heartbeat).
 
 :::pitfall[Benchmark của người khác không trả lời được câu hỏi của bạn]{level=mid}
 Benchmark do vendor công bố thường chọn kích thước message, số partition, mức `acks`, cấu hình fsync và phần cứng có lợi cho sản phẩm của họ. "NATS nhanh hơn Kafka" hay "Pulsar chậm hơn Kafka" đều có thể đúng hoặc sai tuỳ cách đo.

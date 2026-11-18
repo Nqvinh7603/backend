@@ -155,7 +155,7 @@ A compensation is a new business transaction. It doesn't erase history: a refund
 **Myth 2: the outbox and event sourcing solve distributed transactions.**
 
 - **Event sourcing** is a storage approach: store a sequence of events instead of the current state, rebuild state by replaying, and get a "time machine" to see the state at any point. It doesn't make several services commit together.
-- **The transactional outbox** solves **dual write**: writing to the DB and then sending to Kafka touches two systems, and a crash in between leaves one updated and the other not. The outbox writes the message to an `outbox` table **in the same transaction** as the business data; a relay (polling, or CDC like Debezium) reads the table and pushes to the broker, at least once.
+- **The transactional outbox** solves **dual write**: writing to the DB and then sending to Kafka touches two systems, and a crash in between leaves one updated and the other not. The outbox writes the message to an `outbox` table **in the same transaction** as the business data; a relay (polling, or CDC like Debezium) reads the table and pushes to the broker, at least once. Why emitting first or wrapping both in a transaction still breaks, and a working outbox with Debezium: [dual write, exactly-once and ordering](/en/posts/kafka-dual-write-exactly-once-va-thu-tu).
 
 ```mermaid
 flowchart LR

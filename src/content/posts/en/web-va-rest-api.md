@@ -81,6 +81,8 @@ Three kinds of files, like a house:
 - **CSS**: presentation, colours, fonts, layout (paint and furniture).
 - **JavaScript**: behaviour and interactivity (the wiring and plumbing that make the house work).
 
+On the Spring side, a request goes through `DispatcherServlet` to a controller, and a `ViewResolver` turns the view name into an HTML page: see [the Spring MVC post](/en/posts/spring-mvc-dispatcherservlet-va-view).
+
 ### 2.2. The Web API model
 
 **Key idea:** the server returns **data** only (usually JSON) and the client draws the UI: an SPA (React, Vue), a mobile app or another service. One backend serves many kinds of clients at once; the course and this post focus on this model.
@@ -251,7 +253,7 @@ System.out.println(response.version() + " " + response.statusCode());   // HTTP_
 
 ::::deep[Keep-alive, TIME_WAIT, HTTP/2 between services and HTTP/3]
 - **Keep-alive.** HTTP/1.1 already keeps the connection open after the response, and client pools build on that. Building a new client per request can also exhaust ephemeral ports because too many connections sit in `TIME_WAIT`.
-- **HTTP/2 between services.** gRPC runs on HTTP/2, so it gets multiplexing and streaming. Tomcat in Spring Boot enables HTTP/2 with `server.http2.enabled=true`, but if TLS is terminated at the load balancer, the LB-to-app hop is often still HTTP/1.1, and that's fine.
+- **HTTP/2 between services.** gRPC runs on HTTP/2, so it gets multiplexing and streaming. Tomcat in Spring Boot enables HTTP/2 with `server.http2.enabled=true`, but if TLS is terminated at the load balancer, the LB-to-app hop is often still HTTP/1.1, and that's fine. Choosing REST or gRPC between backends, and why HTTP/2 server push is effectively dead, is in [the synchronous communication post](/en/posts/giao-tiep-dong-bo-rest-grpc-http2).
 - **HTTP/3** usually lives at the CDN or load balancer in front. The Java application behind it rarely speaks QUIC itself.
 ::::
 

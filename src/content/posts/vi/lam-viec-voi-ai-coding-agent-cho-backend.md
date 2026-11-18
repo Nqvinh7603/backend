@@ -226,7 +226,7 @@ Trong lab này, test PostgreSQL bằng Testcontainers được đánh dấu `dis
 
 **Ý chính:** cảm giác "nhanh hơn" không phải số liệu. Đo bằng chỉ số giao hàng và chất lượng, so với giai đoạn trước, chứ không đo bằng số dòng code.
 
-Thử nghiệm có đối chứng của METR (2025) với lập trình viên open source giàu kinh nghiệm: dùng AI họ chậm hơn khoảng 19% trong khi tin là nhanh hơn. Không áp cho mọi việc, nhưng đủ để thấy phải đo, trong 4–8 tuần trước và sau:
+[Thử nghiệm có đối chứng của METR (07/2025)](https://metr.org/blog/2025-07-10-early-2025-ai-experienced-os-dev-study/) với lập trình viên open source giàu kinh nghiệm: dùng AI họ chậm hơn khoảng 19% trong khi tin là nhanh hơn. Không áp cho mọi việc, nhưng đủ để thấy phải đo, trong 4–8 tuần trước và sau:
 
 | Chỉ số | Đo gì | Dấu hiệu xấu |
 | --- | --- | --- |

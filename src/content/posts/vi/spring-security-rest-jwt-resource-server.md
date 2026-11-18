@@ -28,6 +28,8 @@ Lý thuyết JWT, session và bẫy của token đã có ở bài [xác thực: 
 
 **Ý chính:** Spring Security là một dãy servlet filter chạy trước `DispatcherServlet`. Với API, bạn khai báo một chain riêng cho `/api/**`, không session, không CSRF, xác thực bằng bearer token.
 
+Bản stateful cho web render ở server (`DelegatingFilterProxy`, `FilterChainProxy`, form login, session và CSRF) có ở [form login với Spring Security](/posts/spring-security-form-login); bài này chỉ nêu chỗ khác.
+
 ```mermaid
 flowchart LR
   R[Request] --> C[CorsFilter]

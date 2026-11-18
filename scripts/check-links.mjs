@@ -1,5 +1,5 @@
 // Kiểm tra link nội bộ sau khi build: npm run check:links
-// Mỗi href bắt đầu bằng "/" phải trỏ tới một trang có trong dist, và phần #anchor (nếu có) phải là id trên trang đó.
+// Mỗi href (của thẻ <a> và <link>) bắt đầu bằng "/" phải trỏ tới một trang có trong dist, và phần #anchor (nếu có) phải là id trên trang đó.
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -31,7 +31,7 @@ const problems = [];
 for (const file of files) {
   const html = await readFile(file, "utf8");
   const from = file.slice(dist.length - 1);
-  for (const [, href] of html.matchAll(/\shref="(\/[^"]*)"/g)) {
+  for (const [, href] of html.matchAll(/<(?:a|link)\s[^>]*?\bhref="(\/[^"]*)"/g)) {
     if (SKIP.test(href)) continue;
     const [path, hash] = href.replaceAll("&amp;", "&").split("#");
     const target = path ? pageOf(path) : file;

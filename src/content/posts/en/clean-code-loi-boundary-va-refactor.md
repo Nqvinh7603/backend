@@ -124,7 +124,7 @@ Formatting: Spotless with google-java-format in the build (`spotlessCheck` fails
 - **Real objects**: for value objects and pure logic (`PriceCalculator`, `Voucher`). There is no reason to mock them.
 - **Fakes** (simple working implementations, like a `HashMap` repository or `Clock.fixed`): for stateful dependencies. Tests assert on the end result instead of a call sequence, so they survive refactoring.
 - **Mocks**: when the interaction **is** the behaviour under test (exactly one email sent, the right event published), or for slow, hard-to-build dependencies. Needing five mocks usually means the class does too much.
-- Real integration (SQL, Kafka) is tested with Testcontainers rather than mocked JDBC.
+- Real integration (SQL, Kafka) is tested with Testcontainers rather than mocked JDBC. How to set up slice tests and Testcontainers in Spring Boot: [testing Spring Boot](/en/posts/test-spring-boot-slice-va-testcontainers).
 :::
 
 ## 4. Boundaries: where your code meets other people's code

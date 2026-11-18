@@ -49,7 +49,7 @@ Non-functional: high availability (a dead link ruins a customer's campaign), low
 
 **Key idea:** ~116 writes/s, ~12K reads/s, 14.6 billion records over 4 years, a few tens of TB including replicas; the cache for hot links is just a few GB.
 
-Tip: a day has 86,400 seconds; round it to **10⁵** for quick mental math.
+Tip: a day has 86,400 seconds; round it to **10⁵** for quick mental math. The numbers worth memorising and the powers-of-ten tricks are in [Back-of-the-envelope estimation](/en/posts/uoc-luong-back-of-the-envelope).
 
 - **Writes**: 10⁷ / 10⁵ = **100/s** (precisely ~116). Peak ×3 ≈ 350/s.
 - **Reads**: 100 × 116 ≈ **12K/s**, peak ≈ **35K/s**.

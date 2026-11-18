@@ -124,7 +124,7 @@ An **offset** is how far a consumer group has read in a partition. A **rebalance
 Checking `auto.offset.reset` on the lab: topic `payments` already held 12 records. A new group with `latest` read 0 of them, a new group with `earliest` read all 12. The consumer in section 5, run a second time with `earliest`, processed 0 records, because the group had committed offsets so `auto.offset.reset` no longer applied.
 
 :::til[Kafka 4.0 ships a new consumer group protocol (KIP-848)]{level=senior}
-Since Kafka 4.0 the new rebalance protocol is GA: set `group.protocol=consumer` on the client (the brokers must be 4.0+ too). Partition assignment moves to the broker, rebalances are incremental by default and there's no group-wide synchronisation barrier. The assignor is picked with `group.remote.assignor`, and `partition.assignment.strategy` is no longer used. With both cluster and clients on 4.x, try it before fine-tuning the old assignors.
+Since Kafka 4.0 the new rebalance protocol is GA: set `group.protocol=consumer` on the client (the brokers must be 4.0+ too). Partition assignment moves to the broker, rebalances are incremental by default and there's no group-wide synchronisation barrier. The assignor is picked with `group.remote.assignor`, and `partition.assignment.strategy` is no longer used. With client 4.1, setting `session.timeout.ms`, `heartbeat.interval.ms` or `partition.assignment.strategy` together with `group.protocol=consumer` makes the consumer throw `ConfigException` at startup ([verified in the consumer group post](/en/posts/kafka-consumer-group-rebalance-va-liveness)). With both cluster and clients on 4.x, try it before fine-tuning the old assignors.
 :::
 ::::
 
@@ -432,7 +432,7 @@ It periodically commits the offsets of records already returned by `poll`, durin
 :::interview[Processing one batch takes 6 minutes. What happens and how do you fix it?]{level=mid}
 **It exceeds `max.poll.interval.ms` (5 minutes by default), so the consumer is kicked out of the group and the batch is reprocessed.**
 
-Its partitions go to another consumer and the old consumer's commit fails. Fix it by lowering `max.poll.records`, raising `max.poll.interval.ms` to fit, or offloading the heavy work and using `pause`/`resume` on the partitions meanwhile.
+Its partitions go to another consumer and the old consumer's commit fails. Fix it by lowering `max.poll.records`, raising `max.poll.interval.ms` to fit, or offloading the heavy work and using `pause`/`resume` on the partitions meanwhile. Patterns for long-running tasks (async, liveness tuning, pipelines) are in [§5 of this post](/en/posts/kafka-so-partition-lag-va-tac-vu-dai).
 :::
 
 ### Senior

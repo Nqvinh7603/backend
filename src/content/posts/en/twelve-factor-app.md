@@ -88,6 +88,8 @@ app:
 record PaymentProperties(@NotNull URI baseUrl, @NotNull Duration timeout, @NotBlank String secretKey) {}
 ```
 
+Spring Boot's precedence between config sources, `@ConfigurationProperties` and profiles: [Spring Boot from the inside](/en/posts/spring-boot-auto-configuration-va-vong-doi).
+
 :::pitfall[An `application-prod.yml` with production URLs and passwords lives in the repo]{level=mid}
 - Passwords in Git: anyone who can read the repo has them, and deleting them leaves them in the commit history.
 - The image is tied to environments: adding staging-2 means adding a file and rebuilding.

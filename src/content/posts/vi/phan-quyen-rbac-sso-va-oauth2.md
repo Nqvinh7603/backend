@@ -29,6 +29,8 @@ Xác thực trả lời "anh là ai", phân quyền trả lời "anh được l�
 
 **Ý chính:** RBAC (Role-Based Access Control — phân quyền theo vai trò) gán role cho user, code ghi role nào được gọi API nào. Đơn giản, nhưng mọi giới hạn của nó đến từ việc role nằm cứng trong code.
 
+Rule `hasRole` theo URL, thứ tự rule, `hasRole` so với `hasAuthority` và trang 403 trong một app chạy thật có ở [form login với Spring Security](/posts/spring-security-form-login).
+
 Hệ thống chuyến bay có admin, nhân viên vận hành, khách hàng:
 
 ```sql
@@ -68,6 +70,8 @@ Resource server mặc định biến mỗi scope thành `SCOPE_<scope>`, nên ki
 ## 2. Case study: role + permission
 
 **Ý chính:** thêm một tầng — **permission = resource + action** (`flights:create`), **role = tập permission**. Code chỉ kiểm permission nên ổn định; role là dữ liệu, admin đổi lúc runtime.
+
+Bản Spring chạy thật (permission lấy từ database qua `AuthorizationManager` tự viết, kết hợp `@PreAuthorize`) có ở [refresh token xoay vòng và phân quyền theo permission](/posts/refresh-token-xoay-vong-va-phan-quyen-spring).
 
 ```sql
 CREATE TABLE permission (permission_id BIGINT PRIMARY KEY, permission_name VARCHAR(128) NOT NULL UNIQUE);

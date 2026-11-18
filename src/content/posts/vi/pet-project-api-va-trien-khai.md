@@ -411,6 +411,8 @@ Chi tiết ở bài [ORM và JPA](/posts/orm-va-jpa).
 | M5 | Coupon, review, job hết hạn booking | Test tương ứng pass |
 | M6 | Bảo mật (JWT), observability (Actuator, Micrometer), load test | Đạt NFR ở [mục 1.5 phần 1](/posts/pet-project-thuc-hanh) |
 
+Khung M0 (POM, `mvnw`, cấu trúc thư mục, vì sao `verify` chạy cả test) có ở [bài Maven và cấu trúc dự án Spring Boot](/posts/maven-va-cau-truc-du-an-spring-boot).
+
 Trước khi deploy thật, còn ba việc: kiểm theo 12-Factor, phân quyền theo object, và đảm bảo SIGTERM tới được JVM.
 
 ::::deep[Trước khi deploy thật: 12-Factor, phân quyền, SIGTERM và Linux]
@@ -430,6 +432,8 @@ Những thứ M6 chưa phủ:
 ## 4. Chiến lược test
 
 **Ý chính:** nhiều unit test ở đáy, ít E2E ở đỉnh. Giá trị nhất là test đồng thời trên MySQL thật bằng Testcontainers (thư viện chạy database thật trong Docker khi test).
+
+Từng loại test của Spring Boot (`@WebMvcTest`, `@DataJpaTest`, `@SpringBootTest`, Testcontainers với `@ServiceConnection`) có ở [bài test Spring Boot](/posts/test-spring-boot-slice-va-testcontainers).
 
 ```mermaid
 flowchart TB

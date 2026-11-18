@@ -39,7 +39,7 @@ Once you understand the problem, you usually have several solutions, each good i
 | Large enterprise, bank | Reliability, security, scalability, compliance |
 | B2C product with many users | Performance, reliability |
 
-Arguments drag on not because anyone is wrong, but because the two sides silently prioritise different dimensions.
+Arguments drag on not because anyone is wrong, but because the two sides silently prioritise different dimensions. These dimensions are quality attributes, one of the four groups of architectural drivers that pull on each other in [Pragmatic software architecture: architectural drivers](/en/posts/kien-truc-phan-mem-thuc-dung-architectural-driver).
 
 ### 1.2 Dimensional and alternative trade-offs
 
@@ -210,6 +210,8 @@ class BookingService {
    - direction: who depends on whom;
    - consistency: sync or async, and how much lag.
 5. **Finish with risks and next steps**: what's still weak and what you'd measure to validate it.
+
+The four-step process and how to turn requirements into numbers (DAU, QPS, p99) are in [The system design interview: process and requirements](/en/posts/phong-van-system-design-quy-trinh-va-yeu-cau); the foundational trade-offs such as CAP, PACELC, p99 and MTTR are in [Design principles: CAP, scalability, performance and availability](/en/posts/nguyen-tac-scalability-performance-availability).
 
 ## Exercises
 

@@ -171,7 +171,7 @@ In production you also pay for:
 - The DB commit succeeds but the publish fails: other services never learn the order exists.
 - You publish first and the DB transaction rolls back: other services learn about an order that doesn't exist.
 
-The standard fix is the **transactional outbox**: write the event into an `outbox` table in the same transaction as the business data. A relay (a poller, or CDC such as Debezium reading the binlog/WAL) pushes it to the broker. Consumers still need to be idempotent because the relay is at-least-once.
+The standard fix is the **transactional outbox**: write the event into an `outbox` table in the same transaction as the business data. A relay (a poller, or CDC such as Debezium reading the binlog/WAL) pushes it to the broker. Consumers still need to be idempotent because the relay is at-least-once. Why emitting first or wrapping both in a transaction still breaks, and outbox with Debezium: [dual write, exactly-once and ordering](/en/posts/kafka-dual-write-exactly-once-va-thu-tu). The outbox only fixes the dual write inside one service; a transaction across services needs a saga ([distributed transactions](/en/posts/distributed-transaction-saga-2pc-outbox)).
 :::
 
 ::::deep[Two more design mistakes: a distributed monolith and publishing inside a transaction]
@@ -350,6 +350,8 @@ When to pick a list, a stream or a real broker for a given job, plus the reliabl
 - **Cons (per the slides)**: messages are deleted on ack, so no replay; medium throughput; resource-hungry with long queues; a small streaming ecosystem.
 - **Update**: since 3.9 (2021) there are **RabbitMQ Streams**, a log-style queue that isn't consumed destructively and can be re-read from an offset. "No replay" only applies to classic and quorum queues. RabbitMQ 4.0 removed classic mirrored queues; for replication use **quorum queues** (Raft).
 
+Choosing Kafka or RabbitMQ for backend-to-backend messaging, plus the ways to push realtime data to clients: [Communication in system design, part 2](/en/posts/giao-tiep-realtime-va-message-broker).
+
 ### 8.4. NATS
 
 - **Pros (per the slides)**: high raw performance, subject-based routing (`orders.*`), a single small binary, little to operate.
@@ -368,6 +370,8 @@ Kafka is a distributed log: messages are appended to partitions and kept accordi
 
 - **You get**: very high throughput, replay, many independent consumer groups, per-partition ordering, the largest ecosystem (Connect, Streams, Schema Registry, many managed services).
 - **You give up**: latency isn't the lowest; no rich routing, delayed messages or priority out of the box; consumer parallelism is capped by the partition count; running a cluster isn't trivial (although KRaft in Kafka 4.0 finally removed ZooKeeper).
+
+An example of Kafka as the intake for 333K heartbeats/s, with each worker keeping timers per partition: [liveness case study for 1 million IoT devices](/en/posts/thiet-ke-he-thong-liveness-heartbeat).
 
 :::pitfall[Someone else's benchmark doesn't answer your question]{level=mid}
 Vendor benchmarks pick message sizes, partition counts, `acks` levels, fsync settings and hardware that flatter their product. "NATS is faster than Kafka" or "Pulsar is slower than Kafka" can each be true or false depending on how you measure.

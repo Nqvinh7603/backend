@@ -11,7 +11,7 @@ tags: [ccdak, kraft, kafka-producer, kafka-consumer, schema-registry]
 
 > **Kafka and message brokers** series: [1. Message brokers: four problems with request-response and how to choose a broker](/en/posts/message-broker-va-cach-chon) · [2. Why Kafka is fast and durable: the log, zero-copy, batching and replication](/en/posts/kafka-vi-sao-nhanh-va-ben) · [3. Tuning Kafka for your goal: throughput, latency, durability, availability](/en/posts/cau-hinh-kafka-theo-muc-tieu) · [4. Case study: a synchronous fraud check over Kafka and Redis — good idea or not?](/en/posts/kafka-request-reply-case-study) · **5. CCDAK review: 40 Kafka questions worth remembering**
 
-CCDAK (Confluent Certified Developer for Apache Kafka) checks whether you understand Kafka the way an application developer needs to: producers, consumers, offsets, replication, plus a bit of Streams, Schema Registry and Connect. These are 40 questions I wrote for daily review, each with a short answer and the reasoning; it is **not** the real exam or a "dump". Read [Why Kafka is fast and durable](/en/posts/kafka-vi-sao-nhanh-va-ben) and [Tuning Kafka for your goal](/en/posts/cau-hinh-kafka-theo-muc-tieu) first, where most answers are explained in depth.
+CCDAK (Confluent Certified Developer for Apache Kafka) checks whether you understand Kafka the way an application developer needs to: producers, consumers, offsets, replication, plus a bit of Streams, Schema Registry and Connect. These are 40 questions I wrote for daily review, each with a short answer and the reasoning; it is **not** the real exam or a "dump". Read [Why Kafka is fast and durable](/en/posts/kafka-vi-sao-nhanh-va-ben) and [Tuning Kafka for your goal](/en/posts/cau-hinh-kafka-theo-muc-tieu) first, where most answers are explained in depth. After these 40, continue with [part 2: 34 questions on clients, Connect, Schema Registry and Streams](/en/posts/luyen-tap-ccdak-phan-2).
 
 :::summary
 - Kafka 4.0 removed ZooKeeper: ACLs, dynamic configs and the controller are now records in the `__cluster_metadata` log, managed by the KRaft quorum.
@@ -322,7 +322,7 @@ The question tests the precedence, not a setting you'd ever use. Note that delet
 :::interview[33. A producer writes to a topic that doesn't exist and the broker has `auto.create.topics.enable=true` — what happens?]{level=junior}
 **The broker creates the topic with broker settings: `num.partitions` and `default.replication.factor`.**
 
-The producer can't pass a partition count. Disable this in production: a typo in a topic name creates a junk topic with default settings, often a single partition.
+The producer can't pass a partition count. Disable this in production: a typo in a topic name creates a junk topic with default settings, often a single partition. The topic is created as soon as a client sends a metadata request for a missing topic (usually the first produce); the broker default is `true`, so set it to `false` in production.
 :::
 
 ## 7. Streams, Schema Registry and Connect
@@ -374,12 +374,14 @@ More partitions or more threads don't remove the need to replay the changelog.
 - **Adding**: consumers on the old schema can read new data (ignoring the unknown field); consumers on the new schema can't read old data because the value is missing.
 - **Removing**: consumers on the new schema can read old data (ignoring the extra field).
 - With defaults, adding or removing is fully compatible, so always give new fields a default. The Registry's default mode is `BACKWARD`.
+
+The wire format (magic byte, schema id) and a compatibility-mode table verified in code are in [the serialization and Schema Registry post](/en/posts/kafka-serialization-va-schema-registry).
 :::
 
 :::interview[40. A JDBC source connector reads 3 tables with `tasks.max=2` on a 3-worker cluster. How many tasks run?]{level=mid}
 **Two: tasks = min(`tasks.max`, units of work) = min(2, 3).**
 
-The number of workers doesn't decide the task count. Likewise an S3 sink reading a 2-partition topic has work for at most 2 tasks, even on a 10-broker cluster. Connect stores configs, offsets and status in three internal topics (`config.storage.topic`, `offset.storage.topic`, `status.storage.topic`).
+The number of workers doesn't decide the task count. Likewise an S3 sink reading a 2-partition topic has work for at most 2 tasks, even on a 10-broker cluster. In distributed mode, Connect stores configs, offsets and status in three internal topics (`config.storage.topic`, `offset.storage.topic`, `status.storage.topic`).
 :::
 
 ## Exercises

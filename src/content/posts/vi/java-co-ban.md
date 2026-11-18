@@ -169,7 +169,7 @@ Ngày nay độ an toàn đến từ: ngôn ngữ an toàn bộ nhớ (không co
 :::tradeoff[Ghim phiên bản công cụ hay luôn dùng bản mới nhất]{level=mid}
 **Ghim** phiên bản JDK và công cụ build để mọi máy (máy bạn, đồng nghiệp, CI, Docker image) chạy cùng môi trường, bug không phụ thuộc "máy ai cài bản nào":
 
-- Maven: `<maven.compiler.release>21</maven.compiler.release>`. Gradle: `java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }`, Gradle tự tải đúng JDK nếu máy chưa có.
+- Maven: `<maven.compiler.release>21</maven.compiler.release>`. Gradle: `java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }`, Gradle tự tải đúng JDK nếu máy chưa có. Dự án Spring Boot chỉ cần `<java.version>21</java.version>`, parent tự đặt `maven.compiler.release` ([bài Maven và cấu trúc dự án](/posts/maven-va-cau-truc-du-an-spring-boot)).
 - File `.sdkmanrc` hoặc `.tool-versions` trong repo để SDKMAN!/asdf tự chuyển JDK khi vào thư mục.
 - Docker: ghi rõ tag, ví dụ `eclipse-temurin:21-jre`, đừng dùng `latest`.
 

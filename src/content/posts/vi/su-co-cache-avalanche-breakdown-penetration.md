@@ -161,7 +161,7 @@ Với `n` phần tử và tỉ lệ false positive `p`: số bit `m = −n·ln p
 bloom m=9585059 bits (1.14 MB), k=7, false positive rate=0.0101, no false negatives=true
 ```
 
-1,14 MB cho 1 triệu id: rẻ hơn nhiều so với cache 1 triệu key rỗng. Trên Redis, module RedisBloom (`BF.RESERVE`, `BF.ADD`, `BF.EXISTS`) có sẵn trong Redis Stack và Redis 8; trong JVM có Guava `BloomFilter`.
+1,14 MB cho 1 triệu id: rẻ hơn nhiều so với cache 1 triệu key rỗng. Trên Redis, module RedisBloom (`BF.RESERVE`, `BF.ADD`, `BF.EXISTS`) có sẵn trong Redis Stack và Redis 8; trong JVM có Guava `BloomFilter`. Một chỗ áp dụng điển hình: chặn bot quét mã ngẫu nhiên trong [Thiết kế URL shortener](/posts/thiet-ke-url-shortener), với Bloom filter chứa mọi mã đã cấp.
 ::::
 
 :::tradeoff[Cache giá trị rỗng hay Bloom filter]{level=senior}

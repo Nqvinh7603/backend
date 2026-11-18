@@ -142,6 +142,8 @@ Three corrections:
 - **Memory**: an idle TCP connection costs a few to a few dozen KB. C10K (ten thousand connections) is an old, solved problem.
 - **Threading model**: with a pool of 200 threads, request 201 queues even while the CPU sits idle.
 
+A system that lives on long-lived connections: the WebSocket gateway holding 10 million concurrent connections in [Designing a Discord-style chat system](/en/posts/thiet-ke-he-thong-chat-discord).
+
 ::::deep[Details on fd limits, TCP buffers and ephemeral ports]
 **File descriptors.** Containers inherit the runtime's settings, usually very high; system-wide there are `fs.file-max` and `fs.nr_open`. HotSpot raises the soft limit to the hard limit at startup by default (`-XX:+MaxFDLimit`), so for a JVM the number that matters is usually the hard limit.
 
@@ -200,7 +202,7 @@ macOS/BSD use `kqueue`, Windows uses IOCP (a completion model).
 
 So Tomcat can hold 8,192 connections (`max-connections`) but only processes 200 requests **concurrently**.
 
-**Netty** (under WebFlux and gRPC Java): a few **event loops**, each a single thread with its own Selector, serving thousands of channels. Handlers run right on the event loop, so you must never block it.
+**Netty** (under WebFlux and gRPC Java): a few **event loops**, each a single thread with its own Selector, serving thousands of channels. Handlers run right on the event loop, so you must never block it. This is the **Reactor pattern**: an event loop waits for fds to become ready and dispatches events to handlers. Don't confuse it with the **Actor model**, where each actor owns its state and a mailbox and communicates only by messages (Akka, Erlang). gRPC Java runs HTTP/2 on Netty; choosing REST or gRPC between services is covered in [Communication in system design: REST, gRPC, HTTP/2](/en/posts/giao-tiep-dong-bo-rest-grpc-http2).
 
 :::pitfall[One blocking call in an event loop stalls thousands of connections]{level=senior}
 Each Netty or WebFlux event loop thread serves many connections. Calling JDBC, `Thread.sleep`, Reactor's `block()` or reading a big file inside a handler blocks that thread, and **every** connection on that loop stalls with it. The symptom: p99 latency spikes while CPU stays low. Fix it by moving blocking work to `Schedulers.boundedElastic()` or using a non-blocking driver (R2DBC); BlockHound catches these calls in tests.

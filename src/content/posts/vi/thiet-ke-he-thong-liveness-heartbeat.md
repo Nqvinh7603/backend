@@ -11,7 +11,7 @@ tags: [system-design-case-study, heartbeat, timing-wheel, kafka, redis, iot]
 
 > Cụm bài **Microservices trong system design**: [1. Ranh giới service](/posts/microservices-ranh-gioi-service) · [2. Distributed transaction: 2PC, saga, outbox](/posts/distributed-transaction-saga-2pc-outbox) · **3. Case study: hệ thống liveness**
 
-1 triệu thiết bị IoT gửi heartbeat mỗi 3 giây; thiết bị nào im lặng quá ngưỡng thì hệ thống phải báo "mất kết nối". Đề nghe đơn giản nhưng chứa đủ thứ của system design: ghi rất nhiều, hẹn giờ cho hàng triệu đối tượng, phân vùng trạng thái, và báo động giả khi chính hệ thống bị chậm. Đây là bài tập về nhà của phần microservices, mình tự giải đầy đủ.
+1 triệu thiết bị IoT gửi heartbeat mỗi 3 giây; thiết bị nào im lặng quá ngưỡng thì hệ thống phải báo "mất kết nối". Đề nghe đơn giản nhưng chứa đủ thứ của system design: ghi rất nhiều, hẹn giờ cho hàng triệu đối tượng, phân vùng trạng thái, và báo động giả khi chính hệ thống bị chậm. Đây là bài tập về nhà của phần microservices, mình tự giải đầy đủ. Cùng đề nhưng đào sâu cấu trúc dữ liệu (ZSET, timing wheel) và hàng đợi giữa các thread (LMAX Disruptor): [Hệ thống liveness: từ Redis sorted set đến timing wheel và LMAX Disruptor](/posts/he-thong-liveness-timing-wheel-va-disruptor).
 
 :::summary
 - 1M thiết bị / 3 s = **~333K heartbeat/s**. Không thể `UPDATE last_seen` vào PostgreSQL mỗi heartbeat (một node ~1K–20K ghi/s).

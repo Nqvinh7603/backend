@@ -39,7 +39,7 @@ Hiểu đúng vấn đề rồi, bạn thường có vài giải pháp, mỗi c�
 | Doanh nghiệp lớn, ngân hàng | Độ tin cậy, bảo mật, khả năng mở rộng, tuân thủ |
 | Sản phẩm B2C đông người dùng | Hiệu năng, độ tin cậy |
 
-Tranh luận thường kéo dài không phải vì ai sai, mà vì hai bên ngầm ưu tiên hai chiều khác nhau.
+Tranh luận thường kéo dài không phải vì ai sai, mà vì hai bên ngầm ưu tiên hai chiều khác nhau. Các chiều này là quality attribute, một trong bốn nhóm architectural driver kéo nhau trong [Kiến trúc phần mềm thực dụng: architectural driver](/posts/kien-truc-phan-mem-thuc-dung-architectural-driver).
 
 ### 1.2 Dimensional trade-off và alternative trade-off
 
@@ -210,6 +210,8 @@ class BookingService {
    - direction: ai phụ thuộc ai;
    - consistency: sync hay async, lệch bao lâu.
 5. **Kết bằng rủi ro và bước tiếp theo**: cái gì còn yếu, cần đo gì để kiểm chứng.
+
+Quy trình bốn bước và cách biến yêu cầu thành con số (DAU, QPS, p99) có ở [Phỏng vấn system design: quy trình và yêu cầu](/posts/phong-van-system-design-quy-trinh-va-yeu-cau); các trade-off nền như CAP, PACELC, p99 và MTTR ở [Nguyên tắc thiết kế: CAP, scalability, performance, availability](/posts/nguyen-tac-scalability-performance-availability).
 
 ## Bài tập
 

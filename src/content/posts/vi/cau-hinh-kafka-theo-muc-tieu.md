@@ -124,7 +124,7 @@ Cả hai được phân tích trên code thật ở bài [Case study: gọi frau
 Kiểm chứng `auto.offset.reset` trên lab: topic `payments` đã có 12 record. Group mới với `latest` đọc 0 record cũ, group mới với `earliest` đọc đủ 12. Consumer ở mục 5 chạy lần hai với `earliest` xử lý 0 record, vì group đã có offset commit nên `auto.offset.reset` không còn tác dụng.
 
 :::til[Kafka 4.0 có giao thức consumer group mới (KIP-848)]{level=senior}
-Từ Kafka 4.0, giao thức rebalance mới đã GA: đặt `group.protocol=consumer` ở client (broker cũng phải 4.0+). Việc gán partition chuyển về broker, rebalance tăng dần mặc định, không còn rào đồng bộ toàn group. Assignor chọn bằng `group.remote.assignor`, còn `partition.assignment.strategy` không dùng nữa. Cluster và client đều 4.x thì nên thử cách này trước khi tinh chỉnh assignor cũ.
+Từ Kafka 4.0, giao thức rebalance mới đã GA: đặt `group.protocol=consumer` ở client (broker cũng phải 4.0+). Việc gán partition chuyển về broker, rebalance tăng dần mặc định, không còn rào đồng bộ toàn group. Assignor chọn bằng `group.remote.assignor`, còn `partition.assignment.strategy` không dùng nữa. Với client 4.1, đặt `session.timeout.ms`, `heartbeat.interval.ms` hay `partition.assignment.strategy` cùng `group.protocol=consumer` thì consumer ném `ConfigException` lúc khởi động ([kiểm chứng ở bài consumer group](/posts/kafka-consumer-group-rebalance-va-liveness)). Cluster và client đều 4.x thì nên thử cách này trước khi tinh chỉnh assignor cũ.
 :::
 ::::
 
@@ -432,7 +432,7 @@ Nó commit offset của record đã trả về từ `poll`, theo chu kỳ, trong
 :::interview[Xử lý một batch mất 6 phút thì chuyện gì xảy ra và sửa thế nào?]{level=mid}
 **Vượt `max.poll.interval.ms` (mặc định 5 phút) nên consumer bị đá khỏi group và batch bị xử lý lại.**
 
-Partition được giao cho consumer khác, commit của consumer cũ thất bại. Sửa: giảm `max.poll.records`, tăng `max.poll.interval.ms` cho phù hợp, hoặc tách việc nặng ra và `pause`/`resume` partition trong lúc xử lý.
+Partition được giao cho consumer khác, commit của consumer cũ thất bại. Sửa: giảm `max.poll.records`, tăng `max.poll.interval.ms` cho phù hợp, hoặc tách việc nặng ra và `pause`/`resume` partition trong lúc xử lý. Các pattern cho tác vụ chạy lâu (async, chỉnh liveness, pipeline) ở [§5 bài này](/posts/kafka-so-partition-lag-va-tac-vu-dai).
 :::
 
 ### Senior

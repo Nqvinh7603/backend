@@ -29,6 +29,8 @@ Authentication answers "who are you"; authorization answers "what may you do, an
 
 **Key idea:** RBAC (Role-Based Access Control) gives users roles, and the code says which roles may call which API. It's simple, but every limitation comes from roles being hard-wired into code.
 
+URL rules with `hasRole`, rule order, `hasRole` versus `hasAuthority` and a 403 page in a working app are in [form login with Spring Security](/en/posts/spring-security-form-login).
+
 A flight system has admins, operations staff and customers:
 
 ```sql
@@ -68,6 +70,8 @@ The resource server maps each scope to `SCOPE_<scope>` by default, so scope chec
 ## 2. Case study: roles + permissions
 
 **Key idea:** add one level — **permission = resource + action** (`flights:create`), **role = a set of permissions**. Code checks only permissions, so it stays stable; roles are data an admin changes at runtime.
+
+A tested Spring version (permissions loaded from the database through a custom `AuthorizationManager`, combined with `@PreAuthorize`) is in [rotating refresh tokens and permission-based authorization](/en/posts/refresh-token-xoay-vong-va-phan-quyen-spring).
 
 ```sql
 CREATE TABLE permission (permission_id BIGINT PRIMARY KEY, permission_name VARCHAR(128) NOT NULL UNIQUE);

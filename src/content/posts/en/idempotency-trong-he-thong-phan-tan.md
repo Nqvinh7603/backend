@@ -52,7 +52,7 @@ sequenceDiagram
 
 That's why people say "exactly-once processing" (or effectively-once) rather than "exactly-once delivery".
 
-On the sending side, how to retry without causing a retry storm (retry only transient errors, cap the attempts, back off with jitter, open a circuit breaker once the other side is clearly down) is in [Timeouts, retries and circuit breakers](/en/posts/timeout-retry-va-circuit-breaker).
+On the sending side, how to retry without causing a retry storm (retry only transient errors, cap the attempts, back off with jitter, open a circuit breaker once the other side is clearly down) is in [Timeouts, retries and circuit breakers](/en/posts/timeout-retry-va-circuit-breaker). From the protocol angle, [synchronous communication with REST and gRPC](/en/posts/giao-tiep-dong-bo-rest-grpc-http2) uses the same delivery-guarantee table and enables gRPC retries only for idempotent methods.
 
 ::::deep[Retries from the reverse proxy, and the limits of Kafka's exactly-once]
 Reverse proxies retry too: Nginx with `proxy_next_upstream` passes a request to the next backend when the first one fails to connect or times out. Since 1.9.13 it won't retry a `POST`/`PATCH` that was already sent.
@@ -107,9 +107,11 @@ Use `INSERT ... ON DUPLICATE KEY UPDATE id = id` (a no-op) or catch error `1062`
 :::
 ::::
 
+[The cart and checkout post](/en/posts/gio-hang-va-dat-hang-spring) uses exactly this for the order button: a unique `(user_id, request_id)` on `orders` blocks double clicks, in the same transaction as the stock decrement.
+
 ### 2.3. A deduplication store
 
-With no natural key, record "already processed" in a separate table: idempotency keys for APIs, `processed_message` for consumers. The dedupe row and the business change must be written in **the same transaction**, otherwise there's a gap.
+With no natural key, record "already processed" in a separate table: idempotency keys for APIs, `processed_message` for consumers. The dedupe row and the business change must be written in **the same transaction**, otherwise there's a gap. A short-lived variant appears in [the Discord-style chat design](/en/posts/thiet-ke-he-thong-chat-discord): the client attaches a `nonce` to each message, the server remembers `(user_id, nonce) → message_id` for a few minutes, and a resend returns the existing message instead of creating a new one.
 
 :::tradeoff[Which idempotency technique to pick]{level=senior}
 | Technique | Strength | Cost / limit |
@@ -125,6 +127,8 @@ Money systems usually combine them: an idempotency key at the API, a state machi
 ## 3. An Idempotency-Key at the API: implementation and test run
 
 **Key idea:** in **one transaction**: claim the key with `INSERT ... ON CONFLICT DO NOTHING` → run the business logic → store the response on the same row. If the key already exists, return the stored response, or `422` if the body differs.
+
+The same need shows up in [the URL shortener design](/en/posts/thiet-ke-url-shortener): the `POST` that creates a link needs an idempotency key so one click doesn't create two links.
 
 The key table (PostgreSQL):
 

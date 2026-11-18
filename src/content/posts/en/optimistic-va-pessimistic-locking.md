@@ -188,6 +188,8 @@ Row by row:
 - When one flight's load exceeds what a single hot row can take, change the model (one row per seat, pre-holding in Redis, a virtual waiting room), not the kind of lock. The post on [airline booking: holding seats under concurrency](/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi) goes deep on that.
 :::
 
+The same conditional update prevents overselling stock in [the cart and checkout post](/en/posts/gio-hang-va-dat-hang-spring): `UPDATE ... WHERE stock >= :qty` runs in the same transaction that creates the order, and running out rolls the whole order back.
+
 The retry for optimistic locking must wrap the transaction from the **outside** (a loop calling `TransactionTemplate`, or `@Retryable` on another bean wrapping the `@Transactional` method), as the retry section of [transactions and locking](/en/posts/transaction-isolation-locking) explains.
 
 ::::deep[A Spring Boot 3 version of pessimistic locking and the conditional update]

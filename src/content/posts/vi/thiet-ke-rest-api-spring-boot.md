@@ -53,7 +53,7 @@ Spring "cổ điển" phải cấu hình nhiều: XML, tự khai báo Dispatcher
 | Nhúng web server | Tomcat (mặc định), Jetty hoặc Undertow chạy bên trong một file JAR thực thi |
 | Production-ready | Actuator: health check, metrics, info |
 
-Mẹo debug: chạy với `--debug` để xem *condition evaluation report*, biết auto-config nào được bật và vì sao.
+Mẹo debug: chạy với `--debug` để xem *condition evaluation report*, biết auto-config nào được bật và vì sao. Auto-configuration được tìm và bật thế nào, cùng vòng đời khởi động: [Spring Boot từ bên trong](/posts/spring-boot-auto-configuration-va-vong-doi).
 ::::
 
 ## 2. REST

@@ -11,7 +11,7 @@ tags: [ccdak, kraft, kafka-producer, kafka-consumer, schema-registry]
 
 > Cụm bài **Kafka và message broker**: [1. Message broker: 4 bài toán của request-response và cách chọn broker](/posts/message-broker-va-cach-chon) · [2. Vì sao Kafka nhanh và bền: log, zero-copy, batching, replication](/posts/kafka-vi-sao-nhanh-va-ben) · [3. Cấu hình Kafka theo mục tiêu: throughput, latency, durability, availability](/posts/cau-hinh-kafka-theo-muc-tieu) · [4. Case study: gọi fraud-check đồng bộ qua Kafka và Redis — nên hay không?](/posts/kafka-request-reply-case-study) · **5. Ôn CCDAK: 40 câu hỏi Kafka đáng nhớ**
 
-CCDAK (Confluent Certified Developer for Apache Kafka) kiểm tra bạn hiểu Kafka ở mức người viết ứng dụng: producer, consumer, offset, replication, và một ít Streams, Schema Registry, Connect. Đây là 40 câu mình tự viết để ôn hằng ngày, mỗi câu có đáp án ngắn và lý do; **không** phải đề thật hay "dump". Nên đọc trước [Vì sao Kafka nhanh và bền](/posts/kafka-vi-sao-nhanh-va-ben) và [Cấu hình Kafka theo mục tiêu](/posts/cau-hinh-kafka-theo-muc-tieu), nơi phần lớn đáp án được giải thích kỹ.
+CCDAK (Confluent Certified Developer for Apache Kafka) kiểm tra bạn hiểu Kafka ở mức người viết ứng dụng: producer, consumer, offset, replication, và một ít Streams, Schema Registry, Connect. Đây là 40 câu mình tự viết để ôn hằng ngày, mỗi câu có đáp án ngắn và lý do; **không** phải đề thật hay "dump". Nên đọc trước [Vì sao Kafka nhanh và bền](/posts/kafka-vi-sao-nhanh-va-ben) và [Cấu hình Kafka theo mục tiêu](/posts/cau-hinh-kafka-theo-muc-tieu), nơi phần lớn đáp án được giải thích kỹ. Làm xong 40 câu thì luyện tiếp [phần 2: 34 câu về client, Connect, Schema Registry và Streams](/posts/luyen-tap-ccdak-phan-2).
 
 :::summary
 - Kafka 4.0 bỏ hẳn ZooKeeper: ACL, cấu hình động, controller giờ là record trong log `__cluster_metadata` do quorum KRaft quản lý.
@@ -322,7 +322,7 @@ Câu này kiểm tra bạn biết thứ tự, không phải một cấu hình n�
 :::interview[33. Producer ghi vào topic chưa tồn tại khi broker bật `auto.create.topics.enable=true`?]{level=junior}
 **Broker tạo topic với cấu hình của broker: `num.partitions` và `default.replication.factor`.**
 
-Producer không truyền được số partition. Production nên tắt tính năng này: một lỗi gõ tên topic tạo ra topic rác với cấu hình mặc định, thường là 1 partition.
+Producer không truyền được số partition. Production nên tắt tính năng này: một lỗi gõ tên topic tạo ra topic rác với cấu hình mặc định, thường là 1 partition. Topic được tạo ngay khi client gửi metadata request cho topic chưa có (thường là lần produce đầu tiên); mặc định broker là `true`, nên production đặt `false`.
 :::
 
 ## 7. Streams, Schema Registry và Connect
@@ -374,12 +374,14 @@ Thêm partition hay thêm thread không giải quyết việc phải đọc lạ
 - **Thêm**: consumer schema cũ đọc được dữ liệu mới (bỏ qua field lạ); consumer schema mới không đọc được dữ liệu cũ vì thiếu giá trị.
 - **Xoá**: consumer schema mới đọc được dữ liệu cũ (bỏ qua field thừa).
 - Field có default thì thêm/xoá đều full compatible, nên luôn đặt default cho field mới. Mặc định của Registry là `BACKWARD`.
+
+Wire format (magic byte, schema id) và bảng compatibility mode kiểm bằng code có ở [bài serialization và Schema Registry](/posts/kafka-serialization-va-schema-registry).
 :::
 
 :::interview[40. JDBC source connector đọc 3 bảng với `tasks.max=2` trên cluster 3 worker. Có bao nhiêu task?]{level=mid}
 **Hai: số task = min(`tasks.max`, số đơn vị chia được) = min(2, 3).**
 
-Số worker không quyết định số task. Tương tự, sink S3 đọc topic 2 partition thì tối đa 2 task có việc làm, dù cluster có 10 broker. Connect lưu cấu hình, offset và trạng thái trong ba topic nội bộ (`config.storage.topic`, `offset.storage.topic`, `status.storage.topic`).
+Số worker không quyết định số task. Tương tự, sink S3 đọc topic 2 partition thì tối đa 2 task có việc làm, dù cluster có 10 broker. Ở chế độ distributed, Connect lưu cấu hình, offset và trạng thái trong ba topic nội bộ (`config.storage.topic`, `offset.storage.topic`, `status.storage.topic`).
 :::
 
 ## Bài tập

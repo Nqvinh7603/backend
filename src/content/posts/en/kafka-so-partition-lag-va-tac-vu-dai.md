@@ -136,7 +136,7 @@ try (Admin admin = Admin.create(props)) {
 
 **Key idea:** consumers should process as fast as possible. When one record needs minutes (reports, ML jobs, loan applications), there are three options: process asynchronously, loosen the liveness settings, or split the work into a multi-stage pipeline.
 
-The problem: a consumer is considered dead if it doesn't call `poll()` within `max.poll.interval.ms` (default 5 minutes), or doesn't heartbeat within `session.timeout.ms` (default 45 seconds). Dead means the group rebalances, the partition moves to another consumer, the in-flight record is processed again, and the new consumer is just as slow: a rebalance loop.
+The problem: a consumer is considered dead if it doesn't call `poll()` within `max.poll.interval.ms` (default 5 minutes), or doesn't heartbeat within `session.timeout.ms` (default 45 seconds). Dead means the group rebalances, the partition moves to another consumer, the in-flight record is processed again, and the new consumer is just as slow: a rebalance loop. The heartbeat and coordinator mechanics, with measurements of this loop, are in [consumer groups, rebalancing and liveness](/en/posts/kafka-consumer-group-rebalance-va-liveness).
 
 | Option | What it does | Gains | Costs |
 | --- | --- | --- | --- |
@@ -179,6 +179,8 @@ Separate two kinds of failure:
 
 - **Transient** (DB timeout, API 503): retrying helps.
 - **Permanent** (can't deserialize, business data invalid): retrying is pointless, send straight to the DLT.
+
+With the plain client (no Spring), an undeserializable record makes `poll()` throw at the same offset until you `seek` past it; see [the consumer group post](/en/posts/kafka-consumer-group-rebalance-va-liveness).
 
 | Retry style | How | Per-key order | When |
 | --- | --- | --- | --- |

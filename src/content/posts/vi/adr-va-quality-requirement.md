@@ -93,6 +93,8 @@ Template khoá học dùng bảng **context, source, metric, expected, actual**.
 
 Cột **Actual** biến bảng "mong muốn" thành bảng "kiểm tra". Dòng latency đang trượt mục tiêu, dòng failover chưa được chứng minh: cả hai chuyển thành rủi ro ở mục tiếp theo. (RPO: lượng dữ liệu tối đa được phép mất; RTO: thời gian tối đa để chạy lại.)
 
+Quality requirement là một trong bốn nhóm architectural driver; mỗi "số 9" khả dụng thêm vào kéo theo bao nhiêu hạ tầng có bảng ở [Kiến trúc phần mềm thực dụng: architectural driver](/posts/kien-truc-phan-mem-thuc-dung-architectural-driver). Cột Expected nên có số từ [ước lượng back-of-the-envelope](/posts/uoc-luong-back-of-the-envelope) (QPS trung bình, peak, dung lượng), không phải số đoán. Dòng khả dụng muốn vận hành được thì biến thành SLI, SLO và error budget như trong [Nguyên tắc thiết kế: scalability, performance, availability](/posts/nguyen-tac-scalability-performance-availability).
+
 arc42 khuyên viết mỗi yêu cầu thành **quality scenario**: ai gây ra chuyện gì, trong điều kiện nào, hệ thống phản hồi ra sao, đo bằng gì.
 
 ::::deep[Quality scenario sáu phần của arc42 và ví dụ]

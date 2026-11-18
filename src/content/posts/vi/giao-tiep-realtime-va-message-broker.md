@@ -123,7 +123,7 @@ Bảng so sánh HTTP/1.1, 2 và 3 ở bài [web và HTTP](/posts/web-va-rest-api
 
 **Ý chính:** chấm điểm rủi ro **đồng bộ** trong đường thanh toán với ngân sách thời gian chặt, còn tính đặc trưng, học từ phản hồi và điều tra thì làm **bất đồng bộ** qua Kafka. Quyết định khó nhất là khi hệ thống chấm điểm lỗi thì cho qua hay chặn.
 
-Slide chỉ để tiêu đề cho phần thực hành này. Dưới đây là lời giải của mình theo bốn bước.
+Slide chỉ để tiêu đề cho phần thực hành này. Dưới đây là lời giải của mình theo bốn bước. Phía Kafka của bài toán (topic, key, cửa sổ trượt trong Redis, đếm idempotent khi Kafka giao lại) được đào sâu ở [case study phát hiện gian lận với Kafka và Redis](/posts/phat-hien-gian-lan-voi-kafka-redis).
 
 **Yêu cầu.**
 

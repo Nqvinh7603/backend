@@ -275,7 +275,7 @@ Pruning only happens when `WHERE` has a condition on the partition key that the 
 
 **Choose a partition key** by **distribution** (roughly even partitions, no "hot" partition) and **access pattern** (do the main queries filter on it?):
 
-- RANGE on time for data with a lifecycle.
+- RANGE on time for data with a lifecycle. The same idea in NoSQL: a composite partition key `(channel_id, bucket)` where the bucket is a time window, so a busy channel's partition doesn't grow forever; see [Designing a Discord-style chat system](/en/posts/thiet-ke-he-thong-chat-discord).
 - LIST on tenant when queries always stay within one tenant.
 - HASH for even spread when there's no natural range.
 
@@ -296,6 +296,8 @@ Redis Cluster is a small, easy-to-observe example of sharding: keys hash into 16
 - **Shard**: spreads write load and data across machines, and a failure only affects part of it. The cost: cross-shard transactions/joins are very expensive or unavailable, a wrong shard key nearly means starting over, rebalancing is complex.
 - Partition first; shard only when one node (even with read replicas) can't handle the write load or the data size.
 :::
+
+Choosing a shard key, four case studies and resharding without downtime are in [Sharding: choosing a shard key and resharding](/en/posts/sharding-chon-shard-key-va-resharding); when to switch to NoSQL, NewSQL or columnar storage altogether is in [Choosing a database: SQL, NoSQL, NewSQL](/en/posts/chon-database-sql-nosql-newsql).
 
 ## 8. Case study: what to do with a table that's too big
 

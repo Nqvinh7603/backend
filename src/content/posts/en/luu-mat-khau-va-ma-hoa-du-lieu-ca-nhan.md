@@ -58,7 +58,7 @@ PasswordEncoder passwordEncoder() {
 }
 ```
 
-The `{id}` prefix lets you upgrade algorithms gradually: after a successful login, if `passwordEncoder.upgradeEncoding(stored)` returns `true` (the stored hash is weaker than the configuration), re-hash the password you have in that request and save it. Spring Security does this automatically when your `UserDetailsService` also implements `UserDetailsPasswordService`.
+The `{id}` prefix lets you upgrade algorithms gradually: after a successful login, if `passwordEncoder.upgradeEncoding(stored)` returns `true` (the stored hash is weaker than the configuration), re-hash the password you have in that request and save it. Spring Security does this automatically when your `UserDetailsService` also implements `UserDetailsPasswordService`. The whole login flow with `UserDetailsService` and `PasswordEncoder` in a working app is in [form login with Spring Security](/en/posts/spring-security-form-login).
 
 ::::deep[PBKDF2 with plain JDK and the measurements]
 The Java code uses only JDK 21 and has been run; timings were measured on a development laptop and only show orders of magnitude. The JDK has PBKDF2 built in. The code below stores the algorithm, iteration count and salt alongside the hash, so changing parameters later involves no guesswork:
@@ -102,7 +102,8 @@ A slow function only makes each guess more expensive: `123456` still falls on th
 ::::deep[Bcrypt: the 72-byte limit and the DoS risk]
 :::pitfall[Bcrypt only uses the first 72 bytes, and slow hashing can be abused for DoS]{level=senior}
 - **72 bytes**: two long passwords sharing the first 72 bytes count as the same one. Easy to hit with Vietnamese passphrases (accented characters take 2–3 bytes in UTF-8). Don't "fix" it by feeding a raw binary SHA-256 digest to bcrypt (a zero byte can terminate the string); if you must pre-hash, Base64-encode the digest first, or use Argon2id.
-- **DoS** (taking a service down by piling on load): every check deliberately burns 100–300 ms of CPU, so the login endpoint is a cheap target. Cap password length (say 128 characters), rate-limit per IP and per account, and run verification in a bounded pool.
+- **DoS** (taking a service down by piling on load): every check deliberately burns 100–300 ms of CPU, so the login endpoint is a cheap target. Cap password length (say 128 characters; for bcrypt count bytes, at most 72), rate-limit per IP and per account, and run verification in a bounded pool.
+- **`@Size` counts characters, bcrypt counts bytes**: `@Size(max = 72)` still lets through 72 accented characters, which can be up to 216 bytes of UTF-8. With bcrypt, check `password.getBytes(UTF_8).length <= 72` (a custom validator), or use Argon2id. Recent Spring Security releases (the CVE-2025-22228 fix) make `BCryptPasswordEncoder` reject passwords over 72 bytes instead of silently truncating, so without an upfront check a long passphrase at sign-up becomes a 500.
 :::
 ::::
 

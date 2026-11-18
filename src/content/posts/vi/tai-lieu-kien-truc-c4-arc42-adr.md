@@ -142,6 +142,8 @@ Sơ đồ đọc được khi không có người vẽ đứng cạnh:
 - Có legend (chú thích ký hiệu) cho hình dạng và màu.
 - Một sơ đồ chỉ ở **một mức** zoom.
 
+Cùng quy ước này áp vào sơ đồ vẽ trên bảng trong phỏng vấn, ví dụ ở cuối [Thiết kế URL shortener](/posts/thiet-ke-url-shortener).
+
 ## 5. Runtime view: một sequence diagram mỗi use case
 
 **Ý chính:** building block view cho thấy *có gì*, runtime view cho thấy *chúng phối hợp thế nào*. Vẽ cả nhánh lỗi, vì đó là chỗ reviewer tìm ra vấn đề.

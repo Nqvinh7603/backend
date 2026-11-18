@@ -93,6 +93,8 @@ With the default `FlushMode.AUTO`, a flush happens:
 2. Before running a query that could be affected by pending changes (so the query sees them).
 3. When you call `flush()` or `saveAndFlush()` explicitly.
 
+The exception: with `GenerationType.IDENTITY`, `persist` must INSERT immediately to get the id, without waiting for a flush, so Hibernate also can't group those INSERTs into a JDBC batch. [The common errors post](/en/posts/loi-thuong-gap-spring-boot-va-cach-debug) shows a unique-constraint error thrown by `save()` rather than `flush()`.
+
 :::til[Hibernate updates every column by default; `@DynamicUpdate` writes only changed ones]{level=mid}
 By default Hibernate updates **all columns** of a changed entity, not just the changed ones, so it can reuse a prepared statement. `@DynamicUpdate` writes only the changed columns, which helps on wide tables.
 :::
@@ -114,6 +116,8 @@ Go LAZY everywhere, including `@ManyToOne`/`@OneToOne` (which default to EAGER).
 :::
 
 **`LazyInitializationException`**: you touched a lazy association after the persistence context closed, e.g. Jackson serializing `course.getTeacher().getName()` in the controller. The right fix is to fetch what you need inside the service (fetch join, entity graph, DTO projection), **not** to switch to EAGER or enable `open-in-view` (see [part 5 of the series](/en/posts/orm-va-jpa-phan-2)).
+
+This bug often slips past tests: `@Transactional` on a test keeps the session open until the test ends, so lazy loading still works there while production throws; see [the Spring Boot testing post](/en/posts/test-spring-boot-slice-va-testcontainers).
 
 ### 2.2. What N+1 is
 
@@ -176,7 +180,7 @@ List<CourseSummary> findSummaries(@Param("status") CourseStatus status);
 :::
 
 :::pitfall[A collection `join fetch` with `Pageable` pages in memory]{level=senior}
-Hibernate can't apply `LIMIT` (each teacher is multiplied into several rows), so it loads everything and pages in memory, logging warning `HHH90003004`. On a large table that's an OOM (out of heap memory). Instead, query a page of ids first, then fetch-join by those ids; or rely on batch fetching.
+Hibernate can't apply `LIMIT` (each teacher is multiplied into several rows), so it loads everything and pages in memory, logging warning `HHH90003004`. On a large table that's an OOM (out of heap memory). Instead, query a page of ids first, then fetch-join by those ids; or rely on batch fetching (`@BatchSize`). [The cart and checkout post](/en/posts/gio-hang-va-dat-hang-spring) hits this exact warning on the admin orders page.
 :::
 
 ::::deep[Two more fetch-join gotchas with collections]

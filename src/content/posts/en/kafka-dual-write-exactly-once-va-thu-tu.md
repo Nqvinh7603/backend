@@ -48,6 +48,8 @@ In Spring, calling `send()` inside a JPA `@Transactional` method only means the 
 
 **Key idea:** there are four patterns; the outbox is the most straightforward and effective one for DB + Kafka.
 
+The outbox only keeps **one** service's DB and Kafka in step; when several services must change data you need a saga, see [distributed transactions: 2PC, saga, outbox](/en/posts/distributed-transaction-saga-2pc-outbox).
+
 | Pattern | Idea | Verdict |
 | --- | --- | --- |
 | Listen to yourself | only publish the event; the service itself consumes it to update its DB | state updates late, reads right after writes miss it; rarely practical |

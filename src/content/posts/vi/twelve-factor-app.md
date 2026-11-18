@@ -88,6 +88,8 @@ app:
 record PaymentProperties(@NotNull URI baseUrl, @NotNull Duration timeout, @NotBlank String secretKey) {}
 ```
 
+Thứ tự ưu tiên giữa các nguồn cấu hình, `@ConfigurationProperties` và profile của Spring Boot: [Spring Boot từ bên trong](/posts/spring-boot-auto-configuration-va-vong-doi).
+
 :::pitfall[Profile `application-prod.yml` chứa URL và mật khẩu production nằm trong repo]{level=mid}
 - Mật khẩu trong Git: ai đọc được repo cũng có, xoá đi vẫn còn trong lịch sử commit.
 - Image bị gắn với môi trường: thêm staging-2 là thêm file và build lại.

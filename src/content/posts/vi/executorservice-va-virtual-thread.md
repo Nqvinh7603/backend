@@ -142,10 +142,12 @@ Cách xử lý: task "bắn và quên" thì dùng `execute` hoặc tự `try/cat
 
 - **CPU bound**: `số thread ≈ số core` (hoặc +1). Thêm nữa chỉ tăng context switch.
 - **I/O bound**: `số thread ≈ số core × (1 + thời gian chờ / thời gian tính)`. 8 core, chờ DB 90 ms, tính 10 ms: `8 × (1 + 9) = 80`.
-- **Định luật Little**: `số việc đồng thời = throughput × độ trễ`. 400 request/s, mỗi request 0,25 s → khoảng 100 việc đồng thời.
+- **Định luật Little**: `số việc đồng thời = throughput × độ trễ`. 400 request/s, mỗi request 0,25 s → khoảng 100 việc đồng thời. Cách dùng định luật này để ước lượng thread, connection, server: [Ước lượng back-of-the-envelope](/posts/uoc-luong-back-of-the-envelope).
 - **Giới hạn phía sau**: 200 thread gọi DB nhưng pool connection (HikariCP) chỉ có 20 thì 180 thread ngồi chờ (xem [ORM và JPA](/posts/orm-va-jpa) về connection pool).
 
 Tách pool theo loại việc (**bulkhead**, như vách ngăn khoang tàu): một pool cho payment, một cho email. Payment chậm chỉ làm cạn pool của nó. `@Scheduled` của Spring mặc định chỉ có một thread, xem bài [Cron job](/posts/cron-job).
+
+Ở hàng triệu task mỗi giây, chính hàng đợi giữa các thread thành nút thắt (`ArrayBlockingQueue` dùng một `ReentrantLock` cho cả put lẫn take). LMAX Disruptor thay nó bằng ring buffer cấp phát sẵn, CAS và padding chống false sharing; so sánh và khi nào đáng dùng ở [Hệ thống liveness: timing wheel và LMAX Disruptor](/posts/he-thong-liveness-timing-wheel-va-disruptor).
 
 ### Tắt pool đúng cách
 

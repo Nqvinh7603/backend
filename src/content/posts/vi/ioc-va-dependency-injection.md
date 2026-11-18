@@ -566,7 +566,7 @@ class ReportController {
 }
 ```
 
-Khi viết test bạn sẽ thấy ngay: constructor injection dễ test nhất, còn field injection buộc phải dùng `@InjectMocks` hoặc reflection.
+Khi viết test bạn sẽ thấy ngay: constructor injection dễ test nhất, còn field injection buộc phải dùng `@InjectMocks` hoặc reflection. Viết các unit test đó với JUnit 5 và Mockito: [unit test với JUnit 5 và Mockito](/posts/unit-test-junit-5-va-mockito).
 ::::
 
 ### Bài 4: Validate dữ liệu request trong service

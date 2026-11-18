@@ -58,7 +58,7 @@ PasswordEncoder passwordEncoder() {
 }
 ```
 
-Tiền tố `{id}` cho phép nâng thuật toán dần: khi đăng nhập thành công mà `passwordEncoder.upgradeEncoding(stored)` trả `true` (hash cũ yếu hơn cấu hình), băm lại mật khẩu đang có trong request và lưu. Spring Security tự làm việc này khi `UserDetailsService` cài thêm `UserDetailsPasswordService`.
+Tiền tố `{id}` cho phép nâng thuật toán dần: khi đăng nhập thành công mà `passwordEncoder.upgradeEncoding(stored)` trả `true` (hash cũ yếu hơn cấu hình), băm lại mật khẩu đang có trong request và lưu. Spring Security tự làm việc này khi `UserDetailsService` cài thêm `UserDetailsPasswordService`. Toàn bộ luồng đăng nhập dùng `UserDetailsService` và `PasswordEncoder` trong một app chạy thật có ở [form login với Spring Security](/posts/spring-security-form-login).
 
 ::::deep[PBKDF2 bằng JDK thuần và kết quả đo]
 Code Java trong bài chỉ dùng JDK 21 và đã chạy thử; số thời gian đo trên laptop phát triển, chỉ để so độ lớn. JDK có sẵn PBKDF2. Đoạn dưới lưu thuật toán, số vòng và salt cùng hash, để sau này đổi tham số không phải đoán:
@@ -102,7 +102,8 @@ Hàm chậm chỉ làm mỗi lần đoán đắt hơn: `123456` vẫn rơi ở l
 ::::deep[Bcrypt: giới hạn 72 byte và rủi ro DoS]
 :::pitfall[Bcrypt chỉ dùng 72 byte đầu và hash chậm có thể bị dùng để DoS]{level=senior}
 - **72 byte**: hai mật khẩu dài chung 72 byte đầu bị coi là một. Dễ gặp với passphrase tiếng Việt có dấu (mỗi ký tự 2–3 byte UTF-8). Đừng "chữa" bằng cách đưa digest SHA-256 dạng nhị phân vào bcrypt (byte 0 có thể cắt chuỗi); nếu cần, encode digest sang Base64 trước, hoặc dùng Argon2id.
-- **DoS** (làm sập dịch vụ bằng cách dồn tải): mỗi lần kiểm tốn 100–300 ms CPU có chủ đích, nên endpoint đăng nhập là mục tiêu rẻ. Giới hạn độ dài mật khẩu (ví dụ 128 ký tự), rate limit theo IP và theo tài khoản, chạy kiểm tra trong pool có giới hạn.
+- **DoS** (làm sập dịch vụ bằng cách dồn tải): mỗi lần kiểm tốn 100–300 ms CPU có chủ đích, nên endpoint đăng nhập là mục tiêu rẻ. Giới hạn độ dài mật khẩu (ví dụ 128 ký tự; với bcrypt thì tính theo byte, tối đa 72), rate limit theo IP và theo tài khoản, chạy kiểm tra trong pool có giới hạn.
+- **`@Size` đếm ký tự, bcrypt đếm byte**: `@Size(max = 72)` vẫn cho qua 72 ký tự có dấu, tức tới 216 byte UTF-8. Với bcrypt, kiểm `password.getBytes(UTF_8).length <= 72` (validator riêng), hoặc dùng Argon2id. Các bản Spring Security mới (bản vá CVE-2025-22228) cho `BCryptPasswordEncoder` từ chối mật khẩu quá 72 byte thay vì cắt im lặng, nên không chặn trước thì đăng ký bằng passphrase dài thành lỗi 500.
 :::
 ::::
 

@@ -245,6 +245,7 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
 - Implementation là một proxy dựa trên `SimpleJpaRepository`, có sẵn `save`, `findById`, `findAll`, `deleteById`, phân trang, sắp xếp.
 - **Derived query**: Spring Data phân tích tên như `findByStatus` thành JPQL.
 - Slide bảo đánh dấu `@Repository`; với interface kế thừa `JpaRepository` thì **không cần** (Spring Data tự phát hiện, exception translation có sẵn). `@Repository` chỉ cần cho class DAO tự viết.
+- `save()` gọi `persist` khi entity được coi là mới (thường là id `null`), ngược lại gọi `merge`, tức copy **toàn bộ** state lên dòng DB. Bind form thẳng vào entity rồi `save()` là cột nào không có trên form thành `null`: xem [bài form binding và validation](/posts/form-binding-va-validation-spring-mvc).
 
 :::pitfall[Derived query `deleteBy...` load từng entity rồi xoá từng câu]{level=mid}
 `deleteByStatus(...)` (hay `removeBy...`) **SELECT các entity khớp rồi gọi `remove` cho từng cái**, để cascade và lifecycle callback vẫn chạy. Xoá 10.000 dòng = 1 SELECT + 10.000 DELETE, và method phải chạy trong `@Transactional`. Muốn một câu `DELETE ... WHERE` thì dùng `@Modifying @Query` (đổi lại bỏ qua cascade và persistence context; chi tiết ở [bài 5 của cụm ORM](/posts/orm-va-jpa-phan-2)).

@@ -161,6 +161,8 @@ BigDecimal.ONE.divide(new BigDecimal("3"), 4, RoundingMode.HALF_UP);   // 0.3333
 
 Chọn `RoundingMode` chưa đủ; còn phải chọn làm tròn **ở đâu**. VAT 10% trên ba dòng 333.333đ: làm tròn VAT từng dòng rồi cộng được 99.999đ, làm tròn VAT của tổng được 100.000đ. Bài [Đặt vé máy bay: booking, ledger và lịch sử](/posts/dat-ve-may-bay-booking-ledger-lich-su) (pitfall "tổng các dòng VAT đã làm tròn khác VAT của tổng") giải thích vì sao 1 đồng lệch đó làm đối soát báo lỗi hàng ngày, và cách chốt một quy tắc làm tròn duy nhất.
 
+Áp dụng trong Spring: [bài giỏ hàng và đặt hàng](/posts/gio-hang-va-dat-hang-spring) lưu tiền bằng `BigDecimal`, chụp giá vào từng dòng đơn lúc đặt và tính tổng đơn từ các dòng ở đúng một chỗ.
+
 ## 3. String, StringBuilder (và StringBuffer)
 
 **Ý chính:** `String` bất biến: mọi method "sửa" (`concat`, `replace`, `toUpperCase`, `substring`...) trả về chuỗi mới. Cần sửa nhiều lần, như ghép chuỗi trong vòng lặp, thì dùng `StringBuilder`, một chuỗi sửa được tại chỗ.

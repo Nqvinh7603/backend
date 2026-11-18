@@ -142,10 +142,12 @@ What to do: for fire-and-forget work use `execute`, or `try/catch` and log insid
 
 - **CPU-bound**: `threads ≈ cores` (or +1). More just adds context switches.
 - **I/O-bound**: `threads ≈ cores × (1 + wait time / compute time)`. 8 cores, 90 ms waiting on the database, 10 ms computing: `8 × (1 + 9) = 80`.
-- **Little's law**: `concurrent work = throughput × latency`. 400 requests/s at 0.25 s each → about 100 in flight.
+- **Little's law**: `concurrent work = throughput × latency`. 400 requests/s at 0.25 s each → about 100 in flight. Using it to estimate threads, connections and servers: [Back-of-the-envelope estimation](/en/posts/uoc-luong-back-of-the-envelope).
 - **Downstream limits**: 200 threads calling the database through a 20-connection HikariCP pool means 180 threads waiting (see [ORM and JPA](/en/posts/orm-va-jpa) for connection pools).
 
 Split pools by kind of work (**bulkheads**, like watertight compartments in a ship): one pool for payments, one for email. Slow payments exhaust only their own pool. Spring's `@Scheduled` uses a single thread by default; see the [Cron jobs](/en/posts/cron-job) post.
+
+At millions of tasks per second, the queue between threads itself becomes the bottleneck (`ArrayBlockingQueue` uses one `ReentrantLock` for both put and take). The LMAX Disruptor replaces it with a pre-allocated ring buffer, CAS and padding against false sharing; the comparison and when it's worth it are in [A liveness system: a timing wheel and the LMAX Disruptor](/en/posts/he-thong-liveness-timing-wheel-va-disruptor).
 
 ### Shutting a pool down properly
 

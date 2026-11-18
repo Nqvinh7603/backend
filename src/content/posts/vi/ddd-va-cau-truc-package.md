@@ -85,7 +85,7 @@ DDD vừa là tập kỹ thuật vừa là **cách làm việc**: dev và chuyê
 
 **Bounded context** là vùng gom chức năng và khái niệm liên quan, **trong đó mọi từ có đúng một nghĩa**. Ví dụ đặt vé: "Booking" với bộ phận bán vé là đơn đặt chỗ có hành khách và giá; với khai thác chuyến bay là một dòng giữ ghế trên sơ đồ ghế; với kế toán là một khoản phải thu. Nhét cả ba nghĩa vào một class `Booking` cho ra class 60 field mà ai sửa cũng sợ.
 
-Mỗi context có model riêng (có thể trùng tên class, khác nghĩa) và **vận hành độc lập**: context thống kê chết không kéo bán vé chết theo. Ranh giới context là ứng viên cho package cấp cao trong monolith, và cho service riêng nếu sau này tách microservice.
+Mỗi context có model riêng (có thể trùng tên class, khác nghĩa) và **vận hành độc lập**: context thống kê chết không kéo bán vé chết theo. Ranh giới context là ứng viên cho package cấp cao trong monolith, và cho service riêng nếu sau này tách microservice. Cách tìm ranh giới service và tách monolith từng bước nằm ở [Microservices: khi nào tách và tìm ranh giới service](/posts/microservices-ranh-gioi-service).
 
 ::::deep[Ví dụ "letter", "credit" và cách tìm ranh giới bằng Event Storming]
 Hai ví dụ của slide về một từ, hai nghĩa:
@@ -95,7 +95,7 @@ Hai ví dụ của slide về một từ, hai nghĩa:
 
 Cách tìm ranh giới thường dùng:
 
-- **Event Storming**: dev và nghiệp vụ dán các sự kiện nghiệp vụ ("Ghế đã giữ", "Thanh toán thành công", "Vé đã xuất") lên tường theo thời gian, rồi nhóm lại.
+- **Event Storming**: dev và nghiệp vụ dán các sự kiện nghiệp vụ ("Ghế đã giữ", "Thanh toán thành công", "Vé đã xuất") lên tường theo thời gian, rồi nhóm lại. Cách chạy workshop, pivotal event và cách đi từ tường sự kiện ra ranh giới module: [Khám phá domain: Event Storming và Domain Storytelling](/posts/kham-pha-domain-event-storming-domain-storytelling).
 - Nhìn chỗ cùng một từ đổi nghĩa, chỗ đổi người phụ trách.
 - Nhìn chỗ dữ liệu cần nhất quán ngay so với chỗ chấp nhận trễ.
 ::::

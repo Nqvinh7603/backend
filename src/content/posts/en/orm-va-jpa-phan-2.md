@@ -120,6 +120,7 @@ What the slides don't say but regularly causes bugs:
 - **They bypass `@Version`**: the version isn't bumped (unless you write `set u.version = u.version + 1`), so optimistic locking can't protect you.
 - **They bypass cascades and callbacks** (`@PreUpdate`, `@PreRemove`, Envers auditing). Bulk-deleting a parent doesn't delete its children; the FK constraint will complain.
 - **They bypass the per-entity second-level cache**: Hibernate invalidates the whole cache region for that entity.
+- **`clearAutomatically` has a cost too**: it detaches every loaded entity, so changes made to them after the bulk statement are silently lost. [The cart and checkout post](/en/posts/gio-hang-va-dat-hang-spring) hits exactly this with the cart: keep only `flushAutomatically`, then `refresh` any entity that needs the new values.
 :::
 
 ### 2.3. Limits of JPQL
@@ -277,7 +278,7 @@ Page<Course> page = courseRepository.findAll(
         PageRequest.of(filter.page(), Math.min(filter.size(), 100), Sort.by("createdAt").descending()));
 ```
 
-`Specification.allOf` has existed since Spring Data JPA 3.0; older versions use `Specification.where(a).and(b)`.
+`Specification.allOf` has existed since Spring Data JPA 3.0; older versions use `Specification.where(a).and(b)`. Pagination combined with dynamic filters (`Pageable`, `Page` vs `Slice`, OR-ing price ranges, rejecting unknown sort columns) is in [the pagination and dynamic filters post](/en/posts/phan-trang-va-loc-dong-jpa-specification).
 
 :::pitfall[`(:p is null or col = :p)` defeats index selection]{level=mid}
 A popular shortcut to avoid: JPQL like `where (:status is null or c.status = :status)`. Quick to write, but the database struggles to pick a good index for every combination. Also, `like '%keyword%'` can't use a B-tree index; real search belongs in a full-text index or Elasticsearch.
@@ -512,6 +513,8 @@ Why you should **turn it off**:
 
 Turn it off with `spring.jpa.open-in-view=false`. Code that relied on it will throw `LazyInitializationException`, and that's a good thing: it points at exactly where you need a fetch join, entity graph or DTO projection in the service.
 :::
+
+Same root cause: an entity stored in the HTTP session has no persistence context on the next request, so touching a lazy field fails; [the sessions and remember-me post](/en/posts/spring-session-va-remember-me) explains why the session should hold only ids or DTOs.
 
 ## Exercises
 

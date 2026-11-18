@@ -113,7 +113,7 @@ An API gateway sits in front of User Service (team A) and Order Service (team B)
 - `page` + `size`: `GET /users?page=0&size=20`, fits admin screens with page numbers.
 - `offset` + `limit`: `GET /events?offset=40&limit=20`, common for infinite scroll, logs and events.
 
-A real, common bug: not **documenting whether `page` starts at 0 or 1**. Spring Data defaults to 0, many frontends assume 1; when they disagree, the first page silently disappears. Always cap `size` (say, 100) and return `400` rather than truncating quietly.
+A real, common bug: not **documenting whether `page` starts at 0 or 1**. Spring Data defaults to 0, many frontends assume 1; when they disagree, the first page silently disappears. Always cap `size` (say, 100) and return `400` rather than truncating quietly. In Spring Boot, `spring.data.web.pageable.one-indexed-parameters=true` makes `?page=1` the first page, while `max-page-size` quietly clamps `size` to the cap rather than returning 400 ([the DTOs, responses and validation post](/en/posts/dto-response-va-validation-rest-spring)).
 
 ### 4.2. The two problems with `OFFSET`
 
@@ -151,7 +151,7 @@ On the test table this reads exactly 10 rows (`Index Cond: ROW(created_at, id) <
 2. **An index that matches** the `ORDER BY` exactly.
 3. **An opaque cursor**: return a `next_cursor` string instead of a bare `last_id`, so clients don't depend on internals and the server can change the sort key without a breaking change.
 
-A suggested response: `{"data": [...], "meta": {"next_cursor": "MTc5MzUyNzIwMDAwMDo5ODE", "has_next": true}}`. Fetch `limit + 1` rows to know `has_next` without a `COUNT(*)`.
+A suggested response: `{"data": [...], "meta": {"next_cursor": "MTc5MzUyNzIwMDAwMDo5ODE", "has_next": true}}`. Fetch `limit + 1` rows to know `has_next` without a `COUNT(*)`. [The Threads-style news feed design](/en/posts/thiet-ke-news-feed-threads) uses exactly this kind of cursor (the id of the last post seen), because new posts inserted at the top make OFFSET return repeats.
 
 Anyone can decode and edit a base64 cursor: the server always re-applies filters and permissions and never trusts the cursor.
 

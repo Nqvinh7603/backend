@@ -162,6 +162,7 @@ Không "lọc ký tự nguy hiểm lúc nhập": lúc nhập chưa biết dữ l
 
 - Thymeleaf `th:text` escape sẵn, `th:utext` thì không. React escape trừ `dangerouslySetInnerHTML`.
 - HTML do người dùng soạn phải qua **sanitizer theo allowlist** (OWASP Java HTML Sanitizer, jsoup `Safelist`).
+- File upload cũng là kênh tấn công: file HTML/SVG mở cùng origin thành XSS, tên file gốc ghép vào đường dẫn thành path traversal; cách kiểm magic bytes, tự đặt tên và trả file an toàn có ở [upload file trong Spring MVC](/posts/upload-file-spring-mvc).
 
 ### 3.3. Content Security Policy
 
@@ -208,7 +209,7 @@ sequenceDiagram
 
 ### 4.3. Spring Security 6 và CSRF
 
-CSRF bật mặc định cho POST, PUT, PATCH, DELETE. Từ bản 6, token được nạp **trễ** và che bằng XOR (chống BREACH), nên cấu hình SPA khác bản 5.
+CSRF bật mặc định cho POST, PUT, PATCH, DELETE. Từ bản 6, token được nạp **trễ** và che bằng XOR (chống BREACH), nên cấu hình SPA khác bản 5. Với form server-side, `th:action` của Thymeleaf tự chèn token ẩn; lab trang đăng nhập riêng có CSRF nằm ở [form login với Spring Security](/posts/spring-security-form-login).
 
 ::::deep[SameSite so với CSRF token, và cấu hình CSRF cho SPA]
 :::tradeoff[Chỉ dựa vào SameSite hay vẫn dùng CSRF token]{level=senior}
@@ -247,7 +248,7 @@ Vì token nạp trễ, SPA cần một request đầu (ví dụ `GET /api/csrf` 
 Phòng L7:
 
 - **CDN cache** nội dung công khai.
-- **Rate limiting** ở Nginx (`limit_req`) và trong app (Bucket4j, Resilience4j, Redis), token bucket hoặc sliding window, trả `429` kèm `Retry-After`.
+- **Rate limiting** ở Nginx (`limit_req`) và trong app (Bucket4j, Resilience4j, Redis), token bucket hoặc sliding window, trả `429` kèm `Retry-After` (so sánh năm thuật toán và token bucket trên Redis ở [bài rate limiting](/posts/rate-limiting-thuat-toan-va-redis)).
 - **Giới hạn mọi thứ client điều khiển**: body, `size` phân trang, độ dài chuỗi tìm kiếm.
 - **Endpoint đăng nhập**: rate limit trước khi băm mật khẩu, vì mỗi lần băm cố ý tốn ~100 ms CPU.
 - **Timeout và bulkhead** (chia tài nguyên thành ngăn riêng) để một endpoint bị dội không ăn hết thread ([web và REST API](/posts/web-va-rest-api)).
@@ -268,7 +269,7 @@ Bcrypt hay Argon2 được chỉnh để mỗi lần băm tốn cỡ 100 ms CPU 
 
 **Ý chính:** OWASP Top 10 xếp hạng mười nhóm rủi ro web phổ biến; slide không nhắc nhưng phỏng vấn hay hỏi. Bản 2021 mở đầu bằng Broken Access Control, Cryptographic Failures, Injection.
 
-Cách nhớ cho Spring: A01 kiểm quyền sở hữu, A03 bind tham số, A05 đừng lộ actuator, A06 quét dependency trong CI, A10 whitelist host.
+Cách nhớ cho Spring: A01 kiểm quyền sở hữu, A03 bind tham số, A05 đừng lộ actuator, A06 quét dependency trong CI, A10 whitelist host. Một lỗi kiểm soát truy cập hay gặp là mass assignment: bind thẳng request vào entity nên client gửi thêm `role=ADMIN` là được ghi; cách chặn bằng form DTO có ở [form binding và validation trong Spring MVC](/posts/form-binding-va-validation-spring-mvc).
 
 ::::deep[Bảng đầy đủ OWASP Top 10 (2021) và kiểm soát trong Java/Spring]
 | Mục (2021) | Kiểm soát trong Java/Spring |

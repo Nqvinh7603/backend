@@ -161,7 +161,7 @@ For `n` elements and false-positive rate `p`: bits `m = −n·ln p / (ln 2)²`, 
 bloom m=9585059 bits (1.14 MB), k=7, false positive rate=0.0101, no false negatives=true
 ```
 
-1.14 MB for a million ids: much cheaper than caching a million empty keys. On Redis, the RedisBloom module (`BF.RESERVE`, `BF.ADD`, `BF.EXISTS`) ships with Redis Stack and with Redis 8; on the JVM there's Guava's `BloomFilter`.
+1.14 MB for a million ids: much cheaper than caching a million empty keys. On Redis, the RedisBloom module (`BF.RESERVE`, `BF.ADD`, `BF.EXISTS`) ships with Redis Stack and with Redis 8; on the JVM there's Guava's `BloomFilter`. A typical use: stopping bots that scan random codes in [Designing a URL shortener](/en/posts/thiet-ke-url-shortener), with a Bloom filter of every issued code.
 ::::
 
 :::tradeoff[Caching empty values or a Bloom filter]{level=senior}

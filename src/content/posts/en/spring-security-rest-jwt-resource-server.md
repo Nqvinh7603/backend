@@ -28,6 +28,8 @@ JWT, sessions and token pitfalls are covered in [authentication: session cookies
 
 **Key idea:** Spring Security is a series of servlet filters running before the `DispatcherServlet`. For an API you declare a dedicated chain for `/api/**`: no session, no CSRF, bearer-token authentication.
 
+The stateful version for a server-rendered web app (`DelegatingFilterProxy`, `FilterChainProxy`, form login, session and CSRF) is in [form login with Spring Security](/en/posts/spring-security-form-login); this post covers only what differs.
+
 ```mermaid
 flowchart LR
   R[Request] --> C[CorsFilter]

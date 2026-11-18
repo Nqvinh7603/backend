@@ -9,7 +9,7 @@ series: system-design
 tags: [timing-wheel, heartbeat, redis-sorted-set, disruptor, ring-buffer, data-structure]
 ---
 
-An underrated system design question: detect that a device is "dead" when it stops sending heartbeats. This post goes from the requirements to the data structure (Redis sorted set, timing wheel), then to splitting work across threads and the Disruptor queue. Afterwards you'll be able to analyse a data structure against the real load of a problem, not just its big-O.
+An underrated system design question: detect that a device is "dead" when it stops sending heartbeats. This post goes from the requirements to the data structure (Redis sorted set, timing wheel), then to splitting work across threads and the Disruptor queue. Afterwards you'll be able to analyse a data structure against the real load of a problem, not just its big-O. The same problem seen from the architecture side (Kafka partitions, preventing false alarms when consumers lag, deduplicated alerts): [Case study: a liveness system for 1 million IoT devices](/en/posts/thiet-ke-he-thong-liveness-heartbeat).
 
 :::summary
 - Analyse a data structure by: use case, point read and range read, writes, memory (size, contiguous or scattered) and limits. Don't stop at big-O, look at I/O too.

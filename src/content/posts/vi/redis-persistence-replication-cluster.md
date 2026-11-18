@@ -272,7 +272,7 @@ Nhược khác: vẫn bất đồng bộ (mất ghi khi failover), vận hành p
 
 ## 5. Chọn chế độ triển khai
 
-**Ý chính:** slide khuyến nghị Cluster; mình nghĩ nên chọn theo nhu cầu. Vừa một máy thì Sentinel thường đủ.
+**Ý chính:** slide khuyến nghị Cluster; mình nghĩ nên chọn theo nhu cầu. Vừa một máy thì Sentinel thường đủ. Cách tính "vừa một máy" (số lệnh mỗi giây, giới hạn ~32 GB mỗi instance) và chỗ Redis nằm giữa các tầng cache ở [Cache nhiều tầng và bộ đếm quy mô lớn](/posts/cache-nhieu-tang-va-bo-dem-quy-mo-lon).
 
 :::tradeoff[Một node, master-replica, Sentinel hay Cluster]{level=senior}
 - **Một node** (có thể kèm RDB): dev, cache phụ mất cũng không sao. Rẻ nhất, không HA.

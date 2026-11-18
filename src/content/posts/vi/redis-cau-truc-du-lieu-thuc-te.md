@@ -324,6 +324,8 @@ Claim nguyên tử mới chặn được xử lý trùng. Hai lỗ hổng lớn 
 4. **Đồng hồ các instance lệch nhau**: worker dùng giờ máy mình để so score. Lệch vài trăm ms chỉ làm huỷ sớm/muộn chút; lệch lớn thì dùng `TIME` của Redis làm mốc chung.
 5. **Mất dữ liệu Redis** (failover bất đồng bộ, flush nhầm): lưới an toàn quét DB ở bước 1 cũng cứu trường hợp này. Đây là lý do Redis không nên là nơi duy nhất biết "cuốc nào cần huỷ".
 6. **Một ZSET khổng lồ trên Cluster** là một key trên một node. Nếu hàng triệu phần tử, chia thành nhiều key theo bucket (`order:pending-timeout:{0..15}` theo hash của orderId), mỗi worker quét các bucket.
+
+Khi timer bị đặt lại liên tục (1 triệu thiết bị gửi heartbeat, ~333K lần mỗi giây), mỗi lần là một round trip tới Redis; so sánh ZSET với timing wheel trong bộ nhớ ở [Hệ thống liveness: từ Redis sorted set đến timing wheel và LMAX Disruptor](/posts/he-thong-liveness-timing-wheel-va-disruptor).
 ::::
 
 ## 9. Thói quen tốt khi dùng Redis
@@ -334,6 +336,7 @@ Claim nguyên tử mới chặn được xử lý trùng. Hai lỗ hổng lớn 
 - **Không chạy việc dài trên server**: script Lua lặp lớn, lệnh O(N) trên tập lớn (mục 5, [phần 1](/posts/redis-ben-trong-vi-sao-nhanh)).
 - **TTL ngắn cho cache, và rải TTL** bằng jitter để không hết hạn đồng loạt ([sự cố cache](/posts/su-co-cache-avalanche-breakdown-penetration)).
 - **Tránh big key**: string trên 10 KB hoặc collection trên 5.000 phần tử đã đáng xem lại. Tìm bằng `redis-cli --bigkeys`, `--memkeys`, `MEMORY USAGE`; xoá bằng `UNLINK` thay vì `DEL` ([mục big key](/posts/su-co-cache-avalanche-breakdown-penetration)).
+- **Biết trần của một node**: khoảng 50K SET/giây, 80K GET/giây khi không pipeline, nên giữ mỗi instance ≤ 32 GB; con số và case study bộ đếm 1 triệu QPS ở [Cache nhiều tầng và bộ đếm quy mô lớn](/posts/cache-nhieu-tang-va-bo-dem-quy-mo-lon).
 
 ::::deep[Thêm bốn thói quen và bảng độ phức tạp của các lệnh hay dùng]
 - **Chọn đúng cấu trúc** thay vì nhét mọi thứ vào chuỗi JSON.

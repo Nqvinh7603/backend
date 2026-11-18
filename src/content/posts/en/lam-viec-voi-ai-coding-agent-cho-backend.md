@@ -226,7 +226,7 @@ In this lab, the PostgreSQL Testcontainers test is marked `disabledWithoutDocker
 
 **Key idea:** feeling "faster" isn't data. Measure with delivery and quality metrics compared with a baseline period, not with lines of code.
 
-METR's 2025 randomized trial with experienced open-source developers: with AI they were about 19% slower while believing they were faster. It doesn't apply to every task, but it's reason enough to measure, over 4–8 weeks before and after:
+[METR's July 2025 randomized trial](https://metr.org/blog/2025-07-10-early-2025-ai-experienced-os-dev-study/) with experienced open-source developers: with AI they were about 19% slower while believing they were faster. It doesn't apply to every task, but it's reason enough to measure, over 4–8 weeks before and after:
 
 | Metric | What it measures | Bad sign |
 | --- | --- | --- |

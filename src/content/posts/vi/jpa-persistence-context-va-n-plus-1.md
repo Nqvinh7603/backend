@@ -93,6 +93,8 @@ Flush xảy ra (với `FlushMode.AUTO` mặc định):
 2. Trước khi chạy một query có thể bị ảnh hưởng bởi thay đổi đang chờ (để query thấy dữ liệu mới nhất).
 3. Khi gọi `flush()` hoặc `saveAndFlush()` thủ công.
 
+Ngoại lệ: với `GenerationType.IDENTITY`, `persist` phải INSERT ngay để lấy id, không chờ flush, nên Hibernate cũng không gom được INSERT thành JDBC batch. [Bài lỗi thường gặp](/posts/loi-thuong-gap-spring-boot-va-cach-debug) có ví dụ lỗi unique bị ném từ `save()` chứ không phải `flush()`.
+
 :::til[Hibernate mặc định UPDATE mọi cột, `@DynamicUpdate` chỉ UPDATE cột đổi]{level=mid}
 Mặc định Hibernate UPDATE **tất cả cột** của entity bị đổi, không chỉ cột thay đổi, để tái sử dụng câu SQL đã prepare. `@DynamicUpdate` chỉ UPDATE cột đổi, hữu ích với bảng nhiều cột.
 :::
@@ -114,6 +116,8 @@ Nên LAZY mọi nơi, kể cả `@ManyToOne`/`@OneToOne` (vốn mặc định EA
 :::
 
 **`LazyInitializationException`**: truy cập quan hệ lazy sau khi persistence context đã đóng, ví dụ Jackson serialize `course.getTeacher().getName()` ở controller. Sửa đúng là fetch đủ dữ liệu trong service (fetch join, entity graph, DTO projection), **không phải** bật EAGER hay `open-in-view` (xem [bài 5 của cụm](/posts/orm-va-jpa-phan-2)).
+
+Lỗi này hay lọt qua test: `@Transactional` trên test giữ session mở đến hết test nên lazy loading vẫn chạy, còn production thì ném exception; xem [bài test Spring Boot](/posts/test-spring-boot-slice-va-testcontainers).
 
 ### 2.2. N+1 là gì
 
@@ -176,7 +180,7 @@ List<CourseSummary> findSummaries(@Param("status") CourseStatus status);
 :::
 
 :::pitfall[`join fetch` collection kèm `Pageable` phân trang trong RAM]{level=senior}
-Hibernate không dùng được `LIMIT` (mỗi teacher bị nhân thành nhiều dòng), nên tải hết rồi phân trang trong bộ nhớ, kèm cảnh báo `HHH90003004`. Bảng lớn là OOM (hết bộ nhớ heap). Cách làm: query trang id trước, rồi fetch join theo danh sách id đó; hoặc dùng batch fetching.
+Hibernate không dùng được `LIMIT` (mỗi teacher bị nhân thành nhiều dòng), nên tải hết rồi phân trang trong bộ nhớ, kèm cảnh báo `HHH90003004`. Bảng lớn là OOM (hết bộ nhớ heap). Cách làm: query trang id trước, rồi fetch join theo danh sách id đó; hoặc dùng batch fetching (`@BatchSize`). [Bài giỏ hàng và đặt hàng](/posts/gio-hang-va-dat-hang-spring) gặp đúng cảnh báo này ở trang quản trị đơn hàng.
 :::
 
 ::::deep[Thêm hai chuyện của fetch join với collection]

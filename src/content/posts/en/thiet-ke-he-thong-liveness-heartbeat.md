@@ -11,7 +11,7 @@ tags: [system-design-case-study, heartbeat, timing-wheel, kafka, redis, iot]
 
 > **Microservices in system design** series: [1. Service boundaries](/en/posts/microservices-ranh-gioi-service) · [2. Distributed transactions: 2PC, saga, outbox](/en/posts/distributed-transaction-saga-2pc-outbox) · **3. Case study: a liveness system**
 
-1 million IoT devices send a heartbeat every 3 seconds. When a device stays silent past a threshold, the system has to report it as "disconnected". It sounds simple, but it has everything system design is about: a huge write load, timers for millions of objects, partitioned state, and false alarms when the system itself slows down. This is the homework for the microservices module, and I worked it out in full.
+1 million IoT devices send a heartbeat every 3 seconds. When a device stays silent past a threshold, the system has to report it as "disconnected". It sounds simple, but it has everything system design is about: a huge write load, timers for millions of objects, partitioned state, and false alarms when the system itself slows down. This is the homework for the microservices module, and I worked it out in full. The same problem with a deeper look at the data structures (ZSET, timing wheel) and the queue between threads (LMAX Disruptor): [A liveness system: from a Redis sorted set to a timing wheel and the LMAX Disruptor](/en/posts/he-thong-liveness-timing-wheel-va-disruptor).
 
 :::summary
 - 1M devices / 3 s = **~333K heartbeats/s**. You can't `UPDATE last_seen` in PostgreSQL on every heartbeat (one node does ~1K–20K writes/s).

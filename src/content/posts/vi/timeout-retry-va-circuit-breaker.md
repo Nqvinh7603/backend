@@ -37,6 +37,8 @@ Tomcat mặc định có 200 thread; bên thứ ba treo thì chúng bị giữ d
 | **Read timeout** (hoặc timeout cả request) | chờ phản hồi | p99 thực tế của bên thứ ba cộng biên độ, không phải "30 giây cho chắc" |
 | **Deadline** (timeout tổng của thao tác) | mọi lần gọi, gồm cả retry | nằm trong cam kết của API mình, ví dụ 3 giây |
 
+Giữa các service nội bộ, gRPC có sẵn deadline lan truyền qua từng hop, nên service phía sau biết còn bao nhiêu thời gian; xem [Giao tiếp đồng bộ: REST, gRPC, HTTP/2](/posts/giao-tiep-dong-bo-rest-grpc-http2).
+
 ```java
 HttpClient http = HttpClient.newBuilder()
         .connectTimeout(Duration.ofSeconds(1))
@@ -74,7 +76,7 @@ Mọi client gọi ra ngoài phải đặt connect và read timeout rõ ràng, r
 
 Lỗi thoáng qua là lỗi tự hết sau ít giây (mạng chập, 503 khi bên kia deploy). Ba câu hỏi trước khi retry:
 
-1. **Lỗi này có đáng retry không?** Có: timeout, lỗi kết nối, 429, 502, 503, 504. Không: 400, 401, 403, 404, 422 (gửi lại y nguyên vẫn sai). 500 thì tuỳ, vì nhiều API trả 500 cho lỗi dữ liệu.
+1. **Lỗi này có đáng retry không?** Có: timeout, lỗi kết nối, 429, 502, 503, 504. Không: 400, 401, 403, 404, 422 (gửi lại y nguyên vẫn sai). 500 thì tuỳ, vì nhiều API trả 500 cho lỗi dữ liệu. Với 429, chờ theo header `Retry-After` nếu có; phía server sinh ra 429 thế nào ở [Rate limiting: năm thuật toán và token bucket trên Redis](/posts/rate-limiting-thuat-toan-va-redis).
 2. **Gửi lại có an toàn không?** GET thì an toàn. POST tạo giao dịch chỉ an toàn khi bên kia hỗ trợ **idempotency key**: cùng key thì họ trả lại kết quả cũ thay vì tạo giao dịch thứ hai. Không có key thì timeout của lệnh chuyển tiền là trạng thái "không biết": hỏi trạng thái trước khi gửi lại. Cách thiết kế key có ở [bài idempotency](/posts/idempotency-trong-he-thong-phan-tan).
 3. **Chờ bao lâu giữa các lần?** **Exponential backoff** (thời gian chờ nhân đôi sau mỗi lần) có trần, cộng **jitter** (chọn ngẫu nhiên thời gian chờ) để hàng nghìn client không retry cùng một lúc.
 
@@ -133,6 +135,8 @@ Retry vào dịch vụ đã chết chỉ giữ thêm thread và làm bên kia kh
 - **CLOSED** (đóng mạch): cho gọi bình thường và đếm lỗi.
 - **OPEN** (mở mạch): lỗi vượt ngưỡng thì từ chối ngay mọi lời gọi trong một khoảng thời gian.
 - **HALF_OPEN** (nửa mở): hết thời gian chờ thì cho vài lời gọi thử; thành công thì đóng lại, thất bại thì mở tiếp.
+
+Trong microservices, mọi lời gọi giữa service đều là "bên thứ ba" theo nghĩa này: một service chậm giữ thread của cả chuỗi phía trên, xem [Microservices: khi nào tách và tìm ranh giới service](/posts/microservices-ranh-gioi-service).
 
 ```mermaid
 stateDiagram-v2

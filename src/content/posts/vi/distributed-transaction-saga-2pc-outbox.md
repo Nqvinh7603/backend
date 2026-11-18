@@ -155,7 +155,7 @@ Compensation là một transaction mới về mặt nghiệp vụ, không xoá d
 **Hiểu lầm 2: outbox và event sourcing giải quyết distributed transaction.**
 
 - **Event sourcing** là một cách lưu trữ: lưu chuỗi sự kiện thay vì trạng thái hiện tại, dựng lại trạng thái bằng cách phát lại, có "cỗ máy thời gian" xem trạng thái ở bất kỳ thời điểm nào. Nó không làm nhiều service commit cùng nhau.
-- **Transactional outbox** giải bài **dual write**: ghi DB rồi gửi Kafka là hai hệ, crash ở giữa thì một bên có một bên không. Outbox ghi message vào bảng `outbox` **trong cùng transaction** với dữ liệu nghiệp vụ; một relay (polling hoặc CDC như Debezium) đọc bảng và đẩy lên broker, ít nhất một lần.
+- **Transactional outbox** giải bài **dual write**: ghi DB rồi gửi Kafka là hai hệ, crash ở giữa thì một bên có một bên không. Outbox ghi message vào bảng `outbox` **trong cùng transaction** với dữ liệu nghiệp vụ; một relay (polling hoặc CDC như Debezium) đọc bảng và đẩy lên broker, ít nhất một lần. Vì sao emit trước hay bọc transaction đều hỏng, và outbox với Debezium chạy thật: [dual write, exactly-once và thứ tự](/posts/kafka-dual-write-exactly-once-va-thu-tu).
 
 ```mermaid
 flowchart LR

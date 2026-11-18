@@ -131,6 +131,8 @@ flowchart LR
   F -- hypothesis wrong --> B
 ```
 
+In a system design interview, step 1 is clarifying requirements: pick at most three functional requirements and turn adjectives into numbers, see [The system design interview: process and requirements](/en/posts/phong-van-system-design-quy-trinh-va-yeu-cau).
+
 ### 3.1 A critical-thinking checklist for step 1
 
 **Key idea:** a good problem statement answers the goals, scope, constraints, assumptions and the real question behind the request.
@@ -248,7 +250,7 @@ These consequences go in the "harmful effects" column when you score options wit
 - **Assumption**: assumptions nobody checks ("clients never retry", "server time is Vietnam time").
 - **Expectation**: expectations nobody says out loud ("real time", "never lose data").
 
-Tip: paste the five questions into your design doc template or PR description to catch design bugs at the cheapest stage.
+Tip: paste the five questions into your design doc template or PR description to catch design bugs at the cheapest stage. The Consistency question leads straight to CAP and PACELC (C or A during a partition, latency or consistency otherwise), covered in [Design principles: CAP, scalability, performance and availability](/en/posts/nguyen-tac-scalability-performance-availability).
 
 ## Exercises
 

@@ -123,7 +123,7 @@ The HTTP/1.1, 2 and 3 comparison is in the [web and HTTP](/en/posts/web-va-rest-
 
 **Key idea:** score risk **synchronously** in the payment path with a tight time budget, and compute features, learn from feedback and run investigations **asynchronously** through Kafka. The hardest decision is whether to let payments through or block them when scoring fails.
 
-The slide leaves only a title for this practice section. Below is my own solution, following the four steps.
+The slide leaves only a title for this practice section. Below is my own solution, following the four steps. The Kafka side (topics, keys, sliding windows in Redis, idempotent counting under redelivery) goes deeper in [the fraud detection case study with Kafka and Redis](/en/posts/phat-hien-gian-lan-voi-kafka-redis).
 
 **Requirements.**
 

@@ -142,6 +142,8 @@ A diagram is readable without its author standing next to it when:
 - There's a legend (key to the symbols) for shapes and colours.
 - Each diagram sits at **one** zoom level.
 
+The same conventions apply to whiteboard diagrams in an interview; see the end of [Designing a URL shortener](/en/posts/thiet-ke-url-shortener).
+
 ## 5. Runtime view: one sequence diagram per use case
 
 **Key idea:** the building block view shows *what exists*; the runtime view shows *how the pieces cooperate*. Draw the failure paths too, because that's where reviewers find problems.

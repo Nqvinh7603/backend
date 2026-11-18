@@ -272,7 +272,7 @@ Other cons: still asynchronous (writes lost on failover), more complex operation
 
 ## 5. Choosing a deployment mode
 
-**Key idea:** the slides recommend Cluster; I think you should choose by need. If the data fits on one machine, Sentinel is usually enough.
+**Key idea:** the slides recommend Cluster; I think you should choose by need. If the data fits on one machine, Sentinel is usually enough. How to judge "fits on one machine" (commands per second, the ~32 GB per-instance limit) and where Redis sits among the cache tiers is in [Caching in system design: cache tiers and large-scale counters](/en/posts/cache-nhieu-tang-va-bo-dem-quy-mo-lon).
 
 :::tradeoff[Single node, master-replica, Sentinel or Cluster]{level=senior}
 - **Single node** (optionally with RDB): dev, secondary caches where loss doesn't matter. Cheapest, no HA.

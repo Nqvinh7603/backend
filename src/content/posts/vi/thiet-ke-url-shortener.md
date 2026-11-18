@@ -49,7 +49,7 @@ Phi chức năng: availability cao (link chết là hỏng chiến dịch của 
 
 **Ý chính:** ghi ~116/giây, đọc ~12K/giây, 14,6 tỷ bản ghi trong 4 năm, vài chục TB kể cả replica; cache cho link nóng chỉ vài GB.
 
-Mẹo: một ngày có 86.400 giây, làm tròn **10⁵** cho nhẩm nhanh.
+Mẹo: một ngày có 86.400 giây, làm tròn **10⁵** cho nhẩm nhanh. Các con số cần thuộc và mẹo nhân lũy thừa 10 nằm ở [Ước lượng back-of-the-envelope](/posts/uoc-luong-back-of-the-envelope).
 
 - **Ghi**: 10⁷ / 10⁵ = **100/giây** (chính xác ~116). Đỉnh ×3 ≈ 350/giây.
 - **Đọc**: 100 × 116 ≈ **12K/giây**, đỉnh ≈ **35K/giây**.

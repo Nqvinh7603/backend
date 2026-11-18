@@ -142,6 +142,8 @@ Ba điều cần sửa:
 - **Bộ nhớ**: kết nối TCP rảnh tốn vài tới vài chục KB. C10K (mười nghìn kết nối) đã là chuyện cũ.
 - **Mô hình threading**: pool 200 thread thì request thứ 201 xếp hàng dù CPU rảnh.
 
+Một hệ thống sống nhờ kết nối mở lâu: WebSocket gateway giữ 10 triệu kết nối đồng thời trong [Thiết kế hệ thống chat kiểu Discord](/posts/thiet-ke-he-thong-chat-discord).
+
 ::::deep[Chi tiết giới hạn fd, buffer TCP và ephemeral port]
 **File descriptor.** Container theo cấu hình runtime, thường rất cao; toàn hệ thống có `fs.file-max`, `fs.nr_open`. HotSpot mặc định nâng soft limit lên bằng hard limit khi khởi động (`-XX:+MaxFDLimit`), nên với JVM con số đáng nhìn thường là hard limit.
 
@@ -200,7 +202,7 @@ macOS/BSD dùng `kqueue`, Windows dùng IOCP (mô hình completion).
 
 Vì vậy Tomcat giữ được 8.192 kết nối (`max-connections`) nhưng chỉ xử lý 200 request **đồng thời**.
 
-**Netty** (nền của WebFlux, gRPC Java): vài **event loop**, mỗi cái một thread với một Selector, phục vụ hàng nghìn channel. Handler chạy ngay trên event loop, nên tuyệt đối không được chặn nó.
+**Netty** (nền của WebFlux, gRPC Java): vài **event loop**, mỗi cái một thread với một Selector, phục vụ hàng nghìn channel. Handler chạy ngay trên event loop, nên tuyệt đối không được chặn nó. Đây là **Reactor pattern**: event loop chờ fd sẵn sàng rồi phân phát sự kiện cho handler. Đừng nhầm với **Actor model**, nơi mỗi actor có state riêng và một mailbox, chỉ giao tiếp bằng message (Akka, Erlang). gRPC Java chạy HTTP/2 trên Netty; chọn REST hay gRPC giữa các service ở [Giao tiếp đồng bộ: REST, gRPC, HTTP/2](/posts/giao-tiep-dong-bo-rest-grpc-http2).
 
 :::pitfall[Một lệnh chặn trong event loop làm đứng hàng nghìn kết nối]{level=senior}
 Mỗi event loop thread của Netty hay WebFlux phục vụ rất nhiều kết nối. Gọi JDBC, `Thread.sleep`, `block()` của Reactor hay đọc file lớn trong handler sẽ chặn thread đó, và **mọi** kết nối gắn với loop đứng theo. Triệu chứng: p99 tăng vọt trong khi CPU thấp. Sửa bằng cách đẩy việc chặn sang `Schedulers.boundedElastic()` hoặc dùng driver non-blocking (R2DBC); BlockHound bắt lỗi này trong test.

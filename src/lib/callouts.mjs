@@ -24,7 +24,7 @@ export function calloutId(kind, title) {
 }
 
 function plainText(nodes) {
-  return nodes.map((node) => node.value ?? plainText(node.children ?? [])).join("");
+  return nodes.map((node) => node.value ?? (node.type === "textDirective" ? directiveSource(node, ":") : plainText(node.children ?? []))).join("");
 }
 
 // Bật `directive` thì "10:15" hay "id:name" cũng thành text directive. Blog chỉ dùng khối `:::`,

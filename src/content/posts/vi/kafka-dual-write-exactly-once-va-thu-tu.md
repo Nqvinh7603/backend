@@ -48,6 +48,8 @@ Trong Spring, đặt `send()` trong method `@Transactional` của JPA chỉ làm
 
 **Ý chính:** có bốn pattern; outbox là lựa chọn thẳng thắn và hiệu quả nhất cho trường hợp DB + Kafka.
 
+Outbox chỉ giữ DB và Kafka của **một** service khớp nhau; nhiều service cùng phải đổi dữ liệu thì cần saga, xem [distributed transaction: 2PC, saga, outbox](/posts/distributed-transaction-saga-2pc-outbox).
+
 | Pattern | Ý tưởng | Đánh giá |
 | --- | --- | --- |
 | Listen to yourself | chỉ gửi event, chính service cũng consume event đó để cập nhật DB | trạng thái cập nhật trễ, đọc ngay sau ghi không thấy; ít khi thực tế |

@@ -169,7 +169,7 @@ Java's safety today comes from a memory-safe language (no raw pointers, bounds-c
 :::tradeoff[Pin your tool versions or always use the latest]{level=mid}
 **Pin** the JDK and build tool versions so every machine (yours, your teammates', CI, the Docker image) runs the same environment and bugs don't depend on "who installed what":
 
-- Maven: `<maven.compiler.release>21</maven.compiler.release>`. Gradle: `java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }`, and Gradle downloads the right JDK if it's missing.
+- Maven: `<maven.compiler.release>21</maven.compiler.release>`. Gradle: `java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }`, and Gradle downloads the right JDK if it's missing. A Spring Boot project only needs `<java.version>21</java.version>`; the parent sets `maven.compiler.release` ([the Maven and project layout post](/en/posts/maven-va-cau-truc-du-an-spring-boot)).
 - A `.sdkmanrc` or `.tool-versions` file in the repo so SDKMAN! or asdf switches the JDK when you enter the directory.
 - Docker: use an explicit tag such as `eclipse-temurin:21-jre`, never `latest`.
 

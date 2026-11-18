@@ -53,7 +53,7 @@ More on IoC in [IoC and Dependency Injection](/en/posts/ioc-va-dependency-inject
 | Embedded web server | Tomcat (default), Jetty or Undertow inside an executable JAR |
 | Production readiness | Actuator: health checks, metrics, info |
 
-Debugging tip: run with `--debug` to print the *condition evaluation report* and see which auto-configurations kicked in and why.
+Debugging tip: run with `--debug` to print the *condition evaluation report* and see which auto-configurations kicked in and why. How auto-configuration is discovered and switched on, plus the startup lifecycle: [Spring Boot from the inside](/en/posts/spring-boot-auto-configuration-va-vong-doi).
 ::::
 
 ## 2. REST

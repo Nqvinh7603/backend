@@ -93,6 +93,8 @@ The course template uses a table: **context, source, metric, expected, actual**.
 
 The **Actual** column turns the table from a wish list into a check. The latency row is missing its target and the failover row hasn't been proven: both go into the risk register in the next section. (RPO: the most data you may lose; RTO: the longest you may take to recover.)
 
+Quality requirements are one of the four groups of architectural drivers; a table of how much infrastructure each extra "nine" of availability costs is in [Pragmatic software architecture: architectural drivers](/en/posts/kien-truc-phan-mem-thuc-dung-architectural-driver). The Expected column should come from a [back-of-the-envelope estimate](/en/posts/uoc-luong-back-of-the-envelope) (average QPS, peak, storage), not a guess. To make the availability row operational, turn it into an SLI, an SLO and an error budget, as in [Design principles: scalability, performance and availability](/en/posts/nguyen-tac-scalability-performance-availability).
+
 arc42 recommends writing each requirement as a **quality scenario**: who triggers what, under which conditions, how the system responds, and how that's measured.
 
 ::::deep[arc42's six-part quality scenario and an example]

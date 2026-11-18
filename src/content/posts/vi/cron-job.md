@@ -34,7 +34,7 @@ Nhiều việc backend phải **tự chạy theo lịch**: dọn dữ liệu cũ
 
 **Ý chính:** cron job là tác vụ được lên lịch chạy **định kỳ** hoặc **vào một thời điểm xác định**. Tên lấy từ `cron`, daemon (tiến trình chạy nền) lập lịch của Unix.
 
-- **Tự động hoá** việc lặp lại (backup, email, đồng bộ, dọn dẹp): không ai phải nhớ chạy tay.
+- **Tự động hoá** việc lặp lại (backup, email, đồng bộ, dọn dẹp): không ai phải nhớ chạy tay. Hai ví dụ dọn dẹp ở bài khác: xoá file mồ côi khi transaction rollback sau lúc đã ghi file ([upload file trong Spring MVC](/posts/upload-file-spring-mvc)) và xoá refresh token hết hạn mỗi đêm ([refresh token xoay vòng](/posts/refresh-token-xoay-vong-va-phan-quyen-spring)).
 - **Đúng giờ, nhất quán**, miễn là bạn xử lý các tình huống lỗi ở mục 5.
 
 ## 3. Biểu thức cron

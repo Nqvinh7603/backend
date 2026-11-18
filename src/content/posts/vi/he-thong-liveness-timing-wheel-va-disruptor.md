@@ -9,7 +9,7 @@ series: system-design
 tags: [timing-wheel, heartbeat, redis-sorted-set, disruptor, ring-buffer, data-structure]
 ---
 
-Một câu hỏi system design hay bị xem nhẹ: phát hiện thiết bị "chết" khi nó ngừng gửi heartbeat. Bài này đi từ yêu cầu tới cấu trúc dữ liệu (Redis sorted set, timing wheel), rồi tới bài toán chia việc cho nhiều thread và hàng đợi Disruptor. Đọc xong, bạn biết cách phân tích một cấu trúc dữ liệu theo đúng tải của bài toán, không chỉ theo big-O.
+Một câu hỏi system design hay bị xem nhẹ: phát hiện thiết bị "chết" khi nó ngừng gửi heartbeat. Bài này đi từ yêu cầu tới cấu trúc dữ liệu (Redis sorted set, timing wheel), rồi tới bài toán chia việc cho nhiều thread và hàng đợi Disruptor. Đọc xong, bạn biết cách phân tích một cấu trúc dữ liệu theo đúng tải của bài toán, không chỉ theo big-O. Cùng đề nhưng nhìn từ kiến trúc (Kafka theo partition, chống báo động giả khi consumer trễ, cảnh báo không trùng): [Case study: hệ thống liveness cho 1 triệu thiết bị IoT](/posts/thiet-ke-he-thong-liveness-heartbeat).
 
 :::summary
 - Phân tích cấu trúc dữ liệu theo: use case, đọc một/đọc khoảng, ghi, bộ nhớ (cỡ, liền hay rải rác) và giới hạn. Đừng chỉ nhìn big-O, hãy nhìn cả I/O.

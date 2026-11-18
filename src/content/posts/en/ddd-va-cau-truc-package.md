@@ -85,7 +85,7 @@ DDD is both a set of techniques and **a way of working**: developers and domain 
 
 A **bounded context** is an area that groups related functions and concepts, **inside which every word has exactly one meaning**. A flight-booking example: to sales, a "Booking" is a reservation with passengers and a price; to flight operations it's a row holding a seat on the seat map; to accounting it's a receivable. Cramming all three meanings into one `Booking` class gives you a 60-field class that everyone is afraid to touch.
 
-Each context has its own model (same class names, different meanings are fine) and **runs independently**: analytics going down doesn't take sales down with it. Context boundaries are candidates for top-level packages in a monolith, and for separate services if you later split into microservices.
+Each context has its own model (same class names, different meanings are fine) and **runs independently**: analytics going down doesn't take sales down with it. Context boundaries are candidates for top-level packages in a monolith, and for separate services if you later split into microservices. How to find service boundaries and carve up a monolith step by step is in [Microservices: when to split and finding service boundaries](/en/posts/microservices-ranh-gioi-service).
 
 ::::deep[The "letter" and "credit" examples, and finding boundaries with Event Storming]
 The slides' two examples of one word, two meanings:
@@ -95,7 +95,7 @@ The slides' two examples of one word, two meanings:
 
 Common ways to find the boundaries:
 
-- **Event Storming**: developers and business people stick business events ("Seats held", "Payment succeeded", "Ticket issued") on a wall in time order, then group them.
+- **Event Storming**: developers and business people stick business events ("Seats held", "Payment succeeded", "Ticket issued") on a wall in time order, then group them. How to run the workshops, spot pivotal events and go from the wall to module boundaries: [Discover the domain: Event Storming and Domain Storytelling](/en/posts/kham-pha-domain-event-storming-domain-storytelling).
 - Look for where the same word changes meaning and where ownership changes hands.
 - Look for where data must be consistent immediately versus where some delay is acceptable.
 ::::

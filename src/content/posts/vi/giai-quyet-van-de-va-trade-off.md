@@ -131,6 +131,8 @@ flowchart LR
   F -- giả thuyết sai --> B
 ```
 
+Trong phỏng vấn system design, bước 1 chính là làm rõ yêu cầu: chọn tối đa ba functional requirement và biến tính từ thành con số, xem [Phỏng vấn system design: quy trình và yêu cầu](/posts/phong-van-system-design-quy-trinh-va-yeu-cau).
+
 ### 3.1 Checklist tư duy phản biện cho bước 1
 
 **Ý chính:** problem statement tốt trả lời được mục tiêu, phạm vi, ràng buộc, giả định và câu hỏi thật sau yêu cầu.
@@ -248,7 +250,7 @@ Các hệ quả này vào cột "harmful effects" khi chấm phương án bằng
 - **Assumption**: giả định không ai kiểm tra ("client không retry", "giờ server là giờ Việt Nam").
 - **Expectation**: kỳ vọng không được nói ra ("realtime", "không mất dữ liệu").
 
-Mẹo: dán năm câu vào template design doc hoặc PR description để bắt lỗi ở giai đoạn rẻ nhất.
+Mẹo: dán năm câu vào template design doc hoặc PR description để bắt lỗi ở giai đoạn rẻ nhất. Câu Consistency dẫn thẳng tới CAP và PACELC (khi partition chọn C hay A, lúc bình thường chọn latency hay consistency), giải thích ở [Nguyên tắc thiết kế: CAP, scalability, performance, availability](/posts/nguyen-tac-scalability-performance-availability).
 
 ## Bài tập
 

@@ -98,6 +98,8 @@ Its scope is narrower than many people assume:
 - Only **the client's own internal retries**. If the application calls `send()` twice (a try/catch, an outbox republish), those are two distinct messages.
 - Nothing about the consumer side.
 
+How `transactional.id` works inside (coordinator, control markers, fencing) is in [the producer internals post](/en/posts/kafka-producer-ben-trong).
+
 :::pitfall[Setting acks=1 silently turns the idempotent producer off]{level=senior}
 Idempotence has been on by default since Kafka 3.0, but setting `acks=1` (or `retries=0`, or `max.in.flight > 5`) without setting `enable.idempotence` makes the producer quietly turn it off. Explicitly setting `enable.idempotence=true` together with `acks=1`, on the other hand, fails at startup with a `ConfigException`. So always spell out `enable.idempotence=true` and `acks=all` for important data, so conflicts surface immediately.
 :::
@@ -112,7 +114,7 @@ For each (producer ID, partition), the broker keeps metadata for the **last 5 ba
 - It sends messages **without a key**, so transactions for the same account land on different partitions and lose their order. Fix: use `debit_account` or `transaction_id` as the key.
 - It wraps `kafkaTemplate.send()` in a try/catch. But `send()` is asynchronous: broker errors live in the returned `CompletableFuture` rather than being thrown. Fix: handle the future's outcome.
 
-**Why an outbox republishes:** the relay (the process that reads the outbox table and pushes to Kafka) sends the message and only then marks the row as sent, so dying between the two steps means sending again. The "transactional outbox" section of [Case study: a synchronous fraud check over Kafka](/en/posts/kafka-request-reply-case-study) has an outbox schema, a relay query using `FOR UPDATE SKIP LOCKED`, and the trade-off between a polling relay and CDC (Debezium reading the WAL or binlog). CDC has lower latency and doesn't scan the table, at the cost of running Kafka Connect. Both are at-least-once.
+**Why an outbox republishes:** the relay (the process that reads the outbox table and pushes to Kafka) sends the message and only then marks the row as sent, so dying between the two steps means sending again. The "transactional outbox" section of [Case study: a synchronous fraud check over Kafka](/en/posts/kafka-request-reply-case-study) has an outbox schema, a relay query using `FOR UPDATE SKIP LOCKED`, and the trade-off between a polling relay and CDC (Debezium reading the WAL or binlog). CDC has lower latency and doesn't scan the table, at the cost of running Kafka Connect. Both are at-least-once. Why you need an outbox in the first place (dual writes) is in [the dual write and exactly-once post](/en/posts/kafka-dual-write-exactly-once-va-thu-tu); an outbox keeps one service consistent, across services you need a [saga](/en/posts/distributed-transaction-saga-2pc-outbox).
 ::::
 
 ## 3. Case study: a payment gateway's IPN

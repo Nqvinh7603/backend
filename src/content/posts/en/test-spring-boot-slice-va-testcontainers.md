@@ -154,7 +154,7 @@ The scenarios in `AuthFlowIntegrationTest` (12 tests, grouped with `@Nested`):
 | MethodSecurity | URL permission but no ADMIN role; ADMIN deleting himself | 403 from `@PreAuthorize`; 400 |
 | RefreshRotation | rotation; reusing an old token; logout; missing cookie | new token; 401 and whole family revoked; cookie `Max-Age=0`; 401 |
 
-This post only covers how to test. Resource-server configuration, refresh-token rotation and the permission-based `AuthorizationManager` are explained in the Spring Security for REST series; JWT theory is in the [authentication post](/en/posts/xac-thuc-session-cookie-va-jwt).
+This post only covers how to test. Resource-server configuration is explained in [Spring Security for REST APIs](/en/posts/spring-security-rest-jwt-resource-server), refresh-token rotation and the permission-based `AuthorizationManager` in [rotating refresh tokens and permission-based authorization](/en/posts/refresh-token-xoay-vong-va-phan-quyen-spring); JWT theory is in the [authentication post](/en/posts/xac-thuc-session-cookie-va-jwt).
 
 :::til[An integration test caught a catch-all handler turning 403 into 500]{level=senior}
 `@PreAuthorize` throws `AccessDeniedException` **inside** the controller call, so `@RestControllerAdvice` sees it before Spring Security's filters do. An advice with `@ExceptionHandler(Exception.class)` swallows it and answers 500. In the lab, removing the handler that re-throws `AccessDeniedException` turned the `MethodSecurity` test red: expected 403, got 500. A slice test with mocks never sees this, because it needs the real advice, real method security and the real chain together.

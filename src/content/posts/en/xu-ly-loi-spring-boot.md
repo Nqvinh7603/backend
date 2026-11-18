@@ -96,6 +96,8 @@ A rollback can only undo what lives in the database. A "save then publish" metho
 
 **Key idea:** controllers and services just throw; one `@RestControllerAdvice` class catches everything and returns the same `ProblemDetail` format, logged at the right level.
 
+The path a request takes through `DispatcherServlet`, where exceptions from handlers are passed to `@ControllerAdvice`, is in [Spring MVC: DispatcherServlet, controllers and views](/en/posts/spring-mvc-dispatcherservlet-va-view).
+
 ### The problem with try-catch everywhere
 
 ```java
@@ -201,6 +203,10 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
 This net catches `Exception`, not `Error`: an `OutOfMemoryError` still flies past it. When a pod is `OOMKilled`, the kernel kills the process with SIGKILL, so no handler and no log line gets to run. How the two differ and how to size a JVM container's memory limit is in [Virtual memory, page cache and the JVM in containers](/en/posts/bo-nho-ao-page-cache-va-jvm).
 
+:::pitfall[A catch-all `@ExceptionHandler(Exception.class)` turns 403 into 500]{level=mid}
+`@PreAuthorize` throws `AccessDeniedException` inside the controller call, so the `Exception` net swallows it and returns 500. Add dedicated handlers that re-throw (`throw ex`) `AccessDeniedException` and `AuthenticationException` so Spring Security answers 403/401. Conversely, 401/403 raised in the filter chain (missing token, URL rules) never reach `@ControllerAdvice` at all. The lab hit exactly this in [common Spring Boot errors](/en/posts/loi-thuong-gap-spring-boot-va-cach-debug).
+:::
+
 ### Designing the error response
 
 - **No internal details for the client**: no stack traces, SQL, class names, or raw messages from system exceptions. That's free reconnaissance for an attacker (library versions, table structure). Details go to logs; the client gets a safe message plus a **traceId** to correlate.
@@ -232,6 +238,8 @@ How the trace id travels between services in the `traceparent` header, and how t
 ## 3. DTO validation
 
 **Key idea:** validate at several levels: format on the DTO with Bean Validation, business rules in the service, and database constraints as the last guard. Let validation errors escape to the global handler instead of handling them in each controller.
+
+The Thymeleaf form version (`BindingResult`, errors shown in the view) is in [form binding and validation in Spring MVC](/en/posts/form-binding-va-validation-spring-mvc); record DTOs, custom constraints and normalizing before the uniqueness check are in [DTOs, responses and validation for a REST API](/en/posts/dto-response-va-validation-rest-spring).
 
 Three levels of validation:
 

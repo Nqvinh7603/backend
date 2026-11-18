@@ -229,6 +229,8 @@ SELECT id, name FROM homestay ORDER BY loc <-> point(105.85, 21.03) LIMIT 5;
 - **A bitmap scan at run time** (PostgreSQL): there is no bitmap index on disk. The executor uses a B-tree/GIN/GiST index to build a bitmap **in memory** (`Bitmap Index Scan`), can AND/OR several of them (`BitmapAnd`, `BitmapOr`), then reads the heap in physical order.
 - MySQL has neither; the closest thing is **index merge** (`Using union(idx_author, idx_lang)` for `author_id = 42 OR lang = 'ja'` in the lab).
 
+Why columnar warehouses (ClickHouse) suit reports that scan many rows but few columns is covered in [choosing a database](/en/posts/chon-database-sql-nosql-newsql).
+
 :::pitfall[Stored bitmap indexes are not for OLTP tables]{level=senior}
 In an Oracle-style bitmap index one bit maps to one row, but an update locks a whole bitmap segment covering many rows. Two transactions changing the `status` of two different orders can fight over the same segment, causing lock waits and deadlocks, and every update has to decompress and recompress. Bitmap indexes only fit batch-loaded warehouses. For an `orders` table that is written continuously, use a partial index on PostgreSQL, a summary counter table, or push reporting to a separate warehouse.
 :::
@@ -294,6 +296,8 @@ The course slides classify indexes by data structure (B+tree, hash, inverted, LS
 | Overlapping ranges, no double booking | `during && ?` | GiST + exclusion constraint | Locking + checks |
 | Nearest | `ORDER BY loc <-> ?` | GiST / SP-GiST / PostGIS | `SPATIAL` filtering by area |
 | A rare value in a low-cardinality column | `status = 'PROCESSING'` | Partial index | Regular index |
+
+A real case of the `LIKE '%abc%'` row is the product search in [the pagination and dynamic filters post](/en/posts/phan-trang-va-loc-dong-jpa-specification): `lower(name) like '%tuf%'` scans the whole table until a GIN `pg_trgm` index exists.
 
 ## 7. Case study: searching posts by tag, keywords and date
 

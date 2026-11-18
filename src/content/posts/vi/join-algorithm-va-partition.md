@@ -276,7 +276,7 @@ Pruning chỉ xảy ra khi `WHERE` có điều kiện trên partition key mà pl
 
 **Chọn partition key** theo **phân bố** (partition xấp xỉ đều, không có partition "nóng") và **cách truy cập** (truy vấn chính có lọc theo key không):
 
-- RANGE theo thời gian cho dữ liệu có vòng đời.
+- RANGE theo thời gian cho dữ liệu có vòng đời. Cùng ý tưởng ở NoSQL: partition key ghép `(channel_id, bucket)` với bucket là một cửa sổ thời gian, để partition của kênh bận không phình mãi, xem [Thiết kế hệ thống chat kiểu Discord](/posts/thiet-ke-he-thong-chat-discord).
 - LIST theo tenant khi truy vấn luôn trong một tenant.
 - HASH để chia đều khi không có range tự nhiên.
 
@@ -297,6 +297,8 @@ Redis Cluster là ví dụ sharding thu nhỏ dễ quan sát: key băm vào 16.3
 - **Shard**: chia tải ghi và dữ liệu qua nhiều máy, lỗi chỉ ảnh hưởng một phần. Cái giá: transaction/join qua shard rất đắt hoặc không có, chọn sai shard key gần như làm lại, rebalance phức tạp.
 - Partition trước; chỉ shard khi một node (kể cả có read replica) không chịu nổi tải ghi hoặc dung lượng.
 :::
+
+Chọn shard key, bốn case study và resharding không downtime ở [Sharding: chọn shard key và resharding](/posts/sharding-chon-shard-key-va-resharding); khi nào đổi hẳn sang NoSQL, NewSQL hay columnar ở [Chọn database: SQL, NoSQL, NewSQL](/posts/chon-database-sql-nosql-newsql).
 
 ## 8. Case study: một bảng quá lớn thì làm gì
 

@@ -267,6 +267,8 @@ class JpaBookingRepositoryAdapter implements BookingRepository {
 - **Ưu theo slide**: độc lập với framework, database, dịch vụ ngoài; dễ bảo trì và cộng tác; dễ test; linh hoạt; dễ mở rộng.
 - **Nhược**: mất thời gian dựng; framework buộc phải phá quy tắc ở vài chỗ (annotation Spring, JPA); phức tạp, phải học, và dễ làm sai (tạo đủ tầng nhưng logic vẫn nằm ở controller).
 
+Chọn kiểu nào nên xuất phát từ architectural driver (luật nghiệp vụ, deadline, cỡ team, quality attribute), không phải từ trào lưu: xem [Kiến trúc phần mềm thực dụng: architectural driver](/posts/kien-truc-phan-mem-thuc-dung-architectural-driver).
+
 :::tradeoff[Có nên áp dụng clean/hexagonal cho dự án này không]{level=mid}
 - **Nên**: ứng dụng nhiều luật nghiệp vụ (đặt chỗ, thanh toán, bảo hiểm, giá), sống nhiều năm, team đông hoặc nhiều team, nhiều kênh vào/ra (REST, Kafka, batch) hay phải đổi nhà cung cấp bên ngoài.
 - **Không nên**: dự án nhỏ, team 1–3 người, vòng đời ngắn; công cụ nội bộ, thư viện lõi, dịch vụ gần như chỉ CRUD hoặc chỉ chuyển dữ liệu. Layered gọn với DTO ở ranh giới là đủ.

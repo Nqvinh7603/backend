@@ -411,6 +411,8 @@ More in [ORM and JPA](/en/posts/orm-va-jpa).
 | M5 | Coupons, reviews, booking expiry job | Matching tests pass |
 | M6 | Security (JWT), observability (Actuator, Micrometer), load test | Meets the NFRs in [section 1.5 of part 1](/en/posts/pet-project-thuc-hanh) |
 
+The M0 skeleton (the POM, `mvnw`, the folder layout, why `verify` also runs the tests) is covered in [the Maven and project layout post](/en/posts/maven-va-cau-truc-du-an-spring-boot).
+
 Before a real deployment, three things remain: check against Twelve-Factor, per-object authorization, and making sure SIGTERM reaches the JVM.
 
 ::::deep[Before a real deployment: Twelve-Factor, authorization, SIGTERM and Linux]
@@ -430,6 +432,8 @@ What M6 doesn't cover yet:
 ## 4. Testing strategy
 
 **Key idea:** many unit tests at the bottom, few E2E tests at the top. The most valuable one is a concurrency test on real MySQL via Testcontainers (a library that runs a real database in Docker during tests).
+
+Each kind of Spring Boot test (`@WebMvcTest`, `@DataJpaTest`, `@SpringBootTest`, Testcontainers with `@ServiceConnection`) is covered in [the Spring Boot testing post](/en/posts/test-spring-boot-slice-va-testcontainers).
 
 ```mermaid
 flowchart TB

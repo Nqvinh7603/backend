@@ -113,7 +113,7 @@ API Gateway đứng trước User Service (team A) và Order Service (team B). S
 - `page` + `size`: `GET /users?page=0&size=20`, hợp trang quản trị có số trang.
 - `offset` + `limit`: `GET /events?offset=40&limit=20`, hay gặp với infinite scroll, log, sự kiện.
 
-Bug thật hay gặp: không **ghi rõ `page` bắt đầu từ 0 hay 1**. Spring Data mặc định 0, nhiều frontend mặc định 1; lệch nhau là trang đầu biến mất. Luôn giới hạn `size` tối đa (ví dụ 100) và trả `400` thay vì âm thầm cắt.
+Bug thật hay gặp: không **ghi rõ `page` bắt đầu từ 0 hay 1**. Spring Data mặc định 0, nhiều frontend mặc định 1; lệch nhau là trang đầu biến mất. Luôn giới hạn `size` tối đa (ví dụ 100) và trả `400` thay vì âm thầm cắt. Trong Spring Boot, `spring.data.web.pageable.one-indexed-parameters=true` cho `?page=1` là trang đầu, còn `max-page-size` thì âm thầm cắt `size` về mức trần, không trả 400 ([bài DTO, response và validation](/posts/dto-response-va-validation-rest-spring)).
 
 ### 4.2. Hai vấn đề của `OFFSET`
 
@@ -151,7 +151,7 @@ Trên bảng thử, câu này đọc đúng 10 dòng (`Index Cond: ROW(created_a
 2. **Index khớp đúng thứ tự** `ORDER BY`.
 3. **Cursor mờ (opaque)**: trả chuỗi `next_cursor` thay vì `last_id` trần, để client không phụ thuộc cấu trúc bên trong và server đổi được khoá sort mà không breaking.
 
-Response gợi ý: `{"data": [...], "meta": {"next_cursor": "MTc5MzUyNzIwMDAwMDo5ODE", "has_next": true}}`. Lấy `limit + 1` dòng để biết `has_next` mà không cần `COUNT(*)`.
+Response gợi ý: `{"data": [...], "meta": {"next_cursor": "MTc5MzUyNzIwMDAwMDo5ODE", "has_next": true}}`. Lấy `limit + 1` dòng để biết `has_next` mà không cần `COUNT(*)`. [Thiết kế news feed kiểu Threads](/posts/thiet-ke-news-feed-threads) dùng đúng cursor này (id bài cuối đã xem), vì bài mới chèn lên đầu làm OFFSET trả lặp bài.
 
 Cursor base64 ai cũng decode và sửa được: server luôn áp lại lọc và phân quyền, không tin cursor.
 

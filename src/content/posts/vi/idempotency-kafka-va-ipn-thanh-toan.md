@@ -98,6 +98,8 @@ Phạm vi của nó hẹp hơn nhiều người nghĩ:
 - Chỉ chống **retry nội bộ của client**. Ứng dụng tự gọi `send()` hai lần (try/catch, outbox publish lại) là hai message khác nhau.
 - Không nói gì về phía consumer.
 
+`transactional.id` chạy thế nào bên trong (coordinator, control marker, fencing) có ở [bài producer bên trong](/posts/kafka-producer-ben-trong).
+
 :::pitfall[Đặt acks=1 là âm thầm tắt idempotent producer]{level=senior}
 Idempotence bật mặc định từ Kafka 3.0, nhưng đặt `acks=1` (hoặc `retries=0`, `max.in.flight > 5`) mà không đặt `enable.idempotence` thì producer lặng lẽ tắt nó. Còn đặt rõ `enable.idempotence=true` cùng `acks=1` thì producer báo `ConfigException` khi khởi động. Nên luôn ghi rõ `enable.idempotence=true` và `acks=all` cho dữ liệu quan trọng, để xung đột lộ ra ngay.
 :::
@@ -112,7 +114,7 @@ Với mỗi (producer ID, partition), broker giữ metadata của **5 batch gầ
 - Gửi message **không có key**, nên giao dịch của cùng một tài khoản rơi vào nhiều partition và mất thứ tự. Sửa: dùng `debit_account` hoặc `transaction_id` làm key.
 - Bọc `kafkaTemplate.send()` trong try/catch. Nhưng `send()` là bất đồng bộ: lỗi broker nằm trong `CompletableFuture` trả về, không ném ra. Sửa: xử lý kết quả của future.
 
-**Vì sao outbox publish lại:** relay (tiến trình đọc bảng outbox và đẩy lên Kafka) gửi message rồi mới đánh dấu bản ghi là đã gửi, nên chết giữa hai bước là gửi lại. Mục "Transactional outbox" của bài [Case study: gọi fraud-check đồng bộ qua Kafka](/posts/kafka-request-reply-case-study) có schema outbox, câu relay dùng `FOR UPDATE SKIP LOCKED`, và trade-off giữa relay polling với CDC (Debezium đọc WAL hoặc binlog). CDC có độ trễ thấp hơn và không quét bảng, đổi lại thêm Kafka Connect phải vận hành. Cả hai đều at-least-once.
+**Vì sao outbox publish lại:** relay (tiến trình đọc bảng outbox và đẩy lên Kafka) gửi message rồi mới đánh dấu bản ghi là đã gửi, nên chết giữa hai bước là gửi lại. Mục "Transactional outbox" của bài [Case study: gọi fraud-check đồng bộ qua Kafka](/posts/kafka-request-reply-case-study) có schema outbox, câu relay dùng `FOR UPDATE SKIP LOCKED`, và trade-off giữa relay polling với CDC (Debezium đọc WAL hoặc binlog). CDC có độ trễ thấp hơn và không quét bảng, đổi lại thêm Kafka Connect phải vận hành. Cả hai đều at-least-once. Vì sao cần outbox ngay từ đầu (dual write) có ở [bài dual write và exactly-once](/posts/kafka-dual-write-exactly-once-va-thu-tu); outbox chỉ giữ một service nhất quán, nhiều service thì cần [saga](/posts/distributed-transaction-saga-2pc-outbox).
 ::::
 
 ## 3. Case study: IPN của cổng thanh toán

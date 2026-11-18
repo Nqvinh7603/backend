@@ -363,6 +363,8 @@ UPDATE outbox SET published_at = now() WHERE id = ANY(?);
 - The polling relay can be replaced by CDC (change data capture: Debezium reading the PostgreSQL WAL or the MySQL binlog), compared in the block below.
 - MySQL 8.0+ supports `FOR UPDATE SKIP LOCKED` too.
 
+Further reading: [dual writes and outbox with Debezium](/en/posts/kafka-dual-write-exactly-once-va-thu-tu); [why outbox doesn't replace a saga](/en/posts/distributed-transaction-saga-2pc-outbox) when several services must change data; and [an asynchronous fraud detection design](/en/posts/phat-hien-gian-lan-voi-kafka-redis), with the detector behind Kafka, off the payment path.
+
 :::tradeoff[Outbox with a polling relay or with CDC (Debezium)]{level=senior}
 - **Polling relay**: just the database and a job, easy to debug. Latency equals the poll interval (100 ms–1 s), a steady query load, and the outbox table needs cleaning up.
 - **CDC**: low latency, no extra queries, commit order preserved. But you add Kafka Connect + Debezium, and a forgotten PostgreSQL replication slot retains WAL until the disk fills up.

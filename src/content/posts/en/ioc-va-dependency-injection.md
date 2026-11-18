@@ -566,7 +566,7 @@ class ReportController {
 }
 ```
 
-Writing the tests makes it obvious: constructor injection is the easiest to test, while field injection forces you into `@InjectMocks` or reflection.
+Writing the tests makes it obvious: constructor injection is the easiest to test, while field injection forces you into `@InjectMocks` or reflection. Writing those unit tests with JUnit 5 and Mockito: [unit testing with JUnit 5 and Mockito](/en/posts/unit-test-junit-5-va-mockito).
 ::::
 
 ### Exercise 4: Validate request data in the service

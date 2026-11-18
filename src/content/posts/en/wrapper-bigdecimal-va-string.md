@@ -161,6 +161,8 @@ BigDecimal.ONE.divide(new BigDecimal("3"), 4, RoundingMode.HALF_UP);   // 0.3333
 
 Picking the `RoundingMode` isn't enough; you also have to decide **where** to round. 10% VAT on three lines of 333,333 VND: rounding the VAT per line and adding gives 99,999 VND, rounding the VAT of the total gives 100,000 VND. [Airline booking: a double-entry ledger and change history](/en/posts/dat-ve-may-bay-booking-ledger-lich-su) (the "sum of rounded VAT lines differs from the VAT on the total" pitfall) explains why that one-dong difference makes reconciliation fail every day, and how to settle on a single rounding rule.
 
+In a Spring app: [the cart and checkout post](/en/posts/gio-hang-va-dat-hang-spring) keeps money in `BigDecimal`, snapshots the price on each order line at checkout and computes the order total from the lines in exactly one place.
+
 ## 3. String, StringBuilder (and StringBuffer)
 
 **Key idea:** `String` is immutable: every "modifying" method (`concat`, `replace`, `toUpperCase`, `substring`...) returns a new string. When you modify many times, as when building a string in a loop, use `StringBuilder`, a string you can change in place.

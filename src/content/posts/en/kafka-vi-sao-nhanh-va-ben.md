@@ -158,7 +158,7 @@ Kafka doesn't delete on read. Each consumer group stores **one number per partit
 
 10,000 records sent one by one are 10,000 round trips; in batches of 500 they're 20 requests.
 
-The producer groups records per partition into batches (`batch.size`, 16 KB by default) and waits up to `linger.ms` for them to fill. Kafka 4.0 changed the `linger.ms` default from 0 to 5 ms (KIP-1030): waiting a few ms gives better throughput at almost no latency cost. Consumers fetch in batches too (`fetch.min.bytes`, `max.poll.records`).
+The producer groups records per partition into batches (`batch.size`, 16 KB by default) and waits up to `linger.ms` for them to fill. Kafka 4.0 changed the `linger.ms` default from 0 to 5 ms (KIP-1030): waiting a few ms gives better throughput at almost no latency cost. Consumers fetch in batches too (`fetch.min.bytes`, `max.poll.records`). Measured `linger.ms` and compression numbers on Kafka 4.3 are in [the producer internals post](/en/posts/kafka-producer-ben-trong).
 
 :::tradeoff[A larger `linger.ms`: more throughput, more latency]{level=senior}
 - `linger.ms=0`: send as soon as the I/O thread is free. Lowest latency, but small batches, many requests, more CPU and network per record.
@@ -224,7 +224,7 @@ A **rebalance** is the group redistributing partitions. It happens when a consum
 :::tradeoff[More partitions: more throughput and parallelism, at a price]{level=senior}
 - **Gain**: more parallel consumers, more even writes. Rough formula: partitions ≥ max(target throughput / per-partition producer throughput, target throughput / per-consumer throughput). For 1 GB/s with consumers at 50 MB/s each → at least 20 partitions.
 - **Price**: each partition means open segment and index files on the broker. Followers replicate more, and commits slow down when many partitions sit between one pair of brokers. The producer keeps a batch per partition, so more memory and smaller batches. Rebalances and leader elections after a broker failure take longer.
-- **You can't shrink**, and growing breaks per-key ordering. Size for future load: typically a few dozen partitions for an important topic, not thousands.
+- **You can't shrink**, and growing breaks per-key ordering. Size for future load: typically a few dozen partitions for an important topic, not thousands. The detailed sizing, and how to move to a new topic when you need fewer: [partition count, lag and long-running tasks](/en/posts/kafka-so-partition-lag-va-tac-vu-dai).
 :::
 
 ## 6. Why Kafka is durable: replication, ISR, acks
@@ -268,6 +268,8 @@ The producer's `acks` decides when the leader acknowledges:
 | `1` | The leader has written it to its own log | The leader dies before followers copy it |
 | `all` (`-1`) | Every replica **in the current ISR** has it | Only if every ISR replica is lost together |
 
+While it waits for followers, an `acks=all` request sits in the broker's "purgatory", timed by a hierarchical timing wheel ([how a timing wheel works](/en/posts/he-thong-liveness-timing-wheel-va-disruptor)).
+
 The hole in `acks=all`: if the ISR shrinks to just the leader, "every replica in the ISR" is one machine, no safer than `acks=1`. `min.insync.replicas` closes it: with `acks=all`, if the ISR is below the threshold the leader **refuses the write** (`NotEnoughReplicasException`) rather than accepting it and risking loss.
 
 The 3-broker lab with broker 3 stopped:
@@ -308,7 +310,7 @@ When a leader dies, the controller picks a new leader **from the ISR**, so it's 
 
 Retries cause **duplicates** (the leader wrote the batch but the ack got lost, so the producer resends) and **reordering** (several requests in flight, `max.in.flight.requests.per.connection` > 1: batch 1 fails and is retried after batch 2 succeeded).
 
-`enable.idempotence=true` (idempotent: doing it many times has the effect of doing it once; the default since Kafka 3.0, together with `acks=all`) solves both. Each producer gets a **producer id**, each batch a per-partition **sequence number**; the broker drops batches whose sequence it has seen and rejects out-of-order ones. Limits: `max.in.flight.requests.per.connection` ≤ 5, and it only deduplicates **within one producer session** (a restart gets a new id; for cross-session dedupe use a `transactional.id`).
+`enable.idempotence=true` (idempotent: doing it many times has the effect of doing it once; the default since Kafka 3.0, together with `acks=all`) solves both. Each producer gets a **producer id**, each batch a per-partition **sequence number**; the broker drops batches whose sequence it has seen and rejects out-of-order ones. Limits: `max.in.flight.requests.per.connection` ≤ 5, and it only deduplicates **within one producer session** (a restart gets a new id; for cross-session dedupe use a `transactional.id`). How transactions work inside (coordinator, control markers, LSO, fencing) is in [the producer internals post](/en/posts/kafka-producer-ben-trong).
 
 `send` is asynchronous: it only puts the record in a buffer and returns a `Future<RecordMetadata>`. Wrapping `send` in `try/catch` won't catch broker errors; they only arrive through the callback or `future.get()`.
 
