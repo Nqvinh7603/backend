@@ -11,11 +11,23 @@ tags: [operators, short-circuit, switch-expression, pattern-matching, conditiona
 
 > Cụm bài **Java cơ bản**: [1. JVM và JDK](/posts/java-co-ban) · [2. Hello World và ba loại lỗi](/posts/hello-world-va-ba-loai-loi-java) · [3. Biến và kiểu dữ liệu](/posts/bien-va-kieu-du-lieu-java) · **4. Toán tử và rẽ nhánh** · [5. Vòng lặp và hàm](/posts/java-co-ban-phan-2) · [6. Mảng và chuỗi](/posts/mang-va-chuoi-java) · [7. Console và file text](/posts/doc-ghi-file-java) · [8. Byte stream và serialization](/posts/byte-stream-va-serialization)
 
-Biến chỉ chứa dữ liệu; toán tử và câu điều kiện mới quyết định chương trình làm gì với dữ liệu đó. Phần này nhìn thì dễ nhưng lại là nơi các câu đố phỏng vấn hay nhắm tới: `x = x++`, `Integer` so sánh bằng `==`, `short s = s + 1`, ba ngôi ném `NullPointerException`.
+Biến chỉ chứa dữ liệu; toán tử và câu điều kiện mới quyết định chương trình làm gì với nó, và đây là chỗ câu đố phỏng vấn hay nhắm tới: `x = x++`, `Integer` so bằng `==`, `short s = s + 1`, ba ngôi ném `NullPointerException`. Đọc xong, bạn tính tay được phép bit, tránh được các bẫy đó và chọn đúng giữa `if` và `switch`. Nên đọc trước [biến và kiểu dữ liệu](/posts/bien-va-kieu-du-lieu-java); bài tiếp theo là [vòng lặp và hàm](/posts/java-co-ban-phan-2).
 
-Bài này gồm hệ nhị phân và bù hai, toán tử số học, so sánh, logic, bit, tiền tố/hậu tố, thứ tự ưu tiên, `if/else`, toán tử ba ngôi, switch cổ điển, switch expression và pattern matching. Nên đọc trước [biến và kiểu dữ liệu](/posts/bien-va-kieu-du-lieu-java). Bài tiếp theo là [vòng lặp và hàm](/posts/java-co-ban-phan-2).
+:::summary
+- Chia số nguyên cắt về phía 0; `%` mang dấu số bị chia (`-7 % 2 == -1`). Cần số dư không âm thì dùng `Math.floorMod`.
+- `&&`/`||` ngắn mạch: vế phải chỉ chạy khi cần, nên `user != null && user.isActive()` an toàn.
+- Bẫy số 1: `==` trên object so địa chỉ, nên `Integer` 128 `==` 128 là `false`. So wrapper luôn bằng `equals`.
+- `a++` trả giá trị cũ, `++a` trả giá trị mới; `x = x++` giữ nguyên `x`; `count++` không atomic.
+- `int` có 32 bit, lưu theo bù hai: `MAX_VALUE + 1` quay về `MIN_VALUE`, `~x == -x - 1`.
+- `s += 1` có ép kiểu ngầm nên biên dịch được; `s = s + 1` với `short` thì không.
+- `if` cho điều kiện bất kỳ, switch expression (Java 14+) cho giá trị/kiểu cụ thể; chuỗi nhánh theo "loại" dài ra thì chuyển sang đa hình.
+
+**Hình dung:** toán tử chạy trên 32 ô bit của máy chứ không phải số trên giấy: tràn thì quay vòng, chia thì cắt, còn `==` hỏi "cùng một cái hộp?" chứ không hỏi "cùng nội dung?".
+:::
 
 ## 1. Toán tử
+
+**Ý chính:** toán tử Java chạy trên kiểu cụ thể (`int` 32 bit, object là tham chiếu), nên kết quả đôi khi khác toán trên giấy. Phần lớn bẫy nằm ở chia nguyên, `==` trên object, `++` và tràn số.
 
 ### Số học và gán
 
@@ -38,7 +50,7 @@ x /= 5;  // 4
 x %= 3;  // 1
 ```
 
-Toán tử gán kép có ép kiểu ngầm: `short s = 1; s += 5;` biên dịch được, còn `s = s + 5;` thì không, vì `s + 5` có kiểu `int`. Khi tính toán, `byte`, `short`, `char` luôn được nâng lên `int` trước.
+Toán tử gán kép (`+=`, `*=`…) có ép kiểu ngầm: `short s = 1; s += 5;` biên dịch được, còn `s = s + 5;` thì không, vì `s + 5` có kiểu `int`. Khi tính toán, `byte`, `short`, `char` luôn được nâng lên `int` trước.
 
 ### So sánh và logic
 
@@ -81,26 +93,30 @@ m.equals(n);     // true
 | `b = a--` | gán trước, giảm sau | `b = 5`, `a = 4` |
 | `b = --a` | giảm trước, gán sau | `a = 4`, `b = 4` |
 
-Đứng một mình (`a++;` hoặc `++a;`) thì hai cách như nhau. **Slide có một comment sai:** ví dụ `g = f--` được chú thích là "f = f - 1; g = f". Đúng ra là `g = f;` rồi mới `f = f - 1` (output in ra `g : 2, f : 1` mới là đúng). Câu đố hay gặp: `int x = 5; x = x++;` thì `x` vẫn bằng `5`, vì giá trị cũ được tính ra trước, `x` tăng lên 6, rồi giá trị cũ lại được gán đè vào `x`.
+Đứng một mình (`a++;` hoặc `++a;`) thì hai cách như nhau. Câu đố hay gặp: `int x = 5; x = x++;` thì `x` vẫn bằng `5`. Giá trị cũ được tính ra trước, `x` tăng lên 6, rồi giá trị cũ lại được gán đè vào `x`.
+
+**Slide có một comment sai:** ví dụ `g = f--` được chú thích là "f = f - 1; g = f". Đúng ra là `g = f;` rồi mới `f = f - 1` (output in ra `g : 2, f : 1` mới là đúng).
 
 :::pitfall[`i++` không atomic]{level=mid}
-`i++` **không atomic**. Nó gồm ba bước đọc, cộng, ghi. Nhiều thread cùng chạy `count++` sẽ mất bớt lượt cộng. Ở backend, bộ đếm dùng chung phải dùng `AtomicInteger`/`LongAdder` hoặc khoá.
+`i++` **không atomic** (atomic: chạy trọn một bước, không thread nào chen vào giữa được). Nó gồm ba bước đọc, cộng, ghi, nên nhiều thread cùng chạy `count++` sẽ mất bớt lượt cộng. Bộ đếm dùng chung phải dùng `AtomicInteger`/`LongAdder` hoặc khoá.
 :::
 
 ### Bit, byte và hệ nhị phân
 
 - 1 byte = 8 bit. Viết `b` là bit, `B` là byte. Mạng 100 Mbps tức là 100 megabit/giây, khoảng 12,5 MB/giây.
-- Tiền tố SI: 1 KB = 1000 B. Tiền tố nhị phân: 1 KiB = 1024 B. RAM và `-Xmx512m` của JVM dùng hệ 1024. Slide chỉ nêu 1 KB = 1000 B, đó mới là một nửa câu chuyện.
+- Tiền tố SI: 1 KB = 1000 B. Tiền tố nhị phân: 1 KiB = 1024 B. RAM và `-Xmx512m` của JVM dùng hệ 1024. Slide chỉ nêu 1 KB = 1000 B, mới là một nửa câu chuyện.
 
-**Nhị phân sang thập phân:** lấy từng bit nhân với luỹ thừa của 2 theo vị trí (đếm từ phải, bắt đầu từ 0) rồi cộng lại.
-`1101₂ = 1·2³ + 1·2² + 0·2¹ + 1·2⁰ = 8 + 4 + 0 + 1 = 13`.
+**Nhị phân sang thập phân:** nhân từng bit với luỹ thừa của 2 theo vị trí (đếm từ phải, bắt đầu từ 0) rồi cộng lại: `1101₂ = 8 + 4 + 0 + 1 = 13`.
+
+**Thập phân sang nhị phân:** chia liên tục cho 2, ghi số dư, rồi đọc số dư từ dưới lên: `13 → 6 dư 1 → 3 dư 0 → 1 dư 1 → 0 dư 1`, được `1101`.
+
+::::deep[Thêm ví dụ đổi hệ cơ số: 1101₂, 1010₂, 11011011₂ và 47]
+Viết đủ các luỹ thừa: `1101₂ = 1·2³ + 1·2² + 0·2¹ + 1·2⁰ = 8 + 4 + 0 + 1 = 13`.
 
 Câu đố trên slide, `1010₂` bằng bao nhiêu: `0·2⁰ + 1·2¹ + 0·2² + 1·2³ = 0 + 2 + 0 + 8 = 10`. Một ví dụ dài hơn: `11011011₂ = 128 + 64 + 16 + 8 + 2 + 1 = 219` (bỏ qua các vị trí có bit 0, tức 32 và 4).
 
-**Thập phân sang nhị phân:** chia liên tục cho 2, ghi lại số dư, rồi đọc các số dư từ dưới lên.
-`13 → 6 dư 1 → 3 dư 0 → 1 dư 1 → 0 dư 1`, đọc ngược được `1101`.
-
 Với 47: `47 → 23 dư 1 → 11 dư 1 → 5 dư 1 → 2 dư 1 → 1 dư 0 → 0 dư 1`, đọc từ dưới lên được `101111₂`. Kiểm tra lại: `32 + 8 + 4 + 2 + 1 = 47`.
+::::
 
 :::pitfall[`Integer.MAX_VALUE + 1` quay vòng về `MIN_VALUE` mà không báo lỗi]{level=junior}
 Số âm được lưu theo **bù hai** (two's complement): đảo hết các bit rồi cộng 1. Vì vậy `Integer.MAX_VALUE + 1 == Integer.MIN_VALUE`, tràn số không ném lỗi mà quay vòng. Java có sẵn `Integer.toBinaryString`, `Integer.parseInt("1101", 2)`, `Integer.toHexString`.
@@ -128,7 +144,10 @@ flags ^ 0b0001;   // XOR: đảo bit
 
 Toán tử bit gặp ở bitmask quyền (permission), feature flag, hàm băm (`HashMap` dùng `h ^ (h >>> 16)`), hoặc kiểm tra luỹ thừa của 2: `(n & (n - 1)) == 0`.
 
-**Tính tay với a = 5, b = 3.** Viết ra nhị phân (chỉ ghi 4 bit cuối, các bit phía trước đều là 0): `5 = 0101`, `3 = 0011`. Toán tử bit xử lý **từng cặp bit ở cùng vị trí** theo bảng chân trị:
+Toán tử bit xử lý **từng cặp bit ở cùng vị trí**: `&` ra 1 khi cả hai bit là 1, `|` khi có ít nhất một bit 1, `^` khi hai bit khác nhau. Với `5 = 0101` và `3 = 0011`: `5 & 3 = 1`, `5 | 3 = 7`, `5 ^ 3 = 6`, `5 << 2 = 20`, `5 >> 2 = 1`, `~5 = -6`.
+
+::::deep[Tính tay với a = 5, b = 3: bảng chân trị và phép dịch]
+Viết ra nhị phân (chỉ ghi 4 bit cuối, các bit phía trước đều là 0): `5 = 0101`, `3 = 0011`. Bảng chân trị:
 
 | bit x | bit y | `x & y` | `x \| y` | `x ^ y` |
 | --- | --- | --- | --- | --- |
@@ -146,10 +165,13 @@ Toán tử bit gặp ở bitmask quyền (permission), feature flag, hàm băm (
 
 - `5 << 2`: dịch trái 2 bit, `0101` thành `010100` = 20, tức `5 · 2²`.
 - `5 >> 2`: dịch phải 2 bit, `0101` thành `0001` = 1, tức `5 / 2²` làm tròn xuống. Chỗ trống bên trái được lấp bằng **bit dấu**: số dương lấp 0, số âm lấp 1, nên `-20 >> 2 == -5`. Toán tử `>>>` thì luôn lấp 0.
-- `~5 == -6`: xem giải thích ngay dưới đây.
+- `~5 == -6`: xem pitfall ngay dưới.
+::::
 
 :::pitfall[`~5` bằng `-6` vì `int` có 32 bit chứ không phải 4]{level=junior}
-Slide viết `~5` thành `~0101 = 1010` rồi ghi kết quả là -6, dễ làm người đọc tưởng `1010` chính là -6. Thực tế `int` có 32 bit, nên `~5` đảo cả 28 bit 0 phía trước: `11111111 11111111 11111111 11111010`. Bit đầu là 1 nên đây là số âm theo bù hai; muốn đọc giá trị thì đảo bit rồi cộng 1: `0…0101 + 1 = 6`, vậy kết quả là -6. Quy tắc chung với mọi số nguyên: `~x == -x - 1` (`~0 == -1`, `~-1 == 0`). Tự kiểm tra bằng `Integer.toBinaryString(~5)`.
+Slide viết `~5` thành `~0101 = 1010` rồi ghi kết quả -6, dễ làm người đọc tưởng `1010` chính là -6. Thực tế `int` có 32 bit, nên `~5` đảo cả 28 bit 0 phía trước: `11111111 11111111 11111111 11111010`. Bit đầu là 1 nên đây là số âm theo bù hai; đảo bit rồi cộng 1 để đọc giá trị: `0…0101 + 1 = 6`, vậy kết quả là -6.
+
+Quy tắc chung: `~x == -x - 1` (`~0 == -1`, `~-1 == 0`). Tự kiểm tra bằng `Integer.toBinaryString(~5)`.
 :::
 
 ### Thứ tự ưu tiên (rút gọn)
@@ -159,6 +181,8 @@ Slide viết `~5` thành `~0101 = 1010` rồi ghi kết quả là -6, dễ làm 
 Không chắc thì cứ thêm ngoặc. Ví dụ hay bị hỏi: `"" + 1 + 2` cho ra `"12"`, còn `1 + 2 + ""` cho ra `"3"`, vì phép `+` đi từ trái sang phải.
 
 ## 2. Rẽ nhánh
+
+**Ý chính:** `if` dùng cho điều kiện bất kỳ, kể cả khoảng giá trị; `switch` so khớp giá trị hoặc kiểu cụ thể. Code mới nên dùng switch expression vì nó không lọt case và compiler kiểm tra đủ trường hợp.
 
 ### if / else if / else
 
@@ -174,7 +198,7 @@ static String classify(int temperature) {
 }
 ```
 
-Điều kiện được xét lần lượt từ trên xuống, **chỉ một nhánh** chạy. Code thực tế hay dùng *guard clause*: gặp trường hợp không hợp lệ thì `return` hoặc `throw` ngay ở đầu hàm để code đỡ lồng nhiều tầng.
+Điều kiện được xét lần lượt từ trên xuống, **chỉ một nhánh** chạy. Code thực tế hay dùng *guard clause* (điều kiện thoát sớm): gặp trường hợp không hợp lệ thì `return` hoặc `throw` ngay đầu hàm để code đỡ lồng nhiều tầng.
 
 ```java
 static BigDecimal discount(Order order) {
@@ -187,10 +211,10 @@ static BigDecimal discount(Order order) {
 
 ### Toán tử ba ngôi
 
-Dùng cho phép chọn ngắn gọn giữa hai giá trị. Đừng lồng ba ngôi trong ba ngôi, vì rất khó đọc.
+Dùng cho phép chọn ngắn gọn giữa hai giá trị. Đừng lồng ba ngôi, rất khó đọc.
 
 :::pitfall[Ba ngôi trộn `int` và `Integer` có thể ném `NullPointerException`]{level=mid}
-`Integer v = flag ? 1 : nullableInteger;` có thể ném `NullPointerException`, vì biểu thức bị ép về `int` rồi mới tự đóng gói lại.
+`Integer v = flag ? 1 : nullableInteger;` có thể ném `NullPointerException`. Biểu thức bị ép về `int` (unboxing: lấy giá trị `int` ra khỏi `Integer`, mà `null` thì không có gì để lấy) rồi mới tự đóng gói lại.
 :::
 
 ### switch: cổ điển và hiện đại
@@ -212,7 +236,7 @@ switch (month) {
 }
 ```
 
-**Switch expression (Java 14+**; ở Java 12–13 mới là bản preview, nên tài liệu ghi "từ Java 12" là chưa chính xác) dùng mũi tên, không lọt case, trả về giá trị, và compiler bắt buộc phải xử lý hết các trường hợp khi switch trên enum hoặc sealed type:
+**Switch expression (Java 14+**; ở Java 12–13 mới là bản preview, nên tài liệu ghi "từ Java 12" là chưa chính xác) dùng mũi tên, không lọt case và trả về giá trị. Khi switch trên enum hoặc sealed type (kiểu chỉ cho phép một danh sách lớp con cố định), compiler bắt buộc xử lý hết các trường hợp:
 
 ```java
 String dayName = switch (day) {
@@ -238,7 +262,9 @@ static String describe(Object o) {
 ```
 :::
 
-Kiểu được switch: `byte`, `short`, `char`, `int` cùng wrapper của chúng, `String`, `enum`, và từ Java 21 là bất kỳ kiểu tham chiếu nào (khi dùng pattern). `long`, `float`, `double`, `boolean` **không** dùng được ở switch cổ điển. Slide ghi "var" trong danh sách kiểu, nhưng `var` không phải kiểu: nó chỉ là biến có kiểu được suy ra từ một trong các kiểu trên. Nhãn `case` phải là hằng số lúc biên dịch.
+Kiểu được switch: `byte`, `short`, `char`, `int` cùng wrapper của chúng, `String`, `enum`, và từ Java 21 là bất kỳ kiểu tham chiếu nào (khi dùng pattern). `long`, `float`, `double`, `boolean` **không** dùng được ở switch cổ điển. Nhãn `case` phải là hằng số lúc biên dịch.
+
+Slide ghi "var" trong danh sách kiểu, nhưng `var` không phải kiểu: nó chỉ là biến có kiểu được suy ra từ một trong các kiểu trên.
 
 :::tradeoff[`if`/`else if` hay `switch`]{level=junior}
 | | if / else if | switch |
@@ -261,6 +287,19 @@ Khi một chuỗi `if/switch` theo "loại" cứ dài ra mãi, thường đó l�
 
 **3.2. Một số nguyên là chẵn hay lẻ, âm hay dương; mỗi kết luận in trên một dòng.**
 
+**3.3. Tổng, hiệu, tích, thương của hai số nguyên; phép chia phải ép kiểu và kiểm tra mẫu khác 0.**
+
+**3.4. So sánh hai số:** `Integer.compare(a, b)` trả về số âm, 0 hoặc số dương; sau đó dùng `if/else if/else` để in "a lớn hơn", "b lớn hơn" hoặc "bằng nhau".
+
+**3.5. Chu vi và diện tích hình chữ nhật cạnh a, b:** `2 * (a + b)` và `a * b`. Nên kiểm tra `a > 0 && b > 0` trước.
+
+**3.6. Ba số thực có tạo thành tam giác không (in YES/NO).**
+
+**3.7. Đổi thập phân ↔ nhị phân**, dùng đúng thuật toán "chia 2 lấy dư" và "nhân 2 cộng bit" ở phần "Bit, byte và hệ nhị phân" phía trên.
+
+::::deep[Lời giải nhóm 3: 3.2, 3.3, 3.6, 3.7]
+**3.2.**
+
 ```java
 static String describeNumber(int n) {
     String parity = n % 2 == 0 ? "chẵn" : "lẻ";    // dùng n % 2 != 0 cho lẻ; n % 2 == 1 sai với số âm
@@ -271,7 +310,7 @@ static String describeNumber(int n) {
 
 Bẫy: `-7 % 2 == -1` chứ không phải `1`, nên kiểm tra lẻ bằng `n % 2 == 1` sẽ sai với số âm.
 
-**3.3. Tổng, hiệu, tích, thương của hai số nguyên; phép chia phải ép kiểu và kiểm tra mẫu khác 0.**
+**3.3.**
 
 ```java
 static void arithmetic(int a, int b) {
@@ -288,11 +327,7 @@ static void arithmetic(int a, int b) {
 
 `(double) a / b` khác với `(double) (a / b)`. Cách thứ hai chia nguyên xong rồi mới ép, nên vẫn mất phần lẻ.
 
-**3.4. So sánh hai số:** `Integer.compare(a, b)` trả về số âm, 0 hoặc số dương; sau đó dùng `if/else if/else` để in "a lớn hơn", "b lớn hơn" hoặc "bằng nhau".
-
-**3.5. Chu vi và diện tích hình chữ nhật cạnh a, b:** `2 * (a + b)` và `a * b`. Nên kiểm tra `a > 0 && b > 0` trước.
-
-**3.6. Ba số thực có tạo thành tam giác không (in YES/NO).**
+**3.6.**
 
 ```java
 static boolean isTriangle(double a, double b, double c) {
@@ -301,7 +336,7 @@ static boolean isTriangle(double a, double b, double c) {
 System.out.println(isTriangle(3, 4, 5) ? "YES" : "NO");
 ```
 
-**3.7. Đổi thập phân ↔ nhị phân.** Dùng đúng thuật toán "chia 2 lấy dư" và "nhân 2 cộng bit" ở phần "Bit, byte và hệ nhị phân" phía trên:
+**3.7.**
 
 ```java
 static String toBinary(int n) {
@@ -320,10 +355,16 @@ static int fromBinary(String bits) {
     return result;
 }
 ```
+::::
 
 ### Nhóm 4: bài tập điều kiện từ tài liệu Hỏi Dân IT
 
 **4.1. Xếp loại học lực theo điểm trung bình (thang 10).** Từ 9 trở lên là Xuất sắc, từ 8 là Giỏi, từ 6,5 là Khá, từ 5 là Trung bình, dưới 5 là Yếu, ngoài [0, 10] là không hợp lệ.
+
+**4.2. Nhập số từ 1 tới 7, in tên thứ trong tuần (1 là Monday), ngoài khoảng thì in `Invalid day number!`.**
+
+::::deep[Lời giải nhóm 4: 4.1 và 4.2]
+**4.1.**
 
 ```java
 static String grade(double score) {
@@ -337,13 +378,15 @@ static String grade(double score) {
 // 9.0 -> Xuất sắc, 8.99 -> Giỏi, 4.9 -> Yếu, 11 -> Không hợp lệ
 ```
 
-Bảng gốc ghi các khoảng như "8,0 – 9,0" và "9,0 – 10,0", nên điểm 9,0 thuộc khoảng nào là không rõ. Khi viết điều kiện, luôn chốt mỗi khoảng là **nửa mở** (`[8, 9)`), và xét từ trên xuống thì mỗi `if` chỉ cần một cận dưới.
+Bảng gốc ghi các khoảng như "8,0 – 9,0" và "9,0 – 10,0", nên điểm 9,0 thuộc khoảng nào là không rõ. Khi viết điều kiện, luôn chốt mỗi khoảng là **nửa mở** (`[8, 9)`); xét từ trên xuống thì mỗi `if` chỉ cần một cận dưới.
 
 :::pitfall[`score < 0 || score > 10` để lọt `NaN`]{level=junior}
-Mọi phép so sánh với `NaN` đều trả về `false`, nên `Double.NaN < 0 || Double.NaN > 10` là `false` và `NaN` đi qua được bước kiểm tra "ngoài khoảng". Nếu hàm `grade` kiểm tra theo cách đó, `NaN` sẽ trượt qua mọi `if` và thành "Yếu". Viết điều kiện ở dạng khẳng định rồi phủ định cả cụm, `!(score >= 0 && score <= 10)`, thì `NaN` bị coi là không hợp lệ. `NaN` xuất hiện thật trong thực tế, ví dụ `0.0 / 0` khi tính trung bình của danh sách rỗng.
+Mọi phép so sánh với `NaN` đều trả về `false`, nên `Double.NaN < 0 || Double.NaN > 10` là `false` và `NaN` đi qua được bước kiểm tra "ngoài khoảng". Nếu `grade` kiểm tra theo cách đó, `NaN` sẽ trượt qua mọi `if` và thành "Yếu".
+
+Viết điều kiện ở dạng khẳng định rồi phủ định cả cụm, `!(score >= 0 && score <= 10)`, thì `NaN` bị coi là không hợp lệ. `NaN` xuất hiện thật, ví dụ `0.0 / 0` khi tính trung bình của danh sách rỗng.
 :::
 
-**4.2. Nhập số từ 1 tới 7, in tên thứ trong tuần (1 là Monday), ngoài khoảng thì in `Invalid day number!`.**
+**4.2.**
 
 ```java
 static String dayName(int day) {
@@ -361,49 +404,78 @@ static String dayName(int day) {
 ```
 
 Code thật thì dùng `java.time.DayOfWeek.of(day)`: nó dùng đúng quy ước 1 = Monday theo ISO-8601 và ném `DateTimeException` khi ngoài khoảng, nên không phải tự viết bảng.
+::::
+
+## Ghi nhớ
+
+- Giải thích được vì sao `-7 % 2 == -1` và khi nào cần `Math.floorMod`.
+- Giải thích được vì sao `Integer` 127 so `==` ra `true` còn 128 ra `false`.
+- Tính tay được `5 & 3`, `5 >> 2`, `~5`, và nói được vì sao `~5` là số âm.
+- Biết vì sao `count++` không an toàn giữa nhiều thread và dùng gì thay.
+- Biết khi nào dùng `if`, khi nào dùng switch expression, khi nào chuyển sang đa hình.
 
 ## Câu hỏi phỏng vấn
 
 ### Junior
 
 :::interview[`7 / 2`, `7 % -2`, `-7 / 2` lần lượt bằng bao nhiêu?]{level=junior}
-`3`, `1`, `-3`. Chia nguyên cắt về phía 0, dấu của phần dư theo số bị chia. Muốn chia lấy dư luôn không âm thì dùng `Math.floorMod`.
+**`3`, `1`, `-3`.**
+
+Chia nguyên cắt về phía 0, dấu của phần dư theo số bị chia. Muốn chia lấy dư luôn không âm thì dùng `Math.floorMod`.
 :::
 
 :::interview[`a++` và `++a` khác nhau thế nào?]{level=junior}
-Cả hai đều tăng `a` thêm 1. `a++` trả về giá trị *trước* khi tăng, `++a` trả về giá trị *sau* khi tăng. Chỉ khác nhau khi được dùng bên trong một biểu thức lớn hơn, ví dụ `b = a++`.
+**`a++` trả về giá trị *trước* khi tăng, `++a` trả về giá trị *sau* khi tăng.**
+
+Cả hai đều tăng `a` thêm 1. Chỉ khác nhau khi được dùng bên trong một biểu thức lớn hơn, ví dụ `b = a++`.
 :::
 
 :::interview[`&&` và `&` khác nhau thế nào khi dùng với `boolean`?]{level=junior}
-Cả hai đều là phép VÀ và cho cùng kết quả, nhưng `&&` **ngắn mạch**: vế trái `false` thì không tính vế phải. `&` luôn tính cả hai vế. Vì vậy `user != null && user.isActive()` an toàn, còn `user != null & user.isActive()` vẫn ném `NullPointerException` khi `user` là `null`. Tương tự với `||` và `|`. Với số nguyên, `&` và `|` là phép toán bit.
+**Cùng là phép VÀ, nhưng `&&` ngắn mạch (vế trái `false` thì bỏ qua vế phải), còn `&` luôn tính cả hai vế.**
+
+Vì vậy `user != null && user.isActive()` an toàn, còn `user != null & user.isActive()` vẫn ném `NullPointerException` khi `user` là `null`. Tương tự với `||` và `|`. Với số nguyên, `&` và `|` là phép toán bit.
 :::
 
 :::interview[Tính `5 & 3`, `5 | 3`, `5 ^ 3`, `5 << 2`, `5 >> 2` và `~5`. Vì sao `~5` là số âm?]{level=junior}
-`5 = 0101`, `3 = 0011`, nên `5 & 3 = 1`, `5 | 3 = 7`, `5 ^ 3 = 6`; `5 << 2 = 20` (nhân 4), `5 >> 2 = 1` (chia 4 làm tròn xuống). `~5 = -6`: `int` có 32 bit, đảo bit làm bit dấu thành 1, và theo bù hai thì `~x == -x - 1`.
+**`1`, `7`, `6`, `20`, `1`, `-6`; `~5` âm vì đảo cả 32 bit làm bit dấu thành 1.**
+
+`5 = 0101`, `3 = 0011`. `5 << 2` là nhân 4, `5 >> 2` là chia 4 làm tròn xuống. Theo bù hai, `~x == -x - 1`.
 :::
 
 ### Mid
 
 :::interview[`Integer a = 128, b = 128; a == b` cho kết quả gì? Vì sao?]{level=mid}
-`false`. Autoboxing gọi `Integer.valueOf`, hàm này chỉ cache các giá trị từ -128 tới 127. 128 tạo ra hai object khác nhau, mà `==` so sánh địa chỉ. Luôn dùng `equals` (hoặc `Objects.equals`) để so sánh wrapper.
+**`false`, vì `Integer.valueOf` chỉ cache -128 tới 127, còn 128 tạo ra hai object khác nhau.**
+
+Autoboxing (tự đóng gói `int` thành `Integer`) gọi `Integer.valueOf`, và `==` so sánh địa chỉ. Luôn dùng `equals` (hoặc `Objects.equals`) để so sánh wrapper.
 :::
 
 :::interview[Switch expression (Java 14+) hơn switch cổ điển ở đâu?]{level=mid}
-Không bị lọt case (fall-through), trả về được giá trị, gộp nhiều nhãn bằng dấu phẩy, compiler kiểm tra đủ trường hợp với enum và sealed type. Từ Java 21 còn có pattern matching và điều kiện `when`.
+**Không lọt case, trả về được giá trị, và compiler kiểm tra đủ trường hợp với enum và sealed type.**
+
+Nhiều nhãn gộp được bằng dấu phẩy. Từ Java 21 còn có pattern matching và điều kiện `when`.
 :::
 
 :::interview[`short s = 1; s = s + 1;` có biên dịch được không? `s += 1` thì sao?]{level=mid}
-`s = s + 1` không biên dịch được, vì `s + 1` là `int` và không tự thu hẹp về `short`. `s += 1` thì được, vì toán tử gán kép có ép kiểu ngầm về kiểu của vế trái.
+**`s = s + 1` không biên dịch được; `s += 1` thì được.**
+
+`s + 1` là `int` và không tự thu hẹp về `short`. Toán tử gán kép có ép kiểu ngầm về kiểu của vế trái.
 :::
 
 ### Senior
 
 :::interview[`count++` trên biến dùng chung giữa nhiều thread có an toàn không?]{level=senior}
-Không. Đó là ba bước đọc, cộng, ghi; các thread chen vào giữa nhau sẽ làm mất bớt lượt cộng (race condition). `volatile` chỉ đảm bảo mọi thread thấy giá trị mới nhất, không làm phép cộng thành atomic. Dùng `AtomicInteger.incrementAndGet()`, `LongAdder` (khi nhiều thread cùng ghi), hoặc `synchronized`.
+**Không. Đó là ba bước đọc, cộng, ghi; các thread chen vào giữa nhau làm mất lượt cộng (race condition).**
+
+`volatile` chỉ đảm bảo mọi thread thấy giá trị mới nhất, không làm phép cộng thành atomic. Dùng `AtomicInteger.incrementAndGet()`, `LongAdder` (khi nhiều thread cùng ghi), hoặc `synchronized`.
 :::
 
 :::interview[Một chuỗi `if/else` hoặc `switch` theo "loại" cứ dài thêm theo thời gian. Bạn refactor thế nào?]{level=senior}
-Tuỳ trường hợp: chuyển sang đa hình (mỗi loại là một class cài đặt cùng interface, đúng nguyên tắc Open/Closed); dùng `Map<Type, Handler>` hoặc Strategy được Spring inject dưới dạng `List<Handler>`; dùng sealed interface kết hợp switch pattern matching để compiler buộc xử lý đủ trường hợp. Cách nào cũng nhằm để khi thêm loại mới thì không phải sửa code cũ.
+**Mục tiêu là thêm loại mới mà không phải sửa code cũ; chọn đa hình, `Map<Type, Handler>` hoặc sealed interface tuỳ trường hợp.**
+
+- Đa hình: mỗi loại là một class cài đặt cùng interface, đúng nguyên tắc Open/Closed.
+- `Map<Type, Handler>` hoặc Strategy được Spring inject dưới dạng `List<Handler>`.
+- Sealed interface kết hợp switch pattern matching để compiler buộc xử lý đủ trường hợp.
 :::
 
 ## Từ vựng tiếng Anh
@@ -412,17 +484,14 @@ Tuỳ trường hợp: chuyển sang đa hình (mỗi loại là một class cà
 | --- | --- | --- | --- |
 | two's complement | /tuːz ˈkɑːmplɪmənt/ | bù hai | "Negative integers are stored in two's complement." |
 | short-circuit evaluation | /ʃɔːrt ˈsɜːrkɪt/ | đánh giá ngắn mạch | "&& uses short-circuit evaluation, which prevents a null pointer exception." |
-| operator precedence | /ˈpresɪdəns/ | thứ tự ưu tiên toán tử | "When precedence is unclear, I add parentheses for readability." |
 | fall-through | /ˈfɔːl θruː/ | lọt case trong switch | "A missing break causes fall-through in a classic switch." |
 | exhaustive | /ɪɡˈzɔːstɪv/ | đầy đủ mọi trường hợp | "Switch expressions over sealed types must be exhaustive." |
 | guard clause | /ɡɑːrd klɔːz/ | điều kiện thoát sớm | "I prefer guard clauses to deeply nested if statements." |
-| ternary operator | /ˈtɜːrnəri/ | toán tử ba ngôi | "I use the ternary operator only for simple two-way choices." |
 | remainder | /rɪˈmeɪndər/ | phần dư (`%`) | "In Java the remainder takes the sign of the dividend." |
 | bitwise operator | /ˈbɪtwaɪz/ | toán tử thao tác bit | "Feature flags are often stored as a bitmask and checked with bitwise AND." |
 | compound assignment | /ˈkɑːmpaʊnd/ | toán tử gán kép (`+=`, `*=`) | "Compound assignment includes an implicit narrowing cast." |
 | pattern matching | /ˈpætərn ˈmætʃɪŋ/ | so khớp theo kiểu/cấu trúc | "Pattern matching for switch lets me branch on the type and bind a variable at once." |
 | truth table | /truːθ ˈteɪbl/ | bảng chân trị | "From the truth table, XOR is 1 only when the two bits differ." |
-| sign bit | /saɪn bɪt/ | bit dấu | "The arithmetic shift copies the sign bit, so negative numbers stay negative." |
 
 Phần lớn hình minh hoạ trong slide lấy từ sách *Introduction to Java Programming and Data Structures* (Y. Daniel Liang, bản 11), một tài liệu tốt nếu muốn đọc thêm.
 

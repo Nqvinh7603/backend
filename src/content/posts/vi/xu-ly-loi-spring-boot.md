@@ -11,18 +11,28 @@ tags: [custom-exception, restcontrolleradvice, problem-detail, bean-validation, 
 
 > Cụm bài **Exception và xử lý lỗi**: [1. Exception trong Java](/posts/exception-trong-java) · **2. Custom exception và xử lý lỗi trong Spring Boot**
 
-[Phần 1](/posts/exception-trong-java) đã đi qua exception ở mức Java core: checked vs unchecked, `throw`/`throws`, `try-catch-finally`, call stack. Trong một ứng dụng thật, câu hỏi không còn là "bắt exception thế nào" mà là "lỗi nghiệp vụ được mô tả bằng exception nào, bắt **ở đâu**, và trả gì cho client".
+[Phần 1](/posts/exception-trong-java) đã đi qua exception ở mức Java core. Trong ứng dụng thật, câu hỏi là: lỗi nghiệp vụ được mô tả bằng exception nào, bắt **ở đâu**, và trả gì cho client. Đọc xong, bạn thiết kế được custom exception có mã lỗi, gom xử lý lỗi về `@RestControllerAdvice`, trả `ProblemDetail` và validate DTO bằng Bean Validation.
 
-Phần này đi qua: cách thiết kế custom exception mang mã lỗi, vì sao không nên try-catch ở mọi controller, cách gom xử lý lỗi về một chỗ với `@RestControllerAdvice`, trả lỗi theo chuẩn `ProblemDetail` (RFC 9457), thiết kế error response, và validate DTO bằng Bean Validation.
+:::summary
+- Lỗi nghiệp vụ là exception **unchecked** mang **mã lỗi** ổn định (enum gồm HTTP status + message mặc định).
+- Controller không try-catch; một `@RestControllerAdvice` map exception sang HTTP status, body và mức log.
+- Trả lỗi dạng `ProblemDetail` (RFC 9457): `type`, `title`, `status`, `detail` + `code`, `traceId`, `errors`.
+- Không bao giờ trả stack trace, SQL, message lỗi hệ thống cho client. Chi tiết vào log, client nhận traceId.
+- Lỗi từ filter/Spring Security không tới `@ControllerAdvice`: dùng `AuthenticationEntryPoint`, `AccessDeniedHandler`.
+- Hầu hết constraint Bean Validation coi null là hợp lệ; cần thêm `@NotNull`/`@NotBlank`.
+- Bẫy số 1: `@Transactional` **vẫn commit** khi ném checked exception; và check-then-insert có race, UNIQUE constraint mới là chốt chặn thật.
+
+**Hình dung:** controller như nhân viên quầy chỉ việc chuyển khiếu nại lên; `@RestControllerAdvice` là một phòng chăm sóc khách hàng duy nhất trả lời theo cùng một mẫu.
+:::
 
 ## 1. Custom exception
 
-Tạo exception riêng giúp phân biệt:
+**Ý chính:** tách lỗi nghiệp vụ (do mình ném có chủ đích) khỏi lỗi hệ thống, bằng một exception gốc unchecked mang mã lỗi từ enum.
 
 - **System exception**: do hệ thống, framework, thư viện ném (DB timeout, NPE, lỗi I/O).
 - **Business/custom exception**: do logic của mình ném có chủ đích (email đã được dùng, số dư không đủ, đơn hàng đã huỷ).
 
-Một thiết kế gọn: một exception gốc mang **mã lỗi** ổn định, các lỗi cụ thể dùng enum.
+Mã lỗi phải **ổn định**: client dựa vào nó để xử lý, còn message có thể đổi hoặc được dịch.
 
 ```java
 public enum ErrorCode {
@@ -60,29 +70,31 @@ public class BusinessException extends RuntimeException {
 ```
 
 :::pitfall[Field `message` tự khai báo trong custom exception làm `getMessage()` trả null]{level=mid}
-Mẫu hay gặp trong tài liệu: khai báo `private String message;` bên trong class exception rồi gán vào đó. Field này **che** (shadow) field `detailMessage` của `Throwable`, nên nếu không override `getMessage()` thì `getMessage()` trả `null` và log không có message. Hãy gọi `super(message)`.
+Mẫu hay gặp trong tài liệu: khai báo `private String message;` trong class exception rồi gán vào đó. Field này **che** (shadow) field `detailMessage` của `Throwable`. Nếu không override `getMessage()` thì nó trả `null` và log không có message. Hãy gọi `super(message)`.
 :::
 
 :::tradeoff[Custom exception nên là checked hay unchecked]{level=mid}
-Nên là **unchecked**. Lỗi nghiệp vụ thường được xử lý tập trung ở một chỗ (global handler), các tầng ở giữa không làm gì với nó. Checked exception sẽ buộc mọi tầng phải khai báo `throws`, gây nhiễu mà không thêm giá trị.
+Nên là **unchecked**. Lỗi nghiệp vụ thường được xử lý ở một chỗ (global handler), các tầng ở giữa không làm gì với nó. Checked exception buộc mọi tầng khai báo `throws`, gây nhiễu mà không thêm giá trị.
 :::
 
 Góc nhìn thiết kế code của câu hỏi này (vì sao checked exception phá Open-Closed, bọc exception của thư viện ngay tại boundary kèm `cause`) có ở [Clean code: xử lý lỗi, boundary và refactor](/posts/clean-code-loi-boundary-va-refactor).
 
-Hai chi tiết nhỏ khi tự viết exception:
-
-- Nên có thêm constructor nhận `Throwable cause` (`super(message, cause)`). Khi bọc một lỗi hạ tầng (`SQLException`, `IOException`) vào exception của mình, cause giữ lại stack trace gốc; thiếu nó, log chỉ còn dòng "ném ở đâu" mà mất "vì sao".
-- IDE hay cảnh báo custom exception thiếu `serialVersionUID`. Lý do: `Throwable` implements `Serializable`, nên mọi exception đều "serializable". Ứng dụng hiện đại gần như không bao giờ serialize exception bằng Java serialization (lỗi qua API được trả dạng JSON), nên khai báo `private static final long serialVersionUID = 1L;` cho hết cảnh báo, hoặc tắt cảnh báo đó, là đủ.
+::::deep[Hai chi tiết khi tự viết exception: cause và serialVersionUID]
+- Nên có thêm constructor nhận `Throwable cause` (`super(message, cause)`). Khi bọc lỗi hạ tầng (`SQLException`, `IOException`) vào exception của mình, cause giữ stack trace gốc. Thiếu nó, log chỉ còn "ném ở đâu" mà mất "vì sao".
+- IDE hay cảnh báo thiếu `serialVersionUID`, vì `Throwable` implements `Serializable`. Ứng dụng hiện đại gần như không serialize exception bằng Java serialization (lỗi qua API trả dạng JSON). Khai báo `private static final long serialVersionUID = 1L;` hoặc tắt cảnh báo là đủ.
+::::
 
 ### Gotcha: `@Transactional` và checked exception
 
 :::pitfall[`@Transactional` vẫn commit khi method ném checked exception]{level=mid}
-Mặc định Spring chỉ **rollback** khi gặp `RuntimeException` hoặc `Error`. Nếu method `@Transactional` ném checked exception, transaction vẫn **commit**. Hoặc dùng unchecked, hoặc khai báo `@Transactional(rollbackFor = Exception.class)`. Đây là câu hỏi phỏng vấn rất hay gặp.
+Mặc định Spring chỉ **rollback** khi gặp `RuntimeException` hoặc `Error`. Method `@Transactional` ném checked exception thì transaction vẫn **commit**. Dùng unchecked, hoặc khai báo `@Transactional(rollbackFor = Exception.class)`. Câu phỏng vấn rất hay gặp.
 :::
 
-Rollback cũng chỉ hoàn tác được những gì nằm trong database. Một method `@Transactional` kiểu "save rồi publish" (`repo.save(order); kafkaTemplate.send(...)`) vẫn có thể lệch dù exception được xử lý đúng: commit thành công mà publish lỗi thì service khác không bao giờ biết đơn hàng tồn tại, còn publish xong rồi rollback thì họ biết về một đơn hàng không có thật. Pitfall "ghi database rồi publish message là dual write" trong bài [Message broker và cách chọn broker](/posts/message-broker-va-cach-chon) giải thích vì sao và cách sửa bằng transactional outbox.
+Rollback chỉ hoàn tác được những gì nằm trong database. Method kiểu "save rồi publish" (`repo.save(order); kafkaTemplate.send(...)`) vẫn có thể lệch: commit xong mà publish lỗi thì service khác không biết đơn tồn tại; publish xong rồi rollback thì họ biết về một đơn không có thật. Cách sửa bằng transactional outbox ở pitfall "dual write" trong bài [Message broker và cách chọn broker](/posts/message-broker-va-cach-chon).
 
 ## 2. Exception trong Spring Boot
+
+**Ý chính:** controller và service chỉ việc ném exception; một class `@RestControllerAdvice` bắt tất cả và trả về cùng một format `ProblemDetail`, kèm mức log đúng.
 
 ### Vấn đề của try-catch ở mọi nơi
 
@@ -100,12 +112,12 @@ public ResponseEntity<?> create(@RequestBody CreateUserRequest req) {
 }
 ```
 
-Nhân đoạn này lên 50 endpoint: lặp code, mỗi người viết một format lỗi khác nhau, dễ quên log, dễ lộ thông tin. Giải pháp: để controller ném thoải mái, gom xử lý về **một chỗ**.
+Nhân đoạn này lên 50 endpoint: lặp code, mỗi người một format lỗi, dễ quên log, dễ lộ thông tin.
 
 ### `@ControllerAdvice` và `@ExceptionHandler`
 
 - `@ExceptionHandler(X.class)`: method xử lý exception kiểu `X` (và lớp con).
-- `@ControllerAdvice`: đánh dấu một class chứa các handler dùng chung cho **mọi** controller. `@RestControllerAdvice` = `@ControllerAdvice` + `@ResponseBody`.
+- `@ControllerAdvice`: class chứa handler dùng chung cho **mọi** controller. `@RestControllerAdvice` = `@ControllerAdvice` + `@ResponseBody`.
 
 ```mermaid
 flowchart LR
@@ -119,11 +131,15 @@ flowchart LR
   Adv -- ProblemDetail JSON --> C
 ```
 
-Spring chọn handler **khớp gần nhất** theo cây kế thừa (không phụ thuộc thứ tự khai báo method). Handler đặt ngay trong controller được ưu tiên hơn handler trong advice. Nếu có nhiều advice, thứ tự được quyết định bởi `@Order`.
+Thứ tự chọn handler:
+
+1. Handler đặt ngay trong controller thắng handler trong advice.
+2. Nhiều advice: `@Order` quyết định.
+3. Trong một class: handler có kiểu **khớp gần nhất** theo cây kế thừa (không phụ thuộc thứ tự khai báo).
 
 ### ProblemDetail (RFC 9457)
 
-Từ Spring 6 / Spring Boot 3, Spring hỗ trợ sẵn `ProblemDetail`: format lỗi chuẩn theo RFC 9457 (bản thay thế RFC 7807), content type `application/problem+json`:
+Từ Spring 6 / Boot 3, Spring hỗ trợ sẵn `ProblemDetail`: format lỗi chuẩn RFC 9457 (thay RFC 7807), content type `application/problem+json`.
 
 ```json
 {
@@ -137,9 +153,9 @@ Từ Spring 6 / Spring Boot 3, Spring hỗ trợ sẵn `ProblemDetail`: format l
 }
 ```
 
-Các field chuẩn là `type`, `title`, `status`, `detail`, `instance`; được phép thêm field mở rộng như `code`, `traceId`, `errors`.
+Field chuẩn: `type`, `title`, `status`, `detail`, `instance`. Được thêm field mở rộng như `code`, `traceId`, `errors`.
 
-Bật `spring.mvc.problemdetails.enabled=true` để các exception có sẵn của Spring MVC (sai method, thiếu param, body sai JSON...) tự trả về `ProblemDetail`. Hoặc tự kế thừa `ResponseEntityExceptionHandler`.
+Bật `spring.mvc.problemdetails.enabled=true` để exception có sẵn của Spring MVC (sai method, thiếu param, body sai JSON...) tự trả `ProblemDetail`. Hoặc tự kế thừa `ResponseEntityExceptionHandler`, như handler dưới đây với ba tầng: lỗi nghiệp vụ, lỗi validate, lưới an toàn.
 
 ```java
 @RestControllerAdvice
@@ -183,25 +199,49 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 }
 ```
 
-Lưới này bắt `Exception`, không bắt `Error`: một `OutOfMemoryError` vẫn văng qua nó. Còn khi pod bị `OOMKilled` thì kernel giết process bằng SIGKILL nên không handler hay dòng log nào kịp chạy; hai trường hợp khác nhau ra sao và cách đặt memory limit cho JVM xem ở [Bộ nhớ ảo, page cache và JVM trong container](/posts/bo-nho-ao-page-cache-va-jvm).
+Lưới này bắt `Exception`, không bắt `Error`: `OutOfMemoryError` vẫn văng qua. Còn pod bị `OOMKilled` thì kernel giết process bằng SIGKILL, không handler hay dòng log nào kịp chạy. Hai trường hợp khác nhau ra sao và cách đặt memory limit cho JVM xem ở [Bộ nhớ ảo, page cache và JVM trong container](/posts/bo-nho-ao-page-cache-va-jvm).
 
 ### Thiết kế error response
 
-- **Không trả chi tiết nội bộ cho client**: không stack trace, không câu SQL, không tên class, không message của exception hệ thống. Đó là thông tin cho attacker (lộ phiên bản thư viện, cấu trúc bảng). Chi tiết đi vào log; client chỉ nhận message an toàn kèm **traceId** để đối chiếu log.
-- **Mã lỗi ổn định** (`code`) để frontend/mobile xử lý theo logic, đừng bắt họ so sánh chuỗi message (message có thể đổi, có thể dịch).
-- **HTTP status đúng ngữ nghĩa**: 400 dữ liệu sai, 401 chưa xác thực, 403 không có quyền, 404 không có tài nguyên, 409 xung đột trạng thái, 422 đúng cú pháp nhưng sai nghiệp vụ (tuỳ team), 429 quá rate limit, 500 lỗi server, 503 phụ thuộc bên ngoài đang chết.
-- **Một format duy nhất** cho toàn hệ thống, kể cả lỗi từ filter/Spring Security (những lỗi xảy ra trước `DispatcherServlet` không đi qua `@ControllerAdvice`; phải xử lý bằng `AuthenticationEntryPoint`, `AccessDeniedHandler` hoặc trang lỗi `/error`).
-- **Log đúng mức**: lỗi 4xx thường là lỗi của client, log WARN/INFO là đủ; 5xx log ERROR có stack trace và nên có alert.
-- Spring Boot mặc định `server.error.include-stacktrace=never` và `include-message=never`. Đừng bật chúng ở production.
+- **Không trả chi tiết nội bộ**: không stack trace, SQL, tên class, message của exception hệ thống. Đó là thông tin cho attacker (phiên bản thư viện, cấu trúc bảng). Chi tiết vào log; client nhận message an toàn kèm **traceId** để đối chiếu.
+- **Mã lỗi ổn định** (`code`) để frontend/mobile rẽ nhánh theo logic, không phải so chuỗi message.
+- **Một format duy nhất**, kể cả lỗi từ filter/Spring Security. Lỗi xảy ra trước `DispatcherServlet` không đi qua `@ControllerAdvice`; xử lý bằng `AuthenticationEntryPoint`, `AccessDeniedHandler` hoặc trang lỗi `/error`.
+- **Log đúng mức**: 4xx thường là lỗi client, WARN/INFO là đủ; 5xx log ERROR có stack trace và nên có alert.
+- Spring Boot mặc định `server.error.include-stacktrace=never` và `include-message=never`. Đừng bật ở production.
+
+**HTTP status đúng ngữ nghĩa:**
+
+| Status | Khi nào |
+| --- | --- |
+| 400 | dữ liệu sai |
+| 401 / 403 | chưa xác thực / không có quyền |
+| 404 | không có tài nguyên |
+| 409 | xung đột trạng thái |
+| 422 | đúng cú pháp nhưng sai nghiệp vụ (tuỳ team) |
+| 429 | quá rate limit |
+| 500 / 503 | lỗi server / phụ thuộc bên ngoài đang chết |
 
 Lộ chi tiết lỗi là một mục của A05 Security Misconfiguration trong OWASP Top 10; các mục còn lại ứng với Spring Security thế nào có ở [Tấn công web và OWASP Top 10](/posts/tan-cong-web-va-owasp-top-10).
 
-`traceId` trong response lỗi chỉ có ích khi nó trùng với id trong log và trong hệ thống tracing. Với OpenTelemetry Java agent, `trace_id` đã có sẵn trong MDC nên handler chỉ cần đọc ra (hoặc lấy từ `Span.current()`) thay vì tự sinh một UUID riêng. Cách trace id đi qua các service bằng header `traceparent`, và cách in nó vào log, ở bài [Distributed tracing với OpenTelemetry](/posts/distributed-tracing-opentelemetry).
+::::deep[traceId trong response phải trùng với log và tracing]
+`traceId` chỉ có ích khi nó trùng với id trong log và trong hệ thống tracing. Với OpenTelemetry Java agent, `trace_id` đã có sẵn trong MDC (bộ key-value gắn với thread đang log), nên handler chỉ cần đọc ra hoặc lấy từ `Span.current()`, thay vì tự sinh UUID riêng.
+
+Cách trace id đi qua các service bằng header `traceparent`, và cách in nó vào log, ở bài [Distributed tracing với OpenTelemetry](/posts/distributed-tracing-opentelemetry).
+::::
 
 ## 3. Validate DTO
 
+**Ý chính:** validate ở nhiều lớp: hình thức ở DTO bằng Bean Validation, nghiệp vụ ở service, và constraint database là chốt chặn cuối. Lỗi validate nên để bay ra global handler, không xử lý trong từng controller.
+
+Ba lớp validation:
+
+- **Biên (DTO)**: kiểm tra hình thức bằng annotation.
+- **Service**: kiểm tra nghiệp vụ (username đã tồn tại chưa).
+- **Database**: NOT NULL, UNIQUE, FK, CHECK là chốt chặn cuối.
+
 ### Các tầng trong một project Spring Boot
 
+::::deep[Bảng trách nhiệm từng tầng: Controller, DTO, Service, Repository, Entity]
 | Tầng | Trách nhiệm |
 | --- | --- |
 | Controller | Nhận request, map endpoint, chuyển đổi DTO, gọi service |
@@ -209,8 +249,7 @@ Lộ chi tiết lỗi là một mục của A05 Security Misconfiguration trong 
 | Service | Logic nghiệp vụ, transaction, gọi repository |
 | Repository | Truy vấn, thao tác dữ liệu |
 | Entity | Ánh xạ bảng trong database |
-
-Validation nên có ở **nhiều lớp**: kiểm tra hình thức ở biên (DTO), kiểm tra nghiệp vụ ở service, và constraint ở database (NOT NULL, UNIQUE, FK, CHECK) là chốt chặn cuối.
+::::
 
 ### Bean Validation với `spring-boot-starter-validation`
 
@@ -221,8 +260,11 @@ Validation nên có ở **nhiều lớp**: kiểm tra hình thức ở biên (DT
 </dependency>
 ```
 
-Starter này kéo Hibernate Validator (implementation của Jakarta Bean Validation). Từ Spring Boot 2.3, nó **không còn** nằm sẵn trong `spring-boot-starter-web`, phải thêm riêng.
+Starter này kéo Hibernate Validator (implementation của Jakarta Bean Validation, chuẩn annotation để khai báo luật hợp lệ). Từ Spring Boot 2.3 nó **không còn** nằm sẵn trong `spring-boot-starter-web`, phải thêm riêng.
 
+Hay dùng nhất: `@NotNull`, `@NotBlank`, `@Size`, `@Min`/`@Max`, `@Email`, `@Pattern`, `@Past`, và `@Valid` để validate tiếp object lồng bên trong.
+
+::::deep[Bảng đầy đủ annotation Bean Validation]
 | Annotation | Kiểm tra |
 | --- | --- |
 | `@NotNull` | khác null |
@@ -238,12 +280,13 @@ Starter này kéo Hibernate Validator (implementation của Jakarta Bean Validat
 | `@Past`, `@PastOrPresent`, `@Future`, `@FutureOrPresent` | ngày giờ so với hiện tại |
 | `@AssertTrue`, `@AssertFalse` | boolean |
 | `@Valid` | validate tiếp **object lồng bên trong** (cascade) |
+::::
 
 :::pitfall[Hầu hết constraint Bean Validation coi null là hợp lệ]{level=junior}
-Chi tiết hay bị bỏ qua: hầu hết constraint (`@Size`, `@Email`, `@Min`, `@Pattern`...) coi **null là hợp lệ**. `@Size(min = 10) String password` vẫn cho qua `null`. Muốn bắt buộc thì kết hợp với `@NotNull`/`@NotBlank`.
+Hầu hết constraint (`@Size`, `@Email`, `@Min`, `@Pattern`...) coi **null là hợp lệ**. `@Size(min = 10) String password` vẫn cho qua `null`. Muốn bắt buộc thì kết hợp `@NotNull`/`@NotBlank`.
 :::
 
-`@Pattern` chạy `java.util.regex` trên input của người dùng, và regex Java không có timeout: một pattern viết nhập nhằng là lỗ ReDoS. Đặt `@Size` bên cạnh cũng không chặn được, vì Bean Validation không đảm bảo thứ tự chạy constraint; cách viết pattern an toàn và giới hạn input từ sớm có ở [ReDoS trong Java](/posts/redos-trong-java-su-co-va-phong-thu).
+`@Pattern` chạy `java.util.regex` trên input người dùng, và regex Java không có timeout: pattern viết nhập nhằng là lỗ ReDoS (regex chạy rất lâu với input được chế sẵn). Đặt `@Size` bên cạnh cũng không chặn được, vì Bean Validation không đảm bảo thứ tự chạy constraint. Cách viết pattern an toàn có ở [ReDoS trong Java](/posts/redos-trong-java-su-co-va-phong-thu).
 
 ```java
 public record CreateUserRequest(
@@ -258,7 +301,7 @@ public record CreateUserRequest(
 
 ### Hai cách xử lý khi validate thất bại
 
-**Cách 1: tham số `BindingResult` trong controller.** Đặt ngay sau tham số được validate. Khi có `BindingResult`, Spring **không ném exception** mà để controller tự xử lý.
+**Cách 1: tham số `BindingResult` ngay sau tham số được validate.** Khi có nó, Spring **không ném exception** mà để controller tự xử lý.
 
 ```java
 @PostMapping("/users")
@@ -274,14 +317,18 @@ public ResponseEntity<?> create(@Valid @RequestBody CreateUserRequest req, Bindi
 }
 ```
 
-:::tradeoff[`BindingResult` trong controller vs global exception handler cho lỗi validate]{level=mid}
-**Cách 1: tham số `BindingResult` ngay sau tham số `@Valid`.** Spring không ném exception, controller tự xử lý lỗi. Ưu điểm: tuỳ biến từng endpoint. Nhược điểm: lặp lại ở mọi endpoint, giống y vấn đề try-catch.
+**Cách 2: để exception bay ra global handler** (override `handleMethodArgumentNotValid` như ở mục 2).
 
-**Cách 2: để exception bay ra và bắt ở global handler** (`@RestControllerAdvice`, override `handleMethodArgumentNotValid`). Đây là cách nên dùng mặc định.
+:::tradeoff[`BindingResult` trong controller vs global exception handler cho lỗi validate]{level=mid}
+**`BindingResult`:** tuỳ biến được từng endpoint, nhưng lặp lại ở mọi endpoint, giống y vấn đề try-catch.
+
+**Global handler:** controller gọn, format lỗi thống nhất. Đây là cách nên dùng mặc định.
 :::
 
 :::pitfall[Khai báo `@ExceptionHandler(MethodArgumentNotValidException)` khi đã kế thừa `ResponseEntityExceptionHandler` gây lỗi Ambiguous]{level=mid}
-Tài liệu gốc nói bắt `BindException`. Chính xác hơn, với `@Valid @RequestBody` Spring ném **`MethodArgumentNotValidException`**. Từ Spring 5.3 nó là lớp con của `BindException` nên handler cho `BindException` vẫn bắt được, nhưng nếu bạn kế thừa `ResponseEntityExceptionHandler` thì lớp cha đã có handler riêng cho `MethodArgumentNotValidException`; tự khai báo thêm `@ExceptionHandler` cho chính exception đó sẽ gây lỗi "Ambiguous @ExceptionHandler" lúc khởi động. Hãy override `handleMethodArgumentNotValid`.
+Tài liệu gốc nói bắt `BindException`. Chính xác hơn, `@Valid @RequestBody` làm Spring ném **`MethodArgumentNotValidException`**; từ Spring 5.3 nó là lớp con của `BindException` nên handler cho `BindException` vẫn bắt được.
+
+Nhưng nếu kế thừa `ResponseEntityExceptionHandler`, lớp cha đã có handler cho `MethodArgumentNotValidException`. Khai báo thêm `@ExceptionHandler` cho chính exception đó gây lỗi "Ambiguous @ExceptionHandler" lúc khởi động. Hãy override `handleMethodArgumentNotValid`.
 :::
 
 ### Validate `@PathVariable` và `@RequestParam`
@@ -294,7 +341,7 @@ public UserResponse get(@PathVariable @Positive long id,
                         @RequestParam(defaultValue = "20") @Max(100) int size) { ... }
 ```
 
-Cách nó hoạt động khác nhau theo phiên bản, và đây là chỗ tài liệu "làm tương tự DTO" chưa đủ:
+Cách hoạt động khác theo phiên bản, nên "làm tương tự DTO" như tài liệu nói là chưa đủ:
 
 | Phiên bản | Điều kiện | Exception khi sai | Mặc định trả |
 | --- | --- | --- | --- |
@@ -305,7 +352,7 @@ Nếu đang dùng kiểu cũ, nhớ thêm handler map `ConstraintViolationExcept
 
 ### Validate thủ công
 
-Chỉ tự viết validate khi thư viện không làm được, ví dụ cần gọi hệ thống khác, hoặc cần tra database (username đã tồn tại):
+Chỉ tự viết validate khi thư viện không làm được: cần gọi hệ thống khác, hoặc tra database (username đã tồn tại).
 
 ```java
 @Transactional
@@ -328,18 +375,24 @@ Hai điểm senior cần thấy:
 **Check-then-act có race condition**: hai request cùng lúc đều thấy `existsByUsername = false` rồi cùng insert. Phải có **UNIQUE constraint** trong DB và map lỗi vi phạm (`DataIntegrityViolationException`) về 409. Bước `exists` chỉ để trả lỗi đẹp sớm.
 :::
 
-- Đặt `@Valid` lên tham số của **method trong service** không tự chạy. Service phải có `@Validated` ở class để Spring tạo proxy làm method validation; khi sai sẽ ném `ConstraintViolationException`. Và vì là proxy, gọi nội bộ (`this.create(...)`) sẽ bỏ qua validation.
+- `@Valid` trên tham số của **method trong service** không tự chạy. Service phải có `@Validated` ở class để Spring tạo proxy làm method validation; sai thì ném `ConstraintViolationException`. Vì là proxy, gọi nội bộ (`this.create(...)`) bỏ qua validation.
 
-Có thể tự viết constraint riêng (annotation gắn `@Constraint` + một class implement `ConstraintValidator`) cho các luật dùng lại nhiều lần, ví dụ `@StrongPassword`, `@PhoneVN`, hoặc constraint mức class kiểu "`endDate` phải sau `startDate`".
+Có thể tự viết constraint riêng (annotation gắn `@Constraint` + class implement `ConstraintValidator`) cho luật dùng lại nhiều lần, ví dụ `@StrongPassword`, `@PhoneVN`, hoặc constraint mức class kiểu "`endDate` phải sau `startDate`".
 
 ## Bài tập
 
 ### Bài 1: Tài khoản ngân hàng với checked và unchecked custom exception
 
-Đề (diễn đạt lại, Lab 08 của tài liệu Hỏi Dân IT): viết chương trình mở tài khoản ngân hàng rồi rút tiền. Cần hai exception tự định nghĩa: một **checked** dùng khi số tiền rút lớn hơn số dư, một **unchecked** dùng khi mật khẩu ngắn hơn 6 ký tự. Class `BankAccount` có username, password, balance; constructor kiểm tra mật khẩu, method `withdraw(amount)` kiểm tra số dư, trừ tiền và in số dư còn lại. `main` đọc username, password, số dư ban đầu và số tiền cần rút, bắt cả hai exception, và luôn in "Giao dịch kết thúc." ở cuối, dù thành công hay thất bại.
+Đề (diễn đạt lại, Lab 08 của tài liệu Hỏi Dân IT): viết chương trình mở tài khoản ngân hàng rồi rút tiền. Cần hai exception tự định nghĩa:
+
+- một **checked** khi số tiền rút lớn hơn số dư;
+- một **unchecked** khi mật khẩu ngắn hơn 6 ký tự.
+
+Class `BankAccount` có username, password, balance; constructor kiểm tra mật khẩu, `withdraw(amount)` kiểm tra số dư, trừ tiền và in số dư còn lại. `main` đọc username, password, số dư ban đầu và số tiền rút, bắt cả hai exception, và luôn in "Giao dịch kết thúc." ở cuối.
 
 Đề đặt tên exception checked là `NegativeBalanceException`; mình đổi thành `InsufficientBalanceException` vì số dư không hề âm, thứ bị thiếu là tiền. Tên exception nên nói đúng chuyện gì đã xảy ra.
 
+::::deep[Lời giải Bài 1: code, output và cách senior cải thiện]
 ```java
 import java.util.Scanner;
 
@@ -454,32 +507,32 @@ InsufficientBalanceException: Không đủ số dư để rút tiền: số dư 
 Giao dịch kết thúc.
 ```
 
-Mình thử thêm hai trường hợp đề không nhắc: nhập số dư là `abc` thì in `Số tiền không hợp lệ: For input string: "abc"`, rút `-5` thì in `Dữ liệu không hợp lệ: Số tiền rút phải lớn hơn 0: -5.0`; cả hai đều kết thúc bằng "Giao dịch kết thúc.".
+Hai trường hợp đề không nhắc: nhập số dư `abc` thì in `Số tiền không hợp lệ: For input string: "abc"`; rút `-5` thì in `Dữ liệu không hợp lệ: Số tiền rút phải lớn hơn 0: -5.0`. Cả hai đều kết thúc bằng "Giao dịch kết thúc.".
 
-Giải thích:
+**Giải thích:**
 
-- `InsufficientBalanceException extends Exception` là checked, nên `withdraw` bắt buộc khai báo `throws`, và `main` không compile nếu quên bắt. Exception mang theo `balance` và `requested` để caller tính được số tiền thiếu (`shortfall()`) mà không phải đi parse message.
-- `WeakPasswordException extends IllegalArgumentException`: vẫn là unchecked (vì `IllegalArgumentException` là con của `RuntimeException`), và đúng ngữ nghĩa "dữ liệu đầu vào sai"; code nào đang `catch (IllegalArgumentException e)` cũng bắt được nó.
-- Thứ tự `catch`: `WeakPasswordException` và `NumberFormatException` đều là con của `IllegalArgumentException` nên phải đứng **trước** `catch (IllegalArgumentException e)`, nếu không compiler báo "exception has already been caught".
-- Constructor ném exception thì object không được tạo ra, nên không bao giờ tồn tại một `BankAccount` mang mật khẩu yếu hay số dư âm. Đó là cách một class tự giữ **invariant** của nó.
-- `finally` in "Giao dịch kết thúc." trong mọi trường hợp, kể cả khi người dùng nhập sai số.
+- `InsufficientBalanceException extends Exception` là checked: `withdraw` bắt buộc khai báo `throws`, `main` không compile nếu quên bắt. Exception mang `balance` và `requested` để caller tính số tiền thiếu (`shortfall()`) mà không phải parse message.
+- `WeakPasswordException extends IllegalArgumentException`: vẫn unchecked (`IllegalArgumentException` là con của `RuntimeException`) và đúng ngữ nghĩa "dữ liệu đầu vào sai"; code đang `catch (IllegalArgumentException e)` cũng bắt được.
+- Thứ tự `catch`: `WeakPasswordException` và `NumberFormatException` đều là con của `IllegalArgumentException` nên phải đứng **trước** nó, nếu không compiler báo "exception has already been caught".
+- Constructor ném exception thì object không được tạo, nên không bao giờ có `BankAccount` mang mật khẩu yếu hay số dư âm. Đó là cách class tự giữ **invariant** (điều luôn đúng với object).
+- `finally` in "Giao dịch kết thúc." trong mọi trường hợp, kể cả khi nhập sai số.
 
-Senior sẽ cải thiện gì:
+**Senior sẽ cải thiện gì:**
 
-- **Không dùng `double` cho tiền**: `0.1 + 0.2` ra `0.30000000000000004`. Dùng `BigDecimal` (so sánh bằng `compareTo`, không dùng `equals`) hoặc `long` tính theo đơn vị nhỏ nhất (đồng, cent).
-- **Không giữ mật khẩu dạng chữ**: chỉ lưu hash (BCrypt, Argon2). Luật độ dài mật khẩu thuộc về tầng validate đầu vào (`@Size(min = ...)` trên DTO, xem mục 3 bên trên), không nằm trong object tài khoản.
-- **Checked hay unchecked**: trong một ứng dụng Spring, "không đủ số dư" thường là một `BusinessException` unchecked mang mã lỗi (`INSUFFICIENT_BALANCE`, trả 409 hoặc 422) và được xử lý ở global handler. Checked exception hợp với bài tập này vì nó buộc người học thấy luật "catch or declare".
-- **Đồng thời**: hai lệnh rút cùng lúc có thể cùng qua bước kiểm tra số dư (check-then-act) rồi cùng trừ. Trong một JVM phải khoá; khi app chạy nhiều instance thì để database bảo đảm: `UPDATE account SET balance = balance - ? WHERE id = ? AND balance >= ?` rồi kiểm tra số dòng bị ảnh hưởng (xem [race condition](/posts/race-condition-volatile-deadlock)).
-- Thêm constructor nhận `cause` cho exception, và viết unit test cho cả ba nhánh (thành công, mật khẩu yếu, thiếu tiền) thay vì thử tay bằng bàn phím.
+- **Không dùng `double` cho tiền**: `0.1 + 0.2` ra `0.30000000000000004`. Dùng `BigDecimal` (so sánh bằng `compareTo`, không dùng `equals`) hoặc `long` theo đơn vị nhỏ nhất (đồng, cent).
+- **Không giữ mật khẩu dạng chữ**: chỉ lưu hash (BCrypt, Argon2). Luật độ dài mật khẩu thuộc tầng validate đầu vào (`@Size(min = ...)` trên DTO, xem mục 3), không nằm trong object tài khoản.
+- **Checked hay unchecked**: trong ứng dụng Spring, "không đủ số dư" thường là `BusinessException` unchecked mang mã lỗi (`INSUFFICIENT_BALANCE`, trả 409 hoặc 422), xử lý ở global handler. Checked hợp với bài tập này vì nó buộc người học thấy luật "catch or declare".
+- **Đồng thời**: hai lệnh rút cùng lúc có thể cùng qua bước kiểm tra số dư (check-then-act) rồi cùng trừ. Trong một JVM phải khoá; nhiều instance thì để database bảo đảm: `UPDATE account SET balance = balance - ? WHERE id = ? AND balance >= ?` rồi kiểm tra số dòng bị ảnh hưởng (xem [race condition](/posts/race-condition-volatile-deadlock)).
+- Thêm constructor nhận `cause` cho exception, và viết unit test cho cả ba nhánh (thành công, mật khẩu yếu, thiếu tiền) thay vì thử tay.
+::::
 
 ### Bài 2: Validate trong pet project
 
 Đề (diễn đạt lại): trong pet project, dùng annotation của `spring-boot-starter-validation` để validate input; minh hoạ cả hai cách xử lý lỗi: `BindingResult` cho khoảng 10 API, `@ExceptionHandler` cho phần còn lại.
 
-Lời giải gợi ý:
-
-1. Tạo request DTO dạng `record` cho từng endpoint, gắn constraint như ví dụ `CreateUserRequest` ở trên; dùng `@Valid` cho object lồng và phần tử list.
-2. Với 10 API dùng `BindingResult`: viết một helper dùng chung để chuyển `BindingResult` thành cùng format lỗi với global handler, tránh mỗi API trả một kiểu.
+::::deep[Lời giải Bài 2: helper dùng chung và test]
+1. Tạo request DTO dạng `record` cho từng endpoint, gắn constraint như `CreateUserRequest` ở trên; dùng `@Valid` cho object lồng và phần tử list.
+2. Với 10 API dùng `BindingResult`: viết một helper chung chuyển `BindingResult` thành cùng format lỗi với global handler, tránh mỗi API trả một kiểu.
 
 ```java
 public final class ValidationErrors {
@@ -500,50 +553,81 @@ public final class ValidationErrors {
 3. Các API còn lại: chỉ cần `@Valid @RequestBody`, để `GlobalExceptionHandler.handleMethodArgumentNotValid` xử lý. Thêm constraint cho `@PathVariable`/`@RequestParam` và handler tương ứng (`HandlerMethodValidationException` hoặc `ConstraintViolationException` tuỳ phiên bản).
 4. Viết test `@WebMvcTest` cho mỗi kiểu: gửi body thiếu field, kiểm tra status 400 và `errors[*].field`.
 
-Sau khi làm xong, bạn sẽ tự thấy vì sao cách 2 thắng: code controller gọn, format lỗi thống nhất.
+Làm xong bạn sẽ tự thấy vì sao cách 2 thắng: controller gọn, format lỗi thống nhất.
+::::
+
+## Ghi nhớ
+
+- Giải thích được vì sao lỗi nghiệp vụ nên là unchecked và mang mã lỗi ổn định.
+- Biết `@Transactional` rollback với loại exception nào, và cách đổi mặc định.
+- Vẽ được đường đi của exception từ service tới `@RestControllerAdvice`, và biết lỗi nào không đi qua đường đó.
+- Liệt kê được field của `ProblemDetail` và những thứ không bao giờ trả cho client.
+- Giải thích được vì sao `existsByUsername` rồi insert là chưa đủ, và chốt chặn thật là gì.
 
 ## Câu hỏi phỏng vấn
 
 ### Junior
 
 :::interview[Vì sao nên dùng `@RestControllerAdvice` thay vì try-catch trong từng controller?]{level=junior}
-Try-catch ở mọi endpoint lặp code, mỗi người trả một format lỗi khác nhau, dễ quên log và dễ lộ message nội bộ. Với `@RestControllerAdvice`, controller và service chỉ việc ném exception; một class duy nhất quyết định exception nào map sang HTTP status nào, body ra sao, log ở mức nào. Controller gọn, format lỗi thống nhất trên toàn API.
+**Để xử lý lỗi ở một chỗ, trả một format thống nhất cho toàn API.**
+
+Try-catch ở mọi endpoint lặp code, mỗi người trả một format, dễ quên log và lộ message nội bộ. Với `@RestControllerAdvice`, controller và service chỉ việc ném; một class quyết định exception nào map sang status nào, body ra sao, log mức nào.
 :::
 
 ### Mid
 
 :::interview[Một method `@Transactional` ném checked exception thì transaction có rollback không?]{level=mid}
-Không. Mặc định chỉ rollback với `RuntimeException` và `Error`. Dùng `rollbackFor = Exception.class` hoặc chuyển sang unchecked.
+**Không. Mặc định chỉ rollback với `RuntimeException` và `Error`.**
+
+Dùng `rollbackFor = Exception.class` hoặc chuyển sang unchecked.
 :::
 
 :::interview[`@ControllerAdvice` hoạt động thế nào, Spring chọn handler nào khi có nhiều handler khớp?]{level=mid}
-Exception bay ra khỏi controller tới `DispatcherServlet`, được `ExceptionHandlerExceptionResolver` xử lý: tìm `@ExceptionHandler` trong chính controller trước, rồi tới các advice (theo `@Order`). Trong một class, handler có kiểu exception gần nhất theo cây kế thừa được chọn.
+**`ExceptionHandlerExceptionResolver` tìm handler trong controller trước, rồi tới các advice theo `@Order`; trong một class, kiểu exception gần nhất thắng.**
+
+Exception bay ra khỏi controller tới `DispatcherServlet`, resolver này nhận xử lý. "Gần nhất" là theo cây kế thừa, không theo thứ tự khai báo.
 :::
 
 :::interview[Vì sao không nên trả stack trace hay message của exception hệ thống cho client?]{level=mid}
-Lộ thông tin nội bộ (thư viện, phiên bản, cấu trúc DB, đường dẫn) cho attacker, và message kỹ thuật vô nghĩa với người dùng. Trả message an toàn + mã lỗi + traceId; chi tiết ghi vào log.
+**Vì nó lộ thông tin nội bộ cho attacker và vô nghĩa với người dùng.**
+
+Thông tin bị lộ: thư viện, phiên bản, cấu trúc DB, đường dẫn. Trả message an toàn + mã lỗi + traceId; chi tiết ghi vào log.
 :::
 
 :::interview[`@Valid` và `@Validated` khác nhau thế nào?]{level=mid}
-`@Valid` là annotation chuẩn Jakarta, kích hoạt validate và cascade vào object lồng. `@Validated` của Spring hỗ trợ validation group và khi đặt ở class sẽ bật method validation qua AOP proxy (cần cho service, hoặc cho tham số đơn của controller trước Spring 6.1).
+**`@Valid` là chuẩn Jakarta, kích hoạt validate và cascade vào object lồng; `@Validated` của Spring thêm validation group và method validation.**
+
+`@Validated` đặt ở class bật method validation qua AOP proxy: cần cho service, và cho tham số đơn của controller trước Spring 6.1.
 :::
 
 :::interview[Exception ném ra trong servlet filter hoặc Spring Security có tới `@ControllerAdvice` không?]{level=mid}
-Không. Filter chạy **trước** `DispatcherServlet`, mà `@ControllerAdvice` chỉ xử lý exception bay ra từ handler mà `DispatcherServlet` gọi. Lỗi xác thực và phân quyền xử lý bằng `AuthenticationEntryPoint` và `AccessDeniedHandler`; lỗi khác trong filter thì tự viết response trong filter hoặc để nó rơi về trang lỗi `/error` (`BasicErrorController`). Dù đi đường nào cũng nên trả cùng một format `ProblemDetail` với phần còn lại của API.
+**Không. Filter chạy trước `DispatcherServlet`, còn `@ControllerAdvice` chỉ xử lý exception từ handler mà `DispatcherServlet` gọi.**
+
+- Lỗi xác thực và phân quyền: `AuthenticationEntryPoint` và `AccessDeniedHandler`.
+- Lỗi khác trong filter: tự viết response trong filter, hoặc để rơi về trang lỗi `/error` (`BasicErrorController`).
+- Đường nào cũng nên trả cùng format `ProblemDetail` với phần còn lại của API.
 :::
 
 ### Senior
 
 :::interview[Khi nào bạn chọn checked exception trong code hiện đại?]{level=senior}
-Khi caller thực sự có thể và nên phục hồi, và việc quên xử lý là nguy hiểm, ví dụ trong thư viện cấp thấp (I/O). Trong ứng dụng Spring, lỗi nghiệp vụ thường để unchecked và xử lý tập trung, vì checked làm nhiễu mọi tầng, không đi được qua lambda/stream và không gây rollback mặc định.
+**Khi caller thực sự có thể và nên phục hồi, và quên xử lý là nguy hiểm, ví dụ thư viện cấp thấp (I/O).**
+
+Trong ứng dụng Spring, lỗi nghiệp vụ thường để unchecked và xử lý tập trung, vì checked làm nhiễu mọi tầng, không đi qua được lambda/stream và không gây rollback mặc định.
 :::
 
 :::interview[Bạn thiết kế error response cho một hệ thống nhiều service như thế nào?]{level=senior}
-Một format chung (ProblemDetail RFC 9457) với `type`, `title`, `status`, `detail` + `code` ổn định cho client, `traceId` để tra log phân tán, `errors` cho lỗi theo field. HTTP status đúng ngữ nghĩa. Lỗi từ filter/security cũng dùng format đó. Khi gọi service khác, map lỗi của downstream thành lỗi của mình chứ không chuyển tiếp nguyên văn.
+**Một format chung (ProblemDetail, RFC 9457) cho mọi service và mọi đường lỗi, kèm mã lỗi ổn định và traceId.**
+
+- Field: `type`, `title`, `status`, `detail` + `code` cho client, `traceId` để tra log phân tán, `errors` cho lỗi theo field.
+- HTTP status đúng ngữ nghĩa. Lỗi từ filter/security cũng dùng format đó.
+- Gọi service khác thì map lỗi của downstream thành lỗi của mình, không chuyển tiếp nguyên văn.
 :::
 
 :::interview[Kiểm tra "username đã tồn tại" bằng `existsByUsername` rồi mới insert có vấn đề gì?]{level=senior}
-Race condition check-then-act: hai request đồng thời đều qua bước kiểm tra. Phải có UNIQUE constraint ở DB và bắt `DataIntegrityViolationException` để trả 409. Bước kiểm tra trước chỉ để báo lỗi sớm, rõ ràng.
+**Race condition check-then-act: hai request đồng thời đều qua bước kiểm tra.**
+
+Phải có UNIQUE constraint ở DB và bắt `DataIntegrityViolationException` để trả 409. Bước kiểm tra trước chỉ để báo lỗi sớm, rõ ràng.
 :::
 
 ## Từ vựng tiếng Anh

@@ -11,24 +11,34 @@ tags: [regex, backtracking, catastrophic-backtracking, possessive-quantifier, re
 
 > Cụm bài **Regex**: [1. Cú pháp, Java API và bài tập validate](/posts/regex-cu-phap-va-bai-tap) · [2. Bài tập: cấu hình mạng, log sang CSV, lookbehind, dòng trùng](/posts/regex-bai-tap-log-lookbehind-dong-trung) · **3. Engine, backtracking và catastrophic backtracking** · [4. ReDoS trong Java: sự cố và phòng thủ](/posts/redos-trong-java-su-co-va-phong-thu)
 
+Một ô "họ tên" 40 ký tự có thể làm một thread ăn 100% CPU nhiều giây, không exception, không log; vài chục request như thế làm cạn thread pool. Đó là **ReDoS** (Regular expression Denial of Service), gốc ở cách engine regex của Java (và JavaScript, Python, PCRE) chạy: **backtracking**. Đọc xong, bạn hiểu engine chạy thế nào, nhận ra và sửa được pattern nguy hiểm; cú pháp ở [bài 1](/posts/regex-cu-phap-va-bai-tap), sự cố thật và phòng thủ (timeout tự làm, giới hạn input, RE2/J) ở [bài 4](/posts/redos-trong-java-su-co-va-phong-thu).
 
-Phần lớn thời gian, regex là thứ "viết xong là chạy". Rồi một ngày, một request với ô "họ tên" dài 40 ký tự làm một thread ăn 100% CPU suốt nhiều giây; vài chục request như thế làm thread pool cạn và service không trả lời được nữa. Không có exception, không có log lỗi, chỉ có CPU đầy. Đó là **ReDoS** (Regular expression Denial of Service), và nguyên nhân nằm ở cách engine regex của Java (cũng như JavaScript, Python, PCRE) chạy: **backtracking**.
+:::summary
+- Engine Java thử nhánh theo thứ tự, thất bại thì quay lại điểm lựa chọn gần nhất; match **đầu tiên** thắng (`car|carpet` trên "carpet" ra "car").
+- Greedy lấy nhiều rồi nhả, lazy lấy ít rồi thêm, possessive/atomic group lấy nhiều và **không bao giờ nhả** (cắt backtracking nhưng có thể đổi nghĩa).
+- Engine automaton (RE2/J) luôn chạy tuyến tính, đổi lại mất backreference và lookaround.
+- Catastrophic backtracking: một đoạn input khớp cùng một phần pattern theo **nhiều cách** (quantifier lồng nhau, alternation chồng lấn, `.*` liền nhau).
+- JDK hiện đại ghi nhớ vòng lặp `*`/`+` của group nên `(a+)+b` chạy tức thì; nhưng `{n,m}`, backreference, lồng ba tầng và dạng đa thức vẫn nổ.
+- Bẫy số 1: thêm `{1,20}` "cho an toàn" đưa `^(\w+\s?){1,20}$` lên 13 giây với 30 ký tự. Cách sửa là bỏ sự mơ hồ, không phải đổi quantifier.
 
-Bài này mở engine ra xem: nó đọc pattern và input thế nào, vì sao `car|carpet` không khớp "carpet", greedy, lazy và possessive khác nhau ở đâu, và vì sao có pattern chạy theo thời gian hàm mũ, kèm số đo thật: ví dụ nào trong sách đã lỗi thời trên Java hiện đại, pattern nào vẫn nổ. Sự cố ReDoS thật và cách phòng thủ trong Java (timeout tự làm, giới hạn input, RE2/J) ở [bài 4](/posts/redos-trong-java-su-co-va-phong-thu). Các con số trong bài đo trên JDK 21 (máy Apple Silicon, `java File.java`, vòng lặp đo thô chứ không phải JMH), nên hãy xem chúng như độ lớn, không phải benchmark chính xác. Cú pháp và Java API ở [bài 1](/posts/regex-cu-phap-va-bai-tap).
+**Hình dung:** engine như người đi mê cung, thử từng ngã rẽ rồi quay lại; nếu mỗi bước có hai đường tới cùng một chỗ, số lối phải thử nhân đôi theo từng bước.
+:::
 
 ## 1. Engine backtracking chạy thế nào
 
+**Ý chính:** engine đi từ trái sang phải, ghi nhớ mọi điểm lựa chọn, thất bại thì quay lại điểm gần nhất; lối đầu tiên tới cuối pattern là match.
+
 ### 1.1. Từng ký tự, từ trái sang phải
 
-`java.util.regex` là engine kiểu **backtracking** (sách vở hay gọi là "NFA engine", dù đúng hơn là một trình duyệt cây lựa chọn theo chiều sâu). Cách nó chạy:
+**Ý chính:** `java.util.regex` duyệt cây lựa chọn theo chiều sâu (sách hay gọi là "NFA engine") và nhận phương án đầu tiên thành công, nên alternation chọn nhánh đầu tiên khớp, không chọn nhánh dài nhất.
 
-1. Thử bắt đầu match ở vị trí 0 của input. Đi lần lượt từng phần tử của pattern, so với từng ký tự của input, từ trái sang phải.
-2. Gặp chỗ có lựa chọn (một nhánh `|`, một quantifier có thể lấy thêm hay bớt một ký tự), engine chọn phương án đầu tiên và **ghi nhớ** các phương án còn lại.
-3. Nếu đi tiếp thì thất bại, engine **quay lại** (backtrack) điểm lựa chọn gần nhất và thử phương án kế tiếp.
-4. Hết mọi phương án ở vị trí bắt đầu này mà vẫn thất bại, engine dời điểm bắt đầu sang vị trí 1, rồi 2, ... (đó là việc `find()` làm).
-5. Phương án **đầu tiên** đi được đến cuối pattern là match. Engine không tìm match "tốt nhất" hay "dài nhất".
+1. Bắt đầu ở vị trí 0, so từng phần tử pattern với input.
+2. Gặp điểm lựa chọn (nhánh `|`, quantifier lấy thêm hay bớt): chọn phương án đầu, **ghi nhớ** phần còn lại.
+3. Thất bại thì **quay lại** (backtrack) điểm lựa chọn gần nhất, thử phương án kế.
+4. Hết phương án thì dời điểm bắt đầu sang 1, 2, ... (việc `find()` làm).
+5. Phương án **đầu tiên** tới cuối pattern là match, không phải match "dài nhất".
 
-Bước 5 giải thích ví dụ `car|carpet` của slide. Tìm mọi match trong "carpet and car":
+Bước 5 giải thích ví dụ `car|carpet` của slide:
 
 ```java
 Pattern.compile("car|carpet").matcher("carpet and car").results().map(MatchResult::group).toList();
@@ -37,25 +47,17 @@ Pattern.compile("\\b(?:car|carpet)\\b").matcher("carpet and car").results().map(
 // [carpet, car]
 ```
 
-Ở vị trí 0, nhánh `car` thử trước và thành công, nên match là "car", dù "carpet" dài hơn và cũng khớp. Đây là quy tắc **leftmost, first alternative wins** của engine backtracking. Engine kiểu POSIX (`grep`, `awk`) thì theo quy tắc **leftmost-longest** và sẽ trả "carpet". Có hai cách sửa trong Java: đặt nhánh dài lên trước (`carpet|car`), hoặc thêm `\b` ở hai đầu như slide. Với `\b`, nhánh `car` khớp ba ký tự rồi gặp `\b` giữa "r" và "p" (cả hai đều là `\w`) nên thất bại; engine backtrack sang nhánh `carpet`.
+Đây là quy tắc **leftmost, first alternative wins**; engine POSIX (`grep`, `awk`) theo **leftmost-longest** và trả "carpet". Sửa trong Java: đặt nhánh dài trước (`carpet|car`), hoặc thêm `\b` hai đầu như slide: nhánh `car` gặp ranh giới giữa "r" và "p" (cả hai là `\w`) nên thất bại, engine quay sang `carpet`.
 
 :::pitfall[Alternation trong Java chọn nhánh đầu tiên khớp, không chọn nhánh dài nhất]{level=mid}
-Với `car|carpet` trên "carpet", Java (và JavaScript, PCRE, Python) trả "car". Hậu quả hay gặp: `(\d+|\d+\.\d+)` trên "3.14" chỉ lấy "3"; parse đơn vị bằng `(m|mm|cm)` thì "mm" thành "m". Đặt nhánh dài hoặc cụ thể lên trước, hoặc neo bằng `\b`, `$`, hay một lookahead để nhánh ngắn thất bại khi chưa hết token.
+Java (và JavaScript, PCRE, Python) đều vậy. Hậu quả: `(\d+|\d+\.\d+)` trên "3.14" chỉ lấy "3"; `(m|mm|cm)` biến "mm" thành "m". Đặt nhánh dài hoặc cụ thể lên trước, hoặc neo bằng `\b`, `$`, lookahead để nhánh ngắn thất bại khi chưa hết token.
 :::
 
 ### 1.2. Backtracking qua một ví dụ
 
-Pattern `\bapple(?:past(?:ry|e)|pie)\b`, input "Twenty popular recipes to make applepaste" và "Popular applepie recipe". Bỏ qua các vị trí bắt đầu thất bại ngay ở `\ba` (đa số vị trí thất bại ở ký tự đầu nên rất rẻ). Với "applepaste":
+**Ý chính:** nhánh thất bại thì engine quay về điểm lựa chọn gần nhất, thử nhánh kế. Trạng thái để quay lại nằm trên call stack.
 
-| Bước | Phần pattern | Input còn lại | Kết quả |
-|---|---|---|---|
-| 1 | `\b` rồi `apple` | applepaste | khớp 5 ký tự |
-| 2 | nhánh 1: `past` | paste | khớp "past" |
-| 3 | nhánh con 1: `ry` | e | "e" khác "r", thất bại, quay lại điểm chọn gần nhất |
-| 4 | nhánh con 2: `e` | e | khớp |
-| 5 | `\b` | (hết dòng) | khớp, match là "applepaste" |
-
-Với "applepie": `apple` khớp, nhánh 1 `past` thất bại ngay ở "i" so với "a", engine quay lại và thử nhánh 2 `pie`, khớp, rồi `\b` khớp. Kết quả `[applepaste, applepie]`.
+Pattern `\bapple(?:past(?:ry|e)|pie)\b`: với "applepaste", `ry` thất bại ở "e" nên engine quay lại thử `e`; với "applepie", `past` thất bại ở "i" nên engine thử `pie`. Kết quả `[applepaste, applepie]`.
 
 ```mermaid
 flowchart LR
@@ -68,21 +70,33 @@ flowchart LR
   Q --> B
 ```
 
-Mỗi lần quay lại, engine phải nhớ "đã ở vị trí nào của input, đang ở nhánh nào". Java giữ phần lớn thông tin này trên **call stack** (engine là các node gọi đệ quy lẫn nhau), và đó là lý do một số pattern có thể làm `StackOverflowError` ([bài 4](/posts/redos-trong-java-su-co-va-phong-thu)).
+Engine là các node gọi đệ quy, nên "đang ở đâu, nhánh nào" nằm trên **call stack** ([bài 4](/posts/redos-trong-java-su-co-va-phong-thu) nói về `StackOverflowError`).
+
+::::deep[Từng bước trên "Twenty popular recipes to make applepaste"]
+Input: "Twenty popular recipes to make applepaste" và "Popular applepie recipe". Bỏ qua các vị trí bắt đầu thất bại ngay ở `\ba` (đa số thất bại ở ký tự đầu nên rất rẻ). Với "applepaste":
+
+| Bước | Phần pattern | Input còn lại | Kết quả |
+|---|---|---|---|
+| 1 | `\b` rồi `apple` | applepaste | khớp 5 ký tự |
+| 2 | nhánh 1: `past` | paste | khớp "past" |
+| 3 | nhánh con 1: `ry` | e | "e" khác "r", thất bại, quay lại điểm chọn gần nhất |
+| 4 | nhánh con 2: `e` | e | khớp |
+| 5 | `\b` | (hết dòng) | khớp, match là "applepaste" |
+
+Với "applepie": `apple` khớp, nhánh 1 `past` thất bại ngay ở "i" so với "a", engine quay lại thử nhánh 2 `pie`, khớp, rồi `\b` khớp.
+::::
 
 ### 1.3. Greedy, lazy, possessive và atomic group
 
-Ba loại quantifier khác nhau ở thứ tự thử phương án và ở việc có cho quay lại hay không:
+**Ý chính:** ba loại quantifier khác nhau ở thứ tự thử và có cho quay lại không. Possessive và atomic group cắt hẳn backtracking, nhưng có thể làm pattern không khớp nữa.
 
 | Loại | Cú pháp | Cách chạy | `<.+>` trên `<b>bold</b>` |
 |---|---|---|---|
-| Greedy | `*`, `+`, `?`, `{n,m}` | lấy nhiều nhất có thể, thất bại thì nhả dần từng ký tự | một match: `<b>bold</b>` |
-| Lazy | `*?`, `+?`, `??` | lấy ít nhất có thể, thất bại thì lấy thêm từng ký tự | `<b>`, `</b>` |
-| Possessive | `*+`, `++`, `?+` | lấy nhiều nhất có thể và **không bao giờ nhả** | |
+| Greedy | `*`, `+`, `?`, `{n,m}` | lấy nhiều nhất, thất bại thì nhả dần từng ký tự | một match: `<b>bold</b>` |
+| Lazy | `*?`, `+?`, `??` | lấy ít nhất, thất bại thì lấy thêm từng ký tự | `<b>`, `</b>` |
+| Possessive | `*+`, `++`, `?+` | lấy nhiều nhất và **không bao giờ nhả** | |
 
-Với greedy `<.+>`, `.+` nuốt đến hết chuỗi, rồi `>` thất bại, engine nhả từng ký tự cho đến khi gặp `>` cuối cùng. Lazy `<.+?>` làm ngược lại: lấy một ký tự, thử `>`, chưa được thì lấy thêm. Cả hai đều có thể backtrack nhiều. Cách tốt hơn cả hai là nói đúng điều mình muốn: `<[^>]+>` (mọi ký tự trừ `>`), không có chỗ nào để quay lại.
-
-Possessive và **atomic group** `(?>...)` là công cụ chống backtracking: một khi phần đó đã khớp xong, engine vứt mọi điểm lựa chọn bên trong nó. `X*+` tương đương `(?>X*)`.
+Cả hai đều có thể backtrack nhiều. Tốt hơn là nói đúng ý: `<[^>]+>` (mọi ký tự trừ `>`), không còn chỗ để quay lại. **Atomic group** `(?>...)` khớp xong thì vứt mọi điểm lựa chọn bên trong; `X*+` tương đương `(?>X*)`.
 
 ```java
 Pattern.matches("a+a",  "aaa");   // true:  a+ nhả lại một "a" cho a cuối
@@ -92,39 +106,54 @@ Pattern.matches("\"[^\"]*+\"", "\"abc\"");  // true
 ```
 
 :::tradeoff[Greedy, lazy hay possessive]{level=senior}
-- **Greedy** là mặc định và đúng cho đa số trường hợp; nó rẻ khi phần phía sau pattern ít khi thất bại.
-- **Lazy** hợp khi muốn dừng ở dấu phân cách **đầu tiên** (`".*?"`), nhưng nó không phải phép chữa backtracking: trên input không có dấu đóng, lazy vẫn thử mọi độ dài.
-- **Possessive và atomic group** cắt hẳn backtracking nên an toàn về hiệu năng, nhưng **đổi nghĩa** pattern khi phần sau cần lấy lại ký tự (`".*+"` không bao giờ khớp). Chỉ dùng khi phần được bảo vệ và phần đứng sau không thể chia nhau cùng một ký tự, ví dụ `[^"]*+"` hay `\d++\b`.
-- Thứ tự ưu tiên của mình: lớp ký tự phủ định trước, possessive khi đã chắc ranh giới, lazy cho trường hợp còn lại.
+- **Greedy**: mặc định, rẻ khi phần sau ít hỏng.
+- **Lazy**: hợp khi dừng ở dấu phân cách **đầu tiên** (`".*?"`), nhưng không chữa backtracking: thiếu dấu đóng thì vẫn thử mọi độ dài.
+- **Possessive, atomic group**: cắt hẳn backtracking, nhưng **đổi nghĩa** khi phần sau cần lấy lại ký tự (`".*+"` không bao giờ khớp). Chỉ dùng khi hai phần không thể chung một ký tự, ví dụ `[^"]*+"`, `\d++\b`.
+- Thứ tự ưu tiên của mình: lớp ký tự phủ định trước, possessive khi đã chắc ranh giới, lazy cho phần còn lại.
 :::
 
 ## 2. Hai họ engine: backtracking và automaton
 
-Có một cách chạy regex khác hẳn: biến pattern thành một **automaton** (Thompson NFA, DFA lười) rồi đi qua input **một lần duy nhất**, theo dõi cùng lúc mọi trạng thái có thể. Thời gian chạy là O(độ dài pattern × độ dài input), không bao giờ nổ theo hàm mũ. Đại diện: RE2 (C++, của Google), RE2/J (bản Java), package `regexp` của Go, crate `regex` của Rust, và chế độ mặc định của `grep`.
+**Ý chính:** engine automaton đi qua input đúng một lần nên luôn tuyến tính; cái giá là mất backreference và lookaround.
 
-Cái giá: các tính năng cần "nhớ quá khứ" hoặc "nhìn trước" không biểu diễn được bằng automaton thuần, nên bị bỏ: **backreference** (`\1`), **lookahead và lookbehind**, possessive và atomic group (cũng không cần đến). Một số engine bù lại phần nào, ví dụ Rust có lookaround giới hạn ở `\b` và anchor.
+**Automaton** (Thompson NFA, DFA dựng lười): máy trạng thái theo dõi cùng lúc mọi trạng thái có thể, thời gian O(độ dài pattern × độ dài input). Đại diện: RE2 (C++, Google), RE2/J (bản Java), `regexp` của Go, crate `regex` của Rust, chế độ mặc định của `grep`.
+
+Bị bỏ: **backreference** (`\1`), **lookahead/lookbehind**, possessive và atomic group (cũng không cần). Rust có `\b` và anchor, không có lookaround tổng quát.
 
 :::tradeoff[Engine backtracking (java.util.regex) hay engine thời gian tuyến tính (RE2/J)]{level=senior}
-- **java.util.regex**: có sẵn trong JDK, đủ tính năng (backreference, lookaround, possessive), nhanh với pattern đơn giản. Đổi lại thời gian xấu nhất có thể là hàm mũ, và không có timeout.
-- **RE2/J** (`com.google.re2j`, API gần giống `Pattern`/`Matcher`): bảo đảm thời gian tuyến tính, nên an toàn khi **pattern hoặc input do bên ngoài cung cấp**. Đổi lại thiếu backreference và lookaround, thêm một dependency, và với pattern thường thì có thể chậm hơn engine của JDK.
-- Chọn: pattern do team viết và review, input có giới hạn độ dài thì dùng JDK. Cho người dùng tự nhập regex (tìm kiếm nâng cao, rule cảnh báo, filter trong admin), hoặc xử lý input lớn không tin cậy, thì dùng RE2/J.
+- **java.util.regex**: có sẵn, đủ tính năng (backreference, lookaround, possessive), nhanh với pattern đơn giản. Đổi lại: xấu nhất là hàm mũ, không có timeout.
+- **RE2/J** (`com.google.re2j`, API gần giống `Pattern`/`Matcher`): bảo đảm tuyến tính, an toàn khi **pattern hoặc input từ bên ngoài**. Đổi lại: thiếu backreference và lookaround, thêm dependency, có thể chậm hơn JDK với pattern thường.
+- Chọn: pattern team đã review, input giới hạn độ dài thì dùng JDK. Người dùng tự nhập regex (tìm kiếm nâng cao, rule cảnh báo, filter admin) hoặc input lớn không tin cậy thì dùng RE2/J.
 :::
 
 ## 3. Catastrophic backtracking
 
+**Ý chính:** match thất bại thì engine phải thử hết mọi cách khớp; pattern cho nhiều cách chia cùng một đoạn input thì số cách tăng theo hàm mũ (hoặc đa thức bậc cao).
+
 ### 3.1. Vì sao có pattern chạy theo hàm mũ
 
-Xét `^(a+)+$` trên chuỗi `aaaa...a!` (n chữ a rồi một dấu chấm than). Pattern không thể khớp vì có `!`. Để kết luận thất bại, engine backtracking phải thử **mọi cách chia** n chữ a thành các nhóm `a+` liên tiếp: `(aaaa)`, `(aaa)(a)`, `(aa)(aa)`, `(a)(a)(a)(a)`... Số cách chia là 2^(n-1). Mỗi chữ a thêm vào nhân đôi công việc.
+**Ý chính:** dấu hiệu là có **hai cách khác nhau** để một đoạn input khớp cùng một phần pattern.
 
-Dấu hiệu nhận biết: có **hai cách khác nhau** để cùng một đoạn input khớp cùng một phần pattern. Ba dạng hay gặp:
+Ví dụ `^(a+)+$` trên n chữ a rồi `!`: để kết luận thất bại, engine thử **mọi cách chia** n chữ a thành các nhóm `a+` (`(aaaa)`, `(aaa)(a)`, `(aa)(aa)`, ...): 2^(n-1) cách.
 
-- **Quantifier lồng nhau** mà phần trong và phần ngoài cùng khớp được một ký tự: `(a+)+`, `(\w*)*`, `(\w+\s?)*`.
+Ba dạng hay gặp:
+
+- **Quantifier lồng nhau** mà phần trong và ngoài cùng khớp một ký tự: `(a+)+`, `(\w*)*`, `(\w+\s?)*`.
 - **Alternation chồng lấn**: `(a|aa)+`, `(\d+|\w+)*` (`\w` bao gồm `\d`).
-- **Các phần liền kề chồng lấn** kèm một điểm thất bại ở cuối: `.*.*=.*`, `\s+$` dùng với `find()`. Dạng này không ra hàm mũ mà ra đa thức (n², n³), nhưng với input vài chục KB thì cũng đủ treo.
+- **Các phần liền kề chồng lấn** kèm điểm thất bại ở cuối: `.*.*=.*`, `\s+$` với `find()`. Ra đa thức (n², n³), nhưng input vài chục KB cũng đủ treo.
 
 ### 3.2. Đo trên JDK 21: một bất ngờ
 
-Mình chạy các pattern kinh điển trong sách và bài blog về ReDoS trên JDK 21, input `"a".repeat(n) + "!"`:
+**Ý chính:** JDK hiện đại ghi nhớ vòng lặp `*`/`+` của group nên nhiều ví dụ kinh điển chạy tức thì; lặp có giới hạn, backreference, lồng ba tầng và dạng đa thức vẫn nổ.
+
+Đo trên JDK 21 (Apple Silicon, `java File.java`, vòng lặp thô, không JMH): chỉ xem như độ lớn.
+
+- **0 ms** tới n = 30 (input `"a".repeat(n) + "!"`): `(a+)+b`, `^(\w*)*$` (ví dụ của slide), `(a|aa)+b`, `^(\w+\s?)*$`. Từ JDK 9 (theo mình biết) engine có **memoization**: biết "vòng lặp bắt đầu ở vị trí i thì thất bại" rồi thì không thử lại.
+- **Vẫn hàm mũ**: `^(a+){2,30}$`, `^(a+)+\1$`, `((a+)+)+$`, và hai pattern form đăng ký dùng `{1,20}` (10 đến 16 giây ở n = 30). Thêm hai ký tự, thời gian nhân khoảng bốn: đúng dáng 2^n.
+- **Đa thức** (memoization không giúp): `.*.*=.*` mất 50–87 s với 5.000 ký tự; `\s+$` mất 630 ms với 20.000 khoảng trắng.
+
+::::deep[Bảng đo đầy đủ trên JDK 21]
+Pattern kinh điển, input `"a".repeat(n) + "!"`:
 
 | Pattern | n = 20 | n = 26 | n = 30 |
 |---|---|---|---|
@@ -133,9 +162,7 @@ Mình chạy các pattern kinh điển trong sách và bài blog về ReDoS trê
 | `(a\|aa)+b` | 0 ms | 0 ms | 0 ms |
 | `^(\w+\s?)*$` | 0 ms | 0 ms | 0 ms |
 
-Tất cả gần như tức thì. Lý do: các JDK hiện đại (theo mình biết là từ JDK 9) có cơ chế **ghi nhớ** (memoization) cho vòng lặp của group với `*` và `+`: khi đã biết "bắt đầu vòng lặp ở vị trí i thì thất bại", engine không thử lại lần nữa. Nhờ vậy nhiều ví dụ trong sách không còn tái hiện được trên Java hiện đại.
-
-Nhưng cơ chế này chỉ phủ một số dạng. Các pattern sau vẫn nổ trên JDK 21:
+Pattern vẫn nổ trên JDK 21:
 
 | Pattern | n = 20 | n = 24 | n = 26 | n = 28 | n = 30 |
 |---|---|---|---|---|---|
@@ -145,67 +172,89 @@ Nhưng cơ chế này chỉ phủ một số dạng. Các pattern sau vẫn nổ
 | `^([a-zA-Z0-9]+[._-]?){1,20}@[a-z]+\.com$` | 18 ms | 258 ms | 1,0 s | 4,1 s | 15,7 s |
 | `^(\w+\s?){1,20}$` | 16 ms | 219 ms | 869 ms | 3,4 s | 13,2 s |
 
-Cứ thêm hai ký tự, thời gian nhân khoảng bốn: đúng dáng 2^n. Hai dòng cuối là pattern "trông bình thường" của một form đăng ký: chỉ vì người viết thêm giới hạn `{1,20}` "cho an toàn" mà pattern ra khỏi vùng được memoization bảo vệ.
+Hai dòng cuối là pattern "trông bình thường" của form đăng ký: người viết thêm `{1,20}` "cho an toàn" và đẩy pattern ra khỏi vùng memoization bảo vệ.
 
-Dạng đa thức thì memoization không giúp gì (input là n ký tự `x`, hoặc n khoảng trắng rồi `x`, dùng `find()`):
+Dạng đa thức (input n ký tự `x`, hoặc n khoảng trắng rồi `x`, dùng `find()`):
 
 | Pattern | n = 1.000 | n = 5.000 | n = 20.000 |
 |---|---|---|---|
 | `.*.*=.*` | 0,5–0,7 s | 50–87 s | (bỏ, quá lâu) |
 | `\s+$` | 6 ms | 76 ms | 630 ms |
 
+::::
+
 :::til[Trên JDK hiện đại, nhiều ví dụ ReDoS kinh điển không còn chậm]{level=senior}
-`java.util.regex` trên các JDK hiện đại (đo trên JDK 21) ghi nhớ các vị trí đã thất bại của vòng lặp group `*`/`+`, nên `(a+)+b` hay `^(\w*)*$` (ví dụ "avoid exponential" của slide) chạy tức thì trên JDK 21. Nhưng lặp có giới hạn `{n,m}`, backreference, lồng ba tầng và các pattern đa thức kiểu `.*.*=.*` vẫn nổ. Đừng kết luận "pattern an toàn" chỉ vì test với `(a+)+` thấy nhanh; hãy đo đúng pattern của mình với input xấu nhất, hoặc phân tích bằng công cụ.
+`(a+)+b` hay `^(\w*)*$` (ví dụ "avoid exponential" của slide) chạy tức thì trên JDK 21 nhờ memoization vòng lặp `*`/`+`. Đừng vì thế mà kết luận pattern của mình an toàn: hãy đo đúng pattern đó với input xấu nhất, hoặc phân tích bằng công cụ.
 :::
 
 :::pitfall[Thêm giới hạn `{1,20}` "cho an toàn" có thể biến pattern thành ReDoS]{level=senior}
-`^(\w+\s?)*$` chạy tức thì trên JDK 21 nhờ memoization, còn `^(\w+\s?){1,20}$`, nhìn có vẻ chặt hơn, mất 13 giây với 30 chữ `a` và một `!`. Lặp có giới hạn của một group không được ghi nhớ như `*`/`+`. Cách sửa không phải đổi quantifier mà là **bỏ sự mơ hồ**: `^\w+(?:\s\w+){0,19}$`, mỗi từ bắt buộc có một khoảng trắng ngăn cách, nên mỗi chuỗi chỉ có đúng một cách chia. Bản sửa chạy 0 ms ở mọi n. Lưu ý nó cũng đổi nghĩa một chút: bản cũ chấp nhận khoảng trắng ở cuối, bản mới thì không, nên cần test lại.
+`^(\w+\s?)*$` chạy tức thì, còn `^(\w+\s?){1,20}$`, nhìn chặt hơn, mất 13 giây với 30 chữ `a` và một `!`: lặp có giới hạn không được ghi nhớ. Sửa bằng cách **bỏ sự mơ hồ**: `^\w+(?:\s\w+){0,19}$` bắt buộc một khoảng trắng giữa các từ, mỗi chuỗi chỉ còn một cách chia: 0 ms ở mọi n. Nó đổi nghĩa chút ít (không nhận khoảng trắng ở cuối nữa), nên cần test lại.
 :::
 
 ## Bài tập
 
 ### Bài 1: Sửa ba pattern dễ tổn thương
 
-Đề: ba pattern dưới đây đang chạy trong một service. Với mỗi pattern, chỉ ra input xấu, giải thích vì sao chậm, và viết bản sửa giữ đúng ý nghĩa.
+Đề: với mỗi pattern đang chạy trong service, chỉ ra input xấu, giải thích vì sao chậm, viết bản sửa giữ đúng ý nghĩa.
 
 1. Validate email nội bộ: `^([a-zA-Z0-9]+[._-]?){1,20}@[a-z]+\.com$`
 2. Phát hiện khoảng trắng thừa ở cuối comment, dùng `find()`: `\s+$`
 3. Lọc dòng cấu hình có dạng `key=value`, dùng `find()`: `.*.*=.*`
 
-Lời giải (đã đo trên JDK 21):
+::::deep[Lời giải Bài 1 (đã đo trên JDK 21)]
+1. Input xấu: 30 chữ `a` rồi `!`. Group `[a-zA-Z0-9]+[._-]?` có dấu phân cách tuỳ chọn, nên một dãy chữ liền nhau chia được thành nhiều lần lặp theo vô số cách; `{1,20}` lại không được memoization bảo vệ. Đo được 15,7 s. Bản sửa `^[a-zA-Z0-9]+(?:[._-][a-zA-Z0-9]+)*@[a-z]+\.com$` bắt buộc dấu phân cách giữa hai khúc chữ, chỉ còn một cách chia: 0 ms. Nó vẫn nhận `john.doe@acme.com`, `a-b_c@x.com`, và từ chối thêm `a..b@x.com`, `.a@x.com`, chặt hơn một cách hợp lý. Cần giới hạn 20 khúc thì kiểm tra độ dài chuỗi riêng.
+2. Input xấu: 20.000 khoảng trắng rồi `x`. Từ mỗi vị trí khoảng trắng, `\s+` nuốt hết dãy rồi `$` thất bại: O(n²), đo được 630 ms. Sửa: `(?<!\s)\s+$` chỉ cho bắt đầu ở khoảng trắng đầu tiên của dãy (0 ms), hoặc bỏ regex: `!s.equals(s.stripTrailing())`.
+3. Input xấu: một dòng 5.000 ký tự không có `=`. Ba `.*` chia nhau cùng đoạn input ở mọi vị trí bắt đầu: O(n³), đo được 87 s. Sửa: `^[^=]*=.*`, hoặc đơn giản `line.indexOf('=') >= 0`.
+::::
 
-1. Input xấu: 30 chữ `a` rồi `!`. Group `[a-zA-Z0-9]+[._-]?` có phần dấu chấm tuỳ chọn, nên một dãy chữ cái liền nhau chia được thành nhiều lần lặp theo vô số cách; lặp có giới hạn `{1,20}` lại không được memoization bảo vệ. Đo được 15,7 s. Bản sửa `^[a-zA-Z0-9]+(?:[._-][a-zA-Z0-9]+)*@[a-z]+\.com$` bắt buộc dấu phân cách giữa hai khúc chữ, nên chỉ còn một cách chia: 0 ms. Bản sửa vẫn nhận `john.doe@acme.com`, `a-b_c@x.com`, và từ chối thêm `a..b@x.com`, `.a@x.com`, chặt hơn bản cũ một cách hợp lý. Nếu cần giới hạn 20 khúc, kiểm tra độ dài chuỗi riêng.
-2. Input xấu: 20.000 khoảng trắng rồi một chữ `x`. Từ mỗi vị trí khoảng trắng, `\s+` nuốt hết dãy rồi `$` thất bại: tổng O(n²), đo được 630 ms. Sửa: `(?<!\s)\s+$` chỉ cho phép bắt đầu ở khoảng trắng đầu tiên của một dãy (0 ms), hoặc bỏ hẳn regex: `!s.equals(s.stripTrailing())`.
-3. Input xấu: một dòng 5.000 ký tự không có dấu `=`. Ba `.*` chia nhau cùng đoạn input ở mọi vị trí bắt đầu: O(n³), đo được 87 s. Sửa: `^[^=]*=.*`, hoặc đơn giản `line.indexOf('=') >= 0`.
+## Ghi nhớ
+
+- Giải thích được vì sao `car|carpet` trên "carpet" trả "car", và hai cách sửa.
+- Phân biệt được greedy, lazy, possessive; biết khi nào possessive đổi nghĩa.
+- Biết khi nào chọn RE2/J, và mất gì khi chọn.
+- Nhận ra ba dạng pattern gây catastrophic backtracking và sửa bằng cách bỏ sự mơ hồ.
+- Giải thích được vì sao `(a+)+b` nhanh trên JDK 21 mà `^(\w+\s?){1,20}$` vẫn nổ.
 
 ## Câu hỏi phỏng vấn
 
 ### Mid
 
 :::interview[Greedy, lazy và possessive quantifier khác nhau thế nào?]{level=mid}
-Greedy (`*`) lấy nhiều nhất có thể rồi nhả dần khi phần sau thất bại. Lazy (`*?`) lấy ít nhất rồi lấy thêm dần. Possessive (`*+`) lấy nhiều nhất và không bao giờ nhả. Greedy và lazy cho cùng tập match có thể có nhưng khác thứ tự thử, nên khác match được chọn (`<.+>` so với `<.+?>`). Possessive có thể đổi kết quả (`".*+"` không bao giờ khớp) nhưng cắt hẳn backtracking.
+**Greedy lấy nhiều rồi nhả dần, lazy lấy ít rồi thêm dần, possessive lấy nhiều và không bao giờ nhả.**
+
+Greedy và lazy cho cùng tập match có thể có nhưng khác thứ tự thử, nên khác match được chọn (`<.+>` so với `<.+?>`). Possessive có thể đổi kết quả (`".*+"` không bao giờ khớp) nhưng cắt hẳn backtracking.
 :::
 
 :::interview[Vì sao `car|carpet` trên "carpet" trả về "car"?]{level=mid}
-Engine backtracking của Java thử các nhánh theo thứ tự và nhận nhánh đầu tiên dẫn tới match thành công; nó không tìm match dài nhất. Engine POSIX theo quy tắc leftmost-longest thì trả "carpet". Sửa: đặt nhánh dài trước (`carpet|car`) hoặc neo bằng `\b(?:car|carpet)\b`.
+**Vì engine backtracking của Java thử nhánh theo thứ tự và nhận nhánh đầu tiên dẫn tới match; nó không tìm match dài nhất.**
+
+Engine POSIX theo leftmost-longest thì trả "carpet". Sửa: đặt nhánh dài trước (`carpet|car`) hoặc neo bằng `\b(?:car|carpet)\b`.
 :::
 
 :::interview[Catastrophic backtracking là gì? Nhận ra một pattern nguy hiểm thế nào?]{level=mid}
-Là khi số đường engine phải thử tăng theo hàm mũ (hoặc đa thức bậc cao) theo độ dài input, thường xảy ra khi match thất bại ở cuối. Dấu hiệu: một đoạn input khớp được cùng một phần pattern theo nhiều cách: quantifier lồng nhau (`(a+)+`, `(\w+\s?)*`), alternation chồng lấn (`(a|aa)+`, `(\d+|\w+)*`), hoặc các `.*` liền nhau (`.*.*=.*`). Sửa bằng cách bỏ sự mơ hồ: lớp ký tự phủ định, dấu phân cách bắt buộc, possessive hoặc atomic group.
+**Là khi số đường engine phải thử tăng theo hàm mũ (hoặc đa thức bậc cao) theo độ dài input, thường khi match thất bại ở cuối.**
+
+Dấu hiệu: một đoạn input khớp cùng một phần pattern theo nhiều cách: quantifier lồng nhau (`(a+)+`, `(\w+\s?)*`), alternation chồng lấn (`(a|aa)+`, `(\d+|\w+)*`), hoặc `.*` liền nhau (`.*.*=.*`). Sửa bằng cách bỏ sự mơ hồ: lớp ký tự phủ định, dấu phân cách bắt buộc, possessive hoặc atomic group.
 :::
 
 :::interview[Atomic group `(?>...)` dùng để làm gì?]{level=mid}
-Khi group atomic đã khớp xong, engine vứt mọi điểm lựa chọn bên trong nó; nếu phần sau thất bại, engine không quay vào trong group để thử cách khác. Nó dùng để chặn backtracking vô ích, và `X*+` chính là `(?>X*)`. Đổi lại, nó có thể làm pattern không khớp nữa nếu phần sau cần lấy lại ký tự từ group, nên chỉ dùng khi ranh giới đã rõ.
+**Để chặn backtracking vô ích: group đã khớp xong thì engine vứt mọi điểm lựa chọn bên trong, không quay vào thử cách khác.**
+
+`X*+` chính là `(?>X*)`. Đổi lại, pattern có thể không khớp nữa nếu phần sau cần lấy lại ký tự từ group, nên chỉ dùng khi ranh giới đã rõ.
 :::
 
 ### Senior
 
 :::interview[RE2 khác `java.util.regex` ở đâu? Khi nào bạn chọn RE2/J?]{level=senior}
-RE2 dựng automaton và đi qua input một lần, nên thời gian luôn tuyến tính theo độ dài input, không thể bị ReDoS. Đổi lại nó không hỗ trợ backreference và lookaround. Mình chọn RE2/J khi pattern hoặc input đến từ bên ngoài: người dùng tự nhập regex để tìm kiếm hay đặt rule, WAF, xử lý dữ liệu import không tin cậy. Pattern nội bộ đã review, input giới hạn độ dài thì engine của JDK là đủ.
+**RE2 dựng automaton và đi qua input một lần, nên luôn tuyến tính và không thể bị ReDoS; đổi lại không có backreference và lookaround.**
+
+Mình chọn RE2/J khi pattern hoặc input đến từ bên ngoài: người dùng tự nhập regex để tìm kiếm hay đặt rule, WAF, dữ liệu import không tin cậy. Pattern nội bộ đã review, input giới hạn độ dài thì engine của JDK là đủ.
 :::
 
 :::interview[Ví dụ ReDoS trong sách như `(a+)+b` chạy rất nhanh trên JDK 21 của bạn. Vậy Java đã miễn nhiễm ReDoS chưa?]{level=senior}
-Chưa. Các JDK hiện đại ghi nhớ các vị trí thất bại của vòng lặp group `*`/`+`, nên các ví dụ kinh điển không tái hiện được. Nhưng lặp có giới hạn (`(X+\s?){1,20}`), backreference, quantifier lồng ba tầng vẫn là hàm mũ, và pattern đa thức như `.*.*=.*` hay `\s+$` với `find()` vẫn chậm theo bậc hai, bậc ba. Mình đo được 13 giây cho `^(\w+\s?){1,20}$` với 30 ký tự. Phải test đúng pattern của mình với input xấu, hoặc dùng SonarQube hay CodeQL để phát hiện.
+**Chưa. JDK hiện đại chỉ ghi nhớ vòng lặp group `*`/`+`, nên các ví dụ kinh điển không tái hiện, nhưng nhiều dạng khác vẫn nổ.**
+
+Lặp có giới hạn (`(X+\s?){1,20}`), backreference, lồng ba tầng vẫn là hàm mũ; `.*.*=.*` hay `\s+$` với `find()` vẫn bậc hai, bậc ba. Mình đo được 13 giây cho `^(\w+\s?){1,20}$` với 30 ký tự. Phải test đúng pattern của mình với input xấu, hoặc dùng SonarQube hay CodeQL để phát hiện.
 :::
 
 ## Từ vựng tiếng Anh

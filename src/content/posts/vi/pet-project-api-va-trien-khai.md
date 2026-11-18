@@ -11,15 +11,28 @@ tags: [overbooking, idempotency-key, conditional-update, testcontainers, archuni
 
 > Cụm bài **Thực hành backend**: [1. Yêu cầu và thiết kế dữ liệu](/posts/pet-project-thuc-hanh) · **2. API và chống overbooking** · [3. Ôn tập phỏng vấn](/posts/pet-project-thuc-hanh-phan-2) · [4. Đệ quy và sắp xếp](/posts/bai-tap-de-quy-va-sap-xep) · [5. Bài tập SQL](/posts/bai-tap-sql-join-group-by) · [6. SQL trên database E-Learning](/posts/bai-tap-sql-e-learning)
 
-[Phần 1](/posts/pet-project-thuc-hanh) đã biến đề bài đặt phòng khách sạn ("tìm khách sạn theo địa điểm, số người, ngày ở; xem chi tiết; đặt phòng") thành đặc tả có BDD và NFR đo được, rồi thiết kế dữ liệu với bảng tồn kho theo từng đêm `room_inventory`. Phần này đi tiếp: danh sách API và hợp đồng request/response, bài toán khó nhất của hệ thống là **chống overbooking** khi nhiều người cùng đặt, kế hoạch triển khai bằng Spring Boot (package, controller, service, truy vấn), và chiến lược test chứng minh được hệ thống không overbooking.
+Bài này đi tiếp [phần 1](/posts/pet-project-thuc-hanh) (nên đọc trước mục 2.2 đến 2.4 về `room_inventory`, trạng thái booking, DDL): danh sách API, **chống overbooking** khi nhiều người cùng đặt, kế hoạch Spring Boot và test chứng minh không overbooking. Khách sạn là **ví dụ mẫu của giảng viên**; pet project thật là E-Learning (endpoint ở [Thiết kế REST API — Bài 2](/posts/thiet-ke-rest-api-spring-boot), schema ở [Bài tập SQL trên database E-Learning](/posts/bai-tap-sql-e-learning)), dùng nguyên các kỹ thuật này.
 
-Hệ thống khách sạn là **ví dụ mẫu của giảng viên**; pet project thật của khoá là nền tảng khoá học online (E-Learning), có danh sách endpoint ở [Thiết kế REST API — Bài 2](/posts/thiet-ke-rest-api-spring-boot) và schema ở [Bài tập SQL trên database E-Learning](/posts/bai-tap-sql-e-learning). Các kỹ thuật ở đây (idempotency key, update có điều kiện, cấu trúc package, Testcontainers) áp dụng nguyên vẹn cho E-Learning.
+:::summary
+- Tìm kiếm là `GET` với query param (chỉ đọc, cache được); đặt phòng là `POST /bookings` kèm header `Idempotency-Key`, trả 201 + `Location`, hết phòng trả 409.
+- Chống overbooking bằng **một câu UPDATE có điều kiện** `total - booked >= qty` trên mọi đêm, rồi kiểm tra số dòng bị ảnh hưởng == số đêm; sai thì rollback.
+- Bẫy số 1: check-then-act (đọc "còn phòng" rồi mới ghi) để hai request cùng lọt qua.
+- Chốt chặn idempotency thật là `UNIQUE (user_id, idempotency_key)`, không phải câu `findBy...` ở đầu method.
+- Package theo tính năng, bên trong chia layer controller → service → repository; entity không ra khỏi service; khoá quy tắc bằng ArchUnit.
+- "Hôm nay" và "24 giờ trước check-in" tính theo múi giờ **khách sạn**, không theo JVM.
+- Test bằng MySQL thật (Testcontainers), có test đồng thời: 20 thread tranh 1 phòng → đúng 1 thành công.
 
-Nên đọc phần 1 trước, nhất là mục 2.2 đến 2.4 về `room_inventory`, trạng thái booking và DDL, vì mọi quyết định ở đây đều dựa trên đó.
+**Hình dung:** quầy bán vé chỉ xé vé khi ghế còn trống **ngay lúc xé**, không phải lúc khách hỏi "còn ghế không".
+:::
 
 ## 1. Danh sách API
 
-Quy ước chung (chi tiết ở bài [Thiết kế REST API](/posts/thiet-ke-rest-api-spring-boot)): prefix `/api/v1`, JSON, ngày theo ISO `yyyy-MM-dd`, lỗi trả về dạng **Problem Details (RFC 9457)**, danh sách có phân trang.
+**Ý chính:** chín endpoint dưới `/api/v1`, theo quy ước REST chung. Hai cái quan trọng nhất là tìm kiếm (`GET /hotels` với query param) và đặt phòng (`POST /bookings` có `Idempotency-Key`).
+
+Quy ước chung (chi tiết ở bài [Thiết kế REST API](/posts/thiet-ke-rest-api-spring-boot)):
+
+- prefix `/api/v1`, JSON, ngày theo ISO `yyyy-MM-dd`, danh sách có phân trang;
+- lỗi trả về dạng **Problem Details (RFC 9457)**: một JSON chuẩn có `type`, `title`, `status`, `detail`.
 
 | # | Method | Path | Mô tả | Mã thành công | Lỗi chính |
 | --- | --- | --- | --- | --- | --- |
@@ -34,11 +47,12 @@ Quy ước chung (chi tiết ở bài [Thiết kế REST API](/posts/thiet-ke-re
 | 9 | POST | `/api/v1/bookings/{bookingId}/review` | Viết đánh giá cho lần ở | 201 | 409 |
 
 :::tradeoff[Tìm kiếm bằng GET với query param hay POST /search]{level=junior}
-Vì sao tìm kiếm là `GET` với query param chứ không phải `POST /hotels/search`? Vì đây là thao tác **chỉ đọc, an toàn, idempotent** — dùng `GET` thì cache được (CDN, trình duyệt), bookmark/chia sẻ link được. Tham số được xây dần: `?city=hanoi` → thêm `&sleeps=2` → thêm `&checkin=...&checkout=...`, tất cả đều là bộ lọc nên thuộc về query string, còn `hotelId` định danh tài nguyên nên nằm trong path.
+Chọn `GET` với query param, không phải `POST /hotels/search`: tìm kiếm là thao tác **chỉ đọc, an toàn, idempotent**. Dùng `GET` thì cache được (CDN, trình duyệt), bookmark và chia sẻ link được.
+
+Tham số được xây dần: `?city=hanoi` → thêm `&sleeps=2` → thêm `&checkin=...&checkout=...`. Tất cả là bộ lọc nên nằm ở query string; `hotelId` định danh tài nguyên nên nằm trong path.
 :::
 
-Ví dụ request và response đặt phòng:
-
+::::deep[Ví dụ request và response đặt phòng: 201 Created và 409 Problem Details]
 ```http
 POST /api/v1/bookings
 Content-Type: application/json
@@ -85,8 +99,13 @@ Content-Type: application/problem+json
   "detail": "Room type 7 has fewer than 2 rooms left on 2026-12-02"
 }
 ```
+::::
 
 ## 2. Bài toán khó nhất: chống overbooking
+
+**Ý chính:** gộp "kiểm tra còn phòng" và "trừ phòng" vào **một câu UPDATE có điều kiện** cho cả khoảng ngày. Thành công khi và chỉ khi số dòng bị ảnh hưởng bằng số đêm.
+
+**Overbooking** (bán quá số phòng) xảy ra khi hai request chen nhau giữa bước đọc và bước ghi.
 
 :::pitfall[Check-then-act trên tồn kho gây overbooking]{level=mid}
 Cách ngây thơ: đọc số phòng trống, nếu đủ thì ghi booking và trừ phòng.
@@ -99,20 +118,7 @@ if (available >= qty) {
 }
 ```
 
-Hai request đọc cùng lúc thấy "còn 1 phòng", cả hai cùng ghi — overbooking.
-:::
-
-:::tradeoff[Chống overbooking: update có điều kiện, khoá bi quan, khoá lạc quan hay Redis]{level=senior}
-Các cách chống overbooking khi nhiều request cùng đặt một loại phòng:
-
-| Cách | Ý tưởng | Ưu | Nhược |
-| --- | --- | --- | --- |
-| **Update có điều kiện (atomic)** | `UPDATE ... SET booked = booked + q WHERE ... AND total - booked >= q`, kiểm tra số dòng bị ảnh hưởng | Một câu SQL, không cần đọc trước, rất nhanh | Logic điều kiện nằm trong SQL |
-| Khoá bi quan | `SELECT ... FOR UPDATE` rồi mới update | Dễ hiểu, kiểm tra phức tạp trong Java được | Giữ khoá lâu hơn, dễ deadlock nếu khoá không cùng thứ tự |
-| Khoá lạc quan | Cột `version`, update `WHERE version = ?`, thất bại thì retry | Không giữ khoá | Tranh chấp cao (phòng hot, ngày lễ) → retry liên tục |
-| Giữ chỗ trên Redis | Đặt "hold" có TTL trước, ghi DB sau | Chịu tải rất cao | Thêm hệ thống, phải đồng bộ hai nguồn dữ liệu |
-
-Với quy mô pet project (và cả nhiều hệ thống thật), **update có điều kiện** là lựa chọn tốt nhất. Trong InnoDB, `UPDATE` đọc phiên bản mới nhất đã commit của dòng và giữ khoá ghi trên dòng đó đến hết transaction, nên request thứ hai sẽ chờ, rồi đánh giá lại điều kiện trên dữ liệu mới và không cập nhật được dòng nào.
+Hai request đọc cùng lúc thấy "còn 1 phòng", cả hai cùng ghi: overbooking.
 :::
 
 ```sql
@@ -123,6 +129,21 @@ WHERE  room_type_id = :roomTypeId
   AND  total_rooms - booked_rooms >= :qty;
 -- Thành công khi và chỉ khi số dòng bị ảnh hưởng == số đêm
 ```
+
+Vì sao câu này an toàn: trong InnoDB, `UPDATE` đọc phiên bản mới nhất đã commit của dòng và giữ khoá ghi trên dòng đó đến hết transaction. Request thứ hai phải chờ, rồi đánh giá lại điều kiện trên dữ liệu mới, và không cập nhật được dòng nào.
+
+:::tradeoff[Chống overbooking: update có điều kiện, khoá bi quan, khoá lạc quan hay Redis]{level=senior}
+| Cách | Ý tưởng | Ưu | Nhược |
+| --- | --- | --- | --- |
+| **Update có điều kiện (atomic)** | `UPDATE ... SET booked = booked + q WHERE ... AND total - booked >= q`, kiểm tra số dòng bị ảnh hưởng | Một câu SQL, không cần đọc trước, rất nhanh | Logic điều kiện nằm trong SQL |
+| Khoá bi quan | `SELECT ... FOR UPDATE` rồi mới update | Dễ hiểu, kiểm tra phức tạp trong Java được | Giữ khoá lâu hơn, dễ deadlock nếu khoá không cùng thứ tự |
+| Khoá lạc quan | Cột `version`, update `WHERE version = ?`, thất bại thì retry | Không giữ khoá | Tranh chấp cao (phòng hot, ngày lễ) → retry liên tục |
+| Giữ chỗ trên Redis | Đặt "hold" có TTL trước, ghi DB sau | Chịu tải rất cao | Thêm hệ thống, phải đồng bộ hai nguồn dữ liệu |
+
+Với quy mô pet project (và cả nhiều hệ thống thật), **update có điều kiện** là lựa chọn tốt nhất.
+:::
+
+Luồng đầy đủ, gồm idempotency key (khoá client gửi kèm để server nhận ra request gửi lại) và coupon:
 
 ```mermaid
 sequenceDiagram
@@ -151,11 +172,18 @@ sequenceDiagram
   API-->>C: 201 Created
 ```
 
-Booking `PENDING` quá hạn mà chưa xác nhận cần được trả phòng lại. Đó là việc của một job định kỳ (xem bài [Cron job](/posts/cron-job)): mỗi phút, lấy các booking `PENDING` có `expires_at < now()`, chuyển sang `EXPIRED` và cộng trả `booked_rooms` — cũng bằng câu update có điều kiện trên trạng thái (`WHERE status = 'PENDING'`) để không bị chạy hai lần khi có nhiều instance.
+Booking `PENDING` quá hạn phải được trả phòng, bằng một job định kỳ ([Cron job](/posts/cron-job)):
+
+- mỗi phút, lấy booking `PENDING` có `expires_at < now()`, chuyển sang `EXPIRED` và cộng trả `booked_rooms`;
+- chuyển trạng thái cũng bằng update có điều kiện (`WHERE status = 'PENDING'`), để nhiều instance chạy cùng lúc không trả phòng hai lần.
 
 ## 3. Kế hoạch triển khai bằng Spring Boot
 
+**Ý chính:** package theo tính năng, bên trong chia ba layer; làm theo bảy mốc M0–M6, mốc nào cũng có định nghĩa "xong" đo được.
+
 ### 3.1 Cấu trúc package: theo tính năng, bên trong chia layer
+
+**Ý chính:** đóng gói theo tính năng (package-by-feature) để một thay đổi về booking chỉ chạm thư mục `booking`.
 
 ```text
 com.example.booking
@@ -177,8 +205,6 @@ com.example.booking
 └── common           GlobalExceptionHandler, ProblemDetail mapping, auditing config
 ```
 
-Đóng gói theo tính năng (package-by-feature) giúp một thay đổi về booking chỉ chạm vào thư mục `booking`. Bên trong vẫn giữ layer:
-
 ```mermaid
 flowchart TB
   C[Controller<br/>HTTP, validate DTO, map status code] --> S[Service<br/>use case, transaction, quy tắc nghiệp vụ]
@@ -186,7 +212,11 @@ flowchart TB
   R --> DB[(MySQL)]
 ```
 
-Quy tắc phụ thuộc: controller → service → repository, **không đi ngược và không nhảy cóc**; entity JPA không bao giờ ra khỏi service (controller nhận và trả DTO). Có thể khoá quy tắc này bằng test kiến trúc **ArchUnit** thay vì chỉ dựa vào review:
+Quy tắc phụ thuộc:
+
+- controller → service → repository, **không đi ngược và không nhảy cóc**;
+- entity JPA không bao giờ ra khỏi service: controller nhận và trả DTO (object chỉ dùng để truyền dữ liệu qua API);
+- khoá quy tắc bằng test kiến trúc **ArchUnit** (thư viện kiểm tra phụ thuộc giữa package trong lúc chạy test) thay vì chỉ dựa vào review.
 
 ```java
 @AnalyzeClasses(packages = "com.example.booking")
@@ -204,6 +234,9 @@ class ArchitectureTest {
 
 ### 3.2 Controller và DTO
 
+**Ý chính:** DTO là `record` có Bean Validation; controller đọc `Idempotency-Key`, gọi service, trả `201` kèm `Location`. Chỗ dễ sai nhất là "hôm nay" theo múi giờ nào.
+
+::::deep[Code CreateBookingRequest và BookingController]
 ```java
 public record CreateBookingRequest(
         @NotNull Long hotelId,
@@ -242,11 +275,36 @@ class BookingController {
     }
 }
 ```
+::::
 
-Một chỗ dễ sai trong DTO trên: `@FutureOrPresent` và mọi lệnh `LocalDate.now()` lấy "hôm nay" theo timezone của JVM. Server chạy UTC thì khách ở Việt Nam đặt được đêm đã qua trong khoảng 00:00–07:00, còn khách ở múi giờ phía tây bị từ chối đơn hợp lệ. "Hôm nay" phải là ngày theo timezone của **khách sạn**: lưu `ZoneId` cho từng khách sạn và kiểm tra trong service bằng `LocalDate.now(clock.withZone(hotel.zone()))` với `Clock` được inject, thay cho `@FutureOrPresent`. Số đêm theo quy ước nửa mở `[checkin, checkout)`, nhất quán giữa câu query tồn kho, hàm tính số đêm và giá tiền. Case study đầy đủ, có bảng kết quả chạy thật, ở bài [Ngày giờ trong backend](/posts/datetime-timezone-cho-backend).
+Bẫy múi giờ trong DTO trên: `@FutureOrPresent` và mọi lệnh `LocalDate.now()` lấy "hôm nay" theo timezone của JVM.
+
+- Server chạy UTC thì khách ở Việt Nam đặt được đêm đã qua trong khoảng 00:00–07:00; khách ở múi giờ phía tây bị từ chối đơn hợp lệ.
+- Cách sửa: lưu `ZoneId` cho từng khách sạn, kiểm tra trong service bằng `LocalDate.now(clock.withZone(hotel.zone()))` với `Clock` được inject, thay cho `@FutureOrPresent`.
+- Số đêm theo quy ước nửa mở `[checkin, checkout)`, nhất quán giữa câu query tồn kho, hàm tính số đêm và giá tiền.
+
+Case study đầy đủ, có bảng kết quả chạy thật, ở bài [Ngày giờ trong backend](/posts/datetime-timezone-cho-backend).
 
 ### 3.3 Service: transaction và quy tắc nghiệp vụ
 
+**Ý chính:** `create` chạy trong một `@Transactional`: tìm theo key, `reserve`, so số dòng với số đêm, tính giá, lưu booking `PENDING` hết hạn sau 15 phút. Ném `RuntimeException` là rollback cả các đêm đã trừ.
+
+```java
+public interface RoomInventoryRepository extends JpaRepository<RoomInventory, RoomInventoryId> {
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+           update RoomInventory i
+              set i.bookedRooms = i.bookedRooms + :qty
+            where i.id.roomTypeId = :roomTypeId
+              and i.id.stayDate >= :checkin and i.id.stayDate < :checkout
+              and i.totalRooms - i.bookedRooms >= :qty
+           """)
+    int reserve(long roomTypeId, LocalDate checkin, LocalDate checkout, int qty);
+}
+```
+
+::::deep[Code BookingService.create]
 ```java
 @Service
 @RequiredArgsConstructor
@@ -280,43 +338,36 @@ public class BookingService {
     }
 }
 ```
-
-```java
-public interface RoomInventoryRepository extends JpaRepository<RoomInventory, RoomInventoryId> {
-
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("""
-           update RoomInventory i
-              set i.bookedRooms = i.bookedRooms + :qty
-            where i.id.roomTypeId = :roomTypeId
-              and i.id.stayDate >= :checkin and i.id.stayDate < :checkout
-              and i.totalRooms - i.bookedRooms >= :qty
-           """)
-    int reserve(long roomTypeId, LocalDate checkin, LocalDate checkout, int qty);
-}
-```
+::::
 
 Những điểm cần để ý:
 
 :::pitfall[@Transactional không rollback với checked exception]{level=mid}
-Ngoại lệ nghiệp vụ là `RuntimeException` nên `@Transactional` rollback mặc định. Nếu bạn dùng checked exception, Spring **không** rollback trừ khi khai báo `rollbackFor` — một bug kinh điển (xem bài [Exception trong Java](/posts/xu-ly-loi-spring-boot)).
+Ngoại lệ nghiệp vụ là `RuntimeException` nên `@Transactional` rollback mặc định. Dùng checked exception thì Spring **không** rollback trừ khi khai báo `rollbackFor`, một bug kinh điển (xem bài [Exception trong Java](/posts/xu-ly-loi-spring-boot)).
 :::
+
+- `@Transactional` chỉ có tác dụng khi gọi qua proxy (lớp bọc Spring tạo ra để mở và đóng transaction). Gọi method `@Transactional` từ chính class đó (`this.create(...)`) sẽ bỏ qua transaction.
 
 :::pitfall[Hai request cùng Idempotency-Key đến đồng thời đều không thấy booking cũ]{level=senior}
-Hai request cùng `Idempotency-Key` đến đồng thời đều có thể không thấy booking cũ; unique constraint `(user_id, idempotency_key)` sẽ làm request thứ hai lỗi `DataIntegrityViolationException` — bắt lỗi này và trả lại booking đã có.
+Hai request cùng `Idempotency-Key` đến đồng thời đều có thể không thấy booking cũ. Unique constraint `(user_id, idempotency_key)` làm request thứ hai lỗi `DataIntegrityViolationException`: bắt lỗi này và trả lại booking đã có.
 :::
 
-Ghi chú: chốt chặn thật của idempotency là constraint `UNIQUE (user_id, idempotency_key)` trên bảng `booking`, không phải câu `findBy...` ở đầu method. Có thể đảo thứ tự cho chắc: claim key bằng `INSERT ... ON CONFLICT DO NOTHING` trước, rồi mới trừ tồn kho, để một retry không bao giờ chạm tới logic "còn phòng không". Email xác nhận và event "đã đặt phòng" cũng không được gửi bên trong transaction này: ghi chúng vào bảng **outbox** trong cùng transaction, một tiến trình khác đọc outbox và gửi. Bài [Idempotency phần 1](/posts/idempotency-trong-he-thong-phan-tan) phân tích đúng bug này trên một project đặt homestay: cột `request_id` không có UNIQUE làm retry báo "phòng đã có người đặt" cho một lần đặt thành công.
-
-- `@Transactional` chỉ có tác dụng khi gọi qua proxy: gọi một method `@Transactional` từ chính class đó (`this.create(...)`) sẽ bỏ qua transaction.
+Vì vậy chốt chặn thật của idempotency là constraint `UNIQUE (user_id, idempotency_key)` trên bảng `booking`, không phải câu `findBy...` ở đầu method.
 
 :::pitfall[BigDecimal phải so sánh bằng compareTo, không dùng equals]{level=junior}
 Tiền là `BigDecimal` với `RoundingMode` rõ ràng, so sánh bằng `compareTo` chứ không phải `equals` (`2.0` và `2.00` không `equals` nhau).
 :::
 
-Khi thêm cache cho chi tiết khách sạn hoặc giá phòng (xem câu hỏi phỏng vấn về mở rộng tìm kiếm), việc xoá cache sau khi đổi dữ liệu phải chạy **sau commit**, không phải ngay sau `save()` bên trong method `@Transactional`: lúc đó DB chưa commit, một reader miss sẽ đọc giá trị cũ và nạp lại vào cache. Dùng `@TransactionalEventListener(phase = AFTER_COMMIT)` hoặc cache manager transaction-aware; lý do và các race còn lại ở bài [Cache-aside và bài toán lệch dữ liệu cache–DB](/posts/cache-aside-va-invalidation).
+::::deep[Làm chắc hơn: claim key trước, outbox và xoá cache sau commit]
+- **Claim key trước:** đảo thứ tự, `INSERT ... ON CONFLICT DO NOTHING` để giữ key trước, rồi mới trừ tồn kho. Như vậy một retry không bao giờ chạm tới logic "còn phòng không".
+- **Outbox:** email xác nhận và event "đã đặt phòng" không được gửi bên trong transaction này. Ghi chúng vào bảng **outbox** trong cùng transaction; một tiến trình khác đọc outbox và gửi.
+- **Bài học thật:** bài [Idempotency phần 1](/posts/idempotency-trong-he-thong-phan-tan) phân tích đúng bug này trên một project đặt homestay: cột `request_id` không có UNIQUE làm retry báo "phòng đã có người đặt" cho một lần đặt thành công.
+- **Xoá cache sau commit:** khi thêm cache cho chi tiết khách sạn hoặc giá phòng (xem câu hỏi phỏng vấn về mở rộng tìm kiếm), việc xoá cache phải chạy **sau commit**, không phải ngay sau `save()` trong method `@Transactional`. Lúc đó DB chưa commit, một reader miss sẽ đọc giá trị cũ và nạp lại vào cache. Dùng `@TransactionalEventListener(phase = AFTER_COMMIT)` hoặc cache manager transaction-aware; lý do và các race còn lại ở bài [Cache-aside và bài toán lệch dữ liệu cache–DB](/posts/cache-aside-va-invalidation).
+::::
 
 ### 3.4 Truy vấn tìm kiếm và vấn đề N+1
+
+**Ý chính:** trang danh sách dùng một câu SQL trả thẳng DTO, chỉ giữ loại phòng còn đủ phòng ở **mọi** đêm; trang chi tiết tránh N+1 bằng fetch có chủ đích.
 
 ```sql
 SELECT h.id, h.name, h.rating, l.city, MIN(avail.min_price) AS from_price
@@ -338,10 +389,17 @@ LIMIT :size OFFSET :offset;
 ```
 
 :::pitfall[Duyệt quan hệ @OneToMany lazy trong danh sách gây N+1 query]{level=mid}
-Ở API chi tiết khách sạn, nếu map `Hotel` với `@OneToMany List<RoomType>` lazy rồi duyệt từng khách sạn trong danh sách, Hibernate sẽ bắn 1 + N câu query. Dùng `@EntityGraph(attributePaths = {"location", "roomTypes"})` hoặc `join fetch` cho trang chi tiết, và **projection DTO** (như câu native trên) cho trang danh sách. Chi tiết ở bài [ORM và JPA](/posts/orm-va-jpa).
+N+1: một câu lấy danh sách, rồi thêm một câu cho mỗi phần tử. Nếu map `Hotel` với `@OneToMany List<RoomType>` lazy rồi duyệt từng khách sạn trong danh sách, Hibernate bắn 1 + N câu query.
+
+- Trang chi tiết: `@EntityGraph(attributePaths = {"location", "roomTypes"})` hoặc `join fetch`.
+- Trang danh sách: **projection DTO** (như câu native trên).
+
+Chi tiết ở bài [ORM và JPA](/posts/orm-va-jpa).
 :::
 
 ### 3.5 Các mốc triển khai
+
+**Ý chính:** mỗi mốc kết thúc bằng một tiêu chí kiểm được; chống overbooking nằm ở M4 và phải có test đồng thời.
 
 | Mốc | Nội dung | Định nghĩa "xong" |
 | --- | --- | --- |
@@ -353,11 +411,25 @@ LIMIT :size OFFSET :offset;
 | M5 | Coupon, review, job hết hạn booking | Test tương ứng pass |
 | M6 | Bảo mật (JWT), observability (Actuator, Micrometer), load test | Đạt NFR ở [mục 1.5 phần 1](/posts/pet-project-thuc-hanh) |
 
-Trước khi deploy thật (sau M6), kiểm lại dự án theo [12-Factor App](/posts/twelve-factor-app): config và secret lấy từ biến môi trường chứ không nằm trong `application-prod.yml`, ứng dụng tắt êm khi nhận SIGTERM (`server.shutdown=graceful`, readiness probe), và migration Flyway chạy thành một Job riêng thay vì lúc mỗi replica khởi động.
+Trước khi deploy thật, còn ba việc: kiểm theo 12-Factor, phân quyền theo object, và đảm bảo SIGTERM tới được JVM.
 
-Ở M6, JWT mới chỉ trả lời "ai đang gọi"; câu "người này được sửa khách sạn nào" (role, permission, kiểm tra quyền sở hữu từng object) xem ở [Phân quyền, SSO và OAuth2](/posts/phan-quyen-rbac-sso-va-oauth2). Tắt êm chỉ chạy được nếu SIGTERM tới được JVM: chạy `java` qua shell form trong Dockerfile thì process PID 1 là `sh` và tín hiệu bị nuốt, xem [Hệ điều hành cho backend](/posts/he-dieu-hanh-kernel-process-thread); còn chạy container bằng user không phải root và xoay log không làm đầy đĩa có ở [Linux cho backend](/posts/linux-file-system-va-shell).
+::::deep[Trước khi deploy thật: 12-Factor, phân quyền, SIGTERM và Linux]
+Trước khi deploy thật (sau M6), kiểm lại theo [12-Factor App](/posts/twelve-factor-app):
+
+- config và secret lấy từ biến môi trường, không nằm trong `application-prod.yml`;
+- ứng dụng tắt êm khi nhận SIGTERM (`server.shutdown=graceful`, readiness probe);
+- migration Flyway chạy thành một Job riêng, không chạy lúc mỗi replica khởi động.
+
+Những thứ M6 chưa phủ:
+
+- JWT mới trả lời "ai đang gọi". Câu "người này được sửa khách sạn nào" (role, permission, kiểm tra quyền sở hữu từng object) ở [Phân quyền, SSO và OAuth2](/posts/phan-quyen-rbac-sso-va-oauth2).
+- Tắt êm chỉ chạy nếu SIGTERM tới được JVM. Chạy `java` qua shell form trong Dockerfile thì PID 1 là `sh` và tín hiệu bị nuốt; xem [Hệ điều hành cho backend](/posts/he-dieu-hanh-kernel-process-thread).
+- Chạy container bằng user không phải root và xoay log không làm đầy đĩa: xem [Linux cho backend](/posts/linux-file-system-va-shell).
+::::
 
 ## 4. Chiến lược test
+
+**Ý chính:** nhiều unit test ở đáy, ít E2E ở đỉnh. Giá trị nhất là test đồng thời trên MySQL thật bằng Testcontainers (thư viện chạy database thật trong Docker khi test).
 
 ```mermaid
 flowchart TB
@@ -376,9 +448,12 @@ flowchart TB
 | Concurrency | Không overbooking | 20 thread tranh 1 phòng → đúng 1 thành công |
 
 :::tradeoff[Test với H2 hay MySQL thật qua Testcontainers]{level=mid}
-Dùng MySQL thật qua Testcontainers thay cho H2: H2 khác MySQL về cú pháp, `CHECK`, hành vi khoá — test pass trên H2 không chứng minh gì về production.
+Dùng MySQL thật qua Testcontainers thay cho H2. H2 khác MySQL về cú pháp, `CHECK`, hành vi khoá, nên test pass trên H2 không chứng minh gì về production.
 :::
 
+Test đồng thời: 20 thread chờ một `CountDownLatch`, cùng được thả ra tranh phòng cuối; kiểm tra đúng 1 thành công và mỗi đêm `booked_rooms == 1`.
+
+::::deep[Code BookingConcurrencyIT: 20 thread tranh 1 phòng]
 ```java
 @SpringBootTest
 @Testcontainers
@@ -422,6 +497,7 @@ class BookingConcurrencyIT {
     }
 }
 ```
+::::
 
 **Đọc tiếp:** các bài đi sâu vào từng phần của luồng đặt chỗ.
 
@@ -435,14 +511,13 @@ class BookingConcurrencyIT {
 
 **Đề (diễn đạt lại):** Với hệ thống đặt phòng ở trên, xác định các thực thể và quan hệ, vẽ ERD, rồi thiết kế ba API: tìm khách sạn theo địa điểm/số người/ngày, xem chi tiết khách sạn kèm loại phòng, và đặt phòng.
 
-**Lời giải:** trải trên cả hai phần: thực thể ở mục 2.1 và ERD ở mục 2.3 của [phần 1](/posts/pet-project-thuc-hanh), API ở mục 1 của bài này (tìm kiếm `GET /api/v1/hotels` với query param, chi tiết `GET /api/v1/hotels/{id}`, đặt phòng `POST /api/v1/bookings`). Phần "giá trị gia tăng" so với một lời giải tối thiểu là: bảng tồn kho theo đêm, trạng thái booking, idempotency key, và update có điều kiện để chống overbooking.
+**Lời giải:** thực thể ở mục 2.1, ERD ở mục 2.3 của [phần 1](/posts/pet-project-thuc-hanh); API ở mục 1 bài này (`GET /api/v1/hotels` với query param, `GET /api/v1/hotels/{id}`, `POST /api/v1/bookings`). Phần "giá trị gia tăng" so với lời giải tối thiểu: tồn kho theo đêm, trạng thái booking, idempotency key, update có điều kiện.
 
 ### Bài 2 (tự đặt) — Mở rộng yêu cầu: huỷ phòng
 
 **Đề:** Product muốn thêm "huỷ booking miễn phí nếu còn hơn 24 giờ trước check-in". Hãy viết BDD và chỉ ra những gì phải đổi.
 
-**Lời giải:**
-
+::::deep[Lời giải Bài 2: BDD huỷ phòng và các thay đổi kéo theo]
 ```gherkin
 Scenario: Huỷ miễn phí
   Given booking CONFIRMED với check-in sau 3 ngày
@@ -460,58 +535,99 @@ Scenario: Huỷ hai lần
   Then response 200 với cùng trạng thái (idempotent), số phòng không bị cộng thêm lần nữa
 ```
 
-Những gì phải đổi: thêm chuyển trạng thái `CONFIRMED → CANCELLED` (và `PENDING → CANCELLED`); câu update trả phòng có điều kiện `WHERE status IN ('PENDING','CONFIRMED')` để chỉ trả một lần; "24 giờ trước check-in" phải tính theo **múi giờ của khách sạn** (cần thêm cột `time_zone` cho hotel) — một yêu cầu tưởng nhỏ lại kéo theo thay đổi schema, đúng kiểu thứ nên phát hiện ở bước spec chứ không phải lúc code.
+Những gì phải đổi:
+
+- Thêm chuyển trạng thái `CONFIRMED → CANCELLED` (và `PENDING → CANCELLED`).
+- Câu update trả phòng có điều kiện `WHERE status IN ('PENDING','CONFIRMED')` để chỉ trả một lần.
+- "24 giờ trước check-in" phải tính theo **múi giờ của khách sạn**, nên cần thêm cột `time_zone` cho hotel.
+
+Một yêu cầu tưởng nhỏ lại kéo theo thay đổi schema: đúng kiểu thứ nên phát hiện ở bước spec chứ không phải lúc code.
+::::
+
+## Ghi nhớ
+
+- Giải thích được vì sao check-then-act gây overbooking và vì sao một câu UPDATE có điều kiện thì không.
+- Biết vì sao phải so số dòng bị ảnh hưởng với **số đêm**, và điều gì rollback các đêm đã trừ.
+- Chỉ ra được chốt chặn idempotency thật (unique constraint) và cách xử lý hai request cùng key đến đồng thời.
+- Kể được ba layer, quy tắc phụ thuộc và cách khoá nó bằng ArchUnit.
+- Giải thích được vì sao test bằng MySQL thật, và viết được test 20 thread tranh 1 phòng.
 
 ## Câu hỏi phỏng vấn
 
 ### Junior
 
 :::interview[Vì sao API tìm kiếm dùng GET với query param thay vì POST?]{level=junior}
+**Vì tìm kiếm chỉ đọc, an toàn và idempotent, đúng ngữ nghĩa của GET, nên cache được và chia sẻ link được.**
 
-Tìm kiếm chỉ đọc dữ liệu, không thay đổi trạng thái, nên là thao tác an toàn và idempotent — đúng ngữ nghĩa của GET. GET cache được, bookmark và chia sẻ được link. Các tiêu chí lọc nằm ở query string; định danh tài nguyên (như hotelId) nằm ở path. POST chỉ hợp lý khi bộ lọc quá phức tạp hoặc quá dài cho URL.
+Các tiêu chí lọc nằm ở query string; định danh tài nguyên (như hotelId) nằm ở path. POST chỉ hợp lý khi bộ lọc quá phức tạp hoặc quá dài cho URL.
 :::
 
 :::interview[Vì sao API tạo booking trả 201 Created kèm header Location thay vì 200?]{level=junior}
-201 nói rõ một tài nguyên mới đã được tạo, cụ thể hơn 200 vốn chỉ là "thành công". Header `Location` chứa URL của tài nguyên mới (`/api/v1/bookings/1001`) để client gọi tiếp mà không phải tự ghép đường dẫn. Body thường trả luôn bản thể vừa tạo để client khỏi gọi thêm một GET. Khi client gửi lại cùng Idempotency-Key, server có thể trả lại đúng response cũ (201 cùng body) hoặc 200, miễn là nhất quán và được ghi trong tài liệu API.
+**201 nói rõ đã tạo một tài nguyên mới, cụ thể hơn 200 ("thành công"); `Location` cho client URL của nó.**
+
+Header `Location` chứa `/api/v1/bookings/1001` để client gọi tiếp mà không tự ghép đường dẫn. Body thường trả luôn bản thể vừa tạo để khỏi gọi thêm một GET. Khi client gửi lại cùng Idempotency-Key, server có thể trả lại đúng response cũ (201 cùng body) hoặc 200, miễn là nhất quán và được ghi trong tài liệu API.
 :::
 
 ### Mid
 
 :::interview[Controller, service, repository mỗi lớp chịu trách nhiệm gì? Vì sao không trả entity ra ngoài controller?]{level=mid}
+**Controller lo HTTP, service lo use case và transaction, repository lo truy cập dữ liệu; trả entity ra ngoài biến cấu trúc DB thành hợp đồng API.**
 
-Controller lo HTTP: nhận và validate DTO, gọi service, map kết quả/lỗi ra status code. Service chứa use case, quy tắc nghiệp vụ, ranh giới transaction. Repository lo truy cập dữ liệu. Trả entity ra ngoài làm lộ cấu trúc DB thành hợp đồng API (đổi cột là vỡ client), dễ dính lazy loading ngoài transaction, vòng lặp JSON ở quan hệ hai chiều và lộ trường nhạy cảm. DTO tách hợp đồng API khỏi mô hình dữ liệu.
+- Controller: nhận và validate DTO, gọi service, map kết quả/lỗi ra status code.
+- Service: use case, quy tắc nghiệp vụ, ranh giới transaction.
+- Trả entity: đổi cột là vỡ client, dễ dính lazy loading ngoài transaction, vòng lặp JSON ở quan hệ hai chiều, lộ trường nhạy cảm. DTO tách hợp đồng API khỏi mô hình dữ liệu.
 :::
 
 :::interview[Idempotency key là gì và triển khai thế nào cho API đặt phòng?]{level=mid}
+**Một key duy nhất client gửi kèm mỗi ý định đặt phòng; server gặp lại key thì trả kết quả cũ thay vì tạo booking mới.**
 
-Client sinh một key duy nhất (UUID) cho mỗi ý định đặt phòng và gửi trong header. Server lưu key cùng booking với unique constraint (user_id, key). Nếu nhận lại cùng key, server trả về kết quả cũ thay vì tạo booking mới. Nhờ vậy client có thể retry an toàn khi timeout. Cần xử lý cả trường hợp hai request cùng key đến đồng thời — unique constraint sẽ chặn request thứ hai, bắt lỗi đó và trả booking đã có.
+Client sinh UUID và gửi trong header. Server lưu key cùng booking với unique constraint (user_id, key). Nhờ vậy client retry an toàn khi timeout. Hai request cùng key đến đồng thời: unique constraint chặn request thứ hai, bắt lỗi đó và trả booking đã có.
 :::
 
 :::interview[Vì sao nên test với MySQL thật (Testcontainers) thay vì H2?]{level=mid}
+**Vì những thứ quan trọng nhất của hệ thống (update có điều kiện, unique constraint, query tìm kiếm) chính là chỗ H2 dễ cho kết quả khác MySQL.**
 
-H2 khác MySQL ở cú pháp, hàm ngày giờ, việc thực thi CHECK constraint, collation và hành vi khoá/isolation. Những thứ quan trọng nhất của hệ thống này (update có điều kiện, unique constraint, query tìm kiếm) chính là thứ H2 dễ cho kết quả khác. Testcontainers chạy đúng phiên bản MySQL như production nên test có giá trị thật.
+H2 khác MySQL ở cú pháp, hàm ngày giờ, việc thực thi CHECK constraint, collation và hành vi khoá/isolation. Testcontainers chạy đúng phiên bản MySQL như production nên test có giá trị thật.
 :::
 
 :::interview[Tại sao một @Transactional method lại không rollback khi có exception?]{level=mid}
+**Thường vì exception là checked, bị nuốt trong method, hoặc lời gọi không đi qua proxy.**
 
-Các lý do phổ biến: exception là checked exception (Spring mặc định chỉ rollback với RuntimeException và Error, cần `rollbackFor`); exception bị bắt và nuốt bên trong method; method được gọi nội bộ qua `this` nên không đi qua proxy; method không phải public (với proxy mặc định ở các bản Spring cũ); hoặc engine bảng không hỗ trợ transaction.
+- Checked exception: Spring mặc định chỉ rollback với RuntimeException và Error, cần `rollbackFor`.
+- Exception bị bắt và nuốt bên trong method.
+- Gọi nội bộ qua `this` nên không đi qua proxy.
+- Method không phải public (với proxy mặc định ở các bản Spring cũ).
+- Engine bảng không hỗ trợ transaction.
 :::
 
 ### Senior
 
 :::interview[Hai người cùng đặt căn phòng cuối cùng. Bạn thiết kế thế nào để không overbooking?]{level=senior}
+**Tồn kho theo loại phòng × đêm, một câu UPDATE có điều kiện cho cả khoảng ngày, số dòng bị ảnh hưởng phải bằng số đêm, sai thì rollback và trả 409.**
 
-Lưu tồn kho theo từng loại phòng × đêm. Trong một transaction, chạy một câu UPDATE có điều kiện `booked = booked + q WHERE ... AND total - booked >= q` cho cả khoảng ngày, rồi kiểm tra số dòng bị ảnh hưởng bằng số đêm; nếu không thì rollback và trả 409. InnoDB khoá dòng khi update và đánh giá lại điều kiện trên phiên bản mới nhất, nên request thứ hai sẽ thất bại. Thêm CHECK constraint `booked <= total` làm lưới an toàn. Các lựa chọn khác: SELECT FOR UPDATE, optimistic locking với version (tệ khi tranh chấp cao), hoặc giữ chỗ trên Redis khi tải rất lớn. Và bắt buộc có test đồng thời chứng minh điều đó.
+- Câu update: `booked = booked + q WHERE ... AND total - booked >= q`.
+- InnoDB khoá dòng khi update và đánh giá lại điều kiện trên phiên bản mới nhất, nên request thứ hai thất bại.
+- Thêm CHECK constraint `booked <= total` làm lưới an toàn.
+- Lựa chọn khác: SELECT FOR UPDATE, optimistic locking với version (tệ khi tranh chấp cao), hoặc giữ chỗ trên Redis khi tải rất lớn.
+- Bắt buộc có test đồng thời chứng minh điều đó.
 :::
 
 :::interview[Hệ thống chạy 3 instance. Làm sao để job trả phòng cho booking hết hạn không chạy trùng?]{level=senior}
+**Làm cho thao tác tự an toàn khi chạy trùng bằng update trạng thái có điều kiện, rồi thêm khoá phân tán nếu muốn.**
 
-Làm cho thao tác tự an toàn khi chạy trùng: câu update chuyển trạng thái có điều kiện `WHERE status = 'PENDING' AND expires_at < now()` và chỉ trả phòng cho những dòng thực sự đổi trạng thái (trong cùng transaction). Thêm một lớp nữa là khoá phân tán như ShedLock (bảng lock trong DB) để chỉ một instance chạy mỗi lượt, hoặc `SELECT ... FOR UPDATE SKIP LOCKED` để các instance chia nhau xử lý theo lô.
+- Update `WHERE status = 'PENDING' AND expires_at < now()` và chỉ trả phòng cho những dòng thực sự đổi trạng thái, trong cùng transaction.
+- Lớp thêm: khoá phân tán như ShedLock (bảng lock trong DB) để chỉ một instance chạy mỗi lượt.
+- Hoặc `SELECT ... FOR UPDATE SKIP LOCKED` (bỏ qua dòng đang bị khoá) để các instance chia nhau xử lý theo lô.
 :::
 
 :::interview[Lượng tìm kiếm tăng 100 lần. Bạn sẽ mở rộng thế nào?]{level=senior}
+**Đo trước, rồi mở rộng theo thứ tự chi phí: index, read replica, cache, search engine; luồng đặt phòng vẫn đi vào DB chính.**
 
-Đo trước: xem p95, `EXPLAIN` các query, tỉ lệ cache hit. Sau đó theo thứ tự chi phí: index phù hợp (city, sleeps, khoá chính tồn kho), read replica cho tìm kiếm (chấp nhận trễ vài giây vì kết quả tìm kiếm chỉ mang tính tham khảo — kiểm tra lại chắc chắn lúc đặt), cache kết quả theo bộ tham số với TTL ngắn, rồi chuyển tìm kiếm sang một search engine (Elasticsearch/OpenSearch) được đồng bộ qua sự kiện/CDC. Luồng đặt phòng vẫn đi vào DB chính để đảm bảo nhất quán.
+- Đo: p95, `EXPLAIN` các query, tỉ lệ cache hit.
+- Index phù hợp (city, sleeps, khoá chính tồn kho).
+- Read replica cho tìm kiếm: chấp nhận trễ vài giây vì kết quả tìm kiếm chỉ mang tính tham khảo, lúc đặt sẽ kiểm tra lại chắc chắn.
+- Cache kết quả theo bộ tham số với TTL ngắn.
+- Chuyển tìm kiếm sang search engine (Elasticsearch/OpenSearch) đồng bộ qua sự kiện/CDC.
 :::
 
 ## Từ vựng tiếng Anh
@@ -521,13 +637,12 @@ Làm cho thao tác tự an toàn khi chạy trùng: câu update chuyển trạng
 | overbooking | /ˌoʊvərˈbʊkɪŋ/ | đặt vượt số phòng | "A conditional update prevents overbooking under concurrent requests." |
 | race condition | /reɪs kənˈdɪʃn/ | tranh chấp đồng thời | "Check-then-act logic creates a race condition." |
 | idempotency key | /ˌaɪdemˈpoʊtənsi kiː/ | khoá chống xử lý trùng | "Clients send an idempotency key so retries don't create duplicate bookings." |
-| layered architecture | /ˈleɪərd ˈɑːrkɪtektʃər/ | kiến trúc phân lớp | "We follow a layered architecture and enforce it with ArchUnit." |
-| data transfer object (DTO) | /ˈdeɪtə ˈtrænsfɜːr ˈɑːbdʒekt/ | đối tượng truyền dữ liệu | "Controllers only expose DTOs, never JPA entities." |
-| pagination | /ˌpædʒɪˈneɪʃn/ | phân trang | "For chat history we use keyset pagination instead of offsets." |
-| test pyramid | /test ˈpɪrəmɪd/ | kim tự tháp test | "Most of our tests sit at the bottom of the test pyramid as fast unit tests." |
-| trade-off | /ˈtreɪd ɔːf/ | đánh đổi | "Optimistic locking avoids holding locks, but the trade-off is retries under contention." |
 | conditional update | /kənˈdɪʃ.ən.əl ˈʌp.deɪt/ | câu update kèm điều kiện | "A conditional update checks and decrements the inventory in one atomic statement." |
 | row lock | /roʊ lɑːk/ | khoá dòng | "InnoDB holds the row lock until the transaction commits, so the second request waits." |
+| layered architecture | /ˈleɪərd ˈɑːrkɪtektʃər/ | kiến trúc phân lớp | "We follow a layered architecture and enforce it with ArchUnit." |
+| data transfer object (DTO) | /ˈdeɪtə ˈtrænsfɜːr ˈɑːbdʒekt/ | đối tượng truyền dữ liệu | "Controllers only expose DTOs, never JPA entities." |
+| test pyramid | /test ˈpɪrəmɪd/ | kim tự tháp test | "Most of our tests sit at the bottom of the test pyramid as fast unit tests." |
+| trade-off | /ˈtreɪd ɔːf/ | đánh đổi | "Optimistic locking avoids holding locks, but the trade-off is retries under contention." |
 | distributed lock | /dɪˈstrɪb.juː.tɪd lɑːk/ | khoá phân tán | "We use ShedLock as a distributed lock so the expiry job runs on one instance at a time." |
 
 ---
