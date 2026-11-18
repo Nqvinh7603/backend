@@ -1,6 +1,6 @@
 ---
-title: "Case study: transaction fraud detection with Kafka and Redis"
-description: "Designing a fraud detection system for an e-wallet: the 100-transactions-in-5-minutes rule, load estimation, synchronous versus asynchronous checks, sliding-window counting with a Redis sorted set and Lua, idempotency when Kafka redelivers, preventing alert storms, rebuilding state by replay, and a comparison with Kafka Streams."
+title: "Case study: fraud detection with Kafka and Redis — topics, keys, windows and failures"
+description: "The Kafka angle of fraud detection for an e-wallet (the 100-transactions-in-5-minutes rule): topics and keys, partition count, event-time sliding windows in Redis, idempotent counting when Kafka redelivers, preventing alert storms, rebuilding state by replay, scaling the detector, and a comparison with Kafka Streams state stores."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -11,7 +11,7 @@ tags: [fraud-detection, kafka, redis, sliding-window, stream-processing, system-
 
 > **Kafka problems and patterns** series: [1. Partition count, large messages, lag and long-running tasks](/en/posts/kafka-so-partition-lag-va-tac-vu-dai) · [2. Dual writes, exactly-once and message ordering](/en/posts/kafka-dual-write-exactly-once-va-thu-tu) · **3. Case study: fraud detection with Kafka and Redis**
 
-An e-wallet the size of a big crypto exchange sees a huge number of transactions per minute, and plenty of fraud. This post designs a complete detection system for the rule "an account making 100 transactions in 5 minutes raises an alert", from requirements and estimates to failure modes. The course slides only give two diagrams; the numbers, the sliding window and the failure handling are my own work.
+An e-wallet the size of a big crypto exchange sees a huge number of transactions per minute, and plenty of fraud; the rule to catch is "an account making 100 transactions in 5 minutes raises an alert". The general design (synchronous scoring, API, fail-open, a 45-minute plan) is already in the [payment fraud detection case study](/en/posts/giao-tiep-realtime-va-message-broker); this post goes deep on the **asynchronous Kafka path** the slides draw: topics and keys, windows, counting without duplicates, failures and scaling. The slides only give two diagrams; the numbers and the failure handling are my own work.
 
 :::summary
 - Check **asynchronously**: the wallet records the transaction and emits an event; the detector reads Kafka, counts in Redis, emits a "rule hit". No latency added to the payment path.
@@ -28,14 +28,10 @@ An e-wallet the size of a big crypto exchange sees a huge number of transactions
 
 **Key idea:** quickly catch accounts with abnormal transaction frequency to limit damage, without slowing down or breaking the payment flow.
 
-**Functional:**
+- Ingest every wallet transaction; an account with **≥ 100 transactions in any 5 minutes** produces a "rule hit" for the risk team, an action service (temporary freeze, step-up authentication) and a case store.
+- Add "count/sum over a window" rules without rewriting the system.
 
-- Ingest every wallet transaction (transfer, withdrawal, deposit).
-- Rule: an account with **≥ 100 transactions in any 5 minutes** produces a "rule hit".
-- Rule hits go to: the risk operations team (alerts), an action service (temporary freeze or step-up authentication), a case store.
-- Add new "count/sum over a window" rules without rewriting the system (e.g. withdrawals totalling > 10,000 USD in 1 hour).
-
-**Non-functional** (my numbers, since the slides only say "detect quickly"):
+Non-functional requirements (my numbers, since the slides only say "detect quickly"):
 
 | Item | Target |
 | --- | --- |
@@ -92,17 +88,14 @@ An e-wallet the size of a big crypto exchange sees a huge number of transactions
 
 **State in Redis**: one sorted set per account, `fraud:win:{A}`, score = `occurred_at`, member = `transaction_id`. This is exactly the slide's "A: Transactions (transaction_id, amount, timestamp)" table, with a Redis structure chosen for it.
 
-**A side API** for the risk team: view an account's rule hits, change rule thresholds (stored in a DB, reloaded periodically by the detector).
+## 4. Where the detector sits: behind Kafka, off the payment path
 
-## 4. Synchronous or asynchronous check
+**Key idea:** the slides draw two options: the wallet calls the detector synchronously before recording the transaction, or the wallet records it and emits an event the detector reads through Kafka. Time-based counting rules suit the second; synchronous scoring and fail-open are analysed in the [general case study](/en/posts/giao-tiep-realtime-va-message-broker).
 
-**Key idea:** the slides show both. Synchronous blocks a bad transaction before money moves, but makes the payment flow depend on the detector. I choose asynchronous for counting rules, plus a very cheap synchronous check.
+On the Kafka path (slide 2): the wallet executes the transaction, writes the DB (TiDB), emits an event to the Transaction Topic; the Fraud Detector consumes it, counts in Redis (Rule State), emits to the Rule Hit Topic. Payments don't depend on the detector; in exchange, transactions 1 to 100 have gone through before detection.
 
-- **Synchronous** (slide 1): the wallet calls Fraud Detection, gets "not fraud", then records the transaction. Every transaction pays extra latency; a slow or dead detector makes payments slow or dead too, or forces you to fail open.
-- **Asynchronous** (slide 2): the wallet executes the transaction, writes the DB (TiDB), emits an event to the Transaction Topic; the Fraud Detector consumes it, counts in Redis (Rule State), emits to the Rule Hit Topic. Payments don't depend on the detector; in exchange, transactions 1 to 100 have gone through before detection.
-
-:::tradeoff[Block synchronously or detect asynchronously]{level=senior}
-**Synchronous** is worth it when a single bad transaction already causes major damage and the rule takes a few ms (a blocklist, an amount limit). **Asynchronous** is worth it when the rule must look at a sequence of transactions over time, like 100 transactions in 5 minutes: by nature it can only conclude after many transactions. My hybrid: the asynchronous detector emits rule hits; the action service writes a flag `fraud:block:{A}` to Redis; the wallet does a single `GET` on that flag before each transaction (under 1 ms). Transaction 101 onwards is blocked. If Redis doesn't answer, the wallet fails open for small amounts and fails closed for large ones.
+:::tradeoff[Rule hits only alert, or loop back to block transactions]{level=senior}
+A rule hit through Kafka arrives after the transaction, so on its own it blocks nothing. **Alert only** keeps the architecture simple and accepts that a fraudster runs a few more seconds. **Loop back to block**: the action service reads the rule-hit topic and writes a flag `fraud:block:{A}` to Redis, and the wallet does a single `GET` on it before each transaction (under 1 ms), so transaction 101 onwards is blocked. The price is one more synchronous dependency for the wallet, and a fail-open or fail-closed choice when Redis doesn't answer. I loop back to block, failing open for small amounts.
 :::
 
 ## 5. High-level design
@@ -150,7 +143,7 @@ redis.call('PEXPIRE', KEYS[1], win + late)
 return redis.call('ZCOUNT', KEYS[1], ts - win, ts)            -- transactions in the 5 minutes up to ts
 ```
 
-The detector calls the script and emits a rule hit if the result is ≥ 100. The `{A}` in the key is a Redis Cluster hash tag, so all of an account's keys live on the same shard if you later need several.
+The detector calls the script and emits a rule hit if the result is ≥ 100. The `{A}` in the key is a Redis Cluster hash tag, so all of an account's keys live on the same shard if you later need several. Unlike the counter in the [general case study](/en/posts/giao-tiep-realtime-va-message-broker) (system time at synchronous scoring), the score here is the **event time** taken from the Kafka event, because the detector may run behind.
 
 ::::deep[Event time, late events and amount-sum rules]
 - **Event time, not processing time**: count by `occurred_at`. When the consumer lags 2 minutes and then catches up, transactions still land in their own windows. Counting by processing time makes 300 transactions spread over 15 minutes look like they happened within 5: a false alarm.
@@ -220,16 +213,15 @@ builder.stream("wallet.transactions", Consumed.with(Serdes.String(), txSerde))
 **Kafka Streams** (or Flink): no Redis to run, windows and grace periods built in, exactly-once from the transaction topic to the rule-hit topic, state in RocksDB backed by a changelog topic. The price: rebalances must restore state (you need standby replicas), changing rules usually means a redeploy, and `count()` double counts if the source emits duplicates (dedupe first). **Redis**: rules change by configuration, state is readable from outside (the wallet checks the flag, the risk team looks things up), the detector is stateless so scaling and recovery are simple. The price: one more system to operate, and a network round trip per event. For a few fixed rules at high volume I lean towards Kafka Streams; for many rules tuned by the risk team, I pick Redis like the slides.
 :::
 
-## 10. Presenting it in 45 minutes
+## 10. Scaling the detector and changing the partition count
 
-**Key idea:** spend half the time on the sliding-window deep dive and failures; that's where interviewers tell mid from senior.
+**Key idea:** the detector holds no state, so scaling is just adding consumers, up to the partition count. Because state lives in Redis by `account_id` rather than by partition, even adding partitions doesn't break the count.
 
-1. **Requirements (5 min)**: ask for the exact rule, what happens after detection, whether blocking is allowed, the load.
-2. **Estimation (5 min)**: 1,160/s average, 20,000/s design, 6 MB/s Kafka, ~1 GB Redis.
-3. **Sync or async (5 min)**: state the trade-off, choose the hybrid.
-4. **High-level diagram (10 min)**: outbox, keyed topic, detector, Redis, rule hits, block flag.
-5. **Deep dive (15 min)**: where fixed windows go wrong, sorted set + Lua, idempotency on redelivery, event time, alert storms.
-6. **Failures and extensions (5 min)**: the table in section 8, the Kafka Streams alternative, adding an amount-sum rule.
+- **Adding consumers**: at most 24 consumers have work (the partition count). Use `CooperativeStickyAssignor` and `group.instance.id` (static membership) so rolling deploys don't stop the whole group.
+- **Adding partitions**: key `A` may move to another partition. With external state, the new consumer still reads the right sorted set `fraud:win:{A}`; you only want to avoid two consumers handling `A` during the move (the Lua script is atomic, so it stays correct anyway). With Kafka Streams, local state is split by partition, so adding input partitions forces an application reset or a repartition.
+- **Monitoring**: time lag of the `fraud-detector` group is the key metric, because lag is detection delay. Add p99 latency of the Lua script and the number of events dropped for being too late.
+
+A 45-minute presentation plan for the whole problem is in the [general case study](/en/posts/giao-tiep-realtime-va-message-broker); when asked to go deep on Kafka, I use sections 6–9 of this post.
 
 ## Exercises
 
@@ -249,7 +241,7 @@ Add a rule: an account whose total **withdrawals** exceed 10,000 USD in 1 hour r
 
 - Estimate the Kafka load and Redis memory for 100 million transactions/day, with the arithmetic.
 - Explain why fixed windows miss bursts and over-count, and why a sorted set doesn't.
-- Present the trade-off between synchronous and asynchronous checks, and the hybrid with a block flag.
+- Explain why a stateless detector scales easily, and why adding partitions doesn't break the Redis count.
 - Know the order "send the rule hit, then set the flag", and why.
 - Describe recovering from a lost Redis by replaying from Kafka.
 
@@ -271,10 +263,10 @@ Fixed windows miss a burst that straddles two buckets; a sliding window doesn't,
 
 ### Mid
 
-:::interview[Synchronous or asynchronous fraud checks?]{level=mid}
-**Asynchronous for rules over a time sequence, plus a very cheap synchronous check (reading a block flag) in the payment path.**
+:::interview[Does adding partitions to the transaction topic break the count?]{level=mid}
+**No, because state lives in Redis by `account_id`, not tied to a partition; whichever consumer gets the key reads the right sorted set.**
 
-Synchronous checks make payments depend on the detector and add latency. A rule like "100 transactions in 5 minutes" can only conclude after many transactions anyway, so async loses nothing; the block flag stops the very next transaction.
+Counting with Kafka Streams local state is different: state is split by partition, so adding input partitions needs a reset or a repartition. Over-provisioning partitions up front avoids the question anyway.
 :::
 
 :::interview[A consumer crashes and Kafka redelivers events. Is the count wrong?]{level=mid}

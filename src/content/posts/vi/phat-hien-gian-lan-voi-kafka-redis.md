@@ -1,6 +1,6 @@
 ---
-title: "Case study: phát hiện gian lận giao dịch với Kafka và Redis"
-description: "Thiết kế hệ thống phát hiện gian lận cho ví điện tử: luật 100 giao dịch trong 5 phút, ước lượng tải, chọn kiểm tra đồng bộ hay bất đồng bộ, đếm cửa sổ trượt bằng Redis sorted set và Lua, idempotency khi Kafka giao lại, chống bão cảnh báo, dựng lại state bằng replay, và so sánh với Kafka Streams."
+title: "Case study: phát hiện gian lận với Kafka và Redis — topic, key, cửa sổ và hỏng hóc"
+description: "Góc nhìn Kafka của bài toán phát hiện gian lận cho ví điện tử (luật 100 giao dịch trong 5 phút): topic và key, số partition, cửa sổ trượt theo event time trong Redis, đếm idempotent khi Kafka giao lại, chống bão cảnh báo, dựng lại state bằng replay, scale detector, và so sánh với state store của Kafka Streams."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -11,7 +11,7 @@ tags: [fraud-detection, kafka, redis, sliding-window, stream-processing, system-
 
 > Cụm bài **Kafka: bài toán và pattern**: [1. Số partition, message lớn, lag và tác vụ chạy lâu](/posts/kafka-so-partition-lag-va-tac-vu-dai) · [2. Dual write, exactly-once và thứ tự message](/posts/kafka-dual-write-exactly-once-va-thu-tu) · **3. Case study: phát hiện gian lận với Kafka và Redis**
 
-Một ví điện tử cỡ sàn crypto lớn có rất nhiều giao dịch mỗi phút, và cũng nhiều gian lận. Bài này thiết kế trọn một hệ thống phát hiện theo luật "một tài khoản làm 100 giao dịch trong 5 phút thì báo động", từ yêu cầu, ước lượng tới các kiểu hỏng. Slide khoá học chỉ đưa hai sơ đồ; phần số liệu, cửa sổ trượt và xử lý lỗi là mình tự làm.
+Một ví điện tử cỡ sàn crypto lớn có rất nhiều giao dịch mỗi phút, và cũng nhiều gian lận; luật cần bắt là "một tài khoản làm 100 giao dịch trong 5 phút thì báo động". Thiết kế tổng quát (chấm điểm đồng bộ, API, fail-open, kế hoạch 45 phút) đã có ở [case study phát hiện gian lận thanh toán](/posts/giao-tiep-realtime-va-message-broker); bài này chỉ đi sâu đường **bất đồng bộ qua Kafka** mà slide vẽ: topic và key, cửa sổ, đếm không trùng, hỏng hóc và scale. Slide chỉ đưa hai sơ đồ; số liệu và phần xử lý lỗi là mình tự làm.
 
 :::summary
 - Kiểm tra **bất đồng bộ**: ví ghi giao dịch rồi phát event; detector đọc Kafka, đếm trong Redis, phát "rule hit". Không thêm latency vào luồng thanh toán.
@@ -28,14 +28,10 @@ Một ví điện tử cỡ sàn crypto lớn có rất nhiều giao dịch mỗ
 
 **Ý chính:** phát hiện nhanh tài khoản có tần suất giao dịch bất thường để giảm thiệt hại, mà không làm chậm hay làm hỏng luồng thanh toán.
 
-**Chức năng:**
+- Nhận mọi giao dịch của ví; tài khoản có **≥ 100 giao dịch trong bất kỳ 5 phút nào** thì phát một "rule hit" cho đội rủi ro, service hành động (tạm khoá, xác thực thêm) và kho hồ sơ.
+- Thêm luật dạng "đếm/tổng trong cửa sổ" mà không viết lại hệ thống.
 
-- Nhận mọi giao dịch của ví (chuyển, rút, nạp).
-- Luật: một tài khoản có **≥ 100 giao dịch trong bất kỳ 5 phút nào** thì phát một "rule hit".
-- Rule hit đi tới: đội vận hành rủi ro (cảnh báo), service hành động (tạm khoá hoặc yêu cầu xác thực thêm), kho hồ sơ vụ việc.
-- Thêm luật mới dạng "đếm/tổng trong cửa sổ" mà không phải viết lại hệ thống (ví dụ tổng tiền rút > 10.000 USD trong 1 giờ).
-
-**Phi chức năng** (mình tự đặt số, vì slide chỉ ghi "phát hiện nhanh"):
+Yêu cầu phi chức năng (mình tự đặt số, vì slide chỉ ghi "phát hiện nhanh"):
 
 | Mục | Mục tiêu |
 | --- | --- |
@@ -92,17 +88,14 @@ Một ví điện tử cỡ sàn crypto lớn có rất nhiều giao dịch mỗ
 
 **State trong Redis**: một sorted set mỗi tài khoản, `fraud:win:{A}`, score = `occurred_at`, member = `transaction_id`. Đây đúng là bảng "A: Transactions (transaction_id, amount, timestamp)" trong slide, chỉ chọn cấu trúc Redis cho nó.
 
-**API phụ** cho đội rủi ro: xem rule hit của tài khoản, đổi ngưỡng luật (lưu DB, detector nạp lại định kỳ).
+## 4. Vị trí của detector: sau Kafka, ngoài đường thanh toán
 
-## 4. Kiểm tra đồng bộ hay bất đồng bộ
+**Ý chính:** slide vẽ hai cách: ví gọi detector đồng bộ trước khi ghi giao dịch, hoặc ví ghi giao dịch rồi phát event để detector đọc qua Kafka. Luật đếm theo thời gian hợp với cách thứ hai; phần chấm điểm đồng bộ và fail-open đã phân tích ở [case study tổng quát](/posts/giao-tiep-realtime-va-message-broker).
 
-**Ý chính:** slide trình bày hai cách. Đồng bộ chặn được giao dịch xấu trước khi tiền đi, nhưng buộc luồng thanh toán phụ thuộc vào detector. Mình chọn bất đồng bộ cho luật đếm, cộng một kiểm tra đồng bộ rất rẻ.
+Với đường Kafka (slide 2): ví thực hiện giao dịch, ghi DB (TiDB), phát event vào Transaction Topic; Fraud Detector đọc, đếm trong Redis (Rule State), phát vào Rule Hit Topic. Thanh toán không phụ thuộc detector; đổi lại, giao dịch thứ 1 tới 100 đã đi trước khi phát hiện.
 
-- **Đồng bộ** (slide 1): ví gọi Fraud Detection, nhận "không gian lận" rồi mới ghi giao dịch. Thêm latency vào mỗi giao dịch; detector chậm hay chết thì thanh toán chậm hay chết theo, hoặc phải chọn fail-open.
-- **Bất đồng bộ** (slide 2): ví thực hiện giao dịch, ghi DB (TiDB), phát event vào Transaction Topic; Fraud Detector đọc, đếm trong Redis (Rule State), phát vào Rule Hit Topic. Thanh toán không phụ thuộc detector; đổi lại, giao dịch thứ 1 tới 100 đã đi trước khi phát hiện.
-
-:::tradeoff[Chặn đồng bộ hay phát hiện bất đồng bộ]{level=senior}
-**Đồng bộ** đáng khi một giao dịch xấu đã đủ gây thiệt hại lớn và luật tính được trong vài ms (danh sách đen, giới hạn số tiền). **Bất đồng bộ** đáng khi luật cần nhìn chuỗi giao dịch theo thời gian, như luật 100 giao dịch/5 phút: bản chất nó chỉ kết luận được sau khi đã có nhiều giao dịch. Cách lai mình chọn: detector bất đồng bộ phát rule hit; service hành động ghi cờ `fraud:block:{A}` vào Redis; ví chỉ làm một lệnh `GET` cờ đó trước mỗi giao dịch (dưới 1 ms). Giao dịch thứ 101 trở đi bị chặn. Nếu Redis không trả lời, ví fail-open cho số tiền nhỏ và fail-closed cho số tiền lớn.
+:::tradeoff[Rule hit chỉ cảnh báo hay quay lại chặn giao dịch]{level=senior}
+Rule hit qua Kafka đến sau giao dịch, nên tự nó không chặn được gì. **Chỉ cảnh báo** giữ kiến trúc đơn giản, chấp nhận kẻ gian chạy thêm vài giây. **Quay lại chặn**: service hành động đọc topic rule hit, ghi cờ `fraud:block:{A}` vào Redis, ví làm một lệnh `GET` cờ đó trước mỗi giao dịch (dưới 1 ms), nên giao dịch thứ 101 trở đi bị chặn. Cái giá là ví có thêm một phụ thuộc đồng bộ, và phải chọn fail-open hay fail-closed khi Redis không trả lời. Mình chọn quay lại chặn, fail-open cho số tiền nhỏ.
 :::
 
 ## 5. Thiết kế tổng thể
@@ -150,7 +143,7 @@ redis.call('PEXPIRE', KEYS[1], win + late)
 return redis.call('ZCOUNT', KEYS[1], ts - win, ts)            -- số giao dịch trong 5 phút tới ts
 ```
 
-Detector gọi script, nếu kết quả ≥ 100 thì phát rule hit. Dấu `{A}` trong key là hash tag của Redis Cluster, để mọi key của một tài khoản nằm cùng shard nếu sau này cần nhiều key.
+Detector gọi script, nếu kết quả ≥ 100 thì phát rule hit. Dấu `{A}` trong key là hash tag của Redis Cluster, để mọi key của một tài khoản nằm cùng shard nếu sau này cần nhiều key. Khác với bộ đếm trong [case study tổng quát](/posts/giao-tiep-realtime-va-message-broker) (dùng giờ hệ thống lúc chấm điểm đồng bộ), ở đây score là **event time** lấy từ event Kafka, vì detector có thể chạy trễ.
 
 ::::deep[Event time, event đến muộn và luật tính tổng tiền]
 - **Event time chứ không phải processing time**: đếm theo `occurred_at`. Khi consumer lag 2 phút rồi đuổi kịp, các giao dịch vẫn rơi đúng cửa sổ của chúng. Đếm theo giờ xử lý thì lag làm 300 giao dịch trải 15 phút trông như dồn trong 5 phút: báo động giả.
@@ -220,16 +213,15 @@ builder.stream("wallet.transactions", Consumed.with(Serdes.String(), txSerde))
 **Kafka Streams** (hoặc Flink): không thêm Redis, cửa sổ và grace period có sẵn, exactly-once từ topic giao dịch sang topic rule hit, state trong RocksDB có changelog topic. Giá: rebalance phải khôi phục state (cần standby replica), đổi luật thường phải deploy lại, đếm trùng do `count()` khi nguồn phát trùng (cần dedupe trước). **Redis**: luật đổi bằng cấu hình, state đọc được từ ngoài (ví kiểm tra cờ, đội rủi ro tra cứu), detector không có state nên scale và hồi phục đơn giản. Giá: thêm một hệ phải vận hành, và mỗi event một round-trip mạng. Với vài luật cố định và tải lớn, mình nghiêng Kafka Streams; với nhiều luật do đội rủi ro tự chỉnh, mình chọn Redis như slide.
 :::
 
-## 10. Trình bày trong 45 phút
+## 10. Scale detector và đổi số partition
 
-**Ý chính:** dành nửa thời gian cho deep dive cửa sổ trượt và hỏng hóc; đó là nơi người phỏng vấn phân biệt mid với senior.
+**Ý chính:** detector không giữ state nên scale chỉ là thêm consumer, tới đúng số partition. Vì state nằm ở Redis theo `account_id` chứ không theo partition, ngay cả việc tăng partition cũng không làm hỏng phép đếm.
 
-1. **Yêu cầu (5 phút)**: hỏi luật cụ thể, phát hiện xong thì làm gì, có được chặn giao dịch không, tải bao nhiêu.
-2. **Ước lượng (5 phút)**: 1.160/s trung bình, 20.000/s thiết kế, 6 MB/s Kafka, ~1 GB Redis.
-3. **Đồng bộ hay bất đồng bộ (5 phút)**: nêu trade-off, chọn lai.
-4. **Sơ đồ tổng thể (10 phút)**: outbox, topic có key, detector, Redis, rule hit, cờ chặn.
-5. **Deep dive (15 phút)**: cửa sổ cố định sai ở đâu, sorted set + Lua, idempotent khi giao lại, event time, bão cảnh báo.
-6. **Hỏng hóc và mở rộng (5 phút)**: bảng mục 8, phương án Kafka Streams, thêm luật tổng tiền.
+- **Thêm consumer**: tối đa 24 consumer có việc (bằng số partition). Dùng `CooperativeStickyAssignor` và `group.instance.id` (static membership) để deploy cuốn chiếu không dừng cả group.
+- **Tăng partition**: key `A` có thể chuyển sang partition khác. Với state ngoài, consumer mới vẫn đọc đúng sorted set `fraud:win:{A}`; chỉ cần tránh lúc chuyển hai consumer cùng xử lý `A` (script Lua đã nguyên tử nên vẫn đúng). Với Kafka Streams, state cục bộ chia theo partition, nên tăng partition đầu vào buộc phải reset ứng dụng hoặc repartition.
+- **Giám sát**: lag theo thời gian của group `fraud-detector` là chỉ số chính, vì lag chính là độ trễ phát hiện. Thêm p99 latency của script Lua và số event bị bỏ vì quá muộn.
+
+Kế hoạch trình bày 45 phút cho cả bài toán có ở [case study tổng quát](/posts/giao-tiep-realtime-va-message-broker); khi được hỏi sâu phần Kafka, mình dùng mục 6–9 của bài này.
 
 ## Bài tập
 
@@ -249,7 +241,7 @@ Thêm luật: tổng số tiền **rút** của một tài khoản vượt 10.00
 
 - Ước lượng được tải Kafka và bộ nhớ Redis cho 100 triệu giao dịch/ngày, có phép tính.
 - Giải thích được vì sao cửa sổ cố định bỏ sót và đếm thừa, còn sorted set thì không.
-- Trình bày được trade-off kiểm tra đồng bộ và bất đồng bộ, và cách lai bằng cờ chặn.
+- Giải thích được vì sao detector không state scale dễ, và vì sao tăng partition không hỏng phép đếm trong Redis.
 - Biết thứ tự "gửi rule hit rồi mới đặt cờ" và vì sao.
 - Kể được cách hồi phục khi mất Redis bằng replay từ Kafka.
 
@@ -271,10 +263,10 @@ Cửa sổ cố định bỏ sót chuỗi giao dịch vắt qua ranh giới hai 
 
 ### Mid
 
-:::interview[Kiểm tra gian lận đồng bộ hay bất đồng bộ?]{level=mid}
-**Bất đồng bộ cho luật theo chuỗi thời gian, cộng một kiểm tra đồng bộ rất rẻ (đọc cờ chặn) trong luồng thanh toán.**
+:::interview[Tăng partition của topic giao dịch thì phép đếm có bị hỏng không?]{level=mid}
+**Không, vì state nằm trong Redis theo `account_id`, không gắn với partition; consumer mới nhận key vẫn đọc đúng sorted set.**
 
-Đồng bộ làm thanh toán phụ thuộc vào detector và thêm latency. Luật "100 giao dịch trong 5 phút" vốn chỉ kết luận được sau nhiều giao dịch, nên bất đồng bộ không mất gì; cờ chặn giúp dừng từ giao dịch kế tiếp.
+Nếu đếm bằng state cục bộ của Kafka Streams thì khác: state chia theo partition, tăng partition đầu vào phải reset hoặc repartition. Dù sao cũng nên cấp dư partition từ đầu để tránh việc này.
 :::
 
 :::interview[Consumer crash và Kafka giao lại event. Số đếm có bị sai không?]{level=mid}
