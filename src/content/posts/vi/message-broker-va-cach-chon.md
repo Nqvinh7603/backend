@@ -46,7 +46,7 @@ sequenceDiagram
   C--)A: kết quả (khi có)
 ```
 
-Thời gian của luồng đồng bộ là **tổng** thời gian các lần gọi; xác suất thành công là **tích** xác suất thành công của từng service. Ba service 99,9% thì chuỗi còn khoảng 99,7%.
+Thời gian của luồng đồng bộ là **tổng** thời gian các lần gọi; xác suất thành công là **tích** xác suất thành công của từng service. Ba service 99,9% thì chuỗi còn khoảng 99,7%. Khi một mắt xích là bên thứ ba ngoài tầm kiểm soát (cổng thanh toán, nhà mạng SMS), timeout, retry và circuit breaker là lớp phòng thủ tối thiểu cho lời gọi đồng bộ; xem [bài timeout, retry và circuit breaker](/posts/timeout-retry-va-circuit-breaker).
 
 ## 2. Bài toán 01: gửi cùng một thông điệp tới nhiều service
 

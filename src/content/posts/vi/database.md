@@ -277,6 +277,8 @@ Mọi `ALTER TABLE`, kể cả `ALGORITHM=INSTANT`, đều cần **metadata lock
 
 PostgreSQL có các quy tắc riêng nhưng tinh thần giống nhau: từ PG 11, thêm cột có `DEFAULT` hằng số chỉ sửa metadata; tạo index không chặn ghi thì dùng `CREATE INDEX CONCURRENTLY`; đổi `int` sang `bigint` vẫn phải viết lại cả bảng.
 
+Các cách tránh đổi schema (cột JSON, cột dự phòng), DDL online với pt-online-schema-change/gh-ost và bẫy metadata lock được bàn kỹ hơn ở [Cột JSON, DDL online, kiểu dữ liệu và view](/posts/json-ddl-online-kieu-du-lieu-va-view).
+
 ### 5.2. Expand/contract: đổi schema mà không cần dừng hệ thống
 
 Khi deploy kiểu rolling, **code cũ và code mới chạy song song** trong vài phút. Vì vậy một migration phải tương thích với cả hai phiên bản code. Đổi tên cột `fullname` thành `display_name` bằng một lệnh `RENAME COLUMN` sẽ làm code cũ lỗi ngay lập tức. Cách làm an toàn chia thành nhiều bước, mỗi bước một lần deploy:

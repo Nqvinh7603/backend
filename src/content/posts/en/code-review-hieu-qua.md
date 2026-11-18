@@ -15,7 +15,7 @@ Nearly every team does code review, but few do it well. Two failure modes are co
 
 This post collects what it takes for review to be useful: what it's for, what to look at, the process, change size, how to write comments, and tooling. [Part 2](/en/posts/code-review-bat-dong-va-review-mau) covers what to do when reviewer and author disagree, plus two worked reviews of real code from the course.
 
-Related: [Git and commit conventions](/en/posts/git) for the author's side.
+Related: [Git and commit conventions](/en/posts/git) for the author's side; [Clean code: naming, functions and control flow](/en/posts/clean-code-dat-ten-ham-va-luong-dieu-khien) for what a reviewer looks at when judging readability.
 
 ## 1. What review is for
 

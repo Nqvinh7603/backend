@@ -46,7 +46,7 @@ sequenceDiagram
   C--)A: result (whenever ready)
 ```
 
-The latency of a synchronous chain is the **sum** of the calls; its success rate is the **product** of each service's success rate. Three services at 99.9% give a chain of roughly 99.7%.
+The latency of a synchronous chain is the **sum** of the calls; its success rate is the **product** of each service's success rate. Three services at 99.9% give a chain of roughly 99.7%. When one link is a third party you don't control (a payment gateway, an SMS carrier), timeouts, retries and circuit breakers are the minimum defence for synchronous calls; see [the timeouts, retries and circuit breakers post](/en/posts/timeout-retry-va-circuit-breaker).
 
 ## 2. Problem 01: sending the same message to several services
 

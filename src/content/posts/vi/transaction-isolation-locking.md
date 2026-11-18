@@ -175,6 +175,8 @@ InnoDB khoá **bản ghi trong index**, không khoá "dòng" trừu tượng. `U
 - **Gap lock** khoá khoảng trống giữa các bản ghi index; **next-key lock** = record lock + gap lock trước nó. Chúng có ở RR để chống phantom, và là nguồn deadlock "khó hiểu" khi nhiều transaction insert vào cùng một khoảng. Ở READ COMMITTED, InnoDB gần như không dùng gap lock.
 - **Metadata lock (MDL):** `ALTER TABLE` phải chờ mọi transaction đang dùng bảng kết thúc. Một transaction quên commit + một lệnh `ALTER` = mọi query sau đều xếp hàng chờ. Đây là một sự cố production kinh điển.
 
+Muốn thấy chính xác từng câu lệnh khoá gì (record, gap, next-key, insert intention, intention lock, AUTO-INC) ở RR và RC, bài [Lock trong InnoDB](/posts/innodb-lock-va-data-locks) đọc `performance_schema.data_locks` cho từng trường hợp trên MySQL 8.4.
+
 ### 3.2. `SKIP LOCKED` và `NOWAIT`
 
 Mẫu "job queue trong database" (MySQL 8+, Postgres 9.5+):
@@ -221,6 +223,8 @@ Bài [Đặt vé máy bay: giữ ghế khi nhiều người cùng đặt](/posts
 :::pitfall[Transaction chạy lâu làm undo log hoặc dead tuple phình to]{level=senior}
 Với MVCC, hệ quả production: **transaction chạy lâu là kẻ thù**. Nó giữ snapshot cũ, nên undo log (MySQL, theo dõi qua *history list length*) hoặc dead tuple (Postgres) không dọn được. Bảng phình to, mọi query chậm dần. Một batch job mở transaction 2 tiếng, hay một phiên console để `BEGIN` rồi đi ăn trưa, đều có thể gây chuyện này.
 :::
+
+Bên trong MVCC (undo log, read view, purge, số đo history list length) và so sánh với PostgreSQL nằm ở bài [Transaction từ bên trong](/posts/transaction-ben-trong-mvcc-undo-log); cách tìm và sửa các transaction mở quá lâu nằm ở bài [Transaction gây hại](/posts/transaction-gay-hai-va-cach-tim).
 
 ### 3.5. Check-then-insert và gap lock
 

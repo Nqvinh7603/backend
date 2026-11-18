@@ -428,6 +428,10 @@ Only **stateless, shared** things should be beans. DTOs and entities are data cr
 
 To keep dependencies between layers pointing the right way (controllers don't call repositories directly, the domain doesn't depend on the web layer), you can enforce it automatically with **ArchUnit** tests instead of relying on eyeballing code reviews.
 
+### Dependency Injection is not Dependency Inversion
+
+The names are similar but they answer different questions. **Dependency Injection** is a technique: who creates objects and hands them their dependencies (here, Spring, through the constructor). **Dependency Inversion** (the D in SOLID) is a principle: business modules don't depend on infrastructure modules, both depend on an abstraction, and that abstraction belongs to the business side. You can use DI and still break DIP: if a service receives a concrete `JpaOrderRepository` through its constructor, or imports JPA entities and `JpaRepository`, the business logic is still tied to infrastructure even though Spring does the wiring. Applying DIP means putting an `OrderRepository` interface next to the domain (with the methods the business needs) and letting a JPA adapter implement it. How to structure a codebase around this principle (hexagonal, onion, clean) is covered in [Codebase architecture: layered, hexagonal, onion, clean](/en/posts/kien-truc-layered-hexagonal-clean).
+
 ## Exercises
 
 ### Exercise 1: Move logic from controllers into services

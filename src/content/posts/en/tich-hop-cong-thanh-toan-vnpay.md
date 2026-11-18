@@ -13,7 +13,7 @@ tags: [payment-gateway, vnpay, payment-ipn, hmac-signature, state-machine]
 
 Most payment bugs aren't in the call to the gateway's API but in what happens **around** it: the user closes the browser halfway through, the gateway calls back three times, the callback arrives after the system has released the seat to someone else, or the amount is off by a factor of 100 because someone forgot the unit. This post walks through one complete integration with a redirect-style gateway (VNPay is the familiar example in Vietnam; MoMo, ZaloPay, OnePay and Stripe Checkout follow the same pattern), following the course's flow diagram with steps numbered 1 to 9.2.3, and then fills in what the slides leave blank. Part 1 covers the "integration": the data model, URL signing, the IPN, the return URL and security. [Part 2](/en/posts/thanh-toan-ipn-muon-va-doi-soat) covers "operations": IPNs that arrive after inventory was released, reconciliation, sandbox testing and a failure-mode table.
 
-[Idempotency part 2](/en/posts/idempotency-kafka-va-ipn-thanh-toan) already has a minimal IPN handler and explains why IPNs must be idempotent. This is the full picture of the integration. The business example is the airline booking from the [airline booking database series](/en/posts/thiet-ke-database-dat-ve-may-bay), but everything applies unchanged to orders or hotel bookings.
+[Idempotency part 2](/en/posts/idempotency-kafka-va-ipn-thanh-toan) already has a minimal IPN handler and explains why IPNs must be idempotent. This is the full picture of the integration. The business example is the airline booking from the [airline booking database series](/en/posts/thiet-ke-database-dat-ve-may-bay), but everything applies unchanged to orders or hotel bookings. Choosing which gateway (the evaluation order of security, reliability, performance and complexity; criteria and fees; the current PCI DSS version) and the general techniques for calling third parties (timeouts, retries, circuit breakers, webhooks) are in the [Third-party integration](/en/posts/tich-hop-api-ben-thu-ba) series; the basics of HMAC signatures are in the [encoding, hashing and signatures post](/en/posts/ma-hoa-hash-va-chu-ky-so).
 
 The `vnp_*` parameters below follow VNPay's integration docs, version 2.1.0. Gateway specs change; always check against the current documentation the gateway gives you when you register as a merchant. The URL-signing code was run with JDK 21; the SQL was run on PostgreSQL 16.
 
@@ -59,6 +59,20 @@ Paths 9.1 and 9.2 run in parallel with **no ordering**. The return URL can arriv
 :::pitfall[Updating payment status from the return URL's parameters]{level=mid}
 The return URL goes through the browser: the user can edit `vnp_ResponseCode=00` in the address bar, and if they close the tab after paying, that request never arrives. A system that settles status from the return URL both invites fraud (even with signature checks, an attacker can replay another order's successful URL unless you check the order id and amount) and misses orders that were actually paid. Use the return URL only to bring the user back to a result page and trigger the frontend to ask the backend; status is updated by the server-to-server IPN and the transaction-query job.
 :::
+
+### The money flow is not the information flow
+
+The diagram above is the **information** flow. Money takes a different, slower route: on day T it moves from the customer's account into the gateway's merchant account at the customer's bank, and the gateway reports the result to the backend (the IPN); on day T+1 the gateway transfers the money (minus fees) from its settlement account to the merchant's bank account. The gateway reconciles with both banks along the way.
+
+```mermaid
+flowchart LR
+    K[Customer account] -->|"Day T: transfer"| G[Gateway account at customer's bank]
+    G -->|reports result| P[Payment gateway]
+    P -->|IPN| M[Merchant backend]
+    P -->|"Day T+1: settlement minus fees"| A[Merchant bank account]
+```
+
+What this means for the backend: "paid" (a successful IPN) and "money received" (settlement) are two different events at least a day apart; revenue reports and the ledger must tell them apart, as in [part 2](/en/posts/thanh-toan-ipn-muon-va-doi-soat).
 
 ## 2. The data model: booking and payment attempt
 
@@ -309,7 +323,7 @@ Success is decided on **both** fields: `vnp_ResponseCode = 00` and `vnp_Transact
 Tested: the first successful IPN moves the payment to `SUCCEEDED` and the booking to `PAID` at version 2; the same IPN sent again updates 0 rows in both statements; creating a second `PENDING` attempt for the same booking is rejected by the partial unique index.
 
 :::pitfall[Slow work in the IPN handler makes the gateway resend and piles up load]{level=senior}
-The gateway waits only briefly for an IPN reply; past that it treats the call as failed and resends. A handler that calls the ticketing service, sends email or generates an e-invoice before replying is both likely to time out and makes every resend rerun that whole chain. The handler should only: store the callback, check the signature, run the state-change transaction (a few SQL statements), insert an outbox row, and reply. Ticketing and email run after commit via the outbox or a queue. Measure the IPN endpoint's p99 and alert when it gets close to the gateway's timeout.
+The gateway waits only briefly for an IPN reply; past that it treats the call as failed and resends. Per the course slides, VNPay resends when the merchant replies `01`, `04`, `97`, `99` or doesn't answer in time, up to 10 times within about 5 minutes (check the current docs); so the handler must cope with both sequential duplicates and two IPNs arriving at the same moment. A handler that calls the ticketing service, sends email or generates an e-invoice before replying is both likely to time out and makes every resend rerun that whole chain. The handler should only: store the callback, check the signature, run the state-change transaction (a few SQL statements), insert an outbox row, and reply. Ticketing and email run after commit via the outbox or a queue. Measure the IPN endpoint's p99 and alert when it gets close to the gateway's timeout.
 :::
 
 ## 5. Step 9.2: the return URL and the result page

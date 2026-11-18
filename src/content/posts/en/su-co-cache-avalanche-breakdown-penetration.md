@@ -13,6 +13,8 @@ tags: [cache-avalanche, cache-stampede, cache-penetration, bloom-filter, hot-key
 
 [Post 1](/en/posts/cache-aside-va-invalidation) was about the cache being **wrong**. This one is about the cache **failing to absorb the load**: traffic the cache should soak up lands on the database instead, and the database falls over even though the code has no bug. A 99% hit rate means the database was only sized for 1% of the load, so the more a system leans on its cache, the worse these failures get.
 
+How Redis stores data, expires keys, persists, replicates and shards is explained in the [Redis series](/en/posts/redis-ben-trong-vi-sao-nhanh).
+
 Read first: post 1 of this series, especially the parts on cache-aside and TTLs.
 
 | Failure | What happens | Main fixes |

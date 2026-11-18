@@ -31,6 +31,8 @@ CREATE TABLE orders (
 
 ## 1. Indexes
 
+This section covers the basics. For the internals (B-trees vs B+trees, clustered tables vs heaps, choosing a primary key, index bloat and rebuilds) read [Inside an index](/en/posts/index-ben-trong-b-tree-clustered-heap); for index types other than the B-tree (GIN, GiST, bitmap, LSM trees) see [Index types beyond the B-tree](/en/posts/cac-loai-index-gin-gist-lsm-bitmap).
+
 ### 1.1. What happens without one?
 
 To find customer 42's orders without an index, the database has to read **every row** (a full table scan): O(n). An index is an auxiliary data structure, kept sorted by one or more columns, that finds rows in O(log n). Think of the index at the back of a book.

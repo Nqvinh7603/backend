@@ -285,6 +285,8 @@ Both versions ran 100,000 random transfers between 5 accounts on 8 threads: no h
 Better still: design so you don't need several locks at once (keep related state in one place, hold locks briefly, never do I/O or call unknown callbacks while holding a lock).
 :::
 
+The four Coffman conditions apply in exactly the same way to database locks: the post on [optimistic or pessimistic locking](/en/posts/optimistic-va-pessimistic-locking) shows how to break each one with InnoDB (lock in id order, take all locks in one statement, the deadlock detector). Note that `synchronized` only locks within one JVM, so it can't protect data shared in a database when you run several instances.
+
 ## Exercises
 
 ### Exercise 1: A limited-stock sale

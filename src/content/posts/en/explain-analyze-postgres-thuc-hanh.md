@@ -13,7 +13,7 @@ tags: [composite-index, covering-index, hash-index, pg-trgm, index-selectivity, 
 
 Only by running things yourself do you find out what "it depends" in the textbooks actually amounts to in milliseconds and pages. This post is a seven-step lab on an airline-style dataset, and every step has the same rhythm: **ask a question, make a prediction, run `EXPLAIN (ANALYZE, BUFFERS)`, explain the result**. A few popular "rules" get corrected along the way, using the lab's own numbers.
 
-Read first: [Indexes, EXPLAIN, N+1 and pagination](/en/posts/database-phan-3) for the basics of B+trees, composite and covering indexes, and [part 1](/en/posts/sql-chay-the-nao-va-execution-plan) to be able to read a plan (cost, rows, loops, buffers, scan types).
+Read first: [Indexes, EXPLAIN, N+1 and pagination](/en/posts/database-phan-3) for the basics of B+trees, composite and covering indexes, and [part 1](/en/posts/sql-chay-the-nao-va-execution-plan) to be able to read a plan (cost, rows, loops, buffers, scan types). The theory under this lab (heaps and TIDs, HOT updates, bloat, GIN/GiST index types) lives in the [Indexes in depth](/en/posts/index-ben-trong-b-tree-clustered-heap) series.
 
 ## 0. Setup
 

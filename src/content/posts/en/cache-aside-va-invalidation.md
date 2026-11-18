@@ -13,6 +13,8 @@ tags: [cache-aside, write-around, cache-invalidation, race-condition, cdc, ttl]
 
 Putting Redis in front of the database can take an API from 80 ms to 5 ms, and it also brings a brand-new kind of bug: a user changes their age from 33 to 34, refreshes, still sees 33, and only sees the right value ten minutes later. This post goes from "what is a cache and where does it live" to the harder question: **when the data changes, how do we stop the cache from lying**, and if it does lie, for how long at most.
 
+How Redis stores data, expires keys, persists, replicates and shards is explained in the [Redis series](/en/posts/redis-ben-trong-vi-sao-nhanh).
+
 Read first: [Transactions, isolation levels and locking](/en/posts/transaction-isolation-locking), because most of this post is about race conditions between concurrent requests.
 
 ## 1. What a cache is and how to measure it

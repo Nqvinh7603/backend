@@ -141,6 +141,8 @@ String.join("-", "a", "b"); // "a-b"
 char[] chars = s.toCharArray();  // chuỗi -> mảng char; new String(chars) để đổi ngược lại
 ```
 
+`split`, `replaceAll`, `matches` nhận tham số là **regex**, không phải chuỗi thường: `"a.b".split(".")` trả về mảng rỗng vì `.` khớp mọi ký tự (phải viết `split("\\.")`), và `replaceAll`/`matches` biên dịch lại pattern ở mỗi lần gọi (`split` có đường tắt cho separator một ký tự như `","` hay `"\\."`). Chi tiết ở [Regex: cú pháp, Java API và bài tập](/posts/regex-cu-phap-va-bai-tap).
+
 Một số tài liệu ghi `" Java Basic ".length()` là 13. Đếm lại: 1 dấu cách + 4 chữ + 1 dấu cách + 5 chữ + 1 dấu cách = 12.
 
 :::pitfall[`toUpperCase()` không tham số phụ thuộc locale của máy]{level=mid}

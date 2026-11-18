@@ -246,6 +246,8 @@ WHERE  sa.status = 'BOOKED' AND t.ticket_id IS NULL
   AND  sa.flight_id IN (SELECT flight_id FROM flight WHERE departure_time > now());
 ```
 
+To see these options measured side by side (naive, `FOR UPDATE`, conditional update, version, a Redis lock with and without a fencing token) on a 100-seat flight with 400 concurrent requests, see [Optimistic or pessimistic locking](/en/posts/optimistic-va-pessimistic-locking).
+
 ## Exercises
 
 ### Exercise 1: Choosing seats safely

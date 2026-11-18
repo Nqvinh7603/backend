@@ -204,6 +204,8 @@ Nguyên tắc của mình:
 
 Một ví dụ phi chuẩn hoá có chủ đích được làm trọn vẹn: `booking.total_amount` trong bài [Đặt vé máy bay: booking, ledger và lịch sử](/posts/dat-ve-may-bay-booking-ledger-lich-su). Tổng tiền tính được từ các dòng `booking_line` nhưng vẫn được lưu, vì đó là con số đã chốt lúc checkout và gửi sang cổng thanh toán. Bài đó áp đủ ba nguyên tắc trên: các dòng là nguồn sự thật, header được ghi trong cùng transaction và có CHECK, và một truy vấn đối soát định kỳ phải trả về 0 dòng.
 
+Chuẩn hoá và phi chuẩn hoá được đặt vào cả quy trình thiết kế (access pattern, table template, khoá ngoại, JSON, view) ở bài [Quy trình data modeling](/posts/quy-trinh-data-modeling-va-table-template), và áp dụng vào sáu bài toán thực tế ở [Case study data modeling](/posts/data-modeling-case-study-da-ngon-ngu-sap-xep-lich).
+
 ## Bài tập
 
 ### Bài 1: Năm câu đố "bảng này ở dạng chuẩn nào?" trên slide

@@ -204,6 +204,8 @@ My rules of thumb:
 
 A fully worked example of deliberate denormalisation: `booking.total_amount` in [Airline booking: a double-entry ledger and change history](/en/posts/dat-ve-may-bay-booking-ledger-lich-su). The total can be computed from the `booking_line` rows but is stored anyway, because it is the amount fixed at checkout and sent to the payment gateway. That post applies all three rules above: the lines are the source of truth, the header is written in the same transaction and has a CHECK, and a periodic reconciliation query must return zero rows.
 
+Normalization and denormalization are placed inside the whole design process (access patterns, table templates, foreign keys, JSON, views) in [The data modeling process](/en/posts/quy-trinh-data-modeling-va-table-template), and applied to six real problems in [Data modeling case studies](/en/posts/data-modeling-case-study-da-ngon-ngu-sap-xep-lich).
+
 ## Exercises
 
 ### Exercise 1: The slides' five "which normal form is this table in?" quizzes

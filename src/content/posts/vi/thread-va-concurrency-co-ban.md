@@ -17,7 +17,7 @@ Một backend Java luôn chạy nhiều việc cùng lúc: Tomcat phục vụ h�
 
 ## 1. Process, thread, concurrency và parallelism
 
-**Process** là một chương trình đang chạy, được hệ điều hành cấp một vùng nhớ riêng (heap, code, file descriptor). Hai process không đọc được bộ nhớ của nhau, muốn nói chuyện phải qua socket, pipe, file.
+**Process** là một chương trình đang chạy, được hệ điều hành cấp một vùng nhớ riêng (heap, code, file descriptor). Hai process không đọc được bộ nhớ của nhau, muốn nói chuyện phải qua socket, pipe, file. Hệ điều hành quản lý process, thread, scheduler và context switch thế nào được giải thích ở [Hệ điều hành cho backend: kernel, system call, process và thread](/posts/he-dieu-hanh-kernel-process-thread).
 
 **Thread** là một luồng thực thi bên trong process, và là **đơn vị mà hệ điều hành lập lịch** để chạy trên CPU core. Các thread trong cùng process **chia sẻ heap**, mỗi thread có **stack riêng** (biến local, frame của method) và program counter riêng.
 

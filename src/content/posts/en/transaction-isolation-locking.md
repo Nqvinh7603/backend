@@ -175,6 +175,8 @@ InnoDB locks **index records**, not abstract "rows". `UPDATE ... WHERE note = 'x
 - A **gap lock** locks the space between index records; a **next-key lock** = record lock + the gap before it. They exist under RR to prevent phantoms, and they're the source of "mysterious" deadlocks when several transactions insert into the same range. Under READ COMMITTED, InnoDB uses almost no gap locks.
 - **Metadata locks (MDL):** `ALTER TABLE` has to wait for every transaction using the table to finish. One forgotten uncommitted transaction plus one `ALTER` and every subsequent query queues up behind it. A classic production incident.
 
+To see exactly what each statement locks (record, gap, next-key, insert intention, intention locks, AUTO-INC) at RR and RC, the post on [locks in InnoDB](/en/posts/innodb-lock-va-data-locks) reads `performance_schema.data_locks` for each case on MySQL 8.4.
+
 ### 3.2. `SKIP LOCKED` and `NOWAIT`
 
 The "job queue in the database" pattern (MySQL 8+, Postgres 9.5+):
@@ -221,6 +223,8 @@ T1 locks A then waits for B; T2 locks B then waits for A. InnoDB detects the cyc
 :::pitfall[Long-running transactions bloat the undo log or dead tuples]{level=senior}
 With MVCC, the production consequence is: **long-running transactions are the enemy**. They hold an old snapshot, so the undo log (MySQL, watch the *history list length*) or dead tuples (Postgres) can't be purged. Tables bloat and every query gets slower. A batch job holding a transaction open for two hours, or a console session that ran `BEGIN` before lunch, can both cause this.
 :::
+
+MVCC's internals (undo log, read views, purge, measured history list length) and the comparison with PostgreSQL are in [Transactions from the inside](/en/posts/transaction-ben-trong-mvcc-undo-log); how to find and fix transactions left open too long is in [Harmful transactions](/en/posts/transaction-gay-hai-va-cach-tim).
 
 ### 3.5. Check-then-insert and gap locks
 

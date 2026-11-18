@@ -277,6 +277,8 @@ Every `ALTER TABLE`, even `ALGORITHM=INSTANT`, needs an **exclusive metadata loc
 
 PostgreSQL has its own rules, but the spirit is the same: since PG 11, adding a column with a constant `DEFAULT` is metadata-only; build an index without blocking writes with `CREATE INDEX CONCURRENTLY`; changing `int` to `bigint` still rewrites the whole table.
 
+Ways to avoid schema changes (JSON columns, spare columns), online DDL with pt-online-schema-change/gh-ost, and the metadata-lock trap are covered in more depth in [JSON columns, online DDL, data types and views](/en/posts/json-ddl-online-kieu-du-lieu-va-view).
+
 ### 5.2. Expand/contract: changing the schema without stopping the system
 
 During a rolling deploy, **old and new code run side by side** for a few minutes. So a migration has to work with both versions. Renaming `fullname` to `display_name` with a single `RENAME COLUMN` breaks the old code instantly. The safe way splits it into steps, one deploy each:

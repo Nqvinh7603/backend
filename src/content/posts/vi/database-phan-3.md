@@ -31,6 +31,8 @@ CREATE TABLE orders (
 
 ## 1. Index
 
+Phần này là nền tảng. Muốn đi sâu hơn vào bên trong (B-tree so với B+tree, clustered so với heap, chọn khoá chính, bloat và rebuild index) đọc [Index bên trong](/posts/index-ben-trong-b-tree-clustered-heap); các loại index khác B-tree (GIN, GiST, bitmap, LSM-tree) ở [Các loại index ngoài B-tree](/posts/cac-loai-index-gin-gist-lsm-bitmap).
+
 ### 1.1. Không có index thì sao?
 
 Muốn tìm đơn của khách 42 mà không có index, DB phải đọc **mọi dòng** (full table scan): O(n). Index là một cấu trúc dữ liệu phụ, sắp xếp sẵn theo một hoặc nhiều cột, giúp tìm trong O(log n). Giống mục lục cuối sách.

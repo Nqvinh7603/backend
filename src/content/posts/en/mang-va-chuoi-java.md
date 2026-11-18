@@ -141,6 +141,8 @@ String.join("-", "a", "b"); // "a-b"
 char[] chars = s.toCharArray();  // string -> char array; new String(chars) goes back
 ```
 
+`split`, `replaceAll` and `matches` take a **regex**, not a plain string: `"a.b".split(".")` returns an empty array because `.` matches any character (you need `split("\\.")`), and `replaceAll`/`matches` compile the pattern again on every call (`split` has a fast path for one-character separators such as `","` or `"\\."`). Details in [Regex: syntax, the Java API and exercises](/en/posts/regex-cu-phap-va-bai-tap).
+
 Some material claims `" Java Basic ".length()` is 13. Count again: 1 space + 4 letters + 1 space + 5 letters + 1 space = 12.
 
 :::pitfall[`toUpperCase()` without arguments depends on the machine's locale]{level=mid}

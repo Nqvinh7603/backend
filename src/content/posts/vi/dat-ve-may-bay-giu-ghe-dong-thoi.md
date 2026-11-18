@@ -246,6 +246,8 @@ WHERE  sa.status = 'BOOKED' AND t.ticket_id IS NULL
   AND  sa.flight_id IN (SELECT flight_id FROM flight WHERE departure_time > now());
 ```
 
+Muốn xem các lựa chọn này được đo cạnh nhau (naive, `FOR UPDATE`, conditional update, version, Redis lock có và không có fencing token) trên một chuyến 100 ghế với 400 request đồng thời, xem bài [Optimistic hay pessimistic locking](/posts/optimistic-va-pessimistic-locking).
+
 ## Bài tập
 
 ### Bài 1: Chọn ghế an toàn

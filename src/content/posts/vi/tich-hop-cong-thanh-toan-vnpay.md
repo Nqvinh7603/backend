@@ -13,7 +13,7 @@ tags: [payment-gateway, vnpay, payment-ipn, hmac-signature, state-machine]
 
 Phần lớn bug thanh toán không nằm ở chỗ gọi API của cổng, mà ở những gì xảy ra **xung quanh**: người dùng đóng trình duyệt giữa chừng, cổng gọi callback ba lần, callback tới sau khi hệ thống đã nhả chỗ cho người khác, hay số tiền lệch 100 lần vì quên đơn vị. Bài này đi trọn một lần tích hợp cổng thanh toán kiểu redirect (VNPay là ví dụ quen thuộc ở Việt Nam; Momo, ZaloPay, OnePay hay Stripe Checkout cùng một khuôn), theo sơ đồ luồng của khoá học với các bước đánh số từ 1 tới 9.2.3, rồi đi tiếp những phần slide để trống. Phần 1 này lo phần "tích hợp": mô hình dữ liệu, ký URL, IPN, return URL và bảo mật. [Phần 2](/posts/thanh-toan-ipn-muon-va-doi-soat) lo phần "vận hành": IPN tới sau khi đã nhả chỗ, đối soát, test trên sandbox và bảng failure mode.
 
-Bài [Idempotency phần 2](/posts/idempotency-kafka-va-ipn-thanh-toan) đã có handler IPN tối giản và lý do IPN phải idempotent. Ở đây là bức tranh đầy đủ của cả tích hợp. Ví dụ nghiệp vụ là booking vé máy bay của [cụm bài thiết kế database đặt vé](/posts/thiet-ke-database-dat-ve-may-bay), nhưng mọi thứ áp dụng y nguyên cho đơn hàng hay đặt phòng.
+Bài [Idempotency phần 2](/posts/idempotency-kafka-va-ipn-thanh-toan) đã có handler IPN tối giản và lý do IPN phải idempotent. Ở đây là bức tranh đầy đủ của cả tích hợp. Ví dụ nghiệp vụ là booking vé máy bay của [cụm bài thiết kế database đặt vé](/posts/thiet-ke-database-dat-ve-may-bay), nhưng mọi thứ áp dụng y nguyên cho đơn hàng hay đặt phòng. Phần chọn cổng nào (thứ tự đánh giá bảo mật, độ tin cậy, hiệu năng, độ phức tạp; tiêu chí và phí; PCI DSS phiên bản hiện hành) và các kỹ thuật chung khi gọi bên thứ ba (timeout, retry, circuit breaker, webhook) nằm ở cụm [Tích hợp bên thứ ba](/posts/tich-hop-api-ben-thu-ba); cơ sở của chữ ký HMAC ở [bài encoding, hash và chữ ký](/posts/ma-hoa-hash-va-chu-ky-so).
 
 Các tham số `vnp_*` dưới đây theo tài liệu tích hợp VNPay phiên bản 2.1.0. Spec của cổng có thể thay đổi; luôn đối chiếu với tài liệu hiện hành do cổng cấp khi đăng ký merchant. Code ký URL đã chạy thử với JDK 21; SQL đã chạy thử trên PostgreSQL 16.
 
@@ -59,6 +59,20 @@ Hai đường 9.1 và 9.2 chạy song song và **không có thứ tự**. Return
 :::pitfall[Cập nhật trạng thái thanh toán theo tham số của return URL]{level=mid}
 Return URL đi qua trình duyệt: người dùng sửa được `vnp_ResponseCode=00` trên thanh địa chỉ, và nếu họ đóng tab sau khi trả tiền thì request đó không bao giờ tới. Hệ thống chốt trạng thái theo return URL vừa cho phép gian lận (dù có kiểm chữ ký, kẻ gian có thể phát lại URL thành công của một đơn khác nếu không kiểm mã đơn và số tiền) vừa bỏ sót đơn đã trả tiền. Return URL chỉ dùng để đưa người dùng về trang kết quả và kích hoạt frontend hỏi backend; trạng thái do IPN server-to-server và job truy vấn giao dịch cập nhật.
 :::
+
+### Luồng tiền khác luồng thông tin
+
+Sơ đồ trên là luồng **thông tin**. Tiền đi đường khác và chậm hơn: ngày T, tiền từ tài khoản của khách chuyển vào tài khoản merchant của cổng tại ngân hàng của khách, và cổng báo kết quả cho backend (IPN); ngày T+1, cổng chuyển tiền (đã trừ phí) từ tài khoản quyết toán của cổng sang tài khoản ngân hàng của merchant. Giữa hai ngân hàng và cổng có đối soát hai phía.
+
+```mermaid
+flowchart LR
+    K[Tài khoản khách] -->|"Ngày T: chuyển tiền"| G[Tài khoản cổng tại ngân hàng khách]
+    G -->|báo kết quả| P[Cổng thanh toán]
+    P -->|IPN| M[Backend merchant]
+    P -->|"Ngày T+1: quyết toán trừ phí"| A[Tài khoản ngân hàng merchant]
+```
+
+Hệ quả cho backend: "đã thanh toán" (IPN thành công) và "tiền đã về" (settlement) là hai sự kiện khác nhau, cách nhau ít nhất một ngày; báo cáo doanh thu và sổ cái phải phân biệt, như ở [phần 2](/posts/thanh-toan-ipn-muon-va-doi-soat).
 
 ## 2. Mô hình dữ liệu: booking và payment attempt
 
@@ -309,7 +323,7 @@ Kiểm tra thành công dựa trên **cả hai** trường: `vnp_ResponseCode = 
 Chạy thử: IPN thành công lần đầu chuyển payment sang `SUCCEEDED` và booking sang `PAID` version 2; cùng IPN gửi lại cập nhật 0 dòng ở cả hai câu; tạo lần thử `PENDING` thứ hai cho cùng booking bị partial unique index từ chối.
 
 :::pitfall[Gọi việc chậm trong handler IPN làm cổng gửi lại và tạo tải dồn]{level=senior}
-Cổng chờ phản hồi IPN trong một khoảng ngắn; quá thời gian là coi như thất bại và gửi lại. Handler mà gọi dịch vụ xuất vé, gửi email, sinh hoá đơn điện tử trước khi trả lời thì vừa dễ quá hạn, vừa làm mỗi lần gửi lại chạy lại toàn bộ chuỗi đó. Handler chỉ nên: lưu callback, kiểm chữ ký, chạy transaction chuyển trạng thái (vài câu SQL), chèn bản ghi outbox, trả lời. Xuất vé và email chạy sau commit qua outbox hoặc queue. Đo p99 của endpoint IPN và đặt cảnh báo khi nó gần ngưỡng timeout của cổng.
+Cổng chờ phản hồi IPN trong một khoảng ngắn; quá thời gian là coi như thất bại và gửi lại. Theo slide khoá học, VNPay gửi lại khi merchant trả `01`, `04`, `97`, `99` hoặc không trả lời kịp, tối đa 10 lần trong khoảng 5 phút (đối chiếu tài liệu hiện hành); nghĩa là handler phải chịu được cả trùng lần lượt lẫn hai IPN tới đồng thời. Handler mà gọi dịch vụ xuất vé, gửi email, sinh hoá đơn điện tử trước khi trả lời thì vừa dễ quá hạn, vừa làm mỗi lần gửi lại chạy lại toàn bộ chuỗi đó. Handler chỉ nên: lưu callback, kiểm chữ ký, chạy transaction chuyển trạng thái (vài câu SQL), chèn bản ghi outbox, trả lời. Xuất vé và email chạy sau commit qua outbox hoặc queue. Đo p99 của endpoint IPN và đặt cảnh báo khi nó gần ngưỡng timeout của cổng.
 :::
 
 ## 5. Bước 9.2: return URL và màn hình kết quả

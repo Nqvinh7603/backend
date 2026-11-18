@@ -397,6 +397,51 @@ COMMIT;
 
 For a single seat, one `UPDATE ... WHERE holder IS NULL` followed by a check of the affected row count is enough. A Redis lock only becomes necessary if holding a seat also calls an external system with no shared transaction; then add a fencing token stored in the `seat` table.
 
+### Exercise 3: two requests booking the same seat (the Redis lesson's homework)
+
+The task, paraphrased: two requests arrive at the same moment, both trying to book seat A34_S012C on flight FA634. Use a Redis distributed lock so only one request is processed at a time. No database or booking logic is required.
+
+Here's a solution with Jedis 5.2 (no Spring), run against Redis 7.4 on JDK 21. The "database" is a `ConcurrentHashMap` from seat to holder, which is enough to see who wins:
+
+```java
+enum Result { BOOKED, SEAT_BUSY, SEAT_TAKEN }
+
+static final String UNLOCK = """
+    if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end
+    return 0
+    """;
+static final Map<String, String> seatOwner = new ConcurrentHashMap<>();   // simulated "DB"
+
+static Result book(JedisPooled redis, String flight, String seat, String user) throws InterruptedException {
+    String key = "lock:seat:" + flight + ":" + seat;                     // lock exactly this resource
+    String token = UUID.randomUUID().toString();                          // a fresh token per acquisition
+    String ok = redis.set(key, token, SetParams.setParams().nx().px(10_000));
+    if (!"OK".equals(ok)) return Result.SEAT_BUSY;                        // someone else holds it: return 409
+    try {
+        if (seatOwner.containsKey(seat)) return Result.SEAT_TAKEN;         // re-check AFTER getting the lock
+        Thread.sleep(100);                                                 // pretend to write the DB, call an API
+        seatOwner.put(seat, user);
+        return Result.BOOKED;
+    } finally {
+        redis.eval(UNLOCK, List.of(key), List.of(token));                  // delete only if it's still our lock
+    }
+}
+```
+
+Two threads wait on a `CountDownLatch` and then call `book(redis, "FA634", "A34_S012C", ...)` together. Output:
+
+```text
+alice -> SEAT_BUSY
+bob -> BOOKED
+owner = bob
+lock left = false
+rounds with booked != 1: 0
+```
+
+The last line comes from a tougher check: 200 rounds, each with 8 threads racing for a new seat, and every round ends with exactly one `BOOKED`. The lock is cleaned up every time (`lock left = false`).
+
+Three things make this correct: a random token plus a compare-and-delete script for unlocking (bug 1 above); re-checking the seat **after** acquiring the lock, because a losing request can grab the lock right after the winner releases it and must then answer `SEAT_TAKEN` instead of overwriting; and answering "busy" (409, client retries) instead of waiting forever. In a real system, as Exercise 2 says, a conditional statement in the database is still the last line of defence; the Redis lock only reduces contention before you hit the database. Other Redis data structures and deployment modes are covered in the [Redis series](/en/posts/redis-ben-trong-vi-sao-nhanh).
+
 ## Interview questions
 
 ### Mid

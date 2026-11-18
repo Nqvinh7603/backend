@@ -13,6 +13,8 @@ tags: [cache-avalanche, cache-stampede, cache-penetration, bloom-filter, hot-key
 
 [Bài 1](/posts/cache-aside-va-invalidation) nói về chuyện cache **sai**. Bài này nói về chuyện cache **không đỡ được tải**: lượng request lẽ ra cache hấp thụ lại đổ thẳng xuống database, và DB sập dù code không có bug. Hit rate 99% nghĩa là DB chỉ được thiết kế cho 1% tải, nên hệ thống càng dựa vào cache, sự cố càng nặng.
 
+Cách Redis lưu dữ liệu, xoá key hết hạn, persistence, replication và Cluster được giải thích ở [cụm bài Redis](/posts/redis-ben-trong-vi-sao-nhanh).
+
 Nên đọc trước: bài 1 của cụm, đặc biệt phần cache-aside và TTL.
 
 | Sự cố | Điều gì xảy ra | Cách chữa chính |

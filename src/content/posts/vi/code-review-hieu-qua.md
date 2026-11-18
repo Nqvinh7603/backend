@@ -15,7 +15,7 @@ Code review là việc gần như mọi team đều làm, nhưng ít team làm t
 
 Bài này gom những gì cần để review có ích: review để làm gì, nhìn vào đâu, quy trình, kích thước thay đổi, cách viết comment, và công cụ. [Bài 2](/posts/code-review-bat-dong-va-review-mau) nói về cách xử lý khi reviewer và tác giả không đồng ý, kèm hai buổi review mẫu trên code thật đi kèm khoá học.
 
-Bài liên quan: [Git và commit convention](/posts/git) cho phía tác giả.
+Bài liên quan: [Git và commit convention](/posts/git) cho phía tác giả; [Clean code: đặt tên, hàm và luồng điều khiển](/posts/clean-code-dat-ten-ham-va-luong-dieu-khien) cho những gì reviewer nhìn vào khi đánh giá độ dễ đọc.
 
 ## 1. Review để làm gì
 

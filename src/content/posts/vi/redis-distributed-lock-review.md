@@ -397,6 +397,51 @@ COMMIT;
 
 Với một ghế, một câu `UPDATE ... WHERE holder IS NULL` rồi kiểm tra số dòng bị ảnh hưởng là đủ. Redis lock chỉ cần nếu bước giữ ghế còn gọi hệ thống ngoài không có transaction chung; khi đó kèm fencing token lưu trong bảng `seat`.
 
+### Bài 3: hai request đặt cùng một ghế (bài tập về nhà của buổi Redis)
+
+Đề (diễn giải): hai request đến cùng lúc, cùng muốn đặt ghế A34_S012C trên chuyến FA634. Dùng distributed lock bằng Redis để tại một thời điểm chỉ một request được xử lý. Không cần cài database hay logic đặt chỗ.
+
+Lời giải dùng Jedis 5.2 (không cần Spring), chạy với Redis 7.4 và JDK 21. "Database" là một `ConcurrentHashMap` ghế → người giữ, đủ để thấy ai thắng:
+
+```java
+enum Result { BOOKED, SEAT_BUSY, SEAT_TAKEN }
+
+static final String UNLOCK = """
+    if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end
+    return 0
+    """;
+static final Map<String, String> seatOwner = new ConcurrentHashMap<>();   // "DB" giả lập
+
+static Result book(JedisPooled redis, String flight, String seat, String user) throws InterruptedException {
+    String key = "lock:seat:" + flight + ":" + seat;                     // khoá đúng tài nguyên
+    String token = UUID.randomUUID().toString();                          // mỗi lần lấy một token
+    String ok = redis.set(key, token, SetParams.setParams().nx().px(10_000));
+    if (!"OK".equals(ok)) return Result.SEAT_BUSY;                        // người khác đang giữ: trả 409
+    try {
+        if (seatOwner.containsKey(seat)) return Result.SEAT_TAKEN;         // kiểm tra lại SAU khi có khoá
+        Thread.sleep(100);                                                 // giả lập ghi DB, gọi API
+        seatOwner.put(seat, user);
+        return Result.BOOKED;
+    } finally {
+        redis.eval(UNLOCK, List.of(key), List.of(token));                  // chỉ xoá nếu vẫn là khoá của mình
+    }
+}
+```
+
+Hai thread chờ một `CountDownLatch` rồi cùng gọi `book(redis, "FA634", "A34_S012C", ...)`. Kết quả:
+
+```text
+alice -> SEAT_BUSY
+bob -> BOOKED
+owner = bob
+lock left = false
+rounds with booked != 1: 0
+```
+
+Dòng cuối là một vòng kiểm tra mạnh hơn: 200 vòng, mỗi vòng 8 thread tranh một ghế mới, vòng nào cũng đúng một request `BOOKED`. Khoá được nhả sạch sau mỗi lần (`lock left = false`).
+
+Ba điểm làm lời giải đúng: token ngẫu nhiên và mở khoá bằng script so token (mục lỗi 1); kiểm tra trạng thái ghế **sau** khi có khoá, vì request thua có thể lấy được khoá ngay sau khi người thắng nhả (lúc đó phải trả `SEAT_TAKEN` chứ không đặt đè); và trả "bận" (409, client thử lại) thay vì chờ vô hạn. Trong hệ thống thật, như bài 2 đã nói, câu lệnh có điều kiện trong database vẫn là hàng rào cuối cùng, còn khoá Redis chỉ giảm tranh chấp trước khi chạm DB. Các cấu trúc dữ liệu và chế độ triển khai Redis khác có ở [cụm bài Redis](/posts/redis-ben-trong-vi-sao-nhanh).
+
 ## Câu hỏi phỏng vấn
 
 ### Mid

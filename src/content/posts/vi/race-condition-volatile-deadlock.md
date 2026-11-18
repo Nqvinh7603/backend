@@ -285,6 +285,8 @@ Cả hai cách đều đã chạy 100.000 lần chuyển ngẫu nhiên giữa 5 
 Tốt hơn cả: thiết kế để không cần giữ nhiều lock cùng lúc (gom trạng thái vào một chỗ, giữ lock thật ngắn, không gọi I/O hay callback lạ trong lúc giữ lock).
 :::
 
+Bốn điều kiện Coffman áp dụng y hệt cho lock trong database: bài [Optimistic hay pessimistic locking](/posts/optimistic-va-pessimistic-locking) chỉ ra cách phá từng điều kiện với InnoDB (khoá theo thứ tự id, lấy mọi lock trong một câu, bộ phát hiện deadlock). Lưu ý `synchronized` chỉ khoá trong một JVM, không bảo vệ được dữ liệu dùng chung trong database khi chạy nhiều instance.
+
 ## Bài tập
 
 ### Bài 1: Bán hàng giới hạn số lượng

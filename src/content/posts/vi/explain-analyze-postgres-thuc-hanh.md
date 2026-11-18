@@ -13,7 +13,7 @@ tags: [composite-index, covering-index, hash-index, pg-trgm, index-selectivity, 
 
 Tự chạy thì mới thấy những thứ sách nói "tuỳ trường hợp" thực ra là bao nhiêu mili giây, bao nhiêu page. Bài này là một lab bảy bước trên dataset kiểu hãng bay, mỗi bước theo cùng nhịp: **đặt câu hỏi, tự dự đoán, chạy `EXPLAIN (ANALYZE, BUFFERS)`, giải thích**. Một số "quy tắc" phổ biến sẽ được sửa lại bằng chính số liệu.
 
-Nên đọc trước: [Index, EXPLAIN, N+1 và phân trang](/posts/database-phan-3) cho nền tảng B+tree, composite và covering index, và [bài 1](/posts/sql-chay-the-nao-va-execution-plan) để đọc được plan (cost, rows, loops, buffers, các kiểu scan).
+Nên đọc trước: [Index, EXPLAIN, N+1 và phân trang](/posts/database-phan-3) cho nền tảng B+tree, composite và covering index, và [bài 1](/posts/sql-chay-the-nao-va-execution-plan) để đọc được plan (cost, rows, loops, buffers, các kiểu scan). Phần lý thuyết bên dưới lab (heap và TID, HOT update, bloat, các loại index GIN/GiST) nằm ở cụm [Index chuyên sâu](/posts/index-ben-trong-b-tree-clustered-heap).
 
 ## 0. Chuẩn bị
 

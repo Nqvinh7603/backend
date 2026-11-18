@@ -13,6 +13,8 @@ tags: [cache-aside, write-around, cache-invalidation, race-condition, cdc, ttl]
 
 Thêm Redis trước database có thể đưa một API từ 80 ms xuống 5 ms, và cũng mang đến một loại bug mới: người dùng sửa tuổi từ 33 lên 34, F5 vẫn thấy 33, mười phút sau mới đúng. Bài này đi từ "cache là gì, nằm ở đâu" đến câu hỏi khó hơn: **khi dữ liệu thay đổi, làm sao để cache không nói dối**, và nếu có nói dối thì tối đa bao lâu.
 
+Cách Redis lưu dữ liệu, xoá key hết hạn, persistence, replication và Cluster được giải thích ở [cụm bài Redis](/posts/redis-ben-trong-vi-sao-nhanh).
+
 Nên đọc trước: [Transaction, isolation level và locking](/posts/transaction-isolation-locking), vì phần lớn bài này là phân tích race condition giữa các request đồng thời.
 
 ## 1. Cache là gì và đo bằng gì

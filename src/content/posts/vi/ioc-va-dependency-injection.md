@@ -428,6 +428,10 @@ Chỉ những thứ **stateless và dùng chung** mới nên là bean. DTO và e
 
 Để giữ đúng hướng phụ thuộc giữa các tầng (controller không gọi thẳng repository, domain không phụ thuộc web), có thể kiểm tra tự động bằng **ArchUnit** trong test thay vì trông vào review bằng mắt.
 
+### Dependency Injection không phải Dependency Inversion
+
+Hai khái niệm có tên giống nhau nhưng trả lời hai câu hỏi khác nhau. **Dependency Injection** là kỹ thuật: ai tạo object và đưa dependency vào (ở đây là Spring, qua constructor). **Dependency Inversion** (chữ D trong SOLID) là nguyên lý: module nghiệp vụ không phụ thuộc module hạ tầng, cả hai phụ thuộc vào abstraction, và abstraction thuộc về phía nghiệp vụ. Có thể dùng DI mà vẫn vi phạm DIP: service nhận qua constructor một `JpaOrderRepository` cụ thể, hay import entity JPA và `JpaRepository`, thì nghiệp vụ vẫn dính vào hạ tầng dù Spring lo việc lắp ráp. Áp dụng DIP nghĩa là đặt interface `OrderRepository` cạnh domain (với method nghiệp vụ cần) và để adapter JPA cài đặt nó. Cách tổ chức codebase quanh nguyên lý này (hexagonal, onion, clean) có ở bài [Kiến trúc codebase: layered, hexagonal, onion, clean](/posts/kien-truc-layered-hexagonal-clean).
+
 ## Bài tập
 
 ### Bài 1: Tách logic từ controller vào service

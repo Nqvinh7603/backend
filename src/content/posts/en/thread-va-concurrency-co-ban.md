@@ -17,7 +17,7 @@ This is part 1 of the series and covers the foundations: how a process differs f
 
 ## 1. Processes, threads, concurrency and parallelism
 
-A **process** is a running program. The operating system gives it its own memory (heap, code, file descriptors). Two processes can't read each other's memory; they have to talk through sockets, pipes or files.
+A **process** is a running program. The operating system gives it its own memory (heap, code, file descriptors). Two processes can't read each other's memory; they have to talk through sockets, pipes or files. How the operating system manages processes, threads, scheduling and context switches is covered in [Operating systems for backend engineers: kernel, system calls, processes and threads](/en/posts/he-dieu-hanh-kernel-process-thread).
 
 A **thread** is a path of execution inside a process, and it is **the unit the OS schedules** onto a CPU core. Threads in the same process **share the heap**; each thread has **its own stack** (local variables, method frames) and its own program counter.
 
