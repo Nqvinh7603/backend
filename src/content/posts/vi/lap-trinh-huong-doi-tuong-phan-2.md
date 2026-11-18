@@ -11,13 +11,24 @@ tags: [uml-class-diagram, composition, aggregation, dependency, generalization]
 
 > Cụm bài **Lập trình hướng đối tượng**: [1. Class, object, access modifier](/posts/lap-trinh-huong-doi-tuong) · [2. Bất biến, equals/hashCode, final](/posts/bat-bien-equals-hashcode-va-final) · [3. Kế thừa, đóng gói, đa hình](/posts/ke-thua-dong-goi-va-da-hinh) · [4. Abstract class, interface](/posts/abstract-class-va-interface) · **5. UML, quan hệ giữa class** · [6. Wrapper, BigDecimal, String](/posts/wrapper-bigdecimal-va-string)
 
-Các phần trước đã nói về [class và object](/posts/lap-trinh-huong-doi-tuong), [object bất biến và `equals`/`hashCode`](/posts/bat-bien-equals-hashcode-va-final), [kế thừa và đa hình](/posts/ke-thua-dong-goi-va-da-hinh), [abstract class và interface](/posts/abstract-class-va-interface). Biết cú pháp chưa đủ: khi hệ thống có vài chục class, câu hỏi khó hơn là **các class nên quan hệ với nhau thế nào**. Ai giữ ai, ai tạo ra ai, xoá cái này thì cái kia có mất theo không. Phần này nói về cách vẽ và đọc thiết kế bằng UML class diagram và 6 kiểu quan hệ giữa class. Các class "nền" mà backend Java dùng hằng ngày (wrapper, `BigInteger`/`BigDecimal`, `String`, `StringBuilder`) nằm ở [phần 6](/posts/wrapper-bigdecimal-va-string).
+Biết cú pháp [class và object](/posts/lap-trinh-huong-doi-tuong), [bất biến và `equals`/`hashCode`](/posts/bat-bien-equals-hashcode-va-final), [kế thừa](/posts/ke-thua-dong-goi-va-da-hinh) hay [interface](/posts/abstract-class-va-interface) chưa đủ: khi có vài chục class, câu hỏi khó là **các class quan hệ với nhau thế nào** (ai giữ ai, ai tạo ai, xoá cái này cái kia có mất theo không). Bài này giúp bạn đọc và vẽ UML class diagram, nhận ra 6 quan hệ giữa class và viết chúng bằng code. Các class "nền" (wrapper, `BigInteger`/`BigDecimal`, `String`, `StringBuilder`) nằm ở [phần 6](/posts/wrapper-bigdecimal-va-string).
+
+:::summary
+- Class diagram: hộp 3 ngăn (tên, thuộc tính, method); `+` public, `-` private, `#` protected, `~` package-private, gạch chân = static.
+- 6 quan hệ, từ gắn chặt tới lỏng: kế thừa ≈ triển khai > composition > aggregation > association > dependency.
+- Composition (thoi đặc): tổng thể **tự tạo** phần, phần chết theo. Aggregation (thoi rỗng): phần tạo ở ngoài rồi truyền vào, sống độc lập.
+- Phân biệt bằng câu hỏi **ai gọi `new` và ai chịu trách nhiệm vòng đời**; câu trả lời quyết định cascade delete ở database.
+- Association = giữ tham chiếu lâu dài (field). Dependency = dùng tạm (tham số, biến cục bộ, gọi static).
+- Bẫy số 1: class có setter public nhận phần từ ngoài là aggregation, không phải composition.
+
+**Hình dung:** composition như phòng trong một ngôi nhà (phá nhà thì mất phòng); aggregation như đồ nội thất (dọn nhà thì mang đi được).
+:::
 
 ## 1. UML class diagram
 
-**UML** (Unified Modeling Language) là ngôn ngữ mô hình hoá chuẩn, giúp cả team nhìn chung một bản thiết kế trước khi code. Trong các loại sơ đồ UML, **class diagram** là loại dân backend dùng nhiều nhất. Nó hay xuất hiện trong design doc và trong vòng phỏng vấn thiết kế hướng đối tượng (low-level design).
+**Ý chính:** UML class diagram vẽ mỗi class thành một hộp 3 ngăn (tên, thuộc tính, method) cùng ký hiệu phạm vi truy cập. Nó dùng để **giao tiếp** thiết kế, không phải để sinh code.
 
-Mỗi class được vẽ là một hình chữ nhật gồm 3 ngăn: tên class, các thuộc tính, các method (bao gồm cả constructor).
+**UML** (Unified Modeling Language) là ngôn ngữ mô hình hoá chuẩn để cả team nhìn chung một bản thiết kế trước khi code. Class diagram là loại sơ đồ UML dân backend dùng nhiều nhất: trong design doc và trong vòng phỏng vấn thiết kế hướng đối tượng (low-level design).
 
 ```mermaid
 classDiagram
@@ -44,14 +55,15 @@ classDiagram
 | `~` | default (package-private) |
 | gạch chân (Mermaid dùng `$`) | thành viên `static` |
 | in nghiêng (Mermaid dùng `*`) | method abstract |
-| `/` | thuộc tính **dẫn xuất**: được tính từ các giá trị khác, không lưu trực tiếp (ví dụ `availableBalance = balance − số tiền đang bị giữ`) |
-| `«interface»`, `«abstract»`, `«enum»` | stereotype, ghi phía trên tên |
+| `/` | thuộc tính **dẫn xuất**: tính từ giá trị khác, không lưu (ví dụ `availableBalance = balance − số tiền đang bị giữ`) |
+| `«interface»`, `«abstract»`, `«enum»` | stereotype (nhãn loại), ghi trên tên |
 
-Cú pháp một dòng: `visibility name : Type` cho thuộc tính, `visibility name(param : Type) : ReturnType` cho method. Mermaid viết kiểu dữ liệu ở trước tên (giống Java), UML chuẩn thì viết sau dấu `:`. Cả hai cách đều được hiểu.
-
-Lời khuyên khi dùng: sơ đồ là để **giao tiếp**, không phải để sinh code. Chỉ vẽ những class và quan hệ quan trọng cho điều đang muốn nói. Một sơ đồ 60 class không ai đọc nổi.
+- Cú pháp: `visibility name : Type` cho thuộc tính, `visibility name(param : Type) : ReturnType` cho method. Mermaid viết kiểu trước tên (giống Java); cả hai cách đều được hiểu.
+- Chỉ vẽ class và quan hệ quan trọng cho điều đang muốn nói. Sơ đồ 60 class không ai đọc nổi.
 
 ## 2. Sáu quan hệ giữa các class
+
+**Ý chính:** có 6 quan hệ, xếp từ gắn chặt tới lỏng: kế thừa ≈ triển khai > composition > aggregation > association > dependency. Mỗi quan hệ nhận ra bằng một câu hỏi và có một dạng code riêng.
 
 ```mermaid
 classDiagram
@@ -64,20 +76,18 @@ classDiagram
   ReportService ..> PdfRenderer : phụ thuộc
 ```
 
-Xếp theo mức độ gắn kết từ mạnh nhất tới yếu nhất: kế thừa ≈ triển khai > composition > aggregation > association > dependency.
-
 | Quan hệ | Ký hiệu UML | Câu hỏi để nhận ra | Trong code |
 | --- | --- | --- | --- |
-| Kế thừa (generalization) | mũi tên nét liền, đầu tam giác rỗng, chỉ vào lớp cha | "A **là một** B?" | `class A extends B` |
-| Triển khai (realization) | mũi tên nét đứt, đầu tam giác rỗng, chỉ vào interface | "A **cam kết làm được** những gì B mô tả?" | `class A implements B` |
-| Thành phần (composition) | hình thoi **đặc** ở phía tổng thể | "Phần **không thể sống** khi tổng thể mất?" | Tổng thể tự tạo và sở hữu phần |
-| Tập hợp (aggregation) | hình thoi **rỗng** ở phía tổng thể | "Có quan hệ chứa nhưng phần **sống độc lập**?" | Phần được tạo ở ngoài rồi truyền vào |
-| Liên kết (association) | đường nét liền (có thể có mũi tên chỉ chiều) | "A **biết tới** B lâu dài, nhưng chưa rõ sở hữu?" | Field tham chiếu |
+| Kế thừa (generalization) | nét liền, tam giác rỗng chỉ vào lớp cha | "A **là một** B?" | `class A extends B` |
+| Triển khai (realization) | nét đứt, tam giác rỗng chỉ vào interface | "A **cam kết làm được** những gì B mô tả?" | `class A implements B` |
+| Thành phần (composition) | thoi **đặc** ở phía tổng thể | "Phần **không thể sống** khi tổng thể mất?" | Tổng thể tự tạo và sở hữu phần |
+| Tập hợp (aggregation) | thoi **rỗng** ở phía tổng thể | "Có chứa nhưng phần **sống độc lập**?" | Phần tạo ở ngoài rồi truyền vào |
+| Liên kết (association) | nét liền (có thể có mũi tên chỉ chiều) | "A **biết tới** B lâu dài, chưa rõ sở hữu?" | Field tham chiếu |
 | Phụ thuộc (dependency) | mũi tên nét đứt | "A chỉ **dùng tạm** B?" | Tham số, biến cục bộ, gọi static |
 
 ### 2.1. Kế thừa
 
-`Dog` là một `Animal`, `SavingsAccount` là một `BankAccount`. Lớp con nhận lại thuộc tính và method của lớp cha (xem [phần 3](/posts/ke-thua-dong-goi-va-da-hinh)).
+`Dog` là một `Animal`, `SavingsAccount` là một `BankAccount`: lớp con nhận thuộc tính và method của lớp cha (xem [phần 3](/posts/ke-thua-dong-goi-va-da-hinh)).
 
 ```java
 abstract class BankAccount {
@@ -90,7 +100,14 @@ class SavingsAccount extends BankAccount {
 }
 ```
 
-Khi nhiều lớp con cùng kế thừa một lớp cha (ví dụ `Shape` có `Polygon`, `Ellipse`, `Spline`), UML cho hai cách vẽ: mỗi lớp con một mũi tên riêng, mỗi mũi tên có tam giác riêng chạm vào lớp cha (*separate target*); hoặc gộp các đường lại thành một cây, chỉ dùng **một** tam giác chung ở lớp cha (*shared target*). Hai cách có cùng ý nghĩa; cách gộp gọn hơn khi có nhiều lớp con.
+::::deep[Vẽ nhiều lớp con: separate target và shared target]
+Khi nhiều lớp con cùng kế thừa một lớp cha (ví dụ `Shape` có `Polygon`, `Ellipse`, `Spline`), UML cho hai cách vẽ:
+
+- *Separate target*: mỗi lớp con một mũi tên, mỗi mũi tên có tam giác riêng chạm vào lớp cha.
+- *Shared target*: gộp các đường thành một cây, chỉ dùng **một** tam giác chung ở lớp cha.
+
+Hai cách cùng ý nghĩa; cách gộp gọn hơn khi có nhiều lớp con.
+::::
 
 ### 2.2. Triển khai (realization)
 
@@ -104,11 +121,11 @@ class EmailNotifier implements Notifier {
 }
 ```
 
-Ví dụ trong slide (`Vehicle` có `Car`, `Ship` cài đặt) ghi thuộc tính là `+ $name`, đây là kiểu viết biến của PHP. Theo UML cho Java thì viết `+name: String`.
+Slide (ví dụ `Vehicle` có `Car`, `Ship` cài đặt) ghi thuộc tính là `+ $name`, kiểu viết biến của PHP. UML cho Java viết `+name: String`.
 
 ### 2.3. Thành phần (composition): "sống cùng, chết cùng"
 
-Tổng thể **sở hữu** phần. Phần được tạo ra bên trong tổng thể, không bị chia sẻ cho object khác, và không có ý nghĩa khi tổng thể mất đi. Ví dụ: `Order` và `OrderLine`. Xoá đơn hàng thì các dòng của đơn cũng mất. Một dòng hàng không thể nằm ở hai đơn.
+Tổng thể **sở hữu** phần: phần được tạo bên trong tổng thể, không chia sẻ cho object khác, và vô nghĩa khi tổng thể mất. Ví dụ `Order` và `OrderLine`: xoá đơn thì các dòng mất theo, một dòng không thể nằm ở hai đơn.
 
 ```java
 public class Order {
@@ -131,11 +148,14 @@ record OrderLine(String sku, int qty, BigDecimal unitPrice) {
 ```
 
 :::pitfall[Trong composition, tổng thể tạo ra phần, không phải class thành phần]{level=mid}
-Với composition (ví dụ `Order` sở hữu các `OrderLine`), **slide ghi chỗ này bị nhầm:** "các thuộc tính đó phải được khởi tạo bên trong class *thành phần*". Đúng ra phải là bên trong class **tổng thể**: tổng thể tạo ra phần (`lines.add(new OrderLine(...))` nằm trong `Order`) và kiểm soát vòng đời của nó.
+**Slide ghi nhầm:** "các thuộc tính đó phải được khởi tạo bên trong class *thành phần*". Đúng là bên trong class **tổng thể**: tổng thể tạo phần (`lines.add(new OrderLine(...))` nằm trong `Order`) và kiểm soát vòng đời của nó.
 :::
 
+Trong JPA, composition tương ứng `@OneToMany(cascade = ALL, orphanRemoval = true)` hoặc `@Embedded`. Trong Domain-Driven Design (DDD), đây là **aggregate**: `Order` là aggregate root (cửa duy nhất để sửa), mọi thay đổi `OrderLine` phải đi qua `Order` để giữ invariant (quy tắc luôn đúng, ví dụ tổng tiền không vượt hạn mức).
+
+::::deep[Ví dụ Human/Head/Body của slide: có setter là aggregation]
 :::pitfall[Class có setter nhận phần từ bên ngoài là aggregation, không phải composition]{level=mid}
-Ví dụ composition trong slide là `Human` gồm `Head` và `Body`, nhưng `Human` lại có `setHead(Head)` và `setBody(Body)` public. Như vậy phần được tạo **ở bên ngoài** rồi gắn vào, có thể bị chia sẻ hoặc tráo đổi: đó là aggregation. Muốn đúng composition thì tổng thể tự tạo phần và không lộ setter:
+Slide lấy ví dụ composition là `Human` gồm `Head` và `Body`, nhưng `Human` có `setHead(Head)` và `setBody(Body)` public. Phần được tạo **ở ngoài** rồi gắn vào, có thể bị chia sẻ hay tráo đổi: đó là aggregation. Composition đúng thì tổng thể tự tạo phần và không lộ setter:
 
 ```java
 public final class Human {
@@ -150,12 +170,11 @@ public final class Human {
 }
 ```
 :::
-
-Trong JPA, composition tương ứng với `@OneToMany(cascade = ALL, orphanRemoval = true)` hoặc `@Embedded`. Trong Domain-Driven Design, đây chính là **aggregate**: `Order` là aggregate root, mọi thay đổi đối với `OrderLine` đều phải đi qua `Order` để giữ invariant (ví dụ tổng tiền không vượt hạn mức).
+::::
 
 ### 2.4. Tập hợp (aggregation): "có nhau nhưng không phụ thuộc"
 
-Tổng thể chứa phần nhưng **không sở hữu vòng đời** của nó. Phần được tạo ở bên ngoài rồi truyền vào, và có thể thuộc về nhiều tổng thể. Ví dụ: `Team` và `Player`. Đội giải thể thì cầu thủ vẫn còn, và có thể chuyển sang đội khác.
+Tổng thể chứa phần nhưng **không sở hữu vòng đời** của nó: phần được tạo ở ngoài, truyền vào, và có thể thuộc nhiều tổng thể. Ví dụ `Team` và `Player`: đội giải thể thì cầu thủ vẫn còn và chuyển được sang đội khác.
 
 ```java
 public class Team {
@@ -175,12 +194,12 @@ miami.add(messi);   // messi vẫn tồn tại độc lập với miami
 ```
 
 :::tradeoff[Aggregation hay association: quyết định theo ai sở hữu vòng đời]{level=mid}
-Aggregation là tổng thể chứa phần nhưng phần sống độc lập (`Team` và các `Player`); association chỉ là hai class biết nhau lâu dài. Thực tế ranh giới giữa aggregation và association khá mờ, và nhiều người vẽ chúng giống nhau. Điều quan trọng không nằm ở ký hiệu mà ở câu hỏi **ai chịu trách nhiệm tạo và huỷ object**. Câu hỏi đó quyết định cascade delete ở database và cách viết code.
+Aggregation: tổng thể chứa phần nhưng phần sống độc lập. Association: hai class chỉ biết nhau lâu dài. Ranh giới khá mờ, nhiều người vẽ hai cái giống nhau. Điều quan trọng không phải ký hiệu mà là **ai chịu trách nhiệm tạo và huỷ object**: câu đó quyết định cascade delete ở database và cách viết code.
 :::
 
 ### 2.5. Liên kết (association)
 
-Hai class **biết nhau** một cách lâu dài (thường qua field), nhưng chưa nói rõ có sở hữu hay không. Ví dụ `Driver` có tham chiếu tới `Car` đang lái, `Student` liên kết với `Course`. Association có thể có **chiều** (một chiều hoặc hai chiều) và **bội số** (multiplicity): `1`, `0..1`, `*`, `1..*`.
+Hai class **biết nhau** lâu dài (thường qua field) nhưng chưa nói rõ có sở hữu không. Ví dụ `Driver` giữ tham chiếu tới `Car` đang lái, `Student` liên kết với `Course`. Association có **chiều** (một hay hai chiều) và **bội số** (multiplicity, mỗi bên có bao nhiêu object): `1`, `0..1`, `*`, `1..*`.
 
 ```mermaid
 classDiagram
@@ -188,15 +207,15 @@ classDiagram
   Customer "1" --> "0..*" Order : đặt
 ```
 
-Slide khuyên: association là quan hệ dùng ở **giai đoạn phân tích**, khi chưa rõ bản chất quan hệ. Sang giai đoạn thiết kế thì phải làm rõ nó là composition, aggregation hay chỉ là dependency. Đây là lời khuyên đúng.
+Slide khuyên (và đúng): dùng association ở **giai đoạn phân tích**, khi chưa rõ bản chất quan hệ; sang thiết kế thì làm rõ nó là composition, aggregation hay chỉ là dependency.
 
 :::pitfall[Association hai chiều gây lệch đồng bộ, vòng lặp JSON và N+1 query]{level=mid}
-Lưu ý cho backend về association: association hai chiều (`Customer.orders` và `Order.customer`) tốn công giữ hai phía đồng bộ, dễ gây vòng lặp vô hạn khi serialize JSON và N+1 query với JPA. Nếu không thật sự cần thì nên để một chiều.
+Association hai chiều (`Customer.orders` và `Order.customer`) tốn công giữ hai phía đồng bộ, dễ gây vòng lặp vô hạn khi serialize JSON và N+1 query với JPA. Không thật cần thì để một chiều.
 :::
 
 ### 2.6. Phụ thuộc (dependency)
 
-A **dùng** B một cách tạm thời: B là tham số của method, là biến cục bộ, là kiểu trả về, hoặc A gọi một method static của B. A không giữ B lâu dài.
+A **dùng** B tạm thời: B là tham số, biến cục bộ, kiểu trả về, hoặc A gọi method static của B. A không giữ B lâu dài.
 
 ```java
 public class ReportService {
@@ -207,10 +226,10 @@ public class ReportService {
 ```
 
 :::pitfall[A phụ thuộc B khi thay đổi ở B có thể buộc A thay đổi]{level=mid}
-Quan hệ phụ thuộc (A chỉ dùng B tạm thời, qua tham số hay biến cục bộ) hay bị giải thích sai. Slide có hai chỗ nhầm: đặt tiêu đề là "mối quan hệ *liên kết* (dependencies)", trong khi đây là quan hệ *phụ thuộc*; và viết "thay đổi class A ảnh hưởng tới class B thì A phụ thuộc B", tức là bị ngược chiều. Đúng là: **A phụ thuộc B khi thay đổi ở B có thể buộc A phải thay đổi theo.** Mũi tên nét đứt đi từ A (bên dùng) tới B (bên được dùng).
+Slide nhầm hai chỗ: đặt tiêu đề "mối quan hệ *liên kết* (dependencies)" trong khi đây là *phụ thuộc*; và viết "thay đổi class A ảnh hưởng tới class B thì A phụ thuộc B", tức là ngược chiều. Đúng là: **A phụ thuộc B khi thay đổi ở B có thể buộc A thay đổi theo.** Mũi tên nét đứt đi từ A (bên dùng) tới B (bên được dùng).
 :::
 
-Liên hệ với thực tế: Spring constructor injection biến dependency thành một field (về hình thức là association), nhưng kiểu của field là **interface**. Đây là Dependency Inversion Principle: cả hai bên cùng phụ thuộc vào abstraction. Xem thêm ở bài [IoC và Dependency Injection](/posts/ioc-va-dependency-injection). Áp nguyên tắc này ở tầng cả codebase (repository interface nằm trong domain, implementation JPA nằm ở rìa) chính là ý tưởng của kiến trúc hexagonal và clean, xem [Kiến trúc codebase](/posts/kien-truc-layered-hexagonal-clean).
+Spring constructor injection biến dependency thành field (về hình thức là association), nhưng kiểu field là **interface**: đó là Dependency Inversion Principle, hai bên cùng phụ thuộc abstraction (xem [IoC và Dependency Injection](/posts/ioc-va-dependency-injection)). Áp ở tầng cả codebase (repository interface trong domain, implementation JPA ở rìa) chính là kiến trúc hexagonal và clean, xem [Kiến trúc codebase](/posts/kien-truc-layered-hexagonal-clean).
 
 ### Composition hơn inheritance: ví dụ cụ thể
 
@@ -229,10 +248,10 @@ final class CountingList<E> {
 }
 ```
 
-Composition cho phép thay đổi hành vi lúc chạy (truyền vào một `List` khác), test dễ hơn, và không bị lộ ra những method không mong muốn của lớp cha. Đây là nền của các pattern Decorator, Strategy, Adapter.
+Composition cho đổi hành vi lúc chạy (truyền `List` khác), dễ test, và không lộ method không mong muốn của lớp cha. Đây là nền của Decorator, Strategy, Adapter.
 :::
 
-Một ví dụ lớn hơn trên code nghiệp vụ thật: bài [Template Method hay composition](/posts/template-method-va-composition) refactor luồng đặt phòng từ v0 lên v2 bằng Template Method (kế thừa), rồi viết lại cùng hành vi bằng composition (danh sách rule và listener ghép theo loại). Bài đó chỉ ra lúc kế thừa bắt đầu vỡ: khi các biến thể cần **kết hợp** ("căn hộ + khách doanh nghiệp + đặt dài ngày") thì mỗi lớp con chỉ chọn được một lớp cha, kèm các bẫy như override mà quên gọi `super` hay gọi method có thể override trong constructor.
+Ví dụ lớn hơn trên code nghiệp vụ: bài [Template Method hay composition](/posts/template-method-va-composition) refactor luồng đặt phòng từ v0 lên v2 bằng Template Method (kế thừa), rồi viết lại bằng composition (danh sách rule và listener ghép theo loại). Kế thừa vỡ khi các biến thể cần **kết hợp** ("căn hộ + khách doanh nghiệp + đặt dài ngày"), vì mỗi lớp con chỉ có một lớp cha; kèm bẫy override quên gọi `super` hay gọi method override được trong constructor.
 
 ## Bài tập
 
@@ -240,8 +259,9 @@ Code đã chạy thử trên JDK 21.
 
 ### 1. Vẽ UML class diagram cho class phân số ở buổi trước
 
-Class `Fraction` (lời giải đầy đủ ở [phần 2](/posts/bat-bien-equals-hashcode-va-final)) có tử số và mẫu số `private`, có constructor, method rút gọn, method chuyển sang chuỗi, và 4 phép toán trả về phân số mới.
+Class `Fraction` (lời giải đầy đủ ở [phần 2](/posts/bat-bien-equals-hashcode-va-final)) có tử số và mẫu số `private`, constructor, method rút gọn, method chuyển sang chuỗi, và 4 phép toán trả về phân số mới.
 
+::::deep[Lời giải Bài 1: sơ đồ Fraction và cách đọc]
 ```mermaid
 classDiagram
   class Fraction {
@@ -264,12 +284,18 @@ classDiagram
   Fraction ..> ArithmeticException : ném khi mẫu số = 0
 ```
 
-Cách đọc sơ đồ: hai field là `-` (private) để bảo vệ invariant mẫu số khác 0; `gcd` là `private static` (có dấu `$`, tương ứng gạch chân trong UML chuẩn) vì không phụ thuộc vào trạng thái của object; các phép toán nhận vào và trả về `Fraction` vì class bất biến; `toString`, `equals`, `hashCode` override lại method của `Object`; `Fraction` phụ thuộc vào `ArithmeticException` (nét đứt), vì chỉ dùng nó tạm thời khi ném lỗi.
+- Hai field là `-` (private) để bảo vệ invariant mẫu số khác 0.
+- `gcd` là `private static` (dấu `$`, gạch chân trong UML chuẩn) vì không phụ thuộc trạng thái object.
+- Các phép toán nhận và trả về `Fraction` vì class bất biến.
+- `toString`, `equals`, `hashCode` override method của `Object`.
+- `Fraction` phụ thuộc `ArithmeticException` (nét đứt), vì chỉ dùng tạm khi ném lỗi.
+::::
 
 ### 2. Viết code minh hoạ các quan hệ trong class diagram
 
-Một ví dụ nhỏ về thương mại điện tử gom đủ 6 quan hệ:
+Viết một ví dụ thương mại điện tử nhỏ gom đủ 6 quan hệ.
 
+::::deep[Lời giải Bài 2: ví dụ thương mại điện tử đủ 6 quan hệ]
 ```java
 // Triển khai
 interface PaymentMethod { boolean pay(BigDecimal amount); }
@@ -323,41 +349,67 @@ System.out.println(order.total() + " " + order.checkout(new CardPayment()));   /
 ```
 
 Xoá `Order` thì các `OrderLine` mất theo (composition). Xoá `Category` thì `Product` vẫn còn (aggregation). `Order` chỉ dùng `PaymentMethod` trong lúc `checkout` (dependency).
+::::
+
+## Ghi nhớ
+
+- Đọc được một hộp class: ký hiệu `+ - # ~`, gạch chân, in nghiêng, `/`.
+- Kể được 6 quan hệ theo thứ tự gắn kết, ký hiệu UML và dạng code của mỗi cái.
+- Giải thích được composition khác aggregation ở đâu trong code (ai gọi `new`) và ở database (cascade, orphan removal).
+- Biết vì sao có setter nhận phần từ ngoài thì không còn là composition.
+- Nói đúng chiều dependency: A phụ thuộc B khi B đổi có thể buộc A đổi.
 
 ## Câu hỏi phỏng vấn
 
 ### Junior
 
 :::interview[Các ký hiệu +, -, #, ~ trong UML class diagram nghĩa là gì?]{level=junior}
-Lần lượt là public, private, protected, package-private. Thành viên static được gạch chân, method abstract viết nghiêng, `/` đánh dấu thuộc tính dẫn xuất (tính từ dữ liệu khác).
+**Lần lượt là public, private, protected, package-private.**
+
+Thành viên static được gạch chân, method abstract viết nghiêng, `/` đánh dấu thuộc tính dẫn xuất (tính từ dữ liệu khác).
 :::
 
 :::interview[Trong UML, kế thừa và triển khai interface được vẽ khác nhau thế nào?]{level=junior}
-Kế thừa (generalization): đường **liền**, đầu tam giác rỗng, đi từ lớp con tới lớp cha. Triển khai (realization): đường **đứt**, đầu tam giác rỗng, đi từ class tới interface. Nhiều lớp con có thể vẽ mỗi lớp một mũi tên, hoặc gộp chung một tam giác ở lớp cha; hai cách có cùng ý nghĩa.
+**Cả hai dùng tam giác rỗng; kế thừa là nét liền, triển khai là nét đứt.**
+
+Kế thừa (generalization) đi từ lớp con tới lớp cha; triển khai (realization) đi từ class tới interface. Nhiều lớp con có thể vẽ mỗi lớp một mũi tên, hoặc gộp chung một tam giác ở lớp cha; hai cách cùng ý nghĩa.
 :::
 
 ### Mid
 
 :::interview[Composition và aggregation khác nhau thế nào? Biểu hiện trong code ra sao?]{level=mid}
-Composition: tổng thể sở hữu và tạo ra phần, phần mất theo khi tổng thể mất (`Order` và `OrderLine`). Aggregation: phần được tạo ở ngoài rồi truyền vào, sống độc lập và có thể được chia sẻ (`Team` và `Player`). Trong code, điểm khác nằm ở chỗ ai gọi `new` và ai chịu trách nhiệm vòng đời. Ở database, điều này thể hiện qua cascade delete và orphan removal.
+**Composition: tổng thể tạo và sở hữu phần, phần mất theo. Aggregation: phần tạo ở ngoài, truyền vào, sống độc lập.**
+
+Ví dụ `Order` và `OrderLine` (composition), `Team` và `Player` (aggregation, có thể chia sẻ). Trong code, khác nhau ở chỗ ai gọi `new` và ai chịu trách nhiệm vòng đời. Ở database, nó thể hiện qua cascade delete và orphan removal.
 :::
 
 :::interview[Association và dependency khác nhau thế nào khi nhìn vào code?]{level=mid}
-Association: A giữ tham chiếu tới B lâu dài, thường là một field (`Driver` có field `Car`). Dependency: A chỉ dùng B tạm thời, qua tham số, biến cục bộ, kiểu trả về hoặc lời gọi static (`ReportService.export(report, renderer)`). Chiều của dependency: A phụ thuộc B khi thay đổi ở B có thể buộc A thay đổi theo, mũi tên nét đứt đi từ A tới B.
+**Association giữ tham chiếu lâu dài (field); dependency chỉ dùng tạm (tham số, biến cục bộ, kiểu trả về, gọi static).**
+
+Ví dụ `Driver` có field `Car`; `ReportService.export(report, renderer)` chỉ nhận renderer qua tham số. Chiều của dependency: A phụ thuộc B khi thay đổi ở B có thể buộc A thay đổi theo, mũi tên nét đứt đi từ A tới B.
 :::
 
 :::interview[`Car` có `setEngine(Engine)` public. Quan hệ `Car`–`Engine` có phải composition không?]{level=mid}
-Không hẳn. Nếu engine được tạo ở ngoài rồi gắn vào và có thể tráo đổi hay dùng chung, thì vòng đời của nó không do `Car` quyết định: đó là aggregation. Muốn là composition, `Car` phải tự tạo `Engine` (trong constructor hoặc factory của chính nó), không lộ setter nhận engine từ ngoài, và engine mất theo khi car mất. Ở tầng persistence, điều đó tương ứng với cascade và orphan removal.
+**Không hẳn: engine tạo ở ngoài rồi gắn vào, tráo đổi hay dùng chung được, thì `Car` không quyết định vòng đời của nó, đó là aggregation.**
+
+Muốn là composition, `Car` phải tự tạo `Engine` (trong constructor hoặc factory của chính nó), không lộ setter nhận engine từ ngoài, và engine mất theo khi car mất. Ở tầng persistence, điều đó tương ứng cascade và orphan removal.
 :::
 
 ### Senior
 
 :::interview[Bạn quyết định một quan hệ là composition hay aggregation dựa trên tiêu chí gì, và nó ảnh hưởng gì tới thiết kế persistence?]{level=senior}
-Tiêu chí: vòng đời và ranh giới nhất quán (consistency boundary). Nếu phần chỉ có nghĩa bên trong tổng thể và mọi invariant phải được kiểm tra cùng nhau, thì đó là composition, tương ứng với aggregate trong DDD: lưu và xoá cùng nhau, cascade, chỉ sửa được qua aggregate root, nằm trong một transaction. Nếu phần sống độc lập và được nhiều nơi tham chiếu, thì nên tham chiếu bằng ID thay vì giữ object, không cascade, để tránh aggregate phình to và tránh khoá trên quá nhiều bản ghi.
+**Dựa vào vòng đời và ranh giới nhất quán (consistency boundary): phần chỉ có nghĩa trong tổng thể thì là composition (aggregate trong DDD); phần sống độc lập thì tham chiếu bằng ID.**
+
+- Composition: invariant được kiểm tra cùng nhau; lưu và xoá cùng nhau, cascade, chỉ sửa qua aggregate root, trong một transaction.
+- Phần sống độc lập, nhiều nơi tham chiếu: giữ ID thay vì object, không cascade, để aggregate không phình và không khoá quá nhiều bản ghi.
 :::
 
 :::interview[Ngoài phỏng vấn, khi nào bạn vẽ UML class diagram và vẽ chi tiết tới mức nào?]{level=senior}
-Khi thiết kế một module mới có nhiều class tương tác (domain model, aggregate, các strategy), hoặc khi review một thay đổi lớn. Chỉ vẽ class và quan hệ quan trọng cho quyết định đang bàn, bỏ getter/setter và field phụ. Nên viết sơ đồ dạng code (Mermaid, PlantUML) nằm cùng repo để review chung với code và dễ cập nhật; sơ đồ lệch khỏi code còn tệ hơn không có. Ở mức hệ thống (service, database, queue) thì dùng sơ đồ kiến trúc như C4 thay vì class diagram.
+**Khi thiết kế module mới có nhiều class tương tác hoặc review thay đổi lớn, và chỉ vẽ phần quan trọng cho quyết định đang bàn.**
+
+- Ví dụ module: domain model, aggregate, các strategy. Bỏ getter/setter và field phụ.
+- Viết sơ đồ dạng code (Mermaid, PlantUML) trong repo để review cùng code; sơ đồ lệch khỏi code còn tệ hơn không có.
+- Ở mức hệ thống (service, database, queue) dùng sơ đồ kiến trúc như C4 thay vì class diagram.
 :::
 
 ## Từ vựng tiếng Anh
@@ -368,7 +420,6 @@ Khi thiết kế một module mới có nhiều class tương tác (domain model
 | visibility | /ˌvɪzəˈbɪləti/ | phạm vi truy cập (trong UML) | "The minus sign marks private visibility." |
 | derived attribute | /dɪˈraɪvd/ | thuộc tính dẫn xuất | "Total price is a derived attribute, so we don't store it." |
 | generalization | /ˌdʒenrələˈzeɪʃn/ | tổng quát hoá (kế thừa) | "Generalization is drawn with a hollow triangle." |
-| realization | /ˌriːələˈzeɪʃn/ | triển khai interface | "EmailNotifier realizes the Notifier interface." |
 | composition | /ˌkɑːmpəˈzɪʃn/ | quan hệ thành phần | "Order lines are in a composition with the order; they share its lifecycle." |
 | aggregation | /ˌæɡrɪˈɡeɪʃn/ | quan hệ tập hợp | "A team aggregates players, but players can exist on their own." |
 | association | /əˌsoʊsiˈeɪʃn/ | quan hệ liên kết | "Customer has a one-to-many association with Order." |

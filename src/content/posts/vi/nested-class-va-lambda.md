@@ -11,13 +11,23 @@ tags: [nested-class, inner-class-memory-leak, anonymous-class, lambda, effective
 
 > Cụm bài **Enum và nested class**: [1. Enum là một class](/posts/enum-va-nested-class) · [2. Enum ở production](/posts/enum-trong-database-va-api) · **3. Nested class và lambda**
 
-Nested class thường bị xem là cách gom code cho gọn, nhưng chọn sai loại có hệ quả thật: một inner class đăng ký làm listener có thể giữ cả một object 50 MB không bao giờ được thu hồi. Phần này nói về bốn loại nested class (static nested, inner, local, anonymous), tham chiếu ẩn tới outer object, quy tắc effectively final, khác biệt thật sự giữa anonymous class và lambda, và khi nào record hay sealed interface thay thế được chúng.
+Chọn sai loại nested class có hệ quả thật: một inner class đăng ký làm listener có thể giữ một object 50 MB mãi không được thu hồi. Đọc xong, bạn chọn đúng giữa static nested, inner, local, anonymous class, lambda và record, và giải thích được effectively final. Bài tập gồm Lab 07 của tài liệu Hỏi Dân IT với lời giải đầy đủ; không cần đọc [phần 1](/posts/enum-va-nested-class) trước vì enum `OrderStatus` được viết lại ở đây. Code dùng Java 21.
 
-Bài tập gồm Lab 07 của tài liệu Hỏi Dân IT với lời giải đầy đủ. Không bắt buộc đọc [phần 1](/posts/enum-va-nested-class) trước: enum `OrderStatus` dùng trong bài tập được viết lại đầy đủ ở đây. Code dùng Java 21.
+:::summary
+- Bốn loại: static nested (không gắn outer), inner (gắn một outer instance), local (có tên, trong method), anonymous (không tên, dùng một lần).
+- Mặc định là **static nested**; chỉ bỏ `static` khi thật sự cần outer instance. Builder luôn là static.
+- Inner class, anonymous class và lambda dùng `this` đều giữ tham chiếu mạnh tới outer object.
+- Bẫy số 1: listener là inner class đăng ký vào chỗ sống lâu (event bus tĩnh, executor, cache) giữ outer mãi, dẫn tới `OutOfMemoryError`.
+- Lambda chỉ đọc được biến cục bộ effectively final vì nó nhận **bản sao giá trị**, không phải biến.
+- Trong lambda, `this` là class bao quanh; trong anonymous class, `this` là chính nó.
+- Túi dữ liệu bất biến thì dùng record; tập trường hợp mang dữ liệu riêng thì dùng sealed interface + record.
+
+**Hình dung:** inner class như đứa trẻ luôn nắm tay bố mẹ (outer). Chừng nào có ai giữ đứa trẻ, bố mẹ cũng không đi đâu được.
+:::
 
 ## 1. Nested class: bốn loại
 
-Java cho phép khai báo class bên trong class khác. Có bốn loại, khác nhau ở chỗ có gắn với một instance của outer class hay không và phạm vi sử dụng:
+**Ý chính:** bốn loại khác nhau ở hai điểm: có gắn với một instance của outer class không, và dùng được ở phạm vi nào. Mặc định chọn static nested.
 
 | Loại | Khai báo ở đâu | Gắn với outer instance | Truy cập được | Dùng điển hình |
 | --- | --- | --- | --- | --- |
@@ -42,11 +52,11 @@ flowchart TD
   E -->|"Có, dùng nhiều lần"| LC["Local class"]
 ```
 
-Mặc định là **static nested**; chỉ bỏ `static` khi thật sự cần outer instance.
-
 ### 1.1. Static nested class
 
-Static nested class chỉ là một class top-level được đặt trong namespace của class khác. Nó không giữ tham chiếu tới outer instance, nhưng truy cập được member `private` của outer (và ngược lại). Ví dụ kinh điển là Builder:
+**Ý chính:** static nested class là một class top-level đặt trong namespace của class khác. Nó không giữ tham chiếu tới outer instance, nhưng truy cập được member `private` của outer (và ngược lại).
+
+Ví dụ kinh điển là Builder:
 
 ```java
 public final class HttpCall {
@@ -85,11 +95,11 @@ HttpCall call = HttpCall.to("https://api.example.com/orders")
         .build();
 ```
 
-Builder phải là static: lúc dùng builder thì chưa có `HttpCall` nào để làm outer instance. Các ví dụ khác trong JDK: `HashMap.Node`, `Map.Entry`, `AbstractMap.SimpleEntry`.
+Builder phải là static: lúc dùng builder thì chưa có `HttpCall` nào để làm outer instance. Ví dụ khác trong JDK: `HashMap.Node`, `Map.Entry`, `AbstractMap.SimpleEntry`.
 
 ### 1.2. Inner class và tham chiếu ẩn tới outer
 
-Inner class (non-static) gắn với một instance của outer. Phải có outer object mới tạo được inner object, và bên trong inner class có thể dùng field của outer như của chính mình:
+**Ý chính:** inner class (non-static) gắn với một outer instance: phải có outer object mới tạo được nó, và nó dùng field của outer như của chính mình. Cái giá là mỗi inner object giữ một tham chiếu mạnh tới outer.
 
 ```java
 public class Playlist {
@@ -111,21 +121,27 @@ Playlist playlist = new Playlist();
 Playlist.Cursor cursor = playlist.new Cursor();        // cú pháp outer.new Inner()
 ```
 
-Để làm được điều đó, compiler thêm vào inner class một field ẩn, `final Playlist this$0`, và một tham số ẩn cho constructor. Mỗi `Cursor` giữ một tham chiếu mạnh tới `Playlist` đã tạo ra nó. Đây chính là cách `ArrayList.iterator()` hoạt động (`ArrayList.Itr` là inner class), và là trường hợp dùng inner class đúng: object phụ chỉ có nghĩa khi gắn với object chính.
-
-Từ Java 16, inner class được phép khai báo static member (trước đó là lỗi biên dịch).
+- Compiler thêm vào inner class một field ẩn `final Playlist this$0` và một tham số ẩn cho constructor.
+- Đây là cách `ArrayList.iterator()` hoạt động (`ArrayList.Itr` là inner class). Dùng inner đúng chỗ: object phụ chỉ có nghĩa khi gắn với object chính.
+- Từ Java 16, inner class được khai báo static member (trước đó là lỗi biên dịch).
 
 :::pitfall[Inner class và lambda giữ tham chiếu ẩn tới outer object, gây rò rỉ bộ nhớ]{level=senior}
-Mỗi instance inner class (và anonymous class, và lambda có dùng `this` hay field) giữ một tham chiếu mạnh tới outer object. Nếu object phụ đó được đưa vào một nơi sống lâu, như listener đăng ký vào event bus tĩnh, task trong executor chạy mãi, entry trong cache, thì outer object (cùng mọi thứ nó giữ) không bao giờ được GC thu hồi. Thử nghiệm: một `ReportJob` giữ buffer 50 MB, đăng ký một inner class listener có tăng biến đếm `handled++`; tạo 100 job với `-Xmx512m` là `OutOfMemoryError`. Sửa bằng cách đổi listener thành static nested class chỉ nhận đúng thứ nó cần (một `AtomicInteger`), và luôn huỷ đăng ký khi job kết thúc. Heap dump sẽ cho thấy đường giữ dạng `EventBus.LISTENERS -> OnPriceChanged.this$0 -> ReportJob`.
+Inner class, anonymous class và lambda có dùng `this`/field đều giữ tham chiếu mạnh tới outer. Đưa chúng vào chỗ sống lâu (listener trên event bus tĩnh, task trong executor chạy mãi, entry cache) thì outer và mọi thứ nó giữ không bao giờ được GC thu hồi.
+
+Thử nghiệm: `ReportJob` giữ buffer 50 MB, đăng ký inner class listener tăng `handled++`; 100 job với `-Xmx512m` là `OutOfMemoryError`. Sửa: listener là static nested class chỉ nhận thứ nó cần (một `AtomicInteger`), và luôn huỷ đăng ký. Heap dump cho thấy đường giữ `EventBus.LISTENERS -> OnPriceChanged.this$0 -> ReportJob`.
 :::
 
+::::deep[JDK 18 bỏ `this$0` khi không dùng outer, và ngoại lệ Serializable]
 :::til[Từ JDK 18, javac bỏ field `this$0` nếu inner class không dùng tới outer]{level=senior}
-Trước JDK 18, mọi inner class và anonymous class trong ngữ cảnh non-static đều có field `this$0`, kể cả khi không dùng. Từ JDK 18 (JDK-8271623), javac chỉ giữ field đó khi thân class thật sự dùng tới outer instance; ngoại lệ là class `Serializable`, vẫn luôn giữ. Kiểm tra bằng `Inner.class.getDeclaredFields()`: inner class trống không có `this$0`, nhưng chỉ cần thân class đọc một field của outer là nó xuất hiện. Vì vậy một anonymous `HashMap` (vốn Serializable) trong method non-static vẫn luôn giữ outer. Đừng dựa vào tối ưu này để tránh rò rỉ; mặc định vẫn là dùng static nested.
+Trước JDK 18, mọi inner class và anonymous class trong ngữ cảnh non-static đều có `this$0`, kể cả khi không dùng. Từ JDK 18 (JDK-8271623), javac chỉ giữ field đó khi thân class thật sự dùng outer instance; ngoại lệ là class `Serializable`, vẫn luôn giữ.
+
+Kiểm tra bằng `Inner.class.getDeclaredFields()`: inner class trống không có `this$0`, nhưng chỉ cần đọc một field của outer là nó xuất hiện. Vì vậy một anonymous `HashMap` (vốn Serializable) trong method non-static vẫn luôn giữ outer. Đừng dựa vào tối ưu này để tránh rò rỉ; mặc định vẫn là static nested.
 :::
+::::
 
 ### 1.3. Local class
 
-Local class được khai báo trong một method hoặc khối lệnh, có tên, chỉ dùng được trong phạm vi đó. Nó đọc được field của outer và các biến cục bộ **effectively final**:
+**Ý chính:** local class khai báo trong method hoặc khối lệnh, có tên, chỉ dùng trong phạm vi đó. Nó đọc được field của outer và biến cục bộ **effectively final** (gán đúng một lần).
 
 ```java
 void exportReport(List<Order> orders, String tenant) {
@@ -142,11 +158,13 @@ void exportReport(List<Order> orders, String tenant) {
 }
 ```
 
-Local class ít gặp trong code hiện đại, vì phần lớn trường hợp đã có lambda hoặc **local record** thay thế. Lưu ý: local record, local enum và local interface (Java 16+) ngầm là static, nên **không** đọc được biến cục bộ hay `this` của method bao quanh; viết `record R(int v) { String show() { return prefix + v; } }` với `prefix` là biến cục bộ là lỗi biên dịch. Muốn dùng giá trị đó, truyền nó vào làm component của record.
+Local class ít gặp trong code hiện đại, vì đã có lambda hoặc **local record** thay thế. Lưu ý: local record, local enum và local interface (Java 16+) ngầm là static, nên **không** đọc được biến cục bộ hay `this` của method bao quanh.
+
+Ví dụ `record R(int v) { String show() { return prefix + v; } }` với `prefix` là biến cục bộ là lỗi biên dịch. Muốn dùng giá trị đó, truyền nó vào làm component của record.
 
 ### 1.4. Anonymous class
 
-Anonymous class khai báo và tạo instance trong cùng một biểu thức, không có tên. Nó có thể implement một interface hoặc extends một class (kể cả abstract class), có field và nhiều method:
+**Ý chính:** anonymous class khai báo và tạo instance trong cùng một biểu thức, không tên. Nó implement một interface hoặc extends một class (kể cả abstract), có field và nhiều method.
 
 ```java
 Comparator<Order> byTotalDesc = new Comparator<>() {
@@ -157,15 +175,19 @@ Comparator<Order> byTotalDesc = new Comparator<>() {
 };
 ```
 
-Trước Java 8, đây là cách duy nhất để truyền "một hàm" đi. Ngày nay, với interface chỉ có một abstract method, lambda thay thế gần như hoàn toàn. Anonymous class còn chỗ đứng khi cần extends một abstract class, implement interface nhiều method, hoặc cần state riêng.
+Trước Java 8, đây là cách duy nhất để truyền "một hàm" đi. Nay với interface một abstract method, lambda thay gần hết. Anonymous class còn chỗ đứng khi cần extends abstract class, implement interface nhiều method, hoặc cần state riêng.
 
 :::pitfall[Double brace initialization tạo một anonymous subclass giữ outer object]{level=mid}
-`new HashMap<>() {{ put("a", 1); }}` trông như cú pháp khởi tạo đặc biệt, nhưng thực ra là **anonymous subclass** của `HashMap` với một instance initializer. Hệ quả: mỗi chỗ dùng sinh ra một class mới (`Outer$1`, `Outer$2`...), `getClass()` không còn là `HashMap`, và vì `HashMap` là `Serializable` nên trong method non-static, object luôn giữ field `this$0` trỏ tới outer object, kể cả từ JDK 18. Trả map đó ra ngoài hay đưa vào cache là giữ luôn outer. Dùng `Map.of(...)`, `List.of(...)` (bất biến) hoặc tạo map rồi `put` bình thường.
+`new HashMap<>() {{ put("a", 1); }}` thực ra là **anonymous subclass** của `HashMap` với một instance initializer. Mỗi chỗ dùng sinh một class mới (`Outer$1`, `Outer$2`...), `getClass()` không còn là `HashMap`.
+
+Vì `HashMap` là `Serializable`, trong method non-static object luôn giữ `this$0` trỏ tới outer, kể cả từ JDK 18. Trả map ra ngoài hay đưa vào cache là giữ luôn outer. Dùng `Map.of(...)`, `List.of(...)` (bất biến) hoặc tạo map rồi `put` bình thường.
 :::
 
 ## 2. Effectively final: vì sao lambda và anonymous class chỉ đọc được biến cục bộ "gán một lần"
 
-Lambda, anonymous class và local class chỉ được dùng biến cục bộ là `final` hoặc **effectively final** (không bị gán lại sau khi khởi tạo). Lý do nằm ở cách chúng được cài đặt: biến cục bộ sống trên stack của method, còn lambda có thể chạy sau khi method đã return, thậm chí trên thread khác. Vì vậy compiler **sao chép giá trị** của biến vào object lambda (thành field hoặc tham số ẩn). Nếu cho phép gán lại biến sau đó, bản sao và bản gốc sẽ lệch nhau; Java chọn cấm luôn để không ai phải đoán.
+**Ý chính:** lambda có thể chạy sau khi method đã return, thậm chí trên thread khác, nên compiler **sao chép giá trị** biến cục bộ vào nó. Cho gán lại thì bản sao và bản gốc lệch nhau, nên Java cấm luôn.
+
+Biến cục bộ sống trên stack của method; bản sao nằm trong object lambda (thành field hoặc tham số ẩn). Quy tắc áp dụng cho lambda, anonymous class và local class.
 
 ```java
 int count = 0;
@@ -173,26 +195,24 @@ Runnable r = () -> count++;   // lỗi: local variables referenced from a lambda
                               //      must be final or effectively final
 ```
 
-Quy tắc này chỉ áp dụng cho **biến cục bộ**. Field của object thì đọc ghi thoải mái, vì lambda giữ `this` chứ không sao chép field. Xem thêm ví dụ cơ bản ở [Java cơ bản phần 2](/posts/java-co-ban-phan-2).
+Quy tắc chỉ áp dụng cho **biến cục bộ**. Field của object thì đọc ghi thoải mái, vì lambda giữ `this` chứ không sao chép field. Xem ví dụ cơ bản ở [Java cơ bản phần 2](/posts/java-co-ban-phan-2).
 
 :::pitfall[Lách effectively final bằng mảng một phần tử hay `AtomicInteger` thường là sai thiết kế]{level=mid}
-Mẹo `int[] counter = {0}; list.forEach(x -> counter[0]++);` biên dịch được vì biến `counter` không bị gán lại, chỉ nội dung mảng đổi. Nhưng nó đưa state mutable dùng chung vào lambda: với `parallelStream()` hay khi lambda chạy trên executor, `counter[0]++` là race condition và kết quả sai mà không có lỗi gì. Với stream, hãy dùng thao tác gộp có sẵn (`count()`, `sum()`, `reduce`, `Collectors.groupingBy(..., counting())`). Nếu thật sự cần biến đếm dùng chung giữa các thread, dùng `AtomicInteger`/`LongAdder` một cách có chủ đích, không phải như một mẹo để qua compiler. Xem thêm về race condition ở [bài thread và concurrency](/posts/race-condition-volatile-deadlock).
+`int[] counter = {0}; list.forEach(x -> counter[0]++);` biên dịch được vì `counter` không bị gán lại, chỉ nội dung mảng đổi. Nhưng nó đưa state mutable dùng chung vào lambda: với `parallelStream()` hay executor, `counter[0]++` là race condition, kết quả sai mà không báo lỗi.
+
+Với stream, dùng thao tác gộp có sẵn (`count()`, `sum()`, `reduce`, `Collectors.groupingBy(..., counting())`). Cần biến đếm dùng chung giữa các thread thì dùng `AtomicInteger`/`LongAdder` có chủ đích, không phải như mẹo qua compiler. Xem thêm ở [bài thread và concurrency](/posts/race-condition-volatile-deadlock).
 :::
 
 ## 3. Anonymous class và lambda khác nhau thế nào
 
-Lambda không phải là "cú pháp ngắn của anonymous class". Hai thứ khác nhau ở ngữ nghĩa lẫn cách JVM chạy:
+**Ý chính:** lambda không phải "cú pháp ngắn của anonymous class". Khác nhau ở `this`, ở kiểu đích, ở state, và ở cách JVM chạy chúng.
 
 | Khía cạnh | Anonymous class | Lambda |
 | --- | --- | --- |
 | `this` | Chính object anonymous class | Object của class bao quanh (lexical scope) |
 | Target | Interface bất kỳ hoặc class (kể cả abstract) | Chỉ functional interface (một abstract method) |
 | State, nhiều method | Có field, nhiều method, initializer | Không có field riêng |
-| Phạm vi tên biến | Scope mới, được khai báo trùng tên biến bên ngoài (shadowing) | Cùng scope với method bao quanh, khai báo trùng tên là lỗi |
-| Biên dịch | Một file `.class` riêng (`Outer$1.class`) cho mỗi chỗ khai báo | Thân lambda thành private method trong class bao quanh; class thật được sinh lúc runtime qua `invokedynamic` + `LambdaMetafactory` |
-| Instance | Mỗi lần biểu thức chạy là một object mới | Lambda không capture gì thường được dùng lại một instance (chi tiết cài đặt của HotSpot, không được đặc tả); lambda có capture tạo object mới |
 | Giữ outer | Luôn có nếu dùng outer (và luôn có nếu class Serializable) | Chỉ khi thân lambda dùng `this`, field hoặc method instance |
-| Serialization | Serializable nếu kiểu cha Serializable, kéo theo cả outer | Chỉ khi target type Serializable (`(Runnable & Serializable) () -> ...`); dạng serialize phụ thuộc tên method do compiler sinh, rất dễ vỡ, không nên dùng |
 
 Khác biệt về `this` thấy rõ nhất khi chạy thử:
 
@@ -209,18 +229,27 @@ class Demo {
 }
 ```
 
-Về hiệu năng: anonymous class tốn chi phí load một class riêng cho mỗi chỗ khai báo (ứng dụng có hàng nghìn anonymous class sẽ thấy rõ thời gian khởi động và metaspace). Lambda tốn một lần bootstrap `invokedynamic` ở lần chạy đầu tiên, sau đó rẻ. Trong code nghiệp vụ thông thường, chênh lệch này không đáng để chọn theo hiệu năng; chọn theo ngữ nghĩa.
+::::deep[Scope tên biến, biên dịch, instance, serialization và hiệu năng]
+| Khía cạnh | Anonymous class | Lambda |
+| --- | --- | --- |
+| Phạm vi tên biến | Scope mới, được khai báo trùng tên biến bên ngoài (shadowing) | Cùng scope với method bao quanh, khai báo trùng tên là lỗi |
+| Biên dịch | Một file `.class` riêng (`Outer$1.class`) cho mỗi chỗ khai báo | Thân lambda thành private method trong class bao quanh; class thật được sinh lúc runtime qua `invokedynamic` + `LambdaMetafactory` |
+| Instance | Mỗi lần biểu thức chạy là một object mới | Lambda không capture gì thường được dùng lại một instance (chi tiết cài đặt của HotSpot, không được đặc tả); lambda có capture tạo object mới |
+| Serialization | Serializable nếu kiểu cha Serializable, kéo theo cả outer | Chỉ khi target type Serializable (`(Runnable & Serializable) () -> ...`); dạng serialize phụ thuộc tên method do compiler sinh, rất dễ vỡ, không nên dùng |
+
+Hiệu năng: anonymous class tốn chi phí load một class riêng cho mỗi chỗ khai báo; ứng dụng có hàng nghìn anonymous class sẽ thấy rõ ở thời gian khởi động và metaspace. Lambda tốn một lần bootstrap `invokedynamic` ở lần chạy đầu, sau đó rẻ. Trong code nghiệp vụ thông thường, chênh lệch này không đáng để chọn theo hiệu năng; chọn theo ngữ nghĩa.
+::::
 
 :::tradeoff[Anonymous class hay lambda]{level=mid}
-- **Lambda**: mặc định cho mọi functional interface. Ngắn, `this` trỏ về class bao quanh như người đọc mong đợi, không sinh class file, không capture outer nếu không dùng.
-- **Anonymous class**: khi cần extends một (abstract) class, implement interface có nhiều abstract method, cần field riêng (ví dụ một bộ đếm của chính handler), hoặc cần `this` trỏ vào chính handler (tự huỷ đăng ký bằng `bus.unsubscribe(this)`).
-- **Method reference** (`Order::total`, `this::handle`): khi lambda chỉ gọi đúng một method có sẵn; đọc dễ hơn cả lambda.
-- Khi logic dài hơn vài dòng, đừng nhồi vào lambda hay anonymous class: tách thành method có tên, hoặc một class riêng có thể test độc lập.
+- **Lambda**: mặc định cho mọi functional interface. Ngắn, `this` trỏ về class bao quanh, không sinh class file, không capture outer nếu không dùng.
+- **Anonymous class**: khi cần extends (abstract) class, implement interface nhiều abstract method, cần field riêng (bộ đếm của chính handler), hoặc cần `this` trỏ vào handler (tự huỷ đăng ký bằng `bus.unsubscribe(this)`).
+- **Method reference** (`Order::total`, `this::handle`): khi lambda chỉ gọi đúng một method có sẵn; dễ đọc hơn cả lambda.
+- Logic dài hơn vài dòng thì tách thành method có tên, hoặc class riêng test được độc lập.
 :::
 
 ## 4. Khi nào dùng record và sealed interface thay vì nested class hay enum
 
-Nhiều nested class trong code Java cũ chỉ là "cái túi dữ liệu": vài field `private final`, constructor, getter, `equals`/`hashCode`. Từ Java 16, việc đó là của **record**:
+**Ý chính:** nhiều nested class cũ chỉ là "túi dữ liệu" (field `private final`, constructor, getter, `equals`/`hashCode`). Từ Java 16, việc đó là của **record**.
 
 ```java
 public class PricingService {
@@ -234,14 +263,14 @@ public class PricingService {
 }
 ```
 
-Hướng dẫn chọn nhanh:
-
-- Dữ liệu bất biến, so sánh theo giá trị: **record** (lồng trong class nếu chỉ class đó dùng, hoặc local record trong method).
-- Tập giá trị cố định, cùng hình dạng: **enum**.
-- Tập trường hợp cố định, mỗi trường hợp mang dữ liệu riêng: **sealed interface + record**.
-- Object có state thay đổi và hành vi, không phụ thuộc outer instance: **static nested class** (hoặc class top-level nếu được dùng rộng).
-- Object phụ gắn chặt với một outer instance, như iterator hay view: **inner class**.
-- Hàm truyền đi một lần: **lambda** hoặc method reference.
+| Cần gì | Dùng |
+| --- | --- |
+| Dữ liệu bất biến, so sánh theo giá trị | **record** (lồng trong class nếu chỉ class đó dùng, hoặc local record) |
+| Tập giá trị cố định, cùng hình dạng | **enum** |
+| Tập trường hợp cố định, mỗi trường hợp mang dữ liệu riêng | **sealed interface + record** |
+| Object có state thay đổi và hành vi, không phụ thuộc outer | **static nested class** (hoặc top-level nếu dùng rộng) |
+| Object phụ gắn chặt với một outer instance (iterator, view) | **inner class** |
+| Hàm truyền đi một lần | **lambda** hoặc method reference |
 
 ## Bài tập
 
@@ -249,7 +278,8 @@ Hướng dẫn chọn nhanh:
 
 **Đề (diễn giải):** class `Order` có id và trạng thái. Trong method xử lý đơn, dùng một local class để log; một inner class giữ tên và số điện thoại khách, in kèm trạng thái đơn; một static nested class tính chiết khấu theo trạng thái (đang giao 10%, đã giao/đã huỷ 0%, còn lại 5%); và trong `main`, một anonymous `Runnable` in ra đơn đang được xử lý ở trạng thái nào. Enum trạng thái có mô tả tiếng Việt và method cho biết đó có phải trạng thái cuối (đã giao hoặc đã huỷ) không.
 
-**Lời giải:** một file chạy được bằng `java Lab07.java`. Cuối `main` có thêm hai dòng để thấy cú pháp `outer.new Inner()` từ bên ngoài và bảng chiết khấu của mọi trạng thái.
+::::deep[Lời giải Lab 07 và review như code thật]
+Một file chạy được bằng `java Lab07.java`. Cuối `main` có thêm hai dòng để thấy cú pháp `outer.new Inner()` từ bên ngoài và bảng chiết khấu của mọi trạng thái.
 
 ```java
 import java.math.BigDecimal;
@@ -353,16 +383,18 @@ CANCELLED -> 0
 
 Code chạy đúng, nhưng là bài tập cú pháp. Nếu review như code thật, mình sẽ sửa:
 
-- **Tỷ lệ chiết khấu** là thuộc tính của trạng thái, nên đưa vào enum (`SHIPPED("Đang giao hàng", new BigDecimal("0.10"))`) thay vì một helper class với switch. Switch exhaustive ở trên ít ra cũng bắt thiếu hằng lúc build; một chuỗi `if` với `else` trả 5% thì không. Dùng `BigDecimal` chứ không `double` cho tiền.
-- **`CustomerInfo`** không cần đọc trạng thái đơn để tồn tại: khách hàng là dữ liệu bất biến, nên là `record CustomerInfo(String name, String phone)`; việc in kèm trạng thái là việc của `Order`. Inner class ở đây khiến mỗi `CustomerInfo` giữ ngầm một `Order`.
+- **Tỷ lệ chiết khấu** là thuộc tính của trạng thái, nên đưa vào enum (`SHIPPED("Đang giao hàng", new BigDecimal("0.10"))`) thay vì helper class với switch. Switch exhaustive ít ra bắt thiếu hằng lúc build; một chuỗi `if` với `else` trả 5% thì không. Dùng `BigDecimal` chứ không `double` cho tiền.
+- **`CustomerInfo`** không cần đọc trạng thái đơn: khách hàng là dữ liệu bất biến, nên là `record CustomerInfo(String name, String phone)`; in kèm trạng thái là việc của `Order`. Inner class ở đây khiến mỗi `CustomerInfo` giữ ngầm một `Order`.
 - **Local class `Logger`** nên là một logger thật (SLF4J) dạng field `private static final`.
 - **Anonymous `Runnable`** viết lại bằng lambda: `Runnable task = () -> System.out.println(...);`. Biến `order` là effectively final nên capture được.
+::::
 
 ### 2. Builder bằng static nested class có validation
 
 **Đề:** viết class bất biến mô tả một lời gọi HTTP (url bắt buộc, method mặc định GET, header, timeout mặc định 5 giây) với builder; builder phải chặn timeout không dương và chặn request GET khai báo `Content-Type`.
 
-**Lời giải:** dùng class `HttpCall` ở mục 1.1, thêm validation vào builder. Kiểm tra từng tham số ngay trong setter (lỗi sớm, rõ ràng), kiểm tra ràng buộc giữa nhiều field trong `build()`.
+::::deep[Lời giải Bài 2: validation trong setter và trong build()]
+Dùng class `HttpCall` ở mục 1.1, thêm validation vào builder. Kiểm tra từng tham số ngay trong setter (lỗi sớm, rõ ràng), kiểm tra ràng buộc giữa nhiều field trong `build()`.
 
 ```java
 public Builder timeout(Duration timeout) {
@@ -379,13 +411,15 @@ public HttpCall build() {
 }
 ```
 
-Vì sao static: builder tồn tại trước `HttpCall`, nên không thể có outer instance. Constructor `HttpCall(Builder)` là `private`, chỉ builder gọi được (nested class truy cập được member private của outer). `Map.copyOf` trong constructor đảm bảo sửa builder sau khi `build()` không làm thay đổi object đã tạo.
+Vì sao static: builder tồn tại trước `HttpCall`, nên không thể có outer instance. Constructor `HttpCall(Builder)` là `private`, chỉ builder gọi được (nested class truy cập được member private của outer). `Map.copyOf` trong constructor đảm bảo sửa builder sau `build()` không làm đổi object đã tạo.
+::::
 
 ### 3. Tìm và sửa rò rỉ bộ nhớ
 
 **Đề:** một job sinh báo cáo giữ buffer lớn, đăng ký một listener là inner class vào event bus tĩnh để đếm số sự kiện. Sau vài giờ chạy, service bị `OutOfMemoryError`. Giải thích và sửa.
 
-**Lời giải:** inner class `OnPriceChanged` dùng field `handled` của outer nên có `this$0` trỏ tới `ReportJob`. Event bus tĩnh giữ listener mãi mãi, nên mọi `ReportJob` (cùng buffer 50 MB) không bao giờ được thu hồi. Đổi sang lambda `e -> handled++` cũng không cứu được vì lambda đó vẫn capture `this`. Sửa hai tầng: listener không giữ outer, và luôn huỷ đăng ký.
+::::deep[Lời giải Bài 3: listener static nested và handle huỷ đăng ký]
+Inner class `OnPriceChanged` dùng field `handled` của outer nên có `this$0` trỏ tới `ReportJob`. Event bus tĩnh giữ listener mãi, nên mọi `ReportJob` (cùng buffer 50 MB) không bao giờ được thu hồi. Đổi sang lambda `e -> handled++` cũng không cứu được vì lambda đó vẫn capture `this`. Sửa hai tầng: listener không giữ outer, và luôn huỷ đăng ký.
 
 ```java
 static final class EventBus {
@@ -420,38 +454,62 @@ try (ReportJob job = new ReportJob()) {
 }
 ```
 
-Mình đã chạy bản lỗi với `-Xmx512m`: tạo 100 job là `OutOfMemoryError`. Bản sửa chỉ giữ lại listener nhỏ và `AtomicInteger`, buffer được thu hồi. Trong thực tế, tìm loại lỗi này bằng heap dump (`jcmd <pid> GC.heap_dump`) rồi xem "path to GC roots" của object bị giữ trong Eclipse MAT hoặc IntelliJ.
+Mình đã chạy bản lỗi với `-Xmx512m`: tạo 100 job là `OutOfMemoryError`. Bản sửa chỉ giữ lại listener nhỏ và `AtomicInteger`, buffer được thu hồi. Thực tế, tìm loại lỗi này bằng heap dump (`jcmd <pid> GC.heap_dump`) rồi xem "path to GC roots" của object bị giữ trong Eclipse MAT hoặc IntelliJ.
+::::
+
+## Ghi nhớ
+
+- Giải thích được vì sao mặc định nên dùng static nested, và vì sao Builder bắt buộc là static.
+- Chỉ ra được đường giữ `static field -> listener -> this$0 -> outer` và hai cách sửa.
+- Giải thích được vì sao biến cục bộ trong lambda phải effectively final, còn field thì không.
+- Biết `this` trỏ tới đâu trong lambda và trong anonymous class, và khi nào vẫn cần anonymous class.
+- Biết khi nào thay nested class bằng record hoặc sealed interface + record.
 
 ## Câu hỏi phỏng vấn
 
 ### Junior
 
 :::interview[Static nested class và inner class khác nhau thế nào?]{level=junior}
-Static nested class không gắn với instance nào của outer: tạo bằng `new Outer.Nested()`, chỉ dùng được static member của outer. Inner class gắn với một outer instance: tạo bằng `outer.new Inner()`, dùng được mọi field của outer, và giữ một tham chiếu ẩn tới outer object. Mặc định nên dùng static nested, chỉ dùng inner khi thật sự cần state của outer.
+**Static nested không gắn với outer instance nào; inner class gắn với một outer instance và giữ tham chiếu ẩn tới nó.**
+
+Static nested tạo bằng `new Outer.Nested()`, chỉ dùng được static member của outer. Inner class tạo bằng `outer.new Inner()`, dùng được mọi field của outer. Mặc định nên dùng static nested, chỉ dùng inner khi thật sự cần state của outer.
 :::
 
 :::interview[Tạo object inner class từ bên ngoài outer class thế nào? Local class khác anonymous class ở đâu?]{level=junior}
-Từ bên ngoài phải có một outer object: `Order.CustomerInfo c = order.new CustomerInfo(...)`; trong method instance của outer chỉ cần `new CustomerInfo(...)` (ngầm là `this.new`). Local class có tên, khai báo trong method, có constructor và dùng lại được nhiều lần trong method đó. Anonymous class không có tên, khai báo và tạo instance trong cùng một biểu thức, chỉ dùng một lần, không có constructor riêng (dùng instance initializer), và chỉ extends một class hoặc implement một interface.
+**Từ bên ngoài cần một outer object: `order.new CustomerInfo(...)`. Local class có tên và dùng lại được; anonymous class không tên và chỉ dùng một lần.**
+
+Trong method instance của outer chỉ cần `new CustomerInfo(...)` (ngầm là `this.new`). Local class khai báo trong method, có constructor và dùng lại nhiều lần trong method đó. Anonymous class khai báo và tạo instance trong cùng một biểu thức, không có constructor riêng (dùng instance initializer), và chỉ extends một class hoặc implement một interface.
 :::
 
 ### Mid
 
 :::interview[Trong lambda và trong anonymous class, `this` trỏ tới đâu?]{level=mid}
-Trong anonymous class, `this` là chính object của anonymous class đó. Trong lambda, `this` là object của class bao quanh, vì lambda không tạo scope mới (cũng vì thế lambda không được khai báo biến trùng tên biến cục bộ bên ngoài). Hệ quả thực tế: muốn handler tự huỷ đăng ký bằng `unsubscribe(this)` thì cần anonymous class; còn `toString()` gọi trong lambda là của class bao quanh.
+**Trong anonymous class, `this` là chính object đó; trong lambda, `this` là object của class bao quanh.**
+
+Lambda không tạo scope mới (cũng vì thế không được khai báo biến trùng tên biến cục bộ bên ngoài). Hệ quả: muốn handler tự huỷ đăng ký bằng `unsubscribe(this)` thì cần anonymous class; còn `toString()` gọi trong lambda là của class bao quanh.
 :::
 
 :::interview[Vì sao biến cục bộ dùng trong lambda phải effectively final?]{level=mid}
-Lambda có thể chạy sau khi method đã return, hoặc trên thread khác, trong khi biến cục bộ nằm trên stack của method. Nên compiler sao chép giá trị biến vào lambda. Nếu cho phép gán lại biến, bản sao và bản gốc sẽ lệch nhau và dễ sinh race condition; Java cấm để tránh điều đó. Field của object thì không bị giới hạn vì lambda giữ `this`. Lách bằng mảng một phần tử biên dịch được nhưng thường là sai thiết kế; với stream nên dùng `reduce`/collector.
+**Vì lambda nhận bản sao giá trị của biến, không phải biến; cho gán lại thì bản sao và bản gốc lệch nhau.**
+
+Lambda có thể chạy sau khi method đã return, hoặc trên thread khác, trong khi biến cục bộ nằm trên stack. Java cấm gán lại để tránh lệch và race condition. Field không bị giới hạn vì lambda giữ `this`. Lách bằng mảng một phần tử biên dịch được nhưng thường là sai thiết kế; với stream nên dùng `reduce`/collector.
 :::
 
 :::interview[Vì sao Builder thường là static nested class?]{level=mid}
-Builder tồn tại **trước** object nó tạo ra, nên không thể có outer instance để gắn vào; viết thành inner class thì phải có sẵn một object mới tạo được builder, vô lý. Là nested class, builder truy cập được constructor `private` của outer, nên chỉ builder tạo được object và mọi bước validation đi qua nó. Nó nằm trong namespace của outer (`HttpCall.Builder`), và vì là static nên không giữ tham chiếu ẩn tới object nào.
+**Vì builder tồn tại trước object nó tạo ra, nên không có outer instance để gắn vào.**
+
+Viết thành inner class thì phải có sẵn một object mới tạo được builder, vô lý. Là nested class, builder gọi được constructor `private` của outer, nên chỉ builder tạo được object và mọi validation đi qua nó. Nó nằm trong namespace của outer (`HttpCall.Builder`), và vì static nên không giữ tham chiếu ẩn tới object nào.
 :::
 
 ### Senior
 
 :::interview[Mô tả một tình huống inner class hoặc lambda gây rò rỉ bộ nhớ trong backend, và cách bạn tìm ra nó.]{level=senior}
-Ví dụ: một service tạo object xử lý báo cáo giữ dữ liệu lớn, rồi đăng ký một inner class hay lambda (có dùng field của object đó) làm listener vào event bus tĩnh, hoặc submit vào một scheduled executor chạy định kỳ mà không huỷ. Listener giữ `this$0` hoặc `this`, nên object lớn không bao giờ được GC. Triệu chứng là heap sau mỗi full GC tăng dần, cuối cùng OOM. Tìm bằng heap dump, xem dominator tree và path to GC roots: thấy chuỗi `static field -> listener -> this$0 -> object lớn`. Sửa: listener là static nested class chỉ giữ thứ nó cần, luôn huỷ đăng ký (trả về handle `AutoCloseable`), hoặc dùng tham chiếu yếu khi phù hợp.
+**Listener là inner class hay lambda dùng field, đăng ký vào event bus tĩnh hay executor mà không huỷ, giữ outer object lớn mãi. Tìm bằng heap dump và path to GC roots.**
+
+- Tình huống: object xử lý báo cáo giữ dữ liệu lớn, đăng ký listener vào event bus tĩnh, hoặc submit vào scheduled executor chạy định kỳ mà không huỷ. Listener giữ `this$0` hoặc `this`, nên object lớn không bao giờ được GC.
+- Triệu chứng: heap sau mỗi full GC tăng dần, cuối cùng OOM.
+- Tìm: heap dump, xem dominator tree và path to GC roots, thấy chuỗi `static field -> listener -> this$0 -> object lớn`.
+- Sửa: listener là static nested class chỉ giữ thứ nó cần, luôn huỷ đăng ký (trả về handle `AutoCloseable`), hoặc dùng tham chiếu yếu khi phù hợp.
 :::
 
 ## Từ vựng tiếng Anh

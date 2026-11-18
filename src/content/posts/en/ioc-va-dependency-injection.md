@@ -9,18 +9,25 @@ series: backend-fundamentals
 tags: [dependency-injection, constructor-injection, bean-lifecycle, bean-scope, spring-proxy, circular-dependency]
 ---
 
-When a class `new`s up everything it needs, it's welded to those classes: switching implementations means editing code, and unit testing drags in a real database. **Inversion of Control (IoC)** and **Dependency Injection (DI)** fix exactly that: a class only declares *what it needs*, and something else takes care of creating and assembling it. In Spring, that something is the **IoC container** (`ApplicationContext`).
+A class that `new`s up everything it needs is welded to those classes: switching implementations means editing code, and unit testing drags in a real database. **IoC** and **DI** cut those ties: the class only declares *what it needs*, and Spring's **IoC container** (`ApplicationContext`) creates and assembles it. By the end you'll be able to explain how the container creates, injects and manages beans, and how lifecycles, scopes, proxies and circular dependencies work.
 
-This post goes from the concepts to how the Spring container actually works: creating beans, injection, the lifecycle, scopes, proxies and circular dependencies, which is what senior interviews tend to dig into.
+:::summary
+- IoC is the principle (the framework owns creating and wiring objects); DI is how it's implemented (dependencies are handed to the object).
+- A bean is an object the container creates and manages. Singletons are created at startup, so wiring mistakes fail fast.
+- Constructor injection is the default: `final` fields, tests with plain `new`, dependency cycles reported at startup.
+- Singletons are shared by every thread, so they must be stateless. A prototype injected into a singleton is fetched only once.
+- `@Transactional`, `@Async` and `@Cacheable` work through a proxy. Trap #1: calling `this.method()` in the same class skips the proxy, so the annotation is ignored.
+- Circular dependencies: constructor injection fails, and since Boot 2.6 they're banned by default; the real fix is redesign.
+
+**Picture it:** the container is a factory that delivers to your door: you say "I need a motorbike", and it builds, assembles and delivers it.
+:::
 
 ## 1. Coupling: the root problem
 
-**Coupling** is how strongly two modules or objects depend on each other. It comes in two flavors:
+**Key idea:** coupling is how strongly two modules depend on each other. A class that depends on an interface and receives its dependencies from outside is easy to swap and test; a class that `new`s a concrete class isn't.
 
-- **Tight coupling**: A knows B's concrete class and creates B itself. Hard to separate, replace or test.
-- **Loose coupling**: A only knows an abstraction (an interface) of B and doesn't care who creates it.
-
-Maintainable, changeable code needs low coupling.
+- **Tight coupling**: A knows B's concrete class and creates B itself.
+- **Loose coupling**: A only knows an interface of B and doesn't care who creates it.
 
 ### Tight coupling
 
@@ -59,7 +66,7 @@ class CheckoutService {
 }
 ```
 
-`CheckoutService` now depends only on the abstraction; thanks to polymorphism, any implementation works. This is the **Dependency Inversion Principle** (the D in SOLID): high-level modules don't depend on low-level modules; both depend on abstractions.
+Thanks to polymorphism, any implementation works. This is the **Dependency Inversion Principle** (the D in SOLID): high-level and low-level modules both depend on abstractions.
 
 ### But who does the assembly?
 
@@ -70,20 +77,14 @@ CheckoutService checkout = new CheckoutService(momo);
 RefundService refund = new RefundService(vnpay, orderRepository);   // oops, wrong one?
 ```
 
-Once an app has hundreds of classes, wiring them by hand causes three problems:
-
-1. **You manage everything yourself**: creation, creation order and lifecycle (when do you close the connection pool?) of every object.
-2. **It's easy to wire the wrong object** (handing a service the wrong gateway).
-3. **Circular dependencies**: A needs B and B needs A; which one do you create first?
+With hundreds of classes, wiring by hand causes three problems: you manage creation order and lifecycle yourself (when do you close the connection pool?), it's easy to pass the wrong object, and cycles appear (A needs B, B needs A, which comes first?).
 
 ## 2. Inversion of Control
 
-**IoC** inverts who's in charge: instead of your code actively creating and calling everything, the **framework** creates the objects, connects them and calls your code when needed. It's often summed up as the "Hollywood principle": *Don't call us, we'll call you.*
+**Key idea:** IoC inverts who's in charge: the framework creates the objects, connects them and calls your code when needed ("Don't call us, we'll call you").
 
-An image that sticks:
-
-- **The traditional way**: you need a motorbike, so you go to a parts shop, buy an engine, a frame and wheels, then assemble it yourself. You have to know every part and the order they go together.
-- **The IoC way**: you just say "I need a motorbike". A **factory** (the IoC container) builds it end to end and **delivers it to your door**. The delivery is the **dependency injection**; the bike is the **dependency**.
+- **Traditional**: you need a motorbike, so you buy an engine, a frame and wheels and assemble it yourself, knowing every part and the order they go in.
+- **IoC**: you just say "I need a motorbike", and a **factory** (the IoC container) builds it and **delivers it to your door**. The delivery is **dependency injection**; the bike is the **dependency**.
 
 ```mermaid
 flowchart LR
@@ -99,39 +100,38 @@ flowchart LR
   end
 ```
 
-IoC isn't only DI. Other forms include the **template method** (the framework calls your hook methods), **callbacks/event listeners**, and the **service locator** (you ask a registry for a dependency). DI is the most common form, and it's the one Spring uses.
+Besides DI, IoC also comes as the **template method** (the framework calls your hook methods), **callbacks/event listeners**, and the **service locator** (you ask a registry for a dependency). Spring uses DI, the most common form.
 
 ## 3. Dependency Injection and the IoC container
 
-- **Dependency Injection**: a concrete way to implement IoC where dependencies are **handed to** (injected into) the object that needs them, instead of the object creating or looking them up.
-- **IoC container**: the thing that holds and manages objects so it can inject them where they're needed.
+**Key idea:** DI means handing dependencies to an object instead of letting it create or look them up. In Spring the container is the `ApplicationContext`, and the objects it manages are beans.
 
-In Spring:
-
-- A **bean** is an object the container creates and manages. Usually the main building blocks: controllers, services, repositories, configuration, clients.
-- Spring's **IoC container** is the `ApplicationContext`. Beans can depend on each other; the container sorts it all out.
-- When bean A needs bean B, the container looks B up in the context; if it doesn't exist yet it creates it, otherwise it reuses it, and injects it into A.
-
-> A small correction: `ApplicationContext` is a **Spring Framework** concept, not something specific to Spring Boot. Spring Boot is the auto-configuration layer on top that creates the right `ApplicationContext` for you.
+- **Bean**: an object the container creates and manages, usually a controller, service, repository, configuration or client.
+- When bean A needs bean B, the container looks B up in the context: if it doesn't exist yet it creates it, otherwise it reuses it, and injects it into A.
+- `ApplicationContext` belongs to the **Spring Framework**, not just Spring Boot. Boot only auto-configures and creates the context for you.
 
 ### `BeanFactory` vs `ApplicationContext`
 
+`ApplicationContext` extends `BeanFactory` and creates every singleton up front at startup. So configuration mistakes (missing beans, dependency cycles) blow up at startup rather than on the first request: a deliberate **fail fast**.
+
+::::deep[BeanFactory vs ApplicationContext comparison table]
 | | `BeanFactory` | `ApplicationContext` |
 | --- | --- | --- |
 | Role | The root interface; just creates and returns beans | Extends `BeanFactory` |
 | Singleton creation | Lazy (on request) | **Eager** at startup (by default) |
 | Extras | | Events, i18n (`MessageSource`), `Environment`/profiles, automatic `BeanPostProcessor` registration, resource loading |
 | When used | Almost never directly | Every Spring app |
-
-Because singletons are created up front, configuration mistakes (missing beans, dependency cycles) blow up at startup instead of on the first request. That's deliberate: **fail fast**.
+::::
 
 ### Component scanning
 
 :::pitfall[@ComponentScan only scans the main class package and its subpackages]{level=junior}
-When the app starts, Spring scans packages for classes marked as beans. More precisely: `@SpringBootApplication` includes `@ComponentScan`, which scans **the package of the main class and its subpackages**, not the whole classpath. That's why the main class lives in the root package (`com.example.shop`). Classes outside that tree never become beans (hello, classic "No qualifying bean" error).
+`@SpringBootApplication` includes `@ComponentScan`, which scans only **the main class's package and its subpackages**, not the whole classpath. That's why the main class sits in the root package (`com.example.shop`). Classes outside that tree never become beans, giving you the classic "No qualifying bean" error.
 :::
 
 ## 4. Creating beans
+
+**Key idea:** annotate your own classes with a stereotype (`@Service`...); for library classes or beans that take several steps to build, declare a `@Bean` method in a `@Configuration` class.
 
 ### Option 1: stereotype annotations
 
@@ -142,15 +142,13 @@ public class CheckoutService { ... }
 
 | Annotation | Used for | Real difference |
 | --- | --- | --- |
-| `@Component` | Generic beans | The root stereotype |
-| `@Service` | Business layer | Naming only; documents intent |
-| `@Repository` | Data access layer | Enables **exception translation** from JDBC/JPA exceptions to Spring's `DataAccessException` |
-| `@Controller` / `@RestController` | Web layer | Recognized by `DispatcherServlet` for request mapping |
-| `@Configuration` | Classes that define beans | Proxied with CGLIB (see below) |
+| `@Component` | Generic bean | The root of all stereotypes |
+| `@Service` | Business layer | Just a name that helps readability |
+| `@Repository` | Data access layer | Turns on **exception translation** from JDBC/JPA into Spring's `DataAccessException` |
+| `@Controller` / `@RestController` | Web layer | Picked up by `DispatcherServlet` to map requests |
+| `@Configuration` | Class that defines beans | Gets a CGLIB proxy (see below) |
 
 ### Option 2: `@Configuration` + `@Bean`
-
-Use this when creating a bean takes several steps or configuration values, or when you **can't edit the class's source** (a library class you can't annotate with `@Component`). Group related beans in one configuration class:
 
 ```java
 @Configuration
@@ -170,13 +168,17 @@ public class PaymentConfig {
 }
 ```
 
-`@Bean` method parameters are injected too. The bean name defaults to the method name.
+The parameters of a `@Bean` method are injected too. The bean name defaults to the method name.
 
 :::tradeoff[@Configuration full mode vs lite mode (proxyBeanMethods)]{level=senior}
-**Full mode vs lite mode** (a senior-level detail): a `@Configuration` class (with the default `proxyBeanMethods = true`) is wrapped in a **CGLIB subclass**. So if one `@Bean` method calls another directly, e.g. `new MomoGateway(paymentHttpClient(), ...)`, you still get **the same singleton**, not a new object. If you declare `@Bean` methods in a plain `@Component`, or use `@Configuration(proxyBeanMethods = false)` (lite mode), that call is just a regular Java method call and creates a new object each time. Spring Boot uses `proxyBeanMethods = false` for its auto-configuration to start faster; in that mode, take dependencies as method parameters instead of calling methods.
+A default `@Configuration` class (`proxyBeanMethods = true`, full mode) is wrapped in a **CGLIB subclass** (a subclass generated at runtime). So when one `@Bean` method calls another directly, say `new MomoGateway(paymentHttpClient(), ...)`, you still get **the same singleton**.
+
+With `@Bean` in a plain `@Component`, or `@Configuration(proxyBeanMethods = false)` (lite mode), that call is an ordinary Java method call and creates a new object each time. Spring Boot uses lite mode for auto-configuration to start faster; in that mode, take dependencies as method parameters instead of calling methods.
 :::
 
 ## 5. Injecting beans into other beans
+
+**Key idea:** there are three ways to inject: field, constructor and setter. Constructor injection is the default; setters are for optional dependencies; avoid field injection in production code.
 
 ### Field injection
 
@@ -202,11 +204,13 @@ public class ReportService {
 ```
 
 :::til[A class with a single constructor doesn't need @Autowired]{level=junior}
-Since Spring 4.3, a class with a **single constructor** doesn't need `@Autowired`. With Lombok, `@RequiredArgsConstructor` plus `final` fields generates that constructor for you.
+Since Spring 4.3, a class with **a single constructor** doesn't need `@Autowired`. With Lombok, `@RequiredArgsConstructor` plus `final` fields generates that constructor for you.
 :::
 
 :::pitfall[`@RequiredArgsConstructor` only injects `final` fields; a non-final field stays `null`]{level=mid}
-Lombok's `@RequiredArgsConstructor` only puts `final` fields (and uninitialised `@NonNull` fields) into the constructor it generates. Forget `final` on one dependency (`private PricingService pricingService;`) and that field isn't in the constructor, Spring never injects it, the context starts up fine, and a `NullPointerException` shows up only on the first request that goes down the path using it. Always declare dependencies as `private final`, and have at least one test that starts the context and calls through the main endpoints.
+Lombok only puts `final` fields (and uninitialised `@NonNull` fields) into the constructor. Forget `final` (`private PricingService pricingService;`) and Spring never injects it, the context still starts fine, and the `NullPointerException` only fires on the first request that takes the branch using that field.
+
+Always declare dependencies as `private final`, and keep at least one test that starts the context and calls the main endpoints.
 :::
 
 ### Setter injection
@@ -229,25 +233,23 @@ public class ReportService {
 | | Field | Constructor | Setter |
 | --- | --- | --- | --- |
 | `final`, immutable fields | No | **Yes** | No |
-| Required dependencies guaranteed | No (may be null if created outside Spring) | **Yes**: no dependency, no object | No |
-| Testing without Spring | Awkward (needs reflection) | **Easy**: `new ReportService(mockRepo)` | OK |
-| Reveals "too many dependencies" | Hidden | A long constructor is a signal the class does too much | Hidden |
-| Detects dependency cycles | Late/hidden | Immediately at startup | Late/hidden |
+| Required dependencies guaranteed | No (can be null if created outside Spring) | **Yes**: no dependency, no object | No |
+| Testable without Spring | Hard (needs reflection) | **Easy**: `new ReportService(mockRepo)` | Yes |
+| Exposes "too many dependencies" | Hidden | A long constructor signals the class does too much | Hidden |
+| Detects dependency cycles | Late/hidden | Right at startup | Late/hidden |
 | Use for | Test code, demos | **The default** | Optional dependencies or ones that change after creation |
-
-The short interview answer: **constructor injection is the default**, setters for optional dependencies, avoid field injection in production code.
 :::
 
 ### Several beans of the same type
 
 :::tradeoff[Several beans of one type: @Primary, @Qualifier or inject a collection]{level=mid}
-With both `MomoGateway` and `VnPayGateway` implementing `PaymentGateway`, injecting `PaymentGateway` fails with `NoUniqueBeanDefinitionException`. Your options:
+`MomoGateway` and `VnPayGateway` are both `PaymentGateway`s, so injecting `PaymentGateway` fails with `NoUniqueBeanDefinitionException`. Three ways out:
 
 ```java
 @Bean @Primary                          // 1. the default when nothing more specific is asked for
 PaymentGateway momoGateway(...) { ... }
 
-public RefundService(@Qualifier("vnPayGateway") PaymentGateway gateway) { ... }  // 2. pick by name
+public RefundService(@Qualifier("vnPayGateway") PaymentGateway gateway) { ... }  // 2. ask by name
 
 public PaymentRouter(Map<String, PaymentGateway> gateways) { ... }  // 3. take them all: key = bean name
 public PaymentRouter(List<PaymentGateway> gateways) { ... }         //    or a List, ordered by @Order
@@ -256,44 +258,50 @@ public PaymentRouter(List<PaymentGateway> gateways) { ... }         //    or a L
 Option 3 is a natural fit for the **strategy pattern**: adding a new payment provider means adding a bean, not editing the router.
 :::
 
-[Adapter and Factory](/en/posts/adapter-va-factory-pattern) uses option 3 to build a `Map<ListingType, BookingHandler>` registry from a `List<BookingHandler>`, with duplicate and missing checks at startup, compares it with a `switch`-based simple factory, and reproduces both the `@RequiredArgsConstructor` trap and the trap of injecting by a parent class whose subclasses are also beans. It also retells the course's two analogies (the boss and the pizza maker, the bicycle factory) to tell Dependency Inversion, IoC and DI apart.
+[Adapter and Factory](/en/posts/adapter-va-factory-pattern) uses option 3 to build a `Map<ListingType, BookingHandler>` registry with duplicate/missing checks at startup.
+
+::::deep[What else the Adapter and Factory post covers]
+It builds the registry from a `List<BookingHandler>`, compares it with a `switch`-based simple factory, and reproduces both the `@RequiredArgsConstructor` trap and the trap of injecting by a parent class whose subclasses are also beans. It also retells the course's two analogies (the boss and the pizza maker, the bicycle factory) to tell Dependency Inversion, IoC and DI apart.
+::::
 
 For optional dependencies: `Optional<T>`, `@Autowired(required = false)`, or `ObjectProvider<T>` (lazy, with `getIfAvailable()`).
 
 ## 6. The bean lifecycle
 
+**Key idea:** the container reads the bean definition, calls the constructor, injects, runs the init callbacks (`@PostConstruct`), **and only then** wraps the AOP proxy; when the context closes it calls `@PreDestroy`.
+
 ```mermaid
 flowchart TD
-  A[Read BeanDefinitions<br/>scanning / @Bean] --> B[BeanFactoryPostProcessor<br/>tweaks definitions, e.g. placeholders]
+  A[Read BeanDefinition<br/>scan / @Bean] --> B[BeanFactoryPostProcessor<br/>edits definitions, e.g. resolves placeholders]
   B --> C[Instantiate: call the constructor]
-  C --> D[Populate: field/setter injection]
+  C --> D[Populate: inject fields/setters]
   D --> E[Aware callbacks<br/>BeanNameAware, ApplicationContextAware]
   E --> F[BeanPostProcessor.before<br/>@PostConstruct runs here]
   F --> G[InitializingBean.afterPropertiesSet<br/>then init-method]
-  G --> H[BeanPostProcessor.after<br/>AOP proxies are created here]
-  H --> I[Bean ready for use]
+  G --> H[BeanPostProcessor.after<br/>the AOP proxy is created here]
+  H --> I[Bean ready to use]
   I --> J[Context closes: @PreDestroy<br/>DisposableBean.destroy, destroy-method]
 ```
 
-Points interviewers like to probe:
+- **`BeanFactoryPostProcessor`** edits bean *definitions* before creation. **`BeanPostProcessor`** works on *instances* after creation. Most of Spring's "magic" (`@Autowired`, `@Async`, `@Transactional`, `@Scheduled`) runs on these post processors.
+- **Prototype beans get no destroy callback**: the container hands them over and stops managing them.
 
 :::pitfall[Field/setter-injected dependencies aren't set inside the constructor]{level=mid}
-**Field/setter-injected dependencies aren't there yet inside the constructor.** Initialization logic that needs them belongs in `@PostConstruct` (or use constructor injection).
+Inside the constructor, field/setter-injected dependencies **aren't there yet**. Put init logic that needs them in `@PostConstruct`, or use constructor injection.
 :::
 
 :::pitfall[Calling @Transactional from the same bean's @PostConstruct runs without a transaction]{level=senior}
-**The proxy is created at the very end** (`postProcessAfterInitialization`). Inside `@PostConstruct` you're working with the raw object, so calling a `@Transactional` method of the same bean from `@PostConstruct` runs without a transaction. Startup work that needs a transaction should run in an `ApplicationReadyEvent` listener.
+The proxy is created at the **very end** (`postProcessAfterInitialization`). Inside `@PostConstruct` you're working with the raw object, so a `@Transactional` call from there gets no transaction. Startup work that needs a transaction belongs in an `ApplicationReadyEvent` listener.
 :::
 
-- A **`BeanFactoryPostProcessor`** changes bean *definitions* before creation; a **`BeanPostProcessor`** works on *instances* after creation. Most of Spring's "magic" (`@Autowired`, `@Async`, `@Transactional`, `@Scheduled`) is implemented with these post processors.
-- **Prototype beans get no destroy callbacks**: the container hands them over and stops managing them.
-
 ## 7. Bean scopes
+
+**Key idea:** the scope decides how many instances of a bean the container creates. The default is singleton: one instance per container, shared by every thread.
 
 | Scope | Instances | Notes |
 | --- | --- | --- |
 | `singleton` (default) | One per bean definition **per container** | Not a JVM-wide singleton like the design pattern |
-| `prototype` | A new one each time it's requested/injected | No destroy callbacks |
+| `prototype` | A new one on every lookup/injection | No destroy callback |
 | `request` | One per HTTP request | Web apps only |
 | `session` | One per HTTP session | |
 | `application` | One per `ServletContext` | |
@@ -316,13 +324,13 @@ public class PriceService {
 }
 ```
 
-Keep beans **stateless**: the only fields should be `final` dependencies or immutable configuration. Per-request state travels through method parameters.
+Keep beans **stateless**: the only fields are `final` dependencies or immutable configuration. Per-request state travels through method parameters.
 :::
 
 ### Injecting a prototype into a singleton
 
 :::pitfall[A prototype injected into a singleton is fetched only once]{level=mid}
-A singleton is created once, so a prototype injected through its constructor is also fetched **once**, which defeats the "new one every time" point. The right way:
+A singleton is created once, so a prototype injected through its constructor is also fetched **only once**, which defeats "a new one every time". The right way:
 
 ```java
 @Service
@@ -334,18 +342,20 @@ public class ImportService {
     }
 
     public void importFile(Path file) {
-        CsvParser parser = parserProvider.getObject();         // a fresh instance on every call
+        CsvParser parser = parserProvider.getObject();         // a new instance on every call
         parser.parse(file);
     }
 }
 ```
 
-Alternatives: a `@Lookup` method, or `@Scope(value = "prototype", proxyMode = ScopedProxyMode.TARGET_CLASS)`. For `request`/`session` beans injected into singletons, Spring requires a **scoped proxy**: you get a proxy that, on every call, finds the right instance for the current request.
+Alternatives: a `@Lookup` method, or `@Scope(value = "prototype", proxyMode = ScopedProxyMode.TARGET_CLASS)`. For `request`/`session` beans injected into a singleton, Spring requires a **scoped proxy**: on every method call, the proxy finds the right instance for the current request.
 :::
 
 ## 8. Proxies: the key to AOP in Spring
 
-`@Transactional`, `@Async`, `@Cacheable`, `@Validated` and `@PreAuthorize` all work the same way: Spring doesn't inject your raw object but a **proxy** around it. The proxy intercepts the method call, does extra work (starts a transaction, hands off to another thread...), then calls the real object.
+**Key idea:** for `@Transactional`, `@Async`, `@Cacheable`, `@Validated` and `@PreAuthorize`, Spring injects a **proxy** that wraps your bean. The proxy intercepts the call, does the extra work (opens a transaction, hands off to another thread...) and then calls the real object; a call that doesn't go through the proxy gets none of that.
+
+A proxy is like a secretary outside the director's office: visitors who go through the secretary get logged, but the director talking to himself doesn't.
 
 ```mermaid
 sequenceDiagram
@@ -353,7 +363,7 @@ sequenceDiagram
   participant P as OrderService proxy
   participant T as OrderService (real object)
   C->>P: placeOrder()
-  P->>P: begin transaction
+  P->>P: open transaction
   P->>T: placeOrder()
   T->>T: this.sendEmail() internal call, does NOT go through the proxy
   T-->>P: return
@@ -361,25 +371,27 @@ sequenceDiagram
   P-->>C: return
 ```
 
-| | JDK dynamic proxy | CGLIB proxy |
-| --- | --- | --- |
-| Mechanism | Implements the same interfaces | Generates a subclass at runtime |
-| Requirement | The bean must have an interface | Class not `final`, methods not `final`/`private` |
-| Default in | Plain Spring Framework when an interface exists | **Spring Boot** (`spring.aop.proxy-target-class=true`) |
-
-Important consequences:
-
 :::pitfall[@Transactional and @Async are ignored on self-invocation]{level=mid}
-**Self-invocation**: calling `this.otherMethod()` inside the same class skips the proxy, so `@Transactional`/`@Async` on `otherMethod` is **ignored**. Fixes: move it to another bean (cleanest), or inject yourself via `@Lazy`/`ObjectProvider` (ugly).
+**Self-invocation** (calling `this.otherMethod()` inside the same class) skips the proxy, so `@Transactional`/`@Async` on `otherMethod` is **silently ignored**. Fixes: move the method to another bean (cleanest), or inject yourself via `@Lazy`/`ObjectProvider` (ugly).
 :::
 
 :::pitfall[Annotations on private or final methods do nothing with CGLIB proxies]{level=mid}
-Proxy-based annotations (`@Transactional`, `@Async`, `@Cacheable`...) on **`private`** or **`final`** methods do nothing with CGLIB (a subclass can't override them).
+Proxy-based annotations (`@Transactional`, `@Async`, `@Cacheable`...) on **`private`** or **`final`** methods do nothing with CGLIB, because the subclass can't override those methods.
 :::
 
-- The bean's runtime type is `OrderService$$SpringCGLIB$$0`, not `OrderService`. Comparing `getClass()` will mislead you.
+::::deep[JDK dynamic proxies vs CGLIB proxies]
+| | JDK dynamic proxy | CGLIB proxy |
+| --- | --- | --- |
+| Mechanism | Implements the same interface | Generates a subclass at runtime |
+| Requires | The bean has an interface | Non-`final` class, non-`final`/non-`private` methods |
+| Default in | Plain Spring Framework when there's an interface | **Spring Boot** (`spring.aop.proxy-target-class=true`) |
+
+The bean's runtime type is `OrderService$$SpringCGLIB$$0`, not `OrderService`, so `getClass()` comparisons go wrong.
+::::
 
 ## 9. Circular dependencies
+
+**Key idea:** if A needs B and B needs A through their constructors, Spring can't create either first and throws `BeanCurrentlyInCreationException` at startup. A cycle almost always means responsibilities are split wrongly.
 
 ```java
 @Service
@@ -393,44 +405,47 @@ class InventoryService {
 }
 ```
 
-With **constructor injection**, Spring can't create either one first: building `OrderService` requires a finished `InventoryService`, and vice versa. Result: `BeanCurrentlyInCreationException` at startup.
-
+::::deep[The three-level singleton cache: how Spring used to "rescue" field injection]
 :::til[The three-level singleton cache lets Spring resolve field-injection cycles]{level=senior}
-With **field/setter injection**, Spring used to get away with it thanks to its **three-level singleton cache**:
+With **field/setter injection**, Spring used to resolve cycles thanks to a **three-level cache** for singletons:
 
-1. `singletonObjects`: fully initialized beans.
-2. `earlySingletonObjects`: beans that exist but aren't fully injected yet (early references).
-3. `singletonFactories`: factories that produce early references (possibly proxies if the bean needs AOP).
+1. `singletonObjects`: fully initialised beans.
+2. `earlySingletonObjects`: beans whose object exists but isn't fully injected yet (early references).
+3. `singletonFactories`: factories that produce early references (possibly a proxy if the bean needs AOP).
 
-Spring creates `OrderService` with a no-arg constructor, puts an early reference in the cache, and when `InventoryService` needs `OrderService` it gets that half-finished instance. It works, but beans can be used before they're fully initialized.
+Spring creates `OrderService` with a no-arg constructor and puts an early reference in the cache. When `InventoryService` needs `OrderService`, it gets that "unfinished" instance injected. It works, but a bean can be used before it's fully initialised.
 :::
+::::
 
 :::tradeoff[Fixing circular dependencies: redesign, events, @Lazy or allow-circular-references]{level=senior}
-Since **Spring Boot 2.6**, circular references are **prohibited by default** (`spring.main.allow-circular-references=false`), even with field injection. How to fix, in order of preference:
+Since **Spring Boot 2.6**, circular references are **banned by default** (`spring.main.allow-circular-references=false`), even with field injection. In order of preference:
 
-1. **Redesign**: a cycle almost always means responsibilities are in the wrong place. Extract the shared part into a third bean, or merge the two classes if they're really one.
-2. Use **events** (`ApplicationEventPublisher`) to invert one direction of the dependency.
-3. `@Lazy` on one constructor parameter: Spring injects a lazy proxy that resolves on first use. It works as a band-aid but hides the design problem.
-4. Turn `allow-circular-references=true` back on: only as a temporary measure during an upgrade.
+1. **Redesign**: extract the shared part into a third bean, or merge the two classes if they're really one.
+2. Use **events** (`ApplicationEventPublisher`) to flip one direction of the dependency.
+3. `@Lazy` on one constructor parameter: Spring injects a lazy proxy that resolves on first use. It puts out the fire but hides the design problem.
+4. Re-enable `allow-circular-references=true`: only as a temporary measure during an upgrade.
 :::
 
 ## 10. The layers of a Spring Boot project
+
+**Key idea:** only **stateless, shared** things are beans (controllers, services, repositories). DTOs and entities are data created per request, so they aren't beans.
 
 | Layer | Responsibility | Bean? |
 | --- | --- | --- |
 | Controller | Receives requests, maps endpoints, calls services | `@RestController` |
 | DTO | Carries data between layers, hides sensitive entity fields | No, a plain object |
 | Service | Business logic, transactions | `@Service` |
-| Repository | Queries and modifies data | `@Repository` / Spring Data interface |
+| Repository | Queries and data operations | `@Repository` / Spring Data interface |
 | Entity | Maps to a database table | No, managed by JPA |
 
-Only **stateless, shared** things should be beans. DTOs and entities are data created per request, so they aren't beans.
-
-To keep dependencies between layers pointing the right way (controllers don't call repositories directly, the domain doesn't depend on the web layer), you can enforce it automatically with **ArchUnit** tests instead of relying on eyeballing code reviews.
+Dependency direction between layers (controllers don't call repositories directly, the domain doesn't depend on the web layer) is best enforced with **ArchUnit** tests, not by eyeballing code reviews.
 
 ### Dependency Injection is not Dependency Inversion
 
-The names are similar but they answer different questions. **Dependency Injection** is a technique: who creates objects and hands them their dependencies (here, Spring, through the constructor). **Dependency Inversion** (the D in SOLID) is a principle: business modules don't depend on infrastructure modules, both depend on an abstraction, and that abstraction belongs to the business side. You can use DI and still break DIP: if a service receives a concrete `JpaOrderRepository` through its constructor, or imports JPA entities and `JpaRepository`, the business logic is still tied to infrastructure even though Spring does the wiring. Applying DIP means putting an `OrderRepository` interface next to the domain (with the methods the business needs) and letting a JPA adapter implement it. How to structure a codebase around this principle (hexagonal, onion, clean) is covered in [Codebase architecture: layered, hexagonal, onion, clean](/en/posts/kien-truc-layered-hexagonal-clean).
+- **Dependency Injection** is a technique: who creates objects and hands them their dependencies (here, Spring, through the constructor).
+- **Dependency Inversion** (the D in SOLID) is a principle: business logic doesn't depend on infrastructure; both depend on an abstraction, and the abstraction belongs to the business side.
+
+You can use DI and still break DIP: a service that receives a concrete `JpaOrderRepository`, or imports JPA entities and `JpaRepository`, is still tied to infrastructure. Applying DIP: put an `OrderRepository` interface next to the domain and let a JPA adapter implement it. How to structure a codebase around this principle is covered in [Codebase architecture: layered, hexagonal, onion, clean](/en/posts/kien-truc-layered-hexagonal-clean).
 
 ## Exercises
 
@@ -438,6 +453,7 @@ The names are similar but they answer different questions. **Dependency Injectio
 
 The task (paraphrased): define service classes for the pet project and move all business logic that currently lives in controllers into the service layer.
 
+::::deep[Solution to exercise 1]
 ```java
 // Before: the controller does everything
 @RestController
@@ -453,7 +469,7 @@ class ProductController {
     }
 }
 
-// After: the controller is just the HTTP adapter
+// After: the controller is just an HTTP transport layer
 @RestController
 @RequestMapping("/api/products")
 class ProductController {
@@ -488,18 +504,20 @@ class ProductService {
 }
 ```
 
-The rule: controllers deal with HTTP (status codes, headers, DTO mapping), services deal with business rules and transactions, and no `HttpServletRequest` or `ResponseEntity` ever shows up in a service.
+The rule: controllers handle HTTP (status, headers, DTO mapping), services handle business logic and transactions. No `HttpServletRequest` or `ResponseEntity` in a service.
+::::
 
 ### Exercise 2: Create service beans two ways
 
 The task (paraphrased): register service beans with annotations, and with `@Configuration` + `@Bean`.
 
+::::deep[Solution to exercise 2]
 ```java
 // Option 1: annotation
 @Service
 public class ProductService { ... }
 
-// Option 2: no @Service on the class; declare it in a config class
+// Option 2: no @Service on the class, declare it in a config
 public class CategoryService {
     private final CategoryRepository repo;
     public CategoryService(CategoryRepository repo) { this.repo = repo; }
@@ -515,13 +533,15 @@ public class ServiceConfig {
 ```
 
 :::pitfall[@Service plus @Bean on the same class creates two beans]{level=junior}
-Note: don't annotate a class with `@Service` *and* declare it as a `@Bean`; you'll end up with two beans of the same type and a `NoUniqueBeanDefinitionException` at the injection point.
+Don't put `@Service` on a class and also declare it as a `@Bean`: you end up with two beans of the same type and a `NoUniqueBeanDefinitionException` wherever it's injected.
 :::
+::::
 
 ### Exercise 3: Inject three ways
 
-The task (paraphrased): inject the service beans using field, constructor and setter injection.
+The task (paraphrased): inject the service beans using field, constructor and setter injection. Then write a unit test for each controller **without Spring** (plain `new` with mocks).
 
+::::deep[Solution to exercise 3]
 ```java
 @RestController
 class CategoryController {
@@ -546,21 +566,23 @@ class ReportController {
 }
 ```
 
-After trying all three, write a unit test for each controller **without Spring** (just `new` it with mocks). You'll immediately see that constructor injection is the easiest to test, while field injection forces you into `@InjectMocks` or reflection.
+Writing the tests makes it obvious: constructor injection is the easiest to test, while field injection forces you into `@InjectMocks` or reflection.
+::::
 
 ### Exercise 4: Validate request data in the service
 
 The task (paraphrased): write code that validates incoming request data in the service layer.
 
-Division of labor: DTOs + Bean Validation check the **format** (not blank, right shape) at the controller; the service checks **business rules** that need other data (existence, state, relationships).
+::::deep[Solution to exercise 4]
+Split the roles: DTOs plus Bean Validation check the **shape** of the input (not blank, right format) in the controller; the service checks **business rules** that need other data (existence, state, relationships).
 
 ```java
 @Service
-@Validated                                       // enables method validation for the service
+@Validated                                       // turns on method validation for the service
 class OrderService {
 
     @Transactional
-    public OrderResponse place(@Valid PlaceOrderRequest req) {   // still validated when called from outside a controller
+    public OrderResponse place(@Valid PlaceOrderRequest req) {   // still runs when called from outside a controller
         Product product = productRepo.findById(req.productId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.PRODUCT_NOT_FOUND));
         if (!product.isActive()) {
@@ -575,78 +597,100 @@ class OrderService {
 ```
 
 Since `@Validated` relies on a proxy, calling `place` from inside `OrderService` itself (`this.place(...)`) won't validate. For how to design `BusinessException` and handle errors centrally, see [Exceptions in Java](/en/posts/xu-ly-loi-spring-boot).
+::::
+
+## Remember
+
+- Can you tell IoC, DI and Dependency Inversion apart in one sentence each?
+- Can you explain why constructor injection is the default, and the forgotten-`final` trap with `@RequiredArgsConstructor`?
+- Do you know at which lifecycle step the proxy is created, and why self-invocation or `@PostConstruct` loses `@Transactional`?
+- Do you know when a singleton causes a race condition, and how to get a fresh prototype from a singleton each time?
+- Can you list the fixes for a circular dependency in order: redesign, events, `@Lazy`, re-enable the setting?
 
 ## Interview questions
 
 ### Junior
 
 :::interview[What's the difference between IoC and DI?]{level=junior}
+**IoC is the principle (the framework owns creating and wiring objects); DI is one way to implement it.**
 
-IoC is the principle: control over creating and connecting objects moves from your code to the framework. DI is one way to implement it: dependencies are handed to an object through its constructor/setters/fields instead of the object creating them. Other ways to implement IoC: template methods, callbacks, service locators.
+With DI, dependencies are handed to an object through its constructor, setters or fields instead of the object creating them. Other ways to implement IoC: template methods, callbacks, the service locator.
 :::
 
 :::interview[What is a bean? What is the ApplicationContext?]{level=junior}
+**A bean is an object whose creation and lifecycle the Spring IoC container manages; the `ApplicationContext` is that container.**
 
-A bean is an object whose creation and lifecycle are managed by the Spring IoC container. The `ApplicationContext` is that container; it extends `BeanFactory` with events, i18n, environment/profiles and eager singleton creation at startup.
+It extends `BeanFactory` with events, i18n, environment/profiles and eager singleton creation at startup.
 :::
 
 :::interview[How do `@Component`, `@Service` and `@Repository` differ?]{level=junior}
+**All three mark a class as a bean for component scanning; only `@Repository` adds behavior.**
 
-All three mark a class as a bean for component scanning. `@Service` only differs in meaning. `@Repository` also enables translation of persistence exceptions into `DataAccessException`.
+`@Service` differs only in meaning. `@Repository` translates persistence-layer exceptions into `DataAccessException`.
 :::
 
 :::interview[Why prefer constructor injection?]{level=junior}
+**Because required dependencies are guaranteed the moment the object exists, and the class is testable without Spring.**
 
-Fields can be `final`, required dependencies are guaranteed at construction, it's easy to unit test without Spring, a long constructor warns you the class does too much, and cycles show up immediately at startup.
+On top of that: fields can be `final`, a long constructor warns that the class does too much, and dependency cycles show up at startup.
 :::
 
 ### Mid
 
 :::interview[When would you use `@Bean` instead of `@Component`?]{level=mid}
+**When you can't edit the class's source (a third-party library).**
 
-When you can't edit the class (third-party libraries), when creating the bean takes non-trivial logic or configuration, or when you need several beans of the same type with different settings.
+Or when creating the bean needs non-trivial logic or configuration parameters, or when you want several beans of one type with different configurations.
 :::
 
 :::interview[Two beans implement the same interface. How do you inject one?]{level=mid}
+**`@Primary` for the default bean, `@Qualifier("name")` to ask for a specific one.**
 
-`@Primary` for the default, `@Qualifier("name")` to pick one explicitly, or inject `List<T>`/`Map<String, T>` to get them all (a good fit for the strategy pattern).
+Or inject a `List<T>`/`Map<String, T>` to get all of them, which suits the strategy pattern.
 :::
 
 :::interview[Are singleton beans thread-safe?]{level=mid}
+**No, Spring doesn't make them thread-safe; the bean has to be stateless.**
 
-Spring doesn't make them thread-safe. One instance is shared by many threads, so beans must be stateless; per-request state goes through parameters, or into a request-scoped bean or a `ThreadLocal` that you clean up.
+One instance is shared across threads. Per-request state goes through parameters, or into request scope / a `ThreadLocal` that gets cleaned up.
 :::
 
 :::interview[Walk through the main steps of a bean's lifecycle.]{level=mid}
+**Read the definition, create, inject, initialise, wrap in a proxy, use, destroy.**
 
-Read the definition, run `BeanFactoryPostProcessor`s, call the constructor, inject dependencies, Aware callbacks, `BeanPostProcessor.before` (including `@PostConstruct`), `afterPropertiesSet`/init-method, `BeanPostProcessor.after` (AOP proxy created), use, then `@PreDestroy`/destroy when the context closes. Prototypes don't get destroy callbacks.
+In detail: read the definition, run `BeanFactoryPostProcessor`s, call the constructor, inject dependencies, Aware callbacks, `BeanPostProcessor.before` (including `@PostConstruct`), `afterPropertiesSet`/init-method, `BeanPostProcessor.after` (creates the AOP proxy), use, then `@PreDestroy`/destroy when the context closes. Prototypes get no destroy callback.
 :::
 
 ### Senior
 
 :::interview[Why doesn't `@Transactional` work when you call a method in the same class?]{level=senior}
+**Because transactions are applied by a proxy around the bean, and `this.method()` calls the real object directly.**
 
-Transactions are applied by a proxy around the bean. `this.method()` calls the real object directly, bypassing the proxy, so there's no transaction. Fixes: move the method into another bean, or use `TransactionTemplate`. The same applies to `@Async` and `@Cacheable`, and to `private`/`final` methods with CGLIB.
+Fixes: move the method to another bean, or use `TransactionTemplate`. The same goes for `@Async`, `@Cacheable`, and for `private`/`final` methods under CGLIB.
 :::
 
 :::interview[How does Spring deal with circular dependencies?]{level=senior}
+**With constructor injection it can't (`BeanCurrentlyInCreationException`); the real fix is redesign.**
 
-With constructor injection it can't; you get `BeanCurrentlyInCreationException`. With field/setter injection, the three-level singleton cache lets it inject an early reference. Since Boot 2.6 that's disabled by default. The real fix is a redesign (extract a third bean, use events); `@Lazy` is a band-aid.
+With field/setter injection, the three-level singleton cache allows injecting an early reference, but since Boot 2.6 that's banned by default. Fix it by extracting a third bean or using events; `@Lazy` is only a stopgap.
 :::
 
 :::interview[What happens if you inject a prototype bean into a singleton?]{level=senior}
+**The prototype is fetched once when the singleton is created, so it's always the same instance.**
 
-The prototype is fetched only once, when the singleton is built, so it's always the same instance. Use `ObjectProvider<T>.getObject()`, `@Lookup` or a scoped proxy to get a fresh instance each time.
+Use `ObjectProvider<T>.getObject()`, `@Lookup` or a scoped proxy to get a new instance each time.
 :::
 
 :::interview[How is `@Configuration` different from a `@Component` with `@Bean` methods?]{level=senior}
+**`@Configuration` (full mode) gets a CGLIB proxy, so calling one `@Bean` method from another still returns the same singleton.**
 
-`@Configuration` (full mode) is proxied with CGLIB, so calling one `@Bean` method from another still returns the same singleton. In a `@Component` or with `proxyBeanMethods = false` (lite mode), that call creates a new object. Lite mode starts faster, but you must take dependencies as method parameters.
+In a `@Component` or with `proxyBeanMethods = false` (lite mode), that call creates a new object. Lite mode starts faster, but you must take dependencies as method parameters.
 :::
 
 :::interview[How does DI help with testing and long-term architecture?]{level=senior}
+**Testing: swap dependencies for mocks or fakes without a container or real infrastructure. Architecture: code depends on abstractions, so implementations change through configuration.**
 
-Testing: swap dependencies for mocks or fakes without a container or real infrastructure. Architecture: code depends on abstractions, so you can change implementations (database, payment provider, cache) through configuration; combine it with automated architecture checks (ArchUnit) to keep layer boundaries intact.
+You can swap the database, payment provider or cache without touching business logic; combine it with automated architecture checks (ArchUnit) to keep layer boundaries intact.
 :::
 
 ## Useful phrases for interviews

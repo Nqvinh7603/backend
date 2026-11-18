@@ -11,19 +11,32 @@ tags: [class-object, constructor, static, package, access-modifier]
 
 > **Object-oriented programming** series: **1. Classes, objects, access modifiers** · [2. Immutability, equals/hashCode, final](/en/posts/bat-bien-equals-hashcode-va-final) · [3. Inheritance, encapsulation, polymorphism](/en/posts/ke-thua-dong-goi-va-da-hinh) · [4. Abstract classes and interfaces](/en/posts/abstract-class-va-interface) · [5. UML, class relationships](/en/posts/lap-trinh-huong-doi-tuong-phan-2) · [6. Wrappers, BigDecimal, String](/en/posts/wrapper-bigdecimal-va-string)
 
-When a program is a few hundred lines long, a pile of `static` methods works fine. A real backend, though, has hundreds of business concepts: orders, customers, payments, inventory... If data and logic are scattered everywhere, fixing one thing breaks three others. **Object-oriented programming (OOP)** puts related data and behavior together in one place (an object) and draws clear boundaries between parts, so a large system stays reusable, extensible and maintainable.
+A real backend has hundreds of business concepts (orders, customers, payments...); scatter the data and logic and fixing one thing breaks three others. **Object-oriented programming (OOP)** puts related data and behavior together in an object and draws clear boundaries between parts. This post is the foundation: classes, objects, constructors, `static`, packages and access modifiers; you only need the syntax from [Java basics](/en/posts/java-co-ban).
 
-This is the foundation of the series: classes and objects, constructors, `static`, packages and access modifiers. You only need the syntax from [Java basics](/en/posts/java-co-ban). Immutable objects, `equals`/`hashCode` and `final` are in [part 2](/en/posts/bat-bien-equals-hashcode-va-final); the four pillars of OOP are in [part 3](/en/posts/ke-thua-dong-goi-va-da-hinh) (inheritance, encapsulation, polymorphism) and [part 4](/en/posts/abstract-class-va-interface) (abstraction, initialization order); UML and the relationships between classes are in [part 5](/en/posts/lap-trinh-huong-doi-tuong-phan-2); wrappers, `BigDecimal` and `String` are in [part 6](/en/posts/wrapper-bigdecimal-va-string).
+:::summary
+- A class is the mold; an object is an instance stamped from it, with its own state, behavior and identity.
+- A constructor has the class's name and no return type; declare any constructor and the default one disappears.
+- A constructor must make the object valid from birth (enforce its invariants).
+- `static` belongs to the class: one shared copy, no `this`.
+- Four access levels: `private` < default (package) < `protected` < `public`. Start with `private`.
+- Trap #1: `protected` opens to the whole package, not just subclasses. Trap #2: mutable static state is a global variable in disguise.
+
+**Picture it:** a class is a bun mold, each object is one bun; an access modifier is a door: locked (`private`), open to the household (package), to the descendants (`protected`), or to everyone (`public`).
+:::
+
+The rest of the series: immutable objects, `equals`/`hashCode` and `final` in [part 2](/en/posts/bat-bien-equals-hashcode-va-final); inheritance, encapsulation and polymorphism in [part 3](/en/posts/ke-thua-dong-goi-va-da-hinh); abstraction and initialization order in [part 4](/en/posts/abstract-class-va-interface); UML and class relationships in [part 5](/en/posts/lap-trinh-huong-doi-tuong-phan-2); wrappers, `BigDecimal` and `String` in [part 6](/en/posts/wrapper-bigdecimal-va-string).
 
 ## 1. Objects and classes
 
-An **object** represents a clearly identifiable entity and has:
+**Key idea:** a class is the blueprint (fields + methods); an object is a concrete entity created from it with `new`. Every object is an **instance** of its class.
 
-- **State**, held in fields. An animal has a name, an age, a sex and a weight.
-- **Behavior**, expressed as methods. An animal moves, eats, makes sounds and sleeps.
-- **Identity**: two dogs with the same name and age are still two different objects. The slides don't mention this, but it is exactly why `==` and `equals` differ.
+An object has three things:
 
-A **class** is the template; an object is a concrete product stamped out of it. One mold can produce millions of buns. Every object created from a class is an **instance** of that class.
+- **State**: fields. An animal has a name, an age, a weight.
+- **Behavior**: methods. An animal eats, makes sounds, sleeps.
+- **Identity**: two dogs with the same name and age are still two different objects. The slides skip this, but it is exactly why `==` and `equals` differ.
+
+One mold can produce millions of buns; one class can create as many objects as you like.
 
 ```java
 class Animal {
@@ -40,11 +53,10 @@ The slides say "everything in Java lives inside a class". More precisely, all co
 
 ### Constructors
 
-A constructor is a special "method" used only to initialize an object:
+**Key idea:** a constructor is a special "method" used only to initialize an object: it has the class's name, no return type, and only runs through `new`. Its job is to make the object valid from birth.
 
-- Its name matches the class name.
-- It has no return type, not even `void`. Write `void Animal()` and you get an ordinary method, not a constructor, which is a nasty bug to track down.
-- It only runs through `new` (or through `this(...)`/`super(...)` from another constructor).
+- No return type, not even `void`. Write `void Animal()` and you get an ordinary method, not a constructor, a nasty bug to spot.
+- It only runs through `new`, or through `this(...)`/`super(...)` from another constructor.
 
 ```java
 class Animal {
@@ -73,13 +85,15 @@ dog.showInfo();                       // access members with the dot operator
 ```
 
 - `this` tells a field apart from a parameter with the same name.
-- A class can have several constructors with different parameter lists.
-- If you **don't write any constructor**, the compiler adds a no-argument *default constructor*. As soon as you write any constructor, that default disappears. This bites people when a framework (JPA, Jackson) needs a no-arg constructor.
-- A constructor should guarantee that the object is **valid from birth** (enforce its invariants). Don't let an object exist half-built while you hope someone calls the right setters.
+- A class can have several constructors with different parameter lists. One constructor calling another through `this(...)` is **constructor chaining**: validation lives in one place.
+- If you **write no constructor**, the compiler adds a no-arg *default constructor*. Write any constructor and it disappears, which bites people when JPA or Jackson needs a no-arg constructor.
+- An **invariant** is a rule that must always hold (say, age ≥ 0). The constructor enforces it; don't let an object exist half-built while you hope someone calls the right setters.
 
-Here is what `new` does: allocate memory on the heap, set fields to their default values, run initializer blocks and the `super(...)` call, run the constructor body, and return the reference.
+What `new` does, in order: allocate memory on the heap (where objects live), set fields to their defaults, run initializer blocks and `super(...)`, run the constructor body, and return the reference.
 
 ## 2. `static`: belongs to the class, not to an object
+
+**Key idea:** a `static` member has exactly one copy, shared by every instance, and has no `this`. Use it when a value or behavior doesn't depend on the state of a particular object.
 
 ```mermaid
 flowchart TB
@@ -92,11 +106,11 @@ flowchart TB
   A3 -. shared .-> C
 ```
 
-- A **static variable** has exactly one copy, shared by every instance. Access it as `ClassName.variable`.
-- A **static method** isn't tied to any object, so it has **no `this`** and can't touch instance fields. Call it as `ClassName.method()`.
-- Static members take access modifiers just like instance members.
+- Access a static variable as `ClassName.variable`; call a static method as `ClassName.method()`.
+- A static method can't touch instance fields.
+- Static members take access modifiers like any other member.
 
-The slides increment `Animal.count++` from outside after each `new`. That is easy to forget and leaks an internal detail. Let the class count itself in the constructor:
+The slides increment `Animal.count++` from outside after each `new`: easy to forget, and it leaks an internal detail. Let the class count itself in the constructor:
 
 ```java
 class Animal {
@@ -113,23 +127,21 @@ class Animal {
 ```
 
 :::tradeoff[Static vs instance members]{level=junior}
-**When should something be static?** Ask: *does this value or behavior depend on the state of a particular object?*
+**The deciding question:** *does this value or behavior depend on the state of a particular object?*
 
 - `name` and `age` differ for every animal, so they are instance fields.
-- Stateless utilities (`Math.max`, `List.of`, `Integer.parseInt`), constants (`static final`) and factory methods (`Order.create(...)`) are good static candidates.
-
+- Stateless utilities (`Math.max`, `List.of`, `Integer.parseInt`), constants (`static final`) and factory methods (methods that create objects instead of a bare `new`, e.g. `Order.create(...)`) are good static candidates.
 :::
 
-The slides' example is `static double perimeter(Circle c)`, which takes a circle as a parameter. It works, but the object-oriented version lets the circle compute its own perimeter: `circle.perimeter()`. That is exactly what encapsulation, covered in [part 3](/en/posts/ke-thua-dong-goi-va-da-hinh), is about. Also prefer `Math.PI` over `3.14`.
+The slides' example is `static double perimeter(Circle c)`, which takes a circle as a parameter. It works, but the object-oriented version lets the circle compute its own: `circle.perimeter()`, which is what encapsulation in [part 3](/en/posts/ke-thua-dong-goi-va-da-hinh) is about. Also prefer `Math.PI` over `3.14`.
 
 :::pitfall[Mutable static state is a global variable in disguise]{level=mid}
-**The production view:** mutable static state (`static Map cache`) is a global variable in disguise. It is hard to test (you can't mock it, and data leaks between tests), it isn't thread-safe, and it leaks memory if it keeps growing. In Spring, let the container manage singleton beans instead of using statics.
-
+Mutable static state (`static Map cache`) is a global variable: hard to test (you can't mock it, and data leaks between tests), not thread-safe, and a memory leak if it keeps growing. In Spring, let the container manage singleton beans instead of using statics.
 :::
 
 ## 3. Packages and imports
 
-A package is a folder that groups related classes and creates a **namespace**, so two classes with the same name in different packages don't clash (`java.util.Date` versus `java.sql.Date`).
+**Key idea:** a package is a folder that groups related classes and creates a **namespace**, so two classes with the same name in different packages don't clash (`java.util.Date` versus `java.sql.Date`). To use a class from another package, `import` it.
 
 ```java
 // File: src/main/java/com/vinhnq/shape/Circle.java
@@ -150,17 +162,22 @@ public class App {
 }
 ```
 
-- Classes in the same package can use each other without importing. `java.lang` (`String`, `Math`...) is always imported.
-- Naming convention: lowercase, reversed domain (`com.company.project.module`). The slides use a capitalized `Shape` package, which breaks the convention.
-- The `package` statement must be the first statement in the file (only comments may come before it), each file belongs to exactly one package, and the directory must match the package name: `com.vinhnq.shape.Circle` lives at `.../com/vinhnq/shape/Circle.java`. The compiler and IDE rely on that convention to find classes.
-- `import static` imports static members so you can use them without the class name: `import static java.lang.Math.PI;` then `PI * r * r`. It suits constants and test assertions (`assertThat(...)`); overuse it and readers can no longer tell where a method comes from.
+- Classes in the same package use each other without importing. `java.lang` (`String`, `Math`...) is always imported.
+- Package names: lowercase, reversed domain (`com.company.project.module`). The slides use a capitalized `Shape` package, which breaks the convention.
+
+::::deep[File rules and `import static`]
+- The `package` statement must be the first statement in the file (only comments may come before it). Each file belongs to exactly one package.
+- The directory must match the package name: `com.vinhnq.shape.Circle` lives at `.../com/vinhnq/shape/Circle.java`. The compiler and IDE rely on that convention to find classes.
+- `import static` imports static members so you can use them without the class name: `import static java.lang.Math.PI;` then `PI * r * r`. It suits constants and test assertions (`assertThat(...)`); overuse it and readers can't tell where a method comes from.
+::::
 
 :::tradeoff[Package by feature vs package by layer]{level=mid}
-- In large projects, your package layout expresses the architecture. Packaging by feature (`order`, `payment`) is usually easier to maintain than packaging by layer (`controller`, `service`, `repository`), because more classes can stay package-private.
-
+Your package layout expresses the architecture. Packaging by feature (`order`, `payment`) is usually easier to maintain than packaging by layer (`controller`, `service`, `repository`), because more classes can stay package-private.
 :::
 
 ## 4. Access modifiers
+
+**Key idea:** access modifiers decide who can see a field, method or constructor. Start with the narrowest level (`private`) and widen only when you have to, because anything `public` becomes a contract with the outside world.
 
 | Modifier | Same class | Same package | Subclass in another package | Everywhere |
 | --- | --- | --- | --- | --- |
@@ -169,16 +186,14 @@ public class App {
 | `protected` | ✓ | ✓ | ✓ | |
 | `public` | ✓ | ✓ | ✓ | ✓ |
 
-- They apply to fields, methods and constructors. A top-level class can only be `public` or package-private; nested classes can use all four.
-- For a method, `private` means it can only be called from inside the class that declares it. (The method slide says "the class that defines the *attribute*", a copy-paste slip from the attribute slide.)
+- A top-level class can only be `public` or package-private; nested classes (classes declared inside another class) can use all four.
+- A `private` method can only be called from inside the class that declares it. (The method slide says "the class that defines the *attribute*", a copy-paste slip from the attribute slide.)
+- Changing something `public` raises backward-compatibility concerns.
+- Since Java 9, the module system (`module-info.java`) adds another layer: a `public` class in a package that isn't `exports`-ed is still invisible to other modules.
 
 :::pitfall[`protected` also opens access to the whole package]{level=junior}
-- `protected` also grants access to the whole package, not just to subclasses. Many people don't realize this.
-
+`protected` also grants access to the whole package, not just to subclasses. Many people don't realize this.
 :::
-
-- Rule of thumb: **start with the narrowest level** (`private`) and widen only when you have to. Anything `public` is a contract with the outside world, and changing it raises backward-compatibility concerns.
-- Since Java 9, the module system (`module-info.java`) adds another layer: a `public` class in a package that isn't `exports`-ed is still invisible to other modules.
 
 ## Exercises
 
@@ -211,6 +226,7 @@ Behavior lives in the object (encapsulation), the object is immutable, and input
 
 Requirements: a student has a full name, address, email, phone number and an alphanumeric student code; can attend class, do homework, pay tuition, take exams and print their details; has constructors with and without parameters, plus getters and setters. Create a few students and call those actions.
 
+::::deep[Solution 2: the Student class]
 ```java
 public class Student {
     private static final Pattern CODE = Pattern.compile("[A-Z]\\d{2}[A-Z]{4}\\d{3}");   // e.g. B22DCCN175
@@ -282,13 +298,24 @@ public class Student {
 }
 ```
 
-The exercise asks for setters on every field. Even so, I put validation inside the setters, and `tuitionPaid` can't be set from outside, because that state should only change through the `payTuition` behavior. That is real encapsulation, not just getters and setters.
+The exercise asks for setters on every field, but I still put validation inside them. `tuitionPaid` can't be set from outside, because that state should only change through the `payTuition` behavior. That is real encapsulation, not just getters and setters.
+::::
 
 ### 3. Lab 04: an `Employee` class encapsulated in a `model` package
 
 **Task (paraphrased):** create a `lab04` package with two sub-packages: `model` holds an `Employee` class, the other holds `main`. `Employee` has `private` fields for name, age, department, salary and company; a constructor taking 4 arguments (no company), getters/setters, a method that prints the employee, and a method that raises the salary by 15% when the input is valid. In `main`, create two employees, print them, raise their salaries and print them again. Alongside it comes an access-modifier experiment: from another package, access a `private`, default, `protected` and `public` field in turn and see which lines compile.
 
-**Solution:** two files, compiled with `javac -d out $(find src -name '*.java')` and run with `java -cp out lab04.app.Main`.
+Result of the access-modifier experiment, from `Main` in package `lab04.app` (a different package, not a subclass) accessing the fields of an `Employee` that declares all four levels:
+
+| Field | Compiles? | `javac` message |
+| --- | --- | --- |
+| `private String name` | No | `name has private access in Employee` |
+| `int age` (default) | No | `age is not public in Employee; cannot be accessed from outside package` |
+| `protected String department` | No | `department has protected access in Employee` |
+| `public double salary` | Yes | |
+
+::::deep[Lab 04 solution: Employee, Main and output]
+Two files, compiled with `javac -d out $(find src -name '*.java')` and run with `java -cp out lab04.app.Main`.
 
 ```java
 // src/lab04/model/Employee.java
@@ -412,23 +439,15 @@ Rejected: percent must be > 0, got -5.0
 
 Why it looks like this:
 
-- The task asks for a 4-argument constructor, but the class has 5 fields, and the sample output puts everyone at "ABC Corporation". I use constructor chaining: the 4-argument constructor calls `this(..., DEFAULT_COMPANY)`. If the value were **always** the same for every object it should be a `static final` constant; here the company may differ later, so it stays an instance field with a default.
-- The task names the method `raiseSalary(double amount)` yet says "raise by 15%": the parameter name says one thing and the behavior another. I renamed it to `raiseSalary(double percent)` and call it with `15`. Parameter names are part of the API.
-- Invalid input throws `IllegalArgumentException` instead of being silently ignored, so the caller learns about the mistake immediately.
-- There is no `setSalary`: the salary only changes through the `raiseSalary` behavior, which is what encapsulation actually means (see [part 3](/en/posts/ke-thua-dong-goi-va-da-hinh)). Money is a `BigDecimal`, rounded to 2 decimals.
-- The constructor calls the setters to reuse their validation. That's only safe because the class is `final`: if a subclass could override a setter, the constructor would run the subclass's version before the subclass is initialized (see [part 4](/en/posts/abstract-class-va-interface)).
-
-Result of the access-modifier experiment, from `Main` in package `lab04.app` (a different package, not a subclass) accessing the fields of an `Employee` that declares all four levels:
-
-| Field | Compiles? | `javac` message |
-| --- | --- | --- |
-| `private String name` | No | `name has private access in Employee` |
-| `int age` (default) | No | `age is not public in Employee; cannot be accessed from outside package` |
-| `protected String department` | No | `department has protected access in Employee` |
-| `public double salary` | Yes | |
+- **Constructor chaining for the default company:** the task asks for a 4-argument constructor, but the class has 5 fields and the sample output puts everyone at "ABC Corporation". The 4-argument constructor calls `this(..., DEFAULT_COMPANY)`. If the value were **always** the same for every object it should be a `static final` constant; here the company may differ later, so it stays an instance field with a default.
+- **Renamed parameter:** the task names the method `raiseSalary(double amount)` yet says "raise by 15%"; the name says one thing and the behavior another. I renamed it to `raiseSalary(double percent)` and call it with `15`. Parameter names are part of the API.
+- **Invalid input throws:** `IllegalArgumentException` instead of being silently ignored, so the caller learns about the mistake immediately.
+- **No `setSalary`:** the salary only changes through `raiseSalary`, which is what encapsulation actually means (see [part 3](/en/posts/ke-thua-dong-goi-va-da-hinh)). Money is a `BigDecimal`, rounded to 2 decimals.
+- **The constructor calls the setters to reuse validation:** only safe because the class is `final`. If a subclass could override a setter, the constructor would run the subclass's version before the subclass is initialized (see [part 4](/en/posts/abstract-class-va-interface)).
+::::
 
 :::pitfall[Across packages, `protected` only works through a subclass-typed reference]{level=mid}
-A subclass in another package can read a `protected` field of its parent through `this` (or through a variable of the subclass's own type), but **not** through a variable typed as the parent:
+A subclass in another package can read a `protected` field of its parent through `this` (or a variable of the subclass's own type), but **not** through a variable typed as the parent:
 
 ```java
 package test;
@@ -443,38 +462,67 @@ class Sub extends model.Emp {
 The reason: `protected` gives a subclass access to its "own" part of the hierarchy, not the right to read every object of the parent class. Inside the same package the restriction doesn't apply, because `protected` includes package access.
 :::
 
-What a senior would also change: derive age from a `LocalDate birthDate` (a stored age is wrong a year later); make the company a reference to a `Company` entity rather than a string; treat a raise as an audited business operation (who approved it, when, old and new amount) that belongs in a service and is stored as history, not just a field overwrite; and turn `showInfo()`, which prints straight to the console, into `toString()` or a DTO so it can be tested.
+::::deep[What a senior would also change in Lab 04]
+- Derive age from a `LocalDate birthDate`: a stored age is wrong a year later.
+- Make the company a reference to a `Company` entity, not a string.
+- A raise is an audited business operation (who approved it, when, old and new amount): it belongs in a service and is stored as history, not just a field overwrite.
+- `showInfo()` prints straight to the console; turn it into `toString()` or a DTO so it can be tested.
+::::
+
+## Remember
+
+- Tell apart class, object and instance, and explain why identity makes `==` differ from `equals`.
+- Know when the default constructor disappears and why JPA/Jackson need a no-arg constructor.
+- Explain when to use `static` and why mutable static state is dangerous in Spring.
+- Redraw the four-level access table and name the two `protected` traps (it opens the whole package; across packages it only works through a subclass-typed reference).
+- Know why a constructor calling setters is only safe when the class is `final`.
 
 ## Interview questions
 
 ### Junior
 
 :::interview[What is the difference between a class and an object?]{level=junior}
-A class is a blueprint that defines fields and methods. An object is a concrete instance created from the class with `new`, with its own state on the heap. One class can produce many objects.
+**A class is a blueprint; an object is a concrete instance created from it with `new`.**
+
+The class defines fields and methods. The object has its own state on the heap. One class can produce many objects.
 :::
 
 :::interview[How does a constructor differ from a regular method? When do you get a default constructor?]{level=junior}
-A constructor has the class's name, no return type, and runs only during object creation. The compiler generates a no-arg constructor only if the class declares **no constructors at all**. Once you write a constructor with parameters, you must add a no-arg one yourself if you need it.
+**A constructor has the class's name, no return type, and runs only during object creation. The default constructor is generated only if the class declares no constructors at all.**
+
+Once you write a constructor with parameters, you must add a no-arg one yourself if you need it.
 :::
 
 :::interview[What are Java's four access levels?]{level=junior}
-`private` (same class only), package-private/default (same package), `protected` (same package plus subclasses), and `public` (everywhere). A top-level class can only be `public` or package-private.
+**`private` (same class), package-private/default (same package), `protected` (same package plus subclasses), `public` (everywhere).**
+
+A top-level class can only be `public` or package-private.
 :::
 
 :::interview[Can a static method call an instance method directly? Why is `main` static?]{level=junior}
-Not directly: a static method isn't tied to any object, so there's no `this`; to call an instance method you need an object (`new App().run()`). `main` is static because the JVM calls it before any object of the class exists. The other direction is fine: instance methods call static methods freely. A static variable has exactly one copy per class, initialized once when the class is loaded.
+**No: a static method isn't tied to any object, so there's no `this`; you need an object (`new App().run()`). `main` is static because the JVM calls it before any object of the class exists.**
+
+The other direction is fine: instance methods call static methods freely. A static variable has exactly one copy per class, initialized once when the class is loaded.
 :::
 
 ### Mid
 
 :::interview[Where can a `protected` member be accessed from? Can a subclass in another package read a `protected` field through a parent-typed variable?]{level=mid}
-`protected` means package-private access plus subclasses in other packages. Inside the same package, every class can use it like default access. A subclass in another package can only reach it through `this` or a reference typed as that subclass; through a parent-typed variable (`Parent other`) it's a `has protected access` error. Because it opens the whole package, `protected` is wider than most people think; usually keep fields `private` and expose only `protected` methods to subclasses.
+**`protected` means package-private access plus subclasses in other packages. Through a parent-typed variable, no.**
+
+- Inside the same package, every class can use it like default access.
+- A subclass in another package can only reach it through `this` or a reference typed as that subclass; through `Parent other` it's a `has protected access` error.
+- Because it opens the whole package, `protected` is wider than most people think; usually keep fields `private` and expose only `protected` methods to subclasses.
 :::
 
 ### Senior
 
 :::interview[What problems does static mutable state cause in a Spring application?]{level=senior}
-It's global state shared across every request and thread: race conditions, poor testability (state leaks between tests and can't be mocked), memory leaks from ever-growing maps, and in multi-classloader environments it may never be released. Use container-managed singleton beans, bounded caches (Caffeine), or external stores such as Redis or a database.
+**It's global state shared across every request and thread, so it invites race conditions, poor testability and memory leaks.**
+
+- State leaks between tests and can't be mocked.
+- Ever-growing maps leak memory; in multi-classloader environments it may never be released.
+- Use container-managed singleton beans, bounded caches (Caffeine), or external stores such as Redis or a database.
 :::
 
 ## Useful phrases for interviews

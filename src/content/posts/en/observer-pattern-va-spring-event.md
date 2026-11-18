@@ -11,21 +11,34 @@ tags: [observer-pattern, spring-events, transactional-event-listener, memory-lea
 
 > **Design patterns through refactoring** series: [1. Strategy](/en/posts/design-pattern-qua-refactor) · [2. Template Method and composition](/en/posts/template-method-va-composition) · **3. Observer and Spring events** · [4. Adapter and Factory](/en/posts/adapter-va-factory-pattern)
 
-[Part 1](/en/posts/design-pattern-qua-refactor) split a mobile app's data sync into strategies (push to the cloud when online, store on the device when offline) but left a question open: **who** swaps the strategy when the network flaps? In the sample code, the app's own `main` has to check the network and plug in a new strategy, again after every change. Observer is the fix: the object that owns the state notifies whoever cares.
+[Part 1](/en/posts/design-pattern-qua-refactor) split a mobile app's data sync into strategies but left a question open: **who** swaps the strategy when the network flaps? Observer's answer: the object that owns the state notifies whoever cares. After this post you can write a publisher that survives a real app, and you'll know when a Spring event is enough and when you need a message broker with an outbox.
 
-This post starts from the course's v0 code, reproduces the ways a simple publisher fails in a real app, rewrites it properly, then moves to how Spring does it (events, transactions) and where a message broker takes over. The code runs on JDK 21; the Spring parts weren't run for this post.
+:::summary
+- Observer: the publisher only knows a listener interface and calls each listener when the state **actually changes**. Adding a subscriber doesn't touch the publisher.
+- A naive publisher breaks four ways: self-unsubscribing listeners, a throwing listener, nobody unsubscribing (a leak), synchronous and thread-unsafe notification.
+- Fixes: `CopyOnWriteArrayList`, try/catch per listener, `subscribe` returns an `AutoCloseable` handle, never `subscribe(this)` in a constructor.
+- Spring: `@EventListener` runs synchronously, on the same thread, in the same transaction; `@TransactionalEventListener(AFTER_COMMIT)` only runs after a successful commit but is **not durable**.
+- Trade-off: in-process events decouple code, a broker + outbox decouples systems.
+- Trap #1: publishing to Kafka inside the database transaction is a dual write, giving ghost events or lost events. The fix: a transactional outbox.
+
+**Picture it:** the publisher is a text-message hotline: it only keeps a list of subscribed numbers and doesn't care what anyone does with the message; whoever wants out must unsubscribe, or the hotline keeps texting forever.
+:::
 
 ## 1. v0: the publisher calls the subscriber directly
 
-In the sample repo, `NetworkManagerV0` knows the network status and **holds a reference to** `DataSyncManager`. When the network changes, it creates the matching strategy itself and plugs it into the sync manager. The author lists three problems in the comments, which I'll paraphrase:
+**Key idea:** in the v0 code the network class holds a reference to the sync class and plugs in strategies itself, so everything is glued together.
+
+The comments in the repo list three problems with `NetworkManagerV0`:
 
 1. **Tight coupling**: the network class depends directly on the sync class, and on the strategy classes too.
 2. **Hard-coded notification logic**: "what to do when the network changes" lives in the network class, not in the classes that care.
-3. **Adding a subscriber means editing the publisher**: if an "you're offline" banner or the photo uploader should react too, you edit `NetworkManagerV0`.
+3. **Adding a subscriber means editing the publisher**: if a "you're offline" banner or the photo uploader should react too, you edit `NetworkManagerV0`.
 
 ## 2. v1: a subscriber list, notified on change
 
-Observer flips the dependency: the publisher only knows a `NetworkListener` interface, keeps a list, and calls each one when the status **actually changes**. Whoever cares subscribes. The repo's v1 does exactly that: `NetworkManager` has `subscribe`/`unsubscribe`, `setStatus` notifies only when the value differs, and `DataSyncManager` implements the subscriber interface and swaps its strategy in `update`. The repo notes two benefits (new subscribers without touching the publisher; relationships set up at runtime) and one drawback (subscribers aren't called in the order you'd expect).
+**Key idea:** Observer flips the dependency: the publisher only knows a `NetworkListener` interface, whoever cares subscribes, and it notifies only when the value differs.
+
+The repo's v1 does exactly that: `NetworkManager` has `subscribe`/`unsubscribe`, and `DataSyncManager` implements the subscriber interface and swaps its strategy in `update`. The repo notes two benefits (new subscribers without touching the publisher; relationships set up at runtime) and one drawback (call order isn't what you'd expect).
 
 ```mermaid
 sequenceDiagram
@@ -44,7 +57,7 @@ sequenceDiagram
   Note over NM: unchanged, no notification
 ```
 
-The simplest version most people write (and close to the repo's):
+The simplest version most people write (close to the repo's):
 
 ```java
 interface NetworkListener { void onChange(boolean online); }
@@ -62,11 +75,21 @@ static final class NaiveNetworkMonitor {
 }
 ```
 
-It works in a demo. It fails in four ways in a real app, and I ran all four.
+It works in a demo, but fails in four ways in a real app.
 
 ## 3. Four ways Observer breaks, reproduced
 
-**A listener unsubscribes itself while being notified** (a listener that "only needs to know the first time we're online"):
+**Key idea:** a naive publisher fails when a listener unsubscribes itself, when one listener throws, when nobody unsubscribes, and when threads or slow listeners show up.
+
+| Scenario | Measured result | Consequence |
+| --- | --- | --- |
+| A listener unsubscribes itself while notified | 2 listeners: no error, but the next listener is **never called**; 3 listeners: `ConcurrentModificationException` | silent skip or a broken loop |
+| The first listener (banner) throws `IllegalStateException` | the sync manager is never notified | a UI bug breaks data sync |
+| 1000 screens subscribe and never unsubscribe on close | 1000 listeners still referenced | memory leak |
+| Ordering and threads | synchronous notification, `ArrayList` and the `online` field aren't thread-safe | a slow listener blocks the publisher |
+
+::::deep[Code and output of the reproduced scenarios]
+A listener unsubscribing itself (one that "only needs to know the first time we're online"):
 
 ```java
 var naive = new NaiveNetworkMonitor();
@@ -86,19 +109,13 @@ naive, 2 listeners: no exception, sync notified = false
 naive, 3 listeners: ConcurrentModificationException
 ```
 
-:::pitfall[A listener unsubscribing during notification makes ArrayList skip the next listener or throw CME]{level=mid}
-When the publisher iterates an `ArrayList` with for-each and a listener calls `unsubscribe`, the outcome depends on the size. With two listeners: removing element 0 makes the size 1, the iterator is already at position 1, so `hasNext()` returns false and the loop ends **silently**; the second listener is never called. With three or more: `next()` detects the modification and throws `ConcurrentModificationException`. The silent case is the dangerous one. Fix: iterate over a snapshot; the neatest way is `CopyOnWriteArrayList` (cheap for many reads and few writes, which is exactly what a listener list is).
-:::
-
-**A listener throws:**
+A throwing listener: the exception propagates out of the loop and out of `setOnline`, so the sync manager behind it never learns the network changed.
 
 ```
 naive: sync manager never notified (banner widget crashed)
 ```
 
-The first listener (the banner widget) throws `IllegalStateException`, which propagates out of the loop and out of `setOnline`, so the sync manager behind it never learns the network changed. A UI bug just broke data sync.
-
-**Nobody unsubscribes** (each screen subscribes when it opens but never unsubscribes when it closes):
+Nobody unsubscribes (each screen subscribes when it opens, never unsubscribes when it closes):
 
 ```java
 var naive3 = new NaiveNetworkMonitor();
@@ -111,14 +128,25 @@ for (int screen = 0; screen < 1_000; screen++) {
 ```
 naive: listeners still referenced after closing 1000 screens = 1000
 ```
+::::
 
-:::pitfall[Lapsed listener: forgetting to unsubscribe is a memory leak]{level=mid}
-A long-lived publisher (a singleton, a bean) holds strong references to every listener, and each listener (usually a lambda or inner class) holds a reference to its enclosing object: a screen, a request, a whole object graph. If nobody calls `unsubscribe`, the GC can't collect any of it, and every notification still calls into "dead" objects. Fix: have `subscribe` return an `AutoCloseable` handle, and tie closing it to a lifecycle (`try-with-resources`, `@PreDestroy`, `onDestroy`). A `WeakReference` is only a safety net: a lambda nobody else holds gets collected immediately, which easily becomes the opposite bug.
+:::pitfall[A listener unsubscribing during notification makes ArrayList skip the next listener or throw CME]{level=mid}
+The publisher iterates an `ArrayList` with for-each and a listener calls `unsubscribe`. With two listeners: removing element 0 makes the size 1, the iterator is already at position 1, so `hasNext()` returns false and the loop ends **silently**. With three or more: `next()` detects the modification and throws `ConcurrentModificationException`.
+
+The silent case is the dangerous one. Fix: iterate over a snapshot (a copy); the neatest way is `CopyOnWriteArrayList`: cheap for many reads and few writes, which is exactly what a listener list is.
 :::
 
-**Ordering and threads.** The repo names one drawback correctly: notification order isn't guaranteed. With an `ArrayList` the order is registration order, but registration order depends on initialisation order, so nobody should rely on it. Two problems the repo doesn't mention: notification is **synchronous**, so a slow listener blocks the publisher (and whichever thread called `setOnline`), and neither the `ArrayList` nor the `online` field is thread-safe when another thread reports network changes.
+:::pitfall[Lapsed listener: forgetting to unsubscribe is a memory leak]{level=mid}
+A long-lived publisher (a singleton, a bean) holds strong references to every listener. Each listener (a lambda, an inner class) holds its enclosing object: a screen, a request, a whole object graph. If nobody unsubscribes, the GC can't collect any of it, and every notification still calls into "dead" objects.
+
+Fix: `subscribe` returns an `AutoCloseable` handle, closed as part of a lifecycle (`try-with-resources`, `@PreDestroy`, `onDestroy`). A `WeakReference` is only a safety net: a lambda nobody else holds gets collected immediately, which easily becomes the opposite bug.
+:::
+
+**Ordering and threads.** With an `ArrayList`, notification order is registration order, and registration order depends on initialisation order, so don't rely on it. The repo misses the other two problems: a slow listener blocks whichever thread called `setOnline`, and the state isn't safe when another thread reports network changes.
 
 ## 4. A sturdier publisher
+
+**Key idea:** iterate over a snapshot, isolate each listener's errors, return an unsubscribe handle, and register from outside rather than inside a constructor.
 
 ```java
 static final class NetworkMonitor {
@@ -146,7 +174,7 @@ static final class NetworkMonitor {
 }
 ```
 
-The same three scenarios again (self-unsubscribing listener, throwing listener, 1000 screens using `try-with-resources`):
+The same three scenarios again (the 1000 screens now use `try-with-resources`): the sync manager still gets notified, and only 2 listeners remain.
 
 ```
 hardened: going online
@@ -156,15 +184,19 @@ hardened: listeners left = 2
 hardened: listeners after 1000 screens = 2
 ```
 
-One more detail in the repo deserves attention: `DataSyncManager` calls `networkManager.subscribe(this)` **inside its own constructor**. At that point the object isn't fully built; if the publisher notifies right away (or from another thread), the listener runs on a half-initialised object.
+One more detail in the repo: `DataSyncManager` calls `networkManager.subscribe(this)` **inside its own constructor**. The object isn't fully built yet; if the publisher notifies right away (or from another thread), the listener runs on a half-initialised object.
 
+::::deep[javac 21's this-escape warning]
 :::til[JDK 21 warns about constructors that leak this]{level=mid}
-Since JDK 21, `javac -Xlint:this-escape` warns when the constructor of a public, extensible class may hand `this` to outside code before initialisation finishes, which is exactly `subscribe(this)` in a constructor. I tried it with a class that registers itself before assigning a field: javac reports `[this-escape] possible 'this' escape before subclass is fully initialized`. Fix: register from outside after construction (a `create()` factory method or the wiring code), or use `@PostConstruct` in Spring.
+Since JDK 21, `javac -Xlint:this-escape` warns when the constructor of a public, extensible class may hand `this` to outside code before initialisation finishes, which is exactly `subscribe(this)`. I tried it with a class that registers itself before assigning a field: javac reports `[this-escape] possible 'this' escape before subclass is fully initialized`. Fix: register from outside after construction (a `create()` factory method or the wiring code), or use `@PostConstruct` in Spring.
 :::
+::::
 
 ## 5. Observer in Spring: events, transactions and message brokers
 
-In Spring you rarely write a publisher yourself. `ApplicationEventPublisher` is the publisher, `@EventListener` is the subscriber, and the container handles registration. Here's publishing an event after a successful booking (Spring code, not run for this post):
+**Key idea:** in Spring, `ApplicationEventPublisher` is the publisher, `@EventListener` is the subscriber, and the container handles registration. The real questions are whether a listener runs inside the transaction or after the commit, and when you must leave the JVM with a broker + outbox.
+
+Publishing an event after a successful booking (Spring code, not run for this post):
 
 ```java
 public record BookingCreated(long bookingId, long homestayId, String requestId) {}
@@ -192,32 +224,36 @@ class BookingEmailListener {
 }
 ```
 
-Three things to know about Spring events:
-
-- `@EventListener` runs **synchronously, on the same thread, inside the same transaction** as the publisher by default. If the listener throws, `book` gets that exception and the transaction rolls back. That may be what you want (a mandatory check) or not (a failed email losing the booking).
+- `@EventListener` runs **synchronously, on the same thread, in the same transaction** by default. If the listener throws, `book`'s transaction rolls back: good for a mandatory check, bad if a failed email loses the booking.
 - `@Order` sets the order between listeners of the same event; without it, don't rely on any order.
-- `@TransactionalEventListener(phase = AFTER_COMMIT)` runs only when the transaction commits, so no email goes out for a rolled-back booking. Add `@Async` if the request shouldn't wait for the listener.
+- `@TransactionalEventListener(phase = AFTER_COMMIT)` only runs after a successful commit. Add `@Async` if the request shouldn't wait for the listener.
 
 :::tradeoff[A listener inside the transaction or after the commit]{level=senior}
-- **`@EventListener` (inside the transaction)**: the listener sees uncommitted data and joins the same transaction, so it fits work that **must** succeed together with the business change (an audit row, a summary table in the same database). The price: a slow listener keeps locks held longer, and a failing listener rolls back the whole booking.
+- **`@EventListener` (inside the transaction)**: sees uncommitted data and joins the transaction, so it fits work that **must** succeed with the business change (an audit row, a summary table in the same database). The price: a slow listener holds locks longer, a failing one rolls back the whole booking.
 - **`@TransactionalEventListener(AFTER_COMMIT)`**: runs only once the data definitely exists, and listener failures don't affect the booking. The price: not durable (a crash at that moment loses the work), and writing to the database needs a new transaction.
+
 Rule of thumb: work tied to data correctness goes inside the transaction; "telling the outside world" (email, cache, Kafka) goes after the commit, and through an outbox if it can't be lost.
 :::
 
-The repo's v2 booking flow publishes a Kafka event in the `postProcess` hook, i.e. **inside** the transaction. If the commit then fails, an event has already gone out for a booking that doesn't exist; move publishing after the commit and a crash right between commit and publish loses the event. That's the dual-write problem, and the standard answer is a transactional outbox: write the event to an `outbox` table in the same transaction and let another process read it and push it to the broker (see [Idempotency in distributed systems](/en/posts/idempotency-trong-he-thong-phan-tan) and [Message brokers and how to choose one](/en/posts/message-broker-va-cach-chon)).
+A **dual write** (writing to two systems without a shared transaction) is the bug in the repo's v2 booking flow: it publishes a Kafka event in the `postProcess` hook, i.e. **inside** the transaction. If the commit fails, an event has gone out for a booking that doesn't exist; publish after the commit and a crash in between loses the event. The fix is a **transactional outbox**: write the event to an `outbox` table in the same transaction and let another process read it and push it to the broker (see [Idempotency in distributed systems](/en/posts/idempotency-trong-he-thong-phan-tan) and [Message brokers and how to choose one](/en/posts/message-broker-va-cach-chon)).
 
+::::deep[AFTER_COMMIT: lost work on a crash and writing to the database in the listener]
 :::pitfall[An AFTER_COMMIT listener isn't durable: a crash after commit loses its work]{level=senior}
-`@TransactionalEventListener(phase = AFTER_COMMIT)` runs in memory after the database has committed. If the process dies, gets replaced by a deploy, or the listener throws at that moment, the listener's job (send an email, push to Kafka) is lost with no trace to retry from. Also, the original transaction is over, so writing to the database inside the listener needs a new one (`@Transactional(propagation = REQUIRES_NEW)`; since Spring 6.1 a plain `@Transactional` on such a listener is rejected at startup). Use AFTER_COMMIT for work you can afford to lose; use an outbox for work you can't.
+An AFTER_COMMIT listener runs in memory after the database has committed. If the process dies, gets replaced by a deploy, or the listener throws at that moment, its job (send an email, push to Kafka) is lost with no trace to retry from.
+
+The original transaction is also over, so writing to the database needs a new one (`@Transactional(propagation = REQUIRES_NEW)`; since Spring 6.1 a plain `@Transactional` on such a listener is rejected at startup). Use AFTER_COMMIT for work you can afford to lose; use an outbox for work you can't.
 :::
+::::
 
 :::tradeoff[Hand-written Observer, Spring events, or a message broker]{level=senior}
-- **Hand-written Observer**: inside a small object graph (UI, an SDK, a library), no framework needed. You own thread safety, error handling and listener lifecycles.
+- **Hand-written Observer**: a small object graph (UI, an SDK, a library), no framework needed; you own thread safety, errors and lifecycles.
 - **Spring `ApplicationEvent`**: decoupling modules inside one service (booking doesn't need to know about the email module). Synchronous by default and can be tied to the transaction, but lives in one JVM, isn't durable and doesn't retry.
-- **A message broker (Kafka, RabbitMQ) + outbox**: when subscribers live in other services, or you need durability, retries, several independent consumers, or load buffering. The cost: infrastructure, latency, at-least-once delivery so consumers must be idempotent, harder debugging.
+- **A message broker (Kafka, RabbitMQ) + outbox**: subscribers in other services, or you need durability, retries, several independent consumers, or load buffering. The cost: infrastructure, latency, at-least-once delivery (duplicates possible) so consumers must be idempotent, harder debugging.
+
 Rule of thumb: in-process events to decouple code, a broker to decouple systems. Don't use Kafka to let two classes in the same service talk to each other.
 :::
 
-In DDD these events have a name of their own, **domain events** (`BookingConfirmed`, `SeatsReleased`): the aggregate records them, the application service publishes them after saving, and other bounded contexts listen to update their own models; see [DDD and package structure](/en/posts/ddd-va-cau-truc-package).
+In DDD these are called **domain events** (`BookingConfirmed`, `SeatsReleased`): the aggregate records them, the application service publishes them after saving, and other bounded contexts listen; see [DDD and package structure](/en/posts/ddd-va-cau-truc-package).
 
 ## Exercises
 
@@ -225,6 +261,7 @@ In DDD these events have a name of their own, **domain events** (`BookingConfirm
 
 Task: the `NetworkMonitor` in section 4 notifies synchronously, so a slow listener blocks the thread reporting network status. Change it so the publisher returns immediately, every listener still receives the changes **in the order they happened**, and shutting down delivers whatever is still queued.
 
+::::deep[Solution to Exercise 1: a single-thread executor as a FIFO queue]
 ```java
 static final class AsyncNetworkMonitor implements AutoCloseable {
     private final List<NetworkListener> listeners = new CopyOnWriteArrayList<>();
@@ -263,42 +300,74 @@ publisher returned after 0 ms
 [sync:true, banner:true, sync:false, banner:false, sync:true, banner:true, sync:false, banner:false, sync:true, banner:true, sync:false, banner:false]
 ```
 
-Why: a multi-threaded pool would be faster but would lose ordering ("offline" could arrive before the "online" that happened before it). A single-thread executor is a FIFO queue. What a senior would also consider: `newSingleThreadExecutor`'s queue is unbounded, so a very slow listener makes it grow; for state like "online or not" only the latest value matters, so you can coalesce undelivered changes instead of delivering each one.
+- A multi-threaded pool would be faster but loses ordering ("offline" could arrive before the "online" that happened before it). A single-thread executor is a FIFO queue.
+- `newSingleThreadExecutor`'s queue is unbounded, so a very slow listener makes it grow. For state like "online or not" only the latest value matters, so you can coalesce undelivered changes instead of delivering each one.
+::::
+
+## Remember
+
+- Explain why a self-unsubscribing listener silently skips the next one with two listeners but throws CME with three.
+- List the four ways a naive publisher breaks and the fix for each.
+- Know when to use `@EventListener`, when `@TransactionalEventListener(AFTER_COMMIT)`, and why the latter isn't durable.
+- Explain the dual write and why an outbox solves it.
+- Know how to notify asynchronously while keeping the order.
 
 ## Interview questions
 
 ### Junior
 
 :::interview[What problem does the Observer pattern solve?]{level=junior}
-One object (the publisher) has to tell several others when its state changes, without depending on each of them. The publisher keeps a list of subscribers behind an interface and calls each one; whoever cares subscribes. Adding a subscriber doesn't touch the publisher.
+**It lets one object tell several others when its state changes, without depending on each of them.**
+
+The publisher keeps a list of subscribers behind an interface and calls each one; whoever cares subscribes. Adding a subscriber doesn't touch the publisher.
 :::
 
 ### Mid
 
 :::interview[When writing an Observer publisher, what do you watch out for?]{level=mid}
-Iterate over a snapshot (`CopyOnWriteArrayList`) so self-unsubscribing listeners don't break anything; catch exceptions per listener so one bad listener doesn't block the rest; return an unsubscribe handle and tie it to a lifecycle to avoid leaks; notify only on change; don't rely on order; consider async delivery if listeners can be slow; never register `this` inside a constructor.
+**Snapshot iteration, per-listener error isolation, unsubscribing tied to a lifecycle, and never registering `this` in a constructor.**
+
+- Iterate over a snapshot (`CopyOnWriteArrayList`) so self-unsubscribing listeners don't break anything.
+- Catch exceptions per listener so one bad listener doesn't block the rest.
+- Return an unsubscribe handle and tie it to a lifecycle to avoid leaks.
+- Notify only on change; don't rely on order; consider async delivery if listeners can be slow.
 :::
 
 :::interview[How do @EventListener and @TransactionalEventListener differ?]{level=mid}
-`@EventListener` runs at publish time, synchronously, on the same thread and inside the same transaction; a listener exception fails the publishing method. `@TransactionalEventListener` defers to a transaction phase, `AFTER_COMMIT` by default, so it only runs if the commit succeeds; good for emails and cache eviction. It isn't durable: a crash after the commit loses the listener's work.
+**`@EventListener` runs at publish time, on the same thread and in the same transaction; `@TransactionalEventListener` defers to a transaction phase, `AFTER_COMMIT` by default.**
+
+An `@EventListener` exception fails the publishing method. `@TransactionalEventListener` only runs if the commit succeeds; good for emails and cache eviction. It isn't durable: a crash after the commit loses the listener's work.
 :::
 
 :::interview[Why shouldn't you call subscribe(this) inside a constructor?]{level=mid}
-At that point the object isn't fully built (a this-escape): if the publisher notifies immediately, or another thread does, the listener runs on an object whose fields may still be `null`, and a subclass (if any) hasn't run its constructor yet. Since JDK 21, `javac -Xlint:this-escape` warns about it. Register from outside once construction is done: a `create()` factory method, the wiring code, or `@PostConstruct`.
+**Because the object isn't fully built yet (a this-escape): the listener may run on an object whose fields are still `null`.**
+
+If the publisher notifies immediately, or another thread does, a subclass (if any) hasn't run its constructor yet. Since JDK 21, `javac -Xlint:this-escape` warns about it. Register from outside once construction is done: a `create()` factory method, the wiring code, or `@PostConstruct`.
 :::
 
 ### Senior
 
 :::interview[For "after a booking succeeds, do X", when do you use a Spring event and when Kafka?]{level=senior}
-A Spring event when X lives in the same service and can be lost or redone (cache eviction, metrics), and the goal is decoupling modules. Kafka (through an outbox) when X is in another service, must be durable, needs retries, several independent consumers or load buffering. Never publish to Kafka directly inside the database transaction: the dual write either emits events for rolled-back bookings or loses events on a crash after commit.
+**A Spring event when X lives in the same service and can be lost or redone; Kafka through an outbox when X is in another service or must be durable.**
+
+Spring events fit cache eviction and metrics, where the goal is decoupling modules. Kafka fits when you need durability, retries, several independent consumers or load buffering. Never publish to Kafka directly inside the database transaction: the dual write either emits events for rolled-back bookings or loses events on a crash after commit.
 :::
 
 :::interview[An Observer in your app is leaking memory. How do you investigate and fix it?]{level=senior}
-Take a heap dump (`jcmd <pid> GC.heap_dump`), open it in Eclipse MAT, look at the dominator tree and the paths from GC roots to objects that should be dead; typically they're held by a singleton's listener list. Fix: `subscribe` returns an unsubscribe handle, closed as part of the lifecycle; add a metric for the listener count to catch it early. `WeakReference` is only a safety net because lambda listeners can get collected too soon.
+**Take a heap dump, follow the paths from GC roots to objects that should be dead (typically a singleton's listener list), then tie unsubscribing to the lifecycle.**
+
+- Heap dump with `jcmd <pid> GC.heap_dump`, open it in Eclipse MAT, look at the dominator tree.
+- Fix: `subscribe` returns an unsubscribe handle, closed with the lifecycle; add a listener-count metric to catch it early.
+- `WeakReference` is only a safety net because lambda listeners can get collected too soon.
 :::
 
 :::interview[A slow listener blocks the publisher. How do you notify asynchronously without losing order?]{level=senior}
-Deliver events through a **single-thread** executor (a FIFO queue); the publisher just enqueues and returns. A multi-threaded pool is faster but reorders events. Watch out for: bounding the queue, or coalescing undelivered changes when only the latest value matters; catching listener exceptions inside the task; on shutdown, `shutdown` then `awaitTermination` so queued events are delivered. If you need ordering per key rather than globally, use one queue per key (like Kafka partitions).
+**Deliver events through a single-thread executor (a FIFO queue); the publisher just enqueues and returns.**
+
+- A multi-threaded pool is faster but reorders events.
+- Bound the queue, or coalesce undelivered changes when only the latest value matters.
+- Catch listener exceptions inside the task; on shutdown, `shutdown` then `awaitTermination` so queued events are delivered.
+- If you need ordering per key rather than globally, use one queue per key (like Kafka partitions).
 :::
 
 ## Useful phrases for interviews

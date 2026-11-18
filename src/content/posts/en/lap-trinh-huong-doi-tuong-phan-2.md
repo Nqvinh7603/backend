@@ -11,13 +11,24 @@ tags: [uml-class-diagram, composition, aggregation, dependency, generalization]
 
 > **Object-oriented programming** series: [1. Classes, objects, access modifiers](/en/posts/lap-trinh-huong-doi-tuong) · [2. Immutability, equals/hashCode, final](/en/posts/bat-bien-equals-hashcode-va-final) · [3. Inheritance, encapsulation, polymorphism](/en/posts/ke-thua-dong-goi-va-da-hinh) · [4. Abstract classes and interfaces](/en/posts/abstract-class-va-interface) · **5. UML, class relationships** · [6. Wrappers, BigDecimal, String](/en/posts/wrapper-bigdecimal-va-string)
 
-The earlier parts covered [classes and objects](/en/posts/lap-trinh-huong-doi-tuong), [immutability and `equals`/`hashCode`](/en/posts/bat-bien-equals-hashcode-va-final), [inheritance and polymorphism](/en/posts/ke-thua-dong-goi-va-da-hinh), and [abstract classes and interfaces](/en/posts/abstract-class-va-interface). Knowing the syntax isn't enough, though: once a system has a few dozen classes, the harder question is **how those classes should relate**. Who holds whom, who creates whom, and does deleting one thing take another with it? This part covers drawing and reading designs as UML class diagrams and the six relationships between classes. The "foundation" classes a Java backend uses every day (wrappers, `BigInteger`/`BigDecimal`, `String` and `StringBuilder`) are in [part 6](/en/posts/wrapper-bigdecimal-va-string).
+Knowing the syntax of [classes and objects](/en/posts/lap-trinh-huong-doi-tuong), [immutability and `equals`/`hashCode`](/en/posts/bat-bien-equals-hashcode-va-final), [inheritance](/en/posts/ke-thua-dong-goi-va-da-hinh) and [interfaces](/en/posts/abstract-class-va-interface) isn't enough: with a few dozen classes, the hard question is **how they relate** (who holds whom, who creates whom, does deleting one take another with it). This post teaches you to read and draw UML class diagrams, recognize the six class relationships and write them in code. The "foundation" classes (wrappers, `BigInteger`/`BigDecimal`, `String`, `StringBuilder`) are in [part 6](/en/posts/wrapper-bigdecimal-va-string).
+
+:::summary
+- Class diagram: a three-compartment box (name, attributes, methods); `+` public, `-` private, `#` protected, `~` package-private, underlined = static.
+- Six relationships, tightest to loosest: inheritance ≈ realization > composition > aggregation > association > dependency.
+- Composition (filled diamond): the whole **creates** its parts and they die with it. Aggregation (hollow diamond): parts are created elsewhere, passed in, and live on their own.
+- Tell them apart by asking **who calls `new` and who owns the lifecycle**; the answer decides your database cascades.
+- Association = a long-lived reference (a field). Dependency = temporary use (parameter, local variable, static call).
+- #1 trap: a class with a public setter that takes its part from outside is aggregation, not composition.
+
+**Picture it:** composition is the rooms of a house (demolish the house and the rooms are gone); aggregation is the furniture (move out and you take it with you).
+:::
 
 ## 1. UML class diagrams
 
-**UML** (Unified Modeling Language) is the standard modeling language that lets a team look at the same design before writing code. Of all UML diagrams, the **class diagram** is the one backend engineers use most. It shows up in design docs and in object-oriented (low-level) design interviews.
+**Key idea:** a UML class diagram draws each class as a three-compartment box (name, attributes, methods) with visibility symbols. It exists to **communicate** a design, not to generate code.
 
-Each class is drawn as a box with three compartments: the class name, the attributes, and the methods (including constructors).
+**UML** (Unified Modeling Language) is the standard modeling language that lets a team look at the same design before coding. The class diagram is the UML diagram backend engineers use most: in design docs and in object-oriented (low-level) design interviews.
 
 ```mermaid
 classDiagram
@@ -44,14 +55,15 @@ classDiagram
 | `~` | default (package-private) |
 | underlined (Mermaid uses `$`) | `static` member |
 | italic (Mermaid uses `*`) | abstract method |
-| `/` | **derived** attribute: computed from other values rather than stored (e.g. `availableBalance = balance − holds`) |
-| `«interface»`, `«abstract»`, `«enum»` | stereotype, written above the name |
+| `/` | **derived** attribute: computed from other values, not stored (e.g. `availableBalance = balance − holds`) |
+| `«interface»`, `«abstract»`, `«enum»` | stereotype (a kind label), written above the name |
 
-The line syntax is `visibility name : Type` for attributes and `visibility name(param : Type) : ReturnType` for methods. Mermaid puts the type before the name (Java-style), while standard UML puts it after a colon. Both are widely understood.
-
-A practical tip: diagrams are for **communication**, not code generation. Draw only the classes and relationships that matter for the point you're making. Nobody reads a 60-class diagram.
+- Syntax: `visibility name : Type` for attributes, `visibility name(param : Type) : ReturnType` for methods. Mermaid puts the type before the name (Java-style); both styles are widely understood.
+- Draw only the classes and relationships that matter for your point. Nobody reads a 60-class diagram.
 
 ## 2. Six relationships between classes
+
+**Key idea:** there are six relationships, from tightest to loosest: inheritance ≈ realization > composition > aggregation > association > dependency. Each is spotted by one question and has its own shape in code.
 
 ```mermaid
 classDiagram
@@ -64,20 +76,18 @@ classDiagram
   ReportService ..> PdfRenderer : dependency
 ```
 
-From strongest to weakest coupling: inheritance ≈ realization > composition > aggregation > association > dependency.
-
 | Relationship | UML notation | Question that identifies it | In code |
 | --- | --- | --- | --- |
 | Inheritance (generalization) | solid line, hollow triangle pointing at the parent | "Is A **a kind of** B?" | `class A extends B` |
 | Realization | dashed line, hollow triangle pointing at the interface | "Does A **promise to do** what B describes?" | `class A implements B` |
 | Composition | **filled** diamond on the whole's side | "**Can't** the part live without the whole?" | The whole creates and owns the part |
-| Aggregation | **hollow** diamond on the whole's side | "Is it a has-a, but the part **lives independently**?" | The part is created elsewhere and passed in |
+| Aggregation | **hollow** diamond on the whole's side | "A has-a, but the part **lives independently**?" | The part is created elsewhere and passed in |
 | Association | solid line (optionally with an arrow for direction) | "Does A **know about** B long-term, ownership unclear?" | A reference field |
 | Dependency | dashed arrow | "Does A only **use** B temporarily?" | Parameter, local variable, static call |
 
 ### 2.1. Inheritance
 
-A `Dog` is an `Animal`; a `SavingsAccount` is a `BankAccount`. The subclass gets the parent's attributes and methods (see [part 3](/en/posts/ke-thua-dong-goi-va-da-hinh)).
+A `Dog` is an `Animal`; a `SavingsAccount` is a `BankAccount`: the subclass gets the parent's attributes and methods (see [part 3](/en/posts/ke-thua-dong-goi-va-da-hinh)).
 
 ```java
 abstract class BankAccount {
@@ -90,7 +100,14 @@ class SavingsAccount extends BankAccount {
 }
 ```
 
-When several subclasses extend the same parent (say `Shape` with `Polygon`, `Ellipse` and `Spline`), UML lets you draw it two ways: one arrow per subclass, each with its own triangle touching the parent (*separate target*), or the lines merged into a single tree that meets the parent at **one** shared triangle (*shared target*). Both mean the same thing; the shared style is tidier when there are many subclasses.
+::::deep[Drawing several subclasses: separate target and shared target]
+When several subclasses extend the same parent (say `Shape` with `Polygon`, `Ellipse` and `Spline`), UML lets you draw it two ways:
+
+- *Separate target*: one arrow per subclass, each with its own triangle touching the parent.
+- *Shared target*: the lines merge into one tree that meets the parent at **one** shared triangle.
+
+Both mean the same thing; the shared style is tidier with many subclasses.
+::::
 
 ### 2.2. Realization
 
@@ -104,11 +121,11 @@ class EmailNotifier implements Notifier {
 }
 ```
 
-The slide's example (`Vehicle` implemented by `Car` and `Ship`) writes the attribute as `+ $name`, which is PHP variable syntax. In UML for Java, write `+name: String`.
+The slides (`Vehicle` implemented by `Car` and `Ship`) write the attribute as `+ $name`, which is PHP variable syntax. In UML for Java, write `+name: String`.
 
 ### 2.3. Composition: "live together, die together"
 
-The whole **owns** the part. The part is created inside the whole, isn't shared with other objects, and is meaningless without it. Example: `Order` and `OrderLine`. Delete the order and its lines go too; a line can't belong to two orders.
+The whole **owns** the part: the part is created inside the whole, isn't shared, and is meaningless without it. Example: `Order` and `OrderLine`. Delete the order and its lines go too; a line can't belong to two orders.
 
 ```java
 public class Order {
@@ -131,11 +148,14 @@ record OrderLine(String sku, int qty, BigDecimal unitPrice) {
 ```
 
 :::pitfall[In a composition, the whole creates its parts, not the part class]{level=mid}
-In a composition (e.g. `Order` owns its `OrderLine`s), **the slides get this backwards:** they say the attributes "must be initialized inside the *part* class". It should be inside the **whole**: the whole creates the part (`lines.add(new OrderLine(...))` inside `Order`) and controls its lifecycle.
+**The slides get this backwards:** they say the attributes "must be initialized inside the *part* class". It should be inside the **whole**: the whole creates the part (`lines.add(new OrderLine(...))` inside `Order`) and controls its lifecycle.
 :::
 
+In JPA, composition maps to `@OneToMany(cascade = ALL, orphanRemoval = true)` or `@Embedded`. In Domain-Driven Design (DDD), it's an **aggregate**: `Order` is the aggregate root (the only door for changes), and every change to an `OrderLine` goes through `Order` so the invariants (rules that must always hold, e.g. the total never exceeds a credit limit) stay true.
+
+::::deep[The slides' Human/Head/Body example: setters mean aggregation]
 :::pitfall[A class whose setters take its parts from outside is aggregation, not composition]{level=mid}
-The slides' composition example is a `Human` made of a `Head` and a `Body`, yet `Human` has public `setHead(Head)` and `setBody(Body)`. That means the parts are created **outside** and plugged in, and they can be shared or swapped: that's aggregation. A real composition has the whole create its parts and expose no setters:
+The slides' composition example is a `Human` made of a `Head` and a `Body`, yet `Human` has public `setHead(Head)` and `setBody(Body)`. The parts are created **outside** and plugged in, so they can be shared or swapped: that's aggregation. A real composition has the whole create its parts and expose no setters:
 
 ```java
 public final class Human {
@@ -150,12 +170,11 @@ public final class Human {
 }
 ```
 :::
-
-In JPA, composition maps to `@OneToMany(cascade = ALL, orphanRemoval = true)` or `@Embedded`. In Domain-Driven Design, this is an **aggregate**: `Order` is the aggregate root, and every change to an `OrderLine` goes through `Order` so the invariants hold (e.g. the total never exceeds a credit limit).
+::::
 
 ### 2.4. Aggregation: "together, but independent"
 
-The whole contains the part but **doesn't own its lifecycle**. The part is created outside, passed in, and may belong to several wholes. Example: `Team` and `Player`. When a team disbands, its players still exist and can join another team.
+The whole contains the part but **doesn't own its lifecycle**: the part is created outside, passed in, and may belong to several wholes. Example: `Team` and `Player`. When a team disbands, its players still exist and can join another team.
 
 ```java
 public class Team {
@@ -175,12 +194,12 @@ miami.add(messi);   // messi lives independently of miami
 ```
 
 :::tradeoff[Aggregation vs association: decide by who owns the lifecycle]{level=mid}
-Aggregation means the whole holds the part but the part lives independently (a `Team` and its `Player`s); association just means two classes know each other long-term. In practice, the line between aggregation and association is blurry, and many people draw them the same way. What matters is not the symbol but the question **who is responsible for creating and destroying the object**. That decides your database cascades and how you write the code.
+Aggregation: the whole holds the part but the part lives independently. Association: two classes just know each other long-term. The line is blurry, and many people draw them the same way. What matters is not the symbol but **who is responsible for creating and destroying the object**: that decides your database cascades and how you write the code.
 :::
 
 ### 2.5. Association
 
-Two classes **know about each other** long-term (usually through a field), without saying anything about ownership. A `Driver` references the `Car` they drive; a `Student` is associated with a `Course`. Associations can have a **direction** (one-way or two-way) and a **multiplicity**: `1`, `0..1`, `*`, `1..*`.
+Two classes **know about each other** long-term (usually through a field), without saying anything about ownership. A `Driver` references the `Car` they drive; a `Student` is associated with a `Course`. Associations have a **direction** (one-way or two-way) and a **multiplicity** (how many objects on each side): `1`, `0..1`, `*`, `1..*`.
 
 ```mermaid
 classDiagram
@@ -188,15 +207,15 @@ classDiagram
   Customer "1" --> "0..*" Order : places
 ```
 
-The slides advise using association **during analysis**, when the nature of a relationship is still unclear, and pinning it down as composition, aggregation or plain dependency once you move to design. That is good advice.
+The slides advise (rightly) using association **during analysis**, while the nature of a relationship is unclear, and pinning it down as composition, aggregation or plain dependency once you design.
 
 :::pitfall[Bidirectional associations cause sync bugs, JSON recursion and N+1 queries]{level=mid}
-A backend-specific note on associations: bidirectional associations (`Customer.orders` plus `Order.customer`) cost effort to keep in sync, can cause infinite recursion when serialized to JSON, and invite N+1 queries in JPA. Keep them one-way unless you really need both directions.
+Bidirectional associations (`Customer.orders` plus `Order.customer`) cost effort to keep in sync, can cause infinite recursion when serialized to JSON, and invite N+1 queries in JPA. Keep them one-way unless you really need both.
 :::
 
 ### 2.6. Dependency
 
-A **uses** B temporarily: B is a method parameter, a local variable, a return type, or the target of a static call. A doesn't hold on to B.
+A **uses** B temporarily: B is a parameter, a local variable, a return type, or the target of a static call. A doesn't hold on to B.
 
 ```java
 public class ReportService {
@@ -207,10 +226,10 @@ public class ReportService {
 ```
 
 :::pitfall[A depends on B when a change in B can force A to change]{level=mid}
-Dependency (A only uses B temporarily, as a parameter or local variable) is often explained wrong. The slides have two slips: the section is titled "*association* (dependencies)" when it's really about dependency, and it says "if changing class A affects class B, then A depends on B", which is backwards. Correctly: **A depends on B when a change in B may force A to change.** The dashed arrow points from A (the user) to B (the thing being used).
+The slides have two slips: the section is titled "*association* (dependencies)" when it's about dependency, and it says "if changing class A affects class B, then A depends on B", which is backwards. Correctly: **A depends on B when a change in B may force A to change.** The dashed arrow points from A (the user) to B (the thing being used).
 :::
 
-Tying it to practice: Spring constructor injection turns a dependency into a field (formally an association), but the field's type is an **interface**. That's the Dependency Inversion Principle: both sides depend on an abstraction. More in the [IoC and Dependency Injection post](/en/posts/ioc-va-dependency-injection). Applied to a whole codebase (the repository interface in the domain, the JPA implementation at the edge), the same principle is the core idea of hexagonal and clean architecture; see [Codebase architecture](/en/posts/kien-truc-layered-hexagonal-clean).
+Spring constructor injection turns a dependency into a field (formally an association), but the field's type is an **interface**: that's the Dependency Inversion Principle, both sides depend on an abstraction (see [IoC and Dependency Injection](/en/posts/ioc-va-dependency-injection)). Applied to a whole codebase (repository interface in the domain, JPA implementation at the edge), it is hexagonal and clean architecture; see [Codebase architecture](/en/posts/kien-truc-layered-hexagonal-clean).
 
 ### Composition over inheritance, concretely
 
@@ -229,10 +248,10 @@ final class CountingList<E> {
 }
 ```
 
-Composition lets you change behavior at runtime (pass in a different `List`), is easier to test, and doesn't drag in unwanted parent methods. It's the basis of the Decorator, Strategy and Adapter patterns.
+Composition lets you change behavior at runtime (pass in a different `List`), is easier to test, and doesn't drag in unwanted parent methods. It's the basis of Decorator, Strategy and Adapter.
 :::
 
-A bigger example on real business code: [Template Method or composition](/en/posts/template-method-va-composition) refactors a booking flow from v0 to v2 with Template Method (inheritance), then rewrites the same behaviour with composition (a list of rules and listeners assembled per type). It shows where inheritance starts to break: once variants need to **combine** ("apartment + business guest + long stay"), each subclass can pick only one parent, plus traps such as overriding a step and forgetting to call `super`, or calling an overridable method from a constructor.
+A bigger example on business code: [Template Method or composition](/en/posts/template-method-va-composition) refactors a booking flow from v0 to v2 with Template Method (inheritance), then rewrites it with composition (a list of rules and listeners assembled per type). Inheritance breaks once variants need to **combine** ("apartment + business guest + long stay"), since each subclass has only one parent; add traps like overriding a step and forgetting `super`, or calling an overridable method from a constructor.
 
 ## Exercises
 
@@ -242,6 +261,7 @@ All solutions were run on JDK 21.
 
 The `Fraction` class (full solution in [part 2](/en/posts/bat-bien-equals-hashcode-va-final)) has a private numerator and denominator, a constructor, a reduce method, a string conversion, and four operations that return new fractions.
 
+::::deep[Solution 1: the Fraction diagram and how to read it]
 ```mermaid
 classDiagram
   class Fraction {
@@ -264,12 +284,18 @@ classDiagram
   Fraction ..> ArithmeticException : throws when denominator = 0
 ```
 
-How to read it: both fields are `-` (private) to protect the non-zero-denominator invariant; `gcd` is `private static` (marked `$`, underlined in standard UML) because it doesn't depend on object state; the operations take and return a `Fraction` because the class is immutable; `toString`, `equals` and `hashCode` override `Object`'s methods; and `Fraction` depends on `ArithmeticException` (dashed arrow), since it only uses it temporarily when throwing.
+- Both fields are `-` (private) to protect the non-zero-denominator invariant.
+- `gcd` is `private static` (marked `$`, underlined in standard UML) because it doesn't depend on object state.
+- The operations take and return a `Fraction` because the class is immutable.
+- `toString`, `equals` and `hashCode` override `Object`'s methods.
+- `Fraction` depends on `ArithmeticException` (dashed arrow), since it only uses it temporarily when throwing.
+::::
 
 ### 2. Write code that demonstrates the class-diagram relationships
 
-A small e-commerce example that covers all six:
+Write a small e-commerce example that covers all six relationships.
 
+::::deep[Solution 2: an e-commerce example with all six relationships]
 ```java
 // Realization
 interface PaymentMethod { boolean pay(BigDecimal amount); }
@@ -323,41 +349,67 @@ System.out.println(order.total() + " " + order.checkout(new CardPayment()));   /
 ```
 
 Delete the `Order` and its `OrderLine`s go with it (composition). Delete the `Category` and the `Product`s remain (aggregation). `Order` uses `PaymentMethod` only during `checkout` (dependency).
+::::
+
+## Remember
+
+- Can you read a class box: `+ - # ~`, underline, italics, `/`?
+- Can you list the six relationships in coupling order, with the UML notation and code shape of each?
+- Can you explain where composition differs from aggregation in code (who calls `new`) and in the database (cascade, orphan removal)?
+- Do you know why a setter that takes the part from outside rules out composition?
+- Can you state the direction of a dependency correctly: A depends on B when a change in B can force A to change?
 
 ## Interview questions
 
 ### Junior
 
 :::interview[What do +, -, # and ~ mean in a UML class diagram?]{level=junior}
-public, private, protected and package-private, respectively. Static members are underlined, abstract methods are italic, and `/` marks a derived attribute (computed from other data).
+**Public, private, protected and package-private, respectively.**
+
+Static members are underlined, abstract methods are italic, and `/` marks a derived attribute (computed from other data).
 :::
 
 :::interview[How are inheritance and interface realization drawn differently in UML?]{level=junior}
-Inheritance (generalization): a **solid** line with a hollow triangle, from the subclass to the parent. Realization: a **dashed** line with a hollow triangle, from the class to the interface. With several subclasses you can draw one arrow each or merge them into one shared triangle at the parent; both mean the same thing.
+**Both use a hollow triangle; inheritance is a solid line, realization a dashed one.**
+
+Inheritance (generalization) goes from the subclass to the parent; realization goes from the class to the interface. With several subclasses you can draw one arrow each or merge them into one shared triangle at the parent; both mean the same thing.
 :::
 
 ### Mid
 
 :::interview[How do composition and aggregation differ, and how does that show up in code?]{level=mid}
-Composition: the whole owns and creates the part, and the part dies with it (`Order` and `OrderLine`). Aggregation: the part is created elsewhere, passed in, lives independently and can be shared (`Team` and `Player`). In code, the difference is who calls `new` and who owns the lifecycle. In the database, it shows up as cascade deletes and orphan removal.
+**Composition: the whole creates and owns the part, which dies with it. Aggregation: the part is created elsewhere, passed in, and lives independently.**
+
+Examples: `Order` and `OrderLine` (composition), `Team` and `Player` (aggregation, can be shared). In code, the difference is who calls `new` and who owns the lifecycle. In the database, it shows up as cascade deletes and orphan removal.
 :::
 
 :::interview[How do association and dependency differ when you look at the code?]{level=mid}
-Association: A holds a long-lived reference to B, usually a field (`Driver` has a `Car` field). Dependency: A only uses B temporarily, as a parameter, local variable, return type or static call (`ReportService.export(report, renderer)`). Direction: A depends on B when a change in B can force A to change, and the dashed arrow goes from A to B.
+**Association holds a long-lived reference (a field); dependency only uses B temporarily (parameter, local variable, return type, static call).**
+
+Examples: `Driver` has a `Car` field; `ReportService.export(report, renderer)` only receives the renderer as a parameter. Direction: A depends on B when a change in B can force A to change, and the dashed arrow goes from A to B.
 :::
 
 :::interview[`Car` has a public `setEngine(Engine)`. Is `Car`–`Engine` a composition?]{level=mid}
-Not really. If the engine is created elsewhere, plugged in, and can be swapped or shared, then `Car` doesn't control its lifecycle: that's aggregation. For composition, `Car` must create its own `Engine` (in its constructor or its own factory), expose no setter that takes an engine from outside, and the engine goes away with the car. In persistence, that maps to cascades and orphan removal.
+**Not really: if the engine is created elsewhere, plugged in, and can be swapped or shared, `Car` doesn't control its lifecycle, so it's aggregation.**
+
+For composition, `Car` must create its own `Engine` (in its constructor or its own factory), expose no setter that takes an engine from outside, and the engine goes away with the car. In persistence, that maps to cascades and orphan removal.
 :::
 
 ### Senior
 
 :::interview[How do you decide between composition and aggregation, and how does that affect persistence design?]{level=senior}
-The criteria are lifecycle and the consistency boundary. If the part only makes sense inside the whole and the invariants must be checked together, it's composition, which is a DDD aggregate: saved and deleted together, cascaded, modified only through the aggregate root, within one transaction. If the part lives independently and is referenced from many places, reference it by ID instead of holding the object, and don't cascade, so aggregates stay small and you don't lock too many rows.
+**By lifecycle and the consistency boundary: a part that only makes sense inside the whole is composition (a DDD aggregate); a part that lives independently is referenced by ID.**
+
+- Composition: invariants are checked together; saved and deleted together, cascaded, modified only through the aggregate root, within one transaction.
+- Independent part referenced from many places: hold its ID instead of the object, and don't cascade, so aggregates stay small and you don't lock too many rows.
 :::
 
 :::interview[Outside interviews, when do you draw a UML class diagram, and how detailed do you make it?]{level=senior}
-When designing a new module with many interacting classes (a domain model, an aggregate, a set of strategies), or when reviewing a large change. Draw only the classes and relationships that matter for the decision at hand, and leave out getters, setters and minor fields. Keep diagrams as code (Mermaid, PlantUML) in the repo so they're reviewed with the code and easy to update; a diagram that has drifted from the code is worse than none. At the system level (services, databases, queues), use an architecture diagram such as C4 rather than a class diagram.
+**When designing a new module with many interacting classes or reviewing a large change, and only the parts that matter for the decision at hand.**
+
+- Example modules: a domain model, an aggregate, a set of strategies. Leave out getters, setters and minor fields.
+- Keep diagrams as code (Mermaid, PlantUML) in the repo so they're reviewed with the code; a diagram that has drifted from the code is worse than none.
+- At the system level (services, databases, queues), use an architecture diagram such as C4 rather than a class diagram.
 :::
 
 ## Useful phrases for interviews

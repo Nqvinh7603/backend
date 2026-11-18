@@ -11,32 +11,49 @@ tags: [cache-aside, write-around, cache-invalidation, race-condition, cdc, ttl]
 
 > Cụm bài **Cache**: **1. Cache-aside và invalidation** · [2. Sự cố cache: avalanche, breakdown, penetration](/posts/su-co-cache-avalanche-breakdown-penetration) · [3. Review code distributed lock bằng Redis](/posts/redis-distributed-lock-review)
 
-Thêm Redis trước database có thể đưa một API từ 80 ms xuống 5 ms, và cũng mang đến một loại bug mới: người dùng sửa tuổi từ 33 lên 34, F5 vẫn thấy 33, mười phút sau mới đúng. Bài này đi từ "cache là gì, nằm ở đâu" đến câu hỏi khó hơn: **khi dữ liệu thay đổi, làm sao để cache không nói dối**, và nếu có nói dối thì tối đa bao lâu.
+Redis có thể đưa API từ 80 ms xuống 5 ms, và mang theo bug mới: sửa tuổi 33 thành 34, F5 vẫn thấy 33, mười phút sau mới đúng. Bài này trả lời: **khi dữ liệu thay đổi, làm sao để cache không nói dối**, và nếu có thì tối đa bao lâu. Nên đọc trước [Transaction, isolation level và locking](/posts/transaction-isolation-locking) vì phần lớn bài là phân tích race condition; cách Redis lưu dữ liệu, xoá key hết hạn, persistence, replication và Cluster nằm ở [cụm bài Redis](/posts/redis-ben-trong-vi-sao-nhanh).
 
-Cách Redis lưu dữ liệu, xoá key hết hạn, persistence, replication và Cluster được giải thích ở [cụm bài Redis](/posts/redis-ben-trong-vi-sao-nhanh).
+:::summary
+- Hit rate 95% → 99%: latency giảm 0,8 ms, tải DB giảm **5 lần**.
+- Combo phổ biến nhất: đọc **cache-aside**, ghi **write-around** (commit DB rồi **xoá** key), kèm TTL.
+- Writer **xoá** key, không ghi giá trị: hai writer có thể `SET` cache ngược thứ tự với DB.
+- Xoá **sau commit**, không phải trong `@Transactional`. Xoá trước thì lệch suốt lần ghi DB.
+- Race còn sót (reader chậm nạp lại bản cũ) rất hiếm; đóng bằng TTL, double delete, version + tombstone, lease.
+- DB và Redis không có transaction chung: lần xoá có thể lỗi, cần retry, outbox hoặc CDC.
+- Bẫy số 1: nạp cache từ replica đang trễ thì xoá đúng thứ tự vẫn nạp lại bản cũ.
 
-Nên đọc trước: [Transaction, isolation level và locking](/posts/transaction-isolation-locking), vì phần lớn bài này là phân tích race condition giữa các request đồng thời.
+**Hình dung:** cache là tờ ghi chú dán trên bàn, DB là sổ cái. Sửa sổ cái xong thì xé tờ ghi chú; ai cần thì chép lại từ sổ. Đừng tự viết tờ ghi chú mới, vì hai người viết cùng lúc sẽ không biết tờ nào mới hơn.
+:::
 
 ## 1. Cache là gì và đo bằng gì
 
-**Cache** là một thành phần (phần cứng hoặc phần mềm) giữ tạm dữ liệu để những lần đọc sau nhanh hơn. Thứ nằm trong cache là **bản sao** dữ liệu ở nguồn (một dòng `customer`) hoặc **kết quả của một phép tính** trước đó (tổng đơn hôm nay, trang kết quả tìm kiếm). Cách nói hay gặp: *cache là tấm khiên của database*: DB khó scale ngang và đắt, cache hấp thụ phần lớn lượt đọc.
+**Ý chính:** cache giữ tạm dữ liệu để đọc lại nhanh hơn, chỉ đáng tiền với dữ liệu nóng. Thước đo chính là hit rate (tỉ lệ lượt đọc trúng cache).
 
-Cache luôn là trade-off: **hiệu năng vs chi phí** và **hiệu năng vs nhất quán**.
+Trong cache là **bản sao** dữ liệu nguồn (một dòng `customer`) hoặc **kết quả tính** (tổng đơn hôm nay, trang search). *Cache là tấm khiên của database*: DB đắt và khó scale ngang, cache hấp thụ phần lớn lượt đọc. Giá phải trả: **hiệu năng vs chi phí** và **hiệu năng vs nhất quán**.
 
-Cache chỉ đáng tiền với **dữ liệu nóng**: một phần nhỏ dữ liệu nhận phần lớn lượt đọc (nguyên tắc 80/20). **Hit rate** là chỉ số quan trọng nhất. Với hit rate `h`:
+Dữ liệu nóng là phần nhỏ dữ liệu nhận phần lớn lượt đọc (80/20). Với hit rate `h`:
 
 ```
 latency trung bình ≈ t_cache + (1 − h) × t_db
 tải xuống DB        = (1 − h) × tổng lượt đọc
 ```
 
-Với `t_cache = 1 ms`, `t_db = 20 ms`, 10.000 req/s: hit rate 95% cho latency 2 ms và 500 query/s xuống DB; 99% cho 1,2 ms và 100 query/s. Latency chỉ giảm 0,8 ms nhưng tải DB giảm **5 lần**. Vì vậy khi hit rate tụt (deploy đổi format key, xoá nhầm cả cache), thứ chết trước là DB.
+Ví dụ `t_cache = 1 ms`, `t_db = 20 ms`, 10.000 req/s:
+
+| Hit rate | Latency trung bình | Query/s xuống DB |
+| --- | --- | --- |
+| 95% | 2 ms | 500 |
+| 99% | 1,2 ms | 100 |
+
+Latency gần như không đổi, nhưng tải DB giảm 5 lần. Nên khi hit rate tụt (deploy đổi format key, xoá nhầm cả cache), DB chết trước.
 
 :::til[Cache khác buffer]{level=junior}
-**Cache** giữ bản sao để **đọc lại nhiều lần**; mất cache chỉ làm chậm. **Buffer** là vùng chứa tạm dữ liệu **đang trên đường** sang thành phần khác, hoạt động như hàng đợi: ghi vào, lấy ra một lần (buffer ghi log, socket buffer, batch của Kafka producer). Mất buffer là mất dữ liệu.
+**Cache** giữ bản sao để **đọc lại nhiều lần**; mất cache chỉ làm chậm. **Buffer** chứa tạm dữ liệu **đang trên đường** sang thành phần khác, như hàng đợi: ghi vào, lấy ra một lần (buffer ghi log, socket buffer, batch của Kafka producer). Mất buffer là mất dữ liệu.
 :::
 
 ## 2. Cache nằm ở đâu
+
+**Ý chính:** cùng một dữ liệu có thể nằm cùng lúc ở bốn lớp (client, CDN/proxy, app, Redis), mỗi lớp hết hạn theo cách riêng. Đây là một nửa lý do invalidation khó.
 
 ```mermaid
 flowchart LR
@@ -49,14 +66,16 @@ flowchart LR
   R -. miss .-> DB
 ```
 
-Đây là một nửa lý do invalidation khó: dữ liệu có thể nằm cùng lúc ở bốn lớp, mỗi lớp hết hạn theo cách riêng, và HTTP cache phía client thì không ai xoá được. (MySQL đã bỏ hẳn *query cache* từ 8.0 cũng vì invalidation: mỗi lần ghi bảng phải xoá mọi kết quả liên quan dưới một mutex toàn cục.)
+HTTP cache phía client thì không ai xoá được. MySQL bỏ *query cache* từ 8.0 cũng vì invalidation: mỗi lần ghi bảng phải xoá mọi kết quả liên quan dưới một mutex toàn cục.
 
 ## 3. Chiến lược đọc
 
-Trước khi hỏi "lưu dữ liệu thế nào", hỏi "**dữ liệu được truy cập thế nào**". Có hai loại thao tác, đọc và ghi, nên chiến lược cache chia theo hai phía đó.
+**Ý chính:** read-through để thư viện cache tự nạp khi miss; cache-aside để app tự làm cả năm bước. Cache-aside phổ biến nhất với Redis.
 
-- **Read-through**: app chỉ nói chuyện với cache; khi miss, chính thư viện cache gọi loader đọc DB rồi lưu (Caffeine `LoadingCache`, `@Cacheable` của Spring nhìn từ phía app).
-- **Cache-aside (read-aside)**: app tự làm cả năm bước, cách dùng Redis phổ biến nhất.
+Trước khi hỏi "lưu thế nào", hỏi "**dữ liệu được truy cập thế nào**": đọc hay ghi.
+
+- **Read-through**: app chỉ nói chuyện với cache; khi miss, thư viện cache gọi loader đọc DB rồi lưu (Caffeine `LoadingCache`, `@Cacheable` của Spring nhìn từ phía app).
+- **Cache-aside (read-aside)**: app tự đọc cache, miss thì đọc DB rồi ghi vào cache.
 
 ```mermaid
 sequenceDiagram
@@ -71,9 +90,10 @@ sequenceDiagram
   A-->>A: 5. trả kết quả
 ```
 
-Cache-aside **chịu được cache hỏng** (Redis chết thì đọc DB) và cho **mô hình dữ liệu linh hoạt** (cache một DTO đã join 3 bảng). Đổi lại, logic nằm trong app và có **cửa sổ lệch dữ liệu** giữa lúc đọc DB và lúc ghi cache (mục 6).
+Cache-aside **chịu được Redis hỏng** (thì đọc DB, nếu client có timeout ngắn) và cache được **mọi hình dạng dữ liệu** (DTO đã join 3 bảng). Đổi lại, logic nằm trong app và có **cửa sổ lệch dữ liệu** giữa lúc đọc DB và lúc ghi cache (mục 6).
 
-Cài đặt với Spring Boot 3, tự xử lý lỗi cache để "chịu được cache hỏng" là thật:
+::::deep[Code cache-aside với Spring Boot 3 và bẫy timeout của Redis client]
+Tự bắt lỗi cache để "chịu được cache hỏng" là thật:
 
 ```java
 @Service
@@ -110,41 +130,47 @@ class CustomerQueryService {
 Key có **version** (`v1`) để đổi cấu trúc DTO chỉ cần chuyển sang `v2`; value là JSON thay vì JDK serialization.
 
 :::pitfall["Cache hỏng thì rơi về DB" là sai nếu client Redis không có timeout ngắn]{level=mid}
-Cache-aside chỉ chịu được Redis hỏng khi lỗi đến **nhanh**. Nếu Redis treo (mạng chập chờn, đang failover), mỗi request chờ đến command timeout rồi mới rơi về DB; Lettuce mặc định 60 giây. Với 200 thread Tomcat, vài giây là cạn pool và cả service đứng dù DB vẫn khoẻ. Đặt `spring.data.redis.timeout` vài chục đến vài trăm ms, `connect-timeout` ngắn, và dùng circuit breaker để bỏ qua cache khi Redis đang lỗi.
+Cache-aside chỉ chịu được Redis hỏng khi lỗi đến **nhanh**. Redis treo (mạng chập chờn, đang failover) thì mỗi request chờ đến command timeout; Lettuce mặc định 60 giây. Với 200 thread Tomcat, vài giây là cạn pool và cả service đứng dù DB vẫn khoẻ. Đặt `spring.data.redis.timeout` vài chục đến vài trăm ms, `connect-timeout` ngắn, và dùng circuit breaker (cầu dao: lỗi nhiều thì tạm bỏ qua Redis).
 :::
+::::
 
 ## 4. Chiến lược ghi
 
-- **Write-through**: ghi cache và DB đồng bộ, xong cả hai mới trả về.
-- **Write-back**: ghi cache, trả về ngay, flush xuống DB sau theo lô.
-- **Write-around**: ghi thẳng DB rồi **vô hiệu hoá** cache (thường bất đồng bộ). Tách rời cache và DB, nhưng dữ liệu vừa ghi nhiều vừa đọc nhiều sẽ miss liên tục.
+**Ý chính:** ghi cache cùng lúc với DB (write-through), ghi cache rồi flush DB sau (write-back), hoặc ghi DB rồi xoá cache (write-around). Với dữ liệu nghiệp vụ, write-around + cache-aside là mặc định hợp lý.
 
-Write-back đến từ kiến trúc máy tính (CPU ghi vào cache rồi mới đẩy xuống RAM).
+- **Write-back** trả về ngay, flush DB sau theo lô; tên mượn từ CPU (ghi vào cache rồi mới đẩy xuống RAM).
+- **Write-around** tách rời cache và DB, thường xoá cache bất đồng bộ; dữ liệu vừa ghi nhiều vừa đọc nhiều sẽ miss liên tục.
 
 :::tradeoff[Write-through, write-back hay write-around]{level=mid}
-- **Write-through**: khi đọc ngay sau ghi là phổ biến và phải thấy bản mới, chấp nhận ghi chậm thêm một round-trip. Vẫn có race nếu hai writer song song.
+- **Write-through**: khi đọc ngay sau ghi là phổ biến và phải thấy bản mới; ghi chậm thêm một round-trip. Vẫn có race nếu hai writer song song.
 - **Write-back**: cho dữ liệu ghi rất dày, mất một ít không sao (counter, like, last-seen). Không dùng cho số dư, đơn hàng.
-- **Write-around + cache-aside**: mặc định hợp lý cho dữ liệu nghiệp vụ, DB vẫn là nguồn sự thật. Giá: phải lo invalidation và chấp nhận vài ms đến vài giây dữ liệu cũ.
+- **Write-around + cache-aside**: mặc định cho dữ liệu nghiệp vụ, DB là nguồn sự thật. Giá: phải lo invalidation và chấp nhận vài ms đến vài giây dữ liệu cũ.
 :::
 
 ## 5. Vấn đề chung: lệch dữ liệu và invalidation
 
-Mọi chiến lược trên chung một vấn đề: **cache nói Age=26 trong khi DB đã là 27**. Cách chữa là **cache invalidation**, loại bỏ dữ liệu không còn đúng. Bốn kiểu:
+**Ý chính:** mọi chiến lược đều có lúc cache nói Age=26 khi DB đã là 27. Cách chữa là cache invalidation (loại bỏ dữ liệu không còn đúng); nó khó vì thời điểm, đồng thời, quan hệ dữ liệu và cache nằm khắp nơi.
 
-- **Time-based**: TTL, tự hết hạn.
+Bốn kiểu invalidation:
+
+- **Time-based**: TTL (time to live, thời gian sống của key), tự hết hạn.
 - **Command-based**: ghi xong thì app update hoặc delete key.
 - **Event-based**: nghe sự kiện thay đổi (event, CDC) rồi xoá.
 - **Group-based**: xoá cả nhóm theo tag hoặc prefix.
 
-Vì sao khó: **thời điểm** (TTL bao lâu?), **đồng thời** (race), **quan hệ dữ liệu** (một `product` nằm trong key chi tiết, các trang danh sách, kết quả search), **cache ở khắp nơi**, và **khó tìm nguyên nhân** (lỗi phụ thuộc thứ tự thời gian rồi tự hết sau TTL).
+Ngoài thời điểm (TTL bao lâu?) và race, còn **quan hệ dữ liệu** (một `product` nằm trong key chi tiết, trang danh sách, kết quả search) và **khó tìm nguyên nhân**: lỗi phụ thuộc thứ tự thời gian rồi tự hết sau TTL.
 
+::::deep[Xoá theo nhóm: KEYS, SCAN, tag set và namespace có version]
 :::pitfall[Xoá theo nhóm bằng `KEYS prefix*` làm treo Redis]{level=mid}
-`KEYS` duyệt toàn bộ keyspace trong một lệnh trên thread duy nhất của Redis, nên với vài triệu key mọi client khác bị chặn hàng trăm ms trở lên. Thay bằng `SCAN` theo lô, một Set chứa các key của nhóm (tag set), hoặc **namespace có version**: key là `shop:7:v{n}:page:3`, muốn "xoá" cả nhóm chỉ cần `INCR shop:7:ver`; key cũ không ai đọc nữa và tự hết TTL.
+`KEYS` duyệt toàn bộ keyspace trong một lệnh trên thread duy nhất của Redis; với vài triệu key, mọi client khác bị chặn hàng trăm ms trở lên. Thay bằng `SCAN` theo lô, một Set chứa các key của nhóm (tag set), hoặc **namespace có version**: key là `shop:7:v{n}:page:3`, "xoá" cả nhóm chỉ cần `INCR shop:7:ver`; key cũ không ai đọc nữa và tự hết TTL.
 :::
+::::
 
 ## 6. Case study: ba lần thử sửa lệch dữ liệu
 
-Bối cảnh: phía đọc đã chốt **cache-aside**. Phía ghi dùng **write-around với invalidation theo lệnh**, có hai lựa chọn: **update** (ghi giá trị mới vào cache) hoặc **delete** (xoá key). Mình viết một chương trình nhỏ phát lại từng thứ tự xen kẽ trên một "DB" và một "cache" bằng `HashMap` để kiểm từng kết luận dưới đây; mọi sơ đồ đều khớp với kết quả chạy.
+**Ý chính:** update cache thì hai writer làm lệch; delete thì không. Với reader, "xoá trước" lệch thường xuyên, còn "commit DB rồi xoá" chỉ lệch trong một race rất hiếm, nên đó là đáp án.
+
+Phía đọc là cache-aside; phía ghi là write-around, chọn **update** (ghi giá trị mới vào cache) hay **delete** (xoá key). Mọi sơ đồ dưới khớp với một chương trình nhỏ phát lại từng thứ tự xen kẽ (interleaving) trên "DB" và "cache" bằng `HashMap`.
 
 ### Lần thử 1: update cache, trước hay sau DB?
 
@@ -168,17 +194,13 @@ sequenceDiagram
   Note over C,D: DB=2, cache=1 → cache sai đến hết TTL
 ```
 
-Update trước hay sau đều có một interleaving làm lệch.
-
 :::pitfall[Ghi giá trị mới vào cache sau khi ghi DB vẫn lệch khi có hai writer]{level=mid}
-"Ghi DB xong rồi `SET` cache" trông an toàn, nhưng A (age=1) và B (age=2) có thể chạy: A ghi DB, B ghi DB, B `SET` cache=2, A `SET` cache=1. DB đúng là 2, cache sai là 1 đến hết TTL. Update cache trước thì ngược lại: DB sai. Hai hệ thống không có transaction chung thì thứ tự giữa chúng không được đảm bảo; phía writer nên xoá key chứ đừng ghi giá trị.
+Update trước hay sau đều có interleaving làm lệch (sơ đồ trên): cập nhật sau thì cache sai đến hết TTL, cập nhật trước thì DB sai. Hai hệ thống không có transaction chung thì thứ tự giữa chúng không được đảm bảo; writer nên xoá key chứ đừng ghi giá trị.
 :::
 
 ### Lần thử 2: delete cache
 
-Hai writer cùng ghi DB rồi xoá key, theo thứ tự nào cũng được: DB giữ bản ghi cuối (DB tự tuần tự hoá hai `UPDATE` bằng row lock), cache rỗng, lần đọc sau nạp lại đúng. **Delete idempotent và không mang giá trị**, nên hai lệnh xoá đổi chỗ không sao. Giữa các writer với nhau, delete đã an toàn.
-
-Nhưng cache-aside có cả **reader**, và reader cũng ghi vào cache (bước 4). Lần thử 3 xét race writer–reader với combo **RA + DWA**: Read-Aside + Delete-Write-Around.
+Hai writer ghi DB rồi xoá key, thứ tự nào cũng đúng: row lock tuần tự hoá hai `UPDATE`, cache rỗng, lần đọc sau nạp lại. **Delete idempotent (làm hai lần như một) và không mang giá trị.** Nhưng **reader** cũng ghi vào cache (bước 4), nên lần thử 3 xét writer đấu reader với combo **RA + DWA** (Read-Aside + Delete-Write-Around).
 
 ### Lần thử 3: RA + DWA, writer đấu với reader
 
@@ -198,7 +220,7 @@ sequenceDiagram
   Note over C,D: cache=0 (cũ), DB=1 — cũ đến hết TTL
 ```
 
-Cửa sổ **rộng**: cả thời gian câu `UPDATE` và transaction bao quanh nó.
+Cửa sổ **rộng**: cả câu `UPDATE` và transaction quanh nó.
 
 **Update DB trước, rồi xoá cache:**
 
@@ -216,23 +238,24 @@ sequenceDiagram
   Note over D,C: DB=1, cache=0 — vẫn lệch
 ```
 
-Vẫn lệch, nhưng cần **đủ điều kiện cùng lúc**: key đang không có trong cache; reader đọc DB trước khi writer commit; writer làm xong cả `UPDATE` + commit + `DEL` **trong khoảng** giữa lúc reader đọc DB và lúc reader `SET`. Khoảng đó chỉ là một round-trip tới Redis (dưới 1 ms), còn một lần ghi DB có commit (fsync redo log/WAL) thường lâu hơn nhiều. Xác suất rất thấp.
+Vẫn lệch, nhưng cần đủ ba điều kiện: key đang không có trong cache, reader đọc DB trước khi writer commit, và writer làm xong `UPDATE` + commit + `DEL` **lọt giữa** lúc reader đọc DB và lúc reader `SET`. Khe đó chỉ là một round-trip Redis (dưới 1 ms), còn một lần ghi có commit (fsync redo log/WAL) lâu hơn nhiều, nên rất hiếm.
 
 ### Đáp án
 
-**Update DB trước, xoá cache sau**, kèm **TTL ngắn vừa phải** làm lưới an toàn nếu race hiếm đó xảy ra hoặc lần xoá bị lỗi. Đây là combo phổ biến nhất: cache-aside + write-around (delete).
+**Update DB trước, xoá cache sau**, kèm **TTL ngắn vừa phải** làm lưới an toàn cho race hiếm đó hoặc lần xoá bị lỗi.
 
 :::tradeoff[Xoá cache trước hay sau khi ghi DB]{level=mid}
-- **Xoá trước, ghi DB sau**: cửa sổ lệch bằng cả thời gian ghi DB (hàng chục ms); reader nào miss trong đó nạp giá trị cũ và giữ đến hết TTL. Gần như chắc chắn xảy ra với key nóng.
-- **Commit DB trước, xoá sau**: chỉ lệch khi một lần ghi DB hoàn chỉnh lọt vào khe dưới 1 ms giữa lúc reader đọc DB và lúc reader `SET`. Hiếm, và có TTL chặn trên.
-- Chọn commit trước, xoá sau, kèm TTL. Dữ liệu không chịu nổi cả cửa sổ hiếm đó thì thêm double delete, version, lease (mục 7), hoặc đừng cache nó.
+- **Xoá trước, ghi DB sau**: cửa sổ lệch bằng cả lần ghi DB (hàng chục ms). Gần như chắc chắn xảy ra với key nóng.
+- **Commit DB trước, xoá sau**: chỉ lệch khi cả lần ghi DB lọt vào khe dưới 1 ms của reader. Hiếm, có TTL chặn trên.
+- Chọn commit trước, xoá sau, kèm TTL. Không chịu nổi cả cửa sổ hiếm đó thì thêm double delete, version, lease (mục 7), hoặc đừng cache.
 :::
 
 :::pitfall[Xoá cache bên trong `@Transactional` là xoá trước commit]{level=mid}
-`repo.save(c); redis.delete(key);` trong method `@Transactional` trông như "ghi DB rồi xoá", nhưng `UPDATE` chưa commit khi `delete` chạy. Reader miss ngay sau đó đọc giá trị cũ (đã commit) và nạp lại, đúng kịch bản "xoá trước" với cửa sổ bằng phần còn lại của transaction. Xoá phải chạy **sau commit**: `@TransactionalEventListener(phase = AFTER_COMMIT)`, `TransactionSynchronization.afterCommit`, hoặc cache manager transaction-aware (`RedisCacheManager.builder(f).transactionAware()`, nó hoãn `put`/`evict` đến sau commit) nếu dùng `@CacheEvict`.
+`repo.save(c); redis.delete(key);` trong method `@Transactional` trông như "ghi DB rồi xoá", nhưng `UPDATE` chưa commit khi `delete` chạy. Reader miss lúc đó nạp lại giá trị cũ: đúng kịch bản "xoá trước". Xoá phải chạy **sau commit**: `@TransactionalEventListener(phase = AFTER_COMMIT)`, `TransactionSynchronization.afterCommit`, hoặc cache manager transaction-aware (`RedisCacheManager.builder(f).transactionAware()`, hoãn `put`/`evict` đến sau commit) nếu dùng `@CacheEvict`.
 :::
 
-Cài đặt đúng thứ tự với Spring: phía ghi publish event, việc xoá chạy sau commit.
+::::deep[Code xoá cache sau commit với Spring]
+Phía ghi publish event, việc xoá chạy sau commit:
 
 ```java
 @Transactional
@@ -251,16 +274,22 @@ void onChanged(CustomerChanged event) {
     }
 }
 ```
+::::
 
 :::pitfall[Đọc từ replica khi miss có thể nạp lại giá trị cũ dù đã xoá đúng thứ tự]{level=senior}
-Nếu reader nạp cache từ **read replica**, "commit trên primary rồi xoá" không còn đủ: writer commit và xoá key, reader miss ngay sau đó nhưng replica còn trễ 200 ms nên trả giá trị cũ, reader nạp nó vào cache đến hết TTL. Race này xảy ra mỗi khi replication lag lớn hơn khoảng cách giữa hai request, không còn hiếm. Chữa: nạp cache từ primary, double delete với độ trễ lớn hơn lag, hoặc invalidation bằng CDC đọc từ chính replica đó.
+Nạp cache từ **read replica** thì "commit trên primary rồi xoá" không đủ: reader miss ngay sau lần xoá, replica còn trễ 200 ms nên trả giá trị cũ, và nó nằm trong cache đến hết TTL. Race này xảy ra mỗi khi replication lag (độ trễ replica) lớn hơn khoảng cách giữa hai request. Chữa: nạp cache từ primary, double delete với độ trễ lớn hơn lag, hoặc invalidation bằng CDC đọc từ chính replica đó.
 :::
 
 ## 7. Vượt slide: đóng nốt khe hở còn lại
 
-**Delayed double delete.** Writer xoá ngay sau commit, rồi **xoá lần nữa sau một khoảng trễ** lớn hơn thời gian một lần đọc DB cộng replication lag (vài trăm ms đến vài giây). Lần hai dọn giá trị cũ mà reader chậm vừa nạp. Chạy lần hai qua delay queue hoặc job, không `Thread.sleep` trong request. Nó thu hẹp cửa sổ chứ không xoá hẳn.
+**Ý chính:** ba cách đóng race "reader chậm nạp lại bản cũ": double delete chỉ thu hẹp cửa sổ; version + tombstone và lease từ chối bản cũ một cách xác định.
 
-**Version + tombstone.** Mỗi dòng có cột `version` tăng mỗi lần ghi. Thay vì `DEL`, writer ghi một tombstone "đã vô hiệu ở version N" có TTL ngắn; reader chỉ được nạp nếu version nó đọc từ DB **không cũ hơn**. Điều kiện và ghi phải nguyên tử, nên dùng Lua:
+- **Delayed double delete**: xoá ngay sau commit, rồi xoá lần nữa sau khoảng trễ lớn hơn một lần đọc DB cộng replication lag (vài trăm ms đến vài giây). Chạy lần hai qua delay queue hoặc job, không `Thread.sleep` trong request.
+- **Version + tombstone**: mỗi dòng có cột `version` tăng mỗi lần ghi. Thay vì `DEL`, writer ghi tombstone (dấu "đã xoá") "vô hiệu ở version N" có TTL ngắn; reader chỉ được nạp nếu version nó đọc **không cũ hơn**.
+- **Lease** (paper "Scaling Memcache at Facebook"): khi miss, memcache cấp **lease token**; chỉ `SET` được kèm token, và `DELETE` trong lúc ấy huỷ token. Redis không có lease sẵn; tombstone + version là cách mô phỏng gần nhất.
+
+::::deep[Lua cho version + tombstone, kết quả chạy và chi tiết lease]
+Điều kiện và ghi phải nguyên tử, nên dùng Lua:
 
 ```lua
 -- populate: KEYS[1]=key ARGV[1]=version ARGV[2]=payload ARGV[3]=ttlMs
@@ -281,27 +310,26 @@ stale reader populate(v7) -> 0 (0 = rejected)
 fresh reader populate(v8) -> 1 {v=8, data={"age":34}}
 ```
 
-**Lease.** Trong paper "Scaling Memcache at Facebook", khi miss memcache cấp cho client một **lease token**; client chỉ được `SET` kèm token đó, và nếu có `DELETE` trên key trong lúc ấy thì token bị huỷ, lệnh set bị từ chối. Lease còn giới hạn tần suất cấp token cho mỗi key, nên chặn luôn thundering herd khi key nóng hết hạn ([bài 2](/posts/su-co-cache-avalanche-breakdown-penetration)). Redis không có lease sẵn; tombstone + version là cách mô phỏng gần nhất.
+Lease của memcache còn giới hạn tần suất cấp token cho mỗi key, nên chặn luôn thundering herd (cả đàn request cùng lao xuống DB) khi key nóng hết hạn ([bài 2](/posts/su-co-cache-avalanche-breakdown-penetration)).
+::::
 
 :::tradeoff[TTL ngắn, double delete, version hay lease]{level=senior}
 - **Chỉ TTL ngắn**: đơn giản nhất, chặn trên thời gian sai; đủ cho đa số dữ liệu hiển thị.
-- **Delayed double delete**: thêm delay queue, đóng được race reader chậm và replication lag nếu delay đủ lớn; không tuyệt đối.
-- **Version + tombstone (Lua)**: từ chối bản cũ một cách xác định; cần cột version và mọi đường nạp cache phải qua script.
-- **Lease**: giải cả stale set lẫn thundering herd, nhưng cần cache server hỗ trợ hoặc tự xây.
-- Dữ liệu tuyệt đối không được cũ (số dư dùng để quyết định rút tiền) thì đừng đọc từ cache khi ra quyết định.
+- **Delayed double delete**: thêm delay queue; đóng race reader chậm và replication lag nếu delay đủ lớn, không tuyệt đối.
+- **Version + tombstone (Lua)**: xác định; cần cột version, mọi đường nạp cache phải qua script.
+- **Lease**: giải cả stale set lẫn thundering herd; cần cache server hỗ trợ hoặc tự xây.
+- Dữ liệu tuyệt đối không được cũ (số dư để duyệt rút tiền): đừng ra quyết định từ cache.
 :::
 
 ## 8. Sự cố 01: không có tính nguyên tử giữa DB và cache
 
-Bối cảnh: khách hàng X sửa tuổi 33 → 34 rồi phàn nàn "phải một lúc sau mới thấy". Hệ thống dùng đúng cache-aside + write-around (delete), đúng thứ tự.
+**Ý chính:** `UPDATE` thành công nhưng `DEL` trên Redis lỗi thì cache giữ bản cũ đến hết TTL. Phải làm cho việc xoá được thử lại đến khi xong: retry, outbox hoặc CDC.
 
-Nguyên nhân: `UPDATE` thành công nhưng `DEL` trên Redis **thất bại** (timeout, Redis đang failover, pod bị kill giữa chừng). DB và cache không có transaction chung, nên profile cũ nằm trong cache đến hết TTL.
+Khách hàng X sửa tuổi 33 → 34 rồi phàn nàn "phải một lúc sau mới thấy", dù hệ thống làm đúng thứ tự. `DEL` đã **thất bại** (timeout, Redis đang failover, pod bị kill giữa chừng).
 
-Cách chữa:
-
-1. **Retry** lệnh xoá (đồng bộ có backoff, hoặc qua queue).
-2. **Outbox**: ghi dòng `cache_invalidation(key)` trong cùng transaction với `UPDATE`; job đọc outbox rồi xoá key.
-3. **Đăng ký binlog/WAL (CDC)**: Debezium, Canal hoặc consumer tự viết đọc log thay đổi và xoá key tương ứng, kể cả thay đổi từ script hay admin sửa tay.
+- **Retry**: đồng bộ có backoff, hoặc qua queue.
+- **Outbox**: ghi dòng `cache_invalidation(key)` trong cùng transaction với `UPDATE`; job đọc outbox rồi xoá key.
+- **CDC** (change data capture, đọc log thay đổi của DB qua binlog/WAL): Debezium, Canal hoặc consumer tự viết xoá key, kể cả thay đổi từ script hay admin sửa tay.
 
 ```mermaid
 flowchart LR
@@ -314,15 +342,17 @@ flowchart LR
 ```
 
 :::tradeoff[Retry trong app, outbox hay CDC để đảm bảo invalidation]{level=senior}
-- **Retry trong app**: không thêm hạ tầng, nhưng mất nếu process chết giữa commit và lần xoá, và mọi đường ghi phải nhớ gọi xoá.
-- **Outbox**: nguyên tử với transaction, chỉ cần một bảng và một job; vẫn phụ thuộc mọi đường ghi phải ghi outbox.
-- **CDC**: bắt **mọi** thay đổi kể cả ngoài app, at-least-once, đúng thứ tự log. Giá: vận hành Debezium/Kafka, trễ thêm vài trăm ms, phải map thay đổi bảng sang các key phái sinh.
+- **Retry trong app**: không thêm hạ tầng; mất nếu process chết giữa commit và lần xoá, mọi đường ghi phải nhớ gọi xoá.
+- **Outbox**: nguyên tử với transaction, chỉ cần một bảng và một job; mọi đường ghi vẫn phải ghi outbox.
+- **CDC**: bắt **mọi** thay đổi kể cả ngoài app, at-least-once, đúng thứ tự log. Giá: vận hành Debezium/Kafka, trễ thêm vài trăm ms, map thay đổi bảng sang key phái sinh.
 - Chọn: retry + TTL cho dữ liệu thường; outbox nếu đã có outbox cho event khác; CDC khi nhiều service hoặc nhiều đường ghi chạm vào dữ liệu được cache.
 :::
 
+::::deep[Vận hành CDC: replication slot của PostgreSQL và binlog của MySQL]
 :::pitfall[Replication slot của PostgreSQL bị bỏ quên làm đầy disk]{level=senior}
 CDC trên PostgreSQL đọc WAL qua **logical replication slot** (`wal_level = logical`, plugin `pgoutput`). Slot giữ mọi WAL consumer chưa xác nhận; connector dừng vài ngày (hoặc bị xoá mà slot thì không) là WAL dồn đến khi disk primary đầy. Giám sát `pg_replication_slots`, đặt `max_slot_wal_keep_size` (PG 13+). MySQL không có slot: binlog bị xoá theo `binlog_expire_logs_seconds`, nên rủi ro ngược lại là connector dừng lâu hơn thời gian giữ binlog thì phải snapshot lại; và cần `binlog_format = ROW`.
 :::
+::::
 
 ## Bài tập
 
@@ -330,12 +360,14 @@ CDC trên PostgreSQL đọc WAL qua **logical replication slot** (`wal_level = l
 
 Đề (diễn giải): sàn thương mại điện tử có (a) danh sách tỉnh/thành, (b) chi tiết sản phẩm (giá đổi vài lần một ngày), (c) lượt xem sản phẩm, (d) số dư ví. Chọn chiến lược và TTL.
 
+::::deep[Lời giải Bài 1]
 | Dữ liệu | Chiến lược | TTL |
 | --- | --- | --- |
 | Tỉnh/thành | local cache (Caffeine), nạp lúc khởi động | vài giờ |
 | Chi tiết sản phẩm | cache-aside + delete sau commit, CDC nếu nhiều đường ghi | 5–15 phút, có jitter |
 | Lượt xem | write-back: `INCR` trên Redis, job flush xuống DB mỗi phút | không |
 | Số dư ví | không dùng cache để quyết định; chỉ hiển thị với TTL rất ngắn | 0–5 giây |
+::::
 
 ### Bài 2: tìm race trong đoạn code
 
@@ -351,46 +383,88 @@ public void updatePrice(long id, BigDecimal price) {
 // key product:* được set không kèm TTL
 ```
 
-Lời giải: ba lỗi cộng hưởng. Xoá **trước** khi ghi DB, lại còn trước commit, nên cửa sổ lệch kéo dài suốt transaction gồm cả lời gọi HTTP 300 ms; reader nào miss trong đó nạp giá cũ. Key không có TTL nên giá cũ sống đến lần sửa giá tiếp theo. Sửa: ghi DB, publish event, xoá ở `AFTER_COMMIT` có retry, đặt TTL cho mọi key, và đưa lời gọi audit ra khỏi transaction (hoặc qua outbox).
+::::deep[Lời giải Bài 2]
+Ba lỗi cộng hưởng:
+
+- Xoá **trước** khi ghi DB, lại còn trước commit, nên cửa sổ lệch kéo dài suốt transaction, gồm cả lời gọi HTTP 300 ms; reader nào miss trong đó nạp giá cũ.
+- Key không có TTL nên giá cũ sống đến lần sửa giá tiếp theo.
+- Lời gọi audit nằm trong transaction làm transaction dài ra.
+
+Sửa: ghi DB, publish event, xoá ở `AFTER_COMMIT` có retry, đặt TTL cho mọi key, và đưa lời gọi audit ra khỏi transaction (hoặc qua outbox).
+::::
+
+## Ghi nhớ
+
+- Tính được tải DB giảm bao nhiêu khi hit rate tăng từ 95% lên 99%.
+- Giải thích được vì sao writer nên xoá key thay vì ghi giá trị mới.
+- Vẽ được race "xoá trước" và race "commit trước, xoá sau", và vì sao cái sau hiếm.
+- Biết vì sao xoá trong `@Transactional` là sai và cách đưa nó ra sau commit.
+- So sánh được retry, outbox, CDC; và double delete, version + tombstone, lease.
 
 ## Câu hỏi phỏng vấn
 
 ### Junior
 
 :::interview[Cache-aside hoạt động thế nào?]{level=junior}
-App đọc cache trước. Hit thì trả luôn. Miss thì đọc DB, ghi kết quả vào cache kèm TTL rồi trả về. Phía ghi thường là write-around: ghi DB rồi xoá key. Ưu: Redis hỏng thì vẫn đọc được DB, cache lưu được dạng khác bảng. Nhược: logic nằm trong app và có cửa sổ dữ liệu cũ.
+**App đọc cache trước; miss thì đọc DB, ghi vào cache kèm TTL rồi trả về.**
+
+Phía ghi thường là write-around: ghi DB rồi xoá key. Ưu: Redis hỏng vẫn đọc được DB, cache lưu được dạng khác bảng. Nhược: logic nằm trong app và có cửa sổ dữ liệu cũ.
 :::
 
 :::interview[Cache hit rate là gì và vì sao quan trọng?]{level=junior}
-Tỉ lệ lượt đọc được cache phục vụ. Tải xuống DB bằng `(1 − hit rate) × lượt đọc`, nên từ 95% lên 99% giảm 5 lần tải DB. Hit rate cao khi dữ liệu có phân bố nóng (80/20). Hit rate tụt sau deploy thường là dấu hiệu đổi format key hoặc xoá nhầm cả cache.
+**Tỉ lệ lượt đọc được cache phục vụ; nó quyết định tải xuống DB.**
+
+Tải DB bằng `(1 − hit rate) × lượt đọc`, nên từ 95% lên 99% giảm 5 lần tải DB. Hit rate cao khi dữ liệu có phân bố nóng (80/20). Hit rate tụt sau deploy thường là dấu hiệu đổi format key hoặc xoá nhầm cả cache.
 :::
 
 ### Mid
 
 :::interview[Khi dữ liệu thay đổi, nên update hay delete key trong cache? Vì sao?]{level=mid}
-Delete. Ghi giá trị mới từ phía writer có race giữa hai writer: A ghi DB, B ghi DB, B set cache, A set cache, cache giữ giá trị của A trong khi DB là của B. Delete không mang giá trị và idempotent nên đổi chỗ vẫn đúng; lần đọc sau nạp lại từ DB. Delete còn tránh tốn công tính giá trị cho key có thể không ai đọc.
+**Delete, vì ghi giá trị từ phía writer có race giữa hai writer, còn delete thì đổi chỗ vẫn đúng.**
+
+A ghi DB, B ghi DB, B set cache, A set cache: cache giữ giá trị của A trong khi DB là của B. Delete không mang giá trị và idempotent; lần đọc sau nạp lại từ DB. Delete còn tránh tốn công tính giá trị cho key có thể không ai đọc.
 :::
 
 :::interview[Ghi DB trước rồi xoá cache, hay xoá cache trước? Vì sao?]{level=mid}
-Ghi DB (commit) trước, xoá sau. Xoá trước thì reader miss trong lúc DB đang ghi sẽ nạp giá trị cũ, cửa sổ bằng cả thời gian ghi. Ghi trước thì chỉ lệch khi một lần ghi DB hoàn chỉnh lọt vào khe rất nhỏ giữa lúc reader đọc DB và lúc reader set cache, rất hiếm vì thao tác cache nhanh hơn nhiều. Kèm TTL để chặn trên. "Sau" nghĩa là sau commit, không phải sau câu UPDATE trong transaction.
+**Ghi DB (commit) trước, xoá sau, kèm TTL; "sau" nghĩa là sau commit, không phải sau câu UPDATE trong transaction.**
+
+Xoá trước thì reader miss trong lúc DB đang ghi sẽ nạp giá trị cũ, cửa sổ bằng cả thời gian ghi. Ghi trước thì chỉ lệch khi một lần ghi DB hoàn chỉnh lọt vào khe rất nhỏ giữa lúc reader đọc DB và lúc reader set cache, rất hiếm vì thao tác cache nhanh hơn nhiều. TTL chặn trên trường hợp xấu.
 :::
 
 :::interview[Write-through, write-back và write-around khác nhau thế nào?]{level=mid}
-Write-through ghi cache và DB đồng bộ rồi mới trả về: cache luôn mới, ghi chậm hơn. Write-back ghi cache rồi trả về, flush DB sau: rất nhanh nhưng mất dữ liệu nếu cache chết, hợp cho counter. Write-around ghi DB rồi vô hiệu hoá cache: cache chỉ chứa thứ được đọc, nhưng dữ liệu ghi nhiều đọc nhiều sẽ miss liên tục.
+**Khác ở chỗ ghi vào đâu trước và lúc nào trả về.**
+
+- Write-through ghi cache và DB đồng bộ rồi mới trả về: cache luôn mới, ghi chậm hơn.
+- Write-back ghi cache rồi trả về, flush DB sau: rất nhanh nhưng mất dữ liệu nếu cache chết, hợp cho counter.
+- Write-around ghi DB rồi vô hiệu hoá cache: cache chỉ chứa thứ được đọc, nhưng dữ liệu ghi nhiều đọc nhiều sẽ miss liên tục.
 :::
 
 ### Senior
 
 :::interview[Ghi DB thành công nhưng xoá cache thất bại. Bạn đảm bảo invalidation thế nào?]{level=senior}
-DB và cache không có transaction chung, nên làm cho việc xoá được thử lại đến khi thành công. Các mức: retry có backoff trong app (mất nếu process chết); outbox ghi "ý định xoá" trong cùng transaction rồi job xoá; CDC đọc binlog/WAL và xoá key, bắt cả thay đổi ngoài app. Luôn có TTL làm chặn trên. Với Postgres giám sát replication slot; với MySQL cần `binlog_format=ROW` và giữ binlog đủ lâu.
+**DB và cache không có transaction chung, nên làm cho việc xoá được thử lại đến khi thành công, và luôn có TTL làm chặn trên.**
+
+- Retry có backoff trong app (mất nếu process chết).
+- Outbox ghi "ý định xoá" trong cùng transaction rồi job xoá.
+- CDC đọc binlog/WAL và xoá key, bắt cả thay đổi ngoài app.
+
+Với Postgres giám sát replication slot; với MySQL cần `binlog_format=ROW` và giữ binlog đủ lâu.
 :::
 
 :::interview[Đã ghi DB trước rồi xoá sau commit mà vẫn thấy dữ liệu cũ kéo dài. Bạn nghi ngờ gì?]{level=senior}
+**Nghi đầu tiên là nạp cache từ replica đang trễ, rồi đến lần xoá lỗi im lặng và các lớp cache khác.**
+
 (1) Nạp cache từ read replica đang trễ. (2) Xoá thất bại im lặng (bắt exception rồi bỏ qua). (3) Còn lớp cache khác: local cache từng pod, CDN, HTTP cache của client. (4) Key phái sinh chưa được xoá. (5) Key không có TTL. Kiểm tra bằng metric invalidation, `TTL key`, và so thời điểm commit với thời điểm `SET` cuối của key.
 :::
 
 :::interview[Làm sao đóng hẳn race "reader chậm nạp giá trị cũ sau khi writer đã xoá"?]{level=senior}
-Delayed double delete (xoá lần hai sau khoảng trễ lớn hơn thời gian đọc DB cộng replication lag; thu hẹp chứ không xoá hẳn cửa sổ). Version + tombstone bằng Lua, chỉ cho nạp nếu version đọc từ DB không cũ hơn version đã vô hiệu (xác định, cần cột version). Lease như memcache của Facebook, set bị từ chối nếu có delete sau khi lease được cấp, đồng thời chặn thundering herd. Dữ liệu không được phép cũ dù một lần thì không dùng cache cho quyết định đó.
+**Muốn đóng hẳn thì dùng version + tombstone hoặc lease; double delete chỉ thu hẹp cửa sổ.**
+
+- Delayed double delete: xoá lần hai sau khoảng trễ lớn hơn thời gian đọc DB cộng replication lag.
+- Version + tombstone bằng Lua: chỉ cho nạp nếu version đọc từ DB không cũ hơn version đã vô hiệu (xác định, cần cột version).
+- Lease như memcache của Facebook: set bị từ chối nếu có delete sau khi lease được cấp, đồng thời chặn thundering herd.
+
+Dữ liệu không được phép cũ dù một lần thì không dùng cache cho quyết định đó.
 :::
 
 ## Từ vựng tiếng Anh
@@ -399,10 +473,8 @@ Delayed double delete (xoá lần hai sau khoảng trễ lớn hơn thời gian 
 | --- | --- | --- | --- |
 | cache-aside | /kæʃ əˈsaɪd/ | app tự đọc cache, miss thì đọc DB rồi nạp | "We use cache-aside, so the application decides what goes into Redis." |
 | write-around | /raɪt əˈraʊnd/ | ghi thẳng DB, vô hiệu hoá cache | "Writes go around the cache: we update the database and delete the key." |
-| write-back | /raɪt bæk/ | ghi cache trước, flush DB sau | "Write-back is fine for view counters, not for balances." |
 | hit rate | /hɪt reɪt/ | tỉ lệ đọc trúng cache | "Going from 95 to 99 percent hit rate cut database load fivefold." |
 | invalidation | /ɪnˌvælɪˈdeɪʃn/ | vô hiệu hoá dữ liệu cache | "Invalidation runs after commit, never inside the transaction." |
-| stale data | /steɪl ˈdeɪtə/ | dữ liệu cũ | "The TTL bounds how long we can serve stale data." |
 | interleaving | /ˌɪntəˈliːvɪŋ/ | cách các bước của nhiều request đan xen | "In this interleaving the reader sets the cache after the delete." |
 | tombstone | /ˈtuːmstəʊn/ | bản ghi đánh dấu đã xoá | "The writer leaves a tombstone with the new version instead of a plain delete." |
 | change data capture | /tʃeɪndʒ ˈdeɪtə ˈkæptʃə/ | bắt thay đổi từ log của DB | "CDC from the binlog catches changes made outside the application too." |
