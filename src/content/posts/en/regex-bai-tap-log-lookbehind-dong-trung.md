@@ -11,17 +11,27 @@ tags: [regex, log-parsing, lookbehind, backreference, named-groups]
 
 > **Regex** series: [1. Syntax, the Java API and validation exercises](/en/posts/regex-cu-phap-va-bai-tap) · **2. Exercises: network configs, logs to CSV, lookbehind, duplicate lines** · [3. The engine, backtracking and catastrophic backtracking](/en/posts/regex-engine-backtracking-va-redos) · [4. ReDoS in Java: outages and defences](/en/posts/redos-trong-java-su-co-va-phong-thu)
 
-This is the hands-on part of the regex series: four problems closer to real backend work than validating a form field. Pull fields out of a multi-line config file, turn logs into a CSV for the operations team, extract exactly one number when another number with the same format sits right next to it, and find or remove duplicate lines. The last one also illustrates a skill that matters just as much: recognising when regex is the wrong tool.
+Four regex problems close to real backend work: pull fields out of a multi-line config, turn logs into CSV, extract exactly one number when another with the same format sits next to it, and handle duplicate lines. The last one also teaches a skill that matters just as much: recognising when regex is the wrong tool. You'll want the syntax from [part 1](/en/posts/regex-cu-phap-va-bai-tap) first (named groups, lookaround, backreferences, the `MULTILINE` and `DOTALL` flags); patterns at risk of running slowly are analysed in [part 3](/en/posts/regex-engine-backtracking-va-redos).
 
-You'll want the syntax from [part 1](/en/posts/regex-cu-phap-va-bai-tap) first, especially named groups, lookaround, backreferences, and the `MULTILINE` and `DOTALL` flags. Every solution was run on JDK 21 (one `Exercises.java` file, run with `java Exercises.java`); the output sits right under each snippet. Patterns at risk of running slowly on large input are analysed in [part 3](/en/posts/regex-engine-backtracking-va-redos).
+:::summary
+- Regex tests always need two groups of input: must match, and **almost the same but must not match** (`U109` next to `U1092`).
+- An optional group `(?:...)?` that didn't match makes `group()` return `null`, not `""`.
+- `\h` for horizontal whitespace, `\R` for line breaks (including `\r\n`): the pattern can't run into the next line.
+- POSIX ERE (`sed -E`, `grep -E`) has no `\d`, `\S` or lookaround: write `[0-9]`, `[^ ]`.
+- A Java lookbehind needs a bounded maximum length; in code, a capturing group is usually simpler.
+- #1 trap: a backreference `\1` matches a **substring**; anchor it as `^\1$` to compare whole lines.
+- Comparing lines with each other (duplicates, counts) in regex is O(n²); `LinkedHashSet`, `awk`, `sort | uniq` do it in O(n) or O(n log n).
+
+**Picture it:** regex is a magnifying glass that inspects one line at a time; to compare lines with each other you need a notebook of what you've already seen (a `HashSet`).
+:::
 
 ## How I check a regex before using it
 
-Every exercise below follows the same routine, and it's the routine worth using on real projects:
+**Key idea:** write cases that must match and near-miss cases that must not, try them on regex101 in the right flavor, pin them with a unit test, then ask how big the input is.
 
-1. **Write sample input in two groups**: strings that must match, and strings that are **almost the same but must not match**. The second group is where bugs get caught: `U109` next to `U1092`, `1234A56` next to `1234.56`, "citizen id" next to "passport no".
-2. **Try it on regex101 in the right flavor** (Java 8 for Java code, PCRE2 for Nginx, POSIX ERE for `grep -E` and `sed -E`). The "Regex Debugger" tab shows how many steps the engine took.
-3. **Pin the behaviour with a unit test**, so whoever edits the pattern later immediately sees which case they broke:
+1. **Sample input in two groups**: the "almost the same but must not match" group is where bugs get caught: `U109` next to `U1092`, `1234A56` next to `1234.56`, "citizen id" next to "passport no".
+2. **regex101 in the right flavor** (flavor = each engine's syntax variant): Java 8 for Java code, PCRE2 for Nginx, POSIX ERE for `grep -E` and `sed -E`. The "Regex Debugger" tab shows how many steps the engine took.
+3. **A unit test**, so whoever edits the pattern later immediately sees which case they broke:
 
 ```java
 @ParameterizedTest
@@ -35,9 +45,9 @@ void extractsOnlyPassportNumbers(String line, String expected) {
 }
 ```
 
-4. **Ask about input size**: will the pattern run on a 100-character line or on a 2 GB file? If the input comes from outside, read [part 3](/en/posts/regex-engine-backtracking-va-redos) and [part 4](/en/posts/redos-trong-java-su-co-va-phong-thu) before shipping it.
+4. **Input size**: a 100-character line or a 2 GB file? If the input comes from outside, read [part 3](/en/posts/regex-engine-backtracking-va-redos) and [part 4](/en/posts/redos-trong-java-su-co-va-phong-thu) before shipping it.
 
-(The test above uses JUnit 5 and AssertJ and wasn't run for this post; `PassportParser` is solution 2 of the challenge below, wrapped in a method that returns an `Optional`.)
+The test above uses JUnit 5 and AssertJ and wasn't run for this post; `PassportParser` is solution 2 of the challenge, wrapped in a method that returns an `Optional`. Every other solution was run on JDK 21 (one `Exercises.java` file, run with `java Exercises.java`); the output sits right under each snippet.
 
 ## Exercises
 
@@ -63,17 +73,19 @@ while (m.find()) {
 // Match 2: interface=Gi1/0/2 status=off ip00=3.3.3.3 255.255.255.0 ip01=null
 ```
 
-- One named group per field: the code reads `m.group("ip01")` instead of counting parentheses.
-- The secondary IP line sits inside `(?:...)?`. When that optional part doesn't match, `group("ip01")` returns `null`, which is exactly the required output.
-- `\h` (horizontal whitespace) instead of `\s`, so the pattern can't accidentally swallow a line break; `\R` matches both `\n` and `\r\n` in case the config was saved on Windows.
+- One named group per field: read `m.group("ip01")` instead of counting parentheses.
+- The secondary IP line sits inside `(?:...)?`; when it's absent, `group("ip01")` returns `null`, exactly the required output.
+- `\h` (horizontal whitespace) instead of `\s`, so the pattern can't swallow a line break; `\R` matches both `\n` and the `\r\n` of a file saved on Windows.
+
+::::deep[Exercise 1 details: text blocks, matching IPv4, when to drop the big pattern]
 - A `\` at the end of a line in a text block joins lines without inserting `\n`, so the pattern is still a single line.
 - `[\d.]+` is a crude IPv4 match: it accepts `999.1.1.1`. For real validation, parse with `InetAddress` after extracting.
+- When the config has more line types, or the line order can vary, one giant pattern will break. At that point, split the input into blocks on `^interface`, parse each line with small patterns, or write a proper parser.
+::::
 
 :::pitfall[An optional group that didn't match returns `null`, not an empty string]{level=mid}
-With `(?:\Rip address secondary (?<ip01>...))?`, an interface without a secondary IP still matches, but `m.group("ip01")` returns `null`. String concatenation prints the word "null", and calling `.trim()` throws `NullPointerException`. Wrap it in `Optional.ofNullable(m.group("ip01"))`, or check `m.start("ip01") == -1`. By contrast, a group like `(?<x>\d*)` that matched zero characters returns `""`. The two cases mean different things: "this line isn't there" versus "the line is there but the value is empty".
+An interface without a secondary IP still matches, but `m.group("ip01")` returns `null`: string concatenation prints the word "null", and `.trim()` throws `NullPointerException`. Wrap it in `Optional.ofNullable(m.group("ip01"))`, or check `m.start("ip01") == -1`. By contrast, `(?<x>\d*)` that matched zero characters returns `""`. Two different meanings: "this line isn't there" versus "the line is there but the value is empty".
 :::
-
-When the config has more line types, or the line order can vary, one giant pattern will break. At that point, split the input into blocks on `^interface`, then parse each line with small patterns, or write a proper parser.
 
 ### Case study: turning logs into CSV
 
@@ -84,16 +96,9 @@ The input is an application log with two kinds of lines:
 2023-09-12T13:23:49.796+07:00  INFO 99211 Application: User U56 logged in
 ```
 
-Requirement: keep only the voucher-claim lines and output CSV as `timestamp, userId, voucherId`, e.g. `2023-09-12T13:23:48.796+07:00, U56, V12`. The slides suggest doing it right in VS Code.
+Requirement: keep only the voucher-claim lines and output CSV as `timestamp, userId, voucherId`, e.g. `2023-09-12T13:23:48.796+07:00, U56, V12`. The slides suggest doing it right in VS Code; there are three ways depending on context: the editor for a one-off, Java for a recurring job, `sed`/`awk` when you're SSH'd into a server.
 
-**Option 1: VS Code find/replace** (turn on the `.*` button for regex mode):
-
-1. Find `^(\S+)\s+INFO\s+\d+\s+Application: User (U\d+) claimed voucher (V\d+)$`, replace with `$1, $2, $3`, Replace All. The voucher lines are now CSV.
-2. Find `^.*Application: .*\n`, replace with nothing. The remaining (login) lines disappear, because the CSV lines no longer contain "Application:".
-
-Step 2 relies on the transformed lines looking different from the originals. A more general approach is to delete lines that **don't** contain "claimed voucher" first, with a negative lookahead `^(?!.*claimed voucher).*\n`, and only then run the replace.
-
-**Option 2: Java**, when this becomes a recurring job:
+**Java**, when this becomes a recurring job:
 
 ```java
 static final Pattern VOUCHER = Pattern.compile(
@@ -107,7 +112,15 @@ String csv = VOUCHER.matcher(log).results()
 
 The output is exactly the five voucher-claim lines (U123, U78, U56, U11, U12). For large files, read line by line with `Files.lines(path)` and `matcher(line).matches()` instead of loading the whole file into one `String`.
 
-**Option 3: the command line**, when you're SSH'd into a server:
+::::deep[Doing it with VS Code find/replace, and with sed and awk]
+**VS Code find/replace** (turn on the `.*` button for regex mode):
+
+1. Find `^(\S+)\s+INFO\s+\d+\s+Application: User (U\d+) claimed voucher (V\d+)$`, replace with `$1, $2, $3`, Replace All. The voucher lines are now CSV.
+2. Find `^.*Application: .*\n`, replace with nothing. The remaining (login) lines disappear, because the CSV lines no longer contain "Application:".
+
+Step 2 relies on the transformed lines looking different from the originals. A more general approach is to delete lines that **don't** contain "claimed voucher" first, with a negative lookahead `^(?!.*claimed voucher).*\n`, and only then run the replace.
+
+**The command line**, when you're SSH'd into a server:
 
 ```bash
 sed -nE 's/^([^ ]+) +INFO +[0-9]+ +Application: User (U[0-9]+) claimed voucher (V[0-9]+)$/\1, \2, \3/p' app.log
@@ -115,6 +128,7 @@ awk '/claimed voucher/ {print $1 ", " $6 ", " $9}' app.log
 ```
 
 `sed -n` with the `p` flag prints only the lines where the substitution happened. POSIX ERE has no `\d` or `\S`, so you write `[0-9]` and `[^ ]`. The `awk` version needs no complex regex at all, because the log is already whitespace-separated.
+::::
 
 :::tradeoff[Parse logs with regex, or log in a structured format]{level=senior}
 - **Regex over text logs**: no application change, works immediately on old logs. But the pattern is tied to the message wording: someone changes "claimed voucher" to "redeemed voucher" and the report silently drops to zero.
@@ -139,7 +153,11 @@ static final Pattern PASSPORT = Pattern.compile(
 // [31193421, 12183421]
 ```
 
-This lookbehind is legal in Java because both branches, `number` and `no`, have finite length, so the maximum length is known. If you need to tolerate extra whitespace, write `\s{1,3}`, not `\s*` (on JDK 21, a lookbehind with two `\s*` compiles but never matches; see [part 1, section 2.6](/en/posts/regex-cu-phap-va-bai-tap)).
+This is legal in Java because both branches, `number` and `no`, have finite length, so the maximum length is known.
+
+::::deep[A lookbehind that tolerates extra whitespace on JDK 21]
+If you need to tolerate extra whitespace, write `\s{1,3}`, not `\s*`: on JDK 21, a lookbehind with two `\s*` compiles but never matches; see [part 1, section 2.6](/en/posts/regex-cu-phap-va-bai-tap).
+::::
 
 **Solution 2: a capturing group**, which works in every flavor and tolerates any amount of whitespace:
 
@@ -167,6 +185,7 @@ Pattern dup = Pattern.compile("(?m)^(.+)$(?=[\\s\\S]*^\\1$)");
 The "almost right" version `(?m)^(.+)$(?=[\s\S]*\1)` returns `[U123, U234, U1092, U109]`: `U234` is a "duplicate" because `U2342` comes later, and `U109` because it sits inside `U1092`. The backreference `\1` matches a **substring**, not a whole line. Anchor both ends: `^\1$` (with `MULTILINE`). Bugs like this are why regex tests always need "almost the same but must not match" cases.
 :::
 
+::::deep[Solutions: removing duplicates with regex (keep the last, keep the first, drop the original too)]
 **Remove duplicates, keeping one copy.** Deleting every line that has a copy further down takes a single Replace All, but it keeps the **last** copy:
 
 ```java
@@ -193,8 +212,9 @@ do { p = t; t = both.matcher(t).replaceFirst("$2"); } while (!t.equals(p));
 ```
 
 The pattern captures a (first copy, later copy) pair and keeps only the text between them. It's correct for this data, where each id appears at most twice; with an id appearing three or more times, the third copy survives and needs another pass.
+::::
 
-**The right tool for this job.** The three solutions above are finger exercises. Each `[\s\S]*` lookahead rescans the rest of the input, so the cost is at least O(n²) in the number of lines, before even counting the `replaceFirst` loop. A file with a few hundred thousand lines will take a very long time. With data structures it's all O(n):
+**The right tool for this job.** The regex solutions are finger exercises. Each `[\s\S]*` lookahead rescans the rest of the input, so the cost is at least O(n²) in the number of lines, before even counting the `replaceFirst` loop; a file with a few hundred thousand lines will take a very long time. Data structures do it in O(n):
 
 ```java
 List<String> lines = users.lines().toList();
@@ -221,38 +241,63 @@ awk 'NR==FNR{c[$0]++; next} c[$0]==1' users.txt users.txt   # same, keeping the 
 - Use regex for a one-off edit of a small file in the editor; use data structures for anything that runs repeatedly.
 :::
 
-For more syntax practice, the quizzes on regex101 (the Quiz section) are good drills: each one comes with test cases that must and must not match.
+For more practice: the Quiz section on regex101, where each quiz comes with test cases that must and must not match.
+
+## Remember
+
+- Write a test set for a regex, including "almost the same but must not match" cases.
+- Explain why an absent optional group returns `null`, and how that differs from a group that matched zero characters.
+- Know when to use lookbehind versus a capturing group, and Java's lookbehind limit.
+- Explain why `\1` needs `^...$` when finding duplicate lines.
+- Know when to drop regex for `LinkedHashSet`, `awk`, `sort | uniq`, a parser or structured logging.
 
 ## Interview questions
 
 ### Junior
 
 :::interview[How do you remove duplicate lines in Java while keeping the original order?]{level=junior}
-Put the lines into a `LinkedHashSet`: the hash part dedupes in O(1) per element, and the linked part keeps insertion order, so the first copy of each line survives. With streams, `lines.stream().distinct().toList()` also keeps encounter order. On the command line: `awk '!seen[$0]++' file`.
+**Put the lines into a `LinkedHashSet`, or use `lines.stream().distinct().toList()`.**
+
+The hash part dedupes in O(1) per element and the linked part keeps insertion order, so the first copy of each line survives. `distinct()` also keeps encounter order. On the command line: `awk '!seen[$0]++' file`.
 :::
 
 :::interview[Why use `[0-9]` with `sed -E` instead of `\d`?]{level=junior}
-`sed` and `grep` use POSIX regex. POSIX ERE (`-E`) has `+`, `?`, `|`, `{n,m}` and unescaped groups, but no Perl-style shorthands like `\d` or `\S`, and no lookaround. Write `[0-9]`, `[^ ]`, or POSIX classes such as `[[:digit:]]` and `[[:space:]]`. GNU `grep -P` accepts PCRE syntax, but it isn't available in macOS's `grep`.
+**Because `sed` and `grep` use POSIX regex, which has no Perl-style shorthands like `\d`, `\S`, and no lookaround.**
+
+POSIX ERE (`-E`) has `+`, `?`, `|`, `{n,m}` and unescaped groups. Write `[0-9]`, `[^ ]`, or POSIX classes such as `[[:digit:]]` and `[[:space:]]`. GNU `grep -P` accepts PCRE syntax, but it isn't available in macOS's `grep`.
 :::
 
 ### Mid
 
 :::interview[What goes wrong when you use an unanchored `\1` to find duplicate lines?]{level=mid}
-`\1` re-matches the captured **substring**, anywhere. With `(?m)^(.+)$(?=[\s\S]*\1)`, `U109` counts as a duplicate because it appears inside `U1092`, and `U234` because of `U2342`. Anchor the whole line: `(?=[\s\S]*^\1$)` with `MULTILINE`. The general lesson: regex tests always need "almost the same but must not match" cases.
+**`\1` re-matches the captured substring anywhere, so a line contained inside another line counts as a duplicate.**
+
+With `(?m)^(.+)$(?=[\s\S]*\1)`, `U109` counts as a duplicate because it appears inside `U1092`, and `U234` because of `U2342`. Anchor the whole line: `(?=[\s\S]*^\1$)` with `MULTILINE`. The general lesson: regex tests always need "almost the same but must not match" cases.
 :::
 
 :::interview[A multi-line block has an optional part. How do you write the pattern and read the result?]{level=mid}
-Put the optional part in `(?:...)?` and name the groups inside it. Use `\R` for line breaks (it copes with `\r\n`) and `\h` for horizontal whitespace, so the pattern can't accidentally run into the next line. When the optional part is absent, `group(name)` returns `null`, so wrap it in an `Optional`. If the line order can change, split the input into blocks first (on the opening line) and parse each line with a small pattern, rather than one big pattern.
+**Put the optional part in `(?:...)?` with named groups inside, and handle `group(name)` returning `null` when it's absent.**
+
+Use `\R` for line breaks (it copes with `\r\n`) and `\h` for horizontal whitespace, so the pattern can't run into the next line. Wrap the result in an `Optional`. If the line order can change, split the input into blocks first (on the opening line) and parse each line with a small pattern, rather than one big pattern.
 :::
 
 ### Senior
 
 :::interview[When would you not use regex even though it could work?]{level=senior}
-When the problem compares lines with each other (duplicates, counts), because data structures do it in O(n) while regex is O(n²) and hard to read. When the format is nested, like JSON, HTML, XML or SQL: regex can't parse nested languages, so use a parser. When there's a purpose-built library: `InetAddress` for IPs, `LocalDate.parse` for dates, `URI` for URLs, `BigDecimal` or `NumberFormat` for numbers. And when you can change the producer of the data: structured logging instead of regex over log messages.
+**When comparing lines with each other, when the format is nested, when a purpose-built library exists, and when you can change the producer of the data.**
+
+- Comparing lines (duplicates, counts): data structures do it in O(n); regex is O(n²) and hard to read.
+- Nested formats like JSON, HTML, XML, SQL: regex can't parse nested languages, so use a parser.
+- A library exists: `InetAddress` for IPs, `LocalDate.parse` for dates, `URI` for URLs, `BigDecimal` or `NumberFormat` for numbers.
+- You can change the producer: structured logging instead of regex over log messages.
 :::
 
 :::interview[The team's log-extraction regex suddenly returns zero results after a deploy. How do you investigate and prevent it?]{level=senior}
-My first suspect is a change in the message format (reworded text, an extra field, a new logback pattern, a timestamp in a different locale). Compare a fresh log line with the pattern on regex101 (in the right flavor) to find the mismatch. To prevent it, treat the log format as a **contract**: a unit test that produces a log line through the real logging code and runs the pattern on it; structured logging with an `event` field; and an alert when the match count drops to zero unexpectedly. For business metrics, read from the database or the event stream rather than the logs.
+**First suspect a change in the message format; prevent it by treating the log format as a contract with tests and alerts.**
+
+- Investigate: the format can change through reworded text, an extra field, a new logback pattern, a timestamp in a different locale. Compare a fresh log line with the pattern on regex101 (in the right flavor) to find the mismatch.
+- Prevent: a unit test that produces a log line through the real logging code and runs the pattern on it; structured logging with an `event` field; an alert when the match count drops to zero unexpectedly.
+- Business metrics: read them from the database or the event stream rather than the logs.
 :::
 
 ## Useful phrases for interviews
