@@ -52,7 +52,7 @@ flowchart LR
 | Timeout | chỉ ở `get(timeout)` | `orTimeout`, `completeOnTimeout` (Java 9) |
 | `cancel(true)` | interrupt thread đang chạy | **không** interrupt, chỉ đánh dấu huỷ |
 
-CF cài đặt cả `Future` và `CompletionStage` ("một bước trong chuỗi"). `HttpClient.sendAsync` của JDK, `@Async` của Spring và `KafkaTemplate.send` (Spring Kafka 3) đều trả CF.
+CF cài đặt cả `Future` và `CompletionStage` ("một bước trong chuỗi"). `HttpClient.sendAsync` của JDK, `@Async` của Spring và `KafkaTemplate.send` (Spring Kafka 3) đều trả CF. `Future` thuần và `Callable` có ở [phần 1 của cụm thread](/posts/thread-va-concurrency-co-ban).
 
 ::::deep[Các phương thức hay dùng, nhóm theo việc]
 - **Bắt đầu:** `supplyAsync(supplier, executor)` (có kết quả), `runAsync(runnable, executor)` (không kết quả), `completedFuture(v)`, `failedFuture(ex)` (Java 9).
@@ -70,7 +70,7 @@ Mỗi `thenX` có ba dạng: `thenX(fn)`, `thenXAsync(fn)`, `thenXAsync(fn, exec
 
 **Ý chính:** luôn truyền executor cho `supplyAsync`/`runAsync` và các bản `...Async`. Không truyền thì việc chạy trên common `ForkJoinPool`, pool chung của cả JVM, chỉ có số core − 1 thread và được thiết kế cho việc tính toán, không cho chờ I/O.
 
-Parallel stream và nhiều thư viện cũng chạy trên pool này, nên một lời gọi chặn ở đó làm mọi thứ khác xếp hàng.
+Parallel stream và nhiều thư viện cũng dùng pool này, nên một lời gọi chặn làm mọi thứ xếp hàng.
 
 Đo trên máy 10 core (`commonPool parallelism = 9`), 50 lệnh "gọi I/O" mỗi lệnh `sleep(100)`:
 
@@ -134,7 +134,7 @@ C1 handle -> fallback
 C2 whenComplete vẫn ném tiếp: orders down
 ```
 
-Bài học từ B1–B3: có gói hay không phụ thuộc vào lỗi sinh ra ở đâu. Đừng viết `if (ex instanceof TimeoutException)`; viết helper `unwrap` lột hết `CompletionException`/`ExecutionException` rồi mới so.
+Bài học từ B1–B3 (nền tảng ở [exception trong Java](/posts/exception-trong-java)): có gói hay không phụ thuộc vào lỗi sinh ra ở đâu. Đừng viết `if (ex instanceof TimeoutException)`; viết helper `unwrap` lột hết `CompletionException`/`ExecutionException` rồi mới so.
 
 ```java
 static Throwable unwrap(Throwable t) {
@@ -210,7 +210,7 @@ Ba quyết định thiết kế:
 
 - **Nhánh bắt buộc và tuỳ chọn.** Thiếu profile thì trả lỗi; thiếu điểm thưởng thì trả 0 kèm cờ `degraded`.
 - **Ngân sách thời gian.** Timeout tổng của API lớn hơn timeout từng nhánh, nhỏ hơn timeout của người gọi.
-- **Sức chứa phía sau.** 200 req/s × 3 nhánh = 600 lời gọi/s. Cần bulkhead (giới hạn riêng mỗi downstream) để một service chậm không ăn hết thread của các nhánh khác.
+- **Sức chứa phía sau.** 200 req/s × 3 nhánh = 600 lời gọi/s. Cần bulkhead (giới hạn riêng mỗi downstream) để một service chậm không ăn hết thread của các nhánh khác, và pool connection của HTTP client đủ lớn ([pool của HTTP client](/posts/connection-pool-hikaricp)).
 
 :::tradeoff[Fan-out song song: nhanh hơn nhưng nhân tải và nhân cách hỏng]{level=senior}
 Song song giảm latency từ tổng xuống max, nhưng: tải lên downstream tăng đột biến cùng lúc, p99 của API bị kéo theo nhánh chậm nhất, và có nhiều cách thất bại một phần hơn. Chỉ fan-out khi các nhánh thực sự độc lập và latency là vấn đề đo được; nếu một API gọi 10 service, xem lại ranh giới service hoặc dùng dữ liệu tổng hợp sẵn ([ranh giới microservice](/posts/microservices-ranh-gioi-service)).
@@ -247,7 +247,7 @@ Trong Spring, logic này là một `TaskDecorator` gắn vào `ThreadPoolTaskExe
 
 **Bẫy của `@Async`** (cần `@EnableAsync`):
 
-- **Gọi trong cùng class** (`this.sendMail()`) đi thẳng vào object, không qua proxy, nên chạy **đồng bộ** mà không báo gì. Cùng bẫy với `@Transactional`.
+- **Gọi trong cùng class** (`this.sendMail()`) đi thẳng vào object, không qua proxy, nên chạy **đồng bộ** mà không báo gì; cùng bẫy với `@Transactional` ([proxy trong Spring](/posts/ioc-va-dependency-injection)).
 - Method phải chặn được bởi proxy: không `private`, không `final`, gọi trên bean do Spring quản lý (không phải object tự `new`).
 - Trả `void` thì lỗi chỉ vào `AsyncUncaughtExceptionHandler` (mặc định log); trả `CompletableFuture<T>` để người gọi xử lý.
 - Transaction của người gọi **không** đi theo; `@Transactional` trên method async là transaction mới, không thấy dữ liệu chưa commit của người gọi.

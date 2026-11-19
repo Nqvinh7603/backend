@@ -52,7 +52,7 @@ flowchart LR
 | Timeouts | only `get(timeout)` | `orTimeout`, `completeOnTimeout` (Java 9) |
 | `cancel(true)` | interrupts the running thread | does **not** interrupt, only marks it cancelled |
 
-CF implements both `Future` and `CompletionStage` ("one step in a chain"). The JDK's `HttpClient.sendAsync`, Spring's `@Async` and `KafkaTemplate.send` (Spring Kafka 3) all return a CF.
+CF implements both `Future` and `CompletionStage` ("one step in a chain"). The JDK's `HttpClient.sendAsync`, Spring's `@Async` and `KafkaTemplate.send` (Spring Kafka 3) all return a CF. Plain `Future` and `Callable` are in [part 1 of the thread series](/posts/thread-va-concurrency-co-ban).
 
 ::::deep[The methods you'll use, grouped by job]
 - **Start:** `supplyAsync(supplier, executor)` (with a result), `runAsync(runnable, executor)` (no result), `completedFuture(v)`, `failedFuture(ex)` (Java 9).
@@ -134,7 +134,7 @@ C1 handle -> fallback
 C2 whenComplete still rethrows: orders down
 ```
 
-The lesson from B1–B3: whether it's wrapped depends on where the error came from. Don't write `if (ex instanceof TimeoutException)`; write an `unwrap` helper that peels off every `CompletionException`/`ExecutionException` first.
+The lesson from B1–B3 (basics in [exceptions in Java](/posts/exception-trong-java)): whether it's wrapped depends on where the error came from. Don't write `if (ex instanceof TimeoutException)`; write an `unwrap` helper that peels off every `CompletionException`/`ExecutionException` first.
 
 ```java
 static Throwable unwrap(Throwable t) {
@@ -210,7 +210,7 @@ Three design decisions:
 
 - **Required vs optional branches.** No profile means an error; no reward points means 0 plus a `degraded` flag.
 - **Time budget.** The API's overall timeout is larger than each branch timeout and smaller than the caller's timeout.
-- **Downstream capacity.** 200 req/s × 3 branches = 600 calls/s. You need a bulkhead (a separate limit per downstream) so one slow service can't eat the threads of the other branches.
+- **Downstream capacity.** 200 req/s × 3 branches = 600 calls/s. You need a bulkhead (a separate limit per downstream) so one slow service can't eat the threads of the other branches, and an HTTP client connection pool big enough for it ([HTTP client pools](/posts/connection-pool-hikaricp)).
 
 :::tradeoff[Parallel fan-out: faster, but it multiplies load and failure modes]{level=senior}
 Going parallel cuts latency from the sum to the max, but: load on downstreams spikes at the same moment, the API's p99 follows its slowest branch, and there are more ways to partially fail. Fan out only when the branches are truly independent and latency is a measured problem; if one API calls 10 services, revisit the service boundaries or use pre-aggregated data ([microservice boundaries](/posts/microservices-ranh-gioi-service)).
@@ -247,7 +247,7 @@ In Spring this logic is a `TaskDecorator` attached to a `ThreadPoolTaskExecutor`
 
 **`@Async` traps** (needs `@EnableAsync`):
 
-- **Calling it from the same class** (`this.sendMail()`) goes straight to the object, not through the proxy, so it runs **synchronously** without any warning. Same trap as `@Transactional`.
+- **Calling it from the same class** (`this.sendMail()`) goes straight to the object, not through the proxy, so it runs **synchronously** without any warning; same trap as `@Transactional` ([proxies in Spring](/posts/ioc-va-dependency-injection)).
 - The method must be interceptable by the proxy: not `private`, not `final`, called on a Spring-managed bean (not an object you `new`ed).
 - Returning `void` means errors only reach the `AsyncUncaughtExceptionHandler` (logs by default); return `CompletableFuture<T>` so the caller can handle them.
 - The caller's transaction does **not** follow; `@Transactional` on the async method is a new transaction that can't see the caller's uncommitted data.
