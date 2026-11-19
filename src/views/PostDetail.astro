@@ -73,7 +73,7 @@ const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(can
         <span><span data-card-label>{strings.post.card}</span> <b class="font-semibold text-foreground tabular-nums" data-card-index>1</b>/<span class="tabular-nums" data-card-total>1</span></span>
         <span class="h-1.5 w-32 overflow-hidden rounded-full bg-border-strong"><span class="block h-full rounded-full bg-primary transition-[width]" style="width: 0%" data-card-bar></span></span>
       </p>
-      <p class="mt-4 text-xs font-semibold tracking-wide text-primary uppercase" data-cards-only data-card-prompt data-pagefind-ignore>{strings.post.recall}</p>
+      <p class="mt-4 text-xs font-semibold tracking-wide text-primary uppercase" data-cards-only data-card-prompt data-concept={strings.post.recall} data-practice={strings.post.practicePrompt} data-interview={strings.post.interviewPrompt} data-pagefind-ignore>{strings.post.recall}</p>
       <article class="prose mt-6 min-w-0" data-reading={slug}><Content /></article>
       <div class="mt-6 flex flex-wrap items-center gap-2" data-cards-only data-pagefind-ignore>
         <button type="button" class={btnPrimary} data-card-action="reveal">{strings.post.reveal}</button>
@@ -91,6 +91,8 @@ const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(can
         (() => {
           const article = document.querySelector("[data-reading]");
           const skip = /^(bài-tập|câu-hỏi-phỏng-vấn|từ-vựng-tiếng-anh|tham-khảo|exercises|interview-questions|useful-phrases-for-interviews|references)$/;
+          // Nhóm cho Thẻ học: khái niệm, thực hành (bài tập), phỏng vấn; phần còn lại không thành thẻ.
+          const group = (id) => /^(bài-tập|exercises)$/.test(id) ? "practice" : /^(câu-hỏi-phỏng-vấn|interview-questions)$/.test(id) ? "interview" : skip.test(id) ? "none" : "concept";
           const recap = /^(ghi-nhớ|remember)$/;
           const lead = /^(Ý chính|Key idea|Sơ đồ tóm tắt|At a glance)\b/;
           let section = "";
@@ -99,6 +101,7 @@ const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(can
             if (el.tagName === "H2") { section = el.id; index++; }
             // Thẻ học: mỗi mục ## là một thẻ; phần mở đầu (index 0) và Ghi nhớ gom vào thẻ Tổng kết.
             el.dataset.sec = recap.test(section) ? "recap" : String(index);
+            el.dataset.group = index === 0 || recap.test(section) ? "none" : group(section);
             if (skip.test(section)) continue;
             const keep =
               el.tagName === "H2" ||
@@ -110,9 +113,9 @@ const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(can
               (recap.test(section) && /^(UL|OL)$/.test(el.tagName));
             if (keep) el.setAttribute("data-keep", "");
           }
-          // Mặc định là Thẻ học; ai đã chọn cách đọc khác thì giữ lựa chọn đó.
+          // Mặc định là Thẻ học; chỉ nhớ lựa chọn "Ôn nhanh". "Đọc đầy đủ" chỉ áp cho lần xem đó.
           let mode = "cards";
-          try { const saved = localStorage.getItem("vinhnq-read-mode"); if (saved === "quick" || saved === "full") mode = saved; } catch {}
+          try { if (localStorage.getItem("vinhnq-read-mode") === "quick") mode = "quick"; } catch {}
           article.dataset.mode = mode;
         })();
       </script>
@@ -169,7 +172,8 @@ const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(can
       const mode = button.dataset.modeButton!;
       applyMode(mode);
       try {
-        localStorage.setItem("vinhnq-read-mode", mode);
+        if (mode === "full") localStorage.removeItem("vinhnq-read-mode");
+        else localStorage.setItem("vinhnq-read-mode", mode);
       } catch {}
     });
   }
