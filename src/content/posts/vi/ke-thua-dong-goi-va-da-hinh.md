@@ -525,6 +525,24 @@ Lời gọi instance dùng `invokevirtual`/`invokeinterface`. JIT theo dõi từ
 Đổi chiều cao của `Square` thì chiều rộng cũng đổi, nên code dùng `Rectangle` cho kết quả sai. Nếu hình bất biến (không setter, thay đổi trả về object mới), hợp đồng chỉ còn các phép đọc như `area()`, và hình vuông thoả hết. Thực tế mình thường chọn `sealed interface Shape` với các record ngang hàng: đơn giản hơn và `switch` kiểm tra được đủ trường hợp.
 :::
 
+:::interview[`super.method()` có phá đa hình không? JVM gọi nó thế nào?]{level=senior}
+**Không; `super.method()` chỉ chọn cố định phiên bản của lớp cha cho đúng một lời gọi đó (lệnh `invokespecial`), còn `this` vẫn là object lớp con, nên mọi lời gọi khác bên trong method cha vẫn đi theo đa hình.**
+
+```java
+static class Room {
+    String type() { return "Standard"; }
+    String describe() { return "Phòng " + type(); }
+}
+static class Suite extends Room {
+    @Override String type() { return "Suite"; }
+    @Override String describe() { return super.describe() + " có bồn tắm"; }
+}
+// new Suite().describe() → "Phòng Suite có bồn tắm"
+```
+
+`javap -c` cho thấy `super.describe()` biên dịch thành `invokespecial Sup$Room.describe`, còn lời gọi `type()` bên trong `Room.describe` là `invokevirtual` nên chạy bản của `Suite`. Hệ quả thiết kế: method của lớp cha gọi method có thể bị override là một "điểm móc" (hook) mà lớp con có thể làm thay đổi ngầm; đó là nền của Template Method và cũng là nguồn của lỗi fragile base class. Bảng năm lệnh `invoke*` ở [JVM bên trong](/posts/jvm-vung-nho-va-classloader).
+:::
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu dùng khi phỏng vấn |

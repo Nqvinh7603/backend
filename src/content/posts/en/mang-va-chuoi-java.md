@@ -492,6 +492,16 @@ A single resize costs O(n), but it happens rarely. If you know the size up front
 - For very large arrays there's `Arrays.parallelSort`, which runs on the ForkJoinPool.
 :::
 
+:::interview[Does declaring `volatile int[] arr` make the array's elements thread-safe?]{level=mid}
+**No; `volatile` applies only to the reference variable `arr`, that is, to assigning a whole new array. A write `arr[0] = 10` on one thread isn't guaranteed to be visible to other threads.**
+
+- `volatile` fits when you **replace the whole array**: build a complete new array and assign `arr = newArray` (copy-on-write style); readers see either the old array or the complete new one.
+- To read and write individual elements safely: `AtomicIntegerArray`/`AtomicLongArray`/`AtomicReferenceArray` (each element has volatile semantics plus `incrementAndGet`, `compareAndSet`), a `VarHandle` for arrays, or locking with `synchronized`/`Lock`.
+- `x[i]++` on a plain array isn't atomic with or without `volatile`: read, add, write are three steps.
+
+Why `volatile` and visibility work this way (happens-before) is in [race conditions, volatile and deadlocks](/en/posts/race-condition-volatile-deadlock).
+:::
+
 ## Useful phrases for interviews
 
 - "Arrays are **contiguous in memory**, which makes them **cache-friendly**."

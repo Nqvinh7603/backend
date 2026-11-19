@@ -457,6 +457,33 @@ Classloader chuẩn của JDK không đọc được jar lồng nhau. `layers.id
 - `dependency:analyze` để gỡ thư viện khai báo mà không dùng.
 :::
 
+:::interview[Dự án Maven nhiều module: parent POM (kế thừa) và aggregator (`<modules>`) khác nhau thế nào?]{level=mid}
+**Kế thừa (`<parent>`) cho module con nhận cấu hình chung; aggregation (`<modules>`) cho một lệnh build chạy nhiều module theo đúng thứ tự phụ thuộc. Thường một POM gốc `packaging pom` làm cả hai việc.**
+
+- Parent chứa `dependencyManagement` và `pluginManagement` (chỉ khai version và cấu hình, không tự thêm dependency hay plugin), `properties`. Module con khai `<parent>` (mặc định tìm ở `../pom.xml`) và dùng dependency không ghi version.
+- Aggregator liệt kê `<modules>`; Maven (reactor) sắp thứ tự build theo phụ thuộc giữa các module. `mvn -pl booking-api -am package` build một module cùng các module nó cần; `-amd` build thêm các module phụ thuộc vào nó.
+- Dùng khi: các module release cùng nhau (một service chia `domain`, `infra`, `app`) hoặc dùng chung cấu hình. Thư viện có vòng đời riêng thì nên tách repo và publish lên kho nội bộ.
+:::
+
+:::interview[Maven profile dùng để làm gì? Có nên dùng nó để build riêng cho dev và prod không?]{level=mid}
+**Profile là một bộ cấu hình POM chỉ áp dụng khi được kích hoạt (`-Pname`, theo property, JDK, OS hoặc file tồn tại); hợp cho khác biệt lúc build, không nên dùng để tạo artifact khác nhau cho từng môi trường.**
+
+Dùng tốt: bật kiểm tra nặng ở CI (`-Pci` chạy thêm static analysis), build native image, chạy integration test. Không nên: nhét URL database hay secret prod vào profile Maven, vì mỗi môi trường ra một artifact khác nhau, thứ đã test không phải thứ được deploy. Cấu hình theo môi trường để lúc chạy (Spring profile, biến môi trường), một artifact cho mọi nơi. Xem profile đang bật: `mvn help:active-profiles`.
+:::
+
+:::interview[Surefire và Failsafe khác nhau thế nào? `-DskipTests` khác `-Dmaven.test.skip=true` ra sao?]{level=mid}
+**Surefire chạy unit test (`*Test`) ở phase `test` và dừng build ngay khi fail; Failsafe chạy integration test (`*IT`) ở phase `integration-test` và chỉ báo fail ở `verify`, để bước dọn dẹp `post-integration-test` kịp chạy.**
+
+- Vì vậy chạy integration test bằng `mvn verify`, không phải `mvn integration-test` (dừng giữa chừng thì container, server khởi động ở `pre-integration-test` có thể không được tắt).
+- `-DskipTests`: vẫn biên dịch test, không chạy. `-Dmaven.test.skip=true`: bỏ cả biên dịch test; module khác cần `test-jar` của module này sẽ lỗi. Cả hai chỉ dùng khi build nhanh tại máy, không dùng trong pipeline release.
+:::
+
+:::interview[Super POM và effective POM là gì? Dùng `mvn help:effective-pom` khi nào?]{level=senior}
+**Super POM là POM ngầm định mà mọi project kế thừa (thư mục chuẩn `src/main/java`, `target`, kho Maven Central); effective POM là kết quả cuối sau khi gộp Super POM, chuỗi parent, POM của bạn và các profile đang bật.**
+
+Dùng `mvn help:effective-pom` (thêm `-Dverbose` để biết dòng nào đến từ file nào) khi: không hiểu vì sao một plugin chạy với cấu hình lạ, version một plugin hay dependency không như mình nghĩ, hoặc profile có được áp dụng không. Kết hợp với `mvn dependency:tree -Dverbose` (xem dependency nào bị loại vì xung đột) và `mvn help:describe -Dplugin=...` (goal và tham số của plugin) là ba lệnh gỡ rối build đáng nhớ.
+:::
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu tiếng Anh dùng trong phỏng vấn |

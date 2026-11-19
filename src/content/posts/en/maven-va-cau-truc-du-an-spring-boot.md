@@ -457,6 +457,33 @@ The JDK's standard class loader can't read nested jars. `layers.idx` splits the 
 - `dependency:analyze` to remove declared but unused libraries.
 :::
 
+:::interview[In a multi-module Maven project, how do a parent POM (inheritance) and an aggregator (`<modules>`) differ?]{level=mid}
+**Inheritance (`<parent>`) gives child modules shared configuration; aggregation (`<modules>`) lets one build command run several modules in dependency order. Usually one root `packaging pom` does both.**
+
+- The parent holds `dependencyManagement` and `pluginManagement` (they only declare versions and configuration, they don't add dependencies or plugins), and `properties`. Child modules declare `<parent>` (looked up at `../pom.xml` by default) and use dependencies without versions.
+- The aggregator lists `<modules>`; Maven's reactor orders the build by the dependencies between modules. `mvn -pl booking-api -am package` builds one module plus the modules it needs; `-amd` also builds the modules that depend on it.
+- Use it when modules are released together (a service split into `domain`, `infra`, `app`) or share configuration. A library with its own lifecycle belongs in its own repo, published to an internal repository.
+:::
+
+:::interview[What are Maven profiles for? Should you use them to build separate artifacts for dev and prod?]{level=mid}
+**A profile is a set of POM configuration applied only when activated (`-Pname`, by property, JDK, OS or file existence); it suits build-time differences, not producing different artifacts per environment.**
+
+Good uses: heavier checks on CI (`-Pci` adds static analysis), native-image builds, running integration tests. Bad use: putting database URLs or prod secrets in a Maven profile, because each environment then gets a different artifact and what you tested isn't what you deploy. Environment-specific configuration belongs at run time (Spring profiles, environment variables), with one artifact everywhere. See active profiles with `mvn help:active-profiles`.
+:::
+
+:::interview[How do Surefire and Failsafe differ? How does `-DskipTests` differ from `-Dmaven.test.skip=true`?]{level=mid}
+**Surefire runs unit tests (`*Test`) in the `test` phase and stops the build as soon as one fails; Failsafe runs integration tests (`*IT`) in the `integration-test` phase and only reports failure in `verify`, so the `post-integration-test` cleanup still runs.**
+
+- That's why you run integration tests with `mvn verify`, not `mvn integration-test` (stopping halfway can leave containers or servers started in `pre-integration-test` running).
+- `-DskipTests`: compiles tests but doesn't run them. `-Dmaven.test.skip=true`: skips compiling tests too; other modules needing this module's `test-jar` will fail. Both are for quick local builds, never for a release pipeline.
+:::
+
+:::interview[What are the Super POM and the effective POM? When do you use `mvn help:effective-pom`?]{level=senior}
+**The Super POM is the implicit POM every project inherits (standard directories `src/main/java`, `target`, the Maven Central repository); the effective POM is the final result after merging the Super POM, the parent chain, your POM and active profiles.**
+
+Use `mvn help:effective-pom` (add `-Dverbose` to see which file each line came from) when a plugin runs with surprising configuration, a plugin or dependency version isn't what you expected, or you're unsure whether a profile applies. Together with `mvn dependency:tree -Dverbose` (which dependencies lost a conflict) and `mvn help:describe -Dplugin=...` (a plugin's goals and parameters), these are the three build-debugging commands worth remembering.
+:::
+
 ## Useful phrases for interviews
 
 - "Maven is a declarative build tool: the POM says what I need, the lifecycle says in which order things happen."

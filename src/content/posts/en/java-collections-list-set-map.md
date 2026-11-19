@@ -505,6 +505,19 @@ Mutable fields such as price or name shouldn't take part, or changing a price af
 Both modify the collection they're called on and return `true` if it changed. Internally they call `other.contains(x)` for every element, so if `other` is an `ArrayList` the cost is O(n·m); with `new HashSet<>(other)` it's O(n + m). Calling them on an immutable list (`List.of`) throws `UnsupportedOperationException`.
 :::
 
+:::interview[How do `HashMap`, `Hashtable`, `Collections.synchronizedMap` and `ConcurrentHashMap` differ?]{level=mid}
+**`HashMap` isn't thread-safe; `Hashtable` and `synchronizedMap` lock the whole map for every operation; `ConcurrentHashMap` reads without locking and only locks a single bin on writes, so it's the default when several threads share a map.**
+
+| | `HashMap` | `Hashtable` | `synchronizedMap(m)` | `ConcurrentHashMap` |
+| --- | --- | --- | --- | --- |
+| Thread-safe | no | yes, one lock for the whole map | yes, one lock for the whole map | yes, CAS + per-bin locks |
+| `null` keys/values | one `null` key, many `null` values | no | depends on the wrapped map | no |
+| Iterating while it changes | fail-fast | fail-fast (Enumeration isn't) | you must `synchronized (map)` while iterating | weakly consistent, no CME |
+| Compound actions (check then write) | unsafe | unsafe | unsafe | `putIfAbsent`, `computeIfAbsent`, `merge` are atomic |
+
+`Hashtable` is a Java 1.0 class kept only for compatibility; new code doesn't use it. A common trap with both whole-map locks: `if (!map.containsKey(k)) map.put(k, v)` is still a race because the two calls take the lock separately. `ConcurrentHashMap` forbids `null` so that `get` returning `null` has exactly one meaning ("absent"); with `HashMap` you can't tell "no key" from "value is `null`" when several threads read and write.
+:::
+
 ## Useful phrases for interviews
 
 - "The **contract between** equals and hashCode is what makes hash-based collections work."

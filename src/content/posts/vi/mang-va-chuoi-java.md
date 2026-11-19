@@ -492,6 +492,16 @@ Một lần nới mảng tốn O(n), nhưng rất hiếm khi xảy ra. Nếu bi�
 - Mảng rất lớn thì có `Arrays.parallelSort`, chạy song song trên ForkJoinPool.
 :::
 
+:::interview[Khai báo `volatile int[] arr` có làm các phần tử của mảng thread-safe không?]{level=mid}
+**Không; `volatile` chỉ áp dụng cho biến tham chiếu `arr`, tức việc gán cả mảng mới. Ghi `arr[0] = 10` ở thread này không được đảm bảo thread khác nhìn thấy.**
+
+- `volatile` hợp khi bạn **thay cả mảng**: dựng mảng mới đầy đủ rồi gán `arr = newArray` (kiểu copy-on-write); thread đọc thấy hoặc mảng cũ, hoặc mảng mới hoàn chỉnh.
+- Cần đọc ghi từng phần tử an toàn: `AtomicIntegerArray`/`AtomicLongArray`/`AtomicReferenceArray` (mỗi phần tử có ngữ nghĩa volatile và có `incrementAndGet`, `compareAndSet`), `VarHandle` cho mảng, hoặc khoá bằng `synchronized`/`Lock`.
+- `x[i]++` trên mảng thường không nguyên tử dù có `volatile` hay không: đọc, cộng, ghi là ba bước.
+
+Vì sao `volatile` và visibility hoạt động như vậy (happens-before) ở [race condition, volatile và deadlock](/posts/race-condition-volatile-deadlock).
+:::
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu dùng khi phỏng vấn |

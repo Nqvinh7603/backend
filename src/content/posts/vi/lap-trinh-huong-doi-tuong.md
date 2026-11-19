@@ -525,6 +525,12 @@ Chiều ngược lại thoải mái: method instance gọi method static bình t
 - Thay bằng bean singleton do container quản lý, cache có giới hạn (Caffeine), hoặc kho ngoài như Redis, database.
 :::
 
+:::interview[Một constructor gọi được cả `this(...)` và `super(...)` không?]{level=junior}
+**Không; mỗi constructor chỉ gọi được một trong hai, và lời gọi đó là "lời gọi constructor tường minh" duy nhất của nó.**
+
+Lý do: chuỗi khởi tạo phải đi đúng một đường lên tới `Object`. Constructor gọi `this(...)` giao việc gọi `super(...)` cho constructor được gọi; nếu được gọi cả hai, phần lớp cha sẽ bị khởi tạo hai lần. Không viết gì thì compiler chèn `super()` không tham số. Trước Java 25, lời gọi này phải là lệnh đầu tiên; từ Java 25 (JEP 513) được đặt lệnh kiểm tra tham số phía trước, miễn là không đụng tới `this`, xem [kế thừa](/posts/ke-thua-dong-goi-va-da-hinh).
+:::
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu dùng khi phỏng vấn |

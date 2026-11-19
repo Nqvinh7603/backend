@@ -525,6 +525,24 @@ Instance calls use `invokevirtual`/`invokeinterface`. The JIT profiles each call
 Changing a `Square`'s height also changes its width, so code written against `Rectangle` gets wrong results. If shapes are immutable (no setters, changes return new objects), the contract shrinks to reads like `area()`, which a square satisfies. In practice I usually prefer a `sealed interface Shape` with sibling records: simpler, and a `switch` over it is checked for exhaustiveness.
 :::
 
+:::interview[Does `super.method()` break polymorphism? How does the JVM call it?]{level=senior}
+**No; `super.method()` only pins the parent's version for that one call (the `invokespecial` instruction), while `this` is still the subclass object, so every other call inside the parent's method stays polymorphic.**
+
+```java
+static class Room {
+    String type() { return "Standard"; }
+    String describe() { return "Room " + type(); }
+}
+static class Suite extends Room {
+    @Override String type() { return "Suite"; }
+    @Override String describe() { return super.describe() + " with a bathtub"; }
+}
+// new Suite().describe() → "Room Suite with a bathtub"
+```
+
+`javap -c` shows `super.describe()` compiled to `invokespecial Sup$Room.describe`, while the `type()` call inside `Room.describe` is `invokevirtual` and so runs `Suite`'s version. Design consequence: a parent method calling an overridable method is a hook subclasses can silently change; it's the basis of Template Method and also the source of the fragile base class problem. The table of the five `invoke*` instructions is in [inside the JVM](/en/posts/jvm-vung-nho-va-classloader).
+:::
+
 ## Useful phrases for interviews
 
 - "Encapsulation isn't about getters and setters; it's about **putting the behavior next to the data** it protects."

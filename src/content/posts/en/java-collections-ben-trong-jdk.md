@@ -500,6 +500,12 @@ An unbounded queue ends in `OutOfMemoryError`. A bounded queue creates backpress
 Access order (`true`) makes every get move the entry to the end. From scratch, combine a HashMap (key → node) with a doubly linked list. For concurrent access you need locking, or a library like Caffeine.
 :::
 
+:::interview[What happens to a `HashMap` if every key's `hashCode()` returns the same number?]{level=mid}
+**It stays correct but gets slow: all keys land in one bucket, `get`/`put` walk the bucket with `equals`, so O(1) becomes O(n); since Java 8 that bucket becomes a red-black tree, giving O(log n) if the keys are `Comparable`.**
+
+Details: a bucket is only treeified when it has at least 8 nodes **and** the table has at least 64 buckets; with a smaller table `HashMap` resizes instead. With non-`Comparable` keys the tree has to fall back on `identityHashCode` and lookups may degrade to walking branches, close to O(n). A constant `hashCode` doesn't break the contract (equal objects still have equal hashes), so it's a performance bug, not a correctness bug, and easy to miss until the map grows. It's also the shape of a hash-flooding attack with user-supplied keys, which is why the JDK turns long buckets into trees.
+:::
+
 ## Useful phrases for interviews
 
 - "Appending is **amortized** constant time; the occasional resize is O(n), but it's spread across all the cheap appends."

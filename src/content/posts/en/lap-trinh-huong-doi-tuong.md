@@ -525,6 +525,12 @@ The other direction is fine: instance methods call static methods freely. A stat
 - Use container-managed singleton beans, bounded caches (Caffeine), or external stores such as Redis or a database.
 :::
 
+:::interview[Can one constructor call both `this(...)` and `super(...)`?]{level=junior}
+**No; each constructor can call only one of them, and that call is its single explicit constructor invocation.**
+
+Why: the initialization chain must take exactly one path up to `Object`. A constructor that calls `this(...)` delegates the `super(...)` call to the constructor it calls; allowing both would initialize the parent part twice. If you write neither, the compiler inserts a no-arg `super()`. Before Java 25 that call had to be the first statement; since Java 25 (JEP 513) argument checks may come before it as long as they don't touch `this`, see [inheritance](/en/posts/ke-thua-dong-goi-va-da-hinh).
+:::
+
 ## Useful phrases for interviews
 
 - "The constructor **enforces the invariants**, so an invalid object can never exist."

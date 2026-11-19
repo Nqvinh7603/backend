@@ -315,6 +315,26 @@ The result (about 10¹²) exceeds `Integer.MAX_VALUE` and wraps around without a
 Source-file mode (Java 11+) compiles in memory and runs immediately, which is great for small scripts, quickly trying an API, or a file with a `#!/usr/bin/java --source 21` shebang. Not for production: it recompiles on every start, skips the build step where tests and checks run, has no dependency management (Maven/Gradle), and produces no versioned JAR or image. A real service needs reproducible builds, a fixed artifact and startup optimizations (CDS, jlink).
 :::
 
+:::interview[Can you overload `main`? Is there a way to run code before `main`?]{level=junior}
+**You can overload it, but the JVM only calls `main(String[])` (or, from Java 25, a no-arg `main()` when the other doesn't exist); code in `static` blocks and `static` field initializers of the class holding `main` runs before `main`.**
+
+```java
+public class Main2 {
+    public static void main(String[] args) { System.out.println("main(String[])"); main(42); }
+    static void main(int x) { System.out.println("main(int) " + x); }      // overload: runs only if you call it
+    static { System.out.println("static block runs before main"); }
+}
+```
+
+```text
+static block runs before main
+main(String[])
+main(int) 42
+```
+
+Modifier order (`static public void`) doesn't matter; without `static` on the `String[]` version, versions before Java 25 report that no main method was found. Why the `static` block runs first: the JVM must initialize the class (run `<clinit>`) before calling one of its `static` methods, see [a class's life](/en/posts/jvm-vung-nho-va-classloader). Keep heavy work out of `static` blocks: a failure there becomes `ExceptionInInitializerError` before `main` can log anything.
+:::
+
 ## Useful phrases for interviews
 
 - "**javac** compiles source into bytecode; the JVM never sees the `.java` file."

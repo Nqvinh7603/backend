@@ -315,6 +315,26 @@ Kết quả (khoảng 10¹²) vượt `Integer.MAX_VALUE` rồi quay vòng thàn
 Source-file mode (Java 11+) biên dịch trong bộ nhớ rồi chạy luôn, tiện cho script nhỏ, thử nhanh một API, hay file có shebang `#!/usr/bin/java --source 21`. Production thì không: mỗi lần khởi động lại phải biên dịch, không có bước build để chạy test và kiểm tra, không quản lý dependency (Maven/Gradle), không đóng gói thành JAR hay image có phiên bản. Service thật cần build lặp lại được, artifact cố định và có thể tối ưu khởi động (CDS, jlink).
 :::
 
+:::interview[Có overload được `main` không? Có cách nào chạy code trước `main`?]{level=junior}
+**Overload được, nhưng JVM chỉ gọi bản `main(String[])` (hoặc `main()` không tham số từ Java 25 khi không có bản kia); code trong khối `static` và phép gán field `static` của class chứa `main` chạy trước `main`.**
+
+```java
+public class Main2 {
+    public static void main(String[] args) { System.out.println("main(String[])"); main(42); }
+    static void main(int x) { System.out.println("main(int) " + x); }      // overload: chỉ chạy khi bạn tự gọi
+    static { System.out.println("static block chạy trước main"); }
+}
+```
+
+```text
+static block chạy trước main
+main(String[])
+main(int) 42
+```
+
+Thứ tự từ khoá (`static public void`) không quan trọng; thiếu `static` trên bản `String[]` thì trước Java 25 báo lỗi không tìm thấy main. Lý do khối `static` chạy trước: JVM phải khởi tạo class (chạy `<clinit>`) trước khi gọi method `static` của nó, xem [vòng đời một class](/posts/jvm-vung-nho-va-classloader). Đừng đặt việc nặng vào khối `static`: lỗi ở đó thành `ExceptionInInitializerError` trước khi `main` kịp log gì.
+:::
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu dùng khi phỏng vấn |

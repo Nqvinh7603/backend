@@ -500,6 +500,12 @@ Queue không giới hạn kết thúc bằng `OutOfMemoryError`. Queue có giớ
 `accessOrder = true` để mỗi lần get đẩy entry về cuối. Tự làm thì kết hợp HashMap (key → node) với doubly linked list. Đa luồng thì cần lock, hoặc dùng thư viện như Caffeine.
 :::
 
+:::interview[Nếu `hashCode()` của key luôn trả cùng một số thì `HashMap` ra sao?]{level=mid}
+**Vẫn đúng nhưng chậm: mọi key rơi vào cùng một bucket, `get`/`put` phải duyệt cả bucket bằng `equals`, từ O(1) thành O(n); từ Java 8 bucket đó thành cây đỏ đen nên còn O(log n) nếu key `Comparable`.**
+
+Chi tiết: bucket chỉ được chuyển thành cây khi có từ 8 node **và** bảng đã có ít nhất 64 bucket; bảng nhỏ hơn thì `HashMap` resize thay vì treeify. Key không `Comparable` thì cây phải so bằng `identityHashCode` và tìm kiếm có thể quay về duyệt từng nhánh, gần O(n). `hashCode` hằng số không vi phạm hợp đồng (bằng nhau thì cùng hash vẫn đúng), nên đây là lỗi hiệu năng, không phải lỗi đúng sai, và khó phát hiện cho tới khi map lớn. Cũng là kiểu tấn công hash flooding với key do người dùng gửi lên; đó là lý do JDK chuyển bucket dài sang cây.
+:::
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu trong phỏng vấn |

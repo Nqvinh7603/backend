@@ -505,6 +505,19 @@ Field sửa được (giá, tên) không nên tham gia, nếu không đổi giá
 Cả hai sửa chính collection gọi nó và trả `true` nếu nó thay đổi. Bên trong chúng gọi `other.contains(x)` cho từng phần tử, nên nếu `other` là `ArrayList` thì độ phức tạp là O(n·m); với `new HashSet<>(other)` còn O(n + m). Gọi trên list bất biến (`List.of`) ném `UnsupportedOperationException`.
 :::
 
+:::interview[`HashMap`, `Hashtable`, `Collections.synchronizedMap` và `ConcurrentHashMap` khác nhau thế nào?]{level=mid}
+**`HashMap` không thread-safe; `Hashtable` và `synchronizedMap` khoá cả map cho mọi thao tác; `ConcurrentHashMap` đọc không khoá và chỉ khoá từng bucket khi ghi, nên là lựa chọn mặc định khi nhiều thread dùng chung.**
+
+| | `HashMap` | `Hashtable` | `synchronizedMap(m)` | `ConcurrentHashMap` |
+| --- | --- | --- | --- | --- |
+| Thread-safe | không | có, một lock cho cả map | có, một lock cho cả map | có, CAS + lock theo bucket |
+| `null` key/value | 1 key `null`, nhiều value `null` | không | theo map bên trong | không |
+| Duyệt khi map đổi | fail-fast | fail-fast (Enumeration thì không) | phải tự `synchronized (map)` khi duyệt | weakly consistent, không ném CME |
+| Thao tác ghép (kiểm rồi ghi) | không an toàn | không an toàn | không an toàn | `putIfAbsent`, `computeIfAbsent`, `merge` nguyên tử |
+
+`Hashtable` là class cũ từ Java 1.0, chỉ còn vì tương thích; code mới không dùng. Bẫy hay gặp với cả hai loại khoá toàn map: `if (!map.containsKey(k)) map.put(k, v)` vẫn là race vì hai lời gọi là hai lần khoá riêng. `ConcurrentHashMap` cấm `null` để `get` trả `null` chỉ có một nghĩa ("không có"); với `HashMap` thì không phân biệt được "không có key" và "value là `null`" khi nhiều thread cùng đọc ghi.
+:::
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu trong phỏng vấn |
