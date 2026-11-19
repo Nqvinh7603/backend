@@ -37,8 +37,8 @@ export const stages: RoadmapStage[] = [
       node("big-o", "Big-O", "Big-O", ["thuat-toan-co-ban"]),
       node("linear-structures", "Array, List, Stack, Queue, Map", "Arrays, lists, stacks, queues, maps", ["cau-truc-du-lieu", "java-collections-list-set-map", "treemap-comparator-va-iterator", "java-collections-ben-trong-jdk"]),
       node("sorting-searching", "Sắp xếp, tìm kiếm, đệ quy", "Sorting, searching, recursion", ["thuat-toan-co-ban", "de-quy-va-tim-kiem-nhi-phan", "thuat-toan-co-ban-phan-2", "bai-tap-de-quy-va-sap-xep"]),
-      node("trees-heaps", "Cây, heap", "Trees, heaps"),
-      node("graphs-dp", "Đồ thị, quy hoạch động", "Graphs, dynamic programming"),
+      node("trees-heaps", "Cây, heap", "Trees, heaps", ["cay-va-heap-cho-phong-van"]),
+      node("graphs-dp", "Đồ thị, quy hoạch động", "Graphs, dynamic programming", ["do-thi-va-quy-hoach-dong"]),
     ],
   },
   {
