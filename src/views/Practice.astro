@@ -1,0 +1,83 @@
+---
+import Icon from "../components/Icon.astro";
+import { practiceProblems } from "../data/practice";
+import { roadmapNodes } from "../data/roadmap";
+import Layout from "../layouts/Layout.astro";
+import { getStrings, localePath, type Locale } from "../lib/i18n";
+import { card, chip, levelBadge, pageTitle } from "../styles/classes";
+
+type Props = { locale: Locale };
+
+const { locale } = Astro.props;
+const strings = getStrings(locale);
+const levels = ["easy", "medium", "hard"] as const;
+const levelTone = { easy: "text-success", medium: "text-pitfall", hard: "text-rose-600 dark:text-rose-400" };
+const topicTitle = (id: string) => roadmapNodes.find((node) => node.id === id)?.title[locale] ?? id;
+// Nhóm theo chủ đề roadmap, giữ thứ tự xuất hiện trong dữ liệu (dễ → khó).
+const topics = [...new Set(practiceProblems.map((problem) => problem.topic))];
+---
+
+<Layout locale={locale} path="/practice/" title={strings.practice.title} translatedPath="/practice/">
+  <div class="pt-8 pb-8 sm:pt-12" data-practice-list>
+    <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div>
+        <h1 class={pageTitle}>{strings.practice.title}</h1>
+        <p class="mt-2 max-w-2xl text-muted">{strings.practice.body}</p>
+      </div>
+      <p class="text-sm text-muted tabular-nums" data-solved-count data-template={strings.practice.solvedCount} data-total={practiceProblems.length}></p>
+    </div>
+    <div class="mt-6 flex flex-wrap gap-2" role="group">
+      <button type="button" class={chip} aria-pressed="true" data-level="">{strings.practice.all}<span class="text-muted tabular-nums group-aria-pressed:text-background/70">{practiceProblems.length}</span></button>
+      {levels.map((level) => <button type="button" class={chip} aria-pressed="false" data-level={level}>{strings.home.levelNames[level]}<span class="text-muted tabular-nums group-aria-pressed:text-background/70">{practiceProblems.filter((problem) => problem.level === level).length}</span></button>)}
+    </div>
+
+    {
+      topics.map((topic) => (
+        <section class="mt-8" data-topic>
+          <h2 class="text-sm font-medium text-muted">{topicTitle(topic)}</h2>
+          <div class={`${card} mt-3 divide-y divide-border overflow-hidden`}>
+            {practiceProblems
+              .filter((problem) => problem.topic === topic)
+              .map((problem) => (
+                <a class="flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-item-hover" href={localePath(locale, `/practice/${problem.id}/`)} id={problem.id} data-problem={problem.id} data-level-of={problem.level}>
+                  <span class="flex size-6 shrink-0 items-center justify-center text-muted" data-solved-icon><Icon name="code" class="size-4" /></span>
+                  <span class="min-w-0 flex-1 text-[15px] leading-snug text-foreground">{problem.title[locale]}</span>
+                  {problem.leetcode && <span class="hidden text-xs text-muted tabular-nums sm:inline">LC {problem.leetcode}</span>}
+                  <span class={`${levelBadge} ${levelTone[problem.level]}`}>{strings.home.levelNames[problem.level]}</span>
+                </a>
+              ))}
+          </div>
+        </section>
+      ))
+    }
+  </div>
+</Layout>
+
+<script>
+  import { isSolved } from "../scripts/progress";
+
+  const rows = [...document.querySelectorAll<HTMLElement>("[data-problem]")];
+  const counter = document.querySelector<HTMLElement>("[data-solved-count]")!;
+  const CHECK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="size-4"><path d="M20 6 9 17l-5-5"/></svg>';
+
+  let solved = 0;
+  for (const row of rows) {
+    if (!isSolved(row.dataset.problem!)) continue;
+    solved++;
+    const icon = row.querySelector<HTMLElement>("[data-solved-icon]")!;
+    icon.className = "flex size-6 shrink-0 items-center justify-center rounded-full bg-success text-background";
+    icon.innerHTML = CHECK;
+  }
+  counter.textContent = counter.dataset.template!.replace("{done}", `${solved}`).replace("{total}", counter.dataset.total!);
+
+  // Lọc theo độ khó; chủ đề không còn bài nào thì ẩn luôn tiêu đề.
+  const chips = [...document.querySelectorAll<HTMLButtonElement>("[data-level]")];
+  for (const button of chips) {
+    button.addEventListener("click", () => {
+      const level = button.dataset.level ?? "";
+      for (const other of chips) other.setAttribute("aria-pressed", String(other === button));
+      for (const row of rows) row.hidden = Boolean(level) && row.dataset.levelOf !== level;
+      for (const section of document.querySelectorAll<HTMLElement>("[data-topic]")) section.hidden = ![...section.querySelectorAll<HTMLElement>("[data-problem]")].some((row) => !row.hidden);
+    });
+  }
+</script>

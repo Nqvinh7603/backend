@@ -1,3 +1,5 @@
+import { logActivity } from "./progress";
+
 // Thẻ học: bài thành một bộ thẻ, mỗi thẻ có mặt trước (câu gợi nhớ / đề bài / câu hỏi) và mặt sau (đáp án).
 // - Toàn cảnh: thẻ đầu là sơ đồ tóm tắt cả bài.
 // - Khái niệm: mỗi mục ## là một thẻ; mục có từ 2 mục con ### thì mỗi mục con là một thẻ.
@@ -150,6 +152,9 @@ export function startCards(article: HTMLElement) {
 
   function answer(isRemembered: boolean) {
     const id = order[position];
+    logActivity("cards");
+    // Lật hết bộ thẻ của bài thì tính là đã học xong một chủ đề hôm nay.
+    if (position === order.length - 1) logActivity("topics", article.dataset.reading);
     if (isRemembered) remembered.add(id);
     else remembered.delete(id);
     go(position + 1);

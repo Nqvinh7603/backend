@@ -1,0 +1,101 @@
+---
+import { Code } from "astro:components";
+import Icon from "../components/Icon.astro";
+import type { PracticeProblem } from "../data/practice";
+import { roadmapNodes } from "../data/roadmap";
+import Layout from "../layouts/Layout.astro";
+import { renderCalloutBody } from "../lib/callouts.mjs";
+import { getStrings, localePath, type Locale } from "../lib/i18n";
+import { btnOutline, btnPrimary, levelBadge, linkAccent } from "../styles/classes";
+
+type Props = { locale: Locale; problem: PracticeProblem };
+
+const { locale, problem } = Astro.props;
+const strings = getStrings(locale);
+const levelTone = { easy: "text-success", medium: "text-pitfall", hard: "text-rose-600 dark:text-rose-400" };
+const topic = roadmapNodes.find((node) => node.id === problem.topic)?.title[locale];
+const path = `/practice/${problem.id}/`;
+---
+
+<Layout locale={locale} path={path} title={problem.title[locale]} translatedPath={path}>
+  <div class="pt-6 pb-8 sm:pt-8">
+    <a class={linkAccent} href={localePath(locale, "/practice/")}><Icon name="arrowLeft" class="size-3.5 shrink-0" />{strings.practice.back}</a>
+    <!-- Kiểu LeetCode: đề và gợi ý bên trái, editor bên phải (màn hẹp thì xếp chồng). -->
+    <div class="relative left-1/2 mt-4 grid w-[min(100vw-2rem,90rem)] -translate-x-1/2 gap-6 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
+      <div class="min-w-0">
+        <p class="flex flex-wrap items-center gap-2 text-sm text-muted">
+          <span class={`${levelBadge} ${levelTone[problem.level]}`}>{strings.home.levelNames[problem.level]}</span>
+          {topic && <span>{topic}</span>}
+          {problem.leetcode && <span>· {strings.practice.similar} {problem.leetcode}</span>}
+        </p>
+        <h1 class="mt-2 text-2xl font-semibold tracking-tight text-balance text-foreground">{problem.title[locale]}</h1>
+        <div class="prose mt-4" set:html={renderCalloutBody(problem.statement[locale])} />
+
+        <div class="mt-6">
+          <p class="text-sm font-medium text-foreground">{strings.practice.hints}</p>
+          <ol class="mt-2 grid gap-2">
+            {problem.hints[locale].map((hint, index) => <li class="prose prose-sm rounded-xl border border-border-strong bg-surface px-4 py-3" data-hint={index} hidden={index > 0} set:html={renderCalloutBody(hint)} />)}
+          </ol>
+          {problem.hints[locale].length > 1 && <button type="button" class={`${btnOutline} mt-2`} data-next-hint>{strings.practice.nextHint}</button>}
+        </div>
+
+        <div class="mt-6 flex flex-wrap items-center gap-2">
+          <button type="button" class={btnPrimary} data-mark-solved data-done-label={strings.practice.markedSolved}>{strings.practice.markSolved}</button>
+          <a class={btnOutline} href={localePath(locale, `/posts/${problem.post}/`)}>{strings.practice.readPost}</a>
+        </div>
+
+        <details class="deep mt-6">
+          <summary>{strings.practice.solution}</summary>
+          <div class="layout-body"><Code code={problem.solution} lang="java" themes={{ light: "github-light", dark: "github-dark" }} /></div>
+        </details>
+      </div>
+
+      <div class="min-w-0 lg:sticky lg:top-20 lg:self-start">
+        <iframe class="code-runner mt-0 h-[70vh] min-h-[28rem]" title={problem.title[locale]} data-practice-editor></iframe>
+        <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+          <p class="text-xs text-muted">{strings.practice.editorNote}</p>
+          <button type="button" class="text-xs text-primary underline underline-offset-4" data-reset>{strings.practice.reset}</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script is:inline type="application/json" id="practice-data" set:html={JSON.stringify({ id: problem.id, starter: problem.starter })} />
+</Layout>
+
+<script>
+  import { isSolved, markSolved } from "../scripts/progress";
+
+  const { id, starter } = JSON.parse(document.getElementById("practice-data")!.textContent!) as { id: string; starter: string };
+  const frame = document.querySelector<HTMLIFrameElement>("[data-practice-editor]")!;
+  const RUNNER = "https://onecompiler.com/embed/java?listenToEvents=true&hideTitle=true&hideNew=true&hideNewFileOption=true&hideLanguageSelection=true&hideEditorOptions=true&fontSize=14";
+
+  // Nạp code khung vào editor nhúng; editor khởi tạo chậm hơn sự kiện load nên gửi vài lần.
+  const fill = () => {
+    for (const delay of [0, 800, 2000, 4000]) {
+      setTimeout(() => frame.contentWindow?.postMessage({ eventType: "populateCode", language: "java", files: [{ name: "Main.java", content: starter }] }, "*"), delay);
+    }
+  };
+  frame.addEventListener("load", fill);
+  frame.src = `${RUNNER}&theme=${document.documentElement.classList.contains("dark") ? "dark" : "light"}`;
+  document.querySelector("[data-reset]")!.addEventListener("click", fill);
+
+  // Gợi ý mở dần từng cái.
+  const hints = [...document.querySelectorAll<HTMLElement>("[data-hint]")];
+  const nextHint = document.querySelector<HTMLButtonElement>("[data-next-hint]");
+  nextHint?.addEventListener("click", () => {
+    const hidden = hints.find((hint) => hint.hidden);
+    if (hidden) hidden.hidden = false;
+    nextHint.hidden = hints.every((hint) => !hint.hidden);
+  });
+
+  const solvedButton = document.querySelector<HTMLButtonElement>("[data-mark-solved]")!;
+  const showSolved = () => {
+    solvedButton.textContent = solvedButton.dataset.doneLabel!;
+    solvedButton.disabled = true;
+  };
+  if (isSolved(id)) showSolved();
+  solvedButton.addEventListener("click", () => {
+    markSolved(id);
+    showSolved();
+  });
+</script>

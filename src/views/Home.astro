@@ -1,11 +1,11 @@
 ---
 import Icon from "../components/Icon.astro";
 import PostRow from "../components/PostRow.astro";
-import { roadmapNodes } from "../data/roadmap";
+import { practiceProblems } from "../data/practice";
+import { coreSlugs, nodesForPost, roadmapNodes, stages } from "../data/roadmap";
 import Layout from "../layouts/Layout.astro";
 import { getStrings, localePath, type Locale } from "../lib/i18n";
 import { getListing, readingMinutes, slugOf } from "../lib/posts";
-import { getReviewCards } from "../lib/review";
 import { AREAS, areaNames } from "../lib/taxonomy";
 import { btnOutline, btnPrimary, card, cardLabel, chip, linkAccent } from "../styles/classes";
 
@@ -19,30 +19,67 @@ const areas = AREAS.map((area) => ({ area, count: posts.filter((post) => post.da
 
 // Dữ liệu cho phần tính ở trình duyệt: thẻ ôn hôm nay, bài đang đọc, tiến độ roadmap.
 const homeData = {
-  cards: (await getReviewCards(locale)).map(({ id, kind, title, href, slug, area }) => ({ id, kind, title, href, slug, area: area ? areaNames[area as keyof typeof areaNames][locale] : "" })),
   nodes: roadmapNodes.map(({ id, posts: slugs }) => ({ id, slugs })),
   posts: Object.fromEntries(posts.map((post) => [slugOf(post), { title: post.data.title, minutes: readingMinutes(post), href: localePath(locale, `/posts/${slugOf(post)}/`) }])),
-  kinds: strings.kinds,
   // Chuỗi mẫu "còn khoảng N phút" theo ngôn ngữ, điền số ở trình duyệt.
   continueFormat: strings.home.continueLeft(111, 222),
+  // Buổi học: bài lõi theo thứ tự roadmap, bài code theo thứ tự dễ → khó, các chặng cho bản đồ nhỏ.
+  core: [...coreSlugs].filter((slug) => posts.some((post) => slugOf(post) === slug)).map((slug) => ({ slug, nodes: nodesForPost(slug).map((node) => node.id) })),
+  practice: practiceProblems.map(({ id, title, level }) => ({ id, title: title[locale], level: strings.home.levelNames[level], rank: ["easy", "medium", "hard"].indexOf(level) })),
+  stages: stages.map((stage) => ({ id: stage.id, nodes: stage.nodes.map((node) => node.id) })),
 };
+const practiceHref = localePath(locale, "/practice/");
 ---
 
 <Layout locale={locale} path="/" translatedPath="/">
   <div class="pt-8 pb-8 sm:pt-12">
     <section class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-      <div class={`${card} p-5`}>
-        <div class="flex items-center justify-between gap-3"><h2 class={cardLabel}>{strings.home.today}</h2><span class="text-sm text-muted tabular-nums" data-today-count></span></div>
-        <div data-today-empty hidden>
-          <p class="mt-4 text-sm text-muted">{strings.home.todayEmpty}</p>
-          <a class={`${btnOutline} mt-4`} href={localePath(locale, "/roadmap/")}>{strings.home.openRoadmap}</a>
+      <div class={`${card} p-5 sm:p-6`}>
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <h1 class="text-xl font-semibold tracking-tight text-foreground">{strings.home.session}</h1>
+          <span class="text-sm text-muted">{strings.home.sessionMeta}</span>
         </div>
-        <div data-today-filled hidden>
-          <ul class="mt-3 divide-y divide-border" data-today-list></ul>
-          <a class={`${btnPrimary} mt-2 w-full sm:w-auto`} href={`${localePath(locale, "/review/")}?mode=quick&kind=interview`}>{strings.home.startReview}<Icon name="arrowRight" /></a>
-        </div>
+        <div class="mt-4 h-2 overflow-hidden rounded-full bg-border-strong"><div class="h-full rounded-full bg-success transition-[width]" style="width: 0%" data-session-bar></div></div>
+        <ol class="mt-5 grid gap-3">
+          <li class="flex items-center gap-3 rounded-xl border border-border-strong p-3 sm:p-4" data-step="review">
+            <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary" data-step-icon><Icon name="layers" class="size-5" /></span>
+            <div class="min-w-0 flex-1">
+              <p class="font-medium text-foreground">{strings.home.stepReview} <span class="text-sm font-normal text-muted tabular-nums" data-step-count></span></p>
+              <p class="mt-0.5 text-sm text-muted">{strings.home.stepReviewSub}</p>
+            </div>
+            <a class={btnPrimary} href={`${localePath(locale, "/review/")}?mode=quick`}>{strings.home.go}</a>
+          </li>
+          <li class="flex items-center gap-3 rounded-xl border border-border-strong p-3 sm:p-4" data-step="learn">
+            <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-til/15 text-til" data-step-icon><Icon name="bookOpen" class="size-5" /></span>
+            <div class="min-w-0 flex-1">
+              <p class="font-medium text-foreground">{strings.home.stepLearn}</p>
+              <p class="mt-0.5 truncate text-sm text-muted" data-step-sub></p>
+            </div>
+            <a class={btnPrimary} href={localePath(locale, "/cheatsheet/")} data-step-link>{strings.home.go}</a>
+          </li>
+          <li class="flex items-center gap-3 rounded-xl border border-border-strong p-3 sm:p-4" data-step="code">
+            <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-pitfall/15 text-pitfall" data-step-icon><Icon name="code" class="size-5" /></span>
+            <div class="min-w-0 flex-1">
+              <p class="font-medium text-foreground">{strings.home.stepCode}</p>
+              <p class="mt-0.5 truncate text-sm text-muted" data-step-sub></p>
+            </div>
+            <a class={btnPrimary} href={practiceHref} data-step-link>{strings.home.go}</a>
+          </li>
+        </ol>
+        <p class="mt-4 text-sm font-medium text-success" data-session-done hidden>{strings.home.doneAll}</p>
       </div>
-      <div class="grid gap-4">
+      <div class="grid content-start gap-4">
+        <div class={`${card} p-5`}>
+          <div class="flex items-center gap-3">
+            <span class="flex size-12 items-center justify-center rounded-2xl bg-pitfall/15 text-pitfall"><Icon name="flame" class="size-6" /></span>
+            <div>
+              <p class="text-2xl leading-none font-semibold text-foreground tabular-nums" data-streak>0</p>
+              <p class="mt-1 text-sm text-muted" data-streak-label data-label={strings.home.streak} data-zero={strings.home.streakZero}>{strings.home.streakZero}</p>
+            </div>
+          </div>
+          <div class="mt-4 flex justify-between gap-1" data-week></div>
+          <p class="mt-3 text-xs text-muted tabular-nums" data-today-stats data-template={strings.home.todayStats}></p>
+        </div>
         <div class={`${card} p-5`}>
           <h2 class={cardLabel}>{strings.home.continue}</h2>
           <p class="mt-3 text-sm text-muted" data-continue-empty>{strings.home.continueEmpty}</p>
@@ -52,16 +89,27 @@ const homeData = {
             <p class="mt-1.5 text-xs text-muted tabular-nums" data-continue-meta></p>
           </div>
         </div>
-        <div class={`${card} p-5`}>
-          <div class="flex items-baseline justify-between"><h2 class={cardLabel}>{strings.home.roadmap}</h2><span class="text-sm tabular-nums"><b class="font-semibold" data-roadmap-done>0</b><span class="text-muted">/{roadmapNodes.length}</span></span></div>
-          <div class="mt-3 h-1.5 overflow-hidden rounded-full bg-border-strong"><div class="h-full rounded-full bg-success" style="width: 0%" data-roadmap-bar></div></div>
-          <a class={`${linkAccent} mt-2`} href={localePath(locale, "/roadmap/")}>{strings.home.seeRoadmap}<Icon name="arrowRight" class="size-3.5 shrink-0" /></a>
-        </div>
+      </div>
+    </section>
+
+    <section class="mt-10">
+      <div class="flex items-baseline justify-between gap-3">
+        <h2 class="text-lg font-semibold">{strings.home.map}</h2>
+        <a class={linkAccent} href={localePath(locale, "/roadmap/")}>{strings.home.seeRoadmap}<Icon name="arrowRight" class="size-3.5 shrink-0" /></a>
+      </div>
+      <div class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {stages.map((stage) => (
+          <a class={`${card} block p-3 hover:border-border-strong hover:bg-item-hover`} href={`${localePath(locale, "/roadmap/")}#${stage.id}`} data-stage-tile={stage.id}>
+            <p class="truncate text-sm font-medium text-foreground">{stage.title[locale]}</p>
+            <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-border-strong"><div class="h-full rounded-full bg-success" style="width: 0%" data-stage-bar></div></div>
+            <p class="mt-1.5 text-xs text-muted tabular-nums"><span data-stage-done>0</span>/{stage.nodes.length}</p>
+          </a>
+        ))}
       </div>
     </section>
 
     <section class="mt-10" id="posts">
-      <div class="flex items-center justify-between gap-3"><h2 class="text-lg font-semibold">{strings.home.posts}</h2><span class="text-sm text-muted tabular-nums">{strings.postsCount(posts.length)}</span></div>
+      <div class="flex items-center justify-between gap-3"><h2 class="text-lg font-semibold">{strings.home.library}</h2><span class="text-sm text-muted tabular-nums">{strings.postsCount(posts.length)}</span></div>
       <div class="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0" data-area-filter>
         <button type="button" class={chip} aria-pressed="true" data-area="">{strings.home.all}<span class="text-muted tabular-nums group-aria-pressed:text-background/70">{posts.length}</span></button>
         {areas.map(({ area, count }) => <button type="button" class={chip} aria-pressed="false" data-area={area}>{areaNames[area][locale]}<span class="text-muted tabular-nums group-aria-pressed:text-background/70">{count}</span></button>)}
@@ -73,64 +121,72 @@ const homeData = {
     </section>
   </div>
 
-  <template data-kind-icon="tradeoff"><Icon name="split" class="mt-0.5 size-4 shrink-0 text-tradeoff" /></template>
-  <template data-kind-icon="pitfall"><Icon name="triangleAlert" class="mt-0.5 size-4 shrink-0 text-pitfall" /></template>
-  <template data-kind-icon="interview"><Icon name="messageQuestion" class="mt-0.5 size-4 shrink-0 text-interview" /></template>
-  <template data-kind-icon="til"><Icon name="lightbulb" class="mt-0.5 size-4 shrink-0 text-til" /></template>
   <script is:inline type="application/json" id="home-data" set:html={JSON.stringify(homeData)} />
 </Layout>
 
 <script>
-  import { load, onChange } from "../scripts/progress";
+  import { dayLog, isSolved, load, onChange, streak, today } from "../scripts/progress";
 
-  type Card = { id: string; kind: string; title: string; href: string; slug: string; area: string };
-  type HomeData = { cards: Card[]; nodes: { id: string; slugs: string[] }[]; posts: Record<string, { title: string; minutes: number; href: string }>; kinds: Record<string, string>; continueFormat: string };
+  type HomeData = { nodes: { id: string; slugs: string[] }[]; posts: Record<string, { title: string; minutes: number; href: string }>; continueFormat: string; core: { slug: string; nodes: string[] }[]; practice: { id: string; title: string; level: string; rank: number }[]; stages: { id: string; nodes: string[] }[] };
 
   const data: HomeData = JSON.parse(document.getElementById("home-data")!.textContent!);
   const continueBox = document.querySelector<HTMLElement>("[data-continue]")!;
-  const PER_DAY = { tradeoff: 1, pitfall: 1, interview: 2 };
   const FINISHED = 95;
   const VISIBLE_POSTS = 9;
 
-  // Cùng một ngày thì ra cùng bộ thẻ; sang ngày mới thì đổi.
-  function seeded(text: string) {
-    let hash = 2166136261;
-    for (const char of text) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
-    return hash >>> 0;
-  }
 
-  function pickToday(slugs: Set<string>) {
-    const day = new Date().toISOString().slice(0, 10);
-    const pool = data.cards.filter((card) => slugs.has(card.slug)).sort((a, b) => seeded(day + a.id) - seeded(day + b.id));
-    const picked = Object.entries(PER_DAY).flatMap(([kind, count]) => pool.filter((card) => card.kind === kind).slice(0, count));
-    const target = Object.values(PER_DAY).reduce((sum, count) => sum + count, 0);
-    for (const card of pool) if (picked.length < target && !picked.includes(card)) picked.push(card);
-    return picked;
-  }
+  const REVIEW_GOAL = 10;
+  const practiceBase = new URL(document.querySelector<HTMLAnchorElement>('[data-step="code"] [data-step-link]')!.href).pathname;
+  const CHECK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="size-5"><path d="M20 6 9 17l-5-5"/></svg>';
 
-  function renderToday() {
+  function renderSession() {
     const store = load();
-    const learning = new Set(data.nodes.filter((node) => store.nodes[node.id] === "doing").flatMap((node) => node.slugs));
-    const cards = pickToday(learning);
-    document.querySelector<HTMLElement>("[data-today-empty]")!.hidden = cards.length > 0;
-    document.querySelector<HTMLElement>("[data-today-filled]")!.hidden = cards.length === 0;
-    document.querySelector("[data-today-count]")!.textContent = cards.length ? `${cards.length}` : "";
-    const list = document.querySelector("[data-today-list]")!;
-    list.replaceChildren(
-      ...cards.map((card) => {
-        const item = document.createElement("li");
-        const link = Object.assign(document.createElement("a"), { href: card.href, className: "group flex items-start gap-3 py-3" });
-        const icon = document.querySelector<HTMLTemplateElement>(`[data-kind-icon="${card.kind}"]`)!.content.cloneNode(true);
-        const text = Object.assign(document.createElement("div"), { className: "min-w-0 flex-1" });
-        text.append(
-          Object.assign(document.createElement("p"), { className: "text-[15px] leading-snug text-pretty group-hover:text-primary", textContent: card.title }),
-          Object.assign(document.createElement("p"), { className: "mt-0.5 text-xs text-muted", textContent: [data.kinds[card.kind], card.area].filter(Boolean).join(" · ") }),
-        );
-        link.append(icon, text);
-        item.append(link);
-        return item;
+    const log = dayLog();
+    // Bài lõi tiếp theo: bài đầu tiên chưa đánh dấu "Đã nắm" và chưa đọc xong.
+    const next = data.core.find(({ slug, nodes }) => !nodes.every((id) => store.nodes[id] === "done") && (store.reading[slug]?.percent ?? 0) < FINISHED) ?? data.core[0];
+    // Bài code tiếp theo: bài dễ nhất chưa giải, cùng độ khó thì theo thứ tự lộ trình.
+    const problem = data.practice.filter(({ id }) => !isSolved(id)).sort((a, b) => a.rank - b.rank)[0] ?? data.practice[0];
+    const steps = [
+      { key: "review", done: log.cards >= REVIEW_GOAL, count: `${Math.min(log.cards, REVIEW_GOAL)}/${REVIEW_GOAL}` },
+      { key: "learn", done: log.topics > 0, sub: next && data.posts[next.slug]?.title, href: next && data.posts[next.slug]?.href },
+      { key: "code", done: log.code > 0, sub: problem && `${problem.title} · ${problem.level}`, href: problem && `${practiceBase}${problem.id}/` },
+    ];
+    for (const step of steps) {
+      const row = document.querySelector<HTMLElement>(`[data-step="${step.key}"]`)!;
+      row.classList.toggle("opacity-60", step.done);
+      const icon = row.querySelector<HTMLElement>("[data-step-icon]")!;
+      if (step.done && !icon.dataset.checked) {
+        icon.dataset.checked = "";
+        icon.className = "flex size-10 shrink-0 items-center justify-center rounded-full bg-success text-background";
+        icon.innerHTML = CHECK;
+      }
+      if (step.count) row.querySelector("[data-step-count]")!.textContent = step.count;
+      if (step.sub) row.querySelector("[data-step-sub]")!.textContent = step.sub;
+      if (step.href) row.querySelector<HTMLAnchorElement>("[data-step-link]")!.href = step.href;
+    }
+    const doneCount = steps.filter((step) => step.done).length;
+    document.querySelector<HTMLElement>("[data-session-bar]")!.style.width = `${(doneCount / steps.length) * 100}%`;
+    document.querySelector<HTMLElement>("[data-session-done]")!.hidden = doneCount < steps.length;
+
+    // Chuỗi ngày và 7 ngày gần nhất.
+    const count = streak();
+    document.querySelector("[data-streak]")!.textContent = `${count}`;
+    const label = document.querySelector<HTMLElement>("[data-streak-label]")!;
+    label.textContent = count ? label.dataset.label! : label.dataset.zero!;
+    const week = document.querySelector("[data-week]")!;
+    week.replaceChildren(
+      ...[6, 5, 4, 3, 2, 1, 0].map((offset) => {
+        const entry = dayLog(offset);
+        const active = entry.cards + entry.topics + entry.code > 0;
+        const dot = document.createElement("span");
+        dot.className = `flex h-7 flex-1 items-center justify-center rounded-lg text-[11px] tabular-nums ${active ? "bg-pitfall/20 font-medium text-pitfall" : "bg-border text-muted"}`;
+        dot.textContent = today(offset).slice(8);
+        dot.title = today(offset);
+        return dot;
       }),
     );
+    const stats = document.querySelector<HTMLElement>("[data-today-stats]")!;
+    stats.textContent = stats.dataset.template!.replace("{cards}", `${log.cards}`).replace("{topics}", `${log.topics}`).replace("{code}", `${log.code}`);
   }
 
   function renderContinue() {
@@ -150,11 +206,15 @@ const homeData = {
     document.querySelector("[data-continue-meta]")!.textContent = data.continueFormat.replace("111", `${percent}`).replace("222", `${left}`);
   }
 
-  function renderRoadmap() {
+  function renderMap() {
     const store = load();
-    const done = data.nodes.filter((node) => store.nodes[node.id] === "done").length;
-    document.querySelector("[data-roadmap-done]")!.textContent = `${done}`;
-    document.querySelector<HTMLElement>("[data-roadmap-bar]")!.style.width = `${(done / data.nodes.length) * 100}%`;
+    for (const stage of data.stages) {
+      const tile = document.querySelector<HTMLElement>(`[data-stage-tile="${stage.id}"]`);
+      if (!tile) continue;
+      const done = stage.nodes.filter((id) => store.nodes[id] === "done").length;
+      tile.querySelector("[data-stage-done]")!.textContent = `${done}`;
+      tile.querySelector<HTMLElement>("[data-stage-bar]")!.style.width = `${(done / Math.max(stage.nodes.length, 1)) * 100}%`;
+    }
   }
 
   // Lọc bài theo khu vực; ?area=... trên URL chọn sẵn một khu vực (link từ trang bài viết).
@@ -181,9 +241,9 @@ const homeData = {
   if (initialArea && chips.some((button) => button.dataset.area === initialArea)) filterPosts(initialArea);
 
   const render = () => {
-    renderToday();
+    renderSession();
     renderContinue();
-    renderRoadmap();
+    renderMap();
   };
   onChange(render);
   render();
