@@ -215,3 +215,11 @@ html:not([data-cards]) [data-cards-only] { display: none !important; }
 .prose[data-mode="cards"] > [data-first] { margin-top: 0; }
 .prose[data-mode="cards"] > :is(h2, h3)[data-on] { font-size: 1.45em; }
 .prose[data-mode="cards"] > details[data-on] { margin-top: 0; }
+
+/* Roadmap dạng canvas: nền chấm như bảng vẽ, nhánh nối tiêu đề chặng với các chủ đề, đường nối sang chặng sau. */
+.roadmap-canvas { background-color: var(--background); background-image: radial-gradient(color-mix(in srgb, var(--muted) 35%, transparent) 1px, transparent 1px); background-size: 22px 22px; touch-action: none; user-select: none; }
+.roadmap-stage { position: relative; }
+.roadmap-stage:not([data-last])::after { content: ""; position: absolute; top: 1.6rem; left: 100%; width: 3.5rem; border-top: 2px dashed color-mix(in srgb, var(--primary) 55%, transparent); }
+.roadmap-branch { position: relative; }
+.roadmap-branch::before { content: ""; position: absolute; top: -1rem; bottom: 1.25rem; left: 0.55rem; border-left: 2px solid var(--border-strong); }
+.roadmap-leaf::before { content: ""; position: absolute; top: 50%; left: -0.7rem; width: 0.7rem; border-top: 2px solid var(--border-strong); }

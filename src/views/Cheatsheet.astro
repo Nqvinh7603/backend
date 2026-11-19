@@ -24,9 +24,11 @@ const sections = stages
         items: node.posts.flatMap((slug) => {
           const post = posts.get(slug);
           const summary = post?.body && /^:::summary\n([\s\S]*?)\n:::$/m.exec(post.body)?.[1];
+          // Sơ đồ tóm tắt ngay sau khối Nhớ nhanh (nếu bài có) để nhìn hình trước, đọc ý sau.
+          const diagram = post?.body && /^:::summary\n[\s\S]*?\n:::\n+\*\*(?:Sơ đồ tóm tắt|At a glance):\*\*\n+(```mermaid\n[\s\S]*?\n```)/m.exec(post.body)?.[1];
           if (!post || !summary || seen.has(slug)) return [];
           seen.add(slug);
-          return [{ slug, title: post.data.title, html: renderCalloutBody(summary), isCore: coreSlugs.has(slug) }];
+          return [{ slug, title: post.data.title, html: renderCalloutBody(summary), diagram: diagram ? renderCalloutBody(diagram) : undefined, isCore: coreSlugs.has(slug) }];
         }),
       }))
       .filter((entry) => entry.items.length > 0),
@@ -57,6 +59,7 @@ const sections = stages
                 {items.map((item) => (
                   <article class="rounded-2xl border border-border bg-surface p-4" data-core={item.isCore ? "" : undefined}>
                     <a class="font-semibold leading-snug text-foreground hover:text-primary" href={localePath(locale, `/posts/${item.slug}/`)}>{item.title}</a>
+                    {item.diagram && <div class="prose prose-sm mt-3" set:html={item.diagram} />}
                     <div class="prose prose-sm mt-2" set:html={item.html} />
                   </article>
                 ))}

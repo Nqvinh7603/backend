@@ -1,11 +1,12 @@
 // Thẻ học: bài thành một bộ thẻ, mỗi thẻ có mặt trước (câu gợi nhớ / đề bài / câu hỏi) và mặt sau (đáp án).
+// - Toàn cảnh: thẻ đầu là sơ đồ tóm tắt cả bài.
 // - Khái niệm: mỗi mục ## là một thẻ; mục có từ 2 mục con ### thì mỗi mục con là một thẻ.
 // - Thực hành: mỗi bài tập ### là một thẻ; mặt trước là đề, mặt sau là lời giải (khối Đào sâu mở sẵn).
 // - Phỏng vấn: mỗi câu hỏi là một thẻ; lật thẻ là mở câu trả lời.
 // Thẻ cuối là Tổng kết: khung Nhớ nhanh, sơ đồ tóm tắt, Ghi nhớ.
 // Không chép nội dung: chỉ bật/tắt thuộc tính data-on / data-front / data-revealed trên chính các phần tử của bài.
 
-type Group = "concept" | "practice" | "interview";
+type Group = "overview" | "concept" | "practice" | "interview";
 type Card = { group: Group; heading?: HTMLElement; context?: string; front: HTMLElement[]; back: HTMLElement[] };
 
 const isDiagram = (el: HTMLElement) => el.matches("pre:has(> code.language-mermaid), figure.diagram");
@@ -30,6 +31,9 @@ function buildDeck(children: HTMLElement[]) {
     sections.set(key, [...(sections.get(key) ?? []), el]);
   }
   const deck: Card[] = [];
+  // Thẻ đầu: sơ đồ tóm tắt cả bài (nếu có), xem ngay không cần lật.
+  const overview = (sections.get("0") ?? []).filter((el) => isDiagram(el));
+  if (overview.length) deck.push({ group: "overview", front: overview, back: [] });
   for (const elements of sections.values()) {
     const group = elements[0]?.dataset.group;
     const heading = elements.find((el) => el.tagName === "H2");
@@ -107,8 +111,9 @@ export function startCards(article: HTMLElement) {
       el.removeAttribute("data-front");
       el.removeAttribute("data-first");
     }
-    article.toggleAttribute("data-revealed", revealed || atRecap());
     const card = atRecap() ? undefined : deck[order[position]];
+    const isOverview = card?.group === "overview";
+    article.toggleAttribute("data-revealed", revealed || atRecap() || isOverview);
     const resolve = (list: HTMLElement[]) => list.map((el) => live(article, el)).filter((el): el is HTMLElement => !!el);
     const shown = resolve(card ? [...card.front, ...card.back] : recap);
     for (const el of shown) el.setAttribute("data-on", "");
@@ -122,15 +127,16 @@ export function startCards(article: HTMLElement) {
     totalLabel.textContent = String(total);
     bar.style.width = `${(Math.min(position + 1, total) / total) * 100}%`;
     prompt.hidden = atRecap();
-    action("reveal").hidden = atRecap() || revealed;
-    action("again").hidden = atRecap() || !revealed;
-    action("got").hidden = atRecap() || !revealed;
+    action("reveal").hidden = atRecap() || revealed || isOverview;
+    action("next").hidden = !isOverview;
+    action("again").hidden = atRecap() || !revealed || isOverview;
+    action("got").hidden = atRecap() || !revealed || isOverview;
     action("read").hidden = atRecap() || card?.group !== "concept";
     action("prev").hidden = position === 0;
     result.hidden = !atRecap();
     action("restart").hidden = !atRecap();
-    action("retry").hidden = !atRecap() || remembered.size === deck.length;
-    if (atRecap()) result.textContent = (result.dataset.template ?? "{got}/{total}").replace("{got}", String(remembered.size)).replace("{total}", String(deck.length));
+    action("retry").hidden = !atRecap() || remembered.size === deck.filter((c) => c.group !== "overview").length;
+    if (atRecap()) result.textContent = (result.dataset.template ?? "{got}/{total}").replace("{got}", String(remembered.size)).replace("{total}", String(deck.filter((c) => c.group !== "overview").length));
   }
 
   function go(next: number) {
@@ -154,6 +160,7 @@ export function startCards(article: HTMLElement) {
     render();
   });
   action("got").addEventListener("click", () => answer(true));
+  action("next").addEventListener("click", () => go(position + 1));
   action("again").addEventListener("click", () => answer(false));
   action("prev").addEventListener("click", () => go(position - 1));
   action("read").addEventListener("click", () => {
@@ -166,7 +173,7 @@ export function startCards(article: HTMLElement) {
     go(0);
   });
   action("retry").addEventListener("click", () => {
-    order = deck.map((_, i) => i).filter((i) => !remembered.has(i));
+    order = deck.map((_, i) => i).filter((i) => deck[i].group !== "overview" && !remembered.has(i));
     go(0);
   });
 
@@ -177,7 +184,8 @@ export function startCards(article: HTMLElement) {
       event.preventDefault();
       revealed = true;
       render();
-    } else if (event.key === "ArrowRight" && revealed) answer(true);
+    } else if (event.key === "ArrowRight" && deck[order[position]]?.group === "overview") go(position + 1);
+    else if (event.key === "ArrowRight" && revealed) answer(true);
     else if (event.key === "ArrowLeft" && position > 0) go(position - 1);
   });
 

@@ -73,10 +73,11 @@ const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(can
         <span><span data-card-label>{strings.post.card}</span> <b class="font-semibold text-foreground tabular-nums" data-card-index>1</b>/<span class="tabular-nums" data-card-total>1</span></span>
         <span class="h-1.5 w-32 overflow-hidden rounded-full bg-border-strong"><span class="block h-full rounded-full bg-primary transition-[width]" style="width: 0%" data-card-bar></span></span>
       </p>
-      <p class="mt-4 text-xs font-semibold tracking-wide text-primary uppercase" data-cards-only data-card-prompt data-concept={strings.post.recall} data-practice={strings.post.practicePrompt} data-interview={strings.post.interviewPrompt} data-pagefind-ignore>{strings.post.recall}</p>
+      <p class="mt-4 text-xs font-semibold tracking-wide text-primary uppercase" data-cards-only data-card-prompt data-overview={strings.post.overview} data-concept={strings.post.recall} data-practice={strings.post.practicePrompt} data-interview={strings.post.interviewPrompt} data-pagefind-ignore>{strings.post.recall}</p>
       <article class="prose mt-6 min-w-0" data-reading={slug}><Content /></article>
       <div class="mt-6 flex flex-wrap items-center gap-2" data-cards-only data-pagefind-ignore>
         <button type="button" class={btnPrimary} data-card-action="reveal">{strings.post.reveal}</button>
+        <button type="button" class={btnPrimary} data-card-action="next" hidden>{strings.post.nextCard} →</button>
         <button type="button" class={btnOutline} data-card-action="prev">← {strings.post.prev}</button>
         <button type="button" class={btnOutline} data-card-action="again">{strings.post.again}</button>
         <button type="button" class={btnPrimary} data-card-action="got">{strings.post.got} ✓</button>
