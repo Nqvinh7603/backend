@@ -19,7 +19,7 @@ const links = [
 
 <div data-header class="sticky top-0 z-40 border-b border-border-strong bg-background/90 backdrop-blur">
   <header class={`${container} flex h-16 items-center justify-between gap-4`}>
-    <a href={localePath(locale, "/")} class="inline-flex min-h-8 items-center gap-2.5 text-base font-semibold text-foreground"><span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-background"><LogoMark /></span>blog.vinhnq.com</a>
+    <a href={localePath(locale, "/")} class="inline-flex min-h-8 items-center gap-2.5 text-base font-semibold text-foreground"><span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-background"><LogoMark /></span>notes.vinhnq.com</a>
     <nav class="hidden items-center gap-1 text-sm md:flex" aria-label={nav.main}>
       {links.map((link) => <a class="inline-flex h-9 items-center rounded-lg px-3 text-muted hover:text-foreground aria-[current]:bg-border-strong aria-[current]:font-medium aria-[current]:text-foreground" aria-current={link.isCurrent ? "page" : undefined} href={link.href}>{link.label}</a>)}
     </nav>

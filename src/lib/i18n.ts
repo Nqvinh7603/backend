@@ -24,7 +24,7 @@ export const languageNames: Record<Locale, string> = { vi: "Tiếng Việt", en:
 
 const strings = {
   vi: {
-    siteTitle: "Blog của Vinh",
+    siteTitle: "Ghi chép của Vinh",
     siteDescription: "Ghi chép mỗi ngày về system design, Java và các công nghệ backend của Nguyễn Quang Vinh.",
     nav: { home: "Trang chủ", roadmap: "Roadmap", review: "Ôn tập", posts: "Bài viết", topics: "Chủ đề", main: "Điều hướng chính", mobile: "Điều hướng di động", skip: "Đến nội dung chính", language: "Read in English", theme: "Đổi giao diện", menu: "Mở menu", search: "Tìm kiếm", closeSearch: "Đóng" },
     kinds: { tradeoff: "Trade-off", pitfall: "Edge case", interview: "Phỏng vấn", til: "Kiến thức mới" },
@@ -95,7 +95,7 @@ const strings = {
     notFound: "Không tìm thấy trang này.",
   },
   en: {
-    siteTitle: "Vinh's Blog",
+    siteTitle: "Vinh's Notes",
     siteDescription: "Daily notes on system design, Java and backend technology by Nguyen Quang Vinh.",
     nav: { home: "Home", roadmap: "Roadmap", review: "Review", posts: "Posts", topics: "Topics", main: "Main", mobile: "Mobile", skip: "Skip to content", language: "Đọc bằng tiếng Việt", theme: "Toggle theme", menu: "Open menu", search: "Search", closeSearch: "Close" },
     kinds: { tradeoff: "Trade-off", pitfall: "Edge case", interview: "Interview", til: "TIL" },

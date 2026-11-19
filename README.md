@@ -1,4 +1,4 @@
-# blog.vinhnq.com
+# notes.vinhnq.com
 
 Sổ tay kỹ thuật cá nhân. Astro trên Cloudflare Workers.
 

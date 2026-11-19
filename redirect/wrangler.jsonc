@@ -1,0 +1,7 @@
+// Worker riêng giữ link cũ: blog.vinhnq.com/<path> → 301 notes.vinhnq.com/<path>
+{
+  "name": "vinhnq-blog-redirect",
+  "main": "index.js",
+  "compatibility_date": "2026-11-01",
+  "routes": [{ "pattern": "blog.vinhnq.com", "custom_domain": true }]
+}

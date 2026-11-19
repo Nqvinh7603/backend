@@ -6,7 +6,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { calloutsPlugin } from "./src/lib/callouts.mjs";
 
 export default defineConfig({
-  site: "https://blog.vinhnq.com",
+  site: "https://notes.vinhnq.com",
   integrations: [
     mdx(),
     sitemap({
