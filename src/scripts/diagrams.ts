@@ -6,6 +6,8 @@ export async function startDiagrams(blocks: HTMLElement[]) {
     const figure = document.createElement("figure");
     figure.className = "diagram";
     figure.dataset.source = block.textContent ?? "";
+    // Giữ đánh dấu của chế độ "Ôn nhanh" khi thay khối code bằng hình.
+    if (block.hasAttribute("data-keep")) figure.setAttribute("data-keep", "");
     block.replaceWith(figure);
     return figure;
   });

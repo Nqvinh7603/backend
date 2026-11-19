@@ -60,7 +60,41 @@ const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(can
           </details>
         )
       }
-      <article class="prose mt-10 min-w-0" data-reading={slug}><Content /></article>
+      <div class="mt-8 flex flex-wrap items-center gap-3" data-pagefind-ignore>
+        <div class="inline-flex rounded-xl border border-border-strong bg-surface p-1 text-sm" role="group" aria-label={strings.post.mode}>
+          <button type="button" class="min-h-9 rounded-lg px-3 font-medium text-muted aria-pressed:bg-primary aria-pressed:text-background" data-mode-button="quick" aria-pressed="false">{strings.post.quick}</button>
+          <button type="button" class="min-h-9 rounded-lg px-3 font-medium text-muted aria-pressed:bg-primary aria-pressed:text-background" data-mode-button="full" aria-pressed="true">{strings.post.full}</button>
+        </div>
+        <p class="text-sm text-muted" data-quick-hint hidden>{strings.post.quickHint}</p>
+      </div>
+      <article class="prose mt-6 min-w-0" data-reading={slug}><Content /></article>
+      <script is:inline>
+        // Chạy ngay sau bài (trước khi vẽ) để bản "Ôn nhanh" không bị nháy. Đánh dấu phần giữ lại:
+        // tiêu đề mục, khung Nhớ nhanh, dòng Ý chính, sơ đồ, bảng và danh sách Ghi nhớ.
+        (() => {
+          const article = document.querySelector("[data-reading]");
+          const skip = /^(bài-tập|câu-hỏi-phỏng-vấn|từ-vựng-tiếng-anh|tham-khảo|exercises|interview-questions|useful-phrases-for-interviews|references)$/;
+          const recap = /^(ghi-nhớ|remember)$/;
+          const lead = /^(Ý chính|Key idea|Sơ đồ tóm tắt|At a glance)\b/;
+          let section = "";
+          for (const el of article.children) {
+            if (el.tagName === "H2") section = el.id;
+            if (skip.test(section)) continue;
+            const keep =
+              el.tagName === "H2" ||
+              el.classList.contains("summary-box") ||
+              el.tagName === "TABLE" ||
+              el.matches("pre:has(> code.language-mermaid), figure.diagram") ||
+              (el.tagName === "BLOCKQUOTE" && !section) ||
+              (el.tagName === "P" && el.firstElementChild?.tagName === "STRONG" && lead.test(el.textContent.trim())) ||
+              (recap.test(section) && /^(UL|OL)$/.test(el.tagName));
+            if (keep) el.setAttribute("data-keep", "");
+          }
+          let mode = "full";
+          try { mode = localStorage.getItem("vinhnq-read-mode") === "quick" ? "quick" : "full"; } catch {}
+          article.dataset.mode = mode;
+        })();
+      </script>
 
       {
         nextPost && (
@@ -90,6 +124,26 @@ const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(can
   import { bindStatusMenus, saveReading } from "../scripts/progress";
 
   bindStatusMenus();
+
+  // Ôn nhanh / Đọc đầy đủ: nhớ lựa chọn trong trình duyệt, áp cho mọi bài.
+  const reader = document.querySelector<HTMLElement>("[data-reading]");
+  const hint = document.querySelector<HTMLElement>("[data-quick-hint]");
+  const buttons = [...document.querySelectorAll<HTMLButtonElement>("[data-mode-button]")];
+  const applyMode = (mode: string) => {
+    if (reader) reader.dataset.mode = mode;
+    if (hint) hint.hidden = mode !== "quick";
+    for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.modeButton === mode));
+  };
+  applyMode(reader?.dataset.mode ?? "full");
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      const mode = button.dataset.modeButton!;
+      applyMode(mode);
+      try {
+        localStorage.setItem("vinhnq-read-mode", mode);
+      } catch {}
+    });
+  }
 
   // Ghi lại đã đọc tới đâu để trang chủ hiện "Đọc tiếp". Lưu tối đa vài lần mỗi giây.
   const article = document.querySelector<HTMLElement>("[data-reading]");

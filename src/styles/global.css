@@ -195,3 +195,7 @@ details.deep > summary::after { content: ""; position: absolute; top: 1.1rem; ri
 details.deep[open] > summary::after { rotate: 180deg; }
 details.deep > .layout-body { padding: 0.2rem 1.1rem 1rem; border-top: 1px dashed var(--border); }
 details.deep > .layout-body > :first-child { margin-top: 0.9em; }
+
+/* Ôn nhanh: chỉ giữ phần được đánh dấu data-keep (xem PostDetail.astro và diagrams.ts). */
+.prose[data-mode="quick"] > :not([data-keep]) { display: none; }
+.prose[data-mode="quick"] > h2 { margin-top: 1.6em; }
