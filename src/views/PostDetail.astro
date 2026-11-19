@@ -8,7 +8,7 @@ import { formatDate, getStrings, localePath, otherLocale, type Locale } from "..
 import { getPosts, readingMinutes, slugOf, type Post } from "../lib/posts";
 import { calloutsOf } from "../lib/review";
 import { areaNames } from "../lib/taxonomy";
-import { levelBadge } from "../styles/classes";
+import { btnOutline, btnPrimary, levelBadge } from "../styles/classes";
 
 type Props = { locale: Locale; post: Post };
 
@@ -62,12 +62,29 @@ const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(can
       }
       <div class="mt-8 flex flex-wrap items-center gap-3" data-pagefind-ignore>
         <div class="inline-flex rounded-xl border border-border-strong bg-surface p-1 text-sm" role="group" aria-label={strings.post.mode}>
-          <button type="button" class="min-h-9 rounded-lg px-3 font-medium text-muted aria-pressed:bg-primary aria-pressed:text-background" data-mode-button="quick" aria-pressed="true">{strings.post.quick}</button>
+          <button type="button" class="min-h-9 rounded-lg px-3 font-medium text-muted aria-pressed:bg-primary aria-pressed:text-background" data-mode-button="cards" aria-pressed="true">{strings.post.cards}</button>
+          <button type="button" class="min-h-9 rounded-lg px-3 font-medium text-muted aria-pressed:bg-primary aria-pressed:text-background" data-mode-button="quick" aria-pressed="false">{strings.post.quick}</button>
           <button type="button" class="min-h-9 rounded-lg px-3 font-medium text-muted aria-pressed:bg-primary aria-pressed:text-background" data-mode-button="full" aria-pressed="false">{strings.post.full}</button>
         </div>
-        <p class="text-sm text-muted" data-quick-hint>{strings.post.quickHint}</p>
+        <p class="text-sm text-muted" data-mode-hint="cards">{strings.post.cardsHint}</p>
+        <p class="text-sm text-muted" data-mode-hint="quick" hidden>{strings.post.quickHint}</p>
       </div>
+      <p class="mt-6 flex items-center justify-between gap-3 text-sm text-muted" data-cards-only data-pagefind-ignore>
+        <span><span data-card-label>{strings.post.card}</span> <b class="font-semibold text-foreground tabular-nums" data-card-index>1</b>/<span class="tabular-nums" data-card-total>1</span></span>
+        <span class="h-1.5 w-32 overflow-hidden rounded-full bg-border-strong"><span class="block h-full rounded-full bg-primary transition-[width]" style="width: 0%" data-card-bar></span></span>
+      </p>
+      <p class="mt-4 text-xs font-semibold tracking-wide text-primary uppercase" data-cards-only data-card-prompt data-pagefind-ignore>{strings.post.recall}</p>
       <article class="prose mt-6 min-w-0" data-reading={slug}><Content /></article>
+      <div class="mt-6 flex flex-wrap items-center gap-2" data-cards-only data-pagefind-ignore>
+        <button type="button" class={btnPrimary} data-card-action="reveal">{strings.post.reveal}</button>
+        <button type="button" class={btnOutline} data-card-action="prev">← {strings.post.prev}</button>
+        <button type="button" class={btnOutline} data-card-action="again">{strings.post.again}</button>
+        <button type="button" class={btnPrimary} data-card-action="got">{strings.post.got} ✓</button>
+        <button type="button" class="inline-flex min-h-10 items-center px-2 text-sm text-primary underline underline-offset-4" data-card-action="read">{strings.post.readSection}</button>
+        <p class="w-full text-[15px] font-medium text-foreground" data-card-result data-template={strings.post.result} hidden></p>
+        <button type="button" class={btnOutline} data-card-action="retry" hidden>{strings.post.retry}</button>
+        <button type="button" class={btnOutline} data-card-action="restart" hidden>{strings.post.restart}</button>
+      </div>
       <script is:inline>
         // Chạy ngay sau bài (trước khi vẽ) để bản "Ôn nhanh" không bị nháy. Đánh dấu phần giữ lại:
         // tiêu đề mục, khung Nhớ nhanh, dòng Ý chính, sơ đồ, bảng và danh sách Ghi nhớ.
@@ -77,8 +94,11 @@ const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(can
           const recap = /^(ghi-nhớ|remember)$/;
           const lead = /^(Ý chính|Key idea|Sơ đồ tóm tắt|At a glance)\b/;
           let section = "";
+          let index = 0;
           for (const el of article.children) {
-            if (el.tagName === "H2") section = el.id;
+            if (el.tagName === "H2") { section = el.id; index++; }
+            // Thẻ học: mỗi mục ## là một thẻ; phần mở đầu (index 0) và Ghi nhớ gom vào thẻ Tổng kết.
+            el.dataset.sec = recap.test(section) ? "recap" : String(index);
             if (skip.test(section)) continue;
             const keep =
               el.tagName === "H2" ||
@@ -90,9 +110,9 @@ const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(can
               (recap.test(section) && /^(UL|OL)$/.test(el.tagName));
             if (keep) el.setAttribute("data-keep", "");
           }
-          // Mặc định là Ôn nhanh; ai đã chọn "Đọc đầy đủ" thì giữ lựa chọn đó.
-          let mode = "quick";
-          try { mode = localStorage.getItem("vinhnq-read-mode") === "full" ? "full" : "quick"; } catch {}
+          // Mặc định là Thẻ học; ai đã chọn cách đọc khác thì giữ lựa chọn đó.
+          let mode = "cards";
+          try { const saved = localStorage.getItem("vinhnq-read-mode"); if (saved === "quick" || saved === "full") mode = saved; } catch {}
           article.dataset.mode = mode;
         })();
       </script>
@@ -122,20 +142,28 @@ const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(can
 </Layout>
 
 <script>
+  import { startCards } from "../scripts/cards";
   import { bindStatusMenus, saveReading } from "../scripts/progress";
 
   bindStatusMenus();
 
-  // Ôn nhanh / Đọc đầy đủ: nhớ lựa chọn trong trình duyệt, áp cho mọi bài.
+  // Thẻ học / Ôn nhanh / Đọc đầy đủ: nhớ lựa chọn trong trình duyệt, áp cho mọi bài.
   const reader = document.querySelector<HTMLElement>("[data-reading]");
-  const hint = document.querySelector<HTMLElement>("[data-quick-hint]");
+  const hints = [...document.querySelectorAll<HTMLElement>("[data-mode-hint]")];
   const buttons = [...document.querySelectorAll<HTMLButtonElement>("[data-mode-button]")];
+  const cards = reader ? startCards(reader) : undefined;
   const applyMode = (mode: string) => {
     if (reader) reader.dataset.mode = mode;
-    if (hint) hint.hidden = mode !== "quick";
+    for (const hint of hints) hint.hidden = hint.dataset.modeHint !== mode;
     for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.modeButton === mode));
+    document.documentElement.toggleAttribute("data-cards", mode === "cards");
+    if (mode === "cards") cards?.show();
   };
-  applyMode(reader?.dataset.mode ?? "quick");
+  cards?.onReadSection((heading) => {
+    applyMode("full");
+    heading.scrollIntoView({ block: "start" });
+  });
+  applyMode(reader?.dataset.mode ?? "cards");
   for (const button of buttons) {
     button.addEventListener("click", () => {
       const mode = button.dataset.modeButton!;

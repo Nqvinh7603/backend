@@ -205,3 +205,12 @@ details.deep > .layout-body > :first-child { margin-top: 0.9em; }
 .code-run { display: inline-flex; align-items: center; gap: 0.4em; min-height: 32px; margin-top: 0.5rem; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: 9999px; background: var(--surface); color: var(--primary); font-size: 0.8125rem; font-weight: 500; cursor: pointer; }
 .code-run:hover { background: var(--item-hover); }
 .code-runner { display: block; width: 100%; height: 460px; margin-top: 0.75rem; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--surface); }
+
+/* Thẻ học (cards.ts): chỉ hiện thẻ đang học; mặt sau (data-revealed) mới hiện ý chính, sơ đồ, bảng. */
+html:not([data-cards]) [data-cards-only] { display: none !important; }
+.prose[data-mode="cards"] { min-height: 14rem; padding: 1.5rem 1.25rem; border: 1px solid var(--border-strong); border-radius: 20px; background: var(--surface); }
+@media (min-width: 640px) { .prose[data-mode="cards"] { padding: 2rem; } }
+.prose[data-mode="cards"] > :not([data-on]) { display: none; }
+.prose[data-mode="cards"]:not([data-revealed]) > [data-on]:not(h2) { display: none; }
+.prose[data-mode="cards"] > h2[data-on] { margin-top: 0; font-size: 1.5em; }
+.prose[data-mode="cards"] > h2[data-on] + * { margin-top: 1.4em; }
