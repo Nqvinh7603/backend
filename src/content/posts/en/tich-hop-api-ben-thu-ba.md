@@ -25,6 +25,74 @@ Every third-party integration (payment gateway, SMS OTP, eKYC, shipping) is a de
 **Picture it:** the provider speaks a foreign language; the adapter is the company's only interpreter, so changing partners means changing the interpreter, not retraining the whole company.
 :::
 
+::::sheet
+### Evaluating and picking a vendor
+Assess in order of **cost of getting it wrong**: what loses the most goes first. There's no "best" vendor, only one that fits the requirements.
+
+- **Security** wrong: real money lost, unrecoverable
+- **Reliability** wrong: orders in wrong states, manual reconciliation
+- **Performance** poor: offset with cache, queues, more machines
+- **Complexity**: paid off over time in engineer hours
+
+### Sync or async
+Instant work: call synchronously. Long work (payments, eKYC): **call synchronously to create**, get the result asynchronously via **webhook**, with polling as the safety net.
+
+```mermaid
+flowchart TD
+  A["Backend creates the request"] --> B["Third party"]
+  B -->|"webhook when done"| U["Idempotent update function"]
+  P["Query status when late"] --> U
+  J["Job sweeps stuck requests"] --> U
+  R["Daily reconciliation"] --> U
+```
+
+### Receiving webhooks safely
+A webhook is a public endpoint anyone can call. Verify the signature on the **raw body**, then parse.
+
+| Step | Stops |
+| --- | --- |
+| HMAC over the raw body | Forgery, tampering |
+| Timestamp off by > 5 min | Replays of old requests |
+| Dedupe by event id | Double processing |
+| Store, then 2xx fast | Resends due to slow handling |
+
+### Duplicates and reordering
+Senders deliver **at least once**: `refunded` can arrive before `succeeded`. A forward-only state machine uses a conditional UPDATE.
+
+```sql
+UPDATE payment SET status = 'PAID'
+WHERE id = ? AND status = 'PENDING';
+-- 0 rows: duplicate or already further
+```
+
+### The anti-corruption layer
+An **anti-corruption layer**: an interface in your own business language, one adapter per vendor. Codes like `vnp_ResponseCode` live only in the adapter.
+
+```java
+sealed interface GatewayStatus {
+  record Paid(long amountMinor)
+      implements GatewayStatus {}
+  record Pending() implements GatewayStatus {}
+  record Unknown(String rawCode)
+      implements GatewayStatus {} // alert
+}
+```
+
+### Remember
+- Webhook is the main path; polling and sweep jobs are the net.
+- Compare signatures with `MessageDigest.isEqual` (constant time).
+- Log "what code we replied with, and how fast" too.
+- Test: sandbox, a fault-injecting fake server, fixed signature vectors.
+### Interview points
+- Webhook vs polling? → They call you vs you ask periodically.
+- Securing a webhook endpoint? → Raw-body signature, timestamp, dedupe by event id.
+- eKYC taking 5–60 s? → Create synchronously, result via webhook.
+### Common mistakes
+- HMAC over re-serialized JSON: signature "sometimes wrong", then checks get disabled.
+- Vendor status codes scattered across business services.
+- Applying webhooks in arrival order, so state moves backwards.
+::::
+
 ## 1. Requirements analysis: what to evaluate, in what order
 
 **Key idea:** security, then reliability, then performance (throughput, latency), then complexity. The order follows the cost of getting it wrong: whatever loses the most when it fails is checked first.

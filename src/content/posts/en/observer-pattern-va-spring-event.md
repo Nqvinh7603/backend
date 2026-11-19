@@ -24,6 +24,78 @@ tags: [observer-pattern, spring-events, transactional-event-listener, memory-lea
 **Picture it:** the publisher is a text-message hotline: it only keeps a list of subscribed numbers and doesn't care what anyone does with the message; whoever wants out must unsubscribe, or the hotline keeps texting forever.
 :::
 
+::::sheet
+### What Observer is
+The publisher only knows a **listener interface**; anyone interested subscribes. When the state **really changes**, it calls each listener in turn. Adding a subscriber doesn't touch the publisher.
+
+```mermaid
+sequenceDiagram
+  participant NM as NetworkMonitor
+  participant DS as DataSync
+  participant UI as Banner
+  DS->>NM: subscribe
+  UI->>NM: subscribe
+  NM->>DS: onChange(false)
+  NM->>UI: onChange(false)
+```
+
+### Four ways a naive publisher breaks
+An `ArrayList` plus a for loop works in a demo but breaks in a real app.
+
+| Scenario | Result |
+| --- | --- |
+| Listener unsubscribes itself | silent skip or CME |
+| One listener throws | later listeners never run |
+| Nobody unsubscribes | memory leak |
+| Synchronous notify, many threads | a slow listener blocks the publisher |
+
+### A sturdier publisher
+Iterate over a **snapshot**, catch errors **per listener**, return a handle to unsubscribe.
+
+```java
+List<L> ls = new CopyOnWriteArrayList<>();
+AutoCloseable subscribe(L l) {
+    ls.add(l);
+    return () -> ls.remove(l);
+}
+for (L l : ls) {
+    try { l.onChange(v); }
+    catch (RuntimeException e) { log(e); }
+}
+```
+
+### Spring events and transactions
+`@EventListener` runs **synchronously, on the same thread, in the same transaction**: a failing listener rolls back. `@TransactionalEventListener(AFTER_COMMIT)` runs only after a successful commit, but is **not durable**.
+
+- Work tied to data correctness: inside the transaction
+- Telling the outside (email, cache): after commit
+- Must not be lost: transactional outbox
+- Listener order: only trust `@Order`
+
+### Choosing the tool
+In-process events **decouple code**; a broker **decouples systems**.
+
+| Tool | When |
+| --- | --- |
+| Hand-written Observer | UI, SDKs, small libraries |
+| Spring events | modules inside one service |
+| Broker + outbox | other services, durability, retries |
+
+### Remember
+- Notify only when the value actually changes.
+- `CopyOnWriteArrayList`: cheap with many reads, few writes.
+- Never `subscribe(this)` inside a constructor.
+- AFTER_COMMIT: crash at that moment and the work is lost.
+### Interview points
+- What does Observer solve? → The publisher doesn't depend on concrete subscribers.
+- Where does `@EventListener` run? → Synchronously, same thread, same transaction.
+- What's wrong with publishing to Kafka inside a DB transaction? → Dual write: ghost or lost events.
+### Common mistakes
+- Iterating an `ArrayList` while a listener removes itself, skipping the next one.
+- Using Kafka so two classes in the same service can talk.
+- Trusting `WeakReference` against leaks: a lambda may be collected immediately.
+::::
+
 ## 1. v0: the publisher calls the subscriber directly
 
 **Key idea:** in the v0 code the network class holds a reference to the sync class and plugs in strategies itself, so everything is glued together.

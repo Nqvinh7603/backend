@@ -39,6 +39,71 @@ flowchart LR
   J -->|không| KJ[Giữ JSON]
 ```
 
+::::sheet
+### Nội dung đa ngôn ngữ
+Cột JSON `{"vi": ..., "en": ...}` đủ khi bản dịch **chỉ để hiển thị**; có **quy trình dịch** (duyệt, biết bản nào cũ) thì dùng bảng dịch riêng.
+
+| Phương án | Hợp khi |
+| --- | --- |
+| Cột JSON + `CHECK (title ? 'en')` | Ít trường, chủ yếu hiển thị |
+| Bảng dịch `(entity, locale, field)` | Có quy trình dịch, metadata |
+| Mỗi ngôn ngữ một cột | Tập ngôn ngữ nhỏ, cố định |
+
+### Thứ tự kéo thả
+Đánh số **có khoảng trống** (1000, 1500, 2000), chèn vào trung điểm, mỗi lần kéo ghi một dòng. Hết khe thì đánh số lại, không đổi sang số thực.
+
+- Giữa 1000 và 1001 chỉ có 43 trung điểm `double`
+- Khoá chuỗi (fractional indexing): luôn chèn được, dài dần
+- Khoá chuỗi cần collation `"C"`
+- Linked list: ghi 2–3 dòng, đọc phải đệ quy
+
+### Lịch trống homestay
+Mỗi (homestay, ngày) một dòng. Đặt phòng là **một UPDATE có điều kiện**, rồi **kiểm tra số dòng** đúng bằng số đêm.
+
+```sql
+UPDATE homestay_availability
+SET status = 'BOOKED', booking_id = 101
+WHERE homestay_id = 42
+  AND stay_date >= '2026-12-24'
+  AND stay_date <  '2026-12-27'
+  AND status = 'OPEN';
+-- phải đúng 3 dòng, không thì ROLLBACK
+```
+
+### Lịch hẹn lặp lại
+Lưu **giờ địa phương + ID múi giờ IANA + RRULE**, sinh từng buổi theo giờ địa phương rồi mới đổi sang UTC.
+
+```mermaid
+flowchart TD
+  A["9:00 thứ Hai, Europe/Berlin, FREQ=WEEKLY"] --> B{"Cộng 7 ngày vào đâu?"}
+  B -->|"vào UTC"| C["Sau DST lệch sang 10:00"]
+  B -->|"vào giờ địa phương"| D["Luôn 9:00 ở Berlin"]
+```
+
+### Tag và báo cáo click
+Bảng N–N là **nguồn sự thật** cho tag; dashboard đọc **bảng tổng hợp theo phút** thay vì `count(*)` mỗi lần mở.
+
+| Bài toán | Số đo lab |
+| --- | --- |
+| Đổi tên tag: mảng / N–N | 297 ms / 2 ms |
+| Tổng click: `count(*)` / tổng hợp | 180–270 ms / 1,2 ms |
+| `count(DISTINCT user_id)` | 384 ms |
+
+### Ghi nhớ
+- Luôn có ngôn ngữ dự phòng cho bản dịch.
+- Job tổng hợp phải idempotent: tính lại 5 phút gần nhất.
+- Mảng + GIN đọc nhanh nhưng không có FK.
+- Trường JSON lọt vào `WHERE` là muốn thành cột.
+### Điểm phỏng vấn
+- Kéo thả, hết khe số thì sao? → Đánh số lại cả danh sách, hoặc khoá chuỗi.
+- Đặt nhiều đêm an toàn? → UPDATE có điều kiện, kiểm tra row count bằng số đêm.
+- Lịch lặp lưu gì? → Giờ địa phương, ID múi giờ IANA, RRULE.
+### Lỗi thường gặp
+- Đổi vị trí sang float: chỉ thêm ~43 lần chia đôi.
+- Test lịch lặp ở Việt Nam: không DST nên luôn xanh.
+- Dùng HyperLogLog để tính tổng click: HLL đếm phần tử khác nhau.
+::::
+
 ## 1. Nội dung đa ngôn ngữ
 
 **Ý chính:** cột JSON `{"vi": ..., "en": ...}` đủ khi bản dịch chỉ để hiển thị; có quy trình dịch (duyệt, theo dõi bản cũ) thì dùng bảng dịch riêng.

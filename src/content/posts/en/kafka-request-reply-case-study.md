@@ -25,6 +25,85 @@ This post reviews a wallet service (Spring Boot 3.2) that sends a fraud-check co
 **Picture it:** you send a registered letter and then stand by the mailbox waiting for the answer. The letter surely arrives, but you're still standing there, and nobody told you when to give up and go home.
 :::
 
+::::sheet
+### The wallet's problem
+Before debiting, the wallet must ask **fraud-detection**. That service only accepts Kafka input, so the original code sends a command and **waits** for the result.
+
+- Fraud-detection has no HTTP API
+- The user is waiting: reply within 1–2 seconds
+- Many wallet instances: send from one, receive on another
+- Real money: if fraud is down, allow or block?
+
+### Events vs commands
+An **event** reports something that happened and nobody replies; a **command** asks one specific owner to do work. The original code puts both on one topic.
+
+| | Event | Command |
+| --- | --- | --- |
+| Example | `FundTransferred` | `CheckFraud` |
+| Receiver | Sender doesn't know who listens | One owner |
+| Reply | None | Usually needs a result |
+
+### The original design: polling Redis
+Replies land on any instance, so Redis is the **correlation store**. The waiting instance polls Redis with a **5-minute** budget and an uncapped ×2 backoff.
+
+```mermaid
+flowchart TD
+  W1["Wallet 1 sends command"] --> K["Kafka"]
+  K --> F["Fraud-detection"]
+  F --> R["Reply topic"]
+  R --> W2["Any wallet writes Redis"]
+  W2 --> C["Redis"]
+  W1 -->|"polls 14 times"| C
+```
+
+### The worst bug: silent fail-open
+On timeout every error becomes `null` and the controller returns an **empty 200**: suspicious payments pass exactly when fraud-check is down.
+
+```java
+try {
+  var r = kafkaConnector.sendSync(topic, msg);
+  return r.getPayload(); // r is null: NPE
+} catch (Exception e) {
+  log.error("Failed to produce ...");
+  return null; // everyone reads "not fraud"
+}
+```
+
+### The alternatives
+Wait for the reply **without polling**: keep a `correlationId → future` map and complete it when the reply arrives. If you can change the other side, HTTP with a timeout is simpler.
+
+| Option | Pros | Cons |
+| --- | --- | --- |
+| `ReplyingKafkaTemplate` | No polling, little code | Reply must reach the right instance |
+| Reply partition per instance | Each reply read once | Needs stable identity |
+| HTTP/gRPC with timeout | Simplest | Fraud-detection must change |
+| `202` + `PENDING` | No blocked threads | Changes the product flow |
+
+### Transactional outbox
+Writing the DB and Kafka separately is a **dual write**. The outbox stores data and message in **one transaction**, and a relay forwards it to Kafka: at-least-once.
+
+```mermaid
+flowchart TD
+  T["One transaction: payments + outbox"] --> R["Relay or Debezium CDC"]
+  R --> K["Kafka"]
+  K --> C["Consumer dedups by id"]
+```
+
+### Remember
+- Request-reply over Kafka: RPC's downsides without messaging's upsides.
+- Business timeout of 1–2 s; results include an `UNKNOWN` state.
+- Key commands by account to keep ordering.
+- `try/catch` around `send()` doesn't catch broker errors.
+### Interview points
+- Sync fraud-check over Kafka? → Not by default; prefer HTTP or an async UX.
+- How does a reply reach the right instance? → Correlation id, reply partition or own group.
+- Where does a timed-out payment go? → `PENDING_REVIEW`, a policy the business writes down.
+### Common mistakes
+- Waiting 5 minutes on a servlet thread: Tomcat's 200 threads drain in 3 minutes.
+- Kryo with `setRegistrationRequired(false)`: reading data can instantiate any class.
+- Auto-commit before the Redis write finishes: replies vanish, payments go unchecked.
+::::
+
 ## 1. The problem and its constraints
 
 **Key idea:** before money moves, the wallet must ask fraud-detection whether the payment looks suspicious. Four constraints make it hard:

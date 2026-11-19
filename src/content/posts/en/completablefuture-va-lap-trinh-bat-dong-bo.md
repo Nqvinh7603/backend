@@ -41,6 +41,72 @@ flowchart LR
   X["Traps: commonPool, lost MDC, cancel doesn't stop work"] -.-> E
 ```
 
+::::sheet
+### Future and CompletableFuture
+A `Future` only gives its result through a blocking `get()`. A **`CompletableFuture`** (CF) lets you register the next step, combine results, and handle errors and timeouts **without blocking**.
+
+| | `Future` | `CompletableFuture` |
+| --- | --- | --- |
+| Chaining | None | `thenApply`, `thenCompose` |
+| Errors | `get()` throws | `exceptionally`, `handle` |
+| `cancel(true)` | Interrupts the thread | Does not interrupt |
+
+### Always pass an executor
+`supplyAsync` without an executor runs on the **common `ForkJoinPool`**: cores − 1 threads, shared by the whole JVM. Blocking I/O there clogs it.
+
+| 50 I/O calls of 100 ms | Time |
+| --- | --- |
+| common pool (9 threads) | 620 ms |
+| `newFixedThreadPool(16)` | 411 ms |
+| A virtual thread per task | 103 ms |
+
+### Composing steps
+Pick by the shape of the dependency. Calling three services in parallel waits only for **the slowest** (506 ms instead of 1,013 ms).
+
+```java
+user.thenApply(User::email);        // map
+user.thenCompose(u ->               // flatMap
+    supplyAsync(() -> orders.of(u), io));
+user.thenCombine(points, View::new); // 2 branches
+allOf(a, b, c).thenApply(v ->
+    merge(a.join(), b.join(), c.join()));
+anyOf(primary, replica);  // first to finish
+```
+
+### Errors and timeouts
+An error skips the following steps and reaches the first error handler, wrapped in a **`CompletionException`**. `orTimeout` only changes the CF's state; **the task underneath keeps running**.
+
+```mermaid
+flowchart TD
+  A["Step fails"] --> B["thenX steps skipped"]
+  B --> C["exceptionally / handle"]
+  C --> D["Unwrap getCause, then check type"]
+  T["orTimeout, cancel"] -.->|thread still busy| E["Real timeout in HTTP, JDBC client"]
+```
+
+### Context and virtual threads
+MDC and `SecurityContext` live in a `ThreadLocal` and don't follow to other threads: **wrap the executor** with a `TaskDecorator`. On Java 21, virtual threads with blocking code are often easier to read and just as fast.
+
+- `@Async` called within the same class runs synchronously
+- `@Async` returning `CompletableFuture<T>` lets callers handle errors
+- Virtual threads + blocking: 508 ms, CF: 506 ms
+- Structured concurrency: one failure really cancels the rest
+
+### Remember
+- `thenApply` with a CF-returning function gives `CF<CF<T>>`.
+- `allOf` is not fail-fast: it waits for every branch.
+- `whenComplete` only observes; the error still propagates.
+- Fan-out needs bulkheads and per-branch timeouts.
+### Interview points
+- `thenApply` vs `thenCompose`? → thenApply maps a value, thenCompose chains another CF.
+- Does `cancel(true)` stop the task? → No, the CF is only marked cancelled.
+- CF or virtual threads? → Java 21: virtual threads + blocking; CF at library edges.
+### Common mistakes
+- `supplyAsync` doing I/O on the common pool clogs the whole JVM.
+- `exceptionally(ex -> null)` at the end swallows even `NullPointerException` bugs.
+- One `...Async` step without an executor loses the MDC trace id.
+::::
+
 ## 1. Future and CompletableFuture
 
 **Key idea:** a `Future` is "a result that will exist", but you can only get it by blocking in `get()`. `CompletableFuture` adds two things: it can be completed by anyone (`complete`), and you can register what to do next once the result arrives (`thenApply`, `exceptionally`…).

@@ -35,6 +35,72 @@ flowchart TD
   Q -->|"only static methods"| U["Utility class: private constructor"]
 ```
 
+::::sheet
+### Static factories instead of constructors
+A `static` method returning an instance: it **has a name**, may return a cached object, may return a hidden subclass. The JDK uses them everywhere: `List.of`, `Integer.valueOf`, `Duration.ofSeconds`.
+
+```java
+public static Money of(BigDecimal a, String cur) {
+  if (a.signum() == 0 && cur.equals("VND"))
+    return ZERO_VND;          // cached object
+  return new Money(a, cur);
+}
+public static Money vnd(long a) { ... }
+```
+
+### Builders for many optional parameters
+From about four parameters, many optional: required ones go into the builder's creation, optional ones via named methods, **validation in `build()`**, producing an immutable object.
+
+| Approach | Problem |
+| --- | --- |
+| Telescoping constructors | Nobody can tell what `2, 1` means |
+| JavaBeans + setters | Half-built, can't be immutable |
+| Builder | Named, validation in one place |
+
+### Writing a singleton
+A singleton is one instance within a scope. In Spring, use a **bean**; outside a container, choose by laziness and how much defence you need.
+
+```mermaid
+flowchart TD
+  Q{"Only one instance"} -->|"Spring available"| B["Singleton-scoped bean"]
+  Q -->|"No Spring, need lazy"| H["Holder idiom, no lock"]
+  Q -->|"Resist reflection, serialization"| E["Single-constant enum"]
+  Q -->|"Simplest"| F["public static final INSTANCE"]
+```
+
+### Four ways to break a singleton
+"`private` constructor + `static` field" only blocks outside `new`. An **enum** resists the first three because the JVM itself refuses.
+
+| Attack | Defence |
+| --- | --- |
+| Reflection | Flag in constructor; enum for certainty |
+| Serialization | `readResolve()` returns `INSTANCE` |
+| Clone | Don't implement `Cloneable` |
+| Several ClassLoaders | Put it in a shared parent loader |
+
+### Needless objects, leaks, cleanup
+Object creation is cheap; worry only on the **hot path**. Forgotten references are the real leak; close off-heap resources with **try-with-resources**.
+
+- `Long sum` 302 ms, `long sum` 54 ms
+- `Pattern.compile`, `ObjectMapper`: build once
+- Hand-written stack: null out popped slots
+- Copy objects with copy constructors, not `clone()`
+
+### Remember
+- Utility class: `private` constructor throwing `AssertionError`.
+- A record with a few fields needs no builder.
+- Lombok `@Builder` doesn't validate constraints for you.
+- Object pools only for expensive things: connections, threads.
+### Interview points
+- Static factory vs constructor? → Named, can return cached objects or subclasses.
+- Which thread-safe singleton? → A Spring bean; otherwise holder or enum.
+- Why not `finalize()`? → Deprecated for removal; use try-with-resources, `Cleaner`.
+### Common mistakes
+- Marking a utility class `abstract`: it can still be subclassed.
+- Trusting a constructor flag to stop reflection completely.
+- Hand-rolling an object pool for lightweight objects.
+::::
+
 ## 1. Static factory methods instead of constructors
 
 **Key idea:** a `static` method that returns an instance of the class. Compared with a constructor it has a name, doesn't have to create a new object, and may return any subtype. The JDK uses them everywhere: `List.of`, `Integer.valueOf`, `Optional.empty`, `EnumSet.noneOf`, `Duration.ofSeconds`.

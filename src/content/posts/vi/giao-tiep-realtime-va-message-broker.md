@@ -24,6 +24,69 @@ Phần 1 nói về gọi đồng bộ giữa backend. Phần này đi tiếp hai
 **Hình dung:** Kafka là cuốn sổ nhật ký ai cũng đọc lại được từ trang bất kỳ; RabbitMQ là bưu điện phân thư đúng hộp rồi bỏ phong bì đi; WebSocket là cuộc gọi điện thoại luôn mở.
 :::
 
+::::sheet
+### Kafka hay RabbitMQ
+**Kafka** là nền tảng event streaming: throughput cao, giữ message để đọc lại. **RabbitMQ** là message broker: định tuyến linh hoạt, TTL, delay, xoá message khi đã xử lý.
+
+| | Kafka | RabbitMQ |
+| --- | --- | --- |
+| Lưu giữ | Theo thời gian, đọc lại được | Xoá khi xử lý xong |
+| Định tuyến | Topic và key | Exchange, routing key |
+| Exactly-once | Có, trong phạm vi Kafka | Không |
+
+### Server đẩy xuống client
+HTTP vốn là client hỏi, server trả lời. Có bốn cách để server chủ động báo; chọn **cách đơn giản nhất đủ dùng**.
+
+```mermaid
+flowchart TD
+  P["Polling: hỏi mỗi N giây"] --> L["Long polling: server giữ request"]
+  L --> S["SSE: một chiều, server ghi từng sự kiện"]
+  S --> W["WebSocket: kênh hai chiều luôn mở"]
+```
+
+### SSE hay WebSocket
+**SSE** đủ cho thông báo, giá, tiến độ (một chiều, chỉ text). **WebSocket** cho chat, game, cộng tác, nhưng **có trạng thái** nên khó scale.
+
+- Lo bộ nhớ và file descriptor mỗi node
+- Idle timeout của load balancer
+- Định tuyến message tới đúng node giữ user
+- Bão kết nối lại khi một node chết
+
+### Phát tới hàng triệu thiết bị
+Dùng **publish/subscribe** qua broker như **MQTT** với topic và QoS; trình duyệt nói MQTT qua WebSocket. **QUIC** chạy trên UDP, mất một gói chỉ chặn đúng một stream.
+
+- MQTT: bật mọi thiết bị IoT một lúc
+- Order book: snapshot kèm sequence, sau đó chỉ gửi diff
+- Gộp cập nhật khoảng 100 ms một nhịp
+- QUIC tự gửi lại gói của nó, nền của HTTP/3
+
+### Case chống gian lận thanh toán
+Chấm điểm rủi ro **đồng bộ** trong đường thanh toán (p99 100 ms); tính đặc trưng và học từ phản hồi làm **bất đồng bộ** qua Kafka.
+
+```mermaid
+flowchart TD
+  P["Payment service"] -->|đồng bộ| R["Risk API chấm điểm"]
+  R --> C["Redis: bộ đếm vận tốc"]
+  R -->|lỗi, quá hạn| F["Fail-open có điều kiện"]
+  P -->|bất đồng bộ| K["Kafka: đặc trưng, phản hồi"]
+```
+
+### Ghi nhớ
+- Kafka giữ để đọc lại; RabbitMQ định tuyến rồi xoá.
+- Kafka có exactly-once trong phạm vi Kafka.
+- Một chiều thì SSE, hai chiều thì WebSocket.
+- Scale WebSocket là bài toán phân phối message giữa node.
+### Điểm phỏng vấn
+- Kafka có exactly-once không? → Có: idempotent producer cộng transaction, trong Kafka.
+- Khi nào SSE thay WebSocket? → Chỉ cần server đẩy xuống một chiều.
+- Risk API quá hạn thì sao? → Cho qua giao dịch nhỏ, chặn hoặc xác thực giao dịch lớn.
+### Lỗi thường gặp
+- Tưởng scale WebSocket chỉ cần thêm máy.
+- Nói Kafka không có exactly-once, như bảng của slide.
+- Nói QUIC "gửi lại gói TCP bị mất": QUIC chạy trên UDP.
+::::
+
+
 ## 1. Bất đồng bộ giữa backend: Kafka hay RabbitMQ
 
 **Ý chính:** cả hai đều là message broker, nhưng Kafka thiên về event streaming (throughput cao, giữ dữ liệu, chấp nhận latency vừa phải), còn RabbitMQ thiên về định tuyến và tính năng hàng đợi (routing key, TTL, delay, RPC).

@@ -25,6 +25,74 @@ This post shows how to write correct recursion (base case, recurrence), when it 
 **Picture it:** recursion is a stack of plates: each call adds a plate (a stack frame), and only at the base case do you start taking them off. Stack them too high and they topple.
 :::
 
+::::sheet
+### What recursion needs
+A **recursive** function calls itself on a smaller input. It needs a **base case** (stop condition) and a **recurrence** that always moves toward it; miss either and it never ends.
+
+```java
+static long factorial(int n) {
+  if (n == 0) return 1;          // base case
+  return n * factorial(n - 1);   // recurrence
+}
+```
+
+### Recursion and the call stack
+Each call costs a **stack frame**, so depth `d` costs O(d) stack. Java has **no tail-call optimization**; a ~1 MB stack overflows at about 20,000 levels.
+
+| Depth | In Java |
+| --- | --- |
+| O(log n): binary search, merge sort | Safe, 10⁹ is only ~30 levels |
+| O(n): long linked list, path-shaped DFS | Use a loop or `ArrayDeque` |
+
+### Memoization
+When recursion solves **the same subproblem many times**, store each result in a table and return it next time: **trade memory for time**. Fibonacci drops from O(2ⁿ) to O(n).
+
+```mermaid
+flowchart TD
+  F5["F(5)"] --> F4["F(4)"]
+  F5 --> F3a["F(3)"]
+  F4 --> F3b["F(3) recomputed"]
+  F4 --> F2a["F(2)"]
+  F3a --> F2b["F(2) recomputed"]
+```
+
+### Binary search
+On a **sorted** array: compare with the middle element and drop half each step, **O(log n)**: a million elements take only ~20 comparisons.
+
+```java
+int low = 0, high = a.length - 1;
+while (low <= high) {
+  int mid = (low + high) >>> 1; // no overflow
+  if (a[mid] < key) low = mid + 1;
+  else if (a[mid] > key) high = mid - 1;
+  else return mid;
+}
+return -(low + 1); // insertion point
+```
+
+### Three classic interview problems
+The literal translation of the definition is often slow or buggy. Better versions:
+
+- **Primes**: trial-divide up to √n, skip even numbers
+- **Fibonacci**: a two-variable loop, O(n), O(1) memory
+- **Palindrome**: two pointers, walk to the middle
+- Many numbers in a range: the sieve of Eratosthenes
+
+### Remember
+- For small arrays, linear search can beat binary search.
+- `int` overflows from `13!` and `F(47)`; `long` holds `20!`, `F(92)`.
+- Java overflows silently; use `Math.addExact` to get an error.
+- Binary search works on any monotonic function.
+### Interview points
+- Why is deep recursion risky in Java? → No tail calls; overflows around 20,000 levels.
+- Classic binary search bug? → `(low + high) / 2` overflows on huge arrays.
+- How to speed up Fibonacci? → Memoization or a loop, O(n).
+### Common mistakes
+- Catching `StackOverflowError` instead of switching to a loop.
+- Recursive palindrome with base case `len == 1` fails on even lengths.
+- Recursive calls inside `computeIfAbsent`: `ConcurrentModificationException`.
+::::
+
 ## 1. Recursion
 
 **Key idea:** a recursive function calls itself on a smaller input until it hits the base case, then combines the results on the way back up. Every level costs a stack frame, so depth decides whether it's safe in Java.

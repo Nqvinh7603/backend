@@ -25,6 +25,74 @@ tags: [custom-exception, restcontrolleradvice, problem-detail, bean-validation, 
 **Picture it:** controllers are front-desk staff who just pass complaints upstairs; `@RestControllerAdvice` is the single customer-care office that answers them all with the same template.
 :::
 
+::::sheet
+### Custom exceptions with error codes
+Separate **business** errors (thrown on purpose) from system errors. The base exception is **unchecked** and carries a stable **error code** from an enum.
+
+```java
+public enum ErrorCode {
+  USER_EMAIL_TAKEN(HttpStatus.CONFLICT,
+      "The email is already registered"), ...
+}
+public class BusinessException
+    extends RuntimeException {
+  // call super(message), don't declare a message field
+}
+```
+
+### Transactional and checked exceptions
+By default Spring only **rolls back** on `RuntimeException` and `Error`. A `@Transactional` method throwing a checked exception still **commits**.
+
+- Use unchecked exceptions for business errors
+- Or `@Transactional(rollbackFor = Exception.class)`
+- Checked forces `throws` on every layer, adding noise
+- Rollback only undoes what lives in the database
+
+### Handle errors in one place
+Controllers and services just throw; one **@RestControllerAdvice** maps exceptions to status, body and log level. The **closest matching** exception type wins.
+
+```mermaid
+flowchart TD
+  S["Service throws BusinessException"] --> C["Controller, no try-catch"]
+  C --> D["DispatcherServlet"]
+  D --> R["ExceptionHandlerExceptionResolver"]
+  R --> A["@RestControllerAdvice picks a handler"]
+  A --> P["ProblemDetail JSON"]
+```
+
+### ProblemDetail and safety
+**ProblemDetail** (RFC 9457) is the standard error format: `type`, `title`, `status`, `detail`, plus `code`, `traceId`, `errors`. Never return stack traces or SQL.
+
+| Error | Status | Log level |
+| --- | --- | --- |
+| Bad input | 400 | WARN/INFO |
+| Not authenticated / not allowed | 401 / 403 | WARN/INFO |
+| State conflict | 409 | WARN/INFO |
+| Unexpected failure | 500 | ERROR + stack trace |
+
+### Three layers of validation
+The DTO checks form with **Bean Validation**, the service checks business rules, the DB is the last guard. Most constraints treat **null as valid**.
+
+- `@Size(min = 10)` still lets `null` through: add `@NotBlank`
+- Extending `ResponseEntityExceptionHandler`: override `handleMethodArgumentNotValid`
+- Spring 6.1+: invalid simple params return 400 without `@Validated`
+- `existsByUsername` then insert races; a UNIQUE constraint really stops it
+
+### Remember
+- Stable error codes for clients; messages may change.
+- Errors from filters and Spring Security never reach `@ControllerAdvice`.
+- The response traceId must match logs and tracing.
+- The validation starter must be added separately since Boot 2.3.
+### Interview points
+- Does a checked exception roll back? → No; only `RuntimeException` and `Error`.
+- Why not return stack traces? → They leak internals to attackers.
+- Do Spring Security errors reach the advice? → No; use `AuthenticationEntryPoint`, `AccessDeniedHandler`.
+### Common mistakes
+- A catch-all `@ExceptionHandler(Exception.class)` swallowing `AccessDeniedException`, turning 403 into 500.
+- Adding `@ExceptionHandler(MethodArgumentNotValidException)` too: Ambiguous error at startup.
+- try-catch in 50 endpoints, each with its own error format.
+::::
+
 ## 1. Custom exceptions
 
 **Key idea:** separate business errors (thrown on purpose by your code) from system errors, using one unchecked base exception that carries an error code from an enum.

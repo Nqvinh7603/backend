@@ -24,6 +24,73 @@ An e-wallet the size of a big crypto exchange sees a huge number of transactions
 **Picture it:** the detector is a bank clerk with one notebook per customer that only keeps the times of the last 5 minutes; on every new slip, tear off the old pages and count the lines left. Lose the notebook, and rewatching the last 5 minutes of camera footage rewrites it.
 :::
 
+::::sheet
+### The problem and the numbers
+An account with **≥ 100 transactions in any 5 minutes** raises an alert, without adding any latency to the payment path.
+
+| Quantity | Estimate |
+| --- | --- |
+| Transactions | 1,160/s, designed for 20,000/s |
+| Kafka ingress | 6 MB/s, light |
+| Elements in windows | 6 million at peak |
+| Partitions | 24, divides evenly for many group sizes |
+
+### The detector sits behind Kafka
+The check is **asynchronous**: the wallet writes the transaction and an outbox row in one transaction; CDC pushes it to Kafka. Key = **`account_id`**, so one consumer owns an account.
+
+```mermaid
+flowchart TD
+  W["Wallet: transaction + outbox"] --> T["Kafka wallet.transactions"]
+  T --> D["Fraud Detector x N"]
+  D --> R[("Redis: sliding window")]
+  D --> H["Kafka fraud.rule-hits"]
+  H --> A["Action service: block flag"]
+```
+
+### A sliding window in Redis
+One **sorted set** per account: score is the timestamp, member is the `transaction_id`. Wrap it in one Lua script so it's atomic.
+
+```lua
+redis.call('ZADD', KEYS[1], ts, txId)
+redis.call('ZREMRANGEBYSCORE', KEYS[1],
+           '-inf', ts - win - late)
+redis.call('PEXPIRE', KEYS[1], win + late)
+return redis.call('ZCOUNT', KEYS[1],
+                  ts - win, ts)
+```
+
+### Why not INCR
+Fixed windows are cheap but wrong in two ways. With `transaction_id` as member, Kafka redelivery **never counts twice**: the count is idempotent by design.
+
+| Counting | At edges | On redelivery |
+| --- | --- | --- |
+| `INCR` fixed window | 60 + 60 slips through | Overcounts |
+| Approximate buckets | Roughly right | Overcounts |
+| Sorted set | Exact | Idempotent |
+
+### Failures and recovery
+Redis is just **state derivable from the log**: the rule looks at 5 minutes, the topic keeps 7 days, so losing Redis means re-reading.
+
+- Redis lost: reset offsets to `now − 6 min`, replay
+- Detector crash: a few events reprocessed, `ZADD` dedupes
+- Stop alert storms: `SET ... NX PX 300000`
+- Detector fully down: payments keep working
+
+### Remember
+- Count by event time (`occurred_at` from the DB), not processing time.
+- Outbox + CDC instead of the wallet emitting directly (dual write).
+- Time-based lag is your detection delay.
+- Kafka Streams has windows built in; Redis suits dynamic rules.
+### Interview points
+- Why key by `account_id`? → Same partition, in order, one consumer.
+- Does redelivery break the count? → No, `ZADD` with the same `transaction_id` doesn't grow.
+- Does adding partitions break counting? → No, state lives in Redis per account.
+### Common mistakes
+- `INCR` per fixed window: double counts and misses at edges.
+- Setting the dedupe flag before sending the rule hit: a crash loses the alert.
+- Calling the detector synchronously in the payment path for a counting rule.
+::::
+
 ## 1. Problem and requirements
 
 **Key idea:** quickly catch accounts with abnormal transaction frequency to limit damage, without slowing down or breaking the payment flow.

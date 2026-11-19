@@ -25,6 +25,71 @@ Everyone knows how to use `ArrayList` and `HashMap`; senior interviews ask how t
 **Picture it:** an `ArrayList` is a row of adjacent cinema seats; when it's full, the whole group moves to a longer row. A `LinkedList` is people scattered across the cinema, each holding a note with the next person's seat.
 :::
 
+::::sheet
+### How ArrayList grows
+`ArrayList` is a **lazily** allocated array; when full it allocates one ~1.5x larger and copies over. Appending is **O(1) amortized** (averaged over the sequence); a single resize is O(n).
+
+```java
+var list = new ArrayList<String>(); // nothing yet
+list.add("a");          // allocates 10 slots
+// full: newCap = old + (old >> 1), Arrays.copyOf
+// 10 → 15 → 22 → 33 ...
+var big = new ArrayList<String>(10_000); // size known
+```
+
+### Why LinkedList is rarely right
+`LinkedList` is a doubly linked list. Inserting in the middle still needs an **O(n) search**, and every node costs extra memory and sits scattered, so the CPU cache suffers.
+
+| | ArrayList | LinkedList |
+| --- | --- | --- |
+| `get(i)` | O(1) | O(n) |
+| Memory per element | 4-byte reference | ~24-byte node |
+| Middle insert | O(n) shift | O(n) search + O(1) link |
+
+### Use ArrayDeque, not Stack
+`Stack` extends `Vector`: every method is `synchronized` and it exposes `get(i)`, breaking LIFO. **`ArrayDeque`** is a circular array, O(1) at both ends, no nodes.
+
+- Stack: `push`, `pop`; queue: `offer`, `poll`
+- `ArrayDeque` rejects `null` and isn't thread-safe
+- Multithreaded: `ArrayBlockingQueue`, `LinkedBlockingQueue`
+- In production: a **bounded** queue gives backpressure
+
+### Inside HashMap
+The **bucket** array is always a power of two; the key's hash picks the bucket. Past load factor **0.75** the table doubles.
+
+```mermaid
+flowchart TD
+  K["key.hashCode()"] --> M["Spread: h ^ (h >>> 16)"]
+  M --> I["index = hash & (n - 1)"]
+  I --> B["Bucket: linked list"]
+  B -->|"≥ 8 nodes, table ≥ 64"| T["Red-black tree O(log n)"]
+```
+
+### Choosing a collection
+Know the underlying structure and the costs follow. `LinkedList` is cheap only when you already stand at the spot to change (via a `ListIterator`).
+
+| Need | Use | Cost |
+| --- | --- | --- |
+| Access by index | `ArrayList` | O(1) |
+| Stack, queue | `ArrayDeque` | O(1) amortized |
+| Lookup by key | `HashMap` | O(1) average |
+| Ordered keys | `TreeMap` | O(log n) |
+
+### Remember
+- Geometric growth gives O(1) amortized; `+10` each time is O(n²).
+- `HashMap` isn't thread-safe: use `ConcurrentHashMap`.
+- `LinkedHashMap` + `removeEldestEntry` is a simple LRU cache.
+- Java 21: `getFirst()`, `getLast()`, `reversed()` on `List`.
+### Interview points
+- Why is `add` O(1) amortized? → 1.5x growth keeps total copying O(n).
+- `hashCode()` always returns one number? → Every key lands in one bucket, much slower.
+- Why a bounded queue? → Backpressure; no `OutOfMemoryError` when consumers lag.
+### Common mistakes
+- Mutable keys: change a `hashCode` field and you can never `get` it again.
+- Calling `add` on `List.of(...)` or `Arrays.asList(...)`: `UnsupportedOperationException`.
+- Relying on `ConcurrentModificationException` for thread safety.
+::::
+
 ## 1. Inside the JDK (what senior interviews ask about)
 
 **Key idea:** each collection is a concrete data structure (array, circular array, linked list, hash table). Know the structure and you can derive the cost of every operation and its traps.

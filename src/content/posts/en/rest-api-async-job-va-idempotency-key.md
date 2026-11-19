@@ -26,6 +26,79 @@ Read first: [part 1](/en/posts/thiet-ke-rest-api-nang-cao) (safe vs idempotent, 
 **Picture it:** an async job is like a laundry shop: you drop off clothes, get a ticket (`202` + `Location`) and come back later with it. The Idempotency-Key is the ticket number: hand in the same ticket and you get the same bag back, not a second wash.
 :::
 
+::::sheet
+### Why exports must be async
+A 500 MB export takes minutes, longer than the **gateway timeout** (usually 60 s). Doing it synchronously breaks four ways.
+
+- Timeout: the client gets `504`, clicks again, two jobs
+- OOM: `findAll()` loads the whole result into heap
+- Threads and DB connections held for minutes
+- A drop at minute 4 means starting over
+
+### The async job flow
+`POST` creates the job and returns **`202` + `Location`**; the client polls status, then downloads via a **presigned URL** straight from object storage.
+
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant A as API
+  participant S as Object storage
+  C->>A: POST /v1/exports
+  A-->>C: 202, Location /v1/jobs/001
+  C->>A: GET /v1/jobs/001
+  A-->>C: DONE
+  C->>A: GET /v1/jobs/001/result
+  A-->>C: 303 to presigned URL
+  C->>S: download directly
+```
+
+### Job failures and webhooks
+The worker streams from the DB and uploads in parts, so memory stays flat. Webhooks are signed with **HMAC over the raw body** + timestamp; keep the status API anyway.
+
+| Failure | Defense |
+| --- | --- |
+| Worker dies midway | Lease `locked_until`, another worker resumes |
+| Result expired | `410 Gone`, not `500` |
+| Guessing others' job ids | UUIDs plus an ownership check |
+| Overload | Per-user job limit, `429` |
+
+### A complete Idempotency-Key
+A UNIQUE constraint only blocks the second row. A retry must get back **exactly the first response**.
+
+```mermaid
+flowchart TD
+  A["Request + Idempotency-Key"] --> B{"Key seen?"}
+  B -->|no| C["Insert IN_PROGRESS, process, store response"]
+  B -->|"yes, different body"| D["422"]
+  B -->|"yes, in progress"| E["409 or wait"]
+  B -->|"yes, COMPLETED"| F["Return stored response"]
+```
+
+### Envelope and error codes
+A `meta` + `data` envelope gives every response one shape. The 6-digit code = **HTTP status + business sequence number**.
+
+```json
+{ "meta": { "code": "400001",
+    "type": "INSUFFICIENT_DEBIT_AMOUNT",
+    "request_id": "c0a8012e-..." },
+  "data": null }
+```
+
+### Remember
+- The client generates the key, reuses it on retry; unique per `(client_id, key)`.
+- Don't store validation `400`s; store settled business outcomes.
+- New systems: Problem Details (RFC 9457) for errors.
+- API docs: generate OpenAPI, run sample cURLs in CI.
+### Interview points
+- When `202` instead of `201`? → The work isn't done; the job is just accepted.
+- Securing a webhook receiver? → HMAC on raw body, 5-min timestamp, dedupe `event_id`.
+- Same key, different body? → Return `422`, not the old result.
+### Common mistakes
+- Creating jobs via `GET`: crawlers, prefetch, proxy retries spawn heavy jobs.
+- Retries getting "Duplicated!": the client thinks the payment failed.
+- Code `400001` with HTTP `401`: the prefix doesn't match the real status.
+::::
+
 ## 1. Case study: exporting a 500 MB file
 
 **Key idea:** don't run a heavy export inside one synchronous request. Split it into "create a job" and "fetch the result", let a worker stream the data, and serve the file straight from object storage.

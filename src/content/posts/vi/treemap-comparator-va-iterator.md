@@ -39,6 +39,71 @@ flowchart TD
   I -->|"Đường khác"| K["ConcurrentModificationException"]
 ```
 
+::::sheet
+### TreeMap là cây đỏ-đen
+`TreeMap` giữ key luôn sắp xếp nhờ **cây đỏ-đen** (cây tìm kiếm tự cân bằng): mọi thao tác O(log n). `TreeSet` là `TreeMap` chỉ dùng key.
+
+```java
+var slots = new TreeMap<Integer, String>();
+slots.put(9, "A"); slots.put(14, "B");
+slots.floorEntry(12);   // 9=A, gần nhất <= 12
+slots.ceilingKey(12);   // 14
+slots.subMap(8, 15);    // {9=A, 14=B}
+```
+
+### Chọn HashMap, LinkedHashMap hay TreeMap
+Mặc định là `HashMap`. Chọn `TreeMap` khi cần thứ tự theo key hoặc truy vấn **gần nhất, theo khoảng**.
+
+| Loại | Thứ tự duyệt | `get`/`put` |
+| --- | --- | --- |
+| `HashMap` | Không đảm bảo | O(1) trung bình |
+| `LinkedHashMap` | Thứ tự chèn | O(1) trung bình |
+| `TreeMap` | Key tăng dần | O(log n) |
+
+### Trùng theo compareTo
+`TreeSet`/`TreeMap` không bao giờ gọi `equals`. Hai phần tử có **`compare == 0`** bị coi là một: `add` trả `false`, không báo gì.
+
+```java
+// compareTo theo tuổi, rồi tên; quên id
+ranking.add(new Member(1, "An", 20));
+ranking.add(new Member(2, "An", 20));
+ranking.size();   // 1: mất một thành viên
+```
+
+### Comparable hay Comparator
+**`Comparable`** là thứ tự tự nhiên trong class, mỗi class một cái. **`Comparator`** là thứ tự bên ngoài, bao nhiêu cũng được.
+
+- Số, ngày, phiên bản: `Comparable`
+- Giá, tên, điểm theo màn hình: `Comparator`
+- Thêm khoá phân biệt cuối: `.thenComparingInt(Member::id)`
+- Null: `Comparator.nullsLast(...)`
+
+### Sửa trong lúc duyệt
+Iterator **fail-fast** so `modCount` mỗi lần `next()`, lệch thì ném `ConcurrentModificationException`. Muốn sửa thì sửa qua iterator hoặc `removeIf`.
+
+```mermaid
+flowchart TD
+  A{"Sửa khi đang duyệt"} -->|"Một luồng"| B["iterator.remove, removeIf"]
+  A -->|"Nhiều luồng"| C["ConcurrentHashMap: weakly consistent"]
+  A -->|"Đọc nhiều, ghi hiếm"| D["CopyOnWriteArrayList: snapshot"]
+  A -->|"Đường khác"| E["CME, best effort"]
+```
+
+### Ghi nhớ
+- `TreeMap` để hỏi "gần nhất" và "theo khoảng".
+- Thứ tự tự nhiên nên nhất quán với `equals`.
+- `ListIterator` duyệt hai chiều, `add`/`set` tại chỗ.
+- "Fail-safe" không có trong Javadoc.
+### Điểm phỏng vấn
+- `TreeSet` thêm hai object mà `size()` là 1? → `compareTo` trả 0, coi là trùng.
+- Fail-fast khác fail-safe? → Ném CME so với weakly consistent hoặc snapshot.
+- Sửa field phần tử đang trong `TreeSet`? → Cây sai vị trí, tìm không thấy.
+### Lỗi thường gặp
+- Comparator thiếu khoá phân biệt, mất phần tử âm thầm.
+- Tin CME luôn ném: xoá phần tử áp chót trong for-each thì không.
+- Dùng `CopyOnWriteArrayList` khi ghi thường xuyên: mỗi lần ghi copy O(n).
+::::
+
 ## 1. TreeSet, TreeMap và NavigableMap
 
 **Ý chính:** `TreeMap` giữ key luôn được sắp xếp, đổi lại mỗi thao tác tốn O(log n) thay vì O(1). Chọn nó khi cần thứ tự theo key hoặc hỏi "key gần nhất, key trong khoảng".

@@ -25,6 +25,73 @@ One big exercise that practises the first three posts of the series: [tables and
 **Picture it:** database constraints are the lock on the storeroom door. A librarian who remembers to check is nice, but only the lock stops two people taking the same book at once.
 :::
 
+::::sheet
+### Fix the brief before coding
+A library has members, staff, publishers, books and **loans**. Before coding, check that the model can answer the business questions.
+
+- No return date: add `returned_at` (NULL means not returned)
+- Loan date and due date must be `NOT NULL`
+- `CHECK (penalty >= 0)` is missing though required
+- Vague wording ("delete", "not late"): ask, don't guess
+
+### One book, one open loan
+"A book is borrowed by one member" means at most **one open loan**, not one loan ever. You need a **partial unique index**: uniqueness only over rows matching a condition.
+
+| Approach | Result |
+| --- | --- |
+| `UNIQUE(book_id)` | Wrong: each book lent only once |
+| MySQL | Generated column, NULL once returned, + `UNIQUE` |
+| PostgreSQL | `UNIQUE ... WHERE returned_at IS NULL` |
+
+### Constraints stop race conditions
+Two librarians click "lend" at once: **check-then-insert** in Java lets both through, while a unique index in the DB does not, whatever writes the data.
+
+```mermaid
+flowchart TD
+  A["Librarian 1: lend B0001"] --> C["INSERT loan"]
+  B["Librarian 2: lend B0001"] --> C
+  C --> D{"uq_loan_one_open_per_book"}
+  D -->|"first"| E["Insert succeeds"]
+  D -->|"second"| F["ERROR 1062 Duplicate entry"]
+```
+
+### Query traps
+Most of the 30 queries just drill SELECT, JOIN and GROUP BY. What's worth remembering is a few traps around **NULL**, counting zeros, indexes and dates.
+
+| Trap | Do this |
+| --- | --- |
+| Zero-count rows vanish | `LEFT JOIN` + `COUNT(right-table column)` |
+| `JOIN` duplicates rows | Filter "at least one" with `EXISTS` |
+| `DATEDIFF(column)` skips the index | Compare the bare column to a constant |
+| `DATE(date_out) = CURRENT_DATE` | Half-open range, mind the timezone |
+
+### Returning a book twice is harmless
+Reading into Java and saving lets two clicks overwrite each other. One **compare-and-set** statement writes only if the loan is still open: 1 row first, 0 rows after.
+
+```sql
+UPDATE loan
+SET returned_at = NOW(),
+    penalty = GREATEST(
+      DATEDIFF(NOW(), due_date), 0) * 0.500
+WHERE invoice_no = 1003
+  AND returned_at IS NULL;
+```
+
+### Remember
+- DB constraints still matter after Java validation.
+- Overdue always includes `returned_at IS NULL`.
+- Filter before grouping in `WHERE`, thresholds after in `HAVING`.
+- Natural keys change: use `BIGINT` + `UNIQUE (card_no)`.
+### Interview points
+- Why is `UNIQUE(book_id)` wrong? → It blocks lending again after a return.
+- Java validates, why DB constraints? → Check-then-insert loses to race conditions.
+- Make returns idempotent? → `UPDATE ... WHERE returned_at IS NULL`, check the row count.
+### Common mistakes
+- `DELETE` a book with loan history: FK error, prefer soft delete.
+- `ORDER BY price LIMIT 1` drops books tied on price.
+- Wrapping a column in a function so the index can't be used.
+::::
+
 ## 1. The brief
 
 **Key idea:** a library tracks members, staff, publishers, books and loan slips. Each borrowing is one slip, issued by one staff member.

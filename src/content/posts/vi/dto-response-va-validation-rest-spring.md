@@ -37,6 +37,74 @@ flowchart LR
   AD -->|ProblemDetail| C
 ```
 
+::::sheet
+### Status và header đúng
+Trả object trực tiếp thì luôn ra 200. Cần 201, 204 thì trả **`ResponseEntity`**; lỗi 4xx thì **ném exception** cho `@RestControllerAdvice` xử lý.
+
+| Trường hợp | Trả về |
+| --- | --- |
+| Đọc thành công | DTO, 200 |
+| Tạo mới | `created(uri)`: 201 + `Location` |
+| Xoá | `noContent()`: 204, không body |
+| Không tìm thấy | Ném exception, advice trả 404 |
+
+### Body thành công và body lỗi
+Lỗi dùng **ProblemDetail** (RFC 9457), chuẩn có sẵn trong Spring. Thành công chọn envelope gọn (`data`, `meta`) hoặc body trần, cả hệ thống một kiểu.
+
+- Không lặp `statusCode` trong body: hai nguồn sự thật sẽ lệch
+- ProblemDetail: `type`, `title`, `status`, `detail`, thêm `errors`
+- `@JsonInclude(NON_NULL)` bỏ field null như `meta`
+- Không trả thẳng `Page<T>`: dựng DTO trang riêng
+
+### Không bao giờ trả entity
+**Request DTO** là hợp đồng đầu vào, có validation. **Response DTO** chỉ chứa field được phép lộ. Entity là chi tiết lưu trữ.
+
+```java
+public record CreateUserRequest(
+    @NotBlank @Size(max = 100) String name,
+    @NotBlank @Email String email,
+    @NotBlank @Size(min = 8, max = 72)
+    String password) {}
+
+public record UserResponse(Long id,
+    String name, String email,
+    List<String> roles) {}   // không password
+```
+
+### Trả entity hỏng ở đâu
+Bốn loại sự cố khi `User` đi thẳng ra JSON. Nhận entity làm `@RequestBody` còn mở cửa **mass assignment**: client gửi thêm `"roles"` và Jackson gán vào.
+
+```mermaid
+flowchart TD
+  E["Trả entity User ra JSON"] --> A["Lộ password hash, cột nội bộ"]
+  E --> B["LazyInitializationException hoặc N+1"]
+  E --> C["User → Role → User: đệ quy vô tận"]
+  E --> D["Đổi tên cột là phá client"]
+```
+
+### PATCH, quan hệ và kiểm trùng
+PATCH phải phân biệt **"không gửi"** với **"gửi null"**; record toàn field nullable không làm được. Kiểm trùng bằng code chỉ cho thông báo đẹp, **`UNIQUE`** mới là chốt.
+
+- PATCH: JSON Merge Patch hoặc `JsonNullable<T>`
+- `findAllById` bỏ qua id thiếu: so số lượng, trả 404
+- Nhận ids bằng `Set<Long>`, không `List<Long>`
+- Hai request cùng qua `exists`: bắt lỗi `UNIQUE`, trả 409
+
+### Ghi nhớ
+- Validation đặt trên request DTO, không trên entity.
+- Map entity sang DTO trong transaction của service.
+- Constraint tự viết trả `true` cho `null`.
+- Tắt Swagger UI công khai ở production.
+### Điểm phỏng vấn
+- `POST` tạo mới trả gì? → 201 kèm header `Location` trỏ tới resource.
+- Vì sao không trả entity? → Lộ dữ liệu, lazy loading, đệ quy, khoá schema.
+- PUT khác PATCH? → PUT thay toàn bộ, PATCH chỉ field gửi lên.
+### Lỗi thường gặp
+- Dựng `ResponseEntity` 404 trong từng method controller.
+- `@Size(max = 72)` đếm ký tự, BCrypt đếm 72 byte.
+- Gán kết quả `findAllById` mà không so số lượng id.
+::::
+
 ## 1. ResponseEntity: status và header đúng
 
 **Ý chính:** trả object trực tiếp thì luôn ra 200. Cần 201, 204 hay header riêng thì trả `ResponseEntity`; còn 4xx/5xx thì ném exception, đừng dựng tay trong controller.

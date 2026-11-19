@@ -25,6 +25,66 @@ A Java pod gets `OOMKilled` while its heap is only half full; `free -m` shows 20
 **Picture it:** virtual memory is like hotel room numbers: every guest has their own "room 201" on paper, the front desk (MMU) looks up the ledger (page table) to find the real room, and a room is only prepared when the guest actually walks in.
 :::
 
+::::sheet
+### What virtual memory is
+Every process has its own **virtual address space**. The CPU's **MMU** translates it to physical addresses through page tables (pages are usually 4 KB); the **TLB** caches recent translations.
+
+```mermaid
+flowchart TD
+  A["Process A: 0x2000"] --> PA["A's page table"]
+  B["Process B: 0x2000"] --> PB["B's page table"]
+  PA --> F7["Physical frame 7"]
+  PB --> F3["Physical frame 3"]
+```
+
+### Lazy allocation and page faults
+`malloc` of 1 GB only reserves space; the first touch causes a **page fault** and real RAM. A large VSZ is fine; **RSS** is what matters.
+
+| Kind | When | Cost |
+| --- | --- | --- |
+| Minor fault | No disk needed | Microseconds |
+| Major fault | Disk read: swap, first mmap read | Tens of µs to ms |
+
+### When RAM runs out
+Linux lets you ask for more than the RAM it has (**overcommit**). When real RAM runs low, the kernel reclaims in order before killing anything.
+
+- Drop clean page cache, write dirty pages to disk
+- Push anonymous pages (heap, stack) to swap
+- The **OOM killer** sends SIGKILL to the highest `oom_score`
+- Container: `OOMKilled`, exit 137, no heap dump
+
+### The JVM in a container
+A JVM's RSS = heap + metaspace + code cache + thread stacks + direct buffers + GC + malloc. The default heap is only **25%** of the memory limit.
+
+| | `OutOfMemoryError` | `OOMKilled` |
+| --- | --- | --- |
+| Who notices | JVM: heap full | Kernel: over `memory.max` |
+| Heap dump | Yes | No |
+| Fix | Analyse the heap dump | Measure with NMT, shrink heap |
+
+### Page cache and CPU cache
+The kernel keeps file contents in RAM (**page cache**), so low "free" RAM is normal: read the `available` column. The CPU loads 64-byte **cache lines**.
+
+- Containers: alert on working set, not usage
+- Kafka and PostgreSQL rely on the OS page cache
+- False sharing: two hot variables on one cache line
+- Coherence doesn't replace `volatile`: only the JMM gives happens-before
+
+### Remember
+- Memory limit = measure with NMT, then add 20–30%.
+- `MaxRAMPercentage=75` is common for ordinary web services.
+- Add `-XX:+ExitOnOutOfMemoryError` so the JVM dies and gets restarted.
+- Huge pages cut the TLB entries needed by 512×.
+### Interview points
+- Why is RSS bigger than `-Xmx`? → Metaspace, threads, direct buffers, GC, malloc too.
+- `OutOfMemoryError` vs `OOMKilled`? → JVM reports full heap, versus kernel SIGKILL.
+- Coherence exists, so why `volatile`? → Store buffers, JIT reordering; need happens-before.
+### Common mistakes
+- Letting a JVM use swap: GC touches swapped heap, 50 ms pauses become seconds.
+- Panicking over a large VSZ; RSS is what to watch.
+- Alerting on `container_memory_usage_bytes`, mistaking page cache for a leak.
+::::
+
 ## 1. Virtual memory
 
 **Key idea:** every process sees its own address space, as if it had the whole memory to itself. The MMU (the address translator inside the CPU) turns virtual addresses into physical ones on every access, using page tables the kernel builds.
@@ -82,6 +142,7 @@ The slides say "virtual memory = physical memory + swap". That's misleading.
 On x86-64 each process has up to 128 TB of virtual addresses, far more than RAM plus swap. A JVM with `-Xmx1g` usually has a VSZ (virtual size) of several GB because it reserves space for the heap, metaspace, code cache and every thread's stack, but its RSS (memory actually in use) is a few hundred MB.
 
 What RAM plus swap really limits is memory that **has been touched and can't be dropped**. A virtual page can come from RAM, swap, or a file on disk (program code, mmap'd files). Don't panic over a big VSZ; watch RSS, and in a container the working set.
+
 :::
 
 `vm.overcommit_memory`: 0 is a heuristic guess (default), 1 always says yes, 2 is strict. When RAM runs out, the kernel **reclaims** roughly in this order:

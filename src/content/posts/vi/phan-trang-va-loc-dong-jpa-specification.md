@@ -37,6 +37,71 @@ flowchart LR
   F -->|"Xem thêm"| H["Slice: lấy size + 1"]
 ```
 
+::::sheet
+### Phân trang bằng OFFSET và LIMIT
+Lấy cả bảng để hiện 12 sản phẩm là phí RAM và băng thông. Phân trang lấy đúng một trang: **`LIMIT`** là số dòng, **`OFFSET`** là số dòng bỏ qua.
+
+- Trang `n`, mỗi trang `size`: `OFFSET = (n - 1) × size`
+- Trang 3, size 10: bỏ 20 dòng
+- Thông tin trang nằm trong query string, link bookmark được
+- OFFSET lớn vẫn đọc qua mọi dòng bị bỏ
+
+### Pageable, Page và Slice
+Controller khai báo tham số **`Pageable`**, Spring tự đọc `page`, `size`, `sort`. `Pageable` đếm trang **từ 0**.
+
+| Kiểu | SQL chạy | Dùng khi |
+| --- | --- | --- |
+| `Page<T>` | lấy trang + `count(*)` | cần thanh số trang |
+| `Slice<T>` | lấy `size + 1` dòng | nút "xem thêm" |
+| `List<T>` | chỉ lấy trang | tự lo điều hướng |
+
+### Chặn đầu vào từ URL
+`size`, `sort` và giá trị lọc đều do người ngoài gửi. Chặn `size` bằng `max-page-size`, lọc cột sort bằng **danh sách trắng**.
+
+```java
+Set<String> SORTABLE = Set.of("price", "name", "id");
+Sort sort = Sort.by(p.getSort().stream()
+    .filter(o -> SORTABLE.contains(o.getProperty()))
+    .toList());
+```
+
+### Specification ghép WHERE động
+**`Specification<T>`** là một mảnh `WHERE`. Mỗi tiêu chí một hàm, trả `null` khi trống; `Specification.allOf` bỏ qua mảnh `null`.
+
+```mermaid
+flowchart TD
+  F["ProductFilter từ URL"] --> A["factoryIn(f)"]
+  F --> B["priceInAnyRange(r)"]
+  F --> C["nameContains(q)"]
+  A --> M["Specification.allOf"]
+  B --> M
+  C --> M
+  M --> R["findAll(spec, pageable)"]
+```
+
+### Dấu ngoặc của khoảng giá
+Nhiều khoảng giá phải **OR với nhau trong một Specification**, rồi mới AND với hãng. Ghép sai thứ tự ra mọi sản phẩm trên 20 triệu của mọi hãng.
+
+```sql
+where p.factory in (?, ?)
+  and (p.price between ? and ? or p.price >= ?)
+```
+
+### Ghi nhớ
+- URL đếm từ 1: bật `one-indexed-parameters`.
+- Khoảng giá là enum, slug lạ thì bỏ.
+- `Product_` metamodel: đổi tên field là lỗi compile.
+- Join 1-n cần `distinct`, kẻo một sản phẩm lặp.
+### Điểm phỏng vấn
+- `Page` khác `Slice`? → Page thêm `count(*)`, Slice lấy `size + 1`.
+- Vì sao whitelist cột sort? → Cột lạ gây 500 hoặc dò trường nhạy cảm.
+- OFFSET sâu chậm thì làm gì? → Chuyển sang keyset pagination.
+### Lỗi thường gặp
+- `@RequestParam int page` bắt buộc, thiếu `?page=` là lỗi 400.
+- Link sang trang khác làm mất các filter đã tick.
+- `LIKE '%từ khoá%'` không dùng được index B-tree.
+::::
+
 ## 1. Vì sao phân trang, và OFFSET/LIMIT làm gì
 
 **Ý chính:** lấy cả bảng ra để hiển thị 12 sản phẩm thì tốn RAM, băng thông và thời gian, càng nhiều dữ liệu càng chậm. Phân trang lấy đúng một trang bằng `LIMIT` (số dòng) và `OFFSET` (bỏ qua bao nhiêu dòng).

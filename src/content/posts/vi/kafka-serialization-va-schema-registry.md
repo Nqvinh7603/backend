@@ -25,6 +25,73 @@ Broker Kafka chỉ thấy byte; ý nghĩa của byte là **hợp đồng** giữ
 **Hình dung:** Schema Registry như kho bản vẽ: mỗi kiện hàng chỉ dán số bản vẽ, người nhận tra số để biết cách mở. Compatibility mode là luật "bản vẽ mới phải lắp được với linh kiện cũ".
 :::
 
+::::sheet
+### Byte và hợp đồng
+Broker Kafka chỉ thấy **byte**. **Serializer** ở producer biến key, value thành byte; **deserializer** ở consumer làm ngược lại và phải khớp.
+
+```java
+// Sai: byte → String → parse lại (thêm một bản copy)
+mapper.readValue(new String(bytes), Order.class);
+// Đúng: đọc thẳng từ byte
+mapper.readValue(bytes, Order.class);
+```
+
+### Chọn format
+JSON dễ bắt đầu nhưng hợp đồng chỉ nằm ngầm trong code. **Avro**, **Protobuf** có schema, nhỏ hơn 2–3 lần và kiểm tương thích trước khi deploy.
+
+| Format | Một đơn hàng | Hợp với |
+| --- | --- | --- |
+| JSON | 85 byte | ít consumer, cùng team |
+| Avro + Registry | 29 byte | hệ sinh thái Kafka |
+| Protobuf | có schema | đã dùng gRPC |
+
+### Schema Registry hoạt động thế nào
+Producer đăng ký schema một lần, nhận **schema id**. Mỗi message chỉ mang 5 byte header: magic byte `0x00` + 4 byte id.
+
+```mermaid
+sequenceDiagram
+  participant P as Producer
+  participant SR as Registry
+  participant C as Consumer
+  P->>SR: đăng ký schema
+  SR-->>P: id = 1
+  P->>C: 0x00 + id + dữ liệu (qua Kafka)
+  C->>SR: lấy schema id 1, cache lại
+```
+
+### Compatibility mode
+Luật Registry áp khi đăng ký bản mới: thay đổi nào được phép và **bên nào nâng trước**. Mặc định là **BACKWARD**.
+
+| Mode | Nâng ai trước |
+| --- | --- |
+| BACKWARD | consumer |
+| FORWARD | producer |
+| FULL | thứ tự nào cũng được |
+| `*_TRANSITIVE` | so với mọi bản cũ |
+
+### Đổi schema an toàn
+Với Avro, thêm hay xoá field **luôn kèm default**. Thay đổi phá vỡ thật thì tạo topic mới.
+
+- Đổi tên field: bị từ chối, trừ khi dùng `aliases`
+- Đổi `string` → `int`: bị từ chối ở mọi mode
+- Topic giữ lâu: dùng `_TRANSITIVE`
+- Production: `auto.register.schemas=false`, đăng ký qua CI
+
+### Ghi nhớ
+- Kafka không có serializer mặc định, không kiểm kiểu.
+- Wire format: `0x00` + 4 byte id + dữ liệu.
+- BACKWARD chỉ so với phiên bản liền trước.
+- Registry sập: client đang chạy vẫn sống nhờ cache.
+### Điểm phỏng vấn
+- Schema Registry làm gì? → Giữ schema, message chỉ mang id 4 byte.
+- BACKWARD thì deploy bên nào trước? → Nâng consumer trước, rồi mới producer.
+- "Unknown magic byte!" nghĩa là gì? → Message không ghi bằng serializer của Registry.
+### Lỗi thường gặp
+- Để Spring gửi header `__TypeId__`, consumer phụ thuộc package của producer.
+- Không bọc `ErrorHandlingDeserializer`, một message hỏng làm consumer lặp lỗi mãi.
+- Bật `auto.register.schemas` ở production, bản build lạ đăng ký schema mới.
+::::
+
 ## 1. Serializer: đặt ở đâu và hay sai ở đâu
 
 **Ý chính:** serializer biến key và value thành byte ở producer; deserializer làm ngược lại ở consumer. Kafka không biết và không kiểm tra kiểu dữ liệu, nên mọi sai lệch chỉ lộ ra khi consumer đọc.

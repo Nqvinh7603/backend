@@ -25,6 +25,74 @@ Most web vulnerabilities come from code that **trusts the wrong thing**: that in
 **Picture it:** the backend is a doorman; each attack is a spot where the doorman trusts the wrong thing, like a note saying "let me in" that claims to come from the boss.
 :::
 
+::::sheet
+### Man-in-the-middle and replay
+TLS stops a man in the middle if the client **verifies the certificate**. Between backends use mTLS or signed requests. A signature **doesn't stop replay**: sign a timestamp and a nonce too.
+
+```mermaid
+flowchart TD
+  A["Partner request arrives"] --> B{"Timestamp off by > 5 min?"}
+  B -->|"Yes"| X["Reject"]
+  B -->|"No"| C{"Signature valid? constant-time"}
+  C -->|"No"| X
+  C -->|"Yes"| D{"Store nonce atomically, SET NX"}
+  D -->|"Seen"| X
+  D -->|"New"| E["Process"]
+```
+
+### SQL injection
+Data mixed into the SQL string is parsed as **code**: `' OR 1=1 --` bypasses login. The main defence is **bind parameters**; column names and `ORDER BY` can't be bound, so use an **allowlist**.
+
+```java
+static final Map<String, String> SORTABLE =
+    Map.of("name", "username",
+           "created", "created_at");
+String column = SORTABLE.get(sort);
+if (column == null) throw badRequest();
+// direction only accepts ASC or DESC
+```
+
+### XSS and CSP
+XSS is injection into the **browser**: the attacker's script runs with the page's rights and can do anything the user can. Encode **on output, by context**.
+
+- Thymeleaf `th:text` escapes; `th:utext` does not.
+- User-authored HTML: an allowlist sanitizer.
+- Second layer: strict CSP with a nonce and `strict-dynamic`.
+- `HttpOnly` only hides the cookie; it doesn't stop XSS.
+
+### CSRF
+The browser **attaches cookies automatically** to every request to a domain, whichever page created it. CSRF only works when authentication is something the browser sends by itself.
+
+| Defence | Effect |
+| --- | --- |
+| GET never changes state | An `<img>` tag does no harm |
+| SameSite `Lax` | No cookie on cross-site POST |
+| CSRF token | The evil page can't read it |
+
+### DDoS and the OWASP Top 10
+DDoS can only be **mitigated**: L3/L4 goes to a scrubbing provider, L7 is yours. The OWASP Top 10 is an awareness document; the verifiable standard is **ASVS**.
+
+| Layer | Who handles it, how |
+| --- | --- |
+| L3/L4: floods, amplification | Cloudflare, AWS Shield |
+| L7: expensive endpoints | CDN cache, rate limits, `429` |
+| OWASP A01 | Broken Access Control: check ownership |
+
+### Remember
+- With XSS, CSRF tokens are useless: the script reads them.
+- Rate-limit login before hashing the password.
+- Cap everything the client controls: body, `size`, lengths.
+- Spring Security 6 defaults are fairly safe: don't turn them off.
+### Interview points
+- XSS vs CSRF? → XSS runs script in the page; CSRF abuses auto-sent cookies.
+- When may you disable CSRF? → Only for pure bearer-token APIs, no cookies.
+- Injection despite PreparedStatement? → `ORDER BY`, column names, concatenated queries, second-order.
+### Common mistakes
+- `csrf.disable()` because AJAX got a 403, which means CSRF works.
+- Storing the nonce before checking the signature: attackers burn others' nonces.
+- Filtering "dangerous characters" on input instead of encoding on output.
+::::
+
 ## 1. Man-in-the-middle
 
 **Key idea:** TLS stops a man-in-the-middle as long as the client validates the certificate. Between two backends the real question is "who is calling me, and was the content changed by a proxy?": use mTLS or signed requests, plus replay protection.

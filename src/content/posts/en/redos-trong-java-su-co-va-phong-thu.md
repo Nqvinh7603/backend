@@ -38,6 +38,71 @@ flowchart TD
   C --> H["Character class over alternation"]
 ```
 
+::::sheet
+### ReDoS in production
+**ReDoS**: an ambiguous pattern meets bad input and runs for seconds, eating CPU. One such pattern on a hot path can take down a large system.
+
+| Incident | Pattern | Impact |
+| --- | --- | --- |
+| Stack Overflow, 7/2016 | `\s+$` on ~20,000 spaces | Down 34 minutes |
+| Cloudflare, 7/2019 | `.*(?:.*=.*)` in the WAF | Traffic lost 27 minutes |
+
+### Spotting it in a thread dump
+ReDoS **leaves no exception**: just `RUNNABLE` threads at 100% CPU. A few dozen such requests drain Tomcat's thread pool.
+
+```text
+$ jcmd <pid> Thread.print
+"http-nio-8080-exec-7" RUNNABLE
+  at java.util.regex.Pattern$Loop.match
+  at java.util.regex.Pattern$GroupTail.match
+  at java.util.regex.Pattern$CharProperty.match
+  ... (deep, repeating stack)
+```
+
+### Defence in layers
+No single layer is enough. The root-cause fix gives each stretch of input exactly **one way to match**.
+
+```mermaid
+flowchart TD
+  A["Request input"] --> B["Length limit at server, proxy"]
+  B --> C{"Pattern from outsiders?"}
+  C -->|"Yes"| D["RE2/J, always linear"]
+  C -->|"No"| E["Unambiguous pattern"]
+  E --> F["CharSequence with deadline"]
+```
+
+### Java has no regex timeout
+`future.get(timeout)` plus `cancel(true)` **cannot stop** a regex: the engine never checks the interrupt flag. Measured: the client fails at 100 ms, the worker runs on for 15.4 seconds.
+
+- Wrap input in a `CharSequence` whose `charAt` throws past the deadline.
+- The engine calls `charAt` constantly, so it stops near the deadline.
+- `@Size` next to `@Pattern` doesn't help: check order isn't guaranteed.
+- Use `@GroupSequence` or limit the body at an outer layer.
+
+### Rewriting the pattern
+Remove ambiguity: negated classes, required separators, lookbehind. All three fixes measured at **0 ms**.
+
+| Before | After | Old time |
+| --- | --- | --- |
+| `\s+$` with `find` | `(?<!\s)\s+$` | 630 ms |
+| `.*.*=.*` with `find` | `^[^=]*=.*` | 87 s |
+| `(a\|b)*` | `[ab]*` | `StackOverflowError` |
+
+### Remember
+- Patterns are `static final`; no `String.matches` on hot paths.
+- Test key patterns with long worst-case input and `@Timeout`.
+- SonarQube S5852 and CodeQL `java/redos` catch it early.
+- Simple formats parsed constantly: hand-written linear code.
+### Interview points
+- 100% CPU, no error logs? → Thread dump: many `RUNNABLE` threads in `java.util.regex`.
+- Does Java have a regex timeout? → No; use a deadline-aware `CharSequence`.
+- Why is `(a|b)*` dangerous? → One recursion per iteration; `StackOverflowError` bypasses `catch`.
+### Common mistakes
+- Believing a timeout on another thread fixes it: the CPU stays busy.
+- Trusting `@Size` to block long input before `@Pattern` runs.
+- Relying on `catch (Exception e)`; `StackOverflowError` still kills the thread.
+::::
+
 ## 1. ReDoS in production
 
 **Key idea:** one ambiguous pattern on a hot path is enough to take down a large system. Stack Overflow was down 34 minutes because of `\s+$`; Cloudflare lost global traffic for 27 minutes because of `.*.*=.*`.

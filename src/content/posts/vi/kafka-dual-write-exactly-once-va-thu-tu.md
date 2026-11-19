@@ -24,6 +24,66 @@ Ba câu hỏi "khó nhất" của hệ thống dùng message: ghi DB và gửi e
 **Hình dung:** outbox giống phiếu gửi hàng dán ngay vào hoá đơn: thu tiền và lập phiếu xảy ra cùng lúc, còn shipper (CDC) đến lấy phiếu sau. Shipper có thể giao hai lần, nên người nhận phải kiểm mã phiếu.
 :::
 
+::::sheet
+### Dual write là gì
+**Dual write** là một thao tác phải ghi vào hai nơi và cần cả hai cùng thành công hoặc cùng không. Hai lần đều vào Kafka thì **Kafka transaction** lo được; DB cộng Kafka thì không có transaction chung.
+
+- Ghi DB rồi gửi event: gửi lỗi, DB đã đổi
+- Gửi event rồi ghi DB: DB lỗi, event đã đi
+- `@Transactional` quanh `send()`: commit lỗi, event vẫn đi
+
+### Transactional outbox
+Ghi trạng thái và một dòng vào bảng **`outbox`** trong **cùng** transaction DB; **CDC** (Debezium đọc WAL) đẩy dòng đó ra Kafka. Giá phải trả: trễ và at-least-once.
+
+```mermaid
+flowchart TD
+  S["Service"] -->|"một transaction"| DB["Bảng balance + bảng outbox"]
+  DB -->|"CDC đọc WAL"| K["Kafka topic"]
+  K --> C["Consumer idempotent"]
+```
+
+### Exactly-once nói cho đúng
+Exactly-once của Kafka chỉ phủ luồng **Kafka → Kafka** (ghi Kafka và commit offset). Luồng có side effect như ghi DB, gửi email thì là **at-least-once + consumer idempotent**.
+
+| Luồng | Cách làm |
+| --- | --- |
+| Kafka → Kafka | Kafka transaction |
+| Kafka → DB, email | At-least-once + idempotent |
+
+### Không mất message
+At-least-once cần cả hai đầu. Producer mất khi không retry hoặc leader chết trước khi follower chép; consumer mất khi **commit trước khi xử lý**.
+
+- Producer: `acks=all`, bật idempotence, retry
+- Topic: RF 3, `min.insync.replicas=2`
+- Consumer: commit sau khi xử lý, `group.id` cố định
+- Chặn trùng: unique constraint hoặc ghi đè
+
+### Thứ tự message
+Kafka chỉ giữ thứ tự **trong một partition**. Phần lớn bài toán chỉ cần thứ tự theo từng đơn, từng người: cho cùng **key** để vào cùng partition.
+
+```java
+// key = orderId: mọi event của đơn vào một partition
+kafkaTemplate.send("orders", order.id(), event);
+// consumer: xử lý tuần tự trong partition,
+// kiểm version để bỏ event cũ tới muộn
+```
+
+### Ghi nhớ
+- Không có transaction chung cho DB và Kafka.
+- DB + Kafka: dùng transactional outbox.
+- Exactly-once chỉ phủ Kafka → Kafka.
+- Thứ tự đầu-cuối: cùng key, idempotent producer, xử lý tuần tự.
+### Điểm phỏng vấn
+- Bọc `send()` trong transaction DB được không? → Không; Kafka không tham gia transaction DB.
+- Có exactly-once, sao vẫn idempotent? → Ghi DB nằm ngoài transaction Kafka.
+- Nhược điểm của outbox? → Trễ thêm, bảng phình, chỉ at-least-once.
+### Lỗi thường gặp
+- Tin "Kafka exactly-once" nghĩa là email, chuyển tiền chỉ xảy ra một lần.
+- Commit offset trước khi xử lý xong, consumer chết là mất message.
+- Gửi không có key rồi mong event một đơn đúng thứ tự.
+::::
+
+
 ## 1. Dual write: hai kiểu
 
 **Ý chính:** dual write là một quy trình phải ghi vào hai nơi và cần cả hai cùng thành công hoặc cùng không. Ghi hai lần vào Kafka thì Kafka transaction lo được; ghi DB và Kafka thì không có transaction chung.

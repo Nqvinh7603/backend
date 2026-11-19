@@ -35,6 +35,80 @@ flowchart LR
   OOM --> DUMP["Heap dump → MAT"]
 ```
 
+::::sheet
+### What counts as garbage
+The JVM doesn't count references. It starts from the **GC roots** and follows every reference; anything it can't reach is garbage, even objects pointing at each other.
+
+- Locals and parameters of running threads
+- `static` fields of loaded classes
+- Live threads and held monitors
+- References from native code (JNI)
+
+### The generational heap
+Most objects **die young**, so the heap splits into young and old. Cleaning young is cheap because cost scales with **live** objects, not garbage.
+
+| Area | What happens |
+| --- | --- |
+| Eden | `new` allocates fast through a TLAB |
+| Survivor | Minor GC copies live objects, age +1 |
+| Old | Old enough (max 15) gets promoted here |
+| Old is full | Mixed GC; if too slow, Full GC |
+
+### Picking a collector
+Every collector marks, then frees space; they differ in whether that happens while the app is **stopped** (stop-the-world) or **concurrently**. Pick by goal and decide with a load test.
+
+| Collector | Pause | Fits |
+| --- | --- | --- |
+| Parallel | Medium, grows with heap | Batch, throughput first |
+| G1 (default) | Targets ~200 ms | Most web services |
+| ZGC | Under 1 ms | Large heaps, tight SLOs |
+
+### Flags and the GC log
+The setting that matters most is **heap size**, then the collector and the pause target. In the log, heap **after GC** growing for hours is a leak sign.
+
+```bash
+java -Xms2g -Xmx2g -XX:+UseG1GC \
+  -XX:MaxGCPauseMillis=200 \
+  -Xlog:gc*:file=/var/log/app/gc.log \
+  -XX:+HeapDumpOnOutOfMemoryError \
+  -XX:+ExitOnOutOfMemoryError -jar app.jar
+```
+
+### The kinds of OutOfMemoryError
+The text after the colon tells you **which area ran out**; there are six. `OOMKilled` (exit 137) is the kernel killing a process whose total RSS beat the limit, not a Java OOM.
+
+- `Java heap space`: a leak or loading too much, read the dump
+- `Metaspace`: dynamic classes, ClassLoader leak on redeploy
+- `direct buffer memory`: Netty, NIO holding native buffers
+- `unable to create native thread`: an unbounded thread pool
+
+### Finding a leak in production
+Confirm with numbers, take a **heap dump**, open it in Eclipse MAT, find the object with the biggest **retained size** and its path to a GC root.
+
+```mermaid
+flowchart TD
+  A["Old after GC keeps growing"] --> B["GC.class_histogram twice"]
+  B --> C["jcmd GC.heap_dump"]
+  C --> D["MAT: Dominator Tree"]
+  D --> E["Path to GC Roots"]
+  E --> F["Fix code, soak test"]
+```
+
+### Remember
+- A Java leak is a reference you no longer need.
+- G1 balances; ZGC pauses under 1 ms but costs CPU.
+- Serial/Parallel/G1 pauses grow with live data; ZGC's don't.
+- Always enable `-XX:+HeapDumpOnOutOfMemoryError`.
+### Interview points
+- How does the GC find garbage? → Walks from GC roots, no reference counting.
+- G1 vs ZGC? → G1 stops to copy, ZGC relocates concurrently.
+- Free heap but still OOM? → Metaspace, direct buffers, native threads, huge arrays.
+### Common mistakes
+- Raising `-Xmx` to "fix" a leak: the app just dies later.
+- Calling `System.gc()` or hard-setting `-Xmn` for G1.
+- Confusing a container's `OOMKilled` with the JVM's `OutOfMemoryError`.
+::::
+
 ## 1. What is garbage: reachability and GC roots
 
 **Key idea:** the JVM doesn't count references; it starts from the GC roots, follows every reference and marks whatever it reaches. Unmarked objects are garbage, even if they point at each other.

@@ -39,6 +39,71 @@ flowchart TD
   SF["Hằng static final"] -.->|bẫy| IN["Bị chép vào nơi dùng"]
 ```
 
+::::sheet
+### Object bất biến là gì
+**Bất biến** (immutable) là tạo xong chỉ đọc, không sửa; "sửa" trả về object mới. Như hoá đơn đã in: dùng chung giữa các thread không cần khoá.
+
+- Mọi field `private final`, không setter
+- Class `final` để lớp con không thêm trạng thái
+- **Copy phòng thủ** field sửa được (`List`, `Date`, mảng)
+- "Sửa" bằng method `withX(...)` trả object mới
+
+### Record: bất biến trong một dòng
+Java 16+ `record` sinh constructor, accessor, `equals`, `hashCode`, `toString`. Nhưng chỉ bất biến **nông**: vẫn phải `List.copyOf`.
+
+```java
+record Customer(String name, List<String> tags) {
+    Customer {  // compact constructor
+        Objects.requireNonNull(name);
+        tags = List.copyOf(tags);
+    }
+}
+```
+
+### equals đi cùng hashCode
+Override `equals` thì **bắt buộc** override `hashCode`: hai object bằng nhau phải cùng hash, vì `HashMap` tìm **bucket** theo hash trước.
+
+```mermaid
+flowchart TD
+  K["map.get(key)"] --> H["hashCode chọn bucket"]
+  H --> E["equals so trong bucket"]
+  E --> R["Trả giá trị"]
+  H -.->|"hash khác dù equals"| M["Sai bucket: không tìm thấy"]
+```
+
+### final khoá gì
+`final` khoá **tham chiếu**, không khoá object: `final List` vẫn `add` được. Ý nghĩa tuỳ chỗ đặt.
+
+| Đặt ở | Ý nghĩa |
+| --- | --- |
+| Biến, field | Chỉ gán đúng một lần |
+| Method | Lớp con không override được |
+| Class | Không ai kế thừa được |
+| `static final` | Hằng của class |
+
+### Bẫy hằng static final
+Hằng `static final` kiểu nguyên thuỷ hoặc `String` là **compile-time constant**: javac chép thẳng giá trị vào class dùng nó.
+
+- Sửa `MAX = 20`, chỉ build lại `Config`: nơi dùng vẫn thấy 10
+- Thư viện dùng chung: giá trị có thể đổi thì đừng làm hằng public
+- Thay bằng method `static int max()` hoặc đọc từ config
+- Hằng thật sự cố định (`Math.PI`) thì inline là tốt
+
+### Ghi nhớ
+- `static` và `final` là hai trục độc lập.
+- `==` so identity; `equals` so nội dung nếu được override.
+- Enum so bằng `==` được vì mỗi hằng là duy nhất.
+- `toString` không in mật khẩu, token, số thẻ.
+### Điểm phỏng vấn
+- Vì sao override `equals` phải có `hashCode`? → HashMap tìm bucket theo hash trước `equals`.
+- Record có bất biến hoàn toàn? → Không, chỉ nông; collection vẫn phải copy.
+- `final List` thêm phần tử được không? → Được; `final` chỉ cấm gán lại.
+### Lỗi thường gặp
+- Quên `hashCode`: `HashSet.contains` trả `false` dù object đã có.
+- So chuỗi bằng `==`: `"a" == new String("a")` là `false`.
+- Record chứa `List` sửa được mà không `List.copyOf`.
+::::
+
 ## 1. Class và object bất biến (immutable)
 
 **Ý chính:** object bất biến chỉ tạo và đọc được, không sửa được sau khi tạo; thao tác "sửa" trả về object mới. Nhờ vậy nó dùng chung giữa các thread mà không cần khoá.
@@ -100,6 +165,7 @@ Record chỉ bất biến *nông*: field không gán lại được, nhưng obje
 | `hashCode()` | hash theo identity | khớp với `equals`: bằng nhau thì cùng hash |
 
 Hợp đồng của `equals`: phản xạ (`x.equals(x)`), đối xứng, bắc cầu, nhất quán (gọi nhiều lần cùng kết quả), và `x.equals(null) == false`. `toString()` được gọi tự động khi in object hoặc nối chuỗi.
+
 
 :::pitfall[Override `equals` mà không override `hashCode` làm hỏng `HashMap` và `HashSet`]{level=junior}
 **Override `equals` thì bắt buộc override `hashCode`**: hai object `equals` nhau phải cùng `hashCode`. Slide không nhắc, nhưng đây là câu phỏng vấn kinh điển. Vi phạm thì cho object vào `HashSet` rồi mà `contains` lại trả về `false`.

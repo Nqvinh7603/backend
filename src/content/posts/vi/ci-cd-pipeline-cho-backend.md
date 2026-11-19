@@ -22,6 +22,74 @@ Pipeline CI/CD là con đường duy nhất từ commit tới production; nó ch
 **Hình dung:** pipeline giống dây chuyền kiểm định ở nhà máy: mỗi trạm loại hàng lỗi càng sớm càng rẻ, và sản phẩm đã qua kiểm định được dán tem rồi chuyển đi, không ai làm lại một chiếc mới ở cửa hàng.
 :::
 
+::::sheet
+### CI, delivery và deployment
+Ba bước nối tiếp: **CI** build và test mỗi commit, **continuous delivery** luôn có bản bấm nút là lên production, **continuous deployment** bỏ luôn nút bấm.
+
+| | Tự động tới | Hợp với |
+| --- | --- | --- |
+| CI | build + test mỗi commit | mọi team |
+| Delivery | staging, prod chờ duyệt | đa số team backend |
+| Deployment | production | web nhiều deploy mỗi ngày |
+
+### Hình dạng pipeline
+Bước **rẻ và hay hỏng chạy trước**. PR chỉ build và test; `main` thêm image và staging; tag `v1.4.0` promote đúng image đó.
+
+```mermaid
+flowchart TD
+  PR["Pull request"] --> BT["Compile, unit, Testcontainers, static analysis"]
+  M["Push main"] --> BT
+  BT --> IMG["Build image, quét, push sha-commit"]
+  IMG --> STG["Deploy staging"]
+  TAG["Tag v1.4.0"] --> PRO["Gắn tag 1.4.0 cho digest đã có"]
+  PRO --> PROD["Duyệt rồi deploy production"]
+```
+
+### Build một lần, promote nhiều lần
+Image build từ `main` **một lần**; staging và production chạy đúng **digest** đó. Môi trường chỉ khác config.
+
+- Tag bất biến `sha-<commit>`, release thêm tag SemVer `1.4.0`
+- Không deploy `latest`
+- Quét lỗ hổng trước khi push image
+- Build lại từng môi trường: thứ chạy prod chưa từng được test
+
+### Giữ secret trong CI
+Ưu tiên **OIDC**: GitHub cấp token ngắn hạn, cloud đổi ra credential tạm, không còn key dài hạn để lộ.
+
+```yaml
+permissions:
+  contents: read
+  id-token: write   # cho OIDC
+jobs:
+  deploy:
+    environment: production
+```
+
+### Migration và rollback
+Flyway chạy **trước** rollout và phải tương thích ngược (**expand → contract**), vì pod cũ và mới cùng chạy trên schema mới.
+
+| Tình huống | Cách xử lý |
+| --- | --- |
+| Code lỗi | Deploy lại digest cũ |
+| Lỗi logic | Tắt feature flag trước |
+| Migration sai | Viết migration mới sửa tiến |
+| Đổi tên cột | Tách qua nhiều release |
+
+### Ghi nhớ
+- Rollback code không rollback được database; schema chỉ đi tiến.
+- Quality gate gắn vào required status check của `main`.
+- Đo DORA: tần suất deploy, lead time, tỉ lệ lỗi, thời gian khôi phục.
+- PR nên có kết quả trong khoảng 10 phút.
+### Điểm phỏng vấn
+- Vì sao build một lần rồi promote? → Thứ chạy production đúng là thứ đã test.
+- Quản lý secret thế nào? → Environment secrets, OIDC, `permissions` tối thiểu.
+- Deploy lỗi sau migration? → Deploy lại digest cũ; sửa schema bằng migration mới.
+### Lỗi thường gặp
+- Dùng action bên thứ ba theo tag: tag có thể bị dời sang code độc hại.
+- Sửa file migration đã chạy: Flyway báo checksum mismatch.
+- Dùng `pull_request_target` để build code từ fork kèm secrets.
+::::
+
 ## 1. CI, continuous delivery và continuous deployment
 
 **Ý chính:** ba khái niệm nối tiếp nhau. CI trả lời "code này có hỏng gì không", continuous delivery trả lời "bản này có sẵn sàng phát hành không", continuous deployment bỏ luôn bước người bấm nút.
@@ -87,6 +155,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
+
         with:
           distribution: temurin
           java-version: '21'

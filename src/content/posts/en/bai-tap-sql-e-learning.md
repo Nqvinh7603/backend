@@ -38,6 +38,74 @@ flowchart LR
   Q --> RK["Keep ties: DENSE_RANK"]
 ```
 
+::::sheet
+### Where the data lives
+**Rating** belongs to the enrolment `user_course`, not to `course`. Per-lesson progress lives in `user_course_lesson`; a lesson belongs to a course through its chapter.
+
+```mermaid
+flowchart TD
+  U["user"] --> UC["user_course: rating, review"]
+  C["course"] --> UC
+  UC --> UCL["user_course_lesson: progress"]
+  C --> CH["chapter"]
+  CH --> L["lesson"]
+  L --> UCL
+```
+
+### Fan-out when joining children
+Joining `course → chapter → lesson` **repeats** each chapter once per lesson, so `COUNT(ch.id)` counts lessons, not chapters.
+
+```sql
+SELECT c.name,
+  COUNT(DISTINCT ch.id) AS chapters,
+  COUNT(l.id)           AS lessons
+FROM course c
+LEFT JOIN chapter ch ON ch.course_id = c.id
+LEFT JOIN lesson l   ON l.chapter_id = ch.id
+GROUP BY c.id, c.name;
+```
+
+### LEFT JOIN: filter in ON
+Conditions on the right-hand table go in **`ON`**. Put them in `WHERE` and the NULL rows drop out, turning it into an INNER JOIN.
+
+| Put `status = 'DONE'` in | Result |
+| --- | --- |
+| `ON` | Students with no progress still show, count 0 |
+| `WHERE` | Students with no progress vanish |
+
+### Percentages and ranking
+Compute total lessons and DONE lessons in **two separate CTEs** (no fan-out), both counting only `ACTIVE` lessons, then join.
+
+- `100.0 * done / NULLIF(total, 0)`: no integer division, no divide by 0
+- Numerator and denominator filtered differently: over 100%
+- `LIMIT 5` cuts through ties; keep them with `DENSE_RANK`
+- Ranking by average rating needs a minimum review count
+
+### Review the schema like a PR
+The schema is fine for learning JOINs, but as a real PR it needs changes.
+
+| Problem | Proposal |
+| --- | --- |
+| Three tables user, teacher, admin | One `account` + role |
+| Free-text `status varchar` | `ENUM` or `CHECK` |
+| No `completed_at` | Add it, written once |
+| Column named `order` (keyword) | Rename to `position` |
+
+### Remember
+- Counting parents after joining children: `COUNT(DISTINCT)` or CTEs.
+- With `SUM`, `DISTINCT` can't help: aggregate before joining.
+- `updated_date` is the last edit, not the completion time.
+- In MySQL, verify foreign keys with `SHOW CREATE TABLE`.
+### Interview points
+- Why is rating on `user_course`? → It's an attribute of the student–course N–M link.
+- How to compute % completed? → Two counting CTEs, LEFT JOIN, `NULLIF`, `100.0`.
+- Redundant `course_id` in the progress table? → Can drift; check it or use a composite FK.
+### Common mistakes
+- `course_id` in `user_course_lesson` drifts from `lesson → chapter → course`, no constraint catches it.
+- Inline `REFERENCES` in MySQL: silently ignored, no foreign key.
+- Filtering the LEFT JOIN's right table in `WHERE`, losing rows.
+::::
+
 ## 1. The pet project's E-Learning schema
 
 **Key idea:** learners, teachers and admins are three separate tables; the enrolment `user_course` holds the rating, and per-lesson progress lives in `user_course_lesson`. A lesson belongs to a course through its chapter (`lesson → chapter → course`); `lesson` has no `course_id`.
@@ -103,6 +171,7 @@ The crux: the rating sits on `user_course` and can be NULL; you need a minimum n
 SELECT c.id, c.name,
        ROUND(AVG(uc.rating), 2) AS avg_rating,
        COUNT(uc.rating)         AS ratings
+
 FROM course c
 JOIN user_course uc ON uc.course_id = c.id
 WHERE c.status = 'ACTIVE'

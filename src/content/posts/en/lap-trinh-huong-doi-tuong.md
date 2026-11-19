@@ -24,6 +24,74 @@ A real backend has hundreds of business concepts (orders, customers, payments...
 **Picture it:** a class is a bun mold, each object is one bun; an access modifier is a door: locked (`private`), open to the household (package), to the descendants (`protected`), or to everyone (`public`).
 :::
 
+::::sheet
+### Classes and objects
+A **class** is the mould (fields + methods); an **object** is one instance cast from it with `new`. Every object has its own state, behaviour and identity.
+
+| Part | In code | Example |
+| --- | --- | --- |
+| State | fields | name, age |
+| Behaviour | methods | eat, bark |
+| Identity | reference | two same-named dogs still differ |
+
+### Constructors make objects valid
+A **constructor** has the class's name, no return type, and only runs through `new`. It checks the **invariant** (a rule that must always hold, e.g. age ≥ 0) at birth.
+
+```java
+Animal(String name) {
+    this(name, 0);       // constructor chaining
+}
+Animal(String name, int age) {
+    if (age < 0) throw new IllegalArgumentException();
+    this.name = name;    // this.name is the field
+    this.age = age;
+}
+```
+
+### static belongs to the class
+A **`static`** member has a single copy shared by every instance and no `this`. Use it when the value doesn't depend on each object's state.
+
+```mermaid
+flowchart TD
+  C["class Animal: static count = 3"]
+  A1["dog1: Mực"] -.->|shared| C
+  A2["dog2: Vàng"] -.->|shared| C
+  A3["dog3: Đốm"] -.->|shared| C
+```
+
+### Packages and imports
+A **package** groups related classes and creates a namespace, so `java.util.Date` and `java.sql.Date` don't clash. Classes from another package need an `import`.
+
+- Lower case, reversed domain: `com.company.module`
+- The folder must match the package name
+- `java.lang` is always imported
+- Package-by-feature usually ages better than by-layer
+
+### The four access levels
+Start from **`private`** and widen only when you must, because anything `public` becomes a contract with the outside.
+
+| Modifier | Who can see it |
+| --- | --- |
+| `private` | the class only |
+| default | the same package |
+| `protected` | same package + subclasses |
+| `public` | everywhere |
+
+### Remember
+- Declare any constructor and the default constructor disappears.
+- Mutable `static` state is a global variable in disguise.
+- Top-level classes can only be `public` or default.
+- A constructor calling setters is only safe in a `final` class.
+### Interview points
+- Class vs object? → The class is the mould; objects come from `new`.
+- Why is `main` static? → The JVM calls it before any object exists.
+- Why is static mutable state bad in Spring? → Race conditions, hard to test, memory leaks.
+### Common mistakes
+- Writing `void Animal()` thinking it's a constructor; it's a plain method.
+- Thinking `protected` opens only to subclasses: it opens the whole package.
+- Forgetting the no-arg constructor JPA and Jackson need.
+::::
+
 The rest of the series: immutable objects, `equals`/`hashCode` and `final` in [part 2](/en/posts/bat-bien-equals-hashcode-va-final); inheritance, encapsulation and polymorphism in [part 3](/en/posts/ke-thua-dong-goi-va-da-hinh); abstraction and initialization order in [part 4](/en/posts/abstract-class-va-interface); UML and class relationships in [part 5](/en/posts/lap-trinh-huong-doi-tuong-phan-2); wrappers, `BigDecimal` and `String` in [part 6](/en/posts/wrapper-bigdecimal-va-string).
 
 ## 1. Objects and classes

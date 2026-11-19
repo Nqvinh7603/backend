@@ -37,6 +37,80 @@ flowchart LR
   F --> G["Fat jar: java -jar"]
 ```
 
+::::sheet
+### POM và toạ độ GAV
+`pom.xml` khai báo dự án là ai, dùng thư viện gì, build thế nào. Mỗi artifact có toạ độ duy nhất **groupId:artifactId:version**.
+
+| Trường | Ý nghĩa | Ví dụ |
+| --- | --- | --- |
+| `groupId` | Tổ chức, tên miền đảo ngược | `com.example` |
+| `artifactId` | Tên dự án, module | `shop` |
+| `version` | `-SNAPSHOT` là bản đang phát triển | `0.0.1-SNAPSHOT` |
+
+### Lifecycle, phase và goal
+Gọi một **phase** là chạy mọi phase trước nó: `mvn package` chạy cả `compile` và `test`. Việc thật do **goal của plugin** gắn vào phase.
+
+```mermaid
+flowchart TD
+  V["validate"] --> C["compile: compiler:compile"]
+  C --> T["test: surefire:test"]
+  T --> P["package: jar, rồi repackage"]
+  P --> VE["verify"]
+  VE --> I["install: chép vào ~/.m2"]
+  I --> D["deploy: đẩy lên repository"]
+```
+
+### Scope và phụ thuộc bắc cầu
+**Scope** cho biết thư viện cần ở giai đoạn nào. Lab khai báo 9 dependency nhưng `mvn dependency:tree` in ra 105 dòng; trùng thì bản **gần gốc nhất** thắng.
+
+| Scope | Có trong jar chạy | Ví dụ |
+| --- | --- | --- |
+| `compile` | Có | `spring-boot-starter-web` |
+| `runtime` | Có, không có lúc compile | Driver JDBC |
+| `test` | Không | `spring-boot-starter-test` |
+| `provided` | Không, server cung cấp | Servlet API trên Tomcat ngoài |
+
+### Starter parent và BOM
+Spring Boot chọn sẵn bộ version chạy được với nhau. Parent hoặc **BOM** đưa bảng đó vào `dependencyManagement`, nên dependency **không cần version**.
+
+- `dependencyManagement` chỉ chọn version, không thêm thư viện
+- Có parent công ty: import BOM `spring-boot-dependencies`
+- Starter gói theo tính năng: web = MVC + Jackson + Tomcat
+- Nâng vì bản vá: ghi đè property, ví dụ `hibernate.version`
+
+### Sửa lỗi tải thư viện
+`mvnw` tải đúng bản Maven dự án cần; thư viện nằm trong cache **`~/.m2/repository`**. Lỗi tải thì sửa đúng chỗ hỏng, không xoá cả `.m2`.
+
+```mermaid
+flowchart TD
+  E["could not resolve, invalid LOC header"] --> U["./mvnw -U clean package"]
+  U -->|"vẫn lỗi"| R["Xoá đúng thư mục artifact hỏng"]
+  R -->|"vẫn lỗi"| M["Mạng bị chặn: proxy, mirror trong settings.xml"]
+```
+
+### Fat jar và DevTools
+`spring-boot-maven-plugin` gói code, mọi thư viện và một **launcher** vào một jar chạy bằng `java -jar`, Tomcat nằm sẵn trong đó.
+
+- Lab: jar thường 64 KB, fat jar 58 MB (68 jar thư viện)
+- `JarLauncher` đọc jar lồng trong jar rồi gọi `main`
+- Jar là mặc định; war chỉ khi deploy lên Tomcat ngoài
+- DevTools tự bị loại khỏi fat jar
+
+### Ghi nhớ
+- Class `@SpringBootApplication` đặt ở package gốc.
+- `target/` là output, không commit.
+- File trong `static/` ai cũng tải được qua URL.
+- Không commit `~/.m2/settings.xml`: thường chứa mật khẩu.
+### Điểm phỏng vấn
+- Phase khác goal? → Phase là bước trừu tượng; goal là việc cụ thể của plugin.
+- Vì sao dependency không có version? → Parent, BOM của Boot quản lý version.
+- Hai version cùng một jar? → Gần gốc nhất thắng; ép bằng `dependencyManagement`.
+### Lỗi thường gặp
+- Dùng toạ độ cũ `mysql:mysql-connector-java`; đúng là `com.mysql:mysql-connector-j`.
+- Tự ghi version cho thư viện Boot đã quản lý, lệch bảng version.
+- `ddl-auto=update` trên production thay vì Flyway, Liquibase.
+::::
+
 ## 1. Maven giải quyết việc gì
 
 **Ý chính:** Maven là công cụ build (build tool): nó tải thư viện, biên dịch, chạy test và đóng gói theo một quy trình chuẩn, nên ai clone dự án về cũng build ra cùng một kết quả.

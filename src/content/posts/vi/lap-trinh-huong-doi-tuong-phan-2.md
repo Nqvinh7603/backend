@@ -24,6 +24,92 @@ Biết cú pháp [class và object](/posts/lap-trinh-huong-doi-tuong), [bất bi
 **Hình dung:** composition như phòng trong một ngôi nhà (phá nhà thì mất phòng); aggregation như đồ nội thất (dọn nhà thì mang đi được).
 :::
 
+::::sheet
+### Đọc một class diagram
+Mỗi class là một **hộp 3 ngăn**: tên, thuộc tính, method. Sơ đồ dùng để **giao tiếp** thiết kế, chỉ vẽ class quan trọng cho điều cần nói.
+
+| Ký hiệu | Ý nghĩa |
+| --- | --- |
+| `+` / `-` | public / private |
+| `#` / `~` | protected / package-private |
+| Gạch chân | Thành viên `static` |
+| `/` | Thuộc tính dẫn xuất, không lưu |
+
+### Sáu quan hệ, chặt tới lỏng
+Mỗi quan hệ nhận ra bằng **một câu hỏi** và có một dạng code riêng. Càng xuống dưới, hai class càng ít ràng buộc nhau.
+
+```mermaid
+flowchart TD
+  A["Kế thừa: A là một B, extends"] --> B["Triển khai: implements interface"]
+  B --> C["Composition: thoi đặc, sống chết cùng"]
+  C --> D["Aggregation: thoi rỗng, sống độc lập"]
+  D --> E["Association: field, biết nhau lâu dài"]
+  E --> F["Dependency: dùng tạm, nét đứt"]
+```
+
+### Composition: sống cùng, chết cùng
+Tổng thể **tự tạo** phần và không chia sẻ nó. Xoá `Order` thì các `OrderLine` mất theo; một dòng không nằm ở hai đơn.
+
+```java
+public class Order {
+  private final List<OrderLine> lines =
+      new ArrayList<>();
+  public void addItem(String sku, int qty,
+      BigDecimal price) {
+    lines.add(new OrderLine(sku, qty, price));
+  }
+  public List<OrderLine> lines() {
+    return List.copyOf(lines); }
+}
+```
+
+### Composition hay aggregation
+Hỏi: **ai gọi `new` và ai chịu vòng đời?** Câu trả lời quyết định cascade delete ở database.
+
+- Composition: tổng thể tự `new`, không lộ setter
+- Aggregation: phần tạo ở ngoài rồi truyền vào (`Team`, `Player`)
+- Có `setHead(Head)` public là aggregation
+- JPA: composition là `cascade = ALL, orphanRemoval = true`
+
+### Association và dependency
+**Association** là giữ tham chiếu lâu dài (field). **Dependency** là dùng tạm: tham số, biến cục bộ, gọi static. A phụ thuộc B khi B đổi có thể buộc A đổi.
+
+```java
+class Driver {
+  private Car car;            // association
+}
+class ReportService {
+  byte[] export(Report r,
+      PdfRenderer renderer) { // dependency
+    return renderer.render(r);
+  }
+}
+```
+
+### Composition hơn inheritance
+Bọc một object và uỷ quyền cho nó thay vì kế thừa class cụ thể. Đây là nền của **Decorator, Strategy, Adapter**.
+
+| | Kế thừa | Composition |
+| --- | --- | --- |
+| Phụ thuộc vào | Chi tiết cài đặt lớp cha | API public của interface |
+| Đổi hành vi lúc chạy | Không | Truyền object khác |
+| Lộ method lớp cha | Có | Không |
+
+### Ghi nhớ
+- Mũi tên kế thừa: nét liền, tam giác rỗng chỉ vào cha.
+- Triển khai: nét đứt, tam giác rỗng chỉ vào interface.
+- Association hai chiều chỉ khi thật cần.
+- Dùng association lúc phân tích, làm rõ lúc thiết kế.
+### Điểm phỏng vấn
+- Composition khác aggregation? → Composition tự tạo phần, phần chết theo; aggregation nhận từ ngoài.
+- `Car` có `setEngine` public? → Aggregation, vì phần tạo ở ngoài, tráo được.
+- Association khác dependency? → Association là field; dependency là tham số, biến cục bộ.
+### Lỗi thường gặp
+- Nói composition "khởi tạo trong class thành phần"; đúng là trong class tổng thể.
+- Association hai chiều không cần thiết: vòng lặp JSON, N+1 query.
+- Vẽ sơ đồ 60 class, không ai đọc nổi.
+::::
+
 ## 1. UML class diagram
 
 **Ý chính:** UML class diagram vẽ mỗi class thành một hộp 3 ngăn (tên, thuộc tính, method) cùng ký hiệu phạm vi truy cập. Nó dùng để **giao tiếp** thiết kế, không phải để sinh code.

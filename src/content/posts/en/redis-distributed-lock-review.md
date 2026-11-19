@@ -38,6 +38,73 @@ flowchart TD
   G --> H["Fencing token at resource"]
 ```
 
+::::sheet
+### Lock for saving work or correctness
+The first review question: is this lock about **efficiency** (avoid doing work twice) or **correctness** (two holders at once means wrong data)?
+
+| Kind | Example | Enough? |
+| --- | --- | --- |
+| Efficiency | Two pods send one email | One node `SET NX PX` |
+| Correctness | One seat sold twice | Add a fencing token |
+
+### Acquire and release correctly
+Acquire with one atomic command carrying a **random token** and a TTL. Release and extend must **compare the token** in a Lua script, since Redis runs the whole script with nothing in between.
+
+```lua
+-- SET lock:order:42 <uuid> NX PX 30000
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+  return redis.call('DEL', KEYS[1])
+end
+return 0
+```
+
+### Five code bugs in the sample
+The sample locks with the constant `1` and releases with a blind `DEL`, deleting someone else's lock so two clients enter the **critical section**.
+
+- TTL multiplied by 1000 twice: 5 minutes becomes 9.5 years
+- Many locks acquired in parallel: crossed holds, **livelock**
+- Async unlock on an unbounded thread pool
+- Retry without jitter, `catch` returns `false` when Redis is down
+
+### Lease expiry and fencing tokens
+A Redis lock is a **lease**: it expires on its own. A GC pause longer than the TTL or a failover gives two holders; only a resource checking a **fencing token** stops the old one.
+
+```mermaid
+sequenceDiagram
+  participant A
+  participant B
+  participant DB
+  A->>A: lock, token 1, then GC pause
+  B->>DB: TTL expired, B locks, writes token 2
+  A->>DB: wakes up, writes token 1
+  DB-->>A: rejected since 1 is below 2
+```
+
+### When to use the database's lock
+Most "we need a distributed lock" cases are really two requests writing **the same DB row**. A DB lock lives in the transaction and is released on commit or when the connection dies.
+
+```mermaid
+flowchart TD
+  A{"What needs locking"} -->|"A DB row"| B["Conditional UPDATE, unique"]
+  B --> C["version or FOR UPDATE"]
+  A -->|"External API, file, job"| D["Redis lock + token"]
+```
+
+### Remember
+- Acquire: `SET key token NX PX ttl`; release: Lua compares token.
+- Several locks: acquire sequentially in sorted order.
+- Config durations use `Duration` (`30s`), never a bare `long`.
+- For correctness: a fencing token checked by the resource.
+### Interview points
+- Why must unlock use Lua? → Compare token and delete in one atomic step.
+- Is Redlock enough for correctness? → No, a paused client still writes stale data.
+- When is a Redis lock unnecessary? → Data is a DB row: use conditions, versions.
+### Common mistakes
+- Believing a Redis lock alone guarantees correctness.
+- Failing midway, then unlocking keys you never acquired.
+- Swallowing `InterruptedException` inside the retry loop's `catch (Exception)`.
+::::
+
 ## 1. Two reasons to want a lock
 
 **Key idea:** the first review question is whether this lock is about **saving work** or about **correctness**. The two need very different guarantees (Martin Kleppmann's split).

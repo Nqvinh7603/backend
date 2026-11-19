@@ -25,6 +25,72 @@ Tomcat, HikariCP, `@Scheduled` and Kafka consumers all run on **threads**; when 
 **Picture it:** a process is a kitchen, threads are cooks sharing the pantry (heap) but each with their own cutting board (stack); an interrupt is a "wrap it up" call, and each cook decides when to stop.
 :::
 
+::::sheet
+### Processes and threads
+A **process** is a running program with its own memory. A **thread** is a path of execution inside a process: threads share the heap, each has its own stack.
+
+| | Process | Thread |
+| --- | --- | --- |
+| Memory | Private, isolated | Shared heap, own stack |
+| Creation cost | High | ~1 MB stack + OS thread |
+| Communication | IPC: socket, pipe | Shared heap objects |
+
+### Concurrency and when threads help
+**Concurrency**: many tasks in progress at once (structure). **Parallelism**: truly running at the same instant on several cores. 2 cores, 200 requests: parallelism is at most 2.
+
+- I/O bound (DB, HTTP): threads mostly wait, more threads help
+- CPU bound: beyond the core count, only more context switches
+- Responsiveness: move slow work like sending email elsewhere
+
+### Runnable, Callable and start
+Write tasks as `Runnable` (no result) or `Callable` (result via a **Future**) and let an executor pick the thread. Only **start()** creates a new thread.
+
+```java
+Thread t = new Thread(task, "worker-1");
+t.run();   // runs on main, no new thread
+t.start(); // JVM creates a thread, calls run()
+t.join();
+t.start(); // IllegalThreadStateException
+```
+
+### The six thread states
+`getState()` returns one of 6 values. There is no RUNNING: running or waiting for a CPU are both **RUNNABLE**; **BLOCKED** is only for `synchronized`.
+
+```mermaid
+flowchart TD
+  N["NEW"] -->|start| R["RUNNABLE"]
+  R -->|"synchronized held"| B["BLOCKED"]
+  R -->|"wait, join, park"| W["WAITING"]
+  R -->|"sleep, join(ms)"| T["TIMED_WAITING"]
+  B --> R
+  W --> R
+  T --> R
+  R -->|"run ends"| X["TERMINATED"]
+```
+
+### Stopping a thread with interrupt
+There is no safe way to kill a thread. `interrupt()` only sets a **flag**; the other thread checks it and stops itself. Blocking methods throw **InterruptedException** and clear the flag.
+
+- Option 1: declare `throws InterruptedException`
+- Option 2: call `Thread.currentThread().interrupt()`, then exit
+- Classic socket I/O ignores it: close the socket, set timeouts
+- `sleep` keeps locks, `wait` releases the monitor
+
+### Remember
+- Threads share the heap; each has its own stack.
+- A thread blocked on I/O still shows `RUNNABLE` in thread dumps.
+- A thread waiting on `ReentrantLock` shows `WAITING`, not `BLOCKED`.
+- In production always call `Future.get()` with a timeout.
+### Interview points
+- `start()` vs `run()`? → `start` creates a thread; `run` is a plain call.
+- How many thread states? → Six, and no separate RUNNING state.
+- Handling `InterruptedException`? → Rethrow it, or restore the interrupt flag.
+### Common mistakes
+- Catching `InterruptedException` and only logging: `shutdownNow()` can't stop the task.
+- Assuming `getState()` right after `start()` is always `RUNNABLE`.
+- Using `Thread.sleep` to synchronize instead of `CountDownLatch` or `join()`.
+::::
+
 ## 1. Processes, threads, concurrency and parallelism
 
 **Key idea:** a process is a running program with its own memory; a thread is a path of execution inside a process that shares the heap and is the unit the OS schedules onto a CPU.

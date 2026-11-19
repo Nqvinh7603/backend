@@ -34,6 +34,72 @@ flowchart LR
   E --> F
 ```
 
+::::sheet
+### What estimation is for
+Estimation tells you **how big** the system is: find bottlenecks, decide on caching, server count, sharding. It needn't be exact, just the right **order of magnitude**.
+
+- Set the target: how many QPS to handle
+- Evaluate: can one database cope
+- Find bottlenecks: reads, writes, bandwidth or storage
+- Decide whether to partition or shard
+
+### Numbers to memorize
+1 day ≈ 10⁵ seconds, so **1 million/day ≈ 12/second**. Group powers of 10: **M × K = G** (a million 1 KB records is 1 GB).
+
+| Availability | Downtime per year |
+| --- | --- |
+| 99.9% | ~8.8 hours |
+| 99.99% | ~52 minutes |
+| 99.999% | ~5.3 minutes |
+
+### The mental-math routine
+Write the unit next to every number, convert to **per second** first, then multiply by a **peak** factor (rush hour 2–3x, flash sales 10–100x).
+
+```mermaid
+flowchart TD
+  A["State your assumptions"] --> B["Convert to per second"]
+  B --> C["Multiply by peak factor"]
+  C --> D["Storage, RAM, bandwidth"]
+  C --> E["Little's Law: threads, connections"]
+  D --> F["Decide: cache, servers, sharding"]
+  E --> F
+```
+
+### Little's Law
+**L = λ × W**: requests in flight = arrival rate × time in the system. It gives you threads, connections, servers.
+
+```text
+2,000 query/s × 5 ms  = 10 busy connections
+2,000 query/s × 50 ms = 100 connections
+→ a 10x slower DB drains the pool
+30K QPS × 20 ms = 600 requests in flight
+```
+
+### Worked example: URL shortener
+Given: 10 million writes/day, read:write 100:1, kept 4 years. Each record is **~1.1 KB**; every number leads to a decision.
+
+| Quantity | Result |
+| --- | --- |
+| Writes / reads | 100 TPS / 10K QPS, peak ×3 |
+| 4-year storage | ~17.6 TB, ×3 replicas ≈ 53 TB |
+| Cache 20% | ~2.2 GB, one Redis node |
+| Code length | 7 base62 characters |
+
+### Remember
+- 300 write TPS: no sharding needed for writes.
+- 53 TB is the real reason to split the data.
+- Rule of 72: 25% growth a year doubles in ~2.9 years.
+- Vietnamese accented letters take 2–3 bytes in UTF-8, not 1.
+### Interview points
+- 1 million requests/day per second? → About 12, peak 30–40.
+- Downtime allowed at 99.99%? → ~52 minutes a year; needs automatic failover.
+- Overestimate or estimate tight? → Over for hard-to-change things, tight for easy ones.
+### Common mistakes
+- Sizing for the average and forgetting the peak, often 2–10x.
+- Mixing up KB and MB because units weren't written down.
+- Sizing the cache by new links instead of the links being read.
+::::
+
 ## 1. What estimation is for
 
 **Key idea:** you estimate to know the system's size, evaluate the design, find bottlenecks and decide on expensive things like sharding. It doesn't give the right number; it gives the right **order of magnitude**.

@@ -39,6 +39,72 @@ flowchart LR
   SS --> CO[Separate refactor commits]
 ```
 
+::::sheet
+### Handling errors properly
+Treat a `try` block like a transaction: **`catch` must leave the state consistent**. Catch only where you can act (retry, fallback); handle the rest centrally.
+
+```java
+throw new PaymentException(
+  "Failed to capture payment " + paymentId
+  + " for order " + orderId
+  + ": gateway returned 402", cause);
+```
+
+### Checked or unchecked
+A **checked exception** forces callers to `catch` or declare `throws`, so it spreads through signatures. Spring services use **unchecked** for domain errors.
+
+| Kind | When to use |
+| --- | --- |
+| Checked | Errors callers often recover from locally |
+| Unchecked | Default for domain exceptions |
+| Wrap | Library checked ones, at the boundary, keep `cause` |
+
+### Mock, fake or real object
+Tests check **behaviour**, not a copy of the implementation. Mocking everything and `verify`ing each call breaks tests on refactor.
+
+- **Real object**: value objects, pure logic
+- **Fake** (HashMap, `Clock.fixed`): stateful dependencies
+- **Mock**: when the interaction itself is the behaviour
+- Real SQL, Kafka: Testcontainers, not mocked JDBC
+
+### Wrap the SDK behind an adapter
+Third-party types live only in the **adapter**; the core talks through its own interface. Switching vendors means writing a new adapter.
+
+```mermaid
+flowchart TD
+  S["Service"] --> P["Port: SmsSender"]
+  P --> A["Adapter: AcmeSmsSender"]
+  A --> V["Acme SDK"]
+  R["ArchUnit in CI"] -.->|"blocks vendor imports"| S
+```
+
+### Safe refactoring with a golden master
+Refactoring changes structure and **keeps behaviour**. Record the old code's output on many inputs; every later version must match exactly.
+
+```mermaid
+flowchart TD
+  A["Generate 20,000 inputs, fixed seed"] --> B["Run old code, record output"]
+  B --> C["One small refactor step"]
+  C --> D{"Identical output?"}
+  D -->|yes| E["Separate refactor commit"]
+  D -->|no| F["Revert that step"]
+```
+
+### Remember
+- Error message: what failed, for whom, why, keep `cause`.
+- Needing five mocks usually means the class does too much.
+- Keep refactor commits apart from behaviour changes.
+- How money is rounded is a business rule.
+### Interview points
+- Checked or unchecked in Spring? → Unchecked domain, wrap library checked ones at boundary.
+- When do you use a mock? → When the interaction is the behaviour under test.
+- Refactor untested legacy code? → Golden master first, small steps, test every step.
+### Common mistakes
+- Rounding money at an intermediate step: off by 1 in 338/20,000 orders.
+- Trusting the golden master for all inputs: `double` to `BigDecimal` needs probes.
+- Logging and rethrowing at every layer: one error logged five times.
+::::
+
 ## 1. Error handling
 
 **Key idea:** good error handling leaves the state consistent, writes messages you can diagnose from at 3 a.m., and catches only where it can do something.

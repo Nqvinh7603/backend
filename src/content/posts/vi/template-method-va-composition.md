@@ -26,6 +26,73 @@ Nên đọc trước: [UML và quan hệ giữa các class](/posts/lap-trinh-huo
 **Hình dung:** Template Method là một tờ đơn in sẵn thứ tự các mục, mỗi phòng ban chỉ điền vài ô của mình; composition là bộ thẻ quy tắc, mỗi loại phòng rút những thẻ nó cần.
 :::
 
+::::sheet
+### Từ một method đến if theo loại
+v0 là một method `@Transactional` bảy bước, ổn khi có một loại chỗ ở. v1 tách bước nhưng xử lý loại mới bằng `if` theo type ở nhiều bước: smell **"switch theo type"**.
+
+- v0: đọc một lần là hiểu
+- v1: `if (type == APARTMENT)` lan khắp nơi
+- v2: Template Method
+- Hoặc: composition bằng rule và listener
+
+### Template Method chạy thế nào
+Lớp cha giữ **thứ tự bước** trong một method cố định; lớp con chỉ thay **nội dung** vài bước.
+
+```java
+public final Booking book(BookingRequest r) {
+  validate(r);                  // private
+  Homestay h = load(r.homestayId());
+  checkAvailability(h, r);      // override được
+  Booking b = new Booking(...);
+  notifyParties(b);             // override được
+  afterBooked(b);               // hook, mặc định rỗng
+  return b;
+}
+```
+
+### Ba quy tắc an toàn
+Template Method chỉ an toàn khi lớp con không phá được bộ khung. Đây là **nguyên tắc Hollywood**: lớp cha gọi lớp con, không phải ngược lại.
+
+| Quy tắc | Vì sao |
+| --- | --- |
+| Template là `final` | Lớp con không bỏ bước validate |
+| Bước bất biến `private` | Chỉ mở bước được phép khác |
+| Abstract khác hook | Bắt buộc so với tuỳ chọn |
+
+### Chỗ dễ vỡ trong Spring
+Đặt hierarchy vào Spring sinh ba lỗi mà UML không cho thấy. Lỗi khó thấy nhất là **self-invocation**: template gọi `this.step()` không qua proxy.
+
+- `@Transactional` trên một bước bị bỏ qua
+- `@SneakyThrows`: checked exception không rollback
+- Constructor injection lặp lại ở mọi lớp con
+- Bước cần transaction riêng: tách sang bean khác
+
+### Template Method hay composition
+Composition biến thể là **danh sách rule và listener** ghép theo loại. Thắng khi biến thể bắt đầu **kết hợp** hoặc lớp con override quá nửa số bước.
+
+```mermaid
+flowchart TD
+  A{"Có mấy loại, khác ra sao?"} -->|"Hai, ba loại, khác vài bước"| B["Template Method"]
+  A -->|"Biến thể kết hợp nhau"| C["Composition: rule + listener"]
+  B --> D["Thấy cả luồng ở một chỗ"]
+  C --> E["Đổi lúc chạy, test từng rule"]
+```
+
+### Ghi nhớ
+- Template Method: cha giữ thứ tự, con thay nội dung.
+- Hook là method rỗng mặc định, lớp con có thể cài.
+- Composition: kiểm đủ policy lúc khởi động.
+- "Abstract Factory" trong code mẫu thực chất là simple factory.
+### Điểm phỏng vấn
+- Template Method khác Strategy ở đâu? → Kế thừa thay bước so với ghép object.
+- Vì sao template phải `final`? → Lớp con không đổi được thứ tự, bỏ bước.
+- `REQUIRES_NEW` trên một bước không chạy? → Gọi `this.step()` không qua proxy.
+### Lỗi thường gặp
+- Override một bước, quên `super`, mất kiểm tra số khách im lặng.
+- Gọi method có thể override trong constructor, thấy field `null`.
+- `@SneakyThrows` + `@Transactional`: lỗi checked mà transaction vẫn commit.
+::::
+
 ## 1. v0: một method transactional làm tất cả
 
 **Ý chính:** v0 là một method `@Transactional` chạy bảy bước từ trên xuống. Với một loại chỗ ở, như vậy là ổn: đọc một lần là hiểu.

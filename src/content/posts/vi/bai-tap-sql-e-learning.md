@@ -38,6 +38,74 @@ flowchart LR
   Q --> RK["Giữ đồng hạng: DENSE_RANK"]
 ```
 
+::::sheet
+### Dữ liệu nằm ở đâu
+**Rating** thuộc lượt đăng ký `user_course`, không thuộc `course`. Tiến độ từng bài nằm ở `user_course_lesson`; bài thuộc khoá qua chương.
+
+```mermaid
+flowchart TD
+  U["user"] --> UC["user_course: rating, review"]
+  C["course"] --> UC
+  UC --> UCL["user_course_lesson: tiến độ"]
+  C --> CH["chapter"]
+  CH --> L["lesson"]
+  L --> UCL
+```
+
+### Fan-out khi join xuống con
+Join `course → chapter → lesson` làm mỗi chương **lặp lại** theo số bài, nên `COUNT(ch.id)` ra số bài chứ không phải số chương.
+
+```sql
+SELECT c.name,
+  COUNT(DISTINCT ch.id) AS chapters,
+  COUNT(l.id)           AS lessons
+FROM course c
+LEFT JOIN chapter ch ON ch.course_id = c.id
+LEFT JOIN lesson l   ON l.chapter_id = ch.id
+GROUP BY c.id, c.name;
+```
+
+### LEFT JOIN: lọc ở ON
+Điều kiện trên bảng bên phải đặt ở **`ON`**. Đặt ở `WHERE` thì dòng NULL bị loại, LEFT JOIN thành INNER JOIN.
+
+| Đặt `status = 'DONE'` ở | Kết quả |
+| --- | --- |
+| `ON` | Học viên chưa học vẫn hiện, đếm 0 |
+| `WHERE` | Mất học viên chưa học gì |
+
+### Tỉ lệ phần trăm và xếp hạng
+Tổng số bài và số bài DONE tính ở **hai CTE riêng** (tránh fan-out), cả hai chỉ đếm bài `ACTIVE`, rồi mới ghép.
+
+- `100.0 * done / NULLIF(total, 0)`: tránh chia nguyên và chia 0
+- Tử và mẫu lọc khác nhau: tỉ lệ vượt 100%
+- `LIMIT 5` cắt ngang đồng hạng; muốn giữ dùng `DENSE_RANK`
+- Xếp theo điểm trung bình: cần ngưỡng số lượt đánh giá
+
+### Review schema như một PR
+Schema đủ để học JOIN, nhưng là PR thật thì có nhiều chỗ cần sửa.
+
+| Vấn đề | Đề xuất |
+| --- | --- |
+| Ba bảng user, teacher, admin | Một `account` + role |
+| `status varchar` tự do | `ENUM` hoặc `CHECK` |
+| Không có `completed_at` | Thêm cột, ghi một lần |
+| Cột tên `order` (từ khoá) | Đổi thành `position` |
+
+### Ghi nhớ
+- Đếm cha sau khi join xuống con: `COUNT(DISTINCT)` hoặc CTE.
+- Với `SUM`, `DISTINCT` không cứu được: tổng hợp trước khi join.
+- `updated_date` là lúc sửa dòng, không phải lúc hoàn thành.
+- MySQL kiểm tra lại khoá ngoại bằng `SHOW CREATE TABLE`.
+### Điểm phỏng vấn
+- Vì sao rating ở `user_course`? → Thuộc tính của quan hệ N–M học viên và khoá.
+- Tính % hoàn thành thế nào? → Hai CTE đếm riêng, LEFT JOIN, `NULLIF`, `100.0`.
+- `course_id` dư thừa ở bảng tiến độ? → Có thể lệch, cần kiểm tra hoặc FK ghép.
+### Lỗi thường gặp
+- `course_id` trong `user_course_lesson` lệch với `lesson → chapter → course`, không ràng buộc nào báo.
+- Viết `REFERENCES` inline trong MySQL: bị bỏ qua, không có khoá ngoại.
+- Lọc bảng phải của LEFT JOIN ở `WHERE`, mất dòng.
+::::
+
 ## 1. Schema E-Learning của pet project
 
 **Ý chính:** người học, giáo viên, admin là ba bảng riêng; lượt đăng ký `user_course` giữ rating, tiến độ từng bài nằm ở `user_course_lesson`. Bài thuộc khoá qua chương (`lesson → chapter → course`), `lesson` không có `course_id`.
@@ -103,6 +171,7 @@ Mấu chốt: rating nằm trên `user_course` và có thể NULL; cần ngưỡ
 SELECT c.id, c.name,
        ROUND(AVG(uc.rating), 2) AS avg_rating,
        COUNT(uc.rating)         AS ratings
+
 FROM course c
 JOIN user_course uc ON uc.course_id = c.id
 WHERE c.status = 'ACTIVE'

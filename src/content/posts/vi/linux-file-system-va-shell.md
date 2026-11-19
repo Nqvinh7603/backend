@@ -40,6 +40,67 @@ flowchart TD
   SH["Script: set -euo pipefail"]
 ```
 
+::::sheet
+### Inode, hard link và soft link
+Tên file **không** nằm trong file: **inode** giữ metadata và con trỏ tới dữ liệu, thư mục giữ bảng "tên → số inode".
+
+| | Hard link (`ln a b`) | Soft link (`ln -s a b`) |
+| --- | --- | --- |
+| Bản chất | Thêm tên cho cùng inode | File riêng chứa đường dẫn |
+| Xoá file gốc | Dữ liệu còn | Link gãy |
+| Dùng ở đâu | Backup `rsync --link-dest` | `current -> releases/...` |
+
+### Xoá file chỉ xoá một tên
+`rm` chỉ bỏ một directory entry. Dữ liệu được giải phóng khi **link count về 0** và **không process nào còn mở** file.
+
+```mermaid
+flowchart TD
+  R["rm app.log"] --> L["Link count giảm"]
+  L --> Q{"Còn 0 tên và không ai mở?"}
+  Q -- có --> F["Giải phóng block"]
+  Q -- "JVM còn giữ fd" --> D["df vẫn đầy, tìm bằng lsof +L1"]
+```
+
+### Log rotation
+`logrotate` có hai cách, mỗi cách đánh đổi một thứ. Trong container, ghi ra **stdout** để runtime lo.
+
+| Cách | Được | Mất |
+| --- | --- | --- |
+| `create` | Không mất dòng | App phải mở lại file |
+| `copytruncate` | App không cần biết | Có thể mất vài dòng |
+| Logback `RollingFileAppender` | App tự xoay, giới hạn dung lượng | Không chạy thêm logrotate |
+
+### Phân quyền rwx
+Mỗi file có ba bộ quyền cho **user, group, other**; mỗi bit là 4, 2, 1. `chmod 750` = `rwx`, `r-x`, `---`.
+
+- `r` = 4: đọc file; liệt kê tên trong thư mục
+- `w` = 2: sửa file; tạo, xoá file trong thư mục
+- `x` = 1: chạy file; `cd` vào thư mục
+- Sticky bit của `/tmp`: chỉ chủ file xoá được
+
+### Shell script an toàn
+Script chạy trên server và CI nên nhắm vào **bash** hoặc POSIX `sh`, với shebang rõ ràng. zsh hợp cho gõ lệnh hằng ngày.
+
+- Mở đầu bằng `set -euo pipefail`
+- Biến trong nháy kép, `"${DIR:?}"` dừng khi rỗng
+- Chạy `shellcheck` trong CI, có chế độ dry-run
+- Logic dài, parse JSON: chuyển sang Python hay Java
+
+### Ghi nhớ
+- Xoá file là sửa thư mục: cần quyền `w` trên thư mục.
+- Theo dõi log bằng `tail -F`, không phải `tail -f`.
+- Container chạy non-root; lỗi ghi volume sửa bằng `fsGroup`.
+- Umask 077 cho file chứa secret (600).
+### Điểm phỏng vấn
+- Xoá log mà đĩa vẫn đầy? → Process còn mở file; `lsof +L1`, truncate hoặc restart.
+- Hard link khác soft link? → Hard: thêm tên cùng inode; soft: file chứa đường dẫn.
+- Ai xoá được file `444`? → Người có quyền ghi thư mục chứa nó.
+### Lỗi thường gặp
+- `rm` log đang ghi thay vì `truncate -s 0 app.log`.
+- Sửa lỗi ghi volume bằng `chmod 777` hoặc quay lại chạy root.
+- Tin `set -e` bắt mọi lỗi; nó bỏ qua lỗi trong `if`, `&&`, `local out=$(cmd)`.
+::::
+
 ## 1. File system và "mọi thứ là file"
 
 **Ý chính:** file system quản lý dữ liệu bền: đặt tên, thư mục, cấp phát block, phân quyền. "Mọi thứ là file" nghĩa là một bộ system call (`open`, `read`, `write`, `close`) dùng chung cho file, socket, pipe, thiết bị và cả thông tin của kernel.

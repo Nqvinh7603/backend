@@ -25,6 +25,76 @@ Redis chạy trên RAM nên phải trả lời ba câu: **restart còn gì** (pe
 **Hình dung:** RDB là ảnh chụp cả căn phòng, AOF là cuốn nhật ký ghi từng việc; replica là người chép lại nhật ký, nhưng luôn chép chậm vài dòng.
 :::
 
+::::sheet
+### RDB, AOF và hybrid
+Redis chạy trên RAM nên cần **persistence**. RDB chụp cả dataset, **AOF** ghi từng lệnh, hybrid gộp cả hai (mặc định từ 5.0).
+
+| Chế độ | Mất tối đa khi cả máy chết |
+| --- | --- |
+| RDB | Mọi thay đổi từ lần chụp cuối |
+| AOF `everysec` (mặc định) | ~1 giây |
+| AOF `always` | Gần như không |
+| Hybrid | Như AOF, nạp nhanh như RDB |
+
+### Fork và copy-on-write
+`BGSAVE` gọi **`fork()`**: con ghi snapshot, cha vẫn phục vụ. Trang nào cha sửa sau fork mới bị copy (**copy-on-write**), xấu nhất bộ nhớ gần gấp đôi.
+
+```mermaid
+flowchart TD
+  M["Tiến trình chính"] -->|fork| C["Tiến trình con"]
+  M --> W["Ghi mới: trang bị copy"]
+  C --> F["dump.rdb.tmp"]
+  F -->|"rename nguyên tử"| R["dump.rdb"]
+```
+
+### Replication bất đồng bộ
+Master trả **"OK" trước khi** replica nhận lệnh. Master chết ngay sau đó thì lệnh mất khi replica lên thay.
+
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant M as Master
+  participant R as Replica
+  C->>M: SET order:1 paid
+  M-->>C: OK
+  Note over M: chết trước khi gửi
+  C->>R: GET order:1
+  R-->>C: nil
+```
+
+### Sentinel tự động failover
+Các tiến trình riêng giám sát master. **Quorum** đánh dấu master chết, nhưng bầu leader cần **đa số**, nên tối thiểu 3 sentinel.
+
+- SDOWN: một sentinel thấy master im lặng
+- ODOWN: đủ quorum đồng ý master chết
+- Leader đưa replica tốt nhất lên master
+- Client hỏi sentinel master hiện tại là ai
+
+### Redis Cluster
+Chia keyspace thành **16.384 slot** theo `CRC16(key) mod 16384`, mỗi master giữ một tập slot. Lệnh nhiều key chỉ chạy trong một slot.
+
+| Khái niệm | Ý nghĩa |
+| --- | --- |
+| `MOVED` | Slot chuyển hẳn, cập nhật bảng |
+| `ASK` | Slot đang chuyển, chỉ lần này |
+| Hash tag `{34}` | Chỉ băm phần trong ngoặc |
+| `CROSSSLOT` | Lỗi khi key khác slot |
+
+### Ghi nhớ
+- Cache thuần: tắt persistence; cần bền: AOF `everysec` + hybrid.
+- `WAIT`, `min-replicas-to-write` chỉ thu hẹp cửa sổ mất ghi.
+- Vừa một máy thì Sentinel thường đủ; vượt thì Cluster.
+- Không chế độ nào làm Redis không mất dữ liệu.
+### Điểm phỏng vấn
+- RDB và AOF? → Snapshot định kỳ so với log từng lệnh.
+- Vì sao cần 3 sentinel? → Bầu leader cần đa số sentinel còn sống.
+- MOVED và ASK? → Chuyển hẳn, cập nhật bảng; ASK chỉ một lần.
+### Lỗi thường gặp
+- `fork()` instance 50 GB: dừng hàng trăm ms, có thể OOM.
+- Đọc từ replica cho read-your-writes: thấy dữ liệu cũ.
+- `MGET` hai key khác slot mà không có hash tag.
+::::
+
 ## 1. Persistence: RDB, AOF và hybrid
 
 **Ý chính:** RDB chụp cả dataset định kỳ (mất vài phút), AOF ghi từng lệnh (mất ~1 giây), hybrid gộp cả hai. Chọn theo vai trò của Redis.

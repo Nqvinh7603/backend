@@ -25,6 +25,81 @@ With a million elements, the O(n²) sorts from [part 1](/en/posts/thuat-toan-co-
 **Picture it:** merge sort is merging two sorted piles of cards by always flipping the smaller top card; quicksort is lining people up around one person, shorter on the left, taller on the right.
 :::
 
+::::sheet
+### Divide and conquer
+**Divide and conquer**: split the problem, solve the pieces recursively, then combine. It takes sorting from O(n²) (an hour for a million items) down to **O(n log n)**.
+
+- Merge sort: easy split, hard combine
+- Quicksort: hard split (partition), no combine
+- Both: O(n log n) on average
+
+### Merge sort
+Split in half, sort each half, then **merge** with two pointers. The recursion tree has log n levels, each costing O(n) to merge, so it is always **O(n log n)**.
+
+```mermaid
+flowchart TD
+  A["38 27 43 3"] --> B["38 27"]
+  A --> C["43 3"]
+  B --> D["27 38"]
+  C --> E["3 43"]
+  D --> F["merge: 3 27 38 43"]
+  E --> F
+```
+
+### Quicksort and the pivot
+Pick a **pivot**, move smaller items left and larger right; the pivot lands in place, then recurse on both sides. In-place, but a bad pivot gives **O(n²)**.
+
+| Problem | Fix |
+| --- | --- |
+| Fixed pivot, sorted array | Random pivot, median-of-three |
+| Many duplicates | Three-way partition |
+| Deep recursion stack | Recurse into the smaller half |
+| Adversarial input | Introsort: switch to heap sort |
+
+### Which algorithm to pick
+Comparison sorts need at least **Ω(n log n)**; counting sort beats it by using values as array indices.
+
+| Algorithm | Worst case | Stable |
+| --- | --- | --- |
+| Merge | O(n log n), O(n) extra | Yes |
+| Quick | O(n²) | No |
+| Counting | O(n + k), small keys | Yes |
+| TimSort | O(n log n), best O(n) | Yes |
+
+### How Java sorts
+Primitives use **Dual-Pivot Quicksort** (stability doesn't matter: two 5s are identical). Objects use **TimSort**: stable, merges existing runs.
+
+```java
+// Arrays.sort(int[]): Dual-Pivot Quicksort
+// List.sort, Collections.sort: TimSort
+orders.sort(Comparator
+    .comparing(Order::customer)
+    .thenComparingInt(Order::amount));
+```
+
+### Comparator traps and where to sort
+A **Comparator** must be symmetric, transitive and stable over time. In a backend, **sort where the data lives**: `ORDER BY` with an index.
+
+- `(x, y) -> x - y` overflows; use `Integer.compare`
+- Broken contract: TimSort throws `IllegalArgumentException`
+- `null` throws `NullPointerException`; use `nullsFirst`/`nullsLast`
+- Top K: a size-K `PriorityQueue`, O(n log K)
+
+### Remember
+- Merge sort is stable because `<=` takes the left item first.
+- Quicksort is fastest in practice: in-place and cache-friendly.
+- Allocate the merge buffer once, reuse it at every level.
+- Data bigger than RAM: external merge sort, k-way merge.
+### Interview points
+- Avoid quicksort's worst case? → Random pivot, three-way partition, introsort.
+- Why do primitives and objects sort differently? → Objects need stability, primitives don't.
+- Why is `a - b` dangerous? → Subtraction overflows and returns the wrong sign.
+### Common mistakes
+- Lomuto on all-equal elements is still O(n²), even with a random pivot.
+- `.reversed()` at the end flips the whole comparator chain, not one key.
+- Calling `sort` on `List.of(...)` throws `UnsupportedOperationException`.
+::::
+
 ## 1. Merge sort
 
 **Key idea:** sort each half, then merge the two sorted halves with two pointers. The heavy lifting is in the merge; in return the running time is always O(n log n) and the sort is stable.

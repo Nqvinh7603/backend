@@ -43,6 +43,71 @@ mindmap
       Backtracking, no timeout
 ```
 
+::::sheet
+### Regex and flavors
+A regex is a small language describing the **shape** of a string. Engines differ in the details, called the **flavor**: test on regex101 in the flavor that will run it (Java 8 for Java).
+
+- Validate: is this order code or email well-formed?
+- Search: log lines with `ERROR` and code `PAY-\d+`.
+- Parse: pull timestamp and user id out of a log line.
+- Transform: `2023-09-12` into `12/09/2023`.
+
+### The syntax building blocks
+A regex is built from **character classes** (match one character), **quantifiers** (repeat), **anchors** and lookaround (match a position), and **groups** (bundle and capture).
+
+| Syntax | Meaning |
+| --- | --- |
+| `[a-z]`, `[^abc]` | One character in the set, or negated |
+| `*`, `+`, `?`, `{1,3}` | Repeat; no space inside braces |
+| `^`, `$`, `\b` | Start, end, word boundary |
+| `(?<y>…)`, `(?:…)`, `(?=…)` | Named group, group only, lookahead |
+
+### Two syntax traps
+The dot and `\w` match less than you think.
+
+```java
+Pattern.matches("a.b", "a\nb");     // false
+Pattern.matches("(?s)a.b", "a\nb"); // true: DOTALL
+// MULTILINE only changes ^ and $
+// "Nguyễn" with \w+ → "Nguy", "n": ASCII only
+// fix: \p{L} or the (?U) flag
+```
+
+### Pattern and Matcher
+`Pattern` is immutable and **thread-safe**: keep it `static final`. `Matcher` holds state, so create one per use. The three match methods differ in how much input must match.
+
+| Method | `\d+` on `"abc123"` | `\d+` on `"123abc"` |
+| --- | --- | --- |
+| `matches()`: whole input | false | false |
+| `lookingAt()`: from start | false | true |
+| `find()`: anywhere | true | true |
+
+### String methods take regexes
+`split`, `replaceAll` and `matches` take a **regex**, not text, and **recompile on every call** (~500 ns versus ~240 ns for a prebuilt `Pattern`).
+
+```mermaid
+flowchart TD
+  A{"String comes from data?"} -->|"As delimiter, pattern"| B["Pattern.quote(s)"]
+  A -->|"As replacement"| C["Matcher.quoteReplacement(v)"]
+  A -->|"No regex needed"| D["String.replace: all occurrences"]
+  E["Hot path"] --> F["private static final Pattern"]
+```
+
+### Remember
+- Validating with `find()` requires `^...$`.
+- Java's `$` also matches before a final `\n`; use `\z`.
+- Java's engine isn't worse than JavaScript's; both backtrack.
+- Email: loose check, then send a confirmation email.
+### Interview points
+- `matches()` vs `find()` vs `lookingAt()`? → Whole input, anywhere, from the start.
+- Is `Pattern` thread-safe? → Yes, keep it `static final`; `Matcher` isn't.
+- Why does `replaceAll` with user data throw? → `$n` is a group reference; use `quoteReplacement`.
+### Common mistakes
+- `"a.b.c".split(".")` returns an empty array: use `split("\\.")`.
+- Writing `{1, 3}` with a space: Java throws, JavaScript treats it literally.
+- Testing in the JavaScript flavor, then copying into Java.
+::::
+
 ## 1. What regex is, and why every language has its own
 
 **Key idea:** a regex is a small language for describing the **shape** of a string. The core is the same everywhere, but every engine differs in the details, so test in the variant that will actually run it.

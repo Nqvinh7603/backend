@@ -26,6 +26,79 @@ Nên đọc trước: [phần 1](/posts/thiet-ke-rest-api-nang-cao) (safe và id
 **Hình dung:** async job như gửi đồ ở tiệm giặt: đưa đồ, nhận phiếu (`202` + `Location`), lát quay lại hỏi bằng phiếu đó. Idempotency-Key là số phiếu: đưa lại cùng phiếu thì nhận lại đúng túi đồ cũ, không bị giặt lần hai.
 :::
 
+::::sheet
+### Vì sao export phải bất đồng bộ
+Export 500 MB mất vài phút, lâu hơn **timeout của gateway** (thường 60 giây). Làm đồng bộ thì gãy bốn kiểu.
+
+- Timeout: client nhận `504`, bấm lại thành hai job
+- OOM: `findAll()` nạp cả kết quả vào heap
+- Thread và connection DB bị chiếm vài phút
+- Đứt mạng phút thứ 4 là làm lại từ đầu
+
+### Luồng async job
+`POST` tạo job trả **`202` + `Location`**, client hỏi trạng thái, rồi tải file qua **presigned URL** thẳng từ object storage.
+
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant A as API
+  participant S as Object storage
+  C->>A: POST /v1/exports
+  A-->>C: 202, Location /v1/jobs/001
+  C->>A: GET /v1/jobs/001
+  A-->>C: DONE
+  C->>A: GET /v1/jobs/001/result
+  A-->>C: 303 tới presigned URL
+  C->>S: tải file trực tiếp
+```
+
+### Job hỏng và webhook
+Worker đọc DB và upload theo luồng nên bộ nhớ không đổi. Webhook ký **HMAC trên raw body** + timestamp; API trạng thái vẫn phải có.
+
+| Kiểu hỏng | Cách chặn |
+| --- | --- |
+| Worker chết giữa chừng | Lease `locked_until`, worker khác nhặt lại |
+| Kết quả hết hạn | `410 Gone`, không phải `500` |
+| Đoán id job người khác | UUID và kiểm tra quyền |
+| Quá tải | Giới hạn job mỗi user, `429` |
+
+### Idempotency-Key đầy đủ
+UNIQUE constraint chỉ chặn bản ghi thứ hai. Retry phải nhận lại **đúng response lần đầu**.
+
+```mermaid
+flowchart TD
+  A["Request + Idempotency-Key"] --> B{"Key đã có?"}
+  B -->|chưa| C["Insert IN_PROGRESS, xử lý, lưu response"]
+  B -->|"có, body khác"| D["422"]
+  B -->|"có, đang xử lý"| E["409 hoặc chờ"]
+  B -->|"có, COMPLETED"| F["Trả response đã lưu"]
+```
+
+### Envelope và mã lỗi
+Envelope `meta` + `data` cho mọi response cùng hình dạng. Mã 6 chữ số = **HTTP status + số thứ tự nghiệp vụ**.
+
+```json
+{ "meta": { "code": "400001",
+    "type": "INSUFFICIENT_DEBIT_AMOUNT",
+    "request_id": "c0a8012e-..." },
+  "data": null }
+```
+
+### Ghi nhớ
+- Key do client sinh, giữ nguyên khi retry, unique theo `(client_id, key)`.
+- Lỗi validation `400` không lưu; kết quả nghiệp vụ đã chốt thì lưu.
+- Hệ thống mới: Problem Details (RFC 9457) cho lỗi.
+- Tài liệu API: OpenAPI sinh tự động, chạy cURL mẫu trong CI.
+### Điểm phỏng vấn
+- Khi nào `202` thay `201`? → Việc chưa xong, chỉ mới nhận job.
+- Bảo vệ webhook receiver? → HMAC raw body, timestamp 5 phút, dedupe `event_id`.
+- Cùng key, khác body? → Trả `422`, không trả kết quả cũ.
+### Lỗi thường gặp
+- Tạo job bằng `GET`: crawler, prefetch, proxy retry tạo job nặng mới.
+- Retry nhận "Duplicated!": client tưởng thanh toán thất bại.
+- Mã `400001` đi với HTTP `401`: prefix không khớp status thật.
+::::
+
 ## 1. Case study: export file 500 MB
 
 **Ý chính:** đừng làm export nặng trong một request đồng bộ. Tách thành "tạo job" và "lấy kết quả", worker xử lý theo luồng, file đi thẳng từ object storage tới client.

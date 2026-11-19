@@ -25,6 +25,88 @@ Your `users` table and your customer table will leak one day (a SQL injection, a
 **Picture it:** a password goes through a meat grinder (nobody gets the steak back, you can only compare two batches of mince); personal data sits in a safe whose key is kept at the bank (the KMS).
 :::
 
+::::sheet
+### Storing passwords: worst to best
+The system never needs to read a password back, only check it. So **hash** it with a slow function and a **salt**; don't encrypt it.
+
+| Approach | Problem |
+| --- | --- |
+| Plaintext, encryption | Leak the server, leak everything |
+| SHA-256, MD5 | Rainbow tables, GPUs try billions per second |
+| Salted SHA-256 | Still fast, brute-forced per account |
+| Argon2id, bcrypt | Deliberately slow, tunable cost |
+
+### Slow password hashing
+OWASP's order: **Argon2id** > scrypt > bcrypt > PBKDF2. Each record gets a random salt stored with algorithm and parameters; one check takes ~100–500 ms.
+
+```mermaid
+flowchart TD
+  P["User password"] --> K["Argon2id or bcrypt with cost"]
+  S["Random 16-byte salt"] --> K
+  K --> R["Stored string: algorithm, params, salt, hash"]
+  R --> DB[("users.password_hash")]
+```
+
+### Upgrading hashes gradually
+Store an **algorithm prefix** (`{bcrypt}...`) so you can switch algorithms without forcing resets: rehash when the user logs in successfully.
+
+```java
+@Bean
+PasswordEncoder passwordEncoder() {
+  // new: "{bcrypt}$2a$10$..."
+  // still checks {pbkdf2}, {scrypt}, {argon2}
+  return PasswordEncoderFactories
+      .createDelegatingPasswordEncoder();
+}
+```
+
+### AES-GCM for personal data
+Encrypt a few sensitive columns (ID number, phone) at the **application layer** with AES-GCM: tampered ciphertext fails to decrypt instead of returning garbage.
+
+- A fresh 12-byte **nonce** for every encryption
+- **AAD** bound to the row id: blocks copying blobs across rows
+- Blob = nonce + ciphertext + 16-byte tag
+- Store binary (`bytea`); Base64 adds ~33%
+
+### Envelope encryption
+The master key (**KEK**) never leaves the KMS; data is encrypted with a data key (**DEK**), and only the KEK-wrapped DEK is stored. Rotating the KEK re-encrypts just the DEKs.
+
+```mermaid
+flowchart TD
+  KMS["KMS holds the KEK"] -->|"unwrap DEK"| APP["App, caches DEK for minutes"]
+  DK[("data_keys: wrapped DEKs")] --> APP
+  APP -->|"AES-GCM with DEK"| ROW["Row: key_id, ciphertext"]
+```
+
+### Searching with a blind index
+Random nonces mean `WHERE phone_enc = ?` never matches. Add a column with an **HMAC** of the normalised value under a separate key; equality only, and duplicates leak.
+
+```sql
+CREATE TABLE customer (
+  id         bigint PRIMARY KEY,
+  email_enc  bytea NOT NULL,   -- AES-GCM
+  email_bidx char(32) NOT NULL -- HMAC cut to 16 bytes
+);
+CREATE INDEX idx_email_bidx
+  ON customer (email_bidx);
+-- WHERE email_bidx = :bidx, then decrypt
+```
+
+### Remember
+- Bcrypt isn't obsolete, but it uses only the first 72 bytes.
+- The pepper lives in a KMS, not in the DB.
+- Keys never live in `application.yml`.
+- No blind index for low-cardinality columns (gender, province).
+### Interview points
+- Why not SHA-256 for passwords? → Too fast; GPUs try billions per second.
+- Must the salt be secret? → No; it just makes every hash different.
+- Reusing an AES-GCM nonce? → Leaks plaintext XOR and allows forgery.
+### Common mistakes
+- A fixed nonce, or one from `Random` instead of `SecureRandom`.
+- Believing disk encryption (TDE) stops SQL injection.
+- Capping bcrypt input with `@Size(max = 72)`: counts characters, not bytes.
+::::
+
 ## 1. Case study: storing passwords
 
 **Key idea:** the system never needs to read a password back, only to check it. So use a slow, salted password-hashing function with a cost parameter, so that after a DB leak every guess is too expensive to be worth it (people reuse passwords elsewhere).

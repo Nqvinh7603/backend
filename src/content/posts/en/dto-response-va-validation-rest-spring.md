@@ -37,6 +37,74 @@ flowchart LR
   AD -->|ProblemDetail| C
 ```
 
+::::sheet
+### The right status and headers
+Returning an object directly always gives 200. For 201 or 204 return a **`ResponseEntity`**; for 4xx errors **throw an exception** and let a `@RestControllerAdvice` handle it.
+
+| Case | Return |
+| --- | --- |
+| Successful read | DTO, 200 |
+| Create | `created(uri)`: 201 + `Location` |
+| Delete | `noContent()`: 204, no body |
+| Not found | Throw; the advice returns 404 |
+
+### Success bodies and error bodies
+Errors use **ProblemDetail** (RFC 9457), a standard Spring supports out of the box. For success pick a slim envelope (`data`, `meta`) or a bare body, one style everywhere.
+
+- Don't repeat `statusCode` in the body: two sources of truth drift
+- ProblemDetail: `type`, `title`, `status`, `detail`, plus `errors`
+- `@JsonInclude(NON_NULL)` drops null fields like `meta`
+- Don't return `Page<T>` directly: build your own page DTO
+
+### Never return entities
+A **request DTO** is the input contract, with validation. A **response DTO** holds only fields allowed out. The entity is a storage detail.
+
+```java
+public record CreateUserRequest(
+    @NotBlank @Size(max = 100) String name,
+    @NotBlank @Email String email,
+    @NotBlank @Size(min = 8, max = 72)
+    String password) {}
+
+public record UserResponse(Long id,
+    String name, String email,
+    List<String> roles) {}   // no password
+```
+
+### Where returning entities breaks
+Four failures when `User` goes straight to JSON. Accepting an entity as `@RequestBody` also opens **mass assignment**: the client adds `"roles"` and Jackson sets it.
+
+```mermaid
+flowchart TD
+  E["Return User entity as JSON"] --> A["Leaks password hash, internal columns"]
+  E --> B["LazyInitializationException or N+1"]
+  E --> C["User → Role → User: endless recursion"]
+  E --> D["Renaming a column breaks clients"]
+```
+
+### PATCH, relations and duplicate checks
+PATCH must tell **"not sent"** from **"sent as null"**; an all-nullable record can't. A duplicate check in code only gives a nice message; **`UNIQUE`** is the real guard.
+
+- PATCH: JSON Merge Patch or `JsonNullable<T>`
+- `findAllById` silently skips missing ids: compare counts, return 404
+- Take ids as `Set<Long>`, not `List<Long>`
+- Two requests pass `exists`: catch the `UNIQUE` error, return 409
+
+### Remember
+- Validation goes on request DTOs, not entities.
+- Map entity to DTO inside the service transaction.
+- Custom constraints return `true` for `null`.
+- Turn off public Swagger UI in production.
+### Interview points
+- What does a create `POST` return? → 201 with a `Location` header to the resource.
+- Why not return entities? → Data leaks, lazy loading, recursion, schema lock-in.
+- PUT vs PATCH? → PUT replaces everything, PATCH only sent fields.
+### Common mistakes
+- Building a 404 `ResponseEntity` by hand in every controller method.
+- `@Size(max = 72)` counts characters; BCrypt counts 72 bytes.
+- Using `findAllById` results without comparing the id count.
+::::
+
 ## 1. ResponseEntity: the right status and headers
 
 **Key idea:** returning an object directly always gives 200. When you need 201, 204 or a custom header, return a `ResponseEntity`; for 4xx/5xx throw an exception instead of building it by hand in the controller.

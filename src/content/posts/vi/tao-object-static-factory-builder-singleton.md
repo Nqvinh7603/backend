@@ -35,6 +35,72 @@ flowchart TD
   Q -->|"chỉ có method static"| U["Utility class: constructor private"]
 ```
 
+::::sheet
+### Static factory thay constructor
+Method `static` trả về instance: **có tên**, được trả object có sẵn, được trả lớp con ẩn. JDK dùng khắp nơi: `List.of`, `Integer.valueOf`, `Duration.ofSeconds`.
+
+```java
+public static Money of(BigDecimal a, String cur) {
+  if (a.signum() == 0 && cur.equals("VND"))
+    return ZERO_VND;          // object có sẵn
+  return new Money(a, cur);
+}
+public static Money vnd(long a) { ... }
+```
+
+### Builder cho nhiều tham số tuỳ chọn
+Từ khoảng bốn tham số, nhiều cái tuỳ chọn: tham số bắt buộc vào lúc tạo builder, tuỳ chọn qua method có tên, **kiểm tra trong `build()`**, ra object bất biến.
+
+| Cách | Vấn đề |
+| --- | --- |
+| Telescoping constructor | `2, 1` không ai đọc ra là gì |
+| JavaBeans + setter | Object dở dang, không bất biến |
+| Builder | Rõ tên, kiểm tra tập trung |
+
+### Viết singleton
+Singleton là một instance trong một phạm vi. Trong Spring, dùng **bean**; ngoài container, chọn theo nhu cầu lazy và mức phòng thủ.
+
+```mermaid
+flowchart TD
+  Q{"Chỉ một instance"} -->|"Có Spring"| B["Bean scope singleton"]
+  Q -->|"Không Spring, cần lazy"| H["Holder idiom, không lock"]
+  Q -->|"Chống reflection, serialization"| E["Enum một hằng"]
+  Q -->|"Đơn giản nhất"| F["public static final INSTANCE"]
+```
+
+### Bốn cách phá singleton
+"Constructor `private` + field `static`" chỉ chặn `new` từ bên ngoài. **Enum** chống được ba cách đầu vì chính JVM từ chối.
+
+| Cách phá | Cách chống |
+| --- | --- |
+| Reflection | Cờ trong constructor; tuyệt đối thì enum |
+| Serialization | `readResolve()` trả `INSTANCE` |
+| Clone | Đừng implement `Cloneable` |
+| Nhiều ClassLoader | Đặt ở loader cha dùng chung |
+
+### Object thừa, rò bộ nhớ, dọn dẹp
+Tạo object rẻ, chỉ lo ở **hot path**. Quên bỏ tham chiếu mới là leak thật; tài nguyên ngoài heap đóng bằng **try-with-resources**.
+
+- `Long sum` 302 ms, `long sum` 54 ms
+- `Pattern.compile`, `ObjectMapper`: dựng một lần
+- Stack tự viết: gán `null` phần tử đã pop
+- Chép object: copy constructor, không `clone()`
+
+### Ghi nhớ
+- Utility class: constructor `private` ném `AssertionError`.
+- Record vài field thì không cần builder.
+- Lombok `@Builder` không tự kiểm tra ràng buộc.
+- Object pool chỉ cho thứ đắt: connection, thread.
+### Điểm phỏng vấn
+- Static factory hơn constructor ở đâu? → Có tên, trả object cache, trả lớp con.
+- Singleton thread-safe chọn cách nào? → Bean Spring; ngoài Spring thì holder hoặc enum.
+- Vì sao không dùng `finalize()`? → Deprecated để xoá; dùng try-with-resources, `Cleaner`.
+### Lỗi thường gặp
+- Đánh dấu utility class `abstract`: vẫn kế thừa được.
+- Tin cờ trong constructor chống reflection tuyệt đối.
+- Tự viết object pool cho object nhẹ.
+::::
+
 ## 1. Static factory method thay cho constructor
 
 **Ý chính:** một method `static` trả về instance của class. So với constructor, nó có tên, không bắt buộc tạo object mới, và được trả về bất kỳ lớp con nào. JDK dùng khắp nơi: `List.of`, `Integer.valueOf`, `Optional.empty`, `EnumSet.noneOf`, `Duration.ofSeconds`.

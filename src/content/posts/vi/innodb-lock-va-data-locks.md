@@ -24,6 +24,77 @@ Khi hai request cùng sửa **một** thứ, kết quả đúng hay sai do **th�
 **Hình dung:** record lock là khoá một căn phòng; gap lock là chặn hành lang giữa hai phòng để không ai xây thêm phòng mới vào đó.
 :::
 
+::::sheet
+### Chuyển tiền làm số dư âm
+Hai request cùng đọc số dư 50, cùng thấy đủ tiền, cùng trừ: số dư thành -20. Đây là race **check-then-act**; bọc trong transaction RR vẫn sai vì `SELECT` thường **không khoá**.
+
+```mermaid
+sequenceDiagram
+  participant R1 as A→B 30
+  participant DB as account A
+  participant R2 as A→C 40
+  R1->>DB: SELECT amount (50)
+  R2->>DB: SELECT amount (50)
+  R1->>DB: UPDATE amount - 30 (20)
+  R2->>DB: UPDATE amount - 40 (-20)
+```
+
+### Ba cách sửa
+Từ rẻ tới đắt. Khi đọc để quyết định ghi, dùng **`FOR UPDATE`** (khoá X ngay từ đầu, người sau chờ), không phải `FOR SHARE`.
+
+```sql
+-- 1. Gộp điều kiện vào câu ghi
+UPDATE account SET amount = amount - 30
+WHERE id = 'A' AND amount >= 30;
+-- 2. Pessimistic: khoá dòng khi đọc
+SELECT amount FROM account
+WHERE id = 'A' FOR UPDATE;
+-- 3. Optimistic: kiểm version khi ghi
+UPDATE account SET amount = 20, version = 8
+WHERE id = 'A' AND version = 7;
+```
+
+### Các loại row lock
+**Shared (S)** cho nhiều người cùng đọc có khoá; **Exclusive (X)** chỉ cho một người. Bốn loại row lock khác nhau ở chỗ có khoá **khoảng trống** giữa các bản ghi không.
+
+| Lock | Tên trong `data_locks` | Khoá gì |
+| --- | --- | --- |
+| Record | `X,REC_NOT_GAP` | Đúng một bản ghi index |
+| Gap | `X,GAP` | Khoảng trước bản ghi, chặn insert |
+| Next-key | `X` | Bản ghi + khoảng trước nó |
+| Insert intention | `X,GAP,INSERT_INTENTION` | Xin chèn, chờ gap của người khác |
+
+### Một câu UPDATE khoá gì
+Đừng đoán: mở transaction, chạy câu lệnh, đọc **`performance_schema.data_locks`**, rollback. Ở **RR**, InnoDB khoá khoảng index đã quét để chống phantom.
+
+- PK so sánh bằng: một record lock, cả RR lẫn RC
+- Khoảng trên PK, RR: next-key, chặn insert vào khoảng
+- Index phụ, RR: khoá cả index phụ, PK và gap
+- Cột không index, RR: khoá cả bảng; RC chỉ dòng khớp
+
+### Dòng nóng
+**Contention** là mức các request giành cùng một tài nguyên. Giữ khoá một dòng nóng 5 ms thì tối đa ~**200 transaction/giây**, thêm máy chủ không giúp.
+
+| Kịch bản | Contention |
+| --- | --- |
+| 1.000 req/s rải trên 1 triệu tài khoản | Thấp, hiếm khi chờ |
+| 1.000 req/s vào bộ đếm ghế một chuyến | Cao, xếp hàng chờ khoá |
+
+### Ghi nhớ
+- `SELECT` thường đọc qua MVCC, không bị khoá X chặn.
+- Intention lock (IS/IX) báo bảng có dòng sắp bị khoá.
+- RC khoá ít hơn hẳn RR.
+- Theo dõi `Innodb_row_lock_waits`, `Innodb_row_lock_time_avg`.
+### Điểm phỏng vấn
+- Chuyển tiền dùng lock gì? → Exclusive record lock, `FOR UPDATE` theo khoá chính.
+- Vì sao `FOR SHARE` deadlock? → Hai bên cùng giữ S, cùng xin X.
+- Gap lock để làm gì? → Chống phantom ở REPEATABLE READ.
+### Lỗi thường gặp
+- `UPDATE` trên cột không index ở RR, khoá cả bảng.
+- Tin transaction RR tự chống check-then-act.
+- Đoán lock thay vì đọc `data_locks` trên đúng phiên bản.
+::::
+
 ## 1. Bài toán: chuyển tiền làm số dư âm
 
 **Ý chính:** hai request cùng đọc số dư 50, cùng thấy đủ tiền, cùng trừ, và số dư thành -20. Lỗi nằm ở chỗ quyết định dựa trên một giá trị đã cũ.

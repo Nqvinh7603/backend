@@ -25,6 +25,71 @@ Nên đọc trước: [REST API nâng cao](/posts/thiet-ke-rest-api-nang-cao) (p
 **Hình dung:** reverse proxy là quầy lễ tân của toà nhà: khách chỉ biết một cửa, lễ tân đọc tên phòng (path) rồi dẫn lên đúng tầng, và chỉ tin ghi chú "khách từ đâu tới" do lễ tân của chính toà nhà viết.
 :::
 
+::::sheet
+### Reverse proxy là gì
+**Reverse proxy** đứng phía server: client chỉ thấy một địa chỉ, proxy đọc path rồi chuyển tới đúng service. Forward proxy thì đứng phía client.
+
+```mermaid
+flowchart TD
+  C["Client"] --> P["Nginx :80"]
+  P -->|"/api/..."| BE["Backend :8080"]
+  P -->|"/blog/, /content/"| BL["Blog :9000"]
+  P -->|"còn lại"| FE["Frontend :8000"]
+```
+
+### Nginx chọn location nào
+Nhớ **prefix dài nhất** khớp, nhưng **regex** (xét theo thứ tự file) thắng nó, trừ khi prefix có `^~`. `=` khớp chính xác thì dừng ngay.
+
+| Khai báo | Ý nghĩa |
+| --- | --- |
+| `location = /healthz` | Chỉ đúng `/healthz` |
+| `location ^~ /static/` | Prefix, thắng cả regex |
+| `location ~* \.(png)$` | Regex, xét theo thứ tự |
+| `location /api/` | Prefix thường |
+
+### proxy_pass giữ hay cắt path
+Không có URI thì path đi **nguyên**; có URI (dù chỉ `/`) thì phần khớp location **bị thay**. Location và URI phải cùng có hoặc cùng không có `/` cuối.
+
+| location → proxy_pass | Backend nhận |
+| --- | --- |
+| `/api/` → `http://backend` | `/api/orders` |
+| `/blog/` → `http://blog:9000/` | `/posts/1` |
+| `/api` → `http://be:8080/` | `//orders`, `/apiv2` thành `/v2` |
+
+### Tin X-Forwarded-For tới đâu
+Proxy **nối thêm** IP nó thấy vào giá trị client gửi. Phần tử đầu là do client tự khai, nên đọc **từ phải sang**, bỏ qua IP proxy của mình.
+
+```text
+Client gửi:   X-Forwarded-For: 6.6.6.6
+Backend nhận: 6.6.6.6, 172.22.0.1
+IP thật:      172.22.0.1 (phải sang trái)
+Nginx:        set_real_ip_from + real_ip_recursive
+Spring:       forward-headers-strategy=native
+```
+
+### Mặc định cần đổi cho production
+Mặc định của Nginx hợp web tĩnh, không hẳn hợp API.
+
+- Keepalive cần đủ ba dòng: `keepalive`, HTTP 1.1, `Connection ""`.
+- SSE: `proxy_buffering off`, nếu không client nhận cả cục.
+- Không retry POST; giới hạn số lần retry.
+- DNS upstream phân giải một lần lúc start: 502 sau redeploy.
+
+### Ghi nhớ
+- `location /api` không `/` cuối khớp cả `/apiv2`.
+- `proxy_set_header` ở location con xoá hết header của `server`.
+- Thiếu header forwarded: app sau TLS sinh link `http://`.
+- API thường giữ prefix; cắt prefix làm redirect đi lạc.
+### Điểm phỏng vấn
+- Reverse khác forward proxy? → Reverse đứng phía server, forward đứng phía client.
+- Lấy đúng IP client thế nào? → Đọc XFF từ phải, bỏ qua proxy của mình.
+- SSE nhận event từng cục? → `proxy_buffering` mặc định bật; tắt cho location đó.
+### Lỗi thường gặp
+- Lấy phần tử đầu `X-Forwarded-For`: ai cũng giả được IP, vượt rate limit.
+- Một regex `.png` cướp request của `location /api/`.
+- Bật retry `non_idempotent`: đơn hàng có thể bị tạo hai lần.
+::::
+
 ## 1. Reverse proxy là gì, khác gì forward proxy, load balancer, API gateway
 
 **Ý chính:** reverse proxy đứng phía server và nhận request thay cho các service bên trong. Load balancer và API gateway là reverse proxy chuyên thêm một việc: chia tải, hoặc logic theo API.

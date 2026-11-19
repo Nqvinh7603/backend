@@ -42,6 +42,71 @@ mindmap
     Trap: old ZooKeeper dumps
 ```
 
+::::sheet
+### The exam and how to prepare
+CCDAK is a 90-minute proctored online exam, valid for 2 years, with no negative marking. Prepare with the **official outline**, the Kafka docs and a local cluster, **not dumps**.
+
+- Dumps breach the candidate agreement and can cost the certificate.
+- Most dumps date from the ZooKeeper era and contain wrong answers.
+- Verify each behaviour yourself in a lab.
+- Flag hard questions, move on, come back later.
+
+### From ZooKeeper to KRaft
+Since Kafka 4.0, everything that lived in znodes is now a **record in the `__cluster_metadata` log**, written by the controller quorum running **Raft**.
+
+| Old question | ZooKeeper era | KRaft |
+| --- | --- | --- |
+| Where are ACLs stored | znode `/kafka-acl` | Metadata records |
+| Controller election | Ephemeral znode `/controller` | Raft leader, voter majority |
+| CLI flag | `--zookeeper host:2181` | `--bootstrap-server host:9092` |
+| 5-node quorum survives | 2 failures | 2 failures |
+
+### Producer durability
+The standard trio: **`acks=all` + RF 3 + `min.insync.replicas=2`**. Min ISR only matters with `acks=all`, and it blocks **writes**, never reads.
+
+```mermaid
+flowchart TD
+  P["Producer acks=all"] --> L["Leader"]
+  L --> F1["Follower 1"]
+  L --> F2["Follower 2"]
+  F1 --> H["High watermark advances"]
+  F2 --> H
+  H --> C["Only now consumers see it"]
+```
+
+### Consumers and offsets
+Commit **before** processing is at-most-once, **after** is at-least-once. `auto.offset.reset` is used only when the group has **no** valid offset.
+
+| Situation | Result |
+| --- | --- |
+| Committed 643, `latest` | Reads from 643 |
+| Committed 10 now deleted, `none` | Throws an exception |
+| Batch takes 6 minutes | Rebalance: over `max.poll.interval.ms` |
+| Two apps need every order | One `group.id` each |
+
+### Topics, Streams, Schema Registry
+The usual traps: who does what, and what does **not** change.
+
+- More partitions: new records with a key may move partition.
+- A tombstone (null value) removes a key's old records on compaction.
+- Schema Registry rejects incompatible schemas, not the broker.
+- Streams exactly-once only covers Kafka → Kafka flows.
+
+### Remember
+- Since 3.0 producers default to `acks=all` with idempotence.
+- `acks=1` doesn't make data visible to consumers sooner.
+- Connect tasks = min(`tasks.max`, splittable units).
+- Adding an Avro field without default is forward compatible.
+### Interview points
+- At-most-once vs at-least-once? → Commit before processing, commit after processing.
+- What did KRaft change? → One system instead of two, faster controller failover.
+- Min ISR 2, two replicas dead, can you read? → Yes; min ISR only blocks `acks=all` writes.
+### Common mistakes
+- Memorising ZooKeeper-era dumps: both wrong and outdated.
+- Raising `session.timeout.ms` for slow processing; heartbeats run on another thread.
+- Changing a Streams `application.id` and losing all state.
+::::
+
 ## 1. The exam and how to prepare
 
 **Key idea:** a 90-minute proctored online exam, certification valid for 2 years. Prepare with the official outline, the Kafka docs and a local cluster, not with dumps.

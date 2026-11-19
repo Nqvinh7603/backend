@@ -23,6 +23,69 @@ An underrated system design question: detect that a device is "dead" when it sto
 **Picture it:** a timing wheel is a clock face with 60 mail slots. The hand moves one slot per second, and you only open the slot it points at instead of searching the whole cabinet.
 :::
 
+::::sheet
+### Analysing a data structure
+Ask five questions: what it's for, what **a single read and a range read** cost, what a write costs, how much **memory** and whether it's contiguous, and its limits. Look past big-O to I/O.
+
+- Use case: rankings, timers, time-ordered queues
+- Read, write: `ZSCORE` O(1), `ZADD` O(log n)
+- Memory: skiplist + hash, scattered across the heap
+- Limit: one key lives on one node
+
+### The liveness problem
+**1 million** IoT devices send a heartbeat every 3 seconds, so **333K per second**. Two hot operations: **resetting a timer** on each heartbeat, and periodically collecting expired timers.
+
+| Approach | Timer reset | Survives restart |
+| --- | --- | --- |
+| Redis ZSET | O(log n) + network trip | Yes |
+| In-memory timing wheel | O(1), ~100 ns | Lost, rebuild |
+
+### How a timing wheel works
+A circular array of **buckets**, each holding the timers that expire at that tick. A reset unlinks the timer from its old bucket and links it into `(cursor + timeout) mod size`. Each tick scans **one bucket**.
+
+```mermaid
+flowchart TD
+  H["Heartbeat from device 42"] --> M["Map lookup: old timer"]
+  M --> R["Unlink from old bucket"]
+  R --> N["Link into bucket cursor + timeout"]
+  T["Tick every second"] --> S["Scan the bucket under the hand"]
+  S --> A["Expired timer: report disconnect"]
+```
+
+### Big buckets and the Disruptor
+When 100K devices expire in one tick, the scanning thread only pushes timers into a queue and **workers** send alerts. That queue easily becomes a bottleneck, hence **LMAX Disruptor**.
+
+- Pre-allocated ring buffer, almost no garbage
+- CAS and memory barriers instead of locks
+- Consumers read in batches
+- 52 ns on average vs 32,757 ns for `ArrayBlockingQueue`
+
+### The overall design
+Route by `hash(device_id)` so each device always lands on one instance. Each instance owns its timing wheel, saves **`last_seen`** in batches for recovery, and publishes alerts to Kafka.
+
+```mermaid
+flowchart TD
+  D["Devices"] -->|"hash(device_id)"| I["Instance with timing wheel"]
+  I -->|batched| S["Storage: last_seen"]
+  I --> K["Kafka: alerts"]
+```
+
+### Remember
+- Look at memory, I/O and limits, not just big-O.
+- ZSET is simple and durable; one network trip per heartbeat.
+- Timing wheel: O(1) reset, one bucket scanned per tick.
+- Long timers: stacked hierarchical wheels, as in Kafka.
+### Interview points
+- Why not Redis key TTLs? → Lazy expiry; notifications are fire-and-forget.
+- Why is the Disruptor faster? → No locks, pre-allocated ring, batch reads.
+- Restart loses the timers? → Reload `last_seen`, re-arm timers, add a grace period.
+### Common mistakes
+- Picking an "O(1)" structure, forgetting it dies on restart and doesn't shard itself.
+- Reading then deleting with two separate commands: lost or repeated alerts.
+- A new instance takes over devices and fires a flood of false alarms.
+::::
+
+
 ## 1. How to analyse a data structure
 
 **Key idea:** ask five questions: what it's for, what a point read and a range read cost, what writes cost, how much memory it takes and whether it's contiguous or scattered, and what its limits are.

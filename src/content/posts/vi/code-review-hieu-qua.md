@@ -27,6 +27,73 @@ Bài liên quan: [Git và commit convention](/posts/git) cho phía tác giả; [
 **Hình dung:** review giống biên tập viên đọc bản thảo: máy soát chính tả, còn người đọc để hỏi "câu chuyện có đúng và dễ hiểu không".
 :::
 
+::::sheet
+### Review để làm gì
+Hai mục tiêu: **kiểm soát chất lượng** (sản phẩm và codebase) và **phát triển con người**. Kèm theo, kiến thức lan ra, tăng **bus factor** (số người mất đi thì dự án đứng).
+
+- Sản phẩm: bug, lỗ hổng bảo mật, hành vi sai yêu cầu
+- Codebase: thiết kế, bảo trì, tính nhất quán
+- Con người: reviewer và tác giả học lẫn nhau
+- Không thay test, không áp khẩu vị cá nhân
+
+### Quy trình một PR
+Tác giả chịu phần lớn trách nhiệm: **tự review**, viết mô tả, chỉ gán reviewer khi CI xanh. Thay đổi lớn thì group review.
+
+```mermaid
+flowchart TD
+  A["Tự review, viết mô tả"] --> C{"CI xanh?"}
+  C -- không --> A
+  C -- có --> D{"Thay đổi lớn?"}
+  D -- không --> E["Peer review"]
+  D -- có --> F["Group review"]
+  E --> G{"Còn comment chặn?"}
+  F --> G
+  G -- có --> A
+  G -- không --> J["Approve, merge"]
+```
+
+### Đọc PR theo thứ tự
+Đọc **mô tả → test → file thiết kế** (interface, entity, migration) → chi tiết. Đừng chỉ đọc diff: bug hay nằm ở chỗ lẽ ra phải đổi theo.
+
+- Đổi giá trị trả về mà không xem chỗ gọi
+- Thêm giá trị enum mà không xem các `switch`
+- Thêm cột mà không có migration
+- Backend: thêm concurrency, timeout, bảo mật, N+1
+
+### PR nhỏ được review kỹ
+Google: khoảng **100 dòng** là hợp lý, 1.000 là quá lớn. Con số ~400 dòng đến từ SmartBear tại Cisco, không phải Google.
+
+| Cách chia | Ví dụ |
+| --- | --- |
+| Tách refactor khỏi hành vi | Đổi tên package ở PR riêng |
+| Migration expand/contract | Thêm cột, backfill, rồi xoá cột cũ |
+| Feature flag | Merge từng phần chưa bật |
+
+### Comment có nhãn
+Comment về **code**, không về người; giải thích vì sao và đưa phương án. **Nhãn** cho tác giả biết cái nào chặn merge.
+
+| Nhãn | Nghĩa | Chặn merge? |
+| --- | --- | --- |
+| `TODO` | Lỗi thật, phải sửa | Có |
+| `NIT` | Chi tiết nhỏ | Không |
+| `OPTIONAL` | Gợi ý, tác giả quyết | Không |
+| `FYI` | Thông tin để biết | Không |
+
+### Ghi nhớ
+- Máy kiểm được gì thì để CI: format, lint, ArchUnit, secret.
+- Phản hồi đầu tiên tối đa một ngày làm việc.
+- Khen cụ thể để tác giả biết cái gì nên giữ.
+- Chặn check nhanh và chắc; sửa ngay check flaky.
+### Điểm phỏng vấn
+- PR bao nhiêu dòng là vừa? → Càng nhỏ càng tốt, ~100 dòng theo Google.
+- 30 comment về format? → Đưa formatter lên CI, góp ý khẩu vị là NIT.
+- Review thành nút cổ chai? → PR nhỏ, đo thời gian phản hồi, CODEOWNERS.
+### Lỗi thường gặp
+- Comment không nhãn: mọi góp ý khẩu vị thành điều kiện merge.
+- Chỉ đọc diff, bỏ sót chỗ gọi và `switch` lẽ ra phải đổi.
+- Ngưỡng coverage cứng 90%: sinh test rỗng cho đủ số.
+::::
+
 ## 1. Review để làm gì
 
 **Ý chính:** để kiểm soát chất lượng và để người trong team học lẫn nhau. Review không thay test, cũng không phải chỗ áp khẩu vị cá nhân.
@@ -91,6 +158,7 @@ Luồng của khoá học, mình diễn đạt lại:
 ```mermaid
 flowchart TD
   A[Tác giả làm xong feature/bugfix] --> B[Tự review diff, viết mô tả MR có bối cảnh]
+
   B --> C{Build và test trên CI xanh?}
   C -- không --> A
   C -- có --> D{Thay đổi lớn?}

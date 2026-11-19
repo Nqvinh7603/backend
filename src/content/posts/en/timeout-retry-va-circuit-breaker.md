@@ -25,6 +25,71 @@ A third party getting ten times slower at peak hour is enough to take down an un
 **Picture it:** the breaker box in your house. When one appliance shorts, the breaker trips so the house doesn't burn, and each room has its own breaker (a bulkhead) so one short doesn't black out the whole house.
 :::
 
+::::sheet
+### Three kinds of timeout
+Without a **timeout**, a hung third party holds threads forever; Tomcat's 200 threads drain and the whole service stops, even unrelated APIs.
+
+| Timeout | Measures | Suggested |
+| --- | --- | --- |
+| Connect | TCP and TLS setup | 1–2 seconds |
+| Read | Waiting for the response | Their p99 + margin |
+| Deadline | All calls, retries included | Within your API's SLA, e.g. 3 s |
+
+### When retrying is safe
+Retry only **transient errors**, and resend writes only with an **idempotency key** (same key, the other side returns the earlier result).
+
+- Retry: timeouts, connection errors, 429, 502, 503, 504
+- Don't retry: 400, 401, 403, 404, 422
+- POST timed out with no key: check the status first
+- 429: wait per the `Retry-After` header
+
+### Backoff, jitter, one retry layer
+**Exponential backoff** doubles the wait up to a cap; **jitter** randomizes it so clients don't retry in lockstep. Three layers retrying 3 times each: 3 × 3 × 3 = 27 requests.
+
+```java
+long ceiling = Math.min(cap.toMillis(),
+    base.toMillis() * (1L << (attempt - 1)));
+// full jitter: random from 0 to the cap
+Thread.sleep(ThreadLocalRandom.current()
+    .nextLong(ceiling + 1));
+```
+
+### Circuit breaker
+When the other side is down, a **circuit breaker** stops calling and rejects immediately (**fail fast**) instead of waiting for timeouts, giving it time to recover.
+
+```mermaid
+flowchart TD
+  C["CLOSED: call, count failures"] -->|"failures over threshold"| O["OPEN: reject at once"]
+  O -->|"wait time elapsed"| H["HALF_OPEN: a few trial calls"]
+  H -->|"success"| C
+  H -->|"failure"| O
+```
+
+### Bulkhead and fallback
+A **bulkhead** caps concurrent calls per dependency: a slow SMS provider takes at most 20 threads. Pick the **fallback** by business need.
+
+| Use case | Fallback |
+| --- | --- |
+| Payments | Fail fast with an error |
+| Exchange rates | Stale data from cache |
+| SMS, email | Backup provider |
+| Invoicing | Queue it, process later |
+
+### Remember
+- Java's default HTTP clients wait forever.
+- Resilience4j wraps Retry outermost; each retry passes the breaker.
+- Virtual threads still need bulkheads: pools and memory are finite.
+- `orTimeout` only completes the future; the call keeps running.
+### Interview points
+- Why jitter? → So thousands of clients don't retry at once.
+- Payment call timed out, resend? → Only with an idempotency key; else check status.
+- How does a circuit breaker work? → CLOSED counts, OPEN rejects, HALF_OPEN tests.
+### Common mistakes
+- A "30 seconds to be safe" read timeout instead of one based on p99.
+- Retrying at the gateway, service and client at once: a retry storm.
+- Showing "payment succeeded" when the gateway timed out: an unpaid order.
+::::
+
 ## 1. Timeouts: the first thing you need
 
 **Key idea:** without a timeout, a call to a hung service holds its thread forever. The thread pool drains and the whole service stops responding, unrelated APIs included.

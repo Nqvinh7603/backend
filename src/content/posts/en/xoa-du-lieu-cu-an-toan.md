@@ -25,6 +25,75 @@ The system uses **soft deletes** (it flips `status` to `INACTIVE` instead of rem
 **Picture it:** clearing out a warehouse with small vans to the storage yard, logging each trip before the next one, instead of blocking the gate all day for one giant truck.
 :::
 
+::::sheet
+### Why not delete in one go
+One `DELETE` of millions of rows is one **very long transaction**, and the whole database pays for it.
+
+- Rows stay locked, blocking other transactions
+- WAL/binlog piles up, **replicas lag**, the disk may fill
+- PostgreSQL leaves dead tuples; InnoDB's undo log grows
+- A failure midway rolls everything back
+
+### The batch delete loop
+Repeat "fetch N ids, archive, delete, commit, pause" until no rows remain. Each **batch** is 500–5000 rows in one short transaction, under a few seconds.
+
+```mermaid
+flowchart TD
+  Q["Fetch up to N ids"] --> E{"Rows left?"}
+  E -->|"no"| D["Log, metric, release lock"]
+  E -->|"yes"| A["Copy to archive"]
+  A --> X["Delete N rows"]
+  X --> C["Commit batch"]
+  C --> P["Short pause"]
+  P --> Q
+```
+
+### Archive and delete in one transaction
+A hard delete can't be undone. An archive table in the same DB is the only option **atomic** with the delete: no row disappears before it's backed up.
+
+```sql
+WITH batch AS (SELECT id FROM products
+  WHERE status = 'INACTIVE' AND updated_at < :cutoff
+  ORDER BY id LIMIT :n FOR UPDATE SKIP LOCKED),
+archived AS (INSERT INTO products_archive
+  SELECT p.*, now() FROM products p
+  JOIN batch b ON b.id = p.id RETURNING id)
+DELETE FROM products p USING archived a
+WHERE p.id = a.id;
+```
+
+### Indexes, foreign keys and limits
+Batches are fast only with an **index** on the filter; deleting by condition means stopping anywhere and rerunning stays correct.
+
+| Point | What to do |
+| --- | --- |
+| Index | `(status, updated_at)` or a partial index |
+| Foreign keys | Delete child tables first; beware `CASCADE` |
+| Time | Off-peak hours, stop after X minutes |
+
+### Partitions or batch deletes
+If the table is partitioned by time, cleanup is **`DROP PARTITION`**: one month of 65,000 rows takes 2 ms, versus `DELETE` at 316 ms plus WAL.
+
+| Option | Fits when |
+| --- | --- |
+| Batch delete | Any table, business data |
+| `DROP PARTITION` | Logs, events, history |
+
+### Remember
+- Small batches, short transactions, pauses between batches.
+- Archive and delete in the same transaction.
+- Without an index, every batch is a full scan.
+- Alert on the last success, e.g. after 25 hours.
+### Interview points
+- Delete 50 million production rows how? → Indexed batches, archive in-transaction, time limit.
+- What does `SKIP LOCKED` give you? → Skips locked rows, no waiting, no contention.
+- Detect a cron silently stopping? → Dead man's switch on `job_last_success_timestamp`.
+### Common mistakes
+- Logging only errors: a job that never runs logs nothing.
+- A "once a year" job: miss one run, wait 12 months.
+- Archiving personal data the user asked to erase completely.
+::::
+
 ## 1. Deleting old data safely
 
 **Key idea:** delete in small batches, one short transaction each, archiving before deleting inside that same transaction. The job must be able to stop halfway, run again, and raise an alarm when it doesn't run.

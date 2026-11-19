@@ -22,6 +22,83 @@ tags: [networking, tcp, dns, tls, load-balancer, debugging]
 **Hình dung:** gọi API như gửi hàng bằng xe tải: tra địa chỉ (DNS), bắt tay bảo vệ cổng (TCP), kiểm tra giấy tờ (TLS), rồi mới chở hàng (HTTP). Giữ xe lại cho chuyến sau (keep-alive) thì bỏ được ba bước đầu.
 :::
 
+::::sheet
+### Một lần gọi API
+Trước byte đầu tiên của request, client phải tìm IP (**DNS**), mở kết nối (**TCP**) và thoả thuận mã hoá (**TLS**). Mỗi bước tốn khoảng một vòng đi về (RTT).
+
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant D as DNS
+  participant S as Server
+  C->>D: api.example.com?
+  D-->>C: IP, TTL
+  C->>S: TCP SYN, SYN-ACK, ACK (1 RTT)
+  C->>S: TLS 1.3 ClientHello (1 RTT)
+  C->>S: GET /orders (1 RTT)
+```
+
+### Dùng lại connection
+Keep-alive bỏ được DNS, TCP và TLS, nên HTTP client và JDBC đều dùng **connection pool**. Đo thật với RTT ~48 ms:
+
+| Lần gọi | Tổng |
+| --- | --- |
+| Connection mới, DNS đã cache | 166 ms |
+| Connection mới, DNS chưa cache | 217 ms |
+| Request thứ hai, cùng connection | 52 ms |
+
+### TCP: những điều phải biết
+TCP là đường ống tin cậy giữa hai `IP:port`. Vài chi tiết nhỏ gây phần lớn sự cố ở backend.
+
+- **Ephemeral port** 32768–60999: nhiều connection ngắn thì cạn
+- **TIME_WAIT** 60 giây ở bên đóng trước
+- **Nagle** + delayed ACK: trễ hàng chục ms, bật `TCP_NODELAY`
+- **Backlog** đầy: Linux bỏ SYN, client connect timeout
+
+### Đọc đúng tên lỗi
+Mỗi lỗi mạng chỉ ra một tầng. **Connect timeout** đặt 1–2 giây; **read timeout** đặt theo p99 của bên kia.
+
+| Java báo | Nghĩa là |
+| --- | --- |
+| `Connection refused` | Tới được máy, không ai nghe port |
+| `Connect timed out` | SYN vào hư không: firewall DROP, IP sai |
+| `Read timed out` | Connection ổn, bên kia chậm |
+| `Connection reset` | Bên kia hoặc thiết bị giữa đường gửi RST |
+
+### Idle timeout giữa đường
+Load balancer, NAT, firewall đều giữ trạng thái connection và **lặng lẽ xoá** connection rảnh. NAT Gateway, NLB: 350 giây; TCP keepalive Linux: 7200 giây, quá muộn.
+
+```mermaid
+flowchart TD
+  P["Pool JDBC, connection rảnh 10 phút"] --> N["NAT xoá dòng sau 350 giây"]
+  N --> Q["Query tiếp theo: không ai trả lời"]
+  Q --> H["TCP gửi lại, treo khoảng 15 phút"]
+  H --> F["Sửa: maxLifetime ngắn hơn timeout"]
+```
+
+### Bộ công cụ debug
+Đi từ dưới lên: tên ra IP chưa, mở TCP và TLS mất bao lâu, socket ở trạng thái nào, vẫn mù thì xem gói thật.
+
+- `dig +noall +answer host`: IP và TTL
+- `curl -w '...time_connect...'`: chậm ở pha nào
+- `openssl s_client -servername host`: certificate, TLS
+- `ss -tan`, `tcpdump`: trạng thái socket, ai gửi RST
+
+### Ghi nhớ
+- JVM cache DNS 30 giây; connection đang mở không hỏi lại DNS.
+- L4 cân bằng theo connection, L7 theo request.
+- HTTP/2 thường một connection mỗi host; L4 LB không chia được.
+- Certificate hết hạn là sự cố mTLS phổ biến nhất.
+### Điểm phỏng vấn
+- Connect khác read timeout? → Connect: mở TCP; read: chờ giữa hai lần nhận dữ liệu.
+- TIME_WAIT là vấn đề khi nào? → Client mở nhiều connection ngắn, không keep-alive.
+- DB failover mà service lỗi vài phút? → Pool giữ connection tới IP cũ; cần `maxLifetime`.
+### Lỗi thường gặp
+- Không đặt connect timeout: Linux thử lại SYN khoảng 2 phút.
+- Pool giữ connection rảnh lâu hơn keep-alive timeout của server: reset sau khoảng rảnh.
+- Chỉnh `tcp_tw_reuse` thay vì dùng chung client và keep-alive.
+::::
+
 ## 1. Chuyện gì xảy ra khi gọi một API
 
 **Ý chính:** trước khi byte đầu tiên của request đi được, client phải tìm IP (DNS), mở kết nối (TCP) và thoả thuận mã hoá (TLS). Mỗi bước tốn khoảng một vòng đi về (RTT), nên dùng lại connection là cách tăng tốc rẻ nhất.

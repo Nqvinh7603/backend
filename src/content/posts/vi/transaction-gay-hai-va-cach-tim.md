@@ -40,6 +40,72 @@ flowchart LR
   F --> G["Timeout mỗi tầng, theo user"]
 ```
 
+::::sheet
+### Vì sao transaction gây hại
+Transaction mở lâu giữ **lock** và **snapshot**: người ghi khác phải chờ, InnoDB không purge được undo log, PostgreSQL không VACUUM được dead tuple.
+
+| Kiểu | Đặc điểm |
+| --- | --- |
+| Quá lớn | Sửa quá nhiều dòng |
+| Chạy lâu | BEGIN tới COMMIT quá lâu |
+| Treo giữa chừng | Đứng yên giữa các câu |
+| Bị bỏ rơi | Client mất, transaction còn mở |
+
+### Transaction quá lớn: chia lô
+Một `UPDATE` cả bảng khoá rất nhiều dòng, làm **replica trễ** và rollback lâu. Chia lô theo khoá chính; mỗi lô phải **chạy lại được an toàn**.
+
+```sql
+-- lặp tới khi affected rows = 0
+UPDATE orders SET status = 'ARCHIVED'
+WHERE created_at < '2024-01-01'
+  AND status <> 'ARCHIVED'
+ORDER BY id
+LIMIT 5000;
+```
+
+### Chạy lâu và treo giữa chừng
+Chạy lâu thường do thiếu index, N+1 hoặc **chờ lock**. Treo giữa chừng: các câu SQL nhanh, nhưng giữa chúng ứng dụng **gọi HTTP**, lock vẫn bị giữ.
+
+```mermaid
+flowchart TD
+  A["Tx 1: ghi PAYING, commit"] --> B["Gọi cổng thanh toán, ngoài tx"]
+  B --> C["Tx 2: ghi kết quả"]
+  C --> D["Idempotency key để retry an toàn"]
+```
+
+### Bị bỏ rơi: connection leak
+Mượn connection, mở transaction, gặp exception mà không đóng: pool mất dấu, MySQL chỉ đóng sau **wait_timeout** mặc định **8 giờ**.
+
+- Tìm (MySQL): `innodb_trx` nối processlist `command = 'Sleep'`
+- Tìm (PostgreSQL): `state = 'idle in transaction'`
+- Bắt chỗ leak: `leakDetectionThreshold` của HikariCP
+- Sửa: try-with-resources hoặc để Spring quản lý
+
+### Timeout ở bốn tầng
+Không có một nút duy nhất; mỗi tầng bắt một kiểu lỗi. Đặt **theo user**: thấp cho web app, cao hơn cho job batch.
+
+| Tầng | Công cụ |
+| --- | --- |
+| Ứng dụng | `@Transactional(timeout = 5)` |
+| Pool | `leakDetectionThreshold` (chỉ log) |
+| Database | `lock_timeout`, `idle_in_transaction_session_timeout` |
+| Giám sát | Tuổi transaction già nhất, HLL |
+
+### Ghi nhớ
+- Transaction chỉ có `SELECT` vẫn giữ snapshot, chặn purge và VACUUM.
+- `innodb_lock_wait_timeout` mặc định 50 giây, quá dài cho web.
+- Kill transaction lớn: InnoDB phải rollback, vẫn giữ lock lâu.
+- `SET TRANSACTION` không có `SESSION` chỉ áp transaction kế tiếp.
+### Điểm phỏng vấn
+- "Idle in transaction" nguy hiểm vì sao? → Không chạy gì nhưng vẫn giữ lock, snapshot.
+- Sửa `UPDATE` triệu dòng thế nào? → Chia lô theo khoá chính, mỗi lô idempotent.
+- Đặt timeout ở đâu? → Bốn tầng: ứng dụng, pool, database, giám sát.
+### Lỗi thường gặp
+- Gọi HTTP trong `@Transactional`: cổng treo 30 giây, pool cạn.
+- Đặt timeout database thấp cho mọi user, giết job batch hợp lệ.
+- Tưởng hai `UPDATE` nguyên tử với nhau khi autocommit đang bật.
+::::
+
 ## 1. Bốn kiểu transaction gây hại
 
 **Ý chính:** mỗi kiểu có một nguyên nhân và một cách chữa riêng, nên phải gọi đúng tên trước khi sửa.

@@ -24,6 +24,79 @@ Partitioning inside one server is covered in [JOINs and partitioning](/en/posts/
 **Picture it:** sharding is like splitting a library across several buildings. Pick the wrong shelving rule (shard key) and readers have to run through every building to find one book.
 :::
 
+::::sheet
+### When you need to shard
+Shard when one node (with good indexes, cache, replicas, partitions) can't handle the **write load** or the **data size**. For read-heavy load, replicas and caches usually suffice.
+
+- Rule of thumb: ≥ 50M rows, partition first
+- ≥ 200M rows or ≥ 3,000 write TPS, consider sharding
+- Don't shard early "just in case"
+
+### Range, hash or directory
+No strategy both spreads data evenly and keeps range queries cheap. **Hash** is the default choice.
+
+| Strategy | Pro | Con |
+| --- | --- | --- |
+| Range | Cheap range queries | Hotspot on the newest shard |
+| Hash | Even spread | Ranges hit every shard |
+| Directory | Move single keys | Lookup table is a bottleneck |
+
+### Logical shards avoid rehashing
+`hash % N` moves almost every key when N changes. With **logical shards**, `hash % 1024` never changes; only the logical-to-physical map does.
+
+```mermaid
+flowchart TD
+  K["order user_id=42"] --> H["hash(42) % 1024 = 517"]
+  H --> M{"Logical → physical map"}
+  M -->|"0–255"| D0["DB 0"]
+  M -->|"256–511"| D1["DB 1"]
+  M -->|"512–767"| D2["DB 2"]
+  M -->|"768–1023"| D3["DB 3"]
+```
+
+### Choosing the shard key
+List the most common queries first, then pick a key those queries **always carry**. E.g. orders by `HASH(user_id)`, Discord messages by `HASH(channel_id)`.
+
+- **Root entity**: related data lands on one shard
+- **Small**: a `bigint` beats a long string
+- **High cardinality**: `country_code` with ~200 values is bad
+- Doesn't change over time
+
+### Cross-shard queries
+A query without the shard key becomes **scatter-gather**: ask every shard, latency equals the slowest one. Cross-shard joins and transactions barely exist.
+
+| Need | Approach |
+| --- | --- |
+| Orders by `shop_id` | `order_by_shop` table via outbox/CDC |
+| Globally unique email | Lookup table `email → user_id` |
+| Join a small table | Replicate it to every shard |
+
+### Resharding without downtime
+Do it once for several years, e.g. 1,024 logical shards on 16 DBs. Later you only move **whole** logical shards to new machines.
+
+```mermaid
+flowchart TD
+  A["Bulk copy: snapshot + CDC"] --> B["Compare row counts, checksums"]
+  B --> C["Block writes seconds, lag to 0"]
+  C --> D["Switch the map, reopen writes"]
+  D --> E["Keep old data, then delete"]
+```
+
+### Remember
+- Hash spreads keys evenly, not load.
+- Consistent hashing: a new server moves only about 1/N keys.
+- Embed the shard in the ID: `order_id` tells you the shard.
+- Every shard still needs a primary + replica.
+### Interview points
+- Partition vs shard? → Partition stays on one server; shards span servers.
+- On `hash % 8`, need 12? → Move to logical shards, migrate via CDC.
+- How to shard a payments transaction table? → Don't, until you must.
+### Common mistakes
+- Range-sharding by time, sending 98% of traffic to one shard.
+- Assuming unique constraints still hold across all shards.
+- Double-writing without a reconciliation job, missing write paths.
+::::
+
 ## 1. When you need to shard
 
 **Key idea:** shard when one node (even with good indexes, cache, replicas and partitions) can't handle the **write load** or the **data size**. For read-heavy load, replicas and cache are usually enough.

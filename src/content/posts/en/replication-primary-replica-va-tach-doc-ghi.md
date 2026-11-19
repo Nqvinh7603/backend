@@ -37,6 +37,80 @@ flowchart LR
   F -.->|fencing| P
 ```
 
+::::sheet
+### What replicas are for
+The **primary** takes every write; a **replica** is a copy that serves reads. A typical web app is 90–95% reads: one primary plus two replicas nearly triples read capacity.
+
+- Spread read load, no schema or query changes
+- A copy on another machine for failover
+- Run reports and backups away from the primary
+- Useless when writes are the bottleneck: shard instead
+
+### How replication works
+The primary writes changes to a sequential log; replicas pull and replay it in order. A log position is a **GTID** (MySQL) or an **LSN** (PostgreSQL).
+
+```mermaid
+flowchart TD
+  A["App writes"] --> P["Primary commits"]
+  P --> L["binlog or WAL"]
+  L -->|"asynchronous"| R["Replica replays"]
+  R --> Q["App reads normally"]
+```
+
+### Asynchronous or synchronous
+The more the primary waits for replicas, the less data a failover loses, but commits get slower and can hang when a replica fails.
+
+| Mode | Commit returns when | Data loss |
+| --- | --- | --- |
+| Asynchronous | Primary wrote its log | Possible |
+| MySQL semi-sync | One replica received it | None |
+| PG `remote_apply` | Standby applied it | None, visible at once |
+
+### Lag and read-your-writes
+**Replication lag** is usually under a second but can reach minutes. A user edits a profile, reads a replica, sees the old name; you need **read-your-writes**.
+
+| Option | Trade-off |
+| --- | --- |
+| Read primary after writing | Easy, forgotten on the next screen |
+| Pin to primary for 5 s | Wrong when lag exceeds p99 |
+| Carry LSN/GTID per request | Exact, must track replicas |
+
+### Routing in Spring Boot
+`@Transactional(readOnly = true)` goes to a replica, everything else to the primary. Wrap it in **`LazyConnectionDataSourceProxy`**, since the connection is taken before the read-only flag takes effect.
+
+```java
+class ReadWriteRoutingDataSource
+    extends AbstractRoutingDataSource {
+  protected Object determineCurrentLookupKey() {
+    return TransactionSynchronizationManager
+        .isCurrentTransactionReadOnly()
+        ? "replica" : "primary";
+  }
+}
+```
+
+### Failover when the primary dies
+Pick the replica with the newest GTID/LSN, promote it, **fence** the old primary, then repoint clients. Without fencing you get **split-brain**: two primaries accepting writes.
+
+- Several components confirm the primary is dead
+- Asynchronous: transactions no replica received are lost
+- Old primary rejoins as a replica via `pg_rewind`
+
+### Remember
+- Replicas scale reads, not writes.
+- Semi-sync doesn't fix replication lag.
+- Default to the primary; replicas only where stale is fine.
+- A replica isn't a backup: `DROP TABLE` replicates too.
+### Interview points
+- How do you keep read-your-writes? → Read primary after writes, or wait for LSN/GTID.
+- Async vs semi-sync? → Semi-sync waits for one replica to receive the log.
+- When don't more replicas help? → Write-bound load; shard instead.
+### Common mistakes
+- Checking duplicate email or stock on a replica, then writing to the primary.
+- Forgetting `LazyConnectionDataSourceProxy`, so every transaction still hits the primary.
+- Failing over without fencing, leaving two primaries accepting writes.
+::::
+
 ## 1. Why replicas
 
 **Key idea:** replicas do three jobs: share the read load, keep a copy on another machine for failover, and run heavy queries (reports, backups) away from the primary. They don't help when writes are the bottleneck.

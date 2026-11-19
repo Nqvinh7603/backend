@@ -36,6 +36,71 @@ flowchart TD
   K["Stop: SIGTERM first, kill -9 last"]
 ```
 
+::::sheet
+### Reading a stack trace
+The real exception is wrapped in several framework layers. The root cause is the **last `Caused by`**; the line to fix is usually **the first line in your own package**.
+
+```mermaid
+flowchart TD
+  A["Long stack trace"] --> B["Scroll to the last Caused by"]
+  B --> C["Find the first line in your package"]
+  C --> D["Read the full message: table, constraint, id"]
+```
+
+### Startup failures
+The **`APPLICATION FAILED TO START`** block already states the cause and a hint under `Action:`. Read it before anything else.
+
+| Message | Usual cause |
+| --- | --- |
+| Port already in use | an old run still alive |
+| required a bean... not found | class outside scan package, missing annotation |
+| beans form a cycle | A needs B, B needs A |
+| Failed to configure a DataSource | no `spring.datasource.url` |
+
+### Stale builds and library clashes
+`ClassNotFoundException` or `NoSuchMethodError` at run time almost always means a **stale build** or **two versions of a library** on the classpath.
+
+- After renaming a package: `./mvnw clean compile`
+- Find clashes: `./mvnw dependency:tree`
+- Drop hand-written versions; let the Spring Boot BOM manage them
+- Don't mix Boot 3 and Boot 4 starters
+
+### LazyInitializationException
+You touched a **lazy** relation after the transaction closed. Fix: load everything inside the service and return a **DTO**; don't turn on open-in-view.
+
+```java
+@Transactional
+public Rotated rotate(String raw) {
+    User u = current.getUser();
+    var roles = u.getRoles().stream()
+        .map(r -> r.getName()).toList();
+    return new Rotated(u.getEmail(), roles, next);
+}
+```
+
+### 401, 403 and the debugger
+**401**: the server doesn't know who you are (missing, bad or expired token). **403**: it knows, but says no. Enable `org.springframework.security=TRACE` to see which filter refused.
+
+- An `Exception.class` handler turns `@PreAuthorize`'s 403 into 500
+- 403 because authorities lack the `ROLE_` prefix
+- Conditional and exception breakpoints
+- Remote debug on port 5005, never on real environments
+
+### Remember
+- Reproduce with a test first, then fix.
+- One hypothesis, one change, rerun.
+- Stopping an app: `kill` (SIGTERM) first, `kill -9` last.
+- IDENTITY makes `save()` run the INSERT immediately.
+### Interview points
+- "Port 8080 already in use"? → Find the process with `lsof`, stop it with SIGTERM.
+- 401 vs 403? → 401 not authenticated, 403 not authorised.
+- Fixing LazyInitializationException? → Load inside the transaction, return a DTO.
+### Common mistakes
+- Reading a stack trace from the top instead of the last `Caused by`.
+- Enabling open-in-view to hide the error, holding a connection all request.
+- Returning entities from the API: JSON loops and leaked passwords.
+::::
+
 ## 1. Reading logs and stack traces
 
 **Key idea:** the real exception is usually wrapped several times; the root cause sits in the last `Caused by`, and the place to fix is usually the first line in your own package.

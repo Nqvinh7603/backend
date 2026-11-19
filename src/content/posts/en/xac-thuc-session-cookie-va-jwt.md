@@ -24,6 +24,76 @@ This post answers "who is calling the API?" with Basic auth, API keys, session c
 **Picture it:** a session ID is a coat-check ticket, the coat stays at the counter; a JWT is a stamped name badge, anyone can read it and the guard only checks the stamp.
 :::
 
+::::sheet
+### Authentication and authorization
+Authentication proves "I am X"; authorization decides what X may do. Two jobs, **two status codes**.
+
+| Code | Meaning |
+| --- | --- |
+| 401 | Not authenticated, logging in helps |
+| 403 | We know who you are, no permission |
+
+### Session cookies
+The server keeps the session data; the browser holds only a **random id** in a cookie. Deleting the session logs out instantly; change the id at login to stop session fixation.
+
+- `HttpOnly`: JavaScript can't read it
+- `Secure`: sent over HTTPS only
+- `SameSite`: reduces CSRF
+- `__Host-`: subdomains can't overwrite it
+
+### Where credentials live in the browser
+Whatever JavaScript can read, **XSS** can read too. Web apps should use a **BFF**: tokens stay on the server, the browser gets only an `HttpOnly` cookie.
+
+| Storage | JS can read | Sent automatically |
+| --- | --- | --- |
+| `HttpOnly` cookie | No | Yes |
+| `sessionStorage` | Yes | No |
+| `localStorage` | Yes | No |
+
+### JWT: signed, not encrypted
+A **JWT** is a self-describing signed token: the server checks signature and expiry without a store lookup. The payload is just Base64url, readable by anyone.
+
+```mermaid
+flowchart TD
+  T["header.payload.signature"] --> A{"Algorithm pinned by server?"}
+  A -->|"No"| X["Reject: alg none, algorithm confusion"]
+  A -->|"Yes"| S["Verify signature"]
+  S --> C["Check iss, aud, exp"]
+  C --> OK["Trust the claims"]
+```
+
+### Revocation and refresh tokens
+A JWT can't be revoked early without adding state. Access tokens live 5–15 minutes; **refresh tokens rotate** with reuse detection.
+
+| Revocation | Delay |
+| --- | --- |
+| Short TTL | Up to the TTL |
+| Denylist by `jti` | Instant, Redis lookup |
+| Token version `ver` | Instant for the whole user |
+
+### Sessions or JWT
+Session + Redis is simple and revokes instantly; **JWT** suits many services and client types but has many configuration traps.
+
+- Monolith or a few services: session + Redis
+- Many services, mobile, an auth server: short-lived JWT
+- Log out everywhere: token version
+- Session + Redis adds under 1 ms per request
+
+### Remember
+- Basic auth sends the password every request; internal use over TLS only.
+- API keys: the server stores only a hash.
+- Sessions need both idle and absolute timeouts.
+- Spring Security 6 no longer saves the SecurityContext to the session automatically.
+### Interview points
+- Are sessions really hard to scale? → No, Spring Session + shared Redis.
+- What is algorithm confusion? → The token picks its algorithm; the server must pin it.
+- Revoke a JWT before expiry how? → Denylist `jti`, token version or `sid`.
+### Common mistakes
+- Storing tokens in `localStorage`: one XSS bug and the account is gone.
+- Verifying only the signature, skipping `aud`, `iss`, `exp`.
+- Rotating refresh tokens with no grace period, logging out real users.
+::::
+
 ## 1. Identity, authentication and authorization
 
 **Key idea:** authentication proves "I am X"; authorization decides what X may do. Two jobs, two status codes.

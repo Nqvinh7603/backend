@@ -43,6 +43,77 @@ sequenceDiagram
   S-->>B: Đăng nhập lại tự động
 ```
 
+::::sheet
+### Session chứa gì
+Cookie chỉ chứa **session id** ngẫu nhiên; dữ liệu nằm ở server. Mặc định là RAM của Tomcat: restart là mất, hai instance không thấy session của nhau.
+
+| Attribute | Để làm gì |
+| --- | --- |
+| `SPRING_SECURITY_CONTEXT` | Giữ `Authentication` |
+| `SPRING_SECURITY_SAVED_REQUEST` | URL định vào trước khi đăng nhập |
+| CSRF token | So với token trong form |
+
+### Đổi id và timeout
+Đăng nhập thành công thì Spring cấp id mới (**`changeSessionId`**) để chống session fixation. **Idle timeout** có sẵn; absolute timeout phải tự viết bằng filter.
+
+- `spring.session.timeout` thắng `server.servlet.session.timeout`
+- `invalidSessionUrl`: id đã hết hạn hoặc không tồn tại
+- `expiredUrl`: phiên bị đá vì vượt số phiên
+- Đóng trình duyệt không phải cơ chế bảo mật
+
+### Giới hạn số phiên
+`maximumSessions(1)` cho mỗi tài khoản một phiên. Nhiều instance thì cần **`SpringSessionBackedSessionRegistry`** đọc từ kho session chung.
+
+```java
+.maximumSessions(1)
+.maxSessionsPreventsLogin(false) // đá phiên cũ
+.sessionRegistry(registry)
+.expiredUrl("/login?expired")
+```
+
+### Spring Session ra khỏi Tomcat
+Một filter **`SessionRepositoryFilter`** bọc request để `getSession()` đọc từ Redis hay database. Code ứng dụng và Spring Security không đổi gì.
+
+```mermaid
+flowchart TD
+  B["Cookie SESSION"] --> F["SessionRepositoryFilter"]
+  F --> K["Bảng SPRING_SESSION"]
+  K --> A["Attribute dạng byte"]
+  A --> S["Phải serialize được"]
+```
+
+### Thứ được bỏ vào session
+Session nằm ngoài JVM thì mọi attribute phải đổi sang byte. Chỉ bỏ object nhỏ, `Serializable`, ít thay đổi; **không bỏ entity JPA**.
+
+- Entity kéo theo proxy lazy và cả đồ thị
+- Giá, tồn kho trong session không tự cập nhật
+- Đổi class khi deploy: `InvalidClassException`, lỗi 500
+- Thông tin user: dùng `@AuthenticationPrincipal`
+
+### Ba kiểu remember-me
+Remember-me giữ người dùng đăng nhập sau khi session hết. Ba cách khác nhau ở việc **thu hồi lẻ** và phát hiện cookie bị trộm.
+
+| Cách | Thu hồi một máy | Phát hiện trộm |
+| --- | --- | --- |
+| Cookie băm | Không | Không |
+| Persistent token | Có | Có |
+| Spring Session | Có | Không |
+
+### Ghi nhớ
+- Cookie là thẻ gửi xe; xe nằm trong kho server.
+- Restart vẫn còn phiên khi session nằm trong DB.
+- Hạn phiên thật do server giữ, không phải `Max-Age`.
+- Đổi mật khẩu: xoá mọi phiên theo `PRINCIPAL_NAME`.
+### Điểm phỏng vấn
+- Session cookie chứa gì? → Chỉ một id ngẫu nhiên, dữ liệu ở server.
+- Lên Spring Session JDBC thì lỗi lưu object? → Object không `Serializable`.
+- Chọn remember-me nào? → Persistent token: thu hồi lẻ và phát hiện trộm.
+### Lỗi thường gặp
+- `setAlwaysRemember(true)`: mọi phiên thành dài hạn, ô "ghi nhớ" vô nghĩa.
+- `invalidSessionUrl("/logout?expired")`: GET `/logout` trả 404.
+- Vẫn đặt `spring.session.store-type`, đã bị xoá ở Boot 3.
+::::
+
 ## 1. Session của Spring Security chứa gì
 
 **Ý chính:** trình duyệt chỉ giữ cookie `JSESSIONID` (hoặc `SESSION` khi dùng Spring Session) chứa một id ngẫu nhiên. Mọi thứ còn lại nằm trong session ở server.

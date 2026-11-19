@@ -23,6 +23,72 @@ The URL shortener is the "intro" system design question, but it leaves plenty of
 **Picture it:** token ranges are like giving each ticket booth its own numbered roll of tickets: selling a ticket doesn't need a call to head office, only running out of roll does.
 :::
 
+::::sheet
+### Requirements and numbers
+Shorten a long URL into a code that is **collision-free** and **unguessable**; reads outnumber writes 100 to 1. 62⁷ ≈ 3.5 trillion codes, so 7 characters is plenty.
+
+| Quantity | Estimate |
+| --- | --- |
+| Writes | ~116/s (10M/day) |
+| Reads | ~12K/s, peak ~35K |
+| 4 years | 14.6B links, ~22 TB incl. replicas |
+| Cache for 1 day of links | ~2.2 GB |
+
+### From URL to short code
+Split it into two steps: produce **one unique integer**, then encode it in **Base62** (`a-zA-Z0-9`, URL-safe, no `+` `/` like Base64).
+
+```mermaid
+flowchart TD
+  A["Long URL"] --> B["Token service: unique number"]
+  B --> C["Keyed Feistel shuffle"]
+  C --> D["Base62"]
+  D --> E["7-character code"]
+  E --> F[("ScyllaDB, partitioned by code")]
+```
+
+### Four ways to get the number
+Pick a **token range**: each instance grabs a block of 1 million numbers, hands them out from RAM with an `AtomicLong`, and asks for more when it runs out.
+
+| Approach | Problem |
+| --- | --- |
+| Random | Collides, needs conditional writes |
+| Truncated hash | Collides, one URL gets one code |
+| Snowflake | No collisions but 11 characters |
+| Token range | Sequential, must be shuffled |
+
+### Redirects and caching
+The read path is **cache-aside**: Redis first, ScyllaDB on a miss. Clicks go to Kafka asynchronously so they never slow the redirect.
+
+- **302**: every click hits the server, analytics, changeable target
+- **301**: the browser remembers, less load, no analytics
+- Unknown codes: cache empty results briefly, or a Bloom filter
+- Viral link: add an in-process cache (Caffeine)
+
+### One code per URL, and failures
+Look up an index then write, and two concurrent requests create **two codes**. Use a `url_by_hash` table as the lock, with a conditional write.
+
+```sql
+INSERT INTO url_by_hash
+  (long_url_hash, code)
+VALUES (?, ?) IF NOT EXISTS;
+-- loser: read back the existing code
+```
+
+### Remember
+- The hard part is generating the number, not Base62.
+- Token range: no collisions, short, no network call per write.
+- ZooKeeper down: links keep coming until the range runs out.
+- Expired codes are never reused.
+### Interview points
+- Why Base62 over Base64? → Base64's `+` and `/` need escaping in URLs.
+- Sequential codes are guessable, fix? → Keyed Feistel permutation, still collision-free.
+- 301 or 302 with click stats? → 302, so every click reaches the server.
+### Common mistakes
+- Saying Snowflake collides easily: it doesn't; it's long and guessable.
+- Hashing and truncating the URL: breaks "one URL, many codes".
+- Writing analytics synchronously on the redirect path.
+::::
+
 ## 1. Clarify the requirements
 
 **Key idea:** pin down the core features (shorten, redirect) and four numbers: writes per day, read/write ratio, code length, retention.

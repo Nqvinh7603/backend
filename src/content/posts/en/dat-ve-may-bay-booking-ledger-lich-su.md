@@ -27,6 +27,72 @@ Read first: [part 1](/en/posts/thiet-ke-database-dat-ve-may-bay) for the `flight
 **Picture it:** the booking is an invoice, the ledger is an accounting book written in ink: you can only add lines, mistakes get a reversing line, and every page sums to zero.
 :::
 
+::::sheet
+### A booking has three levels
+Like an invoice with line items: a **header** `booking`, one `booking_direction` per leg, one `booking_line` per money item. Refunding the return leg means finding the `RETURN` direction.
+
+```mermaid
+flowchart TD
+  B["booking: total, status, version"] --> D1["direction AWAY"]
+  B --> D2["direction RETURN"]
+  D1 --> L1["lines: fare, fee, VAT"]
+  D2 --> L2["lines: fare, fee, VAT"]
+  D1 --> T["ticket: one per passenger"]
+```
+
+### Storing money properly
+Money is a `bigint` in the **minor unit** plus a currency code: 1,500,000 VND is `1500000`, USD is stored in cents. Never `float`/`double`.
+
+- VAT rounded per line differs from VAT on the total: off by 1
+- Settle **one** rounding rule, written in one place
+- `total_amount` on the header: deliberate denormalization
+- Guard the total with a CHECK and a reconciliation query
+
+### The double-entry ledger
+Each transaction has **≥ 2 entries** summing to zero (debit positive, credit negative), **append-only**; mistakes get a reversing transaction.
+
+| Event | Entries |
+| --- | --- |
+| Customer pays 6,820,000 VND | Dr GATEWAY_CLEARING / Cr CUSTOMER_PREPAID |
+| Payout net of 1.1% fee | Dr BANK, Dr GATEWAY_FEE / Cr GATEWAY_CLEARING |
+| Flight has flown | Dr CUSTOMER_PREPAID / Cr REVENUE |
+
+### The DB enforces balance
+A CHECK only sees one row. PostgreSQL uses a **constraint trigger deferred** to COMMIT; a non-zero sum rolls back the whole transaction.
+
+```sql
+CREATE CONSTRAINT TRIGGER entry_balanced
+  AFTER INSERT ON entry
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW
+  EXECUTE FUNCTION check_txn_balanced();
+-- MySQL: check in code + reconcile
+```
+
+### Optimistic locking and history
+Many sources edit a booking (customer, IPN, job, call centre). Every write carries **`WHERE version = ?`**, then writes `booking_history` in the same transaction.
+
+| | Optimistic locking |
+| --- | --- |
+| Booking | Fits: two editors at once is rare |
+| Seat counter on a hot flight | Harmful: retry storm |
+| Bulk UPDATE, manual script | Bypasses `@Version` and history |
+
+### Remember
+- A multi-row `entry` table, since a payout net of fees has three legs.
+- Name it `ledger_transaction`, not the keyword `transaction`.
+- `UNIQUE (booking_id, version)` on history adds another guard.
+- One booking flow: TX1 at checkout, TX2 when the IPN says paid.
+### Interview points
+- Why not store money as double? → Binary, 0.1 + 0.2 ≠ 0.3, errors accumulate.
+- How does optimistic locking work? → `WHERE version = ?`; 0 rows means someone wrote first.
+- Why not just debit/credit columns? → Real transactions have more than two legs.
+### Common mistakes
+- A bulk UPDATE to `EXPIRED` that skips the version bump and history.
+- Leaving ID card and passport numbers as plain text in `passenger`.
+- Optimistic locking on the seat counter: retries grow quadratically.
+::::
+
 ## 1. A booking is not one row
 
 **Key idea:** v1 crammed outbound flight, return flight, passenger count and amount into one `booking` table. v2 splits it into three levels so each direction has its own money, tickets and status.
@@ -90,6 +156,7 @@ CREATE TABLE booking_line (
   bd_id           bigint NOT NULL REFERENCES booking_direction,
   type            text   NOT NULL CHECK (type IN ('TICKET', 'FEE', 'VAT')),
   description     text   NOT NULL,
+
   unit_amount     bigint NOT NULL,
   quantity        int    NOT NULL CHECK (quantity > 0),
   subtotal_amount bigint NOT NULL,

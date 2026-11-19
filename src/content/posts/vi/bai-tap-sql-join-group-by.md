@@ -25,6 +25,75 @@ Bài này ôn nhanh phần database của buổi thực hành rồi giải 15 c�
 **Hình dung:** câu SELECT là một dây chuyền: gom nguyên liệu (FROM/JOIN), loại bớt (WHERE), chia rổ (GROUP BY), bỏ rổ không đạt (HAVING), rồi mới dán nhãn và xếp thứ tự.
 :::
 
+::::sheet
+### Thứ tự chạy của SELECT
+Câu SELECT chạy theo **thứ tự logic** khác thứ tự viết. Vì vậy alias của SELECT không dùng được trong `WHERE`, nhưng dùng được trong `ORDER BY`.
+
+```mermaid
+flowchart TD
+  A["FROM / JOIN"] --> B["WHERE: lọc dòng"]
+  B --> C["GROUP BY"]
+  C --> D["HAVING: lọc nhóm"]
+  D --> E["SELECT"]
+  E --> F["DISTINCT"]
+  F --> G["ORDER BY"]
+  G --> H["LIMIT"]
+```
+
+### Đếm đúng sau LEFT JOIN
+Đề có chữ "**kể cả … chưa có**" thì dùng LEFT JOIN và đếm cột bên phải. Dòng không khớp có bên phải NULL.
+
+| Hàm | Đếm gì | NXB chưa có sách |
+| --- | --- | --- |
+| `COUNT(*)` | số dòng | 1 (sai) |
+| `COUNT(b.book_id)` | dòng có giá trị | 0 |
+| `COUNT(DISTINCT col)` | giá trị khác nhau | 0 |
+
+### Lọc bảng phải trong ON
+`WHERE` chạy sau JOIN và loại dòng NULL, nên điều kiện trên bảng bên phải đặt trong `WHERE` biến LEFT JOIN thành **INNER JOIN**.
+
+```sql
+SELECT e.name, COUNT(i.invoice_no)
+FROM employee e
+LEFT JOIN book_invoice i
+  ON i.emp_id = e.emp_id
+ AND i.date_out >= CURDATE()
+ AND i.date_out < CURDATE() + INTERVAL 1 DAY
+GROUP BY e.emp_id, e.name;
+```
+
+### Viết điều kiện dùng được index
+Bọc cột trong hàm (`DATE(col)`, `DATEDIFF`) làm điều kiện **non-sargable**: DB phải tính hàm trên từng dòng thay vì tra index.
+
+- Sai: `DATEDIFF(NOW(), due_date) > 7`
+- Đúng: `due_date < CURDATE() - INTERVAL 7 DAY`
+- "Đã từng có": `EXISTS`, không sinh dòng trùng
+- Kiểm tra bằng `EXPLAIN`
+
+### Chuẩn hoá và phi chuẩn hoá
+**Chuẩn hoá** để mỗi sự thật lưu một nơi, tránh dị thường khi cập nhật. Phi chuẩn hoá có chủ đích để đọc nhanh.
+
+| Dạng | Vi phạm ví dụ |
+| --- | --- |
+| 1NF | `phones = "0901,0902"` |
+| 2NF | `course_title` trong bảng đăng ký |
+| 3NF | `dept_name` trong bảng `employee` |
+
+### Ghi nhớ
+- `WHERE` lọc dòng trước khi nhóm, `HAVING` lọc nhóm sau.
+- Lọc được ở `WHERE` thì lọc ở `WHERE`: ít dòng để nhóm.
+- Top N giữ đồng hạng: `DENSE_RANK` hoặc `RANK`.
+- Phi chuẩn hoá phải biết ai giữ dữ liệu đồng bộ.
+### Điểm phỏng vấn
+- WHERE khác HAVING? → Lọc dòng trước nhóm, so với lọc nhóm sau tổng hợp.
+- ROW_NUMBER, RANK, DENSE_RANK? → 1-2-3-4, 1-2-2-4, 1-2-2-3 khi đồng điểm.
+- `DATE(created_at) = CURDATE()` chậm dần? → Non-sargable; viết lại thành khoảng trên cột.
+### Lỗi thường gặp
+- `COUNT(*)` sau LEFT JOIN: đếm dòng không khớp thành 1.
+- Lọc bảng bên phải trong `WHERE`, kết quả không bao giờ có 0.
+- Dùng alias của SELECT trong `WHERE`: alias chưa tồn tại.
+::::
+
 ## 1. Ôn tập database
 
 **Ý chính:** quan hệ trong ERD quyết định join qua đâu, loại JOIN quyết định dòng nào được giữ, còn thứ tự thực thi logic giải thích vì sao `WHERE` và `HAVING` khác nhau. Chi tiết ở bài [Database](/posts/database).
@@ -91,6 +160,7 @@ Chuẩn hoá để tránh dị thường khi cập nhật. **Phi chuẩn hoá c�
 publisher(pub_id PK, name, city)
 book(book_id PK, title, pub_id FK, price, type)
 member(card_no PK, name, address, phone)
+
 employee(emp_id PK, name)
 book_invoice(invoice_no PK, book_id FK, card_no FK, emp_id FK,
              date_out DATE, due_date DATE, return_date DATE NULL)  -- mỗi phiếu là một cuốn sách

@@ -25,6 +25,89 @@ Consumer group là cách Kafka chia partition cho nhiều consumer và chia lạ
 **Hình dung:** group như ca trực ở bếp: quản lý ca (coordinator) phân bàn cho đầu bếp (partition cho consumer). Kiểu cũ: có người vào ca là cả bếp dừng tay, trả hết bàn, phân lại. Kiểu cooperative: chỉ chuyển vài bàn, ai đang nấu cứ nấu.
 :::
 
+::::sheet
+### Rebalance kiểu classic
+Mỗi group có một **coordinator** (một broker). Giao thức classic chọn một consumer làm **group leader** để tính phân chia; ở chế độ eager, cả group dừng giữa hai pha.
+
+```mermaid
+sequenceDiagram
+  participant C0 as Consumer 0 (leader)
+  participant C1 as Consumer 1
+  participant GC as Coordinator
+  C0->>GC: JoinGroup
+  C1->>GC: JoinGroup
+  C0->>C0: chạy assignor
+  C0->>GC: SyncGroup(phân chia)
+  GC-->>C1: phần của C1
+```
+
+### Đo bốn cách chia
+Chọn assignor là cân giữa **chia đều**, **ít di chuyển** và **ít dừng**. Lab: hai topic 3 partition, lần lượt thêm c2, c3.
+
+| Assignor | Thu hồi c1 / c2 | Đổi chủ khi thêm c3 |
+| --- | --- | --- |
+| Range (eager) | 10 / 2 | 4 |
+| RoundRobin (eager) | 9 / 3 | 4 |
+| CooperativeSticky | 4 / 1 | 2 |
+| KIP-848 `uniform` | 4 / 1 | 2 |
+
+### Static membership
+Đặt **`group.instance.id`** cố định (ví dụ tên pod): restart trong `session.timeout.ms` thì nhận lại đúng phần cũ, không ai bị thu hồi.
+
+- Rolling deploy 20 pod: không còn 40 lần rebalance
+- Pod chết thật: partition không ai đọc tới hết session
+- Session timeout nhỉnh hơn p99 thời gian restart pod
+- Hai instance trùng id: instance cũ bị fence
+
+### KIP-848: giao thức mới
+Từ Kafka 4.0, `group.protocol=consumer` đưa việc chia về **broker**, gửi qua heartbeat. Không còn group leader, không còn rào chắn toàn group.
+
+| | Classic | KIP-848 |
+| --- | --- | --- |
+| Ai tính phân chia | Group leader (client) | Coordinator (broker) |
+| Một consumer chậm | Chậm cả group | Chỉ chậm phần của nó |
+| Session, heartbeat | Client đặt | Broker đặt |
+
+### Liveness: sống và làm việc
+**Heartbeat** (thread nền, 45 s) kiểm "còn sống"; khoảng giữa hai lần `poll()` (**`max.poll.interval.ms`**, 5 phút) kiểm "còn làm việc". Hỏng một trong hai là bị đá.
+
+```mermaid
+flowchart TD
+  A["poll 5 record, xử lý 6 s"] --> B["Quá max.poll.interval.ms 4 s"]
+  B --> C["Bị đá, commitSync thất bại"]
+  C --> D["Nhận lại partition từ offset cũ"]
+  D --> A
+```
+
+### Poison pill ở client
+Record không deserialize được làm `poll()` ném **`RecordDeserializationException`** ở cùng offset mãi. Ghi lại rồi `seek` qua để partition chạy tiếp.
+
+```java
+try {
+  for (var r : consumer.poll(Duration.ofMillis(500)))
+    handle(r);
+  consumer.commitSync();
+} catch (RecordDeserializationException e) {
+  deadLetter.send(e.topicPartition(), e.offset(), e);
+  consumer.seek(e.topicPartition(), e.offset() + 1);
+}
+```
+
+### Ghi nhớ
+- Trong một group, mỗi partition chỉ có một consumer giữ.
+- Mặc định client Java từ 3.0 vẫn dùng range.
+- `max.poll.records` × p99 mỗi record < `max.poll.interval.ms`, dư gấp 2.
+- `KafkaConsumer` thiếu `group.id` mà `subscribe()` thì ném lỗi.
+### Điểm phỏng vấn
+- Eager khác cooperative? → Eager trả hết partition; cooperative chỉ thu hồi phần phải chuyển.
+- Heartbeat khác `max.poll.interval.ms`? → Heartbeat: còn sống; poll interval: còn tiến lên.
+- Rolling deploy 50 pod không tăng lag? → Static membership, cooperative-sticky hoặc KIP-848.
+### Lỗi thường gặp
+- Tăng `session.timeout.ms` để chữa batch xử lý chậm; không giúp gì.
+- Commit trong `onPartitionsLost`: thất bại hoặc đè offset của chủ mới.
+- Bật KIP-848 mà giữ `session.timeout.ms` phía client: consumer không khởi động.
+::::
+
 ## 1. Coordinator và group leader
 
 **Ý chính:** coordinator là một broker, quản lý thành viên, offset và liveness của group. Ở giao thức cũ (classic), việc tính "ai giữ partition nào" lại do một consumer làm: group leader.

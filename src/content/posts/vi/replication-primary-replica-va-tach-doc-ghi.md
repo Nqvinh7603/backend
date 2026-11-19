@@ -37,6 +37,80 @@ flowchart LR
   F -.->|fencing| P
 ```
 
+::::sheet
+### Replica để làm gì
+**Primary** nhận mọi lệnh ghi, **replica** là bản sao phục vụ đọc. Web điển hình đọc 90–95%: một primary với hai replica gần gấp ba năng lực đọc.
+
+- Chia tải đọc, không đổi schema hay truy vấn
+- Có bản sao ở máy khác để failover
+- Chạy báo cáo, backup không đụng primary
+- Nghẽn ở ghi thì vô ích: cần sharding
+
+### Replication chạy thế nào
+Primary ghi thay đổi vào log tuần tự, replica kéo về và phát lại đúng thứ tự. Vị trí trong log là **GTID** (MySQL) hoặc **LSN** (PostgreSQL).
+
+```mermaid
+flowchart TD
+  A["App ghi"] --> P["Primary commit"]
+  P --> L["binlog hoặc WAL"]
+  L -->|"bất đồng bộ"| R["Replica phát lại"]
+  R --> Q["App đọc thường"]
+```
+
+### Bất đồng bộ hay đồng bộ
+Primary chờ replica càng nhiều thì càng ít mất dữ liệu khi failover, nhưng commit càng chậm và dễ treo khi replica lỗi.
+
+| Chế độ | Commit trả về khi | Mất dữ liệu |
+| --- | --- | --- |
+| Bất đồng bộ | Primary ghi xong log | Có thể mất |
+| Bán đồng bộ MySQL | Một replica đã nhận | Không mất |
+| PG `remote_apply` | Standby đã áp dụng | Không, đọc thấy ngay |
+
+### Lag và read-your-writes
+**Replication lag** thường dưới một giây, có thể lên hàng phút. User sửa hồ sơ rồi đọc replica thấy tên cũ; cần **read-your-writes**.
+
+| Cách | Đánh đổi |
+| --- | --- |
+| Đọc primary sau khi ghi | Dễ, hay quên màn hình kế |
+| Ghim primary 5 giây | Sai khi lag vượt p99 |
+| Mang LSN/GTID theo request | Chính xác, phải theo dõi replica |
+
+### Định tuyến trong Spring Boot
+`@Transactional(readOnly = true)` đi replica, còn lại đi primary. Phải bọc **`LazyConnectionDataSourceProxy`**, vì connection bị lấy trước khi cờ read-only có tác dụng.
+
+```java
+class ReadWriteRoutingDataSource
+    extends AbstractRoutingDataSource {
+  protected Object determineCurrentLookupKey() {
+    return TransactionSynchronizationManager
+        .isCurrentTransactionReadOnly()
+        ? "replica" : "primary";
+  }
+}
+```
+
+### Failover khi primary chết
+Chọn replica có GTID/LSN mới nhất, nâng lên primary, **fencing** primary cũ, rồi đổi đường đi của client. Thiếu fencing là **split-brain**: hai primary cùng nhận ghi.
+
+- Nhiều thành phần cùng xác nhận primary chết
+- Bất đồng bộ: giao dịch chưa tới replica là mất
+- Primary cũ quay lại làm replica bằng `pg_rewind`
+
+### Ghi nhớ
+- Replica scale đọc, không scale ghi.
+- Bán đồng bộ không sửa replication lag.
+- Mặc định đi primary; replica chỉ khi chấp nhận dữ liệu cũ.
+- Replica không phải backup: `DROP TABLE` cũng được sao chép.
+### Điểm phỏng vấn
+- Giữ read-your-writes thế nào? → Đọc primary sau ghi, hoặc chờ LSN/GTID.
+- Bất đồng bộ khác bán đồng bộ? → Bán đồng bộ chờ một replica nhận log.
+- Khi nào thêm replica không giúp? → Nghẽn ở ghi; cần sharding.
+### Lỗi thường gặp
+- Kiểm tra email trùng hay tồn kho trên replica rồi ghi lên primary.
+- Quên `LazyConnectionDataSourceProxy`, mọi transaction vẫn đi primary.
+- Failover không fencing, hai primary cùng nhận ghi.
+::::
+
 ## 1. Vì sao cần replica
 
 **Ý chính:** replica giải quyết ba việc: chia tải đọc, có bản sao dữ liệu ở máy khác để failover, và chạy truy vấn nặng (báo cáo, backup) không đụng primary. Nó không giúp khi nghẽn ở ghi.

@@ -22,6 +22,74 @@ The CI/CD pipeline is the only road from commit to production; if it's slow, und
 **Picture it:** a pipeline is a factory inspection line: each station rejects defects as early and cheaply as possible, and a product that passed gets stamped and shipped, nobody builds a fresh one at the shop.
 :::
 
+::::sheet
+### CI, delivery and deployment
+Three steps in a row: **CI** builds and tests every commit, **continuous delivery** always has a build one click from production, **continuous deployment** drops the click.
+
+| | Automated up to | Fits |
+| --- | --- | --- |
+| CI | build + test each commit | every team |
+| Delivery | staging, prod awaits approval | most backend teams |
+| Deployment | production | web apps deploying daily |
+
+### The shape of a pipeline
+**Cheap, likely-to-fail steps go first**. PRs only build and test; `main` adds the image and staging; tag `v1.4.0` promotes that exact image.
+
+```mermaid
+flowchart TD
+  PR["Pull request"] --> BT["Compile, unit, Testcontainers, static analysis"]
+  M["Push main"] --> BT
+  BT --> IMG["Build image, scan, push sha-commit"]
+  IMG --> STG["Deploy staging"]
+  TAG["Tag v1.4.0"] --> PRO["Tag existing digest as 1.4.0"]
+  PRO --> PROD["Approve, deploy production"]
+```
+
+### Build once, promote many times
+The image is built from `main` **once**; staging and production run that exact **digest**. Environments differ only in config.
+
+- Immutable tag `sha-<commit>`, releases add SemVer `1.4.0`
+- Never deploy `latest`
+- Scan for vulnerabilities before pushing the image
+- Rebuilding per environment: production runs something never tested
+
+### Keeping secrets in CI
+Prefer **OIDC**: GitHub issues a short-lived token, the cloud swaps it for temporary credentials, no long-lived key to leak.
+
+```yaml
+permissions:
+  contents: read
+  id-token: write   # for OIDC
+jobs:
+  deploy:
+    environment: production
+```
+
+### Migrations and rollback
+Flyway runs **before** the rollout and must stay backward compatible (**expand → contract**), since old and new pods share the new schema.
+
+| Situation | What to do |
+| --- | --- |
+| Buggy code | Redeploy the previous digest |
+| Logic bug | Turn off the feature flag first |
+| Bad migration | Write a new forward fix |
+| Renaming a column | Split across several releases |
+
+### Remember
+- Rolling back code doesn't roll back the database; schema only moves forward.
+- Wire the quality gate into `main`'s required status checks.
+- Track DORA: deploy frequency, lead time, failure rate, recovery time.
+- A PR should get results in about 10 minutes.
+### Interview points
+- Why build once and promote? → Production runs exactly what was tested.
+- How do you handle secrets? → Environment secrets, OIDC, minimal `permissions`.
+- Deploy fails after a migration? → Redeploy the old digest; fix schema forward.
+### Common mistakes
+- Using third-party actions by tag: a tag can be moved to malicious code.
+- Editing a migration that already ran: Flyway reports a checksum mismatch.
+- Using `pull_request_target` to build fork code with secrets.
+::::
+
 ## 1. CI, continuous delivery and continuous deployment
 
 **Key idea:** three concepts in sequence. CI answers "does this code break anything", continuous delivery answers "is this build ready to release", continuous deployment removes the human click altogether.
@@ -87,6 +155,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
+
         with:
           distribution: temurin
           java-version: '21'

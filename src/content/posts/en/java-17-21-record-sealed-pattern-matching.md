@@ -35,6 +35,91 @@ flowchart LR
   DOM --> CHK["New subtype = compile error"]
 ```
 
+::::sheet
+### What changed from Java 8 to 21
+Spring Boot 3 and 4 both need **Java 17+**; virtual threads need **21**. The biggest wins are data modelling and safe branching.
+
+| Version | Everyday features |
+| --- | --- |
+| 11 | `HttpClient`, `isBlank`, `strip` |
+| 16 | records, `instanceof` patterns |
+| 17 | sealed classes and interfaces |
+| 21 | switch patterns, record patterns, virtual threads |
+
+### Records: immutable data in one line
+A record generates the constructor, accessors, `equals`, `hashCode` and `toString`. Checks and normalisation go in the **compact constructor**, which runs before fields are assigned.
+
+```java
+record Money(BigDecimal amount, String currency) {
+  Money {
+    Objects.requireNonNull(amount, "amount");
+    if (amount.signum() < 0)
+      throw new IllegalArgumentException("< 0");
+    amount = amount.setScale(2); // normalise
+  }
+}
+```
+
+### Where records fit
+Immutability is only **shallow**: a `List` component needs `List.copyOf`. Hibernate needs a no-arg constructor and a non-`final` class, so records **can't be entities**.
+
+- Use: request/response DTOs (Jackson 2.12+), Kafka messages
+- Use: value objects like `Money`, Spring Data projections
+- Avoid: JPA `@Entity`, objects whose state changes
+- User input errors: Bean Validation, not constructor exceptions
+
+### Sealed interfaces: a closed set of subtypes
+`sealed ... permits A, B` tells the compiler **only** these types may implement it. Each subtype must be `final` (records already are), `sealed` or `non-sealed`.
+
+```mermaid
+flowchart TD
+  P["sealed PaymentResult"] --> A["Approved: txId, charged"]
+  P --> D["Declined: reason, message"]
+  P --> R["RequiresAction: redirectUrl"]
+  P --> F["Failed: provider, retryable"]
+```
+
+### Switch patterns without default
+A switch over a sealed type is checked for **exhaustiveness**. Add `Refunded` to `permits` and every switch that misses it fails to compile.
+
+```java
+return switch (r) {
+  case Approved a -> reply(200);
+  case Declined d when d.reason() == FRAUD
+      -> reply(403);
+  case Declined d -> reply(402);
+  case RequiresAction ra -> reply(202);
+  case Failed f when f.retryable() -> reply(503);
+  case Failed f -> reply(502);
+}; // no default
+```
+
+### Upgrading from 8 to 21
+Old syntax still runs; what breaks is **libraries and namespaces**. Upgrade step by step with tests: JDK first, framework next, new features last.
+
+```mermaid
+flowchart TD
+  A["Java 8"] --> B["JDK 17: add JAXB, bump Lombok, Mockito"]
+  B --> C["Spring Boot 2.7: fix deprecations"]
+  C --> D["Spring Boot 3: javax → jakarta"]
+  D --> E["Java 21: records, sealed, switch"]
+```
+
+### Remember
+- LTS: 8, 11, 17, 21, 25; Spring Boot 3+ needs 17.
+- Records suit DTOs, not JPA entities.
+- Sealed + switch without `default`: a missed case won't compile.
+- Specific cases (`when`) go before general ones.
+### Interview points
+- Why can't a record be an entity? → Hibernate needs no-arg constructor, assignable fields, proxies.
+- What do sealed types solve? → A closed subtype set the compiler checks.
+- Where does 8 → 17 break? → `javax` → `jakarta`, removed Java EE modules, JDK internals.
+### Common mistakes
+- Adding `default` to a switch on a sealed type, disabling exhaustiveness checks.
+- Serialising `List<Result>` directly with `ObjectMapper`, losing the `type` field.
+- Keeping `--add-opens` forever instead of upgrading old libraries.
+::::
+
 ## 1. From Java 8 to 21: what is actually worth knowing
 
 **Key idea:** for backend developers most of the value sits in four groups: data modelling (records, sealed types), safe branching (switch expressions, pattern matching), everyday helpers (text blocks, `var`, String, collections) and concurrency (virtual threads).

@@ -25,6 +25,73 @@ Picking the wrong kind of nested class has real consequences: an inner class reg
 **Picture it:** an inner class is a child always holding a parent's hand (the outer). As long as someone holds on to the child, the parent can't leave either.
 :::
 
+::::sheet
+### The four kinds of nested class
+They differ in two ways: whether they're **tied to an outer instance**, and where they can be used. Default to **static nested**.
+
+| Kind | Tied to outer | Typical use |
+| --- | --- | --- |
+| Static nested | no | Builder, nodes, helper DTOs |
+| Inner | yes | iterators, views on the outer |
+| Local | yes, if non-static | helper inside one method |
+| Anonymous | yes, if non-static | one-off implementation |
+
+### Which one to pick
+Follow the questions: just a function? needs the outer's state? immutable data? Nested records, enums and interfaces are all **implicitly static**.
+
+```mermaid
+flowchart TD
+  A["Need a helper type"] --> B{"Just a function?"}
+  B -->|yes| L["Lambda, method reference"]
+  B -->|no| C{"Needs outer state?"}
+  C -->|no| D{"Immutable data?"}
+  D -->|yes| R["Nested record"]
+  D -->|no| S["Static nested"]
+  C -->|yes| I["Inner or anonymous"]
+```
+
+### The hidden outer reference
+Inner classes, anonymous classes and lambdas that use `this` all hold a **strong reference** to the outer. Put them somewhere long-lived and the outer is never collected.
+
+- The compiler adds a hidden `this$0` field to inner classes
+- An inner listener on a static event bus: a memory leak
+- Test: 50 MB buffer × 100 jobs with `-Xmx512m` is an OOM
+- Fix: a static nested class taking only what it needs
+
+### Effectively final
+A lambda can run after the method returns, on another thread, so it gets a **copy of the local's value**. Reassigning would split copy and original, so Java forbids it.
+
+```java
+int count = 0;
+Runnable r = () -> count++;  // compile error
+// fields are fine: the lambda holds this
+// streams: use count(), sum(), reduce
+```
+
+### Lambdas vs anonymous classes
+A lambda isn't just shorter syntax. They differ in `this`, target type and state.
+
+| Aspect | Anonymous | Lambda |
+| --- | --- | --- |
+| `this` | itself (`Demo$1`) | the enclosing class |
+| Target | any interface or class | functional interface only |
+| Own fields | yes | no |
+
+### Remember
+- A Builder is always a static nested class.
+- Immutable data bag: use a record.
+- Fixed cases carrying data: sealed interface + records.
+- Logic longer than a few lines: a named method.
+### Interview points
+- Static nested vs inner? → Inner holds a reference to an outer instance.
+- Why effectively final for lambdas? → They get a copy of the local's value.
+- What is `this` in a lambda? → The enclosing class's object.
+### Common mistakes
+- Double brace initialization: an anonymous subclass that keeps the outer alive.
+- Dodging effectively final with `int[]`, then running `parallelStream()`.
+- Dropping `static` from a nested class that doesn't need the outer.
+::::
+
 ## 1. Nested classes: the four kinds
 
 **Key idea:** the four kinds differ in two ways: whether they're tied to an instance of the outer class, and where they can be used. Default to static nested.

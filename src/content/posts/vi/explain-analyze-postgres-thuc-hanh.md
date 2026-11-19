@@ -40,6 +40,75 @@ flowchart TD
   W[Mỗi index thêm] --> WR[Thêm một lần ghi]
 ```
 
+::::sheet
+### Đo bằng page, không bằng mili giây
+`EXPLAIN (ANALYZE, BUFFERS)` in plan thật kèm **số page** (khối 8 KB) đã đọc. Tin `Buffers` hơn thời gian, vì thời gian đổi theo cache.
+
+```sql
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT * FROM tickets0
+WHERE ticket_no = '0005434508964';
+-- Không index: Parallel Seq Scan
+--   ~29.600 page, ~98 ms
+-- B-tree: Index Scan, 4 page, ~0,5 ms
+-- Bảng gấp 10: B-tree cao thêm ~1 tầng
+```
+
+### Hash index và LIKE
+Hash chỉ phục vụ `=` và chỉ nhỉnh hơn B-tree một page, nên mặc định chọn **B-tree**. Với **collation** ngôn ngữ như `en_US.utf8`, B-tree thường không phục vụ `LIKE 'abc%'`.
+
+- `LIKE 'abc%'`: index `COLLATE "C"` hoặc `text_pattern_ops`
+- `LIKE '%abc'`: không B-tree nào cứu, dùng `pg_trgm` + GIN
+- Hash với `>=`: không dùng được, rơi về Seq Scan
+- MySQL InnoDB dùng index cho `LIKE 'abc%'` bình thường
+
+### Khi nào planner bỏ index
+Index chỉ có lợi khi lấy **phần nhỏ** của bảng. Dữ liệu rải rác (**correlation** gần 0) thì Index Scan đọc lại cùng page hàng trăm lần.
+
+| Khoảng `book_date` | Plan | Thời gian |
+| --- | --- | --- |
+| 1 ngày (0,26%) | Bitmap Heap Scan | 17 ms |
+| 1 năm (94%) | Seq Scan | 122 ms |
+| 1 năm, ép index | Index Scan, 1,97 triệu page | 922 ms |
+
+### Thứ tự cột composite index
+B-tree chỉ dùng range trên một cột để khoanh vùng; cột sau range chỉ còn lọc. Cột **bằng** trước, cột **range/sort** sau cùng, không theo cardinality.
+
+```mermaid
+flowchart TD
+  Q["total_amount >= 400000 AND book_date trong 1 ngày"]
+  Q --> A["(book_date, total_amount)"]
+  Q --> B["(total_amount, book_date)"]
+  A --> A1["Khoanh 0,26% index: 24 page, 0,8 ms"]
+  B --> B1["Khoanh 16% index: 1.309 page, 17 ms"]
+```
+
+### ORDER BY và covering index
+Index `(a, b)` chỉ trả theo thứ tự `b` khi `a` là điều kiện **bằng**; range trên `a` vẫn phải Sort. **`INCLUDE`** thêm cột vào lá để có Index Only Scan.
+
+```sql
+CREATE UNIQUE INDEX seats0_pk
+  ON seats0 (aircraft_code, seat_no)
+  INCLUDE (fare_conditions);
+-- Index Only Scan, Heap Fetches: 0, 4 page
+-- UNIQUE vẫn chỉ trên (aircraft_code, seat_no)
+```
+
+### Ghi nhớ
+- Mỗi index gắn với một truy vấn có thật.
+- PostgreSQL không tự tạo index cho foreign key.
+- Mỗi index thêm là thêm một lần ghi mỗi `INSERT`.
+- Báo cáo quét phần lớn bảng: bảng tổng hợp hoặc BRIN.
+### Điểm phỏng vấn
+- Khi nào Seq Scan tốt hơn index? → Lấy phần lớn bảng, dữ liệu rải rác.
+- Thứ tự cột composite? → Cột bằng trước, range hoặc sort sau cùng.
+- Vì sao `LIKE 'abc%'` không dùng index? → Collation khác `C`, cần `text_pattern_ops`.
+### Lỗi thường gặp
+- "High cardinality trước": đo trên dữ liệu thật thì sai.
+- Tin `Index Cond` đủ cột mà không nhìn `Buffers`.
+- Đọc plan của bảng khác: luôn kiểm tên bảng trong plan.
+::::
+
 ## 0. Chuẩn bị
 
 **Ý chính:** chạy PostgreSQL 16 trong Docker, tự sinh dữ liệu giống bộ demo hãng bay (2,1 triệu booking, 3,1 triệu vé), rồi mỗi bước so một bản sao không index với bản có index.

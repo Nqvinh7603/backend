@@ -24,6 +24,74 @@ Một trang web render ở server sống nhờ form: tạo user, sửa sản ph�
 **Hình dung:** binder là nhân viên nhập liệu chép từ tờ đơn giấy sang hồ sơ; validator là người duyệt hồ sơ. Nhân viên chép sai kiểu (ghi chữ vào ô số) là lỗi binding; hồ sơ chép đúng nhưng thiếu chữ ký là lỗi validation.
 :::
 
+::::sheet
+### Form đi vào object thế nào
+Trình duyệt chỉ gửi **chuỗi**. Spring tạo object form, **`WebDataBinder`** chép và đổi kiểu từng tham số, ghi lỗi vào **`BindingResult`**, rồi mới validate.
+
+```mermaid
+flowchart TD
+  A["Request: toàn chuỗi"] --> B["Tạo object form"]
+  B --> C["WebDataBinder chép + đổi kiểu"]
+  C -->|đổi kiểu hỏng| E["Lỗi binding: typeMismatch"]
+  C --> D["Bean Validation: @Valid"]
+  D --> R["BindingResult gom mọi lỗi"]
+  E --> R
+```
+
+### Form DTO, không bind entity
+Binder chép **mọi** tham số khớp tên field. Bind thẳng entity thì client gửi thêm `role=ADMIN` là được ghi (**mass assignment**). Form DTO chỉ chứa field được phép sửa.
+
+- Entity `User` có `role`, `passwordHash`: nguy hiểm
+- `UserForm` chỉ có field trên form: an toàn
+- `save()` với id từ form ghi đè cột vắng mặt
+
+### Bean Validation
+**Bean Validation** là spec (annotation, API), **Hibernate Validator** là implementation. `spring-boot-starter-validation` mang cả hai.
+
+| Annotation | Cấm | Vẫn qua |
+| --- | --- | --- |
+| `@NotNull` | `null` | `""` |
+| `@NotEmpty` | `null`, rỗng | `"   "` |
+| `@NotBlank` | `null`, rỗng, toàn khoảng trắng | |
+
+### BindingResult ngay sau @Valid
+`BindingResult` gắn với tham số **đứng ngay trước nó**. Thiếu hoặc sai chỗ thì handler không chạy, người dùng nhận 400.
+
+```java
+@PostMapping("/register")
+String register(@Valid @ModelAttribute("form")
+        RegisterForm form, BindingResult result,
+        RedirectAttributes ra) {
+    if (result.hasErrors()) return "auth/register";
+    users.save(toUser(form));
+    ra.addFlashAttribute("message", "Đăng ký xong");
+    return "redirect:/login"; // PRG
+}
+```
+
+### Validator tự viết và DB
+Annotation có `@Constraint` cộng class `ConstraintValidator`: đặt trên field để kiểm một giá trị, trên class để so hai field (mật khẩu nhập lại).
+
+- Email trùng vẫn cần **unique constraint** trong DB
+- `@Size` phải khớp độ dài cột, mặc định `varchar(255)`
+- Validate ở trình duyệt chỉ để tiện, server mới tin được
+
+### Ghi nhớ
+- Lỗi đổi kiểu là binding error, khác validation error.
+- Nhận form bằng DTO, không bằng entity.
+- `BindingResult` đứng ngay sau tham số `@Valid`.
+- POST xong thì redirect, báo bằng flash attribute.
+### Điểm phỏng vấn
+- Bean Validation vs Hibernate Validator? → Spec và implementation tham chiếu của nó.
+- Mass assignment phòng thế nào? → Form DTO chỉ chứa field được phép.
+- Có validator email trùng, cần unique? → Có; hai request đồng thời vẫn cùng insert.
+### Lỗi thường gặp
+- Đặt `BindingResult` sai chỗ, người dùng thấy trang 400 thay vì form lỗi.
+- Xoá bằng link GET thay vì POST có CSRF.
+- `@Size` lớn hơn cột DB: chuỗi dài lọt validation, vỡ thành 500.
+::::
+
+
 ## 1. Dữ liệu form đi vào object thế nào
 
 **Ý chính:** trình duyệt chỉ gửi chuỗi. Spring tạo object form, dùng `WebDataBinder` chép và đổi kiểu từng tham số, ghi lỗi vào `BindingResult`, rồi mới chạy validation.

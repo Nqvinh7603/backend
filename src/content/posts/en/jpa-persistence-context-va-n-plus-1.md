@@ -24,6 +24,77 @@ Once entities point at each other ([part 2](/en/posts/jpa-quan-he-va-persistence
 **Picture it:** the persistence context is a librarian's desk. Files already checked out stay on the desk (no second trip to the archive), the librarian notes every edit, and only at the end of the day (commit) are the changes filed back.
 :::
 
+::::sheet
+### The persistence context
+Memory tied to one `EntityManager`; in Spring it lives for **one transaction** by default. It is a map `(entity type, id) → object`.
+
+- **First-level cache**: `findById(1)` twice runs one SQL
+- **Identity**: one DB row maps to exactly one object
+- Tracks changes to UPDATE automatically on flush
+- When the transaction ends, entities become detached
+
+### The four entity states
+Only **managed** entities are tracked. `merge` **copies** into a managed instance and returns it; the object you passed in stays detached.
+
+```mermaid
+flowchart TD
+  T["Transient: new Course()"] -->|"persist()"| M["Managed"]
+  M -->|"remove()"| R["Removed: DELETE on flush"]
+  M -->|"context closed"| D["Detached"]
+  D -->|"merge() returns a new one"| M
+```
+
+### Dirty checking and flush
+Hibernate keeps a **snapshot** at load time; on flush, every field that differs produces an UPDATE. **Flush is not commit**: flush sends SQL, commit makes it durable.
+
+```java
+@Transactional
+public void rename(long id, String title) {
+  Course c = repo.findById(id).orElseThrow();
+  c.rename(title);
+  // no save() needed: c is managed,
+  // the UPDATE runs on flush before commit
+}
+```
+
+### What N+1 is
+Keep every relation **LAZY** and fetch deliberately per use case. N+1 is the price of touching a lazy relation in a loop: 50 courses become **51 queries**.
+
+```mermaid
+sequenceDiagram
+  participant A as Service
+  participant D as Database
+  A->>D: SELECT * FROM courses (1 query)
+  loop each course
+    A->>D: SELECT teacher WHERE id=? (N queries)
+  end
+```
+
+### Four ways to fix N+1
+Fetch the relation **in batches** or **in the same SQL**. Detect it with SQL logs or a test that counts queries.
+
+| Fix | Queries | Note |
+| --- | --- | --- |
+| `join fetch` | 1 | Collection + paging: pages in RAM |
+| `@EntityGraph` | 1 | No JPQL needed |
+| Batch size 50 | 1 + N/50 | Safe with paging |
+| DTO projection | 1 | Lightest, read-only |
+
+### Remember
+- Calling `save()` on a managed entity is redundant.
+- Tweaking a managed entity to format a response changes the DB.
+- Big jobs: `flush()` + `clear()` after each chunk.
+- Read-only: `@Transactional(readOnly = true)` skips dirty checking.
+### Interview points
+- persist vs merge? → persist makes that object managed; merge returns a new managed copy.
+- Fixing `LazyInitializationException`? → Fetch enough in the service; not EAGER or open-in-view.
+- Detecting and fixing N+1? → Count queries; fetch join, entity graph, batching, DTOs.
+### Common mistakes
+- `join fetch` a collection with `Pageable`: loads everything, pages in RAM, OOM.
+- Editing the old object after `merge`; the change is never saved.
+- Leaving `@ManyToOne` at its EAGER default: JPQL adds a query per row.
+::::
+
 ## 1. The persistence context and entity lifecycle
 
 **Key idea:** the persistence context is where Hibernate keeps the entities it manages during a transaction. Any change to a managed entity is written to the database automatically on flush.

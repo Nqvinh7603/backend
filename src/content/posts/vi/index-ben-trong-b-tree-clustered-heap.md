@@ -27,6 +27,71 @@ Nên đọc trước [Index, EXPLAIN, N+1 và phân trang](/posts/database-phan-
 **Hình dung:** B+tree như mục lục sách nhiều cấp: các cấp trên chỉ ghi "chữ A–F ở trang 10", chỉ trang cuối mới có nội dung, và các trang cuối xếp liền nhau để đọc lướt một khoảng.
 :::
 
+::::sheet
+### Key, index và B+tree
+**Key** là ràng buộc (luật dữ liệu), **index** là cấu trúc để tìm nhanh. Database dùng **B+tree**: dữ liệu chỉ ở lá, lá nối nhau, fan-out hàng nghìn nên 20 triệu dòng chỉ cao 3 tầng.
+
+```mermaid
+flowchart TD
+  R["Gốc: khoá phân cách"] --> A["Node trong"]
+  R --> B["Node trong"]
+  A --> L1["Lá: dữ liệu"]
+  A --> L2["Lá: dữ liệu"]
+  B --> L3["Lá: dữ liệu"]
+  L1 -->|range scan đi ngang| L2
+  L2 --> L3
+```
+
+### Clustered index hay heap
+InnoDB: bảng **là** clustered index theo PK, secondary index lưu PK nên đọc qua nó là hai lần đi cây. PostgreSQL: bảng là **heap**, mọi index lưu vị trí vật lý (TID).
+
+| | InnoDB | PostgreSQL |
+| --- | --- | --- |
+| Dòng nằm ở | Lá cây PK | Heap |
+| Secondary trỏ bằng | PK | TID |
+| Cần chú ý | PK ngắn, tăng dần | Ít index trên bảng update nhiều |
+
+### Unique và NULL
+Theo chuẩn SQL, **NULL không bằng NULL**, nên cột UNIQUE thường cho phép nhiều NULL. Muốn chặn phải khai báo rõ.
+
+- MySQL InnoDB: nhiều NULL vẫn insert được
+- PostgreSQL: được, trừ khi `NULLS NOT DISTINCT` (15+)
+- SQL Server: chỉ một NULL
+- Cách khác: partial index
+
+### Chọn khoá chính
+Khoá tăng dần chèn vào cuối cây, page luôn đầy. Khoá ngẫu nhiên chèn vào giữa, gây **page split**. **UUIDv7** gần tăng dần nên gọn gần như `bigint`.
+
+| PostgreSQL | Kích thước PK | WAL 200K insert |
+| --- | --- | --- |
+| `bigint` | 21 MB | 27 MB |
+| UUIDv4 | 38 MB | 60 MB |
+| UUIDv7 | 30 MB | 30 MB |
+
+### Composite index và bảo trì
+Thiếu cột đầu thì thường không dùng được index `(a, b)`, trừ **skip scan**. B+tree không mất cân bằng, thứ xấu đi là **bloat**: đo rồi mới rebuild.
+
+- Range trên `a` thì `b` không thu hẹp khoảng quét
+- Xoá 90% + VACUUM: index vẫn 21 MB
+- `REINDEX CONCURRENTLY`: còn 2,2 MB
+- Production: `CONCURRENTLY` hoặc `LOCK=NONE`
+
+### Ghi nhớ
+- B+tree: dữ liệu ở lá, lá nối nhau, cây rất thấp.
+- InnoDB đọc qua secondary index là hai lần đi cây.
+- PostgreSQL: update không HOT thêm entry vào mọi index.
+- PK: `bigint` hoặc UUIDv7, tránh UUIDv4.
+### Điểm phỏng vấn
+- Vì sao B+tree? → Cây thấp, range scan đi ngang theo lá.
+- Vì sao UUIDv4 làm PK chậm? → Chèn giữa cây, page split, index phình.
+- Có nên rebuild index định kỳ? → Không; đo bloat rồi mới rebuild.
+### Lỗi thường gặp
+- Tưởng cột UNIQUE cho phép NULL chặn được trùng lặp.
+- `CREATE INDEX CONCURRENTLY` thất bại để lại index INVALID mà không xoá.
+- ALTER online của MySQL vẫn treo bảng vì metadata lock.
+::::
+
+
 ## 1. Key khác index thế nào
 
 **Ý chính:** key là **ràng buộc** (luật dữ liệu phải tuân), index là **cấu trúc dữ liệu** (để tìm nhanh). Database dùng index để thực thi PK và UNIQUE.

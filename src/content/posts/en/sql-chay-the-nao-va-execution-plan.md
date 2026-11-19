@@ -25,6 +25,71 @@ The same correct query can take 0.5 ms or 900 ms depending on **how the database
 **Picture it:** the planner is a maps app: it picks a route from stored traffic data (statistics), and the execution plan is the route it chose. Old traffic data sends you into a jam.
 :::
 
+::::sheet
+### Where a SQL statement goes
+A statement passes the parser, the analyzer, then the **planner**: it picks the cheapest way to run it based on **statistics** (estimated row counts). The planner decides fast or slow.
+
+```mermaid
+flowchart TD
+  C["Client, via a connection pool"] --> P["Parser: syntax"]
+  P --> A["Analyzer: tables, columns, views"]
+  A --> O["Planner: scores plans"]
+  O --> E["Executor: runs the plan tree"]
+  E --> B["Buffers: shared_buffers, disk"]
+```
+
+### Logical clause order
+Logically `FROM` runs first and `SELECT` near the end; the plan is the **physical order**, which the planner may change as long as results match.
+
+- FROM → ON → WHERE → GROUP BY → HAVING
+- → SELECT → DISTINCT → ORDER BY → LIMIT
+- A `SELECT` alias can't be used in `WHERE`
+- Filter rows in `WHERE`, filter groups in `HAVING`
+
+### EXPLAIN and scan types
+`EXPLAIN` only estimates; **`EXPLAIN (ANALYZE, BUFFERS)`** really runs it, even a `DELETE`. A Seq Scan isn't bad when you need most of the table.
+
+| Scan | Good when |
+| --- | --- |
+| Seq Scan | Most of the table, small tables |
+| Index Scan | Few rows, index order needed |
+| Index Only Scan | Covering index, table vacuumed |
+| Bitmap Heap Scan | A medium number of rows |
+
+### Reading a plan
+Read it inside out. `actual time` and `rows` are for **one loop**: multiply by `loops` before comparing.
+
+```text
+Index Scan on tickets
+  (actual time=0.031..0.032
+   rows=1 loops=37)
+-- real: 0.032 × 37 ≈ 1.2 ms
+```
+
+### Picking queries to tune
+Rank by **total time** in `pg_stat_statements`: a 20 ms query run 5,000 times a minute beats a 2-second query run once a day.
+
+| When estimates are off | Fix |
+| --- | --- |
+| Right after a big import | `ANALYZE` to stop the bleeding |
+| Correlated columns | `CREATE STATISTICS` |
+| The data is the cause | Fix the data or query |
+
+### Remember
+- Estimated `rows` off by over 10× is signal number one.
+- Stale statistics, bad plans: `ANALYZE` at the end of load jobs.
+- High `Heap Fetches` in an Index Only Scan: VACUUM is behind.
+- Tune directly (query, index) first, indirectly later.
+### Interview points
+- EXPLAIN vs EXPLAIN ANALYZE? → Estimate vs a real run with measurements.
+- Is a Seq Scan always bad? → No, cheapest when you need most rows.
+- Turn off `enable_seqscan` to force indexes? → No, fix statistics or data.
+### Common mistakes
+- `EXPLAIN ANALYZE DELETE` really deletes: wrap it in `BEGIN` ... `ROLLBACK`.
+- Forgetting `loops`: "0.01 ms" × 100,000 loops is 1 second.
+- Trusting ORM SQL without its plan, like `lower(email)` skipping the index.
+::::
+
 ## 1. Two ways to optimize a query
 
 **Key idea:** direct optimization changes the query or the indexes; indirect optimization changes the data or the way it's accessed. Always try direct first.

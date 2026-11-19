@@ -40,6 +40,71 @@ flowchart TD
   E --> SG["One constant: singleton"]
 ```
 
+::::sheet
+### EnumSet and EnumMap
+When elements or keys are enums, use `EnumSet`/`EnumMap`. They rely on `ordinal`: a **bit vector** (≤ 64 constants is a single `long`) and an **array**, faster than `HashSet`/`HashMap`.
+
+```java
+enum Permission { READ, WRITE, DELETE, ADMIN }
+Set<Permission> editor =
+    EnumSet.of(Permission.READ, Permission.WRITE);
+Map<PaymentMethod, Long> totals =
+    new EnumMap<>(PaymentMethod.class);
+totals.merge(PaymentMethod.CARD, 100L, Long::sum);
+// declaration order, no nulls allowed
+```
+
+### The enum singleton
+A one-constant enum is the **singleton** Effective Java recommends, because the JVM handles three hard parts. In Spring, a singleton is a **bean**.
+
+- Thread-safe initialization, no double-checked locking
+- Reflection-proof: `Cannot reflectively create enum objects`
+- Serialization-proof: always returns the existing instance
+- Downsides: no separate laziness, hard to swap in tests
+
+### Storing enums in the database
+Once values leave the JVM, constant names and order become a **contract**. `ORDINAL` stores the position: insert `PAID` in the middle and old `SHIPPED` rows read as `PAID`, with no exception.
+
+| Approach | Gain | Cost |
+| --- | --- | --- |
+| `ORDINAL` | Saves a few bytes | Reordering corrupts data |
+| `STRING` | No code, readable in SQL | Renaming a constant needs a migration |
+| `AttributeConverter` + code | Free renames, short codes | More code, codes must stay unique |
+
+### Enums in an API
+**Adding** a constant to a response can be a breaking change: Jackson throws `InvalidFormatException` by default. Clients read tolerantly, servers validate strictly.
+
+```mermaid
+flowchart TD
+  A["Server adds a constant"] --> B{"How does an old client read it?"}
+  B -->|"default"| C["InvalidFormatException, whole response fails"]
+  B -->|"tolerant reader"| D["UNKNOWN + @JsonEnumDefaultValue"]
+  E["Request with unknown value"] --> F["Server returns 400"]
+```
+
+### Enum serialization
+Java serialization and Jackson write only the constant's **name** (`name()`), not its fields. Rename or remove a constant and old data can't be read back.
+
+- Java: read back via `Enum.valueOf`, the same instance
+- Jackson custom code: `@JsonValue` + `@JsonCreator`
+- `hashCode()` changes between JVM runs
+- Need a stable value: `name().hashCode()` or your own code
+
+### Remember
+- Never use `EnumType.ORDINAL`.
+- The DB migration ships before code that writes a new constant.
+- Let the DB guard valid values with a CHECK constraint.
+- APIs: only add and deprecate, never rename or remove.
+### Interview points
+- Why is `EnumMap` faster than `HashMap`? → An array by `ordinal`, no hashing.
+- `ORDINAL` or `STRING`? → `STRING` or a converter; `ORDINAL` breaks on reorder.
+- Is adding a response constant breaking? → It can be: old clients throw `InvalidFormatException`.
+### Common mistakes
+- Inserting a constant mid-enum with `ORDINAL` storage: old data silently wrong.
+- Silently mapping unknown request values to `UNKNOWN` instead of a 400.
+- Using an enum's `hashCode()` for partitioning or sharding.
+::::
+
 ## 1. EnumSet and EnumMap
 
 **Key idea:** when elements or keys are enums, use `EnumSet`/`EnumMap` instead of `HashSet`/`HashMap`. They're built on `ordinal`, so operations are bit math and array access.

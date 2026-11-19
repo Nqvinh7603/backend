@@ -24,6 +24,72 @@ The posts on [cache-aside](/en/posts/cache-aside-va-invalidation) and [cache inc
 **Picture it:** multi-level caching is like a supply chain: the fridge at home (client), the corner shop (CDN), the district warehouse (Redis), the factory (database). The closer you get it from, the faster, but the harder it is to swap the goods everywhere.
 :::
 
+::::sheet
+### A cache at every tier
+The same data can sit in several tiers. The **closer to the client, the cheaper**, but the harder to invalidate.
+
+```mermaid
+flowchart TD
+  C["Client: Cache-Control, ETag"] --> CDN["CDN: static files, hashed names"]
+  CDN --> P["Reverse proxy"]
+  P --> L["Local cache: Caffeine, ns"]
+  L --> R["Redis: shared, ~0.5 ms"]
+  R --> DB["Database: buffer pool"]
+```
+
+### Three jobs
+A cache isn't only for fast reads. Each role has its own risk.
+
+- **Speed**: read from RAM instead of disk and recomputing
+- **Buffer**: holds data not yet at its destination; lose it, it's gone
+- **Sharing**: instances share sessions and results
+- Personal responses without `Cache-Control: private` can leak via a CDN
+
+### How much one Redis handles
+The real limit is usually the **single-threaded CPU** and value size, not RAM. Beyond it, move to Cluster.
+
+| Metric | Reference value |
+| --- | --- |
+| `SET` / `GET` | ~50K / ~80K commands/s |
+| Recommended RAM | ≤ 32 GB per instance |
+| `maxclients` | 10,000 by default |
+
+### Like counters for a social network
+`UPDATE ... count + 1` when a viral post gets 10,000 likes/s means fighting over **one row**. Use `HINCRBY` in Redis and batch to the DB.
+
+```mermaid
+flowchart TD
+  U["User likes"] --> API["Like service"]
+  API -->|"INSERT unique"| DB["post_like"]
+  API -->|"new row: HINCRBY"| R["Redis counters"]
+  R -->|"job every 5 s, batched"| PC["post_count"]
+```
+
+### Choosing a Redis structure
+Many "fast, low-memory" requirements have a **tailor-made** structure.
+
+| Problem | Structure |
+| --- | --- |
+| Read-compute-write races | Lua script |
+| Cancel an order after 15 min | ZSET, score = run time |
+| Count unique IPs in 12 KB | HyperLogLog |
+| Does this username exist? | Bloom filter |
+
+### Remember
+- Unread broadcasts: one `last_read_id` pointer per user.
+- Static files with a content hash: 1-year TTL, never purge.
+- Near cache: Caffeine with a few-second TTL before Redis for very hot keys.
+- MySQL 8.0 removed the query cache.
+### Interview points
+- Cache vs buffer? → A cache is a copy; a buffer isn't delivered yet.
+- Single-threaded Redis, any races? → One command is atomic; read-then-write still races.
+- Counting likes at 1M QPS? → Unique in DB, `HINCRBY` in Redis, batch writes.
+### Common mistakes
+- Believing single-threaded Redis rules out races between clients.
+- `HINCRBY` on every tap: double-clicks and retries count twice.
+- Incrementing `unread` for 10 million users on every broadcast.
+::::
+
 ## 1. Where caches live
 
 **Key idea:** each tier caches a different kind of data and is invalidated differently. Pick the tier by asking "how stale can this data be, and who is allowed to see it?"
@@ -87,6 +153,7 @@ Pipelining (sending many commands in one go) pushes throughput to a few hundred 
 **The simple design: one `post_count` table.** A `SELECT` by `post_id` is fine, but `UPDATE post_count SET like_count = like_count + 1 WHERE post_id = ?` when a viral post gets 10,000 likes/s means 10,000 transactions fighting over **one row**: row locks queue up behind each other, and a node manages only a few hundred TPS of this kind. Two patches:
 
 - **Batching**: accumulate in memory, then `UPDATE ... + 37` every second. Fewer writes, but a service now holds state, and a crash loses what wasn't written.
+
 - **A queue in front of the DB**: likes go into Kafka, and a consumer batches and writes. More durable, but the displayed number lags by a few seconds.
 
 **A better answer: Redis as the counter.**

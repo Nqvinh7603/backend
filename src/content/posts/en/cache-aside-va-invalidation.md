@@ -25,6 +25,74 @@ Redis can take an API from 80 ms to 5 ms, and it brings a new kind of bug: you c
 **Picture it:** the cache is a sticky note on the desk and the database is the ledger. After you change the ledger, tear up the note; whoever needs it copies it again from the ledger. Don't write a new note yourself, because when two people write at once nobody knows which note is newer.
 :::
 
+::::sheet
+### Measure a cache by hit rate
+A cache keeps a copy for fast re-reads; it's the database's shield. **Hit rate** (share of reads served by the cache) decides DB load: `(1 − h) × reads`.
+
+| Hit rate | Average latency | Queries/s to DB |
+| --- | --- | --- |
+| 95% | 2 ms | 500 |
+| 99% | 1.2 ms | 100 |
+
+### Reading with cache-aside
+**Cache-aside**: the app reads the cache itself; on a miss it reads the DB and stores the result with a TTL. If Redis dies, the DB still serves reads.
+
+```mermaid
+sequenceDiagram
+  participant A as App
+  participant C as Cache
+  participant D as DB
+  A->>C: GET key
+  C-->>A: miss
+  A->>D: SELECT
+  D-->>A: row
+  A->>C: SET key value EX ttl
+```
+
+### Writers delete, not write
+Writing the new value into the cache lets two writers `SET` it **in the opposite order** to the DB. **Deleting** carries no value and is idempotent.
+
+- W1 writes DB age=1, W2 writes DB age=2
+- W2 `SET`s age=2, then W1 `SET`s age=1
+- Result: DB=2, cache=1, wrong until the TTL
+- `DEL` is correct in any order
+
+### Commit first, delete after
+Delete first and readers reload the old value for the whole DB write. **Commit then delete** only goes wrong if a full write fits a sub-1 ms gap: very rare, and the TTL caps it.
+
+```java
+@TransactionalEventListener(
+    phase = TransactionPhase.AFTER_COMMIT)
+void onChanged(CustomerChanged e) {
+    redis.delete("customer:" + e.id());
+}
+```
+
+### When the delete fails
+The DB and Redis **share no transaction**: `UPDATE` succeeds, `DEL` fails, and the cache stays stale until the TTL. You need retries.
+
+| Approach | Fits when |
+| --- | --- |
+| Retry + TTL | Ordinary data |
+| Outbox | You already run an outbox |
+| CDC (Debezium) | Many services, many write paths |
+| Version + tombstone, leases | The race must be fully closed |
+
+### Remember
+- Default combo: cache-aside reads, write-around writes, plus a TTL.
+- Write-back only for counters and likes; never balances or orders.
+- Double delete only narrows the window, never closes it.
+- Approving a withdrawal from a balance: never decide from cache.
+### Interview points
+- Update or delete the key? → Delete: idempotent, no race between writers.
+- Delete before or after the DB write? → After commit, with a moderate TTL.
+- The cache delete fails? → Retry, outbox or CDC, always with a TTL.
+### Common mistakes
+- Deleting inside `@Transactional`: really a delete before commit.
+- Filling the cache from a lagging replica, reloading old data despite correct order.
+- Setting keys without a TTL: one failed delete stays wrong forever.
+::::
+
 ## 1. What a cache is and how to measure it
 
 **Key idea:** a cache holds data temporarily so it can be read again faster, and it only pays off for hot data. The main metric is the hit rate (the share of reads served by the cache).
@@ -89,6 +157,7 @@ sequenceDiagram
   A->>C: 4. SET key value EX ttl
   A-->>A: 5. return result
 ```
+
 
 Cache-aside **tolerates a Redis failure** (fall back to the database, provided the client has a short timeout) and can cache **any data shape** (a DTO that joins three tables). The price: the logic lives in the app, and there is a **window of inconsistency** between reading the database and writing the cache (section 6).
 

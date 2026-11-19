@@ -36,6 +36,73 @@ flowchart LR
   REFL --> PROXY["Dynamic proxy / CGLIB: AOP"]
 ```
 
+::::sheet
+### Reflection là gì
+Mọi class đã nạp có một object **`Class`**. Từ nó lấy `Field`, `Method`, `Constructor` rồi đọc, ghi, gọi **lúc chạy** mà không cần biết kiểu lúc biên dịch.
+
+```java
+Class<?> type = Class.forName("com.acme.Booking");
+Object b = type.getDeclaredConstructor(String.class)
+               .newInstance("HAN-042");
+Method confirm = type.getMethod("confirm", int.class);
+confirm.invoke(b, 3);
+Field status = type.getDeclaredField("status");
+status.setAccessible(true);   // vượt private
+```
+
+### Chi phí của reflection
+Chậm hơn gọi thẳng vì **JIT khó inline**, có boxing và kiểm tra mỗi lần gọi. Thứ đắt nhất là **tra cứu**, nên framework tra một lần rồi cache.
+
+| Cách gọi | ns/lần |
+| --- | --- |
+| Gọi thẳng | ~0,02 |
+| `Method.invoke` đã cache | ~3,5 |
+| `MethodHandle.invokeExact` | ~1,5 |
+
+### Dynamic proxy và AOP
+`Proxy` tạo lúc chạy một class implement interface, mọi lời gọi đổ về **`InvocationHandler`**. Đây là nền của transaction, cache, retry quanh method.
+
+- JDK proxy chỉ cho interface; class thì CGLIB sinh lớp con
+- Method `final`, `private` không bị bọc
+- Gọi `this.other()` nội bộ không đi qua proxy
+- Nên `@Transactional` trên method gọi nội bộ vô tác dụng
+
+### Annotation và Retention
+Annotation **chỉ là dữ liệu**, tự nó không làm gì. **`@Retention`** quyết định nó sống tới đâu, và ai đọc được.
+
+| Retention | Reflection thấy? | Ví dụ |
+| --- | --- | --- |
+| `SOURCE` | không | `@Override`, Lombok |
+| `CLASS` (mặc định) | không | công cụ đọc bytecode |
+| `RUNTIME` | có | `@Service`, `@Entity`, `@Test` |
+
+### Annotation processor
+Plugin của **`javac`**: đọc annotation lúc biên dịch, kiểm tra và **sinh file mới**; không sửa được class đang có. Lombok sửa được nhờ API nội bộ của javac.
+
+```mermaid
+flowchart TD
+  S["Code + @Annotation"] --> J["javac"]
+  J --> P["Processor: sinh file .java mới"]
+  P --> J
+  J --> C[".class: giữ CLASS, RUNTIME"]
+  C --> R["Reflection lúc chạy: chỉ RUNTIME"]
+```
+
+### Ghi nhớ
+- `getMethods()`: public kể cả kế thừa; `getDeclared...`: cả private.
+- Lỗi thật nằm trong `InvocationTargetException.getCause()`.
+- Từ JDK 17, `setAccessible` không mở được bên trong JDK.
+- Từ JDK 23, processor trên classpath không tự chạy.
+### Điểm phỏng vấn
+- Spring đọc `@Service` thế nào? → Reflection trên annotation có `@Retention(RUNTIME)`.
+- Vì sao `@Transactional` gọi nội bộ không chạy? → `this.method()` không đi qua proxy.
+- Reflection hay sinh code? → Sinh code: lỗi lúc build, khởi động nhanh.
+### Lỗi thường gặp
+- Quên `@Retention(RUNTIME)`: reflection trả `null`, không lỗi nào báo.
+- Tin `@Inherited` cho method, field hoặc interface.
+- Dùng `getDeclaredField` trong business code thay vì cách tĩnh.
+::::
+
 ## 1. Reflection: đọc và gọi code lúc chạy
 
 **Ý chính:** mọi class đã nạp có một object `Class`; từ nó bạn lấy `Field`, `Method`, `Constructor`, `Annotation` rồi đọc, ghi, gọi mà không cần biết kiểu lúc biên dịch. Đây là cách framework làm việc với class bạn viết sau khi framework đã được biên dịch từ lâu.

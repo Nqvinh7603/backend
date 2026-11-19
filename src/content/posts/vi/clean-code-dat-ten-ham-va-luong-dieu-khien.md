@@ -25,6 +25,79 @@ Ai cũng nhận ra code đẹp khi thấy nó; khó là biến cảm nhận đó
 **Hình dung:** code như bếp dùng chung: dọn ngay sau mỗi lần nấu tốn vài phút, để dồn thì bữa nào cũng phải dọn trước.
 :::
 
+::::sheet
+### Clean code để làm gì
+Clean code là code **dễ hiểu** và **dễ thay đổi**. Code bẩn chỉ rẻ vài tuần đầu, sau đó chi phí mỗi thay đổi tăng gần hàm mũ.
+
+- **Readable**: người mới hiểu hàm không cần hỏi tác giả
+- **Maintainable**: sửa một quy tắc chỉ đụng một chỗ
+- **Testable**: test logic không cần DB, Kafka, đồng hồ
+- **Scalable**: thêm người mà tốc độ không giảm
+
+### Gốc của code bẩn
+Theo Ousterhout, **độ phức tạp** sinh từ phụ thuộc và mơ hồ, lộ qua ba triệu chứng. Tệ nhất là **unknown unknowns**: không biết mình cần biết gì.
+
+```mermaid
+flowchart TD
+  C["Độ phức tạp"] --> D["Phụ thuộc"]
+  C --> O["Mơ hồ"]
+  D --> A["Change amplification"]
+  D --> L["Cognitive load"]
+  O --> I["Thiếu nhất quán"]
+  I --> U["Unknown unknowns"]
+```
+
+### Đặt tên
+Tên là tài liệu ai cũng đọc. Đặt **theo câu hỏi** mà giá trị trả lời, và **một khái niệm một từ**.
+
+| Tồi | Tốt |
+| --- | --- |
+| `checkScope()` trả boolean | `hasScope(token, "orders:write")` |
+| `DiscountManager` | `DiscountCalculator` |
+| `CacheImpl`, `ICache` | `LocalCache`, `RemoteCache` |
+| `strName`, `listUsers` | `name`, `users` |
+
+### Hàm làm một việc
+Theo **CQS**, method hoặc đổi trạng thái (command), hoặc trả lời (query), không cả hai. Primitive đồng thời như `putIfAbsent` cố ý gộp để tránh race.
+
+```java
+boolean hasStock(String sku, int qty) {
+  return stock.getOrDefault(sku, 0) >= qty;
+}
+void reserve(String sku, int qty) {
+  int left = stock.getOrDefault(sku, 0);
+  if (left < qty) throw new IllegalStateException(
+      "Not enough stock for " + sku);
+  stock.put(sku, left - qty);
+}
+```
+
+### Làm phẳng luồng điều khiển
+**Guard clause** chặn trường hợp biên ở đầu hàm, happy path nằm cuối không thụt lề. Ném exception theo domain.
+
+```java
+if (!user.active())
+  throw new UserInactiveException(user.id());
+if (seat.booked())
+  throw new SeatAlreadyBookedException(seat.number());
+return new Booking(user.id(), seat.number());
+```
+
+### Ghi nhớ
+- DRY là về tri thức, không về ký tự.
+- Nhất quán quan trọng hơn "đúng nhất".
+- Thêm biến thể bằng class anh em: `sealed interface` + `record`.
+- Mỗi hàm giữ một mức trừu tượng (SLAP).
+### Điểm phỏng vấn
+- CQS là gì? → Method hoặc đổi trạng thái, hoặc trả lời, không cả hai.
+- Khi nào gộp code trùng? → Rule of three; hằng số nghiệp vụ gộp ngay.
+- Thêm loại SQL mới thế nào? → Thêm class anh em, không kế thừa class cũ.
+### Lỗi thường gặp
+- Gộp quá sớm: abstraction sai mọc đầy cờ boolean.
+- `UpdateGenerator extends SelectGenerator`: sai nghĩa, phá Liskov.
+- Guard clause ném `RuntimeException` chung: không trả được 409 đúng.
+::::
+
 ## 1. Vì sao cần clean code
 
 **Ý chính:** vì chi phí thay đổi. Code nhanh và bẩn rẻ hơn vài tuần đầu, rồi mỗi tính năng tốn công hơn và dễ làm vỡ chỗ khác hơn; đó là gốc chung của nhiều bug và ra thị trường chậm.

@@ -24,6 +24,75 @@ Khi code phụ thuộc vào "làm được gì" thay vì "ai làm", ta thay đư
 **Hình dung:** interface là tiêu chuẩn ổ cắm điện, abstract class là khung máy chung của một dòng sản phẩm. Thiết bị nào đúng phích cắm cũng dùng được ổ, còn chỉ máy cùng dòng mới chung được khung.
 :::
 
+::::sheet
+### Hai công cụ trừu tượng
+**Trừu tượng** là giữ hành vi phía gọi cần, giấu chi tiết cài đặt. Cả hai đều không `new` trực tiếp được.
+
+| | Abstract class | Interface |
+| --- | --- | --- |
+| Field instance, constructor | Có | Không |
+| Kế thừa | `extends` một | `implements` nhiều |
+| Dùng khi | Cùng họ, chia sẻ code | Khả năng chung |
+
+### Interface hiện đại
+"Interface chỉ có abstract method" chỉ đúng tới Java 7. Từ Java 8 có **`default`** và `static`, Java 9 có `private`; vẫn không có trạng thái instance.
+
+```java
+interface Notifier {
+    int MAX_RETRY = 3;  // public static final
+    void send(String to, String msg);
+    default void sendAll(List<String> to,
+                         String msg) {
+        to.forEach(t -> send(t, msg));
+    }
+}
+```
+
+### Xung đột default method
+Hai interface cùng default method thì class **bắt buộc override**. Không xung đột thì method của class luôn thắng ("**class wins**").
+
+```java
+class C implements A, B {
+    @Override public String hello() {
+        return A.super.hello() + B.super.hello();
+    }
+}
+```
+
+### Sealed interface
+Java 17: chỉ class trong `permits` được cài đặt, nên compiler kiểm tra **`switch` đủ trường hợp**, không cần `default`.
+
+- `sealed interface PaymentResult permits Success, Failure`
+- Kết hợp record và switch pattern matching
+- Thêm trường hợp mới: switch thiếu sẽ lỗi biên dịch
+
+### Thứ tự khởi tạo
+**Static trước instance, cha trước con**, initializer trước thân constructor. Phần static chỉ chạy một lần khi nạp class.
+
+```mermaid
+flowchart TD
+  A["Static Parent"] --> B["Static Child"]
+  B --> C["Field + khối init Parent"]
+  C --> D["Constructor Parent"]
+  D --> E["Field + khối init Child"]
+  E --> F["Constructor Child"]
+```
+
+### Ghi nhớ
+- Backend dùng interface nhiều hơn: dễ thay cài đặt, dễ mock.
+- Default method sinh ra để tiến hoá interface đã public.
+- Abstract class có constructor, chạy qua `super(...)`.
+- Lần `new Child()` thứ hai chỉ chạy phần instance.
+### Điểm phỏng vấn
+- Khi nào abstract class, khi nào interface? → Cùng họ chia sẻ trạng thái, hay hợp đồng.
+- Hai interface cùng default method? → Phải override, gọi lại bằng `A.super.hello()`.
+- Sealed interface giúp gì? → Sum type, compiler kiểm tra switch đủ.
+### Lỗi thường gặp
+- Constructor cha gọi method bị override: field con còn `null`, gây NPE.
+- Để `this` lộ ra (listener, thread) ngay trong constructor.
+- Nghĩ abstract class bắt buộc có ít nhất một method abstract.
+::::
+
 ## 1. Trừu tượng (abstraction)
 
 **Ý chính:** trừu tượng là chỉ giữ lại hành vi cốt lõi mà phía gọi cần và giấu chi tiết cài đặt. Java có hai công cụ: abstract class cho một họ lớp chia sẻ code, interface cho một khả năng mà nhiều class không liên quan cùng có.
@@ -90,6 +159,7 @@ Class implement hai interface có default method cùng signature thì compiler b
 interface A { default String hello() { return "A"; } }
 interface B { default String hello() { return "B"; } }
 class C implements A, B {
+
     @Override public String hello() { return A.super.hello() + B.super.hello(); }   // "AB"
 }
 ```

@@ -24,6 +24,86 @@ tags: [kafka, zero-copy, replication, in-sync-replicas, partitioning, consumer-g
 **Picture it:** Kafka is an append-only notebook copied by hand into three rooms. Readers only remember which page they're on; if one room burns, two copies remain.
 :::
 
+::::sheet
+### Kafka in one picture
+A topic splits into **partitions**; each partition is an **append-only log** replicated across brokers. "Fast" means high throughput, not the lowest latency.
+
+- Every record has an **offset**; never edited, not deleted on read
+- One replica is the leader, the others are followers
+- A consumer group stores just one offset per partition
+- Metadata is managed by KRaft; Kafka 4.0 dropped ZooKeeper
+
+### Why the broker is fast
+The broker does **as little as possible**: sequential appends, bytes straight to the network, no fsync, no delete on read.
+
+| Technique | Why it's fast |
+| --- | --- |
+| Append-only log | Sequential I/O, no B-tree |
+| Zero-copy `sendfile` | No copy through user space |
+| Page cache, no fsync | ACK doesn't wait for disk |
+| Offsets only | Extra consumer groups are nearly free |
+
+### Zero-copy
+Kafka stores batches on disk **in the exact wire format**, so data goes straight from page cache to the network card. TLS or broker-side recompression loses zero-copy.
+
+```mermaid
+flowchart TD
+  D["Disk"] --> PC["Page cache"]
+  PC -->|"normal path"| U["Application buffer"]
+  U --> S["Socket buffer"]
+  S --> N["Network card"]
+  PC -->|"sendfile"| N
+```
+
+### The client side: batches, compression, keys
+The bottleneck is usually **request count**, not disk. The producer batches records, compresses whole batches (JSON often 3–10x) and hashes the **key** to pick a partition.
+
+```java
+props.put("acks", "all");
+props.put("enable.idempotence", "true");
+props.put("linger.ms", "5");
+props.put("compression.type", "lz4");
+// same key → same partition → ordering kept
+producer.send(new ProducerRecord<>(
+    "payments", accountId, json), callback);
+```
+
+### Partitions and consumer groups
+**The partition is the unit of parallelism.** Within a group each partition belongs to one consumer; order is guaranteed **only within a partition**.
+
+```mermaid
+flowchart TD
+  P0["P0"] --> C1["Consumer 1"]
+  P1["P1"] --> C1
+  P2["P2"] --> C2["Consumer 2"]
+  P3["P3"] --> C2
+  P4["P4"] --> C3["Consumer 3"]
+```
+
+### Why Kafka is durable
+Durability comes from **replication**, not fsync. A record is ACKed only once enough replicas in the **ISR** (replicas caught up with the leader) have it. The trio: RF 3, `min.insync.replicas=2`, `acks=all`.
+
+| `acks` | Leader ACKs when | Data lost when |
+| --- | --- | --- |
+| `0` | Waits for nothing | Any failure |
+| `1` | Leader has written it | Leader dies before followers copy |
+| `all` | Every ISR replica has it | The whole ISR is lost |
+
+### Remember
+- Kafka trades a few ms of latency for throughput.
+- Consumers read only up to the high watermark, never losable records.
+- More partitions move keys to new partitions; you can't shrink.
+- The idempotent producer blocks duplicates and reordering on retry.
+### Interview points
+- No fsync, so why durable? → Records sit in RAM on several brokers, different racks.
+- How does Kafka order messages? → Only per partition; same key, same partition.
+- What is unclean leader election? → Out-of-ISR replica becomes leader: fast recovery, lost data.
+### Common mistakes
+- `min.insync.replicas=2` while one service still uses `acks=1`: no protection.
+- Missing ISR shows up only as `TimeoutException`, wrongly blamed on the network.
+- Forcing `log.flush.interval.messages=1` "for durability": throughput collapses, disk failure still unsaved.
+::::
+
 The experiments here ran on a 3-broker KRaft cluster (Confluent Platform 7.5, i.e. Kafka 3.5) with the Java client `kafka-clients` 4.1.
 
 ## 1. Kafka in one picture

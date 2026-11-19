@@ -22,6 +22,74 @@ Many "the DB is slow" incidents in Spring apps are really **waiting for a connec
 **Picture it:** the pool is a company car park with 10 cars. If people borrow cars to go to lunch, the person who needs to deliver goods has to queue; buying more cars won't help if the road (the database) can only carry so many.
 :::
 
+::::sheet
+### Why connection pools exist
+Opening a PostgreSQL connection costs TCP, TLS, authentication and **forking a server process**. A pool pays that once and **lends connections out**.
+
+| Approach (H2, loopback) | Per call |
+| --- | --- |
+| Open new + `SELECT 1` + close | 1.09–1.18 ms |
+| Borrow from HikariCP + return | 0.042–0.048 ms |
+
+### How getConnection waits
+It tries to grab an idle connection lock-free (CAS); if none is free it **queues for a returned one**, up to **`connectionTimeout`** (30 seconds by default).
+
+```mermaid
+flowchart TD
+  A["getConnection"] --> B{"Idle connection?"}
+  B -->|yes| R["Hand connection to app"]
+  B -->|no| C["Wait on SynchronousQueue"]
+  C -->|someone returns one| R
+  C -->|connectionTimeout passes| X["SQLTransientConnectionException"]
+```
+
+### Sizing the pool
+The pool only needs enough for connections **busy** at once. A bigger pool is not faster; it just moves the queue into the DB.
+
+- Start: `(DB cores × 2) + disks`, in total
+- **Little's Law**: 2,000 tx/s × 5 ms = 10 busy connections
+- Instances × pool < `max_connections` (PostgreSQL default 100)
+- Too many instances: add PgBouncer
+
+### Hold connections briefly
+`@Transactional` holds the connection until commit. An HTTP call inside made 200 tasks slow down from **55 ms to 1,100 ms**.
+
+```java
+@Transactional
+public void pay(long orderId) {
+  Order o = orders.findById(orderId)
+      .orElseThrow();
+  // HTTP 50 ms–30 s, connection still held
+  PaymentResult r = gateway.charge(o);
+  o.markPaid(r.reference());
+}
+```
+
+### Settings and metrics
+`maxLifetime` must be **shorter than every timeout** of the DB, LB and NAT; `keepaliveTime` keeps idle connections alive.
+
+| Set / watch | Suggestion |
+| --- | --- |
+| `connectionTimeout` | 1–3 s, below the request timeout |
+| `minimumIdle` | Keep equal to `maximumPoolSize` |
+| `pending` | Alert when > 0 for minutes |
+| `usage` p99 | Rising: pool about to run dry |
+
+### Remember
+- An empty pool usually means long holds, not a small pool.
+- With virtual threads, connections become the main limit.
+- PgBouncer transaction mode: nothing session-scoped is reliable.
+- Set `spring.jpa.open-in-view=false` for APIs.
+### Interview points
+- How many connections are enough? → Little's Law, start small, watch `pending`.
+- Is a bigger pool faster? → No, a saturated DB slows every query.
+- `Connection is not available` error? → Find who holds connections, and for how long.
+### Common mistakes
+- HTTP calls inside `@Transactional` hold the connection the whole call.
+- `maxLifetime` longer than the NAT timeout: the pool hands out dead connections.
+- Prepared statements through PgBouncer transaction mode: `S_1 does not exist`.
+::::
+
 ## 1. Why connection pools exist
 
 **Key idea:** creating a DB connection is expensive, using one is cheap. A pool opens a few connections up front, lends them out and takes them back, so each request only pays the cheap part.

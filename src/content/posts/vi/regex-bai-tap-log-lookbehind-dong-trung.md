@@ -37,6 +37,72 @@ flowchart TD
   E -->|"Có"| G["HashSet, awk, sort uniq"]
 ```
 
+::::sheet
+### Kiểm regex trước khi dùng
+Luôn có hai nhóm input: phải khớp, và **gần giống nhưng không được khớp** (`U109` cạnh `U1092`). Nhóm thứ hai mới bắt được lỗi.
+
+- Thử trên regex101 với đúng **flavor**: Java, PCRE2, POSIX ERE
+- Khoá bằng unit test có cả case không khớp
+- Hỏi input lớn cỡ nào: một dòng hay file 2 GB
+- Input từ người ngoài: cẩn thận backtracking
+
+### Named group và nhóm tuỳ chọn
+Tách cấu hình nhiều dòng bằng **named group**, phần có thể vắng bọc trong `(?:...)?`. `\h` là khoảng trắng ngang, `\R` khớp cả `\r\n`.
+
+```java
+String iface = "^interface\\h+(?<iface>\\S+)\\R"
+  + "status\\h+(?<status>on|off)\\R"
+  + "ip\\h+address\\h+(?<ip00>[\\d.]+\\h+[\\d.]+)"
+  // IP phụ có thể vắng: bọc trong (?:...)?
+  + "(?:\\Rip\\h+address\\h+secondary\\h+"
+  + "(?<ip01>[\\d.]+\\h+[\\d.]+))?";
+// vắng thì m.group("ip01") == null
+```
+
+### Log sang CSV
+Chọn công cụ theo hoàn cảnh: editor cho việc một lần, **Java** cho job định kỳ, `sed`/`awk` khi đang SSH vào server.
+
+| Công cụ | Lưu ý |
+| --- | --- |
+| VS Code find/replace | Bật `.*`, thay bằng `$1, $2, $3` |
+| Java | File lớn: đọc từng dòng bằng `Files.lines` |
+| `sed -E` | POSIX ERE: `[0-9]` thay `\d` |
+| `awk` | Log tách bằng khoảng trắng: `$1, $6, $9` |
+
+### Lookbehind hay capturing group
+Số hộ chiếu và căn cước cùng 8 chữ số; thứ phân biệt là **nhãn đứng trước**. Lookbehind Java cần độ dài tối đa xác định.
+
+- Lookbehind: `(?<=passport (?:number|no): )\d{8}`
+- Capturing group: `passport\s+(?:number|no)\s*:\s*(\d{8})`
+- Trong code Java: chọn capturing group, dễ đọc hơn
+- Lookbehind khi công cụ chỉ trả cả match
+
+### Dòng trùng: regex hay HashSet
+**Backreference** `\1` khớp chuỗi con, phải neo `^\1$`. So giữa các dòng bằng regex là O(n²); cấu trúc dữ liệu làm trong O(n).
+
+```mermaid
+flowchart TD
+  A{"So các dòng với nhau?"} -->|không| B["Regex từng dòng, có neo"]
+  A -->|có| C{"Ở đâu?"}
+  C -->|Java| D["LinkedHashSet, Map đếm"]
+  C -->|shell| E["awk, sort và uniq"]
+```
+
+### Ghi nhớ
+- Nhóm tuỳ chọn vắng trả `null`, không phải `""`.
+- POSIX ERE không có `\d`, `\S`, lookaround.
+- `awk '!seen[$0]++'` bỏ trùng, giữ thứ tự, O(n).
+- Số liệu nghiệp vụ: ghi log có cấu trúc, đừng đếm bằng regex.
+### Điểm phỏng vấn
+- Bỏ trùng giữ thứ tự trong Java? → `new LinkedHashSet<>(lines)`.
+- `\1` thiếu neo gây gì? → `U109` bị coi là trùng với `U1092`.
+- Khi nào không dùng regex? → So giữa các dòng, input cấu trúc lồng nhau.
+### Lỗi thường gặp
+- Gọi `.trim()` trên nhóm tuỳ chọn vắng: `NullPointerException`.
+- Dùng `\d` trong `sed -E`: không khớp gì.
+- Regex gắn câu chữ log: đổi "claimed" là báo cáo về 0.
+::::
+
 ## Cách mình kiểm một regex trước khi dùng
 
 **Ý chính:** viết case phải khớp và case gần giống không được khớp, thử trên regex101 đúng flavor, khoá bằng unit test, rồi hỏi input lớn cỡ nào.

@@ -25,6 +25,66 @@ Pod Java bị `OOMKilled` dù heap mới dùng một nửa; `free -m` báo còn 
 **Hình dung:** bộ nhớ ảo như số phòng trong khách sạn: mỗi khách có "phòng 201" của riêng mình trên giấy, lễ tân (MMU) tra sổ (bảng trang) để biết đó là phòng thật nào, và chỉ dọn phòng khi khách thật sự bước vào.
 :::
 
+::::sheet
+### Bộ nhớ ảo là gì
+Mỗi process có **không gian địa chỉ ảo** riêng. **MMU** trong CPU dịch sang địa chỉ vật lý qua bảng trang (trang thường 4 KB); **TLB** cache các bản dịch gần đây.
+
+```mermaid
+flowchart TD
+  A["Process A: 0x2000"] --> PA["Bảng trang của A"]
+  B["Process B: 0x2000"] --> PB["Bảng trang của B"]
+  PA --> F7["Frame vật lý số 7"]
+  PB --> F3["Frame vật lý số 3"]
+```
+
+### Cấp lười và page fault
+`malloc` 1 GB chỉ giữ chỗ; chạm lần đầu mới gây **page fault** và có RAM thật. VSZ lớn không đáng lo, **RSS** mới đáng lo.
+
+| Loại | Khi nào | Giá |
+| --- | --- | --- |
+| Minor fault | Không cần đĩa | Micro giây |
+| Major fault | Đọc đĩa: swap, mmap lần đầu | Chục µs tới ms |
+
+### Khi RAM cạn
+Linux cho xin nhiều hơn RAM có (**overcommit**). Khi RAM thật cạn, kernel thu hồi theo thứ tự rồi mới giết process.
+
+- Bỏ page cache sạch, ghi dirty page về đĩa
+- Đẩy trang anonymous (heap, stack) ra swap
+- **OOM killer** gửi SIGKILL cho process `oom_score` cao nhất
+- Container: `OOMKilled`, exit 137, không có heap dump
+
+### JVM trong container
+RSS của JVM = heap + metaspace + code cache + thread stack + direct buffer + GC + malloc. Mặc định heap chỉ **25%** memory limit.
+
+| | `OutOfMemoryError` | `OOMKilled` |
+| --- | --- | --- |
+| Ai phát hiện | JVM: heap đầy | Kernel: vượt `memory.max` |
+| Heap dump | Có | Không |
+| Cách xử lý | Phân tích heap dump | Đo bằng NMT, giảm heap |
+
+### Page cache và CPU cache
+Kernel giữ nội dung file trong RAM (**page cache**), nên RAM "free" thấp là bình thường: nhìn cột `available`. CPU nạp theo **cache line** 64 byte.
+
+- Container: cảnh báo theo working set, không theo usage
+- Kafka, PostgreSQL dựa vào page cache của OS
+- False sharing: hai biến nóng chung một cache line
+- Coherence không thay `volatile`: chỉ JMM tạo happens-before
+
+### Ghi nhớ
+- Memory limit = đo bằng NMT rồi cộng 20–30% dư.
+- `MaxRAMPercentage=75` phổ biến cho service web thường.
+- Thêm `-XX:+ExitOnOutOfMemoryError` để JVM tự chết, được khởi động lại.
+- Huge page giảm số mục TLB cần 512 lần.
+### Điểm phỏng vấn
+- Vì sao RSS lớn hơn `-Xmx`? → Thêm metaspace, thread, direct buffer, GC, malloc.
+- `OutOfMemoryError` khác `OOMKilled`? → JVM báo heap đầy, so với kernel SIGKILL.
+- Có cache coherence sao vẫn cần `volatile`? → Store buffer, JIT đổi thứ tự; cần happens-before.
+### Lỗi thường gặp
+- Cho JVM dùng swap: GC chạm heap bị swap, pause 50 ms thành vài giây.
+- Báo động khi VSZ lớn; thứ cần theo dõi là RSS.
+- Cảnh báo theo `container_memory_usage_bytes`, tưởng page cache là leak.
+::::
+
 ## 1. Bộ nhớ ảo
 
 **Ý chính:** mỗi process thấy một không gian địa chỉ riêng như thể có cả bộ nhớ cho mình. MMU (bộ dịch địa chỉ nằm trong CPU) đổi địa chỉ ảo sang địa chỉ vật lý ở mỗi lần truy cập, dựa trên bảng trang do kernel lập.
@@ -82,6 +142,7 @@ Slide viết "bộ nhớ ảo = bộ nhớ vật lý + swap". Câu này dễ gâ
 Trên x86-64 mỗi process có tới 128 TB địa chỉ ảo, lớn hơn RAM cộng swap rất nhiều. Một JVM `-Xmx1g` thường có VSZ (virtual size) vài GB vì giữ chỗ cho heap, metaspace, code cache, stack của từng thread, nhưng RSS (bộ nhớ thật đang dùng) chỉ vài trăm MB.
 
 Thứ thật sự bị giới hạn bởi RAM cộng swap là bộ nhớ **đã được chạm vào và chưa thể bỏ đi**. Trang ảo có thể nạp từ RAM, swap, hoặc chính file trên đĩa (code chương trình, file mmap). Đừng báo động khi VSZ lớn; theo dõi RSS, và trong container là working set.
+
 :::
 
 `vm.overcommit_memory`: 0 là đoán theo heuristic (mặc định), 1 là luôn đồng ý, 2 là nghiêm ngặt. Khi RAM cạn, kernel **thu hồi** theo thứ tự đại khái:

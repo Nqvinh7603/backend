@@ -39,6 +39,81 @@ flowchart TD
   I --> J["Few configs, cached context"]
 ```
 
+::::sheet
+### Pick the test by the question
+Each test type answers one question. A **slice test** loads one slice of the app, so it is fast; **@SpringBootTest** loads the whole app.
+
+| Annotation | Answers |
+| --- | --- |
+| `@WebMvcTest` | URL, status, JSON, validation |
+| `@DataJpaTest` | Mapping, queries, constraints |
+| `@SpringBootTest` | Whole flow, real security |
+| Testcontainers | Real database behaviour |
+
+### Slice testing the web layer
+`@WebMvcTest` loads the controller, advice, Jackson and validation; services are replaced with **@MockitoBean**. The slice uses the **default** security chain, not yours.
+
+```java
+@WebMvcTest(UserController.class)
+class UserControllerWebMvcTest {
+  @Autowired MockMvc mvc;
+  @MockitoBean UserService userService;
+  // tests add @WithMockUser
+  // and .with(csrf())
+}
+```
+
+### Repositories: flush and clear
+`@DataJpaTest` rolls back after each test. Call **flush()** so real SQL runs, and **clear()** so the next read hits the DB, not the object in memory.
+
+```mermaid
+flowchart TD
+  A["save(role)"] --> B["flush(): INSERT to DB"]
+  B --> C["clear(): drop first-level cache"]
+  C --> D["findById: read back from DB"]
+  D --> E["assert on real data"]
+```
+
+### MockMvc or a real server
+`MockMvc` runs the request on the **test thread**, with no server. `RANDOM_PORT` starts real Tomcat and sends real HTTP; slower but closer to production.
+
+| | MockMvc | RANDOM_PORT |
+| --- | --- | --- |
+| Server | None | Real Tomcat |
+| Thread | Test thread | Server thread |
+| `@Transactional` rollback | Yes | No |
+
+### The @Transactional test trap
+The test's transaction stays open the whole time, so it **hides bugs** production will hit. Important tests should really commit and clean up in `@BeforeEach`.
+
+- Hides `LazyInitializationException` on lazy relations
+- Hides constraint errors raised at commit
+- `AFTER_COMMIT` listeners never run
+- Has no effect with `RANDOM_PORT`
+
+### Testcontainers and fast suites
+**Testcontainers** runs real PostgreSQL in Docker; `@ServiceConnection` lets Boot pick up URL, user and password. Every different configuration creates a new **context**.
+
+- Share one container across the whole suite
+- Keep `@MockitoBean` combinations identical across classes
+- Avoid `@DirtiesContext`, it forces a context restart
+- Pin the image: `postgres:17-alpine`, not `latest`
+
+### Remember
+- Choose the test by the question, not by habit.
+- Slice tests don't prove authorization rules are right.
+- With `IDENTITY`, constraint errors throw right at `save()`.
+- Boot 4 removed `@MockBean`; use `@MockitoBean` since Boot 3.4.
+### Interview points
+- `@WebMvcTest` vs `@SpringBootTest`? → Web layer only, the rest is mocked.
+- `@Transactional` on integration tests? → Hides bugs; commit for real, clean up.
+- Suite takes 15 minutes? → First count how many contexts get created.
+### Common mistakes
+- Forgetting `clear()`, so the test passes with a wrong join-table mapping.
+- Using H2 instead of the real DB, missing collation and locking differences.
+- A catch-all `@ExceptionHandler(Exception.class)` turning 403 into 500.
+::::
+
 ## 1. A map of Spring Boot test types
 
 **Key idea:** pick the test type by the question you need answered, not by habit. Slices answer questions about one layer; `@SpringBootTest` answers questions about the whole flow.

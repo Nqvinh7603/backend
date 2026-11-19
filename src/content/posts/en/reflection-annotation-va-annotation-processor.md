@@ -36,6 +36,73 @@ flowchart LR
   REFL --> PROXY["Dynamic proxy / CGLIB: AOP"]
 ```
 
+::::sheet
+### What reflection is
+Every loaded class has a **`Class`** object. From it you get `Field`, `Method`, `Constructor` and read, write or call them **at run time** without knowing the type at compile time.
+
+```java
+Class<?> type = Class.forName("com.acme.Booking");
+Object b = type.getDeclaredConstructor(String.class)
+               .newInstance("HAN-042");
+Method confirm = type.getMethod("confirm", int.class);
+confirm.invoke(b, 3);
+Field status = type.getDeclaredField("status");
+status.setAccessible(true);   // bypass private
+```
+
+### The cost of reflection
+Slower than a direct call because **the JIT struggles to inline**, plus boxing and checks on every call. The most expensive part is the **lookup**, so frameworks look up once and cache.
+
+| Call style | ns/call |
+| --- | --- |
+| Direct call | ~0.02 |
+| Cached `Method.invoke` | ~3.5 |
+| `MethodHandle.invokeExact` | ~1.5 |
+
+### Dynamic proxies and AOP
+`Proxy` creates a class at run time that implements interfaces and routes every call to an **`InvocationHandler`**. This underpins transactions, caching and retries around methods.
+
+- JDK proxies are interface-only; for classes CGLIB generates a subclass
+- `final` and `private` methods aren't wrapped
+- An internal `this.other()` call skips the proxy
+- So `@Transactional` on an internally called method does nothing
+
+### Annotations and Retention
+An annotation is **just data** and does nothing by itself. **`@Retention`** decides how long it lives, and who can read it.
+
+| Retention | Visible to reflection? | Example |
+| --- | --- | --- |
+| `SOURCE` | no | `@Override`, Lombok |
+| `CLASS` (default) | no | bytecode tools |
+| `RUNTIME` | yes | `@Service`, `@Entity`, `@Test` |
+
+### Annotation processors
+A **`javac`** plugin: it reads annotations at compile time, validates, and **generates new files**; it can't modify existing classes. Lombok can, by using javac's internal APIs.
+
+```mermaid
+flowchart TD
+  S["Code + @Annotation"] --> J["javac"]
+  J --> P["Processor: generates new .java files"]
+  P --> J
+  J --> C[".class: keeps CLASS, RUNTIME"]
+  C --> R["Reflection at run time: RUNTIME only"]
+```
+
+### Remember
+- `getMethods()`: public incl. inherited; `getDeclared...`: includes private.
+- The real error is in `InvocationTargetException.getCause()`.
+- Since JDK 17, `setAccessible` can't open JDK internals.
+- Since JDK 23, processors on the classpath don't run automatically.
+### Interview points
+- How does Spring find `@Service`? → Reflection on `@Retention(RUNTIME)` annotations.
+- Why doesn't an internal `@Transactional` call work? → `this.method()` bypasses the proxy.
+- Reflection or code generation? → Generation: build-time errors, faster startup.
+### Common mistakes
+- Forgetting `@Retention(RUNTIME)`: reflection returns `null`, silently.
+- Relying on `@Inherited` for methods, fields or interfaces.
+- `getDeclaredField` in business code instead of a static approach.
+::::
+
 ## 1. Reflection: reading and calling code at run time
 
 **Key idea:** every loaded class has a `Class` object; from it you get `Field`, `Method`, `Constructor`, `Annotation` and read, write or invoke them without knowing the type at compile time. That's how a framework works with classes you wrote long after the framework was compiled.

@@ -39,6 +39,69 @@ flowchart TD
   TP --> BM["Benchmark, monitor, tune"]
 ```
 
+::::sheet
+### Rank the four goals
+No parameter set maximises **throughput**, **latency**, **durability** and availability at once. Ask "what comes first" per data flow, from the business.
+
+- **Finance**: durability > availability > latency > throughput
+- **Data warehouse ingestion**: throughput > availability > durability > latency
+- The order changes when the data gets a new use
+
+### Producer settings per goal
+The producer decides most trade-offs. **`linger.ms`** is how long it waits to add more records to a batch before sending.
+
+| Setting | Throughput | Durability |
+| --- | --- | --- |
+| `acks` | `1` | `all` |
+| `linger.ms` | 20 | 5–10 |
+| `compression.type` | `zstd` | `lz4` |
+| idempotence | `false` | `true` |
+
+### Durability versus availability
+RF=3 with **`min.insync.replicas=2`** and unclean election off never loses an acked record, but the partition stops accepting writes when too many brokers die.
+
+```mermaid
+flowchart TD
+  A["Producer acks=all"] --> B{"ISR still ≥ 2?"}
+  B -->|yes| C["Write succeeds, nothing lost"]
+  B -->|no| D["NotEnoughReplicas: writes stop"]
+```
+
+### Committing offsets in the consumer
+The key decision is **when to commit**. Give each service its own `group.id` and use a cooperative assignor so a rebalance doesn't stop the whole group.
+
+```mermaid
+flowchart TD
+  P["poll"] --> X["Process, idempotent DB write"]
+  X --> C["Commit offset"]
+  C --> P
+  X -.->|crash before commit| R["Reread: duplicate, not lost"]
+```
+
+### Two flows, two configs
+Two flows on one cluster may need nearly opposite settings. Put **safe defaults on the broker** and override per topic.
+
+| | Wallet transactions | Clickstream |
+| --- | --- | --- |
+| min ISR | 2 | 1 |
+| Unclean election | `false` | `true` |
+| Partitions | 12, key `account_id` | 48, no key |
+
+### Remember
+- Set values explicitly: clients 3.0 and 4.0 changed defaults.
+- Ordering holds per key, not globally.
+- Spring Kafka needs an error handler with a DLT.
+- Benchmark, monitor, change one parameter at a time.
+### Interview points
+- Config that never loses messages? → `acks=all`, idempotence, RF=3, min ISR 2.
+- When is auto-commit dangerous? → Async processing: commits before work finishes, loses records.
+- Eager vs cooperative rebalance? → Eager stops the group, cooperative moves only needed partitions.
+### Common mistakes
+- One config for every topic is wrong for at least one.
+- `try/catch` around `send()`: the error lives in the `CompletableFuture`.
+- No DLT: `DefaultErrorHandler` retries 9 times, then drops the record.
+::::
+
 ## 1. Rank your goals before touching any setting
 
 **Key idea:** the four goals pull settings in different directions, so rank them for each data flow's business needs before you pick any value.

@@ -24,6 +24,73 @@ JWT, sessions and token pitfalls are covered in [authentication: session cookies
 **Picture it:** the filter chain is the security line at the building entrance; controllers are the offices inside. Someone stopped at the door never meets the receptionist inside (the controller advice).
 :::
 
+::::sheet
+### Filter chain for a stateless API
+Spring Security is a chain of servlet filters running **before** `DispatcherServlet`. The API gets its own chain for `/api/**`: no session, no CSRF, authenticated by **bearer token**.
+
+```mermaid
+flowchart TD
+  R["Request"] --> B["BearerTokenAuthenticationFilter"]
+  B --> E["ExceptionTranslationFilter"]
+  E --> A["AuthorizationFilter"]
+  A --> D["DispatcherServlet, controller"]
+  B -.->|"bad token"| P1["401"]
+  A -.->|"missing permission"| P3["403"]
+```
+
+### Configuring the chain
+Don't write your own JWT filter: use **`oauth2ResourceServer().jwt()`**. The chain ends with `denyAll()`: an endpoint missing its rule returns 403 instead of being wide open.
+
+```java
+http.securityMatcher("/api/**")
+  .csrf(c -> c.disable())   // token in a header
+  .sessionManagement(s -> s
+    .sessionCreationPolicy(STATELESS))
+  .oauth2ResourceServer(rs -> rs.jwt(...))
+  .authorizeHttpRequests(a -> a
+    .anyRequest().denyAll());
+```
+
+### Login and signing tokens
+The controller never compares passwords itself: **`AuthenticationManager`** checks via `DaoAuthenticationProvider`, then `NimbusJwtEncoder` signs an HS256 access token.
+
+- Passwords: `DelegatingPasswordEncoder`, `{bcrypt}` hashes
+- Wrong email or wrong password: identical error
+- A JWT is signed, **not encrypted**: no sensitive data
+- Many services, SSO, MFA: an IdP with RS256 + JWKS
+
+### JwtDecoder and the roles claim
+The decoder must **pin the algorithm**, check `iss`, and use an HMAC key ≥ 256 bits. By default `scope` becomes `SCOPE_xxx`; for `hasRole`, remap with `JwtAuthenticationConverter`.
+
+| Claim in token | Authority |
+| --- | --- |
+| `scope: "read"` (default) | `SCOPE_read` |
+| `roles: ["HR"]` + converter | `ROLE_HR` |
+
+### 401, 403 and CORS
+Auth errors happen inside filters, so **`@RestControllerAdvice` never sees them**. An SPA on another origin needs CORS for that exact origin; keep the access token in JS memory.
+
+| Job | Who does it |
+| --- | --- |
+| 401 as JSON | `AuthenticationEntryPoint` |
+| 403 as JSON | `AccessDeniedHandler` |
+| Send the refresh cookie | `allowCredentials(true)` |
+
+### Remember
+- Disabling CSRF is safe only because the token rides in a header.
+- A resource server checks tokens; an authorization server issues them.
+- Don't stuff the whole permission list into the token.
+- `FilterSecurityInterceptor` was replaced by `AuthorizationFilter`.
+### Interview points
+- Why can't advice catch an expired token? → It fails in a filter, before the controller.
+- What must a production JwtDecoder check? → Pinned algorithm, signature, `iss`, expiry.
+- When is self-issued HS256 enough? → A single API; many services need an IdP.
+### Common mistakes
+- Writing your own `JwtAuthenticationFilter` instead of using the resource server.
+- Putting roles in the `scope` claim, mixing delegated client rights with roles.
+- Storing the access token in `localStorage`, readable by XSS.
+::::
+
 ## 1. The filter chain for a stateless API
 
 **Key idea:** Spring Security is a series of servlet filters running before the `DispatcherServlet`. For an API you declare a dedicated chain for `/api/**`: no session, no CSRF, bearer-token authentication.

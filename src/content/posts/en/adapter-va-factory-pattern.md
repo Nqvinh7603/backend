@@ -39,6 +39,68 @@ flowchart LR
   F -->|Spring| R[Registry picks bean]
 ```
 
+::::sheet
+### What an Adapter is
+An **Adapter** turns a class's interface (often a third-party SDK) into the interface our code needs, so neither side changes. Like a travel plug adapter abroad.
+
+```mermaid
+flowchart TD
+  O["OrderService"] --> P["PaymentGateway (port)"]
+  P --> A["LocalPayAdapter"]
+  A -->|"convert units, map error codes"| S["SDK that takes VND"]
+```
+
+### What a good adapter translates
+Not just method names: an adapter **translates the whole language** of the third party, so SDK details don't leak out.
+
+| The SDK says | Our code says |
+| --- | --- |
+| `long` VND, `double` | `Money(BigDecimal, Currency)` |
+| codes `"00"`, `"51"` | `Paid`, `Declined` (sealed) |
+| `SocketTimeoutException` | `Unknown`: not known yet |
+
+### Never double for money
+`(int) amount * 26000` casts **before** multiplying: 0.99 USD becomes 0 VND, and 99,999 USD overflows `int` into a negative.
+
+```java
+// wrong: 19.99 * 26000 = 519739.99999999994
+BigDecimal vnd = new BigDecimal("19.99")
+    .multiply(rate)
+    .setScale(VND.getDefaultFractionDigits(),
+              RoundingMode.HALF_UP);
+```
+
+### Three things called factory
+A **simple factory** picks with a `switch`, a **Factory Method** lets a subclass pick, an **Abstract Factory** builds a family of objects that must match.
+
+| Kind | Example |
+| --- | --- |
+| Simple factory | pick booking service by listing type |
+| Factory Method | `ReceiptSender` by email or SMS |
+| Abstract Factory | URL builder + verifier, same gateway |
+
+### In Spring: pick, don't create
+The container already creates beans, so code usually only needs to **pick** one. Few types: a switch without `default`; many types: a **registry** built from `List<Handler>`.
+
+- Switch expression on an enum: a missed type won't compile
+- Registry: missing or duplicate handler fails at startup
+- Registry: a new type is just a new bean
+
+### Remember
+- Convert currency once, store the rate on the transaction.
+- Build `BigDecimal` from a string, never from a `double`.
+- Prefer an object adapter (a field); almost never extend the SDK.
+- Adapter changes the interface; Decorator keeps it, adds behaviour.
+### Interview points
+- Payment gateway call times out? → An "unknown" state, reconcile with the same key.
+- Factory Method vs Abstract Factory? → One object a subclass picks, versus a family.
+- Switch factory with `default`? → Drop `default` so new types break the build.
+### Common mistakes
+- `@RequiredArgsConstructor` with a non-`final` field: it stays `null`, NPE on first request.
+- Treating a timeout as failure, retrying with a new key: double charge.
+- Calling a simple factory "Abstract Factory": readers hunt for a missing family.
+::::
+
 ## 1. Adapter: integrating a payment gateway that takes VND
 
 **Key idea:** an Adapter converts a class's interface into the one the client needs, so neither side has to change. A good adapter also converts units, currency types and error codes, so none of the SDK's details leak out.
@@ -98,6 +160,7 @@ A good adapter **translates the third party's whole vocabulary**: money is `Mone
 static final class LocalPayClient {
     /** Amount in VND (whole dong). Returns "00" on success, other codes on failure. */
     String charge(long amountVnd, String orderRef) {
+
         if (amountVnd > 50_000_000) return "51";             // insufficient funds
         return "00";
     }

@@ -42,6 +42,71 @@ mindmap
     Bẫy: học dump cũ
 ```
 
+::::sheet
+### Kỳ thi và cách ôn
+CCDAK thi online 90 phút có giám sát, chứng chỉ 2 năm, không có điểm âm. Ôn bằng **đề cương chính thức**, tài liệu Kafka và cluster trên máy, **không bằng dump**.
+
+- Dump vi phạm thoả thuận thí sinh, có thể bị thu hồi chứng chỉ.
+- Phần lớn dump soạn thời ZooKeeper, có đáp án sai hẳn.
+- Tự kiểm chứng từng hành vi bằng lab.
+- Câu khó thì đánh dấu, làm tiếp rồi quay lại.
+
+### ZooKeeper sang KRaft
+Từ Kafka 4.0, mọi thứ từng nằm trong znode giờ là **record trong log `__cluster_metadata`**, do quorum controller chạy **Raft** ghi.
+
+| Câu hỏi cũ | Thời ZooKeeper | KRaft |
+| --- | --- | --- |
+| ACL lưu ở đâu | znode `/kafka-acl` | Record metadata |
+| Bầu controller | Ephemeral znode `/controller` | Leader Raft, đa số voter |
+| Lệnh CLI | `--zookeeper host:2181` | `--bootstrap-server host:9092` |
+| Quorum 5 node chịu | 2 node chết | 2 node chết |
+
+### Độ bền của producer
+Bộ ba chuẩn: **`acks=all` + RF 3 + `min.insync.replicas=2`**. Min ISR chỉ có tác dụng với `acks=all`, và chỉ chặn **ghi**, không chặn đọc.
+
+```mermaid
+flowchart TD
+  P["Producer acks=all"] --> L["Leader"]
+  L --> F1["Follower 1"]
+  L --> F2["Follower 2"]
+  F1 --> H["High watermark tăng"]
+  F2 --> H
+  H --> C["Consumer mới thấy record"]
+```
+
+### Consumer và offset
+Commit **trước** xử lý là at-most-once, **sau** xử lý là at-least-once. `auto.offset.reset` chỉ dùng khi group **chưa có** offset hợp lệ.
+
+| Tình huống | Kết quả |
+| --- | --- |
+| Đã commit 643, `latest` | Đọc từ 643 |
+| Commit 10 đã bị xoá, `none` | Ném exception |
+| Xử lý batch 6 phút | Rebalance: quá `max.poll.interval.ms` |
+| Hai app cần mọi đơn hàng | Mỗi app một `group.id` |
+
+### Topic, Streams, Schema Registry
+Mấy câu hay gài: ai làm gì, và cái gì **không** đổi.
+
+- Tăng partition: record mới cùng key có thể sang partition khác.
+- Tombstone (value null) xoá bản cũ của key khi compaction.
+- Schema Registry từ chối schema không tương thích, không phải broker.
+- Exactly-once của Streams chỉ cho luồng Kafka → Kafka.
+
+### Ghi nhớ
+- Từ 3.0 producer mặc định `acks=all`, idempotence bật.
+- `acks=1` không làm consumer thấy dữ liệu sớm hơn.
+- Số task Connect = min(`tasks.max`, số đơn vị chia được).
+- Thêm field Avro không default là forward compatible.
+### Điểm phỏng vấn
+- At-most-once, at-least-once? → Commit trước xử lý, commit sau xử lý.
+- KRaft thay đổi gì? → Một hệ thống thay vì hai, failover controller nhanh hơn.
+- Min ISR 2, hai replica chết, đọc được? → Được, min ISR chỉ chặn ghi `acks=all`.
+### Lỗi thường gặp
+- Học dump thời ZooKeeper: vừa sai vừa lỗi thời.
+- Tăng `session.timeout.ms` để chữa xử lý chậm; heartbeat chạy thread riêng.
+- Đổi `application.id` của Streams và mất toàn bộ state.
+::::
+
 ## 1. Kỳ thi và cách ôn
 
 **Ý chính:** 90 phút thi online có giám sát, chứng chỉ 2 năm. Ôn bằng đề cương chính thức, tài liệu Kafka và một cluster trên máy, không bằng dump.

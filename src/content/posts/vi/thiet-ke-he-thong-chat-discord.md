@@ -23,6 +23,74 @@ tags: [chat-system, websocket, case-study, scylladb, fan-out, presence]
 **Hình dung:** gateway như tổng đài giữ máy của hàng triệu người; message service như bưu cục: nhận thư, đóng dấu số thứ tự, cất vào kho, rồi gửi một bản sang mỗi tổng đài đang có người cần nhận.
 :::
 
+::::sheet
+### Yêu cầu và con số
+Chat cần giao tin trong **< 500 ms**, đúng thứ tự từng kênh, lưu lịch sử vô hạn. Thứ đắt là **số lần giao** và số kết nối luôn mở, không phải số tin ghi.
+
+| Đại lượng | Ước lượng |
+| --- | --- |
+| Ghi tin | 35K/giây, đỉnh 100K |
+| Giao tin | 700K lần/giây |
+| Kết nối | 10M, ~200 gateway node |
+| Lưu trữ | ~1 PB/năm kể cả replica |
+
+### Tách đường gửi và nhận
+Gửi qua **REST** (stateless, dễ mở rộng); nhận qua **WebSocket gateway** luôn mở. Ở giữa, message service ghi DB rồi đẩy sự kiện qua Kafka theo `guild_id`.
+
+```mermaid
+flowchart TD
+  A["Client A"] -->|"POST + nonce"| M["Message service"]
+  M --> D[("ScyllaDB")]
+  M --> K["Kafka theo guild"]
+  K --> G["Guild service"]
+  G --> N["Gateway node"]
+  N -->|WebSocket| B["Client B"]
+```
+
+### Bảng tin nhắn và thứ tự
+Partition theo **`(channel_id, bucket)`**, bucket là cửa sổ 10 ngày, để partition không phình. `message_id` là **Snowflake**: sắp theo thời gian, vừa là thứ tự vừa là cursor.
+
+```sql
+CREATE TABLE messages (
+  channel_id bigint, bucket int,
+  message_id bigint, content text,
+  PRIMARY KEY ((channel_id, bucket),
+               message_id)
+) WITH CLUSTERING ORDER BY
+  (message_id DESC);
+```
+
+### Server một triệu thành viên
+Đừng fan-out theo từng user qua mạng. Gom theo **gateway node**: 100K người online chỉ thành ~200 thông điệp nội bộ.
+
+- Fan-out theo node, mỗi node tự giao cho kết nối của mình
+- Typing, presence chỉ gửi người đang mở kênh
+- Presence lười: chỉ người đang hiện trong danh sách
+- Gộp các lần đọc giống nhau trước database
+
+### Mất kết nối và gửi lại
+Giao **ít nhất một lần**, client khử trùng theo `message_id`. Gửi lại cùng `nonce` trả về tin cũ.
+
+- Heartbeat ~40 giây, mất thì báo offline sau ân hạn
+- Mất vài giây: resume bằng `session_id` + số cuối
+- Mất lâu: tải bù `?after=<id cuối>`
+- Node chết: retry có jitter tránh thundering herd
+
+### Ghi nhớ
+- Gửi REST, nhận WebSocket: hai đường tách biệt.
+- Partition theo kênh + bucket thời gian, clustering theo Snowflake.
+- Fan-out theo gateway node, không theo user.
+- Ghi DB ở QUORUM xong mới báo gửi thành công.
+### Điểm phỏng vấn
+- Vì sao WebSocket thay vì polling? → Đẩy tin ngay, không tốn request hỏi suông.
+- Thứ tự tin trong kênh? → Sắp theo Snowflake `message_id`, không theo thứ tự nhận.
+- Kênh 100K người online? → Fan-out theo gateway node, presence lười.
+### Lỗi thường gặp
+- Partition chỉ theo `channel_id`: vài năm thành partition hàng GB.
+- Không có `nonce`: mạng chập chờn làm hiện hai tin.
+- Mọi client kết nối lại cùng lúc khi một gateway node chết.
+::::
+
 ## 1. Hỏi yêu cầu
 
 **Ý chính:** chốt phạm vi: server (guild) có nhiều kênh, tin nhắn riêng (DM), giao tin thời gian thực, lịch sử cuộn ngược, trạng thái online, số tin chưa đọc. Voice, video và file lớn để ngoài phạm vi.

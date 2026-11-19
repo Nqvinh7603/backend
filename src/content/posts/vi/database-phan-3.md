@@ -25,6 +25,70 @@ Bài này trả lời câu hỏi **vì sao một câu SQL đúng vẫn chậm, v
 **Hình dung:** index là mục lục cuối sách: có thì lật thẳng tới trang, không có thì đọc từng trang; nhưng thêm trang mới là phải sửa cả mục lục.
 :::
 
+::::sheet
+### Index là B+tree
+Index là cấu trúc sắp sẵn, tìm dòng trong **O(log n)** thay vì đọc cả bảng. **B+tree** chỉ cao 3–4 tầng, các lá nối nhau nên range scan rẻ.
+
+| InnoDB | Lá chứa gì |
+| --- | --- |
+| Clustered index (PK) | Toàn bộ dòng |
+| Secondary index | Cột index + giá trị PK |
+
+### Thiết kế composite index
+Index `(customer_id, status, created_at)` sắp như danh bạ, chỉ dùng được theo **prefix bên trái**. Cột so sánh bằng trước, cột sort hay range **sau cùng**.
+
+- `WHERE customer_id = ? AND status = ? ORDER BY created_at`: không cần sort
+- `WHERE status = ?`: không dùng được, thiếu cột đầu
+- Covering index: không quay về bảng, `Using index`
+- Cột ít giá trị như `status`: optimizer thường bỏ qua
+
+### Giữ điều kiện sargable
+Bọc cột trong hàm hay ép kiểu ngầm làm **index vô dụng**. So cột "trơn" với khoảng nửa mở.
+
+```sql
+-- type: ALL, quét 50.170 dòng
+WHERE DATE(created_at) = '2026-01-10'
+-- type: range, đọc 1.440 dòng
+WHERE created_at >= '2026-01-10'
+  AND created_at <  '2026-01-11'
+```
+
+### Đọc EXPLAIN và sửa N+1
+`EXPLAIN` chỉ ước lượng; **`EXPLAIN ANALYZE`** chạy thật. **N+1** là 1 query lấy N dòng rồi lazy loading bắn thêm N query.
+
+```mermaid
+flowchart TD
+  A["Query chậm từ slow log"] --> B["EXPLAIN ANALYZE"]
+  B --> C{"rows lệch xa thực tế?"}
+  C -->|có| D["ANALYZE TABLE cập nhật statistics"]
+  C -->|không| E["Sửa sargable, thứ tự cột, covering"]
+  E --> F["Đo trên dữ liệu cỡ production"]
+```
+
+### Phân trang và soft delete
+OFFSET đọc rồi vứt N dòng nên trang sâu chậm dần; **keyset** lấy dòng sau con trỏ, trang nào cũng nhanh. Soft delete giữ lịch sử nhưng có giá.
+
+| | OFFSET | Keyset |
+| --- | --- | --- |
+| Trang sâu | Chậm dần | Ổn định |
+| Nhảy trang bất kỳ | Có | Chỉ trước/sau |
+| Dữ liệu đổi | Có thể trùng, sót | Ổn định |
+
+### Ghi nhớ
+- PK InnoDB nên ngắn và tăng dần.
+- PostgreSQL không tự index cột khoá ngoại.
+- Sửa N+1: JOIN FETCH, entity graph, batch fetching, DTO.
+- Soft delete: mọi query phải lọc `deleted_at IS NULL`.
+### Điểm phỏng vấn
+- Thứ tự cột composite index? → So sánh bằng trước, sort hoặc range sau cùng.
+- OFFSET hay keyset? → OFFSET khi cần số trang; keyset cho feed, API.
+- Phát hiện N+1 thế nào? → Log SQL, Hibernate statistics, test đếm số query.
+### Lỗi thường gặp
+- UUID v4 làm PK InnoDB: dài, ngẫu nhiên, gây page split.
+- Dùng `FetchType.EAGER` để "sửa" N+1.
+- Soft delete với unique email: đăng ký lại bị trùng.
+::::
+
 Dialect: MySQL 8 với InnoDB. Các output `EXPLAIN` dưới đây là kết quả thật mình chạy trên MySQL 8.4 với bảng `orders` 50.000 dòng. Chỗ nào PostgreSQL khác đáng kể đều có ghi chú.
 
 ```sql

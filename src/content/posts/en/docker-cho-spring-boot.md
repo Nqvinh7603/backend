@@ -22,6 +22,82 @@ Interviews love the places where Java containers break: a 1 GB image that takes 
 **Picture it:** a container is a hotel room: same building (kernel), but each room has its own lock, its own electricity meter, and only sees its own things.
 :::
 
+::::sheet
+### What a container is
+A container is an **ordinary Linux process** sharing the host kernel. The kernel limits what it sees with **namespaces** and what it uses with **cgroups**, so it starts in milliseconds.
+
+| Mechanism | What it does | Example |
+| --- | --- | --- |
+| Namespace | Isolates what a process sees | Own `pid`, `net`, `mnt` |
+| Cgroup | Limits and counts resources | `memory.max`, `cpu.max` |
+| Virtual machine | Own kernel, stronger isolation | More RAM, slow start |
+
+### Layers and instruction order
+Every `RUN` and `COPY` creates a read-only **layer**. Change one and every later layer rebuilds, so what **rarely changes** goes first.
+
+- `COPY pom.xml`, then `dependency:go-offline` first
+- `COPY src` last: code edits don't refetch dependencies
+- `--mount=type=cache,target=/root/.m2` keeps the Maven cache
+- `.dockerignore` drops `target/` and `.git`
+
+### A multi-stage Dockerfile
+The build stage has the JDK and Maven; the run stage has only the **JRE** and the jar split by `extract --layers`. A code edit pushes a 4 KB `application` layer, not 21 MB of dependencies.
+
+```dockerfile
+FROM eclipse-temurin:21-jdk AS build
+# ... mvnw package + extract --layers
+FROM eclipse-temurin:21-jre
+COPY --from=build /extracted/dependencies/ ./
+COPY --from=build /extracted/application/ ./
+USER app
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75"
+ENTRYPOINT ["java", "-jar", "app.jar"]
+```
+
+### Picking a base image
+The base image sets the size, how many vulnerabilities you patch, and how you debug. The safe default is a **JRE on Debian/Ubuntu**.
+
+| Base image | Size | Watch out |
+| --- | --- | --- |
+| `21-jre` | 116 MB | glibc, the safe default |
+| `21-jre-alpine` | 74 MB | musl: native library, DNS issues |
+| distroless | Close to Alpine | glibc, no shell |
+
+### JVM memory in a container
+The JVM reads the cgroup limit and uses 25% for heap by default. Set **`MaxRAMPercentage=75`** to leave room for metaspace, thread stacks and direct buffers.
+
+- Pass flags via `JAVA_TOOL_OPTIONS`, no shell needed
+- `-XX:+ExitOnOutOfMemoryError` to die cleanly and restart
+- `OOMKilled` (137): the kernel killed it, RSS beat the limit
+- `-Xmx` equal to the limit: the pod restarts in cycles
+
+### Shutting down cleanly on deploy
+Docker and Kubernetes send **SIGTERM** to PID 1, wait, then SIGKILL. Use the **exec** form of `ENTRYPOINT` so Java is PID 1, and enable `server.shutdown=graceful`.
+
+```mermaid
+flowchart TD
+  A["docker stop / rollout"] --> B["SIGTERM to PID 1"]
+  B -->|"shell form"| C["sh swallows the signal"]
+  C --> D["SIGKILL: requests cut"]
+  B -->|"exec form"| E["Java gets SIGTERM"]
+  E --> F["Finish requests, refuse new ones"]
+```
+
+### Remember
+- Containers share the host kernel: namespaces isolate, cgroups limit.
+- Rarely changing things first, code last.
+- Production: JRE, non-root, exec-form `ENTRYPOINT`.
+- Deploy immutable tags or digests, never `latest`.
+### Interview points
+- Container vs VM? → Shares the host kernel, isolated by namespaces and cgroups.
+- Why is the image build slow? → Code copied before dependencies, cache breaks every time.
+- `OOMKilled` vs `OutOfMemoryError`? → Kernel kill on RSS, not the JVM's full heap.
+### Common mistakes
+- Shell-form `ENTRYPOINT`: Java misses SIGTERM, deploys cut requests.
+- A `HEALTHCHECK` calling `curl` in an image without `curl`.
+- Calling `localhost` instead of the service name in Docker Compose.
+::::
+
 ## 1. What a container is: an isolated process, not a virtual machine
 
 **Key idea:** a container is a process (or group of processes) that the kernel shows a private world through **namespaces**, and whose CPU and RAM it limits through **cgroups**. There is no second kernel, so it starts in milliseconds.

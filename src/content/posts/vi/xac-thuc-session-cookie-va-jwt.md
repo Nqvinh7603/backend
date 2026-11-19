@@ -24,6 +24,76 @@ Bài này trả lời "ai đang gọi API?" bằng Basic auth, API key, session 
 **Hình dung:** session id là số phiếu gửi xe, thông tin xe nằm ở bãi; JWT là thẻ tên có dấu mộc, ai nhìn cũng đọc được, bảo vệ chỉ cần kiểm con dấu.
 :::
 
+::::sheet
+### Xác thực và phân quyền
+Xác thực chứng minh "tôi là X"; phân quyền quyết định X được làm gì. Hai việc, **hai mã lỗi**.
+
+| Mã | Nghĩa |
+| --- | --- |
+| 401 | Chưa xác thực, đăng nhập lại có ích |
+| 403 | Biết bạn là ai nhưng không có quyền |
+
+### Session cookie
+Server giữ dữ liệu phiên, trình duyệt chỉ giữ **id ngẫu nhiên** trong cookie. Xoá phiên ở server là đăng xuất ngay; đổi id khi đăng nhập để chống session fixation.
+
+- `HttpOnly`: JavaScript không đọc được
+- `Secure`: chỉ gửi qua HTTPS
+- `SameSite`: giảm CSRF
+- `__Host-`: subdomain không ghi đè được
+
+### Lưu credential trên trình duyệt
+Chỗ nào JavaScript đọc được thì **XSS** cũng đọc được. Web nên dùng **BFF**: token giữ ở server, trình duyệt chỉ có cookie `HttpOnly`.
+
+| Chỗ lưu | JS đọc được | Tự gửi theo request |
+| --- | --- | --- |
+| Cookie `HttpOnly` | Không | Có |
+| `sessionStorage` | Có | Không |
+| `localStorage` | Có | Không |
+
+### JWT: ký chứ không mã hoá
+**JWT** là token tự mô tả có chữ ký: server kiểm chữ ký và hạn mà không tra store. Payload chỉ là Base64url, ai cũng đọc được.
+
+```mermaid
+flowchart TD
+  T["header.payload.signature"] --> A{"Thuật toán do server cố định?"}
+  A -->|"Không"| X["Từ chối: alg none, nhầm thuật toán"]
+  A -->|"Có"| S["Kiểm chữ ký"]
+  S --> C["Kiểm iss, aud, exp"]
+  C --> OK["Tin claim"]
+```
+
+### Thu hồi và refresh token
+JWT không thu hồi được trước hạn nếu không thêm trạng thái. Access 5–15 phút, **refresh token xoay vòng** có phát hiện dùng lại.
+
+| Cách thu hồi | Độ trễ |
+| --- | --- |
+| TTL ngắn | Tối đa bằng TTL |
+| Denylist theo `jti` | Tức thì, tra Redis |
+| Token version `ver` | Tức thì cho cả user |
+
+### Session hay JWT
+Session + Redis đơn giản, thu hồi ngay; **JWT** hợp nhiều service, nhiều loại client nhưng nhiều bẫy cấu hình.
+
+- Web một khối, vài service: session + Redis
+- Nhiều service, mobile, có auth server: JWT ngắn hạn
+- Đăng xuất mọi thiết bị: token version
+- Session + Redis thêm dưới 1 ms mỗi request
+
+### Ghi nhớ
+- Basic auth gửi mật khẩu mọi request, chỉ dùng nội bộ qua TLS.
+- API key: server chỉ lưu hash.
+- Session cần cả idle và absolute timeout.
+- Spring Security 6 không tự lưu SecurityContext vào session.
+### Điểm phỏng vấn
+- Session có thật khó scale? → Không, Spring Session + Redis dùng chung.
+- Algorithm confusion là gì? → Token tự chọn thuật toán; server phải cố định.
+- Thu hồi JWT trước hạn thế nào? → Denylist `jti`, token version hoặc `sid`.
+### Lỗi thường gặp
+- Lưu token trong `localStorage`: một lỗi XSS là mất tài khoản.
+- Chỉ kiểm chữ ký, bỏ qua `aud`, `iss`, `exp`.
+- Xoay vòng refresh token không có khoảng ân hạn, người dùng thật bị đăng xuất.
+::::
+
 ## 1. Danh tính, xác thực và phân quyền
 
 **Ý chính:** xác thực chứng minh "tôi là X"; phân quyền quyết định X được làm gì. Hai việc, hai mã lỗi.

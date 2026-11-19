@@ -24,6 +24,73 @@ Wrong boundaries are the most expensive mistake in microservices. Services call 
 **Picture it:** a monolith is one big house; microservices are a row of townhouses. Each house can be renovated on its own, but if you build a wall through the middle of the living room, you have to walk out into the street every day to reach the other half.
 :::
 
+::::sheet
+### Should you use microservices
+Microservices solve an **organisational problem** (many teams editing one codebase) more than a technical one. A small team on a new product is usually faster with a **modular monolith**.
+
+| You buy | You pay |
+| --- | --- |
+| Independent deploys | operations, monitoring many things |
+| One team owns one service | contract tests, integration environments |
+| Scale just the hot part | network latency, inconsistent data |
+
+### The main components
+With many services you need a way to find each other, a single entry point, load balancing and cross-service observability. Kubernetes already handles discovery and load balancing.
+
+```mermaid
+flowchart TD
+  C["Client"] --> GW["API Gateway"]
+  GW --> LB["Load balancer"]
+  LB --> O["Order x2"]
+  GW --> U["User service"]
+  O -.->|register| SD["Service discovery"]
+  O --> DB1[("Order DB")]
+  U --> DB2[("User DB")]
+```
+
+### Finding service boundaries
+Boundaries come from the **business**, not from tables or technical layers. A good starting point: **one bounded context = one service**.
+
+- Event storming surfaces the subdomains
+- Bounded Context Canvas: purpose, language, data
+- Context map: who's upstream, who's downstream
+- "Product" in Catalog, Inventory and Pricing is three models
+
+### Splitting a monolith gradually
+Split **coarse first, fine later**; whatever needs one transaction stays in one service. Run old and new side by side behind the gateway (**strangler fig**).
+
+```mermaid
+flowchart TD
+  A["Modular monolith + ArchUnit"] --> B["Split a peripheral: Mail"]
+  B --> C["Split a core: User, v1/v2 in parallel"]
+  C --> D["Shadow reads, compare diffs"]
+  D --> E["Shift reads 1% → 100%, then writes"]
+```
+
+### Who owns the data
+Each service owns its database; others read through an **API** or a **copy built from events**, never by querying each other's tables.
+
+| Read via | Cost |
+| --- | --- |
+| Synchronous API call | if it's down, you fail |
+| Copy from events | data a few seconds stale |
+| CQRS read model | handle duplicate, out-of-order events |
+
+### Remember
+- Merging two services costs more than splitting one big one.
+- Every split step must be reversible with a config flag.
+- Three 99.9% services chained synchronously give about 99.7%.
+- Keep business logic out of the gateway.
+### Interview points
+- How do you find boundaries? → Event storming, bounded contexts, a context map.
+- Why not share a database? → The schema becomes a hidden contract; no independent deploys.
+- A screen needs 4 services? → Build a CQRS read model from events.
+### Common mistakes
+- Splitting by table or by technical layer.
+- Distributed monolith: one feature needs 4 services deployed in order.
+- A "common" library holding entities shared across services.
+::::
+
 ## 1. Should you use microservices at all
 
 **Key idea:** microservices solve an organizational problem (many teams editing one codebase) more than a technical one. A small team on a new product usually moves faster with a modular monolith.

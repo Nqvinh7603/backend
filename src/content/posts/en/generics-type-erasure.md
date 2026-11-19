@@ -41,6 +41,73 @@ flowchart LR
   RAW["Raw type / unchecked cast"] -.->|trap| CCE["ClassCastException at read site"]
 ```
 
+::::sheet
+### What the compiler does with generics
+**Type erasure**: the compiler fully type-checks, then replaces `T` with its bound (or `Object`) and inserts casts. Java chose this for **backward compatibility** with pre-Java 5 code.
+
+```mermaid
+flowchart TD
+  A["List#lt;String#gt; in source"] --> B["Full type checking"]
+  B --> C["T becomes its bound or Object"]
+  C --> D["checkcast inserted on reads"]
+  C --> E["Bridge methods generated if needed"]
+  D --> F["Runtime: ArrayList#lt;String#gt; = ArrayList#lt;Integer#gt;"]
+```
+
+### What erasure forbids
+At runtime nobody knows what `T` is, so anything needing the real type fails. Each restriction has a workaround.
+
+| Can't do | Use instead |
+| --- | --- |
+| `List<int>` | `List<Integer>`, `IntStream`, `int[]` |
+| `new T()` | `Supplier<T>` or `Class<T>` |
+| `new T[n]` | `Array.newInstance`, `toArray(String[]::new)` |
+| Overloads differing only in type argument | Different method names |
+
+### Raw types and heap pollution
+A **raw type** (`List` with no type argument) turns generic checks off. The result is **heap pollution**: a `ClassCastException` blows up at the read, far from the bad write.
+
+```java
+List<String> strings = new ArrayList<>();
+List raw = strings;   // no warning
+raw.add(42);          // only an unchecked warning
+String s = strings.get(0);   // ClassCastException
+// find the culprit: Collections.checkedList(
+//   list, String.class) throws at the bad add
+```
+
+### Erasure keeps declarations
+An object doesn't know its type arguments, but **declarations** (fields, methods, supertypes) stay in the `.class` file's `Signature` attribute, readable via reflection.
+
+- `Field.getGenericType()` prints the full `Map<String, List<Integer>>`
+- Spring relies on it to inject `Repository<User>`
+- Bridge methods: generated so overriding survives erasure
+- `Method.isBridge()` lets frameworks skip bridge methods
+
+### Getting the type back at runtime
+When you truly need a type at runtime, **pass it in as a value**. `Class<T>` can't express `List<User>`, so you need a **super type token**.
+
+| Approach | Fits when |
+| --- | --- |
+| `Class<T>` | Creating arrays, `cast`, `isInstance` |
+| `Supplier<T>` | Just creating objects, no reflection |
+| `new TypeReference<List<User>>() {}` | JSON deserialization, HTTP clients |
+
+### Remember
+- At runtime `ArrayList<String>` and `ArrayList<Integer>` are one class.
+- Reifiable: fully known at runtime, like `String`, `List<?>`.
+- `@SafeVarargs` only if you never write to or leak the array.
+- Sealed `Result<T>` for "normal" failures, exceptions for abnormal ones.
+### Interview points
+- What is type erasure? → Types checked at compile time, arguments removed from bytecode.
+- Why no `new T()`? → Runtime doesn't know `T`; pass a `Supplier<T>`.
+- What are bridge methods for? → Keeping overriding correct after erasure.
+### Common mistakes
+- `readValue(json, List.class)` returns `LinkedHashMap`s, not `User`s.
+- Forgetting `{}` after `TypeReference`: no anonymous subclass.
+- Returning a generic varargs array: `Object[]` cast to `String[]` fails.
+::::
+
 ## 1. Type erasure
 
 **Key idea:** Java implements generics with type erasure: the compiler type-checks with full information, then drops the type arguments from the bytecode. Almost every "weird" limitation of generics follows from that one decision.

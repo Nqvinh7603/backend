@@ -24,6 +24,76 @@ Giỏ hàng trông đơn giản, nhưng là nơi một web bán hàng dễ mất
 **Hình dung:** giỏ hàng là tờ nháp khách tự sửa thoải mái; đơn hàng là hoá đơn đã in, có giá cố định, và chỉ được in khi kho thật sự còn hàng.
 :::
 
+::::sheet
+### Giỏ, đơn và ảnh chụp giá
+Giỏ hàng giữ **tham chiếu** tới sản phẩm, giá luôn là giá hiện tại. Đơn hàng giữ **bản sao** tên và giá lúc đặt, nên admin đổi giá không làm đổi đơn cũ.
+
+- `cart`: `user_id` unique, mỗi user một giỏ
+- `cart_item`: unique `(cart_id, product_id)`, một sản phẩm một dòng
+- `orders`: unique `(user_id, request_id)`, chống bấm hai lần
+- `order_line`: chụp `product_name`, `unit_price` lúc đặt
+
+### Thêm vào giỏ
+Logic "đã có sản phẩm chưa" nằm trong **`Cart.add`**: trùng thì cộng số lượng. Số trên icon giỏ là `totalQuantity()` **tính ra**, không lưu cột.
+
+```java
+@Transactional
+public int add(Long userId, Long productId,
+               int qty) {
+  Cart cart = carts.findByUserId(userId)
+      .orElseGet(() -> carts.save(newCart(userId)));
+  Product p = products.findById(productId)
+      .orElseThrow();
+  cart.add(p, qty);   // dirty checking, không save
+  return cart.totalQuantity();
+}
+```
+
+### Giỏ trong session hay database
+User id lấy từ principal, không lấy từ form. Web thật thường **kết hợp**: khách vãng lai dùng session, đăng nhập thì gộp vào giỏ DB bằng `Cart.add`.
+
+| Nơi giữ | Được | Mất |
+| --- | --- | --- |
+| Session | Khách chưa đăng nhập dùng được | Mất khi hết hạn, không qua thiết bị |
+| Database | Bền, đồng bộ nhiều thiết bị | Mỗi thao tác một lần ghi |
+
+### Đặt hàng trong một transaction
+Bốn bước phải thành công cùng nhau trong một **`@Transactional`**. Một bước ném `OutOfStockException` thì Spring **rollback** hết: kho trả lại, giỏ còn nguyên.
+
+```mermaid
+flowchart TD
+  A["POST /orders + requestId"] --> B{"Đã có đơn với requestId?"}
+  B -->|có| C["Trả đơn cũ"]
+  B -->|chưa| D["UPDATE stock WHERE stock >= qty"]
+  D -->|"0 dòng"| E["Hết hàng: rollback"]
+  D -->|"1 dòng"| F["INSERT orders, order_line"]
+  F --> G["Xoá giỏ, redirect /orders/thanks"]
+```
+
+### Trừ kho chọn cách nào
+**UPDATE có điều kiện** để DB vừa kiểm vừa trừ trong một bước. Hai cách khoá khác hợp khi quy tắc không gói được trong `WHERE`.
+
+| Cách | Hợp khi | Giá |
+| --- | --- | --- |
+| `UPDATE ... WHERE stock >= :qty` | Quy tắc gói trong `WHERE` | Không đọc trước được |
+| Optimistic `@Version` | Quy tắc phức tạp, ít tranh chấp | Hàng hot retry liên tục |
+| `SELECT ... FOR UPDATE` | Dễ suy luận | Giữ khoá lâu, dễ deadlock |
+
+### Ghi nhớ
+- Tiền dùng `BigDecimal`, tổng đơn tính ở một chỗ.
+- Đặt tên bảng `orders` vì `ORDER` là từ khoá SQL.
+- Unique constraint là lưới an toàn cuối cho check-then-act.
+- Trạng thái đơn là máy trạng thái, chặn chuyển sai.
+### Điểm phỏng vấn
+- Vì sao dòng đơn chụp lại giá? → Giá đổi sau không làm đổi đơn cũ.
+- Chống bấm "Đặt hàng" hai lần? → `requestId` ẩn + unique `(user_id, request_id)`.
+- Hai người mua món cuối cùng? → `UPDATE ... WHERE stock >= :qty`, 0 dòng là hết.
+### Lỗi thường gặp
+- `clearAutomatically = true` xoá persistence context, thay đổi trên giỏ mất lặng lẽ.
+- Lưu cột tổng số lượng rồi tự cộng trừ, lệch dữ liệu.
+- `@EntityGraph` fetch collection kèm `Pageable`: phân trang trong bộ nhớ.
+::::
+
 ## 1. Mô hình dữ liệu: giỏ, đơn và ảnh chụp giá
 
 **Ý chính:** giỏ hàng chứa **tham chiếu** tới sản phẩm (giá luôn là giá hiện tại); đơn hàng chứa **bản sao** tên và giá tại lúc đặt. Hai thứ trông giống nhau nhưng khác vai trò.

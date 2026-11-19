@@ -38,6 +38,71 @@ flowchart TD
   G --> H["JSON: RFC 3339 with Z"]
 ```
 
+::::sheet
+### Moments versus wall-clock time
+A **moment** (`created_at`, `paid_at`) is the same for the whole world; a **wall-clock value** ("meeting at 9:00 in Paris", opening hours) belongs to a place. Storing the wrong kind causes most bugs.
+
+| Data | PostgreSQL | Java |
+| --- | --- | --- |
+| `created_at`, `paid_at` | `timestamptz` | `Instant` |
+| Birth date, check-in | `date` | `LocalDate` |
+| Future appointment | `timestamp` + zone id | `LocalDateTime` + `ZoneId` |
+
+### PostgreSQL: misleading names
+`timestamptz` **does not store a time zone**: it converts to UTC on write and displays in the session `TimeZone` on read. `timestamp` silently **drops the offset**.
+
+```sql
+INSERT INTO ev VALUES (1,
+  '2023-09-25T16:20:52.123456789+07:00',
+  '2023-09-25T16:20:52+07:00');
+-- at_tz:    2023-09-25 09:20:52.123457+00
+-- at_local: 2023-09-25 16:20:52  (+07 lost)
+```
+
+### MySQL: TIMESTAMP or DATETIME
+`TIMESTAMP` stores UTC and converts per session, but **runs out in 2038**. New systems usually pick `DATETIME(6)` in UTC, with UTC enforced in the driver.
+
+- Both default to zero fractional digits and **round**: `.6` becomes the next second.
+- Result: save-and-reload tests fail at random.
+- Fix: declare `DATETIME(6)`, `truncatedTo(MICROS)` before writing.
+- Connector/J: `connectionTimeZone=UTC` + `forceConnectionTimeZoneToSession`.
+
+### Future appointments
+Store the intent "9:00 in Paris" together with a **zone id**. A precomputed instant goes wrong if the time zone rules change before the date.
+
+```mermaid
+flowchart TD
+  A["User picks 9:00, Europe/Paris"] --> B["Store local_start + time_zone"]
+  B --> C["Precompute start_at timestamptz"]
+  C --> D["Index, reminder job"]
+  E["tzdata update"] --> F["Job recomputes start_at"]
+  F --> C
+```
+
+### JSON and Jackson
+Send moments as **RFC 3339** strings with `Z`, calendar dates as `"2023-10-01"`. The trap is a hand-made `ObjectMapper`.
+
+| Setup | Output |
+| --- | --- |
+| `new ObjectMapper()` | Error: `Instant` not supported |
+| `+ JavaTimeModule` | `1695633652.342`, `[2023,10,1]` |
+| `+` disable `WRITE_DATES_AS_TIMESTAMPS` | `"2023-09-25T09:20:52.342Z"` |
+
+### Remember
+- Every layer speaks UTC: JVM, Hibernate, driver, JSON.
+- PostgreSQL `*_at` columns are always `timestamptz`.
+- Future appointments: wall-clock time plus zone id is the truth.
+- Filter by day with a half-open range and offset, not `::date`.
+### Interview points
+- Does `timestamptz` store a time zone? → No, it stores UTC; keep zone id separately.
+- MySQL `TIMESTAMP` vs `DATETIME`? → TIMESTAMP converts per session, only until 2038.
+- Why does `LocalDate` become `[2023,10,1]`? → Hand-made mapper, `WRITE_DATES_AS_TIMESTAMPS` still on.
+### Common mistakes
+- Using `java.sql.Timestamp`, which shifts through the JVM default time zone.
+- Writing `+07:00` in PostgreSQL `AT TIME ZONE`: it actually means UTC−7.
+- JavaScript `new Date("2023-09-25")` is UTC midnight, the 24th in the US.
+::::
+
 All SQL and Java output shown here is real (PostgreSQL 17, MySQL 8.4, JDK 21, Jackson 2.18).
 
 ## 1. Timestamps and datetimes are different kinds of data

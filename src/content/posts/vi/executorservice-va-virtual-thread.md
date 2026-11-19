@@ -25,6 +25,74 @@ Tomcat, `@Async`, `@Scheduled`, Kafka consumer đều chạy trên **thread pool
 **Hình dung:** thread pool là quầy có vài nhân viên và một hàng ghế chờ; virtual thread là phát số cho mọi khách, ai phải chờ giấy tờ thì đứng sang bên để nhân viên phục vụ người khác.
 :::
 
+::::sheet
+### Vì sao cần thread pool
+Tạo một OS thread cho mỗi việc vừa **tốn** (stack ~1 MB), vừa **không giới hạn**. **Thread pool** giữ sẵn vài thread và một hàng đợi task; `ExecutorService` là interface để nộp task và quản lý vòng đời.
+
+- `execute(runnable)`: bắn và quên
+- `submit(callable)`: lấy kết quả qua `Future`
+- `invokeAll(tasks, 2, SECONDS)`: chờ tất cả, có hạn chót
+
+### Thứ tự xử lý một task
+Pool **chỉ vượt `core` khi hàng đợi đã đầy**. Hàng đợi không giới hạn thì `max` và rejection policy không bao giờ có tác dụng.
+
+```mermaid
+flowchart TD
+  A["Nộp task"] --> B{"threads < core?"}
+  B -->|có| C["Tạo thread mới"]
+  B -->|không| D{"Hàng đợi còn chỗ?"}
+  D -->|có| E["Vào hàng đợi"]
+  D -->|không| F{"threads < max?"}
+  F -->|có| G["Tạo thêm thread"]
+  F -->|không| H["Rejection policy"]
+```
+
+### Cấu hình pool cho production
+Tự khai báo `ThreadPoolExecutor` với **hàng đợi có giới hạn**, rejection policy có chủ đích, đặt tên thread. Tắt pool: `shutdown()` → `awaitTermination` có hạn → `shutdownNow()`.
+
+| Quyết định | Gợi ý |
+| --- | --- |
+| Số thread CPU bound | ≈ số core |
+| Số thread I/O bound | core × (1 + chờ/tính) |
+| Quá tải: báo lỗi | `AbortPolicy`, trả 503 |
+| Quá tải: back-pressure | `CallerRunsPolicy` |
+
+### Virtual thread
+Thread do JVM quản lý, rẻ tới mức tạo hàng triệu. Chặn chờ I/O thì JVM **tháo nó khỏi carrier**. Tăng **throughput** cho việc chờ I/O, không giảm latency.
+
+| 10.000 việc chờ 1 giây | Thời gian |
+| --- | --- |
+| Pool 200 platform thread | 50.210 ms |
+| Virtual thread mỗi task | 1.050 ms |
+| 1.000 task `synchronized`, JDK 21 | 10.394 ms (pinning) |
+
+### ThreadLocal trong pool
+Thread trong pool không chết sau mỗi task, nên giá trị không `remove()` sang **task kế tiếp**. `set` ở đâu thì `remove()` trong `finally` ở đó.
+
+```java
+try {
+  if (user != null) CURRENT_USER.set(user);
+  audit(CURRENT_USER.get());
+} finally {
+  CURRENT_USER.remove();
+}
+```
+
+### Ghi nhớ
+- Đừng pool virtual thread; giới hạn bằng `Semaphore`.
+- Tách pool theo loại việc (bulkhead).
+- Java 24 gỡ pinning với `synchronized` (JEP 491).
+- Số thread bị chặn bởi tài nguyên hẹp nhất phía sau.
+### Điểm phỏng vấn
+- Khi nào pool tạo thêm thread vượt core? → Chỉ khi hàng đợi đã đầy.
+- Virtual thread có làm code nhanh hơn? → Không, chỉ tăng throughput cho việc chờ I/O.
+- Chọn số thread thế nào? → Công thức khởi đầu, chặn theo DB, đo dưới tải.
+### Lỗi thường gặp
+- `newFixedThreadPool`: hàng đợi không giới hạn, quá tải là OOM im lặng.
+- `submit()` không gọi `get()`: exception bị nuốt.
+- Quên `ThreadLocal.remove()`: request ẩn danh bị ghi audit tên người khác.
+::::
+
 ## 1. ExecutorService và thread pool
 
 **Ý chính:** thread pool giữ sẵn một số thread và một hàng đợi task, để không phải tạo một OS thread cho mỗi việc. `ExecutorService` là interface để nộp task và quản lý vòng đời pool.

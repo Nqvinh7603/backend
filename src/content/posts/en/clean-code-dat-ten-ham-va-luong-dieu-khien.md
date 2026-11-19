@@ -25,6 +25,79 @@ Everyone recognises clean code when they see it; the hard part is turning that g
 **Picture it:** code is a shared kitchen: cleaning up after each meal takes minutes, letting it pile up means every meal starts with cleaning.
 :::
 
+::::sheet
+### Why clean code
+Clean code is **easy to understand** and **easy to change**. Dirty code is cheaper only for the first few weeks; after that each change costs almost exponentially more.
+
+- **Readable**: a newcomer understands a function without asking
+- **Maintainable**: changing one rule touches one place
+- **Testable**: test logic without DB, Kafka or real clock
+- **Scalable**: add people without slowing down
+
+### Where dirty code comes from
+For Ousterhout, **complexity** comes from dependencies and obscurity and shows in three symptoms. The worst is **unknown unknowns**: not knowing what you need to know.
+
+```mermaid
+flowchart TD
+  C["Complexity"] --> D["Dependencies"]
+  C --> O["Obscurity"]
+  D --> A["Change amplification"]
+  D --> L["Cognitive load"]
+  O --> I["Inconsistency"]
+  I --> U["Unknown unknowns"]
+```
+
+### Naming
+Names are the documentation everyone reads. Name things **after the question** the value answers, and use **one word per concept**.
+
+| Poor | Good |
+| --- | --- |
+| `checkScope()` returning boolean | `hasScope(token, "orders:write")` |
+| `DiscountManager` | `DiscountCalculator` |
+| `CacheImpl`, `ICache` | `LocalCache`, `RemoteCache` |
+| `strName`, `listUsers` | `name`, `users` |
+
+### Functions do one thing
+Under **CQS**, a method either changes state (command) or answers (query), never both. Concurrency primitives like `putIfAbsent` merge them on purpose to avoid races.
+
+```java
+boolean hasStock(String sku, int qty) {
+  return stock.getOrDefault(sku, 0) >= qty;
+}
+void reserve(String sku, int qty) {
+  int left = stock.getOrDefault(sku, 0);
+  if (left < qty) throw new IllegalStateException(
+      "Not enough stock for " + sku);
+  stock.put(sku, left - qty);
+}
+```
+
+### Flattening control flow
+A **guard clause** rejects edge cases at the top, leaving the happy path unindented at the end. Throw domain exceptions.
+
+```java
+if (!user.active())
+  throw new UserInactiveException(user.id());
+if (seat.booked())
+  throw new SeatAlreadyBookedException(seat.number());
+return new Booking(user.id(), seat.number());
+```
+
+### Remember
+- DRY is about knowledge, not characters.
+- Consistency beats "most correct".
+- Add variants as sibling classes: `sealed interface` + `record`.
+- Keep one level of abstraction per function (SLAP).
+### Interview points
+- What is CQS? → A method changes state or answers, never both.
+- When to merge duplicate code? → Rule of three; business constants merge immediately.
+- Add a new SQL statement type? → A sibling class, not a subclass of the old.
+### Common mistakes
+- Merging too early: a wrong abstraction full of boolean flags.
+- `UpdateGenerator extends SelectGenerator`: wrong meaning, breaks Liskov.
+- Guard clauses throwing plain `RuntimeException`: no proper 409 possible.
+::::
+
 ## 1. Why clean code
 
 **Key idea:** because of the cost of change. Quick-and-dirty code is cheaper for a few weeks, then every feature costs more and breaks more things nearby; that is the shared root of too many bugs and slow time to market.

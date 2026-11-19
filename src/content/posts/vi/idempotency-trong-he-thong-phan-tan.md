@@ -27,6 +27,79 @@ tags: [idempotency, at-least-once, idempotency-key, unique-constraint, upsert]
 **Hình dung:** idempotency giống sổ ký nhận ở quầy: ai mang cùng số phiếu tới lần hai thì được chỉ vào chữ ký cũ, không được phát hàng lần nữa.
 :::
 
+::::sheet
+### Vì sao phải retry
+Bên gửi không phân biệt được "request mất" với "response mất", nên buộc phải **retry**. Mọi kênh vì thế là **at-least-once**, và retry có thể làm trùng.
+
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant S as Payment service
+  participant D as Database
+  C->>S: POST /payments (lần 1)
+  S->>D: trừ tiền, COMMIT
+  S--xC: response mất (timeout)
+  C->>S: POST /payments (retry)
+  S->>D: trừ tiền lần nữa?
+```
+
+### Exactly-once nằm ở bên nhận
+Không có exactly-once **delivery**. Làm được exactly-once **processing**: at-least-once cộng bên nhận nhận ra lần hai và không làm lại.
+
+| Mức | Cách làm | Hậu quả |
+| --- | --- | --- |
+| At-most-once | Gửi một lần, không retry | Có thể mất |
+| At-least-once | Retry tới khi có ack | Có thể trùng |
+| Exactly-once processing | At-least-once + khử trùng | Phải tự xây |
+
+### Ba cách làm idempotent
+Viết lệnh dạng "đặt trạng thái đích" thay vì "cộng thêm", để **unique constraint** làm trọng tài, hoặc ghi "đã xử lý" vào **bảng dedupe** cùng transaction với nghiệp vụ.
+
+```sql
+-- conditional update theo state machine
+UPDATE booking SET status = 'PAID'
+WHERE id = 981
+  AND status = 'PENDING_PAYMENT';
+-- lần hai: 0 dòng, không có gì đổi
+INSERT INTO booking (user_id, request_id, ...)
+VALUES (42, 'b1c9...', ...)
+ON CONFLICT (user_id, request_id) DO NOTHING;
+```
+
+### Idempotency-Key ở API
+Trong **một transaction**: claim key bằng `INSERT ... ON CONFLICT DO NOTHING`, chạy nghiệp vụ, lưu response vào cùng dòng. 20 request cùng key cùng lúc chỉ tạo một giao dịch.
+
+- Claim được: chạy nghiệp vụ, lưu response, `COMPLETED`
+- Key đã có, cùng hash: trả lại đúng response cũ
+- Key đã có, khác hash: `422 IDEMPOTENCY_KEY_REUSED`
+- Gọi ra ngoài: hai pha `IN_PROGRESS` → `COMPLETED`
+
+### Lock không thay được idempotency
+Lock chỉ ngăn hai lần chạy **cùng lúc**. Retry tới sau khi lần đầu nhả lock vẫn làm lại từ đầu; idempotency cần **bản ghi bền** rằng việc đã xong.
+
+```mermaid
+flowchart TD
+  A["Lần 1: lấy lock, trừ tiền"] --> B["Nhả lock, response mất"]
+  B --> C["Retry: lấy lock lại được"]
+  C --> D["Trừ tiền lần hai"]
+  E["UNIQUE (user_id, request_id)"] -->|"chặn"| D
+```
+
+### Ghi nhớ
+- Mọi kênh là at-least-once, bên nhận phải khử trùng.
+- Bảng dedupe và nghiệp vụ phải cùng một transaction.
+- Request trùng tự chờ ở unique index, không cần lock riêng.
+- Redis dedupe chỉ là bộ lọc sớm, không phải nguồn sự thật.
+### Điểm phỏng vấn
+- Có exactly-once delivery không? → Không, chỉ exactly-once processing nhờ khử trùng.
+- Request trùng đồng thời xử lý sao? → `INSERT` thứ hai chờ ở unique index.
+- Distributed lock thay idempotency được? → Không, lock không chặn chạy lặp lại.
+### Lỗi thường gặp
+- Lưu `request_id` mà không có UNIQUE: chỉ là dữ liệu trang trí.
+- Kiểm tra `existsByRequestId` rồi insert: hai request đồng thời cùng lọt.
+- `DEL` lock với value hằng số, xoá nhầm lock của client khác.
+::::
+
 ## 1. Vì sao không có "exactly-once" miễn phí
 
 **Ý chính:** bên gửi không biết request bị mất hay chỉ response bị mất, nên buộc phải retry, và retry có thể làm trùng. Lối ra duy nhất là bên **nhận** nhận ra lần thứ hai và không làm lại.

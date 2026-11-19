@@ -24,6 +24,78 @@ tags: [jpa, embedded-id, composite-key, jackson-recursion, json-ignore, dto]
 **Picture it:** the entity is the original file in the archive cabinet, the DTO is a certified extract: you copy only the lines the recipient needs instead of handing the whole file over the counter.
 :::
 
+::::sheet
+### The E-Learning schema
+Each relationship gets its own mapping. The 1-n chain **Teacher → Course → Chapter → Lesson** uses `@ManyToOne(fetch = LAZY)` on the child table, with no `REMOVE` cascade.
+
+```mermaid
+flowchart TD
+  T["teacher"] -->|1-n| C["course"]
+  C -->|1-n| CH["chapter"]
+  CH -->|1-n| L["lesson"]
+  U["user"] -->|1-1| F["full_name"]
+  U -->|"n-n with attributes"| UC["user_course"]
+  C --> UC
+  U -->|"plain n-n"| A["address"]
+```
+
+### Mapping by relationship type
+The side holding the FK is the **owning side**. A **plain** n-n uses `@ManyToMany`; an n-n **with attributes** (`rating`, `status`) must become its own entity.
+
+| Relationship | Mapping |
+| --- | --- |
+| User 1-1 FullName | `FullName` holds the FK, `unique = true` |
+| User n-n Address | `@ManyToMany` + `@JoinTable`, a `Set` |
+| User n-n Course | Entity `UserCourse`, `@EmbeddedId` |
+
+### A join entity with a composite key
+**`@EmbeddedId`** is the composite key, **`@MapsId`** makes its two columns the two FKs. The cost: the id is preassigned, so `save()` goes through merge and fires an extra SELECT.
+
+```java
+@Entity @Table(name = "user_course")
+public class UserCourse {
+    @EmbeddedId private UserCourseId id;
+    @MapsId("userId") @ManyToOne(fetch = LAZY)
+    private User user;
+    @MapsId("courseId") @ManyToOne(fetch = LAZY)
+    private Course course;
+    private Integer rating;
+}
+```
+
+### Fixing the slides' schema
+A few things in the slides need fixing before they run. The composite FK to `user_course` blocks progress for unenrolled users, but does **not** guarantee the lesson belongs to that course.
+
+- Fix typos: `Tearcher`, `Lession`, `SLICE`
+- Avoid names `order`, `user`: SQL keywords
+- Store enums as strings (`EnumType.STRING`)
+- "Lesson belongs to course": check it in the service
+
+### Returning JSON through DTOs
+Bidirectional relationships make **Jackson recurse forever**, and returning entities leaks every column, `password` included. **`@JsonIgnore`** only breaks the loop; the right fix is mapping to a **DTO** in the service while the transaction is open.
+
+| Approach | Result |
+| --- | --- |
+| `@JsonIgnore` | Breaks the loop, loses a side, still leaks |
+| `@JsonIdentityInfo` | Second visit writes only the id |
+| DTO (record) | Full control over the JSON |
+
+### Remember
+- An n-n with extra columns becomes its own entity.
+- 1-1: the FK holder is the owning side, add unique.
+- Rename `order`, `user` to dodge SQL keywords.
+- Real APIs return DTOs, never entities.
+### Interview points
+- Why not return entities from an API? → Leaks columns, loops forever, couples API to schema.
+- n-n with rating, status? → Its own entity with two `@ManyToOne`s.
+- What's the `ByteBuddyInterceptor` error? → Jackson serializing an unloaded LAZY proxy.
+### Common mistakes
+- Returning bidirectional entities: Jackson loops and the client gets a 500.
+- Adding `@JsonIgnore` and assuming `password` no longer leaks.
+- Assuming the composite FK guarantees the lesson belongs to the course.
+::::
+
+
 ## 1. The course's E-Learning schema and how to map it to JPA
 
 **Key idea:** each relationship in the schema gets its own mapping: the one-to-many chain uses `@ManyToOne` on the child table, a one-to-one puts the owning side on the table holding the FK, a plain many-to-many uses `@ManyToMany`, and a many-to-many with extra columns must become its own entity.

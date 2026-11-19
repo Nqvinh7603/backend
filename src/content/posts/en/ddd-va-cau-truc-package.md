@@ -24,6 +24,80 @@ tags: [domain-driven-design, bounded-context, aggregate, value-object, package-b
 **Picture it:** each bounded context is a department with its own dictionary; they exchange request forms (APIs, events), and nobody rummages through another department's filing cabinet.
 :::
 
+::::sheet
+### Packages by layer or by feature
+Splitting by layer is easy to start but hides nothing. Splitting by **feature** keeps each business change in one package and lets internal classes stay **package-private**.
+
+| Split | Gain | Cost |
+| --- | --- | --- |
+| By layer | Simple, fine for small CRUD | Everything `public`, edits touch 4–5 packages |
+| By feature | Encapsulation, easy to split out | You must pick the right boundary |
+| Feature outside, layers inside | Default for business-heavy backends | Shared code needs its own place |
+
+### Bounded contexts
+A **bounded context** is an area where every word has exactly one meaning and its own model. Two contexts talk through a public API or events, with an **anti-corruption layer** translating models.
+
+- Sales: `Booking` with passengers and price
+- Flight ops: `SeatHold` on the seat map
+- Accounting: `Receivable`, money owed
+- Linked by `bookingId` and events
+
+### Entities and value objects
+An **entity** has an ID and a lifecycle, with `equals` by ID. A **value object** is just its value and immutable; a Java `record` fits best.
+
+```java
+public record Money(BigDecimal amount,
+                    Currency currency) {
+  public Money {
+    if (amount.signum() < 0)
+      throw new IllegalArgumentException("negative");
+  }
+}
+```
+
+### Designing aggregates
+An **aggregate** is a cluster of objects that protects one business invariant, accessed only through its **root**. A `Flight` holding 180 seats makes two customers holding different seats fight over one lock.
+
+- Keep it small, just enough to hold the invariant
+- Reference other aggregates by ID
+- One transaction changes one aggregate
+- No `setStatus()`: use business methods like `confirm()`
+
+### The DDD layers
+Four layers keep business rules apart from technology. **Domain sits at the center** and depends on nothing; repository interfaces live in domain, implementations in infrastructure.
+
+```mermaid
+flowchart TD
+  UI["User interface: controllers"] --> APP["Application: orchestrates use cases"]
+  APP --> DOM["Domain: aggregates, rules"]
+  INF["Infrastructure: JPA, external APIs"] --> DOM
+  INF --> APP
+```
+
+### Where rules live
+An **application service** only orchestrates: load, call the domain, save, publish events. A business `if` there means a rule is in the wrong place.
+
+| Part | Holds | Example |
+| --- | --- | --- |
+| Aggregate | Its own rules | `Booking.confirm()` |
+| Domain service | Rules owned by no one | `FarePolicy` |
+| Application service | Transactions, orchestration | `HoldSeatsService` |
+
+### Remember
+- Features at the top level, layers inside.
+- One word, one meaning in each bounded context.
+- Small aggregates, referenced by ID.
+- Check boundaries with ArchUnit in CI.
+### Interview points
+- Entity vs value object? → Entity has an ID, value object compares by value.
+- What's wrong with a big aggregate? → Lock contention, loading thousands of rows.
+- How do two contexts talk? → Public API or events, via an anti-corruption layer.
+### Common mistakes
+- One shared `Booking` model for every team becomes a God class.
+- Reading the slide literally: domain depending on infrastructure.
+- Holding seats in another context, then failing to save: orphaned holds.
+::::
+
 ## 1. Packages by layer or by feature
 
 **Key idea:** splitting by layer is easy to start with but encapsulates nothing. Splitting by feature keeps each business change in one package and lets the compiler block cross-access.

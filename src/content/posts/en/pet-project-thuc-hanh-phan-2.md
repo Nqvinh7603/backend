@@ -25,6 +25,71 @@ After the pet project in [part 1](/en/posts/pet-project-thuc-hanh) and [part 2](
 **Picture it:** each heading is a flashcard: answer it yourself first, then flip to the example and the common mistakes.
 :::
 
+::::sheet
+### JDK, JRE and JVM
+Three nested boxes: the **JVM** runs bytecode, the **JRE** adds the standard library to run it, the **JDK** adds tools to write and build. Since Java 11 there's no separate JRE.
+
+```mermaid
+flowchart TD
+  subgraph JDK["JDK: javac, jar, jshell"]
+    subgraph JRE["JRE: standard library"]
+      V["JVM: class loader, JIT, GC"]
+    end
+  end
+```
+
+### equals and hashCode
+`==` on references asks "is it the same object?". **`equals()` defaults to `==`**; it compares content only when the class overrides it.
+
+```java
+String a = new String("hi"), b = new String("hi");
+a == b;        // false: two objects
+a.equals(b);   // true: String overrides it
+Integer p = 128, q = 128;
+p == q;        // false: outside cache -128..127
+```
+
+### Overload, override, pass-by-value
+**Overloads** are picked at compile time by declared type; **overrides** at run time by the real type. Java **always passes by value**; for objects, the reference is what gets copied.
+
+| Question | Short answer |
+| --- | --- |
+| `Object o = "hi"; print(o)` | calls `print(Object)` |
+| Can an override change the return type? | yes, to a subtype |
+| Reassign the parameter to a new object? | the caller doesn't see it |
+
+### Sensible defaults
+Pick the safe default; change it only for a **concrete reason**.
+
+- **Interfaces** for contracts; abstract classes for shared state
+- **`ArrayList`**; both ends: `ArrayDeque`
+- **Constructor injection**: `final` fields, test with `new`
+- Path variables identify, query params filter
+
+### The web, and telling your project
+HTTPS = HTTP over **TLS**: encryption, integrity, server authentication. Tell your project with the **six-point frame**, focusing on the problem solved and measured results.
+
+| Method | Safe | Idempotent |
+| --- | --- | --- |
+| GET | yes | yes |
+| PUT, DELETE | no | yes |
+| POST | no | no |
+
+### Remember
+- Override `equals` and you must override `hashCode`.
+- Getters and setters on every field aren't encapsulation.
+- Always compare wrappers with `equals`, never `==`.
+- Only put numbers on your CV that you measured yourself.
+### Interview points
+- Pass-by-value or by reference? → Always by value; objects copy the reference.
+- Why constructor injection? → `final` dependencies, never missing.
+- ArrayList or LinkedList? → Almost always ArrayList, thanks to cache locality.
+### Common mistakes
+- Explaining pass-by-value with "Java has no pointers".
+- Saying overrides need the same return type, forgetting covariant returns.
+- Writing "p95 < 200 ms" without being able to explain how you measured it.
+::::
+
 ## 1. Java Core review
 
 **Key idea:** most Java Core questions can be answered in one sentence. The bonus points come from knowing where the popular answers go wrong: `equals`, return types when overriding, pass-by-value.

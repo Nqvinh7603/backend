@@ -36,6 +36,75 @@ flowchart LR
   GW -. cấu hình .-> CFG
 ```
 
+::::sheet
+### Spring Cloud là gì
+Tách thành nhiều service làm phát sinh việc monolith không cần. Mỗi việc là một dự án Spring Cloud, đi theo **release train** (2025.1 với Boot 4.0).
+
+| Bài toán | Spring Cloud | Trên Kubernetes |
+| --- | --- | --- |
+| Cấu hình tập trung | Config Server | ConfigMap, Secret |
+| Tìm instance sống | Eureka | Service + DNS |
+| Cửa vào chung | Gateway | Ingress hoặc vẫn Gateway |
+
+### Config Server
+Đọc cấu hình từ Git, phục vụ theo `{application}/{profile}`. Service lấy cấu hình **lúc khởi động** qua `spring.config.import`; đổi lúc chạy cần refresh có chủ đích.
+
+- `@RefreshScope` dựng lại bean khi `POST /actuator/refresh`
+- DataSource, port, pool thread thường cần restart
+- Mật khẩu: `{cipher}` hoặc tốt hơn là Vault
+- Config Server sập lúc deploy thì instance mới không lên
+
+### Eureka là danh bạ
+Eureka **không chuyển request**: service tự đăng ký, gửi heartbeat 30 giây/lần; bên gọi cache danh sách. Nó ưu tiên sẵn sàng (**AP**), dữ liệu cũ hàng chục giây.
+
+```mermaid
+flowchart TD
+  O["order-service"] -->|"heartbeat 30 s"| E["Eureka registry"]
+  E -->|"tải mỗi 30 s"| L["LoadBalancer cache 35 s"]
+  G["Gateway lb://order-service"] --> L
+  L -->|"round robin"| O
+```
+
+### Instance chết và self-preservation
+Lab: `kill -9` một instance, 200 giây sau **98/194** request lỗi. Heartbeat tụt dưới 85% nên Eureka vào **self-preservation**, không xoá instance chết.
+
+```text
+không retry: ok=96  fail=98
+Retry=2:     ok=40  fail=0
+```
+
+### Gateway: route, predicate, filter
+**Predicate** chọn route, chuỗi **filter** đổi đường dẫn, xác thực, rate limit, retry, rồi chuyển tới đích. Gateway chỉ làm việc chung, không chứa nghiệp vụ.
+
+```text
+uri=lb://order-service
+predicates[0]=Path=/api/orders/**
+filters[0]=StripPrefix=1
+filters[1]=Retry=2
+```
+
+### Spring Cloud hay Kubernetes
+Spring Cloud đặt logic hạ tầng **trong** app Java; Kubernetes đặt nó **ngoài** app. Trên Kubernetes thường bỏ Eureka, giữ Gateway và circuit breaker.
+
+- Client-side: chọn instance, retry đúng, chỉ Java
+- Server-side: mọi ngôn ngữ, gỡ pod khi readiness fail
+- Đừng chạy hai hệ discovery song song
+
+### Ghi nhớ
+- Discovery luôn cần retry và timeout đi kèm.
+- Thiếu `@LoadBalanced` thì tên service lỗi `UnknownHostException`.
+- Ribbon, Hystrix, Zuul 1 đã ngừng; chỉ Eureka còn duy trì.
+- Lệch train và Boot gây `ClassNotFoundException`.
+### Điểm phỏng vấn
+- Eureka có chuyển request không? → Không, chỉ là danh bạ, bên gọi tự chọn.
+- Instance crash mà nửa request vẫn lỗi? → Self-preservation giữ instance chết; thêm retry.
+- Gateway thỉnh thoảng treo vài giây? → Filter gọi code chặn trên event loop.
+### Lỗi thường gặp
+- Gọi JDBC hay `Thread.sleep` trong filter của gateway WebFlux.
+- Retry ở gateway cho request không idempotent như POST.
+- Tin rằng Eureka biết instance trả 500 là đã hỏng.
+::::
+
 ## 1. Spring Cloud giải quyết gì
 
 **Ý chính:** tách một app thành nhiều service làm phát sinh việc mà monolith không cần: tìm địa chỉ của nhau, chia tải, quản lý cấu hình cho hàng chục service, một cửa vào chung, chịu được service khác chậm. Mỗi việc là một dự án Spring Cloud.

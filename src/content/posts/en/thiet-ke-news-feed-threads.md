@@ -23,6 +23,72 @@ The news feed is a classic system design question because it forces you to choos
 **Picture it:** push is the postman dropping a letter into every subscriber's mailbox; pull is you walking to each newspaper office to collect the paper. Hybrid: local papers go in your mailbox, while the big paper everyone reads sits at the kiosk on the corner for you to pick up.
 :::
 
+::::sheet
+### Requirements and numbers
+The feed is **newest first**, served under **100 ms**, a few seconds of lag is fine. The most expensive part is **fan-out**: copying each post to every follower.
+
+| Quantity | Estimate |
+| --- | --- |
+| Posts | ~580/s (50M/day) |
+| Feed reads | ~6K/s, peak ~30K |
+| Fan-out if push-only | ~116K writes/s |
+| 5-year storage | ~730 TB, before replicas |
+
+### Push and pull
+**Push** copies the post id into every follower's inbox at write time; **pull** gathers posts from followees' outboxes at read time.
+
+| | Push | Pull |
+| --- | --- | --- |
+| Reading the feed | Very fast, one inbox read | Slow, merge N outboxes |
+| Posting | Costly, write every follower | Cheap, one write |
+| Celebrity | 100M writes per post | No problem |
+
+### The hybrid model
+Push for regular users, **no fan-out for celebrities** (say > 100K followers), merge at read time. The feed stores only **ids**; content is hydrated from cache.
+
+```mermaid
+flowchart TD
+  A["Author posts"] --> K["Kafka post-created"]
+  K --> FB["Feed builder"]
+  FB -->|"regular author"| IN[("Inbox in Redis")]
+  FB -.->|celebrity| CC[("Celebrity post cache")]
+  R["Reader opens feed"] --> FS["Feed service"]
+  FS --> IN
+  FS --> CC
+  FS --> H["Merge 20 ids, hydrate"]
+```
+
+### Push only to active users
+Fanning out to people who never open the app is waste. If only 20% of followers are active, fan-out drops 5×: 116K to 23K writes/s.
+
+- Heartbeat on app open, deduped by `SET ... NX EX 86400`
+- First one of the day emits a `user-status` event
+- 7 days of silence: marked inactive
+- On return: build the feed once by pull
+
+### Counters for a viral post
+A reaction is one row keyed by `(post_id, user_id)`, so nothing counts twice. Counts flow through **Kafka** and are batched before hitting Redis.
+
+- Collect 1 s, then one `HINCRBY ... likes 37`
+- 50K likes/s become a few thousand Redis commands
+- Or split into N sub-keys, sum on read
+- Periodically copy Redis counts down to the DB
+
+### Remember
+- Push: cheap reads, costly writes; pull is the opposite; go hybrid.
+- Store ids in the feed, hydrate content and counts on read.
+- Paginate with a cursor, not an offset.
+- The celebrity threshold is config: measure, then tune.
+### Interview points
+- Celebrity with 100M followers posts? → No fan-out; followers pull at read time.
+- Why cursor over offset? → New posts at the top make offsets repeat.
+- Viral post, 50K likes/s? → Batch through Kafka before writing Redis.
+### Common mistakes
+- Building the feed with SQL `JOIN` follows to posts `ORDER BY`: never under 100 ms.
+- `UPDATE ... likes = likes + 1` on a viral post: a hot row or key.
+- An unbounded feed partition: forgetting a TTL or trimming.
+::::
+
 ## 1. Clarify the requirements
 
 **Key idea:** pin down five features (follow, post, notify, feed, react) and ask the question that drives the design right away: which posts do users care about most.

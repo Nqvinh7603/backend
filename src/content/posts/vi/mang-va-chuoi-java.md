@@ -25,6 +25,71 @@ tags: [arrays, multidimensional-arrays, jagged-arrays, string, stringbuilder]
 **Hình dung:** mảng như dãy tủ khoá đánh số ở phòng gym: biết số tủ là đi thẳng tới, nhưng không gắn thêm tủ vào dãy được.
 :::
 
+::::sheet
+### Mảng là gì
+**Mảng** là khối ô nhớ **liền nhau**, kích thước cố định, cùng kiểu, chỉ số từ 0 tới `length - 1`. Nhờ liền nhau nên truy cập theo chỉ số là **O(1)**.
+
+```java
+int[] ids = new int[3];      // {0, 0, 0}
+int[] primes = {2, 3, 5, 7};
+primes.length;               // 4: field, không có ()
+primes[4];                   // ArrayIndexOutOfBounds
+// mặc định: 0, false, '\u0000', null
+```
+
+### Mảng hai chiều
+Mảng 2D là **mảng của các mảng**: mỗi hàng là một object riêng, nên các hàng có thể dài khác nhau (**răng cưa**). Duyệt theo hàng nhanh hơn vì ô trong hàng nằm liền nhau.
+
+```mermaid
+flowchart TD
+  T["int[][] triangle"] --> R0["hàng 0: 1 ô"]
+  T --> R1["hàng 1: 2 ô"]
+  T --> R2["hàng 2: 3 ô"]
+  T --> R3["hàng 3: 4 ô"]
+```
+
+### Tiện ích của Arrays
+Mảng không có `equals`, `toString` theo nội dung; dùng lớp `Arrays`. Mọi kiểu copy đều là **copy nông**.
+
+| Việc | Cách đúng |
+| --- | --- |
+| So sánh nội dung | `Arrays.equals`, `deepEquals` |
+| In ra | `Arrays.toString`, `deepToString` |
+| Copy | `copyOf`, `clone()`: nông, 2D copy từng hàng |
+| Sắp xếp | Primitive: dual-pivot quicksort; object: TimSort |
+
+### String bất biến
+`String` là class **bất biến**: mọi method "sửa" trả chuỗi mới. Suy ra hai quy tắc: so sánh bằng `equals`, nối nhiều lần bằng **`StringBuilder`**.
+
+- `==` đôi khi đúng nhờ string pool; đừng dựa vào.
+- Viết `"ACTIVE".equals(status)` để tránh `NullPointerException`.
+- `s = s + i` trong vòng lặp: O(n²); `append`: O(1) khấu hao.
+- `StringBuffer` có `synchronized`, hầu như không cần.
+
+### Bẫy của String
+Vài method trông đơn giản nhưng hành xử khác mong đợi.
+
+| Code | Kết quả |
+| --- | --- |
+| `"a.b".split(".")` | Mảng rỗng: `split` nhận regex |
+| `"title".toUpperCase()` locale Thổ | `"TİTLE"`: dùng `Locale.ROOT` |
+| `" Java Basic ".length()` | 12, đếm đơn vị UTF-16 |
+
+### Ghi nhớ
+- `length` của mảng, `length()` của String, `size()` của List.
+- Cần co giãn thì dùng `ArrayList`, đầy thì nới ~1,5 lần.
+- Copy sâu mảng 2D: `clone()` từng hàng.
+- Nối vài chuỗi trên một dòng thì cứ dùng `+`.
+### Điểm phỏng vấn
+- Vì sao duyệt theo hàng nhanh hơn? → Ô trong hàng liền nhau, tận dụng CPU cache.
+- `ArrayList.add` O(1) khấu hao vì sao? → Đầy thì nhân dung lượng ~1,5, tổng copy O(n).
+- `volatile int[]` có an toàn từng phần tử? → Không, dùng `AtomicIntegerArray`.
+### Lỗi thường gặp
+- So sánh chuỗi bằng `==`, chạy đúng lúc test, sai trên production.
+- In mảng thẳng ra `[I@1b6d3586` thay vì `Arrays.toString`.
+- Dùng mảng 3 chiều cho toạ độ điểm: chỉ cần `double[3]` hoặc `record`.
+::::
+
 ## 1. Mảng
 
 **Ý chính:** mảng là một khối ô nhớ liền nhau, cố định kích thước, mỗi ô cùng kiểu và được đánh chỉ số từ 0. Nhờ nằm liền nhau nên truy cập theo chỉ số là O(1).

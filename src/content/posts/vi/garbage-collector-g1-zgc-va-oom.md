@@ -35,6 +35,80 @@ flowchart LR
   OOM --> DUMP["Heap dump → MAT"]
 ```
 
+::::sheet
+### Cái gì là rác
+JVM không đếm tham chiếu. Nó đi từ **GC root** theo mọi tham chiếu; object không chạm tới được là rác, kể cả khi chúng trỏ lẫn nhau.
+
+- Biến cục bộ, tham số của thread đang chạy
+- Field `static` của class đã nạp
+- Thread đang sống, monitor đang bị giữ
+- Tham chiếu từ code native (JNI)
+
+### Heap theo thế hệ
+Hầu hết object **chết trẻ**, nên heap chia young và old. Dọn young rẻ vì chi phí tỉ lệ với số object **còn sống**, không phải số rác.
+
+| Vùng | Chuyện gì xảy ra |
+| --- | --- |
+| Eden | `new` cấp phát nhanh qua TLAB |
+| Survivor | Minor GC chép object sống, tuổi +1 |
+| Old | Đủ tuổi (tối đa 15) thì lên đây |
+| Old đầy | Mixed GC; không kịp thì Full GC |
+
+### Chọn collector
+Mọi collector đều mark rồi dọn; khác nhau ở chỗ làm khi app **dừng** (stop-the-world) hay **song song** với app. Chọn theo mục tiêu, quyết định bằng load test.
+
+| Collector | Pause | Hợp với |
+| --- | --- | --- |
+| Parallel | Trung bình, theo heap | Batch, cần throughput |
+| G1 (mặc định) | Nhắm ~200 ms | Đa số web service |
+| ZGC | Dưới 1 ms | Heap lớn, SLO chặt |
+
+### Cấu hình và GC log
+Cấu hình quan trọng nhất là **kích thước heap**, rồi tới collector và pause mục tiêu. Đọc log: heap **sau GC** tăng mãi qua nhiều giờ là dấu hiệu leak.
+
+```bash
+java -Xms2g -Xmx2g -XX:+UseG1GC \
+  -XX:MaxGCPauseMillis=200 \
+  -Xlog:gc*:file=/var/log/app/gc.log \
+  -XX:+HeapDumpOnOutOfMemoryError \
+  -XX:+ExitOnOutOfMemoryError -jar app.jar
+```
+
+### Các loại OutOfMemoryError
+Dòng chữ sau dấu hai chấm cho biết **vùng nào cạn**; có sáu loại. `OOMKilled` (exit 137) là kernel giết process vì tổng RSS vượt limit, không phải OOM của Java.
+
+- `Java heap space`: leak hoặc nạp quá nhiều, đọc heap dump
+- `Metaspace`: sinh class động, ClassLoader leak khi redeploy
+- `direct buffer memory`: Netty, NIO giữ buffer native
+- `unable to create native thread`: pool thread không giới hạn
+
+### Tìm memory leak trên production
+Xác nhận bằng số, chụp **heap dump**, mở bằng Eclipse MAT, xem object có **retained size** lớn nhất và đường tới GC root.
+
+```mermaid
+flowchart TD
+  A["Old sau GC tăng mãi"] --> B["GC.class_histogram hai lần"]
+  B --> C["jcmd GC.heap_dump"]
+  C --> D["MAT: Dominator Tree"]
+  D --> E["Path to GC Roots"]
+  E --> F["Sửa code, soak test"]
+```
+
+### Ghi nhớ
+- Leak Java là còn giữ tham chiếu không cần nữa.
+- G1 cân bằng, ZGC pause dưới 1 ms nhưng tốn CPU hơn.
+- Pause Serial/Parallel/G1 tăng theo dữ liệu sống, ZGC thì không.
+- Luôn bật `-XX:+HeapDumpOnOutOfMemoryError`.
+### Điểm phỏng vấn
+- GC biết object nào là rác? → Đi từ GC root, không đếm tham chiếu.
+- G1 khác ZGC thế nào? → G1 dừng để chép, ZGC dời song song.
+- Heap trống mà vẫn OOM? → Metaspace, direct buffer, native thread, mảng quá lớn.
+### Lỗi thường gặp
+- Tăng `-Xmx` để "chữa" leak: app chỉ chết chậm hơn.
+- Gọi `System.gc()` hay đặt cứng `-Xmn` cho G1.
+- Nhầm `OOMKilled` của container với `OutOfMemoryError` của JVM.
+::::
+
 ## 1. Cái gì là rác: reachability và GC root
 
 **Ý chính:** JVM không đếm tham chiếu; nó đi từ các GC root theo mọi tham chiếu và đánh dấu những gì chạm được. Object không được đánh dấu là rác, dù chúng trỏ lẫn nhau.

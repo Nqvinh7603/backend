@@ -36,6 +36,71 @@ flowchart LR
   E3 --> X["7 / 2 == 3, int overflow"]
 ```
 
+::::sheet
+### The smallest Java program
+A **class** with a **`main`** method. A file holds at most one `public` class, and the file name matches it. `main` is `static` because the JVM calls it before any object exists.
+
+```java
+public class Greeting { // Greeting.java
+  public static void main(String[] args) {
+    System.out.print("2 + 3 = "); // no newline
+    System.out.println(2 + 3); // then newline
+  }
+}
+```
+
+### Compiling and running
+**`javac`** turns `.java` into **bytecode** `.class` (intermediate code the JVM understands). **`java`** starts the JVM and takes a **class name**, not a `.class` file.
+
+- `javac Greeting.java`: produces `Greeting.class`
+- `java Greeting`: runs by class name
+- `java Greeting.java`: Java 11+, compiles in memory, runs
+- In a package: `java com.vinhnq.demo.Greeting`
+
+### Three kinds of errors
+The later an error is found, the more it costs. A **logic error** never reports itself; only tests catch it.
+
+| Kind | Found when | Example |
+| --- | --- | --- |
+| Compile | `javac` runs | Missing `;`, typo in a name |
+| Runtime | The program runs | `1 / 0`, a call on `null` |
+| Logic | Never | Integer division in an average |
+
+### Integer division and int overflow
+Two `int`s divide as **integer division**, dropping the fraction. An `int * int` past 32 bits **wraps to negative** without a word.
+
+```java
+int a = 7 / 2;        // 3
+double b = 7.0 / 2;   // 3.5
+double c = 1 / 3;     // 0.0: int division first
+int n = 1_000_000 * 1_000_001; // negative
+long m = 1_000_000L * 1_000_001; // correct
+Math.multiplyExact(x, y); // throws on overflow
+```
+
+### Floating point has its own rules
+Integers and floating-point numbers treat division by zero differently. A **`double`** can't represent most decimals exactly, so don't compare with `==`.
+
+- `1 / 0` throws `ArithmeticException`
+- `1.0 / 0` gives `Infinity`, no exception
+- Compare with a tolerance: `Math.abs(a - b) < 1e-9`
+
+### Remember
+- The file name matches the `public` class.
+- `java` takes a class name, not a `.class` file.
+- Logic errors are the most dangerous: they're silent.
+- Division gives a decimal only if one side is floating point.
+### Interview points
+- Why is `main` `public static`? → The JVM calls it from outside, before any object.
+- What is `7 / 2`? → 3, integer division; `7.0 / 2` gives 3.5.
+- Why is the product negative? → 32-bit `int` overflow; use `long`.
+### Common mistakes
+- Typing `java Greeting.class` and getting "could not find or load main class".
+- Writing `4 * (1 - 1/3 + 1/5)` and getting exactly 4.
+- Comparing two `double`s with `==` and getting the wrong answer.
+::::
+
+
 ## 1. Hello World and the minimum syntax
 
 **Key idea:** the smallest Java program is one class with a `main` method. You compile it to bytecode with `javac` and run it with `java`.

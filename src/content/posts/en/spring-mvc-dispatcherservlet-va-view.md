@@ -24,6 +24,73 @@ Which parts of Spring does a request to `/products` pass through before it becom
 **Picture it:** DispatcherServlet is a hotel receptionist. The receptionist doesn't clean rooms or cook; they look up which department handles the request, pass it on, and hand the result back to the guest.
 :::
 
+::::sheet
+### MVC in Spring
+The **controller** takes the request and picks a view; the **Model** is the data handed to the view, not database tables; the **View** renders HTML from it.
+
+| Part | Job |
+| --- | --- |
+| Controller | Read params, call service, pick view |
+| Model | Name → value map for the view |
+| View | Template that renders HTML |
+
+### A request's journey
+Filters (including Spring Security) run first, then the **DispatcherServlet** orchestrates. The URL → method table is built **once at startup**; each request just looks it up.
+
+```mermaid
+flowchart TD
+  A["Filters, Spring Security"] --> B["DispatcherServlet"]
+  B --> C["HandlerMapping: URL to handler"]
+  C --> D["HandlerAdapter calls controller"]
+  D --> E{"Return type?"}
+  E -->|"view name"| F["ViewResolver, render HTML"]
+  E -->|"@ResponseBody"| G["HttpMessageConverter to JSON"]
+```
+
+### Controller or RestController
+`@Controller` returns a **view name** to render HTML on the server; `@RestController` = `@Controller` + `@ResponseBody`, writing objects as **JSON**.
+
+```java
+@GetMapping("/products")
+String list(Pageable p, Model model) {
+  model.addAttribute("page",
+      service.search(p));
+  return "products/list";  // view name
+}
+```
+
+### Redirect, forward and PRG
+`forward:` hands off inside the server, the browser never knows; `redirect:` returns 302 so the browser sends a new GET. After a successful POST, always redirect: **PRG**.
+
+- F5 after PRG resends only the GET, not the form
+- Form errors: don't redirect, return the view with input kept
+- A flash attribute survives exactly one redirect
+- Delete or edit via POST with CSRF, never a GET link
+
+### Thymeleaf, JSP and static files
+With Boot, pick **Thymeleaf**: works in a jar, preconfigured. JSP only works when packaged as a **war**. Files under `static/` are served out of the box.
+
+| | Thymeleaf | JSP |
+| --- | --- | --- |
+| Packaging | jar or war | war only |
+| Rendering | straight into the response | forward to the JSP servlet |
+| Opened in a browser | valid HTML | all `<c:...>` tags |
+
+### Remember
+- DispatcherServlet is the receptionist: look up, hand off, return.
+- In Boot, skip `@EnableWebMvc`; just `implements WebMvcConfigurer`.
+- View names never start with `/`.
+- Security 6 checks FORWARD too: permit `dispatcherTypeMatchers(FORWARD, ERROR)`.
+### Interview points
+- `redirect:` vs `forward:`? → Browser sends a new request vs a server-side handoff.
+- What does PRG solve? → F5 after a POST doesn't resubmit the form.
+- Why avoid `@EnableWebMvc` in Boot? → It disables MVC auto-config; static files 404.
+### Common mistakes
+- View name `"/auth/login"`: JSP hits the `//` firewall, Thymeleaf 500s in a jar.
+- JSP in a jar: works in the IDE, breaks once deployed.
+- Mixing up the MVC Model with database entities.
+::::
+
 ## 1. MVC in Spring: who does what
 
 **Key idea:** the controller receives the request and picks a view, the service holds business logic, the repository talks to the database. The "Model" in Spring MVC is the bundle of data the controller hands to the view, not the database tables.

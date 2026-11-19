@@ -22,6 +22,88 @@ Add one dependency and your app suddenly has Tomcat, a DataSource or security; t
 **Picture it:** auto-configuration is the meeting-room setup crew: if they see a projector (a library on the classpath) they plug in the cables, but if you brought your own cables (your bean) they leave it alone.
 :::
 
+::::sheet
+### How auto-config is found
+`@SpringBootApplication` bundles three annotations. Auto-config is **not** found by component scan: it's listed in each jar's `AutoConfiguration.imports` and runs **after** your configuration.
+
+```mermaid
+flowchart TD
+  A["@SpringBootApplication"] --> B["Component scan: your beans"]
+  A --> C["Read AutoConfiguration.imports"]
+  B --> E{"Conditions met?"}
+  C --> E
+  E -->|"yes"| F["Register default bean"]
+  E -->|"no"| G["Skip"]
+```
+
+### Conditions and backing off
+Each auto-config carries conditions; the most common is **`@ConditionalOnMissingBean`**: declare your own bean and Boot backs off. To see why: run with `--debug` or `/actuator/conditions`.
+
+- Change a property: `server.port=9090` (preferred)
+- Declare a bean of the same type
+- Drop the whole auto-config with `exclude`
+
+### Writing your own auto-config
+Lab: a default `AuditLogger`, switchable by property, gone when the app declares its own. Registered via `.imports`, tested with **`ApplicationContextRunner`** in about 30 ms.
+
+```java
+@AutoConfiguration
+@ConditionalOnProperty(prefix = "hr.audit",
+    name = "enabled", matchIfMissing = true)
+public class AuditAutoConfiguration {
+  @Bean
+  @ConditionalOnMissingBean(AuditLogger.class)
+  AuditLogger slf4jAuditLogger(AuditProperties p) {
+    return new Slf4jAuditLogger(p.prefix());
+  }
+}
+```
+
+### Which config value wins
+All property sources merge into one `Environment`; higher sources override lower ones. In the same location, `.properties` beats `.yml`.
+
+| Order | Source |
+| --- | --- |
+| 1 | Command-line `--server.port` |
+| 2 | Environment variable `SERVER_PORT` |
+| 3 | `application-prod.properties` |
+| 4 | `application.properties` |
+
+### ConfigurationProperties and profiles
+Group properties into a typed, validated record: a bad config kills the app at startup (**fail fast**). Profiles switch groups of beans and files per environment.
+
+| | `@Value` | `@ConfigurationProperties` |
+| --- | --- | --- |
+| Scope | One value | A whole group |
+| Types | Basic | `Duration`, `DataSize`, records |
+| Validation | None | Constructor or `@Validated` |
+
+### The startup lifecycle
+`SpringApplication.run` goes through fixed phases; knowing them tells you where code belongs. A runner that throws stops the app from starting.
+
+```mermaid
+flowchart TD
+  A["Prepare Environment, profiles"] --> B["Create ApplicationContext"]
+  B --> C["refresh: beans, auto-config, Tomcat"]
+  C --> D["CommandLineRunner, ApplicationRunner"]
+  D --> E["ApplicationReadyEvent: take traffic"]
+```
+
+### Remember
+- Starters decide the libraries; auto-config decides the beans.
+- Three or more properties with one prefix: use a record.
+- Graceful shutdown waits for in-flight requests, 30s by default.
+- Boot 4 splits auto-config by module; imports change on upgrade.
+### Interview points
+- How does auto-configuration work? → `.imports` + conditions, after your beans.
+- A property is set but another value applies? → Check source order, `/actuator/env`.
+- `CommandLineRunner` vs `@PostConstruct`? → Runners run once the whole context is ready.
+### Common mistakes
+- `@ConditionalOnMissingBean` in a plain `@Configuration`, dependent on scan order.
+- Keeping both `application.properties` and `application.yml` in one folder.
+- Production secrets in `application-prod.properties` committed to Git.
+::::
+
 ## 1. How auto-configuration is found
 
 **Key idea:** `@SpringBootApplication` turns on `@EnableAutoConfiguration`, which reads the class list from every `AutoConfiguration.imports` file on the classpath and activates only the classes whose conditions match.

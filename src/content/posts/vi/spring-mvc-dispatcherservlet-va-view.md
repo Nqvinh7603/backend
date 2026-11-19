@@ -24,6 +24,73 @@ Một request tới `/products` đi qua những thành phần nào của Spring 
 **Hình dung:** DispatcherServlet là lễ tân khách sạn. Lễ tân không tự dọn phòng hay nấu ăn; lễ tân tra sổ xem việc này của bộ phận nào, chuyển đi, rồi nhận kết quả trả cho khách.
 :::
 
+::::sheet
+### MVC trong Spring
+**Controller** nhận request và chọn view; **Model** là gói dữ liệu đưa cho view, không phải bảng database; **View** sinh HTML từ model.
+
+| Thành phần | Việc |
+| --- | --- |
+| Controller | Đọc tham số, gọi service, chọn view |
+| Model | Map tên → giá trị cho view |
+| View | Template sinh HTML |
+
+### Đường đi của một request
+Filter (có Spring Security) chạy trước, rồi **DispatcherServlet** điều phối. Bảng URL → method dựng **một lần lúc khởi động**, mỗi request chỉ tra bảng.
+
+```mermaid
+flowchart TD
+  A["Filter, Spring Security"] --> B["DispatcherServlet"]
+  B --> C["HandlerMapping: URL ra handler"]
+  C --> D["HandlerAdapter gọi controller"]
+  D --> E{"Kiểu trả về?"}
+  E -->|"tên view"| F["ViewResolver, render HTML"]
+  E -->|"@ResponseBody"| G["HttpMessageConverter ra JSON"]
+```
+
+### Controller hay RestController
+`@Controller` trả **tên view** để render HTML ở server; `@RestController` = `@Controller` + `@ResponseBody`, ghi object thành **JSON**.
+
+```java
+@GetMapping("/products")
+String list(Pageable p, Model model) {
+  model.addAttribute("page",
+      service.search(p));
+  return "products/list";  // tên view
+}
+```
+
+### Redirect, forward và PRG
+`forward:` chuyển trong server, trình duyệt không biết; `redirect:` trả 302 để trình duyệt GET mới. Sau POST thành công luôn redirect: **PRG**.
+
+- F5 sau PRG chỉ gửi lại GET, không gửi lại form
+- Form lỗi: không redirect, trả lại view giữ dữ liệu
+- Flash attribute sống qua đúng một redirect
+- Xoá, sửa bằng POST có CSRF, không bằng link GET
+
+### Thymeleaf, JSP và file tĩnh
+Với Boot chọn **Thymeleaf**: chạy trong jar, cấu hình sẵn. JSP chỉ chạy khi đóng gói **war**. File trong `static/` được phục vụ sẵn.
+
+| | Thymeleaf | JSP |
+| --- | --- | --- |
+| Đóng gói | jar hay war | chỉ war |
+| Render | thẳng vào response | forward tới servlet JSP |
+| Mở bằng trình duyệt | HTML hợp lệ | toàn tag `<c:...>` |
+
+### Ghi nhớ
+- DispatcherServlet là lễ tân: tra sổ, chuyển việc, trả kết quả.
+- Trong Boot đừng thêm `@EnableWebMvc`, chỉ `implements WebMvcConfigurer`.
+- Tên view không bắt đầu bằng `/`.
+- Security 6 kiểm cả FORWARD: cho phép `dispatcherTypeMatchers(FORWARD, ERROR)`.
+### Điểm phỏng vấn
+- `redirect:` và `forward:`? → Trình duyệt gửi request mới so với chuyển trong server.
+- PRG giải quyết gì? → F5 sau POST không gửi lại form.
+- Vì sao tránh `@EnableWebMvc` trong Boot? → Tắt auto-config MVC, file tĩnh trả 404.
+### Lỗi thường gặp
+- Tên view `"/auth/login"`: JSP bị firewall chặn `//`, Thymeleaf lỗi 500 trong jar.
+- JSP đóng gói jar: chạy trong IDE được, deploy thì hỏng.
+- Nhầm Model của MVC với entity trong database.
+::::
+
 ## 1. MVC trong Spring: ai làm gì
 
 **Ý chính:** controller nhận request và chọn view, service chứa nghiệp vụ, repository nói chuyện với database. "Model" trong Spring MVC là gói dữ liệu controller đưa cho view, không phải các bảng trong database.

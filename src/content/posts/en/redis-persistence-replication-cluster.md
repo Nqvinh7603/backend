@@ -25,6 +25,76 @@ Redis runs in RAM, so it has to answer three questions: **what survives a restar
 **Picture it:** RDB is a photo of the whole room, AOF is a diary of every action; a replica is someone copying the diary, but always a few lines behind.
 :::
 
+::::sheet
+### RDB, AOF and hybrid
+Redis lives in RAM, so it needs **persistence**. RDB snapshots the whole dataset, **AOF** logs every write, hybrid combines both (default since 5.0).
+
+| Mode | Max loss when the machine dies |
+| --- | --- |
+| RDB | Everything since the last snapshot |
+| AOF `everysec` (default) | ~1 second |
+| AOF `always` | Almost nothing |
+| Hybrid | Like AOF, loads fast like RDB |
+
+### Fork and copy-on-write
+`BGSAVE` calls **`fork()`**: the child writes the snapshot while the parent keeps serving. Pages the parent modifies after the fork get copied (**copy-on-write**); worst case, memory nearly doubles.
+
+```mermaid
+flowchart TD
+  M["Main process"] -->|fork| C["Child process"]
+  M --> W["New writes: pages copied"]
+  C --> F["dump.rdb.tmp"]
+  F -->|"atomic rename"| R["dump.rdb"]
+```
+
+### Asynchronous replication
+The master replies **"OK" before** replicas get the command. If it dies right then, the write is lost when a replica takes over.
+
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant M as Master
+  participant R as Replica
+  C->>M: SET order:1 paid
+  M-->>C: OK
+  Note over M: dies before sending
+  C->>R: GET order:1
+  R-->>C: nil
+```
+
+### Sentinel's automatic failover
+Separate processes watch the master. A **quorum** marks it down, but electing a leader needs a **majority**, so run at least 3 sentinels.
+
+- SDOWN: one sentinel sees the master silent
+- ODOWN: a quorum agrees the master is down
+- The leader promotes the best replica
+- Clients ask a sentinel for the current master
+
+### Redis Cluster
+The keyspace is split into **16,384 slots** by `CRC16(key) mod 16384`; each master owns a set of slots. Multi-key commands only work within one slot.
+
+| Concept | Meaning |
+| --- | --- |
+| `MOVED` | Slot moved for good, update the map |
+| `ASK` | Slot mid-migration, this request only |
+| Hash tag `{34}` | Only the braced part is hashed |
+| `CROSSSLOT` | Error when keys span slots |
+
+### Remember
+- Pure cache: no persistence; durable: AOF `everysec` + hybrid.
+- `WAIT` and `min-replicas-to-write` only narrow the loss window.
+- Fits one machine: Sentinel is usually enough; beyond that, Cluster.
+- No mode makes Redis lossless.
+### Interview points
+- RDB vs AOF? → Periodic snapshot vs a log of every write.
+- Why 3 sentinels? → Leader election needs a majority of live sentinels.
+- MOVED vs ASK? → Moved for good, update map; ASK just once.
+### Common mistakes
+- `fork()` on a 50 GB instance: hundreds of ms stall, possible OOM.
+- Reading from replicas for read-your-writes: stale data.
+- `MGET` on keys in different slots without a hash tag.
+::::
+
 ## 1. Persistence: RDB, AOF and hybrid
 
 **Key idea:** RDB snapshots the whole dataset periodically (loses minutes), AOF logs every command (loses ~1 second), hybrid combines both. Choose by the role Redis plays.

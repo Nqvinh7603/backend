@@ -22,6 +22,69 @@ Most legacy systems don't fail because of technology but because the team never 
 **Picture it:** Event Storming is pinning a diary of what happened onto a wall in time order; Domain Storytelling is listening to a practitioner describe their working day and drawing it.
 :::
 
+::::sheet
+### Ask before you draw
+Don't trust "the requirements are complete". Walk the process with the **domain experts**, listen more than you talk, and ask open questions in the order **Why → What → How**.
+
+- Why: why build it, why a SaaS model
+- What: which problem, what alternatives
+- How: how success is measured
+- 5 Whys: ask "why" five times to reach the root
+
+### Big Picture Event Storming
+Everyone sticks **business events in the past tense** on a wall in time order, removes technical events, then finds **pivotal events** to draw boundaries.
+
+```mermaid
+flowchart TD
+  A["Appointment booked P"] --> B["Treatment plan agreed P"]
+  B --> C["Prescription handed over P"]
+  C --> D["Treatment completed P"]
+  D --> E["Record sent to national system P"]
+  D --> F["Invoice sent P"]
+```
+
+### Spotting a pivotal event
+A pivotal event is a milestone: **hard to reverse**, often a change of who does the work, or the start of a sub-process. Code handles it with compensation, not rollback.
+
+| Event | Why pivotal |
+| --- | --- |
+| Appointment cancelled | doctor and patient must be told |
+| Invoice sent | can't edit; issue a correction |
+| Record receptionist → doctor | the actor changes |
+
+### Process level into code
+Add actors, commands, **policies** (business rules) and **read models** (data needed to decide). They map almost directly to code.
+
+| Sticky | In code |
+| --- | --- |
+| Command | endpoint, service method |
+| Policy | rule in an aggregate or a listener |
+| Read model | dedicated query, projection |
+| External system | adapter, anti-corruption layer |
+
+### Domain Storytelling, and combining both
+An insider tells "**who does what with what**": actors, work objects, numbered activities. Tell the story first so everyone shares the flow, then Event Storming finds events and boundaries.
+
+- Name actors by role: "doctor", not "Nam"
+- Draw error branches as separate stories
+- A work object changing meaning signals a bounded context
+- Easy to miss areas the storyteller finds obvious
+
+### Remember
+- Workshops under 10 people, 30–60-minute blocks with breaks.
+- Model the as-is first, the to-be later.
+- Highly cohesive groups are bounded-context candidates.
+- Pivotal events are what flows across module boundaries.
+### Interview points
+- What is Event Storming? → Business events on a timeline to understand a process.
+- What are pivotal events for? → Module-boundary candidates that need compensation.
+- What does an after-commit policy need? → Idempotency; events can arrive twice.
+### Common mistakes
+- Keeping technical events like "API called" on the wall.
+- Commands that just restate the event in the imperative.
+- Running a sloppy first workshop; the experts won't come back.
+::::
+
 ## 1. Getting started: coffee, the first meeting and open questions
 
 **Key idea:** before drawing anything, talk. Informal coffee first, then a meeting with domain experts and stakeholders within the first two weeks, where you listen more than you speak.

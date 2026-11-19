@@ -38,6 +38,75 @@ flowchart TD
   E --> SW["Switch without default"]
 ```
 
+::::sheet
+### From constants to enums
+`String`/`int` constants let the compiler accept any string at all. An enum is **its own type** with a closed set of values: only declared values compile.
+
+```java
+void grant(String role) { ... }
+grant("SUPERADMIN");   // still compiles
+
+enum Role { ADMIN, EDITOR, VIEWER }
+void grant(Role role) { ... }
+grant(Role.ADMIN);     // only 3 values (or null)
+// grant("ADMIN");     // compile error
+```
+
+### An enum is a class
+The compiler turns an enum into a `final` class that implicitly **`extends Enum`**; each constant is a `static final` object created **once**.
+
+- Each constant is unique, so compare with `==` (null-safe)
+- Can't extend another class, but can implement interfaces
+- The constructor is always `private`; no `new`
+- Keep fields `final`: constants are JVM-wide singletons
+
+### Attaching data and behavior
+Each constant can carry fields, methods, even **its own body**. Implement an interface and every constant becomes a ready-made **strategy**, no objects to create.
+
+| Approach | Fits when | Example |
+| --- | --- | --- |
+| `final` field + constructor | Constants differ in data | `Priority(label, sla)` |
+| `abstract` method + bodies | Each constant overrides real logic | `ShippingMethod.fee()` |
+| Lambda in the constructor | Only one expression differs | `Operation.PLUS` |
+
+### Parsing outside input
+`valueOf` is case-sensitive, doesn't trim and **throws** rather than returning `null`. For user input, look up a prebuilt `Map` and return an **`Optional`**.
+
+```java
+static Optional<OrderStatus> parse(String raw) {
+  if (raw == null) return Optional.empty();
+  return Optional.ofNullable(BY_NAME.get(
+      raw.strip().toUpperCase(Locale.ROOT)));
+}
+// BY_NAME is built in static {} after the constants
+```
+
+### Switch without `default`
+A switch expression over an enum with no `default` is checked as **exhaustive**: add a constant and the compiler flags every place to update.
+
+```mermaid
+flowchart TD
+  A["Add Status.DELETED"] --> B{"Switch has default?"}
+  B -->|no| C["Compile error exactly where to fix"]
+  B -->|yes| D["New constant silently hits default"]
+  D --> E["Wrong behavior nobody notices"]
+```
+
+### Remember
+- Enums for value sets owned by code that rarely change.
+- Never use `ordinal()` in business logic: reordering changes it.
+- `default` only for external enums, and make it loud.
+- Cases carrying different data: sealed interface + records.
+### Interview points
+- Why compare enums with `==`? → Each constant is a single object.
+- Can an enum extend a class? → No, it already extends `Enum`; interfaces only.
+- Parse an enum from a query param safely? → Prebuilt `Map`, `Locale.ROOT`, return `Optional`.
+### Common mistakes
+- Using the enum's own static field in its constructor: error or `ExceptionInInitializerError`.
+- `toUpperCase()` without `Locale.ROOT`: breaks on Turkish-locale servers.
+- Letting `valueOf` exceptions on user input become a 500.
+::::
+
 The next two parts cover enums at system boundaries and nested classes. [Part 2](/en/posts/enum-trong-database-va-api): `EnumSet`/`EnumMap`, the enum singleton, enums in databases, JSON and APIs (persist one the wrong way and inserting a constant in the middle corrupts every existing row; add a constant to an API enum and old clients break during deserialization). [Part 3](/en/posts/nested-class-va-lambda): the four kinds of nested class, effectively final and lambdas (an inner class registered as a listener can pin a 50 MB object in memory forever).
 
 ## 1. From `static final` constants to enums

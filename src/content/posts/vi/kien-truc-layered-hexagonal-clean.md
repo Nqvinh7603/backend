@@ -27,6 +27,89 @@ Một dự án Spring Boot chạy ba năm thường có package `service` 80 cla
 **Hình dung:** domain là thiết bị điện, port là ổ cắm do chính thiết bị quy định, adapter là phích cắm của từng nhà cung cấp. Đổi nhà cung cấp là đổi phích, không mở thiết bị ra sửa.
 :::
 
+::::sheet
+### Luồng gọi và hướng phụ thuộc
+Lúc chạy, nghiệp vụ gọi xuống database; nhưng **hướng phụ thuộc** (ai `import` ai) có thể ngược lại. Đặt interface ở phía nghiệp vụ là **Dependency Inversion**.
+
+```mermaid
+flowchart TD
+  S["OrderService"] -->|"import"| I["OrderRepository: interface, cùng phía service"]
+  J["JpaOrderRepository"] -->|"implements"| I
+```
+
+### Layered architecture
+Tầng ngang, request đi từ trên xuống, **tầng đóng**: controller không gọi thẳng repository. Đơn giản, nhưng nghiệp vụ phụ thuộc persistence.
+
+- Ưu: ai cũng hiểu, Spring Boot gần như mặc định
+- Nhược: test luật giảm giá cũng phải có JPA
+- Chia theo kỹ thuật: một tính năng chạm ba package
+- Sinkhole: service chỉ gọi lại repository
+
+### Hexagonal: port và adapter
+Ứng dụng tự định nghĩa interface (**port**), công nghệ cụ thể cắm vào bằng **adapter**. Đổi cổng thanh toán là viết adapter mới, không đụng core.
+
+```mermaid
+flowchart TD
+  W["REST controller"] --> IN["Port vào: PlaceOrderUseCase"]
+  T["Test"] --> IN
+  IN --> APP["Ứng dụng"]
+  APP --> OUT["Port ra: PaymentGateway"]
+  OUT --> V["Adapter VNPAY"]
+  OUT --> F["Adapter giả cho test"]
+```
+
+### Clean: interface ở trong
+Onion và clean cùng một quy tắc: phụ thuộc **chỉ hướng vào trong**. Interface repository khai báo ở vòng trong, cài đặt ở vòng ngoài; dữ liệu qua ranh giới bằng DTO.
+
+```java
+// vòng trong: booking.domain.port
+interface BookingRepository {
+  Optional<Booking> findById(BookingId id);
+  void save(Booking booking);
+}
+// vòng ngoài: adapter.out.persistence
+class JpaBookingRepositoryAdapter
+    implements BookingRepository { ... }
+```
+
+### Functional core, I/O ở rìa
+Luật nghiệp vụ là **hàm thuần**: cùng input cho cùng output, không I/O. Lớp vỏ đọc trước, gọi core, rồi ghi; unit test core không cần mock.
+
+```java
+void handleTimeout(RideId id) {
+  Ride ride = rides.findById(id).orElseThrow();
+  // thuần: chỉ nhận dữ liệu, trả quyết định
+  var d = decideCancel(ride, clock.instant());
+  if (d.cancel())
+    rides.cancelIfWaiting(id, d.reason());
+}
+```
+
+### Chọn kiểu nào
+Clean, hexagonal tốn interface và mapper, chỉ đáng khi **nghiệp vụ nhiều, dự án sống lâu**. Thước đo: test luật quan trọng nhất có phải bật Spring không?
+
+| Kiểu | Hợp với | Chi phí đầu |
+| --- | --- | --- |
+| Layered | CRUD, dự án nhỏ | Thấp |
+| Hexagonal | Nhiều kênh vào ra | Trung bình |
+| Onion, clean | Nghiệp vụ phức tạp | Trung bình đến cao |
+| Functional core | Luật tính toán nặng | Tuỳ kỹ năng team |
+
+### Ghi nhớ
+- Hexagonal, onion, clean: domain trong, hạ tầng ngoài.
+- Interface ở trong, cài đặt ở ngoài.
+- Giữ quy tắc phụ thuộc bằng ArchUnit trong CI.
+- Truyền `Clock` thay vì gọi `Instant.now()` trong luật.
+### Điểm phỏng vấn
+- Dependency Inversion khác Injection? → Inversion: interface đặt đâu; Injection: ai tạo, nối object.
+- Domain lưu dữ liệu không phụ thuộc DB? → Interface repository ở trong, adapter JPA ở ngoài.
+- Khi nào không dùng clean? → Dự án nhỏ, ngắn hạn, gần như chỉ CRUD.
+### Lỗi thường gặp
+- "Layered" nhưng entity JPA đi xuyên mọi tầng, ra thẳng JSON.
+- Đặt DTO trong domain model; DTO thuộc ranh giới use case.
+- Nới quy tắc ArchUnit cho cả codebase thay vì loại trừ composition root.
+::::
+
 ## 1. Luồng điều khiển và hướng phụ thuộc
 
 **Ý chính:** code chạy từ nghiệp vụ tới database, nhưng mã nguồn không buộc phải phụ thuộc theo chiều đó. Đặt interface ở phía nghiệp vụ thì database quay lại phụ thuộc vào nghiệp vụ.

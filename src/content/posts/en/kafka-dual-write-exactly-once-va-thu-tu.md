@@ -24,6 +24,66 @@ The three "hardest" questions of any messaging system: how to write to the DB an
 **Picture it:** an outbox is a shipping slip stapled to the invoice: taking payment and writing the slip happen together, and the courier (CDC) collects the slip later. The courier may deliver twice, so the recipient checks the slip number.
 :::
 
+::::sheet
+### What a dual write is
+A **dual write** is one operation that must write to two places, where both must succeed or neither. Two writes into Kafka are handled by a **Kafka transaction**; DB plus Kafka have no shared transaction.
+
+- Write DB, then send: the send fails, the DB already changed
+- Send, then write DB: the DB fails, the event is out
+- `@Transactional` around `send()`: commit fails, event still sent
+
+### Transactional outbox
+Write the state and a row into an **`outbox`** table in the **same** DB transaction; **CDC** (Debezium reading the WAL) pushes that row to Kafka. The price: latency and at-least-once.
+
+```mermaid
+flowchart TD
+  S["Service"] -->|"one transaction"| DB["balance table + outbox table"]
+  DB -->|"CDC reads the WAL"| K["Kafka topic"]
+  K --> C["Idempotent consumer"]
+```
+
+### Exactly-once, stated correctly
+Kafka's exactly-once only covers **Kafka → Kafka** flows (writing to Kafka plus committing offsets). Flows with side effects, like DB writes or emails, are **at-least-once + an idempotent consumer**.
+
+| Flow | Approach |
+| --- | --- |
+| Kafka → Kafka | Kafka transaction |
+| Kafka → DB, email | At-least-once + idempotent |
+
+### Not losing messages
+At-least-once takes both ends. The producer loses messages without retries or when the leader dies before followers copy; the consumer loses them by **committing before processing**.
+
+- Producer: `acks=all`, idempotence on, retries
+- Topic: RF 3, `min.insync.replicas=2`
+- Consumer: commit after processing, fixed `group.id`
+- Block duplicates: unique constraint or overwrite
+
+### Message ordering
+Kafka only keeps order **within one partition**. Most problems need order per order or per user only: give them the same **key** so they share a partition.
+
+```java
+// key = orderId: all events of an order, one partition
+kafkaTemplate.send("orders", order.id(), event);
+// consumer: process sequentially per partition,
+// check a version to drop stale late events
+```
+
+### Remember
+- No shared transaction spans the DB and Kafka.
+- DB + Kafka: use a transactional outbox.
+- Exactly-once only covers Kafka → Kafka.
+- End-to-end order: same key, idempotent producer, sequential processing.
+### Interview points
+- Wrap `send()` in a DB transaction? → No; Kafka doesn't join DB transactions.
+- Exactly-once exists, why idempotent? → The DB write is outside Kafka's transaction.
+- Outbox downsides? → Extra latency, a growing table, only at-least-once.
+### Common mistakes
+- Believing "Kafka exactly-once" means emails or transfers happen only once.
+- Committing the offset before processing; the consumer dies, the message is lost.
+- Sending without a key and expecting one order's events in order.
+::::
+
+
 ## 1. Dual writes: two kinds
 
 **Key idea:** a dual write is a process that must write to two places and needs both to succeed or neither. Two writes to Kafka are covered by Kafka transactions; a DB write plus a Kafka write has no shared transaction.

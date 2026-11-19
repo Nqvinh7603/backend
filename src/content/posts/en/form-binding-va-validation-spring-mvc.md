@@ -24,6 +24,74 @@ A server-rendered web app lives on forms: create a user, edit a product, sign up
 **Picture it:** the binder is a clerk copying a paper form into a file; the validator is the reviewer. Writing letters into a number box is the clerk's error (binding); a correctly copied file with a missing signature is the reviewer's (validation).
 :::
 
+::::sheet
+### How a form becomes an object
+The browser only sends **strings**. Spring creates the form object, **`WebDataBinder`** copies and converts each parameter, records errors in **`BindingResult`**, and only then validates.
+
+```mermaid
+flowchart TD
+  A["Request: all strings"] --> B["Create the form object"]
+  B --> C["WebDataBinder copies + converts"]
+  C -->|conversion fails| E["Binding error: typeMismatch"]
+  C --> D["Bean Validation: @Valid"]
+  D --> R["BindingResult collects all errors"]
+  E --> R
+```
+
+### Form DTOs, not entities
+The binder copies **every** parameter that matches a field name. Bind an entity directly and a client sending `role=ADMIN` gets it saved (**mass assignment**). A form DTO holds only editable fields.
+
+- Entity `User` has `role`, `passwordHash`: dangerous
+- `UserForm` has only the form's fields: safe
+- `save()` with an id from the form overwrites missing columns
+
+### Bean Validation
+**Bean Validation** is the spec (annotations, API), **Hibernate Validator** the implementation. `spring-boot-starter-validation` brings both.
+
+| Annotation | Rejects | Still passes |
+| --- | --- | --- |
+| `@NotNull` | `null` | `""` |
+| `@NotEmpty` | `null`, empty | `"   "` |
+| `@NotBlank` | `null`, empty, whitespace only | |
+
+### BindingResult right after @Valid
+`BindingResult` belongs to the parameter **right before it**. Missing or misplaced, the handler never runs and the user gets a 400.
+
+```java
+@PostMapping("/register")
+String register(@Valid @ModelAttribute("form")
+        RegisterForm form, BindingResult result,
+        RedirectAttributes ra) {
+    if (result.hasErrors()) return "auth/register";
+    users.save(toUser(form));
+    ra.addFlashAttribute("message", "Registered");
+    return "redirect:/login"; // PRG
+}
+```
+
+### Custom validators and the DB
+An annotation with `@Constraint` plus a `ConstraintValidator` class: put it on a field to check one value, on the class to compare two fields (password confirmation).
+
+- Duplicate emails still need a **unique constraint** in the DB
+- `@Size` must match the column length, default `varchar(255)`
+- Browser validation is a convenience; only the server is trusted
+
+### Remember
+- A conversion failure is a binding error, not a validation error.
+- Receive forms as DTOs, not entities.
+- `BindingResult` goes right after the `@Valid` parameter.
+- After a POST, redirect and report with a flash attribute.
+### Interview points
+- Bean Validation vs Hibernate Validator? → The spec and its reference implementation.
+- How to prevent mass assignment? → A form DTO with only allowed fields.
+- Email validator exists; still need unique? → Yes; concurrent requests both insert.
+### Common mistakes
+- Misplacing `BindingResult`, so users see a 400 page instead of form errors.
+- Deleting through a GET link instead of a POST with CSRF.
+- `@Size` larger than the DB column: long input passes validation, fails as a 500.
+::::
+
+
 ## 1. How form data becomes an object
 
 **Key idea:** the browser sends only strings. Spring creates the form object, uses a `WebDataBinder` to copy and convert each parameter, records failures in a `BindingResult`, and only then runs validation.

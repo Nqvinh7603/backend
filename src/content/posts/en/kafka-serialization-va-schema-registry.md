@@ -25,6 +25,73 @@ A Kafka broker only sees bytes; what those bytes mean is a **contract** between 
 **Picture it:** Schema Registry is a blueprint archive: each parcel carries only a blueprint number, and the receiver looks it up to know how to open it. A compatibility mode is the rule "a new blueprint must still fit the old parts".
 :::
 
+::::sheet
+### Bytes and the contract
+A Kafka broker only sees **bytes**. The producer's **serializer** turns key and value into bytes; the consumer's **deserializer** reverses it and must match.
+
+```java
+// Wrong: bytes → String → parse again (extra copy)
+mapper.readValue(new String(bytes), Order.class);
+// Right: read straight from bytes
+mapper.readValue(bytes, Order.class);
+```
+
+### Choosing a format
+JSON is easy to start with, but the contract lives only implicitly in code. **Avro** and **Protobuf** have schemas, are 2–3× smaller and get checked before deploy.
+
+| Format | One order | Fits |
+| --- | --- | --- |
+| JSON | 85 bytes | few consumers, one team |
+| Avro + Registry | 29 bytes | the Kafka ecosystem |
+| Protobuf | has a schema | already on gRPC |
+
+### How Schema Registry works
+The producer registers the schema once and gets a **schema id**. Each message carries only a 5-byte header: magic byte `0x00` + a 4-byte id.
+
+```mermaid
+sequenceDiagram
+  participant P as Producer
+  participant SR as Registry
+  participant C as Consumer
+  P->>SR: register schema
+  SR-->>P: id = 1
+  P->>C: 0x00 + id + data (via Kafka)
+  C->>SR: fetch schema id 1, cache it
+```
+
+### Compatibility modes
+The rule the Registry applies to a new version: which changes are allowed and **who upgrades first**. The default is **BACKWARD**.
+
+| Mode | Upgrade first |
+| --- | --- |
+| BACKWARD | consumers |
+| FORWARD | producers |
+| FULL | any order |
+| `*_TRANSITIVE` | checked against every old version |
+
+### Evolving a schema safely
+With Avro, adding or removing a field **always comes with a default**. For a truly breaking change, create a new topic.
+
+- Renaming a field: rejected unless you use `aliases`
+- `string` → `int`: rejected in every mode
+- Long-retention topics: use `_TRANSITIVE`
+- Production: `auto.register.schemas=false`, register via CI
+
+### Remember
+- Kafka has no default serializer and checks no types.
+- Wire format: `0x00` + 4-byte id + data.
+- BACKWARD only compares with the previous version.
+- Registry down: running clients survive on their cache.
+### Interview points
+- What does Schema Registry do? → Stores schemas; messages carry a 4-byte id.
+- Under BACKWARD, who deploys first? → Consumers first, then producers.
+- What does "Unknown magic byte!" mean? → The message wasn't written by the Registry serializer.
+### Common mistakes
+- Letting Spring send `__TypeId__`, tying consumers to the producer's package.
+- No `ErrorHandlingDeserializer`, so one bad message loops the consumer forever.
+- Leaving `auto.register.schemas` on in production; stray builds register new schemas.
+::::
+
 ## 1. Serializers: where they sit and where they go wrong
 
 **Key idea:** a serializer turns key and value into bytes on the producer; a deserializer does the reverse on the consumer. Kafka neither knows nor checks the data type, so any mismatch only shows up when a consumer reads.

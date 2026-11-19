@@ -36,6 +36,71 @@ flowchart TD
   K["Dừng: SIGTERM trước, kill -9 cuối"]
 ```
 
+::::sheet
+### Đọc stack trace
+Exception thật bị framework bọc nhiều lớp. Lỗi gốc nằm ở **`Caused by` cuối cùng**; chỗ cần sửa thường là **dòng đầu tiên thuộc package của bạn**.
+
+```mermaid
+flowchart TD
+  A["Stack trace dài"] --> B["Kéo xuống Caused by cuối"]
+  B --> C["Tìm dòng package của mình"]
+  C --> D["Đọc đủ thông điệp: bảng, constraint, id"]
+```
+
+### Lỗi lúc khởi động
+Khối **`APPLICATION FAILED TO START`** đã nói nguyên nhân và gợi ý ở dòng `Action:`. Đọc nó trước khi làm gì khác.
+
+| Thông điệp | Nguyên nhân hay gặp |
+| --- | --- |
+| Port already in use | bản cũ chưa tắt |
+| required a bean... not found | class ngoài package scan, quên annotation |
+| beans form a cycle | A cần B, B cần A |
+| Failed to configure a DataSource | thiếu `spring.datasource.url` |
+
+### Build cũ và xung đột thư viện
+`ClassNotFoundException`, `NoSuchMethodError` lúc chạy gần như luôn do **build cũ** hoặc **hai version một thư viện** trên classpath.
+
+- Đổi package xong: `./mvnw clean compile`
+- Xem xung đột: `./mvnw dependency:tree`
+- Bỏ version ghi tay, để BOM Spring Boot quản lý
+- Đừng trộn starter Boot 3 và Boot 4
+
+### LazyInitializationException
+Chạm quan hệ **lazy** sau khi transaction đã đóng. Sửa: lấy đủ dữ liệu trong service và trả **DTO**, không bật open-in-view.
+
+```java
+@Transactional
+public Rotated rotate(String raw) {
+    User u = current.getUser();
+    var roles = u.getRoles().stream()
+        .map(r -> r.getName()).toList();
+    return new Rotated(u.getEmail(), roles, next);
+}
+```
+
+### 401, 403 và debugger
+**401**: chưa biết bạn là ai (token thiếu, sai, hết hạn). **403**: biết nhưng không cho. Bật `org.springframework.security=TRACE` để thấy filter nào từ chối.
+
+- Handler `Exception.class` biến 403 của `@PreAuthorize` thành 500
+- 403 vì thiếu tiền tố `ROLE_` trong authority
+- Breakpoint có điều kiện, exception breakpoint
+- Remote debug port 5005, không mở ở môi trường thật
+
+### Ghi nhớ
+- Tái hiện bằng test trước, rồi mới sửa.
+- Một giả thuyết, một thay đổi, chạy lại.
+- Dừng app: `kill` (SIGTERM) trước, `kill -9` cuối.
+- IDENTITY làm `save()` chạy INSERT ngay.
+### Điểm phỏng vấn
+- "Port 8080 already in use" làm gì? → Tìm process bằng `lsof`, tắt bằng SIGTERM.
+- 401 khác 403? → 401 chưa xác thực, 403 thiếu quyền.
+- Sửa LazyInitializationException thế nào? → Lấy đủ trong transaction, trả DTO.
+### Lỗi thường gặp
+- Đọc stack trace từ dòng trên cùng thay vì `Caused by` cuối.
+- Bật open-in-view cho hết lỗi, giữ connection suốt request.
+- Trả entity ra API, gây vòng lặp JSON và lộ password.
+::::
+
 ## 1. Cách đọc log và stack trace
 
 **Ý chính:** exception thật thường bị bọc nhiều lớp; nguyên nhân gốc nằm ở `Caused by` cuối cùng, còn chỗ cần sửa thường là dòng đầu tiên thuộc package của bạn.

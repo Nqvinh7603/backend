@@ -25,6 +25,85 @@ Bài này review một service ví (Spring Boot 3.2) gửi lệnh kiểm tra gia
 **Hình dung:** gửi thư bảo đảm rồi đứng ở hộp thư chờ hồi âm. Thư thì tới chắc, nhưng bạn vẫn đứng đó, và không ai nói bạn phải bỏ về sau bao lâu.
 :::
 
+::::sheet
+### Bài toán của ví
+Trước khi trừ tiền, ví phải hỏi **fraud-detection**. Service đó chỉ nhận đầu vào qua Kafka, nên code gốc gửi lệnh rồi **đứng chờ** kết quả.
+
+- Fraud-detection không có HTTP API
+- Người dùng chờ: phản hồi dưới 1–2 giây
+- Ví nhiều instance: gửi một nơi, nhận nơi khác
+- Tiền thật: fraud chết thì cho qua hay chặn?
+
+### Event khác command
+**Event** kể chuyện đã xảy ra, không ai trả lời; **command** yêu cầu một bên cụ thể làm việc. Code gốc gửi cả hai vào chung một topic.
+
+| | Event | Command |
+| --- | --- | --- |
+| Ví dụ | `FundTransferred` | `CheckFraud` |
+| Bên nhận | Không biết ai nghe | Một chủ sở hữu |
+| Trả lời | Không | Thường cần kết quả |
+
+### Thiết kế gốc: poll Redis
+Reply về instance bất kỳ, nên Redis làm nơi **ghép cặp**. Instance đang chờ poll Redis với ngân sách **5 phút** và backoff ×2 không có trần.
+
+```mermaid
+flowchart TD
+  W1["Wallet 1 gửi command"] --> K["Kafka"]
+  K --> F["Fraud-detection"]
+  F --> R["Topic reply"]
+  R --> W2["Wallet bất kỳ ghi Redis"]
+  W2 --> C["Redis"]
+  W1 -->|"poll 14 lần"| C
+```
+
+### Lỗi nặng nhất: fail-open ngầm
+Hết giờ, mọi lỗi thành `null`, controller trả **200 rỗng**: giao dịch đáng ngờ đi qua đúng lúc fraud-check sự cố.
+
+```java
+try {
+  var r = kafkaConnector.sendSync(topic, msg);
+  return r.getPayload(); // r null: NPE
+} catch (Exception e) {
+  log.error("Failed to produce ...");
+  return null; // ai cũng tưởng "không gian lận"
+}
+```
+
+### Các phương án thay thế
+Chờ reply mà **không poll**: giữ map `correlationId → future`, hoàn thành khi reply về. Sửa được bên kia thì HTTP có timeout còn đơn giản hơn.
+
+| Phương án | Ưu | Nhược |
+| --- | --- | --- |
+| `ReplyingKafkaTemplate` | Không poll, ít code | Reply phải về đúng instance |
+| Reply partition mỗi instance | Mỗi reply đọc một lần | Cần danh tính ổn định |
+| HTTP/gRPC có timeout | Đơn giản nhất | Phải sửa fraud-detection |
+| `202` + `PENDING` | Không chặn thread | Đổi luồng sản phẩm |
+
+### Transactional outbox
+Ghi DB rồi gửi Kafka riêng lẻ là **dual write**. Outbox ghi dữ liệu và message trong **một transaction**, relay chuyển sang Kafka: at-least-once.
+
+```mermaid
+flowchart TD
+  T["Một transaction: payments + outbox"] --> R["Relay hoặc Debezium CDC"]
+  R --> K["Kafka"]
+  K --> C["Consumer khử trùng theo id"]
+```
+
+### Ghi nhớ
+- Request-reply qua Kafka: nhược điểm RPC, mất ưu điểm messaging.
+- Timeout nghiệp vụ 1–2 s, kết quả có trạng thái `UNKNOWN`.
+- Gửi command với key là tài khoản để giữ thứ tự.
+- `try/catch` quanh `send()` không bắt được lỗi broker.
+### Điểm phỏng vấn
+- Có nên gọi fraud-check đồng bộ qua Kafka? → Không mặc định; ưu tiên HTTP hoặc UX bất đồng bộ.
+- Reply về đúng instance thế nào? → Correlation id, reply partition hoặc group riêng.
+- Fraud-check timeout thì giao dịch đi đâu? → `PENDING_REVIEW`, chính sách do nghiệp vụ viết ra.
+### Lỗi thường gặp
+- Chờ 5 phút trên thread servlet: Tomcat 200 thread cạn sau hơn 3 phút.
+- Kryo `setRegistrationRequired(false)`: đọc dữ liệu là khởi tạo được class tuỳ ý.
+- Auto-commit trước khi ghi Redis xong: reply mất, giao dịch không được kiểm tra.
+::::
+
 ## 1. Bài toán và ràng buộc
 
 **Ý chính:** trước khi trừ tiền, ví phải hỏi fraud-detection xem giao dịch có đáng ngờ không. Bốn ràng buộc làm bài toán khó:

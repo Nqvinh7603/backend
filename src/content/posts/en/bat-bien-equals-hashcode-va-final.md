@@ -39,6 +39,71 @@ flowchart TD
   SF["static final constant"] -.->|trap| IN["Copied into callers"]
 ```
 
+::::sheet
+### What an immutable object is
+**Immutable** means read-only once created; "changing" it returns a new object. Like a printed receipt: share it across threads without locks.
+
+- Every field `private final`, no setters
+- A `final` class so subclasses can't add state
+- **Defensive copies** of mutable fields (`List`, `Date`, arrays)
+- "Change" with a `withX(...)` method returning a new object
+
+### Records: immutable in one line
+A Java 16+ `record` generates the constructor, accessors, `equals`, `hashCode`, `toString`. But it's only **shallowly** immutable: you still need `List.copyOf`.
+
+```java
+record Customer(String name, List<String> tags) {
+    Customer {  // compact constructor
+        Objects.requireNonNull(name);
+        tags = List.copyOf(tags);
+    }
+}
+```
+
+### equals goes with hashCode
+Override `equals` and you **must** override `hashCode`: equal objects need equal hashes, because `HashMap` picks the **bucket** by hash first.
+
+```mermaid
+flowchart TD
+  K["map.get(key)"] --> H["hashCode picks the bucket"]
+  H --> E["equals compares inside it"]
+  E --> R["Return the value"]
+  H -.->|"different hash despite equals"| M["Wrong bucket: not found"]
+```
+
+### What final locks
+`final` locks the **reference**, not the object: a `final List` still accepts `add`. The meaning depends on where it goes.
+
+| Placed on | Meaning |
+| --- | --- |
+| Variable, field | Assigned exactly once |
+| Method | Subclasses can't override it |
+| Class | Nobody can extend it |
+| `static final` | A class constant |
+
+### The static final constant trap
+A primitive or `String` `static final` is a **compile-time constant**: javac copies the value straight into every class that uses it.
+
+- Change `MAX = 20`, rebuild only `Config`: callers still see 10
+- Shared library: don't make changeable values public constants
+- Use a `static int max()` method or read from config
+- Truly fixed constants (`Math.PI`) are fine to inline
+
+### Remember
+- `static` and `final` are independent axes.
+- `==` compares identity; `equals` compares content if overridden.
+- Enums can be compared with `==`: each constant is unique.
+- `toString` must not print passwords, tokens or card numbers.
+### Interview points
+- Why does `equals` need `hashCode`? → HashMap picks the bucket by hash before `equals`.
+- Is a record fully immutable? → No, shallow only; copy collections.
+- Can a `final List` take new elements? → Yes; `final` only blocks reassignment.
+### Common mistakes
+- Forgetting `hashCode`: `HashSet.contains` returns `false` for an object it holds.
+- Comparing strings with `==`: `"a" == new String("a")` is `false`.
+- A record holding a mutable `List` without `List.copyOf`.
+::::
+
 ## 1. Immutable classes and objects
 
 **Key idea:** an immutable object can be created and read, but never changed; a "modifying" operation returns a new object. That's why threads can share it without locks.
@@ -100,6 +165,7 @@ The slides' `Circle` has `private double radius` and only a getter. No setter is
 | `hashCode()` | identity-based hash | match `equals`: equal objects, equal hashes |
 
 The `equals` contract: reflexive (`x.equals(x)`), symmetric, transitive, consistent (same result on repeated calls), and `x.equals(null) == false`. `toString()` is called automatically when you print an object or concatenate it with a string.
+
 
 :::pitfall[Overriding `equals` without `hashCode` breaks `HashMap` and `HashSet`]{level=junior}
 **If you override `equals`, you must override `hashCode`**: objects that are `equals` must have the same `hashCode`. The slides leave this out, but it's a classic interview question. Break it and you put an object into a `HashSet`, then `contains` returns `false`.

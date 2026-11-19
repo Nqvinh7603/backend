@@ -37,6 +37,72 @@ flowchart LR
   F -.->|cheaper alternative| LO[(Loki + Grafana)]
 ```
 
+::::sheet
+### What logs are for
+**Metrics** answer "is something wrong", **traces** "which hop is slow", **logs** "what exactly happened to this request". Logs cost the most, so write only what helps rebuild events.
+
+- Count errors and latency with metrics, not log lines
+- Good logs carry context: id, outcome, reason
+- `payment failed orderId=98765 code=24` is usable
+- Keep audit logs separate and immutable
+
+### Choosing a log level
+Ask "**who needs to read this line, and when**". ERROR must be worth waking the on-call engineer, so not for bad user input.
+
+| Level | When |
+| --- | --- |
+| ERROR | the system couldn't do its job; a human needed |
+| WARN | abnormal but handled |
+| INFO | business events, app lifecycle |
+| DEBUG | investigation, off by default |
+
+### Structured logs and MDC
+**JSON** logs with fixed field names let you filter `orderId:98765` without regex. **MDC** puts the `traceId` on every line of a request, but it's a ThreadLocal.
+
+```java
+log.atInfo()
+   .addKeyValue("orderId", order.id())
+   .addKeyValue("provider", r.provider())
+   .log("payment succeeded");
+// Boot 3.4+: logging.structured.format.console=ecs
+```
+
+### Sensitive data
+Per-request metadata (method, path, status, duration, traceId) covers most needs. Mask sensitive data **inside the application**, not later in the pipeline.
+
+- Never log passwords, tokens, `Authorization`, `Cookie`
+- Never log OTPs, full card numbers, CVV
+- No `log.info("{}", user)` with Lombok `@Data`
+- Logs are personal data: they need a retention limit
+
+### The central log pipeline
+The app only writes to **stdout**; an agent on the node ships it to storage. Logs survive after the pod is gone.
+
+```mermaid
+flowchart TD
+  A["Spring Boot: JSON to stdout"] --> N["Log file on the node"]
+  N --> F["Agent: Fluent Bit, Filebeat"]
+  F --> Q[("Kafka, optional")]
+  Q --> ES[("Elasticsearch / OpenSearch")]
+  ES --> K["Kibana"]
+  F -.->|cheaper| LO[("Loki + Grafana")]
+```
+
+### Remember
+- Log each error once, where it's handled.
+- Use `{}` parameters, not string concatenation.
+- `MDC.clear()` after each request; use a `TaskDecorator` for pools.
+- Loki indexes only labels, so it's cheap; Elasticsearch indexes full text.
+### Interview points
+- Why log to stdout in containers? → Files die with the pod; agents collect stdout.
+- What do structured logs buy you? → Filter and count by field, link to traces.
+- `traceId` lost after `@Async`? → MDC is a ThreadLocal; copy it yourself.
+### Common mistakes
+- Log-and-rethrow at every layer: one error, three stack traces.
+- DEBUG per request in production; the log cluster dies before the app.
+- User-supplied keys as field names, blowing the 1,000-field limit.
+::::
+
 ## 1. Logs, metrics, traces: what logs are for
 
 **Key idea:** metrics answer "is something wrong, how badly", traces answer "which hop is slow or failing", logs answer "exactly what happened to this request". Logs are the most expensive of the three, so only log what helps reconstruct events.

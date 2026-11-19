@@ -39,6 +39,76 @@ flowchart TD
   G -->|"Có"| I["Đo bằng mutation testing"]
 ```
 
+::::sheet
+### Vì sao tự viết test
+Test tự động là lưới an toàn cho thay đổi: bắt **regression** (lỗi cũ quay lại) và cho **refactor không sợ**. Giá trị tăng theo số lần code bị sửa.
+
+- Sửa bug A làm hỏng B: test đỏ ngay ở máy bạn
+- Tên test là tài liệu sống về quy tắc nghiệp vụ
+- Fix bug: viết test tái hiện (đỏ) trước, rồi sửa
+- Không cần test getter/setter, code chỉ chuyển tiếp
+
+### Test cái gì ở mức unit
+Kim tự tháp test là nguyên tắc chi phí, không phải tỉ lệ bắt buộc. Unit test cho **quyết định**; **dây nối** để slice/integration test.
+
+| Loại code | Test bằng |
+| --- | --- |
+| Nhánh, tính toán, chuẩn hoá | Unit test |
+| Thứ tự bắt buộc (kiểm trùng → hash) | Unit test với `InOrder` |
+| Mapping HTTP, query JPQL | Slice test |
+| Repository chỉ gọi rồi trả | Không unit test |
+
+### Cấu trúc AAA
+Mỗi test có Arrange (chuẩn bị), Act (gọi **một** hành vi), Assert (kiểm kết quả); BDD gọi là Given–When–Then. Tên nói kết quả mong đợi.
+
+```java
+@Test
+void rejectsDuplicateEmailWithoutHashingOrSaving() {
+  when(users.existsByEmailIgnoreCase("an@example.dev"))
+      .thenReturn(true);
+  assertThatThrownBy(() -> service.create(req))
+      .isInstanceOf(DuplicateResourceException.class);
+  verify(users, never()).save(any());
+  verifyNoInteractions(encoder);
+}
+```
+
+### Stub, mock, spy, fake
+**Stub** cấp dữ liệu, **mock** kiểm tác dụng phụ; query thì stub, command thì verify. `MockitoExtension` bật **strict stubs**: stub không dùng làm test đỏ.
+
+| Loại | Mockito |
+| --- | --- |
+| Stub | `when(..).thenReturn(..)` |
+| Mock | `verify(..)`, `never()` |
+| Spy | `doReturn(..).when(spy).m()` |
+| Fake | Tự viết `InMemoryUserRepository` |
+
+### Đo sức mạnh bộ test
+Coverage chỉ đo dòng **được chạy qua**, không đo **được kiểm**. Hỏi "xoá dòng này thì test nào đỏ?", và đo bằng **mutation testing** (PIT).
+
+```mermaid
+flowchart TD
+  A["PIT sửa code: > thành >="] --> B["Chạy lại bộ test"]
+  B --> C{"Test đỏ?"}
+  C -->|"Có"| D["Mutant bị giết"]
+  C -->|"Không"| E["Mutant sống: test thiếu"]
+```
+
+### Ghi nhớ
+- Đừng mock value object, DTO, record, entity.
+- Bọc SDK bên thứ ba sau adapter, mock interface của mình.
+- Inject `Clock` để test thời gian, không gọi `Instant.now()`.
+- Unit test không thấy race condition; UNIQUE constraint mới chặn.
+### Điểm phỏng vấn
+- Mock khác stub? → Stub cấp dữ liệu, mock kiểm tác dụng phụ.
+- Coverage 85% mà bug vẫn lọt? → Đo bằng mutation testing, đọc mutant sống.
+- Có mock `RestTemplate` không? → Không; bọc adapter, test adapter bằng WireMock.
+### Lỗi thường gặp
+- Test gương: stub, gọi, verify đúng lời gọi đó, không bắt bug nào.
+- Dùng `when(spy.get(0))`: method thật chạy ngay lúc stub.
+- Tắt strict stubs bằng `lenient()` thay vì xoá stub thừa.
+::::
+
 ## 1. Vì sao developer phải tự viết test
 
 **Ý chính:** test tự động là lưới an toàn cho thay đổi: mỗi lần sửa code, hàng trăm kịch bản chạy lại trong vài giây. Giá trị của nó tăng theo số lần code bị sửa, không theo số dòng test.

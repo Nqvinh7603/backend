@@ -25,6 +25,71 @@ Every program runs into trouble: a missing file, a flaky network, bad input, a d
 **Picture it:** an exception is a fire alarm: whoever smells smoke just pulls it, and the fire brigade (the layer that knows how to handle it) decides what to do.
 :::
 
+::::sheet
+### What an exception is
+An exception is an **object** describing a runtime problem. The code that detects it **`throw`s**, the code with enough context **`catch`es**; if nobody catches it, the thread dies.
+
+```mermaid
+flowchart TD
+  C["method3 detects a problem: throw"] --> B["method2: no match, passes it on"]
+  B --> A["method1: matching catch, handles it"]
+  A -.->|nobody catches| M["JVM prints stack trace, thread stops"]
+```
+
+### The Throwable tree
+Everything you can throw is a `Throwable`. The compiler forces "catch or declare `throws`" on **checked** exceptions, not on **unchecked** ones.
+
+| Branch | Kind | Example |
+| --- | --- | --- |
+| `Error` | unchecked, don't catch | `OutOfMemoryError` |
+| `Exception` (minus Runtime) | checked | `IOException`, `SQLException` |
+| `RuntimeException` | unchecked, usually a bug | `NullPointerException` |
+
+### Catching in the right order
+`catch` blocks are checked **top to bottom** and only the first match runs, so **subclasses go before superclasses**.
+
+```java
+try {
+    process(Files.readString(path));
+} catch (NoSuchFileException e) { // specific first
+    log.warn("Missing file {}", path);
+} catch (IOException e) {         // general after
+    throw new ConfigException("Read failed", e);
+}
+```
+
+### finally and try-with-resources
+**`finally`** runs even when `try` throws or returns. For resources, use **try-with-resources**: it closes in reverse order and keeps `close()` failures as suppressed exceptions.
+
+- No exception: `cleanup` and the code after both run
+- Exception not caught here: `cleanup` runs, code after doesn't
+- Exceptions: `System.exit()`, a JVM crash, a hung thread
+- A `return` in `finally` swallows the `try` exception
+
+### Using exceptions well
+Throw when a method **can't keep its contract**; when wrapping, always keep the **`cause`**. The main cost is capturing the stack trace when the exception is created.
+
+- Don't swallow errors with `catch (Exception e) {}`
+- Don't throw a bare `Exception`; throw a specific type
+- Don't use exceptions for normal control flow
+- Catching `InterruptedException`? Restore the interrupt flag
+
+### Remember
+- Checked: catch or declare is enforced; unchecked: optional.
+- Catch subclasses before superclasses.
+- Open resources with try-with-resources, not manual `finally` closing.
+- Always keep the cause when wrapping an exception.
+### Interview points
+- Checked vs unchecked? → The compiler enforces catch or `throws` on checked.
+- Does `finally` always run? → Almost, except `System.exit()` or a dead JVM.
+- Where's the cost of an exception? → Capturing the stack trace, proportional to depth.
+### Common mistakes
+- A `return` in `finally` makes the original exception vanish without a trace.
+- Wrapping an exception without passing the `cause`, losing the original stack trace.
+- Production logs show a bare NPE: that's `OmitStackTraceInFastThrow`.
+::::
+
+
 ## 1. What an exception is
 
 **Key idea:** an exception is an object describing something that went wrong at runtime. It separates *detecting* a problem from *handling* it.

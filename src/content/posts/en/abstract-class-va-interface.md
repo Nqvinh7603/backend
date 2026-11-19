@@ -24,6 +24,75 @@ When code depends on "what can be done" rather than "who does it", you can swap 
 **Picture it:** an interface is a power-socket standard, an abstract class is the shared chassis of one product line. Any device with the right plug fits the socket, but only machines from the same line share the chassis.
 :::
 
+::::sheet
+### Two tools for abstraction
+**Abstraction** keeps the behaviour callers need and hides the implementation. Neither can be instantiated directly with `new`.
+
+| | Abstract class | Interface |
+| --- | --- | --- |
+| Instance fields, constructor | Yes | No |
+| Inheritance | `extends` one | `implements` many |
+| Use when | One family sharing code | A shared capability |
+
+### The modern interface
+"Interfaces only have abstract methods" was true up to Java 7. Java 8 added **`default`** and `static`, Java 9 `private`; still no instance state.
+
+```java
+interface Notifier {
+    int MAX_RETRY = 3;  // public static final
+    void send(String to, String msg);
+    default void sendAll(List<String> to,
+                         String msg) {
+        to.forEach(t -> send(t, msg));
+    }
+}
+```
+
+### Clashing default methods
+Two interfaces with the same default method: the class **must override** it. Without a clash, a class method always wins ("**class wins**").
+
+```java
+class C implements A, B {
+    @Override public String hello() {
+        return A.super.hello() + B.super.hello();
+    }
+}
+```
+
+### Sealed interfaces
+Java 17: only classes listed in `permits` may implement it, so the compiler checks the **`switch` is exhaustive**, no `default` needed.
+
+- `sealed interface PaymentResult permits Success, Failure`
+- Combine with records and switch pattern matching
+- Add a new case: incomplete switches fail to compile
+
+### Initialization order
+**Static before instance, parent before child**, initializers before the constructor body. The static part runs once, when the class loads.
+
+```mermaid
+flowchart TD
+  A["Parent static"] --> B["Child static"]
+  B --> C["Parent fields + init block"]
+  C --> D["Parent constructor"]
+  D --> E["Child fields + init block"]
+  E --> F["Child constructor"]
+```
+
+### Remember
+- Backends favour interfaces: easy to swap implementations and mock.
+- Default methods exist to evolve an already-public interface.
+- Abstract classes have constructors, run through `super(...)`.
+- A second `new Child()` runs only the instance part.
+### Interview points
+- Abstract class or interface? → Shared family state, or a contract.
+- Two interfaces, same default method? → Must override, delegate via `A.super.hello()`.
+- What do sealed interfaces give you? → Sum types, compiler-checked exhaustive switch.
+### Common mistakes
+- Parent constructor calls an overridden method: child field still `null`, NPE.
+- Leaking `this` (listeners, threads) from inside a constructor.
+- Thinking an abstract class must have at least one abstract method.
+::::
+
 ## 1. Abstraction
 
 **Key idea:** abstraction keeps only the core behavior the caller needs and hides the implementation. Java has two tools: an abstract class for a family of classes that share code, and an interface for a capability that unrelated classes can have.
@@ -90,6 +159,7 @@ When a class implements two interfaces with default methods of the same signatur
 interface A { default String hello() { return "A"; } }
 interface B { default String hello() { return "B"; } }
 class C implements A, B {
+
     @Override public String hello() { return A.super.hello() + B.super.hello(); }   // "AB"
 }
 ```

@@ -40,6 +40,67 @@ flowchart TD
   SH["Script: set -euo pipefail"]
 ```
 
+::::sheet
+### Inodes, hard links and soft links
+A file's name is **not** inside the file: the **inode** holds metadata and pointers to data; the directory holds a "name → inode number" table.
+
+| | Hard link (`ln a b`) | Soft link (`ln -s a b`) |
+| --- | --- | --- |
+| What it is | Another name for the same inode | A separate file holding a path |
+| Original deleted | Data survives | Link breaks |
+| Used for | Backups with `rsync --link-dest` | `current -> releases/...` |
+
+### Deleting removes only a name
+`rm` drops one directory entry. Data is freed only when the **link count hits 0** and **no process still has the file open**.
+
+```mermaid
+flowchart TD
+  R["rm app.log"] --> L["Link count drops"]
+  L --> Q{"No names left and nobody has it open?"}
+  Q -- yes --> F["Blocks freed"]
+  Q -- "JVM still holds the fd" --> D["df still full, find with lsof +L1"]
+```
+
+### Log rotation
+`logrotate` has two modes, each with a trade-off. In containers, log to **stdout** and let the runtime handle it.
+
+| Mode | Gain | Cost |
+| --- | --- | --- |
+| `create` | No lost lines | App must reopen the file |
+| `copytruncate` | App needn't know | A few lines may be lost |
+| Logback `RollingFileAppender` | App rotates, caps total size | Don't add logrotate too |
+
+### rwx permissions
+Every file has three permission sets for **user, group, other**; the bits are 4, 2, 1. `chmod 750` = `rwx`, `r-x`, `---`.
+
+- `r` = 4: read a file; list names in a directory
+- `w` = 2: modify a file; create, delete files in a directory
+- `x` = 1: run a file; `cd` into a directory
+- Sticky bit on `/tmp`: only the owner can delete
+
+### Safe shell scripts
+Scripts that run on servers and in CI should target **bash** or POSIX `sh` with an explicit shebang. zsh is great for everyday typing.
+
+- Start with `set -euo pipefail`
+- Quote variables; `"${DIR:?}"` stops when empty
+- Run `shellcheck` in CI and offer a dry-run mode
+- Long logic or JSON parsing: switch to Python or Java
+
+### Remember
+- Deleting a file edits the directory: you need `w` on it.
+- Follow logs with `tail -F`, not `tail -f`.
+- Run containers as non-root; fix volume write errors with `fsGroup`.
+- Umask 077 for files holding secrets (600).
+### Interview points
+- Deleted the log but the disk is full? → A process holds it; `lsof +L1`, truncate or restart.
+- Hard link vs soft link? → Hard: new name, same inode; soft: a file holding a path.
+- Who can delete a `444` file? → Anyone who can write its directory.
+### Common mistakes
+- `rm`-ing a log being written instead of `truncate -s 0 app.log`.
+- Fixing volume write errors with `chmod 777` or by going back to root.
+- Trusting `set -e` to catch everything; it ignores failures in `if`, `&&`, `local out=$(cmd)`.
+::::
+
 ## 1. The file system and "everything is a file"
 
 **Key idea:** the file system manages persistent data: naming, directories, allocating blocks, permissions. "Everything is a file" means one set of system calls (`open`, `read`, `write`, `close`) works on files, sockets, pipes, devices and even kernel state.

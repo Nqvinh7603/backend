@@ -25,6 +25,71 @@ Một bên thứ ba chậm đi mười lần trong giờ cao điểm là đủ l
 **Hình dung:** cầu dao điện trong nhà. Một thiết bị chập thì cầu dao ngắt để cả nhà không cháy, và mỗi phòng có cầu dao riêng (bulkhead) nên một phòng chập không làm cả nhà mất điện.
 :::
 
+::::sheet
+### Ba loại timeout
+Không có **timeout**, bên thứ ba treo giữ thread mãi; 200 thread của Tomcat cạn dần và cả service ngừng phục vụ, kể cả API không liên quan.
+
+| Timeout | Đo gì | Gợi ý |
+| --- | --- | --- |
+| Connect | Kết nối TCP và TLS | 1–2 giây |
+| Read | Chờ phản hồi | p99 bên kia + biên độ |
+| Deadline | Mọi lần gọi, gồm retry | Trong cam kết API, ví dụ 3 giây |
+
+### Retry khi nào an toàn
+Chỉ retry **lỗi thoáng qua** và chỉ gửi lại thao tác ghi khi có **idempotency key** (cùng key thì bên kia trả kết quả cũ).
+
+- Retry: timeout, lỗi kết nối, 429, 502, 503, 504
+- Không retry: 400, 401, 403, 404, 422
+- POST timeout không có key: hỏi trạng thái trước
+- 429: chờ theo header `Retry-After`
+
+### Backoff, jitter và retry một tầng
+**Exponential backoff** nhân đôi thời gian chờ có trần; **jitter** chọn ngẫu nhiên để client không retry cùng lúc. Retry ba tầng, mỗi tầng 3 lần: 3 × 3 × 3 = 27 request.
+
+```java
+long ceiling = Math.min(cap.toMillis(),
+    base.toMillis() * (1L << (attempt - 1)));
+// full jitter: ngẫu nhiên từ 0 tới trần
+Thread.sleep(ThreadLocalRandom.current()
+    .nextLong(ceiling + 1));
+```
+
+### Circuit breaker
+Bên kia đã chết thì **circuit breaker** ngừng gọi và từ chối ngay (**fail fast**) thay vì chờ timeout, cho họ thời gian hồi phục.
+
+```mermaid
+flowchart TD
+  C["CLOSED: gọi và đếm lỗi"] -->|"lỗi vượt ngưỡng"| O["OPEN: từ chối ngay"]
+  O -->|"hết thời gian chờ"| H["HALF_OPEN: vài lời gọi thử"]
+  H -->|"thành công"| C
+  H -->|"thất bại"| O
+```
+
+### Bulkhead và fallback
+**Bulkhead** giới hạn số lời gọi đồng thời cho từng bên: SMS chậm chỉ chiếm tối đa 20 thread. **Fallback** chọn theo nghiệp vụ.
+
+| Nghiệp vụ | Fallback |
+| --- | --- |
+| Thanh toán | Trả lỗi nhanh |
+| Tỉ giá | Dữ liệu cũ từ cache |
+| SMS, email | Nhà cung cấp dự phòng |
+| Xuất hoá đơn | Đưa vào queue, xử lý sau |
+
+### Ghi nhớ
+- Client HTTP mặc định của Java chờ vô hạn.
+- Resilience4j bọc Retry ngoài cùng, mỗi lần retry qua breaker.
+- Virtual thread vẫn cần bulkhead: connection pool, bộ nhớ có hạn.
+- `orTimeout` chỉ hoàn thành future, lời gọi bên dưới vẫn chạy.
+### Điểm phỏng vấn
+- Vì sao cần jitter? → Để hàng nghìn client không retry cùng lúc.
+- Tạo giao dịch bị timeout, gửi lại không? → Chỉ khi có idempotency key, không thì hỏi trạng thái.
+- Circuit breaker hoạt động thế nào? → CLOSED đếm lỗi, OPEN từ chối, HALF_OPEN thử.
+### Lỗi thường gặp
+- Đặt read timeout "30 giây cho chắc" thay vì theo p99.
+- Retry ở gateway, service và client cùng lúc: retry storm.
+- Hiện "thanh toán thành công" khi cổng timeout: đơn chưa thu tiền.
+::::
+
 ## 1. Timeout: thứ đầu tiên phải có
 
 **Ý chính:** không có timeout thì một lời gọi tới dịch vụ đang treo giữ thread mãi. Pool thread cạn dần và cả service ngừng phục vụ, kể cả API không liên quan.

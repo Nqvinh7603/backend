@@ -25,6 +25,80 @@ This post moves up from HTTP semantics (safe and idempotent methods, status code
 **Picture it:** an API is a restaurant menu: guests order by the names on the menu (URL + method) without knowing how the kitchen (controller → service → repository) cooks, and a menu change has to be announced in advance (versioning).
 :::
 
+::::sheet
+### Spring Boot and REST
+Spring Boot = Spring + **auto-configuration** + starters/BOM + an embedded server, run with `java -jar`. **REST** is an architectural style: resources have URLs, exchanged as JSON over standard HTTP methods.
+
+- Every default can be overridden
+- Six REST constraints, including stateless
+- Most APIs only reach Richardson level 2
+- Almost nobody does HATEOAS
+
+### URL conventions
+HTTP methods are already verbs, so URLs are **plural nouns**, kebab-case, versioned. JSON naming only has to be **consistent**.
+
+| Action | Request |
+| --- | --- |
+| Create an order | `POST /v1/orders` |
+| Partial update | `PATCH /v1/users/34` |
+| Not CRUD | `POST /v1/orders/145/cancel` |
+
+### Offset or cursor
+`LIMIT 10 OFFSET 1000` still reads and drops 1000 rows, and repeats or skips items when data changes. A **cursor (keyset)** remembers where the last page ended.
+
+```sql
+SELECT id, title, created_at FROM courses
+WHERE (created_at, id) < (:lastAt, :lastId)
+ORDER BY created_at DESC, id DESC
+LIMIT 20;
+```
+
+### Versioning and one error format
+Where the version goes matters less than the **compatibility policy**. Errors follow **RFC 9457 Problem Details**, with a `trace_id` and no stack trace.
+
+| Change | Kind |
+| --- | --- |
+| Add a field or endpoint | Compatible |
+| Rename, remove, change type | Breaking, needs a new version |
+| Retire the old version | Announce via `Deprecation`, `Sunset` |
+
+### Caching and ETags
+`no-cache` may store but must revalidate with the server; `no-store` never stores. An **ETag** is the response's version number.
+
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant S as Server
+  C->>S: GET with If-None-Match v7
+  S-->>C: 304 Not Modified, no body
+  C->>S: PUT with If-Match v7
+  S-->>C: 412 if it is now v8
+```
+
+### Layers and DTOs
+Split controller → service → repository, one job per layer, and expose only **DTOs**. In a large project, consider packaging by feature.
+
+```mermaid
+flowchart TD
+  C["Controller: takes DTOs"] --> S["Service: business logic"]
+  S --> R["Repository: entities"]
+```
+
+### Remember
+- URLs: plural nouns, kebab-case, with `/v1`.
+- Cursors are stable but can't jump straight to page 37.
+- Always cap the maximum `size`, e.g. 100.
+- `If-Match` is optimistic locking over HTTP.
+### Interview points
+- Why not return entities from the API? → Leaks fields, lazy loading, DB schema becomes contract.
+- What's wrong with offset pagination? → Deep pages slow, items repeat or skip.
+- When pick gRPC over REST? → Internal services that need speed.
+### Common mistakes
+- `?sort=+price`: the `+` decodes to a space.
+- Long ids above 2^53 get rounded in JavaScript.
+- Thinking `ShallowEtagHeaderFilter` saves CPU or database queries.
+::::
+
 ## 1. Meet Spring Boot
 
 **Key idea:** Spring Boot doesn't replace Spring; it runs Spring underneath, configures itself from the libraries on the classpath, pins library versions and embeds a web server so `java -jar` is enough.

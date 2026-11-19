@@ -24,6 +24,68 @@ Worth reading first: [Hands-on EXPLAIN ANALYZE in PostgreSQL](/en/posts/explain-
 **Picture it:** ES is a book's back-of-the-book index (inverted index) plus a columnar spreadsheet (doc values), both rebuilt from the original book, which is PostgreSQL.
 :::
 
+::::sheet
+### When you need Elasticsearch
+Start with PostgreSQL. Add ES when you need **relevance scoring**, facets, language processing, or when search load starts hurting the transactional DB.
+
+- PostgreSQL: `tsvector` + GIN, `pg_trgm`, PostGIS; fine for millions of rows
+- ES: full-text, facets, geo, heavy reads via replicas
+- ES is never the source of truth for money or availability
+
+### Where a document is stored
+Each field goes into the structure that suits its queries. A `text` field has no **doc values**, so it can't be sorted or aggregated.
+
+| Structure | Serves |
+| --- | --- |
+| Inverted index (term → documents) | `match`, `term` |
+| Doc values (columnar) | Sort, aggregations |
+| BKD tree | Number, date, geo ranges |
+| `_source` | Returning the JSON, reindexing |
+
+### Analyzers and accent-free search
+An analyzer is character filter → tokenizer → token filter, applied at index and search time. `standard` keeps diacritics, so add **`asciifolding`**.
+
+```mermaid
+flowchart TD
+  A["Nhà gỗ Đà Lạt"] --> B["standard tokenizer"]
+  B --> C["lowercase"]
+  C --> D["asciifolding"]
+  D --> E["nha, go, da, lat"]
+```
+
+### Mapping and queries
+Use a `strict` mapping and pick types by how a field is used. Ranked text goes in **`must`**, yes/no conditions in **`filter`** (no scoring, cached).
+
+| Need | Field type |
+| --- | --- |
+| Search and sort by name | `text` + `name.raw` `keyword` |
+| Filter several fields on one element | `nested` |
+| A single price | `long`, not `float_range` |
+| Images only returned | `index: false` |
+
+### Syncing from PostgreSQL
+PostgreSQL is the source of truth, ES a copy. Avoid dual writes; use an **outbox or CDC**, with idempotent, versioned writes.
+
+- `_id` = primary key: replays give the same document
+- `version_type=external`: late old events are rejected
+- Mapping change: new index, reindex, atomic alias swap
+- Final availability check happens in the database
+
+### Remember
+- `keyword` for filtering and sorting; `text` for search.
+- ES is near real-time: searchable after the next refresh.
+- Keep an accented sub-field boosted above the folded one.
+- Always read and write through an alias.
+### Interview points
+- `text` vs `keyword`? → text is analyzed for search, keyword kept for filtering.
+- When to use `nested`? → Filtering several fields on the same array element.
+- Safe DB-to-ES sync? → Outbox/CDC, `_id` = PK, external version.
+### Common mistakes
+- `?refresh=true` after every write: thousands of segments, slow writes.
+- Object arrays as `object`: filters match across different elements.
+- Folding all diacritics: "bàn", "bán", "bạn" become identical.
+::::
+
 ## 1. When you need Elasticsearch
 
 **Key idea:** start with PostgreSQL; add ES when you need relevance scoring, facets, language handling, or when search load starts hurting the transactional database.

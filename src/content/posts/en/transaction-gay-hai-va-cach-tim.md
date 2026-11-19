@@ -40,6 +40,72 @@ flowchart LR
   F --> G["Timeouts per layer, per user"]
 ```
 
+::::sheet
+### Why transactions do harm
+A long-open transaction holds **locks** and a **snapshot**: other writers wait, InnoDB can't purge undo logs, PostgreSQL can't VACUUM dead tuples.
+
+| Kind | What it looks like |
+| --- | --- |
+| Large | Changes too many rows |
+| Long-running | BEGIN to COMMIT takes too long |
+| Stalled | Sits idle between statements |
+| Abandoned | Client gone, transaction still open |
+
+### Large transactions: batch them
+One whole-table `UPDATE` locks a huge number of rows, causes **replica lag** and a slow rollback. Batch by primary key; each batch must be **safe to rerun**.
+
+```sql
+-- repeat until affected rows = 0
+UPDATE orders SET status = 'ARCHIVED'
+WHERE created_at < '2024-01-01'
+  AND status <> 'ARCHIVED'
+ORDER BY id
+LIMIT 5000;
+```
+
+### Long-running and stalled
+Long-running usually means a missing index, N+1 or **lock waits**. Stalled: every SQL statement is fast, but in between the app **makes an HTTP call** and the locks stay held.
+
+```mermaid
+flowchart TD
+  A["Tx 1: write PAYING, commit"] --> B["Call the gateway, outside tx"]
+  B --> C["Tx 2: write the result"]
+  C --> D["Idempotency key for safe retries"]
+```
+
+### Abandoned: connection leaks
+Borrow a connection, open a transaction, hit an exception without closing: the pool loses track, MySQL closes it only after **wait_timeout**, **8 hours** by default.
+
+- Find (MySQL): `innodb_trx` joined to processlist `command = 'Sleep'`
+- Find (PostgreSQL): `state = 'idle in transaction'`
+- Locate the leak: HikariCP `leakDetectionThreshold`
+- Fix: try-with-resources, or let Spring manage it
+
+### Timeouts at four layers
+There is no single knob; each layer catches one kind of failure. Set them **per user**: low for the web app, higher for batch jobs.
+
+| Layer | Tool |
+| --- | --- |
+| Application | `@Transactional(timeout = 5)` |
+| Pool | `leakDetectionThreshold` (logs only) |
+| Database | `lock_timeout`, `idle_in_transaction_session_timeout` |
+| Monitoring | Oldest transaction age, HLL |
+
+### Remember
+- A `SELECT`-only transaction still holds a snapshot, blocking purge and VACUUM.
+- `innodb_lock_wait_timeout` defaults to 50 s, too long for web.
+- Killing a big transaction: InnoDB must roll back, locks stay held.
+- `SET TRANSACTION` without `SESSION` affects only the next transaction.
+### Interview points
+- Why is "idle in transaction" dangerous? → Runs nothing yet holds locks and a snapshot.
+- Fix a million-row `UPDATE`? → Batch by primary key, each batch idempotent.
+- Where do timeouts go? → Four layers: app, pool, database, monitoring.
+### Common mistakes
+- HTTP calls inside `@Transactional`: the gateway hangs 30 s, the pool drains.
+- One low database timeout for every user, killing legitimate batch jobs.
+- Assuming two `UPDATE`s are atomic while autocommit is on.
+::::
+
 ## 1. The four kinds of harmful transaction
 
 **Key idea:** each kind has its own cause and its own cure, so name it correctly before fixing it.

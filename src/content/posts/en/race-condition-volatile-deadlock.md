@@ -24,6 +24,70 @@ When threads **share data**, three bugs show up: a counter drifts, one thread ne
 **Picture it:** a shared variable is a whiteboard; a race is two people both reading 10, both erasing it and both writing 11.
 :::
 
+::::sheet
+### What a race condition is
+`count++` is three steps: **read, add, write**. Two threads both read 10 and both write 11, losing an update: 4 threads × 1 million gives only about 1.25 million.
+
+- **Read-modify-write**: `count++`, `balance -= amount`
+- **Check-then-act**: `if (stock > 0) stock--`
+- Between the check and the act, another thread changed it
+- The result depends on interleaving; every run differs
+
+### Three ways to fix it
+Choose by how many variables you guard and how much contention there is. Best of all: **don't share state**.
+
+| Tool | Fits |
+| --- | --- |
+| `synchronized`, locks | several variables, check-then-act |
+| `AtomicInteger` (CAS) | one variable |
+| `LongAdder` | many threads adding at once |
+| Database lock or constraint | several instances |
+
+### Visibility and volatile
+Without synchronisation, one thread's write may **never be seen** by another: the JIT may turn the loop into `while (true)`. **`volatile`** guarantees visibility, not atomicity.
+
+```java
+static volatile boolean running = true;
+// worker
+while (running) { spins++; }
+// main
+running = false;   // worker stops thanks to volatile
+```
+
+### Happens-before
+Thread B is only guaranteed to see A's write when there's a **happens-before** edge. By transitivity, a plain write before a `volatile` write is seen too.
+
+- `unlock` happens-before a later `lock` on the same monitor
+- A `volatile` write happens-before later reads
+- Everything before `t.start()` is visible in `t`
+- Everything `t` did is visible after `t.join()`
+
+### Deadlock
+Threads hold locks and wait for each other's locks in a **cycle**. All four Coffman conditions are needed; break one and it's gone.
+
+```mermaid
+flowchart TD
+  C["Thread checkout"] -->|holds| O(("ORDERS"))
+  R["Thread restock"] -->|holds| I(("INVENTORY"))
+  C -.->|waits| I
+  R -.->|waits| O
+```
+
+### Remember
+- Guard each piece of state with exactly one lock.
+- Lock in a fixed global order, e.g. ascending id.
+- `tryLock` with timeout; random backoff avoids livelock.
+- `jstack` prints "Found one Java-level deadlock".
+### Interview points
+- Why isn't `count++` safe? → Read-add-write; another thread slips in between.
+- Can `volatile` replace `synchronized`? → No: visibility only, not atomicity.
+- How do you avoid deadlock? → Fixed lock order or `tryLock` with timeout.
+### Common mistakes
+- Splitting `get()` and `decrementAndGet()`: each step is atomic, the pair isn't.
+- Mixing `synchronized` and `ReentrantLock` for the same state.
+- Using in-JVM locks to keep invariants across several instances.
+::::
+
 ## 1. Race conditions: several threads updating one variable
 
 **Key idea:** `count++` isn't one step but a read, an add and a write. When two threads interleave, increments get lost; fix it with a lock, CAS or a striped counter.

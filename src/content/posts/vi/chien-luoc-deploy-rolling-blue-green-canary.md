@@ -23,6 +23,69 @@ Deploy hỏng hiếm khi do code sai, mà do lúc chuyển giao: pod mới nhậ
 **Hình dung:** thay lốp xe đang chạy: mỗi lần chỉ thay một bánh, bánh mới phải vừa trục cũ, và chỉ tháo bánh cũ khi bánh mới đã bám đường.
 :::
 
+::::sheet
+### Các chiến lược deploy
+Các cách khác nhau ở ba thứ: rollback nhanh tới đâu, tốn thêm bao nhiêu máy, có để **hai phiên bản chạy cùng lúc** không.
+
+| Chiến lược | Rollback | Chi phí thêm |
+| --- | --- | --- |
+| Rolling (mặc định K8s) | `rollout undo`, chạy dần | Vài pod |
+| Blue-green | Đổi router về blue: vài giây | Gấp đôi lúc chuyển |
+| Canary | Trọng số về 0 | Ít |
+| Feature flag | Tắt flag: tức thì | Gần 0 |
+
+### Canary chạy thế nào
+Cho 1–5% traffic sang bản mới, **so với bản cũ cùng lúc**, tăng dần nếu số đo tốt, về 0 nếu xấu.
+
+```mermaid
+flowchart TD
+  A["Canary 5% traffic"] --> B{"Error rate, p99, SLO burn"}
+  B -->|tốt| C["25% rồi 50%"]
+  C --> D["100%, xoá bản cũ"]
+  B -->|xấu| R["Trọng số về 0"]
+```
+
+### Deploy khác release
+Deploy là đưa binary lên máy; release là cho người dùng thấy. **Feature flag** tách hai việc, tắt được trong vài giây.
+
+- **Release flag**: giấu code dở, sống vài tuần
+- **Kill switch**: tắt tính năng nặng khi quá tải
+- **Experiment flag**: chia người dùng theo hash user id
+
+### Đổi schema bằng expand/contract
+Bản N và N+1 dùng chung database, nên đổi tên cột phải qua nhiều release: **expand**, migrate, rồi mới **contract**.
+
+```mermaid
+flowchart TD
+  A["Expand: thêm phone_number, ghi cả hai"] --> B["Backfill theo batch"]
+  B --> C["Đọc cột mới, vẫn ghi cả hai"]
+  C --> D["Chỉ ghi cột mới"]
+  D --> E["Contract: xoá cột phone"]
+```
+
+### Ba probe và graceful shutdown
+**Readiness** quyết định nhận traffic, **liveness** quyết định restart, startup che hai cái kia lúc khởi động chậm.
+
+- Liveness chỉ kiểm tra trạng thái nội bộ, không gọi DB
+- `maxSurge: 1, maxUnavailable: 0`: không giảm năng lực
+- SIGTERM: readiness thành `REFUSING_TRAFFIC`, chờ request xong
+- `preStop` sleep vì gỡ endpoints chạy song song
+
+### Ghi nhớ
+- Mọi chiến lược trừ recreate đều có hai bản chạy cùng lúc.
+- Không đổi tên hay xoá cột cùng release với code.
+- Rollback code được, `DROP COLUMN` thì không.
+- Canary cần tiêu chí dừng bằng số.
+### Điểm phỏng vấn
+- Readiness khác liveness? → Readiness gỡ khỏi traffic, liveness restart container.
+- Đổi tên cột không downtime? → Expand/contract qua nhiều release, mỗi bước rollback được.
+- Blue-green hay canary? → Blue-green rollback tức thì; canary giới hạn số người bị lỗi.
+### Lỗi thường gặp
+- Liveness kiểm tra database: DB chậm là cả cụm restart cùng lúc.
+- Canary 1% với ít traffic: quá ít request để kết luận.
+- Để feature flag sống mãi, không bao giờ xoá.
+::::
+
 ## 1. Sáu cách đưa bản mới ra
 
 **Ý chính:** các chiến lược khác nhau ở ba thứ: rollback nhanh tới đâu, tốn thêm bao nhiêu máy, và có bắt hai phiên bản chạy cùng lúc không. Rolling là mặc định hợp lý, canary cho thay đổi rủi ro, blue-green khi cần rollback tức thì.

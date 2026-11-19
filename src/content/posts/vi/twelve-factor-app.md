@@ -38,6 +38,70 @@ flowchart LR
   C --> J["Admin: chạy một lần"]
 ```
 
+::::sheet
+### 12-Factor App là gì
+12 nguyên tắc do kỹ sư **Heroku** viết năm 2011, nay vẫn là nền của Docker và Kubernetes: một image chạy ở mọi môi trường, scale bằng thêm process.
+
+- Codebase, dependency, **config**, backing service
+- Build/release/run, **process**, port binding, concurrency
+- **Disposability**, dev/prod parity, log
+- Admin process chạy một lần
+
+### Config trong môi trường
+**Config** là thứ khác nhau giữa các deploy: URL database, mật khẩu, hostname. Phép thử: mở mã nguồn repo ngay mà không lộ secret.
+
+```yaml
+spring:
+  datasource:
+    url: ${DATABASE_URL:<mặc định cho local>}
+    password: ${DATABASE_PASSWORD:}
+# SPRING_DATASOURCE_URL ghi đè nhờ relaxed binding
+```
+
+### Build một lần, promote mọi nơi
+Build tạo image, **release** = image + config với id bất biến, run chạy process từ release. Thứ chạy ở prod đúng là thứ đã test.
+
+```mermaid
+flowchart TD
+  A["Commit"] --> B["Build image một lần"]
+  B --> C["Tag bằng commit SHA"]
+  C --> D["Release = image + config"]
+  D --> E["dev, staging, prod"]
+  E -.->|rollback| F["Chạy lại release trước"]
+```
+
+### Process không trạng thái
+Mọi thứ sống lâu hơn một request nằm ở **backing service**: request sau gần như chắc chắn tới process khác.
+
+| Vi phạm | Sửa |
+| --- | --- |
+| `HttpSession` + sticky session | JWT hoặc Spring Session Redis |
+| File trong `/tmp/uploads` | Đẩy lên S3 |
+| `@Scheduled` trong app web | CronJob, ShedLock, job idempotent |
+
+### Tắt êm trên Kubernetes
+Process bị dừng bất cứ lúc nào, nên phải khởi động nhanh và **tắt êm khi nhận SIGTERM**: ngừng nhận mới, làm xong request đang chạy.
+
+- `ENTRYPOINT` dạng exec để JVM nhận SIGTERM
+- `preStop` ngủ vài giây chờ gỡ khỏi load balancer
+- Readiness báo lỗi ngay khi bắt đầu tắt
+- Grace period > preStop + thời gian drain
+
+### Ghi nhớ
+- Log ra stdout dạng JSON, không ghi file trong container.
+- Migration chạy như process một lần, cùng image, expand/contract.
+- Dev/prod parity: Testcontainers thay H2.
+- Biến môi trường dễ lộ; secret manager an toàn hơn, thêm phụ thuộc.
+### Điểm phỏng vấn
+- Spring profile có vi phạm không? → Có, nếu chứa URL và mật khẩu theo môi trường.
+- Deploy không rơi request? → Exec entrypoint, preStop, readiness, graceful shutdown.
+- `@Scheduled` trên 6 replica? → Chạy 6 lần: tách CronJob hoặc khoá, idempotent.
+### Lỗi thường gặp
+- `application-prod.yml` chứa mật khẩu production nằm trong Git.
+- Tag image `latest`: không biết prod chạy gì, rollback không xác định.
+- `ENTRYPOINT java -jar` dạng shell: hết 30 giây thì bị SIGKILL.
+::::
+
 ## Tổng quan
 
 **Ý chính:** 12 nguyên tắc do Adam Wiggins và các kỹ sư Heroku viết năm 2011, đúc kết từ việc vận hành hàng trăm nghìn ứng dụng. Phần lớn vẫn là nền của Docker và Kubernetes: một container image chạy được ở mọi môi trường chính là một ứng dụng 12-factor.

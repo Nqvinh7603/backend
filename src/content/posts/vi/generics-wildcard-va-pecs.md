@@ -24,6 +24,74 @@ tags: [wildcard, pecs, upper-bounded-wildcard, lower-bounded-wildcard, wildcard-
 **Hình dung:** `? extends Number` là chiếc hộp dán nhãn "bên trong là một loại số nào đó": lấy ra chắc chắn được số, nhưng không dám bỏ gì vào. `? super Integer` là chiếc thùng "nhận Integer": bỏ vào luôn được, lấy ra thì chỉ biết đó là một đồ vật.
 :::
 
+::::sheet
+### Wildcard là gì
+Generic là **invariant**: `List<Integer>` không phải con của `List<Number>`, dù đọc số từ nó là an toàn. **Wildcard** `?` ("một kiểu nào đó chưa biết") nới lỏng điều này.
+
+| Wildcard | Đọc ra | Ghi vào |
+| --- | --- | --- |
+| `List<?>` | `Object` | Chỉ `null` |
+| `? extends Number` | `Number` | Chỉ `null` |
+| `? super Integer` | `Object` | `Integer` và lớp con |
+
+### `List<?>`, `List<Object>` và raw `List`
+Ba thứ hay bị nhầm. `List<?>` là cách viết **type-safe** của "list gì cũng được"; raw `List` tắt luôn kiểm tra kiểu.
+
+- `List<Object>`: không nhận `List<String>` làm đối số
+- `List<?>`: nhận mọi list, không `add` được
+- Raw `List`: nhận mọi list, `add` kèm cảnh báo unchecked
+- Cần ghi vào `List<?>`: dùng helper `<T>` (wildcard capture)
+
+### Quy tắc PECS
+**Producer Extends, Consumer Super** (Joshua Bloch, *Effective Java*). Hỏi: method **đọc** từ tham số hay **ghi** vào nó?
+
+```mermaid
+flowchart TD
+  Q{"Method làm gì với tham số?"}
+  Q -->|"đọc T ra (producer)"| E["? extends T"]
+  Q -->|"ghi T vào (consumer)"| S["? super T"]
+  Q -->|"vừa đọc vừa ghi"| T["T, không wildcard"]
+```
+
+### PECS trong JDK
+Nhận ra PECS giúp đọc chữ ký API nhanh hơn. Hàm copy đọc từ `src`, ghi vào `dest`, nên `List<Integer>` copy được vào `List<Number>`.
+
+```java
+// Collections.copy
+<T> void copy(List<? super T> dest,
+              List<? extends T> src)
+// List.sort: comparator "tiêu thụ" phần tử
+void sort(Comparator<? super E> c)
+// Stream.map: input consumer, output producer
+<R> Stream<R> map(
+    Function<? super T, ? extends R> mapper)
+```
+
+### Wildcard hay type parameter
+Hai chữ ký `List<?>` và `<T> List<T>` nhận cùng tập đối số. Chọn theo việc `T` có cần **liên kết** nhiều vị trí không.
+
+| Tình huống | Dùng |
+| --- | --- |
+| `T` xuất hiện một lần | Wildcard, gọn hơn |
+| Input, output cùng kiểu | `T` |
+| Cần ghi phần tử kiểu đó | `T` |
+| Kiểu trả về | Không bao giờ wildcard |
+
+### Ghi nhớ
+- `extends` để đọc, `super` để ghi.
+- `List<?>` type-safe, raw `List` thì không.
+- Wildcard thuộc về tham số, không thuộc kiểu trả về.
+- `Comparator<? super E>` cho phép sort bằng comparator của lớp cha.
+### Điểm phỏng vấn
+- Vì sao không `add` vào `? extends Number`? → Kiểu thật có thể là `List<Double>`.
+- PECS là gì? → Producer dùng `extends`, consumer dùng `super`.
+- `List<?>` khác `List<Object>`? → `List<?>` nhận `List<String>`, nhưng không ghi được.
+### Lỗi thường gặp
+- `<T> total(List<Item<T>>)` không nhận list trộn `Item<Integer>`, `Item<String>`.
+- Trả về `List<? extends Number>`, bắt caller mang wildcard khắp nơi.
+- Dùng raw `List` thay cho `List<?>`, mất kiểm tra kiểu.
+::::
+
 ## 1. Wildcard và quy tắc PECS
 
 **Ý chính:** wildcard `?` nghĩa là "một kiểu nào đó mà tôi không biết chính xác". Chọn loại nào tuỳ vào việc method **đọc** từ tham số (`extends`) hay **ghi** vào tham số (`super`).

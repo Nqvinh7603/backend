@@ -39,6 +39,68 @@ flowchart LR
   F -->|Spring| R[Registry chọn bean]
 ```
 
+::::sheet
+### Adapter là gì
+**Adapter** chuyển interface của một class (thường là SDK bên thứ ba) thành interface code mình cần, hai bên không phải sửa. Như ổ cắm chuyển đổi khi đi nước ngoài.
+
+```mermaid
+flowchart TD
+  O["OrderService"] --> P["PaymentGateway (port)"]
+  P --> A["LocalPayAdapter"]
+  A -->|"đổi đơn vị, dịch mã lỗi"| S["SDK nhận VND"]
+```
+
+### Adapter tốt dịch những gì
+Không chỉ đổi tên method: adapter **dịch cả ngôn ngữ** của bên thứ ba, nên chi tiết SDK không lọt ra ngoài.
+
+| SDK nói | Code mình nói |
+| --- | --- |
+| `long` VND, `double` | `Money(BigDecimal, Currency)` |
+| mã `"00"`, `"51"` | `Paid`, `Declined` (sealed) |
+| `SocketTimeoutException` | `Unknown`: chưa biết |
+
+### Tiền không dùng double
+`(int) amount * 26000` ép kiểu **trước** khi nhân: 0,99 USD thành 0 đồng, 99.999 USD tràn `int` ra số âm.
+
+```java
+// sai: 19.99 * 26000 = 519739.99999999994
+BigDecimal vnd = new BigDecimal("19.99")
+    .multiply(rate)
+    .setScale(VND.getDefaultFractionDigits(),
+              RoundingMode.HALF_UP);
+```
+
+### Ba thứ tên factory
+**Simple factory** chọn bằng `switch`, **Factory Method** để lớp con chọn, **Abstract Factory** tạo một họ object phải khớp nhau.
+
+| Loại | Ví dụ |
+| --- | --- |
+| Simple factory | chọn booking service theo loại chỗ |
+| Factory Method | `ReceiptSender` email hoặc SMS |
+| Abstract Factory | URL builder + verifier cùng cổng |
+
+### Trong Spring: chọn, không tạo
+Container đã tạo bean, code thường chỉ cần **chọn**. Ít loại thì switch không `default`; nhiều loại thì **registry** từ `List<Handler>`.
+
+- Switch expression trên enum: quên loại là lỗi biên dịch
+- Registry: thiếu hoặc trùng handler là lỗi khởi động
+- Thêm loại với registry: chỉ thêm bean, factory không đổi
+
+### Ghi nhớ
+- Đổi tiền một lần, lưu tỷ giá trên giao dịch.
+- `BigDecimal` tạo từ chuỗi, không từ `double`.
+- Chọn object adapter (giữ field), gần như không kế thừa SDK.
+- Adapter đổi interface, Decorator giữ nguyên và thêm hành vi.
+### Điểm phỏng vấn
+- Timeout khi gọi cổng thanh toán? → Trạng thái "chưa biết", đối soát bằng cùng key.
+- Factory Method khác Abstract Factory? → Một object do lớp con chọn, so với một họ.
+- Switch factory có `default`? → Bỏ `default` để loại mới vỡ build.
+### Lỗi thường gặp
+- `@RequiredArgsConstructor` với field không `final`: field `null`, NPE ở request đầu.
+- Coi timeout là thất bại rồi retry key mới: trừ tiền hai lần.
+- Gọi simple factory là "Abstract Factory": người đọc tìm họ object không có.
+::::
+
 ## 1. Adapter: tích hợp cổng thanh toán nhận VND
 
 **Ý chính:** Adapter chuyển interface của một class thành interface mà client cần, để cả hai bên không phải sửa. Adapter tốt còn đổi đơn vị, kiểu tiền và mã lỗi, nên chi tiết của SDK không lọt ra ngoài.
@@ -98,6 +160,7 @@ Adapter tốt **dịch toàn bộ ngôn ngữ** của bên thứ ba: tiền là 
 static final class LocalPayClient {
     /** Số tiền VND (đồng chẵn). Trả "00" nếu thành công, mã khác nếu lỗi. */
     String charge(long amountVnd, String orderRef) {
+
         if (amountVnd > 50_000_000) return "51";             // không đủ tiền
         return "00";
     }

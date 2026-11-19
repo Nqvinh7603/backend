@@ -43,6 +43,75 @@ mindmap
     Sort qua whitelist
 ```
 
+::::sheet
+### Safe và idempotent
+**Safe** = không đổi trạng thái server; **idempotent** = gửi 1 hay N lần thì trạng thái server như nhau. Cả hai nói về server, không nói về response.
+
+| Method | Safe | Idempotent |
+| --- | --- | --- |
+| GET, HEAD | Có | Có |
+| PUT, DELETE | Không | Có |
+| POST, PATCH | Không | POST không, PATCH không đảm bảo |
+
+### Vì sao idempotent quan trọng
+Client, proxy, thư viện HTTP và service mesh **tự retry** khi timeout. Retry mù một POST chuyển tiền là tạo giao dịch thứ hai.
+
+- DELETE lần hai trả 404 vẫn idempotent
+- JSON Merge Patch idempotent, "tăng thêm 10" thì không
+- POST làm idempotent được bằng Idempotency-Key
+- Retry tự động chỉ với method idempotent
+
+### URL qua API gateway
+URL là danh từ số nhiều, có version, kebab-case. **Tên service** ở đầu path giúp gateway route theo prefix nhưng lộ cấu trúc nội bộ.
+
+| Cách | Hợp với |
+| --- | --- |
+| `/order-service/v1/orders` | API nội bộ |
+| `/v1/orders`, gateway ánh xạ | API công khai, mobile, đối tác |
+
+### Hai vấn đề của OFFSET
+`OFFSET 100000` đọc rồi vứt 100.000 dòng, chậm **O(offset)**. Dòng bị xoá giữa hai lần gọi làm dữ liệu trượt qua ranh giới trang: **sót dòng**.
+
+```sql
+... ORDER BY id LIMIT 5 OFFSET 0;  -- 1,2,3,4,5
+DELETE FROM users WHERE id IN (2, 3);
+... ORDER BY id LIMIT 5 OFFSET 5;  -- 8..12, mất 6, 7
+... WHERE id > 5 ORDER BY id LIMIT 5; -- 6..10
+```
+
+### Cursor và deferred join
+**Cursor** lọc các dòng sau dòng cuối trang trước, trang sâu cỡ nào cũng nhanh. Buộc phải "nhảy tới trang 37" thì dùng **deferred join**: rẻ hơn khoảng 10 lần nhưng vẫn O(offset).
+
+```mermaid
+flowchart TD
+  A{"Cần nhảy tới trang N?"} -->|"Không"| B["Cursor: WHERE (created_at, id) < cuối"]
+  B --> C["Khoá sort duy nhất, index khớp, cursor mờ"]
+  A -->|"Có"| D["Deferred join: lấy id trên index"]
+  D --> E["PostgreSQL cần VACUUM mới nhanh"]
+```
+
+### Sort và lọc an toàn
+Chỉ cho sort theo field trong **whitelist**, ánh xạ tên field API sang tên cột thật, luôn thêm `id` làm tie-breaker.
+
+- Chống SQL injection qua tên cột
+- Chặn sort theo cột không index, gây full scan
+- Server luôn áp lại lọc và phân quyền, không tin cursor
+
+### Ghi nhớ
+- Ghi rõ `page` bắt đầu từ 0 hay 1.
+- Lấy `limit + 1` dòng để biết `has_next`, khỏi `COUNT(*)`.
+- Base64 không phải mã hoá: client sửa được cursor.
+- Chạy OpenAPI diff trong CI để chặn breaking change.
+### Điểm phỏng vấn
+- Method idempotent nhưng không safe? → PUT, DELETE.
+- Cursor đúng cần gì? → Khoá sort duy nhất, index khớp, cursor mờ.
+- Tên service trong URL công khai? → Không, tách service thành breaking change.
+### Lỗi thường gặp
+- Job đồng bộ lặp theo số trang OFFSET, mất dữ liệu khi có xoá.
+- Ép DELETE lần hai trả 204 "cho idempotent".
+- Sort theo `updated_at`: dòng nhảy qua lại giữa các trang.
+::::
+
 ## 1. Tư duy: thiết kế trước, code sau
 
 **Ý chính:** thiết kế API trước khi code rẻ hơn sửa sau, vì API công khai khó đổi nhất: bạn không kiểm soát client.

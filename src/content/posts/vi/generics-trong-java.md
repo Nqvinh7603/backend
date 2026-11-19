@@ -40,6 +40,76 @@ flowchart TD
   V["var + new ArrayList#lt;#gt;()"] -.->|bẫy| OB["ArrayList#lt;Object#gt;"]
 ```
 
+::::sheet
+### Vì sao cần generics
+Không có generics, nhét nhầm kiểu chỉ lộ ra **lúc chạy**. Có generics, compiler chặn ngay **lúc compile** và tự chèn cast luôn đúng.
+
+```java
+List names = new ArrayList();      // raw type
+names.add(42);                     // không phản đối
+String s = (String) names.get(0); // ClassCastException
+
+List<String> safe = new ArrayList<>();
+// safe.add(42);                   // lỗi compile
+String first = safe.get(0);        // không cần cast
+```
+
+### Generic class và generic method
+Đặt type parameter ở **class** khi kiểu là trạng thái của object; ở **method** khi kiểu chỉ gắn với một lần gọi. Static method không thấy `T` của class.
+
+| | Generic class | Generic method |
+| --- | --- | --- |
+| Khai báo | `class Box<T>` | `static <T> T first(List<T>)` |
+| Kiểu gắn với | Từng object | Một lần gọi |
+| Hợp khi | Nhiều method dùng chung | Hàm tiện ích, `static` |
+
+### Thuật ngữ cần phân biệt
+Phỏng vấn hay hỏi đúng tên gọi. Tên type parameter là một chữ in hoa: `T`, `E`, `K`/`V`, `R`.
+
+- `T` trong `class Box<T>`: type parameter
+- `String` trong `Box<String>`: type argument
+- `Box<String>`: parameterized type; `Box` trơn: raw type
+- `new Box<>(...)`: diamond, suy kiểu từ vế trái
+
+### Bounded type parameter
+`T` trơn chỉ gọi được method của `Object`. **Bound** `<T extends X>` buộc `T` là con của `X`, đổi lại được gọi method của `X`.
+
+```java
+static <T extends Number> double sumOf(
+    List<T> values) {
+  double total = 0;
+  for (T v : values) total += v.doubleValue();
+  return total;
+}
+// luôn extends, kể cả với interface
+// nhiều bound: <T extends Number & Comparable<T>>
+```
+
+### Invariance và mảng covariant
+Nếu `List<Integer>` là `List<Number>` thì nhét được `Double` vào list số nguyên. Nên generics **invariant**; mảng **covariant** và trả giá bằng lỗi lúc chạy.
+
+```mermaid
+flowchart TD
+  A["Object[] arr = new String[2]"] --> B["arr[0] = 1"]
+  B --> C["Runtime: ArrayStoreException"]
+  D["List#lt;Object#gt; l = new ArrayList#lt;String#gt;()"] --> E["Lỗi compile ngay"]
+```
+
+### Ghi nhớ
+- Cast vẫn còn trong bytecode, do compiler sinh ra.
+- `max` dùng `Comparable<? super T>`, nhận kiểu kế thừa `compareTo`.
+- Mảng cho dữ liệu số lớn, `List<T>` cho API nghiệp vụ.
+- Muốn quan hệ cha con giữa `List`: dùng wildcard.
+### Điểm phỏng vấn
+- Generics mang lại gì? → Lỗi kiểu lúc compile, bỏ cast thủ công.
+- Vì sao static method phải tự khai báo `<T>`? → Không thấy type parameter của class.
+- `List<Integer>` có phải `List<Number>`? → Không, generics invariant.
+### Lỗi thường gặp
+- `var list = new ArrayList<>()` ra `ArrayList<Object>`, add gì cũng compile.
+- Viết `implements` trong bound với interface: luôn là `extends`.
+- Đặt `<T>` ở class chỉ để một method dùng.
+::::
+
 ## 1. Vì sao cần generics
 
 **Ý chính:** không có generics, lỗi nhét nhầm kiểu chỉ lộ ra lúc chạy. Có generics, compiler chặn ngay khi gõ code và tự chèn cast.

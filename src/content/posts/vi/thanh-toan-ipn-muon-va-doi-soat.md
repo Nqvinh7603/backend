@@ -40,6 +40,68 @@ flowchart TD
   J --> K["5 loại, OURS_ONLY nặng nhất"]
 ```
 
+::::sheet
+### IPN tới sau khi đã nhả chỗ
+Khách bị trừ tiền ở phút 16, job đã nhả ghế ở phút 15. **IPN** (thông báo kết quả từ cổng) thành công tới muộn vẫn là **tiền thật**: không bao giờ bỏ qua.
+
+```mermaid
+flowchart TD
+  A["IPN thành công tới muộn"] --> B["Ghi SUCCEEDED"]
+  B --> C{"Còn ghế cùng hạng?"}
+  C -->|"Có"| D["Giữ lại, booking PAID"]
+  C -->|"Không"| E["REFUND_PENDING, hoàn tiền"]
+```
+
+### Làm cho nó hiếm
+Đặt khoảng thời gian sao cho trường hợp này hiếm, rồi xử lý đúng khi nó vẫn xảy ra.
+
+- Hạn URL ngắn hơn hạn giữ chỗ: 15 so với 20 phút
+- Job hết hạn **không** nhả booking còn payment `PENDING`
+- Hỏi cổng trước khi nhả chỗ
+- Đệm 5 phút cho cổng xử lý chậm
+
+### IPN và truy vấn giao dịch
+**IPN là đường chính**, job truy vấn (`querydr`) là lưới: chỉ hỏi payment quá hạn chưa có kết quả. Cả hai đổ vào cùng hàm **`apply` idempotent**, nên trùng lặp vô hại.
+
+| Cách | Đánh đổi |
+| --- | --- |
+| Chỉ chờ IPN | Rẻ, nhưng IPN có thể mất hẳn |
+| Chỉ hỏi cổng | Chắc, tốn request, bị giới hạn |
+| IPN + truy vấn | Cân bằng, cần `apply` idempotent |
+
+### Đối soát hằng ngày
+Nạp sao kê của cổng, `FULL JOIN` với payment thành công cùng ngày **theo giờ Việt Nam**, để thấy chỗ thiếu ở cả hai phía.
+
+| Kết quả | Nghĩa |
+| --- | --- |
+| `NOT_PAID_HERE` | Cổng đã thu, mình còn `PENDING` |
+| `UNKNOWN_TO_US` | Cổng có giao dịch mình không tạo |
+| `OURS_ONLY` | Mình ghi thành công, cổng không có |
+| `AMOUNT_MISMATCH` | Lệch số tiền |
+
+### Test không phụ thuộc sandbox
+Sandbox chỉ để thử bằng tay. CI **tự ký IPN** bằng khoá test, gọi thẳng endpoint, mỗi failure mode một kịch bản BDD trên Testcontainers PostgreSQL.
+
+- IPN tới hai lần: không dòng nào đổi, trả `02`
+- Chữ ký sai: trả `97`, lưu callback
+- Booking đã hết hạn: `REFUND_PENDING`
+- Hai IPN đồng thời: đúng một lần chuyển trạng thái
+
+### Ghi nhớ
+- IPN thành công tới muộn: ghi tiền, rồi giữ chỗ hoặc hoàn.
+- Conditional update là trọng tài, unique constraint là lưới cuối.
+- `OURS_ONLY` nghiêm trọng nhất: có thể xuất vé không thu tiền.
+- IPN cần URL công khai: dùng tunnel hoặc staging.
+### Điểm phỏng vấn
+- Vì sao cần đối soát dù có IPN? → IPN có thể mất, trùng, hoặc sai.
+- Vì sao hạn URL ngắn hơn hạn giữ chỗ? → Khách không trả được sau khi chỗ đã nhả.
+- Test thanh toán không cần sandbox thế nào? → Tự ký IPN bằng khoá test.
+### Lỗi thường gặp
+- Cắt ngày đối soát theo UTC, sao kê theo giờ Việt Nam (+07).
+- Bỏ qua IPN muộn vì booking đã `EXPIRED`: khách mất tiền.
+- Job hết hạn nhả chỗ mà không biết có thanh toán đang dở.
+::::
+
 ## 1. Case study: IPN tới sau khi đã nhả chỗ
 
 **Ý chính:** không bao giờ bỏ qua IPN thành công tới muộn. Ghi nhận tiền, rồi giữ lại chỗ hoặc hoàn tiền; và đặt khoảng thời gian để trường hợp này hiếm.

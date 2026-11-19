@@ -37,6 +37,70 @@ flowchart TD
   S["JVM, DB, container: UTC"] --> CL["Inject Clock, explicit ZoneId"]
 ```
 
+::::sheet
+### Epoch is just a number
+**Epoch** time counts seconds (or milliseconds) since 1970-01-01T00:00:00Z. It is the same everywhere and has **no time zone**. The classic bug is mixing up units.
+
+| Unit | Example | Used by |
+| --- | --- | --- |
+| Seconds (10 digits) | `1695718262` | Unix, JWT `exp` |
+| Milliseconds (13 digits) | `1695718262342` | JS `Date.now()`, Java |
+
+### Offset is not a zone id
+An **offset** (`+07:00`) is the gap at one instant; an IANA **zone id** (`Europe/Paris`) carries the rules, including daylight saving time (DST). Store the zone id.
+
+- Paris: `+01:00` in winter, `+02:00` in summer
+- Abbreviations like `CST` are ambiguous: never store or parse
+- `ZoneId.of` rejects bad ids; `TimeZone` silently returns GMT
+
+### A day isn't always 24 hours
+With DST, each year has a 23-hour day and a 25-hour day. So **`plusDays(1)`** (keeps wall-clock time) differs from **`Duration.ofHours(24)`** (exactly 86,400 seconds).
+
+```java
+ZonedDateTime t = ZonedDateTime.of(
+    LocalDateTime.of(2024, 3, 30, 9, 0),
+    ZoneId.of("Europe/Paris"));
+t.plusDays(1);                 // 09:00 next day
+t.plus(Duration.ofHours(24));  // 10:00 next day
+```
+
+### Choosing a java.time type
+Choose by **what the data means**. Ask: if the user flies to another country, does this value change?
+
+```mermaid
+flowchart TD
+  Q{"What is the value?"} -->|an instant| I["Instant: created_at"]
+  Q -->|a calendar date| D["LocalDate: birthday"]
+  Q -->|future appointment| L["LocalDateTime + ZoneId"]
+  Q -->|an amount of time| U["Duration / Period"]
+```
+
+### Whose today is it
+Run the JVM, DB session and container in UTC; pass an **explicit `ZoneId`** to calendar maths; inject a **`Clock`** so edge times are testable.
+
+```java
+static boolean isPast(LocalDate checkin,
+                      Homestay h, Clock clock) {
+  return checkin.isBefore(
+      LocalDate.now(clock.withZone(h.zone())));
+}
+```
+
+### Remember
+- Put the unit in field names: `createdAtMs`, `expiresAtEpochSeconds`.
+- JSON APIs use RFC 3339, e.g. `2023-09-25T09:20:52Z`.
+- Nights: `ChronoUnit.DAYS.between` on `LocalDate`.
+- Format the year with `yyyy`, not `YYYY`.
+### Interview points
+- Offset vs time zone? → Offset is one moment's gap, zone id holds rules.
+- `plusDays(1)` vs adding 24 hours? → On DST days plusDays keeps wall-clock time.
+- How to store a future appointment? → Local time plus zone id, never just offset.
+### Common mistakes
+- Bare `LocalDate.now()` returns the UTC server's "today".
+- JWT `exp` in milliseconds: the token expires in tens of millennia.
+- `TimeZone.getTimeZone("Asia/Hanoi")`: wrong id, silently 7 hours off.
+::::
+
 ## 1. How computers store time
 
 **Key idea:** time is stored as the seconds (or milliseconds) since 1970-01-01T00:00:00Z. The number is the same everywhere; bugs usually come from mixing up units and from 32-bit types.

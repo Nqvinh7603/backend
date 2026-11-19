@@ -24,6 +24,81 @@ With a 15-minute access token, users need a way to get a new one without logging
 **Picture it:** a refresh token is like a numbered parking ticket: every time you take the car out you get a new ticket. Someone showing up with an old ticket means it was copied, so the garage cancels the whole chain of tickets.
 :::
 
+::::sheet
+### Refresh tokens in the database
+A refresh token must be **revocable**, so it's a DB row: a random 256-bit string, **not a JWT**. The DB stores only its SHA-256, tagged with a `familyId` per login.
+
+| Field | Purpose |
+| --- | --- |
+| `tokenHash` | A DB leak doesn't leak tokens |
+| `familyId` | Groups tokens from one login |
+| `revokedAt`, `expiresAt` | Revocation, expiry |
+
+### Rotation and reuse detection
+Each refresh revokes the old token and issues a new one in the same family. A **revoked** token showing up again means it was copied, so revoke the **whole family**.
+
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant A as Thief
+  participant API
+  U->>API: refresh with R1
+  API-->>U: R2, R1 revoked
+  A->>API: refresh with stolen R1
+  API-->>A: 401, whole family revoked
+```
+
+### Three details that decide correctness
+The rotation code is short, but missing any of these three breaks it silently.
+
+- **`PESSIMISTIC_WRITE`**: two tabs can't both refresh successfully
+- **`noRollbackFor`**: return 401 and still commit the revocation
+- Injected `Clock`: tests move time, no `sleep`
+
+### Cookie and logout
+The refresh token travels in a cookie with a narrow `Path`; the access token goes in the body. Logout revokes this device's family and clears the cookie with `Max-Age=0`.
+
+```text
+Set-Cookie: refresh_token=...; HttpOnly; Secure;
+  SameSite=Strict; Path=/api/v1/auth
+```
+
+### Roles, authorities and permissions
+Spring has only **`GrantedAuthority`** (a string). A role is an authority prefixed `ROLE_`; in the lab a permission is (method, path) in the DB, checked by a custom `AuthorizationManager`.
+
+```mermaid
+flowchart TD
+  T["Roles in the token"] --> M["AuthorizationManager"]
+  M -->|"one JOIN"| P["permission_role"]
+  P --> R{"Method + path match?"}
+  R -->|"yes"| C["@PreAuthorize, then service"]
+  R -->|"no"| F["403"]
+```
+
+### Two layers of authorization
+URL permissions ask "may this role call this endpoint"; **`@PreAuthorize`** and the service enforce rules URLs can't express, like "you can't delete yourself".
+
+| Who calls `DELETE /users/{id}` | Result |
+| --- | --- |
+| HR with permission, not ADMIN | 403 |
+| ADMIN | 204 |
+| ADMIN deleting themself | 400 |
+
+### Remember
+- Refresh token: random, stored hashed, rotated on every use.
+- Reusing a revoked token → revoke the whole family.
+- `hasRole('ADMIN')` checks the authority `ROLE_ADMIN`.
+- Integration tests cover 200, 403 and 401.
+### Interview points
+- Why SHA-256, not BCrypt? → Token is already 256 random bits; lookup must be fast.
+- What goes wrong implementing rotation? → No row lock, rollback undoes the revocation.
+- Per-request DB permission check in production? → Cache role-to-permission map.
+### Common mistakes
+- `@ExceptionHandler(Exception.class)` turns `@PreAuthorize`'s 403 into a 500.
+- Reading roles after the transaction closed: `LazyInitializationException`.
+- A flaky network resends the old token and logs the real user out.
+::::
+
 ## 1. Designing the refresh token in the database
 
 **Key idea:** a refresh token must be revocable, so it is a DB record. Store a hash, not the raw string, and attach a `familyId` to know which tokens came from the same login.

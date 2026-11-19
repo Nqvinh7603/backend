@@ -25,6 +25,88 @@ Bảng `users` và bảng khách hàng sẽ có ngày bị lộ (SQL injection, 
 **Hình dung:** mật khẩu như thịt xay (không lấy lại được miếng thịt, chỉ so được hai mẻ xay); dữ liệu cá nhân nằm trong két, chìa két gửi ở ngân hàng (KMS).
 :::
 
+::::sheet
+### Lưu mật khẩu: từ tệ tới tốt
+Hệ thống không cần đọc lại mật khẩu, chỉ cần kiểm đúng sai. Vì vậy **băm** bằng hàm chậm có **salt**, không mã hoá.
+
+| Cách | Vấn đề |
+| --- | --- |
+| Plaintext, mã hoá | Lộ server là lộ hết |
+| SHA-256, MD5 | Rainbow table, GPU thử hàng tỉ mỗi giây |
+| SHA-256 có salt | Vẫn nhanh, brute force từng tài khoản |
+| Argon2id, bcrypt | Chậm có chủ đích, chỉnh được chi phí |
+
+### Hàm băm mật khẩu chậm
+Thứ tự OWASP: **Argon2id** > scrypt > bcrypt > PBKDF2. Mỗi bản ghi một salt ngẫu nhiên, lưu cùng thuật toán và tham số; một lần kiểm ~100–500 ms.
+
+```mermaid
+flowchart TD
+  P["Mật khẩu người dùng"] --> K["Argon2id hoặc bcrypt với cost"]
+  S["Salt ngẫu nhiên 16 byte"] --> K
+  K --> R["Chuỗi lưu: thuật toán, tham số, salt, hash"]
+  R --> DB[("users.password_hash")]
+```
+
+### Nâng cấp hash dần
+Lưu chuỗi có **tiền tố thuật toán** (`{bcrypt}...`) để đổi thuật toán mà không bắt mọi người đặt lại mật khẩu: băm lại khi người dùng đăng nhập thành công.
+
+```java
+@Bean
+PasswordEncoder passwordEncoder() {
+  // mới: "{bcrypt}$2a$10$..."
+  // vẫn kiểm được {pbkdf2}, {scrypt}, {argon2}
+  return PasswordEncoderFactories
+      .createDelegatingPasswordEncoder();
+}
+```
+
+### AES-GCM cho dữ liệu cá nhân
+Mã hoá vài cột nhạy cảm (CCCD, số điện thoại) ở **tầng ứng dụng** bằng AES-GCM: ciphertext bị sửa thì giải mã báo lỗi, không ra rác.
+
+- **Nonce** 12 byte mới cho mỗi lần mã hoá
+- **AAD** gắn id dòng: chặn copy blob sang dòng khác
+- Blob = nonce + ciphertext + tag 16 byte
+- Lưu nhị phân (`bytea`); Base64 to thêm ~33%
+
+### Envelope encryption
+Khoá chủ (**KEK**) không rời KMS; dữ liệu mã hoá bằng khoá dữ liệu (**DEK**), chỉ lưu DEK đã được KEK bọc. Xoay KEK chỉ mã hoá lại các DEK.
+
+```mermaid
+flowchart TD
+  KMS["KMS giữ KEK"] -->|"gỡ DEK"| APP["Ứng dụng, cache DEK vài phút"]
+  DK[("data_keys: DEK đã bọc")] --> APP
+  APP -->|"AES-GCM với DEK"| ROW["Dòng: key_id, ciphertext"]
+```
+
+### Tìm kiếm bằng blind index
+Nonce ngẫu nhiên làm `WHERE phone_enc = ?` không bao giờ khớp. Thêm cột **HMAC** của giá trị đã chuẩn hoá, khoá riêng; chỉ so bằng, rò rỉ giá trị trùng.
+
+```sql
+CREATE TABLE customer (
+  id         bigint PRIMARY KEY,
+  email_enc  bytea NOT NULL,   -- AES-GCM
+  email_bidx char(32) NOT NULL -- HMAC cắt 16 byte
+);
+CREATE INDEX idx_email_bidx
+  ON customer (email_bidx);
+-- WHERE email_bidx = :bidx, rồi giải mã
+```
+
+### Ghi nhớ
+- Bcrypt không lỗi thời, nhưng chỉ dùng 72 byte đầu.
+- Pepper nằm trong KMS, không nằm trong DB.
+- Khoá không nằm trong `application.yml`.
+- Không làm blind index cho cột ít giá trị (giới tính, tỉnh).
+### Điểm phỏng vấn
+- Vì sao không lưu bằng SHA-256? → Quá nhanh; GPU thử hàng tỉ mật khẩu mỗi giây.
+- Salt có cần bí mật? → Không; nó chỉ làm mỗi hash khác nhau.
+- Lặp nonce AES-GCM thì sao? → Lộ XOR plaintext, giả mạo được dữ liệu.
+### Lỗi thường gặp
+- Nonce cố định hoặc sinh bằng `Random` thay vì `SecureRandom`.
+- Tin mã hoá đĩa (TDE) chống được SQL injection.
+- Giới hạn bcrypt bằng `@Size(max = 72)`: đếm ký tự, không đếm byte.
+::::
+
 ## 1. Case study: lưu mật khẩu
 
 **Ý chính:** hệ thống không bao giờ cần đọc lại mật khẩu, chỉ cần kiểm đúng sai. Vì vậy dùng hàm băm mật khẩu chậm, có salt và có tham số chi phí, để khi DB lộ, mỗi lần đoán vẫn đắt tới mức không đáng (người dùng hay dùng lại mật khẩu ở nơi khác).

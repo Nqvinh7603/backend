@@ -37,6 +37,68 @@ flowchart LR
   TG -->|"push tags explicitly"| R
 ```
 
+::::sheet
+### What a remote is
+A **remote** is a copy of the repo on another machine (usually GitHub) so your code doesn't die with your laptop. Git is the tool, GitHub is the service.
+
+```bash
+git remote add origin git@github.com:me/app.git
+git push -u origin main   # first time, sets upstream
+git push                  # every time after
+```
+
+### Clone, fetch or pull
+**Clone** once on a new machine; after that only **fetch** (download) or **pull** (fetch, then integrate into the current branch).
+
+| Command | Use when | Does |
+| --- | --- | --- |
+| `clone` | No repo yet | Full copy with history |
+| `fetch` | Repo exists | Updates `origin/*` only |
+| `pull` | Repo exists | fetch + merge/rebase |
+
+### Git only backs up what's pushed
+Committing saves to your disk; **pushing** sends a copy to the bank vault. These stay only on your machine:
+
+- Uncommitted changes, unpushed commits
+- Local branches never pushed (`push -u` right away)
+- `git stash`: it lives only on your machine
+- Ignored files like `.env`, a local DB
+
+### .gitignore and committed files
+`.gitignore` only applies to **untracked** files. A committed file has to be removed with `git rm --cached`; a committed **secret** counts as leaked and must be rotated.
+
+```mermaid
+flowchart TD
+  A["Add .env to .gitignore"] --> B{"Ever committed?"}
+  B -->|no| C["Git ignores it, done"]
+  B -->|yes| D["git rm --cached .env, commit"]
+  D --> E["Still in history: rotate the secret"]
+```
+
+### SemVer and release tags
+**SemVer** `MAJOR.MINOR.PATCH` is a compatibility promise. Mark releases with an **annotated tag** (author, date, message), and push the tag separately.
+
+- Breaking change: `1.4.2` → `2.0.0`
+- New compatible feature: → `1.5.0`
+- Bug fix only: → `1.4.3`
+- `git tag -a v1.2.0 -m "..."`, then `git push --follow-tags`
+
+### Remember
+- Clone once, then fetch or pull.
+- Not pushed means not backed up.
+- `.gitignore` doesn't untrack committed files.
+- `git push` doesn't push tags by default.
+### Interview points
+- fetch vs pull? → fetch only downloads; pull downloads and integrates.
+- Is pushing daily a backup? → Only for what's committed and pushed.
+- Which tag for releases? → Annotated: author, date, message, signable.
+### Common mistakes
+- Keeping unfinished work in a stash for weeks; lose the laptop, lose it.
+- Adding `.env` to `.gitignore` and thinking the secret is now safe.
+- Creating a tag, running `git push`, and wondering why GitHub has no tag.
+::::
+
+
 ## 1. GitHub and remotes
 
 **Key idea:** a remote is a copy of the repo on another machine (usually GitHub), so your code doesn't die with your laptop and others can see it. Add it with `git remote add`, send with `git push`, receive with `git fetch`/`git pull`.

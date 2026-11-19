@@ -40,6 +40,71 @@ flowchart TD
   E --> SG["Một hằng: singleton"]
 ```
 
+::::sheet
+### EnumSet và EnumMap
+Khi phần tử hay key là enum, dùng `EnumSet`/`EnumMap`. Chúng dựa trên `ordinal`: **bit vector** (≤ 64 hằng chỉ là một `long`) và **mảng**, nhanh hơn `HashSet`/`HashMap`.
+
+```java
+enum Permission { READ, WRITE, DELETE, ADMIN }
+Set<Permission> editor =
+    EnumSet.of(Permission.READ, Permission.WRITE);
+Map<PaymentMethod, Long> totals =
+    new EnumMap<>(PaymentMethod.class);
+totals.merge(PaymentMethod.CARD, 100L, Long::sum);
+// duyệt theo thứ tự khai báo, không nhận null
+```
+
+### Enum singleton
+Enum có đúng một hằng là cách viết **singleton** mà Effective Java khuyên dùng, vì JVM lo hộ ba việc khó. Trong Spring thì singleton là **bean**.
+
+- Khởi tạo thread-safe, không cần double-checked locking
+- Chống reflection: `Cannot reflectively create enum objects`
+- Chống serialization: luôn trả đúng instance đang có
+- Nhược: không lazy riêng, khó thay trong test
+
+### Lưu enum vào database
+Khi rời JVM, tên và thứ tự hằng thành **hợp đồng**. `ORDINAL` lưu vị trí: chèn `PAID` vào giữa là bản ghi `SHIPPED` cũ đọc ra `PAID`, không có exception.
+
+| Cách | Được | Giá |
+| --- | --- | --- |
+| `ORDINAL` | Tiết kiệm vài byte | Sắp lại hằng là dữ liệu sai |
+| `STRING` | Không cần code, đọc được trong SQL | Đổi tên hằng là migration |
+| `AttributeConverter` + mã | Tên đổi tự do, mã ngắn | Thêm code, giữ mã duy nhất |
+
+### Enum trong API
+**Thêm** một hằng vào response cũng có thể là breaking change: Jackson mặc định ném `InvalidFormatException`. Client đọc dễ dãi, server validate chặt.
+
+```mermaid
+flowchart TD
+  A["Server thêm hằng mới"] --> B{"Client cũ đọc thế nào?"}
+  B -->|"mặc định"| C["InvalidFormatException, cả response hỏng"]
+  B -->|"tolerant reader"| D["UNKNOWN + @JsonEnumDefaultValue"]
+  E["Request có giá trị lạ"] --> F["Server trả 400"]
+```
+
+### Serialization của enum
+Java serialization và Jackson chỉ ghi **tên** hằng (`name()`), không ghi field. Đổi tên hay xoá hằng thì dữ liệu cũ không đọc lại được.
+
+- Java: đọc lại bằng `Enum.valueOf`, ra đúng instance
+- Jackson mã riêng: `@JsonValue` + `@JsonCreator`
+- `hashCode()` đổi giữa các lần chạy JVM
+- Cần giá trị ổn định: `name().hashCode()` hoặc mã riêng
+
+### Ghi nhớ
+- Không bao giờ dùng `EnumType.ORDINAL`.
+- Migration DB đi trước bản deploy ghi hằng mới.
+- DB giữ tập giá trị hợp lệ bằng CHECK constraint.
+- API: chỉ thêm và deprecate, không đổi tên hay xoá.
+### Điểm phỏng vấn
+- Vì sao `EnumMap` nhanh hơn `HashMap`? → Mảng theo `ordinal`, không tính hash.
+- `ORDINAL` hay `STRING`? → `STRING` hoặc converter; `ORDINAL` sai khi sắp lại hằng.
+- Thêm hằng vào response có breaking không? → Có thể: client cũ ném `InvalidFormatException`.
+### Lỗi thường gặp
+- Chèn hằng vào giữa enum đang lưu `ORDINAL`: dữ liệu cũ lặng lẽ sai.
+- Request lạ map lặng lẽ sang `UNKNOWN` thay vì trả 400.
+- Dùng `hashCode()` của enum để chia partition hay shard.
+::::
+
 ## 1. EnumSet và EnumMap
 
 **Ý chính:** khi phần tử hay key là enum, dùng `EnumSet`/`EnumMap` thay cho `HashSet`/`HashMap`. Chúng dựa trên `ordinal` nên chỉ là phép toán bit và truy cập mảng.

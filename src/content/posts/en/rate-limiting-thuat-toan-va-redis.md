@@ -24,6 +24,76 @@ Rate limiting caps how many requests a "subject" (user, API key, IP) may send in
 **Picture it:** a token bucket is like entry tickets at a gate. A machine prints tickets at a steady pace into a box that holds at most N; a visitor with a ticket walks right in, and when the tickets run out, people wait outside.
 :::
 
+::::sheet
+### What rate limiting is
+Capping how many requests one **subject** (API key, user, IP) may send per time window, to stop abuse and protect the backend. Over the cap you return **`429`** with `Retry-After`.
+
+- Nginx `limit_req`: coarse per-IP blocking
+- Gateway: per API key and pricing plan
+- In the service: costly actions, like OTP 3 per 10 minutes
+- `RateLimit-Remaining` headers let clients throttle themselves
+
+### The five algorithms
+They differ in three ways: bursts at window edges, memory per key, and whether requests wait. Example: 10 requests per minute.
+
+| Algorithm | Memory/key | Weakness |
+| --- | --- | --- |
+| Fixed window | 1 number | Lets 2× through at the edge |
+| Sliding log | N timestamps | Memory-hungry |
+| Sliding counter | 2 numbers | An estimate, small error |
+| Leaky bucket | a queue | Requests must wait |
+
+### Token bucket
+A bucket holds up to **`capacity`** tokens, refilled at **`rate`** tokens per second; each request takes one. It stores two numbers: tokens left and the last refill time.
+
+```mermaid
+flowchart TD
+  A["Request arrives"] --> B["Refill tokens for elapsed time"]
+  B --> C{"Token left?"}
+  C -->|yes| D["Take 1 token, allow"]
+  C -->|no| E["429 + Retry-After"]
+```
+
+### Distributed on Redis
+Many gateways share one bucket, so the state lives in Redis. Read, compute and write sit in **one Lua script** that runs atomically.
+
+```lua
+local s = redis.call('HMGET', KEYS[1],
+                     'tokens', 'ts')
+local tokens = tonumber(s[1]) or cap
+local ts = tonumber(s[2]) or now
+tokens = math.min(cap,
+  tokens + (now - ts) / 1000 * rate)
+local allowed = tokens >= req
+if allowed then tokens = tokens - req end
+redis.call('HSET', KEYS[1],
+  'tokens', tokens, 'ts', now)
+```
+
+### When Redis is slow or down
+Decide up front, based on what the limit protects. Take tokens **in batches** to save a round-trip per request.
+
+| Mode | When |
+| --- | --- |
+| Fail-open, allow all | Fairness, light abuse protection |
+| Fail-closed, block all | Sending OTPs, moving money |
+| Combined | 5–10 ms timeout, circuit breaker, local limit |
+
+### Remember
+- Token bucket: 2 numbers per key, O(1), bursts up to `capacity`.
+- Need perfectly even output? Pick leaky bucket.
+- Take `now` from Redis `TIME`, not the caller's clock.
+- 200K requests/s exceeds one Redis node: use Redis Cluster.
+### Interview points
+- What's wrong with fixed window? → Lets twice the limit through at the edge.
+- Token vs leaky bucket? → Token allows bursts; leaky queues and drains evenly.
+- Why is GET then SET wrong? → Two instances both read "1 left", both pass.
+### Common mistakes
+- Thinking sliding windows stop bursts: 10 requests can still land in 100 ms.
+- Not deciding fail-open or fail-closed before Redis goes down.
+- Read-compute-write in Java instead of one atomic Lua script.
+::::
+
 ## 1. Where to put the rate limiter, and what to limit by
 
 **Key idea:** the closer to the edge, the cheaper (API gateway, Nginx), but business limits (pricing plan, API type) need to live in the gateway or inside the service.

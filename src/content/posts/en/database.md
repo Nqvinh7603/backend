@@ -39,6 +39,73 @@ flowchart TD
   AL -.->|trap| ML["Long transaction holds metadata lock"]
 ```
 
+::::sheet
+### Why not store data in files
+Files are quick at first but bring duplication, inconsistency and broken concurrent writes. Above all, files **have no transactions**; a DBMS (like MySQL) handles that.
+
+- Duplication: customer address copied into many files
+- Inconsistency: fix one file, forget the other
+- Concurrent writes: one person's line overwrites another's
+- Crash mid-write: half new data, half old
+
+### Choosing column types
+A wrong type chosen early is very expensive to fix later. Three rules: money is **`DECIMAL`**, big-table ids are **`BIGINT`**, strings are **`utf8mb4`**.
+
+| Data | Type | Why |
+| --- | --- | --- |
+| Money | `DECIMAL(12,2)` | `FLOAT`: 0.1 + 0.2 ≠ 0.3 |
+| Id | `BIGINT` | `INT` runs out at 2.1 billion |
+| Strings | `VARCHAR` + `utf8mb4` | MySQL's `utf8` can't store emoji |
+| Timestamps | Store in UTC | `TIMESTAMP` ends in 2038 |
+
+### Primary keys in InnoDB
+A primary key points at exactly one row. In InnoDB it is the **clustered index**: the whole row lives in a B+tree sorted by PK, so the PK should be **short and increasing**.
+
+```sql
+CREATE TABLE person (
+  id   BIGINT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  cccd VARCHAR(12) UNIQUE   -- natural key
+);
+-- random UUID v4: page splits, fragmentation
+-- need a UUID: v7 or ULID, BINARY(16)
+```
+
+### NULL means "unknown"
+SQL uses **three-valued** logic (TRUE, FALSE, UNKNOWN), and `WHERE` keeps only TRUE rows. NULL isn't 0 or an empty string.
+
+| Expression | Result |
+| --- | --- |
+| `col = NULL` | Never true, use `IS NULL` |
+| `NOT IN` meets one NULL | Empty, use `NOT EXISTS` |
+| `COUNT(col)`, `AVG(col)` | Skip NULL rows |
+
+### ALTER on a big table
+An `ALTER` that takes milliseconds on a small table can block writes for hours on 100 million rows. State the **`ALGORITHM`** so MySQL errors out instead of silently falling back to COPY.
+
+```mermaid
+flowchart TD
+  A["ALTER TABLE"] --> B{"Which change?"}
+  B -->|"add column, change DEFAULT"| C["INSTANT: metadata only"]
+  B -->|"add index"| D["INPLACE: writes usually allowed"]
+  B -->|"change type, charset"| E["COPY: copies table, blocks writes"]
+```
+
+### Remember
+- MySQL is the DBMS, `shop_db` a database on it.
+- MySQL DDL auto-commits; PostgreSQL can roll DDL back.
+- Renaming a column during rolling deploys: expand/contract in steps.
+- Manage migrations with Flyway or Liquibase.
+### Interview points
+- Why not a UUID v4 primary key? → Random inserts cause page splits, bloated indexes.
+- What does `NOT IN` with a NULL return? → Nothing, since `id <> NULL` is UNKNOWN.
+- `DELETE` vs `TRUNCATE` vs `DROP`? → Deletes rows, empties fast, drops the table.
+### Common mistakes
+- An "online" `ALTER` still hangs the table: a long transaction holds the metadata lock.
+- `UPDATE`/`DELETE` without `WHERE` hits the whole table.
+- `LIMIT` without `ORDER BY`: undefined order, shifting pages.
+::::
+
 ## 1. Why not just use files?
 
 **Key idea:** files are quick to start with but bring redundancy, inconsistency, hard queries, coarse permissions and broken concurrent writes. Most importantly, files have no transactions.

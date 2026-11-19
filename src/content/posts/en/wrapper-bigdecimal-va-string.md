@@ -42,6 +42,72 @@ mindmap
       Loops use StringBuilder
 ```
 
+::::sheet
+### Wrappers and autoboxing
+Primitives aren't objects, so each has an immutable, `final` **wrapper** that works in generics and accepts `null`. **Autoboxing**: the compiler converts `int ↔ Integer` for you.
+
+| Primitive | Wrapper |
+| --- | --- |
+| `int` | `Integer` |
+| `long` | `Long` |
+| `double` | `Double` |
+| `char`, `boolean` | `Character`, `Boolean` |
+
+### Three wrapper traps
+`Integer.valueOf` **caches** -128 to 127, so `==` only happens to work in that range. Unboxing `null` throws **NullPointerException**.
+
+```java
+Integer x = 127, y = 127;  x == y;  // true
+Integer a = 128, b = 128;  a == b;  // false
+a.equals(b);                        // true
+Integer count = map.get("x");
+int c = count;          // NPE if the key is missing
+list.remove(1);         // removes index 1, not value 1
+```
+
+### BigDecimal for money
+`double` is binary and can't represent 0.1 exactly. **BigDecimal** = an unscaled integer + a **scale**; it is the standard for money.
+
+- Create from a `String` or `valueOf`, never a `double`
+- Always divide with a scale + `RoundingMode`
+- Compare values with `compareTo`; `equals` also compares scale
+- DB column `NUMERIC(19, 4)`, never `FLOAT`
+
+### BigInteger: mod and remainder
+**BigInteger** is an integer of any size (RSA, huge factorials). `remainder` keeps the dividend's sign like `%`; **mod** is always in `[0, m)`.
+
+| Operation | Result |
+| --- | --- |
+| `-7 remainder 5` | `-2` |
+| `-7 mod 5` | `3` |
+| `mod` with a negative modulus | `ArithmeticException` |
+
+### String and StringBuilder
+**String** is immutable: safe to share in the string pool, thread-safe, hash cached. Concatenating in a loop creates a new string each pass, **O(n²)**.
+
+```mermaid
+flowchart TD
+  A{"Where are you joining strings?"} -->|"One expression"| B["Use +, the compiler optimizes"]
+  A -->|"Inside a loop"| C["StringBuilder: O(n)"]
+  A -->|"A list with a separator"| D["String.join"]
+  A -->|"Shared across threads"| E["StringBuffer, rarely needed"]
+```
+
+### Remember
+- Always compare wrappers and strings with `equals`.
+- `new Integer(..)` is deprecated for removal; use `valueOf` or autoboxing.
+- `Double.MIN_VALUE` is the smallest positive value, not a negative.
+- Shard index from a possibly negative number: use `mod`.
+### Interview points
+- `Integer a = 1000, b = 1000; a == b`? → `false`, outside the -128..127 cache.
+- Why not `double` for money? → It can't represent 0.1 exactly.
+- `BigDecimal` as a `HashMap` key? → `2.0` and `2.00` are different keys.
+### Common mistakes
+- `new BigDecimal(0.1)` gives `0.1000000000000000055...`.
+- Dividing 1 by 3 with `divide` and no scale throws `ArithmeticException`.
+- `Long sum += i` in a hot loop creates millions of objects.
+::::
+
 ## 1. Wrapper classes
 
 **Key idea:** primitives aren't objects, so each primitive has a wrapper class for places that need an object. The compiler converts between them for you (autoboxing), and that automation causes three traps: `==`, unboxing `null`, and the cost of creating objects.

@@ -26,6 +26,68 @@ Code cho biết hệ thống *làm gì*, nhưng không cho biết nó *phải đ
 **Hình dung:** C4 giống Google Maps: zoom từ quốc gia (Context) xuống thành phố (Container) rồi đường phố (Component), mỗi tấm bản đồ chỉ ở một mức.
 :::
 
+::::sheet
+### Khi nào đáng viết tài liệu
+Code nói hệ thống *làm gì*, không nói *phải đạt gì* hay *vì sao chọn*. Chỉ viết khi **(Cx − Cy) > Cmd**: tiết kiệm được lớn hơn chi phí viết và duy trì.
+
+- Cx: chi phí khi không có tài liệu (người mới hỏi 3 ngày)
+- Cy: chi phí khi có tài liệu (còn 1 ngày)
+- Cmd: chi phí viết và duy trì
+- Áp cho từng mục, không cho cả tài liệu
+
+### arc42: khung 12 mục
+**arc42** là danh sách để khỏi quên, không phải biểu mẫu phải điền kín. Giá trị chính: mọi tài liệu cùng một cấu trúc.
+
+| Nhóm | Mục |
+| --- | --- |
+| Bối cảnh (1–3) | Goals, Constraints, Context |
+| Giải pháp (4–7) | Strategy, Building Block, Runtime, Deployment |
+| Quyết định (8–9) | Crosscutting, ADR |
+| Chất lượng (10–12) | Quality, Risks, Glossary |
+
+### C4 model: bốn mức zoom
+**C4** là bốn chữ C, không phải "mức 4". Mỗi mức phóng to một phần của mức trên; mỗi sơ đồ chỉ ở **một** mức.
+
+```mermaid
+flowchart TD
+  A["Context: hệ thống và người dùng"] --> B["Container: app, DB, queue"]
+  B --> C["Component: module trong container"]
+  C --> D["Code: class, bảng, để IDE sinh"]
+```
+
+### Runtime và deployment view
+Runtime view: một sequence diagram mỗi use case, vẽ **cả nhánh lỗi**. Deployment view: ghi rõ **staging khác prod** ở đâu.
+
+- Nhánh timeout buộc chọn fail-open hay fail-closed
+- Mỗi hộp: tên, công nghệ, trách nhiệm
+- Mỗi mũi tên có nhãn: làm gì, giao thức nào
+- Staging gọi sandbox, prod gọi endpoint thật
+
+### Docs-as-code
+Tài liệu sai tệ hơn không có, vì người đọc tin nó. Đối xử với tài liệu như **code**: trong repo, review qua PR, CI kiểm tra.
+
+| Cách | Giữ tài liệu đúng nhờ |
+| --- | --- |
+| `docs/` cạnh code | Sửa cùng PR |
+| Sơ đồ bằng text | Diff và review được |
+| Sinh API spec, ERD từ code | Không lệch |
+| ArchUnit | Quy tắc thành test |
+
+### Ghi nhớ
+- Ghi thứ bền, không suy ra được từ code.
+- Mục tiêu, ràng buộc, quyết định, quality requirement, rủi ro.
+- Tech stack phải kèm version; ghi cả phần ngoài phạm vi.
+- Gọi mức C4 bằng tên: Context, Container, Component.
+### Điểm phỏng vấn
+- C4 gồm những mức nào? → Context, Container, Component, Code.
+- Runtime khác building block view? → Phối hợp thế nào so với có những gì.
+- Giữ tài liệu không lỗi thời? → Docs-as-code, ADR bắt buộc, ArchUnit.
+### Lỗi thường gặp
+- 80 trang mô tả từng class: không ai đọc, không ai cập nhật.
+- Đánh số C0–C4 làm lẫn các mức của C4.
+- Runtime view chỉ có happy path, giấu quyết định khi lỗi.
+::::
+
 ## 1. Vì sao (và khi nào) viết tài liệu kiến trúc
 
 **Ý chính:** viết khi chi phí tiết kiệm được lớn hơn chi phí viết và duy trì: **(Cx − Cy) > Cmd**. Và chỉ viết thứ code không tự nói được.

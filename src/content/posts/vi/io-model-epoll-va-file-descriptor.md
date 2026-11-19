@@ -25,6 +25,70 @@ Phần lớn thời gian của một request backend là chờ database, Redis, 
 **Hình dung:** blocking là mỗi khách một người phục vụ đứng chờ món; epoll là một người phục vụ nhìn bảng đèn, bàn nào bật đèn thì tới bàn đó.
 :::
 
+::::sheet
+### I/O tốn ở đâu
+**I/O** là trao đổi dữ liệu với bên ngoài (đĩa, mạng) qua kernel. Chờ thiết bị lâu hơn system call hàng nghìn lần, nên điều quyết định là **thread làm gì khi chờ**.
+
+- CPU: `top`, `vmstat 1` (cột `r`, `cs`)
+- Memory: `free -m`, tìm OOM killer trong `dmesg`
+- Disk: `iostat -x 1` (`r_await`, `w_await`)
+- Network: `ss -s`, `nstat` (retransmit)
+
+### Năm mô hình I/O
+Một lần đọc có hai pha: **chờ dữ liệu** tới kernel, rồi **chép** sang ứng dụng. Các mô hình khác nhau ở pha nào chặn thread; bốn cái đầu vẫn là synchronous.
+
+| Mô hình | Chờ dữ liệu | Ví dụ |
+| --- | --- | --- |
+| Blocking | Chặn | JDBC, `InputStream.read()` |
+| Multiplexing | Chặn ở `epoll_wait`, nhiều fd | Netty, Nginx, Redis |
+| Asynchronous | Không chặn cả hai pha | `io_uring` |
+
+### Vì sao epoll thắng
+**Multiplexing** là một thread hỏi kernel "trong N socket, cái nào có dữ liệu?". **`epoll`** đăng ký fd một lần, `epoll_wait` chỉ trả fd sẵn sàng: chi phí theo số fd sẵn sàng, không theo tổng.
+
+```mermaid
+flowchart TD
+  A["epoll_ctl: đăng ký fd một lần"] --> B["epoll_wait: ngủ"]
+  B --> C["Kernel: socket 7, 42 có dữ liệu"]
+  C --> D["Chỉ trả fd sẵn sàng"]
+  D --> E["Xử lý rồi quay lại chờ"]
+  E --> B
+```
+
+### Tomcat, Netty và virtual thread
+Cả ba dựa trên epoll, khác ở chỗ code chạy trên thread nào. Tomcat giữ **8.192 kết nối** nhưng chỉ xử lý **200 request** cùng lúc; virtual thread dời trần đó sang connection pool.
+
+- Tomcat: worker pool, request 201 chờ worker rảnh
+- Netty: handler chạy trên event loop
+- Event loop: một lệnh chặn làm đứng cả loop
+- Virtual thread: JDK đăng ký fd với epoll, park, unpark
+
+### Đĩa, fsync và file descriptor
+`write()` thành công chỉ nghĩa là dữ liệu vào **page cache**; muốn bền phải **`fsync`** hoặc replication. "Too many open files" là limit thấp hoặc **rò rỉ fd**.
+
+```java
+// 20 MB: ~7 giây, một system call mỗi byte
+new FileInputStream(f).read();
+// ~10 ms: đọc theo khối
+new BufferedInputStream(new FileInputStream(f));
+```
+
+### Ghi nhớ
+- Quyết định là thread làm gì khi chờ thiết bị.
+- epoll chỉ trả fd sẵn sàng, chi phí theo số đó.
+- Hệ thống ghi nhiều đều append: tuần tự nhanh hơn hẳn.
+- `write()` chưa bền cho tới khi `fsync`.
+### Điểm phỏng vấn
+- Server port 8080 giới hạn 65.535 kết nối? → Không; giới hạn là fd, bộ nhớ, thread.
+- Request 201 trên Tomcat 200 thread? → Được nhận, chờ worker rảnh.
+- `write()` xong mất điện? → Có thể mất; chỉ mới vào page cache.
+### Lỗi thường gặp
+- `read()` không buffer: một system call mỗi byte.
+- Thấy `%wa` (iowait) cao tưởng CPU đang bận.
+- Tăng ulimit để chữa rò rỉ file descriptor.
+::::
+
+
 ## 1. I/O đi qua những tầng nào
 
 **Ý chính:** I/O là trao đổi dữ liệu với bên ngoài (đĩa, mạng, ngoại vi) qua kernel. Phần đắt nhất không phải system call mà là thời gian chờ thiết bị.

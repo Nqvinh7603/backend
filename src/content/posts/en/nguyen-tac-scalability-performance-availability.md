@@ -22,6 +22,74 @@ The three goals system design rounds probe most are scalability, performance and
 **Picture it:** a restaurant. Scalability is adding kitchens when it gets busy; performance is each dish coming out fast; availability is the restaurant staying open when one cook calls in sick.
 :::
 
+::::sheet
+### Foundational principles
+**Set numeric goals** first, know every technology's limits, and accept **trade-offs**. No option wins on every axis.
+
+- No premature optimisation before you have measurements
+- KISS: no Kafka when an outbox table is enough
+- 80/20: 20% of flows carry 80% of the load
+- Know how it works: Redis is single-threaded, `KEYS *` hangs a node
+
+### CAP and PACELC
+Network partitions will happen, so CAP asks: during a partition, **return an error (C) or possibly stale data (A)**. PACELC adds: otherwise, choose latency or consistency.
+
+```mermaid
+flowchart TD
+  A{"Partition?"} -->|yes| B{"C or A"}
+  B -->|C| C["Error or wait"]
+  B -->|A| D["Answer now, maybe stale"]
+  A -->|no| E{"L or C"}
+  E -->|L| F["Asynchronous replication"]
+  E -->|C| G["Wait for replicas to confirm"]
+```
+
+### Scalability: four levers
+Add resources and capacity grows roughly in step. A sensible order: scale out the **stateless** tier first, the database last.
+
+| Lever | Example |
+| --- | --- |
+| Use resources efficiently | sequential writes, compression |
+| Stateless | no session in instance RAM |
+| Split data, domains | DB per service, sharding |
+| Split reads and writes | primary writes, replicas read, cache |
+
+### Performance: measure, then optimise
+Set targets in throughput and **p99**, find the bottleneck with measurements, decide whether the load is **CPU or I/O**, fix that spot, measure again.
+
+| | CPU-bound | I/O-bound |
+| --- | --- | --- |
+| Signs | CPU near 100% | low CPU, threads waiting |
+| Fix | algorithms, data structures | batching, no N+1, indexes |
+| Thread pool | ≈ core count | cores × (1 + wait ÷ compute) |
+
+### Availability
+**Availability = MTBF / (MTBF + MTTR)**. Recovering faster is usually cheaper than failing less. Availabilities in a chain **multiply**.
+
+```text
+Fails every 30 days, 1 hour to recover:
+  720 / 721            ≈ 99.86%
+Automatic failover, 5 minutes:
+                       ≈ 99.99%
+Chain 99.95% × 99.9% × 99.95% ≈ 99.8%
+Two 99.9% copies in parallel: 99.9999%
+```
+
+### Remember
+- No distributed system gets to "choose CA".
+- CAP's C is not ACID's C.
+- Quorum: R + W > N means reads see the latest write.
+- Under overload, sacrifice minor features to save the core.
+### Interview points
+- State CAP? → During a partition, choose consistency or always answering.
+- Why p99, not the average? → The average hides the slow requests.
+- Raise 99.5% to 99.95%? → Cut MTTR, drop sync dependencies, add redundancy.
+### Common mistakes
+- Optimising before knowing where the bottleneck is.
+- Claiming "sequential always beats concurrent" for I/O-bound work too.
+- Chaining many synchronous calls in a request that needs high availability.
+::::
+
 ## 1. Foundational principles and common trade-offs
 
 **Key idea:** set goals first, know every technology's limits, accept trade-offs, avoid premature optimization and over-engineering. Most design decisions pick one side of a few familiar trade-off pairs.

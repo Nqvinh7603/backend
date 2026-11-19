@@ -25,6 +25,69 @@ Junior nhận một ticket và làm cho nó chạy; senior nhận một *tình h
 **Hình dung:** như bác sĩ: hỏi bệnh và chẩn đoán trước, kê thuốc sau; kê thuốc theo triệu chứng thì bệnh vẫn còn.
 :::
 
+::::sheet
+### Vấn đề là gì
+Vấn đề là **khoảng cách** giữa thực tế một **stakeholder** (người liên quan) cảm nhận và thực tế họ kỳ vọng. Nên có ba cách đóng khoảng cách, không phải một.
+
+```mermaid
+flowchart TD
+  G["Khoảng cách: cảm nhận vs kỳ vọng"] --> A["Đổi thực tế (thường đắt nhất)"]
+  G --> B["Đổi cảm nhận"]
+  G --> C["Điều chỉnh kỳ vọng"]
+```
+
+### Case thang máy giờ cao điểm
+Hai thang quá tải mỗi sáng. Phân rã bằng **causal diagram** (sơ đồ nhân quả) rồi so chi phí từng lá: san **demand** rẻ hơn hẳn tăng **capacity**.
+
+| Hướng | Chi phí | Thời gian |
+| --- | --- | --- |
+| Lắp thêm thang (capacity) | Rất cao | Tháng đến năm |
+| Giãn giờ chấm công (demand) | Gần như 0 | Một tuần |
+| Gương, TV ở sảnh (perception) | Thấp | Một ngày |
+
+### Bảy bước giải quyết
+Bắt đầu bằng **problem statement**: một câu, có stakeholder, có con số, như "p99 4 s lúc 9–10 giờ, mục tiêu < 800 ms". Kết thúc bằng kiểm chứng bằng dữ liệu.
+
+- Định nghĩa → phân rã (MECE) → bỏ nhánh phụ (80/20)
+- Phân tích, kế hoạch → thực hiện, đo, làm PoC
+- Kiểm chứng số trước/sau; giả thuyết sai thì phân rã lại
+- Trình bày top-down: ADR, postmortem
+
+### 5 Whys đến gốc sửa được
+Hỏi "vì sao" lặp lại tới thứ **sửa được ở mức hệ thống**. Ví dụ khách bị trừ tiền hai lần:
+
+```mermaid
+flowchart TD
+  A["Hai bản ghi payment"] --> B["Client retry sau timeout 10 s"]
+  B --> C["Cổng thanh toán mất 12 s"]
+  C --> D["Không idempotency key, không unique"]
+  D --> E["Gốc: giả định client không retry"]
+```
+
+### Checklist review hệ phân tán
+Review thiết kế dùng queue hay nhiều service bằng năm câu hỏi:
+
+- **Order**: thứ tự có được đảm bảo?
+- **Duplication**: chạy hai lần thì sao?
+- **Relationship, direction**: ai sở hữu dữ liệu, ai gọi ai?
+- **Consistency**: sync hay async, chấp nhận lệch bao lâu?
+
+### Ghi nhớ
+- Ba cách: đổi thực tế, đổi cảm nhận, điều chỉnh kỳ vọng.
+- Problem statement luôn có stakeholder và con số.
+- Đo từ góc người dùng trước khi tối ưu.
+- Sự cố: giảm thiệt hại ngay, sửa tận gốc sau.
+### Điểm phỏng vấn
+- Hệ thống quá tải lúc 9 giờ? → Đo trước, thử san demand trước tăng capacity.
+- Sếp bảo "thêm Redis"? → Coi là phương án; hỏi mục tiêu, đo nút thắt.
+- Causal diagram thêm gì cho 5 Whys? → Thấy mọi nhánh khi nhiều nguyên nhân.
+### Lỗi thường gặp
+- Câu đầu tiên cuộc họp là tên công nghệ, không phải vấn đề.
+- 5 Whys dừng ở "lỗi do người" thay vì lỗ hổng hệ thống.
+- Tối ưu query backend khi thời gian thật nằm ở frontend.
+::::
+
+
 ## 1. Vấn đề là gì
 
 **Ý chính:** vấn đề là khoảng cách giữa thực tế một stakeholder cảm nhận và thực tế họ kỳ vọng, nên có ba cách đóng khoảng cách chứ không phải một.

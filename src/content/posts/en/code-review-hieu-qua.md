@@ -27,6 +27,73 @@ Related: [Git and commit conventions](/en/posts/git) for the author's side; [Cle
 **Picture it:** review is like an editor reading a manuscript: the spell-checker handles typos, while the human asks "is the story right and easy to follow?"
 :::
 
+::::sheet
+### What review is for
+Two goals: **quality control** (product and codebase) and **growing people**. As a side effect knowledge spreads and the **bus factor** (how many people can leave before the project stalls) goes up.
+
+- Product: bugs, security holes, behaviour that misses requirements
+- Codebase: design, maintainability, consistency
+- People: reviewer and author learn from each other
+- Not a test replacement, not a place for personal taste
+
+### The life of a PR
+The author carries most of the load: **self-review**, write the description, assign reviewers only when CI is green. Big changes get a group review.
+
+```mermaid
+flowchart TD
+  A["Self-review, write description"] --> C{"CI green?"}
+  C -- no --> A
+  C -- yes --> D{"Big change?"}
+  D -- no --> E["Peer review"]
+  D -- yes --> F["Group review"]
+  E --> G{"Blocking comments left?"}
+  F --> G
+  G -- yes --> A
+  G -- no --> J["Approve, merge"]
+```
+
+### Read a PR in order
+Read **description → tests → design files** (interfaces, entities, migrations) → details. Don't read only the diff: bugs hide where something should have changed too.
+
+- Changed a return value without checking callers
+- Added an enum value without checking the `switch`es
+- Added a column without a migration
+- Backend: also concurrency, timeouts, security, N+1
+
+### Small PRs get real reviews
+Google: about **100 lines** is reasonable, 1,000 is too large. The ~400-line figure comes from SmartBear's study at Cisco, not Google.
+
+| How to split | Example |
+| --- | --- |
+| Refactor apart from behaviour | Rename the package in its own PR |
+| Expand/contract migration | Add column, backfill, then drop old one |
+| Feature flag | Merge parts while still switched off |
+
+### Labelled comments
+Comment on the **code**, not the person; explain why and offer an alternative. **Labels** tell the author what blocks the merge.
+
+| Label | Meaning | Blocks merge? |
+| --- | --- | --- |
+| `TODO` | Real bug, must fix | Yes |
+| `NIT` | Small detail | No |
+| `OPTIONAL` | Suggestion, author decides | No |
+| `FYI` | Just so you know | No |
+
+### Remember
+- What a machine can check goes in CI: format, lint, ArchUnit, secrets.
+- First response within one working day at most.
+- Praise specifically so the author knows what to keep.
+- Block on fast, reliable checks; fix flaky checks at once.
+### Interview points
+- How many lines is right? → The smaller the better, ~100 per Google.
+- 30 comments about formatting? → Put a formatter in CI; taste becomes NIT.
+- Review becoming a bottleneck? → Small PRs, measured response time, CODEOWNERS.
+### Common mistakes
+- Unlabelled comments: every matter of taste becomes a merge condition.
+- Reading only the diff, missing callers and `switch`es that should change.
+- A hard 90% coverage threshold: breeds empty tests to hit the number.
+::::
+
 ## 1. What review is for
 
 **Key idea:** to control quality and to let people on the team learn from each other. Review doesn't replace tests, and it isn't the place to impose personal taste.
@@ -91,6 +158,7 @@ The course's flow, paraphrased:
 ```mermaid
 flowchart TD
   A[Author finishes the feature/bugfix] --> B[Self-review the diff, write an MR description with context]
+
   B --> C{CI build and tests green?}
   C -- no --> A
   C -- yes --> D{Major change?}

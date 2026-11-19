@@ -36,6 +36,85 @@ flowchart LR
   MID -.->|"traps"| SE["Side effects, peek, reusing a stream"]
 ```
 
+::::sheet
+### Functional interfaces
+An interface with exactly **one** abstract method. Lambdas and method references (`String::length`) are just short ways to write an instance of it.
+
+| Interface | Signature | Used for |
+| --- | --- | --- |
+| `Function<T, R>` | `R apply(T)` | `map` |
+| `Predicate<T>` | `boolean test(T)` | `filter` |
+| `Consumer<T>` | `void accept(T)` | `forEach` |
+| `Supplier<T>` | `T get()` | `orElseGet`, factories |
+
+### The lazy pipeline
+Intermediate operations only **describe** work; the terminal operation pulls data through. Elements travel **one at a time** through the whole chain, so `findFirst` can stop early.
+
+```mermaid
+flowchart TD
+  S["Source: a, bb, ccc, dddd"] --> F["filter: a dropped, bb passes"]
+  F --> M["map: BB"]
+  M --> T["findFirst: stops at once"]
+  T -.-> X["ccc, dddd are never read"]
+```
+
+### Collectors you'll use
+`groupingBy` splits by key and takes a downstream collector per group. `toMap` throws `IllegalStateException` on a **duplicate key**, so pass a merge function.
+
+```java
+// revenue per customer, sorted map
+orders.stream().collect(groupingBy(
+    Order::customer, TreeMap::new,
+    summingLong(Order::amount)));
+// duplicate key: keep the largest order
+orders.stream().collect(toMap(
+    Order::customer, Order::amount, Math::max));
+```
+
+### Using Optional properly
+`Optional` is a **return type** for "there may be no result". Don't use it for fields, parameters or collection elements.
+
+- `orElse(x)` always evaluates `x`; `orElseGet` only when empty
+- Missing is a business error: `orElseThrow(...)`
+- `isPresent()` + `get()` is just a longer null check
+- An empty collection beats `Optional<List<T>>`
+
+### The cost of boxing
+A `Stream<Integer>` holds objects, and each step may allocate new ones. `IntStream` and `LongStream` work on primitives directly. Rough run over 10 million numbers, JDK 21:
+
+| Style | Median |
+| --- | --- |
+| `for` loop over `int[]` | ~21 ms |
+| `IntStream` | ~30 ms |
+| `Stream<Long>` + `reduce` | ~73 ms |
+| Parallel `IntStream`, 10 cores | ~6 ms |
+
+### Parallel streams
+`parallel()` runs on `ForkJoinPool.commonPool()`, shared by the whole JVM. It pays off only with big data, CPU-heavy work, **no side effects** and no I/O.
+
+```java
+List<Integer> unsafe = new ArrayList<>();
+IntStream.range(0, 100_000).parallel()
+    .forEach(unsafe::add); // size = 21630
+List<Integer> safe = IntStream.range(0, 100_000)
+    .parallel().boxed().toList(); // 100000
+```
+
+### Remember
+- No terminal operation, nothing runs.
+- `Stream.toList()` returns an unmodifiable list.
+- `sorted` on an infinite stream hangs; put `limit` first.
+- A stream can be consumed only once.
+### Interview points
+- `map` vs `flatMap`? → `flatMap` turns each element into a stream, then flattens.
+- Are streams slower than `for`? → Slightly in hot loops; boxing is the big gap.
+- When not to go parallel? → In request handlers, with I/O, with poorly splitting sources.
+### Common mistakes
+- Business logic in `peek`: `count()` may skip the whole pipeline.
+- Catching checked exceptions in a lambda and returning `null`, hiding the error.
+- `toMap` without a merge function: tests pass, production fails on duplicates.
+::::
+
 ## 1. Functional interfaces: a one-method contract
 
 **Key idea:** a functional interface is an interface with exactly one abstract method (it may add any number of `default` and `static` methods). Any lambda that matches that method's signature is a valid instance.

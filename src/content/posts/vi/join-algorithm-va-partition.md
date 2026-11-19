@@ -27,6 +27,77 @@ Nên đọc trước: cú pháp JOIN ở [ERD, JOIN, GROUP BY](/posts/database-e
 **Hình dung:** nested loop là tra từ điển cho từng từ; hash join là chép danh sách nhỏ lên bảng rồi dò danh sách lớn một lượt; merge join là hai người cầm hai danh sách đã xếp theo ABC cùng dò xuống.
 :::
 
+::::sheet
+### Ba thuật toán join
+Database join bằng ba cách. Không cách nào luôn thắng; **optimizer** chọn theo số dòng ước lượng và index có sẵn.
+
+| Thuật toán | Cần gì | Hợp khi |
+| --- | --- | --- |
+| Nested loop | Index ở bảng trong | Ít dòng, có `LIMIT` |
+| Hash join | Bộ nhớ (`work_mem`) | Join phần lớn hai bảng lớn |
+| Merge join | Hai input đã sắp xếp | PostgreSQL; MySQL không có |
+
+### Hash join chạy thế nào
+Pha **build** đọc input nhỏ vào hash table theo khoá join; pha **probe** đọc input lớn và tra bảng. O(n + m), không cần index, nhưng thiếu bộ nhớ thì **tràn đĩa** (`Batches > 1`).
+
+```mermaid
+flowchart TD
+  S["Input nhỏ"] -->|build| H["Hash table theo khoá join"]
+  L["Input lớn, từng dòng"] -->|probe| H
+  H --> R["Dòng khớp"]
+  H -.->|"vượt work_mem"| D["Tràn đĩa: Batches > 1"]
+```
+
+### Viết JOIN cho đúng
+Optimizer tự sắp thứ tự bảng; việc của bạn là index cột trong `ON` và đặt điều kiện đúng chỗ. Điều kiện trên bảng phải ở **`WHERE`** biến `LEFT JOIN` thành `INNER JOIN`.
+
+```sql
+-- Sai: mất user chưa có đơn
+SELECT u.id, o.id FROM users u
+LEFT JOIN orders o ON o.user_id = u.id
+WHERE o.status = 'PAID';
+-- Đúng: lọc ở ON
+LEFT JOIN orders o ON o.user_id = u.id
+               AND o.status = 'PAID';
+```
+
+### Partition hay shard
+**Partition** chia bảng thành nhiều mảnh trong **một** server: đọc ít hơn, xoá dữ liệu cũ rẻ. **Shard** chia qua **nhiều** server để tăng khả năng ghi.
+
+- Một tháng: 188 ms còn 11,6 ms nhờ pruning
+- Bỏ một tháng: `DELETE` 316 ms, `DETACH` 2 ms
+- PK/unique phải chứa partition key
+- Không lọc theo key: quét cả 15 partition
+
+### Bảng quá lớn thì làm gì
+Đo trước, rồi **leo từng bậc**, chỉ lên bậc tiếp khi bậc hiện tại không đủ. Mỗi bậc đắt và khó quay lại hơn bậc trước.
+
+```mermaid
+flowchart TD
+  A["Viết lại query"] --> B["Index"]
+  B --> C["Archive"]
+  C --> D["Cache"]
+  D --> E["Read replica"]
+  E --> F["Partition, shard"]
+  F --> G["Database khác"]
+```
+
+### Ghi nhớ
+- Nested loop cần index ở bảng trong.
+- Hash join không cần index, cần bộ nhớ.
+- Partition: một server; shard: nhiều server.
+- Leo từng bậc, đừng nhảy thẳng tới sharding.
+### Điểm phỏng vấn
+- Khi nào hash join thắng? → Join phần lớn hai bảng lớn, điều kiện bằng.
+- `Batches: 4` ở node Hash? → Build không vừa `work_mem`, tràn đĩa.
+- Partition `orders` theo ngày hỏng gì? → Unique, FK, truy vấn thiếu key.
+### Lỗi thường gặp
+- Lọc bảng bên phải của `LEFT JOIN` ở `WHERE`.
+- Partition bảng nhỏ hoặc bảng truy vấn chủ yếu theo id.
+- Quên `work_mem` tính cho từng node, không phải từng truy vấn.
+::::
+
+
 ## 1. Nested loop join
 
 **Ý chính:** với mỗi dòng của bảng ngoài (outer), tìm dòng khớp ở bảng trong (inner). Chi phí ≈ số dòng outer × chi phí một lần tìm ở inner, nên inner phải có index trên cột join.

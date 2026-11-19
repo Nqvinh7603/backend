@@ -27,6 +27,79 @@ At every hop of a distributed system, a sender that gets no acknowledgement send
 **Picture it:** idempotency is a sign-for-delivery book at a counter: whoever comes back with the same ticket number is shown their old signature, not handed the goods again.
 :::
 
+::::sheet
+### Why retries are unavoidable
+The sender can't tell "request lost" from "response lost", so it must **retry**. Every channel is therefore **at-least-once**, and retries can duplicate work.
+
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant S as Payment service
+  participant D as Database
+  C->>S: POST /payments (try 1)
+  S->>D: charge, COMMIT
+  S--xC: response lost (timeout)
+  C->>S: POST /payments (retry)
+  S->>D: charge again?
+```
+
+### Exactly-once lives at the receiver
+There's no exactly-once **delivery**. What you can build is exactly-once **processing**: at-least-once plus a receiver that spots the second attempt and skips it.
+
+| Level | How | Result |
+| --- | --- | --- |
+| At-most-once | Send once, no retry | May be lost |
+| At-least-once | Retry until acked | May be duplicated |
+| Exactly-once processing | At-least-once + dedupe | You build it |
+
+### Three ways to be idempotent
+Write "set the target state" instead of "add to it", let a **unique constraint** referee, or record "processed" in a **dedupe table** in the same transaction as the business change.
+
+```sql
+-- conditional update on a state machine
+UPDATE booking SET status = 'PAID'
+WHERE id = 981
+  AND status = 'PENDING_PAYMENT';
+-- second time: 0 rows, nothing changes
+INSERT INTO booking (user_id, request_id, ...)
+VALUES (42, 'b1c9...', ...)
+ON CONFLICT (user_id, request_id) DO NOTHING;
+```
+
+### Idempotency-Key in an API
+In **one transaction**: claim the key with `INSERT ... ON CONFLICT DO NOTHING`, run the business logic, save the response in the same row. 20 concurrent requests with one key create one transaction.
+
+- Claimed: run the logic, save the response, `COMPLETED`
+- Key exists, same hash: replay the stored response
+- Key exists, different hash: `422 IDEMPOTENCY_KEY_REUSED`
+- External calls: two phases `IN_PROGRESS` → `COMPLETED`
+
+### A lock doesn't replace idempotency
+A lock only stops two runs **at the same time**. A retry that arrives after the first run releases the lock starts over; idempotency needs a **durable record** that the work is done.
+
+```mermaid
+flowchart TD
+  A["Try 1: take lock, charge"] --> B["Release lock, response lost"]
+  B --> C["Retry: gets the lock again"]
+  C --> D["Charges a second time"]
+  E["UNIQUE (user_id, request_id)"] -->|"blocks"| D
+```
+
+### Remember
+- Every channel is at-least-once; the receiver must dedupe.
+- The dedupe table and business change share one transaction.
+- Duplicates wait on the unique index, no extra lock needed.
+- Redis dedupe is an early filter, not the source of truth.
+### Interview points
+- Is there exactly-once delivery? → No, only exactly-once processing via dedupe.
+- Concurrent duplicate requests? → The second `INSERT` waits on the unique index.
+- Can a distributed lock replace idempotency? → No, locks don't stop repeat runs.
+### Common mistakes
+- Storing `request_id` without UNIQUE: decorative data only.
+- `existsByRequestId` then insert: two concurrent requests both get through.
+- `DEL` on a lock with a constant value, deleting another client's lock.
+::::
+
 ## 1. Why there is no free "exactly-once"
 
 **Key idea:** the sender can't know whether the request or only the response was lost, so it has to retry, and retries can duplicate. The only way out is for the **receiver** to recognise the second attempt and not redo it.

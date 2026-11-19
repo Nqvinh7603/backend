@@ -38,6 +38,72 @@ flowchart TD
   H --> I["DB stays source of truth"]
 ```
 
+::::sheet
+### A hash or a JSON string
+The right structure means one round trip instead of five, and no races. Reading or changing **single fields**: use a **hash**; always the whole object: a JSON string.
+
+| Need | JSON string | Hash |
+| --- | --- | --- |
+| Read username | `GET` the whole string | `HGET` one field |
+| Update age | read-modify-write, racy | `HSET`, atomic |
+| Get everything | `GET`, one command | `HGETALL` |
+
+### String, List and Stream
+**Strings** for caches, counters, locks. A **List** is a queue without acks: crash after `BRPOP` and the job is gone. Need acks and several consumer groups: use a **Stream**.
+
+```bash
+INCR rl:u1:202611181030   # rate-limit counter
+LPUSH queue job1          # List: no ack
+XADD orders * id o1       # Stream
+XREADGROUP GROUP billing c1 STREAMS orders >
+XACK orders billing <id>  # ack only when done
+```
+
+### Hash, Set and Sorted set
+Each type is a tool for one kind of problem. Set operations on big sets block all of Redis.
+
+- **Hash**: shopping carts, `HINCRBY cart:{u1} p100 2`
+- **Set**: likes, dedup; `SINTER` on big sets blocks the main thread
+- **Sorted set**: leaderboards, top N, delay queues
+- On equal scores, a ZSET orders by member name
+
+### Auto-cancelling a ride after 10 minutes
+A ZSET with `orderId` as member and the expiry time as score. Workers must **claim atomically**: reading then removing in two commands double-cancelled 784 of 2,000 rides.
+
+```mermaid
+flowchart TD
+  A["ZADD: score = now + 10 min"] --> B["Worker: Lua ZRANGE + ZREM"]
+  B --> C["UPDATE ... WHERE status = 'WAITING'"]
+  C -->|1 row| D["Notify via outbox"]
+  C -->|0 rows| E["Driver accepted, skip"]
+  F["DB scan every 5 min"] -.->|safety net| C
+```
+
+### Good habits
+Few round trips, no long work on the server, and every key with a controlled size and TTL.
+
+| Habit | How |
+| --- | --- |
+| Fewer round trips | `MGET`, pipelining |
+| Avoid big keys | `--bigkeys`, delete with `UNLINK` |
+| Spread cache TTLs | add jitter |
+| O(N) commands | no `KEYS` in production |
+
+### Remember
+- `INCR` then a separate `EXPIRE`: the key may live forever.
+- Pipelines aren't atomic; use `MULTI/EXEC` or Lua.
+- Redis is fast but can lose data.
+- The database stays the source of truth.
+### Interview points
+- Hash or JSON string? → Per-field updates: hash; whole object: JSON.
+- What does a List queue lack? → Acks and multiple consumer groups.
+- Workers double-processing a ZSET? → Claim atomically with Lua, or `ZREM` returning 1.
+### Common mistakes
+- Caching JSON then editing one field read-modify-write, losing updates.
+- `SINTER` on two million-member sets while every `GET` waits.
+- Letting Redis be the only place that knows which rides to cancel.
+::::
+
 ## 1. The opening question: a hash or a JSON string?
 
 **Key idea:** if you often read or update individual fields, use a hash, because each update is one atomic command (it runs as a whole, nobody can cut in halfway). If you always read/write the whole object, a JSON string is simpler.

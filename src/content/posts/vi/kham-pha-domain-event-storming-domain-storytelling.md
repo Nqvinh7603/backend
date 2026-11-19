@@ -22,6 +22,69 @@ Phần lớn hệ thống legacy không hỏng vì công nghệ mà vì team ch�
 **Hình dung:** Event Storming là dán nhật ký sự việc lên tường theo thời gian; Domain Storytelling là nghe người trong nghề kể lại một ngày làm việc và vẽ ra.
 :::
 
+::::sheet
+### Hỏi trước khi vẽ
+Đừng tin "yêu cầu đã đủ". Tự đi qua quy trình với **chuyên gia nghiệp vụ**, nghe nhiều hơn nói, hỏi câu mở theo thứ tự **Why → What → How**.
+
+- Why: vì sao xây, vì sao mô hình SaaS
+- What: giải bài toán gì, phương án thay thế
+- How: đo thành công thế nào
+- 5 Whys: hỏi "vì sao" năm lần để tới gốc
+
+### Event Storming mức Big Picture
+Mọi người dán **event nghiệp vụ ở thì quá khứ** lên tường theo thời gian, bỏ event kỹ thuật, rồi tìm **pivotal event** để kẻ ranh giới.
+
+```mermaid
+flowchart TD
+  A["Lịch hẹn đã đặt P"] --> B["Kế hoạch điều trị đã thống nhất P"]
+  B --> C["Đơn thuốc đã giao P"]
+  C --> D["Điều trị đã hoàn tất P"]
+  D --> E["Hồ sơ đã gửi hệ thống quốc gia P"]
+  D --> F["Hoá đơn đã gửi P"]
+```
+
+### Dấu hiệu pivotal event
+Pivotal event là cột mốc: **khó đảo ngược**, thường đổi người thực hiện hoặc mở ra quy trình con. Code xử lý bằng hành động bù, không bằng rollback.
+
+| Event | Vì sao pivotal |
+| --- | --- |
+| Lịch hẹn đã huỷ | phải báo bác sĩ, bệnh nhân |
+| Hoá đơn đã gửi | không sửa, phát hành điều chỉnh |
+| Hồ sơ lễ tân → bác sĩ | đổi người thực hiện |
+
+### Mức Process sang code
+Thêm actor, command, **policy** (luật nghiệp vụ) và **read model** (dữ liệu cần thấy để quyết định). Ánh xạ gần như thẳng sang code.
+
+| Giấy | Trong code |
+| --- | --- |
+| Command | endpoint, method service |
+| Policy | luật trong aggregate hoặc listener |
+| Read model | query, projection riêng |
+| External system | adapter, anti-corruption layer |
+
+### Domain Storytelling và kết hợp
+Người trong nghề kể "**ai làm gì với cái gì**": actor, work object, activity đánh số. Kể chuyện trước cho cả nhóm hiểu, rồi Event Storming tìm event và ranh giới.
+
+- Gọi actor theo vai trò: "bác sĩ", không "anh Nam"
+- Nhánh lỗi vẽ thành câu chuyện riêng
+- Work object đổi nghĩa: tín hiệu ranh giới bounded context
+- Dễ sót vùng người kể coi là hiển nhiên
+
+### Ghi nhớ
+- Workshop dưới 10 người, khối 30–60 phút có nghỉ.
+- Mô hình hoá as-is trước, to-be sau.
+- Nhóm gắn kết cao là ứng viên bounded context.
+- Pivotal event là thứ chảy qua ranh giới module.
+### Điểm phỏng vấn
+- Event Storming là gì? → Dán event nghiệp vụ theo thời gian để hiểu quy trình.
+- Pivotal event dùng làm gì? → Ứng viên ranh giới module, cần hành động bù.
+- Policy phản ứng sau commit cần gì? → Phải idempotent vì event có thể tới hai lần.
+### Lỗi thường gặp
+- Giữ event kỹ thuật như "Đã gọi API" trên tường.
+- Command chỉ là event viết lại ở thể mệnh lệnh.
+- Làm workshop đầu qua loa, người giỏi không quay lại.
+::::
+
 ## 1. Bắt đầu: cà phê, buổi họp đầu và câu hỏi mở
 
 **Ý chính:** trước khi vẽ gì, nói chuyện. Cà phê không chính thức trước, rồi một buổi họp với chuyên gia nghiệp vụ và stakeholder trong hai tuần đầu, nơi bạn nghe nhiều hơn nói.

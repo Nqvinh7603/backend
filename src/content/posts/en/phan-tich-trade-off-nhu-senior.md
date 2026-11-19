@@ -39,6 +39,73 @@ flowchart TD
   G --> H
 ```
 
+::::sheet
+### Dimensions depend on context
+There is no "best option" in general. First agree with stakeholders on the **top three dimensions** and their order, **before** scoring anything.
+
+| Context | Priority dimensions |
+| --- | --- |
+| Startup seeking product-market fit | Feature speed, cost |
+| Bank, large enterprise | Reliability, security, compliance |
+| B2C with many users | Performance, reliability |
+
+### Two kinds of trade-off
+**Dimensional**: between quality attributes. **Alternative**: between concrete options. Picking a technology means picking a point on the attribute curve.
+
+- Dimensional: security vs performance, consistency vs availability.
+- Alternative: SQL vs NoSQL, monolith vs microservices.
+- Say "we favour throughput and replay, so Kafka".
+- Don't just say "I picked Kafka".
+
+### Scoring with ideality
+The TRIZ formula forces you to look at the **denominator**, not only the benefits. Options that cost almost nothing often win.
+
+```text
+Ideality = Σ Benefits
+         / (Σ Resources + Σ Harmful effects)
+
+Lifts overloaded at rush hour:
+  Add a lift: big benefit, big cost
+  Stagger start times: denominator ~0, wins
+```
+
+### Sweet spot or resolve it
+Options sit on a curve: better X means worse Y. Either pick a **sweet spot**, or redesign to push the whole curve toward the origin.
+
+```mermaid
+flowchart TD
+  A{"Cache: freshness vs DB load"} -->|"Pick a point"| B["60-second TTL"]
+  A -->|"Redesign"| C["CDC reads binlog/WAL"]
+  C --> D["Near-instant invalidation"]
+  B --> E["ADR: reason, review trigger"]
+  D --> E
+```
+
+### Coupling creates trade-offs
+Many trade-offs exist because two things that should be independent are **tied together**. Separate them with the **separation principles** and each side optimises on its own.
+
+| Separate by | Software example |
+| --- | --- |
+| Time | Feature flags, nightly batch |
+| Space | Sidecar handles TLS, retry, metrics |
+| Parts and whole | Functional core, imperative shell |
+| Condition | CQRS: separate write and read models |
+
+### Remember
+- Agree on priorities first, score the options second.
+- Default to boring technology; new tech hides unknown harms.
+- Separating components creates new trade-offs too.
+- Record weights and reasons in an ADR.
+### Interview points
+- Two seniors disagree on Kafka vs RabbitMQ? → Agree top three attributes, score, PoC, ADR.
+- What does ideality help with? → It forces costs and harms into the open.
+- How to present a trade-off? → Conclusion, priorities, accepted cost, when you'd switch.
+### Common mistakes
+- Saying "this option has no downsides": listeners assume you didn't analyse it.
+- Scoring five options before agreeing which dimension matters most.
+- Removing a coupling before it causes measurable pain.
+::::
+
 ## 1. What is a trade-off?
 
 **Key idea:** a trade-off appears when there are several solutions and each is good on some dimensions and bad on others. Without trade-offs you wouldn't need a senior engineer, just a lookup table.

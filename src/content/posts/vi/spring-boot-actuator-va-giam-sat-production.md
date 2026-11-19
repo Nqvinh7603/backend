@@ -38,6 +38,72 @@ flowchart LR
   ACT --> LOG[loggers, env, threaddump]
 ```
 
+::::sheet
+### Actuator là gì
+**Actuator** thêm các endpoint vận hành cho app Spring Boot: health, metric, log level, cấu hình. Boot 4.0.5 qua HTTP mặc định **chỉ mở `health`**.
+
+| Endpoint | Làm gì | Nhạy cảm |
+| --- | --- | --- |
+| `health`, `info` | Trạng thái, phiên bản | Thấp |
+| `metrics`, `prometheus` | Số đo | Trung bình |
+| `loggers`, `env` | Đổi log level, xem property | Cao |
+| `heapdump`, `threaddump` | Dump heap, thread | Rất cao |
+
+### Expose và bảo vệ
+Liệt kê **từng** endpoint cần dùng, đưa Actuator sang **cổng riêng** chỉ mạng nội bộ thấy, và bắt xác thực cho mọi thứ ngoài `health`, `info`.
+
+```properties
+management.endpoints.web.exposure.include=\
+  health,info,metrics,prometheus,loggers
+management.server.port=8081
+management.endpoint.health.show-details=\
+  when-authorized
+```
+
+### Liveness và readiness
+Hai câu hỏi khác nhau: **liveness** "có cần restart không", **readiness** "có nên nhận traffic không". DB và cổng thanh toán chỉ vào readiness.
+
+```mermaid
+flowchart TD
+  A["Cổng thanh toán DOWN"] --> B["/health/liveness: 200"]
+  A --> C["/health/readiness: 503"]
+  B --> D["Pod không bị restart"]
+  C --> E["Gỡ khỏi load balancer"]
+  E --> F["Gateway hồi phục, traffic quay lại"]
+```
+
+### Metric với Micrometer
+**Micrometer** giống SLF4J cho metric: code ghi vào `MeterRegistry`, registry xuất sang Prometheus. Mỗi tổ hợp tag là **một time series** riêng.
+
+- `Counter`: chỉ tăng, ví dụ đơn đã đặt.
+- `Gauge`: lên xuống, ví dụ độ dài hàng đợi.
+- `Timer`: số lần, tổng thời gian, phân bố latency.
+- Tag `userId`: 10.000 request thành 10.000 series.
+
+### Cảnh báo theo số nào
+Cảnh báo theo triệu chứng người dùng thấy: **tỷ lệ lỗi** và **p99**. Trung bình che phần đuôi: 2% request chậm 900 ms cho p99 905 ms, trung bình 38 ms.
+
+| Tín hiệu | Ngưỡng ví dụ |
+| --- | --- |
+| Tỷ lệ 5xx | > 1% trong 5 phút |
+| p99 endpoint quan trọng | > 800 ms trong 10 phút |
+| `hikaricp.connections.pending` | > 0 liên tục 5 phút |
+
+### Ghi nhớ
+- Expose khác enable: phải vừa bật vừa expose.
+- Health check phải rẻ và có timeout.
+- RED cho service, USE cho tài nguyên.
+- Đổi log level chỉ trên một instance, mất khi restart.
+### Điểm phỏng vấn
+- Liveness khác readiness? → Liveness fail thì restart; readiness fail thì gỡ khỏi Service.
+- Bảo vệ Actuator thế nào? → Expose tối thiểu, cổng riêng, `EndpointRequest` yêu cầu role.
+- Vì sao không tag `userId`? → Mỗi giá trị một series, nổ bộ nhớ Prometheus.
+### Lỗi thường gặp
+- `exposure.include=*` trên production: `heapdump` lộ mật khẩu và token.
+- Đưa DB vào liveness: DB chậm, cả cụm pod restart dây chuyền.
+- Cảnh báo theo latency trung bình, không bao giờ kêu khi phần đuôi chậm.
+::::
+
 ## 1. Actuator mở gì khi vừa thêm starter
 
 **Ý chính:** thêm `spring-boot-starter-actuator` là có khoảng hai chục endpoint, nhưng qua HTTP chỉ `health` được mở. Mọi endpoint khác vẫn tồn tại, chỉ chưa được expose.

@@ -36,6 +36,71 @@ flowchart LR
   T -->|mentors the next one| N
 ```
 
+::::sheet
+### Mentoring at senior level
+Mentoring is **multiplying the team**: measured by what others can now do alone, not by how many tickets you close. Seniors switch between mentor and coach.
+
+| Role | Does |
+| --- | --- |
+| Mentor | Shares "here's what I'd do" |
+| Coach | Asks so the other finds it |
+| Sponsor | Uses influence to open doors |
+
+### Onboarding a new developer
+The week-one goal: **ship a small change to production**, because it walks the newcomer through build, review, CI/CD, deploy and monitoring.
+
+```mermaid
+flowchart TD
+  A["Before day 1: access, laptop, good first issue"] --> B["Days 1–2: service runs locally"]
+  B --> C["Week 1: first PR, one pairing session"]
+  C --> D["Weeks 2–4: small designed task, shadow on-call"]
+  D --> E["Newcomer fixes the onboarding docs"]
+```
+
+### Pairing and review to teach
+Pairing passes on **tacit knowledge** fastest; review is an asynchronous lesson. Shared rules: the learner holds the keyboard, ask before telling.
+
+- Strong-style: the senior navigates, the junior types.
+- Think aloud: teach the reasoning, not just the result.
+- At most 2–3 key learning points per PR.
+- Praise specifically so they know what to repeat.
+
+### Feedback with SBI
+**SBI** separates facts from judgement: Situation (when), Behavior (observable action), Impact (effect), then ask their view and agree on next steps.
+
+```text
+S: During Tuesday afternoon's deploy,
+B: you merged the migration PR with CI red,
+I: so staging was broken for two hours.
+Ask: What pressure were you under?
+Say "merged with CI red", not "careless".
+```
+
+### Delegating by guidance level
+Pick the level by the person's skill **at this particular task**, then step back over time. Delegate the **problem**, not the solution.
+
+| Level | You say |
+| --- | --- |
+| Follow instructions | "Follow these steps" |
+| Propose, then approve | "Propose two options" |
+| Act, then report | "You decide, tell me before merging" |
+| Own it | "This area is yours" |
+
+### Remember
+- Measure with signals: time to first PR, bus factor.
+- Disagreements: yield on taste, bring data on principles.
+- AI-written code must still be explainable line by line.
+- Docs by Diátaxis: tutorial, how-to, reference, explanation.
+### Interview points
+- How do you onboard a new dev? → Runs on day 1, PR in production week 1.
+- How do you give negative feedback? → Privately, early, with SBI, ask their view.
+- How do you know mentoring works? → They do new things alone, fewer review rounds.
+### Common mistakes
+- Doing it yourself because it's "faster": you stay the bottleneck forever.
+- Onboarding with a week of wiki reading, hiding broken setup steps.
+- Winning arguments with "because I'm the senior", teaching juniors silence.
+::::
+
 ## 1. What mentoring means at senior level
 
 **Key idea:** mentoring helps people grow faster than they would alone, so the team doesn't depend on one person. Seniors are expected to do it as part of the job, not as extra volunteering.

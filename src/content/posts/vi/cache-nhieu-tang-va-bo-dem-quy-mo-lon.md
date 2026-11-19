@@ -24,6 +24,72 @@ Các bài [cache-aside](/posts/cache-aside-va-invalidation) và [sự cố cache
 **Hình dung:** cache nhiều tầng như kho hàng: tủ lạnh ở nhà (client), cửa hàng đầu ngõ (CDN), kho quận (Redis), nhà máy (database). Lấy ở chỗ càng gần càng nhanh, nhưng đổi hàng ở mọi chỗ càng khó.
 :::
 
+::::sheet
+### Cache ở mọi tầng
+Cùng một dữ liệu có thể nằm ở nhiều tầng. Tầng **càng gần client càng rẻ** nhưng càng khó xoá.
+
+```mermaid
+flowchart TD
+  C["Client: Cache-Control, ETag"] --> CDN["CDN: file tĩnh, tên có hash"]
+  CDN --> P["Reverse proxy"]
+  P --> L["Local cache: Caffeine, ns"]
+  L --> R["Redis: dùng chung, ~0,5 ms"]
+  R --> DB["Database: buffer pool"]
+```
+
+### Ba công dụng
+Cache không chỉ để đọc nhanh. Mỗi vai có rủi ro riêng.
+
+- **Tăng tốc**: đọc từ RAM thay vì đĩa và tính lại
+- **Buffer**: giữ tạm dữ liệu chưa tới đích; mất là mất thật
+- **Chia sẻ**: các instance dùng chung session, kết quả
+- Response cá nhân thiếu `Cache-Control: private` có thể lộ qua CDN
+
+### Một Redis chịu được bao nhiêu
+Giới hạn thật thường là **CPU một luồng** và kích thước value, không phải RAM. Vượt thì chuyển sang Cluster.
+
+| Chỉ số | Giá trị tham khảo |
+| --- | --- |
+| `SET` / `GET` | ~50K / ~80K lệnh/s |
+| RAM nên dùng | ≤ 32 GB mỗi instance |
+| `maxclients` | 10.000 mặc định |
+
+### Bộ đếm like cho mạng xã hội
+`UPDATE ... count + 1` khi bài viral nhận 10.000 like/s là tranh **một dòng**. Dùng `HINCRBY` trong Redis, gom lô xuống DB.
+
+```mermaid
+flowchart TD
+  U["User like"] --> API["Like service"]
+  API -->|"INSERT unique"| DB["post_like"]
+  API -->|"insert mới: HINCRBY"| R["Redis counters"]
+  R -->|"job 5 s, gom lô"| PC["post_count"]
+```
+
+### Chọn cấu trúc Redis
+Nhiều yêu cầu "nhanh, ít bộ nhớ" có cấu trúc **may đo** sẵn.
+
+| Bài toán | Cấu trúc |
+| --- | --- |
+| Đọc-tính-ghi bị race | Lua script |
+| Huỷ đơn sau 15 phút | ZSET, score = thời điểm |
+| Đếm IP duy nhất, 12 KB | HyperLogLog |
+| Username đã có chưa | Bloom filter |
+
+### Ghi nhớ
+- Broadcast chưa đọc: mỗi user một con trỏ `last_read_id`.
+- File tĩnh có hash nội dung: TTL 1 năm, không cần purge.
+- Near cache: Caffeine TTL vài giây trước Redis cho key cực nóng.
+- MySQL 8.0 đã bỏ query cache.
+### Điểm phỏng vấn
+- Cache khác buffer? → Cache là bản sao; buffer chưa tới đích.
+- Redis đơn luồng có race? → Một lệnh atomic; đọc rồi ghi vẫn race.
+- Đếm like 1M QPS? → Unique ở DB, `HINCRBY` ở Redis, gom lô.
+### Lỗi thường gặp
+- Tin Redis đơn luồng là hết race giữa các client.
+- `HINCRBY` mỗi lần bấm: double-click, retry làm đếm hai lần.
+- Tăng `unread` cho 10 triệu user mỗi broadcast.
+::::
+
 ## 1. Cache nằm ở đâu
 
 **Ý chính:** mỗi tầng cache một loại dữ liệu khác nhau, với cách xoá khác nhau. Chọn tầng theo câu hỏi "dữ liệu này cũ bao lâu thì chấp nhận được, và ai được xem".
@@ -87,6 +153,7 @@ Pipeline (gửi nhiều lệnh một lượt) đẩy throughput lên vài trăm 
 **Thiết kế đơn giản: một bảng `post_count`.** `SELECT` theo `post_id` thì ổn, nhưng `UPDATE post_count SET like_count = like_count + 1 WHERE post_id = ?` khi một bài viral nhận 10.000 like/s là 10.000 transaction tranh **một dòng**: khoá dòng nối đuôi nhau, mỗi node chỉ vài trăm TPS loại này. Hai cách vá:
 
 - **Gom lô**: cộng dồn trong bộ nhớ rồi `UPDATE ... + 37` mỗi giây. Giảm số lần ghi nhưng một service phải giữ trạng thái, crash là mất phần chưa ghi.
+
 - **Queue trước DB**: like vào Kafka, consumer gom rồi ghi. Bền hơn, nhưng số hiển thị trễ vài giây.
 
 **Lời giải tốt hơn: Redis làm bộ đếm.**

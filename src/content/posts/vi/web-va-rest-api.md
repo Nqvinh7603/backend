@@ -27,6 +27,82 @@ Ví dụ xuyên suốt hai phần là **pet project của khoá học: một n�
 **Hình dung:** gửi thư qua bưu điện: DNS là danh bạ, TCP là chuyển phát có ký nhận, TLS là phong bì niêm phong, method và status code là mẫu thư cả hai bên đều hiểu.
 :::
 
+::::sheet
+### Một request đi qua đâu
+Gõ URL thì trình duyệt hỏi **DNS** lấy IP, mở **TCP** (kết nối tin cậy), bắt tay **TLS** (mã hoá), rồi mới gửi HTTP request.
+
+```mermaid
+flowchart TD
+  A["Gõ URL"] --> B["DNS: tên miền ra IP"]
+  B --> C["TCP handshake, port 443"]
+  C --> D["TLS handshake, kiểm certificate"]
+  D --> E["HTTP request: GET /courses"]
+  E --> F["200 OK + JSON"]
+```
+
+### HTTPS và mô hình Web API
+**HTTPS** là HTTP chạy trên TLS: bảo mật, toàn vẹn, xác thực server bằng certificate do CA ký. **Web API** chỉ trả dữ liệu JSON, client tự vẽ giao diện.
+
+- Chỉ bật TLS 1.2 và 1.3; SSL đã bị khai tử
+- TLS thường terminate ở load balancer hoặc ingress
+- App biết request gốc qua `X-Forwarded-Proto`
+- Một backend phục vụ SPA, mobile app, service đối tác
+
+### Safe và idempotent
+**Safe**: không đổi trạng thái server. **Idempotent**: gọi một hay N lần, trạng thái cuối như nhau; quyết định retry có an toàn không.
+
+| Method | Safe | Idempotent |
+| --- | --- | --- |
+| GET, HEAD, OPTIONS | Có | Có |
+| PUT, DELETE | Không | Có |
+| POST | Không | Không |
+| PATCH | Không | Không đảm bảo |
+
+### Status code và retry
+Năm nhóm: 1xx thông tin, 2xx thành công, 3xx chuyển hướng, **4xx** lỗi client, **5xx** lỗi server. Monitoring, retry, cache đều dựa vào nó.
+
+| Mã | Nghĩa | Retry? |
+| --- | --- | --- |
+| 401 / 403 | Chưa xác thực / không có quyền | Không |
+| 409, 422 | Xung đột, vi phạm nghiệp vụ | Không |
+| 429 | Bị rate limit | Có, theo `Retry-After` |
+| 502, 503, 504 | Lỗi tạm thời ở server | Có, backoff |
+
+### HTTP/2, HTTP/3 và HTTP client
+**HTTP/2** ghép nhiều stream trên một TCP connection, còn nghẽn ở tầng TCP; **HTTP/3** dùng QUIC nên mất gói chỉ chậm đúng stream đó.
+
+```java
+// Tạo một lần, dùng chung: client giữ connection pool
+HttpClient client = HttpClient.newBuilder()
+    .version(HttpClient.Version.HTTP_2)
+    .connectTimeout(Duration.ofSeconds(2))
+    .build();
+// mỗi request: .timeout(Duration.ofSeconds(5))
+```
+
+### CORS
+Trình duyệt áp **same-origin policy**; **CORS** là cách server báo origin nào được đọc response. Postman, curl không phải trình duyệt nên bỏ qua.
+
+- Origin = scheme + host + port
+- JSON, PUT/PATCH/DELETE, `Authorization`: gửi preflight `OPTIONS` trước
+- Spring Security: bật `http.cors(...)` để preflight không bị chặn
+- CORS bảo vệ người dùng, không thay xác thực
+
+### Ghi nhớ
+- GET không bao giờ được có side effect.
+- Retry POST an toàn nhờ Idempotency-Key + UNIQUE constraint.
+- DELETE lần hai trả 404 vẫn là idempotent.
+- `HttpURLConnection` mặc định timeout 0, tức chờ vô hạn.
+### Điểm phỏng vấn
+- PUT khác PATCH? → PUT thay toàn bộ, idempotent; PATCH sửa một phần.
+- 401 khác 403? → 401 chưa xác thực, 403 không có quyền.
+- Postman gọi được, trình duyệt lỗi CORS? → CORS do trình duyệt thực thi.
+### Lỗi thường gặp
+- Trả 200 kèm `{"success": false}` cho mọi lỗi.
+- Tạo HTTP client mới mỗi request, mất connection pool.
+- Phản chiếu mọi `Origin` gửi lên để "sửa" lỗi CORS.
+::::
+
 ## 1. Internet hoạt động như thế nào
 
 **Ý chính:** Internet là mạng của các mạng, mỗi máy có một địa chỉ IP. Gõ một URL thì trình duyệt hỏi DNS lấy IP, mở TCP, bắt tay TLS, rồi mới gửi HTTP request.

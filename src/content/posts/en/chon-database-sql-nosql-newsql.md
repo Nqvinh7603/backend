@@ -24,6 +24,70 @@ In a system design round, "which database?" often gets answered with someone's f
 **Picture it:** choosing a database is like choosing a vehicle. A truck (RDBMS) carries anything but crawls in traffic, a motorbike (key-value) weaves through fast but carries one parcel, and a tanker (columnar) carries only one kind of cargo, but a huge amount of it.
 :::
 
+::::sheet
+### The ceiling of one relational node
+Know what one PostgreSQL/MySQL node handles before reaching for NoSQL. **Contention** (many transactions locking the same row) pulls the ceiling down hard.
+
+| Load (mid-range machine) | Rough ceiling |
+| --- | --- |
+| Simple reads by key | ~20,000 QPS |
+| Writes, low contention | ~1,000 TPS |
+| Writes, high contention | ~200 TPS |
+
+### Why RDBMSs scale out poorly
+An RDBMS is built for one machine with **strong consistency**; splitting it loses joins and transactions. NoSQL is distributed from day one, and many write through an **LSM-tree**.
+
+- Every commit visible everywhere at once: needs consensus
+- Joins, foreign keys assume data in one place
+- B+tree writes are random I/O
+- No auto-sharding: the app or Vitess, Citus handle it
+
+### Choosing a database family
+Ask first: **do you need multi-record transactions**? Then pick by the main query.
+
+```mermaid
+flowchart TD
+  A{"Multi-record transactions?"} -->|yes, fits one node| B["PostgreSQL / MySQL"]
+  A -->|yes, beyond one node| C["NewSQL: TiDB, CockroachDB"]
+  A -->|no| D{"Main query?"}
+  D -->|heavy writes by key| E["Cassandra / ScyllaDB"]
+  D -->|flexible attributes| F["MongoDB"]
+  D -->|scan to aggregate| G["ClickHouse"]
+  D -->|metrics over time| H["TimescaleDB"]
+```
+
+### Columnar and time-series
+OLAP scans millions of rows but few columns, so **column storage** reads only the needed columns and compresses very well. The cost: updating one row is hard.
+
+- ClickHouse: insert in large batches, not row by row
+- Bitmaps and RLE make `WHERE ... IN` very fast
+- TimescaleDB: a hypertable splits into chunks by time
+- Deleting old data = dropping a chunk, instant
+
+### Choosing by contention
+High contention limits the problem, not the database. **Sharding cannot save one hot row**.
+
+| Situation | Suggestion |
+| --- | --- |
+| Low contention | NewSQL or sharded RDBMS |
+| High contention, moderate load | One node, optimistic locking |
+| Flash sale | Redis Lua, queue, stock buckets |
+
+### Remember
+- Divide peak TPS by the ceiling to get node count.
+- Big table: query, index, archive, cache, replica, then shard.
+- NewSQL: cross-shard ACID, paid for with consensus latency.
+- NoSQL: design tables per query, accept eventual consistency.
+### Interview points
+- Why are RDBMSs hard to scale out? → Strong consistency, single-machine joins, random I/O, no sharding.
+- What for revenue reports? → A columnar store like ClickHouse, batch inserts.
+- Hot stock row: does sharding help? → No; split stock into several rows.
+### Common mistakes
+- Treating pgbench numbers as the real ceiling instead of real load tests.
+- Choosing by "lots of QPS" and ignoring contention.
+- Row-by-row inserts into ClickHouse: *too many parts* errors.
+::::
+
 ## 1. The ceiling of a relational database
 
 **Key idea:** before talking about NoSQL or sharding, know how much one PostgreSQL/MySQL node can take. Most systems never go past it.

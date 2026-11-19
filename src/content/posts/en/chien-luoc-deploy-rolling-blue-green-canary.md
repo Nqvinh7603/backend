@@ -23,6 +23,69 @@ Deployments rarely fail because the code is wrong; they fail at the handover: a 
 **Picture it:** changing the tyres on a moving car: one wheel at a time, the new wheel must fit the old axle, and the old one comes off only once the new one grips the road.
 :::
 
+::::sheet
+### Deployment strategies
+They differ in three things: how fast you can roll back, how much extra capacity it costs, and whether **two versions run at once**.
+
+| Strategy | Rollback | Extra cost |
+| --- | --- | --- |
+| Rolling (K8s default) | `rollout undo`, also gradual | A few pods |
+| Blue-green | Switch router to blue: seconds | Double during switch |
+| Canary | Weight back to 0 | Small |
+| Feature flag | Turn flag off: instant | Almost zero |
+
+### How a canary runs
+Send 1–5% of traffic to the new version, **compare it with the old version at the same time**, grow it if the numbers look good, drop it to 0 if not.
+
+```mermaid
+flowchart TD
+  A["Canary 5% traffic"] --> B{"Error rate, p99, SLO burn"}
+  B -->|good| C["25% then 50%"]
+  C --> D["100%, remove old"]
+  B -->|bad| R["Weight back to 0"]
+```
+
+### Deploy is not release
+Deploy puts the binary on machines; release lets users see the feature. A **feature flag** separates the two and can be turned off in seconds.
+
+- **Release flag**: hides unfinished code, lives weeks
+- **Kill switch**: turns off a heavy feature under load
+- **Experiment flag**: splits users by user id hash
+
+### Schema changes with expand/contract
+Versions N and N+1 share one database, so renaming a column takes several releases: **expand**, migrate, and only then **contract**.
+
+```mermaid
+flowchart TD
+  A["Expand: add phone_number, write both"] --> B["Backfill in batches"]
+  B --> C["Read new column, still write both"]
+  C --> D["Write only new column"]
+  D --> E["Contract: drop phone"]
+```
+
+### Three probes and graceful shutdown
+**Readiness** decides whether a pod gets traffic, **liveness** decides whether it is restarted, startup shields both during a slow start.
+
+- Liveness checks internal state only, never the DB
+- `maxSurge: 1, maxUnavailable: 0`: capacity never drops
+- SIGTERM: readiness becomes `REFUSING_TRAFFIC`, in-flight requests finish
+- `preStop` sleep, because endpoint removal runs in parallel
+
+### Remember
+- Every strategy except recreate runs two versions together.
+- Never rename or drop a column with the code change.
+- Code rolls back; a `DROP COLUMN` does not.
+- A canary needs numeric stop criteria.
+### Interview points
+- Readiness vs liveness? → Readiness removes from traffic, liveness restarts the container.
+- Rename a column with no downtime? → Expand/contract over several releases, each one reversible.
+- Blue-green or canary? → Blue-green rolls back instantly; canary limits who sees errors.
+### Common mistakes
+- A liveness probe that checks the database restarts the whole fleet.
+- A 1% canary on low traffic: too few requests to conclude.
+- Leaving feature flags in the code forever.
+::::
+
 ## 1. Six ways to ship a new version
 
 **Key idea:** strategies differ in three things: how fast you can roll back, how much extra capacity you pay for, and whether two versions run at the same time. Rolling is the sensible default, canary is for risky changes, blue-green is for when you need instant rollback.

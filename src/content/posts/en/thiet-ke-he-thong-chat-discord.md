@@ -23,6 +23,74 @@ This is my solution to the homework from the [news feed](/en/posts/thiet-ke-news
 **Picture it:** the gateway is a switchboard holding millions of open lines; the message service is a post office that receives a letter, stamps a sequence number, files it, then sends one copy to each switchboard that has someone waiting for it.
 :::
 
+::::sheet
+### Requirements and numbers
+Chat must deliver in **< 500 ms**, in order per channel, with unlimited history. The expensive part is **deliveries** and always-open connections, not message writes.
+
+| Quantity | Estimate |
+| --- | --- |
+| Writes | 35K/s, peak 100K |
+| Deliveries | 700K/s |
+| Connections | 10M, ~200 gateway nodes |
+| Storage | ~1 PB/year incl. replicas |
+
+### Split sending from receiving
+Send over **REST** (stateless, easy to scale); receive over an always-open **WebSocket gateway**. In between, the message service writes the DB and publishes to Kafka by `guild_id`.
+
+```mermaid
+flowchart TD
+  A["Client A"] -->|"POST + nonce"| M["Message service"]
+  M --> D[("ScyllaDB")]
+  M --> K["Kafka by guild"]
+  K --> G["Guild service"]
+  G --> N["Gateway node"]
+  N -->|WebSocket| B["Client B"]
+```
+
+### Message table and ordering
+Partition by **`(channel_id, bucket)`**, a bucket being a 10-day window, so partitions stay bounded. `message_id` is a **Snowflake**: time-sorted, so it is both the order and the cursor.
+
+```sql
+CREATE TABLE messages (
+  channel_id bigint, bucket int,
+  message_id bigint, content text,
+  PRIMARY KEY ((channel_id, bucket),
+               message_id)
+) WITH CLUSTERING ORDER BY
+  (message_id DESC);
+```
+
+### A million-member server
+Don't fan out per user over the network. Group by **gateway node**: 100K online users become only ~200 internal messages.
+
+- Fan out per node; each node serves its own connections
+- Typing and presence only go to viewers of the channel
+- Lazy presence: only members visible in the list
+- Coalesce identical reads in front of the database
+
+### Disconnects and retries
+Delivery is **at least once**; the client dedupes by `message_id`. A resend with the same `nonce` returns the existing message.
+
+- Heartbeat ~40 s; offline only after a grace period
+- Gone seconds: resume with `session_id` + last sequence
+- Gone long: backfill with `?after=<last id>`
+- Node dies: retry with jitter to avoid a thundering herd
+
+### Remember
+- Send over REST, receive over WebSocket: two separate paths.
+- Partition by channel + time bucket, cluster by Snowflake.
+- Fan out per gateway node, not per user.
+- Report success only after a QUORUM write to the DB.
+### Interview points
+- Why WebSocket over polling? → Pushes instantly, no wasted "anything new?" requests.
+- Order within a channel? → Sort by Snowflake `message_id`, not arrival order.
+- Channel with 100K online? → Fan out per gateway node, lazy presence.
+### Common mistakes
+- Partitioning only by `channel_id`: multi-GB partitions after a few years.
+- No `nonce`: a flaky network shows the message twice.
+- Every client reconnecting at once when a gateway node dies.
+::::
+
 ## 1. Clarify the requirements
 
 **Key idea:** pin the scope: servers (guilds) with many channels, direct messages (DMs), real-time delivery, scrollable history, online status, unread counts. Voice, video and large files are out of scope.

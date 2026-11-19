@@ -39,6 +39,72 @@ flowchart LR
   SS --> CO[Tách commit refactor]
 ```
 
+::::sheet
+### Xử lý lỗi cho đúng
+Coi khối `try` như một transaction: **`catch` phải để lại trạng thái nhất quán**. Chỉ bắt lỗi ở nơi làm được gì đó (retry, fallback), còn lại xử lý tập trung.
+
+```java
+throw new PaymentException(
+  "Failed to capture payment " + paymentId
+  + " for order " + orderId
+  + ": gateway returned 402", cause);
+```
+
+### Checked hay unchecked
+**Checked exception** bắt người gọi `catch` hoặc khai `throws`, nên lan khắp chữ ký. Service Spring dùng **unchecked** cho lỗi domain.
+
+| Loại | Khi nào dùng |
+| --- | --- |
+| Checked | Lỗi người gọi hay phục hồi tại chỗ |
+| Unchecked | Mặc định cho exception domain |
+| Bọc lại | Checked của thư viện, tại boundary, giữ `cause` |
+
+### Mock, fake hay object thật
+Test kiểm **hành vi**, không chép lại cách cài đặt. Mock mọi thứ rồi `verify` từng lời gọi làm test đỏ khi refactor.
+
+- **Object thật**: value object, logic thuần
+- **Fake** (HashMap, `Clock.fixed`): phụ thuộc có trạng thái
+- **Mock**: khi tương tác chính là hành vi
+- SQL, Kafka thật: Testcontainers thay vì mock JDBC
+
+### Bọc SDK sau adapter
+Kiểu của bên thứ ba chỉ sống trong **adapter**; lõi nói chuyện qua interface của mình. Đổi nhà cung cấp là viết adapter mới.
+
+```mermaid
+flowchart TD
+  S["Service"] --> P["Port: SmsSender"]
+  P --> A["Adapter: AcmeSmsSender"]
+  A --> V["SDK Acme"]
+  R["ArchUnit trong CI"] -.->|"chặn import vendor"| S
+```
+
+### Refactor an toàn bằng golden master
+Refactor là đổi cấu trúc, **giữ hành vi**. Ghi output code cũ trên nhiều input, mọi bản sau phải ra y hệt.
+
+```mermaid
+flowchart TD
+  A["Sinh 20.000 input, seed cố định"] --> B["Chạy code cũ, ghi output"]
+  B --> C["Refactor một bước nhỏ"]
+  C --> D{"Output y hệt?"}
+  D -->|có| E["Commit refactor riêng"]
+  D -->|không| F["Revert bước đó"]
+```
+
+### Ghi nhớ
+- Message lỗi: cái gì hỏng, với ai, vì sao, giữ `cause`.
+- Cần năm mock thường là class làm quá nhiều.
+- Tách commit refactor khỏi commit đổi hành vi.
+- Cách làm tròn tiền là quy tắc nghiệp vụ.
+### Điểm phỏng vấn
+- Checked hay unchecked trong Spring? → Domain unchecked, bọc checked của thư viện ở boundary.
+- Khi nào dùng mock? → Khi tương tác là hành vi cần kiểm.
+- Refactor code cũ không test? → Golden master trước, bước nhỏ, chạy test mỗi bước.
+### Lỗi thường gặp
+- Làm tròn tiền ở bước trung gian: lệch 1 đồng ở 338/20.000 đơn.
+- Tin golden master phủ mọi input: đổi `double` sang `BigDecimal` cần probe riêng.
+- Log rồi ném lại ở mọi tầng: một lỗi bị log năm lần.
+::::
+
 ## 1. Xử lý lỗi
 
 **Ý chính:** xử lý lỗi tốt là để lại trạng thái nhất quán, viết message đủ để chẩn đoán lúc 3 giờ sáng, và chỉ bắt lỗi ở nơi làm được gì đó.

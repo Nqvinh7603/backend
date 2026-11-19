@@ -25,6 +25,73 @@ Chọn sai loại nested class có hệ quả thật: một inner class đăng k
 **Hình dung:** inner class như đứa trẻ luôn nắm tay bố mẹ (outer). Chừng nào có ai giữ đứa trẻ, bố mẹ cũng không đi đâu được.
 :::
 
+::::sheet
+### Bốn loại nested class
+Khác nhau ở hai điểm: có **gắn với một outer instance** không, và dùng được ở phạm vi nào. Mặc định chọn **static nested**.
+
+| Loại | Gắn outer | Dùng điển hình |
+| --- | --- | --- |
+| Static nested | không | Builder, node, DTO phụ |
+| Inner | có | iterator, view lên outer |
+| Local | có, nếu non-static | helper trong một method |
+| Anonymous | có, nếu non-static | implement một lần |
+
+### Chọn loại nào
+Đi theo câu hỏi: chỉ là một hàm? cần state của outer? là dữ liệu bất biến? Record, enum, interface lồng đều **ngầm static**.
+
+```mermaid
+flowchart TD
+  A["Cần một kiểu phụ"] --> B{"Chỉ là một hàm?"}
+  B -->|có| L["Lambda, method reference"]
+  B -->|không| C{"Cần state của outer?"}
+  C -->|không| D{"Dữ liệu bất biến?"}
+  D -->|có| R["Record lồng"]
+  D -->|không| S["Static nested"]
+  C -->|có| I["Inner hoặc anonymous"]
+```
+
+### Tham chiếu ẩn tới outer
+Inner class, anonymous class và lambda dùng `this` đều giữ **tham chiếu mạnh** tới outer. Đưa vào chỗ sống lâu là outer không được thu hồi.
+
+- Compiler thêm field ẩn `this$0` vào inner class
+- Listener inner đăng ký vào event bus tĩnh: rò bộ nhớ
+- Thử: buffer 50 MB × 100 job với `-Xmx512m` là OOM
+- Sửa: static nested chỉ nhận thứ nó cần
+
+### Effectively final
+Lambda có thể chạy sau khi method return, trên thread khác, nên nó nhận **bản sao giá trị** biến cục bộ. Cho gán lại thì bản sao lệch bản gốc, nên Java cấm.
+
+```java
+int count = 0;
+Runnable r = () -> count++;  // lỗi biên dịch
+// field thì được: lambda giữ this
+// stream: dùng count(), sum(), reduce
+```
+
+### Lambda khác anonymous class
+Lambda không chỉ là cú pháp ngắn. Khác nhau ở `this`, kiểu đích và state.
+
+| Khía cạnh | Anonymous | Lambda |
+| --- | --- | --- |
+| `this` | chính nó (`Demo$1`) | class bao quanh |
+| Target | interface, class bất kỳ | functional interface |
+| Field riêng | có | không |
+
+### Ghi nhớ
+- Builder luôn là static nested.
+- Túi dữ liệu bất biến: dùng record.
+- Tập trường hợp mang dữ liệu: sealed interface + record.
+- Logic dài vài dòng: tách method có tên.
+### Điểm phỏng vấn
+- Static nested khác inner? → Inner giữ tham chiếu tới một outer instance.
+- Vì sao lambda cần effectively final? → Nó nhận bản sao giá trị biến cục bộ.
+- `this` trong lambda là gì? → Object của class bao quanh.
+### Lỗi thường gặp
+- Double brace initialization: anonymous subclass giữ luôn outer object.
+- Lách effectively final bằng `int[]`, rồi chạy `parallelStream()`.
+- Bỏ `static` khỏi nested class khi không cần outer.
+::::
+
 ## 1. Nested class: bốn loại
 
 **Ý chính:** bốn loại khác nhau ở hai điểm: có gắn với một instance của outer class không, và dùng được ở phạm vi nào. Mặc định chọn static nested.

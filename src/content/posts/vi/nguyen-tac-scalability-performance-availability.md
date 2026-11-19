@@ -22,6 +22,74 @@ Ba mục tiêu mà vòng system design hay xoáy vào là scalability, performan
 **Hình dung:** một quán ăn. Scalability là thêm được bếp khi khách đông; performance là mỗi món ra nhanh; availability là quán không đóng cửa khi một đầu bếp nghỉ ốm.
 :::
 
+::::sheet
+### Nguyên tắc nền
+**Định mục tiêu bằng con số** trước, biết giới hạn của mọi công nghệ, chấp nhận **trade-off**. Không có phương án thắng mọi mặt.
+
+- Tránh tối ưu sớm khi chưa có số đo
+- KISS: không thêm Kafka khi bảng outbox là đủ
+- 80/20: 20% luồng gánh 80% tải
+- Hiểu nguyên lý: Redis đơn luồng, `KEYS *` treo node
+
+### CAP và PACELC
+Partition mạng sẽ xảy ra, nên CAP hỏi: khi partition, **trả lỗi (C) hay trả dữ liệu có thể cũ (A)**. PACELC thêm: lúc bình thường, chọn latency hay consistency.
+
+```mermaid
+flowchart TD
+  A{"Có partition?"} -->|có| B{"C hay A"}
+  B -->|C| C["Trả lỗi hoặc chờ"]
+  B -->|A| D["Trả ngay, có thể cũ"]
+  A -->|không| E{"L hay C"}
+  E -->|L| F["Sao chép bất đồng bộ"]
+  E -->|C| G["Chờ bản sao xác nhận"]
+```
+
+### Scalability: bốn đòn bẩy
+Thêm tài nguyên thì sức chịu tải tăng gần tương ứng. Thứ tự hợp lý: scale out tầng **stateless** trước, database sau cùng.
+
+| Đòn bẩy | Ví dụ |
+| --- | --- |
+| Dùng tài nguyên hiệu quả | ghi tuần tự, nén |
+| Stateless | không giữ session trong RAM |
+| Tách dữ liệu, nghiệp vụ | mỗi service một DB, sharding |
+| Tách đọc/ghi | primary ghi, replica đọc, cache |
+
+### Performance: đo rồi mới tối ưu
+Đặt mục tiêu bằng throughput và **p99**, tìm bottleneck bằng số đo, xác định tải **CPU hay I/O**, sửa đúng chỗ, đo lại.
+
+| | Tải CPU | Tải I/O |
+| --- | --- | --- |
+| Dấu hiệu | CPU gần 100% | CPU thấp, thread chờ |
+| Tối ưu | thuật toán, cấu trúc dữ liệu | batch, tránh N+1, index |
+| Thread pool | ≈ số core | core × (1 + chờ ÷ chạy) |
+
+### Availability
+**Availability = MTBF / (MTBF + MTTR)**. Giảm thời gian khôi phục thường rẻ hơn làm cho ít hỏng. Chuỗi nối tiếp thì **nhân lại**.
+
+```text
+Hỏng 30 ngày/lần, khôi phục 1 giờ:
+  720 / 721            ≈ 99,86%
+Failover tự động, khôi phục 5 phút:
+                       ≈ 99,99%
+Chuỗi 99,95% × 99,9% × 99,95% ≈ 99,8%
+Hai bản 99,9% song song: 99,9999%
+```
+
+### Ghi nhớ
+- Không có hệ phân tán "chọn CA".
+- C của CAP khác C của ACID.
+- Quorum: R + W > N thì đọc thấy bản mới nhất.
+- Quá tải thì "thí tốt giữ xe": tắt tính năng phụ.
+### Điểm phỏng vấn
+- Phát biểu CAP? → Khi partition, chọn nhất quán hoặc luôn trả lời.
+- Vì sao p99, không trung bình? → Trung bình che mất các request chậm.
+- Nâng 99,5% lên 99,95%? → Giảm MTTR, bỏ phụ thuộc đồng bộ, dự phòng.
+### Lỗi thường gặp
+- Tối ưu sớm khi chưa biết bottleneck ở đâu.
+- Nói "tuần tự luôn nhanh hơn đồng thời" cho cả việc I/O.
+- Gọi đồng bộ nhiều service trong một request cần availability cao.
+::::
+
 ## 1. Nguyên tắc nền và các trade-off hay gặp
 
 **Ý chính:** đặt mục tiêu trước, biết giới hạn của mọi công nghệ, chấp nhận trade-off, tránh tối ưu sớm và thiết kế quá tay. Phần lớn quyết định thiết kế là chọn một vế trong vài cặp trade-off quen thuộc.

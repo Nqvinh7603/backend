@@ -34,6 +34,72 @@ flowchart LR
   E --> F
 ```
 
+::::sheet
+### Ước lượng để làm gì
+Ước lượng cho biết hệ thống **cỡ nào**: tìm bottleneck, quyết định cache, số server, có cần sharding. Không cần chính xác, cần đúng **bậc độ lớn**.
+
+- Định mục tiêu: cần chịu bao nhiêu QPS
+- Đánh giá: một database có chịu nổi không
+- Tìm bottleneck: đọc, ghi, băng thông hay dung lượng
+- Quyết định có cần partition, sharding
+
+### Những con số phải thuộc
+1 ngày ≈ 10⁵ giây, nên **1 triệu/ngày ≈ 12/giây**. Gom luỹ thừa 10: **M × K = G** (một triệu bản ghi 1 KB là 1 GB).
+
+| Availability | Chết mỗi năm |
+| --- | --- |
+| 99,9% | ~8,8 giờ |
+| 99,99% | ~52 phút |
+| 99,999% | ~5,3 phút |
+
+### Quy trình tính nhẩm
+Viết đơn vị cạnh mọi con số, quy về **mỗi giây** trước, rồi nhân hệ số **đỉnh** (giờ cao điểm 2–3 lần, flash sale 10–100 lần).
+
+```mermaid
+flowchart TD
+  A["Giả định và nói ra"] --> B["Quy về mỗi giây"]
+  B --> C["Nhân hệ số đỉnh"]
+  C --> D["Dung lượng, RAM, băng thông"]
+  C --> E["Little's Law: thread, connection"]
+  D --> F["Quyết định: cache, server, sharding"]
+  E --> F
+```
+
+### Little's Law
+**L = λ × W**: số request đang xử lý = tốc độ đến × thời gian xử lý. Ra số thread, connection, server.
+
+```text
+2.000 query/s × 5 ms  = 10 connection bận
+2.000 query/s × 50 ms = 100 connection
+→ DB chậm 10 lần làm cạn pool
+30K QPS × 20 ms = 600 request cùng lúc
+```
+
+### Ví dụ URL shortener
+Đề: 10 triệu ghi/ngày, đọc:ghi 100:1, giữ 4 năm. Mỗi bản ghi **~1,1 KB**; mỗi con số dẫn tới một quyết định.
+
+| Đại lượng | Kết quả |
+| --- | --- |
+| Ghi / đọc | 100 TPS / 10K QPS, đỉnh ×3 |
+| Lưu 4 năm | ~17,6 TB, ×3 bản sao ≈ 53 TB |
+| Cache 20% | ~2,2 GB, một node Redis |
+| Độ dài mã | 7 ký tự base62 |
+
+### Ghi nhớ
+- 300 TPS ghi: chưa cần sharding vì ghi.
+- 53 TB mới là lý do chia dữ liệu.
+- Quy tắc 72: tăng 25%/năm thì ~2,9 năm gấp đôi.
+- Chữ Việt có dấu UTF-8 thường 2–3 byte, không phải 1.
+### Điểm phỏng vấn
+- 1 triệu request/ngày là bao nhiêu/giây? → Khoảng 12, đỉnh 30–40.
+- 99,99% được chết bao lâu? → ~52 phút/năm, cần failover tự động.
+- Ước thừa hay ước sát? → Thừa cho thứ khó đổi, sát cho thứ dễ thêm.
+### Lỗi thường gặp
+- Tính theo trung bình mà quên đỉnh, thường gấp 2–10 lần.
+- Nhầm KB với MB vì không viết đơn vị cạnh con số.
+- Tính cache theo link mới thay vì link đang được đọc nhiều.
+::::
+
 ## 1. Ước lượng để làm gì
 
 **Ý chính:** ước lượng để biết kích cỡ hệ thống, đánh giá thiết kế, tìm bottleneck, và quyết định những thứ đắt như sharding. Nó không cho con số đúng, nó cho **bậc độ lớn** đúng.

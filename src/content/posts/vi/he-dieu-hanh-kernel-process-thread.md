@@ -24,6 +24,81 @@ OS hiện ra khi có sự cố: load average 40 mà CPU rảnh, `unable to creat
 **Hình dung:** kernel là quầy lễ tân của toà nhà. Khách (ứng dụng) không tự vào kho mà phải ra quầy (system call); lễ tân quyết định ai dùng phòng họp (CPU) bao lâu.
 :::
 
+::::sheet
+### Kernel làm gì
+**Kernel** là lõi hệ điều hành, chạy quyền cao nhất và là phần duy nhất chạm thẳng phần cứng. Ứng dụng nhờ kernel qua **system call**.
+
+- Trừu tượng hoá: app gọi `read(fd, buf, n)`, driver lo phần cứng
+- Bảo vệ: app lỗi chỉ chết một mình
+- Chia sẻ: hàng trăm process dùng chung vài core
+- Linux là monolithic: scheduler, network, driver đều trong kernel
+
+### System call
+Ứng dụng chạy ở **user mode**, CPU từ chối lệnh đặc quyền. System call là một **trap** (chuyển sang kernel mode có chủ đích), không phải ngắt phần cứng; mỗi lần ~100 ns đến vài µs.
+
+```mermaid
+sequenceDiagram
+  participant App as Ứng dụng
+  participant Libc as glibc
+  participant K as Kernel
+  App->>Libc: read(fd, buf, 4096)
+  Libc->>K: lệnh syscall
+  K-->>Libc: sysret, số byte
+  Libc-->>App: kết quả hoặc errno
+```
+
+### Process và thread
+Process có bộ nhớ riêng; thread chạy bên trong và dùng chung bộ nhớ đó. Với Linux, cả hai đều là **`task_struct`**; platform thread Java là **1:1** với thread OS.
+
+| | Process | Thread |
+| --- | --- | --- |
+| Không gian địa chỉ | Riêng | Chung |
+| Một bên lỗi | Bên kia không sao | Có thể chết cả process |
+| Context switch | Đổi bảng trang, mất TLB | Không đổi bảng trang |
+
+### Context switch và load average
+Đổi thread tốn **1–5 µs** trực tiếp, thêm phần cache nguội. **Load average** trên Linux đếm cả task chờ đĩa (`D`), nên load cao chưa chắc thiếu CPU.
+
+```bash
+vmstat 1                  # cs: switch/giây, r: chờ CPU
+pidstat -w -t -p <pid> 1  # voluntary và involuntary
+top -H -p <pid>           # %CPU từng thread Java
+```
+
+### CPU quota trong container
+CPU limit là **quota theo chu kỳ 100 ms**: `limits.cpu: 1` cho cả container 100 ms CPU mỗi chu kỳ. Một đợt GC song song dùng hết sớm, cả pod bị **throttle** tới chu kỳ sau.
+
+```mermaid
+flowchart TD
+  A["limits.cpu: 1 → cpu.max 100000 100000"] --> B["8 thread chạy song song"]
+  B --> C["Hết 100 ms quota sau 12,5 ms"]
+  C --> D["Đóng băng tới chu kỳ sau"]
+  D --> E["p99 tăng dù usage trung bình 40%"]
+```
+
+### Signal và PID 1
+Dừng pod: Kubernetes gửi **SIGTERM** tới PID 1, chờ 30 giây rồi **SIGKILL**. `ENTRYPOINT` dạng shell làm `sh` là PID 1 và không chuyển tiếp signal.
+
+- Dạng exec: `["java", "-jar", "app.jar"]`
+- Hoặc `exec java $JAVA_OPTS -jar app.jar`
+- Exit 143: chết vì SIGTERM; 137: SIGKILL
+- Cần init thật: `tini`
+
+### Ghi nhớ
+- System call là trap; hại là gọi quá dày, nên buffer.
+- Virtual thread là M:N trên vài carrier thread.
+- Pool CPU-bound cỡ số core, pool I/O lớn hơn.
+- JVM tính `availableProcessors()` từ quota cgroup.
+### Điểm phỏng vấn
+- System call có phải interrupt? → Không, là trap qua lệnh `syscall`.
+- Load 40 trên 8 core, CPU rảnh? → Thường nghẽn đĩa: task `D` được đếm.
+- Pod dùng 40% CPU vẫn chậm? → Throttle theo chu kỳ 100 ms, xem `cpu.stat`.
+### Lỗi thường gặp
+- Tăng `-Xmx` khi gặp `unable to create native thread`.
+- `FileInputStream.read()` từng byte không buffer: mỗi byte một syscall.
+- `ENTRYPOINT` dạng shell: Java không nhận SIGTERM, mất graceful shutdown.
+::::
+
 ## 1. Hệ điều hành và kernel
 
 **Ý chính:** kernel là lõi của hệ điều hành, chạy với quyền cao nhất và là phần duy nhất chạm thẳng vào phần cứng. Ứng dụng nhờ kernel dùng phần cứng qua system call.

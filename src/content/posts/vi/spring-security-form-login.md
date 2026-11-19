@@ -25,6 +25,74 @@ Bài này dựng đăng nhập bằng form cho một web bán hàng render phía
 **Hình dung:** filter chain là dãy cửa kiểm soát ở sân bay. Mỗi cửa làm đúng một việc (soi vé, soi hành lý, kiểm hộ chiếu), và hành khách chỉ tới cổng bay (controller) khi qua hết các cửa.
 :::
 
+::::sheet
+### Security đứng trước controller
+Spring Security là chuỗi **servlet filter** chạy **trước** DispatcherServlet. Request bị từ chối không bao giờ chạm controller.
+
+```mermaid
+flowchart TD
+  T["Tomcat"] --> D["DelegatingFilterProxy"]
+  D --> F["FilterChainProxy"]
+  F --> C{"Chain đầu tiên khớp URL"}
+  C --> W["~15 filter: CSRF, login, ..."]
+  W --> A["AuthorizationFilter, luôn cuối"]
+  A --> S["DispatcherServlet, controller"]
+```
+
+### Luồng đăng nhập form
+`UsernamePasswordAuthenticationFilter` bắt `POST /login`, `ProviderManager` giao cho `DaoAuthenticationProvider`. Chỉ cần khai bean **`UserDetailsService`** và **`PasswordEncoder`**.
+
+- Provider nạp user, so hash bằng `passwordEncoder.matches`.
+- Thành công: đổi session id, chống session fixation.
+- Lưu `SecurityContext` vào `HttpSession`.
+- Request sau: `SecurityContextHolderFilter` nạp lại context.
+
+### Trang login và CSRF
+GET `/login` là trang **của bạn**, POST `/login` do **filter** xử lý. Form POST nào cũng cần **CSRF token**; `th:action` của Thymeleaf tự chèn.
+
+```html
+<form th:action="@{/login}" method="post">
+  <input name="email">
+  <input type="password" name="password">
+  <button>Đăng nhập</button>
+</form>
+<!-- name="email": cần usernameParameter -->
+```
+
+### Phân quyền theo URL
+Luật xét **từ trên xuống**, luật đầu tiên khớp thắng: viết từ cụ thể tới chung, kết thúc bằng `anyRequest().authenticated()`.
+
+| Cách viết | Kiểm chuỗi |
+| --- | --- |
+| `hasRole("ADMIN")` | `ROLE_ADMIN`, tự thêm tiền tố |
+| `hasAuthority("ROLE_ADMIN")` | Đúng `ROLE_ADMIN` |
+| `hasAuthority("order:refund")` | Quyền chi tiết |
+
+### 401, 403 và logout
+`ExceptionTranslationFilter` tách hai đường: **chưa đăng nhập** thì redirect login (hoặc 401), **thiếu quyền** thì 403.
+
+| Tình huống | Kết quả |
+| --- | --- |
+| Anonymous vào `/cart` | Redirect `/login` |
+| USER vào `/admin` | 403, `/access-denied` |
+| `GET /logout` | 404, không đăng xuất |
+| `POST /logout` + CSRF | `/login?logout` |
+
+### Ghi nhớ
+- Principal là record nhỏ, không phải entity JPA.
+- Quyền đọc từ DB, đừng gán cứng `ROLE_USER`.
+- Saved request đưa khách về đúng trang sau đăng nhập.
+- `WebSecurityConfigurerAdapter` đã bị xoá ở Security 6.
+### Điểm phỏng vấn
+- `hasRole` khác `hasAuthority`? → `hasRole` tự thêm `ROLE_`, `hasAuthority` kiểm đúng chuỗi.
+- Vì sao logout phải là POST? → Đổi trạng thái; GET thì `<img>` cũng đăng xuất được.
+- Web và mobile API cùng app? → Hai `SecurityFilterChain`, chain `/api/**` stateless khai trước.
+### Lỗi thường gặp
+- `setHideUserNotFoundExceptions(false)`: lộ email nào đã có tài khoản.
+- JSP bị vòng lặp redirect: quên `permitAll` cho dispatcher `FORWARD`, `ERROR`.
+- AJAX chưa đăng nhập nhận HTML login 200, JavaScript tưởng thành công.
+::::
+
 ## 1. Spring Security đứng ở đâu: từ servlet filter tới SecurityFilterChain
 
 **Ý chính:** Spring Security không nằm trong controller mà là các servlet filter bọc quanh DispatcherServlet. Tomcat chỉ biết một filter tên `springSecurityFilterChain`, filter đó chuyển việc cho các bean Spring.

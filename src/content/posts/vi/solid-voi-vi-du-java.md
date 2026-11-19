@@ -36,6 +36,76 @@ flowchart LR
   D --> DI["DI/Spring: lắp ráp ở composition root"]
 ```
 
+::::sheet
+### SOLID để làm gì
+SOLID là năm cách giảm **chi phí thay đổi**: một thay đổi nghiệp vụ chạm ít file, ít người, ít test hơn.
+
+| Chữ | Ý một dòng |
+| --- | --- |
+| S, O | Một actor một class; thêm biến thể bằng class mới |
+| L | Lớp con giữ hợp đồng lớp cha |
+| I, D | Interface theo vai trò; nghiệp vụ sở hữu interface |
+
+### Một actor, một lý do thay đổi
+SRP không phải "ít method": class chỉ phục vụ **một actor**, tức một nhóm người có thể yêu cầu nó đổi. Báo cáo mẫu trộn tài chính, vận hành và IT.
+
+```mermaid
+flowchart TD
+  J["DailyReportJob: điều phối"] --> R["RevenueCalculator: tài chính"]
+  J --> C["CsvFormatter: vận hành"]
+  J --> S["ReportSender: gửi mail"]
+```
+
+### Thêm biến thể qua điểm mở rộng
+OCP: thêm loại khách STAFF giảm 30% bằng một class mới implement **`DiscountPolicy`**, `RevenueCalculator` không đổi dòng nào.
+
+```java
+interface DiscountPolicy {
+  boolean supports(CustomerType type);
+  BigDecimal apply(BigDecimal amount);
+}
+// Spring inject List<DiscountPolicy>
+```
+
+### Hợp đồng của lớp con
+LSP: chỗ nào chạy đúng với kiểu cha phải chạy đúng với mọi kiểu con. Compiler chỉ kiểm chữ ký; **hợp đồng hành vi** phải kiểm bằng contract test.
+
+- Tiền điều kiện không mạnh hơn cha
+- Hậu điều kiện không yếu hơn cha
+- Bất biến giữ nguyên
+- Không ném `RuntimeException` mới mà client không lường
+
+### Interface nhỏ và hướng phụ thuộc
+ISP: client chỉ thấy method nó dùng. DIP: interface như `ReportSender` đặt ở **package nghiệp vụ**, hạ tầng implement; DI chỉ là cách lắp ráp.
+
+| Khái niệm | Trả lời câu hỏi |
+| --- | --- |
+| DIP | Interface đặt ở đâu, ai import ai |
+| IoC | Ai điều khiển luồng chạy |
+| DI | Object lấy dependency bằng cách nào |
+
+### Khi nào SOLID gây hại
+Áp cho thay đổi tưởng tượng chỉ thêm class và tầng gián tiếp. Đo bằng **chi phí thay đổi**, không bằng số nguyên lý tuân thủ.
+
+- Interface một cài đặt thường thừa, trừ ranh giới hạ tầng
+- Rule of three: biến thể thứ ba thì rút điểm mở rộng
+- Mười class luôn sửa cùng nhau tệ hơn một class
+
+### Ghi nhớ
+- S: tách theo actor, không theo số method.
+- O: tập biến thể đóng thì sealed + `switch` cũng hợp lệ.
+- I: method rỗng hoặc `UnsupportedOperationException` là dấu hiệu vi phạm.
+- D: abstraction thuộc về phía nghiệp vụ.
+### Điểm phỏng vấn
+- Trách nhiệm trong SRP là gì? → Một actor có thể yêu cầu class thay đổi.
+- DIP khác DI thế nào? → DIP là hướng phụ thuộc, DI là kỹ thuật lắp ráp.
+- Ví dụ vi phạm LSP? → Lớp con ném exception với đầu vào cha nhận.
+### Lỗi thường gặp
+- Tạo interface, factory "để sau này mở rộng" khi chỉ có một cài đặt.
+- Interface "của nghiệp vụ" trả `Page<BookingEntity>` của Spring Data.
+- Tách microservice chỉ vì SRP.
+::::
+
 ## 1. Single Responsibility: một actor, một lý do thay đổi
 
 **Ý chính:** SRP không nói "class chỉ làm một việc" hay "ít method"; nó nói class chỉ nên phục vụ **một actor**, tức một nhóm người có thể yêu cầu nó thay đổi. Hai nhóm yêu cầu thay đổi cùng một class là hai trách nhiệm.

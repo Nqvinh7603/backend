@@ -37,6 +37,71 @@ flowchart LR
   F -->|"Load more"| H["Slice: fetch size + 1"]
 ```
 
+::::sheet
+### Paging with OFFSET and LIMIT
+Loading the whole table to show 12 products wastes RAM and bandwidth. Paging fetches one page: **`LIMIT`** is the row count, **`OFFSET`** the rows to skip.
+
+- Page `n` of size `size`: `OFFSET = (n - 1) × size`
+- Page 3, size 10: skip 20 rows
+- Page info lives in the query string, so links can be bookmarked
+- A large OFFSET still reads every skipped row
+
+### Pageable, Page and Slice
+Declare a **`Pageable`** controller parameter and Spring reads `page`, `size` and `sort`. `Pageable` counts pages **from 0**.
+
+| Type | SQL run | Use when |
+| --- | --- | --- |
+| `Page<T>` | page + `count(*)` | you need page numbers |
+| `Slice<T>` | fetch `size + 1` rows | a "load more" button |
+| `List<T>` | page only | you handle navigation |
+
+### Guard what comes from the URL
+`size`, `sort` and filter values all come from outsiders. Cap `size` with `max-page-size` and filter sort columns through an **allow-list**.
+
+```java
+Set<String> SORTABLE = Set.of("price", "name", "id");
+Sort sort = Sort.by(p.getSort().stream()
+    .filter(o -> SORTABLE.contains(o.getProperty()))
+    .toList());
+```
+
+### Specification builds a dynamic WHERE
+A **`Specification<T>`** is one piece of `WHERE`. One function per criterion, returning `null` when empty; `Specification.allOf` skips `null` pieces.
+
+```mermaid
+flowchart TD
+  F["ProductFilter from the URL"] --> A["factoryIn(f)"]
+  F --> B["priceInAnyRange(r)"]
+  F --> C["nameContains(q)"]
+  A --> M["Specification.allOf"]
+  B --> M
+  C --> M
+  M --> R["findAll(spec, pageable)"]
+```
+
+### Parentheses around price ranges
+Several price ranges must be **ORed inside one Specification**, then ANDed with the brand. Get the order wrong and you get every product over 20 million from every brand.
+
+```sql
+where p.factory in (?, ?)
+  and (p.price between ? and ? or p.price >= ?)
+```
+
+### Remember
+- URLs counting from 1: enable `one-indexed-parameters`.
+- Price ranges are an enum; drop unknown slugs.
+- `Product_` metamodel: renaming a field breaks compilation.
+- A 1-n join needs `distinct` or products repeat.
+### Interview points
+- `Page` vs `Slice`? → Page adds `count(*)`, Slice fetches `size + 1`.
+- Why allow-list sort columns? → Unknown columns cause 500s or probe sensitive fields.
+- Deep OFFSET is slow, now what? → Switch to keyset pagination.
+### Common mistakes
+- A required `@RequestParam int page`: no `?page=` means a 400.
+- Page links that drop the user's ticked filters.
+- `LIKE '%keyword%'` can't use a B-tree index.
+::::
+
 ## 1. Why paginate, and what OFFSET/LIMIT do
 
 **Key idea:** loading a whole table to show 12 products wastes memory, bandwidth and time, and gets worse as data grows. Pagination fetches exactly one page with `LIMIT` (how many rows) and `OFFSET` (how many to skip).

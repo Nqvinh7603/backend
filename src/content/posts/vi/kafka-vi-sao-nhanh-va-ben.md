@@ -24,6 +24,86 @@ tags: [kafka, zero-copy, replication, in-sync-replicas, partitioning, consumer-g
 **Hình dung:** Kafka như một cuốn sổ chỉ ghi thêm, có ba bản chép tay ở ba phòng. Người đọc chỉ cần nhớ mình đang ở trang nào; cháy một phòng vẫn còn hai cuốn.
 :::
 
+::::sheet
+### Kafka trong một hình
+Topic chia thành **partition**; mỗi partition là một **log chỉ ghi thêm**, sao sang nhiều broker. "Nhanh" nghĩa là throughput cao, không phải latency thấp nhất.
+
+- Mỗi record có **offset**, không sửa, không xoá khi đọc
+- Một replica là leader, các bản khác là follower
+- Consumer group chỉ lưu offset cho mỗi partition
+- Metadata do KRaft quản lý; Kafka 4.0 bỏ ZooKeeper
+
+### Vì sao broker nhanh
+Broker làm **ít việc nhất có thể**: append tuần tự, gửi byte thẳng ra mạng, không fsync, không xoá khi đọc.
+
+| Kỹ thuật | Vì sao nhanh |
+| --- | --- |
+| Log append-only | I/O tuần tự, không B-tree |
+| Zero-copy `sendfile` | Không copy qua user space |
+| Ghi page cache, không fsync | ACK không chờ đĩa |
+| Chỉ lưu offset | Thêm consumer group gần như miễn phí |
+
+### Zero-copy
+Kafka lưu batch trên đĩa **đúng định dạng gửi qua mạng**, nên dữ liệu đi thẳng page cache sang card mạng. Bật TLS hoặc broker phải nén lại là mất zero-copy.
+
+```mermaid
+flowchart TD
+  D["Đĩa"] --> PC["Page cache"]
+  PC -->|"cách thường"| U["Buffer ứng dụng"]
+  U --> S["Socket buffer"]
+  S --> N["Card mạng"]
+  PC -->|"sendfile"| N
+```
+
+### Phía client: batch, nén, key
+Nút thắt thường là **số request**, không phải đĩa. Producer gom batch, nén cả batch (JSON thường 3–10 lần), và băm **key** để chọn partition.
+
+```java
+props.put("acks", "all");
+props.put("enable.idempotence", "true");
+props.put("linger.ms", "5");
+props.put("compression.type", "lz4");
+// cùng key → cùng partition → giữ thứ tự
+producer.send(new ProducerRecord<>(
+    "payments", accountId, json), callback);
+```
+
+### Partition và consumer group
+**Partition là đơn vị song song.** Trong một group, mỗi partition chỉ thuộc một consumer; thứ tự chỉ đảm bảo **trong một partition**.
+
+```mermaid
+flowchart TD
+  P0["P0"] --> C1["Consumer 1"]
+  P1["P1"] --> C1
+  P2["P2"] --> C2["Consumer 2"]
+  P3["P3"] --> C2
+  P4["P4"] --> C3["Consumer 3"]
+```
+
+### Vì sao Kafka bền
+Bền nhờ **replication**, không nhờ fsync. Record chỉ ACK khi nằm trên đủ replica trong **ISR** (các replica bắt kịp leader). Bộ ba: RF 3, `min.insync.replicas=2`, `acks=all`.
+
+| `acks` | Leader ACK khi | Mất dữ liệu khi |
+| --- | --- | --- |
+| `0` | Không chờ gì | Bất kỳ lỗi nào |
+| `1` | Leader đã ghi | Leader chết trước follower |
+| `all` | Mọi replica trong ISR có | Cả ISR cùng mất |
+
+### Ghi nhớ
+- Kafka đổi vài ms latency lấy throughput.
+- Consumer chỉ đọc tới high watermark, không thấy record có thể mất.
+- Tăng partition làm key đổi partition; không giảm được.
+- Idempotent producer chặn trùng và đảo thứ tự khi retry.
+### Điểm phỏng vấn
+- Không fsync sao vẫn bền? → Record nằm trong RAM nhiều broker, khác rack.
+- Kafka đảm bảo thứ tự thế nào? → Chỉ trong partition; cùng key vào cùng partition.
+- Unclean leader election là gì? → Replica ngoài ISR lên leader: sống nhanh, mất dữ liệu.
+### Lỗi thường gặp
+- Đặt `min.insync.replicas=2` nhưng một service còn `acks=1`: không được bảo vệ.
+- Thiếu ISR, ứng dụng chỉ thấy `TimeoutException`, đổ nhầm cho mạng.
+- Ép `log.flush.interval.messages=1` để "bền hơn": throughput sụp, vẫn không cứu hỏng đĩa.
+::::
+
 Các thí nghiệm trong bài chạy trên cluster 3 broker KRaft (Confluent Platform 7.5, tức Kafka 3.5) với Java client `kafka-clients` 4.1.
 
 ## 1. Kafka trong một hình

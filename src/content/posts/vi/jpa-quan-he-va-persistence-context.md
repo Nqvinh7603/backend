@@ -24,6 +24,69 @@ tags: [jpa, entity-relationships, mapped-by, owning-side, cascade, many-to-many]
 **Hình dung:** FK giống tên chủ ghi trên giấy đăng ký xe. Danh sách xe trong sổ tay của chủ (`mappedBy`) chỉ để tra cứu; muốn đổi chủ thật thì phải sửa giấy đăng ký.
 :::
 
+::::sheet
+### FK nằm ở đâu
+Quan hệ trong Java phải khớp với **khoá ngoại** (FK, cột trỏ tới PK bảng khác) trong DB. Loại quan hệ quyết định FK nằm ở đâu.
+
+| Quan hệ | FK đặt ở | Ghi chú |
+| --- | --- | --- |
+| 1-1 | Bảng phụ thuộc | Thêm `UNIQUE` |
+| 1-n | Phía "nhiều" | Mỗi course lưu `teacher_id` |
+| n-n | Bảng trung gian | Hai cột FK |
+
+### Owning side và mappedBy
+**Owning side** là bên giữ FK (`@JoinColumn`, `@JoinTable`); Hibernate chỉ nhìn bên này để ghi cột. Bên có **`mappedBy`** là inverse side, chỉ để điều hướng. Slide gọi ngược.
+
+```mermaid
+flowchart TD
+  T["Teacher: @OneToMany(mappedBy)"] -.->|"chỉ điều hướng"| C["Course: @ManyToOne + @JoinColumn"]
+  C -->|"Hibernate ghi"| F["Cột teacher_id"]
+```
+
+### Helper ghi cả hai chiều
+Chỉ sửa phía `mappedBy` thì FK vẫn **`null`**. Viết helper cập nhật cả hai chiều, và để mọi quan hệ **LAZY**.
+
+```java
+@OneToMany(mappedBy = "teacher",
+    cascade = {PERSIST, MERGE})
+private List<Course> courses = new ArrayList<>();
+
+public void addCourse(Course c) {
+    courses.add(c);
+    c.setTeacher(this); // ghi owning side
+}
+```
+
+### Quan hệ n-n
+Owning side đặt `@ManyToMany` + `@JoinTable`, bên kia `mappedBy`. Dùng **`Set`**, không cascade xoá; cần thêm cột thì tách **entity trung gian**.
+
+- `List` không thứ tự là "bag": xoá một, chèn lại hết
+- Thêm cột như ngày đăng ký: entity `Enrollment`
+- Không bao giờ cascade `ALL` cho `@ManyToMany`
+
+### Cascade và các bẫy mapping
+Cascade `ALL`/**`orphanRemoval`** chỉ cho composition thật (con không sống thiếu cha). `REMOVE` xoá con khi xoá cha; `orphanRemoval` xoá con khi gỡ khỏi collection.
+
+- `@OneToMany` một chiều thiếu `@JoinColumn`: thêm bảng thừa
+- Inverse `@OneToOne` không lazy được
+- `@MapsId`: profile dùng chung PK với user
+
+### Ghi nhớ
+- FK ở phía "nhiều"; 1-1 thêm `UNIQUE`.
+- Owning side giữ FK; `mappedBy` là inverse.
+- Mọi quan hệ để LAZY, fetch có chủ đích.
+- `@ManyToMany` dùng `Set`.
+### Điểm phỏng vấn
+- `mappedBy` dùng làm gì? → Đánh dấu inverse side, trỏ tên field bên kia.
+- REMOVE khác orphanRemoval? → REMOVE theo cha; orphanRemoval khi gỡ khỏi collection.
+- Vì sao inverse `@OneToOne` load ngay? → Không có FK, phải query để biết null.
+### Lỗi thường gặp
+- Chỉ add vào list phía `mappedBy`, FK lưu xuống là `null`.
+- Dùng `List` cho `@ManyToMany`, bảng trung gian bị xoá chèn lại.
+- Cascade `ALL` cho quan hệ không phải composition.
+::::
+
+
 ## 1. Quan hệ giữa các entity
 
 **Ý chính:** quan hệ trong Java phải khớp với khoá ngoại trong database; JPA cần biết bên nào giữ FK để ghi cột đó.

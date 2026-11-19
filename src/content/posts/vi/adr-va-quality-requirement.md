@@ -38,6 +38,66 @@ flowchart LR
   R --> O["Owner + ngày xem lại"]
 ```
 
+::::sheet
+### ADR là gì
+**ADR** (Architecture Decision Record) ghi **một** quyết định kiến trúc cùng lý do, phương án bị loại và cái giá, để người sau hiểu "vì sao hệ thống như vậy".
+
+- **Context**: vấn đề và ràng buộc
+- **Decision**: chọn gì, kèm trade-off
+- **Alternatives**: phương án bị loại và lý do
+- **Consequences**: hệ quả tốt lẫn xấu; cộng **Status**
+
+### Vòng đời một ADR
+ADR là bản ghi lịch sử: đã `Accepted` thì **không sửa**. Đổi ý thì viết ADR mới và đánh dấu ADR cũ.
+
+```mermaid
+flowchart TD
+  A["ADR-004: Accepted"] -->|"không sửa nội dung"| K["Giữ lý do gốc"]
+  A -->|đổi ý| N["ADR-011: Supersedes ADR-004"]
+  N --> O["ADR-004: Superseded by ADR-011"]
+```
+
+### Quality requirement đo được
+"Nhanh và ổn định" không kiểm tra được. Mỗi yêu cầu cần **con số, điều kiện đo** và cách đo; latency theo percentile, không dùng trung bình.
+
+| Metric | Expected | Actual |
+| --- | --- | --- |
+| Throughput 15 phút | ≥ 1.500 TPS | 1.720 TPS |
+| Latency ở 1.500 TPS | p99 ≤ 300 ms | p99 = 410 ms |
+| RPO / RTO | 0 / ≤ 5 phút | Chưa diễn tập |
+
+### Từ Actual sang sổ rủi ro
+Cột **Actual** biến mong muốn thành kiểm tra. Dòng trượt mục tiêu (p99 410 ms) hoặc chưa chứng minh (failover) thành rủi ro.
+
+| Rủi ro | Giải pháp | Trạng thái |
+| --- | --- | --- |
+| p99 410 ms > 300 ms | Fraud check sang async | Đang làm |
+| Chưa diễn tập failover | Diễn tập trên staging | Đã lên lịch |
+| Nước có hơn 3 cấp | Thêm cột khi cần | Chấp nhận |
+
+### Schema trả lời rủi ro
+Trong solution design address component, mỗi cột đặc biệt trả lời một rủi ro cụ thể.
+
+- `admin_level1..3`: cột cấp hành chính chung, không riêng từng nước
+- `request_id` UNIQUE: an toàn khi client retry
+- `version`: optimistic locking khi người dùng và job cùng sửa
+- `verify_status`: state rõ ràng, không phải cờ boolean
+
+### Ghi nhớ
+- Không có Alternatives thì không có quyết định, chỉ có mô tả.
+- Mỗi dòng rủi ro cần người chịu trách nhiệm và ngày xem lại.
+- "Chấp nhận" phải ghi ai chấp nhận và vì sao.
+- Không thêm cấp hành chính thứ 4 vì YAGNI.
+### Điểm phỏng vấn
+- Vì sao "1.500 TPS" chưa đủ? → Thiếu điều kiện đo nên không kiểm tra được.
+- Đổi ý về ADR đã Accepted? → Viết ADR mới Supersedes, không sửa ADR cũ.
+- Quality requirement đổi kiến trúc? → p99 ≤ 300 ms buộc fraud check bất đồng bộ.
+### Lỗi thường gặp
+- Sửa nội dung ADR cũ cho khớp hiện tại, mất dấu lý do.
+- Ghi throughput không kèm thời gian duy trì, payload, môi trường đo.
+- Sổ rủi ro không có chủ: ai cũng biết, không ai làm.
+::::
+
 ## 1. ADR: ghi lại quyết định và lý do
 
 **Ý chính:** ADR (Architecture Decision Record) ghi **một** quyết định kiến trúc cùng lý do, các phương án bị loại và cái giá phải trả, để người sau hiểu "vì sao hệ thống như vậy".

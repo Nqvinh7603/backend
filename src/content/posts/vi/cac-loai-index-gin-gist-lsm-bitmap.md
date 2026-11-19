@@ -24,6 +24,74 @@ B-tree giỏi "bằng", "trong khoảng" và "sắp xếp", nhưng backend còn 
 **Hình dung:** B-tree là danh bạ xếp theo tên; GIN là mục lục cuối sách (từ → các trang); GiST là bản đồ chia vùng lồng nhau; LSM là sổ nháp ghi nối tiếp, thỉnh thoảng chép gọn lại.
 :::
 
+::::sheet
+### Chọn index theo toán tử
+Index được chọn theo **toán tử và kiểu**, không theo tên cột. Nhìn `WHERE`/`ORDER BY` trước, rồi mới chọn loại.
+
+| Truy vấn | PostgreSQL |
+| --- | --- |
+| `=`, khoảng, sắp xếp | B-tree |
+| Chứa phần tử, JSON, từ khoá | GIN |
+| Chồng lấn, gần nhất | GiST / SP-GiST |
+| Giá trị hiếm (`PROCESSING`) | Partial index |
+
+### GIN: mục lục cuối sách
+**GIN** là inverted index: mỗi phần tử (tag, key JSON, từ) trỏ tới danh sách dòng chứa nó. "Chứa X và Y" là giao hai danh sách.
+
+```mermaid
+flowchart TD
+  R1["id 1: kafka, java"] --> K["kafka → 1, 3"]
+  R3["id 3: kafka, redis"] --> K
+  R3 --> D["redis → 2, 3"]
+  Q["tags @> kafka, redis"] --> K
+  Q --> D
+```
+
+### Toán tử đúng mới dùng GIN
+Cùng kết quả nhưng planner không tự đổi câu. GIN chỉ phục vụ toán tử trong **operator class** của nó.
+
+```sql
+-- Seq Scan 18 ms: không dùng GIN
+WHERE 'tag49' = ANY(tags)
+-- GIN 3,6 ms
+WHERE tags @> ARRAY['tag49']
+-- jsonb ->> = cần expression index
+WHERE (attrs->>'author_id')::int = 42
+```
+
+### GiST chống đặt phòng trùng
+GiST là cây **hộp bao** cho khoảng và toạ độ. **Exclusion constraint** cấm hai booking cùng phòng chồng giờ, đúng cả khi chạy song song.
+
+```sql
+EXCLUDE USING gist (
+  room_id WITH =,
+  during  WITH &&
+)  -- lỗi 23P01 khi trùng
+```
+
+### Bitmap và LSM-tree
+PostgreSQL không có bitmap index lưu sẵn, chỉ dựng **bitmap lúc chạy**. **LSM-tree** đổi ghi ngẫu nhiên thành ghi tuần tự, gộp file ở nền.
+
+- LSM ghi: memtable + WAL, đầy thì flush ra SSTable
+- LSM đọc: bloom filter bỏ qua file chắc chắn không có key
+- Hợp với event, log, time-series ghi là chính
+- Rủi ro: compaction tụt hậu, đọc chậm dần, đĩa đầy
+
+### Ghi nhớ
+- Hash chỉ phục vụ `=`: không range, không sort.
+- GIN trả dòng không thứ tự, đi kèm Bitmap Heap Scan.
+- GIN `fastupdate` bật: ghi rẻ, nhưng có cú nhảy p99.
+- Nạp lớn lần đầu: tạo GIN sau khi nạp.
+### Điểm phỏng vấn
+- Exclusion constraint hơn UNIQUE ở đâu? → Cấm chồng lấn khoảng, không chỉ bằng nhau.
+- Khi nào chọn LSM-tree? → Ghi chiếm đa số, truy cập theo key.
+- Bitmap index khác bitmap scan? → Lưu sẵn trên đĩa, so với dựng trong RAM.
+### Lỗi thường gặp
+- Dùng `= ANY(tags)` rồi thắc mắc vì sao GIN không được dùng.
+- Dùng bitmap index lưu sẵn cho bảng OLTP: tranh khoá, deadlock.
+- Kiểm tra trùng giờ bằng `SELECT` rồi `INSERT`: race condition giữa transaction.
+::::
+
 ## 1. Hash index: phần còn thiếu
 
 **Ý chính:** hash chỉ trả lời "bằng giá trị này". Hàm băm cố ý **phá thứ tự**, nên không có range, sort, `UNIQUE` hay nhiều cột.

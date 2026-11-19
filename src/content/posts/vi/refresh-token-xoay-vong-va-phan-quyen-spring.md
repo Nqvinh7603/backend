@@ -24,6 +24,81 @@ Access token 15 phút thì người dùng cần cách lấy token mới mà khô
 **Hình dung:** refresh token như vé gửi xe có số seri: mỗi lần lấy xe ra đổi vé mới. Ai cầm vé cũ quay lại nghĩa là vé đã bị sao chép, nên bãi khoá luôn cả chuỗi vé.
 :::
 
+::::sheet
+### Refresh token trong database
+Refresh token phải **thu hồi được**, nên nó là bản ghi trong DB: chuỗi ngẫu nhiên 256 bit, **không phải JWT**. DB chỉ lưu SHA-256, gắn `familyId` theo lần đăng nhập.
+
+| Cột | Để làm gì |
+| --- | --- |
+| `tokenHash` | Lộ DB không lộ token |
+| `familyId` | Gom token cùng một lần đăng nhập |
+| `revokedAt`, `expiresAt` | Thu hồi, hết hạn |
+
+### Xoay vòng và phát hiện dùng lại
+Mỗi lần refresh: thu hồi token cũ, phát token mới cùng family. Token **đã thu hồi** xuất hiện lại nghĩa là bị sao chép, nên thu hồi **cả family**.
+
+```mermaid
+sequenceDiagram
+  participant U as Người dùng
+  participant A as Kẻ trộm
+  participant API
+  U->>API: refresh với R1
+  API-->>U: R2, R1 bị thu hồi
+  A->>API: refresh với R1 đánh cắp
+  API-->>A: 401, thu hồi cả family
+```
+
+### Ba chi tiết quyết định đúng sai
+Code xoay vòng ngắn, nhưng thiếu một trong ba chi tiết này là hỏng âm thầm.
+
+- **`PESSIMISTIC_WRITE`**: hai tab refresh không cùng thành công
+- **`noRollbackFor`**: trả 401 mà việc thu hồi vẫn commit
+- `Clock` inject: test dời thời gian, không `sleep`
+
+### Cookie và logout
+Refresh token đi trong cookie có `Path` hẹp, access token đi trong body. Logout thu hồi family của thiết bị và xoá cookie bằng `Max-Age=0`.
+
+```text
+Set-Cookie: refresh_token=...; HttpOnly; Secure;
+  SameSite=Strict; Path=/api/v1/auth
+```
+
+### Role, authority và permission
+Spring chỉ có **`GrantedAuthority`** (một chuỗi). Role là authority có tiền tố `ROLE_`; permission trong lab là (method, path) lưu DB, kiểm bằng `AuthorizationManager` tự viết.
+
+```mermaid
+flowchart TD
+  T["Role trong token"] --> M["AuthorizationManager"]
+  M -->|"một câu JOIN"| P["permission_role"]
+  P --> R{"Khớp method + path?"}
+  R -->|"có"| C["@PreAuthorize, rồi service"]
+  R -->|"không"| F["403"]
+```
+
+### Hai lớp kiểm quyền
+Quyền URL hỏi "role này gọi endpoint này được không"; **`@PreAuthorize`** và service lo luật URL không diễn đạt được, như "không tự xoá mình".
+
+| Ai gọi `DELETE /users/{id}` | Kết quả |
+| --- | --- |
+| HR có permission, không ADMIN | 403 |
+| ADMIN | 204 |
+| ADMIN xoá chính mình | 400 |
+
+### Ghi nhớ
+- Refresh token: ngẫu nhiên, lưu hash, xoay mỗi lần dùng.
+- Dùng lại token đã thu hồi → thu hồi cả family.
+- `hasRole('ADMIN')` kiểm authority `ROLE_ADMIN`.
+- Test tích hợp đủ 200, 403 và 401.
+### Điểm phỏng vấn
+- Vì sao SHA-256 mà không BCrypt? → Token đã ngẫu nhiên 256 bit, cần tra nhanh.
+- Dễ sai gì khi cài xoay vòng? → Thiếu khoá dòng, rollback mất việc thu hồi.
+- Permission tra DB mỗi request, production đổi gì? → Cache permission theo role.
+### Lỗi thường gặp
+- `@ExceptionHandler(Exception.class)` biến 403 của `@PreAuthorize` thành 500.
+- Đọc role sau khi transaction đóng: `LazyInitializationException`.
+- Mạng chập chờn gửi lại token cũ, người dùng thật bị đá ra.
+::::
+
 ## 1. Thiết kế refresh token trong database
 
 **Ý chính:** refresh token phải thu hồi được, nên nó là bản ghi trong DB. Lưu hash chứ không lưu chuỗi gốc, gắn `familyId` để biết các token sinh ra từ cùng một lần đăng nhập.

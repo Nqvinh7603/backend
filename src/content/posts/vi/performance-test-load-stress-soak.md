@@ -23,6 +23,68 @@ Một bài load test sai cho ra con số đẹp và một sự cố thật vài 
 **Hình dung:** kiểm tra một cây cầu: load test cho xe chạy đúng lưu lượng giờ cao điểm, stress test chất thêm tới khi nứt, soak test để xe chạy cả tuần xem có mỏi kim loại.
 :::
 
+::::sheet
+### Các loại test
+Loại test chọn theo **câu hỏi** cần trả lời, không theo công cụ. Cùng một script, chỉ khác hình dạng tải theo thời gian.
+
+| Loại | Câu hỏi | Bắt được |
+| --- | --- | --- |
+| Load | Tải dự kiến đạt SLO? | Hồi quy hiệu năng |
+| Stress, spike | Quá tải hay tăng vọt thì sao? | Gãy không êm, autoscale chậm |
+| Soak | Chạy 4–24 giờ có xuống cấp? | Rò bộ nhớ, connection |
+| Capacity | Tối đa bao nhiêu còn đạt SLO? | Điểm gãy |
+
+### Mục tiêu từ SLO
+Mục tiêu là một câu có số: **"p99 < 300 ms ở 450 req/s trong 30 phút, lỗi < 0,1%"**. Ghi ngưỡng vào script để pipeline tự fail.
+
+- Tốc độ: peak thật × dự phòng, 300 × 1,5 = 450
+- Hỗn hợp: 70% danh sách, 20% chi tiết, 10% đặt hàng
+- Ngưỡng p95, p99 theo nhóm endpoint
+- CPU < 70% ở peak để còn chỗ failover
+
+### Open và closed model
+**Closed**: N user chờ response mới gửi tiếp, server chậm thì tải tự giảm. **Open**: gửi theo tốc độ đến cố định, giống người dùng Internet thật.
+
+```mermaid
+flowchart TD
+  A["Server chậm 0,1 s thành 2 s"] --> B{"Mô hình tải?"}
+  B -->|closed, 100 user| C["91 xuống 33 req/s"]
+  B -->|open| D["Vẫn 500 req/s"]
+  C --> E["Che giấu quá tải"]
+  D --> F["Lộ hàng đợi, timeout"]
+```
+
+### Coordinated omission
+Công cụ chờ response **không gửi** trong lúc server đứng hình, nên bỏ sót đúng các request chờ lâu nhất. Sửa: tính latency từ lúc **lẽ ra phải gửi**.
+
+| Server đứng 1 s mỗi 5 s | p99 |
+| --- | --- |
+| Closed, tính từ lúc gửi thật | 2,6 ms |
+| Tính từ lúc lẽ ra gửi | 975 ms |
+
+### Đo và tìm bottleneck
+**RED** (Rate, Errors, Duration) cho service, **USE** (Utilization, Saturation, Errors) cho tài nguyên. Tăng tải từng bậc, tìm thứ bão hoà đầu tiên.
+
+- CPU thấp, chờ `getConnection`: pool DB cạn
+- Soak latency tăng dần: GC, rò bộ nhớ
+- Nhiều thread `BLOCKED`: lock trong ứng dụng
+- CPU trung bình thấp mà p99 cao: bị throttle
+
+### Ghi nhớ
+- Đọc percentile, không đọc trung bình.
+- Gộp histogram rồi mới tính p99, không trung bình p99.
+- Môi trường, dữ liệu cỡ production; bỏ vài phút warm-up.
+- JMH đo một hàm; load test đo cả hệ thống.
+### Điểm phỏng vấn
+- Coordinated omission là gì? → Công cụ ngừng gửi khi server đứng, bỏ sót mẫu xấu.
+- Open hay closed model? → Open cho traffic Internet, closed cho số client cố định.
+- 800 req/s, CPU 40%? → Tìm saturation: pool, thread, lock, throttle.
+### Lỗi thường gặp
+- Dùng closed model cho API công khai: p99 đẹp, người dùng chờ cả giây.
+- Bộ tạo tải là bottleneck: server rảnh, k6 báo `dropped_iterations`.
+- Dữ liệu nhỏ, id cố định nằm gọn trong cache, cho số đẹp giả.
+::::
+
 ## 1. Năm loại test, mỗi loại trả lời một câu hỏi
 
 **Ý chính:** loại test được chọn theo câu hỏi cần trả lời, không theo công cụ. Cùng một script, chỉ khác hình dạng tải theo thời gian.

@@ -24,6 +24,68 @@ tags: [system-design-case-study, heartbeat, timing-wheel, kafka, redis, iot]
 **Hình dung:** như người gác cổng có 1 triệu đồng hồ hẹn giờ: mỗi lần thiết bị "điểm danh" thì vặn lại đồng hồ của nó; đồng hồ nào reo là thiết bị đó mất tích. Cái khó là đừng để chính người gác ngủ gật rồi tưởng tất cả đều mất tích.
 :::
 
+::::sheet
+### Đề bài và con số
+1 triệu thiết bị IoT gửi **heartbeat** (tín hiệu "còn sống") mỗi 3 giây; im quá ngưỡng thì báo **mất kết nối**, trễ ≤ 5 s.
+
+| Đại lượng | Kết quả |
+| --- | --- |
+| Heartbeat/s | 1M / 3 ≈ 333K/s |
+| Heartbeat/ngày | ~29 tỷ |
+| Trạng thái | 1M × ~100 B ≈ 100 MB |
+
+### Bài toán là hẹn giờ
+Trạng thái vừa RAM, nên cái khó là **hẹn giờ** cho 1M đối tượng. `UPDATE last_seen` mỗi heartbeat vượt xa sức ghi của PostgreSQL (~1K–20K ghi/s).
+
+- A. Cột `last_seen` + job quét: không chịu nổi
+- B. Redis ZSET, score = deadline: đơn giản
+- C. Kafka + timing wheel: scale theo partition
+- D. Delay message mỗi heartbeat: quá nhiều message
+
+### Kafka và timing wheel
+Partition theo **device_id** nên một thiết bị luôn về cùng worker. Worker giữ deadline trong RAM bằng **timing wheel** (vòng ô thời gian, thêm O(1)).
+
+```mermaid
+flowchart TD
+  D["1M thiết bị"] --> G["Ingest gateway"]
+  G -->|"key = device_id"| K["Kafka heartbeats"]
+  K --> W["Worker: map + timing wheel"]
+  W --> S["Kafka device-status"]
+  S --> A["Alert service"]
+```
+
+### Chọn Redis ZSET hay Kafka
+Mỗi heartbeat B gọi `ZADD`; checker mỗi giây `ZRANGEBYSCORE -inf now`. C chỉ ghi Kafka và cập nhật RAM, nhưng tự xử lý **rebalance**.
+
+| | B: Redis ZSET | C: Kafka + wheel |
+| --- | --- | --- |
+| Đường nóng | Một lệnh Redis | Kafka + RAM |
+| Hợp khi | < ~100K/s, chưa có Kafka | Vài trăm nghìn/s |
+| Khó ở | Vận hành cluster | Rebalance, watermark |
+
+### Chặn báo động giả
+Hỏng nặng nhất là báo hàng loạt offline vì chính hệ thống chậm. **Consumer lag** 20 s làm mọi deadline hết hạn giả.
+
+- Deadline theo thời gian dữ liệu, hết hạn tới **watermark**
+- Lag > 2 s: ngừng phát hiện partition đó
+- Worker mới nhận partition: chờ thời gian ân hạn
+- Cả vùng rớt: gom thành một sự cố
+
+### Ghi nhớ
+- Dùng thời điểm server nhận, không dùng đồng hồ thiết bị.
+- Gia hạn rẻ: chỉ cập nhật deadline trong `HashMap`.
+- Một offline một cảnh báo: key `deviceId + offlineSince`.
+- Lịch sử heartbeat đẩy sang kho rẻ, ngoài đường phát hiện.
+### Điểm phỏng vấn
+- Vì sao không ghi DB mỗi heartbeat? → 333K UPDATE/s vượt sức một node.
+- Partition theo device_id để làm gì? → Một worker giữ trạng thái, không cần khoá.
+- Consumer trễ 30 s thì sao? → Hết hạn theo watermark, lag cao thì tạm ngừng.
+### Lỗi thường gặp
+- Tính deadline bằng đồng hồ máy worker, lag thành triệu cảnh báo giả.
+- Gửi 50.000 tin khi cả vùng mất mạng thay vì một sự cố.
+- Báo online/offline liên tục khi thiết bị chập chờn, không giới hạn.
+::::
+
 ## 1. Làm rõ yêu cầu
 
 **Ý chính:** chốt con số và định nghĩa "mất kết nối" trước; đề gốc để mở độ trễ báo động và cách cấu hình ngưỡng.

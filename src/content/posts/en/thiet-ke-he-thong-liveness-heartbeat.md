@@ -24,6 +24,68 @@ tags: [system-design-case-study, heartbeat, timing-wheel, kafka, redis, iot]
 **Picture it:** a gatekeeper with 1 million kitchen timers. Every time a device "checks in", its timer is reset; whichever timer rings means that device is missing. The hard part is making sure the gatekeeper doesn't doze off and then think everyone is missing.
 :::
 
+::::sheet
+### The problem and its numbers
+1 million IoT devices send a **heartbeat** ("I'm alive" signal) every 3 seconds; silent past the threshold means **disconnected**, alerted within 5 s.
+
+| Quantity | Result |
+| --- | --- |
+| Heartbeats/s | 1M / 3 ≈ 333K/s |
+| Heartbeats/day | ~29 billion |
+| State | 1M × ~100 B ≈ 100 MB |
+
+### It is a timer problem
+The state fits in RAM, so the hard part is **timers** for 1M objects. An `UPDATE last_seen` per heartbeat far exceeds PostgreSQL's write rate (~1K–20K writes/s).
+
+- A. `last_seen` column + scan job: can't keep up
+- B. Redis ZSET, score = deadline: simple
+- C. Kafka + timing wheel: scales by partition
+- D. A delay message per heartbeat: far too many
+
+### Kafka and a timing wheel
+Partition by **device_id** so one device always lands on the same worker. The worker keeps deadlines in RAM in a **timing wheel** (a ring of time slots, O(1) insert).
+
+```mermaid
+flowchart TD
+  D["1M devices"] --> G["Ingest gateway"]
+  G -->|"key = device_id"| K["Kafka heartbeats"]
+  K --> W["Worker: map + timing wheel"]
+  W --> S["Kafka device-status"]
+  S --> A["Alert service"]
+```
+
+### Redis ZSET or Kafka
+With B every heartbeat is a `ZADD`; a checker runs `ZRANGEBYSCORE -inf now` each second. C only writes Kafka and updates RAM, but handles **rebalances** itself.
+
+| | B: Redis ZSET | C: Kafka + wheel |
+| --- | --- | --- |
+| Hot path | One Redis command | Kafka + RAM |
+| Fits when | < ~100K/s, no Kafka yet | Hundreds of thousands/s |
+| Hard part | Running the cluster | Rebalance, watermark |
+
+### Stopping false alarms
+The worst failure is mass offline alerts because the system itself is slow. A 20 s **consumer lag** expires every deadline falsely.
+
+- Deadlines use data time, expire only up to the **watermark**
+- Lag > 2 s: pause detection for that partition
+- New worker on a partition: wait a grace period
+- Whole region drops: group into one incident
+
+### Remember
+- Use the server receive time, not the device clock.
+- Cheap renewal: just update the deadline in a `HashMap`.
+- One offline, one alert: key `deviceId + offlineSince`.
+- Ship heartbeat history to cheap storage, off the detection path.
+### Interview points
+- Why not write the DB per heartbeat? → 333K UPDATEs/s exceed one node.
+- Why partition by device_id? → One worker owns the state, no locks needed.
+- Consumer 30 s behind? → Expire by watermark, pause when lag is high.
+### Common mistakes
+- Deadlines from the worker's wall clock: lag becomes a million false alerts.
+- Sending 50,000 alerts when a region drops instead of one incident.
+- Alerting on every flap of an unstable device, with no limit.
+::::
+
 ## 1. Clarifying requirements
 
 **Key idea:** pin down the numbers and the definition of "disconnected" first. The original problem leaves the alert latency and the threshold configuration open.

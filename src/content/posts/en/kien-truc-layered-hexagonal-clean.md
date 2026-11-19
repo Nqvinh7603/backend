@@ -27,6 +27,89 @@ Read first if needed: [IoC and Dependency Injection](/en/posts/ioc-va-dependency
 **Picture it:** the domain is an appliance, a port is a socket shaped by the appliance itself, and an adapter is each supplier's plug. Changing supplier means changing the plug, not opening up the appliance.
 :::
 
+::::sheet
+### Flow of control vs dependencies
+At runtime the business logic calls down to the database, but the **dependency direction** (who `import`s whom) can point the other way. Putting the interface on the business side is **Dependency Inversion**.
+
+```mermaid
+flowchart TD
+  S["OrderService"] -->|"import"| I["OrderRepository: interface, service side"]
+  J["JpaOrderRepository"] -->|"implements"| I
+```
+
+### Layered architecture
+Horizontal layers, requests flow top-down, **closed layers**: controllers never call repositories directly. Simple, but the business logic depends on persistence.
+
+- Pro: everyone gets it; Spring Boot's near default
+- Con: testing a discount rule still needs JPA
+- Split by technology: one feature touches three packages
+- Sinkhole: the service just calls the repository
+
+### Hexagonal: ports and adapters
+The application defines its own interfaces (**ports**); concrete technology plugs in through **adapters**. Switching payment provider means a new adapter, not touching the core.
+
+```mermaid
+flowchart TD
+  W["REST controller"] --> IN["Inbound port: PlaceOrderUseCase"]
+  T["Test"] --> IN
+  IN --> APP["Application"]
+  APP --> OUT["Outbound port: PaymentGateway"]
+  OUT --> V["VNPAY adapter"]
+  OUT --> F["Fake adapter for tests"]
+```
+
+### Clean: interfaces inside
+Onion and clean share one rule: dependencies **only point inward**. The repository interface is declared inside and implemented outside; data crosses boundaries as DTOs.
+
+```java
+// inner ring: booking.domain.port
+interface BookingRepository {
+  Optional<Booking> findById(BookingId id);
+  void save(Booking booking);
+}
+// outer ring: adapter.out.persistence
+class JpaBookingRepositoryAdapter
+    implements BookingRepository { ... }
+```
+
+### Functional core, I/O at the edges
+Business rules are **pure functions**: same input, same output, no I/O. The shell reads first, calls the core, then writes; unit tests for the core need no mocks.
+
+```java
+void handleTimeout(RideId id) {
+  Ride ride = rides.findById(id).orElseThrow();
+  // pure: takes data, returns a decision
+  var d = decideCancel(ride, clock.instant());
+  if (d.cancel())
+    rides.cancelIfWaiting(id, d.reason());
+}
+```
+
+### Which style to pick
+Clean and hexagonal cost interfaces and mappers; they pay off only with **rich business rules and a long-lived project**. Litmus test: does testing your key rule need Spring?
+
+| Style | Fits | Upfront cost |
+| --- | --- | --- |
+| Layered | CRUD, small projects | Low |
+| Hexagonal | Many inputs and outputs | Medium |
+| Onion, clean | Complex business rules | Medium to high |
+| Functional core | Heavy calculation rules | Depends on team skills |
+
+### Remember
+- Hexagonal, onion, clean: domain inside, infrastructure outside.
+- Interfaces inside, implementations outside.
+- Enforce the dependency rule with ArchUnit in CI.
+- Pass a `Clock` instead of calling `Instant.now()` in rules.
+### Interview points
+- Dependency Inversion vs Injection? → Inversion: where interfaces live; Injection: who wires objects.
+- Persist without depending on the DB? → Repository interface inside, JPA adapter outside.
+- When not to use clean? → Small, short-lived, mostly CRUD projects.
+### Common mistakes
+- "Layered" while JPA entities cross every layer, straight into JSON.
+- Putting DTOs in the domain model; they belong to the use-case boundary.
+- Loosening ArchUnit rules codebase-wide instead of excluding the composition root.
+::::
+
 ## 1. Flow of control and dependency direction
 
 **Key idea:** code runs from the business logic to the database, but the source code doesn't have to depend in that direction. Put the interface on the business side and the database ends up depending on the business logic.

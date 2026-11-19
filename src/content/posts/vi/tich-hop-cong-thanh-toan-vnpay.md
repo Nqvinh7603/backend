@@ -26,6 +26,72 @@ Nên đọc trước: [Idempotency phần 2](/posts/idempotency-kafka-va-ipn-tha
 **Hình dung:** return URL là khách tự kể "tôi trả rồi", IPN là sao kê ngân hàng có đóng dấu. Chỉ ghi sổ theo sao kê.
 :::
 
+::::sheet
+### IPN và return URL
+Sau khi khách trả tiền có hai đường song song, **không có thứ tự**. **IPN** (cổng gọi thẳng server mình, có chữ ký) là nguồn sự thật; **return URL** chỉ để hiển thị.
+
+```mermaid
+flowchart TD
+  A["Backend tính tiền, ký URL"] --> B["Khách trả trên trang cổng"]
+  B --> C["IPN: cổng gọi backend"]
+  B --> D["Return URL: trình duyệt về"]
+  C --> E["Cập nhật DB"]
+  D --> F["Frontend hỏi trạng thái"]
+  E -.-> F
+```
+
+### Booking và lần thử thanh toán
+Một booking có nhiều **lần thử thanh toán**, mỗi lần là một dòng `payment` với `txn_ref` riêng. **Partial unique index** giữ tối đa một lần thử `PENDING`.
+
+```sql
+CREATE UNIQUE INDEX payment_one_pending_idx
+  ON payment (booking_id)
+  WHERE status = 'PENDING';
+-- EXPIRED → SUCCEEDED: IPN tới muộn,
+-- tiền thật đã trừ thì vẫn ghi nhận
+```
+
+### Ký URL thanh toán
+**HMAC-SHA512** tính bằng hash secret chỉ mình và cổng biết; ai sửa số tiền trên URL thì chữ ký sai. Số tiền lấy từ DB, không từ request.
+
+- Sắp tham số theo tên, bỏ tham số rỗng
+- Nối `ten=giatri_da_encode` bằng `&`, rồi HMAC
+- `vnp_Amount` = VND × 100: 6.820.000đ gửi `682000000`
+- So chữ ký bằng `MessageDigest.isEqual`
+
+### Handler IPN
+Kiểm theo thứ tự cố định, chuyển trạng thái trong một transaction, rồi trả **RspCode** để cổng biết có gửi lại không.
+
+| Bước kiểm | Mã nếu sai |
+| --- | --- |
+| Chữ ký | `97` |
+| Đơn theo `vnp_TxnRef` | `01` |
+| Số tiền | `04` |
+| Đã chốt rồi / ghi xong | `02` / `00` |
+
+### Idempotent và nhanh
+Cổng gửi lại IPN khi lỗi hoặc trả lời chậm. `UPDATE ... WHERE status IN (...)` làm handler **idempotent**; việc chậm đi qua **outbox**.
+
+- Lưu nguyên văn callback ở transaction riêng
+- Thất bại cũng ghi lại và trả `00`
+- Lỗi hệ thống trả `99` để cổng gửi lại
+- Xuất vé, email: worker đọc outbox sau commit
+
+### Ghi nhớ
+- "Đã thanh toán" (ngày T) khác "tiền đã về" (T+1).
+- Thành công khi cả `ResponseCode` và `TransactionStatus` bằng `00`.
+- URL hết hạn 15 phút thì ghế giữ 20 phút.
+- Redirect sang trang cổng thu nhỏ phạm vi PCI DSS.
+### Điểm phỏng vấn
+- IPN khác return URL thế nào? → IPN có chữ ký, là nguồn sự thật.
+- Vì sao tách bảng `payment`? → Một booking nhiều lần thử, mỗi lần mã riêng.
+- Gửi email trong handler IPN? → Không; ghi outbox, worker gửi sau commit.
+### Lỗi thường gặp
+- Chốt trạng thái theo `vnp_ResponseCode=00` trên return URL.
+- "Invalid checksum" vì dấu cách thành `+` thay vì `%20`.
+- Quên nhân 100: khách chỉ bị trừ 68.200đ cho vé 6,8 triệu.
+::::
+
 Các tham số `vnp_*` theo tài liệu tích hợp VNPay phiên bản 2.1.0. Spec có thể đổi; luôn đối chiếu tài liệu hiện hành cổng cấp khi đăng ký merchant. Code ký URL đã chạy thử với JDK 21, SQL trên PostgreSQL 16.
 
 ## 1. Các bên và luồng từ 1 đến 9.2.3

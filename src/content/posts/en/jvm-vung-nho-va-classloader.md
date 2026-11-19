@@ -38,6 +38,83 @@ flowchart LR
   HEAP --> GC["GC frees unreachable objects"]
 ```
 
+::::sheet
+### Runtime memory areas
+Each thread owns a **PC register** (which instruction it is on) and a **stack**; all threads share the **heap**, metaspace and the code cache.
+
+| Area | Holds | When full |
+| --- | --- | --- |
+| Stack (per thread) | frames: locals, operands | `StackOverflowError` |
+| Heap (shared) | objects, arrays, `Class` objects | `Java heap space` |
+| Metaspace (native) | class metadata, bytecode | `OOM: Metaspace` |
+| Code cache | JIT-compiled native code | JIT stops, app slows down |
+
+### Where static fields live
+Since JDK 8 PermGen is gone: static field **values** live in the `Class` object (the class mirror) on the **heap**; metaspace only holds metadata.
+
+```java
+class Booking {
+  static int created;   // in Booking.class, heap
+  final String code;    // in the Booking object, heap
+  void f() {
+    int n = 1;          // in the frame, stack
+  }
+}
+```
+
+### A class's life cycle
+Classes load **lazily**. `<clinit>` (static assignments and `static {}` blocks) runs only on the first real use, exactly once, under a JVM lock.
+
+```mermaid
+flowchart TD
+  L["Loading: read bytes, create Class"] --> V["Verify: valid bytecode"]
+  V --> P["Prepare: static = 0/null"]
+  P --> R["Resolve: name → address"]
+  R --> I["Initialize: run clinit"]
+```
+
+### The ClassLoader tree
+**Parent delegation**: ask the parent first, load it yourself only if the parent can't. That keeps `java.lang.String` the JDK's copy, and only one copy.
+
+```mermaid
+flowchart TD
+  C["Custom loader: Tomcat, Spring Boot"] --> A["Application: classpath"]
+  A --> P["Platform: java.sql, java.xml"]
+  P --> B["Bootstrap: java.base"]
+```
+
+### Reading class-loading errors
+A class is identified by **its name plus the loader that defined it**. Two loaders loading the same `.class` file produce two different types.
+
+| Error | Usual cause |
+| --- | --- |
+| `X cannot be cast to X` | Two loaders loaded the same class |
+| `ClassNotFoundException` | Loading by name, nothing found |
+| `NoClassDefFoundError` | Jar missing at runtime, or `<clinit>` failed |
+
+### ClassLoader leaks on redeploy
+A loader is unloaded only when **nothing** still points at a class or object it loaded. One leftover reference and metaspace grows on every redeploy.
+
+- App threads or thread pools never stopped
+- A `ThreadLocal` on a server thread
+- A JDBC driver still registered in `DriverManager`
+- Check: `jcmd <pid> VM.classloader_stats`, a heap dump
+
+### Remember
+- Per thread: PC, stack. Shared: heap, metaspace, code cache.
+- A growing static collection fills the heap, not metaspace.
+- Reading a `static final` constant doesn't initialize the class.
+- Custom loader: override `findClass`, not `loadClass`.
+### Interview points
+- How does the JVM split memory? → Per thread: PC, stack; shared: heap, metaspace, code cache.
+- Why parent delegation? → Core classes exist once and can't be replaced.
+- `Order cannot be cast to Order`? → Two different ClassLoaders loaded the class.
+### Common mistakes
+- Saying "statics live in the method area": that's the pre-JDK 8 model.
+- Letting `<clinit>` read files or open connections; failures become `NoClassDefFoundError`.
+- Sizing the container memory limit by `-Xmx` alone, forgetting metaspace and stacks.
+::::
+
 ## 1. Runtime memory areas
 
 **Key idea:** the JVM spec defines five areas: three per thread (PC register, JVM stack, native method stack) and two shared (heap, method area). HotSpot implements the method area as metaspace (native memory outside the heap) and adds a code cache for JIT-compiled code.

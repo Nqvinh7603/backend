@@ -25,6 +25,71 @@ To read 100 scores and average them you can't declare 100 variables; you need an
 **Picture it:** an array is a row of numbered gym lockers: knowing the number takes you straight there, but you can't bolt an extra locker onto the row.
 :::
 
+::::sheet
+### What an array is
+An **array** is a **contiguous** block of memory with a fixed size, one element type, and indexes from 0 to `length - 1`. Being contiguous makes index access **O(1)**.
+
+```java
+int[] ids = new int[3];      // {0, 0, 0}
+int[] primes = {2, 3, 5, 7};
+primes.length;               // 4: a field, no ()
+primes[4];                   // ArrayIndexOutOfBounds
+// defaults: 0, false, '\u0000', null
+```
+
+### Two-dimensional arrays
+A 2D array is an **array of arrays**: each row is its own object, so rows can differ in length (**jagged**). Row-by-row iteration is faster because a row's cells are contiguous.
+
+```mermaid
+flowchart TD
+  T["int[][] triangle"] --> R0["row 0: 1 cell"]
+  T --> R1["row 1: 2 cells"]
+  T --> R2["row 2: 3 cells"]
+  T --> R3["row 3: 4 cells"]
+```
+
+### The Arrays helpers
+Arrays have no content-based `equals` or `toString`; use the `Arrays` class. Every copy method makes a **shallow copy**.
+
+| Task | Right way |
+| --- | --- |
+| Compare content | `Arrays.equals`, `deepEquals` |
+| Print | `Arrays.toString`, `deepToString` |
+| Copy | `copyOf`, `clone()`: shallow, 2D per row |
+| Sort | Primitives: dual-pivot quicksort; objects: TimSort |
+
+### Strings are immutable
+`String` is an **immutable** class: every "modifying" method returns a new string. Two rules follow: compare with `equals`, build in loops with **`StringBuilder`**.
+
+- `==` is sometimes true thanks to the string pool; don't rely on it.
+- Write `"ACTIVE".equals(status)` to avoid `NullPointerException`.
+- `s = s + i` in a loop: O(n²); `append`: amortised O(1).
+- `StringBuffer` is `synchronized` and almost never needed.
+
+### String traps
+Some simple-looking methods behave unexpectedly.
+
+| Code | Result |
+| --- | --- |
+| `"a.b".split(".")` | Empty array: `split` takes a regex |
+| `"title".toUpperCase()`, Turkish locale | `"TİTLE"`: use `Locale.ROOT` |
+| `" Java Basic ".length()` | 12, counting UTF-16 units |
+
+### Remember
+- Arrays have `length`, String has `length()`, List has `size()`.
+- Need growth? Use `ArrayList`, which grows ~1.5× when full.
+- Deep-copy a 2D array by cloning each row.
+- A few concatenations on one line can just use `+`.
+### Interview points
+- Why is row-by-row faster? → Row cells are contiguous, so the CPU cache helps.
+- Why is `ArrayList.add` amortised O(1)? → Capacity grows ~1.5×, total copying stays O(n).
+- Does `volatile int[]` protect elements? → No; use `AtomicIntegerArray`.
+### Common mistakes
+- Comparing strings with `==`: passes in tests, fails in production.
+- Printing an array directly gives `[I@1b6d3586` instead of `Arrays.toString`.
+- Using a 3D array for a point's coordinates: `double[3]` or a `record` suffices.
+::::
+
 ## 1. Arrays
 
 **Key idea:** an array is one contiguous block of fixed size, every slot the same type, indexed from 0. Because the slots sit side by side, access by index is O(1).

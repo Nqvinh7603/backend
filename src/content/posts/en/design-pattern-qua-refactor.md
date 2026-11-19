@@ -39,6 +39,81 @@ flowchart TD
   SP -.->|trap| SF[Stateful shared strategy]
 ```
 
+::::sheet
+### Reading a pattern from its smell
+Every pattern goes through four questions: what's the **smell**, how to refactor, what you gain, what you pay. A pattern without a smell is **over-engineering**.
+
+| Smell | Pattern |
+| --- | --- |
+| Same "mode" `if` in many methods | Strategy |
+| Same step order, a few steps differ | Template Method |
+| Calling every interested party directly | Observer |
+| Library interface doesn't fit | Adapter |
+
+### Moving "how" behind an interface
+The smell isn't "there's an `if`" but **the same question** (`online?`) asked in many places. Each way becomes a class; the **context** holds one reference and just calls it.
+
+```mermaid
+flowchart TD
+  M["DataSyncManager (context)"] -->|"strategy.sync(data)"| S["SyncStrategy"]
+  S --> C["CloudSync: upload to cloud"]
+  S --> L["LocalSync: queue on device"]
+  S --> D["Lambda: dry-run"]
+```
+
+### Strategy only moves the branch
+The "which strategy" decision still happens somewhere. Put it in **exactly one place**, never repeated at every call site.
+
+- At startup: `@ConditionalOnProperty`, changing needs a restart
+- Per request: a registry keyed by type, handle unknown keys
+- On state change (network, flag): Observer tells the context
+- Avoid: the decision scattered across callers
+
+### A lambda is a strategy
+A one-method interface is a **functional interface**, so a lambda is a strategy. Combining strategies (**composite**) is plain code, no class hierarchy.
+
+```java
+@FunctionalInterface
+interface DiscountPolicy {
+  BigDecimal discount(BigDecimal sub, int nights);
+
+  static DiscountPolicy bestOf(
+      List<DiscountPolicy> ps) {
+    return (sub, n) -> ps.stream()
+        .map(p -> p.discount(sub, n))
+        .max(BigDecimal::compareTo)
+        .orElse(BigDecimal.ZERO);
+  }
+}
+```
+
+### Strategy in Spring
+Spring injects every bean of an interface as a **`List`**; the service builds a `Map` by key. `toUnmodifiableMap` throws on duplicate keys, so config mistakes show up **at startup**.
+
+```java
+public PricingService(List<DiscountPolicy> all) {
+  this.policies = all.stream().collect(
+      Collectors.toUnmodifiableMap(
+          DiscountPolicy::code, p -> p));
+}
+// unknown key: throw IllegalArgumentException
+```
+
+### Remember
+- `if/else` for 2–3 branches that never change.
+- Enum with methods for a closed set in one module.
+- Strategy for an open set, with dependencies, or to mock.
+- Shared strategies must be stateless.
+### Interview points
+- When to extract a Strategy? → The same question repeats across methods.
+- Does Strategy remove the `if`? → No, it moves the decision to one place.
+- Pick a strategy by key in Spring? → Inject a `List`, build a `Map`, check at startup.
+### Common mistakes
+- A stateful strategy as a singleton bean: users' data gets mixed.
+- Negative discount amounts, so readers subtract and overcharge.
+- One-implementation interfaces, two-branch strategies that never change.
+::::
+
 ## 1. How to read a pattern in this series
 
 **Key idea:** each pattern goes through four questions: what's the smell, how do we refactor, what do we gain, what do we pay. Every pattern has a price.

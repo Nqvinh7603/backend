@@ -41,6 +41,72 @@ flowchart LR
   X["Bẫy: commonPool, mất MDC, cancel không dừng task"] -.-> E
 ```
 
+::::sheet
+### Future và CompletableFuture
+`Future` chỉ lấy kết quả bằng `get()` chặn. **`CompletableFuture`** (CF) cho đăng ký bước tiếp theo, gộp nhiều kết quả, xử lý lỗi và timeout **mà không chặn**.
+
+| | `Future` | `CompletableFuture` |
+| --- | --- | --- |
+| Nối bước | Không có | `thenApply`, `thenCompose` |
+| Lỗi | `get()` ném lỗi | `exceptionally`, `handle` |
+| `cancel(true)` | Interrupt thread | Không interrupt |
+
+### Luôn truyền executor
+`supplyAsync` không truyền executor chạy trên **common `ForkJoinPool`**: số core − 1 thread, dùng chung cả JVM. I/O blocking ở đó là nghẽn.
+
+| 50 lệnh I/O 100 ms | Thời gian |
+| --- | --- |
+| common pool (9 thread) | 620 ms |
+| `newFixedThreadPool(16)` | 411 ms |
+| Virtual thread mỗi task | 103 ms |
+
+### Ghép các bước
+Chọn theo hình dạng phụ thuộc. Gọi ba service song song thì chỉ chờ **cái chậm nhất** (506 ms thay vì 1.013 ms).
+
+```java
+user.thenApply(User::email);        // map
+user.thenCompose(u ->               // flatMap
+    supplyAsync(() -> orders.of(u), io));
+user.thenCombine(points, View::new); // 2 nhánh
+allOf(a, b, c).thenApply(v ->
+    merge(a.join(), b.join(), c.join()));
+anyOf(primary, replica);   // nhánh xong đầu
+```
+
+### Lỗi và timeout
+Lỗi bỏ qua các bước sau, đi tới chỗ xử lý lỗi đầu tiên, gói trong **`CompletionException`**. `orTimeout` chỉ đổi trạng thái CF, **task bên dưới vẫn chạy**.
+
+```mermaid
+flowchart TD
+  A["Bước lỗi"] --> B["Bỏ qua các thenX"]
+  B --> C["exceptionally / handle"]
+  C --> D["Unwrap getCause rồi xét loại"]
+  T["orTimeout, cancel"] -.->|thread vẫn bận| E["Timeout thật ở HTTP, JDBC client"]
+```
+
+### Context và virtual thread
+MDC, `SecurityContext` nằm trong `ThreadLocal`, không tự sang thread khác: **bọc executor** bằng `TaskDecorator`. Trên Java 21, virtual thread với code blocking thường dễ đọc hơn mà nhanh ngang.
+
+- `@Async` gọi trong cùng class: chạy đồng bộ
+- `@Async` trả `CompletableFuture<T>` để người gọi xử lý lỗi
+- Virtual thread + blocking: 508 ms, CF: 506 ms
+- Structured concurrency: một task lỗi thì huỷ thật các task khác
+
+### Ghi nhớ
+- `thenApply` với hàm trả CF ra `CF<CF<T>>`.
+- `allOf` không fail-fast: chờ mọi nhánh xong.
+- `whenComplete` chỉ nhìn, lỗi vẫn đi tiếp.
+- Fan-out cần bulkhead và timeout từng nhánh.
+### Điểm phỏng vấn
+- `thenApply` khác `thenCompose`? → thenApply đổi giá trị, thenCompose nối CF khác.
+- `cancel(true)` có dừng task? → Không, CF chỉ đánh dấu huỷ, task vẫn chạy.
+- CF hay virtual thread? → Java 21: virtual thread + blocking; CF ở rìa thư viện.
+### Lỗi thường gặp
+- `supplyAsync` gọi I/O trên common pool: cả JVM nghẽn.
+- `exceptionally(ex -> null)` cuối chuỗi: nuốt cả bug `NullPointerException`.
+- Một bước `...Async` quên executor: MDC mất trace id.
+::::
+
 ## 1. Future và CompletableFuture
 
 **Ý chính:** `Future` là "kết quả sẽ có", nhưng chỉ lấy được bằng cách chặn ở `get()`. `CompletableFuture` thêm hai thứ: tự hoàn thành được (`complete`), và đăng ký việc làm tiếp khi có kết quả (`thenApply`, `exceptionally`…).

@@ -38,6 +38,77 @@ flowchart LR
   T -. "this.method()" .-> T
 ```
 
+::::sheet
+### AOP và từ vựng
+**Aspect** gom việc lặp ở nhiều method (log, transaction, phân quyền) vào một chỗ. **Pointcut** chọn chạy ở đâu, **advice** là chạy gì.
+
+```java
+@Aspect @Component
+class TimingAspect {
+  @Around("@annotation(com.shop.Timed)")
+  Object time(ProceedingJoinPoint pjp)
+      throws Throwable {
+    long t0 = System.nanoTime();
+    try { return pjp.proceed(); }
+    finally { log(System.nanoTime() - t0); }
+  }
+}
+```
+
+### Proxy được tạo thế nào
+Một **BeanPostProcessor** (auto-proxy creator) bọc bean bằng **proxy** ở bước `postProcessAfterInitialization`. Chỉ lời gọi đi qua proxy mới chạy advice.
+
+```mermaid
+flowchart TD
+  A["BFPP sửa BeanDefinition"] --> B["Tạo instance + inject"]
+  B --> C["BPP before, @PostConstruct"]
+  C --> D["BPP after: tạo proxy"]
+  D --> E["Caller gọi proxy"]
+  E --> F["Chuỗi advice"]
+  F --> G["Object thật"]
+```
+
+### Thứ tự advice
+Trong một aspect, `@After` giống `finally`: luôn chạy. Giữa các aspect, **`@Order` nhỏ hơn** bọc ngoài cùng: vào trước, ra sau.
+
+- `@Around` trước → `@Before` → method
+- → `@AfterReturning` hoặc `@AfterThrowing`
+- → `@After` → `@Around` sau
+- Chọn advice yếu nhất đủ dùng, `@Around` dễ quên `proceed()`
+
+### Proxy không chặn được gì
+Boot mặc định dùng **CGLIB** (lớp con lúc chạy); JDK proxy chỉ có kiểu interface. Gọi `this.method()` không qua proxy: đó là **self-invocation**.
+
+| Không chặn | Vì sao |
+| --- | --- |
+| `this.audit()` | Không đi qua proxy |
+| `private`, `final`, `static` | CGLIB không override được |
+| Constructor, field | Spring AOP chỉ có join point method |
+
+### BFPP, BPP và AspectJ
+**BFPP** sửa định nghĩa bean trước khi tạo; **BPP** sửa hoặc thay instance sau khi tạo. AspectJ gắn vào bytecode nên chặn cả lời gọi nội bộ.
+
+| | Làm việc với | Ví dụ |
+| --- | --- | --- |
+| BFPP | `BeanDefinition` | thay `${...}` |
+| BPP | Instance | `@Autowired`, tạo proxy AOP |
+| AspectJ | Bytecode | method private, constructor |
+
+### Ghi nhớ
+- Không có BPP thì không có AOP.
+- `@Order` nhỏ là búp bê ngoài cùng.
+- Retry phải bọc ngoài `@Transactional`: mỗi lần thử một transaction.
+- `@Around` luôn `return pjp.proceed()`.
+### Điểm phỏng vấn
+- Aspect "không chạy", kiểm gì? → Self-invocation, method private/final, bean không phải proxy.
+- JDK proxy và CGLIB? → Interface so với lớp con; Boot mặc định CGLIB.
+- BPP và BFPP? → BPP sửa instance, BFPP sửa định nghĩa bean.
+### Lỗi thường gặp
+- Inject service vào BPP: service tạo quá sớm, mất mọi aspect, chỉ có WARN.
+- Retry nằm trong transaction: lần thử lại chạy trên transaction đã hỏng.
+- Pointcut `execution(* *(..))` khớp cả bean framework, khởi động chậm.
+::::
+
 ## 1. Cross-cutting concern và từ vựng của AOP
 
 **Ý chính:** cross-cutting concern là việc không thuộc nghiệp vụ nhưng xuất hiện ở rất nhiều method. AOP gom nó vào một aspect, rồi chỉ ra "chạy ở đâu" (pointcut) và "chạy gì" (advice).

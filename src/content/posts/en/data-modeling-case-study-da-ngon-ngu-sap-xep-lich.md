@@ -39,6 +39,71 @@ flowchart LR
   J -->|no| KJ[Keep JSON]
 ```
 
+::::sheet
+### Multilingual content
+A JSON column `{"vi": ..., "en": ...}` is enough when translations are **display only**; with a **translation workflow** (review, knowing which are stale) use a separate translation table.
+
+| Option | Fits when |
+| --- | --- |
+| JSON column + `CHECK (title ? 'en')` | Few fields, mostly display |
+| Translation table `(entity, locale, field)` | Translation workflow, metadata |
+| One column per language | Small, fixed language set |
+
+### Drag-and-drop order
+Number **with gaps** (1000, 1500, 2000) and insert at the midpoint, so each drag writes one row. When gaps run out, renumber; don't switch to floats.
+
+- Only 43 `double` midpoints exist between 1000 and 1001
+- String keys (fractional indexing): always insertable, grow longer
+- String keys need the `"C"` collation
+- Linked list: writes 2–3 rows, reads need recursion
+
+### Homestay availability
+One row per (homestay, date). A booking is **one conditional UPDATE**, then **check the row count** equals the number of nights.
+
+```sql
+UPDATE homestay_availability
+SET status = 'BOOKED', booking_id = 101
+WHERE homestay_id = 42
+  AND stay_date >= '2026-12-24'
+  AND stay_date <  '2026-12-27'
+  AND status = 'OPEN';
+-- must be exactly 3 rows, else ROLLBACK
+```
+
+### Recurring events
+Store **local time + IANA zone id + RRULE**, generate each occurrence in local time, and only then convert to UTC.
+
+```mermaid
+flowchart TD
+  A["Mondays 9:00, Europe/Berlin, FREQ=WEEKLY"] --> B{"Add 7 days to what?"}
+  B -->|"to UTC"| C["After DST drifts to 10:00"]
+  B -->|"to local time"| D["Always 9:00 in Berlin"]
+```
+
+### Tags and click reports
+A many-to-many table is the **source of truth** for tags; the dashboard reads a **per-minute rollup table** instead of running `count(*)` on every view.
+
+| Problem | Lab numbers |
+| --- | --- |
+| Rename tag: array / N–N | 297 ms / 2 ms |
+| Total clicks: `count(*)` / rollup | 180–270 ms / 1.2 ms |
+| `count(DISTINCT user_id)` | 384 ms |
+
+### Remember
+- Always have a fallback language for translations.
+- Rollup jobs must be idempotent: recompute the last 5 minutes.
+- Array + GIN reads fast but has no FK.
+- A JSON field in `WHERE` wants to be a column.
+### Interview points
+- Drag-and-drop runs out of gaps? → Renumber the list, or use string keys.
+- Booking several nights safely? → Conditional UPDATE, check row count equals nights.
+- What to store for a recurring event? → Local time, IANA zone id, RRULE.
+### Common mistakes
+- Switching positions to float buys only ~43 halvings.
+- Testing recurring events in Vietnam: no DST, so always green.
+- Using HyperLogLog for total clicks: HLL counts distinct values.
+::::
+
 ## 1. Multilingual content
 
 **Key idea:** a JSON column `{"vi": ..., "en": ...}` is enough when translations are only displayed; once there is a translation workflow (reviews, tracking stale copies), use a separate translation table.

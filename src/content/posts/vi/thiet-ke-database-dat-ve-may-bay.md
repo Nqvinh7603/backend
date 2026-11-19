@@ -27,6 +27,72 @@ Nên đọc trước: [chuẩn hoá](/posts/database-phan-2), [index và EXPLAIN
 **Hình dung:** bộ đếm như quầy bán vé đứng ở rạp, chỉ đếm số người; mỗi ghế một dòng như rạp có sơ đồ chỗ ngồi, chọn được ghế nhưng không thể bán một ghế hai lần.
 :::
 
+::::sheet
+### Viết quan hệ bằng câu
+Mỗi quan hệ thành câu có **bản số** (một hay nhiều) và đọc **cả hai chiều**. Chiều ngược là nơi lộ lỗi.
+
+- "Một chuyến có nhiều booking": nghe đúng
+- "Một booking thuộc một chuyến?": sai với vé khứ hồi
+- Câu có chữ "tuỳ": cần bảng trung gian
+- Chuyến bay có hai khoá ngoại tới sân bay: đi và đến
+
+### Dữ liệu tham chiếu
+Sân bay, máy bay, ghế, chuyến: ít đổi, dễ cache. Khoá tự nhiên cho sân bay (mã IATA), **khoá thay thế** cho chuyến bay, CHECK cho bất biến rẻ.
+
+| Quyết định | Lý do |
+| --- | --- |
+| `airport_code char(3)` làm khoá | Ngắn, ổn định, ai cũng hiểu |
+| `flight_id` identity | Số hiệu bay lặp mỗi ngày |
+| Giờ bay `timestamptz` | Tuyến qua nhiều múi giờ |
+| `CHECK (arrival_time > departure_time)` | Chặn bug nhập liệu, gần như miễn phí |
+
+### Ghế trống: ghế hay bộ đếm
+Quyết định trung tâm. **Mỗi ghế một dòng** cho chọn ghế, không bán trùng; **bộ đếm theo hạng** cho overbooking nhưng có một dòng nóng.
+
+| | Mỗi ghế một dòng | Bộ đếm theo hạng |
+| --- | --- | --- |
+| Chọn ghế | Có sẵn | Phải xếp ở bước khác |
+| Tranh chấp | Rải nhiều dòng | Dồn vào một dòng nóng |
+| Overbooking | Không làm được | Tự nhiên |
+
+### Overbooking đúng
+Hãng bán vượt số ghế vì luôn có khách không đến. Giới hạn là `floor(capacity × (1 + rate))`, cộng lượt mới **trước** khi so.
+
+```sql
+UPDATE flight_inventory
+SET    booked = booked + :q
+WHERE  flight_id = :flightId
+  AND  fare_class = :fareClass
+  AND  booked + :q <= sell_limit
+RETURNING booked;
+-- 0 dòng: hết chỗ để bán
+```
+
+### Index đi từ truy vấn
+Bắt đầu từ truy vấn, không từ bảng. Cột **so bằng** trước, cột **khoảng** cuối; partial index cho ghế trống và ghế đang giữ.
+
+```mermaid
+flowchart TD
+  Q["Tìm chuyến theo tuyến, ngày"] --> I["(departure_airport, arrival_airport, departure_time)"]
+  S["Đếm ghế trống"] --> P["Partial WHERE status = 'AVAILABLE'"]
+  H["Job trả ghế hết hạn"] --> J["Partial (held_until) WHERE status = 'HELD'"]
+```
+
+### Ghi nhớ
+- Đọc mỗi quan hệ cả hai chiều trước khi vẽ.
+- Lưu thời điểm tuyệt đối, múi giờ IANA ở bảng sân bay.
+- Hãng thật kết hợp: bán theo bộ đếm, sơ đồ ghế cho chọn ghế.
+- `sell_limit` là cột sinh, `CHECK (booked <= sell_limit)` là lưới cuối.
+### Điểm phỏng vấn
+- Hành khách sao không là một cột? → Một cột không chứa danh sách, vi phạm 1NF.
+- Ghế theo dòng hay bộ đếm? → Cần chọn ghế thì dòng, cần overbook thì đếm.
+- Review `booked < total × rate`? → So trước khi cộng lượt, đoàn khách bán vượt.
+### Lỗi thường gặp
+- Giờ bay `timestamp without time zone` theo giờ địa phương.
+- Quên PostgreSQL không tự index khoá ngoại: xoá dòng cha quét bảng con.
+- Chốt booking 1–N với chuyến, vỡ khi có vé khứ hồi.
+::::
+
 ## 1. Đề bài và các con số
 
 **Ý chính:** tổng tải ghi không lớn, nhưng lúc cao điểm nó **dồn vào cùng vài dòng** của một chuyến. Thiết kế bảng ghế trống phải tính đến điều đó.

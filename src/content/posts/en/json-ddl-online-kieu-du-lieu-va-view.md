@@ -42,6 +42,73 @@ flowchart TD
   V -.-> MV["Materialized view: fast, maybe stale"]
 ```
 
+::::sheet
+### Drop the spare columns c1..c6
+JSON columns and spare columns were workarounds for **old MySQL** limits. Adding a real column is now almost free, so just add it through a migration.
+
+| Operation (1 million rows) | Time |
+| --- | --- |
+| MySQL 8 `ADD COLUMN`, `INSTANT` | ~3 ms |
+| MySQL `ADD COLUMN`, `COPY` (old way) | 3.56 s |
+| PostgreSQL 11+ column with constant default | 0.8 ms |
+
+### Real column or JSON
+Attributes used to **filter, JOIN, sort or constrain** become real columns; **sparse, display-only** attributes stay in JSON. JSON fields can still be indexed when needed.
+
+```sql
+-- MySQL 8: generated column + regular index
+ALTER TABLE app_user
+  ADD COLUMN referral_code VARCHAR(20)
+  GENERATED ALWAYS AS
+    (data->>'$.referral_code') VIRTUAL,
+  ADD INDEX idx_referral (referral_code);
+-- PostgreSQL: expression index or GIN
+CREATE INDEX ON app_user ((data->>'referral_code'));
+```
+
+### Online ALTER can still stall
+An "online" ALTER still needs an exclusive **metadata lock** briefly at the start and end. A **long transaction** touching the table makes the ALTER wait, and every new query queues behind it.
+
+```mermaid
+flowchart TD
+  T["10-minute report reading the table"] --> A["ALTER waits for metadata lock"]
+  A --> Q["New queries queue behind the ALTER"]
+  Q --> X["The whole table freezes"]
+  A -.->|prevent| L["lock_timeout 3 s, retry"]
+```
+
+### Choosing data types
+**Smaller** is usually better, **simple** is good, avoid NULL where you can, but don't invent fake values.
+
+- Money: `DECIMAL` or integer minor units, never `FLOAT`
+- MySQL: `TIMESTAMP` follows `time_zone`, ends in 2038
+- `INT(1)` = `INT(11)`: just a display width
+- Ids that may grow: `BIGINT` from day one
+
+### Views: a recipe, not a dish
+A **view** stores only the query. It's fast when the database can merge it into your query, and surprisingly slow when it must **compute the whole view** first.
+
+- Joining a view with `GROUP BY`: 65 ms vs 0.05 ms written directly
+- PostgreSQL: views run with the owner's rights by default
+- Check the caller's rights: `security_invoker`
+- Materialized view: fast but possibly stale
+
+### Remember
+- Spare columns `c1..c6` are an anti-pattern.
+- Filter, JOIN, constrain: real column; sparse: JSON.
+- Migrations set a short `lock_timeout` and retry.
+- Never store money as `FLOAT`/`DOUBLE`.
+### Interview points
+- Why not store money as FLOAT? → Binary can't represent 0.1 exactly.
+- Why does an online ALTER still stall? → Waits on a metadata lock behind a long transaction.
+- Does a view store data? → No, only the query.
+### Common mistakes
+- Joining a view with `GROUP BY` and wondering why it's slow.
+- Thinking MySQL's `DATETIME` follows the time zone; it's `TIMESTAMP`.
+- Granting access through a view, forgetting it runs with the owner's rights.
+::::
+
+
 ## 1. Extending a schema: JSON columns, spare columns and online DDL
 
 **Key idea:** the slides proposed JSON columns and spare columns because of three limits of old MySQL. MySQL 8 and PostgreSQL removed them all, so now you just add real columns through migrations and keep JSON for the sparse part.

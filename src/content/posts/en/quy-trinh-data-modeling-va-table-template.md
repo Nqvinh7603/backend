@@ -27,6 +27,71 @@ Read first: [normalization, 1NF to 5NF](/en/posts/database-phan-2) for the theor
 **Picture it:** designing a schema is like building a warehouse: you place the shelves once you know which goods get picked most, because moving shelves later is expensive.
 :::
 
+::::sheet
+### Start from access patterns
+An **access pattern** is how data is read and written: what you filter, what you sort, how many times per second. Write this list **before** drawing tables; it is the schema's acceptance criteria.
+
+```mermaid
+flowchart TD
+  A["Analyse: queries, frequency, p95"] --> B["Model: group fields into tables"]
+  B --> C["Integrity: how far to normalize"]
+  C --> D{"Index serves each hot query?"}
+  D -->|"Yes"| E["Stay normalized"]
+  D -->|"No"| F["Denormalize on purpose"]
+```
+
+### Four kinds of tables
+An **entity** has an identity and a lifecycle (a `status` column); every other table is a relation, support or config table. The kind tells you which columns it needs.
+
+| Kind | Example | Traits |
+| --- | --- | --- |
+| Entity | `post`, `booking` | `status`, `version`, audit columns |
+| Relation | `post_tag` | Composite primary key, N–M |
+| Support | `post_revision` | 1–N, foreign key to parent |
+| Config | `country`, `currency` | Natural key, cacheable |
+
+### When to denormalize
+Normalize as the baseline. Add a **redundant column** when a hot query filters on table A but sorts on table B: only columns in one table can share a composite index.
+
+| `SG` author feed, 2M posts | Buffers | Time |
+| --- | --- | --- |
+| JOIN `post`–`author` | 125,000 | 63 ms |
+| `post.author_country` + index | 23 | 0.074 ms |
+
+### Foreign keys: keep or drop
+**Keep** them by default within one database and service. The real cost is the **parent-row lock**: an InnoDB child insert takes an `S` lock on the parent and blocks every `UPDATE` of it.
+
+- PostgreSQL only takes `FOR KEY SHARE`: plain UPDATEs still run.
+- Drop FKs across shards or services, or for gh-ost.
+- If dropped, compensate: `SELECT ... FOR SHARE` or an orphan-finding job.
+- In 1–1, the entity created later holds the reference.
+
+### Table template for entities
+Each technical column does one job; a table that doesn't need the job drops the column. Append-only ledgers drop `updated_*` and `version`.
+
+```sql
+version    int NOT NULL DEFAULT 0,  -- optimistic lock
+created_at timestamptz NOT NULL,    -- keyset, partition
+created_by text NOT NULL,           -- who created it
+updated_at timestamptz NOT NULL,    -- CDC sync
+updated_by text NOT NULL
+```
+
+### Remember
+- Query list with frequency and p95 comes before the ERD.
+- `status` is a state machine, not a free-form string.
+- Update counters atomically: `SET n = n + 1`.
+- NoSQL must start from access patterns even more.
+### Interview points
+- How do you start a schema design? → List queries, frequency, latency targets.
+- Where does a 1–1 reference go? → The later table: `payment_txn.order_id` + `UNIQUE`.
+- Do you drop foreign keys? → Keep by default; drop across shards or services.
+### Common mistakes
+- Opening an ERD tool and dragging out ten boxes before any queries exist.
+- Reading a counter into Java, adding one, writing back: lost update.
+- Checking the parent with `SELECT` then unlocked `INSERT`: orphan rows slip through.
+::::
+
 ## 1. The process: start from access patterns, not from tables
 
 **Key idea:** list the main queries and writes (with frequency and latency targets) first, then group fields into tables. Tables drawn before the queries look reasonable but may not answer the product's most important question fast.

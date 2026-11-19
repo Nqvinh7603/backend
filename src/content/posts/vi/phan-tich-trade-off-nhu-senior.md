@@ -39,6 +39,73 @@ flowchart TD
   G --> H
 ```
 
+::::sheet
+### Chiều đánh giá theo bối cảnh
+Không có phương án "tốt nhất" chung chung. Việc đầu tiên là chốt với stakeholder **top 3 chiều** và thứ tự của chúng, **trước** khi chấm điểm.
+
+| Bối cảnh | Chiều ưu tiên |
+| --- | --- |
+| Startup tìm product-market fit | Tốc độ ra tính năng, chi phí |
+| Ngân hàng, doanh nghiệp lớn | Tin cậy, bảo mật, tuân thủ |
+| B2C đông người dùng | Hiệu năng, độ tin cậy |
+
+### Hai loại trade-off
+**Dimensional**: giữa các thuộc tính chất lượng. **Alternative**: giữa các phương án cụ thể. Chọn công nghệ là chọn một điểm trên đường cong thuộc tính.
+
+- Dimensional: bảo mật vs hiệu năng, consistency vs availability.
+- Alternative: SQL vs NoSQL, monolith vs microservices.
+- Nói "ưu tiên throughput và replay, nên chọn Kafka".
+- Đừng chỉ nói "em chọn Kafka".
+
+### Chấm điểm bằng ideality
+Công thức TRIZ buộc bạn nhìn cả **mẫu số**, không chỉ lợi ích. Phương án gần như không tốn gì thường thắng.
+
+```text
+Ideality = Σ Lợi ích
+         / (Σ Tài nguyên + Σ Tác hại)
+
+Thang máy quá tải giờ cao điểm:
+  Lắp thêm thang: lợi lớn, tốn nhiều
+  Giãn giờ chấm công: mẫu số gần 0, thắng
+```
+
+### Sweet spot hay giải trade-off
+Phương án nằm trên một đường cong: tốt X thì tệ Y. Hoặc chọn **sweet spot**, hoặc thiết kế lại để đẩy cả đường cong về gốc.
+
+```mermaid
+flowchart TD
+  A{"Cache: dữ liệu mới vs tải DB"} -->|"Chọn điểm"| B["TTL 60 giây"]
+  A -->|"Thiết kế lại"| C["CDC đọc binlog/WAL"]
+  C --> D["Invalidate gần như ngay"]
+  B --> E["Ghi ADR: lý do, điều kiện xem lại"]
+  D --> E
+```
+
+### Coupling sinh trade-off
+Nhiều trade-off có vì hai thứ đáng lẽ độc lập lại **gắn chặt** vào nhau. Tách chúng ra theo **nguyên lý tách** thì mỗi bên tự tối ưu.
+
+| Tách theo | Ví dụ phần mềm |
+| --- | --- |
+| Thời gian | Feature flag, batch ban đêm |
+| Không gian | Sidecar lo TLS, retry, metrics |
+| Phần và toàn thể | Functional core, imperative shell |
+| Điều kiện | CQRS: model ghi và đọc riêng |
+
+### Ghi nhớ
+- Chốt thứ tự ưu tiên trước, chấm phương án sau.
+- Mặc định dùng boring technology; cái mới có tác hại chưa biết.
+- Tách thành phần cũng sinh trade-off mới.
+- Ghi trọng số và lý do vào ADR.
+### Điểm phỏng vấn
+- Hai senior bất đồng Kafka/RabbitMQ? → Chốt top 3 thuộc tính, chấm, PoC, ghi ADR.
+- Ideality giúp gì? → Buộc nói ra chi phí và tác hại, nhìn mẫu số.
+- Trình bày trade-off thế nào? → Kết luận, thuộc tính ưu tiên, cái giá, khi nào đổi.
+### Lỗi thường gặp
+- Nói "phương án này không có nhược điểm": người nghe nghĩ bạn chưa phân tích.
+- Chấm bảng năm phương án khi chưa chốt chiều nào quan trọng nhất.
+- Tách coupling khi nó chưa gây đau đo được.
+::::
+
 ## 1. Trade-off là gì
 
 **Ý chính:** trade-off xuất hiện khi có nhiều giải pháp và mỗi giải pháp tốt ở vài mặt, tệ ở mặt khác. Không có trade-off thì không cần senior, chỉ cần tra cứu.

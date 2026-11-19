@@ -25,6 +25,72 @@ tags: [byte-stream, buffering, decorator-pattern, serialization, deserialization
 **Picture it:** a byte stream is a pipe carrying bytes; each wrapper is a fitting screwed onto it (a tank, an adapter), and what comes out is still a pipe of the same kind.
 :::
 
+::::sheet
+### Byte streams and character streams
+Disks and networks only know bytes; characters exist only after decoding with a **charset**. Java has two class families for the two levels.
+
+| | Byte stream | Character stream |
+| --- | --- | --- |
+| Root classes | `InputStream`, `OutputStream` | `Reader`, `Writer` |
+| Used for | Images, zip, PDF | `.txt`, `.csv`, `.json` |
+| Bridge | | `InputStreamReader` (byte → char) |
+
+### Wrapping with Decorator
+Each wrapper adds **one capability** while keeping the same type. Closing the outermost one is enough; it closes the inner ones.
+
+```mermaid
+flowchart TD
+  F["FileInputStream: reads bytes"] --> R["InputStreamReader: decodes UTF-8"]
+  R --> B["BufferedReader: blocks, readLine"]
+  B --> P["Your code"]
+```
+
+### Why buffers matter
+Each single-byte `read()` is a **system call** (a trip into the kernel). A buffer grabs 8 KB at a time. Copying a 20 MB file:
+
+| Approach | Time |
+| --- | --- |
+| Byte by byte, no buffer | ~37 seconds |
+| Buffered, still byte by byte | ~150 ms |
+| `in.transferTo(out)` | ~10 ms |
+| `Files.copy(src, dst)` | ~4 ms |
+
+### Serialization in Java
+**Serialization** turns an object into bytes; deserialization rebuilds it. `transient` leaves a field out, `serialVersionUID` is the version number.
+
+```java
+class User implements Serializable {
+    private static final long
+        serialVersionUID = 1L;
+    private String name;
+    private transient String password; // null
+    private transient int loginCount = 5; // 0
+}
+```
+
+### Picking a safe format
+`readObject()` builds **any class** on the classpath; a gadget chain can run code remotely. Default to JSON or Protobuf.
+
+- APIs, caches, messages: JSON (Jackson)
+- Strict schema, high performance: Protobuf or Avro
+- Spring Redis cache: a JSON serializer instead of the JDK one
+- Stuck with Java serialization: allow-list via `ObjectInputFilter`
+
+### Remember
+- Always name the charset, e.g. `StandardCharsets.UTF_8`.
+- A wrong charset throws nothing; it just garbles the text.
+- `transient` fields read back as defaults; no initializer runs.
+- Java bytes are signed: `0x89` prints as -119.
+### Interview points
+- Byte vs character streams? → Raw bytes for binary, versus characters for text.
+- Why is `java.io` nested wrappers? → Decorator: each layer adds one capability.
+- Why is Java serialization risky? → Gadget chains run code before the cast.
+### Common mistakes
+- Using `available()` as the file size; use `Files.size`.
+- No explicit `serialVersionUID`: a small class change gives `InvalidClassException`.
+- Deserializing request or cookie data with `ObjectInputStream`.
+::::
+
 ## 1. Byte streams and character streams
 
 **Key idea:** disks and networks only know bytes; characters exist only once bytes are decoded with a charset (an encoding table such as UTF-8). Java splits these two layers into two class families and combines them by wrapping one inside another.
@@ -88,6 +154,7 @@ Copying a 20 MB file on JDK 21 (my machine, only the ranking matters):
 | `Files.copy(src, dst)` | ~4 ms |
 
 - Unbuffered byte by byte is for demos only. Buffered but still calling `read()` per byte still pays one method call per byte.
+
 - Stream to stream (say, an HTTP request body into a file): `in.transferTo(out)`.
 - File to file: `Files.copy`. The JDK and the OS can copy inside the kernel, so the data never passes through the Java heap.
 :::

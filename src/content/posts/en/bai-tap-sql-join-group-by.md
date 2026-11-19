@@ -25,6 +25,75 @@ This post is a quick review of the database part of the practice sessions, then 
 **Picture it:** a SELECT is an assembly line: gather the materials (FROM/JOIN), discard some (WHERE), sort into baskets (GROUP BY), throw out the baskets that fail (HAVING), and only then label and order them.
 :::
 
+::::sheet
+### The order a SELECT runs
+A SELECT runs in a **logical order** different from how it's written. That's why a SELECT alias can't be used in `WHERE`, but can in `ORDER BY`.
+
+```mermaid
+flowchart TD
+  A["FROM / JOIN"] --> B["WHERE: filter rows"]
+  B --> C["GROUP BY"]
+  C --> D["HAVING: filter groups"]
+  D --> E["SELECT"]
+  E --> F["DISTINCT"]
+  F --> G["ORDER BY"]
+  G --> H["LIMIT"]
+```
+
+### Counting after a LEFT JOIN
+When the task says "**including those with none**", use a LEFT JOIN and count a right-side column. Unmatched rows have NULLs on the right.
+
+| Function | Counts | Publisher with no books |
+| --- | --- | --- |
+| `COUNT(*)` | rows | 1 (wrong) |
+| `COUNT(b.book_id)` | non-NULL rows | 0 |
+| `COUNT(DISTINCT col)` | distinct values | 0 |
+
+### Filter the right table in ON
+`WHERE` runs after the JOIN and drops NULL rows, so a right-table condition in `WHERE` turns a LEFT JOIN into an **INNER JOIN**.
+
+```sql
+SELECT e.name, COUNT(i.invoice_no)
+FROM employee e
+LEFT JOIN book_invoice i
+  ON i.emp_id = e.emp_id
+ AND i.date_out >= CURDATE()
+ AND i.date_out < CURDATE() + INTERVAL 1 DAY
+GROUP BY e.emp_id, e.name;
+```
+
+### Index-friendly conditions
+Wrapping a column in a function (`DATE(col)`, `DATEDIFF`) makes the condition **non-sargable**: the DB computes the function per row instead of using the index.
+
+- Wrong: `DATEDIFF(NOW(), due_date) > 7`
+- Right: `due_date < CURDATE() - INTERVAL 7 DAY`
+- "Has ever had one": `EXISTS`, no duplicate rows
+- Check with `EXPLAIN`
+
+### Normalising and denormalising
+**Normalise** so each fact lives in one place, avoiding update anomalies. Denormalise deliberately for fast reads.
+
+| Form | Example violation |
+| --- | --- |
+| 1NF | `phones = "0901,0902"` |
+| 2NF | `course_title` in the enrolment table |
+| 3NF | `dept_name` in the `employee` table |
+
+### Remember
+- `WHERE` filters rows before grouping, `HAVING` groups after.
+- If it can go in `WHERE`, put it there: fewer rows to group.
+- Top N keeping ties: `DENSE_RANK` or `RANK`.
+- Denormalising means knowing who keeps the copy in sync.
+### Interview points
+- WHERE vs HAVING? → Rows before grouping, versus groups after aggregation.
+- ROW_NUMBER, RANK, DENSE_RANK? → 1-2-3-4, 1-2-2-4, 1-2-2-3 on ties.
+- `DATE(created_at) = CURDATE()` getting slower? → Non-sargable; rewrite as a range.
+### Common mistakes
+- `COUNT(*)` after a LEFT JOIN counts an unmatched row as 1.
+- Filtering the right table in `WHERE`, so the result never shows 0.
+- Using a SELECT alias in `WHERE`: it doesn't exist yet.
+::::
+
 ## 1. Database review
 
 **Key idea:** the relationships in the ERD decide what you join through, the join type decides which rows survive, and the logical evaluation order explains why `WHERE` and `HAVING` differ. More in [Databases](/en/posts/database).
@@ -91,6 +160,7 @@ The task uses a library database: books, publishers, members (library cards), em
 publisher(pub_id PK, name, city)
 book(book_id PK, title, pub_id FK, price, type)
 member(card_no PK, name, address, phone)
+
 employee(emp_id PK, name)
 book_invoice(invoice_no PK, book_id FK, card_no FK, emp_id FK,
              date_out DATE, due_date DATE, return_date DATE NULL)  -- one invoice per book

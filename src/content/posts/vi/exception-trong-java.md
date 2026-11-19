@@ -25,6 +25,71 @@ Chương trình nào cũng gặp lỗi: file không có, mạng chập chờn, d
 **Hình dung:** exception như chuông báo cháy: người thấy khói chỉ bấm chuông, còn đội cứu hoả (tầng biết xử lý) mới quyết định làm gì.
 :::
 
+::::sheet
+### Exception là gì
+Exception là một **object** mô tả sự cố lúc chạy. Chỗ phát hiện lỗi **`throw`**, chỗ đủ ngữ cảnh mới **`catch`**; không ai bắt thì thread chết.
+
+```mermaid
+flowchart TD
+  C["method3 phát hiện lỗi: throw"] --> B["method2: không khớp, bay tiếp"]
+  B --> A["method1: catch khớp, xử lý"]
+  A -.->|không ai bắt| M["JVM in stack trace, thread dừng"]
+```
+
+### Cây Throwable
+Mọi thứ ném được đều là `Throwable`. **Checked** bị compiler bắt "catch hoặc khai báo `throws`"; **unchecked** thì không.
+
+| Nhánh | Loại | Ví dụ |
+| --- | --- | --- |
+| `Error` | unchecked, đừng bắt | `OutOfMemoryError` |
+| `Exception` (trừ Runtime) | checked | `IOException`, `SQLException` |
+| `RuntimeException` | unchecked, thường là bug | `NullPointerException` |
+
+### Bắt exception đúng thứ tự
+Các `catch` xét **từ trên xuống**, chỉ handler khớp đầu tiên chạy, nên **lớp con đứng trước lớp cha**.
+
+```java
+try {
+    process(Files.readString(path));
+} catch (NoSuchFileException e) { // cụ thể trước
+    log.warn("Thiếu file {}", path);
+} catch (IOException e) {         // chung sau
+    throw new ConfigException("Đọc lỗi", e);
+}
+```
+
+### finally và try-with-resources
+**`finally`** chạy cả khi `try` ném hay `return`. Với resource, dùng **try-with-resources**: đóng theo thứ tự ngược và giữ exception của `close()` dạng suppressed.
+
+- Không exception: `cleanup` và code sau đều chạy
+- Exception không khớp catch: `cleanup` chạy, code sau không
+- Ngoại lệ: `System.exit()`, JVM crash, thread treo
+- `return` trong `finally` nuốt mất exception của `try`
+
+### Dùng exception cho đúng
+Ném khi method **không giữ được contract**; bọc lại thì luôn giữ **`cause`**. Chi phí chính là chụp stack trace lúc tạo exception.
+
+- Đừng nuốt lỗi bằng `catch (Exception e) {}`
+- Đừng ném `Exception` chung, ném loại cụ thể
+- Đừng dùng exception cho luồng điều khiển thường
+- Bắt `InterruptedException` thì khôi phục cờ interrupt
+
+### Ghi nhớ
+- Checked: compiler bắt catch hoặc khai báo; unchecked: không bắt buộc.
+- Catch lớp con trước lớp cha.
+- Resource mở bằng try-with-resources, không đóng tay trong `finally`.
+- Bọc exception luôn kèm cause.
+### Điểm phỏng vấn
+- Checked khác unchecked? → Checked bị compiler bắt catch hoặc `throws`.
+- `finally` có luôn chạy? → Gần như luôn, trừ `System.exit()`, JVM chết.
+- Exception tốn ở đâu? → Chụp stack trace lúc khởi tạo, tỉ lệ độ sâu stack.
+### Lỗi thường gặp
+- `return` trong `finally` làm exception gốc biến mất không dấu vết.
+- Bọc exception mà quên truyền `cause`, mất stack trace gốc.
+- Log production chỉ có NPE trơn: do `OmitStackTraceInFastThrow`.
+::::
+
+
 ## 1. Exception là gì
 
 **Ý chính:** exception là một object mô tả sự cố lúc chạy. Nó tách phần *phát hiện lỗi* khỏi phần *xử lý lỗi*.

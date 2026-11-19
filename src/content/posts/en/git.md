@@ -25,6 +25,68 @@ Copying the project folder to `project-v1`, `project-final`, `project-final-real
 **Picture it:** Git is a photo archive numbered by content. Duplicate photos are stored once, and a branch is a sticky note saying "the latest photo is number X".
 :::
 
+::::sheet
+### Git is a distributed VCS
+A **VCS** (version control system) tracks how files change over time. Git is **distributed**: every clone has the full history in its `.git` folder.
+
+| | Centralized (SVN) | Distributed (Git) |
+| --- | --- | --- |
+| History lives | Only on the server | On every machine |
+| Offline work | Barely | Commit, log, diff |
+| Branches | Costly, rare | Cheap, constant |
+
+### Git's three areas
+Edit files in the **working directory**, pick changes with `git add` into the **staging area** (the draft of the next commit), then `git commit` seals them as a point in the **repository**.
+
+```mermaid
+flowchart TD
+  W["Working directory"] -->|git add| S["Staging area"]
+  S -->|git commit| R["Repository (.git)"]
+  S -->|"git restore --staged"| W
+```
+
+### The object model inside
+Git is a **content-addressed** key-value store: the key is the hash of the content. A commit is a **snapshot** of the whole tree, not a diff; unchanged files reuse the same blob.
+
+- **blob**: one file's content, no name
+- **tree**: a directory, `name → blob/tree`
+- **commit**: root tree, parent commits, author, message
+- **branch**: a file holding a hash; HEAD points to it
+
+### Conventional Commits
+Messages shaped `type(scope): description` are readable by people and tools; tools compute the next version and the changelog. One idea per commit, builds, passes tests.
+
+```text
+feat(search): filter hotels by price
+fix(booking): reject end date before start
+style: reformat with google-java-format
+feat(api)!: drop v1 endpoints
+```
+
+### Undoing things the same day
+History is **immutable**: amend creates a **new** commit with a new hash. Before pushing, fix freely; after pushing, add a fix-up commit.
+
+- `git restore file`: drop unstaged changes, gone for good
+- `git restore --staged file`: unstage, keep the changes
+- `git commit --amend`: rewrite the last commit
+- Pushed a secret: rotate the key first
+
+### Remember
+- Every clone has the full history.
+- A commit is a snapshot; same content, same hash.
+- A branch is just a file holding a hash.
+- Only amend commits you haven't pushed.
+### Interview points
+- Snapshot or diff? → Snapshot; unchanged files reuse the old blob.
+- What's the staging area for? → Choosing exactly which changes go in.
+- Pushed an API key? → Treat it as leaked, rotate now, clean history later.
+### Common mistakes
+- `git add .` staging junk files or files with secrets.
+- Calling a formatting change `refactor`; it's `style`.
+- Amending a commit already pushed to a branch others use.
+::::
+
+
 ## 1. Version control and Git
 
 **Key idea:** a version control system (VCS) tracks changes to a set of files over time. Git is the most widely used distributed VCS: every clone carries the full history.

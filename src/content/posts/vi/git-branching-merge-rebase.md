@@ -25,6 +25,68 @@ tags: [branching-strategy, merge-vs-rebase, merge-conflict, reflog, git-bisect, 
 **Hình dung:** branch là bookmark trong một cuốn sổ chung. Merge viết thêm một trang "gộp hai mạch", rebase chép lại các trang của bạn ra sau trang mới nhất, còn reflog là lịch sử trình duyệt ghi mọi lần bạn lật trang.
 :::
 
+::::sheet
+### Branch là con trỏ
+**Branch** cho mỗi người một ngữ cảnh riêng để làm song song, xong thì gộp lại. Branch chỉ là con trỏ tới commit, nên tạo và xoá gần như miễn phí.
+
+- Tạo và chuyển nhánh: `git switch -c feature/BK-123-search`
+- Đặt tên theo loại việc: `feature/`, `fix/`, `chore/`
+- Kèm mã ticket để truy vết
+
+### Fast-forward hay merge commit
+Nhánh đích đứng yên thì Git chỉ **dời con trỏ** (fast-forward). Cả hai cùng có commit mới thì Git tạo **merge commit** có hai cha; `--no-ff` ép tạo luôn.
+
+```mermaid
+flowchart TD
+  A["git merge feature"] --> B{"main có commit mới?"}
+  B -->|không| C["Fast-forward: dời con trỏ"]
+  B -->|có| D["Merge commit hai cha"]
+  D --> E{"Sửa cùng vùng dòng?"}
+  E -->|có| F["Conflict: sửa tay, build, test"]
+```
+
+### Merge hay rebase
+Cả hai đưa thay đổi sang nhánh kia. Merge giữ lịch sử thật; **rebase** chép commit của bạn lên đầu nhánh đích, tạo **hash mới**, lịch sử thẳng.
+
+| | Merge | Rebase |
+| --- | --- | --- |
+| Viết lại commit | Không | Có, hash mới |
+| Nhánh đã chia sẻ | An toàn | Nguy hiểm |
+| Resolve conflict | Một lần | Có thể từng commit |
+
+### Hoàn tác: revert, reset, reflog
+Trên nhánh chung, hoàn tác bằng **`revert`** (thêm commit ngược). **`reset`** viết lại lịch sử, chỉ dùng trên nhánh riêng. **Reflog** ghi mọi lần HEAD di chuyển.
+
+- `reset --soft`: giữ staging và file
+- `reset --mixed` (mặc định): bỏ staging, giữ file
+- `reset --hard`: ghi đè cả file
+- Lỡ tay: `git reflog` tìm hash, tạo branch tại đó
+
+### Chọn chiến lược branching
+Chọn theo cách bạn **release**. Nhiều phiên bản song song thì Git Flow; deploy liên tục với CI mạnh thì **trunk-based**, đổi lại cần feature flag.
+
+| Chiến lược | Hợp với | Rủi ro |
+| --- | --- | --- |
+| Git Flow | Mobile, thư viện, on-premise | Nhánh dài, merge hell |
+| GitHub Flow | Web app deploy thường xuyên | Cần CI tốt |
+| Trunk-based | CI/CD mạnh, deploy nhiều lần | Cần kỷ luật, feature flag |
+
+### Ghi nhớ
+- Branch chỉ là con trỏ, tạo xoá gần như miễn phí.
+- Resolve conflict xong phải build và chạy test.
+- Không rebase commit đã push lên nhánh người khác dùng.
+- Nhánh chung: revert, không reset.
+### Điểm phỏng vấn
+- Merge khác rebase? → Merge giữ lịch sử; rebase tạo hash mới, lịch sử thẳng.
+- `--force-with-lease` khác `--force`? → Từ chối nếu remote có commit bạn chưa thấy.
+- Tìm commit gây bug trong 500 commit? → `git bisect`, khoảng 9 bước nhị phân.
+### Lỗi thường gặp
+- Tưởng conflict resolve sạch là đúng logic, không chạy test.
+- Quên rằng khi rebase, "ours" và "theirs" bị đảo ngược.
+- Mong reflog cứu thay đổi chưa từng commit hay stage.
+::::
+
+
 ## 1. Branching
 
 **Ý chính:** branch cho mỗi người một ngữ cảnh riêng để làm song song, xong việc thì gộp lại. Vì branch chỉ là con trỏ, tạo và xoá branch gần như không tốn gì.

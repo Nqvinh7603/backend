@@ -24,6 +24,65 @@ This post answers **how to split data into tables correctly**, so that one fact 
 **Picture it:** each fact is like a phone number in a contact list: written in exactly one place and looked up by key, never copied by hand onto every sheet of paper.
 :::
 
+::::sheet
+### Why normalize
+Normalization splits tables so **each fact is stored in one place**. An "everything in one" table causes three **anomalies** (data going wrong on update, insert, delete).
+
+| Anomaly | Example in a merged orders table |
+| --- | --- |
+| Update | Changing a phone means editing 3 rows |
+| Insert | Can't add a product nobody bought yet |
+| Delete | Deleting order 1 loses "P2 is Mouse" |
+
+### The normal forms in order
+Every normal form is a rule about **functional dependencies** `A → B` (knowing A fixes one B). Each form includes the previous one.
+
+```mermaid
+flowchart TD
+  A["1NF: one value per cell"] --> B["2NF: depends on the whole key"]
+  B --> C["3NF: no transitive PK → X → Y"]
+  C --> D["BCNF: left side is always a superkey"]
+  D --> E["4NF: no two independent sets"]
+  E --> F["5NF: split only with a cyclic rule"]
+```
+
+### 2NF and 3NF by example
+Non-key columns describe **"the key, the whole key, and nothing but the key"**. When broken, move the repeated facts to their own table.
+
+- 2NF: `product_name` depends only on `product_id`; split out `product`
+- 3NF: `emp_id → zip → city`; split out `zip_code`
+- Price at purchase in `order_item` is a historical snapshot, fine
+
+### 4NF and 5NF
+4NF and 5NF **depend on business rules**; you can't tell from the data. Before splitting, ask: is there a rule linking these columns?
+
+| Table | When to split |
+| --- | --- |
+| `(emp, skill, language)` | Skills and languages independent: 4NF |
+| `(agent, company, product)` | Only with a cyclic rule: 5NF |
+
+### Deliberate denormalization
+Normalization optimizes for correct writes, at the cost of joins on read. **Design normalized first**, and denormalize only with measurements.
+
+- Measure: which query is slow, by how much, at what load
+- Every copy has **one source of truth** and a sync mechanism
+- Record the reason in the migration or an ADR
+
+### Remember
+- 2NF only matters for composite keys.
+- A table in 3NF may still not be in BCNF.
+- A JSON column fits data always read and written whole.
+- Update `comment_count` atomically with `c = c + 1`.
+### Interview points
+- 2NF vs 3NF? → 2NF: partial key dependency; 3NF: transitive dependency.
+- When to denormalize? → With measurements, one source of truth, a recorded reason.
+- Is price at purchase duplicate data? → No, it's a historical snapshot to keep.
+### Common mistakes
+- Calling repeated data across rows a 1NF violation (it's 2NF/3NF).
+- Splitting a three-column table for 5NF without a cyclic rule.
+- Storing `phone1`, `phone2`, `phone3` instead of a child table.
+::::
+
 ## 1. Why normalize: three kinds of anomaly
 
 **Key idea:** when one fact is stored in many rows, updates, inserts and deletes can all corrupt the data. Normalization splits tables so each fact lives in one place.

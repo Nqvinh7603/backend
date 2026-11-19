@@ -24,6 +24,73 @@ Chia sai ranh giới là lỗi đắt nhất của microservices: service gọi 
 **Hình dung:** monolith như một căn nhà lớn, microservices như dãy nhà phố. Mỗi nhà tự sửa được, nhưng nếu xây tường ngang qua giữa phòng khách thì ngày nào cũng phải đi ra đường để sang phòng bên.
 :::
 
+::::sheet
+### Có nên dùng microservices
+Microservices giải **bài toán tổ chức** (nhiều đội cùng sửa một codebase) nhiều hơn bài toán kỹ thuật. Đội nhỏ, sản phẩm mới thường nhanh hơn với **modular monolith**.
+
+| Mua được | Phải trả |
+| --- | --- |
+| Deploy độc lập | vận hành, giám sát nhiều thứ |
+| Mỗi đội sở hữu một service | test hợp đồng, môi trường tích hợp |
+| Scale riêng phần nóng | độ trễ mạng, dữ liệu lệch |
+
+### Các thành phần chính
+Nhiều service thì cần cách tìm nhau, một cửa vào, chia tải và quan sát xuyên service. Kubernetes lo sẵn discovery và load balancing.
+
+```mermaid
+flowchart TD
+  C["Client"] --> GW["API Gateway"]
+  GW --> LB["Load balancer"]
+  LB --> O["Order x2"]
+  GW --> U["User service"]
+  O -.->|đăng ký| SD["Service discovery"]
+  O --> DB1[("Order DB")]
+  U --> DB2[("User DB")]
+```
+
+### Tìm ranh giới service
+Ranh giới đến từ **nghiệp vụ**, không từ bảng hay tầng kỹ thuật. Điểm khởi đầu tốt: **một bounded context = một service**.
+
+- Event storming lộ ra các subdomain
+- Bounded Context Canvas: mục đích, ngôn ngữ, dữ liệu
+- Context map: ai upstream, ai downstream
+- "Product" ở Catalog, Inventory, Pricing là ba mô hình
+
+### Tách dần từ monolith
+Tách **thô trước, mịn sau**; thứ cần chung một transaction ở cùng service. Chạy song song bản cũ và mới sau gateway (**strangler fig**).
+
+```mermaid
+flowchart TD
+  A["Modular monolith + ArchUnit"] --> B["Tách ngoại vi: Mail"]
+  B --> C["Tách gốc: User, v1/v2 song song"]
+  C --> D["Shadow read, so chênh lệch"]
+  D --> E["Chuyển đọc 1% → 100%, rồi chuyển ghi"]
+```
+
+### Ai sở hữu dữ liệu
+Mỗi service sở hữu database của mình; bên khác đọc qua **API** hoặc **bản sao từ event**, không truy vấn thẳng bảng của nhau.
+
+| Cách đọc | Cái giá |
+| --- | --- |
+| Gọi API đồng bộ | service kia chết là mình lỗi |
+| Bản sao từ event | dữ liệu trễ vài giây |
+| CQRS read model | phải xử lý event trùng, lệch thứ tự |
+
+### Ghi nhớ
+- Gộp lại hai service đắt hơn tách một service lớn.
+- Mỗi bước tách phải quay lui được bằng cờ cấu hình.
+- Ba service 99,9% nối đồng bộ còn khoảng 99,7%.
+- Không đặt logic nghiệp vụ trong gateway.
+### Điểm phỏng vấn
+- Xác định ranh giới thế nào? → Event storming, bounded context, context map.
+- Vì sao không dùng chung database? → Schema thành hợp đồng ngầm, mất deploy độc lập.
+- Màn hình cần 4 service? → Dựng CQRS read model nghe event.
+### Lỗi thường gặp
+- Tách theo bảng hoặc theo tầng kỹ thuật.
+- Distributed monolith: một tính năng phải deploy 4 service theo thứ tự.
+- Thư viện "common" chứa entity dùng chung giữa các service.
+::::
+
 ## 1. Có nên dùng microservices không
 
 **Ý chính:** microservices giải bài toán tổ chức (nhiều đội cùng sửa một codebase) nhiều hơn bài toán kỹ thuật. Một đội nhỏ, sản phẩm mới, thường đi nhanh hơn với modular monolith.

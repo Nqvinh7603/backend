@@ -39,6 +39,68 @@ flowchart TD
   TO --> FO{"Fail-open or fail-closed?"}
 ```
 
+::::sheet
+### From disagreement to decision
+Disagreement is normal; you need a process that moves from **opinions to facts**, then to a decision the team follows. After two comment rounds on one point, talk live for 15 minutes.
+
+- Each side restates the other's view until it's right
+- Write pros and cons, set the context the team prioritises
+- Measure or build a PoC when the assumption is testable
+- Escalate if needed, then **disagree and commit** + ADR
+
+### Measure with Little's Law
+**Little's Law**: busy threads = request rate × wait time. One long-waiting endpoint can drain the whole service's threads.
+
+| Wait time | Drains 200 Tomcat threads at |
+| --- | --- |
+| 5 seconds | 40 requests/second |
+| 5 minutes | Under 1 request/second |
+
+### Business timeouts and what happens after
+A business timeout must be **its own, set from the SLA**, not borrowed from Redis. Whether to **fail open** or **fail closed** must be a deliberate choice.
+
+```mermaid
+flowchart TD
+  A["Waiting for fraud check"] --> B{"Over 2–3 seconds?"}
+  B -->|no| C["Return the result"]
+  B -->|yes, money| D["Fail closed: PENDING_REVIEW"]
+  B -->|yes, minor feature| E["Fail open: skip it"]
+```
+
+### Traps in the booking review
+Six merge-blocking issues hide where the code **"looks like it works"**.
+
+| Code | Consequence |
+| --- | --- |
+| Non-`final` fields + `@RequiredArgsConstructor` | NPE on the first request |
+| `request_id` without UNIQUE | Retries create duplicate bookings |
+| `@SneakyThrows` + `@Transactional` | Checked exceptions still commit |
+| Row locks without `ORDER BY` | Deadlocks |
+
+### Writing a good TODO comment
+Each TODO states the **concrete consequence** and **the fix**, so the author doesn't have to guess what the reviewer wants.
+
+```text
+TODO: the TTL is multiplied by 1000 twice, so a
+30-second lock becomes 8 hours. Use Duration
+instead of multiplying by hand.
+```
+
+### Remember
+- Pick the option that fits the context, not the "prettiest".
+- Write the conclusion into the MR for later readers.
+- Money transactions usually fail closed.
+- Send email and Kafka events after commit, via outbox.
+### Interview points
+- A review disagreement drags on? → Talk live, measure, escalate, record an ADR.
+- Why is a long-waiting endpoint dangerous? → Little: busy threads = rate × wait.
+- Fail open or fail closed? → By risk: money closed, minor features open.
+### Common mistakes
+- Using `spring.redis.timeout` as the business wait time.
+- `LocalDate.now()` in the JVM zone, not the homestay's.
+- Comments like "this isn't great" with no consequence and no fix.
+::::
+
 ## 1. Resolving disagreements
 
 **Key idea:** disagreement is normal; you need a process that moves from opinions to facts, then to a decision the whole team follows. The steps are the course's, with concrete practices added.

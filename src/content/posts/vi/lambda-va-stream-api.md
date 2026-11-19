@@ -36,6 +36,85 @@ flowchart LR
   MID -.->|"bẫy"| SE["Side effect, peek, dùng lại stream"]
 ```
 
+::::sheet
+### Functional interface
+Interface có đúng **một** abstract method. Lambda và method reference (`String::length`) chỉ là cách viết gọn một instance của nó.
+
+| Interface | Chữ ký | Dùng cho |
+| --- | --- | --- |
+| `Function<T, R>` | `R apply(T)` | `map` |
+| `Predicate<T>` | `boolean test(T)` | `filter` |
+| `Consumer<T>` | `void accept(T)` | `forEach` |
+| `Supplier<T>` | `T get()` | `orElseGet`, factory |
+
+### Pipeline lười
+Thao tác trung gian chỉ **mô tả** việc; thao tác kết thúc mới kéo dữ liệu qua. Phần tử đi **từng cái một** qua cả chuỗi, nên `findFirst` dừng được sớm.
+
+```mermaid
+flowchart TD
+  S["Nguồn: a, bb, ccc, dddd"] --> F["filter: a bị loại, bb qua"]
+  F --> M["map: BB"]
+  M --> T["findFirst: dừng ngay"]
+  T -.-> X["ccc, dddd không bao giờ được đọc"]
+```
+
+### Collectors hay dùng
+`groupingBy` chia theo key, nhận thêm collector để gộp từng nhóm. `toMap` gặp **key trùng** thì ném `IllegalStateException`, nên truyền hàm merge.
+
+```java
+// doanh thu theo khách, map có thứ tự
+orders.stream().collect(groupingBy(
+    Order::customer, TreeMap::new,
+    summingLong(Order::amount)));
+// key trùng: giữ đơn lớn nhất
+orders.stream().collect(toMap(
+    Order::customer, Order::amount, Math::max));
+```
+
+### Optional dùng đúng
+`Optional` là **kiểu trả về** cho "có thể không có kết quả". Không dùng làm field, tham số hay phần tử collection.
+
+- `orElse(x)` luôn tính `x`; `orElseGet` chỉ tính khi rỗng
+- Thiếu là lỗi nghiệp vụ: `orElseThrow(...)`
+- `isPresent()` + `get()` chỉ là null-check dài hơn
+- Collection rỗng tốt hơn `Optional<List<T>>`
+
+### Cái giá của boxing
+`Stream<Integer>` chứa object, mỗi phép tính có thể tạo object mới. `IntStream`, `LongStream` làm việc thẳng trên primitive. Đo thô 10 triệu số, JDK 21:
+
+| Cách viết | Median |
+| --- | --- |
+| Vòng `for` trên `int[]` | ~21 ms |
+| `IntStream` | ~30 ms |
+| `Stream<Long>` + `reduce` | ~73 ms |
+| `IntStream` parallel, 10 nhân | ~6 ms |
+
+### Parallel stream
+`parallel()` chạy trên `ForkJoinPool.commonPool()` dùng chung cả JVM. Chỉ lời khi dữ liệu lớn, việc tốn CPU, **không side effect**, không I/O.
+
+```java
+List<Integer> unsafe = new ArrayList<>();
+IntStream.range(0, 100_000).parallel()
+    .forEach(unsafe::add); // size = 21630
+List<Integer> safe = IntStream.range(0, 100_000)
+    .parallel().boxed().toList(); // 100000
+```
+
+### Ghi nhớ
+- Không có thao tác kết thúc thì không gì chạy.
+- `Stream.toList()` trả list không sửa được.
+- `sorted` trên stream vô hạn treo; đặt `limit` trước.
+- Stream chỉ dùng được một lần.
+### Điểm phỏng vấn
+- `map` khác `flatMap`? → `flatMap` biến mỗi phần tử thành stream rồi trải phẳng.
+- Stream chậm hơn `for` không? → Chút ít ở vòng cực nóng; boxing mới là chênh lớn.
+- Khi nào không dùng parallel? → Trong request handler, có I/O, nguồn chia kém.
+### Lỗi thường gặp
+- Đặt logic nghiệp vụ trong `peek`: `count()` có thể bỏ qua cả pipeline.
+- Bắt checked exception trong lambda rồi `return null`, lỗi biến mất.
+- Dùng `toMap` không có hàm merge, test qua, production nổ khi trùng key.
+::::
+
 ## 1. Functional interface: hợp đồng một method
 
 **Ý chính:** functional interface là interface có đúng một abstract method (có thể thêm `default` và `static` tuỳ ý). Bất kỳ lambda nào khớp chữ ký của method đó đều là một instance hợp lệ.

@@ -25,6 +25,76 @@ Backend đọc ghi file text khắp nơi: import CSV, xuất báo cáo, đọc c
 **Hình dung:** file descriptor như chìa khoá phòng mà lễ tân (hệ điều hành) chỉ có số lượng hạn chế; try-with-resources là quy tắc luôn trả chìa khi ra khỏi phòng, dù đi bình thường hay chạy ra vì báo cháy.
 :::
 
+::::sheet
+### In ra console
+`System.out.printf` in theo định dạng; **`String.format`** và `formatted` cùng cú pháp nhưng trả về chuỗi. Ở backend, log bằng **logger** (SLF4J + Logback), không bằng `System.out`.
+
+- `%d` số nguyên, `%.2f` số thực 2 chữ số, `%s` chuỗi
+- `%n` xuống dòng theo hệ điều hành, thay cho `\n`
+- `%-10s` căn trái 10 ô, `%,d` phân cách hàng nghìn
+- `%f` mặc định in 6 chữ số thập phân
+
+### Bẫy `nextLine()` sau `nextInt()`
+Người dùng gõ `25⏎`: `nextInt()` đọc `25` nhưng **để lại `⏎`** trong bộ đệm, nên `nextLine()` ngay sau trả **chuỗi rỗng**.
+
+```java
+// Cách 1: nuốt ký tự xuống dòng còn sót
+int age = in.nextInt();
+in.nextLine();
+String name = in.nextLine();
+// Cách 2: luôn đọc cả dòng rồi tự parse
+int age2 = Integer.parseInt(in.nextLine().trim());
+```
+
+### Ghi file: ghi đè và nuốt lỗi
+API ghi file mặc định **ghi đè**; muốn ghi nối phải nói rõ. `PrintWriter` không ném lỗi, chỉ bật cờ `checkError()`.
+
+| API | Mặc định | Lưu ý |
+| --- | --- | --- |
+| `FileWriter` | Ghi đè | Ghi nối: truyền `true` |
+| `PrintWriter` | Ghi đè, nuốt lỗi | Tự gọi `checkError()` |
+| `Files.newBufferedWriter` | Ghi đè, ném `IOException` | Dùng cho dữ liệu quan trọng |
+| `Files.write` | Ghi đè | Ghi nối: `StandardOpenOption.APPEND` |
+
+### Try-with-resources ở mọi nơi
+Mở ở đâu đóng ở đó. Quên đóng thì cạn **file descriptor**: "Too many open files". Tài nguyên đóng **ngược thứ tự mở**, lỗi của `close()` thành **suppressed**.
+
+```java
+try (BufferedReader in = Files.newBufferedReader(
+         src, StandardCharsets.UTF_8);
+     BufferedWriter out = Files.newBufferedWriter(
+         dst, StandardCharsets.UTF_8)) {
+  // ...
+}   // đóng out trước, in sau, kể cả khi lỗi
+```
+
+### Chọn cách đọc theo cỡ file
+Code mới dùng `Path` + **`Files`**: lỗi có lý do rõ (`NoSuchFileException`), mặc định UTF-8. File nhỏ đọc hết vào RAM; file lớn đọc **lười**, RAM không đổi.
+
+```mermaid
+flowchart TD
+  A["Cần đọc file text"] --> B{"File nhỏ, vài MB?"}
+  B -->|có| C["Files.readString / readAllLines"]
+  B -->|không| D{"Cần kiểm soát từng dòng?"}
+  D -->|không| E["Files.lines trong try-with-resources"]
+  D -->|có| F["Files.newBufferedReader + readLine"]
+```
+
+### Ghi nhớ
+- Luôn ghi rõ `StandardCharsets.UTF_8`.
+- `Files.lines`, `Files.walk` cũng phải đóng.
+- Ghi an toàn: file tạm cùng thư mục rồi `ATOMIC_MOVE`.
+- Đọc từng ký tự không buffer: mỗi lần một syscall.
+### Điểm phỏng vấn
+- Vì sao `nextLine()` trả chuỗi rỗng? → `nextInt()` để lại ký tự xuống dòng trong bộ đệm.
+- `readAllLines` khác `Files.lines`? → Đọc hết vào RAM so với đọc lười.
+- Try-with-resources giữ lỗi gốc thế nào? → Lỗi `close()` gắn vào dạng suppressed.
+### Lỗi thường gặp
+- Quên `FileWriter` mặc định ghi đè, mất dữ liệu cũ.
+- Dùng `PrintWriter` cho dữ liệu quan trọng mà không kiểm tra `checkError()`.
+- Đóng tài nguyên trong `finally` kiểu cũ, lỗi gốc bị đè.
+::::
+
 ## 1. Đọc và ghi dữ liệu dạng text
 
 **Ý chính:** console dùng `System.out.printf` để in và `Scanner` để đọc; file text dùng `Scanner`/`BufferedReader` để đọc và `PrintWriter`/`BufferedWriter` để ghi. Hai điều dễ sai nhất: bẫy `nextLine` và việc ghi đè mặc định.

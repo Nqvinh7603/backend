@@ -25,6 +25,84 @@ Bài [vì sao Kafka nhanh và bền](/posts/kafka-vi-sao-nhanh-va-ben) đã gi�
 **Hình dung:** producer như bưu cục: bạn bỏ thư vào ngăn theo tuyến (accumulator), xe thư (sender thread) chạy khi ngăn đầy hoặc tới giờ (`linger.ms`). Transaction là bao thư bảo đảm: người nhận chỉ mở khi bưu cục đóng dấu "đã giao đủ".
 :::
 
+::::sheet
+### Đường đi của send()
+`send()` không gửi gì cả: nó serialize, chọn partition rồi bỏ record vào **RecordAccumulator** (bộ đệm theo partition). Một **sender thread** riêng gom batch và gửi.
+
+```mermaid
+flowchart TD
+  A["send(record)"] --> B["Serializer key, value"]
+  B --> C["Partitioner"]
+  C --> D["RecordAccumulator: batch theo partition"]
+  D --> E["Sender thread: gom theo broker"]
+  E --> F["Broker leader"]
+```
+
+### send() có thể chặn
+"Bất đồng bộ" chỉ đúng khi mọi thứ ổn. `send()` chặn tới **`max.block.ms`** (60 s) rồi ném `TimeoutException`.
+
+- Chưa có metadata: broker không tới được
+- `buffer.memory` (32 MB) đầy vì broker chậm
+- Luồng có SLA: giảm `max.block.ms` còn 1–2 s
+- Callback chạy trên sender thread: chỉ log, metric
+
+### linger.ms: số đo thật
+Chờ thêm vài ms để batch đầy hơn giảm số request hàng chục lần. Đo ở 5.000 msg/s, record 179 byte, `acks=all`:
+
+| `linger.ms` | Số request | Tới ack |
+| --- | --- | --- |
+| 0 | 14.333 | 0,3 ms |
+| 5 (mặc định từ 4.0) | 554 | 3,0 ms |
+| 20 | 147 | 10,8 ms |
+
+### Partitioner chọn partition
+Không key thì **uniform sticky** (Kafka 3.3): dính một partition tới khi đủ khoảng `batch.size` byte rồi mới chuyển, và né broker chậm.
+
+```mermaid
+flowchart TD
+  A{"Record chỉ định partition?"} -- có --> P["Dùng partition đó"]
+  A -- không --> B{"Có key?"}
+  B -- có --> K["murmur2(key) % số partition"]
+  B -- không --> S["Uniform sticky"]
+```
+
+### Retry đúng cách
+Để `retries` mặc định (vô hạn), giới hạn bằng **thời gian**: `delivery.timeout.ms` (120 s) tính từ `send()`, gồm chờ trong accumulator và mọi lần retry.
+
+| Loại lỗi | Ví dụ | Producer làm gì |
+| --- | --- | --- |
+| Retriable | `NOT_LEADER_OR_FOLLOWER`, timeout | Tự retry có backoff |
+| Không retriable | `RecordTooLargeException` | Báo callback ngay |
+
+### Transaction bên trong
+`transactional.id` + **epoch** để fence instance cũ; coordinator ghi **control marker** vào từng partition. Consumer `read_committed` chỉ đọc tới **LSO**.
+
+```mermaid
+sequenceDiagram
+  participant P as Producer
+  participant TC as Coordinator
+  participant B as Partition leaders
+  P->>TC: InitProducerId, epoch mới
+  P->>B: Produce batch (PID, epoch)
+  P->>TC: EndTxn(COMMIT)
+  TC->>B: WriteTxnMarkers(COMMIT)
+```
+
+### Ghi nhớ
+- `send()` chỉ đưa vào RAM, sender thread gửi theo batch.
+- Nén tính trên cả batch: zstd, gzip còn khoảng 1/10.
+- Đừng đặt `partitioner.class` cũ, dùng partitioner tích hợp.
+- Offset có "lỗ" vì control marker chiếm offset.
+### Điểm phỏng vấn
+- `send()` có đồng bộ không? → Không, nhưng chặn được tới `max.block.ms`.
+- Đặt `retries` bao nhiêu? → Mặc định; giới hạn bằng `delivery.timeout.ms`.
+- Zombie producer bị chặn thế nào? → Cùng `transactional.id`, epoch mới, instance cũ bị fence.
+### Lỗi thường gặp
+- Ghi DB hay gọi HTTP trong callback, làm mọi batch khác chờ.
+- Transaction mở lâu làm mọi consumer `read_committed` của partition đứng yên.
+- Đặt codec ở topic khác producer: broker nén lại, mất zero-copy.
+::::
+
 ## 1. Đường đi của `send()`
 
 **Ý chính:** `send()` chỉ đưa record vào hàng đợi trong RAM và trả về một `Future`. Việc gửi qua mạng do sender thread làm sau, theo từng batch cho mỗi partition.

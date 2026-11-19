@@ -25,6 +25,74 @@ Tomcat, `@Async`, `@Scheduled` and Kafka consumers all run on **thread pools**, 
 **Picture it:** a thread pool is a counter with a few clerks and a row of waiting chairs; virtual threads give every customer a ticket, and anyone waiting on paperwork steps aside so the clerk can serve someone else.
 :::
 
+::::sheet
+### Why thread pools
+Creating an OS thread per job is **expensive** (~1 MB stack) and **unbounded**. A **thread pool** keeps a few threads and a task queue; `ExecutorService` is the interface to submit tasks and manage the pool's lifecycle.
+
+- `execute(runnable)`: fire and forget
+- `submit(callable)`: get the result through a `Future`
+- `invokeAll(tasks, 2, SECONDS)`: wait for all, with a deadline
+
+### How a task is handled
+The pool **grows past `core` only when the queue is full**. With an unbounded queue, `max` and the rejection policy never take effect.
+
+```mermaid
+flowchart TD
+  A["Submit task"] --> B{"threads < core?"}
+  B -->|yes| C["Create a thread"]
+  B -->|no| D{"Queue has room?"}
+  D -->|yes| E["Enqueue"]
+  D -->|no| F{"threads < max?"}
+  F -->|yes| G["Create extra thread"]
+  F -->|no| H["Rejection policy"]
+```
+
+### Configuring a pool for production
+Declare your own `ThreadPoolExecutor` with a **bounded queue**, a deliberate rejection policy and named threads. Shut down: `shutdown()` → bounded `awaitTermination` → `shutdownNow()`.
+
+| Decision | Suggestion |
+| --- | --- |
+| Threads, CPU bound | ≈ number of cores |
+| Threads, I/O bound | cores × (1 + wait/compute) |
+| Overload: report error | `AbortPolicy`, return 503 |
+| Overload: back-pressure | `CallerRunsPolicy` |
+
+### Virtual threads
+JVM-managed threads, cheap enough to create millions. When one blocks on I/O, the JVM **unmounts it from its carrier**. They raise **throughput** for I/O waits; they don't cut latency.
+
+| 10,000 jobs waiting 1 second | Time |
+| --- | --- |
+| Pool of 200 platform threads | 50,210 ms |
+| A virtual thread per task | 1,050 ms |
+| 1,000 `synchronized` tasks, JDK 21 | 10,394 ms (pinning) |
+
+### ThreadLocal in a pool
+Pool threads survive each task, so a value never `remove()`d leaks into **the next task**. Wherever you `set`, `remove()` in a `finally` right there.
+
+```java
+try {
+  if (user != null) CURRENT_USER.set(user);
+  audit(CURRENT_USER.get());
+} finally {
+  CURRENT_USER.remove();
+}
+```
+
+### Remember
+- Don't pool virtual threads; limit them with a `Semaphore`.
+- Separate pools per kind of work (bulkhead).
+- Java 24 removes `synchronized` pinning (JEP 491).
+- Thread count is capped by the narrowest resource behind it.
+### Interview points
+- When does a pool grow past core? → Only once the queue is full.
+- Do virtual threads make code faster? → No, they raise throughput for I/O waits.
+- How to size a pool? → Start with the formula, cap by the DB, load-test.
+### Common mistakes
+- `newFixedThreadPool`: unbounded queue, overload means silent OOM.
+- `submit()` without `get()`: exceptions are swallowed.
+- Forgetting `ThreadLocal.remove()`: anonymous requests audited under another user.
+::::
+
 ## 1. ExecutorService and thread pools
 
 **Key idea:** a thread pool keeps a set of threads and a queue of tasks, so you don't create an OS thread per task. `ExecutorService` is the interface for submitting tasks and managing the pool's lifecycle.

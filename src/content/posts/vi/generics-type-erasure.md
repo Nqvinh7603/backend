@@ -41,6 +41,73 @@ flowchart LR
   RAW["Raw type / unchecked cast"] -.->|bẫy| CCE["ClassCastException ở chỗ đọc"]
 ```
 
+::::sheet
+### Compiler làm gì với generics
+**Type erasure**: compiler kiểm tra kiểu đầy đủ, rồi thay `T` bằng bound (hoặc `Object`) và tự chèn cast. Java chọn cách này để **tương thích ngược** với code trước Java 5.
+
+```mermaid
+flowchart TD
+  A["List#lt;String#gt; trong source"] --> B["Kiểm tra kiểu đầy đủ"]
+  B --> C["T thành bound hoặc Object"]
+  C --> D["Chèn checkcast khi đọc"]
+  C --> E["Sinh bridge method nếu cần"]
+  D --> F["Runtime: ArrayList#lt;String#gt; = ArrayList#lt;Integer#gt;"]
+```
+
+### Những gì erasure cấm
+Lúc chạy không biết `T` là gì, nên mọi thao tác cần kiểu thật đều không làm được. Mỗi hạn chế có cách thay thế.
+
+| Không làm được | Thay bằng |
+| --- | --- |
+| `List<int>` | `List<Integer>`, `IntStream`, `int[]` |
+| `new T()` | `Supplier<T>` hoặc `Class<T>` |
+| `new T[n]` | `Array.newInstance`, `toArray(String[]::new)` |
+| Overload chỉ khác type argument | Đặt tên method khác nhau |
+
+### Raw type và heap pollution
+**Raw type** (`List` không type argument) tắt kiểm tra generic. Kết quả là **heap pollution**: `ClassCastException` nổ ở chỗ đọc, xa chỗ ghi sai.
+
+```java
+List<String> strings = new ArrayList<>();
+List raw = strings;   // không cảnh báo
+raw.add(42);          // chỉ cảnh báo unchecked
+String s = strings.get(0);   // ClassCastException
+// tìm thủ phạm: Collections.checkedList(
+//   list, String.class) ném ngay ở add sai
+```
+
+### Erasure không xoá khai báo
+Object không biết type argument của nó, nhưng **khai báo** (field, method, kiểu cha) vẫn nằm trong attribute `Signature` của file `.class`, đọc được bằng reflection.
+
+- `Field.getGenericType()` in đủ `Map<String, List<Integer>>`
+- Spring dựa vào đó để inject `Repository<User>`
+- Bridge method: compiler sinh để override đúng sau erasure
+- `Method.isBridge()` giúp framework lọc bridge method
+
+### Lấy lại kiểu lúc runtime
+Khi thật sự cần kiểu lúc chạy, **truyền kiểu vào như một giá trị**. `Class<T>` không biểu diễn được `List<User>`, nên cần **super type token**.
+
+| Cách | Hợp khi |
+| --- | --- |
+| `Class<T>` | Tạo mảng, `cast`, `isInstance` |
+| `Supplier<T>` | Chỉ cần tạo object, không reflection |
+| `new TypeReference<List<User>>() {}` | Deserialize JSON, HTTP client |
+
+### Ghi nhớ
+- Lúc chạy, `ArrayList<String>` và `ArrayList<Integer>` là cùng một class.
+- Reifiable: kiểu còn đầy đủ lúc chạy, như `String`, `List<?>`.
+- `@SafeVarargs` chỉ khi không ghi, không để lộ mảng varargs.
+- Sealed `Result<T>` cho lỗi "bình thường", exception cho lỗi bất thường.
+### Điểm phỏng vấn
+- Type erasure là gì? → Kiểm tra kiểu lúc compile, xoá type argument khỏi bytecode.
+- Vì sao không `new T()`? → Runtime không biết `T`; truyền `Supplier<T>`.
+- Bridge method để làm gì? → Giữ overriding đúng sau erasure.
+### Lỗi thường gặp
+- `readValue(json, List.class)` trả list `LinkedHashMap`, không phải `User`.
+- Quên `{}` sau `TypeReference`: không tạo anonymous subclass.
+- Trả mảng varargs generic ra ngoài: `Object[]` cast sang `String[]` nổ.
+::::
+
 ## 1. Type erasure
 
 **Ý chính:** Java cài đặt generics bằng type erasure (xoá kiểu): compiler kiểm tra kiểu đầy đủ rồi bỏ type argument khỏi bytecode. Gần như mọi hạn chế "lạ" của generics đều suy ra từ quyết định này.

@@ -22,6 +22,88 @@ Thêm một dependency là ứng dụng tự có Tomcat, DataSource hay security
 **Hình dung:** auto-configuration như nhân viên setup phòng họp: thấy có máy chiếu (thư viện trên classpath) thì cắm sẵn dây, nhưng nếu bạn đã tự mang dây (bean của bạn) thì họ để yên.
 :::
 
+::::sheet
+### Auto-config được tìm ra thế nào
+`@SpringBootApplication` gộp ba annotation. Auto-config **không** do component scan tìm ra: nó nằm trong file `AutoConfiguration.imports` của mọi jar và chạy **sau** cấu hình của bạn.
+
+```mermaid
+flowchart TD
+  A["@SpringBootApplication"] --> B["Component scan: bean của bạn"]
+  A --> C["Đọc AutoConfiguration.imports"]
+  B --> E{"Điều kiện thoả?"}
+  C --> E
+  E -->|"có"| F["Đăng ký bean mặc định"]
+  E -->|"không"| G["Bỏ qua"]
+```
+
+### Điều kiện và lùi lại
+Mỗi auto-config gắn điều kiện; hay gặp nhất là **`@ConditionalOnMissingBean`**: bạn tự khai báo bean thì Boot lùi lại. Muốn biết vì sao: chạy `--debug` hoặc `/actuator/conditions`.
+
+- Đổi property: `server.port=9090` (ưu tiên)
+- Khai báo bean cùng kiểu
+- Loại cả auto-config bằng `exclude`
+
+### Tự viết một auto-config
+Lab: `AuditLogger` mặc định, tắt được bằng property, biến mất khi app tự khai báo. Đăng ký qua `.imports`, test bằng **`ApplicationContextRunner`** khoảng 30 ms.
+
+```java
+@AutoConfiguration
+@ConditionalOnProperty(prefix = "hr.audit",
+    name = "enabled", matchIfMissing = true)
+public class AuditAutoConfiguration {
+  @Bean
+  @ConditionalOnMissingBean(AuditLogger.class)
+  AuditLogger slf4jAuditLogger(AuditProperties p) {
+    return new Slf4jAuditLogger(p.prefix());
+  }
+}
+```
+
+### Giá trị cấu hình nào thắng
+Mọi nguồn property gom vào một `Environment`, nguồn cao đè nguồn thấp. Cùng một chỗ thì `.properties` thắng `.yml`.
+
+| Thứ tự | Nguồn |
+| --- | --- |
+| 1 | Tham số dòng lệnh `--server.port` |
+| 2 | Biến môi trường `SERVER_PORT` |
+| 3 | `application-prod.properties` |
+| 4 | `application.properties` |
+
+### ConfigurationProperties và profile
+Gom nhóm property vào một record có kiểu và có kiểm tra: sai là chết ngay lúc khởi động (**fail fast**). Profile bật/tắt nhóm bean và file theo môi trường.
+
+| | `@Value` | `@ConfigurationProperties` |
+| --- | --- | --- |
+| Phạm vi | Một giá trị | Cả nhóm |
+| Kiểu | Cơ bản | `Duration`, `DataSize`, record |
+| Kiểm tra | Không | Constructor hoặc `@Validated` |
+
+### Vòng đời khởi động
+`SpringApplication.run` đi qua pha cố định; biết pha nào để đặt code đúng chỗ. Runner ném exception là app không khởi động.
+
+```mermaid
+flowchart TD
+  A["Chuẩn bị Environment, profile"] --> B["Tạo ApplicationContext"]
+  B --> C["refresh: bean, auto-config, Tomcat"]
+  C --> D["CommandLineRunner, ApplicationRunner"]
+  D --> E["ApplicationReadyEvent: nhận traffic"]
+```
+
+### Ghi nhớ
+- Starter quyết định thư viện; auto-config quyết định bean.
+- Từ ba property cùng prefix trở lên: gom vào record.
+- Graceful shutdown chờ request đang chạy, mặc định 30s.
+- Boot 4 tách auto-config theo module, đổi import khi nâng cấp.
+### Điểm phỏng vấn
+- Auto-configuration hoạt động thế nào? → `.imports` + điều kiện, chạy sau bean của bạn.
+- Property đặt mà nhận giá trị khác? → Xem thứ tự nguồn, `/actuator/env`.
+- `CommandLineRunner` khác `@PostConstruct`? → Runner chạy khi cả context đã sẵn sàng.
+### Lỗi thường gặp
+- `@ConditionalOnMissingBean` trong `@Configuration` thường, phụ thuộc thứ tự quét.
+- Để cả `application.properties` lẫn `application.yml` cùng thư mục.
+- Secret production nằm trong `application-prod.properties` trong Git.
+::::
+
 ## 1. Auto-configuration được tìm ra thế nào
 
 **Ý chính:** `@SpringBootApplication` bật `@EnableAutoConfiguration`, annotation này đọc danh sách class trong các file `AutoConfiguration.imports` của mọi jar trên classpath, rồi chỉ bật những class thoả điều kiện.

@@ -36,6 +36,75 @@ flowchart LR
   GW -. config .-> CFG
 ```
 
+::::sheet
+### What Spring Cloud is
+Splitting into services creates work a monolith never needed. Each job is a Spring Cloud project, shipped on a **release train** (2025.1 goes with Boot 4.0).
+
+| Problem | Spring Cloud | On Kubernetes |
+| --- | --- | --- |
+| Central configuration | Config Server | ConfigMap, Secret |
+| Find live instances | Eureka | Service + DNS |
+| One front door | Gateway | Ingress or still Gateway |
+
+### Config Server
+Reads config from Git and serves it by `{application}/{profile}`. Services fetch it **at startup** via `spring.config.import`; runtime changes need a deliberate refresh.
+
+- `@RefreshScope` rebuilds beans on `POST /actuator/refresh`
+- DataSource, port, thread pools usually need a restart
+- Passwords: `{cipher}`, or better, Vault
+- Config Server down at deploy time blocks new instances
+
+### Eureka is a phone book
+Eureka **doesn't forward requests**: services register and heartbeat every 30 seconds; callers cache the list. It favours availability (**AP**), so data can be tens of seconds stale.
+
+```mermaid
+flowchart TD
+  O["order-service"] -->|"heartbeat 30 s"| E["Eureka registry"]
+  E -->|"fetch every 30 s"| L["LoadBalancer cache 35 s"]
+  G["Gateway lb://order-service"] --> L
+  L -->|"round robin"| O
+```
+
+### Dead instances and self-preservation
+Lab: `kill -9` one instance, and over 200 seconds **98/194** requests fail. Heartbeats drop below 85%, so Eureka enters **self-preservation** and never evicts the dead one.
+
+```text
+no retry: ok=96  fail=98
+Retry=2:  ok=40  fail=0
+```
+
+### Gateway: routes, predicates, filters
+A **predicate** picks the route, a chain of **filters** rewrites paths, authenticates, rate-limits, retries, then forwards. The gateway does shared work only, no business logic.
+
+```text
+uri=lb://order-service
+predicates[0]=Path=/api/orders/**
+filters[0]=StripPrefix=1
+filters[1]=Retry=2
+```
+
+### Spring Cloud or Kubernetes
+Spring Cloud puts infrastructure logic **inside** the Java app; Kubernetes puts it **outside**. On Kubernetes you usually drop Eureka and keep Gateway and circuit breakers.
+
+- Client-side: picks instances, retries properly, Java only
+- Server-side: any language, pods removed when readiness fails
+- Never run two discovery systems side by side
+
+### Remember
+- Discovery always needs retries and timeouts alongside.
+- Without `@LoadBalanced`, a service name fails with `UnknownHostException`.
+- Ribbon, Hystrix, Zuul 1 are retired; only Eureka remains.
+- A train/Boot mismatch causes `ClassNotFoundException`.
+### Interview points
+- Does Eureka forward requests? → No, it's a phone book; callers choose.
+- Instance crashed, half the requests still fail? → Self-preservation keeps it; add retries.
+- Gateway freezes for seconds at times? → A filter runs blocking code on the event loop.
+### Common mistakes
+- Calling JDBC or `Thread.sleep` in a WebFlux gateway filter.
+- Gateway retries for non-idempotent requests such as POST.
+- Believing Eureka knows an instance returning 500 is broken.
+::::
+
 ## 1. What Spring Cloud solves
 
 **Key idea:** splitting one app into many services creates work a monolith never needed: finding each other's addresses, balancing load, managing configuration for dozens of services, a common front door, surviving slow neighbours. Each of these is a Spring Cloud project.

@@ -25,6 +25,74 @@ tags: [custom-exception, restcontrolleradvice, problem-detail, bean-validation, 
 **Hình dung:** controller như nhân viên quầy chỉ việc chuyển khiếu nại lên; `@RestControllerAdvice` là một phòng chăm sóc khách hàng duy nhất trả lời theo cùng một mẫu.
 :::
 
+::::sheet
+### Custom exception có mã lỗi
+Tách lỗi **nghiệp vụ** (mình ném có chủ đích) khỏi lỗi hệ thống. Exception gốc là **unchecked** mang **mã lỗi** ổn định từ enum.
+
+```java
+public enum ErrorCode {
+  USER_EMAIL_TAKEN(HttpStatus.CONFLICT,
+      "The email is already registered"), ...
+}
+public class BusinessException
+    extends RuntimeException {
+  // gọi super(message), đừng tự khai field message
+}
+```
+
+### Transactional và checked exception
+Mặc định Spring chỉ **rollback** với `RuntimeException` và `Error`. Method `@Transactional` ném checked exception thì transaction vẫn **commit**.
+
+- Dùng unchecked cho lỗi nghiệp vụ
+- Hoặc `@Transactional(rollbackFor = Exception.class)`
+- Checked buộc mọi tầng khai `throws`, gây nhiễu
+- Rollback chỉ hoàn tác những gì nằm trong database
+
+### Xử lý lỗi ở một chỗ
+Controller và service chỉ ném; một **@RestControllerAdvice** map exception sang status, body và mức log. Kiểu exception **khớp gần nhất** thắng.
+
+```mermaid
+flowchart TD
+  S["Service ném BusinessException"] --> C["Controller không try-catch"]
+  C --> D["DispatcherServlet"]
+  D --> R["ExceptionHandlerExceptionResolver"]
+  R --> A["@RestControllerAdvice chọn handler"]
+  A --> P["ProblemDetail JSON"]
+```
+
+### ProblemDetail và an toàn
+**ProblemDetail** (RFC 9457) là format lỗi chuẩn: `type`, `title`, `status`, `detail`, thêm `code`, `traceId`, `errors`. Không bao giờ trả stack trace hay SQL.
+
+| Lỗi | Status | Mức log |
+| --- | --- | --- |
+| Dữ liệu sai | 400 | WARN/INFO |
+| Chưa xác thực / không quyền | 401 / 403 | WARN/INFO |
+| Xung đột trạng thái | 409 | WARN/INFO |
+| Lỗi không lường trước | 500 | ERROR + stack trace |
+
+### Validate DTO ba lớp
+DTO kiểm hình thức bằng **Bean Validation**, service kiểm nghiệp vụ, DB là chốt chặn cuối. Hầu hết constraint coi **null là hợp lệ**.
+
+- `@Size(min = 10)` vẫn cho qua `null`: thêm `@NotBlank`
+- Kế thừa `ResponseEntityExceptionHandler`: override `handleMethodArgumentNotValid`
+- Spring 6.1+: tham số đơn sai trả 400, không cần `@Validated`
+- `existsByUsername` rồi insert có race; UNIQUE constraint chặn thật
+
+### Ghi nhớ
+- Mã lỗi ổn định cho client; message có thể đổi.
+- Lỗi từ filter, Spring Security không tới `@ControllerAdvice`.
+- traceId trong response phải trùng với log và tracing.
+- Starter validation phải thêm riêng từ Boot 2.3.
+### Điểm phỏng vấn
+- Checked exception có rollback không? → Không; chỉ `RuntimeException` và `Error`.
+- Vì sao không trả stack trace? → Lộ thông tin nội bộ cho attacker.
+- Lỗi Spring Security tới advice không? → Không; dùng `AuthenticationEntryPoint`, `AccessDeniedHandler`.
+### Lỗi thường gặp
+- Lưới `@ExceptionHandler(Exception.class)` nuốt `AccessDeniedException`, biến 403 thành 500.
+- Khai `@ExceptionHandler(MethodArgumentNotValidException)` thêm: lỗi Ambiguous lúc khởi động.
+- Try-catch trong 50 endpoint, mỗi chỗ một format lỗi.
+::::
+
 ## 1. Custom exception
 
 **Ý chính:** tách lỗi nghiệp vụ (do mình ném có chủ đích) khỏi lỗi hệ thống, bằng một exception gốc unchecked mang mã lỗi từ enum.

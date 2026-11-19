@@ -25,6 +25,84 @@ The post on [why Kafka is fast and durable](/en/posts/kafka-vi-sao-nhanh-va-ben)
 **Picture it:** the producer is a post office: you drop letters into the slot for their route (the accumulator), and the van (sender thread) leaves when the slot is full or the timer runs out (`linger.ms`). A transaction is registered mail: the recipient only opens it once the post office stamps it "delivered in full".
 :::
 
+::::sheet
+### The path of send()
+`send()` sends nothing: it serialises, picks a partition and drops the record into the **RecordAccumulator** (a per-partition buffer). A separate **sender thread** collects batches and sends them.
+
+```mermaid
+flowchart TD
+  A["send(record)"] --> B["Serializer key, value"]
+  B --> C["Partitioner"]
+  C --> D["RecordAccumulator: batch per partition"]
+  D --> E["Sender thread: group by broker"]
+  E --> F["Leader broker"]
+```
+
+### send() can block
+"Asynchronous" holds only when all is well. `send()` blocks up to **`max.block.ms`** (60 s), then throws `TimeoutException`.
+
+- No metadata yet: broker unreachable
+- `buffer.memory` (32 MB) full because the broker is slow
+- SLA-bound paths: cut `max.block.ms` to 1–2 s
+- Callbacks run on the sender thread: log, metrics only
+
+### linger.ms: real numbers
+Waiting a few ms so batches fill up cuts the request count by tens of times. Measured at 5,000 msg/s, 179-byte records, `acks=all`:
+
+| `linger.ms` | Requests | Time to ack |
+| --- | --- | --- |
+| 0 | 14,333 | 0.3 ms |
+| 5 (default since 4.0) | 554 | 3.0 ms |
+| 20 | 147 | 10.8 ms |
+
+### How the partitioner picks
+Without a key it's **uniform sticky** (Kafka 3.3): stick to one partition until about `batch.size` bytes are sent, then switch, avoiding slow brokers.
+
+```mermaid
+flowchart TD
+  A{"Record names a partition?"} -- yes --> P["Use that partition"]
+  A -- no --> B{"Has a key?"}
+  B -- yes --> K["murmur2(key) % partitions"]
+  B -- no --> S["Uniform sticky"]
+```
+
+### Retrying the right way
+Leave `retries` at its default (unlimited) and cap by **time**: `delivery.timeout.ms` (120 s) counts from `send()`, including accumulator wait and every retry.
+
+| Error type | Example | What the producer does |
+| --- | --- | --- |
+| Retriable | `NOT_LEADER_OR_FOLLOWER`, timeouts | Retries with backoff |
+| Non-retriable | `RecordTooLargeException` | Reports to the callback at once |
+
+### Transactions under the hood
+`transactional.id` + **epoch** fence the old instance; the coordinator writes **control markers** into each partition. `read_committed` consumers read only up to the **LSO**.
+
+```mermaid
+sequenceDiagram
+  participant P as Producer
+  participant TC as Coordinator
+  participant B as Partition leaders
+  P->>TC: InitProducerId, new epoch
+  P->>B: Produce batch (PID, epoch)
+  P->>TC: EndTxn(COMMIT)
+  TC->>B: WriteTxnMarkers(COMMIT)
+```
+
+### Remember
+- `send()` only queues in RAM; the sender thread ships batches.
+- Compression works per batch: zstd and gzip reach about 1/10.
+- Don't set the old `partitioner.class`; use the built-in one.
+- Offsets have "holes" because control markers take offsets.
+### Interview points
+- Is `send()` synchronous? → No, but it can block up to `max.block.ms`.
+- What do you set `retries` to? → The default; cap with `delivery.timeout.ms`.
+- How is a zombie producer stopped? → Same `transactional.id`, new epoch, old instance fenced.
+### Common mistakes
+- Writing to a DB or calling HTTP in the callback, stalling every other batch.
+- A long-open transaction freezes every `read_committed` consumer on that partition.
+- A topic codec different from the producer's: the broker recompresses, losing zero-copy.
+::::
+
 ## 1. The path of `send()`
 
 **Key idea:** `send()` only puts the record into an in-memory queue and returns a `Future`. The network work happens later on the sender thread, one batch per partition.

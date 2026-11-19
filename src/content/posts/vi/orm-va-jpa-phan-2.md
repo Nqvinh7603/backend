@@ -25,6 +25,75 @@ Bài này giải quyết hai vấn đề slide buổi ORM 3 đặt ra: **truy v�
 **Hình dung:** proxy của `@Transactional` như lễ tân: khách đi qua cửa chính thì được mở sổ (transaction). Người trong nhà gọi nhau qua `this` thì lễ tân không hề biết.
 :::
 
+::::sheet
+### Chọn kiểu truy vấn
+Derived query sinh câu truy vấn từ **tên method**, hết sức khi cần group by hay lọc động. Lúc đó chuyển sang **JPQL**, **native** hoặc **Specification**.
+
+| Kiểu | Dùng khi |
+| --- | --- |
+| Derived query | 1–2 điều kiện đơn giản |
+| JPQL `@Query` | Join, group by, truy vấn cố định |
+| Native | Tính năng riêng của DB: window, upsert |
+| Specification | Bộ lọc động, bỏ trống thì `null` |
+
+### Bulk update với @Modifying
+Một câu SQL sửa nhiều dòng, không cần load entity. **Bắt buộc có transaction**, và nó đi thẳng xuống DB, bỏ qua persistence context.
+
+```java
+@Modifying(clearAutomatically = true,
+           flushAutomatically = true)
+@Transactional
+@Query("update User u set u.status = :s"
+     + " where u.id = :id")
+int updateStatus(@Param("id") Long id,
+                 @Param("s") UserStatus s);
+```
+
+### @Transactional chạy qua proxy
+Spring bọc bean bằng **AOP proxy**: lời gọi từ bên ngoài đi qua proxy mới được mở transaction. Gọi `this.method()` thì proxy không biết.
+
+```mermaid
+sequenceDiagram
+  participant C as Controller
+  participant P as Proxy
+  participant S as Service thật
+  C->>P: enroll()
+  P->>P: begin, autocommit=false
+  P->>S: enroll()
+  S-->>P: xong hoặc exception
+  P->>P: commit hoặc rollback
+```
+
+### Ba cách chống lost update
+Hai người cùng đọc `seats_left = 1` rồi cùng ghi 0: khoá học nhận quá chỗ. Chọn cách chặn theo **mức tranh chấp**.
+
+- `@Version`: xung đột hiếm, xung đột thì exception, retry.
+- `FOR UPDATE`: xung đột nhiều, đặt lock timeout.
+- Conditional UPDATE `where seatsLeft > 0`: thao tác đơn giản.
+- Luôn kèm unique constraint chặn đăng ký trùng.
+
+### Tắt open-session-in-view
+OSIV giữ `EntityManager` mở suốt request để lazy loading chạy ở controller. Cái giá: **giữ connection lâu** và **che N+1**.
+
+- Tắt: `spring.jpa.open-in-view=false`.
+- Lỗi `LazyInitializationException` chỉ đúng chỗ cần fetch join.
+- Fetch đủ trong service, trả DTO.
+
+### Ghi nhớ
+- Bulk `@Modifying` bỏ qua `@Version`, cascade, callback, cache.
+- Mặc định chỉ rollback với `RuntimeException` và `Error`.
+- Đặt `@Transactional` ở tầng service, không ở controller.
+- Luôn dùng tham số bind, không nối chuỗi SQL.
+### Điểm phỏng vấn
+- Vì sao self-invocation mất transaction? → `this.method()` gọi thẳng object, không qua proxy.
+- `UnexpectedRollbackException` từ đâu? → Method con `REQUIRED` ném lỗi, đánh dấu rollback-only.
+- `REQUIRES_NEW` rủi ro gì? → Giữ hai connection, cạn pool khi tải cao.
+### Lỗi thường gặp
+- Ném checked exception và tưởng đã rollback, thực ra vẫn commit.
+- Gọi HTTP, gửi email bên trong `@Transactional`, giữ connection suốt thời gian đó.
+- Viết `from user` trong JPQL: sau `FROM` là tên entity `User`.
+::::
+
 ## 1. Đặt vấn đề
 
 **Ý chính:** derived query hết sức khi truy vấn phức tạp hoặc lọc động, còn cách "load rồi sửa" tốn một SELECT cho mỗi lần update. Bài dùng `@Query`, Specification và bulk update để giải hai việc đó.

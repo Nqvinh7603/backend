@@ -38,6 +38,72 @@ flowchart TD
   H --> I["DB vẫn là nguồn sự thật"]
 ```
 
+::::sheet
+### Hash hay chuỗi JSON
+Chọn đúng cấu trúc là một round-trip thay vì năm, và hết race. Hay đọc/sửa **từng field** thì dùng **hash**; luôn đọc/ghi cả object thì chuỗi JSON.
+
+| Nhu cầu | Chuỗi JSON | Hash |
+| --- | --- | --- |
+| Đọc username | `GET` cả chuỗi | `HGET` một field |
+| Sửa age | đọc-sửa-ghi, có race | `HSET`, nguyên tử |
+| Lấy hết | `GET`, một lệnh | `HGETALL` |
+
+### String, List và Stream
+**String** cho cache, bộ đếm, lock. **List** là hàng đợi không ack: `BRPOP` xong rồi crash là mất. Cần ack và nhiều nhóm consumer thì dùng **Stream**.
+
+```bash
+INCR rl:u1:202611181030   # bộ đếm rate limit
+LPUSH queue job1          # List: không ack
+XADD orders * id o1       # Stream
+XREADGROUP GROUP billing c1 STREAMS orders >
+XACK orders billing <id>  # xử lý xong mới ack
+```
+
+### Hash, Set và Sorted set
+Mỗi kiểu là một dụng cụ cho một bài toán. Phép toán tập hợp trên tập lớn chặn cả Redis.
+
+- **Hash**: giỏ hàng, `HINCRBY cart:{u1} p100 2`
+- **Set**: like, khử trùng; `SINTER` tập lớn chặn luồng chính
+- **Sorted set**: bảng xếp hạng, top N, hàng đợi trễ
+- Bằng điểm thì ZSET xếp theo tên member
+
+### Tự huỷ cuốc xe sau 10 phút
+ZSET với member là `orderId`, score là thời điểm hết hạn. Worker phải **claim nguyên tử**: đọc rồi xoá ở hai lệnh riêng làm 784/2.000 cuốc bị huỷ trùng.
+
+```mermaid
+flowchart TD
+  A["ZADD: score = now + 10 phút"] --> B["Worker: Lua ZRANGE + ZREM"]
+  B --> C["UPDATE ... WHERE status = 'WAITING'"]
+  C -->|1 dòng| D["Gửi thông báo qua outbox"]
+  C -->|0 dòng| E["Tài xế đã nhận, bỏ qua"]
+  F["Quét DB mỗi 5 phút"] -.->|lưới an toàn| C
+```
+
+### Thói quen tốt
+Ít round-trip, không chạy việc dài trên server, key nào cũng kiểm soát được kích thước và TTL.
+
+| Thói quen | Cách làm |
+| --- | --- |
+| Giảm round-trip | `MGET`, pipeline |
+| Tránh big key | `--bigkeys`, xoá bằng `UNLINK` |
+| Rải TTL cache | thêm jitter |
+| Lệnh O(N) | cấm `KEYS` trên production |
+
+### Ghi nhớ
+- `INCR` rồi `EXPIRE` riêng: key có thể sống mãi.
+- Pipeline không nguyên tử; cần thì `MULTI/EXEC` hoặc Lua.
+- Redis nhanh nhưng có thể mất dữ liệu.
+- DB vẫn là nguồn sự thật.
+### Điểm phỏng vấn
+- Hash hay chuỗi JSON? → Sửa từng field thì hash, cả object thì JSON.
+- List làm hàng đợi thiếu gì? → Không ack, không nhiều nhóm consumer.
+- Nhiều worker xử lý trùng ZSET? → Claim nguyên tử bằng Lua hoặc `ZREM` trả 1.
+### Lỗi thường gặp
+- Cache JSON rồi sửa một field kiểu đọc-sửa-ghi, mất cập nhật.
+- `SINTER` hai tập triệu phần tử, mọi `GET` khác phải chờ.
+- Để Redis là nơi duy nhất biết cuốc nào cần huỷ.
+::::
+
 ## 1. Câu hỏi mở đầu: hash hay chuỗi JSON?
 
 **Ý chính:** hay đọc/sửa từng field thì dùng hash, vì mỗi lần sửa là một lệnh nguyên tử (chạy trọn vẹn, không ai chen vào giữa). Luôn đọc/ghi cả object thì chuỗi JSON đơn giản hơn.

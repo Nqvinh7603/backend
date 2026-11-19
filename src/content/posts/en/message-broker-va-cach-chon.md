@@ -25,6 +25,72 @@ Synchronous HTTP serves you well for a long time — until one order has to noti
 **Picture it:** a synchronous call is a phone call — both sides must be free at once; a broker is the post office — the sender drops the letter and leaves, the receiver picks it up when ready.
 :::
 
+::::sheet
+### Request-response and its cost
+The caller **waits** for the response, so it slows down and fails with every service it calls. Latency is the **sum** of the calls; availability is the **product**.
+
+| Three services | Chain result |
+| --- | --- |
+| 99.9% available each | about 99.7% |
+| 50 ms each | 150 ms wait |
+| One is down | the whole chain fails |
+
+### Four problems a broker solves
+The sender drops a message at the **broker** and moves on; the broker delivers it to each receiver, like a post office.
+
+- Waiting → **asynchrony**; the API only waits a few ms to write
+- Failing together → **decoupling**; messages wait in the broker
+- New receivers → **fan-out**, producer untouched
+- Traffic spikes → **load levelling** in front of the database
+
+### Pub/sub and fan-out
+The producer publishes an event to a topic; whoever needs it subscribes. Each consumer group gets every message; within a group, the broker splits messages across instances.
+
+```mermaid
+flowchart TD
+  A["Order service"] -->|OrderCreated| X[("Topic orders")]
+  X --> B["Inventory"]
+  X --> C["Notification"]
+  X --> D["Analytics"]
+  X -.->|new subscriber| E["Loyalty"]
+```
+
+### The operational cost
+A broker trades four benefits for complexity, latency and cost. An **event** is a fact that happened, immutable and replayable; a **command** is an order for one party.
+
+| Cost | How to live with it |
+| --- | --- |
+| Duplicates (at-least-once) | idempotent consumers |
+| Order only within a partition | pick the right key |
+| `save()` then `send()` diverge | transactional outbox |
+| Poison messages | dead letter queue |
+
+### Choosing a broker, in order
+Performance can be bought; **delivery guarantees** and **features** can't. Filter on those first, then benchmark.
+
+```mermaid
+flowchart TD
+  A["Delivery guarantee"] --> B["Features"]
+  B --> C["Performance on your workload"]
+  C --> D["Scalability"]
+  D --> E["Ecosystem"]
+```
+
+### Remember
+- Call directly when you need the result to continue.
+- Pub/sub when you only announce something that happened.
+- A DB table as a queue: `FOR UPDATE SKIP LOCKED`.
+- Redis Pub/Sub: an offline consumer loses messages.
+### Interview points
+- What does a broker solve? → Asynchrony, decoupling, fan-out, load levelling.
+- Event vs response? → Events are immutable, for many parties, replayable.
+- What's wrong with `save()` then `send()`? → Dual write; use a transactional outbox.
+### Common mistakes
+- Picking the "fastest" broker before checking delivery guarantees.
+- Sending a command and holding the request for a reply: a distributed monolith.
+- Thinking address decoupling is enough; the message schema is still an API.
+::::
+
 ## 1. Request-response: synchronous, blocking, coupled
 
 **Key idea:** the caller sends a request and then **waits** for the response, so it slows down and fails along with every service it calls.

@@ -24,6 +24,72 @@ A lot of backend work has to **run on a schedule**: cleaning up old data, a summ
 **Picture it:** `@Scheduled` is an alarm clock: it won't ring again for a time you missed, and put one in each of three rooms and all three ring.
 :::
 
+::::sheet
+### What a cron job is
+A **cron job** is a task that runs **on a schedule** or at a set time: cleaning old data, morning emails, end-of-day reconciliation. The name comes from Unix's `cron` daemon.
+
+- Hard-delete rows `INACTIVE` for over X months
+- Send a report at 7 a.m. Monday to Friday
+- Delete expired refresh tokens every night
+
+### Three cron dialects
+There is no single cron standard, so expressions **don't copy** between systems. Use **day names** (`MON`, `FRI`), not numbers.
+
+| | Unix | Spring | Quartz |
+| --- | --- | --- | --- |
+| Fields | 5 | 6, with seconds | 6–7, with year |
+| Numeric weekday | 0–7, 0 = Sun | 0–7, 1 = MON | 1–7, 1 = Sun |
+| Day + weekday | OR | AND | Not allowed |
+
+### Scheduling with @Scheduled
+Enable `@EnableScheduling` and put `@Scheduled` on a no-arg `void` method. **`fixedRate`** measures between starts, **`fixedDelay`** from the end of the previous run.
+
+```java
+@Scheduled(fixedRate = 60_000)
+void refreshRates() { ... }
+
+@Scheduled(cron = "0 0 7 * * MON-FRI",
+           zone = "Asia/Ho_Chi_Minh")
+void sendDailySummary() { ... }
+```
+
+### Running on several pods
+`@Scheduled` knows nothing about clusters: 3 pods run the job 3 times. **ShedLock** uses a DB row as a lock; whichever pod grabs it runs the job.
+
+```mermaid
+sequenceDiagram
+  participant A as Pod A
+  participant B as Pod B
+  participant L as shedlock table
+  A->>L: UPDATE lock_until, if lock expired
+  L-->>A: 1 row: run the job
+  B->>L: same UPDATE
+  L-->>B: 0 rows: skip
+```
+
+### Default traps of @Scheduled
+`@Scheduled` is simple but **keeps no state**. You handle threads, error monitoring, idempotency and time zones yourself.
+
+- All jobs share **one thread**: raise `pool.size`
+- Exceptions are logged and swallowed: add metrics, alerts
+- Missed runs are lost, never caught up
+- DST: a 02:30 job is skipped or runs twice
+
+### Remember
+- `5L` is Friday in Spring, Thursday in Quartz.
+- Always set `zone`; don't rely on the JVM time zone.
+- `lockAtMostFor` must exceed the real run time.
+- Delete by condition, not by a precomputed id list.
+### Interview points
+- `fixedRate` vs `fixedDelay`? → fixedRate from start, fixedDelay from end.
+- Job runs on every pod? → ShedLock, Quartz cluster or Kubernetes CronJob.
+- With a lock, still need idempotency? → Yes: locks expire, retries, manual runs.
+### Common mistakes
+- Pasting a 6-field Spring expression into crontab.guru.
+- A heavy job hogs the only thread; the per-minute job waits 40 minutes.
+- Enabling virtual threads and assuming `fixedRate` still never overlaps.
+::::
+
 ## 1. The problem
 
 **Key idea:** soft-deleted rows stay in the database forever, so we need a periodic job that backs up and then hard-deletes rows that have been `INACTIVE` for more than X months.

@@ -24,6 +24,71 @@ Một ô "họ tên" 40 ký tự có thể làm một thread ăn 100% CPU nhiề
 **Hình dung:** engine như người đi mê cung, thử từng ngã rẽ rồi quay lại; nếu mỗi bước có hai đường tới cùng một chỗ, số lối phải thử nhân đôi theo từng bước.
 :::
 
+::::sheet
+### Engine backtracking chạy thế nào
+`java.util.regex` thử nhánh theo thứ tự, ghi nhớ **điểm lựa chọn**, thất bại thì **quay lại** (backtrack) điểm gần nhất. Match **đầu tiên** thắng, không phải match dài nhất.
+
+```mermaid
+flowchart TD
+  A["Vị trí bắt đầu"] --> B{"Điểm lựa chọn"}
+  B -->|"phương án đầu"| C["So tiếp input"]
+  C -->|"tới cuối pattern"| D["Match"]
+  C -->|"thất bại"| E["Quay lại điểm gần nhất"]
+  E --> B
+  E -->|"hết phương án"| F["Dời vị trí bắt đầu"]
+  F --> A
+```
+
+### Nhánh đầu tiên thắng
+Quy tắc **leftmost, first alternative wins**: `car|carpet` trên "carpet" trả "car". Engine POSIX (`grep`) lấy match dài nhất.
+
+```java
+Pattern.compile("car|carpet")
+  .matcher("carpet and car")      // [car, car]
+Pattern.compile("\\b(?:car|carpet)\\b")
+  .matcher("carpet and car")      // [carpet, car]
+```
+
+### Greedy, lazy, possessive
+Ba loại quantifier khác nhau ở thứ tự thử và có cho **nhả lại** ký tự không. Possessive cắt backtracking nhưng có thể đổi nghĩa.
+
+| Loại | Cú pháp | Cách chạy |
+| --- | --- | --- |
+| Greedy | `*`, `+` | Lấy nhiều, thất bại thì nhả dần |
+| Lazy | `*?`, `+?` | Lấy ít, thất bại thì thêm dần |
+| Possessive | `*+`, `(?>…)` | Lấy nhiều, không bao giờ nhả |
+
+### Engine automaton: RE2/J
+Máy trạng thái theo dõi mọi trạng thái cùng lúc, đi qua input một lần nên **luôn tuyến tính**. Đổi lại mất backreference và lookaround.
+
+- JDK: pattern team đã review, input giới hạn độ dài.
+- RE2/J: người dùng tự nhập regex hoặc input lớn không tin cậy.
+- Cùng họ: Go `regexp`, Rust `regex`, `grep` mặc định.
+
+### Catastrophic backtracking
+Nổ khi một đoạn input khớp cùng phần pattern theo **nhiều cách**. JDK 21 ghi nhớ vòng `*`/`+` nên ví dụ kinh điển chạy tức thì, nhưng nhiều dạng vẫn nổ.
+
+| Pattern, 30 chữ `a` + `!` | JDK 21 |
+| --- | --- |
+| `(a+)+b`, `^(\w+\s?)*$` | 0 ms |
+| `^(a+){2,30}$` | 9,7 s |
+| `^(\w+\s?){1,20}$` | 13,2 s |
+
+### Ghi nhớ
+- Match đầu tiên thắng: đặt nhánh dài trước hoặc neo `\b`.
+- Dấu hiệu nguy hiểm: quantifier lồng nhau, alternation chồng lấn, `.*.*`.
+- Sửa bằng cách bỏ sự mơ hồ, không phải đổi quantifier.
+- Lớp ký tự phủ định `<[^>]+>` không còn chỗ quay lại.
+### Điểm phỏng vấn
+- Vì sao `car|carpet` ra "car"? → Thử nhánh theo thứ tự, nhánh đầu khớp thắng.
+- Khi nào chọn RE2/J? → Pattern hoặc input đến từ bên ngoài.
+- Java đã miễn nhiễm ReDoS chưa? → Chưa: `{n,m}`, backreference, đa thức vẫn nổ.
+### Lỗi thường gặp
+- Thêm `{1,20}` "cho an toàn", đẩy pattern khỏi vùng được memoization bảo vệ.
+- Nghĩ lazy chữa backtracking: thiếu dấu đóng vẫn thử mọi độ dài.
+- Dùng `".*+"` possessive: nuốt luôn dấu đóng, không bao giờ khớp.
+::::
+
 ## 1. Engine backtracking chạy thế nào
 
 **Ý chính:** engine đi từ trái sang phải, ghi nhớ mọi điểm lựa chọn, thất bại thì quay lại điểm gần nhất; lối đầu tiên tới cuối pattern là match.

@@ -25,6 +25,72 @@ Tomcat, HikariCP, `@Scheduled`, Kafka consumer đều chạy trên **thread**; k
 **Hình dung:** process là một bếp, thread là các đầu bếp dùng chung kho (heap) nhưng mỗi người có thớt riêng (stack); interrupt là lời nhắc "nghỉ tay", đầu bếp tự chọn lúc dừng.
 :::
 
+::::sheet
+### Process và thread
+**Process** là chương trình đang chạy với bộ nhớ riêng. **Thread** là luồng thực thi bên trong process: chung heap, mỗi thread có stack riêng.
+
+| | Process | Thread |
+| --- | --- | --- |
+| Bộ nhớ | Riêng, tách biệt | Chung heap, stack riêng |
+| Chi phí tạo | Lớn | ~1 MB stack + OS thread |
+| Giao tiếp | IPC: socket, pipe | Chung object trên heap |
+
+### Concurrency và khi nào thread giúp
+**Concurrency**: nhiều việc dở dang cùng lúc (cấu trúc). **Parallelism**: chạy thật cùng lúc trên nhiều core. Server 2 core, 200 request: parallelism tối đa là 2.
+
+- I/O bound (DB, HTTP): thread ngồi chờ, nhiều thread có lợi
+- CPU bound: quá số core chỉ thêm context switch
+- Giữ phản hồi: tách việc chậm như gửi email
+
+### Runnable, Callable và start
+Viết task là `Runnable` (không kết quả) hoặc `Callable` (trả kết quả qua **Future**), để executor chọn thread. Chỉ **start()** mới tạo thread mới.
+
+```java
+Thread t = new Thread(task, "worker-1");
+t.run();   // chạy trên main, không có thread mới
+t.start(); // JVM tạo thread mới, gọi run()
+t.join();
+t.start(); // IllegalThreadStateException
+```
+
+### Sáu trạng thái của thread
+`getState()` trả một trong 6 giá trị. Không có RUNNING: đang chạy hay chờ CPU đều là **RUNNABLE**; **BLOCKED** chỉ dành cho `synchronized`.
+
+```mermaid
+flowchart TD
+  N["NEW"] -->|start| R["RUNNABLE"]
+  R -->|"synchronized bị giữ"| B["BLOCKED"]
+  R -->|"wait, join, park"| W["WAITING"]
+  R -->|"sleep, join(ms)"| T["TIMED_WAITING"]
+  B --> R
+  W --> R
+  T --> R
+  R -->|"run xong"| X["TERMINATED"]
+```
+
+### Dừng thread bằng interrupt
+Không có cách an toàn để giết thread. `interrupt()` chỉ bật **cờ**; thread kia tự kiểm tra và tự dừng. Method chặn ném **InterruptedException** và xoá cờ.
+
+- Cách 1: khai báo `throws InterruptedException`
+- Cách 2: gọi `Thread.currentThread().interrupt()` rồi thoát
+- I/O socket cổ điển không phản ứng: đóng socket, đặt timeout
+- `sleep` giữ lock, `wait` nhả monitor
+
+### Ghi nhớ
+- Thread chung heap, mỗi thread có stack riêng.
+- Thread chờ I/O vẫn báo `RUNNABLE` trong thread dump.
+- Thread chờ `ReentrantLock` hiện `WAITING`, không phải `BLOCKED`.
+- `Future.get()` ở production luôn dùng bản có timeout.
+### Điểm phỏng vấn
+- `start()` khác `run()`? → `start` tạo thread mới; `run` chỉ gọi method.
+- Thread có mấy trạng thái? → Sáu, không có RUNNING riêng.
+- Xử lý `InterruptedException` thế nào? → Ném tiếp hoặc bật lại cờ interrupt.
+### Lỗi thường gặp
+- Bắt `InterruptedException` rồi chỉ log: `shutdownNow()` không dừng được task.
+- Tin `getState()` ngay sau `start()` chắc chắn là `RUNNABLE`.
+- Dùng `Thread.sleep` để đồng bộ thay vì `CountDownLatch`, `join()`.
+::::
+
 ## 1. Process, thread, concurrency và parallelism
 
 **Ý chính:** process là chương trình đang chạy với bộ nhớ riêng; thread là luồng thực thi bên trong process, chung heap, và là đơn vị hệ điều hành lập lịch lên CPU.

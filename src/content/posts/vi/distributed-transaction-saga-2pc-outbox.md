@@ -24,6 +24,88 @@ tags: [distributed-transaction, saga, two-phase-commit, tcc, transactional-outbo
 **Hình dung:** saga như đặt tour: đặt vé máy bay, khách sạn, xe; khách sạn hết phòng thì huỷ vé máy bay và xe đã đặt, chứ không có cách nào "đặt cả ba cùng một lúc".
 :::
 
+::::sheet
+### ACID xuyên service còn gì
+Trong một database, ACID có đủ. Xuyên service ta cố giữ **atomicity** (tất cả hoặc không gì); **isolation** gần như mất vì mỗi bước commit cục bộ ngay.
+
+- Atomicity: mục tiêu chính của distributed transaction
+- Consistency, durability: từng transaction cục bộ lo
+- Isolation: saga khác thấy trạng thái dở dang
+- ACID-C khác CAP-C (đọc thấy lần ghi mới nhất)
+
+### Two-phase commit
+**Coordinator** hỏi mọi bên "prepare được không", tất cả trả yes rồi mới bảo "commit". Nhất quán khi suôn sẻ, nhưng giữ khoá suốt hai pha.
+
+```mermaid
+sequenceDiagram
+  participant TM as Coordinator
+  participant A as Service A
+  participant B as Service B
+  TM->>A: prepare
+  TM->>B: prepare
+  A-->>TM: yes (giữ khoá)
+  B-->>TM: yes (giữ khoá)
+  TM->>B: commit
+  TM->>A: commit
+```
+
+### Thang nhất quán
+Càng xuống thang càng ít khoá toàn cục, đồng thời càng cao, nhưng ứng dụng tự làm nhiều hơn và chấp nhận **eventual consistency** lâu hơn.
+
+| Mô hình | Cách làm | Hợp khi |
+| --- | --- | --- |
+| 2PC / XA | Prepare rồi commit | Ít bên, tải thấp |
+| TCC | Try, Confirm, Cancel | Giữ chỗ tiền, kho, ghế |
+| Saga | Transaction cục bộ + bù | Nhiều bước, nhiều service |
+
+### Saga và pivot transaction
+Saga là chuỗi transaction cục bộ, lỗi thì chạy **compensation** ngược lại. **Pivot** là bước "qua được là chắc chắn xong", ví dụ `authorizeCreditCard()`.
+
+```mermaid
+flowchart TD
+  A["createOrder: bù được"] --> B["createTicket: bù được"]
+  B --> C{"authorizeCreditCard: pivot"}
+  C -->|lỗi| D["Bù ngược: rejectTicket, rejectOrder"]
+  C -->|"thành công"| E["approveTicket, approveOrder"]
+  E --> F["Retry tới khi xong"]
+```
+
+### Bù cho thiếu isolation
+Saga khác đọc hoặc ghi đè trạng thái dở dang. Bù bằng **countermeasure** ở tầng thiết kế; orchestration hợp nhiều bước, choreography hợp 2–3 bước.
+
+- Semantic lock: `APPROVAL_PENDING`, saga khác thất bại để retry
+- Version: `UPDATE ... WHERE version = ?`
+- Đổi thứ tự: bước tăng rủi ro đặt sau pivot
+- Đọc lại trước khi ghi, đổi thì làm lại
+
+### Outbox giải bài gì
+**Transactional outbox** giải bài **dual write**: ghi DB và gửi message. Message vào bảng `outbox` cùng transaction, relay gửi sau; bên nhận phải idempotent.
+
+```sql
+BEGIN;
+UPDATE account SET balance = balance - 30
+ WHERE id = 'A';
+INSERT INTO outbox (id, topic, payload)
+VALUES (:msgId, 'transfer', :json);
+COMMIT;
+-- relay đọc outbox, gửi message queue
+```
+
+### Ghi nhớ
+- Mục tiêu là đúng (atomicity), không phải tăng TPS.
+- 2PC > AT > TCC > 2-phase message > saga.
+- Trước pivot phải bù được, sau pivot phải retry được.
+- Mọi bước và mọi compensation phải idempotent.
+### Điểm phỏng vấn
+- Nhược điểm 2PC? → Giữ khoá lâu, kẹt khi coordinator chết.
+- Pivot transaction là gì? → Bước qua được thì saga chắc chắn chạy tới cuối.
+- Outbox có phải distributed transaction? → Không, nó chỉ giải bài dual write.
+### Lỗi thường gặp
+- Coi compensation là rollback: nó là giao dịch nghiệp vụ mới, có thể thất bại.
+- Đặt bước khó bù (gửi email) trước pivot.
+- Nghĩ event sourcing hay outbox "giải quyết distributed transaction".
+::::
+
 ## 1. ACID xuyên service còn lại gì
 
 **Ý chính:** trong một database, ACID có đủ. Xuyên service, ta cố giữ atomicity; consistency và durability do từng transaction cục bộ lo; isolation gần như mất.

@@ -24,6 +24,69 @@ This post goes below isolation levels: what the database does to keep a transact
 **Picture it:** the table is the current page of a document and the undo log is its edit history. Someone reading an old version has to page back through the history, and while they're still reading, nobody may delete it.
 :::
 
+::::sheet
+### Isolation levels, actually run
+The "which level stops which anomaly" table is the SQL standard; each database implements it differently. Running it on **MySQL 8.4** and **PostgreSQL 16** shows three differences.
+
+| Difference | MySQL InnoDB | PostgreSQL |
+| --- | --- | --- |
+| READ UNCOMMITTED | Real dirty reads | Behaves like READ COMMITTED |
+| Lost update under RR | Not stopped, +50 lost | Errors so you retry |
+| SERIALIZABLE | Locks rows read, deadlocks | SSI, aborts one side |
+
+### Write-ahead logging
+A commit only needs a sequential **redo log** write plus fsync; data pages reach disk later. After a crash, redo is replayed and uncommitted work undone via undo.
+
+```mermaid
+flowchart TD
+  A["UPDATE"] --> B["Change page in buffer pool"]
+  B --> C["Write redo to log buffer"]
+  C --> D["COMMIT: fsync redo log"]
+  D --> E["Return OK"]
+  B -.-> F["Dirty page flushed later"]
+```
+
+### MVCC in InnoDB
+The row in the table is always the newest version; old versions are rebuilt by applying the **undo** chain backwards. The **read view** decides which version a read sees.
+
+- Hidden columns `DB_TRX_ID`, `DB_ROLL_PTR` pointing into undo
+- RR: read view created at the first read
+- RC: a fresh read view per statement
+- `FOR UPDATE`, `UPDATE`: current read, newest version
+
+### Long-open transactions
+One long-open transaction, even read-only, blocks **purge** from cleaning old versions in every table. Measure it with the **history list length** (HLL).
+
+| Moment | HLL | One read |
+| --- | --- | --- |
+| Before | 46 | 0.43 ms |
+| After 20,000 updates, A still open | 20,001 | 26.8 ms |
+| A commits | 0 | |
+
+### InnoDB vs PostgreSQL
+PostgreSQL has no undo log: each `UPDATE` writes a new version right in the table, and the old one becomes a **dead tuple** awaiting VACUUM.
+
+| | InnoDB | PostgreSQL |
+| --- | --- | --- |
+| Old versions live in | Undo log | The table itself |
+| Large rollback | Very costly | Almost instant |
+| Cleanup | Purge | VACUUM, table bloats |
+
+### Remember
+- Redo: replay what committed (durability).
+- Undo: roll back what didn't, rebuild old versions (atomicity, MVCC).
+- SERIALIZABLE on both needs a whole-transaction retry.
+- The shared enemy: long-open transactions.
+### Interview points
+- Redo vs undo log? → Replay committed work; undo uncommitted, rebuild old versions.
+- HLL keeps rising? → Find the oldest transaction in `innodb_trx`, end it.
+- SERIALIZABLE on PostgreSQL needs? → A retry loop on error `40001`.
+### Common mistakes
+- Trusting InnoDB RR to stop lost updates: read-compute-write in the app loses money.
+- Deciding from a plain `SELECT` then writing, instead of reading `FOR UPDATE`.
+- A forgotten `BEGIN` on a dev machine, a leaked connection in the pool.
+::::
+
 ## 1. Replaying the four isolation levels
 
 **Key idea:** the textbook "which level prevents which anomaly" table follows the SQL standard, but every database implements it differently. Running it shows three differences: READ UNCOMMITTED, lost update at REPEATABLE READ, and how SERIALIZABLE says no.

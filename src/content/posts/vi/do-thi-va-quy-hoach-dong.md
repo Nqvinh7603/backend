@@ -38,6 +38,66 @@ flowchart TD
   P --> P2["Bảng bottom-up"]
 ```
 
+::::sheet
+### Biểu diễn đồ thị
+Đồ thị gần như luôn lưu bằng **danh sách kề**. Lưới 2D là đồ thị ngầm: mỗi ô nối 4 ô kề, không cần dựng đồ thị.
+
+| Cách lưu | Bộ nhớ | Dùng khi |
+| --- | --- | --- |
+| Danh sách kề | O(V + E) | Đồ thị thưa: hầu hết bài |
+| Ma trận kề | O(V²) | Đồ thị dày, V nhỏ |
+
+### BFS, DFS và Dijkstra
+**BFS** dùng queue, cho đường ngắn nhất theo số cạnh. Cạnh có trọng số không âm thì **Dijkstra** với `PriorityQueue`, O(E log V).
+
+```mermaid
+flowchart TD
+  A{"Đường ngắn nhất?"} -->|không trọng số| B["BFS theo tầng, O(V + E)"]
+  A -->|trọng số không âm| C["Dijkstra + heap, O(E log V)"]
+  A -->|có cạnh âm| D["Bellman-Ford, O(V·E)"]
+```
+
+### Topological sort và union-find
+**Topological sort** (Kahn) xếp thứ tự có phụ thuộc; không xếp hết đỉnh là có chu trình. **Union-find** trả lời "cùng nhóm không" khi cạnh thêm dần, gần O(1).
+
+- Kahn: đỉnh in-degree 0 vào queue, giảm in-degree đỉnh kề
+- Union-find: nén đường đi + gộp theo hạng
+- Cạnh nối hai đỉnh đã cùng nhóm là cạnh khép chu trình
+
+### Quy hoạch động
+Dùng khi đề hỏi **số cách, min/max**, và bài con lặp lại. Định nghĩa `dp[...]` **bằng một câu** trước, rồi mới viết công thức.
+
+| Bài | `dp` nghĩa là | Chuyển |
+| --- | --- | --- |
+| Leo cầu thang | Số cách tới bậc i | `ways[i-1] + ways[i-2]` |
+| Đổi tiền | Ít đồng nhất ra a | `min(dp[a-c] + 1)` |
+| Knapsack 0/1 | Giá trị lớn nhất, sức chứa c | c giảm dần |
+
+### Knapsack 0/1 cho đúng
+Duyệt sức chứa **từ lớn về nhỏ** để `dp[c - w]` vẫn là giá trị trước khi xét món này. Duyệt xuôi thành dùng một món nhiều lần.
+
+```java
+for (int i = 0; i < weight.length; i++)
+  for (int c = cap; c >= weight[i]; c--)
+    dp[c] = Math.max(dp[c],
+        dp[c - weight[i]] + value[i]);
+```
+
+### Ghi nhớ
+- Nói tín hiệu, kỹ thuật, độ phức tạp trước khi code.
+- Memo top-down dễ viết; bảng bottom-up không tràn stack.
+- Đổi tiền: "vô cực" là `amount + 1` để khỏi tràn số.
+- Knapsack O(n·C) là pseudo-polynomial, C lớn thì không dùng.
+### Điểm phỏng vấn
+- BFS hay Dijkstra? → Không trọng số: BFS; trọng số không âm: Dijkstra.
+- Phát hiện chu trình có hướng? → Kahn không xếp được hết đỉnh.
+- Vì sao đổi tiền không tham lam? → `{1, 3, 4}` ra 6: tham lam 3 đồng, đúng 2.
+### Lỗi thường gặp
+- Đánh dấu visited khi lấy ra khỏi queue thay vì khi cho vào.
+- DFS đệ quy trên lưới 300×300 toàn đất: `StackOverflowError`.
+- Dùng Dijkstra khi có cạnh âm: kết quả sai.
+::::
+
 ## 1. Biểu diễn đồ thị, BFS và DFS
 
 **Ý chính:** đồ thị thường lưu bằng danh sách kề `List<List<Integer>>`. BFS dùng queue, cho đường ngắn nhất theo số cạnh; DFS dùng stack hoặc đệ quy, hợp với tìm vùng, chu trình.

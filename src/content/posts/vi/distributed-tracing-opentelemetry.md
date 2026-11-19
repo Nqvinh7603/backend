@@ -24,6 +24,68 @@ Bài dựa trên sơ đồ tracing của dự án homestay trong khoá học (Sp
 **Hình dung:** trace như vận đơn của một kiện hàng. Mỗi kho trung chuyển đóng một dấu (span) có giờ vào, giờ ra, và ghi số vận đơn cũ lên dấu mới.
 :::
 
+::::sheet
+### Trace và span
+**Trace** là hành trình của một request (`trace_id` 16 byte). **Span** là một đoạn công việc trong đó (`span_id` 8 byte), biết cha của nó, ghép thành cây.
+
+| Tín hiệu | Trả lời câu hỏi |
+| --- | --- |
+| Metric | Hệ thống có ổn không? |
+| Log | Chuyện gì xảy ra ở một chỗ? |
+| Trace | Request đi qua đâu, chậm ở đâu? |
+
+### Header traceparent
+Bên gọi gửi context qua header W3C **`traceparent`** gồm bốn trường hex chữ thường. Sai định dạng là bị bỏ qua lặng lẽ, **trace đứt làm hai**.
+
+```text
+00-0af7651916cd43dd8448eb211c80319c
+  -b7ad6b7169203331-01
+version-trace id (32 hex)
+  -span cha (16 hex)-flags (01 = sampled)
+```
+
+### Context bị mất ở đâu
+Trong process, context nằm trong **`ThreadLocal`**. Nó mất khi công việc nhảy thread hay ra khỏi process mà không ai mang theo.
+
+- `ExecutorService`, `@Async`: dùng `Context.current().wrap(...)`
+- Message broker: context nằm trong header message
+- Job đọc outbox: lưu `traceparent`, dùng span link
+- Baggage đi tới cả bên thứ ba: không để dữ liệu cá nhân
+
+### Kiến trúc OpenTelemetry
+Code chỉ phụ thuộc OTel API; SDK hoặc **Java agent** tạo span, gửi qua **OTLP** tới Collector để batch, lọc, sampling.
+
+```mermaid
+flowchart TD
+  A["App: API + SDK hoặc Java agent"] -->|"OTLP 4317 / 4318"| C["OTel Collector"]
+  C --> S["Kho: ClickHouse, Tempo"]
+  S --> U["Giao diện: SigNoz, Grafana"]
+```
+
+### Head hay tail sampling
+Ghi hết khoảng 3,5 TB/ngày ở 2.000 request/giây, nên phải **sampling**. Head quyết định lúc bắt đầu, tail quyết định sau khi thấy cả trace.
+
+| | Head | Tail |
+| --- | --- | --- |
+| Quyết định ở | Service đầu tiên | Collector |
+| Ưu | Rẻ, trace đầy đủ | Giữ được lỗi, request chậm |
+| Nhược | Mù với lỗi | Có trạng thái, định tuyến theo trace id |
+
+### Ghi nhớ
+- Trace id nối metric, trace và log qua MDC.
+- Dùng `parentbased_*` ở mọi service, chỉ đặt tỷ lệ ở điểm vào.
+- Trả `traceId` trong response lỗi để tra thẳng trace.
+- Chỉ chọn một: agent, starter hoặc Micrometer Tracing.
+### Điểm phỏng vấn
+- `traceparent` gồm gì? → Version, trace id, span id cha, flags.
+- Head khác tail sampling? → Head rẻ nhưng mù lỗi, tail giữ lỗi nhưng có trạng thái.
+- Vì sao trace đứt qua thread pool? → Context ở ThreadLocal, phải bọc executor.
+### Lỗi thường gặp
+- Span name `GET /bookings/123`: cardinality bùng nổ, dùng route template.
+- Tự ghép `traceparent` dạng `<trace>-<span>`: bên nhận bỏ qua.
+- Mỗi service một tỷ lệ sampling riêng: trace bị khuyết đoạn.
+::::
+
 ## 1. Ba tín hiệu và vị trí của trace
 
 **Ý chính:** metric báo có vấn đề, trace chỉ ra request nào chậm ở đâu, log của đúng span đó cho chi tiết. Trace id là sợi dây nối ba thứ.

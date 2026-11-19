@@ -38,6 +38,71 @@ flowchart TD
   C --> H["Lớp ký tự thay alternation"]
 ```
 
+::::sheet
+### ReDoS trên production
+**ReDoS**: một pattern mơ hồ gặp input xấu chạy hàng giây, chiếm CPU. Chỉ một pattern trên đường nóng là đủ làm sập hệ thống lớn.
+
+| Sự cố | Pattern | Hậu quả |
+| --- | --- | --- |
+| Stack Overflow, 7/2016 | `\s+$` trên ~20.000 khoảng trắng | Sập 34 phút |
+| Cloudflare, 7/2019 | `.*(?:.*=.*)` trong WAF | Mất lưu lượng 27 phút |
+
+### Nhận ra qua thread dump
+ReDoS **không để lại exception**: chỉ có thread `RUNNABLE` chạy 100% CPU. Vài chục request là cạn thread pool Tomcat.
+
+```text
+$ jcmd <pid> Thread.print
+"http-nio-8080-exec-7" RUNNABLE
+  at java.util.regex.Pattern$Loop.match
+  at java.util.regex.Pattern$GroupTail.match
+  at java.util.regex.Pattern$CharProperty.match
+  ... (stack sâu, lặp lại)
+```
+
+### Phòng thủ nhiều lớp
+Không lớp nào đủ một mình. Sửa tận gốc là cho mỗi đoạn input chỉ **một cách khớp**.
+
+```mermaid
+flowchart TD
+  A["Input từ request"] --> B["Giới hạn độ dài ở server, proxy"]
+  B --> C{"Pattern từ người ngoài?"}
+  C -->|"Có"| D["RE2/J, luôn tuyến tính"]
+  C -->|"Không"| E["Pattern không mơ hồ"]
+  E --> F["CharSequence có deadline"]
+```
+
+### Java không có timeout regex
+`future.get(timeout)` rồi `cancel(true)` **không dừng** được regex: engine không kiểm tra cờ interrupt. Đo được: client lỗi sau 100 ms, worker chạy tiếp 15,4 giây.
+
+- Bọc input trong `CharSequence` mà `charAt` ném exception khi quá hạn.
+- Engine gọi `charAt` liên tục nên dừng đúng khoảng deadline.
+- `@Size` cạnh `@Pattern` không chặn: thứ tự kiểm không bảo đảm.
+- Dùng `@GroupSequence` hoặc giới hạn body ở tầng ngoài.
+
+### Viết lại pattern
+Bỏ sự mơ hồ: lớp ký tự phủ định, dấu phân cách bắt buộc, lookbehind. Cả ba bản sửa đo được **0 ms**.
+
+| Trước | Sau | Thời gian cũ |
+| --- | --- | --- |
+| `\s+$` với `find` | `(?<!\s)\s+$` | 630 ms |
+| `.*.*=.*` với `find` | `^[^=]*=.*` | 87 s |
+| `(a\|b)*` | `[ab]*` | `StackOverflowError` |
+
+### Ghi nhớ
+- Pattern là `static final`, không `String.matches` trên đường nóng.
+- Test pattern quan trọng với input xấu dài, kèm `@Timeout`.
+- SonarQube S5852, CodeQL `java/redos` phát hiện sớm.
+- Định dạng đơn giản chạy cực nhiều: code tay tuyến tính.
+### Điểm phỏng vấn
+- CPU 100%, không log lỗi? → Thread dump: nhiều `RUNNABLE` trong `java.util.regex`.
+- Java có timeout regex không? → Không; dùng `CharSequence` có deadline.
+- Vì sao `(a|b)*` nguy hiểm? → Đệ quy mỗi lần lặp, `StackOverflowError` xuyên `catch`.
+### Lỗi thường gặp
+- Nghĩ timeout ở thread khác là xong: client nhận lỗi, CPU vẫn bị chiếm.
+- Tin `@Size` chặn input dài trước khi `@Pattern` chạy.
+- Bắt `catch (Exception e)` tưởng an toàn, `StackOverflowError` vẫn giết thread.
+::::
+
 ## 1. ReDoS trên production
 
 **Ý chính:** chỉ một pattern mơ hồ trên đường nóng là đủ làm sập cả hệ thống lớn. Stack Overflow sập 34 phút vì `\s+$`, Cloudflare mất lưu lượng toàn cầu 27 phút vì `.*.*=.*`.

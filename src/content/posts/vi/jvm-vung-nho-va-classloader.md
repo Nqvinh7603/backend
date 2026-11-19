@@ -38,6 +38,83 @@ flowchart LR
   HEAP --> GC["GC dọn object không còn reachable"]
 ```
 
+::::sheet
+### Các vùng nhớ runtime
+Mỗi thread có riêng **PC register** (đang chạy tới lệnh nào) và **stack**; mọi thread dùng chung **heap**, metaspace và code cache.
+
+| Vùng | Chứa gì | Đầy thì |
+| --- | --- | --- |
+| Stack (mỗi thread) | frame: biến cục bộ, operand | `StackOverflowError` |
+| Heap (chung) | object, mảng, object `Class` | `Java heap space` |
+| Metaspace (native) | metadata class, bytecode | `OOM: Metaspace` |
+| Code cache | mã máy do JIT sinh | JIT dừng, app chậm hẳn |
+
+### Field static nằm ở đâu
+Từ JDK 8, PermGen bị bỏ: **giá trị** field `static` nằm trong object `Class` (class mirror) trên **heap**, metaspace chỉ giữ metadata.
+
+```java
+class Booking {
+  static int created;   // trong Booking.class, heap
+  final String code;    // trong object Booking, heap
+  void f() {
+    int n = 1;          // trong frame, stack
+  }
+}
+```
+
+### Vòng đời một class
+Class được nạp **lười**. `<clinit>` (gán `static`, khối `static {}`) chỉ chạy ở lần dùng thật đầu tiên, đúng một lần, dưới lock của JVM.
+
+```mermaid
+flowchart TD
+  L["Loading: đọc bytes, tạo Class"] --> V["Verify: bytecode hợp lệ"]
+  V --> P["Prepare: static = 0/null"]
+  P --> R["Resolve: tên → địa chỉ"]
+  R --> I["Initialize: chạy clinit"]
+```
+
+### Cây ClassLoader
+**Parent delegation**: hỏi loader cha trước, cha không có mới tự nạp. Nhờ vậy `java.lang.String` luôn là bản của JDK và chỉ có một bản.
+
+```mermaid
+flowchart TD
+  C["Loader riêng: Tomcat, Spring Boot"] --> A["Application: classpath"]
+  A --> P["Platform: java.sql, java.xml"]
+  P --> B["Bootstrap: java.base"]
+```
+
+### Đọc lỗi nạp class
+Một class được xác định bởi **tên + loader đã định nghĩa nó**. Hai loader nạp cùng file `.class` cho ra hai kiểu khác nhau.
+
+| Lỗi | Nguyên nhân hay gặp |
+| --- | --- |
+| `X cannot be cast to X` | Hai loader nạp cùng class |
+| `ClassNotFoundException` | Chủ động nạp theo tên, không thấy |
+| `NoClassDefFoundError` | Thiếu jar lúc chạy, hoặc `<clinit>` từng lỗi |
+
+### ClassLoader leak khi redeploy
+Loader chỉ được dỡ khi **không còn gì** trỏ tới class hay object nó nạp. Một đường dây sót lại là metaspace phình sau mỗi lần redeploy.
+
+- Thread, thread pool của app không dừng
+- `ThreadLocal` trên thread của server
+- JDBC driver còn đăng ký trong `DriverManager`
+- Kiểm tra: `jcmd <pid> VM.classloader_stats`, heap dump
+
+### Ghi nhớ
+- Riêng mỗi thread: PC, stack. Chung: heap, metaspace, code cache.
+- Static collection phình làm đầy heap, không phải metaspace.
+- Đọc hằng `static final` không kích hoạt khởi tạo class.
+- Loader tự viết: override `findClass`, không override `loadClass`.
+### Điểm phỏng vấn
+- JVM chia bộ nhớ thế nào? → Thread: PC, stack; chung: heap, metaspace, code cache.
+- Parent delegation để làm gì? → Class lõi chỉ một bản, app không thay được.
+- `Order cannot be cast to Order`? → Class bị hai ClassLoader khác nhau nạp.
+### Lỗi thường gặp
+- Nói "static nằm trong method area": đó là mô hình trước JDK 8.
+- Để `<clinit>` đọc file, mở connection; lỗi thành `NoClassDefFoundError` mãi.
+- Đặt memory limit container chỉ theo `-Xmx`, quên metaspace và stack.
+::::
+
 ## 1. Các vùng nhớ runtime
 
 **Ý chính:** JVM spec định nghĩa năm vùng: ba vùng riêng cho mỗi thread (PC register, JVM stack, native method stack) và hai vùng dùng chung (heap, method area). HotSpot hiện thực method area bằng metaspace (bộ nhớ native ngoài heap) và thêm code cache cho code đã JIT.

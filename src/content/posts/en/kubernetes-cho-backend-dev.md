@@ -36,6 +36,79 @@ flowchart LR
   C[Client] --> I[Ingress / Gateway] --> SV[Service] --> P
 ```
 
+::::sheet
+### Desired state
+You **declare** the state you want in YAML; controllers keep comparing it with reality and take steps to match. A node dies at midnight and the controller recreates the pods.
+
+```mermaid
+flowchart TD
+  Y["YAML in Git"] -->|"kubectl apply"| A["API server stores in etcd"]
+  A --> C["Controller compares desired vs actual"]
+  C -->|"pod missing"| P["Create a new pod"]
+  P --> C
+```
+
+### Who does what in the cluster
+Everything goes through the **API server** and is stored in etcd; the other components just watch the API server and react.
+
+| Component | Job |
+| --- | --- |
+| API server | The only read/write door, RBAC |
+| etcd | Stores all cluster state, Raft |
+| Scheduler | Picks a node by requests, taints |
+| kubelet (every node) | Runs containers, probes, reports status |
+
+### Pods and workloads
+A **pod** has its own IP but is **ephemeral**: when it dies you get a new pod and a new IP. You almost never create pods directly; you use a workload.
+
+- **Deployment**: stateless APIs, rolling updates
+- **StatefulSet**: `kafka-0`, `kafka-1`, one volume per pod
+- **DaemonSet**: exactly one pod per node, log agents
+- **Job, CronJob**: migrations, batches that finish
+
+### Services and the way in
+A **Service** gives a stable name and IP and balances only across **ready** pods. One Ingress or Gateway API is the shared front door, routing by host and path.
+
+```mermaid
+flowchart TD
+  I["Internet"] --> G["Ingress or Gateway API"]
+  G -->|"host, path"| S["ClusterIP Service"]
+  S --> P1["Ready pod"]
+  S --> P2["Ready pod"]
+```
+
+### requests, limits and HPA
+**requests** drive scheduling and are the HPA's denominator; **limits** are a hard ceiling. HPA: `desired = ceil(current × metric / target)`.
+
+| | Used for | When exceeded |
+| --- | --- | --- |
+| `requests` | Scheduling, HPA CPU % | No penalty |
+| Memory `limits` | RAM ceiling | `OOMKilled`, exit 137 |
+| CPU `limits` | CPU ceiling | Throttled, p99 jumps |
+
+### Debugging a broken pod
+Go in order: `get` → `describe` (read the **Events**) → `logs --previous` → `exec`. Each status has a familiar set of causes.
+
+- `Pending`: no node has enough requests
+- `ImagePullBackOff`: wrong tag, missing `imagePullSecrets`
+- `CrashLoopBackOff`: bad config, liveness killing it
+- `0/1 READY`: readiness on the wrong path or port
+
+### Remember
+- Never store a pod's IP; call through a Service.
+- Secrets are just base64, not encryption.
+- Env vars from a ConfigMap don't update on their own.
+- Slow Spring Boot startup: use a `startupProbe`.
+### Interview points
+- Deployment vs Service? → Deployment keeps pod count; Service gives a stable address.
+- requests vs limits? → requests for scheduling, limits are the hard ceiling.
+- Pod in CrashLoopBackOff? → `describe` for Events, `logs --previous`, exit code.
+### Common mistakes
+- Checking only `kubectl get pods`; the real cause sits in Events and old logs.
+- No `requests`: blind scheduling, CPU-based HPA can't work.
+- A Service with no endpoints because its `selector` misses the pod `labels`.
+::::
+
 ## 1. What Kubernetes solves
 
 **Key idea:** Docker runs containers on one machine; Kubernetes operates many containers across many machines: replacing dead containers, spreading load, rolling out updates, delivering configuration and scaling the number of copies.

@@ -42,6 +42,72 @@ mindmap
       Vòng lặp dùng StringBuilder
 ```
 
+::::sheet
+### Wrapper và autoboxing
+Primitive không phải object, nên mỗi primitive có một **wrapper** bất biến, `final` để dùng trong generics và nhận `null`. **Autoboxing**: compiler tự đổi `int ↔ Integer`.
+
+| Primitive | Wrapper |
+| --- | --- |
+| `int` | `Integer` |
+| `long` | `Long` |
+| `double` | `Double` |
+| `char`, `boolean` | `Character`, `Boolean` |
+
+### Ba bẫy của wrapper
+`Integer.valueOf` **cache** -128 tới 127, nên `==` chỉ tình cờ đúng trong khoảng đó. Unbox `null` ném **NullPointerException**.
+
+```java
+Integer x = 127, y = 127;  x == y;  // true
+Integer a = 128, b = 128;  a == b;  // false
+a.equals(b);                        // true
+Integer count = map.get("x");
+int c = count;          // NPE nếu key không có
+list.remove(1);         // xoá vị trí 1, không phải giá trị
+```
+
+### BigDecimal cho tiền
+`double` là số nhị phân, không biểu diễn chính xác 0,1. **BigDecimal** = phần số nguyên bên trong + **scale**; là chuẩn để tính tiền.
+
+- Tạo từ `String` hoặc `valueOf`, không từ `double`
+- Chia luôn kèm scale + `RoundingMode`
+- So giá trị bằng `compareTo`; `equals` so cả scale
+- Cột DB `NUMERIC(19, 4)`, không dùng `FLOAT`
+
+### BigInteger: mod và remainder
+**BigInteger** là số nguyên độ lớn tuỳ ý (RSA, giai thừa lớn). `remainder` giữ dấu số bị chia như `%`; **mod** luôn trong `[0, m)`.
+
+| Phép | Kết quả |
+| --- | --- |
+| `-7 remainder 5` | `-2` |
+| `-7 mod 5` | `3` |
+| `mod` với modulus âm | `ArithmeticException` |
+
+### String và StringBuilder
+**String** bất biến: an toàn cho string pool, thread-safe, cache được hash. Nối trong vòng lặp tạo chuỗi mới mỗi vòng, **O(n²)**.
+
+```mermaid
+flowchart TD
+  A{"Ghép chuỗi ở đâu?"} -->|"Một biểu thức"| B["Dùng +, compiler tối ưu"]
+  A -->|"Trong vòng lặp"| C["StringBuilder: O(n)"]
+  A -->|"Danh sách có dấu phân cách"| D["String.join"]
+  A -->|"Nhiều thread sửa chung"| E["StringBuffer, hiếm khi cần"]
+```
+
+### Ghi nhớ
+- Luôn so wrapper và chuỗi bằng `equals`.
+- `new Integer(..)` deprecated để xoá; dùng `valueOf` hoặc autoboxing.
+- `Double.MIN_VALUE` là số dương nhỏ nhất, không phải số âm.
+- Làm shard index từ số có thể âm: dùng `mod`.
+### Điểm phỏng vấn
+- `Integer a = 1000, b = 1000; a == b`? → `false`, ngoài cache -128..127.
+- Vì sao không dùng `double` tính tiền? → Không biểu diễn chính xác 0,1.
+- `BigDecimal` làm key `HashMap`? → `2.0` và `2.00` là hai key khác.
+### Lỗi thường gặp
+- `new BigDecimal(0.1)` ra `0.1000000000000000055...`.
+- Chia 1 cho 3 bằng `divide` không kèm scale: ném `ArithmeticException`.
+- `Long sum += i` trong vòng lặp nóng tạo hàng triệu object.
+::::
+
 ## 1. Wrapper class
 
 **Ý chính:** primitive không phải object, nên mỗi primitive có một wrapper class để dùng ở chỗ cần object. Compiler tự chuyển qua lại (autoboxing), và chính sự tự động này sinh ra ba bẫy: `==`, unbox `null` và chi phí tạo object.

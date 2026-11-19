@@ -24,6 +24,74 @@ tags: [wildcard, pecs, upper-bounded-wildcard, lower-bounded-wildcard, wildcard-
 **Picture it:** `? extends Number` is a box labelled "some kind of number inside": whatever you take out is a number, but you don't dare put anything in. `? super Integer` is a bin labelled "accepts Integers": you can always drop one in, but what you pull out is just some object.
 :::
 
+::::sheet
+### What a wildcard is
+Generics are **invariant**: `List<Integer>` isn't a subtype of `List<Number>`, even though reading numbers from it is safe. The **wildcard** `?` ("some unknown type") relaxes this.
+
+| Wildcard | Read as | Write |
+| --- | --- | --- |
+| `List<?>` | `Object` | Only `null` |
+| `? extends Number` | `Number` | Only `null` |
+| `? super Integer` | `Object` | `Integer` and subclasses |
+
+### `List<?>`, `List<Object>` and raw `List`
+Three things people mix up. `List<?>` is the **type-safe** way to say "any list"; a raw `List` switches type checks off.
+
+- `List<Object>`: won't accept a `List<String>` argument
+- `List<?>`: accepts any list, can't `add`
+- Raw `List`: accepts any list, `add` with an unchecked warning
+- Need to write to a `List<?>`: a `<T>` helper (wildcard capture)
+
+### The PECS rule
+**Producer Extends, Consumer Super** (Joshua Bloch, *Effective Java*). Ask: does the method **read** from the parameter or **write** to it?
+
+```mermaid
+flowchart TD
+  Q{"What does the method do with it?"}
+  Q -->|"reads T (producer)"| E["? extends T"]
+  Q -->|"writes T (consumer)"| S["? super T"]
+  Q -->|"both"| T["T, no wildcard"]
+```
+
+### PECS in the JDK
+Spotting PECS makes API signatures much faster to read. Copy reads from `src` and writes to `dest`, so a `List<Integer>` copies into a `List<Number>`.
+
+```java
+// Collections.copy
+<T> void copy(List<? super T> dest,
+              List<? extends T> src)
+// List.sort: the comparator consumes elements
+void sort(Comparator<? super E> c)
+// Stream.map: input consumer, output producer
+<R> Stream<R> map(
+    Function<? super T, ? extends R> mapper)
+```
+
+### Wildcard or type parameter
+`List<?>` and `<T> List<T>` accept the same arguments. Choose by whether `T` must **link** several positions.
+
+| Situation | Use |
+| --- | --- |
+| `T` appears once | Wildcard, shorter |
+| Input and output share a type | `T` |
+| You write elements of that type | `T` |
+| Return type | Never a wildcard |
+
+### Remember
+- `extends` to read, `super` to write.
+- `List<?>` is type-safe, a raw `List` isn't.
+- Wildcards belong on parameters, not return types.
+- `Comparator<? super E>` lets you sort with a superclass comparator.
+### Interview points
+- Why no `add` to `? extends Number`? → It could really be a `List<Double>`.
+- What is PECS? → Producers use `extends`, consumers use `super`.
+- `List<?>` vs `List<Object>`? → `List<?>` accepts `List<String>` but can't be written.
+### Common mistakes
+- `<T> total(List<Item<T>>)` rejects a mix of `Item<Integer>` and `Item<String>`.
+- Returning `List<? extends Number>`, forcing callers to carry the wildcard.
+- Using a raw `List` instead of `List<?>`, losing type checks.
+::::
+
 ## 1. Wildcards and the PECS rule
 
 **Key idea:** the wildcard `?` means "some type I don't know exactly". Which kind you pick depends on whether the method **reads** from the parameter (`extends`) or **writes** into it (`super`).

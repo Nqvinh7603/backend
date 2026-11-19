@@ -25,6 +25,71 @@ Dùng `ArrayList` và `HashMap` thì ai cũng biết; phỏng vấn senior hỏi
 **Hình dung:** `ArrayList` như dãy ghế liền nhau trong rạp, hết chỗ thì cả nhóm chuyển sang dãy dài hơn. `LinkedList` như các ghế rải khắp rạp, mỗi người cầm giấy ghi chỗ người kế tiếp.
 :::
 
+::::sheet
+### ArrayList tăng kích thước
+`ArrayList` là một mảng cấp phát **lười**; đầy thì tạo mảng lớn hơn ~1.5 lần rồi copy sang. Thêm vào cuối là **O(1) amortized** (trung bình trên cả chuỗi), riêng lần resize là O(n).
+
+```java
+var list = new ArrayList<String>(); // chưa cấp phát
+list.add("a");          // tạo mảng 10 ô
+// đầy: newCap = old + (old >> 1), Arrays.copyOf
+// 10 → 15 → 22 → 33 ...
+var big = new ArrayList<String>(10_000); // biết trước
+```
+
+### Vì sao LinkedList hiếm khi đúng
+`LinkedList` là danh sách liên kết đôi. Chèn giữa vẫn phải **tìm vị trí O(n)**, mỗi node tốn thêm bộ nhớ và nằm rải rác, nên CPU cache kém.
+
+| | ArrayList | LinkedList |
+| --- | --- | --- |
+| `get(i)` | O(1) | O(n) |
+| Bộ nhớ mỗi phần tử | 4 byte tham chiếu | ~24 byte node |
+| Chèn giữa | O(n) dịch mảng | O(n) tìm + O(1) nối |
+
+### Dùng ArrayDeque, đừng dùng Stack
+`Stack` kế thừa `Vector`: mọi method `synchronized` và lộ `get(i)`, phá LIFO. **`ArrayDeque`** là mảng vòng, thêm xoá hai đầu O(1), không tạo node.
+
+- Stack: `push`, `pop`; queue: `offer`, `poll`
+- `ArrayDeque` không cho `null`, không thread-safe
+- Đa luồng: `ArrayBlockingQueue`, `LinkedBlockingQueue`
+- Production: queue **có giới hạn** để có backpressure
+
+### HashMap bên trong
+Mảng **bucket** luôn là lũy thừa 2; hash của key chọn bucket. Vượt load factor **0.75** thì table gấp đôi.
+
+```mermaid
+flowchart TD
+  K["key.hashCode()"] --> M["Trộn: h ^ (h >>> 16)"]
+  M --> I["index = hash & (n - 1)"]
+  I --> B["Bucket: linked list"]
+  B -->|"≥ 8 node, table ≥ 64"| T["Cây đỏ-đen O(log n)"]
+```
+
+### Chọn collection nào
+Biết cấu trúc bên dưới là suy ra chi phí. `LinkedList` chỉ rẻ khi đã đứng sẵn ở vị trí cần sửa (qua `ListIterator`).
+
+| Cần | Dùng | Chi phí |
+| --- | --- | --- |
+| Truy cập theo index | `ArrayList` | O(1) |
+| Stack, queue | `ArrayDeque` | O(1) amortized |
+| Tìm theo key | `HashMap` | O(1) trung bình |
+| Key có thứ tự | `TreeMap` | O(log n) |
+
+### Ghi nhớ
+- Tăng theo cấp số nhân thì O(1) amortized; `+10` mỗi lần là O(n²).
+- `HashMap` không thread-safe: dùng `ConcurrentHashMap`.
+- `LinkedHashMap` + `removeEldestEntry` là LRU cache đơn giản.
+- Java 21: `getFirst()`, `getLast()`, `reversed()` cho `List`.
+### Điểm phỏng vấn
+- Vì sao `add` là O(1) amortized? → Tăng 1.5 lần, tổng chi phí copy vẫn O(n).
+- `hashCode()` luôn trả một số? → Mọi key dồn một bucket, chậm hẳn.
+- Vì sao bounded queue? → Có backpressure, tránh `OutOfMemoryError` khi consumer chậm.
+### Lỗi thường gặp
+- Dùng object mutable làm key, đổi field trong `hashCode` thì không `get` lại được.
+- Gọi `add` trên `List.of(...)` hoặc `Arrays.asList(...)`: `UnsupportedOperationException`.
+- Dựa vào `ConcurrentModificationException` để đảm bảo đúng đắn đa luồng.
+::::
+
 ## 1. Bên trong JDK (phần senior hay bị hỏi)
 
 **Ý chính:** mỗi collection là một cấu trúc dữ liệu cụ thể (mảng, mảng vòng, danh sách liên kết, bảng băm). Biết cấu trúc đó là suy ra được chi phí của từng thao tác và các bẫy của nó.

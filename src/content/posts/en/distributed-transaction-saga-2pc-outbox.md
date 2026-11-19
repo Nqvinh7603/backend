@@ -24,6 +24,88 @@ Placing an order means reserving stock in Inventory, charging money in Payment, 
 **Picture it:** a saga is like booking a trip: flight, hotel, car. If the hotel is full, you cancel the flight and the car you already booked. There's no way to "book all three at the same instant".
 :::
 
+::::sheet
+### What ACID keeps across services
+Inside one database you get full ACID. Across services we try to keep **atomicity** (all or nothing); **isolation** is mostly lost because each step commits locally at once.
+
+- Atomicity: the main goal of a distributed transaction
+- Consistency, durability: each local transaction handles its part
+- Isolation: other sagas see half-done state
+- ACID-C isn't CAP-C (reads see the latest write)
+
+### Two-phase commit
+A **coordinator** asks every party "can you prepare"; only when all say yes does it say "commit". Consistent on the happy path, but locks are held for both phases.
+
+```mermaid
+sequenceDiagram
+  participant TM as Coordinator
+  participant A as Service A
+  participant B as Service B
+  TM->>A: prepare
+  TM->>B: prepare
+  A-->>TM: yes (holds locks)
+  B-->>TM: yes (holds locks)
+  TM->>B: commit
+  TM->>A: commit
+```
+
+### The consistency ladder
+Further down the ladder means fewer global locks and more concurrency, but the app does more work and lives with **eventual consistency** for longer.
+
+| Model | How | Fits |
+| --- | --- | --- |
+| 2PC / XA | Prepare, then commit | Few parties, low load |
+| TCC | Try, Confirm, Cancel | Reserving money, stock, seats |
+| Saga | Local transactions + compensation | Many steps, many services |
+
+### Sagas and the pivot transaction
+A saga is a chain of local transactions; on failure it runs **compensations** backwards. The **pivot** is the step after which the saga will surely finish, such as `authorizeCreditCard()`.
+
+```mermaid
+flowchart TD
+  A["createOrder: compensatable"] --> B["createTicket: compensatable"]
+  B --> C{"authorizeCreditCard: pivot"}
+  C -->|fails| D["Compensate: rejectTicket, rejectOrder"]
+  C -->|succeeds| E["approveTicket, approveOrder"]
+  E --> F["Retry until done"]
+```
+
+### Making up for missing isolation
+Other sagas read or overwrite half-done state. Counter it with design-level **countermeasures**; orchestration suits many steps, choreography suits 2–3.
+
+- Semantic lock: `APPROVAL_PENDING`, other sagas fail and retry
+- Version: `UPDATE ... WHERE version = ?`
+- Reorder: put risk-increasing steps after the pivot
+- Re-read before writing; if changed, start over
+
+### What the outbox solves
+The **transactional outbox** solves **dual write**: writing the DB and sending a message. The message goes into an `outbox` table in the same transaction, a relay sends it later; the receiver must be idempotent.
+
+```sql
+BEGIN;
+UPDATE account SET balance = balance - 30
+ WHERE id = 'A';
+INSERT INTO outbox (id, topic, payload)
+VALUES (:msgId, 'transfer', :json);
+COMMIT;
+-- a relay reads outbox, sends to the queue
+```
+
+### Remember
+- The goal is correctness (atomicity), not more TPS.
+- 2PC > AT > TCC > 2-phase message > saga.
+- Before the pivot: compensatable; after it: retriable.
+- Every step and every compensation must be idempotent.
+### Interview points
+- Downsides of 2PC? → Long-held locks, stuck if the coordinator dies.
+- What's a pivot transaction? → Once it passes, the saga surely runs to the end.
+- Is the outbox a distributed transaction? → No, it only solves dual write.
+### Common mistakes
+- Treating compensation as rollback: it's a new business transaction that can fail.
+- Putting hard-to-undo steps (sending email) before the pivot.
+- Thinking event sourcing or the outbox "solves distributed transactions".
+::::
+
 ## 1. What's left of ACID across services
 
 **Key idea:** inside one database you get full ACID. Across services, we try to keep atomicity; each local transaction handles consistency and durability; isolation is mostly gone.

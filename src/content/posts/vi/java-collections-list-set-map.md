@@ -25,6 +25,72 @@ tags: [java-collections, arraylist, hashset, hashmap, equals-hashcode]
 **Hình dung:** `List` là hàng người xếp số, `Set` là danh sách khách mời (mỗi người một lần), `Map` là danh bạ tra theo tên.
 :::
 
+::::sheet
+### Collection và Map
+Java có hai nhóm container: **`Collection`** chứa tập phần tử, **`Map`** chứa cặp key/value (không kế thừa `Collection`). Chọn theo dữ liệu: cần thứ tự, cần duy nhất hay tra theo key.
+
+| Interface | Đặc điểm | Class hay dùng |
+| --- | --- | --- |
+| `List` | Có thứ tự, cho trùng | `ArrayList` |
+| `Set` | Không trùng | `HashSet`, `TreeSet` |
+| `Map` | Key/value, key duy nhất | `HashMap` |
+| `Queue`/`Deque` | FIFO, LIFO, ưu tiên | `ArrayDeque`, `PriorityQueue` |
+
+### ArrayList và cách xoá an toàn
+**`ArrayList`** là mảng động. Khai báo bằng interface để đổi implementation chỉ sửa một dòng. Xoá lúc duyệt thì dùng **`removeIf`** hoặc `iterator.remove()`.
+
+```java
+List<Integer> list = new ArrayList<>();
+for (Integer x : list) list.remove(x); // CME
+list.removeIf(x -> x < 0);             // đúng
+list.remove(1);                // xoá index 1
+list.remove(Integer.valueOf(1)); // xoá giá trị 1
+```
+
+### HashSet tìm trùng thế nào
+`HashSet` là `HashMap` chỉ dùng key: **`hashCode`** chọn bucket (ô bảng băm), **`equals`** quyết định trùng. Class phải override cả hai.
+
+```mermaid
+flowchart TD
+  A["add(e)"] --> B["hashCode chọn bucket"]
+  B --> C{"Bucket có phần tử equals e?"}
+  C -->|có| D["Không thêm, trả false"]
+  C -->|không| E["Thêm vào bucket, trả true"]
+```
+
+### Chọn loại Set
+Mặc định **`HashSet`**; cần thứ tự thêm vào thì **`LinkedHashSet`**; cần sắp xếp hoặc truy vấn khoảng thì **`TreeSet`** (cây đỏ-đen).
+
+| Set | Thứ tự duyệt | Chi phí |
+| --- | --- | --- |
+| `HashSet` | Không đảm bảo | O(1) trung bình |
+| `LinkedHashSet` | Thứ tự thêm | O(1) trung bình |
+| `TreeSet` | Tăng dần | O(log n) |
+
+### Map gọn từ Java 8
+Bỏ kiểu "`get`, kiểm `null`, `put`" bằng các method mới. Hàm trong `merge`/`compute` trả `null` nghĩa là **xoá entry**.
+
+- `getOrDefault(k, 0)`: chỉ đọc
+- `merge(word, 1, Integer::sum)`: đếm số lần
+- `computeIfAbsent(k, x -> new ArrayList<>())`: tạo khi thiếu
+- Nhiều thread dùng chung: `ConcurrentHashMap`
+
+### Ghi nhớ
+- `Map` không kế thừa `Collection`.
+- Override `equals` thì phải override `hashCode`.
+- Xoá lúc duyệt: `removeIf` hoặc `iterator.remove()`.
+- Bọc tham số `removeAll` bằng `HashSet` để tránh O(n·m).
+### Điểm phỏng vấn
+- Vì sao override cả hashCode? → Bằng nhau phải cùng hash, bucket chọn trước.
+- HashSet, LinkedHashSet, TreeSet? → Mặc định Hash; giữ thứ tự Linked; sắp xếp Tree.
+- ConcurrentHashMap khác synchronizedMap? → Đọc không khoá, ghi chỉ khoá bucket.
+### Lỗi thường gặp
+- Quên `hashCode`, `HashSet` chứa hai object "bằng nhau".
+- `list.remove(1)` trên `List<Integer>` xoá index chứ không phải giá trị.
+- `Collections.copy` vào list rỗng: cần size đủ, capacity không tính.
+::::
+
+
 ## 1. Java Collections Framework
 
 **Ý chính:** Java có hai nhóm container: `Collection` chứa một tập phần tử, `Map` chứa cặp key/value. Chọn interface theo tính chất của dữ liệu: cần thứ tự, cần duy nhất, hay cần tra theo key.

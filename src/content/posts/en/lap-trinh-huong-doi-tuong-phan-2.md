@@ -24,6 +24,92 @@ Knowing the syntax of [classes and objects](/en/posts/lap-trinh-huong-doi-tuong)
 **Picture it:** composition is the rooms of a house (demolish the house and the rooms are gone); aggregation is the furniture (move out and you take it with you).
 :::
 
+::::sheet
+### Reading a class diagram
+Each class is a **three-compartment box**: name, attributes, methods. The diagram exists to **communicate** a design, so draw only the classes that matter for the point.
+
+| Symbol | Meaning |
+| --- | --- |
+| `+` / `-` | public / private |
+| `#` / `~` | protected / package-private |
+| Underlined | `static` member |
+| `/` | Derived attribute, not stored |
+
+### Six relationships, tight to loose
+Each relationship is spotted by **one question** and has its own code shape. The lower you go, the less the two classes are bound.
+
+```mermaid
+flowchart TD
+  A["Inheritance: A is a B, extends"] --> B["Realization: implements an interface"]
+  B --> C["Composition: filled diamond, live and die together"]
+  C --> D["Aggregation: hollow diamond, independent parts"]
+  D --> E["Association: a field, long-term link"]
+  E --> F["Dependency: temporary use, dashed"]
+```
+
+### Composition: live together, die together
+The whole **creates** its parts and never shares them. Delete an `Order` and its `OrderLine`s go too; a line can't belong to two orders.
+
+```java
+public class Order {
+  private final List<OrderLine> lines =
+      new ArrayList<>();
+  public void addItem(String sku, int qty,
+      BigDecimal price) {
+    lines.add(new OrderLine(sku, qty, price));
+  }
+  public List<OrderLine> lines() {
+    return List.copyOf(lines); }
+}
+```
+
+### Composition or aggregation
+Ask: **who calls `new`, and who owns the life cycle?** The answer decides cascade deletes in the database.
+
+- Composition: the whole calls `new`, exposes no setter
+- Aggregation: parts made outside and passed in (`Team`, `Player`)
+- A public `setHead(Head)` means aggregation
+- JPA: composition is `cascade = ALL, orphanRemoval = true`
+
+### Association and dependency
+**Association** means holding a long-term reference (a field). **Dependency** means temporary use: a parameter, a local, a static call. A depends on B when a change in B can force A to change.
+
+```java
+class Driver {
+  private Car car;            // association
+}
+class ReportService {
+  byte[] export(Report r,
+      PdfRenderer renderer) { // dependency
+    return renderer.render(r);
+  }
+}
+```
+
+### Composition over inheritance
+Wrap an object and delegate to it instead of extending a concrete class. It is the basis of **Decorator, Strategy and Adapter**.
+
+| | Inheritance | Composition |
+| --- | --- | --- |
+| Depends on | Parent's implementation details | The interface's public API |
+| Change behaviour at runtime | No | Pass another object |
+| Exposes parent methods | Yes | No |
+
+### Remember
+- Inheritance arrow: solid line, hollow triangle at the parent.
+- Realization: dashed line, hollow triangle at the interface.
+- Make associations bidirectional only when truly needed.
+- Use association while analysing; make it precise when designing.
+### Interview points
+- Composition vs aggregation? → Composition creates its parts, which die with it; aggregation receives them.
+- `Car` has a public `setEngine`? → Aggregation: the part is made outside, swappable.
+- Association vs dependency? → Association is a field; dependency is a parameter or local.
+### Common mistakes
+- Saying composition "initialises in the part class"; it's the whole class.
+- Needless bidirectional associations: JSON loops, N+1 queries.
+- Drawing 60-class diagrams nobody can read.
+::::
+
 ## 1. UML class diagrams
 
 **Key idea:** a UML class diagram draws each class as a three-compartment box (name, attributes, methods) with visibility symbols. It exists to **communicate** a design, not to generate code.

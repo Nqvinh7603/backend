@@ -24,6 +24,76 @@ A shopping cart looks simple, yet it's where a shop most easily loses money: wro
 **Picture it:** the cart is a scratch note the customer edits freely; the order is a printed invoice with fixed prices, printed only when the warehouse really has the goods.
 :::
 
+::::sheet
+### Cart, order and the price snapshot
+A cart holds a **reference** to the product, so its price is always current. An order holds a **copy** of name and price at checkout, so price changes don't touch old orders.
+
+- `cart`: unique `user_id`, one cart per user
+- `cart_item`: unique `(cart_id, product_id)`, one row per product
+- `orders`: unique `(user_id, request_id)`, stops double submits
+- `order_line`: snapshots `product_name`, `unit_price` at checkout
+
+### Adding to the cart
+The "is this product already here" logic lives in **`Cart.add`**: a duplicate adds to the quantity. The cart badge count is `totalQuantity()`, **computed**, not stored.
+
+```java
+@Transactional
+public int add(Long userId, Long productId,
+               int qty) {
+  Cart cart = carts.findByUserId(userId)
+      .orElseGet(() -> carts.save(newCart(userId)));
+  Product p = products.findById(productId)
+      .orElseThrow();
+  cart.add(p, qty);   // dirty checking, no save
+  return cart.totalQuantity();
+}
+```
+
+### Cart in the session or the database
+Take the user id from the principal, never from the form. Real sites usually **combine** both: guests use the session, and login merges into the DB cart via `Cart.add`.
+
+| Where | Gain | Cost |
+| --- | --- | --- |
+| Session | Works before login | Lost on expiry, not across devices |
+| Database | Durable, synced across devices | A DB write per action |
+
+### Checkout in one transaction
+Four steps must succeed together inside one **`@Transactional`**. If any step throws `OutOfStockException`, Spring **rolls back** everything: stock returns, the cart stays.
+
+```mermaid
+flowchart TD
+  A["POST /orders + requestId"] --> B{"Order with this requestId?"}
+  B -->|yes| C["Return the existing order"]
+  B -->|no| D["UPDATE stock WHERE stock >= qty"]
+  D -->|"0 rows"| E["Out of stock: rollback"]
+  D -->|"1 row"| F["INSERT orders, order_line"]
+  F --> G["Clear cart, redirect /orders/thanks"]
+```
+
+### Choosing how to decrement stock
+A **conditional UPDATE** lets the DB check and decrement in one step. The two locking styles fit when the rule doesn't fit in a `WHERE`.
+
+| Approach | Fits when | Cost |
+| --- | --- | --- |
+| `UPDATE ... WHERE stock >= :qty` | Rule fits in `WHERE` | No read-before-write logic |
+| Optimistic `@Version` | Complex rule, little contention | Hot items retry constantly |
+| `SELECT ... FOR UPDATE` | Easy to reason about | Long locks, deadlock risk |
+
+### Remember
+- Money is `BigDecimal`; the order total is computed in one place.
+- Name the table `orders` because `ORDER` is an SQL keyword.
+- A unique constraint is the last safety net for check-then-act.
+- Order status is a state machine that blocks bad moves.
+### Interview points
+- Why snapshot prices on order lines? → Later price changes don't alter old orders.
+- Stop double "Place order" clicks? → Hidden `requestId` + unique `(user_id, request_id)`.
+- Two buyers, one item left? → `UPDATE ... WHERE stock >= :qty`, 0 rows means sold out.
+### Common mistakes
+- `clearAutomatically = true` clears the context; cart changes vanish silently.
+- Storing a total-quantity column and adjusting it by hand.
+- `@EntityGraph` collection fetch with `Pageable`: paging happens in memory.
+::::
+
 ## 1. The data model: cart, order and price snapshots
 
 **Key idea:** the cart holds **references** to products (the price is always the current price); the order holds **copies** of the name and price at order time. They look alike but play different roles.

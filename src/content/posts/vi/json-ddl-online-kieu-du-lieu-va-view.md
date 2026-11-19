@@ -42,6 +42,73 @@ flowchart TD
   V -.-> MV["Materialized view: nhanh, có thể cũ"]
 ```
 
+::::sheet
+### Bỏ cột dự phòng c1..c6
+Cột JSON và cột dự phòng là lời giải cho giới hạn của **MySQL cũ**. Giờ thêm cột thật gần như miễn phí, nên cứ thêm qua migration.
+
+| Thao tác (1 triệu dòng) | Thời gian |
+| --- | --- |
+| MySQL 8 `ADD COLUMN`, `INSTANT` | ~3 ms |
+| MySQL `ADD COLUMN`, `COPY` (cách cũ) | 3,56 s |
+| PostgreSQL 11+ thêm cột default hằng | 0,8 ms |
+
+### Cột thật hay JSON
+Thuộc tính để **lọc, JOIN, sắp xếp, ràng buộc** thành cột thật; thuộc tính **thưa, chỉ hiển thị** để trong JSON. Trường JSON vẫn index được khi cần.
+
+```sql
+-- MySQL 8: generated column + index thường
+ALTER TABLE app_user
+  ADD COLUMN referral_code VARCHAR(20)
+  GENERATED ALWAYS AS
+    (data->>'$.referral_code') VIRTUAL,
+  ADD INDEX idx_referral (referral_code);
+-- PostgreSQL: expression index hoặc GIN
+CREATE INDEX ON app_user ((data->>'referral_code'));
+```
+
+### ALTER online vẫn có thể tắc
+ALTER "online" vẫn cần **metadata lock** độc quyền một chốc ở đầu và cuối. Một **transaction dài** đang chạm bảng làm ALTER chờ, và mọi truy vấn mới xếp hàng sau nó.
+
+```mermaid
+flowchart TD
+  T["Báo cáo 10 phút đang đọc bảng"] --> A["ALTER chờ metadata lock"]
+  A --> Q["Truy vấn mới xếp hàng sau ALTER"]
+  Q --> X["Cả bảng đứng im"]
+  A -.->|phòng| L["lock_timeout 3 s, thử lại"]
+```
+
+### Chọn kiểu dữ liệu
+**Nhỏ hơn** thường tốt hơn, **đơn giản** là tốt, tránh NULL nếu được nhưng không bịa giá trị giả.
+
+- Tiền: `DECIMAL` hoặc số nguyên đơn vị nhỏ nhất, không `FLOAT`
+- MySQL: `TIMESTAMP` đổi theo `time_zone`, dừng ở 2038
+- `INT(1)` = `INT(11)`: chỉ là độ rộng hiển thị
+- Id có thể lớn: `BIGINT` ngay từ đầu
+
+### View: công thức, không phải món ăn
+**View** chỉ lưu câu truy vấn. Nhanh khi database gộp được vào truy vấn của bạn, chậm bất ngờ khi phải **tính toàn bộ view** trước.
+
+- View có `GROUP BY` bị JOIN: 65 ms, viết thẳng 0,05 ms
+- PostgreSQL: view mặc định chạy với quyền chủ view
+- Kiểm quyền người gọi: `security_invoker`
+- Materialized view: nhanh nhưng có thể cũ
+
+### Ghi nhớ
+- Cột dự phòng `c1..c6` là anti-pattern.
+- Lọc, JOIN, ràng buộc: cột thật; thưa: JSON.
+- Migration đặt `lock_timeout` ngắn và thử lại.
+- Tiền không bao giờ dùng `FLOAT`/`DOUBLE`.
+### Điểm phỏng vấn
+- Vì sao không lưu tiền bằng FLOAT? → Nhị phân không biểu diễn chính xác 0,1.
+- ALTER online vẫn tắc vì sao? → Chờ metadata lock sau transaction dài.
+- View có lưu dữ liệu không? → Không, chỉ lưu câu truy vấn.
+### Lỗi thường gặp
+- JOIN vào view có `GROUP BY` rồi thắc mắc truy vấn chậm.
+- Tưởng `DATETIME` của MySQL đổi theo múi giờ; đó là `TIMESTAMP`.
+- Cấp quyền trên view để phân quyền, quên view chạy với quyền chủ.
+::::
+
+
 ## 1. Mở rộng schema: cột JSON, cột dự phòng và DDL online
 
 **Ý chính:** ba lý do khiến slide đề xuất cột JSON và cột dự phòng là giới hạn của MySQL cũ. MySQL 8 và PostgreSQL đã gỡ hết, nên giờ cứ thêm cột thật qua migration, chỉ dùng JSON cho phần thưa.

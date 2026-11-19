@@ -25,6 +25,71 @@ Xác thực trả lời "anh là ai", phân quyền trả lời "anh được l�
 **Hình dung:** sân bay. Cửa an ninh kiểm căn cước (xác thực), cửa ra máy bay kiểm thẻ lên tàu cho đúng chuyến (phân quyền trên đối tượng), và IdP là quầy cấp thẻ chung cho mọi hãng.
 :::
 
+::::sheet
+### RBAC thuần và giới hạn
+**RBAC** (phân quyền theo vai trò) gán role cho user, code ghi role nào được gọi API nào. Đơn giản, nhưng role nằm **cứng trong code**.
+
+- Role chồng lấn: OPERATOR và SUPPORT chỉ khác một quyền.
+- Bùng nổ role: `OPERATOR_HN`, `OPERATOR_READONLY`… hàng trăm role.
+- Đổi quyền phải sửa `@PreAuthorize` rồi deploy lại.
+
+### Role cộng permission
+**Permission = resource + action** (`flights:create`), **role = tập permission**. Code chỉ kiểm permission nên ổn định; role là dữ liệu, đổi lúc runtime.
+
+```mermaid
+flowchart TD
+  U["User"] -->|"role_binding"| R["Role: OPERATOR"]
+  R -->|"permission_binding"| P1["flights:create"]
+  R --> P2["flights:read"]
+  C["@PreAuthorize hasAuthority"] --> P1
+```
+
+### Quyền trên đối tượng: IDOR
+`bookings:read` nói được đọc booking, không nói **booking nào**. Chỉ kiểm permission là lỗi **IDOR**: đổi id trên URL là đọc dữ liệu người khác.
+
+```java
+@PreAuthorize("hasAuthority('bookings:read')")
+BookingDto get(long id, Jwt jwt) {
+  return bookings
+    .findByIdAndOwnerId(id, userId(jwt))
+    .map(BookingDto::from)
+    .orElseThrow(() -> notFound()); // 404
+}
+```
+
+### Permission trong JWT hay tra lại
+Nhét permission vào token thì không gọi DB, nhưng quyền **cũ tới khi token hết hạn**. Thường kết hợp hai cách.
+
+| Cách | Được | Mất |
+| --- | --- | --- |
+| Permission trong token | Không gọi DB | Token to, quyền cũ |
+| Tra mỗi request | Thu hồi gần tức thì | Thêm một lần tra |
+| Kết hợp | Token 5–15 phút, quyền nhạy cảm tra lại | Phức tạp hơn |
+
+### SSO và OAuth2, OIDC
+Cookie domain cha chỉ chạy trong một domain và tin mọi subdomain. Cách chuẩn: **IdP trung tâm** giữ phiên toàn cục, app nói chuyện bằng **OpenID Connect**.
+
+| | Access token | ID token |
+| --- | --- | --- |
+| Dành cho | API (resource server) | Client (app) |
+| Trả lời | Được làm gì | Là ai |
+| Định dạng | JWT hoặc opaque | Luôn là JWT |
+
+### Ghi nhớ
+- 401: không biết anh là ai; 403: biết nhưng không có quyền.
+- Authorization code + PKCE cho mọi app có người dùng.
+- Client credentials cho service gọi service.
+- Implicit và password grant đã bị khuyến cáo bỏ.
+### Điểm phỏng vấn
+- Vì sao kiểm permission thay role? → Permission ổn định, role là dữ liệu đổi runtime.
+- OAuth2 khác OIDC? → OAuth2 uỷ quyền, OIDC xác thực bằng ID token.
+- Vì sao cần PKCE? → Code bị chặn vô dụng khi thiếu verifier.
+### Lỗi thường gặp
+- Kiểm permission mà quên kiểm sở hữu: IDOR, đọc được booking người khác.
+- Dùng access token làm bằng chứng đăng nhập: bị chiếm tài khoản.
+- Đặt token trên cookie domain cha: subdomain bị chiếm là mất phiên.
+::::
+
 ## 1. Case study: RBAC thuần
 
 **Ý chính:** RBAC (Role-Based Access Control — phân quyền theo vai trò) gán role cho user, code ghi role nào được gọi API nào. Đơn giản, nhưng mọi giới hạn của nó đến từ việc role nằm cứng trong code.

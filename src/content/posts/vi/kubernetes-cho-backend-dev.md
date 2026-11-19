@@ -36,6 +36,79 @@ flowchart LR
   C[Client] --> I[Ingress / Gateway] --> SV[Service] --> P
 ```
 
+::::sheet
+### Trạng thái mong muốn
+Bạn **khai báo** trạng thái muốn có bằng YAML; các controller liên tục so với thực tế và làm từng bước cho khớp. Node chết lúc nửa đêm, controller tự tạo pod bù.
+
+```mermaid
+flowchart TD
+  Y["YAML trong Git"] -->|"kubectl apply"| A["API server lưu vào etcd"]
+  A --> C["Controller so mong muốn với thực tế"]
+  C -->|"thiếu pod"| P["Tạo pod mới"]
+  P --> C
+```
+
+### Ai làm gì trong cluster
+Mọi thứ đi qua **API server** và được lưu trong etcd; các thành phần khác chỉ theo dõi API server và phản ứng.
+
+| Thành phần | Việc |
+| --- | --- |
+| API server | Cửa duy nhất đọc ghi, RBAC |
+| etcd | Lưu toàn bộ trạng thái, Raft |
+| Scheduler | Chọn node theo requests, taint |
+| kubelet (mỗi node) | Chạy container, probe, báo trạng thái |
+
+### Pod và các workload
+**Pod** có IP riêng nhưng **tạm thời**: chết là có pod mới, IP mới. Gần như không tạo pod trực tiếp mà qua workload.
+
+- **Deployment**: API không trạng thái, rolling update
+- **StatefulSet**: `kafka-0`, `kafka-1`, mỗi pod một ổ
+- **DaemonSet**: đúng một pod mỗi node, agent log
+- **Job, CronJob**: migration, batch chạy xong là thôi
+
+### Service và đường vào
+**Service** cho một tên và IP ổn định, chỉ chia tải tới pod **ready**. Một Ingress hoặc Gateway API làm cửa vào chung, định tuyến theo host và path.
+
+```mermaid
+flowchart TD
+  I["Internet"] --> G["Ingress hoặc Gateway API"]
+  G -->|"host, path"| S["Service ClusterIP"]
+  S --> P1["Pod ready"]
+  S --> P2["Pod ready"]
+```
+
+### requests, limits và HPA
+**requests** để xếp lịch và làm mẫu số cho HPA; **limits** là trần cứng. HPA: `desired = ceil(hiện tại × metric / mục tiêu)`.
+
+| | Dùng cho | Vượt thì |
+| --- | --- | --- |
+| `requests` | Xếp lịch, HPA tính % CPU | Không bị phạt |
+| Memory `limits` | Trần RAM | `OOMKilled`, exit 137 |
+| CPU `limits` | Trần CPU | Bị throttle, p99 tăng |
+
+### Debug pod lỗi
+Đi đúng thứ tự: `get` → `describe` (xem **Events**) → `logs --previous` → `exec`. Mỗi trạng thái có nhóm nguyên nhân quen thuộc.
+
+- `Pending`: không node nào đủ requests
+- `ImagePullBackOff`: sai tag, thiếu `imagePullSecrets`
+- `CrashLoopBackOff`: lỗi cấu hình, liveness giết oan
+- `0/1 READY`: readiness sai path hoặc port
+
+### Ghi nhớ
+- Không bao giờ lưu IP của pod; gọi qua Service.
+- Secret chỉ là base64, không phải mã hoá.
+- Biến môi trường từ ConfigMap không tự cập nhật.
+- Spring Boot khởi động chậm: dùng `startupProbe`.
+### Điểm phỏng vấn
+- Deployment khác Service? → Deployment giữ số pod; Service cho địa chỉ ổn định.
+- requests khác limits? → requests để xếp lịch, limits là trần cứng.
+- Pod CrashLoopBackOff, điều tra thế nào? → `describe` xem Events, `logs --previous`, exit code.
+### Lỗi thường gặp
+- Chỉ nhìn `kubectl get pods`; lý do thật nằm trong Events và log cũ.
+- Không đặt `requests`: xếp lịch mù, HPA theo CPU không chạy.
+- Service không có endpoint vì `selector` lệch `labels` của pod.
+::::
+
 ## 1. Kubernetes giải quyết gì
 
 **Ý chính:** Docker chạy container trên một máy; Kubernetes vận hành nhiều container trên nhiều máy: tự thay container chết, chia tải, cập nhật dần, cấp cấu hình và tự tăng giảm số bản chạy.

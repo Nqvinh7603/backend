@@ -24,6 +24,78 @@ tags: [jpa, embedded-id, composite-key, jackson-recursion, json-ignore, dto]
 **Hình dung:** entity là hồ sơ gốc trong tủ lưu trữ, DTO là bản trích lục: chỉ chép đúng những dòng người nhận cần, không đưa cả tập hồ sơ ra quầy.
 :::
 
+::::sheet
+### Schema E-Learning
+Mỗi quan hệ có một mapping riêng. Chuỗi 1-n **Teacher → Course → Chapter → Lesson** dùng `@ManyToOne(fetch = LAZY)` ở bảng con, không cascade `REMOVE`.
+
+```mermaid
+flowchart TD
+  T["teacher"] -->|1-n| C["course"]
+  C -->|1-n| CH["chapter"]
+  CH -->|1-n| L["lesson"]
+  U["user"] -->|1-1| F["full_name"]
+  U -->|"n-n có thuộc tính"| UC["user_course"]
+  C --> UC
+  U -->|"n-n thuần"| A["address"]
+```
+
+### Chọn mapping theo quan hệ
+Bên giữ FK là **owning side**. n-n **thuần** dùng `@ManyToMany`; n-n **có thuộc tính** (`rating`, `status`) phải thành entity riêng.
+
+| Quan hệ | Mapping |
+| --- | --- |
+| User 1-1 FullName | `FullName` giữ FK, `unique = true` |
+| User n-n Address | `@ManyToMany` + `@JoinTable`, `Set` |
+| User n-n Course | Entity `UserCourse`, `@EmbeddedId` |
+
+### Entity trung gian có khoá ghép
+**`@EmbeddedId`** là khoá ghép, **`@MapsId`** để hai cột khoá cũng là hai FK. Giá: id gán sẵn nên `save()` đi đường merge, bắn thêm một SELECT.
+
+```java
+@Entity @Table(name = "user_course")
+public class UserCourse {
+    @EmbeddedId private UserCourseId id;
+    @MapsId("userId") @ManyToOne(fetch = LAZY)
+    private User user;
+    @MapsId("courseId") @ManyToOne(fetch = LAZY)
+    private Course course;
+    private Integer rating;
+}
+```
+
+### Sửa schema của slide
+Vài chỗ trong slide phải sửa trước khi chạy. FK ghép sang `user_course` chặn ghi tiến độ khi chưa đăng ký, nhưng **không** đảm bảo bài thuộc đúng khoá.
+
+- Sửa chính tả: `Tearcher`, `Lession`, `SLICE`
+- Tránh tên `order`, `user`: đụng từ khoá SQL
+- Lưu enum dạng chuỗi (`EnumType.STRING`)
+- "Bài thuộc khoá": kiểm trong service
+
+### Trả JSON bằng DTO
+Quan hệ hai chiều làm **Jackson lặp vô hạn**, và trả entity là lộ mọi cột kể cả `password`. **`@JsonIgnore`** chỉ cắt vòng; cách đúng là map sang **DTO** trong service khi transaction còn mở.
+
+| Cách | Kết quả |
+| --- | --- |
+| `@JsonIgnore` | Cắt vòng, mất một chiều, vẫn lộ cột |
+| `@JsonIdentityInfo` | Lần hai chỉ ghi id |
+| DTO (record) | Kiểm soát hoàn toàn JSON |
+
+### Ghi nhớ
+- n-n có thêm cột thì thành entity riêng.
+- 1-1: bên giữ FK là owning side, thêm unique.
+- Đổi tên `order`, `user` để tránh từ khoá SQL.
+- API thật luôn trả DTO, không trả entity.
+### Điểm phỏng vấn
+- Vì sao không trả entity ra API? → Lộ cột, lặp vô hạn, buộc API vào schema.
+- n-n có rating, status? → Entity riêng với hai `@ManyToOne`.
+- Lỗi `ByteBuddyInterceptor` là gì? → Jackson serialize proxy LAZY chưa load.
+### Lỗi thường gặp
+- Trả entity hai chiều ra API, Jackson lặp mãi, client nhận lỗi 500.
+- Dùng `@JsonIgnore` rồi tưởng đã hết lộ `password`.
+- Tưởng FK ghép đảm bảo bài học thuộc đúng khoá.
+::::
+
+
 ## 1. Schema E-Learning của khoá và cách ánh xạ sang JPA
 
 **Ý chính:** mỗi quan hệ trong schema có một mapping riêng: chuỗi 1-n dùng `@ManyToOne` ở bảng con, 1-1 đặt owning side ở bảng giữ FK, n-n thuần dùng `@ManyToMany`, còn n-n có thêm cột phải thành entity riêng.

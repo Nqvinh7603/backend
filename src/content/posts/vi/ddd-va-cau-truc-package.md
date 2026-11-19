@@ -24,6 +24,80 @@ tags: [domain-driven-design, bounded-context, aggregate, value-object, package-b
 **Hình dung:** mỗi bounded context là một phòng ban có từ điển riêng; họ trao đổi bằng phiếu yêu cầu (API, sự kiện), không ai vào lục tủ hồ sơ của phòng khác.
 :::
 
+::::sheet
+### Chia package theo tầng hay tính năng
+Chia theo tầng dễ bắt đầu nhưng không giấu được gì. Chia theo **tính năng** giữ mỗi thay đổi nghiệp vụ trong một package, class nội bộ để **package-private**.
+
+| Cách chia | Được | Mất |
+| --- | --- | --- |
+| Theo tầng | Đơn giản, hợp CRUD nhỏ | Mọi class `public`, sửa rải 4–5 package |
+| Theo tính năng | Đóng gói, dễ tách service | Phải chọn đúng ranh giới |
+| Tính năng ngoài, tầng trong | Mặc định cho backend có nghiệp vụ | Cần chỗ cho đồ dùng chung |
+
+### Bounded context
+**Bounded context** là vùng mà mỗi từ có đúng một nghĩa và có model riêng. Hai context nói chuyện qua API công khai hoặc sự kiện, kèm **anti-corruption layer** dịch mô hình.
+
+- Bán vé: `Booking` có hành khách và giá
+- Khai thác chuyến bay: `SeatHold` trên sơ đồ ghế
+- Kế toán: `Receivable`, một khoản phải thu
+- Liên kết nhau bằng `bookingId` và sự kiện
+
+### Entity và value object
+**Entity** có ID và vòng đời, `equals` theo ID. **Value object** chỉ có giá trị, bất biến; Java `record` hợp nhất.
+
+```java
+public record Money(BigDecimal amount,
+                    Currency currency) {
+  public Money {
+    if (amount.signum() < 0)
+      throw new IllegalArgumentException("negative");
+  }
+}
+```
+
+### Thiết kế aggregate
+**Aggregate** là cụm object giữ một bất biến nghiệp vụ, mọi truy cập đi qua **root**. `Flight` chứa 180 ghế thì hai khách giữ hai ghế khác vẫn tranh một khoá.
+
+- Thiết kế nhỏ, chỉ đủ giữ bất biến
+- Tham chiếu aggregate khác bằng ID
+- Một transaction sửa một aggregate
+- Không `setStatus()`: dùng method tên nghiệp vụ như `confirm()`
+
+### Các tầng của DDD
+Bốn tầng tách luật nghiệp vụ khỏi kỹ thuật. **Domain ở tâm**, không phụ thuộc gì; interface repository nằm ở domain, cài đặt ở infrastructure.
+
+```mermaid
+flowchart TD
+  UI["User interface: controller"] --> APP["Application: điều phối use case"]
+  APP --> DOM["Domain: aggregate, luật"]
+  INF["Infrastructure: JPA, gọi API ngoài"] --> DOM
+  INF --> APP
+```
+
+### Luật nằm ở đâu
+**Application service** chỉ điều phối: nạp, gọi domain, lưu, phát sự kiện. Thấy `if` về luật ở đây là luật đặt sai chỗ.
+
+| Thành phần | Giữ gì | Ví dụ |
+| --- | --- | --- |
+| Aggregate | Luật của chính nó | `Booking.confirm()` |
+| Domain service | Luật không thuộc riêng ai | `FarePolicy` |
+| Application service | Transaction, điều phối | `HoldSeatsService` |
+
+### Ghi nhớ
+- Tính năng ở cấp cao nhất, tầng bên trong.
+- Một từ một nghĩa trong mỗi bounded context.
+- Aggregate nhỏ, tham chiếu bằng ID.
+- Kiểm tra ranh giới bằng ArchUnit trong CI.
+### Điểm phỏng vấn
+- Entity khác value object? → Entity có ID, value object so bằng giá trị.
+- Aggregate to có vấn đề gì? → Tranh chấp khoá, nạp hàng nghìn dòng.
+- Hai context gọi nhau thế nào? → API công khai hoặc sự kiện, qua anti-corruption layer.
+### Lỗi thường gặp
+- Một model `Booking` dùng chung mọi bộ phận thành God class.
+- Đọc sơ đồ slide theo nghĩa đen: domain phụ thuộc infrastructure.
+- Giữ ghế ở context khác, lưu booking lỗi: ghế bị giữ mồ côi.
+::::
+
 ## 1. Chia package theo tầng hay theo tính năng
 
 **Ý chính:** chia theo tầng dễ bắt đầu nhưng không đóng gói được gì. Chia theo tính năng giữ mỗi thay đổi nghiệp vụ trong một package và cho trình biên dịch chặn truy cập chéo.

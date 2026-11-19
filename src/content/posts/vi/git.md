@@ -25,6 +25,68 @@ Copy cả thư mục thành `project-v1`, `project-final`, `project-final-that-s
 **Hình dung:** Git là một kho ảnh chụp đánh số theo nội dung. Ảnh trùng chỉ cất một lần, còn branch là tờ giấy ghi "ảnh mới nhất là số mấy".
 :::
 
+::::sheet
+### Git là VCS phân tán
+**VCS** (version control system) theo dõi thay đổi của file theo thời gian. Git là VCS **phân tán**: mỗi bản clone có đủ lịch sử trong thư mục `.git`.
+
+| | Tập trung (SVN) | Phân tán (Git) |
+| --- | --- | --- |
+| Lịch sử nằm ở | Chỉ server | Mỗi máy |
+| Làm offline | Gần như không | Commit, log, diff |
+| Branch | Tốn, ít dùng | Rẻ, dùng liên tục |
+
+### Ba vùng của Git
+Sửa file ở **working directory**, chọn thay đổi bằng `git add` vào **staging area** (bản nháp commit), rồi `git commit` đóng gói thành một mốc trong **repository**.
+
+```mermaid
+flowchart TD
+  W["Working directory"] -->|git add| S["Staging area"]
+  S -->|git commit| R["Repository (.git)"]
+  S -->|"git restore --staged"| W
+```
+
+### Object model bên trong
+Git là kho key-value **theo nội dung**: key là hash của nội dung. Commit là **snapshot** cả cây, không phải diff; file không đổi dùng lại đúng blob cũ.
+
+- **blob**: nội dung một file, không có tên
+- **tree**: thư mục, `tên → blob/tree`
+- **commit**: tree gốc, commit cha, tác giả, message
+- **branch**: file chứa hash; HEAD trỏ tới branch
+
+### Conventional Commits
+Message dạng `type(scope): description` để người và máy đều đọc được; tool tự tính version và sinh changelog. Mỗi commit một ý, build được, pass test.
+
+```text
+feat(search): filter hotels by price
+fix(booking): reject end date before start
+style: reformat with google-java-format
+feat(api)!: drop v1 endpoints
+```
+
+### Hoàn tác trong ngày
+Lịch sử **bất biến**: amend tạo commit **mới** với hash mới. Chưa push thì sửa thoải mái; đã push thì thêm một commit sửa.
+
+- `git restore file`: bỏ thay đổi chưa stage, mất hẳn
+- `git restore --staged file`: bỏ stage, giữ thay đổi
+- `git commit --amend`: sửa commit cuối
+- Lỡ push secret: rotate key trước tiên
+
+### Ghi nhớ
+- Mỗi bản clone có đủ lịch sử.
+- Commit là snapshot; cùng nội dung thì cùng hash.
+- Branch chỉ là một file chứa hash.
+- Chỉ amend commit chưa push.
+### Điểm phỏng vấn
+- Commit lưu snapshot hay diff? → Snapshot; file không đổi dùng lại blob cũ.
+- Staging area để làm gì? → Chọn chính xác thay đổi nào vào commit.
+- Lỡ push API key? → Coi như lộ, rotate ngay, xoá lịch sử sau.
+### Lỗi thường gặp
+- `git add .` stage nhầm file rác hoặc file chứa secret.
+- Gọi sửa format là `refactor`; đúng phải là `style`.
+- Amend commit đã push lên nhánh người khác đang dùng.
+::::
+
+
 ## 1. Version control và Git
 
 **Ý chính:** version control system (VCS) theo dõi thay đổi của một tập file theo thời gian. Git là VCS phân tán phổ biến nhất: mỗi bản clone có đủ lịch sử.

@@ -36,6 +36,89 @@ flowchart LR
   W3[Worker N] -->|SKIP LOCKED + lease| C
 ```
 
+::::sheet
+### The Quartz model
+Quartz separates **work** (Job, JobDetail) from **schedule** (Trigger). Every run gets a new Job instance, so state lives in the **JobDataMap**, not in fields.
+
+| Component | Role |
+| --- | --- |
+| `Job` | Business code, `execute(...)` |
+| `JobDetail` | Job + `JobKey` + JobDataMap |
+| `Trigger` | Schedule: cron, simple, time zone |
+| `JobStore` | RAM, or `QRTZ_*` tables for clusters |
+
+### Two annotations interviewers ask about
+`@DisallowConcurrentExecution` blocks overlapping runs **per JobKey**, not per class. If you persist the JobDataMap you almost always need it too.
+
+```java
+@DisallowConcurrentExecution  // per JobKey
+@PersistJobDataAfterExecution // saves JobDataMap
+public class SyncOrdersJob extends QuartzJobBean {
+  // beans injected via SpringBeanJobFactory
+  protected void executeInternal(
+      JobExecutionContext ctx) { ... }
+}
+```
+
+### How a Quartz cluster works
+There's no master. All nodes share the `QRTZ_*` tables and race for the `TRIGGER_ACCESS` **row lock**; the fastest node runs it, so each firing runs on **one** node.
+
+```mermaid
+flowchart TD
+  A["Node A"] --> L["SELECT ... FOR UPDATE on QRTZ_LOCKS"]
+  B["Node B"] --> L
+  L -->|"A wins"| F["Writes QRTZ_FIRED_TRIGGERS, runs job"]
+  L -->|"B waits for the lock"| W["No longer sees that trigger"]
+  F -.->|"A dies, misses check-in"| R["Another node reruns the job"]
+```
+
+### Misfires: missing the slot
+A trigger late by more than **`misfireThreshold`** (60 seconds) gets its misfire instruction. App down 3 hours, job every 5 minutes: one catch-up run or 36.
+
+| Instruction | Behaviour | Fits |
+| --- | --- | --- |
+| `FIRE_ONCE_NOW` | One catch-up run | Syncs, cleanups |
+| `DO_NOTHING` | Skip, wait for next | "Good morning" messages |
+| `IGNORE_MISFIRE_POLICY` | Run every missed one | Per-period work, idempotent |
+
+### Big jobs: split into chunks
+A Quartz cluster does **not** split one job across nodes. A planner job splits by `user_id` range; workers claim chunks with a **lease** and `SKIP LOCKED`.
+
+```sql
+UPDATE job_chunk
+SET status = 'RUNNING', owner = :worker,
+    lease_until = now() + interval '5 minutes'
+WHERE id = (SELECT id FROM job_chunk
+  WHERE status = 'PENDING'
+     OR (status = 'RUNNING' AND lease_until < now())
+  ORDER BY id LIMIT 1
+  FOR UPDATE SKIP LOCKED)
+RETURNING id, from_user_id, to_user_id;
+```
+
+### Choosing how to split
+Whatever you pick, the scheduler only **triggers** the planner. 10 million emails with a 1,000 email/s quota still take nearly 3 hours.
+
+- Chunk table + `SKIP LOCKED`: just the DB, progress in SQL
+- One message per chunk: workers scale with queue depth
+- Spring Batch partitioning: restart where it stopped, heavier
+- One shared rate limiter for all workers
+
+### Remember
+- Clusters need the JDBC JobStore and `isClustered=true` on every node.
+- Jobs must be idempotent: a dead node's job runs again.
+- Chunk by id range, not `OFFSET`.
+- Per-period jobs read the period to process from data.
+### Interview points
+- How does a cluster prevent double runs? → A `QRTZ_LOCKS` row lock via `SELECT ... FOR UPDATE`.
+- What's a misfire? → Late past the threshold; catch up or skip.
+- Emailing 10 million users takes 2 days? → Chunks, leased workers, an idempotency key per email.
+### Common mistakes
+- Clock skew between nodes: triggers fire at the wrong time, jobs run twice.
+- A non-clustered instance pointing at the same `QRTZ_*` tables.
+- Marking a chunk done without checking `owner`, overwriting the new holder.
+::::
+
 ## 1. The Quartz model
 
 **Key idea:** a Job is the code that runs; a JobDetail is a named "registration" of a Job with its data; a Trigger decides when it runs; the Scheduler dispatches onto a thread pool; the JobStore stores it all.

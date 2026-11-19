@@ -24,6 +24,69 @@ Part 1 covered synchronous calls between backends. This part takes the other two
 **Picture it:** Kafka is a diary anyone can reread from any page; RabbitMQ is a post office that sorts letters into the right boxes and throws the envelopes away; WebSocket is a phone call that stays open.
 :::
 
+::::sheet
+### Kafka or RabbitMQ
+**Kafka** is an event streaming platform: high throughput, messages kept for replay. **RabbitMQ** is a message broker: flexible routing, TTL, delay, messages deleted once processed.
+
+| | Kafka | RabbitMQ |
+| --- | --- | --- |
+| Retention | By time, replayable | Deleted once processed |
+| Routing | Topic and key | Exchange, routing key |
+| Exactly-once | Yes, within Kafka | No |
+
+### Server push to clients
+HTTP is the client asking and the server answering. There are four ways to let the server speak first; pick **the simplest one that's enough**.
+
+```mermaid
+flowchart TD
+  P["Polling: ask every N seconds"] --> L["Long polling: server holds the request"]
+  L --> S["SSE: one-way, server writes each event"]
+  S --> W["WebSocket: always-open two-way channel"]
+```
+
+### SSE or WebSocket
+**SSE** is enough for notifications, prices, progress (one-way, text only). **WebSocket** fits chat, games, collaboration, but it's **stateful**, so it's harder to scale.
+
+- Watch memory and file descriptors per node
+- The load balancer's idle timeout
+- Routing messages to the node holding the user
+- Reconnect storms when a node dies
+
+### Broadcasting to millions of devices
+Use **publish/subscribe** through a broker such as **MQTT** with topics and QoS; browsers speak MQTT over WebSocket. **QUIC** runs on UDP, so a lost packet blocks only one stream.
+
+- MQTT: switch on every IoT device at once
+- Order book: snapshot with a sequence, then only diffs
+- Batch updates into roughly 100 ms ticks
+- QUIC retransmits its own packets; it underlies HTTP/3
+
+### Payment fraud case study
+Score risk **synchronously** in the payment path (p99 100 ms); compute features and learn from feedback **asynchronously** through Kafka.
+
+```mermaid
+flowchart TD
+  P["Payment service"] -->|sync| R["Risk API scores"]
+  R --> C["Redis: velocity counters"]
+  R -->|error, timeout| F["Conditional fail-open"]
+  P -->|async| K["Kafka: features, feedback"]
+```
+
+### Remember
+- Kafka keeps for replay; RabbitMQ routes, then deletes.
+- Kafka has exactly-once within Kafka.
+- One-way means SSE, two-way means WebSocket.
+- Scaling WebSockets means distributing messages across nodes.
+### Interview points
+- Does Kafka have exactly-once? → Yes: idempotent producer plus transactions, within Kafka.
+- When SSE over WebSocket? → When the server only pushes one way.
+- Risk API times out? → Let small payments through; challenge or block large ones.
+### Common mistakes
+- Thinking scaling WebSockets just means adding machines.
+- Saying Kafka has no exactly-once, as the slide's table implies.
+- Saying QUIC "retransmits lost TCP packets": QUIC runs on UDP.
+::::
+
+
 ## 1. Async between backends: Kafka or RabbitMQ
 
 **Key idea:** both are message brokers, but Kafka leans toward event streaming (high throughput, retention, acceptable latency), while RabbitMQ leans toward routing and queue features (routing keys, TTL, delays, RPC).

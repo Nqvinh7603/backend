@@ -23,6 +23,68 @@ A badly designed load test produces nice numbers and a real incident a few weeks
 **Picture it:** testing a bridge: a load test runs rush-hour traffic, a stress test piles on more until it cracks, a soak test keeps traffic going for a week to find metal fatigue.
 :::
 
+::::sheet
+### The kinds of test
+Pick the test by the **question** it answers, not by the tool. Same script, different load shape over time.
+
+| Kind | Question | Catches |
+| --- | --- | --- |
+| Load | Does expected load meet SLO? | Performance regressions |
+| Stress, spike | What happens past peak, or on a jump? | Ugly failure, slow autoscaling |
+| Soak | Does it degrade over 4–24 hours? | Memory, connection leaks |
+| Capacity | Max load still within SLO? | The breaking point |
+
+### Targets from the SLO
+A target is a sentence with numbers: **"p99 < 300 ms at 450 req/s for 30 minutes, errors < 0.1%"**. Put the thresholds in the script so the pipeline fails on its own.
+
+- Rate: real peak × headroom, 300 × 1.5 = 450
+- Mix: 70% list, 20% detail, 10% checkout
+- p95, p99 thresholds per endpoint group
+- CPU < 70% at peak to leave room for failover
+
+### Open and closed models
+**Closed**: N users wait for a response before sending again, so a slow server lowers the load. **Open**: send at a fixed arrival rate, like real Internet users.
+
+```mermaid
+flowchart TD
+  A["Server slows from 0.1 s to 2 s"] --> B{"Load model?"}
+  B -->|closed, 100 users| C["91 drops to 33 req/s"]
+  B -->|open| D["Still 500 req/s"]
+  C --> E["Hides the overload"]
+  D --> F["Exposes queues, timeouts"]
+```
+
+### Coordinated omission
+A tool that waits for responses **doesn't send** while the server is frozen, so it misses exactly the requests that would wait longest. Fix: measure from when the request **should have been sent**.
+
+| Server stalls 1 s every 5 s | p99 |
+| --- | --- |
+| Closed, from actual send | 2.6 ms |
+| From intended send | 975 ms |
+
+### Measuring and finding bottlenecks
+**RED** (Rate, Errors, Duration) for services, **USE** (Utilization, Saturation, Errors) for resources. Step up the load and find what saturates first.
+
+- Low CPU, waiting on `getConnection`: DB pool exhausted
+- Latency creeping up in soak: GC, memory leak
+- Many `BLOCKED` threads: an application lock
+- Low average CPU but high p99: CPU throttling
+
+### Remember
+- Read percentiles, not averages.
+- Merge histograms, then compute p99; never average p99s.
+- Production-sized environment and data; drop warm-up minutes.
+- JMH measures a function; a load test measures the system.
+### Interview points
+- What's coordinated omission? → The tool stops sending during stalls, missing bad samples.
+- Open or closed model? → Open for Internet traffic, closed for fixed clients.
+- Stuck at 800 req/s, CPU 40%? → Look for saturation: pool, threads, locks, throttling.
+### Common mistakes
+- Closed model for a public API: pretty p99, users waiting a full second.
+- The load generator is the bottleneck: idle server, k6 reports `dropped_iterations`.
+- Small data, fixed ids that fit in cache, giving fake good numbers.
+::::
+
 ## 1. Five kinds of test, each answering one question
 
 **Key idea:** you pick the kind of test from the question you need answered, not from the tool. It's the same script; only the shape of the load over time changes.

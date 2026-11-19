@@ -25,6 +25,80 @@ Bài này đi từ ngữ nghĩa HTTP (method safe, idempotent, status code, xem 
 **Hình dung:** API là thực đơn của nhà hàng: khách gọi món theo tên trên thực đơn (URL + method), không cần biết bếp (controller → service → repository) nấu thế nào, và thực đơn đổi thì phải báo trước (versioning).
 :::
 
+::::sheet
+### Spring Boot và REST
+Spring Boot = Spring + **auto-configuration** + starter/BOM + server nhúng, chạy bằng `java -jar`. **REST** là phong cách kiến trúc: resource có URL, trao đổi JSON qua method HTTP chuẩn.
+
+- Mặc định nào cũng override được
+- Sáu ràng buộc REST, có stateless
+- Phần lớn API chỉ đạt level 2 Richardson
+- Gần như không ai làm HATEOAS
+
+### Quy ước đặt URL
+Method HTTP đã là động từ, nên URL là **danh từ số nhiều**, kebab-case, có version. Naming JSON chỉ cần **nhất quán**.
+
+| Hành động | Request |
+| --- | --- |
+| Tạo đơn | `POST /v1/orders` |
+| Sửa một phần | `PATCH /v1/users/34` |
+| Không phải CRUD | `POST /v1/orders/145/cancel` |
+
+### Offset hay cursor
+`LIMIT 10 OFFSET 1000` vẫn đọc rồi bỏ 1000 dòng, và lặp/nhảy phần tử khi dữ liệu đổi. **Cursor (keyset)** nhớ vị trí cuối trang trước.
+
+```sql
+SELECT id, title, created_at FROM courses
+WHERE (created_at, id) < (:lastAt, :lastId)
+ORDER BY created_at DESC, id DESC
+LIMIT 20;
+```
+
+### Versioning và lỗi thống nhất
+Đặt version ở đâu không quan trọng bằng **chính sách tương thích**. Lỗi trả theo **RFC 9457 Problem Details**, có `trace_id`, không lộ stack trace.
+
+| Thay đổi | Loại |
+| --- | --- |
+| Thêm field, thêm endpoint | Tương thích |
+| Đổi tên, xoá, đổi kiểu | Breaking, cần version mới |
+| Khai tử bản cũ | Báo bằng `Deprecation`, `Sunset` |
+
+### Cache và ETag
+`no-cache` vẫn lưu nhưng phải hỏi lại server; `no-store` không lưu. **ETag** là số phiên bản của response.
+
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant S as Server
+  C->>S: GET kèm If-None-Match v7
+  S-->>C: 304 Not Modified, không body
+  C->>S: PUT kèm If-Match v7
+  S-->>C: 412 nếu đã thành v8
+```
+
+### Tầng và DTO
+Chia controller → service → repository, mỗi tầng một việc, và chỉ đưa **DTO** ra ngoài. Dự án lớn thì cân nhắc package theo tính năng.
+
+```mermaid
+flowchart TD
+  C["Controller: nhận DTO"] --> S["Service: nghiệp vụ"]
+  S --> R["Repository: entity"]
+```
+
+### Ghi nhớ
+- URL: danh từ số nhiều, kebab-case, có `/v1`.
+- Cursor ổn định nhưng không nhảy thẳng tới trang 37.
+- Luôn giới hạn `size` tối đa, ví dụ 100.
+- `If-Match` là optimistic locking trên HTTP.
+### Điểm phỏng vấn
+- Vì sao không trả entity ra API? → Lộ field, lazy loading, schema DB thành hợp đồng.
+- Offset pagination có vấn đề gì? → Trang sâu chậm, lặp hoặc nhảy phần tử.
+- Khi nào chọn gRPC thay REST? → Service nội bộ cần nhanh.
+### Lỗi thường gặp
+- `?sort=+price`: dấu `+` bị giải mã thành khoảng trắng.
+- Id long lớn hơn 2^53 bị JavaScript làm tròn.
+- Tưởng `ShallowEtagHeaderFilter` tiết kiệm CPU hay truy vấn DB.
+::::
+
 ## 1. Giới thiệu Spring Boot
 
 **Ý chính:** Spring Boot không thay Spring mà chạy Spring bên dưới, tự cấu hình theo thư viện có trên classpath, chốt version thư viện và nhúng sẵn web server để chạy bằng `java -jar`.

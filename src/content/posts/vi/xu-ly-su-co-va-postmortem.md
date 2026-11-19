@@ -36,6 +36,82 @@ flowchart LR
   M -.-> C["Thông báo định kỳ"]
 ```
 
+::::sheet
+### Vòng đời một sự cố
+Sự cố đi qua năm bước, mỗi bước trả lời một câu hỏi. Đo bằng **MTTD** (bao lâu mới phát hiện) và **MTTR** (bao lâu mới phục hồi).
+
+```mermaid
+flowchart TD
+  A["Phát hiện: người dùng bị gì?"] --> B["Phân loại: SEV mấy?"]
+  B --> C["Mitigate: hết lỗi ngay"]
+  C --> D["Khắc phục gốc"]
+  D --> E["Postmortem + action item"]
+  E -.->|"chặn lặp lại"| A
+```
+
+### Mức SEV và ba vai trò
+**SEV** viết theo ảnh hưởng người dùng, quyết định gọi ai và cập nhật bao lâu. Tách người điều phối (**IC**) khỏi người sửa.
+
+| Vai trò | Làm gì |
+| --- | --- |
+| IC | Điều phối, quyết rollback, không tự debug |
+| Comms | Thông báo nội bộ và khách hàng |
+| Ops | Làm kỹ thuật, báo IC trước |
+| Scribe | Ghi dòng thời gian |
+
+### Mitigate trước, tìm gốc sau
+Việc đầu tiên là người dùng **hết lỗi**, không phải hiểu lỗi. Lỗi bắt đầu sau một thay đổi thì **rollback** trước khi điều tra.
+
+- Rollback deploy hoặc config: mặc định, đã chạy ổn hôm qua
+- Tắt feature flag: nhanh nhất nếu có kill switch
+- Scale out: vô ích nếu nghẽn ở DB
+- Shed load (cắt tải): rate limit, trả 503 sớm
+
+### Debug từ rộng tới hẹp
+Hỏi cái gì vừa thay đổi, rồi **metric** (ở đâu, từ lúc nào), **log** (lỗi gì), **trace** (chậm ở bước nào). Mỗi lần một giả thuyết.
+
+```mermaid
+flowchart TD
+  A["5xx, p99 tăng"] --> B{"Vừa thay đổi gì?"}
+  B -->|"deploy, flag"| R["Đảo ngược"]
+  B -->|"không rõ"| C["Metric RED, USE"]
+  C --> D["Log: nhóm theo exception"]
+  D --> E["Trace: span chậm"]
+```
+
+### Chữ ký của các mẫu sự cố
+Phần lớn sự cố rơi vào vài mẫu quen; nhận ra **tín hiệu** là biết việc làm đầu tiên.
+
+| Tín hiệu | Mẫu |
+| --- | --- |
+| `active = max`, `pending > 0` | Cạn connection pool |
+| Exit code 137, không stack trace | OOMKilled bởi cgroup |
+| `df` đầy, `du` không thấy | File đã xoá còn mở |
+| Lỗi TLS cùng một thời điểm | Chứng chỉ hết hạn |
+
+### Postmortem blameless
+Hỏi "**hệ thống nào** cho phép lỗi này", không hỏi "ai làm". **Action item** có owner, hạn, và thay đổi hệ thống.
+
+- Ưu tiên: loại bỏ → tự động chặn → phát hiện sớm
+- Yếu: "cẩn thận hơn khi viết query"
+- Tốt: "CI fail nếu query quét toàn bảng lớn"
+- Chọn 3–5 việc tác động lớn nhất, theo dõi tới xong
+
+### Ghi nhớ
+- Năm bước: phát hiện, phân loại, mitigate, khắc phục, rút kinh nghiệm.
+- Chưa chắc thì khai báo SEV cao, hạ xuống sau.
+- Lấy thread dump, heap dump, log trước khi restart.
+- Alert theo triệu chứng, mỗi alert có một runbook.
+### Điểm phỏng vấn
+- Vì sao IC không tự debug? → Phải giữ bức tranh chung: người, rollback, thông báo.
+- Rollback hay fix forward? → Mặc định rollback; fix forward khi rollback không an toàn.
+- Pool cạn, có tăng pool không? → Không vội; tìm vì sao connection bị giữ lâu.
+### Lỗi thường gặp
+- Mọi người cùng debug, không ai điều phối, không ai báo khách.
+- Tăng `maximumPoolSize` khi DB đã 95% CPU, dồn thêm tải.
+- Action item "nhắc team double-check": lần sau vẫn mắc đúng lỗi.
+::::
+
 ## 1. Vòng đời một sự cố
 
 **Ý chính:** một sự cố đi qua năm bước, mỗi bước trả lời một câu hỏi. Bỏ bước nào thì sự cố kéo dài hoặc lặp lại.

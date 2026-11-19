@@ -24,6 +24,77 @@ When two requests change **the same** thing, **ordering** decides whether the re
 **Picture it:** a record lock locks one room; a gap lock blocks the hallway between two rooms so nobody can build a new room there.
 :::
 
+::::sheet
+### A transfer that drives a balance negative
+Two requests both read a balance of 50, both see enough money, both subtract: the balance hits -20. It's a **check-then-act** race; wrapping it in an RR transaction doesn't help because a plain `SELECT` **takes no lock**.
+
+```mermaid
+sequenceDiagram
+  participant R1 as A→B 30
+  participant DB as account A
+  participant R2 as A→C 40
+  R1->>DB: SELECT amount (50)
+  R2->>DB: SELECT amount (50)
+  R1->>DB: UPDATE amount - 30 (20)
+  R2->>DB: UPDATE amount - 40 (-20)
+```
+
+### Three fixes
+Cheapest first. When you read in order to decide a write, use **`FOR UPDATE`** (X lock from the start, others wait), not `FOR SHARE`.
+
+```sql
+-- 1. Fold the check into the write
+UPDATE account SET amount = amount - 30
+WHERE id = 'A' AND amount >= 30;
+-- 2. Pessimistic: lock the row on read
+SELECT amount FROM account
+WHERE id = 'A' FOR UPDATE;
+-- 3. Optimistic: check a version on write
+UPDATE account SET amount = 20, version = 8
+WHERE id = 'A' AND version = 7;
+```
+
+### Row lock types
+**Shared (S)** lets many sessions hold a locking read; **Exclusive (X)** allows only one. The four row locks differ in whether they also lock the **gap** between records.
+
+| Lock | Name in `data_locks` | Locks |
+| --- | --- | --- |
+| Record | `X,REC_NOT_GAP` | Exactly one index record |
+| Gap | `X,GAP` | The gap before a record, blocks inserts |
+| Next-key | `X` | A record + the gap before it |
+| Insert intention | `X,GAP,INSERT_INTENTION` | Wants to insert, waits on others' gaps |
+
+### What one UPDATE locks
+Don't guess: open a transaction, run the statement, read **`performance_schema.data_locks`**, roll back. Under **RR**, InnoDB locks the scanned index ranges to prevent phantoms.
+
+- PK equality: one record lock, under both RR and RC
+- PK range, RR: next-key, blocks inserts into the range
+- Secondary index, RR: locks the secondary index, PK and gap
+- Unindexed column, RR: the whole table; RC only matching rows
+
+### Hot rows
+**Contention** is how much requests fight over one resource. Hold a hot row's lock for 5 ms and it serves at most ~**200 transactions/second**; more servers don't help.
+
+| Scenario | Contention |
+| --- | --- |
+| 1,000 req/s over 1 million accounts | Low, rarely waits |
+| 1,000 req/s on one flight's seat counter | High, queues on the lock |
+
+### Remember
+- Plain `SELECT` reads via MVCC and isn't blocked by X locks.
+- Intention locks (IS/IX) flag that rows in a table will be locked.
+- RC locks far less than RR.
+- Watch `Innodb_row_lock_waits` and `Innodb_row_lock_time_avg`.
+### Interview points
+- Which lock for a transfer? → An exclusive record lock: `FOR UPDATE` by primary key.
+- Why does `FOR SHARE` deadlock? → Both hold S, both request X.
+- What are gap locks for? → Preventing phantoms under REPEATABLE READ.
+### Common mistakes
+- `UPDATE` on an unindexed column under RR locks the whole table.
+- Trusting an RR transaction to prevent check-then-act.
+- Guessing locks instead of reading `data_locks` on your exact version.
+::::
+
 ## 1. The problem: a transfer that makes the balance negative
 
 **Key idea:** two requests both read a balance of 50, both see enough money, both subtract, and the balance ends at -20. The bug is deciding based on a value that's already stale.

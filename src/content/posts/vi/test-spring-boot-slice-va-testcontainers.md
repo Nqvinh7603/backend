@@ -39,6 +39,81 @@ flowchart TD
   I --> J["Ít cấu hình, cache context"]
 ```
 
+::::sheet
+### Chọn loại test theo câu hỏi
+Mỗi loại test trả lời một câu hỏi. **Slice test** nạp một lát của ứng dụng nên nhanh; **@SpringBootTest** nạp cả ứng dụng.
+
+| Annotation | Trả lời câu hỏi |
+| --- | --- |
+| `@WebMvcTest` | URL, status, JSON, validation |
+| `@DataJpaTest` | Mapping, query, constraint |
+| `@SpringBootTest` | Cả luồng, security thật |
+| Testcontainers | Hành vi của DB thật |
+
+### Slice test tầng web
+`@WebMvcTest` nạp controller, advice, Jackson, validation; service thay bằng **@MockitoBean**. Slice dùng security chain **mặc định**, không phải chain của bạn.
+
+```java
+@WebMvcTest(UserController.class)
+class UserControllerWebMvcTest {
+  @Autowired MockMvc mvc;
+  @MockitoBean UserService userService;
+  // test thêm @WithMockUser
+  // và .with(csrf())
+}
+```
+
+### Repository: flush và clear
+`@DataJpaTest` rollback sau mỗi test. Gọi **flush()** để SQL thật chạy, **clear()** để lần đọc sau xuống DB, không lấy object trong bộ nhớ.
+
+```mermaid
+flowchart TD
+  A["save(role)"] --> B["flush(): INSERT xuống DB"]
+  B --> C["clear(): xoá cache cấp 1"]
+  C --> D["findById: đọc lại từ DB"]
+  D --> E["assert trên dữ liệu thật"]
+```
+
+### MockMvc hay server thật
+`MockMvc` chạy request trên **thread của test**, không có server. `RANDOM_PORT` chạy Tomcat thật, gửi HTTP thật; chậm hơn nhưng giống production hơn.
+
+| | MockMvc | RANDOM_PORT |
+| --- | --- | --- |
+| Server | Không có | Tomcat thật |
+| Thread | Cùng thread test | Thread server |
+| `@Transactional` rollback | Được | Không |
+
+### Bẫy @Transactional trên test
+Transaction của test mở suốt, nên **che bug** mà production gặp. Test quan trọng nên commit thật và tự dọn dữ liệu trong `@BeforeEach`.
+
+- Che `LazyInitializationException` khi đọc quan hệ lazy
+- Che lỗi constraint lúc commit
+- Listener `AFTER_COMMIT` không bao giờ chạy
+- Không tác dụng với `RANDOM_PORT`
+
+### Testcontainers và giữ test nhanh
+**Testcontainers** chạy PostgreSQL thật trong Docker; `@ServiceConnection` cho Boot tự lấy URL, user, password. Mỗi cấu hình khác nhau tạo một **context** mới.
+
+- Dùng một container chung cho cả bộ test
+- Giữ tổ hợp `@MockitoBean` giống nhau giữa các class
+- Tránh `@DirtiesContext`, nó buộc khởi động lại context
+- Pin image: `postgres:17-alpine`, không `latest`
+
+### Ghi nhớ
+- Chọn test theo câu hỏi cần trả lời, không theo thói quen.
+- Slice test không chứng minh quy tắc phân quyền đúng.
+- Với `IDENTITY`, lỗi constraint ném ngay ở `save()`.
+- Boot 4 xoá `@MockBean`; dùng `@MockitoBean` từ Boot 3.4.
+### Điểm phỏng vấn
+- `@WebMvcTest` khác `@SpringBootTest`? → Chỉ tầng web, mock phần còn lại.
+- Có nên `@Transactional` trên integration test? → Che bug; commit thật, tự dọn dữ liệu.
+- Bộ test chạy 15 phút? → Đếm số context được tạo trước tiên.
+### Lỗi thường gặp
+- Quên `clear()`, test xanh dù mapping join table sai.
+- Dùng H2 thay DB thật, bỏ sót khác biệt collation và khoá.
+- Catch-all `@ExceptionHandler(Exception.class)` biến 403 thành 500.
+::::
+
 ## 1. Bản đồ các loại test trong Spring Boot
 
 **Ý chính:** chọn loại test theo câu hỏi bạn cần trả lời, không theo thói quen. Slice cho câu hỏi về một tầng, `@SpringBootTest` cho câu hỏi về cả luồng.

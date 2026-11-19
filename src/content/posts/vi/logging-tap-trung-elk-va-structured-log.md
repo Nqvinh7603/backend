@@ -37,6 +37,72 @@ flowchart LR
   F -.->|thay thế rẻ hơn| LO[(Loki + Grafana)]
 ```
 
+::::sheet
+### Log để làm gì
+**Metric** trả lời "có vấn đề không", **trace** trả lời "chậm ở chặng nào", **log** trả lời "chuyện gì đã xảy ra với request này". Log đắt nhất, nên chỉ ghi thứ giúp dựng lại sự việc.
+
+- Đếm lỗi, đo latency bằng metric, không đếm dòng log
+- Log tốt có ngữ cảnh: id, kết quả, lý do
+- `payment failed orderId=98765 code=24` dùng được
+- Audit log tách riêng, không được sửa
+
+### Chọn log level
+Hỏi "**ai cần đọc dòng này và khi nào**". ERROR phải đánh thức được người trực, nên không dùng cho lỗi người dùng nhập sai.
+
+| Level | Khi nào |
+| --- | --- |
+| ERROR | hệ thống không làm được việc, cần người |
+| WARN | bất thường nhưng đã tự xử lý |
+| INFO | sự kiện nghiệp vụ, vòng đời app |
+| DEBUG | điều tra, tắt mặc định |
+
+### Structured log và MDC
+Log **JSON** với field cố định cho phép lọc `orderId:98765` mà không cần regex. **MDC** gắn `traceId` vào mọi dòng của một request, nhưng là ThreadLocal.
+
+```java
+log.atInfo()
+   .addKeyValue("orderId", order.id())
+   .addKeyValue("provider", r.provider())
+   .log("payment succeeded");
+// Boot 3.4+: logging.structured.format.console=ecs
+```
+
+### Dữ liệu nhạy cảm
+Metadata mỗi request (method, path, status, thời gian, traceId) là đủ cho phần lớn nhu cầu. Che dữ liệu nhạy cảm **ngay ở ứng dụng**, không chờ pipeline.
+
+- Không log mật khẩu, token, `Authorization`, `Cookie`
+- Không log OTP, số thẻ đầy đủ, CVV
+- Không `log.info("{}", user)` với Lombok `@Data`
+- Log là dữ liệu cá nhân: có thời hạn lưu
+
+### Pipeline log tập trung
+Ứng dụng chỉ ghi **stdout**; agent trên node gom về nơi lưu. Log còn khi pod đã bị xoá.
+
+```mermaid
+flowchart TD
+  A["Spring Boot: JSON ra stdout"] --> N["File log trên node"]
+  N --> F["Agent: Fluent Bit, Filebeat"]
+  F --> Q[("Kafka, tuỳ chọn")]
+  Q --> ES[("Elasticsearch / OpenSearch")]
+  ES --> K["Kibana"]
+  F -.->|rẻ hơn| LO[("Loki + Grafana")]
+```
+
+### Ghi nhớ
+- Mỗi lỗi log một lần, ở tầng xử lý nó.
+- Dùng tham số `{}`, không nối chuỗi.
+- `MDC.clear()` khi request xong; qua pool dùng `TaskDecorator`.
+- Loki chỉ index label nên rẻ; Elasticsearch index toàn văn.
+### Điểm phỏng vấn
+- Vì sao log ra stdout trong container? → File mất khi pod bị xoá, agent gom stdout.
+- Structured log lợi gì? → Lọc, đếm theo field, nối với trace.
+- `traceId` mất khi qua `@Async`? → MDC là ThreadLocal, phải tự sao chép.
+### Lỗi thường gặp
+- Log rồi ném lại ở mọi tầng: một lỗi thành ba stack trace.
+- Log DEBUG mỗi request trên production, cụm log chết trước app.
+- Dùng key do người dùng gửi làm tên field, vượt giới hạn 1.000 field.
+::::
+
 ## 1. Log, metric, trace: log để làm gì
 
 **Ý chính:** metric trả lời "có vấn đề không, nặng cỡ nào", trace trả lời "chậm hay lỗi ở chặng nào", log trả lời "chính xác chuyện gì đã xảy ra với request này". Log đắt nhất trong ba thứ, nên chỉ log những gì giúp dựng lại sự việc.

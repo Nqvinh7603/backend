@@ -36,6 +36,89 @@ flowchart LR
   W3[Worker N] -->|SKIP LOCKED + lease| C
 ```
 
+::::sheet
+### Mô hình của Quartz
+Quartz tách **việc** (Job, JobDetail) khỏi **lịch** (Trigger). Mỗi lần chạy là một instance Job mới, nên trạng thái nằm trong **JobDataMap**, không nằm trong field.
+
+| Thành phần | Vai trò |
+| --- | --- |
+| `Job` | Code nghiệp vụ, `execute(...)` |
+| `JobDetail` | Job + `JobKey` + JobDataMap |
+| `Trigger` | Lịch: cron, simple, múi giờ |
+| `JobStore` | RAM, hoặc bảng `QRTZ_*` cho cluster |
+
+### Hai annotation hay bị hỏi
+`@DisallowConcurrentExecution` cấm chạy chồng **theo JobKey**, không theo class. Đã ghi lại JobDataMap thì gần như luôn cần cấm chạy chồng.
+
+```java
+@DisallowConcurrentExecution  // theo JobKey
+@PersistJobDataAfterExecution // lưu JobDataMap
+public class SyncOrdersJob extends QuartzJobBean {
+  // bean được inject qua SpringBeanJobFactory
+  protected void executeInternal(
+      JobExecutionContext ctx) { ... }
+}
+```
+
+### Quartz cluster chạy thế nào
+Không có master. Mọi node dùng chung bảng `QRTZ_*` và giành **khoá dòng** `TRIGGER_ACCESS`; node nhanh tay chạy, mỗi lần kích hoạt chỉ chạy trên **một** node.
+
+```mermaid
+flowchart TD
+  A["Node A"] --> L["SELECT ... FOR UPDATE trên QRTZ_LOCKS"]
+  B["Node B"] --> L
+  L -->|"A giành được"| F["Ghi QRTZ_FIRED_TRIGGERS, chạy job"]
+  L -->|"B chờ khoá"| W["Không còn thấy trigger đó"]
+  F -.->|"A chết, hết check-in"| R["Node khác chạy lại job"]
+```
+
+### Misfire: lỡ giờ thì sao
+Trigger lỡ giờ quá **`misfireThreshold`** (60 giây) thì Quartz áp misfire instruction. App tắt 3 giờ, job 5 phút: chạy bù 1 lần hay 36 lần.
+
+| Instruction | Hành vi | Hợp với |
+| --- | --- | --- |
+| `FIRE_ONCE_NOW` | Chạy bù một lần | Đồng bộ, dọn dẹp |
+| `DO_NOTHING` | Bỏ, chờ lần kế | Tin "chào buổi sáng" |
+| `IGNORE_MISFIRE_POLICY` | Chạy bù tất cả | Tính theo kỳ, cần idempotent |
+
+### Job lớn: chia chunk
+Quartz cluster **không** chia một job cho nhiều node. Job lập kế hoạch chia theo khoảng `user_id`; worker giành chunk bằng **lease** và `SKIP LOCKED`.
+
+```sql
+UPDATE job_chunk
+SET status = 'RUNNING', owner = :worker,
+    lease_until = now() + interval '5 minutes'
+WHERE id = (SELECT id FROM job_chunk
+  WHERE status = 'PENDING'
+     OR (status = 'RUNNING' AND lease_until < now())
+  ORDER BY id LIMIT 1
+  FOR UPDATE SKIP LOCKED)
+RETURNING id, from_user_id, to_user_id;
+```
+
+### Chọn cách chia việc
+Dù chọn gì, scheduler chỉ **kích hoạt** job lập kế hoạch. 10 triệu email với quota 1.000 email/s vẫn mất gần 3 giờ.
+
+- Bảng chunk + `SKIP LOCKED`: chỉ cần DB, xem tiến độ bằng SQL
+- Mỗi chunk một message: worker scale theo hàng đợi
+- Spring Batch partitioning: restart từ chỗ dừng, nặng hơn
+- Rate limiter chung cho mọi worker
+
+### Ghi nhớ
+- Cluster cần JDBC JobStore và `isClustered=true` ở mọi node.
+- Job phải idempotent: node chết thì job chạy lại.
+- Chia chunk theo khoảng id, không theo `OFFSET`.
+- Job theo kỳ lấy kỳ cần xử lý từ dữ liệu.
+### Điểm phỏng vấn
+- Cluster chặn chạy trùng thế nào? → Khoá dòng `QRTZ_LOCKS` với `SELECT ... FOR UPDATE`.
+- Misfire là gì? → Lỡ giờ quá ngưỡng, áp chạy bù hoặc bỏ qua.
+- Email 10 triệu user mất 2 ngày? → Chia chunk, worker giành lease, khoá idempotent mỗi email.
+### Lỗi thường gặp
+- Đồng hồ các node lệch: trigger chạy sai giờ, job chạy hai lần.
+- Chạy một instance không bật cluster trỏ vào cùng bảng `QRTZ_*`.
+- Đánh dấu chunk xong mà không kiểm tra `owner`, ghi đè worker đã nhận lại.
+::::
+
 ## 1. Mô hình của Quartz
 
 **Ý chính:** Job là code chạy; JobDetail là một "bản đăng ký" của Job có tên và dữ liệu; Trigger quyết định khi nào chạy; Scheduler điều phối bằng một thread pool; JobStore lưu tất cả.

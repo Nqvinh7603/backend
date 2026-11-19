@@ -22,6 +22,83 @@ tags: [networking, tcp, dns, tls, load-balancer, debugging]
 **Picture it:** calling an API is like sending a truck: look up the address (DNS), get past the gate guard (TCP), show your papers (TLS), and only then deliver the goods (HTTP). Keep the truck for the next trip (keep-alive) and you skip the first three steps.
 :::
 
+::::sheet
+### One API call
+Before the first request byte, the client must find the IP (**DNS**), open a connection (**TCP**) and agree on encryption (**TLS**). Each step costs about one round trip (RTT).
+
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant D as DNS
+  participant S as Server
+  C->>D: api.example.com?
+  D-->>C: IP, TTL
+  C->>S: TCP SYN, SYN-ACK, ACK (1 RTT)
+  C->>S: TLS 1.3 ClientHello (1 RTT)
+  C->>S: GET /orders (1 RTT)
+```
+
+### Reusing connections
+Keep-alive skips DNS, TCP and TLS, which is why HTTP clients and JDBC use a **connection pool**. Measured with RTT ~48 ms:
+
+| Call | Total |
+| --- | --- |
+| New connection, DNS cached | 166 ms |
+| New connection, DNS not cached | 217 ms |
+| Second request, same connection | 52 ms |
+
+### TCP: what you must know
+TCP is a reliable pipe between two `IP:port` pairs. A few small details cause most backend incidents.
+
+- **Ephemeral ports** 32768–60999: run out with many short connections
+- **TIME_WAIT** for 60 seconds on the side that closes first
+- **Nagle** + delayed ACK: tens of ms delay, set `TCP_NODELAY`
+- **Backlog** full: Linux drops SYNs, clients time out connecting
+
+### Reading the error name
+Each network error points at one layer. Set the **connect timeout** to 1–2 seconds and the **read timeout** from the other side's p99.
+
+| Java says | It means |
+| --- | --- |
+| `Connection refused` | Host reached, nobody listening |
+| `Connect timed out` | SYN into the void: firewall DROP, wrong IP |
+| `Read timed out` | Connection fine, other side slow |
+| `Connection reset` | Peer or a middlebox sent RST |
+
+### Idle timeouts along the path
+Load balancers, NAT and firewalls all keep connection state and **silently drop** idle connections. NAT Gateway, NLB: 350 seconds; Linux TCP keepalive: 7200 seconds, far too late.
+
+```mermaid
+flowchart TD
+  P["JDBC pool, connection idle 10 min"] --> N["NAT drops the entry after 350 s"]
+  N --> Q["Next query: nobody answers"]
+  Q --> H["TCP retransmits, hangs ~15 minutes"]
+  H --> F["Fix: maxLifetime below the timeout"]
+```
+
+### The debugging toolkit
+Work bottom-up: does the name resolve, how long do TCP and TLS take, what state is the socket in, and if still blind, look at real packets.
+
+- `dig +noall +answer host`: IP and TTL
+- `curl -w '...time_connect...'`: which phase is slow
+- `openssl s_client -servername host`: certificate, TLS
+- `ss -tan`, `tcpdump`: socket states, who sent the RST
+
+### Remember
+- The JVM caches DNS 30 seconds; open connections never re-resolve.
+- L4 balances per connection, L7 per request.
+- HTTP/2 often uses one connection per host; L4 LBs can't spread it.
+- Expired certificates are the most common mTLS incident.
+### Interview points
+- Connect vs read timeout? → Connect: opening TCP; read: wait between received data.
+- When is TIME_WAIT a problem? → Clients opening many short connections without keep-alive.
+- Service errors for minutes after DB failover? → Pool holds connections to the old IP; use `maxLifetime`.
+### Common mistakes
+- No connect timeout: Linux retries the SYN for about 2 minutes.
+- Pool keeps idle connections past the server's keep-alive timeout: resets after idle periods.
+- Tuning `tcp_tw_reuse` instead of sharing one client with keep-alive.
+::::
+
 ## 1. What happens when you call an API
 
 **Key idea:** before the first byte of the request can leave, the client has to find the IP (DNS), open a connection (TCP) and agree on encryption (TLS). Each step costs about one round trip (RTT), so reusing connections is the cheapest speed-up there is.

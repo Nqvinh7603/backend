@@ -25,6 +25,72 @@ tags: [java-collections, arraylist, hashset, hashmap, equals-hashcode]
 **Picture it:** a `List` is a numbered queue of people, a `Set` is a guest list (each person once), a `Map` is a phone book you look up by name.
 :::
 
+::::sheet
+### Collection and Map
+Java has two container families: **`Collection`** holds elements, **`Map`** holds key/value pairs (it doesn't extend `Collection`). Pick by the data: need order, need uniqueness, or need lookup by key.
+
+| Interface | Traits | Common class |
+| --- | --- | --- |
+| `List` | Ordered, duplicates allowed | `ArrayList` |
+| `Set` | No duplicates | `HashSet`, `TreeSet` |
+| `Map` | Key/value, unique keys | `HashMap` |
+| `Queue`/`Deque` | FIFO, LIFO, priority | `ArrayDeque`, `PriorityQueue` |
+
+### ArrayList and safe removal
+**`ArrayList`** is a dynamic array. Declare it by interface so swapping the implementation is a one-line change. To remove while iterating, use **`removeIf`** or `iterator.remove()`.
+
+```java
+List<Integer> list = new ArrayList<>();
+for (Integer x : list) list.remove(x); // CME
+list.removeIf(x -> x < 0);             // correct
+list.remove(1);                // removes index 1
+list.remove(Integer.valueOf(1)); // removes value 1
+```
+
+### How HashSet finds duplicates
+`HashSet` is a `HashMap` using only keys: **`hashCode`** picks the bucket (a hash-table slot), **`equals`** decides duplicates. Your class must override both.
+
+```mermaid
+flowchart TD
+  A["add(e)"] --> B["hashCode picks a bucket"]
+  B --> C{"Bucket holds an element equal to e?"}
+  C -->|yes| D["Not added, returns false"]
+  C -->|no| E["Added to the bucket, returns true"]
+```
+
+### Choosing a Set
+Default to **`HashSet`**; need insertion order, use **`LinkedHashSet`**; need sorting or range queries, use **`TreeSet`** (a red-black tree).
+
+| Set | Iteration order | Cost |
+| --- | --- | --- |
+| `HashSet` | Not guaranteed | O(1) average |
+| `LinkedHashSet` | Insertion order | O(1) average |
+| `TreeSet` | Ascending | O(log n) |
+
+### Compact Maps since Java 8
+Replace "`get`, check `null`, `put`" with the newer methods. A function in `merge`/`compute` that returns `null` means **remove the entry**.
+
+- `getOrDefault(k, 0)`: read only
+- `merge(word, 1, Integer::sum)`: count occurrences
+- `computeIfAbsent(k, x -> new ArrayList<>())`: create when missing
+- Shared across threads: `ConcurrentHashMap`
+
+### Remember
+- `Map` doesn't extend `Collection`.
+- Override `equals`, and you must override `hashCode`.
+- Removing while iterating: `removeIf` or `iterator.remove()`.
+- Wrap the `removeAll` argument in a `HashSet` to avoid O(n·m).
+### Interview points
+- Why override hashCode too? → Equal objects need equal hashes; bucket comes first.
+- HashSet vs LinkedHashSet vs TreeSet? → Default Hash; insertion order Linked; sorted Tree.
+- ConcurrentHashMap vs synchronizedMap? → Lock-free reads, writes lock one bucket.
+### Common mistakes
+- Forgetting `hashCode`, so a `HashSet` holds two "equal" objects.
+- `list.remove(1)` on a `List<Integer>` removes an index, not the value.
+- `Collections.copy` into an empty list: it needs size, capacity doesn't count.
+::::
+
+
 ## 1. The Java Collections Framework
 
 **Key idea:** Java has two container families: a `Collection` holds a group of elements, a `Map` holds key/value pairs. Pick the interface by the property your data needs: order, uniqueness, or lookup by key.

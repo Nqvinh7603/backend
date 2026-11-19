@@ -24,6 +24,87 @@ Inheritance reuses code, polymorphism lets you add a new kind of thing without t
 **Picture it:** calling `shape.area()` is like pressing "play" on a universal remote: one button, and the TV, speaker or projector each knows what to do.
 :::
 
+::::sheet
+### The four OOP properties
+OOP has four properties. This post covers **encapsulation**, **inheritance** and **polymorphism**; abstraction (abstract classes, interfaces) comes in part 4.
+
+```mermaid
+flowchart TD
+  O(("OOP")) --> E["Encapsulation: hide state, expose behaviour"]
+  O --> I["Inheritance: reuse, is-a relation"]
+  O --> P["Polymorphism: one call, many behaviours"]
+  O --> A["Abstraction: expose only what's needed"]
+```
+
+### Inheritance with extends and super
+A subclass extends a superclass in an **"is-a"** relation: a `Dog` is an `Animal`. It is the **tightest** coupling between two classes.
+
+| Rule | Meaning |
+| --- | --- |
+| `super(...)` | Calls the parent constructor, first statement |
+| Parent's `private` fields | Exist in the object, not directly accessible |
+| Single inheritance | One `extends`, many `implements` |
+| Constructors | Not inherited |
+
+### Prefer composition
+Extending a concrete class ties the subclass to the parent's **implementation details**. Inherit only for true is-a where the subclass can replace the parent (**Liskov**).
+
+- `InstrumentedSet extends HashSet`: `addAll` calls `add`, double count
+- `Stack extends Vector` exposes `add(index, e)`, breaking LIFO
+- `Square extends Rectangle` with setters: `area()` gives 16, not 20
+- Fix: immutable shapes, or a shared `sealed interface Shape`
+
+### Real encapsulation
+Encapsulation means guarding **invariants** (rules that always hold) through behaviour, not getters and setters for every field. Tell the object, don't ask for its data.
+
+```java
+class Account {
+  private BigDecimal balance = BigDecimal.ZERO;
+  void withdraw(BigDecimal amount) {
+    if (balance.compareTo(amount) < 0)
+      throw new IllegalStateException("insufficient");
+    balance = balance.subtract(amount);
+  }
+}
+```
+
+### Overloading vs overriding
+**Overloads** are chosen at compile time by the arguments' declared types; **overrides** are chosen at runtime by the object's actual type (dynamic dispatch).
+
+| | Overloading | Overriding |
+| --- | --- | --- |
+| Signature | Different parameter list | Same name, same parameters |
+| Chosen by | Declared argument types | Actual object type |
+| `static`, `private`, `final` | Can overload | Can't override |
+
+### Declared type vs actual type
+The **declared type** decides which methods you can call; the **actual type** decides which version runs. Upcasts are always safe; a wrong downcast throws `ClassCastException`.
+
+```java
+Animal a = new Dog();  // upcast
+a.sound();             // "Woof": actual type decides
+// a.wagTail();        // compile error
+if (a instanceof Dog dog) {  // Java 16
+  dog.wagTail();
+}
+Dog x = (Dog) new Cat(); // ClassCastException
+```
+
+### Remember
+- Prefer composition by default; inherit only for true is-a.
+- Always write `@Override` so the compiler catches typos.
+- Fields and `static` methods aren't polymorphic, only hidden.
+- `instanceof` chains everywhere signal missing polymorphism.
+### Interview points
+- Overloading vs overriding? → Overload at compile time, override at runtime by actual type.
+- Can a static method be overridden? → No, it's hidden by the declared type.
+- What's wrong with `Square extends Rectangle`? → Setters break Liskov; immutable shapes are fine.
+### Common mistakes
+- `list.remove(1)` on a `List<Integer>` removes index 1, not the value 1.
+- Calling getters and setters for every field encapsulation: same as public fields.
+- Drawing UML inheritance arrows parent to child; they point child to parent.
+::::
+
 ## 1. The four pillars of OOP
 
 **Key idea:** OOP rests on four pillars: encapsulation, inheritance, polymorphism and abstraction. This post covers the first three; abstraction (abstract classes, interfaces) is in [part 4](/en/posts/abstract-class-va-interface).

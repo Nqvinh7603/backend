@@ -34,6 +34,70 @@ flowchart TD
   P --> R["Risks: plan cache, volatility, dynamic SQL, versioning"]
 ```
 
+::::sheet
+### Procedure, function, trigger
+All three are code running **inside the database**. A **procedure** does a job, a **function** computes a value, a **trigger** fires on `INSERT`/`UPDATE`/`DELETE`.
+
+| | Called how | Writes data |
+| --- | --- | --- |
+| Procedure | `CALL transfer(1, 2, 30)` | Yes; PG 11+ allows `COMMIT` |
+| Function | `SELECT tax(amount)` | Ideally no |
+| Trigger | Fired by the database on writes | Yes, in the caller's transaction |
+
+### Logic in Java or the database
+Default to **Java**: easy to test, version and scale. Move logic into the database for set-based work on millions of rows, or rules that must hold for every writer.
+
+- "Faster thanks to cached plans": JDBC prepared statements are cached too.
+- "Prevents SQL injection": only without string-built SQL inside.
+- The real speed-up: fewer round-trips, set-based processing.
+- Try one set-based SQL statement before writing a procedure.
+
+### Generic plans on skewed data
+PostgreSQL builds a **custom plan** for the first five runs; from the sixth it may switch to a **generic plan** shared by all values. For rare values it can be terrible.
+
+| Plan | `'NEW'` (1,000 rows) | `'DONE'` (common) |
+| --- | --- | --- |
+| Custom | 0.85 ms | 7.9 ms |
+| Generic | 57 ms | 6.9 ms |
+
+### Volatility decides the index
+**Volatility** is your promise about a function: `IMMUTABLE` never changes, `STABLE` is fixed within a statement, `VOLATILE` (the default) changes per call.
+
+```sql
+-- cutoff() = now() - 1 hour, 1M rows
+WHERE created_at > cutoff()
+-- VOLATILE (forgotten): Seq Scan, 488 ms
+-- STABLE:               Index Only Scan, 0.13 ms
+-- Reads a table but IMMUTABLE: index lies
+```
+
+### Injection and triggers
+A procedure that concatenates parameters and calls `EXECUTE` is still open to **SQL injection**. A trigger is **hidden logic** that runs per row.
+
+```mermaid
+flowchart TD
+  A["p_sort concatenated into ORDER BY"] --> B["Subquery leaks table secret"]
+  B --> C["Fix: whitelist, format %I, USING"]
+  D["Audit trigger FOR EACH ROW"] --> E["UPDATE 200,000 rows: 329 → 922 ms"]
+  D --> F["JPA entity keeps stale values"]
+  F --> G["refresh() or @Generated"]
+```
+
+### Remember
+- Constraints first, triggers second, business logic in Java.
+- With pgjdbc, call procedures with `CALL`, not `{call}`.
+- Classify errors by `getSQLState()`, not by message.
+- Change procedure signatures expand/contract during rolling deploys.
+### Interview points
+- Procedure vs function? → Procedure does work via `CALL`; function returns values in `SELECT`.
+- Fast in psql, slow from the app? → The app's prepared statement fell onto a generic plan.
+- Do procedures stop injection? → Only if they don't build dynamic SQL from strings.
+### Common mistakes
+- Forgetting volatility, so the function is `VOLATILE` and loses the index.
+- `SECURITY DEFINER` without a fixed `search_path`, running a fake function with high rights.
+- Moving fee logic into a procedure "for speed" before measuring the bottleneck.
+::::
+
 ## 1. What procedures, functions and triggers are
 
 **Key idea:** all three are code running inside the database. A procedure does work, a function computes a value, and a trigger fires automatically on `INSERT`/`UPDATE`/`DELETE`.

@@ -38,6 +38,72 @@ flowchart LR
   ACT --> LOG[loggers, env, threaddump]
 ```
 
+::::sheet
+### What Actuator is
+**Actuator** adds operational endpoints to a Spring Boot app: health, metrics, log levels, configuration. Over HTTP, Boot 4.0.5 opens **only `health`** by default.
+
+| Endpoint | Does | Sensitivity |
+| --- | --- | --- |
+| `health`, `info` | Status, version | Low |
+| `metrics`, `prometheus` | Measurements | Medium |
+| `loggers`, `env` | Change log level, see properties | High |
+| `heapdump`, `threaddump` | Heap, thread dumps | Very high |
+
+### Expose and protect
+List **each** endpoint you need, move Actuator to a **separate port** only the internal network sees, and require authentication for everything but `health` and `info`.
+
+```properties
+management.endpoints.web.exposure.include=\
+  health,info,metrics,prometheus,loggers
+management.server.port=8081
+management.endpoint.health.show-details=\
+  when-authorized
+```
+
+### Liveness and readiness
+Two different questions: **liveness** asks "does it need a restart?", **readiness** asks "should it get traffic?". The DB and payment gateway only go into readiness.
+
+```mermaid
+flowchart TD
+  A["Payment gateway DOWN"] --> B["/health/liveness: 200"]
+  A --> C["/health/readiness: 503"]
+  B --> D["Pod is not restarted"]
+  C --> E["Removed from load balancer"]
+  E --> F["Gateway recovers, traffic returns"]
+```
+
+### Metrics with Micrometer
+**Micrometer** is SLF4J for metrics: code records into a `MeterRegistry`, which exports to Prometheus. Every tag combination is **its own time series**.
+
+- `Counter`: only goes up, e.g. orders placed.
+- `Gauge`: goes up and down, e.g. queue length.
+- `Timer`: count, total time, latency distribution.
+- A `userId` tag: 10,000 requests become 10,000 series.
+
+### What to alert on
+Alert on symptoms users feel: **error rate** and **p99**. Averages hide the tail: 2% of requests at 900 ms give p99 905 ms, mean 38 ms.
+
+| Signal | Example threshold |
+| --- | --- |
+| 5xx rate | > 1% over 5 minutes |
+| p99 of key endpoint | > 800 ms over 10 minutes |
+| `hikaricp.connections.pending` | > 0 for 5 minutes |
+
+### Remember
+- Expose is not enable: an endpoint needs both.
+- Health checks must be cheap and have a timeout.
+- RED for services, USE for resources.
+- A log-level change hits one instance and resets on restart.
+### Interview points
+- Liveness vs readiness? → Liveness failure restarts; readiness failure removes from the Service.
+- How to protect Actuator? → Minimal exposure, separate port, `EndpointRequest` requiring a role.
+- Why not tag by `userId`? → One series per value, Prometheus memory explodes.
+### Common mistakes
+- `exposure.include=*` in production: `heapdump` leaks passwords and tokens.
+- Putting the DB in liveness: a slow DB restarts the whole cluster in a cascade.
+- Alerting on mean latency, which never fires when the tail is slow.
+::::
+
 ## 1. What Actuator opens when you add the starter
 
 **Key idea:** adding `spring-boot-starter-actuator` gives you about twenty endpoints, but only `health` is open over HTTP. All the others exist, they just aren't exposed yet.

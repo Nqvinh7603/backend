@@ -25,6 +25,74 @@ Bài này giúp bạn viết đệ quy đúng (base case, truy hồi), biết kh
 **Hình dung:** đệ quy như chồng đĩa: mỗi lời gọi đặt thêm một đĩa (stack frame), tới base case mới lấy dần ra. Chồng quá cao thì đổ.
 :::
 
+::::sheet
+### Đệ quy cần gì
+Hàm **đệ quy** gọi lại chính nó với đầu vào nhỏ hơn. Cần **base case** (điều kiện dừng) và **quan hệ truy hồi** luôn tiến gần base case, thiếu một trong hai là vô hạn.
+
+```java
+static long factorial(int n) {
+  if (n == 0) return 1;          // base case
+  return n * factorial(n - 1);   // truy hồi
+}
+```
+
+### Đệ quy và call stack
+Mỗi lời gọi tốn một **stack frame**, độ sâu `d` tốn O(d) stack. Java **không có tail-call optimization**, stack ~1 MB nổ ở khoảng 20.000 tầng.
+
+| Độ sâu | Trong Java |
+| --- | --- |
+| O(log n): binary search, merge sort | An toàn, 10⁹ chỉ ~30 tầng |
+| O(n): linked list dài, DFS đường thẳng | Dùng vòng lặp hoặc `ArrayDeque` |
+
+### Memoization
+Khi đệ quy tính **cùng một bài con nhiều lần**, lưu kết quả vào bảng và trả ngay lần sau: **đổi bộ nhớ lấy thời gian**. Fibonacci từ O(2ⁿ) xuống O(n).
+
+```mermaid
+flowchart TD
+  F5["F(5)"] --> F4["F(4)"]
+  F5 --> F3a["F(3)"]
+  F4 --> F3b["F(3) tính lại"]
+  F4 --> F2a["F(2)"]
+  F3a --> F2b["F(2) tính lại"]
+```
+
+### Binary search
+Mảng **đã sắp xếp**: so với phần tử giữa, bỏ một nửa mỗi bước, **O(log n)**: một triệu phần tử chỉ ~20 lần so sánh.
+
+```java
+int low = 0, high = a.length - 1;
+while (low <= high) {
+  int mid = (low + high) >>> 1; // không tràn
+  if (a[mid] < key) low = mid + 1;
+  else if (a[mid] > key) high = mid - 1;
+  else return mid;
+}
+return -(low + 1); // vị trí cần chèn
+```
+
+### Ba bài phỏng vấn kinh điển
+Bản dịch thẳng từ định nghĩa thường chậm hoặc có bug. Bản tốt hơn:
+
+- **Số nguyên tố**: thử chia tới √n, bỏ số chẵn
+- **Fibonacci**: vòng lặp hai biến, O(n), bộ nhớ O(1)
+- **Palindrome**: hai con trỏ, đi tới giữa chuỗi
+- Nhiều số trong khoảng: sàng Eratosthenes
+
+### Ghi nhớ
+- Mảng nhỏ: linear search có khi nhanh hơn binary search.
+- `int` tràn từ `13!` và `F(47)`; `long` tới `20!`, `F(92)`.
+- Java tràn số âm thầm; dùng `Math.addExact` để bị báo.
+- Binary search dùng được cho mọi hàm đơn điệu.
+### Điểm phỏng vấn
+- Vì sao đệ quy sâu nguy hiểm trong Java? → Không có tail-call, tràn stack ~20.000 tầng.
+- Bug kinh điển của binary search? → `(low + high) / 2` tràn số với mảng lớn.
+- Fibonacci nhanh hơn thế nào? → Memoization hoặc vòng lặp, O(n).
+### Lỗi thường gặp
+- Bắt `StackOverflowError` để chữa cháy thay vì đổi sang vòng lặp.
+- Palindrome đệ quy với base case `len == 1`: chuỗi độ dài chẵn lỗi.
+- `computeIfAbsent` gọi đệ quy: `ConcurrentModificationException`.
+::::
+
 ## 1. Đệ quy
 
 **Ý chính:** một hàm đệ quy gọi lại chính nó với đầu vào nhỏ hơn cho tới base case, rồi gộp kết quả ngược lên. Mỗi tầng tốn một stack frame, nên độ sâu quyết định nó có an toàn trong Java hay không.

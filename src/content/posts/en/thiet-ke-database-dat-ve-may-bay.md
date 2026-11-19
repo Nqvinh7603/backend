@@ -27,6 +27,72 @@ Read first: [normalization](/en/posts/database-phan-2), [indexes and EXPLAIN](/e
 **Picture it:** a counter is a standing-room ticket booth that only counts heads; one row per seat is a theatre with a seating chart, where you can pick a seat but can never sell the same seat twice.
 :::
 
+::::sheet
+### Write relationships as sentences
+Turn each relationship into a sentence with its **cardinality** (one or many) and read it **both ways**. The reverse direction is where mistakes show.
+
+- "A flight has many bookings": sounds right
+- "A booking belongs to one flight?": wrong for round trips
+- A sentence needing "it depends": add a junction table
+- A flight has two foreign keys to airport: departure and arrival
+
+### Reference data
+Airports, aircraft, seats, flights: rarely change, easy to cache. A natural key for airports (IATA code), a **surrogate key** for flights, CHECKs for cheap invariants.
+
+| Decision | Why |
+| --- | --- |
+| `airport_code char(3)` as key | Short, stable, universally understood |
+| `flight_id` identity | Flight numbers repeat daily |
+| Times as `timestamptz` | Routes cross time zones |
+| `CHECK (arrival_time > departure_time)` | Blocks input bugs, almost free |
+
+### Seat inventory: seats or counters
+The central decision. **One row per seat** gives seat choice and no double-selling; **a counter per class** allows overbooking but creates a hot row.
+
+| | One row per seat | Counter per class |
+| --- | --- | --- |
+| Seat choice | Built in | Assigned in a later step |
+| Contention | Spread over many rows | One hot row |
+| Overbooking | Impossible | Natural |
+
+### Overbooking done right
+Airlines oversell because some passengers never show. The limit is `floor(capacity × (1 + rate))`, and you add the new request **before** comparing.
+
+```sql
+UPDATE flight_inventory
+SET    booked = booked + :q
+WHERE  flight_id = :flightId
+  AND  fare_class = :fareClass
+  AND  booked + :q <= sell_limit
+RETURNING booked;
+-- 0 rows: nothing left to sell
+```
+
+### Indexes start from queries
+Start from the query, not the table. **Equality** columns first, the **range** column last; partial indexes for free and held seats.
+
+```mermaid
+flowchart TD
+  Q["Find flights by route, date"] --> I["(departure_airport, arrival_airport, departure_time)"]
+  S["Count free seats"] --> P["Partial WHERE status = 'AVAILABLE'"]
+  H["Job releasing expired holds"] --> J["Partial (held_until) WHERE status = 'HELD'"]
+```
+
+### Remember
+- Read every relationship both ways before drawing it.
+- Store absolute instants; IANA time zones go on the airport table.
+- Real airlines combine: sell by counter, seat map for seat choice.
+- `sell_limit` is a generated column; `CHECK (booked <= sell_limit)` is the last net.
+### Interview points
+- Why aren't passengers a column? → A column can't hold a list; breaks 1NF.
+- Seat rows or counters? → Seat choice needs rows, overbooking needs counters.
+- Reviewing `booked < total × rate`? → Compares before adding; groups oversell.
+### Common mistakes
+- Flight times as `timestamp without time zone` in local time.
+- Forgetting PostgreSQL doesn't index foreign keys: deleting a parent scans the child.
+- Locking in booking 1–N flight, which breaks with round trips.
+::::
+
 ## 1. The problem and some numbers
 
 **Key idea:** total write load is modest, but at peak it **piles onto the same few rows** of one flight. The seat inventory design has to account for that.

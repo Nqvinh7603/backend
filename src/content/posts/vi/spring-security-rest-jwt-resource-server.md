@@ -24,6 +24,73 @@ Lý thuyết JWT, session và bẫy của token đã có ở bài [xác thực: 
 **Hình dung:** filter chain là dãy bảo vệ ở cổng toà nhà; controller là phòng làm việc bên trong. Người bị chặn ở cổng không bao giờ gặp lễ tân trong phòng (controller advice).
 :::
 
+::::sheet
+### Filter chain cho API stateless
+Spring Security là dãy servlet filter chạy **trước** `DispatcherServlet`. API có chain riêng cho `/api/**`: không session, không CSRF, xác thực bằng **bearer token**.
+
+```mermaid
+flowchart TD
+  R["Request"] --> B["BearerTokenAuthenticationFilter"]
+  B --> E["ExceptionTranslationFilter"]
+  E --> A["AuthorizationFilter"]
+  A --> D["DispatcherServlet, controller"]
+  B -.->|"token sai"| P1["401"]
+  A -.->|"thiếu quyền"| P3["403"]
+```
+
+### Cấu hình chain
+Không tự viết filter JWT: dùng **`oauth2ResourceServer().jwt()`**. Cuối chain là `denyAll()`: endpoint quên khai báo quyền trả 403 thay vì mở toang.
+
+```java
+http.securityMatcher("/api/**")
+  .csrf(c -> c.disable())   // token trong header
+  .sessionManagement(s -> s
+    .sessionCreationPolicy(STATELESS))
+  .oauth2ResourceServer(rs -> rs.jwt(...))
+  .authorizeHttpRequests(a -> a
+    .anyRequest().denyAll());
+```
+
+### Đăng nhập và ký token
+Controller không tự so mật khẩu: **`AuthenticationManager`** kiểm qua `DaoAuthenticationProvider`, rồi `NimbusJwtEncoder` ký access token HS256.
+
+- Mật khẩu: `DelegatingPasswordEncoder`, hash `{bcrypt}`
+- Sai email hay sai mật khẩu: báo lỗi giống hệt
+- JWT được ký, **không mã hoá**: đừng để dữ liệu nhạy cảm
+- Nhiều service, SSO, MFA: dùng IdP với RS256 + JWKS
+
+### JwtDecoder và claim roles
+Decoder phải **cố định thuật toán**, kiểm `iss`, khoá HMAC ≥ 256 bit. Mặc định claim `scope` thành `SCOPE_xxx`; muốn `hasRole` thì đổi bằng `JwtAuthenticationConverter`.
+
+| Claim trong token | Authority |
+| --- | --- |
+| `scope: "read"` (mặc định) | `SCOPE_read` |
+| `roles: ["HR"]` + converter | `ROLE_HR` |
+
+### 401, 403 và CORS
+Lỗi xác thực sinh ra trong filter, nên **`@RestControllerAdvice` không thấy**. SPA ở origin khác cần CORS đúng origin; access token giữ trong bộ nhớ JS.
+
+| Việc | Ai làm |
+| --- | --- |
+| 401 JSON | `AuthenticationEntryPoint` |
+| 403 JSON | `AccessDeniedHandler` |
+| Gửi cookie refresh | `allowCredentials(true)` |
+
+### Ghi nhớ
+- Tắt CSRF chỉ an toàn vì token đi trong header.
+- Resource server kiểm token; authorization server phát token.
+- Đừng nhét cả danh sách permission vào token.
+- `FilterSecurityInterceptor` đã thay bằng `AuthorizationFilter`.
+### Điểm phỏng vấn
+- Vì sao advice không bắt lỗi token hết hạn? → Lỗi xảy ra trong filter, trước controller.
+- JwtDecoder production phải kiểm gì? → Thuật toán cố định, chữ ký, `iss`, hạn.
+- Khi nào HS256 tự phát là đủ? → API đơn lẻ; nhiều service thì dùng IdP.
+### Lỗi thường gặp
+- Tự viết `JwtAuthenticationFilter` thay vì dùng resource server.
+- Nhét role vào claim `scope`, lẫn quyền uỷ cho client với vai trò.
+- Lưu access token vào `localStorage`, XSS đọc được.
+::::
+
 ## 1. Filter chain cho API stateless
 
 **Ý chính:** Spring Security là một dãy servlet filter chạy trước `DispatcherServlet`. Với API, bạn khai báo một chain riêng cho `/api/**`, không session, không CSRF, xác thực bằng bearer token.

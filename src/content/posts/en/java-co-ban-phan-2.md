@@ -24,6 +24,75 @@ This post covers two things every program needs: **doing something many times** 
 **Picture it:** passing an object to a method is like handing someone a photocopy of your home address. If they repaint your house you'll see it, but if they scribble a new address on their slip, your house doesn't move.
 :::
 
+::::sheet
+### The three loops
+A loop needs a **stop condition** and a statement that changes it. The loops differ in when they check the condition.
+
+| Loop | Checks | Minimum runs |
+| --- | --- | --- |
+| `while` | before the body | 0 |
+| `do-while` | after the body | 1 |
+| `for` | init; condition; update | 0 |
+
+### break, continue and nesting
+**`break`** leaves the nearest loop, **`continue`** skips the rest of the current pass. After `continue`, `for` runs `i++` then checks; `while` jumps straight to the condition.
+
+- `continue` in a `while` can skip `i++`: infinite loop
+- Two nested loops are usually **O(n²)**
+- n = 10⁵ means 10¹⁰ operations: too slow
+- Don't nest past 3 levels: extract or change the algorithm
+
+### Methods and the call stack
+Every method call pushes a **stack frame** (parameters, local variables, return address) onto the thread's stack; it's popped when the call returns (LIFO).
+
+```mermaid
+sequenceDiagram
+  participant main
+  participant total
+  participant tax
+  main->>total: call, push frame total
+  total->>tax: call, push frame tax
+  tax-->>total: return, pop frame tax
+  total-->>main: return, pop frame total
+```
+
+### Stack, heap and scope
+Each thread has **its own stack** (about 512 KB – 1 MB, set with `-Xss`); recursion that goes too deep throws `StackOverflowError`. Objects live on the shared **heap**.
+
+- A local variable lives only inside its `{}` block
+- Two separate `for` loops can both use `i`
+- Lambdas only use effectively final local variables
+
+### Java is pass-by-value only
+Java is **strictly pass-by-value**: for objects, what gets copied is the **reference**. Changing the contents shows up for the caller; reassigning the parameter doesn't.
+
+```java
+static void swapFirstTwo(int[] a) {
+    int t = a[0]; a[0] = a[1]; a[1] = t;
+}
+static void reassign(int[] a) { a = new int[]{0, 0}; }
+
+int[] data = {10, 20};
+swapFirstTwo(data); // [20, 10]: changed
+reassign(data);     // still [20, 10]
+```
+
+### Remember
+- `do-while` always runs at least once.
+- `break` leaves a loop, `return` a method, `System.exit` the JVM.
+- One frame per call; deep recursion causes `StackOverflowError`.
+- Passing an object copies its address.
+### Interview points
+- Pass-by-value or by-reference? → Always by-value; objects copy the reference.
+- Stack vs heap? → Stack per thread holds frames; shared heap, cleaned by GC.
+- When to turn recursion into a loop? → When depth grows with input; no tail-call optimization.
+### Common mistakes
+- Removing List items inside for-each throws `ConcurrentModificationException`.
+- A method that silently mutates its input: a side effect that breeds bugs.
+- Writing `a * b / gcd(a, b)` can overflow; divide first, then multiply.
+::::
+
+
 ## 1. Loops
 
 **Key idea:** when some statements need to run repeatedly, wrap them in a loop instead of copying them. Every loop needs a stop condition and a statement that changes it, so the loop is guaranteed to end.

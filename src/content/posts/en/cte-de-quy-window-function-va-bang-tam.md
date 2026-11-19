@@ -34,6 +34,72 @@ flowchart TD
   N -->|"Large intermediate result, reused"| T["Temp table + index + ANALYZE"]
 ```
 
+::::sheet
+### Subqueries that loop
+A **correlated subquery** (one referencing the outer row) in `SELECT` re-runs **once per outer row**. Rewrite it as a JOIN against a pre-aggregated table.
+
+| Outer rows | Correlated | JOIN pre-aggregated |
+| --- | --- | --- |
+| 2,000 | 194 ms | 104 ms |
+| 200,000 | 13,812 ms | 110 ms |
+
+### A CTE names a step
+A **CTE** (`WITH`) lets you read a long query step by step; it is **not** a temp table. PostgreSQL 12+ inlines a CTE that's used once.
+
+```sql
+WITH paid AS (
+  SELECT customer_id, sum(amount) AS total
+  FROM orders WHERE status = 'PAID'
+  GROUP BY customer_id
+)
+SELECT c.name, p.total
+FROM customer c JOIN paid p
+  ON p.customer_id = c.id;
+```
+
+### WITH RECURSIVE walks a tree
+An **anchor** (starting rows) `UNION ALL` a **recursive** part, looping until no new rows appear. A 5,000-node tree: 8 ms, versus 778 ms when Java sends 5,000 queries.
+
+```mermaid
+flowchart TD
+  A["Anchor: parent_id IS NULL"] --> R["Join category to previous round"]
+  R --> Q{"New rows?"}
+  Q -->|yes| R
+  Q -->|no| E["Return result"]
+```
+
+### Window functions
+Compute over a group while **keeping every row**. `OVER` has `PARTITION BY`, `ORDER BY` and a **frame** (which rows count for the current row).
+
+- Ranking: `ROW_NUMBER`, `RANK`, `DENSE_RANK`
+- Previous, next row: `LAG`, `LEAD`
+- Runs after `WHERE`: wrap it to filter on it
+- Top-N per group with an index: `LATERAL ... LIMIT` is faster
+
+### When to use a temp table
+A **temporary table** holds real data and indexes; good for multi-step batches and reports. The cost: it lives per connection.
+
+| | CTE | Temp table |
+| --- | --- | --- |
+| Index on intermediate result | No | Yes |
+| Reuse | Within one statement | Many statements, same session |
+| Fits | Queries in a request | Batches, heavy reports |
+
+### Remember
+- `NOT IN` meeting a NULL returns nothing; use `NOT EXISTS`.
+- A CTE used twice gets materialized: filters aren't pushed in.
+- PostgreSQL before 12 always materialized CTEs.
+- MySQL stops a recursive CTE at 1,000 iterations.
+### Interview points
+- CTE vs subquery? → Same result; CTEs read better and allow recursion.
+- `SUM() OVER (ORDER BY day)` looks odd? → Default RANGE frame; use `ROWS`, add `id`.
+- A CTE 500× slower after refactoring? → Materialized; move the filter inside.
+### Common mistakes
+- Cyclic data: a recursive CTE runs forever on PostgreSQL.
+- Forgetting to `ANALYZE` a temp table: planner guesses 2,320 rows, not 50.
+- Temp tables leaking through the pool; use `ON COMMIT DROP`.
+::::
+
 ## 1. Subqueries: four shapes, and which one loops
 
 **Key idea:** a subquery is a `SELECT` nested inside another statement. The optimizer usually rewrites `IN`/`EXISTS` and subqueries in `FROM` into joins; a correlated scalar subquery in `SELECT` is re-run by PostgreSQL for every row.
@@ -97,6 +163,7 @@ Before 12, a CTE was an "optimization fence": outer conditions were never pushed
 ```sql
 WITH RECURSIVE tree AS (
   SELECT id, parent_id, name, 1 AS depth, name::text AS path
+
   FROM category WHERE parent_id IS NULL                      -- anchor
   UNION ALL
   SELECT c.id, c.parent_id, c.name, t.depth + 1, t.path || ' > ' || c.name

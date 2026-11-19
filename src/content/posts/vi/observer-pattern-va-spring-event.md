@@ -24,6 +24,78 @@ tags: [observer-pattern, spring-events, transactional-event-listener, memory-lea
 **Hình dung:** publisher như tổng đài nhắn tin: chỉ giữ danh bạ số đăng ký, không cần biết ai làm gì với tin nhắn; ai không muốn nhận nữa thì phải tự huỷ, nếu không tổng đài cứ nhắn mãi.
 :::
 
+::::sheet
+### Observer là gì
+Publisher chỉ biết **interface listener**; ai quan tâm thì tự đăng ký. Khi trạng thái **thật sự đổi**, publisher gọi lần lượt từng listener. Thêm subscriber không sửa publisher.
+
+```mermaid
+sequenceDiagram
+  participant NM as NetworkMonitor
+  participant DS as DataSync
+  participant UI as Banner
+  DS->>NM: subscribe
+  UI->>NM: subscribe
+  NM->>DS: onChange(false)
+  NM->>UI: onChange(false)
+```
+
+### Bốn cách publisher ngây thơ vỡ
+Bản `ArrayList` + vòng for chạy đúng trong demo, nhưng vỡ trong app thật.
+
+| Kịch bản | Hậu quả |
+| --- | --- |
+| Listener tự huỷ đăng ký | bỏ sót im lặng hoặc CME |
+| Một listener ném lỗi | listener sau không được gọi |
+| Quên unsubscribe | memory leak |
+| Notify đồng bộ, nhiều thread | listener chậm chặn publisher |
+
+### Publisher cứng cáp hơn
+Duyệt trên **snapshot**, bắt lỗi **từng listener**, trả handle để huỷ đăng ký.
+
+```java
+List<L> ls = new CopyOnWriteArrayList<>();
+AutoCloseable subscribe(L l) {
+    ls.add(l);
+    return () -> ls.remove(l);
+}
+for (L l : ls) {
+    try { l.onChange(v); }
+    catch (RuntimeException e) { log(e); }
+}
+```
+
+### Spring event và transaction
+`@EventListener` chạy **đồng bộ, cùng thread, cùng transaction**: listener lỗi là rollback. `@TransactionalEventListener(AFTER_COMMIT)` chỉ chạy khi commit thành công, nhưng **không bền**.
+
+- Việc gắn với tính đúng dữ liệu: làm trong transaction
+- Báo ra ngoài (email, cache): làm sau commit
+- Không được mất: dùng transactional outbox
+- Thứ tự listener: chỉ tin `@Order`
+
+### Chọn công cụ
+Event trong process để **tách code**, broker để **tách hệ thống**.
+
+| Công cụ | Khi nào |
+| --- | --- |
+| Observer tự viết | UI, SDK, thư viện nhỏ |
+| Spring event | tách module trong một service |
+| Broker + outbox | service khác, cần bền, retry |
+
+### Ghi nhớ
+- Chỉ notify khi giá trị khác cũ.
+- `CopyOnWriteArrayList`: rẻ khi đọc nhiều, ghi ít.
+- Không `subscribe(this)` trong constructor.
+- AFTER_COMMIT: app chết đúng lúc là mất việc.
+### Điểm phỏng vấn
+- Observer giải quyết gì? → Publisher không phụ thuộc subscriber cụ thể.
+- `@EventListener` chạy ở đâu? → Đồng bộ, cùng thread, cùng transaction.
+- Phát Kafka trong transaction DB sai gì? → Dual write: event ma hoặc mất event.
+### Lỗi thường gặp
+- Duyệt `ArrayList` trong lúc listener tự gỡ, bỏ sót listener kế tiếp.
+- Dùng Kafka để hai class trong cùng service nói chuyện.
+- Tin `WeakReference` chống leak: lambda có thể bị thu ngay.
+::::
+
 ## 1. v0: publisher gọi thẳng subscriber
 
 **Ý chính:** trong code v0, lớp quản lý mạng giữ tham chiếu tới lớp đồng bộ và tự gắn strategy, nên mọi thứ dính chặt vào nhau.

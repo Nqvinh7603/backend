@@ -38,6 +38,66 @@ flowchart TD
   P --> P2["Bottom-up table"]
 ```
 
+::::sheet
+### Representing graphs
+Graphs are almost always stored as an **adjacency list**. A 2D grid is an implicit graph: each cell links to its 4 neighbours, no graph to build.
+
+| Storage | Memory | Use when |
+| --- | --- | --- |
+| Adjacency list | O(V + E) | Sparse graphs: most problems |
+| Adjacency matrix | O(V²) | Dense graphs, small V |
+
+### BFS, DFS and Dijkstra
+**BFS** uses a queue and gives the shortest path by edge count. With non-negative edge weights use **Dijkstra** with a `PriorityQueue`, O(E log V).
+
+```mermaid
+flowchart TD
+  A{"Shortest path?"} -->|unweighted| B["Level-order BFS, O(V + E)"]
+  A -->|non-negative weights| C["Dijkstra + heap, O(E log V)"]
+  A -->|negative edges| D["Bellman-Ford, O(V·E)"]
+```
+
+### Topological sort and union-find
+**Topological sort** (Kahn) orders things with dependencies; if not every vertex gets placed, there is a cycle. **Union-find** answers "same group?" as edges arrive, in near O(1).
+
+- Kahn: queue in-degree-0 vertices, decrement their neighbours
+- Union-find: path compression + union by rank
+- An edge joining an existing group closes a cycle
+
+### Dynamic programming
+Use it when the problem asks for **number of ways or min/max** and subproblems repeat. Define `dp[...]` **in one sentence** first, then write the recurrence.
+
+| Problem | `dp` means | Transition |
+| --- | --- | --- |
+| Climbing stairs | Ways to reach step i | `ways[i-1] + ways[i-2]` |
+| Coin change | Fewest coins for a | `min(dp[a-c] + 1)` |
+| 0/1 knapsack | Best value, capacity c | c descending |
+
+### Getting 0/1 knapsack right
+Loop capacity **from high to low** so `dp[c - w]` is still the value before this item. Looping upward reuses one item many times.
+
+```java
+for (int i = 0; i < weight.length; i++)
+  for (int c = cap; c >= weight[i]; c--)
+    dp[c] = Math.max(dp[c],
+        dp[c - weight[i]] + value[i]);
+```
+
+### Remember
+- State the signal, technique and complexity before coding.
+- Top-down memo is easy; bottom-up tables never overflow the stack.
+- Coin change: "infinity" is `amount + 1` to avoid overflow.
+- Knapsack O(n·C) is pseudo-polynomial; huge C rules it out.
+### Interview points
+- BFS or Dijkstra? → Unweighted: BFS; non-negative weights: Dijkstra.
+- Detect a directed cycle? → Kahn fails to place every vertex.
+- Why not greedy coin change? → `{1, 3, 4}` for 6: greedy 3 coins, best 2.
+### Common mistakes
+- Marking visited when dequeuing instead of when enqueuing.
+- Recursive DFS on a 300×300 all-land grid: `StackOverflowError`.
+- Using Dijkstra with negative edges gives wrong answers.
+::::
+
 ## 1. Graph representations, BFS and DFS
 
 **Key idea:** graphs are usually stored as an adjacency list `List<List<Integer>>`. BFS uses a queue and gives the shortest path by edge count; DFS uses a stack or recursion and suits regions and cycles.

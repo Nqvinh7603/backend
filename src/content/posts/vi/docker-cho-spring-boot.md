@@ -22,6 +22,82 @@ Phỏng vấn hay hỏi những chỗ container Java hay hỏng: image 1 GB buil
 **Hình dung:** container giống một phòng trong khách sạn: cùng toà nhà (kernel), nhưng mỗi phòng có khoá riêng, đồng hồ điện riêng và chỉ thấy đồ của mình.
 :::
 
+::::sheet
+### Container là gì
+Container là **process thường** của Linux, dùng chung kernel với host. Kernel che tầm nhìn bằng **namespace** và giới hạn tài nguyên bằng **cgroup**, nên khởi động trong mili giây.
+
+| Cơ chế | Làm gì | Ví dụ |
+| --- | --- | --- |
+| Namespace | Cô lập thứ process thấy | `pid`, `net`, `mnt` riêng |
+| Cgroup | Giới hạn và đếm tài nguyên | `memory.max`, `cpu.max` |
+| Máy ảo | Kernel riêng, cô lập mạnh hơn | Tốn RAM, khởi động chậm |
+
+### Layer và thứ tự lệnh
+Mỗi `RUN`, `COPY` tạo một **layer** chỉ đọc. Một layer đổi thì mọi layer sau build lại, nên thứ **ít đổi** đứng trước.
+
+- `COPY pom.xml` rồi `dependency:go-offline` trước
+- `COPY src` sau cùng: sửa code không tải lại dependency
+- `--mount=type=cache,target=/root/.m2` giữ kho Maven
+- `.dockerignore` loại `target/`, `.git`
+
+### Dockerfile nhiều stage
+Stage build có JDK và Maven; stage chạy chỉ có **JRE** và jar đã tách bằng `extract --layers`. Sửa code chỉ đẩy layer `application` 4 KB thay vì 21 MB dependency.
+
+```dockerfile
+FROM eclipse-temurin:21-jdk AS build
+# ... mvnw package + extract --layers
+FROM eclipse-temurin:21-jre
+COPY --from=build /extracted/dependencies/ ./
+COPY --from=build /extracted/application/ ./
+USER app
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75"
+ENTRYPOINT ["java", "-jar", "app.jar"]
+```
+
+### Chọn base image
+Base image quyết định kích thước, số lỗ hổng phải vá và cách debug. Mặc định an toàn là **JRE trên Debian/Ubuntu**.
+
+| Base image | Kích thước | Lưu ý |
+| --- | --- | --- |
+| `21-jre` | 116 MB | glibc, mặc định an toàn |
+| `21-jre-alpine` | 74 MB | musl: lỗi thư viện native, DNS |
+| distroless | Gần Alpine | glibc, không có shell |
+
+### Memory của JVM trong container
+JVM đọc limit từ cgroup, mặc định lấy 25% làm heap. Đặt **`MaxRAMPercentage=75`** để chừa chỗ cho metaspace, thread stack, direct buffer.
+
+- Đặt cờ qua `JAVA_TOOL_OPTIONS`, không cần shell
+- `-XX:+ExitOnOutOfMemoryError` để chết hẳn rồi khởi động lại
+- `OOMKilled` (137): kernel giết vì RSS vượt limit
+- `-Xmx` bằng đúng limit: pod restart theo chu kỳ
+
+### Tắt êm khi deploy
+Docker và Kubernetes gửi **SIGTERM** tới PID 1, chờ rồi SIGKILL. `ENTRYPOINT` dạng **exec** để Java là PID 1; bật `server.shutdown=graceful`.
+
+```mermaid
+flowchart TD
+  A["docker stop / rollout"] --> B["SIGTERM tới PID 1"]
+  B -->|"dạng shell"| C["sh nuốt signal"]
+  C --> D["SIGKILL: cắt request"]
+  B -->|"dạng exec"| E["Java nhận SIGTERM"]
+  E --> F["Xong request, từ chối request mới"]
+```
+
+### Ghi nhớ
+- Container chung kernel host: namespace cô lập, cgroup giới hạn.
+- Thứ ít đổi đặt trước, code đặt sau cùng.
+- Production: JRE, non-root, `ENTRYPOINT` dạng exec.
+- Deploy theo tag bất biến hoặc digest, không dùng `latest`.
+### Điểm phỏng vấn
+- Container khác máy ảo? → Chung kernel host, cô lập bằng namespace và cgroup.
+- Vì sao image build chậm? → `COPY` code trước dependency, cache vỡ mỗi lần.
+- `OOMKilled` khác `OutOfMemoryError`? → Kernel giết vì RSS, khác JVM báo heap đầy.
+### Lỗi thường gặp
+- `ENTRYPOINT` dạng shell: Java không nhận SIGTERM, deploy cắt request.
+- `HEALTHCHECK` gọi `curl` trong image không có `curl`.
+- Gọi `localhost` thay vì tên service trong Docker Compose.
+::::
+
 ## 1. Container là gì: process bị cô lập, không phải máy ảo
 
 **Ý chính:** container là một process (hoặc nhóm process) mà kernel cho "nhìn thấy" một thế giới riêng bằng **namespace**, và giới hạn CPU, RAM bằng **cgroup**. Không có kernel thứ hai, nên khởi động trong mili giây.

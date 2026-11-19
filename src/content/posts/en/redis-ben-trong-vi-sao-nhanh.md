@@ -24,6 +24,71 @@ tags: [redis, event-loop, io-multiplexing, redis-encoding, key-expiration, memca
 **Picture it:** Redis is a single, extremely fast checkout counter. Nobody ever fights over the same drawer, but one slow customer makes the whole queue wait.
 :::
 
+::::sheet
+### What Redis is
+An **in-memory key-value store** whose values have **types** (string, list, hash, set, sorted set, stream) with commands that run on the server. Memcached stores only byte strings, multi-threaded.
+
+| | Redis | Memcached |
+| --- | --- | --- |
+| Command execution | One thread | Multi-threaded |
+| Data types | Many types | Byte strings only |
+| Persistence, replicas | RDB, AOF, Sentinel, Cluster | Not built in |
+
+### Why it is fast
+The bottleneck is **network and memory**, not CPU: a `GET` costs a few hundred ns of CPU, a network round-trip 100–500 µs. One **event loop** serves every socket.
+
+```mermaid
+flowchart TD
+  C["Tens of thousands of clients"] --> E["epoll_wait: which sockets are ready"]
+  E --> R["Read, parse command"]
+  R --> X["Run on keyspace, one thread"]
+  X --> W["Write reply to socket"]
+  W --> S["serverCron 10 times/second"]
+  S --> E
+```
+
+### What single-threaded means
+**Command execution is still one thread**, even in Redis 7: no locks, every command is atomic. The price: one slow command makes **every** client wait.
+
+- io-threads (v6): only parallel socket I/O, off by default.
+- Persistence uses a child process via `fork()`.
+- `KEYS *`, `HGETALL` on a giant hash block all: use `SCAN`.
+- Need more cores: run several instances or Redis Cluster.
+
+### Small is compact, big converts
+Small collections use **listpack** (one contiguous byte array, no pointers). Past the threshold they convert for good to a hashtable.
+
+```text
+512 fields, listpack  -> 5,168 bytes
+513 fields, hashtable -> 28,816 bytes (5.6×)
+Threshold: ≤ 512 fields AND each value ≤ 64 B
+Large sorted set: dict + skiplist, O(log N)
+```
+
+### Expiry and full memory
+Expired keys are removed **lazily** when a command touches them, and **actively** by a sampling cycle 10 times per second. At `maxmemory`, `maxmemory-policy` decides.
+
+| Instance role | Policy |
+| --- | --- |
+| Pure cache | `allkeys-lru` or `allkeys-lfu` |
+| Sessions, locks, queues | `noeviction`, separate instance |
+| Both mixed | Avoid; if forced, `volatile-lru` |
+
+### Remember
+- Network and RAM are the bottleneck, not CPU.
+- `INCR` is atomic for free: one thread runs commands.
+- Add TTL jitter to avoid mass expiry.
+- Group small keys into hashes ≤ 512 fields to save RAM.
+### Interview points
+- Single-threaded yet fast? → Data in RAM, no locks, epoll serves many sockets.
+- Is Redis 6 still single-threaded? → Commands yes; io-threads only handle sockets.
+- What happens when memory is full? → Default `noeviction` rejects writes, reads still work.
+### Common mistakes
+- Running `KEYS *` in production and blocking Redis for seconds.
+- One field over 64 bytes turns the whole hash into a hashtable.
+- Many keys with the same TTL expiring together: latency spikes, cache avalanche.
+::::
+
 All numbers in this post were measured on Redis 7.4 running in Docker with the default configuration.
 
 ## 1. What Redis is, and how it differs from Memcached

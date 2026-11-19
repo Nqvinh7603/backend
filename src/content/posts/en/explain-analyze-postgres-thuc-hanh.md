@@ -40,6 +40,75 @@ flowchart TD
   W[Each extra index] --> WR[One more write]
 ```
 
+::::sheet
+### Measure in pages, not milliseconds
+`EXPLAIN (ANALYZE, BUFFERS)` prints the real plan plus the **number of pages** (8 KB blocks) read. Trust `Buffers` over timings, which shift with the cache.
+
+```sql
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT * FROM tickets0
+WHERE ticket_no = '0005434508964';
+-- No index: Parallel Seq Scan
+--   ~29,600 pages, ~98 ms
+-- B-tree: Index Scan, 4 pages, ~0.5 ms
+-- Table 10x larger: B-tree ~1 level taller
+```
+
+### Hash indexes and LIKE
+Hash only serves `=` and beats a B-tree by just one page, so default to **B-tree**. With a language **collation** such as `en_US.utf8`, a plain B-tree usually won't serve `LIKE 'abc%'`.
+
+- `LIKE 'abc%'`: an index with `COLLATE "C"` or `text_pattern_ops`
+- `LIKE '%abc'`: no B-tree helps, use `pg_trgm` + GIN
+- Hash with `>=`: unusable, falls back to Seq Scan
+- MySQL InnoDB uses indexes for `LIKE 'abc%'` normally
+
+### When the planner skips the index
+An index pays off only when you fetch a **small part** of the table. With scattered data (**correlation** near 0), an Index Scan rereads the same pages hundreds of times.
+
+| `book_date` range | Plan | Time |
+| --- | --- | --- |
+| 1 day (0.26%) | Bitmap Heap Scan | 17 ms |
+| 1 year (94%) | Seq Scan | 122 ms |
+| 1 year, index forced | Index Scan, 1.97M pages | 922 ms |
+
+### Column order in composite indexes
+A B-tree narrows the range on only one column; columns after a range just filter. **Equality** columns first, **range/sort** columns last, regardless of cardinality.
+
+```mermaid
+flowchart TD
+  Q["total_amount >= 400000 AND book_date in 1 day"]
+  Q --> A["(book_date, total_amount)"]
+  Q --> B["(total_amount, book_date)"]
+  A --> A1["Narrows to 0.26%: 24 pages, 0.8 ms"]
+  B --> B1["Narrows to 16%: 1,309 pages, 17 ms"]
+```
+
+### ORDER BY and covering indexes
+Index `(a, b)` returns rows ordered by `b` only when `a` is an **equality**; a range on `a` still needs a Sort. **`INCLUDE`** adds columns to the leaves for an Index Only Scan.
+
+```sql
+CREATE UNIQUE INDEX seats0_pk
+  ON seats0 (aircraft_code, seat_no)
+  INCLUDE (fare_conditions);
+-- Index Only Scan, Heap Fetches: 0, 4 pages
+-- UNIQUE still covers (aircraft_code, seat_no)
+```
+
+### Remember
+- Tie every index to a real query.
+- PostgreSQL doesn't index foreign keys for you.
+- Every extra index is one more write per `INSERT`.
+- Reports scanning most rows: summary tables or BRIN.
+### Interview points
+- When does Seq Scan beat an index? → Fetching most rows, scattered data.
+- Composite column order? → Equality first, range or sort last.
+- Why doesn't `LIKE 'abc%'` use the index? → Non-`C` collation; needs `text_pattern_ops`.
+### Common mistakes
+- "High cardinality first": wrong once you measure on real data.
+- Trusting a full `Index Cond` without checking `Buffers`.
+- Reading the plan of another table: check the table name in the plan.
+::::
+
 ## 0. Setup
 
 **Key idea:** run PostgreSQL 16 in Docker, generate data shaped like the airline demo database (2.1 million bookings, 3.1 million tickets), and in each step compare an index-free copy with an indexed one.

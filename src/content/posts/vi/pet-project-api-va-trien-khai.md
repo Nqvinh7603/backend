@@ -25,6 +25,74 @@ Bài này đi tiếp [phần 1](/posts/pet-project-thuc-hanh) (nên đọc trư�
 **Hình dung:** quầy bán vé chỉ xé vé khi ghế còn trống **ngay lúc xé**, không phải lúc khách hỏi "còn ghế không".
 :::
 
+::::sheet
+### Hai API quan trọng nhất
+Tìm kiếm là **`GET` với query param** (chỉ đọc, cache được, chia sẻ link được). Đặt phòng là **`POST /bookings`** kèm header `Idempotency-Key`.
+
+| API | Thành công | Lỗi chính |
+| --- | --- | --- |
+| `GET /api/v1/hotels?city=&sleeps=…` | 200 | 400 |
+| `GET /api/v1/hotels/{hotelId}` | 200 | 404 |
+| `POST /api/v1/bookings` | 201 + `Location` | 409 hết phòng |
+
+### Chống overbooking
+Check-then-act (đọc "còn phòng" rồi mới ghi) để hai request cùng lọt. Gộp kiểm tra và trừ vào **một câu UPDATE có điều kiện** cho mọi đêm.
+
+```sql
+UPDATE room_inventory
+SET    booked_rooms = booked_rooms + :qty
+WHERE  room_type_id = :roomTypeId
+  AND  stay_date >= :checkin
+  AND  stay_date <  :checkout
+  AND  total_rooms - booked_rooms >= :qty;
+-- số dòng == số đêm, sai thì rollback
+```
+
+### Luồng đặt phòng
+Mọi bước nằm trong một `@Transactional`; ném `RuntimeException` là rollback cả các đêm đã trừ. Chốt chặn idempotency thật là **`UNIQUE (user_id, idempotency_key)`**.
+
+```mermaid
+flowchart TD
+  A["POST /bookings + Idempotency-Key"] --> B{"Key đã có booking?"}
+  B -->|"Có"| C["Trả booking cũ"]
+  B -->|"Chưa"| D["UPDATE có điều kiện"]
+  D --> E{"Số dòng == số đêm?"}
+  E -->|"Không"| F["Rollback, 409"]
+  E -->|"Đúng"| G["Lưu PENDING 15 phút, 201"]
+```
+
+### Cấu trúc package
+**Package theo tính năng** (`hotel`, `inventory`, `booking`), bên trong chia layer. Thay đổi về booking chỉ chạm thư mục `booking`.
+
+- Controller → service → repository, không đi ngược, không nhảy cóc.
+- Entity không ra khỏi service; controller trả DTO.
+- Khoá quy tắc bằng test kiến trúc ArchUnit.
+- "Hôm nay" tính theo múi giờ khách sạn, inject `Clock`.
+
+### Test cái gì
+Nhiều unit test ở đáy, ít E2E ở đỉnh. Giá trị nhất là **test đồng thời** trên MySQL thật qua Testcontainers.
+
+| Loại | Ví dụ |
+| --- | --- |
+| Unit | Tính giá nhiều đêm, coupon |
+| `@WebMvcTest` | Thiếu `Idempotency-Key` → 400 |
+| Concurrency | 20 thread tranh 1 phòng → đúng 1 thắng |
+
+### Ghi nhớ
+- Đêm theo nửa mở `[checkin, checkout)`, nhất quán mọi nơi.
+- Job trả phòng hết hạn cũng dùng update có điều kiện.
+- Tiền là `BigDecimal`, so sánh bằng `compareTo`.
+- Danh sách dùng projection DTO để tránh N+1.
+### Điểm phỏng vấn
+- Hai người đặt phòng cuối? → UPDATE có điều kiện, số dòng bằng số đêm.
+- Vì sao test MySQL thật, không H2? → H2 khác cú pháp, CHECK, hành vi khoá.
+- Job hết hạn chạy 3 instance? → `WHERE status = 'PENDING'` hoặc ShedLock.
+### Lỗi thường gặp
+- Tin câu `findBy...` đầu method là đủ chặn request trùng key.
+- Dùng `@FutureOrPresent`, "hôm nay" lấy theo timezone của JVM.
+- Gọi `this.create(...)` trong cùng class, bỏ qua transaction.
+::::
+
 ## 1. Danh sách API
 
 **Ý chính:** chín endpoint dưới `/api/v1`, theo quy ước REST chung. Hai cái quan trọng nhất là tìm kiếm (`GET /hotels` với query param) và đặt phòng (`POST /bookings` có `Idempotency-Key`).

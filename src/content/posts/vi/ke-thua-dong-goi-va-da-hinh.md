@@ -24,6 +24,87 @@ Kế thừa giúp tái dùng code, đa hình giúp thêm loại mới mà không
 **Hình dung:** lời gọi `shape.area()` giống bấm nút "phát" trên điều khiển: cùng một nút, nhưng TV, loa hay máy chiếu tự biết mình phải làm gì.
 :::
 
+::::sheet
+### Bốn tính chất của OOP
+OOP có bốn tính chất. Bài này nói **đóng gói**, **kế thừa** và **đa hình**; trừu tượng (abstract class, interface) để sang phần 4.
+
+```mermaid
+flowchart TD
+  O(("OOP")) --> E["Đóng gói: giấu trạng thái, lộ hành vi"]
+  O --> I["Kế thừa: tái dùng, quan hệ is-a"]
+  O --> P["Đa hình: một lời gọi, nhiều cách chạy"]
+  O --> A["Trừu tượng: chỉ lộ cái cần"]
+```
+
+### Kế thừa với extends và super
+Lớp con mở rộng lớp cha theo quan hệ **"is-a"**: `Dog` là một `Animal`. Đây là liên kết **chặt nhất** giữa hai class.
+
+| Quy tắc | Ý nghĩa |
+| --- | --- |
+| `super(...)` | Gọi constructor lớp cha, lệnh đầu tiên |
+| Field `private` của cha | Vẫn có trong object, con không truy cập trực tiếp |
+| Đơn kế thừa | Một `extends`, nhiều `implements` |
+| Constructor | Không được kế thừa |
+
+### Ưu tiên composition
+Kế thừa class cụ thể làm lớp con phụ thuộc **chi tiết cài đặt** của cha. Chỉ kế thừa khi đúng is-a và lớp con thay được cha (**Liskov**).
+
+- `InstrumentedSet extends HashSet`: `addAll` gọi `add`, đếm đôi
+- `Stack extends Vector` lộ `add(index, e)`, phá LIFO
+- `Square extends Rectangle` có setter: `area()` ra 16, không 20
+- Sửa: hình bất biến, hoặc cùng implement `sealed interface Shape`
+
+### Đóng gói thật sự
+Đóng gói là giữ **invariant** (ràng buộc luôn đúng) bằng hành vi, không phải getter/setter cho mọi field. Bảo object làm, đừng hỏi dữ liệu rồi tự làm.
+
+```java
+class Account {
+  private BigDecimal balance = BigDecimal.ZERO;
+  void withdraw(BigDecimal amount) {
+    if (balance.compareTo(amount) < 0)
+      throw new IllegalStateException("insufficient");
+    balance = balance.subtract(amount);
+  }
+}
+```
+
+### Overload và override
+**Overload** chọn lúc biên dịch theo kiểu khai báo của đối số; **override** chọn lúc chạy theo kiểu thật của object (dynamic dispatch).
+
+| | Overload | Override |
+| --- | --- | --- |
+| Signature | Khác danh sách tham số | Cùng tên, cùng tham số |
+| Chọn theo | Kiểu khai báo của đối số | Kiểu thật của object |
+| `static`, `private`, `final` | Overload được | Không override được |
+
+### Kiểu khai báo và kiểu thật
+**Kiểu khai báo** quyết định gọi được method nào, **kiểu thật** quyết định bản nào chạy. Upcast luôn an toàn, downcast sai ném `ClassCastException`.
+
+```java
+Animal a = new Dog();  // upcast
+a.sound();             // "Gâu": kiểu thật quyết định
+// a.wagTail();        // lỗi biên dịch
+if (a instanceof Dog dog) {  // Java 16
+  dog.wagTail();
+}
+Dog x = (Dog) new Cat(); // ClassCastException
+```
+
+### Ghi nhớ
+- Mặc định ưu tiên composition, kế thừa chỉ khi đúng is-a.
+- Luôn ghi `@Override` để compiler bắt gõ sai.
+- Field và method `static` không có đa hình, chỉ bị che.
+- Chuỗi `instanceof` rải rác là dấu hiệu thiếu đa hình.
+### Điểm phỏng vấn
+- Overload khác override? → Overload lúc biên dịch, override lúc chạy theo kiểu thật.
+- Method static override được không? → Không, chỉ bị che theo kiểu khai báo.
+- `Square extends Rectangle` sai ở đâu? → Setter phá Liskov; bất biến thì an toàn.
+### Lỗi thường gặp
+- `list.remove(1)` trên `List<Integer>` xoá vị trí 1, không xoá giá trị 1.
+- Coi getter/setter cho mọi field là đóng gói: chẳng khác public field.
+- Vẽ mũi tên kế thừa UML từ cha xuống con; đúng là con lên cha.
+::::
+
 ## 1. Bốn tính chất của OOP
 
 **Ý chính:** OOP có bốn tính chất: đóng gói, kế thừa, đa hình và trừu tượng. Bài này nói ba cái đầu; trừu tượng (abstract class, interface) ở [phần 4](/posts/abstract-class-va-interface).

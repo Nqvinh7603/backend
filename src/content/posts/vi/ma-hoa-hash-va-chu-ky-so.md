@@ -25,6 +25,71 @@ Nhiều lỗ hổng bắt đầu từ một câu sai thuật ngữ: "mật khẩ
 **Hình dung:** encoding là đổi tên quả, hash là dấu vân tay, MAC là con dấu chung của hai bên, chữ ký số là chữ ký tay ai cũng đối chiếu được, encryption là két sắt.
 :::
 
+::::sheet
+### Bốn câu hỏi, bốn công cụ
+Hỏi "mình muốn đảm bảo điều gì?": mỗi câu trả lời ứng với một công cụ. **Encoding** như Base64 chỉ đổi định dạng, ai cũng đảo ngược được.
+
+| Muốn đảm bảo | Công cụ |
+| --- | --- |
+| Hệ thống khác đọc được | Encoding (Base64) |
+| Không bị sửa, không đối thủ | Hash (SHA-256) |
+| Không bị sửa + đúng người gửi | MAC hoặc chữ ký số |
+| Người ngoài không đọc được | Encryption (AES-GCM) |
+
+### Hash và HMAC
+**Hash** là dấu vân tay độ dài cố định, một chiều; kẻ sửa dữ liệu cũng tính lại được hash. **HMAC** là hash có khoá: không có secret thì không ký đúng được.
+
+```java
+Mac mac = Mac.getInstance("HmacSHA512");
+mac.init(new SecretKeySpec(key, "HmacSHA512"));
+byte[] sig = mac.doFinal(data);
+// so sánh thời gian hằng
+MessageDigest.isEqual(expected, given);
+```
+
+### HMAC hay chữ ký số
+**Chữ ký số** dùng cặp khoá: chỉ bên ký giữ khoá bí mật, ai có khoá công khai cũng kiểm được, nên chống được chối bỏ.
+
+| | HMAC | Chữ ký số |
+| --- | --- | --- |
+| Khoá | secret chung | cặp khoá |
+| Chống chối bỏ | không | có |
+| Hợp với | merchant, webhook | JWKS, hoá đơn điện tử |
+
+### Mã hoá đối xứng và bất đối xứng
+Khác nhau ở **phân phối khoá** và tốc độ, không ở độ an toàn. AES-256 không yếu hơn RSA-3072.
+
+- Đối xứng (AES): một khoá, rất nhanh, cho dữ liệu
+- Bất đối xứng (RSA, ECC): cặp khoá, để trao khoá và ký
+- Luôn dùng mode AEAD: `AES/GCM/NoPadding`
+- `Cipher.getInstance("AES")` ra ECB, lộ mẫu
+
+### TLS và secret
+TLS dùng chứng chỉ để biết đầu kia là ai, **ECDHE** thoả thuận khoá phiên, rồi AES-GCM mã hoá. Nó chỉ bảo vệ **từng chặng**.
+
+```mermaid
+flowchart TD
+  A["ClientHello + khoá ECDHE tạm"] --> B["Server: chứng chỉ + chữ ký"]
+  B --> C["Client kiểm CA, tên miền, hạn"]
+  C --> D["Hai bên tính khoá phiên"]
+  D --> E["Dữ liệu mã hoá AES-GCM"]
+```
+
+### Ghi nhớ
+- MD5, SHA-1 đã bị phá, chỉ dùng khi không có đối thủ.
+- Payload JWT chỉ Base64url, ai cũng đọc được.
+- Secret lọt vào Git: xoay trước, dọn lịch sử sau.
+- Mỗi ciphertext, token mang `key_id` để xoay khoá.
+### Điểm phỏng vấn
+- Encoding, hash, encryption khác gì? → Đổi định dạng, vân tay một chiều, giữ bí mật bằng khoá.
+- Vì sao không `sha256(secret + message)`? → Bị length extension, phải dùng HMAC.
+- Có HTTPS sao vẫn ký request thanh toán? → Request đi qua trình duyệt, khách sửa được.
+### Lỗi thường gặp
+- So chữ ký bằng `String.equals`, lộ thông tin qua thời gian phản hồi.
+- Tắt kiểm tra chứng chỉ "cho chạy được": thực chất là tắt TLS.
+- Nói chữ ký số là "mã hoá hash bằng khoá bí mật".
+::::
+
 ## 1. Bốn câu hỏi, bốn công cụ
 
 **Ý chính:** hỏi "mình muốn đảm bảo điều gì?"; mỗi câu trả lời ứng với một công cụ.

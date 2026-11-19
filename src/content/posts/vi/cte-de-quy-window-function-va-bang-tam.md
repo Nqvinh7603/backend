@@ -34,6 +34,72 @@ flowchart TD
   N -->|"Kết quả trung gian lớn, dùng nhiều lần"| T["Bảng tạm + index + ANALYZE"]
 ```
 
+::::sheet
+### Subquery chạy lặp
+**Correlated subquery** (tham chiếu dòng của câu ngoài) trong `SELECT` chạy lại **mỗi dòng ngoài một lần**. Viết lại bằng JOIN với bảng đã tổng hợp.
+
+| Số dòng ngoài | Correlated | JOIN bảng tổng hợp |
+| --- | --- | --- |
+| 2.000 | 194 ms | 104 ms |
+| 200.000 | 13.812 ms | 110 ms |
+
+### CTE là đặt tên một bước
+**CTE** (`WITH`) giúp đọc câu dài theo bước, **không** phải bảng tạm. PostgreSQL 12+ nhúng CTE vào câu chính nếu dùng một lần.
+
+```sql
+WITH paid AS (
+  SELECT customer_id, sum(amount) AS total
+  FROM orders WHERE status = 'PAID'
+  GROUP BY customer_id
+)
+SELECT c.name, p.total
+FROM customer c JOIN paid p
+  ON p.customer_id = c.id;
+```
+
+### WITH RECURSIVE duyệt cây
+Phần **neo** (dòng bắt đầu) `UNION ALL` phần **đệ quy**, lặp tới khi không sinh dòng mới. Cây 5.000 node: 8 ms, so với 778 ms khi Java gửi 5.000 câu.
+
+```mermaid
+flowchart TD
+  A["Anchor: parent_id IS NULL"] --> R["Join category với vòng trước"]
+  R --> Q{"Có dòng mới?"}
+  Q -->|có| R
+  Q -->|không| E["Trả kết quả"]
+```
+
+### Window function
+Tính trên nhóm mà **giữ từng dòng**. `OVER` gồm `PARTITION BY`, `ORDER BY` và **frame** (dòng nào được tính cho dòng hiện tại).
+
+- Xếp hạng: `ROW_NUMBER`, `RANK`, `DENSE_RANK`
+- Dòng trước, sau: `LAG`, `LEAD`
+- Chạy sau `WHERE`: lọc thì bọc thêm một lớp
+- Top-N mỗi nhóm có index: `LATERAL ... LIMIT` nhanh hơn
+
+### Khi nào dùng bảng tạm
+**Bảng tạm** có dữ liệu thật và index, hợp batch và báo cáo nhiều bước. Đổi lại, nó sống theo connection.
+
+| | CTE | Bảng tạm |
+| --- | --- | --- |
+| Index kết quả trung gian | Không | Có |
+| Dùng lại | Trong một câu | Nhiều câu cùng session |
+| Hợp với | Truy vấn trong request | Batch, báo cáo nặng |
+
+### Ghi nhớ
+- `NOT IN` gặp NULL trả rỗng; dùng `NOT EXISTS`.
+- CTE dùng hai lần bị materialize: điều kiện không đẩy vào trong.
+- PostgreSQL trước 12 luôn materialize CTE.
+- MySQL dừng CTE đệ quy ở 1.000 vòng.
+### Điểm phỏng vấn
+- CTE khác subquery? → Kết quả như nhau; CTE dễ đọc, viết được đệ quy.
+- `SUM() OVER (ORDER BY day)` ra số lạ? → Frame mặc định RANGE; dùng `ROWS` và thêm `id`.
+- CTE chậm 500 lần sau refactor? → Bị materialize; đưa điều kiện vào trong CTE.
+### Lỗi thường gặp
+- Dữ liệu có vòng lặp: CTE đệ quy chạy mãi trên PostgreSQL.
+- Quên `ANALYZE` bảng tạm: planner đoán 2.320 dòng thay vì 50.
+- Bảng tạm rò qua connection pool; dùng `ON COMMIT DROP`.
+::::
+
 ## 1. Subquery: bốn dạng và dạng nào chạy lặp
 
 **Ý chính:** subquery là một `SELECT` lồng trong câu khác. `IN`/`EXISTS` và subquery trong `FROM` thường được optimizer viết lại thành join; subquery vô hướng tương quan trong `SELECT` thì PostgreSQL chạy lại cho từng dòng.
@@ -97,6 +163,7 @@ Trước 12, CTE là "optimization fence" (hàng rào tối ưu): điều kiện
 ```sql
 WITH RECURSIVE tree AS (
   SELECT id, parent_id, name, 1 AS depth, name::text AS path
+
   FROM category WHERE parent_id IS NULL                      -- anchor
   UNION ALL
   SELECT c.id, c.parent_id, c.name, t.depth + 1, t.path || ' > ' || c.name

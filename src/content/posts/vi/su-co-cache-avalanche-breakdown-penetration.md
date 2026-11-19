@@ -25,6 +25,67 @@ tags: [cache-avalanche, cache-stampede, cache-penetration, bloom-filter, hot-key
 **Hình dung:** cache là con đê, DB là cánh đồng phía sau chỉ chịu được một vũng nước. Đê vỡ, rò một lỗ, hay bị đục xuyên, cánh đồng đều ngập.
 :::
 
+::::sheet
+### Vì sao sự cố cache nguy hiểm
+Hit rate 99% nghĩa là DB chỉ được thiết kế cho 1% tải: mất cache là **sự cố**, không phải chậm đi. Ba kiểu kinh điển khác nhau ở số key bị ảnh hưởng.
+
+| Sự cố | Chuyện gì xảy ra |
+| --- | --- |
+| Avalanche | Cache sập hoặc rất nhiều key cùng hết hạn |
+| Breakdown | Một key nóng hết hạn |
+| Penetration | Key không có ở cả cache lẫn DB |
+
+### Avalanche và TTL có jitter
+Cache chết thì cần HA và **bảo vệ DB** (bulkhead, circuit breaker). Một triệu key cùng `TTL = 3600` thì cùng biến mất lúc 01:00; **jitter** rải thời điểm hết hạn.
+
+```java
+ttlWithJitter(600, 0.1)
+// -> [644, 623, 553, 645, 651]
+// hết hạn rải trong 540–660 giây
+```
+
+### Breakdown: chỉ một request nạp
+Key nóng hết hạn, hàng nghìn request cùng miss và cùng chạy query (**stampede**). Đo trên Caffeine: 100 thread tự check-then-put gọi DB 100 lần, `cache.get(key, loader)` gọi 1 lần.
+
+```mermaid
+flowchart TD
+  A{"Key nóng hết hạn"} -->|"Biết trước key"| B["Refresh nền, không TTL"]
+  A -->|"Toàn cluster"| C["Mutex trên Redis"]
+  A -->|"Trong một JVM"| D["Single-flight Caffeine"]
+  A -->|"Không khoá"| E["XFetch nạp sớm"]
+```
+
+### Penetration và Bloom filter
+Id không tồn tại thì cache-aside không bao giờ nạp, lần nào cũng xuống DB. **Bloom filter** trả lời "chắc chắn không có" hoặc "có thể có": 1 triệu id, 1% sai chỉ tốn 1,14 MB.
+
+- Validate id sai định dạng ngay ở API
+- Bloom filter chặn id ngẫu nhiên
+- Cache giá trị rỗng TTL 30–60 giây đỡ phần lọt
+
+### Hot key, big key, hết bộ nhớ
+Một key luôn nằm trên một node, nên **hot key** làm node đó quá tải và thêm node không giúp. **Big key** vài MB chặn Redis vì Redis chạy lệnh trên một thread.
+
+| Vấn đề | Cách chữa |
+| --- | --- |
+| Hot key | Local cache TTL ngắn, nhân bản key |
+| Big key | Chia nhỏ, nén, xoá bằng `UNLINK` |
+| Đạt `maxmemory` | `allkeys-lru` hoặc `allkeys-lfu` |
+
+### Ghi nhớ
+- Cache khởi động lại rỗng có thể giết DB lần hai.
+- Hash chia đều key, không chia đều tải: hot key vẫn dồn.
+- Bloom filter không có false negative, không xoá được phần tử.
+- Mặc định `noeviction` từ chối ghi khi đầy.
+### Điểm phỏng vấn
+- Avalanche, breakdown, penetration khác gì? → Nhiều key, một key nóng, key không tồn tại.
+- Key nóng hết hạn làm DB quá tải? → Single-flight luôn bật, thêm refresh nền hoặc mutex.
+- Cache null có nhược điểm gì? → Mỗi id rác chiếm một key.
+### Lỗi thường gặp
+- Tin `@Cacheable(sync = true)` chống stampede giữa các instance.
+- `disableCachingNullValues()` mở cửa cho penetration.
+- `volatile-*` với key không có TTL dẫn đến lỗi OOM.
+::::
+
 ## 1. Cache avalanche: cache sập khi đang tải cao
 
 **Ý chính:** cache chết đúng lúc tải cao thì DB thiết kế cho 1–5% tải nhận 100% và sập theo. Chữa bằng ba lớp: cache có HA, bảo vệ DB, và phục hồi cache trước khi mở lại traffic.

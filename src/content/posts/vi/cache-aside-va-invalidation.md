@@ -25,6 +25,74 @@ Redis có thể đưa API từ 80 ms xuống 5 ms, và mang theo bug mới: sử
 **Hình dung:** cache là tờ ghi chú dán trên bàn, DB là sổ cái. Sửa sổ cái xong thì xé tờ ghi chú; ai cần thì chép lại từ sổ. Đừng tự viết tờ ghi chú mới, vì hai người viết cùng lúc sẽ không biết tờ nào mới hơn.
 :::
 
+::::sheet
+### Cache đo bằng hit rate
+Cache giữ bản sao để đọc lại nhanh, là tấm khiên của database. **Hit rate** (tỉ lệ đọc trúng cache) quyết định tải DB: `(1 − h) × lượt đọc`.
+
+| Hit rate | Latency trung bình | Query/s xuống DB |
+| --- | --- | --- |
+| 95% | 2 ms | 500 |
+| 99% | 1,2 ms | 100 |
+
+### Đọc theo cache-aside
+**Cache-aside**: app tự đọc cache, miss thì đọc DB rồi ghi vào cache kèm TTL. Redis hỏng thì vẫn đọc được DB.
+
+```mermaid
+sequenceDiagram
+  participant A as App
+  participant C as Cache
+  participant D as DB
+  A->>C: GET key
+  C-->>A: miss
+  A->>D: SELECT
+  D-->>A: row
+  A->>C: SET key value EX ttl
+```
+
+### Writer xoá, không ghi giá trị
+Ghi giá trị mới vào cache thì hai writer có thể `SET` **ngược thứ tự** với DB. **Xoá** key thì không mang giá trị và làm hai lần như một.
+
+- W1 ghi DB age=1, W2 ghi DB age=2
+- W2 `SET` age=2, rồi W1 `SET` age=1
+- Kết quả: DB=2, cache=1 sai đến hết TTL
+- `DEL` theo thứ tự nào cũng đúng
+
+### Commit trước, xoá sau
+Xoá trước thì reader nạp lại bản cũ suốt lần ghi DB. **Commit rồi xoá** chỉ lệch khi cả lần ghi lọt khe dưới 1 ms, rất hiếm; TTL chặn trên.
+
+```java
+@TransactionalEventListener(
+    phase = TransactionPhase.AFTER_COMMIT)
+void onChanged(CustomerChanged e) {
+    redis.delete("customer:" + e.id());
+}
+```
+
+### Khi lần xoá thất bại
+DB và Redis **không có transaction chung**: `UPDATE` thành công mà `DEL` lỗi thì cache cũ đến hết TTL. Cần cơ chế thử lại.
+
+| Cách | Hợp khi |
+| --- | --- |
+| Retry + TTL | Dữ liệu thường |
+| Outbox | Đã có outbox cho event khác |
+| CDC (Debezium) | Nhiều service, nhiều đường ghi |
+| Version + tombstone, lease | Phải đóng hẳn race |
+
+### Ghi nhớ
+- Combo mặc định: đọc cache-aside, ghi write-around, kèm TTL.
+- Write-back chỉ cho counter, like; không cho số dư, đơn hàng.
+- Double delete chỉ thu hẹp cửa sổ, không đóng hẳn.
+- Số dư để duyệt rút tiền: đừng quyết định từ cache.
+### Điểm phỏng vấn
+- Update hay delete key? → Delete: idempotent, không race giữa hai writer.
+- Xoá trước hay sau ghi DB? → Sau commit, kèm TTL ngắn vừa phải.
+- Xoá cache thất bại? → Retry, outbox hoặc CDC, luôn có TTL.
+### Lỗi thường gặp
+- Xoá cache trong `@Transactional`: thực chất là xoá trước commit.
+- Nạp cache từ replica đang trễ, nạp lại bản cũ dù xoá đúng thứ tự.
+- Set key không kèm TTL: lần xoá lỗi là sai mãi.
+::::
+
 ## 1. Cache là gì và đo bằng gì
 
 **Ý chính:** cache giữ tạm dữ liệu để đọc lại nhanh hơn, chỉ đáng tiền với dữ liệu nóng. Thước đo chính là hit rate (tỉ lệ lượt đọc trúng cache).
@@ -89,6 +157,7 @@ sequenceDiagram
   A->>C: 4. SET key value EX ttl
   A-->>A: 5. trả kết quả
 ```
+
 
 Cache-aside **chịu được Redis hỏng** (thì đọc DB, nếu client có timeout ngắn) và cache được **mọi hình dạng dữ liệu** (DTO đã join 3 bảng). Đổi lại, logic nằm trong app và có **cửa sổ lệch dữ liệu** giữa lúc đọc DB và lúc ghi cache (mục 6).
 

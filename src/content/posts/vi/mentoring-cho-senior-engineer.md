@@ -36,6 +36,71 @@ flowchart LR
   T -->|mentor người kế tiếp| N
 ```
 
+::::sheet
+### Mentoring ở mức senior
+Mentoring là **nhân năng lực team** (multiplier): đo bằng việc người khác tự làm được gì, không phải bạn giải bao nhiêu ticket. Senior chuyển qua lại giữa mentor và coach.
+
+| Vai trò | Làm gì |
+| --- | --- |
+| Mentor | Chia sẻ "nếu là anh thì làm sao" |
+| Coach | Hỏi để người kia tự tìm ra |
+| Sponsor | Dùng ảnh hưởng mở cơ hội |
+
+### Onboarding dev mới
+Mục tiêu tuần đầu: **ship một thay đổi nhỏ lên production**, vì nó buộc người mới đi qua build, review, CI/CD, deploy, monitoring.
+
+```mermaid
+flowchart TD
+  A["Trước ngày 1: quyền, máy, good first issue"] --> B["Ngày 1–2: chạy service trên máy"]
+  B --> C["Tuần 1: PR đầu tiên, một buổi pairing"]
+  C --> D["Tuần 2–4: việc nhỏ có thiết kế, shadow on-call"]
+  D --> E["Người mới sửa tài liệu onboarding"]
+```
+
+### Pairing và review để dạy
+Pairing truyền **kiến thức ngầm** nhanh nhất; review là buổi dạy không đồng bộ. Quy tắc chung: người học cầm bàn phím, hỏi trước khi chỉ.
+
+- Strong-style: senior làm navigator, junior gõ.
+- Nói to suy nghĩ: dạy cách nghĩ, không chỉ kết quả.
+- Tối đa 2–3 điểm học chính mỗi PR.
+- Khen cụ thể để người kia biết nên lặp lại gì.
+
+### Feedback theo SBI
+**SBI** tách sự kiện khỏi phán xét: Situation (lúc nào), Behavior (hành vi quan sát được), Impact (ảnh hưởng), rồi hỏi góc nhìn và thống nhất bước tiếp.
+
+```text
+S: Trong buổi deploy chiều thứ Ba,
+B: em merge PR migration khi CI còn đỏ,
+I: nên staging hỏng hai tiếng.
+Hỏi: Lúc đó em gặp áp lực gì?
+Nói "merge khi CI đỏ", không nói "em ẩu".
+```
+
+### Giao việc theo mức hướng dẫn
+Chọn mức theo năng lực của người đó **với chính việc đó**, rồi bớt dần. Giao **vấn đề**, không giao lời giải.
+
+| Mức | Bạn nói |
+| --- | --- |
+| Làm theo hướng dẫn | "Làm theo các bước này" |
+| Đề xuất rồi duyệt | "Đề xuất 2 phương án" |
+| Làm rồi báo | "Em quyết, báo trước khi merge" |
+| Tự sở hữu | "Mảng này của em" |
+
+### Ghi nhớ
+- Đo bằng tín hiệu: thời gian tới PR đầu, bus factor.
+- Bất đồng: khẩu vị thì nhường, nguyên tắc thì đưa dữ liệu.
+- Code AI viết vẫn phải giải thích được từng dòng.
+- Tài liệu theo Diátaxis: tutorial, how-to, reference, explanation.
+### Điểm phỏng vấn
+- Onboard dev mới thế nào? → Chạy được ngày 1, PR lên production tuần 1.
+- Góp ý tiêu cực thế nào? → Riêng tư, sớm, theo SBI, hỏi góc nhìn họ.
+- Biết mentoring hiệu quả? → Họ tự làm việc mới, review ít vòng hơn.
+### Lỗi thường gặp
+- Tự làm hộ vì "nhanh hơn": bạn thành nút cổ chai mãi mãi.
+- Onboarding bằng một tuần đọc wiki, không lộ chỗ setup hỏng.
+- Thắng tranh luận bằng "vì anh là senior", dạy junior im lặng.
+::::
+
 ## 1. Mentoring ở mức senior là gì
 
 **Ý chính:** mentoring là giúp người khác lớn lên nhanh hơn họ tự lớn, để team không phụ thuộc vào một người. Senior được kỳ vọng làm việc này như một phần của công việc, không phải việc tình nguyện thêm.

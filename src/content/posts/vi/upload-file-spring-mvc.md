@@ -39,6 +39,73 @@ flowchart TD
   I -.->|"Rollback"| J["Dọn file mồ côi"]
 ```
 
+::::sheet
+### Request upload và MultipartFile
+Form cần `method="post"` và `enctype="multipart/form-data"`: body chia thành nhiều phần ngăn bởi **boundary**. Controller nhận **MultipartFile**.
+
+| Method | Tin được không |
+| --- | --- |
+| `getOriginalFilename()` | Không: có thể là `../../evil.jsp` |
+| `getContentType()` | Không: client tự khai |
+| `getSize()`, `getInputStream()` | Có, dữ liệu thật |
+
+### Giới hạn kích thước
+Mặc định mỗi file **1MB**, cả request **10MB**. Quá giới hạn thì Spring ném **MaxUploadSizeExceededException** trước khi vào controller.
+
+```java
+@ExceptionHandler({InvalidFileException.class,
+    MaxUploadSizeExceededException.class})
+@ResponseStatus(HttpStatus.BAD_REQUEST)
+String badFile(Model m, Exception e) {
+  m.addAttribute("error", e.getMessage());
+  return "error/page";
+}
+```
+
+### Lưu file ở đâu
+DB chỉ lưu **key** của file. Có nhiều instance thì đĩa local không dùng được; **object storage** là mặc định.
+
+| Chỗ lưu | Hợp với |
+| --- | --- |
+| Đĩa local | Demo, một server |
+| BLOB trong DB | File nhỏ cần ràng buộc chặt |
+| Object storage (S3, MinIO) | Hầu hết hệ thống thật |
+
+### Lưu file an toàn
+Không tin gì client gửi. Đoán loại file theo **magic bytes** (PNG bắt đầu `89 50 4E 47`), tự đặt tên, kiểm đường dẫn nằm trong thư mục gốc.
+
+```mermaid
+flowchart TD
+  A["MultipartFile"] --> B["Đọc 12 byte đầu: PNG, JPEG, WebP?"]
+  B --> C["Key = avatar/uuid.png"]
+  C --> D["resolve + normalize, kiểm startsWith(root)"]
+  D --> E["Files.copy bằng stream"]
+  E --> F["Trả key để lưu DB"]
+```
+
+### Trả file và dọn rác
+Ảnh công khai trả qua resource handler hoặc CDN; file riêng tư qua controller **kiểm quyền**. Ghi file và ghi DB không chung transaction.
+
+- Luôn gửi `X-Content-Type-Options: nosniff`
+- SVG, HTML chứa script: chặn, hoặc trả từ domain riêng
+- Rollback: callback `afterCompletion` xoá file mới
+- Job định kỳ dọn file không ai trỏ tới
+
+### Ghi nhớ
+- Thiếu `enctype` thì trình duyệt chỉ gửi tên file.
+- `getRealPath` khi chạy jar là thư mục tạm, deploy lại mất file.
+- Dùng `getInputStream()` thay `getBytes()` để không nạp cả file vào RAM.
+- `Map.of(...).get(null)` ném NPE: kiểm `null` trước.
+### Điểm phỏng vấn
+- Biết file đúng là ảnh thế nào? → So magic bytes, không tin đuôi file.
+- Ba instance, lưu ảnh ở đâu? → Object storage, DB chỉ lưu key.
+- Upload gây XSS thế nào? → SVG, HTML mở trên domain của bạn chạy script.
+### Lỗi thường gặp
+- Ghép `getOriginalFilename()` vào đường dẫn: path traversal ghi đè file khác.
+- Tin `Content-Type`: HTML đổi đuôi `.png` thành stored XSS.
+- Không chặn ở Nginx: request quá lớn bị Tomcat cắt kết nối.
+::::
+
 ## 1. Một request upload trông thế nào
 
 **Ý chính:** form thường gửi `name=value&...`, không chở được byte nhị phân. `multipart/form-data` chia body thành nhiều phần, mỗi phần có header riêng (tên ô, tên file, loại), ngăn bởi một chuỗi `boundary`.

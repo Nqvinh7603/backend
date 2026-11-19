@@ -38,6 +38,71 @@ flowchart TD
   G --> H["JSON: RFC 3339 có Z"]
 ```
 
+::::sheet
+### Thời điểm khác giờ đồng hồ
+**Thời điểm** (`created_at`, `paid_at`) giống nhau cho cả thế giới; **giờ đồng hồ** ("họp 9:00 ở Paris", giờ mở cửa) gắn với một nơi. Lưu nhầm loại là gốc của hầu hết bug.
+
+| Dữ liệu | PostgreSQL | Java |
+| --- | --- | --- |
+| `created_at`, `paid_at` | `timestamptz` | `Instant` |
+| Ngày sinh, check-in | `date` | `LocalDate` |
+| Lịch hẹn tương lai | `timestamp` + zone id | `LocalDateTime` + `ZoneId` |
+
+### PostgreSQL: tên dễ hiểu nhầm
+`timestamptz` **không lưu timezone**: nó đổi về UTC lúc ghi, hiển thị theo `TimeZone` của session lúc đọc. `timestamp` lặng lẽ **bỏ offset**.
+
+```sql
+INSERT INTO ev VALUES (1,
+  '2023-09-25T16:20:52.123456789+07:00',
+  '2023-09-25T16:20:52+07:00');
+-- at_tz:    2023-09-25 09:20:52.123457+00
+-- at_local: 2023-09-25 16:20:52  (mất +07)
+```
+
+### MySQL: TIMESTAMP hay DATETIME
+`TIMESTAMP` lưu UTC, đổi theo session nhưng **hết hạn năm 2038**. Hệ mới thường chọn `DATETIME(6)` ở UTC và ép UTC ở driver.
+
+- Cả hai mặc định 0 chữ số lẻ và **làm tròn**: `.6` thành giây sau.
+- Hệ quả: test "lưu rồi đọc lại" fail ngẫu nhiên.
+- Sửa: khai báo `DATETIME(6)`, `truncatedTo(MICROS)` trước khi ghi.
+- Connector/J: `connectionTimeZone=UTC` + `forceConnectionTimeZoneToSession`.
+
+### Lịch hẹn tương lai
+Lưu đúng ý định "9:00 ở Paris" cùng **zone id**. Instant tính sẵn sẽ sai nếu luật timezone đổi trước ngày hẹn.
+
+```mermaid
+flowchart TD
+  A["User chọn 9:00, Europe/Paris"] --> B["Lưu local_start + time_zone"]
+  B --> C["Tính sẵn start_at timestamptz"]
+  C --> D["Index, job nhắc lịch"]
+  E["Cập nhật tzdata"] --> F["Job tính lại start_at"]
+  F --> C
+```
+
+### JSON và Jackson
+Gửi thời điểm dạng chuỗi **RFC 3339** có `Z`, ngày lịch dạng `"2023-10-01"`. Bẫy nằm ở `ObjectMapper` tự tạo.
+
+| Cấu hình | Kết quả |
+| --- | --- |
+| `new ObjectMapper()` | Lỗi: `Instant` not supported |
+| `+ JavaTimeModule` | `1695633652.342`, `[2023,10,1]` |
+| `+` tắt `WRITE_DATES_AS_TIMESTAMPS` | `"2023-09-25T09:20:52.342Z"` |
+
+### Ghi nhớ
+- Mọi tầng nói UTC: JVM, Hibernate, driver, JSON.
+- `*_at` ở PostgreSQL luôn là `timestamptz`.
+- Lịch tương lai: giờ đồng hồ + zone id là nguồn sự thật.
+- Lọc theo ngày bằng khoảng nửa mở có offset, không `::date`.
+### Điểm phỏng vấn
+- `timestamptz` có lưu timezone không? → Không, lưu UTC; zone id để cột riêng.
+- MySQL `TIMESTAMP` khác `DATETIME`? → TIMESTAMP đổi theo session, chỉ tới 2038.
+- `LocalDate` ra `[2023,10,1]` vì sao? → Mapper tự tạo, chưa tắt `WRITE_DATES_AS_TIMESTAMPS`.
+### Lỗi thường gặp
+- Dùng `java.sql.Timestamp`, giờ bị đổi theo timezone mặc định của JVM.
+- Viết `+07:00` trong `AT TIME ZONE` PostgreSQL: thực ra là UTC−7.
+- `new Date("2023-09-25")` ở JavaScript là nửa đêm UTC, ở Mỹ thành ngày 24.
+::::
+
 Output SQL và Java trong bài là output thật (PostgreSQL 17, MySQL 8.4, JDK 21, Jackson 2.18).
 
 ## 1. Timestamp và datetime là hai loại dữ liệu khác nhau

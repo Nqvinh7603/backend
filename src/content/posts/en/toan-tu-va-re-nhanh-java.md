@@ -42,6 +42,71 @@ mindmap
       switch: specific values
 ```
 
+::::sheet
+### Integer division and remainder
+Operators work on concrete types, not numbers on paper. Integer division **truncates toward zero**; `%` takes the dividend's sign.
+
+```java
+17 / 5;                 // 3
+-17 / 5;                // -3, truncated toward zero
+-17 % 5;                // -2, sign of the dividend
+Math.floorMod(-17, 5);  // 3, non-negative remainder
+```
+
+### Comparison and short-circuiting
+`==` on objects compares **addresses**, not content. `&&`/`||` **short-circuit**: the right side runs only when needed.
+
+- `Integer` 127 `==` 127 is `true` thanks to the cache
+- `Integer` 128 `==` 128 is `false`
+- Compare wrappers and `String` with `equals`
+- `user != null && user.isActive()` is safe
+
+### Increment and overflow
+`a++` returns the old value, `++a` the new one. An `int` is 32 bits in **two's complement**; overflow wraps around silently.
+
+| Expression | Result |
+| --- | --- |
+| `x = x++` | `x` unchanged |
+| `Integer.MAX_VALUE + 1` | `MIN_VALUE` |
+| `~5` | `-6`, since `~x == -x - 1` |
+
+### if, ternary or switch
+`if` handles any condition, including ranges. A **switch expression** (Java 14+) matches concrete values, never falls through, and the compiler checks coverage.
+
+```mermaid
+flowchart TD
+  A{"Branch on what?"} -->|"Range, condition"| B["if / else if"]
+  A -->|"Concrete value"| C["switch expression"]
+  A -->|"Type, Java 21"| D["pattern switch"]
+  A -->|"Kind, keeps growing"| E["Polymorphism"]
+```
+
+### Modern switch
+Arrows need no `break` and yield a value; Java 21 switches on types with `when` guards.
+
+```java
+String name = switch (day) {
+  case 1 -> "Sunday";
+  case 2, 3, 4, 5, 6, 7 -> "Day " + day;
+  default -> throw new IllegalArgumentException();
+};
+```
+
+### Remember
+- `%` takes the dividend's sign; use `floorMod` for non-negative.
+- `s += 1` casts implicitly; `s = s + 1` on a `short` fails.
+- `long`, `double`, `boolean` can't be used in a classic switch.
+- A branch chain on "kind" keeps growing: switch to polymorphism.
+### Interview points
+- `Integer a = 128, b = 128; a == b`? → `false`, outside the -128..127 cache.
+- Is `count++` thread-safe? → No, read-add-write; use `AtomicInteger`.
+- Switch expression vs classic? → No fall-through, yields a value, checks coverage.
+### Common mistakes
+- Forgetting `break` in a classic switch, falling into the next case.
+- `flag ? 1 : nullableInteger` unboxes `null` and throws `NullPointerException`.
+- `score < 0 || score > 10` lets `NaN` through.
+::::
+
 ## 1. Operators
 
 **Key idea:** Java operators work on concrete types (a 32-bit `int`, objects as references), so results sometimes differ from paper math. Most traps are in integer division, `==` on objects, `++` and overflow.

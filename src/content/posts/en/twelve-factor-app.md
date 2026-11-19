@@ -38,6 +38,70 @@ flowchart LR
   C --> J["Admin: one-off process"]
 ```
 
+::::sheet
+### What the 12-Factor App is
+Twelve principles written by **Heroku** engineers in 2011, still the foundation of Docker and Kubernetes: one image runs everywhere, scale by adding processes.
+
+- Codebase, dependencies, **config**, backing services
+- Build/release/run, **processes**, port binding, concurrency
+- **Disposability**, dev/prod parity, logs
+- Admin processes run once
+
+### Config in the environment
+**Config** is whatever differs between deploys: database URLs, passwords, hostnames. The test: could you open-source the repo right now without leaking secrets?
+
+```yaml
+spring:
+  datasource:
+    url: ${DATABASE_URL:<local default>}
+    password: ${DATABASE_PASSWORD:}
+# SPRING_DATASOURCE_URL overrides via relaxed binding
+```
+
+### Build once, promote everywhere
+Build makes the image, a **release** = image + config with an immutable id, run starts processes from it. What runs in prod is exactly what was tested.
+
+```mermaid
+flowchart TD
+  A["Commit"] --> B["Build the image once"]
+  B --> C["Tag with commit SHA"]
+  C --> D["Release = image + config"]
+  D --> E["dev, staging, prod"]
+  E -.->|rollback| F["Rerun the previous release"]
+```
+
+### Stateless processes
+Anything that outlives a request lives in a **backing service**: the next request almost certainly hits another process.
+
+| Violation | Fix |
+| --- | --- |
+| `HttpSession` + sticky sessions | JWT or Spring Session on Redis |
+| Files in `/tmp/uploads` | Push to S3 |
+| `@Scheduled` in a web app | CronJob, ShedLock, idempotent job |
+
+### Graceful shutdown on Kubernetes
+Processes can be stopped anytime, so start fast and **shut down gracefully on SIGTERM**: stop taking new work, finish in-flight requests.
+
+- Exec-form `ENTRYPOINT` so the JVM gets SIGTERM
+- `preStop` sleeps a few seconds until the LB drops the pod
+- Readiness fails as soon as shutdown begins
+- Grace period > preStop + drain time
+
+### Remember
+- Log JSON to stdout; never write log files in a container.
+- Migrations run as one-off processes, same image, expand/contract.
+- Dev/prod parity: Testcontainers instead of H2.
+- Env vars are easy to leak; a secret manager is safer, one more dependency.
+### Interview points
+- Do Spring profiles violate it? → Yes, if they hold per-environment URLs and passwords.
+- Deploy without dropping requests? → Exec entrypoint, preStop, readiness, graceful shutdown.
+- `@Scheduled` on 6 replicas? → Runs 6 times: CronJob or lock, idempotent.
+### Common mistakes
+- `application-prod.yml` with production passwords committed to Git.
+- Tagging images `latest`: nobody knows what prod runs, rollback is ambiguous.
+- Shell-form `ENTRYPOINT java -jar`: SIGKILL after 30 seconds.
+::::
+
 ## Overview
 
 **Key idea:** twelve principles written in 2011 by Adam Wiggins and other Heroku engineers, distilled from running hundreds of thousands of apps. Most of them still underpin Docker and Kubernetes: a container image that runs unchanged in every environment is a twelve-factor app.

@@ -39,6 +39,69 @@ flowchart TD
   TP --> BM["Benchmark, monitor, tune"]
 ```
 
+::::sheet
+### Xếp hạng bốn mục tiêu
+Không bộ tham số nào tối đa cùng lúc **throughput**, **latency**, **durability**, availability. Hỏi "ưu tiên gì" theo nghiệp vụ từng luồng trước.
+
+- **Tài chính**: durability > availability > latency > throughput
+- **Nạp data warehouse**: throughput > availability > durability > latency
+- Thứ tự đổi khi dữ liệu được dùng cho việc khác
+
+### Producer theo mục tiêu
+Producer quyết định phần lớn trade-off. **`linger.ms`** là thời gian chờ gom thêm record vào batch trước khi gửi.
+
+| Tham số | Throughput | Durability |
+| --- | --- | --- |
+| `acks` | `1` | `all` |
+| `linger.ms` | 20 | 5–10 |
+| `compression.type` | `zstd` | `lz4` |
+| idempotence | `false` | `true` |
+
+### Durability đổi lấy availability
+RF=3 với **`min.insync.replicas=2`** và tắt unclean election thì không mất record đã ACK, nhưng broker chết nhiều thì partition ngừng ghi.
+
+```mermaid
+flowchart TD
+  A["Producer acks=all"] --> B{"ISR còn ≥ 2?"}
+  B -->|có| C["Ghi được, không mất"]
+  B -->|không| D["NotEnoughReplicas: ngừng ghi"]
+```
+
+### Commit offset ở consumer
+Quyết định quan trọng nhất: **commit lúc nào**. Mỗi service một `group.id` riêng, dùng assignor cooperative để rebalance không dừng cả group.
+
+```mermaid
+flowchart TD
+  P["poll"] --> X["Xử lý, ghi DB idempotent"]
+  X --> C["Commit offset"]
+  C --> P
+  X -.->|crash trước commit| R["Đọc lại: trùng, không mất"]
+```
+
+### Hai luồng, hai cấu hình
+Hai luồng chung cluster có thể cần cấu hình ngược nhau. Đặt **mặc định an toàn ở broker**, ghi đè theo topic.
+
+| | Giao dịch ví | Clickstream |
+| --- | --- | --- |
+| min ISR | 2 | 1 |
+| Unclean election | `false` | `true` |
+| Partition | 12, key `account_id` | 48, không key |
+
+### Ghi nhớ
+- Đặt mặc định tường minh: client 3.0, 4.0 đổi mặc định.
+- Thứ tự chỉ được giữ theo key, không toàn cục.
+- Spring Kafka cần error handler có DLT.
+- Benchmark, monitor, đổi một tham số mỗi lần.
+### Điểm phỏng vấn
+- Cấu hình không mất message? → `acks=all`, idempotence, RF=3, min ISR 2.
+- Auto-commit nguy hiểm khi nào? → Xử lý bất đồng bộ: commit trước khi xong, mất.
+- Eager khác cooperative rebalance? → Eager dừng cả group, cooperative chỉ chuyển phần cần.
+### Lỗi thường gặp
+- Một cấu hình chung cho mọi topic: sai cho ít nhất một topic.
+- `try/catch` quanh `send()`: lỗi nằm trong `CompletableFuture`, không bắt được.
+- Thiếu DLT: `DefaultErrorHandler` retry 9 lần rồi bỏ record.
+::::
+
 ## 1. Xếp hạng mục tiêu trước khi chạm vào tham số
 
 **Ý chính:** bốn mục tiêu kéo tham số theo các hướng khác nhau, nên phải xếp hạng chúng theo nghiệp vụ của từng luồng dữ liệu rồi mới chọn giá trị.

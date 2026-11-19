@@ -39,6 +39,73 @@ flowchart TD
   AL -.->|bẫy| ML["Transaction dài giữ metadata lock"]
 ```
 
+::::sheet
+### Vì sao không lưu bằng file
+File nhanh lúc đầu nhưng sinh dư thừa, không nhất quán, hỏng khi ghi đồng thời. Quan trọng nhất: file **không có transaction**; DBMS (như MySQL) lo việc đó.
+
+- Dư thừa: địa chỉ khách chép vào nhiều file
+- Không nhất quán: sửa file này, quên file kia
+- Ghi đồng thời: dòng người này đè người kia
+- Chết giữa lúc ghi: nửa dữ liệu mới, nửa cũ
+
+### Chọn kiểu dữ liệu
+Chọn sai kiểu lúc đầu thì về sau sửa rất đắt. Ba quy tắc: tiền **`DECIMAL`**, id bảng lớn **`BIGINT`**, chuỗi **`utf8mb4`**.
+
+| Dữ liệu | Kiểu | Vì sao |
+| --- | --- | --- |
+| Tiền | `DECIMAL(12,2)` | `FLOAT`: 0.1 + 0.2 ≠ 0.3 |
+| Id | `BIGINT` | `INT` hết ở 2,1 tỉ |
+| Chuỗi | `VARCHAR` + `utf8mb4` | `utf8` của MySQL không lưu emoji |
+| Thời điểm | Lưu theo UTC | `TIMESTAMP` chỉ tới năm 2038 |
+
+### Khoá chính trong InnoDB
+Khoá chính chỉ ra đúng một dòng. Trong InnoDB nó là **clustered index**: cả dòng nằm trong cây B+tree sắp theo PK, nên PK phải **ngắn và tăng dần**.
+
+```sql
+CREATE TABLE person (
+  id   BIGINT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  cccd VARCHAR(12) UNIQUE   -- natural key
+);
+-- UUID v4 ngẫu nhiên: page split, phân mảnh
+-- Cần UUID: v7 hoặc ULID, BINARY(16)
+```
+
+### NULL là "không biết"
+SQL dùng logic **ba giá trị** (TRUE, FALSE, UNKNOWN), và `WHERE` chỉ giữ dòng TRUE. NULL không phải 0 hay chuỗi rỗng.
+
+| Biểu thức | Kết quả |
+| --- | --- |
+| `col = NULL` | Không bao giờ đúng, dùng `IS NULL` |
+| `NOT IN` gặp một NULL | Rỗng, dùng `NOT EXISTS` |
+| `COUNT(col)`, `AVG(col)` | Bỏ qua dòng NULL |
+
+### ALTER trên bảng lớn
+`ALTER` vài mili giây trên bảng nhỏ có thể chặn ghi hàng giờ trên bảng 100 triệu dòng. Ghi rõ **`ALGORITHM`** để MySQL báo lỗi thay vì lặng lẽ rơi về COPY.
+
+```mermaid
+flowchart TD
+  A["ALTER TABLE"] --> B{"Thao tác gì?"}
+  B -->|"thêm cột, đổi DEFAULT"| C["INSTANT: chỉ sửa metadata"]
+  B -->|"thêm index"| D["INPLACE: thường vẫn cho ghi"]
+  B -->|"đổi kiểu, đổi charset"| E["COPY: chép bảng, chặn ghi"]
+```
+
+### Ghi nhớ
+- MySQL là DBMS, `shop_db` là database chạy trên nó.
+- DDL MySQL tự commit; PostgreSQL rollback được DDL.
+- Đổi tên cột khi rolling deploy: expand/contract nhiều bước.
+- Migration quản lý bằng Flyway hoặc Liquibase.
+### Điểm phỏng vấn
+- Vì sao không dùng UUID v4 làm PK? → Insert ngẫu nhiên gây page split, index phình.
+- `NOT IN` với NULL ra gì? → Rỗng, vì `id <> NULL` là UNKNOWN.
+- `DELETE`, `TRUNCATE`, `DROP` khác gì? → Xoá dòng, xoá sạch nhanh, xoá cả bảng.
+### Lỗi thường gặp
+- `ALTER` "online" vẫn treo bảng vì transaction dài giữ metadata lock.
+- `UPDATE`/`DELETE` quên `WHERE`, đụng toàn bảng.
+- `LIMIT` không `ORDER BY`: thứ tự không xác định, lệch trang.
+::::
+
 ## 1. Vì sao không lưu bằng file?
 
 **Ý chính:** file nhanh lúc đầu nhưng sinh dư thừa, không nhất quán, khó truy vấn, khó phân quyền và hỏng khi ghi đồng thời. Quan trọng nhất: file không có transaction.

@@ -38,6 +38,73 @@ flowchart TD
   G --> H["Add version as fencing"]
 ```
 
+::::sheet
+### Pessimistic versus optimistic
+They differ in who pays on a conflict: **pessimistic** locks first, so the second request **waits**; **optimistic** does not lock on read, so the second request **fails** and retries.
+
+| | Pessimistic | Optimistic |
+| --- | --- | --- |
+| How | `SELECT ... FOR UPDATE` | Check a `version` column on write |
+| Fits | Hot rows, costly retries | Low contention, read-heavy |
+| Risk | Deadlocks, drained pool | Retry storm, false rejections |
+
+### Optimistic locking with a version
+The write is a **compare-and-swap**: it only writes while `version` still equals the value you read. In JPA, `@Version` is all you need.
+
+```sql
+UPDATE flight
+SET available_seats = 99, version = version + 1
+WHERE id = 1 AND version = 7;
+-- 1 row: you won
+-- 0 rows: someone changed it first, retry
+```
+
+### What to use for a seat counter
+Measured on 100 seats with 400 concurrent requests: a **conditional update** (`WHERE available_seats > 0`) is correct and fastest, because the check and the write are one statement.
+
+| Strategy | Result | Time |
+| --- | --- | --- |
+| Naive read then write | Sold 400 tickets, wrong | 571 ms |
+| `FOR UPDATE` | Correct, 0 retries | 266 ms |
+| Conditional `UPDATE` | Correct, 0 retries | 203 ms |
+| Optimistic, 5 attempts | 176 customers falsely rejected | 484 ms |
+
+### Distributed locks need fencing
+A Redis lock has a **TTL**, so it can expire mid-flight (GC pause, slow network). The `version` in the database is a **fencing token**: it blocks the write of whoever lost the lock.
+
+```mermaid
+flowchart TD
+  A["A holds the Redis lock"] --> B["GC pause, TTL expires"]
+  B --> C["B takes the lock, writes first"]
+  C --> D["A wakes up, writes too"]
+  D --> E{"Version check?"}
+  E -->|"No"| F["311 tickets for 100 seats"]
+  E -->|"Yes"| G["DB rejects A, exactly 100"]
+```
+
+### Preventing deadlocks
+A deadlock needs all four Coffman conditions; breaking **circular wait** is the easiest.
+
+- Lock in a fixed order: lower id first, whatever the direction.
+- Take all locks in one statement: `ORDER BY id FOR UPDATE`.
+- Still keep a retry loop for error 1213.
+- "Subtract first, add later" is a business rule, not deadlock prevention.
+
+### Remember
+- Pessimistic: the second request waits. Optimistic: it fails and retries.
+- Single-row counter: a conditional `UPDATE` is the default.
+- Always pair a distributed lock with `version` at the final write.
+- `synchronized` locks within one JVM, not the database.
+### Interview points
+- When to choose optimistic? → Low contention; hot rows need pessimistic or conditional updates.
+- Why both a lock and a version? → Locks expire; the version blocks the stale holder.
+- Why not a timestamp as version? → Same-second collisions, and clocks can run backwards.
+### Common mistakes
+- Optimistic locking on a hot row: retry storm, customers rejected while seats remain.
+- Believing optimistic never deadlocks: the `UPDATE` still holds an X lock until commit.
+- Putting the retry inside `@Transactional` instead of wrapping the transaction.
+::::
+
 ## 1. Pessimistic and optimistic locking
 
 **Key idea:** pessimistic locking locks before acting, so the second request waits; optimistic locking doesn't lock on read and only checks at write time whether someone changed the row first, so the second request fails and retries.

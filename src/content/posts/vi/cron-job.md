@@ -24,6 +24,72 @@ Nhiều việc backend phải **tự chạy theo lịch**: dọn dữ liệu cũ
 **Hình dung:** `@Scheduled` như đồng hồ báo thức: lỡ giờ thì nó không reo bù, và đặt ba cái ở ba phòng thì cả ba cùng reo.
 :::
 
+::::sheet
+### Cron job là gì
+**Cron job** là tác vụ tự chạy **định kỳ** hoặc vào một thời điểm xác định: dọn dữ liệu cũ, gửi email mỗi sáng, đối soát cuối ngày. Tên lấy từ daemon `cron` của Unix.
+
+- Xoá cứng dòng `INACTIVE` quá X tháng
+- Gửi báo cáo 7 giờ sáng thứ Hai đến thứ Sáu
+- Xoá refresh token hết hạn mỗi đêm
+
+### Ba phương ngữ cron
+Không có một chuẩn cron duy nhất, nên biểu thức **không copy được** giữa các hệ thống. Dùng **tên thứ** (`MON`, `FRI`) thay vì số.
+
+| | Unix | Spring | Quartz |
+| --- | --- | --- | --- |
+| Số field | 5 | 6, có giây | 6–7, có năm |
+| Thứ dạng số | 0–7, 0 = CN | 0–7, 1 = MON | 1–7, 1 = CN |
+| Ngày + thứ | OR | AND | Không cho |
+
+### Lên lịch với @Scheduled
+Bật `@EnableScheduling`, đặt `@Scheduled` lên method `void` không tham số. **`fixedRate`** đo giữa các lần bắt đầu, **`fixedDelay`** đo từ lúc lần trước kết thúc.
+
+```java
+@Scheduled(fixedRate = 60_000)
+void refreshRates() { ... }
+
+@Scheduled(cron = "0 0 7 * * MON-FRI",
+           zone = "Asia/Ho_Chi_Minh")
+void sendDailySummary() { ... }
+```
+
+### Chạy trên nhiều pod
+`@Scheduled` không biết về cluster: 3 pod là chạy 3 lần. **ShedLock** dùng một dòng trong DB làm khoá, pod nào giành được thì chạy.
+
+```mermaid
+sequenceDiagram
+  participant A as Pod A
+  participant B as Pod B
+  participant L as Bảng shedlock
+  A->>L: UPDATE lock_until, khi lock đã hết hạn
+  L-->>A: 1 dòng: chạy job
+  B->>L: UPDATE tương tự
+  L-->>B: 0 dòng: bỏ qua
+```
+
+### Bẫy mặc định của @Scheduled
+`@Scheduled` đơn giản nhưng **không lưu trạng thái**. Phải tự lo thread, giám sát lỗi, idempotency và timezone.
+
+- Mọi job dùng chung **một thread**: tăng `pool.size`
+- Exception bị log rồi nuốt: cần metric, alert
+- Mốc bị lỡ thì mất, không chạy bù
+- DST: job 02:30 bị bỏ qua hoặc chạy hai lần
+
+### Ghi nhớ
+- `5L` ở Spring là thứ Sáu, ở Quartz là thứ Năm.
+- Luôn đặt `zone`, đừng dựa vào múi giờ JVM.
+- `lockAtMostFor` phải dài hơn thời gian chạy thật.
+- Xoá theo điều kiện, không theo danh sách id tính sẵn.
+### Điểm phỏng vấn
+- `fixedRate` khác `fixedDelay`? → fixedRate tính từ lúc bắt đầu, fixedDelay từ lúc kết thúc.
+- Job chạy trùng trên nhiều pod? → ShedLock, Quartz cluster hoặc Kubernetes CronJob.
+- Đã có lock, cần idempotent không? → Có, vì lock hết hạn, retry, chạy tay.
+### Lỗi thường gặp
+- Dán biểu thức 6 field của Spring vào crontab.guru.
+- Job nặng chiếm thread duy nhất, job mỗi phút chờ 40 phút.
+- Bật virtual thread mà nghĩ `fixedRate` vẫn không chồng nhau.
+::::
+
 ## 1. Bài toán
 
 **Ý chính:** dữ liệu xoá mềm nằm trong DB mãi mãi, nên cần một job định kỳ backup rồi xoá cứng những dòng đã `INACTIVE` quá X tháng.

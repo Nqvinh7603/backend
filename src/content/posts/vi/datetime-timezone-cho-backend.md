@@ -37,6 +37,70 @@ flowchart TD
   S["JVM, DB, container: UTC"] --> CL["Inject Clock, ZoneId tường minh"]
 ```
 
+::::sheet
+### Epoch là một con số
+**Epoch** là số giây (hoặc mili giây) kể từ 1970-01-01T00:00:00Z, giống nhau ở mọi nơi, **không có timezone**. Bug kinh điển là nhầm đơn vị.
+
+| Đơn vị | Ví dụ | Ai dùng |
+| --- | --- | --- |
+| Giây (10 chữ số) | `1695718262` | Unix, JWT `exp` |
+| Mili giây (13 chữ số) | `1695718262342` | JS `Date.now()`, Java |
+
+### Offset khác zone id
+**Offset** (`+07:00`) là độ lệch tại một thời điểm; **zone id** IANA (`Europe/Paris`) mang luật, gồm giờ mùa hè (DST). Lưu zone id.
+
+- Paris: `+01:00` mùa đông, `+02:00` mùa hè
+- Viết tắt `CST` mơ hồ: đừng lưu, đừng parse
+- `ZoneId.of` báo lỗi id sai; `TimeZone` im lặng trả GMT
+
+### Ngày không luôn 24 giờ
+Có DST thì một năm có ngày 23 giờ và ngày 25 giờ. Nên **`plusDays(1)`** (giữ giờ đồng hồ) khác **`Duration.ofHours(24)`** (đúng 86.400 giây).
+
+```java
+ZonedDateTime t = ZonedDateTime.of(
+    LocalDateTime.of(2024, 3, 30, 9, 0),
+    ZoneId.of("Europe/Paris"));
+t.plusDays(1);                 // 09:00 hôm sau
+t.plus(Duration.ofHours(24));  // 10:00 hôm sau
+```
+
+### Chọn kiểu java.time
+Chọn theo **ý nghĩa dữ liệu**. Hỏi: người dùng bay sang nước khác, giá trị này có đổi không?
+
+```mermaid
+flowchart TD
+  Q{"Giá trị là gì?"} -->|thời điểm| I["Instant: created_at"]
+  Q -->|ngày trên lịch| D["LocalDate: ngày sinh"]
+  Q -->|lịch hẹn tương lai| L["LocalDateTime + ZoneId"]
+  Q -->|thời lượng| U["Duration / Period"]
+```
+
+### Hôm nay của ai
+JVM, DB session, container chạy UTC; phép tính theo lịch truyền **`ZoneId` tường minh**; inject **`Clock`** để test được giờ biên.
+
+```java
+static boolean isPast(LocalDate checkin,
+                      Homestay h, Clock clock) {
+  return checkin.isBefore(
+      LocalDate.now(clock.withZone(h.zone())));
+}
+```
+
+### Ghi nhớ
+- Ghi đơn vị vào tên field: `createdAtMs`, `expiresAtEpochSeconds`.
+- API JSON dùng RFC 3339, ví dụ `2023-09-25T09:20:52Z`.
+- Số đêm: `ChronoUnit.DAYS.between` trên `LocalDate`.
+- Format năm bằng `yyyy`, không phải `YYYY`.
+### Điểm phỏng vấn
+- Offset khác timezone thế nào? → Offset là độ lệch một lúc, zone id là luật.
+- `plusDays(1)` khác cộng 24 giờ? → Ngày đổi giờ: plusDays giữ giờ đồng hồ.
+- Lưu lịch hẹn tương lai thế nào? → Giờ địa phương cộng zone id, không lưu offset.
+### Lỗi thường gặp
+- `LocalDate.now()` không tham số: lấy "hôm nay" của server UTC.
+- JWT `exp` tính bằng mili giây: token hết hạn sau hàng chục nghìn năm.
+- `TimeZone.getTimeZone("Asia/Hanoi")`: id sai, im lặng lệch 7 tiếng.
+::::
+
 ## 1. Máy tính lưu thời gian thế nào
 
 **Ý chính:** thời gian được lưu là số giây (hoặc mili giây) kể từ 1970-01-01T00:00:00Z. Con số này giống nhau ở mọi nơi; bug thường đến từ nhầm đơn vị và từ kiểu 32 bit.

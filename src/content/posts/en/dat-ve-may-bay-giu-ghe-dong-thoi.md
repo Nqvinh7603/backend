@@ -39,6 +39,73 @@ flowchart TD
   LY["Layers: app, schema, reconciliation"]
 ```
 
+::::sheet
+### Why read-then-write oversells
+**Check-then-act** (read, check in Java, then write): two requests both read 175, both pass the `if`, both write 176. `@Transactional` can't save it, because a plain SELECT **takes no lock**.
+
+- Put the check into the write, then count rows
+- Lock before reading: `SELECT ... FOR UPDATE`
+- Optimistic locking with `version` when contention is low
+
+### Counters and the hot row
+One **conditional UPDATE** is enough: 0 rows means sold out, 1 row means held. All bookings queue on one row lock, so the ceiling is ≈ **1 / lock hold time**.
+
+```sql
+UPDATE flight_inventory
+SET booked = booked + :q
+WHERE flight_id = :flightId
+  AND fare_class = :fareClass
+  AND booked + :q <= sell_limit
+RETURNING booked;
+-- 2 ms lock hold ≈ 500 bookings/s
+-- 200 ms lock hold ≈ 5 bookings/s
+```
+
+### Choosing by how seats are picked
+For "any seat", skip locked seats; when customers pick seats, **lock all of them in one statement, in a fixed order** to avoid deadlocks.
+
+```mermaid
+flowchart TD
+  A{"How are seats chosen?"} -->|only a quantity| B["Counter: conditional UPDATE"]
+  A -->|system assigns| C["FOR UPDATE SKIP LOCKED"]
+  A -->|customer picks seats| D["ORDER BY seat_code FOR UPDATE"]
+  B --> E["Compare row count, ROLLBACK if short"]
+  C --> E
+  D --> E
+```
+
+### Expiring holds
+A `HELD` seat has `held_until`. Use **both**: a lazy condition when holding seats, so nobody is wrongly refused, and a cleanup job every minute to keep the table tidy.
+
+| Approach | Pro | Con |
+| --- | --- | --- |
+| Periodic job | Simple reads | Up to 1 minute late |
+| Lazy expiry on read | Free the second it expires | Easy to forget the double condition |
+
+### Three layers of defence
+No single layer is enough, because batch jobs and manual scripts always bypass the service.
+
+| Layer | Mechanism |
+| --- | --- |
+| Application | Conditional update, compare row count |
+| Schema | PK `(flight_id, seat_code)`, `CHECK (booked <= sell_limit)` |
+| Operations | Reconciliation queries + alerts |
+
+### Remember
+- Default to conditional updates, no prior SELECT.
+- Do external calls and emails before the transaction or via outbox.
+- Set `lock_timeout` so waits fail fast.
+- Redis only shields load; the DB has the final say.
+### Interview points
+- How do you prevent double booking? → Condition in the UPDATE's WHERE, check row count.
+- When to use `SKIP LOCKED`? → For "any seat"; useless for one specific seat.
+- Avoid deadlocks with several seats? → Lock all in one statement, ORDER BY seat_code.
+### Common mistakes
+- `SKIP LOCKED` wrongly reports sold out while seats are only briefly held.
+- Locking seats one by one in click order: deadlocks.
+- Releasing expired holds while a payment is still in flight.
+::::
+
 ## 1. Why "read, then write" oversells
 
 **Key idea:** two requests read the same value, both pass the `if`, both write. You oversell, and `@Transactional` doesn't save you.

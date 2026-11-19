@@ -25,6 +25,70 @@ Most of a backend request's life is spent waiting for the database, Redis, anoth
 **Picture it:** blocking is one waiter per table standing by until the food is ready; epoll is one waiter watching a board of lights and going to whichever table lights up.
 :::
 
+::::sheet
+### Where I/O time goes
+**I/O** is exchanging data with the outside world (disk, network) through the kernel. Waiting on the device is thousands of times longer than the system call, so what matters is **what the thread does while it waits**.
+
+- CPU: `top`, `vmstat 1` (columns `r`, `cs`)
+- Memory: `free -m`, the OOM killer in `dmesg`
+- Disk: `iostat -x 1` (`r_await`, `w_await`)
+- Network: `ss -s`, `nstat` (retransmits)
+
+### The five I/O models
+A read has two phases: **waiting for data** to reach the kernel, then **copying** it to the app. The models differ in which phase blocks the thread; the first four are still synchronous.
+
+| Model | Waiting for data | Example |
+| --- | --- | --- |
+| Blocking | Blocks | JDBC, `InputStream.read()` |
+| Multiplexing | Blocks in `epoll_wait`, many fds | Netty, Nginx, Redis |
+| Asynchronous | Neither phase blocks | `io_uring` |
+
+### Why epoll wins
+**Multiplexing** is one thread asking the kernel "which of these N sockets has data?". **`epoll`** registers fds once, and `epoll_wait` returns only ready fds: cost scales with ready fds, not the total.
+
+```mermaid
+flowchart TD
+  A["epoll_ctl: register fds once"] --> B["epoll_wait: sleep"]
+  B --> C["Kernel: sockets 7, 42 have data"]
+  C --> D["Return only the ready fds"]
+  D --> E["Handle them, wait again"]
+  E --> B
+```
+
+### Tomcat, Netty and virtual threads
+All three sit on epoll; they differ in which thread runs your code. Tomcat holds **8,192 connections** but handles only **200 requests** at once; virtual threads move that ceiling to the connection pool.
+
+- Tomcat: worker pool, request 201 waits for a free worker
+- Netty: handlers run on the event loop
+- Event loop: one blocking call stalls the whole loop
+- Virtual threads: the JDK registers the fd, parks, unparks
+
+### Disk, fsync and file descriptors
+A successful `write()` only means the data reached the **page cache**; durability needs **`fsync`** or replication. "Too many open files" is a low limit or an **fd leak**.
+
+```java
+// 20 MB: ~7 seconds, one system call per byte
+new FileInputStream(f).read();
+// ~10 ms: reads in blocks
+new BufferedInputStream(new FileInputStream(f));
+```
+
+### Remember
+- What matters is what the thread does while waiting.
+- epoll returns only ready fds; cost scales with those.
+- Write-heavy systems append: sequential is far faster.
+- `write()` isn't durable until `fsync`.
+### Interview points
+- Is port 8080 capped at 65,535 connections? → No; the limits are fds, memory, threads.
+- Request 201 on a 200-thread Tomcat? → Accepted, waits for a free worker.
+- Power loss right after `write()`? → Data may be lost; it's only in page cache.
+### Common mistakes
+- Unbuffered `read()`: one system call per byte.
+- Reading high `%wa` (iowait) as a busy CPU.
+- Raising ulimit to "fix" a file descriptor leak.
+::::
+
+
 ## 1. The layers an I/O operation goes through
 
 **Key idea:** I/O means exchanging data with the outside world (disks, the network, peripherals) through the kernel. The expensive part is not the system call but waiting for the device.

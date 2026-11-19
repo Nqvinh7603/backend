@@ -37,6 +37,66 @@ flowchart TD
   E -->|"Almost never"| H["Bubble"]
 ```
 
+::::sheet
+### What Big-O measures
+Complexity counts **steps** as the input `n` grows, not seconds. **Big-O** is an upper bound: drop constants, keep only the fastest-growing term.
+
+- `3n + 5` becomes O(n)
+- `n² + 100n + 7` becomes O(n²)
+- Space usually means **auxiliary space** (extra memory)
+- Merge sort needs O(n) extra, insertion sort O(1)
+
+### Reading Big-O from code
+Sequential blocks **add**, nested blocks **multiply**, a loop with a fixed count is constant, halving each step is O(log n).
+
+| Code shape | Result |
+| --- | --- |
+| Two nested loops of `n` | O(n²) |
+| Inner loop always 20 times | O(n) |
+| Drop half each step | O(log n) |
+
+### The doubling test
+Ask "if `n` doubles, how much does the cost grow". Java does about **10⁸ simple operations** per second: O(n²) with `n = 10⁶` takes around 3 hours.
+
+| Big-O | When `n` doubles |
+| --- | --- |
+| O(log n) | one more step |
+| O(n) | doubles |
+| O(n²) | quadruples |
+
+### Three O(n²) sorts
+All three are O(n²); they differ in best case, being **stable** (equal keys keep their order) and number of swaps.
+
+```mermaid
+flowchart TD
+  I["Insertion: insert into sorted prefix"] --> I2["Stable, best O(n)"]
+  B["Bubble: swap adjacent pairs"] --> B2["Stable, most swaps"]
+  S["Selection: pick the smallest"] --> S2["Not stable, at most n-1 swaps"]
+```
+
+### Which one to pick
+If you must pick, pick **insertion sort**: near O(n) on nearly sorted data, which is why the JDK uses it for short runs of a few dozen elements.
+
+- Insertion: default, online, small arrays
+- Selection: only when writes are very expensive
+- Bubble: almost never
+- In practice: use `Arrays.sort`
+
+### Remember
+- O(n log n) is fine at `n = 10⁶`; O(n²) up to about `10⁴`.
+- The log base doesn't matter in Big-O.
+- `1 + 2 + ... + n = n(n+1)/2`, still O(n²).
+- `ArrayList.add` is O(1) amortized despite resizing.
+### Interview points
+- Why drop constants? → Only the growth rate matters for large `n`.
+- Why isn't selection sort stable? → Long-distance swaps jump over equal elements.
+- Why do libraries still use insertion sort? → Little overhead on short runs, near O(n).
+### Common mistakes
+- Selection sort comparing to `a[i]` instead of `a[min]`: `[3, 1, 2]` sorts wrong.
+- Timing on one machine and concluding the complexity.
+- Answering "space complexity" without saying whether input counts.
+::::
+
 ## 1. Algorithm complexity
 
 **Key idea:** complexity measures how cost grows as the input size `n` grows, by counting steps rather than timing seconds. Big-O is the shorthand for that growth.

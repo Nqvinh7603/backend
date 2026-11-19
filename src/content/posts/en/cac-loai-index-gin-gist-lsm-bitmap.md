@@ -24,6 +24,74 @@ A B-tree is great at "equal to", "within a range" and "sorted by", but backends 
 **Picture it:** a B-tree is a phone book sorted by name; GIN is the index at the back of a book (word → pages); GiST is a map split into nested regions; an LSM tree is a scratch pad you keep appending to and tidy up now and then.
 :::
 
+::::sheet
+### Pick the index by operator
+Indexes are matched by **operator and type**, not by column name. Look at `WHERE`/`ORDER BY` first, then choose the kind.
+
+| Query | PostgreSQL |
+| --- | --- |
+| `=`, ranges, sorting | B-tree |
+| Contains element, JSON, keyword | GIN |
+| Overlap, nearest | GiST / SP-GiST |
+| Rare value (`PROCESSING`) | Partial index |
+
+### GIN: the back-of-book index
+**GIN** is an inverted index: each element (tag, JSON key, word) points to the list of rows containing it. "Contains X and Y" intersects two lists.
+
+```mermaid
+flowchart TD
+  R1["id 1: kafka, java"] --> K["kafka → 1, 3"]
+  R3["id 3: kafka, redis"] --> K
+  R3 --> D["redis → 2, 3"]
+  Q["tags @> kafka, redis"] --> K
+  Q --> D
+```
+
+### Only the right operator uses GIN
+Same result, but the planner won't rewrite the query. GIN only serves operators in its **operator class**.
+
+```sql
+-- Seq Scan 18 ms: GIN not used
+WHERE 'tag49' = ANY(tags)
+-- GIN 3.6 ms
+WHERE tags @> ARRAY['tag49']
+-- jsonb ->> = needs an expression index
+WHERE (attrs->>'author_id')::int = 42
+```
+
+### GiST stops double bookings
+GiST is a tree of **bounding boxes** for ranges and coordinates. An **exclusion constraint** forbids two bookings of one room overlapping in time, even under concurrency.
+
+```sql
+EXCLUDE USING gist (
+  room_id WITH =,
+  during  WITH &&
+)  -- error 23P01 on overlap
+```
+
+### Bitmaps and LSM trees
+PostgreSQL has no stored bitmap index; it only builds **bitmaps at run time**. An **LSM tree** turns random writes into sequential ones and merges files in the background.
+
+- LSM write: memtable + WAL, flushed to an SSTable when full
+- LSM read: bloom filters skip files that surely lack the key
+- Fits write-heavy events, logs, time series
+- Risk: compaction falls behind, reads slow down, disk fills
+
+### Remember
+- Hash serves only `=`: no ranges, no sorting.
+- GIN returns rows unordered, so it pairs with Bitmap Heap Scan.
+- GIN `fastupdate` on: cheap writes, but p99 spikes.
+- Large initial load: create GIN after loading.
+### Interview points
+- Exclusion constraint vs UNIQUE? → Forbids overlapping ranges, not just equal values.
+- When choose an LSM tree? → Writes dominate, access by key.
+- Bitmap index vs bitmap scan? → Stored on disk, versus built in memory.
+### Common mistakes
+- Writing `= ANY(tags)` and wondering why GIN isn't used.
+- Stored bitmap indexes on an OLTP table: lock contention, deadlocks.
+- Checking overlap with `SELECT` then `INSERT`: a race between transactions.
+::::
+
 ## 1. Hash indexes: the missing pieces
 
 **Key idea:** a hash index only answers "equal to this value". A hash function deliberately **destroys ordering**, so there are no ranges, sorting, `UNIQUE` or multiple columns.

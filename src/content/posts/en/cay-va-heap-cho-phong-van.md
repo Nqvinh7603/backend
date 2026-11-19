@@ -37,6 +37,75 @@ flowchart TD
   R --> S["Skewed tree: explicit stack"]
 ```
 
+::::sheet
+### Traversing a binary tree
+Each node has at most two children. **DFS** goes deep with a stack (or the call stack), **BFS** goes level by level with a queue.
+
+| Traversal | Order | Use when |
+| --- | --- | --- |
+| Preorder | root, left, right | copy, serialize |
+| Inorder | left, root, right | BST in sorted order |
+| Postorder | left, right, root | height, deleting a tree |
+| Level order | level by level | print by level, nearest root |
+
+### Ask both children, combine
+Most tree problems are the recursion **ask both children, then combine**: height, diameter and LCA are all O(n). A skewed tree of depth n needs an explicit stack.
+
+```mermaid
+flowchart TD
+  Q{"What's asked?"} -->|"Info about the whole tree"| R["Recursion: ask children, combine"]
+  Q -->|"By level, nearest root"| B["BFS with a queue"]
+  Q -->|"BST, ordered"| I["Inorder or a min-max range"]
+  Q -->|"K largest"| H["Heap of size K"]
+  Q -->|"Median of a stream"| T["Two heaps"]
+```
+
+### Validate a BST with a range
+**BST**: every node on the left is smaller, every node on the right larger, across **the whole subtree**. Pass a `(low, high)` range down, don't just compare direct children.
+
+```java
+boolean valid(TreeNode n, long low, long high) {
+    if (n == null) return true;
+    if (n.val <= low || n.val >= high)
+        return false;
+    return valid(n.left, low, n.val)
+        && valid(n.right, n.val, high);
+}
+```
+
+### Heaps and PriorityQueue
+A **heap** is a nearly complete tree stored in an array, each parent smaller than its children (min-heap). Peek the smallest in O(1), add or remove in O(log n).
+
+- `new PriorityQueue<>()` is a **min-heap** by default
+- Max-heap: `Comparator.reverseOrder()`
+- `remove(o)` of an arbitrary element is O(n): avoid it in loops
+- A `for` loop isn't in priority order; `poll()` one by one
+
+### Top-K, median, TreeMap
+Keep a **min-heap of size K** for the K largest: its root is the one to throw out. For "nearest to x" on a changing set, use a `TreeMap`.
+
+| Problem | Approach | Cost |
+| --- | --- | --- |
+| Top-K largest | Min-heap of size K | O(n log K) |
+| Median of a stream | Max-heap + min-heap | Add O(log n) |
+| Merge K lists | Heap of list heads | O(N log k) |
+| Neighbours ≤ x, ≥ x | `TreeMap` floor, ceiling | O(log n) |
+
+### Remember
+- DFS costs O(height), BFS costs O(width).
+- BST inorder is sorted: use it for the k-th smallest.
+- The median's two heaps differ by at most one element.
+- Data in a DB: let `ORDER BY ... LIMIT K` on an index do it.
+### Interview points
+- Is `PriorityQueue` a min or max-heap? → Min-heap; pass `reverseOrder()` for max.
+- 100 largest of 10 million? → Min-heap of size 100, O(n log K).
+- Stream median too big for RAM? → Bucket counts, or t-digest, HDRHistogram.
+### Common mistakes
+- Recursion on a skewed 100,000-node tree: `StackOverflowError`.
+- A comparator written as `b - a`: overflow, the heap misorders silently.
+- Validating a BST by comparing only parent and direct children.
+::::
+
 ## 1. Binary trees: traversal and recursion
 
 **Key idea:** four traversals (preorder, inorder, postorder, level order) and one recursive template cover almost every problem. Be ready with the stack version too, because interviewers like to follow up with "now without recursion".
@@ -102,6 +171,7 @@ public class Main {
         String e = String.valueOf(expected), a = String.valueOf(actual);
         System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
     }
+
 
     public static void main(String[] args) {
         check("[1, 2, 3, 4, 5, 6, 7]", inorderIterative(sample()));

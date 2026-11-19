@@ -36,6 +36,71 @@ flowchart LR
   E3 --> X["7 / 2 == 3, tràn int"]
 ```
 
+::::sheet
+### Chương trình Java nhỏ nhất
+Một **class** có hàm **`main`**. Một file có tối đa một class `public`, tên file trùng tên class. `main` là `static` vì JVM gọi nó khi chưa có object nào.
+
+```java
+public class Greeting { // Greeting.java
+  public static void main(String[] args) {
+    System.out.print("2 + 3 = "); // không xuống dòng
+    System.out.println(2 + 3); // xuống dòng
+  }
+}
+```
+
+### Biên dịch và chạy
+**`javac`** dịch `.java` thành **bytecode** `.class` (mã trung gian JVM hiểu). **`java`** khởi động JVM, nhận **tên class** chứ không nhận file `.class`.
+
+- `javac Greeting.java`: sinh `Greeting.class`
+- `java Greeting`: chạy theo tên class
+- `java Greeting.java`: Java 11+, dịch trong bộ nhớ rồi chạy
+- Có package: `java com.vinhnq.demo.Greeting`
+
+### Ba loại lỗi
+Lỗi càng phát hiện muộn càng đắt. **Lỗi logic** không bao giờ tự báo, chỉ test mới bắt được.
+
+| Loại | Phát hiện lúc | Ví dụ |
+| --- | --- | --- |
+| Biên dịch | `javac` chạy | Thiếu `;`, sai tên biến |
+| Runtime | Chương trình chạy | `1 / 0`, gọi trên `null` |
+| Logic | Không bao giờ | Chia nguyên khi tính trung bình |
+
+### Chia nguyên và tràn int
+Hai `int` chia nhau là **chia nguyên**, cắt phần lẻ. `int * int` vượt 32 bit thì **quay vòng âm** mà không báo gì.
+
+```java
+int a = 7 / 2;        // 3
+double b = 7.0 / 2;   // 3.5
+double c = 1 / 3;     // 0.0: chia nguyên trước
+int n = 1_000_000 * 1_000_001; // số âm
+long m = 1_000_000L * 1_000_001; // đúng
+Math.multiplyExact(x, y); // tràn thì ném lỗi
+```
+
+### Số thực có luật riêng
+Số nguyên và số thực xử lý chia cho 0 khác nhau. **`double`** không biểu diễn chính xác phần lớn số thập phân, nên không so bằng `==`.
+
+- `1 / 0` ném `ArithmeticException`
+- `1.0 / 0` ra `Infinity`, không ném lỗi
+- So bằng ngưỡng: `Math.abs(a - b) < 1e-9`
+
+### Ghi nhớ
+- Tên file trùng tên class `public`.
+- `java` nhận tên class, không nhận `.class`.
+- Lỗi logic nguy hiểm nhất vì im lặng.
+- Một vế số thực thì phép chia mới ra số thực.
+### Điểm phỏng vấn
+- Vì sao `main` là `public static`? → JVM gọi khi chưa có object, từ ngoài class.
+- `7 / 2` ra mấy? → 3, chia nguyên; viết `7.0 / 2` ra 3.5.
+- Vì sao tích ra số âm? → `int` 32 bit tràn; dùng `long`.
+### Lỗi thường gặp
+- Gõ `java Greeting.class`, nhận lỗi không tìm thấy class.
+- Viết `4 * (1 - 1/3 + 1/5)` và nhận ra 4.
+- So hai `double` bằng `==` rồi thắc mắc kết quả sai.
+::::
+
+
 ## 1. Hello World và cú pháp tối thiểu
 
 **Ý chính:** chương trình Java nhỏ nhất là một class có hàm `main`. Ta biên dịch nó thành bytecode bằng `javac` rồi chạy bằng `java`.

@@ -24,6 +24,81 @@ The OS shows up when things go wrong: a load average of 40 with idle CPUs, `unab
 **Picture it:** the kernel is a building's front desk. Guests (applications) can't walk into the storeroom and must ask at the desk (a system call); the desk decides who gets the meeting room (the CPU) and for how long.
 :::
 
+::::sheet
+### What the kernel does
+The **kernel** is the OS core, running with the highest privilege and the only part that touches hardware directly. Apps ask it for help via **system calls**.
+
+- Abstraction: apps call `read(fd, buf, n)`, drivers handle hardware
+- Protection: a buggy app only kills itself
+- Sharing: hundreds of processes share a few cores
+- Linux is monolithic: scheduler, network, drivers all in kernel
+
+### System calls
+Apps run in **user mode**, where the CPU refuses privileged instructions. A system call is a **trap** (a deliberate switch to kernel mode), not a hardware interrupt; each costs ~100 ns to a few µs.
+
+```mermaid
+sequenceDiagram
+  participant App as Application
+  participant Libc as glibc
+  participant K as Kernel
+  App->>Libc: read(fd, buf, 4096)
+  Libc->>K: syscall instruction
+  K-->>Libc: sysret, byte count
+  Libc-->>App: result or errno
+```
+
+### Processes and threads
+A process has its own memory; threads run inside it and share that memory. To Linux both are a **`task_struct`**; Java platform threads map **1:1** to OS threads.
+
+| | Process | Thread |
+| --- | --- | --- |
+| Address space | Own | Shared |
+| One crashes | The other is fine | Can kill the whole process |
+| Context switch | Swaps page tables, loses TLB | Keeps page tables |
+
+### Context switches and load average
+Switching threads costs **1–5 µs** directly, plus cold caches. Linux **load average** also counts tasks waiting on disk (`D`), so high load doesn't always mean CPU shortage.
+
+```bash
+vmstat 1                  # cs: switches/s, r: waiting
+pidstat -w -t -p <pid> 1  # voluntary and involuntary
+top -H -p <pid>           # %CPU per Java thread
+```
+
+### CPU quota in containers
+A CPU limit is a **quota per 100 ms period**: `limits.cpu: 1` gives the whole container 100 ms of CPU each period. A parallel GC burst uses it up early and the pod is **throttled** until the next period.
+
+```mermaid
+flowchart TD
+  A["limits.cpu: 1 → cpu.max 100000 100000"] --> B["8 threads run in parallel"]
+  B --> C["100 ms quota gone after 12.5 ms"]
+  C --> D["Frozen until the next period"]
+  D --> E["p99 rises at 40% average usage"]
+```
+
+### Signals and PID 1
+Stopping a pod: Kubernetes sends **SIGTERM** to PID 1, waits 30 seconds, then **SIGKILL**. A shell-form `ENTRYPOINT` makes `sh` PID 1, and it doesn't forward signals.
+
+- Exec form: `["java", "-jar", "app.jar"]`
+- Or `exec java $JAVA_OPTS -jar app.jar`
+- Exit 143: died from SIGTERM; 137: SIGKILL
+- Need a real init: `tini`
+
+### Remember
+- A system call is a trap; the harm is calling too often, so buffer.
+- Virtual threads are M:N over a few carrier threads.
+- CPU-bound pools sized to cores, I/O pools larger.
+- The JVM derives `availableProcessors()` from the cgroup quota.
+### Interview points
+- Is a system call an interrupt? → No, a trap via the `syscall` instruction.
+- Load 40 on 8 cores, CPU idle? → Usually disk: `D` tasks are counted.
+- Pod at 40% CPU still slow? → Throttled per 100 ms period, check `cpu.stat`.
+### Common mistakes
+- Raising `-Xmx` for `unable to create native thread`.
+- Unbuffered `FileInputStream.read()` per byte: one syscall per byte.
+- Shell-form `ENTRYPOINT`: Java misses SIGTERM, no graceful shutdown.
+::::
+
 ## 1. The operating system and the kernel
 
 **Key idea:** the kernel is the core of the OS: it runs with the highest privilege and is the only part that touches the hardware directly. Applications reach the hardware through system calls.

@@ -24,6 +24,70 @@ Khi các thread **dùng chung dữ liệu**, ba lỗi xuất hiện: số đếm
 **Hình dung:** biến dùng chung là một tấm bảng trắng; race là hai người cùng đọc số 10, cùng xoá rồi cùng viết 11.
 :::
 
+::::sheet
+### Race condition là gì
+`count++` là ba bước **đọc, cộng, ghi**. Hai thread cùng đọc 10, cùng ghi 11 là mất một lượt: 4 thread × 1 triệu lần chỉ ra khoảng 1,25 triệu.
+
+- **Read-modify-write**: `count++`, `balance -= amount`
+- **Check-then-act**: `if (stock > 0) stock--`
+- Giữa lúc kiểm tra và lúc làm, thread khác đã đổi
+- Kết quả phụ thuộc thứ tự xen kẽ, mỗi lần chạy một số
+
+### Ba cách sửa
+Chọn theo số biến cần bảo vệ và mức tranh chấp. Tốt nhất là **không chia sẻ trạng thái**.
+
+| Công cụ | Hợp khi |
+| --- | --- |
+| `synchronized`, lock | nhiều biến, check-then-act |
+| `AtomicInteger` (CAS) | một biến |
+| `LongAdder` | rất nhiều thread cùng cộng |
+| Lock, constraint ở database | nhiều instance |
+
+### Visibility và volatile
+Không đồng bộ, thread ghi mà thread khác có thể **không bao giờ thấy**: JIT được biến vòng lặp thành `while (true)`. **`volatile`** bảo đảm nhìn thấy, không bảo đảm nguyên tử.
+
+```java
+static volatile boolean running = true;
+// worker
+while (running) { spins++; }
+// main
+running = false;   // worker dừng nhờ volatile
+```
+
+### Happens-before
+Thread B chỉ chắc thấy ghi của A khi có quan hệ **happens-before**. Nhờ bắc cầu, ghi biến thường trước một ghi `volatile` cũng được thấy.
+
+- `unlock` happens-before `lock` sau trên cùng monitor
+- Ghi `volatile` happens-before đọc sau đó
+- Trước `t.start()` thấy được trong `t`
+- Việc của `t` thấy được sau `t.join()`
+
+### Deadlock
+Các thread giữ lock và chờ lock của nhau theo **vòng tròn**. Cần đủ bốn điều kiện Coffman; phá một là hết.
+
+```mermaid
+flowchart TD
+  C["Thread checkout"] -->|giữ| O(("ORDERS"))
+  R["Thread restock"] -->|giữ| I(("INVENTORY"))
+  C -.->|chờ| I
+  R -.->|chờ| O
+```
+
+### Ghi nhớ
+- Một trạng thái chỉ được bảo vệ bởi đúng một lock.
+- Khoá theo thứ tự cố định, ví dụ id tăng dần.
+- `tryLock` có timeout, backoff ngẫu nhiên tránh livelock.
+- `jstack` in "Found one Java-level deadlock".
+### Điểm phỏng vấn
+- Vì sao `count++` không an toàn? → Ba bước đọc-cộng-ghi, thread xen vào giữa.
+- `volatile` có thay `synchronized` được không? → Không: chỉ nhìn thấy, không nguyên tử.
+- Tránh deadlock thế nào? → Khoá theo thứ tự cố định hoặc `tryLock` timeout.
+### Lỗi thường gặp
+- Tách `get()` và `decrementAndGet()`: từng bước atomic, cả cụm thì không.
+- Trộn `synchronized` và `ReentrantLock` cho cùng một trạng thái.
+- Dùng lock trong JVM để giữ bất biến giữa nhiều instance.
+::::
+
 ## 1. Race condition: khi nhiều thread cùng sửa một biến
 
 **Ý chính:** `count++` không phải một bước mà là đọc, cộng, ghi. Hai thread xen vào giữa nhau thì mất lượt cộng; sửa bằng lock, CAS hoặc bộ đếm chia ô.

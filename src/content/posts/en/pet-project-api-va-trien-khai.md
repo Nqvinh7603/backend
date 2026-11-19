@@ -25,6 +25,74 @@ This post continues [part 1](/en/posts/pet-project-thuc-hanh) (read its sections
 **Picture it:** a ticket booth that tears off a ticket only if the seat is free **at the moment of tearing**, not when the customer asked "any seats left?".
 :::
 
+::::sheet
+### The two key APIs
+Search is a **`GET` with query parameters** (read-only, cacheable, shareable). Booking is **`POST /bookings`** with an `Idempotency-Key` header.
+
+| API | Success | Main errors |
+| --- | --- | --- |
+| `GET /api/v1/hotels?city=&sleeps=…` | 200 | 400 |
+| `GET /api/v1/hotels/{hotelId}` | 200 | 404 |
+| `POST /api/v1/bookings` | 201 + `Location` | 409 sold out |
+
+### Preventing overbooking
+Check-then-act (read "a room is left", then write) lets two requests through. Fold the check and the decrement into **one conditional UPDATE** over every night.
+
+```sql
+UPDATE room_inventory
+SET    booked_rooms = booked_rooms + :qty
+WHERE  room_type_id = :roomTypeId
+  AND  stay_date >= :checkin
+  AND  stay_date <  :checkout
+  AND  total_rooms - booked_rooms >= :qty;
+-- rows == nights, otherwise roll back
+```
+
+### The booking flow
+Everything runs in one `@Transactional`; throwing a `RuntimeException` rolls back the nights already taken. The real idempotency guard is **`UNIQUE (user_id, idempotency_key)`**.
+
+```mermaid
+flowchart TD
+  A["POST /bookings + Idempotency-Key"] --> B{"Booking for this key?"}
+  B -->|"Yes"| C["Return existing booking"]
+  B -->|"No"| D["Conditional UPDATE"]
+  D --> E{"Rows == nights?"}
+  E -->|"No"| F["Roll back, 409"]
+  E -->|"Yes"| G["Save PENDING 15 min, 201"]
+```
+
+### Package structure
+**Package by feature** (`hotel`, `inventory`, `booking`), layered inside. A booking change only touches the `booking` folder.
+
+- Controller → service → repository, no reverse or skipping.
+- Entities never leave the service; controllers return DTOs.
+- Lock the rules in with ArchUnit architecture tests.
+- "Today" uses the hotel's time zone via an injected `Clock`.
+
+### What to test
+Many unit tests at the base, few E2E at the top. The most valuable is a **concurrency test** on real MySQL via Testcontainers.
+
+| Kind | Example |
+| --- | --- |
+| Unit | Multi-night pricing, coupons |
+| `@WebMvcTest` | Missing `Idempotency-Key` → 400 |
+| Concurrency | 20 threads race for 1 room → exactly 1 wins |
+
+### Remember
+- Nights are half-open `[checkin, checkout)`, consistently everywhere.
+- The expiry job also uses a conditional update.
+- Money is `BigDecimal`, compared with `compareTo`.
+- Lists use DTO projections to avoid N+1.
+### Interview points
+- Two people book the last room? → Conditional UPDATE, affected rows equal nights.
+- Why real MySQL, not H2? → H2 differs in syntax, CHECK, locking.
+- Expiry job on 3 instances? → `WHERE status = 'PENDING'` or ShedLock.
+### Common mistakes
+- Trusting the `findBy...` at the top to block duplicate keys.
+- Using `@FutureOrPresent`, so "today" follows the JVM time zone.
+- Calling `this.create(...)` inside the class, bypassing the transaction.
+::::
+
 ## 1. API list
 
 **Key idea:** nine endpoints under `/api/v1`, following the shared REST conventions. The two that matter most are search (`GET /hotels` with query parameters) and booking (`POST /bookings` with an `Idempotency-Key`).

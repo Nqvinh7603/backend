@@ -38,6 +38,66 @@ flowchart LR
   R --> O["Owner + review date"]
 ```
 
+::::sheet
+### What an ADR is
+An **ADR** (Architecture Decision Record) records **one** architectural decision with its reasons, rejected options and cost, so later readers understand "why the system is like this".
+
+- **Context**: the problem and constraints
+- **Decision**: what was chosen, with trade-offs
+- **Alternatives**: rejected options and why
+- **Consequences**: good and bad effects; plus **Status**
+
+### An ADR's life cycle
+An ADR is a historical record: once `Accepted`, **don't edit it**. Changed your mind? Write a new ADR and mark the old one.
+
+```mermaid
+flowchart TD
+  A["ADR-004: Accepted"] -->|"never edit content"| K["Original reasons kept"]
+  A -->|change of mind| N["ADR-011: Supersedes ADR-004"]
+  N --> O["ADR-004: Superseded by ADR-011"]
+```
+
+### Measurable quality requirements
+"Fast and stable" can't be checked. Each requirement needs **a number, measurement conditions** and a method; latency as a percentile, never an average.
+
+| Metric | Expected | Actual |
+| --- | --- | --- |
+| Throughput over 15 min | ≥ 1,500 TPS | 1,720 TPS |
+| Latency at 1,500 TPS | p99 ≤ 300 ms | p99 = 410 ms |
+| RPO / RTO | 0 / ≤ 5 min | Not rehearsed |
+
+### From Actual to the risk register
+The **Actual** column turns wishes into checks. A row that misses (p99 410 ms) or is unproven (failover) becomes a risk.
+
+| Risk | Fix | Status |
+| --- | --- | --- |
+| p99 410 ms > 300 ms | Fraud check goes async | In progress |
+| Failover never rehearsed | Rehearse on staging | Scheduled |
+| Countries with over 3 levels | Add a column when needed | Accepted |
+
+### A schema that answers risks
+In the address component's solution design, each special column answers a specific risk.
+
+- `admin_level1..3`: generic admin-level columns, not per-country names
+- UNIQUE `request_id`: safe when the client retries
+- `version`: optimistic locking when user and job both edit
+- `verify_status`: an explicit state, not a boolean flag
+
+### Remember
+- No Alternatives means no decision, just a description.
+- Every risk row needs an owner and a review date.
+- "Accepted" must say who accepted it and why.
+- No fourth admin level yet, because of YAGNI.
+### Interview points
+- Why isn't "1,500 TPS" enough? → No measurement conditions, so it can't be checked.
+- Changing an Accepted ADR? → Write a new one that Supersedes it, keep the old.
+- A quality requirement that changes architecture? → p99 ≤ 300 ms forces async fraud checks.
+### Common mistakes
+- Editing an old ADR to match today, erasing the original reasons.
+- Stating throughput without duration, payload or measurement environment.
+- A risk register with no owners: everyone knows, nobody acts.
+::::
+
 ## 1. ADRs: recording decisions and their reasons
 
 **Key idea:** an ADR (Architecture Decision Record) captures **one** architectural decision with its reasons, the rejected options and the price paid, so later readers understand why the system is the way it is.

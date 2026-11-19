@@ -36,6 +36,76 @@ flowchart LR
   D --> DI["DI/Spring: wiring at the composition root"]
 ```
 
+::::sheet
+### What SOLID is for
+SOLID is five ways to lower the **cost of change**: a typical business change touches fewer files, fewer people, fewer tests.
+
+| Letter | One-line idea |
+| --- | --- |
+| S, O | One actor per class; new variant, new class |
+| L | A subtype keeps its supertype's contract |
+| I, D | Role interfaces; the business owns the interface |
+
+### One actor, one reason to change
+SRP isn't "few methods": a class serves **one actor**, a group of people who can ask it to change. The sample report mixes finance, operations and IT.
+
+```mermaid
+flowchart TD
+  J["DailyReportJob: orchestrates"] --> R["RevenueCalculator: finance"]
+  J --> C["CsvFormatter: operations"]
+  J --> S["ReportSender: sends mail"]
+```
+
+### Add variants via an extension point
+OCP: add a STAFF customer with 30% off as one new class implementing **`DiscountPolicy`**; `RevenueCalculator` doesn't change a line.
+
+```java
+interface DiscountPolicy {
+  boolean supports(CustomerType type);
+  BigDecimal apply(BigDecimal amount);
+}
+// Spring injects List<DiscountPolicy>
+```
+
+### A subtype's contract
+LSP: whatever works with the supertype must work with every subtype. The compiler checks signatures only; the **behavioural contract** needs a contract test.
+
+- Preconditions no stronger than the parent's
+- Postconditions no weaker than the parent's
+- Invariants preserved
+- No new `RuntimeException` the client doesn't expect
+
+### Small interfaces and dependency direction
+ISP: a client only sees the methods it uses. DIP: an interface like `ReportSender` lives in the **business package**, infrastructure implements it; DI is just wiring.
+
+| Concept | Answers the question |
+| --- | --- |
+| DIP | Where the interface lives, who imports whom |
+| IoC | Who controls the flow |
+| DI | How an object gets its dependencies |
+
+### When SOLID hurts
+Applied to imagined changes, it only adds classes and indirection. Measure by the **cost of change**, not by how many principles you "follow".
+
+- A single-implementation interface is usually waste, except infrastructure boundaries
+- Rule of three: extract the extension point at the third variant
+- Ten classes always edited together are worse than one
+
+### Remember
+- S: split by actor, not by method count.
+- O: for a closed set of variants, sealed + `switch` is fine.
+- I: empty methods or `UnsupportedOperationException` signal a violation.
+- D: the abstraction belongs to the business side.
+### Interview points
+- What is a responsibility in SRP? → An actor who can ask the class to change.
+- How does DIP differ from DI? → DIP is dependency direction, DI is wiring.
+- An LSP violation example? → Subtype throws on input the parent accepts.
+### Common mistakes
+- Adding interfaces and factories "for later" with only one implementation.
+- A "business" interface returning Spring Data's `Page<BookingEntity>`.
+- Splitting into microservices just because of SRP.
+::::
+
 ## 1. Single Responsibility: one actor, one reason to change
 
 **Key idea:** SRP doesn't say "a class does one thing" or "has few methods"; it says a class should serve **one actor**, one group of people who can ask it to change. Two groups asking for changes to the same class means two responsibilities.

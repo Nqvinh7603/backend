@@ -25,6 +25,75 @@ Hệ thống **xoá mềm** (soft delete: đổi `status` thành `INACTIVE` thay
 **Hình dung:** dọn kho bằng cách chở từng xe nhỏ ra bãi lưu trữ, mỗi chuyến ghi sổ xong mới đi chuyến sau; không chặn cổng kho cả ngày để chở một chuyến khổng lồ.
 :::
 
+::::sheet
+### Vì sao không xoá một phát
+Một câu `DELETE` hàng triệu dòng là một **transaction rất dài**, và cả database trả giá cho nó.
+
+- Lock các dòng lâu, chặn giao dịch khác
+- WAL/binlog dồn, **replica bị trễ**, có thể đầy đĩa
+- PostgreSQL để lại dead tuple; InnoDB phình undo log
+- Lỗi giữa chừng là rollback toàn bộ
+
+### Vòng lặp xoá theo batch
+Lặp "lấy N id, archive, xoá, commit, nghỉ" tới khi hết dòng. Mỗi **batch** 500–5000 dòng, một transaction ngắn dưới vài giây.
+
+```mermaid
+flowchart TD
+  Q["Lấy tối đa N id"] --> E{"Còn dòng?"}
+  E -->|"không"| D["Log, metric, nhả lock"]
+  E -->|"có"| A["Copy sang archive"]
+  A --> X["Xoá N dòng"]
+  X --> C["Commit batch"]
+  C --> P["Nghỉ ngắn"]
+  P --> Q
+```
+
+### Archive và xoá cùng transaction
+Xoá cứng không đảo ngược được. Bảng archive cùng DB là cách duy nhất **atomic** với lệnh xoá: không dòng nào mất mà chưa backup.
+
+```sql
+WITH batch AS (SELECT id FROM products
+  WHERE status = 'INACTIVE' AND updated_at < :cutoff
+  ORDER BY id LIMIT :n FOR UPDATE SKIP LOCKED),
+archived AS (INSERT INTO products_archive
+  SELECT p.*, now() FROM products p
+  JOIN batch b ON b.id = p.id RETURNING id)
+DELETE FROM products p USING archived a
+WHERE p.id = a.id;
+```
+
+### Index, khoá ngoại và giới hạn
+Batch chỉ nhanh khi có **index** cho điều kiện lọc; xoá theo điều kiện nên dừng ở đâu, chạy lại cũng đúng.
+
+| Điểm | Cách làm |
+| --- | --- |
+| Index | `(status, updated_at)` hoặc partial index |
+| Khoá ngoại | Xoá bảng con trước; cẩn thận `CASCADE` |
+| Thời gian | Giờ thấp điểm, dừng sau X phút |
+
+### Partition hay xoá theo batch
+Bảng partition theo thời gian thì dọn dữ liệu là **`DROP PARTITION`**: một tháng 65.000 dòng mất 2 ms, so với `DELETE` 316 ms kèm WAL.
+
+| Cách | Hợp khi |
+| --- | --- |
+| Xoá theo batch | Mọi bảng, dữ liệu nghiệp vụ |
+| `DROP PARTITION` | Log, event, lịch sử |
+
+### Ghi nhớ
+- Batch nhỏ, transaction ngắn, nghỉ giữa các batch.
+- Archive và xoá trong cùng transaction.
+- Không có index thì mỗi batch là một full scan.
+- Alert theo lần thành công gần nhất, ví dụ 25 giờ.
+### Điểm phỏng vấn
+- Xoá 50 triệu dòng production thế nào? → Batch có index, archive cùng transaction, giới hạn giờ.
+- `SKIP LOCKED` giúp gì? → Bỏ qua dòng đang khoá, không chờ, không tranh.
+- Biết cron âm thầm ngừng chạy? → Dead man's switch theo `job_last_success_timestamp`.
+### Lỗi thường gặp
+- Chỉ log lỗi: job không chạy thì không có log nào.
+- Job "mỗi năm một lần": lỡ một lần chờ 12 tháng.
+- Archive dữ liệu cá nhân mà người dùng đã yêu cầu xoá hẳn.
+::::
+
 ## 1. Xoá dữ liệu cũ an toàn
 
 **Ý chính:** xoá từng batch nhỏ, mỗi batch một transaction ngắn, archive trước khi xoá trong cùng transaction đó. Job phải dừng giữa chừng được, chạy lại được và báo động được khi nó không chạy.

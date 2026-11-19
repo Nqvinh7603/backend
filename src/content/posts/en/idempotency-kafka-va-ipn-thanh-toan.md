@@ -27,6 +27,77 @@ Read first: [part 1](/en/posts/idempotency-trong-he-thong-phan-tan), and [transa
 **Picture it:** the dedupe table is a delivery sign-off book: once a parcel is signed for, a courier bringing it again just hears "already received".
 :::
 
+::::sheet
+### An idempotent Kafka consumer
+An **at-least-once** consumer can receive the same message again. Record "processed" in a **`processed_message`** table in the **same transaction** as the business change; commit the offset afterwards.
+
+```java
+@KafkaListener(topics = "wallet-transactions")
+@Transactional
+public void on(FundTransferEvent e) {
+    int fresh = jdbc.update("""
+      INSERT INTO processed_message VALUES (?, ?)
+      ON CONFLICT DO NOTHING""", GROUP, e.messageId());
+    if (fresh == 0) return; // duplicate: skip
+    notifications.save(Notification.from(e));
+}
+```
+
+### The dedupe key must be stable
+If the producer retries at the application level and generates a **new `message_id`**, deduplicating on that id catches nothing. Use a stable **business key** instead.
+
+- A retry that builds a new event: new id, slips through
+- A business key like `(user_id, request_id)`: caught
+- Keep markers longer than retention plus the replay window
+- Emails, API calls: accept duplicates or go through a task table
+
+### The idempotent producer
+**`enable.idempotence`** lets the broker spot a batch resent after a lost ack, using the **PID and sequence number**. It only stops duplicates from the client's internal retries, within one session.
+
+| Requirement | Value |
+| --- | --- |
+| `acks` | `all` |
+| `max.in.flight` | ≤ 5 |
+| On by default | Since Kafka 3.0 |
+
+### IPN is the source of truth
+The payment gateway reports results two ways. The **IPN** calls the backend directly, signed, possibly several times; the **return URL** goes through the browser and is for display only.
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant BE as Backend
+  participant PG as Payment gateway
+  PG->>BE: signed IPN, may be resent
+  BE-->>PG: received code
+  PG->>B: redirect to return URL
+  B->>BE: ask for the real status
+```
+
+### An idempotent IPN handler
+Check in order, then update with a **conditional update** following the state machine. A resend gets "already confirmed", **not** an error.
+
+- Verify the signature first
+- Compare the amount with the order
+- Only transition from `PENDING_PAYMENT`
+- A reconciliation job patches orders that missed the IPN
+
+### Remember
+- The dedupe marker and the business change commit together.
+- The dedupe key must stay the same across every retry.
+- The idempotent producer only covers internal client retries.
+- IPN is the truth; the return URL is for display.
+### Interview points
+- An idempotent consumer? → Insert marker ON CONFLICT in the same transaction, commit offset after.
+- Why not trust the return URL? → Goes through the browser, tamperable, may never arrive.
+- Exactly-once exists, why idempotent? → DB writes and emails are outside Kafka's transaction.
+### Common mistakes
+- Deduplicating on `message_id` when producer retries create new messages.
+- Setting `acks=1` without explicit idempotence: silently turned off.
+- Returning an error to a resent IPN, so the gateway keeps resending.
+::::
+
+
 ## 1. Idempotent Kafka consumers
 
 **Key idea:** an at-least-once consumer can receive the same message again, so record a "processed" marker in the database in the same transaction as the business change. A redelivered message hits the primary key and is skipped.

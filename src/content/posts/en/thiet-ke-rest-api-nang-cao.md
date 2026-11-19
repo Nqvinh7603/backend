@@ -43,6 +43,75 @@ mindmap
     Sort via whitelist
 ```
 
+::::sheet
+### Safe and idempotent
+**Safe** = doesn't change server state; **idempotent** = sending it 1 or N times leaves the same server state. Both describe the server, not the response.
+
+| Method | Safe | Idempotent |
+| --- | --- | --- |
+| GET, HEAD | Yes | Yes |
+| PUT, DELETE | No | Yes |
+| POST, PATCH | No | POST no, PATCH not guaranteed |
+
+### Why idempotency matters
+Clients, proxies, HTTP libraries and service meshes **retry automatically** on timeout. Blindly retrying a money-transfer POST creates a second transaction.
+
+- A second DELETE returning 404 is still idempotent
+- JSON Merge Patch is idempotent, "add 10" isn't
+- POST can be made idempotent with an Idempotency-Key
+- Auto-retry only idempotent methods
+
+### URLs through an API gateway
+URLs are plural nouns, versioned, kebab-case. A **service name** at the start of the path lets the gateway route by prefix but exposes internal structure.
+
+| Style | Fits |
+| --- | --- |
+| `/order-service/v1/orders` | Internal APIs |
+| `/v1/orders`, gateway maps it | Public, mobile, partner APIs |
+
+### The two problems with OFFSET
+`OFFSET 100000` reads and discards 100,000 rows, so it's **O(offset)**. Rows deleted between two calls shift data across page boundaries: **skipped rows**.
+
+```sql
+... ORDER BY id LIMIT 5 OFFSET 0;  -- 1,2,3,4,5
+DELETE FROM users WHERE id IN (2, 3);
+... ORDER BY id LIMIT 5 OFFSET 5;  -- 8..12, 6, 7 lost
+... WHERE id > 5 ORDER BY id LIMIT 5; -- 6..10
+```
+
+### Cursors and deferred joins
+A **cursor** filters rows after the last row of the previous page, so deep pages are as fast as the first. If you must "jump to page 37", a **deferred join** is about 10x cheaper but still O(offset).
+
+```mermaid
+flowchart TD
+  A{"Need to jump to page N?"} -->|"No"| B["Cursor: WHERE (created_at, id) < last"]
+  B --> C["Unique sort key, matching index, opaque cursor"]
+  A -->|"Yes"| D["Deferred join: ids from the index"]
+  D --> E["PostgreSQL needs VACUUM to be fast"]
+```
+
+### Safe sorting and filtering
+Allow sorting only by **whitelisted** fields, map API field names to real columns, and always add `id` as a tie-breaker.
+
+- Blocks SQL injection through column names
+- Stops sorting on unindexed columns, which full-scans
+- The server re-applies filters and permissions, never trusts the cursor
+
+### Remember
+- State whether `page` starts at 0 or 1.
+- Fetch `limit + 1` rows for `has_next`, skip `COUNT(*)`.
+- Base64 isn't encryption: clients can edit the cursor.
+- Run an OpenAPI diff in CI to block breaking changes.
+### Interview points
+- Idempotent but not safe? → PUT, DELETE.
+- What makes a cursor correct? → Unique sort key, matching index, opaque cursor.
+- Service names in public URLs? → No, splitting a service becomes breaking.
+### Common mistakes
+- A sync job looping over OFFSET pages loses data when rows are deleted.
+- Forcing a second DELETE to return 204 "for idempotency".
+- Sorting by `updated_at`: rows jump between pages.
+::::
+
 ## 1. Mindset: design first, code second
 
 **Key idea:** designing the API before coding is far cheaper than fixing it later, because a public API is the hardest thing to change: you don't control the clients.

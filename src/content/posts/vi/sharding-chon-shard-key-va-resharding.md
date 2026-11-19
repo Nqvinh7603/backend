@@ -24,6 +24,79 @@ Partition trong một server đã có ở bài [JOIN và partition](/posts/join-
 **Hình dung:** shard như chia một thư viện ra nhiều toà nhà. Chọn quy tắc xếp sách (shard key) sai thì người đọc phải chạy qua mọi toà để tìm một cuốn.
 :::
 
+::::sheet
+### Khi nào cần shard
+Shard khi một node (đã có index, cache, replica, partition) không chịu nổi **tải ghi** hoặc **dung lượng**. Đọc nhiều thì replica và cache thường đủ.
+
+- Gợi ý: ≥ 50M dòng thì partition trước
+- ≥ 200M dòng hoặc ≥ 3.000 TPS ghi thì nghĩ tới shard
+- Đừng shard sớm "cho chắc"
+
+### Range, hash hay directory
+Không chiến lược nào vừa chia đều vừa giữ truy vấn theo khoảng rẻ. **Hash** là lựa chọn mặc định.
+
+| Chiến lược | Ưu | Nhược |
+| --- | --- | --- |
+| Range | Truy vấn khoảng rẻ | Điểm nóng ở shard mới nhất |
+| Hash | Chia đều | Khoảng phải hỏi mọi shard |
+| Directory | Di chuyển từng key | Bảng tra là nút thắt |
+
+### Logical shard tránh băm lại
+`hash % N` làm gần như mọi key đổi chỗ khi N đổi. **Logical shard**: `hash % 1024` không bao giờ đổi, chỉ bản đồ logic → vật lý thay đổi.
+
+```mermaid
+flowchart TD
+  K["order user_id=42"] --> H["hash(42) % 1024 = 517"]
+  H --> M{"Bản đồ logical → vật lý"}
+  M -->|"0–255"| D0["DB 0"]
+  M -->|"256–511"| D1["DB 1"]
+  M -->|"512–767"| D2["DB 2"]
+  M -->|"768–1023"| D3["DB 3"]
+```
+
+### Chọn shard key
+Liệt kê truy vấn phổ biến nhất trước, rồi chọn key mà truy vấn đó **luôn có**. Ví dụ đơn hàng theo `HASH(user_id)`, tin nhắn Discord theo `HASH(channel_id)`.
+
+- **Thực thể gốc**: dữ liệu liên quan cùng một shard
+- **Nhỏ**: `bigint` tốt hơn chuỗi dài
+- **Nhiều giá trị**: `country_code` ~200 giá trị là tệ
+- Không đổi theo thời gian
+
+### Truy vấn xuyên shard
+Truy vấn không có shard key thành **scatter-gather**: hỏi mọi shard, độ trễ bằng shard chậm nhất. Join và transaction xuyên shard gần như không có.
+
+| Nhu cầu | Cách làm |
+| --- | --- |
+| Đơn theo `shop_id` | Bảng `order_by_shop` qua outbox/CDC |
+| Email unique toàn cục | Bảng tra `email → user_id` |
+| Join bảng nhỏ | Nhân bản lên mọi shard |
+
+### Resharding không downtime
+Làm một lần cho vài năm, ví dụ 1.024 logical shard trên 16 DB. Về sau chỉ chuyển **nguyên khối** logical shard sang máy mới.
+
+```mermaid
+flowchart TD
+  A["Copy nền: snapshot + CDC"] --> B["So số dòng, checksum"]
+  B --> C["Chặn ghi vài giây, lag về 0"]
+  C --> D["Đổi bản đồ, mở ghi"]
+  D --> E["Giữ dữ liệu cũ rồi xoá"]
+```
+
+### Ghi nhớ
+- Hash chia đều key, không chia đều tải.
+- Consistent hashing: thêm server chỉ khoảng 1/N key di chuyển.
+- Nhúng shard vào ID: đọc `order_id` là biết shard.
+- Mỗi shard vẫn cần primary + replica.
+### Điểm phỏng vấn
+- Partition khác shard thế nào? → Partition trong một máy, shard chia ra nhiều máy.
+- Đang `hash % 8`, cần lên 12? → Chuyển sang logical shard, di chuyển bằng CDC.
+- Bảng transaction thanh toán shard thế nào? → Không shard tới khi buộc phải.
+### Lỗi thường gặp
+- Shard theo range thời gian, 98% truy cập dồn vào một shard.
+- Tưởng unique constraint vẫn đúng trên toàn bộ các shard.
+- Double-write không job đối soát, sót đường ghi.
+::::
+
 ## 1. Khi nào cần shard
 
 **Ý chính:** shard khi một node (kể cả đã có index tốt, cache, replica, partition) không chịu nổi **tải ghi** hoặc **dung lượng**. Đọc nhiều thì replica và cache thường đủ.

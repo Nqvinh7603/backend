@@ -25,6 +25,74 @@ tags: [erd, foreign-key, join, group-by, sql-execution-order]
 **Picture it:** a JOIN is matching two lists on a shared code. A LEFT JOIN keeps the left list intact and leaves a blank next to anyone without a match.
 :::
 
+::::sheet
+### Three kinds of relationship
+An **ERD** draws entities, attributes and relationships before any `CREATE TABLE`. Each relationship becomes a **foreign key** (FK) or a junction table.
+
+| Relationship | Example | Implementation |
+| --- | --- | --- |
+| 1-1 | Student and ID card | FK plus `UNIQUE` |
+| 1-n | Course with many chapters | FK on the "many" side |
+| n-n | Students and subjects | Junction table, composite PK |
+
+### Deleting a parent row
+The default `ON DELETE` (`RESTRICT`) **blocks deleting a parent that still has children**. `CASCADE` deletes them too, `SET NULL` clears the child FK.
+
+- Important data (orders): keep `RESTRICT`
+- `CASCADE`: one `DELETE` can wipe thousands of rows
+- MySQL indexes FK columns itself, PostgreSQL does not
+
+### INNER JOIN and LEFT JOIN
+A JOIN pairs rows by the `ON` condition. **INNER** keeps only matches; **LEFT** keeps every left row, with NULL right columns when nothing matches.
+
+```sql
+-- Every student, NULL if they borrow nothing
+SELECT s.name, b.title
+FROM student s
+LEFT JOIN book b
+  ON b.borrower_id = s.id
+ AND b.year > 2020; -- in ON, not in WHERE
+```
+
+### GROUP BY and HAVING
+`WHERE` filters **rows** before grouping, `HAVING` filters **groups** by aggregate results such as `SUM` or `COUNT`.
+
+```sql
+SELECT customer_id, SUM(total) AS spent
+FROM orders
+WHERE status = 'PAID'
+GROUP BY customer_id
+HAVING SUM(total) > 10000000;
+```
+
+### SELECT evaluation order
+We write `SELECT` first, but the DBMS logically processes `FROM` first. That is why **`WHERE` cannot see aliases** while `ORDER BY` can.
+
+```mermaid
+flowchart TD
+  A["FROM + JOIN"] --> B["WHERE"]
+  B --> C["GROUP BY"]
+  C --> D["HAVING"]
+  D --> E["SELECT, DISTINCT"]
+  E --> F["ORDER BY"]
+  F --> G["LIMIT"]
+```
+
+### Remember
+- A 1-1 without `UNIQUE` on the FK is 1-n.
+- n-n table: composite PK, plus an index on the second FK.
+- After a LEFT JOIN, count with `COUNT(right_column)`.
+- Every SELECT column must be grouped or aggregated.
+### Interview points
+- WHERE vs HAVING? → WHERE filters rows first, HAVING filters groups after.
+- Why can't WHERE use an alias? → WHERE runs before SELECT creates it.
+- How to model n-n? → A junction table with a composite PK of two FKs.
+### Common mistakes
+- A right-table condition in `WHERE` turns LEFT JOIN into INNER JOIN.
+- Joining two 1-n child tables at once: fan-out multiplies `SUM`.
+- `SELECT * ... GROUP BY age`: MySQL 8 rejects it with error 1055.
+::::
+
 ## 1. Modelling: the ERD
 
 **Key idea:** an ERD is a drawing of entities, attributes and relationships, made *before* you write `CREATE TABLE`. Each relationship on it later becomes a foreign key or a junction table.

@@ -25,6 +25,71 @@ Sau pet project ở [phần 1](/posts/pet-project-thuc-hanh) và [phần 2](/pos
 **Hình dung:** mỗi tiêu đề là một thẻ flashcard: tự trả lời một câu trước, rồi mới lật xem ví dụ và chỗ hay sai.
 :::
 
+::::sheet
+### JDK, JRE và JVM
+Ba hộp lồng nhau: **JVM** chạy bytecode, **JRE** thêm thư viện chuẩn để chạy, **JDK** thêm công cụ để viết và build. Từ Java 11 không còn JRE riêng.
+
+```mermaid
+flowchart TD
+  subgraph JDK["JDK: javac, jar, jshell"]
+    subgraph JRE["JRE: thư viện chuẩn"]
+      V["JVM: class loader, JIT, GC"]
+    end
+  end
+```
+
+### equals và hashCode
+`==` với tham chiếu hỏi "cùng một object không". **`equals()` mặc định chính là `==`**, chỉ so nội dung khi class override nó.
+
+```java
+String a = new String("hi"), b = new String("hi");
+a == b;        // false: hai object
+a.equals(b);   // true: String override
+Integer p = 128, q = 128;
+p == q;        // false: ngoài cache -128..127
+```
+
+### Overload, override, tham trị
+**Overload** chọn lúc biên dịch theo kiểu khai báo; **override** chọn lúc chạy theo kiểu thật. Java **luôn truyền tham trị**; với object, thứ được copy là tham chiếu.
+
+| Câu hỏi | Đáp án ngắn |
+| --- | --- |
+| `Object o = "hi"; print(o)` | gọi bản `print(Object)` |
+| Override đổi kiểu trả về? | được, nếu là kiểu con |
+| Gán tham số sang object mới? | người gọi không thấy |
+
+### Mặc định nên chọn gì
+Chọn mặc định an toàn, chỉ đổi khi có **lý do cụ thể**.
+
+- **Interface** cho hợp đồng; abstract class khi chung trạng thái
+- **`ArrayList`**; hai đầu thì `ArrayDeque`
+- **Constructor injection**: field `final`, test bằng `new`
+- Path variable định danh, query param để lọc
+
+### Web và kể dự án
+HTTPS = HTTP trên **TLS**: mã hoá, toàn vẹn, xác thực server. Kể dự án theo **khung sáu ý**, dồn sức vào vấn đề đã giải và kết quả có số.
+
+| Method | Safe | Idempotent |
+| --- | --- | --- |
+| GET | có | có |
+| PUT, DELETE | không | có |
+| POST | không | không |
+
+### Ghi nhớ
+- Override `equals` thì bắt buộc override `hashCode`.
+- Getter/setter cho mọi field không phải đóng gói.
+- Wrapper luôn so bằng `equals`, không `==`.
+- Chỉ ghi lên CV con số tự đo được.
+### Điểm phỏng vấn
+- Java truyền tham trị hay tham chiếu? → Luôn tham trị, object thì copy tham chiếu.
+- Vì sao constructor injection? → Dependency `final`, không bao giờ thiếu.
+- ArrayList hay LinkedList? → Gần như luôn ArrayList, nhờ cache locality.
+### Lỗi thường gặp
+- Nói "Java không có con trỏ" để giải thích tham trị.
+- Nói override phải cùng kiểu trả về, quên covariant return type.
+- Ghi "p95 < 200 ms" mà không kể được cách đo.
+::::
+
 ## 1. Ôn tập Java Core
 
 **Ý chính:** hầu hết câu hỏi Java Core trả lời được trong một câu. Điểm cộng là nêu đúng chỗ đáp án phổ biến hay sai: `equals`, kiểu trả về khi override, truyền tham trị.

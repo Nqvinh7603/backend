@@ -24,6 +24,65 @@ Bài này trả lời câu hỏi **chia dữ liệu vào các bảng thế nào 
 **Hình dung:** mỗi sự thật như một số điện thoại trong danh bạ: ghi đúng một chỗ, ai cần thì tra theo khoá, đừng chép tay vào từng tờ giấy.
 :::
 
+::::sheet
+### Vì sao cần chuẩn hoá
+Chuẩn hoá là tách bảng để **mỗi sự thật chỉ lưu một chỗ**. Bảng "gộp tất cả" gây ba loại **anomaly** (dữ liệu sai khi sửa, thêm, xoá).
+
+| Anomaly | Ví dụ bảng đơn hàng gộp |
+| --- | --- |
+| Update | Đổi số điện thoại phải sửa 3 dòng |
+| Insert | Không thêm được sản phẩm chưa ai mua |
+| Delete | Xoá đơn 1 là mất luôn "P2 tên Mouse" |
+
+### Các dạng chuẩn lần lượt
+Mọi dạng chuẩn là quy tắc về **phụ thuộc hàm** `A → B` (biết A thì xác định duy nhất B). Dạng sau bao hàm dạng trước.
+
+```mermaid
+flowchart TD
+  A["1NF: mỗi ô một giá trị"] --> B["2NF: phụ thuộc cả khoá ghép"]
+  B --> C["3NF: không bắc cầu PK → X → Y"]
+  C --> D["BCNF: vế trái luôn là superkey"]
+  D --> E["4NF: không gộp hai tập độc lập"]
+  E --> F["5NF: chỉ tách khi có quy tắc vòng"]
+```
+
+### 2NF và 3NF qua ví dụ
+Cột không khoá mô tả **"the key, the whole key, and nothing but the key"**. Vi phạm thì tách thông tin lặp ra bảng riêng.
+
+- 2NF: `product_name` chỉ phụ thuộc `product_id`, tách bảng `product`
+- 3NF: `emp_id → zip → city`, tách bảng `zip_code`
+- Giá lúc mua trong `order_item` là ảnh chụp lịch sử, không vi phạm
+
+### 4NF và 5NF
+4NF và 5NF **phụ thuộc quy tắc nghiệp vụ**, không nhìn dữ liệu mà biết được. Trước khi tách, hỏi: giữa các cột có quy tắc nào không?
+
+| Bảng | Khi nào tách |
+| --- | --- |
+| `(emp, skill, language)` | Kỹ năng và ngôn ngữ độc lập: 4NF |
+| `(agent, company, product)` | Chỉ khi có quy tắc vòng: 5NF |
+
+### Phi chuẩn hoá có chủ ý
+Chuẩn hoá tối ưu cho ghi đúng, đổi lại đọc phải join. **Thiết kế chuẩn hoá trước**, chỉ phi chuẩn hoá khi có số đo.
+
+- Có số đo: query nào chậm, bao nhiêu, ở tải nào
+- Mỗi bản sao có **một nguồn sự thật** và cơ chế đồng bộ
+- Ghi lý do vào migration hoặc ADR
+
+### Ghi nhớ
+- 2NF chỉ có ý nghĩa với khoá ghép.
+- Bảng đạt 3NF vẫn có thể chưa đạt BCNF.
+- Cột JSON hợp khi luôn đọc-ghi cả khối.
+- `comment_count` cập nhật bằng `c = c + 1` nguyên tử.
+### Điểm phỏng vấn
+- 2NF khác 3NF? → 2NF: phụ thuộc một phần khoá; 3NF: phụ thuộc bắc cầu.
+- Khi nào phi chuẩn hoá? → Có số đo, một nguồn sự thật, ghi lý do.
+- Giá lúc mua có phải dữ liệu trùng? → Không, là ảnh chụp lịch sử cần lưu.
+### Lỗi thường gặp
+- Coi dữ liệu lặp giữa các dòng là lỗi 1NF (thật ra 2NF/3NF).
+- Tách bảng ba cột theo 5NF khi không có quy tắc vòng.
+- Lưu `phone1`, `phone2`, `phone3` thay vì bảng con.
+::::
+
 ## 1. Vì sao cần chuẩn hoá: ba loại anomaly
 
 **Ý chính:** khi một sự thật bị lưu ở nhiều dòng, sửa, thêm, xoá đều có thể làm dữ liệu sai. Chuẩn hoá tách bảng để mỗi sự thật chỉ nằm một chỗ.

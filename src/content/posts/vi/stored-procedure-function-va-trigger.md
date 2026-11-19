@@ -34,6 +34,70 @@ flowchart TD
   P --> R["Rủi ro: plan cache, volatility, dynamic SQL, version"]
 ```
 
+::::sheet
+### Procedure, function, trigger
+Cả ba là code chạy **bên trong database**. **Procedure** làm một việc, **function** tính ra giá trị, **trigger** tự chạy khi có `INSERT`/`UPDATE`/`DELETE`.
+
+| | Gọi thế nào | Ghi dữ liệu |
+| --- | --- | --- |
+| Procedure | `CALL transfer(1, 2, 30)` | Được, PG 11+ cho `COMMIT` |
+| Function | `SELECT tax(amount)` | Thiết kế tốt thì không |
+| Trigger | Database tự gọi khi ghi | Được, trong transaction gây ra |
+
+### Logic đặt ở Java hay database
+Mặc định để ở **Java**: dễ test, dễ version, dễ scale. Đưa vào database khi xử lý hàng triệu dòng theo tập hợp, hoặc quy tắc phải đúng cho mọi nơi ghi.
+
+- "Nhanh nhờ cache plan": prepared statement JDBC cũng được cache.
+- "Chống SQL injection": chỉ khi không ghép chuỗi bên trong.
+- Cái nhanh thật: bớt round-trip, xử lý theo tập hợp.
+- Thử một câu SQL set-based trước khi viết procedure.
+
+### Generic plan trên dữ liệu lệch
+PostgreSQL lập **custom plan** năm lần đầu, từ lần sáu có thể chuyển sang **generic plan** dùng chung cho mọi giá trị. Với giá trị hiếm, nó rất tệ.
+
+| Plan | `'NEW'` (1.000 dòng) | `'DONE'` (phổ biến) |
+| --- | --- | --- |
+| Custom | 0,85 ms | 7,9 ms |
+| Generic | 57 ms | 6,9 ms |
+
+### Volatility quyết định index
+**Volatility** là lời hứa về hàm: `IMMUTABLE` không đổi, `STABLE` không đổi trong một câu, `VOLATILE` (mặc định) đổi mỗi lần gọi.
+
+```sql
+-- cutoff() = now() - 1 giờ, 1 triệu dòng
+WHERE created_at > cutoff()
+-- VOLATILE (quên khai): Seq Scan, 488 ms
+-- STABLE:               Index Only Scan, 0,13 ms
+-- Đọc bảng mà khai IMMUTABLE: index trả sai
+```
+
+### Injection và trigger
+Procedure ghép tham số rồi `EXECUTE` vẫn bị **SQL injection**. Trigger là **logic ẩn** chạy theo từng dòng.
+
+```mermaid
+flowchart TD
+  A["p_sort ghép vào ORDER BY"] --> B["Subquery đọc bảng secret"]
+  B --> C["Fix: whitelist, format %I, USING"]
+  D["Trigger audit FOR EACH ROW"] --> E["UPDATE 200.000 dòng: 329 → 922 ms"]
+  D --> F["Entity JPA giữ giá trị cũ"]
+  F --> G["refresh() hoặc @Generated"]
+```
+
+### Ghi nhớ
+- Constraint trước, trigger sau, logic nghiệp vụ ở Java.
+- pgjdbc gọi procedure bằng `CALL`, không bằng `{call}`.
+- Phân loại lỗi theo `getSQLState()`, không theo message.
+- Đổi chữ ký procedure theo expand/contract khi rolling deploy.
+### Điểm phỏng vấn
+- Procedure khác function? → Procedure làm việc bằng `CALL`; function trả giá trị trong `SELECT`.
+- Nhanh trong psql, chậm từ app? → App dùng prepared statement, rơi vào generic plan.
+- Procedure chống injection không? → Chỉ khi không ghép chuỗi thành dynamic SQL.
+### Lỗi thường gặp
+- Quên khai volatility, hàm thành `VOLATILE` và mất index.
+- `SECURITY DEFINER` không cố định `search_path`, dùng nhầm hàm giả quyền cao.
+- Chuyển logic tính phí sang procedure "cho nhanh" khi chưa đo chậm ở đâu.
+::::
+
 ## 1. Procedure, function và trigger là gì
 
 **Ý chính:** cả ba là code chạy bên trong database. Procedure để làm việc, function để tính ra giá trị, trigger để tự chạy khi có `INSERT`/`UPDATE`/`DELETE`.

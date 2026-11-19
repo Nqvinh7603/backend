@@ -36,6 +36,72 @@ flowchart LR
   S["Tự làm: học, bảo mật, nghiệp vụ lõi"]
 ```
 
+::::sheet
+### AI giỏi gì, dở gì
+AI giỏi **tạo** code cho việc phổ biến, dở ở **đảm bảo** code đúng trong ngữ cảnh của bạn. Engineer chuyển từ gõ code sang định hướng, đọc và kiểm chứng.
+
+| AI làm tốt | AI làm chưa tốt |
+| --- | --- |
+| Boilerplate, CRUD, DTO | quy tắc nghiệp vụ không viết ra |
+| Giải thích stack trace | quy ước codebase đang dùng |
+| Test khung hiển nhiên | lỗ hổng bảo mật trong ngữ cảnh |
+
+### Quy trình bốn bước
+**Vibe coding** là sinh rồi ship khi chạy được, chỉ hợp prototype. Cách làm đúng thêm hai bước bắt buộc: **hiểu** code và **kiểm chứng** nó.
+
+```mermaid
+flowchart TD
+  R["Project rules: AGENTS.md"] --> P["Prompt"]
+  P --> G["Generate: bản nháp"]
+  G --> U["Understand: giải thích được"]
+  U --> V["Verify: test + đọc diff"]
+  G -.->|bỏ hai bước| X["Vibe coding: chỉ prototype"]
+```
+
+### Khi nào tự làm
+Dùng AI để tăng tốc việc bạn **đã hiểu**, không để thay cho việc hiểu.
+
+- Đang học khái niệm mới
+- Code bảo mật, logic nghiệp vụ lõi
+- Luyện phỏng vấn: 2–4 tuần trước thì giảm AI
+- Debug sự cố phức tạp: AI chỉ liệt kê giả thuyết
+
+### Project rules và prompt
+Agent quên sạch giữa các phiên, nên quy ước nằm trong **file rules** nó đọc đầu phiên. Prompt tốt có việc, ngữ cảnh, đầu vào/ra, ràng buộc và **tiêu chí chấp nhận** Given/When/Then.
+
+```text
+Task: add POST /api/v1/users in user/.
+Constraints: email lowercased; BCrypt;
+  no new dependencies.
+Given an existing email, when POST,
+  then 409, nothing saved.
+Plan first, then run ./mvnw test.
+```
+
+### Test là trọng tài
+"Chạy được trên máy" không phải bằng chứng. Lab do agent viết đọc qua thấy ổn, nhưng `mvn test` lần đầu có **3 test lỗi**.
+
+| Lỗi | Gốc |
+| --- | --- |
+| `LazyInitializationException` | gọi `getRoles()` sau transaction |
+| Test UNIQUE chờ sai chỗ | IDENTITY INSERT ngay ở `save()` |
+| 403 thành 500 | catch-all nuốt `AccessDeniedException` |
+
+### Ghi nhớ
+- File rules phải có lệnh build và test.
+- Một tính năng một phiên, lập kế hoạch trước.
+- Không dán secret, dữ liệu khách vào công cụ chưa duyệt.
+- Đo lead time, review, rework; không đo số dòng.
+### Điểm phỏng vấn
+- Kiểm chứng code AI thế nào? → Chạy test tích hợp thật, đọc diff và đọc test.
+- File rules chứa gì? → Stack, lệnh test, cấu trúc, điều cấm, ADR.
+- Vì sao viết tiêu chí chấp nhận? → Thành test để agent tự kiểm.
+### Lỗi thường gặp
+- Tin test xanh mà không đọc test kiểm cái gì.
+- Bảo agent "làm cho test xanh", nó sửa test thay vì code.
+- Review từng file riêng, bỏ sót lỗi chỉ lộ khi ghép lại.
+::::
+
 ## 1. AI giỏi gì, dở gì
 
 **Ý chính:** AI tạo code nhanh và khá đúng với việc phổ biến; nó không biết nghiệp vụ, codebase và rủi ro của riêng bạn. Vai trò của engineer chuyển từ gõ code sang định hướng, đọc và kiểm chứng.

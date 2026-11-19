@@ -24,6 +24,84 @@ Knowing how Kafka works isn't enough; a senior interview asks what you do when a
 **Picture it:** partitions are the lanes of a motorway. Too few and traffic jams, too many and you pay for asphalt; oversized loads (large messages) should take another road, and a broken-down car (a poison pill) has to be towed to the hard shoulder.
 :::
 
+::::sheet
+### Choosing the partition count
+Partitions = **target throughput / throughput of one partition**, computed for both the write side and the read side; take the larger, then leave room to grow.
+
+| Side | Payments topic, peak 5,000 msg/s | Needs |
+| --- | --- | --- |
+| Write | 5,000 × 500 B = 2.5 MB/s | 1 partition |
+| Read | One consumer handles 400 msg/s | 13 consumers |
+| Pick | Room to grow, divides evenly | **16** |
+
+### Shrinking: move to a new topic
+Partitions **only grow**, and growing moves keys (`murmur2(key) % partitions`). To shrink, create a new topic and migrate step by step.
+
+```mermaid
+flowchart TD
+  A["Create a right-sized topic"] --> B["Copy with MirrorMaker 2"]
+  B --> C["Copy caught up: cut over"]
+  C --> D["Producers write the new topic"]
+  D --> E["Consumers pick an explicit start"]
+```
+
+### Large messages: claim check
+The default record limit is about **1 MB**. Don't raise it to 10 MB; put the file in object storage and send only a **reference**.
+
+- Upload the file to S3 **first**, then send the message
+- The message carries object key, size, checksum
+- A bucket lifecycle rule cleans up orphaned files
+- For 1–5 MB files, try `zstd` compression first
+
+### Lag: measure first, scale later
+**Lag** = the partition's last offset minus the group's committed offset. Lag beyond retention means **lost data**. Find the cause before adding consumers.
+
+```mermaid
+flowchart TD
+  A["Lag grows"] --> B{"Produce rate spiked?"}
+  B -- yes --> C["Wait, check retention"]
+  B -- no --> D{"Each record slower?"}
+  D -- yes --> E["Fix DB, API, GC"]
+  D -- no --> F["Scale consumers, partitions"]
+```
+
+### Long-running tasks
+Not calling `poll()` within **`max.poll.interval.ms`** (default 5 minutes) gets a consumer declared dead: the group rebalances and records are reprocessed.
+
+| Option | Gain | Cost |
+| --- | --- | --- |
+| Async, commit at once | Low latency | Crash loses work, order lost |
+| Tune liveness | No code change | Fragile |
+| Multi-stage pipeline | At-least-once, per-stage tracking | More topics |
+
+### Poison pills and DLT
+A record that always fails, retried forever, **blocks the whole partition**. Retry with a cap and backoff, then send it to a **dead letter topic**.
+
+```java
+var dlt = new DeadLetterPublishingRecoverer(tpl);
+var bo = new ExponentialBackOffWithMaxRetries(3);
+bo.setInitialInterval(1_000);
+var h = new DefaultErrorHandler(dlt, bo);
+// permanent errors: straight to the DLT
+h.addNotRetryableExceptions(
+    ValidationException.class);
+```
+
+### Remember
+- Size partitions for both writes and reads; take the larger.
+- Partitions only grow; growing reshuffles keys and breaks order.
+- Consumer scaling is capped by the partition count.
+- Transient errors: retry. Permanent errors: DLT immediately.
+### Interview points
+- Can you reduce partitions? → No; new topic, copy, migrate gradually.
+- Send a 50 MB file through Kafka? → Claim check: S3 holds it, Kafka carries the reference.
+- Each record takes 6–10 minutes? → Multi-stage pipeline, or Kafka carries only commands.
+### Common mistakes
+- Adding consumers when the DB is the bottleneck: the DB gets slower.
+- Raising `session.timeout.ms` for long tasks; the real limit is `max.poll.interval.ms`.
+- New group on a new topic with no start point: `latest` skips copied data.
+::::
+
 ## 1. Choosing the partition count
 
 **Key idea:** compute the partition count separately for writes and for reads, take the larger, then add headroom for growth. Partitions can be added but never removed.

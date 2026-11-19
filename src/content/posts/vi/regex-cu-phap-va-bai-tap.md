@@ -43,6 +43,71 @@ mindmap
       Backtracking, không timeout
 ```
 
+::::sheet
+### Regex và flavor
+Regex là ngôn ngữ nhỏ mô tả **hình dạng** của chuỗi. Mỗi engine khác nhau ở chi tiết, gọi là **flavor**: thử trên regex101 đúng flavor sẽ chạy (Java 8 cho Java).
+
+- Validate: mã đơn hàng, email có đúng dạng không.
+- Tìm kiếm: dòng log có `ERROR` và mã `PAY-\d+`.
+- Parse: tách timestamp, user id khỏi dòng log.
+- Biến đổi: `2023-09-12` thành `12/09/2023`.
+
+### Viên gạch cú pháp
+Regex ghép từ: **lớp ký tự** (khớp một ký tự), **quantifier** (lặp), **anchor** và lookaround (khớp vị trí), **group** (gom và nhớ).
+
+| Cú pháp | Ý nghĩa |
+| --- | --- |
+| `[a-z]`, `[^abc]` | Một ký tự trong tập, hoặc phủ định |
+| `*`, `+`, `?`, `{1,3}` | Lặp; viết liền, không dấu cách |
+| `^`, `$`, `\b` | Đầu, cuối, ranh giới từ |
+| `(?<y>…)`, `(?:…)`, `(?=…)` | Named group, chỉ gom, lookahead |
+
+### Hai bẫy cú pháp
+Dấu chấm và `\w` không khớp nhiều thứ như ta nghĩ.
+
+```java
+Pattern.matches("a.b", "a\nb");     // false
+Pattern.matches("(?s)a.b", "a\nb"); // true: DOTALL
+// MULTILINE chỉ đổi nghĩa ^ và $
+// "Nguyễn" với \w+ → "Nguy", "n": chỉ ASCII
+// sửa: \p{L} hoặc cờ (?U)
+```
+
+### Pattern và Matcher
+`Pattern` bất biến, **thread-safe**: để `static final`. `Matcher` giữ trạng thái nên tạo mới mỗi lần. Ba cách so khớp khác nhau ở phần input phải khớp.
+
+| Method | `\d+` trên `"abc123"` | `\d+` trên `"123abc"` |
+| --- | --- | --- |
+| `matches()`: toàn bộ | false | false |
+| `lookingAt()`: từ đầu | false | true |
+| `find()`: bất kỳ đâu | true | true |
+
+### Các method của String nhận regex
+`split`, `replaceAll`, `matches` nhận **regex**, không phải text, và **compile lại mỗi lần gọi** (~500 ns so với ~240 ns của `Pattern` dựng sẵn).
+
+```mermaid
+flowchart TD
+  A{"Chuỗi đến từ dữ liệu?"} -->|"Làm delimiter, pattern"| B["Pattern.quote(s)"]
+  A -->|"Làm chuỗi thay thế"| C["Matcher.quoteReplacement(v)"]
+  A -->|"Không cần regex"| D["String.replace: thay mọi chỗ"]
+  E["Đường nóng"] --> F["private static final Pattern"]
+```
+
+### Ghi nhớ
+- Validate bằng `find()` thì phải có `^...$`.
+- `$` của Java còn khớp trước `\n` cuối; dùng `\z`.
+- Engine Java không kém JavaScript; cả hai yếu ở backtracking.
+- Email: kiểm tra lỏng rồi gửi email xác nhận.
+### Điểm phỏng vấn
+- `matches()`, `find()`, `lookingAt()` khác gì? → Toàn bộ, bất kỳ đâu, từ đầu input.
+- `Pattern` có thread-safe không? → Có, để `static final`; `Matcher` thì không.
+- `replaceAll` với dữ liệu người dùng ném lỗi? → `$n` là tham chiếu nhóm; dùng `quoteReplacement`.
+### Lỗi thường gặp
+- `"a.b.c".split(".")` trả mảng rỗng: phải `split("\\.")`.
+- Viết `{1, 3}` có dấu cách: Java ném lỗi, JavaScript coi là chữ thường.
+- Thử trên flavor JavaScript rồi copy sang Java.
+::::
+
 ## 1. Regex là gì, và vì sao mỗi ngôn ngữ một kiểu
 
 **Ý chính:** regex là một ngôn ngữ nhỏ mô tả **hình dạng** của chuỗi. Phần lõi giống nhau ở mọi nơi, nhưng mỗi engine khác nhau ở chi tiết, nên phải thử đúng biến thể sẽ chạy.

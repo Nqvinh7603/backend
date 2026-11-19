@@ -24,6 +24,77 @@ Khi các entity đã trỏ vào nhau ([bài 2](/posts/jpa-quan-he-va-persistence
 **Hình dung:** persistence context như bàn làm việc của thủ thư: hồ sơ đã mượn ra nằm trên bàn (không đi kho lần nữa), thủ thư ghi lại chỗ bị sửa và cuối ngày (commit) mới cập nhật vào kho.
 :::
 
+::::sheet
+### Persistence context
+Vùng nhớ gắn với một `EntityManager`, trong Spring mặc định sống bằng **một transaction**. Nó là map `(kiểu entity, id) → object`.
+
+- **Cache cấp 1**: `findById(1)` hai lần chỉ ra một SQL
+- **Identity**: một dòng DB ứng với đúng một object
+- Theo dõi thay đổi để tự UPDATE khi flush
+- Đóng transaction thì entity thành detached
+
+### Bốn trạng thái của entity
+Chỉ entity **managed** mới được theo dõi. `merge` **copy** vào một bản managed và trả về bản đó; object truyền vào vẫn detached.
+
+```mermaid
+flowchart TD
+  T["Transient: new Course()"] -->|"persist()"| M["Managed"]
+  M -->|"remove()"| R["Removed: DELETE khi flush"]
+  M -->|"context đóng"| D["Detached"]
+  D -->|"merge() trả bản mới"| M
+```
+
+### Dirty checking và flush
+Hibernate giữ **snapshot** lúc load; khi flush, field nào khác snapshot thì sinh UPDATE. **Flush khác commit**: flush gửi SQL, commit mới làm thay đổi bền vững.
+
+```java
+@Transactional
+public void rename(long id, String title) {
+  Course c = repo.findById(id).orElseThrow();
+  c.rename(title);
+  // không cần save(): c đang managed,
+  // UPDATE tự chạy khi flush trước commit
+}
+```
+
+### N+1 là gì
+Để mọi quan hệ **LAZY**, fetch có chủ đích theo use case. N+1 là cái giá khi chạm quan hệ lazy trong vòng lặp: 50 khoá học thành **51 query**.
+
+```mermaid
+sequenceDiagram
+  participant A as Service
+  participant D as Database
+  A->>D: SELECT * FROM courses (1 query)
+  loop mỗi course
+    A->>D: SELECT teacher WHERE id=? (N query)
+  end
+```
+
+### Bốn cách chữa N+1
+Lấy quan hệ **theo lô** hoặc **trong cùng một câu SQL**. Phát hiện bằng log SQL hoặc test đếm số câu query.
+
+| Cách | Số query | Lưu ý |
+| --- | --- | --- |
+| `join fetch` | 1 | Collection + phân trang: phân trang trong RAM |
+| `@EntityGraph` | 1 | Không cần viết JPQL |
+| Batch size 50 | 1 + N/50 | An toàn với phân trang |
+| DTO projection | 1 | Nhẹ nhất, chỉ đọc |
+
+### Ghi nhớ
+- Gọi `save()` cho entity managed là thừa.
+- Sửa nhầm entity managed để định dạng response là sửa DB thật.
+- Job lớn: `flush()` + `clear()` sau mỗi lô.
+- Chỉ đọc: `@Transactional(readOnly = true)` bỏ dirty checking.
+### Điểm phỏng vấn
+- persist khác merge? → persist biến chính object thành managed; merge trả bản managed mới.
+- `LazyInitializationException` sửa thế nào? → Fetch đủ trong service; không bật EAGER, open-in-view.
+- N+1 phát hiện, xử lý thế nào? → Đếm query; fetch join, entity graph, batch, DTO.
+### Lỗi thường gặp
+- `join fetch` collection kèm `Pageable`: tải hết rồi phân trang trong RAM, OOM.
+- Tiếp tục sửa object cũ sau `merge`, thay đổi không bao giờ được lưu.
+- Để `@ManyToOne` EAGER mặc định: JPQL bắn thêm query mỗi dòng.
+::::
+
 ## 1. Persistence context và vòng đời entity
 
 **Ý chính:** persistence context là nơi Hibernate giữ các entity đang quản lý trong một transaction. Entity ở trạng thái managed thì mọi thay đổi tự được ghi xuống DB khi flush.

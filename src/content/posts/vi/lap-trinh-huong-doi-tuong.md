@@ -24,6 +24,74 @@ Backend thật có hàng trăm khái niệm nghiệp vụ (đơn hàng, khách h
 **Hình dung:** class là khuôn bánh, object là từng cái bánh; access modifier là cửa phòng: khoá (`private`), mở cho người trong nhà (package), cho con cháu (`protected`) hay cho mọi người (`public`).
 :::
 
+::::sheet
+### Class và object
+**Class** là khuôn (field + method), **object** là một instance đúc từ khuôn bằng `new`. Mỗi object có trạng thái, hành vi và định danh riêng.
+
+| Thành phần | Trong code | Ví dụ |
+| --- | --- | --- |
+| Trạng thái | field | tên, tuổi |
+| Hành vi | method | ăn, kêu |
+| Định danh | tham chiếu | hai con chó cùng tên vẫn khác |
+
+### Constructor làm object hợp lệ
+**Constructor** trùng tên class, không có kiểu trả về, chỉ chạy qua `new`. Nó kiểm tra **invariant** (ràng buộc luôn đúng, ví dụ tuổi ≥ 0) ngay lúc sinh ra.
+
+```java
+Animal(String name) {
+    this(name, 0);       // constructor chaining
+}
+Animal(String name, int age) {
+    if (age < 0) throw new IllegalArgumentException();
+    this.name = name;    // this.name là field
+    this.age = age;
+}
+```
+
+### static thuộc về class
+Thành viên **`static`** chỉ có một bản dùng chung cho mọi instance và không có `this`. Dùng khi giá trị không phụ thuộc trạng thái từng object.
+
+```mermaid
+flowchart TD
+  C["class Animal: static count = 3"]
+  A1["dog1: Mực"] -.->|chung| C
+  A2["dog2: Vàng"] -.->|chung| C
+  A3["dog3: Đốm"] -.->|chung| C
+```
+
+### Package và import
+**Package** nhóm class liên quan và tạo namespace, nên `java.util.Date` và `java.sql.Date` không đụng nhau. Class ở package khác phải `import`.
+
+- Tên chữ thường, tên miền đảo ngược: `com.company.module`
+- Thư mục phải khớp tên package
+- `java.lang` luôn được import sẵn
+- Chia theo tính năng thường dễ bảo trì hơn theo tầng
+
+### Bốn mức truy cập
+Bắt đầu từ **`private`** và chỉ mở khi thật cần, vì thứ đã `public` thành hợp đồng với bên ngoài.
+
+| Modifier | Ai thấy được |
+| --- | --- |
+| `private` | chỉ trong class |
+| default | cùng package |
+| `protected` | cùng package + lớp con |
+| `public` | mọi nơi |
+
+### Ghi nhớ
+- Viết bất kỳ constructor nào là mất default constructor.
+- `static` mutable là biến toàn cục trá hình.
+- Class top-level chỉ được `public` hoặc default.
+- Constructor gọi setter chỉ an toàn khi class `final`.
+### Điểm phỏng vấn
+- Class khác object thế nào? → Class là khuôn, object là instance tạo bằng `new`.
+- Vì sao `main` là static? → JVM gọi nó khi chưa có object nào.
+- Static mutable state trong Spring hại gì? → Race condition, khó test, rò bộ nhớ.
+### Lỗi thường gặp
+- Viết `void Animal()` tưởng constructor, thực ra là method thường.
+- Nghĩ `protected` chỉ mở cho lớp con: nó mở cả package.
+- Quên constructor không tham số mà JPA, Jackson cần.
+::::
+
 Các phần sau của cụm: object bất biến, `equals`/`hashCode` và `final` ở [phần 2](/posts/bat-bien-equals-hashcode-va-final); kế thừa, đóng gói, đa hình ở [phần 3](/posts/ke-thua-dong-goi-va-da-hinh); trừu tượng và thứ tự khởi tạo ở [phần 4](/posts/abstract-class-va-interface); UML và quan hệ giữa class ở [phần 5](/posts/lap-trinh-huong-doi-tuong-phan-2); wrapper, `BigDecimal`, `String` ở [phần 6](/posts/wrapper-bigdecimal-va-string).
 
 ## 1. Object và class

@@ -39,6 +39,81 @@ flowchart TD
   SP -.->|bẫy| SF[Strategy có state dùng chung]
 ```
 
+::::sheet
+### Đọc pattern từ smell
+Mỗi pattern đi qua bốn câu hỏi: **smell** là gì, refactor thế nào, được gì, mất gì. Áp pattern khi chưa có smell là **over-engineering**.
+
+| Smell | Pattern |
+| --- | --- |
+| Cùng `if` theo "chế độ" ở nhiều method | Strategy |
+| Cùng thứ tự bước, khác vài bước | Template Method |
+| Gọi trực tiếp mọi bên quan tâm | Observer |
+| Interface thư viện không khớp | Adapter |
+
+### Tách "cách làm" thành interface
+Smell không phải "có `if`", mà là **cùng một câu hỏi** (`online?`) bị hỏi ở nhiều nơi. Mỗi cách thành một class; **context** chỉ giữ một tham chiếu và gọi thẳng.
+
+```mermaid
+flowchart TD
+  M["DataSyncManager (context)"] -->|"strategy.sync(data)"| S["SyncStrategy"]
+  S --> C["CloudSync: đẩy lên cloud"]
+  S --> L["LocalSync: lưu tạm trên máy"]
+  S --> D["Lambda: dry-run"]
+```
+
+### Strategy chỉ dời chỗ rẽ nhánh
+Quyết định "dùng strategy nào" vẫn phải xảy ra ở đâu đó. Đặt nó ở **một chỗ duy nhất**, đừng lặp lại ở mọi nơi gọi.
+
+- Lúc khởi động: `@ConditionalOnProperty`, đổi phải restart
+- Theo request: registry tra theo key, xử lý key lạ
+- Theo trạng thái (mạng, flag): Observer báo cho context
+- Tránh: quyết định rải ở nhiều nơi gọi
+
+### Lambda là strategy
+Interface một method là **functional interface**, nên lambda là một strategy. Ghép strategy (**composite**) chỉ cần code bình thường, không cần class hierarchy.
+
+```java
+@FunctionalInterface
+interface DiscountPolicy {
+  BigDecimal discount(BigDecimal sub, int nights);
+
+  static DiscountPolicy bestOf(
+      List<DiscountPolicy> ps) {
+    return (sub, n) -> ps.stream()
+        .map(p -> p.discount(sub, n))
+        .max(BigDecimal::compareTo)
+        .orElse(BigDecimal.ZERO);
+  }
+}
+```
+
+### Strategy trong Spring
+Spring inject mọi bean cùng interface thành **`List`**; service dựng `Map` theo key. `toUnmodifiableMap` ném lỗi khi trùng key, nên lỗi cấu hình lộ ra **lúc khởi động**.
+
+```java
+public PricingService(List<DiscountPolicy> all) {
+  this.policies = all.stream().collect(
+      Collectors.toUnmodifiableMap(
+          DiscountPolicy::code, p -> p));
+}
+// key lạ: ném IllegalArgumentException
+```
+
+### Ghi nhớ
+- `if/else` cho 2–3 nhánh không đổi.
+- Enum có method cho tập đóng trong cùng module.
+- Strategy cho tập mở, có dependency, cần mock.
+- Strategy dùng chung phải stateless.
+### Điểm phỏng vấn
+- Khi nào nên tách Strategy? → Cùng câu hỏi lặp ở nhiều method.
+- Strategy có xoá được `if`? → Không, chỉ dời quyết định về một chỗ.
+- Chọn strategy theo key trong Spring? → Inject `List`, dựng `Map`, kiểm tra lúc khởi động.
+### Lỗi thường gặp
+- Strategy có state làm singleton bean: dữ liệu các user trộn nhau.
+- Tiền giảm là số âm, người đọc trừ nhầm ra giá cao hơn.
+- Interface chỉ một implementation, strategy hai nhánh không bao giờ đổi.
+::::
+
 ## 1. Cách đọc một pattern trong cụm bài này
 
 **Ý chính:** mỗi pattern đi qua bốn câu hỏi: smell là gì, refactor thế nào, được gì, mất gì. Pattern nào cũng có giá.

@@ -25,6 +25,71 @@ Many security holes start with a sentence that uses the wrong word: "passwords a
 **Picture it:** encoding is a fruit's regional name, a hash is a fingerprint, a MAC is a stamp two parties share, a signature is a handwritten signature anyone can check, encryption is a safe.
 :::
 
+::::sheet
+### Four questions, four tools
+Ask "what do I need to guarantee?": each answer maps to one tool. **Encoding** such as Base64 only changes the format; anyone can reverse it.
+
+| Need | Tool |
+| --- | --- |
+| Other systems can read it | Encoding (Base64) |
+| Not modified, no attacker | Hash (SHA-256) |
+| Not modified + right sender | MAC or digital signature |
+| Outsiders can't read it | Encryption (AES-GCM) |
+
+### Hash and HMAC
+A **hash** is a fixed-length, one-way fingerprint; whoever can change the data can recompute it. An **HMAC** is a keyed hash: without the secret you can't produce a valid tag.
+
+```java
+Mac mac = Mac.getInstance("HmacSHA512");
+mac.init(new SecretKeySpec(key, "HmacSHA512"));
+byte[] sig = mac.doFinal(data);
+// constant-time comparison
+MessageDigest.isEqual(expected, given);
+```
+
+### HMAC or a digital signature
+A **digital signature** uses a key pair: only the signer holds the private key, anyone with the public key can verify, so it gives non-repudiation.
+
+| | HMAC | Signature |
+| --- | --- | --- |
+| Keys | shared secret | key pair |
+| Non-repudiation | no | yes |
+| Fits | merchants, webhooks | JWKS, e-invoices |
+
+### Symmetric vs asymmetric encryption
+They differ in **key distribution** and speed, not security. AES-256 is no weaker than RSA-3072.
+
+- Symmetric (AES): one key, very fast, for data
+- Asymmetric (RSA, ECC): key pair, for key exchange and signing
+- Always an AEAD mode: `AES/GCM/NoPadding`
+- `Cipher.getInstance("AES")` gives ECB and leaks patterns
+
+### TLS and secrets
+TLS uses certificates to know who's on the other end, **ECDHE** to agree a session key, then AES-GCM to encrypt. It only protects **each hop**.
+
+```mermaid
+flowchart TD
+  A["ClientHello + ephemeral ECDHE key"] --> B["Server: certificate + signature"]
+  B --> C["Client checks CA, hostname, expiry"]
+  C --> D["Both derive the session key"]
+  D --> E["Data encrypted with AES-GCM"]
+```
+
+### Remember
+- MD5 and SHA-1 are broken; use only with no attacker.
+- A JWT payload is just Base64url; anyone can read it.
+- Secret leaked into Git: rotate first, clean history later.
+- Tag every ciphertext and token with a `key_id` for rotation.
+### Interview points
+- Encoding vs hashing vs encryption? → Format change, one-way fingerprint, secrecy with a key.
+- Why not `sha256(secret + message)`? → Length extension; use HMAC.
+- Why sign payment requests over HTTPS? → They pass through the browser; customers can edit them.
+### Common mistakes
+- Comparing signatures with `String.equals`, leaking information through timing.
+- Disabling certificate checks "to make it work": that disables TLS.
+- Calling a signature "encrypting the hash with the private key".
+::::
+
 ## 1. Four questions, four tools
 
 **Key idea:** ask "what am I trying to guarantee?"; each answer maps to one tool.

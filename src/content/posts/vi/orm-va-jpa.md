@@ -25,6 +25,75 @@ Viết `repository.save(entity)` thì dễ, nhưng dùng đúng trên production
 **Hình dung:** ORM là phiên dịch viên giữa hai ngôn ngữ (object và bảng); connection pool là một quầy có 10 nhân viên, khách nào ngồi lâu thì người sau phải xếp hàng.
 :::
 
+::::sheet
+### ORM giải quyết gì
+`ArrayList` mất dữ liệu khi restart và không chia sẻ được giữa các instance. Database giải quyết, nhưng object và bảng không khớp nhau; **ORM** tự chuyển object ↔ dòng theo cả hai chiều.
+
+| Java | Relational |
+| --- | --- |
+| Identity `==`, `equals` | primary key |
+| `course.getTeacher()` | khoá ngoại + JOIN |
+| Kế thừa | không có |
+
+### Các tầng bên dưới
+**JPA** là đặc tả, không tự chạy; **Hibernate** là implementation mặc định; **Spring Data JPA** sinh repository từ interface.
+
+```mermaid
+flowchart TD
+  SD["Spring Data JPA: repository"] --> JPA["JPA: đặc tả, annotation"]
+  JPA --> HB["Hibernate: implementation"]
+  HB --> J["JDBC + driver"]
+  J --> DB[("MySQL")]
+```
+
+### Entity, repository, service
+Entity cần `@Id`, constructor không tham số `protected`, không `final`. Repository chỉ là interface; service giữ nghiệp vụ, `@Transactional` và map sang **DTO**.
+
+```java
+@Entity
+public class Course {
+    @Id @GeneratedValue(strategy = IDENTITY)
+    private Long id;
+    @Enumerated(EnumType.STRING)
+    private CourseStatus status;
+    protected Course() {}
+}
+interface CourseRepository
+    extends JpaRepository<Course, Long> {}
+```
+
+### Chọn chiến lược sinh id
+`@GeneratedValue` chọn **cách sinh id**, và nó quyết định có batch insert được không.
+
+| Chiến lược | Batch insert | Ghi chú |
+| --- | --- | --- |
+| `IDENTITY` | không | INSERT ngay để biết id |
+| `SEQUENCE` | có | lấy trước khối id |
+| UUID | có | chọn v7 có thứ tự |
+
+### Pool và schema trên production
+Connection bị giữ **suốt transaction**, không chỉ lúc chạy SQL. Schema đổi bằng migration có version.
+
+- Transaction ngắn quan trọng hơn pool lớn
+- Pool chia cho toàn hệ thống: 10 pod × 20 = 200
+- Flyway/Liquibase + `ddl-auto=validate`
+- Migration đã chạy là bất biến, muốn đổi tạo file mới
+
+### Ghi nhớ
+- Enum lưu bằng `EnumType.STRING`, không `ORDINAL`.
+- `equals` theo id, `hashCode` hằng số.
+- Không Lombok `@Data` trên entity.
+- Từ Boot 3 dùng `jakarta.persistence.*`.
+### Điểm phỏng vấn
+- JPA khác Hibernate? → JPA là đặc tả, Hibernate là implementation.
+- Vì sao `IDENTITY` tắt batch? → Phải INSERT ngay để lấy id.
+- `findById` hay `getReferenceById`? → Cần dữ liệu thì findById, chỉ gán FK thì reference.
+### Lỗi thường gặp
+- Gọi API chậm trong `@Transactional`, giữ connection và cạn pool.
+- Dùng `ddl-auto=update` ở production, schema lệch giữa môi trường.
+- Sửa file migration đã chạy, Flyway báo checksum mismatch.
+::::
+
 ## 1. Đặt vấn đề: vì sao cần database
 
 **Ý chính:** lưu dữ liệu trong `ArrayList` thì mất khi restart, bị giới hạn bởi RAM và không chia sẻ được giữa các instance. Database giải quyết cả ba, cộng thêm truy cập đồng thời an toàn và truy vấn linh hoạt.

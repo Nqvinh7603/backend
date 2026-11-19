@@ -39,6 +39,68 @@ flowchart TD
   TO --> FO{"Fail-open hay fail-closed?"}
 ```
 
+::::sheet
+### Từ bất đồng đến quyết định
+Bất đồng là bình thường; cần quy trình đi từ **ý kiến sang dữ kiện**, rồi tới quyết định cả nhóm làm theo. Hai vòng comment cùng một điểm thì nói trực tiếp 15 phút.
+
+- Mỗi bên tóm lại ý bên kia cho đến khi đúng
+- Viết ưu nhược, xác lập bối cảnh team ưu tiên
+- Đo hoặc làm PoC khi giả định kiểm chứng được
+- Leo thang nếu cần, rồi **disagree and commit** + ADR
+
+### Đo bằng định luật Little
+**Định luật Little**: thread đang bận = tốc độ request × thời gian chờ. Endpoint chờ lâu làm cạn thread của cả service.
+
+| Thời gian chờ | Cạn 200 thread Tomcat ở |
+| --- | --- |
+| 5 giây | 40 request/giây |
+| 5 phút | Dưới 1 request/giây |
+
+### Timeout nghiệp vụ và khi hết giờ
+Timeout nghiệp vụ phải **riêng, đặt theo SLA**, không mượn timeout của Redis. Hết giờ thì **fail-open** hay **fail-closed** phải quyết có chủ ý.
+
+```mermaid
+flowchart TD
+  A["Chờ kiểm tra gian lận"] --> B{"Quá 2–3 giây?"}
+  B -->|không| C["Trả kết quả"]
+  B -->|có, tiền| D["Fail-closed: PENDING_REVIEW"]
+  B -->|có, tính năng phụ| E["Fail-open: bỏ qua"]
+```
+
+### Bẫy trong review đặt phòng
+Sáu lỗi chặn merge nằm ở chỗ code chạy **"có vẻ đúng"**.
+
+| Code | Hậu quả |
+| --- | --- |
+| Field không `final` + `@RequiredArgsConstructor` | NPE ở request đầu tiên |
+| `request_id` không UNIQUE | Retry tạo booking trùng |
+| `@SneakyThrows` + `@Transactional` | Checked exception vẫn commit |
+| Khoá dòng không `ORDER BY` | Deadlock |
+
+### Viết comment TODO tốt
+Mỗi TODO nêu **hậu quả cụ thể** và **cách sửa**, để tác giả không phải đoán reviewer muốn gì.
+
+```text
+TODO: TTL bị nhân 1000 hai lần, khoá 30 giây
+thành khoá 8 tiếng. Dùng Duration thay vì
+nhân tay.
+```
+
+### Ghi nhớ
+- Chọn phương án hợp bối cảnh, không phải "đẹp nhất".
+- Ghi kết luận vào MR cho người đọc sau.
+- Giao dịch tiền thường fail-closed.
+- Gửi email, event Kafka sau commit, dùng outbox.
+### Điểm phỏng vấn
+- Bất đồng kéo dài trong review? → Nói trực tiếp, đo, leo thang, ghi ADR.
+- Vì sao endpoint chờ lâu nguy hiểm? → Little: thread bận = tốc độ × thời gian chờ.
+- Fail-open hay fail-closed? → Quyết theo rủi ro: tiền đóng, tính năng phụ mở.
+### Lỗi thường gặp
+- Lấy `spring.redis.timeout` làm thời gian chờ nghiệp vụ.
+- `LocalDate.now()` theo múi giờ JVM, không theo homestay.
+- Comment "chỗ này chưa ổn" không nói hậu quả, không cách sửa.
+::::
+
 ## 1. Giải quyết bất đồng
 
 **Ý chính:** bất đồng là bình thường; cần một quy trình để đi từ ý kiến sang dữ kiện, rồi tới một quyết định cả nhóm làm theo. Các bước dưới đây là của khoá học, mình thêm cách làm cụ thể.

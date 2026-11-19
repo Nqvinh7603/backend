@@ -24,6 +24,76 @@ Picking the wrong data type causes some of the hardest bugs to spot: overflow th
 **Picture it:** a data type is a kind of cup. Pour into a smaller cup (a narrowing cast) and whatever spills is gone, and Java says nothing.
 :::
 
+::::sheet
+### The eight primitive types
+A **variable** is a name bound to a piece of memory; its **type** decides how big that memory is. Java has 8 primitives; `String` is a class, not a primitive.
+
+| Type | Size | To remember |
+| --- | --- | --- |
+| `int` | 32 bits | about ±2.1 billion |
+| `long` | 64 bits | about ±9.2 × 10¹⁸, suffix `L` |
+| `double` | 64 bits | 15–16 significant digits |
+| `char` | 16 bits | one UTF-16 code unit |
+
+### Primitives and references
+A local primitive variable holds **the value itself** on the stack; a reference variable holds only **the address** of an object on the heap.
+
+```mermaid
+flowchart LR
+  subgraph Stack
+    a["int age = 30"]
+    s["String name = ref"]
+  end
+  subgraph Heap
+    o["String object 'Vinh'"]
+  end
+  s --> o
+```
+
+### Wrappers and boxing
+Each primitive has a **wrapper** (`int → Integer`) for use with collections and to represent `null`. The compiler converts automatically (**autoboxing**).
+
+```java
+Integer boxed = 42;   // Integer.valueOf(42)
+int unboxed = boxed;  // boxed.intValue()
+Map<String, Integer> stock = new HashMap<>();
+int q = stock.get("x");          // NPE
+int ok = stock.getOrDefault("x", 0);
+```
+
+### Casting
+Narrow to wide is automatic (**widening**); wide to narrow needs `(type)` (**narrowing**) and loses data without warning.
+
+| Expression | Result |
+| --- | --- |
+| `(int) 3.99` | 3, fraction cut off |
+| `(byte) 200` | -56, wraps around |
+| `float f = 123_456_789_123L` | value drifts |
+| `Math.toIntExact(5_000_000_000L)` | throws `ArithmeticException` |
+
+### Characters are numbers too
+A `char` is an unsigned 16-bit integer, so you can do arithmetic on it. ASCII is just the first 128 codes.
+
+- `'7' - '0'` is 7; `'a' - 'A'` is 32
+- `'A' + 'B'` prints 131, not `AB`
+- `c += 1` compiles; `c = c + 1` doesn't
+- `010` is 8: a leading zero means octal
+
+### Remember
+- Local variables have no default value; fields and arrays do.
+- `boolean` isn't 1 bit; the JVM doesn't fix its size.
+- `var` is still static typing, inferred at compile time.
+- Money: `BigDecimal` or a `long` in the smallest unit.
+### Interview points
+- Why is `0.1 + 0.2 != 0.3`? → `double` is binary; 0.1 has no exact form.
+- Does integer overflow throw? → No, it wraps; use `Math.addExact`.
+- Why no `List<int>`? → Erasure to `Object`; boxing costs 4–5× memory.
+### Common mistakes
+- Unboxing a `null` wrapper, e.g. `int q = map.get("x")`: NPE.
+- Casting `long` to `int` with `(int)`, silently losing data.
+- Storing postcodes or branch codes as numbers: leading zeros vanish.
+::::
+
 ## 1. Variables and data types
 
 **Key idea:** a variable is a name bound to a piece of memory whose value can change while the program runs. A data type decides how big that memory is and which operations are allowed on it.
@@ -90,6 +160,7 @@ With this picture in mind it's obvious why passing an array to a method lets the
 **Key idea:** every primitive has a "wrapper" class for places that only accept objects. The compiler converts back and forth for you (autoboxing / unboxing).
 
 The pairs: `byte → Byte`, `short → Short`, `int → Integer`, `long → Long`, `float → Float`, `double → Double`, `char → Character`, `boolean → Boolean`. You need wrappers because:
+
 
 - collections only hold objects (`List<Integer>`, there is no `List<int>`);
 - you sometimes need `null` to mean "no value" (a nullable database column);

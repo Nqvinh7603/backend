@@ -23,6 +23,72 @@ URL shortener là đề system design "nhập môn" nhưng đủ chỗ để th�
 **Hình dung:** token range giống mỗi quầy vé được phát sẵn một cuộn vé đánh số riêng: bán vé không cần gọi về trung tâm, chỉ khi hết cuộn mới xin cuộn mới.
 :::
 
+::::sheet
+### Yêu cầu và con số
+Rút gọn long URL thành mã ngắn, **không trùng** và **không đoán được**; đọc gấp 100 lần ghi. 62⁷ ≈ 3,5 nghìn tỷ mã nên 7 ký tự dư dả.
+
+| Đại lượng | Ước lượng |
+| --- | --- |
+| Ghi | ~116/giây (10M/ngày) |
+| Đọc | ~12K/giây, đỉnh ~35K |
+| 4 năm | 14,6 tỷ link, ~22 TB kể cả replica |
+| Cache link 1 ngày | ~2,2 GB |
+
+### Từ URL tới mã ngắn
+Tách làm hai bước: sinh **một số nguyên duy nhất**, rồi mã hoá **Base62** (`a-zA-Z0-9`, an toàn với URL, không có `+` `/` như Base64).
+
+```mermaid
+flowchart TD
+  A["Long URL"] --> B["Token service: số duy nhất"]
+  B --> C["Xáo bằng Feistel có khoá"]
+  C --> D["Base62"]
+  D --> E["Mã 7 ký tự"]
+  E --> F[("ScyllaDB, partition theo mã")]
+```
+
+### Bốn cách sinh số
+Chọn **token range**: mỗi instance xin một khoảng 1 triệu số, cấp trong RAM bằng `AtomicLong`, hết thì xin tiếp.
+
+| Cách | Vấn đề |
+| --- | --- |
+| Ngẫu nhiên | Trùng, phải ghi có điều kiện |
+| Hash cắt ngắn | Trùng, một URL chỉ một mã |
+| Snowflake | Không trùng nhưng dài 11 ký tự |
+| Token range | Tuần tự, phải xáo |
+
+### Chuyển hướng và cache
+Đường đọc là **cache-aside**: Redis trước, ScyllaDB khi miss. Click đẩy vào Kafka bất đồng bộ, không làm chậm chuyển hướng.
+
+- **302**: mọi click về server, có analytics, đổi đích được
+- **301**: trình duyệt nhớ, đỡ tải, mất analytics
+- Mã không tồn tại: cache rỗng TTL ngắn hoặc Bloom filter
+- Link viral: thêm cache trong tiến trình (Caffeine)
+
+### Một URL một mã và lỗi
+Tra index rồi mới ghi thì hai request đồng thời tạo **hai mã**. Dùng bảng `url_by_hash` làm khoá với ghi có điều kiện.
+
+```sql
+INSERT INTO url_by_hash
+  (long_url_hash, code)
+VALUES (?, ?) IF NOT EXISTS;
+-- thua: đọc lại code đã có
+```
+
+### Ghi nhớ
+- Bài toán khó là sinh số, không phải Base62.
+- Token range: không trùng, ngắn, không gọi mạng mỗi lần ghi.
+- ZooKeeper chết: vẫn tạo link tới hết khoảng đang giữ.
+- Mã hết hạn không tái sử dụng.
+### Điểm phỏng vấn
+- Vì sao Base62 thay Base64? → Base64 có `+` `/` phải escape trong URL.
+- Mã tuần tự đoán được, sửa sao? → Hoán vị Feistel có khoá, vẫn không trùng.
+- 301 hay 302 khi cần thống kê? → 302, để mọi click về server.
+### Lỗi thường gặp
+- Nói Snowflake dễ trùng: nó không trùng, chỉ dài và đoán được.
+- Hash long URL rồi cắt: trái yêu cầu một URL nhiều mã.
+- Ghi analytics đồng bộ trên đường chuyển hướng.
+::::
+
 ## 1. Hỏi yêu cầu
 
 **Ý chính:** chốt chức năng cốt lõi (rút gọn, chuyển hướng) và bốn con số: số ghi mỗi ngày, tỉ lệ đọc/ghi, độ dài mã, thời gian lưu.

@@ -38,6 +38,77 @@ flowchart LR
   T -. "this.method()" .-> T
 ```
 
+::::sheet
+### AOP and its vocabulary
+An **aspect** pulls code repeated across many methods (logging, transactions, authorization) into one place. The **pointcut** picks where it runs, the **advice** is what runs.
+
+```java
+@Aspect @Component
+class TimingAspect {
+  @Around("@annotation(com.shop.Timed)")
+  Object time(ProceedingJoinPoint pjp)
+      throws Throwable {
+    long t0 = System.nanoTime();
+    try { return pjp.proceed(); }
+    finally { log(System.nanoTime() - t0); }
+  }
+}
+```
+
+### How the proxy gets created
+A **BeanPostProcessor** (the auto-proxy creator) wraps the bean in a **proxy** in `postProcessAfterInitialization`. Only calls that go through the proxy run advice.
+
+```mermaid
+flowchart TD
+  A["BFPP edits BeanDefinition"] --> B["Create instance + inject"]
+  B --> C["BPP before, @PostConstruct"]
+  C --> D["BPP after: create proxy"]
+  D --> E["Caller calls proxy"]
+  E --> F["Advice chain"]
+  F --> G["Real object"]
+```
+
+### Advice order
+Within one aspect, `@After` is like `finally`: it always runs. Across aspects, the **lower `@Order`** wraps outermost: in first, out last.
+
+- `@Around` before → `@Before` → method
+- → `@AfterReturning` or `@AfterThrowing`
+- → `@After` → `@Around` after
+- Pick the weakest advice that works; `@Around` invites a forgotten `proceed()`
+
+### What a proxy can't intercept
+Boot defaults to **CGLIB** (a runtime subclass); a JDK proxy only has the interface type. A `this.method()` call skips the proxy: that's **self-invocation**.
+
+| Not intercepted | Why |
+| --- | --- |
+| `this.audit()` | Doesn't go through the proxy |
+| `private`, `final`, `static` | CGLIB can't override them |
+| Constructors, fields | Spring AOP only has method join points |
+
+### BFPP, BPP and AspectJ
+A **BFPP** edits bean definitions before creation; a **BPP** edits or replaces instances after creation. AspectJ weaves bytecode, so it catches internal calls too.
+
+| | Works on | Example |
+| --- | --- | --- |
+| BFPP | `BeanDefinition` | resolving `${...}` |
+| BPP | Instance | `@Autowired`, the AOP proxy |
+| AspectJ | Bytecode | private methods, constructors |
+
+### Remember
+- No BPP, no AOP.
+- Lower `@Order` is the outermost nesting doll.
+- Retry must wrap `@Transactional`: one transaction per attempt.
+- In `@Around`, always `return pjp.proceed()`.
+### Interview points
+- Aspect "not running", what do you check? → Self-invocation, private/final method, bean not proxied.
+- JDK proxy vs CGLIB? → Interface vs subclass; Boot defaults to CGLIB.
+- BPP vs BFPP? → BPP edits instances, BFPP edits bean definitions.
+### Common mistakes
+- Injecting a service into a BPP: created too early, loses every aspect, only a WARN.
+- Retry inside the transaction: the retry runs on an already broken transaction.
+- Pointcut `execution(* *(..))` matches framework beans too, slowing startup.
+::::
+
 ## 1. Cross-cutting concerns and AOP vocabulary
 
 **Key idea:** a cross-cutting concern is work that isn't business logic but shows up in many methods. AOP collects it into an aspect, then says "where it runs" (pointcut) and "what runs" (advice).

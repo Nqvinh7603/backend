@@ -24,6 +24,73 @@ Một ví điện tử cỡ sàn crypto lớn có rất nhiều giao dịch mỗ
 **Hình dung:** detector như nhân viên ngân hàng có một cuốn sổ cho mỗi khách, chỉ ghi giờ của 5 phút gần nhất; mỗi phiếu mới tới, xé trang cũ, đếm số dòng còn lại. Mất sổ thì đọc lại băng camera 5 phút gần nhất là chép lại được.
 :::
 
+::::sheet
+### Bài toán và con số
+Một tài khoản có **≥ 100 giao dịch trong bất kỳ 5 phút nào** thì báo động, mà không thêm độ trễ nào vào luồng thanh toán.
+
+| Đại lượng | Ước lượng |
+| --- | --- |
+| Giao dịch | 1.160/s, thiết kế cho 20.000/s |
+| Kafka vào | 6 MB/s, nhẹ |
+| Phần tử trong cửa sổ | 6 triệu lúc đỉnh |
+| Partition | 24, chia đều nhiều cỡ nhóm |
+
+### Detector nằm sau Kafka
+Kiểm tra **bất đồng bộ**: ví ghi giao dịch và outbox trong một transaction, CDC đẩy ra Kafka. Key = **`account_id`** nên một tài khoản do một consumer xử lý.
+
+```mermaid
+flowchart TD
+  W["Wallet: giao dịch + outbox"] --> T["Kafka wallet.transactions"]
+  T --> D["Fraud Detector x N"]
+  D --> R[("Redis: cửa sổ trượt")]
+  D --> H["Kafka fraud.rule-hits"]
+  H --> A["Action service: cờ chặn"]
+```
+
+### Cửa sổ trượt trong Redis
+**Sorted set** mỗi tài khoản: score là thời điểm, member là `transaction_id`. Gói trong một Lua script để nguyên tử.
+
+```lua
+redis.call('ZADD', KEYS[1], ts, txId)
+redis.call('ZREMRANGEBYSCORE', KEYS[1],
+           '-inf', ts - win - late)
+redis.call('PEXPIRE', KEYS[1], win + late)
+return redis.call('ZCOUNT', KEYS[1],
+                  ts - win, ts)
+```
+
+### Vì sao không dùng INCR
+Cửa sổ cố định rẻ nhưng sai hai kiểu. Member là `transaction_id` nên Kafka giao lại **không đếm hai lần**: phép đếm tự idempotent.
+
+| Cách đếm | Ranh giới | Giao lại |
+| --- | --- | --- |
+| `INCR` cửa sổ cố định | 60 + 60 lọt qua | Đếm thừa |
+| Bucket xấp xỉ | Gần đúng | Đếm thừa |
+| Sorted set | Đúng | Idempotent |
+
+### Hỏng hóc và hồi phục
+Redis chỉ là **bản tính được từ log**: luật nhìn 5 phút, topic giữ 7 ngày, nên mất Redis thì đọc lại.
+
+- Mất Redis: reset offset về `now − 6 phút`, replay
+- Detector crash: xử lý lại vài event, `ZADD` bỏ trùng
+- Chống bão cảnh báo: `SET ... NX PX 300000`
+- Detector chết hẳn: thanh toán vẫn chạy
+
+### Ghi nhớ
+- Đếm theo event time (`occurred_at` từ DB), không theo lúc xử lý.
+- Outbox + CDC thay cho ví emit thẳng (dual write).
+- Lag theo thời gian chính là độ trễ phát hiện.
+- Kafka Streams có sẵn cửa sổ; Redis linh hoạt cho luật động.
+### Điểm phỏng vấn
+- Vì sao key là `account_id`? → Cùng partition, đúng thứ tự, một consumer.
+- Kafka giao lại có đếm sai? → Không, `ZADD` cùng `transaction_id` không tăng.
+- Tăng partition có hỏng đếm? → Không, state ở Redis theo tài khoản.
+### Lỗi thường gặp
+- `INCR` theo cửa sổ cố định: đếm trùng và sót ở ranh giới.
+- Đặt cờ chống trùng trước khi gửi rule hit: crash là mất cảnh báo.
+- Gọi detector đồng bộ trong luồng thanh toán cho luật đếm.
+::::
+
 ## 1. Bài toán và yêu cầu
 
 **Ý chính:** phát hiện nhanh tài khoản có tần suất giao dịch bất thường để giảm thiệt hại, mà không làm chậm hay làm hỏng luồng thanh toán.

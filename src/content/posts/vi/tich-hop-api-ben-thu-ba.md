@@ -25,6 +25,74 @@ Mỗi tích hợp bên thứ ba (cổng thanh toán, SMS OTP, eKYC, vận chuy�
 **Hình dung:** nhà cung cấp là người nước ngoài; adapter là phiên dịch viên duy nhất của công ty, nên đổi đối tác chỉ cần đổi phiên dịch, không phải dạy lại cả công ty.
 :::
 
+::::sheet
+### Đánh giá và chọn nhà cung cấp
+Xét theo thứ tự **chi phí sửa sai**: cái nào sai thì mất nhiều nhất xét trước. Không có bên "tốt nhất", chỉ có bên hợp yêu cầu.
+
+- **Bảo mật** sai: mất tiền thật, không lấy lại được
+- **Độ tin cậy** sai: đơn sai trạng thái, đối soát tay
+- **Hiệu năng** kém: bù bằng cache, queue, thêm máy
+- **Độ phức tạp**: trả dần bằng thời gian kỹ sư
+
+### Đồng bộ hay bất đồng bộ
+Việc xong ngay thì gọi đồng bộ. Việc lâu (thanh toán, eKYC) thì **gọi đồng bộ để tạo**, nhận kết quả bất đồng bộ qua **webhook**, polling làm lưới an toàn.
+
+```mermaid
+flowchart TD
+  A["Backend gọi tạo yêu cầu"] --> B["Bên thứ ba"]
+  B -->|"webhook khi xong"| U["Hàm cập nhật idempotent"]
+  P["Hỏi trạng thái khi trễ"] --> U
+  J["Job quét yêu cầu treo"] --> U
+  R["Đối soát hằng ngày"] --> U
+```
+
+### Nhận webhook an toàn
+Webhook là endpoint công khai, ai cũng gọi được. Kiểm chữ ký trên **body thô**, rồi mới parse.
+
+| Bước | Chặn được |
+| --- | --- |
+| HMAC trên body thô | Giả mạo, sửa nội dung |
+| Timestamp lệch > 5 phút | Phát lại request cũ |
+| Dedupe theo event id | Xử lý trùng |
+| Lưu rồi trả 2xx nhanh | Bị gửi lại vì xử lý lâu |
+
+### Trùng và sai thứ tự
+Bên gửi giao **at-least-once**: `refunded` có thể tới trước `succeeded`. State machine chỉ đi tiến bằng UPDATE có điều kiện.
+
+```sql
+UPDATE payment SET status = 'PAID'
+WHERE id = ? AND status = 'PENDING';
+-- 0 dòng: trùng hoặc đã đi xa hơn
+```
+
+### Lớp chống ăn mòn
+**Anti-corruption layer**: interface viết bằng ngôn ngữ nghiệp vụ của mình, mỗi nhà cung cấp một adapter. Mã như `vnp_ResponseCode` chỉ sống trong adapter.
+
+```java
+sealed interface GatewayStatus {
+  record Paid(long amountMinor)
+      implements GatewayStatus {}
+  record Pending() implements GatewayStatus {}
+  record Unknown(String rawCode)
+      implements GatewayStatus {} // báo động
+}
+```
+
+### Ghi nhớ
+- Webhook là đường chính, polling và job quét là lưới an toàn.
+- So chữ ký bằng `MessageDigest.isEqual` (thời gian hằng).
+- Log cả "mình đã trả lời mã gì, sau bao lâu".
+- Test: sandbox, server giả lập lỗi, vector chữ ký cố định.
+### Điểm phỏng vấn
+- Webhook khác polling? → Họ chủ động gọi mình so với mình hỏi định kỳ.
+- Bảo vệ endpoint webhook? → Chữ ký body thô, timestamp, dedupe event id.
+- eKYC 5–60 giây? → Gọi đồng bộ để tạo, kết quả qua webhook.
+### Lỗi thường gặp
+- Tính HMAC trên JSON serialize lại: chữ ký "thỉnh thoảng sai", rồi tắt kiểm.
+- Rải mã trạng thái của nhà cung cấp khắp service nghiệp vụ.
+- Áp webhook theo thứ tự tới, trạng thái đi lùi.
+::::
+
 ## 1. Phân tích yêu cầu: đánh giá theo thứ tự nào
 
 **Ý chính:** bảo mật, rồi độ tin cậy, rồi hiệu năng (throughput, latency), rồi độ phức tạp. Thứ tự theo chi phí sửa sai: cái nào sai thì mất nhiều nhất được xét trước.

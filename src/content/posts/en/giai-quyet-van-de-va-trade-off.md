@@ -25,6 +25,69 @@ A junior engineer gets a ticket and makes it work; a senior engineer gets a *sit
 **Picture it:** like a doctor: take the history and diagnose first, prescribe second; treat only the symptom and the illness stays.
 :::
 
+::::sheet
+### What a problem is
+A problem is the **gap** between the reality a **stakeholder** perceives and the reality they expect. So there are three ways to close it, not one.
+
+```mermaid
+flowchart TD
+  G["Gap: perceived vs expected"] --> A["Change reality (often the most expensive)"]
+  G --> B["Change the perception"]
+  G --> C["Adjust the expectation"]
+```
+
+### The rush-hour elevator case
+Two elevators are overloaded every morning. Break it down with a **causal diagram**, then price each leaf: spreading **demand** is far cheaper than adding **capacity**.
+
+| Direction | Cost | Time |
+| --- | --- | --- |
+| Add an elevator (capacity) | Very high | Months to years |
+| Stagger clock-in times (demand) | Almost zero | A week |
+| Mirrors, TV in the lobby (perception) | Low | A day |
+
+### The seven-step process
+Start with a **problem statement**: one sentence, with a stakeholder and a number, like "p99 is 4 s at 9–10 a.m., target < 800 ms". Finish by checking against data.
+
+- Define → break down (MECE) → drop minor branches (80/20)
+- Analyse and plan → execute, measure, build a PoC
+- Verify before/after numbers; wrong hypothesis, break down again
+- Present top-down: ADR, postmortem
+
+### 5 Whys down to a fixable root
+Keep asking "why" until you reach something **fixable at the system level**. Example: a customer charged twice:
+
+```mermaid
+flowchart TD
+  A["Two payment records"] --> B["Client retried after a 10 s timeout"]
+  B --> C["Payment gateway took 12 s"]
+  C --> D["No idempotency key, no unique constraint"]
+  D --> E["Root: assumed clients never retry"]
+```
+
+### Distributed design checklist
+Review a design with queues or several services using five questions:
+
+- **Order**: is ordering guaranteed?
+- **Duplication**: what if it runs twice?
+- **Relationship, direction**: who owns the data, who calls whom?
+- **Consistency**: sync or async, how much lag is OK?
+
+### Remember
+- Three levers: change reality, perception or expectation.
+- A problem statement always has a stakeholder and a number.
+- Measure from the user's side before optimizing.
+- Incidents: limit damage now, fix the root later.
+### Interview points
+- System overloaded at 9 a.m.? → Measure first; spread demand before adding capacity.
+- Boss says "add Redis"? → Treat it as an option; ask the goal, measure.
+- What does a causal diagram add to 5 Whys? → Every branch when causes are many.
+### Common mistakes
+- The first sentence in the meeting names a technology, not a problem.
+- Stopping 5 Whys at "human error" instead of the system gap.
+- Tuning backend queries when the real time is spent in the frontend.
+::::
+
+
 ## 1. What is a problem?
 
 **Key idea:** a problem is the gap between the reality a stakeholder perceives and the reality they expect, so there are three ways to close it, not one.

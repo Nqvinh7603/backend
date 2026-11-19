@@ -24,6 +24,75 @@ Bài này giải quyết hai việc mọi chương trình đều gặp: **làm m
 **Hình dung:** truyền object vào hàm giống đưa người khác bản photo địa chỉ nhà bạn. Họ đến sơn lại nhà thì bạn thấy, còn họ sửa địa chỉ trên tờ giấy thì nhà bạn không chuyển đi đâu.
 :::
 
+::::sheet
+### Ba kiểu vòng lặp
+Vòng lặp cần **điều kiện dừng** và một lệnh làm điều kiện đó thay đổi. Khác nhau ở lúc kiểm tra điều kiện.
+
+| Vòng | Kiểm tra | Số lần tối thiểu |
+| --- | --- | --- |
+| `while` | trước thân | 0 |
+| `do-while` | sau thân | 1 |
+| `for` | khởi tạo; điều kiện; cập nhật | 0 |
+
+### break, continue và lặp lồng
+**`break`** thoát hẳn vòng gần nhất, **`continue`** bỏ phần còn lại của lượt. Sau `continue`, `for` chạy `i++` rồi kiểm tra; `while` nhảy thẳng tới điều kiện.
+
+- `continue` trong `while` bỏ qua `i++`: lặp vô hạn
+- Hai vòng lồng nhau thường là **O(n²)**
+- n = 10⁵ thì 10¹⁰ phép tính, không kịp
+- Đừng lồng quá 3 tầng: tách hàm hoặc đổi thuật toán
+
+### Hàm và call stack
+Mỗi lời gọi hàm đẩy một **stack frame** (tham số, biến cục bộ, địa chỉ quay về) lên stack của thread; chạy xong thì lấy ra (LIFO).
+
+```mermaid
+sequenceDiagram
+  participant main
+  participant total
+  participant tax
+  main->>total: gọi, push frame total
+  total->>tax: gọi, push frame tax
+  tax-->>total: return, pop frame tax
+  total-->>main: return, pop frame total
+```
+
+### Stack, heap và scope
+Mỗi thread có **stack riêng** (khoảng 512 KB – 1 MB, chỉnh bằng `-Xss`); đệ quy quá sâu ném `StackOverflowError`. Object nằm trên **heap** dùng chung.
+
+- Biến cục bộ chỉ sống trong khối `{}` khai báo nó
+- Hai vòng `for` tách rời đều dùng được tên `i`
+- Lambda chỉ dùng biến cục bộ effectively final
+
+### Java chỉ truyền tham trị
+Java **chỉ có pass-by-value**: với object, thứ được sao chép là **tham chiếu**. Sửa nội dung thì caller thấy, gán lại tham số thì không.
+
+```java
+static void swapFirstTwo(int[] a) {
+    int t = a[0]; a[0] = a[1]; a[1] = t;
+}
+static void reassign(int[] a) { a = new int[]{0, 0}; }
+
+int[] data = {10, 20};
+swapFirstTwo(data); // [20, 10]: đổi được
+reassign(data);     // vẫn [20, 10]
+```
+
+### Ghi nhớ
+- `do-while` luôn chạy ít nhất một lần.
+- `break` thoát vòng, `return` thoát method, `System.exit` dừng JVM.
+- Mỗi lời gọi một frame; đệ quy sâu gây `StackOverflowError`.
+- Object truyền vào hàm: bản sao của địa chỉ.
+### Điểm phỏng vấn
+- Pass-by-value hay by-reference? → Luôn by-value; với object sao chép tham chiếu.
+- Stack khác heap? → Stack riêng từng thread chứa frame; heap chung, GC dọn.
+- Khi nào đổi đệ quy sang vòng lặp? → Khi độ sâu tăng theo input; Java không tối ưu tail-call.
+### Lỗi thường gặp
+- Xoá phần tử List trong for-each, ném `ConcurrentModificationException`.
+- Hàm âm thầm sửa tham số đầu vào: side effect gây bug.
+- Viết `a * b / gcd(a, b)` dễ tràn số; chia trước rồi nhân.
+::::
+
+
 ## 1. Vòng lặp
 
 **Ý chính:** khi vài câu lệnh cần chạy lặp lại, bọc chúng trong vòng lặp thay vì copy-paste. Mọi vòng lặp cần một điều kiện dừng và một lệnh làm điều kiện đó thay đổi, để chắc chắn sẽ kết thúc.

@@ -25,6 +25,75 @@ This part tackles the two problems raised in the third ORM lesson: **complex que
 **Picture it:** the `@Transactional` proxy is a receptionist: guests who come through the front door get logged (a transaction). People inside the house calling each other via `this` never pass the desk.
 :::
 
+::::sheet
+### Choosing a query style
+A derived query builds SQL from the **method name** and runs out of road for group by or dynamic filters. Then move to **JPQL**, **native** SQL or a **Specification**.
+
+| Style | Use when |
+| --- | --- |
+| Derived query | One or two simple conditions |
+| JPQL `@Query` | Joins, group by, fixed queries |
+| Native | Vendor features: window, upsert |
+| Specification | Dynamic filters, `null` when unused |
+
+### Bulk updates with @Modifying
+One SQL statement changes many rows without loading entities. It **requires a transaction**, and it goes straight to the database, bypassing the persistence context.
+
+```java
+@Modifying(clearAutomatically = true,
+           flushAutomatically = true)
+@Transactional
+@Query("update User u set u.status = :s"
+     + " where u.id = :id")
+int updateStatus(@Param("id") Long id,
+                 @Param("s") UserStatus s);
+```
+
+### @Transactional works via a proxy
+Spring wraps the bean in an **AOP proxy**: only calls from outside pass through it and get a transaction. A `this.method()` call never reaches the proxy.
+
+```mermaid
+sequenceDiagram
+  participant C as Controller
+  participant P as Proxy
+  participant S as Real service
+  C->>P: enroll()
+  P->>P: begin, autocommit=false
+  P->>S: enroll()
+  S-->>P: done or exception
+  P->>P: commit or rollback
+```
+
+### Three ways to stop lost updates
+Two users both read `seats_left = 1` and both write 0: the course is overbooked. Pick the fix by **contention level**.
+
+- `@Version`: rare conflicts; a conflict throws, then retry.
+- `FOR UPDATE`: frequent conflicts; set a lock timeout.
+- Conditional UPDATE `where seatsLeft > 0`: simple operations.
+- Always add a unique constraint against duplicate enrolment.
+
+### Turn off open-session-in-view
+OSIV keeps the `EntityManager` open for the whole request so lazy loading works in controllers. The cost: it **holds a connection longer** and **hides N+1**.
+
+- Turn it off: `spring.jpa.open-in-view=false`.
+- Each `LazyInitializationException` points to a missing fetch join.
+- Fetch everything in the service, return DTOs.
+
+### Remember
+- Bulk `@Modifying` skips `@Version`, cascades, callbacks, cache.
+- By default only `RuntimeException` and `Error` roll back.
+- Put `@Transactional` on the service layer, not controllers.
+- Always use bind parameters, never concatenate SQL.
+### Interview points
+- Why does self-invocation lose the transaction? → `this.method()` calls the object directly, bypassing the proxy.
+- Where does `UnexpectedRollbackException` come from? → A `REQUIRED` inner method threw, marking rollback-only.
+- What is the risk of `REQUIRES_NEW`? → Two connections per thread, pool exhaustion under load.
+### Common mistakes
+- Throwing a checked exception and assuming a rollback; it actually commits.
+- Calling HTTP or sending email inside `@Transactional`, holding the connection throughout.
+- Writing `from user` in JPQL: after `FROM` comes the entity name `User`.
+::::
+
 ## 1. The problems
 
 **Key idea:** derived queries run out of steam for complex or dynamic queries, and "load then modify" costs a SELECT per update. This post solves both with `@Query`, Specifications and bulk updates.

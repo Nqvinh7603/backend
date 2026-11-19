@@ -39,6 +39,74 @@ flowchart TD
   SO --> TS["Object[]: TimSort ổn định"]
 ```
 
+::::sheet
+### Bảng sắp xếp cần thuộc
+**Ổn định** (stable) nghĩa là phần tử có khoá bằng nhau giữ nguyên thứ tự ban đầu. Merge sort và heap sort luôn O(n log n).
+
+| Thuật toán | Xấu nhất | Ổn định |
+| --- | --- | --- |
+| Merge sort | O(n log n), thêm O(n) | Có |
+| Quick sort | O(n²) | Không |
+| Heap sort | O(n log n), thêm O(1) | Không |
+
+### Độ phức tạp hàm đệ quy
+Viết **hệ thức truy hồi** T(n): thời gian tính theo chính nó với đầu vào nhỏ hơn. Bộ nhớ gồm cả **stack**: `sum(n)` tốn O(n).
+
+| Hệ thức | Ví dụ | Thời gian |
+| --- | --- | --- |
+| T(n/2) + O(1) | lũy thừa nhanh | O(log n) |
+| 2T(n/2) + O(n) | merge sort | O(n log n) |
+| T(n−1) + T(n−2) | Fibonacci ngây thơ | O(1,618ⁿ) |
+
+### Memoization: nhớ bài toán con
+Bài toán con lặp lại thì lưu kết quả, mũ sụp xuống tuyến tính: `fib(30)` ngây thơ tốn 2,7 triệu lời gọi.
+
+```java
+static long fibIter(int n) {
+    long prev = 0, cur = 1;
+    for (int i = 0; i < n; i++) {
+        long next = prev + cur;
+        prev = cur; cur = next;
+    }
+    return prev; // O(n), O(1) bộ nhớ
+}
+```
+
+### Khi nào khử đệ quy
+Java **không tối ưu tail call**. Độ sâu phụ thuộc dữ liệu (cây danh mục, comment lồng nhau) thì đẩy việc vào `ArrayDeque` trên heap.
+
+```mermaid
+flowchart TD
+  R["Hàm đệ quy"] --> Q{"Bài toán con lặp?"}
+  Q -->|có| M["Memoization"]
+  Q -->|không| D{"Độ sâu theo dữ liệu?"}
+  D -->|có| L["Vòng lặp + ArrayDeque"]
+  D -->|không| K["Giữ đệ quy"]
+```
+
+### Arrays.sort trong Java
+Hai thuật toán khác nhau vì số nguyên thuỷ bằng nhau không phân biệt được, còn object thì có.
+
+- `int[]`: **Dual-Pivot Quicksort**, nhanh, sắp tại chỗ
+- `Object[]`, `List.sort`: **TimSort**, ổn định, thêm O(n)
+- TimSort gần O(n) với dữ liệu gần như đã sắp
+- Comparator không bắc cầu: TimSort có thể ném lỗi
+
+### Ghi nhớ
+- Mỗi bước đệ quy phải tiến gần điều kiện dừng.
+- Gọi `pow(x, n/2)` hai lần thì mất O(log n), thành O(n).
+- Memoize bằng mảng hoặc `get` rồi `put`, không `computeIfAbsent`.
+- Duyệt đồ thị bằng stack vẫn cần tập `visited`.
+### Điểm phỏng vấn
+- Memoization khác tabulation? → Top-down đệ quy so với bottom-up vòng lặp.
+- Vì sao `int[]` và `Object[]` sắp khác nhau? → Object cần ổn định nên dùng TimSort.
+- Đệ quy sập StackOverflowError trên production? → Chuyển sang vòng lặp với `ArrayDeque`.
+### Lỗi thường gặp
+- Tăng `-Xss` để chữa `StackOverflowError`: chỉ là chữa cháy.
+- Gọi đệ quy trong `HashMap.computeIfAbsent`: ném `ConcurrentModificationException`.
+- `long` tràn số im lặng: `powerOfTwo(64)` trả về 0.
+::::
+
 ## 1. Ôn tập thuật toán
 
 **Ý chính:** nhớ thứ tự các lớp độ phức tạp và bảng sắp xếp bên dưới; merge sort và heap sort luôn O(n log n), quick sort xấu nhất O(n²).
@@ -103,6 +171,7 @@ Fibonacci ngây thơ tính `fib(28)` hai lần, `fib(27)` ba lần, và cứ th�
 | `fibNaive` | O(2ⁿ) | O(n) stack |
 | `fibMemo` (top-down) | O(n) | O(n) mảng + O(n) stack |
 | `fibIter` (bottom-up, hai biến) | O(n) | O(1), không stack |
+
 
 ::::deep[Code ba cách viết Fibonacci]
 ```java

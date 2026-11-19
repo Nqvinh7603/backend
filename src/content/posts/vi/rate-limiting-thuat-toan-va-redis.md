@@ -24,6 +24,76 @@ Rate limiting giới hạn số request một "chủ thể" (user, API key, IP) 
 **Hình dung:** token bucket như vé vào cổng: máy nhả vé đều đặn, hộp chứa tối đa N vé; khách có vé thì vào ngay, hết vé thì đứng ngoài.
 :::
 
+::::sheet
+### Rate limiting là gì
+Giới hạn số request một **chủ thể** (API key, user, IP) gửi trong một khoảng thời gian, để chống lạm dụng và bảo vệ phía sau. Vượt thì trả **`429`** kèm `Retry-After`.
+
+- Nginx `limit_req`: chặn thô theo IP
+- Gateway: theo API key và gói cước
+- Trong service: thao tác đắt, như OTP 3 lần/10 phút
+- Header `RateLimit-Remaining` để client tự điều tiết
+
+### Năm thuật toán
+Khác nhau ở ba điểm: burst ở ranh giới, bộ nhớ mỗi key, request có phải chờ không. Ví dụ: 10 request/phút.
+
+| Thuật toán | Bộ nhớ/key | Điểm yếu |
+| --- | --- | --- |
+| Fixed window | 1 số | Lọt ×2 ở ranh giới |
+| Sliding log | N timestamp | Tốn bộ nhớ |
+| Sliding counter | 2 số | Ước lượng, sai số nhỏ |
+| Leaky bucket | hàng đợi | Request phải chờ |
+
+### Token bucket
+Xô chứa tối đa **`capacity`** token, nạp **`rate`** token/giây; mỗi request lấy một token. Chỉ lưu hai số: token còn lại và lúc nạp gần nhất.
+
+```mermaid
+flowchart TD
+  A["Request tới"] --> B["Nạp bù token theo thời gian trôi"]
+  B --> C{"Còn token?"}
+  C -->|có| D["Trừ 1 token, cho qua"]
+  C -->|không| E["429 + Retry-After"]
+```
+
+### Phân tán trên Redis
+Nhiều gateway chia chung một xô nên trạng thái nằm ở Redis. Đọc, tính, ghi nằm trong **một Lua script** chạy atomic.
+
+```lua
+local s = redis.call('HMGET', KEYS[1],
+                     'tokens', 'ts')
+local tokens = tonumber(s[1]) or cap
+local ts = tonumber(s[2]) or now
+tokens = math.min(cap,
+  tokens + (now - ts) / 1000 * rate)
+local allowed = tokens >= req
+if allowed then tokens = tokens - req end
+redis.call('HSET', KEYS[1],
+  'tokens', tokens, 'ts', now)
+```
+
+### Khi Redis chậm hay chết
+Quyết định trước theo mục đích giới hạn. Lấy token **theo lô** để bớt một round-trip mỗi request.
+
+| Chế độ | Khi nào |
+| --- | --- |
+| Fail-open, cho qua hết | Công bằng, chống lạm dụng nhẹ |
+| Fail-closed, chặn hết | Gửi OTP, chuyển tiền |
+| Kết hợp | Timeout 5–10 ms, circuit breaker, giới hạn cục bộ |
+
+### Ghi nhớ
+- Token bucket: 2 số/key, O(1), cho burst tới `capacity`.
+- Cần đầu ra tuyệt đối đều thì chọn leaky bucket.
+- `now` lấy từ Redis `TIME`, không lấy từ máy gọi.
+- 200K request/s vượt một node Redis: dùng Redis Cluster.
+### Điểm phỏng vấn
+- Fixed window có vấn đề gì? → Lọt gấp đôi giới hạn ở ranh giới cửa sổ.
+- Token bucket khác leaky bucket? → Token cho burst; leaky bắt chờ, xả đều.
+- Vì sao GET rồi SET là sai? → Hai instance cùng đọc "còn 1", cả hai qua.
+### Lỗi thường gặp
+- Nghĩ sliding window chặn burst: 10 request vẫn đến trong 100 ms.
+- Không quyết trước fail-open hay fail-closed khi Redis chết.
+- Đọc-tính-ghi ở Java thay vì một Lua script atomic.
+::::
+
 ## 1. Đặt rate limiter ở đâu, giới hạn theo gì
 
 **Ý chính:** đặt càng gần biên càng rẻ (API gateway, Nginx), nhưng giới hạn theo nghiệp vụ (gói cước, loại API) thì cần ở gateway hoặc trong service.

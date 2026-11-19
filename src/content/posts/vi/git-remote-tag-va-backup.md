@@ -37,6 +37,68 @@ flowchart LR
   TG -->|"phải push tag riêng"| R
 ```
 
+::::sheet
+### Remote là gì
+**Remote** là bản repo nằm ở máy khác (thường là GitHub) để code không chết theo laptop. Git là công cụ, GitHub là dịch vụ.
+
+```bash
+git remote add origin git@github.com:me/app.git
+git push -u origin main   # lần đầu, gắn upstream
+git push                  # các lần sau
+```
+
+### Clone, fetch hay pull
+**Clone** một lần cho máy mới; sau đó chỉ **fetch** (tải về) hoặc **pull** (fetch rồi tích hợp vào nhánh hiện tại).
+
+| Lệnh | Dùng khi | Làm gì |
+| --- | --- | --- |
+| `clone` | Máy chưa có repo | Bản sao đủ lịch sử |
+| `fetch` | Đã có repo | Chỉ cập nhật `origin/*` |
+| `pull` | Đã có repo | fetch + merge/rebase |
+
+### Git chỉ backup cái đã push
+Commit là lưu vào ổ cứng, **push** mới là gửi bản sao ra két ngân hàng. Những thứ dưới đây chỉ nằm trên máy:
+
+- Thay đổi chưa commit, commit chưa push
+- Nhánh local chưa từng push (`push -u` ngay)
+- `git stash`: chỉ tồn tại trên máy
+- File bị ignore như `.env`, DB local
+
+### .gitignore và file đã commit
+`.gitignore` chỉ áp cho file **chưa được theo dõi**. File đã commit phải gỡ bằng `git rm --cached`; **secret** đã commit coi như lộ, phải đổi ngay.
+
+```mermaid
+flowchart TD
+  A["Thêm .env vào .gitignore"] --> B{"Đã từng commit?"}
+  B -->|chưa| C["Git bỏ qua, xong"]
+  B -->|rồi| D["git rm --cached .env, commit"]
+  D --> E["Còn trong lịch sử: rotate secret"]
+```
+
+### SemVer và tag release
+**SemVer** `MAJOR.MINOR.PATCH` là lời hứa tương thích. Release đánh dấu bằng **annotated tag** (có người tạo, ngày, message), và phải push tag riêng.
+
+- Phá tương thích: `1.4.2` → `2.0.0`
+- Tính năng mới, tương thích: → `1.5.0`
+- Chỉ sửa bug: → `1.4.3`
+- `git tag -a v1.2.0 -m "..."`, rồi `git push --follow-tags`
+
+### Ghi nhớ
+- Clone một lần, sau đó fetch hoặc pull.
+- Chưa push là chưa có backup.
+- `.gitignore` không gỡ file đã commit.
+- `git push` mặc định không đẩy tag.
+### Điểm phỏng vấn
+- fetch khác pull? → fetch chỉ tải về; pull tải rồi tích hợp.
+- Push mỗi ngày đủ backup chưa? → Chỉ phần đã commit và đã push.
+- Release dùng loại tag nào? → Annotated: có người tạo, ngày, message, ký được.
+### Lỗi thường gặp
+- Cất việc dở lâu dài trong stash, mất máy là mất luôn.
+- Thêm `.env` vào `.gitignore` rồi tưởng secret đã an toàn.
+- Tạo tag, `git push`, rồi thắc mắc GitHub không có tag.
+::::
+
+
 ## 1. GitHub và remote
 
 **Ý chính:** remote là một bản repo nằm ở máy khác (thường là GitHub) để code không chết theo laptop và chia sẻ được. Gắn bằng `git remote add`, đẩy bằng `git push`, lấy về bằng `git fetch`/`git pull`.

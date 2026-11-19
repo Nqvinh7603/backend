@@ -24,6 +24,84 @@ Biết Kafka chạy thế nào chưa đủ; phỏng vấn senior hỏi bạn là
 **Hình dung:** partition là số làn của đường cao tốc. Làn ít thì kẹt, làn nhiều thì tốn đường; xe quá khổ (message lớn) nên đi đường khác, và một xe chết máy (poison pill) phải được kéo ra lề.
 :::
 
+::::sheet
+### Chọn số partition
+Số partition = **throughput mong muốn / throughput một partition**, tính cho cả phía ghi và phía đọc, lấy số lớn hơn rồi chừa chỗ tăng trưởng.
+
+| Phía | Topic thanh toán, đỉnh 5.000 msg/s | Cần |
+| --- | --- | --- |
+| Ghi | 5.000 × 500 B = 2,5 MB/s | 1 partition |
+| Đọc | 1 consumer xử lý 400 msg/s | 13 consumer |
+| Chọn | Dư cho tăng trưởng, chia đều | **16** |
+
+### Giảm partition: chuyển topic
+Partition **chỉ tăng**, và tăng làm đổi partition của key (`murmur2(key) % số_partition`). Muốn giảm thì tạo topic mới rồi chuyển dần.
+
+```mermaid
+flowchart TD
+  A["Tạo topic mới đúng kích thước"] --> B["Sao chép bằng MirrorMaker 2"]
+  B --> C["Bản sao đuổi kịp: cắt"]
+  C --> D["Producer ghi topic mới"]
+  D --> E["Consumer chọn rõ điểm bắt đầu"]
+```
+
+### Message lớn: claim check
+Giới hạn mặc định một record khoảng **1 MB**. Đừng nâng lên 10 MB; đưa file lên object storage và chỉ gửi **tham chiếu**.
+
+- Tải file lên S3 **trước**, xong mới gửi message
+- Message chứa object key, kích thước, checksum
+- Lifecycle rule trên bucket dọn file mồ côi
+- File 1–5 MB: thử nén `zstd` trước
+
+### Lag: đo trước, scale sau
+**Lag** = offset cuối của partition trừ offset group đã commit. Lag vượt retention là **mất dữ liệu**. Tìm nguyên nhân trước khi thêm consumer.
+
+```mermaid
+flowchart TD
+  A["Lag tăng"] --> B{"Produce tăng đột biến?"}
+  B -- có --> C["Chờ, kiểm retention"]
+  B -- không --> D{"Xử lý mỗi record chậm đi?"}
+  D -- có --> E["Sửa DB, API, GC"]
+  D -- không --> F["Scale consumer, partition"]
+```
+
+### Tác vụ chạy lâu
+Không gọi `poll()` trong **`max.poll.interval.ms`** (mặc định 5 phút) là bị coi là chết, group rebalance, record bị xử lý lại.
+
+| Cách | Được | Mất |
+| --- | --- | --- |
+| Async, commit ngay | Latency thấp | Crash là mất, mất thứ tự |
+| Chỉnh liveness | Không sửa code | Mong manh |
+| Pipeline nhiều stage | At-least-once, theo dõi từng stage | Nhiều topic hơn |
+
+### Poison pill và DLT
+Một record luôn lỗi mà retry mãi sẽ **kẹt cả partition**. Retry có trần và backoff, rồi đẩy sang **dead letter topic**.
+
+```java
+var dlt = new DeadLetterPublishingRecoverer(tpl);
+var bo = new ExponentialBackOffWithMaxRetries(3);
+bo.setInitialInterval(1_000);
+var h = new DefaultErrorHandler(dlt, bo);
+// lỗi vĩnh viễn: vào DLT ngay
+h.addNotRetryableExceptions(
+    ValidationException.class);
+```
+
+### Ghi nhớ
+- Tính partition cho cả phía ghi lẫn đọc, lấy số lớn hơn.
+- Partition chỉ tăng; tăng là xáo key, mất thứ tự.
+- Scale consumer bị chặn bởi số partition.
+- Lỗi tạm thời thì retry, lỗi vĩnh viễn thì DLT ngay.
+### Điểm phỏng vấn
+- Giảm số partition được không? → Không; tạo topic mới, sao chép, chuyển dần.
+- Gửi file 50 MB qua Kafka? → Claim check: lên S3, Kafka chở tham chiếu.
+- Mỗi record cần 6–10 phút? → Chia pipeline nhiều stage, hoặc Kafka chỉ chở lệnh.
+### Lỗi thường gặp
+- Thêm consumer khi nút cổ chai là DB: DB còn chậm hơn.
+- Tăng `session.timeout.ms` cho tác vụ dài; giới hạn thật là `max.poll.interval.ms`.
+- Group mới trên topic mới quên điểm bắt đầu, `latest` bỏ qua dữ liệu đã chép.
+::::
+
 ## 1. Chọn số partition
 
 **Ý chính:** tính số partition riêng cho phía ghi và phía đọc, lấy số lớn hơn, rồi dư ra một chút cho tăng trưởng. Partition chỉ tăng được, không giảm được.

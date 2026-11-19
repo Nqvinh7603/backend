@@ -27,6 +27,77 @@ Read first: join syntax in [ERD, JOIN, GROUP BY](/en/posts/database-erd-join-gro
 **Picture it:** a nested loop is looking up each word in a dictionary; a hash join is copying the short list onto a whiteboard and scanning the long list once; a merge join is two people running down two alphabetized lists together.
 :::
 
+::::sheet
+### Three join algorithms
+Databases join in three ways. None always wins; the **optimizer** picks based on estimated row counts and available indexes.
+
+| Algorithm | Needs | Fits when |
+| --- | --- | --- |
+| Nested loop | Index on the inner table | Few rows, a `LIMIT` |
+| Hash join | Memory (`work_mem`) | Joining most of two big tables |
+| Merge join | Two sorted inputs | PostgreSQL; MySQL lacks it |
+
+### How a hash join works
+The **build** phase reads the smaller input into a hash table on the join key; the **probe** phase reads the larger input and looks each row up. O(n + m), no index needed, but short on memory it **spills to disk** (`Batches > 1`).
+
+```mermaid
+flowchart TD
+  S["Smaller input"] -->|build| H["Hash table on the join key"]
+  L["Larger input, row by row"] -->|probe| H
+  H --> R["Matching rows"]
+  H -.->|"exceeds work_mem"| D["Spills to disk: Batches > 1"]
+```
+
+### Writing joins correctly
+The optimizer orders the tables itself; your job is indexing the `ON` columns and placing conditions correctly. A right-table condition in **`WHERE`** turns a `LEFT JOIN` into an `INNER JOIN`.
+
+```sql
+-- Wrong: drops users with no orders
+SELECT u.id, o.id FROM users u
+LEFT JOIN orders o ON o.user_id = u.id
+WHERE o.status = 'PAID';
+-- Right: filter in ON
+LEFT JOIN orders o ON o.user_id = u.id
+               AND o.status = 'PAID';
+```
+
+### Partition or shard
+**Partitioning** splits a table into pieces on **one** server: less to read, cheap removal of old data. **Sharding** splits across **many** servers to scale writes.
+
+- One month: 188 ms down to 11.6 ms through pruning
+- Drop a month: `DELETE` 316 ms, `DETACH` 2 ms
+- PK/unique must include the partition key
+- No key filter: scans all 15 partitions
+
+### When a table gets too big
+Measure first, then **climb one step at a time**, moving up only when the current step isn't enough. Each step costs more and is harder to undo.
+
+```mermaid
+flowchart TD
+  A["Rewrite the query"] --> B["Index"]
+  B --> C["Archive"]
+  C --> D["Cache"]
+  D --> E["Read replica"]
+  E --> F["Partition, shard"]
+  F --> G["A different database"]
+```
+
+### Remember
+- Nested loop needs an index on the inner table.
+- Hash join needs no index, but needs memory.
+- Partition: one server; shard: many servers.
+- Climb step by step; don't jump straight to sharding.
+### Interview points
+- When does a hash join win? → Joining most of two big tables on equality.
+- `Batches: 4` on a Hash node? → Build didn't fit `work_mem`, spilled to disk.
+- Partition `orders` by date, what breaks? → Unique, FKs, queries without the key.
+### Common mistakes
+- Filtering the right table of a `LEFT JOIN` in `WHERE`.
+- Partitioning a small table, or one queried mostly by id.
+- Forgetting `work_mem` applies per node, not per query.
+::::
+
+
 ## 1. Nested loop join
 
 **Key idea:** for each row of the outer table, find the matching rows in the inner table. Cost ≈ outer rows × the cost of one inner lookup, so the inner table needs an index on the join column.

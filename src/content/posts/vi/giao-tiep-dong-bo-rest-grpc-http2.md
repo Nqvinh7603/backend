@@ -24,6 +24,73 @@ Chọn cách giao tiếp giữa các thành phần là quyết định kiến tr
 **Hình dung:** gửi một kiện hàng: đóng gói (serialization), chọn hãng vận chuyển (protocol), nhân viên kho (threading), xe chở (network I/O). Mỗi khâu chậm hay hỏng đều làm kiện hàng trễ, nhưng vì những lý do khác nhau.
 :::
 
+::::sheet
+### Năm điều cần cân nhắc
+Khi hai thành phần nói chuyện, hỏi năm câu trước khi chọn công nghệ. Trong thực tế **đừng đặt hiệu năng lên đầu**: nhanh hơn 20% mà đội không debug được là lựa chọn tồi.
+
+- Delivery guarantee: không retry là at-most-once, có retry là at-least-once
+- Tương thích: client cũ, server mới sống chung khi rolling deploy
+- Hiệu năng, xử lý lỗi (timeout, retry, circuit breaker)
+- Bảo mật: TLS hoặc mTLS giữa service
+
+### Đường đi của một message
+Mỗi lần gọi đi qua cùng một chuỗi **tầng** ở hai phía, mỗi tầng gánh một mối lo. Phía nhận đi ngược lại.
+
+```mermaid
+flowchart TD
+  A["Logic: timeout, retry"] --> B["Serialization: JSON, Protobuf"]
+  B --> C["Protocol: HTTP/1.1, HTTP/2"]
+  C --> D["Mô hình xử lý: thread, Reactor"]
+  D --> E["Network I/O: blocking, epoll"]
+  E --> F(("Mạng"))
+```
+
+### Reactor không phải Actor
+**Reactor** tách việc chờ I/O (event loop) khỏi việc tính toán (worker pool). **Actor model** là mô hình lập trình đồng thời khác hẳn; slide gọi chúng là một là sai.
+
+| | Reactor | Actor model |
+| --- | --- | --- |
+| Loại | Mẫu xử lý I/O | Mô hình lập trình đồng thời |
+| Đơn vị | Kết nối và sự kiện I/O | Actor và message |
+| Ví dụ | Netty, event loop | Akka, Erlang |
+
+### JSON hay Protobuf
+JSON là text, đọc được, tương thích dễ. **Protobuf** là binary, nhỏ và nhanh hơn vài lần, nhưng cần schema và giữ luật tương thích nghiêm ngặt.
+
+```protobuf
+message User {
+  int64 id = 1;      // field nhận diện bằng SỐ
+  string name = 2;
+  reserved 3;        // field đã xoá: giữ số
+  reserved "email";  // và giữ cả tên
+  string phone = 4;  // thêm field số mới: an toàn
+}
+```
+
+### REST hay gRPC
+REST hợp API công khai và trình duyệt; **gRPC** (HTTP/2 + Protobuf) hợp service nội bộ tải cao, cần streaming, cần hợp đồng chặt. Cái giá của gRPC nằm ở **vận hành**.
+
+| | REST | gRPC |
+| --- | --- | --- |
+| Tương thích | Mọi trình duyệt, công cụ | Trình duyệt cần gRPC-Web |
+| Debug | curl được | Cần `grpcurl`, reflection |
+| Cân bằng tải | L4 hay L7 đều được | Cần L7 hoặc phía client |
+
+### Ghi nhớ
+- HTTP/2: multiplexing, nén header HPACK, binary framing.
+- HTTP/2 server push đã bị Chrome gỡ từ bản 106.
+- REST trên HTTP/2 lấy multiplexing mà không đổi code.
+- Virtual thread: code blocking, runtime multiplex lên epoll.
+### Điểm phỏng vấn
+- Khi nào chọn gRPC? → Service nội bộ tải cao, streaming, hợp đồng chặt.
+- Luật vàng Protobuf? → Không đổi số thứ tự hay kiểu field đã có.
+- Reactor khác Actor? → Reactor xử lý I/O, Actor là mô hình đồng thời.
+### Lỗi thường gặp
+- gRPC qua `ClusterIP` dồn tải vào một pod vì connection HTTP/2 sống lâu.
+- Dùng lại số field Protobuf đã xoá, đọc nhầm dữ liệu cũ.
+- Chọn giao thức chỉ vì nhanh hơn, bỏ qua chi phí vận hành.
+::::
+
 ## 1. Năm điều cần cân nhắc
 
 **Ý chính:** khi hai thành phần nói chuyện, hãy hỏi: message có tới được không (delivery guarantee), đổi interface có làm vỡ bên kia không (tương thích), nhanh và tiết kiệm tới đâu (hiệu năng), lỗi thì sao (xử lý lỗi), ai được nghe (bảo mật).

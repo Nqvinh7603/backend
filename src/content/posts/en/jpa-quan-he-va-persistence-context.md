@@ -24,6 +24,69 @@ tags: [jpa, entity-relationships, mapped-by, owning-side, cascade, many-to-many]
 **Picture it:** the FK is the owner's name on a car's registration. The list of cars in the owner's notebook (`mappedBy`) is just for looking things up; to really change owners you update the registration.
 :::
 
+::::sheet
+### Where the FK goes
+A Java relationship must match a **foreign key** (FK, a column pointing at another table's PK) in the DB. The relationship type decides where the FK lives.
+
+| Relationship | FK lives in | Note |
+| --- | --- | --- |
+| 1-1 | The dependent table | Add `UNIQUE` |
+| 1-n | The "many" side | Each course stores `teacher_id` |
+| n-n | A join table | Two FK columns |
+
+### Owning side and mappedBy
+The **owning side** holds the FK (`@JoinColumn`, `@JoinTable`); Hibernate only looks there to write the column. The side with **`mappedBy`** is the inverse side, for navigation only. The slides have it backwards.
+
+```mermaid
+flowchart TD
+  T["Teacher: @OneToMany(mappedBy)"] -.->|"navigation only"| C["Course: @ManyToOne + @JoinColumn"]
+  C -->|"Hibernate writes"| F["Column teacher_id"]
+```
+
+### A helper that writes both sides
+Changing only the `mappedBy` side leaves the FK **`null`**. Write a helper that updates both sides, and keep every relationship **LAZY**.
+
+```java
+@OneToMany(mappedBy = "teacher",
+    cascade = {PERSIST, MERGE})
+private List<Course> courses = new ArrayList<>();
+
+public void addCourse(Course c) {
+    courses.add(c);
+    c.setTeacher(this); // write the owning side
+}
+```
+
+### Many-to-many
+The owning side has `@ManyToMany` + `@JoinTable`, the other side `mappedBy`. Use a **`Set`**, no cascading deletes; need an extra column, split out a **join entity**.
+
+- An unordered `List` is a "bag": delete one, reinsert all
+- Extra column like enrollment date: an `Enrollment` entity
+- Never cascade `ALL` on `@ManyToMany`
+
+### Cascades and mapping traps
+Cascade `ALL`/**`orphanRemoval`** only for true composition (a child can't live without its parent). `REMOVE` deletes children with the parent; `orphanRemoval` when removed from the collection.
+
+- One-way `@OneToMany` without `@JoinColumn`: an extra table
+- The inverse side of `@OneToOne` can't be lazy
+- `@MapsId`: the profile shares the user's PK
+
+### Remember
+- FK on the "many" side; 1-1 adds `UNIQUE`.
+- The owning side holds the FK; `mappedBy` is the inverse.
+- Keep every relationship LAZY, fetch on purpose.
+- `@ManyToMany` uses a `Set`.
+### Interview points
+- What is `mappedBy` for? → Marks the inverse side, names the other field.
+- REMOVE vs orphanRemoval? → REMOVE follows the parent; orphanRemoval on collection removal.
+- Why does inverse `@OneToOne` load eagerly? → No FK; must query to know if null.
+### Common mistakes
+- Adding only to the `mappedBy` list, so the FK is saved as `null`.
+- Using a `List` for `@ManyToMany`, so the join table is wiped and refilled.
+- Cascading `ALL` on a relationship that isn't composition.
+::::
+
+
 ## 1. Relationships between entities
 
 **Key idea:** relationships in Java must match the foreign keys in the database; JPA needs to know which side holds the FK so it can write that column.

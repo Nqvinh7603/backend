@@ -36,6 +36,82 @@ flowchart LR
   M -.-> C["Regular status updates"]
 ```
 
+::::sheet
+### The incident lifecycle
+An incident moves through five steps, each answering one question. Measure it with **MTTD** (time to detect) and **MTTR** (time to recover).
+
+```mermaid
+flowchart TD
+  A["Detect: what do users see?"] --> B["Triage: which SEV?"]
+  B --> C["Mitigate: stop the errors now"]
+  C --> D["Resolve the root cause"]
+  D --> E["Postmortem + action items"]
+  E -.->|"prevent recurrence"| A
+```
+
+### SEV levels and three roles
+**SEV** criteria are written in terms of user impact and decide who gets paged and how often to update. Keep the coordinator (**IC**) separate from the fixers.
+
+| Role | Does |
+| --- | --- |
+| IC | Coordinates, decides rollback, doesn't debug |
+| Comms | Updates internal teams and customers |
+| Ops | Technical work, tells the IC first |
+| Scribe | Keeps the timeline |
+
+### Mitigate first, find the cause later
+Job one is that users **stop failing**, not that you understand why. If errors started after a change, **roll back** before investigating.
+
+- Roll back deploy or config: the default, it worked yesterday
+- Turn off the feature flag: fastest with a kill switch
+- Scale out: useless if the DB is the bottleneck
+- Shed load: rate limit, return 503 early
+
+### Debug from wide to narrow
+Ask what just changed, then **metrics** (where, since when), **logs** (what error), **traces** (which step is slow). One hypothesis at a time.
+
+```mermaid
+flowchart TD
+  A["5xx, p99 rising"] --> B{"What just changed?"}
+  B -->|"deploy, flag"| R["Revert it"]
+  B -->|"unclear"| C["Metrics: RED, USE"]
+  C --> D["Logs: group by exception"]
+  D --> E["Traces: slow span"]
+```
+
+### Signatures of common incidents
+Most backend incidents fall into a few familiar patterns; spot the **signal** and you know the first action.
+
+| Signal | Pattern |
+| --- | --- |
+| `active = max`, `pending > 0` | Connection pool exhausted |
+| Exit code 137, no stack trace | OOMKilled by the cgroup |
+| `df` full, `du` can't explain it | Deleted file still open |
+| TLS errors at one exact moment | Certificate expired |
+
+### Blameless postmortems
+Ask "**what let** this happen", not "who did it". **Action items** have an owner, a due date, and change the system.
+
+- Priority: eliminate → block automatically → detect sooner
+- Weak: "be more careful writing queries"
+- Strong: "CI fails if a query scans a large table"
+- Pick the 3–5 highest-impact items, track them to done
+
+### Remember
+- Five steps: detect, triage, mitigate, resolve, learn.
+- When unsure, declare a higher SEV and lower it later.
+- Capture thread dumps, heap dumps, logs before restarting.
+- Alert on symptoms; every alert links to a runbook.
+### Interview points
+- Why doesn't the IC debug? → Must hold the big picture: people, rollback, updates.
+- Roll back or fix forward? → Roll back by default; fix forward if rollback is unsafe.
+- Pool exhausted, grow the pool? → Not yet; find what holds connections so long.
+### Common mistakes
+- Everyone debugs, nobody coordinates, nobody tells customers.
+- Raising `maximumPoolSize` when the DB is at 95% CPU.
+- Action item "remind the team to double-check": the same mistake repeats.
+::::
+
 ## 1. The lifecycle of an incident
 
 **Key idea:** an incident goes through five stages, each answering one question. Skip one and the incident lasts longer or comes back.

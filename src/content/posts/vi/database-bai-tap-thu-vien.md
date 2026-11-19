@@ -25,6 +25,73 @@ Một bài tập lớn luyện lại ba bài đầu của cụm: [bảng và SQL
 **Hình dung:** ràng buộc trong database như ổ khoá ở cửa kho. Thủ thư nào nhớ kiểm tra cũng tốt, nhưng chỉ ổ khoá mới chặn được hai người cùng lúc lấy một cuốn sách.
 :::
 
+::::sheet
+### Sửa đề trước khi code
+Thư viện có thành viên, nhân viên, NXB, sách và **phiếu mượn**. Trước khi code, kiểm tra mô hình có trả lời được câu hỏi nghiệp vụ không.
+
+- Đề thiếu ngày trả: thêm `returned_at` (NULL là chưa trả)
+- Ngày mượn, hạn trả phải `NOT NULL`
+- Thiếu `CHECK (penalty >= 0)` dù đề yêu cầu
+- Đề mơ hồ ("xoá", "không trễ hạn") thì hỏi lại
+
+### Một cuốn, một phiếu đang mở
+"Một cuốn chỉ một người mượn" nghĩa là tối đa **một phiếu đang mở**, không phải mượn cả đời một lần. Cần **partial unique index**: unique chỉ áp lên dòng thoả điều kiện.
+
+| Cách | Kết quả |
+| --- | --- |
+| `UNIQUE(book_id)` | Sai: mỗi cuốn chỉ mượn được một lần |
+| MySQL | Generated column NULL khi đã trả + `UNIQUE` |
+| PostgreSQL | `UNIQUE ... WHERE returned_at IS NULL` |
+
+### Ràng buộc chặn race condition
+Hai thủ thư cùng bấm "cho mượn": **check-then-insert** trong Java để lọt, còn unique index trong DB thì không, dù dữ liệu ghi từ đâu.
+
+```mermaid
+flowchart TD
+  A["Thủ thư 1: cho mượn B0001"] --> C["INSERT loan"]
+  B["Thủ thư 2: cho mượn B0001"] --> C
+  C --> D{"uq_loan_one_open_per_book"}
+  D -->|"lượt đầu"| E["Ghi thành công"]
+  D -->|"lượt sau"| F["ERROR 1062 Duplicate entry"]
+```
+
+### Bẫy khi viết truy vấn
+Phần lớn 30 câu chỉ luyện SELECT, JOIN, GROUP BY. Cái đáng nhớ là vài bẫy về **NULL**, đếm số 0, index và ngày giờ.
+
+| Bẫy | Cách đúng |
+| --- | --- |
+| Đếm mất dòng số 0 | `LEFT JOIN` + `COUNT(cột bảng phải)` |
+| `JOIN` nhân dòng | Lọc "có ít nhất một" bằng `EXISTS` |
+| `DATEDIFF(cột)` bỏ qua index | So cột trơn với hằng số |
+| `DATE(date_out) = CURRENT_DATE` | Khoảng nửa mở, để ý timezone |
+
+### Trả sách bấm hai lần vô hại
+Đọc lên Java rồi lưu thì hai lần bấm ghi đè nhau. Một câu **compare-and-set** chỉ ghi khi phiếu còn mở: lần đầu 1 dòng, lần sau 0 dòng.
+
+```sql
+UPDATE loan
+SET returned_at = NOW(),
+    penalty = GREATEST(
+      DATEDIFF(NOW(), due_date), 0) * 0.500
+WHERE invoice_no = 1003
+  AND returned_at IS NULL;
+```
+
+### Ghi nhớ
+- Ràng buộc trong DB vẫn cần dù đã validate ở Java.
+- Quá hạn luôn kèm `returned_at IS NULL`.
+- Lọc trước khi gom ở `WHERE`, ngưỡng sau khi gom ở `HAVING`.
+- Khoá tự nhiên hay đổi: dùng `BIGINT` + `UNIQUE (card_no)`.
+### Điểm phỏng vấn
+- Vì sao `UNIQUE(book_id)` sai? → Chặn mượn lại sau khi đã trả.
+- Validate Java rồi, cần ràng buộc DB? → Có, check-then-insert lọt race condition.
+- Làm trả sách idempotent? → `UPDATE ... WHERE returned_at IS NULL`, kiểm tra số dòng.
+### Lỗi thường gặp
+- `DELETE` sách có lịch sử mượn: lỗi FK, nên soft delete.
+- `ORDER BY price LIMIT 1` bỏ sót sách đồng giá.
+- Bọc cột trong hàm làm điều kiện không dùng được index.
+::::
+
 ## 1. Đề bài
 
 **Ý chính:** thư viện quản lý thành viên, nhân viên, nhà xuất bản (NXB), sách và phiếu mượn. Mỗi lần mượn là một phiếu, do một nhân viên lập.

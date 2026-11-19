@@ -23,6 +23,72 @@ News feed là đề system design kinh điển vì nó buộc bạn chọn giữ
 **Hình dung:** push là bưu tá bỏ thư vào từng hộp thư nhà bạn; pull là bạn tự đi tới từng toà soạn lấy báo. Hybrid: báo địa phương thì bỏ hộp thư, còn báo lớn ai cũng đọc thì đặt ở sạp đầu ngõ cho bạn ghé lấy.
 :::
 
+::::sheet
+### Yêu cầu và con số
+Feed sắp **mới nhất trước**, trả dưới **100 ms**, chấp nhận trễ vài giây. Thứ đắt nhất là **fan-out**: chép mỗi bài tới mọi follower.
+
+| Đại lượng | Ước lượng |
+| --- | --- |
+| Đăng bài | ~580/giây (50M/ngày) |
+| Đọc feed | ~6K/giây, đỉnh ~30K |
+| Fan-out nếu push hết | ~116K ghi/giây |
+| Lưu 5 năm | ~730 TB, chưa tính replica |
+
+### Push và pull
+**Push** chép post id vào inbox của từng follower lúc ghi; **pull** gom bài từ outbox của người mình theo dõi lúc đọc.
+
+| | Push | Pull |
+| --- | --- | --- |
+| Đọc feed | Rất nhanh, đọc một inbox | Chậm, trộn N outbox |
+| Đăng bài | Đắt, ghi mọi follower | Rẻ, ghi một lần |
+| Celebrity | 100M lần ghi một bài | Không vấn đề |
+
+### Mô hình lai
+Push cho người thường, **không fan-out cho celebrity** (ví dụ > 100K follower), trộn lúc đọc. Feed chỉ lưu **id**, nội dung được hydrate từ cache.
+
+```mermaid
+flowchart TD
+  A["Đăng bài"] --> K["Kafka post-created"]
+  K --> FB["Feed builder"]
+  FB -->|"người thường"| IN[("Inbox Redis")]
+  FB -.->|celebrity| CC[("Cache bài celebrity")]
+  R["Mở feed"] --> FS["Feed service"]
+  FS --> IN
+  FS --> CC
+  FS --> H["Trộn 20 id, hydrate"]
+```
+
+### Chỉ push cho user hoạt động
+Fan-out cho người không mở app là phí. Nếu chỉ 20% follower hoạt động, fan-out giảm 5 lần: 116K còn 23K ghi/giây.
+
+- Heartbeat khi mở app, chặn trùng: `SET ... NX EX 86400`
+- Lần đầu trong ngày phát sự kiện `user-status`
+- 7 ngày im lặng: thành không hoạt động
+- Quay lại: dựng feed bằng pull một lần
+
+### Bộ đếm cho bài viral
+Reaction ghi một dòng theo `(post_id, user_id)` để không đếm trùng. Số đếm đi qua **Kafka**, gộp theo lô rồi mới cộng vào Redis.
+
+- Gom 1 giây rồi `HINCRBY ... likes 37` một lần
+- 50K like/giây chỉ còn vài nghìn lệnh Redis
+- Hoặc chia N key con, cộng lúc đọc
+- Định kỳ chép từ Redis xuống DB
+
+### Ghi nhớ
+- Push đọc rẻ ghi đắt; pull ngược lại; chọn lai.
+- Feed lưu id, hydrate nội dung và bộ đếm lúc đọc.
+- Phân trang bằng cursor, không dùng offset.
+- Ngưỡng celebrity là cấu hình, đo rồi chỉnh.
+### Điểm phỏng vấn
+- Celebrity 100M follower đăng bài? → Không fan-out, follower pull lúc đọc.
+- Vì sao cursor thay vì offset? → Bài mới chèn đầu làm offset lặp bài.
+- Bài viral 50K like/giây? → Gộp theo lô qua Kafka trước khi ghi Redis.
+### Lỗi thường gặp
+- Dựng feed bằng SQL `JOIN` follows với posts `ORDER BY`: không dưới 100 ms.
+- `UPDATE ... likes = likes + 1` cho bài viral: dòng hay key nóng.
+- Partition feed lớn vô hạn: quên TTL hoặc cắt bớt.
+::::
+
 ## 1. Hỏi yêu cầu
 
 **Ý chính:** chốt năm chức năng (theo dõi, đăng bài, thông báo, feed, reaction) và hỏi ngay câu quyết định thiết kế: user quan tâm bài nào nhất.

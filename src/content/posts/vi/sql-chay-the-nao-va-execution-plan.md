@@ -25,6 +25,71 @@ Một câu SQL đúng có thể chạy 0,5 ms hoặc 900 ms tuỳ vào **cách d
 **Hình dung:** planner như app bản đồ: nó chọn đường theo dữ liệu giao thông đã lưu (statistics), và execution plan là lộ trình nó chọn. Dữ liệu giao thông cũ thì nó dẫn bạn vào đường kẹt.
 :::
 
+::::sheet
+### Một câu SQL đi qua đâu
+Câu SQL qua parser, analyzer rồi **planner**: nơi chọn cách chạy rẻ nhất theo **statistics** (số dòng ước lượng). Planner quyết định nhanh hay chậm.
+
+```mermaid
+flowchart TD
+  C["Client, qua pool kết nối"] --> P["Parser: cú pháp"]
+  P --> A["Analyzer: bảng, cột, view"]
+  A --> O["Planner: chấm điểm plan"]
+  O --> E["Executor: chạy cây plan"]
+  E --> B["Buffer: shared_buffers, đĩa"]
+```
+
+### Thứ tự logic của mệnh đề
+Về logic `FROM` chạy đầu, `SELECT` gần cuối; plan là **thứ tự vật lý**, planner được đổi miễn kết quả giống hệt.
+
+- FROM → ON → WHERE → GROUP BY → HAVING
+- → SELECT → DISTINCT → ORDER BY → LIMIT
+- Alias ở `SELECT` không dùng được trong `WHERE`
+- Lọc dòng ở `WHERE`, lọc nhóm ở `HAVING`
+
+### EXPLAIN và các kiểu scan
+`EXPLAIN` chỉ ước lượng; **`EXPLAIN (ANALYZE, BUFFERS)`** chạy thật, kể cả `DELETE`. Seq Scan không xấu khi cần phần lớn bảng.
+
+| Scan | Hợp khi |
+| --- | --- |
+| Seq Scan | Cần phần lớn bảng, bảng nhỏ |
+| Index Scan | Ít dòng, cần thứ tự index |
+| Index Only Scan | Covering index, bảng đã VACUUM |
+| Bitmap Heap Scan | Lượng dòng vừa |
+
+### Đọc một plan
+Đọc từ trong ra ngoài. `actual time` và `rows` là số của **một vòng lặp**: nhân với `loops` rồi mới so.
+
+```text
+Index Scan on tickets
+  (actual time=0.031..0.032
+   rows=1 loops=37)
+-- thật: 0,032 × 37 ≈ 1,2 ms
+```
+
+### Chọn câu nào để tối ưu
+Xếp hạng theo **tổng thời gian** trong `pg_stat_statements`: câu 20 ms chạy 5.000 lần/phút đáng sửa hơn câu 2 giây chạy mỗi ngày một lần.
+
+| Khi ước lượng sai | Cách |
+| --- | --- |
+| Vừa import lớn | `ANALYZE` cầm máu |
+| Cột tương quan | `CREATE STATISTICS` |
+| Gốc là dữ liệu | Sửa dữ liệu hoặc query |
+
+### Ghi nhớ
+- `rows` ước lượng lệch thực tế trên 10 lần là tín hiệu số 1.
+- Statistics cũ thì plan tệ: `ANALYZE` cuối job load.
+- `Heap Fetches` cao ở Index Only Scan: thiếu VACUUM.
+- Tối ưu trực tiếp (query, index) trước, gián tiếp sau.
+### Điểm phỏng vấn
+- EXPLAIN khác EXPLAIN ANALYZE? → Ước lượng so với chạy thật có số đo.
+- Seq Scan luôn xấu? → Không, rẻ nhất khi cần phần lớn bảng.
+- Có tắt `enable_seqscan` để ép index? → Không, sửa statistics hoặc dữ liệu.
+### Lỗi thường gặp
+- `EXPLAIN ANALYZE DELETE` xoá thật: bọc trong `BEGIN` ... `ROLLBACK`.
+- Quên nhân `loops`: "0,01 ms" × 100.000 vòng là 1 giây.
+- Tin SQL do ORM sinh mà chưa xem plan, như `lower(email)` mất index.
+::::
+
 ## 1. Tối ưu truy vấn có hai hướng
 
 **Ý chính:** tối ưu trực tiếp là đổi query hoặc index; tối ưu gián tiếp là đổi dữ liệu hoặc cách truy cập. Luôn thử trực tiếp trước.

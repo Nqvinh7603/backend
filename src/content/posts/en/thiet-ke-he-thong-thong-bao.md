@@ -39,6 +39,74 @@ flowchart LR
   P -.->|status webhook| L
 ```
 
+::::sheet
+### Requirements and numbers
+Send via push, SMS and email; **transactional messages** (OTP, orders) must be fast and reliable, **promotions** may lag. The real ceiling is provider quota.
+
+| Quantity | Estimate |
+| --- | --- |
+| Messages per day | 16 million |
+| Average | ~185/s |
+| Campaign peak | ~2,800/s |
+| Status log | ~24 GB/day |
+
+### Separate accepting from sending
+The API only validates, dedupes, reads preferences, renders content, **enqueues** and returns `202`. Per-channel workers call the providers.
+
+```mermaid
+flowchart TD
+  S["Calling service"] --> API["Notification API"]
+  API --> Q1[["High-priority OTP queue"]]
+  API --> Q2[["Push, SMS, email queues"]]
+  Q1 --> W["Per-channel workers"]
+  Q2 --> W
+  W --> P["APNs, FCM, SMS, email"]
+  W -.->|"retries exhausted"| D[["Dead letter"]]
+```
+
+### Preventing duplicates
+Queues and retries give **at-least-once**, so duplicates will happen. Stop them at the API with an **idempotency key** and in the worker with a conditional state change.
+
+```sql
+UPDATE notification
+SET status = 'SENDING'
+WHERE id = ? AND status = 'PENDING';
+-- 0 rows: another worker has it
+```
+
+### Retries and dead letters
+Retry transient errors with **backoff and jitter**; never retry permanent ones. Past the limit, go to the dead letter queue.
+
+| Error | Handling |
+| --- | --- |
+| Timeout, 5xx | Retry via a delayed queue |
+| `429` + `Retry-After` | Respect it, slow the whole channel |
+| Bad token, unknown email | No retry |
+| OTP already expired | Drop the task |
+
+### Rate limits and tokens
+Two kinds of limit: per **provider** (token bucket at ~80% of quota) and per **user** (N promotions a day, quiet hours).
+
+- Transactional messages skip promotional limits
+- Still rate-limit OTPs: a few per 10 minutes
+- APNs `410`, FCM `UNREGISTERED`: delete the token now
+- Push isn't guaranteed: keep an in-app copy
+
+### Remember
+- One queue per channel × priority.
+- A slow provider only delays its own channel.
+- Circuit breaker opens: fail over to the backup SMS provider.
+- Logging plus enqueuing: use a transactional outbox.
+### Interview points
+- Why not call SendGrid directly? → Slowness spreads to checkout; peaks can't be absorbed.
+- No double OTPs? → Idempotency key at the API, conditional UPDATE in the worker.
+- Main SMS provider down? → Circuit breaker opens, switch to the backup provider.
+### Common mistakes
+- Marking "sent" before sending: a worker crash loses the message for good.
+- OTPs queued behind 5 million promotional emails.
+- Never deleting dead tokens, so every campaign sends to them.
+::::
+
 ## 1. Clarifying requirements
 
 **Key idea:** pin down channels, triggers, acceptable latency per message type, and the guarantee (may it duplicate, may it be lost). Two kinds of message differ completely: transactional (OTP, orders) must be fast and reliable; promotional may be delayed but must respect user preferences.

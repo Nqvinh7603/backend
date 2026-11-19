@@ -27,6 +27,69 @@ Chưa quen O(1), O(n) thì lướt [Big-O](/posts/thuat-toan-co-ban) trước. P
 **Hình dung:** array là dãy ghế đánh số (biết số là tới thẳng ghế), linked list là trò truy tìm kho báu (mỗi mảnh giấy chỉ chỗ mảnh kế tiếp), stack là chồng đĩa, queue là hàng mua vé.
 :::
 
+::::sheet
+### Array: các ô liền kề
+Mảng là dãy phần tử cùng kiểu nằm ở các ô nhớ **liền kề**, nên địa chỉ ô `i` tính thẳng: `base + i * size`. Đọc theo index là O(1).
+
+| | Mảng tĩnh | Mảng động |
+| --- | --- | --- |
+| Kích thước | Cố định sau khi tạo | Tự tăng khi đầy |
+| Java | `int[]`, `String[]` | `ArrayList<E>` |
+| Khi đầy | Không đổi được | Tạo mảng lớn hơn, copy sang |
+
+### Linked list: node nối nhau
+Mỗi phần tử là một **node** rời, giữ dữ liệu và tham chiếu `next`. Chèn/xoá O(1) **khi đã có node**, nhưng tìm tới node là O(n).
+
+```mermaid
+flowchart LR
+  H(["head"]) --> A["10"]
+  A --> B["20"]
+  B --> C["30"]
+```
+
+### Array hay linked list
+Big-O nói linked list chèn rẻ, nhưng CPU đọc theo **cache line** 64 byte. Mảng liền kề được đọc trước; linked list nhảy con trỏ, dễ cache miss.
+
+| | ArrayList | LinkedList |
+| --- | --- | --- |
+| Đọc theo index | O(1) | O(n) |
+| Chèn/xoá ở đầu | O(n) | O(1) |
+| Bộ nhớ mỗi phần tử | 4 byte | ~24 byte |
+
+### Doubly list và sentinel
+**Sentinel** là node giả luôn tồn tại ở hai đầu, nên node thật nào cũng có `prev`, `next` khác `null`. Chèn phải gán đủ bốn con trỏ.
+
+```java
+Node pred = succ.prev;
+node.prev = pred;
+node.next = succ;
+pred.next = node;
+succ.prev = node; // hay bị quên
+```
+
+### Stack và queue
+**Stack** là LIFO, chỉ đụng đỉnh, như chồng đĩa. **Queue** là FIFO, thêm cuối lấy đầu, như hàng mua vé. Mọi thao tác O(1).
+
+- Stack: call stack, undo, kiểm tra ngoặc, DFS
+- Queue: BFS, hàng đợi job, thread pool
+- Java: dùng `ArrayDeque` cho cả hai
+- `offer/poll/peek` trả `false`/`null` thay vì ném exception
+
+### Ghi nhớ
+- Mặc định `ArrayList`; stack hay queue thì `ArrayDeque`.
+- Mảng Java luôn là object trên heap.
+- Xoá cuối trên singly list vẫn O(n), kể cả có `tail`.
+- Stack và queue không có truy cập ngẫu nhiên.
+### Điểm phỏng vấn
+- Vì sao đọc mảng O(1), linked list O(n)? → Mảng tính thẳng địa chỉ, list phải duyệt.
+- Queue bằng hai stack? → Đổ `in` sang `out` khi rỗng, amortized O(1).
+- Cache locality hơn Big-O thế nào? → Cache miss ~100 ns, đọc L1 ~1 ns.
+### Lỗi thường gặp
+- Tin Big-O mà chọn `LinkedList`: `ArrayList` thường nhanh hơn, kể cả chèn giữa.
+- Chèn vào doubly list quên `succ.prev = node`, duyệt ngược bị sai.
+- Nghĩ mảng tĩnh Java nằm trên stack như trong C.
+::::
+
 ## 1. Array (mảng)
 
 **Ý chính:** mảng là một dãy phần tử **cùng kiểu**, **có thứ tự**, nằm ở các ô nhớ **liền kề nhau**. Vì liền kề nên truy cập theo index là O(1).
@@ -87,6 +150,7 @@ flowchart LR
 `java.util.LinkedList` là **doubly linked list**.
 
 ::::deep[Biến thể vòng: circular và circular doubly linked list]
+
 - **Circular linked list**: node cuối trỏ về node đầu, hữu ích cho round-robin.
 - **Circular doubly linked list**: kết hợp cả hai. `next` của node cuối trỏ về node đầu, `prev` của node đầu trỏ về node cuối, nên đi vòng được theo cả hai chiều và từ bất kỳ node nào cũng tới được mọi node.
 - Dùng cho playlist (bài kế/bài trước, hết thì quay vòng), lập lịch round-robin, và cài LRU cache với **một** sentinel duy nhất: `sentinel.next` là phần tử mới nhất, `sentinel.prev` là phần tử cũ nhất cần loại.

@@ -25,6 +25,81 @@ Với một triệu phần tử, các thuật toán O(n²) ở [phần 1](/posts
 **Hình dung:** merge sort như gộp hai chồng bài đã xếp, mỗi lần lật lá nhỏ hơn; quick sort như xếp hàng quanh một bạn làm mốc, thấp hơn đứng trái, cao hơn đứng phải.
 :::
 
+::::sheet
+### Chia để trị
+**Chia để trị**: chia bài toán nhỏ ra, giải bằng đệ quy, rồi kết hợp. Nó đưa sắp xếp từ O(n²) (cả tiếng với một triệu phần tử) về **O(n log n)**.
+
+- Merge sort: chia dễ, gộp khó
+- Quick sort: chia khó (partition), không cần gộp
+- Cả hai: trung bình O(n log n)
+
+### Merge sort
+Chia đôi, sort từng nửa, rồi **gộp** bằng hai con trỏ. Cây đệ quy có log n tầng, mỗi tầng gộp tốn O(n), nên luôn **O(n log n)**.
+
+```mermaid
+flowchart TD
+  A["38 27 43 3"] --> B["38 27"]
+  A --> C["43 3"]
+  B --> D["27 38"]
+  C --> E["3 43"]
+  D --> F["gộp: 3 27 38 43"]
+  E --> F
+```
+
+### Quick sort và pivot
+Chọn **pivot**, dồn nhỏ hơn sang trái, lớn hơn sang phải; pivot nằm đúng chỗ, rồi đệ quy hai bên. In-place, nhưng pivot tệ ra **O(n²)**.
+
+| Vấn đề | Cách chống |
+| --- | --- |
+| Pivot cố định, mảng đã sắp | Pivot ngẫu nhiên, median-of-three |
+| Nhiều phần tử trùng | Phân hoạch 3 đường |
+| Stack đệ quy sâu | Đệ quy vào nửa nhỏ |
+| Input cố tình xấu | Introsort: chuyển sang heap sort |
+
+### Chọn thuật toán nào
+Sort dựa trên so sánh cần ít nhất **Ω(n log n)**; counting sort vượt qua vì dùng giá trị làm chỉ số mảng.
+
+| Thuật toán | Xấu nhất | Stable |
+| --- | --- | --- |
+| Merge | O(n log n), tốn O(n) | Có |
+| Quick | O(n²) | Không |
+| Counting | O(n + k), khoá nhỏ | Có |
+| TimSort | O(n log n), tốt nhất O(n) | Có |
+
+### Java sắp xếp thế nào
+Primitive dùng **Dual-Pivot Quicksort** (không cần stable: hai số 5 giống hệt nhau). Object dùng **TimSort**: stable, gộp các run có sẵn.
+
+```java
+// Arrays.sort(int[]): Dual-Pivot Quicksort
+// List.sort, Collections.sort: TimSort
+orders.sort(Comparator
+    .comparing(Order::customer)
+    .thenComparingInt(Order::amount));
+```
+
+### Bẫy Comparator và nơi sort
+**Comparator** phải đối xứng, bắc cầu, không đổi kết quả. Ở backend, **sort ở nơi dữ liệu nằm**: `ORDER BY` có index.
+
+- `(x, y) -> x - y` tràn số; dùng `Integer.compare`
+- Vi phạm contract: TimSort ném `IllegalArgumentException`
+- `null` gây `NullPointerException`; dùng `nullsFirst`/`nullsLast`
+- Top K: `PriorityQueue` cỡ K, O(n log K)
+
+### Ghi nhớ
+- Merge sort stable nhờ so sánh `<=`, lấy bên trái trước.
+- Quick sort nhanh nhất thực tế: in-place, thân thiện cache.
+- Cấp phát buffer merge một lần, dùng lại mọi tầng.
+- File lớn hơn RAM: external merge sort, gộp k đường.
+### Điểm phỏng vấn
+- Tránh worst case quick sort? → Pivot ngẫu nhiên, 3 đường, introsort.
+- Vì sao primitive và object sort khác nhau? → Object cần stable, primitive thì không.
+- Vì sao `a - b` nguy hiểm? → Phép trừ tràn số, trả sai dấu.
+### Lỗi thường gặp
+- Lomuto trên mảng toàn phần tử trùng vẫn O(n²), dù pivot ngẫu nhiên.
+- `.reversed()` cuối chuỗi đảo toàn bộ comparator, không chỉ khoá cuối.
+- Gọi `sort` trên `List.of(...)`: ném `UnsupportedOperationException`.
+::::
+
 ## 1. Merge sort
 
 **Ý chính:** sắp xếp từng nửa rồi gộp hai nửa đã có thứ tự bằng hai con trỏ. Phần việc nặng nằm ở bước gộp; đổi lại thời gian luôn là O(n log n) và thuật toán stable.

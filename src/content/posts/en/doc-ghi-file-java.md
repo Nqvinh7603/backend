@@ -25,6 +25,76 @@ A backend reads and writes text files everywhere: CSV imports, report exports, c
 **Picture it:** a file descriptor is a room key from a front desk (the OS) that only has so many keys; try-with-resources is the rule that you always hand the key back when you leave, whether you walk out or run out because of a fire alarm.
 :::
 
+::::sheet
+### Printing to the console
+`System.out.printf` prints with a format; **`String.format`** and `formatted` use the same syntax but return a string. In a backend, log with a **logger** (SLF4J + Logback), not `System.out`.
+
+- `%d` integer, `%.2f` two-decimal number, `%s` string
+- `%n` platform line break, instead of `\n`
+- `%-10s` left-align in 10 cells, `%,d` thousands separator
+- `%f` prints 6 decimals by default
+
+### The `nextLine()` after `nextInt()` trap
+The user types `25⏎`: `nextInt()` reads `25` but **leaves the `⏎`** in the buffer, so the next `nextLine()` returns an **empty string**.
+
+```java
+// Option 1: swallow the leftover line break
+int age = in.nextInt();
+in.nextLine();
+String name = in.nextLine();
+// Option 2: always read a full line, then parse
+int age2 = Integer.parseInt(in.nextLine().trim());
+```
+
+### Writing files: overwrites and swallowed errors
+File-writing APIs **overwrite** by default; appending must be explicit. `PrintWriter` never throws, it just sets a `checkError()` flag.
+
+| API | Default | Note |
+| --- | --- | --- |
+| `FileWriter` | Overwrites | Append: pass `true` |
+| `PrintWriter` | Overwrites, swallows errors | Call `checkError()` yourself |
+| `Files.newBufferedWriter` | Overwrites, throws `IOException` | Use for important data |
+| `Files.write` | Overwrites | Append: `StandardOpenOption.APPEND` |
+
+### Try-with-resources everywhere
+Close it where you open it. Forget, and you run out of **file descriptors**: "Too many open files". Resources close **in reverse order**, and a `close()` failure becomes **suppressed**.
+
+```java
+try (BufferedReader in = Files.newBufferedReader(
+         src, StandardCharsets.UTF_8);
+     BufferedWriter out = Files.newBufferedWriter(
+         dst, StandardCharsets.UTF_8)) {
+  // ...
+}   // closes out first, then in, even on error
+```
+
+### Choosing how to read by file size
+New code uses `Path` + **`Files`**: errors say why (`NoSuchFileException`), and UTF-8 is the default. Small files go fully into RAM; large ones are read **lazily** with flat memory.
+
+```mermaid
+flowchart TD
+  A["Need to read a text file"] --> B{"Small, a few MB?"}
+  B -->|yes| C["Files.readString / readAllLines"]
+  B -->|no| D{"Need per-line control?"}
+  D -->|no| E["Files.lines in try-with-resources"]
+  D -->|yes| F["Files.newBufferedReader + readLine"]
+```
+
+### Remember
+- Always state `StandardCharsets.UTF_8`.
+- `Files.lines` and `Files.walk` must be closed too.
+- Safe writes: temp file in the same folder, then `ATOMIC_MOVE`.
+- Unbuffered char-by-char reads: one syscall each.
+### Interview points
+- Why does `nextLine()` return empty? → `nextInt()` leaves the line break in the buffer.
+- `readAllLines` vs `Files.lines`? → All into RAM versus lazy reading.
+- How does try-with-resources keep the original error? → `close()` errors attach as suppressed.
+### Common mistakes
+- Forgetting `FileWriter` overwrites by default and losing old data.
+- Using `PrintWriter` for important data without checking `checkError()`.
+- Closing in an old-style `finally`, which hides the original error.
+::::
+
 ## 1. Reading and writing text
 
 **Key idea:** on the console you print with `System.out.printf` and read with `Scanner`; for text files you read with `Scanner`/`BufferedReader` and write with `PrintWriter`/`BufferedWriter`. The two easiest mistakes: the `nextLine` trap and overwriting by default.

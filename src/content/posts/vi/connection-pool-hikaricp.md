@@ -22,6 +22,74 @@ Nhiều sự cố "DB chậm" ở ứng dụng Spring thật ra là **chờ conn
 **Hình dung:** pool là bãi 10 xe của công ty. Ai mượn xe đi ăn trưa thì người cần chở hàng phải xếp hàng; mua thêm xe không giúp nếu con đường (database) chỉ chịu chừng ấy xe.
 :::
 
+::::sheet
+### Vì sao cần connection pool
+Mở connection PostgreSQL tốn TCP, TLS, xác thực và **fork một process** ở server. Pool trả giá đó một lần rồi **cho mượn lại**.
+
+| Cách làm (H2, loopback) | Mỗi lần |
+| --- | --- |
+| Mở mới + `SELECT 1` + đóng | 1,09–1,18 ms |
+| Mượn từ HikariCP + trả | 0,042–0,048 ms |
+
+### getConnection chờ thế nào
+Thử lấy connection rảnh không khoá (CAS); hết thì **xếp hàng chờ** người khác trả, tối đa **`connectionTimeout`** (mặc định 30 giây).
+
+```mermaid
+flowchart TD
+  A["getConnection"] --> B{"Có connection rảnh?"}
+  B -->|có| R["Trả connection cho app"]
+  B -->|không| C["Chờ trên SynchronousQueue"]
+  C -->|có người trả| R
+  C -->|hết connectionTimeout| X["SQLTransientConnectionException"]
+```
+
+### Chọn kích thước pool
+Pool chỉ cần đủ cho số connection **đang bận** cùng lúc. Pool to hơn không nhanh hơn, chỉ dời hàng đợi vào trong DB.
+
+- Khởi đầu: `(core của DB × 2) + số đĩa`, tính tổng
+- **Little's Law**: 2.000 tx/giây × 5 ms = 10 connection bận
+- Số instance × pool < `max_connections` (PostgreSQL mặc định 100)
+- Quá nhiều instance: thêm PgBouncer
+
+### Giữ connection càng ngắn càng tốt
+`@Transactional` giữ connection tới khi commit. Gọi HTTP bên trong làm 200 task chậm từ **55 ms lên 1.100 ms**.
+
+```java
+@Transactional
+public void pay(long orderId) {
+  Order o = orders.findById(orderId)
+      .orElseThrow();
+  // HTTP 50 ms–30 s, vẫn giữ connection
+  PaymentResult r = gateway.charge(o);
+  o.markPaid(r.reference());
+}
+```
+
+### Tham số và metric cần đặt
+`maxLifetime` phải **ngắn hơn mọi timeout** của DB, LB, NAT; `keepaliveTime` giữ connection rảnh còn sống.
+
+| Đặt / theo dõi | Gợi ý |
+| --- | --- |
+| `connectionTimeout` | 1–3 s, ngắn hơn timeout request |
+| `minimumIdle` | Giữ bằng `maximumPoolSize` |
+| `pending` | Cảnh báo khi > 0 kéo dài |
+| `usage` p99 | Tăng: pool sắp cạn |
+
+### Ghi nhớ
+- Pool cạn thường do giữ lâu, không do pool nhỏ.
+- Virtual thread: số connection thành chốt chặn chính.
+- PgBouncer transaction mode: mọi thứ gắn session không tin được.
+- Đặt `spring.jpa.open-in-view=false` cho API.
+### Điểm phỏng vấn
+- Pool bao nhiêu connection là đủ? → Little's Law, bắt đầu nhỏ, đo `pending`.
+- Pool to hơn có nhanh hơn? → Không, DB bão hoà thì mọi query cùng chậm.
+- Lỗi `Connection is not available`? → Tìm ai đang giữ connection, giữ bao lâu.
+### Lỗi thường gặp
+- Gọi HTTP trong `@Transactional`: connection bị giữ suốt lời gọi.
+- `maxLifetime` dài hơn timeout NAT: pool đưa ra connection đã chết.
+- Prepared statement qua PgBouncer transaction mode: lỗi `S_1 does not exist`.
+::::
+
 ## 1. Vì sao cần connection pool
 
 **Ý chính:** tạo một connection DB đắt, dùng nó thì rẻ. Pool mở sẵn vài connection, cho mượn rồi nhận lại, nên mỗi request chỉ trả phần rẻ.

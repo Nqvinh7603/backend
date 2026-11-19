@@ -39,6 +39,74 @@ flowchart LR
   P -.->|webhook trạng thái| L
 ```
 
+::::sheet
+### Yêu cầu và con số
+Gửi qua push, SMS, email; **tin giao dịch** (OTP, đơn hàng) cần nhanh và chắc, **tin khuyến mãi** được trễ. Trần thật là quota nhà cung cấp.
+
+| Đại lượng | Ước lượng |
+| --- | --- |
+| Tin mỗi ngày | 16 triệu |
+| Trung bình | ~185 tin/s |
+| Đỉnh chiến dịch | ~2.800 tin/s |
+| Log trạng thái | ~24 GB/ngày |
+
+### Tách nhận khỏi gửi
+API chỉ kiểm tra, chống trùng, đọc tuỳ chọn, dựng nội dung, **đẩy vào hàng đợi** rồi trả `202`. Worker của từng kênh mới gọi nhà cung cấp.
+
+```mermaid
+flowchart TD
+  S["Service gọi tới"] --> API["Notification API"]
+  API --> Q1[["Queue OTP ưu tiên cao"]]
+  API --> Q2[["Queue push, SMS, email"]]
+  Q1 --> W["Worker theo kênh"]
+  Q2 --> W
+  W --> P["APNs, FCM, SMS, email"]
+  W -.->|"hết lượt retry"| D[["Dead letter"]]
+```
+
+### Chống gửi trùng
+Hàng đợi và retry cho **at-least-once**, nên trùng chắc chắn xảy ra. Chặn ở API bằng **idempotency key**, ở worker bằng chuyển trạng thái có điều kiện.
+
+```sql
+UPDATE notification
+SET status = 'SENDING'
+WHERE id = ? AND status = 'PENDING';
+-- 0 dòng: worker khác đang lo
+```
+
+### Retry và dead letter
+Retry lỗi tạm thời với **backoff có jitter**, không retry lỗi vĩnh viễn. Quá số lần thì vào dead letter.
+
+| Lỗi | Xử lý |
+| --- | --- |
+| Timeout, 5xx | Retry qua queue có delay |
+| `429` + `Retry-After` | Tôn trọng, giảm tốc cả kênh |
+| Token sai, email không tồn tại | Không retry |
+| OTP đã hết hạn | Bỏ tác vụ |
+
+### Rate limit và token
+Hai loại giới hạn: theo **nhà cung cấp** (token bucket ~80% quota) và theo **người dùng** (N tin khuyến mãi mỗi ngày, giờ yên lặng).
+
+- Tin giao dịch không bị giới hạn khuyến mãi
+- Vẫn chống spam OTP: vài lần mỗi 10 phút
+- APNs `410`, FCM `UNREGISTERED`: xoá token ngay
+- Push không đảm bảo tới: có bản in-app
+
+### Ghi nhớ
+- Mỗi kênh × mức ưu tiên một hàng đợi riêng.
+- Nhà cung cấp chậm chỉ làm kênh đó trễ.
+- Circuit breaker mở thì chuyển nhà cung cấp SMS dự phòng.
+- Ghi log và đẩy queue: dùng transactional outbox.
+### Điểm phỏng vấn
+- Sao không gọi thẳng SendGrid? → Chậm lây sang luồng đặt hàng, không chịu đỉnh.
+- Không nhận OTP hai lần? → Idempotency key ở API, UPDATE có điều kiện ở worker.
+- Nhà cung cấp SMS chính chết? → Circuit breaker mở, chuyển nhà cung cấp dự phòng.
+### Lỗi thường gặp
+- Đánh dấu "đã gửi" trước khi gửi: worker chết là tin mất hẳn.
+- OTP xếp hàng sau 5 triệu email khuyến mãi.
+- Không xoá token chết, mỗi chiến dịch lại gửi vào đó.
+::::
+
 ## 1. Làm rõ yêu cầu
 
 **Ý chính:** chốt kênh, nguồn kích hoạt, độ trễ chấp nhận được cho từng loại tin, và mức đảm bảo (được trùng hay được mất). Hai loại tin khác hẳn nhau: tin giao dịch (OTP, đơn hàng) cần nhanh và chắc; tin khuyến mãi chịu trễ nhưng phải tôn trọng tuỳ chọn người dùng.

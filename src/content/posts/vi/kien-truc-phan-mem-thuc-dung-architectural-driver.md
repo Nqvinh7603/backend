@@ -22,6 +22,80 @@ Bài này trả lời câu hỏi "chọn kiến trúc dựa vào đâu?" mà kh�
 **Hình dung:** kiến trúc sư giống người quản lý công trình. Không cần giỏi trát tường hay đi ống nước nhất, nhưng phải biết ghép mọi thứ để căn nhà ở được và không rò nước trong tường.
 :::
 
+::::sheet
+### Bốn nhóm architectural driver
+Kiến trúc chọn theo **architectural driver**: những thứ buộc nó có hình dạng này chứ không phải hình dạng khác. Nhóm hay bị quên nhất là **quality attribute**.
+
+- **Functional**: hệ thống phải làm gì
+- **Business constraint**: deadline, người, tiền, luật (GDPR)
+- **Technical constraint**: nền tảng có sẵn, ngôn ngữ bắt buộc
+- **Quality attribute**: tốt đến mức nào, ví dụ 99,5%
+
+### Driver kéo nhau
+Các driver **nối với nhau**: kéo một cái thì phải nhả cái khác. MVP sớm hơn một tháng cùng nguồn lực thì phải cắt tính năng.
+
+```mermaid
+flowchart TD
+  F["Phạm vi tính năng"] --- T["Deadline"]
+  T --- Q["Quality attribute"]
+  Q --- R["Hạ tầng và ngân sách"]
+  R --- F
+```
+
+### Mỗi số 9 đắt gấp mấy
+Mỗi "số 9" availability thêm vào giảm downtime cho phép đi **10 lần**. Downtime = (1 − availability) × tổng thời gian.
+
+| Availability | Downtime mỗi tháng | Thường cần |
+| --- | --- | --- |
+| 99% | ≈ 7,2 giờ | Một instance |
+| 99,5% | ≈ 3,6 giờ | Backup tốt, deploy ngoài giờ |
+| 99,9% | ≈ 43 phút | ≥ 2 instance, DB failover |
+| 99,99% | ≈ 4,3 phút | Failover vài giây, on-call 24/7 |
+
+### Thực dụng mà giữ cửa mở
+Giải bài toán **đang có hoặc sắp có** bằng số liệu thật, không theo "năm sau có thể cần". Nhưng giữ **ranh giới module** rõ để sau tách được.
+
+```mermaid
+flowchart TD
+  A["MVP gọn trong vài tuần"] --> B["Khách thật, traffic thật"]
+  B --> C["Sửa vấn đề đo được"]
+  C --> D["Module chặt, dữ liệu riêng"]
+  D -->|"chạm ngưỡng kích hoạt"| E["Tách module ra"]
+```
+
+### Kiến trúc sư hiện đại
+Không còn ngồi tháp ngà vẽ sơ đồ: kiến trúc sư **code cùng, quyết định cùng, chịu hậu quả cùng**; nhiều khi là một chức năng trong team hơn là chức danh.
+
+- Keo nối giữa dev, tester và business
+- Hiểu domain, đủ rộng để ghép các mảnh
+- Ghi lý do quyết định, kể cả phương án bỏ
+- Dám nói "dừng" khi quyết định đi sai
+
+### Case: SaaS phòng khám
+Gom driver vào một bảng rồi **đọc ra kiến trúc**. Ở đây mọi driver chỉ về một hướng: một deployment unit chia module chặt, hạ tầng managed.
+
+| Driver | Giá trị | Đọc ra |
+| --- | --- | --- |
+| Deadline | 2 tháng | Không dựng nền tảng phân tán |
+| Luật | Dữ liệu y tế ở EU | Mã hoá, audit log, region EU |
+| Availability | 99,5% | Một zone, backup tốt là đủ |
+| Tải | Đỉnh ~7 RPS | Một instance, một PostgreSQL |
+
+### Ghi nhớ
+- Hỏi stakeholder con số, không chỉ danh sách tính năng.
+- Quality attribute quyết định hình dạng kiến trúc.
+- Không ai tối ưu được mọi quality attribute; chọn vài cái.
+- Ranh giới module bền khi khớp ranh giới team (Conway).
+### Điểm phỏng vấn
+- 99,9% được down bao lâu? → Khoảng 8,8 giờ mỗi năm, 43 phút mỗi tháng.
+- PM muốn MVP sớm hơn một tháng? → Được, nhưng cắt tính năng; đưa bảng hệ quả.
+- Đơn giản mà không đóng cửa tương lai? → Module chặt, ghi ngưỡng kích hoạt để tách.
+### Lỗi thường gặp
+- Chạy theo hype microservices, Kubernetes khi không driver nào đòi hỏi.
+- Gật đầu "thêm một số 9" mà không đổi deadline hay phạm vi.
+- Áp một pattern tốt cho mọi nơi mà không chỉ ra được driver.
+::::
+
 ## 1. Kiến trúc phần mềm là gì, và vì sao nó phải thay đổi
 
 **Ý chính:** kiến trúc là tập hợp các pattern, nguyên tắc, quy trình và quan hệ tạo nên thiết kế tổng thể. Nó tiến hoá cùng nghiệp vụ: nghiệp vụ đổi thì kiến trúc đổi.

@@ -27,6 +27,71 @@ Read first: [Indexes, EXPLAIN, N+1 and pagination](/en/posts/database-phan-3) (l
 **Picture it:** a B+tree is a multi-level book index: upper levels only say "A–F is on page 10", only the last level has the content, and those last pages sit side by side so you can skim a range.
 :::
 
+::::sheet
+### Keys, indexes and the B+tree
+A **key** is a constraint (a rule the data obeys), an **index** a structure for fast lookups. Databases use a **B+tree**: data only in leaves, leaves linked, fan-out in the thousands, so 20 million rows fit in 3 levels.
+
+```mermaid
+flowchart TD
+  R["Root: separator keys"] --> A["Inner node"]
+  R --> B["Inner node"]
+  A --> L1["Leaf: data"]
+  A --> L2["Leaf: data"]
+  B --> L3["Leaf: data"]
+  L1 -->|range scan walks across| L2
+  L2 --> L3
+```
+
+### Clustered index or heap
+InnoDB: the table **is** the clustered PK index, and secondary indexes store the PK, so reading through one walks two trees. PostgreSQL: the table is a **heap**, and every index stores a physical location (TID).
+
+| | InnoDB | PostgreSQL |
+| --- | --- | --- |
+| Rows live in | PK tree leaves | The heap |
+| Secondary points by | PK | TID |
+| Watch out for | Short, increasing PK | Few indexes on hot-update tables |
+
+### Unique and NULL
+In standard SQL **NULL doesn't equal NULL**, so a UNIQUE column usually allows many NULLs. Blocking them takes an explicit declaration.
+
+- MySQL InnoDB: multiple NULLs insert fine
+- PostgreSQL: allowed unless `NULLS NOT DISTINCT` (15+)
+- SQL Server: only one NULL
+- Another option: a partial index
+
+### Choosing a primary key
+Increasing keys append at the end of the tree, keeping pages full. Random keys land in the middle and cause **page splits**. **UUIDv7** is nearly increasing, so it stays almost as compact as `bigint`.
+
+| PostgreSQL | PK size | WAL for 200K inserts |
+| --- | --- | --- |
+| `bigint` | 21 MB | 27 MB |
+| UUIDv4 | 38 MB | 60 MB |
+| UUIDv7 | 30 MB | 30 MB |
+
+### Composite indexes and maintenance
+Without the leading column, an `(a, b)` index usually can't be used, except via **skip scan**. A B+tree never goes unbalanced; what degrades is **bloat**, so measure before rebuilding.
+
+- A range on `a` means `b` doesn't narrow the scan
+- Delete 90% + VACUUM: the index is still 21 MB
+- `REINDEX CONCURRENTLY`: down to 2.2 MB
+- Production: `CONCURRENTLY` or `LOCK=NONE`
+
+### Remember
+- B+tree: data in leaves, leaves linked, a very shallow tree.
+- InnoDB reads via a secondary index walk two trees.
+- PostgreSQL: a non-HOT update adds an entry to every index.
+- PK: `bigint` or UUIDv7, avoid UUIDv4.
+### Interview points
+- Why a B+tree? → Shallow tree, range scans walk across leaves.
+- Why is a UUIDv4 PK slow? → Mid-tree inserts, page splits, bloated index.
+- Rebuild indexes on a schedule? → No; measure bloat, then rebuild.
+### Common mistakes
+- Assuming a UNIQUE column that allows NULL blocks duplicates.
+- A failed `CREATE INDEX CONCURRENTLY` leaves an INVALID index nobody drops.
+- MySQL's online ALTER still stalls the table on a metadata lock.
+::::
+
+
 ## 1. Keys vs indexes
 
 **Key idea:** a key is a **constraint** (a rule the data must follow); an index is a **data structure** (for fast lookup). The database enforces PK and UNIQUE with indexes.

@@ -25,6 +25,71 @@ Authentication answers "who are you"; authorization answers "what may you do, an
 **Picture it:** an airport. Security checks your ID (authentication), the gate checks your boarding pass for this exact flight (object-level authorization), and the IdP is one check-in desk shared by every airline.
 :::
 
+::::sheet
+### Plain RBAC and its limits
+**RBAC** (role-based access control) assigns roles to users, and code states which role may call which API. Simple, but roles are **hard-coded**.
+
+- Overlapping roles: OPERATOR and SUPPORT differ by one right.
+- Role explosion: `OPERATOR_HN`, `OPERATOR_READONLY`… hundreds of roles.
+- Changing access means editing `@PreAuthorize` and redeploying.
+
+### Roles plus permissions
+**Permission = resource + action** (`flights:create`), **role = a set of permissions**. Code only checks permissions, so it stays stable; roles are data changed at runtime.
+
+```mermaid
+flowchart TD
+  U["User"] -->|"role_binding"| R["Role: OPERATOR"]
+  R -->|"permission_binding"| P1["flights:create"]
+  R --> P2["flights:read"]
+  C["@PreAuthorize hasAuthority"] --> P1
+```
+
+### Object-level access: IDOR
+`bookings:read` says you may read bookings, not **which** booking. Checking only the permission is an **IDOR**: change the id in the URL and read someone else's data.
+
+```java
+@PreAuthorize("hasAuthority('bookings:read')")
+BookingDto get(long id, Jwt jwt) {
+  return bookings
+    .findByIdAndOwnerId(id, userId(jwt))
+    .map(BookingDto::from)
+    .orElseThrow(() -> notFound()); // 404
+}
+```
+
+### Permissions in the JWT or not
+Putting permissions in the token avoids DB calls, but they stay **stale until the token expires**. Most systems combine both.
+
+| Approach | Gain | Cost |
+| --- | --- | --- |
+| Permissions in token | No DB call | Big token, stale rights |
+| Look up per request | Near-instant revocation | One more lookup |
+| Combined | 5–15 min tokens, re-check sensitive actions | More moving parts |
+
+### SSO, OAuth2 and OIDC
+A parent-domain cookie works only within one domain and trusts every subdomain. The standard answer: a **central IdP** holds the global session, and apps talk to it via **OpenID Connect**.
+
+| | Access token | ID token |
+| --- | --- | --- |
+| Meant for | API (resource server) | Client (app) |
+| Answers | What you may do | Who you are |
+| Format | JWT or opaque | Always JWT |
+
+### Remember
+- 401: we don't know who you are; 403: we do, no right.
+- Authorization code + PKCE for every user-facing app.
+- Client credentials for service-to-service calls.
+- Implicit and password grants are deprecated.
+### Interview points
+- Why check permissions, not roles? → Permissions are stable; roles are runtime data.
+- OAuth2 vs OIDC? → OAuth2 delegates access, OIDC authenticates with an ID token.
+- Why does the code flow need PKCE? → An intercepted code is useless without the verifier.
+### Common mistakes
+- Checking the permission but not ownership: IDOR, reading other users' bookings.
+- Using an access token as proof of login: account takeover.
+- Putting tokens in a parent-domain cookie: one taken-over subdomain steals sessions.
+::::
+
 ## 1. Case study: plain RBAC
 
 **Key idea:** RBAC (Role-Based Access Control) gives users roles, and the code says which roles may call which API. It's simple, but every limitation comes from roles being hard-wired into code.

@@ -25,6 +25,75 @@ Typing `repository.save(entity)` is easy; using it correctly in production means
 **Picture it:** an ORM is an interpreter between two languages (objects and tables); a connection pool is a counter with 10 clerks, and every customer who lingers makes the next one queue.
 :::
 
+::::sheet
+### What ORM solves
+An `ArrayList` loses data on restart and can't be shared between instances. A database fixes that, but objects and tables don't line up; an **ORM** converts object ↔ row in both directions.
+
+| Java | Relational |
+| --- | --- |
+| Identity `==`, `equals` | primary key |
+| `course.getTeacher()` | foreign key + JOIN |
+| Inheritance | none |
+
+### The layers underneath
+**JPA** is a specification and doesn't run on its own; **Hibernate** is the default implementation; **Spring Data JPA** generates repositories from interfaces.
+
+```mermaid
+flowchart TD
+  SD["Spring Data JPA: repositories"] --> JPA["JPA: spec, annotations"]
+  JPA --> HB["Hibernate: implementation"]
+  HB --> J["JDBC + driver"]
+  J --> DB[("MySQL")]
+```
+
+### Entity, repository, service
+An entity needs `@Id`, a `protected` no-arg constructor and no `final`. The repository is just an interface; the service holds business logic, `@Transactional` and the mapping to **DTOs**.
+
+```java
+@Entity
+public class Course {
+    @Id @GeneratedValue(strategy = IDENTITY)
+    private Long id;
+    @Enumerated(EnumType.STRING)
+    private CourseStatus status;
+    protected Course() {}
+}
+interface CourseRepository
+    extends JpaRepository<Course, Long> {}
+```
+
+### Choosing an id strategy
+`@GeneratedValue` picks **how ids are generated**, and that decides whether inserts can be batched.
+
+| Strategy | Batch insert | Note |
+| --- | --- | --- |
+| `IDENTITY` | no | INSERTs at once to learn the id |
+| `SEQUENCE` | yes | pre-fetches a block of ids |
+| UUID | yes | pick time-ordered v7 |
+
+### Pool and schema in production
+A connection is held for **the whole transaction**, not just while SQL runs. Schema changes go through versioned migrations.
+
+- Short transactions matter more than a big pool
+- Pool size is system-wide: 10 pods × 20 = 200
+- Flyway/Liquibase + `ddl-auto=validate`
+- An applied migration is immutable; add a new file
+
+### Remember
+- Store enums with `EnumType.STRING`, not `ORDINAL`.
+- `equals` by id, constant `hashCode`.
+- No Lombok `@Data` on entities.
+- Since Boot 3, use `jakarta.persistence.*`.
+### Interview points
+- JPA vs Hibernate? → JPA is the spec, Hibernate the implementation.
+- Why does `IDENTITY` disable batching? → It must INSERT immediately to get the id.
+- `findById` or `getReferenceById`? → Need data: findById; just setting an FK: reference.
+### Common mistakes
+- Calling a slow API inside `@Transactional`, holding connections until the pool drains.
+- Using `ddl-auto=update` in production; schemas drift between environments.
+- Editing an applied migration; Flyway fails with a checksum mismatch.
+::::
+
 ## 1. The problem: why we need a database
 
 **Key idea:** data kept in an `ArrayList` disappears on restart, is capped by RAM and can't be shared between instances. A database fixes all three, and adds safe concurrent access and flexible queries.

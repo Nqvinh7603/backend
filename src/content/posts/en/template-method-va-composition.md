@@ -26,6 +26,73 @@ Read first: [UML and relationships between classes](/en/posts/lap-trinh-huong-do
 **Picture it:** Template Method is a pre-printed form with fixed sections where each department fills in only its own boxes; composition is a deck of rule cards, and each listing type draws the cards it needs.
 :::
 
+::::sheet
+### From one method to type checks
+v0 is one seven-step `@Transactional` method, fine for a single kind of stay. v1 splits steps but handles new kinds with `if` on type in many steps: the **"switch on type"** smell.
+
+- v0: readable in one pass
+- v1: `if (type == APARTMENT)` spreads everywhere
+- v2: Template Method
+- Or: composition with rules and listeners
+
+### How Template Method works
+The parent keeps the **order of steps** in one fixed method; subclasses only change the **content** of a few steps.
+
+```java
+public final Booking book(BookingRequest r) {
+  validate(r);                  // private
+  Homestay h = load(r.homestayId());
+  checkAvailability(h, r);      // overridable
+  Booking b = new Booking(...);
+  notifyParties(b);             // overridable
+  afterBooked(b);               // hook, empty default
+  return b;
+}
+```
+
+### Three safety rules
+Template Method is safe only if subclasses can't break the skeleton. This is the **Hollywood principle**: the parent calls the child, not the other way round.
+
+| Rule | Why |
+| --- | --- |
+| Template is `final` | Subclasses can't skip validation |
+| Fixed steps are `private` | Open only steps meant to vary |
+| Abstract vs hook | Required vs optional |
+
+### Where it breaks in Spring
+Putting the hierarchy in Spring creates three bugs UML never shows. The hardest to see is **self-invocation**: the template calls `this.step()`, bypassing the proxy.
+
+- `@Transactional` on a step is ignored
+- `@SneakyThrows`: checked exceptions don't roll back
+- Constructor injection repeated in every subclass
+- A step needing its own transaction: move it to another bean
+
+### Template Method or composition
+In composition, a variant is a **list of rules and listeners** assembled per type. It wins once variants start to **combine** or subclasses override over half the steps.
+
+```mermaid
+flowchart TD
+  A{"How many kinds, how different?"} -->|"Two or three, few steps differ"| B["Template Method"]
+  A -->|"Variants combine"| C["Composition: rules + listeners"]
+  B --> D["Whole flow in one place"]
+  C --> E["Swap at runtime, test each rule"]
+```
+
+### Remember
+- Template Method: parent keeps the order, child changes content.
+- A hook is an empty default method a subclass may fill.
+- Composition: check every type has a policy at startup.
+- The sample's "Abstract Factory" is really a simple factory.
+### Interview points
+- Template Method vs Strategy? → Inheritance replaces steps vs composing objects.
+- Why must the template be `final`? → Subclasses can't reorder or skip steps.
+- `REQUIRES_NEW` on a step does nothing? → `this.step()` bypasses the proxy.
+### Common mistakes
+- Overriding a step, forgetting `super`, silently losing the guest-limit check.
+- Calling an overridable method from a constructor, seeing `null` fields.
+- `@SneakyThrows` + `@Transactional`: checked failure, transaction still commits.
+::::
+
 ## 1. v0: one transactional method does everything
 
 **Key idea:** v0 is one `@Transactional` method that runs seven steps top to bottom. With a single kind of listing that's fine: you read it once and you get it.

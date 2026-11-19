@@ -25,6 +25,74 @@ Phần lớn lỗ hổng web đến từ chỗ code **tin nhầm**: tin input ch
 **Hình dung:** backend là người gác cổng; mỗi kiểu tấn công là một chỗ người gác tin nhầm, như tin tờ giấy ghi "cho tôi vào" là lệnh của sếp.
 :::
 
+::::sheet
+### Man-in-the-middle và replay
+TLS chống người đứng giữa nếu client **kiểm chứng chỉ**. Giữa hai backend dùng mTLS hoặc ký request. Chữ ký **không chống replay**: phải ký cả timestamp và nonce.
+
+```mermaid
+flowchart TD
+  A["Request đối tác tới"] --> B{"Timestamp lệch > 5 phút?"}
+  B -->|"Có"| X["Từ chối"]
+  B -->|"Không"| C{"Chữ ký đúng? so thời gian hằng"}
+  C -->|"Sai"| X
+  C -->|"Đúng"| D{"Ghi nonce nguyên tử, SET NX"}
+  D -->|"Đã có"| X
+  D -->|"Mới"| E["Xử lý"]
+```
+
+### SQL injection
+Dữ liệu trộn vào chuỗi SQL nên parser hiểu thành **code**: `' OR 1=1 --` vượt đăng nhập. Phòng chính: **bind tham số**; tên cột và `ORDER BY` không bind được thì **whitelist**.
+
+```java
+static final Map<String, String> SORTABLE =
+    Map.of("name", "username",
+           "created", "created_at");
+String column = SORTABLE.get(sort);
+if (column == null) throw badRequest();
+// chiều sắp xếp chỉ nhận ASC hoặc DESC
+```
+
+### XSS và CSP
+XSS là injection vào **trình duyệt**: script của kẻ tấn công chạy với quyền của trang, làm được mọi thứ người dùng làm. Encode **lúc xuất, theo ngữ cảnh**.
+
+- Thymeleaf `th:text` escape sẵn; `th:utext` thì không.
+- HTML người dùng soạn: sanitizer theo allowlist.
+- Lớp hai: strict CSP với nonce và `strict-dynamic`.
+- `HttpOnly` chỉ giấu cookie, không chặn XSS.
+
+### CSRF
+Trình duyệt **tự gắn cookie** vào mọi request tới domain, bất kể trang nào tạo request. Chỉ xảy ra khi xác thực bằng thứ trình duyệt tự gửi.
+
+| Phòng thủ | Tác dụng |
+| --- | --- |
+| GET không đổi trạng thái | Thẻ `<img>` không gây hại |
+| SameSite `Lax` | Không gửi cookie trong POST khác site |
+| CSRF token | Trang độc không đọc được token |
+
+### DDoS và OWASP Top 10
+DDoS chỉ **giảm nhẹ** được: L3/L4 giao nhà cung cấp scrubbing, L7 tự lo. OWASP Top 10 là tài liệu nâng nhận thức; chuẩn kiểm tra được là **ASVS**.
+
+| Tầng | Ai lo, bằng gì |
+| --- | --- |
+| L3/L4: flood, khuếch đại | Cloudflare, AWS Shield |
+| L7: endpoint đắt | CDN cache, rate limit, `429` |
+| OWASP A01 | Broken Access Control: kiểm sở hữu |
+
+### Ghi nhớ
+- Có XSS thì CSRF token vô dụng: script đọc được token.
+- Rate limit đăng nhập trước khi băm mật khẩu.
+- Giới hạn mọi thứ client điều khiển: body, `size`, độ dài.
+- Spring Security 6 mặc định khá an toàn: đừng tắt.
+### Điểm phỏng vấn
+- XSS khác CSRF? → XSS chạy script trong trang; CSRF lợi dụng cookie tự gắn.
+- Khi nào được tắt CSRF? → Chỉ khi thuần bearer token, không cookie.
+- Đã PreparedStatement, còn injection ở đâu? → `ORDER BY`, tên cột, query ghép chuỗi, second-order.
+### Lỗi thường gặp
+- `csrf.disable()` vì AJAX bị 403, trong khi 403 nghĩa là CSRF đang đúng.
+- Ghi nonce trước khi kiểm chữ ký: kẻ tấn công đốt nonce người khác.
+- Lọc "ký tự nguy hiểm" lúc nhập thay vì encode lúc xuất.
+::::
+
 ## 1. Man-in-the-middle
 
 **Ý chính:** TLS chống người đứng giữa nếu client kiểm chứng chỉ. Giữa hai backend, câu hỏi thật là "ai đang gọi tôi, nội dung có bị sửa qua proxy không": dùng mTLS hoặc ký request, kèm chống replay.

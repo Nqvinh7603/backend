@@ -25,6 +25,72 @@ tags: [byte-stream, buffering, decorator-pattern, serialization, deserialization
 **Hình dung:** byte stream là đường ống chở byte; mỗi lớp bọc là một khớp nối thêm vào ống (bể chứa, bộ chuyển đổi), đầu ra vẫn là một đoạn ống cùng kiểu.
 :::
 
+::::sheet
+### Byte stream và character stream
+Đĩa và mạng chỉ biết byte; ký tự chỉ có khi giải mã theo một **charset**. Java tách hai họ class cho hai tầng này.
+
+| | Byte stream | Character stream |
+| --- | --- | --- |
+| Lớp gốc | `InputStream`, `OutputStream` | `Reader`, `Writer` |
+| Dùng cho | Ảnh, zip, PDF | `.txt`, `.csv`, `.json` |
+| Cầu nối | | `InputStreamReader` (byte → char) |
+
+### Bọc lồng theo Decorator
+Mỗi lớp bọc thêm **một khả năng** mà vẫn giữ cùng kiểu. Đóng lớp ngoài cùng là đủ, nó đóng các lớp bên trong.
+
+```mermaid
+flowchart TD
+  F["FileInputStream: đọc byte"] --> R["InputStreamReader: giải mã UTF-8"]
+  R --> B["BufferedReader: gom khối, readLine"]
+  B --> P["Code của bạn"]
+```
+
+### Vì sao cần buffer
+Mỗi `read()` một byte là một **system call** (chuyển xuống kernel). Buffer gom 8 KB một lần. Copy file 20 MB:
+
+| Cách | Thời gian |
+| --- | --- |
+| Từng byte, không buffer | ~37 giây |
+| Có buffer, vẫn từng byte | ~150 ms |
+| `in.transferTo(out)` | ~10 ms |
+| `Files.copy(src, dst)` | ~4 ms |
+
+### Serialization trong Java
+**Serialization** biến object thành dãy byte; deserialization dựng lại. `transient` loại field, `serialVersionUID` là số phiên bản.
+
+```java
+class User implements Serializable {
+    private static final long
+        serialVersionUID = 1L;
+    private String name;
+    private transient String password; // null
+    private transient int loginCount = 5; // 0
+}
+```
+
+### Chọn định dạng an toàn
+`readObject()` dựng **bất kỳ class nào** trên classpath; gadget chain có thể chạy mã từ xa. Mặc định dùng JSON hoặc Protobuf.
+
+- API, cache, message: JSON (Jackson)
+- Schema chặt, hiệu năng cao: Protobuf hoặc Avro
+- Redis cache Spring: serializer JSON thay serializer JDK
+- Buộc dùng Java serialization: allow-list bằng `ObjectInputFilter`
+
+### Ghi nhớ
+- Luôn chỉ rõ charset, ví dụ `StandardCharsets.UTF_8`.
+- Sai charset không ném lỗi, chỉ làm hỏng chữ.
+- `transient` đọc lại là giá trị mặc định, không chạy initializer.
+- Byte Java có dấu: `0x89` in ra -119.
+### Điểm phỏng vấn
+- Byte stream khác character stream? → Byte thô cho nhị phân, so với ký tự cho text.
+- Vì sao `java.io` bọc lồng? → Decorator: mỗi lớp thêm một khả năng.
+- Vì sao Java serialization rủi ro? → Gadget chain thực thi mã trước khi ép kiểu.
+### Lỗi thường gặp
+- Dùng `available()` làm kích thước file; phải dùng `Files.size`.
+- Không khai báo `serialVersionUID`: đổi nhỏ class là `InvalidClassException`.
+- Deserialize dữ liệu từ request, cookie bằng `ObjectInputStream`.
+::::
+
 ## 1. Byte stream và character stream
 
 **Ý chính:** ổ đĩa và mạng chỉ biết byte; ký tự chỉ có khi giải mã byte theo một charset (bảng mã, ví dụ UTF-8). Java tách hai tầng này thành hai họ class, và ghép chúng bằng cách bọc lồng nhau.
@@ -88,6 +154,7 @@ Copy file 20 MB trên JDK 21 (máy mình, chỉ để so thứ bậc):
 | `Files.copy(src, dst)` | ~4 ms |
 
 - Từng byte không buffer chỉ để minh hoạ. Có buffer mà vẫn `read()` từng byte thì vẫn tốn một lời gọi method mỗi byte.
+
 - Stream sang stream (ví dụ HTTP request vào file): `in.transferTo(out)`.
 - File sang file: `Files.copy`. JDK và OS có thể copy ngay trong kernel, dữ liệu không đi qua heap Java.
 :::

@@ -37,6 +37,66 @@ flowchart TD
   E -->|"Gần như không"| H["Bubble"]
 ```
 
+::::sheet
+### Big-O đo cái gì
+Độ phức tạp đếm **số bước** khi đầu vào `n` lớn lên, không đo giây. **Big-O** là cận trên: bỏ hằng số, chỉ giữ số hạng tăng nhanh nhất.
+
+- `3n + 5` thành O(n)
+- `n² + 100n + 7` thành O(n²)
+- Space thường tính **auxiliary space** (bộ nhớ phụ)
+- Merge sort cần O(n) phụ, insertion sort O(1)
+
+### Đọc Big-O từ code
+Khối nối tiếp thì **cộng**, khối lồng nhau thì **nhân**, vòng chạy số lần cố định là hằng số, mỗi bước chia đôi là O(log n).
+
+| Dạng code | Kết quả |
+| --- | --- |
+| Hai vòng lồng, mỗi vòng `n` | O(n²) |
+| Vòng trong luôn 20 lần | O(n) |
+| Mỗi bước bỏ một nửa | O(log n) |
+
+### Phép thử nhân đôi
+Hỏi "`n` gấp đôi thì chi phí tăng bao nhiêu". Java làm khoảng **10⁸ phép** đơn giản mỗi giây: O(n²) với `n = 10⁶` mất cỡ 3 tiếng.
+
+| Big-O | Khi `n` gấp đôi |
+| --- | --- |
+| O(log n) | thêm một bước |
+| O(n) | gấp đôi |
+| O(n²) | gấp bốn |
+
+### Ba cách sắp xếp O(n²)
+Cả ba đều O(n²), khác nhau ở trường hợp tốt nhất, **stable** (khoá bằng nhau giữ thứ tự) và số lần swap.
+
+```mermaid
+flowchart TD
+  I["Insertion: chèn vào đoạn đã sắp"] --> I2["Stable, tốt nhất O(n)"]
+  B["Bubble: đổi cặp kề nhau"] --> B2["Stable, swap nhiều nhất"]
+  S["Selection: chọn nhỏ nhất"] --> S2["Không stable, tối đa n-1 swap"]
+```
+
+### Chọn thuật toán nào
+Cần chọn thì chọn **insertion sort**: gần O(n) với dữ liệu gần sắp xếp, nên JDK dùng nó cho đoạn ngắn vài chục phần tử.
+
+- Insertion: mặc định, online, mảng nhỏ
+- Selection: chỉ khi thao tác ghi rất đắt
+- Bubble: gần như không bao giờ
+- Thực tế: dùng `Arrays.sort`
+
+### Ghi nhớ
+- O(n log n) ổn với `n = 10⁶`; O(n²) tới khoảng `10⁴`.
+- Cơ số log không quan trọng trong Big-O.
+- `1 + 2 + ... + n = n(n+1)/2`, vẫn là O(n²).
+- `ArrayList.add` là O(1) amortized dù có resize.
+### Điểm phỏng vấn
+- Vì sao bỏ hằng số? → Chỉ quan tâm tốc độ tăng khi `n` lớn.
+- Vì sao selection sort không stable? → Swap đường dài nhảy qua phần tử bằng nó.
+- Vì sao thư viện vẫn dùng insertion sort? → Đoạn ngắn ít overhead, gần O(n).
+### Lỗi thường gặp
+- Selection sort so với `a[i]` thay vì `a[min]`: `[3, 1, 2]` sắp sai.
+- Đo bằng giây trên một máy rồi kết luận độ phức tạp.
+- Hỏi "space complexity" mà không nói có tính input hay không.
+::::
+
 ## 1. Độ phức tạp của thuật toán
 
 **Ý chính:** độ phức tạp đo chi phí tăng thế nào khi đầu vào `n` lớn lên, bằng cách đếm số bước chứ không đo giây. Big-O là cách viết gọn tốc độ tăng đó.

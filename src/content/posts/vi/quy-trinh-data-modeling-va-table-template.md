@@ -27,6 +27,71 @@ Nên đọc trước: [chuẩn hoá 1NF–5NF](/posts/database-phan-2) cho lý t
 **Hình dung:** thiết kế schema như xây kho hàng: biết trước hàng nào lấy nhiều nhất thì mới đặt kệ đúng chỗ, xây xong rồi dời kệ rất đắt.
 :::
 
+::::sheet
+### Bắt đầu từ access pattern
+**Access pattern** là cách dữ liệu được đọc, ghi: lọc gì, sắp gì, bao nhiêu lần mỗi giây. Viết danh sách này **trước** khi vẽ bảng; nó là tiêu chí nghiệm thu schema.
+
+```mermaid
+flowchart TD
+  A["Phân tích: danh sách truy vấn, tần suất, p95"] --> B["Mô hình hoá: gom trường thành bảng"]
+  B --> C["Toàn vẹn: chuẩn hoá đến đâu"]
+  C --> D{"Truy vấn nóng có index phục vụ?"}
+  D -->|"Có"| E["Giữ chuẩn hoá"]
+  D -->|"Không"| F["Phi chuẩn hoá có chủ đích"]
+```
+
+### Bốn loại bảng
+**Entity** có danh tính và vòng đời (cột `status`); mọi bảng còn lại là relation, support hoặc config. Biết loại thì biết bảng cần cột gì.
+
+| Loại | Ví dụ | Đặc điểm |
+| --- | --- | --- |
+| Entity | `post`, `booking` | `status`, `version`, cột audit |
+| Relation | `post_tag` | Khoá chính ghép, N–M |
+| Support | `post_revision` | 1–N, khoá ngoại về cha |
+| Config | `country`, `currency` | Khoá tự nhiên, cache được |
+
+### Khi nào phi chuẩn hoá
+Chuẩn hoá làm nền. Thêm **cột dư thừa** khi truy vấn nóng lọc ở bảng A nhưng sắp ở bảng B: chỉ cùng bảng mới có composite index phục vụ trọn.
+
+| Feed tác giả `SG`, 2 triệu bài | Buffer | Thời gian |
+| --- | --- | --- |
+| JOIN `post`–`author` | 125.000 | 63 ms |
+| `post.author_country` + index | 23 | 0,074 ms |
+
+### Khoá ngoại: giữ hay bỏ
+Mặc định **giữ** khi cùng database và service. Chi phí thật là **khoá dòng cha**: InnoDB insert dòng con khoá `S` dòng cha, chặn mọi `UPDATE` vào nó.
+
+- PostgreSQL chỉ khoá `FOR KEY SHARE`: UPDATE thường vẫn chạy.
+- Bỏ FK khi khác shard, khác service, hoặc dùng gh-ost.
+- Bỏ thì bù: `SELECT ... FOR SHARE` hoặc job tìm dòng mồ côi.
+- Cột tham chiếu 1–1 đặt ở entity sinh sau.
+
+### Table template cho entity
+Mỗi cột kỹ thuật làm một việc; bảng không cần việc đó thì bỏ cột đó. Sổ cái chỉ thêm thì bỏ `updated_*` và `version`.
+
+```sql
+version    int NOT NULL DEFAULT 0,  -- khoá lạc quan
+created_at timestamptz NOT NULL,    -- keyset, partition
+created_by text NOT NULL,           -- ai tạo
+updated_at timestamptz NOT NULL,    -- đồng bộ CDC
+updated_by text NOT NULL
+```
+
+### Ghi nhớ
+- Danh sách truy vấn kèm tần suất, p95 trước ERD.
+- `status` là máy trạng thái, không phải chuỗi tự do.
+- Cột đếm cập nhật nguyên tử: `SET n = n + 1`.
+- NoSQL càng phải bắt đầu từ access pattern.
+### Điểm phỏng vấn
+- Bắt đầu thiết kế schema thế nào? → Liệt kê truy vấn, tần suất, mục tiêu độ trễ.
+- Cột tham chiếu 1–1 đặt đâu? → Bảng sinh sau: `payment_txn.order_id` + `UNIQUE`.
+- Có bỏ khoá ngoại không? → Mặc định giữ; bỏ khi khác shard, service.
+### Lỗi thường gặp
+- Mở công cụ vẽ ERD kéo ra mười cái hộp trước khi có truy vấn.
+- Đọc số đếm lên Java, cộng một, ghi lại: mất cập nhật.
+- Kiểm tra cha bằng `SELECT` rồi `INSERT` không khoá: lọt dòng mồ côi.
+::::
+
 ## 1. Quy trình: bắt đầu từ access pattern, không phải từ bảng
 
 **Ý chính:** liệt kê truy vấn và lệnh ghi chính (kèm tần suất, độ trễ mong muốn) trước, rồi mới gom trường thành bảng. Bảng vẽ trước truy vấn trông hợp lý nhưng chưa chắc trả lời nhanh câu hỏi quan trọng nhất.

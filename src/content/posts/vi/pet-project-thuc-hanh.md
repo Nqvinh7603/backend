@@ -27,6 +27,74 @@ tags: [requirements-analysis, bdd, non-functional-requirements, erd, schema-desi
 **Hình dung:** đặc tả giống bản vẽ trước khi xây nhà: hỏi chủ nhà ở mấy người, ngân sách bao nhiêu, rồi mới đổ móng.
 :::
 
+::::sheet
+### Từ đề mơ hồ tới đặc tả
+Đề chỉ vài dòng: tìm khách sạn, xem chi tiết, đặt phòng. Chưa mở IDE vội: đi từ **câu hỏi mở** tới đặc tả kiểm chứng được, rồi mới thiết kế.
+
+```mermaid
+flowchart TD
+  A["Câu hỏi mở"] --> B["Phạm vi: trong và ngoài"]
+  B --> C["BDD Given/When/Then"]
+  C --> D["NFR có số đo"]
+  D --> E["Thiết kế dữ liệu"]
+```
+
+### Hỏi gì và chốt phạm vi
+Mỗi câu hỏi làm đổi schema hoặc luồng. Câu quan trọng nhất hay bị bỏ qua: **"hai người cùng đặt căn phòng cuối cùng thì sao?"**
+
+- Giá có đổi theo ngày không, tiền tệ, thuế phí
+- Giữ phòng bao lâu, huỷ và hoàn tiền
+- Bao nhiêu khách sạn, bao nhiêu req/s, múi giờ
+- Ghi rõ "ngoài phạm vi" để chặn scope creep
+
+### BDD và NFR đo được
+Tiêu chí chấp nhận viết **Given / When / Then** để chuyển thẳng thành test. NFR cần **số, điều kiện tải và cách đo**.
+
+| Yêu cầu | Kiểm chứng |
+| --- | --- |
+| Tìm kiếm p95 < 300 ms ở 50 req/s | Load test |
+| Không bao giờ overbooking | Test đồng thời + constraint |
+| Idempotent theo key trong 24h | Integration test |
+| Sẵn sàng 99,9% (~43 phút/tháng) | Uptime monitor |
+
+### Tồn kho theo từng đêm
+Một cột `available_rooms` không trả lời được "còn phòng từ ngày A đến B?". Lưu **loại phòng × từng đêm**, kèm giá theo đêm.
+
+```sql
+CREATE TABLE room_inventory (
+  room_type_id BIGINT, stay_date DATE,
+  total_rooms INT, booked_rooms INT,
+  price DECIMAL(12,2),
+  PRIMARY KEY (room_type_id, stay_date),
+  CHECK (booked_rooms
+         BETWEEN 0 AND total_rooms));
+```
+
+### Review thiết kế
+Năm thay đổi trước khi lên production, quan trọng nhất là tồn kho theo đêm. Booking lưu **ảnh chụp giá** lúc đặt.
+
+| Vấn đề | Sửa |
+| --- | --- |
+| Thiếu trạng thái booking | `PENDING → CONFIRMED → ...` |
+| Ảnh, tiện ích là chuỗi | Bảng riêng hoặc JSON |
+| Review "ảo" | `booking_id` unique |
+| Tiền dùng `DOUBLE` | `DECIMAL` |
+
+### Ghi nhớ
+- Hỏi trước, ghi giả định, rồi mới thiết kế.
+- Booking N–M Coupon qua bảng nối `booking_coupon`.
+- `CHECK` là lưới an toàn cuối, MySQL 8.0.16+ mới thực thi.
+- E-Learning: cùng phương pháp, cùng thứ tự các bước.
+### Điểm phỏng vấn
+- Vì sao booking lưu giá? → Khách sạn đổi giá thì booking cũ không đổi.
+- Vì sao tồn kho theo đêm? → Mỗi đêm số phòng trống khác nhau.
+- "Hệ thống phải nhanh" thành gì? → p95 có ngưỡng, tải cụ thể, cách đo.
+### Lỗi thường gặp
+- NFR kiểu "phải nhanh, ổn định": không review hay test được.
+- Tiền dùng `FLOAT/DOUBLE`, sai số làm tròn.
+- E-Learning: cập nhật tiến độ bài và lượt đăng ký ở hai transaction.
+::::
+
 ## 1. Phân tích yêu cầu: biến câu chữ mơ hồ thành đặc tả
 
 **Ý chính:** chưa mở IDE vội. Liệt kê chỗ chưa rõ, chốt phạm vi, viết tiêu chí chấp nhận dạng BDD và gắn số đo cho NFR, để yêu cầu review được và chuyển thẳng thành test.

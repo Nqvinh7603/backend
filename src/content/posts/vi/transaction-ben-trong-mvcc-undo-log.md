@@ -24,6 +24,69 @@ Bài này đi xuống bên dưới isolation level: database làm gì để gi�
 **Hình dung:** bảng là trang hiện tại của một tài liệu, undo log là lịch sử chỉnh sửa. Người đọc bản cũ phải lật ngược lịch sử, và chừng nào họ còn đọc thì không ai được xoá lịch sử.
 :::
 
+::::sheet
+### Isolation level chạy thật
+Bảng "level nào chặn anomaly nào" là chuẩn SQL; mỗi database cài khác. Chạy thử trên **MySQL 8.4** và **PostgreSQL 16** thấy khác ở ba chỗ.
+
+| Chỗ khác | MySQL InnoDB | PostgreSQL |
+| --- | --- | --- |
+| READ UNCOMMITTED | Dirty read thật | Như READ COMMITTED |
+| Lost update ở RR | Không chặn, mất +50 | Báo lỗi để retry |
+| SERIALIZABLE | Khoá dòng đọc, deadlock | SSI, huỷ một bên |
+
+### Write-ahead logging
+Commit chỉ cần ghi **redo log** tuần tự và fsync; page dữ liệu xuống đĩa sau. Crash thì làm lại redo, huỷ phần chưa commit bằng undo.
+
+```mermaid
+flowchart TD
+  A["UPDATE"] --> B["Sửa page trong buffer pool"]
+  B --> C["Ghi redo vào log buffer"]
+  C --> D["COMMIT: fsync redo log"]
+  D --> E["Trả OK"]
+  B -.-> F["Page bẩn flush sau"]
+```
+
+### MVCC trong InnoDB
+Dòng trong bảng luôn là bản mới nhất; bản cũ dựng lại bằng cách áp ngược chuỗi **undo**. **Read view** quyết định câu đọc thấy bản nào.
+
+- Cột ẩn `DB_TRX_ID`, `DB_ROLL_PTR` trỏ về undo
+- RR: read view tạo ở câu đọc đầu tiên
+- RC: read view mới cho mỗi câu lệnh
+- `FOR UPDATE`, `UPDATE`: current read, đọc bản mới nhất
+
+### Transaction mở lâu
+Một transaction mở lâu, kể cả chỉ đọc, chặn **purge** dọn bản cũ ở mọi bảng. Đo bằng **history list length** (HLL).
+
+| Thời điểm | HLL | Một câu đọc |
+| --- | --- | --- |
+| Trước | 46 | 0,43 ms |
+| Sau 20.000 update, A vẫn mở | 20.001 | 26,8 ms |
+| A commit | 0 | |
+
+### InnoDB và PostgreSQL
+PostgreSQL không có undo log: mỗi `UPDATE` ghi bản mới ngay trong bảng, bản cũ thành **dead tuple** chờ VACUUM.
+
+| | InnoDB | PostgreSQL |
+| --- | --- | --- |
+| Bản cũ nằm ở | Undo log | Ngay trong bảng |
+| Rollback lớn | Rất đắt | Gần như tức thì |
+| Dọn dẹp | Purge | VACUUM, bảng phình |
+
+### Ghi nhớ
+- Redo: làm lại cái đã commit (durability).
+- Undo: huỷ cái chưa commit, dựng bản cũ (atomicity, MVCC).
+- SERIALIZABLE ở cả hai đều cần retry cả transaction.
+- Kẻ thù chung: transaction mở lâu.
+### Điểm phỏng vấn
+- Redo log và undo log? → Làm lại đã commit; huỷ chưa commit, dựng bản cũ.
+- HLL tăng liên tục? → Tìm transaction già nhất trong `innodb_trx`, đóng nó.
+- SERIALIZABLE trên PostgreSQL cần gì? → Vòng retry khi lỗi `40001`.
+### Lỗi thường gặp
+- Tin RR của InnoDB chặn lost update: đọc-tính-ghi trong app vẫn mất tiền.
+- Quyết định từ `SELECT` thường rồi ghi, thay vì đọc `FOR UPDATE`.
+- `BEGIN` trên máy dev rồi quên, connection leak trong pool.
+::::
+
 ## 1. Chạy lại bốn isolation level
 
 **Ý chính:** bảng "level nào chặn anomaly nào" trong sách là chuẩn SQL, còn mỗi database cài đặt khác nhau. Chạy thử thì thấy khác ở ba chỗ: READ UNCOMMITTED, lost update ở REPEATABLE READ, và cách SERIALIZABLE từ chối.

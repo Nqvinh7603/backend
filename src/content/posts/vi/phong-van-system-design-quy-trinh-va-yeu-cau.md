@@ -22,6 +22,73 @@ Vòng system design không chấm bạn vẽ được bao nhiêu hộp, mà ch�
 **Hình dung:** như khám bệnh: hỏi triệu chứng và đo chỉ số trước, kê đơn sau. Bác sĩ kê thuốc ngay từ câu đầu là bác sĩ đáng sợ.
 :::
 
+::::sheet
+### Người phỏng vấn chấm gì
+System design = giải quyết vấn đề + kiến thức nền. Thiết kế cuối cùng chỉ là **bằng chứng** cho bốn thứ được chấm.
+
+- Giải quyết vấn đề: làm rõ đề, phân tích phương án.
+- Nền tảng: trả lời "vì sao" bằng cấu trúc dữ liệu, I/O, mạng.
+- Giao tiếp: dẫn dắt, nói to giả định, nhận gợi ý.
+- Điểm cộng: tư duy sản phẩm, biết tính năng nào ra tiền.
+
+### Bốn bước trong 45 phút
+Đi theo **bốn bước cố định** để không lạc. Không có thiết kế "cuối cùng": deep dive có thể bắt sửa high-level design.
+
+```mermaid
+flowchart TD
+  A["Hiểu vấn đề, chốt phạm vi: 5–8 phút"] --> B["Ước lượng QPS, dung lượng: 3–5 phút"]
+  B --> C["High-level: API, data model, sơ đồ: 10–15 phút"]
+  C --> D["Deep dive 1–2 điểm khó: 15–20 phút"]
+  D -.->|"phát hiện mới"| C
+  D --> E["Chốt: bottleneck, hướng mở rộng"]
+```
+
+### Functional requirement: tối đa ba
+Hệ thống thật có hàng chục FR, nhưng 45 phút chỉ giải **tối đa ba**. Mỗi FR là một câu đủ **actor, activity, work object**.
+
+| Câu hỏi lọc | Airbnb |
+| --- | --- |
+| Giải trực tiếp nỗi đau của khách? | Tìm homestay theo vị trí |
+| Trực tiếp ra tiền? | Đặt phòng |
+| Còn lại | Nói rõ ngoài phạm vi, làm sau nếu còn giờ |
+
+### NFR phải có con số
+"Nhanh", "ổn định" chưa phải yêu cầu; "p99 < 200 ms ở 10K QPS" mới là yêu cầu. NFR quan trọng là thứ **làm hỏng trải nghiệm** hoặc **chặn tăng trưởng**.
+
+| NFR | Câu hỏi ra số |
+| --- | --- |
+| Performance | p99 bao nhiêu ms, bao nhiêu QPS? |
+| Availability | 99,9% = ~8,8 giờ chết/năm? |
+| Reliability | Lỗi có mất tiền, mất bao nhiêu dữ liệu? |
+| Scalability | Tải tăng bao nhiêu mỗi năm, có flash sale? |
+
+### Đánh giá thiết kế khi chưa code
+**Điều kiện cần**: đáp ứng FR, NFR, ràng buộc. **Điều kiện đủ**: bằng chứng cơ chế, tìm bằng cách hỏi "vì sao" tới tận đáy.
+
+```text
+Yêu cầu: tìm các giá trị X từ 34 tới 88
+B+Tree: lá có thứ tự
+  tìm đầu khoảng   O(log N)
+  quét M phần tử   O(M)
+  tổng             O(log N + M)
+=> chọn index B-Tree có lý do
+```
+
+### Ghi nhớ
+- Nói to giả định, ghi lên bảng để được sửa.
+- Availability: có trả lời; reliability: trả lời đúng.
+- Thứ tự NFR đổi theo loại hệ thống và vòng đời.
+- Hỏi xác nhận phạm vi với người phỏng vấn.
+### Điểm phỏng vấn
+- Mười phút đầu làm gì? → Chốt tối đa ba FR, xin số NFR, nói giả định.
+- API luôn 200 nhưng trừ tiền hai lần? → Thiếu reliability, không phải availability.
+- Ví điện tử ưu tiên NFR nào? → Reliability, security trước; mạng xã hội ưu tiên availability.
+### Lỗi thường gặp
+- Câu đầu tiên "mình dùng Kafka và Redis" khi chưa hiểu bài.
+- Biện minh bằng "Netflix cũng dùng Cassandra" thay vì nói cơ chế.
+- Để NFR ở dạng tính từ "nhanh, ổn định", không có con số.
+::::
+
 ## 1. System design là gì, và phỏng vấn khác thực tế ở đâu
 
 **Ý chính:** system design là quá trình định ra cấu trúc và cách vận hành của một hệ thống để đáp ứng yêu cầu. Kiến trúc là tầng chiến lược của nó; design là tầng chiến thuật cho từng bài toán cụ thể.

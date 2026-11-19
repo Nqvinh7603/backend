@@ -26,6 +26,68 @@ Code tells you what a system *does*, but not what it *must achieve* (1,500 TPS? 
 **Picture it:** C4 is like Google Maps: zoom from the country (Context) to the city (Container) to the streets (Component), and each map stays at one level.
 :::
 
+::::sheet
+### When documentation pays off
+Code says what a system *does*, not what it *must achieve* or *why* it was built that way. Write only when **(Cx − Cy) > Cmd**: savings exceed the cost of writing and upkeep.
+
+- Cx: cost without docs (a newcomer asks for 3 days)
+- Cy: cost with docs (down to 1 day)
+- Cmd: cost to write and maintain
+- Apply it per section, not to the whole document
+
+### arc42: a 12-section frame
+**arc42** is a checklist so nothing is forgotten, not a form to fill completely. Its main value: every document shares one structure.
+
+| Group | Sections |
+| --- | --- |
+| Context (1–3) | Goals, Constraints, Context |
+| Solution (4–7) | Strategy, Building Block, Runtime, Deployment |
+| Decisions (8–9) | Crosscutting, ADRs |
+| Quality (10–12) | Quality, Risks, Glossary |
+
+### The C4 model: four zoom levels
+**C4** means four Cs, not "level 4". Each level zooms into part of the one above; each diagram stays at **one** level.
+
+```mermaid
+flowchart TD
+  A["Context: system and its users"] --> B["Container: apps, DBs, queues"]
+  B --> C["Component: modules in a container"]
+  C --> D["Code: classes, tables, IDE-generated"]
+```
+
+### Runtime and deployment views
+Runtime view: one sequence diagram per use case, **including failure branches**. Deployment view: spell out where **staging differs from prod**.
+
+- A timeout branch forces fail-open vs fail-closed
+- Each box: name, technology, responsibility
+- Each arrow labeled: what it does, which protocol
+- Staging calls a sandbox, prod the real endpoint
+
+### Docs-as-code
+Wrong docs are worse than none, because readers trust them. Treat docs like **code**: in the repo, reviewed in PRs, checked by CI.
+
+| Practice | Keeps docs right by |
+| --- | --- |
+| `docs/` next to code | Changing in the same PR |
+| Diagrams as text | Being diffable and reviewable |
+| API spec, ERD from code | Never drifting |
+| ArchUnit | Turning rules into tests |
+
+### Remember
+- Record what's durable and not derivable from code.
+- Goals, constraints, decisions, quality requirements, risks.
+- Tech stack with versions; write down what's out of scope.
+- Name C4 levels: Context, Container, Component.
+### Interview points
+- What are the C4 levels? → Context, Container, Component, Code.
+- Runtime vs building block view? → How parts cooperate vs what parts exist.
+- Keeping docs current? → Docs-as-code, mandatory ADRs, ArchUnit.
+### Common mistakes
+- 80 pages describing every class: nobody reads or updates it.
+- Numbering C0–C4, which confuses the C4 levels.
+- Happy-path-only runtime views that hide failure decisions.
+::::
+
 ## 1. Why (and when) to write architecture docs
 
 **Key idea:** write docs when what they save outweighs the cost of writing and maintaining them: **(Cx − Cy) > Cmd**. And only write what the code can't say by itself.

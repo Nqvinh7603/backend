@@ -22,6 +22,80 @@ This post answers "what do we base an architecture on?" without naming a single 
 **Picture it:** an architect is like a construction manager. They don't need to be the best plasterer or plumber, but they must know how the pieces fit so the house is livable and no pipe leaks inside the wall.
 :::
 
+::::sheet
+### The four driver groups
+Architecture is chosen by **architectural drivers**: the things that force it into this shape rather than another. The most forgotten group is **quality attributes**.
+
+- **Functional**: what the system must do
+- **Business constraints**: deadline, people, money, law (GDPR)
+- **Technical constraints**: existing platform, mandated language
+- **Quality attributes**: how well, e.g. 99.5% availability
+
+### Drivers pull on each other
+Drivers are **connected**: pull one and you must give on another. An MVP one month earlier with the same people means cutting features.
+
+```mermaid
+flowchart TD
+  F["Feature scope"] --- T["Deadline"]
+  T --- Q["Quality attributes"]
+  Q --- R["Infrastructure and budget"]
+  R --- F
+```
+
+### What each extra nine costs
+Each extra "nine" of availability cuts allowed downtime **tenfold**. Downtime = (1 − availability) × total time.
+
+| Availability | Downtime per month | Usually needs |
+| --- | --- | --- |
+| 99% | ≈ 7.2 hours | One instance |
+| 99.5% | ≈ 3.6 hours | Good backups, off-hours deploys |
+| 99.9% | ≈ 43 minutes | ≥ 2 instances, DB failover |
+| 99.99% | ≈ 4.3 minutes | Seconds-level failover, 24/7 on-call |
+
+### Pragmatic, with doors open
+Solve the problem you **have or will have soon** with real data, not "we might need it next year". But keep clear **module boundaries** so you can split later.
+
+```mermaid
+flowchart TD
+  A["Lean MVP in a few weeks"] --> B["Real customers, real traffic"]
+  B --> C["Fix measured problems"]
+  C --> D["Tight modules, own data"]
+  D -->|"trigger threshold hit"| E["Split the module out"]
+```
+
+### The modern architect
+No more ivory-tower diagrams: the architect **codes, decides and lives with the results** alongside the team; often it's a function in the team more than a title.
+
+- The glue between developers, testers and business
+- Understands the domain; broad enough to join the pieces
+- Records why decisions were made, rejected options too
+- Dares to say "stop" when a decision goes wrong
+
+### Case: a clinic SaaS
+Put the drivers in one table and **read the architecture off it**. Here every driver points one way: one deployment unit with tight modules, managed infrastructure.
+
+| Driver | Value | Reading |
+| --- | --- | --- |
+| Deadline | 2 months | No distributed platform |
+| Law | Medical data in the EU | Encryption, audit log, EU region |
+| Availability | 99.5% | One zone, good backups suffice |
+| Load | Peak ~7 RPS | One instance, one PostgreSQL |
+
+### Remember
+- Ask stakeholders for numbers, not just a feature list.
+- Quality attributes decide the shape of the architecture.
+- Nobody optimises every quality attribute; pick a few.
+- Module boundaries last when they match team boundaries (Conway).
+### Interview points
+- How long can 99.9% be down? → About 8.8 hours a year, 43 minutes a month.
+- PM wants the MVP a month earlier? → Yes, but cut features; show the consequences.
+- Simple without closing the future? → Tight modules, a written trigger for splitting.
+### Common mistakes
+- Following the microservices or Kubernetes hype when no driver demands it.
+- Agreeing to "just one more nine" without moving deadline or scope.
+- Applying a good pattern everywhere without naming the driver behind it.
+::::
+
 ## 1. What software architecture is, and why it has to change
 
 **Key idea:** architecture is the set of patterns, principles, processes and relationships that make up the overall design. It evolves with the business: when the business changes, the architecture changes.

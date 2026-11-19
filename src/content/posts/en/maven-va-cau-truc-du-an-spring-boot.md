@@ -37,6 +37,80 @@ flowchart LR
   F --> G["Fat jar: java -jar"]
 ```
 
+::::sheet
+### The POM and GAV coordinates
+`pom.xml` declares who the project is, which libraries it uses and how it builds. Every artifact has a unique **groupId:artifactId:version**.
+
+| Field | Meaning | Example |
+| --- | --- | --- |
+| `groupId` | Organisation, reversed domain | `com.example` |
+| `artifactId` | Project or module name | `shop` |
+| `version` | `-SNAPSHOT` means in development | `0.0.1-SNAPSHOT` |
+
+### Lifecycle, phases and goals
+Calling a **phase** runs every phase before it: `mvn package` also runs `compile` and `test`. The real work is done by **plugin goals** bound to phases.
+
+```mermaid
+flowchart TD
+  V["validate"] --> C["compile: compiler:compile"]
+  C --> T["test: surefire:test"]
+  T --> P["package: jar, then repackage"]
+  P --> VE["verify"]
+  VE --> I["install: copy into ~/.m2"]
+  I --> D["deploy: push to a repository"]
+```
+
+### Scopes and transitive dependencies
+The **scope** says when a library is needed. The lab declares 9 dependencies but `mvn dependency:tree` prints 105 lines; on a clash the **nearest** version wins.
+
+| Scope | In the runnable jar | Example |
+| --- | --- | --- |
+| `compile` | Yes | `spring-boot-starter-web` |
+| `runtime` | Yes, absent at compile | JDBC driver |
+| `test` | No | `spring-boot-starter-test` |
+| `provided` | No, the server supplies it | Servlet API on external Tomcat |
+
+### Starter parent and BOM
+Spring Boot picks a set of versions that work together. The parent or **BOM** puts that table into `dependencyManagement`, so dependencies need **no version**.
+
+- `dependencyManagement` only picks versions, adds no libraries
+- Company parent already? Import the `spring-boot-dependencies` BOM
+- Starters bundle by feature: web = MVC + Jackson + Tomcat
+- Bumping for a security fix: override a property like `hibernate.version`
+
+### Fixing download errors
+`mvnw` fetches the exact Maven version the project needs; libraries live in the **`~/.m2/repository`** cache. On a bad download, fix the broken spot, don't wipe `.m2`.
+
+```mermaid
+flowchart TD
+  E["could not resolve, invalid LOC header"] --> U["./mvnw -U clean package"]
+  U -->|"still failing"| R["Delete the broken artifact folder"]
+  R -->|"still failing"| M["Network blocked: proxy, mirror in settings.xml"]
+```
+
+### Fat jars and DevTools
+`spring-boot-maven-plugin` packs your code, every library and a **launcher** into one jar run with `java -jar`, Tomcat included.
+
+- Lab: plain jar 64 KB, fat jar 58 MB (68 library jars)
+- `JarLauncher` reads nested jars, then calls `main`
+- Jar is the default; war only for an external Tomcat
+- DevTools is left out of the fat jar automatically
+
+### Remember
+- Put the `@SpringBootApplication` class in the root package.
+- `target/` is output; never commit it.
+- Anyone can download files in `static/` by URL.
+- Don't commit `~/.m2/settings.xml`: it often holds passwords.
+### Interview points
+- Phase vs goal? → A phase is an abstract step; a goal is a plugin's concrete task.
+- Why no versions on dependencies? → Boot's parent or BOM manages them.
+- Two versions of one jar? → Nearest wins; pin with `dependencyManagement`.
+### Common mistakes
+- Using the old `mysql:mysql-connector-java`; the right one is `com.mysql:mysql-connector-j`.
+- Hand-writing versions for libraries Boot already manages.
+- `ddl-auto=update` in production instead of Flyway or Liquibase.
+::::
+
 ## 1. What Maven solves
 
 **Key idea:** Maven is a build tool: it downloads libraries, compiles, runs tests and packages along a standard process, so anyone who clones the project builds the same result.

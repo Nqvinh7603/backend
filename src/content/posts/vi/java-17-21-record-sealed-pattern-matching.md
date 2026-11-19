@@ -35,6 +35,91 @@ flowchart LR
   DOM --> CHK["Thêm kiểu con = lỗi biên dịch"]
 ```
 
+::::sheet
+### Từ Java 8 lên 21 có gì
+Spring Boot 3 và 4 đều cần **Java 17+**, virtual thread cần **21**. Phần đáng giá nhất là mô hình dữ liệu và rẽ nhánh an toàn.
+
+| Bản | Tính năng dùng hằng ngày |
+| --- | --- |
+| 11 | `HttpClient`, `isBlank`, `strip` |
+| 16 | record, `instanceof` pattern |
+| 17 | sealed class, interface |
+| 21 | switch pattern, record pattern, virtual thread |
+
+### Record: dữ liệu bất biến một dòng
+Record sinh sẵn constructor, accessor, `equals`, `hashCode`, `toString`. Kiểm tra và chuẩn hoá đặt trong **compact constructor**, chạy trước khi gán field.
+
+```java
+record Money(BigDecimal amount, String currency) {
+  Money {
+    Objects.requireNonNull(amount, "amount");
+    if (amount.signum() < 0)
+      throw new IllegalArgumentException("< 0");
+    amount = amount.setScale(2); // chuẩn hoá
+  }
+}
+```
+
+### Record dùng ở đâu
+Bất biến chỉ là **nông**: component `List` cần `List.copyOf`. Hibernate cần constructor rỗng và class không `final`, nên record **không làm entity**.
+
+- Dùng: request/response DTO (Jackson 2.12+), message Kafka
+- Dùng: value object `Money`, projection Spring Data
+- Không dùng: JPA `@Entity`, object có state thay đổi
+- Lỗi nhập liệu: dùng Bean Validation, không ném trong constructor
+
+### Sealed interface: tập kiểu con đóng
+`sealed ... permits A, B` báo compiler **chỉ** các kiểu này được implement. Mỗi kiểu con phải `final` (record sẵn final), `sealed` hoặc `non-sealed`.
+
+```mermaid
+flowchart TD
+  P["sealed PaymentResult"] --> A["Approved: txId, charged"]
+  P --> D["Declined: reason, message"]
+  P --> R["RequiresAction: redirectUrl"]
+  P --> F["Failed: provider, retryable"]
+```
+
+### Switch pattern không cần default
+Switch trên sealed type được kiểm tra **đủ trường hợp**. Thêm `Refunded` vào `permits` là lỗi biên dịch ở mọi switch chưa xử lý.
+
+```java
+return switch (r) {
+  case Approved a -> reply(200);
+  case Declined d when d.reason() == FRAUD
+      -> reply(403);
+  case Declined d -> reply(402);
+  case RequiresAction ra -> reply(202);
+  case Failed f when f.retryable() -> reply(503);
+  case Failed f -> reply(502);
+}; // không default
+```
+
+### Nâng cấp 8 lên 21
+Cú pháp cũ vẫn chạy; thứ vỡ là **thư viện và namespace**. Nâng từng bước có test: JDK trước, framework sau, tính năng mới cuối cùng.
+
+```mermaid
+flowchart TD
+  A["Java 8"] --> B["JDK 17: thêm JAXB, nâng Lombok, Mockito"]
+  B --> C["Spring Boot 2.7: sửa deprecation"]
+  C --> D["Spring Boot 3: javax → jakarta"]
+  D --> E["Java 21: record, sealed, switch"]
+```
+
+### Ghi nhớ
+- LTS: 8, 11, 17, 21, 25; Spring Boot 3+ cần 17.
+- Record hợp DTO, không hợp JPA entity.
+- Sealed + switch không `default`: quên case là lỗi biên dịch.
+- Case cụ thể (`when`) đặt trước case chung.
+### Điểm phỏng vấn
+- Vì sao record không làm entity? → Hibernate cần constructor rỗng, field gán được, proxy.
+- Sealed giải quyết gì? → Tập kiểu con đóng, compiler kiểm tra đủ case.
+- Migrate 8 lên 17 vỡ ở đâu? → `javax` → `jakarta`, module Java EE bỏ, nội bộ JDK.
+### Lỗi thường gặp
+- Viết `default` trong switch trên sealed type, tắt kiểm tra exhaustive.
+- Serialize `List<Result>` thẳng bằng `ObjectMapper`, mất field `type`.
+- Dùng `--add-opens` lâu dài thay vì nâng thư viện cũ.
+::::
+
 ## 1. Từ Java 8 đến 21: cái gì thật sự đáng biết
 
 **Ý chính:** với dev backend, phần lớn giá trị nằm ở bốn nhóm: mô hình dữ liệu (record, sealed), rẽ nhánh an toàn (switch expression, pattern matching), tiện ích hằng ngày (text block, `var`, String, collection) và concurrency (virtual thread).

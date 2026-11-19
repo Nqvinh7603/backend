@@ -39,6 +39,76 @@ flowchart TD
   G -->|"Yes"| I["Measure with mutation testing"]
 ```
 
+::::sheet
+### Why developers write tests
+Automated tests are a safety net for change: they catch **regressions** (old bugs returning) and let you **refactor without fear**. Their value grows with how often code changes.
+
+- Fixing bug A breaks B: a test fails on your machine
+- Test names are living docs for business rules
+- Bug fix: write a failing reproduction first, then fix
+- Skip getters/setters and pass-through code
+
+### What to unit test
+The test pyramid is a cost principle, not a required ratio. Unit tests cover **decisions**; the **wiring** belongs to slice/integration tests.
+
+| Kind of code | Test with |
+| --- | --- |
+| Branches, calculations, normalization | Unit test |
+| Required order (check duplicate → hash) | Unit test with `InOrder` |
+| HTTP mapping, JPQL queries | Slice test |
+| Repository pass-through | No unit test |
+
+### AAA structure
+Each test has Arrange (set up), Act (call **one** behaviour), Assert (check the result); BDD calls it Given–When–Then. The name states the expected outcome.
+
+```java
+@Test
+void rejectsDuplicateEmailWithoutHashingOrSaving() {
+  when(users.existsByEmailIgnoreCase("an@example.dev"))
+      .thenReturn(true);
+  assertThatThrownBy(() -> service.create(req))
+      .isInstanceOf(DuplicateResourceException.class);
+  verify(users, never()).save(any());
+  verifyNoInteractions(encoder);
+}
+```
+
+### Stub, mock, spy, fake
+A **stub** feeds data, a **mock** checks side effects; stub queries, verify commands. `MockitoExtension` turns on **strict stubs**: an unused stub fails the test.
+
+| Kind | Mockito |
+| --- | --- |
+| Stub | `when(..).thenReturn(..)` |
+| Mock | `verify(..)`, `never()` |
+| Spy | `doReturn(..).when(spy).m()` |
+| Fake | Hand-written `InMemoryUserRepository` |
+
+### Measuring test strength
+Coverage measures lines **executed**, not lines **checked**. Ask "if I delete this line, which test fails?", and measure with **mutation testing** (PIT).
+
+```mermaid
+flowchart TD
+  A["PIT edits code: > to >="] --> B["Rerun the test suite"]
+  B --> C{"Any test fails?"}
+  C -->|"Yes"| D["Mutant killed"]
+  C -->|"No"| E["Mutant survives: a test is missing"]
+```
+
+### Remember
+- Don't mock value objects, DTOs, records or entities.
+- Wrap third-party SDKs in an adapter; mock your own interface.
+- Inject a `Clock` to test time; don't call `Instant.now()`.
+- Unit tests can't see race conditions; a UNIQUE constraint stops them.
+### Interview points
+- Mock vs stub? → A stub feeds data, a mock checks side effects.
+- 85% coverage, bugs still slip? → Use mutation testing, read surviving mutants.
+- Mock `RestTemplate`? → No; wrap an adapter, test it with WireMock.
+### Common mistakes
+- Mirror tests: stub, call, verify that call, catching no bugs.
+- Using `when(spy.get(0))`: the real method runs while stubbing.
+- Silencing strict stubs with `lenient()` instead of deleting the extra stub.
+::::
+
 ## 1. Why developers write their own tests
 
 **Key idea:** automated tests are a safety net for change: every edit reruns hundreds of scenarios in seconds. Their value grows with how often the code changes, not with how many test lines you have.

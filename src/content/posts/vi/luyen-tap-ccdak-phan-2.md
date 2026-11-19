@@ -37,6 +37,69 @@ mindmap
     Bẫy: đáp án lưu hành sai
 ```
 
+::::sheet
+### Cluster và CLI
+Mỗi cluster có đúng **một controller** hoạt động, dù quorum KRaft có 3 hay 5 voter. `bootstrap.servers` chỉ dùng để lấy **metadata** lần đầu.
+
+- `--zookeeper` bị gỡ khỏi `kafka-topics` từ Kafka 3.0
+- Ghi 2–3 broker vào bootstrap phòng một broker chết
+- ACL gắn cả host: đổi máy là `TOPIC_AUTHORIZATION_FAILED`
+- Record đã ghi là bất biến, compaction chỉ bỏ bản cũ
+
+### Producer: batch và chống trùng
+`batch.size` chỉ là trần; **`linger.ms`** bắt producer chờ vài ms để gom batch to hơn. Batch đã đầy thì tăng `batch.size` và bật nén.
+
+| Vấn đề | Núm vặn |
+| --- | --- |
+| Batch đi khi còn vơi | tăng `linger.ms` |
+| Batch đầy, mạng nghẽn | tăng `batch.size` + nén |
+| Trùng khi retry | `enable.idempotence=true` |
+
+### Consumer: subscribe và assign
+**`subscribe()`** tham gia group, Kafka tự chia partition; **`assign()`** chọn partition cố định. Không trộn hai cách trên một consumer.
+
+```java
+consumer.assign(List.of(
+    new TopicPartition("audit", 3)));
+// subscribe lần nữa là THAY danh sách cũ
+consumer.subscribe(List.of("a", "b", "c"));
+consumer.subscribe(Pattern.compile("topic\\..*"));
+```
+
+### Schema Registry và Connect
+Registry lưu schema, cấp id, kiểm tương thích; **không lưu dữ liệu**. Client gặp id lạ thì tự hỏi Registry rồi cache. Connect: **source** đưa vào Kafka, **sink** đưa ra.
+
+```mermaid
+flowchart TD
+  PG[("PostgreSQL")] -->|source| K["Kafka topic 4 partition"]
+  K -->|sink, tasks.max=10| S3["S3"]
+  K -.- N["Chỉ 4 task có việc"]
+```
+
+### Streams và ksqlDB
+**KTable** là giá trị mới nhất theo key, **KStream** là chuỗi sự kiện. ksqlDB chạy trên Kafka Streams và mặc định đọc từ cuối topic.
+
+| Dữ liệu | Mô hình |
+| --- | --- |
+| Tồn kho hiện tại, tổng tiền | KTable |
+| Giao dịch, click | KStream |
+| Map, filter, branch | stateless |
+
+### Ghi nhớ
+- Range chia theo từng topic nên dễ lệch.
+- Commit trước xử lý là at-most-once.
+- Task hữu ích không vượt số partition.
+- Tin tài liệu Kafka hơn đáp án lưu hành.
+### Điểm phỏng vấn
+- `subscribe()` khác `assign()`? → Group tự chia partition, hay tự chọn partition cố định.
+- KStream khác KTable? → Chuỗi sự kiện, hay trạng thái mới nhất theo key.
+- Scale sink connector chậm? → Tăng `tasks.max` tới số partition, kiểm hệ đích.
+### Lỗi thường gặp
+- Gọi `subscribe()` nhiều lần tưởng cộng thêm topic.
+- Sinh `group.id` ngẫu nhiên, mỗi lần restart đọc lại từ đầu.
+- Học thuộc đề lưu hành: ít nhất 10 câu sai hoặc lỗi thời.
+::::
+
 ## 1. Cách dùng bài này
 
 **Ý chính:** đọc câu, tự chọn đáp án và nói lý do thành tiếng (luyện cả tiếng Anh), rồi mới mở phần đáp án gấp ở cuối mỗi mục. Câu nào sai thì quay về bài lý thuyết tương ứng.

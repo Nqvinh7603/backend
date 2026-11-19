@@ -22,6 +22,73 @@ A system design round doesn't grade how many boxes you draw; it grades how you g
 **Picture it:** like a doctor's visit: ask about symptoms and take measurements first, prescribe later. A doctor who writes a prescription after your first sentence is a scary doctor.
 :::
 
+::::sheet
+### What interviewers score
+System design = problem solving + fundamentals. The final design is just **evidence** for the four things being scored.
+
+- Problem solving: clarify the question, analyse the options.
+- Fundamentals: answer "why" with data structures, I/O, networking.
+- Communication: lead, state assumptions aloud, take hints.
+- Bonus: product sense, knowing which feature makes money.
+
+### Four steps in 45 minutes
+Follow **four fixed steps** so you don't get lost. There is no "final" design: the deep dive can force changes to the high-level design.
+
+```mermaid
+flowchart TD
+  A["Understand, set scope: 5–8 min"] --> B["Estimate QPS, storage: 3–5 min"]
+  B --> C["High level: API, data model, diagram: 10–15 min"]
+  C --> D["Deep dive 1–2 hard parts: 15–20 min"]
+  D -.->|"new findings"| C
+  D --> E["Wrap up: bottlenecks, extensions"]
+```
+
+### Functional requirements: at most three
+Real systems have dozens of FRs, but 45 minutes covers **at most three**. Write each FR as a sentence with **actor, activity, work object**.
+
+| Filter question | Airbnb |
+| --- | --- |
+| Directly solves the customer's pain? | Search stays by location |
+| Directly makes money? | Booking |
+| Everything else | Say it is out of scope, later if time |
+
+### NFRs need numbers
+"Fast" and "stable" aren't requirements; "p99 < 200 ms at 10K QPS" is. Key NFRs are what **ruins the experience** or **blocks growth**.
+
+| NFR | Question that yields a number |
+| --- | --- |
+| Performance | p99 in ms, how many QPS? |
+| Availability | 99.9% = ~8.8 hours down a year? |
+| Reliability | Do errors lose money or data? |
+| Scalability | Yearly growth, any flash sales? |
+
+### Judging a design before code
+**Necessary**: meets FRs, NFRs and constraints. **Sufficient**: mechanism-level evidence, found by asking "why" all the way down.
+
+```text
+Need: find values of X from 34 to 88
+B+Tree: leaves are ordered
+  find range start   O(log N)
+  scan M entries     O(M)
+  total              O(log N + M)
+=> choosing a B-Tree index has a reason
+```
+
+### Remember
+- State assumptions aloud and write them up to be corrected.
+- Availability: it answers; reliability: it answers correctly.
+- NFR priority changes with the system type and life stage.
+- Confirm the scope with the interviewer.
+### Interview points
+- First ten minutes? → At most three FRs, NFR numbers, stated assumptions.
+- API always 200 but double-charges? → Lacks reliability, not availability.
+- NFR priority for an e-wallet? → Reliability, security first; social feeds favour availability.
+### Common mistakes
+- Opening with "we'll use Kafka and Redis" before understanding the problem.
+- Justifying with "Netflix uses Cassandra" instead of the mechanism.
+- Leaving NFRs as adjectives like "fast, stable", with no numbers.
+::::
+
 ## 1. What system design is, and how interviews differ from real life
 
 **Key idea:** system design is the process of defining a system's structure and operation so it meets its requirements. Architecture is its strategic layer; design is the tactical layer for each specific problem.

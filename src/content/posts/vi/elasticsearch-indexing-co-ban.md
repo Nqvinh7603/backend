@@ -24,6 +24,68 @@ Nên đọc trước: [Thực hành EXPLAIN ANALYZE trên PostgreSQL](/posts/exp
 **Hình dung:** ES là mục lục cuối sách (inverted index) cộng một bảng tính theo cột (doc values), dựng lại từ cuốn sách gốc là PostgreSQL.
 :::
 
+::::sheet
+### Khi nào cần Elasticsearch
+Bắt đầu với PostgreSQL. Thêm ES khi cần **chấm điểm liên quan**, facet, xử lý ngôn ngữ, hoặc khi tải tìm kiếm bắt đầu ảnh hưởng DB giao dịch.
+
+- PostgreSQL: `tsvector` + GIN, `pg_trgm`, PostGIS, đủ vài triệu dòng
+- ES: full-text, facet, geo, chịu đọc lớn bằng replica
+- ES không là nguồn sự thật cho tiền, phòng trống
+
+### Document được lưu vào đâu
+Mỗi field vào cấu trúc hợp với truy vấn của nó. Field `text` không có **doc values** nên không sort hay aggregate được.
+
+| Cấu trúc | Phục vụ |
+| --- | --- |
+| Inverted index (term → document) | `match`, `term` |
+| Doc values (theo cột) | Sort, aggregation |
+| BKD tree | Range số, ngày, geo |
+| `_source` | Trả JSON gốc, reindex |
+
+### Analyzer và tìm không dấu
+Analyzer = character filter → tokenizer → token filter, chạy cả lúc index lẫn lúc tìm. `standard` giữ dấu, nên thêm **`asciifolding`**.
+
+```mermaid
+flowchart TD
+  A["Nhà gỗ Đà Lạt"] --> B["Tokenizer standard"]
+  B --> C["lowercase"]
+  C --> D["asciifolding"]
+  D --> E["nha, go, da, lat"]
+```
+
+### Mapping và truy vấn
+Khai báo mapping `strict`, chọn kiểu theo cách dùng. Văn bản cần xếp hạng nằm trong **`must`**, điều kiện có/không trong **`filter`** (không tính điểm, được cache).
+
+| Nhu cầu | Kiểu field |
+| --- | --- |
+| Tìm và sort tên | `text` + `name.raw` `keyword` |
+| Lọc nhiều field cùng phần tử | `nested` |
+| Giá một con số | `long`, không `float_range` |
+| Ảnh chỉ để trả về | `index: false` |
+
+### Đồng bộ từ PostgreSQL
+PostgreSQL là nguồn sự thật, ES là bản sao. Tránh ghi đôi; dùng **outbox hoặc CDC**, ghi idempotent và có version.
+
+- `_id` = khoá chính: ghi lặp ra cùng document
+- `version_type=external`: bản cũ đến muộn bị từ chối
+- Đổi mapping: index mới, reindex, đổi alias nguyên tử
+- Phòng trống kiểm tra cuối ở database
+
+### Ghi nhớ
+- `keyword` để lọc, sort; `text` để tìm.
+- ES near real-time: tìm được sau lần refresh kế tiếp.
+- Multi-field giữ dấu, boost cao hơn bản bỏ dấu.
+- Luôn đọc ghi qua alias.
+### Điểm phỏng vấn
+- `text` khác `keyword`? → text qua analyzer để tìm, keyword giữ nguyên để lọc.
+- Khi nào dùng `nested`? → Lọc nhiều field trên cùng phần tử mảng.
+- Đồng bộ DB sang ES an toàn? → Outbox/CDC, `_id` = PK, external version.
+### Lỗi thường gặp
+- `?refresh=true` sau mỗi lần ghi: hàng nghìn segment, ghi chậm hẳn.
+- Mảng object kiểu `object`: lọc khớp chéo giữa hai phần tử.
+- Bỏ dấu hoàn toàn: "bàn", "bán", "bạn" trùng nhau.
+::::
+
 ## 1. Khi nào cần Elasticsearch
 
 **Ý chính:** bắt đầu với PostgreSQL; thêm ES khi cần chấm điểm liên quan, facet, xử lý ngôn ngữ, hoặc khi tải tìm kiếm bắt đầu ảnh hưởng database giao dịch.

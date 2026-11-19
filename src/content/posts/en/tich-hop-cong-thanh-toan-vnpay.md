@@ -26,6 +26,72 @@ Read first: [Idempotency part 2](/en/posts/idempotency-kafka-va-ipn-thanh-toan) 
 **Picture it:** the return URL is the customer saying "I paid"; the IPN is a stamped bank statement. Only book what the statement says.
 :::
 
+::::sheet
+### IPN and the return URL
+After the customer pays there are two parallel paths, **with no ordering**. The **IPN** (the gateway calling your server, signed) is the source of truth; the **return URL** is for display only.
+
+```mermaid
+flowchart TD
+  A["Backend prices and signs URL"] --> B["Customer pays on gateway page"]
+  B --> C["IPN: gateway calls backend"]
+  B --> D["Return URL: browser comes back"]
+  C --> E["Update the DB"]
+  D --> F["Frontend asks for status"]
+  E -.-> F
+```
+
+### Bookings and payment attempts
+A booking has many **payment attempts**, each a `payment` row with its own `txn_ref`. A **partial unique index** keeps at most one `PENDING` attempt.
+
+```sql
+CREATE UNIQUE INDEX payment_one_pending_idx
+  ON payment (booking_id)
+  WHERE status = 'PENDING';
+-- EXPIRED → SUCCEEDED: a late IPN,
+-- real money was taken, so record it
+```
+
+### Signing the payment URL
+**HMAC-SHA512** uses a hash secret only you and the gateway know; change the amount in the URL and the signature breaks. The amount comes from the DB, not the request.
+
+- Sort parameters by name, drop empty ones
+- Join `name=encoded_value` with `&`, then HMAC
+- `vnp_Amount` = VND × 100: 6,820,000 VND is `682000000`
+- Compare signatures with `MessageDigest.isEqual`
+
+### The IPN handler
+Check in a fixed order, change state in one transaction, then return an **RspCode** so the gateway knows whether to resend.
+
+| Check | Code if it fails |
+| --- | --- |
+| Signature | `97` |
+| Order by `vnp_TxnRef` | `01` |
+| Amount | `04` |
+| Already settled / recorded | `02` / `00` |
+
+### Idempotent and fast
+The gateway resends the IPN on errors or slow replies. `UPDATE ... WHERE status IN (...)` makes the handler **idempotent**; slow work goes through an **outbox**.
+
+- Store the raw callback in its own transaction
+- Record failures too, and reply `00`
+- System errors reply `99` so the gateway resends
+- Tickets, email: a worker reads the outbox after commit
+
+### Remember
+- "Paid" (day T) is not "money arrived" (T+1).
+- Success needs both `ResponseCode` and `TransactionStatus` at `00`.
+- URL expires in 15 minutes, seat hold lasts 20.
+- Redirecting to the gateway page shrinks your PCI DSS scope.
+### Interview points
+- IPN vs return URL? → The IPN is signed and is the source of truth.
+- Why a separate `payment` table? → One booking, many attempts, each with its own reference.
+- Send email inside the IPN handler? → No; write an outbox row, a worker sends it.
+### Common mistakes
+- Settling status from `vnp_ResponseCode=00` on the return URL.
+- "Invalid checksum" because spaces became `+` instead of `%20`.
+- Forgetting × 100: the customer pays 68,200 VND for a 6.8M ticket.
+::::
+
 The `vnp_*` parameters follow VNPay's integration docs, version 2.1.0. Specs change; always check the current docs the gateway gives you when you register as a merchant. The signing code was run with JDK 21, the SQL on PostgreSQL 16.
 
 ## 1. The parties and the flow from 1 to 9.2.3

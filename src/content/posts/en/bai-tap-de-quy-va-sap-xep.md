@@ -39,6 +39,74 @@ flowchart TD
   SO --> TS["Object[]: stable TimSort"]
 ```
 
+::::sheet
+### The sorting table to know
+**Stable** means elements with equal keys keep their original order. Merge sort and heap sort are always O(n log n).
+
+| Algorithm | Worst case | Stable |
+| --- | --- | --- |
+| Merge sort | O(n log n), O(n) extra | Yes |
+| Quick sort | O(n²) | No |
+| Heap sort | O(n log n), O(1) extra | No |
+
+### Complexity of recursion
+Write the **recurrence** T(n): time expressed in terms of itself on a smaller input. Memory includes the **stack**: `sum(n)` uses O(n).
+
+| Recurrence | Example | Time |
+| --- | --- | --- |
+| T(n/2) + O(1) | fast power | O(log n) |
+| 2T(n/2) + O(n) | merge sort | O(n log n) |
+| T(n−1) + T(n−2) | naive Fibonacci | O(1.618ⁿ) |
+
+### Memoization: remember subproblems
+When subproblems repeat, store their results and exponential collapses to linear: naive `fib(30)` makes 2.7 million calls.
+
+```java
+static long fibIter(int n) {
+    long prev = 0, cur = 1;
+    for (int i = 0; i < n; i++) {
+        long next = prev + cur;
+        prev = cur; cur = next;
+    }
+    return prev; // O(n), O(1) memory
+}
+```
+
+### When to remove recursion
+Java does **not optimise tail calls**. If depth depends on data (category trees, nested comments), push the work onto an `ArrayDeque` on the heap.
+
+```mermaid
+flowchart TD
+  R["Recursive function"] --> Q{"Subproblems repeat?"}
+  Q -->|yes| M["Memoization"]
+  Q -->|no| D{"Depth depends on data?"}
+  D -->|yes| L["Loop + ArrayDeque"]
+  D -->|no| K["Keep recursion"]
+```
+
+### Arrays.sort in Java
+Two different algorithms, because equal primitives are indistinguishable while equal objects are not.
+
+- `int[]`: **Dual-Pivot Quicksort**, fast, in place
+- `Object[]`, `List.sort`: **TimSort**, stable, O(n) extra
+- TimSort is near O(n) on nearly sorted data
+- Non-transitive comparator: TimSort may throw an exception
+
+### Remember
+- Every recursive step must move toward the base case.
+- Calling `pow(x, n/2)` twice loses O(log n), giving O(n).
+- Memoize with an array or `get` then `put`, not `computeIfAbsent`.
+- Graph traversal with a stack still needs a `visited` set.
+### Interview points
+- Memoization vs tabulation? → Top-down recursion versus bottom-up loop.
+- Why do `int[]` and `Object[]` sort differently? → Objects need stability, so TimSort.
+- Recursion hits StackOverflowError in production? → Rewrite as a loop with `ArrayDeque`.
+### Common mistakes
+- Raising `-Xss` to fix `StackOverflowError`: only a band-aid.
+- Recursing inside `HashMap.computeIfAbsent`: throws `ConcurrentModificationException`.
+- `long` overflows silently: `powerOfTwo(64)` returns 0.
+::::
+
 ## 1. Algorithms review
 
 **Key idea:** remember the order of the complexity classes and the sorting table below; merge sort and heap sort are always O(n log n), quick sort's worst case is O(n²).
@@ -103,6 +171,7 @@ Naive Fibonacci computes `fib(28)` twice, `fib(27)` three times, and so on (`fib
 | `fibNaive` | O(2ⁿ) | O(n) stack |
 | `fibMemo` (top-down) | O(n) | O(n) array + O(n) stack |
 | `fibIter` (bottom-up, two variables) | O(n) | O(1), no stack |
+
 
 ::::deep[Code for the three Fibonacci versions]
 ```java

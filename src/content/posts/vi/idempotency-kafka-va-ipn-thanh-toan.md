@@ -27,6 +27,77 @@ Nên đọc trước: [phần 1](/posts/idempotency-trong-he-thong-phan-tan), v�
 **Hình dung:** bảng dedupe như sổ ký nhận: kiện đã ký thì shipper mang lại lần nữa cũng chỉ nghe "đã nhận rồi".
 :::
 
+::::sheet
+### Consumer Kafka idempotent
+Consumer **at-least-once** có thể nhận lại cùng message. Ghi dấu "đã xử lý" vào bảng **`processed_message`** trong **cùng transaction** với nghiệp vụ; commit offset sau.
+
+```java
+@KafkaListener(topics = "wallet-transactions")
+@Transactional
+public void on(FundTransferEvent e) {
+    int fresh = jdbc.update("""
+      INSERT INTO processed_message VALUES (?, ?)
+      ON CONFLICT DO NOTHING""", GROUP, e.messageId());
+    if (fresh == 0) return; // trùng: bỏ qua
+    notifications.save(Notification.from(e));
+}
+```
+
+### Khoá khử trùng phải ổn định
+Producer retry ở tầng ứng dụng mà sinh **`message_id` mới** thì dedupe theo id không chặn được. Dùng **khoá nghiệp vụ** ổn định thay thế.
+
+- Retry sinh event mới: id mới, lọt dedupe
+- Khoá nghiệp vụ như `(user_id, request_id)`: chặn được
+- Giữ dấu lâu hơn retention cộng cửa sổ replay
+- Email, gọi API: chấp nhận trùng hoặc qua bảng việc
+
+### Idempotent producer
+**`enable.idempotence`** cho broker nhận ra batch gửi lại khi ack bị mất, nhờ **PID và sequence number**. Chỉ chống trùng do retry nội bộ của client, trong một phiên.
+
+| Điều kiện | Giá trị |
+| --- | --- |
+| `acks` | `all` |
+| `max.in.flight` | ≤ 5 |
+| Mặc định bật | Từ Kafka 3.0 |
+
+### IPN là nguồn sự thật
+Cổng thanh toán báo kết quả qua hai đường. **IPN** gọi thẳng backend, có chữ ký, có thể gửi lại nhiều lần; **return URL** đi qua trình duyệt, chỉ để hiển thị.
+
+```mermaid
+sequenceDiagram
+  participant B as Trình duyệt
+  participant BE as Backend
+  participant PG as Cổng thanh toán
+  PG->>BE: IPN có chữ ký, có thể gửi lại
+  BE-->>PG: mã đã nhận
+  PG->>B: redirect về return URL
+  B->>BE: hỏi trạng thái thật
+```
+
+### Handler IPN idempotent
+Kiểm theo thứ tự, rồi cập nhật bằng **conditional update** theo state machine. Lần gửi lại trả "đã xác nhận", **không** trả lỗi.
+
+- Xác minh chữ ký trước tiên
+- So số tiền với đơn
+- Chỉ chuyển từ `PENDING_PAYMENT`
+- Job đối soát vá đơn bị lỡ IPN
+
+### Ghi nhớ
+- Dấu dedupe và nghiệp vụ commit cùng transaction.
+- Khoá dedupe phải ổn định qua mọi lần retry.
+- Idempotent producer chỉ chống retry nội bộ client.
+- IPN là sự thật, return URL chỉ để hiển thị.
+### Điểm phỏng vấn
+- Consumer idempotent thế nào? → Insert dấu ON CONFLICT cùng transaction, commit offset sau.
+- Vì sao không tin return URL? → Đi qua trình duyệt, sửa được, có thể không tới.
+- Có exactly-once, sao vẫn idempotent? → Ghi DB, email nằm ngoài transaction Kafka.
+### Lỗi thường gặp
+- Dedupe theo `message_id` khi producer retry sinh message mới.
+- Đặt `acks=1` mà không ghi rõ idempotence: bị tắt âm thầm.
+- Trả lỗi cho IPN gửi lại khiến cổng gửi mãi.
+::::
+
+
 ## 1. Consumer Kafka idempotent
 
 **Ý chính:** consumer at-least-once có thể nhận lại cùng message, nên ghi dấu "đã xử lý" vào DB trong cùng transaction với nghiệp vụ. Message tới lại sẽ đụng khoá chính và bị bỏ qua.

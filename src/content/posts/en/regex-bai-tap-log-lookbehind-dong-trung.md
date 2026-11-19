@@ -37,6 +37,72 @@ flowchart TD
   E -->|"Yes"| G["HashSet, awk, sort uniq"]
 ```
 
+::::sheet
+### Testing a regex before using it
+Always have two input groups: must match, and **almost the same but must not match** (`U109` next to `U1092`). The second group is what catches bugs.
+
+- Try it on regex101 with the right **flavor**: Java, PCRE2, POSIX ERE
+- Lock it in with unit tests, non-matches included
+- Ask how big the input is: one line or a 2 GB file
+- Input from outsiders: beware of backtracking
+
+### Named groups and optional groups
+Split multi-line config with **named groups**, and wrap parts that may be missing in `(?:...)?`. `\h` is horizontal whitespace, `\R` matches `\r\n` too.
+
+```java
+String iface = "^interface\\h+(?<iface>\\S+)\\R"
+  + "status\\h+(?<status>on|off)\\R"
+  + "ip\\h+address\\h+(?<ip00>[\\d.]+\\h+[\\d.]+)"
+  // secondary IP may be missing: (?:...)?
+  + "(?:\\Rip\\h+address\\h+secondary\\h+"
+  + "(?<ip01>[\\d.]+\\h+[\\d.]+))?";
+// missing: m.group("ip01") == null
+```
+
+### Log to CSV
+Pick the tool for the situation: an editor for a one-off, **Java** for a recurring job, `sed`/`awk` when you're SSH'd into a server.
+
+| Tool | Note |
+| --- | --- |
+| VS Code find/replace | Enable `.*`, replace with `$1, $2, $3` |
+| Java | Big files: read lines via `Files.lines` |
+| `sed -E` | POSIX ERE: `[0-9]` instead of `\d` |
+| `awk` | Space-separated log: `$1, $6, $9` |
+
+### Lookbehind or capturing group
+Passport and citizen ids are both 8 digits; what tells them apart is the **label before**. Java lookbehind needs a bounded maximum length.
+
+- Lookbehind: `(?<=passport (?:number|no): )\d{8}`
+- Capturing group: `passport\s+(?:number|no)\s*:\s*(\d{8})`
+- In Java code: prefer the capturing group, easier to read
+- Lookbehind when a tool returns only the whole match
+
+### Duplicate lines: regex or HashSet
+A **backreference** `\1` matches a substring, so anchor it: `^\1$`. Comparing lines with regex is O(n²); data structures do it in O(n).
+
+```mermaid
+flowchart TD
+  A{"Compare lines to each other?"} -->|no| B["Per-line regex, anchored"]
+  A -->|yes| C{"Where?"}
+  C -->|Java| D["LinkedHashSet, counting Map"]
+  C -->|shell| E["awk, sort and uniq"]
+```
+
+### Remember
+- A missing optional group returns `null`, not `""`.
+- POSIX ERE has no `\d`, `\S` or lookaround.
+- `awk '!seen[$0]++'` dedupes, keeps order, O(n).
+- Business numbers: use structured logs, don't count with regex.
+### Interview points
+- Dedupe keeping order in Java? → `new LinkedHashSet<>(lines)`.
+- What does an unanchored `\1` cause? → `U109` counts as a duplicate of `U1092`.
+- When not to use regex? → Comparing lines, nested structured input.
+### Common mistakes
+- Calling `.trim()` on a missing optional group: `NullPointerException`.
+- Using `\d` in `sed -E`: nothing matches.
+- Regex tied to log wording: rename "claimed" and the report drops to 0.
+::::
+
 ## How I check a regex before using it
 
 **Key idea:** write cases that must match and near-miss cases that must not, try them on regex101 in the right flavor, pin them with a unit test, then ask how big the input is.

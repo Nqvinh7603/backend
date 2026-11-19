@@ -38,6 +38,73 @@ flowchart TD
   G --> H["Kèm version làm fencing"]
 ```
 
+::::sheet
+### Pessimistic và optimistic
+Khác nhau ở chỗ ai trả giá khi xung đột: **pessimistic** khoá trước nên người sau **chờ**; **optimistic** không khoá lúc đọc nên người sau **thất bại** và thử lại.
+
+| | Pessimistic | Optimistic |
+| --- | --- | --- |
+| Cách làm | `SELECT ... FOR UPDATE` | Kiểm cột `version` lúc ghi |
+| Hợp với | Dòng nóng, thử lại tốn kém | Ít tranh chấp, đọc nhiều |
+| Rủi ro | Deadlock, cạn pool | Retry storm, từ chối oan |
+
+### Optimistic chạy bằng version
+Câu ghi là một phép **compare-and-swap** (so sánh rồi mới đổi): chỉ ghi khi `version` còn bằng giá trị đã đọc. JPA chỉ cần `@Version`.
+
+```sql
+UPDATE flight
+SET available_seats = 99, version = version + 1
+WHERE id = 1 AND version = 7;
+-- 1 dòng: thắng
+-- 0 dòng: có người sửa trước, thử lại
+```
+
+### Bộ đếm ghế dùng gì
+Đo 100 ghế, 400 request đồng thời: **conditional update** (`WHERE available_seats > 0`) đúng và nhanh nhất, vì kiểm tra và ghi nằm trong một câu.
+
+| Chiến lược | Kết quả | Thời gian |
+| --- | --- | --- |
+| Naive đọc rồi ghi | Bán 400 vé, sai | 571 ms |
+| `FOR UPDATE` | Đúng, 0 retry | 266 ms |
+| Conditional `UPDATE` | Đúng, 0 retry | 203 ms |
+| Optimistic, 5 lần thử | 176 khách bị từ chối oan | 484 ms |
+
+### Distributed lock cần fencing token
+Lock Redis có **TTL** nên có thể hết hạn giữa chừng (GC pause, mạng chậm). `version` ở database là **fencing token**: chặn lần ghi của người đã mất lock.
+
+```mermaid
+flowchart TD
+  A["A giữ lock Redis"] --> B["GC pause, TTL hết"]
+  B --> C["B lấy lock, ghi trước"]
+  C --> D["A tỉnh dậy, ghi tiếp"]
+  D --> E{"Có version?"}
+  E -->|"Không"| F["Bán 311 vé / 100 ghế"]
+  E -->|"Có"| G["DB từ chối A, đúng 100"]
+```
+
+### Chống deadlock
+Deadlock cần đủ bốn điều kiện Coffman; phá **chờ vòng tròn** là dễ nhất.
+
+- Khoá theo thứ tự cố định: id nhỏ trước, bất kể chiều chuyển.
+- Lấy mọi lock trong một câu: `ORDER BY id FOR UPDATE`.
+- Vẫn giữ vòng retry cho lỗi 1213.
+- "Trừ trước, cộng sau" là luật nghiệp vụ, không chống deadlock.
+
+### Ghi nhớ
+- Pessimistic: người sau chờ. Optimistic: người sau thất bại, thử lại.
+- Bộ đếm một dòng: conditional `UPDATE` là mặc định.
+- Distributed lock luôn kèm `version` ở nơi ghi cuối.
+- `synchronized` chỉ khoá trong một JVM, không khoá database.
+### Điểm phỏng vấn
+- Khi nào chọn optimistic? → Contention thấp; dòng nóng thì pessimistic hoặc conditional update.
+- Vì sao cần cả lock lẫn version? → Lock có TTL, version chặn người mất lock.
+- Vì sao không dùng timestamp làm version? → Trùng trong cùng giây, đồng hồ có thể chạy lùi.
+### Lỗi thường gặp
+- Dùng optimistic trên dòng nóng: retry storm, từ chối khách khi còn ghế.
+- Nghĩ optimistic không bao giờ deadlock: `UPDATE` vẫn lấy X lock tới commit.
+- Đặt retry bên trong `@Transactional` thay vì bọc ngoài transaction.
+::::
+
 ## 1. Pessimistic và optimistic locking
 
 **Ý chính:** pessimistic khoá trước khi làm nên người sau phải chờ; optimistic không khoá lúc đọc, chỉ kiểm tra lúc ghi xem có ai sửa trước chưa, nên người sau thất bại và thử lại.

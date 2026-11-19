@@ -25,6 +25,74 @@ This post builds form login for a server-rendered shop: users come from the data
 **Picture it:** the filter chain is airport security. Each checkpoint does one job (boarding pass, bags, passport), and a passenger reaches the gate (the controller) only after passing all of them.
 :::
 
+::::sheet
+### Security sits before controllers
+Spring Security is a chain of **servlet filters** that runs **before** the DispatcherServlet. A rejected request never reaches a controller.
+
+```mermaid
+flowchart TD
+  T["Tomcat"] --> D["DelegatingFilterProxy"]
+  D --> F["FilterChainProxy"]
+  F --> C{"First chain matching URL"}
+  C --> W["~15 filters: CSRF, login, ..."]
+  W --> A["AuthorizationFilter, always last"]
+  A --> S["DispatcherServlet, controller"]
+```
+
+### The form login flow
+`UsernamePasswordAuthenticationFilter` catches `POST /login`, and `ProviderManager` hands it to `DaoAuthenticationProvider`. You only declare a **`UserDetailsService`** bean and a **`PasswordEncoder`** bean.
+
+- The provider loads the user and checks `passwordEncoder.matches`.
+- On success: change the session id against session fixation.
+- Save the `SecurityContext` in the `HttpSession`.
+- Next request: `SecurityContextHolderFilter` loads the context back.
+
+### Login page and CSRF
+GET `/login` is **your** page, POST `/login` is handled by the **filter**. Every form POST needs a **CSRF token**; Thymeleaf's `th:action` adds it.
+
+```html
+<form th:action="@{/login}" method="post">
+  <input name="email">
+  <input type="password" name="password">
+  <button>Log in</button>
+</form>
+<!-- name="email": needs usernameParameter -->
+```
+
+### URL authorization
+Rules are checked **top-down** and the first match wins: write specific to general, ending with `anyRequest().authenticated()`.
+
+| Written as | Checks string |
+| --- | --- |
+| `hasRole("ADMIN")` | `ROLE_ADMIN`, prefix added |
+| `hasAuthority("ROLE_ADMIN")` | Exactly `ROLE_ADMIN` |
+| `hasAuthority("order:refund")` | Fine-grained permission |
+
+### 401, 403 and logout
+`ExceptionTranslationFilter` splits two paths: **not logged in** redirects to login (or 401), **lacking a right** gives 403.
+
+| Situation | Result |
+| --- | --- |
+| Anonymous opens `/cart` | Redirect to `/login` |
+| USER opens `/admin` | 403, `/access-denied` |
+| `GET /logout` | 404, still logged in |
+| `POST /logout` + CSRF | `/login?logout` |
+
+### Remember
+- The principal is a small record, not a JPA entity.
+- Read roles from the DB; never hard-code `ROLE_USER`.
+- The saved request returns users to their page after login.
+- `WebSecurityConfigurerAdapter` was removed in Security 6.
+### Interview points
+- `hasRole` vs `hasAuthority`? → `hasRole` adds `ROLE_`, `hasAuthority` checks the exact string.
+- Why must logout be POST? → It changes state; with GET an `<img>` logs you out.
+- Web plus mobile API in one app? → Two `SecurityFilterChain`s, stateless `/api/**` declared first.
+### Common mistakes
+- `setHideUserNotFoundExceptions(false)`: reveals which emails have accounts.
+- JSP redirect loop: forgetting `permitAll` for `FORWARD` and `ERROR` dispatches.
+- Anonymous AJAX gets the login HTML with 200, and JavaScript thinks it worked.
+::::
+
 ## 1. Where Spring Security sits: from servlet filter to SecurityFilterChain
 
 **Key idea:** Spring Security doesn't live in your controllers; it's servlet filters wrapped around the DispatcherServlet. Tomcat knows a single filter called `springSecurityFilterChain`, and that filter hands the work to Spring beans.

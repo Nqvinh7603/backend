@@ -39,6 +39,71 @@ flowchart LR
   W -->|lệch| E
 ```
 
+::::sheet
+### Vì sao ước lượng hay trượt
+Ước lượng là **dự báo có độ bất định**, không phải lời hứa. Trượt hiếm khi vì dev tính kém, mà vì chia chưa đủ nhỏ và con người lạc quan.
+
+| Nguyên nhân | Cách chữa |
+| --- | --- |
+| Tưởng kịch bản suôn sẻ | Ước lượng thêm P, so với lịch sử |
+| Quên test, review, deploy | Checklist definition of done |
+| Việc "5 ngày" một khối | Chia tới khi ≤ 2–3 ngày |
+| 5 ngày công = 5 ngày lịch | Nhân focus factor 50–70% |
+
+### Vertical slice và walking skeleton
+Chia theo **lát dọc**: mỗi việc chạy được từ API tới DB. Bắt đầu bằng **walking skeleton**: bản nhỏ nhất chạy end-to-end, deploy được.
+
+```mermaid
+flowchart TD
+  F["Tính năng"] --> A["Walking skeleton"]
+  A --> B["Luồng chính"]
+  B --> C["Nhánh lỗi"]
+  C --> D["Vận hành: alert, runbook"]
+```
+
+### Khoảng tin cậy và PERT
+Báo **khoảng kèm độ tin cậy**: "6–9 ngày, 80% xong trước ngày 9". Mỗi việc ước lượng ba điểm O, M, P.
+
+```text
+E = (O + 4M + P) / 6
+σ ≈ (P − O) / 6
+O=1, M=2, P=6 → E = 2,5 > M
+Tổng σ = √(Σσ²), chỉ đúng khi độc lập
+```
+
+### Điều chưa biết và buffer
+Điều chưa biết thì **không ước lượng, mà timebox một spike**: khảo sát cố định thời gian, đầu ra là kiến thức. Rủi ro gom vào một buffer chung.
+
+- Spike 1 ngày: chạy sandbox, ký thử một giao dịch
+- Hết timebox thì dừng, báo, ước lượng lại
+- Đệm từng việc bị Parkinson's law ăn mất
+- Story point dùng trong team, nói ngày với stakeholder
+
+### Thương lượng phạm vi
+Không vừa deadline thì đưa **menu** về phạm vi hoặc nguồn lực, đừng tự hạ con số hay "cố gắng hơn".
+
+| Lựa chọn | Đổi lại |
+| --- | --- |
+| Cắt scope, làm sau | Đảo ngược được |
+| Thêm người | Brooks's law: thường trễ hơn |
+| Lùi ngày | Ảnh hưởng kế hoạch khác |
+| Cắt chất lượng | Nợ tích lại, trả bằng sự cố |
+
+### Ghi nhớ
+- Mỗi việc 0,5–3 ngày; lớn hơn là còn giấu việc con.
+- Đếm lát đã chạy trên staging, không đếm "% code".
+- Lệch quá 50% thì ước lượng lại và báo ngay.
+- Ghi thực tế/ước lượng vào lớp tham chiếu cho lần sau.
+### Điểm phỏng vấn
+- PM muốn con số chắc chắn? → Khoảng, giả định, rủi ro, ngày cập nhật.
+- Quá nhiều điều chưa biết? → Spike có timebox rồi mới ước lượng.
+- Hạn chế của PERT khi cộng? → Rủi ro dính nhau, √(Σσ²) đánh giá thấp.
+### Lỗi thường gặp
+- Mặc cả con số thay vì mặc cả phạm vi.
+- Ước lượng chỉ phần gõ code.
+- Dùng velocity để so sánh hai team.
+::::
+
 ## 1. Vì sao ước lượng hay trượt
 
 **Ý chính:** trượt hiếm khi vì dev tính kém, mà vì việc chưa chia đủ nhỏ, việc "vô hình" bị quên, và con người vốn lạc quan.

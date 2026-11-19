@@ -27,6 +27,82 @@ The running example in both parts is **the course's pet project: an online-cours
 **Picture it:** sending a letter by post: DNS is the address book, TCP is tracked delivery with a signature, TLS is the sealed envelope, and methods and status codes are a standard letter format both sides understand.
 :::
 
+::::sheet
+### Where a request travels
+Type a URL and the browser asks **DNS** for the IP, opens **TCP** (a reliable connection), does the **TLS** handshake (encryption), then sends the HTTP request.
+
+```mermaid
+flowchart TD
+  A["Type a URL"] --> B["DNS: domain to IP"]
+  B --> C["TCP handshake, port 443"]
+  C --> D["TLS handshake, check certificate"]
+  D --> E["HTTP request: GET /courses"]
+  E --> F["200 OK + JSON"]
+```
+
+### HTTPS and the Web API model
+**HTTPS** is HTTP over TLS: confidentiality, integrity, and server authentication via a CA-signed certificate. A **Web API** returns only JSON data; the client draws the UI.
+
+- Enable only TLS 1.2 and 1.3; SSL is dead
+- TLS is usually terminated at the load balancer or ingress
+- The app learns the original scheme from `X-Forwarded-Proto`
+- One backend serves SPAs, mobile apps, partner services
+
+### Safe and idempotent
+**Safe**: doesn't change server state. **Idempotent**: one call or N calls, same final state; it decides whether a retry is safe.
+
+| Method | Safe | Idempotent |
+| --- | --- | --- |
+| GET, HEAD, OPTIONS | Yes | Yes |
+| PUT, DELETE | No | Yes |
+| POST | No | No |
+| PATCH | No | Not guaranteed |
+
+### Status codes and retries
+Five groups: 1xx info, 2xx success, 3xx redirect, **4xx** client error, **5xx** server error. Monitoring, retries and caches all rely on them.
+
+| Code | Meaning | Retry? |
+| --- | --- | --- |
+| 401 / 403 | Not authenticated / not allowed | No |
+| 409, 422 | Conflict, business rule broken | No |
+| 429 | Rate limited | Yes, per `Retry-After` |
+| 502, 503, 504 | Temporary server failure | Yes, with backoff |
+
+### HTTP/2, HTTP/3 and HTTP clients
+**HTTP/2** multiplexes streams over one TCP connection but still blocks at the TCP layer; **HTTP/3** uses QUIC, so a lost packet slows only its own stream.
+
+```java
+// Build once, share it: the client keeps a pool
+HttpClient client = HttpClient.newBuilder()
+    .version(HttpClient.Version.HTTP_2)
+    .connectTimeout(Duration.ofSeconds(2))
+    .build();
+// per request: .timeout(Duration.ofSeconds(5))
+```
+
+### CORS
+Browsers enforce the **same-origin policy**; **CORS** is how a server says which origins may read its responses. Postman and curl aren't browsers, so they ignore it.
+
+- Origin = scheme + host + port
+- JSON, PUT/PATCH/DELETE, `Authorization`: a preflight `OPTIONS` goes first
+- Spring Security: enable `http.cors(...)` so preflights aren't blocked
+- CORS protects users; it doesn't replace authentication
+
+### Remember
+- GET must never have side effects.
+- Retrying POST is safe with an Idempotency-Key + UNIQUE constraint.
+- A second DELETE returning 404 is still idempotent.
+- `HttpURLConnection` defaults to timeout 0, meaning wait forever.
+### Interview points
+- PUT vs PATCH? → PUT replaces all, idempotent; PATCH changes part.
+- 401 vs 403? → 401 not authenticated, 403 not allowed.
+- Postman works, browser shows a CORS error? → Only browsers enforce CORS.
+### Common mistakes
+- Returning 200 with `{"success": false}` for every error.
+- Creating a new HTTP client per request, losing the connection pool.
+- Reflecting any incoming `Origin` to "fix" a CORS error.
+::::
+
 ## 1. How the Internet works
 
 **Key idea:** the Internet is a network of networks, and every machine has an IP address. When you type a URL, the browser asks DNS for the IP, opens TCP, does the TLS handshake, and only then sends the HTTP request.

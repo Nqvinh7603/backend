@@ -39,6 +39,71 @@ flowchart TD
   I -->|"Other path"| K["ConcurrentModificationException"]
 ```
 
+::::sheet
+### TreeMap is a red-black tree
+`TreeMap` keeps keys sorted with a **red-black tree** (a self-balancing search tree): every operation is O(log n). `TreeSet` is a `TreeMap` that uses only keys.
+
+```java
+var slots = new TreeMap<Integer, String>();
+slots.put(9, "A"); slots.put(14, "B");
+slots.floorEntry(12);   // 9=A, closest <= 12
+slots.ceilingKey(12);   // 14
+slots.subMap(8, 15);    // {9=A, 14=B}
+```
+
+### HashMap, LinkedHashMap or TreeMap
+Default to `HashMap`. Pick `TreeMap` when you need key order or **nearest and range** queries.
+
+| Type | Iteration order | `get`/`put` |
+| --- | --- | --- |
+| `HashMap` | Not guaranteed | O(1) average |
+| `LinkedHashMap` | Insertion order | O(1) average |
+| `TreeMap` | Ascending keys | O(log n) |
+
+### Duplicates by compareTo
+`TreeSet`/`TreeMap` never call `equals`. Two elements with **`compare == 0`** count as one: `add` returns `false`, silently.
+
+```java
+// compareTo by age, then name; id forgotten
+ranking.add(new Member(1, "An", 20));
+ranking.add(new Member(2, "An", 20));
+ranking.size();   // 1: a member is lost
+```
+
+### Comparable or Comparator
+**`Comparable`** is the natural order inside the class, one per class. **`Comparator`** is an external order, as many as you like.
+
+- Numbers, dates, versions: `Comparable`
+- Price, name, score per screen: `Comparator`
+- Add a final tie-breaker: `.thenComparingInt(Member::id)`
+- Nulls: `Comparator.nullsLast(...)`
+
+### Modifying while iterating
+A **fail-fast** iterator checks `modCount` on each `next()` and throws `ConcurrentModificationException` on mismatch. To modify, go through the iterator or `removeIf`.
+
+```mermaid
+flowchart TD
+  A{"Modify while iterating"} -->|"One thread"| B["iterator.remove, removeIf"]
+  A -->|"Many threads"| C["ConcurrentHashMap: weakly consistent"]
+  A -->|"Read-heavy, rare writes"| D["CopyOnWriteArrayList: snapshot"]
+  A -->|"Any other path"| E["CME, best effort"]
+```
+
+### Remember
+- `TreeMap` answers "nearest" and "in range" questions.
+- Natural ordering should be consistent with `equals`.
+- `ListIterator` goes both ways and can `add`/`set` in place.
+- "Fail-safe" doesn't appear in the Javadoc.
+### Interview points
+- Two objects in a `TreeSet`, `size()` is 1? → `compareTo` returned 0, so duplicates.
+- Fail-fast vs fail-safe? → Throws CME vs weakly consistent or snapshot.
+- Mutating a field of an element in a `TreeSet`? → Wrong tree position, lookups miss it.
+### Common mistakes
+- A comparator without a tie-breaker silently drops elements.
+- Assuming CME always fires: removing the second-to-last in for-each doesn't.
+- `CopyOnWriteArrayList` with frequent writes: every write copies, O(n).
+::::
+
 ## 1. TreeSet, TreeMap and NavigableMap
 
 **Key idea:** `TreeMap` keeps its keys sorted at all times, at the cost of O(log n) per operation instead of O(1). Pick it when you need key order or "nearest key / keys in a range" questions.

@@ -42,6 +42,71 @@ mindmap
       switch: giá trị cụ thể
 ```
 
+::::sheet
+### Chia nguyên và số dư
+Toán tử chạy trên kiểu cụ thể, không phải số trên giấy. Chia số nguyên **cắt về phía 0**; `%` mang dấu số bị chia.
+
+```java
+17 / 5;                 // 3
+-17 / 5;                // -3, cắt về phía 0
+-17 % 5;                // -2, dấu theo số bị chia
+Math.floorMod(-17, 5);  // 3, số dư không âm
+```
+
+### So sánh và ngắn mạch
+`==` trên object so **địa chỉ**, không so nội dung. `&&`/`||` **ngắn mạch**: vế phải chỉ chạy khi cần.
+
+- `Integer` 127 `==` 127 là `true` nhờ cache
+- `Integer` 128 `==` 128 là `false`
+- So wrapper, `String` luôn bằng `equals`
+- `user != null && user.isActive()` an toàn
+
+### Tăng giảm và tràn số
+`a++` trả giá trị cũ, `++a` trả giá trị mới. `int` có 32 bit lưu theo **bù hai**, tràn thì quay vòng không báo lỗi.
+
+| Biểu thức | Kết quả |
+| --- | --- |
+| `x = x++` | `x` giữ nguyên |
+| `Integer.MAX_VALUE + 1` | `MIN_VALUE` |
+| `~5` | `-6`, vì `~x == -x - 1` |
+
+### if, ba ngôi hay switch
+`if` cho điều kiện bất kỳ, kể cả khoảng giá trị. **Switch expression** (Java 14+) so khớp giá trị cụ thể, không lọt case, compiler kiểm đủ trường hợp.
+
+```mermaid
+flowchart TD
+  A{"Rẽ nhánh theo gì?"} -->|"Khoảng, điều kiện"| B["if / else if"]
+  A -->|"Giá trị cụ thể"| C["switch expression"]
+  A -->|"Kiểu, Java 21"| D["pattern switch"]
+  A -->|"Loại, dài mãi"| E["Đa hình"]
+```
+
+### Switch hiện đại
+Mũi tên không cần `break` và trả về giá trị; Java 21 cho switch trên kiểu kèm `when`.
+
+```java
+String name = switch (day) {
+  case 1 -> "Chủ nhật";
+  case 2, 3, 4, 5, 6, 7 -> "Thứ " + day;
+  default -> throw new IllegalArgumentException();
+};
+```
+
+### Ghi nhớ
+- `%` mang dấu số bị chia; cần không âm thì `floorMod`.
+- `s += 1` có ép kiểu ngầm; `s = s + 1` với `short` lỗi.
+- `long`, `double`, `boolean` không dùng được ở switch cổ điển.
+- Chuỗi nhánh theo "loại" dài ra: chuyển sang đa hình.
+### Điểm phỏng vấn
+- `Integer a = 128, b = 128; a == b`? → `false`, ngoài vùng cache -128..127.
+- `count++` nhiều thread có an toàn không? → Không, đọc-cộng-ghi; dùng `AtomicInteger`.
+- Switch expression hơn cổ điển ở đâu? → Không lọt case, trả giá trị, kiểm đủ.
+### Lỗi thường gặp
+- Quên `break` ở switch cổ điển, code lọt xuống case dưới.
+- `flag ? 1 : nullableInteger` unboxing `null` ném `NullPointerException`.
+- `score < 0 || score > 10` để lọt `NaN`.
+::::
+
 ## 1. Toán tử
 
 **Ý chính:** toán tử Java chạy trên kiểu cụ thể (`int` 32 bit, object là tham chiếu), nên kết quả đôi khi khác toán trên giấy. Phần lớn bẫy nằm ở chia nguyên, `==` trên object, `++` và tràn số.

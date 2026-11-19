@@ -25,6 +25,67 @@ tags: [cache-avalanche, cache-stampede, cache-penetration, bloom-filter, hot-key
 **Picture it:** the cache is a levee and the database is a field behind it that can only take a puddle. Whether the levee collapses, leaks or gets drilled through, the field floods.
 :::
 
+::::sheet
+### Why cache incidents are dangerous
+A 99% hit rate means the DB is sized for 1% of the load: losing the cache is an **incident**, not a slowdown. The three classics differ in how many keys are involved.
+
+| Incident | What happens |
+| --- | --- |
+| Avalanche | Cache down, or many keys expire together |
+| Breakdown | One hot key expires |
+| Penetration | Key exists in neither cache nor DB |
+
+### Avalanche and TTL jitter
+If the cache dies you need HA and **DB protection** (bulkhead, circuit breaker). A million keys with `TTL = 3600` all vanish at 01:00; **jitter** spreads the expiry times.
+
+```java
+ttlWithJitter(600, 0.1)
+// -> [644, 623, 553, 645, 651]
+// expiry spread over 540–660 seconds
+```
+
+### Breakdown: only one request loads
+A hot key expires, thousands of requests miss and run the query together (a **stampede**). Measured on Caffeine: 100 threads doing check-then-put hit the DB 100 times, `cache.get(key, loader)` once.
+
+```mermaid
+flowchart TD
+  A{"Hot key expires"} -->|"Known keys"| B["Background refresh, no TTL"]
+  A -->|"Whole cluster"| C["Mutex on Redis"]
+  A -->|"Within one JVM"| D["Single-flight in Caffeine"]
+  A -->|"No locks"| E["XFetch early reload"]
+```
+
+### Penetration and Bloom filters
+For an id that doesn't exist, cache-aside never loads anything, so every request reaches the DB. A **Bloom filter** answers "definitely not" or "maybe": 1 million ids at 1% error cost just 1.14 MB.
+
+- Validate malformed ids right at the API
+- A Bloom filter blocks random ids
+- Cache empty values for 30–60 s to catch the rest
+
+### Hot keys, big keys, memory limits
+A key always lives on one node, so a **hot key** overloads that node and adding nodes doesn't help. A multi-MB **big key** blocks Redis, which runs commands on one thread.
+
+| Problem | Fix |
+| --- | --- |
+| Hot key | Short-TTL local cache, replicate the key |
+| Big key | Split, compress, delete with `UNLINK` |
+| Hit `maxmemory` | `allkeys-lru` or `allkeys-lfu` |
+
+### Remember
+- A cache restarting empty can kill the DB a second time.
+- Hashing spreads keys, not load: hot keys still pile up.
+- Bloom filters have no false negatives and can't delete items.
+- The default `noeviction` rejects writes when full.
+### Interview points
+- Avalanche, breakdown, penetration? → Many keys, one hot key, keys that don't exist.
+- A hot key expiring overloads the DB? → Single-flight always on, plus background refresh or mutex.
+- Downside of caching nulls? → Every junk id takes up a key.
+### Common mistakes
+- Trusting `@Cacheable(sync = true)` to stop stampedes across instances.
+- `disableCachingNullValues()` opens the door to penetration.
+- `volatile-*` with keys lacking a TTL leads to OOM errors.
+::::
+
 ## 1. Cache avalanche: the cache goes down under load
 
 **Key idea:** if the cache dies at peak, a database sized for 1–5% of the load gets 100% and goes down with it. The fix has three layers: an HA cache, database protection, and recovering the cache before reopening traffic.

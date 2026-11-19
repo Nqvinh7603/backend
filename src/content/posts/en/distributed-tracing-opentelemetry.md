@@ -24,6 +24,68 @@ This post starts from the tracing diagram of the course's homestay project (Spri
 **Picture it:** a trace is the waybill of a parcel. Every depot it passes stamps it (a span) with time in and time out, and writes the previous stamp's number on the new one.
 :::
 
+::::sheet
+### Traces and spans
+A **trace** is one request's journey (`trace_id`, 16 bytes). A **span** is one piece of work in it (`span_id`, 8 bytes) that knows its parent, so spans form a tree.
+
+| Signal | Answers |
+| --- | --- |
+| Metric | Is the system healthy? |
+| Log | What happened at one spot? |
+| Trace | Where did the request go, where was it slow? |
+
+### The traceparent header
+The caller sends context in the W3C **`traceparent`** header: four lowercase hex fields. A malformed one is silently ignored and **the trace splits in two**.
+
+```text
+00-0af7651916cd43dd8448eb211c80319c
+  -b7ad6b7169203331-01
+version-trace id (32 hex)
+  -parent span (16 hex)-flags (01 = sampled)
+```
+
+### Where context gets lost
+Inside a process the context lives in a **`ThreadLocal`**. It is lost whenever work hops threads or leaves the process without someone carrying it.
+
+- `ExecutorService`, `@Async`: use `Context.current().wrap(...)`
+- Message brokers: context goes in message headers
+- Outbox jobs: store `traceparent`, use a span link
+- Baggage reaches third parties: no personal data
+
+### OpenTelemetry architecture
+Code depends only on the OTel API; the SDK or **Java agent** creates spans and sends them over **OTLP** to a Collector that batches, filters and samples.
+
+```mermaid
+flowchart TD
+  A["App: API + SDK or Java agent"] -->|"OTLP 4317 / 4318"| C["OTel Collector"]
+  C --> S["Storage: ClickHouse, Tempo"]
+  S --> U["UI: SigNoz, Grafana"]
+```
+
+### Head or tail sampling
+Keeping everything is about 3.5 TB/day at 2,000 requests/s, so you **sample**. Head decides when the trace starts, tail decides after seeing the whole trace.
+
+| | Head | Tail |
+| --- | --- | --- |
+| Decides at | First service | Collector |
+| Pro | Cheap, complete traces | Keeps errors and slow requests |
+| Con | Blind to errors | Stateful, route by trace id |
+
+### Remember
+- The trace id links metrics, traces and logs via MDC.
+- Use `parentbased_*` everywhere; set the ratio only at the entry point.
+- Return `traceId` in error responses to jump to the trace.
+- Pick one: agent, starter or Micrometer Tracing.
+### Interview points
+- What's in `traceparent`? → Version, trace id, parent span id, flags.
+- Head vs tail sampling? → Head is cheap but error-blind, tail keeps errors but is stateful.
+- Why do traces break across thread pools? → Context sits in a ThreadLocal; wrap the executor.
+### Common mistakes
+- Span name `GET /bookings/123`: cardinality explodes; use the route template.
+- Hand-built `traceparent` as `<trace>-<span>`: the receiver ignores it.
+- A different sampling ratio per service leaves gaps in traces.
+::::
+
 ## 1. Three signals and where traces fit
 
 **Key idea:** metrics tell you something's wrong, a trace shows which request was slow and where, and the logs of that exact span give the details. The trace id ties all three together.

@@ -24,6 +24,73 @@ How components talk to each other is the hardest architectural decision to chang
 **Picture it:** shipping a parcel: packing (serialization), the carrier (protocol), warehouse staff (threading), the truck (network I/O). A slow or broken step anywhere delays the parcel, but for different reasons.
 :::
 
+::::sheet
+### Five things to weigh
+When two components talk, ask five questions before picking a technology. In practice **don't put performance first**: 20% faster that the team can't debug is a bad choice.
+
+- Delivery guarantee: no retry is at-most-once, retries make at-least-once
+- Compatibility: old clients and new servers coexist during rolling deploys
+- Performance, error handling (timeouts, retries, circuit breakers)
+- Security: TLS or mTLS between services
+
+### The path of a message
+Every call passes through the same chain of **layers** on both sides, each carrying one concern. The receiver walks it in reverse.
+
+```mermaid
+flowchart TD
+  A["Logic: timeouts, retries"] --> B["Serialization: JSON, Protobuf"]
+  B --> C["Protocol: HTTP/1.1, HTTP/2"]
+  C --> D["Processing model: threads, Reactor"]
+  D --> E["Network I/O: blocking, epoll"]
+  E --> F(("Network"))
+```
+
+### Reactor is not Actor
+The **Reactor** separates waiting on I/O (event loop) from computing (worker pool). The **Actor model** is an entirely different concurrency model; the slide calling them one is wrong.
+
+| | Reactor | Actor model |
+| --- | --- | --- |
+| Kind | I/O handling pattern | Concurrency programming model |
+| Unit | Connections and I/O events | Actors and messages |
+| Examples | Netty, event loops | Akka, Erlang |
+
+### JSON or Protobuf
+JSON is text, readable and easy to keep compatible. **Protobuf** is binary, several times smaller and faster, but needs a schema and strict compatibility rules.
+
+```protobuf
+message User {
+  int64 id = 1;      // fields are identified by NUMBER
+  string name = 2;
+  reserved 3;        // deleted field: keep the number
+  reserved "email";  // and keep the name
+  string phone = 4;  // a new field number: safe
+}
+```
+
+### REST or gRPC
+REST fits public APIs and browsers; **gRPC** (HTTP/2 + Protobuf) fits busy internal services needing streaming and strict contracts. gRPC's cost is in **operations**.
+
+| | REST | gRPC |
+| --- | --- | --- |
+| Compatibility | Every browser, every tool | Browsers need gRPC-Web |
+| Debugging | Works with curl | Needs `grpcurl`, reflection |
+| Load balancing | L4 or L7 both fine | Needs L7 or client-side |
+
+### Remember
+- HTTP/2: multiplexing, HPACK header compression, binary framing.
+- Chrome removed HTTP/2 server push in version 106.
+- REST over HTTP/2 gets multiplexing without code changes.
+- Virtual threads: blocking code, runtime multiplexes onto epoll.
+### Interview points
+- When pick gRPC? → Busy internal services, streaming, strict contracts.
+- Protobuf's golden rule? → Never change an existing field's number or type.
+- Reactor vs Actor? → Reactor handles I/O; Actor is a concurrency model.
+### Common mistakes
+- gRPC through a `ClusterIP` piles onto one pod: long-lived HTTP/2 connections.
+- Reusing a deleted Protobuf field number, misreading old data.
+- Choosing a protocol only for speed, ignoring operating cost.
+::::
+
 ## 1. Five things to weigh
 
 **Key idea:** when two components talk, ask: will the message arrive (delivery guarantee), will changing the interface break the other side (compatibility), how fast and frugal is it (performance), what happens on failure (error handling), who can listen in (security).

@@ -25,6 +25,68 @@ tags: [branching-strategy, merge-vs-rebase, merge-conflict, reflog, git-bisect, 
 **Picture it:** a branch is a bookmark in a shared notebook. Merge adds a page saying "these two threads join here", rebase copies your pages to after the newest page, and the reflog is the browser history of every time you flipped a page.
 :::
 
+::::sheet
+### A branch is a pointer
+A **branch** gives each person their own context to work in parallel, then merge back. A branch is just a pointer to a commit, so creating and deleting one costs almost nothing.
+
+- Create and switch: `git switch -c feature/BK-123-search`
+- Name by kind of work: `feature/`, `fix/`, `chore/`
+- Add the ticket id for traceability
+
+### Fast-forward or merge commit
+If the target branch hasn't moved, Git just **moves the pointer** (fast-forward). If both have new commits, Git creates a **merge commit** with two parents; `--no-ff` forces one.
+
+```mermaid
+flowchart TD
+  A["git merge feature"] --> B{"New commits on main?"}
+  B -->|no| C["Fast-forward: move the pointer"]
+  B -->|yes| D["Merge commit, two parents"]
+  D --> E{"Same lines changed?"}
+  E -->|yes| F["Conflict: fix by hand, build, test"]
+```
+
+### Merge or rebase
+Both bring changes into another branch. Merge keeps the real history; **rebase** replays your commits on top of the target, creating **new hashes** and a straight history.
+
+| | Merge | Rebase |
+| --- | --- | --- |
+| Rewrites commits | No | Yes, new hashes |
+| Shared branch | Safe | Dangerous |
+| Conflict resolution | Once | Possibly per commit |
+
+### Undoing: revert, reset, reflog
+On a shared branch, undo with **`revert`** (a new inverse commit). **`reset`** rewrites history, so use it only on your own branch. The **reflog** records every HEAD move.
+
+- `reset --soft`: keeps staging and files
+- `reset --mixed` (default): clears staging, keeps files
+- `reset --hard`: overwrites the files too
+- Oops: `git reflog` finds the hash, branch from it
+
+### Picking a branching strategy
+Pick by how you **release**. Several versions supported in parallel means Git Flow; continuous deploys with strong CI means **trunk-based**, at the cost of feature flags.
+
+| Strategy | Fits | Risk |
+| --- | --- | --- |
+| Git Flow | Mobile, libraries, on-premise | Long branches, merge hell |
+| GitHub Flow | Web apps, frequent deploys | Needs good CI |
+| Trunk-based | Strong CI/CD, many deploys | Needs discipline, feature flags |
+
+### Remember
+- A branch is just a pointer; nearly free to create.
+- After resolving a conflict, build and run the tests.
+- Never rebase commits pushed to a branch others use.
+- Shared branch: revert, don't reset.
+### Interview points
+- Merge vs rebase? → Merge keeps history; rebase makes new hashes, straight history.
+- `--force-with-lease` vs `--force`? → Refuses if the remote has commits you haven't seen.
+- Find the bad commit among 500? → `git bisect`, about 9 binary steps.
+### Common mistakes
+- Assuming a cleanly resolved conflict is logically correct, skipping the tests.
+- Forgetting that "ours" and "theirs" swap meaning during a rebase.
+- Expecting the reflog to recover changes that were never committed or staged.
+::::
+
+
 ## 1. Branching
 
 **Key idea:** a branch gives each person an isolated context to work in parallel, and you combine the work when it's done. Since a branch is only a pointer, creating and deleting one costs almost nothing.

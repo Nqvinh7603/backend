@@ -37,6 +37,69 @@ mindmap
     Trap: wrong circulated answers
 ```
 
+::::sheet
+### Cluster and CLI
+Every cluster has exactly **one active controller**, even with 3 or 5 KRaft voters. `bootstrap.servers` is only used to fetch **metadata** the first time.
+
+- `--zookeeper` was removed from `kafka-topics` in Kafka 3.0
+- List 2–3 brokers in bootstrap in case one is down
+- ACLs include the host: a new machine gets `TOPIC_AUTHORIZATION_FAILED`
+- Written records are immutable; compaction only drops old ones
+
+### Producer: batching and duplicates
+`batch.size` is only a ceiling; **`linger.ms`** makes the producer wait a few ms to build bigger batches. If batches are already full, raise `batch.size` and compress.
+
+| Problem | Knob |
+| --- | --- |
+| Batches leave half-empty | raise `linger.ms` |
+| Batches full, network bound | bigger `batch.size` + compression |
+| Duplicates on retry | `enable.idempotence=true` |
+
+### Consumer: subscribe vs assign
+**`subscribe()`** joins a group and Kafka assigns partitions; **`assign()`** picks fixed partitions. Never mix the two on one consumer.
+
+```java
+consumer.assign(List.of(
+    new TopicPartition("audit", 3)));
+// subscribing again REPLACES the old list
+consumer.subscribe(List.of("a", "b", "c"));
+consumer.subscribe(Pattern.compile("topic\\..*"));
+```
+
+### Schema Registry and Connect
+The Registry stores schemas, issues ids and checks compatibility; it **stores no data**. A client seeing an unknown id asks the Registry and caches it. Connect: **source** brings data in, **sink** takes it out.
+
+```mermaid
+flowchart TD
+  PG[("PostgreSQL")] -->|source| K["Kafka topic, 4 partitions"]
+  K -->|sink, tasks.max=10| S3["S3"]
+  K -.- N["Only 4 tasks have work"]
+```
+
+### Streams and ksqlDB
+A **KTable** is the latest value per key; a **KStream** is a sequence of events. ksqlDB runs on Kafka Streams and reads from the end of a topic by default.
+
+| Data | Model |
+| --- | --- |
+| Current stock, running total | KTable |
+| Transactions, clicks | KStream |
+| Map, filter, branch | stateless |
+
+### Remember
+- Range assigns per topic, so it skews easily.
+- Committing before processing is at-most-once.
+- Useful tasks never exceed the partition count.
+- Trust the Kafka docs over circulating answer keys.
+### Interview points
+- `subscribe()` vs `assign()`? → Group-managed partitions versus fixed, self-chosen partitions.
+- KStream vs KTable? → Event sequence versus latest state per key.
+- Scaling a slow sink connector? → Raise `tasks.max` up to partitions; check the target.
+### Common mistakes
+- Calling `subscribe()` repeatedly expecting topics to add up.
+- A random `group.id` per run, so every restart rereads from the start.
+- Memorising circulating dumps: at least 10 answers are wrong or outdated.
+::::
+
 ## 1. How to use this post
 
 **Key idea:** read the question, pick your answer and say the reason out loud (English practice too), then open the folded answers at the end of each section. Anything you miss, go back to the matching theory post.

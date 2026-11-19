@@ -22,6 +22,72 @@ A class that `new`s up everything it needs is welded to those classes: switching
 **Picture it:** the container is a factory that delivers to your door: you say "I need a motorbike", and it builds, assembles and delivers it.
 :::
 
+::::sheet
+### IoC and DI
+**IoC** is the principle: the framework takes over creating and wiring objects ("Don't call us, we'll call you"). **DI** is how it's done: dependencies are handed to an object instead of it calling `new`.
+
+```java
+// Tight coupling: news up a concrete class
+class ReportService { Repo repo = new MySqlRepo(); }
+
+// DI: receives an interface from outside
+class ReportService {
+    private final Repo repo;
+    ReportService(Repo repo) { this.repo = repo; }
+}
+```
+
+### Beans and the container
+A **bean** is an object the container (`ApplicationContext`) creates and manages. Singletons are created at startup, so configuration errors show up immediately (fail fast).
+
+- Your own classes: `@Service`, `@Repository`, `@Controller`
+- Library classes: a `@Bean` method in a `@Configuration`
+- `@Repository` translates JDBC/JPA exceptions into Spring's
+- Scanning covers the main class's package and below
+
+### Constructor injection by default
+There are three ways to inject; **constructor** wins: `final` fields, tests with `new`, cycles reported at startup.
+
+| Style | `final` field | Test without Spring |
+| --- | --- | --- |
+| Field | No | Hard, needs reflection |
+| Constructor | Yes | Easy |
+| Setter | No | Yes, for optional dependencies |
+
+### Scope and thread safety
+The default is **singleton**: one instance per container, shared by every thread, so it must be **stateless**. Prototype creates a new one on each lookup.
+
+- Per-request state in a field: race condition
+- Prototype injected into a singleton: fetched only once
+- Need a fresh one each time: `ObjectProvider`
+- DTOs and entities aren't beans
+
+### Proxies and self-invocation
+`@Transactional`, `@Async`, `@Cacheable` run through a **proxy** wrapping the bean. Calling `this.method()` inside the same class skips the proxy, so the annotation **is ignored**.
+
+```mermaid
+flowchart TD
+  C["Controller"] --> P["Proxy: opens a transaction"]
+  P --> T["Real bean: placeOrder()"]
+  T -->|"this.audit()"| A["audit(): no proxy, no transaction"]
+```
+
+### Remember
+- IoC is the principle, DI one way to implement it.
+- Constructor injection by default, with `final` fields.
+- Singleton beans must be stateless.
+- Circular dependency: redesign, don't re-enable it.
+### Interview points
+- IoC vs DI? → IoC is the principle, DI the implementation.
+- Why doesn't `@Transactional` work? → Self-invocation calls the object directly, bypassing the proxy.
+- Two beans, one interface? → `@Primary` for the default, `@Qualifier` by name.
+### Common mistakes
+- Using `@RequiredArgsConstructor` on a non-`final` field, which stays `null`.
+- Annotating private or final methods behind a CGLIB proxy.
+- Both `@Service` and `@Bean` on one class, producing two beans.
+::::
+
+
 ## 1. Coupling: the root problem
 
 **Key idea:** coupling is how strongly two modules depend on each other. A class that depends on an interface and receives its dependencies from outside is easy to swap and test; a class that `new`s a concrete class isn't.

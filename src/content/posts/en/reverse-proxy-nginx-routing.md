@@ -25,6 +25,71 @@ Worth reading first: [Advanced REST API design](/en/posts/thiet-ke-rest-api-nang
 **Picture it:** a reverse proxy is a building's front desk: visitors know one door, the receptionist reads the department (the path) and sends them to the right floor, and only trusts "where this visitor came from" notes written by the building's own staff.
 :::
 
+::::sheet
+### What a reverse proxy is
+A **reverse proxy** sits on the server side: clients see one address, and the proxy reads the path and forwards to the right service. A forward proxy sits on the client side.
+
+```mermaid
+flowchart TD
+  C["Client"] --> P["Nginx :80"]
+  P -->|"/api/..."| BE["Backend :8080"]
+  P -->|"/blog/, /content/"| BL["Blog :9000"]
+  P -->|"everything else"| FE["Frontend :8000"]
+```
+
+### Which location Nginx picks
+It remembers the **longest matching prefix**, but a **regex** (checked in file order) beats it unless the prefix has `^~`. An exact `=` match stops at once.
+
+| Directive | Meaning |
+| --- | --- |
+| `location = /healthz` | Only `/healthz` exactly |
+| `location ^~ /static/` | Prefix that beats regexes |
+| `location ~* \.(png)$` | Regex, checked in order |
+| `location /api/` | Plain prefix |
+
+### proxy_pass keeps or strips the path
+Without a URI the path goes through **unchanged**; with a URI (even just `/`) the part matching the location is **replaced**. Location and URI must both have, or both lack, the trailing slash.
+
+| location → proxy_pass | Backend receives |
+| --- | --- |
+| `/api/` → `http://backend` | `/api/orders` |
+| `/blog/` → `http://blog:9000/` | `/posts/1` |
+| `/api` → `http://be:8080/` | `//orders`, `/apiv2` becomes `/v2` |
+
+### How far to trust X-Forwarded-For
+The proxy **appends** the IP it sees to whatever the client sent. The first entry is self-declared by the client, so read **from the right**, skipping your own proxies.
+
+```text
+Client sends:     X-Forwarded-For: 6.6.6.6
+Backend receives: 6.6.6.6, 172.22.0.1
+Real IP:          172.22.0.1 (right to left)
+Nginx:            set_real_ip_from + real_ip_recursive
+Spring:           forward-headers-strategy=native
+```
+
+### Defaults to change for production
+Nginx defaults suit static sites, not always APIs.
+
+- Keepalive needs three lines: `keepalive`, HTTP 1.1, `Connection ""`.
+- SSE: `proxy_buffering off`, or clients get one big chunk.
+- Don't retry POST; cap the number of retries.
+- Upstream DNS resolves once at start: 502 after a redeploy.
+
+### Remember
+- `location /api` without a trailing slash also matches `/apiv2`.
+- `proxy_set_header` in a child location drops all `server` headers.
+- Missing forwarded headers: the app behind TLS builds `http://` links.
+- APIs usually keep the prefix; stripping it breaks redirects.
+### Interview points
+- Reverse vs forward proxy? → Reverse sits server side, forward sits client side.
+- How to get the real client IP? → Read XFF from the right, skip your proxies.
+- SSE events arrive in chunks? → `proxy_buffering` is on by default; disable it there.
+### Common mistakes
+- Trusting the first `X-Forwarded-For` entry: anyone can fake an IP, dodge rate limits.
+- A `.png` regex stealing requests from `location /api/`.
+- Enabling `non_idempotent` retries: an order can be created twice.
+::::
+
 ## 1. Reverse proxy vs forward proxy, load balancer and API gateway
 
 **Key idea:** a reverse proxy sits on the server side and takes requests on behalf of the services inside. Load balancers and API gateways are reverse proxies specialised in one more job: spreading load, or API-aware logic.

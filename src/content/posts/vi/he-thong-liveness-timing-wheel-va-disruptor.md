@@ -23,6 +23,69 @@ Một câu hỏi system design hay bị xem nhẹ: phát hiện thiết bị "ch
 **Hình dung:** timing wheel giống mặt đồng hồ có 60 ngăn thư. Kim nhích một ngăn mỗi giây, bạn chỉ mở đúng ngăn kim đang chỉ, không phải lục cả tủ.
 :::
 
+::::sheet
+### Phân tích một cấu trúc dữ liệu
+Hỏi năm câu: dùng cho việc gì, **đọc một và đọc khoảng** tốn bao nhiêu, ghi tốn bao nhiêu, **bộ nhớ** liền hay rải rác, giới hạn là gì. Đừng chỉ nhìn big-O, nhìn cả I/O.
+
+- Use case: xếp hạng, timer, hàng đợi theo thời gian
+- Đọc, ghi: `ZSCORE` O(1), `ZADD` O(log n)
+- Bộ nhớ: skiplist + hash, rải rác trong heap
+- Giới hạn: một key nằm trên một node
+
+### Bài toán liveness
+**1 triệu** thiết bị IoT gửi heartbeat mỗi 3 giây, tức **333K lần/giây**. Hai thao tác nóng: **reset timer** mỗi heartbeat, và lấy timer hết hạn theo chu kỳ.
+
+| Cách | Reset timer | Bền khi restart |
+| --- | --- | --- |
+| Redis ZSET | O(log n) + lượt mạng | Có |
+| Timing wheel trong RAM | O(1), ~100 ns | Mất, dựng lại |
+
+### Timing wheel hoạt động thế nào
+Mảng vòng các **bucket**, mỗi bucket chứa timer hết hạn ở tick đó. Reset là gỡ khỏi bucket cũ, gắn vào bucket `(cursor + timeout) mod size`. Mỗi tick chỉ quét **một bucket**.
+
+```mermaid
+flowchart TD
+  H["Heartbeat device 42"] --> M["Tra map: timer cũ"]
+  M --> R["Gỡ khỏi bucket cũ"]
+  R --> N["Gắn vào bucket cursor + timeout"]
+  T["Tick mỗi giây"] --> S["Quét bucket kim đang chỉ"]
+  S --> A["Timer hết hạn: báo mất kết nối"]
+```
+
+### Bucket lớn và Disruptor
+100K thiết bị cùng hết hạn thì thread quét chỉ đẩy timer vào hàng đợi, **worker** gửi cảnh báo. Hàng đợi dễ thành nút cổ chai, nên dùng **LMAX Disruptor**.
+
+- Ring buffer cấp sẵn, gần như không tạo rác
+- CAS và memory barrier thay cho lock
+- Consumer đọc theo lô
+- Trung bình 52 ns, `ArrayBlockingQueue` 32.757 ns
+
+### Thiết kế tổng thể
+Định tuyến theo `hash(device_id)` để mỗi thiết bị luôn về một instance. Mỗi instance giữ timing wheel riêng, lưu **`last_seen`** theo lô để khôi phục, đẩy cảnh báo qua Kafka.
+
+```mermaid
+flowchart TD
+  D["Thiết bị"] -->|"hash(device_id)"| I["Instance giữ timing wheel"]
+  I -->|theo lô| S["Storage: last_seen"]
+  I --> K["Kafka: cảnh báo"]
+```
+
+### Ghi nhớ
+- Nhìn cả bộ nhớ, I/O và giới hạn, không chỉ big-O.
+- ZSET đơn giản, bền; mỗi heartbeat một lượt mạng.
+- Timing wheel: reset O(1), mỗi tick quét một bucket.
+- Timer dài: nhiều bánh xe xếp tầng, như Kafka.
+### Điểm phỏng vấn
+- Vì sao không dùng TTL Redis? → Xoá lười, notification bắn rồi quên.
+- Disruptor nhanh hơn vì sao? → Không lock, ring buffer cấp sẵn, đọc theo lô.
+- Restart mất timer thì sao? → Nạp `last_seen`, đặt lại timer, thêm ân hạn.
+### Lỗi thường gặp
+- Chọn cấu trúc "O(1)" mà quên nó mất khi restart, không tự chia tải.
+- Đọc rồi xoá bằng hai lệnh rời, mất hoặc lặp cảnh báo.
+- Instance mới nhận nhóm thiết bị và báo động giả hàng loạt.
+::::
+
+
 ## 1. Phân tích một cấu trúc dữ liệu thế nào
 
 **Ý chính:** hỏi năm câu: dùng cho việc gì, đọc một phần tử và đọc một khoảng tốn bao nhiêu, ghi tốn bao nhiêu, chiếm bao nhiêu bộ nhớ và nằm liền hay rải rác, giới hạn là gì.

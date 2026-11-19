@@ -22,6 +22,72 @@ Class tự `new` mọi thứ nó cần thì bị trói chặt vào các class đ
 **Hình dung:** container là nhà máy giao xe tận nhà: bạn chỉ nói "tôi cần xe máy", nhà máy lo sản xuất, lắp ráp và giao tới.
 :::
 
+::::sheet
+### IoC và DI
+**IoC** là nguyên lý: framework nắm quyền tạo và nối object ("Don't call us, we'll call you"). **DI** là cách hiện thực: dependency được đưa vào object thay vì object tự `new`.
+
+```java
+// Tight coupling: tự new class cụ thể
+class ReportService { Repo repo = new MySqlRepo(); }
+
+// DI: nhận interface từ bên ngoài
+class ReportService {
+    private final Repo repo;
+    ReportService(Repo repo) { this.repo = repo; }
+}
+```
+
+### Bean và container
+**Bean** là object do container (`ApplicationContext`) tạo và quản lý. Singleton được tạo sẵn lúc startup, nên lỗi cấu hình lộ ra ngay (fail fast).
+
+- Class của mình: `@Service`, `@Repository`, `@Controller`
+- Class thư viện: method `@Bean` trong `@Configuration`
+- `@Repository` dịch exception JDBC/JPA sang Spring
+- Scan chỉ quét package của class main và con
+
+### Constructor injection là mặc định
+Có ba cách inject; **constructor** thắng vì field `final`, test bằng `new`, vòng phụ thuộc báo ngay lúc startup.
+
+| Cách | Field `final` | Test không cần Spring |
+| --- | --- | --- |
+| Field | Không | Khó, phải reflection |
+| Constructor | Có | Dễ |
+| Setter | Không | Được, cho dependency tuỳ chọn |
+
+### Scope và thread safety
+Mặc định **singleton**: một instance mỗi container, dùng chung cho mọi thread, nên phải **stateless**. Prototype tạo mới mỗi lần lấy.
+
+- Giữ state theo request trong field: race condition
+- Prototype inject vào singleton: chỉ lấy một lần
+- Cần mới mỗi lần: `ObjectProvider`
+- DTO, entity không phải bean
+
+### Proxy và self-invocation
+`@Transactional`, `@Async`, `@Cacheable` chạy qua **proxy** bọc ngoài bean. Gọi `this.method()` trong cùng class không qua proxy, annotation **bị bỏ qua**.
+
+```mermaid
+flowchart TD
+  C["Controller"] --> P["Proxy: mở transaction"]
+  P --> T["Bean thật: placeOrder()"]
+  T -->|"this.audit()"| A["audit(): không qua proxy, không transaction"]
+```
+
+### Ghi nhớ
+- IoC là nguyên lý, DI là một cách hiện thực.
+- Constructor injection mặc định, field `final`.
+- Singleton bean phải stateless.
+- Circular dependency: thiết kế lại, đừng bật lại cho phép.
+### Điểm phỏng vấn
+- IoC khác DI? → IoC là nguyên lý, DI là cách hiện thực.
+- Vì sao `@Transactional` không chạy? → Self-invocation gọi thẳng object, không qua proxy.
+- Hai bean cùng interface? → `@Primary` cho mặc định, `@Qualifier` chỉ đích danh.
+### Lỗi thường gặp
+- Dùng `@RequiredArgsConstructor` nhưng field không `final`, giữ `null`.
+- Đặt annotation trên method private hoặc final với CGLIB proxy.
+- Vừa `@Service` vừa `@Bean` cho một class, sinh hai bean.
+::::
+
+
 ## 1. Coupling: vấn đề gốc
 
 **Ý chính:** coupling là mức độ phụ thuộc giữa hai module. Class phụ thuộc vào interface và nhận dependency từ bên ngoài thì dễ thay, dễ test; class tự `new` class cụ thể thì không.

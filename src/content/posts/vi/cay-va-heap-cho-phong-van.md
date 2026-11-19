@@ -37,6 +37,75 @@ flowchart TD
   R --> S["Cây lệch: dùng stack tường minh"]
 ```
 
+::::sheet
+### Duyệt cây nhị phân
+Mỗi nút có tối đa hai con. **DFS** đi sâu bằng stack (hoặc call stack), **BFS** đi từng tầng bằng queue.
+
+| Cách duyệt | Thứ tự | Dùng khi |
+| --- | --- | --- |
+| Preorder | gốc, trái, phải | sao chép, serialize |
+| Inorder | trái, gốc, phải | BST ra dãy tăng |
+| Postorder | trái, phải, gốc | chiều cao, xoá cây |
+| Level order | từng tầng | in theo tầng, gần gốc nhất |
+
+### Khuôn hỏi hai con rồi gộp
+Hầu hết bài cây là đệ quy **hỏi hai con rồi gộp**: chiều cao, đường kính, LCA đều O(n). Cây lệch sâu n thì dùng stack tường minh.
+
+```mermaid
+flowchart TD
+  Q{"Đề hỏi gì?"} -->|"Thông tin cả cây"| R["Đệ quy: hỏi hai con, gộp"]
+  Q -->|"Theo tầng, gần gốc"| B["BFS với queue"]
+  Q -->|"BST, có thứ tự"| I["Inorder hoặc khoảng min-max"]
+  Q -->|"K lớn nhất"| H["Heap kích thước K"]
+  Q -->|"Median luồng số"| T["Hai heap"]
+```
+
+### Kiểm tra BST bằng khoảng
+**BST**: mọi nút trái nhỏ hơn, mọi nút phải lớn hơn **cả cây con**. Truyền khoảng `(low, high)` xuống, không chỉ so với con trực tiếp.
+
+```java
+boolean valid(TreeNode n, long low, long high) {
+    if (n == null) return true;
+    if (n.val <= low || n.val >= high)
+        return false;
+    return valid(n.left, low, n.val)
+        && valid(n.right, n.val, high);
+}
+```
+
+### Heap và PriorityQueue
+**Heap** là cây gần đầy đủ lưu trong mảng, cha luôn nhỏ hơn con (min-heap). Xem nhỏ nhất O(1), thêm hoặc lấy O(log n).
+
+- `new PriorityQueue<>()` mặc định là **min-heap**
+- Max-heap: `Comparator.reverseOrder()`
+- `remove(o)` bất kỳ là O(n): tránh trong vòng lặp
+- Duyệt bằng `for` không ra thứ tự; phải `poll()` lần lượt
+
+### Top-K, median, TreeMap
+Giữ **min-heap kích thước K** để lấy K số lớn nhất: gốc là số cần vứt đi. Cần "gần x nhất" trên tập đang đổi thì dùng `TreeMap`.
+
+| Bài toán | Cách | Chi phí |
+| --- | --- | --- |
+| Top-K lớn nhất | Min-heap kích thước K | O(n log K) |
+| Median luồng số | Max-heap + min-heap | Thêm O(log n) |
+| Gộp K danh sách | Heap các đầu danh sách | O(N log k) |
+| Lân cận ≤ x, ≥ x | `TreeMap` floor, ceiling | O(log n) |
+
+### Ghi nhớ
+- DFS tốn O(chiều cao), BFS tốn O(độ rộng).
+- Inorder của BST ra dãy tăng: dùng tìm phần tử nhỏ thứ k.
+- Hai heap của median lệch nhau tối đa một phần tử.
+- Dữ liệu ở DB: để `ORDER BY ... LIMIT K` có index làm.
+### Điểm phỏng vấn
+- `PriorityQueue` là min hay max-heap? → Min-heap; max-heap truyền `reverseOrder()`.
+- 100 số lớn nhất trong 10 triệu? → Min-heap kích thước 100, O(n log K).
+- Median luồng quá lớn cho RAM? → Đếm bucket hoặc t-digest, HDRHistogram.
+### Lỗi thường gặp
+- Đệ quy trên cây lệch 100.000 nút: `StackOverflowError`.
+- Comparator viết `b - a`: tràn số, heap xếp nhầm không báo lỗi.
+- Kiểm tra BST chỉ so cha với con trực tiếp.
+::::
+
 ## 1. Cây nhị phân: duyệt và đệ quy
 
 **Ý chính:** bốn cách duyệt (preorder, inorder, postorder, level order) và một khuôn đệ quy dùng cho gần hết các bài. Viết được cả bản dùng stack, vì người phỏng vấn hay hỏi tiếp "bỏ đệ quy đi".
@@ -102,6 +171,7 @@ public class Main {
         String e = String.valueOf(expected), a = String.valueOf(actual);
         System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
     }
+
 
     public static void main(String[] args) {
         check("[1, 2, 3, 4, 5, 6, 7]", inorderIterative(sample()));

@@ -39,6 +39,73 @@ flowchart TD
   LY["Nhiều lớp: app, schema, đối soát"]
 ```
 
+::::sheet
+### Vì sao đọc rồi ghi bán trùng
+**Check-then-act** (đọc, kiểm tra trong Java, rồi ghi): hai request cùng đọc 175, cùng qua `if`, cùng ghi 176. `@Transactional` không cứu được vì SELECT thường **không khoá**.
+
+- Gộp kiểm tra vào câu ghi, rồi đếm số dòng
+- Khoá trước khi đọc: `SELECT ... FOR UPDATE`
+- Khoá lạc quan bằng `version` khi ít tranh chấp
+
+### Bộ đếm và dòng nóng
+Một **UPDATE có điều kiện** là đủ: 0 dòng là hết chỗ, 1 dòng là đã giữ. Mọi lượt đặt xếp hàng trên một khoá dòng, nên trần ≈ **1 / thời gian giữ khoá**.
+
+```sql
+UPDATE flight_inventory
+SET booked = booked + :q
+WHERE flight_id = :flightId
+  AND fare_class = :fareClass
+  AND booked + :q <= sell_limit
+RETURNING booked;
+-- giữ khoá 2 ms ≈ 500 lượt/giây
+-- giữ khoá 200 ms ≈ 5 lượt/giây
+```
+
+### Chọn kỹ thuật theo cách chọn ghế
+Ghế "nào cũng được" thì bỏ qua ghế đang khoá; khách tự chọn ghế thì **khoá mọi ghế trong một câu, theo thứ tự cố định** để tránh deadlock.
+
+```mermaid
+flowchart TD
+  A{"Khách chọn ghế thế nào?"} -->|chỉ cần số lượng| B["Bộ đếm: UPDATE có điều kiện"]
+  A -->|hệ thống tự xếp| C["FOR UPDATE SKIP LOCKED"]
+  A -->|khách chọn ghế cụ thể| D["ORDER BY seat_code FOR UPDATE"]
+  B --> E["So số dòng, thiếu thì ROLLBACK"]
+  C --> E
+  D --> E
+```
+
+### Hết hạn giữ chỗ
+Ghế `HELD` có `held_until`. Dùng **cả hai**: điều kiện lười khi giữ ghế để không từ chối oan, job dọn mỗi phút để bảng gọn.
+
+| Cách | Ưu | Nhược |
+| --- | --- | --- |
+| Job định kỳ | Câu đọc đơn giản | Trễ tới 1 phút |
+| Hết hạn lười khi đọc | Trống đúng giây hết hạn | Dễ quên điều kiện kép |
+
+### Ba lớp phòng thủ
+Không lớp nào đủ một mình, vì luôn có batch job hay script sửa tay đi vòng qua service.
+
+| Lớp | Cơ chế |
+| --- | --- |
+| Ứng dụng | Conditional update, so số dòng |
+| Schema | PK `(flight_id, seat_code)`, `CHECK (booked <= sell_limit)` |
+| Vận hành | Truy vấn đối soát + cảnh báo |
+
+### Ghi nhớ
+- Mặc định dùng conditional update, không SELECT trước.
+- Gọi ngoài, gửi email trước transaction hoặc qua outbox.
+- Đặt `lock_timeout` để thất bại nhanh.
+- Redis chỉ chắn tải, DB có tiếng nói cuối.
+### Điểm phỏng vấn
+- Chống bán trùng thế nào? → UPDATE có điều kiện trong WHERE, kiểm tra số dòng.
+- Khi nào dùng `SKIP LOCKED`? → Khi "ghế nào cũng được", vô nghĩa với ghế cụ thể.
+- Tránh deadlock khi chọn nhiều ghế? → Khoá tất cả trong một câu, ORDER BY seat_code.
+### Lỗi thường gặp
+- `SKIP LOCKED` báo hết chỗ oan khi ghế chỉ đang bị giữ tạm.
+- Khoá ghế lần lượt theo thứ tự khách bấm: deadlock.
+- Trả ghế hết hạn khi thanh toán đang dở.
+::::
+
 ## 1. Vì sao "đọc rồi mới ghi" bán trùng
 
 **Ý chính:** hai request cùng đọc một giá trị, cùng qua `if`, cùng ghi. Kết quả là bán vượt, và `@Transactional` không cứu được.

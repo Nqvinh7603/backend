@@ -25,6 +25,72 @@ Gọi HTTP đồng bộ đủ dùng rất lâu, cho tới khi một đơn hàng 
 **Hình dung:** gọi đồng bộ là gọi điện thoại, cả hai phải rảnh cùng lúc; broker là bưu điện, người gửi bỏ thư rồi đi, người nhận lấy khi sẵn sàng.
 :::
 
+::::sheet
+### Request-response và cái giá
+Bên gọi **đứng chờ** response, nên chậm theo và chết theo mọi service nó gọi. Latency là **tổng** các lần gọi, độ sẵn sàng là **tích**.
+
+| Ba service | Kết quả chuỗi |
+| --- | --- |
+| Mỗi cái 99,9% sẵn sàng | còn khoảng 99,7% |
+| Mỗi cái 50 ms | chờ 150 ms |
+| Một cái chết | cả chuỗi lỗi |
+
+### Bốn bài toán broker giải
+Bên gửi bỏ message vào **broker** rồi đi tiếp; broker lo chuyển tới từng bên nhận, như bưu điện.
+
+- Chờ nhau → **bất đồng bộ**, API chỉ chờ ghi vài ms
+- Chết theo nhau → **decoupling**, message nằm chờ trong broker
+- Thêm bên nhận → **fan-out**, không sửa producer
+- Traffic đột biến → **làm phẳng tải** trước database
+
+### Pub/sub và fan-out
+Producer publish event vào topic, ai cần thì subscribe. Mỗi nhóm consumer nhận đủ mọi message; trong một nhóm, broker chia message cho các instance.
+
+```mermaid
+flowchart TD
+  A["Order service"] -->|OrderCreated| X[("Topic orders")]
+  X --> B["Inventory"]
+  X --> C["Notification"]
+  X --> D["Analytics"]
+  X -.->|subscribe mới| E["Loyalty"]
+```
+
+### Cái giá khi vận hành
+Broker đổi bốn lợi ích lấy độ phức tạp, độ trễ và chi phí. **Event** là sự việc đã xảy ra, bất biến, phát lại được; **command** là mệnh lệnh cho một bên.
+
+| Cái giá | Cách sống chung |
+| --- | --- |
+| Message trùng (at-least-once) | consumer idempotent |
+| Thứ tự chỉ trong một partition | chọn key đúng |
+| `save()` rồi `send()` lệch nhau | transactional outbox |
+| Poison message | dead letter queue |
+
+### Chọn broker theo thứ tự
+Hiệu năng mua thêm được; **đảm bảo giao nhận** và **chức năng** thì không. Lọc theo chúng trước, rồi mới benchmark.
+
+```mermaid
+flowchart TD
+  A["Delivery guarantee"] --> B["Chức năng"]
+  B --> C["Hiệu năng trên workload thật"]
+  C --> D["Khả năng mở rộng"]
+  D --> E["Hệ sinh thái"]
+```
+
+### Ghi nhớ
+- Gọi trực tiếp khi cần kết quả để đi tiếp.
+- Pub/sub khi chỉ báo một sự việc đã xảy ra.
+- Bảng DB làm queue: `FOR UPDATE SKIP LOCKED`.
+- Redis Pub/Sub: consumer offline là mất message.
+### Điểm phỏng vấn
+- Broker giải bài toán gì? → Bất đồng bộ, decoupling, fan-out, làm phẳng tải.
+- Event khác response? → Event bất biến, cho nhiều bên, phát lại được.
+- `save()` rồi `send()` sai gì? → Dual write, dùng transactional outbox.
+### Lỗi thường gặp
+- Chọn broker "nhanh nhất" trước khi xét đảm bảo giao nhận.
+- Gửi command rồi giữ request chờ reply: distributed monolith.
+- Coi decoupling địa chỉ là xong, quên schema message vẫn là API.
+::::
+
 ## 1. Request-response: đồng bộ, chặn và gắn chặt
 
 **Ý chính:** bên gọi gửi request rồi **đứng chờ** response, nên nó chậm theo và chết theo mọi service nó gọi.

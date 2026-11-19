@@ -38,6 +38,75 @@ flowchart TD
   E --> SW["Switch không default"]
 ```
 
+::::sheet
+### Từ hằng số đến enum
+Hằng `String`/`int` để compiler nhận mọi chuỗi bất kỳ. Enum là **kiểu riêng** với tập giá trị đóng: chỉ giá trị đã khai báo mới biên dịch được.
+
+```java
+void grant(String role) { ... }
+grant("SUPERADMIN");   // vẫn biên dịch được
+
+enum Role { ADMIN, EDITOR, VIEWER }
+void grant(Role role) { ... }
+grant(Role.ADMIN);     // chỉ 3 giá trị (hoặc null)
+// grant("ADMIN");     // lỗi biên dịch
+```
+
+### Enum là một class
+Compiler biến enum thành class `final` ngầm **`extends Enum`**, mỗi hằng là một `static final` object tạo **một lần**.
+
+- Mỗi hằng duy nhất, nên so bằng `==` (an toàn với `null`)
+- Không kế thừa class khác, nhưng implement được interface
+- Constructor luôn `private`, không `new` được
+- Field nên `final`: hằng là singleton dùng chung toàn JVM
+
+### Gắn dữ liệu và hành vi
+Mỗi hằng mang được field, method, thậm chí **thân riêng**. Implement interface thì mỗi hằng là một **strategy** có sẵn, không cần tạo object.
+
+| Cách | Hợp khi | Ví dụ |
+| --- | --- | --- |
+| Field `final` + constructor | Hằng khác nhau ở dữ liệu | `Priority(label, sla)` |
+| Method `abstract` + thân riêng | Mỗi hằng override nhiều logic | `ShippingMethod.fee()` |
+| Lambda vào constructor | Chỉ khác một biểu thức | `Operation.PLUS` |
+
+### Parse input bên ngoài
+`valueOf` phân biệt hoa thường, không trim và **ném exception** chứ không trả `null`. Input người dùng thì tra qua `Map` dựng sẵn, trả **`Optional`**.
+
+```java
+static Optional<OrderStatus> parse(String raw) {
+  if (raw == null) return Optional.empty();
+  return Optional.ofNullable(BY_NAME.get(
+      raw.strip().toUpperCase(Locale.ROOT)));
+}
+// BY_NAME dựng trong static {} sau các hằng
+```
+
+### Switch không `default`
+Switch expression trên enum không có `default` được compiler kiểm tra **exhaustive**: thêm hằng mới là compiler báo mọi chỗ cần sửa.
+
+```mermaid
+flowchart TD
+  A["Thêm Status.DELETED"] --> B{"Switch có default?"}
+  B -->|không| C["Lỗi biên dịch đúng chỗ cần sửa"]
+  B -->|có| D["Hằng mới lặng lẽ rơi vào default"]
+  D --> E["Sai nghiệp vụ, không ai biết"]
+```
+
+### Ghi nhớ
+- Enum cho tập giá trị do code quyết định, ít đổi.
+- Không dùng `ordinal()` trong nghiệp vụ: sắp lại hằng là đổi.
+- `default` chỉ cho enum bên ngoài, và làm nó ồn ào.
+- Mỗi trường hợp mang dữ liệu khác: sealed interface + record.
+### Điểm phỏng vấn
+- Vì sao so enum bằng `==`? → Mỗi hằng là một object duy nhất.
+- Enum kế thừa được class khác? → Không, đã ngầm `extends Enum`; chỉ implement interface.
+- Parse enum từ query param an toàn? → `Map` dựng sẵn, `Locale.ROOT`, trả `Optional`.
+### Lỗi thường gặp
+- Constructor enum dùng static field của chính enum: lỗi hoặc `ExceptionInInitializerError`.
+- `toUpperCase()` không `Locale.ROOT`: hỏng trên máy locale Thổ Nhĩ Kỳ.
+- Để `valueOf` ném exception từ input người dùng thành lỗi 500.
+::::
+
 Hai phần sau của cụm bài nói về enum ở biên hệ thống và nested class. [Phần 2](/posts/enum-trong-database-va-api): `EnumSet`/`EnumMap`, enum singleton, enum ở database, JSON, API (lưu sai cách thì chèn một hằng vào giữa làm sai cả dữ liệu cũ; thêm hằng vào enum của API làm client cũ chết khi deserialize). [Phần 3](/posts/nested-class-va-lambda): bốn loại nested class, effectively final và lambda (một inner class làm listener có thể giữ cả object 50 MB không bao giờ được thu hồi).
 
 ## 1. Từ hằng số `static final` đến enum

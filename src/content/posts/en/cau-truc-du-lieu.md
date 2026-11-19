@@ -27,6 +27,69 @@ If O(1) and O(n) aren't familiar yet, skim [Big-O](/en/posts/thuat-toan-co-ban) 
 **Picture it:** an array is a row of numbered seats (know the number, walk straight to it), a linked list is a treasure hunt (each note tells you where the next one is), a stack is a pile of plates, a queue is the line at a ticket counter.
 :::
 
+::::sheet
+### Array: adjacent cells
+An array is a sequence of same-typed elements in **adjacent** memory cells, so cell `i` is at `base + i * size`. Reading by index is O(1).
+
+| | Static array | Dynamic array |
+| --- | --- | --- |
+| Size | Fixed once created | Grows when full |
+| Java | `int[]`, `String[]` | `ArrayList<E>` |
+| When full | Can't change | Allocate bigger, copy over |
+
+### Linked list: chained nodes
+Each element is a separate **node** holding data and a `next` reference. Insert/delete is O(1) **once you have the node**, but finding it is O(n).
+
+```mermaid
+flowchart LR
+  H(["head"]) --> A["10"]
+  A --> B["20"]
+  B --> C["30"]
+```
+
+### Array or linked list
+Big-O says linked lists insert cheaply, but the CPU reads in 64-byte **cache lines**. Adjacent arrays get prefetched; linked lists chase pointers and miss the cache.
+
+| | ArrayList | LinkedList |
+| --- | --- | --- |
+| Read by index | O(1) | O(n) |
+| Insert/delete at front | O(n) | O(1) |
+| Memory per element | 4 bytes | ~24 bytes |
+
+### Doubly lists and sentinels
+A **sentinel** is a dummy node that always exists at each end, so every real node has non-`null` `prev` and `next`. Inserting sets all four pointers.
+
+```java
+Node pred = succ.prev;
+node.prev = pred;
+node.next = succ;
+pred.next = node;
+succ.prev = node; // often forgotten
+```
+
+### Stacks and queues
+A **stack** is LIFO, you only touch the top, like a pile of plates. A **queue** is FIFO, add at the rear, remove from the front, like a ticket line. All O(1).
+
+- Stack: call stack, undo, bracket checking, DFS
+- Queue: BFS, job queues, thread pools
+- Java: use `ArrayDeque` for both
+- `offer/poll/peek` return `false`/`null` instead of throwing
+
+### Remember
+- Default to `ArrayList`; for a stack or queue, `ArrayDeque`.
+- A Java array is always an object on the heap.
+- Removing the last node of a singly list is O(n), even with `tail`.
+- Stacks and queues have no random access.
+### Interview points
+- Why is array access O(1), linked list O(n)? → Array computes the address, list must walk.
+- Queue from two stacks? → Pour `in` into `out` when empty, amortized O(1).
+- How can cache locality beat Big-O? → A cache miss ~100 ns, an L1 read ~1 ns.
+### Common mistakes
+- Trusting Big-O and picking `LinkedList`: `ArrayList` is usually faster, even mid-list.
+- Inserting into a doubly list without `succ.prev = node`; backward walks break.
+- Thinking a static Java array lives on the stack, as in C.
+::::
+
 ## 1. Arrays
 
 **Key idea:** an array is a sequence of elements of the **same type**, **in order**, stored in **adjacent memory cells**. Because the cells are adjacent, index access is O(1).
@@ -87,6 +150,7 @@ flowchart LR
 `java.util.LinkedList` is a **doubly linked list**.
 
 ::::deep[Circular variants: circular and circular doubly linked lists]
+
 - **Circular linked list**: the last node points back to the first. Handy for round-robin scheduling.
 - **Circular doubly linked list**: combines both. The last node's `next` points to the first node and the first node's `prev` points to the last, so you can loop around in either direction and reach every node from any node.
 - It fits playlists (next/previous track, wrapping around at the end), round-robin scheduling, and an LRU cache built around a **single** sentinel: `sentinel.next` is the most recently used entry, `sentinel.prev` the one to evict.

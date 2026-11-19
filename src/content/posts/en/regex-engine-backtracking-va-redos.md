@@ -24,6 +24,71 @@ Most of the time regex is write-and-forget. Then a 40-character "full name" pins
 **Picture it:** the engine walks a maze, trying each turn and backing up; if every step offers two paths to the same spot, the number of routes to try doubles with each step.
 :::
 
+::::sheet
+### How a backtracking engine runs
+`java.util.regex` tries branches in order, remembers each **choice point**, and on failure **backs up** (backtracks) to the latest one. The **first** match wins, not the longest.
+
+```mermaid
+flowchart TD
+  A["Start position"] --> B{"Choice point"}
+  B -->|"first option"| C["Keep matching input"]
+  C -->|"end of pattern"| D["Match"]
+  C -->|"fails"| E["Back to latest choice"]
+  E --> B
+  E -->|"no options left"| F["Move start position"]
+  F --> A
+```
+
+### The first branch wins
+The rule is **leftmost, first alternative wins**: `car|carpet` on "carpet" returns "car". POSIX engines (`grep`) take the longest match.
+
+```java
+Pattern.compile("car|carpet")
+  .matcher("carpet and car")      // [car, car]
+Pattern.compile("\\b(?:car|carpet)\\b")
+  .matcher("carpet and car")      // [carpet, car]
+```
+
+### Greedy, lazy, possessive
+The three quantifier kinds differ in what they try first and whether they **give back** characters. Possessive cuts backtracking but can change the meaning.
+
+| Kind | Syntax | Behaviour |
+| --- | --- | --- |
+| Greedy | `*`, `+` | Take a lot, give back on failure |
+| Lazy | `*?`, `+?` | Take little, add on failure |
+| Possessive | `*+`, `(?>…)` | Take a lot, never give back |
+
+### Automaton engines: RE2/J
+A state machine tracks every possible state at once and reads the input once, so it is **always linear**. The price: no backreferences or lookaround.
+
+- JDK: patterns the team reviewed, length-limited input.
+- RE2/J: user-supplied regexes or large untrusted input.
+- Same family: Go `regexp`, Rust `regex`, default `grep`.
+
+### Catastrophic backtracking
+It blows up when one stretch of input matches the same part of the pattern in **several ways**. JDK 21 memoizes `*`/`+` loops, so classic examples are instant, but many shapes still explode.
+
+| Pattern, 30 `a` + `!` | JDK 21 |
+| --- | --- |
+| `(a+)+b`, `^(\w+\s?)*$` | 0 ms |
+| `^(a+){2,30}$` | 9.7 s |
+| `^(\w+\s?){1,20}$` | 13.2 s |
+
+### Remember
+- First match wins: put the longer branch first or anchor with `\b`.
+- Danger signs: nested quantifiers, overlapping alternation, `.*.*`.
+- Fix by removing ambiguity, not by swapping quantifiers.
+- A negated class like `<[^>]+>` leaves nothing to backtrack.
+### Interview points
+- Why does `car|carpet` give "car"? → Branches tried in order, first match wins.
+- When to choose RE2/J? → When the pattern or input comes from outside.
+- Is Java immune to ReDoS now? → No: `{n,m}`, backreferences, polynomial shapes still explode.
+### Common mistakes
+- Adding `{1,20}` "for safety", pushing the pattern out of memoization's protection.
+- Thinking lazy fixes backtracking: a missing closing delimiter still tries every length.
+- Using possessive `".*+"`: it swallows the closing quote and never matches.
+::::
+
 ## 1. How a backtracking engine works
 
 **Key idea:** the engine walks left to right, remembers every choice point, and on failure returns to the latest one; the first path that reaches the end of the pattern is the match.

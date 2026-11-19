@@ -43,6 +43,77 @@ sequenceDiagram
   S-->>B: Logged in again automatically
 ```
 
+::::sheet
+### What the session holds
+The cookie holds only a random **session id**; the data lives on the server. By default that's Tomcat's RAM: a restart loses it, and two instances can't see each other's sessions.
+
+| Attribute | Purpose |
+| --- | --- |
+| `SPRING_SECURITY_CONTEXT` | Holds the `Authentication` |
+| `SPRING_SECURITY_SAVED_REQUEST` | URL requested before login |
+| CSRF token | Compared with the form's token |
+
+### Changing the id and timeouts
+On successful login Spring issues a new id (**`changeSessionId`**) to stop session fixation. **Idle timeout** is built in; an absolute timeout needs your own filter.
+
+- `spring.session.timeout` beats `server.servlet.session.timeout`
+- `invalidSessionUrl`: the id expired or doesn't exist
+- `expiredUrl`: session kicked for exceeding the session limit
+- Closing the browser isn't a security mechanism
+
+### Limiting concurrent sessions
+`maximumSessions(1)` gives each account one session. With several instances you need **`SpringSessionBackedSessionRegistry`** reading the shared session store.
+
+```java
+.maximumSessions(1)
+.maxSessionsPreventsLogin(false) // kick the old one
+.sessionRegistry(registry)
+.expiredUrl("/login?expired")
+```
+
+### Spring Session leaves Tomcat
+A **`SessionRepositoryFilter`** wraps the request so `getSession()` reads from Redis or a database. Application code and Spring Security don't change.
+
+```mermaid
+flowchart TD
+  B["SESSION cookie"] --> F["SessionRepositoryFilter"]
+  F --> K["SPRING_SESSION table"]
+  K --> A["Attributes as bytes"]
+  A --> S["Must be serializable"]
+```
+
+### What belongs in the session
+Outside the JVM, every attribute must become bytes. Store only small, `Serializable`, rarely changing objects; **never JPA entities**.
+
+- Entities drag lazy proxies and the whole graph
+- Prices and stock in the session go stale
+- Class changes on deploy: `InvalidClassException`, a 500
+- For user info, use `@AuthenticationPrincipal`
+
+### Three kinds of remember-me
+Remember-me keeps users logged in after the session ends. The three ways differ in **per-device revocation** and detecting a stolen cookie.
+
+| Way | Revoke one device | Detect theft |
+| --- | --- | --- |
+| Hashed cookie | No | No |
+| Persistent token | Yes | Yes |
+| Spring Session | Yes | No |
+
+### Remember
+- The cookie is a parking ticket; the car stays on the server.
+- Sessions survive restarts when stored in the DB.
+- The real expiry lives on the server, not in `Max-Age`.
+- Password change: delete all sessions by `PRINCIPAL_NAME`.
+### Interview points
+- What's in a session cookie? → Just a random id; data stays server-side.
+- Storing an object fails on Spring Session JDBC? → The object isn't `Serializable`.
+- Which remember-me to pick? → Persistent token: per-device revocation, theft detection.
+### Common mistakes
+- `setAlwaysRemember(true)`: every session long-lived, the checkbox meaningless.
+- `invalidSessionUrl("/logout?expired")`: a GET to `/logout` returns 404.
+- Still setting `spring.session.store-type`, removed in Boot 3.
+::::
+
 ## 1. What Spring Security keeps in the session
 
 **Key idea:** the browser only holds a `JSESSIONID` cookie (or `SESSION` with Spring Session) carrying a random id. Everything else lives in the session on the server.

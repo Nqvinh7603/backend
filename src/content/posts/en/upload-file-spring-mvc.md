@@ -39,6 +39,73 @@ flowchart TD
   I -.->|"Rollback"| J["Clean orphan files"]
 ```
 
+::::sheet
+### The upload request and MultipartFile
+The form needs `method="post"` and `enctype="multipart/form-data"`: the body is split into parts separated by a **boundary**. The controller receives a **MultipartFile**.
+
+| Method | Trustworthy? |
+| --- | --- |
+| `getOriginalFilename()` | No: could be `../../evil.jsp` |
+| `getContentType()` | No: the client declares it |
+| `getSize()`, `getInputStream()` | Yes, the real data |
+
+### Size limits
+By default each file is capped at **1MB**, the whole request at **10MB**. Over the limit, Spring throws **MaxUploadSizeExceededException** before the controller runs.
+
+```java
+@ExceptionHandler({InvalidFileException.class,
+    MaxUploadSizeExceededException.class})
+@ResponseStatus(HttpStatus.BAD_REQUEST)
+String badFile(Model m, Exception e) {
+  m.addAttribute("error", e.getMessage());
+  return "error/page";
+}
+```
+
+### Where to store files
+The DB stores only the file's **key**. With several instances local disk doesn't work; **object storage** is the default.
+
+| Storage | Fits |
+| --- | --- |
+| Local disk | Demos, a single server |
+| BLOB in the DB | Small files needing tight constraints |
+| Object storage (S3, MinIO) | Most real systems |
+
+### Storing files safely
+Trust nothing the client sends. Detect the type from **magic bytes** (PNG starts `89 50 4E 47`), generate the name yourself, check the path stays inside the root.
+
+```mermaid
+flowchart TD
+  A["MultipartFile"] --> B["Read first 12 bytes: PNG, JPEG, WebP?"]
+  B --> C["Key = avatar/uuid.png"]
+  C --> D["resolve + normalize, check startsWith(root)"]
+  D --> E["Files.copy via stream"]
+  E --> F["Return key to store in DB"]
+```
+
+### Serving files and cleaning up
+Public images go through a resource handler or CDN; private files through a controller that **checks permissions**. File writes and DB writes share no transaction.
+
+- Always send `X-Content-Type-Options: nosniff`
+- SVG, HTML with scripts: block, or serve from a separate domain
+- Rollback: an `afterCompletion` callback deletes the new file
+- A scheduled job removes files nothing points to
+
+### Remember
+- Without `enctype`, the browser sends only the file name.
+- `getRealPath` under a jar is a temp dir; redeploys lose files.
+- Use `getInputStream()`, not `getBytes()`, to avoid loading the file into RAM.
+- `Map.of(...).get(null)` throws NPE: check for `null` first.
+### Interview points
+- How do you know it's really an image? → Check magic bytes, not the extension.
+- Three instances, where do images go? → Object storage, the DB keeps the key.
+- How can uploads cause XSS? → SVG or HTML opened on your domain runs scripts.
+### Common mistakes
+- Joining `getOriginalFilename()` into a path: traversal overwrites other files.
+- Trusting `Content-Type`: HTML renamed `.png` becomes stored XSS.
+- No limit at Nginx: Tomcat may reset oversized requests.
+::::
+
 ## 1. What an upload request looks like
 
 **Key idea:** a normal form sends `name=value&...` and can't carry binary bytes. `multipart/form-data` splits the body into parts, each with its own headers (field name, filename, type), separated by a `boundary` string.

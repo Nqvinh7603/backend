@@ -36,6 +36,72 @@ flowchart LR
   S["Do it yourself: learning, security, core logic"]
 ```
 
+::::sheet
+### What AI is good and bad at
+AI is good at **producing** code for common tasks and bad at **guaranteeing** it's right in your context. The engineer's job moves from typing to steering, reading and verifying.
+
+| AI does well | AI does poorly |
+| --- | --- |
+| Boilerplate, CRUD, DTOs | unwritten business rules |
+| Explaining stack traces | the codebase's conventions |
+| Obvious skeleton tests | security holes in context |
+
+### The four-step workflow
+**Vibe coding** means generate and ship once it runs; it only suits prototypes. The sound way adds two mandatory steps: **understand** the code and **verify** it.
+
+```mermaid
+flowchart TD
+  R["Project rules: AGENTS.md"] --> P["Prompt"]
+  P --> G["Generate: a draft"]
+  G --> U["Understand: can explain it"]
+  U --> V["Verify: tests + read the diff"]
+  G -.->|skip both| X["Vibe coding: prototypes only"]
+```
+
+### When to do it yourself
+Use AI to speed up what you **already understand**, not to replace understanding.
+
+- Learning a new concept
+- Security code, core business logic
+- Interview prep: cut AI 2–4 weeks before
+- Hard incidents: AI only lists hypotheses
+
+### Project rules and prompts
+Agents forget everything between sessions, so conventions live in a **rules file** they read first. A good prompt has the task, context, input/output, constraints and **acceptance criteria** in Given/When/Then.
+
+```text
+Task: add POST /api/v1/users in user/.
+Constraints: email lowercased; BCrypt;
+  no new dependencies.
+Given an existing email, when POST,
+  then 409, nothing saved.
+Plan first, then run ./mvnw test.
+```
+
+### Tests are the referee
+"Works on my machine" isn't evidence. The agent-written lab looked fine on reading, but the first `mvn test` had **3 failing tests**.
+
+| Bug | Root cause |
+| --- | --- |
+| `LazyInitializationException` | `getRoles()` after the transaction |
+| UNIQUE test expected the wrong spot | IDENTITY INSERTs at `save()` |
+| 403 became 500 | catch-all swallowed `AccessDeniedException` |
+
+### Remember
+- The rules file must include build and test commands.
+- One feature per session, plan first.
+- No secrets or customer data in unapproved tools.
+- Measure lead time, review time, rework; not lines of code.
+### Interview points
+- How do you verify AI code? → Real integration tests, then read the diff and tests.
+- What goes in a rules file? → Stack, test commands, structure, bans, ADRs.
+- Why acceptance criteria in prompts? → They become tests the agent checks itself.
+### Common mistakes
+- Trusting green tests without reading what they check.
+- Telling an agent "make the tests pass"; it edits tests instead of code.
+- Reviewing files one by one, missing bugs that only appear combined.
+::::
+
 ## 1. What AI is good and bad at
 
 **Key idea:** AI produces code fast and mostly right for common tasks; it doesn't know your business, your codebase or your risks. The engineer's role shifts from typing code to steering, reading and verifying.

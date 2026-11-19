@@ -24,6 +24,76 @@ Chọn sai kiểu dữ liệu sinh ra những bug khó thấy nhất: tràn số
 **Hình dung:** kiểu dữ liệu là loại cốc. Rót sang cốc nhỏ hơn (ép kiểu thu hẹp) thì phần tràn ra mất luôn, và Java không báo gì.
 :::
 
+::::sheet
+### Tám kiểu nguyên thuỷ
+**Biến** là tên gắn với một vùng nhớ; **kiểu** quyết định vùng nhớ lớn bao nhiêu. Java có 8 kiểu nguyên thuỷ; `String` là class, không phải primitive.
+
+| Kiểu | Kích thước | Ghi nhớ |
+| --- | --- | --- |
+| `int` | 32 bit | khoảng ±2,1 tỷ |
+| `long` | 64 bit | khoảng ±9,2 × 10¹⁸, hậu tố `L` |
+| `double` | 64 bit | 15–16 chữ số có nghĩa |
+| `char` | 16 bit | một đơn vị UTF-16 |
+
+### Primitive và reference
+Biến primitive cục bộ chứa **luôn giá trị** trên stack; biến reference chỉ chứa **địa chỉ** của object trên heap.
+
+```mermaid
+flowchart LR
+  subgraph Stack
+    a["int age = 30"]
+    s["String name = ref"]
+  end
+  subgraph Heap
+    o["String object 'Vinh'"]
+  end
+  s --> o
+```
+
+### Wrapper và boxing
+Mỗi primitive có một **wrapper** (`int → Integer`) để dùng với collection và biểu diễn `null`. Compiler tự đổi qua lại (**autoboxing**).
+
+```java
+Integer boxed = 42;   // Integer.valueOf(42)
+int unboxed = boxed;  // boxed.intValue()
+Map<String, Integer> stock = new HashMap<>();
+int q = stock.get("x");          // NPE
+int ok = stock.getOrDefault("x", 0);
+```
+
+### Ép kiểu
+Hẹp sang rộng thì tự động (**widening**); rộng sang hẹp phải viết `(kiểu)` (**narrowing**) và mất dữ liệu không cảnh báo.
+
+| Biểu thức | Kết quả |
+| --- | --- |
+| `(int) 3.99` | 3, cắt phần lẻ |
+| `(byte) 200` | -56, quấn vòng |
+| `float f = 123_456_789_123L` | lệch giá trị |
+| `Math.toIntExact(5_000_000_000L)` | ném `ArithmeticException` |
+
+### Ký tự cũng là số
+`char` là số nguyên không dấu 16 bit, cộng trừ được như số. ASCII chỉ là 128 mã đầu.
+
+- `'7' - '0'` ra 7; `'a' - 'A'` ra 32
+- `'A' + 'B'` in 131, không phải `AB`
+- `c += 1` được; `c = c + 1` lỗi biên dịch
+- `010` là 8: số 0 đầu là hệ bát phân
+
+### Ghi nhớ
+- Biến cục bộ không có giá trị mặc định; field và mảng thì có.
+- `boolean` không phải 1 bit; JVM không quy định kích thước.
+- `var` vẫn là kiểu tĩnh, compiler suy ra lúc biên dịch.
+- Tiền dùng `BigDecimal` hoặc `long` theo đơn vị nhỏ nhất.
+### Điểm phỏng vấn
+- Vì sao `0.1 + 0.2 != 0.3`? → `double` nhị phân, 0,1 không biểu diễn chính xác.
+- Tràn số có ném exception? → Không, quay vòng; dùng `Math.addExact`.
+- Vì sao không có `List<int>`? → Type erasure về `Object`; boxing tốn bộ nhớ gấp 4–5 lần.
+### Lỗi thường gặp
+- Unboxing wrapper `null`, ví dụ `int q = map.get("x")`: NPE.
+- Ép `long` xuống `int` bằng `(int)`, mất dữ liệu âm thầm.
+- Lưu mã bưu chính, mã chi nhánh bằng số: mất số 0 đầu.
+::::
+
 ## 1. Biến và kiểu dữ liệu
 
 **Ý chính:** biến là một cái tên gắn với một vùng nhớ, giá trị trong đó đổi được khi chương trình chạy. Kiểu dữ liệu quyết định vùng nhớ lớn bao nhiêu và được làm phép toán gì.
@@ -90,6 +160,7 @@ Nắm hình này thì hiểu vì sao truyền mảng vào hàm thì bị sửa, 
 **Ý chính:** mỗi primitive có một class "bọc" để dùng ở nơi chỉ nhận object. Compiler tự đổi qua lại (autoboxing / unboxing).
 
 Các cặp: `byte → Byte`, `short → Short`, `int → Integer`, `long → Long`, `float → Float`, `double → Double`, `char → Character`, `boolean → Boolean`. Cần wrapper vì:
+
 
 - collection chỉ chứa object (`List<Integer>`, không có `List<int>`);
 - cần `null` để nói "không có giá trị" (cột nullable trong database);

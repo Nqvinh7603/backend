@@ -25,6 +25,74 @@ tags: [erd, foreign-key, join, group-by, sql-execution-order]
 **Hình dung:** JOIN giống ghép hai danh sách theo mã chung. LEFT JOIN là giữ nguyên danh sách bên trái, ai không tìm được cặp thì để ô trống.
 :::
 
+::::sheet
+### Ba loại quan hệ
+**ERD** là bản vẽ thực thể, thuộc tính và quan hệ, làm trước `CREATE TABLE`. Mỗi quan hệ thành một **khoá ngoại** (FK) hoặc một bảng trung gian.
+
+| Quan hệ | Ví dụ | Cài đặt |
+| --- | --- | --- |
+| 1-1 | Sinh viên và thẻ | FK kèm `UNIQUE` |
+| 1-n | Khoá học có nhiều chương | FK ở bảng phía nhiều |
+| n-n | Sinh viên và môn học | Bảng trung gian, PK ghép |
+
+### Xoá cha thì con ra sao
+`ON DELETE` mặc định (`RESTRICT`) **chặn xoá cha còn con**. `CASCADE` xoá lan, `SET NULL` đặt FK con về NULL.
+
+- Dữ liệu quan trọng (đơn hàng): giữ `RESTRICT`
+- `CASCADE`: một `DELETE` có thể xoá nghìn dòng
+- MySQL tự index cột FK, PostgreSQL thì không
+
+### INNER JOIN và LEFT JOIN
+JOIN ghép dòng theo điều kiện `ON`. **INNER** chỉ giữ dòng khớp; **LEFT** giữ mọi dòng bảng trái, không khớp thì cột phải là NULL.
+
+```sql
+-- Mọi sinh viên, ai không mượn thì NULL
+SELECT s.name, b.title
+FROM student s
+LEFT JOIN book b
+  ON b.borrower_id = s.id
+ AND b.year > 2020; -- đặt ở ON, không ở WHERE
+```
+
+### GROUP BY và HAVING
+`WHERE` lọc **dòng** trước khi gom nhóm, `HAVING` lọc **nhóm** theo kết quả tổng hợp như `SUM`, `COUNT`.
+
+```sql
+SELECT customer_id, SUM(total) AS spent
+FROM orders
+WHERE status = 'PAID'
+GROUP BY customer_id
+HAVING SUM(total) > 10000000;
+```
+
+### Thứ tự chạy của SELECT
+Ta viết `SELECT` trước, nhưng DBMS xử lý logic `FROM` trước. Vì thế **`WHERE` không thấy alias**, còn `ORDER BY` thấy.
+
+```mermaid
+flowchart TD
+  A["FROM + JOIN"] --> B["WHERE"]
+  B --> C["GROUP BY"]
+  C --> D["HAVING"]
+  D --> E["SELECT, DISTINCT"]
+  E --> F["ORDER BY"]
+  F --> G["LIMIT"]
+```
+
+### Ghi nhớ
+- 1-1 thiếu `UNIQUE` trên FK là thành 1-n.
+- Bảng n-n: PK ghép, thêm index cho FK thứ hai.
+- Sau LEFT JOIN, đếm bằng `COUNT(cột bảng phải)`.
+- Mỗi cột trong SELECT phải được group hoặc tổng hợp.
+### Điểm phỏng vấn
+- WHERE khác HAVING? → WHERE lọc dòng trước, HAVING lọc nhóm sau.
+- Vì sao WHERE không dùng alias? → WHERE chạy trước SELECT nên alias chưa có.
+- Cài đặt quan hệ n-n? → Bảng trung gian, PK ghép hai khoá ngoại.
+### Lỗi thường gặp
+- Điều kiện bảng phải đặt ở `WHERE`: LEFT JOIN thành INNER JOIN.
+- Join hai bảng con 1-n cùng lúc: fan-out, `SUM` bị nhân.
+- `SELECT * ... GROUP BY age`: MySQL 8 báo lỗi 1055.
+::::
+
 ## 1. Mô hình hoá: ERD
 
 **Ý chính:** ERD là bản vẽ thực thể, thuộc tính và quan hệ, làm *trước khi* viết `CREATE TABLE`. Mỗi quan hệ trên ERD sau đó thành một khoá ngoại hoặc một bảng trung gian.

@@ -25,6 +25,70 @@ This post answers **why a correct query can still be slow, and how to fix it**. 
 **Picture it:** an index is the index at the back of a book: with it you flip straight to the page, without it you read every page; but every new page means updating the index too.
 :::
 
+::::sheet
+### An index is a B+tree
+An index is a pre-sorted structure that finds rows in **O(log n)** instead of reading the whole table. A **B+tree** is only 3–4 levels deep, and its leaves are linked, so range scans are cheap.
+
+| InnoDB | Leaf holds |
+| --- | --- |
+| Clustered index (PK) | The whole row |
+| Secondary index | Indexed columns + PK value |
+
+### Designing a composite index
+An index on `(customer_id, status, created_at)` is sorted like a phone book and works only by **leftmost prefix**. Equality columns first, sort or range columns **last**.
+
+- `WHERE customer_id = ? AND status = ? ORDER BY created_at`: no sort
+- `WHERE status = ?`: unusable, first column missing
+- Covering index: no trip back to the table, `Using index`
+- Low-cardinality columns like `status`: optimizer often skips them
+
+### Keep conditions sargable
+Wrapping a column in a function or an implicit cast makes the **index useless**. Compare the bare column with a half-open range.
+
+```sql
+-- type: ALL, scans 50,170 rows
+WHERE DATE(created_at) = '2026-01-10'
+-- type: range, reads 1,440 rows
+WHERE created_at >= '2026-01-10'
+  AND created_at <  '2026-01-11'
+```
+
+### Reading EXPLAIN and fixing N+1
+`EXPLAIN` only estimates; **`EXPLAIN ANALYZE`** really runs. **N+1** is one query for N rows, then lazy loading fires N more.
+
+```mermaid
+flowchart TD
+  A["Slow query from slow log"] --> B["EXPLAIN ANALYZE"]
+  B --> C{"rows far from actual?"}
+  C -->|yes| D["ANALYZE TABLE to refresh statistics"]
+  C -->|no| E["Fix sargability, column order, covering"]
+  E --> F["Measure on production-size data"]
+```
+
+### Pagination and soft delete
+OFFSET reads and discards N rows, so deep pages get slower; **keyset** reads rows after a cursor and every page is equally fast. Soft delete keeps history at a cost.
+
+| | OFFSET | Keyset |
+| --- | --- | --- |
+| Deep pages | Slower and slower | Steady |
+| Jump to any page | Yes | Prev/next only |
+| Data changes | Duplicates or gaps | Stable |
+
+### Remember
+- InnoDB PKs should be short and increasing.
+- PostgreSQL does not index foreign key columns for you.
+- Fix N+1: JOIN FETCH, entity graph, batch fetching, DTOs.
+- Soft delete: every query must filter `deleted_at IS NULL`.
+### Interview points
+- Composite index column order? → Equality first, sort or range last.
+- OFFSET or keyset? → OFFSET for page numbers; keyset for feeds, APIs.
+- How to spot N+1? → SQL logs, Hibernate statistics, query-count tests.
+### Common mistakes
+- UUID v4 as InnoDB PK: long, random, causes page splits.
+- Using `FetchType.EAGER` to "fix" N+1.
+- Soft delete with a unique email: re-registering collides.
+::::
+
 Dialect: MySQL 8 with InnoDB. The `EXPLAIN` output below is real, from MySQL 8.4 on an `orders` table with 50,000 rows. Where PostgreSQL behaves differently in a way that matters, I say so.
 
 ```sql

@@ -40,6 +40,68 @@ flowchart TD
   J --> K["5 buckets, OURS_ONLY worst"]
 ```
 
+::::sheet
+### An IPN after seat release
+The customer is charged at minute 16; the job released the seat at minute 15. A successful **IPN** (the gateway's result notification) arriving late is still **real money**: never ignore it.
+
+```mermaid
+flowchart TD
+  A["Late successful IPN"] --> B["Record SUCCEEDED"]
+  B --> C{"Same-class seat left?"}
+  C -->|"Yes"| D["Re-hold it, booking PAID"]
+  C -->|"No"| E["REFUND_PENDING, refund"]
+```
+
+### Make it rare
+Set the time windows so this case is rare, then handle it correctly when it still happens.
+
+- URL expiry shorter than the hold: 15 vs 20 minutes
+- The expiry job does **not** release bookings with a `PENDING` payment
+- Ask the gateway before releasing
+- A 5-minute buffer for a slow gateway
+
+### IPN and transaction queries
+**The IPN is the main path**, a query job (`querydr`) is the safety net: it asks only about overdue payments with no result. Both feed the same **idempotent `apply`**, so duplicates are harmless.
+
+| Option | Trade-off |
+| --- | --- |
+| Wait for the IPN only | Cheap, but IPNs can be lost |
+| Poll the gateway only | Reliable, costly, rate-limited |
+| IPN + queries | Balanced, needs idempotent `apply` |
+
+### Daily reconciliation
+Load the gateway's statement and `FULL JOIN` it with that day's successful payments **in Vietnam time**, to spot gaps on both sides.
+
+| Result | Meaning |
+| --- | --- |
+| `NOT_PAID_HERE` | Gateway charged, we're still `PENDING` |
+| `UNKNOWN_TO_US` | Gateway has a payment we never created |
+| `OURS_ONLY` | We recorded success, the gateway didn't |
+| `AMOUNT_MISMATCH` | Amounts differ |
+
+### Testing without the sandbox
+The sandbox is for manual trials. CI **signs IPNs itself** with a test key, calls the endpoint directly, one BDD scenario per failure mode on Testcontainers PostgreSQL.
+
+- IPN twice: no row changes, respond `02`
+- Bad signature: respond `97`, store the callback
+- Booking already expired: `REFUND_PENDING`
+- Two concurrent IPNs: exactly one state change
+
+### Remember
+- Late successful IPN: record the money, then re-hold or refund.
+- Conditional updates arbitrate; a unique constraint is the last net.
+- `OURS_ONLY` is the worst: tickets issued without payment.
+- IPNs need a public URL: use a tunnel or staging.
+### Interview points
+- Why reconcile if you have IPNs? → IPNs can be lost, duplicated or wrong.
+- Why must the URL expire before the hold? → No payment after the seat is released.
+- Test payments without the sandbox how? → Sign IPNs yourself with a test key.
+### Common mistakes
+- Cutting reconciliation days in UTC while statements use Vietnam time (+07).
+- Ignoring a late IPN because the booking is `EXPIRED`: the customer loses money.
+- An expiry job releasing seats without knowing a payment is in flight.
+::::
+
 ## 1. Case study: the IPN that arrives after inventory was released
 
 **Key idea:** never ignore a late successful IPN. Record the money, then keep the booking or refund; and set the time windows so this case is rare.

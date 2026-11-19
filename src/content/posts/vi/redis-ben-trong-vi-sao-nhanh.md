@@ -24,6 +24,71 @@ tags: [redis, event-loop, io-multiplexing, redis-encoding, key-expiration, memca
 **Hình dung:** Redis là một quầy thu ngân duy nhất cực nhanh. Không bao giờ có hai người tranh nhau một ngăn kéo, nhưng một khách thanh toán lâu thì cả hàng phải chờ.
 :::
 
+::::sheet
+### Redis là gì
+Kho **key-value trong RAM**, value có **kiểu** (string, list, hash, set, sorted set, stream) và lệnh chạy ngay trên server. Memcached chỉ lưu chuỗi byte, đa luồng.
+
+| | Redis | Memcached |
+| --- | --- | --- |
+| Chạy lệnh | Một luồng | Đa luồng |
+| Kiểu dữ liệu | Nhiều kiểu | Chỉ chuỗi byte |
+| Persistence, replica | RDB, AOF, Sentinel, Cluster | Không có sẵn |
+
+### Vì sao nhanh
+Nút thắt là **mạng và bộ nhớ**, không phải CPU: một `GET` tốn vài trăm ns CPU, một vòng mạng 100–500 µs. Một **event loop** phục vụ mọi socket.
+
+```mermaid
+flowchart TD
+  C["Hàng chục nghìn client"] --> E["epoll_wait: socket nào sẵn sàng"]
+  E --> R["Đọc, parse lệnh"]
+  R --> X["Thực thi trên keyspace, một luồng"]
+  X --> W["Ghi reply về socket"]
+  W --> S["serverCron 10 lần/giây"]
+  S --> E
+```
+
+### Đơn luồng chính xác là gì
+**Thực thi lệnh vẫn một luồng**, kể cả Redis 7: không lock, mỗi lệnh tự nguyên tử. Cái giá: một lệnh chậm làm **mọi** client chờ.
+
+- io-threads (bản 6): chỉ song song đọc, ghi socket, mặc định tắt.
+- Persistence dùng tiến trình con qua `fork()`.
+- `KEYS *`, `HGETALL` hash khổng lồ chặn tất cả: dùng `SCAN`.
+- Muốn nhiều core: nhiều instance hoặc Redis Cluster.
+
+### Nhỏ thì nén, lớn thì chuyển
+Tập nhỏ lưu **listpack** (mảng byte liên tục, không con trỏ). Vượt ngưỡng là chuyển hẳn sang hashtable, không quay lại.
+
+```text
+512 field, listpack  -> 5,168 byte
+513 field, hashtable -> 28,816 byte (×5,6)
+Ngưỡng: ≤ 512 field VÀ mỗi value ≤ 64 byte
+Sorted set lớn: dict + skiplist, O(log N)
+```
+
+### Hết hạn và bộ nhớ đầy
+Key hết hạn bị xoá **thụ động** khi có lệnh chạm vào, và **chủ động** bằng vòng lấy mẫu 10 lần/giây. Đầy `maxmemory` thì theo `maxmemory-policy`.
+
+| Vai trò instance | Policy |
+| --- | --- |
+| Cache thuần | `allkeys-lru` hoặc `allkeys-lfu` |
+| Session, khoá, hàng đợi | `noeviction`, tách instance |
+| Trộn cả hai | Tránh; buộc thì `volatile-lru` |
+
+### Ghi nhớ
+- Mạng và RAM là nút thắt, không phải CPU.
+- `INCR` nguyên tử sẵn vì chỉ một luồng chạy lệnh.
+- Rải TTL bằng jitter để tránh hết hạn đồng loạt.
+- Gom key nhỏ vào hash ≤ 512 field để tiết kiệm RAM.
+### Điểm phỏng vấn
+- Đơn luồng mà vẫn nhanh? → Dữ liệu ở RAM, không lock, epoll phục vụ nhiều socket.
+- Redis 6 còn đơn luồng không? → Chạy lệnh vẫn một luồng; io-threads chỉ lo socket.
+- Đầy bộ nhớ thì sao? → Mặc định `noeviction` từ chối ghi, đọc vẫn chạy.
+### Lỗi thường gặp
+- Chạy `KEYS *` trên production, chặn Redis hàng giây.
+- Một field dài hơn 64 byte làm cả hash thành hashtable.
+- Hàng loạt key cùng TTL hết hạn một lúc: latency nhảy, cache avalanche.
+::::
+
 Số liệu trong bài đo trên Redis 7.4 chạy bằng Docker, cấu hình mặc định.
 
 ## 1. Redis là gì, và khác Memcached ở đâu

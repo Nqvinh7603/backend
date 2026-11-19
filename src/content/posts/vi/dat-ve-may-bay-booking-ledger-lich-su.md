@@ -27,6 +27,72 @@ Nên đọc trước: [phần 1](/posts/thiet-ke-database-dat-ve-may-bay) cho b�
 **Hình dung:** booking là tờ hoá đơn, sổ cái là cuốn sổ kế toán viết bằng mực: chỉ được viết thêm dòng, sai thì ghi dòng đảo, và mỗi trang luôn cộng ra 0.
 :::
 
+::::sheet
+### Booking có ba tầng
+Như hoá đơn có line item: **header** `booking`, mỗi chiều bay một `booking_direction`, mỗi khoản tiền một `booking_line`. Hoàn chiều về là tìm direction `RETURN`.
+
+```mermaid
+flowchart TD
+  B["booking: tổng tiền, trạng thái, version"] --> D1["direction AWAY"]
+  B --> D2["direction RETURN"]
+  D1 --> L1["line: vé, phí, VAT"]
+  D2 --> L2["line: vé, phí, VAT"]
+  D1 --> T["ticket: mỗi khách một vé"]
+```
+
+### Lưu tiền đúng cách
+Tiền lưu `bigint` theo **đơn vị nhỏ nhất** kèm mã tiền tệ: 1.500.000đ là `1500000`, USD lưu cent. Không dùng `float`/`double`.
+
+- VAT làm tròn theo dòng khác VAT của tổng: lệch 1 đồng
+- Chốt **một** quy tắc làm tròn, viết ở một chỗ
+- `total_amount` trên header: phi chuẩn hoá có chủ đích
+- Canh tổng bằng CHECK và truy vấn đối soát
+
+### Sổ cái ghi kép
+Mỗi giao dịch có **≥ 2 bút toán**, tổng bằng 0 (nợ dương, có âm), **chỉ thêm** không sửa; sai thì ghi giao dịch đảo.
+
+| Sự kiện | Bút toán |
+| --- | --- |
+| Khách trả 6.820.000đ | Nợ GATEWAY_CLEARING / Có CUSTOMER_PREPAID |
+| Tiền về trừ phí 1,1% | Nợ BANK, Nợ GATEWAY_FEE / Có GATEWAY_CLEARING |
+| Chuyến đã bay | Nợ CUSTOMER_PREPAID / Có REVENUE |
+
+### DB ép cân bằng
+CHECK chỉ nhìn một dòng. PostgreSQL dùng **constraint trigger trì hoãn** tới COMMIT; tổng khác 0 thì cả transaction rollback.
+
+```sql
+CREATE CONSTRAINT TRIGGER entry_balanced
+  AFTER INSERT ON entry
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW
+  EXECUTE FUNCTION check_txn_balanced();
+-- MySQL: kiểm tra trong code + đối soát
+```
+
+### Khoá lạc quan và lịch sử
+Nhiều nguồn cùng sửa booking (khách, IPN, job, tổng đài). Mỗi lần ghi kèm **`WHERE version = ?`**, rồi ghi `booking_history` trong cùng transaction.
+
+| | Khoá lạc quan |
+| --- | --- |
+| Booking | Hợp: hiếm khi hai người cùng sửa |
+| Bộ đếm ghế chuyến cháy vé | Hại: bão retry |
+| Bulk UPDATE, script tay | Đi vòng `@Version` và history |
+
+### Ghi nhớ
+- Bảng `entry` nhiều dòng vì tiền về trừ phí có ba chân.
+- Tên bảng `ledger_transaction`, không dùng từ khoá `transaction`.
+- `UNIQUE (booking_id, version)` trên history thêm một lớp chặn.
+- Một lượt đặt vé: TX1 checkout, TX2 khi IPN báo đã trả.
+### Điểm phỏng vấn
+- Vì sao không lưu tiền bằng double? → Nhị phân, 0,1 + 0,2 ≠ 0,3, sai số cộng dồn.
+- Khoá lạc quan hoạt động thế nào? → `WHERE version = ?`; 0 dòng là có người ghi trước.
+- Vì sao không chỉ hai cột nợ/có? → Giao dịch thật có hơn hai chân.
+### Lỗi thường gặp
+- Job bulk UPDATE sang `EXPIRED` không tăng version, không ghi history.
+- Để số CCCD, hộ chiếu dạng text trần trong bảng `passenger`.
+- Khoá lạc quan cho bộ đếm ghế: retry tăng theo bình phương.
+::::
+
 ## 1. Booking không phải một dòng
 
 **Ý chính:** bản v1 nhét chuyến đi, chuyến về, số khách, số tiền vào một bảng `booking`. Bản v2 tách ba tầng để mỗi chiều có tiền, vé và trạng thái riêng.
@@ -90,6 +156,7 @@ CREATE TABLE booking_line (
   bd_id           bigint NOT NULL REFERENCES booking_direction,
   type            text   NOT NULL CHECK (type IN ('TICKET', 'FEE', 'VAT')),
   description     text   NOT NULL,
+
   unit_amount     bigint NOT NULL,
   quantity        int    NOT NULL CHECK (quantity > 0),
   subtotal_amount bigint NOT NULL,

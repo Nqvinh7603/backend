@@ -38,6 +38,73 @@ flowchart TD
   G --> H["Fencing token ở tài nguyên"]
 ```
 
+::::sheet
+### Lock để tiết kiệm hay để đúng
+Câu hỏi đầu tiên khi review: lock này để **hiệu quả** (tránh làm một việc hai lần) hay để **đúng đắn** (hai bên cùng chạy là sai dữ liệu)?
+
+| Loại | Ví dụ | Đủ chưa |
+| --- | --- | --- |
+| Hiệu quả | Hai pod cùng gửi email | Một node `SET NX PX` |
+| Đúng đắn | Bán một ghế hai lần | Cần thêm fencing token |
+
+### Lấy và nhả khoá đúng cách
+Lấy bằng một lệnh nguyên tử có **token ngẫu nhiên** và TTL. Nhả và gia hạn đều phải **so token** trong script Lua, vì Redis chạy cả script không xen lệnh khác.
+
+```lua
+-- SET lock:order:42 <uuid> NX PX 30000
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+  return redis.call('DEL', KEYS[1])
+end
+return 0
+```
+
+### Năm lỗi code trong bài mẫu
+Code mẫu khoá bằng giá trị hằng `1` rồi `DEL` mù, nên xoá nhầm khoá của người khác và hai bên cùng vào **vùng găng**.
+
+- TTL nhân 1000 hai lần: 5 phút thành 9,5 năm
+- Nhiều khoá lấy song song: giữ chéo, **livelock**
+- Unlock bất đồng bộ trên thread pool không giới hạn
+- Retry không jitter, `catch` trả `false` khi Redis chết
+
+### Lease hết hạn và fencing token
+Redis lock là **lease**: tự hết hạn. GC pause dài hơn TTL hoặc failover làm hai người cùng giữ; chỉ tài nguyên kiểm tra **fencing token** mới chặn được người cũ.
+
+```mermaid
+sequenceDiagram
+  participant A
+  participant B
+  participant DB
+  A->>A: lấy khoá, token 1, rồi GC pause
+  B->>DB: hết TTL, B lấy khoá, ghi token 2
+  A->>DB: tỉnh dậy, ghi token 1
+  DB-->>A: từ chối vì 1 nhỏ hơn 2
+```
+
+### Khi nào dùng lock của database
+Phần lớn "cần distributed lock" thực ra là hai request ghi **cùng một dòng DB**. Khoá DB nằm trong transaction, tự nhả khi commit hoặc kết nối chết.
+
+```mermaid
+flowchart TD
+  A{"Việc cần khoá"} -->|"Dòng DB"| B["UPDATE có điều kiện, unique"]
+  B --> C["version hoặc FOR UPDATE"]
+  A -->|"API ngoài, file, job"| D["Redis lock + token"]
+```
+
+### Ghi nhớ
+- Lấy: `SET key token NX PX ttl`; nhả: Lua so token.
+- Nhiều khoá: lấy tuần tự theo thứ tự đã sắp xếp.
+- Thời lượng cấu hình dùng `Duration` (`30s`), không `long` trần.
+- Cần đúng đắn: fencing token ở tài nguyên.
+### Điểm phỏng vấn
+- Vì sao unlock phải dùng Lua? → So token và xoá trong một bước nguyên tử.
+- Redlock có đủ đúng đắn không? → Không, client bị pause vẫn ghi sai.
+- Khi nào không cần Redis lock? → Dữ liệu là dòng DB: dùng điều kiện, version.
+### Lỗi thường gặp
+- Tin rằng Redis lock một mình đảm bảo đúng đắn.
+- Thất bại giữa chừng rồi unlock cả khoá mình không lấy được.
+- Nuốt `InterruptedException` trong `catch (Exception)` của vòng retry.
+::::
+
 ## 1. Hai lý do để cần một lock
 
 **Ý chính:** câu hỏi đầu tiên khi review là lock này để **tiết kiệm** hay để **đúng đắn**. Hai loại cần mức bảo đảm rất khác nhau (cách chia của Martin Kleppmann).

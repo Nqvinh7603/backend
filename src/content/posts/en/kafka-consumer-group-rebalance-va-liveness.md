@@ -25,6 +25,89 @@ A consumer group is how Kafka splits partitions across consumers and re-splits t
 **Picture it:** a group is a kitchen shift: the shift manager (coordinator) assigns tables to cooks (partitions to consumers). The old way: when someone joins, the whole kitchen stops, hands back every table, and gets reassigned. The cooperative way: a few tables move, and everyone else keeps cooking.
 :::
 
+::::sheet
+### Classic rebalancing
+Every group has a **coordinator** (a broker). The classic protocol picks one consumer as **group leader** to compute the assignment; in eager mode the whole group stops between the two phases.
+
+```mermaid
+sequenceDiagram
+  participant C0 as Consumer 0 (leader)
+  participant C1 as Consumer 1
+  participant GC as Coordinator
+  C0->>GC: JoinGroup
+  C1->>GC: JoinGroup
+  C0->>C0: run the assignor
+  C0->>GC: SyncGroup(assignment)
+  GC-->>C1: C1's share
+```
+
+### Four assignors, measured
+Choosing an assignor balances **even spread**, **little movement** and **little stopping**. Lab: two 3-partition topics, adding c2 then c3.
+
+| Assignor | Revocations c1 / c2 | Moved when c3 joins |
+| --- | --- | --- |
+| Range (eager) | 10 / 2 | 4 |
+| RoundRobin (eager) | 9 / 3 | 4 |
+| CooperativeSticky | 4 / 1 | 2 |
+| KIP-848 `uniform` | 4 / 1 | 2 |
+
+### Static membership
+Set a fixed **`group.instance.id`** (e.g. the pod name): a restart within `session.timeout.ms` gets the same share back and nobody is revoked.
+
+- Rolling deploy of 20 pods: no more 40 rebalances
+- A truly dead pod: its partitions sit idle until the session ends
+- Session timeout slightly above the p99 pod restart time
+- Two instances with one id: the old one is fenced
+
+### KIP-848: the new protocol
+Since Kafka 4.0, `group.protocol=consumer` moves assignment to the **broker**, delivered via heartbeats. No group leader, no group-wide barrier.
+
+| | Classic | KIP-848 |
+| --- | --- | --- |
+| Who assigns | Group leader (client) | Coordinator (broker) |
+| One slow consumer | Slows the whole group | Slows only its share |
+| Session, heartbeat | Set by the client | Set by the broker |
+
+### Liveness: alive and working
+**Heartbeats** (background thread, 45 s) check "alive"; the gap between `poll()` calls (**`max.poll.interval.ms`**, 5 minutes) checks "making progress". Fail either and you're kicked out.
+
+```mermaid
+flowchart TD
+  A["poll 5 records, 6 s to process"] --> B["Exceeds max.poll.interval.ms 4 s"]
+  B --> C["Kicked out, commitSync fails"]
+  C --> D["Gets the partition back at the old offset"]
+  D --> A
+```
+
+### Poison pills on the client
+An undeserialisable record makes `poll()` throw **`RecordDeserializationException`** at the same offset forever. Record it, then `seek` past so the partition moves on.
+
+```java
+try {
+  for (var r : consumer.poll(Duration.ofMillis(500)))
+    handle(r);
+  consumer.commitSync();
+} catch (RecordDeserializationException e) {
+  deadLetter.send(e.topicPartition(), e.offset(), e);
+  consumer.seek(e.topicPartition(), e.offset() + 1);
+}
+```
+
+### Remember
+- Within a group, each partition is held by one consumer.
+- The Java client default since 3.0 still uses range.
+- `max.poll.records` × p99 per record < `max.poll.interval.ms`, with 2x margin.
+- `subscribe()` without `group.id` throws in `KafkaConsumer`.
+### Interview points
+- Eager vs cooperative? → Eager returns everything; cooperative revokes only what must move.
+- Heartbeat vs `max.poll.interval.ms`? → Heartbeat: alive; poll interval: making progress.
+- Rolling deploy of 50 pods without lag? → Static membership, cooperative-sticky or KIP-848.
+### Common mistakes
+- Raising `session.timeout.ms` to fix slow batches; it doesn't help.
+- Committing in `onPartitionsLost`: fails or overwrites the new owner's offset.
+- Enabling KIP-848 but keeping client `session.timeout.ms`: the consumer won't start.
+::::
+
 ## 1. Coordinator and group leader
 
 **Key idea:** the coordinator is a broker that manages the group's members, offsets and liveness. In the classic protocol, though, working out "who owns which partition" is done by a consumer: the group leader.

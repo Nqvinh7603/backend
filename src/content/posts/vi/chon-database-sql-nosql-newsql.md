@@ -24,6 +24,70 @@ Trong vòng system design, câu "dùng database gì" thường bị trả lời 
 **Hình dung:** chọn database giống chọn xe: xe tải (RDBMS) chở được mọi thứ nhưng chậm khi đông, xe máy (key-value) luồn nhanh nhưng chỉ chở một kiện, xe bồn (columnar) chỉ chở một loại hàng nhưng chở rất nhiều.
 :::
 
+::::sheet
+### Trần của một node quan hệ
+Biết một node PostgreSQL/MySQL chịu bao nhiêu trước khi nói tới NoSQL. **Tranh chấp** (nhiều transaction cùng khoá một dòng) kéo trần xuống mạnh.
+
+| Tải (máy tầm trung) | Trần thô |
+| --- | --- |
+| Đọc đơn giản theo khoá | ~20.000 QPS |
+| Ghi, ít tranh chấp | ~1.000 TPS |
+| Ghi, nhiều tranh chấp | ~200 TPS |
+
+### Vì sao RDBMS khó scale ngang
+RDBMS thiết kế cho một máy với **consistency mạnh**; chia ra nhiều máy là mất join và transaction. NoSQL phân tán từ đầu, nhiều hệ ghi bằng **LSM-tree**.
+
+- Commit phải thấy ngay ở mọi nơi: cần đồng thuận
+- Join, foreign key giả định dữ liệu một chỗ
+- Ghi B+tree là random I/O
+- Không tự shard: ứng dụng hoặc Vitess, Citus lo
+
+### Chọn họ database
+Hỏi trước: **có cần transaction nhiều bản ghi không**? Rồi chọn theo truy vấn chính.
+
+```mermaid
+flowchart TD
+  A{"Cần transaction nhiều bản ghi?"} -->|có, vừa một node| B["PostgreSQL / MySQL"]
+  A -->|có, vượt một node| C["NewSQL: TiDB, CockroachDB"]
+  A -->|không| D{"Truy vấn chính?"}
+  D -->|ghi rất nhiều theo khoá| E["Cassandra / ScyllaDB"]
+  D -->|thuộc tính linh hoạt| F["MongoDB"]
+  D -->|quét để tổng hợp| G["ClickHouse"]
+  D -->|metric theo thời gian| H["TimescaleDB"]
+```
+
+### Columnar và time-series
+OLAP quét hàng triệu dòng nhưng ít cột, nên **lưu theo cột** chỉ đọc cột cần và nén rất tốt. Cái giá: sửa một dòng rất khó.
+
+- ClickHouse: insert theo lô lớn, không từng dòng
+- Bitmap và RLE làm `WHERE ... IN` cực nhanh
+- TimescaleDB: hypertable chia chunk theo thời gian
+- Xoá dữ liệu cũ = drop chunk, tức thì
+
+### Chọn theo mức tranh chấp
+Tranh chấp cao là giới hạn của bài toán, không của database. **Shard không cứu một dòng nóng**.
+
+| Tình huống | Gợi ý |
+| --- | --- |
+| Ít tranh chấp | NewSQL hoặc shard RDBMS |
+| Nhiều tranh chấp, vừa phải | Một node, optimistic lock |
+| Flash sale | Redis Lua, queue, chia bucket |
+
+### Ghi nhớ
+- Tính peak TPS chia trần để ra số node.
+- Bảng to: query, index, archive, cache, replica rồi mới shard.
+- NewSQL: ACID xuyên shard, đổi lấy độ trễ đồng thuận.
+- NoSQL: thiết kế bảng theo truy vấn, chấp nhận eventual consistency.
+### Điểm phỏng vấn
+- Vì sao RDBMS khó scale ngang? → Consistency mạnh, join một máy, random I/O, không tự shard.
+- Báo cáo doanh thu dùng gì? → Columnar như ClickHouse, insert theo lô.
+- Dòng tồn kho nóng, shard có giúp? → Không, chia tồn kho thành nhiều dòng.
+### Lỗi thường gặp
+- Lấy số pgbench làm trần thật thay vì đo tải thật.
+- Chọn theo "nhiều QPS" mà quên mức tranh chấp.
+- Insert từng dòng vào ClickHouse: lỗi *too many parts*.
+::::
+
 ## 1. Trần của một database quan hệ
 
 **Ý chính:** trước khi nói tới NoSQL hay sharding, hãy biết một node PostgreSQL/MySQL chịu được bao nhiêu. Phần lớn hệ thống không vượt trần này.

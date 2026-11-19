@@ -27,6 +27,74 @@ The instructor's worked example is a brief of only a few lines: "users search fo
 **Picture it:** a spec is the blueprint before building a house: you ask how many people will live there and what the budget is before pouring the foundation.
 :::
 
+::::sheet
+### From a vague brief to a spec
+The brief is a few lines: search hotels, view details, book. Don't open the IDE yet: go from **open questions** to a testable spec, then design.
+
+```mermaid
+flowchart TD
+  A["Open questions"] --> B["Scope: in and out"]
+  B --> C["BDD Given/When/Then"]
+  C --> D["Measurable NFRs"]
+  D --> E["Data design"]
+```
+
+### What to ask and what's in scope
+Each question changes the schema or the flow. The most important one, often skipped: **"what if two people book the last room at once?"**
+
+- Do prices change by date, currency, taxes and fees
+- How long a room is held, cancellation and refunds
+- How many hotels, how many req/s, which time zone
+- Write "out of scope" down to stop scope creep
+
+### BDD and measurable NFRs
+Write acceptance criteria as **Given / When / Then** so they turn straight into tests. NFRs need **a number, a load condition and a way to measure**.
+
+| Requirement | Verified by |
+| --- | --- |
+| Search p95 < 300 ms at 50 req/s | Load test |
+| Never overbook | Concurrency test + constraint |
+| Idempotent per key for 24h | Integration test |
+| 99.9% available (~43 min/month) | Uptime monitor |
+
+### Inventory per night
+One `available_rooms` column can't answer "any rooms from date A to B?". Store **room type × each night**, with a nightly price.
+
+```sql
+CREATE TABLE room_inventory (
+  room_type_id BIGINT, stay_date DATE,
+  total_rooms INT, booked_rooms INT,
+  price DECIMAL(12,2),
+  PRIMARY KEY (room_type_id, stay_date),
+  CHECK (booked_rooms
+         BETWEEN 0 AND total_rooms));
+```
+
+### Reviewing the design
+Five changes before production; the biggest is per-night inventory. A booking stores a **price snapshot** taken at booking time.
+
+| Problem | Fix |
+| --- | --- |
+| No booking status | `PENDING → CONFIRMED → ...` |
+| Images, amenities as a string | Own table or JSON |
+| "Fake" reviews | Unique `booking_id` |
+| Money as `DOUBLE` | `DECIMAL` |
+
+### Remember
+- Ask first, write down assumptions, then design.
+- Booking N–M Coupon via the `booking_coupon` join table.
+- `CHECK` is the last safety net; MySQL enforces it from 8.0.16.
+- E-Learning: same method, same order of steps.
+### Interview points
+- Why does a booking store the price? → Hotel price changes don't alter past bookings.
+- Why inventory per night? → Free rooms differ from night to night.
+- "The system must be fast" becomes? → A p95 threshold, a load, a method.
+### Common mistakes
+- NFRs like "fast and stable": nothing to review or test.
+- Money as `FLOAT/DOUBLE`: rounding errors.
+- E-Learning: updating lesson progress and enrollment in two transactions.
+::::
+
 ## 1. Requirements analysis: turning vague words into a spec
 
 **Key idea:** don't open the IDE yet. List what's unclear, fix the scope, write BDD acceptance criteria and put numbers on the NFRs, so the requirements can be reviewed and turned straight into tests.

@@ -39,6 +39,71 @@ flowchart LR
   W -->|drift| E
 ```
 
+::::sheet
+### Why estimates slip
+An estimate is a **forecast with uncertainty**, not a promise. It rarely slips because devs can't count; it slips because work isn't split small enough and people are optimistic.
+
+| Cause | Fix |
+| --- | --- |
+| Imagining the smooth path | Also estimate P, compare to history |
+| Forgetting tests, review, deploy | A definition-of-done checklist |
+| One "5-day" lump | Split until each ≤ 2–3 days |
+| 5 effort days = 5 calendar days | Apply a 50–70% focus factor |
+
+### Vertical slices and a walking skeleton
+Split into **vertical slices**: each task works from API to DB. Start with a **walking skeleton**: the smallest end-to-end version that can be deployed.
+
+```mermaid
+flowchart TD
+  F["Feature"] --> A["Walking skeleton"]
+  A --> B["Main flow"]
+  B --> C["Error branches"]
+  C --> D["Operations: alerts, runbook"]
+```
+
+### Ranges and PERT
+Give a **range with a confidence level**: "6–9 days, 80% done by day 9". Estimate each task with three points O, M, P.
+
+```text
+E = (O + 4M + P) / 6
+σ ≈ (P − O) / 6
+O=1, M=2, P=6 → E = 2.5 > M
+Total σ = √(Σσ²), only if independent
+```
+
+### Unknowns and buffers
+Don't estimate unknowns: **timebox a spike**, a fixed-length investigation whose output is knowledge. Pool known risks into one shared buffer.
+
+- 1-day spike: run the sandbox, sign one transaction
+- Timebox over: stop, report, re-estimate
+- Per-task padding gets eaten by Parkinson's law
+- Story points inside the team, days for stakeholders
+
+### Negotiating scope
+If it won't fit the deadline, offer a **menu** of scope or resourcing options; don't shrink the number or promise to "try harder".
+
+| Option | Trade-off |
+| --- | --- |
+| Cut scope, do it later | Reversible |
+| Add people | Brooks's law: often later still |
+| Move the date | Affects other plans |
+| Cut quality | Debt piles up, paid in incidents |
+
+### Remember
+- Tasks of 0.5–3 days; bigger ones hide subtasks.
+- Count slices running on staging, not "% of code written".
+- Off by over 50%: re-estimate and report right away.
+- Record actual vs estimate in your reference class.
+### Interview points
+- PM wants a firm number? → Range, assumptions, risks, next update date.
+- Too many unknowns? → Timeboxed spike first, then estimate.
+- PERT's limit when summing? → Risks correlate; √(Σσ²) understates them.
+### Common mistakes
+- Haggling over the number instead of the scope.
+- Estimating only the typing of code.
+- Using velocity to compare two teams.
+::::
+
 ## 1. Why estimates miss
 
 **Key idea:** estimates rarely miss because developers can't do arithmetic. They miss because the work isn't split small enough, "invisible" work is forgotten, and people are naturally optimistic.
