@@ -53,6 +53,8 @@ Principles:
 - **The 80/20 rule:** 20% of the data gets 80% of the reads, so caching that 20% absorbs most of the load.
 - **Mind the resources you have:** with spare resources, overestimate by ~20%; with tight resources, prepare a fallback (fail-safe, plan B).
 
+This post sizes systems; estimating how long a feature will take (ranges with a confidence level, PERT, spikes, negotiating scope) is in the [estimating and breaking down work post](/en/posts/uoc-luong-va-chia-viec).
+
 ## 2. Numbers to know
 
 **Key idea:** a few groups of numbers (time, sizes, availability, latency) are enough to do any estimate in your head. The rest is multiplying powers of ten.

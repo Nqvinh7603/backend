@@ -86,10 +86,10 @@ Two people restart the same service, one rolls back while another deploys a fix,
 
 | Option | When | Caveat |
 | --- | --- | --- |
-| Roll back deploy/config | failure started after a change | migrations must be backward compatible ([expand/contract](/posts/chien-luoc-deploy-rolling-blue-green-canary)) |
+| Roll back deploy/config | failure started after a change | migrations must be backward compatible ([expand/contract](/en/posts/chien-luoc-deploy-rolling-blue-green-canary)) |
 | Turn off the feature flag | a new feature is failing | fastest if a kill switch exists |
 | Scale out | real load increase, resources short | useless if the bottleneck is the DB or a downstream |
-| Shed load | overload, one abusive client | rate limits, disable secondary features, fail fast with 503 ([rate limiting](/posts/rate-limiting-thuat-toan-va-redis)) |
+| Shed load | overload, one abusive client | rate limits, disable secondary features, fail fast with 503 ([rate limiting](/en/posts/rate-limiting-thuat-toan-va-redis)) |
 | Fail over / drain a node | one node or one zone broken | the rest must have enough capacity |
 
 :::tradeoff[Roll back or fix forward]{level=senior}
@@ -131,8 +131,8 @@ flowchart TD
 
 1. **Recent changes:** deploys, config, flags, migrations, unusual traffic, downstreams.
 2. **Metrics:** **RED** (Rate, Errors, Duration) per endpoint, then **USE** (Utilization, Saturation, Errors) per resource. Look for what changed at the same moment as the symptom.
-3. **Logs:** filter by time window, group by exception type, read the last `Caused by` ([reading logs and stack traces](/posts/loi-thuong-gap-spring-boot-va-cach-debug)).
-4. **Traces:** a few slow or failed traces, see which span takes the time: query, downstream, or waiting for the pool ([distributed tracing](/posts/distributed-tracing-opentelemetry)).
+3. **Logs:** filter by time window, group by exception type, read the last `Caused by` ([reading logs and stack traces](/en/posts/loi-thuong-gap-spring-boot-va-cach-debug)).
+4. **Traces:** a few slow or failed traces, see which span takes the time: query, downstream, or waiting for the pool ([distributed tracing](/en/posts/distributed-tracing-opentelemetry)).
 5. **Hypothesis:** write one sentence ("the pool is exhausted because the new query is slow") and one way to check it. Don't try three changes at once.
 
 ::::deep[Handy commands for a Java service on Kubernetes]
@@ -154,18 +154,18 @@ Take 2–3 thread dumps a few seconds apart: threads stuck in the same place acr
 
 | Pattern | Signal | First action | Root fix |
 | --- | --- | --- | --- |
-| Connection pool exhausted | `Connection is not available`; `active = max`, `pending > 0` | find what holds connections long; roll back if after a deploy | faster queries, no HTTP calls inside transactions ([HikariCP](/posts/connection-pool-hikaricp)) |
-| Slow query after deploy | p99 and DB CPU jump at deploy time | roll back | check the plan before merging ([EXPLAIN](/posts/explain-analyze-postgres-thuc-hanh)) |
-| Cache stampede | hot key expires, DB spikes with cache misses | restore the cache, cap load on the DB | single-flight, jittered TTLs ([cache incidents](/posts/su-co-cache-avalanche-breakdown-penetration)) |
-| Retry storm | calls to a downstream are many times real traffic | cut retries, open the circuit breaker | retry at one layer, backoff + jitter, budgets ([retries](/posts/timeout-retry-va-circuit-breaker)) |
-| Memory leak / OOMKilled | heap after GC keeps rising; `OOMKilled`, exit 137 | heap dump, then restart, raise the limit temporarily | find what holds references ([JVM in containers](/posts/bo-nho-ao-page-cache-va-jvm)) |
-| Disk full | `No space left on device` | clean old logs, `lsof +L1` | log rotation, alert at 80% ([file system](/posts/linux-file-system-va-shell)) |
-| Certificate expiry | TLS errors everywhere at one exact moment | renew and reload | automatic renewal + alert 30 days ahead ([TLS](/posts/mang-may-tinh-cho-backend-tcp-dns-tls)) |
-| Clock / time-zone bug | failures at midnight, month end; numbers off by 7 hours | stop the bad job, repair data | store `Instant`, inject a `Clock` ([time zones](/posts/datetime-timezone-cho-backend)) |
+| Connection pool exhausted | `Connection is not available`; `active = max`, `pending > 0` | find what holds connections long; roll back if after a deploy | faster queries, no HTTP calls inside transactions ([HikariCP](/en/posts/connection-pool-hikaricp)) |
+| Slow query after deploy | p99 and DB CPU jump at deploy time | roll back | check the plan before merging ([EXPLAIN](/en/posts/explain-analyze-postgres-thuc-hanh)) |
+| Cache stampede | hot key expires, DB spikes with cache misses | restore the cache, cap load on the DB | single-flight, jittered TTLs ([cache incidents](/en/posts/su-co-cache-avalanche-breakdown-penetration)) |
+| Retry storm | calls to a downstream are many times real traffic | cut retries, open the circuit breaker | retry at one layer, backoff + jitter, budgets ([retries](/en/posts/timeout-retry-va-circuit-breaker)) |
+| Memory leak / OOMKilled | heap after GC keeps rising; `OOMKilled`, exit 137 | heap dump, then restart, raise the limit temporarily | find what holds references ([JVM in containers](/en/posts/bo-nho-ao-page-cache-va-jvm)) |
+| Disk full | `No space left on device` | clean old logs, `lsof +L1` | log rotation, alert at 80% ([file system](/en/posts/linux-file-system-va-shell)) |
+| Certificate expiry | TLS errors everywhere at one exact moment | renew and reload | automatic renewal + alert 30 days ahead ([TLS](/en/posts/mang-may-tinh-cho-backend-tcp-dns-tls)) |
+| Clock / time-zone bug | failures at midnight, month end; numbers off by 7 hours | stop the bad job, repair data | store `Instant`, inject a `Clock` ([time zones](/en/posts/datetime-timezone-cho-backend)) |
 
 ::::deep[Each pattern in detail: telling them apart and collecting evidence]
 - **Exhausted pool:** tell "pool too small" from "connections held too long". If `hikaricp.connections.usage` (hold time) rises, the problem is queries or transactions, and raising `maximumPoolSize` just pushes more load onto the DB. `leakDetectionThreshold` logs the stack trace of whoever borrowed for too long.
-- **Slow query:** a new query without an index, N+1 ([N+1](/posts/jpa-persistence-context-va-n-plus-1)), a plan change after statistics updated, or one long-open transaction slowing every read ([MVCC](/posts/transaction-ben-trong-mvcc-undo-log)).
+- **Slow query:** a new query without an index, N+1 ([N+1](/en/posts/jpa-persistence-context-va-n-plus-1)), a plan change after statistics updated, or one long-open transaction slowing every read ([MVCC](/en/posts/transaction-ben-trong-mvcc-undo-log)).
 - **Retry storm:** three layers, each doing 1 call + 3 retries, turn one request into up to 4 × 4 × 4 = 64 calls on the last layer, right when it's weakest.
 - **OOM comes in two kinds.** The JVM running out of heap throws `OutOfMemoryError`; with `-XX:+ExitOnOutOfMemoryError` the process exits with code 3 (I ran an unbounded "cache" with `-Xmx64m`: `Terminating due to java.lang.OutOfMemoryError: Java heap space`, exit=3). The cgroup killing a container for exceeding its memory limit is SIGKILL, code 128 + 9 = **137** (tried `kill -9` on a process: exit=137), with no stack trace; usually caused by off-heap memory (metaspace, thread stacks, direct buffers).
 - **Full disk:** `df` full while `du` finds nothing means a file was `rm`ed but is still open; truncate it or restart the process. Also check `df -i` (out of inodes).
@@ -194,7 +194,7 @@ If telling the truth gets you punished, people hide details. "Engineer A ran the
 ## Action items    task | type | owner | due | ticket
 ```
 
-The "got lucky" section matters: "luckily it happened during office hours" is a gap waiting for next time. Dig for causes with 5 Whys and a causal diagram as in the [problem-solving post](/posts/giai-quyet-van-de-va-trade-off); there are usually **several** contributing factors, not a single "root cause".
+The "got lucky" section matters: "luckily it happened during office hours" is a gap waiting for next time. Dig for causes with 5 Whys and a causal diagram as in the [problem-solving post](/en/posts/giai-quyet-van-de-va-trade-off); there are usually **several** contributing factors, not a single "root cause".
 
 ::::deep[Example postmortem (hypothetical, illustrative numbers)]
 **Postmortem: order API returned 503 after a deploy (SEV2)**

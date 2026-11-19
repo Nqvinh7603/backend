@@ -197,7 +197,7 @@ The fix: measure from the user's point of view first (RUM — real user monitori
 4. Why did the second request create a new payment? The API has no idempotency key and the payment table has no unique constraint per order.
 5. Why not? The original design assumed "clients never retry".
 
-The fix: an Idempotency-Key plus a unique constraint (see [Idempotency in distributed systems](/en/posts/idempotency-trong-he-thong-phan-tan)), and "what happens on retry?" added to the design checklist for every write API.
+The fix: an Idempotency-Key plus a unique constraint (see [Idempotency in distributed systems](/en/posts/idempotency-trong-he-thong-phan-tan)), and "what happens on retry?" added to the design checklist for every write API. Putting 5 Whys into a full blameless postmortem (timeline, impact, action items with an owner and a due date) is in the [incident handling and postmortems post](/en/posts/xu-ly-su-co-va-postmortem).
 
 :::pitfall[5 Whys that stop at "human error"]{level=senior}
 Ending with "because developer A forgot to check" means you haven't reached the root. Keep asking: why did the system let someone forget without anyone noticing — missing tests, a DB constraint, a review checklist item, an alert? A good root cause is fixable at the system or process level, so the next person can't make the same mistake. Incidents usually have several causal branches, so pair 5 Whys with a causal diagram.

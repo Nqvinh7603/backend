@@ -23,6 +23,9 @@ for (const locale of ["vi", "en"]) {
     if (data.series && (!data.area || !data.level)) report(file, "bài trong series phải có area và level");
 
     const lines = source.split("\n");
+    // Bài tiếng Anh phải link sang bản /en/posts/, bài tiếng Việt sang /posts/; link nhầm vẫn mở được nên check:links không bắt.
+    const wrongLocale = locale === "en" ? /\]\(\/posts\//g : /\]\(\/en\/posts\//g;
+    if (wrongLocale.test(source)) report(file, `có link sang bài của ngôn ngữ kia (${locale === "en" ? "/posts/" : "/en/posts/"})`);
     const layout = Object.fromEntries(LAYOUT_KINDS.map((kind) => [kind, lines.filter((line) => new RegExp(`^:{3,4}${kind}\\b`).test(line)).length]));
     if (layout.summary > 1) report(file, "chỉ được một khối :::summary");
     if (lines.some((line) => /^:::deep\b/.test(line))) report(file, "khối deep phải mở bằng ::::deep[...] (bốn dấu hai chấm)");

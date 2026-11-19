@@ -323,6 +323,8 @@ static String describe(Payment p) {
 }
 ```
 
+A longer example (modelling a payment result with sealed types + records, and serialising polymorphic JSON with `@JsonTypeInfo`) is in the [Java 17 and 21 post](/en/posts/java-17-21-record-sealed-pattern-matching).
+
 :::tradeoff[Enum or sealed interface with records]{level=senior}
 - **Enum**: each value is a singleton with the same fields and no per-use state. You get `values()`, `EnumSet`/`EnumMap`, and simple persistence and JSON (a single string).
 - **Sealed interface + records**: each case is its own type with its own data and many instances. Switches stay exhaustive, but there's no `values()`, and persistence or JSON needs design work (a discriminator column, `@JsonTypeInfo`).

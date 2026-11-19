@@ -133,6 +133,8 @@ static long fibIter(int n) {
 ```
 ::::
 
+The same two styles applied to harder problems (coin change, longest increasing subsequence, LCS, knapsack; define `dp[...]` in words before writing the formula) are in the [graphs and dynamic programming interview post](/en/posts/do-thi-va-quy-hoach-dong).
+
 :::tradeoff[Memoization (top-down) or tabulation (bottom-up)]{level=mid}
 - **Memoization**: keeps the recursive shape and adds a cache. Easy to write, computes only the states you need, but uses O(depth) stack and can overflow for large n.
 - **Tabulation**: a loop from the small cases up. No stack, often less memory, but you work out the evaluation order yourself and may compute states you never need.

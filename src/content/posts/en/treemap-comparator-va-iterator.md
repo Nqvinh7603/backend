@@ -43,7 +43,7 @@ flowchart TD
 
 **Key idea:** `TreeMap` keeps its keys sorted at all times, at the cost of O(log n) per operation instead of O(1). Pick it when you need key order or "nearest key / keys in a range" questions.
 
-`TreeMap` is a **red-black tree** (a self-balancing binary search tree, so it never degrades into a straight line). `TreeSet` is really a `TreeMap` that only uses the keys.
+`TreeMap` is a **red-black tree** (a self-balancing binary search tree, so it never degrades into a straight line). `TreeSet` is really a `TreeMap` that only uses the keys. How the BST underneath works (inorder gives sorted order, validating a BST with a min–max range) and a booking-calendar problem using `floorEntry`/`ceilingKey` are in the [trees and heaps interview post](/en/posts/cay-va-heap-cho-phong-van).
 
 The order comes from one of two places:
 

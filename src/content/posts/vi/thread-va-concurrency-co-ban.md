@@ -9,7 +9,7 @@ series: backend-fundamentals
 tags: [thread-lifecycle, runnable, callable, start-vs-run, interrupt]
 ---
 
-> Cụm bài **Thread và concurrency trong Java**: **1. Tạo thread và vòng đời** · [2. Race condition, volatile, deadlock](/posts/race-condition-volatile-deadlock) · [3. ExecutorService và virtual thread](/posts/executorservice-va-virtual-thread)
+> Cụm bài **Thread và concurrency trong Java**: **1. Tạo thread và vòng đời** · [2. Race condition, volatile, deadlock](/posts/race-condition-volatile-deadlock) · [3. ExecutorService và virtual thread](/posts/executorservice-va-virtual-thread) · [4. CompletableFuture](/posts/completablefuture-va-lap-trinh-bat-dong-bo)
 
 Tomcat, HikariCP, `@Scheduled`, Kafka consumer đều chạy trên **thread**; khi số đếm lệch, app treo hay người A thấy dữ liệu của người B, người hiểu thread mới tìm ra nguyên nhân. Đọc xong, bạn tạo được thread bằng `Thread`/`Runnable`/`Callable`, đọc được sáu trạng thái và dừng thread đúng cách bằng `interrupt`. Cần biết Java cơ bản và [exception](/posts/exception-trong-java); [phần 2](/posts/race-condition-volatile-deadlock) nói về race condition, `volatile`, deadlock, [phần 3](/posts/executorservice-va-virtual-thread) về thread pool, virtual thread, `ThreadLocal` (demo chạy trên JDK 21).
 
@@ -183,7 +183,7 @@ public class CallableDemo {
 - `get()` chặn tới khi có kết quả; ở production luôn dùng bản có timeout.
 - Lỗi trong task được gói vào `ExecutionException`, lỗi gốc ở `getCause()`.
 - `cancel(true)` interrupt thread đang chạy task (chỉ dừng thật nếu task tôn trọng interrupt, mục 4).
-- Ghép nhiều bước bất đồng bộ thì dùng `CompletableFuture`; `Future` thuần chỉ có `get()` chặn.
+- Ghép nhiều bước bất đồng bộ thì dùng `CompletableFuture`; `Future` thuần chỉ có `get()` chặn. Cách nối bước, gộp kết quả, xử lý lỗi và timeout của nó có ở [phần 4](/posts/completablefuture-va-lap-trinh-bat-dong-bo).
 
 :::tradeoff[`extends Thread` vs `Runnable` vs `Callable`]{level=junior}
 - **`extends Thread`**: gộp việc cần làm với cơ chế chạy. Mất quyền kế thừa class khác, không hợp thread pool, mỗi lần chạy một thread mới. Gần như không dùng.

@@ -323,6 +323,8 @@ static String describe(Payment p) {
 }
 ```
 
+Một ví dụ dài hơn (mô hình kết quả thanh toán bằng sealed + record, cùng cách serialize JSON đa hình với `@JsonTypeInfo`) có ở [bài Java 17 và 21](/posts/java-17-21-record-sealed-pattern-matching).
+
 :::tradeoff[Enum hay sealed interface cộng record]{level=senior}
 - **Enum**: mỗi giá trị là singleton, cùng tập field, không có state riêng theo từng lần dùng. Có sẵn `values()`, `EnumSet`/`EnumMap`, lưu DB và JSON đơn giản (một chuỗi).
 - **Sealed interface + record**: mỗi trường hợp là một kiểu với dữ liệu riêng, nhiều instance. Switch vẫn exhaustive, nhưng không có `values()`, và lưu DB hay JSON cần thiết kế (cột discriminator, `@JsonTypeInfo`).

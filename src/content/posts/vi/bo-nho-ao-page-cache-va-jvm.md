@@ -105,6 +105,8 @@ Trong container, giới hạn là `memory.max` của cgroup (nhóm process kerne
 | Nguyên nhân thường gặp | leak trên heap, `-Xmx` nhỏ | heap cộng bộ nhớ ngoài heap vượt limit |
 | Cách xử lý | phân tích heap dump | giảm heap so với limit, đo bằng NMT |
 
+Exit 137 là một trong các "chữ ký" giúp nhận ra nhanh mẫu sự cố khi đang trực; bảng tám mẫu sự cố backend có ở [bài xử lý sự cố và postmortem](/posts/xu-ly-su-co-va-postmortem).
+
 ## 3. JVM trong container: heap chỉ là một phần
 
 **Ý chính:** RSS của JVM là heap cộng nhiều vùng ngoài heap, thường vài trăm MB. Mặc định JVM lấy 25% memory limit làm heap tối đa; muốn đặt đúng thì đo bằng Native Memory Tracking (NMT).

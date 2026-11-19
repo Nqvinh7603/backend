@@ -44,6 +44,8 @@ flowchart LR
 - **Protect the database**: a rate limit or a **bulkhead** (a partition that caps concurrent cache-miss queries to the database). A **circuit breaker** around Redis calls: while Redis is failing, error out immediately instead of waiting for a timeout. Degrade non-essential features (fail fast or return default data).
 - **Recover the cache**: enable persistence (RDB snapshots, AOF) so a restarted node comes back with data; **warm up** (preload) hot keys before opening traffic; add an L1 local cache to absorb the hottest data while Redis is away.
 
+While the incident is still going on, who coordinates, how updates go out and how to mitigate before hunting for the root cause are in the [incident handling and postmortems post](/en/posts/xu-ly-su-co-va-postmortem).
+
 :::pitfall[A cache that restarts empty can kill the database a second time]{level=senior}
 Restart Redis and reopen traffic straight away: the cache is empty, the hit rate is 0%, the whole load hits a database that has only just recovered, and it goes down again. Before reopening: reload from RDB/AOF, warm up the hot keys (taken from metrics or access logs), and ramp traffic up gradually (canary, increasing percentages) while a bulkhead caps cache-miss queries to the database.
 :::

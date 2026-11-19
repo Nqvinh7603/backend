@@ -299,7 +299,7 @@ while (!stack.isEmpty()) {
 | `peek()` | Look at the front without removing it | O(1) |
 | `size()` | Number of elements | O(1) |
 
-Typical uses: BFS, job queues, buffers between producers and consumers, message brokers (Kafka and RabbitMQ are "queues" at the system level), thread pools (`ThreadPoolExecutor` is built around a `BlockingQueue`).
+Typical uses: BFS, job queues, buffers between producers and consumers, message brokers (Kafka and RabbitMQ are "queues" at the system level), thread pools (`ThreadPoolExecutor` is built around a `BlockingQueue`). A queue for BFS and a stack for DFS on graphs and grids, plus the trap of marking visited on dequeue instead of enqueue, are in the [graphs and dynamic programming interview post](/en/posts/do-thi-va-quy-hoach-dong).
 
 Like a stack, a queue doesn't support random access; you process it one element at a time.
 

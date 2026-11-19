@@ -51,7 +51,7 @@ flowchart TD
 6. **Take it to the team**, then escalate if needed: the tech lead or solution architect, then the head of engineering.
 7. **Disagree and commit**: once decided, the person who disagreed still executes it fully, and the decision is recorded as an [ADR](/en/posts/adr-va-quality-requirement) (Architecture Decision Record, a short document stating a decision and why) with its reasons and the conditions for revisiting it.
 
-A pragmatic rule: after **two rounds** of back-and-forth on the same point, switch to a 15-minute conversation, then write the conclusion back on the MR for future readers.
+A pragmatic rule: after **two rounds** of back-and-forth on the same point, switch to a 15-minute conversation, then write the conclusion back on the MR for future readers. When the other side is a junior you are mentoring, the [mentoring post](/en/posts/mentoring-cho-senior-engineer) covers separating taste from principle, asking for their reasoning first and never winning by job title.
 
 ### Case study: waiting up to 5 minutes for a fraud check
 

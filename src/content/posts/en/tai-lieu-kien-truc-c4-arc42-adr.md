@@ -32,7 +32,7 @@ Code tells you what a system *does*, but not what it *must achieve* (1,500 TPS? 
 
 Four goals: **knowledge sharing** (onboarding in days, not weeks), **teamwork** (several teams share one understanding of a service boundary), **analysis** (check the architecture against the requirements before building), **communication** (product, security, ops and partners each need a different level of detail).
 
-In the course's rule, Cx is the cost without docs, Cy the cost with docs, and Cmd the cost of writing and maintaining them. Example: a newcomer spends 3 days asking about the payment flow (Cx); with docs it takes 1 day (Cy). The team hires 6 people a year, saving 12 person-days; writing takes 3 days and updating 2 days a year (Cmd = 5), so it's worth it. An internal script two people use is not.
+In the course's rule, Cx is the cost without docs, Cy the cost with docs, and Cmd the cost of writing and maintaining them. Example: a newcomer spends 3 days asking about the payment flow (Cx); with docs it takes 1 day (Cy). The team hires 6 people a year, saving 12 person-days; writing takes 3 days and updating 2 days a year (Cmd = 5), so it's worth it. An internal script two people use is not. Docs are only one part of onboarding; the rest (a working environment on day 1, a first PR in week 1, a buddy, a 30-60-90 plan) is in the [mentoring post](/en/posts/mentoring-cho-senior-engineer).
 
 :::tradeoff[How much documentation is enough]{level=senior}
 - **Too little** (just code and a README): decisions get forgotten, old debates return every quarter, newcomers break constraints they never knew about.

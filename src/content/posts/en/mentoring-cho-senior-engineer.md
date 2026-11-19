@@ -86,13 +86,13 @@ A week of reading the wiki leaves little behind and doesn't expose broken setup 
 
 ## 4. Code review as teaching
 
-**Key idea:** reviewing a newcomer's code is an asynchronous lesson: explain why, ask before telling, and pick the few most important points instead of thirty comments. How to write and label comments is in [effective code review](/posts/code-review-hieu-qua).
+**Key idea:** reviewing a newcomer's code is an asynchronous lesson: explain why, ask before telling, and pick the few most important points instead of thirty comments. How to write and label comments is in [effective code review](/en/posts/code-review-hieu-qua).
 
 - **Ask:** "What happens on this line if two requests arrive at once?" helps them spot the race condition themselves.
 - **Explain why and link sources:** point to docs or a post, not just "change it to X".
 - **Prioritise:** at most 2–3 main learning points per PR; label the rest NIT or leave them to the linter.
 - **Praise specifically:** "the test for the expired seat hold is great" teaches what to repeat.
-- **Large PRs or repeated issues:** switch to a 15-minute call instead of arguing in comments (see [handling disagreement in review](/posts/code-review-bat-dong-va-review-mau)).
+- **Large PRs or repeated issues:** switch to a 15-minute call instead of arguing in comments (see [handling disagreement in review](/en/posts/code-review-bat-dong-va-review-mau)).
 
 :::tradeoff[Rewrite the code for them or let the junior fix it]
 Pushing a fix commit yourself merges the PR faster, but the junior learns nothing and repeats it next time. Letting them fix it costs another review round. For security bugs or urgent incidents, fix it and explain; otherwise, let them fix it.
@@ -157,7 +157,7 @@ A task takes you 1 hour to do and 3 hours to teach. If it recurs every month, te
 | Tutorial | Learning by doing, guided | "Run the booking service and book your first ticket locally" |
 | How-to | Getting a specific task done | "How to add a new payment gateway" |
 | Reference | Precise lookup | API spec, config table, error codes |
-| Explanation | Understanding why | [C4 diagrams and arc42](/posts/tai-lieu-kien-truc-c4-arc42-adr), [ADRs](/posts/adr-va-quality-requirement) |
+| Explanation | Understanding why | [C4 diagrams and arc42](/en/posts/tai-lieu-kien-truc-c4-arc42-adr), [ADRs](/en/posts/adr-va-quality-requirement) |
 
 The common mistake is mixing all four into one long page. Split them, keep them next to the code (docs-as-code), and let newcomers fix what they find wrong.
 
@@ -166,7 +166,7 @@ The common mistake is mixing all four into one long page. Split them, keep them 
 **Key idea:** separate preference from principle. On preference, defer to the person doing the work; on principle (correctness, security, operability), bring data, a small experiment or a third opinion, and once decided, commit together (disagree and commit).
 
 - **With a junior:** ask for their reasoning first. Sometimes they're right; if you're wrong, say so plainly, which is a lesson for them too.
-- **With a peer:** write down both options with shared evaluation criteria (see [trade-off analysis](/posts/phan-tich-trade-off-nhu-senior)), or run a spike to measure.
+- **With a peer:** write down both options with shared evaluation criteria (see [trade-off analysis](/en/posts/phan-tich-trade-off-nhu-senior)), or run a spike to measure.
 - **Record the decision** in an ADR so you don't re-argue it in six months.
 - **Never win by title:** "because I'm the senior" teaches juniors to stay quiet, not to think.
 
@@ -176,7 +176,7 @@ The common mistake is mixing all four into one long page. Split them, keep them 
 
 - **The explain-it rule:** whoever sends the PR must explain every line, even if AI wrote it. Ask "if we delete this line, which test goes red?".
 - **Fundamentals first:** for first-time topics (transactions, concurrency), do it by hand once, then use AI to go faster.
-- **Teach how to brief AI:** clear requirements, project rules, tests as the referee (see [working with AI coding agents](/posts/lam-viec-voi-ai-coding-agent-cho-backend)).
+- **Teach how to brief AI:** clear requirements, project rules, tests as the referee (see [working with AI coding agents](/en/posts/lam-viec-voi-ai-coding-agent-cho-backend)).
 - **Review differently:** AI code often looks clean but is wrong at the edges (timeouts, idempotency, nulls). Teach juniors to check exactly those spots.
 
 ## Exercises
@@ -208,7 +208,7 @@ Task: "add a reconciliation job for stuck payment transactions". Person A: 3 yea
 ::::deep[Solution to exercise 2]
 The level doesn't follow years of experience: choose by skill with *this task*.
 
-- **A (level 2, propose then approve):** strong technically but lacks payment domain knowledge. "Goal: no transaction stays PENDING for more than 30 minutes without anyone knowing. Constraints: respect the gateway's rate limit, never change a state that's already SUCCESS. Read [late IPNs and reconciliation](/posts/thanh-toan-ipn-muon-va-doi-soat), propose a one-page design within 2 days, we'll review it together and then you build it. If you touch refunds, call me."
+- **A (level 2, propose then approve):** strong technically but lacks payment domain knowledge. "Goal: no transaction stays PENDING for more than 30 minutes without anyone knowing. Constraints: respect the gateway's rate limit, never change a state that's already SUCCESS. Read [late IPNs and reconciliation](/en/posts/thanh-toan-ipn-muon-va-doi-soat), propose a one-page design within 2 days, we'll review it together and then you build it. If you touch refunds, call me."
 - **B (level 2–3 for the job part, level 1 for the payment part):** knows scheduled jobs, not payments. Split it: B builds the job skeleton (schedule, a lock so only one instance runs, metrics) at level 3; the query API calls and state transitions are done with A or from a concrete checklist.
 
 Both: a short check-in halfway through, and when done, the person presents the design for 10 minutes at the team's sharing session.

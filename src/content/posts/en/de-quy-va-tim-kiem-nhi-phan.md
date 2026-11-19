@@ -113,7 +113,7 @@ Every recursive method has a branch (`if-else`, `switch`) separating the base ca
 :::tradeoff[Memoization: extra memory for less time]{level=mid}
 When recursion calls **the same subproblem many times**, memoization stores each subproblem's result in a table (a map or an array) and returns it immediately next time. Complexity often drops from exponential to polynomial, at the cost of memory for the table.
 
-This is **top-down dynamic programming**; a loop from small subproblems up to the big one is **bottom-up**. Example, Fibonacci (section 3.2): naive is O(2ⁿ), memoized is O(n) time and O(n) memory, and bottom-up keeping the last two values needs O(1) memory.
+This is **top-down dynamic programming**; a loop from small subproblems up to the big one is **bottom-up**. Example, Fibonacci (section 3.2): naive is O(2ⁿ), memoized is O(n) time and O(n) memory, and bottom-up keeping the last two values needs O(1) memory. Interview-style DP problems (coin change, LIS, LCS, knapsack) are in the [graphs and dynamic programming interview post](/en/posts/do-thi-va-quy-hoach-dong).
 :::
 
 :::pitfall[`HashMap.computeIfAbsent` throws `ConcurrentModificationException` in recursive memoization]{level=mid}

@@ -9,9 +9,9 @@ series: backend-fundamentals
 tags: [binary-tree, bst, heap, priority-queue, top-k, treemap]
 ---
 
-> Series **Algorithm interview practice**: **1. Trees and heaps** · [2. Graphs and dynamic programming](/posts/do-thi-va-quy-hoach-dong)
+> Series **Algorithm interview practice**: **1. Trees and heaps** · [2. Graphs and dynamic programming](/en/posts/do-thi-va-quy-hoach-dong)
 
-Nine common interview problems on binary trees, binary search trees (BSTs) and heaps, each with a paraphrased statement, how to recognise it, a tested Java 21 solution, complexity and edge cases. After reading, you can look at a problem and know whether it wants recursion, BFS or a `PriorityQueue`. Read first: [recursion and the call stack](/posts/de-quy-va-tim-kiem-nhi-phan), [stacks and queues](/posts/cau-truc-du-lieu), [TreeMap and Comparator](/posts/treemap-comparator-va-iterator).
+Nine common interview problems on binary trees, binary search trees (BSTs) and heaps, each with a paraphrased statement, how to recognise it, a tested Java 21 solution, complexity and edge cases. After reading, you can look at a problem and know whether it wants recursion, BFS or a `PriorityQueue`. Read first: [recursion and the call stack](/en/posts/de-quy-va-tim-kiem-nhi-phan), [stacks and queues](/en/posts/cau-truc-du-lieu), [TreeMap and Comparator](/en/posts/treemap-comparator-va-iterator).
 
 :::summary
 - Most tree problems are the recursion "ask both children, then combine": height, diameter and LCA share one template, O(n).
@@ -62,7 +62,7 @@ class TreeNode {
 
 **Problem:** given the root of a binary tree, return its values in inorder (and preorder). Also do it without recursion.
 
-**Idea:** the recursive version copies the definition. The iterative one swaps the call stack for an `ArrayDeque` (see [why not `Stack`](/posts/java-collections-ben-trong-jdk)): inorder goes left as far as possible, takes a node, then turns right; preorder pushes the right child first so the left child pops first.
+**Idea:** the recursive version copies the definition. The iterative one swaps the call stack for an `ArrayDeque` (see [why not `Stack`](/en/posts/java-collections-ben-trong-jdk)): inorder goes left as far as possible, takes a node, then turns right; preorder pushes the right child first so the left child pops first.
 
 ```java
 import java.util.*;
@@ -177,7 +177,7 @@ Postorder with a stack is slightly trickier. Quick trick: run a "node, right, le
 **Edge cases:** an empty tree; a tree skewed entirely to one side.
 
 :::pitfall[Recursion on a skewed tree overflows the stack]{level=mid}
-An unbalanced tree can be as deep as it has nodes. I measured on JDK 21 with the default stack: recursive `maxDepth` handled a skewed tree of 10,000 nodes but threw `StackOverflowError` at 100,000 nodes. For trees built from user data (categories, comment threads), use the iterative version. See also [the JVM call stack](/posts/de-quy-va-tim-kiem-nhi-phan) and [removing recursion](/posts/bai-tap-de-quy-va-sap-xep).
+An unbalanced tree can be as deep as it has nodes. I measured on JDK 21 with the default stack: recursive `maxDepth` handled a skewed tree of 10,000 nodes but threw `StackOverflowError` at 100,000 nodes. For trees built from user data (categories, comment threads), use the iterative version. See also [the JVM call stack](/en/posts/de-quy-va-tim-kiem-nhi-phan) and [removing recursion](/en/posts/bai-tap-de-quy-va-sap-xep).
 :::
 
 ### 1.2. Level order traversal (similar to LeetCode 102)
@@ -474,7 +474,7 @@ In the array, node `i` has children at `2i + 1`, `2i + 2` and its parent at `(i 
 | Remove an arbitrary element | `remove(o)` O(n): avoid it inside loops |
 
 :::pitfall[A comparator written with subtraction overflows]{level=mid}
-`(a, b) -> b - a` for a max-heap looks neat but breaks with large values of opposite sign: `Integer.MIN_VALUE - 1` overflows to a positive number and the heap orders things wrongly without any error. Use `Comparator.reverseOrder()`, `Integer.compare(b, a)` or `Comparator.comparingInt(...)`. More comparator traps in [Merge sort, Quick sort](/posts/thuat-toan-co-ban-phan-2).
+`(a, b) -> b - a` for a max-heap looks neat but breaks with large values of opposite sign: `Integer.MIN_VALUE - 1` overflows to a positive number and the heap orders things wrongly without any error. Use `Comparator.reverseOrder()`, `Integer.compare(b, a)` or `Comparator.comparingInt(...)`. More comparator traps in [Merge sort, Quick sort](/en/posts/thuat-toan-co-ban-phan-2).
 :::
 
 :::til[Iterating a PriorityQueue does not give sorted order]{level=junior}
@@ -558,14 +558,14 @@ Complexity O(n + m log k), where m is the number of distinct values. There is an
 - **Sort**: O(n log n), needs all data in memory, but it's one line and gives the full order.
 - **Quickselect**: O(n) on average, O(n²) worst case, and it reorders the array.
 
-If the data lives in a database, let `ORDER BY ... LIMIT K` with an index do it (see [sorting in the database or the application](/posts/thuat-toan-co-ban-phan-2)).
+If the data lives in a database, let `ORDER BY ... LIMIT K` with an index do it (see [sorting in the database or the application](/en/posts/thuat-toan-co-ban-phan-2)).
 :::
 
 ### 3.2. Merge K sorted lists (similar to LeetCode 23)
 
 **Problem:** given k linked lists, each sorted ascending, merge them into one sorted list.
 
-**Idea:** the heap holds the head of each list. Take the smallest node, append it to the result, then push its next node; the heap never holds more than k elements. This is the "k-way merge" step of [external sort](/posts/thuat-toan-co-ban-phan-2).
+**Idea:** the heap holds the head of each list. Take the smallest node, append it to the result, then push its next node; the heap never holds more than k elements. This is the "k-way merge" step of [external sort](/en/posts/thuat-toan-co-ban-phan-2).
 
 ```java
 import java.util.*;
@@ -669,7 +669,7 @@ The trick "always go through `low`, then push its top up to `high`" avoids compa
 
 ## 4. `TreeMap`: a balanced BST out of the box
 
-**Key idea:** when a problem needs "the nearest element ≤ x or ≥ x" over a changing set, use `TreeMap`/`TreeSet`: every operation is O(log n), with `floorKey`, `ceilingKey`, `headMap`, `tailMap` built in. API details in [TreeMap, Comparator and Iterator](/posts/treemap-comparator-va-iterator).
+**Key idea:** when a problem needs "the nearest element ≤ x or ≥ x" over a changing set, use `TreeMap`/`TreeSet`: every operation is O(log n), with `floorKey`, `ceilingKey`, `headMap`, `tailMap` built in. API details in [TreeMap, Comparator and Iterator](/en/posts/treemap-comparator-va-iterator).
 
 ### 4.1. A calendar without overlapping bookings (similar to LeetCode 729)
 

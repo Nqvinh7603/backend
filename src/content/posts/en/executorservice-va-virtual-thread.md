@@ -9,7 +9,7 @@ series: backend-fundamentals
 tags: [executorservice, thread-pool, rejection-policy, virtual-threads, threadlocal]
 ---
 
-> **Threads and concurrency in Java** series: [1. Creating threads and the lifecycle](/en/posts/thread-va-concurrency-co-ban) · [2. Race conditions, volatile, deadlocks](/en/posts/race-condition-volatile-deadlock) · **3. ExecutorService and virtual threads**
+> **Threads and concurrency in Java** series: [1. Creating threads and the lifecycle](/en/posts/thread-va-concurrency-co-ban) · [2. Race conditions, volatile, deadlocks](/en/posts/race-condition-volatile-deadlock) · **3. ExecutorService and virtual threads** · [4. CompletableFuture](/en/posts/completablefuture-va-lap-trinh-bat-dong-bo)
 
 Tomcat, `@Async`, `@Scheduled` and Kafka consumers all run on **thread pools**, and most thread-related production incidents (an OOM from a growing queue, an app that won't shut down, user A seeing user B's data) come down to pool configuration. After this post you can configure a `ThreadPoolExecutor`, size it, shut it down cleanly, and know when to use virtual threads. Read [part 1](/en/posts/thread-va-concurrency-co-ban) (interruption) and [part 2](/en/posts/race-condition-volatile-deadlock) (race conditions, happens-before) first; every demo was run on JDK 21.
 
@@ -41,6 +41,8 @@ pool.execute(runnable);                 // fire and forget
 Future<T> f = pool.submit(callable);    // get the result through a Future
 List<Future<T>> all = pool.invokeAll(tasks, 2, TimeUnit.SECONDS); // wait for all, with a deadline
 ```
+
+The tasks you submit are lambdas for `Runnable` or `Callable`, two functional interfaces; why a lambda can be assigned to them is in the [lambdas and Stream API post](/en/posts/lambda-va-stream-api).
 
 ### `ThreadPoolExecutor`: the real parameters
 
@@ -133,7 +135,7 @@ Size the queue from tolerable latency: 1,000 tasks, 50 ms each, 10 threads means
 :::pitfall[Exceptions in tasks passed to `submit()` are swallowed until someone calls `get()`]{level=mid}
 With `execute(runnable)`, an exception kills the worker thread (the pool replaces it) and reaches the `UncaughtExceptionHandler`, which by default prints the stack trace to stderr. With `submit(...)`, the exception is **stored in the `Future`**: no log, no handler. If nobody calls `future.get()`, the error vanishes.
 
-What to do: for fire-and-forget work use `execute`, or `try/catch` and log inside the task; with `submit`/`CompletableFuture`, something must call `get()`/`join()` or attach `exceptionally`/`whenComplete`. A Spring `@Async` method returning `void` sends its errors to the `AsyncUncaughtExceptionHandler`.
+What to do: for fire-and-forget work use `execute`, or `try/catch` and log inside the task; with `submit`/`CompletableFuture`, something must call `get()`/`join()` or attach `exceptionally`/`whenComplete`. A Spring `@Async` method returning `void` sends its errors to the `AsyncUncaughtExceptionHandler`. Errors flowing through a `CompletableFuture` chain get wrapped in `CompletionException`, and an `@Async` method called from its own class runs synchronously: both are in [part 4: CompletableFuture](/en/posts/completablefuture-va-lap-trinh-bat-dong-bo).
 :::
 
 ### Sizing a pool
@@ -233,7 +235,7 @@ public class VirtualThreads {
 
 10,000 tasks each waiting 1 second on I/O: 200 platform threads need 50 rounds (50 s); 10,000 virtual threads wait at once and finish in ~1 s. Create them with `Thread.ofVirtual().start(r)`, `Thread.startVirtualThread(r)` or `Executors.newVirtualThreadPerTaskExecutor()`. In Spring Boot 3.2+, `spring.threads.virtual.enabled=true` makes Tomcat and `@Async` use virtual threads.
 
-Virtual threads do **not** make code faster: they raise **throughput** for work that waits, don't lower each task's **latency**, and don't help CPU-bound work.
+Virtual threads do **not** make code faster: they raise **throughput** for work that waits, don't lower each task's **latency**, and don't help CPU-bound work. The other Java 17–21 changes worth knowing when you upgrade (records, sealed types, pattern matching, `javax` → `jakarta`) are in the [Java 17 and 21 post](/en/posts/java-17-21-record-sealed-pattern-matching).
 
 :::tradeoff[Platform thread pools vs virtual threads]{level=senior}
 - **Platform thread pool**: tens to hundreds of threads; the pool both reuses threads and acts as a natural **concurrency limit**. Fits **CPU-bound** work (sized to the core count), code doing I/O inside `synchronized` on Java 21–23, and native/JNI code.

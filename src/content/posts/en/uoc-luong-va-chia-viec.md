@@ -9,7 +9,7 @@ series: backend-advanced
 tags: [estimation, planning, pert, story-points, scope-negotiation]
 ---
 
-"How long will it take?" is the question seniors get asked most, and answering with a single number is the fastest way to lose credibility. This post is a process for estimating *work*, from breaking it down to communicating the number and negotiating scope, with a worked example: "add VNPay payment to the booking service" (for system capacity estimates, see [back-of-the-envelope estimation](/posts/uoc-luong-back-of-the-envelope)).
+"How long will it take?" is the question seniors get asked most, and answering with a single number is the fastest way to lose credibility. This post is a process for estimating *work*, from breaking it down to communicating the number and negotiating scope, with a worked example: "add VNPay payment to the booking service" (for system capacity estimates, see [back-of-the-envelope estimation](/en/posts/uoc-luong-back-of-the-envelope)).
 
 :::summary
 - An estimate is a **forecast with uncertainty**, not a promise. Always give a range with a confidence level: "6–9 days, 80% done by day 9".
@@ -139,7 +139,7 @@ Each team's points are their own ruler: 40 points a sprint isn't "faster" than a
 
 **Key idea:** for unknowns, run a timeboxed **spike** (a fixed-length investigation whose output is knowledge, not production code). Pool known risks into one shared buffer at the end instead of padding every task.
 
-- **Spike:** "1 day: run the sandbox, sign and verify one transaction, read the IPN spec". When the timebox ends, stop, report and re-estimate. Output: notes, an [ADR](/posts/adr-va-quality-requirement) or a throwaway prototype.
+- **Spike:** "1 day: run the sandbox, sign and verify one transaction, read the IPN spec". When the timebox ends, stop, report and re-estimate. Output: notes, an [ADR](/en/posts/adr-va-quality-requirement) or a throwaway prototype.
 - **Per-task padding** gets eaten by Parkinson's law (work expands to fill the time available). A **shared buffer** (critical-chain style) is visible and spent deliberately.
 - **Risk register:** probability, impact (days), early warning sign, mitigation. Do high-impact risks you can tackle early first.
 
@@ -174,7 +174,7 @@ Cutting scope is reversible: the cut part ships later. Cutting quality (no tests
 
 ## 9. Worked example: adding VNPay payment to the booking service
 
-**Key idea:** split the flow from [integrating a VNPay-style payment gateway](/posts/tich-hop-cong-thanh-toan-vnpay) into vertical slices, estimate three points, separate external dependencies and convert to calendar time: about 5 weeks for one dev.
+**Key idea:** split the flow from [integrating a VNPay-style payment gateway](/en/posts/tich-hop-cong-thanh-toan-vnpay) into vertical slices, estimate three points, separate external dependencies and convert to calendar time: about 5 weeks for one dev.
 
 Assumptions: the booking service already holds seats with an expiry; redirect payment with domestic cards only; one dev who knows Spring Boot. Figures are ideal days, illustrative estimates.
 
@@ -239,7 +239,7 @@ The spike has O = M = P because it's a timebox: it can't slip in time, only in o
 Requirement: an admin picks a date range and receives a CSV file of up to 200,000 rows by email when it's ready. Split it into vertical slices, estimate three points, compute total E and write the estimate message.
 
 ::::deep[Solution to exercise 1]
-200,000 rows shouldn't be exported synchronously inside a request, so this needs an [asynchronous job](/posts/rest-api-async-job-va-idempotency-key).
+200,000 rows shouldn't be exported synchronously inside a request, so this needs an [asynchronous job](/en/posts/rest-api-async-job-va-idempotency-key).
 
 | # | Slice | O | M | P | E |
 | --- | --- | --- | --- | --- | --- |

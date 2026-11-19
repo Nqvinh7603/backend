@@ -105,6 +105,8 @@ In a container the limit is the cgroup's `memory.max` (a cgroup is a group of pr
 | Typical cause | a heap leak, `-Xmx` too small | heap plus off-heap memory over the limit |
 | Fix | analyze the heap dump | shrink the heap relative to the limit, measure with NMT |
 
+Exit 137 is one of the "signatures" that let you recognise an incident pattern fast while on call; the table of eight common backend incident patterns is in the [incident handling and postmortems post](/en/posts/xu-ly-su-co-va-postmortem).
+
 ## 3. The JVM in a container: the heap is only one part
 
 **Key idea:** a JVM's RSS is the heap plus several off-heap regions, usually a few hundred MB. By default the JVM takes 25% of the memory limit as the max heap; to size it properly, measure with Native Memory Tracking (NMT).

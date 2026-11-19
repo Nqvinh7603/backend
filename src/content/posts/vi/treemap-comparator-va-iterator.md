@@ -43,7 +43,7 @@ flowchart TD
 
 **Ý chính:** `TreeMap` giữ key luôn được sắp xếp, đổi lại mỗi thao tác tốn O(log n) thay vì O(1). Chọn nó khi cần thứ tự theo key hoặc hỏi "key gần nhất, key trong khoảng".
 
-`TreeMap` là **cây đỏ-đen** (red-black tree, cây nhị phân tìm kiếm tự cân bằng để không bao giờ bị lệch thành một đường thẳng). `TreeSet` thực chất là một `TreeMap` chỉ dùng phần key.
+`TreeMap` là **cây đỏ-đen** (red-black tree, cây nhị phân tìm kiếm tự cân bằng để không bao giờ bị lệch thành một đường thẳng). `TreeSet` thực chất là một `TreeMap` chỉ dùng phần key. BST bên dưới hoạt động thế nào (inorder ra dãy tăng, kiểm tra BST bằng khoảng min–max) và bài lịch đặt phòng dùng `floorEntry`/`ceilingKey` có ở [bài luyện phỏng vấn cây và heap](/posts/cay-va-heap-cho-phong-van).
 
 Thứ tự lấy từ một trong hai nguồn:
 

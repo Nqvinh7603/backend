@@ -143,6 +143,8 @@ Java 21 (JEP 431) thêm interface `SequencedCollection` với `getFirst()`, `get
 
 \* amortized.
 
+`PriorityQueue` là min-heap mặc định; cách dùng nó cho top-K, gộp K danh sách và median của luồng có ở [bài luyện phỏng vấn cây và heap](/posts/cay-va-heap-cho-phong-van).
+
 :::pitfall[`List.of` là bất biến, `Arrays.asList` có kích thước cố định]{level=junior}
 - `List.of(...)` trả về list **bất biến**: `add` ném `UnsupportedOperationException`, và không chấp nhận `null`.
 - `Arrays.asList(...)` trả về list **kích thước cố định**, bọc mảng gốc: `set` được, `add`/`remove` thì không; sửa list là sửa mảng.

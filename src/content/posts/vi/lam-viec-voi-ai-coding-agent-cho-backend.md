@@ -77,6 +77,8 @@ Nếu có người khác sẽ đọc code này (kể cả chính bạn sáu thá
 | Chuẩn bị phỏng vấn | Phỏng vấn không có AI | 2–4 tuần trước phỏng vấn giảm AI, tự giải và tự giải thích |
 | Debug sự cố phức tạp | AI thiếu dữ liệu runtime, timing, tương tác giữa service | Dùng AI để liệt kê giả thuyết, bạn tự đo và loại trừ |
 
+Kèm junior trong thời có AI (bắt giải thích từng dòng, làm tay lần đầu, dạy soi các chỗ biên) có ở mục cuối [bài mentoring cho senior engineer](/posts/mentoring-cho-senior-engineer).
+
 :::pitfall[Endpoint xoá user do AI sinh trông đúng nhưng thiếu quy tắc nghiệp vụ]{level=senior}
 Ví dụ kinh điển trong tài liệu khoá học: AI sinh `@PreAuthorize("hasRole('ADMIN')")` trên `DELETE /users/{id}` rồi gọi `deleteById`. Về kỹ thuật thì chạy. Nhưng nó không hỏi: admin có được xoá chính mình không, có xoá được super admin không, xoá user có kéo theo dữ liệu quan trọng không, ai xoá ai lúc nào có được ghi audit không.
 

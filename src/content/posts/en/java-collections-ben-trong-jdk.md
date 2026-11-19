@@ -143,6 +143,8 @@ Java 21 (JEP 431) added the `SequencedCollection` interface with `getFirst()`, `
 
 \* amortized.
 
+`PriorityQueue` is a min-heap by default; using it for top-K, merging K lists and the median of a stream is in the [trees and heaps interview post](/en/posts/cay-va-heap-cho-phong-van).
+
 :::pitfall[`List.of` is immutable and `Arrays.asList` is fixed-size]{level=junior}
 - `List.of(...)` returns an **immutable** list: `add` throws `UnsupportedOperationException`, and `null` isn't allowed.
 - `Arrays.asList(...)` returns a **fixed-size** list backed by the original array: `set` works, `add`/`remove` don't, and writing to the list writes to the array.

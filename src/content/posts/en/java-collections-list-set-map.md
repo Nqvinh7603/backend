@@ -333,7 +333,7 @@ static Map<String, Integer> countWords(String text) {
 
 - Normalize case; split on anything that **isn't** a letter or digit (`\p{L}` also matches accented letters).
 - Use `merge` instead of a `containsKey` + `put` pair.
-- If you only need counts and not ordering, `HashMap` is faster. With streams: `Collectors.groupingBy(w -> w, Collectors.counting())`.
+- If you only need counts and not ordering, `HashMap` is faster. With streams: `Collectors.groupingBy(w -> w, Collectors.counting())`. Collectors, `toMap` with duplicate keys and other stream traps are in the [lambdas and Stream API post](/en/posts/lambda-va-stream-api).
 ::::
 
 ### Exercise 3: Count distinct values with HashSet

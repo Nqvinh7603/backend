@@ -279,6 +279,8 @@ static String describe(Object o) {
 ```
 :::
 
+Combining a pattern switch with sealed interfaces and record patterns (no `default`, and a new subtype is a compile error wherever it isn't handled) is in the [Java 17 and 21 post](/en/posts/java-17-21-record-sealed-pattern-matching).
+
 Types you can switch on: `byte`, `short`, `char`, `int` and their wrappers, `String`, enums, and since Java 21 any reference type (with patterns). `long`, `float`, `double` and `boolean` **can't** be used in a classic switch. `case` labels must be compile-time constants.
 
 The slides list "var" among the supported types, but `var` is not a type; it is only a variable whose type is inferred as one of the types above.

@@ -370,7 +370,7 @@ TimSort may then throw `IllegalArgumentException: Comparison method violates its
 :::tradeoff[Sort in the database or in the application]{level=mid}
 The practical rule: **sort where the data lives**. `ORDER BY created_at DESC LIMIT 20` with an index on `created_at` lets the database read 20 rows in index order without sorting anything. Pulling a million rows into the application to `list.sort(...)` them costs network, heap and GC pressure.
 
-Sort in the application only when the data is already in memory, or the order depends on logic you can't express in SQL. For a "top K" over a large stream, use a size-K `PriorityQueue`, O(n log K), instead of sorting everything.
+Sort in the application only when the data is already in memory, or the order depends on logic you can't express in SQL. For a "top K" over a large stream, use a size-K `PriorityQueue`, O(n log K), instead of sorting everything. Top-K, merging K sorted lists and the median of a stream with two heaps are practised in the [trees and heaps interview post](/en/posts/cay-va-heap-cho-phong-van).
 :::
 
 ## Interactive visualisations

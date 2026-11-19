@@ -197,7 +197,7 @@ Cách tránh: đo từ góc nhìn người dùng trước (RUM — đo trên tr�
 4. Vì sao request thứ hai tạo payment mới? API không có idempotency key, bảng payment không có unique constraint theo order.
 5. Vì sao không có? Thiết kế giả định "client không bao giờ retry".
 
-Sửa: Idempotency-Key + unique constraint (xem [Idempotency trong hệ thống phân tán](/posts/idempotency-trong-he-thong-phan-tan)), và thêm câu "retry thì sao?" vào checklist thiết kế mọi API ghi.
+Sửa: Idempotency-Key + unique constraint (xem [Idempotency trong hệ thống phân tán](/posts/idempotency-trong-he-thong-phan-tan)), và thêm câu "retry thì sao?" vào checklist thiết kế mọi API ghi. Đặt 5 Whys vào một postmortem blameless đầy đủ (dòng thời gian, ảnh hưởng, action item có owner và hạn) có ở [bài xử lý sự cố và postmortem](/posts/xu-ly-su-co-va-postmortem).
 
 :::pitfall[5 Whys dừng lại ở "lỗi do người"]{level=senior}
 Kết thúc bằng "vì dev A quên kiểm tra" là chưa đến gốc. Hỏi tiếp: vì sao hệ thống cho phép quên mà không ai phát hiện — thiếu test, constraint ở DB, checklist review hay alert? Gốc tốt sửa được ở mức hệ thống hoặc quy trình, để người sau không thể mắc lại. Sự cố thường có nhiều nhánh nguyên nhân, nên kết hợp 5 Whys với causal diagram.

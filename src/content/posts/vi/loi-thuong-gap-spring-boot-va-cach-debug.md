@@ -232,6 +232,8 @@ Rồi tạo cấu hình "Remote JVM Debug" trỏ tới port 5005. Không mở po
 4. **Kiểm lại bằng cách làm hỏng**: như lab đã làm với handler `AccessDeniedException`: bỏ bản sửa đi, thấy test đỏ lại, mới chắc đó là nguyên nhân.
 5. **Giữ lại test** để lỗi không quay lại (regression test).
 
+Quy trình này dành cho lỗi tái hiện được trên máy mình; lỗi đang xảy ra trên production thì giảm thiệt hại trước (rollback, tắt feature flag) rồi mới tìm nguyên nhân, xem [bài xử lý sự cố và postmortem](/posts/xu-ly-su-co-va-postmortem).
+
 Khi nhờ AI hỗ trợ, đưa cho nó đúng ba thứ: đoạn code liên quan, thông điệp lỗi đầy đủ (kể cả `Caused by`), và điều bạn mong đợi so với điều xảy ra. Dán cả trăm dòng log không có code thì nó chỉ đoán.
 ::::
 

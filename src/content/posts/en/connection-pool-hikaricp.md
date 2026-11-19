@@ -233,7 +233,7 @@ Tomcat's 200 threads with a 10-connection Hikari pool: when the DB is slow, up t
 | `hikaricp.connections.timeout` | Failed borrows | Anything above 0 |
 | `hikaricp.connections.creation` | Time to create a connection | Created too often: `maxLifetime` too short or the DB is cutting connections |
 
-`usage` is the most ignored, even though by Little's Law it decides busy connections together with throughput: a rising `usage` p99 warns that the pool will run dry before `pending` does.
+`usage` is the most ignored, even though by Little's Law it decides busy connections together with throughput: a rising `usage` p99 warns that the pool will run dry before `pending` does. When the pool actually runs dry, the signature `active = max` with `pending` > 0 is one of the eight incident patterns in the [incident handling and postmortems post](/en/posts/xu-ly-su-co-va-postmortem).
 
 ## Exercises
 

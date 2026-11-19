@@ -53,7 +53,7 @@ flowchart TD
 | Doanh nghiệp lớn, ngân hàng | Độ tin cậy, bảo mật, khả năng mở rộng, tuân thủ |
 | Sản phẩm B2C đông người dùng | Hiệu năng, độ tin cậy |
 
-Tranh luận thường kéo dài không phải vì ai sai, mà vì hai bên ngầm ưu tiên hai chiều khác nhau. Các chiều này là quality attribute, một trong bốn nhóm architectural driver kéo nhau trong [Kiến trúc phần mềm thực dụng: architectural driver](/posts/kien-truc-phan-mem-thuc-dung-architectural-driver).
+Tranh luận thường kéo dài không phải vì ai sai, mà vì hai bên ngầm ưu tiên hai chiều khác nhau. Các chiều này là quality attribute, một trong bốn nhóm architectural driver kéo nhau trong [Kiến trúc phần mềm thực dụng: architectural driver](/posts/kien-truc-phan-mem-thuc-dung-architectural-driver). Khi tranh luận là với junior bạn đang kèm, [bài mentoring cho senior engineer](/posts/mentoring-cho-senior-engineer) bàn cách hỏi lý do của họ trước, tách khẩu vị khỏi nguyên tắc và disagree and commit.
 
 ### 1.2 Dimensional trade-off và alternative trade-off
 
@@ -119,7 +119,7 @@ Chọn sweet spot khi vấn đề không phải lõi cạnh tranh, deadline gầ
 Câu mẫu: "Em chọn X vì ưu tiên A và B; đổi lại mình chấp nhận C; nếu tải vượt N thì chuyển sang Y."
 :::
 
-**Đánh giá thấp cái chưa biết.** Công nghệ mới có harmful effect chưa ai trong team gặp: bug bản đầu, thiếu tài liệu, khó tuyển người, chưa có công cụ monitoring. Đó là lý do của phong trào **boring technology**: mỗi công ty chỉ có vài "token đổi mới", tiêu vào thứ tạo khác biệt, còn lại dùng thứ nhàm chán đã biết rõ cách hỏng.
+**Đánh giá thấp cái chưa biết.** Công nghệ mới có harmful effect chưa ai trong team gặp: bug bản đầu, thiếu tài liệu, khó tuyển người, chưa có công cụ monitoring. Đó là lý do của phong trào **boring technology**: mỗi công ty chỉ có vài "token đổi mới", tiêu vào thứ tạo khác biệt, còn lại dùng thứ nhàm chán đã biết rõ cách hỏng. Với ước lượng thời gian cũng vậy: điều chưa biết thì đừng đoán, mà timebox một spike như ở [bài ước lượng và chia việc](/posts/uoc-luong-va-chia-viec).
 
 ::::deep[Boring technology hay công nghệ mới: quy tắc chọn]
 :::tradeoff[Boring technology vs công nghệ mới]{level=senior}

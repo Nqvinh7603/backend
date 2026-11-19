@@ -9,7 +9,7 @@ series: backend-fundamentals
 tags: [thread-lifecycle, runnable, callable, start-vs-run, interrupt]
 ---
 
-> **Threads and concurrency in Java** series: **1. Creating threads and the lifecycle** · [2. Race conditions, volatile, deadlocks](/en/posts/race-condition-volatile-deadlock) · [3. ExecutorService and virtual threads](/en/posts/executorservice-va-virtual-thread)
+> **Threads and concurrency in Java** series: **1. Creating threads and the lifecycle** · [2. Race conditions, volatile, deadlocks](/en/posts/race-condition-volatile-deadlock) · [3. ExecutorService and virtual threads](/en/posts/executorservice-va-virtual-thread) · [4. CompletableFuture](/en/posts/completablefuture-va-lap-trinh-bat-dong-bo)
 
 Tomcat, HikariCP, `@Scheduled` and Kafka consumers all run on **threads**; when a counter drifts, the app freezes or user A sees user B's data, the person who understands threads is the one who finds the cause. After this post you can create threads with `Thread`/`Runnable`/`Callable`, read the six thread states and stop a thread properly with `interrupt`. You need basic Java and [exceptions](/en/posts/exception-trong-java); [part 2](/en/posts/race-condition-volatile-deadlock) covers race conditions, `volatile` and deadlocks, [part 3](/en/posts/executorservice-va-virtual-thread) thread pools, virtual threads and `ThreadLocal` (demos run on JDK 21).
 
@@ -183,7 +183,7 @@ public class CallableDemo {
 - `get()` blocks until the result is ready; in production always use the timeout overload.
 - An exception in the task is wrapped in `ExecutionException`; the original is in `getCause()`.
 - `cancel(true)` interrupts the thread running the task (it only really stops if the task respects interruption, section 4).
-- To chain async steps, use `CompletableFuture`; a plain `Future` only has a blocking `get()`.
+- To chain async steps, use `CompletableFuture`; a plain `Future` only has a blocking `get()`. Chaining steps, combining results, errors and timeouts are in [part 4](/en/posts/completablefuture-va-lap-trinh-bat-dong-bo).
 
 :::tradeoff[`extends Thread` vs `Runnable` vs `Callable`]{level=junior}
 - **`extends Thread`**: mixes the work with how it runs. You lose your one superclass, it doesn't fit a thread pool, and every run needs a new thread. Almost never used.

@@ -232,6 +232,8 @@ Then create a "Remote JVM Debug" configuration pointing at port 5005. Never open
 4. **Confirm by breaking it**: as the lab did with the `AccessDeniedException` handler: remove the fix, see the test go red again, and only then be sure it was the cause.
 5. **Keep the test** so the bug can't come back (a regression test).
 
+This routine is for bugs you can reproduce locally; when it is failing in production right now, mitigate first (roll back, turn the feature flag off) and look for the cause after, see the [incident handling and postmortems post](/en/posts/xu-ly-su-co-va-postmortem).
+
 When asking an AI for help, give it exactly three things: the relevant code, the full error message (including `Caused by`), and what you expected versus what happened. A hundred lines of log without code only gets you a guess.
 ::::
 

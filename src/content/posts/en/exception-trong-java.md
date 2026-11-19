@@ -440,6 +440,8 @@ If both the body and `close()` throw, the body's exception is primary and the `c
 - `Future`/`CompletableFuture`: it's wrapped and surfaces on `get()`/`join()` (as `ExecutionException`/`CompletionException`).
 - A `void` `@Async` method: it goes to the `AsyncUncaughtExceptionHandler` (which just logs by default).
 - A plain thread: the `UncaughtExceptionHandler`.
+
+Why you unwrap `CompletionException` before checking the error type, and how `exceptionally` differs from `handle`, is in the [CompletableFuture post](/en/posts/completablefuture-va-lap-trinh-bat-dong-bo).
 :::
 
 ## Useful phrases for interviews

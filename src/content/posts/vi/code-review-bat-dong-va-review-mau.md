@@ -51,7 +51,7 @@ flowchart TD
 6. **Đưa ra cả nhóm**, rồi leo thang nếu cần: tech lead hoặc solution architect, sau đó head of engineering.
 7. **Disagree and commit**: khi đã quyết, người không đồng ý vẫn làm theo hết sức. Quyết định được ghi thành [ADR](/posts/adr-va-quality-requirement) (Architecture Decision Record, văn bản ngắn ghi quyết định và lý do) cùng điều kiện để xem lại.
 
-Quy tắc thực dụng: sau **hai vòng** comment qua lại cùng một điểm, chuyển sang nói chuyện trực tiếp 15 phút, rồi ghi kết luận vào MR cho người đọc sau.
+Quy tắc thực dụng: sau **hai vòng** comment qua lại cùng một điểm, chuyển sang nói chuyện trực tiếp 15 phút, rồi ghi kết luận vào MR cho người đọc sau. Khi người bất đồng là junior bạn đang kèm, [bài mentoring cho senior engineer](/posts/mentoring-cho-senior-engineer) bàn cách tách khẩu vị khỏi nguyên tắc, hỏi lý do của họ trước và không thắng bằng chức danh.
 
 ### Case study: chờ kết quả kiểm tra gian lận đến 5 phút
 

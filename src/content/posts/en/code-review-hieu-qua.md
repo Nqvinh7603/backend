@@ -36,7 +36,7 @@ Related: [Git and commit conventions](/en/posts/git) for the author's side; [Cle
    - **Codebase**: design, maintainability, consistency. Tests don't measure these, but they decide how fast the team moves six months from now.
 2. **Growing people.** Hard skills: the reviewer learns code they didn't know, the author learns better ways to do things. Soft skills: the author practises presenting a change, the reviewer practises giving feedback people actually want to hear.
 
-A side effect: **knowledge spreads**. Every piece of code has at least two people who understand it, so one person's holiday doesn't stall the team (a higher "bus factor" — how many people the team can lose before the project stalls). Finding every bug is the job of tests and CI.
+A side effect: **knowledge spreads**. Every piece of code has at least two people who understand it, so one person's holiday doesn't stall the team (a higher "bus factor" — how many people the team can lose before the project stalls). Finding every bug is the job of tests and CI. Using review to teach newcomers (ask before telling, explain why, two or three key lessons per PR) is covered in the [mentoring post](/en/posts/mentoring-cho-senior-engineer).
 
 :::tradeoff[Review before merge, after merge, or pair programming]{level=senior}
 - **Before merge** (the GitHub/GitLab default): stops problems before they reach main and leaves a written discussion. The price: waiting time, and an easy bottleneck.

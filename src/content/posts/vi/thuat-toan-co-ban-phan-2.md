@@ -370,7 +370,7 @@ Khi đó TimSort có thể ném `IllegalArgumentException: Comparison method vio
 :::tradeoff[Sort ở database hay ở ứng dụng]{level=mid}
 Quy tắc thực tế: **sort ở nơi dữ liệu nằm**. `ORDER BY created_at DESC LIMIT 20` có index trên `created_at` thì database chỉ đọc 20 dòng theo thứ tự index, không sort gì cả. Kéo 1 triệu dòng lên ứng dụng để `list.sort(...)` tốn mạng, tốn heap, tạo áp lực GC.
 
-Chỉ sort ở ứng dụng khi dữ liệu đã sẵn trong bộ nhớ, hoặc thứ tự phụ thuộc logic không viết được bằng SQL. Cần "top K" trong luồng dữ liệu lớn thì dùng `PriorityQueue` kích thước K, O(n log K), thay vì sort toàn bộ.
+Chỉ sort ở ứng dụng khi dữ liệu đã sẵn trong bộ nhớ, hoặc thứ tự phụ thuộc logic không viết được bằng SQL. Cần "top K" trong luồng dữ liệu lớn thì dùng `PriorityQueue` kích thước K, O(n log K), thay vì sort toàn bộ. Top-K, gộp K danh sách đã sắp xếp và median của luồng bằng hai heap được luyện kỹ ở [bài luyện phỏng vấn cây và heap](/posts/cay-va-heap-cho-phong-van).
 :::
 
 ## Xem minh hoạ trực quan

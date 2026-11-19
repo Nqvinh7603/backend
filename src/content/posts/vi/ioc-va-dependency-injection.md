@@ -372,7 +372,7 @@ sequenceDiagram
 ```
 
 :::pitfall[@Transactional và @Async bị bỏ qua khi self-invocation]{level=mid}
-**Self-invocation** (gọi `this.otherMethod()` trong cùng class) không đi qua proxy, nên `@Transactional`/`@Async` trên `otherMethod` **bị bỏ qua**. Cách sửa: tách sang bean khác (sạch nhất), hoặc inject chính mình qua `@Lazy`/`ObjectProvider` (không đẹp).
+**Self-invocation** (gọi `this.otherMethod()` trong cùng class) không đi qua proxy, nên `@Transactional`/`@Async` trên `otherMethod` **bị bỏ qua**. Cách sửa: tách sang bean khác (sạch nhất), hoặc inject chính mình qua `@Lazy`/`ObjectProvider` (không đẹp). Với `@Async`, lỗi này không báo gì mà method chỉ lặng lẽ chạy đồng bộ trên thread của caller; xem [bài CompletableFuture](/posts/completablefuture-va-lap-trinh-bat-dong-bo).
 :::
 
 :::pitfall[Annotation trên method private hoặc final không có tác dụng với CGLIB proxy]{level=mid}

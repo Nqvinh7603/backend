@@ -53,7 +53,7 @@ flowchart TD
 | Large enterprise, bank | Reliability, security, scalability, compliance |
 | B2C product with many users | Performance, reliability |
 
-Arguments drag on not because anyone is wrong, but because the two sides silently prioritise different dimensions. These dimensions are quality attributes, one of the four groups of architectural drivers that pull on each other in [Pragmatic software architecture: architectural drivers](/en/posts/kien-truc-phan-mem-thuc-dung-architectural-driver).
+Arguments drag on not because anyone is wrong, but because the two sides silently prioritise different dimensions. These dimensions are quality attributes, one of the four groups of architectural drivers that pull on each other in [Pragmatic software architecture: architectural drivers](/en/posts/kien-truc-phan-mem-thuc-dung-architectural-driver). When the argument is with a junior you mentor, the [mentoring post](/en/posts/mentoring-cho-senior-engineer) covers asking for their reasoning first, separating taste from principle, and disagree and commit.
 
 ### 1.2 Dimensional and alternative trade-offs
 
@@ -119,7 +119,7 @@ Pick a sweet spot when the problem isn't your competitive core, the deadline is 
 A template: "I chose X because A and B matter most; in exchange we accept C; if load goes beyond N we'd move to Y."
 :::
 
-**Underestimating the unknown.** New technology has harmful effects nobody on the team has hit yet: early-version bugs, thin documentation, a small hiring pool, missing monitoring tools. That's the reasoning behind the **boring technology** movement: every company has only a few "innovation tokens", so spend them on what differentiates you and use boring tools, whose failure modes are well understood, for everything else.
+**Underestimating the unknown.** New technology has harmful effects nobody on the team has hit yet: early-version bugs, thin documentation, a small hiring pool, missing monitoring tools. That's the reasoning behind the **boring technology** movement: every company has only a few "innovation tokens", so spend them on what differentiates you and use boring tools, whose failure modes are well understood, for everything else. The same goes for time estimates: don't guess at unknowns, timebox a spike, as in the [estimating and breaking down work post](/en/posts/uoc-luong-va-chia-viec).
 
 ::::deep[Boring or new technology: a rule for choosing]
 :::tradeoff[Boring technology vs new technology]{level=senior}

@@ -36,7 +36,7 @@ Bài liên quan: [Git và commit convention](/posts/git) cho phía tác giả; [
    - **Codebase**: thiết kế, khả năng bảo trì, tính nhất quán. Test không đo được những thứ này, nhưng chúng quyết định tốc độ của team sau sáu tháng.
 2. **Phát triển con người.** Hard skill: reviewer học phần code mình chưa biết, tác giả học cách làm tốt hơn. Soft skill: tác giả tập trình bày thay đổi, reviewer tập góp ý sao cho người ta muốn nghe.
 
-Hệ quả phụ: **kiến thức lan ra**. Mỗi phần code có ít nhất hai người hiểu, nên một người nghỉ không làm team đứng (tăng "bus factor" — số người team mất đi thì dự án đứng). Tìm mọi bug là việc của test và CI.
+Hệ quả phụ: **kiến thức lan ra**. Mỗi phần code có ít nhất hai người hiểu, nên một người nghỉ không làm team đứng (tăng "bus factor" — số người team mất đi thì dự án đứng). Tìm mọi bug là việc của test và CI. Dùng review như một buổi dạy người mới (hỏi trước khi chỉ, giải thích vì sao, mỗi PR chỉ 2–3 điểm học chính) có ở [bài mentoring cho senior engineer](/posts/mentoring-cho-senior-engineer).
 
 :::tradeoff[Review trước khi merge, sau khi merge, hay pair programming]{level=senior}
 - **Trước khi merge** (mặc định của GitHub/GitLab): chặn lỗi trước khi vào nhánh chính, để lại lịch sử thảo luận. Giá: độ trễ chờ review, dễ thành nút cổ chai.

@@ -9,6 +9,8 @@ series: backend-fundamentals
 tags: [completablefuture, async, forkjoinpool, spring-async, structured-concurrency]
 ---
 
+> Cụm bài **Thread và concurrency trong Java**: [1. Tạo thread và vòng đời](/posts/thread-va-concurrency-co-ban) · [2. Race condition, volatile, deadlock](/posts/race-condition-volatile-deadlock) · [3. ExecutorService và virtual thread](/posts/executorservice-va-virtual-thread) · **4. CompletableFuture**
+
 API dashboard gọi ba service: gọi lần lượt thì người dùng chờ tổng, gọi song song thì chỉ chờ cái chậm nhất. Bài này chỉ cách làm việc đó bằng `CompletableFuture` cho đúng (executor, lỗi, timeout, trace id), và khi nào nên viết code blocking trên virtual thread thay vì chuỗi callback. Nên đọc trước [ExecutorService và virtual thread](/posts/executorservice-va-virtual-thread); mọi số đo trong bài là từ JDK 21 trên máy 10 core của mình.
 
 :::summary

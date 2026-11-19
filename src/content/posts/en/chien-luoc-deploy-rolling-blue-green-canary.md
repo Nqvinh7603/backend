@@ -266,7 +266,7 @@ sequenceDiagram
 | Saturation | CPU throttling, connection waits, GC pauses | Correct but more expensive |
 | Business signal | Orders per minute, payment success rate | Catches "200 OK but wrong" |
 
-Burn rate says how many times faster than allowed the error budget is being spent: a 99.9% SLO allows 0.1% errors, so a canary at 0.5% errors has a burn rate of 5. Google's SRE workbook alerts on a burn rate of 14.4 sustained for an hour, which has used 2% of a 30-day budget (see [SLOs and error budgets](/en/posts/nguyen-tac-scalability-performance-availability)).
+Burn rate says how many times faster than allowed the error budget is being spent: a 99.9% SLO allows 0.1% errors, so a canary at 0.5% errors has a burn rate of 5. Google's SRE workbook alerts on a burn rate of 14.4 sustained for an hour, which has used 2% of a 30-day budget (see [SLOs and error budgets](/en/posts/nguyen-tac-scalability-performance-availability)). When the bad signal only shows up after a full rollout, rolling back is the first mitigation step in the [incident handling and postmortems post](/en/posts/xu-ly-su-co-va-postmortem).
 
 :::pitfall[A 1% canary sees too few requests to conclude anything]{level=senior}
 At 20 requests per second, a 1% canary gets 0.2 per second: 120 requests in ten minutes. One error is 0.8%, and zero errors proves nothing. Work out the sample size first, raise the weight or lengthen the step, and tag metrics and [traces](/en/posts/distributed-tracing-opentelemetry) with `version` so the two groups can be separated.

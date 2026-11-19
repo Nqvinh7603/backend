@@ -109,7 +109,7 @@ public record ApiResponse<T>(String message, T data, PageMeta meta) {
 
 **Ý chính:** request DTO là hợp đồng đầu vào (có validation), response DTO là hợp đồng đầu ra (chỉ field được phép lộ). Entity là chi tiết lưu trữ, không đi qua biên HTTP.
 
-DTO (data transfer object) là object chỉ để chở dữ liệu qua biên. Java record hợp làm DTO: bất biến, có sẵn `equals`/`toString`, Jackson đọc ghi được không cần setter.
+DTO (data transfer object) là object chỉ để chở dữ liệu qua biên. Java record hợp làm DTO: bất biến, có sẵn `equals`/`toString`, Jackson đọc ghi được không cần setter. Compact constructor để chuẩn hoá dữ liệu, và vì sao record làm DTO tốt nhưng không làm JPA entity, có ở [bài Java 17 và 21](/posts/java-17-21-record-sealed-pattern-matching).
 
 ```java
 /** Hợp đồng đầu vào: validation nằm ở đây, không nằm trên entity. */

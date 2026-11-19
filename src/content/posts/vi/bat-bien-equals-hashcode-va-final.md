@@ -79,6 +79,8 @@ public record Money(BigDecimal amount, String currency) {
 }
 ```
 
+Record làm DTO, ghép với sealed interface, và vì sao không dùng làm JPA entity có ở [bài Java 17 và 21](/posts/java-17-21-record-sealed-pattern-matching).
+
 :::pitfall[Record chỉ bất biến nông]{level=mid}
 Record chỉ bất biến *nông*: field không gán lại được, nhưng object bên trong vẫn sửa được. Record chứa `List` có thể sửa thì vẫn phải `List.copyOf` trong compact constructor.
 :::

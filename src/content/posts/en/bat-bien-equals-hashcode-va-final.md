@@ -79,6 +79,8 @@ public record Money(BigDecimal amount, String currency) {
 }
 ```
 
+Records as DTOs, combined with sealed interfaces, and why they don't work as JPA entities are covered in the [Java 17 and 21 post](/en/posts/java-17-21-record-sealed-pattern-matching).
+
 :::pitfall[Records are only shallowly immutable]{level=mid}
 Records are only *shallowly* immutable: fields can't be reassigned, but the objects inside can still change. A record holding a mutable `List` still needs `List.copyOf` in its compact constructor.
 :::

@@ -44,6 +44,8 @@ flowchart LR
 - **Bảo vệ DB**: rate limit hoặc **bulkhead** (vách ngăn: giới hạn query cache-miss đồng thời xuống DB). **Circuit breaker** quanh lời gọi Redis: đang lỗi thì báo lỗi ngay, không chờ timeout. Phần không quan trọng thì degrade (lỗi nhanh hoặc dữ liệu mặc định).
 - **Phục hồi cache**: bật persistence (RDB snapshot, AOF) để node khởi động lại có sẵn dữ liệu; **warm-up** (nạp sẵn) key nóng trước khi mở traffic; thêm local cache L1 đỡ phần nóng nhất lúc Redis vắng mặt.
 
+Trong lúc sự cố đang diễn ra, ai điều phối, báo tin thế nào và giảm thiệt hại ra sao trước khi tìm gốc có ở [bài xử lý sự cố và postmortem](/posts/xu-ly-su-co-va-postmortem).
+
 :::pitfall[Cache khởi động lại rỗng có thể giết DB lần hai]{level=senior}
 Khởi động lại Redis rồi mở traffic ngay: cache rỗng, hit rate 0%, toàn bộ tải dội xuống DB vừa hồi phục, DB sập lần nữa. Trước khi mở lại: nạp từ RDB/AOF, warm-up key nóng (lấy danh sách từ metric hoặc log truy cập), và mở traffic từ từ (canary, tăng dần phần trăm) trong khi bulkhead giới hạn query cache-miss xuống DB.
 :::

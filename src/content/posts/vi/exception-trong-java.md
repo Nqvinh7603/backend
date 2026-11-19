@@ -440,6 +440,8 @@ Thân `try` và `close()` cùng ném thì exception của thân là chính, exce
 - `Future`/`CompletableFuture`: exception được gói lại, lộ ra khi `get()`/`join()` (dạng `ExecutionException`/`CompletionException`).
 - Method `void` `@Async`: vào `AsyncUncaughtExceptionHandler` (mặc định chỉ log).
 - Thread thường: vào `UncaughtExceptionHandler`.
+
+Vì sao phải unwrap `CompletionException` trước khi xét loại lỗi, và `exceptionally`/`handle` khác nhau thế nào, có ở [bài CompletableFuture](/posts/completablefuture-va-lap-trinh-bat-dong-bo).
 :::
 
 ## Từ vựng tiếng Anh

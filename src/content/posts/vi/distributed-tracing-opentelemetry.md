@@ -36,6 +36,8 @@ OpenTelemetry (OTel) gom ba loại tín hiệu (telemetry, dữ liệu hệ th�
 | Log | Chuyện gì đã xảy ra ở một chỗ cụ thể? | "payment declined, code=51" |
 | Trace | Request này đi qua đâu, chậm ở đâu? | cây span của một request |
 
+Khi đang có sự cố production, ba tín hiệu này được dùng theo thứ tự cái gì vừa thay đổi → metric → log → trace; quy trình đầy đủ ở [bài xử lý sự cố và postmortem](/posts/xu-ly-su-co-va-postmortem).
+
 ## 2. Trace và span
 
 **Ý chính:** trace là cả hành trình của một request; span là một đoạn công việc trong đó, biết cha của nó. Các span cùng trace id ghép thành cây, vẽ ra thành biểu đồ thác nước.
@@ -197,7 +199,7 @@ Bản này chặt hơn chuẩn ở một điểm: chuẩn yêu cầu bên nhận
 
 Trong một process, context nằm trong `ThreadLocal` (OTel `Context.current()`). Nó mất ở mọi chỗ công việc nhảy sang thread khác hoặc ra khỏi process mà không ai mang theo:
 
-- **`ExecutorService`, `CompletableFuture.supplyAsync`, `@Async`**: Java agent tự bọc các executor phổ biến; tự viết thì dùng `Context.current().wrap(runnable)` hoặc `Context.taskWrapping(executor)`.
+- **`ExecutorService`, `CompletableFuture.supplyAsync`, `@Async`**: Java agent tự bọc các executor phổ biến; tự viết thì dùng `Context.current().wrap(runnable)` hoặc `Context.taskWrapping(executor)`. Bọc executor bằng `TaskDecorator` để mang cả MDC và `SecurityContext` theo có ở [bài CompletableFuture](/posts/completablefuture-va-lap-trinh-bat-dong-bo).
 - **Message broker**: context phải nằm trong header của message. Agent làm sẵn cho Kafka client, RabbitMQ, JMS. Với Kafka, span consumer có cha là span producer, nên một trace kéo dài qua cả phần bất đồng bộ.
 - **Job định kỳ, batch đọc bảng outbox**: không có request đến nên mỗi lần chạy là trace mới. Muốn nối với request gốc thì lưu `traceparent` vào bản ghi outbox và dùng **span link** khi xử lý.
 

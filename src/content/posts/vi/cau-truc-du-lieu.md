@@ -299,7 +299,7 @@ while (!stack.isEmpty()) {
 | `peek()` | Xem phần tử ở đầu, không xoá | O(1) |
 | `size()` | Số phần tử | O(1) |
 
-Ứng dụng: BFS, hàng đợi job, buffer giữa producer và consumer, message queue (Kafka, RabbitMQ là "queue" ở mức hệ thống), thread pool (`ThreadPoolExecutor` dùng một `BlockingQueue`).
+Ứng dụng: BFS, hàng đợi job, buffer giữa producer và consumer, message queue (Kafka, RabbitMQ là "queue" ở mức hệ thống), thread pool (`ThreadPoolExecutor` dùng một `BlockingQueue`). Queue cho BFS và stack cho DFS trên đồ thị và lưới, cùng bẫy đánh dấu visited lúc lấy ra thay vì lúc cho vào, có ở [bài luyện phỏng vấn đồ thị và quy hoạch động](/posts/do-thi-va-quy-hoach-dong).
 
 Giống stack, queue không có truy cập ngẫu nhiên: phải xử lý lần lượt từng phần tử.
 

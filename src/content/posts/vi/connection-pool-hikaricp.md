@@ -233,7 +233,7 @@ Tomcat 200 thread với Hikari 10 connection: DB chậm thì tới 190 thread đ
 | `hikaricp.connections.timeout` | Số lần mượn thất bại | Bất kỳ giá trị nào lớn hơn 0 |
 | `hikaricp.connections.creation` | Thời gian tạo connection | Tạo quá thường: `maxLifetime` quá ngắn hoặc DB cắt connection |
 
-`usage` hay bị bỏ qua nhất, dù theo Little's Law nó cùng throughput quyết định số connection bận: `usage` p99 tăng báo pool sắp cạn trước cả `pending`.
+`usage` hay bị bỏ qua nhất, dù theo Little's Law nó cùng throughput quyết định số connection bận: `usage` p99 tăng báo pool sắp cạn trước cả `pending`. Khi pool đã cạn thật, "chữ ký" `active = max` kèm `pending` > 0 là một trong tám mẫu sự cố ở [bài xử lý sự cố và postmortem](/posts/xu-ly-su-co-va-postmortem).
 
 ## Bài tập
 

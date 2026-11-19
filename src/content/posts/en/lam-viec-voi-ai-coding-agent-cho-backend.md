@@ -77,6 +77,8 @@ If anyone else will read this code (including you in six months), don't vibe cod
 | Interview preparation | Interviews have no AI | 2–4 weeks before, cut AI use, solve and explain on your own |
 | Debugging a complex incident | AI lacks runtime data, timing, cross-service interactions | Use AI to list hypotheses; you measure and eliminate |
 
+Mentoring juniors with AI around (make them explain every line, do it by hand the first time, teach them to check the edges) is the last section of the [mentoring post](/en/posts/mentoring-cho-senior-engineer).
+
 :::pitfall[An AI-generated user delete endpoint looks right but misses business rules]{level=senior}
 The classic example from the course material: AI generates `@PreAuthorize("hasRole('ADMIN')")` on `DELETE /users/{id}` and calls `deleteById`. Technically it works. But it never asks: can an admin delete themselves, can a super admin be deleted, does deleting a user cascade into important data, is there an audit record of who deleted whom and when.
 

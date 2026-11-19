@@ -32,7 +32,7 @@ Code cho biết hệ thống *làm gì*, nhưng không cho biết nó *phải đ
 
 Bốn mục tiêu: **chia sẻ kiến thức** (onboard vài ngày thay vì vài tuần), **làm việc nhóm** (nhiều team cùng hiểu một ranh giới service), **phân tích** (đối chiếu kiến trúc với yêu cầu trước khi xây), **giao tiếp** (product, security, ops, đối tác cần mức chi tiết khác nhau).
 
-Trong quy tắc của khoá học, Cx là chi phí khi không có tài liệu, Cy khi có, Cmd là chi phí viết và duy trì. Ví dụ: người mới mất 3 ngày hỏi về luồng thanh toán (Cx), có tài liệu còn 1 ngày (Cy). Team nhận 6 người mỗi năm, tiết kiệm 12 ngày công; viết mất 3 ngày, cập nhật 2 ngày mỗi năm (Cmd = 5), vậy là đáng. Một script nội bộ hai người dùng thì không.
+Trong quy tắc của khoá học, Cx là chi phí khi không có tài liệu, Cy khi có, Cmd là chi phí viết và duy trì. Ví dụ: người mới mất 3 ngày hỏi về luồng thanh toán (Cx), có tài liệu còn 1 ngày (Cy). Team nhận 6 người mỗi năm, tiết kiệm 12 ngày công; viết mất 3 ngày, cập nhật 2 ngày mỗi năm (Cmd = 5), vậy là đáng. Một script nội bộ hai người dùng thì không. Tài liệu chỉ là một phần của onboarding; phần còn lại (môi trường chạy ngày 1, PR đầu tiên trong tuần 1, buddy, kế hoạch 30-60-90) nằm ở [bài mentoring cho senior engineer](/posts/mentoring-cho-senior-engineer).
 
 :::tradeoff[Viết bao nhiêu tài liệu là đủ]{level=senior}
 - **Quá ít** (chỉ code và README): quyết định bị quên, tranh luận cũ lặp lại mỗi quý, người mới phá ràng buộc mà không biết.

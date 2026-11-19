@@ -333,7 +333,7 @@ static Map<String, Integer> countWords(String text) {
 
 - Chuẩn hoá chữ hoa/thường; tách theo ký tự **không phải chữ/số** (`\p{L}` khớp cả chữ tiếng Việt có dấu).
 - Dùng `merge` thay cặp `containsKey` + `put`.
-- Chỉ cần đếm, không cần thứ tự thì `HashMap` nhanh hơn. Stream API cũng làm được: `Collectors.groupingBy(w -> w, Collectors.counting())`.
+- Chỉ cần đếm, không cần thứ tự thì `HashMap` nhanh hơn. Stream API cũng làm được: `Collectors.groupingBy(w -> w, Collectors.counting())`. Collectors, `toMap` gặp key trùng và các bẫy khác của stream có ở [bài Lambda và Stream API](/posts/lambda-va-stream-api).
 ::::
 
 ### Bài 3: Dùng HashSet đếm số phân biệt

@@ -53,6 +53,8 @@ Nguyên tắc khi ước lượng:
 - **Nguyên tắc 80/20:** 20% dữ liệu nhận 80% lượt đọc, nên cache 20% là đủ đỡ phần lớn tải.
 - **Theo tài nguyên đang có:** tài nguyên dư thì ước thừa khoảng 20%; tài nguyên eo hẹp thì chuẩn bị đường lui (fail-safe, phương án B).
 
+Bài này ước lượng kích cỡ hệ thống; ước lượng thời gian làm một tính năng (báo khoảng kèm độ tin cậy, PERT, spike, thương lượng phạm vi) nằm ở [bài ước lượng và chia việc](/posts/uoc-luong-va-chia-viec).
+
 ## 2. Những con số phải thuộc
 
 **Ý chính:** thuộc vài nhóm con số (thời gian, kích thước, availability, latency) là đủ để tính nhẩm mọi bài. Phần còn lại là phép nhân luỹ thừa 10.

@@ -54,6 +54,8 @@ HttpRequest charge = HttpRequest.newBuilder(URI.create(base + "/charge"))
 // Calling a 3-second endpoint with a 500 ms timeout: HttpTimeoutException after ~501 ms (verified, JDK 21)
 ```
 
+A timeout on a `CompletableFuture` chain (`orTimeout`) only completes the future while the call underneath keeps running, so the real timeout belongs on the client as above; see the [CompletableFuture post](/en/posts/completablefuture-va-lap-trinh-bat-dong-bo).
+
 With Spring 6.1+ and `RestClient`, pass the timeouts through the request factory (a sketch, not run):
 
 ```java
@@ -140,7 +142,7 @@ Retrying a dead service only holds more threads and keeps it from recovering, be
 - **OPEN**: past the threshold, every call is rejected immediately for a while.
 - **HALF_OPEN**: when the wait is over, a few trial calls are allowed; success closes the circuit, failure opens it again.
 
-In microservices, every call between services is a "third party" in this sense: one slow service holds threads all the way up the chain; see [Microservices: when to split and finding service boundaries](/en/posts/microservices-ranh-gioi-service).
+In microservices, every call between services is a "third party" in this sense: one slow service holds threads all the way up the chain; see [Microservices: when to split and finding service boundaries](/en/posts/microservices-ranh-gioi-service). When that chain is already down in production, the order of work (mitigate first, then metrics, logs, traces) is in the [incident handling and postmortems post](/en/posts/xu-ly-su-co-va-postmortem).
 
 ```mermaid
 stateDiagram-v2

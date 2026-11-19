@@ -214,6 +214,8 @@ Với stream, dùng thao tác gộp có sẵn (`count()`, `sum()`, `reduce`, `Co
 | State, nhiều method | Có field, nhiều method, initializer | Không có field riêng |
 | Giữ outer | Luôn có nếu dùng outer (và luôn có nếu class Serializable) | Chỉ khi thân lambda dùng `this`, field hoặc method instance |
 
+Functional interface, method reference và cách lambda chạy trong một Stream pipeline lười có ở [bài Lambda và Stream API](/posts/lambda-va-stream-api).
+
 Khác biệt về `this` thấy rõ nhất khi chạy thử:
 
 ```java

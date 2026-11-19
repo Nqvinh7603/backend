@@ -109,7 +109,7 @@ public record ApiResponse<T>(String message, T data, PageMeta meta) {
 
 **Key idea:** the request DTO is the input contract (with validation), the response DTO is the output contract (only the fields allowed out). The entity is a storage detail and doesn't cross the HTTP boundary.
 
-A DTO (data transfer object) exists only to carry data across a boundary. Java records fit well: immutable, `equals`/`toString` for free, and Jackson reads and writes them without setters.
+A DTO (data transfer object) exists only to carry data across a boundary. Java records fit well: immutable, `equals`/`toString` for free, and Jackson reads and writes them without setters. Compact constructors for normalising input, and why records make good DTOs but poor JPA entities, are in the [Java 17 and 21 post](/en/posts/java-17-21-record-sealed-pattern-matching).
 
 ```java
 /** Input contract: validation lives here, not on the entity. */

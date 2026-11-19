@@ -9,7 +9,9 @@ series: backend-fundamentals
 tags: [completablefuture, async, forkjoinpool, spring-async, structured-concurrency]
 ---
 
-A dashboard API calls three services: call them one after another and the user waits for the sum, call them in parallel and the user waits only for the slowest. This post shows how to do that correctly with `CompletableFuture` (executor, errors, timeouts, trace id), and when to write blocking code on virtual threads instead of a callback chain. Read [ExecutorService and virtual threads](/posts/executorservice-va-virtual-thread) first; every number here comes from JDK 21 on my 10-core machine.
+> **Threads and concurrency in Java** series: [1. Creating threads and the lifecycle](/en/posts/thread-va-concurrency-co-ban) · [2. Race conditions, volatile, deadlocks](/en/posts/race-condition-volatile-deadlock) · [3. ExecutorService and virtual threads](/en/posts/executorservice-va-virtual-thread) · **4. CompletableFuture**
+
+A dashboard API calls three services: call them one after another and the user waits for the sum, call them in parallel and the user waits only for the slowest. This post shows how to do that correctly with `CompletableFuture` (executor, errors, timeouts, trace id), and when to write blocking code on virtual threads instead of a callback chain. Read [ExecutorService and virtual threads](/en/posts/executorservice-va-virtual-thread) first; every number here comes from JDK 21 on my 10-core machine.
 
 :::summary
 - `Future` only has a blocking `get()`; `CompletableFuture` (CF) lets you chain the next step, combine results, and handle errors and timeouts without blocking.
@@ -52,7 +54,7 @@ flowchart LR
 | Timeouts | only `get(timeout)` | `orTimeout`, `completeOnTimeout` (Java 9) |
 | `cancel(true)` | interrupts the running thread | does **not** interrupt, only marks it cancelled |
 
-CF implements both `Future` and `CompletionStage` ("one step in a chain"). The JDK's `HttpClient.sendAsync`, Spring's `@Async` and `KafkaTemplate.send` (Spring Kafka 3) all return a CF. Plain `Future` and `Callable` are in [part 1 of the thread series](/posts/thread-va-concurrency-co-ban).
+CF implements both `Future` and `CompletionStage` ("one step in a chain"). The JDK's `HttpClient.sendAsync`, Spring's `@Async` and `KafkaTemplate.send` (Spring Kafka 3) all return a CF. Plain `Future` and `Callable` are in [part 1 of the thread series](/en/posts/thread-va-concurrency-co-ban).
 
 ::::deep[The methods you'll use, grouped by job]
 - **Start:** `supplyAsync(supplier, executor)` (with a result), `runAsync(runnable, executor)` (no result), `completedFuture(v)`, `failedFuture(ex)` (Java 9).
@@ -134,7 +136,7 @@ C1 handle -> fallback
 C2 whenComplete still rethrows: orders down
 ```
 
-The lesson from B1–B3 (basics in [exceptions in Java](/posts/exception-trong-java)): whether it's wrapped depends on where the error came from. Don't write `if (ex instanceof TimeoutException)`; write an `unwrap` helper that peels off every `CompletionException`/`ExecutionException` first.
+The lesson from B1–B3 (basics in [exceptions in Java](/en/posts/exception-trong-java)): whether it's wrapped depends on where the error came from. Don't write `if (ex instanceof TimeoutException)`; write an `unwrap` helper that peels off every `CompletionException`/`ExecutionException` first.
 
 ```java
 static Throwable unwrap(Throwable t) {
@@ -163,7 +165,7 @@ E3 Future from executor.submit(): interrupted=true
 The Javadoc of `CompletableFuture.cancel` says the `mayInterruptIfRunning` parameter "has no effect", because CF doesn't use interrupts to control processing. A `Future` from `executor.submit()` (a `FutureTask`) does interrupt (E3).
 
 - A timeout on a CF is a **timeout for the waiter**, not for the resource: 16 hung calls on a 16-thread pool means the CFs timed out but the threads are still busy.
-- The timeout that protects resources goes on the client: the HTTP client's read timeout, the JDBC query timeout ([timeouts, retries and circuit breakers](/posts/timeout-retry-va-circuit-breaker)).
+- The timeout that protects resources goes on the client: the HTTP client's read timeout, the JDBC query timeout ([timeouts, retries and circuit breakers](/en/posts/timeout-retry-va-circuit-breaker)).
 - To really stop work: a cancellation flag in the task, a `Future` from `submit()`, or structured concurrency.
 
 :::pitfall[`cancel(true)` on a CompletableFuture doesn't stop running work]{level=senior}
@@ -210,10 +212,10 @@ Three design decisions:
 
 - **Required vs optional branches.** No profile means an error; no reward points means 0 plus a `degraded` flag.
 - **Time budget.** The API's overall timeout is larger than each branch timeout and smaller than the caller's timeout.
-- **Downstream capacity.** 200 req/s × 3 branches = 600 calls/s. You need a bulkhead (a separate limit per downstream) so one slow service can't eat the threads of the other branches, and an HTTP client connection pool big enough for it ([HTTP client pools](/posts/connection-pool-hikaricp)).
+- **Downstream capacity.** 200 req/s × 3 branches = 600 calls/s. You need a bulkhead (a separate limit per downstream) so one slow service can't eat the threads of the other branches, and an HTTP client connection pool big enough for it ([HTTP client pools](/en/posts/connection-pool-hikaricp)).
 
 :::tradeoff[Parallel fan-out: faster, but it multiplies load and failure modes]{level=senior}
-Going parallel cuts latency from the sum to the max, but: load on downstreams spikes at the same moment, the API's p99 follows its slowest branch, and there are more ways to partially fail. Fan out only when the branches are truly independent and latency is a measured problem; if one API calls 10 services, revisit the service boundaries or use pre-aggregated data ([microservice boundaries](/posts/microservices-ranh-gioi-service)).
+Going parallel cuts latency from the sum to the max, but: load on downstreams spikes at the same moment, the API's p99 follows its slowest branch, and there are more ways to partially fail. Fan out only when the branches are truly independent and latency is a measured problem; if one API calls 10 services, revisit the service boundaries or use pre-aggregated data ([microservice boundaries](/en/posts/microservices-ranh-gioi-service)).
 :::
 
 ## 7. Context propagation and Spring `@Async`
@@ -243,11 +245,11 @@ Executor ctxExec = task -> {
 };
 ```
 
-In Spring this logic is a `TaskDecorator` attached to a `ThreadPoolTaskExecutor`. `SecurityContext` has a ready-made `DelegatingSecurityContextAsyncTaskExecutor`; OpenTelemetry tracing has `Context.taskWrapping(executor)` (section "Where context gets lost" in [distributed tracing](/posts/distributed-tracing-opentelemetry)); Micrometer Context Propagation bundles several kinds into one `ContextSnapshot`.
+In Spring this logic is a `TaskDecorator` attached to a `ThreadPoolTaskExecutor`. `SecurityContext` has a ready-made `DelegatingSecurityContextAsyncTaskExecutor`; OpenTelemetry tracing has `Context.taskWrapping(executor)` (section "Where context gets lost" in [distributed tracing](/en/posts/distributed-tracing-opentelemetry)); Micrometer Context Propagation bundles several kinds into one `ContextSnapshot`.
 
 **`@Async` traps** (needs `@EnableAsync`):
 
-- **Calling it from the same class** (`this.sendMail()`) goes straight to the object, not through the proxy, so it runs **synchronously** without any warning; same trap as `@Transactional` ([proxies in Spring](/posts/ioc-va-dependency-injection)).
+- **Calling it from the same class** (`this.sendMail()`) goes straight to the object, not through the proxy, so it runs **synchronously** without any warning; same trap as `@Transactional` ([proxies in Spring](/en/posts/ioc-va-dependency-injection)).
 - The method must be interceptable by the proxy: not `private`, not `final`, called on a Spring-managed bean (not an object you `new`ed).
 - Returning `void` means errors only reach the `AsyncUncaughtExceptionHandler` (logs by default); return `CompletableFuture<T>` so the caller can handle them.
 - The caller's transaction does **not** follow; `@Transactional` on the async method is a new transaction that can't see the caller's uncommitted data.
@@ -274,7 +276,7 @@ try (var vt = Executors.newVirtualThreadPerTaskExecutor()) {
 }
 ```
 
-Configuring virtual threads, pinning and limiting with a semaphore are covered in [ExecutorService and virtual threads](/posts/executorservice-va-virtual-thread); I won't repeat them here.
+Configuring virtual threads, pinning and limiting with a semaphore are covered in [ExecutorService and virtual threads](/en/posts/executorservice-va-virtual-thread); I won't repeat them here.
 
 :::tradeoff[A CompletableFuture chain or virtual threads + blocking code]{level=senior}
 - **Virtual threads + blocking:** easy to read, normal debugging and stack traces, exceptions are plain exceptions, ThreadLocals within the same thread just work. Needs Java 21, and you still limit concurrency per downstream.

@@ -36,6 +36,8 @@ OpenTelemetry (OTel) covers three kinds of signals (telemetry: data a system rep
 | Logs | What happened at this particular point? | "payment declined, code=51" |
 | Traces | Where did this request go, where was it slow? | the span tree of one request |
 
+During a production incident the signals are used in order: what just changed → metrics → logs → traces; the full routine is in the [incident handling and postmortems post](/en/posts/xu-ly-su-co-va-postmortem).
+
 ## 2. Traces and spans
 
 **Key idea:** a trace is a request's whole journey; a span is one piece of work in it that knows its parent. Spans sharing a trace id form a tree, drawn as a waterfall chart.
@@ -197,7 +199,7 @@ It's stricter than the spec in one way: the spec asks receivers to try parsing h
 
 Inside a process, the context lives in a `ThreadLocal` (OTel's `Context.current()`). It's lost wherever work jumps to another thread or leaves the process without someone carrying it:
 
-- **`ExecutorService`, `CompletableFuture.supplyAsync`, `@Async`**: the Java agent wraps common executors for you; without it, use `Context.current().wrap(runnable)` or `Context.taskWrapping(executor)`.
+- **`ExecutorService`, `CompletableFuture.supplyAsync`, `@Async`**: the Java agent wraps common executors for you; without it, use `Context.current().wrap(runnable)` or `Context.taskWrapping(executor)`. Wrapping the executor with a `TaskDecorator` to carry MDC and `SecurityContext` as well is in the [CompletableFuture post](/en/posts/completablefuture-va-lap-trinh-bat-dong-bo).
 - **Message brokers**: the context has to go into the message headers. The agent does this for the Kafka client, RabbitMQ and JMS. With Kafka, the consumer span's parent is the producer span, so one trace covers the asynchronous part too.
 - **Scheduled jobs and batches reading an outbox table**: there's no incoming request, so each run is a new trace. To connect it with the original request, store the `traceparent` in the outbox row and use a **span link** when processing it.
 

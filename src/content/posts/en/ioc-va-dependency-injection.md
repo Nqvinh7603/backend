@@ -372,7 +372,7 @@ sequenceDiagram
 ```
 
 :::pitfall[@Transactional and @Async are ignored on self-invocation]{level=mid}
-**Self-invocation** (calling `this.otherMethod()` inside the same class) skips the proxy, so `@Transactional`/`@Async` on `otherMethod` is **silently ignored**. Fixes: move the method to another bean (cleanest), or inject yourself via `@Lazy`/`ObjectProvider` (ugly).
+**Self-invocation** (calling `this.otherMethod()` inside the same class) skips the proxy, so `@Transactional`/`@Async` on `otherMethod` is **silently ignored**. Fixes: move the method to another bean (cleanest), or inject yourself via `@Lazy`/`ObjectProvider` (ugly). With `@Async` it fails silently: the method just runs synchronously on the caller's thread; see the [CompletableFuture post](/en/posts/completablefuture-va-lap-trinh-bat-dong-bo).
 :::
 
 :::pitfall[Annotations on private or final methods do nothing with CGLIB proxies]{level=mid}

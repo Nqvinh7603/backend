@@ -279,6 +279,8 @@ static String describe(Object o) {
 ```
 :::
 
+Ghép pattern switch với sealed interface và record pattern (không cần `default`, thêm kiểu con là lỗi biên dịch ở mọi chỗ chưa xử lý) có ở [bài Java 17 và 21](/posts/java-17-21-record-sealed-pattern-matching).
+
 Kiểu được switch: `byte`, `short`, `char`, `int` cùng wrapper của chúng, `String`, `enum`, và từ Java 21 là bất kỳ kiểu tham chiếu nào (khi dùng pattern). `long`, `float`, `double`, `boolean` **không** dùng được ở switch cổ điển. Nhãn `case` phải là hằng số lúc biên dịch.
 
 Slide ghi "var" trong danh sách kiểu, nhưng `var` không phải kiểu: nó chỉ là biến có kiểu được suy ra từ một trong các kiểu trên.

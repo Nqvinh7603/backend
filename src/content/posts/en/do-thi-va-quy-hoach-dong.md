@@ -9,9 +9,9 @@ series: backend-fundamentals
 tags: [graph, bfs, dijkstra, union-find, dynamic-programming, topological-sort]
 ---
 
-> Series **Algorithm interview practice**: [1. Trees and heaps](/posts/cay-va-heap-cho-phong-van) · **2. Graphs and dynamic programming**
+> Series **Algorithm interview practice**: [1. Trees and heaps](/en/posts/cay-va-heap-cho-phong-van) · **2. Graphs and dynamic programming**
 
-Eleven common interview problems on graphs and dynamic programming, each with a paraphrased statement, the idea, a tested Java 21 solution, complexity and edge cases. At the end there is a "signal in the problem → technique" table for quick review. Read first: [trees and heaps](/posts/cay-va-heap-cho-phong-van) (BFS, `PriorityQueue`) and [memoization and tabulation](/posts/bai-tap-de-quy-va-sap-xep).
+Eleven common interview problems on graphs and dynamic programming, each with a paraphrased statement, the idea, a tested Java 21 solution, complexity and edge cases. At the end there is a "signal in the problem → technique" table for quick review. Read first: [trees and heaps](/en/posts/cay-va-heap-cho-phong-van) (BFS, `PriorityQueue`) and [memoization and tabulation](/en/posts/bai-tap-de-quy-va-sap-xep).
 
 :::summary
 - Graphs are almost always stored as an **adjacency list**; a 2D grid is an implicit graph where each cell links to its 4 neighbours. BFS/DFS are both O(V + E).
@@ -372,7 +372,7 @@ public class Main {
 
 **Key idea:** use dynamic programming (DP) when the problem asks for **the number of ways**, **a min/max** or **whether it's possible**, and each choice depends only on results of smaller subproblems. Process: define `dp[...]` in one sentence, write the transition, pick the base case, pick the fill order.
 
-**Top-down memo** (recursion plus a cache) is easy to write; a **bottom-up table** (loops) can't overflow the stack and often shrinks memory. Detailed comparison in [the recursion practice post](/posts/bai-tap-de-quy-va-sap-xep).
+**Top-down memo** (recursion plus a cache) is easy to write; a **bottom-up table** (loops) can't overflow the stack and often shrinks memory. Detailed comparison in [the recursion practice post](/en/posts/bai-tap-de-quy-va-sap-xep).
 
 | Problem | `dp` state | Transition |
 | --- | --- | --- |
@@ -565,7 +565,7 @@ public class Main {
 }
 ```
 
-I ran both versions on 500 random arrays (length 0 to 29, values -20 to 19, many duplicates): every result matched. Note that `tails` is **not** a real increasing subsequence of the array; only its length is meaningful. "First element ≥ x" is the lower-bound variant from [binary search](/posts/de-quy-va-tim-kiem-nhi-phan).
+I ran both versions on 500 random arrays (length 0 to 29, values -20 to 19, many duplicates): every result matched. Note that `tails` is **not** a real increasing subsequence of the array; only its length is meaningful. "First element ≥ x" is the lower-bound variant from [binary search](/en/posts/de-quy-va-tim-kiem-nhi-phan).
 ::::
 
 **Complexity:** O(n log n) time, O(n) space. **Edge cases:** an empty array (0); all values equal (1, because it must be strictly increasing).

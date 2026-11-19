@@ -54,6 +54,8 @@ HttpRequest charge = HttpRequest.newBuilder(URI.create(base + "/charge"))
 // Gọi endpoint chậm 3 giây với timeout 500 ms: HttpTimeoutException sau khoảng 501 ms (đã chạy thử, JDK 21)
 ```
 
+Timeout trên chuỗi `CompletableFuture` (`orTimeout`) chỉ hoàn thành future, còn lời gọi bên dưới vẫn chạy tiếp, nên timeout thật phải đặt ở client như trên; xem [bài CompletableFuture](/posts/completablefuture-va-lap-trinh-bat-dong-bo).
+
 Với Spring 6.1+ và `RestClient`, truyền timeout qua request factory (phác thảo, chưa chạy):
 
 ```java
@@ -140,7 +142,7 @@ Retry vào dịch vụ đã chết chỉ giữ thêm thread và làm bên kia kh
 - **OPEN** (mở mạch): lỗi vượt ngưỡng thì từ chối ngay mọi lời gọi trong một khoảng thời gian.
 - **HALF_OPEN** (nửa mở): hết thời gian chờ thì cho vài lời gọi thử; thành công thì đóng lại, thất bại thì mở tiếp.
 
-Trong microservices, mọi lời gọi giữa service đều là "bên thứ ba" theo nghĩa này: một service chậm giữ thread của cả chuỗi phía trên, xem [Microservices: khi nào tách và tìm ranh giới service](/posts/microservices-ranh-gioi-service).
+Trong microservices, mọi lời gọi giữa service đều là "bên thứ ba" theo nghĩa này: một service chậm giữ thread của cả chuỗi phía trên, xem [Microservices: khi nào tách và tìm ranh giới service](/posts/microservices-ranh-gioi-service). Khi chuỗi đó đã sập trên production, thứ tự xử lý (giảm thiệt hại trước, rồi metric, log, trace) có ở [bài xử lý sự cố và postmortem](/posts/xu-ly-su-co-va-postmortem).
 
 ```mermaid
 stateDiagram-v2

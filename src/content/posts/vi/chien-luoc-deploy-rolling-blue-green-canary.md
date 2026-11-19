@@ -266,7 +266,7 @@ sequenceDiagram
 | Saturation | CPU throttle, chờ connection, GC pause | Đúng nhưng tốn tài nguyên hơn |
 | Tín hiệu nghiệp vụ | Số đơn mỗi phút, tỉ lệ thanh toán thành công | Bắt lỗi "trả 200 nhưng sai" |
 
-Burn rate là error budget bị đốt nhanh gấp mấy lần mức cho phép: SLO 99,9% cho lỗi 0,1%, canary lỗi 0,5% là burn rate 5. Sổ tay SRE của Google cảnh báo khi burn rate 14,4 kéo dài một giờ, tức đã đốt 2% budget 30 ngày (xem [SLO và error budget](/posts/nguyen-tac-scalability-performance-availability)).
+Burn rate là error budget bị đốt nhanh gấp mấy lần mức cho phép: SLO 99,9% cho lỗi 0,1%, canary lỗi 0,5% là burn rate 5. Sổ tay SRE của Google cảnh báo khi burn rate 14,4 kéo dài một giờ, tức đã đốt 2% budget 30 ngày (xem [SLO và error budget](/posts/nguyen-tac-scalability-performance-availability)). Khi tín hiệu xấu lộ ra sau khi đã rollout hết, rollback là bước giảm thiệt hại đầu tiên trong [bài xử lý sự cố và postmortem](/posts/xu-ly-su-co-va-postmortem).
 
 :::pitfall[Canary 1% có quá ít request để kết luận]{level=senior}
 Service 20 request/giây, canary 1% chỉ nhận 0,2 request/giây: mười phút được 120 request. Một lỗi là 0,8%, không lỗi nào cũng không chứng minh gì. Tính trước số request cần thiết, tăng trọng số hoặc kéo dài bước, và gắn nhãn `version` vào metric và [trace](/posts/distributed-tracing-opentelemetry) để tách được hai nhóm.

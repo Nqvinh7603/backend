@@ -9,7 +9,7 @@ series: backend-fundamentals
 tags: [race-condition, synchronized, atomic, volatile, happens-before, deadlock]
 ---
 
-> **Threads and concurrency in Java** series: [1. Creating threads and the lifecycle](/en/posts/thread-va-concurrency-co-ban) · **2. Race conditions, volatile, deadlocks** · [3. ExecutorService and virtual threads](/en/posts/executorservice-va-virtual-thread)
+> **Threads and concurrency in Java** series: [1. Creating threads and the lifecycle](/en/posts/thread-va-concurrency-co-ban) · **2. Race conditions, volatile, deadlocks** · [3. ExecutorService and virtual threads](/en/posts/executorservice-va-virtual-thread) · [4. CompletableFuture](/en/posts/completablefuture-va-lap-trinh-bat-dong-bo)
 
 When threads **share data**, three bugs show up: a counter drifts, one thread never sees another thread's change, and two threads wait for each other forever. After this post you can fix all three and find a deadlock in a thread dump. Read [part 1](/en/posts/thread-va-concurrency-co-ban) first, especially the `BLOCKED` state and `join()`; every demo was run on JDK 21.
 
@@ -85,6 +85,8 @@ Two shapes of race you'll see all the time:
 - **Check-then-act**: `if (stock > 0) stock--`, `if (!map.containsKey(k)) map.put(k, v)`, "check that the username is free, then insert". Between the check and the act, another thread has changed the state.
 
 Races aren't limited to one JVM. A cache and a database share no transaction, so a writer deleting a cache key while a slow reader refills it with the old value is also check-then-act. [Cache-aside and keeping the cache consistent with the database](/en/posts/cache-aside-va-invalidation) walks through each of those interleavings and how to close the gap (delete after commit, TTL, versions, leases).
+
+The same read-modify-write bug hides in side-effecting lambdas under `parallel()`: in the [lambdas and Stream API post](/en/posts/lambda-va-stream-api), 100,000 elements added to an outside list came out as 21,630.
 
 The three fixes in the demo:
 

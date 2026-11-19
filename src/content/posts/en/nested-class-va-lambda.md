@@ -214,6 +214,8 @@ With streams, use the built-in reductions (`count()`, `sum()`, `reduce`, `Collec
 | State, multiple methods | Fields, several methods, initializers | No fields of its own |
 | Holds the outer | Whenever it uses the outer (and always if Serializable) | Only if the body uses `this`, a field or an instance method |
 
+Functional interfaces, method references and how lambdas run inside a lazy stream pipeline are in the [lambdas and Stream API post](/en/posts/lambda-va-stream-api).
+
 The `this` difference is easiest to see by running it:
 
 ```java

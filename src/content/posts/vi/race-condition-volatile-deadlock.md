@@ -9,7 +9,7 @@ series: backend-fundamentals
 tags: [race-condition, synchronized, atomic, volatile, happens-before, deadlock]
 ---
 
-> Cụm bài **Thread và concurrency trong Java**: [1. Tạo thread và vòng đời](/posts/thread-va-concurrency-co-ban) · **2. Race condition, volatile, deadlock** · [3. ExecutorService và virtual thread](/posts/executorservice-va-virtual-thread)
+> Cụm bài **Thread và concurrency trong Java**: [1. Tạo thread và vòng đời](/posts/thread-va-concurrency-co-ban) · **2. Race condition, volatile, deadlock** · [3. ExecutorService và virtual thread](/posts/executorservice-va-virtual-thread) · [4. CompletableFuture](/posts/completablefuture-va-lap-trinh-bat-dong-bo)
 
 Khi các thread **dùng chung dữ liệu**, ba lỗi xuất hiện: số đếm bị lệch, thread này không thấy thay đổi của thread kia, và hai thread chờ nhau mãi mãi. Đọc xong, bạn sửa được cả ba và tìm ra deadlock bằng thread dump. Nên đọc [phần 1](/posts/thread-va-concurrency-co-ban) trước, nhất là trạng thái `BLOCKED` và `join()`; mọi demo đã chạy trên JDK 21.
 
@@ -85,6 +85,8 @@ Hai dạng race hay gặp:
 - **Check-then-act** (kiểm tra rồi làm): `if (stock > 0) stock--`, `if (!map.containsKey(k)) map.put(k, v)`, "kiểm tra username tồn tại rồi insert". Giữa lúc kiểm tra và lúc làm, thread khác đã đổi trạng thái.
 
 Race không chỉ có trong một JVM. Cache và database không có giao dịch chung, nên writer xoá cache còn reader chậm nạp lại giá trị cũ cũng là check-then-act. Bài [Cache-aside và bài toán lệch dữ liệu cache–DB](/posts/cache-aside-va-invalidation) dựng lại từng thứ tự xen kẽ đó và cách đóng khe hở (xoá sau commit, TTL, version, lease).
+
+Cùng lỗi read-modify-write này nấp trong lambda có side effect chạy với `parallel()`: ở [bài Lambda và Stream API](/posts/lambda-va-stream-api), 100.000 phần tử thêm vào một list bên ngoài chỉ còn 21.630.
 
 Ba cách sửa trong demo:
 

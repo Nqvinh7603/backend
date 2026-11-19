@@ -9,7 +9,7 @@ series: backend-fundamentals
 tags: [executorservice, thread-pool, rejection-policy, virtual-threads, threadlocal]
 ---
 
-> Cụm bài **Thread và concurrency trong Java**: [1. Tạo thread và vòng đời](/posts/thread-va-concurrency-co-ban) · [2. Race condition, volatile, deadlock](/posts/race-condition-volatile-deadlock) · **3. ExecutorService và virtual thread**
+> Cụm bài **Thread và concurrency trong Java**: [1. Tạo thread và vòng đời](/posts/thread-va-concurrency-co-ban) · [2. Race condition, volatile, deadlock](/posts/race-condition-volatile-deadlock) · **3. ExecutorService và virtual thread** · [4. CompletableFuture](/posts/completablefuture-va-lap-trinh-bat-dong-bo)
 
 Tomcat, `@Async`, `@Scheduled`, Kafka consumer đều chạy trên **thread pool**, và phần lớn sự cố thread ở production (OOM vì hàng đợi phình, app tắt không xong, người A thấy dữ liệu người B) nằm ở cấu hình pool. Đọc xong, bạn cấu hình được `ThreadPoolExecutor`, chọn số thread, tắt pool gọn, và biết khi nào dùng virtual thread. Nên đọc [phần 1](/posts/thread-va-concurrency-co-ban) (interrupt) và [phần 2](/posts/race-condition-volatile-deadlock) (race condition, happens-before) trước; mọi demo đã chạy trên JDK 21.
 
@@ -41,6 +41,8 @@ pool.execute(runnable);                 // bắn và quên
 Future<T> f = pool.submit(callable);    // lấy kết quả qua Future
 List<Future<T>> all = pool.invokeAll(tasks, 2, TimeUnit.SECONDS); // chờ tất cả, có hạn chót
 ```
+
+Task nộp vào là lambda của `Runnable` hay `Callable`, hai functional interface; vì sao một lambda gán được cho chúng có ở [bài Lambda và Stream API](/posts/lambda-va-stream-api).
 
 ### `ThreadPoolExecutor`: các tham số thật sự
 
@@ -133,7 +135,7 @@ Kích thước hàng đợi tính từ độ trễ chấp nhận được: 1.000
 :::pitfall[Exception trong task nộp bằng `submit()` bị nuốt cho tới khi gọi `get()`]{level=mid}
 Với `execute(runnable)`, exception giết thread worker (pool tạo thread khác thay) và đi tới `UncaughtExceptionHandler`, mặc định in stack trace ra stderr. Với `submit(...)`, exception bị **cất vào `Future`**: không log, không handler. Không ai gọi `future.get()` thì lỗi biến mất.
 
-Cách xử lý: task "bắn và quên" thì dùng `execute` hoặc tự `try/catch` + log; dùng `submit`/`CompletableFuture` thì phải có `get()`/`join()` hoặc `exceptionally`/`whenComplete`. `@Async` của Spring trả `void` thì lỗi đi vào `AsyncUncaughtExceptionHandler`.
+Cách xử lý: task "bắn và quên" thì dùng `execute` hoặc tự `try/catch` + log; dùng `submit`/`CompletableFuture` thì phải có `get()`/`join()` hoặc `exceptionally`/`whenComplete`. `@Async` của Spring trả `void` thì lỗi đi vào `AsyncUncaughtExceptionHandler`. Lỗi đi qua chuỗi `CompletableFuture` bị gói trong `CompletionException`, còn `@Async` tự gọi trong cùng class thì chạy đồng bộ: cả hai có ở [phần 4: CompletableFuture](/posts/completablefuture-va-lap-trinh-bat-dong-bo).
 :::
 
 ### Chọn số thread cho pool
@@ -233,7 +235,7 @@ public class VirtualThreads {
 
 10.000 việc chờ I/O 1 giây: pool 200 platform thread cần 50 lượt (50 s); 10.000 virtual thread chạy cùng lúc, xong ~1 s. Tạo bằng `Thread.ofVirtual().start(r)`, `Thread.startVirtualThread(r)` hoặc `Executors.newVirtualThreadPerTaskExecutor()`. Spring Boot 3.2+: `spring.threads.virtual.enabled=true` để Tomcat và `@Async` dùng virtual thread.
 
-Virtual thread **không** làm code nhanh hơn: nó tăng **throughput** cho việc chờ I/O, không giảm **latency** từng việc, và không giúp việc CPU bound.
+Virtual thread **không** làm code nhanh hơn: nó tăng **throughput** cho việc chờ I/O, không giảm **latency** từng việc, và không giúp việc CPU bound. Các thay đổi khác của Java 17–21 đáng biết khi nâng cấp (record, sealed, pattern matching, `javax` → `jakarta`) có ở [bài Java 17 và 21](/posts/java-17-21-record-sealed-pattern-matching).
 
 :::tradeoff[Pool platform thread vs virtual thread]{level=senior}
 - **Pool platform thread**: vài chục tới vài trăm thread; pool vừa tái sử dụng thread vừa là **giới hạn đồng thời** tự nhiên. Hợp cho **CPU bound** (bằng số core), code dùng nhiều `synchronized` quanh I/O trên Java 21–23, hoặc native/JNI.

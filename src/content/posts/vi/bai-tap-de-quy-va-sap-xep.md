@@ -133,6 +133,8 @@ static long fibIter(int n) {
 ```
 ::::
 
+Cùng hai cách đó áp cho bài khó hơn (đổi tiền, dãy con tăng dài nhất, LCS, knapsack; định nghĩa `dp[...]` bằng lời trước khi viết công thức) có ở [bài luyện phỏng vấn đồ thị và quy hoạch động](/posts/do-thi-va-quy-hoach-dong).
+
 :::tradeoff[Memoization (top-down) hay tabulation (bottom-up)]{level=mid}
 - **Memoization**: giữ dạng đệ quy, thêm bộ nhớ đệm. Dễ viết, chỉ tính trạng thái cần, nhưng tốn stack O(độ sâu), có thể tràn khi n lớn.
 - **Tabulation**: vòng lặp từ trường hợp nhỏ lên. Không dùng stack, thường rút gọn bộ nhớ, nhưng phải tự xác định thứ tự tính và có thể tính cả trạng thái không cần.
