@@ -27,6 +27,19 @@ Read first: [Indexes, EXPLAIN, N+1 and pagination](/en/posts/database-phan-3) (B
 **Picture it:** an index is a phone book sorted by surname, then first name. "Smith, Anna" is instant; "surnames A to M, first name Anna" means flipping through half the book.
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart TD
+  Q{What kind of query?} -->|"= one row"| BT["B-tree: ~4 pages"]
+  Q -->|"LIKE 'abc%'"| CC["COLLATE C / text_pattern_ops"]
+  Q -->|"LIKE '%abc'"| TR[pg_trgm]
+  Q -->|"~94% of table"| SS[Seq Scan]
+  CP[Composite index] --> ORD["Equality first, range last"]
+  CP --> INC["INCLUDE: Index Only Scan"]
+  W[Each extra index] --> WR[One more write]
+```
+
 ## 0. Setup
 
 **Key idea:** run PostgreSQL 16 in Docker, generate data shaped like the airline demo database (2.1 million bookings, 3.1 million tickets), and in each step compare an index-free copy with an indexed one.

@@ -25,6 +25,24 @@ tags: [idempotent-method, cursor-pagination, deferred-join, api-gateway, sorting
 **Picture it:** OFFSET is "count 100,000 pages of the book, then keep reading"; a cursor is "open the book where the bookmark is".
 :::
 
+**At a glance:**
+
+```mermaid
+mindmap
+  root((Advanced REST API))
+    Idempotency
+      PUT, DELETE are idempotent
+      POST not, PATCH not guaranteed
+      Retry only idempotent calls
+    URLs
+      Service name only internally
+    Pagination
+      OFFSET slow, skips rows
+      Cursor: rows after last one
+      Deferred join still offset-bound
+    Sort via whitelist
+```
+
 ## 1. Mindset: design first, code second
 
 **Key idea:** designing the API before coding is far cheaper than fixing it later, because a public API is the hardest thing to change: you don't control the clients.

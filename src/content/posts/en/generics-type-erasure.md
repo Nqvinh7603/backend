@@ -27,6 +27,20 @@ Read [part 1](/en/posts/generics-trong-java) (generic classes and methods, invar
 **Picture it:** type arguments are labels on shipping crates. They're checked carefully at intake (compile time) and then peeled off the crates, but the warehouse ledger (declarations in the `.class` file) still records what each crate holds.
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart LR
+  S["List#lt;String#gt;"] -->|compiler checks| E[Erasure]
+  E --> B["T → bound/Object + cast"]
+  E --> BR[Bridge method]
+  E --> RT["Runtime: one class"]
+  RT --> L["No new T(), List#lt;int#gt;, instanceof"]
+  E --> D["Declarations kept in .class"]
+  D --> TT[Type token]
+  RAW["Raw type / unchecked cast"] -.->|trap| CCE["ClassCastException at read site"]
+```
+
 ## 1. Type erasure
 
 **Key idea:** Java implements generics with type erasure: the compiler type-checks with full information, then drops the type arguments from the bytecode. Almost every "weird" limitation of generics follows from that one decision.

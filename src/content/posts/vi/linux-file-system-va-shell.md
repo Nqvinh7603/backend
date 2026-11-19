@@ -25,6 +25,21 @@ Nhiều sự cố vận hành chạm tới file system: đĩa đầy dù đã xo
 **Hình dung:** inode là căn nhà, tên file là địa chỉ ghi trong sổ của thư mục. Xoá địa chỉ không phá nhà khi vẫn còn người ở bên trong.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart TD
+  DIR["Thư mục: tên → inode"] --> IN["Inode + dữ liệu"]
+  HL[Hard link] -->|thêm tên| IN
+  SL[Soft link] -->|chứa đường dẫn| DIR
+  RM[rm] -->|xoá một tên| DIR
+  IN --> FR{"Link = 0 và không ai mở?"}
+  FR -->|có| OK[Giải phóng]
+  FR -->|không| DF["df vẫn đầy: lsof +L1"]
+  PERM["Quyền rwx = 4/2/1"] --> DEL["Xoá file: quyền thư mục chứa"]
+  SH["Script: set -euo pipefail"]
+```
+
 ## 1. File system và "mọi thứ là file"
 
 **Ý chính:** file system quản lý dữ liệu bền: đặt tên, thư mục, cấp phát block, phân quyền. "Mọi thứ là file" nghĩa là một bộ system call (`open`, `read`, `write`, `close`) dùng chung cho file, socket, pipe, thiết bị và cả thông tin của kernel.

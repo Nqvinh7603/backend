@@ -25,6 +25,19 @@ When many requests change the same row, should you lock first (pessimistic), det
 **Picture it:** pessimistic is queuing at the counter, optimistic is everyone rushing the counter and latecomers being told "start over", and a conditional update is a ticket machine that only dispenses while tickets remain.
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart TD
+  A{"Contention level?"} -->|"Low"| B["Optimistic: check version"]
+  A -->|"Hot row"| C["Pessimistic: others wait"]
+  A -->|"Seat counter"| D["Conditional UPDATE"]
+  A -->|"Many instances"| G["Distributed lock with TTL"]
+  B --> E["Fail, then retry"]
+  C --> F["Lock in fixed id order"]
+  G --> H["Add version as fencing"]
+```
+
 ## 1. Pessimistic and optimistic locking
 
 **Key idea:** pessimistic locking locks before acting, so the second request waits; optimistic locking doesn't lock on read and only checks at write time whether someone changed the row first, so the second request fails and retries.

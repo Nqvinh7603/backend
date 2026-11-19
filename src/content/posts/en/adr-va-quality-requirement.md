@@ -25,6 +25,19 @@ tags: [adr, quality-requirements, technical-debt, solution-design, optimistic-lo
 **Picture it:** an ADR is meeting minutes that record the reasons and the rejected options; a quality requirement is an exam with a marking scheme, not a reminder to "do a good job".
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart LR
+  D[Decision] --> ADR["ADR (Accepted)"]
+  ADR --- C["Context, Decision, Alternatives, Consequences"]
+  ADR -->|change of mind| N["New ADR: Supersedes"]
+  Q[Quality requirement] --> M["Measurable: load, p99, errors"]
+  M --> A[Actual column]
+  A -->|misses target| R[Risk register]
+  R --> O["Owner + review date"]
+```
+
 ## 1. ADRs: recording decisions and their reasons
 
 **Key idea:** an ADR (Architecture Decision Record) captures **one** architectural decision with its reasons, the rejected options and the price paid, so later readers understand why the system is the way it is.

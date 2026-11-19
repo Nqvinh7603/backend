@@ -24,6 +24,22 @@ Tích hợp "chạy được" rồi vẫn còn IPN tới muộn, IPN không tớ
 **Hình dung:** IPN là thư báo của ngân hàng; job truy vấn là gọi điện hỏi khi thư chưa tới; đối soát là cuối ngày so sổ của mình với sao kê.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart TD
+  A["IPN từ cổng"] --> C["apply idempotent"]
+  B["Job querydr định kỳ"] --> C
+  C --> D["Ghi SUCCEEDED"]
+  D --> E{"Booking còn giữ chỗ?"}
+  E -->|"Còn"| F["Booking PAID"]
+  E -->|"Đã nhả"| G{"Còn ghế cùng hạng?"}
+  G -->|"Có"| F
+  G -->|"Không"| H["REFUND_PENDING, hoàn tiền"]
+  I["Đối soát hằng ngày"] --> J["FULL JOIN sao kê và payment"]
+  J --> K["5 loại, OURS_ONLY nặng nhất"]
+```
+
 ## 1. Case study: IPN tới sau khi đã nhả chỗ
 
 **Ý chính:** không bao giờ bỏ qua IPN thành công tới muộn. Ghi nhận tiền, rồi giữ lại chỗ hoặc hoàn tiền; và đặt khoảng thời gian để trường hợp này hiếm.

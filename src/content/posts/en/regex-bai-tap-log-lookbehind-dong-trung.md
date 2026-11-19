@@ -25,6 +25,18 @@ Four regex problems close to real backend work: pull fields out of a multi-line 
 **Picture it:** regex is a magnifying glass that inspects one line at a time; to compare lines with each other you need a notebook of what you've already seen (a `HashSet`).
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart TD
+  A["Cases that must match"] --> C["Try regex101, right flavor"]
+  B["Near misses must not"] --> C
+  C --> D["Lock in unit tests"]
+  D --> E{"Compare across lines?"}
+  E -->|"No"| F["Per-line regex, anchored"]
+  E -->|"Yes"| G["HashSet, awk, sort uniq"]
+```
+
 ## How I check a regex before using it
 
 **Key idea:** write cases that must match and near-miss cases that must not, try them on regex101 in the right flavor, pin them with a unit test, then ask how big the input is.

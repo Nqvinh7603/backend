@@ -24,6 +24,20 @@ Code Java đúng vẫn có thể ghi ra dữ liệu sai, vì mỗi tầng (DB, d
 **Hình dung:** thời điểm là tia chớp, ai ở đâu cũng thấy cùng lúc; giờ đồng hồ là lời hẹn "9 giờ sáng ở Paris", chỉ có nghĩa khi biết đồng hồ của Paris chạy theo luật nào.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart TD
+  A{"Dữ liệu là gì?"} -->|"Thời điểm"| B["Lưu ở UTC"]
+  A -->|"Lịch hẹn tương lai"| C["Giờ đồng hồ + zone id"]
+  B --> D["PostgreSQL: timestamptz"]
+  B --> E["MySQL: DATETIME(6) ở UTC"]
+  C --> F["Instant: cột tính sẵn"]
+  D --> G["JVM, Hibernate, driver đều UTC"]
+  E --> G
+  G --> H["JSON: RFC 3339 có Z"]
+```
+
 Output SQL và Java trong bài là output thật (PostgreSQL 17, MySQL 8.4, JDK 21, Jackson 2.18).
 
 ## 1. Timestamp và datetime là hai loại dữ liệu khác nhau

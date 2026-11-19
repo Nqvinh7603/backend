@@ -25,6 +25,23 @@ This post covers three groups of "foundation" classes that a Java backend uses e
 **Picture it:** a wrapper is a box holding a number. Two boxes with the same number aren't necessarily the same box (`==`), and opening an empty box (`null`) blows up.
 :::
 
+**At a glance:**
+
+```mermaid
+mindmap
+  root((Wrapper, BigDecimal, String))
+    Wrapper
+      Compare with equals
+      Cache from -128 to 127
+      Unboxing null throws NPE
+    BigDecimal for money
+      Create from String
+      Divide with scale, RoundingMode
+      Compare with compareTo
+    String is immutable
+      Loops use StringBuilder
+```
+
 ## 1. Wrapper classes
 
 **Key idea:** primitives aren't objects, so each primitive has a wrapper class for places that need an object. The compiler converts between them for you (autoboxing), and that automation causes three traps: `==`, unboxing `null`, and the cost of creating objects.

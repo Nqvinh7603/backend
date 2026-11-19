@@ -24,6 +24,19 @@ Mở một dự án Spring Boot, thứ đầu tiên bạn gặp là `pom.xml`, `
 **Hình dung:** POM là công thức nấu ăn, `~/.m2` là tủ lạnh, Maven Central là chợ. Maven đọc công thức, lấy nguyên liệu trong tủ, thiếu thì đi chợ, rồi nấu theo đúng thứ tự các bước.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart LR
+  A["pom.xml: toạ độ GAV"] --> B["Parent/BOM quản lý version"]
+  B --> C["Dependency, scope, bắc cầu"]
+  C --> D{"Có trong ~/.m2?"}
+  D -->|"Không"| E["Tải từ Maven Central"]
+  D -->|"Có"| F["Lifecycle: compile, test, package"]
+  E --> F
+  F --> G["Fat jar: java -jar"]
+```
+
 ## 1. Maven giải quyết việc gì
 
 **Ý chính:** Maven là công cụ build (build tool): nó tải thư viện, biên dịch, chạy test và đóng gói theo một quy trình chuẩn, nên ai clone dự án về cũng build ra cùng một kết quả.

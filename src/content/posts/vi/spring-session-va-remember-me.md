@@ -25,6 +25,24 @@ Sau [phần 4](/posts/spring-security-form-login), người dùng đã đăng nh
 **Hình dung:** session id là thẻ gửi xe. Thẻ chỉ có một con số; chiếc xe (dữ liệu) nằm trong bãi. Spring Session là chuyển bãi từ sân nhà (RAM của một server) ra bãi chung (database) để server nào cũng trả được xe.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+sequenceDiagram
+  participant B as Trình duyệt
+  participant S as Ứng dụng
+  participant K as Kho session chung
+  B->>S: Đăng nhập
+  S->>S: changeSessionId
+  S->>K: Lưu SecurityContext
+  S-->>B: Cookie chỉ chứa session id
+  B->>S: Request kèm cookie
+  S->>K: Đọc session theo id
+  Note over S,K: Attribute phải serialize được
+  B->>S: Session hết, còn remember-me
+  S-->>B: Đăng nhập lại tự động
+```
+
 ## 1. Session của Spring Security chứa gì
 
 **Ý chính:** trình duyệt chỉ giữ cookie `JSESSIONID` (hoặc `SESSION` khi dùng Spring Session) chứa một id ngẫu nhiên. Mọi thứ còn lại nằm trong session ở server.

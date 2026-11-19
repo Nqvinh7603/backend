@@ -24,6 +24,21 @@ Most bugs in a REST service live at the seams: wrong JSON mapping, validation th
 **Picture it:** a unit test checks single gears, a slice test mounts one assembly (the gearbox) on a test rig, an integration test starts the whole car in the workshop with real fuel.
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart TD
+  A{"Which question?"} -->|"HTTP layer"| C["@WebMvcTest"]
+  A -->|"Repository and SQL"| D["@DataJpaTest + flush/clear"]
+  A -->|"Whole flow"| E["@SpringBootTest"]
+  E --> F{"Need real HTTP?"}
+  F -->|"No"| G["MockMvc"]
+  F -->|"Yes"| H["RANDOM_PORT"]
+  D --> I["Testcontainers + @ServiceConnection"]
+  E --> I
+  I --> J["Few configs, cached context"]
+```
+
 ## 1. A map of Spring Boot test types
 
 **Key idea:** pick the test type by the question you need answered, not by habit. Slices answer questions about one layer; `@SpringBootTest` answers questions about the whole flow.

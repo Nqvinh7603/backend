@@ -22,6 +22,18 @@ tags: [system-design, estimation, capacity-planning, littles-law, interview]
 **Hình dung:** như đi chợ cho đám cưới: không ai đếm từng hạt gạo, nhưng phải biết 300 khách hay 3.000 khách, vì đó là khác biệt giữa thuê nhà hàng và dựng rạp.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart LR
+  A["Giả định và nói ra"] --> B["Quy về mỗi giây"]
+  B --> C["Nhân hệ số đỉnh"]
+  C --> D["Little's Law: thread, connection"]
+  C --> E["Dung lượng, RAM, băng thông"]
+  D --> F["Quyết định: server, cache, sharding"]
+  E --> F
+```
+
 ## 1. Ước lượng để làm gì
 
 **Ý chính:** ước lượng để biết kích cỡ hệ thống, đánh giá thiết kế, tìm bottleneck, và quyết định những thứ đắt như sharding. Nó không cho con số đúng, nó cho **bậc độ lớn** đúng.

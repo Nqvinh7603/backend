@@ -24,6 +24,21 @@ Bài này ôn nhanh sắp xếp, tìm kiếm, rồi đi sâu vào đệ quy: đ�
 **Hình dung:** mỗi lời gọi đệ quy là một tờ giấy chồng lên bàn; bàn (stack) có giới hạn, còn kho (heap) chứa được nhiều hơn nhiều.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart TD
+  R[Hàm đệ quy] --> T["Hệ thức T(n)"]
+  R --> S["Stack: O(độ sâu)"]
+  R --> Q{Bài toán con lặp?}
+  Q -->|có| M[Memoization]
+  Q -->|không| D{Độ sâu theo dữ liệu?}
+  D -->|có| L["Vòng lặp + ArrayDeque"]
+  D -->|không| K[Giữ đệ quy]
+  SO[Sắp xếp] --> P["int[]: Dual-Pivot Quicksort"]
+  SO --> TS["Object[]: TimSort ổn định"]
+```
+
 ## 1. Ôn tập thuật toán
 
 **Ý chính:** nhớ thứ tự các lớp độ phức tạp và bảng sắp xếp bên dưới; merge sort và heap sort luôn O(n log n), quick sort xấu nhất O(n²).

@@ -24,6 +24,21 @@ Bài mở đầu cụm Database, không cần đọc gì trước: một bảng 
 **Hình dung:** database như kho có thủ kho: mọi người nhập xuất qua một sổ, có quy tắc, có khoá cửa, thay vì ai cũng tự ghi vào tờ giấy của mình.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart TD
+  F[File] -->|"thiếu transaction, ràng buộc, đồng thời"| DB[DBMS]
+  DB --> TY[Chọn kiểu]
+  TY --> T1["Tiền: DECIMAL"]
+  TY --> T2["Id: BIGINT"]
+  TY --> T3["Chuỗi: utf8mb4"]
+  DB --> PK["PK clustered: ngắn, tăng dần"]
+  DB --> N["NULL = không biết"]
+  DB --> AL["ALTER: INSTANT / INPLACE / COPY"]
+  AL -.->|bẫy| ML["Transaction dài giữ metadata lock"]
+```
+
 ## 1. Vì sao không lưu bằng file?
 
 **Ý chính:** file nhanh lúc đầu nhưng sinh dư thừa, không nhất quán, khó truy vấn, khó phân quyền và hỏng khi ghi đồng thời. Quan trọng nhất: file không có transaction.

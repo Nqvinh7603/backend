@@ -22,6 +22,20 @@ AI generates code fast, but code that runs is not necessarily correct, and someo
 **Picture it:** the agent is a very fast builder who arrives on site new every morning: you hand over the blueprint and the site rules, and you inspect each part yourself.
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart LR
+  RU["Project rules: AGENTS.md"] --> P[Prompt]
+  P --> G[Generate]
+  G --> U[Understand]
+  U --> V[Verify]
+  G -.->|skip last two| VC["Vibe coding: prototypes only"]
+  V --> T[Tests are the referee]
+  V --> D[Read diff as reviewer]
+  S["Do it yourself: learning, security, core logic"]
+```
+
 ## 1. What AI is good and bad at
 
 **Key idea:** AI produces code fast and mostly right for common tasks; it doesn't know your business, your codebase or your risks. The engineer's role shifts from typing code to steering, reading and verifying.

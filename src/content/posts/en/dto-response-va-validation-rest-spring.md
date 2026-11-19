@@ -23,6 +23,20 @@ A controller that runs is not yet an API that is easy and safe to use: wrong sta
 **Picture it:** DTOs are a bank counter: customers only see the form they fill in and the receipt, never the ledger behind the glass.
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart LR
+  C[Client] -->|"Request DTO + validate"| CT[Controller]
+  CT --> SV[Service]
+  SV --> DB["Entity + UNIQUE in DB"]
+  SV -.-> FA["findAllById: compare counts → 404"]
+  SV -->|Response DTO| CT
+  CT -->|"201 + Location / 204"| C
+  SV -.->|throws exception| AD[ControllerAdvice]
+  AD -->|ProblemDetail| C
+```
+
 ## 1. ResponseEntity: the right status and headers
 
 **Key idea:** returning an object directly always gives 200. When you need 201, 204 or a custom header, return a `ResponseEntity`; for 4xx/5xx throw an exception instead of building it by hand in the controller.

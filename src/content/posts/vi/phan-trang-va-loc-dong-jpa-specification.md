@@ -24,6 +24,19 @@ Trang danh sách sản phẩm của một shop phải làm hai việc: chỉ l�
 **Hình dung:** `Pageable` là số trang và số dòng mỗi trang của một cuốn danh bạ; `Specification` là những tấm lọc trong suốt chồng lên nhau, tấm nào không dùng thì rút ra.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart LR
+  A["URL: page, size, sort, lọc"] --> B["Controller: Pageable + filter"]
+  B --> C["Whitelist cột sort, enum giá"]
+  C --> D["Specification.allOf"]
+  D --> E["(giá1 OR giá2) AND hãng"]
+  E --> F{"Cần tổng số dòng?"}
+  F -->|"Có"| G["Page: thêm count(*)"]
+  F -->|"Xem thêm"| H["Slice: lấy size + 1"]
+```
+
 ## 1. Vì sao phân trang, và OFFSET/LIMIT làm gì
 
 **Ý chính:** lấy cả bảng ra để hiển thị 12 sản phẩm thì tốn RAM, băng thông và thời gian, càng nhiều dữ liệu càng chậm. Phân trang lấy đúng một trang bằng `LIMIT` (số dòng) và `OFFSET` (bỏ qua bao nhiêu dòng).

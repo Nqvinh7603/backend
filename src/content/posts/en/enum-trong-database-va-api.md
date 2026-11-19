@@ -25,6 +25,21 @@ Inside one JVM, enums are almost impossible to misuse; trouble starts when enum 
 **Picture it:** enum names and order are like house numbers on a street. You can change anything inside the house, but once the post office (the DB, the clients) has written down addresses, renumbering means mail goes to the wrong door.
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart TD
+  E[Enum] --> DB{How to store?}
+  DB -->|ORDINAL| O["Insert constant: data wrong"]
+  DB -->|STRING| S["Reorder-safe, tied to name"]
+  DB -->|AttributeConverter| AC["Stable code, more code"]
+  E --> API[API]
+  API --> CL["Client: UNKNOWN + @JsonEnumDefaultValue"]
+  API --> SV["Server: 400 on unknown"]
+  E --> COL["EnumSet / EnumMap: fast"]
+  E --> SG["One constant: singleton"]
+```
+
 ## 1. EnumSet and EnumMap
 
 **Key idea:** when elements or keys are enums, use `EnumSet`/`EnumMap` instead of `HashSet`/`HashMap`. They're built on `ordinal`, so operations are bit math and array access.

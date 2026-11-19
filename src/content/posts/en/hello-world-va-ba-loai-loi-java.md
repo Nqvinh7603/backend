@@ -24,6 +24,18 @@ This post writes and runs your first Java program, sorts errors into three kinds
 **Picture it:** `javac` translates a book into a shared language (bytecode) and `java` reads the translation; a compile error is the translator refusing, a runtime error is the reader tripping mid-page, and a logic error is a smooth reading of the wrong story.
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart LR
+  SRC["Greeting.java"] -->|javac| BC["Greeting.class"]
+  BC -->|"java Greeting"| JVM[JVM runs main]
+  SRC -.->|javac catches| E1[Compile error]
+  JVM -.->|exception| E2[Runtime error]
+  JVM -.->|"silent, wrong result"| E3[Logic error]
+  E3 --> X["7 / 2 == 3, int overflow"]
+```
+
 ## 1. Hello World and the minimum syntax
 
 **Key idea:** the smallest Java program is one class with a `main` method. You compile it to bytecode with `javac` and run it with `java`.

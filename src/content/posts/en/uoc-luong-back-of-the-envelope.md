@@ -22,6 +22,18 @@ Estimation is the step that turns "a big system" into "100 writes and 10K reads 
 **Picture it:** like shopping for a wedding: nobody counts grains of rice, but you must know whether it's 300 guests or 3,000, because that's the difference between renting a restaurant and putting up a marquee.
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart LR
+  A["State your assumptions"] --> B["Convert to per second"]
+  B --> C["Apply peak factor"]
+  C --> D["Little's Law: threads, connections"]
+  C --> E["Storage, RAM, bandwidth"]
+  D --> F["Decide: servers, cache, sharding"]
+  E --> F
+```
+
 ## 1. What estimation is for
 
 **Key idea:** you estimate to know the system's size, evaluate the design, find bottlenecks and decide on expensive things like sharding. It doesn't give the right number; it gives the right **order of magnitude**.

@@ -25,6 +25,20 @@ Khi tích hợp với bên ngoài, **Adapter** giữ chi tiết của SDK bên t
 **Hình dung:** adapter là ổ cắm chuyển đổi khi đi nước ngoài: thiết bị của bạn không đổi, ổ điện cũng không đổi, chỉ có cục chuyển ở giữa.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart LR
+  A[Code của mình] --> AD[Adapter]
+  AD -->|"dịch kiểu, đơn vị, lỗi"| PG[Cổng thanh toán]
+  AD -.-> M["Tiền: BigDecimal/long"]
+  AD -.-> T["Timeout = chưa biết"]
+  F{Cần factory nào?} -->|chọn theo key| S[Simple factory]
+  F -->|lớp con chọn| FM[Factory Method]
+  F -->|họ object khớp nhau| AF[Abstract Factory]
+  F -->|Spring| R[Registry chọn bean]
+```
+
 ## 1. Adapter: tích hợp cổng thanh toán nhận VND
 
 **Ý chính:** Adapter chuyển interface của một class thành interface mà client cần, để cả hai bên không phải sửa. Adapter tốt còn đổi đơn vị, kiểu tiền và mã lỗi, nên chi tiết của SDK không lọt ra ngoài.

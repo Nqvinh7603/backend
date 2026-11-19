@@ -25,6 +25,19 @@ This post solves the 9 SQL questions from the second practice session on the **r
 **Picture it:** `user_course` is an enrolment slip: the rating and the progress are written on each learner's slip, not on the course's cover page.
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart LR
+  U[user] --> UC["user_course: rating"]
+  C[course] --> UC
+  UC --> UCL["user_course_lesson: progress"]
+  Q[Writing queries] --> F["Fan-out: COUNT DISTINCT / CTE"]
+  Q --> LJ["Filter LEFT JOIN in ON"]
+  Q --> P["Ratios: NULLIF, 100.0"]
+  Q --> RK["Keep ties: DENSE_RANK"]
+```
+
 ## 1. The pet project's E-Learning schema
 
 **Key idea:** learners, teachers and admins are three separate tables; the enrolment `user_course` holds the rating, and per-lesson progress lives in `user_course_lesson`. A lesson belongs to a course through its chapter (`lesson → chapter → course`); `lesson` has no `course_id`.

@@ -25,6 +25,18 @@ Two correct pieces of code can differ from milliseconds to an hour on a million 
 **Picture it:** Big-O asks "how much harder does the kitchen work when more guests arrive", not "how many minutes does one dish take".
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart TD
+  A["Big-O: growth with n"] --> B["Sequential: add"]
+  A --> C["Nested: multiply"]
+  A --> D["Halving: O(log n)"]
+  E{"Which O(n²) sort?"} -->|"Default"| F["Insertion: stable, near O(n)"]
+  E -->|"Writes very costly"| G["Selection: at most n-1 swaps"]
+  E -->|"Almost never"| H["Bubble"]
+```
+
 ## 1. Algorithm complexity
 
 **Key idea:** complexity measures how cost grows as the input size `n` grows, by counting steps rather than timing seconds. Big-O is the shorthand for that growth.

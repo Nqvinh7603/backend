@@ -25,6 +25,24 @@ Backend đụng regex ở nhiều chỗ (`@Pattern`, tách field trong log, rule
 **Hình dung:** cú pháp regex là một interface, engine của mỗi ngôn ngữ là một implementation: cùng chữ ký, khác chi tiết hành vi.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+mindmap
+  root((Regex trong Java))
+    Flavor: thử regex101
+    Cú pháp
+      Lớp ký tự, quantifier
+      Anchor, lookaround, group
+    Java API
+      Pattern static final
+      matches tự neo, find thì không
+      split nhận regex, dùng quote
+      w và d chỉ ASCII
+    Engine
+      Backtracking, không timeout
+```
+
 ## 1. Regex là gì, và vì sao mỗi ngôn ngữ một kiểu
 
 **Ý chính:** regex là một ngôn ngữ nhỏ mô tả **hình dạng** của chuỗi. Phần lõi giống nhau ở mọi nơi, nhưng mỗi engine khác nhau ở chi tiết, nên phải thử đúng biến thể sẽ chạy.

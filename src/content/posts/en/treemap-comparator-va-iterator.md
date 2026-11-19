@@ -24,6 +24,21 @@ tags: [treemap, navigablemap, comparator, comparable, fail-fast-iterator, listit
 **Picture it:** a `HashMap` is a wall of numbered lockers, instant if you know the number. A `TreeMap` is a shelf sorted alphabetically: a bit slower to search, but you can ask for "the closest book before M".
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart TD
+  A{"What do you need?"} -->|"Fast key lookup"| B["HashMap O(1)"]
+  A -->|"Order, nearest, range"| C["TreeMap O(log n)"]
+  C --> D["floorEntry, ceilingKey, subMap"]
+  C --> E["Duplicates by compareTo"]
+  E --> F{"Which order?"}
+  F -->|"Natural"| G["Comparable"]
+  F -->|"Business"| H["Comparator"]
+  I["Modify while iterating"] -->|"Via iterator"| J["iterator.remove, removeIf"]
+  I -->|"Other path"| K["ConcurrentModificationException"]
+```
+
 ## 1. TreeSet, TreeMap and NavigableMap
 
 **Key idea:** `TreeMap` keeps its keys sorted at all times, at the cost of O(log n) per operation instead of O(1). Pick it when you need key order or "nearest key / keys in a range" questions.

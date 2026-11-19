@@ -25,6 +25,19 @@ Enum hay bị xem là "cú pháp phụ" để khai báo vài hằng, nhưng dùn
 **Hình dung:** enum như bộ quân cờ trong hộp: số quân biết trước, mỗi quân là duy nhất, không ai đúc thêm quân giữa ván, và mỗi loại quân có luật đi riêng.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart TD
+  Q{Mọi giá trị cùng hình dạng?} -->|có| E["Enum: tập giá trị đóng"]
+  Q -->|không| SI["Sealed interface + record"]
+  E --> C["Hằng duy nhất, so bằng =="]
+  E --> F["Field, method, thân riêng"]
+  E --> V["Input ngoài: Map + Optional"]
+  V -.-> ST["Bảng tra trong static {}"]
+  E --> SW["Switch không default"]
+```
+
 Hai phần sau của cụm bài nói về enum ở biên hệ thống và nested class. [Phần 2](/posts/enum-trong-database-va-api): `EnumSet`/`EnumMap`, enum singleton, enum ở database, JSON, API (lưu sai cách thì chèn một hằng vào giữa làm sai cả dữ liệu cũ; thêm hằng vào enum của API làm client cũ chết khi deserialize). [Phần 3](/posts/nested-class-va-lambda): bốn loại nested class, effectively final và lambda (một inner class làm listener có thể giữ cả object 50 MB không bao giờ được thu hồi).
 
 ## 1. Từ hằng số `static final` đến enum

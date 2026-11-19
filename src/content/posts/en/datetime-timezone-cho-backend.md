@@ -24,6 +24,19 @@ Date and time bugs tend to pass on a developer laptop and then fail by seven hou
 **Picture it:** an `Instant` is a point on one timeline shared by the whole world; a time zone is just the wall clock each place uses to read that point.
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart TD
+  Q{What does the value mean?} -->|an instant| I[Instant]
+  Q -->|calendar date| LD[LocalDate]
+  Q -->|future appointment| LZ["Local time + ZoneId"]
+  E["Epoch: ms or seconds?"] --> I
+  Z["Store IANA zone id, not offset"] --> LZ
+  LZ -.-> DST["DST: 23- or 25-hour days"]
+  S["JVM, DB, container: UTC"] --> CL["Inject Clock, explicit ZoneId"]
+```
+
 ## 1. How computers store time
 
 **Key idea:** time is stored as the seconds (or milliseconds) since 1970-01-01T00:00:00Z. The number is the same everywhere; bugs usually come from mixing up units and from 32-bit types.

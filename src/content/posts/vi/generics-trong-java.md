@@ -26,6 +26,20 @@ Chỉ cần biết [OOP](/posts/lap-trinh-huong-doi-tuong) và [Collections](/po
 **Hình dung:** type parameter giống ô trống trên một mẫu đơn; điền `String` vào thì cả mẫu đơn chỉ nhận chuỗi, và người kiểm tra (compiler) soát ngay lúc bạn điền.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart TD
+  G[Generics] --> CT["Lỗi kiểu: lúc compile"]
+  G --> GC["Generic class: theo object"]
+  G --> GM["Generic method: theo lần gọi"]
+  GM --> SM["Static method: tự khai báo T"]
+  G --> B["Bound: T extends X"]
+  G --> INV["Invariant: List#lt;Integer#gt; ≠ List#lt;Number#gt;"]
+  INV -.->|khác| ARR["Mảng covariant: ArrayStoreException"]
+  V["var + new ArrayList#lt;#gt;()"] -.->|bẫy| OB["ArrayList#lt;Object#gt;"]
+```
+
 ## 1. Vì sao cần generics
 
 **Ý chính:** không có generics, lỗi nhét nhầm kiểu chỉ lộ ra lúc chạy. Có generics, compiler chặn ngay khi gõ code và tự chèn cast.

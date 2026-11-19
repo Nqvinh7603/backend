@@ -23,6 +23,20 @@ This is extra practice for [CCDAK review: 40 Kafka questions worth remembering](
 **Picture it:** practice questions are like a punching bag: it isn't a real opponent, but if you practise with bad form, you'll fight with bad form.
 :::
 
+**At a glance:**
+
+```mermaid
+mindmap
+  root((CCDAK practice 2))
+    Cluster: one active controller
+    Producer: linger.ms builds batches
+    Consumer: assign vs subscribe
+    Schema Registry stores only schemas
+    Connect: source in, sink out
+    KTable state, KStream events
+    Trap: wrong circulated answers
+```
+
 ## 1. How to use this post
 
 **Key idea:** read the question, pick your answer and say the reason out loud (English practice too), then open the folded answers at the end of each section. Anything you miss, go back to the matching theory post.

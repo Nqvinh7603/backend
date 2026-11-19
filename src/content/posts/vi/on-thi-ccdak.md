@@ -25,6 +25,23 @@ CCDAK (Confluent Certified Developer for Apache Kafka) kiểm tra bạn hiểu K
 **Hình dung:** đề ôn cũ như bản đồ trước khi làm đường mới: đường vẫn dẫn tới đúng chỗ, nhưng tên đường (znode → record metadata) đã đổi hết.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+mindmap
+  root((Ôn thi CCDAK))
+    KRaft thay ZooKeeper
+      Metadata là record trong log
+    Độ bền
+      acks=all, RF 3, min ISR 2
+    Consumer
+      auto.offset.reset khi chưa có offset
+      Commit trước hay sau xử lý
+    Thêm partition đổi ánh xạ key
+    Schema Registry từ chối schema
+    Bẫy: học dump cũ
+```
+
 ## 1. Kỳ thi và cách ôn
 
 **Ý chính:** 90 phút thi online có giám sát, chứng chỉ 2 năm. Ôn bằng đề cương chính thức, tài liệu Kafka và một cluster trên máy, không bằng dump.

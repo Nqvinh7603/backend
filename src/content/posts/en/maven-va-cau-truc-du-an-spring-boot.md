@@ -24,6 +24,19 @@ Open a Spring Boot project and the first things you meet are `pom.xml`, `mvnw` a
 **Picture it:** the POM is a recipe, `~/.m2` is the fridge, Maven Central is the market. Maven reads the recipe, takes ingredients from the fridge, goes to the market for what's missing, then cooks the steps in order.
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart LR
+  A["pom.xml: GAV coordinates"] --> B["Parent/BOM manages versions"]
+  B --> C["Dependencies, scope, transitive"]
+  C --> D{"In ~/.m2?"}
+  D -->|"No"| E["Download from Maven Central"]
+  D -->|"Yes"| F["Lifecycle: compile, test, package"]
+  E --> F
+  F --> G["Fat jar: java -jar"]
+```
+
 ## 1. What Maven solves
 
 **Key idea:** Maven is a build tool: it downloads libraries, compiles, runs tests and packages along a standard process, so anyone who clones the project builds the same result.

@@ -24,6 +24,21 @@ Uploading an avatar or a product photo looks small, but it's the place where str
 **Picture it:** an upload is a parcel from an unknown sender: you don't label it with what the sender claims, you open it to see what's inside, you give it your own warehouse code, and you put it on your own shelf.
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart TD
+  A["Form multipart/form-data"] --> B["MultipartFile"]
+  B --> C{"Over 1MB or 10MB?"}
+  C -->|"Yes"| D["Catch MaxUploadSizeExceededException"]
+  C -->|"No"| E["Check magic bytes"]
+  E --> F["Generate UUID name"]
+  F --> G["Path stays inside root"]
+  G --> H["Write as a stream"]
+  H --> I["Object storage, DB keeps key"]
+  I -.->|"Rollback"| J["Clean orphan files"]
+```
+
 ## 1. What an upload request looks like
 
 **Key idea:** a normal form sends `name=value&...` and can't carry binary bytes. `multipart/form-data` splits the body into parts, each with its own headers (field name, filename, type), separated by a `boundary` string.

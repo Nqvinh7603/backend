@@ -25,6 +25,20 @@ tags: [clean-code, refactoring, characterization-test, checked-exception, anti-c
 **Hình dung:** golden master giống chụp ảnh căn phòng trước khi dọn: dọn xong so từng góc với ảnh, chỗ nào khác là bạn đã lỡ tay đổi đồ.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart LR
+  SDK[SDK bên thứ ba] --> AD[Adapter]
+  AD -->|"bọc checked exception"| SV["Service: exception unchecked"]
+  AU[ArchUnit] -.->|chặn rò rỉ kiểu| AD
+  T{Test dùng gì?} -->|logic thuần| O[Object thật]
+  T -->|phụ thuộc có trạng thái| FK[Fake]
+  T -->|tương tác là hành vi| MK[Mock]
+  GM[Golden master] --> SS[Bước nhỏ]
+  SS --> CO[Tách commit refactor]
+```
+
 ## 1. Xử lý lỗi
 
 **Ý chính:** xử lý lỗi tốt là để lại trạng thái nhất quán, viết message đủ để chẩn đoán lúc 3 giờ sáng, và chỉ bắt lỗi ở nơi làm được gì đó.

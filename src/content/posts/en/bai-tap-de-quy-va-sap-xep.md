@@ -24,6 +24,21 @@ This post quickly reviews sorting and searching, then goes deep on recursion: co
 **Picture it:** each recursive call is a sheet of paper stacked on a desk; the desk (stack) is small, the warehouse (heap) holds far more.
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart TD
+  R[Recursive function] --> T["Recurrence T(n)"]
+  R --> S["Stack: O(depth)"]
+  R --> Q{Repeated subproblems?}
+  Q -->|yes| M[Memoization]
+  Q -->|no| D{Depth depends on data?}
+  D -->|yes| L["Loop + ArrayDeque"]
+  D -->|no| K[Keep recursion]
+  SO[Sorting] --> P["int[]: Dual-Pivot Quicksort"]
+  SO --> TS["Object[]: stable TimSort"]
+```
+
 ## 1. Algorithms review
 
 **Key idea:** remember the order of the complexity classes and the sorting table below; merge sort and heap sort are always O(n log n), quick sort's worst case is O(n²).

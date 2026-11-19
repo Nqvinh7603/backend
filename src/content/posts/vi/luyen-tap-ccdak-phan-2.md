@@ -23,6 +23,20 @@ tags: [ccdak, kafka-consumer, kafka-connect, schema-registry, kafka-streams]
 **Hình dung:** làm đề như tập võ với bao cát: bao cát không phải đối thủ thật, nhưng đấm sai tư thế thì vào trận cũng sai.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+mindmap
+  root((Luyện đề CCDAK 2))
+    Cluster: một controller hoạt động
+    Producer: linger.ms gom batch
+    Consumer: assign khác subscribe
+    Schema Registry chỉ giữ schema
+    Connect: source vào, sink ra
+    KTable trạng thái, KStream sự kiện
+    Bẫy: đáp án lưu hành sai
+```
+
 ## 1. Cách dùng bài này
 
 **Ý chính:** đọc câu, tự chọn đáp án và nói lý do thành tiếng (luyện cả tiếng Anh), rồi mới mở phần đáp án gấp ở cuối mỗi mục. Câu nào sai thì quay về bài lý thuyết tương ứng.

@@ -24,6 +24,22 @@ tags: [long-running-transaction, idle-in-transaction, connection-leak, batch-upd
 **Picture it:** a transaction is like holding the key to a meeting room. A long meeting, stepping out for a phone call, or forgetting to return the key all leave others waiting at the door.
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart LR
+  A["Harmful transactions"] --> B["Too large"]
+  A --> C["Long-running"]
+  A --> D["Idle mid-way"]
+  A --> E["Abandoned"]
+  B --> B2["Batch by primary key"]
+  C --> C2["Root cause: index, N+1, lock"]
+  D --> D2["Move HTTP outside"]
+  E --> E2["Fix connection leak"]
+  B2 & C2 & D2 & E2 --> F["innodb_trx, pg_stat_activity"]
+  F --> G["Timeouts per layer, per user"]
+```
+
 ## 1. The four kinds of harmful transaction
 
 **Key idea:** each kind has its own cause and its own cure, so name it correctly before fixing it.

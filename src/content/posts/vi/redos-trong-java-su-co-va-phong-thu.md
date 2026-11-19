@@ -25,6 +25,19 @@ ReDoS (Regular expression Denial of Service) là khi một request với vài ch
 **Hình dung:** regex mơ hồ như một ổ khoá số mà kẻ trộm biết chắc bạn sẽ thử hết mọi tổ hợp trước khi bỏ cuộc. Phòng thủ là bớt tổ hợp, giới hạn số chữ số, và đặt đồng hồ bấm giờ.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart TD
+  A["Thread RUNNABLE kẹt trong regex"] -->|"Nhận ra bằng"| B["Thread dump"]
+  B --> C["Phòng thủ nhiều lớp"]
+  C --> D["Pattern chỉ một cách khớp"]
+  C --> E["Giới hạn độ dài trước regex"]
+  C --> F["CharSequence có deadline"]
+  C --> G["Input lạ: RE2/J"]
+  C --> H["Lớp ký tự thay alternation"]
+```
+
 ## 1. ReDoS trên production
 
 **Ý chính:** chỉ một pattern mơ hồ trên đường nóng là đủ làm sập cả hệ thống lớn. Stack Overflow sập 34 phút vì `\s+$`, Cloudflare mất lưu lượng toàn cầu 27 phút vì `.*.*=.*`.

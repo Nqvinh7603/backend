@@ -25,6 +25,19 @@ Distributed lock bằng Redis trông đơn giản (`SET key value NX` là xong) 
 **Hình dung:** Redis lock như thẻ giữ chỗ có hạn giờ. Hết giờ thì người khác được lấy, dù bạn chưa xong; chỉ khi quầy (tài nguyên) kiểm tra số thẻ thì người cầm thẻ cũ mới bị chặn.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart TD
+  A{"Lock cho việc gì?"} -->|"Dòng DB"| B["Điều kiện, version, FOR UPDATE"]
+  A -->|"Việc ngoài DB"| C["SET token NX PX ttl"]
+  C --> D["Nhiều khoá: theo thứ tự"]
+  D --> E["Làm việc trong lease"]
+  E --> F["Unlock: Lua so token"]
+  E -.->|"GC pause, failover"| G["Hai người cùng giữ"]
+  G --> H["Fencing token ở tài nguyên"]
+```
+
 ## 1. Hai lý do để cần một lock
 
 **Ý chính:** câu hỏi đầu tiên khi review là lock này để **tiết kiệm** hay để **đúng đắn**. Hai loại cần mức bảo đảm rất khác nhau (cách chia của Martin Kleppmann).

@@ -23,6 +23,21 @@ Take the same kind of Spring Boot app: one team scales it from 2 to 20 pods in a
 **Picture it:** a twelve-factor app is like a standard shipping container: packed once, handled at any port (any environment), with only the paperwork (config) changing.
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart LR
+  A["One codebase"] --> B["Build image once"]
+  B --> C["Release = image + config"]
+  E["Config from environment"] --> C
+  C --> D["Stateless processes"]
+  F["Backing services via URL"] --> D
+  D --> G["Scale out by process"]
+  D --> H["Graceful SIGTERM shutdown"]
+  D --> I["Logs to stdout"]
+  C --> J["Admin: one-off process"]
+```
+
 ## Overview
 
 **Key idea:** twelve principles written in 2011 by Adam Wiggins and other Heroku engineers, distilled from running hundreds of thousands of apps. Most of them still underpin Docker and Kubernetes: a container image that runs unchanged in every environment is a twelve-factor app.

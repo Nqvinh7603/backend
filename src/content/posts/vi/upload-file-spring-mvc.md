@@ -24,6 +24,21 @@ Upload avatar hay ảnh sản phẩm trông là việc nhỏ, nhưng đó là ch
 **Hình dung:** upload như nhận một kiện hàng không rõ người gửi: không dán nhãn theo lời người gửi, tự mở ra xem bên trong là gì, tự dán mã kho, và cất vào đúng kệ của mình.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart TD
+  A["Form multipart/form-data"] --> B["MultipartFile"]
+  B --> C{"Quá 1MB hoặc 10MB?"}
+  C -->|"Có"| D["Bắt MaxUploadSizeExceededException"]
+  C -->|"Không"| E["Kiểm magic bytes"]
+  E --> F["Tự đặt tên UUID"]
+  F --> G["Đường dẫn trong thư mục gốc"]
+  G --> H["Ghi bằng stream"]
+  H --> I["Object storage, DB lưu key"]
+  I -.->|"Rollback"| J["Dọn file mồ côi"]
+```
+
 ## 1. Một request upload trông thế nào
 
 **Ý chính:** form thường gửi `name=value&...`, không chở được byte nhị phân. `multipart/form-data` chia body thành nhiều phần, mỗi phần có header riêng (tên ô, tên file, loại), ngăn bởi một chuỗi `boundary`.

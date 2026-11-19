@@ -24,6 +24,19 @@ tags: [git-remote, git-clone, gitignore, semantic-versioning, git-tag]
 **Picture it:** committing is saving your work to your own disk; pushing is putting a copy in a bank vault. Until you do, a house fire takes everything.
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart LR
+  W[Working directory] -->|commit| L[Local repo]
+  L -->|push| R["Remote (GitHub)"]
+  R -->|"fetch / pull"| L
+  R -->|"clone (new machine)"| L
+  ST["Stash, unpushed branches, ignored files"] -.->|local only| W
+  L -->|annotated tag| TG["Tag: SemVer MAJOR.MINOR.PATCH"]
+  TG -->|"push tags explicitly"| R
+```
+
 ## 1. GitHub and remotes
 
 **Key idea:** a remote is a copy of the repo on another machine (usually GitHub), so your code doesn't die with your laptop and others can see it. Add it with `git remote add`, send with `git push`, receive with `git fetch`/`git pull`.

@@ -27,6 +27,21 @@ Nên đọc trước: [phần 1](/posts/quy-trinh-data-modeling-va-table-templat
 **Hình dung:** view là công thức nấu ăn, không phải món ăn. Mỗi lần gọi là nấu lại từ đầu; materialized view mới là món nấu sẵn để trong tủ, ăn nhanh nhưng có thể đã nguội.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart TD
+  Q{Thuộc tính dùng để?} -->|"lọc, JOIN, sắp xếp, ràng buộc"| COL[Cột thật]
+  Q -->|"thưa, chỉ hiển thị"| J[JSON]
+  J --> IX["Index: generated column / GIN"]
+  COL --> ADD["Thêm cột: INSTANT / metadata"]
+  ADD -.->|"metadata lock"| ML["lock_timeout ngắn + thử lại"]
+  M["Tiền: DECIMAL, không FLOAT"]
+  V[View] --> VG["GROUP BY bị JOIN: tính hết"]
+  V --> SI[security_invoker]
+  V -.-> MV["Materialized view: nhanh, có thể cũ"]
+```
+
 ## 1. Mở rộng schema: cột JSON, cột dự phòng và DDL online
 
 **Ý chính:** ba lý do khiến slide đề xuất cột JSON và cột dự phòng là giới hạn của MySQL cũ. MySQL 8 và PostgreSQL đã gỡ hết, nên giờ cứ thêm cột thật qua migration, chỉ dùng JSON cho phần thưa.

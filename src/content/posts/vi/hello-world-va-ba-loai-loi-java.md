@@ -24,6 +24,18 @@ Bài này viết và chạy chương trình Java đầu tiên, phân biệt ba l
 **Hình dung:** `javac` là người dịch sách sang ngôn ngữ chung (bytecode), `java` là người đọc bản dịch đó; lỗi biên dịch là người dịch từ chối, lỗi runtime là người đọc vấp giữa chừng, lỗi logic là đọc trôi chảy một câu chuyện sai.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart LR
+  SRC["Greeting.java"] -->|javac| BC["Greeting.class"]
+  BC -->|"java Greeting"| JVM[JVM chạy main]
+  SRC -.->|javac bắt| E1[Lỗi biên dịch]
+  JVM -.->|exception| E2[Lỗi runtime]
+  JVM -.->|"im lặng, kết quả sai"| E3[Lỗi logic]
+  E3 --> X["7 / 2 == 3, tràn int"]
+```
+
 ## 1. Hello World và cú pháp tối thiểu
 
 **Ý chính:** chương trình Java nhỏ nhất là một class có hàm `main`. Ta biên dịch nó thành bytecode bằng `javac` rồi chạy bằng `java`.

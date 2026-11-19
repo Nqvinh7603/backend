@@ -24,6 +24,21 @@ Can an object change after it's created, when are two objects "equal", and what 
 **Picture it:** an immutable object is a printed receipt: to change it you print a new one, and anyone holding the old one can trust it.
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart TD
+  I[Immutable class] --> I1["private final, no setters"]
+  I --> I2[final class]
+  I --> I3[Defensive copies]
+  I --> R["record: shallow immutability"]
+  E[Override equals] -->|must| H[Override hashCode]
+  H --> HM["HashMap/HashSet work"]
+  FN[final] --> FR["Locks reference, not object"]
+  ST[static] --> SC["Class or object?"]
+  SF["static final constant"] -.->|trap| IN["Copied into callers"]
+```
+
 ## 1. Immutable classes and objects
 
 **Key idea:** an immutable object can be created and read, but never changed; a "modifying" operation returns a new object. That's why threads can share it without locks.

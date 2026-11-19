@@ -22,6 +22,20 @@ Phần lớn thời gian "fix bug" không nằm ở sửa code mà ở tìm đú
 **Hình dung:** debug như bác sĩ khám: hỏi triệu chứng (log, status code), khoanh vùng (tầng nào), làm xét nghiệm (breakpoint, test tái hiện), rồi mới kê thuốc.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart TD
+  S[Triệu chứng] --> Q{Loại lỗi?}
+  Q -->|stack trace| ST["Caused by cuối + dòng code mình"]
+  Q -->|không khởi động| AF["Đọc APPLICATION FAILED TO START"]
+  Q -->|LazyInitializationException| LZ["Lấy đủ trong service, trả DTO"]
+  Q -->|401| A1["Token thiếu/sai/hết hạn"]
+  Q -->|403| A3[Biết bạn nhưng không cho]
+  A3 -.->|"bẫy: handler Exception.class"| E5["403 thành 500"]
+  K["Dừng: SIGTERM trước, kill -9 cuối"]
+```
+
 ## 1. Cách đọc log và stack trace
 
 **Ý chính:** exception thật thường bị bọc nhiều lớp; nguyên nhân gốc nằm ở `Caused by` cuối cùng, còn chỗ cần sửa thường là dòng đầu tiên thuộc package của bạn.

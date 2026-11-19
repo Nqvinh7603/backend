@@ -24,6 +24,19 @@ Bug ngày giờ hay chạy đúng trên máy dev rồi lệch 7 tiếng trên se
 **Hình dung:** `Instant` là một điểm trên dây thời gian chung của cả thế giới; timezone chỉ là chiếc đồng hồ treo tường mỗi nơi dùng để đọc điểm đó.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart TD
+  Q{Giá trị nghĩa là gì?} -->|thời điểm| I[Instant]
+  Q -->|ngày trên lịch| LD[LocalDate]
+  Q -->|lịch hẹn tương lai| LZ["Giờ địa phương + ZoneId"]
+  E["Epoch: ms hay giây?"] --> I
+  Z["Lưu zone id IANA, không offset"] --> LZ
+  LZ -.-> DST["DST: ngày 23 hoặc 25 giờ"]
+  S["JVM, DB, container: UTC"] --> CL["Inject Clock, ZoneId tường minh"]
+```
+
 ## 1. Máy tính lưu thời gian thế nào
 
 **Ý chính:** thời gian được lưu là số giây (hoặc mili giây) kể từ 1970-01-01T00:00:00Z. Con số này giống nhau ở mọi nơi; bug thường đến từ nhầm đơn vị và từ kiểu 32 bit.

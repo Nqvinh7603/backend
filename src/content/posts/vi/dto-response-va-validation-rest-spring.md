@@ -23,6 +23,20 @@ Controller chạy được chưa có nghĩa là API dễ dùng và an toàn: sta
 **Hình dung:** DTO là quầy giao dịch của ngân hàng: khách chỉ thấy phiếu điền và biên lai, không bao giờ thấy sổ cái bên trong.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart LR
+  C[Client] -->|"Request DTO + validate"| CT[Controller]
+  CT --> SV[Service]
+  SV --> DB["Entity + UNIQUE trong DB"]
+  SV -.-> FA["findAllById: so số lượng → 404"]
+  SV -->|Response DTO| CT
+  CT -->|"201 + Location / 204"| C
+  SV -.->|ném exception| AD[ControllerAdvice]
+  AD -->|ProblemDetail| C
+```
+
 ## 1. ResponseEntity: status và header đúng
 
 **Ý chính:** trả object trực tiếp thì luôn ra 200. Cần 201, 204 hay header riêng thì trả `ResponseEntity`; còn 4xx/5xx thì ném exception, đừng dựng tay trong controller.

@@ -27,6 +27,19 @@ Nên đọc trước: [Index, EXPLAIN, N+1 và phân trang](/posts/database-phan
 **Hình dung:** index như mục lục sách xếp theo họ rồi tên. Tìm "họ Nguyễn, tên An" rất nhanh; tìm "họ từ A tới M, tên An" thì phải lật cả nửa mục lục.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart TD
+  Q{Truy vấn kiểu gì?} -->|"= một dòng"| BT["B-tree: ~4 page"]
+  Q -->|"LIKE 'abc%'"| CC["COLLATE C / text_pattern_ops"]
+  Q -->|"LIKE '%abc'"| TR[pg_trgm]
+  Q -->|"lấy ~94% bảng"| SS[Seq Scan]
+  CP[Index composite] --> ORD["Cột bằng trước, range sau"]
+  CP --> INC["INCLUDE: Index Only Scan"]
+  W[Mỗi index thêm] --> WR[Thêm một lần ghi]
+```
+
 ## 0. Chuẩn bị
 
 **Ý chính:** chạy PostgreSQL 16 trong Docker, tự sinh dữ liệu giống bộ demo hãng bay (2,1 triệu booking, 3,1 triệu vé), rồi mỗi bước so một bản sao không index với bản có index.

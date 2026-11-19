@@ -25,6 +25,20 @@ This post applies the process from [part 1](/en/posts/quy-trinh-data-modeling-va
 **Picture it:** every case study is a balance scale: on one side the query that runs most, on the other the constraint you must keep.
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart LR
+  CS[Case studies] --> T["Translations: JSON or table"]
+  CS --> K["Drag-drop: gaps / fractional"]
+  CS --> H["Homestay: one row per day"]
+  CS --> R["Recurring: local + IANA + RRULE"]
+  CS --> TG["Tags: N–N table"]
+  CS --> CL["Clicks: per-minute rollup"]
+  J{"JSON field in WHERE?"} -->|yes| COL[Make it a column]
+  J -->|no| KJ[Keep JSON]
+```
+
 ## 1. Multilingual content
 
 **Key idea:** a JSON column `{"vi": ..., "en": ...}` is enough when translations are only displayed; once there is a translation workflow (reviews, tracking stale copies), use a separate translation table.

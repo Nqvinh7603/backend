@@ -24,6 +24,22 @@ tags: [long-running-transaction, idle-in-transaction, connection-leak, batch-upd
 **Hình dung:** transaction như cầm chìa khoá phòng họp. Họp lâu, bỏ đi gọi điện giữa chừng, hay quên trả chìa đều khiến người khác đứng chờ ngoài cửa.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart LR
+  A["Transaction gây hại"] --> B["Quá lớn"]
+  A --> C["Chạy lâu"]
+  A --> D["Treo giữa chừng"]
+  A --> E["Bị bỏ rơi"]
+  B --> B2["Chia lô theo khoá chính"]
+  C --> C2["Tìm gốc: index, N+1, lock"]
+  D --> D2["Đưa HTTP ra ngoài"]
+  E --> E2["Sửa connection leak"]
+  B2 & C2 & D2 & E2 --> F["innodb_trx, pg_stat_activity"]
+  F --> G["Timeout mỗi tầng, theo user"]
+```
+
 ## 1. Bốn kiểu transaction gây hại
 
 **Ý chính:** mỗi kiểu có một nguyên nhân và một cách chữa riêng, nên phải gọi đúng tên trước khi sửa.

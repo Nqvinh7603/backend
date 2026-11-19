@@ -25,6 +25,19 @@ tags: [adr, quality-requirements, technical-debt, solution-design, optimistic-lo
 **Hình dung:** ADR là biên bản họp ghi cả lý do lẫn phương án bị bác; quality requirement là đề thi có barem chấm, không phải lời dặn "làm cho tốt".
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart LR
+  D[Quyết định] --> ADR["ADR (Accepted)"]
+  ADR --- C["Context, Decision, Alternatives, Consequences"]
+  ADR -->|đổi ý| N["ADR mới: Supersedes"]
+  Q[Quality requirement] --> M["Đo được: tải, p99, lỗi"]
+  M --> A[Cột Actual]
+  A -->|trượt mục tiêu| R[Sổ rủi ro]
+  R --> O["Owner + ngày xem lại"]
+```
+
 ## 1. ADR: ghi lại quyết định và lý do
 
 **Ý chính:** ADR (Architecture Decision Record) ghi **một** quyết định kiến trúc cùng lý do, các phương án bị loại và cái giá phải trả, để người sau hiểu "vì sao hệ thống như vậy".

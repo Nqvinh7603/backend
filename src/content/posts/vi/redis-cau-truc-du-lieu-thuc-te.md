@@ -24,6 +24,20 @@ Phần lớn code Redis trong dự án Java chỉ gọi `opsForValue().set(key, 
 **Hình dung:** Redis là hộp đồ nghề, mỗi kiểu dữ liệu là một dụng cụ. Nhét mọi thứ vào chuỗi JSON là chỉ dùng mỗi cái búa.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart TD
+  A{"Bài toán là gì?"} -->|"Cache, đếm, lock"| B["String"]
+  A -->|"Sửa từng field"| C["Hash"]
+  A -->|"Hàng đợi không ack"| D["List"]
+  A -->|"Cần ack"| E["Stream"]
+  A -->|"Like, khử trùng"| F["Set"]
+  A -->|"Xếp hạng, hàng đợi trễ"| G["Sorted set"]
+  G --> H["Claim nguyên tử"]
+  H --> I["DB vẫn là nguồn sự thật"]
+```
+
 ## 1. Câu hỏi mở đầu: hash hay chuỗi JSON?
 
 **Ý chính:** hay đọc/sửa từng field thì dùng hash, vì mỗi lần sửa là một lệnh nguyên tử (chạy trọn vẹn, không ai chen vào giữa). Luôn đọc/ghi cả object thì chuỗi JSON đơn giản hơn.

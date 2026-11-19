@@ -25,6 +25,20 @@ tags: [code-review, disagree-and-commit, adr, timeout, spring-boot]
 **Picture it:** a review argument is like two people disagreeing on directions: instead of arguing on, open the map (measure), ask the guide (escalate), then the whole group takes one road and notes why.
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart TD
+  A[Listen and restate] --> B[Write pros and cons]
+  B --> C[Establish context]
+  C --> D["Measure / PoC"]
+  D --> E["Take to team, escalate"]
+  E --> F["Disagree and commit + ADR"]
+  R["2 rounds on one point"] -->|talk 15 minutes| G[Record outcome in MR]
+  L["Little: threads = rate × wait"] --> TO["Business timeout per SLA"]
+  TO --> FO{"Fail-open or fail-closed?"}
+```
+
 ## 1. Resolving disagreements
 
 **Key idea:** disagreement is normal; you need a process that moves from opinions to facts, then to a decision the whole team follows. The steps are the course's, with concrete practices added.

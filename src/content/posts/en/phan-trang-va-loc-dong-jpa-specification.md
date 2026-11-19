@@ -24,6 +24,19 @@ A shop's product list has two jobs: fetch only one page of data, and filter by w
 **Picture it:** `Pageable` is the page number and lines per page of a phone book; `Specifications` are transparent filter sheets stacked on top, and any sheet you don't need is pulled out.
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart LR
+  A["URL: page, size, sort, filters"] --> B["Controller: Pageable + filter"]
+  B --> C["Whitelist sort, price enum"]
+  C --> D["Specification.allOf"]
+  D --> E["(price1 OR price2) AND brand"]
+  E --> F{"Need total count?"}
+  F -->|"Yes"| G["Page: extra count(*)"]
+  F -->|"Load more"| H["Slice: fetch size + 1"]
+```
+
 ## 1. Why paginate, and what OFFSET/LIMIT do
 
 **Key idea:** loading a whole table to show 12 products wastes memory, bandwidth and time, and gets worse as data grows. Pagination fetches exactly one page with `LIMIT` (how many rows) and `OFFSET` (how many to skip).

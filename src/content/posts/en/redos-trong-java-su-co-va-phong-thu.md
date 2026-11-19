@@ -25,6 +25,19 @@ ReDoS (Regular expression Denial of Service) is when one request with a few doze
 **Picture it:** an ambiguous regex is a combination lock where the thief knows you'll try every combination before giving up. Defence means fewer combinations, fewer digits, and a stopwatch.
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart TD
+  A["Thread RUNNABLE stuck in regex"] -->|"Spot it with"| B["Thread dump"]
+  B --> C["Defense in layers"]
+  C --> D["Pattern with one match path"]
+  C --> E["Limit length before regex"]
+  C --> F["CharSequence with deadline"]
+  C --> G["Untrusted input: RE2/J"]
+  C --> H["Character class over alternation"]
+```
+
 ## 1. ReDoS in production
 
 **Key idea:** one ambiguous pattern on a hot path is enough to take down a large system. Stack Overflow was down 34 minutes because of `\s+$`; Cloudflare lost global traffic for 27 minutes because of `.*.*=.*`.

@@ -25,6 +25,21 @@ A lot of operational incidents touch the file system: the disk is still full aft
 **Picture it:** the inode is a house and the file name is an address written in the directory's address book. Crossing out the address doesn't knock the house down while someone is still living in it.
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart TD
+  DIR["Directory: name → inode"] --> IN["Inode + data"]
+  HL[Hard link] -->|adds a name| IN
+  SL[Soft link] -->|holds a path| DIR
+  RM[rm] -->|removes one name| DIR
+  IN --> FR{"Links = 0 and nobody has it open?"}
+  FR -->|yes| OK[Freed]
+  FR -->|no| DF["df still full: lsof +L1"]
+  PERM["Permissions rwx = 4/2/1"] --> DEL["Delete: parent directory permission"]
+  SH["Script: set -euo pipefail"]
+```
+
 ## 1. The file system and "everything is a file"
 
 **Key idea:** the file system manages persistent data: naming, directories, allocating blocks, permissions. "Everything is a file" means one set of system calls (`open`, `read`, `write`, `close`) works on files, sockets, pipes, devices and even kernel state.

@@ -25,6 +25,23 @@ CCDAK (Confluent Certified Developer for Apache Kafka) checks whether you unders
 **Picture it:** old prep questions are like a map from before the streets were renamed: the roads still lead to the same places, but every street name (znode → metadata record) has changed.
 :::
 
+**At a glance:**
+
+```mermaid
+mindmap
+  root((CCDAK exam prep))
+    KRaft replaces ZooKeeper
+      Metadata is records in a log
+    Durability
+      acks=all, RF 3, min ISR 2
+    Consumer
+      auto.offset.reset only without offset
+      Commit before or after processing
+    More partitions remap keys
+    Schema Registry rejects schemas
+    Trap: old ZooKeeper dumps
+```
+
 ## 1. The exam and how to prepare
 
 **Key idea:** a 90-minute proctored online exam, certification valid for 2 years. Prepare with the official outline, the Kafka docs and a local cluster, not with dumps.

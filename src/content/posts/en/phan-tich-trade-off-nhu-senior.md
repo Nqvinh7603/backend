@@ -25,6 +25,20 @@ Once you understand the problem, you usually have several solutions, each good i
 **Picture it:** like buying a car: the family first agrees on what matters most (cheap, roomy or fuel-efficient), then compares models.
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart TD
+  A["Agree top 3 dimensions"] --> B["List the alternatives"]
+  B --> C["Score with Ideality"]
+  C --> D{"How to resolve?"}
+  D -->|"Pick a point"| E["Sweet spot on curve"]
+  D -->|"Redesign"| F["Remove the coupling"]
+  F --> G["Push curve toward origin"]
+  E --> H["State what you trade"]
+  G --> H
+```
+
 ## 1. What is a trade-off?
 
 **Key idea:** a trade-off appears when there are several solutions and each is good on some dimensions and bad on others. Without trade-offs you wouldn't need a senior engineer, just a lookup table.

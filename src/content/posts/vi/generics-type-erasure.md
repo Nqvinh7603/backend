@@ -27,6 +27,20 @@ Nên đọc [phần 1](/posts/generics-trong-java) (generic class, method, invar
 **Hình dung:** type argument như nhãn dán trên thùng hàng. Nhãn được soát kỹ lúc nhập kho (compile) rồi bị bóc khỏi thùng, nhưng sổ kho (khai báo trong file `.class`) vẫn ghi thùng nào chứa gì.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart LR
+  S["List#lt;String#gt;"] -->|compiler kiểm tra| E[Erasure]
+  E --> B["T → bound/Object + cast"]
+  E --> BR[Bridge method]
+  E --> RT["Runtime: cùng một class"]
+  RT --> L["Không new T(), List#lt;int#gt;, instanceof"]
+  E --> D["Khai báo trong .class còn giữ"]
+  D --> TT[Type token]
+  RAW["Raw type / unchecked cast"] -.->|bẫy| CCE["ClassCastException ở chỗ đọc"]
+```
+
 ## 1. Type erasure
 
 **Ý chính:** Java cài đặt generics bằng type erasure (xoá kiểu): compiler kiểm tra kiểu đầy đủ rồi bỏ type argument khỏi bytecode. Gần như mọi hạn chế "lạ" của generics đều suy ra từ quyết định này.

@@ -26,6 +26,20 @@ You only need basic [OOP](/en/posts/lap-trinh-huong-doi-tuong) and [Collections]
 **Picture it:** a type parameter is a blank on a form; fill in `String` and the whole form only accepts strings, and the clerk (the compiler) checks it the moment you fill it in.
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart TD
+  G[Generics] --> CT["Type errors: at compile time"]
+  G --> GC["Generic class: per object"]
+  G --> GM["Generic method: per call"]
+  GM --> SM["Static method: declares own T"]
+  G --> B["Bound: T extends X"]
+  G --> INV["Invariant: List#lt;Integer#gt; ≠ List#lt;Number#gt;"]
+  INV -.->|unlike| ARR["Covariant arrays: ArrayStoreException"]
+  V["var + new ArrayList#lt;#gt;()"] -.->|trap| OB["ArrayList#lt;Object#gt;"]
+```
+
 ## 1. Why generics
 
 **Key idea:** without generics, a wrong-type insert only shows up at runtime. With generics, the compiler blocks it while you type and inserts the casts for you.

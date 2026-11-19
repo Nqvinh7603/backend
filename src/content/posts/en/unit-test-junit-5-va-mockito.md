@@ -24,6 +24,21 @@ A good unit test catches a business-logic bug in milliseconds and lets you refac
 **Picture it:** a unit test checks each gear on the bench with a fake stand in place of the machine; it can't tell you the assembled machine runs, that's the integration test's job.
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart TD
+  A{"What is the code?"} -->|"Decisions"| B["Unit test"]
+  A -->|"Wiring"| C["Slice or integration test"]
+  B --> D["Arrange, Act, Assert"]
+  D --> E["Stub supplies data"]
+  D --> F["Verify side effects"]
+  E --> G{"Delete logic, test red?"}
+  F --> G
+  G -->|"No"| H["Useless test"]
+  G -->|"Yes"| I["Measure with mutation testing"]
+```
+
 ## 1. Why developers write their own tests
 
 **Key idea:** automated tests are a safety net for change: every edit reruns hundreds of scenarios in seconds. Their value grows with how often the code changes, not with how many test lines you have.

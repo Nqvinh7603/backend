@@ -25,6 +25,20 @@ Bài này áp dụng quy trình ở [bài 1](/posts/quy-trinh-data-modeling-va-t
 **Hình dung:** mỗi case study là một cái cân: một bên là truy vấn chạy nhiều nhất, bên kia là ràng buộc phải giữ.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart LR
+  CS[Case study] --> T["Bản dịch: JSON hoặc bảng dịch"]
+  CS --> K["Kéo thả: khoảng trống / fractional"]
+  CS --> H["Homestay: một dòng mỗi ngày"]
+  CS --> R["Lịch lặp: local + IANA + RRULE"]
+  CS --> TG["Tag: bảng N–N"]
+  CS --> CL["Click: tổng hợp theo phút"]
+  J{"Trường JSON vào WHERE?"} -->|có| COL[Thành cột]
+  J -->|không| KJ[Giữ JSON]
+```
+
 ## 1. Nội dung đa ngôn ngữ
 
 **Ý chính:** cột JSON `{"vi": ..., "en": ...}` đủ khi bản dịch chỉ để hiển thị; có quy trình dịch (duyệt, theo dõi bản cũ) thì dùng bảng dịch riêng.

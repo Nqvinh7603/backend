@@ -24,6 +24,20 @@ Correct Java code can still write wrong data, because every layer (database, dri
 **Picture it:** a moment is a lightning flash that everyone sees at once wherever they are; a wall-clock value is the promise "9 a.m. in Paris", which only means something once you know which rules Paris clocks follow.
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart TD
+  A{"What is the data?"} -->|"Instant in time"| B["Store as UTC"]
+  A -->|"Future appointment"| C["Wall time + zone id"]
+  B --> D["PostgreSQL: timestamptz"]
+  B --> E["MySQL: DATETIME(6) in UTC"]
+  C --> F["Instant: precomputed column"]
+  D --> G["JVM, Hibernate, driver all UTC"]
+  E --> G
+  G --> H["JSON: RFC 3339 with Z"]
+```
+
 All SQL and Java output shown here is real (PostgreSQL 17, MySQL 8.4, JDK 21, Jackson 2.18).
 
 ## 1. Timestamps and datetimes are different kinds of data

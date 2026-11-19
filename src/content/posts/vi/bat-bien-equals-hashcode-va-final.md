@@ -24,6 +24,21 @@ Object có sửa được sau khi tạo không, khi nào hai object "bằng nhau
 **Hình dung:** object bất biến như tờ hoá đơn đã in: muốn sửa thì in tờ mới, tờ cũ ai cầm cũng yên tâm.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart TD
+  I[Class bất biến] --> I1["private final, không setter"]
+  I --> I2[Class final]
+  I --> I3[Copy phòng thủ]
+  I --> R["record: bất biến nông"]
+  E[Override equals] -->|bắt buộc| H[Override hashCode]
+  H --> HM["HashMap/HashSet chạy đúng"]
+  FN[final] --> FR["Khoá tham chiếu, không object"]
+  ST[static] --> SC["Thuộc class hay object"]
+  SF["Hằng static final"] -.->|bẫy| IN["Bị chép vào nơi dùng"]
+```
+
 ## 1. Class và object bất biến (immutable)
 
 **Ý chính:** object bất biến chỉ tạo và đọc được, không sửa được sau khi tạo; thao tác "sửa" trả về object mới. Nhờ vậy nó dùng chung giữa các thread mà không cần khoá.

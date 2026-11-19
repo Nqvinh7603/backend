@@ -25,6 +25,20 @@ No set of Kafka settings maxes out throughput, latency, durability and availabil
 **Picture it:** like choosing how to ship a parcel: signed-for delivery (durability), a truck that leaves only when full (throughput), or a motorbike courier right now (latency). No service is cheapest, fastest and safest at once.
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart TD
+  G{What comes first?} -->|Durability| D["acks=all, RF=3, min ISR=2"]
+  G -->|Throughput| T["big linger.ms, batch.size, zstd"]
+  G -->|Latency| L["linger.ms=0, fetch.min.bytes=1"]
+  D -.->|trade-off| X["Broker down: partition stops writes"]
+  C[Consumer] --> CM[Commit after processing]
+  CM --> ID[Idempotent writes]
+  B["Safe defaults on broker"] --> TP[Override per topic]
+  TP --> BM["Benchmark, monitor, tune"]
+```
+
 ## 1. Rank your goals before touching any setting
 
 **Key idea:** the four goals pull settings in different directions, so rank them for each data flow's business needs before you pick any value.

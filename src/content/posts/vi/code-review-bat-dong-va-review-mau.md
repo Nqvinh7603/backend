@@ -25,6 +25,20 @@ tags: [code-review, disagree-and-commit, adr, timeout, spring-boot]
 **Hình dung:** tranh luận trong review giống hai người chỉ đường cãi nhau: thay vì cãi tiếp, mở bản đồ (đo), hỏi người dẫn đoàn (leo thang), rồi cả đoàn đi chung một đường và ghi lại vì sao chọn.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart TD
+  A[Nghe và tóm lại] --> B[Viết ưu nhược]
+  B --> C[Xác lập bối cảnh]
+  C --> D["Đo / PoC"]
+  D --> E["Đưa ra nhóm, leo thang"]
+  E --> F["Disagree and commit + ADR"]
+  R["2 vòng comment cùng điểm"] -->|nói trực tiếp 15 phút| G[Ghi kết luận vào MR]
+  L["Little: thread = tốc độ × chờ"] --> TO["Timeout nghiệp vụ theo SLA"]
+  TO --> FO{"Fail-open hay fail-closed?"}
+```
+
 ## 1. Giải quyết bất đồng
 
 **Ý chính:** bất đồng là bình thường; cần một quy trình để đi từ ý kiến sang dữ kiện, rồi tới một quyết định cả nhóm làm theo. Các bước dưới đây là của khoá học, mình thêm cách làm cụ thể.

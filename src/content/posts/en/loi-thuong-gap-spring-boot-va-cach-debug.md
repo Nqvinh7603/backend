@@ -22,6 +22,20 @@ Most of "fixing a bug" is finding the real cause, not changing code; this post g
 **Picture it:** debugging is like a doctor's visit: hear the symptoms (logs, status code), narrow it down (which layer), run tests (breakpoints, a reproducing test), and only then prescribe.
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart TD
+  S[Symptom] --> Q{Kind of error?}
+  Q -->|stack trace| ST["Last Caused by + your line"]
+  Q -->|won't start| AF["Read APPLICATION FAILED TO START"]
+  Q -->|LazyInitializationException| LZ["Fetch in service, return DTO"]
+  Q -->|401| A1["Token missing/bad/expired"]
+  Q -->|403| A3[Known but not allowed]
+  A3 -.->|"trap: Exception.class handler"| E5["403 becomes 500"]
+  K["Stop: SIGTERM first, kill -9 last"]
+```
+
 ## 1. Reading logs and stack traces
 
 **Key idea:** the real exception is usually wrapped several times; the root cause sits in the last `Caused by`, and the place to fix is usually the first line in your own package.

@@ -24,6 +24,19 @@ tags: [git-remote, git-clone, gitignore, semantic-versioning, git-tag]
 **Hình dung:** commit là lưu bài vào ổ cứng, push là gửi một bản vào két ở ngân hàng. Chưa gửi thì cháy nhà là mất.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart LR
+  W[Thư mục làm việc] -->|commit| L[Repo local]
+  L -->|push| R["Remote (GitHub)"]
+  R -->|"fetch / pull"| L
+  R -->|"clone (máy mới)"| L
+  ST["Stash, nhánh chưa push, file ignore"] -.->|chỉ trên máy| W
+  L -->|annotated tag| TG["Tag: SemVer MAJOR.MINOR.PATCH"]
+  TG -->|"phải push tag riêng"| R
+```
+
 ## 1. GitHub và remote
 
 **Ý chính:** remote là một bản repo nằm ở máy khác (thường là GitHub) để code không chết theo laptop và chia sẻ được. Gắn bằng `git remote add`, đẩy bằng `git push`, lấy về bằng `git fetch`/`git pull`.

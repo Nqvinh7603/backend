@@ -25,6 +25,20 @@ A pattern isn't something you deliberately "apply" to code: it shows up **after*
 **Picture it:** the context is a drill and the strategy is the bit: swap the bit to change how it works, and the drill never needs to know how many bits exist.
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart TD
+  SM["Smell: same question repeated"] --> Q{Set of options?}
+  Q -->|"2–3 fixed branches"| IF["if/else"]
+  Q -->|closed set| EN[Enum with methods]
+  Q -->|"open set / dependencies"| ST[Strategy]
+  ST --> CTX[Context holds one reference]
+  ST --> LB["Lambdas, composite"]
+  ST --> SP["Spring: List → Map, check at startup"]
+  SP -.->|trap| SF[Stateful shared strategy]
+```
+
 ## 1. How to read a pattern in this series
 
 **Key idea:** each pattern goes through four questions: what's the smell, how do we refactor, what do we gain, what do we pay. Every pattern has a price.

@@ -24,6 +24,22 @@ An integration that "works" still meets IPNs that arrive late, IPNs that never a
 **Picture it:** the IPN is the bank's letter; the query job is phoning the bank when the letter hasn't come; reconciliation is comparing your books with the statement at the end of the day.
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart TD
+  A["IPN from gateway"] --> C["Idempotent apply"]
+  B["Periodic querydr job"] --> C
+  C --> D["Record SUCCEEDED"]
+  D --> E{"Seat still held?"}
+  E -->|"Yes"| F["Booking PAID"]
+  E -->|"Released"| G{"Same-class seat left?"}
+  G -->|"Yes"| F
+  G -->|"No"| H["REFUND_PENDING, refund"]
+  I["Daily reconciliation"] --> J["FULL JOIN statement, payments"]
+  J --> K["5 buckets, OURS_ONLY worst"]
+```
+
 ## 1. Case study: the IPN that arrives after inventory was released
 
 **Key idea:** never ignore a late successful IPN. Record the money, then keep the booking or refund; and set the time windows so this case is rare.

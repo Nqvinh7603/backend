@@ -25,6 +25,24 @@ After [part 4](/en/posts/spring-security-form-login) users can log in; this post
 **Picture it:** a session id is a parking ticket. The ticket only has a number; the car (the data) stays in the car park. Spring Session moves the car park from your driveway (one server's RAM) to a shared garage (the database) so any server can hand the car back.
 :::
 
+**At a glance:**
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant S as Application
+  participant K as Shared session store
+  B->>S: Log in
+  S->>S: changeSessionId
+  S->>K: Save SecurityContext
+  S-->>B: Cookie holds only session id
+  B->>S: Request with cookie
+  S->>K: Load session by id
+  Note over S,K: Attributes must be serializable
+  B->>S: Session expired, remember-me left
+  S-->>B: Logged in again automatically
+```
+
 ## 1. What Spring Security keeps in the session
 
 **Key idea:** the browser only holds a `JSESSIONID` cookie (or `SESSION` with Spring Session) carrying a random id. Everything else lives in the session on the server.

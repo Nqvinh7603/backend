@@ -25,6 +25,20 @@ tags: [clean-code, refactoring, characterization-test, checked-exception, anti-c
 **Picture it:** a golden master is a photo of the room before you tidy it: afterwards you compare every corner with the photo, and any difference is something you moved by accident.
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart LR
+  SDK[Third-party SDK] --> AD[Adapter]
+  AD -->|"wrap checked exceptions"| SV["Service: unchecked exceptions"]
+  AU[ArchUnit] -.->|blocks type leaks| AD
+  T{What to test with?} -->|pure logic| O[Real object]
+  T -->|stateful dependency| FK[Fake]
+  T -->|interaction is behaviour| MK[Mock]
+  GM[Golden master] --> SS[Small steps]
+  SS --> CO[Separate refactor commits]
+```
+
 ## 1. Error handling
 
 **Key idea:** good error handling leaves the state consistent, writes messages you can diagnose from at 3 a.m., and catches only where it can do something.

@@ -25,6 +25,19 @@ Bài này giải 9 câu SQL của buổi thực hành thứ hai trên **schema t
 **Hình dung:** `user_course` như phiếu ghi danh: điểm đánh giá và tiến độ ghi lên phiếu của từng học viên, không ghi lên bìa khoá học.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart LR
+  U[user] --> UC["user_course: rating"]
+  C[course] --> UC
+  UC --> UCL["user_course_lesson: tiến độ"]
+  Q[Viết truy vấn] --> F["Fan-out: COUNT DISTINCT / CTE"]
+  Q --> LJ["Lọc LEFT JOIN trong ON"]
+  Q --> P["Tỉ lệ: NULLIF, 100.0"]
+  Q --> RK["Giữ đồng hạng: DENSE_RANK"]
+```
+
 ## 1. Schema E-Learning của pet project
 
 **Ý chính:** người học, giáo viên, admin là ba bảng riêng; lượt đăng ký `user_course` giữ rating, tiến độ từng bài nằm ở `user_course_lesson`. Bài thuộc khoá qua chương (`lesson → chapter → course`), `lesson` không có `course_id`.

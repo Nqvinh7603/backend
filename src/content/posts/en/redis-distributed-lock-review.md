@@ -25,6 +25,19 @@ A Redis distributed lock looks simple (`SET key value NX` and you're done), yet 
 **Picture it:** a Redis lock is a timed reservation ticket. When time runs out, someone else can take it even if you aren't done; only when the counter (the resource) checks ticket numbers does the holder of an old ticket get turned away.
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart TD
+  A{"Lock for what?"} -->|"A DB row"| B["Condition, version, FOR UPDATE"]
+  A -->|"Work outside DB"| C["SET token NX PX ttl"]
+  C --> D["Many locks: sorted order"]
+  D --> E["Work within the lease"]
+  E --> F["Unlock: Lua compares token"]
+  E -.->|"GC pause, failover"| G["Two holders at once"]
+  G --> H["Fencing token at resource"]
+```
+
 ## 1. Two reasons to want a lock
 
 **Key idea:** the first review question is whether this lock is about **saving work** or about **correctness**. The two need very different guarantees (Martin Kleppmann's split).

@@ -25,6 +25,21 @@ Trong một JVM, enum gần như không thể dùng sai; rắc rối đến khi 
 **Hình dung:** tên và thứ tự hằng enum giống số nhà trên một con phố. Trong nhà mình đổi gì cũng được, nhưng khi bưu điện (DB, client) đã ghi lại địa chỉ thì đánh lại số nhà là thư gửi nhầm.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart TD
+  E[Enum] --> DB{Lưu DB thế nào?}
+  DB -->|ORDINAL| O["Chèn hằng: dữ liệu sai"]
+  DB -->|STRING| S["An toàn sắp xếp, gắn tên"]
+  DB -->|AttributeConverter| AC["Mã ổn định, thêm code"]
+  E --> API[API]
+  API --> CL["Client: UNKNOWN + @JsonEnumDefaultValue"]
+  API --> SV["Server: 400 cho giá trị lạ"]
+  E --> COL["EnumSet / EnumMap: nhanh"]
+  E --> SG["Một hằng: singleton"]
+```
+
 ## 1. EnumSet và EnumMap
 
 **Ý chính:** khi phần tử hay key là enum, dùng `EnumSet`/`EnumMap` thay cho `HashSet`/`HashMap`. Chúng dựa trên `ordinal` nên chỉ là phép toán bit và truy cập mảng.

@@ -25,6 +25,23 @@ Variables only hold data; operators and conditionals decide what the program doe
 **Picture it:** operators work on the machine's 32 bit slots, not on numbers on paper: overflow wraps, division chops, and `==` asks "same box?" rather than "same contents?".
 :::
 
+**At a glance:**
+
+```mermaid
+mindmap
+  root((Operators and branching))
+    Arithmetic
+      Integer division truncates to 0
+      Remainder takes dividend sign
+      Overflow wraps around
+    == on objects compares addresses
+    && and || short-circuit
+    a++ returns old value
+    Branching
+      if: any condition
+      switch: specific values
+```
+
 ## 1. Operators
 
 **Key idea:** Java operators work on concrete types (a 32-bit `int`, objects as references), so results sometimes differ from paper math. Most traps are in integer division, `==` on objects, `++` and overflow.

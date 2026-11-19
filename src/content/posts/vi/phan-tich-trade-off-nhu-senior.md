@@ -25,6 +25,20 @@ Hiểu đúng vấn đề rồi, bạn thường có vài giải pháp, mỗi c�
 **Hình dung:** như mua xe: cả nhà chốt cần gì nhất (rẻ, rộng hay tiết kiệm xăng) rồi mới so mẫu xe.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart TD
+  A["Chốt top 3 chiều với stakeholder"] --> B["Liệt kê phương án"]
+  B --> C["Chấm điểm bằng Ideality"]
+  C --> D{"Xử lý thế nào?"}
+  D -->|"Chọn điểm"| E["Sweet spot trên đường cong"]
+  D -->|"Thiết kế lại"| F["Tách coupling"]
+  F --> G["Đẩy đường cong về gốc"]
+  E --> H["Nói rõ đổi gì lấy gì"]
+  G --> H
+```
+
 ## 1. Trade-off là gì
 
 **Ý chính:** trade-off xuất hiện khi có nhiều giải pháp và mỗi giải pháp tốt ở vài mặt, tệ ở mặt khác. Không có trade-off thì không cần senior, chỉ cần tra cứu.

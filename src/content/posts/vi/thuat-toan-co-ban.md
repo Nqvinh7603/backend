@@ -25,6 +25,18 @@ Hai đoạn code cùng đúng có thể chênh nhau từ vài mili giây tới c
 **Hình dung:** Big-O giống hỏi "thêm khách thì bếp vất vả thêm bao nhiêu", không phải "nấu một món mất mấy phút".
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart TD
+  A["Big-O: tốc độ tăng theo n"] --> B["Nối tiếp: cộng"]
+  A --> C["Lồng nhau: nhân"]
+  A --> D["Chia đôi: O(log n)"]
+  E{"Chọn sort O(n²) nào?"} -->|"Mặc định"| F["Insertion: stable, gần O(n)"]
+  E -->|"Ghi rất đắt"| G["Selection: tối đa n-1 swap"]
+  E -->|"Gần như không"| H["Bubble"]
+```
+
 ## 1. Độ phức tạp của thuật toán
 
 **Ý chính:** độ phức tạp đo chi phí tăng thế nào khi đầu vào `n` lớn lên, bằng cách đếm số bước chứ không đo giây. Big-O là cách viết gọn tốc độ tăng đó.

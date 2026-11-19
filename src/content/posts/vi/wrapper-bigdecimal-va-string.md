@@ -25,6 +25,23 @@ Bài này nói về ba nhóm class "nền" mà backend Java dùng hằng ngày n
 **Hình dung:** wrapper là cái hộp đựng một con số. Hai hộp giống nhau chưa chắc là cùng một hộp (`==`), và hộp rỗng (`null`) mà mở ra thì nổ.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+mindmap
+  root((Wrapper, BigDecimal, String))
+    Wrapper
+      So bằng equals
+      Cache từ -128 đến 127
+      Unbox null ném NPE
+    BigDecimal cho tiền
+      Tạo từ String
+      Chia kèm scale, RoundingMode
+      So bằng compareTo
+    String bất biến
+      Vòng lặp dùng StringBuilder
+```
+
 ## 1. Wrapper class
 
 **Ý chính:** primitive không phải object, nên mỗi primitive có một wrapper class để dùng ở chỗ cần object. Compiler tự chuyển qua lại (autoboxing), và chính sự tự động này sinh ra ba bẫy: `==`, unbox `null` và chi phí tạo object.

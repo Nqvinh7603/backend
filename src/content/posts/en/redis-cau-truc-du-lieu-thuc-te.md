@@ -24,6 +24,20 @@ Most Redis code in Java projects only ever calls `opsForValue().set(key, json)`,
 **Picture it:** Redis is a toolbox and each data type is a tool. Stuffing everything into a JSON string is using only the hammer.
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart TD
+  A{"What is the problem?"} -->|"Cache, counter, lock"| B["String"]
+  A -->|"Edit single fields"| C["Hash"]
+  A -->|"Queue without ack"| D["List"]
+  A -->|"Need ack"| E["Stream"]
+  A -->|"Likes, dedup"| F["Set"]
+  A -->|"Ranking, delayed queue"| G["Sorted set"]
+  G --> H["Atomic claim"]
+  H --> I["DB stays source of truth"]
+```
+
 ## 1. The opening question: a hash or a JSON string?
 
 **Key idea:** if you often read or update individual fields, use a hash, because each update is one atomic command (it runs as a whole, nobody can cut in halfway). If you always read/write the whole object, a JSON string is simpler.

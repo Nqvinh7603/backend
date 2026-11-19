@@ -24,6 +24,21 @@ tags: [treemap, navigablemap, comparator, comparable, fail-fast-iterator, listit
 **Hình dung:** `HashMap` là tủ đồ đánh số ngẫu nhiên, mở đúng ô rất nhanh. `TreeMap` là kệ sách xếp theo vần: tìm chậm hơn một chút, nhưng hỏi được "cuốn gần nhất trước chữ M".
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart TD
+  A{"Cần gì?"} -->|"Tra key nhanh"| B["HashMap O(1)"]
+  A -->|"Thứ tự, gần nhất, khoảng"| C["TreeMap O(log n)"]
+  C --> D["floorEntry, ceilingKey, subMap"]
+  C --> E["Trùng theo compareTo"]
+  E --> F{"Thứ tự nào?"}
+  F -->|"Tự nhiên"| G["Comparable"]
+  F -->|"Nghiệp vụ"| H["Comparator"]
+  I["Sửa khi đang duyệt"] -->|"Qua iterator"| J["iterator.remove, removeIf"]
+  I -->|"Đường khác"| K["ConcurrentModificationException"]
+```
+
 ## 1. TreeSet, TreeMap và NavigableMap
 
 **Ý chính:** `TreeMap` giữ key luôn được sắp xếp, đổi lại mỗi thao tác tốn O(log n) thay vì O(1). Chọn nó khi cần thứ tự theo key hoặc hỏi "key gần nhất, key trong khoảng".

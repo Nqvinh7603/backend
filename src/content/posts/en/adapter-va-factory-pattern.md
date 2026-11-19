@@ -25,6 +25,20 @@ When you integrate with the outside world, **Adapter** keeps a third-party SDK's
 **Picture it:** an adapter is a travel plug adapter: your device doesn't change, the wall socket doesn't change, only the piece in between does.
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart LR
+  A[Our code] --> AD[Adapter]
+  AD -->|"translate types, units, errors"| PG[Payment gateway]
+  AD -.-> M["Money: BigDecimal/long"]
+  AD -.-> T["Timeout = unknown"]
+  F{Which factory?} -->|pick by key| S[Simple factory]
+  F -->|subclass decides| FM[Factory Method]
+  F -->|matching object family| AF[Abstract Factory]
+  F -->|Spring| R[Registry picks bean]
+```
+
 ## 1. Adapter: integrating a payment gateway that takes VND
 
 **Key idea:** an Adapter converts a class's interface into the one the client needs, so neither side has to change. A good adapter also converts units, currency types and error codes, so none of the SDK's details leak out.

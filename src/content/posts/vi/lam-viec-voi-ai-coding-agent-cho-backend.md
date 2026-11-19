@@ -22,6 +22,20 @@ AI sinh code nhanh, nhưng code chạy được chưa chắc đúng, và ngườ
 **Hình dung:** agent là một thợ xây rất nhanh nhưng mới vào công trường mỗi sáng: bạn đưa bản vẽ, quy định công trường, và tự nghiệm thu từng phần.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart LR
+  RU["Project rules: AGENTS.md"] --> P[Prompt]
+  P --> G[Generate]
+  G --> U[Understand]
+  U --> V[Verify]
+  G -.->|bỏ hai bước sau| VC["Vibe coding: chỉ prototype"]
+  V --> T[Test là trọng tài]
+  V --> D[Đọc diff như reviewer]
+  S["Tự làm: học, bảo mật, nghiệp vụ lõi"]
+```
+
 ## 1. AI giỏi gì, dở gì
 
 **Ý chính:** AI tạo code nhanh và khá đúng với việc phổ biến; nó không biết nghiệp vụ, codebase và rủi ro của riêng bạn. Vai trò của engineer chuyển từ gõ code sang định hướng, đọc và kiểm chứng.

@@ -25,6 +25,20 @@ Pattern không phải thứ mình chủ động "áp vào" code: nó xuất hi�
 **Hình dung:** context là cái máy khoan, strategy là mũi khoan: đổi mũi là đổi cách làm, máy không cần biết có bao nhiêu loại mũi.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart TD
+  SM["Smell: cùng câu hỏi lặp lại"] --> Q{Tập lựa chọn?}
+  Q -->|"2–3 nhánh không đổi"| IF["if/else"]
+  Q -->|tập đóng| EN[Enum có method]
+  Q -->|"tập mở / có dependency"| ST[Strategy]
+  ST --> CTX[Context giữ một tham chiếu]
+  ST --> LB["Lambda, ghép composite"]
+  ST --> SP["Spring: List → Map, kiểm lúc khởi động"]
+  SP -.->|bẫy| SF[Strategy có state dùng chung]
+```
+
 ## 1. Cách đọc một pattern trong cụm bài này
 
 **Ý chính:** mỗi pattern đi qua bốn câu hỏi: smell là gì, refactor thế nào, được gì, mất gì. Pattern nào cũng có giá.

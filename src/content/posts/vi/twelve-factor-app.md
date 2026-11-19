@@ -23,6 +23,21 @@ Cùng một ứng dụng Spring Boot, có team scale từ 2 lên 20 pod trong m�
 **Hình dung:** ứng dụng 12-factor giống một container hàng tiêu chuẩn: bên trong đóng gói xong một lần, cảng nào (môi trường nào) cũng bốc dỡ được, chỉ khác tờ khai đi kèm (config).
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart LR
+  A["Một codebase"] --> B["Build image một lần"]
+  B --> C["Release = image + config"]
+  E["Config từ môi trường"] --> C
+  C --> D["Process không trạng thái"]
+  F["Backing service qua URL"] --> D
+  D --> G["Scale bằng process"]
+  D --> H["Tắt êm khi SIGTERM"]
+  D --> I["Log ra stdout"]
+  C --> J["Admin: chạy một lần"]
+```
+
 ## Tổng quan
 
 **Ý chính:** 12 nguyên tắc do Adam Wiggins và các kỹ sư Heroku viết năm 2011, đúc kết từ việc vận hành hàng trăm nghìn ứng dụng. Phần lớn vẫn là nền của Docker và Kubernetes: một container image chạy được ở mọi môi trường chính là một ứng dụng 12-factor.

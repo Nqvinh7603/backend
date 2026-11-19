@@ -24,6 +24,21 @@ The first post in the Databases series, with nothing to read before it: a single
 **Picture it:** a database is a warehouse with a storekeeper: everyone goes through one ledger, with rules and a lock on the door, instead of each person scribbling on their own sheet of paper.
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart TD
+  F[File] -->|"no transactions, constraints, concurrency"| DB[DBMS]
+  DB --> TY[Pick types]
+  TY --> T1["Money: DECIMAL"]
+  TY --> T2["Id: BIGINT"]
+  TY --> T3["Strings: utf8mb4"]
+  DB --> PK["Clustered PK: short, increasing"]
+  DB --> N["NULL = unknown"]
+  DB --> AL["ALTER: INSTANT / INPLACE / COPY"]
+  AL -.->|trap| ML["Long transaction holds metadata lock"]
+```
+
 ## 1. Why not just use files?
 
 **Key idea:** files are quick to start with but bring redundancy, inconsistency, hard queries, coarse permissions and broken concurrent writes. Most importantly, files have no transactions.

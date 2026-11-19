@@ -25,6 +25,23 @@ Biến chỉ chứa dữ liệu; toán tử và câu điều kiện mới quyế
 **Hình dung:** toán tử chạy trên 32 ô bit của máy chứ không phải số trên giấy: tràn thì quay vòng, chia thì cắt, còn `==` hỏi "cùng một cái hộp?" chứ không hỏi "cùng nội dung?".
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+mindmap
+  root((Toán tử và rẽ nhánh))
+    Số học
+      Chia nguyên cắt về 0
+      Số dư mang dấu số bị chia
+      Tràn số quay vòng
+    == trên object so địa chỉ
+    && và || ngắn mạch
+    a++ trả giá trị cũ
+    Rẽ nhánh
+      if: điều kiện bất kỳ
+      switch: giá trị cụ thể
+```
+
 ## 1. Toán tử
 
 **Ý chính:** toán tử Java chạy trên kiểu cụ thể (`int` 32 bit, object là tham chiếu), nên kết quả đôi khi khác toán trên giấy. Phần lớn bẫy nằm ở chia nguyên, `==` trên object, `++` và tràn số.

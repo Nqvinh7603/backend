@@ -25,6 +25,24 @@ Backend work touches regex in many places (`@Pattern`, pulling fields out of log
 **Picture it:** regex syntax is an interface and each language's engine is an implementation: same signatures, different behaviour in the details.
 :::
 
+**At a glance:**
+
+```mermaid
+mindmap
+  root((Regex in Java))
+    Flavor: test on regex101
+    Syntax
+      Character classes, quantifiers
+      Anchors, lookaround, groups
+    Java API
+      Pattern static final
+      matches anchors, find does not
+      split takes regex, use quote
+      w and d are ASCII only
+    Engine
+      Backtracking, no timeout
+```
+
 ## 1. What regex is, and why every language has its own
 
 **Key idea:** a regex is a small language for describing the **shape** of a string. The core is the same everywhere, but every engine differs in the details, so test in the variant that will actually run it.

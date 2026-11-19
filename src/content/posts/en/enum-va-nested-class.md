@@ -25,6 +25,19 @@ Enums tend to get filed under "minor syntax" for declaring a few constants, but 
 **Picture it:** an enum is a boxed chess set: the pieces are known up front, each one is unique, nobody casts a new piece mid-game, and each kind of piece has its own way of moving.
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart TD
+  Q{All values same shape?} -->|yes| E["Enum: closed set"]
+  Q -->|no| SI["Sealed interface + record"]
+  E --> C["Unique constants, compare with =="]
+  E --> F["Fields, methods, per-constant bodies"]
+  E --> V["External input: Map + Optional"]
+  V -.-> ST["Lookup built in static {}"]
+  E --> SW["Switch without default"]
+```
+
 The next two parts cover enums at system boundaries and nested classes. [Part 2](/en/posts/enum-trong-database-va-api): `EnumSet`/`EnumMap`, the enum singleton, enums in databases, JSON and APIs (persist one the wrong way and inserting a constant in the middle corrupts every existing row; add a constant to an API enum and old clients break during deserialization). [Part 3](/en/posts/nested-class-va-lambda): the four kinds of nested class, effectively final and lambdas (an inner class registered as a listener can pin a 50 MB object in memory forever).
 
 ## 1. From `static final` constants to enums

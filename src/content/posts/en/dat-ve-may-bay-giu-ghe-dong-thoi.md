@@ -25,6 +25,20 @@ tags: [seat-hold, conditional-update, skip-locked, deadlock, hot-row]
 **Picture it:** a counter is a single ticket desk, so the longer each person stands there, the slower the whole queue; a seat table gives every seat its own desk.
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart TD
+  X[Check-then-act] -->|oversells| BAD[Wrong]
+  Q{Seat model?} -->|counter| U["Conditional UPDATE + row count"]
+  Q -->|auto-assign seat| S["FOR UPDATE SKIP LOCKED"]
+  Q -->|customer picks seat| O["ORDER BY seat_code FOR UPDATE"]
+  U -.-> H["Hot row: cap ≈ 1/lock time"]
+  S -.->|trap| RC["Sold out? Recount without locks"]
+  EX[Hold expiry] --> J["Cleanup job + lazy condition"]
+  LY["Layers: app, schema, reconciliation"]
+```
+
 ## 1. Why "read, then write" oversells
 
 **Key idea:** two requests read the same value, both pass the `if`, both write. You oversell, and `@Transactional` doesn't save you.

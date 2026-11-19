@@ -25,6 +25,20 @@ Không bộ tham số Kafka nào tối đa được cùng lúc throughput, laten
 **Hình dung:** như chọn cách gửi hàng: bảo đảm có ký nhận (durability), xe tải đầy mới chạy (throughput), hay xe máy giao ngay (latency). Không dịch vụ nào vừa rẻ, vừa nhanh, vừa chắc nhất.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart TD
+  G{Ưu tiên gì?} -->|Durability| D["acks=all, RF=3, min ISR=2"]
+  G -->|Throughput| T["linger.ms, batch.size lớn, zstd"]
+  G -->|Latency| L["linger.ms=0, fetch.min.bytes=1"]
+  D -.->|đánh đổi| X["Broker chết: partition ngừng ghi"]
+  C[Consumer] --> CM[Commit sau khi xử lý]
+  CM --> ID[Ghi idempotent]
+  B["Mặc định an toàn ở broker"] --> TP[Ghi đè theo topic]
+  TP --> BM["Benchmark, monitor, tune"]
+```
+
 ## 1. Xếp hạng mục tiêu trước khi chạm vào tham số
 
 **Ý chính:** bốn mục tiêu kéo tham số theo các hướng khác nhau, nên phải xếp hạng chúng theo nghiệp vụ của từng luồng dữ liệu rồi mới chọn giá trị.

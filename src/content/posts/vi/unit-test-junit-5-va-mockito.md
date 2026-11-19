@@ -24,6 +24,21 @@ Unit test tốt bắt được bug ở logic nghiệp vụ trong vài mili giây
 **Hình dung:** unit test như kiểm tra từng bánh răng trên bàn, có giá đỡ giả thay cho máy; nó không nói được máy lắp có chạy không, đó là việc của integration test.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart TD
+  A{"Code là gì?"} -->|"Quyết định"| B["Unit test"]
+  A -->|"Dây nối"| C["Slice hoặc integration test"]
+  B --> D["Arrange, Act, Assert"]
+  D --> E["Stub cấp dữ liệu"]
+  D --> F["Verify tác dụng phụ"]
+  E --> G{"Xoá logic, test đỏ?"}
+  F --> G
+  G -->|"Không"| H["Test vô dụng"]
+  G -->|"Có"| I["Đo bằng mutation testing"]
+```
+
 ## 1. Vì sao developer phải tự viết test
 
 **Ý chính:** test tự động là lưới an toàn cho thay đổi: mỗi lần sửa code, hàng trăm kịch bản chạy lại trong vài giây. Giá trị của nó tăng theo số lần code bị sửa, không theo số dòng test.

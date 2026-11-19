@@ -25,6 +25,24 @@ Bài [Thiết kế REST API và Spring Boot](/posts/thiet-ke-rest-api-spring-boo
 **Hình dung:** OFFSET là "đếm 100.000 trang sách rồi đọc tiếp", cursor là "mở đúng chỗ kẹp bookmark".
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+mindmap
+  root((REST API nâng cao))
+    Idempotent
+      PUT, DELETE idempotent
+      POST không, PATCH không đảm bảo
+      Retry chỉ với idempotent
+    URL
+      Tên service chỉ cho nội bộ
+    Phân trang
+      OFFSET chậm và sót dòng
+      Cursor: lấy sau dòng cuối
+      Deferred join vẫn theo offset
+    Sort qua whitelist
+```
+
 ## 1. Tư duy: thiết kế trước, code sau
 
 **Ý chính:** thiết kế API trước khi code rẻ hơn sửa sau, vì API công khai khó đổi nhất: bạn không kiểm soát client.

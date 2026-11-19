@@ -25,6 +25,20 @@ tags: [seat-hold, conditional-update, skip-locked, deadlock, hot-row]
 **Hình dung:** bộ đếm là một quầy vé duy nhất, ai đứng ở quầy càng lâu thì cả hàng càng chậm; bảng ghế là mỗi ghế một quầy riêng.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart TD
+  X[Check-then-act] -->|bán trùng| BAD[Sai]
+  Q{Mô hình chỗ?} -->|bộ đếm| U["UPDATE có điều kiện + đếm dòng"]
+  Q -->|tự xếp ghế| S["FOR UPDATE SKIP LOCKED"]
+  Q -->|khách chọn ghế| O["ORDER BY seat_code FOR UPDATE"]
+  U -.-> H["Dòng nóng: trần ≈ 1/giữ khoá"]
+  S -.->|bẫy| RC["Hết chỗ? Đếm lại không khoá"]
+  EX[Hết hạn giữ chỗ] --> J["Job dọn + điều kiện lười"]
+  LY["Nhiều lớp: app, schema, đối soát"]
+```
+
 ## 1. Vì sao "đọc rồi mới ghi" bán trùng
 
 **Ý chính:** hai request cùng đọc một giá trị, cùng qua `if`, cùng ghi. Kết quả là bán vượt, và `@Transactional` không cứu được.

@@ -27,6 +27,21 @@ Read first: [part 1](/en/posts/quy-trinh-data-modeling-va-table-template) for th
 **Picture it:** a view is a recipe, not a dish. Every call cooks from scratch; a materialized view is the dish cooked ahead and kept in the fridge, fast to serve but possibly cold.
 :::
 
+**At a glance:**
+
+```mermaid
+flowchart TD
+  Q{Attribute used for?} -->|"filter, JOIN, sort, constraint"| COL[Real column]
+  Q -->|"sparse, display only"| J[JSON]
+  J --> IX["Index: generated column / GIN"]
+  COL --> ADD["Add column: INSTANT / metadata"]
+  ADD -.->|"metadata lock"| ML["Short lock_timeout + retry"]
+  M["Money: DECIMAL, never FLOAT"]
+  V[View] --> VG["Joined GROUP BY: computes all"]
+  V --> SI[security_invoker]
+  V -.-> MV["Materialized view: fast, maybe stale"]
+```
+
 ## 1. Extending a schema: JSON columns, spare columns and online DDL
 
 **Key idea:** the slides proposed JSON columns and spare columns because of three limits of old MySQL. MySQL 8 and PostgreSQL removed them all, so now you just add real columns through migrations and keep JSON for the sparse part.

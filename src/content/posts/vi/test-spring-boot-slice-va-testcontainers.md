@@ -24,6 +24,21 @@ Phần lớn bug của một REST service nằm ở chỗ nối: JSON map sai, v
 **Hình dung:** unit test kiểm từng bánh răng, slice test lắp riêng một cụm (hộp số) lên giá thử, integration test nổ máy cả xe trong xưởng với nhiên liệu thật.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart TD
+  A{"Cần trả lời câu gì?"} -->|"Tầng HTTP"| C["@WebMvcTest"]
+  A -->|"Repository và SQL"| D["@DataJpaTest + flush/clear"]
+  A -->|"Cả luồng"| E["@SpringBootTest"]
+  E --> F{"Cần HTTP thật?"}
+  F -->|"Không"| G["MockMvc"]
+  F -->|"Có"| H["RANDOM_PORT"]
+  D --> I["Testcontainers + @ServiceConnection"]
+  E --> I
+  I --> J["Ít cấu hình, cache context"]
+```
+
 ## 1. Bản đồ các loại test trong Spring Boot
 
 **Ý chính:** chọn loại test theo câu hỏi bạn cần trả lời, không theo thói quen. Slice cho câu hỏi về một tầng, `@SpringBootTest` cho câu hỏi về cả luồng.

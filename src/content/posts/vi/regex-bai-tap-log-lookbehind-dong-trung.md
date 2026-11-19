@@ -25,6 +25,18 @@ Bốn bài regex sát việc backend thật: tách field từ cấu hình nhiề
 **Hình dung:** regex là kính lúp soi từng dòng một; muốn so các dòng với nhau thì cần một cuốn sổ ghi lại những gì đã thấy (`HashSet`).
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart TD
+  A["Case phải khớp"] --> C["Thử regex101 đúng flavor"]
+  B["Case gần giống không khớp"] --> C
+  C --> D["Khoá bằng unit test"]
+  D --> E{"So giữa các dòng?"}
+  E -->|"Không"| F["Regex từng dòng, có neo"]
+  E -->|"Có"| G["HashSet, awk, sort uniq"]
+```
+
 ## Cách mình kiểm một regex trước khi dùng
 
 **Ý chính:** viết case phải khớp và case gần giống không được khớp, thử trên regex101 đúng flavor, khoá bằng unit test, rồi hỏi input lớn cỡ nào.

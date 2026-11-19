@@ -25,6 +25,19 @@ Khi nhiều request cùng sửa một dòng, nên khoá trước (pessimistic), 
 **Hình dung:** pessimistic là xếp hàng trước quầy, optimistic là ai cũng chạy tới quầy và người đến sau bị bảo "quay lại từ đầu", conditional update là quầy tự động chỉ nhả vé khi còn vé.
 :::
 
+**Sơ đồ tóm tắt:**
+
+```mermaid
+flowchart TD
+  A{"Mức tranh chấp?"} -->|"Thấp"| B["Optimistic: kiểm version"]
+  A -->|"Dòng nóng"| C["Pessimistic: người sau chờ"]
+  A -->|"Bộ đếm ghế"| D["UPDATE có điều kiện"]
+  A -->|"Nhiều instance"| G["Distributed lock có TTL"]
+  B --> E["Thất bại thì retry"]
+  C --> F["Khoá theo thứ tự id"]
+  G --> H["Kèm version làm fencing"]
+```
+
 ## 1. Pessimistic và optimistic locking
 
 **Ý chính:** pessimistic khoá trước khi làm nên người sau phải chờ; optimistic không khoá lúc đọc, chỉ kiểm tra lúc ghi xem có ai sửa trước chưa, nên người sau thất bại và thử lại.
