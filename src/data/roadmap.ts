@@ -104,6 +104,7 @@ export const stages: RoadmapStage[] = [
       node("docker", "Docker", "Docker", ["docker-cho-spring-boot"]),
       node("ci-cd", "CI/CD", "CI/CD", ["ci-cd-pipeline-cho-backend"]),
       node("deployment", "Chiến lược deploy, Kubernetes", "Deployment strategies, Kubernetes", ["chien-luoc-deploy-rolling-blue-green-canary", "kubernetes-cho-backend-dev"]),
+      node("aws", "AWS cơ bản: IAM, VPC, EC2, S3, RDS", "AWS basics: IAM, VPC, EC2, S3, RDS", ["aws-iam-user-role-policy", "aws-vpc-subnet-security-group", "aws-ec2-load-balancer-auto-scaling", "aws-s3-va-cloudfront", "aws-rds-aurora-va-dynamodb", "aws-trien-khai-spring-boot-ecs-lambda-sqs"]),
       node("performance-testing", "Performance test", "Performance testing", ["performance-test-load-stress-soak"]),
       node("reverse-proxy", "Reverse proxy, Nginx", "Reverse proxy, Nginx", ["reverse-proxy-nginx-routing"]),
       node("twelve-factor", "Ứng dụng 12-factor", "Twelve-factor apps", ["twelve-factor-app"]),
