@@ -62,10 +62,10 @@ const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(can
       }
       <div class="mt-8 flex flex-wrap items-center gap-3" data-pagefind-ignore>
         <div class="inline-flex rounded-xl border border-border-strong bg-surface p-1 text-sm" role="group" aria-label={strings.post.mode}>
-          <button type="button" class="min-h-9 rounded-lg px-3 font-medium text-muted aria-pressed:bg-primary aria-pressed:text-background" data-mode-button="quick" aria-pressed="false">{strings.post.quick}</button>
-          <button type="button" class="min-h-9 rounded-lg px-3 font-medium text-muted aria-pressed:bg-primary aria-pressed:text-background" data-mode-button="full" aria-pressed="true">{strings.post.full}</button>
+          <button type="button" class="min-h-9 rounded-lg px-3 font-medium text-muted aria-pressed:bg-primary aria-pressed:text-background" data-mode-button="quick" aria-pressed="true">{strings.post.quick}</button>
+          <button type="button" class="min-h-9 rounded-lg px-3 font-medium text-muted aria-pressed:bg-primary aria-pressed:text-background" data-mode-button="full" aria-pressed="false">{strings.post.full}</button>
         </div>
-        <p class="text-sm text-muted" data-quick-hint hidden>{strings.post.quickHint}</p>
+        <p class="text-sm text-muted" data-quick-hint>{strings.post.quickHint}</p>
       </div>
       <article class="prose mt-6 min-w-0" data-reading={slug}><Content /></article>
       <script is:inline>
@@ -90,8 +90,9 @@ const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(can
               (recap.test(section) && /^(UL|OL)$/.test(el.tagName));
             if (keep) el.setAttribute("data-keep", "");
           }
-          let mode = "full";
-          try { mode = localStorage.getItem("vinhnq-read-mode") === "quick" ? "quick" : "full"; } catch {}
+          // Mặc định là Ôn nhanh; ai đã chọn "Đọc đầy đủ" thì giữ lựa chọn đó.
+          let mode = "quick";
+          try { mode = localStorage.getItem("vinhnq-read-mode") === "full" ? "full" : "quick"; } catch {}
           article.dataset.mode = mode;
         })();
       </script>
@@ -134,7 +135,7 @@ const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(can
     if (hint) hint.hidden = mode !== "quick";
     for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.modeButton === mode));
   };
-  applyMode(reader?.dataset.mode ?? "full");
+  applyMode(reader?.dataset.mode ?? "quick");
   for (const button of buttons) {
     button.addEventListener("click", () => {
       const mode = button.dataset.modeButton!;

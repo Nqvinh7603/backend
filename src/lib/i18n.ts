@@ -26,7 +26,7 @@ const strings = {
   vi: {
     siteTitle: "Ghi chép của Vinh",
     siteDescription: "Ghi chép mỗi ngày về system design, Java và các công nghệ backend của Nguyễn Quang Vinh.",
-    nav: { home: "Trang chủ", roadmap: "Roadmap", review: "Ôn tập", posts: "Bài viết", topics: "Chủ đề", main: "Điều hướng chính", mobile: "Điều hướng di động", skip: "Đến nội dung chính", language: "Read in English", theme: "Đổi giao diện", menu: "Mở menu", search: "Tìm kiếm", closeSearch: "Đóng" },
+    nav: { home: "Trang chủ", roadmap: "Roadmap", cheatsheet: "Tóm tắt", review: "Ôn tập", posts: "Bài viết", topics: "Chủ đề", main: "Điều hướng chính", mobile: "Điều hướng di động", skip: "Đến nội dung chính", language: "Read in English", theme: "Đổi giao diện", menu: "Mở menu", search: "Tìm kiếm", closeSearch: "Đóng" },
     kinds: { tradeoff: "Trade-off", pitfall: "Edge case", interview: "Phỏng vấn", til: "Kiến thức mới" },
     levels: { junior: "Junior", mid: "Mid", senior: "Senior" },
     status: { todo: "Chưa học", doing: "Đang học", done: "Đã nắm" },
@@ -45,6 +45,14 @@ const strings = {
       all: "Tất cả",
       showAll: (count: number) => `Xem tất cả ${count} bài`,
       noPosts: "Khu vực này chưa có bài. Xem roadmap để biết chủ đề cần viết tiếp.",
+    },
+    cheatsheet: {
+      title: "Tóm tắt",
+      body: "Khung Nhớ nhanh của mọi bài, xếp theo roadmap. Học chắc phần lõi trước; bấm tiêu đề để đọc bài.",
+      core: "Lõi phỏng vấn",
+      all: "Tất cả",
+      filter: "Phạm vi",
+      coreBadge: "Lõi",
     },
     roadmap: {
       title: "Lộ trình lên Senior Java backend",
@@ -97,7 +105,7 @@ const strings = {
   en: {
     siteTitle: "Vinh's Notes",
     siteDescription: "Daily notes on system design, Java and backend technology by Nguyen Quang Vinh.",
-    nav: { home: "Home", roadmap: "Roadmap", review: "Review", posts: "Posts", topics: "Topics", main: "Main", mobile: "Mobile", skip: "Skip to content", language: "Đọc bằng tiếng Việt", theme: "Toggle theme", menu: "Open menu", search: "Search", closeSearch: "Close" },
+    nav: { home: "Home", roadmap: "Roadmap", cheatsheet: "Cheat sheet", review: "Review", posts: "Posts", topics: "Topics", main: "Main", mobile: "Mobile", skip: "Skip to content", language: "Đọc bằng tiếng Việt", theme: "Toggle theme", menu: "Open menu", search: "Search", closeSearch: "Close" },
     kinds: { tradeoff: "Trade-off", pitfall: "Edge case", interview: "Interview", til: "TIL" },
     levels: { junior: "Junior", mid: "Mid", senior: "Senior" },
     status: { todo: "Not started", doing: "Learning", done: "Know it" },
@@ -116,6 +124,14 @@ const strings = {
       all: "All",
       showAll: (count: number) => `Show all ${count} posts`,
       noPosts: "No posts in this area yet. The roadmap shows what's coming next.",
+    },
+    cheatsheet: {
+      title: "Cheat sheet",
+      body: "The key takeaways of every post, in roadmap order. Nail the core first; open a title to read the post.",
+      core: "Interview core",
+      all: "Everything",
+      filter: "Scope",
+      coreBadge: "Core",
     },
     roadmap: {
       title: "Roadmap to senior Java backend",

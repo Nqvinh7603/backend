@@ -1,7 +1,7 @@
 ---
 import Icon from "../components/Icon.astro";
 import StatusMenu from "../components/StatusMenu.astro";
-import { roadmapNodes, stages, type RoadmapNode } from "../data/roadmap";
+import { isCoreNode, roadmapNodes, stages, type RoadmapNode } from "../data/roadmap";
 import Layout from "../layouts/Layout.astro";
 import { getStrings, localePath, type Locale } from "../lib/i18n";
 import { btnOutline, pageTitle } from "../styles/classes";
@@ -45,6 +45,7 @@ const halves = (nodes: RoadmapNode[]) => [nodes.slice(0, Math.ceil(nodes.length 
               <div class:list={["relative flex min-h-11 items-center gap-2 rounded-xl border bg-surface px-3 py-2 text-sm leading-snug", postCount ? "border-border-strong text-foreground" : "border-dashed border-border-strong text-muted"]}>
                 <StatusMenu locale={locale} nodes={[node.id]} variant="cell" />
                 {href ? <a class="flex min-h-8 min-w-0 flex-1 items-center hover:text-primary" href={href}>{node.title[locale]}</a> : <span class="flex min-h-8 min-w-0 flex-1 items-center">{node.title[locale]}</span>}
+                {isCoreNode(node) && <span class="shrink-0 rounded-md bg-primary/15 px-1.5 text-xs font-medium text-primary">{strings.cheatsheet.coreBadge}</span>}
                 {postCount > 0 && <span class="shrink-0 text-xs text-muted tabular-nums">{strings.roadmap.postCount(postCount)}</span>}
               </div>
             );

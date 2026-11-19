@@ -153,6 +153,22 @@ export const stages: RoadmapStage[] = [
 
 export const roadmapNodes = stages.flatMap((stage) => stage.nodes);
 
+// "Lõi phỏng vấn": khoảng 30 bài gần như chắc chắn bị hỏi khi phỏng vấn senior Java backend, mỗi chủ đề 1–2 bài.
+// Học chắc phần này trước, phần còn lại để tra khi cần. Trang Tóm tắt mặc định chỉ hiện các bài này.
+export const coreSlugs = new Set([
+  "ke-thua-dong-goi-va-da-hinh", "bat-bien-equals-hashcode-va-final", "exception-trong-java", "java-collections-ben-trong-jdk", "generics-wildcard-va-pecs",
+  "executorservice-va-virtual-thread", "race-condition-volatile-deadlock",
+  "database-phan-3", "sql-chay-the-nao-va-execution-plan", "transaction-isolation-locking", "optimistic-va-pessimistic-locking", "connection-pool-hikaricp",
+  "jpa-persistence-context-va-n-plus-1", "orm-va-jpa-phan-2",
+  "thiet-ke-rest-api-spring-boot", "ioc-va-dependency-injection", "xac-thuc-session-cookie-va-jwt", "unit-test-junit-5-va-mockito",
+  "phong-van-system-design-quy-trinh-va-yeu-cau", "uoc-luong-back-of-the-envelope", "nguyen-tac-scalability-performance-availability",
+  "cache-aside-va-invalidation", "su-co-cache-avalanche-breakdown-penetration", "message-broker-va-cach-chon", "kafka-vi-sao-nhanh-va-ben",
+  "idempotency-trong-he-thong-phan-tan", "distributed-transaction-saga-2pc-outbox", "sharding-chon-shard-key-va-resharding", "rate-limiting-thuat-toan-va-redis",
+  "microservices-ranh-gioi-service", "thiet-ke-url-shortener", "phan-tich-trade-off-nhu-senior",
+]);
+
+export const isCoreNode = (roadmapNode: RoadmapNode) => roadmapNode.posts.some((slug) => coreSlugs.has(slug));
+
 export function nodesForPost(slug: string) {
   return roadmapNodes.filter((roadmapNode) => roadmapNode.posts.includes(slug));
 }

@@ -12,6 +12,7 @@ const translation = otherLocale(locale);
 const links = [
   { label: nav.home, href: localePath(locale, "/"), isCurrent: path === "/" || path.startsWith("/posts") },
   { label: nav.roadmap, href: localePath(locale, "/roadmap/"), isCurrent: path.startsWith("/roadmap") },
+  { label: nav.cheatsheet, href: localePath(locale, "/cheatsheet/"), isCurrent: path.startsWith("/cheatsheet") },
   { label: nav.review, href: localePath(locale, "/review/"), isCurrent: path.startsWith("/review") },
   { label: nav.topics, href: localePath(locale, "/tags/"), isCurrent: path.startsWith("/tags") },
 ];
@@ -19,9 +20,9 @@ const links = [
 
 <div data-header class="sticky top-0 z-40 border-b border-border-strong bg-background/90 backdrop-blur">
   <header class={`${container} flex h-16 items-center justify-between gap-4`}>
-    <a href={localePath(locale, "/")} class="inline-flex min-h-8 items-center gap-2.5 text-base font-semibold text-foreground"><span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-background"><LogoMark /></span>notes.vinhnq.com</a>
-    <nav class="hidden items-center gap-1 text-sm md:flex" aria-label={nav.main}>
-      {links.map((link) => <a class="inline-flex h-9 items-center rounded-lg px-3 text-muted hover:text-foreground aria-[current]:bg-border-strong aria-[current]:font-medium aria-[current]:text-foreground" aria-current={link.isCurrent ? "page" : undefined} href={link.href}>{link.label}</a>)}
+    <a href={localePath(locale, "/")} class="inline-flex min-h-8 items-center gap-2.5 text-base font-semibold whitespace-nowrap text-foreground"><span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-background"><LogoMark /></span>notes.vinhnq.com</a>
+    <nav class="hidden items-center gap-1 text-sm lg:flex" aria-label={nav.main}>
+      {links.map((link) => <a class="inline-flex h-9 items-center rounded-lg px-3 whitespace-nowrap text-muted hover:text-foreground aria-[current]:bg-border-strong aria-[current]:font-medium aria-[current]:text-foreground" aria-current={link.isCurrent ? "page" : undefined} href={link.href}>{link.label}</a>)}
     </nav>
     <div class="flex items-center gap-2">
       <button type="button" class={btnGhost} data-search-open aria-label={nav.search} aria-keyshortcuts="/"><Icon name="search" /></button>
@@ -30,7 +31,7 @@ const links = [
         <Icon name="sun" class="hidden size-4 dark:block" />
         <Icon name="moon" class="size-4 dark:hidden" />
       </button>
-      <button type="button" class={`${btnGhost} md:hidden`} popovertarget="mobile-menu" aria-label={nav.menu}>
+      <button type="button" class={`${btnGhost} lg:hidden`} popovertarget="mobile-menu" aria-label={nav.menu}>
         <Icon name="menu" />
       </button>
     </div>

@@ -1,0 +1,97 @@
+---
+import { coreSlugs, isCoreNode, stages } from "../data/roadmap";
+import Layout from "../layouts/Layout.astro";
+import { renderCalloutBody } from "../lib/callouts.mjs";
+import { getStrings, localePath, type Locale } from "../lib/i18n";
+import { getPosts, slugOf } from "../lib/posts";
+import { chip, levelBadge, pageTitle } from "../styles/classes";
+
+type Props = { locale: Locale };
+
+const { locale } = Astro.props;
+const strings = getStrings(locale);
+const posts = new Map((await getPosts(locale)).map((post) => [slugOf(post), post]));
+
+// Khối :::summary ("Nhớ nhanh") của mỗi bài; chế độ "Lõi phỏng vấn" chỉ hiện bài trong coreSlugs, theo đúng thứ tự roadmap. Bài nằm ở nhiều chủ đề chỉ hiện ở chỗ đầu tiên.
+const seen = new Set<string>();
+const sections = stages
+  .map((stage) => ({
+    stage,
+    nodes: stage.nodes
+      .map((node) => ({
+        node,
+        isCore: isCoreNode(node),
+        items: node.posts.flatMap((slug) => {
+          const post = posts.get(slug);
+          const summary = post?.body && /^:::summary\n([\s\S]*?)\n:::$/m.exec(post.body)?.[1];
+          if (!post || !summary || seen.has(slug)) return [];
+          seen.add(slug);
+          return [{ slug, title: post.data.title, html: renderCalloutBody(summary), isCore: coreSlugs.has(slug) }];
+        }),
+      }))
+      .filter((entry) => entry.items.length > 0),
+  }))
+  .filter((section) => section.nodes.length > 0);
+---
+
+<Layout locale={locale} path="/cheatsheet/" title={strings.cheatsheet.title} translatedPath="/cheatsheet/">
+  <div class="pt-8 pb-8 sm:pt-12" data-cheatsheet data-scope="core">
+    <h1 class={pageTitle}>{strings.cheatsheet.title}</h1>
+    <p class="mt-2 max-w-2xl text-muted">{strings.cheatsheet.body}</p>
+    <div class="mt-6 flex flex-wrap gap-2" role="group" aria-label={strings.cheatsheet.filter}>
+      <button type="button" class={chip} data-scope-button="core" aria-pressed="true">{strings.cheatsheet.core}</button>
+      <button type="button" class={chip} data-scope-button="all" aria-pressed="false">{strings.cheatsheet.all}</button>
+    </div>
+
+    {
+      sections.map(({ stage, nodes }) => (
+        <section class="mt-12" data-stage>
+          <h2 class="text-xl font-semibold tracking-tight text-foreground">{stage.title[locale]}</h2>
+          {nodes.map(({ node, isCore, items }) => (
+            <div class="mt-6" data-core={isCore ? "" : undefined}>
+              <h3 class="flex items-center gap-2 text-sm font-medium text-muted">
+                {node.title[locale]}
+                {isCore && <span class={levelBadge}>{strings.cheatsheet.coreBadge}</span>}
+              </h3>
+              <div class="mt-3 grid gap-3 md:grid-cols-2">
+                {items.map((item) => (
+                  <article class="rounded-2xl border border-border bg-surface p-4" data-core={item.isCore ? "" : undefined}>
+                    <a class="font-semibold leading-snug text-foreground hover:text-primary" href={localePath(locale, `/posts/${item.slug}/`)}>{item.title}</a>
+                    <div class="prose prose-sm mt-2" set:html={item.html} />
+                  </article>
+                ))}
+              </div>
+            </div>
+          ))}
+        </section>
+      ))
+    }
+  </div>
+</Layout>
+
+<style>
+  [data-scope="core"] [data-stage] > div:not([data-core]),
+  [data-scope="core"] article:not([data-core]) { display: none; }
+  [data-scope="core"] [data-stage]:not(:has(> div[data-core])) { display: none; }
+</style>
+
+<script>
+  // Lõi phỏng vấn / Tất cả: nhớ lựa chọn trong trình duyệt.
+  const root = document.querySelector<HTMLElement>("[data-cheatsheet]")!;
+  const buttons = [...document.querySelectorAll<HTMLButtonElement>("[data-scope-button]")];
+  const apply = (scope: string) => {
+    root.dataset.scope = scope;
+    for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.scopeButton === scope));
+  };
+  try {
+    apply(localStorage.getItem("vinhnq-cheatsheet-scope") === "all" ? "all" : "core");
+  } catch {}
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      apply(button.dataset.scopeButton!);
+      try {
+        localStorage.setItem("vinhnq-cheatsheet-scope", button.dataset.scopeButton!);
+      } catch {}
+    });
+  }
+</script>
