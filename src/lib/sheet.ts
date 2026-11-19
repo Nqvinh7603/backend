@@ -4,8 +4,9 @@
 import { extractCallouts, renderCalloutBody } from "./callouts.mjs";
 
 export type SheetSection = { title: string; lead?: string; visual?: string };
-export type Sheet = { sections: SheetSection[]; remember: string[]; interview: string[]; pitfalls: string[] };
-// remember/interview/pitfalls là HTML của từng dòng.
+export type SheetQuestion = { question: string; answer?: string };
+export type Sheet = { sections: SheetSection[]; remember: string[]; interview: SheetQuestion[]; pitfalls: string[] };
+// remember/pitfalls và câu hỏi/đáp án là HTML của từng dòng. Câu viết tay dạng "Câu hỏi? → đáp án" thành thẻ tự kiểm tra.
 
 const SKIP = /^(Bài tập|Câu hỏi phỏng vấn|Từ vựng|Ghi nhớ|Tham khảo|Exercises|Interview questions|Useful phrases|Remember|References)/i;
 const LEAD = /^\*\*(Ý chính|Key idea):\*\*\s*/;
@@ -94,7 +95,13 @@ function fromHandwritten(source: string): Sheet {
     const title = titleLine.trim();
     const box = (Object.keys(BOXES) as (keyof typeof BOXES)[]).find((key) => BOXES[key].test(title));
     if (box) {
-      sheet[box] = rest.filter((line) => /^[-*] /.test(line)).map((line) => renderCalloutBody(line.replace(/^[-*] /, "")));
+      const items = rest.filter((line) => /^[-*] /.test(line)).map((line) => line.replace(/^[-*] /, ""));
+      if (box === "interview") {
+        sheet.interview = items.map((item) => {
+          const [question, ...answer] = item.split(" → ");
+          return { question: renderCalloutBody(question), answer: answer.length ? renderCalloutBody(answer.join(" → ")) : undefined };
+        });
+      } else sheet[box] = items.map((item) => renderCalloutBody(item));
       continue;
     }
     const text = rest.join("\n").trim();
@@ -155,7 +162,7 @@ export function buildSheet(markdown: string): Sheet {
     .slice(0, 4)
     .map((line) => renderCalloutBody(line.replace(/^[-*] /, "")));
   const callouts = extractCallouts(body);
-  const interview = callouts.filter((callout) => callout.kind === "interview").slice(0, 3).map((callout) => escapeHtml(callout.title));
+  const interview = callouts.filter((callout) => callout.kind === "interview").slice(0, 3).map((callout) => ({ question: escapeHtml(callout.title) }));
   const pitfalls = callouts.filter((callout) => callout.kind === "pitfall").slice(0, 3).map((callout) => escapeHtml(callout.title));
   return { sections, remember, interview, pitfalls };
 }

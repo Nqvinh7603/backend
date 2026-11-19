@@ -24,7 +24,7 @@ const areas = AREAS.map((area) => ({ area, count: posts.filter((post) => post.da
       <ul class={`${card} mt-3 divide-y divide-border overflow-hidden`}>
         {
           areas.map(({ area, count }) => (
-            <li><a class="flex min-h-12 items-center justify-between gap-4 px-4 py-3 text-[15px] hover:bg-item-hover hover:text-primary" href={`${localePath(locale, "/")}?area=${area}#posts`}>{areaNames[area][locale]}<span class="text-sm text-muted tabular-nums">{strings.postsCount(count)}</span></a></li>
+            <li><a class="flex min-h-12 items-center justify-between gap-4 px-4 py-3 text-[15px] hover:bg-item-hover hover:text-primary" href={`${localePath(locale, "/roadmap/")}?area=${area}#posts`}>{areaNames[area][locale]}<span class="text-sm text-muted tabular-nums">{strings.postsCount(count)}</span></a></li>
           ))
         }
       </ul>

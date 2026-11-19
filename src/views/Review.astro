@@ -1,6 +1,7 @@
 ---
 import Icon, { type IconName } from "../components/Icon.astro";
 import ReviewCard from "../components/ReviewCard.astro";
+import ReviewTabs from "../components/ReviewTabs.astro";
 import Layout from "../layouts/Layout.astro";
 import { getStrings, localePath, type Locale } from "../lib/i18n";
 import { KINDS, getReviewCards } from "../lib/review";
@@ -25,7 +26,7 @@ const postTitles = Object.fromEntries(cards.map((card) => [card.slug, card.postT
 
 <Layout locale={locale} path="/review/" title={strings.review.title} translatedPath="/review/">
   <div class="pt-8 pb-8 sm:pt-12">
-    <section><h1 class={pageTitle}>{strings.review.title}</h1></section>
+    <section><h1 class={pageTitle}>{strings.review.title}</h1><ReviewTabs locale={locale} current="cards" /></section>
 
     <section class="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]" data-session-home>
       <div class={`${card} p-5 sm:p-6`}>
@@ -146,6 +147,8 @@ const postTitles = Object.fromEntries(cards.map((card) => [card.slug, card.postT
   const areaSelect = document.querySelector<HTMLSelectElement>("[data-area-filter]")!;
   const params = new URLSearchParams(location.search);
   const state = { kind: params.get("kind") ?? "tradeoff", level: "", area: "", post: params.get("post") ?? "" };
+  // Ôn thẻ của một chủ đề trên roadmap: ?mode=quick&post=slug1,slug2.
+  const postSlugs = state.post.split(",").filter((slug) => data.postTitles[slug]);
 
   // Lọc từ một bài (?post=slug) thì hiện tên bài và nút bỏ lọc.
   if (state.post && data.postTitles[state.post]) {
@@ -271,6 +274,16 @@ const postTitles = Object.fromEntries(cards.map((card) => [card.slug, card.postT
     return [...due.sort((a, b) => a[1] - b[1]).map(([card]) => card), ...unseen].slice(0, SESSION_SIZE);
   }
 
+  // Thẻ của vài bài cụ thể: đến hạn trước, rồi chưa ôn, rồi đã ôn mà chưa đến hạn (để vẫn tự kiểm tra được).
+  function postQueue(slugs: string[]) {
+    const pool = cards.filter((card) => slugs.includes(card.dataset.slug!));
+    const rank = (card: HTMLElement) => {
+      const schedule = scheduleOf(card.dataset.id!);
+      return !schedule ? 1 : schedule.due <= Date.now() ? 0 : 2;
+    };
+    return pool.sort((a, b) => rank(a) - rank(b) || KIND_ORDER.indexOf(a.dataset.kind!) - KIND_ORDER.indexOf(b.dataset.kind!)).slice(0, SESSION_SIZE);
+  }
+
   function renderStats() {
     const now = Date.now();
     let due = 0;
@@ -317,9 +330,10 @@ const postTitles = Object.fromEntries(cards.map((card) => [card.slug, card.postT
     });
   }
   // Từ trang chủ (?mode=quick) vào thẳng phiên ôn tự chọn; có ?post= thì mở kho thẻ của bài đó.
-  if (state.post) browse.open = true;
+  if (state.post && postSlugs.length < 2) browse.open = true;
   if (params.get("mode") === "quick") {
-    if (params.get("kind")) {
+    if (postSlugs.length) openQueue(postQueue(postSlugs), `${data.sessionTitle} · ${params.get("title") ?? data.postTitles[postSlugs[0]]}`);
+    else if (params.get("kind")) {
       browse.open = true;
       startQuick();
     } else openQueue(smartQueue(), data.sessionTitle);

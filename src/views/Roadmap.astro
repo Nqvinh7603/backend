@@ -1,20 +1,53 @@
 ---
 import Icon from "../components/Icon.astro";
+import PostRow from "../components/PostRow.astro";
 import StatusMenu from "../components/StatusMenu.astro";
+import { practiceProblems } from "../data/practice";
 import { isCoreNode, roadmapNodes, stages, type RoadmapNode } from "../data/roadmap";
 import Layout from "../layouts/Layout.astro";
 import { getStrings, localePath, type Locale } from "../lib/i18n";
-import { btnOutline, pageTitle } from "../styles/classes";
+import { getListing, slugOf } from "../lib/posts";
+import { getReviewCards } from "../lib/review";
+import { buildSheet } from "../lib/sheet";
+import { AREAS, areaNames } from "../lib/taxonomy";
+import { btnOutline, btnPrimary, card, chip, pageTitle } from "../styles/classes";
 
 type Props = { locale: Locale };
 
 const { locale } = Astro.props;
 const strings = getStrings(locale);
+// Màu viền trái của mỗi chủ đề theo mức nhớ, tính ở trình duyệt từ lịch ôn thẻ (xem script cuối file).
 const legend = [
-  { icon: "circleCheck", tone: "text-success", label: strings.status.done },
-  { icon: "circleDot", tone: "text-primary", label: strings.status.doing },
-  { icon: "circle", tone: "text-muted", label: strings.status.todo },
-] as const;
+  { tone: "bg-success", label: strings.roadmap.mastery.strong },
+  { tone: "bg-pitfall", label: strings.roadmap.mastery.learning },
+  { tone: "bg-border-strong", label: strings.roadmap.mastery.fresh },
+];
+const VISIBLE_POSTS = 9;
+const posts = (await getListing(locale)).sort((a, b) => AREAS.indexOf(a.data.area ?? "security") - AREAS.indexOf(b.data.area ?? "security"));
+const areas = AREAS.map((area) => ({ area, count: posts.filter((post) => post.data.area === area).length })).filter(({ count }) => count > 0);
+const postsBySlug = new Map(posts.map((post) => [slugOf(post), post]));
+const cards = await getReviewCards(locale);
+
+// Bảng chi tiết khi bấm một chủ đề: bài, Ghi nhớ của bài đầu, thẻ ôn, bài code.
+const panels = Object.fromEntries(
+  roadmapNodes.map((node) => {
+    const slugs = [...new Set(node.posts)].filter((slug) => postsBySlug.has(slug));
+    const first = slugs[0] && postsBySlug.get(slugs[0]);
+    const problem = practiceProblems.find((item) => item.topic === node.id) ?? practiceProblems.find((item) => slugs.includes(item.post));
+    return [
+      node.id,
+      {
+        title: node.title[locale],
+        posts: slugs.map((slug) => ({ title: postsBySlug.get(slug)!.data.title, href: localePath(locale, `/posts/${slug}/`) })),
+        slugs,
+        remember: first ? buildSheet(first.body ?? "").remember : [],
+        cards: cards.filter((item) => slugs.includes(item.slug)).map((item) => item.id),
+        practice: problem && { title: problem.title[locale], href: localePath(locale, `/practice/${problem.id}/`) },
+      },
+    ];
+  }),
+);
+const reviewHref = `${localePath(locale, "/review/")}?mode=quick&post=`;
 const halves = (nodes: RoadmapNode[]) => [nodes.slice(0, Math.ceil(nodes.length / 2)), nodes.slice(Math.ceil(nodes.length / 2))];
 ---
 
@@ -29,7 +62,7 @@ const halves = (nodes: RoadmapNode[]) => [nodes.slice(0, Math.ceil(nodes.length 
     </section>
 
     <div class="mt-6 grid grid-cols-2 gap-x-5 gap-y-2 text-sm text-muted sm:flex sm:flex-wrap sm:items-center">
-      {legend.map(({ icon, tone, label }) => <span class="inline-flex items-center gap-1.5"><Icon name={icon} class={`size-4 shrink-0 ${tone}`} />{label}</span>)}
+      {legend.map(({ tone, label }) => <span class="inline-flex items-center gap-1.5"><span class={`h-4 w-1 rounded-full ${tone}`}></span>{label}</span>)}
       <span class="inline-flex items-center gap-1.5"><span class="h-4 w-6 rounded border border-dashed border-border-strong"></span>{strings.roadmap.noPost}</span>
     </div>
 
@@ -52,12 +85,11 @@ const halves = (nodes: RoadmapNode[]) => [nodes.slice(0, Math.ceil(nodes.length 
                 </div>
                 <div class="roadmap-branch mt-4 grid gap-2 pl-5">
                   {stage.nodes.map((node) => {
-                    const href = node.posts[0] ? localePath(locale, `/posts/${node.posts[0]}/`) : undefined;
                     const postCount = new Set(node.posts).size;
                     return (
-                      <div class:list={["roadmap-leaf relative flex min-h-10 items-center gap-2 rounded-xl border bg-surface px-2.5 py-1.5 text-[13px] leading-snug", postCount ? "border-border-strong text-foreground" : "border-dashed border-border-strong text-muted"]}>
+                      <div class:list={["roadmap-leaf relative flex min-h-10 items-center gap-2 rounded-xl border bg-surface px-2.5 py-1.5 text-[13px] leading-snug", postCount ? "border-border-strong text-foreground" : "border-dashed border-border-strong text-muted"]} data-mastery-of={node.id}>
                         <StatusMenu locale={locale} nodes={[node.id]} variant="cell" />
-                        {href ? <a class="min-w-0 flex-1 hover:text-primary" href={href} data-no-drag>{node.title[locale]}</a> : <span class="min-w-0 flex-1">{node.title[locale]}</span>}
+                        {postCount ? <button type="button" class="min-w-0 flex-1 cursor-pointer text-left hover:text-primary" data-node-open={node.id}>{node.title[locale]}</button> : <span class="min-w-0 flex-1">{node.title[locale]}</span>}
                         {isCoreNode(node) && <span class="shrink-0 rounded-md bg-primary/15 px-1.5 text-[11px] font-medium text-primary">{strings.cheatsheet.coreBadge}</span>}
                         {postCount > 0 && <span class="shrink-0 text-[11px] text-muted tabular-nums">{postCount}</span>}
                       </div>
@@ -78,12 +110,11 @@ const halves = (nodes: RoadmapNode[]) => [nodes.slice(0, Math.ceil(nodes.length 
         stages.map((stage) => {
           const [left, right] = halves(stage.nodes);
           const leaf = (node: RoadmapNode) => {
-            const href = node.posts[0] ? localePath(locale, `/posts/${node.posts[0]}/`) : undefined;
             const postCount = new Set(node.posts).size;
             return (
-              <div class:list={["relative flex min-h-11 items-center gap-2 rounded-xl border bg-surface px-3 py-2 text-sm leading-snug", postCount ? "border-border-strong text-foreground" : "border-dashed border-border-strong text-muted"]}>
+              <div class:list={["relative flex min-h-11 items-center gap-2 rounded-xl border bg-surface px-3 py-2 text-sm leading-snug", postCount ? "border-border-strong text-foreground" : "border-dashed border-border-strong text-muted"]} data-mastery-of={node.id}>
                 <StatusMenu locale={locale} nodes={[node.id]} variant="cell" />
-                {href ? <a class="flex min-h-8 min-w-0 flex-1 items-center hover:text-primary" href={href}>{node.title[locale]}</a> : <span class="flex min-h-8 min-w-0 flex-1 items-center">{node.title[locale]}</span>}
+                {postCount ? <button type="button" class="flex min-h-8 min-w-0 flex-1 cursor-pointer items-center text-left hover:text-primary" data-node-open={node.id}>{node.title[locale]}</button> : <span class="flex min-h-8 min-w-0 flex-1 items-center">{node.title[locale]}</span>}
                 {isCoreNode(node) && <span class="shrink-0 rounded-md bg-primary/15 px-1.5 text-xs font-medium text-primary">{strings.cheatsheet.coreBadge}</span>}
                 {postCount > 0 && <span class="shrink-0 text-xs text-muted tabular-nums">{strings.roadmap.postCount(postCount)}</span>}
               </div>
@@ -104,6 +135,46 @@ const halves = (nodes: RoadmapNode[]) => [nodes.slice(0, Math.ceil(nodes.length 
       }
     </ol>
 
+    <section class="mt-14 scroll-mt-20" id="posts">
+      <div class="flex items-center justify-between gap-3"><h2 class="text-lg font-semibold">{strings.roadmap.library}</h2><span class="text-sm text-muted tabular-nums">{strings.postsCount(posts.length)}</span></div>
+      <div class="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0" data-area-filter>
+        <button type="button" class={chip} aria-pressed="true" data-area="">{strings.roadmap.all}<span class="text-muted tabular-nums group-aria-pressed:text-background/70">{posts.length}</span></button>
+        {areas.map(({ area, count }) => <button type="button" class={chip} aria-pressed="false" data-area={area}>{areaNames[area][locale]}<span class="text-muted tabular-nums group-aria-pressed:text-background/70">{count}</span></button>)}
+      </div>
+      <div class={`${card} mt-4 divide-y divide-border overflow-hidden`}>
+        {posts.map((post, index) => <PostRow locale={locale} post={post} hidden={index >= VISIBLE_POSTS} />)}
+      </div>
+      {posts.length > VISIBLE_POSTS && <button type="button" class={`${btnOutline} mt-4`} data-show-all>{strings.roadmap.showAll(posts.length)}</button>}
+    </section>
+
+    <dialog class="node-panel m-0 ml-auto h-dvh max-h-none w-[min(26rem,100vw)] max-w-none border-l border-border-strong bg-surface-overlay p-0 text-foreground shadow-popover backdrop:bg-black/30" data-node-panel aria-labelledby="node-panel-title">
+      <div class="flex h-full flex-col">
+        <div class="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
+          <h2 class="text-lg leading-snug font-semibold" id="node-panel-title" data-panel-title></h2>
+          <button type="button" class="inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-item-hover hover:text-foreground" data-panel-close aria-label={strings.roadmap.close}><Icon name="x" /></button>
+        </div>
+        <div class="flex-1 overflow-y-auto px-5 py-4">
+          <div data-panel-mastery>
+            <div class="flex justify-between text-sm"><span class="text-muted" data-panel-mastery-label></span><span class="font-medium tabular-nums" data-panel-mastery-count></span></div>
+            <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-border-strong"><div class="h-full rounded-full bg-success" data-panel-mastery-bar></div></div>
+          </div>
+          <div class="mt-5 grid gap-2">
+            <a class={`${btnPrimary} w-full`} data-panel-learn><Icon name="bookOpen" />{strings.roadmap.learn}</a>
+            <a class={`${btnOutline} w-full`} data-panel-review><Icon name="layers" /><span data-panel-review-label></span></a>
+            <a class={`${btnOutline} w-full`} data-panel-code><Icon name="code" /><span data-panel-code-label></span></a>
+          </div>
+          <div class="mt-6" data-panel-remember-box>
+            <p class="text-sm font-medium text-foreground">💡 {strings.post.remember}</p>
+            <ul class="prose prose-sm mt-2" data-panel-remember></ul>
+          </div>
+          <div class="mt-6" data-panel-posts-box>
+            <p class="text-sm font-medium text-foreground">{strings.roadmap.postsInTopic}</p>
+            <ul class="mt-2 grid gap-1 text-sm" data-panel-posts></ul>
+          </div>
+        </div>
+      </div>
+    </dialog>
+
     <div class="mt-12 flex flex-wrap items-center gap-2">
       <button type="button" class={btnOutline} data-export><Icon name="download" />{strings.roadmap.export}</button>
       <label class={btnOutline}><Icon name="upload" />{strings.roadmap.import}<input type="file" accept="application/json" class="sr-only" data-import /></label>
@@ -111,10 +182,101 @@ const halves = (nodes: RoadmapNode[]) => [nodes.slice(0, Math.ceil(nodes.length 
     </div>
     <p class="mt-2 text-sm text-pitfall" hidden data-import-error>{strings.roadmap.importFailed}</p>
   </div>
+  <script is:inline type="application/json" id="roadmap-data" set:html={JSON.stringify({ panels, reviewHref, strings: { cardsDone: strings.roadmap.cardsDone, noCards: strings.roadmap.noCards, reviewCards: strings.roadmap.reviewCards, mastery: strings.roadmap.mastery } })} />
 </Layout>
 
 <script>
-  import { bindStatusMenus, exportProgress, importProgress, load, onChange } from "../scripts/progress";
+  import { bindStatusMenus, exportProgress, importProgress, load, onChange, scheduleOf } from "../scripts/progress";
+
+  type Panel = { title: string; posts: { title: string; href: string }[]; slugs: string[]; remember: string[]; cards: string[]; practice?: { title: string; href: string } };
+  const data: { panels: Record<string, Panel>; reviewHref: string; strings: { cardsDone: string; noCards: string; reviewCards: string; mastery: Record<"strong" | "learning" | "fresh", string> } } = JSON.parse(document.getElementById("roadmap-data")!.textContent!);
+
+  // Mức nhớ của một chủ đề: "nhớ" là thẻ đã lên hộp 2 trở lên (nhớ được ít nhất hai lần liên tiếp).
+  // Đã nhớ: từ 60% thẻ trở lên, hoặc tự đánh dấu Đã nắm. Đang học: đã ôn ít nhất một thẻ, đã đọc, hoặc đánh dấu Đang học.
+  const STRONG_SHARE = 0.6;
+  function masteryOf(id: string) {
+    const store = load();
+    const panel = data.panels[id];
+    const schedules = panel.cards.map((card) => scheduleOf(card));
+    const known = schedules.filter((schedule) => schedule && schedule.box >= 2).length;
+    const started = schedules.some(Boolean) || panel.slugs.some((slug) => (store.reading[slug]?.percent ?? 0) > 0) || store.nodes[id] === "doing";
+    const level = store.nodes[id] === "done" || (panel.cards.length > 0 && known / panel.cards.length >= STRONG_SHARE) ? "strong" : started ? "learning" : "fresh";
+    return { level, known, total: panel.cards.length } as const;
+  }
+
+  function renderMastery() {
+    for (const leaf of document.querySelectorAll<HTMLElement>("[data-mastery-of]")) {
+      if (data.panels[leaf.dataset.masteryOf!]?.slugs.length) leaf.dataset.mastery = masteryOf(leaf.dataset.masteryOf!).level;
+    }
+  }
+
+  // Bảng chi tiết của một chủ đề: học, ôn thẻ, luyện code ở cùng một chỗ.
+  const panel = document.querySelector<HTMLDialogElement>("[data-node-panel]")!;
+  const $ = <T extends HTMLElement = HTMLElement>(name: string) => panel.querySelector<T>(`[data-panel-${name}]`)!;
+  function openPanel(id: string) {
+    const node = data.panels[id];
+    const mastery = masteryOf(id);
+    $("title").textContent = node.title;
+    $("mastery-label").textContent = data.strings.mastery[mastery.level];
+    $("mastery-count").textContent = node.cards.length ? data.strings.cardsDone.replace("{known}", `${mastery.known}`).replace("{total}", `${mastery.total}`) : data.strings.noCards;
+    $("mastery-bar").style.width = `${node.cards.length ? (mastery.known / mastery.total) * 100 : 0}%`;
+    $<HTMLAnchorElement>("learn").href = node.posts[0].href;
+    const review = $<HTMLAnchorElement>("review");
+    review.hidden = node.cards.length === 0;
+    review.href = `${data.reviewHref}${node.slugs.join(",")}&title=${encodeURIComponent(node.title)}`;
+    $("review-label").textContent = data.strings.reviewCards.replace("{count}", `${node.cards.length}`);
+    const code = $<HTMLAnchorElement>("code");
+    code.hidden = !node.practice;
+    if (node.practice) {
+      code.href = node.practice.href;
+      $("code-label").textContent = node.practice.title;
+    }
+    $("remember-box").hidden = node.remember.length === 0;
+    $("remember").innerHTML = node.remember.map((item) => `<li>${item}</li>`).join("");
+    $("posts-box").hidden = node.posts.length < 2;
+    $("posts").replaceChildren(
+      ...node.posts.map((post) => {
+        const item = document.createElement("li");
+        item.append(Object.assign(document.createElement("a"), { href: post.href, textContent: post.title, className: "flex min-h-9 items-center rounded-lg px-2 hover:bg-item-hover hover:text-primary" }));
+        return item;
+      }),
+    );
+    panel.showModal();
+  }
+  for (const button of document.querySelectorAll<HTMLButtonElement>("[data-node-open]")) {
+    // Vừa kéo canvas xong thì click bị chặn (preventDefault ở pha capture), không mở bảng.
+    button.addEventListener("click", (event) => {
+      if (!event.defaultPrevented) openPanel(button.dataset.nodeOpen!);
+    });
+  }
+  $("close").addEventListener("click", () => panel.close());
+  panel.addEventListener("click", (event) => {
+    if (event.target === panel) panel.close();
+  });
+
+  // Thư viện bài: lọc theo khu vực; ?area=... trên URL chọn sẵn một khu vực (link từ trang bài viết).
+  const VISIBLE_POSTS = 9;
+  const rows = [...document.querySelectorAll<HTMLElement>("[data-post-row]")];
+  const showAll = document.querySelector<HTMLButtonElement>("[data-show-all]");
+  const chips = [...document.querySelectorAll<HTMLButtonElement>("[data-area-filter] [data-area]")];
+  let isExpanded = false;
+  function filterPosts(area: string) {
+    for (const button of chips) button.setAttribute("aria-pressed", String(button.dataset.area === area));
+    let shown = 0;
+    for (const row of rows) {
+      const matches = !area || row.dataset.area === area;
+      row.hidden = !matches || (!area && !isExpanded && shown >= VISIBLE_POSTS);
+      if (matches) shown++;
+    }
+    if (showAll) showAll.hidden = Boolean(area) || isExpanded;
+  }
+  for (const button of chips) button.addEventListener("click", () => filterPosts(button.dataset.area ?? ""));
+  showAll?.addEventListener("click", () => {
+    isExpanded = true;
+    filterPosts("");
+  });
+  const initialArea = new URLSearchParams(location.search).get("area");
+  if (initialArea && chips.some((button) => button.dataset.area === initialArea)) filterPosts(initialArea);
 
   const nodeIds = [...document.querySelectorAll<HTMLElement>("[data-status-menu]")].map((menu) => menu.dataset.nodes!);
   function renderTotal() {
@@ -126,6 +288,8 @@ const halves = (nodes: RoadmapNode[]) => [nodes.slice(0, Math.ceil(nodes.length 
 
   bindStatusMenus();
   onChange(renderTotal);
+  onChange(renderMastery);
+  renderMastery();
 
   // Canvas: kéo bằng chuột/ngón tay để di chuyển, nút +/− đổi tỉ lệ, "Vừa màn" đưa về 100% và về đầu.
   const viewport = document.querySelector<HTMLElement>("[data-canvas-viewport]");

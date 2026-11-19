@@ -1,5 +1,6 @@
 ---
 import { coreSlugs, isCoreNode, stages } from "../data/roadmap";
+import ReviewTabs from "../components/ReviewTabs.astro";
 import Layout from "../layouts/Layout.astro";
 import { renderCalloutBody } from "../lib/callouts.mjs";
 import { getStrings, localePath, type Locale } from "../lib/i18n";
@@ -38,7 +39,8 @@ const sections = stages
 
 <Layout locale={locale} path="/cheatsheet/" title={strings.cheatsheet.title} translatedPath="/cheatsheet/">
   <div class="pt-8 pb-8 sm:pt-12" data-cheatsheet data-scope="core">
-    <h1 class={pageTitle}>{strings.cheatsheet.title}</h1>
+    <h1 class={pageTitle}>{strings.review.title}</h1>
+    <ReviewTabs locale={locale} current="sheets" />
     <p class="mt-2 max-w-2xl text-muted">{strings.cheatsheet.body}</p>
     <div class="mt-6 flex flex-wrap gap-2" role="group" aria-label={strings.cheatsheet.filter}>
       <button type="button" class={chip} data-scope-button="core" aria-pressed="true">{strings.cheatsheet.core}</button>

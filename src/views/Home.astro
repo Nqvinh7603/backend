@@ -1,32 +1,26 @@
 ---
 import Icon from "../components/Icon.astro";
-import PostRow from "../components/PostRow.astro";
 import { practiceProblems } from "../data/practice";
-import { coreSlugs, nodesForPost, roadmapNodes, stages } from "../data/roadmap";
+import { coreSlugs, nodesForPost } from "../data/roadmap";
 import Layout from "../layouts/Layout.astro";
 import { getStrings, localePath, type Locale } from "../lib/i18n";
 import { getListing, readingMinutes, slugOf } from "../lib/posts";
-import { AREAS, areaNames } from "../lib/taxonomy";
-import { btnOutline, btnPrimary, card, cardLabel, chip, linkAccent } from "../styles/classes";
+import { btnPrimary, card, cardLabel } from "../styles/classes";
 
 type Props = { locale: Locale };
 
 const { locale } = Astro.props;
 const strings = getStrings(locale);
-const VISIBLE_POSTS = 9;
-const posts = (await getListing(locale)).sort((a, b) => AREAS.indexOf(a.data.area ?? "security") - AREAS.indexOf(b.data.area ?? "security"));
-const areas = AREAS.map((area) => ({ area, count: posts.filter((post) => post.data.area === area).length })).filter(({ count }) => count > 0);
+const posts = await getListing(locale);
 
-// Dữ liệu cho phần tính ở trình duyệt: thẻ ôn hôm nay, bài đang đọc, tiến độ roadmap.
+// Dữ liệu cho phần tính ở trình duyệt: buổi học hôm nay, bài đang đọc.
 const homeData = {
-  nodes: roadmapNodes.map(({ id, posts: slugs }) => ({ id, slugs })),
   posts: Object.fromEntries(posts.map((post) => [slugOf(post), { title: post.data.title, minutes: readingMinutes(post), href: localePath(locale, `/posts/${slugOf(post)}/`) }])),
   // Chuỗi mẫu "còn khoảng N phút" theo ngôn ngữ, điền số ở trình duyệt.
   continueFormat: strings.home.continueLeft(111, 222),
-  // Buổi học: bài lõi theo thứ tự roadmap, bài code theo thứ tự dễ → khó, các chặng cho bản đồ nhỏ.
+  // Buổi học: bài lõi theo thứ tự roadmap, bài code theo thứ tự dễ → khó.
   core: [...coreSlugs].filter((slug) => posts.some((post) => slugOf(post) === slug)).map((slug) => ({ slug, nodes: nodesForPost(slug).map((node) => node.id) })),
   practice: practiceProblems.map(({ id, title, level }) => ({ id, title: title[locale], level: strings.home.levelNames[level], rank: ["easy", "medium", "hard"].indexOf(level) })),
-  stages: stages.map((stage) => ({ id: stage.id, nodes: stage.nodes.map((node) => node.id) })),
 };
 const practiceHref = localePath(locale, "/practice/");
 ---
@@ -91,34 +85,6 @@ const practiceHref = localePath(locale, "/practice/");
         </div>
       </div>
     </section>
-
-    <section class="mt-10">
-      <div class="flex items-baseline justify-between gap-3">
-        <h2 class="text-lg font-semibold">{strings.home.map}</h2>
-        <a class={linkAccent} href={localePath(locale, "/roadmap/")}>{strings.home.seeRoadmap}<Icon name="arrowRight" class="size-3.5 shrink-0" /></a>
-      </div>
-      <div class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {stages.map((stage) => (
-          <a class={`${card} block p-3 hover:border-border-strong hover:bg-item-hover`} href={`${localePath(locale, "/roadmap/")}#${stage.id}`} data-stage-tile={stage.id}>
-            <p class="truncate text-sm font-medium text-foreground">{stage.title[locale]}</p>
-            <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-border-strong"><div class="h-full rounded-full bg-success" style="width: 0%" data-stage-bar></div></div>
-            <p class="mt-1.5 text-xs text-muted tabular-nums"><span data-stage-done>0</span>/{stage.nodes.length}</p>
-          </a>
-        ))}
-      </div>
-    </section>
-
-    <section class="mt-10" id="posts">
-      <div class="flex items-center justify-between gap-3"><h2 class="text-lg font-semibold">{strings.home.library}</h2><span class="text-sm text-muted tabular-nums">{strings.postsCount(posts.length)}</span></div>
-      <div class="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0" data-area-filter>
-        <button type="button" class={chip} aria-pressed="true" data-area="">{strings.home.all}<span class="text-muted tabular-nums group-aria-pressed:text-background/70">{posts.length}</span></button>
-        {areas.map(({ area, count }) => <button type="button" class={chip} aria-pressed="false" data-area={area}>{areaNames[area][locale]}<span class="text-muted tabular-nums group-aria-pressed:text-background/70">{count}</span></button>)}
-      </div>
-      <div class={`${card} mt-4 divide-y divide-border overflow-hidden`}>
-        {posts.map((post, index) => <PostRow locale={locale} post={post} hidden={index >= VISIBLE_POSTS} />)}
-      </div>
-      {posts.length > VISIBLE_POSTS && <button type="button" class={`${btnOutline} mt-4`} data-show-all>{strings.home.showAll(posts.length)}</button>}
-    </section>
   </div>
 
   <script is:inline type="application/json" id="home-data" set:html={JSON.stringify(homeData)} />
@@ -127,13 +93,11 @@ const practiceHref = localePath(locale, "/practice/");
 <script>
   import { dayLog, isSolved, load, onChange, streak, today } from "../scripts/progress";
 
-  type HomeData = { nodes: { id: string; slugs: string[] }[]; posts: Record<string, { title: string; minutes: number; href: string }>; continueFormat: string; core: { slug: string; nodes: string[] }[]; practice: { id: string; title: string; level: string; rank: number }[]; stages: { id: string; nodes: string[] }[] };
+  type HomeData = { posts: Record<string, { title: string; minutes: number; href: string }>; continueFormat: string; core: { slug: string; nodes: string[] }[]; practice: { id: string; title: string; level: string; rank: number }[] };
 
   const data: HomeData = JSON.parse(document.getElementById("home-data")!.textContent!);
   const continueBox = document.querySelector<HTMLElement>("[data-continue]")!;
   const FINISHED = 95;
-  const VISIBLE_POSTS = 9;
-
 
   const REVIEW_GOAL = 10;
   const practiceBase = new URL(document.querySelector<HTMLAnchorElement>('[data-step="code"] [data-step-link]')!.href).pathname;
@@ -206,44 +170,9 @@ const practiceHref = localePath(locale, "/practice/");
     document.querySelector("[data-continue-meta]")!.textContent = data.continueFormat.replace("111", `${percent}`).replace("222", `${left}`);
   }
 
-  function renderMap() {
-    const store = load();
-    for (const stage of data.stages) {
-      const tile = document.querySelector<HTMLElement>(`[data-stage-tile="${stage.id}"]`);
-      if (!tile) continue;
-      const done = stage.nodes.filter((id) => store.nodes[id] === "done").length;
-      tile.querySelector("[data-stage-done]")!.textContent = `${done}`;
-      tile.querySelector<HTMLElement>("[data-stage-bar]")!.style.width = `${(done / Math.max(stage.nodes.length, 1)) * 100}%`;
-    }
-  }
-
-  // Lọc bài theo khu vực; ?area=... trên URL chọn sẵn một khu vực (link từ trang bài viết).
-  const rows = [...document.querySelectorAll<HTMLElement>("[data-post-row]")];
-  const showAll = document.querySelector<HTMLButtonElement>("[data-show-all]");
-  const chips = [...document.querySelectorAll<HTMLButtonElement>("[data-area-filter] [data-area]")];
-  let isExpanded = false;
-  function filterPosts(area: string) {
-    for (const button of chips) button.setAttribute("aria-pressed", String(button.dataset.area === area));
-    let shown = 0;
-    for (const row of rows) {
-      const matches = !area || row.dataset.area === area;
-      row.hidden = !matches || (!area && !isExpanded && shown >= VISIBLE_POSTS);
-      if (matches) shown++;
-    }
-    if (showAll) showAll.hidden = Boolean(area) || isExpanded;
-  }
-  for (const button of chips) button.addEventListener("click", () => filterPosts(button.dataset.area ?? ""));
-  showAll?.addEventListener("click", () => {
-    isExpanded = true;
-    filterPosts("");
-  });
-  const initialArea = new URLSearchParams(location.search).get("area");
-  if (initialArea && chips.some((button) => button.dataset.area === initialArea)) filterPosts(initialArea);
-
   const render = () => {
     renderSession();
     renderContinue();
-    renderMap();
   };
   onChange(render);
   render();

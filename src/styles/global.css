@@ -197,24 +197,10 @@ details.deep[open] > summary::after { rotate: 180deg; }
 details.deep > .layout-body { padding: 0.2rem 1.1rem 1rem; border-top: 1px dashed var(--border); }
 details.deep > .layout-body > :first-child { margin-top: 0.9em; }
 
-/* Ôn nhanh: chỉ giữ phần được đánh dấu data-keep (xem PostDetail.astro và diagrams.ts). */
-.prose[data-mode="quick"] > :not([data-keep]) { display: none; }
-.prose[data-mode="quick"] > h2 { margin-top: 1.6em; }
-
 /* Nút chạy thử code Java (luôn hiện, dưới khối code) và khung trình chạy nhúng. */
 .code-run { display: inline-flex; align-items: center; gap: 0.4em; min-height: 32px; margin-top: 0.5rem; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: 9999px; background: var(--surface); color: var(--primary); font-size: 0.8125rem; font-weight: 500; cursor: pointer; }
 .code-run:hover { background: var(--item-hover); }
 .code-runner { display: block; width: 100%; height: 460px; margin-top: 0.75rem; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--surface); }
-
-/* Thẻ học (cards.ts): chỉ hiện thẻ đang học; mặt sau (data-revealed) mới hiện ý chính, sơ đồ, bảng. */
-html:not([data-cards]) [data-cards-only] { display: none !important; }
-.prose[data-mode="cards"] { min-height: 14rem; padding: 1.5rem 1.25rem; border: 1px solid var(--border-strong); border-radius: 20px; background: var(--surface); }
-@media (min-width: 640px) { .prose[data-mode="cards"] { padding: 2rem; } }
-.prose[data-mode="cards"] > :not([data-on]) { display: none; }
-.prose[data-mode="cards"]:not([data-revealed]) > [data-on]:not([data-front]) { display: none; }
-.prose[data-mode="cards"] > [data-first] { margin-top: 0; }
-.prose[data-mode="cards"] > :is(h2, h3)[data-on] { font-size: 1.45em; }
-.prose[data-mode="cards"] > details[data-on] { margin-top: 0; }
 
 /* Roadmap dạng canvas: nền chấm như bảng vẽ, nhánh nối tiêu đề chặng với các chủ đề, đường nối sang chặng sau. */
 .roadmap-canvas { background-color: var(--background); background-image: radial-gradient(color-mix(in srgb, var(--muted) 35%, transparent) 1px, transparent 1px); background-size: 22px 22px; touch-action: none; user-select: none; }
@@ -222,6 +208,9 @@ html:not([data-cards]) [data-cards-only] { display: none !important; }
 .roadmap-stage:not([data-last])::after { content: ""; position: absolute; top: 1.6rem; left: 100%; width: 3.5rem; border-top: 2px dashed color-mix(in srgb, var(--primary) 55%, transparent); }
 .roadmap-branch { position: relative; }
 .roadmap-branch::before { content: ""; position: absolute; top: -1rem; bottom: 1.25rem; left: 0.55rem; border-left: 2px solid var(--border-strong); }
+/* Mức nhớ của chủ đề (Roadmap.astro): vạch màu bên trái, xanh là đã nhớ, cam là đang học. */
+[data-mastery="strong"] { box-shadow: inset 3px 0 0 var(--success); }
+[data-mastery="learning"] { box-shadow: inset 3px 0 0 var(--pitfall); }
 .roadmap-leaf::before { content: ""; position: absolute; top: 50%; left: -0.7rem; width: 0.7rem; border-top: 2px solid var(--border-strong); }
 
 /* Tóm tắt 1 trang (PostDetail + lib/sheet.ts): trang vở kẻ dòng, các ô đánh số xếp hai cột, ba hộp cuối trang. */
@@ -267,6 +256,15 @@ html[data-sheet] .post-layout > nav, html[data-sheet] .post-outline { display: n
 .nb-box ul { margin: 0; padding-left: 1.1em; list-style: disc; }
 .nb-box li + li { margin-top: 0.3em; }
 .nb-box li p { margin: 0; }
+/* Tự kiểm tra trong hộp Điểm phỏng vấn: bấm câu hỏi để lật đáp án. */
+.nb-quiz-hint { margin: -0.2rem 0 0.5rem; color: var(--nb-muted); font-size: 0.8rem; }
+.nb-quiz > summary { display: flex; gap: 0.4em; cursor: pointer; list-style: none; }
+.nb-quiz > summary::-webkit-details-marker { display: none; }
+.nb-quiz > summary::before { content: "▸"; flex: none; align-self: flex-start; line-height: 1.55; color: var(--tone); transition: rotate 0.15s; }
+.nb-quiz[open] > summary::before { rotate: 90deg; }
+.nb-quiz-answer { margin: 0.25em 0 0 1.1em; padding-left: 0.6em; border-left: 2px solid var(--tone); color: var(--nb-num); font-weight: 600; }
+.nb-box[data-tone="interview"] ul:has(.nb-quiz) { padding-left: 0; list-style: none; }
+.nb-quiz-done { margin: 0.6rem 0 0; color: var(--nb-num); font-size: 0.85rem; font-weight: 600; }
 .nb-lead p::first-letter { text-transform: uppercase; }
 .nb-visual pre { max-width: 100%; overflow-x: auto; padding: 0.6em 0.8em; border: 1px dashed var(--border-strong); border-radius: 10px; font-size: 0.78rem; line-height: 1.55; }
 .nb-visual .code-run { display: none; }

@@ -18,9 +18,6 @@ export async function startDiagrams(blocks: HTMLElement[]) {
     const figure = document.createElement("figure");
     figure.className = "diagram";
     figure.dataset.source = block.textContent ?? "";
-    // Giữ đánh dấu của "Ôn nhanh"/"Thẻ học" (data-keep, data-sec, …) và cho cards.ts biết phần tử thay thế.
-    Object.assign(figure.dataset, block.dataset);
-    (block as HTMLElement & { replacement?: HTMLElement }).replacement = figure;
     block.replaceWith(figure);
     return figure;
   });

@@ -9,7 +9,7 @@ import { getPosts, readingMinutes, slugOf, type Post } from "../lib/posts";
 import { calloutsOf } from "../lib/review";
 import { buildSheet } from "../lib/sheet";
 import { areaNames } from "../lib/taxonomy";
-import { btnOutline, btnPrimary, levelBadge } from "../styles/classes";
+import { levelBadge } from "../styles/classes";
 
 type Props = { locale: Locale; post: Post };
 
@@ -24,6 +24,7 @@ const hasTranslation = (await getPosts(otherLocale(locale))).some((other) => slu
 const nodes = nodesForPost(slug);
 const cardCount = calloutsOf(post).length;
 const sheet = buildSheet(post.body ?? "");
+const hasQuiz = sheet.interview.some((item) => item.answer);
 const next = nextPostOnRoadmap(slug);
 const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(candidate) === next.slug);
 ---
@@ -33,7 +34,7 @@ const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(can
     <div class="min-w-0" data-pagefind-body>
       <header>
         <p class="flex flex-wrap items-center gap-2 text-sm text-muted">
-          {post.data.area && <a class="inline-flex min-h-8 items-center text-primary underline underline-offset-4" href={`${localePath(locale, "/")}?area=${post.data.area}#posts`}>{areaNames[post.data.area][locale]}</a>}
+          {post.data.area && <a class="inline-flex min-h-8 items-center text-primary underline underline-offset-4" href={`${localePath(locale, "/roadmap/")}?area=${post.data.area}#posts`}>{areaNames[post.data.area][locale]}</a>}
           {post.data.area && <span aria-hidden="true">·</span>}
           {post.data.level && <span class={levelBadge}>{strings.levels[post.data.level]}</span>}
           {post.data.level && <span aria-hidden="true">·</span>}
@@ -46,7 +47,7 @@ const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(can
           (nodes.length > 0 || cardCount > 0) && (
             <div class="mt-5 flex flex-wrap items-center gap-2" data-pagefind-ignore>
               {nodes.length > 0 && <StatusMenu locale={locale} nodes={nodes.map((node) => node.id)} variant="large" />}
-              {cardCount > 0 && <a class="inline-flex h-10 items-center gap-1.5 rounded-xl px-3 text-sm text-muted hover:bg-item-hover hover:text-foreground" href={`${localePath(locale, "/review/")}?post=${slug}`}><Icon name="layers" />{strings.post.review(cardCount)}</a>}
+              {cardCount > 0 && <a class="inline-flex h-10 items-center gap-1.5 rounded-xl px-3 text-sm text-muted hover:bg-item-hover hover:text-foreground" href={`${localePath(locale, "/review/")}?mode=quick&post=${slug}`}><Icon name="layers" />{strings.post.review(cardCount)}</a>}
             </div>
           )
         }
@@ -65,11 +66,9 @@ const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(can
       <div class="mt-8 flex flex-wrap items-center gap-3" data-pagefind-ignore>
         <div class="inline-flex rounded-xl border border-border-strong bg-surface p-1 text-sm" role="group" aria-label={strings.post.mode}>
           <button type="button" class="min-h-9 rounded-lg px-3 font-medium text-muted aria-pressed:bg-primary aria-pressed:text-background" data-mode-button="sheet" aria-pressed="true">{strings.post.sheet}</button>
-          <button type="button" class="min-h-9 rounded-lg px-3 font-medium text-muted aria-pressed:bg-primary aria-pressed:text-background" data-mode-button="cards" aria-pressed="false">{strings.post.cards}</button>
           <button type="button" class="min-h-9 rounded-lg px-3 font-medium text-muted aria-pressed:bg-primary aria-pressed:text-background" data-mode-button="full" aria-pressed="false">{strings.post.full}</button>
         </div>
         <p class="text-sm text-muted" data-mode-hint="sheet">{strings.post.sheetHint}</p>
-        <p class="text-sm text-muted" data-mode-hint="cards" hidden>{strings.post.cardsHint}</p>
       </div>
       <section class="notebook mt-6" data-sheet-view data-pagefind-ignore aria-label={strings.post.sheet}>
         <h2 class="notebook-title">{post.data.title}</h2>
@@ -94,7 +93,22 @@ const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(can
           {sheet.interview.length > 0 && (
             <div class="nb-box" data-tone="interview">
               <p class="nb-box-title">⭐ {strings.post.interviewPoints}</p>
-              <ul>{sheet.interview.map((item) => <li set:html={item} />)}</ul>
+              {hasQuiz && <p class="nb-quiz-hint">{strings.post.quizHint}</p>}
+              <ul>
+                {sheet.interview.map((item) => (
+                  <li>
+                    {item.answer ? (
+                      <details class="nb-quiz" data-quiz>
+                        <summary set:html={item.question} />
+                        <div class="nb-quiz-answer" set:html={item.answer} />
+                      </details>
+                    ) : (
+                      <Fragment set:html={item.question} />
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {hasQuiz && <p class="nb-quiz-done" data-quiz-done hidden>{strings.post.quizDone}</p>}
             </div>
           )}
           {sheet.pitfalls.length > 0 && (
@@ -105,57 +119,11 @@ const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(can
           )}
         </div>
       </section>
-      <p class="mt-6 flex items-center justify-between gap-3 text-sm text-muted" data-cards-only data-pagefind-ignore>
-        <span><span data-card-label>{strings.post.card}</span> <b class="font-semibold text-foreground tabular-nums" data-card-index>1</b>/<span class="tabular-nums" data-card-total>1</span></span>
-        <span class="h-1.5 w-32 overflow-hidden rounded-full bg-border-strong"><span class="block h-full rounded-full bg-primary transition-[width]" style="width: 0%" data-card-bar></span></span>
-      </p>
-      <p class="mt-4 text-xs font-semibold tracking-wide text-primary uppercase" data-cards-only data-card-prompt data-overview={strings.post.overview} data-concept={strings.post.recall} data-practice={strings.post.practicePrompt} data-interview={strings.post.interviewPrompt} data-pagefind-ignore>{strings.post.recall}</p>
       <article class="prose mt-6 min-w-0" data-reading={slug}><Content /></article>
-      <div class="mt-6 flex flex-wrap items-center gap-2" data-cards-only data-pagefind-ignore>
-        <button type="button" class={btnPrimary} data-card-action="reveal">{strings.post.reveal}</button>
-        <button type="button" class={btnPrimary} data-card-action="next" hidden>{strings.post.nextCard} →</button>
-        <button type="button" class={btnOutline} data-card-action="prev">← {strings.post.prev}</button>
-        <button type="button" class={btnOutline} data-card-action="again">{strings.post.again}</button>
-        <button type="button" class={btnPrimary} data-card-action="got">{strings.post.got} ✓</button>
-        <button type="button" class="inline-flex min-h-10 items-center px-2 text-sm text-primary underline underline-offset-4" data-card-action="read">{strings.post.readSection}</button>
-        <p class="w-full text-[15px] font-medium text-foreground" data-card-result data-template={strings.post.result} hidden></p>
-        <button type="button" class={btnOutline} data-card-action="retry" hidden>{strings.post.retry}</button>
-        <button type="button" class={btnOutline} data-card-action="restart" hidden>{strings.post.restart}</button>
-      </div>
       <script is:inline>
-        // Chạy ngay sau bài (trước khi vẽ) để bản "Ôn nhanh" không bị nháy. Đánh dấu phần giữ lại:
-        // tiêu đề mục, khung Nhớ nhanh, dòng Ý chính, sơ đồ, bảng và danh sách Ghi nhớ.
-        (() => {
-          const article = document.querySelector("[data-reading]");
-          const skip = /^(bài-tập|câu-hỏi-phỏng-vấn|từ-vựng-tiếng-anh|tham-khảo|exercises|interview-questions|useful-phrases-for-interviews|references)$/;
-          // Nhóm cho Thẻ học: khái niệm, thực hành (bài tập), phỏng vấn; phần còn lại không thành thẻ.
-          const group = (id) => /^(bài-tập|exercises)$/.test(id) ? "practice" : /^(câu-hỏi-phỏng-vấn|interview-questions)$/.test(id) ? "interview" : skip.test(id) ? "none" : "concept";
-          const recap = /^(ghi-nhớ|remember)$/;
-          const lead = /^(Ý chính|Key idea|Sơ đồ tóm tắt|At a glance)\b/;
-          let section = "";
-          let index = 0;
-          for (const el of article.children) {
-            if (el.tagName === "H2") { section = el.id; index++; }
-            // Thẻ học: mỗi mục ## là một thẻ; phần mở đầu (index 0) và Ghi nhớ gom vào thẻ Tổng kết.
-            el.dataset.sec = recap.test(section) ? "recap" : String(index);
-            el.dataset.group = index === 0 || recap.test(section) ? "none" : group(section);
-            if (skip.test(section)) continue;
-            const keep =
-              el.tagName === "H2" ||
-              el.classList.contains("summary-box") ||
-              el.tagName === "TABLE" ||
-              el.matches("pre:has(> code.language-mermaid), figure.diagram") ||
-              (el.tagName === "BLOCKQUOTE" && !section) ||
-              (el.tagName === "P" && el.firstElementChild?.tagName === "STRONG" && lead.test(el.textContent.trim())) ||
-              (recap.test(section) && /^(UL|OL)$/.test(el.tagName));
-            if (keep) el.setAttribute("data-keep", "");
-          }
-          // Mặc định là Tóm tắt 1 trang; chỉ nhớ lựa chọn "Thẻ học". "Đọc đầy đủ" chỉ áp cho lần xem đó.
-          let mode = "sheet";
-          try { if (localStorage.getItem("vinhnq-read-mode") === "cards") mode = "cards"; } catch {}
-          document.documentElement.toggleAttribute("data-sheet", mode === "sheet");
-          article.dataset.mode = mode;
-        })();
+        // Chạy ngay sau bài (trước khi vẽ) để không bị nháy: mặc định là Tóm tắt 1 trang, "Đọc đầy đủ" chỉ áp cho lần xem đó.
+        document.documentElement.toggleAttribute("data-sheet", true);
+        document.querySelector("[data-reading]").dataset.mode = "sheet";
       </script>
 
       {
@@ -183,37 +151,29 @@ const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(can
 </Layout>
 
 <script>
-  import { startCards } from "../scripts/cards";
-  import { bindStatusMenus, saveReading } from "../scripts/progress";
+  import { bindStatusMenus, logActivity, saveReading } from "../scripts/progress";
 
   bindStatusMenus();
 
-  // Thẻ học / Ôn nhanh / Đọc đầy đủ: nhớ lựa chọn trong trình duyệt, áp cho mọi bài.
+  // Tóm tắt 1 trang / Đọc đầy đủ.
   const reader = document.querySelector<HTMLElement>("[data-reading]");
   const hints = [...document.querySelectorAll<HTMLElement>("[data-mode-hint]")];
   const buttons = [...document.querySelectorAll<HTMLButtonElement>("[data-mode-button]")];
-  const cards = reader ? startCards(reader) : undefined;
   const applyMode = (mode: string) => {
     if (reader) reader.dataset.mode = mode;
     for (const hint of hints) hint.hidden = hint.dataset.modeHint !== mode;
     for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.modeButton === mode));
-    document.documentElement.toggleAttribute("data-cards", mode === "cards");
     document.documentElement.toggleAttribute("data-sheet", mode === "sheet");
-    if (mode === "cards") cards?.show();
   };
-  cards?.onReadSection((heading) => {
-    applyMode("full");
-    heading.scrollIntoView({ block: "start" });
-  });
-  applyMode(reader?.dataset.mode ?? "sheet");
-  for (const button of buttons) {
-    button.addEventListener("click", () => {
-      const mode = button.dataset.modeButton!;
-      applyMode(mode);
-      try {
-        if (mode === "full") localStorage.removeItem("vinhnq-read-mode");
-        else localStorage.setItem("vinhnq-read-mode", mode);
-      } catch {}
+  for (const button of buttons) button.addEventListener("click", () => applyMode(button.dataset.modeButton!));
+
+  // Tự kiểm tra: mở hết các câu trong hộp Điểm phỏng vấn thì tính là đã học một chủ đề hôm nay.
+  const quiz = [...document.querySelectorAll<HTMLDetailsElement>("[data-quiz]")];
+  for (const question of quiz) {
+    question.addEventListener("toggle", () => {
+      if (!quiz.every((item) => item.open)) return;
+      document.querySelector<HTMLElement>("[data-quiz-done]")!.hidden = false;
+      logActivity("topics", reader?.dataset.reading);
     });
   }
 
@@ -230,6 +190,8 @@ const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(can
       if (percent - lastSaved < 5 && percent !== 100) return;
       lastSaved = percent;
       saveReading(article.dataset.reading!, percent);
+      // Đọc hết bài đầy đủ cũng tính là đã học một chủ đề.
+      if (percent === 100) logActivity("topics", article.dataset.reading);
     };
     addEventListener("scroll", () => {
       if (isQueued) return;
