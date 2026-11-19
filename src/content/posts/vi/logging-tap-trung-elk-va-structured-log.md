@@ -60,7 +60,7 @@ flowchart LR
 - Lỗi validation, `404`, sai mật khẩu là hành vi bình thường của client: INFO hoặc không log (đã có metric), không phải ERROR.
 - Mỗi exception log **một lần** kèm stack trace, ở tầng quyết định xử lý (thường là `@RestControllerAdvice` hoặc vòng lặp consumer). Tầng dưới chỉ bọc thêm ngữ cảnh rồi ném tiếp.
 - Dùng tham số, không nối chuỗi: `log.info("Order {} paid", orderId)` không tốn công dựng chuỗi khi level bị tắt.
-- Đổi level lúc chạy mà không deploy: `POST /actuator/loggers/com.shop.payment` với `{"configuredLevel":"DEBUG"}`, nhớ trả lại sau khi xong.
+- Đổi level lúc chạy mà không deploy: `POST /actuator/loggers/com.shop.payment` với `{"configuredLevel":"DEBUG"}`, nhớ trả lại sau khi xong; endpoint này và cách bảo vệ nó có ở [Spring Boot Actuator và giám sát production](/posts/spring-boot-actuator-va-giam-sat-production).
 
 :::pitfall[Log rồi ném lại ở mọi tầng]{level=mid}
 Repository log lỗi rồi ném, service log rồi ném, controller advice lại log: một lỗi thành ba stack trace giống nhau, đếm lỗi sai gấp ba, và người đọc không biết đâu là gốc. Quy tắc: hoặc xử lý (và log), hoặc ném tiếp (có thể bọc thêm ngữ cảnh), không làm cả hai.

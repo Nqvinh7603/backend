@@ -326,7 +326,7 @@ My choice: Testcontainers (real PostgreSQL, Kafka, Redis in Docker during tests)
 
 **Key idea:** the app doesn't manage log files (it doesn't write or rotate them). It writes each event to **stdout**, one per line; the runtime (Docker, Kubernetes, agents such as Fluent Bit, Vector or the OTel Collector) collects them, adds metadata and ships them to log storage.
 
-Spring Boot's Logback logs to the console by default; just **don't** set `logging.file.name` in a container. Prefer structured JSON logs (Spring Boot 3.4: `logging.structured.format.console=ecs` or `logstash`) with the trace id, so you filter by field instead of by regex.
+Spring Boot's Logback logs to the console by default; just **don't** set `logging.file.name` in a container. Prefer structured JSON logs (Spring Boot 3.4: `logging.structured.format.console=ecs` or `logstash`) with the trace id, so you filter by field instead of by regex. What sits behind stdout (the log agent, the store, which fields every line should carry) is built out in [centralized logging with ELK and structured logs](/en/posts/logging-tap-trung-elk-va-structured-log).
 
 :::pitfall[Writing log files inside the container]{level=junior}
 Logs written to `/var/log/app.log` live on the container's temporary filesystem: `kubectl logs` can't see them, they vanish with the container, and a growing file can fill the node's disk and get pods evicted. Write to stdout/stderr; if you must write files (a legacy library), mount a volume and run a sidecar that reads them.

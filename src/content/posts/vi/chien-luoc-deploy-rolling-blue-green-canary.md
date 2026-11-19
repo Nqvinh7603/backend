@@ -128,6 +128,8 @@ Với JPA, entity có cột mà DB chưa có sẽ lỗi ngay ở câu `SELECT` (
 
 **Ý chính:** `Deployment` giữ số pod và điều khiển rollout, `Service` gom các pod **ready** thành một địa chỉ ổn định. Probe, tham số rollout, resources và PodDisruptionBudget quyết định deploy có mất request không.
 
+Phần này chỉ lấy những gì deploy cần; kiến trúc cluster, Service và Ingress, resources và cách debug pod lỗi có đủ ở [Kubernetes cho backend dev](/posts/kubernetes-cho-backend-dev).
+
 | Probe | Câu hỏi | Khi fail | Nên kiểm tra |
 | --- | --- | --- | --- |
 | Startup | Đã khởi động xong chưa? | Hết `failureThreshold × periodSeconds` thì restart | Như liveness, cho phép lâu |

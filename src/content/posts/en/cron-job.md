@@ -304,7 +304,7 @@ CREATE TABLE shedlock (
 | External scheduler (Airflow, Temporal, JobRunr, db-scheduler) | Stateful workflows/queues | Most powerful, but one more system to operate |
 :::
 
-ShedLock only handles "one pod runs the job". When you need to share thousands of small tasks across workers, retry each one, or deliver one event to several consumers, use a queue: a job table with `FOR UPDATE SKIP LOCKED` or a message broker. [Message brokers and how to choose one](/en/posts/message-broker-va-cach-chon) compares the two and has the full table-as-queue version (leases, a sweeper, a dead-letter state).
+ShedLock only handles "one pod runs the job". When you need to share thousands of small tasks across workers, retry each one, or deliver one event to several consumers, use a queue: a job table with `FOR UPDATE SKIP LOCKED` or a message broker. [Message brokers and how to choose one](/en/posts/message-broker-va-cach-chon) compares the two and has the full table-as-queue version (leases, a sweeper, a dead-letter state). How a Quartz cluster claims triggers through a row lock, handles misfires and splits a large job into chunks is covered in [distributed job scheduling with a Quartz cluster](/en/posts/lap-lich-job-phan-tan-quartz-cluster).
 
 ### Idempotency
 

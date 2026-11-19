@@ -397,6 +397,8 @@ Tốt hơn là log JSON (Spring Boot 3.4 có structured logging sẵn: `logging.
 - **Response lỗi**: trả `traceId` trong body lỗi (ProblemDetail) để người dùng hay đội hỗ trợ gửi lại, kỹ sư tra thẳng trace. Xem [Xử lý lỗi trong Spring Boot](/posts/xu-ly-loi-spring-boot).
 - **Exemplar**: metric histogram (ví dụ latency) đính kèm trace id của vài mẫu; bấm vào điểm cao trên biểu đồ p99 là mở ra trace cụ thể.
 
+Cách chọn field cho log JSON, truyền MDC qua thread pool và pipeline đưa log về Elasticsearch hay Loki có ở [logging tập trung với ELK và structured log](/posts/logging-tap-trung-elk-va-structured-log).
+
 :::til[Span được export theo lô, và có thể bị bỏ khi hàng đợi đầy]{level=senior}
 SDK không gửi từng span ngay mà đưa vào `BatchSpanProcessor`: hàng đợi mặc định 2.048 span, gửi theo lô 512 span hoặc mỗi 5 giây. Collector chậm hay chết thì hàng đợi đầy và span mới bị **bỏ âm thầm** để không làm chậm ứng dụng. Theo dõi metric span bị drop của SDK. Khi tắt ứng dụng phải để SDK flush (agent làm sẵn qua shutdown hook; tự cấu hình SDK thì gọi `close()`), nếu không các span cuối, thường chính là span của request đang lỗi lúc tắt, sẽ mất.
 :::

@@ -257,7 +257,7 @@ POST /actuator/loggers/lab {"configuredLevel":"DEBUG"}  -> 204
 GET  /actuator/loggers/lab                      -> {"configuredLevel":"DEBUG","effectiveLevel":"DEBUG"}
 ```
 
-- Đổi level chỉ có hiệu lực trên **một** instance và mất khi restart. Nhớ trả về (`{"configuredLevel":null}`); DEBUG quên tắt làm đầy đĩa và tăng `logback.events`.
+- Đổi level chỉ có hiệu lực trên **một** instance và mất khi restart. Nhớ trả về (`{"configuredLevel":null}`); DEBUG quên tắt làm đầy đĩa và tăng `logback.events`. Mỗi level nên ghi gì và log đi về đâu có ở [logging tập trung với ELK và structured log](/posts/logging-tap-trung-elk-va-structured-log).
 - `threaddump` khi app treo hoặc CPU cao: tìm thread `BLOCKED` cùng chờ một khoá, hay pool `WAITING` chờ kết nối DB.
 - `info`: bật `build-info` của plugin Maven/Gradle và `git-commit-id` để biết chính xác bản nào đang chạy; `management.info.env.enabled=true` để lấy `info.*` trong cấu hình (Boot 2.6+ tắt mặc định).
 - `conditions` trả condition report qua HTTP, giống `--debug` ở bài [auto-configuration](/posts/spring-boot-auto-configuration-va-vong-doi).

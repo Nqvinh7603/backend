@@ -60,7 +60,7 @@ flowchart LR
 - Validation errors, `404`, wrong passwords are normal client behaviour: INFO or not logged at all (you have metrics), not ERROR.
 - Log each exception **once** with its stack trace, at the layer that decides how to handle it (usually a `@RestControllerAdvice` or the consumer loop). Lower layers add context and rethrow.
 - Use parameters, not concatenation: `log.info("Order {} paid", orderId)` doesn't build the string when the level is off.
-- Change levels at runtime without a deploy: `POST /actuator/loggers/com.shop.payment` with `{"configuredLevel":"DEBUG"}`, and remember to set it back.
+- Change levels at runtime without a deploy: `POST /actuator/loggers/com.shop.payment` with `{"configuredLevel":"DEBUG"}`, and remember to set it back; that endpoint and how to lock it down are covered in [Spring Boot Actuator and production monitoring](/en/posts/spring-boot-actuator-va-giam-sat-production).
 
 :::pitfall[Logging and rethrowing at every layer]{level=mid}
 The repository logs and rethrows, the service logs and rethrows, the controller advice logs again: one error becomes three identical stack traces, error counts triple, and readers can't tell where it started. Rule: either handle it (and log), or rethrow (optionally wrapping with context), never both.

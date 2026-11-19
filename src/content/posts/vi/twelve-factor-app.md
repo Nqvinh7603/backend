@@ -326,7 +326,7 @@ Cách mình chọn: Testcontainers (chạy PostgreSQL, Kafka, Redis thật trong
 
 **Ý chính:** ứng dụng không quản lý file log (không tự ghi file, không tự xoay vòng). Nó ghi từng sự kiện ra **stdout** theo dòng; môi trường chạy (Docker, Kubernetes, agent như Fluent Bit, Vector, OTel Collector) thu, gắn metadata, chuyển tới kho log.
 
-Logback của Spring Boot mặc định log ra console; chỉ **không** đặt `logging.file.name` trong container. Nên log JSON có cấu trúc (Spring Boot 3.4: `logging.structured.format.console=ecs` hoặc `logstash`) kèm trace id, để lọc theo field thay vì regex.
+Logback của Spring Boot mặc định log ra console; chỉ **không** đặt `logging.file.name` trong container. Nên log JSON có cấu trúc (Spring Boot 3.4: `logging.structured.format.console=ecs` hoặc `logstash`) kèm trace id, để lọc theo field thay vì regex. Phía sau stdout (agent thu log, kho lưu, field nào nên có) được dựng chi tiết ở [logging tập trung với ELK và structured log](/posts/logging-tap-trung-elk-va-structured-log).
 
 :::pitfall[Ghi log ra file bên trong container]{level=junior}
 Log ghi vào `/var/log/app.log` nằm trên filesystem tạm của container: `kubectl logs` không thấy, xoá container là mất, file lớn dần làm đầy đĩa node khiến pod bị evict. Ghi ra stdout/stderr; buộc phải ghi file (thư viện cũ) thì mount volume và chạy sidecar đọc nó.

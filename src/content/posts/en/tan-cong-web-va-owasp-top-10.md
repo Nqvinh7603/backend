@@ -96,7 +96,7 @@ On H2 with 4 users: concatenation counts 4 rows (login succeeds), `PreparedState
 `PreparedStatement` sends the SQL with `?` placeholders and the values **separately**: the database parses the statement first, and values are only data. Like a printed form: whatever you write in the blanks can't change the form itself.
 
 - **Already bound**: `JdbcTemplate` with `?`, `NamedParameterJdbcTemplate`, JPQL `:param`, the Criteria API, derived queries.
-- **Still injectable** when you concatenate into JPQL, native queries, `ORDER BY` or column names, including values read back from the DB.
+- **Still injectable** when you concatenate into JPQL, native queries, `ORDER BY` or column names, including values read back from the DB. Stored procedures are no exception when they build dynamic SQL by concatenation inside ([stored procedures, functions and triggers](/en/posts/stored-procedure-function-va-trigger)).
 - Extra layers: a least-privilege DB account, no raw SQL errors in responses.
 
 :::pitfall[Column names and sort direction can't be bound as parameters]{level=mid}
@@ -437,6 +437,12 @@ That means only an `Authorization: Bearer` header the client attaches, no sessio
 **A header telling the browser where scripts may come from, the second line of defense against XSS; use a nonce-based strict CSP.**
 
 Domain allowlists are easy to bypass, so use `script-src 'nonce-...' 'strict-dynamic'`, `object-src 'none'`, `base-uri 'none'`, and `frame-ancestors` against clickjacking. Roll it out in Report-Only mode first.
+:::
+
+:::interview[A user changes `/orders/123` to `/orders/124` and sees someone else's order. What's the bug and how do you fix it?]{level=mid}
+**IDOR (Insecure Direct Object Reference), a form of Broken Access Control: the server checks that the user is logged in and has the permission, but not that the object belongs to them.**
+
+Fix it in the service: put the owner into the query (`findByIdAndOwnerId(id, currentUserId)`, or `tenant_id` in a multi-tenant system), and return 404 rather than 403 when nothing matches so you don't reveal which ids exist. Hard-to-guess ids such as UUIDs are only an extra layer, never a substitute for the check. Add a "user A calling user B's resource is rejected" test for every endpoint that takes an id; details in [RBAC authorization](/en/posts/phan-quyen-rbac-sso-va-oauth2).
 :::
 
 ### Senior

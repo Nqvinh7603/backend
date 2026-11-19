@@ -257,7 +257,7 @@ POST /actuator/loggers/lab {"configuredLevel":"DEBUG"}  -> 204
 GET  /actuator/loggers/lab                      -> {"configuredLevel":"DEBUG","effectiveLevel":"DEBUG"}
 ```
 
-- A level change applies to **one** instance and is lost on restart. Remember to reset it (`{"configuredLevel":null}`); DEBUG left on fills disks and inflates `logback.events`.
+- A level change applies to **one** instance and is lost on restart. Remember to reset it (`{"configuredLevel":null}`); DEBUG left on fills disks and inflates `logback.events`. What each level should record and where logs end up is covered in [centralized logging with ELK and structured logs](/en/posts/logging-tap-trung-elk-va-structured-log).
 - Use `threaddump` when the app hangs or CPU is high: look for `BLOCKED` threads waiting on the same lock, or a pool `WAITING` for DB connections.
 - `info`: enable `build-info` from the Maven/Gradle plugin and `git-commit-id` to know exactly which build is running; `management.info.env.enabled=true` to include `info.*` from configuration (off by default since Boot 2.6).
 - `conditions` returns the condition report over HTTP, like `--debug` in the [auto-configuration](/en/posts/spring-boot-auto-configuration-va-vong-doi) post.

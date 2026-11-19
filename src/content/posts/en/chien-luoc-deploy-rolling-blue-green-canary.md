@@ -128,6 +128,8 @@ With JPA, an entity mapped to a column the database doesn't have yet fails on th
 
 **Key idea:** a `Deployment` keeps the pod count and drives the rollout; a `Service` groups the **ready** pods behind one stable address. Probes, rollout parameters, resources and the PodDisruptionBudget decide whether a deploy loses requests.
 
+This section keeps only what deploys need; cluster architecture, Services and Ingress, resources and debugging failing pods are covered in [Kubernetes for backend developers](/en/posts/kubernetes-cho-backend-dev).
+
 | Probe | Question | On failure | Should check |
 | --- | --- | --- | --- |
 | Startup | Have I finished starting? | Restart after `failureThreshold × periodSeconds` | Same as liveness, with a long allowance |

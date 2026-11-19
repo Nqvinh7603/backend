@@ -304,7 +304,7 @@ CREATE TABLE shedlock (
 | Scheduler bên ngoài (Airflow, Temporal, JobRunr, db-scheduler) | Workflow/queue có trạng thái | Mạnh nhất, nhưng thêm một hệ thống phải vận hành |
 :::
 
-ShedLock chỉ lo "một pod chạy job". Cần chia nghìn việc nhỏ cho nhiều worker, retry từng việc, hay một sự kiện cho nhiều consumer thì dùng queue: bảng job với `FOR UPDATE SKIP LOCKED` hoặc message broker. Bài [Message broker và cách chọn broker](/posts/message-broker-va-cach-chon) so sánh hai hướng và có bản đầy đủ của queue dạng bảng (lease, job dọn dẹp, dead letter).
+ShedLock chỉ lo "một pod chạy job". Cần chia nghìn việc nhỏ cho nhiều worker, retry từng việc, hay một sự kiện cho nhiều consumer thì dùng queue: bảng job với `FOR UPDATE SKIP LOCKED` hoặc message broker. Bài [Message broker và cách chọn broker](/posts/message-broker-va-cach-chon) so sánh hai hướng và có bản đầy đủ của queue dạng bảng (lease, job dọn dẹp, dead letter). Cách Quartz cluster giành trigger qua khoá dòng, xử lý misfire và chia job lớn thành chunk có ở bài [lập lịch job phân tán với Quartz cluster](/posts/lap-lich-job-phan-tan-quartz-cluster).
 
 ### Idempotency
 

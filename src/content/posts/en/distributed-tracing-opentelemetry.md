@@ -397,6 +397,8 @@ Better still, log JSON (Spring Boot 3.4 has built-in structured logging: `loggin
 - **Error responses**: return the `traceId` in the error body (ProblemDetail) so users or the support team can send it back and engineers can open the trace directly. See [Error handling in Spring Boot](/en/posts/xu-ly-loi-spring-boot).
 - **Exemplars**: histogram metrics (latency, say) carry the trace ids of a few samples; click the spike on the p99 chart and you land on a real trace.
 
+Choosing fields for JSON logs, carrying MDC across thread pools and the pipeline that ships logs to Elasticsearch or Loki are covered in [centralized logging with ELK and structured logs](/en/posts/logging-tap-trung-elk-va-structured-log).
+
 :::til[Spans are exported in batches, and dropped when the queue is full]{level=senior}
 The SDK doesn't send each span as it ends; it hands it to the `BatchSpanProcessor`: a queue of 2,048 spans by default, exported in batches of 512 or every 5 seconds. When the Collector is slow or down, the queue fills and new spans are **silently dropped** so the application isn't slowed down. Watch the SDK's dropped-span metric. Let the SDK flush on shutdown (the agent does it with a shutdown hook; with a hand-configured SDK, call `close()`), or the last spans, often those of the request that was failing during shutdown, are lost.
 :::

@@ -96,7 +96,7 @@ Trên H2 với 4 user: ghép chuỗi đếm 4 dòng (đăng nhập được), `P
 `PreparedStatement` gửi câu SQL có `?` và giá trị **riêng rẽ**: database parse câu trước, giá trị chỉ là dữ liệu. Như mẫu đơn in sẵn: viết gì vào ô trống cũng không sửa được mẫu.
 
 - **Đã bind sẵn**: `JdbcTemplate` với `?`, `NamedParameterJdbcTemplate`, JPQL `:param`, Criteria API, derived query.
-- **Vẫn bị injection** khi ghép chuỗi vào JPQL, native query, `ORDER BY`, tên cột, kể cả giá trị đọc từ DB.
+- **Vẫn bị injection** khi ghép chuỗi vào JPQL, native query, `ORDER BY`, tên cột, kể cả giá trị đọc từ DB. Stored procedure cũng vậy nếu bên trong ghép chuỗi thành dynamic SQL ([stored procedure, function và trigger](/posts/stored-procedure-function-va-trigger)).
 - Lớp phụ: tài khoản DB quyền tối thiểu, không trả lỗi SQL thô.
 
 :::pitfall[Tên cột và chiều sắp xếp không bind được bằng tham số]{level=mid}
@@ -437,6 +437,12 @@ Tức là chỉ `Authorization: Bearer` do client gắn, không session cookie, 
 **Header cho trình duyệt biết được chạy script từ đâu, lớp thứ hai cho XSS; nên dùng strict CSP dựa trên nonce.**
 
 Allowlist theo domain dễ bị vượt qua, nên dùng `script-src 'nonce-...' 'strict-dynamic'`, `object-src 'none'`, `base-uri 'none'`, `frame-ancestors` chống clickjacking. Bật Report-Only trước.
+:::
+
+:::interview[User đổi `/orders/123` thành `/orders/124` và xem được đơn của người khác. Lỗi gì, sửa thế nào?]{level=mid}
+**IDOR (Insecure Direct Object Reference), một dạng Broken Access Control: server kiểm đã đăng nhập, có permission, nhưng không kiểm đối tượng đó có thuộc người dùng không.**
+
+Sửa ở service: đưa chủ sở hữu vào truy vấn (`findByIdAndOwnerId(id, currentUserId)`, hoặc `tenant_id` với hệ đa tenant), không thấy thì trả 404 thay vì 403 để khỏi lộ id nào tồn tại. ID khó đoán như UUID chỉ là lớp phụ, không thay được kiểm quyền. Thêm test "user A gọi tài nguyên của user B phải bị từ chối" cho mọi endpoint có id; chi tiết ở [phân quyền RBAC](/posts/phan-quyen-rbac-sso-va-oauth2).
 :::
 
 ### Senior
