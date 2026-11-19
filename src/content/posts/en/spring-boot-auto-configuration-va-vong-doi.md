@@ -308,6 +308,39 @@ Because scanning starts at the main class's package, that class should sit in th
 The middle ground is declaring a bean of the same type; the auto-config backs off thanks to `@ConditionalOnMissingBean`.
 :::
 
+:::interview[How does a starter differ from auto-configuration?]{level=junior}
+**A starter is just a POM that bundles dependencies with matching versions; auto-configuration is code that creates default beans when its conditions hold. The starter brings the ingredients, auto-config does the cooking.**
+
+- `spring-boot-starter-web` has almost no code: it pulls in `spring-webmvc`, Jackson, embedded Tomcat and logging. The `DispatcherServlet` bean is created by `DispatcherServletAutoConfiguration` in `spring-boot-autoconfigure` (split per module in Boot 4).
+- Versions come from Boot's BOM (`spring-boot-dependencies`), so your dependencies need no `<version>`.
+- Naming: official starters are `spring-boot-starter-*`; third-party ones are `xxx-spring-boot-starter` and must not start with `spring-boot`.
+- Adding a starter "just in case" adds auto-config too: add `data-jpa` without a DataSource and the app won't start. Check `mvn dependency:tree` and the condition report before adding one.
+:::
+
+:::interview[How do you run on Jetty instead of Tomcat, or run an application with no web server?]{level=junior}
+**To switch servers: exclude `spring-boot-starter-tomcat` from the web starter and add `spring-boot-starter-jetty`. For no web at all: leave out the web starter, or set `spring.main.web-application-type=none`.**
+
+```xml
+<dependency>
+  <groupId>org.springframework.boot</groupId>
+  <artifactId>spring-boot-starter-web</artifactId>
+  <exclusions>
+    <exclusion>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-tomcat</artifactId>
+    </exclusion>
+  </exclusions>
+</dependency>
+<dependency>
+  <groupId>org.springframework.boot</groupId>
+  <artifactId>spring-boot-starter-jetty</artifactId>
+</dependency>
+```
+
+- Auto-config detects which server is on the classpath (`@ConditionalOnClass`) and creates the matching `WebServerFactory`. With both present Tomcat wins, hence the exclusion.
+- A non-web app (batch, Kafka consumer, CLI) still gets DI, configuration and Actuator over JMX. A `CommandLineRunner` is only needed if you want code to run after startup; it isn't required.
+:::
+
 ### Mid
 
 :::interview[How does auto-configuration work?]{level=mid}
@@ -348,6 +381,15 @@ In `@PostConstruct`, other beans may not be ready and the transactional proxy ma
 **On SIGTERM the server stops accepting new requests, waits for in-flight ones within the phase timeout, then destroys beans; it's on by default since Boot 3.4.**
 
 For rolling deploys you also need: readiness switching to refusing traffic before shutdown, the load balancer removing the instance in time, a shutdown timeout longer than your longest request, and stopping with SIGTERM rather than SIGKILL.
+:::
+
+:::interview[You add a second DataSource and JPA auto-configuration stops working. Why, and what do you do?]{level=senior}
+**JPA auto-config needs exactly one DataSource candidate (`@ConditionalOnSingleCandidate(DataSource.class)`); with two beans and neither `@Primary` it backs off, so no `EntityManagerFactory`, `transactionManager` or repositories are created.**
+
+- Smallest fix: mark the main DataSource `@Primary`. Auto-config runs for it; the second one serves its own `JdbcTemplate` or a reporting job.
+- Two databases both on JPA: declare two sets of `LocalContainerEntityManagerFactoryBean` + `JpaTransactionManager`, each with `@EnableJpaRepositories(basePackages=..., entityManagerFactoryRef=..., transactionManagerRef=...)`. JPA auto-config then backs off fully and Hibernate settings are yours to wire.
+- A `@Transactional` that doesn't name a `transactionManager` uses the default one; writing to the second DB inside the main DB's transaction is **two** separate transactions, not atomic together.
+- Read/write split (replica): usually an `AbstractRoutingDataSource` (one DataSource that routes on `readOnly`) wrapped in a `LazyConnectionDataSourceProxy`, so JPA still sees a single DataSource.
 :::
 
 ## Useful phrases for interviews

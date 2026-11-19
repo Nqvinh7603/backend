@@ -321,6 +321,15 @@ With three optional criteria, query methods need eight methods, while Specificat
 Chaining each range with `.or()` into a series of `.and()`s easily becomes `... AND r1 OR r2`, matching every r2 product regardless of brand. Put the ranges in one Specification returning `cb.or(...)`, then read the SQL in the log to check.
 :::
 
+:::interview[When does Spring Data parse a query method name? If a method has both a `findBy...` name and `@Query`, which wins?]{level=mid}
+**At startup, while creating the repository bean: the name is split into a condition tree (`PartTree`), translated to JPQL/Criteria and cached. The default lookup order (`CREATE_IF_NOT_FOUND`) is `@Query` on the method, then a named query `Entity.methodName`, and only then the method name.**
+
+- Because parsing happens at startup, a wrong property name (`findByUserName` when the field is `username`) makes the **app fail to start** with `PropertyReferenceException`, not a runtime error. That's a good thing.
+- Names use the entity's **fields**, not column names; nested properties are written together (`findByCustomerId` walks `customer.id`), and `_` resolves ambiguity (`findByCustomer_Id`).
+- With `@Query` the method name is just a name and isn't parsed; an invalid JPQL `@Query` also fails at startup (a native query doesn't).
+- A name with more than two conditions is a signal to move to `@Query` or the Specification above.
+:::
+
 ### Senior
 
 :::interview[The list page searches names with LIKE and gets slow as the table grows. What do you do?]{level=senior}

@@ -417,6 +417,15 @@ The task: a service runs on an 8-core machine. (a) An image-resizing job, purely
 Creating and destroying OS threads costs about 1 MB of stack and system calls; a traffic spike creates threads until memory runs out. A pool has a queue and explicit limits, and is the one place to name threads, catch errors and shut down cleanly. Virtual threads (Java 21) are the exception: they're cheap, so you don't pool them and you cap concurrency with a `Semaphore` instead.
 :::
 
+:::interview[How do `Executor`, `ExecutorService` and `ThreadPoolExecutor` differ?]{level=junior}
+**`Executor` is a one-method interface, "run this task for me"; `ExecutorService` adds lifecycle and result handling; `ThreadPoolExecutor` is the class that actually manages the threads.**
+
+- `Executor.execute(Runnable)`: separates **submitting** a task from **running** it (which thread, when).
+- `ExecutorService` extends `Executor`: `submit` returns a `Future`, `invokeAll`/`invokeAny`, `shutdown`/`shutdownNow`/`awaitTermination`, and since Java 19 it is `AutoCloseable`.
+- `ThreadPoolExecutor` implements `ExecutorService` with core/max threads, a queue, keep-alive, a `ThreadFactory` and a rejection policy. `Executors.newFixedThreadPool` and friends just build one for you (except `newVirtualThreadPerTaskExecutor` and `ForkJoinPool`).
+- Business code should depend on `ExecutorService` (or `Executor`); only the configuration knows it's a `ThreadPoolExecutor`.
+:::
+
 ### Mid
 
 :::interview[How do `execute()` and `submit()` behave when the task throws?]{level=mid}
@@ -435,6 +444,15 @@ Little's law also works (concurrency = throughput × latency). Downstream resour
 **`shutdown()` stops accepting new tasks but lets running and queued ones finish; `shutdownNow()` interrupts running threads and returns the tasks that never started.**
 
 Tasks only really stop if they respect interruption. Neither one waits; for that you call `awaitTermination(timeout)`. The standard pattern: `shutdown()`, wait with a deadline, and if that expires, `shutdownNow()` and wait a little longer.
+:::
+
+:::interview[Does an idle pool thread burn CPU? Why keep core threads when there's no work?]{level=mid}
+**No CPU: an idle worker is blocked in `queue.take()` (state `WAITING`), so the OS doesn't schedule it. It only costs stack memory and an OS thread.**
+
+- Core threads are kept so the next request doesn't pay for creating a thread, and latency stays steady when load jumps.
+- Threads beyond `corePoolSize` die after `keepAliveTime` of idleness. To let core threads die too when idle for long (rarely-run jobs), enable `allowCoreThreadTimeOut(true)`.
+- The real cost of an oversized pool is memory (each platform thread reserves a stack, about 1 MB by default) and context switching **when they all have work**, not while idle.
+- A pool that is never `shutdown()` keeps non-daemon workers alive, so the JVM can't exit: that's a thread leak, not a heap leak.
 :::
 
 ### Senior

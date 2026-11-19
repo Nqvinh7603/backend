@@ -321,6 +321,15 @@ Với ba tiêu chí tuỳ chọn, query method cần tám method, còn Specifica
 Ghép từng khoảng bằng `.or()` vào chuỗi `.and()` dễ thành `... AND r1 OR r2`, khớp mọi sản phẩm thuộc r2 bất kể hãng. Gom các khoảng vào một Specification trả `cb.or(...)`, rồi đọc SQL trong log để kiểm.
 :::
 
+:::interview[Spring Data phân tích tên query method lúc nào? Nếu method vừa có tên kiểu `findBy...` vừa có `@Query` thì cái nào thắng?]{level=mid}
+**Lúc khởi động, khi tạo bean repository: tên method được tách thành cây điều kiện (`PartTree`), dịch sang JPQL/Criteria và cache lại. Thứ tự tra mặc định (`CREATE_IF_NOT_FOUND`): `@Query` trên method, rồi named query `Entity.methodName`, cuối cùng mới tới tên method.**
+
+- Vì phân tích lúc khởi động, tên sai thuộc tính (`findByUserName` khi field là `username`) làm **app không khởi động** với `PropertyReferenceException`, không phải lỗi lúc chạy. Đó là điểm cộng.
+- Tên dựa trên **field** của entity, không phải tên cột; thuộc tính lồng nhau viết liền (`findByCustomerId` đi `customer.id`), mơ hồ thì dùng `_` (`findByCustomer_Id`).
+- Có `@Query` thì tên method chỉ còn là tên, không được đọc nữa; `@Query` sai cú pháp JPQL cũng báo lỗi ngay lúc khởi động (native query thì không).
+- Tên dài quá hai điều kiện là tín hiệu chuyển sang `@Query` hoặc Specification ở trên.
+:::
+
 ### Senior
 
 :::interview[Trang danh sách có tìm kiếm theo tên bằng LIKE và chạy chậm khi bảng lớn. Bạn xử lý thế nào?]{level=senior}

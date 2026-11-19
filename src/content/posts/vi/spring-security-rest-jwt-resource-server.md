@@ -382,6 +382,15 @@ Security 7 thêm authority yếu tố cho MFA. Chỉ chọn lọc những gì h�
 Không lấy thuật toán từ header token (tấn công `alg: none` hoặc đổi RS256 sang HS256). Với JWKS, chỉ chấp nhận khoá từ issuer tin cậy. Thêm test tự động cho từng trường hợp hỏng.
 :::
 
+:::interview[Đồng nghiệp viết `JwtAuthenticationFilter extends OncePerRequestFilter` có `@Component`, nạp user từ DB mỗi request, và dùng `@Lazy` để gỡ vòng phụ thuộc với `SecurityConfig`. Bạn review thế nào?]{level=senior}
+**Ba vấn đề: filter `@Component` bị Boot đăng ký thêm vào servlet container ngoài security chain; nạp user từ DB mỗi request làm mất ý nghĩa stateless; `@Lazy` che một vòng phụ thuộc do đặt sai chỗ bean. Ưu tiên dùng resource server có sẵn.**
+
+- **Đăng ký hai lần**: Boot đăng ký mọi bean `Filter` cho `/*`. Filter chạy cả ở chain của servlet (kể cả URL `permitAll` hay chain khác), `OncePerRequestFilter` chỉ giảm việc chạy lặp. Sửa: không đánh `@Component`, hoặc thêm `FilterRegistrationBean` với `setEnabled(false)`.
+- **DB mỗi request**: token đã có `sub` và quyền; tra DB làm mỗi request thêm một query và bỏ lợi thế của JWT. Chỉ tra khi cần dữ liệu mới (kiểm tài khoản bị khoá), và có cache ngắn.
+- **`@Lazy`**: vòng `SecurityConfig → filter → UserDetailsService → ... → PasswordEncoder (khai trong SecurityConfig)`. Sửa gốc: chuyển `PasswordEncoder` sang class `@Configuration` riêng.
+- **Thay hẳn**: `oauth2ResourceServer(jwt)` với `JwtDecoder` đã kiểm chữ ký, `exp`, `iss`, `aud`, trả 401 chuẩn, không cần tự viết filter. Code tự viết hay quên `null`-check header (`substring(7)` ném lỗi thành 500).
+:::
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu tiếng Anh dùng trong phỏng vấn |

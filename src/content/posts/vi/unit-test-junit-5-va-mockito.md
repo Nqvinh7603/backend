@@ -391,6 +391,24 @@ Trong Mockito cùng một object có thể làm cả hai: `when(repo.exists(..))
 Tách ba khúc giúp đọc test như một kịch bản và giữ "một test, một hành vi". BDD gọi cùng ý đó là Given – When – Then.
 :::
 
+:::interview[JUnit 4 và JUnit 5 khác nhau ở những điểm chính nào?]{level=junior}
+**JUnit 5 tách thành Platform (chạy test) + Jupiter (API mới) + Vintage (chạy test JUnit 4 cũ), thay `@RunWith` một runner bằng `@ExtendWith` ghép được nhiều extension, và có sẵn parameterized, nested, dynamic test.**
+
+- Đổi tên: `@Before/@After` → `@BeforeEach/@AfterEach`, `@BeforeClass` → `@BeforeAll`, `@Ignore` → `@Disabled`, `@Test(expected=...)` → `assertThrows(...)` (trả về exception để kiểm tiếp message).
+- Extension: `@ExtendWith({MockitoExtension.class, SpringExtension.class})` cùng lúc; JUnit 4 chỉ được một `@RunWith`.
+- `@ParameterizedTest` + `@CsvSource`/`@MethodSource`, `@Nested` gom ca theo ngữ cảnh, `@TestFactory` sinh test lúc chạy, `@Tag` để lọc.
+- Spring Boot 2.4+ bỏ Vintage khỏi starter test; dự án cũ còn test JUnit 4 phải thêm `junit-vintage-engine` để chúng vẫn chạy, rồi chuyển dần.
+:::
+
+:::interview[TDD là gì? Bạn có viết test trước cho mọi thứ không?]{level=junior}
+**TDD là vòng ngắn đỏ → xanh → refactor: viết một test thất bại mô tả hành vi kế tiếp, viết code ít nhất để nó qua, rồi dọn code khi test vẫn xanh.**
+
+- Lợi ích chính không phải coverage mà là thiết kế: phải gọi được code từ test trước khi có code, nên API nhỏ, phụ thuộc được inject.
+- Hợp nhất với logic nghiệp vụ có quy tắc rõ (tính giá, chuyển trạng thái đơn, validate) và khi sửa bug: viết test tái hiện bug trước.
+- Kém hợp khi còn đang khám phá (spike, thử thư viện, UI): làm thử, rồi viết test khi hình dạng đã rõ.
+- Trả lời thật: "Tôi dùng TDD cho phần quy tắc nghiệp vụ và mọi bug fix; phần tích hợp tôi viết test ngay sau code bằng slice test hoặc Testcontainers."
+:::
+
 ### Mid
 
 :::interview[Khi nào nên unit test một method của service, khi nào không?]{level=mid}
@@ -415,6 +433,20 @@ Stub thừa là dấu hiệu test copy-paste hoặc nhánh code đã đổi. Ch�
 **Inject `java.time.Clock` thay vì gọi `Instant.now()` trực tiếp; test truyền `Clock.fixed` hoặc `Clock.offset`.**
 
 Như vậy kiểm được biên "hết hạn đúng lúc", không phải `Thread.sleep`, không phụ thuộc múi giờ máy CI.
+:::
+
+:::interview[Mock và spy khác nhau thế nào? Vì sao với spy nên dùng `doReturn(...).when(...)` thay vì `when(...).thenReturn(...)`?]{level=mid}
+**Mock là object giả hoàn toàn: method không stub trả giá trị mặc định (`null`, 0, list rỗng). Spy bọc object thật: method không stub chạy code thật. Với spy, `when(spy.method())` gọi method thật ngay lúc stub, nên có thể ném lỗi hoặc gây tác dụng phụ; `doReturn(x).when(spy).method()` không gọi method thật.**
+
+```java
+List<String> spy = Mockito.spy(new ArrayList<>());
+// when(spy.get(0)).thenReturn("a");   // IndexOutOfBoundsException: get(0) thật chạy
+doReturn("a").when(spy).get(0);        // không gọi get(0) thật
+```
+
+- `doReturn/doThrow/doNothing().when(mock).voidMethod()` cũng là cách duy nhất stub method `void`.
+- Spy hợp khi test code cũ khó tách và chỉ muốn chặn một method; nếu cần spy thường xuyên, class đang làm quá nhiều việc, nên tách phụ thuộc ra để mock.
+- Trong Spring: `@MockitoBean` thay bean bằng mock, `@MockitoSpyBean` bọc bean thật (Boot 3.4+, thay `@MockBean`/`@SpyBean`).
 :::
 
 ### Senior

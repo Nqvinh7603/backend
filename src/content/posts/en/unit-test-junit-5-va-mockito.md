@@ -391,6 +391,24 @@ In Mockito the same object can play both roles: `when(repo.exists(..)).thenRetur
 Separating the three blocks makes a test read like a scenario and keeps "one test, one behaviour". BDD calls the same idea Given – When – Then.
 :::
 
+:::interview[What are the main differences between JUnit 4 and JUnit 5?]{level=junior}
+**JUnit 5 splits into Platform (runs tests) + Jupiter (the new API) + Vintage (runs old JUnit 4 tests), replaces the single `@RunWith` runner with `@ExtendWith` extensions that compose, and has parameterized, nested and dynamic tests built in.**
+
+- Renames: `@Before/@After` → `@BeforeEach/@AfterEach`, `@BeforeClass` → `@BeforeAll`, `@Ignore` → `@Disabled`, `@Test(expected=...)` → `assertThrows(...)` (which returns the exception so you can check its message).
+- Extensions: `@ExtendWith({MockitoExtension.class, SpringExtension.class})` together; JUnit 4 allows only one `@RunWith`.
+- `@ParameterizedTest` + `@CsvSource`/`@MethodSource`, `@Nested` to group cases by context, `@TestFactory` to generate tests at runtime, `@Tag` to filter.
+- Spring Boot 2.4+ dropped Vintage from the test starter; an old project with JUnit 4 tests must add `junit-vintage-engine` so they still run, then migrate gradually.
+:::
+
+:::interview[What is TDD? Do you write tests first for everything?]{level=junior}
+**TDD is a short red → green → refactor loop: write a failing test for the next behaviour, write the least code that makes it pass, then clean up while the test stays green.**
+
+- The main gain isn't coverage but design: you must call the code from a test before it exists, so APIs stay small and dependencies get injected.
+- It fits best for business logic with clear rules (pricing, order state transitions, validation) and for bug fixes: write the test that reproduces the bug first.
+- It fits poorly while you're still exploring (spikes, trying a library, UI): experiment, then write tests once the shape is clear.
+- An honest answer: "I use TDD for business rules and every bug fix; for integration code I write the test right after, as a slice test or with Testcontainers."
+:::
+
 ### Mid
 
 :::interview[When should you unit-test a service method, and when not?]{level=mid}
@@ -415,6 +433,20 @@ An unused stub hints at a copy-pasted test or a branch that changed. Use `lenien
 **Inject a `java.time.Clock` instead of calling `Instant.now()` directly; tests pass `Clock.fixed` or `Clock.offset`.**
 
 That lets you check boundaries like "expires exactly now" without `Thread.sleep` and without depending on the CI machine's time zone.
+:::
+
+:::interview[How do a mock and a spy differ? Why use `doReturn(...).when(...)` instead of `when(...).thenReturn(...)` with a spy?]{level=mid}
+**A mock is entirely fake: unstubbed methods return defaults (`null`, 0, an empty list). A spy wraps a real object: unstubbed methods run the real code. With a spy, `when(spy.method())` calls the real method while stubbing, which may throw or cause side effects; `doReturn(x).when(spy).method()` doesn't call it.**
+
+```java
+List<String> spy = Mockito.spy(new ArrayList<>());
+// when(spy.get(0)).thenReturn("a");   // IndexOutOfBoundsException: the real get(0) runs
+doReturn("a").when(spy).get(0);        // the real get(0) is not called
+```
+
+- `doReturn/doThrow/doNothing().when(mock).voidMethod()` is also the only way to stub a `void` method.
+- A spy fits legacy code that is hard to split when you only want to intercept one method; if you need spies often, the class does too much, so extract a dependency and mock that.
+- In Spring: `@MockitoBean` replaces a bean with a mock, `@MockitoSpyBean` wraps the real bean (Boot 3.4+, replacing `@MockBean`/`@SpyBean`).
 :::
 
 ### Senior

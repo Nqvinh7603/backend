@@ -430,6 +430,15 @@ OAuth: a client calls an API on a user's behalf with limited scope, and gets an 
 The code can leak through a malicious app registering the same URL scheme, or through logs. PKCE makes the client send `SHA256(code_verifier)` up front and the verifier when exchanging the code; a stolen code without the verifier gets no token. OAuth 2.1 requires PKCE for every client.
 :::
 
+:::interview[In `oauth2Login`, how do `OAuth2UserService` and `OidcUserService` differ? What do `state` and `nonce` protect against?]{level=mid}
+**If the scope contains `openid`, Spring takes the OIDC path: it validates the ID token and calls `OidcUserService`, and the principal is an `OidcUser`. Without `openid` (GitHub), it calls `DefaultOAuth2UserService`, reads attributes from the user-info endpoint, and the principal is an `OAuth2User`. `state` protects the callback against CSRF; `nonce` ties the ID token to this particular login to stop replay.**
+
+- To save or update a local user you must customise **both** services (`.userService(...)` and `.oidcUserService(...)`); change only one and the other provider quietly takes the default path.
+- OIDC has standard claims (`sub`, `email`, `email_verified`, `name`); plain OAuth2 differs per provider (GitHub: `id`, `login`, and `email` may be `null`). The local identity key is the pair `(registrationId, sub/id)`, not the email.
+- `state`: Spring generates it, keeps it in the session and compares it when Google redirects back; without it an attacker can feed the victim their own `code` and the victim ends up logged into the attacker's account.
+- `nonce`: Spring sends it in the request, the IdP copies it into the ID token, Spring compares it; a captured ID token can't be replayed into another session.
+:::
+
 ### Senior
 
 :::interview[`GET /bookings/{id}` already has `hasAuthority('bookings:read')`. What's missing?]{level=senior}
@@ -454,6 +463,24 @@ Every subdomain can read and overwrite the token (subdomain takeover, cookie tos
 **Three things: per-app sessions, the IdP's global session, and the tokens already issued.**
 
 Ending an app session without ending the IdP session just signs the user straight back in. Use RP-initiated logout for the IdP session, back-channel logout to notify the other apps, short-lived access tokens, and refresh token revocation.
+:::
+
+:::interview[A user signs in with Google, and next time with GitHub using the same email. Should you merge the two accounts by email automatically?]{level=senior}
+**Don't merge automatically on email alone. An email from a provider may be unverified, or the provider may let users set any email; blind merging lets an attacker create an account at a lax provider with the victim's email and take over the account.**
+
+- Identity is `(provider, sub)`. Email is just an attribute and can change.
+- Only consider linking when the provider asserts `email_verified = true` **and** you trust that provider (Google for Gmail addresses, yes; many others, no). GitHub doesn't return `email_verified` in user info; you must call its emails API and check `verified`.
+- Safest: link **explicitly** while the user is already signed in (a "Connected accounts" page), or require confirmation by email or the old password before merging.
+- Audit every link and allow unlinking.
+:::
+
+:::interview[With `oauth2Login`, where is the provider's access token kept? What goes wrong with 3 instances?]{level=senior}
+**By default Boot creates an `InMemoryOAuth2AuthorizedClientService`: tokens live in each JVM's memory, not in the session or a cookie. A restart loses them and other instances can't see them, so calling the provider's API with an `OAuth2AuthorizedClient` fails when the load balancer sends the request to another node.**
+
+- The `SecurityContext` (principal) is in the HTTP session; the provider's token is in the default `OAuth2AuthorizedClientRepository`, which wraps the in-memory service above. Two different places.
+- If the app only needs sign-in (it never calls the provider's API afterwards), this doesn't matter.
+- If it does call the provider: use `JdbcOAuth2AuthorizedClientService` (table `oauth2_authorized_client`), or `HttpSessionOAuth2AuthorizedClientRepository` with Spring Session on Redis/JDBC.
+- Tokens in a DB are secrets: encrypt the column, and request minimal scopes so a leaked token does little harm.
 :::
 
 ## Useful phrases for interviews

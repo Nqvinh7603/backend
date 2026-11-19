@@ -430,6 +430,15 @@ OAuth: client gọi API thay người dùng với scope giới hạn, kết qu�
 Code có thể lộ qua app độc đăng ký cùng URL scheme, hoặc log. PKCE bắt client gửi `SHA256(code_verifier)` lúc bắt đầu và verifier lúc đổi code; có code mà không có verifier thì không lấy được token. OAuth 2.1 bắt buộc PKCE cho mọi client.
 :::
 
+:::interview[Trong `oauth2Login`, `OAuth2UserService` và `OidcUserService` khác nhau thế nào? `state` và `nonce` chống cái gì?]{level=mid}
+**Scope có `openid` thì Spring đi nhánh OIDC: kiểm ID token rồi gọi `OidcUserService`, principal là `OidcUser`. Không có `openid` (GitHub) thì gọi `DefaultOAuth2UserService`, lấy thuộc tính từ user-info endpoint, principal là `OAuth2User`. `state` chống CSRF ở callback, `nonce` gắn ID token với đúng lần đăng nhập để chống replay.**
+
+- Muốn lưu/cập nhật user nội bộ thì phải tuỳ biến **cả hai** service (`.userService(...)` và `.oidcUserService(...)`); chỉ sửa một cái thì provider kia đi đường mặc định mà không ai để ý.
+- OIDC có claim chuẩn (`sub`, `email`, `email_verified`, `name`); OAuth2 thuần thì mỗi provider một kiểu (GitHub: `id`, `login`, `email` có thể `null`). Khoá định danh nội bộ là cặp `(registrationId, sub/id)`, không phải email.
+- `state`: Spring tạo, lưu trong session, so khi Google redirect về; thiếu nó, kẻ tấn công đưa `code` của họ cho nạn nhân và nạn nhân đăng nhập vào tài khoản kẻ tấn công.
+- `nonce`: Spring gửi trong request, IdP chép vào ID token, Spring so lại; ID token bị bắt được không dùng lại cho phiên khác được.
+:::
+
 ### Senior
 
 :::interview[`GET /bookings/{id}` đã có `hasAuthority('bookings:read')`. Còn thiếu gì?]{level=senior}
@@ -454,6 +463,24 @@ Mọi subdomain đều đọc và ghi đè được token (subdomain takeover, c
 **Ba thứ: phiên từng app, phiên toàn cục ở IdP, và các token đã phát.**
 
 Huỷ phiên app mà không huỷ phiên IdP thì người dùng được đăng nhập lại ngay. Dùng RP-initiated logout cho phiên IdP, back-channel logout để báo các app khác, access token ngắn và thu hồi refresh token.
+:::
+
+:::interview[Người dùng đăng nhập bằng Google, lần sau bằng GitHub cùng email. Có nên tự gộp hai tài khoản theo email không?]{level=senior}
+**Không gộp tự động chỉ dựa trên email. Email từ một provider có thể chưa xác minh, hoặc provider cho người dùng tự đặt email bất kỳ; gộp mù là kẻ tấn công tạo tài khoản ở provider lỏng với email nạn nhân và chiếm tài khoản.**
+
+- Định danh là `(provider, sub)`. Email chỉ là thuộc tính, có thể đổi.
+- Chỉ cân nhắc liên kết khi provider khẳng định `email_verified = true` **và** bạn tin provider đó (Google cho Gmail thì được; nhiều provider khác thì không). GitHub không trả `email_verified` trong user info; phải gọi API email riêng và kiểm `verified`.
+- An toàn nhất: liên kết **chủ động** khi người dùng đã đăng nhập (trang "Kết nối tài khoản"), hoặc bắt xác nhận qua email/mật khẩu cũ trước khi gộp.
+- Ghi audit mọi lần liên kết và cho phép gỡ liên kết.
+:::
+
+:::interview[Với `oauth2Login`, access token của provider được giữ ở đâu? Chạy 3 instance thì có vấn đề gì?]{level=senior}
+**Mặc định Boot tạo `InMemoryOAuth2AuthorizedClientService`: token nằm trong RAM của từng JVM, không nằm trong session hay cookie. Restart là mất, instance khác không thấy, nên gọi API provider bằng `OAuth2AuthorizedClient` sẽ lỗi khi load balancer chuyển request sang máy khác.**
+
+- `SecurityContext` (principal) thì nằm trong HTTP session; token của provider thì nằm trong `OAuth2AuthorizedClientRepository` mặc định bọc service in-memory ở trên. Hai chỗ khác nhau.
+- Nếu app chỉ cần đăng nhập (không gọi API provider sau đó) thì không sao.
+- Nếu cần gọi API provider: dùng `JdbcOAuth2AuthorizedClientService` (bảng `oauth2_authorized_client`), hoặc `HttpSessionOAuth2AuthorizedClientRepository` kết hợp Spring Session Redis/JDBC.
+- Token trong DB là bí mật: mã hoá cột, và chỉ xin scope tối thiểu để token lộ ra cũng ít thiệt hại.
 :::
 
 ## Từ vựng tiếng Anh

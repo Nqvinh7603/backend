@@ -440,6 +440,16 @@ To see the deadlock for yourself, change `transferOrdered` to lock `from` then `
 Any other thread trying to enter is `BLOCKED`. An instance method locks on `this`, a `static synchronized` method on the `Class` object. The lock is reentrant and is released even when the block exits with an exception. Besides mutual exclusion, an unlock happens-before the next lock of the same monitor, so whatever was written inside the block is visible to the next thread.
 :::
 
+:::interview[What does `synchronized` lock on for an instance method, a static method and a block?]{level=junior}
+**An instance method locks `this`, a `static` method locks the `Class` object, and a block locks exactly the object you pass in.**
+
+- Two threads calling a `synchronized` method on **two different objects** don't block each other; on the same object they do.
+- A `static synchronized` method and an instance method of the same class **don't** exclude each other, because they lock two different monitors.
+- `synchronized` is reentrant: a thread holding the lock can call another `synchronized` method on the same object straight away.
+- A thread waiting for a monitor is in `BLOCKED`, not `WAITING`.
+- A narrow block (only around the shared read-write) holds the lock for less time; lock on a `private final Object lock` field so outside code can't lock the same monitor.
+:::
+
 ### Mid
 
 :::interview[What is a race condition, and how do you fix `count++` on a shared variable?]{level=mid}
@@ -458,6 +468,14 @@ Once written, other threads read the new value; there's no reordering across the
 **Because each call is atomic, but the check-then-act pair isn't.**
 
 Several threads see `left == 1`, all pass the `if`, then all decrement, and stock goes negative. Fix it with a CAS loop (`compareAndSet(current, current - 1)` only succeeds if nobody changed the value in between), with a conditional `updateAndGet`, or by putting both the check and the decrement inside one `synchronized` block.
+:::
+
+:::interview[How do livelock and starvation differ from deadlock?]{level=mid}
+**Deadlock: threads sit still waiting for each other forever. Livelock: threads keep running but keep yielding to each other, so nobody makes progress. Starvation: one thread never gets to run because others always win.**
+
+- Livelock shows up when every party fails `tryLock` and retries after the same delay: they back off together and come back together, forever. Fix it with **random** backoff (as in the transfer loop of Exercise 2).
+- Starvation: an unfair lock lets new threads barge in ahead of one that has waited long, or long tasks occupy every pool thread. `new ReentrantLock(true)` (fair) reduces starvation but is noticeably slower.
+- A thread dump only catches deadlock (`Found one Java-level deadlock`). Livelock and starvation show up in metrics: high CPU with zero throughput, or one kind of request that always times out.
 :::
 
 ### Senior
@@ -480,6 +498,24 @@ Without it, another thread may see stale values or even a half-constructed objec
 **No. A JVM lock only works within one process; three pods means three unrelated monitors.**
 
 An invariant shared across instances has to be enforced where the state is shared: `UPDATE ... SET stock = stock - 1 WHERE id = ? AND stock > 0` and then check the affected row count, a row lock (`SELECT ... FOR UPDATE`), optimistic locking with a version column, or an atomic `DECR` in Redis. A JVM lock can still reduce contention inside one instance, but it isn't the final guarantee.
+:::
+
+:::interview[Are `final` fields seen correctly by other threads? What is "safe publication"?]{level=senior}
+**Yes: the JMM guarantees that `final` fields set in the constructor are seen correctly by every thread once the constructor finishes, even if the reference is shared without synchronization, as long as `this` doesn't escape during construction.**
+
+- **Non**-`final` fields get no such guarantee: another thread reading the reference through a plain variable may see the object with fields still at their defaults (0, `null`), because the field writes and the reference write may be reordered.
+- **Safe publication** = handing an object to another thread across a happens-before edge: assign it to a `volatile` or `final` field, assign it inside `synchronized`, put it in a concurrent collection (`ConcurrentHashMap`, `BlockingQueue`), create it in a static initializer, or submit it to an executor.
+- A **truly immutable** object (all fields `final`, `this` doesn't leak from the constructor, mutable field types are copied) is safe however it is published. Java `record`s have `final` fields, so they get this guarantee.
+- The `this`-escape trap: a constructor that registers a listener (`bus.register(this)`) or starts a thread using `this`. Another thread can see a half-built object, even its `final` fields.
+:::
+
+:::interview[What is the ABA problem with CAS, and when should you worry?]{level=senior}
+**CAS only compares the current value with the expected one; if the value goes A → B → A while you are computing, CAS still succeeds even though the state has changed.**
+
+- For a counter (`AtomicInteger`) ABA is harmless: 10 is still 10.
+- It is dangerous for lock-free structures built on references, such as a stack: thread 1 reads the top as node A (next is B) and is paused; thread 2 pops A, pops B, pushes A back; thread 1 CASes the top from A to B and succeeds, but B has already been removed. The stack is corrupt.
+- In Java the GC makes ABA rarer than in C/C++ (node A's address isn't reused while someone holds a reference), but it still happens if code deliberately reuses objects (a node pool).
+- Fix: `AtomicStampedReference` (adds a version number; CAS compares both reference and stamp) or `AtomicMarkableReference`; or use a fresh immutable object for every change. In business code, `ConcurrentLinkedQueue` or a lock is usually a better choice than a home-made lock-free structure.
 :::
 
 ## Useful phrases for interviews

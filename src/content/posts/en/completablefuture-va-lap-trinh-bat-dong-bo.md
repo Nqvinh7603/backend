@@ -401,6 +401,24 @@ I measured 50 calls that wait 100 ms each: common pool 620 ms, a 16-thread pool 
 So code that checks the error type must unwrap first. `handle` receives both the result and the error; `whenComplete` only observes, and the error keeps propagating.
 :::
 
+:::interview[Which thread runs a `thenApply` callback, and which runs a `thenApplyAsync` one?]{level=mid}
+**`thenApply` runs on the thread that completes the previous stage; if that stage is already done when you attach the callback, it runs right away on the thread calling `thenApply`. `thenApplyAsync` always hands the callback to an executor (the one you pass, or the common pool).**
+
+- So a `thenApply` callback may run on the HTTP client's I/O thread, on the `supplyAsync` pool thread, or on the request thread: you can't predict it.
+- A heavy or blocking callback (a DB call, an API call) after `thenApply` occupies someone else's thread, for example a non-blocking client's event loop. Use `thenApplyAsync(fn, executor)` for heavy steps.
+- `thenApplyAsync(fn)` without an executor runs on `ForkJoinPool.commonPool()`, with the trap from section 2 and the lost context from section 7.
+- A light callback (mapping to a DTO) is fine with `thenApply` and saves a thread hop.
+:::
+
+:::interview[Where does an exception from a `void` `@Async` method go? Does the caller's transaction follow?]{level=mid}
+**The exception never reaches the caller: Spring passes it to the `AsyncUncaughtExceptionHandler` (by default `SimpleAsyncUncaughtExceptionHandler`, which just logs at ERROR). The caller's transaction does not follow, because a transaction is bound to the calling thread's `ThreadLocal`.**
+
+- For the caller to see the failure: return `CompletableFuture<T>`; the exception lives in the future (`join()` throws `CompletionException`).
+- To handle `void` failures on purpose (metric, alert, retry table): implement `AsyncConfigurer.getAsyncUncaughtExceptionHandler()`.
+- `@Async` + `@Transactional` on one method: a new transaction opens **inside** the async thread. It can't see the caller's uncommitted data; if it needs that data, trigger the async work **after** commit (`@TransactionalEventListener(phase = AFTER_COMMIT)`).
+- Don't use `@Async` to "dodge" a long transaction; work that must happen (the order email) belongs in an outbox or a queue, because tasks in the pool are lost when the app dies.
+:::
+
 ### Senior
 
 :::interview[Your API calls three services in parallel, and one of them sometimes hangs. How do you design it?]{level=senior}

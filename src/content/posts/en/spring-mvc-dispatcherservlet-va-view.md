@@ -474,6 +474,30 @@ To add interceptors, resource handlers or formatters, implement `WebMvcConfigure
 Thymeleaf is supported out of the box, runs from a jar, escapes by default, and its templates open in a browser. New projects should pick Thymeleaf or a separate frontend.
 :::
 
+:::interview[How do a servlet filter and a `HandlerInterceptor` differ, and when do you use each?]{level=mid}
+**A filter belongs to the servlet container, runs before and after `DispatcherServlet` and sees every request (static files too, and requests Spring Security rejects). An interceptor belongs to Spring MVC, runs around the controller that was picked, and knows which handler will run.**
+
+| | Filter | HandlerInterceptor |
+| --- | --- | --- |
+| Where | Before `DispatcherServlet` | Inside `DispatcherServlet`, after HandlerMapping |
+| Knows the handler? | No | Yes (`HandlerMethod`, can read annotations on the method) |
+| Change request/response | Can wrap them (re-readable body, compression) | Can't wrap, only read/write headers, block with `return false` |
+| Hooks | `doFilter` | `preHandle`, `postHandle` (skipped on error, useless with `@ResponseBody`), `afterCompletion` |
+| Examples | Security, CORS, request-id logging, compression | Checks driven by your own annotation, per-handler timing, locale |
+
+- An exception in a filter never reaches `@ControllerAdvice`; one in an interceptor does (it runs inside `DispatcherServlet`).
+- Trap: declaring a filter as a `@Component` makes Boot register it for **every** URL; to limit it, use a `FilterRegistrationBean`.
+:::
+
+:::interview[Why does `HandlerAdapter` exist? Where do you plug in a custom controller parameter?]{level=mid}
+**`DispatcherServlet` doesn't know how to call a handler; a `HandlerAdapter` lets it call many kinds of handler (`@RequestMapping` methods, `HttpRequestHandler`, functional endpoints) through one interface. A custom parameter is a `HandlerMethodArgumentResolver` plugged into `RequestMappingHandlerAdapter`.**
+
+- It's the Adapter pattern: a new handler type only needs a new adapter; `DispatcherServlet` stays the same.
+- `RequestMappingHandlerAdapter` holds the argument resolvers (`@PathVariable`, `@RequestBody`, `Pageable`...) and the return value handlers (`@ResponseBody` uses an `HttpMessageConverter`).
+- Example: `@CurrentTenant Tenant tenant` as a controller parameter. The resolver's `supportsParameter` checks the annotation and `resolveArgument` reads a header/JWT and looks up the tenant. Register it with `WebMvcConfigurer.addArgumentResolvers`.
+- For the current user, Spring Security already provides `@AuthenticationPrincipal`; no need to write one.
+:::
+
 ### Senior
 
 :::interview[After upgrading to Spring Boot 3, the JSP login page fails with "malicious String //" or loops on redirects. How do you explain and fix it?]{level=senior}

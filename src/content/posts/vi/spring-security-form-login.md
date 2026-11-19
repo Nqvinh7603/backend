@@ -409,6 +409,15 @@ Nếu `UserDetails` trả `ROLE_ADMIN` mà luật viết `hasAuthority("ADMIN")`
 Spring Security mặc định chỉ nhận `POST /logout` kèm CSRF token khi CSRF bật. GET `/logout` đi thẳng tới DispatcherServlet và thường là 404.
 :::
 
+:::interview[Không khai báo bean `PasswordEncoder` thì đăng nhập có chạy không?]{level=junior}
+**Có, Spring Security dùng `DelegatingPasswordEncoder`: hash phải có tiền tố `{id}` (`{bcrypt}`, `{noop}`...) để nó chọn đúng thuật toán. Mật khẩu lưu không có tiền tố thì đăng nhập báo `There is no PasswordEncoder mapped for the id "null"`.**
+
+- Lỗi đó hay gặp khi DB có hash BCrypt trần (`$2a$10$...`) hoặc mật khẩu dạng chữ thường từ dữ liệu cũ.
+- Hai cách sửa: thêm tiền tố vào dữ liệu (`{bcrypt}$2a$...`), hoặc khai báo `PasswordEncoderFactories.createDelegatingPasswordEncoder()` và đặt `setDefaultPasswordEncoderForMatches(new BCryptPasswordEncoder())` cho dữ liệu cũ.
+- Khai báo thẳng `new BCryptPasswordEncoder()` chạy được nhưng mất khả năng đổi thuật toán dần (Argon2 sau này); xem [lưu mật khẩu](/posts/luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan).
+- Spring Boot **không** tự tạo bean `PasswordEncoder`; user mặc định in ra log dùng `{noop}`.
+:::
+
 ### Mid
 
 :::interview[Kể các bước từ lúc người dùng bấm "Đăng nhập" tới lúc request sau được nhận ra.]{level=mid}
@@ -433,6 +442,15 @@ Sửa: `dispatcherTypeMatchers(FORWARD, ERROR).permitAll()` ở đầu luật. L
 **Principal nằm trong SecurityContext, tức trong session, nên bị serialize; entity kéo theo proxy lazy, quan hệ và dữ liệu cũ, dễ hỏng và nặng.**
 
 Dùng một record nhỏ (id, email, hash, role) implement `UserDetails`. Controller lấy id qua `@AuthenticationPrincipal`, dữ liệu hay đổi (tên, avatar) đọc từ database khi cần.
+:::
+
+:::interview[`AuthenticationManager`, `ProviderManager` và `AuthenticationProvider` chia việc thế nào? Khi nào viết provider riêng?]{level=mid}
+**`AuthenticationManager` là interface một method `authenticate`; `ProviderManager` là bản cài đặt mặc định, đi qua danh sách `AuthenticationProvider` và hỏi `supports()`; provider mới là chỗ kiểm credential thật (`DaoAuthenticationProvider` = `UserDetailsService` + `PasswordEncoder`).**
+
+- Provider đầu tiên trả `Authentication` đã xác thực thì dừng. Provider ném `BadCredentialsException` thì `ProviderManager` thử provider kế; lỗi trạng thái tài khoản (`LockedException`, `DisabledException`) thì dừng ngay. Không ai hỗ trợ thì hỏi `parent` manager, cuối cùng ném `ProviderNotFoundException`.
+- Sau khi thành công, `ProviderManager` xoá credential (mật khẩu) khỏi object `Authentication` trả về.
+- Viết provider riêng khi credential không phải username/password: OTP, chữ ký request, LDAP đặc thù, hệ thống cũ. Kèm một class `Authentication` riêng để `supports()` phân biệt được.
+- Với Boot, chỉ cần khai `UserDetailsService` + `PasswordEncoder` là có `DaoAuthenticationProvider`; khai thêm bean `AuthenticationProvider` của mình thì Spring Security dùng nó và không tự dựng `DaoAuthenticationProvider` nữa.
 :::
 
 ### Senior

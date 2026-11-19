@@ -417,6 +417,15 @@ static Result fetchAll(List<Integer> ids, int maxConcurrent, long timeoutMs) thr
 Tạo/huỷ OS thread cần stack khoảng 1 MB và system call; tải tăng đột biến thì số thread tăng tới khi hết bộ nhớ. Pool có hàng đợi và giới hạn rõ ràng, và là chỗ duy nhất để đặt tên thread, bắt lỗi, tắt gọn khi app dừng. Riêng virtual thread (Java 21) thì rẻ, không cần pool; khi đó giới hạn đồng thời bằng `Semaphore`.
 :::
 
+:::interview[`Executor`, `ExecutorService` và `ThreadPoolExecutor` khác nhau thế nào?]{level=junior}
+**`Executor` là interface một method "chạy giùm task này"; `ExecutorService` thêm quản lý vòng đời và kết quả; `ThreadPoolExecutor` là class cài đặt thật sự quản lý các thread.**
+
+- `Executor.execute(Runnable)`: tách việc **nộp** task khỏi việc **chạy** nó (thread nào, lúc nào).
+- `ExecutorService` mở rộng `Executor`: `submit` trả `Future`, `invokeAll`/`invokeAny`, `shutdown`/`shutdownNow`/`awaitTermination`, và từ Java 19 là `AutoCloseable`.
+- `ThreadPoolExecutor` cài đặt `ExecutorService` với core/max thread, hàng đợi, keep-alive, `ThreadFactory`, rejection policy. Các method `Executors.newFixedThreadPool`... chỉ là cách dựng sẵn nó (trừ `newVirtualThreadPerTaskExecutor` và `ForkJoinPool`).
+- Code nghiệp vụ nên phụ thuộc vào `ExecutorService` (hoặc `Executor`), còn chỗ cấu hình mới biết là `ThreadPoolExecutor`.
+:::
+
 ### Mid
 
 :::interview[`execute()` và `submit()` của `ExecutorService` khác nhau thế nào khi task ném exception?]{level=mid}
@@ -435,6 +444,15 @@ Có thể dùng định luật Little (đồng thời = throughput × độ tr�
 **`shutdown()` ngừng nhận task mới nhưng chạy hết task đang chạy và trong hàng đợi; `shutdownNow()` interrupt thread đang chạy và trả về task chưa chạy.**
 
 Task chỉ dừng thật nếu tôn trọng interrupt. Cả hai đều không chờ; muốn chờ thì gọi `awaitTermination(timeout)`. Mẫu chuẩn: `shutdown()`, chờ có hạn, hết hạn thì `shutdownNow()` và chờ thêm một chút.
+:::
+
+:::interview[Thread rảnh trong pool có tốn CPU không? Vì sao vẫn giữ core thread khi không có việc?]{level=mid}
+**Không tốn CPU: worker rảnh đang chặn ở `queue.take()` (trạng thái `WAITING`), OS không lập lịch cho nó. Nó chỉ tốn bộ nhớ stack và một thread của OS.**
+
+- Giữ core thread để request kế tiếp không phải trả giá tạo thread, và độ trễ ổn định khi tải lên đột ngột.
+- Thread vượt `corePoolSize` tự chết sau `keepAliveTime` rảnh. Muốn cả core thread cũng chết khi rảnh lâu (job chạy thưa thớt), bật `allowCoreThreadTimeOut(true)`.
+- Cái giá thật của pool quá lớn là bộ nhớ (mỗi platform thread có stack, mặc định khoảng 1 MB vùng nhớ dành sẵn) và context switch **khi chúng cùng có việc**, không phải lúc rảnh.
+- Pool không `shutdown()` thì worker (thread non-daemon) giữ JVM không thoát được: đó là rò thread, không phải rò heap.
 :::
 
 ### Senior

@@ -409,6 +409,15 @@ If `UserDetails` returns `ROLE_ADMIN` and the rule says `hasAuthority("ADMIN")`,
 With CSRF on, Spring Security only accepts `POST /logout` with a CSRF token by default. GET `/logout` goes straight to the DispatcherServlet and is usually a 404.
 :::
 
+:::interview[Does login work if you don't declare a `PasswordEncoder` bean?]{level=junior}
+**Yes, Spring Security falls back to `DelegatingPasswordEncoder`: each hash must carry an `{id}` prefix (`{bcrypt}`, `{noop}`...) so it can pick the algorithm. A stored password without a prefix fails with `There is no PasswordEncoder mapped for the id "null"`.**
+
+- You hit that error when the DB holds bare BCrypt hashes (`$2a$10$...`) or plain-text passwords from old data.
+- Two fixes: add the prefix to the data (`{bcrypt}$2a$...`), or declare `PasswordEncoderFactories.createDelegatingPasswordEncoder()` and call `setDefaultPasswordEncoderForMatches(new BCryptPasswordEncoder())` for the old rows.
+- Declaring a plain `new BCryptPasswordEncoder()` works but loses the ability to migrate algorithms gradually (Argon2 later); see [storing passwords](/en/posts/luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan).
+- Spring Boot does **not** create a `PasswordEncoder` bean; the default user printed in the log uses `{noop}`.
+:::
+
 ### Mid
 
 :::interview[Walk through the steps from clicking "Log in" to the next request being recognised.]{level=mid}
@@ -433,6 +442,15 @@ Fix: `dispatcherTypeMatchers(FORWARD, ERROR).permitAll()` at the top of the rule
 **The principal lives in the SecurityContext, i.e. in the session, so it gets serialized; an entity brings lazy proxies, relationships and stale data, and it's heavy and fragile.**
 
 Use a small record (id, email, hash, role) implementing `UserDetails`. Controllers get the id via `@AuthenticationPrincipal`, and data that changes (name, avatar) is read from the database when needed.
+:::
+
+:::interview[How do `AuthenticationManager`, `ProviderManager` and `AuthenticationProvider` split the work? When do you write your own provider?]{level=mid}
+**`AuthenticationManager` is a one-method interface, `authenticate`; `ProviderManager` is the default implementation, which walks a list of `AuthenticationProvider`s and asks each `supports()`; the provider is where credentials are actually checked (`DaoAuthenticationProvider` = `UserDetailsService` + `PasswordEncoder`).**
+
+- The first provider that returns an authenticated `Authentication` wins. If a provider throws `BadCredentialsException`, `ProviderManager` tries the next; an account-status error (`LockedException`, `DisabledException`) stops at once. If nobody supports the token it asks the `parent` manager, then throws `ProviderNotFoundException`.
+- On success `ProviderManager` erases the credentials (the password) from the returned `Authentication`.
+- Write your own provider when the credential isn't a username/password: OTP, request signatures, a special LDAP, a legacy system. Pair it with your own `Authentication` class so `supports()` can tell it apart.
+- With Boot, declaring `UserDetailsService` + `PasswordEncoder` gives you `DaoAuthenticationProvider`; declaring your own `AuthenticationProvider` bean makes Spring Security use it and stop building a `DaoAuthenticationProvider`.
 :::
 
 ### Senior

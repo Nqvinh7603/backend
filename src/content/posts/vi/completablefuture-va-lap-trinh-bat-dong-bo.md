@@ -401,6 +401,24 @@ Mình đo 50 lệnh chờ 100 ms: common pool 620 ms, pool 16 thread 410 ms, vir
 Vì vậy code xét loại lỗi phải unwrap trước. `handle` nhận cả kết quả và lỗi; `whenComplete` chỉ quan sát, lỗi vẫn đi tiếp.
 :::
 
+:::interview[`thenApply` và `thenApplyAsync` chạy callback trên thread nào?]{level=mid}
+**`thenApply` chạy trên thread hoàn thành bước trước; nếu bước trước đã xong lúc bạn gắn callback thì chạy ngay trên thread đang gọi `thenApply`. `thenApplyAsync` luôn đẩy callback sang executor (truyền vào, hoặc common pool).**
+
+- Vì thế callback của `thenApply` có thể chạy trên thread I/O của HTTP client, trên thread của pool `supplyAsync`, hoặc trên thread request: không đoán trước được.
+- Callback nặng hoặc chặn (gọi DB, gọi API) đặt sau `thenApply` sẽ chiếm thread của người khác, ví dụ event loop của client non-blocking. Dùng `thenApplyAsync(fn, executor)` cho bước nặng.
+- `thenApplyAsync(fn)` không truyền executor là chạy trên `ForkJoinPool.commonPool()`, cùng bẫy ở mục 2 và mất context ở mục 7.
+- Callback nhẹ (map DTO) dùng `thenApply` là đủ, tránh tốn một lần chuyển thread.
+:::
+
+:::interview[Method `@Async` trả `void` ném exception thì đi đâu? Transaction của người gọi có đi theo không?]{level=mid}
+**Exception không về tới người gọi: Spring đưa nó cho `AsyncUncaughtExceptionHandler` (mặc định `SimpleAsyncUncaughtExceptionHandler` chỉ log ERROR). Transaction của người gọi không đi theo, vì transaction gắn với `ThreadLocal` của thread gọi.**
+
+- Muốn người gọi biết lỗi: trả `CompletableFuture<T>`; exception nằm trong future (`join()` ném `CompletionException`).
+- Muốn xử lý lỗi `void` có chủ đích (metric, cảnh báo, ghi bảng retry): cài `AsyncConfigurer.getAsyncUncaughtExceptionHandler()`.
+- `@Async` + `@Transactional` trên cùng method: transaction mới mở **trong** thread async. Nó không thấy dữ liệu người gọi chưa commit; nếu cần dữ liệu đó, gọi async **sau** commit (`@TransactionalEventListener(phase = AFTER_COMMIT)`).
+- Không dùng `@Async` để "né" transaction dài; job cần chắc chắn chạy (gửi email đơn hàng) nên đi qua outbox hoặc queue, vì app chết là task trong pool mất.
+:::
+
 ### Senior
 
 :::interview[API của bạn gọi song song ba service, một cái thỉnh thoảng treo. Bạn thiết kế thế nào?]{level=senior}

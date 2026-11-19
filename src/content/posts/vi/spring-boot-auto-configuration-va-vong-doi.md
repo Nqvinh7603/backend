@@ -308,6 +308,39 @@ Vì component scan bắt đầu từ package của class chính, class đó nên
 Cách ở giữa là tự khai báo bean cùng kiểu, auto-config sẽ lùi lại nhờ `@ConditionalOnMissingBean`.
 :::
 
+:::interview[Starter và auto-configuration khác nhau thế nào?]{level=junior}
+**Starter chỉ là một POM gom dependency có phiên bản khớp nhau; auto-configuration là code tạo bean mặc định khi điều kiện thoả. Starter mang nguyên liệu, auto-config nấu.**
+
+- `spring-boot-starter-web` hầu như không có code: nó kéo `spring-webmvc`, Jackson, Tomcat nhúng, logging. Bean `DispatcherServlet` được tạo bởi `DispatcherServletAutoConfiguration` nằm trong `spring-boot-autoconfigure` (Boot 4 tách theo module).
+- Phiên bản do BOM của Boot quản lý (`spring-boot-dependencies`), nên bạn khai dependency không cần `<version>`.
+- Quy ước tên: starter chính thức `spring-boot-starter-*`; starter bên thứ ba `xxx-spring-boot-starter`, không được dùng tiền tố `spring-boot`.
+- Thêm starter "cho chắc" là kéo thêm auto-config: thêm `data-jpa` mà chưa có DataSource là app không khởi động. Xem `mvn dependency:tree` và condition report trước khi thêm.
+:::
+
+:::interview[Muốn chạy Jetty thay Tomcat, hoặc chạy ứng dụng không có web server, thì làm thế nào?]{level=junior}
+**Đổi server: exclude `spring-boot-starter-tomcat` khỏi starter web rồi thêm `spring-boot-starter-jetty`. Không cần web: không thêm starter web, hoặc đặt `spring.main.web-application-type=none`.**
+
+```xml
+<dependency>
+  <groupId>org.springframework.boot</groupId>
+  <artifactId>spring-boot-starter-web</artifactId>
+  <exclusions>
+    <exclusion>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-tomcat</artifactId>
+    </exclusion>
+  </exclusions>
+</dependency>
+<dependency>
+  <groupId>org.springframework.boot</groupId>
+  <artifactId>spring-boot-starter-jetty</artifactId>
+</dependency>
+```
+
+- Auto-config nhận ra server nào có trên classpath (`@ConditionalOnClass`) và tạo đúng `WebServerFactory`. Có cả hai thì Tomcat thắng, nên phải exclude.
+- Ứng dụng không web (batch, consumer Kafka, CLI) vẫn có đủ DI, cấu hình, Actuator qua JMX. `CommandLineRunner` chỉ cần nếu bạn muốn chạy code sau khởi động, không bắt buộc.
+:::
+
 ### Mid
 
 :::interview[Auto-configuration hoạt động thế nào?]{level=mid}
@@ -348,6 +381,15 @@ Trong `@PostConstruct`, bean khác có thể chưa sẵn sàng và proxy transac
 **Nhận SIGTERM thì ngừng nhận request mới, chờ request đang chạy xong trong timeout của phase, rồi mới huỷ bean; từ Boot 3.4 bật sẵn.**
 
 Để không rớt request khi rolling deploy cần thêm: readiness probe chuyển sang từ chối trước khi tắt, load balancer kịp gỡ instance, timeout shutdown lớn hơn request dài nhất, và dừng bằng SIGTERM chứ không phải SIGKILL.
+:::
+
+:::interview[Thêm DataSource thứ hai thì JPA auto-config ngừng chạy. Vì sao và xử lý thế nào?]{level=senior}
+**JPA auto-config cần đúng một ứng viên DataSource (`@ConditionalOnSingleCandidate(DataSource.class)`); có hai bean mà không bean nào `@Primary` thì nó lùi lại, và `EntityManagerFactory`, `transactionManager`, repository đều không được tạo.**
+
+- Cách nhỏ nhất: đánh `@Primary` cho DataSource chính. Auto-config chạy cho nó; DataSource phụ dùng cho `JdbcTemplate` riêng hoặc job đọc báo cáo.
+- Hai DB cùng dùng JPA: tự khai báo hai bộ `LocalContainerEntityManagerFactoryBean` + `JpaTransactionManager`, mỗi bộ một `@EnableJpaRepositories(basePackages=..., entityManagerFactoryRef=..., transactionManagerRef=...)`. Khi đó auto-config JPA lùi hẳn và bạn chịu trách nhiệm cấu hình Hibernate.
+- `@Transactional` không ghi rõ `transactionManager` thì dùng manager mặc định; ghi vào DB phụ trong transaction của DB chính là **hai** transaction riêng, không atomic với nhau.
+- Đọc/ghi tách (replica): thường dùng `AbstractRoutingDataSource` (một DataSource định tuyến theo `readOnly`) bọc trong `LazyConnectionDataSourceProxy`, nên JPA vẫn chỉ thấy một DataSource.
 :::
 
 ## Từ vựng tiếng Anh

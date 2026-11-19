@@ -382,6 +382,15 @@ Security 7 adds factor authorities for MFA. Select only what the token contract 
 Never take the algorithm from the token header (`alg: none` or RS256-to-HS256 attacks). With JWKS, only accept keys from a trusted issuer. Add an automated test for each broken case.
 :::
 
+:::interview[A colleague wrote `JwtAuthenticationFilter extends OncePerRequestFilter` as a `@Component`, loads the user from the DB on every request, and uses `@Lazy` to break a cycle with `SecurityConfig`. How do you review it?]{level=senior}
+**Three problems: a `@Component` filter is also registered by Boot in the servlet container, outside the security chain; loading the user from the DB on every request throws away statelessness; `@Lazy` hides a cycle caused by a misplaced bean. Prefer the built-in resource server.**
+
+- **Registered twice**: Boot registers every `Filter` bean for `/*`. The filter then runs in the servlet chain too (including `permitAll` URLs and other chains); `OncePerRequestFilter` only stops it running twice per request. Fix: drop `@Component`, or add a `FilterRegistrationBean` with `setEnabled(false)`.
+- **DB per request**: the token already has `sub` and authorities; a lookup adds a query to every request and gives up JWT's advantage. Look up only when you need fresh data (account locked), with a short cache.
+- **`@Lazy`**: the cycle is `SecurityConfig → filter → UserDetailsService → ... → PasswordEncoder (declared in SecurityConfig)`. Root fix: move `PasswordEncoder` into its own `@Configuration` class.
+- **Replace it**: `oauth2ResourceServer(jwt)` with a `JwtDecoder` that checks signature, `exp`, `iss`, `aud` and returns a proper 401, no custom filter needed. Hand-written filters also tend to skip the `null` check on the header (`substring(7)` throws, which becomes a 500).
+:::
+
 ## Useful phrases for interviews
 
 - "Every API request goes through the security filter chain before it reaches a controller."

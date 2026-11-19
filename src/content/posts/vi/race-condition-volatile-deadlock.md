@@ -440,6 +440,16 @@ Muốn tự thấy deadlock, đổi `transferOrdered` thành khoá `from` rồi 
 Thread khác muốn vào sẽ ở trạng thái `BLOCKED`. Method thường khoá trên `this`, `static synchronized` khoá trên object `Class`. Lock là reentrant và được nhả cả khi ra khỏi khối bằng exception. Ngoài loại trừ lẫn nhau, unlock happens-before lần lock sau trên cùng monitor, nên dữ liệu ghi trong khối được thread sau nhìn thấy.
 :::
 
+:::interview[`synchronized` trên method thường, method static và block khoá vào cái gì?]{level=junior}
+**Method thường khoá `this`, method `static` khoá object `Class`, block khoá đúng object bạn truyền vào.**
+
+- Hai thread gọi method `synchronized` trên **hai object khác nhau** không chặn nhau; trên cùng một object thì có.
+- Method `static synchronized` và method thường của cùng class **không** loại trừ nhau, vì khoá hai monitor khác nhau.
+- `synchronized` là reentrant: thread đang giữ khoá gọi tiếp một method `synchronized` khác của cùng object thì vào được ngay.
+- Thread chờ monitor ở trạng thái `BLOCKED`, không phải `WAITING`.
+- Block hẹp (chỉ quanh phần đọc-ghi dữ liệu chung) giữ khoá ngắn hơn; nên khoá vào một field `private final Object lock` để code bên ngoài không khoá chung với bạn.
+:::
+
 ### Mid
 
 :::interview[Race condition là gì? `count++` trên biến dùng chung sửa thế nào?]{level=mid}
@@ -458,6 +468,14 @@ Ghi xong thì thread khác đọc thấy; không bị sắp xếp lại qua phé
 **Vì từng thao tác atomic nhưng cả cụm check-then-act thì không.**
 
 Nhiều thread cùng thấy `left == 1`, cùng qua `if`, rồi cùng trừ, tồn kho thành số âm. Sửa bằng vòng CAS (`compareAndSet(current, current - 1)` chỉ thành công nếu không ai đổi giá trị giữa chừng), `updateAndGet` với điều kiện, hoặc đặt cả kiểm tra lẫn trừ trong một khối `synchronized`.
+:::
+
+:::interview[Livelock và starvation khác deadlock thế nào?]{level=mid}
+**Deadlock: các thread đứng im chờ nhau mãi. Livelock: các thread vẫn chạy nhưng liên tục nhường nhau nên không ai tiến lên. Starvation: một thread không bao giờ được chạy vì người khác luôn được ưu tiên.**
+
+- Livelock hay gặp khi mọi bên cùng `tryLock` thất bại rồi thử lại ngay sau cùng một khoảng: cùng lùi, cùng tiến, mãi mãi. Sửa bằng backoff **ngẫu nhiên** (như vòng chuyển tiền ở Bài 2).
+- Starvation: lock không công bằng để thread mới chen lên trước thread chờ lâu, hoặc pool bị task dài chiếm hết thread. `new ReentrantLock(true)` (fair) giảm starvation nhưng chậm hơn rõ rệt.
+- Thread dump chỉ bắt được deadlock (`Found one Java-level deadlock`). Livelock và starvation phải nhận ra qua metric: CPU cao mà throughput bằng 0, hoặc một loại request luôn timeout.
 :::
 
 ### Senior
@@ -480,6 +498,24 @@ Không có quan hệ này thì thread khác có thể thấy giá trị cũ, th�
 **Không. Lock của JVM chỉ có hiệu lực trong một process; ba pod là ba monitor khác nhau.**
 
 Bất biến dùng chung giữa các instance phải giữ ở nơi dùng chung: `UPDATE ... SET stock = stock - 1 WHERE id = ? AND stock > 0` rồi kiểm tra số dòng bị ảnh hưởng, row lock (`SELECT ... FOR UPDATE`), optimistic locking bằng cột version, hoặc `DECR` nguyên tử trên Redis. Lock trong JVM vẫn giúp giảm tranh chấp trong một instance, nhưng không phải chốt chặn cuối.
+:::
+
+:::interview[Field `final` có được thread khác thấy đúng không? "Safe publication" là gì?]{level=senior}
+**Có: JMM bảo đảm field `final` gán trong constructor được mọi thread thấy đúng sau khi constructor xong, kể cả khi reference được chia sẻ không qua đồng bộ, miễn là `this` không lọt ra ngoài trong lúc dựng.**
+
+- Field **không** `final` thì không có bảo đảm đó: thread khác đọc reference qua một biến thường có thể thấy object với field còn giá trị mặc định (0, `null`), vì lệnh ghi field và lệnh ghi reference được phép đảo thứ tự.
+- **Safe publication** = đưa object cho thread khác qua một cạnh happens-before: gán vào field `volatile` hoặc `final`, gán trong `synchronized`, đặt vào collection đồng bộ (`ConcurrentHashMap`, `BlockingQueue`), khởi tạo trong static initializer, hoặc nộp vào executor.
+- Object **bất biến thật** (mọi field `final`, không lộ `this` trong constructor, field kiểu mutable được copy) an toàn dù publish kiểu nào. `record` của Java có field `final` nên hưởng bảo đảm này.
+- Bẫy lộ `this`: constructor đăng ký listener (`bus.register(this)`) hoặc khởi động thread dùng `this`. Thread khác có thể thấy object dựng dở, kể cả field `final`.
+:::
+
+:::interview[ABA problem là gì khi dùng CAS, khi nào phải lo?]{level=senior}
+**CAS chỉ so giá trị hiện tại với giá trị mong đợi; nếu giá trị đổi A → B → A trong lúc bạn đang tính, CAS vẫn thành công dù trạng thái đã thay đổi.**
+
+- Với bộ đếm (`AtomicInteger`) thì ABA vô hại: 10 vẫn là 10.
+- Nguy hiểm với cấu trúc lock-free dựa trên reference, ví dụ stack: thread 1 đọc đỉnh là node A (kế tiếp là B), bị dừng; thread 2 pop A, pop B, push lại A; thread 1 CAS đỉnh từ A sang B thành công, nhưng B đã bị lấy ra. Stack hỏng.
+- Trong Java, GC làm ABA hiếm hơn C/C++ (node A không bị tái dùng địa chỉ khi còn người giữ reference), nhưng vẫn xảy ra nếu code chủ động dùng lại object (pool node).
+- Sửa: `AtomicStampedReference` (kèm số phiên bản, CAS so cả reference lẫn stamp) hoặc `AtomicMarkableReference`; hoặc dùng object mới bất biến cho mỗi lần đổi. Trong code nghiệp vụ, `ConcurrentLinkedQueue` hay lock thường là lựa chọn đúng hơn tự viết cấu trúc lock-free.
 :::
 
 ## Từ vựng tiếng Anh

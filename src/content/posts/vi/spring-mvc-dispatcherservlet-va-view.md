@@ -474,6 +474,30 @@ Muốn thêm interceptor, resource handler, formatter thì implement `WebMvcConf
 Thymeleaf được Boot hỗ trợ sẵn, chạy trong jar, escape mặc định và template mở được bằng trình duyệt. Dự án mới nên chọn Thymeleaf hoặc tách frontend.
 :::
 
+:::interview[Servlet filter và `HandlerInterceptor` khác nhau thế nào, dùng cái nào khi nào?]{level=mid}
+**Filter thuộc servlet container, chạy trước và sau `DispatcherServlet`, thấy mọi request (cả file tĩnh, cả request bị Spring Security chặn). Interceptor thuộc Spring MVC, chạy quanh controller đã được chọn và biết handler nào sẽ chạy.**
+
+| | Filter | HandlerInterceptor |
+| --- | --- | --- |
+| Đứng ở đâu | Trước `DispatcherServlet` | Trong `DispatcherServlet`, sau HandlerMapping |
+| Biết handler? | Không | Có (`HandlerMethod`, đọc được annotation trên method) |
+| Đổi request/response | Bọc được (wrapper đọc lại body, nén) | Không bọc được, chỉ đọc/ghi header, chặn bằng `return false` |
+| Móc | `doFilter` | `preHandle`, `postHandle` (không chạy khi lỗi, vô dụng với `@ResponseBody`), `afterCompletion` |
+| Ví dụ | Security, CORS, log request id, nén | Kiểm quyền theo annotation riêng, đo thời gian theo handler, locale |
+
+- Exception trong filter không tới `@ControllerAdvice`; exception trong interceptor thì có (nó chạy trong `DispatcherServlet`).
+- Bẫy: khai báo filter là `@Component` thì Boot tự đăng ký nó cho **mọi** URL; muốn giới hạn dùng `FilterRegistrationBean`.
+:::
+
+:::interview[`HandlerAdapter` tồn tại để làm gì? Muốn controller nhận thẳng một tham số tự định nghĩa thì gắn vào đâu?]{level=mid}
+**`DispatcherServlet` không biết gọi handler thế nào; `HandlerAdapter` là lớp chuyển đổi để nó gọi được nhiều kiểu handler (method có `@RequestMapping`, `HttpRequestHandler`, functional endpoint) qua cùng một interface. Tham số tự định nghĩa thì cắm một `HandlerMethodArgumentResolver` vào `RequestMappingHandlerAdapter`.**
+
+- Đây là pattern Adapter: thêm kiểu handler mới chỉ cần thêm adapter, `DispatcherServlet` không đổi.
+- `RequestMappingHandlerAdapter` giữ danh sách argument resolver (`@PathVariable`, `@RequestBody`, `Pageable`...) và return value handler (`@ResponseBody` dùng `HttpMessageConverter`).
+- Ví dụ: `@CurrentTenant Tenant tenant` trong tham số controller. Resolver `supportsParameter` kiểm annotation, `resolveArgument` đọc header/JWT rồi tra tenant. Đăng ký qua `WebMvcConfigurer.addArgumentResolvers`.
+- Với user hiện tại, Spring Security đã có sẵn `@AuthenticationPrincipal`, không cần tự viết.
+:::
+
 ### Senior
 
 :::interview[Sau khi nâng lên Spring Boot 3, trang đăng nhập JSP bị lỗi "malicious String //" hoặc redirect vòng. Bạn giải thích và sửa thế nào?]{level=senior}
