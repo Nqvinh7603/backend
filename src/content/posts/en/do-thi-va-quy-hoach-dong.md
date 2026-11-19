@@ -57,31 +57,53 @@ A 2D grid doesn't need a graph built: the neighbours of cell `(r, c)` are `(r ±
 
 ::::deep[Solution: counting islands with BFS]
 ```java
-static final int[][] DIRS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+import java.util.*;
 
-static int numIslands(char[][] grid) {
-    if (grid.length == 0) return 0;
-    int rows = grid.length, cols = grid[0].length, count = 0;
-    for (int r = 0; r < rows; r++) {
-        for (int c = 0; c < cols; c++) {
-            if (grid[r][c] != '1') continue;
-            count++;
-            Deque<int[]> queue = new ArrayDeque<>();
-            queue.offer(new int[]{r, c});
-            grid[r][c] = '0';                       // mark when enqueued, not when polled
-            while (!queue.isEmpty()) {
-                int[] cell = queue.poll();
-                for (int[] d : DIRS) {
-                    int nr = cell[0] + d[0], nc = cell[1] + d[1];
-                    if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && grid[nr][nc] == '1') {
-                        grid[nr][nc] = '0';
-                        queue.offer(new int[]{nr, nc});
+public class Main {
+    static final int[][] DIRS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+
+    static int numIslands(char[][] grid) {
+        if (grid.length == 0) return 0;
+        int rows = grid.length, cols = grid[0].length, count = 0;
+        for (int r = 0; r < rows; r++) {
+            for (int c = 0; c < cols; c++) {
+                if (grid[r][c] != '1') continue;
+                count++;
+                Deque<int[]> queue = new ArrayDeque<>();
+                queue.offer(new int[]{r, c});
+                grid[r][c] = '0';                       // mark when enqueued, not when polled
+                while (!queue.isEmpty()) {
+                    int[] cell = queue.poll();
+                    for (int[] d : DIRS) {
+                        int nr = cell[0] + d[0], nc = cell[1] + d[1];
+                        if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && grid[nr][nc] == '1') {
+                            grid[nr][nc] = '0';
+                            queue.offer(new int[]{nr, nc});
+                        }
                     }
                 }
             }
         }
+        return count;
     }
-    return count;
+
+    static char[][] grid(String... rows) {
+        char[][] g = new char[rows.length][];
+        for (int i = 0; i < rows.length; i++) g[i] = rows[i].toCharArray();
+        return g;
+    }
+
+    static void check(Object expected, Object actual) {
+        String e = String.valueOf(expected), a = String.valueOf(actual);
+        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
+    }
+
+    public static void main(String[] args) {
+        check(1, numIslands(grid("11110", "11010", "11000", "00000")));
+        check(3, numIslands(grid("11000", "11000", "00100", "00011")));
+        check(2, numIslands(grid("10", "01")));   // diagonal cells are two islands
+        check(0, numIslands(grid("000")));
+    }
 }
 ```
 
@@ -108,28 +130,44 @@ Recursive DFS is the shortest solution, but the recursion can be as deep as the 
 
 ::::deep[Solution: BFS on an 8-direction grid]
 ```java
-static int shortestPathBinaryMatrix(int[][] grid) {
-    int n = grid.length;
-    if (grid[0][0] == 1 || grid[n - 1][n - 1] == 1) return -1;
-    Deque<int[]> queue = new ArrayDeque<>();
-    queue.offer(new int[]{0, 0});
-    grid[0][0] = 1;                                     // visited
-    for (int dist = 1; !queue.isEmpty(); dist++) {
-        for (int size = queue.size(); size > 0; size--) {
-            int[] cell = queue.poll();
-            if (cell[0] == n - 1 && cell[1] == n - 1) return dist;
-            for (int dr = -1; dr <= 1; dr++) {
-                for (int dc = -1; dc <= 1; dc++) {
-                    int r = cell[0] + dr, c = cell[1] + dc;
-                    if (r >= 0 && r < n && c >= 0 && c < n && grid[r][c] == 0) {
-                        grid[r][c] = 1;
-                        queue.offer(new int[]{r, c});
+import java.util.*;
+
+public class Main {
+    static int shortestPathBinaryMatrix(int[][] grid) {
+        int n = grid.length;
+        if (grid[0][0] == 1 || grid[n - 1][n - 1] == 1) return -1;
+        Deque<int[]> queue = new ArrayDeque<>();
+        queue.offer(new int[]{0, 0});
+        grid[0][0] = 1;                                     // visited
+        for (int dist = 1; !queue.isEmpty(); dist++) {
+            for (int size = queue.size(); size > 0; size--) {
+                int[] cell = queue.poll();
+                if (cell[0] == n - 1 && cell[1] == n - 1) return dist;
+                for (int dr = -1; dr <= 1; dr++) {
+                    for (int dc = -1; dc <= 1; dc++) {
+                        int r = cell[0] + dr, c = cell[1] + dc;
+                        if (r >= 0 && r < n && c >= 0 && c < n && grid[r][c] == 0) {
+                            grid[r][c] = 1;
+                            queue.offer(new int[]{r, c});
+                        }
                     }
                 }
             }
         }
+        return -1;
     }
-    return -1;
+
+    static void check(Object expected, Object actual) {
+        String e = String.valueOf(expected), a = String.valueOf(actual);
+        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
+    }
+
+    public static void main(String[] args) {
+        check(2, shortestPathBinaryMatrix(new int[][]{{0, 1}, {1, 0}}));
+        check(4, shortestPathBinaryMatrix(new int[][]{{0, 0, 0}, {1, 1, 0}, {1, 1, 0}}));
+        check(-1, shortestPathBinaryMatrix(new int[][]{{1, 0, 0}, {1, 1, 0}, {1, 1, 0}}));
+        check(1, shortestPathBinaryMatrix(new int[][]{{0}}));
+    }
 }
 ```
 ::::
@@ -149,26 +187,41 @@ Kahn's algorithm: count the incoming edges (in-degree) of each node, enqueue the
 **Problem:** `n` courses, a pair `{a, b}` means take `b` before `a`. Return an order that covers every course, or an empty array if impossible.
 
 ```java
-static int[] findOrder(int numCourses, int[][] prerequisites) {
-    List<List<Integer>> next = new ArrayList<>();
-    for (int i = 0; i < numCourses; i++) next.add(new ArrayList<>());
-    int[] indegree = new int[numCourses];
-    for (int[] p : prerequisites) {          // p = {course, prerequisite}
-        next.get(p[1]).add(p[0]);
-        indegree[p[0]]++;
-    }
-    Deque<Integer> ready = new ArrayDeque<>();
-    for (int i = 0; i < numCourses; i++) if (indegree[i] == 0) ready.offer(i);
-    int[] order = new int[numCourses];
-    int taken = 0;
-    while (!ready.isEmpty()) {
-        int course = ready.poll();
-        order[taken++] = course;
-        for (int after : next.get(course)) {
-            if (--indegree[after] == 0) ready.offer(after);
+import java.util.*;
+
+public class Main {
+    static int[] findOrder(int numCourses, int[][] prerequisites) {
+        List<List<Integer>> next = new ArrayList<>();
+        for (int i = 0; i < numCourses; i++) next.add(new ArrayList<>());
+        int[] indegree = new int[numCourses];
+        for (int[] p : prerequisites) {          // p = {course, prerequisite}
+            next.get(p[1]).add(p[0]);
+            indegree[p[0]]++;
         }
+        Deque<Integer> ready = new ArrayDeque<>();
+        for (int i = 0; i < numCourses; i++) if (indegree[i] == 0) ready.offer(i);
+        int[] order = new int[numCourses];
+        int taken = 0;
+        while (!ready.isEmpty()) {
+            int course = ready.poll();
+            order[taken++] = course;
+            for (int after : next.get(course)) {
+                if (--indegree[after] == 0) ready.offer(after);
+            }
+        }
+        return taken == numCourses ? order : new int[0];   // fewer => there is a cycle
     }
-    return taken == numCourses ? order : new int[0];   // fewer => there is a cycle
+
+    static void check(Object expected, Object actual) {
+        String e = String.valueOf(expected), a = String.valueOf(actual);
+        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
+    }
+
+    public static void main(String[] args) {
+        check("[0, 1, 2, 3]", Arrays.toString(findOrder(4, new int[][]{{1, 0}, {2, 0}, {3, 1}, {3, 2}})));
+        check("[]", Arrays.toString(findOrder(2, new int[][]{{1, 0}, {0, 1}})));   // cycle
+        check("[]", Arrays.toString(findOrder(1, new int[][]{{0, 0}})));           // self-dependency
+    }
 }
 ```
 
@@ -188,34 +241,50 @@ static int[] findOrder(int numCourses, int[][] prerequisites) {
 
 ::::deep[Solution: Dijkstra with a PriorityQueue]
 ```java
-static int networkDelayTime(int[][] times, int n, int k) {
-    List<List<int[]>> adj = new ArrayList<>();
-    for (int i = 0; i <= n; i++) adj.add(new ArrayList<>());
-    for (int[] t : times) adj.get(t[0]).add(new int[]{t[1], t[2]});   // u -> (v, w)
+import java.util.*;
 
-    int[] dist = new int[n + 1];
-    Arrays.fill(dist, Integer.MAX_VALUE);
-    dist[k] = 0;
-    PriorityQueue<int[]> pq = new PriorityQueue<>(Comparator.comparingInt(a -> a[1])); // (node, dist)
-    pq.offer(new int[]{k, 0});
-    while (!pq.isEmpty()) {
-        int[] top = pq.poll();
-        int u = top[0], d = top[1];
-        if (d > dist[u]) continue;                    // stale entry, a shorter path was found
-        for (int[] edge : adj.get(u)) {
-            int v = edge[0], nd = d + edge[1];
-            if (nd < dist[v]) {
-                dist[v] = nd;
-                pq.offer(new int[]{v, nd});
+public class Main {
+    static int networkDelayTime(int[][] times, int n, int k) {
+        List<List<int[]>> adj = new ArrayList<>();
+        for (int i = 0; i <= n; i++) adj.add(new ArrayList<>());
+        for (int[] t : times) adj.get(t[0]).add(new int[]{t[1], t[2]});   // u -> (v, w)
+
+        int[] dist = new int[n + 1];
+        Arrays.fill(dist, Integer.MAX_VALUE);
+        dist[k] = 0;
+        PriorityQueue<int[]> pq = new PriorityQueue<>(Comparator.comparingInt(a -> a[1])); // (node, dist)
+        pq.offer(new int[]{k, 0});
+        while (!pq.isEmpty()) {
+            int[] top = pq.poll();
+            int u = top[0], d = top[1];
+            if (d > dist[u]) continue;                    // stale entry, a shorter path was found
+            for (int[] edge : adj.get(u)) {
+                int v = edge[0], nd = d + edge[1];
+                if (nd < dist[v]) {
+                    dist[v] = nd;
+                    pq.offer(new int[]{v, nd});
+                }
             }
         }
+        int worst = 0;
+        for (int i = 1; i <= n; i++) {
+            if (dist[i] == Integer.MAX_VALUE) return -1;
+            worst = Math.max(worst, dist[i]);
+        }
+        return worst;
     }
-    int worst = 0;
-    for (int i = 1; i <= n; i++) {
-        if (dist[i] == Integer.MAX_VALUE) return -1;
-        worst = Math.max(worst, dist[i]);
+
+    static void check(Object expected, Object actual) {
+        String e = String.valueOf(expected), a = String.valueOf(actual);
+        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
     }
-    return worst;
+
+    public static void main(String[] args) {
+        check(2, networkDelayTime(new int[][]{{2, 1, 1}, {2, 3, 1}, {3, 4, 1}}, 4, 2));
+        check(-1, networkDelayTime(new int[][]{{1, 2, 1}}, 2, 2));
+        // the detour 1->3->4->2 (cost 3) beats the direct edge 1->2 (cost 10)
+        check(3, networkDelayTime(new int[][]{{1, 2, 10}, {1, 3, 1}, {3, 4, 1}, {4, 2, 1}}, 4, 1));
+    }
 }
 ```
 
@@ -242,34 +311,48 @@ Dijkstra assumes a node's distance is final once it leaves the heap; a negative 
 
 ::::deep[Solution: union-find with path compression and union by rank]
 ```java
-static class UnionFind {
-    private final int[] parent, rank;
-    UnionFind(int n) {
-        parent = new int[n];
-        rank = new int[n];
-        for (int i = 0; i < n; i++) parent[i] = i;
-    }
-    int find(int x) {
-        while (parent[x] != x) {
-            parent[x] = parent[parent[x]];          // path halving
-            x = parent[x];
-        }
-        return x;
-    }
-    boolean union(int a, int b) {
-        int ra = find(a), rb = find(b);
-        if (ra == rb) return false;                 // already connected
-        if (rank[ra] < rank[rb]) { int t = ra; ra = rb; rb = t; }
-        parent[rb] = ra;                            // attach the shorter tree under the taller
-        if (rank[ra] == rank[rb]) rank[ra]++;
-        return true;
-    }
-}
+import java.util.*;
 
-static int[] findRedundantConnection(int[][] edges) {
-    UnionFind uf = new UnionFind(edges.length + 1);
-    for (int[] e : edges) if (!uf.union(e[0], e[1])) return e;
-    return new int[0];
+public class Main {
+    static class UnionFind {
+        private final int[] parent, rank;
+        UnionFind(int n) {
+            parent = new int[n];
+            rank = new int[n];
+            for (int i = 0; i < n; i++) parent[i] = i;
+        }
+        int find(int x) {
+            while (parent[x] != x) {
+                parent[x] = parent[parent[x]];          // path halving
+                x = parent[x];
+            }
+            return x;
+        }
+        boolean union(int a, int b) {
+            int ra = find(a), rb = find(b);
+            if (ra == rb) return false;                 // already connected
+            if (rank[ra] < rank[rb]) { int t = ra; ra = rb; rb = t; }
+            parent[rb] = ra;                            // attach the shorter tree under the taller
+            if (rank[ra] == rank[rb]) rank[ra]++;
+            return true;
+        }
+    }
+
+    static int[] findRedundantConnection(int[][] edges) {
+        UnionFind uf = new UnionFind(edges.length + 1);
+        for (int[] e : edges) if (!uf.union(e[0], e[1])) return e;
+        return new int[0];
+    }
+
+    static void check(Object expected, Object actual) {
+        String e = String.valueOf(expected), a = String.valueOf(actual);
+        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
+    }
+
+    public static void main(String[] args) {
+        check("[2, 3]", Arrays.toString(findRedundantConnection(new int[][]{{1, 2}, {1, 3}, {2, 3}})));
+        check("[1, 4]", Arrays.toString(findRedundantConnection(new int[][]{{1, 2}, {2, 3}, {3, 4}, {1, 4}, {1, 5}})));
+    }
 }
 ```
 
@@ -307,14 +390,29 @@ static int[] findRedundantConnection(int[][] edges) {
 **Idea:** the last move is 1 step (from n-1) or 2 steps (from n-2), so this is Fibonacci; keep only the last two numbers.
 
 ```java
-static int climbStairs(int n) {
-    int prev = 1, cur = 1;                 // ways(0), ways(1)
-    for (int i = 2; i <= n; i++) {
-        int next = prev + cur;
-        prev = cur;
-        cur = next;
+import java.util.*;
+
+public class Main {
+    static int climbStairs(int n) {
+        int prev = 1, cur = 1;                 // ways(0), ways(1)
+        for (int i = 2; i <= n; i++) {
+            int next = prev + cur;
+            prev = cur;
+            cur = next;
+        }
+        return cur;
     }
-    return cur;
+
+    static void check(Object expected, Object actual) {
+        String e = String.valueOf(expected), a = String.valueOf(actual);
+        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
+    }
+
+    public static void main(String[] args) {
+        check(1, climbStairs(1));
+        check(8, climbStairs(5));
+        check(1836311903, climbStairs(45));
+    }
 }
 ```
 
@@ -327,36 +425,67 @@ static int climbStairs(int n) {
 **Idea:** the last coin is some denomination `c`, and the rest `a - c` must use the fewest coins. "Infinity" is `amount + 1` so that `+1` can't overflow.
 
 ```java
-static int coinChange(int[] coins, int amount) {
-    int[] dp = new int[amount + 1];                // dp[a] = fewest coins for amount a
-    Arrays.fill(dp, amount + 1);                   // "infinity" that cannot overflow
-    dp[0] = 0;
-    for (int a = 1; a <= amount; a++) {
-        for (int c : coins) {
-            if (c <= a) dp[a] = Math.min(dp[a], dp[a - c] + 1);
+import java.util.*;
+
+public class Main {
+    static int coinChange(int[] coins, int amount) {
+        int[] dp = new int[amount + 1];                // dp[a] = fewest coins for amount a
+        Arrays.fill(dp, amount + 1);                   // "infinity" that cannot overflow
+        dp[0] = 0;
+        for (int a = 1; a <= amount; a++) {
+            for (int c : coins) {
+                if (c <= a) dp[a] = Math.min(dp[a], dp[a - c] + 1);
+            }
         }
+        return dp[amount] > amount ? -1 : dp[amount];
     }
-    return dp[amount] > amount ? -1 : dp[amount];
+
+    static void check(Object expected, Object actual) {
+        String e = String.valueOf(expected), a = String.valueOf(actual);
+        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
+    }
+
+    public static void main(String[] args) {
+        check(3, coinChange(new int[]{1, 2, 5}, 11));
+        check(-1, coinChange(new int[]{2}, 3));
+        check(0, coinChange(new int[]{1}, 0));
+        check(2, coinChange(new int[]{1, 3, 4}, 6));   // greedy would give 3
+    }
 }
 ```
 
 ::::deep[The same problem, written top-down with memo]
 ```java
-static int coinChangeMemo(int[] coins, int amount) {
-    int[] memo = new int[amount + 1];
-    Arrays.fill(memo, -2);                         // -2 = not computed yet
-    return minCoins(coins, amount, memo);
-}
-private static int minCoins(int[] coins, int rest, int[] memo) {
-    if (rest == 0) return 0;
-    if (memo[rest] != -2) return memo[rest];
-    int best = Integer.MAX_VALUE;
-    for (int c : coins) {
-        if (c > rest) continue;
-        int sub = minCoins(coins, rest - c, memo);
-        if (sub >= 0) best = Math.min(best, sub + 1);
+import java.util.*;
+
+public class Main {
+    static int coinChangeMemo(int[] coins, int amount) {
+        int[] memo = new int[amount + 1];
+        Arrays.fill(memo, -2);                         // -2 = not computed yet
+        return minCoins(coins, amount, memo);
     }
-    return memo[rest] = (best == Integer.MAX_VALUE ? -1 : best);
+    private static int minCoins(int[] coins, int rest, int[] memo) {
+        if (rest == 0) return 0;
+        if (memo[rest] != -2) return memo[rest];
+        int best = Integer.MAX_VALUE;
+        for (int c : coins) {
+            if (c > rest) continue;
+            int sub = minCoins(coins, rest - c, memo);
+            if (sub >= 0) best = Math.min(best, sub + 1);
+        }
+        return memo[rest] = (best == Integer.MAX_VALUE ? -1 : best);
+    }
+
+    static void check(Object expected, Object actual) {
+        String e = String.valueOf(expected), a = String.valueOf(actual);
+        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
+    }
+
+    public static void main(String[] args) {
+        check(3, coinChangeMemo(new int[]{1, 2, 5}, 11));
+        check(-1, coinChangeMemo(new int[]{2}, 3));
+        check(2, coinChangeMemo(new int[]{1, 3, 4}, 6));
+    }
 }
 ```
 
@@ -376,33 +505,63 @@ Denominations `{1, 3, 4}`, amount 6: largest-first gives `4 + 1 + 1` (3 coins), 
 **Idea:** the O(n²) version follows the table above. The O(n log n) version: `tails[len - 1]` = the smallest last element of an increasing run of length `len`; each new number binary-searches its slot.
 
 ```java
-static int lengthOfLIS(int[] nums) {
-    int[] tails = new int[nums.length];            // tails[len-1] = smallest tail of an increasing run of length len
-    int size = 0;
-    for (int x : nums) {
-        int lo = 0, hi = size;
-        while (lo < hi) {                          // first tail >= x
-            int mid = (lo + hi) >>> 1;
-            if (tails[mid] < x) lo = mid + 1; else hi = mid;
+import java.util.*;
+
+public class Main {
+    static int lengthOfLIS(int[] nums) {
+        int[] tails = new int[nums.length];            // tails[len-1] = smallest tail of an increasing run of length len
+        int size = 0;
+        for (int x : nums) {
+            int lo = 0, hi = size;
+            while (lo < hi) {                          // first tail >= x
+                int mid = (lo + hi) >>> 1;
+                if (tails[mid] < x) lo = mid + 1; else hi = mid;
+            }
+            tails[lo] = x;
+            if (lo == size) size++;
         }
-        tails[lo] = x;
-        if (lo == size) size++;
+        return size;
     }
-    return size;
+
+    static void check(Object expected, Object actual) {
+        String e = String.valueOf(expected), a = String.valueOf(actual);
+        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
+    }
+
+    public static void main(String[] args) {
+        check(4, lengthOfLIS(new int[]{10, 9, 2, 5, 3, 7, 101, 18}));
+        check(1, lengthOfLIS(new int[]{7, 7, 7, 7}));
+        check(0, lengthOfLIS(new int[]{}));
+    }
 }
 ```
 
 ::::deep[The O(n²) version and checking that both agree]
 ```java
-static int lisQuadratic(int[] nums) {
-    int[] dp = new int[nums.length];               // dp[i] = LIS ending at i
-    int best = 0;
-    for (int i = 0; i < nums.length; i++) {
-        dp[i] = 1;
-        for (int j = 0; j < i; j++) if (nums[j] < nums[i]) dp[i] = Math.max(dp[i], dp[j] + 1);
-        best = Math.max(best, dp[i]);
+import java.util.*;
+
+public class Main {
+    static int lisQuadratic(int[] nums) {
+        int[] dp = new int[nums.length];               // dp[i] = LIS ending at i
+        int best = 0;
+        for (int i = 0; i < nums.length; i++) {
+            dp[i] = 1;
+            for (int j = 0; j < i; j++) if (nums[j] < nums[i]) dp[i] = Math.max(dp[i], dp[j] + 1);
+            best = Math.max(best, dp[i]);
+        }
+        return best;
     }
-    return best;
+
+    static void check(Object expected, Object actual) {
+        String e = String.valueOf(expected), a = String.valueOf(actual);
+        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
+    }
+
+    public static void main(String[] args) {
+        check(4, lisQuadratic(new int[]{0, 1, 0, 3, 2, 3}));
+        check(4, lisQuadratic(new int[]{10, 9, 2, 5, 3, 7, 101, 18}));
+        check(1, lisQuadratic(new int[]{7, 7, 7, 7}));
+    }
 }
 ```
 
@@ -418,17 +577,32 @@ I ran both versions on 500 random arrays (length 0 to 29, values -20 to 19, many
 **Idea:** look at the last characters of the two prefixes: if they match, both join the LCS; if not, drop the last character of one of the strings.
 
 ```java
-static int longestCommonSubsequence(String a, String b) {
-    int m = a.length(), n = b.length();
-    int[][] dp = new int[m + 1][n + 1];            // dp[i][j] = LCS of a[0..i) and b[0..j)
-    for (int i = 1; i <= m; i++) {
-        for (int j = 1; j <= n; j++) {
-            dp[i][j] = a.charAt(i - 1) == b.charAt(j - 1)
-                    ? dp[i - 1][j - 1] + 1
-                    : Math.max(dp[i - 1][j], dp[i][j - 1]);
+import java.util.*;
+
+public class Main {
+    static int longestCommonSubsequence(String a, String b) {
+        int m = a.length(), n = b.length();
+        int[][] dp = new int[m + 1][n + 1];            // dp[i][j] = LCS of a[0..i) and b[0..j)
+        for (int i = 1; i <= m; i++) {
+            for (int j = 1; j <= n; j++) {
+                dp[i][j] = a.charAt(i - 1) == b.charAt(j - 1)
+                        ? dp[i - 1][j - 1] + 1
+                        : Math.max(dp[i - 1][j], dp[i][j - 1]);
+            }
         }
+        return dp[m][n];
     }
-    return dp[m][n];
+
+    static void check(Object expected, Object actual) {
+        String e = String.valueOf(expected), a = String.valueOf(actual);
+        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
+    }
+
+    public static void main(String[] args) {
+        check(3, longestCommonSubsequence("abcde", "ace"));
+        check(0, longestCommonSubsequence("abc", "def"));
+        check(0, longestCommonSubsequence("", "abc"));
+    }
 }
 ```
 
@@ -441,29 +615,58 @@ static int longestCommonSubsequence(String a, String b) {
 **Idea:** for each item, loop c **from high to low** so that `dp[c - w]` still holds the value **before** this item was considered. Problem (b) is a knapsack that asks "can we hit exactly sum/2?".
 
 ```java
-static int knapsack(int[] weight, int[] value, int capacity) {
-    int[] dp = new int[capacity + 1];              // dp[c] = best value with capacity c
-    for (int i = 0; i < weight.length; i++) {
-        for (int c = capacity; c >= weight[i]; c--) {   // backwards: each item used at most once
-            dp[c] = Math.max(dp[c], dp[c - weight[i]] + value[i]);
+import java.util.*;
+
+public class Main {
+    static int knapsack(int[] weight, int[] value, int capacity) {
+        int[] dp = new int[capacity + 1];              // dp[c] = best value with capacity c
+        for (int i = 0; i < weight.length; i++) {
+            for (int c = capacity; c >= weight[i]; c--) {   // backwards: each item used at most once
+                dp[c] = Math.max(dp[c], dp[c - weight[i]] + value[i]);
+            }
         }
+        return dp[capacity];
     }
-    return dp[capacity];
+
+    static void check(Object expected, Object actual) {
+        String e = String.valueOf(expected), a = String.valueOf(actual);
+        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
+    }
+
+    public static void main(String[] args) {
+        check(9, knapsack(new int[]{1, 3, 4, 5}, new int[]{1, 4, 5, 7}, 7));
+        check(0, knapsack(new int[]{5}, new int[]{10}, 4));
+        check(10, knapsack(new int[]{2}, new int[]{10}, 4));   // the item is taken once, not twice
+    }
 }
 ```
 
 ::::deep[Solution: partition into equal halves]
 ```java
-static boolean canPartition(int[] nums) {
-    int sum = Arrays.stream(nums).sum();
-    if (sum % 2 == 1) return false;
-    int target = sum / 2;
-    boolean[] reach = new boolean[target + 1];
-    reach[0] = true;
-    for (int x : nums) {
-        for (int s = target; s >= x; s--) reach[s] |= reach[s - x];
+import java.util.*;
+
+public class Main {
+    static boolean canPartition(int[] nums) {
+        int sum = Arrays.stream(nums).sum();
+        if (sum % 2 == 1) return false;
+        int target = sum / 2;
+        boolean[] reach = new boolean[target + 1];
+        reach[0] = true;
+        for (int x : nums) {
+            for (int s = target; s >= x; s--) reach[s] |= reach[s - x];
+        }
+        return reach[target];
     }
-    return reach[target];
+
+    static void check(Object expected, Object actual) {
+        String e = String.valueOf(expected), a = String.valueOf(actual);
+        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
+    }
+
+    public static void main(String[] args) {
+        check(true, canPartition(new int[]{1, 5, 11, 5}));
+        check(false, canPartition(new int[]{1, 2, 3, 5}));
+    }
 }
 ```
 
@@ -484,19 +687,35 @@ If `c` goes upwards, `dp[c - w]` may already include the current item, so the it
 
 ::::deep[Solution: edit distance]
 ```java
-static int minDistance(String a, String b) {
-    int m = a.length(), n = b.length();
-    int[][] dp = new int[m + 1][n + 1];            // dp[i][j] = edits to turn a[0..i) into b[0..j)
-    for (int i = 0; i <= m; i++) dp[i][0] = i;     // delete everything
-    for (int j = 0; j <= n; j++) dp[0][j] = j;     // insert everything
-    for (int i = 1; i <= m; i++) {
-        for (int j = 1; j <= n; j++) {
-            if (a.charAt(i - 1) == b.charAt(j - 1)) dp[i][j] = dp[i - 1][j - 1];
-            else dp[i][j] = 1 + Math.min(dp[i - 1][j - 1],              // replace
-                                Math.min(dp[i - 1][j], dp[i][j - 1])); // delete, insert
+import java.util.*;
+
+public class Main {
+    static int minDistance(String a, String b) {
+        int m = a.length(), n = b.length();
+        int[][] dp = new int[m + 1][n + 1];            // dp[i][j] = edits to turn a[0..i) into b[0..j)
+        for (int i = 0; i <= m; i++) dp[i][0] = i;     // delete everything
+        for (int j = 0; j <= n; j++) dp[0][j] = j;     // insert everything
+        for (int i = 1; i <= m; i++) {
+            for (int j = 1; j <= n; j++) {
+                if (a.charAt(i - 1) == b.charAt(j - 1)) dp[i][j] = dp[i - 1][j - 1];
+                else dp[i][j] = 1 + Math.min(dp[i - 1][j - 1],              // replace
+                                    Math.min(dp[i - 1][j], dp[i][j - 1])); // delete, insert
+            }
         }
+        return dp[m][n];
     }
-    return dp[m][n];
+
+    static void check(Object expected, Object actual) {
+        String e = String.valueOf(expected), a = String.valueOf(actual);
+        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
+    }
+
+    public static void main(String[] args) {
+        check(3, minDistance("horse", "ros"));
+        check(5, minDistance("intention", "execution"));
+        check(3, minDistance("", "abc"));
+        check(0, minDistance("abc", "abc"));
+    }
 }
 ```
 
@@ -534,30 +753,47 @@ Test results: `horse → ros` = 3, `intention → execution` = 5, `"" → abc` =
 Put **all** rotten oranges into the queue at the start (multi-source BFS); each BFS level is one minute. Count the fresh oranges to know when you're done and to detect oranges that are never reached.
 
 ```java
-static int orangesRotting(int[][] grid) {
-    int rows = grid.length, cols = grid[0].length, fresh = 0;
-    Deque<int[]> queue = new ArrayDeque<>();
-    for (int r = 0; r < rows; r++)
-        for (int c = 0; c < cols; c++) {
-            if (grid[r][c] == 2) queue.offer(new int[]{r, c});   // every rotten orange is a source
-            else if (grid[r][c] == 1) fresh++;
-        }
-    int minutes = 0;
-    while (fresh > 0 && !queue.isEmpty()) {
-        for (int size = queue.size(); size > 0; size--) {
-            int[] cell = queue.poll();
-            for (int[] d : DIRS) {
-                int r = cell[0] + d[0], c = cell[1] + d[1];
-                if (r >= 0 && r < rows && c >= 0 && c < cols && grid[r][c] == 1) {
-                    grid[r][c] = 2;
-                    fresh--;
-                    queue.offer(new int[]{r, c});
+import java.util.*;
+
+public class Main {
+    static final int[][] DIRS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+
+    static int orangesRotting(int[][] grid) {
+        int rows = grid.length, cols = grid[0].length, fresh = 0;
+        Deque<int[]> queue = new ArrayDeque<>();
+        for (int r = 0; r < rows; r++)
+            for (int c = 0; c < cols; c++) {
+                if (grid[r][c] == 2) queue.offer(new int[]{r, c});   // every rotten orange is a source
+                else if (grid[r][c] == 1) fresh++;
+            }
+        int minutes = 0;
+        while (fresh > 0 && !queue.isEmpty()) {
+            for (int size = queue.size(); size > 0; size--) {
+                int[] cell = queue.poll();
+                for (int[] d : DIRS) {
+                    int r = cell[0] + d[0], c = cell[1] + d[1];
+                    if (r >= 0 && r < rows && c >= 0 && c < cols && grid[r][c] == 1) {
+                        grid[r][c] = 2;
+                        fresh--;
+                        queue.offer(new int[]{r, c});
+                    }
                 }
             }
+            minutes++;
         }
-        minutes++;
+        return fresh == 0 ? minutes : -1;
     }
-    return fresh == 0 ? minutes : -1;
+
+    static void check(Object expected, Object actual) {
+        String e = String.valueOf(expected), a = String.valueOf(actual);
+        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
+    }
+
+    public static void main(String[] args) {
+        check(4, orangesRotting(new int[][]{{2, 1, 1}, {1, 1, 0}, {0, 1, 1}}));
+        check(-1, orangesRotting(new int[][]{{2, 1, 1}, {0, 1, 1}, {1, 0, 1}}));
+        check(0, orangesRotting(new int[][]{{0, 2}}));
+    }
 }
 ```
 
@@ -572,14 +808,29 @@ O(R·C). Edge cases: no fresh oranges (0 minutes), fresh oranges but no rotten o
 At each house there are only two states: take it or skip it. Taking this house means the previous one was skipped; skipping it means the best of the two previous states.
 
 ```java
-static int rob(int[] nums) {
-    int skip = 0, take = 0;            // best so far if we skipped / took the previous house
-    for (int x : nums) {
-        int newTake = skip + x;
-        skip = Math.max(skip, take);
-        take = newTake;
+import java.util.*;
+
+public class Main {
+    static int rob(int[] nums) {
+        int skip = 0, take = 0;            // best so far if we skipped / took the previous house
+        for (int x : nums) {
+            int newTake = skip + x;
+            skip = Math.max(skip, take);
+            take = newTake;
+        }
+        return Math.max(skip, take);
     }
-    return Math.max(skip, take);
+
+    static void check(Object expected, Object actual) {
+        String e = String.valueOf(expected), a = String.valueOf(actual);
+        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
+    }
+
+    public static void main(String[] args) {
+        check(4, rob(new int[]{1, 2, 3, 1}));
+        check(12, rob(new int[]{2, 7, 9, 3, 1}));
+        check(0, rob(new int[]{}));
+    }
 }
 ```
 

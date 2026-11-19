@@ -65,49 +65,107 @@ class TreeNode {
 **Idea:** the recursive version copies the definition. The iterative one swaps the call stack for an `ArrayDeque` (see [why not `Stack`](/posts/java-collections-ben-trong-jdk)): inorder goes left as far as possible, takes a node, then turns right; preorder pushes the right child first so the left child pops first.
 
 ```java
-static List<Integer> inorderIterative(TreeNode root) {
-    List<Integer> out = new ArrayList<>();
-    Deque<TreeNode> stack = new ArrayDeque<>();
-    TreeNode cur = root;
-    while (cur != null || !stack.isEmpty()) {
-        while (cur != null) {          // go as far left as possible
-            stack.push(cur);
-            cur = cur.left;
-        }
-        cur = stack.pop();             // leftmost unvisited node
-        out.add(cur.val);
-        cur = cur.right;               // then its right subtree
+import java.util.*;
+
+public class Main {
+    static class TreeNode {
+        int val; TreeNode left, right;
+        TreeNode(int val) { this.val = val; }
+        TreeNode(int val, TreeNode left, TreeNode right) { this.val = val; this.left = left; this.right = right; }
     }
-    return out;
+
+    static List<Integer> inorderIterative(TreeNode root) {
+        List<Integer> out = new ArrayList<>();
+        Deque<TreeNode> stack = new ArrayDeque<>();
+        TreeNode cur = root;
+        while (cur != null || !stack.isEmpty()) {
+            while (cur != null) {          // go as far left as possible
+                stack.push(cur);
+                cur = cur.left;
+            }
+            cur = stack.pop();             // leftmost unvisited node
+            out.add(cur.val);
+            cur = cur.right;               // then its right subtree
+        }
+        return out;
+    }
+
+    //        4
+    //      2   6
+    //     1 3 5 7
+    static TreeNode sample() {
+        return new TreeNode(4, new TreeNode(2, new TreeNode(1), new TreeNode(3)),
+                               new TreeNode(6, new TreeNode(5), new TreeNode(7)));
+    }
+
+    static void check(Object expected, Object actual) {
+        String e = String.valueOf(expected), a = String.valueOf(actual);
+        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
+    }
+
+    public static void main(String[] args) {
+        check("[1, 2, 3, 4, 5, 6, 7]", inorderIterative(sample()));
+        check("[]", inorderIterative(null));
+        check("[1, 2, 3]", inorderIterative(new TreeNode(1, null, new TreeNode(2, null, new TreeNode(3)))));
+    }
 }
 ```
 
 ::::deep[Recursive version and preorder with a stack]
 ```java
-static List<Integer> inorderRecursive(TreeNode root) {
-    List<Integer> out = new ArrayList<>();
-    inorder(root, out);
-    return out;
-}
-private static void inorder(TreeNode node, List<Integer> out) {
-    if (node == null) return;
-    inorder(node.left, out);
-    out.add(node.val);
-    inorder(node.right, out);
-}
+import java.util.*;
 
-static List<Integer> preorderIterative(TreeNode root) {
-    List<Integer> out = new ArrayList<>();
-    if (root == null) return out;
-    Deque<TreeNode> stack = new ArrayDeque<>();
-    stack.push(root);
-    while (!stack.isEmpty()) {
-        TreeNode node = stack.pop();
-        out.add(node.val);
-        if (node.right != null) stack.push(node.right); // right first so left pops first
-        if (node.left != null) stack.push(node.left);
+public class Main {
+    static class TreeNode {
+        int val; TreeNode left, right;
+        TreeNode(int val) { this.val = val; }
+        TreeNode(int val, TreeNode left, TreeNode right) { this.val = val; this.left = left; this.right = right; }
     }
-    return out;
+
+    static List<Integer> inorderRecursive(TreeNode root) {
+        List<Integer> out = new ArrayList<>();
+        inorder(root, out);
+        return out;
+    }
+    private static void inorder(TreeNode node, List<Integer> out) {
+        if (node == null) return;
+        inorder(node.left, out);
+        out.add(node.val);
+        inorder(node.right, out);
+    }
+
+    static List<Integer> preorderIterative(TreeNode root) {
+        List<Integer> out = new ArrayList<>();
+        if (root == null) return out;
+        Deque<TreeNode> stack = new ArrayDeque<>();
+        stack.push(root);
+        while (!stack.isEmpty()) {
+            TreeNode node = stack.pop();
+            out.add(node.val);
+            if (node.right != null) stack.push(node.right); // right first so left pops first
+            if (node.left != null) stack.push(node.left);
+        }
+        return out;
+    }
+
+    //        4
+    //      2   6
+    //     1 3 5 7
+    static TreeNode sample() {
+        return new TreeNode(4, new TreeNode(2, new TreeNode(1), new TreeNode(3)),
+                               new TreeNode(6, new TreeNode(5), new TreeNode(7)));
+    }
+
+    static void check(Object expected, Object actual) {
+        String e = String.valueOf(expected), a = String.valueOf(actual);
+        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
+    }
+
+    public static void main(String[] args) {
+        check("[1, 2, 3, 4, 5, 6, 7]", inorderRecursive(sample()));
+        check("[4, 2, 1, 3, 6, 5, 7]", preorderIterative(sample()));
+        check("[]", preorderIterative(null));
+    }
 }
 ```
 
@@ -129,23 +187,52 @@ An unbalanced tree can be as deep as it has nodes. I measured on JDK 21 with the
 **Idea:** BFS with a queue. The key trick: read `queue.size()` **before** the for loop; that is exactly the number of nodes on the current level.
 
 ```java
-static List<List<Integer>> levelOrder(TreeNode root) {
-    List<List<Integer>> levels = new ArrayList<>();
-    if (root == null) return levels;
-    Queue<TreeNode> queue = new ArrayDeque<>();
-    queue.offer(root);
-    while (!queue.isEmpty()) {
-        int size = queue.size();               // nodes on the current level
-        List<Integer> level = new ArrayList<>(size);
-        for (int i = 0; i < size; i++) {
-            TreeNode node = queue.poll();
-            level.add(node.val);
-            if (node.left != null) queue.offer(node.left);
-            if (node.right != null) queue.offer(node.right);
-        }
-        levels.add(level);
+import java.util.*;
+
+public class Main {
+    static class TreeNode {
+        int val; TreeNode left, right;
+        TreeNode(int val) { this.val = val; }
+        TreeNode(int val, TreeNode left, TreeNode right) { this.val = val; this.left = left; this.right = right; }
     }
-    return levels;
+
+    static List<List<Integer>> levelOrder(TreeNode root) {
+        List<List<Integer>> levels = new ArrayList<>();
+        if (root == null) return levels;
+        Queue<TreeNode> queue = new ArrayDeque<>();
+        queue.offer(root);
+        while (!queue.isEmpty()) {
+            int size = queue.size();               // nodes on the current level
+            List<Integer> level = new ArrayList<>(size);
+            for (int i = 0; i < size; i++) {
+                TreeNode node = queue.poll();
+                level.add(node.val);
+                if (node.left != null) queue.offer(node.left);
+                if (node.right != null) queue.offer(node.right);
+            }
+            levels.add(level);
+        }
+        return levels;
+    }
+
+    //        4
+    //      2   6
+    //     1 3 5 7
+    static TreeNode sample() {
+        return new TreeNode(4, new TreeNode(2, new TreeNode(1), new TreeNode(3)),
+                               new TreeNode(6, new TreeNode(5), new TreeNode(7)));
+    }
+
+    static void check(Object expected, Object actual) {
+        String e = String.valueOf(expected), a = String.valueOf(actual);
+        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
+    }
+
+    public static void main(String[] args) {
+        check("[[4], [2, 6], [1, 3, 5, 7]]", levelOrder(sample()));
+        check("[]", levelOrder(null));
+        check("[[1], [2], [3]]", levelOrder(new TreeNode(1, null, new TreeNode(2, null, new TreeNode(3)))));
+    }
 }
 ```
 
@@ -160,22 +247,55 @@ static List<List<Integer>> levelOrder(TreeNode root) {
 **Idea:** the "ask both children, combine" template. The longest path **through** a node has `height(left) + height(right)` edges; compute heights bottom-up and update the record along the way, in a single pass.
 
 ```java
-static int maxDepth(TreeNode root) {
-    if (root == null) return 0;
-    return 1 + Math.max(maxDepth(root.left), maxDepth(root.right));
-}
+import java.util.*;
 
-static int diameter(TreeNode root) {
-    int[] best = {0};
-    height(root, best);
-    return best[0];
-}
-private static int height(TreeNode node, int[] best) {
-    if (node == null) return 0;
-    int l = height(node.left, best);
-    int r = height(node.right, best);
-    best[0] = Math.max(best[0], l + r);   // longest path through this node (in edges)
-    return 1 + Math.max(l, r);
+public class Main {
+    static class TreeNode {
+        int val; TreeNode left, right;
+        TreeNode(int val) { this.val = val; }
+        TreeNode(int val, TreeNode left, TreeNode right) { this.val = val; this.left = left; this.right = right; }
+    }
+
+    static int maxDepth(TreeNode root) {
+        if (root == null) return 0;
+        return 1 + Math.max(maxDepth(root.left), maxDepth(root.right));
+    }
+
+    static int diameter(TreeNode root) {
+        int[] best = {0};
+        height(root, best);
+        return best[0];
+    }
+    private static int height(TreeNode node, int[] best) {
+        if (node == null) return 0;
+        int l = height(node.left, best);
+        int r = height(node.right, best);
+        best[0] = Math.max(best[0], l + r);   // longest path through this node (in edges)
+        return 1 + Math.max(l, r);
+    }
+
+    //        4
+    //      2   6
+    //     1 3 5 7
+    static TreeNode sample() {
+        return new TreeNode(4, new TreeNode(2, new TreeNode(1), new TreeNode(3)),
+                               new TreeNode(6, new TreeNode(5), new TreeNode(7)));
+    }
+
+    static void check(Object expected, Object actual) {
+        String e = String.valueOf(expected), a = String.valueOf(actual);
+        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
+    }
+
+    public static void main(String[] args) {
+        check(3, maxDepth(sample()));
+        check(4, diameter(sample()));
+        check(0, diameter(new TreeNode(1)));
+        // longest path (4-3-2-5-6) does not pass through the root 1
+        TreeNode offRoot = new TreeNode(1, new TreeNode(2, new TreeNode(3, new TreeNode(4), null),
+                                                       new TreeNode(5, null, new TreeNode(6))), null);
+        check(4, diameter(offRoot));
+    }
 }
 ```
 
@@ -196,13 +316,44 @@ Search, insert and delete on a BST cost O(h): O(log n) when balanced, O(n) when 
 **Idea:** each node must lie in an open range `(low, high)` set by its ancestors. Going left, the upper bound becomes the node's value; going right, the lower bound does. Bounds are `long` so nodes holding `Integer.MIN_VALUE`/`MAX_VALUE` are handled correctly.
 
 ```java
-static boolean isValidBST(TreeNode root) {
-    return valid(root, Long.MIN_VALUE, Long.MAX_VALUE);
-}
-private static boolean valid(TreeNode node, long low, long high) {
-    if (node == null) return true;
-    if (node.val <= low || node.val >= high) return false;
-    return valid(node.left, low, node.val) && valid(node.right, node.val, high);
+import java.util.*;
+
+public class Main {
+    static class TreeNode {
+        int val; TreeNode left, right;
+        TreeNode(int val) { this.val = val; }
+        TreeNode(int val, TreeNode left, TreeNode right) { this.val = val; this.left = left; this.right = right; }
+    }
+
+    static boolean isValidBST(TreeNode root) {
+        return valid(root, Long.MIN_VALUE, Long.MAX_VALUE);
+    }
+    private static boolean valid(TreeNode node, long low, long high) {
+        if (node == null) return true;
+        if (node.val <= low || node.val >= high) return false;
+        return valid(node.left, low, node.val) && valid(node.right, node.val, high);
+    }
+
+    //        4
+    //      2   6
+    //     1 3 5 7
+    static TreeNode sample() {
+        return new TreeNode(4, new TreeNode(2, new TreeNode(1), new TreeNode(3)),
+                               new TreeNode(6, new TreeNode(5), new TreeNode(7)));
+    }
+
+    static void check(Object expected, Object actual) {
+        String e = String.valueOf(expected), a = String.valueOf(actual);
+        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
+    }
+
+    public static void main(String[] args) {
+        check(true, isValidBST(sample()));
+        // 3 sits in the right subtree of 5: every parent-child pair looks fine, but it's not a BST
+        check(false, isValidBST(new TreeNode(5, new TreeNode(4), new TreeNode(6, new TreeNode(3), new TreeNode(7)))));
+        check(false, isValidBST(new TreeNode(2, new TreeNode(2), null)));
+        check(true, isValidBST(new TreeNode(Integer.MAX_VALUE, new TreeNode(Integer.MIN_VALUE), null)));
+    }
 }
 ```
 
@@ -221,26 +372,86 @@ Root `5`, left child `4`, right child `6`, and `6` has a left child `3`. Every p
 **Idea for a general tree:** ask both children. If both sides found a node, the current node is the split point, which is the LCA; if only one side did, pass its result up.
 
 ```java
-static TreeNode lca(TreeNode root, TreeNode p, TreeNode q) {
-    if (root == null || root == p || root == q) return root;
-    TreeNode left = lca(root.left, p, q);
-    TreeNode right = lca(root.right, p, q);
-    if (left != null && right != null) return root; // p and q on different sides
-    return left != null ? left : right;
+import java.util.*;
+
+public class Main {
+    static class TreeNode {
+        int val; TreeNode left, right;
+        TreeNode(int val) { this.val = val; }
+        TreeNode(int val, TreeNode left, TreeNode right) { this.val = val; this.left = left; this.right = right; }
+    }
+
+    static TreeNode lca(TreeNode root, TreeNode p, TreeNode q) {
+        if (root == null || root == p || root == q) return root;
+        TreeNode left = lca(root.left, p, q);
+        TreeNode right = lca(root.right, p, q);
+        if (left != null && right != null) return root; // p and q on different sides
+        return left != null ? left : right;
+    }
+
+    //        4
+    //      2   6
+    //     1 3 5 7
+    static TreeNode sample() {
+        return new TreeNode(4, new TreeNode(2, new TreeNode(1), new TreeNode(3)),
+                               new TreeNode(6, new TreeNode(5), new TreeNode(7)));
+    }
+
+    static void check(Object expected, Object actual) {
+        String e = String.valueOf(expected), a = String.valueOf(actual);
+        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
+    }
+
+    public static void main(String[] args) {
+        TreeNode root = sample();
+        TreeNode n1 = root.left.left, n3 = root.left.right, n7 = root.right.right;
+        check(2, lca(root, n1, n3).val);
+        check(4, lca(root, n1, n7).val);
+        check(2, lca(root, root.left, n3).val);   // one node is the ancestor of the other
+    }
 }
 ```
 
 **Idea for a BST:** if both values are smaller than the node go left, if both are larger go right, otherwise you are at the split point.
 
 ```java
-static TreeNode lcaBST(TreeNode root, int p, int q) {
-    TreeNode cur = root;
-    while (cur != null) {
-        if (p < cur.val && q < cur.val) cur = cur.left;
-        else if (p > cur.val && q > cur.val) cur = cur.right;
-        else return cur;                 // split point
+import java.util.*;
+
+public class Main {
+    static class TreeNode {
+        int val; TreeNode left, right;
+        TreeNode(int val) { this.val = val; }
+        TreeNode(int val, TreeNode left, TreeNode right) { this.val = val; this.left = left; this.right = right; }
     }
-    return null;
+
+    static TreeNode lcaBST(TreeNode root, int p, int q) {
+        TreeNode cur = root;
+        while (cur != null) {
+            if (p < cur.val && q < cur.val) cur = cur.left;
+            else if (p > cur.val && q > cur.val) cur = cur.right;
+            else return cur;                 // split point
+        }
+        return null;
+    }
+
+    //        4
+    //      2   6
+    //     1 3 5 7
+    static TreeNode sample() {
+        return new TreeNode(4, new TreeNode(2, new TreeNode(1), new TreeNode(3)),
+                               new TreeNode(6, new TreeNode(5), new TreeNode(7)));
+    }
+
+    static void check(Object expected, Object actual) {
+        String e = String.valueOf(expected), a = String.valueOf(actual);
+        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
+    }
+
+    public static void main(String[] args) {
+        check(6, lcaBST(sample(), 5, 7).val);
+        check(4, lcaBST(sample(), 1, 7).val);
+        check(2, lcaBST(sample(), 2, 3).val);
+    }
 }
 ```
 
@@ -277,13 +488,28 @@ In the array, node `i` has children at `2i + 1`, `2i + 2` and its parent at `(i 
 **Idea:** keep a **min-heap of size k**. Its root is the smallest of the k largest values seen so far; a larger value pushes the root out. It sounds backwards but it's right: the thing to throw away is the smallest.
 
 ```java
-static int kthLargest(int[] nums, int k) {
-    PriorityQueue<Integer> minHeap = new PriorityQueue<>();  // keeps the k largest seen so far
-    for (int x : nums) {
-        minHeap.offer(x);
-        if (minHeap.size() > k) minHeap.poll();              // drop the smallest
+import java.util.*;
+
+public class Main {
+    static int kthLargest(int[] nums, int k) {
+        PriorityQueue<Integer> minHeap = new PriorityQueue<>();  // keeps the k largest seen so far
+        for (int x : nums) {
+            minHeap.offer(x);
+            if (minHeap.size() > k) minHeap.poll();              // drop the smallest
+        }
+        return minHeap.peek();
     }
-    return minHeap.peek();
+
+    static void check(Object expected, Object actual) {
+        String e = String.valueOf(expected), a = String.valueOf(actual);
+        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
+    }
+
+    public static void main(String[] args) {
+        check(5, kthLargest(new int[]{3, 2, 1, 5, 6, 4}, 2));
+        check(4, kthLargest(new int[]{3, 2, 3, 1, 2, 4, 5, 5, 6}, 4));
+        check(1, kthLargest(new int[]{3, 1, 2}, 3));
+    }
 }
 ```
 
@@ -291,18 +517,32 @@ static int kthLargest(int[] nums, int k) {
 Count frequencies with `HashMap.merge`, then apply the same size-k heap template, comparing by count.
 
 ```java
-static int[] topKFrequent(int[] nums, int k) {
-    Map<Integer, Integer> freq = new HashMap<>();
-    for (int x : nums) freq.merge(x, 1, Integer::sum);
-    PriorityQueue<Map.Entry<Integer, Integer>> heap =
-            new PriorityQueue<>(Map.Entry.comparingByValue());  // min-heap by count
-    for (Map.Entry<Integer, Integer> e : freq.entrySet()) {
-        heap.offer(e);
-        if (heap.size() > k) heap.poll();
+import java.util.*;
+
+public class Main {
+    static int[] topKFrequent(int[] nums, int k) {
+        Map<Integer, Integer> freq = new HashMap<>();
+        for (int x : nums) freq.merge(x, 1, Integer::sum);
+        PriorityQueue<Map.Entry<Integer, Integer>> heap =
+                new PriorityQueue<>(Map.Entry.comparingByValue());  // min-heap by count
+        for (Map.Entry<Integer, Integer> e : freq.entrySet()) {
+            heap.offer(e);
+            if (heap.size() > k) heap.poll();
+        }
+        int[] out = new int[heap.size()];
+        for (int i = out.length - 1; i >= 0; i--) out[i] = heap.poll().getKey(); // most frequent first
+        return out;
     }
-    int[] out = new int[heap.size()];
-    for (int i = out.length - 1; i >= 0; i--) out[i] = heap.poll().getKey(); // most frequent first
-    return out;
+
+    static void check(Object expected, Object actual) {
+        String e = String.valueOf(expected), a = String.valueOf(actual);
+        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
+    }
+
+    public static void main(String[] args) {
+        check("[1, 2]", Arrays.toString(topKFrequent(new int[]{1, 1, 1, 2, 2, 3}, 2)));
+        check("[7]", Arrays.toString(topKFrequent(new int[]{7}, 1)));
+    }
 }
 ```
 
@@ -328,17 +568,47 @@ If the data lives in a database, let `ORDER BY ... LIMIT K` with an index do it 
 **Idea:** the heap holds the head of each list. Take the smallest node, append it to the result, then push its next node; the heap never holds more than k elements. This is the "k-way merge" step of [external sort](/posts/thuat-toan-co-ban-phan-2).
 
 ```java
-static ListNode mergeKLists(ListNode[] lists) {
-    PriorityQueue<ListNode> heap = new PriorityQueue<>(Comparator.comparingInt(n -> n.val));
-    for (ListNode head : lists) if (head != null) heap.offer(head);
-    ListNode dummy = new ListNode(0), tail = dummy;
-    while (!heap.isEmpty()) {
-        ListNode smallest = heap.poll();
-        tail.next = smallest;
-        tail = smallest;
-        if (smallest.next != null) heap.offer(smallest.next);
+import java.util.*;
+
+public class Main {
+    static class ListNode {
+        int val; ListNode next;
+        ListNode(int val) { this.val = val; }
     }
-    return dummy.next;
+    static ListNode list(int... vals) {
+        ListNode dummy = new ListNode(0), cur = dummy;
+        for (int v : vals) { cur.next = new ListNode(v); cur = cur.next; }
+        return dummy.next;
+    }
+    static List<Integer> toList(ListNode node) {
+        List<Integer> out = new ArrayList<>();
+        for (; node != null; node = node.next) out.add(node.val);
+        return out;
+    }
+
+    static ListNode mergeKLists(ListNode[] lists) {
+        PriorityQueue<ListNode> heap = new PriorityQueue<>(Comparator.comparingInt(n -> n.val));
+        for (ListNode head : lists) if (head != null) heap.offer(head);
+        ListNode dummy = new ListNode(0), tail = dummy;
+        while (!heap.isEmpty()) {
+            ListNode smallest = heap.poll();
+            tail.next = smallest;
+            tail = smallest;
+            if (smallest.next != null) heap.offer(smallest.next);
+        }
+        return dummy.next;
+    }
+
+    static void check(Object expected, Object actual) {
+        String e = String.valueOf(expected), a = String.valueOf(actual);
+        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
+    }
+
+    public static void main(String[] args) {
+        check("[1, 1, 2, 3, 4, 4, 5, 6]", toList(mergeKLists(new ListNode[]{list(1, 4, 5), list(1, 3, 4), list(2, 6)})));
+        check("[]", toList(mergeKLists(new ListNode[]{})));
+        check("[1, 2]", toList(mergeKLists(new ListNode[]{null, list(1, 2)})));
+    }
 }
 ```
 
@@ -354,19 +624,38 @@ static ListNode mergeKLists(ListNode[] lists) {
 
 ::::deep[MedianFinder solution and a randomised check]
 ```java
-static class MedianFinder {
-    private final PriorityQueue<Integer> low = new PriorityQueue<>(Comparator.reverseOrder()); // max-heap
-    private final PriorityQueue<Integer> high = new PriorityQueue<>();                         // min-heap
+import java.util.*;
 
-    void addNum(int num) {
-        low.offer(num);
-        high.offer(low.poll());              // the largest of the low half moves up
-        if (high.size() > low.size()) low.offer(high.poll()); // low may hold one extra
+public class Main {
+    static class MedianFinder {
+        private final PriorityQueue<Integer> low = new PriorityQueue<>(Comparator.reverseOrder()); // max-heap
+        private final PriorityQueue<Integer> high = new PriorityQueue<>();                         // min-heap
+
+        void addNum(int num) {
+            low.offer(num);
+            high.offer(low.poll());              // the largest of the low half moves up
+            if (high.size() > low.size()) low.offer(high.poll()); // low may hold one extra
+        }
+
+        double findMedian() {
+            if (low.size() > high.size()) return low.peek();
+            return ((long) low.peek() + high.peek()) / 2.0;
+        }
     }
 
-    double findMedian() {
-        if (low.size() > high.size()) return low.peek();
-        return ((long) low.peek() + high.peek()) / 2.0;
+    static void check(Object expected, Object actual) {
+        String e = String.valueOf(expected), a = String.valueOf(actual);
+        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
+    }
+
+    public static void main(String[] args) {
+        MedianFinder mf = new MedianFinder();
+        mf.addNum(1); check(1.0, mf.findMedian());
+        mf.addNum(2); check(1.5, mf.findMedian());
+        mf.addNum(3); check(2.0, mf.findMedian());
+        MedianFinder big = new MedianFinder();
+        big.addNum(Integer.MAX_VALUE); big.addNum(Integer.MAX_VALUE);
+        check((double) Integer.MAX_VALUE, big.findMedian());   // no int overflow
     }
 }
 ```
@@ -389,16 +678,33 @@ The trick "always go through `low`, then push its top up to `high`" avoids compa
 **Idea:** store `start → end` in a `TreeMap`. A new interval can only clash with **two** neighbours: the booking that starts just before it (`floorEntry`) and the one just after (`ceilingKey`).
 
 ```java
-static class MyCalendar {
-    private final TreeMap<Integer, Integer> bookings = new TreeMap<>(); // start -> end, [start, end)
+import java.util.*;
 
-    boolean book(int start, int end) {
-        Map.Entry<Integer, Integer> before = bookings.floorEntry(start);
-        if (before != null && before.getValue() > start) return false;  // previous one runs into us
-        Integer nextStart = bookings.ceilingKey(start);
-        if (nextStart != null && nextStart < end) return false;         // we run into the next one
-        bookings.put(start, end);
-        return true;
+public class Main {
+    static class MyCalendar {
+        private final TreeMap<Integer, Integer> bookings = new TreeMap<>(); // start -> end, [start, end)
+
+        boolean book(int start, int end) {
+            Map.Entry<Integer, Integer> before = bookings.floorEntry(start);
+            if (before != null && before.getValue() > start) return false;  // previous one runs into us
+            Integer nextStart = bookings.ceilingKey(start);
+            if (nextStart != null && nextStart < end) return false;         // we run into the next one
+            bookings.put(start, end);
+            return true;
+        }
+    }
+
+    static void check(Object expected, Object actual) {
+        String e = String.valueOf(expected), a = String.valueOf(actual);
+        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
+    }
+
+    public static void main(String[] args) {
+        MyCalendar cal = new MyCalendar();
+        check(true, cal.book(10, 20));
+        check(false, cal.book(15, 25));   // overlaps [10, 20)
+        check(true, cal.book(20, 30));    // touching the edge is fine
+        check(false, cal.book(12, 13));   // fully inside
     }
 }
 ```
@@ -424,16 +730,45 @@ Examples: a job queue ordered by run time is a heap (`DelayQueue`); an order boo
 Inorder on a BST is sorted, so the kth node visited inorder is the answer. Use the iterative version so you can **stop early** instead of visiting the whole tree.
 
 ```java
-static int kthSmallestBST(TreeNode root, int k) {
-    Deque<TreeNode> stack = new ArrayDeque<>();
-    TreeNode cur = root;
-    while (cur != null || !stack.isEmpty()) {
-        while (cur != null) { stack.push(cur); cur = cur.left; }
-        cur = stack.pop();
-        if (--k == 0) return cur.val;      // stop early, no need to visit the rest
-        cur = cur.right;
+import java.util.*;
+
+public class Main {
+    static class TreeNode {
+        int val; TreeNode left, right;
+        TreeNode(int val) { this.val = val; }
+        TreeNode(int val, TreeNode left, TreeNode right) { this.val = val; this.left = left; this.right = right; }
     }
-    throw new IllegalArgumentException("k is larger than the tree size");
+
+    static int kthSmallestBST(TreeNode root, int k) {
+        Deque<TreeNode> stack = new ArrayDeque<>();
+        TreeNode cur = root;
+        while (cur != null || !stack.isEmpty()) {
+            while (cur != null) { stack.push(cur); cur = cur.left; }
+            cur = stack.pop();
+            if (--k == 0) return cur.val;      // stop early, no need to visit the rest
+            cur = cur.right;
+        }
+        throw new IllegalArgumentException("k is larger than the tree size");
+    }
+
+    //        4
+    //      2   6
+    //     1 3 5 7
+    static TreeNode sample() {
+        return new TreeNode(4, new TreeNode(2, new TreeNode(1), new TreeNode(3)),
+                               new TreeNode(6, new TreeNode(5), new TreeNode(7)));
+    }
+
+    static void check(Object expected, Object actual) {
+        String e = String.valueOf(expected), a = String.valueOf(actual);
+        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
+    }
+
+    public static void main(String[] args) {
+        check(1, kthSmallestBST(sample(), 1));
+        check(5, kthSmallestBST(sample(), 5));
+        check(7, kthSmallestBST(sample(), 7));
+    }
 }
 ```
 
@@ -448,14 +783,29 @@ Complexity O(h + k). A common follow-up: "what if the tree changes constantly an
 "Repeatedly take the two largest elements" is a max-heap signal.
 
 ```java
-static int lastStoneWeight(int[] stones) {
-    PriorityQueue<Integer> maxHeap = new PriorityQueue<>(Collections.reverseOrder());
-    for (int s : stones) maxHeap.offer(s);
-    while (maxHeap.size() > 1) {
-        int y = maxHeap.poll(), x = maxHeap.poll();
-        if (y != x) maxHeap.offer(y - x);
+import java.util.*;
+
+public class Main {
+    static int lastStoneWeight(int[] stones) {
+        PriorityQueue<Integer> maxHeap = new PriorityQueue<>(Collections.reverseOrder());
+        for (int s : stones) maxHeap.offer(s);
+        while (maxHeap.size() > 1) {
+            int y = maxHeap.poll(), x = maxHeap.poll();
+            if (y != x) maxHeap.offer(y - x);
+        }
+        return maxHeap.isEmpty() ? 0 : maxHeap.peek();
     }
-    return maxHeap.isEmpty() ? 0 : maxHeap.peek();
+
+    static void check(Object expected, Object actual) {
+        String e = String.valueOf(expected), a = String.valueOf(actual);
+        System.out.println((e.equals(a) ? "OK    " : "FAIL  ") + "expected " + e + ", got " + a);
+    }
+
+    public static void main(String[] args) {
+        check(1, lastStoneWeight(new int[]{2, 7, 4, 1, 8, 1}));
+        check(0, lastStoneWeight(new int[]{3, 3}));
+        check(5, lastStoneWeight(new int[]{5}));
+    }
 }
 ```
 
