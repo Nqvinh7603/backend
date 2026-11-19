@@ -301,6 +301,16 @@ Viết ngắn và kiểm chứng được, để trong Git. Agent quên giữa c
 Không viết được Given/When/Then cho một việc là dấu hiệu yêu cầu còn mơ hồ; nên làm rõ trước khi giao cho agent.
 :::
 
+:::interview[Bạn viết prompt nhờ AI review code hoặc đọc log thế nào để ra kết quả dùng được?]{level=mid}
+**Cho đủ bối cảnh, giới hạn phạm vi, bắt trả lời theo khung cố định có mức độ nghiêm trọng và bằng chứng (dòng code, dòng log), rồi tự kiểm chứng từng phát hiện trước khi tin.**
+
+- Bối cảnh: mục tiêu của thay đổi, ràng buộc (Java 21, Spring Boot 3, không đổi API công khai), diff thay vì cả file, log kèm khoảng thời gian và phiên bản deploy.
+- Khung trả lời: vấn đề nghiêm trọng nhất trước; mỗi phát hiện có vị trí, vì sao sai, cách sửa cụ thể; tách "lỗi đúng/sai" khỏi "góp ý phong cách".
+- Với log: liệt kê lỗi theo thời gian, liên hệ các sự kiện, nói rõ log còn thiếu gì để kết luận, thay vì đoán nguyên nhân.
+- Cấm điều vô ích: "không đưa lời khuyên chung chung", "không viết lại toàn bộ file trừ khi được yêu cầu".
+- Kiểm chứng: chạy test, tái hiện lỗi; AI hay "tìm ra" lỗi không có thật khi bị yêu cầu phải tìm.
+:::
+
 ### Senior
 
 :::interview[Kể một lỗi do AI gây ra mà bạn bắt được. Bạn rút ra gì?]{level=senior}

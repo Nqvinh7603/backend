@@ -290,6 +290,15 @@ More consumers only help if consumers are the bottleneck and some partitions hav
 Separate transient errors (retry) from permanent ones (straight to the DLT). Deserialization errors happen before the listener, so wrap the deserializer in `ErrorHandlingDeserializer`. The DLT needs alerts and a replay tool.
 :::
 
+:::interview[How many partitions can one broker hold? Should you create lots of partitions just in case?]{level=mid}
+**There's no hard limit, but every partition replica costs the broker file handles, memory and replication work; the old ZooKeeper-era guideline was about 4,000 partitions per broker and 200,000 per cluster. A few times your expected need is plenty; don't create thousands "just in case".**
+
+- Each partition is a directory of segments, each segment with `.log`, `.index` and `.timeindex` files: open files grow with partitions × segments.
+- More partitions: producers spread batches thinner (worse compression and batching), failover has more leaders to elect, consumer rebalances take longer.
+- KRaft (mandatory since Kafka 4.0, which removed ZooKeeper) makes metadata and failover much faster and raises cluster-level limits; the per-broker cost remains.
+- Partitions belong to a topic and are spread across brokers; one broker holds partitions of many topics, leader for some and follower for others.
+:::
+
 ### Senior
 
 :::interview[How do you choose the partition count for a new payments topic?]{level=senior}

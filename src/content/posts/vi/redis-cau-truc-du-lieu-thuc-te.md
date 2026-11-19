@@ -452,6 +452,20 @@ Claim bằng script Lua `ZRANGE BYSCORE ... LIMIT` rồi `ZREM` trong cùng lệ
 Pipeline là kỹ thuật phía client: gửi nhiều lệnh một lượt không chờ từng reply, nên lệnh của client khác vẫn xen vào được. `MULTI/EXEC` xếp hàng các lệnh rồi chạy liền không bị xen, nhưng không rollback nếu một lệnh lỗi khi chạy. Hay dùng kết hợp: gửi `MULTI ... EXEC` trong một pipeline.
 :::
 
+:::interview[Redis Pub/Sub, Redis Streams và Kafka: chọn cái nào khi nào?]{level=mid}
+**Pub/Sub khi mất message cũng không sao (đẩy thông báo cho client đang online); Streams khi cần hàng đợi bền nhẹ có consumer group và ack trong hệ thống đã có Redis; Kafka khi cần log bền trên đĩa, giữ nhiều ngày, đọc lại được và throughput rất lớn.**
+
+| | Pub/Sub | Streams | Kafka |
+| --- | --- | --- | --- |
+| Lưu message | không, subscriber offline là mất | có, trong RAM (cắt bằng `MAXLEN`/`MINID`) | có, trên đĩa theo retention |
+| Consumer group, ack | không | có (`XREADGROUP`, `XACK`, pending list) | có (offset theo partition) |
+| Đọc lại | không | có, theo id | có, theo offset hoặc thời gian |
+| Giới hạn | subscriber chậm bị ngắt khi vượt `client-output-buffer-limit pubsub` | dung lượng RAM, AOF/replication quyết định độ bền | vận hành cluster nặng hơn |
+
+- Message của Streams bị treo khi consumer chết: `XAUTOCLAIM` chuyển cho consumer khác sau một thời gian chờ.
+- Redis Cluster: Pub/Sub thường phát tới mọi node; Redis 7 có sharded Pub/Sub (`SPUBLISH`) chỉ đi trong shard của channel.
+:::
+
 ### Senior
 
 :::interview[Thiết kế bảng xếp hạng cho 50 triệu người chơi, cần top 100 và hạng của từng người.]{level=senior}
@@ -475,6 +489,16 @@ Redis tốt nhất là lớp tăng tốc hoặc trạng thái tạm, với ngu�
 **Phần tử đã rời ZSET nên việc bị bỏ, trừ khi claim có visibility timeout.**
 
 Thay vì xoá hẳn, script claim chuyển phần tử sang ZSET processing với score là hạn chót xử lý. Xong việc mới xoá; một job trả lại phần tử quá hạn. Handler phải idempotent (câu lệnh có điều kiện theo trạng thái) vì có thể chạy lại. Thêm lưới an toàn quét DB thưa, vì Redis cũng có thể mất dữ liệu khi failover.
+:::
+
+:::interview[`MULTI/EXEC` và Lua script đều "atomic". Khác nhau ở đâu, khi nào phải dùng Lua?]{level=senior}
+**`MULTI/EXEC` xếp hàng các lệnh rồi chạy liền một mạch, nhưng không đọc được kết quả giữa chừng để rẽ nhánh và không rollback khi một lệnh lỗi. Lua chạy trọn trên server, đọc rồi quyết định được, nên dùng cho "kiểm tra rồi ghi" như rate limiter hay nhả lock đúng chủ.**
+
+- Trong `MULTI`, `GET` chỉ trả `QUEUED`; muốn "đọc rồi ghi có điều kiện" phải `WATCH` key và retry khi `EXEC` trả nil (optimistic). Dưới tranh chấp cao, retry nhiều.
+- Lỗi lúc chạy (sai kiểu dữ liệu) trong `EXEC`: lệnh đó lỗi, các lệnh khác **vẫn được thực hiện**.
+- Lua chặn cả server khi chạy: script dài làm mọi client chờ; quá `busy-reply-threshold` (mặc định 5 giây) Redis trả `BUSY` cho client khác. Giữ script ngắn, không vòng lặp trên tập lớn.
+- Cluster: mọi key trong một script hay một `MULTI` phải cùng slot (dùng hash tag). Truyền key qua `KEYS[]`, không ghép tên key trong script.
+- Redis 7 có Functions (`FUNCTION LOAD`/`FCALL`): Lua được lưu, sao chép như dữ liệu, thay cho `EVALSHA` dễ mất cache script.
 :::
 
 ## Từ vựng tiếng Anh

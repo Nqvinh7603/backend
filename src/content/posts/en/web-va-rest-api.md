@@ -369,6 +369,14 @@ With PUT, any field left out is cleared or reset. Whether a PATCH is idempotent 
 The machine is physical, a VM or a container; the process is a program listening on a port, like an embedded Tomcat on 8080. Client/server is a role in one conversation: a service is a server to the browser and a client when it calls the database or another service.
 :::
 
+:::interview[What's the difference between a URI and a URL?]{level=junior}
+**A URI is a string that identifies a resource; a URL is the kind of URI that also says how to reach it (a scheme such as `https`, a host).**
+
+- `https://shop.vn/orders/42` is both a URI and a URL. `urn:isbn:9780134685991` is a URI but not a URL (it names, it doesn't say where to fetch).
+- For web APIs every address is a URL, so people use the words interchangeably. Spring uses `URI` in `ResponseEntity.created(URI)`.
+- Parts of a URL: scheme, host, port, path, query (`?page=2`), fragment (`#top`, never sent to the server).
+:::
+
 ### Mid
 
 :::interview[What do safe and idempotent mean? Give examples.]{level=mid}
@@ -394,6 +402,15 @@ The server stores the key and the result in the same transaction that creates th
 **CORS is how a server lets other origins read its responses, relaxing the browser's same-origin policy. Postman and curl aren't browsers, so the policy doesn't apply to them.**
 
 A script from origin A can read a response from origin B only if B returns an `Access-Control-Allow-Origin` header that allows A. For non-simple requests (JSON bodies, PUT/PATCH/DELETE, an Authorization header) the browser sends a preflight `OPTIONS` first. The proper fix is server-side CORS configuration with an explicit list of origins (and enabling CORS in Spring Security so the preflight isn't blocked), not disabling checks on the client. CORS is not a replacement for authentication.
+:::
+
+:::interview[Can a GET request have a body?]{level=mid}
+**Syntactically yes, but RFC 9110 says content in a GET has no defined semantics, so proxies, CDNs and client libraries may drop or reject it. Don't design an API that depends on a GET body.**
+
+- Caches key only on the URL (plus headers listed in `Vary`), so two GETs with different bodies get the same cached response.
+- Some clients refuse to send it (browser `fetch` throws), some gateways strip it.
+- A search filter too long for the query string: use `POST /orders/search` (you give up caching and safety on paper), or save the filter and pass its id. The `QUERY` method (safe, with a body) is being standardised by the IETF for exactly this.
+- A familiar exception: Elasticsearch accepts `GET _search` with a body, but also allows `POST`.
 :::
 
 ### Senior

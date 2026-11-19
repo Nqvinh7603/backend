@@ -514,6 +514,14 @@ Concretely: you leak sensitive fields, you hit lazy-loading errors or infinite r
 It adds auto-configuration (beans created based on what's on the classpath, only if you haven't declared your own), starters plus a BOM that pins compatible versions, an embedded server so `java -jar` is enough, and Actuator for health checks and metrics. You can still override every default; run with `--debug` to see which auto-configurations were applied and why.
 :::
 
+:::interview[What should a successful DELETE return? What about deleting twice?]{level=junior}
+**Usually `204 No Content`; `200` with a body if you need to report status, `202 Accepted` if deletion runs in the background. The second delete may return `404` or `204`; idempotency is about server state, not the status code.**
+
+- A body after deletion is rarely useful: the resource is gone. Return the deleted object only when the client really needs it (say, to offer "undo").
+- Pick one convention for the repeat delete and document it. `204` keeps client retries simple; `404` helps catch clients using the wrong id.
+- Soft delete still returns `204`, and a later `GET` returns `404` if, for the client, the resource is gone.
+:::
+
 ### Mid
 
 :::interview[What does "stateless" mean in REST? Is an app with a database still stateless?]{level=mid}
@@ -532,6 +540,15 @@ Each request carries everything needed (a JWT, for example). The payoff is easy 
 **`no-cache` allows storing but requires revalidation before use; `no-store` forbids storing. An ETag is a version tag for a representation.**
 
 With `If-None-Match` the server can answer 304 when nothing changed, and with `If-Match` the ETag provides optimistic concurrency control (412 if someone else changed it first).
+:::
+
+:::interview[How does HTTP caching differ from application-level caching? Can you cache responses for logged-in users?]{level=mid}
+**HTTP caching lives outside the server (browser, CDN, proxy) and is driven by headers; a cache hit never reaches the server. An application cache (Redis, Caffeine) sits behind the controller: you still pay for the request but spare the database. A user-specific response may be cached only by the browser (`private`), never by a shared cache.**
+
+- HTTP caching is the cheapest but hard to revoke: once you've sent `max-age=3600` you can't remove the copy in a user's browser; a CDN at least has a purge API. Good for public, rarely changing data, or with `ETag` for cheap revalidation.
+- An application cache can be invalidated on write and can be keyed per user or per permission.
+- Per RFC 9111, a shared cache must not store a response to a request with `Authorization` unless the response explicitly says `public`, `s-maxage` or `must-revalidate`. The classic incident: someone adds `public` to `/me` and the CDN serves A's profile to B.
+- Sensitive data (balances, personal details): `Cache-Control: no-store`.
 :::
 
 ### Senior

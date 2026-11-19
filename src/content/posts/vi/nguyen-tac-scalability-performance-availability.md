@@ -291,6 +291,16 @@ Danh sách tính năng được tắt và công tắc để tắt phải chuẩn
 N = 3, W = 2, R = 2 là cấu hình phổ biến. Giảm W hoặc R thì nhanh và sẵn sàng hơn nhưng có thể đọc cũ; vẫn có ngoại lệ với ghi chen và đồng hồ lệch, nên quorum không bằng linearizability.
 :::
 
+:::interview[Traffic sắp tăng gấp 10 lần (đợt sale). Bạn chuẩn bị scale thế nào?]{level=senior}
+**Không thêm máy theo cảm tính: ước lượng tải đỉnh, load test để tìm tầng nghẽn đầu tiên, scale tầng đó, rồi lặp lại; đồng thời chuẩn bị cách hệ thống từ chối bớt tải thay vì sập.**
+
+- **Tầng ứng dụng stateless**: scale ngang, autoscale theo CPU hoặc độ dài hàng đợi, nhưng làm nóng trước giờ G vì autoscale chậm hơn đỉnh tải.
+- **Database thường nghẽn trước**: cache cho dữ liệu đọc nhiều, read replica cho truy vấn đọc, đẩy việc ghi không gấp vào hàng đợi. Tính lại connection: 10 lần số pod × pool 20 có thể vượt `max_connections`.
+- **Tách đường nóng**: trang sản phẩm qua CDN, giữ hàng và thanh toán đi đường riêng với giới hạn riêng.
+- **Bảo vệ**: rate limit, hàng đợi chờ (waiting room), tắt tính năng phụ bằng feature flag, timeout và circuit breaker tới dependency.
+- **Xác nhận**: load test ở 10–12 lần với dữ liệu giống thật, xem p99 và lỗi chứ không chỉ throughput; có dashboard và người trực trong đợt sale.
+:::
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu tiếng Anh dùng trong phỏng vấn |

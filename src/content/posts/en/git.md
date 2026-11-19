@@ -270,6 +270,14 @@ Each commit points to a root tree describing the whole directory; only changed f
 With semantic-release or release-please, `fix` bumps the patch, `feat` the minor, `!` or `BREAKING CHANGE` the major. Filtering history by type or scope is trivial. You can enforce the convention with commitlint in a hook or in CI. Combined with "one commit, one idea", reverts and bisects get more precise too.
 :::
 
+:::interview[What's the role of a `pre-commit` hook versus CI? With hooks in place, can you drop the CI checks?]{level=mid}
+**Hooks run on the developer's machine to catch problems early and cheaply; CI is the mandatory gate. You can't drop CI, because hooks aren't committed with the repo by default and anyone can skip them with `--no-verify`.**
+
+- `.git/hooks` isn't part of history. To share hooks across the team: `git config core.hooksPath .githooks` pointing at a committed folder, or tools like pre-commit, Husky or Lefthook.
+- Hooks should be fast (a few seconds): format, lint changed files, block large files or strings that look like secrets. Leave the full test suite to CI.
+- CI runs in a clean environment with pinned tool versions, and branch protection makes passing it a condition for merging.
+:::
+
 ### Senior
 
 :::interview[Explain Git's object model. What is a branch, really?]{level=senior}

@@ -452,6 +452,20 @@ Claim with a Lua script doing `ZRANGE BYSCORE ... LIMIT` and then `ZREM` in the 
 A pipeline is a client-side technique: send many commands in one go without waiting for each reply, so other clients' commands can still interleave. `MULTI/EXEC` queues the commands and runs them as one uninterrupted block, but nothing is rolled back if one command fails at runtime. They are often combined: send `MULTI ... EXEC` inside a pipeline.
 :::
 
+:::interview[Redis Pub/Sub, Redis Streams or Kafka: which one, when?]{level=mid}
+**Pub/Sub when losing a message is fine (pushing notifications to clients that are online); Streams when you need a light durable queue with consumer groups and acks in a system that already runs Redis; Kafka when you need a durable on-disk log kept for days, replayable, at very high throughput.**
+
+| | Pub/Sub | Streams | Kafka |
+| --- | --- | --- | --- |
+| Stores messages | no, offline subscribers miss them | yes, in RAM (trimmed with `MAXLEN`/`MINID`) | yes, on disk per retention |
+| Consumer groups, ack | no | yes (`XREADGROUP`, `XACK`, pending list) | yes (offsets per partition) |
+| Replay | no | yes, by id | yes, by offset or time |
+| Limits | slow subscribers are disconnected past `client-output-buffer-limit pubsub` | RAM size; AOF/replication decide durability | heavier cluster to operate |
+
+- Stream entries stuck with a dead consumer: `XAUTOCLAIM` hands them to another consumer after an idle time.
+- Redis Cluster: classic Pub/Sub is broadcast to every node; Redis 7 adds sharded Pub/Sub (`SPUBLISH`) that stays within the channel's shard.
+:::
+
 ### Senior
 
 :::interview[Design a leaderboard for 50 million players, with the top 100 and each player's rank.]{level=senior}
@@ -475,6 +489,16 @@ Redis is at its best as an acceleration layer or for temporary state, with the s
 **The element has left the ZSET, so the job is dropped, unless the claim has a visibility timeout.**
 
 Instead of deleting it outright, the claim script moves the element into a processing ZSET with the processing deadline as the score. It is deleted only when the work is done; a job returns overdue elements. The handler must be idempotent (a conditional statement on the state) because it may run again. Add an infrequent database scan as a safety net, since Redis can also lose data on failover.
+:::
+
+:::interview[`MULTI/EXEC` and Lua scripts are both "atomic". How do they differ, and when must you use Lua?]{level=senior}
+**`MULTI/EXEC` queues commands and runs them back to back, but you can't read a result midway to branch on it, and it doesn't roll back when one command fails. Lua runs entirely on the server and can read then decide, so use it for check-then-write such as a rate limiter or releasing a lock only if you own it.**
+
+- Inside `MULTI`, `GET` just returns `QUEUED`; a conditional read-then-write needs `WATCH` on the key and a retry when `EXEC` returns nil (optimistic). Under heavy contention that's a lot of retries.
+- A runtime error inside `EXEC` (wrong type): that command fails, the others **still run**.
+- Lua blocks the whole server while it runs: a long script makes every client wait; past `busy-reply-threshold` (5 seconds by default) Redis answers other clients with `BUSY`. Keep scripts short, no loops over large sets.
+- Cluster: every key in one script or one `MULTI` must hash to the same slot (use hash tags). Pass keys via `KEYS[]`, never build key names inside the script.
+- Redis 7 adds Functions (`FUNCTION LOAD`/`FCALL`): Lua stored and replicated as data, replacing `EVALSHA` and its easily lost script cache.
 :::
 
 ## Useful phrases for interviews

@@ -393,6 +393,16 @@ Tên service trong path giúp gateway route bằng một quy tắc prefix và m�
 All-or-nothing dễ hiểu, client retry cả lô. Partial success trả 207 hoặc 200 với danh sách trạng thái; khi đó retry phải idempotent (thêm lại phần tử đã có không được lỗi), nên dùng upsert hoặc ON CONFLICT DO NOTHING. Ghi hành vi vào tài liệu và có test cho trường hợp lỗi giữa lô.
 :::
 
+:::interview[Một màn hình mobile phải gọi 5 API mới hiện được. Bạn xử lý thế nào?]{level=senior}
+**Đo trước xem vấn đề là độ trễ hay số lần gọi; nếu đúng là chậm thì thêm một lớp gộp phía server (BFF hoặc API composition) trả đúng dữ liệu màn hình cần, gọi các service song song bên trong.**
+
+- 5 lần gọi tuần tự trên mạng di động 150 ms RTT là gần 1 giây chỉ để chờ mạng; gọi song song qua HTTP/2 có thể đủ nếu các lời gọi độc lập.
+- **BFF** (backend for frontend): một service nhỏ của team mobile, gọi song song tới user, order, promotion... với timeout riêng từng nhánh, phần phụ lỗi thì trả thiếu (`promotions: null`) thay vì lỗi cả màn hình.
+- **GraphQL** khi có nhiều màn hình với nhu cầu dữ liệu khác nhau; cái giá là phải chống query quá nặng và cache khó hơn.
+- Không nên: bắt service lõi thêm endpoint theo từng màn hình, làm lõi dính vào UI.
+- Đi kèm: trace xuyên các nhánh, cache ở BFF cho phần ít đổi, giới hạn fan-out để một màn hình không gọi 30 service.
+:::
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu tiếng Anh dùng trong phỏng vấn |

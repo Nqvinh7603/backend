@@ -394,6 +394,16 @@ A service name in the path lets the gateway route with one prefix rule and each 
 All-or-nothing is easy to reason about; the client retries the whole batch. Partial success returns 207, or 200 with a status list; then retries must be idempotent: re-adding an existing item must not fail, so use an upsert or ON CONFLICT DO NOTHING. Document the behaviour and test the failure-in-the-middle case.
 :::
 
+:::interview[A mobile screen needs 5 API calls before it can render. How do you handle it?]{level=senior}
+**Measure first whether the problem is latency or call count; if it really is slow, add a server-side aggregation layer (a BFF or API composition) that returns exactly what the screen needs and calls the services in parallel.**
+
+- Five sequential calls on a 150 ms RTT mobile network is close to a second of pure waiting; parallel calls over HTTP/2 may be enough if they're independent.
+- **BFF** (backend for frontend): a small service owned by the mobile team that calls user, order, promotion... in parallel with a timeout per branch, and degrades the optional parts (`promotions: null`) instead of failing the whole screen.
+- **GraphQL** when many screens need different shapes of data; the price is guarding against expensive queries and harder caching.
+- Avoid: making core services add one endpoint per screen, which couples the core to the UI.
+- Along with it: tracing across branches, caching in the BFF for rarely changing parts, and a fan-out limit so one screen doesn't call 30 services.
+:::
+
 ## Useful phrases for interviews
 
 - "Strictly speaking, idempotency is about the server's state, not about getting the same response back."

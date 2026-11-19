@@ -485,6 +485,23 @@ Also: never print secrets, never pass them as command-line arguments, never run 
 In return, merge conflicts are rare and feedback is fast. Git Flow allows longer-lived branches but needs pipelines for `develop` and `release/*`, and late integration means bugs surface late.
 :::
 
+:::interview[How does a Jenkins declarative pipeline differ from a scripted one?]{level=mid}
+**Declarative has a fixed structure `pipeline { agent … stages { stage { steps } } post { } }` that is validated before it runs and is easy to read; scripted is free-form Groovy inside `node { }`, more flexible but prone to turning into hard-to-maintain code. Default to declarative.**
+
+- Declarative gives you `when`, `post { failure { } }`, `options { timeout(...) }`, `parallel`, and restarting from a stage.
+- For complex logic, use a small `script { }` block or a shared library rather than writing the whole pipeline scripted.
+- Either way it belongs in a `Jenkinsfile` in the same repo (pipeline as code), reviewed like code.
+:::
+
+:::interview[The build passes on your machine but fails in CI. How do you debug it?]{level=mid}
+**Treat it as an environment difference until proven otherwise: read the log from the first error, compare tool versions and configuration, then reproduce with the exact CI image locally.**
+
+- Usual suspects: a different JDK or Maven/Gradle; timezone or locale (number and date formats); case-sensitive file systems on Linux; different test order or parallel runs exposing tests that depend on each other; a stale dependency cache; a missing secret or environment variable; a smaller CI runner making tests with `sleep` time out.
+- Reproduce: run the build inside the same container image as CI (`docker run … mvn -B verify`), turn on verbose logs (`-e -X`), keep test reports as artifacts.
+- Fails only sometimes: a flaky test. Mark it, quarantine it and fix it; don't just hit "re-run".
+- Prevent: pin tool versions (Maven wrapper, `.java-version`, images with fixed tags) and build in the same container in both places.
+:::
+
 ### Senior
 
 :::interview[A deploy fails after the migration has already run. How do you roll back?]{level=senior}
@@ -507,6 +524,16 @@ This only holds if the team follows expand → contract: no renaming or dropping
 **Pin actions to a commit SHA, restrict `GITHUB_TOKEN` permissions, expose secrets only to jobs that truly need them, and allow only approved actions.**
 
 The 2025 `tj-actions/changed-files` incident showed that tags can be moved to malicious code. Also: use OIDC so credentials expire quickly, separate deploy jobs (with secrets) from build jobs (which run lots of external code), and let Dependabot propose SHA updates for review.
+:::
+
+:::interview[What is Infrastructure as Code, and what tends to go wrong with Terraform?]{level=senior}
+**IaC means describing infrastructure (networks, databases, clusters, permissions) in files in Git and letting a tool make reality match, instead of clicking in a console; that makes it reviewable, reproducible and auditable. What goes wrong most is state and drift.**
+
+- Terraform is declarative; `plan` compares against the **state file** to list changes, `apply` performs them. The pipeline should run `plan` on the PR and `apply` after approval.
+- State holds resource ids and also secrets: keep it in a remote backend with locking (S3 + DynamoDB lock, Terraform Cloud...), encrypted, never in Git.
+- Drift: someone edits in the console, and the next `apply` overwrites it or `plan` shows surprise changes. Restrict manual edits and run `plan` on a schedule to detect drift.
+- Destructive changes: a `plan` saying `-/+ destroy and then create replacement` for a database means stop; use `prevent_destroy` on resources that hold data.
+- Not the same as configuration tools (Ansible): Terraform creates resources, Ansible installs and configures inside machines.
 :::
 
 ## Useful phrases for interviews

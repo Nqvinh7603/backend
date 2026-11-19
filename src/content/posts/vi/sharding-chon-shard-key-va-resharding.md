@@ -209,6 +209,15 @@ Range theo thời gian gần như luôn tạo điểm nóng ở khoảng mới n
 Ví dụ `user_id` cho đơn hàng: lịch sử đơn của user nằm một shard, `bigint` nhỏ, hàng triệu giá trị, user không bao giờ đổi id.
 :::
 
+:::interview[Thêm một node vào vòng consistent hashing thì bao nhiêu key di chuyển, và di chuyển từ đâu?]{level=mid}
+**Khoảng 1/(N+1) số key, và chỉ lấy từ node đứng ngay sau vị trí mới theo chiều kim đồng hồ.**
+
+- Node mới chiếm một đoạn vòng; key rơi vào đoạn đó trước đây thuộc node kế tiếp, giờ thuộc node mới. Mọi key khác giữ nguyên chỗ.
+- So với `hash % N`: đổi N từ 4 lên 5 làm khoảng 80% key đổi chỗ, vì `h % 4` và `h % 5` chỉ trùng nhau 1/5 số trường hợp.
+- Gỡ node thì ngược lại: key của nó dồn sang node kế tiếp. Không có virtual node, node kế tiếp đó gánh gấp đôi, nên cần vnode để chia đều phần dồn sang.
+- Cài đặt Java: `TreeMap<Long, Node>` và `ceilingEntry(hash)`, quay về `firstEntry()` khi vượt cuối vòng; tra cứu O(log(số điểm trên vòng)).
+:::
+
 ### Senior
 
 :::interview[Bảng transaction của hệ thống thanh toán, bạn shard thế nào?]{level=senior}
@@ -233,6 +242,15 @@ Kênh rất lớn làm partition quá to, nên thêm bucket thời gian vào par
 **Không scatter-gather trên API; duy trì một bản sao dữ liệu theo shop_id (bảng phụ shard theo shop_id hoặc index Elasticsearch) cập nhật bất đồng bộ.**
 
 Nguồn sự thật vẫn là bảng shard theo user. Bản sao được cập nhật qua outbox/CDC → Kafka, chấp nhận trễ vài giây, có job đối soát. Shop rất lớn có thể cần shard phụ theo `(shop_id, tháng)`.
+:::
+
+:::interview[Virtual node giải quyết vấn đề gì, và chọn bao nhiêu vnode mỗi node?]{level=senior}
+**Vnode chia mỗi node thật thành nhiều điểm trên vòng, để tải chia đều hơn và phần dồn khi một node chết rải ra nhiều node; đổi lại tốn metadata và làm rebalancing, repair phức tạp hơn.**
+
+- Với vài điểm mỗi node, đoạn vòng giữa các điểm rất lệch: có node giữ gấp hai, ba lần node khác. Độ lệch giảm khoảng theo 1/√v khi tăng số vnode v.
+- Node mạnh hơn nhận nhiều vnode hơn, tức là có trọng số theo dung lượng.
+- Cái giá: bảng định tuyến lớn hơn (N × v điểm), mỗi node là hàng xóm của rất nhiều node nên streaming dữ liệu và repair chạm nhiều máy. Cassandra từng mặc định 256 token mỗi node, bản 4.0 hạ xuống 16 kèm thuật toán cấp token cân bằng, vì 256 làm repair và availability tệ hơn.
+- Thực tế: vài chục tới vài trăm vnode cho cache phân tán phía client; cho database thì theo mặc định của sản phẩm. Phương án khác: rendezvous hashing (không cần vòng) hoặc hash slot cố định kiểu Redis Cluster (16.384 slot, di chuyển cả slot).
 :::
 
 ## Từ vựng tiếng Anh

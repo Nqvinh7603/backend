@@ -368,6 +368,14 @@ Với PUT, field nào không gửi coi như bị xoá hoặc về mặc định.
 Máy là vật lý, VM hay container; tiến trình là chương trình đang lắng nghe trên một port, như Tomcat nhúng nghe 8080. Client/server là vai trò trong một lần giao tiếp: một service vừa là server với trình duyệt vừa là client khi gọi database hay service khác.
 :::
 
+:::interview[URI và URL khác nhau thế nào?]{level=junior}
+**URI là chuỗi định danh một tài nguyên; URL là loại URI cho biết cách tới được tài nguyên đó (có scheme như `https`, có host).**
+
+- `https://shop.vn/orders/42` vừa là URI vừa là URL. `urn:isbn:9780134685991` là URI nhưng không phải URL (chỉ đặt tên, không nói lấy ở đâu).
+- Với API web, mọi địa chỉ đều là URL nên hai từ thường dùng lẫn nhau. Spring dùng `URI` trong `ResponseEntity.created(URI)`.
+- Các phần của URL: scheme, host, port, path, query (`?page=2`), fragment (`#top`, không gửi lên server).
+:::
+
 ### Mid
 
 :::interview[Safe và idempotent là gì? Cho ví dụ.]{level=mid}
@@ -393,6 +401,15 @@ Server lưu key cùng kết quả trong cùng transaction với việc tạo đ�
 **CORS là cách server cho phép origin khác đọc response, vượt qua same-origin policy của trình duyệt. Postman và curl không phải trình duyệt nên không áp chính sách này.**
 
 Script của origin A chỉ đọc được response từ origin B nếu B trả `Access-Control-Allow-Origin` cho phép A. Với request không "đơn giản" (JSON, PUT/PATCH/DELETE, header Authorization), trình duyệt gửi preflight `OPTIONS` trước. Sửa đúng là cấu hình CORS ở server với danh sách origin cụ thể (và bật CORS trong Spring Security để preflight không bị chặn), không phải tắt kiểm tra ở client. CORS không thay thế xác thực.
+:::
+
+:::interview[GET có được gửi body không?]{level=mid}
+**Về cú pháp thì được, nhưng RFC 9110 nói body của GET không có ngữ nghĩa nào được định nghĩa, nên proxy, CDN, thư viện client có thể bỏ hoặc từ chối nó. Đừng thiết kế API dựa vào body của GET.**
+
+- Cache chỉ dùng URL (và header trong `Vary`) làm khoá, nên hai GET khác body sẽ nhận cùng response đã cache.
+- Một số client không cho gửi (`fetch` của trình duyệt báo lỗi), một số gateway cắt body.
+- Bộ lọc tìm kiếm quá dài cho query string: dùng `POST /orders/search` (chấp nhận mất cache và tính safe trên giấy), hoặc rút gọn bộ lọc thành một id đã lưu. Phương thức `QUERY` (safe, có body) đang được IETF chuẩn hoá cho đúng nhu cầu này.
+- Ngoại lệ quen thuộc: Elasticsearch nhận `GET _search` có body, nhưng cũng cho dùng `POST`.
 :::
 
 ### Senior

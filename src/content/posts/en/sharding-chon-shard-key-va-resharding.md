@@ -209,6 +209,15 @@ Range by time almost always creates a hot spot on the newest range. Hash loses r
 Example: `user_id` for orders. A user's order history sits on one shard, a `bigint` is small, there are millions of values, and a user never changes their id.
 :::
 
+:::interview[You add a node to a consistent hashing ring. How many keys move, and from where?]{level=mid}
+**About 1/(N+1) of the keys, and only from the node right after the new position, clockwise.**
+
+- The new node takes a slice of the ring; keys in that slice used to belong to the next node and now belong to the new one. Every other key stays put.
+- Compare `hash % N`: going from 4 to 5 nodes moves about 80% of keys, because `h % 4` and `h % 5` agree only one time in five.
+- Removing a node is the reverse: its keys fall to the next node. Without virtual nodes that next node takes double load, so vnodes are what spread the extra load.
+- In Java: a `TreeMap<Long, Node>` and `ceilingEntry(hash)`, wrapping to `firstEntry()` past the end; lookup is O(log(points on the ring)).
+:::
+
 ### Senior
 
 :::interview[How would you shard the transaction table of a payment system?]{level=senior}
@@ -233,6 +242,15 @@ Very large channels make partitions too big, so they add a time bucket to the pa
 **No scatter-gather on the API; keep a copy of the data keyed by shop_id (a side table sharded by shop_id, or an Elasticsearch index) updated asynchronously.**
 
 The source of truth is still the table sharded by user. The copy is updated through outbox/CDC → Kafka, accepts a few seconds of delay, and has a reconciliation job. Very large shops may need a secondary shard by `(shop_id, month)`.
+:::
+
+:::interview[What problem do virtual nodes solve, and how many per node should you use?]{level=senior}
+**Vnodes split each physical node into many points on the ring, so load spreads more evenly and a dead node's share lands on many nodes; the cost is more metadata and more complex rebalancing and repair.**
+
+- With a few points per node, ring segments are very uneven: some nodes own two or three times as much as others. The imbalance shrinks roughly as 1/√v as you add vnodes v.
+- A bigger machine gets more vnodes, which gives you weighting by capacity.
+- The cost: a bigger routing table (N × v points), and each node neighbours many others, so data streaming and repair touch many machines. Cassandra used to default to 256 tokens per node; 4.0 dropped it to 16 plus a balanced token allocation algorithm, because 256 hurt repair and availability.
+- In practice: tens to a few hundred vnodes for a client-side distributed cache; for a database, follow the product's default. Alternatives: rendezvous hashing (no ring) or fixed hash slots like Redis Cluster (16,384 slots, moved whole).
 :::
 
 ## Useful phrases for interviews

@@ -437,6 +437,14 @@ Open the file, keep one side or combine them, remove the `<<<<<<< ======= >>>>>>
 If the target branch has no new commits since the feature branch was created, Git moves its pointer to the feature branch's last commit. If both moved on, Git does a three-way merge using the merge base and creates a merge commit with two parents. `git merge --no-ff` forces a merge commit even when a fast-forward is possible, to keep a visible trace of the feature.
 :::
 
+:::interview[What is a detached HEAD, and is it dangerous?]{level=junior}
+**HEAD points straight at a commit instead of at a branch, usually after `git checkout <hash>` or checking out a tag. Looking around is safe; the danger is that new commits made there belong to no branch and are easy to lose.**
+
+- To keep the work: `git switch -c fix/from-tag` before you move elsewhere.
+- Already moved away: the commits are still in `git reflog` (by default 90 days for entries still reachable, 30 days for unreachable ones); create a branch from that hash.
+- CI often checks out in detached state (a specific commit); that's normal.
+:::
+
 ### Mid
 
 :::interview[Merge vs rebase: what's the difference and when do you use each?]{level=mid}
@@ -467,6 +475,20 @@ Losing the fine-grained commits makes it harder to bisect within the PR. If the 
 **When you need one specific commit on another branch without merging the whole branch, classically backporting a hotfix from main to an older release branch.**
 
 Risks: you get duplicate-content commits with different hashes on two branches, which can conflict when those branches later merge. The picked commit may also depend on other commits the target branch doesn't have. Use `-x` to record where it came from.
+:::
+
+:::interview[How do `git reset --soft`, `--mixed` and `--hard` differ?]{level=mid}
+**All three move the current branch to the target commit; they differ in whether they touch the staging area and working tree: `--soft` keeps both, `--mixed` (the default) resets staging but keeps files, `--hard` overwrites the files too.**
+
+| Command | Branch/HEAD | Staging area | Working tree |
+| --- | --- | --- | --- |
+| `reset --soft HEAD~2` | back 2 commits | kept, the 2 commits' changes are already staged | kept |
+| `reset --mixed HEAD~2` | back 2 commits | matches the target, changes become unstaged | kept |
+| `reset --hard HEAD~2` | back 2 commits | matches the target | **overwritten**, uncommitted changes lost |
+
+- `--soft` is a quick way to squash the last few commits: `reset --soft HEAD~3`, then `commit`.
+- Uncommitted changes lost to `--hard` can't be recovered from the reflog (they were never commits); commits you moved past can.
+- A branch already pushed and shared: use `revert`, not reset.
 :::
 
 ### Senior

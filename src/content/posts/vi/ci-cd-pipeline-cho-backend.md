@@ -485,6 +485,23 @@ Thêm: không in secret ra log, không truyền qua tham số dòng lệnh, khô
 Đổi lại, xung đột merge ít và feedback nhanh. Git Flow cho phép nhánh sống lâu hơn nhưng cần pipeline cho `develop` và `release/*`, tích hợp muộn nên lỗi lộ ra muộn.
 :::
 
+:::interview[Jenkins declarative pipeline và scripted pipeline khác nhau thế nào?]{level=mid}
+**Declarative có cú pháp cố định `pipeline { agent … stages { stage { steps } } post { } }`, được kiểm tra trước khi chạy, dễ đọc; scripted là Groovy tự do trong `node { }`, linh hoạt hơn nhưng dễ thành code khó bảo trì. Mặc định chọn declarative.**
+
+- Declarative có sẵn `when`, `post { failure { } }`, `options { timeout(...) }`, `parallel`, và restart từ một stage.
+- Logic phức tạp: đặt vào `script { }` nhỏ hoặc shared library, không viết cả pipeline bằng scripted.
+- Cả hai đều nên nằm trong `Jenkinsfile` cùng repo (pipeline as code), review như code.
+:::
+
+:::interview[Build chạy ở máy dev thì pass mà trên CI thì fail. Bạn debug thế nào?]{level=mid}
+**Coi đó là khác biệt môi trường cho tới khi chứng minh được điều ngược lại: đọc log từ lỗi đầu tiên, so phiên bản công cụ và cấu hình, rồi tái hiện bằng đúng image CI trên máy mình.**
+
+- Hay gặp: khác JDK hoặc Maven/Gradle; timezone, locale (định dạng số, ngày); hệ file phân biệt hoa thường trên Linux; thứ tự test khác hoặc chạy song song lộ ra test phụ thuộc nhau; cache dependency cũ; thiếu secret hoặc biến môi trường; CI ít CPU/RAM làm test có `sleep` bị timeout.
+- Tái hiện: chạy lệnh build trong cùng container image với CI (`docker run … mvn -B verify`), bật log chi tiết (`-e -X`), giữ lại báo cáo test làm artifact.
+- Lỗi lúc có lúc không là test flaky: đánh dấu, cách ly và sửa, không bấm "re-run" cho qua.
+- Phòng: ghim phiên bản công cụ (Maven wrapper, `.java-version`, image có tag cố định), build trong container giống nhau ở cả hai nơi.
+:::
+
 ### Senior
 
 :::interview[Deploy lỗi sau khi migration đã chạy. Bạn rollback thế nào?]{level=senior}
@@ -507,6 +524,16 @@ Thêm: không in secret ra log, không truyền qua tham số dòng lệnh, khô
 **Ghim action theo commit SHA, giới hạn `permissions` của `GITHUB_TOKEN`, chỉ đưa secret vào job thật sự cần, và chỉ cho phép action đã duyệt.**
 
 Vụ `tj-actions/changed-files` năm 2025 cho thấy tag có thể bị dời sang code độc hại. Thêm: dùng OIDC để credential hết hạn nhanh, tách job deploy (có secret) khỏi job build (chạy nhiều code bên ngoài), và để Dependabot cập nhật SHA có review.
+:::
+
+:::interview[Infrastructure as Code là gì, và cái gì dễ sai khi dùng Terraform?]{level=senior}
+**IaC là mô tả hạ tầng (mạng, database, cluster, quyền) bằng file trong Git rồi để công cụ tạo cho khớp, thay vì bấm tay trên console; nhờ vậy review, tái tạo và audit được. Chỗ dễ sai nhất là state và drift.**
+
+- Terraform khai báo trạng thái mong muốn; `plan` so với **state file** để ra danh sách thay đổi, `apply` thực hiện. Pipeline nên chạy `plan` ở PR, `apply` sau khi duyệt.
+- State chứa id tài nguyên và cả secret: để ở backend từ xa có khoá (S3 + DynamoDB lock, Terraform Cloud...), mã hoá, không commit vào Git.
+- Drift: ai đó sửa tay trên console, lần `apply` sau ghi đè hoặc `plan` báo thay đổi lạ. Khoá quyền sửa tay, chạy `plan` định kỳ để phát hiện.
+- Thay đổi phá huỷ: `plan` ghi `-/+ destroy and then create replacement` cho database là dấu hiệu phải dừng lại; dùng `prevent_destroy` cho tài nguyên có dữ liệu.
+- Phân biệt với công cụ cấu hình máy (Ansible): Terraform tạo tài nguyên, Ansible cài và cấu hình bên trong máy.
 :::
 
 ## Từ vựng tiếng Anh

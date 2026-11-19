@@ -291,6 +291,16 @@ The list of features to switch off, and the switches themselves, must be prepare
 N = 3, W = 2, R = 2 is a common setup. Lowering W or R is faster and more available but may read stale data; there are still edge cases with concurrent writes and clock skew, so a quorum is not linearizability.
 :::
 
+:::interview[Traffic is about to grow tenfold (a big sale). How do you prepare to scale?]{level=senior}
+**Don't add machines by feel: estimate the peak, load-test to find the first tier that breaks, scale that tier, and repeat; at the same time prepare how the system sheds load instead of falling over.**
+
+- **Stateless app tier**: scale out and autoscale on CPU or queue depth, but pre-warm before the start because autoscaling lags a sudden peak.
+- **The database usually breaks first**: cache read-heavy data, send read queries to replicas, push non-urgent writes through a queue. Redo the connection maths: ten times the pods × a pool of 20 can exceed `max_connections`.
+- **Split the hot path**: product pages via a CDN; stock reservation and payment on their own path with their own limits.
+- **Protection**: rate limits, a waiting room, feature flags to turn off extras, timeouts and circuit breakers to dependencies.
+- **Verify**: load-test at 10–12× with realistic data, watch p99 and errors rather than just throughput; have dashboards and people on call during the sale.
+:::
+
 ## Useful phrases for interviews
 
 - "During a network partition we have to choose between consistency and availability."

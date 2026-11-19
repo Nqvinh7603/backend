@@ -290,6 +290,15 @@ Thêm consumer chỉ giúp khi consumer là nút cổ chai và còn partition ch
 Tách lỗi tạm thời (retry) với lỗi vĩnh viễn (DLT ngay). Lỗi deserialize xảy ra trước listener nên phải bọc bằng `ErrorHandlingDeserializer`. DLT cần cảnh báo và công cụ replay.
 :::
 
+:::interview[Một broker chứa được bao nhiêu partition? Có nên tạo thật nhiều partition cho chắc?]{level=mid}
+**Không có giới hạn cứng, nhưng mỗi partition replica tốn file handle, bộ nhớ và công replicate trên broker; hướng dẫn cũ thời ZooKeeper là khoảng 4.000 partition mỗi broker, 200.000 mỗi cluster. Tạo dư vài lần nhu cầu là đủ, không tạo hàng nghìn "cho chắc".**
+
+- Mỗi partition là một thư mục với nhiều segment, mỗi segment có file `.log`, `.index`, `.timeindex`: số file mở tăng theo partition × segment.
+- Nhiều partition hơn: producer chia batch mỏng hơn (giảm hiệu quả nén và batching), failover phải bầu nhiều leader hơn, rebalance của consumer lâu hơn.
+- KRaft (bắt buộc từ Kafka 4.0, không còn ZooKeeper) làm metadata và failover nhanh hơn nhiều, nới giới hạn cấp cluster; chi phí trên từng broker vẫn còn.
+- Partition thuộc topic, được rải lên các broker; một broker giữ partition của nhiều topic, vừa leader của cái này vừa follower của cái kia.
+:::
+
 ### Senior
 
 :::interview[Bạn chọn số partition cho topic thanh toán mới thế nào?]{level=senior}

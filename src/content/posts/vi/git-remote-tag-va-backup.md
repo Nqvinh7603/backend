@@ -292,6 +292,15 @@ Gỡ khỏi index bằng `git rm --cached .env` rồi commit; file trên đĩa v
 Lên `2.4.0` là có tính năng mới, nâng cấp an toàn; lên `3.0.0` thì phải đọc changelog vì có breaking change. Bản `0.x` được coi là chưa ổn định.
 :::
 
+:::interview[`git stash` khác `git commit` thế nào, khi nào dùng stash?]{level=junior}
+**Stash cất tạm thay đổi chưa xong ra khỏi working tree để chuyển việc nhanh, chỉ nằm ở máy mình; commit là điểm lưu cố định trong lịch sử, push và review được.**
+
+- Dùng stash khi đang dở tay mà phải sang branch khác sửa gấp: `git stash push -m "wip login"`, xong việc thì `git stash pop`.
+- Mặc định stash bỏ qua file chưa track; thêm `-u` để cất cả chúng.
+- Stash không push lên remote và dễ quên, chồng nhiều stash là khó nhớ cái nào của việc gì. Việc dở kéo dài hơn một buổi: commit WIP lên branch riêng rồi sau squash, an toàn hơn.
+- `stash pop` gặp conflict thì stash **không** bị xoá; giải quyết xong tự `git stash drop`.
+:::
+
 ### Mid
 
 :::interview[Push code lên GitHub mỗi ngày đã đủ làm backup chưa?]{level=mid}

@@ -410,6 +410,15 @@ Mỗi partition là một log append-only có thứ tự. Consumer group lưu of
 Record trong một partition được đọc đúng thứ tự ghi. Muốn sự kiện của một thực thể đúng thứ tự thì dùng id của thực thể làm key, vì cùng key luôn vào cùng partition.
 :::
 
+:::interview[Consumer chưa đọc thì Kafka có giữ message mãi không?]{level=junior}
+**Không. Kafka xoá theo retention của topic (mặc định `retention.ms` = 7 ngày, `retention.bytes` không giới hạn), bất kể consumer đã đọc hay chưa; consumer chậm quá retention sẽ mất dữ liệu.**
+
+- Kafka xoá cả **segment** (file log khoảng 1 GB mặc định), và không bao giờ xoá segment đang ghi, nên dữ liệu có thể nằm lâu hơn retention một chút.
+- Consumer quay lại với offset đã bị xoá: `auto.offset.reset` quyết định nhảy về đầu hiện có (`earliest`) hay cuối (`latest`), tức là mất hoặc bỏ qua một đoạn mà không báo lỗi.
+- Topic `cleanup.policy=compact` giữ bản cuối cùng của mỗi key thay vì xoá theo thời gian, dùng cho dữ liệu dạng "trạng thái hiện tại".
+- Theo dõi consumer lag tính theo thời gian, cảnh báo trước khi lag tiến gần retention.
+:::
+
 ### Mid
 
 :::interview[Vì sao Kafka đạt throughput cao dù ghi xuống đĩa?]{level=mid}

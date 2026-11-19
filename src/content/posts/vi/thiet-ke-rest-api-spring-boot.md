@@ -514,6 +514,14 @@ Cụ thể: lộ field nhạy cảm, dính lỗi lazy loading hoặc vòng lặp
 Nó thêm auto-configuration (tạo bean dựa trên thư viện có trên classpath, chỉ khi bạn chưa tự khai báo), starter cùng BOM để chốt version tương thích, server nhúng để chạy bằng `java -jar`, và Actuator cho health check, metrics. Bạn vẫn override được mọi mặc định; chạy với `--debug` để xem auto-config nào được bật và vì sao.
 :::
 
+:::interview[DELETE thành công nên trả gì? Xoá lần hai thì sao?]{level=junior}
+**Thường trả `204 No Content`; trả `200` kèm body nếu cần báo trạng thái, `202 Accepted` nếu việc xoá chạy nền. Xoá lần hai trả `404` hoặc `204` đều được, vì idempotent nói về trạng thái server, không về mã trả về.**
+
+- Body sau khi xoá ít khi có ích: tài nguyên đã không còn. Trả lại object vừa xoá chỉ khi client thật sự cần (ví dụ để hiện "hoàn tác").
+- Chọn một quy ước cho xoá lần hai và ghi vào tài liệu. `204` giúp client retry đơn giản; `404` giúp phát hiện client gọi sai id.
+- Soft delete vẫn trả `204`, và `GET` sau đó trả `404` nếu với client tài nguyên đã biến mất.
+:::
+
 ### Mid
 
 :::interview["Stateless" trong REST nghĩa là gì? App có database thì còn stateless không?]{level=mid}
@@ -532,6 +540,15 @@ Mỗi request tự mang đủ thông tin (ví dụ JWT). Lợi ích là scale ng
 **`no-cache` cho lưu nhưng phải xác nhận lại với server trước khi dùng; `no-store` cấm lưu. ETag là phiên bản của representation.**
 
 Dùng ETag với `If-None-Match` để server trả 304 khi chưa đổi, và với `If-Match` để làm optimistic concurrency control (412 nếu đã bị người khác sửa).
+:::
+
+:::interview[HTTP caching và cache trong ứng dụng khác nhau thế nào? Có cache response của user đã đăng nhập được không?]{level=mid}
+**HTTP caching nằm ngoài server (trình duyệt, CDN, proxy), điều khiển bằng header, request trúng cache không tới server. Cache trong ứng dụng (Redis, Caffeine) nằm sau controller, vẫn tốn một request nhưng đỡ DB. Response riêng của user chỉ được cache ở trình duyệt (`private`), không ở cache dùng chung.**
+
+- HTTP cache rẻ nhất nhưng khó thu hồi: đã phát `max-age=3600` thì không xoá được bản trong trình duyệt người dùng; CDN thì có API purge. Hợp dữ liệu công khai, ít đổi, hoặc dùng `ETag` để hỏi lại rẻ.
+- Cache trong ứng dụng thu hồi chủ động được (xoá key khi ghi), cache được theo user, theo phân quyền.
+- Theo RFC 9111, cache dùng chung không được lưu response cho request có `Authorization`, trừ khi response ghi rõ `public`, `s-maxage` hoặc `must-revalidate`. Lỗi kinh điển: thêm `public` cho `/me` và CDN trả hồ sơ người A cho người B.
+- Dữ liệu nhạy cảm (số dư, thông tin cá nhân): `Cache-Control: no-store`.
 :::
 
 ### Senior

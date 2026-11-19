@@ -270,6 +270,14 @@ Mỗi commit trỏ tới một tree gốc mô tả toàn bộ thư mục; chỉ 
 semantic-release hay release-please: `fix` tăng patch, `feat` tăng minor, `!` hoặc `BREAKING CHANGE` tăng major. Lọc lịch sử theo type hoặc scope dễ dàng. Ép quy ước bằng commitlint trong hook hoặc CI. Kết hợp "một commit một ý" thì revert và bisect cũng chính xác hơn.
 :::
 
+:::interview[Git hook `pre-commit` và CI khác vai trò thế nào? Có hook rồi bỏ kiểm tra trên CI được không?]{level=mid}
+**Hook chạy trên máy dev để báo lỗi sớm và rẻ; CI là cổng bắt buộc. Không bỏ được CI, vì hook không được commit theo repo một cách mặc định và ai cũng bỏ qua được bằng `--no-verify`.**
+
+- Thư mục `.git/hooks` không nằm trong lịch sử. Muốn cả team dùng chung: `git config core.hooksPath .githooks` với thư mục được commit, hoặc công cụ như pre-commit, Husky, Lefthook.
+- Hook nên nhanh (vài giây): format, lint file vừa đổi, chặn file lớn hoặc chuỗi giống secret. Test đầy đủ để CI chạy.
+- CI chạy trên môi trường sạch, cùng phiên bản công cụ, và branch protection buộc phải pass mới merge được.
+:::
+
 ### Senior
 
 :::interview[Giải thích object model của Git. Branch thực chất là gì?]{level=senior}

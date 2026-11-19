@@ -318,6 +318,16 @@ You need short DNS TTLs, a low `networkaddress.cache.ttl`, socket timeouts to de
 15 minutes matches `tcp_retries2=15`. Check idle timeouts on the path (NAT Gateway, NLB 350 seconds); `tcpdump` shows retransmits with no ACK. Fix: `maxLifetime` shorter than that timeout, the pool's `keepaliveTime`, and socket timeouts.
 :::
 
+:::interview[A Spring Boot service is overloaded. Where do requests queue, and why does the client sometimes see a connect timeout and sometimes 502, 503 or 504?]{level=senior}
+**Requests wait in a chain of queues: the OS TCP backlog, Tomcat's connection limit, the thread pool's queue, then the DB connection pool. The symptom depends on which one is full: a full backlog gives connect timeout/refused; a proxy that waits too long gives 504; an upstream that's dead or drops the connection gives 502; no healthy upstream or a limiter rejecting gives 503.**
+
+- Tomcat (NIO) defaults: `maxThreads` 200 worker threads, `maxConnections` 8,192, `acceptCount` 100 for the OS backlog once `maxConnections` is reached. When even the backlog is full, the OS drops or refuses new connections: Tomcat doesn't send a 503 here.
+- A request accepted but waiting for a thread or a DB connection: the client sees a **read timeout**; Hikari logs `Connection is not available, request timed out after 30000ms`.
+- With a proxy in front: waiting past `proxy_read_timeout` is **504**; a backend that refuses, resets or sends a broken response is **502**; all backends marked down is **502/503** depending on the proxy.
+- Diagnose: a thread dump (how many threads wait in `getConnection` or on outbound HTTP), metrics `tomcat.threads.busy` and `hikaricp.connections.pending`, `ss -lnt` to see Recv-Q on the listening socket.
+- Root fixes: short timeouts to dependencies, concurrency limits, and returning 503 early on purpose (load shedding) instead of letting queues grow without bound.
+:::
+
 ## Useful phrases for interviews
 
 - "A fresh HTTPS call costs about three round trips before the first byte."

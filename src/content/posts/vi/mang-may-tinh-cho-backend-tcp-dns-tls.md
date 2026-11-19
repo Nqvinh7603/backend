@@ -318,6 +318,16 @@ Cần TTL DNS ngắn, `networkaddress.cache.ttl` thấp, socket timeout để ph
 15 phút khớp `tcp_retries2=15`. Kiểm tra idle timeout trên đường (NAT Gateway, NLB 350 giây), `tcpdump` thấy retransmit không ACK. Sửa: `maxLifetime` ngắn hơn timeout đó, `keepaliveTime` của pool, và socket timeout.
 :::
 
+:::interview[Service Spring Boot quá tải. Request xếp hàng ở đâu, và vì sao lúc thì client thấy connect timeout, lúc thì 502, 503 hay 504?]{level=senior}
+**Request chờ qua nhiều hàng đợi: backlog TCP của OS, giới hạn connection của Tomcat, hàng đợi của thread pool, rồi pool connection DB. Đầy ở tầng nào thì triệu chứng ở tầng đó: backlog đầy là connect timeout/refused, proxy chờ quá lâu là 504, upstream chết hoặc đóng kết nối là 502, không còn upstream khoẻ hoặc bị limiter từ chối là 503.**
+
+- Tomcat (NIO) mặc định: `maxThreads` 200 luồng xử lý, `maxConnections` 8.192, `acceptCount` 100 là backlog của OS khi đã đủ `maxConnections`. Hết cả backlog thì OS bỏ hoặc từ chối kết nối mới: Tomcat không trả 503 ở đây.
+- Request đã vào nhưng chờ luồng hoặc chờ connection DB: client thấy **read timeout**; Hikari báo `Connection is not available, request timed out after 30000ms`.
+- Có proxy phía trước: proxy chờ quá `proxy_read_timeout` là **504**; backend refuse, reset, hoặc trả response hỏng là **502**; mọi backend bị đánh dấu down là **502/503** tuỳ proxy.
+- Chẩn đoán: thread dump (bao nhiêu luồng đang chờ `getConnection` hay chờ HTTP ra ngoài), metric `tomcat.threads.busy`, `hikaricp.connections.pending`, `ss -lnt` xem Recv-Q của socket đang listen.
+- Chữa gốc: timeout ngắn tới dependency, giới hạn đồng thời, trả 503 sớm có chủ ý (load shedding) thay vì để hàng đợi dài vô hạn.
+:::
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu tiếng Anh dùng trong phỏng vấn |

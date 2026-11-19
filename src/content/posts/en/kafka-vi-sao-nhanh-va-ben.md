@@ -410,6 +410,15 @@ Each partition is an ordered append-only log. A consumer group stores its read o
 Records in one partition are read in the order they were written. If one entity's events must be ordered, use the entity id as the key, because the same key always goes to the same partition.
 :::
 
+:::interview[If consumers haven't read a message, does Kafka keep it forever?]{level=junior}
+**No. Kafka deletes by the topic's retention (by default `retention.ms` = 7 days, `retention.bytes` unlimited), whether or not anyone has consumed the data; a consumer that falls behind by more than the retention loses data.**
+
+- Kafka deletes whole **segments** (log files of about 1 GB by default) and never the active one, so data can stay a bit longer than the retention.
+- A consumer returning with an offset that no longer exists: `auto.offset.reset` decides whether it jumps to the earliest remaining (`earliest`) or the end (`latest`), silently losing or skipping a range.
+- A topic with `cleanup.policy=compact` keeps the latest record per key instead of deleting by time, for "current state" data.
+- Monitor consumer lag in time units and alert well before it approaches the retention.
+:::
+
 ### Mid
 
 :::interview[Why does Kafka achieve high throughput even though it writes to disk?]{level=mid}

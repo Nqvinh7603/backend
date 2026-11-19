@@ -301,6 +301,16 @@ Keep it short and checkable, in Git. Agents forget between sessions, so this fil
 If you can't write Given/When/Then for a task, the requirement is still vague; clarify it before handing it to an agent.
 :::
 
+:::interview[How do you prompt an AI to review code or analyse logs so the result is actually usable?]{level=mid}
+**Give it enough context, narrow the scope, require a fixed answer structure with severity and evidence (code lines, log lines), then verify each finding yourself before trusting it.**
+
+- Context: the goal of the change, constraints (Java 21, Spring Boot 3, no public API changes), the diff rather than whole files, logs with their time window and the deployed version.
+- Answer structure: most severe issues first; each finding with location, why it's wrong, a concrete fix; correctness issues separated from style suggestions.
+- For logs: list errors in time order, correlate events, and state what's missing from the logs to conclude, instead of guessing a cause.
+- Forbid what's useless: "no generic advice", "don't rewrite the whole file unless asked".
+- Verify: run the tests, reproduce the bug; an AI asked to find problems will happily "find" ones that don't exist.
+:::
+
 ### Senior
 
 :::interview[Tell me about an AI-introduced bug you caught. What did you learn?]{level=senior}

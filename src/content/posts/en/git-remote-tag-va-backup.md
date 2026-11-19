@@ -292,6 +292,15 @@ Remove it from the index with `git rm --cached .env` and commit; the file stays 
 Moving to `2.4.0` gives you new features and is safe to upgrade; moving to `3.0.0` means reading the changelog, because something breaks. A `0.x` version is considered unstable.
 :::
 
+:::interview[How is `git stash` different from `git commit`, and when do you stash?]{level=junior}
+**Stash puts unfinished changes aside so you can switch tasks quickly, and it lives only on your machine; a commit is a permanent point in history that you can push and review.**
+
+- Stash when you're mid-change and must jump to another branch for a hotfix: `git stash push -m "wip login"`, then `git stash pop` when you're back.
+- By default stash ignores untracked files; add `-u` to include them.
+- Stashes aren't pushed and are easy to forget; a pile of them is hard to tell apart. For work left unfinished longer than a session, a WIP commit on its own branch (squashed later) is safer.
+- If `stash pop` hits a conflict, the stash is **not** dropped; resolve it, then `git stash drop` yourself.
+:::
+
 ### Mid
 
 :::interview[Is pushing to GitHub every day enough of a backup?]{level=mid}

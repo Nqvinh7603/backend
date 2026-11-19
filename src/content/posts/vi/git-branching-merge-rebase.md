@@ -437,6 +437,14 @@ Mở file, giữ một bên hoặc kết hợp, xoá các marker `<<<<<<< ======
 Nếu nhánh đích chưa có commit mới kể từ lúc tách nhánh, Git dời con trỏ lên commit cuối của nhánh feature. Nếu cả hai đều đi tiếp, Git làm three-way merge dựa trên merge base và tạo merge commit có hai cha. `git merge --no-ff` ép tạo merge commit kể cả khi fast-forward được, để giữ dấu vết của feature.
 :::
 
+:::interview[Detached HEAD là gì, có nguy hiểm không?]{level=junior}
+**HEAD trỏ thẳng vào một commit thay vì vào một branch, thường do `git checkout <hash>` hoặc checkout một tag. Xem code thì an toàn; nguy hiểm là commit mới tạo ở trạng thái này không thuộc branch nào và dễ bị bỏ quên.**
+
+- Muốn giữ việc vừa làm: `git switch -c fix/from-tag` trước khi chuyển đi chỗ khác.
+- Lỡ chuyển đi rồi: commit vẫn nằm trong `git reflog` (mặc định giữ 90 ngày với commit còn reachable từ reflog, 30 ngày với commit unreachable), tạo branch từ hash đó là cứu được.
+- CI hay checkout ở trạng thái detached (theo một commit cụ thể); đó là bình thường.
+:::
+
 ### Mid
 
 :::interview[Merge và rebase khác nhau thế nào? Khi nào dùng cái nào?]{level=mid}
@@ -467,6 +475,20 @@ Mất chi tiết commit nhỏ làm khó bisect bên trong PR. Nếu nhánh featu
 **Dùng khi cần đưa một commit cụ thể sang nhánh khác mà không merge cả nhánh, điển hình là đưa hotfix từ main sang nhánh release cũ.**
 
 Rủi ro: commit trùng nội dung nhưng khác hash ở hai nhánh, về sau merge hai nhánh có thể conflict. Commit được pick cũng có thể phụ thuộc vào commit khác chưa có ở nhánh đích. Dùng `-x` để ghi nguồn gốc.
+:::
+
+:::interview[`git reset --soft`, `--mixed` và `--hard` khác nhau thế nào?]{level=mid}
+**Cả ba đều dời branch hiện tại về commit đích; khác nhau ở chỗ có đụng vào staging area và working tree không: `--soft` giữ cả hai, `--mixed` (mặc định) xoá staging nhưng giữ file, `--hard` ghi đè cả file.**
+
+| Lệnh | Branch/HEAD | Staging area | Working tree |
+| --- | --- | --- | --- |
+| `reset --soft HEAD~2` | lùi 2 commit | giữ, thay đổi của 2 commit nằm sẵn ở staged | giữ |
+| `reset --mixed HEAD~2` | lùi 2 commit | khớp commit đích, thay đổi thành unstaged | giữ |
+| `reset --hard HEAD~2` | lùi 2 commit | khớp commit đích | **ghi đè**, mất thay đổi chưa commit |
+
+- `--soft` là cách nhanh để gộp vài commit cuối thành một: `reset --soft HEAD~3` rồi `commit`.
+- Thay đổi chưa commit mất do `--hard` thì reflog không cứu được (chưa từng là commit); commit bị lùi thì cứu được bằng reflog.
+- Branch đã push lên nhánh chung: dùng `revert`, không reset.
 :::
 
 ### Senior
