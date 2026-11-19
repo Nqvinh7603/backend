@@ -251,7 +251,7 @@ System.out.println(response.version() + " " + response.statusCode());   // HTTP_
 ```
 
 ::::deep[Keep-alive, TIME_WAIT, HTTP/2 giữa các service và HTTP/3]
-- **Keep-alive.** HTTP/1.1 đã giữ connection lại sau response; pool của client dựa vào đó. Tạo client mới cho mỗi request còn có thể làm cạn port tạm (ephemeral port) vì quá nhiều connection nằm ở trạng thái `TIME_WAIT`.
+- **Keep-alive.** HTTP/1.1 đã giữ connection lại sau response; pool của client dựa vào đó. Tạo client mới cho mỗi request còn có thể làm cạn port tạm (ephemeral port) vì quá nhiều connection nằm ở trạng thái `TIME_WAIT`. Số đo thật một connection mới (DNS + TCP + TLS 1.3, khoảng 166 ms so với 52 ms khi dùng lại) và TIME_WAIT nằm ở bên nào có ở [Mạng máy tính cho backend](/posts/mang-may-tinh-cho-backend-tcp-dns-tls).
 - **HTTP/2 giữa các service.** gRPC chạy trên HTTP/2 nên hưởng multiplexing và streaming. Tomcat trong Spring Boot bật HTTP/2 bằng `server.http2.enabled=true`; nhưng nếu đã terminate TLS ở load balancer thì đoạn LB → app thường vẫn là HTTP/1.1, và vậy cũng ổn. Chọn REST hay gRPC giữa backend, và vì sao server push của HTTP/2 coi như đã bị bỏ, có ở [bài giao tiếp đồng bộ](/posts/giao-tiep-dong-bo-rest-grpc-http2).
 - **HTTP/3** thường chỉ xuất hiện ở CDN hoặc load balancer phía trước. Ứng dụng Java phía sau hiếm khi phải tự nói QUIC.
 ::::

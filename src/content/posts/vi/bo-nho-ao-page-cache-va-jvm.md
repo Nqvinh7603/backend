@@ -125,6 +125,8 @@ $ java -XX:MaxRAMPercentage=75 -XX:+PrintFlagsFinal -version | grep MaxHeapSize
    size_t MaxHeapSize = 402653184       # 384 MB
 ```
 
+Đặt cờ này vào image ở đâu, cùng Dockerfile nhiều stage và cách đọc `OOMKilled`, có ở [Docker cho Spring Boot](/posts/docker-cho-spring-boot).
+
 Kết quả NMT dưới đây: heap mới commit 8 MB mà RSS đã 152 MB. Thứ đáng xem là **committed** và RSS; reserved (chỉ giữ chỗ địa chỉ) gần 2 GB không liên quan tới memory limit.
 
 ::::deep[Thí nghiệm NMT: 64 MB direct buffer và 200 thread trong container 512 MB]
@@ -249,7 +251,7 @@ Code ứng dụng cũng dùng được annotation này, nhưng phải mở bằn
 | malloc, thư viện native, khác | 100 MB | dư cho glibc arena, zip, SSL |
 | **Tổng** | **khoảng 1,65 GB** | |
 
-Cộng khoảng 20% dư: limit **2 GiB**, `-Xmx1g` (hoặc `MaxRAMPercentage=50`), request bằng limit. Kiểm chứng bằng load test, so NMT với working set của pod. Nếu working set tăng mãi trong khi heap ổn định, nghi leak ngoài heap (direct buffer, số thread tăng dần, glibc arena; thử `MALLOC_ARENA_MAX=2`).
+Cộng khoảng 20% dư: limit **2 GiB**, `-Xmx1g` (hoặc `MaxRAMPercentage=50`), request bằng limit. Kiểm chứng bằng load test, so NMT với working set của pod. Nếu working set tăng mãi trong khi heap ổn định, nghi leak ngoài heap (direct buffer, số thread tăng dần, glibc arena; thử `MALLOC_ARENA_MAX=2`). Rò rỉ ngoài heap thường chỉ lộ ra sau vài giờ, nên cần soak test như trong [Performance test](/posts/performance-test-load-stress-soak).
 ::::
 
 ### Bài 2: Đo false sharing

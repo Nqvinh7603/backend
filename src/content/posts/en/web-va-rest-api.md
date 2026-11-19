@@ -252,7 +252,7 @@ System.out.println(response.version() + " " + response.statusCode());   // HTTP_
 ```
 
 ::::deep[Keep-alive, TIME_WAIT, HTTP/2 between services and HTTP/3]
-- **Keep-alive.** HTTP/1.1 already keeps the connection open after the response, and client pools build on that. Building a new client per request can also exhaust ephemeral ports because too many connections sit in `TIME_WAIT`.
+- **Keep-alive.** HTTP/1.1 already keeps the connection open after the response, and client pools build on that. Building a new client per request can also exhaust ephemeral ports because too many connections sit in `TIME_WAIT`. Measured cost of a new connection (DNS + TCP + TLS 1.3, about 166 ms versus 52 ms when reused) and which side holds TIME_WAIT are in [Networking for backend engineers](/en/posts/mang-may-tinh-cho-backend-tcp-dns-tls).
 - **HTTP/2 between services.** gRPC runs on HTTP/2, so it gets multiplexing and streaming. Tomcat in Spring Boot enables HTTP/2 with `server.http2.enabled=true`, but if TLS is terminated at the load balancer, the LB-to-app hop is often still HTTP/1.1, and that's fine. Choosing REST or gRPC between backends, and why HTTP/2 server push is effectively dead, is in [the synchronous communication post](/en/posts/giao-tiep-dong-bo-rest-grpc-http2).
 - **HTTP/3** usually lives at the CDN or load balancer in front. The Java application behind it rarely speaks QUIC itself.
 ::::

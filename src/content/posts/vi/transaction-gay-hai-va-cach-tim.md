@@ -166,7 +166,7 @@ conn_id | idle_s | trx_age_s | trx_rows_locked | last_statement
 Không có một nút duy nhất; mỗi tầng chặn một kiểu lỗi.
 
 - **Ứng dụng:** `@Transactional(timeout = ...)` của Spring huỷ transaction quá hạn ở câu lệnh kế tiếp; timeout của HTTP client giới hạn tổng thời gian request. Rẻ, nhưng không bắt được connection bị leak.
-- **Pool:** `leakDetectionThreshold` của HikariCP bắt connection mượn quá lâu, chỉ ghi log chứ không tự huỷ.
+- **Pool:** `leakDetectionThreshold` của HikariCP bắt connection mượn quá lâu, chỉ ghi log chứ không tự huỷ. Các tham số khác của pool (`maxLifetime`, `keepaliveTime`, `connectionTimeout`) có ở [Connection pool và HikariCP](/posts/connection-pool-hikaricp).
 - **Database:** `innodb_lock_wait_timeout` / `lock_timeout` cho chờ lock; `statement_timeout` (PostgreSQL) hoặc `max_execution_time` (MySQL, chỉ cho `SELECT`) cho từng câu; `idle_in_transaction_session_timeout` (PostgreSQL) cắt transaction đứng yên. Đặt quá thấp thì job batch hợp lệ bị giết, nên đặt theo role/user: thấp cho web app, cao hơn cho job.
 - **Giám sát:** cảnh báo theo tuổi transaction già nhất và HLL hoặc số dead tuple. Bắt được mọi kiểu, nhưng chỉ báo chứ không chặn.
 :::

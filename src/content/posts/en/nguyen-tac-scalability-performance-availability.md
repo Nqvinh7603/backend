@@ -124,7 +124,7 @@ A sensible order: scale out the stateless application tier first (cheap), scale 
 **Key idea:** set goals with throughput and **p99** (e.g. ≥ 10K QPS, p99 < 250 ms), find the bottleneck with measurements, decide whether the load is CPU- or I/O-bound, fix that spot, then measure again. Optimization is a loop, not a step.
 
 - **Throughput:** RPS, QPS, TPS, Mbps.
-- **Latency:** use **p99** (99% of requests are faster than this). Max is for reference only because one unlucky request skews it; the average hides the slow tail.
+- **Latency:** use **p99** (99% of requests are faster than this). Max is for reference only because one unlucky request skews it; the average hides the slow tail. Checking a p99 target with a load test that fails when it misses the SLO, without the tool under-reporting p99 (coordinated omission), is covered in [Performance testing](/en/posts/performance-test-load-stress-soak).
 
 | | CPU-bound | I/O-bound |
 | --- | --- | --- |

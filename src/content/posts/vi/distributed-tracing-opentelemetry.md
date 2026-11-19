@@ -405,7 +405,7 @@ SDK không gửi từng span ngay mà đưa vào `BatchSpanProcessor`: hàng đ�
 
 - **Đồng hồ lệch** (clock skew): span của hai máy dùng hai đồng hồ, lệch vài mili giây làm span con trông như bắt đầu trước span cha. Chạy NTP/chrony; khi đọc waterfall, tin thời lượng từng span hơn vị trí tương đối giữa các máy.
 - **Dữ liệu nhạy cảm**: instrumentation có thể ghi câu SQL (tham số được làm sạch mặc định), URL có token trong query string, header. Lọc ở Collector bằng processor `attributes`/`redaction` trước khi dữ liệu rời hạ tầng.
-- **Chi phí ở service**: agent thêm vài phần trăm CPU và vài chục MB heap; đo trước và sau khi bật. Tắt instrumentation không cần (`OTEL_INSTRUMENTATION_<NAME>_ENABLED=false`) nếu một thư viện tạo quá nhiều span vụn.
+- **Chi phí ở service**: agent thêm vài phần trăm CPU và vài chục MB heap; đo trước và sau khi bật. Tắt instrumentation không cần (`OTEL_INSTRUMENTATION_<NAME>_ENABLED=false`) nếu một thư viện tạo quá nhiều span vụn. Đo trước và sau thế nào cho đúng (cùng mức tải, so p99, không so trung bình) có ở [Performance test](/posts/performance-test-load-stress-soak).
 - **Thời gian lưu**: trace có giá trị vài ngày tới vài tuần; đặt TTL cho bảng ClickHouse thay vì giữ mãi.
 
 ## Bài tập

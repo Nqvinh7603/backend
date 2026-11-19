@@ -405,7 +405,7 @@ The SDK doesn't send each span as it ends; it hands it to the `BatchSpanProcesso
 
 - **Clock skew**: spans from two machines use two clocks, and a few milliseconds of skew makes a child span look like it started before its parent. Run NTP/chrony; when reading a waterfall, trust each span's duration more than the relative position of spans from different machines.
 - **Sensitive data**: instrumentation can record SQL (parameters are sanitised by default), URLs with tokens in the query string, headers. Filter in the Collector with the `attributes`/`redaction` processors before data leaves your infrastructure.
-- **Cost in the service**: the agent adds a few percent of CPU and some tens of MB of heap; measure before and after. Disable instrumentations you don't need (`OTEL_INSTRUMENTATION_<NAME>_ENABLED=false`) if a library produces lots of tiny spans.
+- **Cost in the service**: the agent adds a few percent of CPU and some tens of MB of heap; measure before and after. Disable instrumentations you don't need (`OTEL_INSTRUMENTATION_<NAME>_ENABLED=false`) if a library produces lots of tiny spans. How to measure before and after properly (same load, compare p99, not averages) is in [Performance testing](/en/posts/performance-test-load-stress-soak).
 - **Retention**: traces are valuable for days to a few weeks; set a TTL on the ClickHouse tables instead of keeping them forever.
 
 ## Exercises

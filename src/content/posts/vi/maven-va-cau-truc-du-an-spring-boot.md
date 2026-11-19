@@ -341,7 +341,7 @@ Spring-Boot-Lib: BOOT-INF/lib/
 Spring-Boot-Layers-Index: BOOT-INF/layers.idx
 ```
 
-`java -jar` chạy `JarLauncher`; launcher dựng classloader đọc được jar lồng trong jar, rồi mới gọi `main` của `ShopApplication`. File `layers.idx` chia jar thành lớp (thư viện ít đổi, code hay đổi) để build Docker image tận dụng cache.
+`java -jar` chạy `JarLauncher`; launcher dựng classloader đọc được jar lồng trong jar, rồi mới gọi `main` của `ShopApplication`. File `layers.idx` chia jar thành lớp (thư viện ít đổi, code hay đổi) để build Docker image tận dụng cache. Dockerfile tách fat jar thành layer để sửa code chỉ đẩy vài KB có ở [Docker cho Spring Boot](/posts/docker-cho-spring-boot).
 
 **jar hay war**: jar chạy độc lập là mặc định và hợp với container. War chỉ cần khi phải deploy lên Tomcat hay server ứng dụng có sẵn, hoặc khi dùng JSP.
 

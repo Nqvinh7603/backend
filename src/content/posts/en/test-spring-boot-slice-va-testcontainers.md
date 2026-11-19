@@ -271,7 +271,7 @@ Why to prefer the real DB over H2 (syntax, date functions, locking, collation) i
 - Avoid `@DirtiesContext`; it throws the context away and forces a restart. There's usually a cheaper way to clean data.
 - Turn on `org.springframework.test.context.cache=DEBUG` logging to see how many contexts were created and the hit rate.
 - The cache holds at most 32 contexts by default (`spring.test.context.cache.maxSize`); an evicted context is closed, and a container bound to it may stop too.
-- Split groups: unit and slice tests run on every build (`surefire`); integration tests with Testcontainers can move to `failsafe` (`*IT.java`) and run in parallel on CI.
+- Split groups: unit and slice tests run on every build (`surefire`); integration tests with Testcontainers can move to `failsafe` (`*IT.java`) and run in parallel on CI. A GitHub Actions pipeline that runs both groups with `./mvnw verify`, Testcontainers included, is in [CI/CD for a Spring Boot backend](/en/posts/ci-cd-pipeline-cho-backend).
 
 ## 8. Testing changes in Spring Boot 4
 

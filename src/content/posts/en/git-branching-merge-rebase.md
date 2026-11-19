@@ -254,7 +254,7 @@ gitGraph
   merge release/1.1
 ```
 
-The slides' advice to "branch off the latest release" fits Git Flow or a release-branch model. With trunk-based development you always branch off the latest `main`.
+The slides' advice to "branch off the latest release" fits Git Flow or a release-branch model. With trunk-based development you always branch off the latest `main`. The pipeline that goes with trunk-based development (CI on PRs, merging to `main` deploys to staging, releases by tag) is in [CI/CD for a Spring Boot backend](/en/posts/ci-cd-pipeline-cho-backend).
 
 The senior view: the DORA research (the book *Accelerate*) found that high-performing teams tend to use short-lived branches and integrate continuously. Git Flow isn't "wrong", but its costs (late merges, big conflicts, slow releases) only pay off when you must maintain several versions. When choosing, ask three questions: *How often do we deploy? Do we support multiple versions at once? Are our automated tests trustworthy enough to keep `main` green?*
 

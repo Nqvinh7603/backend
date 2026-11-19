@@ -125,6 +125,8 @@ $ java -XX:MaxRAMPercentage=75 -XX:+PrintFlagsFinal -version | grep MaxHeapSize
    size_t MaxHeapSize = 402653184       # 384 MB
 ```
 
+Where to put this flag in the image, along with a multi-stage Dockerfile and how to read `OOMKilled`, is in [Docker for Spring Boot](/en/posts/docker-cho-spring-boot).
+
 In the NMT run below, the heap has committed only 8 MB but RSS is already 152 MB. What matters is **committed** and RSS; the nearly 2 GB reserved (address space only held) has nothing to do with the memory limit.
 
 ::::deep[NMT experiment: 64 MB of direct buffers and 200 threads in a 512 MB container]
@@ -249,7 +251,7 @@ Application code can use the annotation too, but needs `--add-exports java.base/
 | malloc, native libraries, other | 100 MB | headroom for glibc arenas, zip, SSL |
 | **Total** | **about 1.65 GB** | |
 
-Add about 20%: limit **2 GiB**, `-Xmx1g` (or `MaxRAMPercentage=50`), request equal to limit. Verify with a load test, comparing NMT with the pod's working set. If the working set keeps growing while the heap is flat, suspect an off-heap leak (direct buffers, a growing thread count, glibc arenas; try `MALLOC_ARENA_MAX=2`).
+Add about 20%: limit **2 GiB**, `-Xmx1g` (or `MaxRAMPercentage=50`), request equal to limit. Verify with a load test, comparing NMT with the pod's working set. If the working set keeps growing while the heap is flat, suspect an off-heap leak (direct buffers, a growing thread count, glibc arenas; try `MALLOC_ARENA_MAX=2`). Off-heap leaks often show up only after hours, which is what a soak test is for ([Performance testing](/en/posts/performance-test-load-stress-soak)).
 ::::
 
 ### Exercise 2: Measuring false sharing

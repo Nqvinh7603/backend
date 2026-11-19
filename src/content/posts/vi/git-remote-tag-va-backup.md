@@ -169,7 +169,7 @@ Slide có hình dòng thời gian phát hành: vài bản `0.9.x` beta, rồi `1
 - `0.y.z` là **chưa ổn định**: API đổi lúc nào cũng được, nên bản `0.9` "beta" trên slide chưa hứa gì. `1.0.0` là cam kết API công khai đầu tiên.
 - Hậu tố pre-release (`2.0.0-rc.1`, `1.0.0-beta.2`) xếp **trước** bản chính thức tương ứng.
 
-Liên hệ Conventional Commits ở [phần 1](/posts/git): `fix` → PATCH, `feat` → MINOR, `!` hoặc `BREAKING CHANGE:` → MAJOR. Tool như semantic-release đọc lịch sử commit rồi tự chọn số tiếp theo.
+Liên hệ Conventional Commits ở [phần 1](/posts/git): `fix` → PATCH, `feat` → MINOR, `!` hoặc `BREAKING CHANGE:` → MAJOR. Tool như semantic-release đọc lịch sử commit rồi tự chọn số tiếp theo. Trong pipeline, Git tag `v1.4.0` thành tag SemVer của image và kích hoạt release: xem [CI/CD cho backend](/posts/ci-cd-pipeline-cho-backend).
 
 Tag khác branch ở chỗ nó không tự di chuyển khi có commit mới.
 

@@ -37,6 +37,8 @@ Tomcat has 200 threads by default; when a third party hangs, they get held one b
 | **Read timeout** (or a whole-request timeout) | waiting for the response | the provider's real p99 plus a margin, not "30 seconds to be safe" |
 | **Deadline** (overall operation timeout) | every call, retries included | within your own API's promise, e.g. 3 s |
 
+How a connect timeout, a refused connection and a reset differ at the TCP level is in [Networking for backend engineers](/en/posts/mang-may-tinh-cho-backend-tcp-dns-tls).
+
 Between internal services, gRPC has deadlines built in and propagates them through every hop, so downstream services know how much time is left; see [Communication in system design: REST, gRPC, HTTP/2](/en/posts/giao-tiep-dong-bo-rest-grpc-http2).
 
 ```java
@@ -80,6 +82,8 @@ A transient failure is one that clears on its own within seconds (a network blip
 2. **Is it safe to resend?** GET is safe. A POST that creates a transaction is only safe if the other side supports an **idempotency key**: the same key returns the previous result instead of creating a second transaction. Without one, a timeout on a money transfer is an "unknown" state: query the status before resending. Designing keys is covered in the [idempotency post](/en/posts/idempotency-trong-he-thong-phan-tan).
 3. **How long to wait between attempts?** **Exponential backoff** (the wait doubles after each attempt) with a cap, plus **jitter** (a random wait) so thousands of clients don't retry at the same instant.
 
+On your own side, deploy so callers never see those 503s: readiness, graceful shutdown and rolling updates are in [Deployment strategies](/en/posts/chien-luoc-deploy-rolling-blue-green-canary).
+
 ```java
 static Result callWithRetry(HttpClient http, HttpRequest req, int maxAttempts,
                             Duration base, Duration cap) throws Exception {
@@ -112,7 +116,7 @@ This is a minimal version to show the mechanics. In production add: honouring th
 :::pitfall[Retrying at several layers multiplies requests exponentially]{level=senior}
 The gateway retries 3 times, service A retries 3 times when calling B, and B retries 3 times when calling the provider. When the provider slows down, one user request becomes 27 requests to them, exactly when they're overloaded: a "retry storm".
 
-Rule: retry at **one** layer only, usually the one closest to the third party; the layers above fail fast. Add a **retry budget** (e.g. retries may not exceed 10% of successful requests in the recent window) and a circuit breaker to stop retrying when the other side is clearly down.
+Rule: retry at **one** layer only, usually the one closest to the third party; the layers above fail fast. Add a **retry budget** (e.g. retries may not exceed 10% of successful requests in the recent window) and a circuit breaker to stop retrying when the other side is clearly down. To see a retry storm before it happens for real, run a stress test ([Performance testing](/en/posts/performance-test-load-stress-soak)).
 :::
 
 Whether to retry inside the request or push to a queue depends on whether the user needs the answer now.
@@ -169,7 +173,7 @@ static final class Breaker {
 ```
 ::::
 
-A **bulkhead** (named after the sealed compartments in a ship's hull) caps concurrent calls to each third party, with a semaphore or a dedicated pool. A slow SMS provider can then hold at most 20 threads without dragging the payment flow down. With virtual threads (Java 21), threads are no longer scarce, but bulkheads still protect connection pools, memory and the third party itself.
+A **bulkhead** (named after the sealed compartments in a ship's hull) caps concurrent calls to each third party, with a semaphore or a dedicated pool. A slow SMS provider can then hold at most 20 threads without dragging the payment flow down. With virtual threads (Java 21), threads are no longer scarce, but bulkheads still protect connection pools, memory and the third party itself. The DB connection pool and HTTP client pools (Apache HttpClient defaults to 5 connections per host) that a bulkhead protects are covered in [Connection pooling and HikariCP](/en/posts/connection-pool-hikaricp).
 
 In Spring Boot 3, use Resilience4j rather than writing your own.
 

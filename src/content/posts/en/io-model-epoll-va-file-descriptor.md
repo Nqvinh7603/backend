@@ -152,7 +152,7 @@ A system that lives on long-lived connections: the WebSocket gateway holding 10 
 **Threading.** "One connection, one thread" makes a thread wait on I/O, parse, and run business logic. Creating and destroying threads is expensive, so we pool them, and the pool becomes the ceiling.
 
 :::pitfall[Ephemeral ports limit the client side, not the server]{level=senior}
-A TCP connection is identified by a four-tuple (source IP, source port, destination IP, destination port), so a server listening on 8080 can accept millions of connections from different clients. The port limit only bites **outbound**: connections to the **same** destination IP:port have about 28,000 source ports (`ip_local_port_range` defaults to 32768–60999). Each actively closed connection keeps its port in TIME_WAIT for 60 seconds. The symptom is `Cannot assign requested address`; the fix is keep-alive and connection pooling.
+A TCP connection is identified by a four-tuple (source IP, source port, destination IP, destination port), so a server listening on 8080 can accept millions of connections from different clients. The port limit only bites **outbound**: connections to the **same** destination IP:port have about 28,000 source ports (`ip_local_port_range` defaults to 32768–60999). Each actively closed connection keeps its port in TIME_WAIT for 60 seconds. The symptom is `Cannot assign requested address`; the fix is keep-alive and connection pooling. Which side holds TIME_WAIT, and the common connection errors, are in [Networking for backend engineers](/en/posts/mang-may-tinh-cho-backend-tcp-dns-tls).
 :::
 ::::
 
@@ -221,7 +221,7 @@ Two exceptions: file I/O has no non-blocking mode, so it occupies the carrier (t
 spring.threads.virtual.enabled=true
 ```
 
-The 200-worker ceiling disappears, but it moves to the connection pool (HikariCP defaults to 10): back-pressure (slowing intake when overloaded) in the right place, as long as acquiring a connection has a timeout.
+The 200-worker ceiling disappears, but it moves to the connection pool (HikariCP defaults to 10): back-pressure (slowing intake when overloaded) in the right place, as long as acquiring a connection has a timeout. How to size the pool and set `connectionTimeout` is in [Connection pooling and HikariCP](/en/posts/connection-pool-hikaricp).
 
 ## 8. Disks: sequential, random, the page cache and fsync
 

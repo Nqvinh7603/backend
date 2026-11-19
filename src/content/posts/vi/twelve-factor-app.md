@@ -128,6 +128,8 @@ Hệ quả thực tế:
 - Tag image theo commit SHA hay version (`booking:a1b2c3`), không dùng `latest`, nếu không sẽ không biết production chạy gì và rollback không xác định.
 - Rollback = chạy lại release trước (image cũ + config cũ): `kubectl rollout undo`, hoặc GitOps (Argo CD, Flux) giữ release dưới dạng commit trong repo cấu hình.
 
+Một pipeline GitHub Actions làm đúng ba giai đoạn này (build image một lần từ `main`, promote cùng digest qua staging lên production, rollback bằng digest cũ) có ở [CI/CD cho backend](/posts/ci-cd-pipeline-cho-backend).
+
 ## VI. Processes: không trạng thái, không chia sẻ
 
 **Ý chính:** process không giữ trạng thái cần sống lâu hơn một request; mọi thứ cần giữ nằm ở backing service. Request sau gần như chắc chắn tới process khác.
@@ -177,7 +179,7 @@ Job `@Scheduled` trong ứng dụng web chạy ở **mỗi** process: scale từ
 - **Tắt êm khi nhận SIGTERM** (tín hiệu "hãy dừng" mà nền tảng gửi trước): process web ngừng nhận kết nối mới, làm xong request đang chạy rồi thoát. Worker trả job đang làm về hàng đợi (NACK, không commit offset).
 - **Chịu được chết đột ngột**: mất điện, `SIGKILL`. Job phải **reentrant** (chạy lại từ đầu vẫn đúng): trong transaction hoặc idempotent (xem [Idempotency phần 1](/posts/idempotency-trong-he-thong-phan-tan)).
 
-Với Spring Boot, từ 3.4 graceful shutdown **bật mặc định** cho web server nhúng (trước đó phải đặt `server.shutdown=graceful`). Thời gian chờ mỗi phase là `spring.lifecycle.timeout-per-shutdown-phase` (mặc định 30s). Phần còn lại nằm ở container và Kubernetes.
+Với Spring Boot, từ 3.4 graceful shutdown **bật mặc định** cho web server nhúng (trước đó phải đặt `server.shutdown=graceful`). Thời gian chờ mỗi phase là `spring.lifecycle.timeout-per-shutdown-phase` (mặc định 30s). Phần còn lại nằm ở container và Kubernetes. Graceful shutdown, `preStop` và readiness phối hợp thế nào trong một rolling update có ở [Chiến lược deploy](/posts/chien-luoc-deploy-rolling-blue-green-canary).
 
 ::::deep[Ứng dụng thử chỉ dùng JDK: config từ môi trường, SIGTERM và kết quả chạy]
 Ứng dụng đọc config từ môi trường và từ chối khởi động nếu thiếu, mở port theo `PORT`, log JSON ra stdout. Khi nhận SIGTERM nó báo "chưa sẵn sàng", chờ request đang chạy xong rồi mới dừng.
@@ -323,7 +325,7 @@ Tinh thần này (ứng dụng chỉ phát sự kiện, không quyết định c
 
 Trên Kubernetes: một Job (hoặc init container, hook của Helm/Argo CD) chạy từ cùng image, khác lệnh. Không SSH vào pod production để chạy SQL bằng tay: không review, không lịch sử, không lặp lại được.
 
-Migration chạy lúc khởi động thì đơn giản; chạy thành Job riêng trước rollout thì an toàn hơn. Dù cách nào, migration phải tương thích ngược (expand → migrate → contract).
+Migration chạy lúc khởi động thì đơn giản; chạy thành Job riêng trước rollout thì an toàn hơn. Dù cách nào, migration phải tương thích ngược (expand → migrate → contract). Cách đặt Flyway thành một bước riêng trong pipeline, trước rollout, có ở [CI/CD cho backend](/posts/ci-cd-pipeline-cho-backend).
 
 ::::deep[Migration lúc khởi động hay Job riêng: so sánh chi tiết]
 :::tradeoff[Chạy migration lúc ứng dụng khởi động hay thành một Job riêng]{level=senior}

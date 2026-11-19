@@ -169,7 +169,7 @@ The slide shows a release timeline: a few `0.9.x` betas, then `1.0.0`, patches `
 - `0.y.z` means **unstable**: the API can change at any time, so the `0.9` "beta" on the slide promises nothing yet. `1.0.0` is the first public API commitment.
 - Pre-release suffixes (`2.0.0-rc.1`, `1.0.0-beta.2`) sort **before** the matching final release.
 
-This ties back to Conventional Commits from [part 1](/en/posts/git): `fix` → PATCH, `feat` → MINOR, `!` or `BREAKING CHANGE:` → MAJOR. Tools like semantic-release read the commit history and pick the next number for you.
+This ties back to Conventional Commits from [part 1](/en/posts/git): `fix` → PATCH, `feat` → MINOR, `!` or `BREAKING CHANGE:` → MAJOR. Tools like semantic-release read the commit history and pick the next number for you. In a pipeline, the Git tag `v1.4.0` becomes the image's SemVer tag and triggers the release: see [CI/CD for a Spring Boot backend](/en/posts/ci-cd-pipeline-cho-backend).
 
 Unlike a branch, a tag doesn't move when new commits arrive.
 

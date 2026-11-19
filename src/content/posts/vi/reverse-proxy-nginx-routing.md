@@ -38,7 +38,7 @@ Nginx làm được cả ba vai phía server; ở bài này nó route theo path.
 
 :::tradeoff[Nginx làm reverse proxy hay dùng một API gateway đầy đủ]{level=mid}
 - **Nginx (hoặc Caddy, HAProxy)**: nhẹ, nhanh, cấu hình tĩnh dễ đọc. Đủ cho TLS, route theo path/host, nén, cache tĩnh, rate limit theo IP. Thiếu: xác thực JWT, quota theo API key, cấu hình động qua API (bản open source phải reload), dashboard.
-- **API gateway** (Kong, APISIX, Spring Cloud Gateway): plugin cho auth, quota, canary theo header, đổi route không cần reload. Chi phí: thêm một hệ thống phải vận hành (thường có database hoặc etcd riêng), thêm một chỗ dễ chứa logic nghiệp vụ không nên ở đó.
+- **API gateway** (Kong, APISIX, Spring Cloud Gateway): plugin cho auth, quota, canary theo header, đổi route không cần reload. Chi phí: thêm một hệ thống phải vận hành (thường có database hoặc etcd riêng), thêm một chỗ dễ chứa logic nghiệp vụ không nên ở đó. Canary chia traffic thế nào và dừng theo số liệu nào có ở [Chiến lược deploy](/posts/chien-luoc-deploy-rolling-blue-green-canary).
 - Chọn Nginx khi cần "một cửa vào, route theo path, TLS". Chọn gateway khi nhiều team, nhiều client bên ngoài cần auth, quota và đổi route thường xuyên. Nhiều hệ thống dùng cả hai: load balancer của cloud → Nginx ingress → service.
 :::
 
@@ -343,7 +343,7 @@ server.tomcat.remoteip.internal-proxies=10\\.0\\.\\d{1,3}\\.\\d{1,3}
 
 ::::deep[Chi tiết từng mặc định: timeout, keepalive, buffering, DNS upstream]
 - **Timeout**: cả ba là `proxy_connect_timeout`, `proxy_read_timeout`, `proxy_send_timeout`. Connect để ngắn vì trong data center kết nối chỉ mất vài ms. Endpoint chậm có chủ đích (export, báo cáo) tốt hơn là chuyển sang [async job và Idempotency-Key](/posts/rest-api-async-job-va-idempotency-key).
-- **Keepalive**: hiện tượng `TIME_WAIT` thấy rõ ở vài nghìn request/giây. Nginx trước 1.29.7 mặc định nói HTTP/1.0 với upstream (đóng kết nối sau mỗi request); từ 1.29.7 mặc định là 1.1, nhưng ghi rõ vẫn tốt cho người đọc cấu hình và cho máy chạy bản cũ.
+- **Keepalive**: hiện tượng `TIME_WAIT` thấy rõ ở vài nghìn request/giây. Nginx trước 1.29.7 mặc định nói HTTP/1.0 với upstream (đóng kết nối sau mỗi request); từ 1.29.7 mặc định là 1.1, nhưng ghi rõ vẫn tốt cho người đọc cấu hình và cho máy chạy bản cũ. Vì sao `TIME_WAIT` nằm ở bên đóng trước và chỉ làm cạn port ở phía gọi ra có ở [Mạng máy tính cho backend](/posts/mang-may-tinh-cho-backend-tcp-dns-tls).
 - **Buffering**: Nginx đọc nhanh response của backend vào buffer (tràn thì ghi file tạm) rồi tự gửi chậm cho client, giải phóng backend sớm. Tốt cho API thường; chỉ tắt ở location streaming.
 - **Body**: upload ảnh nhận `413 Request Entity Too Large`; cho upload riêng một location có giới hạn lớn hơn. `client_max_body_size` (mặc định `1m`) phải lớn hơn hoặc bằng `spring.servlet.multipart.max-file-size`/`max-request-size`, nếu không request bị Nginx trả `413` trước khi tới Spring. Giới hạn phía Spring và cách lưu file an toàn có ở [upload file trong Spring MVC](/posts/upload-file-spring-mvc).
 - **DNS**: bản open source phân giải tên trong `proxy_pass`/`upstream` lúc đọc cấu hình, và không khởi động được nếu tên không phân giải được (`host not found in upstream`).

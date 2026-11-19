@@ -128,6 +128,8 @@ In practice:
 - Tag images by commit SHA or version (`booking:a1b2c3`), never `latest`, or you can't tell what production runs and rollbacks are guesswork.
 - Rollback = rerun the previous release (old image + old config): `kubectl rollout undo`, or GitOps (Argo CD, Flux) keeping releases as commits in a config repo.
 
+A GitHub Actions pipeline that implements these three stages (build the image once from `main`, promote the same digest through staging to production, roll back to the old digest) is in [CI/CD for a Spring Boot backend](/en/posts/ci-cd-pipeline-cho-backend).
+
 ## VI. Processes: stateless, share-nothing
 
 **Key idea:** processes hold no state that has to outlive a request; anything that must persist lives in a backing service. The next request will almost certainly hit a different process.
@@ -177,7 +179,7 @@ The app doesn't daemonise itself or write PID files; the platform manages proces
 - **Shut down gracefully on SIGTERM** (the "please stop" signal the platform sends first): a web process stops accepting new connections, finishes in-flight requests, then exits. A worker returns its current job to the queue (NACK, don't commit the offset).
 - **Survive sudden death**: power loss, `SIGKILL`. Jobs must be **reentrant** (rerunning from the start is still correct): wrapped in a transaction or idempotent (see [Idempotency part 1](/en/posts/idempotency-trong-he-thong-phan-tan)).
 
-In Spring Boot, since 3.4 graceful shutdown is **on by default** for embedded web servers (before that you set `server.shutdown=graceful`). The wait per phase is `spring.lifecycle.timeout-per-shutdown-phase` (30s by default). The rest depends on the container and Kubernetes.
+In Spring Boot, since 3.4 graceful shutdown is **on by default** for embedded web servers (before that you set `server.shutdown=graceful`). The wait per phase is `spring.lifecycle.timeout-per-shutdown-phase` (30s by default). The rest depends on the container and Kubernetes. How graceful shutdown, `preStop` and readiness work together in a rolling update is in [Deployment strategies](/en/posts/chien-luoc-deploy-rolling-blue-green-canary).
 
 ::::deep[A JDK-only test app: config from the environment, SIGTERM and the test run]
 The app reads config from the environment and refuses to start if something's missing, binds the port from `PORT`, and logs JSON to stdout. On SIGTERM it reports "not ready" and waits for in-flight requests before stopping.
@@ -323,7 +325,7 @@ The same idea (the app only emits events and doesn't decide where they go) now a
 
 On Kubernetes: a Job (or an init container, a Helm/Argo CD hook) running the same image with a different command. Don't SSH into a production pod to run SQL by hand: no review, no history, not repeatable.
 
-Running migrations at startup is simple; a separate Job before rollout is safer. Either way, migrations must be backward compatible (expand → migrate → contract).
+Running migrations at startup is simple; a separate Job before rollout is safer. Either way, migrations must be backward compatible (expand → migrate → contract). How to run Flyway as its own pipeline step before the rollout is in [CI/CD for a Spring Boot backend](/en/posts/ci-cd-pipeline-cho-backend).
 
 ::::deep[Migrations at startup or as a separate Job: the detailed comparison]
 :::tradeoff[Run migrations at application startup, or as a separate Job]{level=senior}

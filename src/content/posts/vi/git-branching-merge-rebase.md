@@ -254,7 +254,7 @@ gitGraph
   merge release/1.1
 ```
 
-Câu "tách branch từ release gần nhất" trong slide đúng với Git Flow hay mô hình release branch. Với trunk-based, bạn luôn tách từ `main` mới nhất.
+Câu "tách branch từ release gần nhất" trong slide đúng với Git Flow hay mô hình release branch. Với trunk-based, bạn luôn tách từ `main` mới nhất. Pipeline đi kèm trunk-based (CI trên PR, merge vào `main` là lên staging, release bằng tag) có ở [CI/CD cho backend](/posts/ci-cd-pipeline-cho-backend).
 
 Góc nhìn senior: nghiên cứu DORA (sách *Accelerate*) cho thấy team hiệu suất cao thường dùng branch ngắn và tích hợp liên tục. Git Flow không "sai", nhưng chi phí của nó (merge muộn, conflict lớn, release chậm) chỉ đáng khi phải duy trì nhiều phiên bản. Khi chọn, hỏi ba câu: *deploy bao lâu một lần? có phải hỗ trợ nhiều version cùng lúc không? test tự động có đủ tin để `main` luôn xanh không?*
 

@@ -149,7 +149,7 @@ The error the course hits (its "session storing an object" bug-fix lesson) is th
 
 - **An entity drags its whole graph**: Hibernate lazy proxies, collections, bidirectional links. The bytes grow, and deserializing on the next request gives an object detached from any persistence context, so touching a lazy field fails.
 - **Stale data**: prices, stock and names in the session don't follow the database.
-- **Class changes on deploy**: old sessions in the DB were serialized with the previous version of the class. Change fields without a compatible `serialVersionUID` and deserialization throws `InvalidClassException`, so users get a 500 right after the deploy.
+- **Class changes on deploy**: old sessions in the DB were serialized with the previous version of the class. Change fields without a compatible `serialVersionUID` and deserialization throws `InvalidClassException`, so users get a 500 right after the deploy. During a rolling update the old and new versions read the same session store, so the session format must stay compatible both ways, like the schema ([Deployment strategies](/en/posts/chien-luoc-deploy-rolling-blue-green-canary)).
 
 The lab's principal is a small record, `ShopUserDetails(id, email, passwordHash, role)`; `UserDetails` already extends `Serializable`. The cart lives in the database per user ([part 7](/en/posts/gio-hang-va-dat-hang-spring)), not in the session.
 

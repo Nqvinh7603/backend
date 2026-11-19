@@ -271,7 +271,7 @@ Vì sao nên dùng DB thật thay H2 (cú pháp, hàm ngày giờ, khoá, collat
 - Tránh `@DirtiesContext`; nó vứt context và buộc khởi động lại. Thường có cách dọn dữ liệu rẻ hơn.
 - Bật log `org.springframework.test.context.cache=DEBUG` để xem số context được tạo và tỉ lệ hit.
 - Cache mặc định giữ tối đa 32 context (`spring.test.context.cache.maxSize`); context bị đẩy ra sẽ đóng, container gắn với nó cũng có thể dừng.
-- Phân nhóm: unit và slice chạy mỗi lần build (`surefire`), integration với Testcontainers có thể tách sang `failsafe` (`*IT.java`) để chạy song song trên CI.
+- Phân nhóm: unit và slice chạy mỗi lần build (`surefire`), integration với Testcontainers có thể tách sang `failsafe` (`*IT.java`) để chạy song song trên CI. Pipeline GitHub Actions chạy cả hai nhóm bằng `./mvnw verify`, có Testcontainers trên runner, có ở [CI/CD cho backend](/posts/ci-cd-pipeline-cho-backend).
 
 ## 8. Những thay đổi test trong Spring Boot 4
 

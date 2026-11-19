@@ -235,7 +235,7 @@ Simple views (one table, no aggregation) are **updatable** in both databases. Th
 **Task:** a legacy `customer` table uses `c1 VARCHAR(200)` for a referral code and `c5 INT` for a loyalty tier. Turn them into properly named columns without downtime.
 
 ::::deep[Solution to Exercise 1: expand/contract in six steps]
-An outline, not run end to end on real data. **Expand/contract**: add the new thing alongside the old, move over gradually, and only then remove the old.
+An outline, not run end to end on real data. **Expand/contract**: add the new thing alongside the old, move over gradually, and only then remove the old. Why dual writes are needed while old and new versions run side by side in a rolling update is in [Deployment strategies](/en/posts/chien-luoc-deploy-rolling-blue-green-canary).
 
 1. **Expand**: `ALTER TABLE customer ADD COLUMN referral_code VARCHAR(20) NULL, ADD COLUMN loyalty_tier TINYINT NULL, ALGORITHM=INSTANT`.
 2. **Dual write**: the new application version writes both `c1` and `referral_code`, still reading from `c1`.

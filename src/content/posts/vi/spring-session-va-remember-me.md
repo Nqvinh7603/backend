@@ -149,7 +149,7 @@ Lỗi tài liệu khoá học gặp (bài sửa lỗi "session lưu object") là
 
 - **Entity kéo theo cả đồ thị**: proxy lazy của Hibernate, collection, quan hệ hai chiều. Byte phình to, và deserialize ở request sau ra object đã tách khỏi persistence context, gọi lazy là lỗi.
 - **Dữ liệu cũ**: giá, tồn kho, tên trong session không tự cập nhật theo database.
-- **Đổi class khi deploy**: session cũ trong DB được serialize bằng class bản trước. Đổi field mà không giữ `serialVersionUID` tương thích thì deserialize ném `InvalidClassException`, người dùng gặp lỗi 500 ngay sau deploy.
+- **Đổi class khi deploy**: session cũ trong DB được serialize bằng class bản trước. Đổi field mà không giữ `serialVersionUID` tương thích thì deserialize ném `InvalidClassException`, người dùng gặp lỗi 500 ngay sau deploy. Trong rolling update, bản cũ và bản mới cùng đọc một kho session, nên định dạng session phải tương thích hai chiều như schema ([Chiến lược deploy](/posts/chien-luoc-deploy-rolling-blue-green-canary)).
 
 Principal của lab là record nhỏ `ShopUserDetails(id, email, passwordHash, role)`; `UserDetails` đã extends `Serializable`. Giỏ hàng nằm trong database theo user ([phần 7](/posts/gio-hang-va-dat-hang-spring)), không nằm trong session.
 

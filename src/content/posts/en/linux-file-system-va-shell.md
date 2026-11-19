@@ -148,7 +148,7 @@ USER app
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]
 ```
 
-In Kubernetes add `securityContext: { runAsNonRoot: true, readOnlyRootFilesystem: true }` and mount an `emptyDir` on `/tmp` (the JVM and Spring need to write temporary files).
+In Kubernetes add `securityContext: { runAsNonRoot: true, readOnlyRootFilesystem: true }` and mount an `emptyDir` on `/tmp` (the JVM and Spring need to write temporary files). A complete non-root Dockerfile, plus PID 1 and healthchecks, is in [Docker for Spring Boot](/en/posts/docker-cho-spring-boot).
 
 :::pitfall[A non-root container gets "Permission denied" writing to its volume]{level=mid}
 A volume mounted into a container keeps the UID/GID ownership it has on disk. If the directory belongs to root (or UID 999 from the MySQL image) and the app runs as UID 1001, every write is denied. A `chown` in the Dockerfile doesn't help: it ran at build time and doesn't apply to a volume mounted at run time.

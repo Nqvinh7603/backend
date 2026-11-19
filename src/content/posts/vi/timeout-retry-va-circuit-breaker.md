@@ -37,6 +37,8 @@ Tomcat mặc định có 200 thread; bên thứ ba treo thì chúng bị giữ d
 | **Read timeout** (hoặc timeout cả request) | chờ phản hồi | p99 thực tế của bên thứ ba cộng biên độ, không phải "30 giây cho chắc" |
 | **Deadline** (timeout tổng của thao tác) | mọi lần gọi, gồm cả retry | nằm trong cam kết của API mình, ví dụ 3 giây |
 
+Ở tầng TCP, connect timeout, connection refused và connection reset khác nhau thế nào có ở [Mạng máy tính cho backend](/posts/mang-may-tinh-cho-backend-tcp-dns-tls).
+
 Giữa các service nội bộ, gRPC có sẵn deadline lan truyền qua từng hop, nên service phía sau biết còn bao nhiêu thời gian; xem [Giao tiếp đồng bộ: REST, gRPC, HTTP/2](/posts/giao-tiep-dong-bo-rest-grpc-http2).
 
 ```java
@@ -80,6 +82,8 @@ Lỗi thoáng qua là lỗi tự hết sau ít giây (mạng chập, 503 khi bê
 2. **Gửi lại có an toàn không?** GET thì an toàn. POST tạo giao dịch chỉ an toàn khi bên kia hỗ trợ **idempotency key**: cùng key thì họ trả lại kết quả cũ thay vì tạo giao dịch thứ hai. Không có key thì timeout của lệnh chuyển tiền là trạng thái "không biết": hỏi trạng thái trước khi gửi lại. Cách thiết kế key có ở [bài idempotency](/posts/idempotency-trong-he-thong-phan-tan).
 3. **Chờ bao lâu giữa các lần?** **Exponential backoff** (thời gian chờ nhân đôi sau mỗi lần) có trần, cộng **jitter** (chọn ngẫu nhiên thời gian chờ) để hàng nghìn client không retry cùng một lúc.
 
+Ngược lại, phía mình nên deploy sao cho người gọi không thấy 503: readiness, graceful shutdown và rolling update ở [Chiến lược deploy](/posts/chien-luoc-deploy-rolling-blue-green-canary).
+
 ```java
 static Result callWithRetry(HttpClient http, HttpRequest req, int maxAttempts,
                             Duration base, Duration cap) throws Exception {
@@ -112,7 +116,7 @@ Server giả lập trả 503 cho hai lần đầu:
 :::pitfall[Retry ở nhiều tầng nhân số request lên theo cấp số nhân]{level=senior}
 Gateway retry 3 lần, service A retry 3 lần khi gọi B, B retry 3 lần khi gọi nhà cung cấp. Nhà cung cấp chậm thì một request của người dùng thành 27 request tới họ, đúng lúc họ quá tải: "retry storm" (bão retry).
 
-Quy tắc: chỉ retry ở **một** tầng, thường là tầng gần bên thứ ba nhất; tầng trên trả lỗi nhanh. Thêm **retry budget** (ví dụ retry không vượt 10% số request thành công trong cửa sổ gần nhất) và circuit breaker để ngừng retry khi bên kia rõ ràng đang chết.
+Quy tắc: chỉ retry ở **một** tầng, thường là tầng gần bên thứ ba nhất; tầng trên trả lỗi nhanh. Thêm **retry budget** (ví dụ retry không vượt 10% số request thành công trong cửa sổ gần nhất) và circuit breaker để ngừng retry khi bên kia rõ ràng đang chết. Muốn thấy retry storm trước khi nó xảy ra thật thì chạy stress test ([Performance test](/posts/performance-test-load-stress-soak)).
 :::
 
 Retry ngay trong request hay đẩy vào queue tuỳ người dùng có cần kết quả ngay không.
@@ -169,7 +173,7 @@ static final class Breaker {
 ```
 ::::
 
-**Bulkhead** (vách ngăn, như các khoang kín trên tàu) giới hạn số lời gọi đồng thời tới từng bên thứ ba, bằng semaphore hoặc pool riêng. Nhà cung cấp SMS chậm chỉ chiếm tối đa 20 thread, không kéo theo luồng thanh toán. Với virtual thread (Java 21), thread không còn khan hiếm, nhưng bulkhead vẫn bảo vệ connection pool, bộ nhớ và chính bên thứ ba.
+**Bulkhead** (vách ngăn, như các khoang kín trên tàu) giới hạn số lời gọi đồng thời tới từng bên thứ ba, bằng semaphore hoặc pool riêng. Nhà cung cấp SMS chậm chỉ chiếm tối đa 20 thread, không kéo theo luồng thanh toán. Với virtual thread (Java 21), thread không còn khan hiếm, nhưng bulkhead vẫn bảo vệ connection pool, bộ nhớ và chính bên thứ ba. Pool connection DB và pool của HTTP client (Apache HttpClient mặc định 5 connection mỗi host) mà bulkhead bảo vệ có ở [Connection pool và HikariCP](/posts/connection-pool-hikaricp).
 
 Trong Spring Boot 3, dùng Resilience4j thay vì tự viết.
 

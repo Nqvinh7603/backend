@@ -152,7 +152,7 @@ Một hệ thống sống nhờ kết nối mở lâu: WebSocket gateway giữ 1
 **Threading.** "Một kết nối, một thread" bắt thread vừa chờ I/O, vừa parse, vừa chạy logic. Tạo huỷ thread liên tục thì tốn, nên dùng pool, và pool chính là trần.
 
 :::pitfall[Ephemeral port giới hạn phía client, không giới hạn server]{level=senior}
-Kết nối TCP định danh bằng bộ bốn (IP nguồn, port nguồn, IP đích, port đích), nên server nghe ở 8080 nhận được hàng triệu kết nối từ các client khác nhau. Giới hạn port chỉ cắn **phía gọi ra**: kết nối tới **cùng một** IP:port đích chỉ có khoảng 28.000 port nguồn (`ip_local_port_range` mặc định 32768–60999). Mỗi kết nối đóng chủ động giữ port ở TIME_WAIT 60 giây. Triệu chứng: `Cannot assign requested address`; chữa bằng keep-alive và pool.
+Kết nối TCP định danh bằng bộ bốn (IP nguồn, port nguồn, IP đích, port đích), nên server nghe ở 8080 nhận được hàng triệu kết nối từ các client khác nhau. Giới hạn port chỉ cắn **phía gọi ra**: kết nối tới **cùng một** IP:port đích chỉ có khoảng 28.000 port nguồn (`ip_local_port_range` mặc định 32768–60999). Mỗi kết nối đóng chủ động giữ port ở TIME_WAIT 60 giây. Triệu chứng: `Cannot assign requested address`; chữa bằng keep-alive và pool. TIME_WAIT nằm ở bên nào và các lỗi kết nối hay gặp có ở [Mạng máy tính cho backend](/posts/mang-may-tinh-cho-backend-tcp-dns-tls).
 :::
 ::::
 
@@ -221,7 +221,7 @@ Hai ngoại lệ: file I/O không non-blocking nên chiếm carrier (scheduler b
 spring.threads.virtual.enabled=true
 ```
 
-Trần 200 worker biến mất nhưng dời sang connection pool (HikariCP mặc định 10): back-pressure (tự hãm khi quá tải) đúng chỗ, miễn có timeout khi lấy kết nối.
+Trần 200 worker biến mất nhưng dời sang connection pool (HikariCP mặc định 10): back-pressure (tự hãm khi quá tải) đúng chỗ, miễn có timeout khi lấy kết nối. Chọn kích thước pool và đặt `connectionTimeout` thế nào có ở [Connection pool và HikariCP](/posts/connection-pool-hikaricp).
 
 ## 8. Đĩa: tuần tự, ngẫu nhiên, page cache và fsync
 

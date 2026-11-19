@@ -124,7 +124,7 @@ Thứ tự hợp lý: scale out tầng ứng dụng stateless trước (rẻ), s
 **Ý chính:** đặt mục tiêu bằng throughput và **p99** (ví dụ ≥ 10K QPS, p99 < 250 ms), tìm bottleneck bằng số đo, xác định tải là CPU hay I/O, tối ưu đúng chỗ đó, rồi đo lại. Tối ưu là một vòng lặp, không phải một bước.
 
 - **Throughput:** RPS, QPS, TPS, Mbps.
-- **Latency:** dùng **p99** (99% request nhanh hơn mức này). Max chỉ để tham khảo vì một request xui có thể làm méo; trung bình che mất đuôi chậm.
+- **Latency:** dùng **p99** (99% request nhanh hơn mức này). Max chỉ để tham khảo vì một request xui có thể làm méo; trung bình che mất đuôi chậm. Kiểm mục tiêu p99 bằng load test tự fail khi trượt SLO, và tránh để công cụ đo sai p99 (coordinated omission): xem [Performance test](/posts/performance-test-load-stress-soak).
 
 | | Tải nặng CPU | Tải nặng I/O |
 | --- | --- | --- |

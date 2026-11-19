@@ -38,7 +38,7 @@ Nginx can play all three server-side roles; here it routes by path.
 
 :::tradeoff[Nginx as a reverse proxy vs a full API gateway]{level=mid}
 - **Nginx (or Caddy, HAProxy)**: light, fast, readable static config. Enough for TLS, path/host routing, compression, static caching and per-IP rate limits. Missing: JWT validation, per-API-key quotas, dynamic config over an API (open source needs a reload), dashboards.
-- **An API gateway** (Kong, APISIX, Spring Cloud Gateway): plugins for auth, quotas, header-based canaries, route changes without reloads. The cost: one more system to run (often with its own database or etcd), and one more place where business logic can creep in where it doesn't belong.
+- **An API gateway** (Kong, APISIX, Spring Cloud Gateway): plugins for auth, quotas, header-based canaries, route changes without reloads. The cost: one more system to run (often with its own database or etcd), and one more place where business logic can creep in where it doesn't belong. How a canary splits traffic and which numbers tell you to stop it is in [Deployment strategies](/en/posts/chien-luoc-deploy-rolling-blue-green-canary).
 - Pick Nginx when the need is "one entry point, route by path, TLS". Pick a gateway when many teams and many external clients need auth, quotas and frequent route changes. Plenty of systems use both: cloud load balancer → Nginx ingress → services.
 :::
 
@@ -343,7 +343,7 @@ server.tomcat.remoteip.internal-proxies=10\\.0\\.\\d{1,3}\\.\\d{1,3}
 
 ::::deep[Each default in detail: timeouts, keepalive, buffering, upstream DNS]
 - **Timeouts**: the three are `proxy_connect_timeout`, `proxy_read_timeout` and `proxy_send_timeout`. Keep connect short because inside a data centre a connection takes a few milliseconds. Intentionally slow endpoints (exports, reports) are better moved to [async jobs and Idempotency-Key](/en/posts/rest-api-async-job-va-idempotency-key).
-- **Keepalive**: the `TIME_WAIT` pile-up shows at a few thousand requests per second. Before 1.29.7 Nginx spoke HTTP/1.0 to upstreams by default (connection closed after each request); since 1.29.7 the default is 1.1, but writing it out still helps whoever reads the config and whatever machine runs an older build.
+- **Keepalive**: the `TIME_WAIT` pile-up shows at a few thousand requests per second. Before 1.29.7 Nginx spoke HTTP/1.0 to upstreams by default (connection closed after each request); since 1.29.7 the default is 1.1, but writing it out still helps whoever reads the config and whatever machine runs an older build. Why `TIME_WAIT` sits on the side that closes first and only exhausts ports on the calling side is in [Networking for backend engineers](/en/posts/mang-may-tinh-cho-backend-tcp-dns-tls).
 - **Buffering**: Nginx reads the backend's response quickly into buffers (spilling to temp files if needed) and feeds it to the client at the client's pace, freeing the backend early. Great for normal APIs; turn it off only on streaming locations.
 - **Body**: the upload gets `413 Request Entity Too Large`; give uploads a dedicated location with a larger limit. `client_max_body_size` (default `1m`) must be at least Spring's `spring.servlet.multipart.max-file-size`/`max-request-size`, or Nginx answers `413` before the request reaches Spring. Spring's limits and storing files safely are in [file upload in Spring MVC](/en/posts/upload-file-spring-mvc).
 - **DNS**: open-source Nginx resolves host names in `proxy_pass`/`upstream` when it reads the config, and won't start if a name doesn't resolve (`host not found in upstream`).

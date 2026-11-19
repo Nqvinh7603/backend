@@ -341,7 +341,7 @@ Spring-Boot-Lib: BOOT-INF/lib/
 Spring-Boot-Layers-Index: BOOT-INF/layers.idx
 ```
 
-`java -jar` starts `JarLauncher`; the launcher builds a class loader that can read jars nested in the jar, and only then calls `ShopApplication.main`. `layers.idx` splits the jar into layers (rarely changing libraries, often changing code) so Docker image builds can reuse their cache.
+`java -jar` starts `JarLauncher`; the launcher builds a class loader that can read jars nested in the jar, and only then calls `ShopApplication.main`. `layers.idx` splits the jar into layers (rarely changing libraries, often changing code) so Docker image builds can reuse their cache. A Dockerfile that splits the fat jar into layers, so a code change pushes only a few KB, is in [Docker for Spring Boot](/en/posts/docker-cho-spring-boot).
 
 **jar or war**: a standalone jar is the default and fits containers. You need a war only to deploy to an existing Tomcat or application server, or to use JSPs.
 

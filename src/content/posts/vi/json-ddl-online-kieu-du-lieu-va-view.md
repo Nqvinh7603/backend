@@ -235,7 +235,7 @@ View đơn giản (một bảng, không tổng hợp) **cập nhật được** 
 **Đề:** bảng `customer` cũ có `c1 VARCHAR(200)` đang chứa mã giới thiệu và `c5 INT` đang chứa hạng thành viên. Đổi thành cột có tên, không downtime.
 
 ::::deep[Lời giải Bài 1: expand/contract sáu bước]
-Dàn ý, chưa chạy toàn bộ trên dữ liệu thật. **Expand/contract**: thêm cái mới song song, chuyển dần, rồi mới bỏ cái cũ.
+Dàn ý, chưa chạy toàn bộ trên dữ liệu thật. **Expand/contract**: thêm cái mới song song, chuyển dần, rồi mới bỏ cái cũ. Vì sao cần ghi kép khi bản cũ và bản mới cùng chạy trong rolling update có ở [Chiến lược deploy](/posts/chien-luoc-deploy-rolling-blue-green-canary).
 
 1. **Expand**: `ALTER TABLE customer ADD COLUMN referral_code VARCHAR(20) NULL, ADD COLUMN loyalty_tier TINYINT NULL, ALGORITHM=INSTANT`.
 2. **Ghi kép**: phiên bản ứng dụng mới ghi cả `c1` và `referral_code`, đọc vẫn từ `c1`.

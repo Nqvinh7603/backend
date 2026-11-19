@@ -165,7 +165,7 @@ Quy tắc của mình: REST ra ngoài và cho đa số service nội bộ; gRPC 
 :::
 
 :::pitfall[gRPC trên Kubernetes dồn hết vào một pod]{level=senior}
-Service kiểu `ClusterIP` của Kubernetes cân bằng ở tầng 4, tức là theo **connection**. gRPC giữ một connection HTTP/2 sống lâu và ghép mọi request lên đó. Kết quả: mỗi pod client gắn chặt vào một pod server; scale server lên 10 pod, pod mới vẫn rảnh.
+Service kiểu `ClusterIP` của Kubernetes cân bằng ở tầng 4, tức là theo **connection**. gRPC giữ một connection HTTP/2 sống lâu và ghép mọi request lên đó. Kết quả: mỗi pod client gắn chặt vào một pod server; scale server lên 10 pod, pod mới vẫn rảnh. L4 và L7 khác nhau thế nào, và idle timeout của LB hay NAT cắt connection sống lâu ra sao, có ở [Mạng máy tính cho backend](/posts/mang-may-tinh-cho-backend-tcp-dns-tls).
 
 Cách sửa:
 

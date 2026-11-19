@@ -165,7 +165,7 @@ My rule: REST at the edge and for most internal services; gRPC for a few hot cal
 :::
 
 :::pitfall[gRPC on Kubernetes piles everything onto one pod]{level=senior}
-A Kubernetes `ClusterIP` Service balances at layer 4, i.e. per **connection**. gRPC keeps one long-lived HTTP/2 connection and multiplexes every request over it. Result: each client pod sticks to one server pod; scale the server to 10 pods and the new ones sit idle.
+A Kubernetes `ClusterIP` Service balances at layer 4, i.e. per **connection**. gRPC keeps one long-lived HTTP/2 connection and multiplexes every request over it. Result: each client pod sticks to one server pod; scale the server to 10 pods and the new ones sit idle. How L4 and L7 differ, and how LB or NAT idle timeouts cut long-lived connections, is in [Networking for backend engineers](/en/posts/mang-may-tinh-cho-backend-tcp-dns-tls).
 
 Fixes:
 

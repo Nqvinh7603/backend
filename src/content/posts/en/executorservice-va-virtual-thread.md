@@ -145,6 +145,8 @@ What to do: for fire-and-forget work use `execute`, or `try/catch` and log insid
 - **Little's law**: `concurrent work = throughput × latency`. 400 requests/s at 0.25 s each → about 100 in flight. Using it to estimate threads, connections and servers: [Back-of-the-envelope estimation](/en/posts/uoc-luong-back-of-the-envelope).
 - **Downstream limits**: 200 threads calling the database through a 20-connection HikariCP pool means 180 threads waiting (see [ORM and JPA](/en/posts/orm-va-jpa) for connection pools).
 
+"Measure again under real load" means a load test with targets from the SLO, watching p99 and pool saturation; how to do it right is in [Performance testing](/en/posts/performance-test-load-stress-soak).
+
 Split pools by kind of work (**bulkheads**, like watertight compartments in a ship): one pool for payments, one for email. Slow payments exhaust only their own pool. Spring's `@Scheduled` uses a single thread by default; see the [Cron jobs](/en/posts/cron-job) post.
 
 At millions of tasks per second, the queue between threads itself becomes the bottleneck (`ArrayBlockingQueue` uses one `ReentrantLock` for both put and take). The LMAX Disruptor replaces it with a pre-allocated ring buffer, CAS and padding against false sharing; the comparison and when it's worth it are in [A liveness system: a timing wheel and the LMAX Disruptor](/en/posts/he-thong-liveness-timing-wheel-va-disruptor).
@@ -239,7 +241,7 @@ Virtual threads do **not** make code faster: they raise **throughput** for work 
 
 What to unlearn with virtual threads:
 - **Don't pool them.** They're cheap; a fixed-size pool throws away the whole benefit.
-- **Limit concurrency with a `Semaphore`**, not pool size. With nothing holding them back, 10,000 virtual threads will all hit a database with 20 connections, or blow through an external API's rate limit.
+- **Limit concurrency with a `Semaphore`**, not pool size. With nothing holding them back, 10,000 virtual threads will all hit a database with 20 connections, or blow through an external API's rate limit. Why the HikariCP connection count still follows Little's Law and `connectionTimeout` becomes the back-pressure point with virtual threads: see [Connection pooling and HikariCP](/en/posts/connection-pool-hikaricp).
 - **Go easy on heavy `ThreadLocal`s**: a million threads means a million caches. `ScopedValue` (final in Java 25) is the alternative for passing context.
 :::
 

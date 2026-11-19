@@ -148,7 +148,7 @@ USER app
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]
 ```
 
-Trong Kubernetes thêm `securityContext: { runAsNonRoot: true, readOnlyRootFilesystem: true }` và mount một `emptyDir` cho `/tmp` (JVM và Spring cần ghi file tạm).
+Trong Kubernetes thêm `securityContext: { runAsNonRoot: true, readOnlyRootFilesystem: true }` và mount một `emptyDir` cho `/tmp` (JVM và Spring cần ghi file tạm). Dockerfile đầy đủ chạy non-root, cùng PID 1 và healthcheck, có ở [Docker cho Spring Boot](/posts/docker-cho-spring-boot).
 
 :::pitfall[Container chạy non-root báo "Permission denied" khi ghi vào volume]{level=mid}
 Volume mount vào container giữ nguyên UID/GID chủ sở hữu trên đĩa. Thư mục thuộc root (hoặc UID 999 của image MySQL) mà app chạy UID 1001 thì mọi lệnh ghi bị từ chối. `chown` trong Dockerfile không cứu được: nó chạy lúc build, không áp lên volume mount lúc chạy.

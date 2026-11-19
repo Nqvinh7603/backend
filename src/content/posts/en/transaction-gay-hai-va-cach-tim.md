@@ -166,7 +166,7 @@ conn_id | idle_s | trx_age_s | trx_rows_locked | last_statement
 There's no single knob; each layer catches a different kind of failure.
 
 - **Application:** Spring's `@Transactional(timeout = ...)` aborts an expired transaction at its next statement; HTTP client timeouts cap the total request time. Cheap, but it can't catch leaked connections.
-- **Pool:** HikariCP's `leakDetectionThreshold` catches connections borrowed for too long; it only logs, it doesn't abort.
+- **Pool:** HikariCP's `leakDetectionThreshold` catches connections borrowed for too long; it only logs, it doesn't abort. The pool's other settings (`maxLifetime`, `keepaliveTime`, `connectionTimeout`) are in [Connection pooling and HikariCP](/en/posts/connection-pool-hikaricp).
 - **Database:** `innodb_lock_wait_timeout` / `lock_timeout` for lock waits; `statement_timeout` (PostgreSQL) or `max_execution_time` (MySQL, `SELECT` only) per statement; `idle_in_transaction_session_timeout` (PostgreSQL) cuts off idle transactions. Set them too low and legitimate batch jobs get killed, so set them per role/user: low for the web app, higher for jobs.
 - **Monitoring:** alert on the age of the oldest transaction and on HLL or dead tuple counts. It catches every kind, but it only warns, it doesn't stop anything.
 :::

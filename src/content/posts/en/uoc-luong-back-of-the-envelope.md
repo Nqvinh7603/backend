@@ -116,7 +116,7 @@ That gives a quick rule: below a few thousand write TPS, one primary database wi
 :::til[Little's Law: one multiplication gives threads, connections, servers]{level=mid}
 **L = λ × W**: the number of jobs in the system (L) equals the arrival rate (λ, requests per second) times the time each job spends in the system (W).
 
-Example: a database gets 2,000 queries/second at 5 ms each → 2,000 × 0.005 = 10 queries running at once. A pool of 10 connections is just enough; when latency jumps to 50 ms you need 100, which is how a slowing database drains the application's pool. The law holds for any stable system, regardless of the distribution.
+Example: a database gets 2,000 queries/second at 5 ms each → 2,000 × 0.005 = 10 queries running at once. A pool of 10 connections is just enough; when latency jumps to 50 ms you need 100, which is how a slowing database drains the application's pool. The law holds for any stable system, regardless of the distribution. What HikariCP does when the pool runs dry, and how to size it, is in [Connection pooling and HikariCP](/en/posts/connection-pool-hikaricp).
 :::
 
 **Rule of 72:** time for a quantity to double ≈ 72 ÷ (growth rate in %). Data growing 20%/year doubles in about 3.6 years (the exact answer is ~3.8). Use it to answer "how long will current capacity last".
@@ -168,7 +168,7 @@ For the URL shortener:
 - **30K read QPS at peak:** one PostgreSQL shouldn't take that directly. A Redis cache with a 90% hit ratio leaves ~3K QPS for the database; one primary with 1–2 replicas covers the reads.
 - **300 write TPS:** one primary easily handles it, **no sharding needed for writes**.
 - **53 TB after 4 years:** this is the real reason to split data. A single PostgreSQL node is comfortable at a few TB. Options: partition by time and drop expired partitions, or use a distributed key-value store (Cassandra, DynamoDB), since access is by key only.
-- **Application servers (Little's Law):** 30K QPS × 20 ms = 600 requests in flight. With 200 Tomcat threads per instance kept under 50% → 100 requests/instance → 6 instances, plus spare capacity for one node failing → **7–8 instances**.
+- **Application servers (Little's Law):** 30K QPS × 20 ms = 600 requests in flight. With 200 Tomcat threads per instance kept under 50% → 100 requests/instance → 6 instances, plus spare capacity for one node failing → **7–8 instances**. This number is still a hypothesis to confirm with a capacity test, as in [Performance testing](/en/posts/performance-test-load-stress-soak).
 
 :::tradeoff[Overestimate or underestimate]{level=senior}
 - **Overestimate:** safe, with room for peaks and growth. The cost is infrastructure money and extra complexity (early sharding is the most expensive thing to undo).

@@ -116,7 +116,7 @@ Từ đây có quy tắc nhanh: dưới vài nghìn TPS ghi thì một database 
 :::til[Little's Law: một phép nhân ra số thread, connection, server]{level=mid}
 **L = λ × W**: số việc đang nằm trong hệ thống (L) bằng tốc độ việc đến (λ, request mỗi giây) nhân thời gian mỗi việc ở trong hệ thống (W).
 
-Ví dụ: database nhận 2.000 query/giây, mỗi query trung bình 5 ms → cùng lúc có 2.000 × 0,005 = 10 query đang chạy. Pool 10 connection là sát vừa; khi latency vọt lên 50 ms, cần 100 connection, nên một database chậm đi sẽ làm cạn pool ở phía ứng dụng. Công thức đúng cho mọi hệ thống ổn định, không phụ thuộc phân phối.
+Ví dụ: database nhận 2.000 query/giây, mỗi query trung bình 5 ms → cùng lúc có 2.000 × 0,005 = 10 query đang chạy. Pool 10 connection là sát vừa; khi latency vọt lên 50 ms, cần 100 connection, nên một database chậm đi sẽ làm cạn pool ở phía ứng dụng. Công thức đúng cho mọi hệ thống ổn định, không phụ thuộc phân phối. Pool cạn thì HikariCP chờ và ném lỗi ra sao, và chọn kích thước pool thế nào, có ở [Connection pool và HikariCP](/posts/connection-pool-hikaricp).
 :::
 
 **Quy tắc 72:** thời gian để một đại lượng tăng gấp đôi ≈ 72 ÷ (tốc độ tăng theo %). Dữ liệu tăng 20%/năm thì khoảng 3,6 năm gấp đôi (tính chính xác là ~3,8 năm). Dùng để trả lời "dung lượng hiện tại đủ dùng bao lâu".
@@ -168,7 +168,7 @@ Với URL shortener:
 - **30K QPS đọc ở đỉnh:** một PostgreSQL không nên gánh trực tiếp. Cache Redis với tỉ lệ trúng 90% còn ~3K QPS xuống database, một primary với 1–2 replica đủ đọc.
 - **300 TPS ghi:** một database chính dư sức, **chưa cần sharding vì ghi**.
 - **53 TB sau 4 năm:** đây mới là lý do cân nhắc chia dữ liệu. Một node PostgreSQL vận hành thoải mái ở vài TB. Phương án: partition theo thời gian và xoá phần hết hạn, hoặc dùng kho key-value phân tán (Cassandra, DynamoDB) vì truy cập chỉ theo khoá.
-- **Số server ứng dụng (Little's Law):** 30K QPS × 20 ms = 600 request cùng lúc. Mỗi instance Tomcat 200 thread, giữ dưới 50% → 100 request/instance → 6 instance, cộng dự phòng một node chết → **7–8 instance**.
+- **Số server ứng dụng (Little's Law):** 30K QPS × 20 ms = 600 request cùng lúc. Mỗi instance Tomcat 200 thread, giữ dưới 50% → 100 request/instance → 6 instance, cộng dự phòng một node chết → **7–8 instance**. Con số này vẫn là giả thuyết, cần kiểm lại bằng capacity test như trong [Performance test](/posts/performance-test-load-stress-soak).
 
 :::tradeoff[Ước lượng thừa hay ước lượng thiếu]{level=senior}
 - **Ước thừa:** an toàn, có chỗ cho đỉnh và tăng trưởng. Cái giá là tiền hạ tầng và độ phức tạp thừa (sharding sớm là thứ đắt nhất để gỡ ra).
