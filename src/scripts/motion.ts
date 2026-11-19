@@ -76,7 +76,45 @@ function addCopyButtons() {
       }
     });
     wrapper.append(button);
+    if (block.dataset.language === "java" && /static\s+void\s+main\s*\(/.test(block.textContent ?? "")) addRunner(wrapper, block);
   });
+}
+
+// Code Java có hàm main: nút "Chạy thử" mở trình chạy nhúng của OneCompiler với code điền sẵn.
+const RUNNER = "https://onecompiler.com/embed/java?listenToEvents=true&hideTitle=true&hideNew=true&hideNewFileOption=true&hideLanguageSelection=true&hideEditorOptions=true&fontSize=13";
+
+function addRunner(wrapper: HTMLElement, block: HTMLElement) {
+  const { runLabel = "Run", closeRunLabel = "Close" } = document.querySelector<HTMLElement>("main")?.dataset ?? {};
+  const source = block.textContent ?? "";
+  const className = /public\s+(?:final\s+)?class\s+(\w+)/.exec(source)?.[1] ?? /class\s+(\w+)/.exec(source)?.[1] ?? "Main";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "code-run";
+  button.textContent = `▶ ${runLabel}`;
+  let frame: HTMLIFrameElement | undefined;
+  button.addEventListener("click", () => {
+    if (frame) {
+      frame.remove();
+      frame = undefined;
+      button.textContent = `▶ ${runLabel}`;
+      return;
+    }
+    frame = document.createElement("iframe");
+    frame.className = "code-runner";
+    frame.title = runLabel;
+    frame.loading = "lazy";
+    frame.src = `${RUNNER}&theme=${document.documentElement.classList.contains("dark") ? "dark" : "light"}`;
+    const current = frame;
+    // Editor trong iframe khởi tạo chậm hơn sự kiện load, nên gửi code vài lần cho chắc.
+    current.addEventListener("load", () => {
+      for (const delay of [0, 800, 2000, 4000]) {
+        setTimeout(() => current.contentWindow?.postMessage({ eventType: "populateCode", language: "java", files: [{ name: `${className}.java`, content: source }] }, "*"), delay);
+      }
+    });
+    wrapper.after(current);
+    button.textContent = `✕ ${closeRunLabel}`;
+  });
+  wrapper.append(button);
 }
 
 async function bootDiagrams() {

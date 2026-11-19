@@ -100,6 +100,8 @@ const strings = {
     back: "Tất cả bài viết",
     copy: "Sao chép",
     copied: "Đã chép",
+    run: "Chạy thử",
+    closeRun: "Đóng trình chạy",
     notFound: "Không tìm thấy trang này.",
   },
   en: {
@@ -179,6 +181,8 @@ const strings = {
     back: "All posts",
     copy: "Copy",
     copied: "Copied",
+    run: "Run it",
+    closeRun: "Close runner",
     notFound: "This page could not be found.",
   },
 };
