@@ -255,6 +255,12 @@ S chặn người muốn ghi. `FOR SHARE` lấy S; `FOR UPDATE`, `UPDATE`, `DELE
 So sánh bằng trên khoá chính tìm đúng một bản ghi trong clustered index. Không có gap lock, không khoá thêm bản ghi trên index phụ, nên không chặn insert hay update của dòng khác.
 :::
 
+:::interview[SELECT thường trong InnoDB có đặt shared lock không?]{level=junior}
+**Không. Ở READ UNCOMMITTED, READ COMMITTED và REPEATABLE READ, `SELECT` thường là consistent read: đọc snapshot từ undo log, không xin khoá. Chỉ `SELECT ... FOR SHARE` mới đặt S lock.**
+
+Vì vậy người đọc không chặn người ghi và ngược lại. Ngoại lệ là SERIALIZABLE: khi autocommit tắt, InnoDB tự đổi `SELECT` thường thành `FOR SHARE`. Mô tả "SELECT đặt shared lock, đọc xong thì nhả" là của hệ thống khoá thuần (ví dụ SQL Server ở READ COMMITTED khi chưa bật snapshot), không phải InnoDB hay PostgreSQL.
+:::
+
 ### Mid
 
 :::interview[Intention lock dùng để làm gì?]{level=mid}
@@ -267,6 +273,17 @@ So sánh bằng trên khoá chính tìm đúng một bản ghi trong clustered i
 **Gần như cả bảng: next-key lock trên mọi bản ghi đã quét cộng supremum.**
 
 Nó phải quét clustered index, nên chặn mọi update và insert khác. Ở READ COMMITTED, InnoDB nhả ngay lock của các dòng không khớp `WHERE`. Cách sửa đúng là thêm index cho điều kiện.
+:::
+
+:::interview[Khi nào InnoDB khoá cả bảng? Nó có lock escalation như SQL Server không?]{level=mid}
+**InnoDB không bao giờ nâng nhiều row lock thành table lock. Nó khoá cả bảng khi bạn yêu cầu (`LOCK TABLES`), khi DDL cần metadata lock, và "gần như cả bảng" khi câu ghi phải quét mọi dòng vì không có index phù hợp.**
+
+- Lock escalation (gộp hàng nghìn row lock thành một table lock để đỡ bộ nhớ) có ở SQL Server, khoảng 5.000 lock trong một câu. InnoDB lưu row lock theo bitmap trên từng page nên rẻ, không cần gộp.
+- `UPDATE ... WHERE name LIKE '%a%'` không có index dùng được: InnoDB khoá **mọi** bản ghi nó quét (cộng gap ở RR). Vẫn là row lock, nhưng hiệu quả như khoá cả bảng.
+- Metadata lock: `ALTER TABLE` chờ mọi transaction đang dùng bảng, và mọi câu đến sau xếp hàng sau nó.
+- `innodb_autoinc_lock_mode` 0 hoặc 1: `INSERT ... SELECT` giữ AUTO-INC lock mức bảng tới hết câu.
+
+Cách phòng: index cho cột trong `WHERE` của câu ghi, chia batch nhỏ (`LIMIT` theo PK), chạy DDL với `lock_wait_timeout` ngắn.
 :::
 
 ### Senior

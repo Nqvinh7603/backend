@@ -620,6 +620,12 @@ It must run inside a transaction and returns the number of affected rows.
 At that point switch to `@Query` (JPQL or native) or Specifications.
 :::
 
+:::interview[If you use Hibernate, can you still get SQL injection?]{level=junior}
+**Yes, if you concatenate strings. Hibernate is only safe with bind parameters (`:name`, `?1`); concatenating input into JPQL/HQL or a native query is as injectable as plain JDBC.**
+
+Concatenated JPQL can still read other entities. Concatenated native SQL can run any SQL the database user is allowed to. The usual gap is a dynamic `ORDER BY`: column names can't be bound. Map the parameter to a whitelist of columns (Spring Data's `Sort` checks property names against the entity; `JpaSort.unsafe` skips that check). One more layer: the application's database user has no `DROP`/`ALTER` rights.
+:::
+
 ### Mid
 
 :::interview[What side effects does a @Modifying bulk update have?]{level=mid}
@@ -672,6 +678,16 @@ If every pooled thread is in that state, nobody can get a second connection and 
 - Rich entity logic: `@Version` + retry for low contention, `SELECT ... FOR UPDATE` with a lock timeout for high contention.
 - Always back it with a unique constraint to block duplicate bookings.
 - Massive flash sale: move the counter to Redis (`DECR`) or a queue and write to the database asynchronously.
+:::
+
+:::interview[Read-only entities: how do @Immutable and @Transactional(readOnly = true) differ?]{level=senior}
+**`@Immutable` (Hibernate's) goes on an entity: Hibernate never issues UPDATEs for it. `readOnly = true` goes on a transaction: every entity loaded inside it is not tracked for changes and not flushed.**
+
+- `@Immutable` suits append-only tables (logs, price history, ledgers) or entities mapped to views. Changing a field in Java is silently ignored. A JPQL `UPDATE` on that entity produces a warning or an error depending on `hibernate.query.immutable_entity_update_query_handling_mode`.
+- `readOnly = true`: Spring sets flush mode `MANUAL` and a read-only session. Hibernate keeps no dirty-checking snapshots, which saves memory and CPU when reading many entities. A routing datasource can send it to a replica if you configure one.
+- A single query can also be marked with the `org.hibernate.readOnly` hint.
+
+They complement each other: `@Immutable` describes the nature of the data, `readOnly` the intent of the use case.
 :::
 
 ## Useful phrases for interviews

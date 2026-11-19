@@ -377,6 +377,18 @@ Nested loop tốt hơn khi outer ít dòng và inner có index, hoặc khi cần
 Hai input được chia thành 4 phần theo hash của khoá, các phần chưa xử lý ghi ra file tạm rồi join từng cặp; thấy kèm `temp read/written`. Xử lý: tăng `work_mem` cho session đó, giảm số dòng/cột của input build, hoặc chấp nhận nếu không phải truy vấn nóng.
 :::
 
+:::interview[Thứ tự viết các bảng trong câu JOIN có ảnh hưởng hiệu năng không?]{level=mid}
+**Với INNER JOIN thì gần như không: optimizer dựa trên chi phí tự thử các thứ tự và chọn cái rẻ nhất theo số dòng ước lượng sau khi lọc. Thứ tự viết chỉ quan trọng khi vượt giới hạn tìm kiếm, khi bị ép bằng hint, hoặc với OUTER JOIN vì nó đổi ý nghĩa.**
+
+PostgreSQL thử mọi thứ tự tới `join_collapse_limit` = 8 bảng, quá thì giữ thứ tự viết cho phần còn lại (và từ 12 bảng dùng GEQO). MySQL có `optimizer_search_depth` và `STRAIGHT_JOIN` để ép thứ tự. Lời khuyên "viết bảng nhỏ trước" từ các hệ cũ dựa trên luật (rule-based) giờ hầu như vô nghĩa. Khi plan chọn thứ tự tệ, nguyên nhân thường là ước lượng số dòng sai; sửa thống kê (`ANALYZE`, extended statistics) trước khi nghĩ tới hint.
+:::
+
+:::interview[Vì sao không nên partition một bảng nhỏ, hoặc bảng truy vấn chủ yếu theo id?]{level=mid}
+**Vì partition chỉ có lợi khi truy vấn lọc theo partition key để bỏ bớt partition (pruning), hoặc khi cần xoá cả khối dữ liệu cũ. Bảng nhỏ thì index đã đủ nhanh; truy vấn theo id thì phải dò mọi partition.**
+
+Cái giá: planning chậm hơn khi có nhiều partition, PK/unique phải chứa partition key, foreign key bị giới hạn, mỗi partition thêm một bộ index phải bảo trì. Bảng vài trăm nghìn dòng, query dưới 10 ms, index nằm gọn trong RAM thì partition chỉ thêm việc. Dấu hiệu nên cân nhắc: hàng chục, trăm triệu dòng, truy vấn luôn có điều kiện thời gian, và cần xoá theo tháng bằng `DROP`/`DETACH PARTITION` thay vì `DELETE`.
+:::
+
 ### Senior
 
 :::interview[Bạn partition bảng orders theo created_at. Những gì có thể hỏng?]{level=senior}

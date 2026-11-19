@@ -422,6 +422,12 @@ For example, T1 holds A and waits for B, T2 holds B and waits for A. Prevent it 
 Each worker locks a batch of ready rows and skips rows another worker already locked. Used for job queues in the database and handing out tickets/voucher codes from a pool. It needs an index on the filter and order, and handlers must be idempotent because a worker can die mid-job.
 :::
 
+:::interview[Does READ UNCOMMITTED really allow dirty reads on PostgreSQL and MySQL?]{level=mid}
+**MySQL InnoDB does: other transactions see uncommitted data. PostgreSQL doesn't: it accepts the syntax but behaves exactly like READ COMMITTED. Oracle doesn't offer this level at all.**
+
+The SQL standard only says which anomalies each level may allow; it doesn't force a database to allow them. SQL Server at READ UNCOMMITTED (`NOLOCK`) can even skip or double-read rows when a page splits mid-scan. Under MVCC, RU isn't meaningfully faster than RC either, so there's almost no reason to use it in a business system.
+:::
+
 ### Senior
 
 :::interview[Does MySQL's REPEATABLE READ prevent lost updates? How does PostgreSQL compare?]{level=senior}

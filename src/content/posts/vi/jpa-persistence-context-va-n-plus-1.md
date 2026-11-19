@@ -284,6 +284,12 @@ Flush chạy trước commit hoặc trước query liên quan, nên entity manag
 Thường gặp ở controller hoặc lúc Jackson serialize entity. Fetch bằng fetch join, `@EntityGraph` hoặc DTO projection trong transaction của service. Không sửa bằng EAGER hay open-in-view vì chỉ che giấu vấn đề và gây N+1.
 :::
 
+:::interview[Vì sao EntityManagerFactory dùng chung được còn EntityManager thì không? Spring inject EntityManager vào singleton sao vẫn an toàn?]{level=mid}
+**`EntityManagerFactory` (`SessionFactory` của Hibernate) chỉ giữ metadata bất biến sau khi khởi tạo nên thread-safe; `EntityManager` (`Session`) giữ persistence context có trạng thái nên mỗi transaction một cái. Spring inject một proxy chuyển mọi lời gọi tới `EntityManager` gắn với transaction hiện tại của thread.**
+
+Factory nặng (đọc mapping, dựng metamodel), tạo một lần cho cả ứng dụng. `EntityManager` giữ map entity, snapshot cho dirty checking, hàng đợi câu SQL chưa flush, và không có đồng bộ nội bộ. Hai thread dùng chung một cái thì dirty checking và thứ tự flush lẫn lộn. `@PersistenceContext` (hoặc constructor injection trong Spring Boot) cho bạn một shared proxy: mỗi lời gọi tìm `EntityManager` của transaction đang chạy trên thread đó. Vì vậy repository singleton vẫn an toàn, miễn là không tự giữ một `EntityManager` tạo bằng tay trong field.
+:::
+
 ### Senior
 
 :::interview[N+1 là gì, phát hiện và xử lý thế nào?]{level=senior}
@@ -300,6 +306,16 @@ Sửa:
 - Xử lý theo lô (đọc theo keyset), `flush()` + `clear()` sau mỗi lô.
 - Bật `hibernate.jdbc.batch_size` và `order_inserts/order_updates`, dùng id SEQUENCE để batch được insert.
 - Dùng `readOnly` hoặc `StatelessSession` khi không cần dirty checking, hoặc bulk UPDATE/JDBC thuần cho thao tác hàng loạt.
+:::
+
+:::interview[Second-level cache của Hibernate khác first-level cache thế nào? Khi nào bạn bật nó?]{level=senior}
+**First-level cache là persistence context, sống trong một transaction và luôn bật. Second-level cache dùng chung cho mọi session của một `SessionFactory`, phải bật và cấu hình riêng; nó chỉ hợp với dữ liệu đọc nhiều, ít sửa.**
+
+- Lưu trạng thái đã "tháo rời" của entity (giá trị các cột), không lưu object. Cần provider (JCache với Ehcache, Infinispan...) và đánh dấu entity bằng `@Cache(usage = READ_WRITE)`.
+- `findById` dùng được cache; JPQL thì không, trừ khi bật thêm query cache. Query cache bị xoá mỗi khi bảng liên quan có ghi.
+- Bẫy: ghi bằng native SQL hoặc ứng dụng khác thì cache không biết, nên đọc ra dữ liệu cũ. Chạy nhiều instance thì mỗi instance một cache local, phải dùng cache phân tán hoặc chấp nhận dữ liệu cũ trong TTL.
+
+Mình bật cho dữ liệu tham chiếu (danh mục, cấu hình, tỉ giá theo ngày), không bật cho đơn hàng hay số dư. Với dữ liệu cần đúng ngay, cache ở tầng service với chiến lược invalidation rõ ràng dễ kiểm soát hơn.
 :::
 
 ## Từ vựng tiếng Anh

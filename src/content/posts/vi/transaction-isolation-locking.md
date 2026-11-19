@@ -422,6 +422,12 @@ Ví dụ T1 giữ A chờ B, T2 giữ B chờ A. Phòng: khoá theo thứ tự n
 Mỗi worker khoá một lô dòng sẵn sàng, dòng nào worker khác đã khoá thì bỏ qua. Dùng cho job queue trong database, phát vé/mã giảm giá từ kho có sẵn. Cần index cho điều kiện lọc và thứ tự, và handler phải idempotent vì worker có thể chết giữa chừng.
 :::
 
+:::interview[READ UNCOMMITTED trên PostgreSQL và MySQL có thật sự cho dirty read không?]{level=mid}
+**MySQL InnoDB có: transaction khác thấy được dữ liệu chưa commit. PostgreSQL thì không: nó chấp nhận cú pháp nhưng chạy y như READ COMMITTED. Oracle không có level này.**
+
+Chuẩn SQL chỉ quy định level nào được phép có anomaly nào, không bắt database phải để xảy ra. SQL Server ở READ UNCOMMITTED (`NOLOCK`) còn có thể đọc sót hoặc đọc trùng dòng khi page bị tách giữa lúc quét. Trên MVCC, RU cũng không nhanh hơn RC đáng kể, nên gần như không có lý do dùng cho hệ thống nghiệp vụ.
+:::
+
 ### Senior
 
 :::interview[MySQL REPEATABLE READ có chống được lost update không? So với PostgreSQL.]{level=senior}

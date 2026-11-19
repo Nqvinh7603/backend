@@ -517,6 +517,12 @@ Keyset: `WHERE (sort_key, id) < (last_sort_key, last_id) ORDER BY sort_key DESC,
 - Kiểm tra `type` (có `ALL` không), `key`/`key_len` (dùng mấy cột index), `Extra` (`Using filesort`, `Using temporary`), sargability và thứ tự cột composite index.
 :::
 
+:::interview[Trong EXPLAIN của MySQL, cột type có những giá trị nào, tốt xấu ra sao?]{level=mid}
+**Từ tốt tới xấu: `const`/`system` (một dòng theo PK/unique), `eq_ref` (join theo PK/unique, mỗi dòng trước khớp đúng một dòng), `ref` (so sánh bằng trên index không unique), `range` (một khoảng trên index), `index` (quét toàn bộ index), `ALL` (quét toàn bảng).**
+
+`index` dễ bị hiểu nhầm là tốt: nó đọc hết cây index, thường do thiếu cột đầu của composite index hoặc do `ORDER BY` theo index mà không có `WHERE` lọc được. Nhanh hơn `ALL` một chút vì index nhỏ hơn bảng, nhưng vẫn tăng tuyến tính theo kích thước. Đọc `type` cùng `rows` (ước lượng số dòng phải đọc) và `Extra` (`Using index`, `Using filesort`, `Using temporary`). Muốn biết thật thì dùng `EXPLAIN ANALYZE`.
+:::
+
 ### Senior
 
 :::interview[Vì sao UUID v4 làm khoá chính có hại trong InnoDB, và nên dùng gì?]{level=senior}

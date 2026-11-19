@@ -603,6 +603,19 @@ Spring Data parses a name such as `findByStatusAndTeacherId` into JPQL at startu
 The pool avoids a TCP connect plus login per request. At most 10 transactions hold a connection at once; everyone else waits up to `connection-timeout`. By Little's law, if a transaction holds one for 20 ms, 10 connections serve about 500 transactions per second. That's why keeping transactions short matters more than growing the pool, and an oversized pool overloads the database.
 :::
 
+:::interview[How do Hibernate, JdbcTemplate and MyBatis differ? When do you pick each?]{level=mid}
+**Hibernate/JPA is an ORM: you work with entities, and the framework generates SQL, tracks changes and manages relationships. JdbcTemplate and MyBatis are SQL mappers: you write the SQL, and the framework only binds parameters and maps results to objects.**
+
+| | Hibernate / JPA | MyBatis | JdbcTemplate |
+| --- | --- | --- | --- |
+| Who writes SQL | the framework (JPQL, derived queries) | you, in XML or annotations | you, in Java code |
+| Dirty checking, cascade, lazy loading | yes | no | no |
+| Main risk | hidden SQL: N+1, surprise flushes | long SQL you maintain yourself | lots of boilerplate |
+| Good for | CRUD, rule-heavy domain models | complex queries, reports, existing schemas | a few simple statements, batches |
+
+In a Spring Boot project I usually use JPA for aggregate-based writes. Complex read queries (reports, window functions) go through native queries, JdbcTemplate or jOOQ. All three prevent SQL injection equally well with bind parameters; the difference is how clearly you can see the SQL.
+:::
+
 ### Senior
 
 :::interview[Why does GenerationType.IDENTITY disable batch inserts? Which id strategy would you pick?]{level=senior}

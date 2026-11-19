@@ -255,6 +255,12 @@ S blocks anyone who wants to write. `FOR SHARE` takes S; `FOR UPDATE`, `UPDATE` 
 An equality match on the primary key finds exactly one record in the clustered index. No gap lock, no extra locks on secondary indexes, so it doesn't block inserts or updates of other rows.
 :::
 
+:::interview[Does a plain SELECT in InnoDB take a shared lock?]{level=junior}
+**No. At READ UNCOMMITTED, READ COMMITTED and REPEATABLE READ, a plain `SELECT` is a consistent read: it reads a snapshot from the undo log and takes no locks. Only `SELECT ... FOR SHARE` takes an S lock.**
+
+That's why readers don't block writers and vice versa. The exception is SERIALIZABLE: with autocommit off, InnoDB turns plain `SELECT`s into `FOR SHARE`. The description "SELECT takes a shared lock and releases it after reading" belongs to purely lock-based systems (e.g. SQL Server at READ COMMITTED without snapshot isolation), not to InnoDB or PostgreSQL.
+:::
+
 ### Mid
 
 :::interview[What are intention locks for?]{level=mid}
@@ -267,6 +273,17 @@ They're table-level locks (IS/IX) set before locking rows, announcing "this tran
 **Effectively the whole table: next-key locks on every record it scanned plus the supremum.**
 
 It has to scan the clustered index, so it blocks all other updates and inserts. At READ COMMITTED, InnoDB releases the locks on rows that don't match the `WHERE` right away. The right fix is an index for the condition.
+:::
+
+:::interview[When does InnoDB lock the whole table? Does it escalate locks like SQL Server?]{level=mid}
+**InnoDB never escalates many row locks into a table lock. It locks the whole table when you ask (`LOCK TABLES`), when DDL needs a metadata lock, and "practically the whole table" when a write has to scan every row because no suitable index exists.**
+
+- Lock escalation (merging thousands of row locks into one table lock to save memory) is a SQL Server thing, at around 5,000 locks in one statement. InnoDB stores row locks as per-page bitmaps, so they're cheap and need no merging.
+- `UPDATE ... WHERE name LIKE '%a%'` with no usable index: InnoDB locks **every** record it scans (plus gaps at RR). They're still row locks, but the effect is a table lock.
+- Metadata locks: `ALTER TABLE` waits for every transaction using the table, and every later statement queues behind it.
+- `innodb_autoinc_lock_mode` 0 or 1: `INSERT ... SELECT` holds a table-level AUTO-INC lock until the statement ends.
+
+Prevention: index the columns in a write's `WHERE`, split work into small batches (`LIMIT` by PK), run DDL with a short `lock_wait_timeout`.
 :::
 
 ### Senior

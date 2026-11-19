@@ -517,6 +517,12 @@ Keyset: `WHERE (sort_key, id) < (last_sort_key, last_id) ORDER BY sort_key DESC,
 - Check `type` (any `ALL`?), `key`/`key_len` (how many index columns are used), `Extra` (`Using filesort`, `Using temporary`), sargability and the composite index column order.
 :::
 
+:::interview[What values can the type column in MySQL's EXPLAIN take, and which are good or bad?]{level=mid}
+**From best to worst: `const`/`system` (one row by PK/unique), `eq_ref` (join by PK/unique, exactly one match per previous row), `ref` (equality on a non-unique index), `range` (a range of an index), `index` (a full index scan), `ALL` (a full table scan).**
+
+`index` is easily mistaken for something good: it reads the whole index tree, usually because the leading column of a composite index is missing, or because of an `ORDER BY` on the index without a selective `WHERE`. It's a bit faster than `ALL` since the index is smaller than the table, but it still grows linearly with size. Read `type` together with `rows` (estimated rows to read) and `Extra` (`Using index`, `Using filesort`, `Using temporary`). For the truth, use `EXPLAIN ANALYZE`.
+:::
+
 ### Senior
 
 :::interview[Why is a UUID v4 primary key bad for InnoDB, and what would you use instead?]{level=senior}

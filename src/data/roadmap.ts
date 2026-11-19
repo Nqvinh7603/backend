@@ -66,7 +66,7 @@ export const stages: RoadmapStage[] = [
     goal: { vi: "Thiết kế schema và viết truy vấn chạy nhanh, đúng khi đồng thời", en: "Design schemas and write queries that are fast and correct under concurrency" },
     level: "mid",
     nodes: [
-      node("sql", "SQL, JOIN, GROUP BY", "SQL, joins, GROUP BY", ["database", "database-erd-join-group-by", "bai-tap-sql-join-group-by", "bai-tap-sql-e-learning"]),
+      node("sql", "SQL, JOIN, GROUP BY", "SQL, joins, GROUP BY", ["database", "database-erd-join-group-by", "cte-de-quy-window-function-va-bang-tam", "stored-procedure-function-va-trigger", "bai-tap-sql-join-group-by", "bai-tap-sql-e-learning"]),
       node("schema-design", "Chuẩn hoá, thiết kế schema", "Normalization, schema design", ["database-phan-2", "database-bai-tap-thu-vien", "quy-trinh-data-modeling-va-table-template", "json-ddl-online-kieu-du-lieu-va-view", "thiet-ke-database-dat-ve-may-bay", "dat-ve-may-bay-booking-ledger-lich-su", "data-modeling-case-study-da-ngon-ngu-sap-xep-lich"]),
       node("index-performance", "Index, EXPLAIN, phân trang", "Indexes, EXPLAIN, pagination", ["database-phan-3", "index-ben-trong-b-tree-clustered-heap", "cac-loai-index-gin-gist-lsm-bitmap", "sql-chay-the-nao-va-execution-plan", "explain-analyze-postgres-thuc-hanh"]),
       node("transaction-locking", "Transaction, isolation, locking", "Transactions, isolation, locking", ["transaction-isolation-locking", "transaction-ben-trong-mvcc-undo-log", "transaction-gay-hai-va-cach-tim", "connection-pool-hikaricp", "innodb-lock-va-data-locks", "optimistic-va-pessimistic-locking", "dat-ve-may-bay-giu-ghe-dong-thoi"]),

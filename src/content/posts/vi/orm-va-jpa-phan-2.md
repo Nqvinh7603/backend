@@ -620,6 +620,12 @@ Phải chạy trong transaction; trả về số dòng bị ảnh hưởng.
 Lúc đó chuyển sang `@Query` (JPQL hoặc native) hoặc Specification.
 :::
 
+:::interview[Dùng Hibernate rồi thì còn bị SQL injection không?]{level=junior}
+**Còn, nếu bạn nối chuỗi. Hibernate chỉ an toàn khi dùng tham số bind (`:name`, `?1`); nối input vào JPQL/HQL hay native query vẫn bị injection như JDBC.**
+
+JPQL nối chuỗi vẫn đọc được entity khác. Native query nối chuỗi thì chạy được mọi SQL user database cho phép. Chỗ hay sót là `ORDER BY` động: tên cột không bind được. Hãy map tham số sang một danh sách cột cho phép (`Sort` của Spring Data kiểm tra tên thuộc tính với entity; `JpaSort.unsafe` thì bỏ kiểm tra đó). Thêm một lớp: user database của ứng dụng không có quyền `DROP`/`ALTER`.
+:::
+
 ### Mid
 
 :::interview[Bulk update bằng @Modifying có những tác dụng phụ gì?]{level=mid}
@@ -672,6 +678,16 @@ Nếu mọi thread đều ở trạng thái đó, không ai lấy được conne
 - Cần logic nghiệp vụ phức tạp trên entity: `@Version` + retry khi tranh chấp thấp, `SELECT ... FOR UPDATE` với lock timeout khi tranh chấp cao.
 - Luôn có unique constraint ở DB để chặn đăng ký trùng.
 - Flash sale cực lớn: chuyển bộ đếm sang Redis (`DECR`) hoặc hàng đợi rồi ghi DB bất đồng bộ.
+:::
+
+:::interview[Entity chỉ đọc: @Immutable và @Transactional(readOnly = true) khác nhau thế nào?]{level=senior}
+**`@Immutable` (của Hibernate) đặt trên entity: Hibernate không bao giờ sinh UPDATE cho nó. `readOnly = true` đặt trên một transaction: mọi entity load trong đó không được theo dõi thay đổi và không flush.**
+
+- `@Immutable` hợp với bảng chỉ thêm (log, lịch sử giá, sổ cái) hoặc entity map vào view. Sửa field trong Java bị bỏ qua lặng lẽ. JPQL `UPDATE` lên entity đó thì Hibernate cảnh báo hoặc ném lỗi tuỳ `hibernate.query.immutable_entity_update_query_handling_mode`.
+- `readOnly = true`: Spring đặt flush mode `MANUAL` và session read-only. Hibernate không giữ snapshot để dirty checking, nên đỡ bộ nhớ và CPU khi đọc nhiều entity. Nếu cấu hình routing datasource, transaction này có thể đi sang replica.
+- Từng câu cũng đánh dấu được bằng hint `org.hibernate.readOnly`.
+
+Hai cái bổ trợ nhau: `@Immutable` nói về bản chất dữ liệu, `readOnly` nói về ý định của use case.
 :::
 
 ## Từ vựng tiếng Anh

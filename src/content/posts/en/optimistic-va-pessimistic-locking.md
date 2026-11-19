@@ -285,6 +285,23 @@ On write: `UPDATE ... SET ..., version = version + 1 WHERE id = ? AND version = 
 Time columns often have only one-second precision, so two updates in the same second get the same value. If the application sets the time, machine clocks differ and can go backwards. An ever-increasing integer `version` has none of these problems.
 :::
 
+:::interview[Which LockModeTypes does JPA have? When do you use OPTIMISTIC_FORCE_INCREMENT?]{level=mid}
+**Two groups: optimistic (`OPTIMISTIC`, `OPTIMISTIC_FORCE_INCREMENT`, which need `@Version`) and pessimistic (`PESSIMISTIC_READ`, `PESSIMISTIC_WRITE`, `PESSIMISTIC_FORCE_INCREMENT`, which use database locks). `OPTIMISTIC_FORCE_INCREMENT` bumps the version even when the entity didn't change.**
+
+- `OPTIMISTIC`: at commit Hibernate re-checks the version of an entity you **read**, even if you didn't modify it. Use it when a decision depends on another entity that must not be stale.
+- `OPTIMISTIC_FORCE_INCREMENT`: increments the version at commit. Use it for aggregate roots, e.g. editing an `OrderLine` bumps the `Order` version, so two people editing different lines of the same order still conflict.
+- `PESSIMISTIC_READ` becomes `FOR SHARE`, `PESSIMISTIC_WRITE` becomes `FOR UPDATE`, `PESSIMISTIC_FORCE_INCREMENT` locks and bumps the version immediately.
+- `READ` and `WRITE` are the legacy names of `OPTIMISTIC` and `OPTIMISTIC_FORCE_INCREMENT`. `NONE` is the default.
+
+Set the lock wait with the `jakarta.persistence.lock.timeout` hint (0 means `NOWAIT`).
+:::
+
+:::interview[Does PESSIMISTIC_WRITE block another transaction's plain SELECT?]{level=mid}
+**No. At READ COMMITTED and REPEATABLE READ, a plain `SELECT` in InnoDB and PostgreSQL reads a snapshot (MVCC) without taking locks, so it runs immediately. `FOR UPDATE` only blocks writers and locking readers (`FOR UPDATE`, `FOR SHARE`).**
+
+Many notes say "PESSIMISTIC_WRITE blocks both reads and writes"; that's only true for purely lock-based systems without MVCC. The practical consequence: a "read, then decide" flow must read with `FOR UPDATE` in **every** participant. A single plain read sees stale data and writes the wrong result. The exception: InnoDB at SERIALIZABLE (autocommit off) turns plain `SELECT`s into `FOR SHARE`, so then it does block.
+:::
+
 ### Senior
 
 :::interview[When do you choose optimistic and when pessimistic? Give an example with numbers.]{level=senior}
@@ -303,6 +320,12 @@ A distributed lock has a TTL, so a GC pause or a slow network can leave two part
 **No. Preventing deadlocks needs a fixed lock order (lower id first), plus a retry loop for error 1213.**
 
 Two transfers in opposite directions, A→B and B→A, both debiting first, each lock one account and then wait for each other. "Subtract first" only lets you stop early on insufficient funds and never shows money at the receiver before it leaves the sender.
+:::
+
+:::interview[If the isolation level is already high, do you still need a LockModeType?]{level=senior}
+**Yes. The isolation level is a general rule for every read in the whole transaction; a LockModeType is a deliberate lock on exactly the rows your decision depends on. Neither replaces the other.**
+
+Example: MySQL REPEATABLE READ still loses updates when two transactions both read a balance and then write, so you need `PESSIMISTIC_WRITE` or `@Version`. Conversely, `PESSIMISTIC_WRITE` on one row doesn't stop phantoms in a different query of the same transaction. Raising the whole transaction to SERIALIZABLE is correct but expensive (MySQL locks every row it reads, PostgreSQL aborts transactions for retry). I use READ COMMITTED as the baseline and lock or version exactly the hot spots.
 :::
 
 ## Useful phrases for interviews

@@ -376,6 +376,18 @@ A nested loop wins when the outer side is small and the inner side is indexed, o
 Both inputs were split into 4 partitions by a hash of the key, the ones not yet processed were written to temp files, and they were joined pair by pair; you'll see `temp read/written` with it. Options: raise `work_mem` for that session, shrink the build input's rows or columns, or accept it if the query isn't hot.
 :::
 
+:::interview[Does the order in which you write the tables in a JOIN affect performance?]{level=mid}
+**For INNER JOINs, hardly at all: a cost-based optimizer tries the orders itself and picks the cheapest by estimated row counts after filtering. Written order only matters past the search limit, when forced by a hint, or for OUTER JOINs because there it changes the meaning.**
+
+PostgreSQL tries every order up to `join_collapse_limit` = 8 tables; beyond that it keeps the written order for the rest (and from 12 tables uses GEQO). MySQL has `optimizer_search_depth` and `STRAIGHT_JOIN` to force an order. The advice "write the small table first" comes from old rule-based systems and is mostly meaningless now. When the plan picks a bad order, the cause is usually a wrong row estimate; fix the statistics (`ANALYZE`, extended statistics) before reaching for hints.
+:::
+
+:::interview[Why shouldn't you partition a small table, or one queried mainly by id?]{level=mid}
+**Because partitioning only pays off when queries filter on the partition key so whole partitions can be skipped (pruning), or when you need to drop whole chunks of old data. A small table is already fast with an index; queries by id have to probe every partition.**
+
+The costs: slower planning with many partitions, PK/unique constraints must include the partition key, foreign keys are restricted, and every partition adds a set of indexes to maintain. For a table with a few hundred thousand rows, queries under 10 ms and indexes that fit in RAM, partitioning only adds work. Signs it's worth considering: tens or hundreds of millions of rows, queries that always filter on time, and a need to delete by month with `DROP`/`DETACH PARTITION` instead of `DELETE`.
+:::
+
 ### Senior
 
 :::interview[You partition an orders table by created_at. What can break?]{level=senior}

@@ -285,6 +285,23 @@ Khi ghi: `UPDATE ... SET ..., version = version + 1 WHERE id = ? AND version = ?
 Cột thời gian thường chỉ chính xác tới giây, hai lần cập nhật trong cùng giây cho cùng giá trị. Nếu ứng dụng tự gán thì đồng hồ các máy lệch nhau và có thể chạy lùi. Số nguyên `version` tăng dần không có các vấn đề này.
 :::
 
+:::interview[JPA có những LockModeType nào? OPTIMISTIC_FORCE_INCREMENT dùng khi nào?]{level=mid}
+**Hai nhóm: optimistic (`OPTIMISTIC`, `OPTIMISTIC_FORCE_INCREMENT`, cần `@Version`) và pessimistic (`PESSIMISTIC_READ`, `PESSIMISTIC_WRITE`, `PESSIMISTIC_FORCE_INCREMENT`, dùng khoá của database). `OPTIMISTIC_FORCE_INCREMENT` tăng version kể cả khi entity không đổi.**
+
+- `OPTIMISTIC`: lúc commit Hibernate kiểm tra lại version của entity **đã đọc**, dù không sửa nó. Dùng khi quyết định dựa trên một entity khác không được cũ.
+- `OPTIMISTIC_FORCE_INCREMENT`: tăng version lúc commit. Dùng cho aggregate root, ví dụ sửa một `OrderLine` thì tăng version của `Order`, để hai người sửa hai dòng khác nhau của cùng đơn vẫn xung đột.
+- `PESSIMISTIC_READ` thành `FOR SHARE`, `PESSIMISTIC_WRITE` thành `FOR UPDATE`, `PESSIMISTIC_FORCE_INCREMENT` khoá và tăng version ngay.
+- `READ`, `WRITE` là tên cũ của `OPTIMISTIC`, `OPTIMISTIC_FORCE_INCREMENT`. `NONE` là mặc định.
+
+Thời gian chờ khoá đặt bằng hint `jakarta.persistence.lock.timeout` (0 nghĩa là `NOWAIT`).
+:::
+
+:::interview[PESSIMISTIC_WRITE có chặn câu SELECT thường của transaction khác không?]{level=mid}
+**Không. Ở READ COMMITTED và REPEATABLE READ, `SELECT` thường của InnoDB và PostgreSQL đọc snapshot (MVCC), không xin khoá, nên vẫn chạy ngay. `FOR UPDATE` chỉ chặn người ghi và người đọc có khoá (`FOR UPDATE`, `FOR SHARE`).**
+
+Nhiều tài liệu ghi "PESSIMISTIC_WRITE chặn cả đọc lẫn ghi"; điều đó chỉ đúng với hệ thống khoá thuần không có MVCC. Hệ quả thực tế: luồng "đọc rồi quyết định" phải đọc bằng `FOR UPDATE` ở **mọi** nơi tham gia. Chỉ một chỗ đọc thường là nó thấy dữ liệu cũ và ghi sai. Ngoại lệ: InnoDB ở SERIALIZABLE (autocommit tắt) tự đổi `SELECT` thường thành `FOR SHARE`, nên lúc đó nó bị chặn.
+:::
+
 ### Senior
 
 :::interview[Khi nào chọn optimistic, khi nào chọn pessimistic? Cho ví dụ có số liệu.]{level=senior}
@@ -303,6 +320,12 @@ Distributed lock có TTL, nên GC pause hay mạng chậm có thể làm hai bê
 **Không. Chống deadlock cần khoá theo thứ tự cố định (id nhỏ trước), cộng vòng retry cho lỗi 1213.**
 
 Hai lệnh ngược chiều A→B và B→A cùng trừ trước sẽ khoá A và B mỗi bên một cái, rồi chờ nhau. "Trừ trước" chỉ giúp dừng sớm khi không đủ tiền và không để tiền xuất hiện ở bên nhận trước khi rời bên gửi.
+:::
+
+:::interview[Đã đặt isolation level cao rồi thì còn cần LockModeType không?]{level=senior}
+**Vẫn cần. Isolation level là luật chung cho mọi câu đọc của cả transaction; LockModeType là khoá có chủ đích trên đúng những dòng bạn sắp quyết định dựa vào. Cái này không thay được cái kia.**
+
+Ví dụ: MySQL REPEATABLE READ vẫn để mất update khi hai transaction cùng đọc số dư rồi ghi, nên cần `PESSIMISTIC_WRITE` hoặc `@Version`. Ngược lại, `PESSIMISTIC_WRITE` trên một dòng không chặn phantom ở một truy vấn khác trong cùng transaction. Nâng cả transaction lên SERIALIZABLE thì đúng nhưng đắt (MySQL khoá mọi dòng đọc, PostgreSQL huỷ transaction để retry). Mình chọn READ COMMITTED làm nền, và khoá hoặc version đúng điểm nóng.
 :::
 
 ## Từ vựng tiếng Anh

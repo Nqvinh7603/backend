@@ -603,6 +603,19 @@ Spring Data phân tích tên như `findByStatusAndTeacherId` thành JPQL lúc kh
 Pool tránh chi phí mở TCP + đăng nhập cho mỗi request. Tối đa 10 transaction giữ connection cùng lúc; request khác chờ tới `connection-timeout`. Theo định luật Little, mỗi transaction giữ 20 ms thì 10 connection phục vụ khoảng 500 transaction/giây. Vì vậy giữ transaction ngắn quan trọng hơn tăng pool, và pool lớn quá làm DB quá tải.
 :::
 
+:::interview[Hibernate, JdbcTemplate và MyBatis khác nhau thế nào? Khi nào chọn cái nào?]{level=mid}
+**Hibernate/JPA là ORM: bạn làm việc với entity, framework sinh SQL, theo dõi thay đổi và quản lý quan hệ. JdbcTemplate và MyBatis là SQL mapper: bạn tự viết SQL, framework chỉ bind tham số và map kết quả sang object.**
+
+| | Hibernate / JPA | MyBatis | JdbcTemplate |
+| --- | --- | --- | --- |
+| Ai viết SQL | framework (JPQL, derived query) | bạn, trong XML hoặc annotation | bạn, trong code Java |
+| Dirty checking, cascade, lazy loading | có | không | không |
+| Rủi ro chính | SQL ngầm: N+1, flush bất ngờ | SQL dài, phải tự bảo trì | nhiều code lặp |
+| Hợp với | CRUD, domain model nhiều quy tắc | truy vấn phức tạp, báo cáo, schema có sẵn | vài câu đơn giản, batch |
+
+Trong một dự án Spring Boot mình thường dùng JPA cho phần ghi theo aggregate. Truy vấn đọc phức tạp (báo cáo, window function) đi bằng native query, JdbcTemplate hoặc jOOQ. Cả ba đều chống SQL injection như nhau nếu dùng bind parameter; khác nhau ở chỗ bạn nhìn thấy SQL rõ đến đâu.
+:::
+
 ### Senior
 
 :::interview[Vì sao GenerationType.IDENTITY làm mất batch insert? Bạn chọn chiến lược id nào?]{level=senior}

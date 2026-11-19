@@ -284,6 +284,12 @@ Flushes run before commit or before a related query, so a managed entity inside 
 It usually happens in the controller or while Jackson serializes an entity. Fetch with a fetch join, `@EntityGraph` or a DTO projection inside the service's transaction. Don't "fix" it with EAGER or open-in-view; that hides the problem and causes N+1.
 :::
 
+:::interview[Why can an EntityManagerFactory be shared but an EntityManager can't? How is injecting an EntityManager into a singleton safe in Spring?]{level=mid}
+**The `EntityManagerFactory` (Hibernate's `SessionFactory`) holds metadata that's immutable after start-up, so it's thread-safe; the `EntityManager` (`Session`) holds a stateful persistence context, so it's one per transaction. Spring injects a proxy that routes every call to the `EntityManager` bound to the thread's current transaction.**
+
+The factory is heavy (reads mappings, builds the metamodel) and is created once per application. The `EntityManager` holds the entity map, dirty-checking snapshots and the queue of unflushed SQL, with no internal synchronisation. Two threads sharing one mix up dirty checking and flush order. `@PersistenceContext` (or constructor injection in Spring Boot) gives you a shared proxy: each call looks up the `EntityManager` of the transaction running on that thread. That's why a singleton repository is safe, as long as you don't keep a hand-made `EntityManager` in a field.
+:::
+
 ### Senior
 
 :::interview[What is N+1, and how do you detect and fix it?]{level=senior}
@@ -300,6 +306,16 @@ Fix:
 - Process in chunks (read with keyset pagination), `flush()` + `clear()` after each chunk.
 - Enable `hibernate.jdbc.batch_size` with `order_inserts/order_updates`, and use SEQUENCE ids so inserts can batch.
 - Use `readOnly` or a `StatelessSession` when you don't need dirty checking, or bulk UPDATEs / plain JDBC for mass operations.
+:::
+
+:::interview[How does Hibernate's second-level cache differ from the first-level cache? When do you enable it?]{level=senior}
+**The first-level cache is the persistence context: it lives within one transaction and is always on. The second-level cache is shared by every session of a `SessionFactory` and must be enabled and configured; it only suits read-mostly, rarely changed data.**
+
+- It stores the entity's "disassembled" state (column values), not the objects. It needs a provider (JCache with Ehcache, Infinispan...) and entities marked with `@Cache(usage = READ_WRITE)`.
+- `findById` can hit the cache; JPQL can't unless you also enable the query cache. The query cache is wiped whenever a related table is written.
+- Traps: writes through native SQL or another application aren't seen by the cache, so you read stale data. With several instances, each has its own local cache, so you need a distributed cache or accept staleness within the TTL.
+
+I enable it for reference data (categories, configuration, daily exchange rates), not for orders or balances. For data that must be correct immediately, a service-level cache with an explicit invalidation strategy is easier to control.
 :::
 
 ## Useful phrases for interviews
