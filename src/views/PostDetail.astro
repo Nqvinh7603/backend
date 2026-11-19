@@ -7,6 +7,7 @@ import Layout from "../layouts/Layout.astro";
 import { formatDate, getStrings, localePath, otherLocale, type Locale } from "../lib/i18n";
 import { getPosts, readingMinutes, slugOf, type Post } from "../lib/posts";
 import { calloutsOf } from "../lib/review";
+import { buildSheet } from "../lib/sheet";
 import { areaNames } from "../lib/taxonomy";
 import { btnOutline, btnPrimary, levelBadge } from "../styles/classes";
 
@@ -22,12 +23,13 @@ const sections = outline.filter((heading) => heading.depth === 2);
 const hasTranslation = (await getPosts(otherLocale(locale))).some((other) => slugOf(other) === slug);
 const nodes = nodesForPost(slug);
 const cardCount = calloutsOf(post).length;
+const sheet = buildSheet(post.body ?? "");
 const next = nextPostOnRoadmap(slug);
 const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(candidate) === next.slug);
 ---
 
 <Layout locale={locale} path={`/posts/${slug}/`} title={post.data.title} description={post.data.description} translatedPath={hasTranslation ? `/posts/${slug}/` : undefined}>
-  <div class="grid gap-x-16 pt-8 pb-8 sm:pt-12 lg:grid-cols-[minmax(0,1fr)_15rem]">
+  <div class="post-layout grid gap-x-16 pt-8 pb-8 sm:pt-12 lg:grid-cols-[minmax(0,1fr)_15rem]">
     <div class="min-w-0" data-pagefind-body>
       <header>
         <p class="flex flex-wrap items-center gap-2 text-sm text-muted">
@@ -52,7 +54,7 @@ const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(can
 
       {
         outline.length > 1 && (
-          <details class="mt-8 rounded-2xl border border-border-strong lg:hidden" data-pagefind-ignore>
+          <details class="post-outline mt-8 rounded-2xl border border-border-strong lg:hidden" data-pagefind-ignore>
             <summary class="flex min-h-12 cursor-pointer items-center px-4 text-sm font-medium text-foreground">{strings.outline}</summary>
             <div class="ml-4 border-l border-border-strong pb-3" data-outline>
               {outline.map((heading) => <a href={`#${heading.slug}`} data-depth={heading.depth}>{heading.text}</a>)}
@@ -62,13 +64,47 @@ const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(can
       }
       <div class="mt-8 flex flex-wrap items-center gap-3" data-pagefind-ignore>
         <div class="inline-flex rounded-xl border border-border-strong bg-surface p-1 text-sm" role="group" aria-label={strings.post.mode}>
-          <button type="button" class="min-h-9 rounded-lg px-3 font-medium text-muted aria-pressed:bg-primary aria-pressed:text-background" data-mode-button="cards" aria-pressed="true">{strings.post.cards}</button>
-          <button type="button" class="min-h-9 rounded-lg px-3 font-medium text-muted aria-pressed:bg-primary aria-pressed:text-background" data-mode-button="quick" aria-pressed="false">{strings.post.quick}</button>
+          <button type="button" class="min-h-9 rounded-lg px-3 font-medium text-muted aria-pressed:bg-primary aria-pressed:text-background" data-mode-button="sheet" aria-pressed="true">{strings.post.sheet}</button>
+          <button type="button" class="min-h-9 rounded-lg px-3 font-medium text-muted aria-pressed:bg-primary aria-pressed:text-background" data-mode-button="cards" aria-pressed="false">{strings.post.cards}</button>
           <button type="button" class="min-h-9 rounded-lg px-3 font-medium text-muted aria-pressed:bg-primary aria-pressed:text-background" data-mode-button="full" aria-pressed="false">{strings.post.full}</button>
         </div>
-        <p class="text-sm text-muted" data-mode-hint="cards">{strings.post.cardsHint}</p>
-        <p class="text-sm text-muted" data-mode-hint="quick" hidden>{strings.post.quickHint}</p>
+        <p class="text-sm text-muted" data-mode-hint="sheet">{strings.post.sheetHint}</p>
+        <p class="text-sm text-muted" data-mode-hint="cards" hidden>{strings.post.cardsHint}</p>
       </div>
+      <section class="notebook mt-6" data-sheet-view data-pagefind-ignore aria-label={strings.post.sheet}>
+        <h2 class="notebook-title">{post.data.title}</h2>
+        <div class="notebook-grid">
+          {
+            sheet.sections.map((section, index) => (
+              <article class="nb-block">
+                <h3 class="nb-heading"><span class="nb-num">{index + 1}</span>{section.title}</h3>
+                {section.lead && <div class="nb-lead" set:html={section.lead} />}
+                {section.visual && <div class="nb-visual prose prose-sm" set:html={section.visual} />}
+              </article>
+            ))
+          }
+        </div>
+        <div class="nb-boxes">
+          {sheet.remember.length > 0 && (
+            <div class="nb-box" data-tone="remember">
+              <p class="nb-box-title">💡 {strings.post.remember}</p>
+              <ul>{sheet.remember.map((item) => <li set:html={item} />)}</ul>
+            </div>
+          )}
+          {sheet.interview.length > 0 && (
+            <div class="nb-box" data-tone="interview">
+              <p class="nb-box-title">⭐ {strings.post.interviewPoints}</p>
+              <ul>{sheet.interview.map((item) => <li>{item}</li>)}</ul>
+            </div>
+          )}
+          {sheet.pitfalls.length > 0 && (
+            <div class="nb-box" data-tone="pitfall">
+              <p class="nb-box-title">⚠️ {strings.post.pitfalls}</p>
+              <ul>{sheet.pitfalls.map((item) => <li>{item}</li>)}</ul>
+            </div>
+          )}
+        </div>
+      </section>
       <p class="mt-6 flex items-center justify-between gap-3 text-sm text-muted" data-cards-only data-pagefind-ignore>
         <span><span data-card-label>{strings.post.card}</span> <b class="font-semibold text-foreground tabular-nums" data-card-index>1</b>/<span class="tabular-nums" data-card-total>1</span></span>
         <span class="h-1.5 w-32 overflow-hidden rounded-full bg-border-strong"><span class="block h-full rounded-full bg-primary transition-[width]" style="width: 0%" data-card-bar></span></span>
@@ -114,9 +150,10 @@ const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(can
               (recap.test(section) && /^(UL|OL)$/.test(el.tagName));
             if (keep) el.setAttribute("data-keep", "");
           }
-          // Mặc định là Thẻ học; chỉ nhớ lựa chọn "Ôn nhanh". "Đọc đầy đủ" chỉ áp cho lần xem đó.
-          let mode = "cards";
-          try { if (localStorage.getItem("vinhnq-read-mode") === "quick") mode = "quick"; } catch {}
+          // Mặc định là Tóm tắt 1 trang; chỉ nhớ lựa chọn "Thẻ học". "Đọc đầy đủ" chỉ áp cho lần xem đó.
+          let mode = "sheet";
+          try { if (localStorage.getItem("vinhnq-read-mode") === "cards") mode = "cards"; } catch {}
+          document.documentElement.toggleAttribute("data-sheet", mode === "sheet");
           article.dataset.mode = mode;
         })();
       </script>
@@ -161,13 +198,14 @@ const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(can
     for (const hint of hints) hint.hidden = hint.dataset.modeHint !== mode;
     for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.modeButton === mode));
     document.documentElement.toggleAttribute("data-cards", mode === "cards");
+    document.documentElement.toggleAttribute("data-sheet", mode === "sheet");
     if (mode === "cards") cards?.show();
   };
   cards?.onReadSection((heading) => {
     applyMode("full");
     heading.scrollIntoView({ block: "start" });
   });
-  applyMode(reader?.dataset.mode ?? "cards");
+  applyMode(reader?.dataset.mode ?? "sheet");
   for (const button of buttons) {
     button.addEventListener("click", () => {
       const mode = button.dataset.modeButton!;
