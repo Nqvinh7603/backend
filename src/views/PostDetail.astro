@@ -94,13 +94,13 @@ const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(can
           {sheet.interview.length > 0 && (
             <div class="nb-box" data-tone="interview">
               <p class="nb-box-title">⭐ {strings.post.interviewPoints}</p>
-              <ul>{sheet.interview.map((item) => <li>{item}</li>)}</ul>
+              <ul>{sheet.interview.map((item) => <li set:html={item} />)}</ul>
             </div>
           )}
           {sheet.pitfalls.length > 0 && (
             <div class="nb-box" data-tone="pitfall">
               <p class="nb-box-title">⚠️ {strings.post.pitfalls}</p>
-              <ul>{sheet.pitfalls.map((item) => <li>{item}</li>)}</ul>
+              <ul>{sheet.pitfalls.map((item) => <li set:html={item} />)}</ul>
             </div>
           )}
         </div>

@@ -29,7 +29,9 @@ for (const locale of ["vi", "en"]) {
     const layout = Object.fromEntries(LAYOUT_KINDS.map((kind) => [kind, lines.filter((line) => new RegExp(`^:{3,4}${kind}\\b`).test(line)).length]));
     if (layout.summary > 1) report(file, "chỉ được một khối :::summary");
     if (lines.some((line) => /^:::deep\b/.test(line))) report(file, "khối deep phải mở bằng ::::deep[...] (bốn dấu hai chấm)");
-    if (layout.deep !== lines.filter((line) => line.trim() === "::::").length) report(file, "số dòng ::::deep không khớp số dòng :::: đóng");
+    if (layout.sheet > 1) report(file, "chỉ được một khối ::::sheet");
+    if (lines.some((line) => /^:::sheet\b/.test(line))) report(file, "khối sheet phải mở bằng ::::sheet (bốn dấu hai chấm)");
+    if (layout.deep + layout.sheet !== lines.filter((line) => line.trim() === "::::").length) report(file, "số dòng ::::deep/::::sheet không khớp số dòng :::: đóng");
     const opened = lines.filter((line) => /^:::[a-z]/.test(line) && !/^:::summary\b/.test(line));
     for (const line of lines) {
       if (/\S.*:::(tradeoff|pitfall|til|interview)\b/.test(line)) report(file, `khối phải mở ở đầu dòng: ${line.trim()}`);

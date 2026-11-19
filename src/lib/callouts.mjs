@@ -7,7 +7,8 @@ export const CALLOUT_KINDS = ["tradeoff", "pitfall", "til", "interview"];
 export const LEVELS = ["junior", "mid", "senior"];
 // Khối bố cục, không đưa vào trang ôn tập: `:::summary` (Nhớ nhanh, đầu bài) và `::::deep[Tiêu đề]` (Đào sâu, gập sẵn).
 // `deep` mở bằng bốn dấu hai chấm để chứa được khối `:::` bên trong.
-export const LAYOUT_KINDS = ["summary", "deep"];
+// `::::sheet` là nội dung viết tay cho "Tóm tắt 1 trang" (lib/sheet.ts đọc từ Markdown gốc); trong bài thì không hiện.
+export const LAYOUT_KINDS = ["summary", "deep", "sheet"];
 
 export function slugify(text) {
   return text
@@ -44,6 +45,10 @@ export const calloutsPlugin = defineMdastPlugin({
     ctx.replaceNode(node, { type: "paragraph", children: [{ type: "text", value: directiveSource(node, "::") }] });
   },
   containerDirective(node, ctx) {
+    if (node.name === "sheet") {
+      ctx.replaceNode(node, { type: "html", value: "" });
+      return;
+    }
     if (LAYOUT_KINDS.includes(node.name)) {
       const [head, ...others] = node.children;
       const labelled = head?.data?.directiveLabel === true;

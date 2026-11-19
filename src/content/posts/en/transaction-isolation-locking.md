@@ -24,6 +24,85 @@ Code that works with one user can still break when two requests touch the same r
 **Picture it:** a transaction is a bank transfer: both accounts change, or neither does. The isolation level decides how much of other people's half-finished work you get to see.
 :::
 
+::::sheet
+### Transactions and ACID
+A **transaction** is a group of operations that all succeed or leave no trace, like a bank transfer: both accounts change or neither does. Here is how InnoDB keeps **ACID**.
+
+| Property | How InnoDB does it |
+| --- | --- |
+| Atomicity: all or nothing | The undo log keeps old values for rollback |
+| Consistency: always valid | Constraints, FKs + correct app logic |
+| Isolation: no half-finished work | Locks + MVCC |
+| Durability: committed means kept | The redo log (WAL), fsynced on commit |
+
+### What the isolation level lets you see
+The **isolation level** decides how much of other transactions' changes you see. But **lost updates** and **write skew** are what actually lose money, and every database handles them differently.
+
+- READ COMMITTED: no dirty reads; PostgreSQL's default
+- REPEATABLE READ (RR): rereads return the same value; MySQL's default
+- MySQL RR still lets lost updates and write skew through
+- Postgres RR errors on lost updates; SERIALIZABLE stops write skew
+
+### How a lost update happens
+A wallet holds 100, T1 adds 10, T2 adds 50. Each side **reads into the app and writes back**, so the result is 110 instead of 160, even on MySQL RR.
+
+```mermaid
+sequenceDiagram
+  participant T1
+  participant DB as balance
+  participant T2
+  T1->>DB: read 100
+  T2->>DB: read 100, write 150, COMMIT
+  T1->>DB: write 100 + 10, COMMIT
+  Note over DB: 110 left, T2's 50 is lost
+```
+
+### Four ways to fix a lost update
+Let the database do the read-modify-write, lock the row when you read it (**pessimistic**), or check a version column (**optimistic**, good when conflicts are rare).
+
+```sql
+-- 1. Atomic update
+UPDATE wallet SET balance = balance + 10 WHERE id = 1;
+-- 2. Condition in WHERE: 0 rows means sold out
+UPDATE product SET stock = stock - 1 WHERE id = ? AND stock >= 1;
+-- 3. Pessimistic: lock the row when reading
+SELECT balance FROM wallet WHERE id = 1 FOR UPDATE;
+-- 4. Optimistic: 0 rows means reread and try again
+UPDATE wallet SET balance = ?, version = version + 1 WHERE id = 1 AND version = ?;
+```
+
+### Write skew and how to stop it
+Both sides read the same data but change **two different rows**: both doctors on shift 7 ask for leave, and nobody is left on call. The fix: turn it into a conflict on **one row**.
+
+| How to stop it | Use when |
+| --- | --- |
+| `FOR UPDATE` the rows you read | Those rows already exist |
+| Lock one representative row (`shift`) | The rows may not exist yet |
+| Postgres SERIALIZABLE + retry | You run PostgreSQL |
+
+### Locks, deadlocks and retries
+InnoDB locks every **index record** it scans. A **deadlock** is a wait cycle between two transactions; InnoDB rolls back one side's **whole transaction** (error 1213).
+
+- Lock in a fixed order, e.g. lowest id first
+- Keep transactions short, no network calls inside
+- Index the `WHERE` of every `UPDATE`/`DELETE`
+- Retry outside the transaction, a few times, with random backoff
+
+### Remember
+- Undo log gives atomicity, redo log durability, locks + MVCC isolation.
+- MySQL RR stops neither lost updates nor write skew.
+- "Create it if it doesn't exist" must rely on a unique constraint.
+- Retry the whole transaction, from outside, bounded, with backoff.
+### Interview points
+- Does MySQL RR prevent lost updates? → No; Postgres RR errors so you retry.
+- Optimistic or pessimistic? → Rare conflicts: version column; frequent conflicts: `FOR UPDATE`.
+- Why retry outside the transaction? → The deadlock already rolled back everything; start over.
+### Common mistakes
+- `FOR UPDATE` on a missing row, then `INSERT`: gap locks deadlock two requests.
+- `UPDATE` on an unindexed column: locks every scanned row, nearly the whole table.
+- Calling a `@Transactional` method from the same class: no proxy, no transaction.
+::::
+
 ## 1. Transactions and ACID
 
 **Key idea:** a transaction is a group of operations that either all succeed or none happen. InnoDB keeps the four ACID properties with the undo log, the redo log, locks and MVCC.

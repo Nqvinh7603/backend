@@ -5,10 +5,12 @@ import { extractCallouts, renderCalloutBody } from "./callouts.mjs";
 
 export type SheetSection = { title: string; lead?: string; visual?: string };
 export type Sheet = { sections: SheetSection[]; remember: string[]; interview: string[]; pitfalls: string[] };
+// remember/interview/pitfalls là HTML của từng dòng.
 
 const SKIP = /^(Bài tập|Câu hỏi phỏng vấn|Từ vựng|Ghi nhớ|Tham khảo|Exercises|Interview questions|Useful phrases|Remember|References)/i;
 const LEAD = /^\*\*(Ý chính|Key idea):\*\*\s*/;
 const MAX_CODE_LINES = 14;
+const escapeHtml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const MAX_LIST_ITEMS = 4;
 
 type Block = { kind: "mermaid" | "table" | "code" | "list" | "text"; lines: string[] };
@@ -80,8 +82,34 @@ function pickVisual(blocks: Block[]) {
   return undefined;
 }
 
+// Khối ::::sheet viết tay: mỗi ### là một ô (đoạn đầu là ý chính, phần còn lại là hình);
+// ba ### đặc biệt (Ghi nhớ / Điểm phỏng vấn / Lỗi thường gặp, hoặc tiếng Anh) thành ba hộp cuối trang.
+const BOXES = { remember: /^(Ghi nhớ|Remember)(\s|$)/i, interview: /^(Điểm phỏng vấn|Interview)/i, pitfalls: /^(Lỗi thường gặp|Common mistakes|Pitfalls)/i };
+
+function fromHandwritten(source: string): Sheet {
+  const sheet: Sheet = { sections: [], remember: [], interview: [], pitfalls: [] };
+  const parts = source.split(/^### /m).slice(1);
+  for (const part of parts) {
+    const [titleLine, ...rest] = part.split("\n");
+    const title = titleLine.trim();
+    const box = (Object.keys(BOXES) as (keyof typeof BOXES)[]).find((key) => BOXES[key].test(title));
+    if (box) {
+      sheet[box] = rest.filter((line) => /^[-*] /.test(line)).map((line) => renderCalloutBody(line.replace(/^[-*] /, "")));
+      continue;
+    }
+    const text = rest.join("\n").trim();
+    const blank = text.search(/\n\s*\n/);
+    const lead = blank === -1 ? text : text.slice(0, blank);
+    const visual = blank === -1 ? "" : text.slice(blank).trim();
+    sheet.sections.push({ title, lead: lead && renderCalloutBody(lead), visual: visual && renderCalloutBody(visual) });
+  }
+  return sheet;
+}
+
 export function buildSheet(markdown: string): Sheet {
   const body = markdown.replace(/^---\n[\s\S]*?\n---\n/, "");
+  const handwritten = /^::::sheet\n([\s\S]*?)\n::::$/m.exec(body)?.[1];
+  if (handwritten) return fromHandwritten(handwritten);
   const lines = body.split("\n");
   const sections: SheetSection[] = [];
   let current: { title: string; lines: string[] } | undefined;
@@ -127,7 +155,7 @@ export function buildSheet(markdown: string): Sheet {
     .slice(0, 4)
     .map((line) => renderCalloutBody(line.replace(/^[-*] /, "")));
   const callouts = extractCallouts(body);
-  const interview = callouts.filter((callout) => callout.kind === "interview").slice(0, 3).map((callout) => callout.title);
-  const pitfalls = callouts.filter((callout) => callout.kind === "pitfall").slice(0, 3).map((callout) => callout.title);
+  const interview = callouts.filter((callout) => callout.kind === "interview").slice(0, 3).map((callout) => escapeHtml(callout.title));
+  const pitfalls = callouts.filter((callout) => callout.kind === "pitfall").slice(0, 3).map((callout) => escapeHtml(callout.title));
   return { sections, remember, interview, pitfalls };
 }

@@ -24,6 +24,85 @@ Code chạy đúng với một người dùng vẫn có thể sai khi hai reques
 **Hình dung:** transaction như chuyển khoản ngân hàng: hoặc cả hai tài khoản cùng đổi, hoặc không gì đổi. Isolation level quyết định bạn được nhìn thấy bao nhiêu phần "đang làm dở" của người khác.
 :::
 
+::::sheet
+### Transaction và ACID
+**Transaction** là nhóm thao tác thành công hết hoặc không gì xảy ra, như chuyển khoản: hai tài khoản cùng đổi hoặc không đổi. InnoDB giữ **ACID** như sau.
+
+| Tính chất | InnoDB làm bằng |
+| --- | --- |
+| Atomicity: tất cả hoặc không | Undo log lưu giá trị cũ để rollback |
+| Consistency: luôn hợp lệ | Constraint, FK + logic ứng dụng |
+| Isolation: không thấy việc dở dang | Lock + MVCC |
+| Durability: commit rồi thì không mất | Redo log (WAL) fsync khi commit |
+
+### Isolation level quyết định thấy gì
+**Isolation level** quyết định bạn thấy bao nhiêu thay đổi của người khác. Nhưng **lost update** và **write skew** mới hay làm mất tiền, và mỗi DB xử lý khác nhau.
+
+- READ COMMITTED: không dirty read; mặc định của PostgreSQL
+- REPEATABLE READ (RR): đọc lại vẫn ra cùng giá trị; mặc định MySQL
+- MySQL RR vẫn lọt lost update và write skew
+- Postgres RR báo lỗi lost update; SERIALIZABLE chặn write skew
+
+### Lost update xảy ra thế nào
+Ví có 100, T1 cộng 10, T2 cộng 50. Mỗi bên **đọc vào ứng dụng rồi ghi lại**, nên kết quả là 110 thay vì 160, kể cả ở MySQL RR.
+
+```mermaid
+sequenceDiagram
+  participant T1
+  participant DB as balance
+  participant T2
+  T1->>DB: đọc 100
+  T2->>DB: đọc 100, ghi 150, COMMIT
+  T1->>DB: ghi 100 + 10, COMMIT
+  Note over DB: còn 110, mất 50 của T2
+```
+
+### Bốn cách sửa lost update
+Để DB tự đọc-sửa-ghi, khoá ngay khi đọc (**pessimistic**), hoặc kiểm tra cột version (**optimistic**, hợp khi xung đột hiếm).
+
+```sql
+-- 1. Cập nhật nguyên tử
+UPDATE wallet SET balance = balance + 10 WHERE id = 1;
+-- 2. Điều kiện trong WHERE: 0 dòng nghĩa là hết hàng
+UPDATE product SET stock = stock - 1 WHERE id = ? AND stock >= 1;
+-- 3. Pessimistic: khoá dòng khi đọc
+SELECT balance FROM wallet WHERE id = 1 FOR UPDATE;
+-- 4. Optimistic: 0 dòng nghĩa là đọc lại rồi thử lại
+UPDATE wallet SET balance = ?, version = version + 1 WHERE id = 1 AND version = ?;
+```
+
+### Write skew và cách chặn
+Hai bên đọc cùng dữ liệu nhưng sửa **hai dòng khác nhau**: hai bác sĩ ca 7 cùng xin nghỉ, ca không còn ai. Chặn bằng cách đưa xung đột về **cùng một dòng**.
+
+| Cách chặn | Dùng khi |
+| --- | --- |
+| `FOR UPDATE` các dòng đã đọc | Các dòng đó đã tồn tại |
+| Khoá một dòng đại diện (`shift`) | Dòng cần khoá có thể chưa có |
+| Postgres SERIALIZABLE + retry | Chạy trên PostgreSQL |
+
+### Lock, deadlock và retry
+InnoDB khoá **bản ghi index** nó quét. **Deadlock** là vòng chờ giữa hai transaction; InnoDB rollback **cả transaction** của một bên (lỗi 1213).
+
+- Khoá theo thứ tự cố định, ví dụ id nhỏ trước
+- Transaction ngắn, không gọi mạng bên trong
+- Có index cho `WHERE` của `UPDATE`/`DELETE`
+- Retry ngoài transaction, tối đa vài lần, backoff ngẫu nhiên
+
+### Ghi nhớ
+- Undo log lo atomicity, redo log lo durability, lock + MVCC lo isolation.
+- MySQL RR không chặn lost update lẫn write skew.
+- "Nếu chưa có thì tạo" phải dựa vào unique constraint.
+- Retry cả transaction, từ bên ngoài, có giới hạn và backoff.
+### Điểm phỏng vấn
+- MySQL RR có chống lost update không? → Không; Postgres RR báo lỗi để retry.
+- Optimistic hay pessimistic? → Xung đột hiếm dùng version, thường xuyên dùng `FOR UPDATE`.
+- Vì sao retry phải nằm ngoài transaction? → Deadlock đã rollback cả transaction, phải chạy lại từ đầu.
+### Lỗi thường gặp
+- `FOR UPDATE` dòng chưa có rồi `INSERT`: gap lock làm hai request deadlock.
+- `UPDATE` trên cột không có index: khoá mọi dòng đã quét, gần như cả bảng.
+- Gọi method `@Transactional` trong cùng class: không qua proxy, không có transaction.
+::::
+
 ## 1. Transaction và ACID
 
 **Ý chính:** transaction là một nhóm thao tác thành công hết hoặc không có gì xảy ra. InnoDB giữ bốn tính chất ACID bằng undo log, redo log, lock và MVCC.

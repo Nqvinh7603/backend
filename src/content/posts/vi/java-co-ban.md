@@ -24,6 +24,86 @@ Phần lớn bug "khó hiểu" ngoài production (tràn số, so sánh `Integer`
 **Hình dung:** bytecode như bản nhạc viết một lần; mỗi nền tảng có một nhạc công (JVM) riêng đọc nó, chơi vài lần là thuộc và chơi nhanh hơn (JIT).
 :::
 
+::::sheet
+### Java là gì
+Java là ngôn ngữ **bậc cao**, kiểu tĩnh, ra đời năm 1995. Nó chạy mọi nơi nhờ **JVM**; code C thì phải biên dịch lại cho từng hệ điều hành.
+
+| Tầng ngôn ngữ | Ví dụ |
+| --- | --- |
+| Ngôn ngữ máy (bit CPU hiểu) | `10110000 01100001` |
+| Hợp ngữ (dịch bằng assembler) | `mov eax, 2` |
+| Bậc cao | Java, Go, Python, C |
+
+### Java chạy như thế nào
+`javac` dịch code ra **bytecode** (lệnh trung gian, không phụ thuộc CPU). JVM thông dịch trước, rồi **JIT** biên dịch đoạn code chạy nhiều ra mã máy.
+
+```mermaid
+flowchart LR
+  A["Hello.java"] -->|javac| B["Hello.class (bytecode)"]
+  B --> C["JVM nạp + kiểm tra"]
+  C --> D["Thông dịch"]
+  D -->|code nóng| E["JIT C1/C2"]
+  E --> F["Mã máy"]
+  D --> F
+```
+
+### JDK, JRE và JVM
+Ba lớp lồng nhau: **JVM** chạy bytecode, **JRE** thêm thư viện chuẩn để chạy app, **JDK** thêm công cụ để viết app. Lập trình viên cài JDK.
+
+```mermaid
+flowchart TD
+  subgraph JDK["JDK: viết app"]
+    T["javac, jar, jshell"]
+    subgraph JRE["JRE: chạy app"]
+      L["Thư viện chuẩn java.lang, java.util"]
+      subgraph JVM["JVM"]
+        V["class loader, GC, JIT"]
+      end
+    end
+  end
+```
+
+### Các bản LTS
+Cứ **6 tháng** có một bản mới, nhưng bản thường chỉ được vá tới khi bản sau ra. Doanh nghiệp đi từ **LTS** (hỗ trợ dài hạn) này sang LTS khác.
+
+- **8**: lambda, Stream, `java.time`
+- **17**: record, sealed class, switch expression
+- **21**: virtual thread, pattern matching cho `switch`
+- **25**: compact source file, `main` không cần `static`
+
+### Chọn bản Java cho dự án mới
+Chọn **LTS mới nhất** mà thư viện chính (Spring Boot, agent giám sát, plugin build) đã hỗ trợ, rồi **ghim** phiên bản trong build và Docker image.
+
+| Bản | Khi nào chọn |
+| --- | --- |
+| 25 | Mặc định, vá lâu nhất; kiểm tra thư viện trước |
+| 21 | Lựa chọn an toàn, hệ sinh thái đã chín |
+| 26, 27 | Chỉ khi CI tốt, nâng cấp mỗi 6 tháng |
+| 8, 11 | Chỉ hệ thống cũ; Spring Boot 3 không chạy |
+
+### Cài môi trường
+Cài **JDK** (IDE không thay được JDK), đặt `JAVA_HOME` để Maven, Gradle biết dùng JDK nào.
+
+- Kiểm tra: `java -version` và `javac -version`
+- Maven ghim bản: `<maven.compiler.release>21</maven.compiler.release>`
+- Docker: `eclipse-temurin:21-jre`, đừng dùng `latest`
+- Nhiều JDK: chuyển bằng SDKMAN!, jenv hoặc asdf
+
+### Ghi nhớ
+- Java chạy mọi nơi nhờ JVM, không nhờ "bậc cao".
+- JVM ⊂ JRE ⊂ JDK; máy lập trình viên cần JDK.
+- LTS: 8, 11, 17, 21, 25; từ 17 cứ 2 năm một bản.
+- JIT: khởi động chậm, chạy lâu thì nhanh, cần warm-up.
+### Điểm phỏng vấn
+- JDK, JRE, JVM khác nhau thế nào? → JVM chạy, JRE thêm thư viện, JDK thêm công cụ.
+- Vì sao "write once, run anywhere"? → Bytecode chung, mỗi nền tảng có JVM riêng.
+- Dự án mới chọn bản nào? → LTS mới nhất thư viện đã hỗ trợ: 25 hoặc 21.
+### Lỗi thường gặp
+- Nói Java "thuần OOP": 8 kiểu nguyên thuỷ không phải object.
+- Nói Java "an toàn nhờ sandbox": Security Manager bị vô hiệu hoá từ Java 24.
+- Benchmark service Java mà không warm-up, đo nhầm lúc JIT chưa chạy.
+::::
+
 :::til["Kim tự tháp học tập" (nghe giảng nhớ 5%, dạy lại nhớ 90%) không có cơ sở khoa học]{level=junior}
 Buổi mở đầu khoá học dùng hình "kim tự tháp học tập": nghe giảng nhớ 5%, đọc nhớ 10%, …, dạy lại nhớ 90%. Các con số này không truy được về nghiên cứu nào (hay được gán cho NTL Institute) và bị giới nghiên cứu giáo dục xem là huyền thoại.
 

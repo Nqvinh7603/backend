@@ -24,6 +24,86 @@ Many "weird" production bugs (integer overflow, comparing `Integer`s with `==`, 
 **Picture it:** bytecode is sheet music written once; every platform has its own musician (the JVM) who reads it, and after a few run-throughs plays it from memory, faster (the JIT).
 :::
 
+::::sheet
+### What Java is
+Java is a **high-level**, statically typed language from 1995. It runs anywhere thanks to the **JVM**; C code has to be recompiled for every OS.
+
+| Language layer | Example |
+| --- | --- |
+| Machine code (bits the CPU reads) | `10110000 01100001` |
+| Assembly (translated by an assembler) | `mov eax, 2` |
+| High-level | Java, Go, Python, C |
+
+### How Java runs
+`javac` compiles code to **bytecode** (an intermediate instruction set, independent of the CPU). The JVM interprets it first, then the **JIT** compiles frequently run code to native code.
+
+```mermaid
+flowchart LR
+  A["Hello.java"] -->|javac| B["Hello.class (bytecode)"]
+  B --> C["JVM loads + verifies"]
+  C --> D["Interpreter"]
+  D -->|hot code| E["JIT C1/C2"]
+  E --> F["Native code"]
+  D --> F
+```
+
+### JDK, JRE and JVM
+Three nested layers: the **JVM** runs bytecode, the **JRE** adds the standard library to run apps, the **JDK** adds the tools to build them. Developers install the JDK.
+
+```mermaid
+flowchart TD
+  subgraph JDK["JDK: build apps"]
+    T["javac, jar, jshell"]
+    subgraph JRE["JRE: run apps"]
+      L["Standard library java.lang, java.util"]
+      subgraph JVM["JVM"]
+        V["class loader, GC, JIT"]
+      end
+    end
+  end
+```
+
+### The LTS releases
+A new release ships every **six months**, but regular releases are only patched until the next one ships. Companies move from one **LTS** (long-term support) release to the next.
+
+- **8**: lambdas, Streams, `java.time`
+- **17**: records, sealed classes, switch expressions
+- **21**: virtual threads, pattern matching for `switch`
+- **25**: compact source files, `main` without `static`
+
+### Picking a version for a new project
+Pick the **latest LTS** your key libraries (Spring Boot, monitoring agents, build plugins) support, then **pin** the version in the build and the Docker image.
+
+| Version | When to pick it |
+| --- | --- |
+| 25 | Default, longest patches; check libraries first |
+| 21 | The safe choice, mature ecosystem |
+| 26, 27 | Only with good CI, upgrade every six months |
+| 8, 11 | Legacy only; Spring Boot 3 won't run |
+
+### Setting up your environment
+Install a **JDK** (an IDE doesn't replace it) and set `JAVA_HOME` so Maven and Gradle know which JDK to use.
+
+- Check: `java -version` and `javac -version`
+- Pin in Maven: `<maven.compiler.release>21</maven.compiler.release>`
+- Docker: `eclipse-temurin:21-jre`, never `latest`
+- Several JDKs: switch with SDKMAN!, jenv or asdf
+
+### Remember
+- Java runs anywhere thanks to the JVM, not to being high-level.
+- JVM ⊂ JRE ⊂ JDK; developer machines need the JDK.
+- LTS: 8, 11, 17, 21, 25; since 17, one every two years.
+- JIT: slow start, fast later, so you need warm-up.
+### Interview points
+- JDK vs JRE vs JVM? → JVM runs, JRE adds libraries, JDK adds tools.
+- Why "write once, run anywhere"? → One bytecode, a JVM for every platform.
+- Which version for a new project? → Latest LTS your libraries support: 25 or 21.
+### Common mistakes
+- Calling Java "purely OOP": its 8 primitive types aren't objects.
+- Calling Java "secure thanks to its sandbox": the Security Manager is disabled since Java 24.
+- Benchmarking a Java service without warm-up, before the JIT has kicked in.
+::::
+
 :::til[The "learning pyramid" (5% from lectures, 90% from teaching) has no scientific basis]{level=junior}
 The course's opening session shows the "learning pyramid": you retain 5% of a lecture, 10% of what you read, …, and 90% of what you teach. Those numbers can't be traced to any study (they're usually attributed to the NTL Institute), and education researchers treat the pyramid as a myth.
 
