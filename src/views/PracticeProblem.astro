@@ -18,45 +18,49 @@ const path = `/practice/${problem.id}/`;
 ---
 
 <Layout locale={locale} path={path} title={problem.title[locale]} translatedPath={path}>
-  <div class="pt-6 pb-8 sm:pt-8">
-    <a class={linkAccent} href={localePath(locale, "/practice/")}><Icon name="arrowLeft" class="size-3.5 shrink-0" />{strings.practice.back}</a>
-    <!-- Kiểu LeetCode: đề và gợi ý bên trái, editor bên phải (màn hẹp thì xếp chồng). -->
-    <div class="relative left-1/2 mt-4 grid w-[min(100vw-2rem,90rem)] -translate-x-1/2 gap-6 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
-      <div class="min-w-0">
-        <p class="flex flex-wrap items-center gap-2 text-sm text-muted">
+  <!-- Kiểu LeetCode: đề bên trái (cuộn riêng), editor bên phải cao vừa màn hình; màn hẹp thì xếp chồng. -->
+  <div class="relative left-1/2 grid w-[min(100vw-2rem,104rem)] -translate-x-1/2 gap-4 pt-4 pb-8 lg:h-[calc(100dvh-4rem)] lg:grid-cols-[minmax(20rem,24rem)_minmax(0,1fr)] 2xl:grid-cols-[28rem_minmax(0,1fr)] lg:pb-4">
+    <div class="flex min-h-0 min-w-0 flex-col rounded-2xl border border-border-strong bg-surface">
+      <div class="min-h-0 flex-1 overflow-y-auto px-5 pt-4 pb-5">
+        <a class={linkAccent} href={localePath(locale, "/practice/")}><Icon name="arrowLeft" class="size-3.5 shrink-0" />{strings.practice.back}</a>
+        <p class="mt-4 flex flex-wrap items-center gap-2 text-sm text-muted">
           <span class={`${levelBadge} ${levelTone[problem.level]}`}>{strings.home.levelNames[problem.level]}</span>
           {topic && <span>{topic}</span>}
           {problem.leetcode && <span>· {strings.practice.similar} {problem.leetcode}</span>}
         </p>
-        <h1 class="mt-2 text-2xl font-semibold tracking-tight text-balance text-foreground">{problem.title[locale]}</h1>
-        <div class="prose mt-4" set:html={renderCalloutBody(problem.statement[locale])} />
+        <h1 class="mt-2 text-xl font-semibold tracking-tight text-balance text-foreground">{problem.title[locale]}</h1>
+        <div class="prose prose-sm mt-3" set:html={renderCalloutBody(problem.statement[locale])} />
 
-        <div class="mt-6">
+        <div class="mt-5">
           <p class="text-sm font-medium text-foreground">{strings.practice.hints}</p>
           <ol class="mt-2 grid gap-2">
-            {problem.hints[locale].map((hint, index) => <li class="prose prose-sm rounded-xl border border-border-strong bg-surface px-4 py-3" data-hint={index} hidden={index > 0} set:html={renderCalloutBody(hint)} />)}
+            {problem.hints[locale].map((hint, index) => <li class="prose prose-sm rounded-xl border border-border-strong bg-background px-4 py-3" data-hint={index} hidden={index > 0} set:html={renderCalloutBody(hint)} />)}
           </ol>
           {problem.hints[locale].length > 1 && <button type="button" class={`${btnOutline} mt-2`} data-next-hint>{strings.practice.nextHint}</button>}
         </div>
 
-        <div class="mt-6 flex flex-wrap items-center gap-2">
-          <button type="button" class={btnPrimary} data-mark-solved data-done-label={strings.practice.markedSolved}>{strings.practice.markSolved}</button>
-          <a class={btnOutline} href={localePath(locale, `/posts/${problem.post}/`)}>{strings.practice.readPost}</a>
-        </div>
-
-        <details class="deep mt-6">
+        <details class="deep mt-5">
           <summary>{strings.practice.solution}</summary>
           <div class="layout-body"><Code code={problem.solution} lang="java" themes={{ light: "github-light", dark: "github-dark" }} /></div>
         </details>
       </div>
+      <!-- Nút chính luôn ở đáy cột đề, không phải cuộn tìm. -->
+      <div class="flex flex-wrap items-center gap-2 border-t border-border px-5 py-3">
+        <button type="button" class={btnPrimary} data-mark-solved data-done-label={strings.practice.markedSolved}>{strings.practice.markSolved}</button>
+        <a class={btnOutline} href={localePath(locale, `/posts/${problem.post}/`)}>{strings.practice.readPost}</a>
+      </div>
+    </div>
 
-      <div class="min-w-0 lg:sticky lg:top-20 lg:self-start">
-        <iframe class="code-runner mt-0 h-[70vh] min-h-[28rem]" title={problem.title[locale]} data-practice-editor></iframe>
-        <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <p class="text-xs text-muted">{strings.practice.editorNote}</p>
-          <button type="button" class="text-xs text-primary underline underline-offset-4" data-reset>{strings.practice.reset}</button>
+    <div class="flex min-h-0 min-w-0 flex-col">
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-2">
+        <p class="text-xs text-muted">{strings.practice.editorNote}</p>
+        <div class="flex items-center gap-1">
+          <button type="button" class="inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2 text-xs text-primary hover:bg-item-hover" data-reset>{strings.practice.reset}</button>
+          <!-- Nút Run của editor nhúng bị khuất trên điện thoại, nên có thêm nút chạy ở ngoài. -->
+          <button type="button" class={`${btnPrimary} min-h-9`} data-run>▶ {strings.practice.run}</button>
         </div>
       </div>
+      <iframe class="code-runner mt-0 h-[75dvh]! min-h-[28rem] lg:h-auto! lg:min-h-0 lg:flex-1" title={strings.practice.editorTitle} data-practice-editor></iframe>
     </div>
   </div>
   <script is:inline type="application/json" id="practice-data" set:html={JSON.stringify({ id: problem.id, starter: problem.starter })} />
@@ -67,7 +71,7 @@ const path = `/practice/${problem.id}/`;
 
   const { id, starter } = JSON.parse(document.getElementById("practice-data")!.textContent!) as { id: string; starter: string };
   const frame = document.querySelector<HTMLIFrameElement>("[data-practice-editor]")!;
-  const RUNNER = "https://onecompiler.com/embed/java?listenToEvents=true&hideTitle=true&hideNew=true&hideNewFileOption=true&hideLanguageSelection=true&hideEditorOptions=true&fontSize=14";
+  const RUNNER = "https://onecompiler.com/embed/java?listenToEvents=true&hideTitle=true&hideNew=true&hideNewFileOption=true&hideLanguageSelection=true&hideEditorOptions=true";
 
   // Nạp code khung vào editor nhúng; editor khởi tạo chậm hơn sự kiện load nên gửi vài lần.
   const fill = () => {
@@ -76,7 +80,10 @@ const path = `/practice/${problem.id}/`;
     }
   };
   frame.addEventListener("load", fill);
-  frame.src = `${RUNNER}&theme=${document.documentElement.classList.contains("dark") ? "dark" : "light"}`;
+  // Màn hẹp: chữ nhỏ hơn để thấy được nhiều code hơn bên cạnh khung console.
+  const fontSize = matchMedia("(max-width: 640px)").matches ? 12 : 14;
+  frame.src = `${RUNNER}&fontSize=${fontSize}&theme=${document.documentElement.classList.contains("dark") ? "dark" : "light"}`;
+  document.querySelector("[data-run]")!.addEventListener("click", () => frame.contentWindow?.postMessage({ eventType: "triggerRun" }, "*"));
   document.querySelector("[data-reset]")!.addEventListener("click", fill);
 
   // Gợi ý mở dần từng cái.

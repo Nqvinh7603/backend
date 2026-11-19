@@ -77,6 +77,8 @@ const strings = {
       openEditor: "Mở editor",
       reset: "Nạp lại code khung",
       similar: "Tương tự LeetCode",
+      editorTitle: "Trình soạn code Java",
+      run: "Chạy",
     },
     cheatsheet: {
       title: "Tóm tắt",
@@ -217,6 +219,8 @@ const strings = {
       openEditor: "Open editor",
       reset: "Reload starter code",
       similar: "Similar to LeetCode",
+      editorTitle: "Java code editor",
+      run: "Run",
     },
     cheatsheet: {
       title: "Cheat sheet",
