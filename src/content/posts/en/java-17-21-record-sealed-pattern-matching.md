@@ -39,59 +39,83 @@ flowchart LR
 ### What changed from Java 8 to 21
 Spring Boot 3 and 4 both need **Java 17+**; virtual threads need **21**. The biggest wins are data modelling and safe branching.
 
-| Version | Everyday features |
-| --- | --- |
-| 11 | `HttpClient`, `isBlank`, `strip` |
-| 16 | records, `instanceof` patterns |
-| 17 | sealed classes and interfaces |
-| 21 | switch patterns, record patterns, virtual threads |
+```mermaid
+flowchart TD
+  J8["8: lambdas, streams"] --> J11["11: HttpClient, isBlank, strip"]
+  J11 --> J16["16: records, instanceof patterns"]
+  J16 --> J17["17: sealed classes, interfaces"]
+  J17 --> J21["21: switch patterns, record patterns"]
+  J17 -- "needs 17+" --> SB["Spring Boot 3 and 4"]
+  J21 -- "needs 21" --> VT["virtual threads"]
+```
 
 ### Records: immutable data in one line
 A record generates the constructor, accessors, `equals`, `hashCode` and `toString`. Checks and normalisation go in the **compact constructor**, which runs before fields are assigned.
 
 ```java
 record Money(BigDecimal amount, String currency) {
-  Money {
+  Money { // compact constructor
     Objects.requireNonNull(amount, "amount");
     if (amount.signum() < 0)
       throw new IllegalArgumentException("< 0");
-    amount = amount.setScale(2); // normalise
+    amount = amount.setScale(2); // 1 -> 1.00
   }
 }
+```
+
+```mermaid
+flowchart TD
+  N["Money.vnd(1)"] --> Q{"amount null or negative?"}
+  Q -- "yes" --> X["throws an exception"]
+  Q -- "no" --> S["setScale(2): 1 becomes 1.00"]
+  S --> F["field assigned: amount = 1.00"]
+  F --> E["equals new Money(1.00, VND): true"]
 ```
 
 ### Where records fit
 Immutability is only **shallow**: a `List` component needs `List.copyOf`. Hibernate needs a no-arg constructor and a non-`final` class, so records **can't be entities**.
 
-- Use: request/response DTOs (Jackson 2.12+), Kafka messages
-- Use: value objects like `Money`, Spring Data projections
-- Avoid: JPA `@Entity`, objects whose state changes
-- User input errors: Bean Validation, not constructor exceptions
+```mermaid
+flowchart TD
+  Q1{"Is it a JPA @Entity?"} -- "yes" --> C["regular class"]
+  Q1 -- "no" --> Q2{"State changes after creation?"}
+  Q2 -- "yes" --> C
+  Q2 -- "no" --> R["record: DTO, Money, projection"]
+  R -- "has a List component" --> LC["List.copyOf"]
+  R -- "user input errors" --> BV["Bean Validation"]
+```
 
 ### Sealed interfaces: a closed set of subtypes
 `sealed ... permits A, B` tells the compiler **only** these types may implement it. Each subtype must be `final` (records already are), `sealed` or `non-sealed`.
 
 ```mermaid
 flowchart TD
-  P["sealed PaymentResult"] --> A["Approved: txId, charged"]
+  P["sealed interface PaymentResult"] -- "permits" --> A["Approved: txId, charged"]
   P --> D["Declined: reason, message"]
   P --> R["RequiresAction: redirectUrl"]
   P --> F["Failed: provider, retryable"]
+  D -- "reason" --> E["enum DeclineReason"]
 ```
 
 ### Switch patterns without default
 A switch over a sealed type is checked for **exhaustiveness**. Add `Refunded` to `permits` and every switch that misses it fails to compile.
 
 ```java
-return switch (r) {
-  case Approved a -> reply(200);
-  case Declined d when d.reason() == FRAUD
-      -> reply(403);
-  case Declined d -> reply(402);
-  case RequiresAction ra -> reply(202);
-  case Failed f when f.retryable() -> reply(503);
-  case Failed f -> reply(502);
+int status = switch (r) { // r: PaymentResult
+  case Approved a -> 200;
+  case Declined d
+      when d.reason() == FRAUD_SUSPECTED -> 403;
+  case Declined d -> 402; // general case goes last
+  case RequiresAction ra -> 202;
+  case Failed f -> f.retryable() ? 503 : 502;
 }; // no default
+```
+
+```mermaid
+flowchart TD
+  A["permits gains Refunded"] --> Q{"switch has a default?"}
+  Q -- "no" --> C["compile error, fix it now"]
+  Q -- "yes" --> D["Refunded silently hits default"]
 ```
 
 ### Upgrading from 8 to 21
@@ -99,10 +123,10 @@ Old syntax still runs; what breaks is **libraries and namespaces**. Upgrade step
 
 ```mermaid
 flowchart TD
-  A["Java 8"] --> B["JDK 17: add JAXB, bump Lombok, Mockito"]
-  B --> C["Spring Boot 2.7: fix deprecations"]
-  C --> D["Spring Boot 3: javax → jakarta"]
-  D --> E["Java 21: records, sealed, switch"]
+  A["Java 8"] -- "add JAXB, bump Lombok, Mockito" --> B["run on JDK 17"]
+  B -- "fix every deprecation" --> C["Spring Boot 2.7"]
+  C -- "javax → jakarta, Hibernate 6" --> D["Spring Boot 3"]
+  D -- "adopt gradually" --> E["Java 21: records, sealed, switch"]
 ```
 
 ### Remember

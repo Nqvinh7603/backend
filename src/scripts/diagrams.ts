@@ -13,8 +13,8 @@ function branches(isDark: boolean) {
   return vars;
 }
 
-// Bề rộng phần hình của một ô trong lưới hai cột (px), xấp xỉ ở màn 1280.
-const SHEET_COLUMN_WIDTH = 480;
+// Sơ đồ rộng hơn mức này (px) mà ép vào một cột thì chữ nhỏ dưới ~10px, nên cho ô chiếm cả hàng.
+const SHEET_COLUMN_WIDTH = 760;
 
 // Ô rộng chiếm cả hàng; ô đứng một mình ngay trước nó (hoặc ô lẻ cuối cùng) cũng cho rộng ra để lưới không bị hở.
 function balanceSheet() {
@@ -44,19 +44,30 @@ export async function startDiagrams(blocks: HTMLElement[]) {
     // Mermaid đo chữ để vẽ khung: phải có font vẽ tay trước, nếu không khung lệch chữ.
     await document.fonts.load("16px 'Patrick Hand'", "Tiếng Việt").catch(() => undefined);
     const isDark = document.documentElement.classList.contains("dark");
-    mermaid.initialize({
-      startOnLoad: false,
-      theme: "base",
-      // Nét vẽ tay như bảng trắng: dễ nhìn, dễ nhớ hơn khối chữ.
-      look: "handDrawn",
-      handDrawnSeed: 7,
-      fontFamily: "Patrick Hand, Be Vietnam Pro, sans-serif",
-      themeVariables: isDark
-        ? { background: "transparent", primaryColor: "#1b1e36", primaryTextColor: "#e9edf5", primaryBorderColor: "#6366f1", lineColor: "#a8afc4", secondaryColor: "#171a26", tertiaryColor: "#10121f", ...branches(true) }
-        : { background: "transparent", primaryColor: "#eef0ff", primaryTextColor: "#2c2c2c", primaryBorderColor: "#4f46e5", lineColor: "#5f5f6b", secondaryColor: "#f4f4f6", tertiaryColor: "#ffffff", ...branches(false) },
-    });
+    const themeVariables = isDark
+      ? { background: "transparent", primaryColor: "#1b1e36", primaryTextColor: "#e9edf5", primaryBorderColor: "#6366f1", lineColor: "#a8afc4", secondaryColor: "#171a26", tertiaryColor: "#10121f", ...branches(true) }
+      : { background: "transparent", primaryColor: "#eef0ff", primaryTextColor: "#2c2c2c", primaryBorderColor: "#4f46e5", lineColor: "#5f5f6b", secondaryColor: "#f4f4f6", tertiaryColor: "#ffffff", ...branches(false) };
+    // Sơ đồ trong trang tóm tắt nằm trong nửa trang: vẽ gọn (khoảng cách hẹp, hộp nhỏ) để vừa cột mà chữ vẫn đủ lớn.
+    const initialize = (isCompact: boolean) =>
+      mermaid.initialize({
+        startOnLoad: false,
+        theme: "base",
+        // Nét vẽ tay như bảng trắng: dễ nhìn, dễ nhớ hơn khối chữ.
+        look: "handDrawn",
+        handDrawnSeed: 7,
+        fontFamily: "Patrick Hand, Be Vietnam Pro, sans-serif",
+        themeVariables,
+        ...(isCompact && {
+          flowchart: { nodeSpacing: 22, rankSpacing: 30, padding: 8, wrappingWidth: 150 },
+          sequence: { actorMargin: 16, width: 104, height: 38, messageMargin: 24, boxMargin: 6, noteMargin: 6, diagramMarginX: 8, diagramMarginY: 8 },
+          state: { padding: 6 },
+        }),
+      });
+    let isCompact: boolean | undefined;
     for (const [index, figure] of figures.entries()) {
       const source = figure.dataset.source ?? "";
+      const inSheet = Boolean(figure.closest(".nb-visual"));
+      if (inSheet !== isCompact) initialize((isCompact = inSheet));
       try {
         const { svg } = await mermaid.render(`diagram-${renderCount}-${index}`, source);
         figure.innerHTML = svg;

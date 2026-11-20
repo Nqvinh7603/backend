@@ -233,7 +233,7 @@ html[data-sheet] .post-layout > nav, html[data-sheet] .post-outline { display: n
 .dark .notebook { --nb-paper: #171a21; --nb-rule: #222733; --nb-margin: #6b3038; --nb-ink: #e7eaf0; --nb-muted: #a3abbb; --nb-blue: #8fb1ff; --nb-red: #ff8f80; --nb-green: #6fd39a; --nb-hl: rgb(250 204 21 / 0.28); --nb-snippet: #10131a; }
 @media (min-width: 640px) { .notebook { padding: 2.25rem 2rem 2.5rem 4rem; background-position: 0 0, 0 0, 0 0, 0 0; background-image: linear-gradient(90deg, transparent 3rem, var(--nb-margin) 3rem, var(--nb-margin) calc(3rem + 1.5px), transparent calc(3rem + 1.5px)), linear-gradient(var(--nb-rule) 1px, transparent 1px), linear-gradient(90deg, var(--nb-rule) 1px, transparent 1px); } }
 /* Chữ viết tay cho tiêu đề; phần giải thích vẫn dùng font thường để dễ đọc. */
-.notebook-title { margin: 0 0 1.75rem; font-family: "Patrick Hand", var(--font-sans, sans-serif); font-size: clamp(1.7rem, 3.6vw, 2.4rem); font-weight: 400; line-height: 1.15; text-wrap: balance; text-decoration: underline wavy var(--nb-red) 2px; text-underline-offset: 0.3em; }
+.notebook-title { margin: 0 0 1.75rem; font-family: "Patrick Hand", var(--font-sans, sans-serif); font-size: clamp(1.5rem, 3vw, 2rem); font-weight: 400; line-height: 1.2; text-wrap: balance; text-decoration: underline wavy var(--nb-red) 2px; text-underline-offset: 0.3em; }
 /* Đọc theo hàng ngang: 1 2 / 3 4 / 5 6. Các ô viết thẳng lên giấy, không đóng khung. */
 .notebook-grid { display: grid; gap: 2rem 2.5rem; }
 @media (min-width: 900px) { .notebook-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

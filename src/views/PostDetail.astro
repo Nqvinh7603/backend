@@ -71,7 +71,7 @@ const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(can
         <p class="text-sm text-muted" data-mode-hint="sheet">{strings.post.sheetHint}</p>
       </div>
       <section class="notebook mt-6" data-sheet-view data-pagefind-ignore aria-label={strings.post.sheet}>
-        <h2 class="notebook-title">{post.data.title.split(":")[0]}</h2>
+        <h2 class="notebook-title">{post.data.title}</h2>
         <div class="notebook-grid">
           {
             sheet.sections.map((section, index) => (

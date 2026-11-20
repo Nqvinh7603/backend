@@ -27,12 +27,14 @@ Redis có thể đưa API từ 80 ms xuống 5 ms, và mang theo bug mới: sử
 
 ::::sheet
 ### Cache đo bằng hit rate
-Cache giữ bản sao để đọc lại nhanh, là tấm khiên của database. **Hit rate** (tỉ lệ đọc trúng cache) quyết định tải DB: `(1 − h) × lượt đọc`.
+Cache giữ bản sao để đọc lại nhanh, là tấm khiên của database. **Hit rate** (tỉ lệ đọc trúng cache) quyết định tải DB: `(1 − h) × lượt đọc`; 95% lên 99% là tải giảm **5 lần**.
 
-| Hit rate | Latency trung bình | Query/s xuống DB |
-| --- | --- | --- |
-| 95% | 2 ms | 500 |
-| 99% | 1,2 ms | 100 |
+```mermaid
+flowchart TD
+  R["10.000 req/s đọc"] --> C["Cache: 1 ms"]
+  C -- "hit 95%: lọt 500 query/s" --> D[("DB: 20 ms")]
+  C -- "hit 99%: lọt 100 query/s" --> D
+```
 
 ### Đọc theo cache-aside
 **Cache-aside**: app tự đọc cache, miss thì đọc DB rồi ghi vào cache kèm TTL. Redis hỏng thì vẫn đọc được DB.
@@ -42,41 +44,77 @@ sequenceDiagram
   participant A as App
   participant C as Cache
   participant D as DB
-  A->>C: GET key
+  A->>C: GET customer:v1:42
   C-->>A: miss
-  A->>D: SELECT
-  D-->>A: row
-  A->>C: SET key value EX ttl
+  A->>D: SELECT customer 42
+  D-->>A: age = 34
+  A->>C: SET customer:v1:42, TTL 10 phút
+  Note over A,C: lần đọc sau hit, không chạm DB
+```
+
+```java
+String cached = readCache(key);       // 1. đọc cache
+if (cached != null)
+  return fromJson(cached);            // 2. hit
+var view = store.findView(id);        // 3. miss -> DB
+writeCache(key, toJson(view));        // 4. nạp kèm TTL
+return view;
 ```
 
 ### Writer xoá, không ghi giá trị
 Ghi giá trị mới vào cache thì hai writer có thể `SET` **ngược thứ tự** với DB. **Xoá** key thì không mang giá trị và làm hai lần như một.
 
-- W1 ghi DB age=1, W2 ghi DB age=2
-- W2 `SET` age=2, rồi W1 `SET` age=1
-- Kết quả: DB=2, cache=1 sai đến hết TTL
-- `DEL` theo thứ tự nào cũng đúng
+```mermaid
+sequenceDiagram
+  participant W1 as Writer 1 (age=1)
+  participant S as DB và cache
+  participant W2 as Writer 2 (age=2)
+  W1->>S: UPDATE DB age=1
+  W2->>S: UPDATE DB age=2
+  W2->>S: SET cache age=2
+  W1->>S: SET cache age=1
+  Note over S: DB=2, cache=1, sai đến hết TTL
+  Note over S: đổi SET thành DEL: thứ tự nào cũng đúng
+```
 
 ### Commit trước, xoá sau
 Xoá trước thì reader nạp lại bản cũ suốt lần ghi DB. **Commit rồi xoá** chỉ lệch khi cả lần ghi lọt khe dưới 1 ms, rất hiếm; TTL chặn trên.
 
+```mermaid
+sequenceDiagram
+  participant W as Writer (age 0→1)
+  participant S as DB và cache
+  participant R as Reader
+  W->>S: DEL cache (xoá trước)
+  R->>S: GET cache → miss
+  R->>S: SELECT DB → age=0
+  R->>S: SET cache age=0
+  W->>S: UPDATE DB age=1, COMMIT
+  Note over S: DB=1, cache=0, cũ đến hết TTL
+```
+
 ```java
 @TransactionalEventListener(
     phase = TransactionPhase.AFTER_COMMIT)
-void onChanged(CustomerChanged e) {
-    redis.delete("customer:" + e.id());
+void onChanged(CustomerChanged e) { // sau COMMIT
+    redis.delete("customer:v1:" + e.id());
 }
 ```
 
 ### Khi lần xoá thất bại
 DB và Redis **không có transaction chung**: `UPDATE` thành công mà `DEL` lỗi thì cache cũ đến hết TTL. Cần cơ chế thử lại.
 
-| Cách | Hợp khi |
-| --- | --- |
-| Retry + TTL | Dữ liệu thường |
-| Outbox | Đã có outbox cho event khác |
-| CDC (Debezium) | Nhiều service, nhiều đường ghi |
-| Version + tombstone, lease | Phải đóng hẳn race |
+```mermaid
+flowchart TD
+  F["UPDATE xong, DEL lỗi"] --> Q1{"Nhiều service, nhiều đường ghi?"}
+  Q1 -- "có" --> CDC["CDC: Debezium đọc binlog/WAL"]
+  Q1 -- "không" --> Q2{"Đã có outbox?"}
+  Q2 -- "có" --> O["Outbox: cùng transaction với UPDATE"]
+  Q2 -- "không" --> RT["Retry có backoff + TTL"]
+  CDC --> DEL["DEL customer:v1:42 đến khi được"]
+  O --> DEL
+  RT --> DEL
+```
 
 ### Ghi nhớ
 - Combo mặc định: đọc cache-aside, ghi write-around, kèm TTL.

@@ -39,59 +39,83 @@ flowchart LR
 ### Từ Java 8 lên 21 có gì
 Spring Boot 3 và 4 đều cần **Java 17+**, virtual thread cần **21**. Phần đáng giá nhất là mô hình dữ liệu và rẽ nhánh an toàn.
 
-| Bản | Tính năng dùng hằng ngày |
-| --- | --- |
-| 11 | `HttpClient`, `isBlank`, `strip` |
-| 16 | record, `instanceof` pattern |
-| 17 | sealed class, interface |
-| 21 | switch pattern, record pattern, virtual thread |
+```mermaid
+flowchart TD
+  J8["8: lambda, stream"] --> J11["11: HttpClient, isBlank, strip"]
+  J11 --> J16["16: record, instanceof pattern"]
+  J16 --> J17["17: sealed class, interface"]
+  J17 --> J21["21: switch pattern, record pattern"]
+  J17 -- "cần 17+" --> SB["Spring Boot 3 và 4"]
+  J21 -- "cần 21" --> VT["virtual thread"]
+```
 
 ### Record: dữ liệu bất biến một dòng
 Record sinh sẵn constructor, accessor, `equals`, `hashCode`, `toString`. Kiểm tra và chuẩn hoá đặt trong **compact constructor**, chạy trước khi gán field.
 
 ```java
 record Money(BigDecimal amount, String currency) {
-  Money {
+  Money { // compact constructor
     Objects.requireNonNull(amount, "amount");
     if (amount.signum() < 0)
       throw new IllegalArgumentException("< 0");
-    amount = amount.setScale(2); // chuẩn hoá
+    amount = amount.setScale(2); // 1 -> 1.00
   }
 }
+```
+
+```mermaid
+flowchart TD
+  N["Money.vnd(1)"] --> Q{"amount null hoặc âm?"}
+  Q -- "có" --> X["ném exception"]
+  Q -- "không" --> S["setScale(2): 1 thành 1.00"]
+  S --> F["gán field amount = 1.00"]
+  F --> E["equals new Money(1.00, VND): true"]
 ```
 
 ### Record dùng ở đâu
 Bất biến chỉ là **nông**: component `List` cần `List.copyOf`. Hibernate cần constructor rỗng và class không `final`, nên record **không làm entity**.
 
-- Dùng: request/response DTO (Jackson 2.12+), message Kafka
-- Dùng: value object `Money`, projection Spring Data
-- Không dùng: JPA `@Entity`, object có state thay đổi
-- Lỗi nhập liệu: dùng Bean Validation, không ném trong constructor
+```mermaid
+flowchart TD
+  Q1{"Là JPA @Entity?"} -- "có" --> C["class thường"]
+  Q1 -- "không" --> Q2{"State đổi sau khi tạo?"}
+  Q2 -- "có" --> C
+  Q2 -- "không" --> R["record: DTO, Money, projection"]
+  R -- "có component List" --> LC["List.copyOf"]
+  R -- "lỗi người dùng nhập" --> BV["Bean Validation"]
+```
 
 ### Sealed interface: tập kiểu con đóng
 `sealed ... permits A, B` báo compiler **chỉ** các kiểu này được implement. Mỗi kiểu con phải `final` (record sẵn final), `sealed` hoặc `non-sealed`.
 
 ```mermaid
 flowchart TD
-  P["sealed PaymentResult"] --> A["Approved: txId, charged"]
+  P["sealed interface PaymentResult"] -- "permits" --> A["Approved: txId, charged"]
   P --> D["Declined: reason, message"]
   P --> R["RequiresAction: redirectUrl"]
   P --> F["Failed: provider, retryable"]
+  D -- "reason" --> E["enum DeclineReason"]
 ```
 
 ### Switch pattern không cần default
 Switch trên sealed type được kiểm tra **đủ trường hợp**. Thêm `Refunded` vào `permits` là lỗi biên dịch ở mọi switch chưa xử lý.
 
 ```java
-return switch (r) {
-  case Approved a -> reply(200);
-  case Declined d when d.reason() == FRAUD
-      -> reply(403);
-  case Declined d -> reply(402);
-  case RequiresAction ra -> reply(202);
-  case Failed f when f.retryable() -> reply(503);
-  case Failed f -> reply(502);
+int status = switch (r) { // r: PaymentResult
+  case Approved a -> 200;
+  case Declined d
+      when d.reason() == FRAUD_SUSPECTED -> 403;
+  case Declined d -> 402; // case chung đặt sau
+  case RequiresAction ra -> 202;
+  case Failed f -> f.retryable() ? 503 : 502;
 }; // không default
+```
+
+```mermaid
+flowchart TD
+  A["permits thêm Refunded"] --> Q{"switch có default?"}
+  Q -- "không" --> C["lỗi biên dịch, sửa ngay"]
+  Q -- "có" --> D["Refunded lặng lẽ vào default"]
 ```
 
 ### Nâng cấp 8 lên 21
@@ -99,10 +123,10 @@ Cú pháp cũ vẫn chạy; thứ vỡ là **thư viện và namespace**. Nâng 
 
 ```mermaid
 flowchart TD
-  A["Java 8"] --> B["JDK 17: thêm JAXB, nâng Lombok, Mockito"]
-  B --> C["Spring Boot 2.7: sửa deprecation"]
-  C --> D["Spring Boot 3: javax → jakarta"]
-  D --> E["Java 21: record, sealed, switch"]
+  A["Java 8"] -- "thêm JAXB, nâng Lombok, Mockito" --> B["chạy trên JDK 17"]
+  B -- "sửa hết deprecation" --> C["Spring Boot 2.7"]
+  C -- "javax → jakarta, Hibernate 6" --> D["Spring Boot 3"]
+  D -- "dùng dần" --> E["Java 21: record, sealed, switch"]
 ```
 
 ### Ghi nhớ

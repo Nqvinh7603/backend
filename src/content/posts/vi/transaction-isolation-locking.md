@@ -28,20 +28,28 @@ Code chạy đúng với một người dùng vẫn có thể sai khi hai reques
 ### Transaction và ACID
 **Transaction** là nhóm thao tác thành công hết hoặc không gì xảy ra, như chuyển khoản: hai tài khoản cùng đổi hoặc không đổi. InnoDB giữ **ACID** như sau.
 
-| Tính chất | InnoDB làm bằng |
-| --- | --- |
-| Atomicity: tất cả hoặc không | Undo log lưu giá trị cũ để rollback |
-| Consistency: luôn hợp lệ | Constraint, FK + logic ứng dụng |
-| Isolation: không thấy việc dở dang | Lock + MVCC |
-| Durability: commit rồi thì không mất | Redo log (WAL) fsync khi commit |
+```mermaid
+flowchart TD
+  S["START TRANSACTION"] --> U["2 UPDATE: -500000, +500000"]
+  U -- "mỗi lần ghi" --> K["Consistency: constraint, FK, logic app"]
+  U -- "người khác đọc" --> I["Isolation: lock + MVCC"]
+  U --> Q{"Lỗi giữa chừng?"}
+  Q -- "có: ROLLBACK" --> A["Atomicity: undo log trả giá trị cũ"]
+  Q -- "không: COMMIT" --> D["Durability: fsync redo log (WAL)"]
+```
 
 ### Isolation level quyết định thấy gì
 **Isolation level** quyết định bạn thấy bao nhiêu thay đổi của người khác. Nhưng **lost update** và **write skew** mới hay làm mất tiền, và mỗi DB xử lý khác nhau.
 
-- READ COMMITTED: không dirty read; mặc định của PostgreSQL
-- REPEATABLE READ (RR): đọc lại vẫn ra cùng giá trị; mặc định MySQL
-- MySQL RR vẫn lọt lost update và write skew
-- Postgres RR báo lỗi lost update; SERIALIZABLE chặn write skew
+```mermaid
+flowchart TD
+  RU["READ UNCOMMITTED"] -- "hết dirty read" --> RC["READ COMMITTED: mặc định PostgreSQL"]
+  RC -- "đọc lại vẫn cùng giá trị" --> RR["REPEATABLE READ: mặc định MySQL"]
+  RR -- "MySQL vẫn lọt" --> L["lost update, write skew"]
+  RR -- "Postgres báo lỗi" --> PL["lost update: retry"]
+  RR -- "hết phantom" --> SZ["SERIALIZABLE"]
+  SZ -- "Postgres SSI chặn" --> W["write skew"]
+```
 
 ### Lost update xảy ra thế nào
 Ví có 100, T1 cộng 10, T2 cộng 50. Mỗi bên **đọc vào ứng dụng rồi ghi lại**, nên kết quả là 110 thay vì 160, kể cả ở MySQL RR.
@@ -49,44 +57,76 @@ Ví có 100, T1 cộng 10, T2 cộng 50. Mỗi bên **đọc vào ứng dụng r
 ```mermaid
 sequenceDiagram
   participant T1
-  participant DB as balance
+  participant DB as wallet.balance
   participant T2
-  T1->>DB: đọc 100
-  T2->>DB: đọc 100, ghi 150, COMMIT
-  T1->>DB: ghi 100 + 10, COMMIT
-  Note over DB: còn 110, mất 50 của T2
+  T1->>DB: SELECT balance → 100
+  T2->>DB: SELECT balance → 100
+  T2->>DB: UPDATE balance = 100 + 50
+  T2->>DB: COMMIT → 150
+  T1->>DB: UPDATE balance = 100 + 10
+  T1->>DB: COMMIT → 110
+  Note over DB: đúng ra 160, mất 50 của T2
 ```
 
 ### Bốn cách sửa lost update
 Để DB tự đọc-sửa-ghi, khoá ngay khi đọc (**pessimistic**), hoặc kiểm tra cột version (**optimistic**, hợp khi xung đột hiếm).
 
 ```sql
--- 1. Cập nhật nguyên tử
+-- 1. Nguyên tử: 100 + 10 + 50 = 160, không mất
 UPDATE wallet SET balance = balance + 10 WHERE id = 1;
--- 2. Điều kiện trong WHERE: 0 dòng nghĩa là hết hàng
-UPDATE product SET stock = stock - 1 WHERE id = ? AND stock >= 1;
--- 3. Pessimistic: khoá dòng khi đọc
+-- 2. Điều kiện trong WHERE: 0 dòng = hết hàng
+UPDATE product SET stock = stock - 1
+ WHERE id = ? AND stock >= 1;
+-- 3. Pessimistic: bên kia chờ đến khi COMMIT
 SELECT balance FROM wallet WHERE id = 1 FOR UPDATE;
--- 4. Optimistic: 0 dòng nghĩa là đọc lại rồi thử lại
-UPDATE wallet SET balance = ?, version = version + 1 WHERE id = 1 AND version = ?;
+-- 4. Optimistic: 0 dòng = đọc lại rồi thử lại
+UPDATE wallet SET balance = ?, version = version + 1
+ WHERE id = 1 AND version = ?;
 ```
 
 ### Write skew và cách chặn
-Hai bên đọc cùng dữ liệu nhưng sửa **hai dòng khác nhau**: hai bác sĩ ca 7 cùng xin nghỉ, ca không còn ai. Chặn bằng cách đưa xung đột về **cùng một dòng**.
+Hai bên đọc cùng dữ liệu nhưng sửa **hai dòng khác nhau**, nên không có xung đột nào. Chặn bằng `FOR UPDATE` các dòng đã đọc, hoặc khoá một dòng **đại diện** (`shift`).
 
-| Cách chặn | Dùng khi |
-| --- | --- |
-| `FOR UPDATE` các dòng đã đọc | Các dòng đó đã tồn tại |
-| Khoá một dòng đại diện (`shift`) | Dòng cần khoá có thể chưa có |
-| Postgres SERIALIZABLE + retry | Chạy trên PostgreSQL |
+```mermaid
+sequenceDiagram
+  participant A as Bác sĩ A
+  participant DB as doctor_shift, ca 7
+  participant B as Bác sĩ B
+  A->>DB: đếm on_call = TRUE → 2
+  B->>DB: đếm on_call = TRUE → 2
+  A->>DB: UPDATE dòng của A: on_call = FALSE
+  B->>DB: UPDATE dòng của B: on_call = FALSE
+  A->>DB: COMMIT
+  B->>DB: COMMIT
+  Note over DB: không ai chờ ai, ca 7 còn 0 người
+```
 
 ### Lock, deadlock và retry
 InnoDB khoá **bản ghi index** nó quét. **Deadlock** là vòng chờ giữa hai transaction; InnoDB rollback **cả transaction** của một bên (lỗi 1213).
 
-- Khoá theo thứ tự cố định, ví dụ id nhỏ trước
-- Transaction ngắn, không gọi mạng bên trong
-- Có index cho `WHERE` của `UPDATE`/`DELETE`
-- Retry ngoài transaction, tối đa vài lần, backoff ngẫu nhiên
+```mermaid
+sequenceDiagram
+  participant T1 as T1 (A chuyển B)
+  participant DB as InnoDB
+  participant T2 as T2 (B chuyển A)
+  T1->>DB: khoá tài khoản A
+  T2->>DB: khoá tài khoản B
+  T1->>DB: xin khoá B, chờ T2
+  T2->>DB: xin khoá A, chờ T1
+  DB-->>T2: lỗi 1213, rollback cả transaction
+  Note over DB: phòng: luôn khoá id nhỏ trước
+```
+
+```java
+for (int attempt = 1; ; attempt++) { // ngoài tx
+  try { // mỗi lần thử là một transaction mới
+    tx.executeWithoutResult(s -> doTransfer()); return;
+  } catch (ConcurrencyFailureException e) { // 1213
+    if (attempt == 3) throw e;
+    sleep(random(20, 50L * attempt)); // backoff
+  }
+}
+```
 
 ### Ghi nhớ
 - Undo log lo atomicity, redo log lo durability, lock + MVCC lo isolation.

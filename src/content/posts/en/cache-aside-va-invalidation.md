@@ -27,12 +27,14 @@ Redis can take an API from 80 ms to 5 ms, and it brings a new kind of bug: you c
 
 ::::sheet
 ### Measure a cache by hit rate
-A cache keeps a copy for fast re-reads; it's the database's shield. **Hit rate** (share of reads served by the cache) decides DB load: `(1 − h) × reads`.
+A cache keeps a copy for fast re-reads; it's the database's shield. **Hit rate** (share of reads served by the cache) decides DB load: `(1 − h) × reads`; 95% to 99% cuts it **fivefold**.
 
-| Hit rate | Average latency | Queries/s to DB |
-| --- | --- | --- |
-| 95% | 2 ms | 500 |
-| 99% | 1.2 ms | 100 |
+```mermaid
+flowchart TD
+  R["10,000 read req/s"] --> C["Cache: 1 ms"]
+  C -- "95% hits: 500 queries/s leak" --> D[("DB: 20 ms")]
+  C -- "99% hits: 100 queries/s leak" --> D
+```
 
 ### Reading with cache-aside
 **Cache-aside**: the app reads the cache itself; on a miss it reads the DB and stores the result with a TTL. If Redis dies, the DB still serves reads.
@@ -42,41 +44,77 @@ sequenceDiagram
   participant A as App
   participant C as Cache
   participant D as DB
-  A->>C: GET key
+  A->>C: GET customer:v1:42
   C-->>A: miss
-  A->>D: SELECT
-  D-->>A: row
-  A->>C: SET key value EX ttl
+  A->>D: SELECT customer 42
+  D-->>A: age = 34
+  A->>C: SET customer:v1:42, TTL 10 min
+  Note over A,C: next read is a hit, no DB call
+```
+
+```java
+String cached = readCache(key);       // 1. read cache
+if (cached != null)
+  return fromJson(cached);            // 2. hit
+var view = store.findView(id);        // 3. miss -> DB
+writeCache(key, toJson(view));        // 4. fill + TTL
+return view;
 ```
 
 ### Writers delete, not write
 Writing the new value into the cache lets two writers `SET` it **in the opposite order** to the DB. **Deleting** carries no value and is idempotent.
 
-- W1 writes DB age=1, W2 writes DB age=2
-- W2 `SET`s age=2, then W1 `SET`s age=1
-- Result: DB=2, cache=1, wrong until the TTL
-- `DEL` is correct in any order
+```mermaid
+sequenceDiagram
+  participant W1 as Writer 1 (age=1)
+  participant S as DB and cache
+  participant W2 as Writer 2 (age=2)
+  W1->>S: UPDATE DB age=1
+  W2->>S: UPDATE DB age=2
+  W2->>S: SET cache age=2
+  W1->>S: SET cache age=1
+  Note over S: DB=2, cache=1, wrong until the TTL
+  Note over S: swap SET for DEL: correct in any order
+```
 
 ### Commit first, delete after
 Delete first and readers reload the old value for the whole DB write. **Commit then delete** only goes wrong if a full write fits a sub-1 ms gap: very rare, and the TTL caps it.
 
+```mermaid
+sequenceDiagram
+  participant W as Writer (age 0→1)
+  participant S as DB and cache
+  participant R as Reader
+  W->>S: DEL cache (delete first)
+  R->>S: GET cache → miss
+  R->>S: SELECT DB → age=0
+  R->>S: SET cache age=0
+  W->>S: UPDATE DB age=1, COMMIT
+  Note over S: DB=1, cache=0, stale until the TTL
+```
+
 ```java
 @TransactionalEventListener(
     phase = TransactionPhase.AFTER_COMMIT)
-void onChanged(CustomerChanged e) {
-    redis.delete("customer:" + e.id());
+void onChanged(CustomerChanged e) { // after COMMIT
+    redis.delete("customer:v1:" + e.id());
 }
 ```
 
 ### When the delete fails
 The DB and Redis **share no transaction**: `UPDATE` succeeds, `DEL` fails, and the cache stays stale until the TTL. You need retries.
 
-| Approach | Fits when |
-| --- | --- |
-| Retry + TTL | Ordinary data |
-| Outbox | You already run an outbox |
-| CDC (Debezium) | Many services, many write paths |
-| Version + tombstone, leases | The race must be fully closed |
+```mermaid
+flowchart TD
+  F["UPDATE done, DEL failed"] --> Q1{"Many services, many write paths?"}
+  Q1 -- "yes" --> CDC["CDC: Debezium reads binlog/WAL"]
+  Q1 -- "no" --> Q2{"Already run an outbox?"}
+  Q2 -- "yes" --> O["Outbox: same transaction as UPDATE"]
+  Q2 -- "no" --> RT["Retry with backoff + TTL"]
+  CDC --> DEL["DEL customer:v1:42 until it works"]
+  O --> DEL
+  RT --> DEL
+```
 
 ### Remember
 - Default combo: cache-aside reads, write-around writes, plus a TTL.
