@@ -184,3 +184,6 @@ export function nextPostOnRoadmap(slug: string) {
   const next = order.slice(lastIndex + 1).find((entry) => entry.post !== slug);
   return next && { slug: next.post, stage: next.stage };
 }
+
+// Mọi bài theo đúng thứ tự học (chặng → chủ đề → bài), mỗi bài một lần ở chỗ xuất hiện đầu tiên.
+export const orderedPosts = [...new Set(roadmapNodes.flatMap((roadmapNode) => roadmapNode.posts))];

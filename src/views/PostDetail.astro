@@ -1,7 +1,6 @@
 ---
 import { render } from "astro:content";
 import Icon from "../components/Icon.astro";
-import StatusMenu from "../components/StatusMenu.astro";
 import { nextPostOnRoadmap, nodesForPost } from "../data/roadmap";
 import Layout from "../layouts/Layout.astro";
 import { formatDate, getStrings, localePath, otherLocale, type Locale } from "../lib/i18n";
@@ -46,7 +45,14 @@ const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(can
         {
           (nodes.length > 0 || cardCount > 0) && (
             <div class="mt-5 flex flex-wrap items-center gap-2" data-pagefind-ignore>
-              {nodes.length > 0 && <StatusMenu locale={locale} nodes={nodes.map((node) => node.id)} variant="large" />}
+              {nodes.length > 0 && (
+                <button type="button" class="group inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-border-strong bg-surface px-4 text-sm font-medium hover:bg-item-hover aria-pressed:border-success aria-pressed:text-success" aria-pressed="false" data-learned-toggle>
+                  <Icon name="circle" class="size-4 text-muted group-aria-pressed:hidden" />
+                  <Icon name="circleCheck" class="hidden size-4 group-aria-pressed:block" />
+                  <span class="group-aria-pressed:hidden">{strings.post.markLearned}</span>
+                  <span class="hidden group-aria-pressed:inline">{strings.post.learned}</span>
+                </button>
+              )}
               {cardCount > 0 && <a class="inline-flex h-10 items-center gap-1.5 rounded-xl px-3 text-sm text-muted hover:bg-item-hover hover:text-foreground" href={`${localePath(locale, "/review/")}?mode=quick&post=${slug}`}><Icon name="layers" />{strings.post.review(cardCount)}</a>}
             </div>
           )
@@ -151,9 +157,15 @@ const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(can
 </Layout>
 
 <script>
-  import { bindStatusMenus, logActivity, saveReading } from "../scripts/progress";
+  import { isLearned, onChange, saveReading, setLearned } from "../scripts/progress";
 
-  bindStatusMenus();
+  // Nút "Đã học bài này": cùng dữ liệu với ô tick trên roadmap và kế hoạch hôm nay.
+  const slug = document.querySelector<HTMLElement>("[data-reading]")?.dataset.reading ?? "";
+  const learnedToggle = document.querySelector<HTMLButtonElement>("[data-learned-toggle]");
+  const renderLearned = () => learnedToggle?.setAttribute("aria-pressed", String(isLearned(slug)));
+  learnedToggle?.addEventListener("click", () => setLearned(slug, !isLearned(slug)));
+  onChange(renderLearned);
+  renderLearned();
 
   // Tóm tắt 1 trang / Đọc đầy đủ.
   const reader = document.querySelector<HTMLElement>("[data-reading]");
@@ -167,13 +179,13 @@ const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(can
   };
   for (const button of buttons) button.addEventListener("click", () => applyMode(button.dataset.modeButton!));
 
-  // Tự kiểm tra: mở hết các câu trong hộp Điểm phỏng vấn thì tính là đã học một chủ đề hôm nay.
+  // Tự kiểm tra: mở hết các câu trong hộp Điểm phỏng vấn thì đánh dấu đã học bài này.
   const quiz = [...document.querySelectorAll<HTMLDetailsElement>("[data-quiz]")];
   for (const question of quiz) {
     question.addEventListener("toggle", () => {
       if (!quiz.every((item) => item.open)) return;
       document.querySelector<HTMLElement>("[data-quiz-done]")!.hidden = false;
-      logActivity("topics", reader?.dataset.reading);
+      setLearned(slug, true);
     });
   }
 
@@ -190,8 +202,8 @@ const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(can
       if (percent - lastSaved < 5 && percent !== 100) return;
       lastSaved = percent;
       saveReading(article.dataset.reading!, percent);
-      // Đọc hết bài đầy đủ cũng tính là đã học một chủ đề.
-      if (percent === 100) logActivity("topics", article.dataset.reading);
+      // Đọc hết bài đầy đủ cũng tính là đã học bài này.
+      if (percent === 100) setLearned(slug, true);
     };
     addEventListener("scroll", () => {
       if (isQueued) return;

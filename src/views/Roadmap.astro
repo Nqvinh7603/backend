@@ -1,8 +1,8 @@
 ---
 import Icon from "../components/Icon.astro";
+import NodeState from "../components/NodeState.astro";
 import PostRow from "../components/PostRow.astro";
-import StatusMenu from "../components/StatusMenu.astro";
-import { isCoreNode, roadmapNodes, stages, type RoadmapNode } from "../data/roadmap";
+import { isCoreNode, orderedPosts, roadmapNodes, stages, type RoadmapNode } from "../data/roadmap";
 import Layout from "../layouts/Layout.astro";
 import { getStrings, localePath, type Locale } from "../lib/i18n";
 import { getListing, slugOf } from "../lib/posts";
@@ -44,6 +44,7 @@ const panels = Object.fromEntries(
     ];
   }),
 );
+const order = orderedPosts.filter((slug) => postsBySlug.has(slug));
 const reviewHref = `${localePath(locale, "/review/")}?mode=quick&post=`;
 const halves = (nodes: RoadmapNode[]) => [nodes.slice(0, Math.ceil(nodes.length / 2)), nodes.slice(Math.ceil(nodes.length / 2))];
 ---
@@ -53,7 +54,7 @@ const halves = (nodes: RoadmapNode[]) => [nodes.slice(0, Math.ceil(nodes.length 
     <section class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div><h1 class={pageTitle}>{strings.roadmap.title}</h1><p class="mt-2 max-w-2xl text-muted">{strings.roadmap.body}</p></div>
       <div class="w-full sm:w-64">
-        <div class="flex justify-between text-sm"><span class="text-muted">{strings.roadmap.done}</span><span class="tabular-nums"><b class="font-semibold" data-roadmap-done>0</b><span class="text-muted">/{roadmapNodes.length}</span></span></div>
+        <div class="flex justify-between text-sm"><span class="text-muted">{strings.roadmap.done}</span><span class="tabular-nums"><b class="font-semibold" data-roadmap-done>0</b><span class="text-muted">/{order.length} {strings.roadmap.postsUnit}</span></span></div>
         <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-border-strong"><div class="h-full rounded-full bg-success" style="width: 0%" data-roadmap-bar></div></div>
       </div>
     </section>
@@ -84,11 +85,11 @@ const halves = (nodes: RoadmapNode[]) => [nodes.slice(0, Math.ceil(nodes.length 
                   {stage.nodes.map((node) => {
                     const postCount = new Set(node.posts).size;
                     return (
-                      <div class:list={["roadmap-leaf relative flex min-h-10 items-center gap-2 rounded-xl border bg-surface px-2.5 py-1.5 text-[13px] leading-snug", postCount ? "border-border-strong text-foreground" : "border-dashed border-border-strong text-muted"]} data-mastery-of={node.id}>
-                        <StatusMenu locale={locale} nodes={[node.id]} variant="cell" />
+                      <div class:list={["roadmap-leaf group relative flex min-h-10 items-center gap-2 rounded-xl border bg-surface px-2.5 py-1.5 text-[13px] leading-snug", postCount ? "border-border-strong text-foreground" : "border-dashed border-border-strong text-muted"]} data-mastery-of={node.id} data-node={node.id} data-state="todo">
+                        <NodeState />
                         {postCount ? <button type="button" class="min-w-0 flex-1 cursor-pointer text-left hover:text-primary" data-node-open={node.id}>{node.title[locale]}</button> : <span class="min-w-0 flex-1">{node.title[locale]}</span>}
                         {isCoreNode(node) && <span class="shrink-0 rounded-md bg-primary/15 px-1.5 text-[11px] font-medium text-primary">{strings.cheatsheet.coreBadge}</span>}
-                        {postCount > 0 && <span class="shrink-0 text-[11px] text-muted tabular-nums">{postCount}</span>}
+                        {postCount > 0 && <span class="shrink-0 text-[11px] text-muted tabular-nums" data-node-count>0/{postCount}</span>}
                       </div>
                     );
                   })}
@@ -109,11 +110,25 @@ const halves = (nodes: RoadmapNode[]) => [nodes.slice(0, Math.ceil(nodes.length 
           const leaf = (node: RoadmapNode) => {
             const postCount = new Set(node.posts).size;
             return (
-              <div class:list={["relative flex min-h-11 items-center gap-2 rounded-xl border bg-surface px-3 py-2 text-sm leading-snug", postCount ? "border-border-strong text-foreground" : "border-dashed border-border-strong text-muted"]} data-mastery-of={node.id}>
-                <StatusMenu locale={locale} nodes={[node.id]} variant="cell" />
-                {postCount ? <button type="button" class="flex min-h-8 min-w-0 flex-1 cursor-pointer items-center text-left hover:text-primary" data-node-open={node.id}>{node.title[locale]}</button> : <span class="flex min-h-8 min-w-0 flex-1 items-center">{node.title[locale]}</span>}
-                {isCoreNode(node) && <span class="shrink-0 rounded-md bg-primary/15 px-1.5 text-xs font-medium text-primary">{strings.cheatsheet.coreBadge}</span>}
-                {postCount > 0 && <span class="shrink-0 text-xs text-muted tabular-nums">{strings.roadmap.postCount(postCount)}</span>}
+              <div class:list={["group relative rounded-xl border bg-surface px-3 py-2 text-sm leading-snug", postCount ? "border-border-strong text-foreground" : "border-dashed border-border-strong text-muted"]} data-mastery-of={node.id} data-node={node.id} data-state="todo">
+                <div class="flex min-h-9 items-center gap-2">
+                  <NodeState />
+                  {postCount ? <button type="button" class="flex min-h-8 min-w-0 flex-1 cursor-pointer items-center text-left font-medium hover:text-primary" data-node-open={node.id}>{node.title[locale]}</button> : <span class="flex min-h-8 min-w-0 flex-1 items-center">{node.title[locale]}</span>}
+                  {isCoreNode(node) && <span class="shrink-0 rounded-md bg-primary/15 px-1.5 text-xs font-medium text-primary">{strings.cheatsheet.coreBadge}</span>}
+                  {postCount > 0 && <span class="shrink-0 text-xs text-muted tabular-nums" data-node-count>0/{postCount}</span>}
+                </div>
+                {/* Từng bài của chủ đề, theo thứ tự học: tick khi học xong. */}
+                {postCount > 0 && (
+                  <ol class="mt-1 mb-1 grid gap-0.5 border-t border-border pt-1.5">
+                    {[...new Set(node.posts)].filter((slug) => postsBySlug.has(slug)).map((slug) => (
+                      <li class="flex items-start gap-2 rounded-lg py-1 pr-1 pl-0.5" data-post-item={slug}>
+                        <input type="checkbox" class="mt-0.5 size-4 shrink-0 cursor-pointer accent-success" data-learn={slug} aria-label={strings.roadmap.markLearned} />
+                        <a class="min-w-0 flex-1 text-[13px] leading-snug text-muted hover:text-primary" href={localePath(locale, `/posts/${slug}/`)}>{postsBySlug.get(slug)!.data.title}</a>
+                        <span class="hidden shrink-0 rounded-md bg-pitfall/15 px-1.5 text-[11px] font-medium text-pitfall" data-next-badge>{strings.roadmap.next}</span>
+                      </li>
+                    ))}
+                  </ol>
+                )}
               </div>
             );
           };
@@ -178,25 +193,25 @@ const halves = (nodes: RoadmapNode[]) => [nodes.slice(0, Math.ceil(nodes.length 
     </div>
     <p class="mt-2 text-sm text-pitfall" hidden data-import-error>{strings.roadmap.importFailed}</p>
   </div>
-  <script is:inline type="application/json" id="roadmap-data" set:html={JSON.stringify({ panels, reviewHref, strings: { cardsDone: strings.roadmap.cardsDone, noCards: strings.roadmap.noCards, reviewCards: strings.roadmap.reviewCards, mastery: strings.roadmap.mastery } })} />
+  <script is:inline type="application/json" id="roadmap-data" set:html={JSON.stringify({ panels, order, reviewHref, strings: { markLearned: strings.roadmap.markLearned, cardsDone: strings.roadmap.cardsDone, noCards: strings.roadmap.noCards, reviewCards: strings.roadmap.reviewCards, mastery: strings.roadmap.mastery } })} />
 </Layout>
 
 <script>
-  import { bindStatusMenus, exportProgress, importProgress, load, onChange, scheduleOf } from "../scripts/progress";
+  import { exportProgress, importProgress, isLearned, load, migrateNodes, onChange, scheduleOf, setLearned } from "../scripts/progress";
 
   type Panel = { title: string; posts: { title: string; href: string }[]; slugs: string[]; remember: string[]; cards: string[] };
-  const data: { panels: Record<string, Panel>; reviewHref: string; strings: { cardsDone: string; noCards: string; reviewCards: string; mastery: Record<"strong" | "learning" | "fresh", string> } } = JSON.parse(document.getElementById("roadmap-data")!.textContent!);
+  const data: { panels: Record<string, Panel>; order: string[]; reviewHref: string; strings: { markLearned: string; cardsDone: string; noCards: string; reviewCards: string; mastery: Record<"strong" | "learning" | "fresh", string> } } = JSON.parse(document.getElementById("roadmap-data")!.textContent!);
 
   // Mức nhớ của một chủ đề: "nhớ" là thẻ đã lên hộp 2 trở lên (nhớ được ít nhất hai lần liên tiếp).
-  // Đã nhớ: từ 60% thẻ trở lên, hoặc tự đánh dấu Đã nắm. Đang học: đã ôn ít nhất một thẻ, đã đọc, hoặc đánh dấu Đang học.
+  // Đã nhớ: từ 60% thẻ trở lên. Đang học: đã ôn ít nhất một thẻ, đã đọc hoặc đã tick ít nhất một bài.
   const STRONG_SHARE = 0.6;
   function masteryOf(id: string) {
     const store = load();
     const panel = data.panels[id];
     const schedules = panel.cards.map((card) => scheduleOf(card));
     const known = schedules.filter((schedule) => schedule && schedule.box >= 2).length;
-    const started = schedules.some(Boolean) || panel.slugs.some((slug) => (store.reading[slug]?.percent ?? 0) > 0) || store.nodes[id] === "doing";
-    const level = store.nodes[id] === "done" || (panel.cards.length > 0 && known / panel.cards.length >= STRONG_SHARE) ? "strong" : started ? "learning" : "fresh";
+    const started = schedules.some(Boolean) || panel.slugs.some((slug) => store.learned?.[slug] || (store.reading[slug]?.percent ?? 0) > 0);
+    const level = panel.cards.length > 0 && known / panel.cards.length >= STRONG_SHARE ? "strong" : started ? "learning" : "fresh";
     return { level, known, total: panel.cards.length } as const;
   }
 
@@ -223,11 +238,14 @@ const halves = (nodes: RoadmapNode[]) => [nodes.slice(0, Math.ceil(nodes.length 
     $("review-label").textContent = data.strings.reviewCards.replace("{count}", `${node.cards.length}`);
     $("remember-box").hidden = node.remember.length === 0;
     $("remember").innerHTML = node.remember.map((item) => `<li>${item}</li>`).join("");
-    $("posts-box").hidden = node.posts.length < 2;
     $("posts").replaceChildren(
-      ...node.posts.map((post) => {
+      ...node.posts.map((post, index) => {
         const item = document.createElement("li");
-        item.append(Object.assign(document.createElement("a"), { href: post.href, textContent: post.title, className: "flex min-h-9 items-center rounded-lg px-2 hover:bg-item-hover hover:text-primary" }));
+        item.className = "flex items-start gap-2 rounded-lg px-1 py-1.5";
+        const box = Object.assign(document.createElement("input"), { type: "checkbox", className: "mt-0.5 size-4 shrink-0 cursor-pointer accent-success", checked: isLearned(node.slugs[index]) });
+        box.dataset.learn = node.slugs[index];
+        box.setAttribute("aria-label", data.strings.markLearned);
+        item.append(box, Object.assign(document.createElement("a"), { href: post.href, textContent: post.title, className: "min-w-0 flex-1 leading-snug hover:text-primary" }));
         return item;
       }),
     );
@@ -268,17 +286,39 @@ const halves = (nodes: RoadmapNode[]) => [nodes.slice(0, Math.ceil(nodes.length 
   const initialArea = new URLSearchParams(location.search).get("area");
   if (initialArea && chips.some((button) => button.dataset.area === initialArea)) filterPosts(initialArea);
 
-  const nodeIds = [...document.querySelectorAll<HTMLElement>("[data-status-menu]")].map((menu) => menu.dataset.nodes!);
-  function renderTotal() {
-    const store = load();
-    const done = nodeIds.filter((id) => store.nodes[id] === "done").length;
-    document.querySelector("[data-roadmap-done]")!.textContent = `${done}`;
-    document.querySelector<HTMLElement>("[data-roadmap-bar]")!.style.width = `${(done / nodeIds.length) * 100}%`;
+  // Tiến độ theo từng bài: tick bài → chủ đề tự chuyển chưa học / đang học / đã học hết; bài chưa học đầu tiên có nhãn "Tiếp theo".
+  migrateNodes(Object.fromEntries(Object.entries(data.panels).map(([id, node]) => [id, node.slugs])));
+  function renderProgress() {
+    const learned = load().learned ?? {};
+    for (const leaf of document.querySelectorAll<HTMLElement>("[data-node]")) {
+      const slugs = data.panels[leaf.dataset.node!]?.slugs ?? [];
+      const done = slugs.filter((slug) => learned[slug]).length;
+      leaf.dataset.state = slugs.length && done === slugs.length ? "done" : done ? "doing" : "todo";
+      const count = leaf.querySelector("[data-node-count]");
+      if (count) count.textContent = `${done}/${slugs.length}`;
+    }
+    for (const box of document.querySelectorAll<HTMLInputElement>("[data-learn]")) box.checked = Boolean(learned[box.dataset.learn!]);
+    const next = data.order.find((slug) => !learned[slug]);
+    let isMarked = false;
+    for (const item of document.querySelectorAll<HTMLElement>("[data-post-item]")) {
+      const isNext: boolean = !isMarked && item.dataset.postItem === next;
+      isMarked ||= isNext;
+      item.querySelector("[data-next-badge]")!.classList.toggle("hidden", !isNext);
+    }
+    const total = data.order.length;
+    const doneTotal = data.order.filter((slug) => learned[slug]).length;
+    document.querySelector("[data-roadmap-done]")!.textContent = `${doneTotal}`;
+    document.querySelector<HTMLElement>("[data-roadmap-bar]")!.style.width = `${(doneTotal / total) * 100}%`;
   }
+  // Ô tick ở danh sách và trong bảng chủ đề dùng chung một cách xử lý.
+  document.addEventListener("change", (event) => {
+    const box = event.target as HTMLInputElement;
+    if (box.dataset?.learn) setLearned(box.dataset.learn, box.checked);
+  });
 
-  bindStatusMenus();
-  onChange(renderTotal);
+  onChange(renderProgress);
   onChange(renderMastery);
+  renderProgress();
   renderMastery();
 
   // Canvas: kéo bằng chuột/ngón tay để di chuyển, nút +/− đổi tỉ lệ, "Vừa màn" đưa về 100% và về đầu.
@@ -295,7 +335,7 @@ const halves = (nodes: RoadmapNode[]) => [nodes.slice(0, Math.ceil(nodes.length 
     };
     let drag: { startX: number; startY: number; x: number; y: number; moved: boolean } | undefined;
     viewport.addEventListener("pointerdown", (event) => {
-      if ((event.target as HTMLElement).closest("button, [data-status-menu], [role=menu]")) return;
+      if ((event.target as HTMLElement).closest("button")) return;
       drag = { startX: event.clientX, startY: event.clientY, x, y, moved: false };
     });
     addEventListener("pointermove", (event) => {
@@ -337,7 +377,6 @@ const halves = (nodes: RoadmapNode[]) => [nodes.slice(0, Math.ceil(nodes.length 
       });
     }
   }
-  renderTotal();
   document.querySelector("[data-export]")!.addEventListener("click", exportProgress);
   document.querySelector<HTMLInputElement>("[data-import]")!.addEventListener("change", async (event) => {
     const input = event.currentTarget as HTMLInputElement;

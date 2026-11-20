@@ -1,10 +1,10 @@
 ---
 import Icon from "../components/Icon.astro";
-import { coreSlugs, nodesForPost } from "../data/roadmap";
+import { coreSlugs, orderedPosts, roadmapNodes } from "../data/roadmap";
 import Layout from "../layouts/Layout.astro";
 import { getStrings, localePath, type Locale } from "../lib/i18n";
 import { getListing, readingMinutes, slugOf } from "../lib/posts";
-import { btnPrimary, card, cardLabel } from "../styles/classes";
+import { btnPrimary, card, cardLabel, select } from "../styles/classes";
 
 type Props = { locale: Locale };
 
@@ -17,8 +17,12 @@ const homeData = {
   posts: Object.fromEntries(posts.map((post) => [slugOf(post), { title: post.data.title, minutes: readingMinutes(post), href: localePath(locale, `/posts/${slugOf(post)}/`) }])),
   // Chuỗi mẫu "còn khoảng N phút" theo ngôn ngữ, điền số ở trình duyệt.
   continueFormat: strings.home.continueLeft(111, 222),
-  // Buổi học: bài lõi theo thứ tự roadmap.
-  core: [...coreSlugs].filter((slug) => posts.some((post) => slugOf(post) === slug)).map((slug) => ({ slug, nodes: nodesForPost(slug).map((node) => node.id) })),
+  // Kế hoạch học: mọi bài theo thứ tự roadmap, đánh dấu bài lõi.
+  order: orderedPosts.filter((slug) => posts.some((post) => slugOf(post) === slug)).map((slug) => ({ slug, core: coreSlugs.has(slug) })),
+  plan: strings.home.plan,
+  // Để chuyển dữ liệu cũ (chủ đề từng đánh dấu "Đã nắm") sang đánh dấu theo từng bài.
+  nodePosts: Object.fromEntries(roadmapNodes.map((node) => [node.id, node.posts])),
+  dateLocale: locale === "vi" ? "vi-VN" : "en-GB",
 };
 ---
 
@@ -40,13 +44,16 @@ const homeData = {
             </div>
             <a class={btnPrimary} href={`${localePath(locale, "/review/")}?mode=quick`}>{strings.home.go}</a>
           </li>
-          <li class="flex items-center gap-3 rounded-xl border border-border-strong p-3 sm:p-4" data-step="learn">
-            <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-til/15 text-til" data-step-icon><Icon name="bookOpen" class="size-5" /></span>
-            <div class="min-w-0 flex-1">
-              <p class="font-medium text-foreground">{strings.home.stepLearn}</p>
-              <p class="mt-0.5 truncate text-sm text-muted" data-step-sub></p>
+          <li class="rounded-xl border border-border-strong p-3 sm:p-4" data-step="learn">
+            <div class="flex items-center gap-3">
+              <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-til/15 text-til" data-step-icon><Icon name="bookOpen" class="size-5" /></span>
+              <div class="min-w-0 flex-1">
+                <p class="font-medium text-foreground">{strings.home.stepLearn} <span class="text-sm font-normal text-muted tabular-nums" data-step-count></span></p>
+                <p class="mt-0.5 text-sm text-muted">{strings.home.stepLearnSub}</p>
+              </div>
             </div>
-            <a class={btnPrimary} href={localePath(locale, "/cheatsheet/")} data-step-link>{strings.home.go}</a>
+            <!-- Các bài của hôm nay theo kế hoạch: tick khi học xong (hoặc làm hết phần tự kiểm tra trong bài). -->
+            <ul class="mt-3 grid gap-1 sm:pl-[3.25rem]" data-plan-today></ul>
           </li>
         </ol>
         <p class="mt-4 text-sm font-medium text-success" data-session-done hidden>{strings.home.doneAll}</p>
@@ -74,44 +81,123 @@ const homeData = {
         </div>
       </div>
     </section>
+
+    <section class={`${card} mt-4 p-5 sm:p-6`}>
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-semibold text-foreground">{strings.home.plan.title}</h2>
+          <p class="mt-1 text-sm text-muted" data-plan-summary></p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <select class={select} data-plan-per-day aria-label={strings.home.plan.perDay}>
+            {[1, 2, 3].map((count) => <option value={count}>{strings.home.plan.perDayOption(count)}</option>)}
+          </select>
+          <select class={select} data-plan-scope aria-label={strings.home.plan.scope}>
+            <option value="core">{strings.home.plan.core}</option>
+            <option value="all">{strings.home.plan.all}</option>
+          </select>
+        </div>
+      </div>
+      <ol class="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3" data-plan-days></ol>
+    </section>
   </div>
 
   <script is:inline type="application/json" id="home-data" set:html={JSON.stringify(homeData)} />
 </Layout>
 
 <script>
-  import { dayLog, load, onChange, streak, today } from "../scripts/progress";
+  import { dayLog, load, migrateNodes, onChange, planOf, setLearned, setPlan, streak, today, type Plan } from "../scripts/progress";
 
-  type HomeData = { posts: Record<string, { title: string; minutes: number; href: string }>; continueFormat: string; core: { slug: string; nodes: string[] }[] };
+  type HomeData = { posts: Record<string, { title: string; minutes: number; href: string }>; continueFormat: string; order: { slug: string; core: boolean }[]; plan: Record<string, string>; dateLocale: string; nodePosts: Record<string, string[]> };
 
   const data: HomeData = JSON.parse(document.getElementById("home-data")!.textContent!);
+  migrateNodes(data.nodePosts);
   const continueBox = document.querySelector<HTMLElement>("[data-continue]")!;
   const FINISHED = 95;
 
   const REVIEW_GOAL = 10;
   const CHECK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="size-5"><path d="M20 6 9 17l-5-5"/></svg>';
 
+  // Kế hoạch học: không lưu lịch cố định. Mỗi ngày lấy N bài chưa học đầu tiên theo thứ tự lộ trình,
+  // nên nghỉ một hôm thì lịch tự lùi lại, không dồn bài.
+  const dayOf = (time: number) => {
+    const date = new Date(time);
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  };
+  const DAY = 24 * 60 * 60 * 1000;
+  const UPCOMING_DAYS = 6;
+  const dateLabel = (offset: number) => new Date(Date.now() + offset * DAY).toLocaleDateString(data.dateLocale, { weekday: "short", day: "2-digit", month: "2-digit" });
+  const perDaySelect = document.querySelector<HTMLSelectElement>("[data-plan-per-day]")!;
+  const scopeSelect = document.querySelector<HTMLSelectElement>("[data-plan-scope]")!;
+
+  function postRow(slug: string, isChecked: boolean) {
+    const post = data.posts[slug];
+    const row = document.createElement("li");
+    row.className = "flex items-start gap-2.5 rounded-lg py-1.5";
+    const box = Object.assign(document.createElement("input"), { type: "checkbox", checked: isChecked, className: "mt-0.5 size-[18px] shrink-0 cursor-pointer accent-success" });
+    box.setAttribute("aria-label", data.plan.markLearned);
+    box.addEventListener("change", () => setLearned(slug, box.checked));
+    const link = Object.assign(document.createElement("a"), { href: post.href, textContent: post.title, className: `min-w-0 flex-1 text-[15px] leading-snug hover:text-primary ${isChecked ? "text-muted line-through" : "text-foreground"}` });
+    const minutes = Object.assign(document.createElement("span"), { textContent: data.plan.minutes.replace("{n}", `${post.minutes}`), className: "shrink-0 text-xs text-muted tabular-nums" });
+    row.append(box, link, minutes);
+    return row;
+  }
+
+  function renderPlan(learned: Record<string, number>) {
+    const plan = planOf();
+    perDaySelect.value = `${plan.perDay}`;
+    scopeSelect.value = plan.scope;
+    const scope = data.order.filter((item) => plan.scope === "all" || item.core).map((item) => item.slug);
+    const doneToday = scope.filter((slug) => learned[slug] && dayOf(learned[slug]) === today());
+    const queue = scope.filter((slug) => !learned[slug]);
+    const todayNew = queue.slice(0, Math.max(0, plan.perDay - doneToday.length));
+    const later = queue.slice(todayNew.length);
+
+    document.querySelector("[data-plan-today]")!.replaceChildren(...doneToday.map((slug) => postRow(slug, true)), ...todayNew.map((slug) => postRow(slug, false)));
+
+    const days = document.querySelector("[data-plan-days]")!;
+    days.replaceChildren(
+      ...Array.from({ length: UPCOMING_DAYS }, (_, index) => later.slice(index * plan.perDay, (index + 1) * plan.perDay))
+        .filter((slugs) => slugs.length)
+        .map((slugs, index) => {
+          const item = document.createElement("li");
+          item.className = "rounded-xl border border-border px-3 py-2.5";
+          const date = Object.assign(document.createElement("p"), { textContent: dateLabel(index + 1), className: "text-xs font-medium text-muted" });
+          const list = document.createElement("ul");
+          list.className = "mt-1 grid gap-1";
+          list.append(...slugs.map((slug) => Object.assign(document.createElement("li"), { textContent: data.posts[slug].title, className: "text-sm leading-snug text-foreground" })));
+          item.append(date, list);
+          return item;
+        }),
+    );
+    const daysLeft = Math.ceil(later.length / plan.perDay);
+    document.querySelector("[data-plan-summary]")!.textContent = queue.length
+      ? data.plan.summary.replace("{done}", `${scope.length - queue.length}`).replace("{total}", `${scope.length}`).replace("{date}", new Date(Date.now() + daysLeft * DAY).toLocaleDateString(data.dateLocale, { day: "2-digit", month: "2-digit", year: "numeric" }))
+      : data.plan.finished.replace("{total}", `${scope.length}`);
+    return { done: doneToday.length, total: doneToday.length + todayNew.length };
+  }
+  const savePlan = () => setPlan({ perDay: Number(perDaySelect.value), scope: scopeSelect.value as Plan["scope"] });
+  perDaySelect.addEventListener("change", savePlan);
+  scopeSelect.addEventListener("change", savePlan);
+
   function renderSession() {
     const store = load();
     const log = dayLog();
-    // Bài lõi tiếp theo: bài đầu tiên chưa đánh dấu "Đã nắm" và chưa đọc xong.
-    const next = data.core.find(({ slug, nodes }) => !nodes.every((id) => store.nodes[id] === "done") && (store.reading[slug]?.percent ?? 0) < FINISHED) ?? data.core[0];
+    const plan = renderPlan(store.learned ?? {});
     const steps = [
       { key: "review", done: log.cards >= REVIEW_GOAL, count: `${Math.min(log.cards, REVIEW_GOAL)}/${REVIEW_GOAL}` },
-      { key: "learn", done: log.topics > 0, sub: next && data.posts[next.slug]?.title, href: next && data.posts[next.slug]?.href },
+      { key: "learn", done: plan.total > 0 && plan.done >= plan.total, count: plan.total ? `${plan.done}/${plan.total}` : "" },
     ];
     for (const step of steps) {
       const row = document.querySelector<HTMLElement>(`[data-step="${step.key}"]`)!;
       row.classList.toggle("opacity-60", step.done);
       const icon = row.querySelector<HTMLElement>("[data-step-icon]")!;
-      if (step.done && !icon.dataset.checked) {
-        icon.dataset.checked = "";
-        icon.className = "flex size-10 shrink-0 items-center justify-center rounded-full bg-success text-background";
-        icon.innerHTML = CHECK;
-      }
-      if (step.count) row.querySelector("[data-step-count]")!.textContent = step.count;
-      if (step.sub) row.querySelector("[data-step-sub]")!.textContent = step.sub;
-      if (step.href) row.querySelector<HTMLAnchorElement>("[data-step-link]")!.href = step.href;
+      // Giữ lại icon gốc để bỏ tick một bài thì bước này quay về chưa xong.
+      icon.dataset.original ??= icon.innerHTML;
+      icon.dataset.originalClass ??= icon.className;
+      icon.className = step.done ? "flex size-10 shrink-0 items-center justify-center rounded-full bg-success text-background" : icon.dataset.originalClass;
+      icon.innerHTML = step.done ? CHECK : icon.dataset.original;
+      row.querySelector("[data-step-count]")!.textContent = step.count;
     }
     const doneCount = steps.filter((step) => step.done).length;
     document.querySelector<HTMLElement>("[data-session-bar]")!.style.width = `${(doneCount / steps.length) * 100}%`;

@@ -1,0 +1,11 @@
+---
+// Trạng thái của một chủ đề trên roadmap, suy ra từ các bài đã học: chưa học / đang học / đã học hết.
+// Phần tử cha có class `group` và thuộc tính data-state="todo|doing|done" (script trang Roadmap cập nhật).
+import Icon from "./Icon.astro";
+---
+
+<span class="flex size-5 shrink-0 items-center justify-center" aria-hidden="true">
+  <Icon name="circle" class="hidden size-4 text-muted group-data-[state=todo]:block" />
+  <Icon name="circleDot" class="hidden size-4 text-pitfall group-data-[state=doing]:block" />
+  <Icon name="circleCheck" class="hidden size-4 text-success group-data-[state=done]:block" />
+</span>
