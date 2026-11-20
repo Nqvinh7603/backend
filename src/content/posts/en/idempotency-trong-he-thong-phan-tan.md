@@ -100,6 +100,36 @@ flowchart TD
 - `DEL` on a lock with a constant value, deleting another client's lock.
 ::::
 
+::::lab
+**Task:** Add `Idempotency-Key` to MiniWallet's `POST /transfers` (Phase 2): the same request sent twice, even 20 times at once, moves money only once.
+
+**Write yourself:** the three-branch handler, the 20-concurrent-request test · **Agent may help with:** Flyway `V2`, the SHA-256 helper.
+
+1. Create the table `idempotency_record(idem_key PRIMARY KEY, request_hash, status, http_status, response_body text)`.
+2. Write a `@Transactional` handler: claim the key with `INSERT ... ON CONFLICT DO NOTHING`; if claimed, transfer and store the response in that row.
+3. Handle an existing key: same hash returns the stored response, a different hash returns `422 IDEMPOTENCY_KEY_REUSED`.
+4. Send the same `curl -H 'Idempotency-Key: k1'` command twice: same `transferId`, the balance drops only once.
+5. Write a test firing 20 requests with one key at once; print the distinct responses, the `transfer` row count, the balances.
+
+### What you should see
+```text
+first  -> 201 {"transferId":1,"status":"COMPLETED"}
+retry  -> 201 {"transferId":1,"status":"COMPLETED"}
+20 concurrent, same key -> distinct responses = [201 {"transferId":1,"status":"COMPLETED"}]
+same key, other amount  -> 422 {"error":"IDEMPOTENCY_KEY_REUSED"}
+new key                 -> 201 {"transferId":2,"status":"COMPLETED"}
+transfers = 2, balance A = 400.00, balance B = 600.00
+```
+
+### Break it
+Drop the `PRIMARY KEY` and turn the claim into a `SELECT` that checks for the key, then an `INSERT`. Fire the 20 same-key requests again: my run created 10 transfers, and A lost 3000 instead of 300.
+
+### Questions the agent asks you
+- A duplicate arrives before the first request has committed: what does its `INSERT` do?
+- Why does the Phase 1 `FOR UPDATE` lock not stop a double transfer?
+- If `transfer` had to call a bank over HTTP, where does this design break?
+::::
+
 ## 1. Why there is no free "exactly-once"
 
 **Key idea:** the sender can't know whether the request or only the response was lost, so it has to retry, and retries can duplicate. The only way out is for the **receiver** to recognise the second attempt and not redo it.

@@ -31,7 +31,9 @@ for (const locale of ["vi", "en"]) {
     if (lines.some((line) => /^:::deep\b/.test(line))) report(file, "khối deep phải mở bằng ::::deep[...] (bốn dấu hai chấm)");
     if (layout.sheet > 1) report(file, "chỉ được một khối ::::sheet");
     if (lines.some((line) => /^:::sheet\b/.test(line))) report(file, "khối sheet phải mở bằng ::::sheet (bốn dấu hai chấm)");
-    if (layout.deep + layout.sheet !== lines.filter((line) => line.trim() === "::::").length) report(file, "số dòng ::::deep/::::sheet không khớp số dòng :::: đóng");
+    if (layout.lab > 1) report(file, "chỉ được một khối ::::lab");
+    if (lines.some((line) => /^:::lab\b/.test(line))) report(file, "khối lab phải mở bằng ::::lab (bốn dấu hai chấm)");
+    if (layout.deep + layout.sheet + layout.lab !== lines.filter((line) => line.trim() === "::::").length) report(file, "số dòng ::::deep/::::sheet/::::lab không khớp số dòng :::: đóng");
     const opened = lines.filter((line) => /^:::[a-z]/.test(line) && !/^:::summary\b/.test(line));
     for (const line of lines) {
       if (/\S.*:::(tradeoff|pitfall|til|interview)\b/.test(line)) report(file, `khối phải mở ở đầu dòng: ${line.trim()}`);

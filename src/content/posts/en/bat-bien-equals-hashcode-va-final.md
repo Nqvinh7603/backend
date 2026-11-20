@@ -104,6 +104,35 @@ A primitive or `String` `static final` is a **compile-time constant**: javac cop
 - A record holding a mutable `List` without `List.copyOf`.
 ::::
 
+::::lab
+**Task:** Write the `Money` value object for MiniWallet (Phase 0, `wallet-core`, plain Java) and watch it break in a `HashSet` when `hashCode` is missing or the scale differs.
+
+**Write yourself:** `Money`, `equals`, `hashCode`, `MoneyDemo` · **Agent may help with:** a `pom.xml` with JUnit 5.
+
+1. Create `Money(BigDecimal amount, String currency)`: `final` class, `private final` fields, no setters; `plus`/`minus` return a new object.
+2. Write `equals` comparing `amount` and `currency`; do not write `hashCode` yet.
+3. Write `MoneyDemo.main`: add `100.00 VND` to a `HashSet`, print `contains` for an identical `Money`, add `100.0 VND`, print `size`.
+4. Run it: `contains` is `false`, `size` is 2. Add `hashCode`, run again: `true`, still 2.
+5. Normalise the scale to 2 in the constructor, run again: `size` is 1.
+6. Write `MoneyTest` for the cases above and run `mvn test`.
+
+### What you should see
+```text
+a.equals(same)        : true
+set.contains(same)    : true
+set size after 100.0  : 1
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0
+```
+
+### Break it
+Remove `final` from `amount`, add `setAmount`, then change a `Money` that is a `HashMap` key from 100 to 200: `map.get(key)` returns `null` although `size()` is still 1, because the entry sits in the bucket of the old hash.
+
+### Questions the agent asks you
+- If `equals` compared with `compareTo`, how would `hashCode` have to be written?
+- If `Money` were a `record`, what would you still have to do yourself?
+- Why should `Account` not be a `HashMap` key?
+::::
+
 ## 1. Immutable classes and objects
 
 **Key idea:** an immutable object can be created and read, but never changed; a "modifying" operation returns a new object. That's why threads can share it without locks.

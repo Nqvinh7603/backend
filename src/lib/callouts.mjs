@@ -8,7 +8,8 @@ export const LEVELS = ["junior", "mid", "senior"];
 // Khối bố cục, không đưa vào trang ôn tập: `:::summary` (Nhớ nhanh, đầu bài) và `::::deep[Tiêu đề]` (Đào sâu, gập sẵn).
 // `deep` mở bằng bốn dấu hai chấm để chứa được khối `:::` bên trong.
 // `::::sheet` là nội dung viết tay cho "Tóm tắt 1 trang" (lib/sheet.ts đọc từ Markdown gốc); trong bài thì không hiện.
-export const LAYOUT_KINDS = ["summary", "deep", "sheet"];
+// `::::lab` là bài "Tự tay làm" viết tay (lib/sheet.ts đọc từ Markdown gốc, hiện ở cuối trang tóm tắt); trong bài thì không hiện.
+export const LAYOUT_KINDS = ["summary", "deep", "sheet", "lab"];
 
 export function slugify(text) {
   return text
@@ -45,7 +46,7 @@ export const calloutsPlugin = defineMdastPlugin({
     ctx.replaceNode(node, { type: "paragraph", children: [{ type: "text", value: directiveSource(node, "::") }] });
   },
   containerDirective(node, ctx) {
-    if (node.name === "sheet") {
+    if (node.name === "sheet" || node.name === "lab") {
       ctx.replaceNode(node, { type: "html", value: "" });
       return;
     }

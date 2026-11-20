@@ -143,6 +143,35 @@ for (int attempt = 1; ; attempt++) { // outside the tx
 - Calling a `@Transactional` method from the same class: no proxy, no transaction.
 ::::
 
+::::lab
+**Task:** Write `POST /transfers` for MiniWallet (Phase 1, `wallet-service`, PostgreSQL), fire concurrent requests to watch lost updates happen, then fix it with a pessimistic and an optimistic lock.
+
+**Write yourself:** `TransferService.transfer`, the concurrent test, the retry loop · **Agent may help with:** `pom.xml`, Flyway `V1`, entities, Testcontainers.
+
+1. Write a `@Transactional` `transfer`: `findById` both accounts, set the new balances, save a `transfer` and two `ledger_entry` rows; no `@Version` yet.
+2. Write a test: A and B hold 1000 each; 16 threads fire 100 requests A→B of 10; print balances, total, ledger.
+3. Run it: all 100 requests return `201` but the total is not 2000 (differs per run).
+4. Fix 1: read with `@Lock(PESSIMISTIC_WRITE)`, smaller id first; fire 100 more requests B→A: the total is exactly 2000.
+5. Fix 2: drop `@Lock`, add `@Version`, put a 5-attempt retry loop outside the transaction using `TransactionTemplate`; return `409` when attempts run out.
+6. Run again and print the retries and the `409`s: the total is still 2000.
+
+### What you should see
+```text
+naive        http={201=100}  A=890.00 B=1130.00 total=2020.00  transfers=100 ledger: A-1000.00 B+1000.00
+pessimistic  http={201=200}  A=1000.00 B=1000.00 total=2000.00  transfers=200 ledger: A+0.00 B+0.00
+optimistic   http={201=171, 409=29}  A=1010.00 B=990.00 total=2000.00  transfers=171 ledger: A+10.00 B-10.00
+             retries=316, gave up after 5 attempts (409)=29
+```
+
+### Break it
+In the pessimistic version, lock the sender first and fire the 200 two-way requests again: PostgreSQL reports `deadlock detected`; I measured 12 requests with `201`, 188 with `409`, in 133 seconds.
+
+### Questions the agent asks you
+- Why does READ COMMITTED still lose updates?
+- Why must the retry loop sit outside `@Transactional`?
+- Optimistic gave up on 29 requests; when would you still choose it?
+::::
+
 ## 1. Transactions and ACID
 
 **Key idea:** a transaction is a group of operations that either all succeed or none happen. InnoDB keeps the four ACID properties with the undo log, the redo log, locks and MVCC.

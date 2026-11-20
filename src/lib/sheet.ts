@@ -166,3 +166,9 @@ export function buildSheet(markdown: string): Sheet {
   const pitfalls = callouts.filter((callout) => callout.kind === "pitfall").slice(0, 3).map((callout) => escapeHtml(callout.title));
   return { sections, remember, interview, pitfalls };
 }
+
+// Khối ::::lab viết tay: bài "Tự tay làm" gắn với pet project. Trả về HTML; danh sách đánh số đầu tiên là các bước để tick.
+export function buildLab(markdown: string): string | undefined {
+  const source = /^::::lab\n([\s\S]*?)\n::::$/m.exec(markdown)?.[1];
+  return source && renderCalloutBody(source);
+}

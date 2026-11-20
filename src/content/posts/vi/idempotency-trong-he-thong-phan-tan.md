@@ -100,6 +100,36 @@ flowchart TD
 - `DEL` lock với value hằng số, xoá nhầm lock của client khác.
 ::::
 
+::::lab
+**Nhiệm vụ:** Thêm `Idempotency-Key` cho `POST /transfers` của MiniWallet (Phase 2): cùng một request gửi hai lần, kể cả 20 lần đồng thời, chỉ chuyển tiền một lần.
+
+**Tự viết:** handler ba nhánh, test 20 request đồng thời · **Được nhờ agent:** Flyway `V2`, hàm SHA-256.
+
+1. Tạo bảng `idempotency_record(idem_key PRIMARY KEY, request_hash, status, http_status, response_body text)`.
+2. Viết handler `@Transactional`: claim key bằng `INSERT ... ON CONFLICT DO NOTHING`; claim được thì chuyển tiền, lưu response vào cùng dòng.
+3. Xử lý key đã có: cùng hash trả lại response cũ, khác hash trả `422 IDEMPOTENCY_KEY_REUSED`.
+4. Gửi cùng lệnh `curl -H 'Idempotency-Key: k1'` hai lần: cùng `transferId`, số dư trừ một lần.
+5. Viết test bắn 20 request cùng key cùng lúc; in response khác nhau, số dòng `transfer`, số dư.
+
+### Kết quả phải thấy
+```text
+first  -> 201 {"transferId":1,"status":"COMPLETED"}
+retry  -> 201 {"transferId":1,"status":"COMPLETED"}
+20 concurrent, same key -> distinct responses = [201 {"transferId":1,"status":"COMPLETED"}]
+same key, other amount  -> 422 {"error":"IDEMPOTENCY_KEY_REUSED"}
+new key                 -> 201 {"transferId":2,"status":"COMPLETED"}
+transfers = 2, balance A = 400.00, balance B = 600.00
+```
+
+### Thử phá
+Bỏ `PRIMARY KEY`, đổi claim thành `SELECT` kiểm tra rồi `INSERT`. Bắn lại 20 request cùng key: lần chạy của mình tạo 10 transfer, A bị trừ 3000 thay vì 300.
+
+### Agent hỏi lại bạn
+- Request trùng tới khi request đầu chưa commit: `INSERT` của nó làm gì?
+- Vì sao `FOR UPDATE` ở Phase 1 không chặn được chuyển hai lần?
+- `transfer` phải gọi ngân hàng qua HTTP thì sai ở đâu?
+::::
+
 ## 1. Vì sao không có "exactly-once" miễn phí
 
 **Ý chính:** bên gửi không biết request bị mất hay chỉ response bị mất, nên buộc phải retry, và retry có thể làm trùng. Lối ra duy nhất là bên **nhận** nhận ra lần thứ hai và không làm lại.

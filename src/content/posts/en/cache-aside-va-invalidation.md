@@ -131,6 +131,32 @@ flowchart TD
 - Setting keys without a TTL: one failed delete stays wrong forever.
 ::::
 
+::::lab
+**Task:** Add a Redis cache-aside to MiniWallet's `GET /accounts/{id}/balance` (Phase 2), watch it return a stale balance after a transfer, then fix it by deleting the key after commit.
+
+**Write yourself:** `BalanceQueryService`, the listener that deletes the key, the test · **Agent may help with:** the Redis dependency, Testcontainers, timeout settings.
+
+1. Write `balanceOf(id)`: read key `balance:v1:{id}`; on a miss read the DB and `SET` with a 60-second TTL. Log HIT/MISS.
+2. Call `GET /accounts/1/balance` twice: the first is a MISS, the second a HIT.
+3. Transfer 100 from A (holding 1000) to B and call it again: the API still returns 1000.00 while the DB says 900.00.
+4. Fix: `transfer` publishes a `BalanceChanged` event; a `@TransactionalEventListener(phase = AFTER_COMMIT)` listener deletes the keys of both accounts.
+5. Repeat step 3: the API returns 900.00.
+
+### What you should see
+```text
+no invalidation : before {"accountId":1,"balance":1000.00} | after transfer {"accountId":1,"balance":1000.00} | db = 900.00 | ttl = 59 s
+delete after commit : before {"accountId":1,"balance":1000.00} | after transfer {"accountId":1,"balance":900.00} | db = 900.00
+```
+
+### Break it
+Turn the listener into a plain `@EventListener` (it deletes inside the transaction, so before commit), add `Thread.sleep(5000)` at the end of `transfer` and call `GET` balance during the pause. The reader misses and repopulates the uncommitted 1000.00: after the transfer the API still returns 1000.00, the DB says 900.00, and 56 seconds of TTL remain.
+
+### Questions the agent asks you
+- Why does the writer delete the key instead of `SET`ting the new balance?
+- Which race remains with delete-after-commit, why is it rare, and what caps it?
+- Would you use the cached balance to check for sufficient funds in a transfer?
+::::
+
 ## 1. What a cache is and how to measure it
 
 **Key idea:** a cache holds data temporarily so it can be read again faster, and it only pays off for hot data. The main metric is the hit rate (the share of reads served by the cache).

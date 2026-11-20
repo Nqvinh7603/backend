@@ -90,7 +90,7 @@ export const stages: RoadmapStage[] = [
       node("scheduling", "Cron job, @Scheduled", "Cron jobs, @Scheduled", ["cron-job", "lap-lich-job-phan-tan-quartz-cluster", "xoa-du-lieu-cu-an-toan"]),
       node("security", "Mật mã, xác thực, phân quyền", "Cryptography, authentication, authorization", ["ma-hoa-hash-va-chu-ky-so", "luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan", "xac-thuc-session-cookie-va-jwt", "phan-quyen-rbac-sso-va-oauth2", "spring-security-form-login", "spring-session-va-remember-me", "spring-security-rest-jwt-resource-server", "refresh-token-xoay-vong-va-phan-quyen-spring"]),
       node("testing", "Test: unit, slice, integration", "Testing: unit, slice, integration", ["unit-test-junit-5-va-mockito", "test-spring-boot-slice-va-testcontainers"]),
-      node("practice", "Dự án thực hành", "Practice project", ["pet-project-thuc-hanh", "pet-project-api-va-trien-khai", "pet-project-thuc-hanh-phan-2", "gio-hang-va-dat-hang-spring"]),
+      node("practice", "Dự án thực hành", "Practice project", ["du-an-miniwallet-vi-dien-tu", "pet-project-thuc-hanh", "pet-project-api-va-trien-khai", "pet-project-thuc-hanh-phan-2", "gio-hang-va-dat-hang-spring"]),
     ],
   },
   {

@@ -143,6 +143,35 @@ for (int attempt = 1; ; attempt++) { // ngoài tx
 - Gọi method `@Transactional` trong cùng class: không qua proxy, không có transaction.
 ::::
 
+::::lab
+**Nhiệm vụ:** Viết `POST /transfers` cho MiniWallet (Phase 1, `wallet-service`, PostgreSQL), bắn request đồng thời để thấy lost update, rồi sửa bằng pessimistic và optimistic lock.
+
+**Tự viết:** `TransferService.transfer`, test đồng thời, vòng retry · **Được nhờ agent:** `pom.xml`, Flyway `V1`, entity, Testcontainers.
+
+1. Viết `transfer` `@Transactional`: `findById` hai account, set số dư mới, lưu `transfer` và hai `ledger_entry`; chưa có `@Version`.
+2. Viết test: A, B mỗi bên 1000; 16 luồng bắn 100 request A→B, mỗi lần 10; in số dư, tổng, ledger.
+3. Chạy: 100 request đều `201` nhưng tổng khác 2000 (mỗi lần một khác).
+4. Sửa cách 1: đọc bằng `@Lock(PESSIMISTIC_WRITE)`, id nhỏ trước; thêm 100 request B→A: tổng đúng 2000.
+5. Sửa cách 2: bỏ `@Lock`, thêm `@Version`, đặt vòng retry 5 lần ngoài transaction bằng `TransactionTemplate`; hết lượt trả `409`.
+6. Chạy lại, in số retry và `409`: tổng vẫn 2000.
+
+### Kết quả phải thấy
+```text
+naive        http={201=100}  A=890.00 B=1130.00 total=2020.00  transfers=100 ledger: A-1000.00 B+1000.00
+pessimistic  http={201=200}  A=1000.00 B=1000.00 total=2000.00  transfers=200 ledger: A+0.00 B+0.00
+optimistic   http={201=171, 409=29}  A=1010.00 B=990.00 total=2000.00  transfers=171 ledger: A+10.00 B-10.00
+             retries=316, gave up after 5 attempts (409)=29
+```
+
+### Thử phá
+Ở bản pessimistic, khoá người gửi trước rồi bắn lại 200 request hai chiều: PostgreSQL báo `deadlock detected`; mình đo được 12 request `201`, 188 request `409`, mất 133 giây.
+
+### Agent hỏi lại bạn
+- READ COMMITTED vì sao vẫn mất cập nhật?
+- Vì sao vòng retry nằm ngoài `@Transactional`?
+- Optimistic bỏ cuộc 29 request; khi nào vẫn chọn nó?
+::::
+
 ## 1. Transaction và ACID
 
 **Ý chính:** transaction là một nhóm thao tác thành công hết hoặc không có gì xảy ra. InnoDB giữ bốn tính chất ACID bằng undo log, redo log, lock và MVCC.

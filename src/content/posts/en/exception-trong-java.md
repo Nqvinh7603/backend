@@ -89,6 +89,39 @@ Throw when a method **can't keep its contract**; when wrapping, always keep the 
 - Production logs show a bare NPE: that's `OmitStackTraceInFastThrow`.
 ::::
 
+::::lab
+**Task:** Write the in-memory `TransferService` for MiniWallet (Phase 0, `wallet-core`) with its own business exceptions, then look at what the caller sees for each failure.
+
+**Write yourself:** the exceptions, `TransferService.transfer`, `TransferDemo` · **Agent may help with:** `Account`, `LedgerEntry`, the test skeleton.
+
+1. Create `WalletException extends RuntimeException` and three subclasses: `InsufficientFundsException` (carrying balance and requested amount), `SameAccountException`, `InvalidAmountException`.
+2. Write `transfer(String fromId, String toId, Money amount)`: run every check before changing a balance, then write two `LedgerEntry` lines.
+3. Write `assertThrows` tests for the three errors; each also checks that balances and ledger did not change.
+4. Write `TransferDemo.main` trying four transfers: `catch (InsufficientFundsException)` before `catch (WalletException)`, `finally` prints `audit written`.
+5. Add one over-balance transfer with no `try`, run it and read the stack trace.
+
+### What you should see
+```text
+A->B 300: OK, transfer #1 | audit written
+A->B 5000: REJECTED, missing 4300.00 VND | audit written
+A->A 100: REJECTED, SameAccountException: cannot transfer from account A to itself | audit written
+A->B -1: REJECTED, InvalidAmountException: amount must be positive, got -1.00 VND | audit written
+A=700.00 VND B=300.00 VND ledger lines=2
+Exception in thread "main" miniwallet.core.InsufficientFundsException: account A has 700.00 VND, needs 5000.00 VND
+	at miniwallet.core.Account.debit(Account.java:22)
+	at miniwallet.core.TransferService.transfer(TransferService.java:38)
+	at miniwallet.core.TransferDemo.main(TransferDemo.java:19)
+```
+
+### Break it
+Wrap the body of `transfer` in `try` and add `finally { return transferId; }`. The exception is swallowed: the tests go red with `Expected miniwallet.core.InsufficientFundsException to be thrown, but nothing was thrown`, and the demo prints `A->B 5000: OK, transfer #-1`.
+
+### Questions the agent asks you
+- Why are these exceptions unchecked?
+- What does the compiler say if you swap the two `catch` blocks?
+- Writing the ledger throws `IOException` after the debit: where do you wrap it, how do you keep the `cause`, and what about the balance?
+::::
+
 
 ## 1. What an exception is
 

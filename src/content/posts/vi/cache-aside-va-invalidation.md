@@ -131,6 +131,32 @@ flowchart TD
 - Set key không kèm TTL: lần xoá lỗi là sai mãi.
 ::::
 
+::::lab
+**Nhiệm vụ:** Thêm Redis cache-aside cho `GET /accounts/{id}/balance` của MiniWallet (Phase 2), thấy số dư cũ sau khi chuyển tiền, rồi sửa bằng cách xoá key sau commit.
+
+**Tự viết:** `BalanceQueryService`, listener xoá key, test · **Được nhờ agent:** dependency Redis, Testcontainers, cấu hình timeout.
+
+1. Viết `balanceOf(id)`: đọc key `balance:v1:{id}`; miss thì đọc DB rồi `SET` kèm TTL 60 giây. Log HIT/MISS.
+2. Gọi `GET /accounts/1/balance` hai lần: lần đầu MISS, lần sau HIT.
+3. Chuyển 100 từ A (đang có 1000) sang B rồi gọi lại: API vẫn trả 1000.00 trong khi DB là 900.00.
+4. Sửa: `transfer` publish event `BalanceChanged`; listener `@TransactionalEventListener(phase = AFTER_COMMIT)` xoá key của cả hai account.
+5. Chạy lại bước 3: API trả 900.00.
+
+### Kết quả phải thấy
+```text
+no invalidation : before {"accountId":1,"balance":1000.00} | after transfer {"accountId":1,"balance":1000.00} | db = 900.00 | ttl = 59 s
+delete after commit : before {"accountId":1,"balance":1000.00} | after transfer {"accountId":1,"balance":900.00} | db = 900.00
+```
+
+### Thử phá
+Đổi listener thành `@EventListener` thường (xoá trong transaction, tức trước commit), thêm `Thread.sleep(5000)` cuối `transfer` và gọi `GET` balance trong lúc đó. Reader miss, nạp lại 1000.00 chưa commit: transfer xong API vẫn trả 1000.00, DB là 900.00, TTL còn 56 giây.
+
+### Agent hỏi lại bạn
+- Vì sao writer xoá key chứ không `SET` số dư mới?
+- Xoá sau commit còn race nào, vì sao hiếm, cái gì chặn trên?
+- Có dùng số dư trong cache để kiểm tra đủ tiền khi chuyển không?
+::::
+
 ## 1. Cache là gì và đo bằng gì
 
 **Ý chính:** cache giữ tạm dữ liệu để đọc lại nhanh hơn, chỉ đáng tiền với dữ liệu nóng. Thước đo chính là hit rate (tỉ lệ lượt đọc trúng cache).

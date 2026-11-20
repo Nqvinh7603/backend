@@ -89,6 +89,39 @@ Ném khi method **không giữ được contract**; bọc lại thì luôn giữ
 - Log production chỉ có NPE trơn: do `OmitStackTraceInFastThrow`.
 ::::
 
+::::lab
+**Nhiệm vụ:** Viết `TransferService` chuyển tiền trong bộ nhớ cho MiniWallet (Phase 0, `wallet-core`) với exception nghiệp vụ riêng, rồi xem caller thấy gì ở từng lỗi.
+
+**Tự viết:** các exception, `TransferService.transfer`, `TransferDemo` · **Được nhờ agent:** `Account`, `LedgerEntry`, khung test.
+
+1. Tạo `WalletException extends RuntimeException` và ba lớp con: `InsufficientFundsException` (mang số dư, số cần), `SameAccountException`, `InvalidAmountException`.
+2. Viết `transfer(String fromId, String toId, Money amount)`: kiểm tra hết rồi mới sửa số dư, xong ghi hai `LedgerEntry`.
+3. Viết test `assertThrows` cho ba lỗi; mỗi test kiểm tra thêm số dư và ledger không đổi.
+4. Viết `TransferDemo.main` thử bốn lần chuyển: `catch (InsufficientFundsException)` trước `catch (WalletException)`, `finally` in `audit written`.
+5. Gọi thêm một lần chuyển quá số dư không có `try`, chạy rồi đọc stack trace.
+
+### Kết quả phải thấy
+```text
+A->B 300: OK, transfer #1 | audit written
+A->B 5000: REJECTED, missing 4300.00 VND | audit written
+A->A 100: REJECTED, SameAccountException: cannot transfer from account A to itself | audit written
+A->B -1: REJECTED, InvalidAmountException: amount must be positive, got -1.00 VND | audit written
+A=700.00 VND B=300.00 VND ledger lines=2
+Exception in thread "main" miniwallet.core.InsufficientFundsException: account A has 700.00 VND, needs 5000.00 VND
+	at miniwallet.core.Account.debit(Account.java:22)
+	at miniwallet.core.TransferService.transfer(TransferService.java:38)
+	at miniwallet.core.TransferDemo.main(TransferDemo.java:19)
+```
+
+### Thử phá
+Bọc thân `transfer` trong `try` rồi thêm `finally { return transferId; }`. Exception bị nuốt: test đỏ với `Expected miniwallet.core.InsufficientFundsException to be thrown, but nothing was thrown`, còn demo in `A->B 5000: OK, transfer #-1`.
+
+### Agent hỏi lại bạn
+- Vì sao các exception này là unchecked?
+- Đảo thứ tự hai `catch` thì compiler báo gì?
+- Ghi ledger ném `IOException` sau khi đã trừ tiền: bọc ở đâu, giữ `cause` thế nào, số dư thì sao?
+::::
+
 
 ## 1. Exception là gì
 

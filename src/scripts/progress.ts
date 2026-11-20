@@ -7,7 +7,7 @@ type Reading = { percent: number; at: number };
 type CardSchedule = { box: number; due: number };
 // Hoạt động theo ngày (giờ máy người học): số thẻ đã trả lời, số chủ đề đã học. `code` chỉ còn để đọc dữ liệu cũ (tính năng luyện code đã bỏ).
 export type DayLog = { cards: number; topics: number; code: number; done?: string[] };
-type Store = { version: 1; nodes: Record<string, Status>; reading: Record<string, Reading>; cards?: Record<string, CardSchedule>; days?: Record<string, DayLog>; learned?: Record<string, number>; plan?: Plan; solved?: Record<string, number> };
+type Store = { version: 1; nodes: Record<string, Status>; reading: Record<string, Reading>; cards?: Record<string, CardSchedule>; days?: Record<string, DayLog>; learned?: Record<string, number>; plan?: Plan; labs?: Record<string, number[]>; solved?: Record<string, number> };
 
 const KEY = "vinhnq-progress";
 const CHANGE = "progresschange";
@@ -68,6 +68,21 @@ export function migrateNodes(nodePosts: Record<string, string[]>) {
   const map = (store.learned ??= {});
   for (const [id] of done) for (const slug of nodePosts[id] ?? []) map[slug] ??= Date.now();
   store.nodes = {};
+  save(store);
+}
+
+// Bài "Tự tay làm": slug → chỉ số các bước đã tick.
+export function labSteps(slug: string) {
+  return load().labs?.[slug] ?? [];
+}
+
+export function setLabStep(slug: string, index: number, done: boolean) {
+  const store = load();
+  const labs = (store.labs ??= {});
+  const steps = new Set(labs[slug] ?? []);
+  if (done) steps.add(index);
+  else steps.delete(index);
+  labs[slug] = [...steps].sort((a, b) => a - b);
   save(store);
 }
 

@@ -104,6 +104,35 @@ Hằng `static final` kiểu nguyên thuỷ hoặc `String` là **compile-time c
 - Record chứa `List` sửa được mà không `List.copyOf`.
 ::::
 
+::::lab
+**Nhiệm vụ:** Viết value object `Money` cho MiniWallet (Phase 0, `wallet-core`, Java thuần) và thấy nó hỏng trong `HashSet` khi thiếu `hashCode` hoặc lệch scale.
+
+**Tự viết:** `Money`, `equals`, `hashCode`, `MoneyDemo` · **Được nhờ agent:** `pom.xml` có JUnit 5.
+
+1. Tạo `Money(BigDecimal amount, String currency)`: class `final`, field `private final`, không setter; `plus`/`minus` trả object mới.
+2. Viết `equals` so `amount` và `currency`; chưa viết `hashCode`.
+3. Viết `MoneyDemo.main`: thêm `100.00 VND` vào `HashSet`, in `contains` của một `Money` y hệt, thêm `100.0 VND`, in `size`.
+4. Chạy: `contains` là `false`, `size` là 2. Thêm `hashCode`, chạy lại: `true`, vẫn 2.
+5. Chuẩn hoá scale về 2 trong constructor, chạy lại: `size` là 1.
+6. Viết `MoneyTest` cho các trường hợp trên, chạy `mvn test`.
+
+### Kết quả phải thấy
+```text
+a.equals(same)        : true
+set.contains(same)    : true
+set size after 100.0  : 1
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0
+```
+
+### Thử phá
+Bỏ `final` ở `amount`, thêm `setAmount`, rồi sửa một `Money` đang làm key `HashMap` từ 100 thành 200: `map.get(key)` trả `null` dù `size()` vẫn là 1, vì entry nằm ở bucket của hash cũ.
+
+### Agent hỏi lại bạn
+- Nếu `equals` so bằng `compareTo` thì `hashCode` phải viết thế nào?
+- Viết `Money` bằng `record` thì còn phải tự làm gì?
+- Vì sao `Account` không nên làm key của `HashMap`?
+::::
+
 ## 1. Class và object bất biến (immutable)
 
 **Ý chính:** object bất biến chỉ tạo và đọc được, không sửa được sau khi tạo; thao tác "sửa" trả về object mới. Nhờ vậy nó dùng chung giữa các thread mà không cần khoá.

@@ -6,7 +6,7 @@ import Layout from "../layouts/Layout.astro";
 import { formatDate, getStrings, localePath, otherLocale, type Locale } from "../lib/i18n";
 import { getPosts, readingMinutes, slugOf, type Post } from "../lib/posts";
 import { calloutsOf } from "../lib/review";
-import { buildSheet } from "../lib/sheet";
+import { buildLab, buildSheet } from "../lib/sheet";
 import { areaNames } from "../lib/taxonomy";
 import { levelBadge } from "../styles/classes";
 
@@ -24,6 +24,7 @@ const nodes = nodesForPost(slug);
 const cardCount = calloutsOf(post).length;
 const sheet = buildSheet(post.body ?? "");
 const hasQuiz = sheet.interview.some((item) => item.answer);
+const lab = buildLab(post.body ?? "");
 const next = nextPostOnRoadmap(slug);
 const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(candidate) === next.slug);
 ---
@@ -124,6 +125,16 @@ const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(can
             </div>
           )}
         </div>
+        {
+          lab && (
+            <div class="nb-lab" data-lab>
+              <p class="nb-lab-title">🛠 {strings.post.lab}</p>
+              <p class="nb-lab-hint">{strings.post.labHint}</p>
+              <div class="prose prose-sm nb-lab-body" set:html={lab} />
+              <p class="nb-lab-done" data-lab-done hidden>{strings.post.labDone}</p>
+            </div>
+          )
+        }
       </section>
       <article class="prose mt-6 min-w-0" data-reading={slug}><Content /></article>
       <script is:inline>
@@ -157,7 +168,7 @@ const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(can
 </Layout>
 
 <script>
-  import { isLearned, onChange, saveReading, setLearned } from "../scripts/progress";
+  import { isLearned, labSteps, onChange, saveReading, setLabStep, setLearned } from "../scripts/progress";
 
   // Nút "Đã học bài này": cùng dữ liệu với ô tick trên roadmap và kế hoạch hôm nay.
   const slug = document.querySelector<HTMLElement>("[data-reading]")?.dataset.reading ?? "";
@@ -178,6 +189,25 @@ const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(can
     document.documentElement.toggleAttribute("data-sheet", mode === "sheet");
   };
   for (const button of buttons) button.addEventListener("click", () => applyMode(button.dataset.modeButton!));
+
+  // Tự tay làm: danh sách đánh số đầu tiên thành các bước có ô tick, lưu theo bài.
+  const labList = document.querySelector<HTMLOListElement>("[data-lab] ol");
+  if (labList) {
+    const items = [...labList.children] as HTMLElement[];
+    const boxes = items.map((item, index) => {
+      const box = Object.assign(document.createElement("input"), { type: "checkbox", className: "nb-lab-check" });
+      box.addEventListener("change", () => setLabStep(slug, index, box.checked));
+      item.prepend(box);
+      return box;
+    });
+    const renderLab = () => {
+      const done = labSteps(slug);
+      boxes.forEach((box, index) => (box.checked = done.includes(index)));
+      document.querySelector<HTMLElement>("[data-lab-done]")!.hidden = done.length < boxes.length;
+    };
+    onChange(renderLab);
+    renderLab();
+  }
 
   // Tự kiểm tra: mở hết các câu trong hộp Điểm phỏng vấn thì đánh dấu đã học bài này.
   const quiz = [...document.querySelectorAll<HTMLDetailsElement>("[data-quiz]")];
