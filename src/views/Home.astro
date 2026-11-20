@@ -1,6 +1,5 @@
 ---
 import Icon from "../components/Icon.astro";
-import { practiceProblems } from "../data/practice";
 import { coreSlugs, nodesForPost } from "../data/roadmap";
 import Layout from "../layouts/Layout.astro";
 import { getStrings, localePath, type Locale } from "../lib/i18n";
@@ -18,11 +17,9 @@ const homeData = {
   posts: Object.fromEntries(posts.map((post) => [slugOf(post), { title: post.data.title, minutes: readingMinutes(post), href: localePath(locale, `/posts/${slugOf(post)}/`) }])),
   // Chuỗi mẫu "còn khoảng N phút" theo ngôn ngữ, điền số ở trình duyệt.
   continueFormat: strings.home.continueLeft(111, 222),
-  // Buổi học: bài lõi theo thứ tự roadmap, bài code theo thứ tự dễ → khó.
+  // Buổi học: bài lõi theo thứ tự roadmap.
   core: [...coreSlugs].filter((slug) => posts.some((post) => slugOf(post) === slug)).map((slug) => ({ slug, nodes: nodesForPost(slug).map((node) => node.id) })),
-  practice: practiceProblems.map(({ id, title, level }) => ({ id, title: title[locale], level: strings.home.levelNames[level], rank: ["easy", "medium", "hard"].indexOf(level) })),
 };
-const practiceHref = localePath(locale, "/practice/");
 ---
 
 <Layout locale={locale} path="/" translatedPath="/">
@@ -50,14 +47,6 @@ const practiceHref = localePath(locale, "/practice/");
               <p class="mt-0.5 truncate text-sm text-muted" data-step-sub></p>
             </div>
             <a class={btnPrimary} href={localePath(locale, "/cheatsheet/")} data-step-link>{strings.home.go}</a>
-          </li>
-          <li class="flex items-center gap-3 rounded-xl border border-border-strong p-3 sm:p-4" data-step="code">
-            <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-pitfall/15 text-pitfall" data-step-icon><Icon name="code" class="size-5" /></span>
-            <div class="min-w-0 flex-1">
-              <p class="font-medium text-foreground">{strings.home.stepCode}</p>
-              <p class="mt-0.5 truncate text-sm text-muted" data-step-sub></p>
-            </div>
-            <a class={btnPrimary} href={practiceHref} data-step-link>{strings.home.go}</a>
           </li>
         </ol>
         <p class="mt-4 text-sm font-medium text-success" data-session-done hidden>{strings.home.doneAll}</p>
@@ -91,16 +80,15 @@ const practiceHref = localePath(locale, "/practice/");
 </Layout>
 
 <script>
-  import { dayLog, isSolved, load, onChange, streak, today } from "../scripts/progress";
+  import { dayLog, load, onChange, streak, today } from "../scripts/progress";
 
-  type HomeData = { posts: Record<string, { title: string; minutes: number; href: string }>; continueFormat: string; core: { slug: string; nodes: string[] }[]; practice: { id: string; title: string; level: string; rank: number }[] };
+  type HomeData = { posts: Record<string, { title: string; minutes: number; href: string }>; continueFormat: string; core: { slug: string; nodes: string[] }[] };
 
   const data: HomeData = JSON.parse(document.getElementById("home-data")!.textContent!);
   const continueBox = document.querySelector<HTMLElement>("[data-continue]")!;
   const FINISHED = 95;
 
   const REVIEW_GOAL = 10;
-  const practiceBase = new URL(document.querySelector<HTMLAnchorElement>('[data-step="code"] [data-step-link]')!.href).pathname;
   const CHECK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="size-5"><path d="M20 6 9 17l-5-5"/></svg>';
 
   function renderSession() {
@@ -108,12 +96,9 @@ const practiceHref = localePath(locale, "/practice/");
     const log = dayLog();
     // Bài lõi tiếp theo: bài đầu tiên chưa đánh dấu "Đã nắm" và chưa đọc xong.
     const next = data.core.find(({ slug, nodes }) => !nodes.every((id) => store.nodes[id] === "done") && (store.reading[slug]?.percent ?? 0) < FINISHED) ?? data.core[0];
-    // Bài code tiếp theo: bài dễ nhất chưa giải, cùng độ khó thì theo thứ tự lộ trình.
-    const problem = data.practice.filter(({ id }) => !isSolved(id)).sort((a, b) => a.rank - b.rank)[0] ?? data.practice[0];
     const steps = [
       { key: "review", done: log.cards >= REVIEW_GOAL, count: `${Math.min(log.cards, REVIEW_GOAL)}/${REVIEW_GOAL}` },
       { key: "learn", done: log.topics > 0, sub: next && data.posts[next.slug]?.title, href: next && data.posts[next.slug]?.href },
-      { key: "code", done: log.code > 0, sub: problem && `${problem.title} · ${problem.level}`, href: problem && `${practiceBase}${problem.id}/` },
     ];
     for (const step of steps) {
       const row = document.querySelector<HTMLElement>(`[data-step="${step.key}"]`)!;
@@ -150,7 +135,7 @@ const practiceHref = localePath(locale, "/practice/");
       }),
     );
     const stats = document.querySelector<HTMLElement>("[data-today-stats]")!;
-    stats.textContent = stats.dataset.template!.replace("{cards}", `${log.cards}`).replace("{topics}", `${log.topics}`).replace("{code}", `${log.code}`);
+    stats.textContent = stats.dataset.template!.replace("{cards}", `${log.cards}`).replace("{topics}", `${log.topics}`);
   }
 
   function renderContinue() {

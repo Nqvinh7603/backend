@@ -2,7 +2,6 @@
 import Icon from "../components/Icon.astro";
 import PostRow from "../components/PostRow.astro";
 import StatusMenu from "../components/StatusMenu.astro";
-import { practiceProblems } from "../data/practice";
 import { isCoreNode, roadmapNodes, stages, type RoadmapNode } from "../data/roadmap";
 import Layout from "../layouts/Layout.astro";
 import { getStrings, localePath, type Locale } from "../lib/i18n";
@@ -28,12 +27,11 @@ const areas = AREAS.map((area) => ({ area, count: posts.filter((post) => post.da
 const postsBySlug = new Map(posts.map((post) => [slugOf(post), post]));
 const cards = await getReviewCards(locale);
 
-// Bảng chi tiết khi bấm một chủ đề: bài, Ghi nhớ của bài đầu, thẻ ôn, bài code.
+// Bảng chi tiết khi bấm một chủ đề: bài, Ghi nhớ của bài đầu, thẻ ôn.
 const panels = Object.fromEntries(
   roadmapNodes.map((node) => {
     const slugs = [...new Set(node.posts)].filter((slug) => postsBySlug.has(slug));
     const first = slugs[0] && postsBySlug.get(slugs[0]);
-    const problem = practiceProblems.find((item) => item.topic === node.id) ?? practiceProblems.find((item) => slugs.includes(item.post));
     return [
       node.id,
       {
@@ -42,7 +40,6 @@ const panels = Object.fromEntries(
         slugs,
         remember: first ? buildSheet(first.body ?? "").remember : [],
         cards: cards.filter((item) => slugs.includes(item.slug)).map((item) => item.id),
-        practice: problem && { title: problem.title[locale], href: localePath(locale, `/practice/${problem.id}/`) },
       },
     ];
   }),
@@ -161,7 +158,6 @@ const halves = (nodes: RoadmapNode[]) => [nodes.slice(0, Math.ceil(nodes.length 
           <div class="mt-5 grid gap-2">
             <a class={`${btnPrimary} w-full`} data-panel-learn><Icon name="bookOpen" />{strings.roadmap.learn}</a>
             <a class={`${btnOutline} w-full`} data-panel-review><Icon name="layers" /><span data-panel-review-label></span></a>
-            <a class={`${btnOutline} w-full`} data-panel-code><Icon name="code" /><span data-panel-code-label></span></a>
           </div>
           <div class="mt-6" data-panel-remember-box>
             <p class="text-sm font-medium text-foreground">💡 {strings.post.remember}</p>
@@ -188,7 +184,7 @@ const halves = (nodes: RoadmapNode[]) => [nodes.slice(0, Math.ceil(nodes.length 
 <script>
   import { bindStatusMenus, exportProgress, importProgress, load, onChange, scheduleOf } from "../scripts/progress";
 
-  type Panel = { title: string; posts: { title: string; href: string }[]; slugs: string[]; remember: string[]; cards: string[]; practice?: { title: string; href: string } };
+  type Panel = { title: string; posts: { title: string; href: string }[]; slugs: string[]; remember: string[]; cards: string[] };
   const data: { panels: Record<string, Panel>; reviewHref: string; strings: { cardsDone: string; noCards: string; reviewCards: string; mastery: Record<"strong" | "learning" | "fresh", string> } } = JSON.parse(document.getElementById("roadmap-data")!.textContent!);
 
   // Mức nhớ của một chủ đề: "nhớ" là thẻ đã lên hộp 2 trở lên (nhớ được ít nhất hai lần liên tiếp).
@@ -210,7 +206,7 @@ const halves = (nodes: RoadmapNode[]) => [nodes.slice(0, Math.ceil(nodes.length 
     }
   }
 
-  // Bảng chi tiết của một chủ đề: học, ôn thẻ, luyện code ở cùng một chỗ.
+  // Bảng chi tiết của một chủ đề: học và ôn thẻ ở cùng một chỗ.
   const panel = document.querySelector<HTMLDialogElement>("[data-node-panel]")!;
   const $ = <T extends HTMLElement = HTMLElement>(name: string) => panel.querySelector<T>(`[data-panel-${name}]`)!;
   function openPanel(id: string) {
@@ -225,12 +221,6 @@ const halves = (nodes: RoadmapNode[]) => [nodes.slice(0, Math.ceil(nodes.length 
     review.hidden = node.cards.length === 0;
     review.href = `${data.reviewHref}${node.slugs.join(",")}&title=${encodeURIComponent(node.title)}`;
     $("review-label").textContent = data.strings.reviewCards.replace("{count}", `${node.cards.length}`);
-    const code = $<HTMLAnchorElement>("code");
-    code.hidden = !node.practice;
-    if (node.practice) {
-      code.href = node.practice.href;
-      $("code-label").textContent = node.practice.title;
-    }
     $("remember-box").hidden = node.remember.length === 0;
     $("remember").innerHTML = node.remember.map((item) => `<li>${item}</li>`).join("");
     $("posts-box").hidden = node.posts.length < 2;

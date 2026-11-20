@@ -3,7 +3,7 @@ export type Status = "todo" | "doing" | "done";
 type Reading = { percent: number; at: number };
 // Lịch ôn thẻ theo hộp Leitner: nhớ thì lên hộp, giãn lịch gấp đôi; quên thì về hộp 1.
 type CardSchedule = { box: number; due: number };
-// Hoạt động theo ngày (giờ máy người học): số thẻ đã trả lời, số bài học xong bộ thẻ, số bài code đã giải.
+// Hoạt động theo ngày (giờ máy người học): số thẻ đã trả lời, số chủ đề đã học. `code` chỉ còn để đọc dữ liệu cũ (tính năng luyện code đã bỏ).
 export type DayLog = { cards: number; topics: number; code: number; done?: string[] };
 type Store = { version: 1; nodes: Record<string, Status>; reading: Record<string, Reading>; cards?: Record<string, CardSchedule>; days?: Record<string, DayLog>; solved?: Record<string, number> };
 
@@ -83,7 +83,7 @@ export function today(offset = 0) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
-// Ghi một hoạt động hôm nay. `key` (ví dụ slug bài, id bài code) để mỗi thứ chỉ tính một lần trong ngày.
+// Ghi một hoạt động hôm nay. `key` (ví dụ slug bài) để mỗi thứ chỉ tính một lần trong ngày.
 export function logActivity(kind: keyof Omit<DayLog, "done">, key?: string) {
   const store = load();
   const days = (store.days ??= {});
@@ -111,18 +111,6 @@ export function streak() {
   let count = 0;
   for (let offset = active(0) ? 0 : 1; active(offset); offset++) count++;
   return count;
-}
-
-// Bài luyện code đã giải: id → thời điểm đánh dấu.
-export function isSolved(id: string) {
-  return Boolean(load().solved?.[id]);
-}
-
-export function markSolved(id: string) {
-  const store = load();
-  (store.solved ??= {})[id] = Date.now();
-  save(store);
-  logActivity("code", id);
 }
 
 export function exportProgress() {
