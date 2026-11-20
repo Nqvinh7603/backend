@@ -9,11 +9,12 @@ type Props = { locale: Locale; path: string; translatedPath?: string };
 const { locale, path, translatedPath } = Astro.props;
 const { nav } = getStrings(locale);
 const translation = otherLocale(locale);
-// Ba mục: Hôm nay (buổi học) · Lộ trình (sơ đồ + thư viện bài) · Ôn tập (thẻ + lướt tóm tắt).
+// Bốn mục: Hôm nay (buổi học) · Lộ trình (sơ đồ + thư viện bài) · Ôn tập (thẻ + lướt tóm tắt) · Dự án (pet project + bài thực hành).
 const links = [
   { label: nav.home, href: localePath(locale, "/"), isCurrent: path === "/" },
   { label: nav.roadmap, href: localePath(locale, "/roadmap/"), isCurrent: ["/roadmap", "/posts", "/tags"].some((prefix) => path.startsWith(prefix)) },
   { label: nav.review, href: localePath(locale, "/review/"), isCurrent: path.startsWith("/review") || path.startsWith("/cheatsheet") },
+  { label: nav.project, href: localePath(locale, "/project/"), isCurrent: path.startsWith("/project") },
 ];
 ---
 

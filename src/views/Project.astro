@@ -1,0 +1,109 @@
+---
+import Icon from "../components/Icon.astro";
+import NodeState from "../components/NodeState.astro";
+import { PROJECT_INTRO_SLUG, projectPhases } from "../data/project";
+import Layout from "../layouts/Layout.astro";
+import { getStrings, localePath, type Locale } from "../lib/i18n";
+import { getPosts, slugOf } from "../lib/posts";
+import { btnPrimary, card, pageTitle } from "../styles/classes";
+
+type Props = { locale: Locale };
+
+const { locale } = Astro.props;
+const strings = getStrings(locale);
+const text = strings.project;
+const posts = new Map((await getPosts(locale)).map((post) => [slugOf(post), post]));
+
+// Số bước của một lab: các dòng đánh số trong khối ::::lab của bài (cùng danh sách mà trang bài biến thành ô tick).
+const stepCount = (body: string) => (/^::::lab\n([\s\S]*?)\n::::$/m.exec(body)?.[1] ?? "").split("\n").filter((line) => /^\d+\. /.test(line)).length;
+const phases = projectPhases.map((phase) => ({
+  ...phase,
+  labs: phase.labs.flatMap((slug) => {
+    const post = posts.get(slug);
+    const steps = post ? stepCount(post.body ?? "") : 0;
+    return post && steps ? [{ slug, title: post.data.title, steps }] : [];
+  }),
+}));
+const labTotal = phases.reduce((sum, phase) => sum + phase.labs.length, 0);
+---
+
+<Layout locale={locale} path="/project/" title={text.title} translatedPath="/project/">
+  <div class="pt-8 pb-8 sm:pt-12">
+    <section class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div>
+        <h1 class={pageTitle}>{text.title}</h1>
+        <p class="mt-2 max-w-2xl text-muted">{text.body}</p>
+      </div>
+      <a class={`${btnPrimary} shrink-0`} href={localePath(locale, `/posts/${PROJECT_INTRO_SLUG}/`)}><Icon name="bookOpen" />{text.readIntro}</a>
+    </section>
+
+    <section class={`${card} mt-6 p-5`}>
+      <div class="flex justify-between text-sm"><span class="text-muted">{text.progress}</span><span class="tabular-nums"><b class="font-semibold" data-labs-done>0</b><span class="text-muted">/{labTotal} {text.labsUnit}</span></span></div>
+      <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-border-strong"><div class="h-full rounded-full bg-success" style="width: 0%" data-labs-bar></div></div>
+      <!-- Vòng lặp của mỗi lab: phần giúp nhớ là tự viết và tự làm hỏng, không phải đọc lời giải. -->
+      <ol class="mt-5 grid gap-3 text-sm sm:grid-cols-5">
+        {text.loop.map((step, index) => (
+          <li class="rounded-xl border border-border px-3 py-2.5">
+            <p class="text-xs font-medium text-muted tabular-nums">{index + 1}</p>
+            <p class="mt-0.5 font-medium text-foreground">{step.title}</p>
+            <p class="mt-0.5 text-[13px] leading-snug text-muted">{step.body}</p>
+          </li>
+        ))}
+      </ol>
+    </section>
+
+    <ol class="mt-8 grid gap-4">
+      {
+        phases.map((phase, index) => (
+          <li class={`${card} overflow-hidden`} id={phase.id}>
+            <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 border-b border-border px-5 py-4">
+              <div class="min-w-0">
+                <p class="text-xs font-medium text-muted">{text.phase} {index}</p>
+                <h2 class="mt-0.5 text-lg leading-snug font-semibold text-foreground">{phase.title[locale]}</h2>
+                <p class="mt-1 text-sm text-muted">{phase.goal[locale]}</p>
+              </div>
+              <p class="text-xs text-muted">{phase.stack}</p>
+            </div>
+            {phase.labs.length === 0 ? (
+              <p class="px-5 py-4 text-sm text-muted">{text.comingSoon}</p>
+            ) : (
+              <ul class="divide-y divide-border">
+                {phase.labs.map((lab) => (
+                  <li>
+                    <a class="group flex min-h-14 items-center gap-3 px-5 py-3 hover:bg-item-hover" href={localePath(locale, `/posts/${lab.slug}/`)} data-lab-row={lab.slug} data-steps={lab.steps} data-state="todo">
+                      <NodeState />
+                      <span class="min-w-0 flex-1 text-[15px] leading-snug text-foreground group-hover:text-primary">{lab.title}</span>
+                      <span class="shrink-0 text-xs text-muted tabular-nums" data-lab-count>0/{lab.steps} {text.stepsUnit}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </li>
+        ))
+      }
+    </ol>
+  </div>
+</Layout>
+
+<script>
+  import { labSteps, onChange } from "../scripts/progress";
+
+  // Tiến độ từng lab lấy từ các bước đã tick trong bài (lưu ở trình duyệt).
+  const rows = [...document.querySelectorAll<HTMLElement>("[data-lab-row]")];
+  function render() {
+    let finished = 0;
+    for (const row of rows) {
+      const total = Number(row.dataset.steps);
+      const done = Math.min(labSteps(row.dataset.labRow!).length, total);
+      row.dataset.state = done >= total ? "done" : done ? "doing" : "todo";
+      const count = row.querySelector("[data-lab-count]")!;
+      count.textContent = count.textContent!.replace(/^\d+/, `${done}`);
+      if (done >= total) finished++;
+    }
+    document.querySelector("[data-labs-done]")!.textContent = `${finished}`;
+    document.querySelector<HTMLElement>("[data-labs-bar]")!.style.width = `${rows.length ? (finished / rows.length) * 100 : 0}%`;
+  }
+  onChange(render);
+  render();
+</script>
