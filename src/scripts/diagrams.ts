@@ -13,6 +13,22 @@ function branches(isDark: boolean) {
   return vars;
 }
 
+// Bề rộng phần hình của một ô trong lưới hai cột (px), xấp xỉ ở màn 1280.
+const SHEET_COLUMN_WIDTH = 480;
+
+// Ô rộng chiếm cả hàng; ô đứng một mình ngay trước nó (hoặc ô lẻ cuối cùng) cũng cho rộng ra để lưới không bị hở.
+function balanceSheet() {
+  const blocks = [...document.querySelectorAll<HTMLElement>(".notebook-grid > .nb-block")];
+  let column = 0;
+  blocks.forEach((block, index) => {
+    if (block.hasAttribute("data-wide")) {
+      if (column === 1) blocks[index - 1].setAttribute("data-wide", "");
+      column = 0;
+    } else column = (column + 1) % 2;
+  });
+  if (column === 1) blocks.at(-1)?.setAttribute("data-wide", "");
+}
+
 export async function startDiagrams(blocks: HTMLElement[]) {
   const figures = blocks.map((block) => {
     const figure = document.createElement("figure");
@@ -46,6 +62,8 @@ export async function startDiagrams(blocks: HTMLElement[]) {
         figure.innerHTML = svg;
         const naturalWidth = figure.querySelector("svg")?.viewBox.baseVal.width;
         if (naturalWidth) figure.style.setProperty("--natural-width", `${naturalWidth}px`);
+        // Trong trang tóm tắt, sơ đồ rộng hơn một cột thì cho ô chiếm cả hai cột.
+        if (naturalWidth && naturalWidth > SHEET_COLUMN_WIDTH) figure.closest<HTMLElement>(".nb-block")?.setAttribute("data-wide", "");
       } catch {
         // Sơ đồ viết sai cú pháp thì hiện lại mã nguồn để còn biết mà sửa.
         figure.textContent = source;
@@ -55,5 +73,6 @@ export async function startDiagrams(blocks: HTMLElement[]) {
   };
 
   await render();
+  balanceSheet();
   document.addEventListener("themechange", render);
 }
