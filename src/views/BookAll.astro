@@ -16,8 +16,8 @@ const chapters = await getSummaryChapters(locale);
 const items = chapters.flatMap(chapterItems);
 ---
 
-<Layout locale={locale} path="/book/all/" title={`${strings.book.readAll} · ${strings.book.title}`} translatedPath="/book/all/">
-  <div class="grid gap-8 pt-8 pb-16 sm:pt-12 lg:grid-cols-[15rem_minmax(0,1fr)]">
+<Layout locale={locale} path="/book/all/" title={`${strings.book.readAll} · ${strings.book.title}`} translatedPath="/book/all/" wide>
+  <div class="grid gap-8 pt-8 pb-16 sm:pt-12 lg:grid-cols-[16rem_minmax(0,1fr)] xl:gap-12">
   <BookToc locale={locale} chapters={chapters} />
   <article class="min-w-0">
     <a class={linkAccent} href={localePath(locale, "/book/")}><Icon name="arrowLeft" class="size-3.5" />{strings.book.title}</a>
