@@ -514,12 +514,32 @@ The exceptions: `System.exit()`, a JVM crash or kill, a thread stuck forever, or
 If the superclass came first, the subclass handler could never be reached, and the compiler reports it as unreachable.
 :::
 
+:::interview[What's the difference between `final`, `finally` and `finalize`?]{level=junior}
+**Only the names are alike: `final` is a keyword that locks something (a variable can't be reassigned, a method can't be overridden, a class can't be extended); `finally` is a block that always runs after `try`/`catch`; `finalize()` is an old `Object` method the GC may call before reclaiming an object.**
+
+`finally` is for cleanup, though new code prefers try-with-resources. `finalize()` has been deprecated since Java 9 and marked for removal since JDK 18 (JEP 421): you don't know when it runs, it may never run, and it slows the GC down. Release resources with `AutoCloseable` + try-with-resources; use `Cleaner` if you need a safety net.
+:::
+
 ### Mid
 
 :::interview[What problem does try-with-resources solve, and what is a suppressed exception?]{level=mid}
 **It closes `AutoCloseable` resources automatically in reverse order, and it doesn't let a `close()` failure overwrite the original exception.**
 
 If both the body and `close()` throw, the body's exception is primary and the `close()` failure is attached via `getSuppressed()`. With a hand-written `finally`, the original often gets overwritten.
+:::
+
+:::interview[For a custom exception, extend `Exception` or `RuntimeException`? How do you wrap exceptions properly? How does `Error` differ from `Exception`?]{level=mid}
+**Extend `RuntimeException` by default; extend `Exception` (checked) only when the caller really can recover and you want the compiler to force them to handle it.**
+
+```java
+public class PaymentFailedException extends RuntimeException {
+    public PaymentFailedException(String orderId, Throwable cause) {
+        super("Payment failed for order " + orderId, cause);   // keep the cause
+    }
+}
+```
+
+When you catch a lower-layer error (`SQLException`, `IOException`) and throw your own layer's exception, always pass the `cause`; forget it and the log loses the original stack trace ("Caused by"). Name it after the business problem and include the data you need for debugging (an id). Spring's `@Transactional` rolls back by default only on unchecked exceptions and `Error`, one more reason to pick `RuntimeException`. An `Error` (`OutOfMemoryError`, `StackOverflowError`) is a JVM or environment failure the app usually can't recover from, so business code doesn't catch `Error` or `Throwable`.
 :::
 
 ### Senior

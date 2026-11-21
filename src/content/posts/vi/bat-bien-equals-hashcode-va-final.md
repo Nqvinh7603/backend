@@ -393,6 +393,17 @@ Lợi ích: thread-safe mà không cần khoá, làm key của map an toàn, d�
 - Không hợp làm JPA entity (cần constructor không tham số, proxy, field thay đổi được), nhưng rất hợp cho DTO, value object và key của map.
 :::
 
+:::interview[Hợp đồng của `equals` gồm những gì? Dùng `getClass()` hay `instanceof` khi có kế thừa?]{level=mid}
+**Năm điều: phản xạ (`x.equals(x)`), đối xứng, bắc cầu, nhất quán (gọi nhiều lần cùng kết quả nếu field không đổi), và `x.equals(null)` luôn `false`, không ném exception.**
+
+Kế thừa là chỗ dễ vỡ. `Point(1,2)` và `ColorPoint(1,2,RED)`: `Point.equals` dùng `instanceof` còn `ColorPoint.equals` so thêm màu thì `p.equals(cp)` là `true` mà `cp.equals(p)` là `false`, mất đối xứng; vá cho đối xứng thì lại mất bắc cầu.
+
+- `getClass() != o.getClass()`: giữ được hợp đồng, nhưng lớp con (kể cả proxy của Hibernate) không bao giờ bằng lớp cha.
+- `instanceof`: an toàn khi `equals` là `final` hoặc lớp con không thêm field tham gia so sánh.
+
+Không có cách nào vừa thêm field vào `equals` ở lớp con vừa giữ hợp đồng; dùng composition (`ColorPoint` chứa một `Point`), hoặc `record`/class `final`.
+:::
+
 ### Senior
 
 :::interview[Bạn đổi giá trị một hằng `public static final int` trong thư viện dùng chung và deploy lại thư viện, nhưng service khác vẫn dùng giá trị cũ. Vì sao?]{level=senior}

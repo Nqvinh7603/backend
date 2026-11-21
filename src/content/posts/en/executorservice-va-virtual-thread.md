@@ -571,6 +571,14 @@ The JVM unmounts a virtual thread from its carrier when it blocks. Traps:
 The next request sees the previous request's user or tenant; the value is a strong reference in the `ThreadLocalMap` of a thread that lives forever (in app servers it can also pin a classloader). Always `remove()` in `finally`; when passing context (MDC, SecurityContext) to another executor, use a `TaskDecorator` to copy it in and clean up afterwards.
 :::
 
+:::interview[What are `ForkJoinPool` and work-stealing? How do they relate to parallel streams, `CompletableFuture` and virtual threads?]{level=senior}
+**`ForkJoinPool` gives each worker its own double-ended queue (deque); a worker takes tasks from its own end and, when it runs dry, "steals" from the other end of another worker's deque. That balances recursively split (fork/join) tasks with little contention.**
+
+- `ForkJoinPool.commonPool()` has `CPU count - 1` threads and is shared JVM-wide by parallel streams and by `CompletableFuture.*Async` calls without an executor. One blocking I/O task in it slows every other parallel stream in the app.
+- Virtual threads run on a separate `ForkJoinPool` (not the common pool) as carriers, by default one carrier per CPU; a blocked virtual thread unmounts from its carrier, so the carrier isn't held.
+- Good for divisible computation (`RecursiveTask`, sorting, tree walks), bad for I/O. If you must block inside the pool, use `ForkJoinPool.managedBlock` so it can add a compensating thread, or simply use a separate executor.
+:::
+
 ## Useful phrases for interviews
 
 - "I never use `Executors.newFixedThreadPool` in production because its queue is unbounded; I'd rather reject work visibly than run out of memory silently."

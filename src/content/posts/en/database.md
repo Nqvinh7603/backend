@@ -513,6 +513,12 @@ Files also lead to redundancy and inconsistency (the same data copied in several
 - `yes_no` and `true_false` are Hibernate 5 mapping types, not column types.
 :::
 
+:::interview[What are DDL, DML, DCL and TCL?]{level=junior}
+**The four groups of SQL commands: DDL defines structure (`CREATE`, `ALTER`, `DROP`, `TRUNCATE`), DML works with data (`SELECT`, `INSERT`, `UPDATE`, `DELETE`), DCL manages permissions (`GRANT`, `REVOKE`), TCL controls transactions (`COMMIT`, `ROLLBACK`, `SAVEPOINT`).**
+
+The usual follow-up: in MySQL, DDL implicitly commits the open transaction and can't be rolled back; PostgreSQL lets DDL run inside a transaction (except a few commands such as `CREATE INDEX CONCURRENTLY`), so a migration that fails halfway rolls back cleanly. Some sources split `SELECT` into its own group, DQL.
+:::
+
 ### Mid
 
 :::interview[What's the trap with `NOT IN`?]{level=mid}

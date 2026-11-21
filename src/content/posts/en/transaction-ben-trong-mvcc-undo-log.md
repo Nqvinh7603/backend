@@ -426,6 +426,14 @@ RR only promises repeatability for consistent reads. That's why a decision you'r
 - Keep transactions short to reduce conflicts. Declare read-only transactions `READ ONLY` (or `DEFERRABLE` for long reports) to cut false positives.
 :::
 
+:::interview[What do VACUUM and autovacuum do? What are bloat and transaction ID wraparound?]{level=senior}
+**In PostgreSQL, UPDATE and DELETE leave dead tuples inside the table; VACUUM cleans them up so the space can be reused, and "freezes" old tuples so the 32-bit transaction ID doesn't wrap around.**
+
+- Bloat: if cleanup falls behind, tables and indexes swell and scans get slower. Plain VACUUM only marks space as reusable and doesn't give disk back to the OS; `VACUUM FULL` rewrites the table but holds an `ACCESS EXCLUSIVE` lock (use `pg_repack` to do it online).
+- Wraparound: only about 2 billion "past" XIDs are visible. Tuples not frozen in time would turn into "future" rows and vanish, so PostgreSQL stops accepting writes as it nears the limit. Autovacuum forces an anti-wraparound vacuum once `age(datfrozenxid)` passes `autovacuum_freeze_max_age` (200 million by default).
+- Usual culprits: long-open transactions, forgotten replication slots, `hot_standby_feedback` holding old tuples. For write-heavy tables, lower `autovacuum_vacuum_scale_factor` per table; watch `n_dead_tup` and `last_autovacuum` in `pg_stat_user_tables`, plus XID age.
+:::
+
 ## Useful phrases for interviews
 
 - "The redo log is about durability; the undo log is about rollback and old versions for MVCC."

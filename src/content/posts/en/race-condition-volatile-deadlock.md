@@ -571,6 +571,31 @@ Several threads see `left == 1`, all pass the `if`, then all decrement, and stoc
 - A thread dump only catches deadlock (`Found one Java-level deadlock`). Livelock and starvation show up in metrics: high CPU with zero throughput, or one kind of request that always times out.
 :::
 
+:::interview[How do `synchronized` and `ReentrantLock` differ? When do you reach for `ReadWriteLock` or `StampedLock`?]{level=mid}
+**Same locking semantics (mutual exclusion, reentrancy, happens-before); `ReentrantLock` adds features `synchronized` lacks, at the price of calling `unlock()` yourself in `finally`.**
+
+- `tryLock()` / `tryLock(timeout)`: if you can't get the lock, do something else instead of waiting forever, which is one way to avoid deadlock.
+- `lockInterruptibly()`: a thread waiting for the lock can still be interrupted; a thread waiting on `synchronized` can't.
+- `new ReentrantLock(true)`: fair, first come first served; noticeably slower, so only turn it on when starvation is a real problem.
+- Several `Condition`s per lock (`notFull`, `notEmpty`) instead of the monitor's single shared `wait`/`notify`.
+
+Default to `synchronized` (shorter, and the JVM always releases it). Use `ReentrantReadWriteLock` when reads dominate and each read is long enough to matter; `StampedLock` adds optimistic reads for very hot read paths, but it isn't reentrant and has no `Condition`. Before JDK 24, `synchronized` around I/O pinned virtual threads, so switching to `ReentrantLock` was common advice; JDK 24 (JEP 491) removed that limitation.
+:::
+
+:::interview[What is CAS? How do the `Atomic*` classes work, and how do they differ from `volatile`?]{level=mid}
+**CAS (compare-and-swap) is an atomic CPU instruction: "if the current value is still `expected`, write `new`, otherwise report failure". `Atomic*` keeps the value in a `volatile` field and updates it with CAS, retrying if another thread got in first.**
+
+```java
+int prev, next;
+do {
+    prev = value.get();
+    next = prev + 1;
+} while (!value.compareAndSet(prev, next));   // someone changed it in between: retry
+```
+
+`volatile` only gives visibility, so `count++` still loses updates; `AtomicInteger` gives visibility plus an atomic read-modify-write on **one** variable, without a lock (lock-free). Under heavy contention the CAS loop spins and burns CPU; `LongAdder` (several counter cells, summed on read) is faster there. An invariant across several variables still needs a lock.
+:::
+
 ### Senior
 
 :::interview[What is a deadlock, and how do you detect and prevent it?]{level=senior}

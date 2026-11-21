@@ -430,6 +430,24 @@ Ngoài heap, thường chỉ cần: chọn collector, (G1) `MaxGCPauseMillis` n�
 Bản chất giống `Java heap space`: dữ liệu sống gần bằng heap (leak hoặc heap quá nhỏ). Lỗi này chỉ Parallel GC ném; với G1 (mặc định) bạn thấy thẳng `Java heap space`. Xử lý như heap OOM: heap dump, tìm ai giữ bộ nhớ.
 :::
 
+:::interview[Strong, soft, weak, phantom reference khác nhau thế nào? `WeakHashMap` dùng khi nào và bẫy ở đâu?]{level=senior}
+**Khác nhau ở lúc GC được phép dọn object: strong thì không bao giờ (khi còn reachable), soft khi heap sắp hết, weak ở lần GC kế tiếp, phantom chỉ để biết object đã chết.**
+
+- Soft: từng làm cache nhạy bộ nhớ, nhưng heap căng thì GC dọn hàng loạt và cache nguội cùng lúc; cache có giới hạn kích thước (Caffeine) dễ đoán hơn.
+- Weak: gắn dữ liệu phụ vào object mà không giữ object đó sống, ví dụ metadata theo `Class`/`ClassLoader`, listener.
+- Phantom: `get()` luôn trả `null`; dùng với `ReferenceQueue` hoặc `Cleaner` để giải phóng tài nguyên native.
+- `WeakHashMap` yếu ở **key**, không ở value. Bẫy 1: value trỏ ngược về key thì key luôn reachable, entry không bao giờ mất. Bẫy 2: key là `String` literal hay `Integer` nhỏ (được cache) cũng luôn reachable. Nó cũng không thread-safe.
+:::
+
+:::interview[Service Java trên production lên 100% CPU hoặc treo không trả lời. Bạn điều tra thế nào?]{level=senior}
+**Tách hai trường hợp trước: CPU cao là có thread đang chạy (vòng lặp, GC, regex), treo mà CPU thấp là thread đang chờ (lock, deadlock, pool cạn, I/O không timeout). Sau đó lấy thread dump vài lần, cách nhau vài giây.**
+
+1. CPU cao: `top -H -p <pid>` tìm thread ngốn CPU, đổi tid sang hex (`printf '%x' <tid>`), tìm `nid=0x...` trong `jcmd <pid> Thread.print`. Là thread GC thì xem GC log; thường heap gần đầy.
+2. Treo: ba dump cách nhau 5–10 giây; thread đứng ở cùng frame `BLOCKED`/`WAITING` qua cả ba lần là thủ phạm. Dump tự báo deadlock; pool cạn thấy rõ khi mọi worker cùng chờ connection pool hay một HTTP call. Có virtual thread thì dùng `jcmd <pid> Thread.dump_to_file -format=json`.
+3. Chưa rõ thì ghi profile: JFR (`jcmd <pid> JFR.start duration=60s filename=x.jfr`, overhead thấp, mở bằng JMC) hoặc async-profiler để có flame graph CPU, lock, allocation.
+4. Chạy trong container thì kiểm CPU throttling của cgroup trước khi kết luận code chậm.
+:::
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu tiếng Anh dùng trong phỏng vấn |

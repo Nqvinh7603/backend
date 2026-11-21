@@ -355,6 +355,24 @@ Nguồn sự thật vẫn là bảng shard theo user. Bản sao được cập n
 - Thực tế: vài chục tới vài trăm vnode cho cache phân tán phía client; cho database thì theo mặc định của sản phẩm. Phương án khác: rendezvous hashing (không cần vòng) hoặc hash slot cố định kiểu Redis Cluster (16.384 slot, di chuyển cả slot).
 :::
 
+:::interview[Thiết kế dữ liệu multi-tenant: chung bảng có tenant_id, schema mỗi tenant hay database mỗi tenant?]{level=senior}
+**Ba mức cách ly tăng dần; cách ly càng cao thì càng an toàn và dễ tách riêng, nhưng vận hành càng đắt. Thường kết hợp: tenant nhỏ ở chung bảng, tenant lớn tách riêng.**
+
+- Chung bảng: rẻ, một migration cho tất cả, chứa được hàng chục nghìn tenant; rủi ro là quên `WHERE tenant_id` làm lộ dữ liệu, và tenant lớn làm chậm tenant khác. Đặt `tenant_id` đầu khoá chính và index, dùng luôn làm shard key.
+- Schema mỗi tenant: cách ly tốt hơn, backup/restore từng tenant được; nhưng migration chạy N lần, catalog phình khi có hàng nghìn schema.
+- Database mỗi tenant: cách ly mạnh nhất, hợp với khách lớn cần dữ liệu riêng hoặc ở region riêng; tốn connection và tiền nhất.
+
+Với kiểu chung bảng, PostgreSQL Row-Level Security là lưới an toàn; ứng dụng `SET LOCAL app.tenant_id` đầu mỗi transaction:
+
+```sql
+ALTER TABLE orders ENABLE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON orders
+  USING (tenant_id = current_setting('app.tenant_id')::bigint);
+```
+
+Owner của bảng bỏ qua policy, trừ khi bật `FORCE ROW LEVEL SECURITY`.
+:::
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu tiếng Anh dùng trong phỏng vấn |

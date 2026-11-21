@@ -448,6 +448,21 @@ A temp table gives real data, indexes and statistics, but you must `ANALYZE` it 
 `IN`/`EXISTS` are usually rewritten into semi-joins, so they're rarely a concern. A scalar subquery with an aggregate in `SELECT` runs as a per-row `SubPlan` in PostgreSQL: I measured 194 ms for 2,000 outer rows but 13.8 seconds for 200,000. The JOIN-against-an-aggregate version stayed around 110 ms. I decide from `loops=` in `EXPLAIN ANALYZE` and the outer row count expected as data grows.
 :::
 
+:::interview[Find each user's runs of consecutive login days (the gaps-and-islands problem).]{level=senior}
+**Subtract a per-user `ROW_NUMBER` from the date: consecutive days produce the same value, which marks an "island"; group by that value and count.**
+
+```sql
+WITH d AS (SELECT DISTINCT user_id, DATE(login_at) AS day FROM logins),
+g AS (SELECT user_id, day,
+        DATE_SUB(day, INTERVAL ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY day) DAY) AS grp
+      FROM d)
+SELECT user_id, MIN(day) AS start_day, MAX(day) AS end_day, COUNT(*) AS streak
+FROM g GROUP BY user_id, grp ORDER BY streak DESC;
+```
+
+Deduplicate to one row per day first, or two logins on the same day throw the numbering off. In PostgreSQL write `day - ROW_NUMBER() OVER (...)::int`. A more general approach: compare with the previous day using `LAG`, flag 1 at each break, then use `SUM(flag) OVER (ORDER BY day)` as the group id.
+:::
+
 ## Useful phrases for interviews
 
 - "I use common table expressions to break a long report into named steps."

@@ -491,6 +491,27 @@ Gọi `run()` thì không có gì song song. `start()` chỉ gọi được mộ
 `NEW` chưa start; `RUNNABLE` đang chạy hoặc chờ CPU, kể cả chặn trên I/O; `BLOCKED` chờ vào `synchronized`; `WAITING` là `wait`, `join`, `park` không hạn; `TIMED_WAITING` là `sleep` và các bản có timeout; `TERMINATED` đã xong.
 :::
 
+:::interview[Daemon thread và user thread khác nhau thế nào? Khi nào JVM thoát?]{level=junior}
+**JVM thoát khi không còn user thread nào chạy (hoặc khi gọi `System.exit`); daemon thread không giữ JVM lại và bị dừng ngang khi JVM thoát.**
+
+Thread mới thừa hưởng cờ daemon của thread tạo ra nó; `main` là user thread. Phải gọi `setDaemon(true)` trước `start()`, gọi sau thì ném `IllegalThreadStateException`. Daemon hợp với việc nền bỏ dở được (dọn cache, gửi metric), không hợp với ghi file hay gửi message, vì `finally` của nó có thể không chạy. Virtual thread luôn là daemon. Thread của `Executors` mặc định là user thread, nên quên `shutdown()` thì app không tắt.
+:::
+
+:::interview[Làm sao để T1, T2, T3 chạy lần lượt, hoặc thread chính chờ cả ba xong?]{level=junior}
+**Chờ từng cái: `join()`; chờ cả nhóm: `CountDownLatch` hoặc `CompletableFuture.allOf`; nối tiếp: chuỗi `thenRun`.**
+
+```java
+t1.start(); t1.join();      // T1 xong mới start T2
+t2.start(); t2.join();
+t3.start(); t3.join();
+
+CompletableFuture.runAsync(task1, pool)
+    .thenRun(task2).thenRun(task3).join();
+```
+
+Nếu ba việc chạy nối tiếp hoàn toàn thì hỏi lại vì sao cần ba thread: một `Executors.newSingleThreadExecutor()` nhận ba task theo thứ tự là đủ. Nếu T2 chỉ cần chờ một tín hiệu giữa chừng của T1 (không phải chờ T1 kết thúc), dùng `CountDownLatch(1)`.
+:::
+
 ### Mid
 
 :::interview[`sleep()` và `wait()` khác nhau thế nào?]{level=mid}
@@ -503,6 +524,39 @@ Gọi `run()` thì không có gì song song. `start()` chỉ gọi được mộ
 **Hoặc ném tiếp, hoặc gọi `Thread.currentThread().interrupt()` để bật lại cờ rồi dừng việc đang làm.**
 
 Method chặn đã xoá cờ khi ném. Nuốt lỗi bằng `catch` rỗng hoặc chỉ log thì `shutdownNow()`, `Future.cancel(true)` không dừng được task.
+:::
+
+:::interview[`CountDownLatch`, `CyclicBarrier` và `Semaphore` khác nhau thế nào? Cho ví dụ ở backend.]{level=mid}
+**Latch: thread chờ N việc xong, dùng một lần. Barrier: N thread chờ nhau ở một điểm rồi cùng đi tiếp, dùng lại được. Semaphore: cho tối đa N thread cùng làm một việc.**
+
+| | Ai chờ ai | Dùng lại | Ví dụ backend |
+| --- | --- | --- | --- |
+| `CountDownLatch(n)` | `await()` chờ đủ n lần `countDown()` | không | nạp xong 3 cache rồi mới nhận traffic; test chờ các worker |
+| `CyclicBarrier(n)` | n thread chờ nhau ở `await()` | có, tự reset | worker xử lý batch theo vòng, đủ người mới sang vòng sau |
+| `Semaphore(n)` | `acquire()` chờ khi hết permit | luôn | tối đa 20 lời gọi đồng thời tới API đối tác, nhất là với virtual thread |
+
+`Phaser` là bản linh hoạt của hai cái đầu: số bên tham gia đổi được và có nhiều pha. Permit của semaphore không gắn với thread nào, nên luôn `release()` trong `finally`.
+:::
+
+:::interview[Vì sao `wait`/`notify` nằm ở `Object`, phải gọi trong `synchronized` và trong vòng `while`?]{level=mid}
+**Vì thread chờ trên monitor của một object (object nào cũng có monitor), và điều kiện nó chờ là dữ liệu do chính monitor đó bảo vệ.**
+
+- Giữ monitor để bước "kiểm điều kiện rồi `wait`" không bị chen ngang; không giữ thì ném `IllegalMonitorStateException`. `wait` nhả monitor khi chờ và lấy lại trước khi trả về.
+- `while` chứ không phải `if`: có spurious wakeup, và lúc lấy lại được monitor thì thread khác có thể đã lấy mất phần tử.
+- `notify` đánh thức một thread bất kỳ, có thể trúng thread chờ điều kiện khác (producer đánh thức producer) và cả nhóm đứng im; `notifyAll` an toàn hơn, chỉ tốn vài lần thức dậy thừa.
+
+```java
+synchronized void put(T x) throws InterruptedException {
+    while (queue.size() == cap) wait();
+    queue.add(x); notifyAll();
+}
+synchronized T take() throws InterruptedException {
+    while (queue.isEmpty()) wait();
+    T x = queue.remove(); notifyAll(); return x;
+}
+```
+
+Code thật dùng `ArrayBlockingQueue`.
 :::
 
 ## Từ vựng tiếng Anh

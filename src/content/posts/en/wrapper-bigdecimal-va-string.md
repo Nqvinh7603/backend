@@ -416,6 +416,20 @@ The constructors were deprecated in Java 9 and marked for removal in Java 16. Th
 `-7 remainder 5 = -2`, `-7 mod 5 = 3`. `mod` throws `ArithmeticException` if the modulus isn't positive. When you need both quotient and remainder, use `divideAndRemainder`, which divides only once.
 :::
 
+:::interview[How many objects does `new String("abc")` create? Where does the string pool live, and when would you use `intern()`?]{level=mid}
+**One or two `String`s: the literal `"abc"` lives in the string pool (created only if it isn't there yet), and `new` always creates one more separate object on the heap.**
+
+```java
+String a = "abc", b = "abc";
+String c = new String("abc");
+a == b;            // true: the same pooled object
+a == c;            // false: c is its own object
+a == c.intern();   // true: intern() returns the pooled copy
+```
+
+Since Java 7 the string pool lives in the regular heap (before that, PermGen), so the GC can clean it. Compile-time constants such as `"ab" + "c"` are pooled too; concatenation with a variable at runtime isn't. `intern()` is only worth it with lots of long-lived duplicate strings (country codes read from a huge file), and measure first; with G1 you can also try `-XX:+UseStringDeduplication`, which shares the underlying byte arrays without changing what `==` returns.
+:::
+
 ### Senior
 
 :::interview[What goes wrong when you use `BigDecimal` as a HashMap or HashSet key?]{level=senior}

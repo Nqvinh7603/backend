@@ -457,6 +457,18 @@ For example, `orders.map(Order::skus)` gives a `Stream<List<String>>`, while `or
 A stream has exactly one terminal operation; calling another throws `IllegalStateException`. Intermediate operations are further split into stateless and stateful (`sorted`, `distinct`).
 :::
 
+:::interview[What is a functional interface? Name the built-in ones you use most.]{level=junior}
+**An interface with exactly one abstract method; a lambda or method reference is a compact instance of one, so a lambda can only appear where a functional interface is expected.**
+
+`Function<T, R>` transforms (`map`), `Predicate<T>` returns a boolean (`filter`), `Supplier<T>` produces a value from nothing (`orElseGet`), `Consumer<T>` takes a value and returns nothing (`forEach`), `UnaryOperator<T>` has the same input and output type (`replaceAll`). `default` and `static` methods, and methods matching `Object`'s (like `equals`), don't count. `@FunctionalInterface` is optional but makes the compiler complain if someone adds a second abstract method. The same lambda can become a `Runnable` or a `Supplier` depending on the target type (target typing).
+:::
+
+:::interview[What kinds of method reference are there? When should you prefer one over a lambda?]{level=junior}
+**Four: a static method (`Integer::parseInt`), a method on a specific object (`System.out::println`), a method on the parameter itself (`String::length`), and a constructor (`ArrayList::new`).**
+
+Use one when the lambda only forwards its arguments to a single existing method: `map(User::email)` reads better than `map(u -> u.email())`. Keep the lambda when there's extra logic, when arguments need reordering, or when the reference is ambiguous because the method has many overloads. Remember that a bound reference like `config.prefix()::concat` evaluates `config.prefix()` once when it's created, while a lambda re-evaluates it on every call.
+:::
+
 ### Mid
 
 :::interview[Why are streams lazy? What do you actually gain?]{level=mid}
@@ -475,6 +487,23 @@ For example, `toMap(Order::customer, Order::amount, Math::max)` keeps each custo
 **`Stream.toList()` returns an unmodifiable list; `Collectors.toList()` currently returns a mutable `ArrayList` (though that's not specified). A bulk replace is not safe if any caller does `add`/`remove` on the result.**
 
 The failure is an `UnsupportedOperationException` at runtime, not a compile error. `toList()` still accepts `null`, while `toUnmodifiableList()` doesn't. When migrating, find the places that modify the result, or use `toCollection(ArrayList::new)` where you need mutability.
+:::
+
+:::interview[How do you use `Optional` well? How does `orElse` differ from `orElseGet`? Why not use it as a field or parameter?]{level=mid}
+**`Optional` is a return type that says "there may be no result"; `orElse(x)` always evaluates `x`, `orElseGet(supplier)` only does when it's empty.**
+
+- `findUser(id).orElse(createGuest())` still calls `createGuest()` even when the user is found; for expensive values or side effects use `orElseGet`. If empty is an error, `orElseThrow(...)`.
+- Fields: `Optional` isn't `Serializable`, adds an object per field, and JPA and Jackson handle it awkwardly; keep the field nullable and return `Optional` from the getter if you want.
+- Parameters: callers can still pass `null`, so the method has to check both `null` and empty; use an overload or a documented nullable parameter.
+- Don't return `Optional<List<T>>`, return an empty list. `isPresent()` + `get()` is just a longer `!= null`; use `map`, `filter`, `ifPresentOrElse`.
+:::
+
+:::interview[How do `reduce` and `collect` differ? How is a Stream different from a Collection, and can you reuse one? `findFirst` or `findAny`?]{level=mid}
+**`reduce` combines elements into a new value with an associative, immutable operation (sum, max); `collect` pours elements into a mutable container (a list, a map, a `StringBuilder`).**
+
+- Using `reduce` to concatenate strings or add to a list creates a new object at every step (string concatenation becomes O(n²)) or breaks in parallel; that's the job of `collect` and `joining`.
+- A Collection holds data and can be iterated any number of times. A Stream is a lazy pipeline over a source and is **single use**: a second terminal operation throws `IllegalStateException: stream has already been operated upon or closed`. Need it again? Create a new stream, e.g. through a `Supplier<Stream<T>>`.
+- `findFirst` respects encounter order; `findAny` may return any element and is faster on parallel streams because it doesn't wait for the first chunk. Sequential streams usually return the same thing, but don't rely on it.
 :::
 
 ### Senior

@@ -390,6 +390,14 @@ It usually happens in the controller or while Jackson serializes an entity. Fetc
 The factory is heavy (reads mappings, builds the metamodel) and is created once per application. The `EntityManager` holds the entity map, dirty-checking snapshots and the queue of unflushed SQL, with no internal synchronisation. Two threads sharing one mix up dirty checking and flush order. `@PersistenceContext` (or constructor injection in Spring Boot) gives you a shared proxy: each call looks up the `EntityManager` of the transaction running on that thread. That's why a singleton repository is safe, as long as you don't keep a hand-made `EntityManager` in a field.
 :::
 
+:::interview[What are projections in Spring Data JPA, and why not just load the entity?]{level=mid}
+**A projection selects only the columns you need and returns an interface or a DTO/record instead of a managed entity; it's lighter because there's no persistence context, no dirty checking and no lazy loading.**
+
+- Interface projection: declare getters, e.g. `List<OrderSummary> findByStatus(Status s)`. A "closed" interface (getters matching properties) makes the SQL select just those columns; `@Value` with SpEL (an open projection) makes Spring load the whole entity anyway.
+- DTO/record: `@Query("select new com.shop.OrderRow(o.id, o.total) from Order o ...")`, or use a record as the return type of a derived query.
+- Benefits: fewer columns and less data over the wire, possible Index Only Scans, no lazy proxies so no N+1, no snapshots held in memory. Good for list screens and read APIs; load entities only when you need to change data.
+:::
+
 ### Senior
 
 :::interview[What is N+1, and how do you detect and fix it?]{level=senior}

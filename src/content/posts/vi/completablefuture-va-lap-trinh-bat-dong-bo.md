@@ -511,6 +511,14 @@ Kiểm tra bằng tên thread trong log. Thêm các bẫy khác: `void` làm l�
 Cả hai cách đều cần giới hạn đồng thời theo downstream và timeout ở client. Fail-fast và huỷ thật là chỗ structured concurrency làm tốt hơn cả hai, nhưng ở JDK 21–25 nó vẫn là preview.
 :::
 
+:::interview[Structured concurrency và `ScopedValue` giải quyết gì mà `CompletableFuture` và `ThreadLocal` không làm được?]{level=senior}
+**Structured concurrency gắn vòng đời task con với khối code tạo ra nó: khối chỉ thoát khi mọi task con xong, một task lỗi thì các task còn lại bị huỷ thật. `ScopedValue` là context bất biến gắn với một khối code, task con trong scope tự thấy.**
+
+- Với `CompletableFuture`, task con sống tách khỏi người gọi: `allOf` vẫn chờ nhánh chậm khi một nhánh đã lỗi, `cancel` không interrupt task đang chạy, người gọi timeout bỏ đi mà task vẫn chạy tiếp. Thread dump cũng không thể hiện quan hệ cha-con.
+- Với `ThreadLocal`, giá trị mutable, phải `remove()` thủ công (rò trong pool) và không tự sang thread của executor. `ScopedValue.where(USER, u).run(...)` gán một lần, tự hết khi ra khỏi khối, đọc rẻ, và được task `fork` trong `StructuredTaskScope` thừa hưởng.
+- Tình trạng: `ScopedValue` chính thức từ JDK 25; `StructuredTaskScope` vẫn preview và API đã đổi ở JDK 25, nên production hiện vẫn dùng virtual thread + executor (hoặc CF) và mang context bằng tay.
+:::
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu trong phỏng vấn |

@@ -557,6 +557,14 @@ Fix it with an atomic `SET count = count + 1` in SQL, or optimistic locking with
 Example: a feed by the author's country. Adding `author_country` to `post` with an index on `(author_country, created_at)` cut 125,000 buffers to 23. Conditions: the source data rarely changes, there is one sync mechanism, and a reconciliation job.
 :::
 
+:::interview[What is a trigger? What are the risks, and when should you use or avoid one?]{level=mid}
+**A trigger is code in the database that runs automatically before or after an INSERT, UPDATE or DELETE on a table; powerful because no writer can bypass it, but it hides logic from the application.**
+
+- Risks: invisible when reading or reviewing code; every write gets slower (MySQL runs triggers per row); triggers calling triggers are hard to debug; bulk loads and migrations are affected; hard to test and hard to move to another database.
+- Use them for small, purely data-level jobs that must hold whoever writes: maintaining `updated_at`, writing a history/audit table, constraints a CHECK can't express.
+- Avoid them for business logic, calls to external systems or publishing events; for events use an outbox or CDC.
+:::
+
 ### Senior
 
 :::interview[Would you drop foreign key constraints?]{level=senior}

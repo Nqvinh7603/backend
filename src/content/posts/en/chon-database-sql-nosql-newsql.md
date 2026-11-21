@@ -263,6 +263,20 @@ Random keys (UUIDv4) make it worse because they insert into the middle of the tr
 That's why OLTP uses a row store, reporting uses columnar, and the two are connected with CDC or Kafka.
 :::
 
+:::interview[How do ACID and BASE differ? What does eventual consistency mean in practice?]{level=mid}
+**ACID promises each transaction is atomic, consistent, isolated and durable; BASE (Basically Available, Soft state, Eventually consistent) accepts that replicas disagree for a while so the system stays available and scales out.**
+
+Eventually consistent means that if writes stop, all replicas converge on the same value, with no promise of when. In practice: you edit your profile, reload, and still see the old one; a like count jumps up and down; two people both buy the last item. The application has to cope: read from where you just wrote (read-your-writes), make operations idempotent, resolve conflicts (versions, last-write-wins) and run reconciliation jobs. Many systems let you choose consistency per request, such as Cassandra `QUORUM` or DynamoDB strongly consistent reads.
+:::
+
+:::interview[MongoDB: when do you embed a child document, and when do you reference it?]{level=mid}
+**Embed when the child belongs to the parent, is always read with it and is bounded in number; reference when the child grows without limit, is shared, or is often read and updated on its own.**
+
+- Embed: one read gets everything, and an update within one document is atomic. Examples: addresses in a user, line items in an order.
+- Reference: avoids bloated documents (16 MB limit) and duplication, at the cost of a second read or a `$lookup`. Examples: comments on a post, products in an order (copy only the name and price at purchase time).
+- Rule of thumb: design around your queries, not around normalisation. An array that can grow forever is a sign it should be split out.
+:::
+
 ### Senior
 
 :::interview[A system needs 3,000 write TPS with strong consistency. What do you pick?]{level=senior}
@@ -288,6 +302,15 @@ Estimate: 1M / 10 s = 100K points/s, 8.64 billion points/day; at ~20 bytes/point
 **CAP: when the network is partitioned, a distributed system must choose between answering (A) and answering with the latest value (C). P is not optional.**
 
 A single MySQL node isn't distributed, so it isn't on the triangle at all. With async replicas, replica reads can be stale (giving up C) and failover can lose writes. PACELC adds: even in normal operation you still trade latency for consistency.
+:::
+
+:::interview[How do B-trees and LSM-trees differ? Why do write-heavy stores choose LSM?]{level=senior}
+**A B-tree updates pages in place, so reads are fast but writes are random; an LSM-tree writes sequentially to memory and new files and merges later, so writes are very fast but reads and compaction cost more.**
+
+- LSM: writes go to a WAL and a memtable, which is flushed into an immutable SSTable when full; compaction merges files in the background. A read may check several levels, and bloom filters skip files that don't hold the key.
+- Write amplification (how many bytes hit the disk per byte the application writes): a B-tree rewrites a whole page for a small change; an LSM rewrites data several times across compaction rounds, but always sequentially.
+- Read amplification (reads per query): low and steady for a B-tree; higher for an LSM, especially range scans. LSM also has space amplification, since old versions stay until compaction.
+- So logs, metrics, messages and time series tend to use LSM (Cassandra, RocksDB, ScyllaDB); read-heavy OLTP uses B-trees (InnoDB, PostgreSQL).
 :::
 
 ## Useful phrases for interviews

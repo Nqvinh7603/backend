@@ -447,6 +447,23 @@ What goes wrong: no lazy proxy, so everything goes to the primary (the connectio
 - Heavy analytical reads: ship data to an analytics (columnar) store via CDC instead of running them on replicas.
 :::
 
+:::interview[How do backups and point-in-time recovery work? What are RPO and RTO? Why isn't a replica a backup?]{level=senior}
+**A backup is a periodic full copy plus continuous logs (binlog or WAL) so you can restore to an exact moment. RPO is how much data you can afford to lose; RTO is how long you can afford to be down.**
+
+- PITR: restore the latest full copy, then replay the logs up to just before the incident (say, before a `DELETE` without a `WHERE`). PostgreSQL: `pg_basebackup` + WAL archiving, then set `recovery_target_time`. MySQL: XtraBackup or a dump + `mysqlbinlog --stop-datetime`.
+- RPO decides how often logs must be shipped off the server; RTO decides the full-copy size and replay speed, sometimes calling for disk snapshots or a delayed replica.
+- A replica faithfully copies mistakes too: a `DROP TABLE` or a bug that deletes data reaches the replica within milliseconds. Backups must be independent (another account/region, immutable) and keep history.
+- A backup you've never restored isn't really a backup yet: rehearse restores regularly and measure the real RTO.
+:::
+
+:::interview[What binlog formats are there? How do PostgreSQL physical streaming and logical replication differ?]{level=senior}
+**STATEMENT logs the SQL text, ROW logs the values of each changed row, MIXED uses STATEMENT and switches to ROW for unsafe statements; MySQL 8 defaults to ROW.**
+
+- STATEMENT is compact but can produce different results on the replica for non-deterministic statements (`UUID()`, `UPDATE ... LIMIT` without `ORDER BY`). ROW is always correct and is what CDC tools such as Debezium build on, but the binlog gets big when one statement changes a million rows (reduce it with `binlog_row_image=MINIMAL`). Since 8.0.34 `binlog_format` is deprecated, heading towards ROW only.
+- PostgreSQL physical streaming ships WAL at the page-byte level: the replica is an exact copy of the whole cluster, read-only, same major version.
+- Logical replication decodes WAL into row changes via publications/subscriptions: you can pick tables, cross major versions (handy for low-downtime upgrades), and the subscriber can take writes; but it doesn't copy DDL or sequence values.
+:::
+
 ## Useful phrases for interviews
 
 - "Replicas scale reads, not writes; every replica replays every write."

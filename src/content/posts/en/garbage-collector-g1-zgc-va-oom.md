@@ -430,6 +430,24 @@ Beyond heap size you usually only need: the collector, (G1) `MaxGCPauseMillis` i
 It's essentially `Java heap space`: the live data is nearly the size of the heap (a leak or a heap that's too small). Only Parallel GC throws it; with G1 (the default) you see `Java heap space` directly. Handle it like a heap OOM: heap dump, find who holds the memory.
 :::
 
+:::interview[How do strong, soft, weak and phantom references differ? When do you use `WeakHashMap`, and what's the trap?]{level=senior}
+**They differ in when the GC may reclaim the object: strong never (while reachable), soft when the heap is nearly full, weak at the next GC, and phantom only tells you the object is already dead.**
+
+- Soft: once used for memory-sensitive caches, but under pressure the GC clears them in bulk and the cache goes cold all at once; a size-bounded cache (Caffeine) is more predictable.
+- Weak: attach extra data to an object without keeping it alive, e.g. metadata per `Class`/`ClassLoader`, listeners.
+- Phantom: `get()` always returns `null`; use it with a `ReferenceQueue` or `Cleaner` to free native resources.
+- `WeakHashMap` is weak on the **key**, not the value. Trap 1: a value that points back to its key keeps the key reachable, so the entry never goes away. Trap 2: keys that are `String` literals or small (cached) `Integer`s are always reachable too. It isn't thread-safe either.
+:::
+
+:::interview[A Java service in production is at 100% CPU, or hung and not responding. How do you investigate?]{level=senior}
+**Split the two cases first: high CPU means some thread is running (a loop, GC, a regex); hung with low CPU means threads are waiting (a lock, deadlock, an exhausted pool, I/O with no timeout). Then take several thread dumps a few seconds apart.**
+
+1. High CPU: `top -H -p <pid>` to find the hot thread, convert its tid to hex (`printf '%x' <tid>`), find `nid=0x...` in `jcmd <pid> Thread.print`. If it's a GC thread, read the GC log; usually the heap is nearly full.
+2. Hung: three dumps 5–10 seconds apart; a thread stuck on the same `BLOCKED`/`WAITING` frame in all three is the culprit. The dump reports deadlocks itself; an exhausted pool shows up as every worker waiting on the connection pool or the same HTTP call. With virtual threads, use `jcmd <pid> Thread.dump_to_file -format=json`.
+3. Still unclear: record a profile with JFR (`jcmd <pid> JFR.start duration=60s filename=x.jfr`, low overhead, open in JMC) or async-profiler for CPU, lock and allocation flame graphs.
+4. In a container, check cgroup CPU throttling before concluding the code is slow.
+:::
+
 ## Useful phrases for interviews
 
 - "Java uses **reachability from GC roots**, so cycles are collected; a leak is a **reference we forgot to drop**."

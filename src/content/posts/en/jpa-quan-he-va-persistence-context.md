@@ -406,6 +406,17 @@ A `Set` lets it delete exactly one row. Fetch-joining two bags at once also thro
 Two-column examples: course–tag, user–address. With an enrolment date, grade, status or rating it must be a separate entity with two `@ManyToOne`s and a unique constraint on the FK pair. Many teams default to a separate entity from day one, because relationships tend to grow columns.
 :::
 
+:::interview[What JPA inheritance strategies are there? How does @MappedSuperclass differ, and how do you choose?]{level=mid}
+**SINGLE_TABLE puts the whole class hierarchy in one table with a discriminator column; JOINED gives each class its own table, linked by primary key; TABLE_PER_CLASS gives each concrete class a full table. `@MappedSuperclass` only shares fields and isn't an entity itself.**
+
+- SINGLE_TABLE (default): fastest, no joins, simple polymorphic queries; but subclass-only columns must be nullable.
+- JOINED: normalised, keeps NOT NULL and FKs; loading a subclass needs a join, and a query on the parent joins every subclass table.
+- TABLE_PER_CLASS: a query on the parent becomes a `UNION`, and IDENTITY ids are off the table; rarely worth it.
+- `@MappedSuperclass`: you can't query the parent or point a relationship at it; good for shared fields such as `id`, `createdAt`, `updatedAt`.
+
+Choosing: subclasses with few extra columns, SINGLE_TABLE; subclasses with many columns that need NOT NULL, JOINED; just reusing fields, `@MappedSuperclass`.
+:::
+
 ### Senior
 
 :::interview[Why is the inverse side of a @OneToOne loaded eagerly even when marked LAZY?]{level=senior}

@@ -448,6 +448,21 @@ Bảng tạm cho dữ liệu thật, index và thống kê, nhưng phải tự `
 `IN`/`EXISTS` thường được viết lại thành semi-join, nên ít đáng lo. Scalar subquery có aggregate trong `SELECT` thì PostgreSQL chạy thành `SubPlan` từng dòng: mình đo 194 ms với 2.000 dòng ngoài nhưng 13,8 giây với 200.000 dòng. Bản JOIN với bảng tổng hợp gần như cố định ở khoảng 110 ms. Quyết định dựa trên `loops=` trong `EXPLAIN ANALYZE` và số dòng ngoài dự kiến khi dữ liệu lớn lên.
 :::
 
+:::interview[Tìm các chuỗi ngày đăng nhập liên tiếp của mỗi user (bài gaps and islands).]{level=senior}
+**Lấy ngày trừ đi số thứ tự `ROW_NUMBER` theo từng user: các ngày liên tiếp ra cùng một giá trị, đó là một "đảo"; nhóm theo giá trị đó rồi đếm.**
+
+```sql
+WITH d AS (SELECT DISTINCT user_id, DATE(login_at) AS day FROM logins),
+g AS (SELECT user_id, day,
+        DATE_SUB(day, INTERVAL ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY day) DAY) AS grp
+      FROM d)
+SELECT user_id, MIN(day) AS start_day, MAX(day) AS end_day, COUNT(*) AS streak
+FROM g GROUP BY user_id, grp ORDER BY streak DESC;
+```
+
+Phải `DISTINCT` theo ngày trước, nếu không hai lần đăng nhập cùng ngày làm lệch số thứ tự. PostgreSQL viết `day - ROW_NUMBER() OVER (...)::int`. Cách tổng quát hơn: so với ngày trước bằng `LAG`, đánh dấu 1 ở chỗ đứt, rồi `SUM(flag) OVER (ORDER BY day)` làm mã nhóm.
+:::
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu tiếng Anh dùng trong phỏng vấn |

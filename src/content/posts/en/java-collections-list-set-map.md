@@ -584,6 +584,14 @@ Both modify the collection they're called on and return `true` if it changed. In
 `Hashtable` is a Java 1.0 class kept only for compatibility; new code doesn't use it. A common trap with both whole-map locks: `if (!map.containsKey(k)) map.put(k, v)` is still a race because the two calls take the lock separately. `ConcurrentHashMap` forbids `null` so that `get` returning `null` has exactly one meaning ("absent"); with `HashMap` you can't tell "no key" from "value is `null`" when several threads read and write.
 :::
 
+:::interview[How does `CopyOnWriteArrayList` work, and when do you use it? How do synchronized collections differ from concurrent ones?]{level=mid}
+**Every write (`add`, `set`, `remove`) copies the whole array into a new one and swaps the reference; reads and iteration take no lock and work on a snapshot that never changes.**
+
+It fits read-mostly, rarely written, small lists: listener lists, config, routes. It doesn't fit large lists or frequent writes: every write is O(n) and creates garbage. Its iterator never throws `ConcurrentModificationException`, but it doesn't see elements added after iteration started and doesn't support `iterator.remove()`.
+
+`Collections.synchronizedList` locks the whole list for each call; you still have to lock manually while iterating and around check-then-act. Concurrent collections (`ConcurrentHashMap`, `CopyOnWriteArrayList`, `ConcurrentLinkedQueue`, the `BlockingQueue`s) are designed for many threads: fine-grained locking or lock-free, weakly consistent or snapshot iterators, and atomic compound operations (`addIfAbsent`, `putIfAbsent`).
+:::
+
 ## Useful phrases for interviews
 
 - "The **contract between** equals and hashCode is what makes hash-based collections work."

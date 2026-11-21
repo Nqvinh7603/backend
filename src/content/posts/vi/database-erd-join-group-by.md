@@ -716,6 +716,20 @@ PK ghép chặn đăng ký trùng; thêm index cho FK thứ hai để tra ngư�
 Crow's foot đọc ký hiệu ở mỗi đầu đường: phía TEACHER là `||` (đúng một), phía COURSE là `o{` (không hoặc nhiều). Chen vẽ cùng ý đó bằng hai hình chữ nhật nối qua hình thoi "teach", ghi `1` và `N` trên đường, thuộc tính là các hình elip. Crow's foot gần với bảng thật hơn nên hay dùng khi thiết kế schema.
 :::
 
+:::interview[Có những loại JOIN nào? Cho ví dụ self join.]{level=junior}
+**INNER giữ các cặp khớp; LEFT/RIGHT giữ mọi dòng của một bên; FULL OUTER giữ mọi dòng của cả hai bên; CROSS ghép mọi cặp; self join là join một bảng với chính nó.**
+
+- RIGHT JOIN chính là LEFT JOIN đổi chỗ hai bảng, nên thường chỉ viết LEFT. MySQL không có FULL OUTER JOIN: giả lập bằng LEFT JOIN `UNION` RIGHT JOIN.
+- CROSS JOIN ra m × n dòng: hữu ích khi sinh tổ hợp (ngày × sản phẩm), nguy hiểm khi lỡ quên điều kiện join.
+- Self join nhân viên với quản lý, dùng LEFT để giữ cả người không có sếp:
+
+```sql
+SELECT e.name AS employee, m.name AS manager
+FROM employee e
+LEFT JOIN employee m ON m.id = e.manager_id;
+```
+:::
+
 ### Mid
 
 :::interview[Vì sao `COUNT(*)` và `COUNT(column)` cho kết quả khác nhau sau LEFT JOIN?]{level=mid}

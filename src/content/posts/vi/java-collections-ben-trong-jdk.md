@@ -570,6 +570,17 @@ Hoặc khi cần thêm/xoá ở đầu mà không muốn dùng `ArrayDeque`. Tro
 Mọi method của `Stack` đều synchronized, và nó lộ các method truy cập theo index. `ArrayDeque` không tạo node. Javadoc khuyến nghị dùng `Deque`.
 :::
 
+:::interview[Nhiều thread cùng ghi vào một `HashMap` thường thì hỏng những gì?]{level=mid}
+**Mất entry, `size()` sai, có khi cấu trúc bên trong hỏng luôn; và không có exception nào báo cho bạn.**
+
+- Hai thread `put` vào cùng một bucket rỗng: cả hai thấy `null`, cái ghi sau đè cái trước, một entry biến mất.
+- `size++` không nguyên tử nên `size()` lệch với số entry thật.
+- Hai thread cùng resize: Java 7 chèn vào đầu list khi chuyển bucket nên có thể tạo vòng trong linked list, rồi `get` chạy 100% CPU mãi. Java 8 giữ thứ tự khi chuyển nên hết kiểu vòng đó, nhưng vẫn mất entry, và bucket dạng cây vẫn có thể hỏng (`ClassCastException`, lặp vô hạn).
+- Thread đọc có thể không thấy giá trị vừa ghi, vì không có happens-before.
+
+Sửa: `ConcurrentHashMap`, hoặc build map trong một thread rồi chia sẻ bản bất biến (`Map.copyOf`).
+:::
+
 ### Senior
 
 :::interview[Mô tả cách HashMap hoạt động trong Java 8+.]{level=senior}
@@ -600,6 +611,16 @@ Queue không giới hạn kết thúc bằng `OutOfMemoryError`. Queue có giớ
 **Vẫn đúng nhưng chậm: mọi key rơi vào cùng một bucket, `get`/`put` phải duyệt cả bucket bằng `equals`, từ O(1) thành O(n); từ Java 8 bucket đó thành cây đỏ đen nên còn O(log n) nếu key `Comparable`.**
 
 Chi tiết: bucket chỉ được chuyển thành cây khi có từ 8 node **và** bảng đã có ít nhất 64 bucket; bảng nhỏ hơn thì `HashMap` resize thay vì treeify. Key không `Comparable` thì cây phải so bằng `identityHashCode` và tìm kiếm có thể quay về duyệt từng nhánh, gần O(n). `hashCode` hằng số không vi phạm hợp đồng (bằng nhau thì cùng hash vẫn đúng), nên đây là lỗi hiệu năng, không phải lỗi đúng sai, và khó phát hiện cho tới khi map lớn. Cũng là kiểu tấn công hash flooding với key do người dùng gửi lên; đó là lý do JDK chuyển bucket dài sang cây.
+:::
+
+:::interview[`ConcurrentHashMap` (Java 8+) thread-safe bên trong như thế nào?]{level=senior}
+**Đọc không khoá (đọc phần tử bảng bằng volatile read); ghi vào bucket rỗng bằng CAS, ghi vào bucket đã có node thì `synchronized` trên node đầu của bucket đó, nên hai thread chỉ chặn nhau khi trúng cùng bucket.**
+
+- Java 7 chia map thành 16 `Segment` mặc định, mỗi segment là một `ReentrantLock`, nên mức đồng thời bị chặn theo số segment. Java 8 bỏ segment, khoá mịn tới từng bucket và treeify bucket dài như `HashMap`.
+- Resize chạy song song: thread đang ghi mà gặp `ForwardingNode` thì phụ chuyển một phần bucket sang bảng mới.
+- `size()` cộng từ nhiều ô đếm (giống `LongAdder`), nên khi đang có ghi chỉ là ước lượng; map lớn thì dùng `mappingCount()`.
+- `compute`, `computeIfAbsent`, `merge` nguyên tử vì chạy trong khoá của bucket: hàm truyền vào phải ngắn, không gọi I/O, không sửa chính map đó (có thể ném `IllegalStateException: Recursive update`).
+- Cấm `null` key/value để `get` trả `null` chỉ có một nghĩa là "không có", không phải gọi thêm `containsKey` (hai lời gọi là một race).
 :::
 
 ## Từ vựng tiếng Anh

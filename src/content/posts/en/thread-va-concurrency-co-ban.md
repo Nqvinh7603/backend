@@ -491,6 +491,27 @@ A `Callable<V>` is submitted via `ExecutorService.submit` to get a `Future<V>`. 
 `NEW` is not started; `RUNNABLE` is running or waiting for a CPU, including blocked on I/O; `BLOCKED` is waiting to enter `synchronized`; `WAITING` is `wait`, `join`, `park` with no timeout; `TIMED_WAITING` is `sleep` and the timed variants; `TERMINATED` is finished.
 :::
 
+:::interview[What's the difference between a daemon thread and a user thread? When does the JVM exit?]{level=junior}
+**The JVM exits when no user threads are left running (or on `System.exit`); daemon threads don't keep it alive and are stopped abruptly when it exits.**
+
+A new thread inherits the daemon flag of the thread that created it; `main` is a user thread. Call `setDaemon(true)` before `start()`, otherwise you get `IllegalThreadStateException`. Daemons suit background work that may be dropped (cache cleanup, sending metrics), not writing files or sending messages, because their `finally` blocks may never run. Virtual threads are always daemons. Threads from `Executors` are user threads by default, so forgetting `shutdown()` keeps the app from exiting.
+:::
+
+:::interview[How do you make T1, T2 and T3 run one after another, or make the main thread wait for all three?]{level=junior}
+**Wait for each one: `join()`; wait for the group: `CountDownLatch` or `CompletableFuture.allOf`; run them in sequence: a `thenRun` chain.**
+
+```java
+t1.start(); t1.join();      // T2 starts only after T1 finishes
+t2.start(); t2.join();
+t3.start(); t3.join();
+
+CompletableFuture.runAsync(task1, pool)
+    .thenRun(task2).thenRun(task3).join();
+```
+
+If the three jobs are fully sequential, ask why you need three threads at all: one `Executors.newSingleThreadExecutor()` running three tasks in order is enough. If T2 only needs a signal from the middle of T1 (not T1 finishing), use a `CountDownLatch(1)`.
+:::
+
 ### Mid
 
 :::interview[How does `sleep()` differ from `wait()`?]{level=mid}
@@ -503,6 +524,39 @@ A `Callable<V>` is submitted via `ExecutorService.submit` to get a `Future<V>`. 
 **Either rethrow it, or call `Thread.currentThread().interrupt()` to restore the flag and stop what you're doing.**
 
 The blocking method cleared the flag when it threw. Swallowing it with an empty `catch` or just a log line means `shutdownNow()` and `Future.cancel(true)` can't stop the task.
+:::
+
+:::interview[How do `CountDownLatch`, `CyclicBarrier` and `Semaphore` differ? Give backend examples.]{level=mid}
+**Latch: threads wait until N things are done, single use. Barrier: N threads wait for each other at a point and then all continue, reusable. Semaphore: at most N threads do something at the same time.**
+
+| | Who waits for whom | Reusable | Backend example |
+| --- | --- | --- | --- |
+| `CountDownLatch(n)` | `await()` waits for n `countDown()` calls | no | load 3 caches before taking traffic; a test waiting for workers |
+| `CyclicBarrier(n)` | n threads wait for each other in `await()` | yes, resets itself | workers processing a batch in rounds, the next round starts when everyone is done |
+| `Semaphore(n)` | `acquire()` blocks when no permits are left | always | at most 20 concurrent calls to a partner API, especially with virtual threads |
+
+`Phaser` is the flexible version of the first two: parties can join and leave, and there can be many phases. Semaphore permits aren't tied to a thread, so always `release()` in `finally`.
+:::
+
+:::interview[Why do `wait`/`notify` live on `Object`, and why must they be called inside `synchronized` and in a `while` loop?]{level=mid}
+**Because a thread waits on an object's monitor (every object has one), and the condition it waits for is data guarded by that same monitor.**
+
+- Holding the monitor makes "check the condition, then `wait`" one step nobody can cut into; without it you get `IllegalMonitorStateException`. `wait` releases the monitor while waiting and reacquires it before returning.
+- `while`, not `if`: spurious wakeups happen, and by the time the thread gets the monitor back another thread may have taken the item.
+- `notify` wakes one arbitrary thread, possibly one waiting for a different condition (a producer waking a producer), and the whole group can stall; `notifyAll` is safer and only costs a few extra wake-ups.
+
+```java
+synchronized void put(T x) throws InterruptedException {
+    while (queue.size() == cap) wait();
+    queue.add(x); notifyAll();
+}
+synchronized T take() throws InterruptedException {
+    while (queue.isEmpty()) wait();
+    T x = queue.remove(); notifyAll(); return x;
+}
+```
+
+Real code uses `ArrayBlockingQueue`.
 :::
 
 ## Useful phrases for interviews

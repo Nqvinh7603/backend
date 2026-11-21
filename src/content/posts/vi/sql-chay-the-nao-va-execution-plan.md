@@ -576,6 +576,14 @@ Dùng `auto_explain` và tracing để tách.
 - Planner chọn sai cho một câu thường do ước lượng sai hoặc index không khớp; sửa chỗ đó trước.
 :::
 
+:::interview[Chọn kích thước InnoDB buffer pool thế nào? Dấu hiệu nào cho thấy nó quá nhỏ?]{level=senior}
+**Đặt `innodb_buffer_pool_size` đủ chứa working set (dữ liệu và index hay dùng), thường 50–75% RAM trên máy chỉ chạy MySQL, chừa phần còn lại cho OS và bộ nhớ theo connection.**
+
+- Dấu hiệu quá nhỏ: `Innodb_buffer_pool_reads` (đọc từ đĩa) chiếm tỉ lệ đáng kể so với `Innodb_buffer_pool_read_requests`; IOPS đọc cao dù tải không đổi; `Innodb_buffer_pool_wait_free` > 0; query cũ chậm dần khi dữ liệu lớn lên; latency vọt lên sau mỗi lần báo cáo quét bảng lớn.
+- Quá lớn cũng hại: máy bị swap còn tệ hơn đọc đĩa.
+- Đổi được online từ 5.7; `innodb_dedicated_server=ON` tự tính theo RAM. PostgreSQL thì khác: `shared_buffers` thường chỉ khoảng 25% RAM vì nó dựa cả vào page cache của OS.
+:::
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu tiếng Anh dùng trong phỏng vấn |

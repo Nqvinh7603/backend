@@ -540,6 +540,15 @@ Use a copy constructor (`new Itinerary(other)`) or a copy factory (`Itinerary.co
 Allocating small objects in Java is very cheap thanks to TLABs and generational GC, so a hand-written pool for lightweight objects is usually slower, adds synchronization bugs and pushes long-lived objects into the old generation. Pools only pay off for expensive or externally limited resources: database connections, threads. Measure before optimizing: summing into `Long` being ~5x slower than `long` is worth fixing; one `new` per request isn't.
 :::
 
+:::interview[How does Java serialization work: `Serializable`, `transient`, `serialVersionUID`? Why should you avoid it?]{level=mid}
+**`Serializable` is a marker interface that lets `ObjectOutputStream` write a whole object graph to bytes; `transient` and `static` fields aren't written; `serialVersionUID` is a version number used to check that the class is still compatible when reading.**
+
+- Without an explicit `serialVersionUID` the JVM computes one from the class structure: add a method and the number changes, so reading old data throws `InvalidClassException`.
+- On deserialization the `Serializable` class's constructor does **not** run; only the no-arg constructor of the first non-`Serializable` superclass does. `transient` fields get default values (`null`, 0), and any validation in the constructor is skipped.
+- `Externalizable` makes you write `writeExternal`/`readExternal` yourself and needs a public no-arg constructor.
+- Avoid it because `readObject` can build any class on the classpath: untrusted input becomes a door to remote code execution via "gadget chains" (the Apache Commons Collections case). The format is also hard to evolve. Use JSON or Protobuf; if you must read it, set an `ObjectInputFilter` (Java 9+) with an allow-list.
+:::
+
 ## Useful phrases for interviews
 
 - "I use a **static factory** when I want a **name**, **caching**, or to **hide the implementation class**."

@@ -406,6 +406,17 @@ Cả hai chỉ phù hợp với quan hệ sở hữu thật sự, không bao gi�
 Ví dụ hai cột: course–tag, user–address. Cần ngày đăng ký, điểm, trạng thái, đánh giá thì phải là entity riêng với hai `@ManyToOne`, có unique constraint trên cặp FK. Nhiều team mặc định dùng entity riêng từ đầu, vì thêm cột vào quan hệ là chuyện thường xảy ra.
 :::
 
+:::interview[JPA có những chiến lược kế thừa nào? @MappedSuperclass khác gì, chọn thế nào?]{level=mid}
+**SINGLE_TABLE dồn cả cây lớp vào một bảng có cột discriminator; JOINED mỗi lớp một bảng, nối bằng khoá chính; TABLE_PER_CLASS mỗi lớp cụ thể một bảng đủ cột. `@MappedSuperclass` chỉ chia sẻ field, bản thân nó không phải entity.**
+
+- SINGLE_TABLE (mặc định): nhanh nhất, không join, query đa hình đơn giản; nhưng cột riêng của lớp con phải nullable.
+- JOINED: chuẩn hoá, giữ được NOT NULL và FK; đọc lớp con phải join, query trên lớp cha join mọi bảng con.
+- TABLE_PER_CLASS: query trên lớp cha thành `UNION`, không dùng được id IDENTITY; hiếm khi nên chọn.
+- `@MappedSuperclass`: không query hay tạo quan hệ trỏ tới lớp cha được; hợp với field chung như `id`, `createdAt`, `updatedAt`.
+
+Chọn: lớp con ít cột riêng thì SINGLE_TABLE; lớp con nhiều cột riêng cần NOT NULL thì JOINED; chỉ muốn dùng lại field thì `@MappedSuperclass`.
+:::
+
 ### Senior
 
 :::interview[Vì sao @OneToOne phía inverse luôn bị load ngay dù đặt LAZY?]{level=senior}

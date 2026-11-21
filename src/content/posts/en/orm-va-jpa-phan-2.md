@@ -750,6 +750,24 @@ Declare `rollbackFor` to roll back on checked exceptions. If the exception is ca
 Optimistic issues `WHERE version = ?`; a conflict throws and you retry. It suits rare conflicts and flows spanning several requests. Pessimistic makes other transactions wait; it suits highly contended resources in short transactions.
 :::
 
+:::interview[What are the @Transactional propagation types? How does NESTED differ from REQUIRES_NEW?]{level=mid}
+**Propagation decides whether a method joins the current transaction or starts a new one. NESTED is a savepoint inside the same transaction; REQUIRES_NEW is a separate transaction on another connection.**
+
+- `REQUIRED` (default): join if one exists, otherwise start one. `REQUIRES_NEW`: always start a new one and suspend the outer one. `NESTED`: set a savepoint if one exists, otherwise behave like `REQUIRED`.
+- `SUPPORTS`: join if one exists, otherwise run without a transaction. `NOT_SUPPORTED`: suspend any current transaction. `MANDATORY`: one must already exist, otherwise an exception. `NEVER`: throw if one exists.
+- NESTED: an inner failure rolls back only to the savepoint, but if the outer transaction rolls back, the inner work goes too. REQUIRES_NEW commits on its own and survives an outer rollback (good for audit logs), at the cost of a second connection.
+- NESTED needs JDBC savepoints, so it suits JdbcTemplate. With JPA, a savepoint only rewinds the data in the database, not the entities in the persistence context.
+:::
+
+:::interview[What do isolation, timeout and readOnly do in @Transactional? What does Isolation.DEFAULT mean?]{level=mid}
+**`isolation` picks the isolation level, `timeout` caps the transaction in seconds, and `readOnly` is an optimisation hint for read-only work. `Isolation.DEFAULT` means "set nothing, use the database's default".**
+
+- The defaults differ: MySQL InnoDB uses REPEATABLE READ, PostgreSQL uses READ COMMITTED. The same code behaves differently under concurrency when you switch databases.
+- All three only take effect when the method **starts** a new transaction. A `REQUIRED` method that joins an existing transaction silently ignores them.
+- `timeout` doesn't interrupt running Java code: Spring sets a query timeout from the remaining time, and once it's past the deadline the next SQL statement fails (`TransactionTimedOutException`).
+- `readOnly = true`: Hibernate skips dirty checking and flushing; the driver may tell the database the transaction is read-only, and a routing datasource may send it to a replica.
+:::
+
 ### Senior
 
 :::interview[What is open-session-in-view and why turn it off?]{level=senior}

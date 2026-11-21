@@ -570,6 +570,17 @@ Or when you need cheap head operations and don't want `ArrayDeque`. In most benc
 Every `Stack` method is synchronized, and it exposes index-based methods. `ArrayDeque` allocates no nodes. The Javadoc itself recommends `Deque`.
 :::
 
+:::interview[What goes wrong when several threads write to a plain `HashMap`?]{level=mid}
+**Lost entries, a wrong `size()`, sometimes a corrupted internal structure; and no exception tells you.**
+
+- Two threads `put` into the same empty bucket: both see `null`, the later write overwrites the earlier one, and an entry vanishes.
+- `size++` isn't atomic, so `size()` drifts from the real entry count.
+- Two threads resizing at once: Java 7 inserted at the head of the list while moving buckets, which could create a cycle in the linked list, after which `get` spins at 100% CPU forever. Java 8 keeps the order while moving, so that particular cycle is gone, but entries still get lost and tree bins can still break (`ClassCastException`, infinite loops).
+- A reader may not see a value another thread just wrote, because there is no happens-before.
+
+Fix: `ConcurrentHashMap`, or build the map in one thread and share an immutable copy (`Map.copyOf`).
+:::
+
 ### Senior
 
 :::interview[Walk me through how HashMap works in Java 8+.]{level=senior}
@@ -600,6 +611,16 @@ Access order (`true`) makes every get move the entry to the end. From scratch, c
 **It stays correct but gets slow: all keys land in one bucket, `get`/`put` walk the bucket with `equals`, so O(1) becomes O(n); since Java 8 that bucket becomes a red-black tree, giving O(log n) if the keys are `Comparable`.**
 
 Details: a bucket is only treeified when it has at least 8 nodes **and** the table has at least 64 buckets; with a smaller table `HashMap` resizes instead. With non-`Comparable` keys the tree has to fall back on `identityHashCode` and lookups may degrade to walking branches, close to O(n). A constant `hashCode` doesn't break the contract (equal objects still have equal hashes), so it's a performance bug, not a correctness bug, and easy to miss until the map grows. It's also the shape of a hash-flooding attack with user-supplied keys, which is why the JDK turns long buckets into trees.
+:::
+
+:::interview[How is `ConcurrentHashMap` (Java 8+) thread-safe on the inside?]{level=senior}
+**Reads take no lock (table slots are read with volatile semantics); a write into an empty bucket uses CAS, and a write into a non-empty bucket does `synchronized` on that bucket's first node, so two threads only block each other when they hit the same bucket.**
+
+- Java 7 split the map into 16 `Segment`s by default, each a `ReentrantLock`, so concurrency was capped by the segment count. Java 8 dropped segments, locks per bucket, and treeifies long buckets like `HashMap`.
+- Resizing is cooperative: a writer that runs into a `ForwardingNode` helps move a slice of buckets to the new table.
+- `size()` sums several counter cells (like `LongAdder`), so under concurrent writes it is only an estimate; use `mappingCount()` for big maps.
+- `compute`, `computeIfAbsent` and `merge` are atomic because they run under the bucket lock: keep the function short, no I/O, and never modify the same map from inside it (you can get `IllegalStateException: Recursive update`).
+- No `null` keys or values, so `get` returning `null` means only "absent" and you never need a follow-up `containsKey` (two calls are a race).
 :::
 
 ## Useful phrases for interviews

@@ -750,6 +750,24 @@ Muốn rollback với checked exception thì khai báo `rollbackFor`. Nếu exce
 Optimistic sinh `WHERE version = ?`, xung đột thì exception và retry; hợp với xung đột hiếm và luồng kéo dài qua nhiều request. Pessimistic bắt transaction khác chờ; hợp với tài nguyên tranh chấp cao trong transaction ngắn.
 :::
 
+:::interview[Các kiểu propagation của @Transactional là gì? NESTED khác REQUIRES_NEW thế nào?]{level=mid}
+**Propagation quyết định method tham gia transaction đang có hay mở cái mới. NESTED là một savepoint trong cùng transaction; REQUIRES_NEW là một transaction riêng trên connection khác.**
+
+- `REQUIRED` (mặc định): có thì tham gia, chưa có thì mở. `REQUIRES_NEW`: luôn mở mới, tạm dừng cái ngoài. `NESTED`: có thì đặt savepoint, chưa có thì như `REQUIRED`.
+- `SUPPORTS`: có thì tham gia, không có thì chạy ngoài transaction. `NOT_SUPPORTED`: tạm dừng transaction đang có. `MANDATORY`: phải có sẵn, không thì exception. `NEVER`: có sẵn thì exception.
+- NESTED: lỗi bên trong chỉ rollback về savepoint, nhưng ngoài rollback thì phần trong mất theo. REQUIRES_NEW commit độc lập, ngoài rollback vẫn giữ (hợp với audit log), đổi lại tốn connection thứ hai.
+- NESTED cần JDBC savepoint, hợp với JdbcTemplate. Với JPA, savepoint chỉ quay lại dữ liệu trong DB, entity trong persistence context thì không.
+:::
+
+:::interview[isolation, timeout và readOnly trong @Transactional làm gì? Isolation.DEFAULT nghĩa là gì?]{level=mid}
+**`isolation` chọn mức cô lập, `timeout` giới hạn số giây của transaction, `readOnly` là gợi ý tối ưu cho transaction chỉ đọc. `Isolation.DEFAULT` nghĩa là không đặt gì, dùng mức mặc định của DB.**
+
+- Mặc định khác nhau: MySQL InnoDB là REPEATABLE READ, PostgreSQL là READ COMMITTED. Cùng một đoạn code, đổi DB là đổi hành vi khi chạy đồng thời.
+- Cả ba chỉ có tác dụng khi method **mở** transaction mới. Method `REQUIRED` tham gia transaction có sẵn thì các thuộc tính này bị bỏ qua lặng lẽ.
+- `timeout` không ngắt code Java đang chạy: Spring đặt query timeout theo thời gian còn lại, quá hạn thì câu SQL kế tiếp lỗi (`TransactionTimedOutException`).
+- `readOnly = true`: Hibernate không dirty checking, không flush; driver có thể báo DB là transaction chỉ đọc, và routing datasource có thể đưa nó sang replica.
+:::
+
 ### Senior
 
 :::interview[Open-session-in-view là gì và vì sao nên tắt?]{level=senior}

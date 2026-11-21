@@ -571,6 +571,14 @@ JVM tháo virtual thread khỏi carrier khi chặn. Bẫy:
 Request sau thấy user/tenant của request trước; value là strong reference trong `ThreadLocalMap` của thread sống mãi (ở app server còn giữ classloader). Luôn `remove()` trong `finally`; khi chuyển ngữ cảnh (MDC, SecurityContext) sang executor khác thì dùng `TaskDecorator` copy vào và dọn sau.
 :::
 
+:::interview[`ForkJoinPool` và work-stealing là gì? Nó liên quan gì tới parallel stream, `CompletableFuture` và virtual thread?]{level=senior}
+**`ForkJoinPool` cho mỗi worker một hàng đợi hai đầu (deque); worker lấy việc ở đầu của mình, hết việc thì "trộm" ở đầu kia của worker khác. Task chia nhỏ đệ quy (fork/join) nhờ vậy được cân tải mà ít tranh chấp.**
+
+- `ForkJoinPool.commonPool()` có `số CPU - 1` thread, dùng chung toàn JVM cho parallel stream và cho `CompletableFuture.*Async` không truyền executor. Một task blocking I/O trong đó làm chậm mọi parallel stream khác của app.
+- Virtual thread chạy trên một `ForkJoinPool` riêng (không phải common pool) làm carrier, mặc định số carrier bằng số CPU; virtual thread block thì unmount khỏi carrier nên carrier không bị giữ.
+- Hợp với tính toán chia được (`RecursiveTask`, sort, duyệt cây), không hợp với I/O. Buộc phải block trong pool thì dùng `ForkJoinPool.managedBlock` để pool bù thread, hoặc đơn giản là executor riêng.
+:::
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu trong phỏng vấn |

@@ -415,6 +415,12 @@ WHERE can't use aggregate functions, while HAVING can use `COUNT(*) >= 2`. If a 
 You need a LEFT JOIN when the result must include entities that "have nothing": every publisher with its book count, including publishers with no books (count with `COUNT(b.book_id)` to get 0).
 :::
 
+:::interview[How do UNION and UNION ALL differ? How is UNION different from JOIN?]{level=junior}
+**`UNION` stacks the results of two queries and removes duplicate rows; `UNION ALL` keeps every row, so it's faster. JOIN combines columns side by side, UNION stacks rows on top of each other.**
+
+Removing duplicates means sorting or hashing the whole result, so default to `UNION ALL` and use `UNION` only when you really need deduplication. Both queries need the same number of columns with compatible types, and column names come from the first query. A JOIN needs a condition linking the tables; a UNION doesn't, it only needs both results to have the same "shape".
+:::
+
 ### Mid
 
 :::interview[Why does putting a right-table condition in WHERE break a LEFT JOIN?]{level=mid}
@@ -441,6 +447,37 @@ For scores 10, 9, 9, 8:
 - `DENSE_RANK` gives 1, 2, 2, 3: ties, no gap.
 
 "Top 5 including ties" uses `DENSE_RANK` or `RANK` depending on the reading. "Exactly one latest row per group" uses `ROW_NUMBER() OVER (PARTITION BY ...)`.
+:::
+
+:::interview[Write SQL for the 2nd (or Nth) highest salary, handling ties and returning NULL if there isn't one.]{level=mid}
+**Rank the salaries with `DENSE_RANK`, take rank N, and wrap it in a scalar subquery so that no rows comes back as NULL.**
+
+```sql
+SELECT (
+  SELECT DISTINCT salary
+  FROM (SELECT salary, DENSE_RANK() OVER (ORDER BY salary DESC) AS rnk
+        FROM employee WHERE salary IS NOT NULL) t
+  WHERE rnk = 2
+) AS second_highest;
+```
+
+`DISTINCT` is needed because several people on the rank-2 salary would make the subquery return several rows and fail. `ROW_NUMBER` is wrong with ties; `LIMIT 1 OFFSET N-1` without the wrapping subquery returns an empty result instead of NULL. Filter out NULLs because PostgreSQL puts NULLs first under `DESC`. For N = 2 there's a short form: `MAX(salary) WHERE salary < (SELECT MAX(salary) ...)`.
+:::
+
+:::interview[How do you find and delete duplicate rows, keep one, and stop duplicates coming back?]{level=mid}
+**Number the rows in each duplicate group with `ROW_NUMBER`, delete everything from number 2 up, then add a unique constraint.**
+
+```sql
+SELECT email, COUNT(*) FROM users GROUP BY email HAVING COUNT(*) > 1;
+
+DELETE FROM users WHERE id IN (
+  SELECT id FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY email ORDER BY id) AS rn
+                  FROM users) t
+  WHERE rn > 1);
+ALTER TABLE users ADD CONSTRAINT uq_users_email UNIQUE (email);
+```
+
+The wrapping `t` is for MySQL, which won't let a subquery read the table being deleted from directly. On a big table, delete in batches. Prevention has to be a unique constraint in the database: an application-side "SELECT then INSERT" check still lets duplicates through when two requests run concurrently; write with `ON DUPLICATE KEY UPDATE` (MySQL) or `ON CONFLICT` (PostgreSQL).
 :::
 
 ### Senior

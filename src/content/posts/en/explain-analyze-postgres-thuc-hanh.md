@@ -516,6 +516,19 @@ For a prefix, the planner turns `LIKE` into a range when the index is in byte or
 `INCLUDE` keeps the column in the leaves only, outside the ordering and without changing uniqueness. Adding it to the key lets you filter and sort on it, but changes uniqueness and makes the tree bigger.
 :::
 
+:::interview[What are partial and expression indexes, and when do you use them?]{level=mid}
+**A partial index only covers rows matching a `WHERE`; an expression index indexes the result of an expression. Use them when queries always filter on the same condition, or always compare on the same expression.**
+
+```sql
+CREATE INDEX ON orders (created_at) WHERE status = 'PENDING';
+CREATE UNIQUE INDEX ON users (lower(email));
+```
+
+- Partial: much smaller when the condition is rare (pending orders, `deleted_at IS NULL`), and cheaper to write; a partial unique index solves "unique among active rows". The query must contain a condition that implies the index's `WHERE`; a bound parameter (`status = $1`) can stop a generic plan from using it.
+- Expression: the query must use exactly that expression (`WHERE lower(email) = ...`); run `ANALYZE` after creating it so the expression gets statistics.
+- MySQL has no partial indexes; functional indexes arrived in 8.0.13.
+:::
+
 ### Senior
 
 :::interview[Does an index on (a, b) remove the Sort from WHERE a BETWEEN x AND y ORDER BY b?]{level=senior}
@@ -531,6 +544,15 @@ The order of `b` is preserved only when `a` is an equality. The options: sort a 
 - Check whether an existing index could be extended instead.
 - Measure the plan before and after on production-sized data; estimate the write and storage cost.
 - After creating it, watch `idx_scan` and write latency.
+:::
+
+:::interview[Beyond B-tree, what index types does PostgreSQL have, and when do you use them?]{level=senior}
+**B-tree for equality, ranges and sorting; GIN for values that contain many elements; GiST for geometry and overlapping ranges; BRIN for very large tables whose data sits in physical order.**
+
+- Hash: `=` only, rarely worth choosing over a B-tree.
+- GIN (inverted index): `jsonb` with `@>`, arrays, full-text search (`tsvector`), `pg_trgm` for `LIKE '%abc%'`. Fast reads; slow writes and builds.
+- GiST: PostGIS, range types (`tstzrange &&`), nearest-neighbour search (`ORDER BY geom <-> point`), exclusion constraints that stop double-booking a room.
+- BRIN: stores only min/max per range of blocks, so a few hundred KB can serve a log table of hundreds of GB filtered by an increasing `created_at`. Useless when values don't correlate with insert order.
 :::
 
 ## Useful phrases for interviews

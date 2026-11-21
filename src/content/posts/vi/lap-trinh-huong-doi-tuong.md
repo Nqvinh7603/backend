@@ -573,6 +573,14 @@ Class top-level chỉ được là `public` hoặc default.
 Chiều ngược lại thoải mái: method instance gọi method static bình thường. Biến static chỉ có một bản cho cả class, khởi tạo một lần khi class được nạp.
 :::
 
+:::interview[Ngoài `new`, còn cách nào tạo object? Class `Object` có những method nào?]{level=junior}
+**Ngoài `new` còn có reflection (`Constructor.newInstance`), `clone()`, deserialization, và gián tiếp qua static factory (`List.of`, `valueOf`) hay builder (bên trong vẫn là `new`).**
+
+`clone()` và deserialization tạo object mà **không** chạy constructor của class đó, nên dễ bỏ qua validate. Spring tạo bean bằng reflection.
+
+Method của `Object`: `equals`, `hashCode`, `toString`, `getClass`, `clone` (protected), `finalize` (protected, deprecated), `wait` (ba bản), `notify`, `notifyAll`. Hay override nhất là `equals`/`hashCode`/`toString`; `getClass`, `wait`, `notify`, `notifyAll` là `final`.
+:::
+
 ### Mid
 
 :::interview[`protected` cho phép truy cập từ đâu? Lớp con ở package khác đọc field `protected` qua một biến kiểu lớp cha được không?]{level=mid}

@@ -357,6 +357,14 @@ It has to scan the clustered index, so it blocks all other updates and inserts. 
 Prevention: index the columns in a write's `WHERE`, split work into small batches (`LIMIT` by PK), run DDL with a short `lock_wait_timeout`.
 :::
 
+:::interview[What are gap locks and next-key locks? How does InnoDB prevent phantoms at REPEATABLE READ?]{level=mid}
+**A gap lock locks the empty space between two index records so nobody can insert there; a next-key lock is a record lock plus the gap lock just before that record.**
+
+- A phantom is a new row that appears when you rerun the same condition. A plain `SELECT` avoids it thanks to the snapshot (a fixed read view). For current reads (`FOR UPDATE`, `UPDATE`, `DELETE`), InnoDB puts next-key locks on every record it scans, so nobody can insert into that range until commit.
+- Gap locks only block inserts, and gap locks don't conflict with each other: two transactions holding the same gap and then both inserting is a deadlock.
+- An equality match on a unique index where the record exists: only a record lock. READ COMMITTED mostly drops gap locking (except for foreign-key and duplicate-key checks).
+:::
+
 ### Senior
 
 :::interview[`data_locks` shows `X,GAP` and `X,GAP,INSERT_INTENTION WAITING` on the same record. What is going on?]{level=senior}

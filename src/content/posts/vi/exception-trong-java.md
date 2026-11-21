@@ -514,12 +514,32 @@ Ngoại lệ: `System.exit()`, JVM crash/bị kill, thread treo vô hạn, daemo
 Lớp cha đứng trước thì handler lớp con không bao giờ tới được, compiler báo lỗi unreachable.
 :::
 
+:::interview[`final`, `finally` và `finalize` khác nhau thế nào?]{level=junior}
+**Chỉ giống tên: `final` là từ khoá khoá lại (biến không gán lại, method không override, class không kế thừa); `finally` là khối luôn chạy sau `try`/`catch`; `finalize()` là method cũ của `Object` mà GC có thể gọi trước khi dọn object.**
+
+`finally` để dọn dẹp, nhưng code mới ưu tiên try-with-resources. `finalize()` deprecated từ Java 9 và bị đánh dấu để xoá từ JDK 18 (JEP 421): không biết khi nào chạy, có thể không bao giờ chạy, lại làm chậm GC. Dọn tài nguyên bằng `AutoCloseable` + try-with-resources; cần lưới an toàn thì dùng `Cleaner`.
+:::
+
 ### Mid
 
 :::interview[try-with-resources giải quyết vấn đề gì, suppressed exception là gì?]{level=mid}
 **Nó tự đóng `AutoCloseable` theo thứ tự ngược, và không để exception của `close()` đè mất exception gốc.**
 
 Thân `try` và `close()` cùng ném thì exception của thân là chính, exception của `close()` gắn vào `getSuppressed()`. Viết tay trong `finally` thì exception gốc hay bị đè mất.
+:::
+
+:::interview[Tự tạo exception thì kế thừa `Exception` hay `RuntimeException`? Gói exception thế nào cho đúng? `Error` khác `Exception` ra sao?]{level=mid}
+**Mặc định kế thừa `RuntimeException`; chỉ kế thừa `Exception` (checked) khi người gọi thật sự có cách phục hồi và bạn muốn compiler bắt họ xử lý.**
+
+```java
+public class PaymentFailedException extends RuntimeException {
+    public PaymentFailedException(String orderId, Throwable cause) {
+        super("Payment failed for order " + orderId, cause);   // giữ cause
+    }
+}
+```
+
+Bắt lỗi tầng dưới (`SQLException`, `IOException`) để ném lỗi của tầng mình thì luôn truyền `cause`; quên là log mất stack trace gốc ("Caused by"). Đặt tên theo nghiệp vụ và kèm dữ liệu cần để debug (id). Spring `@Transactional` mặc định chỉ rollback với unchecked exception và `Error`, thêm một lý do chọn `RuntimeException`. `Error` (`OutOfMemoryError`, `StackOverflowError`) là sự cố của JVM hay môi trường mà app thường không cứu được, nên code nghiệp vụ không bắt `Error` hay `Throwable`.
 :::
 
 ### Senior

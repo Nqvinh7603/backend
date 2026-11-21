@@ -457,6 +457,18 @@ Ví dụ: `orders.map(Order::skus)` cho `Stream<List<String>>`, còn `orders.fla
 Mỗi stream chỉ có một thao tác kết thúc; gọi thêm ném `IllegalStateException`. Thao tác trung gian chia thành stateless và stateful (`sorted`, `distinct`).
 :::
 
+:::interview[Functional interface là gì? Kể các interface có sẵn hay dùng.]{level=junior}
+**Interface có đúng một abstract method; lambda và method reference là cách viết gọn một instance của nó, nên lambda chỉ dùng được ở chỗ mong đợi một functional interface.**
+
+`Function<T, R>` biến đổi (`map`), `Predicate<T>` trả boolean (`filter`), `Supplier<T>` tạo giá trị không cần đầu vào (`orElseGet`), `Consumer<T>` nhận giá trị và không trả gì (`forEach`), `UnaryOperator<T>` vào ra cùng kiểu (`replaceAll`). Method `default`, `static` và method trùng với `Object` (như `equals`) không tính. `@FunctionalInterface` không bắt buộc nhưng giúp compiler báo lỗi khi ai đó thêm abstract method thứ hai. Cùng một lambda có thể thành `Runnable` hay `Supplier` tuỳ kiểu đích (target typing).
+:::
+
+:::interview[Có mấy loại method reference? Khi nào nên dùng thay cho lambda?]{level=junior}
+**Bốn loại: static method (`Integer::parseInt`), method của một object cụ thể (`System.out::println`), method của chính tham số (`String::length`), và constructor (`ArrayList::new`).**
+
+Dùng khi lambda chỉ chuyển tham số sang đúng một method có sẵn: `map(User::email)` dễ đọc hơn `map(u -> u.email())`. Giữ lambda khi có thêm logic, khi cần đổi thứ tự tham số, hoặc khi reference mơ hồ vì method có nhiều overload. Nhớ là bound reference như `config.prefix()::concat` tính `config.prefix()` ngay lúc tạo, còn lambda tính lại mỗi lần gọi.
+:::
+
 ### Mid
 
 :::interview[Vì sao stream lười? Lợi ích cụ thể là gì?]{level=mid}
@@ -475,6 +487,23 @@ Ví dụ `toMap(Order::customer, Order::amount, Math::max)` giữ đơn lớn nh
 **`Stream.toList()` trả list không sửa được; `Collectors.toList()` hiện trả `ArrayList` sửa được (dù không được đặc tả). Thay hàng loạt không an toàn nếu có chỗ gọi `add`/`remove` trên kết quả.**
 
 Lỗi sẽ là `UnsupportedOperationException` lúc chạy, không phải lúc biên dịch. `toList()` vẫn nhận `null`, còn `toUnmodifiableList()` thì không. Khi migrate, tìm chỗ sửa kết quả hoặc dùng `toCollection(ArrayList::new)` cho chỗ cần mutable.
+:::
+
+:::interview[Dùng `Optional` thế nào cho đúng? `orElse` khác `orElseGet` ra sao? Vì sao không dùng làm field hay tham số?]{level=mid}
+**`Optional` là kiểu trả về để nói "có thể không có kết quả"; `orElse(x)` luôn tính `x`, `orElseGet(supplier)` chỉ tính khi rỗng.**
+
+- `findUser(id).orElse(createGuest())` vẫn gọi `createGuest()` kể cả khi tìm thấy user; giá trị tốn kém hoặc có side effect thì dùng `orElseGet`. Rỗng là lỗi thì `orElseThrow(...)`.
+- Field: `Optional` không `Serializable`, thêm một object cho mỗi field, JPA và Jackson xử lý vụng; để field nullable, trả `Optional` từ getter nếu cần.
+- Tham số: người gọi vẫn truyền `null` được, nên method phải kiểm cả `null` lẫn rỗng; dùng overload hoặc tham số nullable có ghi rõ.
+- Không trả `Optional<List<T>>`, trả list rỗng. `isPresent()` + `get()` chỉ là `!= null` viết dài hơn; dùng `map`, `filter`, `ifPresentOrElse`.
+:::
+
+:::interview[`reduce` và `collect` khác nhau thế nào? Stream khác Collection ra sao, dùng lại được không? `findFirst` hay `findAny`?]{level=mid}
+**`reduce` gộp thành một giá trị mới bằng phép kết hợp bất biến (tổng, max); `collect` đổ phần tử vào một container mutable (list, map, `StringBuilder`).**
+
+- Dùng `reduce` để nối chuỗi hay thêm vào list là tạo object mới mỗi bước (nối chuỗi thành O(n²)) hoặc sai khi parallel; việc đó là của `collect` và `joining`.
+- Collection chứa dữ liệu, duyệt bao nhiêu lần cũng được. Stream là pipeline tính lười trên một nguồn và chỉ dùng **một lần**: gọi thao tác kết thúc lần hai ném `IllegalStateException: stream has already been operated upon or closed`. Cần lại thì tạo stream mới, ví dụ qua `Supplier<Stream<T>>`.
+- `findFirst` giữ thứ tự gặp (encounter order); `findAny` trả phần tử nào cũng được, nhanh hơn trên parallel stream vì không phải chờ phần đầu. Stream tuần tự thường trả như nhau, nhưng đừng dựa vào điều đó.
 :::
 
 ### Senior

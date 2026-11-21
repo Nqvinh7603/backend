@@ -459,6 +459,14 @@ PostgreSQL tries every order up to `join_collapse_limit` = 8 tables; beyond that
 The costs: slower planning with many partitions, PK/unique constraints must include the partition key, foreign keys are restricted, and every partition adds a set of indexes to maintain. For a table with a few hundred thousand rows, queries under 10 ms and indexes that fit in RAM, partitioning only adds work. Signs it's worth considering: tens or hundreds of millions of rows, queries that always filter on time, and a need to delete by month with `DROP`/`DETACH PARTITION` instead of `DELETE`.
 :::
 
+:::interview[To filter by another table, should you use EXISTS, IN or JOIN?]{level=mid}
+**If you only need to know "is there a related row", use `EXISTS` or `IN` (a semi-join); use a JOIN when you need columns from the other table, because a JOIN multiplies rows when the other side has several matches.**
+
+- MySQL 8 and PostgreSQL both turn `IN (subquery)` and `EXISTS` into the same semi-join, so performance is usually the same; the "EXISTS beats IN" advice mostly holds for very old MySQL.
+- Filtering with a JOIN means adding `DISTINCT` to remove duplicates, which costs an extra sort or hash.
+- For negation, use `NOT EXISTS`; avoid `NOT IN` when the subquery can return NULL (you get an empty result). `LEFT JOIN ... WHERE b.id IS NULL` is also correct but states the intent less clearly.
+:::
+
 ### Senior
 
 :::interview[You partition an orders table by created_at. What can break?]{level=senior}

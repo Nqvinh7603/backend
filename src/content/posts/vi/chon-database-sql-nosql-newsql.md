@@ -263,6 +263,20 @@ Khoá ngẫu nhiên (UUIDv4) làm tệ hơn vì chèn vào giữa cây, gây pag
 Vì vậy OLTP dùng row-store, báo cáo dùng columnar, nối bằng CDC hoặc Kafka.
 :::
 
+:::interview[ACID khác BASE thế nào? Eventual consistency trong thực tế nghĩa là gì?]{level=mid}
+**ACID hứa mỗi transaction trọn vẹn, nhất quán, cô lập và bền; BASE (Basically Available, Soft state, Eventually consistent) chấp nhận dữ liệu tạm lệch giữa các bản sao để luôn phục vụ được và scale ngang.**
+
+Eventually consistent nghĩa là nếu ngừng ghi thì mọi bản sao sẽ hội tụ về cùng giá trị, nhưng không hứa khi nào. Thực tế: vừa sửa profile, tải lại vẫn thấy bản cũ; số like nhảy lên xuống; hai người cùng mua được món hàng cuối. Ứng dụng phải tự lo: đọc từ nơi vừa ghi (read-your-writes), thao tác idempotent, giải quyết xung đột (version, last-write-wins) và job đối soát. Nhiều hệ cho chọn mức nhất quán theo từng câu, như Cassandra `QUORUM` hay strongly consistent read của DynamoDB.
+:::
+
+:::interview[MongoDB: khi nào embed document con, khi nào tham chiếu (reference)?]{level=mid}
+**Embed khi dữ liệu con thuộc về cha, luôn đọc cùng nhau và số lượng có giới hạn; reference khi dữ liệu con tăng không giới hạn, được dùng chung, hoặc hay được đọc và sửa riêng.**
+
+- Embed: một lần đọc là đủ, cập nhật trong một document là atomic. Ví dụ: địa chỉ trong user, các dòng hàng trong đơn hàng.
+- Reference: tránh document phình (giới hạn 16 MB) và trùng lặp; đổi lại phải đọc hai lần hoặc dùng `$lookup`. Ví dụ: bình luận của bài viết, sản phẩm trong đơn hàng (chỉ chép lại tên và giá lúc mua).
+- Quy tắc: thiết kế theo câu truy vấn, không theo chuẩn hoá. Một mảng có thể dài mãi là dấu hiệu nên tách ra.
+:::
+
 ### Senior
 
 :::interview[Hệ thống cần 3.000 TPS ghi, consistency mạnh. Bạn chọn gì?]{level=senior}
@@ -288,6 +302,15 @@ Thêm: chưa đủ ANSI SQL, một số tính năng PostgreSQL/MySQL không có,
 **CAP: khi mạng bị chia, hệ phân tán phải chọn trả lời (A) hoặc trả lời đúng bản mới nhất (C). P không phải tuỳ chọn.**
 
 MySQL một node không phân tán nên không thuộc tam giác. Có replica bất đồng bộ thì đọc replica có thể cũ (bỏ C), failover có thể mất ghi. PACELC nhắc thêm: lúc bình thường vẫn phải đổi độ trễ lấy consistency.
+:::
+
+:::interview[B-tree và LSM-tree khác nhau thế nào? Vì sao hệ ghi nhiều chọn LSM?]{level=senior}
+**B-tree sửa tại chỗ trên page nên đọc nhanh nhưng ghi ngẫu nhiên; LSM-tree ghi tuần tự vào bộ nhớ và file mới rồi gộp sau, nên ghi rất nhanh nhưng đọc và compaction tốn hơn.**
+
+- LSM: ghi vào WAL và memtable, đầy thì flush thành SSTable bất biến; compaction gộp file ở nền. Đọc có thể phải xem nhiều tầng, bloom filter giúp bỏ qua file không chứa key.
+- Write amplification (một byte ứng dụng ghi thành bao nhiêu byte xuống đĩa): B-tree ghi lại cả page cho một thay đổi nhỏ; LSM ghi lại dữ liệu nhiều lần qua các vòng compaction, nhưng toàn ghi tuần tự.
+- Read amplification (số lần đọc cho một truy vấn): B-tree thấp và ổn định; LSM cao hơn, nhất là range scan. LSM còn có space amplification vì giữ bản cũ tới khi compaction.
+- Vì thế log, metrics, message, time series hay dùng LSM (Cassandra, RocksDB, ScyllaDB); OLTP đọc nhiều dùng B-tree (InnoDB, PostgreSQL).
 :::
 
 ## Từ vựng tiếng Anh

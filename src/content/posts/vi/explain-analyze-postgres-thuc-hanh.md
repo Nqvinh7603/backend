@@ -516,6 +516,19 @@ Với prefix, planner đổi `LIKE` thành range khi index theo thứ tự byte 
 `INCLUDE` để cột ở lá, không tham gia sắp xếp, không đổi nghĩa unique. Thêm vào khoá thì lọc và sắp xếp được theo cột đó, nhưng đổi unique và làm cây to hơn.
 :::
 
+:::interview[Partial index và expression index là gì, khi nào dùng?]{level=mid}
+**Partial index chỉ index những dòng thoả một `WHERE`; expression index index kết quả của một biểu thức. Dùng khi query luôn lọc cùng một điều kiện, hoặc luôn so sánh trên cùng một biểu thức.**
+
+```sql
+CREATE INDEX ON orders (created_at) WHERE status = 'PENDING';
+CREATE UNIQUE INDEX ON users (lower(email));
+```
+
+- Partial: index nhỏ hẳn khi điều kiện hiếm (đơn đang chờ, `deleted_at IS NULL`), ghi cũng rẻ hơn; partial unique giải bài "unique trong số dòng còn hiệu lực". Query phải chứa điều kiện suy ra được `WHERE` của index; tham số bind (`status = $1`) có thể làm generic plan không dùng được nó.
+- Expression: query phải viết đúng biểu thức đó (`WHERE lower(email) = ...`); chạy `ANALYZE` sau khi tạo để có statistics cho biểu thức.
+- MySQL không có partial index; functional index có từ 8.0.13.
+:::
+
 ### Senior
 
 :::interview[Index (a, b) có giúp WHERE a BETWEEN x AND y ORDER BY b bỏ Sort không?]{level=senior}
@@ -531,6 +544,15 @@ Thứ tự của `b` chỉ được giữ khi `a` là điều kiện bằng. L�
 - Kiểm tra index hiện có mở rộng được không.
 - Đo plan trước/sau trên dữ liệu cỡ production; ước lượng ảnh hưởng ghi và dung lượng.
 - Sau khi tạo, theo dõi `idx_scan` và độ trễ ghi.
+:::
+
+:::interview[Ngoài B-tree, PostgreSQL có những loại index nào và dùng khi nào?]{level=senior}
+**B-tree cho so sánh bằng, khoảng và sắp xếp; GIN cho giá trị chứa nhiều phần tử; GiST cho hình học và khoảng chồng lấn; BRIN cho bảng rất lớn mà dữ liệu nằm theo thứ tự vật lý.**
+
+- Hash: chỉ `=`, ít khi đáng chọn hơn B-tree.
+- GIN (inverted index): `jsonb` với `@>`, mảng, full-text search (`tsvector`), `pg_trgm` cho `LIKE '%abc%'`. Đọc nhanh; ghi và build chậm.
+- GiST: PostGIS, range type (`tstzrange &&`), tìm điểm gần nhất (`ORDER BY geom <-> point`), exclusion constraint chống đặt phòng trùng giờ.
+- BRIN: chỉ lưu min/max cho từng dãy block, nên vài trăm KB cũng đủ cho bảng log hàng trăm GB lọc theo `created_at` tăng dần. Vô dụng khi giá trị không tương quan với thứ tự ghi.
 :::
 
 ## Từ vựng tiếng Anh

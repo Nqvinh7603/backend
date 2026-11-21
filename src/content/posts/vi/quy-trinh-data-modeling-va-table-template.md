@@ -557,6 +557,14 @@ Sửa bằng cập nhật nguyên tử `SET count = count + 1` trong SQL, hoặc
 Ví dụ feed theo quốc gia của tác giả: thêm `author_country` vào `post` và index `(author_country, created_at)` giảm từ 125.000 buffer xuống 23. Điều kiện: dữ liệu nguồn ít đổi, một cơ chế đồng bộ duy nhất, và job đối soát.
 :::
 
+:::interview[Trigger là gì? Có rủi ro gì, khi nào nên và không nên dùng?]{level=mid}
+**Trigger là code trong DB tự chạy trước hoặc sau INSERT, UPDATE, DELETE trên một bảng; mạnh vì không ai ghi lách được, nhưng giấu logic khỏi ứng dụng.**
+
+- Rủi ro: đọc code và review không thấy; mỗi câu ghi chậm thêm (MySQL chạy trigger cho từng dòng); trigger gọi trigger khó debug; bulk load và migration bị ảnh hưởng; khó test, khó chuyển DB.
+- Nên dùng cho việc nhỏ, thuần dữ liệu, phải đúng bất kể ai ghi: cập nhật `updated_at`, ghi bảng history/audit, ràng buộc mà CHECK không diễn đạt được.
+- Tránh cho logic nghiệp vụ, gọi hệ thống ngoài hay phát event; việc phát event dùng outbox hoặc CDC.
+:::
+
 ### Senior
 
 :::interview[Bạn có bỏ ràng buộc khoá ngoại không?]{level=senior}

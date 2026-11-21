@@ -357,6 +357,14 @@ Nó phải quét clustered index, nên chặn mọi update và insert khác. Ở
 Cách phòng: index cho cột trong `WHERE` của câu ghi, chia batch nhỏ (`LIMIT` theo PK), chạy DDL với `lock_wait_timeout` ngắn.
 :::
 
+:::interview[Gap lock và next-key lock là gì? InnoDB chặn phantom ở REPEATABLE READ thế nào?]{level=mid}
+**Gap lock khoá khoảng trống giữa hai bản ghi trong index để không ai insert vào đó; next-key lock là record lock cộng gap lock ngay trước bản ghi.**
+
+- Phantom là dòng mới xuất hiện khi chạy lại cùng điều kiện. `SELECT` thường tránh được nhờ snapshot (read view cố định). Current read (`FOR UPDATE`, `UPDATE`, `DELETE`) thì InnoDB đặt next-key lock trên mọi bản ghi đã quét, nên không ai chèn vào khoảng đó tới khi commit.
+- Gap lock chỉ chặn insert, và các gap lock không xung đột nhau: hai transaction cùng giữ một gap rồi cùng insert là deadlock.
+- So sánh bằng trên unique index, bản ghi có tồn tại: chỉ còn record lock. READ COMMITTED gần như không dùng gap lock (trừ kiểm tra foreign key và duplicate key).
+:::
+
 ### Senior
 
 :::interview[Đọc `data_locks` thấy `X,GAP` và `X,GAP,INSERT_INTENTION WAITING` trên cùng một bản ghi. Chuyện gì đang xảy ra?]{level=senior}

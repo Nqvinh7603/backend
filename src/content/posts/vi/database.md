@@ -513,6 +513,12 @@ File còn dẫn tới dư thừa và không nhất quán (cùng dữ liệu ché
 - `yes_no`, `true_false` là kiểu ánh xạ cũ của Hibernate 5, không phải kiểu cột.
 :::
 
+:::interview[DDL, DML, DCL và TCL là gì?]{level=junior}
+**Bốn nhóm lệnh SQL: DDL định nghĩa cấu trúc (`CREATE`, `ALTER`, `DROP`, `TRUNCATE`), DML thao tác dữ liệu (`SELECT`, `INSERT`, `UPDATE`, `DELETE`), DCL phân quyền (`GRANT`, `REVOKE`), TCL điều khiển transaction (`COMMIT`, `ROLLBACK`, `SAVEPOINT`).**
+
+Điểm hay bị hỏi: ở MySQL, DDL tự commit transaction đang mở và không rollback được; PostgreSQL cho DDL nằm trong transaction (trừ vài lệnh như `CREATE INDEX CONCURRENTLY`), nên migration lỗi giữa chừng rollback sạch. Có nơi tách `SELECT` ra thành nhóm riêng là DQL.
+:::
+
 ### Mid
 
 :::interview[`NOT IN` có bẫy gì?]{level=mid}

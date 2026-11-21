@@ -576,6 +576,14 @@ Use `auto_explain` and tracing to tell them apart.
 - When the planner gets a single query wrong, the cause is usually a bad estimate or an index that doesn't match the query; fix that first.
 :::
 
+:::interview[How do you size the InnoDB buffer pool? What are the signs it's too small?]{level=senior}
+**Set `innodb_buffer_pool_size` to hold the working set (the hot data and indexes), typically 50–75% of RAM on a MySQL-only machine, leaving the rest for the OS and per-connection memory.**
+
+- Signs it's too small: `Innodb_buffer_pool_reads` (reads from disk) is a meaningful share of `Innodb_buffer_pool_read_requests`; high read IOPS under unchanged load; `Innodb_buffer_pool_wait_free` > 0; old queries slowing down as data grows; latency spikes after every report that scans a big table.
+- Too big hurts too: a swapping server is worse than reading from disk.
+- It's resizable online since 5.7; `innodb_dedicated_server=ON` sizes it from RAM. PostgreSQL differs: `shared_buffers` is usually only about 25% of RAM because it also relies on the OS page cache.
+:::
+
 ## Useful phrases for interviews
 
 - "Before adding anything, I'd run EXPLAIN with ANALYZE and BUFFERS on production-sized data."

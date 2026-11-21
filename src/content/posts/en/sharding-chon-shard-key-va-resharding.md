@@ -355,6 +355,24 @@ The source of truth is still the table sharded by user. The copy is updated thro
 - In practice: tens to a few hundred vnodes for a client-side distributed cache; for a database, follow the product's default. Alternatives: rendezvous hashing (no ring) or fixed hash slots like Redis Cluster (16,384 slots, moved whole).
 :::
 
+:::interview[Multi-tenant data design: a shared table with tenant_id, a schema per tenant, or a database per tenant?]{level=senior}
+**Three increasing levels of isolation; the more isolated, the safer and easier to move out, but the more expensive to run. A common mix: small tenants share tables, big tenants get their own.**
+
+- Shared table: cheap, one migration for everyone, holds tens of thousands of tenants; the risks are a forgotten `WHERE tenant_id` leaking data, and a big tenant slowing the others down. Put `tenant_id` first in the primary key and indexes, and use it as the shard key too.
+- Schema per tenant: better isolation, per-tenant backup/restore; but migrations run N times and the catalog bloats with thousands of schemas.
+- Database per tenant: strongest isolation, suits big customers who need their own data or region; costs the most connections and money.
+
+For the shared-table model, PostgreSQL Row-Level Security is a safety net; the application runs `SET LOCAL app.tenant_id` at the start of each transaction:
+
+```sql
+ALTER TABLE orders ENABLE ROW LEVEL SECURITY;
+CREATE POLICY tenant_isolation ON orders
+  USING (tenant_id = current_setting('app.tenant_id')::bigint);
+```
+
+The table owner bypasses policies unless you turn on `FORCE ROW LEVEL SECURITY`.
+:::
+
 ## Useful phrases for interviews
 
 - "The shard key must appear in every hot query."

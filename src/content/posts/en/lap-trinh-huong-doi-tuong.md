@@ -573,6 +573,14 @@ A top-level class can only be `public` or package-private.
 The other direction is fine: instance methods call static methods freely. A static variable has exactly one copy per class, initialized once when the class is loaded.
 :::
 
+:::interview[Besides `new`, how else can you create an object? What methods does `Object` have?]{level=junior}
+**Besides `new` there's reflection (`Constructor.newInstance`), `clone()`, deserialization, and indirectly static factories (`List.of`, `valueOf`) or builders (which still call `new` inside).**
+
+`clone()` and deserialization create objects **without** running that class's constructor, so validation is easy to skip. Spring creates beans with reflection.
+
+`Object`'s methods: `equals`, `hashCode`, `toString`, `getClass`, `clone` (protected), `finalize` (protected, deprecated), `wait` (three overloads), `notify`, `notifyAll`. The usual overrides are `equals`/`hashCode`/`toString`; `getClass`, `wait`, `notify` and `notifyAll` are `final`.
+:::
+
 ### Mid
 
 :::interview[Where can a `protected` member be accessed from? Can a subclass in another package read a `protected` field through a parent-typed variable?]{level=mid}

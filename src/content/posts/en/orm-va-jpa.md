@@ -685,6 +685,15 @@ The pool avoids a TCP connect plus login per request. At most 10 transactions ho
 In a Spring Boot project I usually use JPA for aggregate-based writes. Complex read queries (reports, window functions) go through native queries, JdbcTemplate or jOOQ. All three prevent SQL injection equally well with bind parameters; the difference is how clearly you can see the SQL.
 :::
 
+:::interview[How do you insert 1,000 or 1,000,000 rows quickly?]{level=mid}
+**Cut round trips and commits: put many rows in one statement or use JDBC batching and commit in chunks; for millions of rows, use the database's bulk loader.**
+
+- Thousands of rows: `JdbcTemplate.batchUpdate`, or Hibernate `hibernate.jdbc.batch_size` (no IDENTITY ids, `flush()` + `clear()` after each chunk). Use one transaction, don't commit row by row.
+- MySQL Connector/J only really combines a batch with `rewriteBatchedStatements=true`: the driver rewrites it into `INSERT ... VALUES (...), (...)`. Without the flag, the batch still goes one statement at a time. The PostgreSQL driver has a similar `reWriteBatchedInserts=true`.
+- Millions of rows: `COPY ... FROM STDIN` (PostgreSQL, via `CopyManager`) or `LOAD DATA INFILE` (MySQL), many times faster than INSERT. When loading a new table, create indexes after the load.
+- Chunk into a few thousand rows so no transaction grows too big (undo/WAL, long-held locks, replication lag).
+:::
+
 ### Senior
 
 :::interview[Why does GenerationType.IDENTITY disable batch inserts? Which id strategy would you pick?]{level=senior}

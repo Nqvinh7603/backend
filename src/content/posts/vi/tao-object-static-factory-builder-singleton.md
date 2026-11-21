@@ -540,6 +540,15 @@ Dùng copy constructor (`new Itinerary(other)`) hoặc copy factory (`Itinerary.
 Cấp phát object nhỏ trong Java rất rẻ nhờ TLAB và GC thế hệ, nên object pool tự viết cho object nhẹ thường chậm hơn và thêm lỗi đồng bộ, còn làm object sống lâu lên old generation. Pool chỉ đáng cho tài nguyên đắt hoặc có giới hạn bên ngoài: connection database, thread. Đo trước khi tối ưu: cộng dồn bằng `Long` chậm hơn `long` khoảng 5 lần là con số đáng sửa; một `new` trong request thì không.
 :::
 
+:::interview[Java serialization hoạt động thế nào: `Serializable`, `transient`, `serialVersionUID`? Vì sao nên tránh?]{level=mid}
+**`Serializable` là marker interface cho `ObjectOutputStream` ghi cả đồ thị object ra byte; field `transient` và `static` không được ghi; `serialVersionUID` là số phiên bản để kiểm class lúc đọc còn tương thích không.**
+
+- Không tự khai `serialVersionUID` thì JVM tự tính từ cấu trúc class: thêm một method là đổi số, đọc dữ liệu cũ ném `InvalidClassException`.
+- Lúc deserialize, constructor của class `Serializable` **không** chạy; chỉ constructor không tham số của lớp cha đầu tiên không `Serializable` chạy. Field `transient` nhận giá trị mặc định (`null`, 0), và validate trong constructor bị bỏ qua.
+- `Externalizable` bắt bạn tự viết `writeExternal`/`readExternal` và cần constructor public không tham số.
+- Nên tránh vì `readObject` dựng được bất kỳ class nào trên classpath: dữ liệu từ ngoài là cửa cho remote code execution qua "gadget chain" (vụ Apache Commons Collections). Format cũng khó tiến hoá. Dùng JSON hoặc Protobuf; bắt buộc đọc thì đặt `ObjectInputFilter` (Java 9+) với allow-list.
+:::
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu tiếng Anh dùng trong phỏng vấn |

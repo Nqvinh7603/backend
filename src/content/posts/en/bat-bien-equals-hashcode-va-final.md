@@ -393,6 +393,17 @@ Benefits: thread safety without locks, safe map keys, easier reasoning, cacheabi
 - Records don't suit JPA entities (no-arg constructor, proxies, mutable fields), but they're great for DTOs, value objects and map keys.
 :::
 
+:::interview[What is the `equals` contract? Should you use `getClass()` or `instanceof` when inheritance is involved?]{level=mid}
+**Five rules: reflexive (`x.equals(x)`), symmetric, transitive, consistent (same answer on repeated calls while fields don't change), and `x.equals(null)` is always `false`, never an exception.**
+
+Inheritance is where it breaks. Take `Point(1,2)` and `ColorPoint(1,2,RED)`: if `Point.equals` uses `instanceof` and `ColorPoint.equals` also compares color, then `p.equals(cp)` is `true` but `cp.equals(p)` is `false`, so symmetry is gone; patch symmetry and you lose transitivity.
+
+- `getClass() != o.getClass()`: keeps the contract, but a subclass (including a Hibernate proxy) never equals its parent.
+- `instanceof`: safe when `equals` is `final` or subclasses add no fields that take part in the comparison.
+
+There's no way to add a field to `equals` in a subclass and keep the contract; use composition (`ColorPoint` holds a `Point`), or a `record`/`final` class.
+:::
+
 ### Senior
 
 :::interview[You change a `public static final int` in a shared library and redeploy the library, but another service still uses the old value. Why?]{level=senior}

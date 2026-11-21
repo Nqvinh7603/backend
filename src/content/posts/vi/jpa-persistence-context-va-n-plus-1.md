@@ -390,6 +390,14 @@ Thường gặp ở controller hoặc lúc Jackson serialize entity. Fetch bằn
 Factory nặng (đọc mapping, dựng metamodel), tạo một lần cho cả ứng dụng. `EntityManager` giữ map entity, snapshot cho dirty checking, hàng đợi câu SQL chưa flush, và không có đồng bộ nội bộ. Hai thread dùng chung một cái thì dirty checking và thứ tự flush lẫn lộn. `@PersistenceContext` (hoặc constructor injection trong Spring Boot) cho bạn một shared proxy: mỗi lời gọi tìm `EntityManager` của transaction đang chạy trên thread đó. Vì vậy repository singleton vẫn an toàn, miễn là không tự giữ một `EntityManager` tạo bằng tay trong field.
 :::
 
+:::interview[Projection trong Spring Data JPA là gì, sao không load luôn entity?]{level=mid}
+**Projection chỉ SELECT những cột cần và trả về interface hoặc DTO/record thay vì entity managed; nhẹ hơn vì không vào persistence context, không dirty checking, không lazy loading.**
+
+- Interface projection: khai báo các getter, ví dụ `List<OrderSummary> findByStatus(Status s)`. Interface "đóng" (getter khớp thuộc tính) thì SQL chỉ chọn đúng cột; dùng `@Value` với SpEL (open projection) thì Spring vẫn load cả entity.
+- DTO/record: `@Query("select new com.shop.OrderRow(o.id, o.total) from Order o ...")`, hoặc để record làm kiểu trả về của derived query.
+- Lợi: ít cột, ít dữ liệu qua mạng, có thể Index Only Scan, không có lazy proxy nên không N+1, không giữ snapshot trong bộ nhớ. Hợp với màn hình danh sách và API đọc; cần sửa dữ liệu thì mới load entity.
+:::
+
 ### Senior
 
 :::interview[N+1 là gì, phát hiện và xử lý thế nào?]{level=senior}

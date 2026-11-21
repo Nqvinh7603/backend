@@ -571,6 +571,31 @@ Nhiều thread cùng thấy `left == 1`, cùng qua `if`, rồi cùng trừ, tồ
 - Thread dump chỉ bắt được deadlock (`Found one Java-level deadlock`). Livelock và starvation phải nhận ra qua metric: CPU cao mà throughput bằng 0, hoặc một loại request luôn timeout.
 :::
 
+:::interview[`synchronized` và `ReentrantLock` khác nhau thế nào? Khi nào dùng `ReadWriteLock` hay `StampedLock`?]{level=mid}
+**Cùng ngữ nghĩa khoá (loại trừ lẫn nhau, reentrant, happens-before); `ReentrantLock` thêm những thứ `synchronized` không có, đổi lại bạn phải tự `unlock()` trong `finally`.**
+
+- `tryLock()` / `tryLock(timeout)`: không lấy được khoá thì làm việc khác thay vì đứng chờ mãi, một cách tránh deadlock.
+- `lockInterruptibly()`: thread đang chờ khoá vẫn bị interrupt được; thread chờ `synchronized` thì không.
+- `new ReentrantLock(true)`: fair, ai chờ trước vào trước; chậm hơn rõ nên chỉ bật khi starvation là vấn đề thật.
+- Nhiều `Condition` trên một lock (`notFull`, `notEmpty`) thay cho một `wait`/`notify` chung của monitor.
+
+Mặc định dùng `synchronized` (gọn, JVM tự nhả khoá). `ReentrantReadWriteLock` khi đọc nhiều ghi ít và phần đọc đủ dài; `StampedLock` thêm optimistic read cho đường đọc rất nóng, nhưng không reentrant và không có `Condition`. Trước JDK 24, `synchronized` quanh I/O làm virtual thread bị pinning nên hay được khuyên đổi sang `ReentrantLock`; JDK 24 (JEP 491) đã bỏ hạn chế đó.
+:::
+
+:::interview[CAS là gì? Các class `Atomic*` hoạt động thế nào, và khác `volatile` ở đâu?]{level=mid}
+**CAS (compare-and-swap) là một lệnh CPU nguyên tử: "nếu giá trị hiện tại vẫn là `expected` thì ghi `new`, không thì báo thất bại". `Atomic*` giữ giá trị trong một field `volatile` và cập nhật bằng CAS, ai chen vào thì thử lại.**
+
+```java
+int prev, next;
+do {
+    prev = value.get();
+    next = prev + 1;
+} while (!value.compareAndSet(prev, next));   // có thread khác đổi giữa chừng thì lặp lại
+```
+
+`volatile` chỉ cho visibility nên `count++` vẫn mất lượt; `AtomicInteger` cho cả visibility lẫn đọc-sửa-ghi nguyên tử trên **một** biến mà không cần khoá (lock-free). Tranh chấp cao thì vòng CAS lặp nhiều, tốn CPU; khi đó `LongAdder` (chia ra nhiều ô đếm, cộng lại khi đọc) nhanh hơn. Bất biến trên nhiều biến cùng lúc thì quay về lock.
+:::
+
 ### Senior
 
 :::interview[Deadlock là gì, phát hiện và phòng tránh thế nào?]{level=senior}

@@ -447,6 +447,23 @@ Hay sai: thiếu proxy lười nên mọi thứ đi primary (connection lấy tr
 - Đọc phân tích nặng: đẩy sang kho phân tích (columnar) bằng CDC thay vì chạy trên replica.
 :::
 
+:::interview[Backup và point-in-time recovery làm thế nào? RPO, RTO là gì? Vì sao replica không phải là backup?]{level=senior}
+**Backup gồm bản full định kỳ cộng log liên tục (binlog hoặc WAL) để khôi phục tới đúng một thời điểm. RPO là lượng dữ liệu chấp nhận mất, RTO là thời gian chấp nhận để hệ thống chạy lại.**
+
+- PITR: restore bản full gần nhất rồi replay log tới ngay trước sự cố (ví dụ trước câu `DELETE` thiếu `WHERE`). PostgreSQL: `pg_basebackup` + WAL archive, đặt `recovery_target_time`. MySQL: XtraBackup hoặc dump + `mysqlbinlog --stop-datetime`.
+- RPO quyết định log phải được chép ra ngoài thường xuyên cỡ nào; RTO quyết định kích cỡ bản full, tốc độ replay, có khi cần snapshot đĩa hoặc delayed replica.
+- Replica chép trung thành cả lỗi: `DROP TABLE` hay bug xoá dữ liệu sang tới replica trong vài mili giây. Backup phải độc lập (khác tài khoản/region, không sửa được) và giữ lịch sử.
+- Backup chưa từng restore thử thì chưa chắc là backup: diễn tập restore định kỳ và đo RTO thật.
+:::
+
+:::interview[Binlog có những format nào? Physical streaming và logical replication của PostgreSQL khác nhau ra sao?]{level=senior}
+**STATEMENT ghi câu SQL, ROW ghi giá trị từng dòng bị đổi, MIXED dùng STATEMENT và chuyển sang ROW khi câu không an toàn; MySQL 8 mặc định ROW.**
+
+- STATEMENT gọn nhưng có thể cho kết quả khác trên replica với câu không tất định (`UUID()`, `UPDATE ... LIMIT` không `ORDER BY`). ROW luôn đúng và là nền cho CDC như Debezium, nhưng binlog to khi một câu sửa triệu dòng (giảm bằng `binlog_row_image=MINIMAL`). Từ 8.0.34, `binlog_format` bị deprecate, hướng tới chỉ còn ROW.
+- PostgreSQL physical streaming gửi WAL ở mức byte của page: replica là bản sao y hệt cả cluster, chỉ đọc, cùng major version.
+- Logical replication giải mã WAL thành thay đổi từng dòng qua publication/subscription: chọn được bảng, khác major version được (dùng để nâng cấp ít downtime), bên nhận ghi được; nhưng không chép DDL và giá trị sequence.
+:::
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu tiếng Anh dùng trong phỏng vấn |

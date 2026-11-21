@@ -584,6 +584,14 @@ Cả hai sửa chính collection gọi nó và trả `true` nếu nó thay đổ
 `Hashtable` là class cũ từ Java 1.0, chỉ còn vì tương thích; code mới không dùng. Bẫy hay gặp với cả hai loại khoá toàn map: `if (!map.containsKey(k)) map.put(k, v)` vẫn là race vì hai lời gọi là hai lần khoá riêng. `ConcurrentHashMap` cấm `null` để `get` trả `null` chỉ có một nghĩa ("không có"); với `HashMap` thì không phân biệt được "không có key" và "value là `null`" khi nhiều thread cùng đọc ghi.
 :::
 
+:::interview[`CopyOnWriteArrayList` hoạt động thế nào, khi nào dùng? Synchronized collection khác concurrent collection ra sao?]{level=mid}
+**Mỗi lần ghi (`add`, `set`, `remove`) chép cả mảng sang mảng mới rồi đổi reference; đọc và duyệt không khoá, trên một bản chụp không bao giờ đổi.**
+
+Hợp khi đọc rất nhiều, ghi rất hiếm và list nhỏ: danh sách listener, cấu hình, route. Không hợp với list lớn hay ghi thường xuyên: mỗi lần ghi là O(n) và sinh rác. Iterator không ném `ConcurrentModificationException` nhưng không thấy phần tử thêm sau khi bắt đầu duyệt, và không hỗ trợ `iterator.remove()`.
+
+`Collections.synchronizedList` khoá cả list cho từng lời gọi; bạn vẫn phải tự khoá khi duyệt và khi kiểm-rồi-ghi. Concurrent collection (`ConcurrentHashMap`, `CopyOnWriteArrayList`, `ConcurrentLinkedQueue`, các `BlockingQueue`) được thiết kế cho nhiều thread: khoá mịn hoặc lock-free, iterator weakly consistent hoặc snapshot, và có thao tác ghép nguyên tử (`addIfAbsent`, `putIfAbsent`).
+:::
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu trong phỏng vấn |

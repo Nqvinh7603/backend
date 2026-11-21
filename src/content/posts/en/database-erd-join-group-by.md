@@ -716,6 +716,20 @@ The composite PK prevents duplicates; add an index on the second FK for reverse 
 In crow's foot you read the symbol at each end of the line: on the TEACHER end `||` (exactly one), on the COURSE end `o{` (zero or many). Chen draws the same thing as two rectangles joined through a "teach" diamond, with `1` and `N` on the lines and attributes as ellipses. Crow's foot is closer to the real tables, so it's the usual choice for schema design.
 :::
 
+:::interview[What kinds of JOIN are there? Give a self-join example.]{level=junior}
+**INNER keeps matching pairs; LEFT/RIGHT keep every row of one side; FULL OUTER keeps every row of both sides; CROSS pairs everything with everything; a self join joins a table to itself.**
+
+- A RIGHT JOIN is a LEFT JOIN with the tables swapped, so people usually just write LEFT. MySQL has no FULL OUTER JOIN: emulate it with LEFT JOIN `UNION` RIGHT JOIN.
+- CROSS JOIN gives m × n rows: handy for generating combinations (day × product), dangerous when you forget a join condition.
+- Self join of employees to their managers, with LEFT to keep the person who has no boss:
+
+```sql
+SELECT e.name AS employee, m.name AS manager
+FROM employee e
+LEFT JOIN employee m ON m.id = e.manager_id;
+```
+:::
+
 ### Mid
 
 :::interview[Why do `COUNT(*)` and `COUNT(column)` differ after a LEFT JOIN?]{level=mid}

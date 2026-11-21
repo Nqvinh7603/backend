@@ -416,6 +416,20 @@ Constructor bị deprecated từ Java 9 và đánh dấu xoá từ Java 16. Nó 
 `-7 remainder 5 = -2`, `-7 mod 5 = 3`. `mod` ném `ArithmeticException` nếu modulus không dương. Cần cả thương và dư thì dùng `divideAndRemainder`, chỉ chia một lần.
 :::
 
+:::interview[`new String("abc")` tạo mấy object? String pool nằm ở đâu, khi nào dùng `intern()`?]{level=mid}
+**Một hoặc hai `String`: literal `"abc"` nằm trong string pool (chỉ tạo nếu pool chưa có), còn `new` luôn tạo thêm một object riêng trên heap.**
+
+```java
+String a = "abc", b = "abc";
+String c = new String("abc");
+a == b;            // true: cùng một object trong pool
+a == c;            // false: c là object riêng
+a == c.intern();   // true: intern() trả bản trong pool
+```
+
+Từ Java 7 string pool nằm trong heap thường (trước đó ở PermGen), nên được GC dọn. Hằng số lúc compile như `"ab" + "c"` cũng vào pool; nối với biến lúc chạy thì không. `intern()` chỉ đáng dùng khi có rất nhiều chuỗi trùng sống lâu (mã quốc gia đọc từ file lớn) và phải đo trước; với G1 có thể thử `-XX:+UseStringDeduplication`, nó gộp mảng byte bên dưới mà không đổi kết quả `==`.
+:::
+
 ### Senior
 
 :::interview[`BigDecimal` dùng làm key trong HashMap hoặc HashSet có vấn đề gì?]{level=senior}

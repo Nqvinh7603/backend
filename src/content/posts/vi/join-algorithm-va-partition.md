@@ -460,6 +460,14 @@ PostgreSQL thử mọi thứ tự tới `join_collapse_limit` = 8 bảng, quá t
 Cái giá: planning chậm hơn khi có nhiều partition, PK/unique phải chứa partition key, foreign key bị giới hạn, mỗi partition thêm một bộ index phải bảo trì. Bảng vài trăm nghìn dòng, query dưới 10 ms, index nằm gọn trong RAM thì partition chỉ thêm việc. Dấu hiệu nên cân nhắc: hàng chục, trăm triệu dòng, truy vấn luôn có điều kiện thời gian, và cần xoá theo tháng bằng `DROP`/`DETACH PARTITION` thay vì `DELETE`.
 :::
 
+:::interview[Lọc theo bảng khác nên dùng EXISTS, IN hay JOIN?]{level=mid}
+**Chỉ cần biết "có dòng liên quan hay không" thì dùng `EXISTS` hoặc `IN` (semi-join); dùng JOIN khi cần lấy cột của bảng kia, vì JOIN nhân bản dòng khi bên kia khớp nhiều dòng.**
+
+- MySQL 8 và PostgreSQL đều biến `IN (subquery)` và `EXISTS` thành cùng một semi-join, nên hiệu năng thường như nhau; lời khuyên "EXISTS nhanh hơn IN" chủ yếu đúng với MySQL rất cũ.
+- Lọc bằng JOIN thì phải thêm `DISTINCT` để bỏ dòng trùng, tốn thêm sort hoặc hash.
+- Phủ định: dùng `NOT EXISTS`; tránh `NOT IN` khi subquery có thể trả NULL (kết quả rỗng). `LEFT JOIN ... WHERE b.id IS NULL` cũng đúng nhưng kém rõ ý.
+:::
+
 ### Senior
 
 :::interview[Bạn partition bảng orders theo created_at. Những gì có thể hỏng?]{level=senior}

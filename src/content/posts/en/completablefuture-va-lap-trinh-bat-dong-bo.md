@@ -511,6 +511,14 @@ Check the thread name in the logs. Other traps: `void` means errors are only log
 Both approaches need per-downstream concurrency limits and client-side timeouts. Fail-fast and real cancellation are where structured concurrency beats both, but in JDK 21–25 it is still a preview.
 :::
 
+:::interview[What do structured concurrency and `ScopedValue` solve that `CompletableFuture` and `ThreadLocal` don't?]{level=senior}
+**Structured concurrency ties subtasks' lifetimes to the block that created them: the block only exits once every subtask is done, and if one fails the others are really cancelled. `ScopedValue` is immutable context bound to a block of code, visible to subtasks inside the scope.**
+
+- With `CompletableFuture`, subtasks live apart from the caller: `allOf` still waits for the slow branch after another branch failed, `cancel` doesn't interrupt a running task, and a caller that times out walks away while the task keeps running. Thread dumps don't show the parent-child relationship either.
+- With `ThreadLocal`, values are mutable, need a manual `remove()` (leaks in pools), and don't flow to executor threads by themselves. `ScopedValue.where(USER, u).run(...)` binds once, ends when the block exits, is cheap to read, and is inherited by tasks `fork`ed in a `StructuredTaskScope`.
+- Status: `ScopedValue` is final as of JDK 25; `StructuredTaskScope` is still a preview and its API changed in JDK 25, so production code today still uses virtual threads + an executor (or CF) and carries context by hand.
+:::
+
 ## Useful phrases for interviews
 
 - "The dashboard fans out to three services and merges the results, so latency is the slowest call, not the sum."

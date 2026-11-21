@@ -615,6 +615,19 @@ Overloading là cùng tên khác tham số. Overriding là lớp con định ngh
 Tất cả dựa trên kiểu khai báo của đối số, không phải kiểu thật lúc chạy, và không overload được chỉ bằng kiểu trả về.
 :::
 
+:::interview[Override phải theo những luật nào? Method `private`, `final`, `static` có override được không?]{level=mid}
+**Cùng tên và danh sách tham số; access modifier không được hẹp hơn; không ném thêm checked exception mới hoặc rộng hơn; kiểu trả về giống hoặc là lớp con (covariant return).**
+
+```java
+class Repo { protected Number find() throws IOException { return 0; } }
+class CachedRepo extends Repo {
+    @Override public Integer find() { return 1; }  // OK: public rộng hơn, Integer là Number, bớt exception
+}
+```
+
+Lý do chung là Liskov: code gọi qua kiểu cha không được bất ngờ. `private` không được kế thừa nên method cùng tên ở lớp con là method mới; `final` thì compiler báo lỗi; `static` chỉ bị che (hiding), chọn theo kiểu khai báo. Unchecked exception thì thêm thoải mái. Luôn ghi `@Override` để compiler bắt lỗi gõ sai signature.
+:::
+
 ### Senior
 
 :::interview["Favor composition over inheritance" nghĩa là gì? Cho ví dụ kế thừa gây hại.]{level=senior}

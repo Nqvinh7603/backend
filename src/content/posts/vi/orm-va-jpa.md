@@ -685,6 +685,15 @@ Pool tránh chi phí mở TCP + đăng nhập cho mỗi request. Tối đa 10 tr
 Trong một dự án Spring Boot mình thường dùng JPA cho phần ghi theo aggregate. Truy vấn đọc phức tạp (báo cáo, window function) đi bằng native query, JdbcTemplate hoặc jOOQ. Cả ba đều chống SQL injection như nhau nếu dùng bind parameter; khác nhau ở chỗ bạn nhìn thấy SQL rõ đến đâu.
 :::
 
+:::interview[Insert 1 nghìn hay 1 triệu dòng thế nào cho nhanh?]{level=mid}
+**Giảm số round trip và số lần commit: gộp nhiều dòng vào một câu hoặc dùng JDBC batch, commit theo lô; tới hàng triệu dòng thì dùng công cụ nạp hàng loạt của DB.**
+
+- Nghìn dòng: `JdbcTemplate.batchUpdate`, hoặc Hibernate `hibernate.jdbc.batch_size` (id không dùng IDENTITY, `flush()` + `clear()` sau mỗi lô). Gói trong một transaction, đừng commit từng dòng.
+- MySQL Connector/J chỉ thật sự gộp khi bật `rewriteBatchedStatements=true`: driver viết lại thành `INSERT ... VALUES (...), (...)`. Thiếu cờ này, batch vẫn gửi từng câu. Driver PostgreSQL có `reWriteBatchedInserts=true` tương tự.
+- Triệu dòng: `COPY ... FROM STDIN` (PostgreSQL, qua `CopyManager`) hoặc `LOAD DATA INFILE` (MySQL), nhanh hơn INSERT nhiều lần. Nạp vào bảng mới thì có thể tạo index sau khi nạp.
+- Chia lô vài nghìn dòng để transaction không quá lớn (undo/WAL, lock giữ lâu, replication lag).
+:::
+
 ### Senior
 
 :::interview[Vì sao GenerationType.IDENTITY làm mất batch insert? Bạn chọn chiến lược id nào?]{level=senior}

@@ -615,6 +615,19 @@ Overloading means the same name with different parameters. Overriding means a su
 All of this uses the declared types of the arguments, not their runtime types, and you can't overload on the return type alone.
 :::
 
+:::interview[What rules must an override follow? Can `private`, `final` or `static` methods be overridden?]{level=mid}
+**Same name and parameter list; the access modifier can't be narrower; no new or broader checked exceptions; the return type must be the same or a subtype (covariant return).**
+
+```java
+class Repo { protected Number find() throws IOException { return 0; } }
+class CachedRepo extends Repo {
+    @Override public Integer find() { return 1; }  // OK: public is wider, Integer is a Number, fewer exceptions
+}
+```
+
+The common reason is Liskov: code calling through the parent type must not be surprised. `private` methods aren't inherited, so a same-named method in the subclass is a new method; `final` is a compile error; `static` is only hidden, chosen by the declared type. Unchecked exceptions can be added freely. Always write `@Override` so the compiler catches a mistyped signature.
+:::
+
 ### Senior
 
 :::interview[What does "favor composition over inheritance" mean? Give an example of inheritance causing harm.]{level=senior}

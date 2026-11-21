@@ -426,6 +426,14 @@ RR chỉ hứa lặp lại được với các consistent read. Vì thế quyế
 - Giữ transaction ngắn để giảm xung đột. Khai báo `READ ONLY` cho transaction chỉ đọc (hoặc `DEFERRABLE` cho báo cáo dài) để giảm báo động giả.
 :::
 
+:::interview[VACUUM và autovacuum làm gì? Bloat và transaction ID wraparound là gì?]{level=senior}
+**Ở PostgreSQL, UPDATE và DELETE để lại dead tuple ngay trong bảng; VACUUM dọn chúng để tái dùng chỗ, và "freeze" tuple cũ để transaction ID 32 bit không quay vòng.**
+
+- Bloat: dọn không kịp thì bảng và index phình, quét chậm dần. VACUUM thường chỉ đánh dấu chỗ trống để dùng lại, không trả đĩa cho OS; `VACUUM FULL` viết lại bảng nhưng giữ khoá `ACCESS EXCLUSIVE` (muốn online thì dùng `pg_repack`).
+- Wraparound: chỉ khoảng 2 tỷ XID "quá khứ" nhìn thấy được. Tuple không được freeze kịp sẽ thành "tương lai" và biến mất, nên PostgreSQL tự chặn mọi ghi khi gần ngưỡng. Autovacuum chạy vacuum chống wraparound bắt buộc khi `age(datfrozenxid)` vượt `autovacuum_freeze_max_age` (mặc định 200 triệu).
+- Thủ phạm hay gặp: transaction mở lâu, replication slot bỏ quên, `hot_standby_feedback` giữ tuple cũ. Bảng ghi nhiều thì hạ `autovacuum_vacuum_scale_factor` riêng cho bảng đó; theo dõi `n_dead_tup`, `last_autovacuum` trong `pg_stat_user_tables` và tuổi XID.
+:::
+
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu tiếng Anh dùng trong phỏng vấn |

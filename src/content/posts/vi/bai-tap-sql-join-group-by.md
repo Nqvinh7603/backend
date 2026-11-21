@@ -415,6 +415,12 @@ WHERE không dùng được hàm tổng hợp, còn HAVING dùng được `COUNT
 Cần LEFT JOIN khi kết quả phải có cả những thực thể "không có gì": liệt kê mọi nhà xuất bản kèm số sách, kể cả nhà xuất bản chưa có sách nào (đếm bằng `COUNT(b.book_id)` để ra 0).
 :::
 
+:::interview[UNION và UNION ALL khác nhau thế nào? UNION khác JOIN ra sao?]{level=junior}
+**`UNION` chồng kết quả hai query rồi khử dòng trùng; `UNION ALL` giữ nguyên mọi dòng nên nhanh hơn. JOIN ghép cột theo chiều ngang, UNION chồng dòng theo chiều dọc.**
+
+Khử trùng phải sort hoặc hash cả kết quả, nên mặc định dùng `UNION ALL`, chỉ dùng `UNION` khi thật sự cần bỏ trùng. Hai query phải cùng số cột, kiểu tương thích, tên cột lấy theo query đầu. JOIN cần điều kiện nối hai bảng; UNION không cần, chỉ cần hai kết quả cùng "hình dạng".
+:::
+
 ### Mid
 
 :::interview[Vì sao đặt điều kiện lọc bảng bên phải trong WHERE lại làm hỏng LEFT JOIN?]{level=mid}
@@ -441,6 +447,37 @@ Với điểm 10, 9, 9, 8:
 - `DENSE_RANK` cho 1, 2, 2, 3: đồng hạng, không nhảy.
 
 "Top 5 giữ cả người đồng hạng" dùng `DENSE_RANK` hoặc `RANK` tuỳ cách hiểu. "Mỗi nhóm lấy đúng một dòng mới nhất" dùng `ROW_NUMBER() OVER (PARTITION BY ...)`.
+:::
+
+:::interview[Viết SQL lấy mức lương cao thứ 2 (hay thứ N), tính cả đồng hạng, không có thì trả NULL.]{level=mid}
+**Xếp hạng các mức lương bằng `DENSE_RANK`, lấy hạng N, rồi bọc trong một subquery vô hướng để không có dòng nào thì ra NULL.**
+
+```sql
+SELECT (
+  SELECT DISTINCT salary
+  FROM (SELECT salary, DENSE_RANK() OVER (ORDER BY salary DESC) AS rnk
+        FROM employee WHERE salary IS NOT NULL) t
+  WHERE rnk = 2
+) AS second_highest;
+```
+
+`DISTINCT` cần vì nhiều người cùng mức lương hạng 2 sẽ làm subquery trả nhiều dòng và lỗi. `ROW_NUMBER` sai khi có đồng hạng; `LIMIT 1 OFFSET N-1` không bọc subquery thì trả về rỗng chứ không phải NULL. Lọc NULL vì PostgreSQL xếp NULL lên đầu khi `DESC`. Riêng N = 2 có cách gọn: `MAX(salary) WHERE salary < (SELECT MAX(salary) ...)`.
+:::
+
+:::interview[Tìm và xoá dòng trùng, giữ lại một dòng, rồi chặn trùng về sau thế nào?]{level=mid}
+**Đánh số các dòng trong mỗi nhóm trùng bằng `ROW_NUMBER`, xoá mọi dòng từ số 2 trở đi, rồi thêm unique constraint.**
+
+```sql
+SELECT email, COUNT(*) FROM users GROUP BY email HAVING COUNT(*) > 1;
+
+DELETE FROM users WHERE id IN (
+  SELECT id FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY email ORDER BY id) AS rn
+                  FROM users) t
+  WHERE rn > 1);
+ALTER TABLE users ADD CONSTRAINT uq_users_email UNIQUE (email);
+```
+
+Lớp bọc `t` cần cho MySQL (không cho subquery đọc thẳng bảng đang `DELETE`). Bảng lớn thì xoá theo lô. Chặn trùng phải bằng unique constraint ở DB: kiểm tra "SELECT rồi INSERT" ở ứng dụng vẫn lọt khi hai request chạy song song; ghi bằng `ON DUPLICATE KEY UPDATE` (MySQL) hoặc `ON CONFLICT` (PostgreSQL).
 :::
 
 ### Senior
