@@ -17,8 +17,9 @@ function branches(isDark: boolean) {
 const SHEET_COLUMN_WIDTH = 760;
 
 // Ô rộng chiếm cả hàng; ô đứng một mình ngay trước nó (hoặc ô lẻ cuối cùng) cũng cho rộng ra để lưới không bị hở.
-function balanceSheet() {
-  const blocks = [...document.querySelectorAll<HTMLElement>(".notebook-grid > .nb-block")];
+// Tính riêng từng trang vở, vì Sách tóm tắt có nhiều trang trên một trang web.
+function balanceSheet(grid: Element) {
+  const blocks = [...grid.querySelectorAll<HTMLElement>(":scope > .nb-block")];
   let column = 0;
   blocks.forEach((block, index) => {
     if (block.hasAttribute("data-wide")) {
@@ -38,52 +39,78 @@ export async function startDiagrams(blocks: HTMLElement[]) {
     return figure;
   });
 
+  // Vẽ khi sơ đồ sắp cuộn tới: trang Sách có hàng trăm sơ đồ, vẽ hết một lượt thì treo trang mấy giây.
   let renderCount = 0;
-  const render = async () => {
-    renderCount += 1;
-    // Mermaid đo chữ để vẽ khung: phải có font vẽ tay trước, nếu không khung lệch chữ.
-    await document.fonts.load("16px 'Patrick Hand'", "Tiếng Việt").catch(() => undefined);
+  let isCompact: boolean | undefined;
+  let queue = Promise.resolve();
+  const rendered = new Set<HTMLElement>();
+  const ready = document.fonts.load("16px 'Patrick Hand'", "Tiếng Việt").catch(() => undefined);
+  // Mermaid đo chữ để vẽ khung: phải có font vẽ tay trước, nếu không khung lệch chữ.
+  const initialize = (compact: boolean) => {
     const isDark = document.documentElement.classList.contains("dark");
     const themeVariables = isDark
       ? { background: "transparent", primaryColor: "#1b1e36", primaryTextColor: "#e9edf5", primaryBorderColor: "#6366f1", lineColor: "#a8afc4", secondaryColor: "#171a26", tertiaryColor: "#10121f", ...branches(true) }
       : { background: "transparent", primaryColor: "#eef0ff", primaryTextColor: "#2c2c2c", primaryBorderColor: "#4f46e5", lineColor: "#5f5f6b", secondaryColor: "#f4f4f6", tertiaryColor: "#ffffff", ...branches(false) };
     // Sơ đồ trong trang tóm tắt nằm trong nửa trang: vẽ gọn (khoảng cách hẹp, hộp nhỏ) để vừa cột mà chữ vẫn đủ lớn.
-    const initialize = (isCompact: boolean) =>
-      mermaid.initialize({
-        startOnLoad: false,
-        theme: "base",
-        // Nét vẽ tay như bảng trắng: dễ nhìn, dễ nhớ hơn khối chữ.
-        look: "handDrawn",
-        handDrawnSeed: 7,
-        fontFamily: "Patrick Hand, Be Vietnam Pro, sans-serif",
-        themeVariables,
-        ...(isCompact && {
-          flowchart: { nodeSpacing: 22, rankSpacing: 30, padding: 8, wrappingWidth: 150 },
-          sequence: { actorMargin: 16, width: 104, height: 38, messageMargin: 24, boxMargin: 6, noteMargin: 6, diagramMarginX: 8, diagramMarginY: 8 },
-          state: { padding: 6 },
-        }),
-      });
-    let isCompact: boolean | undefined;
-    for (const [index, figure] of figures.entries()) {
-      const source = figure.dataset.source ?? "";
-      const inSheet = Boolean(figure.closest(".nb-visual"));
-      if (inSheet !== isCompact) initialize((isCompact = inSheet));
-      try {
-        const { svg } = await mermaid.render(`diagram-${renderCount}-${index}`, source);
-        figure.innerHTML = svg;
-        const naturalWidth = figure.querySelector("svg")?.viewBox.baseVal.width;
-        if (naturalWidth) figure.style.setProperty("--natural-width", `${naturalWidth}px`);
-        // Trong trang tóm tắt, sơ đồ rộng hơn một cột thì cho ô chiếm cả hai cột.
-        if (naturalWidth && naturalWidth > SHEET_COLUMN_WIDTH) figure.closest<HTMLElement>(".nb-block")?.setAttribute("data-wide", "");
-      } catch {
-        // Sơ đồ viết sai cú pháp thì hiện lại mã nguồn để còn biết mà sửa.
-        figure.textContent = source;
-        figure.classList.add("diagram-error");
-      }
-    }
+    mermaid.initialize({
+      startOnLoad: false,
+      theme: "base",
+      // Nét vẽ tay như bảng trắng: dễ nhìn, dễ nhớ hơn khối chữ.
+      look: "handDrawn",
+      handDrawnSeed: 7,
+      fontFamily: "Patrick Hand, Be Vietnam Pro, sans-serif",
+      themeVariables,
+      ...(compact && {
+        flowchart: { nodeSpacing: 22, rankSpacing: 30, padding: 8, wrappingWidth: 150 },
+        sequence: { actorMargin: 16, width: 104, height: 38, messageMargin: 24, boxMargin: 6, noteMargin: 6, diagramMarginX: 8, diagramMarginY: 8 },
+        state: { padding: 6 },
+      }),
+    });
+    isCompact = compact;
   };
 
-  await render();
-  balanceSheet();
-  document.addEventListener("themechange", render);
+  const draw = async (figure: HTMLElement) => {
+    await ready;
+    const source = figure.dataset.source ?? "";
+    const inSheet = Boolean(figure.closest(".nb-visual"));
+    if (inSheet !== isCompact) initialize(inSheet);
+    try {
+      const { svg } = await mermaid.render(`diagram-${renderCount}-${figures.indexOf(figure)}`, source);
+      figure.innerHTML = svg;
+      const naturalWidth = figure.querySelector("svg")?.viewBox.baseVal.width;
+      if (naturalWidth) figure.style.setProperty("--natural-width", `${naturalWidth}px`);
+      // Trong trang tóm tắt, sơ đồ rộng hơn một cột thì cho ô chiếm cả hai cột.
+      if (naturalWidth && naturalWidth > SHEET_COLUMN_WIDTH) figure.closest<HTMLElement>(".nb-block")?.setAttribute("data-wide", "");
+    } catch {
+      // Sơ đồ viết sai cú pháp thì hiện lại mã nguồn để còn biết mà sửa.
+      figure.textContent = source;
+      figure.classList.add("diagram-error");
+    }
+    const grid = figure.closest(".notebook-grid");
+    if (grid) balanceSheet(grid);
+  };
+  // Mermaid không vẽ song song được: xếp hàng từng sơ đồ một.
+  const enqueue = (figure: HTMLElement) => (queue = queue.then(() => draw(figure)));
+
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const figure = entry.target as HTMLElement;
+        observer.unobserve(figure);
+        rendered.add(figure);
+        enqueue(figure);
+      }
+    },
+    { rootMargin: "1200px 0px" },
+  );
+  for (const figure of figures) observer.observe(figure);
+
+  // Đổi sáng/tối thì vẽ lại những sơ đồ đã vẽ với bảng màu mới.
+  document.addEventListener("themechange", () => {
+    renderCount += 1;
+    isCompact = undefined;
+    for (const figure of figures) if (rendered.has(figure)) enqueue(figure);
+  });
+  await queue;
 }

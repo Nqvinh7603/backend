@@ -15,7 +15,7 @@ const chapterHref = (other: SummaryChapter) => localePath(locale, `/book/${other
 ---
 
 <Layout locale={locale} path={`/book/${id}/`} title={`${strings.book.chapter(chapter.number)}: ${chapter.title} · ${strings.book.title}`} translatedPath={`/book/${id}/`}>
-  <article class="mx-auto max-w-3xl pt-8 pb-16 sm:pt-12" data-book-chapter={id}>
+  <article class="pt-8 pb-16 sm:pt-12" data-book-chapter={id}>
     <a class={linkAccent} href={localePath(locale, "/book/")}><Icon name="arrowLeft" class="size-3.5" />{strings.book.title}</a>
     <p class="mt-6 text-sm font-medium text-muted tabular-nums">{strings.book.chapter(chapter.number)} / {total}</p>
     <h1 class="mt-1 text-3xl font-semibold tracking-tight text-balance text-foreground sm:text-4xl">{chapter.title}</h1>

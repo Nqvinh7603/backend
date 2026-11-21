@@ -1,9 +1,10 @@
 ---
-// Một bài trong Sách tóm tắt: tiêu đề, sơ đồ tóm tắt (nếu có), khung Nhớ nhanh và link về bài đầy đủ.
+// Một bài trong Sách tóm tắt: in lại đúng trang "Tóm tắt 1 trang" (vở ô li) của bài, kèm link về bài đầy đủ.
 import type { SummaryItem } from "../lib/book";
 import { getStrings, localePath, type Locale } from "../lib/i18n";
 import { levelBadge, linkAccent } from "../styles/classes";
 import Icon from "./Icon.astro";
+import NotebookSheet from "./NotebookSheet.astro";
 
 type Props = { locale: Locale; item: SummaryItem };
 
@@ -12,12 +13,10 @@ const strings = getStrings(locale);
 const href = localePath(locale, `/posts/${item.slug}/`);
 ---
 
-<article class="book-entry mt-8 border-t border-border pt-6" id={`post-${item.slug}`}>
-  <h3 class="text-lg leading-snug font-semibold text-pretty text-foreground">
-    <a class="hover:text-primary" href={href}>{item.title}</a>
-    {item.isCore && <span class={`${levelBadge} ml-1 align-middle`}>{strings.book.coreBadge}</span>}
-  </h3>
-  {item.diagram && <div class="prose mt-4" set:html={item.diagram} />}
-  <div class="prose mt-3" set:html={item.html} />
-  <a class={`${linkAccent} book-read-post mt-2`} href={href}>{strings.book.readPost}<Icon name="arrowUpRight" class="size-3.5 shrink-0" /></a>
-</article>
+<section class="notebook book-sheet scroll-mt-20" id={`post-${item.slug}`}>
+  <NotebookSheet locale={locale} title={item.title} titleHref={href} sheet={item.sheet} />
+  <p class="book-sheet-foot">
+    {item.isCore && <span class={levelBadge}>{strings.book.coreBadge}</span>}
+    <a class={linkAccent} href={href}>{strings.book.readPost}<Icon name="arrowUpRight" class="size-3.5 shrink-0" /></a>
+  </p>
+</section>

@@ -1,0 +1,70 @@
+---
+// Nội dung một trang "Tóm tắt 1 trang" (vở ô li): tiêu đề gạch lượn sóng, các ô đánh số, ba tờ giấy nhớ, phiếu "Tự tay làm".
+// Khung .notebook do nơi dùng tự bọc: trang bài viết (kèm chuyển chế độ đọc) và Sách tóm tắt (nhiều trang liền nhau).
+import type { Sheet } from "../lib/sheet";
+import { getStrings, type Locale } from "../lib/i18n";
+
+type Props = { locale: Locale; title: string; sheet: Sheet; titleHref?: string; lab?: string };
+
+const { locale, title, sheet, titleHref, lab } = Astro.props;
+const strings = getStrings(locale);
+const hasQuiz = sheet.interview.some((item) => item.answer);
+---
+
+<h2 class="notebook-title">{titleHref ? <a href={titleHref}>{title}</a> : title}</h2>
+<div class="notebook-grid">
+  {
+    sheet.sections.map((section, index) => (
+      <article class="nb-block">
+        <h3 class="nb-heading"><span class="nb-num">{index + 1}</span>{section.title}</h3>
+        {section.lead && <div class="nb-lead" set:html={section.lead} />}
+        {section.visual && <div class="nb-visual prose prose-sm" set:html={section.visual} />}
+      </article>
+    ))
+  }
+</div>
+<div class="nb-boxes">
+  {sheet.remember.length > 0 && (
+    <div class="nb-box" data-tone="remember">
+      <p class="nb-box-title">💡 {strings.post.remember}</p>
+      <ul>{sheet.remember.map((item) => <li set:html={item} />)}</ul>
+    </div>
+  )}
+  {sheet.interview.length > 0 && (
+    <div class="nb-box" data-tone="interview">
+      <p class="nb-box-title">⭐ {strings.post.interviewPoints}</p>
+      {hasQuiz && <p class="nb-quiz-hint">{strings.post.quizHint}</p>}
+      <ul>
+        {sheet.interview.map((item) => (
+          <li>
+            {item.answer ? (
+              <details class="nb-quiz" data-quiz>
+                <summary set:html={item.question} />
+                <div class="nb-quiz-answer" set:html={item.answer} />
+              </details>
+            ) : (
+              <Fragment set:html={item.question} />
+            )}
+          </li>
+        ))}
+      </ul>
+      {hasQuiz && <p class="nb-quiz-done" data-quiz-done hidden>{strings.post.quizDone}</p>}
+    </div>
+  )}
+  {sheet.pitfalls.length > 0 && (
+    <div class="nb-box" data-tone="pitfall">
+      <p class="nb-box-title">⚠️ {strings.post.pitfalls}</p>
+      <ul>{sheet.pitfalls.map((item) => <li set:html={item} />)}</ul>
+    </div>
+  )}
+</div>
+{
+  lab && (
+    <div class="nb-lab" data-lab>
+      <p class="nb-lab-title">🛠 {strings.post.lab}</p>
+      <p class="nb-lab-hint">{strings.post.labHint}</p>
+      <div class="prose prose-sm nb-lab-body" set:html={lab} />
+      <p class="nb-lab-done" data-lab-done hidden>{strings.post.labDone}</p>
+    </div>
+  )
+}

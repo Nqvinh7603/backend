@@ -2,8 +2,10 @@ import { coreSlugs, isCoreNode, stages, type RoadmapNode, type RoadmapStage } fr
 import { renderCalloutBody } from "./callouts.mjs";
 import type { Locale } from "./i18n";
 import { getPosts, slugOf } from "./posts";
+import { buildSheet, type Sheet } from "./sheet";
 
-export type SummaryItem = { slug: string; title: string; html: string; diagram?: string; isCore: boolean };
+// sheet: trang "Tóm tắt 1 trang" (vở ô li) của bài, Sách tóm tắt in lại đúng trang này.
+export type SummaryItem = { slug: string; title: string; html: string; diagram?: string; sheet: Sheet; isCore: boolean };
 export type SummaryNode = { node: RoadmapNode; isCore: boolean; items: SummaryItem[] };
 export type SummaryChapter = { stage: RoadmapStage; number: number; title: string; nodes: SummaryNode[] };
 
@@ -28,7 +30,7 @@ export async function getSummaryChapters(locale: Locale): Promise<SummaryChapter
             const diagram = post?.body && /^:::summary\n[\s\S]*?\n:::\n+\*\*(?:Sơ đồ tóm tắt|At a glance):\*\*\n+(```mermaid\n[\s\S]*?\n```)/m.exec(post.body)?.[1];
             if (!post || !summary || seen.has(slug)) return [];
             seen.add(slug);
-            return [{ slug, title: post.data.title, html: renderCalloutBody(summary), diagram: diagram ? renderCalloutBody(diagram) : undefined, isCore: coreSlugs.has(slug) }];
+            return [{ slug, title: post.data.title, html: renderCalloutBody(summary), diagram: diagram ? renderCalloutBody(diagram) : undefined, sheet: buildSheet(post.body ?? ""), isCore: coreSlugs.has(slug) }];
           }),
         }))
         .filter((entry) => entry.items.length > 0),
