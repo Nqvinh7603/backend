@@ -1,0 +1,6 @@
+# File trong /_astro/ có hash trong tên: đổi nội dung là đổi tên, nên cho trình duyệt giữ 1 năm, khỏi hỏi lại server mỗi lần chuyển trang.
+/_astro/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/pagefind/*
+  Cache-Control: public, max-age=3600

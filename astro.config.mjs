@@ -7,6 +7,8 @@ import { calloutsPlugin } from "./src/lib/callouts.mjs";
 
 export default defineConfig({
   site: "https://backend.vinhnq.com",
+  // Tải trước trang khi rê chuột (hoặc chạm) vào link, bấm vào là mở gần như tức thì.
+  prefetch: { prefetchAll: true, defaultStrategy: "hover" },
   integrations: [
     mdx(),
     sitemap({
