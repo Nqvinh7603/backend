@@ -53,7 +53,7 @@ const postTitles = Object.fromEntries(cards.map((card) => [card.slug, card.postT
       <summary class="flex min-h-12 cursor-pointer items-center justify-between px-4 text-sm font-medium text-foreground">{strings.review.browse}<span class="text-muted tabular-nums">{cards.length}</span></summary>
       <div class="px-4 pb-4">
     <div class="mt-2 border-b border-border-strong">
-      <div class="-mb-px flex gap-6 overflow-x-auto" role="tablist">
+      <div class="-mb-px flex gap-6 overflow-x-auto [mask-image:linear-gradient(90deg,#000_calc(100%-32px),transparent)] sm:[mask-image:none]" role="tablist">
         {
           kindTabs.map(({ kind, icon, tone }, index) => (
             <button type="button" role="tab" aria-selected={index === 0 ? "true" : "false"} data-kind={kind} class="inline-flex h-11 shrink-0 cursor-pointer items-center gap-2 border-b-2 border-transparent text-sm text-muted hover:text-foreground aria-selected:border-foreground aria-selected:font-medium aria-selected:text-foreground">
@@ -67,7 +67,7 @@ const postTitles = Object.fromEntries(cards.map((card) => [card.slug, card.postT
     </div>
 
     <div class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <div class="-mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0" data-level-filter>
+      <div class="-mx-4 flex gap-2 overflow-x-auto px-4 [mask-image:linear-gradient(90deg,transparent,#000_16px,#000_calc(100%-32px),transparent)] sm:mx-0 sm:flex-wrap sm:px-0 sm:[mask-image:none]" data-level-filter>
         <button type="button" class={chip} aria-pressed="true" data-level="">{strings.review.allLevels}</button>
         {(["junior", "mid", "senior"] as const).map((level) => <button type="button" class={chip} aria-pressed="false" data-level={level}>{strings.levels[level]}</button>)}
       </div>

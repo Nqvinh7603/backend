@@ -2,12 +2,12 @@
 import { localePath, type Locale } from "../lib/i18n";
 import { container, linkText } from "../styles/classes";
 
-type Props = { locale: Locale };
+type Props = { locale: Locale; wide?: boolean };
 
-const { locale } = Astro.props;
+const { locale, wide = false } = Astro.props;
 ---
 
-<footer class={`${container} mt-16 flex flex-col gap-3 border-t border-border-strong py-6 text-sm text-muted md:flex-row md:items-center md:justify-between`}>
+<footer class={`${container} ${wide ? "lg:max-w-[88rem]" : ""} mt-16 flex flex-col gap-3 border-t border-border-strong py-6 text-sm text-muted md:flex-row md:items-center md:justify-between`}>
   <p>© 2026 {locale === "vi" ? "Nguyễn Quang Vinh" : "Nguyen Quang Vinh"}</p>
   <p class="-mx-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 [&>a]:px-1.5">
     <a class={linkText} href={locale === "vi" ? "https://portfolio.vinhnq.com/vi/" : "https://portfolio.vinhnq.com/"}>Portfolio</a>

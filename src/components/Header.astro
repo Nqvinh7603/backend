@@ -4,9 +4,11 @@ import { btnGhost, container } from "../styles/classes";
 import Icon, { type IconName } from "./Icon.astro";
 import LogoMark from "./LogoMark.astro";
 
-type Props = { locale: Locale; path: string; translatedPath?: string };
+type Props = { locale: Locale; path: string; translatedPath?: string; wide?: boolean };
 
-const { locale, path, translatedPath } = Astro.props;
+const { locale, path, translatedPath, wide = false } = Astro.props;
+// Trang rộng (Sách) thì header cùng bề ngang với nội dung, không lệch hai cột.
+const frame = wide ? `${container} lg:max-w-[88rem]` : container;
 const { nav, siteTitle } = getStrings(locale);
 const translation = otherLocale(locale);
 // Bốn mục: Hôm nay (buổi học) · Lộ trình (sơ đồ + thư viện bài) · Ôn tập (thẻ + lướt tóm tắt) · Dự án (pet project + bài thực hành).
@@ -22,7 +24,7 @@ const showStreak = path !== "/";
 ---
 
 <div data-header class="sticky top-0 z-40 border-b border-border-strong bg-background/90 backdrop-blur">
-  <header class={`${container} flex h-16 items-center justify-between gap-4`}>
+  <header class={`${frame} flex h-16 items-center justify-between gap-4`}>
     <a href={localePath(locale, "/")} class="inline-flex min-h-8 items-center gap-2.5 text-base font-semibold whitespace-nowrap text-foreground"><span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-on-primary"><LogoMark /></span>{siteTitle}</a>
     <!-- Menu ngang từ lg: ở 768–1023px năm mục cộng tên site không đủ chỗ, chữ bị gãy dòng. -->
     <nav class="hidden items-center gap-1 text-sm lg:flex [html[data-focus]_&]:invisible" aria-label={nav.main}>

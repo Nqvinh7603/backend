@@ -46,7 +46,7 @@ const labTotal = phases.reduce((sum, phase) => sum + phase.labs.length, 0);
           <li class="rounded-xl border border-border px-3 py-2.5">
             <p class="text-xs font-medium text-muted tabular-nums">{index + 1}</p>
             <p class="mt-0.5 font-medium text-foreground">{step.title}</p>
-            <p class="mt-0.5 text-[13px] leading-snug text-muted">{step.body}</p>
+            <p class="mt-0.5 hidden text-[13px] leading-snug text-muted sm:block">{step.body}</p>
           </li>
         ))}
       </ol>

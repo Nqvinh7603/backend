@@ -33,7 +33,7 @@ const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(can
   <div class="post-layout grid gap-x-16 pt-8 pb-8 sm:pt-12 lg:grid-cols-[minmax(0,1fr)_15rem]">
     <div class="min-w-0" data-pagefind-body>
       <header>
-        <p class="flex flex-wrap items-center gap-2 text-sm text-muted">
+        <p class="flex flex-wrap items-center gap-2 text-sm text-muted" data-pagefind-ignore>
           {post.data.area && <a class="inline-flex min-h-8 items-center text-primary underline underline-offset-4" href={`${localePath(locale, "/roadmap/")}?area=${post.data.area}#posts`}>{areaNames[post.data.area][locale]}</a>}
           {post.data.area && <span aria-hidden="true">·</span>}
           {post.data.level && <span class={levelBadge}>{strings.levels[post.data.level]}</span>}
@@ -141,7 +141,10 @@ const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(can
     const boxes = items.map((item, index) => {
       const box = Object.assign(document.createElement("input"), { type: "checkbox", className: "nb-lab-check" });
       box.addEventListener("change", () => setLabStep(slug, index, box.checked));
-      item.prepend(box);
+      // Bọc trong label 28px để ô tick 18px vẫn dễ bấm trên điện thoại.
+      const hit = Object.assign(document.createElement("label"), { className: "nb-lab-hit" });
+      hit.append(box);
+      item.prepend(hit);
       return box;
     });
     const renderLab = () => {

@@ -34,7 +34,7 @@ const translation = otherLocale(locale);
     <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-title" content="Sổ ôn" />
-    <meta name="theme-color" content="#05060f" />
+    <meta name="theme-color" content="#0a0b14" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content={pageTitle} />
     <meta property="og:description" content={pageDescription} />
@@ -45,22 +45,26 @@ const translation = otherLocale(locale);
       try {
         document.documentElement.classList.toggle("dark", localStorage.getItem("theme") !== "light");
       } catch {}
+      // Màu thanh trình duyệt / thanh tiêu đề app theo giao diện đang dùng.
+      window.syncThemeColor = () => document.querySelector('meta[name="theme-color"]')?.setAttribute("content", document.documentElement.classList.contains("dark") ? "#0a0b14" : "#f5f6fb");
+      window.syncThemeColor();
     </script>
   </head>
   <body class="bg-background pb-[calc(3.5rem+env(safe-area-inset-bottom))] font-sans text-foreground lg:pb-0 [html[data-focus]_&]:pb-0">
     <div data-progress class="fixed inset-x-0 top-0 z-50 h-0.5" aria-hidden="true"></div>
     <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-3 focus:py-2 focus:text-sm">{strings.nav.skip}</a>
-    <Header locale={locale} path={path} translatedPath={translatedPath} />
+    <Header locale={locale} path={path} translatedPath={translatedPath} wide={wide} />
     <main id="main" class={wide ? `${container} lg:max-w-[88rem]` : container} data-copy-label={strings.copy} data-copied-label={strings.copied} data-run-label={strings.run} data-close-run-label={strings.closeRun}>
       <slot />
     </main>
-    <Footer locale={locale} />
+    <Footer locale={locale} wide={wide} />
     <script is:inline>
       document.querySelector("[data-theme-toggle]")?.addEventListener("click", () => {
         const isDark = document.documentElement.classList.toggle("dark");
         try {
           localStorage.setItem("theme", isDark ? "dark" : "light");
         } catch {}
+        window.syncThemeColor?.();
         document.dispatchEvent(new Event("themechange"));
       });
     </script>

@@ -36,7 +36,7 @@ const expanded = (id: string) => !current || current === id;
                   <a class="block rounded-md px-2 py-1 text-foreground hover:bg-item-hover" href={nodeHref(chapter.stage.id, node.id)}>{node.title[locale]}</a>
                   <ol class="grid">
                     {items.map((item) => (
-                      <li><a class="block rounded-md py-0.5 pr-2 pl-4 text-xs leading-snug text-muted hover:text-foreground data-[active]:font-medium data-[active]:text-primary" href={`#post-${item.slug}`} data-toc-post={item.slug}>{item.title.replace(/^[^:]+:\s*/, "")}</a></li>
+                      <li><a class="block min-h-6 rounded-md py-1 pr-2 pl-4 text-xs leading-snug lg:py-0.5 text-muted hover:text-foreground data-[active]:font-medium data-[active]:text-primary" href={`#post-${item.slug}`} data-toc-post={item.slug}>{item.title.replace(/^[^:]+:\s*/, "")}</a></li>
                     ))}
                   </ol>
                 </li>

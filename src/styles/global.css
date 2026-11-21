@@ -53,8 +53,8 @@
   --muted: #a3a8c2;
   --border: rgba(160, 170, 220, 0.12);
   --border-strong: rgba(160, 170, 220, 0.32);
-  --item-hover: rgb(255 255 255 / 0.05);
-  --nav-selected: rgb(255 255 255 / 0.1);
+  --item-hover: rgb(255 255 255 / 0.07);
+  --nav-selected: rgb(255 255 255 / 0.12);
   --elevation-popover: 0 10px 15px -3px rgb(0 0 0 / 0.5), 0 4px 6px -4px rgb(0 0 0 / 0.5);
 
   --tradeoff: #a5b4fc;
@@ -177,6 +177,8 @@ details.callout > .callout-body { margin: 0; padding: 0.9rem 1.1rem 1rem; border
 
 .diagram { display: flex; justify-content: center; padding: 1.25em; border: 1px solid var(--border-strong); border-radius: 12px; overflow-x: auto; background: var(--surface); }
 .diagram svg { max-width: 100%; height: auto; }
+/* Sơ đồ ngang rất rộng: thu cho vừa khung thì chữ còn 3–5px. Giữ tối thiểu ~60% cỡ gốc (tối đa 56rem), phần dư cuộn ngang trong khung. */
+@media (min-width: 641px) { .diagram { justify-content: flex-start; } .diagram svg { min-width: min(calc(var(--natural-width, 0px) * 0.6), 56rem); margin-inline: auto; } }
 /* Màn hẹp giữ sơ đồ đúng cỡ và cho cuộn ngang, thu cho vừa thì chữ trong sơ đồ không đọc nổi. */
 @media (max-width: 640px) {
   .diagram { justify-content: flex-start; }
@@ -229,16 +231,6 @@ details.deep > .layout-body > :first-child { margin-top: 0.9em; }
 .code-run:hover { background: var(--item-hover); }
 .code-runner { display: block; width: 100%; height: 460px; margin-top: 0.75rem; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--surface); }
 
-/* Roadmap dạng canvas: nền chấm như bảng vẽ, nhánh nối tiêu đề chặng với các chủ đề, đường nối sang chặng sau. */
-.roadmap-canvas { background-color: var(--background); background-image: radial-gradient(color-mix(in srgb, var(--muted) 35%, transparent) 1px, transparent 1px); background-size: 22px 22px; touch-action: none; user-select: none; }
-.roadmap-stage { position: relative; }
-.roadmap-stage:not([data-last])::after { content: ""; position: absolute; top: 1.6rem; left: 100%; width: 3.5rem; border-top: 2px dashed color-mix(in srgb, var(--primary) 55%, transparent); }
-.roadmap-branch { position: relative; }
-.roadmap-branch::before { content: ""; position: absolute; top: -1rem; bottom: 1.25rem; left: 0.55rem; border-left: 2px solid var(--border-strong); }
-/* Mức nhớ của chủ đề (Roadmap.astro): vạch màu bên trái, xanh là đã nhớ, cam là đang học. */
-[data-mastery="strong"] { box-shadow: inset 3px 0 0 var(--success); }
-[data-mastery="learning"] { box-shadow: inset 3px 0 0 var(--pitfall); }
-.roadmap-leaf::before { content: ""; position: absolute; top: 50%; left: -0.7rem; width: 0.7rem; border-top: 2px solid var(--border-strong); }
 
 /* Tóm tắt 1 trang (PostDetail + lib/sheet.ts): trang vở ô li, các ô đánh số viết thẳng lên giấy, ba tờ giấy nhớ cuối trang. */
 html:not([data-sheet]) [data-sheet-view] { display: none; }
@@ -248,19 +240,19 @@ html[data-sheet] .post-layout > nav, html[data-sheet] .post-outline { display: n
 .notebook {
   --nb-paper: #fdfcf6; --nb-rule: #dde6f2; --nb-margin: #f0a3a3; --nb-ink: #23272f; --nb-muted: #5d6470;
   --nb-blue: #1d4fb8; --nb-red: #c23a2b; --nb-green: #2f7d4f; --nb-hl: #fff09a; --nb-snippet: #ffffff;
-  position: relative; padding: 1.75rem 1rem 2rem 2.25rem; border-radius: 6px; color: var(--nb-ink);
+  position: relative; padding: 1.5rem 0.875rem 1.75rem 1.75rem; border-radius: 6px; color: var(--nb-ink);
   /* Giấy kẻ ô li: ô vuông 24px và đường lề đỏ. Ô vuông không cần khớp dòng chữ nên không cắt ngang chữ như giấy kẻ ngang. */
   background:
-    linear-gradient(90deg, transparent 1.5rem, var(--nb-margin) 1.5rem, var(--nb-margin) calc(1.5rem + 1.5px), transparent calc(1.5rem + 1.5px)),
+    linear-gradient(90deg, transparent 1rem, var(--nb-margin) 1rem, var(--nb-margin) calc(1rem + 1.5px), transparent calc(1rem + 1.5px)),
     linear-gradient(var(--nb-rule) 1px, transparent 1px) 0 0 / 24px 24px,
     linear-gradient(90deg, var(--nb-rule) 1px, transparent 1px) 0 0 / 24px 24px,
     var(--nb-paper);
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 8px 24px -12px rgb(0 0 0 / 0.25);
 }
-.dark .notebook { --nb-paper: #171a21; --nb-rule: #222733; --nb-margin: #6b3038; --nb-ink: #e7eaf0; --nb-muted: #a3abbb; --nb-blue: #8fb1ff; --nb-red: #ff8f80; --nb-green: #6fd39a; --nb-hl: rgb(250 204 21 / 0.28); --nb-snippet: #10131a; }
+.dark .notebook { --nb-paper: #171a21; --nb-rule: #222733; --nb-margin: #6b3038; --nb-ink: #e7eaf0; --nb-muted: #a3abbb; --nb-blue: #8fb1ff; --nb-red: #ff8f80; --nb-green: #6fd39a; --nb-hl: rgb(250 204 21 / 0.18); --nb-snippet: #10131a; }
 @media (min-width: 640px) { .notebook { padding: 2.25rem 2rem 2.5rem 4rem; background-position: 0 0, 0 0, 0 0, 0 0; background-image: linear-gradient(90deg, transparent 3rem, var(--nb-margin) 3rem, var(--nb-margin) calc(3rem + 1.5px), transparent calc(3rem + 1.5px)), linear-gradient(var(--nb-rule) 1px, transparent 1px), linear-gradient(90deg, var(--nb-rule) 1px, transparent 1px); } }
 /* Chữ viết tay cho tiêu đề; phần giải thích vẫn dùng font thường để dễ đọc. */
-.notebook-title { margin: 0 0 1.75rem; font-family: "Patrick Hand", var(--font-sans, sans-serif); font-size: clamp(1.5rem, 3vw, 2rem); font-weight: 400; line-height: 1.2; text-wrap: balance; text-decoration: underline wavy var(--nb-red) 2px; text-underline-offset: 0.3em; }
+.notebook-title { margin: 0 0 1.75rem; font-family: "Patrick Hand", var(--font-sans, sans-serif); font-size: clamp(1.25rem, 4vw, 2rem); font-weight: 400; line-height: 1.2; text-wrap: balance; text-decoration: underline wavy var(--nb-red) 2px; text-underline-offset: 0.3em; }
 /* Đọc theo hàng ngang: 1 2 / 3 4 / 5 6. Các ô viết thẳng lên giấy, không đóng khung. */
 .notebook-grid { display: grid; gap: 2rem 2.5rem; }
 @media (min-width: 900px) { .notebook-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -274,6 +266,7 @@ html[data-sheet] .post-layout > nav, html[data-sheet] .post-outline { display: n
 .nb-lead p { margin: 0; }
 .nb-lead p::first-letter { text-transform: uppercase; }
 /* Từ khoá tô bút dạ quang. */
+.dark .nb-lead strong code { background: transparent; }
 .nb-lead strong { padding: 0 0.15em; background: linear-gradient(transparent 45%, var(--nb-hl) 45%, var(--nb-hl) 92%, transparent 92%); font-weight: 700; }
 .nb-lead :not(pre) > code, .nb-box code { padding: 0 0.25em; border-radius: 4px; background: color-mix(in srgb, var(--nb-ink) 8%, transparent); font-family: var(--code-font); font-size: 0.86em; }
 .nb-visual { min-width: 0; margin-top: 0.85rem; color: var(--nb-ink); }
@@ -281,7 +274,9 @@ html[data-sheet] .post-layout > nav, html[data-sheet] .post-outline { display: n
 .nb-visual > :first-child { margin-top: 0; }
 .nb-visual > :last-child { margin-bottom: 0; }
 /* Bảng kẻ tay bằng bút mực. */
-.nb-visual table { display: table; width: 100%; border-collapse: collapse; background: color-mix(in srgb, var(--nb-paper) 85%, transparent); font-size: 0.85em; }
+.nb-visual table { display: table; width: 100%; border-collapse: collapse; background: color-mix(in srgb, var(--nb-paper) 85%, transparent); font-size: max(0.85em, 12px); }
+/* Điện thoại: bảng rộng hơn tờ giấy thì cuộn ngang trong khung, không tràn ra mép màn. */
+@media (max-width: 640px) { .nb-visual table { display: block; width: max-content; max-width: 100%; overflow-x: auto; } .nb-visual td code { font-size: 0.9em; } }
 .nb-visual :is(th, td) { min-width: 0; padding: 0.45em 0.6em; border: 1.5px solid color-mix(in srgb, var(--nb-ink) 55%, transparent); }
 .nb-visual th { color: var(--nb-blue); font-family: "Patrick Hand", var(--font-sans, sans-serif); font-size: 1.2em; font-weight: 400; white-space: normal; }
 .nb-visual ul { margin: 0; padding-left: 1.2em; list-style: none; }
@@ -301,12 +296,12 @@ html[data-sheet] .post-layout > nav, html[data-sheet] .post-outline { display: n
 .nb-box[data-tone="remember"] { --tone: #fff3a0; --title: #7a5b00; rotate: -0.7deg; }
 .nb-box[data-tone="interview"] { --tone: #cdeccf; --title: #1f6b3c; rotate: 0.5deg; }
 .nb-box[data-tone="pitfall"] { --tone: #ffd3d0; --title: #a3271b; rotate: -0.4deg; }
-.dark .nb-box { filter: brightness(0.88); }
+.dark .nb-box { filter: brightness(0.75) saturate(0.8); }
 .nb-box-title { margin: 0 0 0.3rem; color: var(--title); font-family: "Patrick Hand", var(--font-sans, sans-serif); font-size: 1.35rem; line-height: 1.2; }
 .nb-box ul { margin: 0; padding-left: 1.1em; list-style: disc; }
 .nb-box li + li { margin-top: 0.3em; }
 .nb-box li p { margin: 0; }
-.nb-box code { background: rgb(0 0 0 / 0.08); color: inherit; }
+.nb-box code { background: rgb(0 0 0 / 0.05); color: var(--title); }
 /* Sách tóm tắt: các trang vở xếp liền nhau như lật từng trang; tiêu đề trang dẫn về bài đầy đủ. */
 .book-sheet { margin-top: 1.5rem; container-type: inline-size; }
 /* Cạnh cột mục lục, trang vở hẹp hơn trang bài viết: chỉ chia hai cột khi chính trang vở đủ rộng. */
@@ -323,6 +318,7 @@ html[data-sheet] .post-layout > nav, html[data-sheet] .post-outline { display: n
   .book-toc-scroll, .book-toc-scroll:popover-open { position: sticky; inset: auto; top: 5.5rem; align-self: start; display: block; width: auto; max-height: calc(100vh - 7rem); margin: 0; padding: 0 0.5rem 1rem 0; border: 0; background: none; box-shadow: none; }
 }
 /* Bài "Tự tay làm" cuối trang vở: một tờ phiếu bài tập kẹp vào, các bước có ô tick. */
+.dark .nb-lab { border-color: var(--nb-muted); }
 .nb-lab { margin-top: 2.25rem; padding: 1.1rem 1.25rem 1.25rem; border: 2px solid var(--nb-ink); border-radius: 4px; background: var(--nb-snippet); box-shadow: 3px 3px 0 color-mix(in srgb, var(--nb-ink) 25%, transparent); }
 .nb-lab-title { margin: 0; color: var(--nb-red); font-family: "Patrick Hand", var(--font-sans, sans-serif); font-size: 1.6rem; line-height: 1.2; }
 .nb-lab-hint { margin: 0.15rem 0 0.75rem; color: var(--nb-muted); font-size: 0.85rem; }
@@ -331,9 +327,10 @@ html[data-sheet] .post-layout > nav, html[data-sheet] .post-outline { display: n
 .nb-lab-body h3 { margin: 1.1em 0 0.3em; color: var(--nb-blue); font-family: "Patrick Hand", var(--font-sans, sans-serif); font-size: 1.3rem; font-weight: 400; }
 .nb-lab-body ol { padding-left: 0; list-style: none; }
 .nb-lab-body ol > li { position: relative; padding-left: 1.9rem; }
-.nb-lab-check { position: absolute; top: 0.2em; left: 0; width: 1.1rem; height: 1.1rem; cursor: pointer; accent-color: var(--nb-green); }
-.nb-lab-body ol > li:has(> .nb-lab-check:checked) { color: var(--nb-muted); }
-.nb-lab-body pre { border: 1px solid color-mix(in srgb, var(--nb-ink) 18%, transparent); border-radius: 6px; font-size: 0.8rem; }
+.nb-lab-hit { position: absolute; top: -0.2em; left: -0.3rem; display: grid; place-items: center; width: 1.75rem; height: 1.75rem; cursor: pointer; }
+.nb-lab-check { width: 1.1rem; height: 1.1rem; cursor: pointer; accent-color: var(--nb-green); }
+.nb-lab-body ol > li:has(.nb-lab-check:checked) { color: var(--nb-muted); }
+.nb-lab-body pre { overflow-x: auto; padding: 0.9em 1em; border: 1px solid color-mix(in srgb, var(--nb-ink) 18%, transparent); border-radius: 6px; background: var(--nb-snippet); font-size: 0.8rem; }
 .nb-lab-done { margin: 0.9rem 0 0; color: var(--nb-green); font-weight: 600; }
 /* Tự kiểm tra trong hộp Điểm phỏng vấn: bấm câu hỏi để lật đáp án. */
 .nb-quiz-hint { margin: 0 0 0.5rem; font-size: 0.8rem; opacity: 0.75; }
