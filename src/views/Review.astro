@@ -115,12 +115,18 @@ const postTitles = Object.fromEntries(cards.map((card) => [card.slug, card.postT
       <article class="mt-6 rounded-3xl border border-border bg-surface p-6 sm:p-8" data-quick-card>
         <div class="flex flex-wrap items-center gap-2 text-xs text-muted" data-quick-meta></div>
         <h3 class="mt-4 text-xl leading-snug font-semibold text-pretty" data-quick-title></h3>
-        <div class="mt-6" data-quick-attempt>
-          <p class="mb-2 text-xs font-medium text-muted" data-quick-attempt-label hidden>{strings.review.yourAnswer}</p>
-          <textarea class="block min-h-24 w-full resize-y rounded-2xl border border-border-strong bg-background p-4 text-[15px] leading-relaxed text-foreground placeholder:text-muted read-only:border-dashed read-only:text-muted focus:border-primary focus:outline-none" rows="3" placeholder={strings.review.typePlaceholder} aria-label={strings.review.yourAnswer} data-quick-input></textarea>
-          <p class="mt-2 text-xs text-muted" data-quick-prompt>{strings.review.prompt}</p>
+        <!-- Trước khi lật: ô gõ (không bắt buộc). Sau khi lật mà có gõ: hai cột "Bạn trả lời" | "Đáp án" để so từng ý; ô gõ vẫn sửa được để bổ sung ý thiếu. -->
+        <div class="mt-6 grid gap-4" data-quick-compare>
+          <div class="min-w-0" data-quick-attempt>
+            <p class="mb-2 flex items-center gap-2 text-xs font-medium text-muted"><span data-quick-attempt-label>{strings.review.yourAnswer}</span><span class="rounded-full border border-border-strong px-1.5 py-px font-normal" data-quick-optional>{strings.review.optional}</span></p>
+            <textarea class="block min-h-28 w-full resize-y rounded-2xl border border-border-strong bg-background p-4 text-[15px] leading-relaxed text-foreground placeholder:text-muted focus:border-primary focus:outline-none" rows="4" placeholder={strings.review.typePlaceholder} aria-label={strings.review.yourAnswer} data-quick-input></textarea>
+            <p class="mt-2 text-xs text-muted" data-quick-prompt>{strings.review.prompt}</p>
+          </div>
+          <div class="min-w-0" data-quick-answer-box hidden>
+            <p class="mb-2 text-xs font-medium text-success" data-quick-answer-label>{strings.review.answerLabel}</p>
+            <div class="callout-body prose prose-sm rounded-2xl border border-success/30 bg-success/5 p-4" data-quick-answer></div>
+          </div>
         </div>
-        <div class="callout-body prose prose-sm mt-6" data-quick-answer hidden></div>
         <a class={`${linkAccent} mt-4`} href="https://claude.ai/new" target="_blank" rel="noopener" data-ask-claude data-quick-ask hidden><Icon name="sparkles" class="size-3.5 shrink-0" />{strings.review.askClaude}</a>
         <button type="button" class={`${btnPrimary} mt-6 w-full`} data-quick-reveal>{strings.review.reveal}</button>
       </article>
@@ -294,13 +300,13 @@ const postTitles = Object.fromEntries(cards.map((card) => [card.slug, card.postT
     document.querySelector("[data-quick-title]")!.textContent = card.querySelector("[data-card-title]")!.textContent;
     const answer = document.querySelector<HTMLElement>("[data-quick-answer]")!;
     answer.innerHTML = bodyOf(card).innerHTML;
-    answer.hidden = true;
+    $("[data-quick-answer-box]").hidden = true;
+    $("[data-quick-compare]").classList.remove("md:grid-cols-2");
+    $("[data-quick-optional]").hidden = false;
     $("[data-quick-ask]").hidden = true;
     $("[data-quick-prompt]").hidden = false;
     $("[data-quick-reveal]").hidden = false;
     $("[data-quick-attempt]").hidden = false;
-    $("[data-quick-attempt-label]").hidden = true;
-    input.readOnly = false;
     input.value = "";
     // Chỉ tự đặt con trỏ vào ô gõ trên máy có bàn phím thật, để điện thoại không bật bàn phím che thẻ.
     if (matchMedia("(pointer: fine)").matches) input.focus({ preventScroll: true });
@@ -411,7 +417,7 @@ const postTitles = Object.fromEntries(cards.map((card) => [card.slug, card.postT
 
   document.querySelector("[data-quick-start]")!.addEventListener("click", startQuick);
   document.querySelector("[data-quick-exit]")!.addEventListener("click", exitQuick);
-  // Lật thẻ: câu mình gõ giữ lại ngay trên đáp án để tự so thiếu ý nào; không gõ gì thì ẩn ô gõ.
+  // Lật thẻ: có gõ thì đặt câu của mình cạnh đáp án (hai cột từ md) để so thiếu ý nào; không gõ gì thì chỉ hiện đáp án.
   function reveal() {
     const reveal = $("[data-quick-reveal]");
     if (reveal.hidden || $("[data-quick-card]").hidden) return;
@@ -419,9 +425,9 @@ const postTitles = Object.fromEntries(cards.map((card) => [card.slug, card.postT
     $("[data-quick-prompt]").hidden = true;
     const typed = input.value.trim() !== "";
     $("[data-quick-attempt]").hidden = !typed;
-    $("[data-quick-attempt-label]").hidden = !typed;
-    input.readOnly = true;
-    $("[data-quick-answer]").hidden = false;
+    $("[data-quick-optional]").hidden = true;
+    $("[data-quick-compare]").classList.toggle("md:grid-cols-2", typed);
+    $("[data-quick-answer-box]").hidden = false;
     $("[data-quick-ask]").hidden = false;
     $("[data-quick-grade]").hidden = false;
     $<HTMLButtonElement>('[data-grade="remembered"]').focus({ preventScroll: true });
@@ -444,14 +450,15 @@ const postTitles = Object.fromEntries(cards.map((card) => [card.slug, card.postT
   $("[data-done-retry]").addEventListener("click", () => openQueue([...quick.missed], `${quick.subtitle} · ${data.quick.practiceTitle}`, true));
   $("[data-done-next]").addEventListener("click", () => openQueue(smartQueue(), data.sessionTitle));
 
-  // Phím tắt: Ctrl/⌘+Enter (hoặc Space khi không gõ) lật thẻ; 1 = Chưa nhớ, 2 = Đã nhớ; Esc thoát.
+  // Phím tắt: Ctrl/⌘+Enter (hoặc Space khi không gõ) lật thẻ; 1 = Chưa nhớ, 2 = Đã nhớ; Esc rời ô gõ, bấm lần nữa thì thoát.
   document.addEventListener("keydown", (event) => {
     if (quickPanel.hidden || event.altKey) return;
-    const typing = event.target === input && !input.readOnly;
+    const typing = event.target === input;
     if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
       reveal();
-    } else if (typing || event.ctrlKey || event.metaKey) return;
+    } else if (typing && event.key === "Escape") input.blur();
+    else if (typing || event.ctrlKey || event.metaKey) return;
     else if (event.key === " " && !$("[data-quick-reveal]").hidden) {
       event.preventDefault();
       reveal();
