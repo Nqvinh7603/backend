@@ -5,5 +5,7 @@
     "directory": "./dist",
     "not_found_handling": "404-page"
   },
+  "workers_dev": false,
+  "preview_urls": false,
   "routes": [{ "pattern": "notes.vinhnq.com", "custom_domain": true }]
 }
