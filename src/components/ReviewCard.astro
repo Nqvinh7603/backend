@@ -1,6 +1,7 @@
 ---
 // Một thẻ trên trang Ôn tập. Thẻ nào cũng gập: đóng thì hiện tiêu đề (và đoạn trích nếu không phải câu hỏi),
 // mở ra là nội dung đầy đủ cùng link về đúng đoạn trong bài. Câu hỏi phỏng vấn ẩn đoạn trích để tự trả lời trước.
+// Trang Ôn tập chỉ render mỗi loại một thẻ mẫu trong <template>; script đổ dữ liệu từ cards.json vào (các thuộc tính data-card-*).
 import { getStrings, type Locale } from "../lib/i18n";
 import type { ReviewCard } from "../lib/review";
 import { levelBadge, linkAccent } from "../styles/classes";
@@ -25,17 +26,17 @@ const postName = card.postTitle.split(":")[0];
     <span class="min-w-0 flex-1">
       <span class="flex flex-wrap items-center gap-2">
         <span class={`inline-flex items-center gap-1.5 text-xs font-medium ${tone}`}><Icon name={icon} class="size-3.5 shrink-0" />{strings.kinds[card.kind]}</span>
-        {card.level && <span class={levelBadge}>{strings.levels[card.level]}</span>}
+        {card.level && <span class={levelBadge} data-card-level>{strings.levels[card.level]}</span>}
       </span>
       <span class="mt-1.5 block text-[15px] leading-snug font-medium text-pretty" data-card-title>{card.title}</span>
-      {card.kind !== "interview" && card.excerpt && <span class="mt-1.5 line-clamp-2 text-sm leading-relaxed text-muted group-open:hidden">{card.excerpt}</span>}
+      {card.kind !== "interview" && card.excerpt && <span class="mt-1.5 line-clamp-2 text-sm leading-relaxed text-muted group-open:hidden" data-card-excerpt>{card.excerpt}</span>}
     </span>
     <Icon name="chevronDown" class="mt-1 size-4 shrink-0 text-muted transition group-open:rotate-180" />
   </summary>
   <div class="border-t border-border px-4 py-3">
     <div class="callout-body prose prose-sm" data-card-body set:html={card.html} />
     <div class="mt-1 flex flex-wrap gap-x-5 gap-y-1">
-      <a class={linkAccent} href={card.href}>{strings.review.readInPost}: {postName}<Icon name="arrowUpRight" class="size-3.5 shrink-0" /></a>
+      <a class={linkAccent} href={card.href} data-card-link>{strings.review.readInPost}: <span data-card-post>{postName}</span><Icon name="arrowUpRight" class="size-3.5 shrink-0" /></a>
       <a class={linkAccent} href="https://claude.ai/new" target="_blank" rel="noopener" data-ask-claude><Icon name="sparkles" class="size-3.5 shrink-0" />{strings.review.askClaude}</a>
     </div>
   </div>

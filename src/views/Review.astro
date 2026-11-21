@@ -89,8 +89,9 @@ const postTitles = Object.fromEntries(cards.map((card) => [card.slug, card.postT
     <div class="mt-5" data-list>
       <p class="mb-3 text-sm text-muted tabular-nums" data-count></p>
       <div class="grid grid-cols-1 gap-3 md:grid-cols-2" data-cards>
-        {cards.map((card) => <ReviewCard locale={locale} card={card} />)}
+        <p class="col-span-full py-8 text-center text-sm text-muted" data-cards-loading>{strings.review.loading}</p>
       </div>
+      {KINDS.map((kind) => <template data-card-template={kind}><ReviewCard locale={locale} card={{ id: "", kind, level: "junior", title: "", html: "", excerpt: "-", href: "#", slug: "", postTitle: "", area: "" }} /></template>)}
       <div class="flex flex-col items-center rounded-2xl border border-dashed border-border-strong bg-surface px-6 py-12 text-center" data-empty hidden>
         <span class="flex size-10 items-center justify-center rounded-xl bg-item-hover text-muted"><Icon name="inbox" class="size-5" /></span>
         <p class="mt-3 text-[15px] font-medium">{strings.review.empty}</p>
@@ -106,11 +107,19 @@ const postTitles = Object.fromEntries(cards.map((card) => [card.slug, card.postT
         <div><h2 class="text-2xl font-semibold tracking-tight">{strings.review.quick}</h2><p class="mt-1 text-sm text-muted" data-quick-filters></p></div>
         <button type="button" class={`${btnOutline} shrink-0`} data-quick-exit><Icon name="x" />{strings.review.exit}</button>
       </div>
-      <div class="mt-5 flex items-center gap-3"><div class="h-1.5 flex-1 overflow-hidden rounded-full bg-border-strong"><div class="h-full rounded-full bg-primary" style="width: 0%" data-quick-bar></div></div><span class="text-sm text-muted tabular-nums" data-quick-count></span></div>
+      <div class="mt-5 flex items-center gap-3">
+        <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-border-strong"><div class="h-full rounded-full bg-primary transition-[width] duration-300" style="width: 0%" data-quick-bar></div></div>
+        <span class="inline-flex items-center gap-1 text-sm font-medium text-pitfall tabular-nums" data-quick-combo hidden><Icon name="flame" class="size-4 shrink-0" /><span></span></span>
+        <span class="text-sm text-muted tabular-nums" data-quick-count></span>
+      </div>
       <article class="mt-6 rounded-3xl border border-border bg-surface p-6 sm:p-8" data-quick-card>
         <div class="flex flex-wrap items-center gap-2 text-xs text-muted" data-quick-meta></div>
         <h3 class="mt-4 text-xl leading-snug font-semibold text-pretty" data-quick-title></h3>
-        <div class="mt-6 rounded-2xl border border-dashed border-border-strong p-4 text-sm text-muted" data-quick-prompt>{strings.review.prompt}</div>
+        <div class="mt-6" data-quick-attempt>
+          <p class="mb-2 text-xs font-medium text-muted" data-quick-attempt-label hidden>{strings.review.yourAnswer}</p>
+          <textarea class="block min-h-24 w-full resize-y rounded-2xl border border-border-strong bg-background p-4 text-[15px] leading-relaxed text-foreground placeholder:text-muted read-only:border-dashed read-only:text-muted focus:border-primary focus:outline-none" rows="3" placeholder={strings.review.typePlaceholder} aria-label={strings.review.yourAnswer} data-quick-input></textarea>
+          <p class="mt-2 text-xs text-muted" data-quick-prompt>{strings.review.prompt}</p>
+        </div>
         <div class="callout-body prose prose-sm mt-6" data-quick-answer hidden></div>
         <a class={`${linkAccent} mt-4`} href="https://claude.ai/new" target="_blank" rel="noopener" data-ask-claude data-quick-ask hidden><Icon name="sparkles" class="size-3.5 shrink-0" />{strings.review.askClaude}</a>
         <button type="button" class={`${btnPrimary} mt-6 w-full`} data-quick-reveal>{strings.review.reveal}</button>
@@ -119,15 +128,28 @@ const postTitles = Object.fromEntries(cards.map((card) => [card.slug, card.postT
         <button type="button" class={btnOutline} data-grade="again"><Icon name="x" />{strings.review.again}</button>
         <button type="button" class={btnOutline} data-grade="remembered"><Icon name="circleCheck" class="size-4 shrink-0 text-success" />{strings.review.remembered}</button>
       </div>
-      <p class="mt-6 rounded-2xl border border-border bg-surface p-5 text-sm" data-quick-done hidden></p>
+      <p class="mt-4 hidden text-center text-xs text-muted sm:block" data-quick-keys>{strings.review.keys}</p>
+      <div class="mt-6 rounded-3xl border border-border bg-surface p-6 text-center sm:p-8" data-quick-done hidden>
+        <p class="text-4xl font-semibold tracking-tight text-foreground tabular-nums" data-done-score></p>
+        <p class="mt-2 text-pretty text-muted" data-done-text></p>
+        <p class="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-pitfall" data-done-streak hidden><Icon name="flame" class="size-4 shrink-0" /><span></span></p>
+        <div class="mt-6 text-left" data-done-missed hidden>
+          <p class="text-sm font-medium text-foreground">{strings.review.missedTitle}</p>
+          <ul class="mt-2 grid gap-1.5 text-sm" data-done-list></ul>
+        </div>
+        <div class="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center">
+          <button type="button" class={btnPrimary} data-done-retry hidden><Icon name="shuffle" /><span></span></button>
+          <button type="button" class={btnOutline} data-done-next><Icon name="layers" />{strings.review.nextSession}</button>
+        </div>
+      </div>
     </section>
 
   </div>
-  <script is:inline type="application/json" id="review-data" set:html={JSON.stringify({ core: [...coreSlugs], sessionTitle: strings.review.sessionTitle, kinds: strings.kinds, postTitles, countFormat: strings.review.count(111, "KIND"), levels: strings.levels, quick: { body: strings.review.quickBody("FILTERS"), finished: strings.review.finished(111), noneDue: strings.review.noneDue }, allLevels: strings.review.allLevels, allAreas: strings.review.allAreas, askPrompt: strings.review.askClaudePrompt("TITLE", "ANSWER") })} />
+  <script is:inline type="application/json" id="review-data" set:html={JSON.stringify({ core: [...coreSlugs], sessionTitle: strings.review.sessionTitle, kinds: strings.kinds, postTitles, countFormat: strings.review.count(111, "KIND"), levels: strings.levels, quick: { body: strings.review.quickBody("FILTERS"), finished: strings.review.finished(111), noneDue: strings.review.noneDue, score: strings.review.score(111, 222), combo: strings.review.combo(111), streak: strings.review.streakDays(111), retry: strings.review.retry(111), practiceDone: strings.review.practiceDone, practiceTitle: strings.review.practiceTitle }, allLevels: strings.review.allLevels, allAreas: strings.review.allAreas, askPrompt: strings.review.askClaudePrompt("TITLE", "ANSWER") })} />
 </Layout>
 
 <script>
-  import { gradeCard, scheduleOf } from "../scripts/progress";
+  import { gradeCard, scheduleOf, streak } from "../scripts/progress";
 
   type ReviewData = {
     core: string[];
@@ -136,14 +158,36 @@ const postTitles = Object.fromEntries(cards.map((card) => [card.slug, card.postT
     postTitles: Record<string, string>;
     countFormat: string;
     levels: Record<string, string>;
-    quick: { body: string; finished: string; noneDue: string };
+    quick: { body: string; finished: string; noneDue: string; score: string; combo: string; streak: string; retry: string; practiceDone: string; practiceTitle: string };
     allLevels: string;
     allAreas: string;
     askPrompt: string;
   };
   const data: ReviewData = JSON.parse(document.getElementById("review-data")!.textContent!);
   const container = document.querySelector<HTMLElement>("[data-cards]")!;
-  const cards = [...container.querySelectorAll<HTMLElement>("[data-card]")];
+
+  // Kho thẻ tải riêng từ cards.json (trình duyệt cache được), rồi dựng thẻ từ <template> mẫu theo loại.
+  type CardData = { id: string; kind: string; level?: string; title: string; html: string; excerpt: string; href: string; slug: string; postName: string; area?: string };
+  const cardsUrl = `${location.pathname.startsWith("/en/") ? "/en" : ""}/review/cards.json`;
+  const cardData: CardData[] = await fetch(cardsUrl).then((response) => response.json());
+  const templates = Object.fromEntries([...document.querySelectorAll<HTMLTemplateElement>("[data-card-template]")].map((template) => [template.dataset.cardTemplate!, template.content.firstElementChild as HTMLElement]));
+  const cards = cardData.map((item) => {
+    const card = templates[item.kind].cloneNode(true) as HTMLElement;
+    Object.assign(card.dataset, { id: item.id, kind: item.kind, level: item.level ?? "", area: item.area ?? "", slug: item.slug });
+    card.querySelector("[data-card-title]")!.textContent = item.title;
+    const level = card.querySelector<HTMLElement>("[data-card-level]")!;
+    if (item.level) level.textContent = data.levels[item.level];
+    else level.remove();
+    const excerpt = card.querySelector<HTMLElement>("[data-card-excerpt]");
+    if (excerpt && item.excerpt) excerpt.textContent = item.excerpt;
+    else excerpt?.remove();
+    card.querySelector("[data-card-body]")!.innerHTML = item.html;
+    card.querySelector<HTMLAnchorElement>("[data-card-link]")!.href = item.href;
+    card.querySelector("[data-card-post]")!.textContent = item.postName;
+    return card;
+  });
+  container.querySelector("[data-cards-loading]")!.remove();
+  container.append(...cards);
   const tabs = [...document.querySelectorAll<HTMLButtonElement>("[role=tab]")];
   const levels = [...document.querySelectorAll<HTMLButtonElement>("[data-level-filter] [data-level]")];
   const areaSelect = document.querySelector<HTMLSelectElement>("[data-area-filter]")!;
@@ -194,7 +238,10 @@ const postTitles = Object.fromEntries(cards.map((card) => [card.slug, card.postT
   // Ôn nhanh: lấy thẻ khớp bộ lọc hiện tại, thẻ đến lượt trước rồi tới thẻ chưa ôn, tối đa một lượt.
   const QUICK_LIMIT = 20;
   const quickPanel = document.querySelector<HTMLElement>("[data-quick]")!;
-  const quick = { queue: [] as HTMLElement[], index: 0 };
+  // missed: thẻ bấm "Chưa nhớ" trong lượt này; practice: lượt ôn lại các thẻ đó ngay, không đổi lịch ôn.
+  const quick = { queue: [] as HTMLElement[], index: 0, missed: [] as HTMLElement[], combo: 0, practice: false, subtitle: "" };
+  const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
+  const input = $<HTMLTextAreaElement>("[data-quick-input]");
 
   function matchesFilters(card: HTMLElement) {
     return card.dataset.kind === state.kind && (!state.level || card.dataset.level === state.level) && (!state.area || card.dataset.area === state.area) && (!state.post || card.dataset.slug === state.post);
@@ -217,14 +264,14 @@ const postTitles = Object.fromEntries(cards.map((card) => [card.slug, card.postT
     const card = quick.queue[quick.index];
     document.querySelector<HTMLElement>("[data-quick-bar]")!.style.width = `${total ? (quick.index / total) * 100 : 0}%`;
     document.querySelector("[data-quick-count]")!.textContent = `${Math.min(quick.index, total)}/${total}`;
-    const done = document.querySelector<HTMLElement>("[data-quick-done]")!;
-    document.querySelector<HTMLElement>("[data-quick-card]")!.hidden = !card;
-    document.querySelector<HTMLElement>("[data-quick-grade]")!.hidden = true;
-    done.hidden = Boolean(card);
-    if (!card) {
-      done.textContent = total ? data.quick.finished.replace("111", `${total}`) : data.quick.noneDue;
-      return;
-    }
+    const combo = $("[data-quick-combo]");
+    combo.hidden = quick.combo < 2;
+    combo.querySelector("span")!.textContent = data.quick.combo.replace("111", `${quick.combo}`);
+    $("[data-quick-card]").hidden = !card;
+    $("[data-quick-keys]").hidden = !card;
+    $("[data-quick-grade]").hidden = true;
+    $("[data-quick-done]").hidden = Boolean(card);
+    if (!card) return showDone(total);
     const meta = document.querySelector("[data-quick-meta]")!;
     meta.replaceChildren(...[data.kinds[card.dataset.kind!], card.dataset.level ? data.levels[card.dataset.level] : "", areaSelect.querySelector<HTMLOptionElement>(`option[value="${card.dataset.area}"]`)?.textContent ?? ""]
       .filter(Boolean)
@@ -233,17 +280,48 @@ const postTitles = Object.fromEntries(cards.map((card) => [card.slug, card.postT
     const answer = document.querySelector<HTMLElement>("[data-quick-answer]")!;
     answer.innerHTML = card.querySelector("[data-card-body]")!.innerHTML;
     answer.hidden = true;
-    document.querySelector<HTMLElement>("[data-quick-ask]")!.hidden = true;
-    document.querySelector<HTMLElement>("[data-quick-prompt]")!.hidden = false;
-    document.querySelector<HTMLElement>("[data-quick-reveal]")!.hidden = false;
+    $("[data-quick-ask]").hidden = true;
+    $("[data-quick-prompt]").hidden = false;
+    $("[data-quick-reveal]").hidden = false;
+    $("[data-quick-attempt]").hidden = false;
+    $("[data-quick-attempt-label]").hidden = true;
+    input.readOnly = false;
+    input.value = "";
+    // Chỉ tự đặt con trỏ vào ô gõ trên máy có bàn phím thật, để điện thoại không bật bàn phím che thẻ.
+    if (matchMedia("(pointer: fine)").matches) input.focus({ preventScroll: true });
+  }
+
+  // Màn tổng kết: điểm lượt này, chuỗi ngày, các câu chưa nhớ kèm link về bài, và nút ôn lại ngay các câu đó.
+  function showDone(total: number) {
+    const missed = quick.missed;
+    const score = $("[data-done-score]");
+    const text = $("[data-done-text]");
+    score.hidden = !total;
+    score.textContent = data.quick.score.replace("111", `${total - missed.length}`).replace("222", `${total}`);
+    text.textContent = !total ? data.quick.noneDue : quick.practice ? data.quick.practiceDone : data.quick.finished.replace("111", `${total}`);
+    const days = streak();
+    const streakLine = $("[data-done-streak]");
+    streakLine.hidden = !total || days < 1;
+    streakLine.querySelector("span")!.textContent = data.quick.streak.replace("111", `${days}`);
+    $("[data-done-missed]").hidden = !missed.length;
+    $("[data-done-list]").replaceChildren(...missed.map((card) => {
+      const item = document.createElement("li");
+      const link = Object.assign(document.createElement("a"), { href: card.querySelector<HTMLAnchorElement>("[data-card-link]")!.href, textContent: card.querySelector("[data-card-title]")!.textContent!.trim(), className: "text-primary hover:underline" });
+      item.append(link);
+      return item;
+    }));
+    const retry = $("[data-done-retry]");
+    retry.hidden = !missed.length;
+    retry.querySelector("span")!.textContent = data.quick.retry.replace("111", `${missed.length}`);
+    (missed.length ? retry : $("[data-done-next]")).focus({ preventScroll: true });
   }
 
   const sessionHome = document.querySelector<HTMLElement>("[data-session-home]")!;
   const browse = document.querySelector<HTMLDetailsElement>("[data-browse]")!;
 
-  function openQueue(queue: HTMLElement[], subtitle: string) {
-    quick.queue = queue;
-    quick.index = 0;
+  function openQueue(queue: HTMLElement[], subtitle: string, practice = false) {
+    Object.assign(quick, { queue, index: 0, missed: [], combo: 0, practice });
+    if (!practice) quick.subtitle = subtitle;
     document.querySelector("[data-quick-filters]")!.textContent = subtitle;
     sessionHome.hidden = true;
     browse.hidden = true;
@@ -318,13 +396,55 @@ const postTitles = Object.fromEntries(cards.map((card) => [card.slug, card.postT
 
   document.querySelector("[data-quick-start]")!.addEventListener("click", startQuick);
   document.querySelector("[data-quick-exit]")!.addEventListener("click", exitQuick);
-  document.querySelector("[data-quick-reveal]")!.addEventListener("click", (event) => {
-    (event.currentTarget as HTMLElement).hidden = true;
-    document.querySelector<HTMLElement>("[data-quick-prompt]")!.hidden = true;
-    document.querySelector<HTMLElement>("[data-quick-answer]")!.hidden = false;
-    document.querySelector<HTMLElement>("[data-quick-ask]")!.hidden = false;
-    document.querySelector<HTMLElement>("[data-quick-grade]")!.hidden = false;
-    document.querySelector<HTMLButtonElement>('[data-grade="remembered"]')!.focus();
+  // Lật thẻ: câu mình gõ giữ lại ngay trên đáp án để tự so thiếu ý nào; không gõ gì thì ẩn ô gõ.
+  function reveal() {
+    const reveal = $("[data-quick-reveal]");
+    if (reveal.hidden || $("[data-quick-card]").hidden) return;
+    reveal.hidden = true;
+    $("[data-quick-prompt]").hidden = true;
+    const typed = input.value.trim() !== "";
+    $("[data-quick-attempt]").hidden = !typed;
+    $("[data-quick-attempt-label]").hidden = !typed;
+    input.readOnly = true;
+    $("[data-quick-answer]").hidden = false;
+    $("[data-quick-ask]").hidden = false;
+    $("[data-quick-grade]").hidden = false;
+    $<HTMLButtonElement>('[data-grade="remembered"]').focus({ preventScroll: true });
+  }
+  $("[data-quick-reveal]").addEventListener("click", reveal);
+
+  function grade(remembered: boolean) {
+    const card = quick.queue[quick.index];
+    if (!card || $("[data-quick-grade]").hidden) return;
+    // Lượt ôn lại câu sai chỉ để luyện, lịch ôn đã ghi ở lượt chính.
+    if (!quick.practice) gradeCard(card.dataset.id!, remembered);
+    if (remembered) quick.combo++;
+    else {
+      quick.combo = 0;
+      quick.missed.push(card);
+    }
+    quick.index++;
+    showQuickCard();
+  }
+  $("[data-done-retry]").addEventListener("click", () => openQueue([...quick.missed], `${quick.subtitle} · ${data.quick.practiceTitle}`, true));
+  $("[data-done-next]").addEventListener("click", () => openQueue(smartQueue(), data.sessionTitle));
+
+  // Phím tắt: Ctrl/⌘+Enter (hoặc Space khi không gõ) lật thẻ; 1 = Chưa nhớ, 2 = Đã nhớ; Esc thoát.
+  document.addEventListener("keydown", (event) => {
+    if (quickPanel.hidden || event.altKey) return;
+    const typing = event.target === input && !input.readOnly;
+    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      reveal();
+    } else if (typing || event.ctrlKey || event.metaKey) return;
+    else if (event.key === " " && !$("[data-quick-reveal]").hidden) {
+      event.preventDefault();
+      reveal();
+    } else if (event.key === "1" || event.key === "2") {
+      // Chặn ký tự để nó không lọt vào ô gõ của thẻ kế tiếp (ô đó được focus ngay khi chấm xong).
+      event.preventDefault();
+      grade(event.key === "2");
+    } else if (event.key === "Escape") exitQuick();
   });
   // "Hỏi Claude": mở chat mới với câu hỏi và đáp án ngắn của thẻ điền sẵn; link tạo lúc bấm để trang không phình.
   // Máy tính (chuột) mở thẳng app Claude desktop qua claude://; điện thoại mở claude.ai.
@@ -343,11 +463,7 @@ const postTitles = Object.fromEntries(cards.map((card) => [card.slug, card.postT
   });
 
   for (const button of document.querySelectorAll<HTMLButtonElement>("[data-grade]")) {
-    button.addEventListener("click", () => {
-      gradeCard(quick.queue[quick.index].dataset.id!, button.dataset.grade === "remembered");
-      quick.index++;
-      showQuickCard();
-    });
+    button.addEventListener("click", () => grade(button.dataset.grade === "remembered"));
   }
   // Từ trang chủ (?mode=quick) vào thẳng phiên ôn tự chọn; có ?post= thì mở kho thẻ của bài đó.
   if (state.post && postSlugs.length < 2) browse.open = true;

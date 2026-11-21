@@ -53,3 +53,10 @@ export async function getReviewCards(locale: Locale): Promise<ReviewCard[]> {
     })),
   );
 }
+
+// Kho thẻ cho trang Ôn tập, tải riêng sau khi trang hiện ra: nhúng thẳng hơn 2.500 thẻ vào HTML làm trang nặng ~9 MB.
+export async function cardsJson(locale: Locale) {
+  const cards = await getReviewCards(locale);
+  const slim = cards.map(({ postTitle, ...card }) => ({ ...card, postName: postTitle.split(":")[0] }));
+  return new Response(JSON.stringify(slim), { headers: { "Content-Type": "application/json" } });
+}
