@@ -105,6 +105,37 @@ Deadlock cần đủ bốn điều kiện Coffman; phá **chờ vòng tròn** l�
 - Đặt retry bên trong `@Transactional` thay vì bọc ngoài transaction.
 ::::
 
+::::lab
+**Nhiệm vụ:** Cho người dùng sửa hạn mức chuyển tiền mỗi ngày (Phase 1, `wallet-service`) mà hai tab không ghi đè nhau: version đi qua HTTP bằng `ETag` và `If-Match`.
+
+**Tự viết:** `GET`/`PUT /accounts/{id}/limit`, so version, lỗi `412`/`428`, test · **Được nhờ agent:** migration cột `daily_limit`, DTO.
+
+1. Thêm `@Version` (nếu chưa có) và `dailyLimit` vào `Account`.
+2. Viết `GET /accounts/{id}/limit` trả kèm header `ETag: "<version>"`.
+3. Viết `PUT /accounts/{id}/limit` bắt buộc `If-Match`: thiếu thì `428`, version lệch thì `412`.
+4. Viết test: tab A, B cùng GET; A PUT 5 000 000, B PUT 2 000 000 với cùng ETag cũ; in status và DB.
+5. Bắn 20 PUT đồng thời cùng `If-Match: "0"`: đúng một `200`.
+
+### Kết quả phải thấy
+```text
+tab A GET                    -> 200 ETag "0"
+tab B GET                    -> 200 ETag "0"
+tab A PUT If-Match "0"       -> 200 ETag "1"
+tab B PUT If-Match "0"       -> 412 account 1 is at version 1, you edited version 0
+PUT without If-Match         -> 428 send If-Match with the ETag you got from GET
+db: 5000000.00 v1
+20 concurrent PUT If-Match "0" -> {200=1, 412=19}  db: 1000019.00 v1
+```
+
+### Thử phá
+Cho PUT chạy khi client không gửi `If-Match`: A, B đều `200`, DB còn `2000000.00 v2`, 5 000 000 của A mất mà không ai biết. Thêm: một `POST /transfers` giữa GET và PUT làm PUT nhận `412` dù không ai đụng hạn mức, vì số dư và hạn mức chung một `version`.
+
+### Agent hỏi lại bạn
+- Sao không giữ `SELECT ... FOR UPDATE` lúc người dùng đang sửa form?
+- Đã so version bằng tay, sao vẫn cần `@Version`?
+- Chuyển tiền gây `412` oan; tách version thế nào?
+::::
+
 ## 1. Pessimistic và optimistic locking
 
 **Ý chính:** pessimistic khoá trước khi làm nên người sau phải chờ; optimistic không khoá lúc đọc, chỉ kiểm tra lúc ghi xem có ai sửa trước chưa, nên người sau thất bại và thử lại.

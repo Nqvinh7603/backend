@@ -105,6 +105,38 @@ Dog x = (Dog) new Cat(); // ClassCastException
 - Vẽ mũi tên kế thừa UML từ cha xuống con; đúng là con lên cha.
 ::::
 
+::::lab
+**Nhiệm vụ:** Thêm phí chuyển theo hạng khách cho MiniWallet (Phase 0, package `miniwallet.core.fee`): chọn phí bằng đa hình, không `if`/`else`, rồi phá đóng gói sổ cái.
+
+**Tự viết:** `FeePolicy`, `Tier`, `Account`, `FeeTransferService`, `FeeDemo` · **Được nhờ agent:** khung test.
+
+1. Tạo interface `FeePolicy` (`Money feeFor(Money amount)`) và ba record: `FlatFee` 1.100 VND, `PercentFee` 0,5% HALF_UP, `NoFee`.
+2. Tạo enum `Tier` (`STANDARD`, `PREMIUM`, `VIP`), mỗi hằng mang một `FeePolicy`; không `switch` trên hạng.
+3. Viết `Account` giữ `List<LedgerEntry>` riêng, bất biến `balance == tổng entries`; `entries()` trả `List.copyOf`.
+4. Viết `transfer(fromId, toId, amount)`: người gửi trả tiền cộng phí, phí vào tài khoản `FEE`.
+5. Viết `FeeDemo` chuyển 200.000 VND từ mỗi hạng, rồi gọi `entries().add(...)` từ ngoài, in số dư cạnh tổng sổ cái.
+6. Viết test từng policy và ca đủ gốc nhưng thiếu phí; chạy `mvn test`.
+
+### Kết quả phải thấy
+```text
+STANDARD -> B 200000.00 VND, fee 1100.00 VND, balance 798900.00 VND
+PREMIUM  -> B 200000.00 VND, fee 1000.00 VND, balance 799000.00 VND
+VIP      -> B 200000.00 VND, fee 0.00 VND, balance 800000.00 VND
+FEE account: 2100.00 VND
+caller add -> UnsupportedOperationException
+balance 798900.00 VND | ledger sum 798900.00 VND | equal: true
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0
+```
+
+### Thử phá
+Cho `entries()` trả thẳng field `entries`: demo in `balance 798900.00 VND | ledger sum 1298900.00 VND | equal: false`, test `callerCannotChangeLedger` đỏ. Field vẫn `private` nhưng getter đã lộ list.
+
+### Agent hỏi lại bạn
+- Thêm hạng `CORPORATE`: sửa file nào, theo nguyên tắc gì?
+- `List.copyOf` khác `Collections.unmodifiableList` ra sao?
+- `VipAccount` override `debit` cho phép âm tiền: có phá Liskov?
+::::
+
 ## 1. Bốn tính chất của OOP
 
 **Ý chính:** OOP có bốn tính chất: đóng gói, kế thừa, đa hình và trừu tượng. Bài này nói ba cái đầu; trừu tượng (abstract class, interface) ở [phần 4](/posts/abstract-class-va-interface).

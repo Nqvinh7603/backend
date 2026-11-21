@@ -92,6 +92,38 @@ Hai chữ ký `List<?>` và `<T> List<T>` nhận cùng tập đối số. Chọn
 - Dùng raw `List` thay cho `List<?>`, mất kiểm tra kiểu.
 ::::
 
+::::lab
+**Nhiệm vụ:** Viết sổ cái và event bus có kiểu cho MiniWallet (Phase 0, package `miniwallet.core.generics`), áp PECS, rồi xem raw type đầu độc `List<Credit>`.
+
+**Tự viết:** `Entry`, `Credit`, `Debit`, `Ledger`, `EventBus`, `GenericsDemo` · **Được nhờ agent:** các record `WalletEvent`, khung test.
+
+1. Tạo `sealed interface Entry` với `Money signedAmount()`, hai record `Credit` và `Debit` implements nó.
+2. Viết `Ledger.total(List<Entry> entries, String currency)`, gọi với `List<Credit>`, đọc lỗi compiler; sửa thành `List<? extends Entry>`.
+3. Viết `static <T> void copyInto(List<? extends T> src, List<? super T> dst)`; chép vào `List<Entry>`, rồi sang `List<Object>`.
+4. Viết `EventBus.subscribe(Class<E> type, Consumer<? super E> handler)` và `publish(WalletEvent)`; handler chỉ nhận đúng kiểu đã đăng ký.
+5. Viết `GenericsDemo` (thêm một `Consumer<WalletEvent>` ghi log) và `LedgerTest`; chạy `mvn test`.
+
+### Kết quả phải thấy
+```text
+GenericsDemo.java:13: error: incompatible types: List<Credit> cannot be converted to List<Entry>
+total(credits) = 500.00 VND
+total(debits)  = -150.00 VND
+total(all)     = 350.00 VND, audit size 3
+notify: transfer #1 300.00 VND
+log: TransferCompleted[transferId=1, amount=300.00 VND]
+alert: A insufficient funds
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0
+```
+
+### Thử phá
+Viết `legacyImport(List rows)` (raw type) gọi `rows.add("A;500")`, truyền `List<Credit>` vào. Compiler chỉ cảnh báo `unchecked call to add(E)`, list có 2 phần tử, và lỗi nổ ở chỗ khác: `ClassCastException: class java.lang.String cannot be cast to class miniwallet.core.generics.Entry` tại `Ledger.java:13`.
+
+### Agent hỏi lại bạn
+- Vì sao `List<Credit>` không phải `List<Entry>`, còn `Credit[]` lại là `Entry[]`?
+- `type.cast` trong `EventBus` để làm gì khi kiểu đã bị erase?
+- `copyInto` có cần type parameter `T` không, hay `List<?>` là đủ?
+::::
+
 ## 1. Wildcard và quy tắc PECS
 
 **Ý chính:** wildcard `?` nghĩa là "một kiểu nào đó mà tôi không biết chính xác". Chọn loại nào tuỳ vào việc method **đọc** từ tham số (`extends`) hay **ghi** vào tham số (`super`).

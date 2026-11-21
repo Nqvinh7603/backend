@@ -86,6 +86,36 @@ Một key luôn nằm trên một node, nên **hot key** làm node đó quá t�
 - `volatile-*` với key không có TTL dẫn đến lỗi OOM.
 ::::
 
+::::lab
+**Nhiệm vụ:** Bảo vệ `GET /accounts/{id}/balance` của MiniWallet (Phase 2) khỏi breakdown, avalanche và penetration.
+
+**Tự viết:** single-flight, jitter, cache `NOT_FOUND` trong `BalanceQueryService` · **Được nhờ agent:** bộ đếm query, khung test đồng thời.
+
+1. Đếm số query DB; thêm `pg_sleep(0.1)` vào query số dư để giả lập query nặng.
+2. Xoá key `balance:v1:1`, bắn 200 `GET /accounts/1/balance` đồng thời, in số query và thời gian.
+3. Thêm single-flight: mỗi key một request nạp DB, request khác chờ kết quả đó. Chạy lại bước 2.
+4. Đổi TTL thành 60 giây ±10%; ghi 1000 key rồi in TTL nhỏ nhất, lớn nhất.
+5. Gọi 100 lần `GET /accounts/999/balance`, đếm query; cache `NOT_FOUND` 30 giây rồi đếm lại.
+
+### Kết quả phải thấy
+```text
+no single-flight : 200 concurrent GET -> {200=200} | DB queries = 200 | 2235 ms
+single-flight    : 200 concurrent GET -> {200=200} | DB queries = 1 | 196 ms
+no jitter : 1000 keys, TTL min = 59 s, max = 60 s, distinct expiry seconds = 2, busiest second = 953 keys
+jitter    : 1000 keys, TTL min = 54 s, max = 66 s, distinct expiry seconds = 13, busiest second = 98 keys
+no null caching : 100 GET /accounts/999/balance -> {404=100} | DB queries = 100
+cache NOT_FOUND : 100 GET /accounts/999/balance -> {404=100} | DB queries = 1 | ttl = 29 s
+```
+
+### Thử phá
+Tạo 4 `BalanceQueryService` (giả lập 4 instance) chung Redis và DB, chia 200 request cho chúng: DB nhận 4 query. Single-flight trong bộ nhớ chỉ gộp trong một JVM; cả cluster cần mutex trên Redis.
+
+### Agent hỏi lại bạn
+- Request nạp DB treo 30 giây thì 199 request đang chờ ra sao?
+- Id ngẫu nhiên thì cache `NOT_FOUND` còn giúp không, Bloom filter thêm gì?
+- Tài khoản 999 vừa được mở sau khi `NOT_FOUND` vào cache thì sao?
+::::
+
 ## 1. Cache avalanche: cache sập khi đang tải cao
 
 **Ý chính:** cache chết đúng lúc tải cao thì DB thiết kế cho 1–5% tải nhận 100% và sập theo. Chữa bằng ba lớp: cache có HA, bảo vệ DB, và phục hồi cache trước khi mở lại traffic.

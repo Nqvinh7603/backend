@@ -91,6 +91,38 @@ Mỗi service sở hữu database của mình; bên khác đọc qua **API** ho�
 - Thư viện "common" chứa entity dùng chung giữa các service.
 ::::
 
+::::lab
+**Nhiệm vụ:** Tách nạp tiền ra `payment-service` có database riêng (Phase 3), chỉ cộng tiền qua API của wallet; đo chuỗi gọi đồng bộ khi wallet chậm hoặc chết.
+
+**Tự viết:** `TopUpService`, `WalletClient` có timeout, API cộng tiền idempotent · **Được nhờ agent:** pom, Flyway, compose, ngân hàng giả, script đo.
+
+1. Tạo `payment-service`, database `payment`, bảng `top_up`; `POST /top-ups` ghi PENDING, gọi ngân hàng giả rồi wallet.
+2. Thêm vào wallet `PUT /internal/top-up-credits/{topUpId}`, cộng đúng một lần nhờ bảng `top_up_credit` và `ON CONFLICT`.
+3. Cho ngân hàng giả gửi IPN trễ 5 giây, hai lần; IPN gặp PENDING thì gọi lại wallet.
+4. Làm wallet chậm 3 giây, bắn 20 top-up đồng thời: không timeout, rồi read timeout 1 giây.
+5. Bỏ độ chậm, đợi IPN, so số dòng `top_up_credit` với số top-up; tắt wallet, bắn lại.
+
+### Kết quả phải thấy
+```text
+wallet ok                  201x20  min 0.10s max 0.51s
+wallet slow, no timeout    201x20  min 3.21s max 6.42s
+wallet slow, timeout 1s    504x20  min 1.07s max 1.13s
+right after: PENDING x20
+after IPNs:  COMPLETED x63
+wallet credits = 63, top-ups = 63
+wallet said ALREADY_CREDITED = 21
+wallet down                503x20  min 0.01s max 0.03s
+```
+
+### Thử phá
+Cho `payment-service` đọc thẳng bảng `account` của wallet lấy tên chủ ví. Wallet đổi cột `owner` thành `owner_name`: API của wallet vẫn chạy, top-up trả `500 column "owner" does not exist`.
+
+### Agent hỏi lại bạn
+- Trả 504 mà tiền vẫn được cộng: vì sao, ai hoàn tất?
+- Không timeout: 10 request mất 3 giây, 10 mất 6 giây. Vì sao?
+- Wallet chết, IPN cũng lỗi: ai thử lại top-up PENDING?
+::::
+
 ## 1. Có nên dùng microservices không
 
 **Ý chính:** microservices giải bài toán tổ chức (nhiều đội cùng sửa một codebase) nhiều hơn bài toán kỹ thuật. Một đội nhỏ, sản phẩm mới, thường đi nhanh hơn với modular monolith.

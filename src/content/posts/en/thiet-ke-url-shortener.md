@@ -89,6 +89,39 @@ VALUES (?, ?) IF NOT EXISTS;
 - Writing analytics synchronously on the redirect path.
 ::::
 
+::::lab
+**Task:** "Pay me" links in `wallet-service` (Phase 4, `/p/**` open at the gateway): `POST /pay-links` returns the base62 code of a sequence id, `GET /p/{code}` returns `302` to a prefilled transfer form.
+
+**Write yourself:** `Base62`, the two endpoints, the collision test · **Agent may help with:** Flyway `V3`, the gateway route.
+
+1. Create the table `pay_link(id bigserial, code text UNIQUE, recipient_account, amount)`.
+2. Write `Base62.encode(long)`, `decode(String)` (alphabet `0-9a-zA-Z`); test that `encode(3521614606207)` is `ZZZZZZZ`.
+3. Write `POST /pay-links`: take `nextval`, code = base62(id), insert, return `{code, url}`.
+4. Write `GET /p/{code}`: `302` with `Location: /transfer?to=…&amount=…`, otherwise `404`.
+5. Use `curl -i` to create one link, open it and a code that does not exist.
+6. Create three links, then walk `/p/1` to `/p/4`.
+
+### What you should see
+```text
+POST /pay-links -> 201 {"code":"1","url":"/p/1"}
+GET /p/1 -> 302 Location: /transfer?to=2&amount=150000.00
+GET /p/zzzz -> 404
+my link: {"code":"3","url":"/p/3"}
+GET /p/1 -> 302 /transfer?to=1&amount=250000.00
+GET /p/2 -> 302 /transfer?to=2&amount=90000.00
+GET /p/3 -> 302 /transfer?to=2&amount=150000.00
+GET /p/4 -> 404
+```
+
+### Break it
+Switch to random 4-character codes (62⁴ ≈ 14.8 million), generate N, insert with `ON CONFLICT (code) DO NOTHING`, count rejected rows: N=10,000 gave 1 collision (birthday estimate 3.4), N=100,000 gave 343 (estimate 337.6). Without `UNIQUE`, that many links point to the wrong recipient.
+
+### Questions the agent asks you
+- Why does a pay link use `302` and not `301`?
+- How do you keep codes short but not walkable like step 6, and at what cost?
+- The form takes `amount` from the query string: what does the server re-check on submit?
+::::
+
 ## 1. Clarify the requirements
 
 **Key idea:** pin down the core features (shorten, redirect) and four numbers: writes per day, read/write ratio, code length, retention.

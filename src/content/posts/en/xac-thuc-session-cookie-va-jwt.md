@@ -94,6 +94,37 @@ Session + Redis is simple and revokes instantly; **JWT** suits many services and
 - Rotating refresh tokens with no grace period, logging out real users.
 ::::
 
+::::lab
+**Task:** `auth-service` issues a 5-minute JWT, `gateway` (Spring Cloud Gateway) checks the signature and `exp`, then passes `sub` down to `wallet-service`; only the account owner can read the balance (Phase 4).
+
+**Write yourself:** token signing, resource server, `X-User-Id` filter, owner check · **Agent may help with:** poms, routes, sample users, curl script.
+
+1. Write `POST /login`: check the password, sign an HS256 JWT with `sub`, `exp`, `jti`.
+2. Configure `gateway`: `/auth/**` open, everything else requires a Bearer JWT, the decoder shares the secret.
+3. Write a `GlobalFilter` that drops the client's `X-User-Id` and sets it from the verified `sub`.
+4. While `wallet-service` trusts `{id}` only, Binh's token on `/accounts/1/balance` shows An's balance (IDOR).
+5. Fix: compare `account.owner` with `X-User-Id` (mismatch `403`, missing `401`), curl again.
+6. Change `sub` in Binh's token payload to `An`, keep the signature, call again.
+
+### What you should see
+```text
+owner-check=false, Binh token -> {"accountId":1,"balance":1000.00} 200
+An   token -> 200 {"accountId":1,"balance":1000.00}
+Binh token -> 403
+Binh token + X-User-Id: An -> 403
+no token   -> 401
+tampered   -> HTTP/1.1 401 Unauthorized WWW-Authenticate: Bearer error="invalid_token", error_description="Failed to validate the token"
+```
+
+### Break it
+Set the TTL to 60 seconds, call `POST /auth/logout` (`204`), then reuse the token: after logout `200`, exp+30s still `200`, only exp+65s `401`, because the decoder allows 60 seconds of clock skew by default.
+
+### Questions the agent asks you
+- To make logout take effect at once, what do you add, and what does each request pay?
+- Why may `wallet-service` trust `X-User-Id`, and what must the infrastructure guarantee?
+- A third service must verify tokens: keep sharing the HS256 secret or change how you sign?
+::::
+
 ## 1. Identity, authentication and authorization
 
 **Key idea:** authentication proves "I am X"; authorization decides what X may do. Two jobs, two status codes.

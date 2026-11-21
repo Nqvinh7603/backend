@@ -91,6 +91,40 @@ flowchart TD
 - Thinking address decoupling is enough; the message schema is still an API.
 ::::
 
+::::lab
+**Task:** The wallet publishes `TransferCompleted` to Kafka, `notification-service` reads it in a consumer group (Phase 3). Stop notification: transfers keep working, notifications arrive late but none are lost.
+
+**Write yourself:** publishing after commit, the `@KafkaListener`, a synchronous REST version to compare · **Agent may help with:** pom, a KRaft Kafka compose, the counting script.
+
+1. Create topic `wallet.transfer-completed` with 3 partitions; publish the event after commit, keyed by the sender account.
+2. Create `notification-service` with a `@KafkaListener` in group `notification-service`, logging `NOTIFY … late=… ms`.
+3. Transfer 5 times and count NOTIFY lines; stop notification-service, then transfer 10 more times.
+4. Check LAG with `kafka-consumer-groups.sh --describe`; start the service again, check LAG and the log.
+5. Switch the wallet to call `POST /notifications` synchronously inside the transaction; stop notification, transfer 10 times, count new `transfer` rows.
+
+### What you should see
+```text
+== KAFKA: notification DOWN
+transfers: 201x10
+notified = 5
+group notification-service: committed=5 log-end=15 LAG=10
+notified = 15
+group notification-service: committed=15 log-end=15 LAG=0
+slowest notification late = 15106 ms
+== REST: wallet calls notification-service inside the transfer
+notification DOWN: 503x10
+transfer rows added = 3  (3 + 0)
+```
+
+### Break it
+Start it again under a new group `notification-v2` with `auto-offset-reset=latest`: `notified` stays at 5, the old group still has `LAG=10`, the new one `LAG=0`. The 10 notifications from the downtime are gone for good.
+
+### Questions the agent asks you
+- The wallet commits, then crashes before `send()`: the event is lost, what fixes it?
+- The consumer finishes the work, dies before committing the offset: then what?
+- Why key by the sender account, and which partition do all events land in here?
+::::
+
 ## 1. Request-response: synchronous, blocking, coupled
 
 **Key idea:** the caller sends a request and then **waits** for the response, so it slows down and fails along with every service it calls.

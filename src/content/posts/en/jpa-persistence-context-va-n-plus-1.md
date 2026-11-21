@@ -95,6 +95,35 @@ Fetch the relation **in batches** or **in the same SQL**. Detect it with SQL log
 - Leaving `@ManyToOne` at its EAGER default: JPQL adds a query per row.
 ::::
 
+::::lab
+**Task:** Write `GET /accounts/{id}/transfers` for MiniWallet (Phase 1, `wallet-service`): each row carries the sender's and the receiver's name; count SQL statements to see N+1, then fix it.
+
+**Write yourself:** `TransferHistoryService` (four ways to read), the queries in `TransferRepository`, the SQL-counting test · **Agent may help with:** two read-only `@ManyToOne(fetch = LAZY)` `sender`/`receiver` on `Transfer`, test data.
+
+1. Insert data: An sends 10 transfers to 10 different accounts; turn on `hibernate.generate_statistics` in the test.
+2. Write the naive `@Transactional(readOnly = true)` version: a derived query, then read `getSender().getOwner()`; print `getPrepareStatementCount()`.
+3. Fix it three ways, `join fetch`, `@EntityGraph`, a `select new …` DTO projection; print the statement count for each.
+4. Inside one transaction call `em.find(Account.class, 1L)` twice, compare with `==` and count statements.
+5. Return entities out of the service and read `getReceiver().getOwner()` outside, with the starter's `open-in-view: false`.
+
+### What you should see
+```text
+naive        rows=10 statements=12  first=TransferRow[transferId=10, from=An, to=User11, amount=10.00]
+join fetch   rows=10 statements=1  first=TransferRow[transferId=10, from=An, to=User11, amount=10.00]
+entity graph rows=10 statements=1  first=TransferRow[transferId=10, from=An, to=User11, amount=10.00]
+projection   rows=10 statements=1  first=TransferRow[transferId=10, from=An, to=User11, amount=10.00]
+same tx: find(1) == find(1) -> true, statements=1
+```
+
+### Break it
+Step 5 throws `org.hibernate.LazyInitializationException: Could not initialize proxy [miniwallet.service.domain.Account#11] - no session`. Don't fix it by turning `open-in-view` back on: the error goes away but the N+1 stays, it just runs in the controller.
+
+### Questions the agent asks you
+- 10 rows with two names each: why does the naive version run 12 statements and not 21?
+- What does Hibernate do with `join fetch` on a collection plus a `Limit`?
+- When do you choose a DTO projection over `@EntityGraph`?
+::::
+
 ## 1. The persistence context and entity lifecycle
 
 **Key idea:** the persistence context is where Hibernate keeps the entities it manages during a transaction. Any change to a managed entity is written to the database automatically on flush.

@@ -106,6 +106,34 @@ COMMIT;
 - Thinking event sourcing or the outbox "solves distributed transactions".
 ::::
 
+::::lab
+**Task:** Add a transactional outbox to MiniWallet's `POST /transfers` (Phase 2): exactly one event per transfer, and two parallel relays never send one twice.
+
+**Write yourself:** the outbox write, `OutboxRelay`, the test · **Agent may help with:** `V3__outbox_event.sql`, an in-memory `EventPublisher` (Kafka in Phase 3).
+
+1. Create table `outbox_event(id, aggregate_id, event_type, payload, published_at)`, with a partial index on `published_at IS NULL`.
+2. In `TransferService.transfer`, `INSERT` a `TransferCompleted` row in the same transaction.
+3. Write `OutboxRelay.relayBatch(size)` `@Transactional`: select unsent rows `FOR UPDATE SKIP LOCKED`, publish, set `published_at`.
+4. Run 100 transfers, compare the `transfer` and `outbox_event` row counts.
+5. Two threads call `relayBatch(10)` at once until empty: count published events and duplicates.
+6. Remove `FOR UPDATE SKIP LOCKED` and rerun step 5.
+
+### What you should see
+```text
+after 100 transfers : transfer rows = 100, outbox rows = 100, published = 0
+2 relays, SKIP LOCKED    : relay A sent 50, relay B sent 50 | published = 100, distinct = 100, duplicates = 0, unpublished left = 0
+BREAK 2 relays, no FOR UPDATE : relay A sent 100, relay B sent 80 | published = 180, distinct = 100, duplicates = 80, unpublished left = 0
+```
+
+### Break it
+Turn the outbox off, publish right inside `@Transactional`, then throw before commit: `transfer rows = 0`, A still has 1000.00, yet 1 event went out (a ghost event). Commit first, publish second, "crash" in between: A has 900.00, 0 events. With the outbox the row waits, and the relay sends exactly 1 event when it runs again.
+
+### Questions the agent asks you
+- The relay published, then crashed before commit: what must the consumer do?
+- Only `FOR UPDATE`, no `SKIP LOCKED`: duplicates? What do you lose?
+- Do two relays keep the order of one account's events?
+::::
+
 ## 1. What's left of ACID across services
 
 **Key idea:** inside one database you get full ACID. Across services, we try to keep atomicity; each local transaction handles consistency and durability; isolation is mostly gone.

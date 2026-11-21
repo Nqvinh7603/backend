@@ -95,6 +95,35 @@ Lấy quan hệ **theo lô** hoặc **trong cùng một câu SQL**. Phát hiện
 - Để `@ManyToOne` EAGER mặc định: JPQL bắn thêm query mỗi dòng.
 ::::
 
+::::lab
+**Nhiệm vụ:** Viết `GET /accounts/{id}/transfers` cho MiniWallet (Phase 1, `wallet-service`): mỗi dòng có tên người gửi và người nhận; đếm câu SQL để thấy N+1 rồi sửa.
+
+**Tự viết:** `TransferHistoryService` (bốn cách đọc), query trong `TransferRepository`, test đếm SQL · **Được nhờ agent:** hai `@ManyToOne(fetch = LAZY)` chỉ đọc `sender`/`receiver` trên `Transfer`, dữ liệu test.
+
+1. Chèn dữ liệu: An gửi 10 transfer cho 10 account khác; bật `hibernate.generate_statistics` trong test.
+2. Viết bản naive `@Transactional(readOnly = true)`: derived query rồi đọc `getSender().getOwner()`; in `getPrepareStatementCount()`.
+3. Sửa bằng ba cách `join fetch`, `@EntityGraph`, DTO projection `select new …`; mỗi cách in lại số câu SQL.
+4. Trong một transaction gọi `em.find(Account.class, 1L)` hai lần, so bằng `==` và đếm SQL.
+5. Trả entity ra khỏi service rồi đọc `getReceiver().getOwner()` ở ngoài, với `open-in-view: false` của bộ khung.
+
+### Kết quả phải thấy
+```text
+naive        rows=10 statements=12  first=TransferRow[transferId=10, from=An, to=User11, amount=10.00]
+join fetch   rows=10 statements=1  first=TransferRow[transferId=10, from=An, to=User11, amount=10.00]
+entity graph rows=10 statements=1  first=TransferRow[transferId=10, from=An, to=User11, amount=10.00]
+projection   rows=10 statements=1  first=TransferRow[transferId=10, from=An, to=User11, amount=10.00]
+same tx: find(1) == find(1) -> true, statements=1
+```
+
+### Thử phá
+Bước 5 ném `org.hibernate.LazyInitializationException: Could not initialize proxy [miniwallet.service.domain.Account#11] - no session`. Đừng sửa bằng cách bật lại `open-in-view`: lỗi biến mất nhưng N+1 vẫn nằm đó, chỉ chạy ở controller.
+
+### Agent hỏi lại bạn
+- 10 dòng, mỗi dòng hai tên, sao naive ra 12 câu chứ không phải 21?
+- `join fetch` một collection kèm `Limit` thì Hibernate làm gì?
+- Khi nào chọn DTO projection thay vì `@EntityGraph`?
+::::
+
 ## 1. Persistence context và vòng đời entity
 
 **Ý chính:** persistence context là nơi Hibernate giữ các entity đang quản lý trong một transaction. Entity ở trạng thái managed thì mọi thay đổi tự được ghi xuống DB khi flush.

@@ -93,6 +93,31 @@ try {
 - Quên `ThreadLocal.remove()`: request ẩn danh bị ghi audit tên người khác.
 ::::
 
+::::lab
+**Nhiệm vụ:** Chạy 10.000 lần chuyển tiền cho MiniWallet (Phase 0, package `miniwallet.core.exec`), mỗi lần hỏi ngân hàng giả mất 100 ms: so fixed pool với virtual thread, rồi làm thread bị ghim.
+
+**Tự viết:** `BankCheck`, `TransferBatch.run`, `ExecDemo` · **Được nhờ agent:** đo thời gian.
+
+1. Tạo interface `BankCheck` với `boolean verify(String accountId)` và một bản giả gọi `Thread.sleep(100)`.
+2. Viết `TransferBatch.run(ExecutorService pool, int n, boolean lockSender)`: submit n task, chờ mọi `Future`, trả số lần được duyệt.
+3. Viết `ExecDemo <mode> <n>`: mở `ExecutorService` bằng try-with-resources, in wall time và `ThreadMXBean.getPeakThreadCount()`.
+4. Chạy `fixed` (`newFixedThreadPool(200)`) và `virtual` (`newVirtualThreadPerTaskExecutor()`) với n = 10.000; tự tính trước con số 5 giây.
+
+### Kết quả phải thấy
+```text
+fixed   10,000 transfers, approved 10,000, wall 5,214 ms, peak threads 206
+virtual 10,000 transfers, approved 10,000, wall 156 ms, peak threads 17
+```
+
+### Thử phá
+Bật `lockSender`: bọc `verify` trong `synchronized (sender)`, chạy trên JDK 21. Virtual thread ngủ trong monitor bị ghim vào carrier, máy 10 core chỉ gọi song song 10 lần: 1.000 lần mất `10,367 ms`, 10.000 lần mất `103,436 ms`, `-Djdk.tracePinnedThreads=short` in `reason:MONITOR`. Trên JDK 25 (JEP 491), 1.000 lần chỉ `128 ms`.
+
+### Agent hỏi lại bạn
+- Vì sao fixed pool 200 thread mất khoảng 5 giây? Tăng lên 10.000 thread thì sao?
+- Trên Java 21, thay `synchronized` bằng gì để hết ghim?
+- Ngân hàng chỉ chịu 50 kết nối: giới hạn virtual thread bằng gì?
+::::
+
 ## 1. ExecutorService và thread pool
 
 **Ý chính:** thread pool giữ sẵn một số thread và một hàng đợi task, để không phải tạo một OS thread cho mỗi việc. `ExecutorService` là interface để nộp task và quản lý vòng đời pool.

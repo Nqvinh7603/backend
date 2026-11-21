@@ -90,6 +90,36 @@ Xếp hạng theo **tổng thời gian** trong `pg_stat_statements`: câu 20 ms 
 - Tin SQL do ORM sinh mà chưa xem plan, như `lower(email)` mất index.
 ::::
 
+::::lab
+**Nhiệm vụ:** Viết sao kê tháng `GET /accounts/{id}/statement?month=2026-10` (Phase 1, `wallet-service`) rồi đọc `EXPLAIN ANALYZE` của nó.
+
+**Tự viết:** câu SQL, endpoint, ghi chú từng plan · **Được nhờ agent:** seed, hàm in plan.
+
+1. Viết query join `ledger_entry` với `transfer`: lọc `account_id`, `created_at` trong `[đầu tháng, đầu tháng sau)` giờ Việt Nam, `status = 'COMPLETED'`, `GROUP BY` ngày.
+2. Gọi endpoint cho account 1: phải ra 31 ngày.
+3. `EXPLAIN (ANALYZE, BUFFERS)` account 42 (86 dòng) và account 1 (9 740 dòng): ghi kiểu scan, join, rows ước lượng và thực tế.
+4. Trên cùng connection `SET random_page_cost = 1.1`, EXPLAIN lại account 1; đo median mỗi biến thể.
+
+### Kết quả phải thấy
+```text
+GET /accounts/1/statement?month=2026-10 -> [{"day":"2026-10-01","entries":283,"net":-14835.00},...
+account 42:  Nested Loop  (cost=5.94..1043.29 rows=84 width=9) (actual time=0.100..1.832 rows=84 loops=1)
+account 1:   Parallel Hash Join  (cost=9153.69..17233.37 rows=3834 width=9) (actual time=199.001..247.809 rows=2922 loops=3)
+               ->  Parallel Seq Scan on transfer t  (cost=0.00..7278.72 rows=204218 width=8) (actual time=0.029..96.411 rows=163340 loops=3)
+account 1, random_page_cost = 1.1:  Nested Loop  (cost=172.26..10859.21 rows=3834 width=9) (actual time=1.280..34.772 rows=2922 loops=3)
+               ->  Index Scan using transfer_pkey on transfer t  (cost=0.42..1.15 rows=1 width=8) (actual time=0.005..0.005 rows=1 loops=9740)
+statement account 1   range 178.14 ms | range + random_page_cost = 1.1  42.45 ms
+```
+
+### Thử phá
+Lọc bằng `(created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date BETWEEN ...`: `Index Cond` chỉ còn `account_id = 1`, `Rows Removed by Filter: 30087`, planner đoán 204 dòng thay vì 3247, 42,45 ms thành 104,39 ms. Thêm: tắt autovacuum, bulk insert 100 000 transfer cho account 7, query trước `ANALYZE`: đoán `rows=95`, thực tế 100127, Nested Loop (222,66 ms); sau `ANALYZE` là Hash Join (154,78 ms).
+
+### Agent hỏi lại bạn
+- Vì sao account 42 chạy Nested Loop, account 1 chạy Hash Join?
+- Hạ `random_page_cost` nói gì với planner?
+- Buộc phải lọc theo ngày thì giữ index thế nào?
+::::
+
 ## 1. Tối ưu truy vấn có hai hướng
 
 **Ý chính:** tối ưu trực tiếp là đổi query hoặc index; tối ưu gián tiếp là đổi dữ liệu hoặc cách truy cập. Luôn thử trực tiếp trước.

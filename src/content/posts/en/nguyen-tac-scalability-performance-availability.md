@@ -90,6 +90,38 @@ Two 99.9% copies in parallel: 99.9999%
 - Chaining many synchronous calls in a request that needs high availability.
 ::::
 
+::::lab
+**Task:** Load-test MiniWallet (Phase 5, `wallet-service` behind nginx): find the knee of `POST /transfers`, add a second instance, then kill one instance under load.
+
+**Write yourself:** `load/transfers.js`, the p50/p95-per-VU table, the nginx upstream (retry, removing a failed node) · **Agent may help with:** Docker Compose, the script that reads actuator metrics.
+
+1. Write `load/transfers.js`: move 1 dong between two random accounts out of 10,000, a fresh `Idempotency-Key` per request.
+2. Run 1, 10, 20, 50, 200 VUs, 15 seconds each; mid-run read `hikaricp.connections.pending`.
+3. Record req/s, p50, p95; point out the VU level where req/s stops growing, what is full.
+4. Add a second instance behind nginx round-robin; compare req/s at 50 VUs.
+5. Set `proxy_next_upstream error timeout non_idempotent`, `max_fails=1`; run 20 VUs for 30 seconds, `kill -9` instance 2 at second 10.
+
+### What you should see
+```text
+VUs  req/s  p50       p95       poolWait
+  1     68  10.3ms    37.86ms      0
+ 10    778  9.96ms    26.95ms      0
+ 20    610  24.01ms   82.51ms     10
+ 50    726  57.48ms   139.81ms    38
+200    341  557.98ms  870.38ms   190
+50 VUs, 3 runs: 1 instance 765-1440 req/s, 2 instances + nginx 939-987 req/s
+kill -9 instance 2 at t=10s, retry + max_fails=1: http_req_failed 0.00% (0 out of 11046)
+```
+
+### Break it
+Remove the retry (`proxy_next_upstream off`, `max_fails=0`) and kill instance 2 as in step 5: nginx keeps sending half the requests to the dead node, `http_req_failed 40.71% (10796 out of 26516)`.
+
+### Questions the agent asks you
+- What does `poolWait ≈ VUs − 10` tell you? Check p50 at 200 VUs with Little's Law.
+- A second instance did not raise req/s: where is the real bottleneck?
+- What makes retrying a `POST` in nginx safe? When could it still move money twice?
+::::
+
 ## 1. Foundational principles and common trade-offs
 
 **Key idea:** set goals first, know every technology's limits, accept trade-offs, avoid premature optimization and over-engineering. Most design decisions pick one side of a few familiar trade-off pairs.

@@ -92,6 +92,38 @@ void sort(Comparator<? super E> c)
 - Using a raw `List` instead of `List<?>`, losing type checks.
 ::::
 
+::::lab
+**Task:** Write a typed ledger and a typed event bus for MiniWallet (Phase 0, `wallet-core`, package `miniwallet.core.generics`), apply PECS, then watch a raw type poison a `List<Credit>`.
+
+**Write yourself:** `Entry`, `Credit`, `Debit`, `Ledger`, `EventBus`, `GenericsDemo` · **Agent may help with:** the `WalletEvent` records, the test skeleton.
+
+1. Create `sealed interface Entry` with `Money signedAmount()`, and two records `Credit` and `Debit` implementing it.
+2. Write `Ledger.total(List<Entry> entries, String currency)`, call it with a `List<Credit>`, read the compiler error; change it to `List<? extends Entry>`.
+3. Write `static <T> void copyInto(List<? extends T> src, List<? super T> dst)`; copy credits and debits into a `List<Entry>`, then into a `List<Object>`.
+4. Write `EventBus.subscribe(Class<E> type, Consumer<? super E> handler)` and `publish(WalletEvent)`; a handler only receives the type it registered for.
+5. Write `GenericsDemo` and `LedgerTest`, also registering a logging `Consumer<WalletEvent>`; run `mvn test`.
+
+### What you should see
+```text
+GenericsDemo.java:13: error: incompatible types: List<Credit> cannot be converted to List<Entry>
+total(credits) = 500.00 VND
+total(debits)  = -150.00 VND
+total(all)     = 350.00 VND, audit size 3
+notify: transfer #1 300.00 VND
+log: TransferCompleted[transferId=1, amount=300.00 VND]
+alert: A insufficient funds
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0
+```
+
+### Break it
+Write `legacyImport(List rows)` with a raw type, call `rows.add("A;500")`, and pass a `List<Credit>` to it. The compiler only warns `unchecked call to add(E)`, the list holds 2 elements, and the failure appears somewhere else: `ClassCastException: class java.lang.String cannot be cast to class miniwallet.core.generics.Entry` at `Ledger.java:13`.
+
+### Questions the agent asks you
+- Why is `List<Credit>` not a `List<Entry>`, while `Credit[]` is an `Entry[]`?
+- In `EventBus`, what is `type.cast` for when the type has been erased?
+- Does `copyInto` need the type parameter `T`, or is `List<?>` enough?
+::::
+
 ## 1. Wildcards and the PECS rule
 
 **Key idea:** the wildcard `?` means "some type I don't know exactly". Which kind you pick depends on whether the method **reads** from the parameter (`extends`) or **writes** into it (`super`).

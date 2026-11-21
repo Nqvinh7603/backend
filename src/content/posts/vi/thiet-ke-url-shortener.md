@@ -89,6 +89,39 @@ VALUES (?, ?) IF NOT EXISTS;
 - Ghi analytics đồng bộ trên đường chuyển hướng.
 ::::
 
+::::lab
+**Nhiệm vụ:** "Link nhận tiền" trong `wallet-service` (Phase 4, `/p/**` mở ở gateway): `POST /pay-links` trả mã base62 của id tuần tự, `GET /p/{code}` trả `302` tới form chuyển tiền điền sẵn.
+
+**Tự viết:** `Base62`, hai endpoint, test va chạm · **Được nhờ agent:** Flyway `V3`, route gateway.
+
+1. Tạo bảng `pay_link(id bigserial, code text UNIQUE, recipient_account, amount)`.
+2. Viết `Base62.encode(long)`, `decode(String)` (bảng chữ `0-9a-zA-Z`); test `encode(3521614606207)` ra `ZZZZZZZ`.
+3. Viết `POST /pay-links`: lấy `nextval`, mã = base62(id), insert, trả `{code, url}`.
+4. Viết `GET /p/{code}`: `302` kèm `Location: /transfer?to=…&amount=…`, không có thì `404`.
+5. Dùng `curl -i` tạo một link, mở nó và một mã không tồn tại.
+6. Tạo ba link rồi đi lần `/p/1` tới `/p/4`.
+
+### Kết quả phải thấy
+```text
+POST /pay-links -> 201 {"code":"1","url":"/p/1"}
+GET /p/1 -> 302 Location: /transfer?to=2&amount=150000.00
+GET /p/zzzz -> 404
+my link: {"code":"3","url":"/p/3"}
+GET /p/1 -> 302 /transfer?to=1&amount=250000.00
+GET /p/2 -> 302 /transfer?to=2&amount=90000.00
+GET /p/3 -> 302 /transfer?to=2&amount=150000.00
+GET /p/4 -> 404
+```
+
+### Thử phá
+Đổi sang mã ngẫu nhiên 4 ký tự (62⁴ ≈ 14,8 triệu), sinh N mã, insert `ON CONFLICT (code) DO NOTHING`, đếm dòng bị từ chối: N=10.000 ra 1 va chạm (birthday ước 3,4), N=100.000 ra 343 (ước 337,6). Không có `UNIQUE`, ngần ấy link trỏ nhầm người nhận.
+
+### Agent hỏi lại bạn
+- Vì sao link nhận tiền dùng `302` chứ không `301`?
+- Giữ mã ngắn mà không đi lần được như bước 6 thì làm gì, mất gì?
+- Form nhận `amount` từ query string: lúc submit server kiểm lại gì?
+::::
+
 ## 1. Hỏi yêu cầu
 
 **Ý chính:** chốt chức năng cốt lõi (rút gọn, chuyển hướng) và bốn con số: số ghi mỗi ngày, tỉ lệ đọc/ghi, độ dài mã, thời gian lưu.

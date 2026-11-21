@@ -106,6 +106,33 @@ Many trade-offs exist because two things that should be independent are **tied t
 - Removing a coupling before it causes measurable pain.
 ::::
 
+::::lab
+**Task:** Write MiniWallet's design note (Phase 5): measure Spring MVC + virtual threads against WebFlux for an endpoint that waits 200 ms on a fake bank, settle it in a short ADR with numbers.
+
+**Write yourself:** the two `POST /bank-topups` endpoints, the results table, `docs/adr/001-mvc-vs-webflux.md` · **Agent may help with:** the `fake-bank` module, `pom.xml`, the k6 script.
+
+1. Create `topup-mvc` (MVC, `spring.threads.virtual.enabled=true`, `RestClient`) and `topup-webflux` (`WebClient`), both calling `POST /charge` on `fake-bank`.
+2. Warm up the JIT: run each app for 10 seconds at 50 VUs.
+3. Run k6 with 300 VUs for 20 seconds; record req/s, p95, `jvm.threads.live`, RSS.
+4. Turn virtual threads off in `topup-mvc` (Tomcat's 200 threads) and measure again.
+5. Write the ADR: context, the two options, the numbers, the decision, the price you pay.
+
+### What you should see
+```text
+mvc-virtual       req/s=1386 p95=242.31ms fail=0.00% threads=184 rss=281MB
+mvc-platform-200  req/s= 940 p95=417.21ms fail=0.00% threads=368 rss=276MB
+webflux           req/s=1418 p95=221.39ms fail=0.00% threads= 21 rss=168MB
+```
+
+### Break it
+Call `.block()` on the `WebClient` `Mono` inside the WebFlux handler: 100% of requests get `500`, logging `block()/blockFirst()/blockLast() are blocking, which is not supported in thread reactor-http-nio-3`. Switch to a blocking `RestClient`: Reactor can't catch it, the 10 event-loop threads stall 200 ms per call, down to `req/s=49 p95=6.15s`.
+
+### Questions the agent asks you
+- The ceiling is 300 VUs / 0.2 s = 1,500 req/s: why does Tomcat with 200 threads stop at 940?
+- The numbers are close: why does MiniWallet still choose MVC for services using JPA?
+- Why can Reactor catch `block()` but not a blocking JDBC call?
+::::
+
 ## 1. What is a trade-off?
 
 **Key idea:** a trade-off appears when there are several solutions and each is good on some dimensions and bad on others. Without trade-offs you wouldn't need a senior engineer, just a lookup table.

@@ -86,6 +86,36 @@ A key always lives on one node, so a **hot key** overloads that node and adding 
 - `volatile-*` with keys lacking a TTL leads to OOM errors.
 ::::
 
+::::lab
+**Task:** Protect MiniWallet's `GET /accounts/{id}/balance` (Phase 2) from breakdown, avalanche and penetration.
+
+**Write yourself:** single-flight, jitter, caching `NOT_FOUND` in `BalanceQueryService` · **Agent may help with:** the query counter, a concurrent test harness.
+
+1. Count DB queries; add `pg_sleep(0.1)` to the balance query to stand in for a heavy query.
+2. Delete key `balance:v1:1`, fire 200 concurrent `GET /accounts/1/balance`, print the query count and the time.
+3. Add single-flight: one request per key loads from the DB, the others wait for its result. Rerun step 2.
+4. Make the TTL 60 seconds ±10%; write 1000 keys and print the smallest and largest TTL.
+5. Call `GET /accounts/999/balance` 100 times, count queries; cache `NOT_FOUND` for 30 seconds and count again.
+
+### What you should see
+```text
+no single-flight : 200 concurrent GET -> {200=200} | DB queries = 200 | 2235 ms
+single-flight    : 200 concurrent GET -> {200=200} | DB queries = 1 | 196 ms
+no jitter : 1000 keys, TTL min = 59 s, max = 60 s, distinct expiry seconds = 2, busiest second = 953 keys
+jitter    : 1000 keys, TTL min = 54 s, max = 66 s, distinct expiry seconds = 13, busiest second = 98 keys
+no null caching : 100 GET /accounts/999/balance -> {404=100} | DB queries = 100
+cache NOT_FOUND : 100 GET /accounts/999/balance -> {404=100} | DB queries = 1 | ttl = 29 s
+```
+
+### Break it
+Create 4 `BalanceQueryService` objects (standing in for 4 instances) sharing Redis and the DB, and split the 200 requests across them: the DB gets 4 queries. In-memory single-flight only merges within one JVM; the whole cluster needs a mutex in Redis.
+
+### Questions the agent asks you
+- The request loading from the DB hangs for 30 seconds: what happens to the 199 waiting ones?
+- With random ids, does caching `NOT_FOUND` still help, and what does a Bloom filter add?
+- Account 999 is opened just after `NOT_FOUND` was cached: what then?
+::::
+
 ## 1. Cache avalanche: the cache goes down under load
 
 **Key idea:** if the cache dies at peak, a database sized for 1–5% of the load gets 100% and goes down with it. The fix has three layers: an HA cache, database protection, and recovering the cache before reopening traffic.

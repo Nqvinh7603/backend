@@ -90,6 +90,33 @@ public void pay(long orderId) {
 - Prepared statements through PgBouncer transaction mode: `S_1 does not exist`.
 ::::
 
+::::lab
+**Task:** Make `POST /transfers` (Phase 1, `wallet-service`) call a fake bank check that takes 500 ms, watch the HikariCP pool run dry when the call sits inside `@Transactional`, then fix it and measure again.
+
+**Write yourself:** `FakeBankClient.verify`, the two placements of the call, the `503` error, the 50-request test · **Agent may help with:** pool settings, 100 accounts of test data.
+
+1. Set `maximum-pool-size=10`, `connection-timeout=1000`, `leak-detection-threshold=2000` for the test.
+2. Write `FakeBankClient.verify(long accountId)` sleeping 500 ms; call it at the start of a `@Transactional` method, then transfer.
+3. Map `CannotCreateTransactionException` to `503` with Hikari's message.
+4. Fire 50 requests at once, account i → i+50 so no two touch the same row; print statuses, transfer count, wall time.
+5. Fix it: call `verify` first, let the transaction wrap only the SQL; run again.
+
+### What you should see
+```text
+bank inside @Tx        http={201=20, 503=30} transfers=20 wall=1266 ms
+  503 detail: HikariPool-1 - Connection is not available, request timed out after 1007ms (total=10, active=10, idle=0, waiting=13)
+bank before @Tx        http={201=50} transfers=50 wall=557 ms
+```
+
+### Break it
+Write an endpoint counting ledger rows with `dataSource.getConnection()` and no `close()`, call it 10 times: the pool sits at `active=10 idle=0`; after 2 seconds Hikari logs `Connection leak detection triggered ...` with `Apparent connection leak detected at ...LeakyReport.entryCount(LeakyReport.java:18)`, and the next transfer gets `503 ... request timed out after 1002ms`.
+
+### Questions the agent asks you
+- Pool 10, held 500 ms, timeout 1 s: why exactly 20 successful requests?
+- Is raising the pool to 50 the fix? What does the database pay for it?
+- Does `leakDetectionThreshold` give the connection back to the pool?
+::::
+
 ## 1. Why connection pools exist
 
 **Key idea:** creating a DB connection is expensive, using one is cheap. A pool opens a few connections up front, lends them out and takes them back, so each request only pays the cheap part.

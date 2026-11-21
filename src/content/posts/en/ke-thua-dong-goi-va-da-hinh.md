@@ -105,6 +105,38 @@ Dog x = (Dog) new Cat(); // ClassCastException
 - Drawing UML inheritance arrows parent to child; they point child to parent.
 ::::
 
+::::lab
+**Task:** Add per-tier transfer fees to MiniWallet (Phase 0, `wallet-core`, package `miniwallet.core.fee`): pick the fee through polymorphism with no `if`/`else`, then break the ledger's encapsulation.
+
+**Write yourself:** `FeePolicy`, `Tier`, `Account`, `FeeTransferService`, `FeeDemo` · **Agent may help with:** the test skeleton.
+
+1. Create interface `FeePolicy` with `Money feeFor(Money amount)` and three records: `FlatFee` (1,100 VND), `PercentFee` (0.5%, rounded HALF_UP), `NoFee`.
+2. Create enum `Tier` (`STANDARD`, `PREMIUM`, `VIP`), each constant carrying a `FeePolicy`; no `switch` on the tier anywhere.
+3. Write an `Account` that owns a `List<LedgerEntry>`, invariant `balance == sum of entries`; `entries()` returns `List.copyOf`.
+4. Write `transfer(fromId, toId, amount)`: the sender pays amount plus fee, the fee goes to account `FEE`.
+5. Write `FeeDemo` sending 200,000 VND from each tier, then call `entries().add(...)` from outside and print balance next to ledger sum.
+6. Write tests for each policy and for "covers the amount but not the fee"; run `mvn test`.
+
+### What you should see
+```text
+STANDARD -> B 200000.00 VND, fee 1100.00 VND, balance 798900.00 VND
+PREMIUM  -> B 200000.00 VND, fee 1000.00 VND, balance 799000.00 VND
+VIP      -> B 200000.00 VND, fee 0.00 VND, balance 800000.00 VND
+FEE account: 2100.00 VND
+caller add -> UnsupportedOperationException
+balance 798900.00 VND | ledger sum 798900.00 VND | equal: true
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0
+```
+
+### Break it
+Make `entries()` return the `entries` field itself: the demo prints `balance 798900.00 VND | ledger sum 1298900.00 VND | equal: false` and `callerCannotChangeLedger` goes red. The field is still `private`, but the getter leaked the list.
+
+### Questions the agent asks you
+- Add a `CORPORATE` tier that is free under 1 million: which files change, and which principle is that?
+- How do `List.copyOf` and `Collections.unmodifiableList` differ once `Account` appends another entry?
+- `VipAccount extends Account` overrides `debit` to allow a negative balance: does that break Liskov?
+::::
+
 ## 1. The four pillars of OOP
 
 **Key idea:** OOP rests on four pillars: encapsulation, inheritance, polymorphism and abstraction. This post covers the first three; abstraction (abstract classes, interfaces) is in [part 4](/en/posts/abstract-class-va-interface).

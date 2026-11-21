@@ -90,6 +90,37 @@ Know the underlying structure and the costs follow. `LinkedList` is cheap only w
 - Relying on `ConcurrentModificationException` for thread safety.
 ::::
 
+::::lab
+**Task:** Build an in-memory index of 100,000 accounts for MiniWallet (Phase 0, `wallet-core`, package `miniwallet.core.index`), time lookups with a good key and a constant-`hashCode` key, then hit `ConcurrentModificationException`.
+
+**Write yourself:** the keys, `AccountIndex`, `IndexBench` · **Agent may help with:** timing, data generation.
+
+1. Create `record AccountId(String value)` and `AccountIndex<K>` wrapping `HashMap<K, Account>`, with `add`, `find(String id)`, `removeEmpty()`.
+2. Create two bad keys whose `hashCode()` always returns 42: `BadComparableId` implements `Comparable`, `BadId` does not.
+3. Write `IndexBench <n> <mode>`: `put` n accounts, then 10,000 `find` calls; print the time of each part.
+4. Run `good` and `badComparable` with n = 100,000; explain why a bucket that became a red-black tree is still fast.
+5. Write `removeEmpty` with `values().removeIf(...)` and a `for`-each version calling `map.remove`; test the latter with `assertThrows`.
+
+### What you should see
+```text
+good          n=100,000  put all 38 ms  10,000 gets 13 ms
+badComparable n=100,000  put all 173 ms  10,000 gets 42 ms
+removeEmpty: 10000 removed, size 90000
+removeEmptyBroken:
+Exception in thread "main" java.util.ConcurrentModificationException
+	at java.base/java.util.HashMap$HashIterator.nextNode(HashMap.java:1605)
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0
+```
+
+### Break it
+Run mode `bad`: the key is not `Comparable`, so the bucket's tree cannot tell left from right and each `get` walks nearly all 100,000 nodes. The reference machine measured `put all 282,434 ms  10,000 gets 8,901 ms` (almost 5 minutes); with `n=20000` it is `put all 2,954 ms`.
+
+### Questions the agent asks you
+- Why does `HashMap` only treeify when a bucket has 8 nodes and the table has 64 slots?
+- How does `removeIf` avoid the CME? With a `ConcurrentHashMap`, what does that `for` loop do?
+- A key wrong in both `hashCode` and `equals`: how does the index fail differently from today?
+::::
+
 ## 1. Inside the JDK (what senior interviews ask about)
 
 **Key idea:** each collection is a concrete data structure (array, circular array, linked list, hash table). Know the structure and you can derive the cost of every operation and its traps.

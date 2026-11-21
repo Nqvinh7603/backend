@@ -97,6 +97,35 @@ flowchart TD
 - Double-writing without a reconciliation job, missing write paths.
 ::::
 
+::::lab
+**Task:** Split MiniWallet's `account` across two PostgreSQL shards (Phase 5, module `sharding`) by `hash(accountId) % 2`, count the keys that must move when a third shard is added.
+
+**Write yourself:** `ShardRouter`, `ConsistentHashRouter`, the cross-shard transfer, `ShardingTest` · **Agent may help with:** `pom.xml`, Testcontainers, the schema, sample data.
+
+1. Write `ShardRouter.modulo(n)`: mix the id bits (SplitMix64), `floorMod`; open 10,000 accounts and count rows per shard.
+2. Move 10 from An (shard 1) to Binh (shard 0) with two separate transactions, "crash" after the debit; print the total.
+3. Fix it: on the sender's shard, debit and write `pending_credit` in one transaction; a relay applies the credit, deduplicated by `applied_credit`.
+4. Run the relay twice, the first run dying before marking `sent`; the total must be 2000.
+5. Write `ConsistentHashRouter` (200 virtual nodes/shard); with 100,000 keys, count the keys that change shard going 2→3.
+
+### What you should see
+```text
+key = hash(accountId) % 2 -> shard0=4996 shard1=5004
+naive, crash after debit : An=990.00 Binh=1000.00 total=1990.00
+outbox, before relay     : An=990.00 Binh=1000.00 (10 in flight)
+outbox, relay ran twice  : applied=1 then 0, An=990.00 Binh=1010.00 total=2000.00
+2 -> 3 shards, 100000 keys: modulo moved 66803 (66.8%), ring moved 34070 (34.1%), ring load [31794, 34136, 34070]
+```
+
+### Break it
+Make `city` the shard key (HCM 45%, HN 30%): `shard0=9250 shard1=750`. Shard 0 carries 92.5% of the writes, and adding shards can't split HCM.
+
+### Questions the agent asks you
+- Why does `% n` move ~2/3 of the keys while the ring moves ~1/3? How do logical shards help?
+- The relay credits Binh, then dies before marking `sent`: what stops a double credit?
+- How do you query "every transfer today" after sharding?
+::::
+
 ## 1. When you need to shard
 
 **Key idea:** shard when one node (even with good indexes, cache, replicas and partitions) can't handle the **write load** or the **data size**. For read-heavy load, replicas and cache are usually enough.

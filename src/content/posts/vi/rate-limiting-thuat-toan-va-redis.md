@@ -94,6 +94,36 @@ Quyết định trước theo mục đích giới hạn. Lấy token **theo lô*
 - Đọc-tính-ghi ở Java thay vì một Lua script atomic.
 ::::
 
+::::lab
+**Nhiệm vụ:** Giới hạn mỗi tài khoản MiniWallet 5 lệnh chuyển mỗi phút bằng Redis (Phase 2); vượt thì `429` kèm `Retry-After`.
+
+**Tự viết:** Lua script, `TransferRateLimiter`, lỗi `429` · **Được nhờ agent:** nạp script bằng `RedisScript`, khung test đồng thời.
+
+1. Viết Lua sliding window trên ZSET `rl:transfer:{accountId}`: giờ lấy từ `TIME`, xoá mục quá 60 giây, dưới 5 thì `ZADD` và `PEXPIRE`.
+2. `TransferController` gọi `TransferRateLimiter.tryAcquire(accountId)` trước khi chuyển; bị chặn thì `429 RATE_LIMITED` kèm `Retry-After`.
+3. Gửi 7 lệnh từ A, một từ B: in status, kích thước ZSET, TTL.
+4. Bắn 50 request đồng thời từ A: chỉ 5 `201`.
+5. Viết bản fixed window (`INCR` key theo phút rồi `EXPIRE`); gửi 5 lệnh ở giây 59, 5 lệnh ở giây 00; so với Lua.
+
+### Kết quả phải thấy
+```text
+7 transfers from A -> [201, 201, 201, 201, 201, 429(Retry-After 60), 429(Retry-After 60)]
+transfer from B    -> 201 | rl:transfer:1 size = 5, ttl = 59 s | transfers in DB = 6
+Lua sliding window : 50 concurrent from A -> {201=5, 429=45} | transfers = 5
+10 transfers in 1265 ms across the minute boundary:
+  fixed window (INCR + EXPIRE) -> {201=10}
+  Lua sliding window           -> {201=5, 429=5}
+```
+
+### Thử phá
+Bỏ Lua, làm cùng thuật toán bằng lệnh rời từ Java: `ZCARD` rồi `ZADD`. Bắn lại 50 request: hai lần chạy của mình lọt 12 và 36 lệnh thay vì 5, vì nhiều request cùng thấy "còn chỗ" trước khi ghi.
+
+### Agent hỏi lại bạn
+- Vì sao lấy giờ từ `TIME` của Redis, không từ từng instance?
+- Redis chết thì chuyển tiền fail-open hay fail-closed?
+- Crash giữa `INCR` và `EXPIRE` thì key ra sao?
+::::
+
 ## 1. Đặt rate limiter ở đâu, giới hạn theo gì
 
 **Ý chính:** đặt càng gần biên càng rẻ (API gateway, Nginx), nhưng giới hạn theo nghiệp vụ (gói cước, loại API) thì cần ở gateway hoặc trong service.

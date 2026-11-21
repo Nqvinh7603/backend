@@ -94,6 +94,37 @@ Session + Redis đơn giản, thu hồi ngay; **JWT** hợp nhiều service, nhi
 - Xoay vòng refresh token không có khoảng ân hạn, người dùng thật bị đăng xuất.
 ::::
 
+::::lab
+**Nhiệm vụ:** `auth-service` phát JWT 5 phút, `gateway` (Spring Cloud Gateway) kiểm chữ ký, `exp` rồi chuyển `sub` xuống `wallet-service`; chỉ chủ tài khoản đọc được số dư (Phase 4).
+
+**Tự viết:** ký token, resource server, filter `X-User-Id`, kiểm chủ · **Được nhờ agent:** pom, route, user mẫu, script curl.
+
+1. Viết `POST /login`: kiểm mật khẩu, ký JWT HS256 có `sub`, `exp`, `jti`.
+2. Cấu hình `gateway`: `/auth/**` mở, còn lại bắt buộc Bearer JWT, decoder dùng chung secret.
+3. Viết `GlobalFilter` xoá `X-User-Id` của client, đặt lại bằng `sub` đã kiểm.
+4. Khi `wallet-service` chỉ tin `{id}`, token Bình gọi `/accounts/1/balance` thấy số dư An (IDOR).
+5. Sửa: so `account.owner` với `X-User-Id` (khác `403`, thiếu `401`), curl lại.
+6. Đổi `sub` trong payload token Bình thành `An`, giữ chữ ký, gọi lại.
+
+### Kết quả phải thấy
+```text
+owner-check=false, Binh token -> {"accountId":1,"balance":1000.00} 200
+An   token -> 200 {"accountId":1,"balance":1000.00}
+Binh token -> 403
+Binh token + X-User-Id: An -> 403
+no token   -> 401
+tampered   -> HTTP/1.1 401 Unauthorized WWW-Authenticate: Bearer error="invalid_token", error_description="Failed to validate the token"
+```
+
+### Thử phá
+Đặt TTL 60 giây, gọi `POST /auth/logout` (`204`) rồi dùng lại token: sau logout `200`, exp+30s vẫn `200`, exp+65s mới `401`, vì decoder mặc định cho lệch đồng hồ 60 giây.
+
+### Agent hỏi lại bạn
+- Muốn logout có hiệu lực ngay thì thêm gì, mỗi request trả giá gì?
+- Vì sao `wallet-service` tin được `X-User-Id`, hạ tầng phải đảm bảo gì?
+- Service thứ ba cần kiểm token: chia secret HS256 hay đổi cách ký?
+::::
+
 ## 1. Danh tính, xác thực và phân quyền
 
 **Ý chính:** xác thực chứng minh "tôi là X"; phân quyền quyết định X được làm gì. Hai việc, hai mã lỗi.

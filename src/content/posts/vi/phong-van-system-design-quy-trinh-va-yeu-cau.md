@@ -89,6 +89,35 @@ B+Tree: lá có thứ tự
 - Để NFR ở dạng tính từ "nhanh, ổn định", không có con số.
 ::::
 
+::::lab
+**Nhiệm vụ:** Viết requirement cho nạp tiền của MiniWallet (Phase 5, `wallet-service`, `POST /topups`), biến bốn cái thành test Given/When/Then chạy được.
+
+**Tự viết:** bảng FR/NFR có số, `api/TopUpController`, `TopUpAcceptanceTest` · **Được nhờ agent:** tài khoản `BANK_SETTLEMENT`, khung `IntegrationTest`, hàm percentile.
+
+1. Viết `docs/topup-requirements.md`: ba FR (cộng đúng số tiền, retry cùng key cộng một lần, giới hạn 1.000–50.000.000) và NFR có số.
+2. Viết `POST /topups` gọi `IdempotentTransferHandler`, chuyển từ `BANK_SETTLEMENT` sang ví; ngoài giới hạn trả `400`.
+3. Viết `TopUpAcceptanceTest`: mỗi FR một test, `@DisplayName` là câu Given/When/Then.
+4. Thêm NFR-1: 20 luồng gửi 400 lần nạp, assert p95 < 300 ms và 0 lỗi.
+5. Chạy `mvn -pl wallet-service test -Dtest=TopUpAcceptanceTest`, mỗi requirement in một dòng.
+
+### Kết quả phải thấy
+```text
+FR-1 -> 201 balance=500000.00
+FR-2 -> retry 201 balance=500000.00 transfers=1
+FR-3 -> amount 0: 400, amount 60000000: 400, balance=0.00
+NFR-1 -> 400 top-ups, 20 clients: p50=56 ms p95=90 ms errors=0 (limit p95 < 300 ms)
+Tests run: 4, Failures: 0, Errors: 0, Skipped: 0
+```
+
+### Thử phá
+Viết test cho "nạp tiền phải nhanh": không có gì để assert, cùng 90 ms người bảo nhanh, người bảo chậm. Có số thì đổi số là đổi kết luận: `-Dp95.limit.ms=50` làm test đỏ với `p95 95 ms >= 50 ms`.
+
+### Agent hỏi lại bạn
+- p95 < 300 ms đo ở đâu, bao nhiêu client? Sao không dùng trung bình?
+- 400 lần nạp cùng trừ `BANK_SETTLEMENT`: tải tăng thì nghẽn ở đâu?
+- NFR nào không test được bằng JUnit? Kiểm bằng gì?
+::::
+
 ## 1. System design là gì, và phỏng vấn khác thực tế ở đâu
 
 **Ý chính:** system design là quá trình định ra cấu trúc và cách vận hành của một hệ thống để đáp ứng yêu cầu. Kiến trúc là tầng chiến lược của nó; design là tầng chiến thuật cho từng bài toán cụ thể.

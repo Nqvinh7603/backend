@@ -100,6 +100,36 @@ flowchart TD
 - Tính cache theo link mới thay vì link đang được đọc nhiều.
 ::::
 
+::::lab
+**Nhiệm vụ:** Ước lượng MiniWallet cho 1 triệu người dùng (Phase 5, `wallet-service`), rồi đo byte thật mỗi dòng ledger và throughput một instance.
+
+**Tự viết:** bảng ước lượng, SQL đo kích thước, phần so sánh · **Được nhờ agent:** script k6, lệnh chạy Postgres/Redis, câu `generate_series`.
+
+1. Tính trên giấy: 30% hoạt động/ngày, 2 lần chuyển/người → transfer/ngày, TPS, peak ×10, ledger/năm ở 40 byte/dòng.
+2. Chèn 500.000 `transfer` và 1.000.000 `ledger_entry` bằng `generate_series`, rồi `VACUUM ANALYZE`.
+3. Lấy `pg_total_relation_size` chia số dòng, tách heap và index; tính lại dung lượng một năm.
+4. Bắn k6 50 VU, 20 giây vào `POST /transfers` (10.000 tài khoản); ghi req/s, p95.
+5. Đặt ước lượng cạnh số đo, giải thích chỗ lệch.
+
+### Kết quả phải thấy
+```text
+   relname    |  rows   | heap  | indexes | total  | bytes_per_row
+ ledger_entry | 1000000 | 65 MB | 60 MB   | 125 MB |           131
+ transfer     |  500000 | 37 MB | 11 MB   | 47 MB  |            99
+k6 50 VUs: http_reqs 808/s  p(50)=50.87ms p(95)=126.85ms  http_req_failed 0.00%
+estimate: 600k transfers/day, peak 70 TPS, ledger 438M rows/year x 40 B = 17.5 GB
+measured: ledger 131 B/row = 57 GB/year (+ transfer 22 GB); 1 instance ~800 TPS = 11x peak
+```
+
+### Thử phá
+Xoá index `ledger_entry (account_id, id)` cho gần 40 byte: vẫn 90 byte/dòng (header tuple, line pointer, `numeric`, khoá chính), còn lịch sử một tài khoản từ Bitmap Index Scan 0,35 ms thành Parallel Seq Scan 15,8 ms ở 1 triệu dòng.
+
+### Agent hỏi lại bạn
+- 40 byte ước lượng thành 131 byte đo: phần nào nằm ở index?
+- 800 TPS đo trên laptop đủ để nói "chưa cần shard"?
+- Peak ×10 lấy từ đâu? Ngày lương về thì sao?
+::::
+
 ## 1. Ước lượng để làm gì
 
 **Ý chính:** ước lượng để biết kích cỡ hệ thống, đánh giá thiết kế, tìm bottleneck, và quyết định những thứ đắt như sharding. Nó không cho con số đúng, nó cho **bậc độ lớn** đúng.

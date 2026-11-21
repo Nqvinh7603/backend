@@ -89,6 +89,37 @@ OFFSET reads and discards N rows, so deep pages get slower; **keyset** reads row
 - Soft delete with a unique email: re-registering collides.
 ::::
 
+::::lab
+**Task:** Make `GET /accounts/{id}/transactions` fast (Phase 1, `wallet-service`) on 1 million `ledger_entry` rows: time it without an index, add a composite index, switch OFFSET to keyset.
+
+**Write yourself:** the index migration, the keyset query in `LedgerEntryRepository`, the `cursor` parameter, the timing test · **Agent may help with:** the seed script, the median timer.
+
+1. Have an agent seed 1 million ledger rows: account 1 owns 100 000 rows, account 1001 only 20 rows from January.
+2. Drop V1's `(account_id, id DESC)` index, sort by `created_at DESC, id DESC`; time the first page of accounts 42 and 1001, look at `EXPLAIN (ANALYZE, BUFFERS)`.
+3. Create the index `(account_id, created_at DESC, id DESC)` in a migration, time again.
+4. Replace `before` with `?cursor=<createdAt>_<id>` filtering `(created_at, id) < (?, ?)`; check the page at row 90 000 equals `OFFSET 90000`.
+5. Time both ways of fetching that deep page, compare the plans.
+
+### What you should see
+```text
+seeded ledger_entry=1,000,040 rows in 43 s
+page 1, account 42 (900 rows)    no index  47.10 ms | (account_id, created_at)   3.11 ms | (created_at, account_id)   2.29 ms
+page 1, account 1001 (20 rows)   no index  35.78 ms | (account_id, created_at)   3.25 ms | (created_at, account_id)  32.79 ms
+account 1, row 90000             OFFSET  91.60 ms | keyset   1.82 ms
+no index:  Parallel Seq Scan on ledger_entry ... Rows Removed by Filter: 333044
+OFFSET:    Sort ... (actual time=108.499..121.820 rows=90020 loops=1)  Sort Method: external merge  Disk: 4120kB
+keyset:    Index Scan using ledger_entry_account_created ... Buffers: shared hit=5
+```
+
+### Break it
+Swap the column order to `(created_at DESC, account_id)`: account 42 stays fast, but the rarely used account 1001 goes to 32.79 ms and reads 3835 buffers instead of 4, walking almost the whole index from newest to oldest to collect 20 rows.
+
+### Questions the agent asks you
+- Why must `account_id` come before `created_at`?
+- What goes wrong with a cursor of `created_at` alone, without `id`?
+- What does keyset give up compared with OFFSET?
+::::
+
 Dialect: MySQL 8 with InnoDB. The `EXPLAIN` output below is real, from MySQL 8.4 on an `orders` table with 50,000 rows. Where PostgreSQL behaves differently in a way that matters, I say so.
 
 ```sql

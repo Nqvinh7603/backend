@@ -94,6 +94,36 @@ Decide up front, based on what the limit protects. Take tokens **in batches** to
 - Read-compute-write in Java instead of one atomic Lua script.
 ::::
 
+::::lab
+**Task:** Limit every MiniWallet account to 5 transfers per minute with Redis (Phase 2); over the limit, `429` with `Retry-After`.
+
+**Write yourself:** the Lua script, `TransferRateLimiter`, the `429` error · **Agent may help with:** loading the script through `RedisScript`, a concurrent test harness.
+
+1. Write a Lua sliding window on ZSET `rl:transfer:{accountId}`: time from `TIME`, drop entries older than 60 seconds, under 5 `ZADD` and `PEXPIRE`.
+2. `TransferController` calls `TransferRateLimiter.tryAcquire(accountId)` before transferring; when blocked, `429 RATE_LIMITED` with `Retry-After`.
+3. Send 7 transfers from A, one from B: print the statuses, ZSET size, TTL.
+4. Fire 50 concurrent requests from A: only 5 `201`s.
+5. Write a fixed-window version (`INCR` a per-minute key, then `EXPIRE`); send 5 transfers at second 59, 5 at second 00; compare with Lua.
+
+### What you should see
+```text
+7 transfers from A -> [201, 201, 201, 201, 201, 429(Retry-After 60), 429(Retry-After 60)]
+transfer from B    -> 201 | rl:transfer:1 size = 5, ttl = 59 s | transfers in DB = 6
+Lua sliding window : 50 concurrent from A -> {201=5, 429=45} | transfers = 5
+10 transfers in 1265 ms across the minute boundary:
+  fixed window (INCR + EXPIRE) -> {201=10}
+  Lua sliding window           -> {201=5, 429=5}
+```
+
+### Break it
+Drop the Lua and do the same algorithm as separate commands from Java: `ZCARD`, then `ZADD`. Fire the 50 requests again: my two runs let 12 and 36 through instead of 5, because many requests see "room left" before any write.
+
+### Questions the agent asks you
+- Why take the time from Redis `TIME`, not from each instance?
+- Redis is down: should transfers fail open or fail closed?
+- A crash between `INCR` and `EXPIRE`: what happens to the key?
+::::
+
 ## 1. Where to put the rate limiter, and what to limit by
 
 **Key idea:** the closer to the edge, the cheaper (API gateway, Nginx), but business limits (pricing plan, API type) need to live in the gateway or inside the service.

@@ -94,6 +94,35 @@ OSIV giữ `EntityManager` mở suốt request để lazy loading chạy ở con
 - Viết `from user` trong JPQL: sau `FROM` là tên entity `User`.
 ::::
 
+::::lab
+**Nhiệm vụ:** Dựng ba bẫy `@Transactional` trong luồng chuyển tiền MiniWallet (Phase 1, `wallet-service`), xem số dư thật trong DB sau mỗi lần.
+
+**Tự viết:** `TransferService`, `AuditLog`, test in trạng thái DB · **Được nhờ agent:** migration `audit_log`, `AuditLogRepository`, SQL in số dư.
+
+1. Viết `move`: đọc người gửi, trừ tiền, `save`; đọc người nhận (thiếu thì `AccountNotFoundException`), cộng tiền, lưu transfer và hai ledger.
+2. Cuối `move`, tiền gửi trong ngày vượt 500 thì ném checked `DailyLimitExceededException`; An, Bình mỗi người 1000.
+3. Bẫy 1: method public không annotation gọi `this.inTransaction(...)` có `@Transactional`; chuyển 100 sang account 99.
+4. Bẫy 2: `@Transactional` trơn, chuyển 600; sửa bằng `rollbackFor` trên method được gọi từ bean khác.
+5. Bẫy 3: ghi `audit_log` qua bean `AuditLog` riêng với `REQUIRES_NEW`, so với bản `REQUIRED`; in số dư, transfer, audit.
+
+### Kết quả phải thấy
+```text
+self-invocation  to=99  -> AccountNotFoundException | An=900.00 Binh=1000.00 transfer=0 audit=0
+fixed            to=99  -> AccountNotFoundException | An=1000.00 Binh=1000.00 transfer=0 audit=1
+checked, no rollbackFor -> DailyLimitExceededException | An=400.00 Binh=1600.00 transfer=1 audit=0
+rollbackFor + REQUIRES_NEW -> DailyLimitExceededException | An=1000.00 Binh=1000.00 transfer=0 audit=1
+audit REQUIRED    -> DailyLimitExceededException | An=1000.00 Binh=1000.00 transfer=0 audit=0
+```
+
+### Thử phá
+Chuyển method `REQUIRES_NEW` vào chính class chuyển tiền, gọi `this.recordHere(...)`: mình thấy `audit=0`, lại là self-invocation nên propagation bị bỏ qua. Ở bẫy 1, An mất 100 vì mỗi `save` tự commit trong transaction riêng của repository.
+
+### Agent hỏi lại bạn
+- Vì sao Spring mặc định không rollback với checked exception?
+- `REQUIRES_NEW` giữ mấy connection, hỏng gì khi tải cao?
+- Không tách bean, còn cách nào để self-invocation có transaction?
+::::
+
 ## 1. Đặt vấn đề
 
 **Ý chính:** derived query hết sức khi truy vấn phức tạp hoặc lọc động, còn cách "load rồi sửa" tốn một SELECT cho mỗi lần update. Bài dùng `@Query`, Specification và bulk update để giải hai việc đó.

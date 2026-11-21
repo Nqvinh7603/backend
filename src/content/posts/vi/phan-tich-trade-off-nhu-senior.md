@@ -106,6 +106,33 @@ Nhiều trade-off có vì hai thứ đáng lẽ độc lập lại **gắn chặ
 - Tách coupling khi nó chưa gây đau đo được.
 ::::
 
+::::lab
+**Nhiệm vụ:** Viết design note của MiniWallet (Phase 5): đo Spring MVC + virtual thread so với WebFlux cho endpoint chờ ngân hàng giả 200 ms, chốt bằng một ADR ngắn có số.
+
+**Tự viết:** hai endpoint `POST /bank-topups`, bảng đo, `docs/adr/001-mvc-vs-webflux.md` · **Được nhờ agent:** module `fake-bank`, `pom.xml`, script k6.
+
+1. Tạo `topup-mvc` (MVC, `spring.threads.virtual.enabled=true`, `RestClient`) và `topup-webflux` (`WebClient`), cùng gọi `POST /charge` của `fake-bank`.
+2. Làm nóng JIT: mỗi app chạy 10 giây 50 VU.
+3. Bắn k6 300 VU, 20 giây; ghi req/s, p95, `jvm.threads.live`, RSS.
+4. Tắt virtual thread ở `topup-mvc` (Tomcat 200 thread), đo lại.
+5. Viết ADR: bối cảnh, hai phương án, bảng số, quyết định, cái giá phải trả.
+
+### Kết quả phải thấy
+```text
+mvc-virtual       req/s=1386 p95=242.31ms fail=0.00% threads=184 rss=281MB
+mvc-platform-200  req/s= 940 p95=417.21ms fail=0.00% threads=368 rss=276MB
+webflux           req/s=1418 p95=221.39ms fail=0.00% threads= 21 rss=168MB
+```
+
+### Thử phá
+Gọi `.block()` trên `Mono` của `WebClient` trong handler WebFlux: 100% request `500`, log `block()/blockFirst()/blockLast() are blocking, which is not supported in thread reactor-http-nio-3`. Đổi sang `RestClient` chặn: Reactor không bắt được, 10 thread event loop kẹt 200 ms mỗi lần, còn `req/s=49 p95=6.15s`.
+
+### Agent hỏi lại bạn
+- Trần là 300 VU / 0,2 s = 1.500 req/s: vì sao Tomcat 200 thread dừng ở 940?
+- Số gần bằng nhau: vì sao MiniWallet vẫn chọn MVC cho service dùng JPA?
+- Vì sao Reactor bắt được `block()` mà không bắt được JDBC chặn?
+::::
+
 ## 1. Trade-off là gì
 
 **Ý chính:** trade-off xuất hiện khi có nhiều giải pháp và mỗi giải pháp tốt ở vài mặt, tệ ở mặt khác. Không có trade-off thì không cần senior, chỉ cần tra cứu.

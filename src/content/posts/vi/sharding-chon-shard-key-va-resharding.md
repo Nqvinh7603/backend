@@ -97,6 +97,35 @@ flowchart TD
 - Double-write không job đối soát, sót đường ghi.
 ::::
 
+::::lab
+**Nhiệm vụ:** Chia `account` của MiniWallet ra hai shard PostgreSQL (Phase 5, module `sharding`) theo `hash(accountId) % 2`, đếm key phải chuyển khi thêm shard thứ ba.
+
+**Tự viết:** `ShardRouter`, `ConsistentHashRouter`, chuyển tiền xuyên shard, `ShardingTest` · **Được nhờ agent:** `pom.xml`, Testcontainers, schema, dữ liệu mẫu.
+
+1. Viết `ShardRouter.modulo(n)`: trộn bit id (SplitMix64), `floorMod`; mở 10.000 tài khoản, đếm dòng mỗi shard.
+2. Chuyển 10 từ An (shard 1) sang Bình (shard 0) bằng hai transaction riêng, "crash" sau khi trừ; in tổng.
+3. Sửa: trên shard người gửi, trừ tiền và ghi `pending_credit` cùng transaction; relay cộng tiền, chặn trùng bằng `applied_credit`.
+4. Chạy relay hai lần, lần đầu chết trước khi đánh dấu `sent`; tổng phải là 2000.
+5. Viết `ConsistentHashRouter` (200 virtual node/shard); với 100.000 key, đếm key đổi shard khi 2→3.
+
+### Kết quả phải thấy
+```text
+key = hash(accountId) % 2 -> shard0=4996 shard1=5004
+naive, crash after debit : An=990.00 Binh=1000.00 total=1990.00
+outbox, before relay     : An=990.00 Binh=1000.00 (10 in flight)
+outbox, relay ran twice  : applied=1 then 0, An=990.00 Binh=1010.00 total=2000.00
+2 -> 3 shards, 100000 keys: modulo moved 66803 (66.8%), ring moved 34070 (34.1%), ring load [31794, 34136, 34070]
+```
+
+### Thử phá
+Đổi shard key thành `city` (HCM 45%, HN 30%): `shard0=9250 shard1=750`. Shard 0 gánh 92,5% lượt ghi; thêm shard cũng không tách được HCM.
+
+### Agent hỏi lại bạn
+- Vì sao `% n` chuyển ~2/3 key, ring chỉ ~1/3? Logical shard giúp gì?
+- Relay cộng tiền rồi chết trước khi đánh dấu `sent`: gì chặn cộng hai lần?
+- Truy vấn "mọi transfer hôm nay" sau khi shard thế nào?
+::::
+
 ## 1. Khi nào cần shard
 
 **Ý chính:** shard khi một node (kể cả đã có index tốt, cache, replica, partition) không chịu nổi **tải ghi** hoặc **dung lượng**. Đọc nhiều thì replica và cache thường đủ.

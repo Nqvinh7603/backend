@@ -104,6 +104,39 @@ Bền nhờ **replication**, không nhờ fsync. Record chỉ ACK khi nằm trê
 - Ép `log.flush.interval.messages=1` để "bền hơn": throughput sụp, vẫn không cứu hỏng đĩa.
 ::::
 
+::::lab
+**Nhiệm vụ:** Hai chương trình Java thuần dùng `kafka-clients` (Phase 3): đo throughput producer theo `linger.ms`, `batch.size`, nén; giết leader giữa lúc gửi, đếm message mất và trùng.
+
+**Tự viết:** `ProducerBench`, `DurabilityCheck` · **Được nhờ agent:** compose 3 node KRaft (khoảng 1 GB RAM), script kill/pause broker.
+
+1. Dựng cụm 3 broker; tạo topic `bench` 3 partition, RF 3, `min.insync.replicas=2`.
+2. Gửi 200.000 event JSON với bốn cấu hình; in records/s, `batch-size-avg`, `request-total`, tỉ lệ nén.
+3. Tạo topic 1 partition; gửi 300.000 message đánh số, 20.000/s, sau 4 giây `docker kill` leader.
+4. Đọc lại từ đầu, đếm: đã ACK mà không có là mất, có hai lần là trùng.
+5. Lặp lại, `docker pause` hai follower 3 giây trước khi kill; so `acks=1` với `acks=all` + idempotence.
+
+### Kết quả phải thấy
+```text
+variant                         records/s     MB/s  batch avg  requests    ratio
+linger=0 batch=16KB none            54895      9.5      16308      2281     1.00
+linger=10 batch=64KB none          197032     34.0      65300       575     1.00
+linger=10 batch=64KB lz4           242834     41.9      26814       339     0.24
+linger=10 batch=64KB zstd          585043    101.0      23809       214     0.14
+== acks=1, followers stalled 3s: 300000 messages at 20000/s, kill the leader after 4 s
+in topic=239360  LOST(acked, missing)=60640  DUPLICATES=0  unacked-but-stored=0
+== acks=all, followers stalled 3s: 300000 messages at 20000/s, kill the leader after 4 s
+in topic=300000  LOST(acked, missing)=0  DUPLICATES=0  unacked-but-stored=0
+```
+
+### Thử phá
+Chỉ kill (bước 3) thì cả hai `acks` đều 0 mất: follower cùng máy theo kịp quá nhanh, nên bước 5 làm chúng tụt lại. Giữ `acks=all`, tắt `enable.idempotence` rồi kill: 0 mất, 115 bản trùng.
+
+### Agent hỏi lại bạn
+- `acks=1` mất 60.640 message mà producer không báo lỗi: vì sao?
+- Vì sao follower bị pause 3 giây vẫn được bầu làm leader?
+- Lần chạy khác ra 23.618 records/s cho dòng đầu: đo sao cho tin được?
+::::
+
 Các thí nghiệm trong bài chạy trên cluster 3 broker KRaft (Confluent Platform 7.5, tức Kafka 3.5) với Java client `kafka-clients` 4.1.
 
 ## 1. Kafka trong một hình

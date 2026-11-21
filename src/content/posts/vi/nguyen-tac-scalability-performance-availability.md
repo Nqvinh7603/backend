@@ -90,6 +90,38 @@ Hai bản 99,9% song song: 99,9999%
 - Gọi đồng bộ nhiều service trong một request cần availability cao.
 ::::
 
+::::lab
+**Nhiệm vụ:** Đo MiniWallet dưới tải (Phase 5, `wallet-service` sau nginx): tìm điểm gãy của `POST /transfers`, thêm instance thứ hai, rồi giết một instance giữa lúc tải.
+
+**Tự viết:** `load/transfers.js`, bảng p50/p95 theo VU, upstream nginx (retry, loại node hỏng) · **Được nhờ agent:** Docker Compose, script đọc metric actuator.
+
+1. Viết `load/transfers.js`: chuyển 1 đồng giữa hai tài khoản ngẫu nhiên trong 10.000, mỗi request một `Idempotency-Key` mới.
+2. Chạy 1, 10, 20, 50, 200 VU, mỗi mức 15 giây; giữa chừng đọc `hikaricp.connections.pending`.
+3. Ghi req/s, p50, p95; chỉ ra mức VU mà req/s ngừng tăng, thứ gì đầy.
+4. Thêm instance thứ hai sau nginx round-robin; so req/s ở 50 VU.
+5. Đặt `proxy_next_upstream error timeout non_idempotent`, `max_fails=1`; bắn 20 VU 30 giây, `kill -9` instance 2 ở giây 10.
+
+### Kết quả phải thấy
+```text
+VUs  req/s  p50       p95       poolWait
+  1     68  10.3ms    37.86ms      0
+ 10    778  9.96ms    26.95ms      0
+ 20    610  24.01ms   82.51ms     10
+ 50    726  57.48ms   139.81ms    38
+200    341  557.98ms  870.38ms   190
+50 VUs, 3 runs: 1 instance 765-1440 req/s, 2 instances + nginx 939-987 req/s
+kill -9 instance 2 at t=10s, retry + max_fails=1: http_req_failed 0.00% (0 out of 11046)
+```
+
+### Thử phá
+Bỏ retry (`proxy_next_upstream off`, `max_fails=0`), giết instance 2 như bước 5: nginx vẫn chia nửa request cho node chết, `http_req_failed 40.71% (10796 out of 26516)`.
+
+### Agent hỏi lại bạn
+- `poolWait ≈ VU − 10` nói gì? Dùng Little's Law kiểm p50 ở 200 VU.
+- Thêm instance mà req/s không tăng: bottleneck thật ở đâu?
+- Retry `POST` ở nginx an toàn nhờ cái gì? Khi nào vẫn chuyển tiền hai lần?
+::::
+
 ## 1. Nguyên tắc nền và các trade-off hay gặp
 
 **Ý chính:** đặt mục tiêu trước, biết giới hạn của mọi công nghệ, chấp nhận trade-off, tránh tối ưu sớm và thiết kế quá tay. Phần lớn quyết định thiết kế là chọn một vế trong vài cặp trade-off quen thuộc.

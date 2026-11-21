@@ -90,6 +90,33 @@ public void pay(long orderId) {
 - Prepared statement qua PgBouncer transaction mode: lỗi `S_1 does not exist`.
 ::::
 
+::::lab
+**Nhiệm vụ:** Cho `POST /transfers` (Phase 1, `wallet-service`) gọi một bước kiểm tra ngân hàng giả chậm 500 ms, thấy pool HikariCP cạn khi gọi nó trong `@Transactional`, rồi sửa và đo lại.
+
+**Tự viết:** `FakeBankClient.verify`, hai chỗ đặt lời gọi, lỗi `503`, test 50 request · **Được nhờ agent:** cấu hình pool, dữ liệu 100 account.
+
+1. Đặt cho test `maximum-pool-size=10`, `connection-timeout=1000`, `leak-detection-threshold=2000`.
+2. Viết `FakeBankClient.verify(long accountId)` ngủ 500 ms; gọi nó ở đầu method `@Transactional` rồi mới chuyển tiền.
+3. Map `CannotCreateTransactionException` thành `503` kèm thông điệp của Hikari.
+4. Bắn 50 request cùng lúc, account i → i+50 để không tranh khoá dòng; in status, số transfer, thời gian.
+5. Sửa: gọi `verify` trước, transaction chỉ bọc phần SQL; chạy lại.
+
+### Kết quả phải thấy
+```text
+bank inside @Tx        http={201=20, 503=30} transfers=20 wall=1266 ms
+  503 detail: HikariPool-1 - Connection is not available, request timed out after 1007ms (total=10, active=10, idle=0, waiting=13)
+bank before @Tx        http={201=50} transfers=50 wall=557 ms
+```
+
+### Thử phá
+Viết endpoint đếm ledger bằng `dataSource.getConnection()` không `close()`, gọi 10 lần: pool `active=10 idle=0`; sau 2 giây Hikari log `Connection leak detection triggered ...` kèm `Apparent connection leak detected at ...LeakyReport.entryCount(LeakyReport.java:18)`, và transfer kế tiếp nhận `503 ... request timed out after 1002ms`.
+
+### Agent hỏi lại bạn
+- Pool 10, giữ 500 ms, timeout 1 s: vì sao đúng 20 request thành công?
+- Tăng pool lên 50 có phải cách sửa không? Database trả giá gì?
+- `leakDetectionThreshold` có trả connection về pool không?
+::::
+
 ## 1. Vì sao cần connection pool
 
 **Ý chính:** tạo một connection DB đắt, dùng nó thì rẻ. Pool mở sẵn vài connection, cho mượn rồi nhận lại, nên mỗi request chỉ trả phần rẻ.

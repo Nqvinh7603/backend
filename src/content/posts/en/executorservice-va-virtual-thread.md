@@ -93,6 +93,31 @@ try {
 - Forgetting `ThreadLocal.remove()`: anonymous requests audited under another user.
 ::::
 
+::::lab
+**Task:** Run 10,000 transfers for MiniWallet (Phase 0, `wallet-core`, package `miniwallet.core.exec`), each asking a fake bank that takes 100 ms: compare a fixed pool with virtual threads, then get the virtual threads pinned.
+
+**Write yourself:** `BankCheck`, `TransferBatch.run`, `ExecDemo` · **Agent may help with:** timing.
+
+1. Create interface `BankCheck` with `boolean verify(String accountId)` and a fake that calls `Thread.sleep(100)`.
+2. Write `TransferBatch.run(ExecutorService pool, int n, boolean lockSender)`: submit n tasks, wait for every `Future`, return how many were approved.
+3. Write `ExecDemo <mode> <n>`: open the `ExecutorService` with try-with-resources, print wall time and `ThreadMXBean.getPeakThreadCount()`.
+4. Run `fixed` (`newFixedThreadPool(200)`) and `virtual` (`newVirtualThreadPerTaskExecutor()`) with n = 10,000; work out the 5 seconds by hand first.
+
+### What you should see
+```text
+fixed   10,000 transfers, approved 10,000, wall 5,214 ms, peak threads 206
+virtual 10,000 transfers, approved 10,000, wall 156 ms, peak threads 17
+```
+
+### Break it
+Turn on `lockSender`: wrap `verify` in `synchronized (sender)` and run on JDK 21. A virtual thread sleeping inside a monitor is pinned to its carrier, so a 10-core machine makes only 10 calls at a time: 1,000 transfers take `10,367 ms`, 10,000 take `103,436 ms`, and `-Djdk.tracePinnedThreads=short` prints `reason:MONITOR`. On JDK 25 (JEP 491), 1,000 take only `128 ms`.
+
+### Questions the agent asks you
+- Why does a 200-thread fixed pool take about 5 seconds, and what happens with 10,000 threads?
+- On Java 21, what replaces `synchronized` to stop the pinning, and why?
+- The real bank accepts only 50 connections: how do you limit 10,000 virtual threads?
+::::
+
 ## 1. ExecutorService and thread pools
 
 **Key idea:** a thread pool keeps a set of threads and a queue of tasks, so you don't create an OS thread per task. `ExecutorService` is the interface for submitting tasks and managing the pool's lifecycle.

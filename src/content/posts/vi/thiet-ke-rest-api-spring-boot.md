@@ -99,6 +99,34 @@ flowchart TD
 - Tưởng `ShallowEtagHeaderFilter` tiết kiệm CPU hay truy vấn DB.
 ::::
 
+::::lab
+**Nhiệm vụ:** Viết ba API bộ khung MiniWallet còn trả `501` (Phase 1, `wallet-service`): mở tài khoản, số dư, lịch sử phân trang bằng cursor; lỗi là ProblemDetail theo `docs/api.md`.
+
+**Tự viết:** `AccountService`, `AccountController`, handler `ACCOUNT_NOT_FOUND`, test trong `ApiContractTest` · **Được nhờ agent:** method repository, dữ liệu test.
+
+1. Viết `POST /accounts` trả `201`, `Location` và body; thêm `GET /accounts/{id}` cho `Location` trỏ tới.
+2. Viết `GET /accounts/{id}/balance`; account không có thì ném exception domain, handler đổi thành `404` kèm `code: ACCOUNT_NOT_FOUND`.
+3. Viết lịch sử: lấy `limit + 1` dòng có `id < before`; còn trang sau thì trả header `Link: <…?before=…>; rel="next"`.
+4. Thay ba test `…IsWaitingForLab3` của mở tài khoản, số dư, lịch sử bằng test hành vi; để nguyên test chuyển tiền.
+5. Chạy test, in status, `Location`, body khi mở tài khoản và khi đọc số dư account 99.
+
+### Kết quả phải thấy
+```text
+201 CREATED Location: http://localhost:51475/accounts/1 {"id":1,"owner":"An","balance":1000.00}
+404 NOT_FOUND application/problem+json {"detail":"account 99 does not exist","instance":"/accounts/99/balance","status":404,"title":"Not Found","code":"ACCOUNT_NOT_FOUND"}
+cursor  page1=[5, 4] page2=[3, 2]  next=/accounts/1/transactions?limit=2&before=7
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.291 s -- in miniwallet.service.ApiContractTest
+```
+
+### Thử phá
+Đổi sang `offset`: lấy trang 1 (`limit=2&offset=0`), chèn một transfer, lấy trang 2 (`offset=2`). Mình thấy `page1=[5, 4] page2=[4, 3]`: transfer 4 hiện hai lần. Cursor `before=7` vẫn cho `[3, 2]`.
+
+### Agent hỏi lại bạn
+- Vì sao cursor là id chứ không phải `createdAt`?
+- Offset ở trang 1000 tốn gì, dù có index?
+- Trả `200` kèm `{"error": ...}` thì hỏng gì?
+::::
+
 ## 1. Giới thiệu Spring Boot
 
 **Ý chính:** Spring Boot không thay Spring mà chạy Spring bên dưới, tự cấu hình theo thư viện có trên classpath, chốt version thư viện và nhúng sẵn web server để chạy bằng `java -jar`.

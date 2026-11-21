@@ -90,6 +90,36 @@ Rank by **total time** in `pg_stat_statements`: a 20 ms query run 5,000 times a 
 - Trusting ORM SQL without its plan, like `lower(email)` skipping the index.
 ::::
 
+::::lab
+**Task:** Write the monthly statement `GET /accounts/{id}/statement?month=2026-10` (Phase 1, `wallet-service`), then read its `EXPLAIN ANALYZE`.
+
+**Write yourself:** the SQL, the endpoint, notes on each plan · **Agent may help with:** the seed, the plan printer.
+
+1. Write the query joining `ledger_entry` with `transfer`: filter on `account_id`, `created_at` in `[start of month, start of next month)` Vietnam time, `status = 'COMPLETED'`, `GROUP BY` day.
+2. Call the endpoint for account 1: it must return 31 days.
+3. `EXPLAIN (ANALYZE, BUFFERS)` account 42 (86 rows) and account 1 (9 740 rows): note scan type, join, estimated and actual rows.
+4. On the same connection `SET random_page_cost = 1.1`, EXPLAIN account 1 again; time each variant (median).
+
+### What you should see
+```text
+GET /accounts/1/statement?month=2026-10 -> [{"day":"2026-10-01","entries":283,"net":-14835.00},...
+account 42:  Nested Loop  (cost=5.94..1043.29 rows=84 width=9) (actual time=0.100..1.832 rows=84 loops=1)
+account 1:   Parallel Hash Join  (cost=9153.69..17233.37 rows=3834 width=9) (actual time=199.001..247.809 rows=2922 loops=3)
+               ->  Parallel Seq Scan on transfer t  (cost=0.00..7278.72 rows=204218 width=8) (actual time=0.029..96.411 rows=163340 loops=3)
+account 1, random_page_cost = 1.1:  Nested Loop  (cost=172.26..10859.21 rows=3834 width=9) (actual time=1.280..34.772 rows=2922 loops=3)
+               ->  Index Scan using transfer_pkey on transfer t  (cost=0.42..1.15 rows=1 width=8) (actual time=0.005..0.005 rows=1 loops=9740)
+statement account 1   range 178.14 ms | range + random_page_cost = 1.1  42.45 ms
+```
+
+### Break it
+Filter with `(created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date BETWEEN ...`: `Index Cond` keeps only `account_id = 1`, `Rows Removed by Filter: 30087`, the planner expects 204 rows instead of 3247, 42.45 ms becomes 104.39 ms. Also: turn autovacuum off, bulk insert 100 000 transfers for account 7, query before `ANALYZE`: it expects `rows=95`, gets 100127, Nested Loop (222.66 ms); after `ANALYZE` it is a Hash Join (154.78 ms).
+
+### Questions the agent asks you
+- Why does account 42 get a Nested Loop and account 1 a Hash Join?
+- What does lowering `random_page_cost` tell the planner?
+- If you must filter by day, how do you keep the index?
+::::
+
 ## 1. Two ways to optimize a query
 
 **Key idea:** direct optimization changes the query or the indexes; indirect optimization changes the data or the way it's accessed. Always try direct first.

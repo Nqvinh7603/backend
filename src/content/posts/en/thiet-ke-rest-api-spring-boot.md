@@ -99,6 +99,34 @@ flowchart TD
 - Thinking `ShallowEtagHeaderFilter` saves CPU or database queries.
 ::::
 
+::::lab
+**Task:** Write the three APIs the MiniWallet starter still answers with `501` (Phase 1, `wallet-service`): open an account, read the balance, history with cursor pagination; errors as ProblemDetail per `docs/api.md`.
+
+**Write yourself:** `AccountService`, `AccountController`, the `ACCOUNT_NOT_FOUND` handler, tests in `ApiContractTest` · **Agent may help with:** repository methods, test data.
+
+1. Write `POST /accounts` returning `201`, `Location` and the body; add `GET /accounts/{id}` for `Location` to point at.
+2. Write `GET /accounts/{id}/balance`; an unknown account throws a domain exception that the handler turns into `404` with `code: ACCOUNT_NOT_FOUND`.
+3. Write the history: fetch `limit + 1` rows with `id < before`; when there is a next page, return `Link: <…?before=…>; rel="next"`.
+4. Replace the three `…IsWaitingForLab3` tests for open, balance and history with behaviour tests; leave the transfer test alone.
+5. Run the tests, print status, `Location`, body when opening an account and when reading the balance of account 99.
+
+### What you should see
+```text
+201 CREATED Location: http://localhost:51475/accounts/1 {"id":1,"owner":"An","balance":1000.00}
+404 NOT_FOUND application/problem+json {"detail":"account 99 does not exist","instance":"/accounts/99/balance","status":404,"title":"Not Found","code":"ACCOUNT_NOT_FOUND"}
+cursor  page1=[5, 4] page2=[3, 2]  next=/accounts/1/transactions?limit=2&before=7
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.291 s -- in miniwallet.service.ApiContractTest
+```
+
+### Break it
+Switch to `offset`: fetch page 1 (`limit=2&offset=0`), insert a transfer, fetch page 2 (`offset=2`). I got `page1=[5, 4] page2=[4, 3]`: transfer 4 shows up twice. The cursor `before=7` still gives `[3, 2]`.
+
+### Questions the agent asks you
+- Why is the cursor an id and not `createdAt`?
+- What does an offset cost on page 1000, even with an index?
+- What breaks if you return `200` with `{"error": ...}`?
+::::
+
 ## 1. Meet Spring Boot
 
 **Key idea:** Spring Boot doesn't replace Spring; it runs Spring underneath, configures itself from the libraries on the classpath, pins library versions and embeds a web server so `java -jar` is enough.

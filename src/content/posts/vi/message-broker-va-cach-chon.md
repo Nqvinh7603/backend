@@ -91,6 +91,40 @@ flowchart TD
 - Coi decoupling địa chỉ là xong, quên schema message vẫn là API.
 ::::
 
+::::lab
+**Nhiệm vụ:** Wallet publish `TransferCompleted` lên Kafka, `notification-service` đọc trong consumer group (Phase 3). Tắt notification: chuyển tiền vẫn chạy, thông báo tới trễ nhưng không mất.
+
+**Tự viết:** publish sau commit, `@KafkaListener`, bản REST đồng bộ để so · **Được nhờ agent:** pom, compose Kafka KRaft, script đếm.
+
+1. Tạo topic `wallet.transfer-completed` 3 partition; publish event sau commit, key là tài khoản gửi.
+2. Tạo `notification-service` có `@KafkaListener` group `notification-service`, log `NOTIFY … late=… ms`.
+3. Chuyển 5 lần, đếm dòng NOTIFY; tắt notification-service rồi chuyển thêm 10 lần.
+4. Xem LAG bằng `kafka-consumer-groups.sh --describe`; bật lại service, xem lại LAG và log.
+5. Đổi wallet sang gọi `POST /notifications` đồng bộ trong transaction; tắt notification, chuyển 10 lần, đếm `transfer` mới.
+
+### Kết quả phải thấy
+```text
+== KAFKA: notification DOWN
+transfers: 201x10
+notified = 5
+group notification-service: committed=5 log-end=15 LAG=10
+notified = 15
+group notification-service: committed=15 log-end=15 LAG=0
+slowest notification late = 15106 ms
+== REST: wallet calls notification-service inside the transfer
+notification DOWN: 503x10
+transfer rows added = 3  (3 + 0)
+```
+
+### Thử phá
+Bật lại với group mới `notification-v2` và `auto-offset-reset=latest`: `notified` vẫn là 5, group cũ còn `LAG=10`, group mới `LAG=0`. 10 thông báo lúc tắt mất hẳn.
+
+### Agent hỏi lại bạn
+- Wallet commit xong thì crash trước `send()`: event mất, sửa bằng gì?
+- Consumer xử lý xong, chết trước khi commit offset: rồi sao?
+- Vì sao key là tài khoản gửi, mọi event ở đây vào partition nào?
+::::
+
 ## 1. Request-response: đồng bộ, chặn và gắn chặt
 
 **Ý chính:** bên gọi gửi request rồi **đứng chờ** response, nên nó chậm theo và chết theo mọi service nó gọi.

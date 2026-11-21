@@ -109,6 +109,32 @@ flowchart TD
 - Tắt strict stubs bằng `lenient()` thay vì xoá stub thừa.
 ::::
 
+::::lab
+**Nhiệm vụ:** Unit test `NotifyingTransferService` của MiniWallet (Phase 0, `wallet-core`) với repository, `Notifier` là mock và `Clock` cố định, rồi xem stub `anyString()` để lọt bug.
+
+**Tự viết:** `NotifyingTransferService`, `NotifyingTransferServiceTest` · **Được nhờ agent:** dependency `mockito-junit-jupiter`, interface `AccountRepository`, `Notifier`, record `TransferNotice`.
+
+1. Viết `NotifyingTransferService(AccountRepository, Notifier, Clock)`: tìm hai tài khoản, trừ, cộng, `save` cả hai, cuối cùng mới gọi `notifier.transferCompleted(...)` với `clock.instant()`.
+2. Viết test thành công với `@ExtendWith(MockitoExtension.class)`, stub `find("A")`, `find("B")`, `Clock.fixed(...)`; bắt `TransferNotice` bằng `ArgumentCaptor` và so cả record.
+3. Viết test thiếu tiền: `assertThrows`, rồi `verify(notifier, never())` và `verify(repo, never()).save(any())`.
+4. Viết test người nhận không tồn tại: `find("X")` trả `Optional.empty()`, rồi `verifyNoInteractions(notifier)`.
+5. Viết thêm một test yếu: `when(repo.find(anyString())).thenReturn(Optional.of(a), Optional.of(b))`, chỉ `verify` là notifier được gọi.
+
+### Kết quả phải thấy
+```text
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0 -- in miniwallet.core.NotifyingTransferServiceTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0 -- in miniwallet.core.NotifyingTransferServiceAnyStubTest
+```
+
+### Thử phá
+Gõ nhầm người nhận thành `accounts.find(fromId)`. Test `anyString()` vẫn xanh vì stub trả `a` rồi `b` bất kể id; test stub đúng id đỏ với `expected: <700.00 VND> but was: <1000.00 VND>` (A tự chuyển cho A), còn test thiếu tiền bị strict stubs báo `UnnecessaryStubbingException` vì không ai gọi `find("B")` nữa.
+
+### Agent hỏi lại bạn
+- Vì sao inject `Clock` thay vì gọi `Instant.now()` trong service?
+- Khi nào dùng `ArgumentCaptor`, khi nào `eq(...)` hay `argThat(...)`?
+- Mock `Account` hay tạo object thật? Mock thì mất gì?
+::::
+
 ## 1. Vì sao developer phải tự viết test
 
 **Ý chính:** test tự động là lưới an toàn cho thay đổi: mỗi lần sửa code, hàng trăm kịch bản chạy lại trong vài giây. Giá trị của nó tăng theo số lần code bị sửa, không theo số dòng test.

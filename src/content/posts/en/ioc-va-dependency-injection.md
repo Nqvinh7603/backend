@@ -87,6 +87,35 @@ flowchart TD
 - Both `@Service` and `@Bean` on one class, producing two beans.
 ::::
 
+::::lab
+**Task:** Add a transfer fee to MiniWallet (Phase 1, `wallet-service`): two `FeePolicy` beans make Spring fail at startup, then choose the bean through configuration.
+
+**Write yourself:** `FeePolicy`, `FlatFeePolicy`, `PercentFeePolicy`, `FeeQuoteService`, the unit test · **Agent may help with:** the `GET /transfers/fee` endpoint, the integration test skeleton.
+
+1. Create the `FeePolicy` interface (`name()`, `feeFor(amount)`) in `domain/` and two `@Component`s in `application/`: a flat 2.00 fee and a 1% fee.
+2. Put `FeePolicy` in the constructor of `FeeQuoteService`, return the fee and the total debit; run `make test`: the context does not start.
+3. Read the error message, fix it with `@ConditionalOnProperty(name = "wallet.fee.policy")`, flat being the default (`matchIfMissing = true`).
+4. Write a unit test without Spring: `new FeeQuoteService(new PercentFeePolicy())`, an amount of 250.00 must give a 2.50 fee.
+5. Run the integration test with and without `wallet.fee.policy=percent`, call `/transfers/fee?amount=250.00` and print the body.
+
+### What you should see
+```text
+Parameter 0 of constructor in miniwallet.service.application.FeeQuoteService required a single bean, but 2 were found:
+  - flatFeePolicy: defined in file [.../FlatFeePolicy.class]
+  - percentFeePolicy: defined in file [.../PercentFeePolicy.class]
+default: {"amount":250.00,"fee":2.00,"totalDebit":252.00,"policy":"flat"}
+percent: {"amount":250.00,"fee":2.50,"totalDebit":252.50,"policy":"percent"}
+```
+
+### Break it
+Switch to field injection (`@Autowired private FeePolicy policy;`) and call `new FeeQuoteService()` in the test. I got `NullPointerException: Cannot invoke "miniwallet.service.domain.FeePolicy.feeFor(java.math.BigDecimal)" because "this.policy" is null`: without Spring nobody sets the field.
+
+### Questions the agent asks you
+- `@Primary`, `@Qualifier`, `@ConditionalOnProperty`: when do you use which?
+- To choose the fee per customer (VIP) at runtime, what do you inject?
+- Why does constructor injection expose a circular dependency right at startup?
+::::
+
 
 ## 1. Coupling: the root problem
 

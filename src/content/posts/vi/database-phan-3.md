@@ -89,6 +89,37 @@ OFFSET đọc rồi vứt N dòng nên trang sâu chậm dần; **keyset** lấy
 - Soft delete với unique email: đăng ký lại bị trùng.
 ::::
 
+::::lab
+**Nhiệm vụ:** Làm nhanh `GET /accounts/{id}/transactions` (Phase 1, `wallet-service`) trên 1 triệu dòng `ledger_entry`: đo khi chưa có index, thêm composite index, đổi OFFSET sang keyset.
+
+**Tự viết:** migration index, query keyset trong `LedgerEntryRepository`, tham số `cursor`, test đo · **Được nhờ agent:** script seed, hàm đo median.
+
+1. Nhờ agent seed 1 triệu dòng ledger: account 1 có 100 000 dòng, account 1001 chỉ 20 dòng hồi tháng 1.
+2. Xoá index `(account_id, id DESC)` của V1, sắp theo `created_at DESC, id DESC`; đo trang đầu account 42 và 1001, xem `EXPLAIN (ANALYZE, BUFFERS)`.
+3. Tạo index `(account_id, created_at DESC, id DESC)` bằng migration, đo lại.
+4. Thay `before` bằng `?cursor=<createdAt>_<id>` lọc `(created_at, id) < (?, ?)`; kiểm tra trang ở dòng 90 000 giống `OFFSET 90000`.
+5. Đo hai cách lấy trang sâu đó, so plan.
+
+### Kết quả phải thấy
+```text
+seeded ledger_entry=1,000,040 rows in 43 s
+page 1, account 42 (900 rows)    no index  47.10 ms | (account_id, created_at)   3.11 ms | (created_at, account_id)   2.29 ms
+page 1, account 1001 (20 rows)   no index  35.78 ms | (account_id, created_at)   3.25 ms | (created_at, account_id)  32.79 ms
+account 1, row 90000             OFFSET  91.60 ms | keyset   1.82 ms
+no index:  Parallel Seq Scan on ledger_entry ... Rows Removed by Filter: 333044
+OFFSET:    Sort ... (actual time=108.499..121.820 rows=90020 loops=1)  Sort Method: external merge  Disk: 4120kB
+keyset:    Index Scan using ledger_entry_account_created ... Buffers: shared hit=5
+```
+
+### Thử phá
+Đổi thứ tự cột thành `(created_at DESC, account_id)`: account 42 vẫn nhanh, nhưng account 1001 ít dùng lên 32,79 ms, đọc 3835 buffer thay vì 4, vì phải đi gần hết index từ mới về cũ mới gom đủ 20 dòng.
+
+### Agent hỏi lại bạn
+- Vì sao `account_id` phải đứng trước `created_at`?
+- Cursor chỉ có `created_at`, không có `id`, thì sai ở đâu?
+- Keyset mất gì so với OFFSET?
+::::
+
 Dialect: MySQL 8 với InnoDB. Các output `EXPLAIN` dưới đây là kết quả thật mình chạy trên MySQL 8.4 với bảng `orders` 50.000 dòng. Chỗ nào PostgreSQL khác đáng kể đều có ghi chú.
 
 ```sql

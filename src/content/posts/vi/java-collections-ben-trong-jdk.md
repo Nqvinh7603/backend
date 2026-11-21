@@ -90,6 +90,37 @@ Biết cấu trúc bên dưới là suy ra chi phí. `LinkedList` chỉ rẻ khi
 - Dựa vào `ConcurrentModificationException` để đảm bảo đúng đắn đa luồng.
 ::::
 
+::::lab
+**Nhiệm vụ:** Dựng index 100.000 tài khoản trong bộ nhớ cho MiniWallet (Phase 0, package `miniwallet.core.index`), đo tra cứu với key tốt và key `hashCode` hằng, rồi gặp `ConcurrentModificationException`.
+
+**Tự viết:** các key, `AccountIndex`, `IndexBench` · **Được nhờ agent:** đo thời gian, sinh dữ liệu.
+
+1. Tạo `record AccountId(String value)` và `AccountIndex<K>` bọc `HashMap<K, Account>`, có `add`, `find(String id)`, `removeEmpty()`.
+2. Tạo hai key xấu có `hashCode()` luôn trả 42: `BadComparableId` implements `Comparable`, `BadId` thì không.
+3. Viết `IndexBench <n> <mode>`: `put` n tài khoản, rồi 10.000 lần `find`; in thời gian từng phần.
+4. Chạy `good` và `badComparable` với n = 100.000; giải thích vì sao bucket thành cây đỏ-đen vẫn nhanh.
+5. Viết `removeEmpty` bằng `values().removeIf(...)` và một bản `for`-each gọi `map.remove`; test bản sau bằng `assertThrows`.
+
+### Kết quả phải thấy
+```text
+good          n=100,000  put all 38 ms  10,000 gets 13 ms
+badComparable n=100,000  put all 173 ms  10,000 gets 42 ms
+removeEmpty: 10000 removed, size 90000
+removeEmptyBroken:
+Exception in thread "main" java.util.ConcurrentModificationException
+	at java.base/java.util.HashMap$HashIterator.nextNode(HashMap.java:1605)
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0
+```
+
+### Thử phá
+Chạy mode `bad`: key không `Comparable` nên cây không biết rẽ nhánh nào, mỗi `get` duyệt gần hết bucket. Máy tham chiếu đo `put all 282,434 ms  10,000 gets 8,901 ms` (gần 5 phút); `n=20000` thì `put all 2,954 ms`.
+
+### Agent hỏi lại bạn
+- Vì sao chỉ treeify khi bucket từ 8 node và bảng từ 64 ô?
+- `removeIf` tránh CME thế nào? Với `ConcurrentHashMap` thì sao?
+- Key sai `equals` thay vì `hashCode` thì hỏng kiểu gì?
+::::
+
 ## 1. Bên trong JDK (phần senior hay bị hỏi)
 
 **Ý chính:** mỗi collection là một cấu trúc dữ liệu cụ thể (mảng, mảng vòng, danh sách liên kết, bảng băm). Biết cấu trúc đó là suy ra được chi phí của từng thao tác và các bẫy của nó.

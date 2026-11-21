@@ -100,6 +100,36 @@ Given: 10 million writes/day, read:write 100:1, kept 4 years. Each record is **~
 - Sizing the cache by new links instead of the links being read.
 ::::
 
+::::lab
+**Task:** Estimate MiniWallet for 1 million users (Phase 5, `wallet-service`), then measure the real bytes per ledger row and one instance's throughput.
+
+**Write yourself:** the estimate table, the size SQL, the comparison · **Agent may help with:** the k6 script, the commands that start Postgres/Redis, the `generate_series` query.
+
+1. Work it out on paper: 30% active per day, 2 transfers each → transfers/day, TPS, peak ×10, ledger per year at 40 bytes/row.
+2. Insert 500,000 `transfer` and 1,000,000 `ledger_entry` rows with `generate_series`, then `VACUUM ANALYZE`.
+3. Divide `pg_total_relation_size` by the row count, split heap and index; redo the yearly storage.
+4. Run k6 with 50 VUs for 20 seconds on `POST /transfers` (10,000 accounts); note req/s and p95.
+5. Put the estimate next to the measurement and explain the gaps.
+
+### What you should see
+```text
+   relname    |  rows   | heap  | indexes | total  | bytes_per_row
+ ledger_entry | 1000000 | 65 MB | 60 MB   | 125 MB |           131
+ transfer     |  500000 | 37 MB | 11 MB   | 47 MB  |            99
+k6 50 VUs: http_reqs 808/s  p(50)=50.87ms p(95)=126.85ms  http_req_failed 0.00%
+estimate: 600k transfers/day, peak 70 TPS, ledger 438M rows/year x 40 B = 17.5 GB
+measured: ledger 131 B/row = 57 GB/year (+ transfer 22 GB); 1 instance ~800 TPS = 11x peak
+```
+
+### Break it
+Drop the `ledger_entry (account_id, id)` index to get the row near 40 bytes: it is still 90 bytes/row (tuple header, line pointer, `numeric`, primary key), and one account's history goes from a Bitmap Index Scan in 0.35 ms to a Parallel Seq Scan in 15.8 ms at 1 million rows.
+
+### Questions the agent asks you
+- A 40-byte estimate became 131 measured bytes: how much of it is index?
+- Is 800 TPS measured on a laptop enough to say "no sharding yet"?
+- Where does peak ×10 come from? What about payday?
+::::
+
 ## 1. What estimation is for
 
 **Key idea:** you estimate to know the system's size, evaluate the design, find bottlenecks and decide on expensive things like sharding. It doesn't give the right number; it gives the right **order of magnitude**.

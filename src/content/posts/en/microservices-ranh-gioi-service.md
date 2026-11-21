@@ -91,6 +91,38 @@ Each service owns its database; others read through an **API** or a **copy built
 - A "common" library holding entities shared across services.
 ::::
 
+::::lab
+**Task:** Move top-up into a `payment-service` with its own database (Phase 3) that adds money only through the wallet's API; measure the synchronous chain when the wallet is slow or down.
+
+**Write yourself:** `TopUpService`, `WalletClient` with timeouts, the idempotent credit API · **Agent may help with:** pom, Flyway, compose, the fake bank, the measuring script.
+
+1. Create `payment-service`, database `payment`, table `top_up`; `POST /top-ups` writes PENDING, calls the fake bank, then the wallet.
+2. Add `PUT /internal/top-up-credits/{topUpId}` to the wallet, crediting exactly once thanks to a `top_up_credit` table and `ON CONFLICT`.
+3. Make the fake bank send the IPN 5 seconds late, twice; an IPN for a PENDING top-up calls the wallet again.
+4. Make the wallet 3 seconds slow, fire 20 concurrent top-ups: no timeout, then a 1-second read timeout.
+5. Remove the delay, wait for the IPNs, compare `top_up_credit` rows with top-ups; stop the wallet, fire again.
+
+### What you should see
+```text
+wallet ok                  201x20  min 0.10s max 0.51s
+wallet slow, no timeout    201x20  min 3.21s max 6.42s
+wallet slow, timeout 1s    504x20  min 1.07s max 1.13s
+right after: PENDING x20
+after IPNs:  COMPLETED x63
+wallet credits = 63, top-ups = 63
+wallet said ALREADY_CREDITED = 21
+wallet down                503x20  min 0.01s max 0.03s
+```
+
+### Break it
+Let `payment-service` read the wallet's `account` table directly to get the owner's name. The wallet renames `owner` to `owner_name`: the wallet's API still works, top-up returns `500 column "owner" does not exist`.
+
+### Questions the agent asks you
+- It returned 504 yet the money was credited: why, who completes it?
+- No timeout: 10 requests took 3 seconds, 10 took 6. Why?
+- The wallet is down and the IPN fails too: who retries the PENDING top-up?
+::::
+
 ## 1. Should you use microservices at all
 
 **Key idea:** microservices solve an organizational problem (many teams editing one codebase) more than a technical one. A small team on a new product usually moves faster with a modular monolith.

@@ -87,6 +87,35 @@ flowchart TD
 - Vừa `@Service` vừa `@Bean` cho một class, sinh hai bean.
 ::::
 
+::::lab
+**Nhiệm vụ:** Thêm phí chuyển tiền cho MiniWallet (Phase 1, `wallet-service`): có hai bean `FeePolicy` để Spring báo lỗi lúc khởi động, rồi chọn bean bằng cấu hình.
+
+**Tự viết:** `FeePolicy`, `FlatFeePolicy`, `PercentFeePolicy`, `FeeQuoteService`, unit test · **Được nhờ agent:** endpoint `GET /transfers/fee`, khung test tích hợp.
+
+1. Tạo interface `FeePolicy` (`name()`, `feeFor(amount)`) ở `domain/` và hai `@Component` ở `application/`: phí cố định 2.00 và phí 1%.
+2. Viết `FeePolicy` vào constructor của `FeeQuoteService`, trả phí và tổng tiền trừ; chạy `make test`: context không lên.
+3. Đọc thông báo lỗi, sửa bằng `@ConditionalOnProperty(name = "wallet.fee.policy")`, flat là mặc định (`matchIfMissing = true`).
+4. Viết unit test không có Spring: `new FeeQuoteService(new PercentFeePolicy())`, số tiền 250.00 phải ra phí 2.50.
+5. Chạy test tích hợp có và không có `wallet.fee.policy=percent`, gọi `/transfers/fee?amount=250.00` và in body.
+
+### Kết quả phải thấy
+```text
+Parameter 0 of constructor in miniwallet.service.application.FeeQuoteService required a single bean, but 2 were found:
+  - flatFeePolicy: defined in file [.../FlatFeePolicy.class]
+  - percentFeePolicy: defined in file [.../PercentFeePolicy.class]
+default: {"amount":250.00,"fee":2.00,"totalDebit":252.00,"policy":"flat"}
+percent: {"amount":250.00,"fee":2.50,"totalDebit":252.50,"policy":"percent"}
+```
+
+### Thử phá
+Đổi sang field injection (`@Autowired private FeePolicy policy;`) rồi trong test gọi `new FeeQuoteService()`. Mình nhận `NullPointerException: Cannot invoke "miniwallet.service.domain.FeePolicy.feeFor(java.math.BigDecimal)" because "this.policy" is null`: không có Spring thì không ai gán field.
+
+### Agent hỏi lại bạn
+- `@Primary`, `@Qualifier`, `@ConditionalOnProperty`: khi nào dùng cái nào?
+- Muốn chọn phí theo từng khách (VIP) lúc chạy thì inject gì?
+- Vì sao constructor injection làm circular dependency lộ ra ngay lúc khởi động?
+::::
+
 
 ## 1. Coupling: vấn đề gốc
 

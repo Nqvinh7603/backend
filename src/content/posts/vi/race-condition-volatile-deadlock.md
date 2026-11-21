@@ -88,6 +88,35 @@ flowchart TD
 - Dùng lock trong JVM để giữ bất biến giữa nhiều instance.
 ::::
 
+::::lab
+**Nhiệm vụ:** Cho 16 thread cùng chuyển tiền trong bộ nhớ ở MiniWallet (Phase 0, package `miniwallet.core.race`), thấy tổng tiền lệch, sửa bằng khoá từng tài khoản theo thứ tự id, rồi tự gây deadlock.
+
+**Tự viết:** `ConcurrentTransferService.transfer` ba kiểu khoá, `RaceDemo`, `RaceTest` · **Được nhờ agent:** sinh giao dịch ngẫu nhiên.
+
+1. Mở 10 tài khoản, mỗi cái 1.000.000 VND; viết `transfer(fromId, toId, amount)` không khoá (mode `NONE`).
+2. Viết `RaceDemo <mode>`: 16 thread, mỗi thread chuyển 1 VND 50.000 lần giữa hai tài khoản ngẫu nhiên; in tổng trước, sau.
+3. Chạy `NONE` hai lần: tổng lệch, mỗi lần một khác.
+4. Thêm mode `ID_ORDER`: `synchronized` trên cả hai `Account`, id nhỏ khoá trước; tổng phải đúng.
+5. Viết `RaceTest`: 8 thread, nửa A→B, nửa B→A, `assertEquals` tổng 200.000 VND.
+
+### Kết quả phải thấy
+```text
+NONE before: 10000000.00 VND
+NONE after:  10000864.00 VND  (800,000 ok, 0 rejected, 176 ms)
+NONE after:  10006344.00 VND  (800,000 ok, 0 rejected, 155 ms)
+ID_ORDER after:  10000000.00 VND  (800,000 ok, 0 rejected, 205 ms)
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
+```
+
+### Thử phá
+Thêm mode `SENDER_FIRST`: khoá người gửi, `Thread.yield()`, rồi khoá người nhận. Chương trình đứng hẳn sau 15 giao dịch; `jstack <pid>` in `Found one Java-level deadlock:`, `"pool-1-thread-7"` chờ `Account` mà `"pool-1-thread-8"` giữ, và ngược lại.
+
+### Agent hỏi lại bạn
+- `Money` bất biến mà tổng vẫn lệch: bước nào trong `debit` không atomic?
+- Đánh dấu `balance` là `volatile` có sửa được race này không?
+- Khoá theo id có còn đủ khi chạy hai instance service?
+::::
+
 ## 1. Race condition: khi nhiều thread cùng sửa một biến
 
 **Ý chính:** `count++` không phải một bước mà là đọc, cộng, ghi. Hai thread xen vào giữa nhau thì mất lượt cộng; sửa bằng lock, CAS hoặc bộ đếm chia ô.

@@ -88,6 +88,35 @@ flowchart TD
 - Using in-JVM locks to keep invariants across several instances.
 ::::
 
+::::lab
+**Task:** Let 16 threads transfer money at once on MiniWallet's in-memory service (Phase 0, `wallet-core`, package `miniwallet.core.race`), see the total drift, fix it with per-account locks taken in id order, then cause a deadlock yourself.
+
+**Write yourself:** `ConcurrentTransferService.transfer` with three locking modes, `RaceDemo`, `RaceTest` · **Agent may help with:** random transaction generation.
+
+1. Open 10 accounts of 1,000,000 VND each; write `transfer(fromId, toId, amount)` with no locking (mode `NONE`).
+2. Write `RaceDemo <mode>`: 16 threads, each doing 50,000 transfers of 1 VND between two random accounts; print the total before and after.
+3. Run `NONE` twice: the total after is wrong, and wrong by a different amount each time.
+4. Add mode `ID_ORDER`: `synchronized` on both `Account` objects, always the smaller id first; run again, the total must be exact.
+5. Write `RaceTest`: 8 threads, half sending A→B and half B→A, then `assertEquals` a total of 200,000 VND.
+
+### What you should see
+```text
+NONE before: 10000000.00 VND
+NONE after:  10000864.00 VND  (800,000 ok, 0 rejected, 176 ms)
+NONE after:  10006344.00 VND  (800,000 ok, 0 rejected, 155 ms)
+ID_ORDER after:  10000000.00 VND  (800,000 ok, 0 rejected, 205 ms)
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
+```
+
+### Break it
+Add mode `SENDER_FIRST`: lock the sender, `Thread.yield()`, then lock the receiver. The program hangs for good after 15 transfers; `jstack <pid>` prints `Found one Java-level deadlock:`, `"pool-1-thread-7"` waiting for an `Account` held by `"pool-1-thread-8"`, and the other way round.
+
+### Questions the agent asks you
+- `Money` is immutable, yet the total drifts: which step in `debit` is not atomic?
+- Would marking `balance` as `volatile` fix this race?
+- Is id ordering still enough when two service instances run?
+::::
+
 ## 1. Race conditions: several threads updating one variable
 
 **Key idea:** `count++` isn't one step but a read, an add and a write. When two threads interleave, increments get lost; fix it with a lock, CAS or a striped counter.

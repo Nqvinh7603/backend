@@ -106,6 +106,34 @@ COMMIT;
 - Nghĩ event sourcing hay outbox "giải quyết distributed transaction".
 ::::
 
+::::lab
+**Nhiệm vụ:** Thêm transactional outbox cho `POST /transfers` của MiniWallet (Phase 2): mỗi transfer đúng một event, hai relay song song không gửi trùng.
+
+**Tự viết:** ghi outbox, `OutboxRelay`, test · **Được nhờ agent:** `V3__outbox_event.sql`, `EventPublisher` bản in-memory (Kafka ở Phase 3).
+
+1. Tạo bảng `outbox_event(id, aggregate_id, event_type, payload, published_at)`, partial index trên `published_at IS NULL`.
+2. Trong `TransferService.transfer`, `INSERT` dòng `TransferCompleted` cùng transaction.
+3. Viết `OutboxRelay.relayBatch(size)` `@Transactional`: chọn dòng chưa gửi `FOR UPDATE SKIP LOCKED`, publish, đặt `published_at`.
+4. Chạy 100 transfer, so số dòng `transfer` và `outbox_event`.
+5. Hai thread cùng gọi `relayBatch(10)` đến khi hết: đếm event publish và số trùng.
+6. Bỏ `FOR UPDATE SKIP LOCKED`, chạy lại bước 5.
+
+### Kết quả phải thấy
+```text
+after 100 transfers : transfer rows = 100, outbox rows = 100, published = 0
+2 relays, SKIP LOCKED    : relay A sent 50, relay B sent 50 | published = 100, distinct = 100, duplicates = 0, unpublished left = 0
+BREAK 2 relays, no FOR UPDATE : relay A sent 100, relay B sent 80 | published = 180, distinct = 100, duplicates = 80, unpublished left = 0
+```
+
+### Thử phá
+Tắt outbox, publish ngay trong `@Transactional` rồi ném exception trước commit: `transfer rows = 0`, A vẫn 1000.00, nhưng 1 event đã đi (event ma). Commit rồi mới publish, "crash" ở giữa: A còn 900.00, 0 event. Có outbox thì dòng vẫn chờ, relay chạy lại gửi đúng 1 event.
+
+### Agent hỏi lại bạn
+- Relay publish xong, crash trước commit: consumer phải làm gì?
+- Chỉ `FOR UPDATE`, không `SKIP LOCKED`: có trùng không, mất gì?
+- Hai relay có giữ thứ tự event của một tài khoản không?
+::::
+
 ## 1. ACID xuyên service còn lại gì
 
 **Ý chính:** trong một database, ACID có đủ. Xuyên service, ta cố giữ atomicity; consistency và durability do từng transaction cục bộ lo; isolation gần như mất.

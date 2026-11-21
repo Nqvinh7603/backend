@@ -89,6 +89,35 @@ B+Tree: leaves are ordered
 - Leaving NFRs as adjectives like "fast, stable", with no numbers.
 ::::
 
+::::lab
+**Task:** Write the requirements for MiniWallet's top-up (Phase 5, `wallet-service`, `POST /topups`), turn four of them into executable Given/When/Then tests.
+
+**Write yourself:** the FR/NFR table with numbers, `api/TopUpController`, `TopUpAcceptanceTest` · **Agent may help with:** the `BANK_SETTLEMENT` account, the `IntegrationTest` skeleton, the percentile helper.
+
+1. Write `docs/topup-requirements.md`: three FRs (credit the exact amount, a retry with the same key credits once, limits 1,000–50,000,000) and NFRs with numbers.
+2. Write `POST /topups` calling `IdempotentTransferHandler`, moving money from `BANK_SETTLEMENT` to the wallet; outside the limits return `400`.
+3. Write `TopUpAcceptanceTest`: one test per FR, `@DisplayName` is the Given/When/Then sentence.
+4. Add NFR-1: 20 threads send 400 top-ups, assert p95 < 300 ms and 0 errors.
+5. Run `mvn -pl wallet-service test -Dtest=TopUpAcceptanceTest`, each requirement prints one line.
+
+### What you should see
+```text
+FR-1 -> 201 balance=500000.00
+FR-2 -> retry 201 balance=500000.00 transfers=1
+FR-3 -> amount 0: 400, amount 60000000: 400, balance=0.00
+NFR-1 -> 400 top-ups, 20 clients: p50=56 ms p95=90 ms errors=0 (limit p95 < 300 ms)
+Tests run: 4, Failures: 0, Errors: 0, Skipped: 0
+```
+
+### Break it
+Write a test for "top-up must be fast": there is nothing to assert, the same 90 ms is fast to one person and slow to another. With a number, changing the number changes the verdict: `-Dp95.limit.ms=50` turns the test red with `p95 95 ms >= 50 ms`.
+
+### Questions the agent asks you
+- Where is p95 < 300 ms measured, with how many clients? Why not the average?
+- All 400 top-ups debit `BANK_SETTLEMENT`: where does it choke as load grows?
+- Which NFR can't be tested in JUnit? How do you check it?
+::::
+
 ## 1. What system design is, and how interviews differ from real life
 
 **Key idea:** system design is the process of defining a system's structure and operation so it meets its requirements. Architecture is its strategic layer; design is the tactical layer for each specific problem.

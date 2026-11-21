@@ -105,6 +105,37 @@ A deadlock needs all four Coffman conditions; breaking **circular wait** is the 
 - Putting the retry inside `@Transactional` instead of wrapping the transaction.
 ::::
 
+::::lab
+**Task:** Let a user edit the daily transfer limit (Phase 1, `wallet-service`) without two tabs overwriting each other: the version travels over HTTP in `ETag` and `If-Match`.
+
+**Write yourself:** `GET`/`PUT /accounts/{id}/limit`, the version check, the `412`/`428` errors, the test · **Agent may help with:** the `daily_limit` migration, DTOs.
+
+1. Add `@Version` (if missing) and `dailyLimit` to `Account`.
+2. Write `GET /accounts/{id}/limit` with an `ETag: "<version>"` header.
+3. Write `PUT /accounts/{id}/limit` requiring `If-Match`: missing gives `428`, a stale version gives `412`.
+4. Write a test: tabs A and B both GET; A PUTs 5 000 000, B PUTs 2 000 000 with the same old ETag; print statuses and the DB.
+5. Fire 20 concurrent PUTs with the same `If-Match: "0"`: exactly one must get `200`.
+
+### What you should see
+```text
+tab A GET                    -> 200 ETag "0"
+tab B GET                    -> 200 ETag "0"
+tab A PUT If-Match "0"       -> 200 ETag "1"
+tab B PUT If-Match "0"       -> 412 account 1 is at version 1, you edited version 0
+PUT without If-Match         -> 428 send If-Match with the ETag you got from GET
+db: 5000000.00 v1
+20 concurrent PUT If-Match "0" -> {200=1, 412=19}  db: 1000019.00 v1
+```
+
+### Break it
+Let the PUT run when the client sends no `If-Match`: A then B both get `200`, the DB holds `2000000.00 v2`, A's 5 000 000 is gone and nobody knows. Also: one `POST /transfers` between GET and PUT makes the PUT get `412` though nobody touched the limit, because balance and limit share one `version`.
+
+### Questions the agent asks you
+- Why not hold `SELECT ... FOR UPDATE` while the user edits the form?
+- You compare versions by hand; why is `@Version` still needed?
+- A transfer causes a false `412`; how would you split the version?
+::::
+
 ## 1. Pessimistic and optimistic locking
 
 **Key idea:** pessimistic locking locks before acting, so the second request waits; optimistic locking doesn't lock on read and only checks at write time whether someone changed the row first, so the second request fails and retries.

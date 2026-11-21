@@ -104,6 +104,39 @@ Durability comes from **replication**, not fsync. A record is ACKed only once en
 - Forcing `log.flush.interval.messages=1` "for durability": throughput collapses, disk failure still unsaved.
 ::::
 
+::::lab
+**Task:** Two plain Java programs with `kafka-clients` (Phase 3): measure producer throughput across `linger.ms`, `batch.size` and compression; kill the leader mid-send, count lost and duplicated messages.
+
+**Write yourself:** `ProducerBench`, `DurabilityCheck` · **Agent may help with:** a 3-node KRaft compose (about 1 GB of RAM), the kill/pause script.
+
+1. Start the 3-broker cluster; create topic `bench` with 3 partitions, RF 3, `min.insync.replicas=2`.
+2. Send 200,000 JSON events with four settings; print records/s, `batch-size-avg`, `request-total`, compression ratio.
+3. Create a 1-partition topic; send 300,000 numbered messages at 20,000/s, `docker kill` the leader after 4 seconds.
+4. Read back from the start and count: acked but missing is lost, present twice is a duplicate.
+5. Repeat, `docker pause` both followers for 3 seconds before the kill; compare `acks=1` with `acks=all` + idempotence.
+
+### What you should see
+```text
+variant                         records/s     MB/s  batch avg  requests    ratio
+linger=0 batch=16KB none            54895      9.5      16308      2281     1.00
+linger=10 batch=64KB none          197032     34.0      65300       575     1.00
+linger=10 batch=64KB lz4           242834     41.9      26814       339     0.24
+linger=10 batch=64KB zstd          585043    101.0      23809       214     0.14
+== acks=1, followers stalled 3s: 300000 messages at 20000/s, kill the leader after 4 s
+in topic=239360  LOST(acked, missing)=60640  DUPLICATES=0  unacked-but-stored=0
+== acks=all, followers stalled 3s: 300000 messages at 20000/s, kill the leader after 4 s
+in topic=300000  LOST(acked, missing)=0  DUPLICATES=0  unacked-but-stored=0
+```
+
+### Break it
+Killing only (step 3) lost nothing for either `acks`: followers on the same machine keep up too fast, so step 5 makes them fall behind. Keep `acks=all`, turn off `enable.idempotence`, then kill: 0 lost, 115 duplicates.
+
+### Questions the agent asks you
+- `acks=1` lost 60,640 messages and the producer reported no error: why?
+- Why could a follower paused for 3 seconds still be elected leader?
+- Another run gave 23,618 records/s for the first row: how do you measure so you can trust it?
+::::
+
 The experiments here ran on a 3-broker KRaft cluster (Confluent Platform 7.5, i.e. Kafka 3.5) with the Java client `kafka-clients` 4.1.
 
 ## 1. Kafka in one picture
