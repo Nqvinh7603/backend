@@ -7,7 +7,7 @@ import LogoMark from "./LogoMark.astro";
 type Props = { locale: Locale; path: string; translatedPath?: string };
 
 const { locale, path, translatedPath } = Astro.props;
-const { nav } = getStrings(locale);
+const { nav, siteTitle } = getStrings(locale);
 const translation = otherLocale(locale);
 // Bốn mục: Hôm nay (buổi học) · Lộ trình (sơ đồ + thư viện bài) · Ôn tập (thẻ + lướt tóm tắt) · Dự án (pet project + bài thực hành).
 const links = [
@@ -20,7 +20,7 @@ const links = [
 
 <div data-header class="sticky top-0 z-40 border-b border-border-strong bg-background/90 backdrop-blur">
   <header class={`${container} flex h-16 items-center justify-between gap-4`}>
-    <a href={localePath(locale, "/")} class="inline-flex min-h-8 items-center gap-2.5 text-base font-semibold whitespace-nowrap text-foreground"><span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-background"><LogoMark /></span>notes.vinhnq.com</a>
+    <a href={localePath(locale, "/")} class="inline-flex min-h-8 items-center gap-2.5 text-base font-semibold whitespace-nowrap text-foreground"><span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-background"><LogoMark /></span>{siteTitle}</a>
     <nav class="hidden items-center gap-1 text-sm md:flex" aria-label={nav.main}>
       {links.map((link) => <a class="inline-flex h-9 items-center rounded-lg px-3 whitespace-nowrap text-muted hover:text-foreground aria-[current]:bg-border-strong aria-[current]:font-medium aria-[current]:text-foreground" aria-current={link.isCurrent ? "page" : undefined} href={link.href}>{link.label}</a>)}
     </nav>
