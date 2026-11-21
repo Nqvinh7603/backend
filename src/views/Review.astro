@@ -326,15 +326,20 @@ const postTitles = Object.fromEntries(cards.map((card) => [card.slug, card.postT
     document.querySelector<HTMLElement>("[data-quick-grade]")!.hidden = false;
     document.querySelector<HTMLButtonElement>('[data-grade="remembered"]')!.focus();
   });
-  // "Hỏi Claude": mở claude.ai với câu hỏi và đáp án ngắn của thẻ điền sẵn; link tạo lúc bấm để trang không phình.
+  // "Hỏi Claude": mở chat mới với câu hỏi và đáp án ngắn của thẻ điền sẵn; link tạo lúc bấm để trang không phình.
+  // Máy tính (chuột) mở thẳng app Claude desktop qua claude://; điện thoại mở claude.ai.
   const ASK_ANSWER_LIMIT = 1500;
+  const askInApp = matchMedia("(pointer: fine)").matches;
   document.addEventListener("click", (event) => {
     const link = (event.target as Element).closest<HTMLAnchorElement>("[data-ask-claude]");
     const card = link?.closest<HTMLElement>("[data-card]") ?? (link ? quick.queue[quick.index] : undefined);
     if (!link || !card) return;
     const title = card.querySelector("[data-card-title]")!.textContent!.trim();
     const answer = card.querySelector("[data-card-body]")!.textContent!.replace(/\s+/g, " ").trim().slice(0, ASK_ANSWER_LIMIT);
-    link.href = `https://claude.ai/new?q=${encodeURIComponent(data.askPrompt.replace("TITLE", () => title).replace("ANSWER", () => answer))}`;
+    const query = encodeURIComponent(data.askPrompt.replace("TITLE", () => title).replace("ANSWER", () => answer));
+    link.href = `${askInApp ? "claude://" : "https://"}claude.ai/new?q=${query}`;
+    // Link claude:// do hệ điều hành mở app, mở tab mới thì chỉ để lại một tab trắng.
+    link.target = askInApp ? "_self" : "_blank";
   });
 
   for (const button of document.querySelectorAll<HTMLButtonElement>("[data-grade]")) {
