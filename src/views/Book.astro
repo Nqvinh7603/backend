@@ -1,10 +1,9 @@
 ---
 import Icon from "../components/Icon.astro";
-import ReviewTabs from "../components/ReviewTabs.astro";
 import Layout from "../layouts/Layout.astro";
 import { chapterItems, getSummaryChapters } from "../lib/book";
 import { getStrings, localePath, type Locale } from "../lib/i18n";
-import { btnOutline, btnPrimary, pageTitle } from "../styles/classes";
+import { btnOutline, btnPrimary } from "../styles/classes";
 
 type Props = { locale: Locale };
 
@@ -19,12 +18,10 @@ const resume = Object.fromEntries(chapters.map((chapter) => [chapter.stage.id, {
 
 <Layout locale={locale} path="/book/" title={strings.book.title} translatedPath="/book/">
   <div class="pt-8 pb-16 sm:pt-12">
-    <h1 class={pageTitle}>{strings.review.title}</h1>
-    <ReviewTabs locale={locale} current="book" />
 
-    <section class="mt-8 rounded-2xl border border-border bg-surface p-6 sm:p-10">
+    <section class="rounded-2xl border border-border bg-surface p-6 sm:p-10">
       <p class="text-sm font-medium text-muted">{strings.siteTitle}</p>
-      <h2 class="mt-2 text-3xl font-semibold tracking-tight text-balance text-foreground sm:text-4xl">{strings.book.title}</h2>
+      <h1 class="mt-2 text-3xl font-semibold tracking-tight text-balance text-foreground sm:text-4xl">{strings.book.title}</h1>
       <p class="mt-3 max-w-xl text-pretty text-muted">{strings.book.subtitle}</p>
       <p class="mt-4 text-sm text-muted tabular-nums">{strings.book.stats(chapters.length, items.length, items.filter((item) => item.isCore).length)}</p>
       <div class="mt-6 flex flex-wrap items-center gap-3">
