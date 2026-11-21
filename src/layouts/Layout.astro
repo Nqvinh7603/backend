@@ -30,6 +30,10 @@ const translation = otherLocale(locale);
     <link rel="alternate" type="application/rss+xml" title={strings.siteTitle} href={localePath(locale, "/rss.xml")} />
     <link rel="sitemap" href="/sitemap-index.xml" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <!-- Cài thành app (PWA). use-credentials: site nằm sau Cloudflare Access, thiếu cookie đăng nhập thì manifest bị chuyển sang trang login. -->
+    <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="Sổ ôn" />
     <meta name="theme-color" content="#05060f" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content={pageTitle} />

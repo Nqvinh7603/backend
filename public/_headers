@@ -4,3 +4,6 @@
 
 /pagefind/*
   Cache-Control: public, max-age=3600
+
+/manifest.webmanifest
+  Content-Type: application/manifest+json
