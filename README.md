@@ -1,4 +1,4 @@
-# notes.vinhnq.com
+# backend.vinhnq.com — Sổ ôn Backend
 
 Sổ tay kỹ thuật cá nhân. Astro trên Cloudflare Workers.
 
