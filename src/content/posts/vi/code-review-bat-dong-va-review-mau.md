@@ -11,7 +11,7 @@ tags: [code-review, disagree-and-commit, adr, timeout, spring-boot]
 
 > Cụm bài **Code review**: [1. Mục tiêu, quy trình và cách viết comment](/posts/code-review-hieu-qua) · **2. Giải quyết bất đồng và review mẫu**
 
-[Bài 1](/posts/code-review-hieu-qua) nói về mục tiêu, checklist, quy trình và comment có nhãn (TODO chặn merge; NIT, OPTIONAL, FYI không chặn). Bài này trả lời hai câu khó hơn: làm gì khi reviewer và tác giả không đồng ý, và một buổi review thật trông ra sao. Hai review mẫu dùng code đi kèm khoá học (luồng đặt phòng homestay bằng Spring Boot 3, distributed lock bằng Redis); phần ghi lại quyết định xem thêm [ADR và quality requirement](/posts/adr-va-quality-requirement).
+[Bài 1](/posts/code-review-hieu-qua) nói về mục tiêu, checklist, quy trình và comment có nhãn (TODO chặn merge; NIT, OPTIONAL, FYI không chặn). Bài này trả lời hai câu khó hơn: làm gì khi reviewer và tác giả không đồng ý, và một buổi review thật trông ra sao. Hai review mẫu dùng code đi kèm khoá học (luồng đặt phòng homestay bằng Spring Boot 3, distributed lock bằng Redis).
 
 :::summary
 - Bất đồng: nghe và tóm lại ý bên kia → viết ưu nhược → xác lập bối cảnh → đo/PoC → đưa ra nhóm, leo thang → disagree and commit + ADR.
@@ -111,7 +111,7 @@ nhân tay.
 4. **Chọn phương án hợp bối cảnh**, không phải phương án "đẹp nhất".
 5. **Làm PoC hoặc đo** khi tranh luận xoay quanh một giả định kiểm chứng được (hiệu năng, độ phức tạp). PoC (proof of concept) là bản thử nhỏ để kiểm chứng giả định.
 6. **Đưa ra cả nhóm**, rồi leo thang nếu cần: tech lead hoặc solution architect, sau đó head of engineering.
-7. **Disagree and commit**: khi đã quyết, người không đồng ý vẫn làm theo hết sức. Quyết định được ghi thành [ADR](/posts/adr-va-quality-requirement) (Architecture Decision Record, văn bản ngắn ghi quyết định và lý do) cùng điều kiện để xem lại.
+7. **Disagree and commit**: khi đã quyết, người không đồng ý vẫn làm theo hết sức. Quyết định được ghi thành ADR (Architecture Decision Record, văn bản ngắn ghi quyết định và lý do) cùng điều kiện để xem lại.
 
 Quy tắc thực dụng: sau **hai vòng** comment qua lại cùng một điểm, chuyển sang nói chuyện trực tiếp 15 phút, rồi ghi kết luận vào MR cho người đọc sau. Khi người bất đồng là junior bạn đang kèm, [bài mentoring cho senior engineer](/posts/mentoring-cho-senior-engineer) bàn cách tách khẩu vị khỏi nguyên tắc, hỏi lý do của họ trước và không thắng bằng chức danh.
 

@@ -9,7 +9,7 @@ series: system-design
 tags: [distributed-transaction, saga, two-phase-commit, tcc, transactional-outbox]
 ---
 
-> Cụm bài **Microservices trong system design**: [1. Ranh giới service](/posts/microservices-ranh-gioi-service) · **2. Distributed transaction: 2PC, saga, outbox** · [3. Case study: hệ thống liveness](/posts/thiet-ke-he-thong-liveness-heartbeat)
+> Cụm bài **Microservices trong system design**: [1. Ranh giới service](/posts/microservices-ranh-gioi-service) · **2. Distributed transaction: 2PC, saga, outbox**
 
 Đặt hàng cần trừ kho ở Inventory, trừ tiền ở Payment, tạo đơn ở Order: ba database, không có `BEGIN ... COMMIT` chung. Bài này so các cách giữ "tất cả hoặc không gì" xuyên service, chọn cái nào khi nào, và sửa hai hiểu lầm hay gặp. Transaction trong một database đã có ở [cụm bài transaction](/posts/transaction-ben-trong-mvcc-undo-log).
 

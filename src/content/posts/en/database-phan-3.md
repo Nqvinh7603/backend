@@ -138,7 +138,7 @@ CREATE TABLE orders (
 
 **Key idea:** an index is a pre-sorted structure that finds rows in O(log n) instead of reading the whole table. It only helps when its column order matches the query and the predicate doesn't wrap the column in a function; the price is slower writes.
 
-Going deeper: [Inside an index](/en/posts/index-ben-trong-b-tree-clustered-heap) (B-trees vs B+trees, clustered tables vs heaps, choosing a primary key, bloat, rebuilds) and [Index types beyond the B-tree](/en/posts/cac-loai-index-gin-gist-lsm-bitmap) (GIN, GiST, bitmap, LSM trees).
+Going deeper: [Inside an index](/en/posts/index-ben-trong-b-tree-clustered-heap) (B-trees vs B+trees, clustered tables vs heaps, choosing a primary key, bloat, rebuilds).
 
 ### 1.1. What happens without one?
 

@@ -9,7 +9,7 @@ series: backend-advanced
 tags: [kafka, partitioning, consumer-lag, claim-check, dead-letter-topic, long-running-task]
 ---
 
-> Cụm bài **Kafka: bài toán và pattern**: **1. Số partition, message lớn, lag và tác vụ chạy lâu** · [2. Dual write, exactly-once và thứ tự message](/posts/kafka-dual-write-exactly-once-va-thu-tu) · [3. Case study: phát hiện gian lận với Kafka và Redis](/posts/phat-hien-gian-lan-voi-kafka-redis)
+> Cụm bài **Kafka: bài toán và pattern**: **1. Số partition, message lớn, lag và tác vụ chạy lâu** · [2. Dual write, exactly-once và thứ tự message](/posts/kafka-dual-write-exactly-once-va-thu-tu)
 
 Biết Kafka chạy thế nào chưa đủ; phỏng vấn senior hỏi bạn làm gì khi topic quá hẹp, message quá to, consumer tụt lại hay một record làm kẹt cả partition. Bài này gom các bài toán đó, mỗi bài một pattern kèm trade-off. Nên đọc trước [Vì sao Kafka nhanh và bền](/posts/kafka-vi-sao-nhanh-va-ben) và [Cấu hình Kafka theo mục tiêu](/posts/cau-hinh-kafka-theo-muc-tieu).
 

@@ -204,7 +204,7 @@ Point của mỗi team là một thước riêng: 40 point/sprint không "nhanh 
 
 **Ý chính:** điều chưa biết thì làm một **spike** có timebox (khảo sát cố định thời gian, đầu ra là kiến thức, không phải code production). Rủi ro đã biết gom vào một buffer chung ở cuối, không rải đệm vào từng việc.
 
-- **Spike:** "1 ngày: chạy sandbox, ký và verify một giao dịch, đọc spec IPN". Hết timebox thì dừng, báo và ước lượng lại. Đầu ra là ghi chú, [ADR](/posts/adr-va-quality-requirement) hoặc prototype vứt đi.
+- **Spike:** "1 ngày: chạy sandbox, ký và verify một giao dịch, đọc spec IPN". Hết timebox thì dừng, báo và ước lượng lại. Đầu ra là ghi chú, ADR hoặc prototype vứt đi.
 - **Đệm từng việc** bị Parkinson's law (việc nở ra cho vừa thời gian được cho) ăn mất. **Buffer chung** (kiểu critical chain) nhìn thấy được và tiêu có chủ đích.
 - **Sổ rủi ro:** xác suất, tác động (ngày), dấu hiệu sớm, cách giảm. Rủi ro lớn mà làm được sớm thì đẩy lên đầu.
 

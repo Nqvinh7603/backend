@@ -9,7 +9,7 @@ series: backend-fundamentals
 tags: [jvm, jdk, bytecode, jit, java-versions]
 ---
 
-> Cụm bài **Java cơ bản**: **1. JVM và JDK** · [2. Hello World và ba loại lỗi](/posts/hello-world-va-ba-loai-loi-java) · [3. Biến và kiểu dữ liệu](/posts/bien-va-kieu-du-lieu-java) · [4. Toán tử và rẽ nhánh](/posts/toan-tu-va-re-nhanh-java) · [5. Vòng lặp và hàm](/posts/java-co-ban-phan-2) · [6. Mảng và chuỗi](/posts/mang-va-chuoi-java) · [7. Console và file text](/posts/doc-ghi-file-java) · [8. Byte stream và serialization](/posts/byte-stream-va-serialization)
+> Cụm bài **Java cơ bản**: **1. JVM và JDK** · [2. Hello World và ba loại lỗi](/posts/hello-world-va-ba-loai-loi-java) · [3. Biến và kiểu dữ liệu](/posts/bien-va-kieu-du-lieu-java) · [4. Toán tử và rẽ nhánh](/posts/toan-tu-va-re-nhanh-java) · [5. Vòng lặp và hàm](/posts/java-co-ban-phan-2) · [6. Mảng và chuỗi](/posts/mang-va-chuoi-java)
 
 Phần lớn bug "khó hiểu" ngoài production (tràn số, so sánh `Integer` bằng `==`, tiền lệch vài đồng) bắt nguồn từ phần nền của Java, nên cụm bài này bắt đầu từ đó. Bài mở đầu này không cần đọc gì trước: đọc xong, bạn giải thích được Java chạy thế nào, JDK/JRE/JVM khác nhau ra sao, và chọn được bản Java cho dự án mới. Bài tiếp theo là [Hello World và ba loại lỗi](/posts/hello-world-va-ba-loai-loi-java), kèm bộ bài tập đầu tiên.
 
@@ -249,7 +249,7 @@ Ngày nay độ an toàn đến từ: ngôn ngữ an toàn bộ nhớ (không co
 :::tradeoff[Ghim phiên bản công cụ hay luôn dùng bản mới nhất]{level=mid}
 **Ghim** phiên bản JDK và công cụ build để mọi máy (máy bạn, đồng nghiệp, CI, Docker image) chạy cùng môi trường, bug không phụ thuộc "máy ai cài bản nào":
 
-- Maven: `<maven.compiler.release>21</maven.compiler.release>`. Gradle: `java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }`, Gradle tự tải đúng JDK nếu máy chưa có. Dự án Spring Boot chỉ cần `<java.version>21</java.version>`, parent tự đặt `maven.compiler.release` ([bài Maven và cấu trúc dự án](/posts/maven-va-cau-truc-du-an-spring-boot)).
+- Maven: `<maven.compiler.release>21</maven.compiler.release>`. Gradle: `java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }`, Gradle tự tải đúng JDK nếu máy chưa có. Dự án Spring Boot chỉ cần `<java.version>21</java.version>`, parent tự đặt `maven.compiler.release`.
 - File `.sdkmanrc` hoặc `.tool-versions` trong repo để SDKMAN!/asdf tự chuyển JDK khi vào thư mục.
 - Docker: ghi rõ tag, ví dụ `eclipse-temurin:21-jre`, đừng dùng `latest`.
 

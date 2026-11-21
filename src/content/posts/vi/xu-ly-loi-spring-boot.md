@@ -307,7 +307,7 @@ Cách trace id đi qua các service bằng header `traceparent`, và cách in n�
 
 **Ý chính:** validate ở nhiều lớp: hình thức ở DTO bằng Bean Validation, nghiệp vụ ở service, và constraint database là chốt chặn cuối. Lỗi validate nên để bay ra global handler, không xử lý trong từng controller.
 
-Bản cho form Thymeleaf (`BindingResult`, hiện lỗi trên view) có ở [form binding và validation trong Spring MVC](/posts/form-binding-va-validation-spring-mvc); DTO record, custom constraint và chuẩn hoá trước khi kiểm trùng có ở [DTO, response và validation cho REST API](/posts/dto-response-va-validation-rest-spring).
+DTO record, custom constraint và chuẩn hoá trước khi kiểm trùng có ở [DTO, response và validation cho REST API](/posts/dto-response-va-validation-rest-spring).
 
 Ba lớp validation:
 
@@ -362,7 +362,7 @@ Hay dùng nhất: `@NotNull`, `@NotBlank`, `@Size`, `@Min`/`@Max`, `@Email`, `@P
 Hầu hết constraint (`@Size`, `@Email`, `@Min`, `@Pattern`...) coi **null là hợp lệ**. `@Size(min = 10) String password` vẫn cho qua `null`. Muốn bắt buộc thì kết hợp `@NotNull`/`@NotBlank`.
 :::
 
-`@Pattern` chạy `java.util.regex` trên input người dùng, và regex Java không có timeout: pattern viết nhập nhằng là lỗ ReDoS (regex chạy rất lâu với input được chế sẵn). Đặt `@Size` bên cạnh cũng không chặn được, vì Bean Validation không đảm bảo thứ tự chạy constraint. Cách viết pattern an toàn có ở [ReDoS trong Java](/posts/redos-trong-java-su-co-va-phong-thu).
+`@Pattern` chạy `java.util.regex` trên input người dùng, và regex Java không có timeout: pattern viết nhập nhằng là lỗ ReDoS (regex chạy rất lâu với input được chế sẵn). Đặt `@Size` bên cạnh cũng không chặn được, vì Bean Validation không đảm bảo thứ tự chạy constraint.
 
 ```java
 public record CreateUserRequest(

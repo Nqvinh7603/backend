@@ -9,7 +9,7 @@ series: backend-fundamentals
 tags: [immutability, record, equals-hashcode, final-keyword, defensive-copy]
 ---
 
-> **Object-oriented programming** series: [1. Classes, objects, access modifiers](/en/posts/lap-trinh-huong-doi-tuong) · **2. Immutability, equals/hashCode, final** · [3. Inheritance, encapsulation, polymorphism](/en/posts/ke-thua-dong-goi-va-da-hinh) · [4. Abstract classes and interfaces](/en/posts/abstract-class-va-interface) · [5. UML, class relationships](/en/posts/lap-trinh-huong-doi-tuong-phan-2) · [6. Wrappers, BigDecimal, String](/en/posts/wrapper-bigdecimal-va-string)
+> **Object-oriented programming** series: [1. Classes, objects, access modifiers](/en/posts/lap-trinh-huong-doi-tuong) · **2. Immutability, equals/hashCode, final** · [3. Inheritance, encapsulation, polymorphism](/en/posts/ke-thua-dong-goi-va-da-hinh) · [4. Abstract classes and interfaces](/en/posts/abstract-class-va-interface) · [5. Wrappers, BigDecimal, String](/en/posts/wrapper-bigdecimal-va-string)
 
 Can an object change after it's created, when are two objects "equal", and what does `final` lock? After this post you can write immutable classes, override `equals`/`hashCode` correctly, and explain why changing a constant breaks another service. Read [part 1](/en/posts/lap-trinh-huong-doi-tuong) first (classes, constructors, `static`).
 

@@ -9,9 +9,9 @@ series: backend-fundamentals
 tags: [staging-area, object-model, conventional-commits, commit-hygiene, git-amend]
 ---
 
-> Cụm bài **Git**: **1. Commit và object model** · [2. Remote, tag và backup](/posts/git-remote-tag-va-backup) · [3. Branching, merge, rebase và PR](/posts/git-branching-merge-rebase)
+> Cụm bài **Git**: **1. Commit và object model** · [2. Branching, merge, rebase và PR](/posts/git-branching-merge-rebase)
 
-Copy cả thư mục thành `project-v1`, `project-final`, `project-final-that-su`... vừa tốn dung lượng vừa không biết bản nào sửa gì, ai sửa, quay lại ra sao; thêm người thứ hai là sụp. Bài này đi qua nền tảng Git trên máy của bạn: ba vùng, object model bên trong, cách viết commit tử tế và cách hoàn tác trong ngày. Remote, clone, push hằng ngày và tag nằm ở [phần 2](/posts/git-remote-tag-va-backup); branch, merge, rebase, conflict, reflog và Pull Request nằm ở [phần 3](/posts/git-branching-merge-rebase).
+Copy cả thư mục thành `project-v1`, `project-final`, `project-final-that-su`... vừa tốn dung lượng vừa không biết bản nào sửa gì, ai sửa, quay lại ra sao; thêm người thứ hai là sụp. Bài này đi qua nền tảng Git trên máy của bạn: ba vùng, object model bên trong, cách viết commit tử tế và cách hoàn tác trong ngày. Branch, merge, rebase, conflict, reflog và Pull Request nằm ở [phần 2](/posts/git-branching-merge-rebase).
 
 :::summary
 - Git là VCS phân tán: mỗi máy có đủ lịch sử, commit/branch/log/diff chạy offline.

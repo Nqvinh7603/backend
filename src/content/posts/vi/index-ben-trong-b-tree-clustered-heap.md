@@ -9,8 +9,6 @@ series: backend-advanced
 tags: [b-plus-tree, clustered-index, heap-table, primary-key-design, index-bloat, unique-index]
 ---
 
-> Cụm bài **Index chuyên sâu**: **1. Index bên trong** · [2. Các loại index ngoài B-tree](/posts/cac-loai-index-gin-gist-lsm-bitmap)
-
 Bài này đi xuống bên dưới câu "thêm index thì nhanh": B+tree lưu gì, InnoDB và PostgreSQL đặt dòng ở đâu, vì sao UUIDv4 làm khoá chính chậm. Đọc xong, bạn chọn được khoá chính, đọc đúng plan composite index và biết khi nào rebuild. Mọi con số đều chạy thật trên PostgreSQL 16 và MySQL 8.4.
 
 Nên đọc trước [Index, EXPLAIN, N+1 và phân trang](/posts/database-phan-3) (leftmost prefix, covering index, sargable). Phần thực hành hash index, `LIKE`, thứ tự cột composite và `INCLUDE` đã có ở [lab index trên dataset hãng bay](/posts/explain-analyze-postgres-thuc-hanh), ở đây không lặp lại.

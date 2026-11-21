@@ -9,7 +9,7 @@ series: backend-advanced
 tags: [kafka, dual-write, transactional-outbox, exactly-once, message-ordering, debezium]
 ---
 
-> **Kafka problems and patterns** series: [1. Partition count, large messages, lag and long-running tasks](/en/posts/kafka-so-partition-lag-va-tac-vu-dai) · **2. Dual writes, exactly-once and message ordering** · [3. Case study: fraud detection with Kafka and Redis](/en/posts/phat-hien-gian-lan-voi-kafka-redis)
+> **Kafka problems and patterns** series: [1. Partition count, large messages, lag and long-running tasks](/en/posts/kafka-so-partition-lag-va-tac-vu-dai) · **2. Dual writes, exactly-once and message ordering**
 
 The three "hardest" questions of any messaging system: how to write to the DB and publish an event without them drifting apart, how to process each message exactly once, and how to keep order. This post answers each with Kafka's concrete mechanisms and their limits. The idempotent consumer and idempotent producer are covered in [Idempotency part 2](/en/posts/idempotency-kafka-va-ipn-thanh-toan); here they're just wired into the bigger picture.
 
@@ -149,7 +149,7 @@ What the outbox costs:
 - **Ordering**: Debezium reads the WAL in commit order and uses the `key` column as the Kafka key, so one account's events land in one partition in commit order. Two concurrent transactions for the same account are ordered by commit, so lock the account row if business order matters.
 - **Cleanup**: Debezium reads the WAL, not the table, so you can `INSERT` and then `DELETE` in the same transaction: the WAL still has the insert to emit, and the table stays nearly empty. Alternatives: delete rows older than N hours in batches, or partition the table by day and drop old partitions.
 - **Debezium Outbox Event Router**: a ready-made SMT (single message transform) that reads columns like `aggregatetype`, `aggregateid`, `payload` and routes to the matching topic.
-- **Polling relay** (no CDC): a job runs `SELECT ... WHERE published_at IS NULL ORDER BY id LIMIT 500 FOR UPDATE SKIP LOCKED`, sends to Kafka, then sets `published_at`. Easier to set up, but more DB load, latency equal to the poll interval, and several parallel relays can reorder events. Comparison in the [request-reply case study](/en/posts/kafka-request-reply-case-study).
+- **Polling relay** (no CDC): a job runs `SELECT ... WHERE published_at IS NULL ORDER BY id LIMIT 500 FOR UPDATE SKIP LOCKED`, sends to Kafka, then sets `published_at`. Easier to set up, but more DB load, latency equal to the poll interval, and several parallel relays can reorder events.
 - **MySQL/TiDB**: Debezium reads MySQL's binlog; TiDB has TiCDC, which ships straight to Kafka.
 ::::
 
@@ -257,7 +257,7 @@ Processing a whole partition sequentially is simplest, but throughput is capped 
 
 **Key idea:** Kafka is a one-way road; asking and answering needs a reply topic, an ID to match pairs and somewhere to wait for the result. It can be done, but usually shouldn't be.
 
-The slides on this walk through: separate request and reply topics; `message_id` and `original_message_id` to match them; a local pool for replies (a Guava cache with TTL) with polling or a `CompletableFuture` callback; the multi-instance problem (a group per instance is wasteful, a shared group delivers replies to the wrong instance); a shared reply store (Redis), sending replies to a fixed partition, and a "return address" (attach the requestor's address so the replier calls back over HTTP). I analysed the whole set, with code and a verdict, in the [request-reply case study](/en/posts/kafka-request-reply-case-study). The slides' closing advice is worth keeping: if you must do it, package the client side as a shared library.
+The slides on this walk through: separate request and reply topics; `message_id` and `original_message_id` to match them; a local pool for replies (a Guava cache with TTL) with polling or a `CompletableFuture` callback; the multi-instance problem (a group per instance is wasteful, a shared group delivers replies to the wrong instance); a shared reply store (Redis), sending replies to a fixed partition, and a "return address" (attach the requestor's address so the replier calls back over HTTP). The slides' closing advice is worth keeping: if you must do it, package the client side as a shared library.
 
 ## Exercises
 

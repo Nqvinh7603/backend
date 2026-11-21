@@ -188,7 +188,7 @@ The three fixes in the demo:
 - **`LongAdder`**: splits the counter into cells, each thread adds to its own cell, and reading sums them. Fastest when many threads write (metrics, rate counters), but `sum()` isn't an atomic snapshot.
 
 ::::deep[LongAdder, @Contended and false sharing]
-`LongAdder`'s cells are marked `@Contended` so they don't share a cache line (the 64-byte block a CPU loads at once). If two cells shared a line, every write by one core would force the other core to reload the whole block: that's **false sharing**, two unrelated variables slowing each other down several times over. The numbers are in [Virtual memory, page cache and the JVM](/en/posts/bo-nho-ao-page-cache-va-jvm). The LMAX Disruptor pads its sequences onto separate cache lines for the same reason; see [A liveness system: a timing wheel and the LMAX Disruptor](/en/posts/he-thong-liveness-timing-wheel-va-disruptor).
+`LongAdder`'s cells are marked `@Contended` so they don't share a cache line (the 64-byte block a CPU loads at once). If two cells shared a line, every write by one core would force the other core to reload the whole block: that's **false sharing**, two unrelated variables slowing each other down several times over. The numbers are in [Virtual memory, page cache and the JVM](/en/posts/bo-nho-ao-page-cache-va-jvm). The LMAX Disruptor pads its sequences onto separate cache lines for the same reason.
 ::::
 
 :::tradeoff[`synchronized` vs `AtomicInteger` vs `LongAdder` for shared state]{level=mid}

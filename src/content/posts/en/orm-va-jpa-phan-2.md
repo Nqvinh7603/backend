@@ -612,7 +612,7 @@ Why you should **turn it off**:
 Turn it off with `spring.jpa.open-in-view=false`. Code that relied on it will throw `LazyInitializationException`, and that's a good thing: it points at exactly where you need a fetch join, entity graph or DTO projection in the service.
 :::
 
-Same root cause: an entity stored in the HTTP session has no persistence context on the next request, so touching a lazy field fails; [the sessions and remember-me post](/en/posts/spring-session-va-remember-me) explains why the session should hold only ids or DTOs.
+Same root cause: an entity stored in the HTTP session has no persistence context on the next request, so touching a lazy field fails; the session should hold only ids or DTOs.
 
 ## Exercises
 

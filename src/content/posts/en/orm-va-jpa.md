@@ -314,7 +314,7 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
 - The implementation is a proxy backed by `SimpleJpaRepository`, with `save`, `findById`, `findAll`, `deleteById`, paging and sorting out of the box.
 - **Derived queries**: Spring Data parses names such as `findByStatus` into JPQL.
 - The slides say to add `@Repository`; for an interface extending `JpaRepository` that's **unnecessary** (Spring Data detects it, exception translation is already in place). `@Repository` is for hand-written DAO classes.
-- `save()` calls `persist` when the entity counts as new (usually a `null` id), otherwise `merge`, which copies its **whole** state onto the database row. Bind a form straight to the entity and call `save()`, and every column not on the form becomes `null`: see [the form binding and validation post](/en/posts/form-binding-va-validation-spring-mvc).
+- `save()` calls `persist` when the entity counts as new (usually a `null` id), otherwise `merge`, which copies its **whole** state onto the database row. Bind a form straight to the entity and call `save()`, and every column not on the form becomes `null`.
 
 :::pitfall[A derived `deleteBy...` query loads every entity and deletes them one by one]{level=mid}
 `deleteByStatus(...)` (or `removeBy...`) **SELECTs the matching entities and calls `remove` on each one**, so cascades and lifecycle callbacks still run. Deleting 10,000 rows = one SELECT + 10,000 DELETEs, and the method must run inside `@Transactional`. For a single `DELETE ... WHERE`, use `@Modifying @Query` (which in turn bypasses cascades and the persistence context; details in [part 5 of the ORM series](/en/posts/orm-va-jpa-phan-2)).

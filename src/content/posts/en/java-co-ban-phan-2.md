@@ -9,7 +9,7 @@ series: backend-fundamentals
 tags: [loops, call-stack, variable-scope, pass-by-value, recursion]
 ---
 
-> **Java basics** series: [1. JVM and JDK](/en/posts/java-co-ban) · [2. Hello World and the three kinds of errors](/en/posts/hello-world-va-ba-loai-loi-java) · [3. Variables and types](/en/posts/bien-va-kieu-du-lieu-java) · [4. Operators and branching](/en/posts/toan-tu-va-re-nhanh-java) · **5. Loops and methods** · [6. Arrays and strings](/en/posts/mang-va-chuoi-java) · [7. Console and text files](/en/posts/doc-ghi-file-java) · [8. Byte streams and serialization](/en/posts/byte-stream-va-serialization)
+> **Java basics** series: [1. JVM and JDK](/en/posts/java-co-ban) · [2. Hello World and the three kinds of errors](/en/posts/hello-world-va-ba-loai-loi-java) · [3. Variables and types](/en/posts/bien-va-kieu-du-lieu-java) · [4. Operators and branching](/en/posts/toan-tu-va-re-nhanh-java) · **5. Loops and methods** · [6. Arrays and strings](/en/posts/mang-va-chuoi-java)
 
 This post covers two things every program needs: **doing something many times** (loops) and **splitting code into small reusable pieces** (methods). Afterwards you'll be able to explain the call stack, variable scope and why Java is always pass-by-value, three interview favourites. Read [operators and branching](/en/posts/toan-tu-va-re-nhanh-java) first; next up is [arrays and strings](/en/posts/mang-va-chuoi-java), and this lays the groundwork for the [data structures](/en/posts/cau-truc-du-lieu) and [algorithms](/en/posts/thuat-toan-co-ban) posts.
 

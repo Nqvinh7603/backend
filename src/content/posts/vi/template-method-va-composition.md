@@ -13,7 +13,7 @@ tags: [template-method, composition-over-inheritance, hook-method, spring-transa
 
 [Bài trước](/posts/design-pattern-qua-refactor) dùng Strategy để gỡ một khối `if/else` lặp lại. Bài này xử lý smell họ hàng: nhiều luồng có **cùng thứ tự bước**, chỉ khác ở vài bước, qua ba phiên bản v0, v1, v2 của luồng đặt phòng kiểu Airbnb (Spring Boot 3, PostgreSQL) trong code mẫu của khoá học, viết lại bằng Java thuần chạy với JDK 21. Đọc xong, bạn viết được Template Method an toàn, tránh được ba bẫy khi chạy trong Spring, và biết lúc nào chuyển sang composition.
 
-Nên đọc trước: [UML và quan hệ giữa các class](/posts/lap-trinh-huong-doi-tuong-phan-2) (phần composition hơn inheritance) và [Abstract class và interface](/posts/abstract-class-va-interface).
+Nên đọc trước: [Abstract class và interface](/posts/abstract-class-va-interface).
 
 :::summary
 - Template Method: lớp cha giữ **thứ tự bước** trong một method cố định, lớp con thay **nội dung** vài bước.

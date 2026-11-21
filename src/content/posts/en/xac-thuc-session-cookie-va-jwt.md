@@ -215,7 +215,7 @@ You need both an **idle timeout** (15–30 minutes of inactivity) and an **absol
 
 ### 3.2. Are sessions really hard to scale?
 
-The slides say sessions are "stateful, hence hard to scale". Only true when sessions live in each instance's RAM; Spring Session + Redis lets every instance share them, at one Redis read under 1 ms per request. Moving sessions into the database with Spring Session JDBC, limiting sessions and remember-me are covered in [the Spring Session and remember-me post](/en/posts/spring-session-va-remember-me).
+The slides say sessions are "stateful, hence hard to scale". Only true when sessions live in each instance's RAM; Spring Session + Redis lets every instance share them, at one Redis read under 1 ms per request.
 
 :::tradeoff[Sessions in Redis or stateless JWT]{level=senior}
 - **Session + Redis**: instant revocation, a small cookie, no data handed to the client, "log out everywhere" is easy. The price: every request depends on Redis, and it only fits when services trust the same store.
@@ -357,7 +357,7 @@ The last row is the slides' "embed session into token" suggestion; typically `si
 
 **Key idea:** a session-based web app sets the cookie flags and adds Redis; a JWT API is a resource server (a service that validates tokens itself): pin the algorithm, check `aud`. The Spring Boot 3 upgrade trap: the SecurityContext is no longer saved to the session automatically.
 
-Tested labs for both sides live in their own posts: a session web app with the filter chain and `UserDetailsService` in [form login with Spring Security](/en/posts/spring-security-form-login), and a stateless API that issues and validates JWTs in [Spring Security for REST APIs](/en/posts/spring-security-rest-jwt-resource-server).
+A tested lab for a stateless API that issues and validates JWTs is in [Spring Security for REST APIs](/en/posts/spring-security-rest-jwt-resource-server).
 
 ::::deep[Session config, JWT resource server and the SecurityContext trap]
 The Spring Security 6 configuration below has not been run inside a real application. A session-based web app (Spring Boot 3):

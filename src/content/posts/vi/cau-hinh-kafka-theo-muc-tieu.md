@@ -9,7 +9,7 @@ series: backend-advanced
 tags: [kafka, producer-config, consumer-config, offset-commit, spring-kafka, durability]
 ---
 
-> Cụm bài **Kafka và message broker**: [1. Message broker: 4 bài toán của request-response và cách chọn broker](/posts/message-broker-va-cach-chon) · [2. Vì sao Kafka nhanh và bền: log, zero-copy, batching, replication](/posts/kafka-vi-sao-nhanh-va-ben) · **3. Cấu hình Kafka theo mục tiêu: throughput, latency, durability, availability** · [4. Case study: gọi fraud-check đồng bộ qua Kafka và Redis — nên hay không?](/posts/kafka-request-reply-case-study) · [5. Ôn CCDAK: 40 câu hỏi Kafka đáng nhớ](/posts/on-thi-ccdak)
+> Cụm bài **Kafka và message broker**: [1. Message broker: 4 bài toán của request-response và cách chọn broker](/posts/message-broker-va-cach-chon) · [2. Vì sao Kafka nhanh và bền: log, zero-copy, batching, replication](/posts/kafka-vi-sao-nhanh-va-ben) · **3. Cấu hình Kafka theo mục tiêu: throughput, latency, durability, availability**
 
 Không bộ tham số Kafka nào tối đa được cùng lúc throughput, latency, durability và availability. Bài này chỉ cách xếp hạng bốn mục tiêu, rồi chọn giá trị cho producer, consumer, topic, broker, Spring Boot 3, kèm lab 3 broker để kiểm chứng. Nên đọc trước [bài 2](/posts/kafka-vi-sao-nhanh-va-ben) để hiểu ISR, `acks`, batching.
 
@@ -172,8 +172,6 @@ Cấu hình durability chỉ có ích nếu code thấy được lỗi gửi:
 
 - `KafkaTemplate.send()` bất đồng bộ: lỗi (hết `delivery.timeout.ms`, `NotEnoughReplicasException`) nằm trong `CompletableFuture`, `try/catch` quanh `send()` không bắt được; xử lý trong `whenComplete`.
 - Event đi kèm ghi DB thì `acks=all` không cứu được dual write (ghi hai nơi, một nơi có thể hỏng): cần transactional outbox.
-
-Cả hai được phân tích trên code thật ở bài [Case study: gọi fraud-check đồng bộ qua Kafka](/posts/kafka-request-reply-case-study) (mục `send()` bất đồng bộ và mục transactional outbox).
 
 ## 3. Consumer
 

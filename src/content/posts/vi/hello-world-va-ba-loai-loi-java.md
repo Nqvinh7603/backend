@@ -9,7 +9,7 @@ series: backend-fundamentals
 tags: [hello-world, javac, integer-division, compile-error, integer-overflow]
 ---
 
-> Cụm bài **Java cơ bản**: [1. JVM và JDK](/posts/java-co-ban) · **2. Hello World và ba loại lỗi** · [3. Biến và kiểu dữ liệu](/posts/bien-va-kieu-du-lieu-java) · [4. Toán tử và rẽ nhánh](/posts/toan-tu-va-re-nhanh-java) · [5. Vòng lặp và hàm](/posts/java-co-ban-phan-2) · [6. Mảng và chuỗi](/posts/mang-va-chuoi-java) · [7. Console và file text](/posts/doc-ghi-file-java) · [8. Byte stream và serialization](/posts/byte-stream-va-serialization)
+> Cụm bài **Java cơ bản**: [1. JVM và JDK](/posts/java-co-ban) · **2. Hello World và ba loại lỗi** · [3. Biến và kiểu dữ liệu](/posts/bien-va-kieu-du-lieu-java) · [4. Toán tử và rẽ nhánh](/posts/toan-tu-va-re-nhanh-java) · [5. Vòng lặp và hàm](/posts/java-co-ban-phan-2) · [6. Mảng và chuỗi](/posts/mang-va-chuoi-java)
 
 Bài này viết và chạy chương trình Java đầu tiên, phân biệt ba loại lỗi, rồi làm bộ bài tập chỉ dùng lệnh in và biểu thức. Đọc xong, bạn tự biên dịch bằng `javac`, chạy bằng `java`, và nhận ra ba bẫy kinh điển: chia nguyên, tràn số, sai số số thực. Nên đọc trước [bài về JVM và JDK](/posts/java-co-ban); bài tiếp theo là [biến và kiểu dữ liệu](/posts/bien-va-kieu-du-lieu-java).
 

@@ -169,7 +169,7 @@ The slides' two examples of one word, two meanings:
 
 Common ways to find the boundaries:
 
-- **Event Storming**: developers and business people stick business events ("Seats held", "Payment succeeded", "Ticket issued") on a wall in time order, then group them. How to run the workshops, spot pivotal events and go from the wall to module boundaries: [Discover the domain: Event Storming and Domain Storytelling](/en/posts/kham-pha-domain-event-storming-domain-storytelling).
+- **Event Storming**: developers and business people stick business events ("Seats held", "Payment succeeded", "Ticket issued") on a wall in time order, then group them.
 - Look for where the same word changes meaning and where ownership changes hands.
 - Look for where data must be consistent immediately versus where some delay is acceptable.
 ::::

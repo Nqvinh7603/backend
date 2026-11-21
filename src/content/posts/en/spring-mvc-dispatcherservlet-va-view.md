@@ -9,7 +9,7 @@ series: backend-fundamentals
 tags: [spring-mvc, dispatcherservlet, thymeleaf, jsp, server-side-rendering]
 ---
 
-> **Spring MVC end to end** series: [1. Maven and project layout](/en/posts/maven-va-cau-truc-du-an-spring-boot) · **2. DispatcherServlet and views** · [3. Forms and validation](/en/posts/form-binding-va-validation-spring-mvc) · [4. Form login with Spring Security](/en/posts/spring-security-form-login) · [5. Sessions and remember-me](/en/posts/spring-session-va-remember-me) · [6. File upload](/en/posts/upload-file-spring-mvc) · [7. Cart and checkout](/en/posts/gio-hang-va-dat-hang-spring) · [8. Pagination and dynamic filters](/en/posts/phan-trang-va-loc-dong-jpa-specification)
+> **Spring MVC end to end** series: **1. DispatcherServlet and views** · [2. Cart and checkout](/en/posts/gio-hang-va-dat-hang-spring) · [3. Pagination and dynamic filters](/en/posts/phan-trang-va-loc-dong-jpa-specification)
 
 Which parts of Spring does a request to `/products` pass through before it becomes an HTML page? This post follows that path, then walks through the everyday decisions: return a view or JSON, redirect or forward, Thymeleaf or JSP. The last part explains two real mistakes in the course material, with experiments run on Spring Boot 3.5.
 
@@ -104,7 +104,7 @@ MVC (Model, View, Controller) separates three jobs so each can change without dr
 | View | `templates/products/list.html` | produce HTML from the model |
 | Service, repository | `ProductService`, `ProductRepository` | business logic, queries (not part of MVC) |
 
-The course material says "the Model is the tables in the database". That mixes two ideas: entities are the **domain** model, while MVC's Model is data **for the view**. Keeping them apart matters, because rendering entities directly or binding forms straight onto entities is where lazy-loading errors and mass assignment come from ([part 3](/en/posts/form-binding-va-validation-spring-mvc)).
+The course material says "the Model is the tables in the database". That mixes two ideas: entities are the **domain** model, while MVC's Model is data **for the view**. Keeping them apart matters, because rendering entities directly or binding forms straight onto entities is where lazy-loading errors and mass assignment come from.
 
 Controllers are created and injected like any other bean; that mechanism is in [IoC and DI](/en/posts/ioc-va-dependency-injection).
 
@@ -128,7 +128,7 @@ flowchart TD
 
 Step by step, with the lab's code:
 
-1. **Filters**: run before DispatcherServlet. Spring Security lives here, so a blocked request (not logged in, missing CSRF token) never reaches a controller ([part 4](/en/posts/spring-security-form-login)).
+1. **Filters**: run before DispatcherServlet. Spring Security lives here, so a blocked request (not logged in, missing CSRF token) never reaches a controller.
 2. **HandlerMapping**: `RequestMappingHandlerMapping` holds the table of `@GetMapping`/`@PostMapping`. No matching row: 404; matching URL but wrong method (GET on a `@PostMapping`): 405.
 3. **HandlerAdapter**: knows how to call that kind of handler. For annotated methods it's `RequestMappingHandlerAdapter`.
 4. **Argument resolvers**: build each parameter. `@PageableDefault Pageable` reads `page`, `size`, `sort`; `@AuthenticationPrincipal` gives the logged-in user; `Model` is an empty map for the controller to fill.
@@ -234,7 +234,7 @@ sequenceDiagram
     Note over B: F5 only repeats the GET, not the form
 ```
 
-Without PRG, pressing F5 after placing an order resubmits the form and may create a second order. The server still has to reject duplicates ([part 7](/en/posts/gio-hang-va-dat-hang-spring)); PRG only removes the browser-side accident.
+Without PRG, pressing F5 after placing an order resubmits the form and may create a second order. The server still has to reject duplicates ([part 2](/en/posts/gio-hang-va-dat-hang-spring)); PRG only removes the browser-side accident.
 
 The lab follows this pattern. When the form has errors it does **not** redirect but renders the view again, keeping the input and the errors:
 
@@ -346,7 +346,7 @@ public class WebConfig implements WebMvcConfigurer {       // no @EnableWebMvc
 }
 ```
 
-Long caching for static files: `spring.web.resources.cache.cachecontrol.max-age=365d` with `spring.web.resources.chain.strategy.content.enabled=true` (URLs carry a content hash). Storing uploads safely is in [part 6](/en/posts/upload-file-spring-mvc).
+Long caching for static files: `spring.web.resources.cache.cachecontrol.max-age=365d` with `spring.web.resources.chain.strategy.content.enabled=true` (URLs carry a content hash).
 
 ## 8. The "//" trap with Spring Security 6
 
@@ -393,7 +393,7 @@ The path `templates//auth/login.html` resolves in a folder but not inside a jar.
 Task (paraphrased from the course lab): build `/admin/users` with a paginated list, an edit page (full name, phone, role, avatar) and a delete button. Requirements: resource-style URLs, redirect with a message after a successful POST, show the form again on errors, no deletion via GET, regular users are blocked. Write tests that prove it.
 
 ::::deep[Solution to exercise 1: controller, view and tests]
-The controller (from the lab, trimmed; binding and validation are explained in [part 3](/en/posts/form-binding-va-validation-spring-mvc)):
+The controller (from the lab, trimmed):
 
 ```java
 @Controller
@@ -451,7 +451,7 @@ The list view: the delete button is a POST form, Thymeleaf adds the `_csrf` inpu
 </tr>
 ```
 
-Authorization for `/admin/**` lives in the `SecurityFilterChain` ([part 4](/en/posts/spring-security-form-login)). `NotFoundException` is turned into a 404 page by the `@ControllerAdvice`.
+Authorization for `/admin/**` lives in the `SecurityFilterChain`. `NotFoundException` is turned into a 404 page by the `@ControllerAdvice`.
 
 MockMvc tests (run, part of the lab's 23 tests, all passing):
 

@@ -226,7 +226,7 @@ When an @everyone message reaches 100K people, a flood of clients reload the sam
 
 **Key idea:** the client sends heartbeats at an interval set by the gateway; missing them closes the session and marks the user offline. A reconnect within a few minutes resumes and replays missed events; longer than that, the client reloads from `last_read_id`.
 
-- **Heartbeats** roughly every 40 seconds. If the gateway misses them, it treats the connection as lost and changes presence after a grace period, so mobile users on flaky networks don't flicker online/offline. This is exactly the [liveness and timing wheel](/en/posts/he-thong-liveness-timing-wheel-va-disruptor) problem: 10M sessions, one timing wheel per gateway node for its own sessions.
+- **Heartbeats** roughly every 40 seconds. If the gateway misses them, it treats the connection as lost and changes presence after a grace period, so mobile users on flaky networks don't flicker online/offline. This is exactly the liveness and timing wheel problem: 10M sessions, one timing wheel per gateway node for its own sessions.
 - **Resume**: every event sent down has a sequence number within the session. The client reconnects with its `session_id` and the last number received; the gateway (or a few-minute event buffer in Redis) replays what's missing.
 - **Can't resume**: the client calls `GET /channels/{id}/messages?after=<last id>` for open channels. With Snowflake ids as the cursor, nothing is missed or duplicated.
 - **A gateway node dies**: 50K clients lose their connection at once and reconnect to other nodes. Add random jitter to the retry delay so they don't all hit at once (a thundering herd); see [timeouts, retries and circuit breakers](/en/posts/timeout-retry-va-circuit-breaker).

@@ -234,7 +234,7 @@ The JVM holds a lock while running `<clinit>`, so class initialization is thread
 
 :::pitfall[`ClassNotFoundException` and `NoClassDefFoundError` are not the same]{level=mid}
 - **`ClassNotFoundException`** (checked): you actively loaded by name (`Class.forName`, `loadClass`) and it wasn't found. Usually a missing jar, wrong name, or wrong loader.
-- **`NoClassDefFoundError`** (Error): the code was compiled against the class, but at run time the JVM can't load it. Two common causes: the jar was there at build time but not at run time (`provided` scope, see [Maven](/en/posts/maven-va-cau-truc-du-an-spring-boot)), or the class's `<clinit>` threw earlier.
+- **`NoClassDefFoundError`** (Error): the code was compiled against the class, but at run time the JVM can't load it. Two common causes: the jar was there at build time but not at run time (`provided` scope), or the class's `<clinit>` threw earlier.
 
 How to investigate: read the first `Caused by`, run `mvn dependency:tree` to see which jar provides the class, and run with `-verbose:class` (or `-Xlog:class+load`) to see where each class was loaded from.
 :::
@@ -300,7 +300,7 @@ cast        -> Cannot cast Greeter to Greeter
 `ClassCastException: X cannot be cast to X` or `LinkageError: loader constraint violation` means one class was loaded twice by two loaders. Common with Spring Boot DevTools (the restart loader holds your code, libraries live in another loader), plugins loading their own jars, or app servers with the same jar in both the server and the app directory.
 :::
 
-Not every loader asks its parent first. Tomcat gives each web app a **child-first** loader (search `WEB-INF/lib` first, except JDK and Servlet API classes) so two apps can use two versions of a library. A Spring Boot fat jar uses `LaunchedClassLoader` to read the jars nested in `BOOT-INF/lib` (see [Maven and fat jars](/en/posts/maven-va-cau-truc-du-an-spring-boot)).
+Not every loader asks its parent first. Tomcat gives each web app a **child-first** loader (search `WEB-INF/lib` first, except JDK and Servlet API classes) so two apps can use two versions of a library. A Spring Boot fat jar uses `LaunchedClassLoader` to read the jars nested in `BOOT-INF/lib`.
 
 ::::deep[ClassLoader leaks: why metaspace grows on every redeploy]
 A class is only unloaded when its loader is unreachable, and a loader stays reachable as long as **any** class, object or `Class` it loaded is still referenced. A single path from a GC root to one object of the old app keeps every class of the old app in metaspace.

@@ -9,7 +9,7 @@ series: system-design
 tags: [microservices, bounded-context, service-discovery, api-gateway, strangler-fig]
 ---
 
-> **Microservices in system design** series: **1. Service boundaries** · [2. Distributed transactions: 2PC, saga, outbox](/en/posts/distributed-transaction-saga-2pc-outbox) · [3. Case study: a liveness system](/en/posts/thiet-ke-he-thong-liveness-heartbeat)
+> **Microservices in system design** series: **1. Service boundaries** · [2. Distributed transactions: 2PC, saga, outbox](/en/posts/distributed-transaction-saga-2pc-outbox)
 
 Wrong boundaries are the most expensive mistake in microservices. Services call each other all the time, every feature touches five repos, and transactions span several databases. This post goes from "should we split at all?" to finding boundaries and carving up a monolith without breaking daily deploys. Tactical DDD (aggregates, packages) is covered in [DDD and package structure](/en/posts/ddd-va-cau-truc-package).
 

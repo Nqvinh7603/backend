@@ -9,9 +9,9 @@ series: backend-fundamentals
 tags: [arrays, multidimensional-arrays, jagged-arrays, string, stringbuilder]
 ---
 
-> Cụm bài **Java cơ bản**: [1. JVM và JDK](/posts/java-co-ban) · [2. Hello World và ba loại lỗi](/posts/hello-world-va-ba-loai-loi-java) · [3. Biến và kiểu dữ liệu](/posts/bien-va-kieu-du-lieu-java) · [4. Toán tử và rẽ nhánh](/posts/toan-tu-va-re-nhanh-java) · [5. Vòng lặp và hàm](/posts/java-co-ban-phan-2) · **6. Mảng và chuỗi** · [7. Console và file text](/posts/doc-ghi-file-java) · [8. Byte stream và serialization](/posts/byte-stream-va-serialization)
+> Cụm bài **Java cơ bản**: [1. JVM và JDK](/posts/java-co-ban) · [2. Hello World và ba loại lỗi](/posts/hello-world-va-ba-loai-loi-java) · [3. Biến và kiểu dữ liệu](/posts/bien-va-kieu-du-lieu-java) · [4. Toán tử và rẽ nhánh](/posts/toan-tu-va-re-nhanh-java) · [5. Vòng lặp và hàm](/posts/java-co-ban-phan-2) · **6. Mảng và chuỗi**
 
-Đọc 100 điểm số rồi tính trung bình thì không thể khai báo 100 biến; cần **mảng** để chứa nhiều giá trị cùng kiểu. Còn **chuỗi** là dữ liệu backend dùng nhiều nhất (tên, email, JSON, câu SQL), và có vài bẫy so sánh, nối chuỗi phải biết. Nên đọc trước [vòng lặp và hàm](/posts/java-co-ban-phan-2) (nhất là phần pass-by-value); bài tiếp theo là [nhập xuất console và đọc ghi file text](/posts/doc-ghi-file-java).
+Đọc 100 điểm số rồi tính trung bình thì không thể khai báo 100 biến; cần **mảng** để chứa nhiều giá trị cùng kiểu. Còn **chuỗi** là dữ liệu backend dùng nhiều nhất (tên, email, JSON, câu SQL), và có vài bẫy so sánh, nối chuỗi phải biết. Nên đọc trước [vòng lặp và hàm](/posts/java-co-ban-phan-2) (nhất là phần pass-by-value).
 
 :::summary
 - Mảng: kích thước cố định, cùng kiểu, nằm liền nhau, chỉ số từ 0 tới `length - 1`. Truy cập O(1), ngoài biên ném `ArrayIndexOutOfBoundsException`.
@@ -225,7 +225,6 @@ char[] chars = s.toCharArray();  // chuỗi -> mảng char; new String(chars) đ
 
 - `"a.b".split(".")` trả về mảng rỗng vì `.` khớp mọi ký tự; phải viết `split("\\.")`.
 - `replaceAll`/`matches` biên dịch lại pattern ở mỗi lần gọi. `split` có đường tắt cho separator một ký tự như `","` hay `"\\."`.
-- Chi tiết ở [Regex: cú pháp, Java API và bài tập](/posts/regex-cu-phap-va-bai-tap).
 
 Một số tài liệu ghi `" Java Basic ".length()` là 13. Đếm lại: 1 dấu cách + 4 chữ + 1 dấu cách + 5 chữ + 1 dấu cách = 12.
 

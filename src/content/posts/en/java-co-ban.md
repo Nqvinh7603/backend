@@ -9,7 +9,7 @@ series: backend-fundamentals
 tags: [jvm, jdk, bytecode, jit, java-versions]
 ---
 
-> **Java basics** series: **1. JVM and JDK** · [2. Hello World and the three kinds of errors](/en/posts/hello-world-va-ba-loai-loi-java) · [3. Variables and types](/en/posts/bien-va-kieu-du-lieu-java) · [4. Operators and branching](/en/posts/toan-tu-va-re-nhanh-java) · [5. Loops and methods](/en/posts/java-co-ban-phan-2) · [6. Arrays and strings](/en/posts/mang-va-chuoi-java) · [7. Console and text files](/en/posts/doc-ghi-file-java) · [8. Byte streams and serialization](/en/posts/byte-stream-va-serialization)
+> **Java basics** series: **1. JVM and JDK** · [2. Hello World and the three kinds of errors](/en/posts/hello-world-va-ba-loai-loi-java) · [3. Variables and types](/en/posts/bien-va-kieu-du-lieu-java) · [4. Operators and branching](/en/posts/toan-tu-va-re-nhanh-java) · [5. Loops and methods](/en/posts/java-co-ban-phan-2) · [6. Arrays and strings](/en/posts/mang-va-chuoi-java)
 
 Many "weird" production bugs (integer overflow, comparing `Integer`s with `==`, money off by a cent) start in Java's foundations, so this series starts there. This first post needs no prior reading: afterwards you can explain how Java runs, how the JDK, JRE and JVM differ, and which Java version to pick for a new project. Next up: [Hello World and the three kinds of errors](/en/posts/hello-world-va-ba-loai-loi-java), with the first set of exercises.
 
@@ -249,7 +249,7 @@ Java's safety today comes from a memory-safe language (no raw pointers, bounds-c
 :::tradeoff[Pin your tool versions or always use the latest]{level=mid}
 **Pin** the JDK and build tool versions so every machine (yours, your teammates', CI, the Docker image) runs the same environment and bugs don't depend on "who installed what":
 
-- Maven: `<maven.compiler.release>21</maven.compiler.release>`. Gradle: `java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }`, and Gradle downloads the right JDK if it's missing. A Spring Boot project only needs `<java.version>21</java.version>`; the parent sets `maven.compiler.release` ([the Maven and project layout post](/en/posts/maven-va-cau-truc-du-an-spring-boot)).
+- Maven: `<maven.compiler.release>21</maven.compiler.release>`. Gradle: `java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }`, and Gradle downloads the right JDK if it's missing. A Spring Boot project only needs `<java.version>21</java.version>`; the parent sets `maven.compiler.release`.
 - A `.sdkmanrc` or `.tool-versions` file in the repo so SDKMAN! or asdf switches the JDK when you enter the directory.
 - Docker: use an explicit tag such as `eclipse-temurin:21-jre`, never `latest`.
 

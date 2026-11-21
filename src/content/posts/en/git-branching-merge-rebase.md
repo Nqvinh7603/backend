@@ -9,7 +9,7 @@ series: backend-fundamentals
 tags: [branching-strategy, merge-vs-rebase, merge-conflict, reflog, git-bisect, pull-request]
 ---
 
-> **Git** series: [1. Commits and the object model](/en/posts/git) · [2. Remotes, tags and backups](/en/posts/git-remote-tag-va-backup) · **3. Branching, merge, rebase and PRs**
+> **Git** series: [1. Commits and the object model](/en/posts/git) · **2. Branching, merge, rebase and PRs**
 
 [Part 1](/en/posts/git) explained that a commit is a snapshot, a branch is just a pointer to a commit, and HEAD points at the current branch. This part builds on that for team work: merging branches, conflicts, merge or rebase, undoing work, branching strategies, the reflog and pull requests. By the end you'll know which commands are safe on a shared branch and which belong on your own branch only.
 

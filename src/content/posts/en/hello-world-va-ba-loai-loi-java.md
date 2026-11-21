@@ -9,7 +9,7 @@ series: backend-fundamentals
 tags: [hello-world, javac, integer-division, compile-error, integer-overflow]
 ---
 
-> **Java basics** series: [1. JVM and JDK](/en/posts/java-co-ban) · **2. Hello World and the three kinds of errors** · [3. Variables and types](/en/posts/bien-va-kieu-du-lieu-java) · [4. Operators and branching](/en/posts/toan-tu-va-re-nhanh-java) · [5. Loops and methods](/en/posts/java-co-ban-phan-2) · [6. Arrays and strings](/en/posts/mang-va-chuoi-java) · [7. Console and text files](/en/posts/doc-ghi-file-java) · [8. Byte streams and serialization](/en/posts/byte-stream-va-serialization)
+> **Java basics** series: [1. JVM and JDK](/en/posts/java-co-ban) · **2. Hello World and the three kinds of errors** · [3. Variables and types](/en/posts/bien-va-kieu-du-lieu-java) · [4. Operators and branching](/en/posts/toan-tu-va-re-nhanh-java) · [5. Loops and methods](/en/posts/java-co-ban-phan-2) · [6. Arrays and strings](/en/posts/mang-va-chuoi-java)
 
 This post writes and runs your first Java program, sorts errors into three kinds, and works through exercises that use only print statements and expressions. Afterwards you can compile with `javac`, run with `java`, and spot the three classic traps: integer division, overflow and floating-point error. Read [the JVM and JDK post](/en/posts/java-co-ban) first; next up is [variables and data types](/en/posts/bien-va-kieu-du-lieu-java).
 

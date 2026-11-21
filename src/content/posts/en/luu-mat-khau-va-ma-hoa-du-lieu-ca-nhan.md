@@ -140,7 +140,7 @@ PasswordEncoder passwordEncoder() {
 }
 ```
 
-The `{id}` prefix lets you upgrade algorithms gradually: after a successful login, if `passwordEncoder.upgradeEncoding(stored)` returns `true` (the stored hash is weaker than the configuration), re-hash the password you have in that request and save it. Spring Security does this automatically when your `UserDetailsService` also implements `UserDetailsPasswordService`. The whole login flow with `UserDetailsService` and `PasswordEncoder` in a working app is in [form login with Spring Security](/en/posts/spring-security-form-login).
+The `{id}` prefix lets you upgrade algorithms gradually: after a successful login, if `passwordEncoder.upgradeEncoding(stored)` returns `true` (the stored hash is weaker than the configuration), re-hash the password you have in that request and save it. Spring Security does this automatically when your `UserDetailsService` also implements `UserDetailsPasswordService`.
 
 ::::deep[PBKDF2 with plain JDK and the measurements]
 The Java code uses only JDK 21 and has been run; timings were measured on a development laptop and only show orders of magnitude. The JDK has PBKDF2 built in. The code below stores the algorithm, iteration count and salt alongside the hash, so changing parameters later involves no guesswork:

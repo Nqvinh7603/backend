@@ -222,7 +222,7 @@ A task takes you 1 hour to do and 3 hours to teach. If it recurs every month, te
 | Tutorial | Learning by doing, guided | "Run the booking service and book your first ticket locally" |
 | How-to | Getting a specific task done | "How to add a new payment gateway" |
 | Reference | Precise lookup | API spec, config table, error codes |
-| Explanation | Understanding why | [C4 diagrams and arc42](/en/posts/tai-lieu-kien-truc-c4-arc42-adr), [ADRs](/en/posts/adr-va-quality-requirement) |
+| Explanation | Understanding why | C4 diagrams, arc42, ADRs |
 
 The common mistake is mixing all four into one long page. Split them, keep them next to the code (docs-as-code), and let newcomers fix what they find wrong.
 
@@ -241,7 +241,7 @@ The common mistake is mixing all four into one long page. Split them, keep them 
 
 - **The explain-it rule:** whoever sends the PR must explain every line, even if AI wrote it. Ask "if we delete this line, which test goes red?".
 - **Fundamentals first:** for first-time topics (transactions, concurrency), do it by hand once, then use AI to go faster.
-- **Teach how to brief AI:** clear requirements, project rules, tests as the referee (see [working with AI coding agents](/en/posts/lam-viec-voi-ai-coding-agent-cho-backend)).
+- **Teach how to brief AI:** clear requirements, project rules, tests as the referee.
 - **Review differently:** AI code often looks clean but is wrong at the edges (timeouts, idempotency, nulls). Teach juniors to check exactly those spots.
 
 ## Exercises

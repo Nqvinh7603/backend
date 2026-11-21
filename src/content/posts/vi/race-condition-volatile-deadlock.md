@@ -188,7 +188,7 @@ Ba cách sửa trong demo:
 - **`LongAdder`**: chia bộ đếm thành nhiều ô, mỗi thread cộng vào ô của mình, đọc thì cộng tổng. Nhanh nhất khi nhiều thread cùng ghi (metrics, rate counter), nhưng `sum()` không phải snapshot nguyên tử.
 
 ::::deep[LongAdder, @Contended và false sharing]
-Các ô của `LongAdder` được đánh dấu `@Contended` để không nằm chung một cache line (khối 64 byte CPU nạp một lần). Nếu hai ô chung một cache line, mỗi lần một core ghi là core kia phải nạp lại cả khối: đó là **false sharing**, hai biến không liên quan làm nhau chậm gấp mấy lần. Số đo cụ thể ở [Bộ nhớ ảo, page cache và JVM](/posts/bo-nho-ao-page-cache-va-jvm). LMAX Disruptor cũng pad các sequence ra cache line riêng vì lý do này, xem [Hệ thống liveness: timing wheel và LMAX Disruptor](/posts/he-thong-liveness-timing-wheel-va-disruptor).
+Các ô của `LongAdder` được đánh dấu `@Contended` để không nằm chung một cache line (khối 64 byte CPU nạp một lần). Nếu hai ô chung một cache line, mỗi lần một core ghi là core kia phải nạp lại cả khối: đó là **false sharing**, hai biến không liên quan làm nhau chậm gấp mấy lần. Số đo cụ thể ở [Bộ nhớ ảo, page cache và JVM](/posts/bo-nho-ao-page-cache-va-jvm). LMAX Disruptor cũng pad các sequence ra cache line riêng vì lý do này.
 ::::
 
 :::tradeoff[`synchronized` vs `AtomicInteger` vs `LongAdder` cho trạng thái dùng chung]{level=mid}

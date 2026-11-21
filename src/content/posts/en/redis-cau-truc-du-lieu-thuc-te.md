@@ -405,7 +405,7 @@ An atomic claim only stops duplicate processing. The two biggest remaining holes
 5. **Losing Redis data** (an asynchronous failover, an accidental flush): the database safety-net scan from point 1 covers this case too. This is why Redis shouldn't be the only place that knows "which rides need cancelling".
 6. **One giant ZSET on Cluster** is one key on one node. With millions of elements, split it into bucketed keys (`order:pending-timeout:{0..15}` by a hash of the orderId) and have each worker scan the buckets.
 
-When timers are reset constantly (a million devices sending heartbeats, ~333K resets per second), each reset is a round trip to Redis; the ZSET is compared with an in-memory timing wheel in [A liveness system: from a Redis sorted set to a timing wheel and the LMAX Disruptor](/en/posts/he-thong-liveness-timing-wheel-va-disruptor).
+When timers are reset constantly (a million devices sending heartbeats, ~333K resets per second), each reset is a round trip to Redis.
 ::::
 
 ## 9. Good habits when using Redis

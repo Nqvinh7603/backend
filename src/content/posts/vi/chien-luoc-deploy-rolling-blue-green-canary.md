@@ -156,7 +156,7 @@ Ví dụ đổi tên cột `phone` thành `phone_number`. Làm một lần `ALTE
 | 4. Ngừng ghi cũ | Không đổi | Chỉ ghi `phone_number` | Chỉ về release 3 |
 | 5. Contract | Xoá cột `phone` | Không đổi | Không cần nữa |
 
-Quy tắc: migration chạy trước code mới, và phải chạy được với **bản code ngay trước nó**. Backfill theo batch nhỏ như khi [xoá dữ liệu cũ](/posts/xoa-du-lieu-cu-an-toan), `ALTER` bảng lớn phải là [DDL online](/posts/json-ddl-online-kieu-du-lieu-va-view). API và message cũng vậy: thêm field thì được, xoá hay đổi nghĩa cần một chu kỳ như trên, giống [compatibility mode của Schema Registry](/posts/kafka-serialization-va-schema-registry).
+Quy tắc: migration chạy trước code mới, và phải chạy được với **bản code ngay trước nó**. Backfill theo batch nhỏ như khi [xoá dữ liệu cũ](/posts/xoa-du-lieu-cu-an-toan), `ALTER` bảng lớn phải là [DDL online](/posts/json-ddl-online-kieu-du-lieu-va-view). API và message cũng vậy: thêm field thì được, xoá hay đổi nghĩa cần một chu kỳ như trên, giống compatibility mode của Schema Registry.
 
 ::::deep[Flyway script cho từng bước và các thay đổi hay gặp]
 ```sql
@@ -316,7 +316,7 @@ sequenceDiagram
 
 ::::deep[Canary, session dùng chung và kết nối dài]
 - Canary theo trọng số làm một người gặp bản cũ và mới xen kẽ; đổi hành vi API thì định tuyến canary theo user (header, cookie).
-- Session ở ngoài phải deserialize được ở cả hai phiên bản ([Spring Session](/posts/spring-session-va-remember-me), [session và JWT](/posts/xac-thuc-session-cookie-va-jwt)). Kết nối dài (WebSocket, gRPC stream) phải được server đóng khi tắt và client reconnect có jitter.
+- Session ở ngoài phải deserialize được ở cả hai phiên bản ([session và JWT](/posts/xac-thuc-session-cookie-va-jwt)). Kết nối dài (WebSocket, gRPC stream) phải được server đóng khi tắt và client reconnect có jitter.
 ::::
 
 ## 7. Canary: nhìn gì và khi nào dừng

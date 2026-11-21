@@ -9,7 +9,7 @@ series: backend-fundamentals
 tags: [spring-boot, jpa, transaction, idempotency, e-commerce]
 ---
 
-> **Spring MVC end to end** series: [1. Maven and project layout](/en/posts/maven-va-cau-truc-du-an-spring-boot) · [2. DispatcherServlet and views](/en/posts/spring-mvc-dispatcherservlet-va-view) · [3. Forms and validation](/en/posts/form-binding-va-validation-spring-mvc) · [4. Form login with Spring Security](/en/posts/spring-security-form-login) · [5. Sessions and remember-me](/en/posts/spring-session-va-remember-me) · [6. File upload](/en/posts/upload-file-spring-mvc) · **7. Cart and checkout** · [8. Pagination and dynamic filters](/en/posts/phan-trang-va-loc-dong-jpa-specification)
+> **Spring MVC end to end** series: [1. DispatcherServlet and views](/en/posts/spring-mvc-dispatcherservlet-va-view) · **2. Cart and checkout** · [3. Pagination and dynamic filters](/en/posts/phan-trang-va-loc-dong-jpa-specification)
 
 A shopping cart looks simple, yet it's where a shop most easily loses money: wrong totals, selling more than is in stock, two orders from one double click. This post builds the cart and checkout module with Spring Boot 3 and JPA and fixes the bugs that show up in a typical beginner version. Afterwards you can design the data model and write an order placement that stays correct when many people buy at once.
 
@@ -210,7 +210,7 @@ The beginner version keeps a `sum` column on `cart`, does `+1` on add and `-1` o
 
 Removing a line: a form POSTs to `/cart/items/{itemId}/delete` with the CSRF token. The service loads **the current user's cart** and calls `cart.remove(itemId)`, so an `itemId` from someone else's cart deletes nothing. The beginner version looks up the cart detail by the posted id and deletes it directly, so anyone who guesses an id can delete another user's line (IDOR, insecure direct object reference: accessing an object by id without checking ownership).
 
-Adding to the cart with AJAX (no page reload) still needs the CSRF token, this time in a header. Thymeleaf prints the token into meta tags, and JavaScript reads them and adds them to `fetch`; CSRF details are in [part 4](/en/posts/spring-security-form-login).
+Adding to the cart with AJAX (no page reload) still needs the CSRF token, this time in a header. Thymeleaf prints the token into meta tags, and JavaScript reads them and adds them to `fetch`.
 
 ```javascript
 const token = document.querySelector('meta[name="_csrf"]').content;
@@ -224,7 +224,7 @@ await fetch('/cart/items', { method: 'POST', headers: { [header]: token },
 **Key idea:** a database cart survives across devices and logins; a session cart is light and works for guests. Real shops usually combine them: guests use the session or a cookie, and on login the guest cart is merged into the database cart.
 
 :::tradeoff[Shopping cart in the session or in the database]{level=mid}
-- **Session**: no table, guests can use it. But it's gone when the session expires, invisible on another phone, it makes the session bigger (every request reads it, see [part 5](/en/posts/spring-session-va-remember-me)), and you can't analyse abandoned carts.
+- **Session**: no table, guests can use it. But it's gone when the session expires, invisible on another phone, it makes the session bigger (every request reads it), and you can't analyse abandoned carts.
 - **Database**: durable, synced across devices, enables "you left something in your cart" emails. But every action is a database write, and you need to clean up stale carts.
 - **Combined**: keep the guest cart in the session or in a table keyed by an anonymous cookie. On login, merge each line into the database cart with the same `Cart.add` (adding quantities on duplicates), then drop the temporary cart.
 :::
@@ -271,7 +271,7 @@ Three decisions in this flow:
 - **Atomic stock decrement**: `UPDATE ... WHERE stock >= :qty` lets the database check and subtract in one step, locking the row while it does. Zero rows updated means not enough stock. The beginner version doesn't decrement stock at all (the author admits it's missing).
 - **Rollback**: throwing `OutOfStockException` (unchecked) makes Spring roll back the whole transaction: stock from earlier lines is restored, no order is created, the cart stays intact.
 
-After placing the order, the controller redirects to a thank-you page (Post/Redirect/Get, see [part 2](/en/posts/spring-mvc-dispatcherservlet-va-view)), so F5 doesn't resubmit the form.
+After placing the order, the controller redirects to a thank-you page (Post/Redirect/Get, see [part 1](/en/posts/spring-mvc-dispatcherservlet-va-view)), so F5 doesn't resubmit the form.
 
 :::tradeoff[Decrementing stock: conditional UPDATE, optimistic or pessimistic lock]{level=senior}
 - **Conditional UPDATE** (used in the lab): one SQL statement, no prior read, no retry. Fits when the rule fits in a `WHERE` clause (enough stock left).
@@ -360,7 +360,7 @@ stateDiagram-v2
 A user's history: `@EntityGraph(attributePaths = "lines")` on `findByUserIdOrderByIdDesc` makes Hibernate generate **one** query with `left join order_line`, instead of 1 query for orders plus N for lines (N+1, see [the N+1 post](/en/posts/jpa-persistence-context-va-n-plus-1)). With `spring.jpa.open-in-view=false`, a view touching `order.lines` without that graph throws `LazyInitializationException`; the test `historyLoadsLinesOutsideTransaction` checks exactly that.
 
 :::pitfall[Paginating orders while fetching a collection]{level=senior}
-Add `@EntityGraph(attributePaths = "lines")` to a query **that takes a `Pageable`** and the SQL can no longer use `LIMIT` (one order becomes several joined rows). Hibernate 6 warns `HHH90003004: firstResult/maxResults specified with collection fetch; applying in memory`: it loads **every** matching order into memory and slices the page there. The admin page works on test data, then falls over at a hundred thousand orders. Instead: paginate over `orders` without lines (the admin table needs only total and status), or fetch a page of ids first and load lines with `where order_id in (...)`. Pagination in depth in [part 8](/en/posts/phan-trang-va-loc-dong-jpa-specification).
+Add `@EntityGraph(attributePaths = "lines")` to a query **that takes a `Pageable`** and the SQL can no longer use `LIMIT` (one order becomes several joined rows). Hibernate 6 warns `HHH90003004: firstResult/maxResults specified with collection fetch; applying in memory`: it loads **every** matching order into memory and slices the page there. The admin page works on test data, then falls over at a hundred thousand orders. Instead: paginate over `orders` without lines (the admin table needs only total and status), or fetch a page of ids first and load lines with `where order_id in (...)`. Pagination in depth in [part 3](/en/posts/phan-trang-va-loc-dong-jpa-specification).
 :::
 
 ## Exercises

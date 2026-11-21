@@ -9,7 +9,7 @@ series: backend-advanced
 tags: [consumer-group, rebalance, cooperative-sticky, static-membership, kip-848, consumer-liveness]
 ---
 
-> Cụm bài **Kafka bên trong**: [1. Producer bên trong](/posts/kafka-producer-ben-trong) · [2. Serialization và Schema Registry](/posts/kafka-serialization-va-schema-registry) · **3. Consumer group, rebalance và liveness**
+> Cụm bài **Kafka bên trong**: [1. Producer bên trong](/posts/kafka-producer-ben-trong) · **2. Consumer group, rebalance và liveness**
 
 Consumer group là cách Kafka chia partition cho nhiều consumer và chia lại khi có người vào, ra hay chết. Bài này đi vào giao thức bên dưới, đo cái giá của từng cách chia, và giải thích hai câu hỏi liveness: "consumer còn sống không?" và "nó còn làm việc không?". Bài [cấu hình Kafka theo mục tiêu](/posts/cau-hinh-kafka-theo-muc-tieu) có bảng tham số; ở đây là cơ chế và số đo.
 
@@ -289,7 +289,7 @@ try {
 }
 ```
 
-Với Spring Kafka, `ErrorHandlingDeserializer` + `DefaultErrorHandler` + `DeadLetterPublishingRecoverer` làm việc này (xem [bài 2](/posts/kafka-serialization-va-schema-registry) và [bài tác vụ chạy lâu](/posts/kafka-so-partition-lag-va-tac-vu-dai)).
+Với Spring Kafka, `ErrorHandlingDeserializer` + `DefaultErrorHandler` + `DeadLetterPublishingRecoverer` làm việc này (xem [bài tác vụ chạy lâu](/posts/kafka-so-partition-lag-va-tac-vu-dai)).
 
 :::tradeoff[Bỏ qua poison pill hay dừng cả partition]{level=senior}
 - **Bỏ qua và đưa vào DLT**: partition tiếp tục chạy, lag không tăng. Đổi lại record hỏng được xử lý sau (hoặc không bao giờ), và **thứ tự theo key bị phá**: các event sau của cùng key vẫn được xử lý trước event hỏng.

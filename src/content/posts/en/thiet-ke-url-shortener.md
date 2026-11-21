@@ -354,7 +354,7 @@ A few read-path details:
 | 42–45 | Recap | the three main decisions and what you'd do next |
 
 ::::deep[Diagramming conventions and presenting tips]
-**Diagramming** (UML sequence/activity, C4 or free style all work, as long as you're consistent; see also [C4](/en/posts/tai-lieu-kien-truc-c4-arc42-adr)):
+**Diagramming** (UML sequence/activity, C4 or free style all work, as long as you're consistent):
 
 - Every box and arrow has a label. Arrows point from caller to callee.
 - Solid lines for synchronous calls, dashed lines for asynchronous ones.

@@ -94,8 +94,6 @@ A parent-domain cookie works only within one domain and trusts every subdomain. 
 
 **Key idea:** RBAC (Role-Based Access Control) gives users roles, and the code says which roles may call which API. It's simple, but every limitation comes from roles being hard-wired into code.
 
-URL rules with `hasRole`, rule order, `hasRole` versus `hasAuthority` and a 403 page in a working app are in [form login with Spring Security](/en/posts/spring-security-form-login).
-
 A flight system has admins, operations staff and customers:
 
 ```sql

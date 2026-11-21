@@ -9,7 +9,7 @@ series: backend-advanced
 tags: [io-model, epoll, file-descriptor, java-nio, page-cache, c10k]
 ---
 
-> **Operating systems for backend engineers** series: [1. Kernel, processes and threads](/en/posts/he-dieu-hanh-kernel-process-thread) · [2. Virtual memory and the page cache](/en/posts/bo-nho-ao-page-cache-va-jvm) · **3. I/O models and epoll** · [4. File systems and the shell](/en/posts/linux-file-system-va-shell)
+> **Operating systems for backend engineers** series: [1. Kernel, processes and threads](/en/posts/he-dieu-hanh-kernel-process-thread) · [2. Virtual memory and the page cache](/en/posts/bo-nho-ao-page-cache-va-jvm) · **3. I/O models and epoll**
 
 Most of a backend request's life is spent waiting for the database, Redis, another API or the disk. *How* your program waits decides whether a server handles 200 connections or 50,000. After this post you can explain epoll, Tomcat, Netty, virtual threads, fsync and "Too many open files". Read [part 1](/en/posts/he-dieu-hanh-kernel-process-thread) (system calls, context switches) and [part 2](/en/posts/bo-nho-ao-page-cache-va-jvm) (the page cache) first.
 
@@ -327,7 +327,7 @@ In 2018 PostgreSQL discovered ("fsyncgate") that when `fsync` fails because of a
 
 **Key idea:** a file descriptor is the integer the kernel hands out for everything a process opens. "Too many open files" (`EMFILE`) has two very different causes: a limit too low for the real load, or an **fd leak**.
 
-On Linux everything is a file: regular files, sockets, pipes, devices, even epoll. An fd indexes the process's fd table (0, 1, 2 are stdin, stdout, stderr). Open fds live under `/proc/<pid>/fd` or show up in `lsof -p <pid>`; inodes and links are in [part 4](/en/posts/linux-file-system-va-shell).
+On Linux everything is a file: regular files, sockets, pipes, devices, even epoll. An fd indexes the process's fd table (0, 1, 2 are stdin, stdout, stderr). Open fds live under `/proc/<pid>/fd` or show up in `lsof -p <pid>`.
 
 Look at the fd count's history: rising and falling with load means a low limit, a steady climb under constant load means a leak.
 

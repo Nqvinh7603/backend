@@ -9,7 +9,7 @@ series: backend-advanced
 tags: [message-broker, async-messaging, pub-sub, load-leveling, skip-locked, rabbitmq]
 ---
 
-> Cụm bài **Kafka và message broker**: **1. Message broker: 4 bài toán của request-response và cách chọn broker** · [2. Vì sao Kafka nhanh và bền: log, zero-copy, batching, replication](/posts/kafka-vi-sao-nhanh-va-ben) · [3. Cấu hình Kafka theo mục tiêu: throughput, latency, durability, availability](/posts/cau-hinh-kafka-theo-muc-tieu) · [4. Case study: gọi fraud-check đồng bộ qua Kafka và Redis — nên hay không?](/posts/kafka-request-reply-case-study) · [5. Ôn CCDAK: 40 câu hỏi Kafka đáng nhớ](/posts/on-thi-ccdak)
+> Cụm bài **Kafka và message broker**: **1. Message broker: 4 bài toán của request-response và cách chọn broker** · [2. Vì sao Kafka nhanh và bền: log, zero-copy, batching, replication](/posts/kafka-vi-sao-nhanh-va-ben) · [3. Cấu hình Kafka theo mục tiêu: throughput, latency, durability, availability](/posts/cau-hinh-kafka-theo-muc-tieu)
 
 Gọi HTTP đồng bộ đủ dùng rất lâu, cho tới khi một đơn hàng phải báo cho năm hệ thống, một service chết kéo theo cả chuỗi, hoặc một đợt khuyến mãi làm database sập. Bài này chỉ ra bốn bài toán mà message broker giải được, cái giá phải trả, và cách chọn broker theo đúng thứ tự. Nên đọc trước: [Web và REST API](/posts/web-va-rest-api) (mô hình request-response) và phần `SKIP LOCKED` trong [Transaction, isolation level và locking](/posts/transaction-isolation-locking).
 
@@ -306,8 +306,6 @@ Lỗi ngược lại cũng hay gặp: nhét lời gọi publish hay HTTP vào **
 
 Đặt command vào một topic event chung là dấu hiệu thiết kế cần xem lại. Anti-pattern hay gặp khi lẫn hai khái niệm: dùng broker như lời gọi đồng bộ, gửi command rồi giữ request HTTP chờ reply.
 
-Bài [Case study: gọi fraud-check đồng bộ qua Kafka và Redis](/posts/kafka-request-reply-case-study) review một thiết kế như vậy: thread servlet chờ tới 5 phút, timeout biến thành HTTP 200 rỗng, command và event chung topic. Bài đó so sánh các phương án thay thế và kết luận khi nào request-reply qua Kafka còn chấp nhận được.
-
 ::::deep[Event streaming, các thành phần của Kafka và share group ở Kafka 4.x]
 Kafka tự mô tả là **distributed event streaming platform**, không chỉ là message broker. Một nền tảng **event streaming** phải giải ba việc: đưa event vào/ra, **lưu** event bền vững theo retention, và giữ **thứ tự**.
 
@@ -471,7 +469,7 @@ Kafka là log phân tán: message được append vào partition và giữ theo 
 - **Được**: throughput rất cao, replay, nhiều nhóm consumer độc lập, thứ tự trong partition, hệ sinh thái lớn nhất (Connect, Streams, Schema Registry, nhiều dịch vụ managed).
 - **Mất**: latency không thấp nhất; không có sẵn routing phức tạp, delay message hay priority; số consumer song song bị giới hạn bởi số partition; vận hành cluster không đơn giản (dù KRaft từ Kafka 4.0 đã bỏ ZooKeeper).
 
-Ví dụ Kafka làm đường vào cho 333K heartbeat/s, mỗi worker giữ timer theo partition: [case study liveness cho 1 triệu thiết bị IoT](/posts/thiet-ke-he-thong-liveness-heartbeat).
+Ví dụ: Kafka làm đường vào cho 333K heartbeat/s, mỗi worker giữ timer theo partition.
 
 :::pitfall[Benchmark của người khác không trả lời được câu hỏi của bạn]{level=mid}
 Benchmark do vendor công bố thường chọn kích thước message, số partition, mức `acks`, cấu hình fsync và phần cứng có lợi cho sản phẩm của họ. "NATS nhanh hơn Kafka" hay "Pulsar chậm hơn Kafka" đều có thể đúng hoặc sai tuỳ cách đo.

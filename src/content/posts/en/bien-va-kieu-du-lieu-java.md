@@ -9,7 +9,7 @@ series: backend-fundamentals
 tags: [primitive-types, type-casting, wrapper-classes, autoboxing, integer-overflow]
 ---
 
-> **Java basics** series: [1. JVM and JDK](/en/posts/java-co-ban) · [2. Hello World and the three kinds of errors](/en/posts/hello-world-va-ba-loai-loi-java) · **3. Variables and types** · [4. Operators and branching](/en/posts/toan-tu-va-re-nhanh-java) · [5. Loops and methods](/en/posts/java-co-ban-phan-2) · [6. Arrays and strings](/en/posts/mang-va-chuoi-java) · [7. Console and text files](/en/posts/doc-ghi-file-java) · [8. Byte streams and serialization](/en/posts/byte-stream-va-serialization)
+> **Java basics** series: [1. JVM and JDK](/en/posts/java-co-ban) · [2. Hello World and the three kinds of errors](/en/posts/hello-world-va-ba-loai-loi-java) · **3. Variables and types** · [4. Operators and branching](/en/posts/toan-tu-va-re-nhanh-java) · [5. Loops and methods](/en/posts/java-co-ban-phan-2) · [6. Arrays and strings](/en/posts/mang-va-chuoi-java)
 
 Picking the wrong data type causes some of the hardest bugs to spot: overflow that raises no error, money in `double` that drifts by a cent, casts that silently drop data. After this post you can pick the right type, say where primitives and references live in memory, and cast without losing data. Read [the JVM post](/en/posts/java-co-ban) and [Hello World](/en/posts/hello-world-va-ba-loai-loi-java) first; binary and two's complement come next, in [operators and branching](/en/posts/toan-tu-va-re-nhanh-java), alongside the bitwise operators.
 
@@ -477,7 +477,7 @@ static java.util.Map<Integer, Integer> withdraw(int amount) {
 Greedy (take as many of the largest note as possible, then move down) is optimal for 500, 200, 100, 20, 10, 5, 2, 1 because this is a "canonical" coin system. For arbitrary denominations, say {1, 3, 4} and an amount of 6, greedy picks 4+1+1 (3 coins) while the optimum is 3+3 (2 coins). Then you need dynamic programming.
 :::
 
-- **2.12. Build an order** (only in the second copy of the slides): read the name, price and quantity of 3 products, then print the average price and the order total. The key points: money uses `BigDecimal`, and every value is read with `nextLine()` and parsed by hand, which sidesteps the `nextInt`/`nextLine` trap explained in [the console and file I/O post](/en/posts/doc-ghi-file-java).
+- **2.12. Build an order** (only in the second copy of the slides): read the name, price and quantity of 3 products, then print the average price and the order total. The key points: money uses `BigDecimal`, and every value is read with `nextLine()` and parsed by hand, which sidesteps the `nextInt`/`nextLine` trap.
 
 ::::deep[Solution 2.12]
 ```java

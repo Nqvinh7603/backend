@@ -210,7 +210,7 @@ A Quartz cluster relies on each node's clock to know when triggers are due and w
 :::
 
 - Never point a **non-clustered** instance at the same tables: it doesn't take the lock and will run jobs twice.
-- The `QRTZ_*` tables become a bottleneck at scale: thousands of triggers a second turn the `TRIGGER_ACCESS` lock into a queue. Quartz suits hundreds or thousands of scheduled jobs, not millions of individual timers (use a delay queue or a [timing wheel](/en/posts/he-thong-liveness-timing-wheel-va-disruptor)).
+- The `QRTZ_*` tables become a bottleneck at scale: thousands of triggers a second turn the `TRIGGER_ACCESS` lock into a queue. Quartz suits hundreds or thousands of scheduled jobs, not millions of individual timers (use a delay queue or a timing wheel).
 
 ## 3. Misfires: what happens when a firing is missed
 

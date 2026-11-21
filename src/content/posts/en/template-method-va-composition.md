@@ -13,7 +13,7 @@ tags: [template-method, composition-over-inheritance, hook-method, spring-transa
 
 [The previous post](/en/posts/design-pattern-qua-refactor) used Strategy to untangle a repeated `if/else`. This one deals with a related smell, several flows with **the same order of steps** that differ in only a few of them, across versions v0, v1 and v2 of an Airbnb-style booking flow (Spring Boot 3, PostgreSQL) from the course's sample code, rewritten in plain Java for JDK 21. Afterwards you can write a safe Template Method, avoid three traps inside Spring, and tell when to switch to composition.
 
-Read first: [UML and relationships between classes](/en/posts/lap-trinh-huong-doi-tuong-phan-2) (the composition over inheritance part) and [Abstract classes and interfaces](/en/posts/abstract-class-va-interface).
+Read first: [Abstract classes and interfaces](/en/posts/abstract-class-va-interface).
 
 :::summary
 - Template Method: the parent keeps **the order of steps** in one fixed method; subclasses change **the content** of a few steps.

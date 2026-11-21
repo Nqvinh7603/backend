@@ -98,7 +98,7 @@ PostgreSQL làm được một phần (`ILIKE` với `pg_trgm`, full-text search
 - Quy tắc của mình: bắt đầu với PostgreSQL, chuyển khi gặp các điểm yếu trên. ES không bao giờ là nguồn sự thật cho dữ liệu cần nhất quán như phòng còn trống hay tiền.
 :::
 
-Trước khi kết luận PostgreSQL "không đủ", nên thử full-text của chính nó cho đúng cách: `tsvector` sinh sẵn thành cột, index GIN, và cái giá phải trả khi ghi (pending list), có số đo ở [Các loại index ngoài B-tree](/posts/cac-loai-index-gin-gist-lsm-bitmap).
+Trước khi kết luận PostgreSQL "không đủ", nên thử full-text của chính nó cho đúng cách: `tsvector` sinh sẵn thành cột, index GIN, và cái giá phải trả khi ghi (pending list).
 
 ## 2. Các khái niệm
 

@@ -392,7 +392,7 @@ Với `pull_request` từ fork, GitHub không truyền secrets và `GITHUB_TOKEN
 
 **Ý chính:** mỗi image có một tag bất biến theo commit (`sha-<commit>`), bản release có thêm tag SemVer (`1.4.0`), và deploy luôn tham chiếu **digest**. Promote là gắn thêm nhãn cho digest đã có, không build lại.
 
-- Tag release theo SemVer khớp Git tag `v1.4.0` ([Git: tag và SemVer](/posts/git-remote-tag-va-backup)); không deploy `latest` ([bài Docker](/posts/docker-cho-spring-boot)), bật tag immutability ở registry nếu có.
+- Tag release theo SemVer khớp Git tag `v1.4.0`; không deploy `latest` ([bài Docker](/posts/docker-cho-spring-boot)), bật tag immutability ở registry nếu có.
 - Config theo môi trường nằm ngoài image (biến môi trường, Secret, ConfigMap): cùng image, khác config.
 
 :::pitfall[Build lại image cho từng môi trường]{level=mid}

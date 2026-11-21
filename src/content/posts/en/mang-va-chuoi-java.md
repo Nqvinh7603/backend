@@ -9,9 +9,9 @@ series: backend-fundamentals
 tags: [arrays, multidimensional-arrays, jagged-arrays, string, stringbuilder]
 ---
 
-> **Java basics** series: [1. JVM and JDK](/en/posts/java-co-ban) · [2. Hello World and the three kinds of errors](/en/posts/hello-world-va-ba-loai-loi-java) · [3. Variables and types](/en/posts/bien-va-kieu-du-lieu-java) · [4. Operators and branching](/en/posts/toan-tu-va-re-nhanh-java) · [5. Loops and methods](/en/posts/java-co-ban-phan-2) · **6. Arrays and strings** · [7. Console and text files](/en/posts/doc-ghi-file-java) · [8. Byte streams and serialization](/en/posts/byte-stream-va-serialization)
+> **Java basics** series: [1. JVM and JDK](/en/posts/java-co-ban) · [2. Hello World and the three kinds of errors](/en/posts/hello-world-va-ba-loai-loi-java) · [3. Variables and types](/en/posts/bien-va-kieu-du-lieu-java) · [4. Operators and branching](/en/posts/toan-tu-va-re-nhanh-java) · [5. Loops and methods](/en/posts/java-co-ban-phan-2) · **6. Arrays and strings**
 
-To read 100 scores and average them you can't declare 100 variables; you need an **array** to hold many values of the same type. **Strings** are the data a backend handles most (names, emails, JSON, SQL), and comparing and concatenating them has a few traps worth knowing. Read [loops and methods](/en/posts/java-co-ban-phan-2) first (especially pass-by-value); next up is [console I/O and text files](/en/posts/doc-ghi-file-java).
+To read 100 scores and average them you can't declare 100 variables; you need an **array** to hold many values of the same type. **Strings** are the data a backend handles most (names, emails, JSON, SQL), and comparing and concatenating them has a few traps worth knowing. Read [loops and methods](/en/posts/java-co-ban-phan-2) first (especially pass-by-value).
 
 :::summary
 - Array: fixed size, one element type, contiguous, indexes 0 to `length - 1`. Access is O(1); out of range throws `ArrayIndexOutOfBoundsException`.
@@ -225,7 +225,6 @@ char[] chars = s.toCharArray();  // string -> char array; new String(chars) goes
 
 - `"a.b".split(".")` returns an empty array because `.` matches any character; you need `split("\\.")`.
 - `replaceAll`/`matches` compile the pattern again on every call. `split` has a fast path for one-character separators such as `","` or `"\\."`.
-- Details in [Regex: syntax, the Java API and exercises](/en/posts/regex-cu-phap-va-bai-tap).
 
 Some material claims `" Java Basic ".length()` is 13. Count again: 1 space + 4 letters + 1 space + 5 letters + 1 space = 12.
 

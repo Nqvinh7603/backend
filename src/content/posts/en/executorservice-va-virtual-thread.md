@@ -244,7 +244,7 @@ What to do: for fire-and-forget work use `execute`, or `try/catch` and log insid
 
 Split pools by kind of work (**bulkheads**, like watertight compartments in a ship): one pool for payments, one for email. Slow payments exhaust only their own pool. Spring's `@Scheduled` uses a single thread by default; see the [Cron jobs](/en/posts/cron-job) post.
 
-At millions of tasks per second, the queue between threads itself becomes the bottleneck (`ArrayBlockingQueue` uses one `ReentrantLock` for both put and take). The LMAX Disruptor replaces it with a pre-allocated ring buffer, CAS and padding against false sharing; the comparison and when it's worth it are in [A liveness system: a timing wheel and the LMAX Disruptor](/en/posts/he-thong-liveness-timing-wheel-va-disruptor).
+At millions of tasks per second, the queue between threads itself becomes the bottleneck (`ArrayBlockingQueue` uses one `ReentrantLock` for both put and take). The LMAX Disruptor replaces it with a pre-allocated ring buffer, CAS and padding against false sharing.
 
 ### Shutting a pool down properly
 

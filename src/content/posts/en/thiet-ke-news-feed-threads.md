@@ -238,7 +238,7 @@ In practice: pick the threshold so fanning out one post stays under your delay t
 
 - **Heartbeat** = opening the app or refreshing the feed. What "active" means is a business decision (logged in within 7 days, for example).
 - **Too many hits**: 50M DAU × dozens of times a day. Gate it with `SET user:active:{id} <ts> NX EX 86400`: only the first hit of the day goes further, the rest stop at Redis.
-- **The first hit of the day** emits an event to a `user-status` topic; the **segmentation service** updates the active set. After 7 days without an event the user becomes "inactive" (this is the [liveness and timing wheel](/en/posts/he-thong-liveness-timing-wheel-va-disruptor) problem at a daily scale).
+- **The first hit of the day** emits an event to a `user-status` topic; the **segmentation service** updates the active set. After 7 days without an event the user becomes "inactive" (this is the liveness and timing wheel problem at a daily scale).
 - **A user returning after a long break** has an empty inbox. Build the first feed by pulling, write it into the inbox, then they receive pushes as normal.
 
 :::tradeoff[Tracking active users: big savings, more complexity]{level=mid}

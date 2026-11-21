@@ -204,7 +204,7 @@ Each team's points are their own ruler: 40 points a sprint isn't "faster" than a
 
 **Key idea:** for unknowns, run a timeboxed **spike** (a fixed-length investigation whose output is knowledge, not production code). Pool known risks into one shared buffer at the end instead of padding every task.
 
-- **Spike:** "1 day: run the sandbox, sign and verify one transaction, read the IPN spec". When the timebox ends, stop, report and re-estimate. Output: notes, an [ADR](/en/posts/adr-va-quality-requirement) or a throwaway prototype.
+- **Spike:** "1 day: run the sandbox, sign and verify one transaction, read the IPN spec". When the timebox ends, stop, report and re-estimate. Output: notes, an ADR or a throwaway prototype.
 - **Per-task padding** gets eaten by Parkinson's law (work expands to fill the time available). A **shared buffer** (critical-chain style) is visible and spent deliberately.
 - **Risk register:** probability, impact (days), early warning sign, mitigation. Do high-impact risks you can tackle early first.
 

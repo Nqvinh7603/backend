@@ -401,7 +401,7 @@ Ví dụ đổi `fullname` thành `display_name` (một lệnh `RENAME COLUMN` l
 4. **Chuyển đọc:** code đọc từ `display_name`; thêm `NOT NULL` nếu cần.
 5. **Contract:** khi không còn code nào dùng `fullname`, bỏ cột cũ.
 
-Migration phải **quản lý phiên bản** như code: Flyway hoặc Liquibase, mỗi thay đổi là một file `V7__add_display_name.sql` được review và chạy đúng một lần trên mọi môi trường. Đừng để Hibernate `ddl-auto=update` tự sửa schema production (xem [bài ORM](/posts/orm-va-jpa)). Trong dự án Spring Boot, có migration rồi thì để `ddl-auto=validate` cho Hibernate chỉ kiểm entity khớp bảng ([bài Maven và cấu trúc dự án](/posts/maven-va-cau-truc-du-an-spring-boot)).
+Migration phải **quản lý phiên bản** như code: Flyway hoặc Liquibase, mỗi thay đổi là một file `V7__add_display_name.sql` được review và chạy đúng một lần trên mọi môi trường. Đừng để Hibernate `ddl-auto=update` tự sửa schema production (xem [bài ORM](/posts/orm-va-jpa)). Trong dự án Spring Boot, có migration rồi thì để `ddl-auto=validate` cho Hibernate chỉ kiểm entity khớp bảng.
 
 ::::deep[So sánh ba cách đổi schema bảng lớn]
 :::tradeoff[Đổi schema bảng lớn: ALTER trực tiếp, công cụ online hay expand/contract]{level=senior}

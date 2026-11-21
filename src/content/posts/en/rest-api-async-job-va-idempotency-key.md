@@ -348,7 +348,7 @@ The course's sample template carries two copy-paste leftovers: `page`/`size` par
 - **By flow**: Flow ID, flow name (Payment, Get balance), call order, link to each API's spec, PIC (person in charge).
 - **By resource**: Payment, Order, Account... each resource lists all of its endpoints.
 
-Start with a spreadsheet; at scale, use a developer portal (Backstage) or an API catalogue. Broader architecture documentation (C4, ADRs) is in [Writing architecture docs](/en/posts/tai-lieu-kien-truc-c4-arc42-adr).
+Start with a spreadsheet; at scale, use a developer portal (Backstage) or an API catalogue.
 
 ::::deep[Sample API map and Spring REST Docs]
 | Flow | Step | API | Service | PIC |

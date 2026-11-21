@@ -138,7 +138,7 @@ CREATE TABLE orders (
 
 **Ý chính:** index là một cấu trúc sắp xếp sẵn giúp tìm dòng trong O(log n) thay vì đọc cả bảng. Nó chỉ giúp khi thứ tự cột khớp với truy vấn và điều kiện không bọc cột trong hàm; đổi lại, ghi chậm hơn.
 
-Đi sâu hơn: [Index bên trong](/posts/index-ben-trong-b-tree-clustered-heap) (B-tree so với B+tree, clustered so với heap, chọn khoá chính, bloat, rebuild) và [Các loại index ngoài B-tree](/posts/cac-loai-index-gin-gist-lsm-bitmap) (GIN, GiST, bitmap, LSM-tree).
+Đi sâu hơn: [Index bên trong](/posts/index-ben-trong-b-tree-clustered-heap) (B-tree so với B+tree, clustered so với heap, chọn khoá chính, bloat, rebuild).
 
 ### 1.1. Không có index thì sao?
 

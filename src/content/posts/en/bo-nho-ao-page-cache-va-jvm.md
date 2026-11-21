@@ -9,7 +9,7 @@ series: backend-advanced
 tags: [virtual-memory, page-cache, oom-killer, jvm-memory, false-sharing, cpu-cache]
 ---
 
-> **Operating systems for backend engineers** series: [1. Kernel, processes and threads](/en/posts/he-dieu-hanh-kernel-process-thread) · **2. Virtual memory and the page cache** · [3. I/O models and epoll](/en/posts/io-model-epoll-va-file-descriptor) · [4. File systems and the shell](/en/posts/linux-file-system-va-shell)
+> **Operating systems for backend engineers** series: [1. Kernel, processes and threads](/en/posts/he-dieu-hanh-kernel-process-thread) · **2. Virtual memory and the page cache** · [3. I/O models and epoll](/en/posts/io-model-epoll-va-file-descriptor)
 
 A Java pod gets `OOMKilled` while its heap is only half full; `free -m` shows 200 MB "free" and nobody cares; two threads incrementing two unrelated variables run three times slower. All three come from how the OS and the CPU manage memory. After this post you can explain each one, and size the memory limit for a Java service. Read [part 1](/en/posts/he-dieu-hanh-kernel-process-thread) (processes, kernel mode) first.
 

@@ -9,7 +9,7 @@ series: backend-fundamentals
 tags: [spring-data-jpa, pagination, specification, criteria-api, spring-mvc]
 ---
 
-> **Spring MVC end to end** series: [1. Maven and project layout](/en/posts/maven-va-cau-truc-du-an-spring-boot) · [2. DispatcherServlet and views](/en/posts/spring-mvc-dispatcherservlet-va-view) · [3. Forms and validation](/en/posts/form-binding-va-validation-spring-mvc) · [4. Form login with Spring Security](/en/posts/spring-security-form-login) · [5. Sessions and remember-me](/en/posts/spring-session-va-remember-me) · [6. File upload](/en/posts/upload-file-spring-mvc) · [7. Cart and checkout](/en/posts/gio-hang-va-dat-hang-spring) · **8. Pagination and dynamic filters**
+> **Spring MVC end to end** series: [1. DispatcherServlet and views](/en/posts/spring-mvc-dispatcherservlet-va-view) · [2. Cart and checkout](/en/posts/gio-hang-va-dat-hang-spring) · **3. Pagination and dynamic filters**
 
 A shop's product list has two jobs: fetch only one page of data, and filter by whatever combination of criteria the user ticks. This post does both with Spring Data JPA: `Pageable` for pagination, `Specification` for a dynamic `WHERE` clause. Afterwards you can build `/products?factory=APPLE,DELL&price=10-15-trieu&page=2&sort=price,desc` without 400 errors, without user-controlled sort columns, and without loading the whole table into memory.
 
@@ -311,7 +311,7 @@ The beginner version uses slugs like `10-toi-15-trieu` and `16-toi-20trieu` and 
 :::
 
 :::pitfall[LIKE '%keyword%' can't use a B-tree index]{level=mid}
-`lower(name) like '%tuf%'` has a leading wildcard, so the database can't use a B-tree index on `name` and scans the table. Fine for a few thousand products; for millions of rows you need a full-text index, trigrams (`pg_trgm` with GIN, see [index types](/en/posts/cac-loai-index-gin-gist-lsm-bitmap)) or Elasticsearch ([the indexing post](/en/posts/elasticsearch-indexing-co-ban)). Also: the lab doesn't escape `%` and `_` in the keyword, so `q=%` matches every row. Escape them, or use `cb.like(expr, pattern, '\\')` with an escaped pattern.
+`lower(name) like '%tuf%'` has a leading wildcard, so the database can't use a B-tree index on `name` and scans the table. Fine for a few thousand products; for millions of rows you need a full-text index, trigrams (`pg_trgm` with GIN) or Elasticsearch ([the indexing post](/en/posts/elasticsearch-indexing-co-ban)). Also: the lab doesn't escape `%` and `_` in the keyword, so `q=%` matches every row. Escape them, or use `cb.like(expr, pattern, '\\')` with an escaped pattern.
 :::
 
 ::::deep[Count queries, fetch joins and DISTINCT when a Specification joins]
@@ -332,7 +332,7 @@ static Specification<Product> hasRatingAtLeast(int stars) {
 Three things to know:
 
 - **A 1-n join multiplies rows**: without `distinct`, a product with 3 matching reviews shows up 3 times on the page and the total is wrong.
-- **Fetch join in a Specification + pagination**: `root.fetch(...)` makes Hibernate paginate in memory (warning HHH90003004, as in [part 7](/en/posts/gio-hang-va-dat-hang-spring)), and the count query Spring Data derives from the same Specification fails because a count can't fetch. If you must fetch, check `query.getResultType()` and fetch only when it isn't `Long` (the count query).
+- **Fetch join in a Specification + pagination**: `root.fetch(...)` makes Hibernate paginate in memory (warning HHH90003004, as in [part 2](/en/posts/gio-hang-va-dat-hang-spring)), and the count query Spring Data derives from the same Specification fails because a count can't fetch. If you must fetch, check `query.getResultType()` and fetch only when it isn't `Long` (the count query).
 - **Projections for list pages**: the lab's `Product` entity has a `@Lob detailDesc` column, and the page query selects it. A list page needs only name, price and image; use an interface projection or DTO (Spring Data 3.x has `findBy(spec, q -> q.as(ProductCard.class).page(pageable))`, not run in the lab) to avoid shipping long text over the wire.
 ::::
 

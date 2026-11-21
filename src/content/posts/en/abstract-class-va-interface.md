@@ -9,7 +9,7 @@ series: backend-fundamentals
 tags: [abstract-class, interface, default-method, sealed-interface, initialization-order]
 ---
 
-> **Object-oriented programming** series: [1. Classes, objects, access modifiers](/en/posts/lap-trinh-huong-doi-tuong) · [2. Immutability, equals/hashCode, final](/en/posts/bat-bien-equals-hashcode-va-final) · [3. Inheritance, encapsulation, polymorphism](/en/posts/ke-thua-dong-goi-va-da-hinh) · **4. Abstract classes and interfaces** · [5. UML, class relationships](/en/posts/lap-trinh-huong-doi-tuong-phan-2) · [6. Wrappers, BigDecimal, String](/en/posts/wrapper-bigdecimal-va-string)
+> **Object-oriented programming** series: [1. Classes, objects, access modifiers](/en/posts/lap-trinh-huong-doi-tuong) · [2. Immutability, equals/hashCode, final](/en/posts/bat-bien-equals-hashcode-va-final) · [3. Inheritance, encapsulation, polymorphism](/en/posts/ke-thua-dong-goi-va-da-hinh) · **4. Abstract classes and interfaces** · [5. Wrappers, BigDecimal, String](/en/posts/wrapper-bigdecimal-va-string)
 
 When code depends on "what can be done" rather than "who does it", you can swap the implementation without touching the caller: that's **abstraction**, the foundation of dependency injection and of mocking in tests. Afterwards you can choose between an abstract class and an interface, resolve default-method conflicts, and answer "what does this code print?" questions about initialization order. Read [part 1](/en/posts/lap-trinh-huong-doi-tuong) (classes, constructors, `static`) and [part 3](/en/posts/ke-thua-dong-goi-va-da-hinh) (inheritance, polymorphism) first.
 

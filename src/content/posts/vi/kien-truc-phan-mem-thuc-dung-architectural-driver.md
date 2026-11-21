@@ -9,7 +9,7 @@ series: system-design
 tags: [software-architecture, architectural-drivers, quality-attributes, pragmatism, architect-role]
 ---
 
-Bài này trả lời câu hỏi "chọn kiến trúc dựa vào đâu?" mà không cần nhắc tên công nghệ nào. Đọc xong, bạn liệt kê được driver của một dự án, thấy chúng kéo nhau ra sao, và bảo vệ được một quyết định "đơn giản trước" trước người thích microservices. Phần tài liệu hoá quyết định (ADR, quality scenario) nằm ở bài [ADR và quality requirement](/posts/adr-va-quality-requirement); cách cân trade-off ở bài [phân tích trade-off như senior](/posts/phan-tich-trade-off-nhu-senior).
+Bài này trả lời câu hỏi "chọn kiến trúc dựa vào đâu?" mà không cần nhắc tên công nghệ nào. Đọc xong, bạn liệt kê được driver của một dự án, thấy chúng kéo nhau ra sao, và bảo vệ được một quyết định "đơn giản trước" trước người thích microservices. Cách cân trade-off ở bài [phân tích trade-off như senior](/posts/phan-tich-trade-off-nhu-senior).
 
 :::summary
 - Kiến trúc không chọn theo cảm giác hay theo công ty khác, mà theo **architectural driver**: functional requirement, business constraint, technical constraint, quality attribute.
@@ -236,7 +236,7 @@ Ba ý đáng nhớ nhất:
 ::::
 
 ::::deep[Cách mình ghi một quyết định theo WHY/WHAT/HOW/WITH]
-Mỗi quyết định lớn ghi đủ năm thứ, thường gói vào một ADR (mẫu ở bài [ADR và quality requirement](/posts/adr-va-quality-requirement)):
+Mỗi quyết định lớn ghi đủ năm thứ, thường gói vào một ADR:
 
 1. **Bối cảnh (WHY/WHAT):** driver nào đang đẩy, con số nào.
 2. **Lựa chọn (HOW/WITH):** chọn gì, ở mức loại giải pháp trước rồi mới tới sản phẩm.
@@ -286,7 +286,7 @@ flowchart TB
   P --> R[Sổ đăng ký đơn thuốc quốc gia]
 ```
 
-Đây là suy luận của mình từ bảng driver, không phải đáp án duy nhất. Điểm đáng bảo vệ khi bị hỏi: module chia theo vùng nghiệp vụ (tìm ra bằng workshop ở bài [khám phá domain](/posts/kham-pha-domain-event-storming-domain-storytelling)), mỗi module sở hữu schema, gọi nhau qua interface trong code chứ không đọc bảng của nhau. Khi số phòng khám lên hàng trăm, có thêm team, hoặc availability lên 99,9%, ta xem lại từng driver và tách đúng chỗ cần tách.
+Đây là suy luận của mình từ bảng driver, không phải đáp án duy nhất. Điểm đáng bảo vệ khi bị hỏi: module chia theo vùng nghiệp vụ (tìm ra bằng workshop khám phá domain), mỗi module sở hữu schema, gọi nhau qua interface trong code chứ không đọc bảng của nhau. Khi số phòng khám lên hàng trăm, có thêm team, hoặc availability lên 99,9%, ta xem lại từng driver và tách đúng chỗ cần tách.
 
 ## Bài tập
 

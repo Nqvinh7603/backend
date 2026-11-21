@@ -9,7 +9,7 @@ series: backend-advanced
 tags: [kafka-producer, batching, sticky-partitioner, kafka-transactions, zombie-fencing, spring-kafka]
 ---
 
-> Cụm bài **Kafka bên trong**: **1. Producer bên trong** · [2. Serialization và Schema Registry](/posts/kafka-serialization-va-schema-registry) · [3. Consumer group, rebalance và liveness](/posts/kafka-consumer-group-rebalance-va-liveness)
+> Cụm bài **Kafka bên trong**: **1. Producer bên trong** · [2. Consumer group, rebalance và liveness](/posts/kafka-consumer-group-rebalance-va-liveness)
 
 Bài [vì sao Kafka nhanh và bền](/posts/kafka-vi-sao-nhanh-va-ben) đã giải thích `acks`, ISR, batching và idempotent producer ở mức ý tưởng. Bài này mở nắp producer Java: `send()` thật sự làm gì, các con số đo được khi chỉnh `linger.ms` và nén, partitioner chọn partition thế nào, và transaction của Kafka chạy ra sao bên dưới. Đọc xong, bạn giải thích được vì sao `send()` có thể treo 60 giây và vì sao một transaction mở làm consumer `read_committed` đứng yên.
 

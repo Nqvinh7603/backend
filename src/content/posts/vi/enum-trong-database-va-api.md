@@ -212,7 +212,7 @@ Thêm hằng mới vào Java thì **migration DB phải đi trước** bản dep
 ::::deep[Hibernate 6 tự sinh CHECK constraint, và ví dụ schema address component]
 Khi để Hibernate 6 tự sinh schema, cột enum thường kèm CHECK constraint liệt kê các giá trị (hoặc kiểu `ENUM` native trên MySQL). Thêm hằng mới vào Java mà chưa chạy migration sửa constraint thì INSERT lỗi. Ở production, schema nên quản lý bằng Flyway/Liquibase, và migration này phải đi **trước** bản deploy dùng hằng mới.
 
-Schema của address component trong bài [Tài liệu kiến trúc phần 2: ADR và ví dụ address component](/posts/adr-va-quality-requirement) là một ví dụ DB tự giữ tập giá trị: `capture_method`, `verify_status`, `channel` là cột `text` lưu tên hằng, và hai cột đầu có `CHECK (... IN (...))`. Giá trị lạ bị từ chối ngay khi insert, kể cả khi ghi từ script SQL không đi qua code Java. Thêm một giá trị enum lúc đó là thêm một migration sửa CHECK.
+Schema của một address component là một ví dụ DB tự giữ tập giá trị: `capture_method`, `verify_status`, `channel` là cột `text` lưu tên hằng, và hai cột đầu có `CHECK (... IN (...))`. Giá trị lạ bị từ chối ngay khi insert, kể cả khi ghi từ script SQL không đi qua code Java. Thêm một giá trị enum lúc đó là thêm một migration sửa CHECK.
 ::::
 
 ### 3.2. Enum trong API và việc tiến hoá

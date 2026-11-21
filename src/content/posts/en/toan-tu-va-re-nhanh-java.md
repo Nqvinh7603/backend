@@ -9,7 +9,7 @@ series: backend-fundamentals
 tags: [operators, short-circuit, switch-expression, pattern-matching, conditionals]
 ---
 
-> **Java basics** series: [1. JVM and JDK](/en/posts/java-co-ban) · [2. Hello World and the three kinds of errors](/en/posts/hello-world-va-ba-loai-loi-java) · [3. Variables and types](/en/posts/bien-va-kieu-du-lieu-java) · **4. Operators and branching** · [5. Loops and methods](/en/posts/java-co-ban-phan-2) · [6. Arrays and strings](/en/posts/mang-va-chuoi-java) · [7. Console and text files](/en/posts/doc-ghi-file-java) · [8. Byte streams and serialization](/en/posts/byte-stream-va-serialization)
+> **Java basics** series: [1. JVM and JDK](/en/posts/java-co-ban) · [2. Hello World and the three kinds of errors](/en/posts/hello-world-va-ba-loai-loi-java) · [3. Variables and types](/en/posts/bien-va-kieu-du-lieu-java) · **4. Operators and branching** · [5. Loops and methods](/en/posts/java-co-ban-phan-2) · [6. Arrays and strings](/en/posts/mang-va-chuoi-java)
 
 Variables only hold data; operators and conditionals decide what the program does with it, and this is exactly where interview puzzles aim: `x = x++`, `Integer`s compared with `==`, `short s = s + 1`, a ternary that throws `NullPointerException`. After reading, you'll be able to work out bitwise operations by hand, avoid those traps and pick correctly between `if` and `switch`. Read [variables and data types](/en/posts/bien-va-kieu-du-lieu-java) first; next up is [loops and methods](/en/posts/java-co-ban-phan-2).
 

@@ -226,7 +226,7 @@ Khi một tin @everyone tới 100K người, rất nhiều client cùng lúc t�
 
 **Ý chính:** client gửi heartbeat theo chu kỳ do gateway quy định; mất heartbeat thì đóng phiên và báo offline. Kết nối lại trong vài phút thì resume và nhận bù sự kiện; lâu hơn thì tải lại từ `last_read_id`.
 
-- **Heartbeat** khoảng 40 giây một lần. Gateway không nhận đủ thì coi là mất kết nối, đổi presence sau một khoảng ân hạn để tránh nhấp nháy online/offline khi mạng di động chập chờn. Đây đúng là bài [liveness và timing wheel](/posts/he-thong-liveness-timing-wheel-va-disruptor): 10M phiên, mỗi gateway node một timing wheel cho phiên của mình.
+- **Heartbeat** khoảng 40 giây một lần. Gateway không nhận đủ thì coi là mất kết nối, đổi presence sau một khoảng ân hạn để tránh nhấp nháy online/offline khi mạng di động chập chờn. Đây đúng là bài toán liveness và timing wheel: 10M phiên, mỗi gateway node một timing wheel cho phiên của mình.
 - **Resume**: mỗi sự kiện gửi xuống có số thứ tự trong phiên. Client kết nối lại kèm `session_id` và số cuối đã nhận; gateway (hoặc một bộ đệm sự kiện vài phút trong Redis) gửi lại phần thiếu.
 - **Không resume được**: client gọi `GET /channels/{id}/messages?after=<id cuối>` cho các kênh đang mở. Snowflake làm cursor nên không sót và không trùng.
 - **Gateway node chết**: 50K client mất kết nối cùng lúc và kết nối lại vào node khác. Thêm jitter ngẫu nhiên vào thời gian thử lại để không dội cùng lúc (thundering herd), xem [timeout, retry và circuit breaker](/posts/timeout-retry-va-circuit-breaker).

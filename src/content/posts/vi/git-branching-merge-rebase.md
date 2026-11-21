@@ -9,7 +9,7 @@ series: backend-fundamentals
 tags: [branching-strategy, merge-vs-rebase, merge-conflict, reflog, git-bisect, pull-request]
 ---
 
-> Cụm bài **Git**: [1. Commit và object model](/posts/git) · [2. Remote, tag và backup](/posts/git-remote-tag-va-backup) · **3. Branching, merge, rebase và PR**
+> Cụm bài **Git**: [1. Commit và object model](/posts/git) · **2. Branching, merge, rebase và PR**
 
 [Phần 1](/posts/git) đã nói commit là snapshot, branch chỉ là con trỏ tới commit, HEAD trỏ tới branch hiện tại. Phần này dùng nền đó cho làm việc nhóm: gộp branch, conflict, merge hay rebase, hoàn tác, chiến lược branching, reflog và Pull Request. Đọc xong, bạn biết lệnh nào an toàn trên nhánh chung và lệnh nào chỉ dùng trên nhánh riêng.
 

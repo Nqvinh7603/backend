@@ -9,7 +9,7 @@ series: backend-fundamentals
 tags: [spring-mvc, dispatcherservlet, thymeleaf, jsp, server-side-rendering]
 ---
 
-> Cụm bài **Spring MVC từ đầu đến cuối**: [1. Maven và cấu trúc dự án](/posts/maven-va-cau-truc-du-an-spring-boot) · **2. DispatcherServlet và view** · [3. Form và validation](/posts/form-binding-va-validation-spring-mvc) · [4. Form login với Spring Security](/posts/spring-security-form-login) · [5. Session và remember-me](/posts/spring-session-va-remember-me) · [6. Upload file](/posts/upload-file-spring-mvc) · [7. Giỏ hàng và đặt hàng](/posts/gio-hang-va-dat-hang-spring) · [8. Phân trang và lọc động](/posts/phan-trang-va-loc-dong-jpa-specification)
+> Cụm bài **Spring MVC từ đầu đến cuối**: **1. DispatcherServlet và view** · [2. Giỏ hàng và đặt hàng](/posts/gio-hang-va-dat-hang-spring) · [3. Phân trang và lọc động](/posts/phan-trang-va-loc-dong-jpa-specification)
 
 Một request tới `/products` đi qua những thành phần nào của Spring trước khi thành trang HTML? Bài này lần theo đường đi đó, rồi đi qua các quyết định hằng ngày: trả view hay JSON, redirect hay forward, Thymeleaf hay JSP. Phần cuối giải thích hai lỗi có thật của tài liệu khoá học, kèm thí nghiệm chạy trên Spring Boot 3.5.
 
@@ -104,7 +104,7 @@ MVC (Model, View, Controller) tách ba việc để mỗi phần đổi được
 | View | `templates/products/list.html` | sinh HTML từ model |
 | Service, repository | `ProductService`, `ProductRepository` | nghiệp vụ, truy vấn (không thuộc MVC) |
 
-Tài liệu khoá học nói "Model gồm các bảng trong database". Đó là lẫn hai khái niệm: entity là mô hình **miền** (domain model), còn Model của MVC là dữ liệu **cho view**. Tách hai thứ quan trọng vì đưa thẳng entity ra view hay nhận thẳng entity từ form là nguồn của lỗi lazy loading và mass assignment ([phần 3](/posts/form-binding-va-validation-spring-mvc)).
+Tài liệu khoá học nói "Model gồm các bảng trong database". Đó là lẫn hai khái niệm: entity là mô hình **miền** (domain model), còn Model của MVC là dữ liệu **cho view**. Tách hai thứ quan trọng vì đưa thẳng entity ra view hay nhận thẳng entity từ form là nguồn của lỗi lazy loading và mass assignment.
 
 Controller được tạo và tiêm phụ thuộc như mọi bean khác; cơ chế đó ở bài [IoC và DI](/posts/ioc-va-dependency-injection).
 
@@ -128,7 +128,7 @@ flowchart TD
 
 Từng bước, với code của lab:
 
-1. **Filter**: chạy trước DispatcherServlet. Spring Security nằm ở đây, nên request bị chặn (chưa đăng nhập, thiếu CSRF) không bao giờ tới controller ([phần 4](/posts/spring-security-form-login)).
+1. **Filter**: chạy trước DispatcherServlet. Spring Security nằm ở đây, nên request bị chặn (chưa đăng nhập, thiếu CSRF) không bao giờ tới controller.
 2. **HandlerMapping**: `RequestMappingHandlerMapping` giữ bảng `@GetMapping`/`@PostMapping`. Không có dòng nào khớp: 404; khớp URL nhưng sai method (GET vào `@PostMapping`): 405.
 3. **HandlerAdapter**: biết cách gọi loại handler đó. Với method có annotation là `RequestMappingHandlerAdapter`.
 4. **Argument resolver**: dựng từng tham số. `@PageableDefault Pageable` đọc `page`, `size`, `sort`; `@AuthenticationPrincipal` lấy user đang đăng nhập; `Model` là map rỗng để controller điền.
@@ -234,7 +234,7 @@ sequenceDiagram
     Note over B: F5 chỉ gửi lại GET, không gửi lại form
 ```
 
-Không có PRG, bấm F5 sau khi đặt hàng là trình duyệt gửi lại form và có thể tạo đơn thứ hai. Server vẫn phải chống trùng ([phần 7](/posts/gio-hang-va-dat-hang-spring)); PRG chỉ bớt tai nạn phía trình duyệt.
+Không có PRG, bấm F5 sau khi đặt hàng là trình duyệt gửi lại form và có thể tạo đơn thứ hai. Server vẫn phải chống trùng ([phần 2](/posts/gio-hang-va-dat-hang-spring)); PRG chỉ bớt tai nạn phía trình duyệt.
 
 Lab làm đúng mẫu này. Khi form có lỗi thì **không** redirect, mà trả lại view để giữ dữ liệu đã nhập và lỗi:
 
@@ -346,7 +346,7 @@ public class WebConfig implements WebMvcConfigurer {       // không có @Enable
 }
 ```
 
-Cache dài cho file tĩnh: `spring.web.resources.cache.cachecontrol.max-age=365d` cùng `spring.web.resources.chain.strategy.content.enabled=true` (URL kèm hash nội dung). Lưu file upload an toàn ở [phần 6](/posts/upload-file-spring-mvc).
+Cache dài cho file tĩnh: `spring.web.resources.cache.cachecontrol.max-age=365d` cùng `spring.web.resources.chain.strategy.content.enabled=true` (URL kèm hash nội dung).
 
 ## 8. Bẫy "//" khi dùng Spring Security 6
 
@@ -393,7 +393,7 @@ Quy tắc: tên view là đường dẫn **tương đối** với prefix, không
 Đề (diễn giải lại từ lab của khoá học): làm khu `/admin/users` gồm danh sách có phân trang, trang sửa (họ tên, số điện thoại, vai trò, ảnh đại diện) và nút xoá. Yêu cầu: URL theo tài nguyên, sau POST thành công thì redirect với thông báo, form lỗi thì hiện lại form, xoá không được bằng GET, user thường vào thì bị chặn. Viết test chứng minh.
 
 ::::deep[Lời giải bài 1: controller, view và test]
-Controller (lab, rút gọn; phần binding và validation giải thích ở [phần 3](/posts/form-binding-va-validation-spring-mvc)):
+Controller (lab, rút gọn):
 
 ```java
 @Controller
@@ -451,7 +451,7 @@ View danh sách: nút xoá là một form POST, Thymeleaf tự thêm input `_csr
 </tr>
 ```
 
-Phân quyền `/admin/**` nằm ở `SecurityFilterChain` ([phần 4](/posts/spring-security-form-login)). `NotFoundException` được `@ControllerAdvice` đổi thành trang 404.
+Phân quyền `/admin/**` nằm ở `SecurityFilterChain`. `NotFoundException` được `@ControllerAdvice` đổi thành trang 404.
 
 Test MockMvc (đã chạy, nằm trong 23 test của lab, tất cả pass):
 

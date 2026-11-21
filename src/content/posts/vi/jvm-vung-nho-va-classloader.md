@@ -234,7 +234,7 @@ JVM giữ lock trong lúc chạy `<clinit>`, nên khởi tạo class là thread-
 
 :::pitfall[`ClassNotFoundException` và `NoClassDefFoundError` không phải một]{level=mid}
 - **`ClassNotFoundException`** (checked): bạn chủ động nạp theo tên (`Class.forName`, `loadClass`) mà không tìm thấy. Thường do thiếu jar, sai tên, sai loader.
-- **`NoClassDefFoundError`** (Error): code đã biên dịch với class đó, nhưng lúc chạy JVM không nạp được. Hai nguyên nhân hay gặp: jar có lúc build nhưng thiếu lúc chạy (scope `provided`, xem [Maven](/posts/maven-va-cau-truc-du-an-spring-boot)), hoặc `<clinit>` của class từng ném exception.
+- **`NoClassDefFoundError`** (Error): code đã biên dịch với class đó, nhưng lúc chạy JVM không nạp được. Hai nguyên nhân hay gặp: jar có lúc build nhưng thiếu lúc chạy (scope `provided`), hoặc `<clinit>` của class từng ném exception.
 
 Cách điều tra: đọc dòng `Caused by` đầu tiên, chạy `mvn dependency:tree` để xem jar nào mang class, và chạy với `-verbose:class` (hoặc `-Xlog:class+load`) để thấy class được nạp từ jar nào.
 :::
@@ -300,7 +300,7 @@ cast        -> Cannot cast Greeter to Greeter
 Gặp `ClassCastException: X cannot be cast to X` hoặc `LinkageError: loader constraint violation` là dấu hiệu một class bị nạp hai lần bởi hai loader. Hay gặp với Spring Boot DevTools (restart classloader nạp code của bạn, thư viện nằm ở loader khác), plugin nạp jar riêng, hoặc app server có jar trùng giữa thư mục server và app.
 :::
 
-Không phải loader nào cũng hỏi cha trước. Tomcat cho mỗi web app một loader **child-first** (tìm trong `WEB-INF/lib` trước, trừ class của JDK và Servlet API) để hai app dùng được hai phiên bản thư viện khác nhau. Spring Boot fat jar dùng `LaunchedClassLoader` để đọc jar lồng trong `BOOT-INF/lib` (xem [Maven và fat jar](/posts/maven-va-cau-truc-du-an-spring-boot)).
+Không phải loader nào cũng hỏi cha trước. Tomcat cho mỗi web app một loader **child-first** (tìm trong `WEB-INF/lib` trước, trừ class của JDK và Servlet API) để hai app dùng được hai phiên bản thư viện khác nhau. Spring Boot fat jar dùng `LaunchedClassLoader` để đọc jar lồng trong `BOOT-INF/lib`.
 
 ::::deep[ClassLoader leak: vì sao metaspace phình sau mỗi lần redeploy]
 Một class chỉ được dỡ (unload) khi loader của nó không còn reachable; mà loader còn reachable chừng nào **bất kỳ** class, object hay `Class` nào nó nạp còn được giữ. Chỉ cần một đường dây từ GC root tới một object của app cũ là toàn bộ class của app cũ ở lại metaspace.

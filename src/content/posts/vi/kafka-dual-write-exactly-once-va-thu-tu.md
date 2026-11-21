@@ -9,7 +9,7 @@ series: backend-advanced
 tags: [kafka, dual-write, transactional-outbox, exactly-once, message-ordering, debezium]
 ---
 
-> Cụm bài **Kafka: bài toán và pattern**: [1. Số partition, message lớn, lag và tác vụ chạy lâu](/posts/kafka-so-partition-lag-va-tac-vu-dai) · **2. Dual write, exactly-once và thứ tự message** · [3. Case study: phát hiện gian lận với Kafka và Redis](/posts/phat-hien-gian-lan-voi-kafka-redis)
+> Cụm bài **Kafka: bài toán và pattern**: [1. Số partition, message lớn, lag và tác vụ chạy lâu](/posts/kafka-so-partition-lag-va-tac-vu-dai) · **2. Dual write, exactly-once và thứ tự message**
 
 Ba câu hỏi "khó nhất" của hệ thống dùng message: ghi DB và gửi event sao cho không lệch, xử lý mỗi message đúng một lần, và giữ đúng thứ tự. Bài này trả lời từng câu bằng cơ chế cụ thể của Kafka và giới hạn của chúng. Phần consumer idempotent và idempotent producer đã có ở [Idempotency phần 2](/posts/idempotency-kafka-va-ipn-thanh-toan); ở đây chỉ nối chúng vào bức tranh chung.
 
@@ -149,7 +149,7 @@ Cái giá của outbox:
 - **Thứ tự**: Debezium đọc WAL theo thứ tự commit, và dùng cột `key` làm key Kafka, nên event cùng tài khoản vào cùng partition theo đúng thứ tự commit. Hai transaction song song cho cùng tài khoản thì thứ tự là thứ tự commit, cần khoá dòng tài khoản nếu thứ tự nghiệp vụ quan trọng.
 - **Dọn bảng**: Debezium đọc từ WAL chứ không đọc bảng, nên có thể `INSERT` rồi `DELETE` ngay trong cùng transaction: WAL vẫn có lệnh insert để phát, bảng luôn gần rỗng. Cách khác: xoá theo lô dòng cũ hơn N giờ, hoặc partition bảng theo ngày và drop partition cũ.
 - **Debezium Outbox Event Router**: một SMT (single message transform) có sẵn, đọc các cột kiểu `aggregatetype`, `aggregateid`, `payload` và định tuyến sang topic tương ứng.
-- **Polling relay** (không có CDC): một job `SELECT ... WHERE published_at IS NULL ORDER BY id LIMIT 500 FOR UPDATE SKIP LOCKED`, gửi Kafka, rồi đánh dấu `published_at`. Dễ dựng hơn, nhưng tải DB cao hơn, trễ bằng chu kỳ poll, và nhiều relay song song có thể đảo thứ tự. So sánh chi tiết ở [case study request-reply](/posts/kafka-request-reply-case-study).
+- **Polling relay** (không có CDC): một job `SELECT ... WHERE published_at IS NULL ORDER BY id LIMIT 500 FOR UPDATE SKIP LOCKED`, gửi Kafka, rồi đánh dấu `published_at`. Dễ dựng hơn, nhưng tải DB cao hơn, trễ bằng chu kỳ poll, và nhiều relay song song có thể đảo thứ tự.
 - **MySQL/TiDB**: Debezium đọc binlog của MySQL; TiDB có TiCDC phát thẳng ra Kafka.
 ::::
 
@@ -257,7 +257,7 @@ Xử lý tuần tự cả partition là đơn giản nhất nhưng throughput b�
 
 **Ý chính:** Kafka là đường một chiều; muốn hỏi-đáp phải thêm topic reply, id để ghép cặp và chỗ chờ kết quả. Có làm được, nhưng thường không nên.
 
-Phần slide về chủ đề này đi qua: topic request và topic reply riêng; `message_id` và `original_message_id` để ghép; nơi giữ reply cục bộ (Guava cache có TTL) với polling hoặc callback `CompletableFuture`; vấn đề nhiều instance (mỗi instance một group thì tốn, chung group thì reply về nhầm instance); kho reply dùng chung (Redis), gửi reply vào partition cố định, và "return address" (đính địa chỉ của requestor để replier gọi HTTP về). Mình đã phân tích kỹ cả bộ, kèm code và kết luận, ở [case study request-reply](/posts/kafka-request-reply-case-study). Lời khuyên cuối của slide đáng nhớ: nếu buộc phải làm, đóng gói phần client thành thư viện dùng chung.
+Phần slide về chủ đề này đi qua: topic request và topic reply riêng; `message_id` và `original_message_id` để ghép; nơi giữ reply cục bộ (Guava cache có TTL) với polling hoặc callback `CompletableFuture`; vấn đề nhiều instance (mỗi instance một group thì tốn, chung group thì reply về nhầm instance); kho reply dùng chung (Redis), gửi reply vào partition cố định, và "return address" (đính địa chỉ của requestor để replier gọi HTTP về). Lời khuyên cuối của slide đáng nhớ: nếu buộc phải làm, đóng gói phần client thành thư viện dùng chung.
 
 ## Bài tập
 

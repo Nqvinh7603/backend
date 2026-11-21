@@ -11,7 +11,7 @@ tags: [data-modeling, i18n-schema, fractional-indexing, availability-calendar, r
 
 > **Data modeling** series: [1. The data modeling process](/en/posts/quy-trinh-data-modeling-va-table-template) · [2. JSON columns, online DDL, data types and views](/en/posts/json-ddl-online-kieu-du-lieu-va-view) · **3. Case studies: translations, ordering, calendars and reports**
 
-This post applies the process from [part 1](/en/posts/quy-trinh-data-modeling-va-table-template) to six small problems that come up a lot in senior interviews, where the "right" answer lives in the trade-offs rather than in the syntax. Each case study follows the rhythm **problem → options → choice → where it breaks**, with SQL run on PostgreSQL 16 (a few bits on MySQL 8.4); the numbers come from my lab, so yours will differ, but the ratios hold. Worth reading first: [Indexes, EXPLAIN, N+1 and pagination](/en/posts/database-phan-3) and [Index types beyond the B-tree](/en/posts/cac-loai-index-gin-gist-lsm-bitmap) (GIN, GiST, exclusion constraints).
+This post applies the process from [part 1](/en/posts/quy-trinh-data-modeling-va-table-template) to six small problems that come up a lot in senior interviews, where the "right" answer lives in the trade-offs rather than in the syntax. Each case study follows the rhythm **problem → options → choice → where it breaks**, with SQL run on PostgreSQL 16 (a few bits on MySQL 8.4); the numbers come from my lab, so yours will differ, but the ratios hold. Worth reading first: [Indexes, EXPLAIN, N+1 and pagination](/en/posts/database-phan-3).
 
 :::summary
 - Translations: a JSON column when they are only displayed; a translation table when there is a translation workflow (metadata, constraints). Always have a fallback language.

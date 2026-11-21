@@ -9,7 +9,7 @@ series: backend-advanced
 tags: [io-model, epoll, file-descriptor, java-nio, page-cache, c10k]
 ---
 
-> Cụm bài **Hệ điều hành cho backend**: [1. Kernel, process và thread](/posts/he-dieu-hanh-kernel-process-thread) · [2. Bộ nhớ ảo và page cache](/posts/bo-nho-ao-page-cache-va-jvm) · **3. I/O model và epoll** · [4. File system và shell](/posts/linux-file-system-va-shell)
+> Cụm bài **Hệ điều hành cho backend**: [1. Kernel, process và thread](/posts/he-dieu-hanh-kernel-process-thread) · [2. Bộ nhớ ảo và page cache](/posts/bo-nho-ao-page-cache-va-jvm) · **3. I/O model và epoll**
 
 Phần lớn thời gian của một request backend là chờ database, Redis, API khác, đĩa. Cách chương trình chờ quyết định server chịu được 200 hay 50.000 kết nối. Đọc xong, bạn giải thích được epoll, Tomcat, Netty, virtual thread, fsync và "Too many open files". Nên đọc trước [phần 1](/posts/he-dieu-hanh-kernel-process-thread) (system call, context switch) và [phần 2](/posts/bo-nho-ao-page-cache-va-jvm) (page cache).
 
@@ -327,7 +327,7 @@ Năm 2018 PostgreSQL phát hiện ("fsyncgate"): khi `fsync` lỗi vì thiết b
 
 **Ý chính:** file descriptor là số nguyên kernel cấp cho mỗi thứ process mở. "Too many open files" (`EMFILE`) có hai nguyên nhân rất khác: limit quá thấp so với tải thật, hoặc **rò rỉ fd**.
 
-Trong Linux mọi thứ là file: file thường, socket, pipe, thiết bị, cả epoll. fd là chỉ số trong bảng fd của process (0, 1, 2 là stdin, stdout, stderr). Xem fd đang mở ở `/proc/<pid>/fd` hoặc `lsof -p <pid>`; inode và link ở [phần 4](/posts/linux-file-system-va-shell).
+Trong Linux mọi thứ là file: file thường, socket, pipe, thiết bị, cả epoll. fd là chỉ số trong bảng fd của process (0, 1, 2 là stdin, stdout, stderr). Xem fd đang mở ở `/proc/<pid>/fd` hoặc `lsof -p <pid>`.
 
 Nhìn lịch sử số fd: lên xuống theo tải là limit thấp, tăng đều khi tải không đổi là rò rỉ.
 

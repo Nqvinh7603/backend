@@ -307,7 +307,7 @@ How the trace id travels between services in the `traceparent` header, and how t
 
 **Key idea:** validate at several levels: format on the DTO with Bean Validation, business rules in the service, and database constraints as the last guard. Let validation errors escape to the global handler instead of handling them in each controller.
 
-The Thymeleaf form version (`BindingResult`, errors shown in the view) is in [form binding and validation in Spring MVC](/en/posts/form-binding-va-validation-spring-mvc); record DTOs, custom constraints and normalizing before the uniqueness check are in [DTOs, responses and validation for a REST API](/en/posts/dto-response-va-validation-rest-spring).
+Record DTOs, custom constraints and normalizing before the uniqueness check are in [DTOs, responses and validation for a REST API](/en/posts/dto-response-va-validation-rest-spring).
 
 Three levels of validation:
 
@@ -362,7 +362,7 @@ The ones you'll use most: `@NotNull`, `@NotBlank`, `@Size`, `@Min`/`@Max`, `@Ema
 Most constraints (`@Size`, `@Email`, `@Min`, `@Pattern`...) treat **null as valid**. `@Size(min = 10) String password` happily accepts `null`. Combine with `@NotNull`/`@NotBlank` when the field is required.
 :::
 
-`@Pattern` runs `java.util.regex` on user input, and Java regexes have no timeout: an ambiguous pattern is a ReDoS hole (a regex that runs for ages on crafted input). An `@Size` next to it doesn't help, because Bean Validation doesn't guarantee constraint order. How to write safe patterns is in [ReDoS in Java](/en/posts/redos-trong-java-su-co-va-phong-thu).
+`@Pattern` runs `java.util.regex` on user input, and Java regexes have no timeout: an ambiguous pattern is a ReDoS hole (a regex that runs for ages on crafted input). An `@Size` next to it doesn't help, because Bean Validation doesn't guarantee constraint order.
 
 ```java
 public record CreateUserRequest(

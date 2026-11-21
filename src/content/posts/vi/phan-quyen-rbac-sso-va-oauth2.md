@@ -94,8 +94,6 @@ Cookie domain cha chỉ chạy trong một domain và tin mọi subdomain. Cách
 
 **Ý chính:** RBAC (Role-Based Access Control — phân quyền theo vai trò) gán role cho user, code ghi role nào được gọi API nào. Đơn giản, nhưng mọi giới hạn của nó đến từ việc role nằm cứng trong code.
 
-Rule `hasRole` theo URL, thứ tự rule, `hasRole` so với `hasAuthority` và trang 403 trong một app chạy thật có ở [form login với Spring Security](/posts/spring-security-form-login).
-
 Hệ thống chuyến bay có admin, nhân viên vận hành, khách hàng:
 
 ```sql

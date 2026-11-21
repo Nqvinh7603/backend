@@ -156,7 +156,7 @@ Take renaming the column `phone` to `phone_number`. Do it in one `ALTER TABLE ..
 | 4. Stop old writes | No change | Write only `phone_number` | Only back to release 3 |
 | 5. Contract | Drop `phone` | No change | No longer needed |
 
-The rule: migrations run before the new code and must work with **the code version right before them**. Backfill in small batches as when [deleting old data](/en/posts/xoa-du-lieu-cu-an-toan), and an `ALTER` on a large table must be [online DDL](/en/posts/json-ddl-online-kieu-du-lieu-va-view). APIs and messages work the same way: adding a field is fine, removing or changing its meaning needs a full cycle like the one above, much like [Schema Registry compatibility modes](/en/posts/kafka-serialization-va-schema-registry).
+The rule: migrations run before the new code and must work with **the code version right before them**. Backfill in small batches as when [deleting old data](/en/posts/xoa-du-lieu-cu-an-toan), and an `ALTER` on a large table must be [online DDL](/en/posts/json-ddl-online-kieu-du-lieu-va-view). APIs and messages work the same way: adding a field is fine, removing or changing its meaning needs a full cycle like the one above, much like Schema Registry compatibility modes.
 
 ::::deep[Flyway scripts for each step and other common changes]
 ```sql
@@ -316,7 +316,7 @@ sequenceDiagram
 
 ::::deep[Canaries, shared sessions and long-lived connections]
 - A weighted canary can bounce one user between old and new versions; if the API behaviour changes, route the canary by user (header, cookie).
-- An external session must deserialize in both versions ([Spring Session](/en/posts/spring-session-va-remember-me), [sessions and JWT](/en/posts/xac-thuc-session-cookie-va-jwt)). Long-lived connections (WebSocket, gRPC streams) must be closed by the server on shutdown, with clients reconnecting with jitter.
+- An external session must deserialize in both versions (Spring Session, [sessions and JWT](/en/posts/xac-thuc-session-cookie-va-jwt)). Long-lived connections (WebSocket, gRPC streams) must be closed by the server on shutdown, with clients reconnecting with jitter.
 ::::
 
 ## 7. Canary: what to watch and when to stop

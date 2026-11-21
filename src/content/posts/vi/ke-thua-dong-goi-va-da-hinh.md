@@ -9,7 +9,7 @@ series: backend-fundamentals
 tags: [inheritance, encapsulation, polymorphism, dynamic-dispatch, method-overloading, downcasting]
 ---
 
-> Cụm bài **Lập trình hướng đối tượng**: [1. Class, object, access modifier](/posts/lap-trinh-huong-doi-tuong) · [2. Bất biến, equals/hashCode, final](/posts/bat-bien-equals-hashcode-va-final) · **3. Kế thừa, đóng gói, đa hình** · [4. Abstract class, interface](/posts/abstract-class-va-interface) · [5. UML, quan hệ giữa class](/posts/lap-trinh-huong-doi-tuong-phan-2) · [6. Wrapper, BigDecimal, String](/posts/wrapper-bigdecimal-va-string)
+> Cụm bài **Lập trình hướng đối tượng**: [1. Class, object, access modifier](/posts/lap-trinh-huong-doi-tuong) · [2. Bất biến, equals/hashCode, final](/posts/bat-bien-equals-hashcode-va-final) · **3. Kế thừa, đóng gói, đa hình** · [4. Abstract class, interface](/posts/abstract-class-va-interface) · [5. Wrapper, BigDecimal, String](/posts/wrapper-bigdecimal-va-string)
 
 Kế thừa giúp tái dùng code, đa hình giúp thêm loại mới mà không sửa code cũ, đóng gói giữ object luôn hợp lệ; dùng sai thì cây kế thừa sâu dễ vỡ và logic nghiệp vụ rơi vãi khắp nơi. Đọc xong, bạn giải thích được `extends`/`super`/`@Override`, cách JVM chọn method lúc chạy và các bẫy phỏng vấn hay gặp. Nên đọc [phần 1](/posts/lap-trinh-huong-doi-tuong) trước (class, constructor, access modifier); trừu tượng và thứ tự khởi tạo object nằm ở [phần 4](/posts/abstract-class-va-interface).
 
@@ -200,7 +200,7 @@ Slide khuyên "đừng kế thừa tuỳ tiện" là đúng. Lý do:
 :::
 
 :::tradeoff[Composition hay inheritance]{level=mid}
-**Ưu tiên composition** (bọc một object và uỷ quyền cho nó, xem [phần 5](/posts/lap-trinh-huong-doi-tuong-phan-2)). Chỉ kế thừa khi thật sự là "is-a" và tuân thủ **Liskov Substitution Principle**: mọi chỗ dùng lớp cha đều thay được bằng lớp con mà không sai hành vi. Phản ví dụ nổi tiếng: `Square extends Rectangle` (xem ngay dưới).
+**Ưu tiên composition** (bọc một object và uỷ quyền cho nó). Chỉ kế thừa khi thật sự là "is-a" và tuân thủ **Liskov Substitution Principle**: mọi chỗ dùng lớp cha đều thay được bằng lớp con mà không sai hành vi. Phản ví dụ nổi tiếng: `Square extends Rectangle` (xem ngay dưới).
 :::
 
 ### Ví dụ: cây tứ giác và giới hạn của "is-a"
@@ -559,7 +559,7 @@ Những điểm cần thấy:
 Góp ý của senior:
 
 - `Person → Employee → Manager` là ví dụ kinh điển nhưng hay sai ngoài đời. "Quản lý" là **vai trò** có thể đổi (thăng chức), không phải kiểu cố định. Java không đổi được class của object đang sống, nên thăng chức nghĩa là tạo object mới và mất identity.
-- Thiết kế bền hơn: `Employee` giữ một field `Position` hoặc `Role` (composition, xem [phần 5](/posts/lap-trinh-huong-doi-tuong-phan-2)).
+- Thiết kế bền hơn: `Employee` giữ một field `Position` hoặc `Role` (composition).
 - `introduce()` in thẳng ra console là trộn logic với trình bày; trả về `String` hoặc override `toString()` thì mới test được.
 - Lương dùng `BigDecimal`, thưởng âm bị chặn.
 ::::

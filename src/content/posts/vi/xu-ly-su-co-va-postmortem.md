@@ -235,7 +235,7 @@ Lấy thread dump 2–3 lần cách nhau vài giây: thread đứng yên ở cù
 | Cache stampede | key nóng hết hạn, DB vọt cùng lúc cache miss | bật lại cache, chặn tải vào DB | single-flight, TTL ngẫu nhiên ([sự cố cache](/posts/su-co-cache-avalanche-breakdown-penetration)) |
 | Retry storm | request tới downstream gấp nhiều lần traffic thật | giảm retry, mở circuit breaker | retry một tầng, backoff + jitter, budget ([retry](/posts/timeout-retry-va-circuit-breaker)) |
 | Rò bộ nhớ / OOMKilled | heap sau GC tăng dần; `OOMKilled`, exit 137 | heap dump rồi restart, tăng limit tạm | tìm chỗ giữ tham chiếu ([JVM trong container](/posts/bo-nho-ao-page-cache-va-jvm)) |
-| Ổ đĩa đầy | `No space left on device` | dọn log, `lsof +L1` | log rotation, alert ở 80% ([file system](/posts/linux-file-system-va-shell)) |
+| Ổ đĩa đầy | `No space left on device` | dọn log, `lsof +L1` | log rotation, alert ở 80% |
 | Chứng chỉ hết hạn | lỗi TLS hàng loạt đúng một thời điểm | gia hạn và reload | tự gia hạn + alert trước 30 ngày ([TLS](/posts/mang-may-tinh-cho-backend-tcp-dns-tls)) |
 | Lỗi giờ / múi giờ | lỗi lúc nửa đêm, cuối tháng; số liệu lệch 7 tiếng | dừng job sai, sửa dữ liệu | lưu `Instant`, truyền `Clock` ([timezone](/posts/datetime-timezone-cho-backend)) |
 

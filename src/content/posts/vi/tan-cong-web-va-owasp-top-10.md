@@ -164,7 +164,7 @@ Trên H2 với 4 user: ghép chuỗi đếm 4 dòng (đăng nhập được), `P
 `PreparedStatement` gửi câu SQL có `?` và giá trị **riêng rẽ**: database parse câu trước, giá trị chỉ là dữ liệu. Như mẫu đơn in sẵn: viết gì vào ô trống cũng không sửa được mẫu.
 
 - **Đã bind sẵn**: `JdbcTemplate` với `?`, `NamedParameterJdbcTemplate`, JPQL `:param`, Criteria API, derived query.
-- **Vẫn bị injection** khi ghép chuỗi vào JPQL, native query, `ORDER BY`, tên cột, kể cả giá trị đọc từ DB. Stored procedure cũng vậy nếu bên trong ghép chuỗi thành dynamic SQL ([stored procedure, function và trigger](/posts/stored-procedure-function-va-trigger)).
+- **Vẫn bị injection** khi ghép chuỗi vào JPQL, native query, `ORDER BY`, tên cột, kể cả giá trị đọc từ DB. Stored procedure cũng vậy nếu bên trong ghép chuỗi thành dynamic SQL.
 - Lớp phụ: tài khoản DB quyền tối thiểu, không trả lỗi SQL thô.
 
 :::pitfall[Tên cột và chiều sắp xếp không bind được bằng tham số]{level=mid}
@@ -230,7 +230,7 @@ Không "lọc ký tự nguy hiểm lúc nhập": lúc nhập chưa biết dữ l
 
 - Thymeleaf `th:text` escape sẵn, `th:utext` thì không. React escape trừ `dangerouslySetInnerHTML`.
 - HTML do người dùng soạn phải qua **sanitizer theo allowlist** (OWASP Java HTML Sanitizer, jsoup `Safelist`).
-- File upload cũng là kênh tấn công: file HTML/SVG mở cùng origin thành XSS, tên file gốc ghép vào đường dẫn thành path traversal; cách kiểm magic bytes, tự đặt tên và trả file an toàn có ở [upload file trong Spring MVC](/posts/upload-file-spring-mvc).
+- File upload cũng là kênh tấn công: file HTML/SVG mở cùng origin thành XSS, tên file gốc ghép vào đường dẫn thành path traversal.
 
 ### 3.3. Content Security Policy
 
@@ -277,7 +277,7 @@ sequenceDiagram
 
 ### 4.3. Spring Security 6 và CSRF
 
-CSRF bật mặc định cho POST, PUT, PATCH, DELETE. Từ bản 6, token được nạp **trễ** và che bằng XOR (chống BREACH), nên cấu hình SPA khác bản 5. Với form server-side, `th:action` của Thymeleaf tự chèn token ẩn; lab trang đăng nhập riêng có CSRF nằm ở [form login với Spring Security](/posts/spring-security-form-login).
+CSRF bật mặc định cho POST, PUT, PATCH, DELETE. Từ bản 6, token được nạp **trễ** và che bằng XOR (chống BREACH), nên cấu hình SPA khác bản 5. Với form server-side, `th:action` của Thymeleaf tự chèn token ẩn.
 
 ::::deep[SameSite so với CSRF token, và cấu hình CSRF cho SPA]
 :::tradeoff[Chỉ dựa vào SameSite hay vẫn dùng CSRF token]{level=senior}
@@ -337,7 +337,7 @@ Bcrypt hay Argon2 được chỉnh để mỗi lần băm tốn cỡ 100 ms CPU 
 
 **Ý chính:** OWASP Top 10 xếp hạng mười nhóm rủi ro web phổ biến; slide không nhắc nhưng phỏng vấn hay hỏi. Bản 2021 mở đầu bằng Broken Access Control, Cryptographic Failures, Injection.
 
-Cách nhớ cho Spring: A01 kiểm quyền sở hữu, A03 bind tham số, A05 đừng lộ actuator, A06 quét dependency trong CI, A10 whitelist host. Một lỗi kiểm soát truy cập hay gặp là mass assignment: bind thẳng request vào entity nên client gửi thêm `role=ADMIN` là được ghi; cách chặn bằng form DTO có ở [form binding và validation trong Spring MVC](/posts/form-binding-va-validation-spring-mvc).
+Cách nhớ cho Spring: A01 kiểm quyền sở hữu, A03 bind tham số, A05 đừng lộ actuator, A06 quét dependency trong CI, A10 whitelist host. Một lỗi kiểm soát truy cập hay gặp là mass assignment: bind thẳng request vào entity nên client gửi thêm `role=ADMIN` là được ghi; chặn bằng form DTO.
 
 ::::deep[Bảng đầy đủ OWASP Top 10 (2021) và kiểm soát trong Java/Spring]
 | Mục (2021) | Kiểm soát trong Java/Spring |

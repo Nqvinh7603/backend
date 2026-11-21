@@ -185,7 +185,7 @@ ENTRYPOINT ["java", "-jar", "orders-0.0.1-SNAPSHOT.jar"]
 
 `extract --layers` (Spring Boot 3.3+) splits the jar into four directories by how often they change: `dependencies`, `spring-boot-loader`, `snapshot-dependencies`, `application`; each `COPY` is one layer. With the Spring Boot 4.0.9 app I tried: `dependencies` is 21 MB, `application` 4 KB, so a code change ships a 4 KB layer.
 
-In CI the `build` stage is usually replaced by the existing Maven step, and the Dockerfile just copies the tested jar ([CI/CD post](/en/posts/ci-cd-pipeline-cho-backend)). Set `<finalName>app</finalName>` in the POM for a tidy jar name ([Maven](/en/posts/maven-va-cau-truc-du-an-spring-boot)).
+In CI the `build` stage is usually replaced by the existing Maven step, and the Dockerfile just copies the tested jar ([CI/CD post](/en/posts/ci-cd-pipeline-cho-backend)). Set `<finalName>app</finalName>` in the POM for a tidy jar name.
 
 :::tradeoff[Hand-written Dockerfile, buildpacks or Jib]{level=senior}
 - **Hand-written Dockerfile**: full control, readable by everyone. The price: the team maintains best practices and patches the base image itself.
@@ -239,7 +239,7 @@ The non-heap areas, the NMT experiment and how to pick the percentage are in the
 
 **Key idea:** run as a normal user, make Java PID 1 with an exec-form `ENTRYPOINT`, and enable `server.shutdown=graceful`. Docker's healthcheck is useful with Compose; Kubernetes ignores it and uses its own probes.
 
-- **Non-root**: `USER app` as in the Dockerfile in section 3. Why, and the "Permission denied" on volumes, is in the [Linux post](/en/posts/linux-file-system-va-shell).
+- **Non-root**: `USER app` as in the Dockerfile in section 3.
 - **PID 1 and signals**: `docker stop` and Kubernetes send SIGTERM to PID 1, wait (Docker 10 seconds by default, Kubernetes 30), then SIGKILL. Shell form `ENTRYPOINT java -jar app.jar` makes `sh` PID 1 and it swallows SIGTERM; the mechanism is in the [operating system post](/en/posts/he-dieu-hanh-kernel-process-thread).
 - **Graceful shutdown**: I sent SIGTERM while the app was serving a 5-second request: that request still returned 200 and new requests were refused immediately (exercise 2).
 

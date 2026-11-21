@@ -348,7 +348,7 @@ Template của khoá học có hai dấu vết copy-paste: tham số `page`/`siz
 - **Theo luồng (flow)**: Flow ID, tên luồng (Payment, Get balance), thứ tự gọi, link spec từng API, PIC (person in charge, người chịu trách nhiệm).
 - **Theo resource**: Payment, Order, Account... mỗi resource liệt kê mọi endpoint của nó.
 
-Bắt đầu bằng bảng tính; quy mô lớn thì dùng developer portal (Backstage) hay API catalog. Tài liệu kiến trúc rộng hơn (C4, ADR) ở bài [Viết tài liệu kiến trúc](/posts/tai-lieu-kien-truc-c4-arc42-adr).
+Bắt đầu bằng bảng tính; quy mô lớn thì dùng developer portal (Backstage) hay API catalog.
 
 ::::deep[Ví dụ API map và Spring REST Docs]
 | Flow | Bước | API | Service | PIC |

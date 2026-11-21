@@ -9,9 +9,9 @@ series: backend-fundamentals
 tags: [staging-area, object-model, conventional-commits, commit-hygiene, git-amend]
 ---
 
-> **Git** series: **1. Commits and the object model** · [2. Remotes, tags and backups](/en/posts/git-remote-tag-va-backup) · [3. Branching, merge, rebase and PRs](/en/posts/git-branching-merge-rebase)
+> **Git** series: **1. Commits and the object model** · [2. Branching, merge, rebase and PRs](/en/posts/git-branching-merge-rebase)
 
-Copying the project folder to `project-v1`, `project-final`, `project-final-really`... wastes space and tells you nothing about who changed what or how to go back; add a second developer and it collapses. This post covers Git's foundations on your own machine: the three areas, the object model underneath, writing decent commits, and everyday undo. Remotes, cloning, the daily push habit and release tags are in [part 2](/en/posts/git-remote-tag-va-backup); branches, merges, rebases, conflicts, the reflog and pull requests are in [part 3](/en/posts/git-branching-merge-rebase).
+Copying the project folder to `project-v1`, `project-final`, `project-final-really`... wastes space and tells you nothing about who changed what or how to go back; add a second developer and it collapses. This post covers Git's foundations on your own machine: the three areas, the object model underneath, writing decent commits, and everyday undo. Branches, merges, rebases, conflicts, the reflog and pull requests are in [part 2](/en/posts/git-branching-merge-rebase).
 
 :::summary
 - Git is a distributed VCS: every clone has the full history, and commit/branch/log/diff work offline.

@@ -11,7 +11,7 @@ tags: [data-modeling, i18n-schema, fractional-indexing, availability-calendar, r
 
 > Cụm bài **Data modeling**: [1. Quy trình data modeling](/posts/quy-trinh-data-modeling-va-table-template) · [2. Cột JSON, DDL online, kiểu dữ liệu và view](/posts/json-ddl-online-kieu-du-lieu-va-view) · **3. Case study đa ngôn ngữ, sắp xếp, lịch và báo cáo**
 
-Bài này áp dụng quy trình ở [bài 1](/posts/quy-trinh-data-modeling-va-table-template) vào sáu bài toán nhỏ hay gặp khi phỏng vấn senior, nơi cái "đúng" nằm ở trade-off chứ không ở cú pháp. Mỗi case study đi theo nhịp **đề bài → phương án → lựa chọn → chỗ hỏng**, với SQL đã chạy trên PostgreSQL 16 (vài chỗ trên MySQL 8.4); con số là của lab, máy khác sẽ khác nhưng tỉ lệ giữ nguyên. Nên đọc trước: [Index, EXPLAIN, N+1 và phân trang](/posts/database-phan-3) và [Các loại index ngoài B-tree](/posts/cac-loai-index-gin-gist-lsm-bitmap) (GIN, GiST, exclusion constraint).
+Bài này áp dụng quy trình ở [bài 1](/posts/quy-trinh-data-modeling-va-table-template) vào sáu bài toán nhỏ hay gặp khi phỏng vấn senior, nơi cái "đúng" nằm ở trade-off chứ không ở cú pháp. Mỗi case study đi theo nhịp **đề bài → phương án → lựa chọn → chỗ hỏng**, với SQL đã chạy trên PostgreSQL 16 (vài chỗ trên MySQL 8.4); con số là của lab, máy khác sẽ khác nhưng tỉ lệ giữ nguyên. Nên đọc trước: [Index, EXPLAIN, N+1 và phân trang](/posts/database-phan-3).
 
 :::summary
 - Bản dịch: cột JSON khi chỉ hiển thị; bảng dịch khi có quy trình dịch (metadata, ràng buộc). Luôn có ngôn ngữ dự phòng.

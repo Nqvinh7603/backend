@@ -98,7 +98,7 @@ PostgreSQL covers part of this (`ILIKE` with `pg_trgm`, full-text search, PostGI
 - My rule: start with PostgreSQL and move when you hit the weaknesses above. ES is never the source of truth for data that must be consistent, like room availability or money.
 :::
 
-Before concluding that PostgreSQL "isn't enough", try its own full-text search properly: a generated `tsvector` column, a GIN index, and the write cost that comes with it (the pending list), measured in [Index types beyond the B-tree](/en/posts/cac-loai-index-gin-gist-lsm-bitmap).
+Before concluding that PostgreSQL "isn't enough", try its own full-text search properly: a generated `tsvector` column, a GIN index, and the write cost that comes with it (the pending list).
 
 ## 2. Core concepts
 

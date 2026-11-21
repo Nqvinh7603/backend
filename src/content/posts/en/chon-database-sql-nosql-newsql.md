@@ -11,7 +11,7 @@ tags: [database-selection, nosql, newsql, columnar, time-series, contention]
 
 > **Data in system design** series: **1. Choosing a database** · [2. Sharding: shard keys and resharding](/en/posts/sharding-chon-shard-key-va-resharding)
 
-In a system design round, "which database?" often gets answered with someone's favorite product. This post gives a process instead: estimate the load, know the ceiling of one relational node, then pick a database family by data shape, queries and contention. Indexing and partitioning on a single node are covered in [JOINs and partitioning](/en/posts/join-algorithm-va-partition) and [index types beyond the B-tree](/en/posts/cac-loai-index-gin-gist-lsm-bitmap).
+In a system design round, "which database?" often gets answered with someone's favorite product. This post gives a process instead: estimate the load, know the ceiling of one relational node, then pick a database family by data shape, queries and contention. Indexing and partitioning on a single node are covered in [JOINs and partitioning](/en/posts/join-algorithm-va-partition).
 
 :::summary
 - Rough ceiling of a mid-range relational node: ~20K QPS for simple reads, ~1,000 TPS of writes at low contention, ~200 TPS when many requests fight over one row.
@@ -120,7 +120,7 @@ pgbench or sysbench on simple statements report tens of thousands of TPS, but re
 | Random I/O on writes | Every insert has to find the right B+tree leaf (for the PK and every secondary index) and modify the page, which means many random reads and writes. |
 | No built-in sharding | Splitting data, routing and rebalancing are done by the application or by middleware (Vitess, Citus). |
 
-NoSQL goes the other way: distributed from day one. Many systems use an **LSM tree** (write to memory and a sequential log, then merge files in batches) to turn random writes into sequential ones, and they ship with auto-sharding (MongoDB, Cassandra). How LSM works is in [index types beyond the B-tree](/en/posts/cac-loai-index-gin-gist-lsm-bitmap#5-lsm-trees-when-writes-dominate).
+NoSQL goes the other way: distributed from day one. Many systems use an **LSM tree** (write to memory and a sequential log, then merge files in batches) to turn random writes into sequential ones, and they ship with auto-sharding (MongoDB, Cassandra).
 
 :::til[Random and sequential I/O differ by tens to thousands of times]{level=mid}
 On an HDD, a random read costs a disk rotation (~10 ms), while a sequential read is almost free. SSDs narrow the gap, but sequential writes are still much faster and cause less wear. That's why WAL, Kafka and LSM trees all "only append to the end".

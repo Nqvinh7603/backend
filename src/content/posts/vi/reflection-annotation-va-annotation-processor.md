@@ -252,7 +252,7 @@ public class ToStringProcessor extends AbstractProcessor {
 :::pitfall[Từ JDK 23, processor nằm trên classpath không còn tự chạy]{level=senior}
 Trước đây `javac` tự tìm và chạy mọi processor có trên classpath (JDK 21 chỉ in cảnh báo "A future release of javac may disable annotation processing..."). Từ JDK 23, mặc định **không chạy** nếu bạn không khai báo processor rõ ràng. Thử cùng lệnh trên JDK 25: class sinh ra không có, build lỗi `cannot find symbol`.
 
-Cách đúng cho mọi phiên bản: khai báo processor trong `annotationProcessorPaths` của `maven-compiler-plugin` (hoặc `--processor-path`, hay `-proc:full` để giữ hành vi cũ). Lombok, MapStruct, Hibernate metamodel gen, Spring Boot configuration processor đều cần bước này khi nâng JDK. Cấu hình Maven có ở [Maven và cấu trúc dự án](/posts/maven-va-cau-truc-du-an-spring-boot).
+Cách đúng cho mọi phiên bản: khai báo processor trong `annotationProcessorPaths` của `maven-compiler-plugin` (hoặc `--processor-path`, hay `-proc:full` để giữ hành vi cũ). Lombok, MapStruct, Hibernate metamodel gen, Spring Boot configuration processor đều cần bước này khi nâng JDK.
 :::
 
 ::::deep[Lombok khác annotation processor thông thường ở đâu]

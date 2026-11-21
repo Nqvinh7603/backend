@@ -9,7 +9,7 @@ series: backend-advanced
 tags: [kafka, partitioning, consumer-lag, claim-check, dead-letter-topic, long-running-task]
 ---
 
-> **Kafka problems and patterns** series: **1. Partition count, large messages, lag and long-running tasks** · [2. Dual writes, exactly-once and message ordering](/en/posts/kafka-dual-write-exactly-once-va-thu-tu) · [3. Case study: fraud detection with Kafka and Redis](/en/posts/phat-hien-gian-lan-voi-kafka-redis)
+> **Kafka problems and patterns** series: **1. Partition count, large messages, lag and long-running tasks** · [2. Dual writes, exactly-once and message ordering](/en/posts/kafka-dual-write-exactly-once-va-thu-tu)
 
 Knowing how Kafka works isn't enough; a senior interview asks what you do when a topic is too narrow, a message is too big, a consumer falls behind or one record jams a whole partition. This post collects those problems, each with a pattern and its trade-offs. Read [Why Kafka is fast and durable](/en/posts/kafka-vi-sao-nhanh-va-ben) and [Tuning Kafka for your goal](/en/posts/cau-hinh-kafka-theo-muc-tieu) first.
 

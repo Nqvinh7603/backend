@@ -136,7 +136,7 @@ Spring Boot 4 broke the huge `spring-boot-autoconfigure` jar into many small mod
 - Starters were renamed too: `spring-boot-starter-web` became `spring-boot-starter-webmvc`. Tests get per-technology starters: `spring-boot-starter-webmvc-test`, `spring-boot-starter-data-jpa-test`, `spring-boot-starter-security-oauth2-resource-server-test` (exactly what the lab's pom uses).
 - The payoff: a leaner classpath, fewer auto-configs to evaluate, faster startup.
 
-Starters, BOMs and how Maven resolves versions belong to [Maven and the layout of a Spring Boot project](/en/posts/maven-va-cau-truc-du-an-spring-boot); here you only need: starters decide **which libraries are on the classpath**, auto-config decides **which beans get created** from them.
+Starters decide **which libraries are on the classpath**, auto-config decides **which beans get created** from them.
 
 **DevTools** (`spring-boot-devtools`, runtime scope, optional) restarts the app automatically when classes change. It uses two classloaders: libraries sit in a fixed one, your code in one that gets recreated, so a restart is faster than a cold start. DevTools turns itself off under `java -jar` and never belongs in production.
 ::::

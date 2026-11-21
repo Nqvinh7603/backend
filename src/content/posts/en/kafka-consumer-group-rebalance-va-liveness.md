@@ -9,7 +9,7 @@ series: backend-advanced
 tags: [consumer-group, rebalance, cooperative-sticky, static-membership, kip-848, consumer-liveness]
 ---
 
-> **Kafka internals** series: [1. Inside the producer](/en/posts/kafka-producer-ben-trong) · [2. Serialization and Schema Registry](/en/posts/kafka-serialization-va-schema-registry) · **3. Consumer groups, rebalancing and liveness**
+> **Kafka internals** series: [1. Inside the producer](/en/posts/kafka-producer-ben-trong) · **2. Consumer groups, rebalancing and liveness**
 
 A consumer group is how Kafka splits partitions across consumers and re-splits them when someone joins, leaves or dies. This post goes into the protocol underneath, measures the cost of each splitting strategy, and answers the two liveness questions: "is the consumer alive?" and "is it still working?". The post on [configuring Kafka by goal](/en/posts/cau-hinh-kafka-theo-muc-tieu) has the settings tables; this one is about mechanisms and measurements.
 
@@ -289,7 +289,7 @@ try {
 }
 ```
 
-In Spring Kafka, `ErrorHandlingDeserializer` + `DefaultErrorHandler` + `DeadLetterPublishingRecoverer` do this (see [part 2](/en/posts/kafka-serialization-va-schema-registry) and the [long-running tasks post](/en/posts/kafka-so-partition-lag-va-tac-vu-dai)).
+In Spring Kafka, `ErrorHandlingDeserializer` + `DefaultErrorHandler` + `DeadLetterPublishingRecoverer` do this (see the [long-running tasks post](/en/posts/kafka-so-partition-lag-va-tac-vu-dai)).
 
 :::tradeoff[Skip the poison pill or stop the partition]{level=senior}
 - **Skip and send to a DLT**: the partition keeps moving and lag doesn't grow. The cost: the broken record is handled later (or never), and **per-key ordering breaks**: later events for the same key are processed before the broken one.

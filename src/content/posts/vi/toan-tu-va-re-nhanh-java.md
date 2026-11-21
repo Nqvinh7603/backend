@@ -9,7 +9,7 @@ series: backend-fundamentals
 tags: [operators, short-circuit, switch-expression, pattern-matching, conditionals]
 ---
 
-> Cụm bài **Java cơ bản**: [1. JVM và JDK](/posts/java-co-ban) · [2. Hello World và ba loại lỗi](/posts/hello-world-va-ba-loai-loi-java) · [3. Biến và kiểu dữ liệu](/posts/bien-va-kieu-du-lieu-java) · **4. Toán tử và rẽ nhánh** · [5. Vòng lặp và hàm](/posts/java-co-ban-phan-2) · [6. Mảng và chuỗi](/posts/mang-va-chuoi-java) · [7. Console và file text](/posts/doc-ghi-file-java) · [8. Byte stream và serialization](/posts/byte-stream-va-serialization)
+> Cụm bài **Java cơ bản**: [1. JVM và JDK](/posts/java-co-ban) · [2. Hello World và ba loại lỗi](/posts/hello-world-va-ba-loai-loi-java) · [3. Biến và kiểu dữ liệu](/posts/bien-va-kieu-du-lieu-java) · **4. Toán tử và rẽ nhánh** · [5. Vòng lặp và hàm](/posts/java-co-ban-phan-2) · [6. Mảng và chuỗi](/posts/mang-va-chuoi-java)
 
 Biến chỉ chứa dữ liệu; toán tử và câu điều kiện mới quyết định chương trình làm gì với nó, và đây là chỗ câu đố phỏng vấn hay nhắm tới: `x = x++`, `Integer` so bằng `==`, `short s = s + 1`, ba ngôi ném `NullPointerException`. Đọc xong, bạn tính tay được phép bit, tránh được các bẫy đó và chọn đúng giữa `if` và `switch`. Nên đọc trước [biến và kiểu dữ liệu](/posts/bien-va-kieu-du-lieu-java); bài tiếp theo là [vòng lặp và hàm](/posts/java-co-ban-phan-2).
 

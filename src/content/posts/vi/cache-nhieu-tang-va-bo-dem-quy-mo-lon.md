@@ -118,7 +118,7 @@ Response có dữ liệu riêng của user (giỏ hàng, số dư) mà thiếu `
 
 - **Tăng tốc**: đọc từ RAM thay vì đĩa và tính toán lại.
 - **Buffer (đệm)**: chỗ giữ tạm dữ liệu trước khi chuyển sang thành phần khác, ví dụ gom bộ đếm rồi ghi DB theo lô. Buffer khác cache: dữ liệu trong buffer **chưa có** ở nơi khác, mất là mất thật. Message queue là một buffer bền.
-- **Chia sẻ dữ liệu**: các instance dùng chung session, kết quả, hoặc phản hồi. Ví dụ request-reply qua Kafka dùng Redis làm "bể phản hồi" để instance nào nhận reply cũng giao được cho instance đang chờ; phân tích chi tiết ở [case study request-reply qua Kafka](/posts/kafka-request-reply-case-study).
+- **Chia sẻ dữ liệu**: các instance dùng chung session, kết quả, hoặc phản hồi. Ví dụ request-reply qua Kafka dùng Redis làm "bể phản hồi" để instance nào nhận reply cũng giao được cho instance đang chờ.
 
 Cái giá chung: dữ liệu không nhất quán với nguồn, tốn RAM, tốn băng thông mạng (value to). Riêng Redis: một luồng xử lý lệnh nên lệnh chậm (`KEYS`, value vài MB) chặn mọi client; Pub/Sub với rất nhiều channel làm `UNSUBSCRIBE` tốn CPU.
 

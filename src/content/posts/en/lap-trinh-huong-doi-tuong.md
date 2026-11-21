@@ -9,7 +9,7 @@ series: backend-fundamentals
 tags: [class-object, constructor, static, package, access-modifier]
 ---
 
-> **Object-oriented programming** series: **1. Classes, objects, access modifiers** · [2. Immutability, equals/hashCode, final](/en/posts/bat-bien-equals-hashcode-va-final) · [3. Inheritance, encapsulation, polymorphism](/en/posts/ke-thua-dong-goi-va-da-hinh) · [4. Abstract classes and interfaces](/en/posts/abstract-class-va-interface) · [5. UML, class relationships](/en/posts/lap-trinh-huong-doi-tuong-phan-2) · [6. Wrappers, BigDecimal, String](/en/posts/wrapper-bigdecimal-va-string)
+> **Object-oriented programming** series: **1. Classes, objects, access modifiers** · [2. Immutability, equals/hashCode, final](/en/posts/bat-bien-equals-hashcode-va-final) · [3. Inheritance, encapsulation, polymorphism](/en/posts/ke-thua-dong-goi-va-da-hinh) · [4. Abstract classes and interfaces](/en/posts/abstract-class-va-interface) · [5. Wrappers, BigDecimal, String](/en/posts/wrapper-bigdecimal-va-string)
 
 A real backend has hundreds of business concepts (orders, customers, payments...); scatter the data and logic and fixing one thing breaks three others. **Object-oriented programming (OOP)** puts related data and behavior together in an object and draws clear boundaries between parts. This post is the foundation: classes, objects, constructors, `static`, packages and access modifiers; you only need the syntax from [Java basics](/en/posts/java-co-ban).
 
@@ -92,7 +92,7 @@ Start from **`private`** and widen only when you must, because anything `public`
 - Forgetting the no-arg constructor JPA and Jackson need.
 ::::
 
-The rest of the series: immutable objects, `equals`/`hashCode` and `final` in [part 2](/en/posts/bat-bien-equals-hashcode-va-final); inheritance, encapsulation and polymorphism in [part 3](/en/posts/ke-thua-dong-goi-va-da-hinh); abstraction and initialization order in [part 4](/en/posts/abstract-class-va-interface); UML and class relationships in [part 5](/en/posts/lap-trinh-huong-doi-tuong-phan-2); wrappers, `BigDecimal` and `String` in [part 6](/en/posts/wrapper-bigdecimal-va-string).
+The rest of the series: immutable objects, `equals`/`hashCode` and `final` in [part 2](/en/posts/bat-bien-equals-hashcode-va-final); inheritance, encapsulation and polymorphism in [part 3](/en/posts/ke-thua-dong-goi-va-da-hinh); abstraction and initialization order in [part 4](/en/posts/abstract-class-va-interface); wrappers, `BigDecimal` and `String` in [part 5](/en/posts/wrapper-bigdecimal-va-string).
 
 ## 1. Objects and classes
 

@@ -212,7 +212,7 @@ When you add a constant in Java, the **database migration must ship before** the
 ::::deep[Hibernate 6 generates CHECK constraints, and the address component schema example]
 When Hibernate 6 generates the schema, enum columns usually come with a CHECK constraint listing the allowed values (or a native `ENUM` type on MySQL). Adding a constant in Java without a migration that updates the constraint makes INSERTs fail. In production, manage the schema with Flyway/Liquibase, and that migration must ship **before** the deployment that uses the new constant.
 
-The address component schema in [Architecture docs part 2: ADRs and an address component example](/en/posts/adr-va-quality-requirement) is an example of the database guarding its own values: `capture_method`, `verify_status` and `channel` are `text` columns storing constant names, and the first two have a `CHECK (... IN (...))`. An unknown value is rejected at insert time, even from an SQL script that never goes through the Java code. Adding an enum value then means a migration that updates the CHECK.
+An address component schema is an example of the database guarding its own values: `capture_method`, `verify_status` and `channel` are `text` columns storing constant names, and the first two have a `CHECK (... IN (...))`. An unknown value is rejected at insert time, even from an SQL script that never goes through the Java code. Adding an enum value then means a migration that updates the CHECK.
 ::::
 
 ### 3.2. Enums in APIs and how they evolve

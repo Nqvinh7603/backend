@@ -185,7 +185,7 @@ ENTRYPOINT ["java", "-jar", "orders-0.0.1-SNAPSHOT.jar"]
 
 `extract --layers` (Spring Boot 3.3+) chia jar thành bốn thư mục theo tần suất thay đổi: `dependencies`, `spring-boot-loader`, `snapshot-dependencies`, `application`; mỗi `COPY` là một layer. Với app Spring Boot 4.0.9 mình chạy thử: `dependencies` 21 MB, `application` 4 KB, nên sửa code chỉ đẩy layer 4 KB.
 
-Ở CI, stage `build` thường thay bằng bước Maven có sẵn, Dockerfile chỉ copy jar đã test ([bài CI/CD](/posts/ci-cd-pipeline-cho-backend)). Đặt `<finalName>app</finalName>` trong POM để tên jar gọn ([Maven](/posts/maven-va-cau-truc-du-an-spring-boot)).
+Ở CI, stage `build` thường thay bằng bước Maven có sẵn, Dockerfile chỉ copy jar đã test ([bài CI/CD](/posts/ci-cd-pipeline-cho-backend)). Đặt `<finalName>app</finalName>` trong POM để tên jar gọn.
 
 :::tradeoff[Tự viết Dockerfile, buildpacks hay Jib]{level=senior}
 - **Dockerfile tự viết**: kiểm soát mọi thứ, ai cũng đọc được. Đổi lại, team tự giữ best practice và tự vá base image.
@@ -239,7 +239,7 @@ Chi tiết từng vùng ngoài heap, thí nghiệm NMT và cách chọn phần t
 
 **Ý chính:** chạy bằng user thường, để Java là PID 1 bằng `ENTRYPOINT` dạng exec, bật `server.shutdown=graceful`. Healthcheck của Docker hữu ích cho Compose; Kubernetes bỏ qua nó và dùng probe riêng.
 
-- **Non-root**: `USER app` như Dockerfile ở phần 3. Lý do và lỗi "Permission denied" khi ghi volume có ở [bài Linux](/posts/linux-file-system-va-shell).
+- **Non-root**: `USER app` như Dockerfile ở phần 3.
 - **PID 1 và signal**: `docker stop` và Kubernetes gửi SIGTERM tới PID 1, chờ (Docker mặc định 10 giây, Kubernetes 30 giây) rồi SIGKILL. Dạng shell `ENTRYPOINT java -jar app.jar` biến `sh` thành PID 1 và nuốt SIGTERM; cơ chế này có ở [bài hệ điều hành](/posts/he-dieu-hanh-kernel-process-thread).
 - **Graceful shutdown**: mình gửi SIGTERM khi app đang xử lý request 5 giây: request đó vẫn trả 200, request mới bị từ chối ngay (bài tập 2).
 

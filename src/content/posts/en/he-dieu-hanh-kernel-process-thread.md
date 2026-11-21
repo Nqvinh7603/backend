@@ -9,7 +9,7 @@ series: backend-advanced
 tags: [kernel, system-call, process, context-switch, linux-scheduler, cgroups]
 ---
 
-> **Operating systems for backend engineers** series: **1. Kernel, processes and threads** · [2. Virtual memory and the page cache](/en/posts/bo-nho-ao-page-cache-va-jvm) · [3. I/O models and epoll](/en/posts/io-model-epoll-va-file-descriptor) · [4. File systems and the shell](/en/posts/linux-file-system-va-shell)
+> **Operating systems for backend engineers** series: **1. Kernel, processes and threads** · [2. Virtual memory and the page cache](/en/posts/bo-nho-ao-page-cache-va-jvm) · [3. I/O models and epoll](/en/posts/io-model-epoll-va-file-descriptor)
 
 The OS shows up when things go wrong: a load average of 40 with idle CPUs, `unable to create native thread` with plenty of free heap, a pod throttled at low CPU usage, requests cut off on every deploy. This post covers the kernel, system calls, processes, threads, context switches and the scheduler, and connects them to the JVM and to containers. If Java threads are new to you, read [Threads in Java](/en/posts/thread-va-concurrency-co-ban) first.
 

@@ -9,9 +9,9 @@ series: backend-fundamentals
 tags: [wrapper-class, autoboxing, biginteger, bigdecimal, stringbuilder]
 ---
 
-> **Object-oriented programming** series: [1. Classes, objects, access modifiers](/en/posts/lap-trinh-huong-doi-tuong) · [2. Immutability, equals/hashCode, final](/en/posts/bat-bien-equals-hashcode-va-final) · [3. Inheritance, encapsulation, polymorphism](/en/posts/ke-thua-dong-goi-va-da-hinh) · [4. Abstract classes and interfaces](/en/posts/abstract-class-va-interface) · [5. UML, class relationships](/en/posts/lap-trinh-huong-doi-tuong-phan-2) · **6. Wrappers, BigDecimal, String**
+> **Object-oriented programming** series: [1. Classes, objects, access modifiers](/en/posts/lap-trinh-huong-doi-tuong) · [2. Immutability, equals/hashCode, final](/en/posts/bat-bien-equals-hashcode-va-final) · [3. Inheritance, encapsulation, polymorphism](/en/posts/ke-thua-dong-goi-va-da-hinh) · [4. Abstract classes and interfaces](/en/posts/abstract-class-va-interface) · **5. Wrappers, BigDecimal, String**
 
-This post covers three groups of "foundation" classes that a Java backend uses every day and often gets wrong: wrapper classes, `BigInteger`/`BigDecimal`, and `String`/`StringBuilder`. Afterwards you'll avoid the `==` trap, `null` unboxing, wrong money math and O(n²) concatenation. Read [part 2 on immutable objects](/en/posts/bat-bien-equals-hashcode-va-final) first; designing class relationships with UML is in [part 5](/en/posts/lap-trinh-huong-doi-tuong-phan-2).
+This post covers three groups of "foundation" classes that a Java backend uses every day and often gets wrong: wrapper classes, `BigInteger`/`BigDecimal`, and `String`/`StringBuilder`. Afterwards you'll avoid the `==` trap, `null` unboxing, wrong money math and O(n²) concatenation. Read [part 2 on immutable objects](/en/posts/bat-bien-equals-hashcode-va-final) first.
 
 :::summary
 - Wrappers (`Integer`, `Long`...) box a primitive so it works in generics and can be `null`. Wrappers are immutable and `final`.

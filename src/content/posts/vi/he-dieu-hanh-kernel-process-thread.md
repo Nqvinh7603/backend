@@ -9,7 +9,7 @@ series: backend-advanced
 tags: [kernel, system-call, process, context-switch, linux-scheduler, cgroups]
 ---
 
-> Cụm bài **Hệ điều hành cho backend**: **1. Kernel, process và thread** · [2. Bộ nhớ ảo và page cache](/posts/bo-nho-ao-page-cache-va-jvm) · [3. I/O model và epoll](/posts/io-model-epoll-va-file-descriptor) · [4. File system và shell](/posts/linux-file-system-va-shell)
+> Cụm bài **Hệ điều hành cho backend**: **1. Kernel, process và thread** · [2. Bộ nhớ ảo và page cache](/posts/bo-nho-ao-page-cache-va-jvm) · [3. I/O model và epoll](/posts/io-model-epoll-va-file-descriptor)
 
 OS hiện ra khi có sự cố: load average 40 mà CPU rảnh, `unable to create native thread` dù heap còn trống, pod bị throttle dù CPU usage thấp, request bị cắt mỗi lần deploy. Bài này nói về kernel, system call, process, thread, context switch và scheduler, rồi nối chúng với JVM và container. Nên đọc trước [Thread trong Java](/posts/thread-va-concurrency-co-ban).
 

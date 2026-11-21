@@ -9,7 +9,7 @@ series: backend-fundamentals
 tags: [spring-boot, jpa, transaction, idempotency, e-commerce]
 ---
 
-> Cụm bài **Spring MVC từ đầu đến cuối**: [1. Maven và cấu trúc dự án](/posts/maven-va-cau-truc-du-an-spring-boot) · [2. DispatcherServlet và view](/posts/spring-mvc-dispatcherservlet-va-view) · [3. Form và validation](/posts/form-binding-va-validation-spring-mvc) · [4. Form login với Spring Security](/posts/spring-security-form-login) · [5. Session và remember-me](/posts/spring-session-va-remember-me) · [6. Upload file](/posts/upload-file-spring-mvc) · **7. Giỏ hàng và đặt hàng** · [8. Phân trang và lọc động](/posts/phan-trang-va-loc-dong-jpa-specification)
+> Cụm bài **Spring MVC từ đầu đến cuối**: [1. DispatcherServlet và view](/posts/spring-mvc-dispatcherservlet-va-view) · **2. Giỏ hàng và đặt hàng** · [3. Phân trang và lọc động](/posts/phan-trang-va-loc-dong-jpa-specification)
 
 Giỏ hàng trông đơn giản, nhưng là nơi một web bán hàng dễ mất tiền nhất: tổng sai, bán quá số hàng trong kho, khách bấm "Đặt hàng" hai lần ra hai đơn. Bài này dựng module giỏ hàng và đặt hàng bằng Spring Boot 3 và JPA, sửa các lỗi hay gặp trong bản làm theo hướng dẫn cơ bản. Đọc xong, bạn thiết kế được mô hình dữ liệu và viết được hàm đặt hàng đúng khi nhiều người mua cùng lúc.
 
@@ -210,7 +210,7 @@ Bản cơ bản giữ cột `sum` trong `cart`, mỗi lần thêm thì `+1`, xo�
 
 Xoá một dòng: form POST tới `/cart/items/{itemId}/delete` kèm CSRF token. Service nạp **giỏ của user hiện tại** rồi `cart.remove(itemId)`, nên một `itemId` thuộc giỏ người khác không xoá được gì. Bản cơ bản tìm cart detail theo id gửi lên rồi xoá thẳng, ai đoán được id là xoá được dòng của người khác (lỗi IDOR, insecure direct object reference: truy cập đối tượng chỉ bằng id mà không kiểm quyền sở hữu).
 
-Thêm vào giỏ bằng AJAX (không tải lại trang) vẫn phải gửi CSRF token, lần này trong header. Thymeleaf in token ra thẻ meta, JavaScript đọc và gắn vào `fetch`; chi tiết CSRF xem [phần 4](/posts/spring-security-form-login).
+Thêm vào giỏ bằng AJAX (không tải lại trang) vẫn phải gửi CSRF token, lần này trong header. Thymeleaf in token ra thẻ meta, JavaScript đọc và gắn vào `fetch`.
 
 ```javascript
 const token = document.querySelector('meta[name="_csrf"]').content;
@@ -224,7 +224,7 @@ await fetch('/cart/items', { method: 'POST', headers: { [header]: token },
 **Ý chính:** giỏ trong DB sống qua nhiều thiết bị và lần đăng nhập; giỏ trong session nhẹ và cho khách chưa đăng nhập dùng. Web thật thường kết hợp: khách vãng lai dùng session hoặc cookie, đăng nhập thì gộp vào giỏ DB.
 
 :::tradeoff[Giỏ hàng trong session hay trong database]{level=mid}
-- **Session**: không cần bảng, khách chưa đăng nhập vẫn dùng được. Nhưng mất khi session hết hạn, không thấy trên điện thoại khác, làm session to (mỗi request phải đọc nó, xem [phần 5](/posts/spring-session-va-remember-me)), và không thống kê được "bỏ giỏ".
+- **Session**: không cần bảng, khách chưa đăng nhập vẫn dùng được. Nhưng mất khi session hết hạn, không thấy trên điện thoại khác, làm session to (mỗi request phải đọc nó), và không thống kê được "bỏ giỏ".
 - **Database**: bền, đồng bộ giữa thiết bị, làm được email nhắc giỏ bỏ dở. Nhưng mỗi thao tác là một lần ghi DB, và cần dọn giỏ rác.
 - **Kết hợp**: giỏ khách vãng lai giữ trong session hoặc một bảng có khoá là cookie ẩn danh. Lúc đăng nhập, gộp từng dòng vào giỏ DB bằng chính `Cart.add` (cộng số lượng nếu trùng), rồi xoá giỏ tạm.
 :::
@@ -271,7 +271,7 @@ Ba quyết định trong luồng này:
 - **Trừ kho nguyên tử**: `UPDATE ... WHERE stock >= :qty` để DB vừa kiểm vừa trừ trong một bước, khoá dòng trong lúc làm. Trả về 0 dòng nghĩa là không đủ hàng. Bản cơ bản không trừ kho (chính tác giả nhận đây là thiếu sót).
 - **Rollback**: ném `OutOfStockException` (unchecked) thì Spring rollback cả transaction: kho của các dòng trước được trả lại, đơn không được tạo, giỏ còn nguyên.
 
-Sau khi đặt xong, controller redirect sang trang cảm ơn (mẫu Post/Redirect/Get, xem [phần 2](/posts/spring-mvc-dispatcherservlet-va-view)), nên F5 không gửi lại form.
+Sau khi đặt xong, controller redirect sang trang cảm ơn (mẫu Post/Redirect/Get, xem [phần 1](/posts/spring-mvc-dispatcherservlet-va-view)), nên F5 không gửi lại form.
 
 :::tradeoff[Trừ kho: UPDATE có điều kiện, optimistic hay pessimistic lock]{level=senior}
 - **UPDATE có điều kiện** (lab dùng): một câu SQL, không đọc trước, không retry. Hợp khi quy tắc gói được trong `WHERE` (còn đủ hàng).
@@ -360,7 +360,7 @@ stateDiagram-v2
 Lịch sử mua của user: `@EntityGraph(attributePaths = "lines")` trên `findByUserIdOrderByIdDesc` cho Hibernate sinh **một** câu `left join order_line`, thay vì 1 câu lấy đơn + N câu lấy dòng (N+1, xem [bài N+1](/posts/jpa-persistence-context-va-n-plus-1)). Với `spring.jpa.open-in-view=false`, thiếu graph này thì view đụng `order.lines` sẽ ném `LazyInitializationException`; test `historyLoadsLinesOutsideTransaction` kiểm đúng điều đó.
 
 :::pitfall[Phân trang danh sách đơn kèm fetch collection]{level=senior}
-Thêm `@EntityGraph(attributePaths = "lines")` vào một query **có `Pageable`** thì SQL không còn `LIMIT` được nữa (một đơn ra nhiều dòng join). Hibernate 6 cảnh báo `HHH90003004: firstResult/maxResults specified with collection fetch; applying in memory`: nó tải **mọi** đơn khớp điều kiện vào RAM rồi cắt trang. Trang admin vẫn chạy với dữ liệu test, rồi sập khi có trăm nghìn đơn. Cách làm: phân trang trên `orders` không fetch dòng (bảng admin chỉ cần tổng và trạng thái), hoặc lấy trang id trước rồi nạp dòng bằng `where order_id in (...)`. Phân trang chi tiết ở [phần 8](/posts/phan-trang-va-loc-dong-jpa-specification).
+Thêm `@EntityGraph(attributePaths = "lines")` vào một query **có `Pageable`** thì SQL không còn `LIMIT` được nữa (một đơn ra nhiều dòng join). Hibernate 6 cảnh báo `HHH90003004: firstResult/maxResults specified with collection fetch; applying in memory`: nó tải **mọi** đơn khớp điều kiện vào RAM rồi cắt trang. Trang admin vẫn chạy với dữ liệu test, rồi sập khi có trăm nghìn đơn. Cách làm: phân trang trên `orders` không fetch dòng (bảng admin chỉ cần tổng và trạng thái), hoặc lấy trang id trước rồi nạp dòng bằng `where order_id in (...)`. Phân trang chi tiết ở [phần 3](/posts/phan-trang-va-loc-dong-jpa-specification).
 :::
 
 ## Bài tập

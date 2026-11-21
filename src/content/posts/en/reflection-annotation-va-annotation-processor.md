@@ -252,7 +252,7 @@ public class ToStringProcessor extends AbstractProcessor {
 :::pitfall[Since JDK 23, processors on the classpath no longer run by themselves]{level=senior}
 `javac` used to find and run every processor on the classpath (JDK 21 only prints the warning "A future release of javac may disable annotation processing..."). Since JDK 23, by default it **doesn't run** them unless processors are declared explicitly. Running the same command on JDK 25: the generated class is missing and the build fails with `cannot find symbol`.
 
-The right setup for every version: declare processors in `annotationProcessorPaths` of `maven-compiler-plugin` (or `--processor-path`, or `-proc:full` to keep the old behaviour). Lombok, MapStruct, the Hibernate metamodel generator and the Spring Boot configuration processor all need this when you upgrade the JDK. The Maven configuration is in [Maven and project structure](/en/posts/maven-va-cau-truc-du-an-spring-boot).
+The right setup for every version: declare processors in `annotationProcessorPaths` of `maven-compiler-plugin` (or `--processor-path`, or `-proc:full` to keep the old behaviour). Lombok, MapStruct, the Hibernate metamodel generator and the Spring Boot configuration processor all need this when you upgrade the JDK.
 :::
 
 ::::deep[How Lombok differs from an ordinary annotation processor]

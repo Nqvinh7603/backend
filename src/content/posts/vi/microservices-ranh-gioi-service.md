@@ -9,7 +9,7 @@ series: system-design
 tags: [microservices, bounded-context, service-discovery, api-gateway, strangler-fig]
 ---
 
-> Cụm bài **Microservices trong system design**: **1. Ranh giới service** · [2. Distributed transaction: 2PC, saga, outbox](/posts/distributed-transaction-saga-2pc-outbox) · [3. Case study: hệ thống liveness](/posts/thiet-ke-he-thong-liveness-heartbeat)
+> Cụm bài **Microservices trong system design**: **1. Ranh giới service** · [2. Distributed transaction: 2PC, saga, outbox](/posts/distributed-transaction-saga-2pc-outbox)
 
 Chia sai ranh giới là lỗi đắt nhất của microservices: service gọi nhau liên tục, mỗi tính năng phải sửa năm repo, và transaction trải qua nhiều database. Bài này đi từ "có nên tách không" tới cách tìm ranh giới và tách dần từ monolith mà không làm hỏng việc deploy hằng ngày. Phần DDD chiến thuật (aggregate, package) có ở bài [DDD và cấu trúc package](/posts/ddd-va-cau-truc-package).
 

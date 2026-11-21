@@ -358,7 +358,7 @@ No single layer is enough, because there's always a batch job, a hand-written fi
 | Schema | Primary key `(flight_id, seat_code)`, CHECK tying status to `booking_id`, `CHECK (booked <= sell_limit)`, a partial unique index on active tickets ([part 3](/en/posts/dat-ve-may-bay-booking-ledger-lich-su)) | Bugs in code, manual scripts |
 | Operations | Periodic reconciliation queries + alerts | Drift between tables that constraints can't express |
 
-When what you hold is a time range (a room by the night, a meeting room by the slot), `UNIQUE` can't express "no overlap". PostgreSQL enforces it at the schema layer with a GiST exclusion constraint (`EXCLUDE USING gist (room_id WITH =, during WITH &&)`); see [Index types beyond the B-tree](/en/posts/cac-loai-index-gin-gist-lsm-bitmap).
+When what you hold is a time range (a room by the night, a meeting room by the slot), `UNIQUE` can't express "no overlap". PostgreSQL enforces it at the schema layer with a GiST exclusion constraint (`EXCLUDE USING gist (room_id WITH =, during WITH &&)`).
 
 ::::deep[An example reconciliation query]
 Find seats marked `BOOKED` with no active ticket (the same idea works for a counter that disagrees with the tickets issued):

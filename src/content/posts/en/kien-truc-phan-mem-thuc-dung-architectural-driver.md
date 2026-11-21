@@ -9,7 +9,7 @@ series: system-design
 tags: [software-architecture, architectural-drivers, quality-attributes, pragmatism, architect-role]
 ---
 
-This post answers "what do we base an architecture on?" without naming a single technology. Afterwards you can list a project's drivers, see how they pull on each other, and defend a "simple first" decision in front of someone who loves microservices. Documenting decisions (ADRs, quality scenarios) lives in the post on [ADRs and quality requirements](/en/posts/adr-va-quality-requirement); weighing trade-offs lives in [analysing trade-offs like a senior](/en/posts/phan-tich-trade-off-nhu-senior).
+This post answers "what do we base an architecture on?" without naming a single technology. Afterwards you can list a project's drivers, see how they pull on each other, and defend a "simple first" decision in front of someone who loves microservices. Weighing trade-offs lives in [analysing trade-offs like a senior](/en/posts/phan-tich-trade-off-nhu-senior).
 
 :::summary
 - You don't pick an architecture by gut feeling or by copying another company, but from **architectural drivers**: functional requirements, business constraints, technical constraints, quality attributes.
@@ -236,7 +236,7 @@ The three ideas most worth remembering:
 ::::
 
 ::::deep[How I record a decision with WHY/WHAT/HOW/WITH]
-Each big decision records five things, usually in an ADR (template in the post on [ADRs and quality requirements](/en/posts/adr-va-quality-requirement)):
+Each big decision records five things, usually in an ADR:
 
 1. **Context (WHY/WHAT):** which drivers push, with which numbers.
 2. **Choice (HOW/WITH):** what we chose, first as a class of solution, then a product.
@@ -286,7 +286,7 @@ flowchart TB
   P --> R[National prescription registry]
 ```
 
-This is my own reasoning from the driver table, not the only answer. What's worth defending when challenged: modules follow business areas (found with the workshops in the post on [discovering the domain](/en/posts/kham-pha-domain-event-storming-domain-storytelling)), each module owns its schema, and modules call each other through in-code interfaces, never reading each other's tables. When clinics grow into the hundreds, a second team appears, or availability goes to 99.9%, revisit each driver and split exactly where needed.
+This is my own reasoning from the driver table, not the only answer. What's worth defending when challenged: modules follow business areas (found with domain discovery workshops), each module owns its schema, and modules call each other through in-code interfaces, never reading each other's tables. When clinics grow into the hundreds, a second team appears, or availability goes to 99.9%, revisit each driver and split exactly where needed.
 
 ## Exercises
 

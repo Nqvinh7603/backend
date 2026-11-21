@@ -9,8 +9,6 @@ series: backend-advanced
 tags: [b-plus-tree, clustered-index, heap-table, primary-key-design, index-bloat, unique-index]
 ---
 
-> **Indexes in depth** series: **1. Inside an index** · [2. Index types beyond the B-tree](/en/posts/cac-loai-index-gin-gist-lsm-bitmap)
-
 This post goes below "add an index and it gets faster": what a B+tree stores, where InnoDB and PostgreSQL put the row, and why a UUIDv4 primary key is slow. Afterwards you can pick a primary key, read a composite-index plan correctly and know when to rebuild. Every number comes from real runs on PostgreSQL 16 and MySQL 8.4.
 
 Read first: [Indexes, EXPLAIN, N+1 and pagination](/en/posts/database-phan-3) (leftmost prefix, covering indexes, sargability). The hands-on parts on hash indexes, `LIKE`, composite column order and `INCLUDE` live in the [index lab on the airline dataset](/en/posts/explain-analyze-postgres-thuc-hanh) and aren't repeated here.

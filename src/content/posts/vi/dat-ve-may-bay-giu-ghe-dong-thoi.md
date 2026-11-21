@@ -358,7 +358,7 @@ Không lớp nào đủ một mình, vì luôn có batch job, script sửa tay h
 | Schema | Khoá chính `(flight_id, seat_code)`, CHECK nối trạng thái với `booking_id`, `CHECK (booked <= sell_limit)`, unique index một phần trên vé còn hiệu lực ([phần 3](/posts/dat-ve-may-bay-booking-ledger-lich-su)) | Bug trong code, script sửa tay |
 | Vận hành | Truy vấn đối soát định kỳ + cảnh báo | Sai lệch giữa các bảng mà ràng buộc không diễn tả được |
 
-Khi thứ cần giữ là một khoảng thời gian (phòng theo đêm, phòng họp theo khung giờ), `UNIQUE` không diễn tả được "không chồng lấn". PostgreSQL làm được ở tầng schema bằng exclusion constraint trên GiST (`EXCLUDE USING gist (room_id WITH =, during WITH &&)`), xem [Các loại index ngoài B-tree](/posts/cac-loai-index-gin-gist-lsm-bitmap).
+Khi thứ cần giữ là một khoảng thời gian (phòng theo đêm, phòng họp theo khung giờ), `UNIQUE` không diễn tả được "không chồng lấn". PostgreSQL làm được ở tầng schema bằng exclusion constraint trên GiST (`EXCLUDE USING gist (room_id WITH =, during WITH &&)`).
 
 ::::deep[Ví dụ truy vấn đối soát]
 Tìm ghế `BOOKED` mà không có vé còn hiệu lực (tương tự cho bộ đếm lệch so với số vé đã xuất):

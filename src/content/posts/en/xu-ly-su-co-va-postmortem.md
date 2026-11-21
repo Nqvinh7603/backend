@@ -235,7 +235,7 @@ Take 2–3 thread dumps a few seconds apart: threads stuck in the same place acr
 | Cache stampede | hot key expires, DB spikes with cache misses | restore the cache, cap load on the DB | single-flight, jittered TTLs ([cache incidents](/en/posts/su-co-cache-avalanche-breakdown-penetration)) |
 | Retry storm | calls to a downstream are many times real traffic | cut retries, open the circuit breaker | retry at one layer, backoff + jitter, budgets ([retries](/en/posts/timeout-retry-va-circuit-breaker)) |
 | Memory leak / OOMKilled | heap after GC keeps rising; `OOMKilled`, exit 137 | heap dump, then restart, raise the limit temporarily | find what holds references ([JVM in containers](/en/posts/bo-nho-ao-page-cache-va-jvm)) |
-| Disk full | `No space left on device` | clean old logs, `lsof +L1` | log rotation, alert at 80% ([file system](/en/posts/linux-file-system-va-shell)) |
+| Disk full | `No space left on device` | clean old logs, `lsof +L1` | log rotation, alert at 80% |
 | Certificate expiry | TLS errors everywhere at one exact moment | renew and reload | automatic renewal + alert 30 days ahead ([TLS](/en/posts/mang-may-tinh-cho-backend-tcp-dns-tls)) |
 | Clock / time-zone bug | failures at midnight, month end; numbers off by 7 hours | stop the bad job, repair data | store `Instant`, inject a `Clock` ([time zones](/en/posts/datetime-timezone-cho-backend)) |
 

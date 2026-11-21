@@ -9,7 +9,7 @@ series: backend-fundamentals
 tags: [class-object, constructor, static, package, access-modifier]
 ---
 
-> Cụm bài **Lập trình hướng đối tượng**: **1. Class, object, access modifier** · [2. Bất biến, equals/hashCode, final](/posts/bat-bien-equals-hashcode-va-final) · [3. Kế thừa, đóng gói, đa hình](/posts/ke-thua-dong-goi-va-da-hinh) · [4. Abstract class, interface](/posts/abstract-class-va-interface) · [5. UML, quan hệ giữa class](/posts/lap-trinh-huong-doi-tuong-phan-2) · [6. Wrapper, BigDecimal, String](/posts/wrapper-bigdecimal-va-string)
+> Cụm bài **Lập trình hướng đối tượng**: **1. Class, object, access modifier** · [2. Bất biến, equals/hashCode, final](/posts/bat-bien-equals-hashcode-va-final) · [3. Kế thừa, đóng gói, đa hình](/posts/ke-thua-dong-goi-va-da-hinh) · [4. Abstract class, interface](/posts/abstract-class-va-interface) · [5. Wrapper, BigDecimal, String](/posts/wrapper-bigdecimal-va-string)
 
 Backend thật có hàng trăm khái niệm nghiệp vụ (đơn hàng, khách hàng, thanh toán...); dữ liệu và logic rải rác thì sửa một chỗ hỏng ba chỗ. **Lập trình hướng đối tượng (OOP)** gom dữ liệu và hành vi liên quan vào một object và đặt ranh giới rõ giữa các phần. Bài này là phần nền: class, object, constructor, `static`, package và access modifier; chỉ cần biết cú pháp ở [Java cơ bản](/posts/java-co-ban).
 
@@ -92,7 +92,7 @@ Bắt đầu từ **`private`** và chỉ mở khi thật cần, vì thứ đã 
 - Quên constructor không tham số mà JPA, Jackson cần.
 ::::
 
-Các phần sau của cụm: object bất biến, `equals`/`hashCode` và `final` ở [phần 2](/posts/bat-bien-equals-hashcode-va-final); kế thừa, đóng gói, đa hình ở [phần 3](/posts/ke-thua-dong-goi-va-da-hinh); trừu tượng và thứ tự khởi tạo ở [phần 4](/posts/abstract-class-va-interface); UML và quan hệ giữa class ở [phần 5](/posts/lap-trinh-huong-doi-tuong-phan-2); wrapper, `BigDecimal`, `String` ở [phần 6](/posts/wrapper-bigdecimal-va-string).
+Các phần sau của cụm: object bất biến, `equals`/`hashCode` và `final` ở [phần 2](/posts/bat-bien-equals-hashcode-va-final); kế thừa, đóng gói, đa hình ở [phần 3](/posts/ke-thua-dong-goi-va-da-hinh); trừu tượng và thứ tự khởi tạo ở [phần 4](/posts/abstract-class-va-interface); wrapper, `BigDecimal`, `String` ở [phần 5](/posts/wrapper-bigdecimal-va-string).
 
 ## 1. Object và class
 

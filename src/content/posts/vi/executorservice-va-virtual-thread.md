@@ -244,7 +244,7 @@ Cách xử lý: task "bắn và quên" thì dùng `execute` hoặc tự `try/cat
 
 Tách pool theo loại việc (**bulkhead**, như vách ngăn khoang tàu): một pool cho payment, một cho email. Payment chậm chỉ làm cạn pool của nó. `@Scheduled` của Spring mặc định chỉ có một thread, xem bài [Cron job](/posts/cron-job).
 
-Ở hàng triệu task mỗi giây, chính hàng đợi giữa các thread thành nút thắt (`ArrayBlockingQueue` dùng một `ReentrantLock` cho cả put lẫn take). LMAX Disruptor thay nó bằng ring buffer cấp phát sẵn, CAS và padding chống false sharing; so sánh và khi nào đáng dùng ở [Hệ thống liveness: timing wheel và LMAX Disruptor](/posts/he-thong-liveness-timing-wheel-va-disruptor).
+Ở hàng triệu task mỗi giây, chính hàng đợi giữa các thread thành nút thắt (`ArrayBlockingQueue` dùng một `ReentrantLock` cho cả put lẫn take). LMAX Disruptor thay nó bằng ring buffer cấp phát sẵn, CAS và padding chống false sharing.
 
 ### Tắt pool đúng cách
 

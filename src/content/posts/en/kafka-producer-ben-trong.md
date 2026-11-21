@@ -9,7 +9,7 @@ series: backend-advanced
 tags: [kafka-producer, batching, sticky-partitioner, kafka-transactions, zombie-fencing, spring-kafka]
 ---
 
-> **Kafka internals** series: **1. Inside the producer** · [2. Serialization and Schema Registry](/en/posts/kafka-serialization-va-schema-registry) · [3. Consumer groups, rebalancing and liveness](/en/posts/kafka-consumer-group-rebalance-va-liveness)
+> **Kafka internals** series: **1. Inside the producer** · [2. Consumer groups, rebalancing and liveness](/en/posts/kafka-consumer-group-rebalance-va-liveness)
 
 The post on [why Kafka is fast and durable](/en/posts/kafka-vi-sao-nhanh-va-ben) covered `acks`, ISR, batching and the idempotent producer as ideas. This one opens up the Java producer: what `send()` really does, the numbers you get when you tune `linger.ms` and compression, how the partitioner picks a partition, and how Kafka transactions work underneath. Afterwards you can explain why `send()` can hang for 60 seconds and why one open transaction freezes `read_committed` consumers.
 

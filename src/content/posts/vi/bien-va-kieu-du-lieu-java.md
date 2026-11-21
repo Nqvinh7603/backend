@@ -9,7 +9,7 @@ series: backend-fundamentals
 tags: [primitive-types, type-casting, wrapper-classes, autoboxing, integer-overflow]
 ---
 
-> Cụm bài **Java cơ bản**: [1. JVM và JDK](/posts/java-co-ban) · [2. Hello World và ba loại lỗi](/posts/hello-world-va-ba-loai-loi-java) · **3. Biến và kiểu dữ liệu** · [4. Toán tử và rẽ nhánh](/posts/toan-tu-va-re-nhanh-java) · [5. Vòng lặp và hàm](/posts/java-co-ban-phan-2) · [6. Mảng và chuỗi](/posts/mang-va-chuoi-java) · [7. Console và file text](/posts/doc-ghi-file-java) · [8. Byte stream và serialization](/posts/byte-stream-va-serialization)
+> Cụm bài **Java cơ bản**: [1. JVM và JDK](/posts/java-co-ban) · [2. Hello World và ba loại lỗi](/posts/hello-world-va-ba-loai-loi-java) · **3. Biến và kiểu dữ liệu** · [4. Toán tử và rẽ nhánh](/posts/toan-tu-va-re-nhanh-java) · [5. Vòng lặp và hàm](/posts/java-co-ban-phan-2) · [6. Mảng và chuỗi](/posts/mang-va-chuoi-java)
 
 Chọn sai kiểu dữ liệu sinh ra những bug khó thấy nhất: tràn số không báo lỗi, tiền tính bằng `double` bị lệch, ép kiểu mất dữ liệu âm thầm. Đọc xong, bạn chọn được đúng kiểu, biết primitive và reference nằm đâu trong bộ nhớ, và ép kiểu mà không mất dữ liệu. Nên đọc trước [bài về JVM](/posts/java-co-ban) và [Hello World](/posts/hello-world-va-ba-loai-loi-java); hệ nhị phân và bù hai nằm ở bài tiếp theo, [toán tử và rẽ nhánh](/posts/toan-tu-va-re-nhanh-java), cạnh các toán tử bit.
 
@@ -477,7 +477,7 @@ static java.util.Map<Integer, Integer> withdraw(int amount) {
 Tham lam (lấy tối đa tờ lớn nhất rồi mới xuống tờ nhỏ hơn) tối ưu với bộ 500, 200, 100, 20, 10, 5, 2, 1, vì đây là hệ mệnh giá "chuẩn" (canonical). Với bộ bất kỳ, ví dụ {1, 3, 4} và số tiền 6, tham lam cho 4+1+1 (3 tờ) trong khi tối ưu là 3+3 (2 tờ). Lúc đó phải dùng quy hoạch động.
 :::
 
-- **2.12. Lên đơn hàng** (chỉ có trong bản slide thứ hai): nhập tên, giá, số lượng của 3 sản phẩm, tính giá trung bình và tổng tiền đơn hàng. Điểm chính: tiền dùng `BigDecimal`, và mọi giá trị đọc bằng `nextLine()` rồi tự parse để tránh lỗi trộn `nextInt` với `nextLine` (giải thích ở [bài nhập xuất console và file](/posts/doc-ghi-file-java)).
+- **2.12. Lên đơn hàng** (chỉ có trong bản slide thứ hai): nhập tên, giá, số lượng của 3 sản phẩm, tính giá trung bình và tổng tiền đơn hàng. Điểm chính: tiền dùng `BigDecimal`, và mọi giá trị đọc bằng `nextLine()` rồi tự parse để tránh lỗi trộn `nextInt` với `nextLine`.
 
 ::::deep[Lời giải 2.12]
 ```java

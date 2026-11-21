@@ -9,7 +9,7 @@ series: backend-advanced
 tags: [virtual-memory, page-cache, oom-killer, jvm-memory, false-sharing, cpu-cache]
 ---
 
-> Cụm bài **Hệ điều hành cho backend**: [1. Kernel, process và thread](/posts/he-dieu-hanh-kernel-process-thread) · **2. Bộ nhớ ảo và page cache** · [3. I/O model và epoll](/posts/io-model-epoll-va-file-descriptor) · [4. File system và shell](/posts/linux-file-system-va-shell)
+> Cụm bài **Hệ điều hành cho backend**: [1. Kernel, process và thread](/posts/he-dieu-hanh-kernel-process-thread) · **2. Bộ nhớ ảo và page cache** · [3. I/O model và epoll](/posts/io-model-epoll-va-file-descriptor)
 
 Pod Java bị `OOMKilled` dù heap mới dùng một nửa; `free -m` báo còn 200 MB "free" mà không ai lo; hai thread tăng hai biến khác nhau lại chậm gấp ba. Cả ba đến từ cách OS và CPU quản lý bộ nhớ. Đọc xong, bạn giải thích được từng cái, kèm cách tính memory limit cho một service Java. Nên đọc trước [phần 1](/posts/he-dieu-hanh-kernel-process-thread) (process, kernel mode).
 

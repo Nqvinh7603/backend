@@ -149,7 +149,7 @@ Khi thay đổi chạm method public hay kiểu dữ liệu dùng chung, mở ID
 
 ## 3. Quy trình
 
-**Ý chính:** thay đổi nhỏ → peer review bất đồng bộ trên MR; thay đổi lớn → group review trong một buổi. Tác giả chịu phần lớn trách nhiệm: tự review, viết mô tả, chỉ gán reviewer khi CI xanh. Code do AI agent viết cũng vậy: tác giả tự kiểm chứng trước khi nhờ review ([làm việc với AI coding agent](/posts/lam-viec-voi-ai-coding-agent-cho-backend)).
+**Ý chính:** thay đổi nhỏ → peer review bất đồng bộ trên MR; thay đổi lớn → group review trong một buổi. Tác giả chịu phần lớn trách nhiệm: tự review, viết mô tả, chỉ gán reviewer khi CI xanh. Code do AI agent viết cũng vậy: tác giả tự kiểm chứng trước khi nhờ review.
 
 Peer review cần một (hoặc hai) reviewer. Group review: tác giả trình bày thiết kế và điểm rủi ro cho nhóm liên quan. Với thay đổi kiến trúc, nên duyệt design doc **trước** khi viết code, để buổi review code không thành buổi cãi thiết kế.
 

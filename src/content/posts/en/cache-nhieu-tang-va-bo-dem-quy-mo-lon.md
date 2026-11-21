@@ -118,7 +118,7 @@ A response with user-specific data (cart, balance) that lacks `Cache-Control: pr
 
 - **Speeding up**: read from RAM instead of disk and recomputation.
 - **Buffering**: a place to hold data temporarily before passing it to another component, for example collecting counter increments and writing them to the DB in batches. A buffer is not a cache: data in a buffer **doesn't exist** anywhere else yet, so if you lose it, it's really gone. A message queue is a durable buffer.
-- **Sharing data**: instances share sessions, results or replies. For example, request-reply over Kafka uses Redis as a "reply pool" so whichever instance receives the reply can hand it to the instance that's waiting; the full analysis is in the [request-reply over Kafka case study](/en/posts/kafka-request-reply-case-study).
+- **Sharing data**: instances share sessions, results or replies. For example, request-reply over Kafka uses Redis as a "reply pool" so whichever instance receives the reply can hand it to the instance that's waiting.
 
 The shared costs: data inconsistent with the source, RAM, and network bandwidth (big values). Redis in particular: one thread processes commands, so a slow command (`KEYS`, values of several MB) blocks every client; Pub/Sub with a huge number of channels makes `UNSUBSCRIBE` CPU-heavy.
 

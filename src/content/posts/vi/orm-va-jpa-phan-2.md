@@ -612,7 +612,7 @@ Vì sao nên **tắt**:
 Tắt bằng `spring.jpa.open-in-view=false`. Chỗ nào từng dựa vào nó sẽ ném `LazyInitializationException`, và đó là điều tốt: nó chỉ đúng chỗ cần fetch join, entity graph hoặc DTO projection trong service.
 :::
 
-Cùng gốc vấn đề: entity cất vào HTTP session cũng mất persistence context ở request sau, chạm field lazy là lỗi; [bài session và remember-me](/posts/spring-session-va-remember-me) giải thích vì sao session chỉ nên giữ id hoặc DTO.
+Cùng gốc vấn đề: entity cất vào HTTP session cũng mất persistence context ở request sau, chạm field lazy là lỗi; vì vậy session chỉ nên giữ id hoặc DTO.
 
 ## Bài tập
 

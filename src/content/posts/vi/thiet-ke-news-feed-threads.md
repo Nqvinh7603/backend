@@ -238,7 +238,7 @@ Cách làm thực tế: chọn ngưỡng sao cho thời gian fan-out một bài 
 
 - **Heartbeat** = mở app hoặc làm mới feed. Định nghĩa "hoạt động" là quyết định nghiệp vụ (đăng nhập trong 7 ngày, ví dụ).
 - **Quá nhiều lượt**: 50M DAU × vài chục lần/ngày. Chặn bằng `SET user:active:{id} <ts> NX EX 86400`: chỉ lần đầu trong ngày mới đi tiếp vào hệ thống, các lần sau dừng ở Redis.
-- **Lần đầu trong ngày** phát sự kiện vào topic `user-status`; **segmentation service** cập nhật tập user hoạt động. Sau 7 ngày không có sự kiện, user thành "không hoạt động" (đây chính là bài toán [liveness và timing wheel](/posts/he-thong-liveness-timing-wheel-va-disruptor) ở quy mô ngày).
+- **Lần đầu trong ngày** phát sự kiện vào topic `user-status`; **segmentation service** cập nhật tập user hoạt động. Sau 7 ngày không có sự kiện, user thành "không hoạt động" (đây chính là bài toán liveness và timing wheel ở quy mô ngày).
 - **User quay lại sau thời gian dài**: inbox rỗng. Lần đầu dựng feed bằng pull, ghi kết quả vào inbox, từ đó nhận push như bình thường.
 
 :::tradeoff[Theo dõi user hoạt động: tiết kiệm lớn, thêm độ phức tạp]{level=mid}

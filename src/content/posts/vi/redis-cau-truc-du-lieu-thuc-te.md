@@ -405,7 +405,7 @@ Claim nguyên tử mới chặn được xử lý trùng. Hai lỗ hổng lớn 
 5. **Mất dữ liệu Redis** (failover bất đồng bộ, flush nhầm): lưới an toàn quét DB ở bước 1 cũng cứu trường hợp này. Đây là lý do Redis không nên là nơi duy nhất biết "cuốc nào cần huỷ".
 6. **Một ZSET khổng lồ trên Cluster** là một key trên một node. Nếu hàng triệu phần tử, chia thành nhiều key theo bucket (`order:pending-timeout:{0..15}` theo hash của orderId), mỗi worker quét các bucket.
 
-Khi timer bị đặt lại liên tục (1 triệu thiết bị gửi heartbeat, ~333K lần mỗi giây), mỗi lần là một round trip tới Redis; so sánh ZSET với timing wheel trong bộ nhớ ở [Hệ thống liveness: từ Redis sorted set đến timing wheel và LMAX Disruptor](/posts/he-thong-liveness-timing-wheel-va-disruptor).
+Khi timer bị đặt lại liên tục (1 triệu thiết bị gửi heartbeat, ~333K lần mỗi giây), mỗi lần là một round trip tới Redis.
 ::::
 
 ## 9. Thói quen tốt khi dùng Redis

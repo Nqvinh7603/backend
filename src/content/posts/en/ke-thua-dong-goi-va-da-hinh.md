@@ -9,7 +9,7 @@ series: backend-fundamentals
 tags: [inheritance, encapsulation, polymorphism, dynamic-dispatch, method-overloading, downcasting]
 ---
 
-> **Object-oriented programming** series: [1. Classes, objects, access modifiers](/en/posts/lap-trinh-huong-doi-tuong) · [2. Immutability, equals/hashCode, final](/en/posts/bat-bien-equals-hashcode-va-final) · **3. Inheritance, encapsulation, polymorphism** · [4. Abstract classes and interfaces](/en/posts/abstract-class-va-interface) · [5. UML, class relationships](/en/posts/lap-trinh-huong-doi-tuong-phan-2) · [6. Wrappers, BigDecimal, String](/en/posts/wrapper-bigdecimal-va-string)
+> **Object-oriented programming** series: [1. Classes, objects, access modifiers](/en/posts/lap-trinh-huong-doi-tuong) · [2. Immutability, equals/hashCode, final](/en/posts/bat-bien-equals-hashcode-va-final) · **3. Inheritance, encapsulation, polymorphism** · [4. Abstract classes and interfaces](/en/posts/abstract-class-va-interface) · [5. Wrappers, BigDecimal, String](/en/posts/wrapper-bigdecimal-va-string)
 
 Inheritance reuses code, polymorphism lets you add a new kind of thing without touching old code, and encapsulation keeps every object valid; misused, deep hierarchies turn fragile and business logic scatters everywhere. After this post you can explain `extends`/`super`/`@Override`, how the JVM picks a method at runtime, and the traps interviewers like. Read [part 1](/en/posts/lap-trinh-huong-doi-tuong) first (classes, constructors, access modifiers); abstraction and object initialization order are in [part 4](/en/posts/abstract-class-va-interface).
 
@@ -200,7 +200,7 @@ This is the *fragile base class* problem: change the parent's internals and the 
 :::
 
 :::tradeoff[Composition vs inheritance]{level=mid}
-**Favor composition** (wrap an object and delegate to it, see [part 5](/en/posts/lap-trinh-huong-doi-tuong-phan-2)). Inherit only for a genuine is-a relationship that respects the **Liskov Substitution Principle**: anywhere a parent is used, a child must work without changing the behavior. The famous counterexample: `Square extends Rectangle` (see right below).
+**Favor composition** (wrap an object and delegate to it). Inherit only for a genuine is-a relationship that respects the **Liskov Substitution Principle**: anywhere a parent is used, a child must work without changing the behavior. The famous counterexample: `Square extends Rectangle` (see right below).
 :::
 
 ### Example: the quadrilateral tree and the limits of "is-a"
@@ -559,7 +559,7 @@ What to notice:
 A senior reviewer's notes:
 
 - `Person → Employee → Manager` is the textbook example and often wrong in real life. "Manager" is a **role** that can change (promotions), not a fixed type. Java can't change the class of a live object, so a promotion means creating a new object and losing its identity.
-- A sturdier design gives `Employee` a `Position` or `Role` field (composition, see [part 5](/en/posts/lap-trinh-huong-doi-tuong-phan-2)).
+- A sturdier design gives `Employee` a `Position` or `Role` field (composition).
 - `introduce()` prints straight to the console, mixing logic with presentation; returning a `String` or overriding `toString()` makes it testable.
 - Salaries are `BigDecimal`, and a negative bonus is rejected.
 ::::

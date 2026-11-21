@@ -9,7 +9,7 @@ series: backend-fundamentals
 tags: [immutability, record, equals-hashcode, final-keyword, defensive-copy]
 ---
 
-> Cụm bài **Lập trình hướng đối tượng**: [1. Class, object, access modifier](/posts/lap-trinh-huong-doi-tuong) · **2. Bất biến, equals/hashCode, final** · [3. Kế thừa, đóng gói, đa hình](/posts/ke-thua-dong-goi-va-da-hinh) · [4. Abstract class, interface](/posts/abstract-class-va-interface) · [5. UML, quan hệ giữa class](/posts/lap-trinh-huong-doi-tuong-phan-2) · [6. Wrapper, BigDecimal, String](/posts/wrapper-bigdecimal-va-string)
+> Cụm bài **Lập trình hướng đối tượng**: [1. Class, object, access modifier](/posts/lap-trinh-huong-doi-tuong) · **2. Bất biến, equals/hashCode, final** · [3. Kế thừa, đóng gói, đa hình](/posts/ke-thua-dong-goi-va-da-hinh) · [4. Abstract class, interface](/posts/abstract-class-va-interface) · [5. Wrapper, BigDecimal, String](/posts/wrapper-bigdecimal-va-string)
 
 Object có sửa được sau khi tạo không, khi nào hai object "bằng nhau", và `final` khoá cái gì? Đọc xong, bạn viết được class bất biến, override `equals`/`hashCode` đúng, và giải thích vì sao đổi một hằng số lại sinh bug ở service khác. Nên đọc [phần 1](/posts/lap-trinh-huong-doi-tuong) trước (class, constructor, `static`).
 

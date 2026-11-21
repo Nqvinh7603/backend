@@ -222,7 +222,7 @@ Một việc tự làm mất 1 giờ, dạy người khác mất 3 giờ. Nhưng
 | Tutorial | Học bằng cách làm, có người dẫn | "Chạy booking service và đặt vé đầu tiên trên máy" |
 | How-to | Làm xong một việc cụ thể | "Cách thêm một cổng thanh toán mới" |
 | Reference | Tra cứu chính xác | API spec, bảng cấu hình, mã lỗi |
-| Explanation | Hiểu vì sao | [Sơ đồ C4 và arc42](/posts/tai-lieu-kien-truc-c4-arc42-adr), [ADR](/posts/adr-va-quality-requirement) |
+| Explanation | Hiểu vì sao | Sơ đồ C4 và arc42, ADR |
 
 Lỗi hay gặp là trộn bốn loại vào một trang dài. Tách ra, đặt cạnh code (docs-as-code), để người mới sửa khi thấy sai.
 
@@ -241,7 +241,7 @@ Lỗi hay gặp là trộn bốn loại vào một trang dài. Tách ra, đặt 
 
 - **Quy tắc giải thích được:** người gửi PR phải giải thích từng dòng, dù AI viết. Hỏi "nếu xoá dòng này thì test nào đỏ?".
 - **Học nền trước:** với việc học lần đầu (transaction, concurrency), làm tay một lần rồi mới dùng AI tăng tốc.
-- **Dạy cách giao việc cho AI:** viết yêu cầu rõ, project rules, test làm trọng tài (xem [làm việc với AI coding agent](/posts/lam-viec-voi-ai-coding-agent-cho-backend)).
+- **Dạy cách giao việc cho AI:** viết yêu cầu rõ, project rules, test làm trọng tài.
 - **Review khác đi:** code AI thường trông gọn nhưng sai ở biên (timeout, idempotency, null). Dạy junior soi đúng những chỗ đó.
 
 ## Bài tập

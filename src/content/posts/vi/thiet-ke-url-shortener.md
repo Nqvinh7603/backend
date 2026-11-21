@@ -354,7 +354,7 @@ Vài chi tiết đường đọc:
 | 42–45 | Tóm tắt | ba quyết định chính và điều sẽ làm tiếp |
 
 ::::deep[Quy ước vẽ sơ đồ và mẹo trình bày]
-**Vẽ sơ đồ** (dùng UML sequence/activity, C4 hay tự do đều được, miễn nhất quán; xem thêm [C4](/posts/tai-lieu-kien-truc-c4-arc42-adr)):
+**Vẽ sơ đồ** (dùng UML sequence/activity, C4 hay tự do đều được, miễn nhất quán):
 
 - Mọi hộp và mũi tên đều có nhãn. Mũi tên từ bên gọi tới bên được gọi.
 - Đồng bộ là nét liền, bất đồng bộ là nét đứt.

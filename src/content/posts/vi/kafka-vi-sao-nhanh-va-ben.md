@@ -9,7 +9,7 @@ series: backend-advanced
 tags: [kafka, zero-copy, replication, in-sync-replicas, partitioning, consumer-group]
 ---
 
-> Cụm bài **Kafka và message broker**: [1. Message broker: 4 bài toán của request-response và cách chọn broker](/posts/message-broker-va-cach-chon) · **2. Vì sao Kafka nhanh và bền: log, zero-copy, batching, replication** · [3. Cấu hình Kafka theo mục tiêu: throughput, latency, durability, availability](/posts/cau-hinh-kafka-theo-muc-tieu) · [4. Case study: gọi fraud-check đồng bộ qua Kafka và Redis — nên hay không?](/posts/kafka-request-reply-case-study) · [5. Ôn CCDAK: 40 câu hỏi Kafka đáng nhớ](/posts/on-thi-ccdak)
+> Cụm bài **Kafka và message broker**: [1. Message broker: 4 bài toán của request-response và cách chọn broker](/posts/message-broker-va-cach-chon) · **2. Vì sao Kafka nhanh và bền: log, zero-copy, batching, replication** · [3. Cấu hình Kafka theo mục tiêu: throughput, latency, durability, availability](/posts/cau-hinh-kafka-theo-muc-tieu)
 
 "Kafka nhanh" nghĩa là **throughput rất cao** (hàng trăm MB/giây mỗi broker), không phải latency thấp nhất. Bài này giải thích các quyết định thiết kế đứng sau con số đó, rồi bổ sung phần slide bỏ trống: **vì sao Kafka bền** (replication, ISR, `acks`, `min.insync.replicas`). Nên đọc trước [bài 1 về message broker](/posts/message-broker-va-cach-chon).
 
@@ -381,7 +381,7 @@ sequenceDiagram
 | `1` | Leader đã ghi vào log của nó | Leader chết trước khi follower kịp sao chép |
 | `all` (`-1`) | Mọi replica **trong ISR hiện tại** đã có record | Chỉ khi tất cả replica trong ISR cùng mất |
 
-Trong lúc chờ follower, request `acks=all` nằm trong "purgatory" của broker, được hẹn giờ bằng hierarchical timing wheel ([timing wheel hoạt động thế nào](/posts/he-thong-liveness-timing-wheel-va-disruptor)).
+Trong lúc chờ follower, request `acks=all` nằm trong "purgatory" của broker, được hẹn giờ bằng hierarchical timing wheel.
 
 Lỗ hổng của `acks=all`: ISR co lại chỉ còn leader thì "mọi replica trong ISR" chỉ là một máy, bền như `acks=1`. `min.insync.replicas` chặn lỗ này: với `acks=all`, ISR nhỏ hơn ngưỡng thì leader **từ chối ghi** (`NotEnoughReplicasException`) thay vì nhận rồi có nguy cơ mất.
 

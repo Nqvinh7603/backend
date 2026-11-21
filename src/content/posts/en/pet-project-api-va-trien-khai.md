@@ -479,8 +479,6 @@ More in [ORM and JPA](/en/posts/orm-va-jpa).
 | M5 | Coupons, reviews, booking expiry job | Matching tests pass |
 | M6 | Security (JWT), observability (Actuator, Micrometer), load test | Meets the NFRs in [section 1.5 of part 1](/en/posts/pet-project-thuc-hanh) |
 
-The M0 skeleton (the POM, `mvnw`, the folder layout, why `verify` also runs the tests) is covered in [the Maven and project layout post](/en/posts/maven-va-cau-truc-du-an-spring-boot).
-
 Before a real deployment, three things remain: check against Twelve-Factor, per-object authorization, and making sure SIGTERM reaches the JVM.
 
 ::::deep[Before a real deployment: Twelve-Factor, authorization, SIGTERM and Linux]
@@ -494,7 +492,6 @@ What M6 doesn't cover yet:
 
 - A JWT only answers "who is calling". "Which hotels may this person edit" (roles, permissions, per-object ownership checks) is in [Authorization, SSO and OAuth2](/en/posts/phan-quyen-rbac-sso-va-oauth2).
 - Graceful shutdown only works if SIGTERM reaches the JVM. Start `java` with the shell form in a Dockerfile and PID 1 is `sh`, which swallows the signal; see [Operating systems for backend engineers](/en/posts/he-dieu-hanh-kernel-process-thread).
-- Running the container as a non-root user and rotating logs without filling the disk: see [Linux for backend engineers](/en/posts/linux-file-system-va-shell).
 ::::
 
 ## 4. Testing strategy

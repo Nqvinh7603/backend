@@ -9,7 +9,7 @@ series: system-design
 tags: [distributed-transaction, saga, two-phase-commit, tcc, transactional-outbox]
 ---
 
-> **Microservices in system design** series: [1. Service boundaries](/en/posts/microservices-ranh-gioi-service) · **2. Distributed transactions: 2PC, saga, outbox** · [3. Case study: a liveness system](/en/posts/thiet-ke-he-thong-liveness-heartbeat)
+> **Microservices in system design** series: [1. Service boundaries](/en/posts/microservices-ranh-gioi-service) · **2. Distributed transactions: 2PC, saga, outbox**
 
 Placing an order means reserving stock in Inventory, charging money in Payment, and creating the order in Order: three databases, and no shared `BEGIN ... COMMIT`. This post compares the ways to keep "all or nothing" across services, when to pick which, and fixes two common myths. Transactions inside a single database are covered in [the transactions series](/en/posts/transaction-ben-trong-mvcc-undo-log).
 

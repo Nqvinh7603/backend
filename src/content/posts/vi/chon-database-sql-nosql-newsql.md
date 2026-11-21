@@ -11,7 +11,7 @@ tags: [database-selection, nosql, newsql, columnar, time-series, contention]
 
 > Cụm bài **Dữ liệu trong system design**: **1. Chọn database** · [2. Sharding: shard key và resharding](/posts/sharding-chon-shard-key-va-resharding)
 
-Trong vòng system design, câu "dùng database gì" thường bị trả lời bằng tên sản phẩm yêu thích. Bài này đưa ra một quy trình: ước lượng tải, biết trần của một node quan hệ, rồi chọn họ database theo hình dạng dữ liệu, truy vấn và mức tranh chấp. Phần index, partition một node đã có ở [JOIN và partition](/posts/join-algorithm-va-partition) và [các loại index ngoài B-tree](/posts/cac-loai-index-gin-gist-lsm-bitmap).
+Trong vòng system design, câu "dùng database gì" thường bị trả lời bằng tên sản phẩm yêu thích. Bài này đưa ra một quy trình: ước lượng tải, biết trần của một node quan hệ, rồi chọn họ database theo hình dạng dữ liệu, truy vấn và mức tranh chấp. Phần index, partition một node đã có ở [JOIN và partition](/posts/join-algorithm-va-partition).
 
 :::summary
 - Trần thô của một node quan hệ tầm trung: ~20K QPS đọc đơn giản, ~1.000 TPS ghi khi ít tranh chấp, ~200 TPS khi nhiều request cùng tranh một dòng.
@@ -120,7 +120,7 @@ pgbench hay sysbench trên câu lệnh đơn giản cho ra hàng chục nghìn T
 | Random I/O khi ghi | Mỗi insert phải tìm đúng lá B+tree (của PK và mọi index phụ) rồi sửa trang, tức nhiều lần đọc/ghi ngẫu nhiên. |
 | Không tự shard | Chia dữ liệu, định tuyến, rebalance đều do ứng dụng hoặc middleware (Vitess, Citus). |
 
-NoSQL đi hướng ngược lại: phân tán từ đầu, nhiều hệ dùng **LSM-tree** (ghi vào bộ nhớ và log tuần tự, sau đó gộp file theo lô) để biến ghi ngẫu nhiên thành ghi tuần tự, và có sẵn auto-sharding (MongoDB, Cassandra). Cơ chế LSM xem ở [các loại index ngoài B-tree](/posts/cac-loai-index-gin-gist-lsm-bitmap#5-lsm-tree-khi-ghi-là-chính).
+NoSQL đi hướng ngược lại: phân tán từ đầu, nhiều hệ dùng **LSM-tree** (ghi vào bộ nhớ và log tuần tự, sau đó gộp file theo lô) để biến ghi ngẫu nhiên thành ghi tuần tự, và có sẵn auto-sharding (MongoDB, Cassandra).
 
 :::til[Random I/O và sequential I/O chênh nhau hàng chục tới hàng nghìn lần]{level=mid}
 Trên HDD, đọc ngẫu nhiên tốn một lần quay đĩa (~10 ms), đọc tuần tự gần như miễn phí. SSD thu hẹp khoảng cách nhưng ghi tuần tự vẫn nhanh hơn nhiều và ít mòn hơn. Vì thế WAL, Kafka và LSM-tree đều "chỉ nối vào cuối".

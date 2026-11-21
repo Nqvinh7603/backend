@@ -9,7 +9,7 @@ series: backend-fundamentals
 tags: [spring-data-jpa, pagination, specification, criteria-api, spring-mvc]
 ---
 
-> Cụm bài **Spring MVC từ đầu đến cuối**: [1. Maven và cấu trúc dự án](/posts/maven-va-cau-truc-du-an-spring-boot) · [2. DispatcherServlet và view](/posts/spring-mvc-dispatcherservlet-va-view) · [3. Form và validation](/posts/form-binding-va-validation-spring-mvc) · [4. Form login với Spring Security](/posts/spring-security-form-login) · [5. Session và remember-me](/posts/spring-session-va-remember-me) · [6. Upload file](/posts/upload-file-spring-mvc) · [7. Giỏ hàng và đặt hàng](/posts/gio-hang-va-dat-hang-spring) · **8. Phân trang và lọc động**
+> Cụm bài **Spring MVC từ đầu đến cuối**: [1. DispatcherServlet và view](/posts/spring-mvc-dispatcherservlet-va-view) · [2. Giỏ hàng và đặt hàng](/posts/gio-hang-va-dat-hang-spring) · **3. Phân trang và lọc động**
 
 Trang danh sách sản phẩm của một shop phải làm hai việc: chỉ lấy một trang dữ liệu, và lọc theo bất kỳ tổ hợp tiêu chí nào người dùng tick. Bài này làm cả hai bằng Spring Data JPA: `Pageable` cho phân trang, `Specification` cho điều kiện `WHERE` động. Đọc xong, bạn viết được trang `/products?factory=APPLE,DELL&price=10-15-trieu&page=2&sort=price,desc` không lỗi 400, không SQL injection qua tham số sort, không tải cả bảng vào RAM.
 
@@ -311,7 +311,7 @@ Bản cơ bản dùng slug kiểu `10-toi-15-trieu`, `16-toi-20trieu` rồi cắ
 :::
 
 :::pitfall[LIKE '%từ khoá%' không dùng được index B-tree]{level=mid}
-`lower(name) like '%tuf%'` có wildcard ở đầu, nên DB không dùng được index B-tree trên `name` và phải quét cả bảng. Vài nghìn sản phẩm thì không sao; vài triệu dòng thì cần full-text index, trigram (`pg_trgm` với GIN, xem [các loại index](/posts/cac-loai-index-gin-gist-lsm-bitmap)) hoặc Elasticsearch ([bài indexing](/posts/elasticsearch-indexing-co-ban)). Thêm nữa: lab không escape `%` và `_` trong từ khoá, nên `q=%` khớp mọi dòng. Escape chúng, hoặc dùng `cb.like(expr, pattern, '\\')` với pattern đã escape.
+`lower(name) like '%tuf%'` có wildcard ở đầu, nên DB không dùng được index B-tree trên `name` và phải quét cả bảng. Vài nghìn sản phẩm thì không sao; vài triệu dòng thì cần full-text index, trigram (`pg_trgm` với GIN) hoặc Elasticsearch ([bài indexing](/posts/elasticsearch-indexing-co-ban)). Thêm nữa: lab không escape `%` và `_` trong từ khoá, nên `q=%` khớp mọi dòng. Escape chúng, hoặc dùng `cb.like(expr, pattern, '\\')` với pattern đã escape.
 :::
 
 ::::deep[Count query, fetch join và DISTINCT khi Specification có join]
@@ -332,7 +332,7 @@ static Specification<Product> hasRatingAtLeast(int stars) {
 Ba điểm cần biết:
 
 - **Join 1-n nhân dòng**: không có `distinct`, một sản phẩm có 3 review khớp hiện 3 lần trên trang và tổng số dòng sai.
-- **Fetch join trong Specification + phân trang**: `root.fetch(...)` làm Hibernate phân trang trong RAM (cảnh báo HHH90003004, như ở [phần 7](/posts/gio-hang-va-dat-hang-spring)), và câu count do Spring Data sinh từ cùng Specification sẽ lỗi vì count không có fetch. Nếu buộc phải fetch, kiểm `query.getResultType()`: chỉ fetch khi không phải `Long` (câu count).
+- **Fetch join trong Specification + phân trang**: `root.fetch(...)` làm Hibernate phân trang trong RAM (cảnh báo HHH90003004, như ở [phần 2](/posts/gio-hang-va-dat-hang-spring)), và câu count do Spring Data sinh từ cùng Specification sẽ lỗi vì count không có fetch. Nếu buộc phải fetch, kiểm `query.getResultType()`: chỉ fetch khi không phải `Long` (câu count).
 - **Projection cho trang danh sách**: entity `Product` của lab có cột `@Lob detailDesc`, và câu lấy trang chọn cả nó. Trang danh sách chỉ cần tên, giá, ảnh; dùng interface projection hoặc DTO (Spring Data 3.x có `findBy(spec, q -> q.as(ProductCard.class).page(pageable))`, chưa chạy trong lab) để không kéo text dài qua mạng.
 ::::
 

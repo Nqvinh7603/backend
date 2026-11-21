@@ -140,7 +140,7 @@ PasswordEncoder passwordEncoder() {
 }
 ```
 
-Tiền tố `{id}` cho phép nâng thuật toán dần: khi đăng nhập thành công mà `passwordEncoder.upgradeEncoding(stored)` trả `true` (hash cũ yếu hơn cấu hình), băm lại mật khẩu đang có trong request và lưu. Spring Security tự làm việc này khi `UserDetailsService` cài thêm `UserDetailsPasswordService`. Toàn bộ luồng đăng nhập dùng `UserDetailsService` và `PasswordEncoder` trong một app chạy thật có ở [form login với Spring Security](/posts/spring-security-form-login).
+Tiền tố `{id}` cho phép nâng thuật toán dần: khi đăng nhập thành công mà `passwordEncoder.upgradeEncoding(stored)` trả `true` (hash cũ yếu hơn cấu hình), băm lại mật khẩu đang có trong request và lưu. Spring Security tự làm việc này khi `UserDetailsService` cài thêm `UserDetailsPasswordService`.
 
 ::::deep[PBKDF2 bằng JDK thuần và kết quả đo]
 Code Java trong bài chỉ dùng JDK 21 và đã chạy thử; số thời gian đo trên laptop phát triển, chỉ để so độ lớn. JDK có sẵn PBKDF2. Đoạn dưới lưu thuật toán, số vòng và salt cùng hash, để sau này đổi tham số không phải đoán:

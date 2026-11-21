@@ -401,7 +401,7 @@ Example: renaming `fullname` to `display_name` (a single `RENAME COLUMN` breaks 
 4. **Switch reads:** the code reads from `display_name`; add `NOT NULL` if needed.
 5. **Contract:** once no code uses `fullname`, drop the old column.
 
-Migrations must be **versioned** like code: Flyway or Liquibase, each change a `V7__add_display_name.sql` file that gets reviewed and runs exactly once on every environment. Don't let Hibernate's `ddl-auto=update` modify the production schema (see the [ORM post](/en/posts/orm-va-jpa)). In a Spring Boot project, once migrations exist, set `ddl-auto=validate` so Hibernate only checks that entities match the tables ([the Maven and project layout post](/en/posts/maven-va-cau-truc-du-an-spring-boot)).
+Migrations must be **versioned** like code: Flyway or Liquibase, each change a `V7__add_display_name.sql` file that gets reviewed and runs exactly once on every environment. Don't let Hibernate's `ddl-auto=update` modify the production schema (see the [ORM post](/en/posts/orm-va-jpa)). In a Spring Boot project, once migrations exist, set `ddl-auto=validate` so Hibernate only checks that entities match the tables.
 
 ::::deep[Comparing three ways to change a big table's schema]
 :::tradeoff[Changing a big table's schema: plain ALTER, an online tool, or expand/contract]{level=senior}

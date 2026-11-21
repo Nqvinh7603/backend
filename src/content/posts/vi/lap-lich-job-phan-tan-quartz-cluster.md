@@ -210,7 +210,7 @@ Quartz cluster dựa vào thời gian của từng node để biết trigger t�
 :::
 
 - Không bao giờ chạy một instance **không bật cluster** trỏ vào cùng bảng: nó không giành khoá và sẽ chạy trùng.
-- Bảng `QRTZ_*` là điểm nghẽn ở quy mô lớn: hàng nghìn trigger mỗi giây làm khoá `TRIGGER_ACCESS` thành hàng đợi. Quartz hợp với hàng trăm, hàng nghìn job theo lịch, không hợp với hàng triệu hẹn giờ riêng lẻ (dùng hàng đợi có delay hoặc [timing wheel](/posts/he-thong-liveness-timing-wheel-va-disruptor)).
+- Bảng `QRTZ_*` là điểm nghẽn ở quy mô lớn: hàng nghìn trigger mỗi giây làm khoá `TRIGGER_ACCESS` thành hàng đợi. Quartz hợp với hàng trăm, hàng nghìn job theo lịch, không hợp với hàng triệu hẹn giờ riêng lẻ (dùng hàng đợi có delay hoặc timing wheel).
 
 ## 3. Misfire: lỡ giờ thì sao
 

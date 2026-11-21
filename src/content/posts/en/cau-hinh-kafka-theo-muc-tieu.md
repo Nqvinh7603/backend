@@ -9,7 +9,7 @@ series: backend-advanced
 tags: [kafka, producer-config, consumer-config, offset-commit, spring-kafka, durability]
 ---
 
-> **Kafka and message brokers** series: [1. Message brokers: four problems with request-response and how to choose a broker](/en/posts/message-broker-va-cach-chon) · [2. Why Kafka is fast and durable: the log, zero-copy, batching and replication](/en/posts/kafka-vi-sao-nhanh-va-ben) · **3. Tuning Kafka for your goal: throughput, latency, durability, availability** · [4. Case study: a synchronous fraud check over Kafka and Redis — good idea or not?](/en/posts/kafka-request-reply-case-study) · [5. CCDAK review: 40 Kafka questions worth remembering](/en/posts/on-thi-ccdak)
+> **Kafka and message brokers** series: [1. Message brokers: four problems with request-response and how to choose a broker](/en/posts/message-broker-va-cach-chon) · [2. Why Kafka is fast and durable: the log, zero-copy, batching and replication](/en/posts/kafka-vi-sao-nhanh-va-ben) · **3. Tuning Kafka for your goal: throughput, latency, durability, availability**
 
 No set of Kafka settings maxes out throughput, latency, durability and availability at once. This post shows how to rank the four goals, then pick values for the producer, consumer, topics, brokers and Spring Boot 3, with a 3-broker lab to check them. Read [post 2](/en/posts/kafka-vi-sao-nhanh-va-ben) first for ISR, `acks` and batching.
 
@@ -172,8 +172,6 @@ Durability settings only help if the code actually sees send failures:
 
 - `KafkaTemplate.send()` is asynchronous: errors (expired `delivery.timeout.ms`, `NotEnoughReplicasException`) live in the returned `CompletableFuture`, so a `try/catch` around `send()` never catches them; handle them in `whenComplete`.
 - When the event goes with a DB write, `acks=all` doesn't save you from a dual write (writing to two places where one can fail): you need a transactional outbox.
-
-Both are analysed on real code in [Case study: a synchronous fraud check over Kafka](/en/posts/kafka-request-reply-case-study) (the asynchronous `send()` section and the transactional outbox section).
 
 ## 3. Consumer
 

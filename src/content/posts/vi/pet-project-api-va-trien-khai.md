@@ -479,8 +479,6 @@ Chi tiết ở bài [ORM và JPA](/posts/orm-va-jpa).
 | M5 | Coupon, review, job hết hạn booking | Test tương ứng pass |
 | M6 | Bảo mật (JWT), observability (Actuator, Micrometer), load test | Đạt NFR ở [mục 1.5 phần 1](/posts/pet-project-thuc-hanh) |
 
-Khung M0 (POM, `mvnw`, cấu trúc thư mục, vì sao `verify` chạy cả test) có ở [bài Maven và cấu trúc dự án Spring Boot](/posts/maven-va-cau-truc-du-an-spring-boot).
-
 Trước khi deploy thật, còn ba việc: kiểm theo 12-Factor, phân quyền theo object, và đảm bảo SIGTERM tới được JVM.
 
 ::::deep[Trước khi deploy thật: 12-Factor, phân quyền, SIGTERM và Linux]
@@ -494,7 +492,7 @@ Những thứ M6 chưa phủ:
 
 - JWT mới trả lời "ai đang gọi". Câu "người này được sửa khách sạn nào" (role, permission, kiểm tra quyền sở hữu từng object) ở [Phân quyền, SSO và OAuth2](/posts/phan-quyen-rbac-sso-va-oauth2).
 - Tắt êm chỉ chạy nếu SIGTERM tới được JVM. Chạy `java` qua shell form trong Dockerfile thì PID 1 là `sh` và tín hiệu bị nuốt; xem [Hệ điều hành cho backend](/posts/he-dieu-hanh-kernel-process-thread).
-- Chạy container bằng user không phải root và xoay log không làm đầy đĩa: xem [Linux cho backend](/posts/linux-file-system-va-shell).
+- Chạy container bằng user không phải root và xoay log không làm đầy đĩa.
 ::::
 
 ## 4. Chiến lược test

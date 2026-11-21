@@ -9,7 +9,7 @@ series: backend-advanced
 tags: [kafka, zero-copy, replication, in-sync-replicas, partitioning, consumer-group]
 ---
 
-> **Kafka and message brokers** series: [1. Message brokers: four problems with request-response and how to choose a broker](/en/posts/message-broker-va-cach-chon) · **2. Why Kafka is fast and durable: the log, zero-copy, batching and replication** · [3. Tuning Kafka for your goal: throughput, latency, durability, availability](/en/posts/cau-hinh-kafka-theo-muc-tieu) · [4. Case study: a synchronous fraud check over Kafka and Redis — good idea or not?](/en/posts/kafka-request-reply-case-study) · [5. CCDAK review: 40 Kafka questions worth remembering](/en/posts/on-thi-ccdak)
+> **Kafka and message brokers** series: [1. Message brokers: four problems with request-response and how to choose a broker](/en/posts/message-broker-va-cach-chon) · **2. Why Kafka is fast and durable: the log, zero-copy, batching and replication** · [3. Tuning Kafka for your goal: throughput, latency, durability, availability](/en/posts/cau-hinh-kafka-theo-muc-tieu)
 
 "Kafka is fast" means **very high throughput** (hundreds of MB/s per broker), not the lowest latency. This post explains the design decisions behind that number, then fills in what the slides left empty: **why Kafka is durable** (replication, ISR, `acks`, `min.insync.replicas`). Read [post 1 on message brokers](/en/posts/message-broker-va-cach-chon) first.
 
@@ -381,7 +381,7 @@ The producer's `acks` decides when the leader acknowledges:
 | `1` | The leader has written it to its own log | The leader dies before followers copy it |
 | `all` (`-1`) | Every replica **in the current ISR** has it | Only if every ISR replica is lost together |
 
-While it waits for followers, an `acks=all` request sits in the broker's "purgatory", timed by a hierarchical timing wheel ([how a timing wheel works](/en/posts/he-thong-liveness-timing-wheel-va-disruptor)).
+While it waits for followers, an `acks=all` request sits in the broker's "purgatory", timed by a hierarchical timing wheel.
 
 The hole in `acks=all`: if the ISR shrinks to just the leader, "every replica in the ISR" is one machine, no safer than `acks=1`. `min.insync.replicas` closes it: with `acks=all`, if the ISR is below the threshold the leader **refuses the write** (`NotEnoughReplicasException`) rather than accepting it and risking loss.
 

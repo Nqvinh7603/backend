@@ -9,7 +9,7 @@ series: backend-fundamentals
 tags: [abstract-class, interface, default-method, sealed-interface, initialization-order]
 ---
 
-> Cụm bài **Lập trình hướng đối tượng**: [1. Class, object, access modifier](/posts/lap-trinh-huong-doi-tuong) · [2. Bất biến, equals/hashCode, final](/posts/bat-bien-equals-hashcode-va-final) · [3. Kế thừa, đóng gói, đa hình](/posts/ke-thua-dong-goi-va-da-hinh) · **4. Abstract class, interface** · [5. UML, quan hệ giữa class](/posts/lap-trinh-huong-doi-tuong-phan-2) · [6. Wrapper, BigDecimal, String](/posts/wrapper-bigdecimal-va-string)
+> Cụm bài **Lập trình hướng đối tượng**: [1. Class, object, access modifier](/posts/lap-trinh-huong-doi-tuong) · [2. Bất biến, equals/hashCode, final](/posts/bat-bien-equals-hashcode-va-final) · [3. Kế thừa, đóng gói, đa hình](/posts/ke-thua-dong-goi-va-da-hinh) · **4. Abstract class, interface** · [5. Wrapper, BigDecimal, String](/posts/wrapper-bigdecimal-va-string)
 
 Khi code phụ thuộc vào "làm được gì" thay vì "ai làm", ta thay được phần cài đặt mà không đụng tới phía gọi: đó là tính **trừu tượng**, nền tảng của dependency injection và của mock khi test. Đọc xong, bạn chọn đúng giữa abstract class và interface, xử lý được xung đột default method, và đoán đúng "đoạn code này in ra gì" khi hỏi về thứ tự khởi tạo. Nên đọc [phần 1](/posts/lap-trinh-huong-doi-tuong) (class, constructor, `static`) và [phần 3](/posts/ke-thua-dong-goi-va-da-hinh) (kế thừa, đa hình) trước.
 

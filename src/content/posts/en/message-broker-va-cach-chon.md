@@ -9,7 +9,7 @@ series: backend-advanced
 tags: [message-broker, async-messaging, pub-sub, load-leveling, skip-locked, rabbitmq]
 ---
 
-> **Kafka and message brokers** series: **1. Message brokers: four problems with request-response and how to choose a broker** · [2. Why Kafka is fast and durable: the log, zero-copy, batching and replication](/en/posts/kafka-vi-sao-nhanh-va-ben) · [3. Tuning Kafka for your goal: throughput, latency, durability, availability](/en/posts/cau-hinh-kafka-theo-muc-tieu) · [4. Case study: a synchronous fraud check over Kafka and Redis — good idea or not?](/en/posts/kafka-request-reply-case-study) · [5. CCDAK review: 40 Kafka questions worth remembering](/en/posts/on-thi-ccdak)
+> **Kafka and message brokers** series: **1. Message brokers: four problems with request-response and how to choose a broker** · [2. Why Kafka is fast and durable: the log, zero-copy, batching and replication](/en/posts/kafka-vi-sao-nhanh-va-ben) · [3. Tuning Kafka for your goal: throughput, latency, durability, availability](/en/posts/cau-hinh-kafka-theo-muc-tieu)
 
 Synchronous HTTP serves you well for a long time — until one order has to notify five systems, one dead service drags a whole chain down, or a marketing campaign knocks the database over. This post covers the four problems a message broker solves, what it costs, and how to choose a broker in the right order. Read first: [Web and REST APIs](/en/posts/web-va-rest-api) (the request-response model) and the `SKIP LOCKED` section of [Transactions, isolation levels and locking](/en/posts/transaction-isolation-locking).
 
@@ -306,8 +306,6 @@ The opposite mistake is just as common: putting the publish or an HTTP call **in
 
 Putting commands on a shared event topic is a design smell worth questioning. A common anti-pattern that comes from mixing the two up: using a broker as a synchronous call — send a command and hold the HTTP request open waiting for a reply.
 
-[Case study: a synchronous fraud check over Kafka and Redis](/en/posts/kafka-request-reply-case-study) reviews such a design: a servlet thread waiting up to 5 minutes, a timeout that turns into an empty HTTP 200, commands and events on one topic. It compares the alternatives and concludes when request-reply over Kafka is still acceptable.
-
 ::::deep[Event streaming, the parts of Kafka and share groups in Kafka 4.x]
 Kafka describes itself as a **distributed event streaming platform**, not just a message broker. An **event streaming** platform has to handle three things: getting events in and out, **storing** them durably according to retention, and preserving **order**.
 
@@ -470,8 +468,6 @@ Kafka is a distributed log: messages are appended to partitions and kept accordi
 
 - **You get**: very high throughput, replay, many independent consumer groups, per-partition ordering, the largest ecosystem (Connect, Streams, Schema Registry, many managed services).
 - **You give up**: latency isn't the lowest; no rich routing, delayed messages or priority out of the box; consumer parallelism is capped by the partition count; running a cluster isn't trivial (although KRaft in Kafka 4.0 finally removed ZooKeeper).
-
-An example of Kafka as the intake for 333K heartbeats/s, with each worker keeping timers per partition: [liveness case study for 1 million IoT devices](/en/posts/thiet-ke-he-thong-liveness-heartbeat).
 
 :::pitfall[Someone else's benchmark doesn't answer your question]{level=mid}
 Vendor benchmarks pick message sizes, partition counts, `acks` levels, fsync settings and hardware that flatter their product. "NATS is faster than Kafka" or "Pulsar is slower than Kafka" can each be true or false depending on how you measure.

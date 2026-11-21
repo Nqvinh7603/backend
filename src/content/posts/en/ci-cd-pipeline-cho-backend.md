@@ -392,7 +392,7 @@ For `pull_request` from a fork, GitHub passes no secrets and `GITHUB_TOKEN` is r
 
 **Key idea:** each image has an immutable per-commit tag (`sha-<commit>`), releases add a SemVer tag (`1.4.0`), and deploys always reference the **digest**. Promotion adds a label to an existing digest, with no rebuild.
 
-- Release tags follow SemVer and match the Git tag `v1.4.0` ([Git: tags and SemVer](/en/posts/git-remote-tag-va-backup)); never deploy `latest` ([Docker post](/en/posts/docker-cho-spring-boot)), and enable tag immutability in the registry if available.
+- Release tags follow SemVer and match the Git tag `v1.4.0`; never deploy `latest` ([Docker post](/en/posts/docker-cho-spring-boot)), and enable tag immutability in the registry if available.
 - Per-environment config lives outside the image (environment variables, Secrets, ConfigMaps): same image, different config.
 
 :::pitfall[Rebuilding the image for each environment]{level=mid}

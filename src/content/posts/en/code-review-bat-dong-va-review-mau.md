@@ -11,7 +11,7 @@ tags: [code-review, disagree-and-commit, adr, timeout, spring-boot]
 
 > **Code review** series: [1. Goals, process and writing comments](/en/posts/code-review-hieu-qua) · **2. Resolving disagreements and worked reviews**
 
-[Part 1](/en/posts/code-review-hieu-qua) covered goals, a checklist, the process and labelled comments (TODO blocks the merge; NIT, OPTIONAL and FYI don't). This post answers two harder questions: what to do when reviewer and author disagree, and what a real review looks like. The two worked reviews use code from the course (a homestay booking flow in Spring Boot 3, a Redis distributed lock); for recording decisions see [ADRs and quality requirements](/en/posts/adr-va-quality-requirement).
+[Part 1](/en/posts/code-review-hieu-qua) covered goals, a checklist, the process and labelled comments (TODO blocks the merge; NIT, OPTIONAL and FYI don't). This post answers two harder questions: what to do when reviewer and author disagree, and what a real review looks like. The two worked reviews use code from the course (a homestay booking flow in Spring Boot 3, a Redis distributed lock).
 
 :::summary
 - Disagreement: restate the other side → write pros and cons → set the context → measure/PoC → take it to the team, escalate → disagree and commit + ADR.
@@ -111,7 +111,7 @@ instead of multiplying by hand.
 4. **Pick the option that fits the context**, not the "most elegant" one.
 5. **Build a PoC or measure** when the argument hinges on an assumption you can test (performance, complexity). A PoC (proof of concept) is a small prototype that tests an assumption.
 6. **Take it to the team**, then escalate if needed: the tech lead or solution architect, then the head of engineering.
-7. **Disagree and commit**: once decided, the person who disagreed still executes it fully, and the decision is recorded as an [ADR](/en/posts/adr-va-quality-requirement) (Architecture Decision Record, a short document stating a decision and why) with its reasons and the conditions for revisiting it.
+7. **Disagree and commit**: once decided, the person who disagreed still executes it fully, and the decision is recorded as an ADR (Architecture Decision Record, a short document stating a decision and why) with its reasons and the conditions for revisiting it.
 
 A pragmatic rule: after **two rounds** of back-and-forth on the same point, switch to a 15-minute conversation, then write the conclusion back on the MR for future readers. When the other side is a junior you are mentoring, the [mentoring post](/en/posts/mentoring-cho-senior-engineer) covers separating taste from principle, asking for their reasoning first and never winning by job title.
 

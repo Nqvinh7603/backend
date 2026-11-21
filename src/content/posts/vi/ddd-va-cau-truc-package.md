@@ -169,7 +169,7 @@ Hai ví dụ của slide về một từ, hai nghĩa:
 
 Cách tìm ranh giới thường dùng:
 
-- **Event Storming**: dev và nghiệp vụ dán các sự kiện nghiệp vụ ("Ghế đã giữ", "Thanh toán thành công", "Vé đã xuất") lên tường theo thời gian, rồi nhóm lại. Cách chạy workshop, pivotal event và cách đi từ tường sự kiện ra ranh giới module: [Khám phá domain: Event Storming và Domain Storytelling](/posts/kham-pha-domain-event-storming-domain-storytelling).
+- **Event Storming**: dev và nghiệp vụ dán các sự kiện nghiệp vụ ("Ghế đã giữ", "Thanh toán thành công", "Vé đã xuất") lên tường theo thời gian, rồi nhóm lại.
 - Nhìn chỗ cùng một từ đổi nghĩa, chỗ đổi người phụ trách.
 - Nhìn chỗ dữ liệu cần nhất quán ngay so với chỗ chấp nhận trễ.
 ::::

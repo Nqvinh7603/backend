@@ -100,7 +100,7 @@ A **soft delete** means that when a user deletes something, we only set `status`
 
 **Key idea:** a cron job is a task scheduled to run **periodically** or **at a specific time**. The name comes from `cron`, the Unix scheduling daemon (a background process).
 
-- **Automates repetitive work** (backups, emails, data syncs, cleanup): nobody has to remember to run it by hand. Two cleanup examples elsewhere: removing files orphaned when the transaction rolls back after the write ([file upload in Spring MVC](/en/posts/upload-file-spring-mvc)) and purging expired refresh tokens nightly ([rotating refresh tokens](/en/posts/refresh-token-xoay-vong-va-phan-quyen-spring)).
+- **Automates repetitive work** (backups, emails, data syncs, cleanup): nobody has to remember to run it by hand. Two cleanup examples: removing files orphaned when the transaction rolls back after the write and purging expired refresh tokens nightly ([rotating refresh tokens](/en/posts/refresh-token-xoay-vong-va-phan-quyen-spring)).
 - **On time and consistent**, as long as you handle the failure modes in section 5.
 
 ## 3. Cron expressions
