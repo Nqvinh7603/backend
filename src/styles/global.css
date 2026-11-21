@@ -281,11 +281,20 @@ html[data-sheet] .post-layout > nav, html[data-sheet] .post-outline { display: n
 .nb-box li p { margin: 0; }
 .nb-box code { background: rgb(0 0 0 / 0.08); color: inherit; }
 /* Sách tóm tắt: các trang vở xếp liền nhau như lật từng trang; tiêu đề trang dẫn về bài đầy đủ. */
-.book-sheet { margin-top: 1.5rem; }
+.book-sheet { margin-top: 1.5rem; container-type: inline-size; }
+/* Cạnh cột mục lục, trang vở hẹp hơn trang bài viết: chỉ chia hai cột khi chính trang vở đủ rộng. */
+@container (max-width: 860px) { .book-sheet .notebook-grid { grid-template-columns: minmax(0, 1fr); } .book-sheet .nb-block { grid-column: auto; } }
 .book-sheet + .book-sheet { margin-top: 2.5rem; }
 .notebook-title a { color: inherit; text-decoration: inherit; }
 .notebook-title a:hover { color: var(--nb-blue); }
 .book-sheet-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.75rem; margin: 1.75rem 0 0; }
+/* Mục lục sách: điện thoại là popover trượt từ dưới lên; từ lg là cột trái dính, tự cuộn riêng. */
+.book-toc-scroll { overscroll-behavior: contain; overflow-y: auto; color: var(--color-foreground); }
+.book-toc-scroll:popover-open { inset: auto 0.75rem 0.75rem; width: auto; max-height: 75vh; margin: 0; padding: 1rem; border: 1px solid var(--color-border-strong); border-radius: 1rem; background: var(--color-surface-overlay); box-shadow: var(--shadow-popover); }
+.book-toc-scroll::backdrop { background: rgb(0 0 0 / 0.4); }
+@media (min-width: 1024px) {
+  .book-toc-scroll, .book-toc-scroll:popover-open { position: sticky; inset: auto; top: 5.5rem; align-self: start; display: block; width: auto; max-height: calc(100vh - 7rem); margin: 0; padding: 0 0.5rem 1rem 0; border: 0; background: none; box-shadow: none; }
+}
 /* Bài "Tự tay làm" cuối trang vở: một tờ phiếu bài tập kẹp vào, các bước có ô tick. */
 .nb-lab { margin-top: 2.25rem; padding: 1.1rem 1.25rem 1.25rem; border: 2px solid var(--nb-ink); border-radius: 4px; background: var(--nb-snippet); box-shadow: 3px 3px 0 color-mix(in srgb, var(--nb-ink) 25%, transparent); }
 .nb-lab-title { margin: 0; color: var(--nb-red); font-family: "Patrick Hand", var(--font-sans, sans-serif); font-size: 1.6rem; line-height: 1.2; }

@@ -171,6 +171,21 @@ const postTitles = Object.fromEntries(cards.map((card) => [card.slug, card.postT
   const cardsUrl = `${location.pathname.startsWith("/en/") ? "/en" : ""}/review/cards.json`;
   const cardData: CardData[] = await fetch(cardsUrl).then((response) => response.json());
   const templates = Object.fromEntries([...document.querySelectorAll<HTMLTemplateElement>("[data-card-template]")].map((template) => [template.dataset.cardTemplate!, template.content.firstElementChild as HTMLElement]));
+  // Nội dung đáp án chỉ dựng khi cần (mở thẻ, lật thẻ, hỏi Claude): dựng sẵn cả 2.500 thẻ là ~90.000 phần tử, trang khựng.
+  const bodies = new WeakMap<HTMLElement, string>();
+  const bodyOf = (card: HTMLElement) => {
+    const body = card.querySelector<HTMLElement>("[data-card-body]")!;
+    const html = bodies.get(card);
+    if (html !== undefined) {
+      body.innerHTML = html;
+      bodies.delete(card);
+    }
+    return body;
+  };
+  container.addEventListener("toggle", (event) => {
+    const card = event.target as HTMLElement;
+    if (card.matches("[data-card]")) bodyOf(card);
+  }, true);
   const cards = cardData.map((item) => {
     const card = templates[item.kind].cloneNode(true) as HTMLElement;
     Object.assign(card.dataset, { id: item.id, kind: item.kind, level: item.level ?? "", area: item.area ?? "", slug: item.slug });
@@ -181,7 +196,7 @@ const postTitles = Object.fromEntries(cards.map((card) => [card.slug, card.postT
     const excerpt = card.querySelector<HTMLElement>("[data-card-excerpt]");
     if (excerpt && item.excerpt) excerpt.textContent = item.excerpt;
     else excerpt?.remove();
-    card.querySelector("[data-card-body]")!.innerHTML = item.html;
+    bodies.set(card, item.html);
     card.querySelector<HTMLAnchorElement>("[data-card-link]")!.href = item.href;
     card.querySelector("[data-card-post]")!.textContent = item.postName;
     return card;
@@ -278,7 +293,7 @@ const postTitles = Object.fromEntries(cards.map((card) => [card.slug, card.postT
       .map((text, position) => Object.assign(document.createElement("span"), { textContent: text, className: position === 1 ? "inline-flex h-5 items-center rounded-md border border-border-strong px-1.5" : "" })));
     document.querySelector("[data-quick-title]")!.textContent = card.querySelector("[data-card-title]")!.textContent;
     const answer = document.querySelector<HTMLElement>("[data-quick-answer]")!;
-    answer.innerHTML = card.querySelector("[data-card-body]")!.innerHTML;
+    answer.innerHTML = bodyOf(card).innerHTML;
     answer.hidden = true;
     $("[data-quick-ask]").hidden = true;
     $("[data-quick-prompt]").hidden = false;
@@ -455,7 +470,7 @@ const postTitles = Object.fromEntries(cards.map((card) => [card.slug, card.postT
     const card = link?.closest<HTMLElement>("[data-card]") ?? (link ? quick.queue[quick.index] : undefined);
     if (!link || !card) return;
     const title = card.querySelector("[data-card-title]")!.textContent!.trim();
-    const answer = card.querySelector("[data-card-body]")!.textContent!.replace(/\s+/g, " ").trim().slice(0, ASK_ANSWER_LIMIT);
+    const answer = bodyOf(card).textContent!.replace(/\s+/g, " ").trim().slice(0, ASK_ANSWER_LIMIT);
     const query = encodeURIComponent(data.askPrompt.replace("TITLE", () => title).replace("ANSWER", () => answer));
     link.href = `${askInApp ? "claude://" : "https://"}claude.ai/new?q=${query}`;
     // Link claude:// do hệ điều hành mở app, mở tab mới thì chỉ để lại một tab trắng.

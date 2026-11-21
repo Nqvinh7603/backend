@@ -1,0 +1,81 @@
+---
+// Mục lục Sách tóm tắt: cột trái dính khi cuộn trên máy tính, nút "Mục lục" nổi mở danh sách trên điện thoại.
+// Trang một chương: các chương khác dẫn sang trang của chúng, chương đang đọc bung ra chủ đề và từng bài.
+// Trang cả cuốn (current không có): mọi chương bung ra, link nhảy trong trang.
+import type { SummaryChapter } from "../lib/book";
+import { getStrings, localePath, type Locale } from "../lib/i18n";
+import Icon from "./Icon.astro";
+
+type Props = { locale: Locale; chapters: SummaryChapter[]; current?: string };
+
+const { locale, chapters, current } = Astro.props;
+const strings = getStrings(locale);
+const chapterHref = (id: string) => (current ? localePath(locale, `/book/${id}/`) : `#${id}`);
+const nodeHref = (chapterId: string, nodeId: string) => (current ? `#${nodeId}` : `#${chapterId}-${nodeId}`);
+const expanded = (id: string) => !current || current === id;
+---
+
+<button type="button" class="fixed right-4 bottom-4 z-40 inline-flex h-11 items-center gap-2 rounded-full border border-border-strong bg-surface-overlay px-4 text-sm font-medium text-foreground shadow-popover lg:hidden" popovertarget="book-toc"><Icon name="library" />{strings.book.toc}</button>
+<aside id="book-toc" popover class="book-toc-scroll">
+<nav class="book-toc text-sm" aria-label={strings.book.toc}>
+  <p class="mb-3 flex items-center justify-between font-semibold text-foreground">
+    <a class="hover:text-primary" href={localePath(locale, "/book/")}>{strings.book.toc}</a>
+    <button type="button" class="inline-flex size-8 items-center justify-center rounded-lg text-muted hover:bg-item-hover lg:hidden" popovertarget="book-toc" popovertargetaction="hide" aria-label={strings.nav.closeSearch}><Icon name="x" /></button>
+  </p>
+  <ol class="grid gap-1">
+    {
+      chapters.map((chapter) => (
+        <li>
+          <a class="flex gap-2 rounded-lg px-2 py-1.5 font-medium hover:bg-item-hover aria-[current]:bg-item-hover aria-[current]:text-foreground" class:list={[expanded(chapter.stage.id) ? "text-foreground" : "text-muted"]} aria-current={current === chapter.stage.id ? "page" : undefined} href={chapterHref(chapter.stage.id)}>
+            <span class="w-4 shrink-0 text-right tabular-nums">{chapter.number}</span>{chapter.title}
+          </a>
+          {expanded(chapter.stage.id) && (
+            <ol class="mt-0.5 mb-2 ml-[1.15rem] grid gap-0.5 border-l border-border-strong pl-3">
+              {chapter.nodes.map(({ node, items }) => (
+                <li>
+                  <a class="block rounded-md px-2 py-1 text-foreground hover:bg-item-hover" href={nodeHref(chapter.stage.id, node.id)}>{node.title[locale]}</a>
+                  <ol class="grid">
+                    {items.map((item) => (
+                      <li><a class="block rounded-md py-0.5 pr-2 pl-4 text-xs leading-snug text-muted hover:text-foreground data-[active]:font-medium data-[active]:text-primary" href={`#post-${item.slug}`} data-toc-post={item.slug}>{item.title.replace(/^[^:]+:\s*/, "")}</a></li>
+                    ))}
+                  </ol>
+                </li>
+              ))}
+            </ol>
+          )}
+        </li>
+      ))
+    }
+  </ol>
+</nav>
+</aside>
+
+<script>
+  // Tô bài đang đọc trong mục lục và cuộn mục lục theo, để luôn biết mình ở đâu trong cuốn sách.
+  const links = new Map([...document.querySelectorAll<HTMLAnchorElement>("[data-toc-post]")].map((link) => [link.dataset.tocPost!, link]));
+  let active: HTMLAnchorElement | undefined;
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const link = links.get(entry.target.id.replace(/^post-/, ""));
+        if (!link || link === active) continue;
+        active?.removeAttribute("data-active");
+        link.setAttribute("data-active", "");
+        active = link;
+        const box = link.closest<HTMLElement>(".book-toc-scroll");
+        if (box && box.offsetParent) {
+          const top = link.offsetTop - box.offsetTop;
+          if (top < box.scrollTop || top > box.scrollTop + box.clientHeight - 40) box.scrollTo({ top: top - box.clientHeight / 3 });
+        }
+      }
+    },
+    { rootMargin: "-20% 0px -70% 0px" },
+  );
+  for (const sheet of document.querySelectorAll(".book-sheet")) observer.observe(sheet);
+  // Bấm một mục trên điện thoại thì đóng danh sách.
+  const popover = document.getElementById("book-toc");
+  popover?.addEventListener("click", (event) => {
+    if ((event.target as Element).closest("a") && matchMedia("(max-width: 1023px)").matches) popover.hidePopover();
+  });
+</script>

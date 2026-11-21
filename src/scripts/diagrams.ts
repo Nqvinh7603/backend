@@ -57,6 +57,8 @@ export async function startDiagrams(blocks: HTMLElement[]) {
       theme: "base",
       // Nét vẽ tay như bảng trắng: dễ nhìn, dễ nhớ hơn khối chữ.
       look: "handDrawn",
+      // Chỉ dùng layout dagre: không đặt thì Mermaid tải thêm ELK (~1,4 MB) dù không sơ đồ nào cần.
+      layout: "dagre",
       handDrawnSeed: 7,
       fontFamily: "Patrick Hand, Be Vietnam Pro, sans-serif",
       themeVariables,
