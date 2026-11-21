@@ -137,6 +137,12 @@ const strings = {
       clear: "Bỏ lọc",
       fromPost: "Chỉ thẻ của bài",
       readInPost: "Đọc trong bài",
+      askClaude: "Hỏi Claude cho hiểu thêm",
+      askClaudePrompt: (title: string, answer: string) =>
+        `Mình đang ôn phỏng vấn Java backend. Giải thích kỹ hơn giúp mình câu này để mình thật sự hiểu, không chỉ học thuộc:\n` +
+        `1. Hình dung bằng một ví dụ đời thường.\n2. Bên trong nó chạy thế nào (kèm đoạn code Java ngắn nếu hợp).\n` +
+        `3. Một lỗi hay gặp ngoài thực tế.\n4. Câu trả lời mẫu khoảng 30 giây khi phỏng vấn, rồi hỏi lại mình một câu để kiểm tra.\n\n` +
+        `Câu hỏi: ${title}\n\nĐáp án ngắn trong sổ ôn của mình:\n${answer}`,
       quick: "Ôn nhanh",
       quickBody: (filters: string) => `Thẻ đến lượt ôn trước, rồi tới thẻ chưa ôn · ${filters}`,
       prompt: "Tự trả lời trong đầu (hoặc nói to bằng tiếng Anh), rồi lật thẻ.",
@@ -290,6 +296,12 @@ const strings = {
       clear: "Clear filters",
       fromPost: "Only cards from",
       readInPost: "Read in post",
+      askClaude: "Ask Claude to explain",
+      askClaudePrompt: (title: string, answer: string) =>
+        `I'm preparing for Java backend interviews. Explain this one so I really understand it, not just memorise it:\n` +
+        `1. An everyday analogy.\n2. How it works inside (with a short Java snippet if it fits).\n` +
+        `3. A common real-world mistake.\n4. A ~30-second interview answer, then ask me one question to check.\n\n` +
+        `Question: ${title}\n\nThe short answer in my notebook:\n${answer}`,
       quick: "Quick review",
       quickBody: (filters: string) => `Due cards first, then cards you haven't seen · ${filters}`,
       prompt: "Answer it in your head (or out loud, in English), then flip the card.",

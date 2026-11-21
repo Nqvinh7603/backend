@@ -34,6 +34,9 @@ const postName = card.postTitle.split(":")[0];
   </summary>
   <div class="border-t border-border px-4 py-3">
     <div class="callout-body prose prose-sm" data-card-body set:html={card.html} />
-    <a class={`${linkAccent} mt-1`} href={card.href}>{strings.review.readInPost}: {postName}<Icon name="arrowUpRight" class="size-3.5 shrink-0" /></a>
+    <div class="mt-1 flex flex-wrap gap-x-5 gap-y-1">
+      <a class={linkAccent} href={card.href}>{strings.review.readInPost}: {postName}<Icon name="arrowUpRight" class="size-3.5 shrink-0" /></a>
+      <a class={linkAccent} href="https://claude.ai/new" target="_blank" rel="noopener" data-ask-claude><Icon name="sparkles" class="size-3.5 shrink-0" />{strings.review.askClaude}</a>
+    </div>
   </div>
 </details>

@@ -7,7 +7,7 @@ import { getStrings, localePath, type Locale } from "../lib/i18n";
 import { KINDS, getReviewCards } from "../lib/review";
 import { coreSlugs } from "../data/roadmap";
 import { AREAS, areaNames } from "../lib/taxonomy";
-import { btnOutline, btnPrimary, card, chip, pageTitle, select } from "../styles/classes";
+import { btnOutline, btnPrimary, card, chip, linkAccent, pageTitle, select } from "../styles/classes";
 
 type Props = { locale: Locale };
 
@@ -112,6 +112,7 @@ const postTitles = Object.fromEntries(cards.map((card) => [card.slug, card.postT
         <h3 class="mt-4 text-xl leading-snug font-semibold text-pretty" data-quick-title></h3>
         <div class="mt-6 rounded-2xl border border-dashed border-border-strong p-4 text-sm text-muted" data-quick-prompt>{strings.review.prompt}</div>
         <div class="callout-body prose prose-sm mt-6" data-quick-answer hidden></div>
+        <a class={`${linkAccent} mt-4`} href="https://claude.ai/new" target="_blank" rel="noopener" data-ask-claude data-quick-ask hidden><Icon name="sparkles" class="size-3.5 shrink-0" />{strings.review.askClaude}</a>
         <button type="button" class={`${btnPrimary} mt-6 w-full`} data-quick-reveal>{strings.review.reveal}</button>
       </article>
       <div class="mt-4 grid grid-cols-2 gap-3" data-quick-grade hidden>
@@ -122,7 +123,7 @@ const postTitles = Object.fromEntries(cards.map((card) => [card.slug, card.postT
     </section>
 
   </div>
-  <script is:inline type="application/json" id="review-data" set:html={JSON.stringify({ core: [...coreSlugs], sessionTitle: strings.review.sessionTitle, kinds: strings.kinds, postTitles, countFormat: strings.review.count(111, "KIND"), levels: strings.levels, quick: { body: strings.review.quickBody("FILTERS"), finished: strings.review.finished(111), noneDue: strings.review.noneDue }, allLevels: strings.review.allLevels, allAreas: strings.review.allAreas })} />
+  <script is:inline type="application/json" id="review-data" set:html={JSON.stringify({ core: [...coreSlugs], sessionTitle: strings.review.sessionTitle, kinds: strings.kinds, postTitles, countFormat: strings.review.count(111, "KIND"), levels: strings.levels, quick: { body: strings.review.quickBody("FILTERS"), finished: strings.review.finished(111), noneDue: strings.review.noneDue }, allLevels: strings.review.allLevels, allAreas: strings.review.allAreas, askPrompt: strings.review.askClaudePrompt("TITLE", "ANSWER") })} />
 </Layout>
 
 <script>
@@ -138,6 +139,7 @@ const postTitles = Object.fromEntries(cards.map((card) => [card.slug, card.postT
     quick: { body: string; finished: string; noneDue: string };
     allLevels: string;
     allAreas: string;
+    askPrompt: string;
   };
   const data: ReviewData = JSON.parse(document.getElementById("review-data")!.textContent!);
   const container = document.querySelector<HTMLElement>("[data-cards]")!;
@@ -231,6 +233,7 @@ const postTitles = Object.fromEntries(cards.map((card) => [card.slug, card.postT
     const answer = document.querySelector<HTMLElement>("[data-quick-answer]")!;
     answer.innerHTML = card.querySelector("[data-card-body]")!.innerHTML;
     answer.hidden = true;
+    document.querySelector<HTMLElement>("[data-quick-ask]")!.hidden = true;
     document.querySelector<HTMLElement>("[data-quick-prompt]")!.hidden = false;
     document.querySelector<HTMLElement>("[data-quick-reveal]")!.hidden = false;
   }
@@ -319,9 +322,21 @@ const postTitles = Object.fromEntries(cards.map((card) => [card.slug, card.postT
     (event.currentTarget as HTMLElement).hidden = true;
     document.querySelector<HTMLElement>("[data-quick-prompt]")!.hidden = true;
     document.querySelector<HTMLElement>("[data-quick-answer]")!.hidden = false;
+    document.querySelector<HTMLElement>("[data-quick-ask]")!.hidden = false;
     document.querySelector<HTMLElement>("[data-quick-grade]")!.hidden = false;
     document.querySelector<HTMLButtonElement>('[data-grade="remembered"]')!.focus();
   });
+  // "Hỏi Claude": mở claude.ai với câu hỏi và đáp án ngắn của thẻ điền sẵn; link tạo lúc bấm để trang không phình.
+  const ASK_ANSWER_LIMIT = 1500;
+  document.addEventListener("click", (event) => {
+    const link = (event.target as Element).closest<HTMLAnchorElement>("[data-ask-claude]");
+    const card = link?.closest<HTMLElement>("[data-card]") ?? (link ? quick.queue[quick.index] : undefined);
+    if (!link || !card) return;
+    const title = card.querySelector("[data-card-title]")!.textContent!.trim();
+    const answer = card.querySelector("[data-card-body]")!.textContent!.replace(/\s+/g, " ").trim().slice(0, ASK_ANSWER_LIMIT);
+    link.href = `https://claude.ai/new?q=${encodeURIComponent(data.askPrompt.replace("TITLE", () => title).replace("ANSWER", () => answer))}`;
+  });
+
   for (const button of document.querySelectorAll<HTMLButtonElement>("[data-grade]")) {
     button.addEventListener("click", () => {
       gradeCard(quick.queue[quick.index].dataset.id!, button.dataset.grade === "remembered");
