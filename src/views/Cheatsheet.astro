@@ -1,40 +1,16 @@
 ---
-import { coreSlugs, isCoreNode, stages } from "../data/roadmap";
 import ReviewTabs from "../components/ReviewTabs.astro";
 import Layout from "../layouts/Layout.astro";
-import { renderCalloutBody } from "../lib/callouts.mjs";
+import { getSummaryChapters } from "../lib/book";
 import { getStrings, localePath, type Locale } from "../lib/i18n";
-import { getPosts, slugOf } from "../lib/posts";
 import { chip, levelBadge, pageTitle } from "../styles/classes";
 
 type Props = { locale: Locale };
 
 const { locale } = Astro.props;
 const strings = getStrings(locale);
-const posts = new Map((await getPosts(locale)).map((post) => [slugOf(post), post]));
-
-// Khối :::summary ("Nhớ nhanh") của mỗi bài; chế độ "Lõi phỏng vấn" chỉ hiện bài trong coreSlugs, theo đúng thứ tự roadmap. Bài nằm ở nhiều chủ đề chỉ hiện ở chỗ đầu tiên.
-const seen = new Set<string>();
-const sections = stages
-  .map((stage) => ({
-    stage,
-    nodes: stage.nodes
-      .map((node) => ({
-        node,
-        isCore: isCoreNode(node),
-        items: node.posts.flatMap((slug) => {
-          const post = posts.get(slug);
-          const summary = post?.body && /^:::summary\n([\s\S]*?)\n:::$/m.exec(post.body)?.[1];
-          // Sơ đồ tóm tắt ngay sau khối Nhớ nhanh (nếu bài có) để nhìn hình trước, đọc ý sau.
-          const diagram = post?.body && /^:::summary\n[\s\S]*?\n:::\n+\*\*(?:Sơ đồ tóm tắt|At a glance):\*\*\n+(```mermaid\n[\s\S]*?\n```)/m.exec(post.body)?.[1];
-          if (!post || !summary || seen.has(slug)) return [];
-          seen.add(slug);
-          return [{ slug, title: post.data.title, html: renderCalloutBody(summary), diagram: diagram ? renderCalloutBody(diagram) : undefined, isCore: coreSlugs.has(slug) }];
-        }),
-      }))
-      .filter((entry) => entry.items.length > 0),
-  }))
-  .filter((section) => section.nodes.length > 0);
+// Chế độ "Lõi phỏng vấn" chỉ hiện bài trong coreSlugs, theo đúng thứ tự roadmap.
+const sections = await getSummaryChapters(locale);
 ---
 
 <Layout locale={locale} path="/cheatsheet/" title={strings.cheatsheet.title} translatedPath="/cheatsheet/">

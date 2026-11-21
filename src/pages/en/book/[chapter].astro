@@ -1,0 +1,15 @@
+---
+import type { GetStaticPaths } from "astro";
+import { getSummaryChapters } from "../../../lib/book";
+import BookChapter from "../../../views/BookChapter.astro";
+
+export const getStaticPaths = (async () => {
+  const chapters = await getSummaryChapters("en");
+  return chapters.map((chapter, index) => ({
+    params: { chapter: chapter.stage.id },
+    props: { chapter, prev: chapters[index - 1], next: chapters[index + 1], total: chapters.length },
+  }));
+}) satisfies GetStaticPaths;
+---
+
+<BookChapter locale="en" {...Astro.props} />

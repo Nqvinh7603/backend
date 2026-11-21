@@ -1,0 +1,49 @@
+---
+// Cả cuốn sách trên một trang dài: lướt một mạch hoặc Ctrl+F tìm trong mọi chương.
+import BookEntry from "../components/BookEntry.astro";
+import Icon from "../components/Icon.astro";
+import Layout from "../layouts/Layout.astro";
+import { chapterItems, getSummaryChapters } from "../lib/book";
+import { getStrings, localePath, type Locale } from "../lib/i18n";
+import { levelBadge, linkAccent } from "../styles/classes";
+
+type Props = { locale: Locale };
+
+const { locale } = Astro.props;
+const strings = getStrings(locale);
+const chapters = await getSummaryChapters(locale);
+const items = chapters.flatMap(chapterItems);
+---
+
+<Layout locale={locale} path="/book/all/" title={`${strings.book.readAll} · ${strings.book.title}`} translatedPath="/book/all/">
+  <article class="mx-auto max-w-3xl pt-8 pb-16 sm:pt-12">
+    <a class={linkAccent} href={localePath(locale, "/book/")}><Icon name="arrowLeft" class="size-3.5" />{strings.book.title}</a>
+    <h1 class="mt-6 text-3xl font-semibold tracking-tight text-balance text-foreground sm:text-4xl">{strings.book.readAll}</h1>
+    <p class="mt-3 text-pretty text-muted">{strings.book.stats(chapters.length, items.length, items.filter((item) => item.isCore).length)}</p>
+
+    <nav class="mt-6 rounded-2xl border border-border bg-surface p-4" aria-label={strings.book.toc}>
+      <ol class="grid gap-1 text-sm sm:grid-cols-2">
+        {chapters.map((chapter) => <li><a class="text-muted hover:text-foreground" href={`#${chapter.stage.id}`}>{chapter.number}. {chapter.title}</a></li>)}
+      </ol>
+    </nav>
+
+    {
+      chapters.map((chapter) => (
+        <section class="mt-20 scroll-mt-20" id={chapter.stage.id}>
+          <p class="text-sm font-medium text-muted tabular-nums">{strings.book.chapter(chapter.number)}</p>
+          <h2 class="mt-1 text-2xl font-semibold tracking-tight text-balance text-foreground sm:text-3xl">{chapter.title}</h2>
+          <p class="mt-2 text-pretty text-muted">{chapter.stage.goal[locale]} · {strings.book.posts(chapterItems(chapter).length)}</p>
+          {chapter.nodes.map(({ node, isCore, items }) => (
+            <section class="mt-12 scroll-mt-20" id={`${chapter.stage.id}-${node.id}`}>
+              <h3 class="flex flex-wrap items-center gap-2 text-xl font-semibold tracking-tight text-foreground">
+                {node.title[locale]}
+                {isCore && <span class={levelBadge}>{strings.book.coreBadge}</span>}
+              </h3>
+              {items.map((item) => <BookEntry locale={locale} item={item} />)}
+            </section>
+          ))}
+        </section>
+      ))
+    }
+  </article>
+</Layout>

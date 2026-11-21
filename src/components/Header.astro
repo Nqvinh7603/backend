@@ -13,7 +13,7 @@ const translation = otherLocale(locale);
 const links = [
   { label: nav.home, href: localePath(locale, "/"), isCurrent: path === "/" },
   { label: nav.roadmap, href: localePath(locale, "/roadmap/"), isCurrent: ["/roadmap", "/posts", "/tags"].some((prefix) => path.startsWith(prefix)) },
-  { label: nav.review, href: localePath(locale, "/review/"), isCurrent: path.startsWith("/review") || path.startsWith("/cheatsheet") },
+  { label: nav.review, href: localePath(locale, "/review/"), isCurrent: ["/review", "/cheatsheet", "/book"].some((prefix) => path.startsWith(prefix)) },
   { label: nav.project, href: localePath(locale, "/project/"), isCurrent: path.startsWith("/project") },
 ];
 ---

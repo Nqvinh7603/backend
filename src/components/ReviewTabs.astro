@@ -1,15 +1,16 @@
 ---
-// Hai cách ôn trong mục Ôn tập: thẻ ôn theo lịch (/review/) và lướt khung Nhớ nhanh mọi bài (/cheatsheet/).
+// Ba cách ôn trong mục Ôn tập: thẻ ôn theo lịch (/review/), lướt khung Nhớ nhanh mọi bài (/cheatsheet/) và đọc chúng như một cuốn sách (/book/).
 import { getStrings, localePath, type Locale } from "../lib/i18n";
 import Icon from "./Icon.astro";
 
-type Props = { locale: Locale; current: "cards" | "sheets" };
+type Props = { locale: Locale; current: "cards" | "sheets" | "book" };
 
 const { locale, current } = Astro.props;
 const strings = getStrings(locale);
 const tabs = [
   { key: "cards", label: strings.review.tabCards, href: localePath(locale, "/review/"), icon: "layers" },
   { key: "sheets", label: strings.review.tabSheets, href: localePath(locale, "/cheatsheet/"), icon: "bookOpen" },
+  { key: "book", label: strings.review.tabBook, href: localePath(locale, "/book/"), icon: "library" },
 ] as const;
 ---
 

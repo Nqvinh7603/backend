@@ -1,0 +1,70 @@
+---
+import Icon from "../components/Icon.astro";
+import ReviewTabs from "../components/ReviewTabs.astro";
+import Layout from "../layouts/Layout.astro";
+import { chapterItems, getSummaryChapters } from "../lib/book";
+import { getStrings, localePath, type Locale } from "../lib/i18n";
+import { btnOutline, btnPrimary, pageTitle } from "../styles/classes";
+
+type Props = { locale: Locale };
+
+const { locale } = Astro.props;
+const strings = getStrings(locale);
+const chapters = await getSummaryChapters(locale);
+const items = chapters.flatMap(chapterItems);
+const chapterHref = (id: string) => localePath(locale, `/book/${id}/`);
+// Nút "Đọc tiếp" đổi theo chương đọc gần nhất (lưu trong trình duyệt ở trang chương).
+const resume = Object.fromEntries(chapters.map((chapter) => [chapter.stage.id, { href: chapterHref(chapter.stage.id), label: strings.book.resume(chapter.number) }]));
+---
+
+<Layout locale={locale} path="/book/" title={strings.book.title} translatedPath="/book/">
+  <div class="pt-8 pb-16 sm:pt-12">
+    <h1 class={pageTitle}>{strings.review.title}</h1>
+    <ReviewTabs locale={locale} current="book" />
+
+    <section class="mt-8 rounded-2xl border border-border bg-surface p-6 sm:p-10">
+      <p class="text-sm font-medium text-muted">{strings.siteTitle}</p>
+      <h2 class="mt-2 text-3xl font-semibold tracking-tight text-balance text-foreground sm:text-4xl">{strings.book.title}</h2>
+      <p class="mt-3 max-w-xl text-pretty text-muted">{strings.book.subtitle}</p>
+      <p class="mt-4 text-sm text-muted tabular-nums">{strings.book.stats(chapters.length, items.length, items.filter((item) => item.isCore).length)}</p>
+      <div class="mt-6 flex flex-wrap items-center gap-3">
+        <a class={btnPrimary} href={chapterHref(chapters[0].stage.id)} data-book-resume data-resume={JSON.stringify(resume)}><Icon name="bookOpen" class="size-4" /><span>{strings.book.start}</span></a>
+        <a class={btnOutline} href={localePath(locale, "/book/all/")}><Icon name="library" class="size-4" />{strings.book.readAll}</a>
+      </div>
+      <p class="mt-3 text-xs text-muted">{strings.book.readAllHint}</p>
+    </section>
+
+    <h2 class="mt-12 text-xl font-semibold tracking-tight text-foreground">{strings.book.toc}</h2>
+    <ol class="mt-4 grid gap-3">
+      {
+        chapters.map((chapter) => (
+          <li>
+            <a class="flex items-start gap-4 rounded-2xl border border-border bg-surface p-4 hover:bg-item-hover sm:p-5" href={chapterHref(chapter.stage.id)}>
+              <span class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border-strong text-sm font-semibold text-foreground tabular-nums">{chapter.number}</span>
+              <span class="min-w-0 flex-1">
+                <span class="flex flex-wrap items-baseline justify-between gap-x-3">
+                  <span class="font-semibold text-foreground">{chapter.title}</span>
+                  <span class="text-xs text-muted tabular-nums">{strings.book.posts(chapterItems(chapter).length)}</span>
+                </span>
+                <span class="mt-1 block text-sm text-muted">{chapter.stage.goal[locale]}</span>
+                <span class="mt-2 block text-xs leading-relaxed text-muted">{chapter.nodes.map((entry) => entry.node.title[locale]).join(" · ")}</span>
+              </span>
+            </a>
+          </li>
+        ))
+      }
+    </ol>
+  </div>
+</Layout>
+
+<script>
+  const button = document.querySelector<HTMLAnchorElement>("[data-book-resume]")!;
+  try {
+    const saved = JSON.parse(localStorage.getItem("vinhnq-book") ?? "null") as { chapter: string } | null;
+    const target = saved && (JSON.parse(button.dataset.resume!) as Record<string, { href: string; label: string }>)[saved.chapter];
+    if (target) {
+      button.href = target.href;
+      button.querySelector("span")!.textContent = target.label;
+    }
+  } catch {}
+</script>
