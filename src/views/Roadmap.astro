@@ -1,8 +1,7 @@
 ---
 import Icon from "../components/Icon.astro";
-import NodeState from "../components/NodeState.astro";
 import PostRow from "../components/PostRow.astro";
-import { isCoreNode, orderedPosts, roadmapNodes, stages, type RoadmapNode } from "../data/roadmap";
+import { isCoreNode, orderedPosts, roadmapNodes, stages } from "../data/roadmap";
 import Layout from "../layouts/Layout.astro";
 import { getStrings, localePath, type Locale } from "../lib/i18n";
 import { getListing, slugOf } from "../lib/posts";
@@ -15,22 +14,17 @@ type Props = { locale: Locale };
 
 const { locale } = Astro.props;
 const strings = getStrings(locale);
-// Màu viền trái của mỗi chủ đề theo mức nhớ, tính ở trình duyệt từ lịch ôn thẻ (xem script cuối file).
-const legend = [
-  { tone: "bg-success", label: strings.roadmap.mastery.strong },
-  { tone: "bg-pitfall", label: strings.roadmap.mastery.learning },
-  { tone: "bg-border-strong", label: strings.roadmap.mastery.fresh },
-];
 const VISIBLE_POSTS = 9;
 const posts = (await getListing(locale)).sort((a, b) => AREAS.indexOf(a.data.area ?? "security") - AREAS.indexOf(b.data.area ?? "security"));
 const areas = AREAS.map((area) => ({ area, count: posts.filter((post) => post.data.area === area).length })).filter(({ count }) => count > 0);
 const postsBySlug = new Map(posts.map((post) => [slugOf(post), post]));
 const cards = await getReviewCards(locale);
+const slugsOf = (posts: string[]) => [...new Set(posts)].filter((slug) => postsBySlug.has(slug));
 
-// Bảng chi tiết khi bấm một chủ đề: bài, Ghi nhớ của bài đầu, thẻ ôn.
+// Bảng chi tiết khi bấm một trạm (chủ đề): bài, Ghi nhớ của bài đầu, thẻ ôn.
 const panels = Object.fromEntries(
   roadmapNodes.map((node) => {
-    const slugs = [...new Set(node.posts)].filter((slug) => postsBySlug.has(slug));
+    const slugs = slugsOf(node.posts);
     const first = slugs[0] && postsBySlug.get(slugs[0]);
     return [
       node.id,
@@ -44,112 +38,85 @@ const panels = Object.fromEntries(
     ];
   }),
 );
+// Mỗi chặng (chương) là một màu c1..c8; số bài của chặng đếm mỗi bài một lần.
+const chapters = stages.map((stage, index) => ({
+  stage,
+  title: stage.title[locale].replace(/^\d+\.\s*/, ""),
+  slugs: slugsOf(stage.nodes.flatMap((node) => node.posts)),
+  style: `--ch: var(--c${(index % 8) + 1}); --ch-t: var(--t${(index % 8) + 1})`,
+}));
 const order = orderedPosts.filter((slug) => postsBySlug.has(slug));
 const reviewHref = `${localePath(locale, "/review/")}?mode=quick&post=`;
-const halves = (nodes: RoadmapNode[]) => [nodes.slice(0, Math.ceil(nodes.length / 2)), nodes.slice(Math.ceil(nodes.length / 2))];
+const stateIcons = [
+  ["done", "check"],
+  ["next", "bookOpen"],
+  ["part", "circleDashed"],
+  ["todo", "circle"],
+] as const;
 ---
 
 <Layout locale={locale} path="/roadmap/" title={strings.roadmap.title} translatedPath="/roadmap/">
   <div class="pt-8 pb-8 sm:pt-12">
-    <section class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-      <div><h1 class={pageTitle}>{strings.roadmap.title}</h1><p class="mt-2 max-w-2xl text-muted">{strings.roadmap.body}</p></div>
-      <div class="w-full sm:w-64">
-        <div class="flex justify-between text-sm"><span class="text-muted">{strings.roadmap.done}</span><span class="tabular-nums"><b class="font-semibold" data-roadmap-done>0</b><span class="text-muted">/{order.length} {strings.roadmap.postsUnit}</span></span></div>
-        <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-border-strong"><div class="h-full rounded-full bg-success" style="width: 0%" data-roadmap-bar></div></div>
+    <section class="flex flex-wrap items-end justify-between gap-4">
+      <div><h1 class={pageTitle}>{strings.roadmap.heading}</h1><p class="mt-1 text-muted">{strings.roadmap.subtitle(stages.length)}</p></div>
+      <div class="flex flex-wrap items-center gap-4">
+        <span class="text-sm tabular-nums"><b class="text-lg font-semibold" data-roadmap-done>0</b><span class="text-muted">/{order.length} {strings.roadmap.postsUnit}</span></span>
+        <a class={`${btnPrimary} max-w-full`} href={order[0] ? localePath(locale, `/posts/${order[0]}/`) : undefined} data-roadmap-next><Icon name="play" /><span class="truncate" data-roadmap-next-label>{strings.roadmap.continue}: {chapters[0]?.stage.nodes[0]?.title[locale]}</span></a>
       </div>
     </section>
 
-    <div class="mt-6 grid grid-cols-2 gap-x-5 gap-y-2 text-sm text-muted sm:flex sm:flex-wrap sm:items-center">
-      {legend.map(({ tone, label }) => <span class="inline-flex items-center gap-1.5"><span class={`h-4 w-1 rounded-full ${tone}`}></span>{label}</span>)}
-      <span class="inline-flex items-center gap-1.5"><span class="h-4 w-6 rounded border border-dashed border-border-strong"></span>{strings.roadmap.noPost}</span>
-    </div>
-
-    <!-- Máy tính: bản đồ dạng canvas, các chặng là cột nối nhau từ trái sang phải; kéo để di chuyển, +/− để zoom. -->
-    <div class="relative left-1/2 mt-8 hidden w-[min(100vw-3rem,110rem)] -translate-x-1/2 lg:block" data-canvas>
-      <div class="absolute top-3 right-3 z-20 flex items-center gap-1 rounded-xl border border-border-strong bg-surface p-1 shadow-popover">
-        <button type="button" class="inline-flex size-8 items-center justify-center rounded-lg text-muted hover:bg-item-hover hover:text-foreground" data-zoom="-1" aria-label={strings.roadmap.zoomOut}><Icon name="minus" class="size-4" /></button>
-        <span class="min-w-11 text-center text-xs text-muted tabular-nums" data-zoom-label>100%</span>
-        <button type="button" class="inline-flex size-8 items-center justify-center rounded-lg text-muted hover:bg-item-hover hover:text-foreground" data-zoom="1" aria-label={strings.roadmap.zoomIn}><Icon name="plus" class="size-4" /></button>
-        <button type="button" class="inline-flex h-8 items-center rounded-lg px-2 text-xs text-muted hover:bg-item-hover hover:text-foreground" data-zoom="0">{strings.roadmap.fit}</button>
-      </div>
-      <div class="roadmap-canvas h-[72vh] min-h-[32rem] cursor-grab overflow-hidden rounded-2xl border border-border-strong active:cursor-grabbing" data-canvas-viewport>
-        <div class="flex w-max origin-top-left items-start gap-14 p-10 pr-24" data-canvas-board>
-          {
-            stages.map((stage, stageIndex) => (
-              <section class="roadmap-stage w-60 shrink-0" data-last={stageIndex === stages.length - 1 ? "" : undefined}>
-                <div class="relative rounded-2xl bg-foreground px-4 py-3 text-background">
-                  <h2 class="text-[15px] leading-snug font-semibold">{stage.title[locale]}</h2>
-                  <p class="mt-1 text-xs opacity-70">{strings.levels[stage.level]} · {stage.goal[locale]}</p>
-                </div>
-                <div class="roadmap-branch mt-4 grid gap-2 pl-5">
-                  {stage.nodes.map((node) => {
-                    const postCount = new Set(node.posts).size;
-                    return (
-                      <div class:list={["roadmap-leaf group relative flex min-h-10 items-center gap-2 rounded-xl border bg-surface px-2.5 py-1.5 text-[13px] leading-snug", postCount ? "border-border-strong text-foreground" : "border-dashed border-border-strong text-muted"]} data-mastery-of={node.id} data-node={node.id} data-state="todo">
-                        <NodeState />
-                        {postCount ? <button type="button" class="min-w-0 flex-1 cursor-pointer text-left hover:text-primary" data-node-open={node.id}>{node.title[locale]}</button> : <span class="min-w-0 flex-1">{node.title[locale]}</span>}
-                        {isCoreNode(node) && <span class="shrink-0 rounded-md bg-primary/15 px-1.5 text-[11px] font-medium text-primary">{strings.cheatsheet.coreBadge}</span>}
-                        {postCount > 0 && <span class="shrink-0 text-[11px] text-muted tabular-nums" data-node-count>0/{postCount}</span>}
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
-            ))
-          }
-        </div>
-      </div>
-      <p class="mt-2 text-xs text-muted">{strings.roadmap.canvasHint}</p>
-    </div>
-
-    <ol class="relative mt-10 grid gap-12 lg:hidden">
-      <span class="absolute top-2 bottom-2 left-[15px] w-px bg-border-strong lg:left-1/2" aria-hidden="true"></span>
+    <!-- Lộ trình: mỗi chặng một hàng (vòng tiến độ + tên + số bài | các trạm). Chặng xong hết hoặc chưa bắt đầu thu thành một thẻ, bấm để mở. -->
+    <ol class="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {
-        stages.map((stage) => {
-          const [left, right] = halves(stage.nodes);
-          const leaf = (node: RoadmapNode) => {
-            const postCount = new Set(node.posts).size;
-            return (
-              <div class:list={["group relative rounded-xl border bg-surface px-3 py-2 text-sm leading-snug", postCount ? "border-border-strong text-foreground" : "border-dashed border-border-strong text-muted"]} data-mastery-of={node.id} data-node={node.id} data-state="todo">
-                <div class="flex min-h-9 items-center gap-2">
-                  <NodeState />
-                  {postCount ? <button type="button" class="flex min-h-8 min-w-0 flex-1 cursor-pointer items-center text-left font-medium hover:text-primary" data-node-open={node.id}>{node.title[locale]}</button> : <span class="flex min-h-8 min-w-0 flex-1 items-center">{node.title[locale]}</span>}
-                  {isCoreNode(node) && <span class="shrink-0 rounded-md bg-primary/15 px-1.5 text-xs font-medium text-primary">{strings.cheatsheet.coreBadge}</span>}
-                  {postCount > 0 && <span class="shrink-0 text-xs text-muted tabular-nums" data-node-count>0/{postCount}</span>}
-                </div>
-                {/* Từng bài của chủ đề, theo thứ tự học: tick khi học xong. */}
-                {postCount > 0 && (
-                  <ol class="mt-1 mb-1 grid gap-0.5 border-t border-border pt-1.5">
-                    {[...new Set(node.posts)].filter((slug) => postsBySlug.has(slug)).map((slug) => (
-                      <li class="flex items-start gap-2 rounded-lg py-1 pr-1 pl-0.5" data-post-item={slug}>
-                        <input type="checkbox" class="mt-0.5 size-4 shrink-0 cursor-pointer accent-success" data-learn={slug} aria-label={strings.roadmap.markLearned} />
-                        <a class="min-w-0 flex-1 text-[13px] leading-snug text-muted hover:text-primary" href={localePath(locale, `/posts/${slug}/`)}>{postsBySlug.get(slug)!.data.title}</a>
-                        <span class="hidden shrink-0 rounded-md bg-pitfall/15 px-1.5 text-[11px] font-medium text-pitfall" data-next-badge>{strings.roadmap.next}</span>
-                      </li>
-                    ))}
-                  </ol>
-                )}
-              </div>
-            );
-          };
-          return (
-            <li class="relative grid gap-4 pl-10 lg:grid-cols-[minmax(0,1fr)_17rem_minmax(0,1fr)] lg:items-center lg:gap-8 lg:pl-0" id={stage.id}>
-              <span class="absolute top-3 left-[9px] size-[13px] rounded-full border-2 border-background bg-foreground lg:hidden" aria-hidden="true" />
-              <div class="order-2 grid gap-2 lg:order-1">{left.map(leaf)}</div>
-              <div class="relative z-10 order-1 rounded-2xl bg-foreground px-4 py-3 text-background lg:order-2 lg:text-center">
-                <h2 class="text-[15px] font-semibold">{stage.title[locale]}</h2>
-                <p class="mt-1 text-xs opacity-70">{strings.levels[stage.level]} · {stage.goal[locale]}</p>
-              </div>
-              <div class="order-3 grid gap-2">{right.map(leaf)}</div>
-            </li>
-          );
-        })
+        chapters.map(({ stage, title, slugs, style }, index) => (
+          <li class="group data-open:col-span-full data-open:py-3" id={stage.id} style={style} data-chapter={index} data-open={index === 0 ? "" : undefined}>
+            <div class="grid h-full gap-4 lg:group-data-open:grid-cols-[13rem_minmax(0,1fr)]">
+              <button type="button" class="flex h-full w-full cursor-pointer items-center gap-4 rounded-2xl border-2 border-border bg-surface p-4 text-left hover:bg-item-hover group-data-open:h-auto group-data-open:gap-3 group-data-open:self-start group-data-open:border-transparent group-data-open:bg-transparent group-data-open:p-0 group-data-open:hover:bg-transparent lg:group-data-open:flex-col lg:group-data-open:items-start" aria-expanded={index === 0 ? "true" : "false"} aria-controls={`${stage.id}-stations`} data-chapter-toggle>
+                <span class="relative inline-grid size-14 shrink-0 place-items-center">
+                  <svg viewBox="0 0 36 36" class="absolute inset-0 size-full -rotate-90" aria-hidden="true">
+                    <circle cx="18" cy="18" r="15.5" fill="none" stroke="var(--border-strong)" stroke-width="3.5" />
+                    <circle class="hidden" cx="18" cy="18" r="15.5" fill="none" stroke="var(--ch)" stroke-width="3.5" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100" data-ring-arc />
+                  </svg>
+                  <b class="text-sm tabular-nums">{index + 1}</b>
+                </span>
+                <span class="min-w-0 flex-1">
+                  <b class="block leading-snug font-semibold text-foreground">{title}</b>
+                  <span class="mt-0.5 inline-flex items-center gap-1 text-sm text-muted tabular-nums"><span data-chapter-count>0/{slugs.length}</span> {strings.roadmap.postsUnit}<Icon name="chevronDown" class="size-4 shrink-0 transition-transform group-data-open:rotate-180" /></span>
+                </span>
+              </button>
+              <ol class="hidden gap-2 border-l-4 border-[color-mix(in_srgb,var(--ch)_45%,transparent)] pl-4 group-data-open:grid sm:grid-cols-2 sm:pl-5" id={`${stage.id}-stations`}>
+                {stage.nodes.map((node) => {
+                  const count = slugsOf(node.posts).length;
+                  const inner = (
+                    <Fragment>
+                      <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-item-hover text-muted" data-dot>
+                        {stateIcons.map(([state, icon]) => <span class="contents" hidden={state !== "todo"} data-icon={state}><Icon name={icon} class="size-4 shrink-0" /></span>)}
+                      </span>
+                      <span class="min-w-0 flex-1 text-sm text-muted" data-station-title>{node.title[locale]}<span class="mt-0.5 block text-xs font-normal text-muted" hidden data-station-next></span></span>
+                      {isCoreNode(node) && <span class="inline-flex shrink-0 text-(--t4)" role="img" aria-label={strings.roadmap.coreTopic} title={strings.roadmap.coreTopic}><Icon name="star" class="size-4 shrink-0" /></span>}
+                      <span class="shrink-0 text-xs text-muted tabular-nums" data-station-count>{count ? `0/${count}` : strings.roadmap.noPost}</span>
+                    </Fragment>
+                  );
+                  return (
+                    <li>
+                      {count ? (
+                        <button type="button" class="flex h-full w-full cursor-pointer items-center gap-3 rounded-xl border-2 border-border bg-surface p-3 text-left hover:bg-item-hover" data-station={node.id} data-node-open={node.id} data-state="todo">{inner}</button>
+                      ) : (
+                        <div class="flex h-full items-center gap-3 rounded-xl border-2 border-dashed border-border bg-surface p-3" data-state="todo">{inner}</div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+            </div>
+          </li>
+        ))
       }
     </ol>
 
     <section class="mt-14 scroll-mt-20" id="posts">
       <div class="flex items-center justify-between gap-3"><h2 class="text-lg font-semibold">{strings.roadmap.library}</h2><span class="text-sm text-muted tabular-nums">{strings.postsCount(posts.length)}</span></div>
-      <div class="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0" data-area-filter>
+      <div class="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pr-8 pb-1 [mask-image:linear-gradient(to_right,#000_calc(100%-2rem),transparent)] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:[mask-image:none]" data-area-filter>
         <button type="button" class={chip} aria-pressed="true" data-area="">{strings.roadmap.all}<span class="text-muted tabular-nums group-aria-pressed:text-background/70">{posts.length}</span></button>
         {areas.map(({ area, count }) => <button type="button" class={chip} aria-pressed="false" data-area={area}>{areaNames[area][locale]}<span class="text-muted tabular-nums group-aria-pressed:text-background/70">{count}</span></button>)}
       </div>
@@ -193,14 +160,14 @@ const halves = (nodes: RoadmapNode[]) => [nodes.slice(0, Math.ceil(nodes.length 
     </div>
     <p class="mt-2 text-sm text-pitfall" hidden data-import-error>{strings.roadmap.importFailed}</p>
   </div>
-  <script is:inline type="application/json" id="roadmap-data" set:html={JSON.stringify({ panels, order, reviewHref, strings: { markLearned: strings.roadmap.markLearned, cardsDone: strings.roadmap.cardsDone, noCards: strings.roadmap.noCards, reviewCards: strings.roadmap.reviewCards, mastery: strings.roadmap.mastery } })} />
+  <script is:inline type="application/json" id="roadmap-data" set:html={JSON.stringify({ panels, order, reviewHref, chapters: chapters.map(({ slugs }) => slugs), strings: { continue: strings.roadmap.continue, stationNext: strings.roadmap.stationNext, markLearned: strings.roadmap.markLearned, cardsDone: strings.roadmap.cardsDone, noCards: strings.roadmap.noCards, reviewCards: strings.roadmap.reviewCards, mastery: strings.roadmap.mastery } })} />
 </Layout>
 
 <script>
   import { exportProgress, importProgress, isLearned, load, migrateNodes, onChange, scheduleOf, setLearned } from "../scripts/progress";
 
   type Panel = { title: string; posts: { title: string; href: string }[]; slugs: string[]; remember: string[]; cards: string[] };
-  const data: { panels: Record<string, Panel>; order: string[]; reviewHref: string; strings: { markLearned: string; cardsDone: string; noCards: string; reviewCards: string; mastery: Record<"strong" | "learning" | "fresh", string> } } = JSON.parse(document.getElementById("roadmap-data")!.textContent!);
+  const data: { panels: Record<string, Panel>; order: string[]; reviewHref: string; chapters: string[][]; strings: { continue: string; stationNext: string; markLearned: string; cardsDone: string; noCards: string; reviewCards: string; mastery: Record<"strong" | "learning" | "fresh", string> } } = JSON.parse(document.getElementById("roadmap-data")!.textContent!);
 
   // Mức nhớ của một chủ đề: "nhớ" là thẻ đã lên hộp 2 trở lên (nhớ được ít nhất hai lần liên tiếp).
   // Đã nhớ: từ 60% thẻ trở lên. Đang học: đã ôn ít nhất một thẻ, đã đọc hoặc đã tick ít nhất một bài.
@@ -215,12 +182,6 @@ const halves = (nodes: RoadmapNode[]) => [nodes.slice(0, Math.ceil(nodes.length 
     return { level, known, total: panel.cards.length } as const;
   }
 
-  function renderMastery() {
-    for (const leaf of document.querySelectorAll<HTMLElement>("[data-mastery-of]")) {
-      if (data.panels[leaf.dataset.masteryOf!]?.slugs.length) leaf.dataset.mastery = masteryOf(leaf.dataset.masteryOf!).level;
-    }
-  }
-
   // Bảng chi tiết của một chủ đề: học và ôn thẻ ở cùng một chỗ.
   const panel = document.querySelector<HTMLDialogElement>("[data-node-panel]")!;
   const $ = <T extends HTMLElement = HTMLElement>(name: string) => panel.querySelector<T>(`[data-panel-${name}]`)!;
@@ -231,7 +192,9 @@ const halves = (nodes: RoadmapNode[]) => [nodes.slice(0, Math.ceil(nodes.length 
     $("mastery-label").textContent = data.strings.mastery[mastery.level];
     $("mastery-count").textContent = node.cards.length ? data.strings.cardsDone.replace("{known}", `${mastery.known}`).replace("{total}", `${mastery.total}`) : data.strings.noCards;
     $("mastery-bar").style.width = `${node.cards.length ? (mastery.known / mastery.total) * 100 : 0}%`;
-    $<HTMLAnchorElement>("learn").href = node.posts[0].href;
+    // "Học bài" mở bài chưa học đầu tiên của chủ đề (học hết rồi thì bài đầu).
+    const unlearned = node.slugs.findIndex((slug) => !isLearned(slug));
+    $<HTMLAnchorElement>("learn").href = node.posts[Math.max(unlearned, 0)].href;
     const review = $<HTMLAnchorElement>("review");
     review.hidden = node.cards.length === 0;
     review.href = `${data.reviewHref}${node.slugs.join(",")}&title=${encodeURIComponent(node.title)}`;
@@ -252,10 +215,7 @@ const halves = (nodes: RoadmapNode[]) => [nodes.slice(0, Math.ceil(nodes.length 
     panel.showModal();
   }
   for (const button of document.querySelectorAll<HTMLButtonElement>("[data-node-open]")) {
-    // Vừa kéo canvas xong thì click bị chặn (preventDefault ở pha capture), không mở bảng.
-    button.addEventListener("click", (event) => {
-      if (!event.defaultPrevented) openPanel(button.dataset.nodeOpen!);
-    });
+    button.addEventListener("click", () => openPanel(button.dataset.nodeOpen!));
   }
   $("close").addEventListener("click", () => panel.close());
   panel.addEventListener("click", (event) => {
@@ -286,30 +246,73 @@ const halves = (nodes: RoadmapNode[]) => [nodes.slice(0, Math.ceil(nodes.length 
   const initialArea = new URLSearchParams(location.search).get("area");
   if (initialArea && chips.some((button) => button.dataset.area === initialArea)) filterPosts(initialArea);
 
-  // Tiến độ theo từng bài: tick bài → chủ đề tự chuyển chưa học / đang học / đã học hết; bài chưa học đầu tiên có nhãn "Tiếp theo".
+  // Chuyển tiến độ kiểu cũ (theo chủ đề) sang tiến độ theo từng bài.
   migrateNodes(Object.fromEntries(Object.entries(data.panels).map(([id, node]) => [id, node.slugs])));
+  // Tiến độ lưu ở trình duyệt nên HTML dựng sẵn mọi trạm "chưa học", script này tô lại sau khi tải và mỗi lần tiến độ đổi.
+  // Trạm "Học tiếp": chủ đề đầu tiên (theo thứ tự lộ trình) còn bài chưa học; chỉ trạm này viền đậm.
+  const userToggled = new Map<number, boolean>();
+  const chapterEls = [...document.querySelectorAll<HTMLElement>("[data-chapter]")];
+  const stationEls = [...document.querySelectorAll<HTMLElement>("[data-station]")];
+  const DOT: Record<string, string> = {
+    done: "background: var(--ch); color: var(--on-chapter)",
+    next: "background: color-mix(in srgb, var(--ch) 16%, transparent); color: var(--ch-t)",
+    part: "background: color-mix(in srgb, var(--ch) 16%, transparent); color: var(--ch-t)",
+    todo: "background: var(--item-hover); color: var(--muted)",
+  };
+  function setOpen(chapter: HTMLElement, isOpen: boolean) {
+    chapter.toggleAttribute("data-open", isOpen);
+    chapter.querySelector("[data-chapter-toggle]")!.setAttribute("aria-expanded", String(isOpen));
+  }
   function renderProgress() {
     const learned = load().learned ?? {};
-    for (const leaf of document.querySelectorAll<HTMLElement>("[data-node]")) {
-      const slugs = data.panels[leaf.dataset.node!]?.slugs ?? [];
+    const nextId = stationEls.find((el) => data.panels[el.dataset.station!].slugs.some((slug) => !learned[slug]))?.dataset.station;
+    for (const el of stationEls) {
+      const slugs = data.panels[el.dataset.station!].slugs;
       const done = slugs.filter((slug) => learned[slug]).length;
-      leaf.dataset.state = slugs.length && done === slugs.length ? "done" : done ? "doing" : "todo";
-      const count = leaf.querySelector("[data-node-count]");
-      if (count) count.textContent = `${done}/${slugs.length}`;
+      const state = el.dataset.station === nextId ? "next" : done === slugs.length ? "done" : done ? "part" : "todo";
+      el.dataset.state = state;
+      el.querySelector<HTMLElement>("[data-dot]")!.style.cssText = DOT[state];
+      for (const icon of el.querySelectorAll<HTMLElement>("[data-icon]")) icon.hidden = icon.dataset.icon !== state;
+      el.querySelector("[data-station-title]")!.classList.toggle("text-muted", state === "todo");
+      el.querySelector("[data-station-title]")!.classList.toggle("font-medium", state !== "todo");
+      const sub = el.querySelector<HTMLElement>("[data-station-next]")!;
+      sub.hidden = state !== "next";
+      sub.textContent = state === "next" ? data.strings.stationNext.replace("{k}", `${done + 1}`).replace("{n}", `${slugs.length}`) : "";
+      el.style.borderColor = state === "next" ? "var(--ch)" : "";
+      if (state === "next") el.setAttribute("aria-current", "step");
+      else el.removeAttribute("aria-current");
+      el.querySelector("[data-station-count]")!.textContent = `${done}/${slugs.length}`;
     }
+    // Chặng đang học (đã học một phần) hoặc chứa trạm "Học tiếp" thì mở; chặng xong hết hoặc chưa bắt đầu thu thành thẻ.
+    chapterEls.forEach((chapter, index) => {
+      const slugs = data.chapters[index];
+      const done = slugs.filter((slug) => learned[slug]).length;
+      const pct = slugs.length ? Math.round((done / slugs.length) * 100) : 0;
+      const arc = chapter.querySelector<SVGCircleElement>("[data-ring-arc]")!;
+      arc.classList.toggle("hidden", pct === 0);
+      arc.setAttribute("stroke-dasharray", `${pct} 100`);
+      chapter.querySelector("[data-chapter-count]")!.textContent = `${done}/${slugs.length}`;
+      const hasNext = Boolean(nextId && chapter.querySelector(`[data-station="${nextId}"]`));
+      setOpen(chapter, userToggled.get(index) ?? (hasNext || (done > 0 && done < slugs.length)));
+    });
     for (const box of document.querySelectorAll<HTMLInputElement>("[data-learn]")) box.checked = Boolean(learned[box.dataset.learn!]);
-    const next = data.order.find((slug) => !learned[slug]);
-    let isMarked = false;
-    for (const item of document.querySelectorAll<HTMLElement>("[data-post-item]")) {
-      const isNext: boolean = !isMarked && item.dataset.postItem === next;
-      isMarked ||= isNext;
-      item.querySelector("[data-next-badge]")!.classList.toggle("hidden", !isNext);
+    document.querySelector("[data-roadmap-done]")!.textContent = `${data.order.filter((slug) => learned[slug]).length}`;
+    const nextLink = document.querySelector<HTMLAnchorElement>("[data-roadmap-next]")!;
+    nextLink.hidden = !nextId;
+    if (nextId) {
+      const node = data.panels[nextId];
+      const index = node.slugs.findIndex((slug) => !learned[slug]);
+      nextLink.href = node.posts[index].href;
+      nextLink.querySelector("[data-roadmap-next-label]")!.textContent = `${data.strings.continue}: ${node.title}`;
     }
-    const total = data.order.length;
-    const doneTotal = data.order.filter((slug) => learned[slug]).length;
-    document.querySelector("[data-roadmap-done]")!.textContent = `${doneTotal}`;
-    document.querySelector<HTMLElement>("[data-roadmap-bar]")!.style.width = `${(doneTotal / total) * 100}%`;
   }
+  chapterEls.forEach((chapter, index) => {
+    chapter.querySelector("[data-chapter-toggle]")!.addEventListener("click", () => {
+      const isOpen = !chapter.hasAttribute("data-open");
+      userToggled.set(index, isOpen);
+      setOpen(chapter, isOpen);
+    });
+  });
   // Ô tick ở danh sách và trong bảng chủ đề dùng chung một cách xử lý.
   document.addEventListener("change", (event) => {
     const box = event.target as HTMLInputElement;
@@ -317,66 +320,8 @@ const halves = (nodes: RoadmapNode[]) => [nodes.slice(0, Math.ceil(nodes.length 
   });
 
   onChange(renderProgress);
-  onChange(renderMastery);
   renderProgress();
-  renderMastery();
 
-  // Canvas: kéo bằng chuột/ngón tay để di chuyển, nút +/− đổi tỉ lệ, "Vừa màn" đưa về 100% và về đầu.
-  const viewport = document.querySelector<HTMLElement>("[data-canvas-viewport]");
-  const board = document.querySelector<HTMLElement>("[data-canvas-board]");
-  const zoomLabel = document.querySelector<HTMLElement>("[data-zoom-label]");
-  if (viewport && board) {
-    let scale = 1;
-    let x = 0;
-    let y = 0;
-    const apply = () => {
-      board.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
-      if (zoomLabel) zoomLabel.textContent = `${Math.round(scale * 100)}%`;
-    };
-    let drag: { startX: number; startY: number; x: number; y: number; moved: boolean } | undefined;
-    viewport.addEventListener("pointerdown", (event) => {
-      if ((event.target as HTMLElement).closest("button")) return;
-      drag = { startX: event.clientX, startY: event.clientY, x, y, moved: false };
-    });
-    addEventListener("pointermove", (event) => {
-      if (!drag) return;
-      const dx = event.clientX - drag.startX;
-      const dy = event.clientY - drag.startY;
-      if (!drag.moved && Math.hypot(dx, dy) < 4) return;
-      drag.moved = true;
-      x = drag.x + dx;
-      y = drag.y + dy;
-      apply();
-    });
-    addEventListener("pointerup", () => {
-      // Vừa kéo xong thì chặn cú click vào link bên dưới con trỏ.
-      if (drag?.moved) viewport.addEventListener("click", (event) => event.preventDefault(), { capture: true, once: true });
-      drag = undefined;
-    });
-    viewport.addEventListener("wheel", (event) => {
-      event.preventDefault();
-      if (event.ctrlKey || event.metaKey) {
-        scale = Math.min(1.6, Math.max(0.4, scale * (event.deltaY < 0 ? 1.1 : 0.9)));
-      } else {
-        x -= event.shiftKey ? event.deltaY : event.deltaX;
-        y -= event.shiftKey ? 0 : event.deltaY;
-      }
-      apply();
-    }, { passive: false });
-    for (const button of document.querySelectorAll<HTMLButtonElement>("[data-zoom]")) {
-      button.addEventListener("click", () => {
-        const step = Number(button.dataset.zoom);
-        if (step === 0) {
-          scale = Math.min(1, viewport.clientWidth / board.scrollWidth);
-          x = 0;
-          y = 0;
-        } else {
-          scale = Math.min(1.6, Math.max(0.4, scale + step * 0.15));
-        }
-        apply();
-      });
-    }
-  }
   document.querySelector("[data-export]")!.addEventListener("click", exportProgress);
   document.querySelector<HTMLInputElement>("[data-import]")!.addEventListener("change", async (event) => {
     const input = event.currentTarget as HTMLInputElement;

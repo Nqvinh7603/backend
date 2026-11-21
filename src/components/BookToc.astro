@@ -15,7 +15,7 @@ const nodeHref = (chapterId: string, nodeId: string) => (current ? `#${nodeId}` 
 const expanded = (id: string) => !current || current === id;
 ---
 
-<button type="button" class="fixed right-4 bottom-4 z-40 inline-flex h-11 items-center gap-2 rounded-full border border-border-strong bg-surface-overlay px-4 text-sm font-medium text-foreground shadow-popover lg:hidden" popovertarget="book-toc"><Icon name="library" />{strings.book.toc}</button>
+<button type="button" class="fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 inline-flex h-11 items-center gap-2 rounded-full border border-border-strong bg-surface-overlay px-4 text-sm font-medium text-foreground shadow-popover lg:hidden" popovertarget="book-toc"><Icon name="library" />{strings.book.toc}</button>
 <aside id="book-toc" popover class="book-toc-scroll">
 <nav class="book-toc text-sm" aria-label={strings.book.toc}>
   <p class="mb-3 flex items-center justify-between font-semibold text-foreground">

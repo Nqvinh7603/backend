@@ -72,8 +72,8 @@ const nextPost = next && (await getPosts(locale)).find((candidate) => slugOf(can
       }
       <div class="mt-8 flex flex-wrap items-center gap-3" data-pagefind-ignore>
         <div class="inline-flex rounded-xl border border-border-strong bg-surface p-1 text-sm" role="group" aria-label={strings.post.mode}>
-          <button type="button" class="min-h-9 rounded-lg px-3 font-medium text-muted aria-pressed:bg-primary aria-pressed:text-background" data-mode-button="sheet" aria-pressed="true">{strings.post.sheet}</button>
-          <button type="button" class="min-h-9 rounded-lg px-3 font-medium text-muted aria-pressed:bg-primary aria-pressed:text-background" data-mode-button="full" aria-pressed="false">{strings.post.full}</button>
+          <button type="button" class="min-h-9 rounded-lg px-3 font-medium text-muted aria-pressed:bg-primary aria-pressed:text-on-primary" data-mode-button="sheet" aria-pressed="true">{strings.post.sheet}</button>
+          <button type="button" class="min-h-9 rounded-lg px-3 font-medium text-muted aria-pressed:bg-primary aria-pressed:text-on-primary" data-mode-button="full" aria-pressed="false">{strings.post.full}</button>
         </div>
         <p class="text-sm text-muted" data-mode-hint="sheet">{strings.post.sheetHint}</p>
       </div>

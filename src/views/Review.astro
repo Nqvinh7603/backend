@@ -26,7 +26,7 @@ const postTitles = Object.fromEntries(cards.map((card) => [card.slug, card.postT
 
 <Layout locale={locale} path="/review/" title={strings.review.title} translatedPath="/review/">
   <div class="pt-8 pb-8 sm:pt-12">
-    <section><h1 class={pageTitle}>{strings.review.title}</h1><ReviewTabs locale={locale} current="cards" /></section>
+    <section data-review-head><h1 class={pageTitle}>{strings.review.title}</h1><ReviewTabs locale={locale} current="cards" /></section>
 
     <section class="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]" data-session-home>
       <div class={`${card} p-5 sm:p-6`}>
@@ -77,7 +77,7 @@ const postTitles = Object.fromEntries(cards.map((card) => [card.slug, card.postT
           {areas.map((area) => <option value={area}>{areaNames[area][locale]}</option>)}
         </select>
         <button type="button" class="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-border-strong bg-surface px-3 text-sm hover:bg-item-hover" data-shuffle><Icon name="shuffle" />{strings.review.shuffle}</button>
-        <button type="button" class="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-medium whitespace-nowrap text-background hover:opacity-90" data-quick-start><Icon name="layers" />{strings.review.quick}</button>
+        <button type="button" class="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-medium whitespace-nowrap text-on-primary hover:opacity-90" data-quick-start><Icon name="layers" />{strings.review.quick}</button>
       </div>
     </div>
 
@@ -103,41 +103,42 @@ const postTitles = Object.fromEntries(cards.map((card) => [card.slug, card.postT
     </details>
 
     <section class="mx-auto mt-8 max-w-4xl" data-quick hidden>
-      <div class="flex items-start justify-between gap-3">
-        <div><h2 class="text-2xl font-semibold tracking-tight">{strings.review.quick}</h2><p class="mt-1 text-sm text-muted" data-quick-filters></p></div>
-        <button type="button" class={`${btnOutline} shrink-0`} data-quick-exit><Icon name="x" />{strings.review.exit}</button>
-      </div>
-      <div class="mt-5 flex items-center gap-3">
-        <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-border-strong"><div class="h-full rounded-full bg-primary transition-[width] duration-300" style="width: 0%" data-quick-bar></div></div>
-        <span class="inline-flex items-center gap-1 text-sm font-medium text-pitfall tabular-nums" data-quick-combo hidden><Icon name="flame" class="size-4 shrink-0" /><span></span></span>
+      <!-- Phiên ôn ở chế độ tập trung (html[data-focus] ẩn menu chung): một hàng nút thoát, thanh tiến độ, chuỗi câu đúng, số thẻ. -->
+      <h2 class="sr-only">{strings.review.quick}</h2>
+      <p class="sr-only" data-quick-filters></p>
+      <div class="flex items-center gap-4">
+        <button type="button" class="inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-border-strong bg-surface text-foreground hover:bg-item-hover" data-quick-exit aria-label={strings.review.exit} title={strings.review.exit}><Icon name="x" class="size-5" /></button>
+        <div class="h-3 flex-1 overflow-hidden rounded-full bg-border-strong"><div class="h-full rounded-full bg-primary transition-[width] duration-300" style="width: 0%" data-quick-bar></div></div>
+        <span class="inline-flex items-center gap-1 text-sm font-semibold whitespace-nowrap text-[var(--t8)] tabular-nums" data-quick-combo hidden><Icon name="flame" class="size-4 shrink-0" /><span></span></span>
         <span class="text-sm text-muted tabular-nums" data-quick-count></span>
       </div>
-      <article class="mt-6 rounded-3xl border border-border bg-surface p-6 sm:p-8" data-quick-card>
+      <article class="mt-6 rounded-3xl border border-border bg-surface p-5 sm:p-8" data-quick-card>
         <div class="flex flex-wrap items-center gap-2 text-xs text-muted" data-quick-meta></div>
-        <h3 class="mt-4 text-xl leading-snug font-semibold text-pretty" data-quick-title></h3>
+        <h3 class="mt-3 text-2xl leading-snug font-semibold text-pretty" data-quick-title></h3>
         <!-- Hai cột cố định từ md: trái là ô gõ (không bắt buộc, luôn sửa được), phải là đáp án. Trước khi lật, cột phải là ô
              trống có nút "Hiện đáp án"; lật xong đáp án hiện tại chỗ, con trỏ vẫn ở ô gõ để vừa nhìn đáp án vừa gõ tiếp. -->
         <div class="mt-6 grid gap-4 md:grid-cols-2" data-quick-compare>
           <div class="flex min-w-0 flex-col" data-quick-attempt>
             <p class="mb-2 flex items-center gap-2 text-xs font-medium text-muted"><span data-quick-attempt-label>{strings.review.yourAnswer}</span><span class="rounded-full border border-border-strong px-1.5 py-px font-normal">{strings.review.optional}</span></p>
-            <textarea class="block min-h-40 w-full flex-1 resize-y rounded-2xl border border-border-strong bg-background p-4 text-[15px] leading-relaxed text-foreground placeholder:text-muted focus:border-primary focus:outline-none" rows="6" placeholder={strings.review.typePlaceholder} aria-label={strings.review.yourAnswer} data-quick-input></textarea>
+            <textarea class="block min-h-36 w-full flex-1 resize-y rounded-2xl border border-border-strong bg-background p-4 text-[15px] leading-relaxed text-foreground placeholder:text-muted focus:border-primary focus:ring-3 focus:ring-[color-mix(in_srgb,var(--primary)_18%,transparent)] focus:outline-none [[data-flipped]_&]:flex-none" rows="5" placeholder={strings.review.typePlaceholder} aria-label={strings.review.yourAnswer} data-quick-input></textarea>
           </div>
           <div class="flex min-w-0 flex-col">
             <p class="mb-2 text-xs font-medium text-muted" data-quick-answer-label>{strings.review.answerLabel}</p>
-            <div class="flex min-h-40 flex-1 flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-border-strong p-4 text-center" data-quick-cover>
+            <div class="flex min-h-36 flex-1 flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-border-strong p-4 text-center" data-quick-cover>
               <p class="max-w-64 text-xs text-muted">{strings.review.prompt}</p>
               <button type="button" class={btnPrimary} data-quick-reveal>{strings.review.reveal}</button>
             </div>
-            <div class="callout-body prose prose-sm flex-1 rounded-2xl border border-success/30 bg-success/5 p-4" data-quick-answer hidden></div>
+            <div class="callout-body prose prose-sm flex-1 rounded-2xl border border-[color-mix(in_srgb,var(--success)_35%,transparent)] bg-[color-mix(in_srgb,var(--success)_6%,transparent)] p-4" data-quick-answer hidden></div>
           </div>
         </div>
         <a class={`${linkAccent} mt-4`} href="https://claude.ai/new" target="_blank" rel="noopener" data-ask-claude data-quick-ask hidden><Icon name="sparkles" class="size-3.5 shrink-0" />{strings.review.askClaude}</a>
       </article>
-      <div class="mt-4 grid grid-cols-2 gap-3" data-quick-grade hidden>
-        <button type="button" class={btnOutline} data-grade="again"><Icon name="x" />{strings.review.again}</button>
-        <button type="button" class={btnOutline} data-grade="remembered"><Icon name="circleCheck" class="size-4 shrink-0 text-success" />{strings.review.remembered}</button>
+      <!-- Nút chấm dính đáy màn ở điện thoại để đáp án dài không đẩy nút ra khỏi màn; phím 1/2 chỉ hiện khi có bàn phím. -->
+      <div class="sticky bottom-0 z-10 -mx-4 mt-4 grid grid-cols-2 gap-3 bg-background/95 px-4 py-3 backdrop-blur sm:static sm:mx-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none" data-quick-grade hidden>
+        <button type="button" class="inline-flex h-12 cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-[color-mix(in_srgb,var(--danger)_40%,transparent)] bg-surface text-base font-semibold text-danger-text hover:bg-[color-mix(in_srgb,var(--danger)_8%,var(--surface))]" data-grade="again"><Icon name="rotateCcw" class="size-5" />{strings.review.again}<kbd class="ml-1 hidden rounded border border-current/30 px-1.5 text-xs sm:inline">1</kbd></button>
+        <button type="button" class="inline-flex h-12 cursor-pointer items-center justify-center gap-2 rounded-2xl border-2 border-[color-mix(in_srgb,var(--success)_55%,transparent)] bg-[color-mix(in_srgb,var(--success)_16%,var(--surface))] text-base font-semibold text-success-text hover:bg-[color-mix(in_srgb,var(--success)_24%,var(--surface))]" data-grade="remembered"><Icon name="check" class="size-5" />{strings.review.remembered}<kbd class="ml-1 hidden rounded border border-current/30 px-1.5 text-xs sm:inline">2</kbd></button>
       </div>
-      <p class="mt-4 hidden text-center text-xs text-muted sm:block" data-quick-keys>{strings.review.keys}</p>
+      <p class="mt-4 hidden text-center text-xs text-muted sm:block" data-quick-keys data-before={strings.review.keys} data-after={strings.review.keysFlipped}>{strings.review.keys}</p>
       <div class="mt-6 rounded-3xl border border-border bg-surface p-6 text-center sm:p-8" data-quick-done hidden>
         <p class="text-4xl font-semibold tracking-tight text-foreground tabular-nums" data-done-score></p>
         <p class="mt-2 text-pretty text-muted" data-done-text></p>
@@ -299,11 +300,14 @@ const postTitles = Object.fromEntries(cards.map((card) => [card.slug, card.postT
     const meta = document.querySelector("[data-quick-meta]")!;
     meta.replaceChildren(...[data.kinds[card.dataset.kind!], card.dataset.level ? data.levels[card.dataset.level] : "", areaSelect.querySelector<HTMLOptionElement>(`option[value="${card.dataset.area}"]`)?.textContent ?? ""]
       .filter(Boolean)
-      .map((text, position) => Object.assign(document.createElement("span"), { textContent: text, className: position === 1 ? "inline-flex h-5 items-center rounded-md border border-border-strong px-1.5" : "" })));
+      .map((text, position) => Object.assign(document.createElement("span"), { textContent: text, className: ["font-medium text-[var(--t7)]", "inline-flex h-5 items-center rounded-md border border-border-strong px-1.5", ""][position] ?? "" })));
     document.querySelector("[data-quick-title]")!.textContent = card.querySelector("[data-card-title]")!.textContent;
     const answer = document.querySelector<HTMLElement>("[data-quick-answer]")!;
     answer.innerHTML = bodyOf(card).innerHTML;
     answer.hidden = true;
+    $("[data-quick-card]").removeAttribute("data-flipped");
+    const keys = $("[data-quick-keys]");
+    keys.textContent = keys.dataset.before!;
     $("[data-quick-cover]").hidden = false;
     $("[data-quick-answer-label]").className = "mb-2 text-xs font-medium text-muted";
     $("[data-quick-ask]").hidden = true;
@@ -347,8 +351,10 @@ const postTitles = Object.fromEntries(cards.map((card) => [card.slug, card.postT
     sessionHome.hidden = true;
     browse.hidden = true;
     quickPanel.hidden = false;
+    // Chế độ tập trung: ẩn menu chung, tiêu đề trang và tab trong lúc ôn.
+    document.documentElement.toggleAttribute("data-focus", true);
+    $("[data-review-head]").hidden = true;
     showQuickCard();
-    quickPanel.scrollIntoView({ block: "start" });
   }
 
   function startQuick() {
@@ -410,6 +416,8 @@ const postTitles = Object.fromEntries(cards.map((card) => [card.slug, card.postT
 
   function exitQuick() {
     quickPanel.hidden = true;
+    document.documentElement.removeAttribute("data-focus");
+    $("[data-review-head]").hidden = false;
     sessionHome.hidden = false;
     browse.hidden = false;
     renderStats();
@@ -423,6 +431,9 @@ const postTitles = Object.fromEntries(cards.map((card) => [card.slug, card.postT
     if (cover.hidden || $("[data-quick-card]").hidden) return;
     const wasTyping = document.activeElement === input;
     cover.hidden = true;
+    $("[data-quick-card]").toggleAttribute("data-flipped", true);
+    const keys = $("[data-quick-keys]");
+    keys.textContent = keys.dataset.after!;
     $("[data-quick-answer]").hidden = false;
     $("[data-quick-answer-label]").className = "mb-2 text-xs font-medium text-success";
     $("[data-quick-ask]").hidden = false;

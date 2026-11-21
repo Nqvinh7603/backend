@@ -10,15 +10,19 @@
   --app-font: "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif;
   --code-font: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  --primary: #4f46e5;
-  --background: #f4f4f6;
+  /* Tông "Sáng tươi" (wireframe U3). Màu nhấn đổi ở --primary; chữ trên nền nhấn là --on-primary. */
+  --primary: #5b4bf5;
+  --on-primary: #ffffff;
+  --background: #f5f6fb;
   --surface: #ffffff;
   --surface-overlay: #ffffff;
-  --foreground: #2c2c2c;
-  --muted: #5f5f6b;
-  --border: #ececf0;
-  --border-strong: #e0e0e6;
-  --item-hover: #ececf1;
+  --foreground: #1f2133;
+  --muted: #626679;
+  --border: #e8e9f2;
+  --border-strong: #dcdeea;
+  --item-hover: #eef0f8;
+  /* Mục đang chọn (nav, ngày đang xem) đậm hơn nền rê để hai trạng thái không trùng nhau. */
+  --nav-selected: #e2e4f3;
   --elevation-popover: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
 
   /* Màu theo loại khối ôn tập và trạng thái học. */
@@ -26,32 +30,55 @@
   --pitfall: #b45309;
   --til: #0f766e;
   --interview: #5f5f6b;
-  --success: #15803d;
+  --success: #16a34a;
+  --success-text: #166534;
+  --danger: #dc2626;
+  --danger-text: #b91c1c;
+
+  /* Màu 8 chương lộ trình: c* để tô (vạch, vòng, chấm), t* để viết chữ trên nền nhạt; on-chapter là icon trên nền c*. */
+  --c1: #0ea5e9; --c2: #10b981; --c3: #8b5cf6; --c4: #f59e0b; --c5: #f43f5e; --c6: #14b8a6; --c7: #6366f1; --c8: #f97316;
+  --t1: #0369a1; --t2: #047857; --t3: #6d28d9; --t4: #b45309; --t5: #be123c; --t6: #0f766e; --t7: #4338ca; --t8: #9a3412;
+  --on-chapter: #ffffff;
 }
 
 .dark {
   color-scheme: dark;
-  --primary: #a5b4fc;
-  --background: #05060f;
-  --surface: #10121f;
-  --surface-overlay: #171a26;
-  --foreground: #e9edf5;
-  --muted: #a8afc4;
-  --border: rgba(160, 180, 220, 0.12);
-  --border-strong: rgba(160, 180, 220, 0.18);
+  /* Tông "Tối sâu". */
+  --primary: #8b7bff;
+  --on-primary: #0a0b14;
+  --background: #0a0b14;
+  --surface: #131524;
+  --surface-overlay: #1a1d2e;
+  --foreground: #eceefa;
+  --muted: #a3a8c2;
+  --border: rgba(160, 170, 220, 0.12);
+  --border-strong: rgba(160, 170, 220, 0.32);
   --item-hover: rgb(255 255 255 / 0.05);
+  --nav-selected: rgb(255 255 255 / 0.1);
   --elevation-popover: 0 10px 15px -3px rgb(0 0 0 / 0.5), 0 4px 6px -4px rgb(0 0 0 / 0.5);
 
   --tradeoff: #a5b4fc;
   --pitfall: #fbbf24;
   --til: #5eead4;
-  --interview: #a8afc4;
+  --interview: #a3a8c2;
   --success: #4ade80;
+  --success-text: #4ade80;
+  --danger: #f87171;
+  --danger-text: #fca5a5;
+
+  --c1: #38bdf8; --c2: #34d399; --c3: #a78bfa; --c4: #fbbf24; --c5: #fb7185; --c6: #2dd4bf; --c7: #818cf8; --c8: #fb923c;
+  --t1: #7dd3fc; --t2: #6ee7b7; --t3: #c4b5fd; --t4: #fcd34d; --t5: #fda4af; --t6: #5eead4; --t7: #a5b4fc; --t8: #fdba74;
+  --on-chapter: #0a0b14;
 }
 
 @theme inline {
   --font-sans: var(--app-font);
   --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
+  --color-nav-selected: var(--nav-selected);
+  --color-success-text: var(--success-text);
+  --color-danger: var(--danger);
+  --color-danger-text: var(--danger-text);
   --color-background: var(--background);
   --color-surface: var(--surface);
   --color-surface-overlay: var(--surface-overlay);

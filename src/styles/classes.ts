@@ -1,7 +1,7 @@
 export const container = "mx-auto w-full max-w-5xl px-4 sm:px-6";
-export const btnPrimary = "inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-medium text-background hover:opacity-90";
+export const btnPrimary = "inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-medium text-on-primary hover:opacity-90";
 export const btnOutline = "inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface px-4 text-sm font-medium text-foreground hover:bg-item-hover";
-export const btnGhost = "inline-flex h-9 min-w-9 cursor-pointer items-center justify-center rounded-lg px-2.5 text-sm text-muted hover:bg-item-hover hover:text-foreground";
+export const btnGhost = "inline-flex h-9 min-w-9 cursor-pointer items-center justify-center rounded-lg px-2.5 text-sm text-muted hover:bg-nav-selected hover:text-foreground";
 export const linkText = "inline-flex min-h-8 items-center gap-1.5 underline decoration-foreground/30 underline-offset-4 hover:decoration-foreground";
 export const linkAccent = "inline-flex min-h-8 items-center gap-1 text-sm text-primary underline underline-offset-4";
 export const pageTitle = "text-2xl font-semibold tracking-tight text-balance text-foreground sm:text-3xl";

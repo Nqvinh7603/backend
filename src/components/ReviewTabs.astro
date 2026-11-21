@@ -14,5 +14,5 @@ const tabs = [
 ---
 
 <nav class="mt-4 inline-flex rounded-xl border border-border-strong bg-surface p-1 text-sm" aria-label={strings.nav.review}>
-  {tabs.map((tab) => <a class="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 font-medium text-muted hover:text-foreground aria-[current]:bg-primary aria-[current]:text-background" href={tab.href} aria-current={tab.key === current ? "page" : undefined}><Icon name={tab.icon} class="size-4" />{tab.label}</a>)}
+  {tabs.map((tab) => <a class="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 font-medium text-muted hover:text-foreground aria-[current]:bg-primary aria-[current]:text-on-primary" href={tab.href} aria-current={tab.key === current ? "page" : undefined}><Icon name={tab.icon} class="size-4" />{tab.label}</a>)}
 </nav>

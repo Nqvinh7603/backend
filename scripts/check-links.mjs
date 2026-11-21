@@ -4,7 +4,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 const dist = new URL("../dist/", import.meta.url).pathname;
-const SKIP = /^\/(pagefind|_astro|rss\.xml|en\/rss\.xml|sitemap|favicon)/;
+const SKIP = /^\/(pagefind|_astro|rss\.xml|en\/rss\.xml|sitemap|favicon|manifest\.webmanifest|icons\/)/;
 
 async function htmlFiles(dir) {
   const entries = await readdir(dir, { withFileTypes: true });
