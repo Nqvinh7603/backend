@@ -5,7 +5,7 @@ import { isGated } from "@/features/access/gate";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { type ReactNode, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { CurrentUserProvider, useCurrentUser } from "@/features/auth/current-user";
@@ -24,6 +24,12 @@ export type ShellLabels = { siteTitle: string; nav: Strings["nav"]; menu: MenuLa
 type Props = { locale: Locale; labels: ShellLabels; searchItems: SearchItem[]; children: ReactNode };
 
 const SIDEBAR_KEY = "sidebar";
+
+function subscribeSidebarAttribute(onChange: () => void) {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-sidebar"] });
+  return () => observer.disconnect();
+}
 const STANDALONE_PREFIXES = ["/login", "/signup", "/invite", "/forgot-password", "/reset-password"];
 
 // Khung app "bản vẽ kỹ thuật": sidebar cùng nền với trang, ngăn bằng một đường kẻ tóc (thu gọn được từ lg),
@@ -116,16 +122,11 @@ function Shell({ locale, labels, searchItems, children }: Props) {
 }
 
 function SidebarHeader({ locale, labels }: { locale: Locale; labels: ShellLabels }) {
-  const [isCollapsed, setCollapsed] = useState(false);
-
-  // Trạng thái thu gọn đã được script trong <head> gắn lên <html> trước khi vẽ; ở đây chỉ đọc lại để nút có nhãn đúng.
-  useEffect(() => {
-    setCollapsed(document.documentElement.dataset.sidebar === "collapsed");
-  }, []);
+  // Trạng thái thu gọn nằm trên <html data-sidebar> (script trong <head> gắn trước khi vẽ); theo dõi thuộc tính đó để nút có nhãn đúng.
+  const isCollapsed = useSyncExternalStore(subscribeSidebarAttribute, () => document.documentElement.dataset.sidebar === "collapsed", () => false);
 
   function toggle() {
     const next = !isCollapsed;
-    setCollapsed(next);
     if (next) document.documentElement.dataset.sidebar = "collapsed";
     else delete document.documentElement.dataset.sidebar;
     try {

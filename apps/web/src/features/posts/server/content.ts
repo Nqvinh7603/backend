@@ -59,10 +59,17 @@ async function readLocale(locale: Locale): Promise<Post[]> {
   return posts.filter((post): post is Post => post !== null).sort((a, b) => b.date.localeCompare(a.date));
 }
 
+// Bỏ thân bài: danh sách chỉ cần metadata.
+function toMeta(post: Post): PostMeta {
+  const meta: Partial<Post> = { ...post };
+  delete meta.body;
+  return meta as PostMeta;
+}
+
 export async function getPosts(locale: Locale): Promise<PostMeta[]> {
   "use cache";
   cacheLife("max");
-  return (await readLocale(locale)).map(({ body: _body, ...meta }) => meta);
+  return (await readLocale(locale)).map(toMeta);
 }
 
 export async function getPost(locale: Locale, slug: string): Promise<Post | undefined> {

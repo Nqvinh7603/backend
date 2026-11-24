@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { siApachekafka, siNginx, siPostgresql, siRedis, siSpringboot } from "simple-icons";
 import { cn } from "@/lib/utils";
 import type { Locale } from "@/lib/i18n";
@@ -87,19 +87,22 @@ function scenarios(locale: Locale): Scenario[] {
 
 type LogLine = { id: number; text: string; tone: Tone };
 
+const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+function subscribeReducedMotion(onChange: () => void) {
+  const query = matchMedia(REDUCED_MOTION);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
 export function RequestFlow({ locale, caption }: { locale: Locale; caption: string }) {
-  const list = useRef(scenarios(locale)).current;
+  const list = useMemo(() => scenarios(locale), [locale]);
   const [scenarioIndex, setScenarioIndex] = useState(0);
   const [hopIndex, setHopIndex] = useState(0);
   const [progress, setProgress] = useState(0);
   const [lit, setLit] = useState<NodeId | null>(null);
   const [logs, setLogs] = useState<LogLine[]>([]);
-  const [isStatic, setStatic] = useState(false);
+  const isStatic = useSyncExternalStore(subscribeReducedMotion, () => matchMedia(REDUCED_MOTION).matches, () => false);
   const lineId = useRef(0);
-
-  useEffect(() => {
-    setStatic(matchMedia("(prefers-reduced-motion: reduce)").matches);
-  }, []);
 
   // Một vòng requestAnimationFrame: chạy gói dọc chặng hiện tại, tới nơi thì sáng nút, ghi log, sang chặng kế.
   useEffect(() => {

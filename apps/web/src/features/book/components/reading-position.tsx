@@ -2,7 +2,7 @@
 
 import { BookOpen } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 
 // Nhớ chương và vị trí đang đọc trong trình duyệt này (chỉ là tiện ích, mất thì đọc từ đầu).
@@ -43,13 +43,13 @@ export function SaveReadingPosition({ chapter }: { chapter: string }) {
   return null;
 }
 
+const noSubscription = () => () => {};
+
 // Nút đầu sách: "Bắt đầu đọc" lần đầu, "Đọc tiếp chương N" khi đã đọc dở.
 export function ResumeButton({ start, resume }: { start: { href: string; label: string }; resume: Record<string, { href: string; label: string }> }) {
-  const [target, setTarget] = useState(start);
-  useEffect(() => {
-    const saved = load();
-    if (saved && resume[saved.chapter]) setTarget(resume[saved.chapter]);
-  }, [resume]);
+  // Chương đang đọc dở nằm trong localStorage: đọc bằng useSyncExternalStore, server luôn vẽ nút "Bắt đầu đọc".
+  const savedChapter = useSyncExternalStore(noSubscription, () => load()?.chapter ?? null, () => null);
+  const target = (savedChapter && resume[savedChapter]) || start;
   return (
     <Button asChild size="lg">
       <Link href={target.href}>

@@ -5,6 +5,7 @@ import { LevelMeter } from "@/features/posts/components/level-meter";
 import { TechCover } from "@/features/posts/components/tech-cover";
 import { getPosts } from "@/features/posts/server/content";
 import { stageCoverFamily } from "@/features/posts/tech-logos";
+import { StageDisclosure } from "@/features/roadmap/stage-disclosure";
 import { StageNodes } from "@/features/roadmap/stage-nodes";
 import { StageTrace } from "@/features/roadmap/stage-trace";
 import { postCount, stages } from "@/features/roadmap/stages";
@@ -46,7 +47,9 @@ export default async function RoadmapPage({ params }: PageProps<"/[lang]/roadmap
                 </p>
               </div>
             </div>
-            <StageNodes stage={stage} posts={posts} locale={lang} emptyLabel={strings.web.comingSoon} />
+            <StageDisclosure id={stage.id} label={lang === "vi" ? `Xem ${postCount(stage)} bài của chặng` : `Show the ${postCount(stage)} posts in this stage`}>
+              <StageNodes stage={stage} posts={posts} locale={lang} emptyLabel={strings.web.comingSoon} />
+            </StageDisclosure>
           </li>
         ))}
       </ol>
