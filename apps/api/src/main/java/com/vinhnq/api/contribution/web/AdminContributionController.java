@@ -9,6 +9,7 @@ import com.vinhnq.api.contribution.domain.ReviewItem;
 import com.vinhnq.api.shared.domain.PageResult;
 import com.vinhnq.api.shared.security.SessionUser;
 import com.vinhnq.api.user.application.CurrentUser;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
@@ -27,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /** EDITOR, ADMIN or OWNER (SecurityConfig). */
 @RestController
+@Tag(name = "Admin: contributions", description = "Contribution review queue")
 @RequestMapping("/api/admin/contributions")
 @PreAuthorize("hasAuthority('PERM_contributions.review')")
 class AdminContributionController {

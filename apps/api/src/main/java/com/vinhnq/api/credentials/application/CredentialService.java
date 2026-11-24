@@ -57,9 +57,12 @@ public class CredentialService {
 
 	private final AppProperties app;
 
+	private final LoginLimits limits;
+
 	CredentialService(CredentialRepository credentials, UserService users, InviteService invites,
 			SettingsService settings, MailService mail, AuditService audit, SessionTerminator sessions,
-			AppProperties app) {
+			AppProperties app, LoginProperties login) {
+		this.limits = login.limits();
 		this.credentials = credentials;
 		this.users = users;
 		this.invites = invites;
@@ -158,8 +161,8 @@ public class CredentialService {
 
 	@Transactional(readOnly = true)
 	public boolean isLoginRateLimited(String email, String ip) {
-		Instant since = Instant.now().minus(LoginLimits.WINDOW);
-		return LoginLimits.exceeded(credentials.failuresByEmailSince(email, since),
+		Instant since = Instant.now().minus(limits.window());
+		return limits.exceeded(credentials.failuresByEmailSince(email, since),
 				credentials.failuresByIpSince(ip, since));
 	}
 
@@ -218,7 +221,7 @@ public class CredentialService {
 	}
 
 	private boolean throttled(String email, String kind) {
-		return mail.isThrottled(email, kind, LoginLimits.MAILS_PER_WINDOW, LoginLimits.WINDOW);
+		return mail.isThrottled(email, kind, limits.mailsPerWindow(), limits.window());
 	}
 
 	private Optional<Long> consume(String rawToken, TokenPurpose purpose) {

@@ -8,6 +8,10 @@ import com.vinhnq.api.rbac.domain.RoleDraft;
 import com.vinhnq.api.rbac.domain.RoleView;
 import com.vinhnq.api.shared.domain.InvalidInputException;
 import com.vinhnq.api.shared.security.SessionUser;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -32,6 +36,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
+@Tag(name = "Admin: roles", description = "Roles and permissions (RBAC)")
 class AdminRoleController {
 
 	private final RoleService roles;
@@ -56,6 +61,10 @@ class AdminRoleController {
 		return Arrays.stream(Permission.values()).map(p -> new PermissionResponse(p.key(), p.description())).toList();
 	}
 
+	@Operation(summary = "Create a custom role (rank below yours, only permissions you hold)")
+	@io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(examples = @ExampleObject(
+			value = """
+					{"key": "REVIEWER", "name": "Reviewer", "description": "Reviews reader questions", "rank": 40, "permissions": ["contributions.review"]}""")))
 	@PostMapping("/api/admin/roles")
 	@ResponseStatus(HttpStatus.CREATED)
 	@PreAuthorize("hasAuthority('PERM_roles.manage')")

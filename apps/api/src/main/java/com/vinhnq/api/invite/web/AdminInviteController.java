@@ -9,6 +9,10 @@ import com.vinhnq.api.mail.domain.MailLocale;
 import com.vinhnq.api.rbac.application.RoleService;
 import com.vinhnq.api.shared.security.SessionUser;
 import com.vinhnq.api.user.application.CurrentUser;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -34,6 +38,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@Tag(name = "Admin: invites", description = "Invitations")
 @RequestMapping("/api/admin/invites")
 @PreAuthorize("hasAuthority('PERM_invites.manage')")
 class AdminInviteController {
@@ -50,6 +55,10 @@ class AdminInviteController {
 		this.roles = roles;
 	}
 
+	@Operation(summary = "Invite someone with a role ranked below yours; the link is emailed and returned")
+	@io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(examples = @ExampleObject(
+			value = """
+					{"email": "nam@example.com", "role": "EDITOR", "locale": "vi"}""")))
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
 	CreatedInviteResponse create(@AuthenticationPrincipal SessionUser principal,

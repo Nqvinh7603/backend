@@ -29,11 +29,13 @@ interface InviteJpaRepository extends Repository<InviteEntity, UUID> {
 	@Query("""
 			select i, u.email from InviteEntity i
 			left join AppUserEntity u on u.id = i.invitedBy
-			where :status = 'all' or :status = case
-			    when i.acceptedAt is not null then 'accepted'
-			    when i.revokedAt is not null then 'revoked'
-			    when i.expiresAt <= current_timestamp then 'expired'
-			    else 'pending' end
+			where :status = 'all'
+			   or (:status = 'accepted' and i.acceptedAt is not null)
+			   or (:status = 'revoked' and i.acceptedAt is null and i.revokedAt is not null)
+			   or (:status = 'expired' and i.acceptedAt is null and i.revokedAt is null
+			       and i.expiresAt <= current_timestamp)
+			   or (:status = 'pending' and i.acceptedAt is null and i.revokedAt is null
+			       and i.expiresAt > current_timestamp)
 			order by i.createdAt desc
 			""")
 	List<Object[]> findByStatusWithInviter(String status, Pageable pageable);

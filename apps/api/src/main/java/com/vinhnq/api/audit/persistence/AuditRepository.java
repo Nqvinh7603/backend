@@ -1,10 +1,9 @@
 package com.vinhnq.api.audit.persistence;
 
 import com.vinhnq.api.audit.domain.AuditEntry;
-import com.vinhnq.api.shared.domain.PageResult;
+import java.util.List;
 import java.util.Map;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Repository;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -24,10 +23,12 @@ public class AuditRepository {
 		jpa.append(actorId, action, target, json.writeValueAsString(detail));
 	}
 
-	public PageResult<AuditEntry> page(int page, int size) {
-		Page<Object[]> rows = jpa.pageWithActor(PageRequest.of(page, size));
-		return new PageResult<>(rows.map(row -> ((AuditLogEntity) row[0]).toDomain((String) row[1])).getContent(),
-				page, size, rows.getTotalElements());
+	/** Up to {@code limit} entries with id below {@code before} (all when null), newest first. */
+	public List<AuditEntry> pageBefore(Long before, int limit) {
+		return jpa.pageBefore(before, Limit.of(limit))
+			.stream()
+			.map(row -> ((AuditLogEntity) row[0]).toDomain((String) row[1]))
+			.toList();
 	}
 
 }

@@ -1,14 +1,21 @@
 package com.vinhnq.api.shared.security;
 
 import com.vinhnq.api.shared.config.AppProperties;
-import com.vinhnq.api.shared.error.JsonErrorWriter;
+import com.vinhnq.api.shared.config.ObservabilityProperties;
+import com.vinhnq.api.shared.error.ProblemWriter;
 import jakarta.servlet.DispatcherType;
+import java.time.Duration;
+import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.authorization.AuthorityAuthorizationManager;
+import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.HeadersConfigurer;
 import org.springframework.security.oauth2.client.web.HttpSessionOAuth2AuthorizedClientRepository;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
@@ -17,10 +24,18 @@ import org.springframework.security.web.authentication.logout.HttpStatusReturnin
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
+import org.springframework.security.web.header.writers.DelegatingRequestMatcherHeaderWriter;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
+import org.springframework.security.web.header.writers.StaticHeadersWriter;
+import org.springframework.security.web.util.matcher.RequestMatcher;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 /**
  * BFF security: Google code flow on the server; the browser only ever holds the SESSION cookie. Admin endpoints
  * need a signed-in user here and a specific {@code PERM_*} authority via {@code @PreAuthorize} on each method.
+ * Every error from this layer is a ProblemDetail.
  */
 @Configuration(proxyBeanMethods = false)
 @EnableMethodSecurity
@@ -32,22 +47,33 @@ class SecurityConfig {
 
 	private static final String[] PUBLIC_GET_PATHS = { "/api/invites/*", "/api/questions" };
 
+	private static final String[] DOCS_PATHS = { "/api/docs", "/api/docs/**" };
+
+	/** API responses never render HTML; Swagger UI (under /api/docs) needs scripts, so it is exempt. */
+	private static final String API_CSP = "default-src 'none'; frame-ancestors 'none'";
+
 	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http, AuthenticationSuccessHandler loginSuccess,
-			AccountLookup accounts, CsrfTokenRepository csrfTokens, AppProperties app) {
+			AccountLookup accounts, CsrfTokenRepository csrfTokens, ProblemWriter problems, AppProperties app,
+			ObservabilityProperties observability) {
 		http.authorizeHttpRequests(a -> a.dispatcherTypeMatchers(DispatcherType.ERROR)
 			.permitAll()
+			.requestMatchers("/api/actuator/prometheus")
+			.access(new MetricsAccess(observability))
 			.requestMatchers(PUBLIC_PATHS)
 			.permitAll()
 			.requestMatchers(HttpMethod.GET, PUBLIC_GET_PATHS)
 			.permitAll()
-			.requestMatchers("/api/admin/**")
-			.authenticated()
+			.requestMatchers(DOCS_PATHS)
+			.access(observability.docsPublic() ? (auth, ctx) -> new AuthorizationDecision(true)
+					: AuthorityAuthorizationManager.hasAnyRole("ADMIN", "OWNER"))
 			.anyRequest()
 			.authenticated())
+			.cors(Customizer.withDefaults())
 			.csrf(c -> c.spa().csrfTokenRepository(csrfTokens))
 			.addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class)
 			.addFilterBefore(new AccountStatusFilter(accounts), AuthorizationFilter.class)
+			.headers(h -> securityHeaders(h, app))
 			.oauth2Login(o -> o.loginPage(AuthPaths.LOGIN)
 				.authorizationEndpoint(e -> e.baseUri(AuthPaths.AUTHORIZATION_BASE))
 				.authorizedClientRepository(new HttpSessionOAuth2AuthorizedClientRepository())
@@ -57,11 +83,39 @@ class SecurityConfig {
 			.logout(l -> l.logoutUrl(AuthPaths.LOGOUT)
 				.logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT)))
 			.exceptionHandling(e -> e
-				.authenticationEntryPoint(
-						(req, res, ex) -> JsonErrorWriter.write(res, HttpStatus.UNAUTHORIZED, "unauthenticated"))
-				.accessDeniedHandler((req, res, ex) -> JsonErrorWriter.write(res, HttpStatus.FORBIDDEN, "forbidden")))
+				.authenticationEntryPoint((req, res, ex) -> problems.write(req, res, HttpStatus.UNAUTHORIZED,
+						"unauthenticated", "Sign in required"))
+				.accessDeniedHandler((req, res, ex) -> problems.write(req, res, HttpStatus.FORBIDDEN, "forbidden",
+						"You do not have permission to do this")))
 			.requestCache(r -> r.disable());
 		return http.build();
+	}
+
+	private static void securityHeaders(HeadersConfigurer<HttpSecurity> headers, AppProperties app) {
+		RequestMatcher notDocs = request -> !request.getRequestURI().startsWith("/api/docs");
+		headers.frameOptions(HeadersConfigurer.FrameOptionsConfig::deny)
+			.referrerPolicy(r -> r.policy(ReferrerPolicy.NO_REFERRER))
+			.httpStrictTransportSecurity(hsts -> hsts.requestMatcher(request -> app.cookieSecure())
+				.maxAgeInSeconds(Duration.ofDays(365).toSeconds())
+				.includeSubDomains(false))
+			.addHeaderWriter(new DelegatingRequestMatcherHeaderWriter(notDocs,
+					new StaticHeadersWriter("Content-Security-Policy", API_CSP)))
+			.addHeaderWriter(new StaticHeadersWriter("Permissions-Policy", "camera=(), microphone=(), geolocation=()"));
+	}
+
+	/** Same-origin in production; cross-origin calls are only allowed from APP_BASE_URL. */
+	@Bean
+	CorsConfigurationSource corsConfigurationSource(AppProperties app) {
+		CorsConfiguration cors = new CorsConfiguration();
+		cors.setAllowedOrigins(List.of(app.baseUrl()));
+		cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE"));
+		cors.setAllowedHeaders(List.of("Content-Type", "X-XSRF-TOKEN", "X-Request-Id", "Accept-Language"));
+		cors.setExposedHeaders(List.of("X-Request-Id"));
+		cors.setAllowCredentials(true);
+		cors.setMaxAge(Duration.ofHours(1));
+		UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+		source.registerCorsConfiguration("/api/**", cors);
+		return source;
 	}
 
 	@Bean

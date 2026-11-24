@@ -4,6 +4,7 @@ import com.vinhnq.api.settings.application.SettingsService;
 import com.vinhnq.api.settings.domain.SignupMode;
 import com.vinhnq.api.shared.security.SessionUser;
 import com.vinhnq.api.user.application.CurrentUser;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
+@Tag(name = "Admin: settings", description = "Site settings")
 @RequestMapping("/api/admin/settings")
 @PreAuthorize("hasAuthority('PERM_settings.manage')")
 class AdminSettingsController {
