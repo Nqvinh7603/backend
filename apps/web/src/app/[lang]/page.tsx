@@ -24,7 +24,7 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
         </section>
         <section className="mt-16">
           <SectionHeader title={strings.web.latestTitle} body={strings.web.latestBody} />
-          <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+          <div className="mt-6 scrollbar-clean -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 *:w-[80%] *:shrink-0 *:snap-start sm:mx-0 sm:grid sm:snap-none sm:overflow-visible sm:px-0 sm:pb-0 sm:*:w-auto sm:grid-cols-2 sm:gap-4 xl:grid-cols-3 2xl:grid-cols-4">
             {latest.map((post) => (
               <PostCard key={post.slug} post={post} locale={lang} />
             ))}

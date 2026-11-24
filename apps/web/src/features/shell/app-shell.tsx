@@ -72,7 +72,7 @@ function Shell({ locale, labels, searchItems, children }: Props) {
           </Button>
           <Link href={locale === "vi" ? "/" : "/en/"} className="flex items-center gap-2 font-semibold lg:hidden">
             <BrandBadge size="sm" />
-            <span className="truncate max-[380px]:hidden">{labels.siteTitle}</span>
+            <span className="truncate max-sm:hidden">{labels.siteTitle}</span>
           </Link>
           <SearchCommand items={searchItems} placeholder={labels.nav.searchHint} label={labels.nav.search} />
           <div className="ml-auto flex items-center gap-1">
@@ -134,7 +134,9 @@ function SidebarGroups({ groups, current, labels }: { groups: NavGroup[]; curren
             {group.key === "mine" && !user && !isLoading ? (
               <SignInPrompt text={labels.menu.signInPrompt} action={labels.user.signIn} />
             ) : (
-              group.items.map((item) => <SidebarLink key={item.key} item={item} isActive={item.key === current} />)
+              group.items
+                .filter((item) => !item.roles || (user?.role && item.roles.includes(user.role)))
+                .map((item) => <SidebarLink key={item.key} item={item} isActive={item.key === current} />)
             )}
           </CollapsibleGroup>
         ) : (

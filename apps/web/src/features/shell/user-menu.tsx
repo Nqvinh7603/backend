@@ -1,6 +1,6 @@
 "use client";
 
-import { LogOut } from "lucide-react";
+import { LogIn, LogOut } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -14,8 +14,11 @@ export function UserMenu({ labels }: { labels: UserMenuLabels }) {
   if (isLoading) return <div className="size-9 rounded-full bg-muted" aria-hidden="true" />;
   if (!user) {
     return (
-      <Button asChild size="sm" className="ml-1 h-9 rounded-xl px-3.5">
-        <a href="/api/auth/login">{labels.signIn}</a>
+      <Button asChild size="sm" className="ml-1 h-9 rounded-xl px-2.5 sm:px-3.5">
+        <a href="/api/auth/login" aria-label={labels.signIn}>
+          <LogIn className="sm:hidden" />
+          <span className="max-sm:hidden">{labels.signIn}</span>
+        </a>
       </Button>
     );
   }

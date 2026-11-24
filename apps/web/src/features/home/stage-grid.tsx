@@ -9,7 +9,7 @@ import { localePath, type Locale, type Strings } from "@/lib/i18n";
 // Tám chặng lộ trình dạng card có ảnh bìa: người học chọn chặng theo trình độ và số bài.
 export function StageGrid({ locale, strings }: { locale: Locale; strings: Strings }) {
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="scrollbar-clean -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 *:w-[80%] *:shrink-0 *:snap-start sm:mx-0 sm:grid sm:snap-none sm:overflow-visible sm:px-0 sm:pb-0 sm:*:w-auto sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
       {stages.map((stage) => {
         const tone = stageTone[stage.id];
         return (

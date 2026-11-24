@@ -70,34 +70,37 @@ export default async function AboutPage({ params }: PageProps<"/[lang]/about">) 
             {profile.projects.map((project) => (
               <article key={project.name} className="flex flex-col rounded-2xl bg-card p-5 shadow-card ring-1 ring-black/3 dark:ring-white/10">
                 <div className="flex items-start justify-between gap-4">
-                  <div>
+                  <div className="min-w-0">
                     <h3 className="text-lg font-bold text-foreground">{project.name}</h3>
-                    <p className="text-xs text-muted-foreground">{text.team(project.team)}</p>
+                    <p className="mt-0.5 flex flex-wrap gap-x-3 text-sm text-muted-foreground">
+                      <span className="font-medium text-foreground/80">{project.company}</span>
+                      <span>{project.role[lang]}</span>
+                      {"team" in project && project.team ? <span>{text.team(project.team)}</span> : null}
+                    </p>
                   </div>
-                  <ul className="flex gap-1.5">
-                    {project.logos.map((key) => {
-                      const logo = logoByKey(key);
-                      if (!logo?.path) return null;
-                      return (
-                        <li key={key} title={logo.title} className="flex size-9 items-center justify-center rounded-xl bg-background ring-1 ring-border">
-                          <svg viewBox="0 0 24 24" className="size-5" fill={isDarkBrand(logo.hex) ? "var(--foreground)" : `#${logo.hex}`} aria-hidden="true">
-                            <path d={logo.path} />
-                          </svg>
-                        </li>
-                      );
-                    })}
+                  <ProjectLogos keys={project.logos} />
+                </div>
+                <p className="mt-3 text-sm font-medium text-foreground">
+                  {project.summary[lang]}
+                  {"live" in project && project.live && (
+                    <a href={`https://${project.live}`} target="_blank" rel="noreferrer" className="ml-2 font-normal text-primary hover:underline">
+                      {project.live}
+                    </a>
+                  )}
+                </p>
+                <p className="mt-1.5 text-sm leading-6 text-muted-foreground">{project.work[lang]}</p>
+                <div className="mt-auto pt-4">
+                  <p className="border-t border-border pt-3 text-xs font-medium text-muted-foreground">{text.related}</p>
+                  <ul className="mt-1 flex flex-col gap-0.5">
+                    {project.posts.flatMap((slug) => posts.get(slug) ?? []).map((post) => (
+                      <li key={post.slug}>
+                        <Link href={localePath(lang, `/posts/${post.slug}/`)} className="-mx-2 flex min-h-9 items-center rounded-lg px-2 text-sm font-medium text-primary transition-colors hover:bg-primary-light">
+                          {post.title}
+                        </Link>
+                      </li>
+                    ))}
                   </ul>
                 </div>
-                <p className="mt-3 text-sm leading-6 text-muted-foreground">{project.summary[lang]}</p>
-                <ul className="mt-4 flex flex-col gap-1 border-t border-border pt-3">
-                  {project.posts.flatMap((slug) => posts.get(slug) ?? []).map((post) => (
-                    <li key={post.slug}>
-                      <Link href={localePath(lang, `/posts/${post.slug}/`)} className="-mx-2 flex min-h-9 items-center rounded-lg px-2 text-sm font-medium text-primary transition-colors hover:bg-primary-light">
-                        {post.title}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
               </article>
             ))}
           </div>
@@ -112,7 +115,7 @@ export default async function AboutPage({ params }: PageProps<"/[lang]/about">) 
                   {index < profile.experience.length - 1 && <span className="absolute top-6 bottom-0 left-[0.6875rem] w-px bg-border-strong" aria-hidden="true" />}
                   <span className="mt-1 size-6 rounded-full border-4 border-background bg-primary shadow-card" />
                   <div>
-                    <p className="text-xs font-medium text-muted-foreground tabular-nums">{job.period}</p>
+                    <p className="text-xs font-medium text-muted-foreground tabular-nums">{job.period.endsWith("–") ? `${job.period} ${text.present}` : job.period}</p>
                     <h3 className="mt-0.5 text-base font-bold text-foreground">{job.company}</h3>
                     <p className="text-sm text-foreground/80">{job.role[lang]}</p>
                     <p className="mt-1 text-sm leading-6 text-muted-foreground">{job.note[lang]}</p>
@@ -137,10 +140,39 @@ export default async function AboutPage({ params }: PageProps<"/[lang]/about">) 
                 </div>
               ))}
             </div>
+            <h2 className="mt-10 text-2xl font-extrabold text-foreground sm:text-[30px] sm:leading-9">{text.education}</h2>
+            <ul className="mt-4 flex flex-col gap-3">
+              {profile.education.map((item) => (
+                <li key={item.period}>
+                  <p className="text-xs font-medium text-muted-foreground tabular-nums">{item.period}</p>
+                  <p className="text-sm font-semibold text-foreground">{item.title[lang]}</p>
+                </li>
+              ))}
+            </ul>
+            <h3 className="mt-6 text-sm font-semibold text-foreground">{text.openSource}</h3>
+            <p className="mt-1 text-sm leading-6 text-muted-foreground">{profile.openSource[lang]}</p>
           </section>
         </div>
       </div>
     </div>
+  );
+}
+
+function ProjectLogos({ keys }: { keys: readonly string[] }) {
+  return (
+    <ul className="flex shrink-0 gap-1.5">
+      {keys.map((key) => {
+        const logo = logoByKey(key);
+        if (!logo?.path) return null;
+        return (
+          <li key={key} title={logo.title} className="flex size-9 items-center justify-center rounded-xl bg-background ring-1 ring-border">
+            <svg viewBox="0 0 24 24" className="size-5" fill={isDarkBrand(logo.hex) ? "var(--foreground)" : `#${logo.hex}`} aria-hidden="true">
+              <path d={logo.path} />
+            </svg>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

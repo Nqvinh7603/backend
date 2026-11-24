@@ -1,4 +1,4 @@
-import { BookOpenText, Bookmark, Code2, Layers, LibraryBig, Map, MessagesSquare, Network, Sun, TrendingUp, type LucideIcon } from "lucide-react";
+import { BookOpenText, Bookmark, ShieldCheck, Code2, Layers, LibraryBig, Map, MessagesSquare, Network, Sun, TrendingUp, type LucideIcon } from "lucide-react";
 import { localePath, type Locale, type Strings } from "@/lib/i18n";
 
 export type MenuLabels = Strings["web"]["menu"];
@@ -15,8 +15,10 @@ export type NavItem = {
   // Nhãn ngắn cho thanh dưới khi nhãn đầy đủ quá dài.
   short?: string;
   requiresAuth?: boolean;
+  // Chỉ hiện với các vai trò này (khu quản trị).
+  roles?: string[];
 };
-export type NavGroup = { key: "learn" | "practice" | "mine" | "start"; label?: string; items: NavItem[] };
+export type NavGroup = { key: "learn" | "practice" | "mine" | "start" | "admin"; label?: string; items: NavItem[] };
 
 // Cây menu theo việc người dùng đến làm: học bài mới, luyện, xem tiến độ của mình.
 // Ba cách duyệt cùng một bộ bài (lộ trình, thư viện, sách) nằm chung nhóm Học để người mới không phải đoán.
@@ -49,6 +51,7 @@ export function navGroups(locale: Locale, menu: MenuLabels): NavGroup[] {
       items: [
         { key: "progress", label: menu.progress, href: href("/me/"), icon: TrendingUp, match: ["/me"], requiresAuth: true },
         { key: "saved", label: menu.saved, href: href("/me/saved/"), icon: Bookmark, match: ["/me/saved"], requiresAuth: true },
+        { key: "admin", label: menu.admin, href: href("/admin/"), icon: ShieldCheck, match: ["/admin"], roles: ["OWNER", "ADMIN", "EDITOR"] },
       ],
     },
   ];

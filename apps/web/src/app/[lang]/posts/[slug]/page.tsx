@@ -7,6 +7,7 @@ import { MermaidDiagrams } from "@/features/posts/components/mermaid-diagrams";
 import { TechCover } from "@/features/posts/components/tech-cover";
 import { postCoverLogos } from "@/features/posts/tech-logos";
 import { TableOfContents } from "@/features/posts/components/table-of-contents";
+import { PostContributions } from "@/features/contribute/post-contributions";
 import { getPost, getPosts, getSlugs } from "@/features/posts/server/content";
 import { renderMarkdown } from "@/features/posts/server/markdown";
 import { nextPostOnRoadmap, stageOfPost, stageTone } from "@/features/roadmap/stages";
@@ -68,6 +69,7 @@ export default async function PostPage({ params }: PageProps<"/[lang]/posts/[slu
             </div>
           </header>
           <div className="prose mt-8" dangerouslySetInnerHTML={{ __html: html }} />
+          <PostContributions locale={lang} slug={slug} levels={strings.levels} />
           {next && (
             <Link href={localePath(lang, `/posts/${next.slug}/`)} className="group mt-12 flex items-center justify-between gap-4 rounded-2xl bg-card p-5 shadow-card ring-1 ring-black/3 transition-shadow hover:shadow-card-hover dark:ring-white/10">
               <span>

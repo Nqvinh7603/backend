@@ -1,5 +1,9 @@
 import {
   siApachekafka,
+  siCaddy,
+  siFastapi,
+  siReact,
+  siVault,
   siApachemaven,
   siDocker,
   siElasticsearch,
@@ -62,6 +66,10 @@ const logos = {
   maven: fromIcon("maven", siApachemaven, "Maven"),
   linux: fromIcon("linux", siLinux),
   leetcode: fromIcon("leetcode", siLeetcode, "Algorithms"),
+  vault: fromIcon("vault", siVault, "Vault"),
+  caddy: fromIcon("caddy", siCaddy),
+  react: fromIcon("react", siReact),
+  fastapi: fromIcon("fastapi", siFastapi, "FastAPI"),
 } satisfies Record<string, TechLogo>;
 
 type LogoKey = keyof typeof logos;

@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
-export type CurrentUser = { id: string; email: string; name?: string; avatarUrl?: string };
+export type CurrentUser = { id: number; email: string; name?: string; avatarUrl?: string; role?: "OWNER" | "ADMIN" | "EDITOR" | "MEMBER"; status?: "ACTIVE" | "DISABLED" };
 type State = { user: CurrentUser | null; isLoading: boolean };
 
 const CurrentUserContext = createContext<State>({ user: null, isLoading: true });
