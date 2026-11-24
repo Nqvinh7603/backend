@@ -15,11 +15,10 @@ Bài này trả lời câu hỏi **chia dữ liệu vào các bảng thế nào 
 
 :::summary
 - Chuẩn hoá = tách bảng để **mỗi sự thật chỉ lưu một chỗ**, tránh update/insert/delete anomaly.
-- 1NF: mỗi ô một giá trị, không nhóm cột lặp. 2NF: không cột nào chỉ phụ thuộc **một phần** khoá ghép. 3NF: không phụ thuộc **bắc cầu** `PK → X → Y`.
-- BCNF: vế trái của mọi phụ thuộc hàm phải là superkey. 4NF: không gộp hai tập giá trị **độc lập** vào một bảng. 5NF: chỉ tách ba chiều khi có **quy tắc vòng**.
-- OLTP thường dừng ở 3NF/BCNF; 4NF/5NF phụ thuộc quy tắc nghiệp vụ, không nhìn dữ liệu mà biết.
-- Phi chuẩn hoá chỉ khi có số đo, luôn kèm **một nguồn sự thật** và cơ chế đồng bộ.
-- Bẫy số 1: nhầm "ảnh chụp lịch sử" (giá lúc mua) với dữ liệu trùng lặp, và nhầm dữ liệu lặp giữa các dòng là lỗi 1NF (thật ra là 2NF/3NF).
+- 1NF: mỗi ô một giá trị. 2NF: không phụ thuộc **một phần** khoá ghép. 3NF: không phụ thuộc **bắc cầu** `PK → X → Y`.
+- BCNF: vế trái mọi phụ thuộc hàm là superkey. 4NF: không gộp hai tập **độc lập**. 5NF: chỉ tách khi có **quy tắc vòng**.
+- OLTP thường dừng ở 3NF/BCNF. Phi chuẩn hoá chỉ khi có số đo, kèm **một nguồn sự thật** và cơ chế đồng bộ.
+- Bẫy: nhầm "ảnh chụp lịch sử" (giá lúc mua) là dữ liệu trùng; nhầm dữ liệu lặp giữa dòng là lỗi 1NF (thật ra 2NF/3NF).
 
 **Hình dung:** mỗi sự thật như một số điện thoại trong danh bạ: ghi đúng một chỗ, ai cần thì tra theo khoá, đừng chép tay vào từng tờ giấy.
 :::
@@ -216,19 +215,19 @@ Thực tế 4NF thường đạt "tự nhiên" nếu mỗi quan hệ n-n có m�
 Ví dụ này hay được dẫn bằng câu "mỗi khoá học tương ứng với một sở thích". Nếu hai thứ gắn với nhau thật (học Piano thì sở thích là Âm nhạc), `(student, course, hobby)` **không** được tách. Chỉ vi phạm 4NF khi `student ↠ course` và `student ↠ hobby` **độc lập**. Trước khi tách, hỏi: "giữa hai cột này có quy tắc nghiệp vụ nào không?".
 :::
 
-::::deep[Ví dụ 4NF sinh viên, khoá học, sở thích và định nghĩa 4NF hay bị nói chưa chuẩn]
-- Hay gặp câu "4NF = đạt 3NF + không có phụ thuộc đa giá trị". Theo định nghĩa chính thức, điều kiện tiên quyết là **BCNF**.
-- Phụ thuộc đa trị hay bị diễn giải rối. Điểm mấu chốt là **hai tập giá trị độc lập với nhau** cùng gắn vào một khoá.
-- Ví dụ này cùng cấu trúc với bảng kỹ năng × ngôn ngữ: sinh viên, khoá học và sở thích, trong đó khoá học và sở thích của một sinh viên độc lập, nên tách thành hai bảng.
+::::deep[Ví dụ 4NF trên slide và chỗ định nghĩa slide nói chưa chuẩn]
+- Slide nói "4NF = đạt 3NF + không có phụ thuộc đa giá trị". Theo định nghĩa chính thức, điều kiện tiên quyết là **BCNF**.
+- Cách slide diễn giải phụ thuộc đa trị hơi rối. Điểm mấu chốt là **hai tập giá trị độc lập với nhau** cùng gắn vào một khoá.
+- Ví dụ trên slide (sinh viên, khoá học, sở thích) cùng cấu trúc với bảng kỹ năng × ngôn ngữ. Khoá học và sở thích của một sinh viên độc lập, nên tách thành hai bảng.
 ::::
 
 ## 7. 5NF: phụ thuộc kết nối
 
 **Ý chính:** bảng ba cột chỉ nên tách thành ba bảng hai cột khi có **quy tắc vòng** khiến join lại ra đúng bảng cũ. Không có quy tắc đó thì tách sẽ sinh dòng giả.
 
-**5NF** (Project-Join Normal Form): đạt 4NF và mọi **phụ thuộc kết nối** (join dependency) đều suy ra từ candidate key. Nói dễ hiểu: nếu tách bảng thành bảng nhỏ rồi join lại **ra đúng bảng ban đầu (không mất, không thừa dòng)**, và phép tách đó không suy ra từ khoá, thì bảng chưa ở 5NF.
+**5NF** (Project-Join Normal Form): đạt 4NF và mọi **phụ thuộc kết nối** (join dependency) đều suy ra từ candidate key. Nói dễ hiểu: giả sử tách bảng thành bảng nhỏ rồi join lại **ra đúng bảng ban đầu (không mất, không thừa dòng)**. Nếu phép tách đó không suy ra từ khoá thì bảng chưa ở 5NF.
 
-Ví dụ: đại lý bán sản phẩm của hãng, với quy tắc "**nếu** đại lý A đại diện hãng C, **và** A bán loại P, **và** C sản xuất P, **thì** A bán P của C".
+Ví dụ: đại lý bán sản phẩm của hãng. Quy tắc: "**nếu** đại lý A đại diện hãng C, **và** A bán loại P, **và** C sản xuất P, **thì** A bán P của C".
 
 | agent | company | product |
 | --- | --- | --- |
@@ -245,7 +244,7 @@ Với quy tắc này, bảng 3 cột là join của `agent_company`, `agent_prod
 ::::deep[Ví dụ 5NF môn học, giáo viên, kỳ học: quy tắc vòng hay bị bỏ sót]
 Ví dụ hay gặp (môn học, giáo viên, kỳ học) tách bảng ba cột thành ba bảng hai cột nhưng **không nêu quy tắc vòng** làm phép tách không mất thông tin. Quy tắc cần có: "nếu giáo viên dạy được môn X, **và** giáo viên dạy trong kỳ K, **và** môn X mở trong kỳ K, **thì** giáo viên dạy X trong kỳ K".
 
-Có quy tắc này thì tách đúng; không có thì giữ bảng ba cột (xem khối cạm bẫy ngay trên). Với giả định đó, khoá là cả ba cột. Câu hỏi "kỳ sau thầy John chưa biết dạy môn nào thì lưu thế nào?" cho thấy "John dạy được môn X" và "John dạy kỳ 3" là những sự thật riêng, nên tách thành các bảng hai cột.
+Có quy tắc này thì tách đúng; không có thì giữ bảng ba cột (xem khối cạm bẫy ngay trên). Với giả định đó, khoá là cả ba cột. Thử câu hỏi "kỳ sau thầy John chưa biết dạy môn nào thì lưu thế nào?". Nó cho thấy "John dạy được môn X" và "John dạy kỳ 3" là những sự thật riêng, nên tách thành các bảng hai cột.
 ::::
 
 ## 8. Phi chuẩn hoá: khi nào phá luật
@@ -272,13 +271,17 @@ Nguyên tắc của mình:
 
 Ví dụ làm trọn vẹn: `booking.total_amount` trong [Đặt vé máy bay: booking, ledger và lịch sử](/posts/dat-ve-may-bay-booking-ledger-lich-su). Tổng tính được từ `booking_line` nhưng vẫn lưu, vì là số đã chốt lúc checkout. Đủ ba nguyên tắc: các dòng là nguồn sự thật, header ghi cùng transaction và có CHECK, truy vấn đối soát định kỳ phải trả 0 dòng.
 
-Chuẩn hoá và phi chuẩn hoá được đặt vào cả quy trình thiết kế (access pattern, table template, khoá ngoại, JSON, view) ở [Quy trình data modeling](/posts/quy-trinh-data-modeling-va-table-template), và áp vào sáu bài toán ở [Case study data modeling](/posts/data-modeling-case-study-da-ngon-ngu-sap-xep-lich).
+[Quy trình data modeling](/posts/quy-trinh-data-modeling-va-table-template) đặt chuẩn hoá và phi chuẩn hoá vào cả quy trình thiết kế (access pattern, table template, khoá ngoại, JSON, view). [Case study data modeling](/posts/data-modeling-case-study-da-ngon-ngu-sap-xep-lich) áp chúng vào sáu bài toán.
 
 ## Bài tập
 
 ### Bài 1: Năm câu đố "bảng này ở dạng chuẩn nào?"
 
-Năm câu đố, bảng được mô tả bằng lời. Cách làm chung: (1) ô nguyên tử chưa, có nhóm cột lặp không → 1NF; (2) PK có ghép không, có cột chỉ phụ thuộc một phần PK không → 2NF; (3) có chuỗi `PK → X → Y` với X không phải khoá không → 3NF.
+Năm câu đố cuối buổi trên slide (bảng dạng hình, mình chép lại bằng lời). Cách làm chung:
+
+- (1) Ô nguyên tử chưa, có nhóm cột lặp không → 1NF.
+- (2) PK có ghép không, có cột chỉ phụ thuộc một phần PK không → 2NF.
+- (3) Có chuỗi `PK → X → Y` với X không phải khoá không → 3NF.
 
 1. Bảng đăng ký tình nguyện viên `Registration(RegistrationID PK, RegistrationDate, VolunteerID, LastName, FirstName, StreetAddress, City, State, Zip, Phone, Email)`. Dữ liệu mẫu có tình nguyện viên 101 (cùng họ tên, địa chỉ, điện thoại, email) ở hai lượt đăng ký.
 2. Cũng bảng đăng ký, nhưng địa chỉ có một cột gộp "City, State, Zip Code" (ví dụ `Aurora, IL 60505`) và ba cột `ActivityID1`, `ActivityID2`, `ActivityID3`.
@@ -347,9 +350,11 @@ Mục tiêu: giảm dư thừa và tránh update/insert/delete anomaly, tức l�
 :::
 
 :::interview[Phát biểu 1NF, 2NF, 3NF trong một câu mỗi cái.]{level=junior}
-**1NF: mỗi ô một giá trị nguyên tử, không nhóm lặp. 2NF: thêm điều kiện cột không khoá phụ thuộc *toàn bộ* khoá. 3NF: thêm điều kiện không phụ thuộc bắc cầu.**
+**Mỗi dạng chồng thêm một điều kiện lên dạng trước: ô nguyên tử, phụ thuộc toàn bộ khoá, không bắc cầu.**
 
-Bắc cầu nghĩa là cột không khoá phụ thuộc khoá thông qua một cột không khoá khác.
+- 1NF: mỗi ô một giá trị nguyên tử, không nhóm lặp.
+- 2NF: thêm điều kiện cột không khoá phụ thuộc *toàn bộ* khoá.
+- 3NF: thêm điều kiện không phụ thuộc bắc cầu. Bắc cầu nghĩa là cột không khoá phụ thuộc khoá thông qua một cột không khoá khác.
 :::
 
 :::interview[Bảng có PK một cột thì có thể vi phạm 2NF không?]{level=junior}
@@ -365,7 +370,7 @@ Không đặt được FK hay unique trên từng tag. Tìm theo tag phải `LIK
 :::
 
 :::interview[Bảng có các cột `phone1`, `phone2`, `phone3` (hoặc `ActivityID1..3`) vi phạm dạng chuẩn nào? Còn dữ liệu bị lặp giữa các dòng thì sao?]{level=junior}
-**Cột đánh số là nhóm cột lặp, vi phạm 1NF. Dữ liệu lặp giữa các dòng không phải lỗi 1NF mà là triệu chứng của vi phạm 2NF hoặc 3NF.**
+**Cột đánh số là nhóm cột lặp nên vi phạm 1NF; dữ liệu lặp giữa các dòng là triệu chứng vi phạm 2NF hoặc 3NF, không phải lỗi 1NF.**
 
 - Nhóm cột lặp: thêm phần tử thứ tư phải sửa schema, tìm theo giá trị phải `OR` nhiều cột. Sửa bằng bảng con `(owner_id, value)`.
 - Dữ liệu lặp (cùng tên, địa chỉ của một người ở nhiều dòng): thông tin đó phụ thuộc một cột khác chứ không phải khoá (một phần hoặc bắc cầu), nên tách ra bảng riêng.
@@ -380,7 +385,7 @@ Ví dụ `(student, subject, teacher)` với `teacher → subject`: đạt 3NF v
 :::
 
 :::interview[Phụ thuộc đa trị là gì? Khi nào vi phạm 4NF?]{level=mid}
-**`A ↠ B` khi mỗi A gắn với một tập B độc lập với các cột còn lại. Vi phạm 4NF khi một bảng chứa hai tập độc lập cùng gắn vào một khoá.**
+**`A ↠ B` khi mỗi A gắn với một tập B độc lập với các cột còn lại; vi phạm 4NF khi một bảng chứa hai tập độc lập cùng gắn vào một khoá.**
 
 Ví dụ nhân viên × kỹ năng × ngôn ngữ, buộc phải lưu tích Descartes. Sửa bằng cách tách mỗi tập ra một bảng.
 :::
@@ -424,14 +429,10 @@ Bài học thực tế: tách bảng ba chiều thành ba bảng hai chiều ch�
 :::interview[Bảng production 50 triệu dòng đang vi phạm 3NF. Bạn tách bảng thế nào mà không downtime?]{level=senior}
 **Dùng expand–contract (parallel change) qua nhiều lần deploy, bước nào cũng rollback được.**
 
-1. Tạo bảng mới, chưa ai đọc.
-2. Code ghi song song vào cả cột cũ và bảng mới.
-3. Backfill dữ liệu cũ theo lô nhỏ (vài nghìn dòng mỗi lô, có nghỉ) để không khoá bảng lâu và không làm replica lag.
-4. Đối soát hai nguồn.
-5. Chuyển đường đọc sang bảng mới, có feature flag để quay lại.
-6. Dừng ghi cột cũ rồi mới `DROP`.
-
-`ALTER TABLE` lớn trên MySQL nên dùng online DDL (`ALGORITHM=INPLACE/INSTANT`) hoặc gh-ost/pt-online-schema-change.
+1. Tạo bảng mới (chưa ai đọc); code ghi song song vào cả cột cũ và bảng mới.
+2. Backfill dữ liệu cũ theo lô nhỏ (vài nghìn dòng mỗi lô, có nghỉ) để không khoá bảng lâu và không làm replica lag.
+3. Đối soát hai nguồn, rồi chuyển đường đọc sang bảng mới, có feature flag để quay lại.
+4. Dừng ghi cột cũ rồi mới `DROP`. `ALTER TABLE` lớn trên MySQL nên dùng online DDL (`ALGORITHM=INPLACE/INSTANT`) hoặc gh-ost/pt-online-schema-change.
 :::
 
 ## Từ vựng tiếng Anh

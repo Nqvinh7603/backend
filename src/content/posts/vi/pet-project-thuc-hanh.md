@@ -17,12 +17,10 @@ tags: [requirements-analysis, bdd, non-functional-requirements, erd, schema-desi
 
 :::summary
 - Quy trình: câu hỏi mở → phạm vi (cả "ngoài phạm vi") → BDD Given/When/Then → NFR có số đo → rồi mới thiết kế.
-- Câu hỏi quan trọng nhất hay bị bỏ qua: "hai người cùng đặt căn phòng cuối cùng thì sao?".
 - NFR phải có số, điều kiện tải và cách đo: "p95 < 300 ms ở 50 req/s", không phải "phải nhanh".
-- Tồn kho lưu theo **loại phòng × từng đêm** (`room_inventory`), kèm giá theo đêm, không phải một cột `available_rooms`.
+- Tồn kho lưu theo **loại phòng × từng đêm** (`room_inventory`), không phải một cột `available_rooms`; lưới an toàn cuối là `CHECK` (MySQL 8.0.16+).
 - Booking lưu **ảnh chụp giá** lúc đặt; tiền dùng `DECIMAL`, không dùng `FLOAT/DOUBLE`.
-- Lưới an toàn cuối: `CHECK (booked_rooms BETWEEN 0 AND total_rooms)` (MySQL 8.0.16+ mới thực thi).
-- Bẫy số 1 ở E-Learning: trạng thái lượt đăng ký và tiến độ từng bài là hai nguồn cho cùng một sự thật, phải cập nhật trong một transaction.
+- Bẫy số 1 E-Learning: trạng thái đăng ký và tiến độ từng bài là hai nguồn cho một sự thật; cập nhật trong một transaction.
 
 **Hình dung:** đặc tả giống bản vẽ trước khi xây nhà: hỏi chủ nhà ở mấy người, ngân sách bao nhiêu, rồi mới đổ móng.
 :::
@@ -116,7 +114,7 @@ Ba chức năng cốt lõi:
 2. **Xem thông tin một khách sạn**, kèm danh sách loại phòng.
 3. **Đặt phòng.**
 
-### 1.2 Senior làm gì với một yêu cầu như vậy?
+### 1.2 Senior xử lý một yêu cầu như vậy
 
 **Ý chính:** liệt kê những gì chưa rõ và đi hỏi (product owner, BA). Với pet project thì tự quyết và **ghi lại giả định**.
 
@@ -255,7 +253,7 @@ Thiết kế trên đã có vài quyết định đúng đáng nhấn mạnh:
 - **Thông tin liên hệ tách khỏi user**, để đặt hộ người khác.
 - Hotel có cột `version` và cột audit (`created_at/by`, `updated_at/by`).
 
-### 2.2 Review thiết kế: chỗ nào sẽ vỡ khi lên production?
+### 2.2 Review thiết kế: những chỗ sẽ vỡ khi lên production
 
 **Ý chính:** đây là phần senior thêm vào. Mình đề xuất 5 thay đổi; quan trọng nhất là thay cột `available_rooms` bằng bảng tồn kho theo đêm.
 
@@ -472,7 +470,7 @@ CREATE TABLE booking (
 ::::
 
 :::pitfall[MySQL chỉ thực thi CHECK constraint từ 8.0.16]{level=mid}
-Constraint `chk_no_overbooking` là **lưới an toàn cuối cùng** (MySQL 8.0.16+ mới thực thi `CHECK`, bản cũ hơn chấp nhận cú pháp nhưng bỏ qua): kể cả code có bug, DB vẫn từ chối ghi số phòng âm hoặc vượt tổng. Xem thêm về index, khoá và chuẩn hoá ở bài [Database](/posts/database).
+Constraint `chk_no_overbooking` là **lưới an toàn cuối cùng**: kể cả code có bug, DB vẫn từ chối ghi số phòng âm hoặc vượt tổng. MySQL 8.0.16+ mới thực thi `CHECK`; bản cũ hơn chấp nhận cú pháp nhưng bỏ qua. Xem thêm về index, khoá và chuẩn hoá ở bài [Database](/posts/database).
 :::
 
 ## 3. Áp dụng cho pet project E-Learning
@@ -481,7 +479,14 @@ Constraint `chk_no_overbooking` là **lưới an toàn cuối cùng** (MySQL 8.0
 
 Schema xuất phát: học viên, giáo viên và admin tách bảng; khoá học → chương → bài học; lượt đăng ký có rating/review; tiến độ từng bài START/PROCESSING/DONE. Nó được phân tích và truy vấn ở [Bài tập SQL trên database E-Learning](/posts/bai-tap-sql-e-learning); danh sách endpoint ở [Thiết kế REST API — Bài 2](/posts/thiet-ke-rest-api-spring-boot); ERD từng bước ở [Database: ERD, JOIN, GROUP BY](/posts/database-erd-join-group-by).
 
-Câu hỏi mở chính: một khoá có mấy giảng viên, một người vừa học vừa dạy được không, "hoàn thành bài" nghĩa là gì, khi nào đổi trạng thái đăng ký, ai được chấm điểm, thêm/ẩn bài thì tiến độ tính lại ra sao.
+Câu hỏi mở chính:
+
+- Một khoá có mấy giảng viên?
+- Một người vừa học vừa dạy được không?
+- "Hoàn thành bài" nghĩa là gì?
+- Khi nào đổi trạng thái đăng ký?
+- Ai được chấm điểm?
+- Thêm/ẩn bài thì tiến độ tính lại ra sao?
 
 ::::deep[Bảng câu hỏi mở và giả định cho E-Learning]
 | Chủ đề | Câu hỏi | Giả định cho pet project |
@@ -519,7 +524,7 @@ Scenario: Không đánh dấu được bài của khoá khác
   Then response 404 và không có bản ghi tiến độ nào được tạo
 ```
 
-**NFR đo được:** trang "khoá học của tôi" p95 < 300 ms với 50 lượt đăng ký mỗi học viên; cập nhật tiến độ p95 < 150 ms; gửi lại cùng một request tiến độ không tạo bản ghi trùng (idempotent).
+**NFR đo được:** trang "khoá học của tôi" p95 < 300 ms với 50 lượt đăng ký mỗi học viên. Cập nhật tiến độ p95 < 150 ms. Gửi lại cùng một request tiến độ không tạo bản ghi trùng (idempotent).
 
 :::pitfall[Trạng thái DONE của lượt đăng ký phải được suy ra nhất quán từ tiến độ từng bài]{level=mid}
 `user_course.status` (START/PROCESSING/DONE) và `user_course_lesson.status` là hai nguồn cho cùng một sự thật. Nếu service cập nhật tiến độ bài mà quên lượt đăng ký (hoặc làm ở hai transaction khác nhau), sẽ có khoá DONE mà còn bài chưa xong, hoặc ngược lại.
@@ -672,7 +677,7 @@ Sai số cộng dồn qua nhiều phép tính và làm lệch đối soát. `DEC
 
 - Không có nó, booking tháng này sẽ trừ vào phòng của tháng khác.
 - Bảng `room_inventory(room_type_id, stay_date)` cho phép kiểm tra và trừ phòng đúng từng đêm bằng một câu update có điều kiện, đặt `CHECK (booked_rooms <= total_rooms)` làm lưới an toàn, và lưu luôn giá theo đêm.
-- Đổi lại: phải sinh trước dữ liệu cho các ngày tương lai (một job tạo inventory cho vài tháng tới), và bảng lớn hơn: 10.000 khách sạn × vài loại phòng × 365 đêm cỡ chục triệu dòng, vẫn ổn với khoá chính ghép.
+- Đổi lại: phải sinh trước dữ liệu cho các ngày tương lai (một job tạo inventory cho vài tháng tới). Bảng cũng lớn hơn: 10.000 khách sạn × vài loại phòng × 365 đêm cỡ chục triệu dòng, vẫn ổn với khoá chính ghép.
 :::
 
 :::interview["Hệ thống phải nhanh": bạn biến yêu cầu phi chức năng như vậy thành thứ kiểm chứng được thế nào?]{level=mid}
@@ -694,14 +699,12 @@ Giả định viết thành kịch bản BDD thì sau này đổi, test báo nga
 ### Senior
 
 :::interview[Bạn biến một yêu cầu mơ hồ như "người dùng có thể đặt phòng" thành đặc tả như thế nào?]{level=senior}
-**Actor và mục tiêu → câu hỏi mở → trong/ngoài phạm vi → tiêu chí chấp nhận Given/When/Then → NFR có số đo.**
+**Actor và mục tiêu → câu hỏi mở → trong/ngoài phạm vi → tiêu chí chấp nhận Given/When/Then → NFR có số đo; kết quả review được và chuyển thẳng thành test.**
 
 - Câu hỏi mở: thanh toán, giữ phòng bao lâu, huỷ, nhiều phòng, múi giờ, tranh chấp đồng thời.
 - Given/When/Then phủ happy path, edge case và lỗi.
 - NFR: p95 latency, tải, không overbooking, availability.
 - Câu chưa trả lời được ngay thì ghi thành giả định có chủ sở hữu để xác nhận sau.
-
-Kết quả là thứ review được và chuyển thẳng thành test.
 :::
 
 :::interview[Thiết kế database cho ứng dụng chat có cả chat 1–1 và chat nhóm. Khi lên hàng tỉ tin nhắn thì sao?]{level=senior}
@@ -710,7 +713,7 @@ Kết quả là thứ review được và chuyển thẳng thành test.
 - Chặn trùng cuộc chat 1–1 bằng cột `direct_key` ("id nhỏ:id lớn") có unique.
 - Trạng thái đã đọc lưu `last_read_message_id` trên bảng thành viên thay vì một bảng đã đọc cho từng tin.
 - Tải tin bằng keyset pagination trên index `(conversation_id, id)`.
-- Quy mô lớn: partition hoặc shard theo `conversation_id` vì mọi truy cập đều đi theo một cuộc hội thoại; hoặc chuyển `message` sang wide-column store như Cassandra với partition key là `conversation_id` cộng bucket theo thời gian để partition không phình mãi, id tin nhắn sinh kiểu Snowflake để vẫn sắp theo thời gian mà không cần auto-increment toàn cục.
+- Quy mô lớn: partition hoặc shard theo `conversation_id` vì mọi truy cập đều đi theo một cuộc hội thoại. Hoặc chuyển `message` sang wide-column store như Cassandra, partition key là `conversation_id` cộng bucket theo thời gian để partition không phình mãi. Id tin nhắn sinh kiểu Snowflake để vẫn sắp theo thời gian mà không cần auto-increment toàn cục.
 :::
 
 ## Từ vựng tiếng Anh

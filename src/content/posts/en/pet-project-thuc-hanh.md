@@ -17,11 +17,9 @@ The worked example is a brief of only a few lines: "users search for hotels by l
 
 :::summary
 - The sequence: open questions → scope (including "out of scope") → BDD Given/When/Then → measurable NFRs → only then design.
-- The most important and most often skipped question: "what happens when two people book the last room at once?".
 - An NFR needs a number, a load condition and a way to measure it: "p95 < 300 ms at 50 req/s", not "must be fast".
-- Inventory lives per **room type × night** (`room_inventory`), with the nightly price, not in one `available_rooms` column.
+- Inventory lives per **room type × night** (`room_inventory`), not in one `available_rooms` column; the last safety net is a `CHECK` (MySQL 8.0.16+).
 - A booking stores a **price snapshot**; money is `DECIMAL`, never `FLOAT/DOUBLE`.
-- Last safety net: `CHECK (booked_rooms BETWEEN 0 AND total_rooms)` (enforced only from MySQL 8.0.16).
 - #1 trap in E-Learning: enrolment status and per-lesson progress are two sources for one fact, so update them in one transaction.
 
 **Picture it:** a spec is the blueprint before building a house: you ask how many people will live there and what the budget is before pouring the foundation.
@@ -116,7 +114,7 @@ Three core features:
 2. **View a hotel**, including its room types.
 3. **Book a room.**
 
-### 1.2 What does a senior do with a brief like this?
+### 1.2 What a senior does with a brief like this
 
 **Key idea:** list what's unclear and ask (the product owner, a BA). For a pet project, make the call yourself and **write the assumption down**.
 
@@ -255,7 +253,7 @@ The design above already makes some good decisions worth highlighting:
 - **Contact details are separate from the user**, so you can book on behalf of someone else.
 - Hotel has a `version` column plus audit columns (`created_at/by`, `updated_at/by`).
 
-### 2.2 Design review: what breaks in production?
+### 2.2 Design review: what breaks in production
 
 **Key idea:** this is the part a senior adds. I'd propose five changes; the most important replaces the `available_rooms` column with a per-night inventory table.
 
@@ -481,7 +479,14 @@ The `chk_no_overbooking` constraint is the **last safety net** (MySQL only enfor
 
 The starting schema: learners, teachers and admins in separate tables; course → chapter → lesson; enrolments with a rating/review; per-lesson START/PROCESSING/DONE progress. It is analysed and queried in [SQL exercises on the E-Learning database](/en/posts/bai-tap-sql-e-learning); the endpoint list is in [Designing REST APIs — Exercise 2](/en/posts/thiet-ke-rest-api-spring-boot); the step-by-step ERD is in [Databases: ERDs, foreign keys, JOINs and GROUP BY](/en/posts/database-erd-join-group-by).
 
-The main open questions: how many teachers a course has, whether one person can learn and teach, what "lesson completed" means, when enrolment status changes, who can rate, and how progress is recomputed when lessons are added or hidden.
+The main open questions:
+
+- How many teachers does a course have?
+- Can one person both learn and teach?
+- What does "lesson completed" mean?
+- When does enrolment status change?
+- Who can rate?
+- How is progress recomputed when lessons are added or hidden?
 
 ::::deep[Open questions and assumptions for E-Learning]
 | Topic | Question | Assumption for the pet project |
@@ -519,7 +524,7 @@ Scenario: A lesson from another course can't be marked
   Then the response is 404 and no progress record is created
 ```
 
-**Measurable NFRs:** the "my courses" page at p95 < 300 ms for a learner with 50 enrolments; progress updates at p95 < 150 ms; resending the same progress request never creates a duplicate record (idempotent).
+**Measurable NFRs:** the "my courses" page at p95 < 300 ms for a learner with 50 enrolments. Progress updates at p95 < 150 ms. Resending the same progress request never creates a duplicate record (idempotent).
 
 :::pitfall[An enrolment's DONE status must be derived consistently from per-lesson progress]{level=mid}
 `user_course.status` (START/PROCESSING/DONE) and `user_course_lesson.status` are two sources for the same fact. If the service updates a lesson's progress but forgets the enrolment (or does it in a separate transaction), you get a DONE course with unfinished lessons, or the other way round.
@@ -672,7 +677,7 @@ Errors accumulate across calculations and break reconciliation. `DECIMAL(p, s)` 
 
 - Without it, a booking this month would eat into another month's rooms.
 - A `room_inventory(room_type_id, stay_date)` table lets you check and decrement each night with one conditional update, add `CHECK (booked_rooms <= total_rooms)` as a safety net, and keep the nightly price there too.
-- The costs: you have to pre-generate rows for future dates (a job that creates inventory a few months ahead), and the table is bigger: 10,000 hotels × a few room types × 365 nights is in the tens of millions of rows, which a composite primary key handles fine.
+- The costs: you have to pre-generate rows for future dates (a job that creates inventory a few months ahead). The table is also bigger: 10,000 hotels × a few room types × 365 nights is in the tens of millions of rows, which a composite primary key handles fine.
 :::
 
 :::interview["The system must be fast": how do you turn a non-functional requirement like that into something verifiable?]{level=mid}
@@ -694,14 +699,12 @@ An assumption written as a BDD scenario means a later change breaks a test strai
 ### Senior
 
 :::interview[How do you turn a vague requirement like "users can book a room" into a spec?]{level=senior}
-**Actors and goals → open questions → in/out of scope → Given/When/Then acceptance criteria → measurable NFRs.**
+**Actors and goals → open questions → in/out of scope → Given/When/Then acceptance criteria → measurable NFRs; the result is reviewable and maps directly to tests.**
 
 - Open questions: payment, how long rooms are held, cancellation, multiple rooms, time zones, concurrent bookings.
 - Given/When/Then covers the happy path, edge cases and errors.
 - NFRs: p95 latency, load, zero overbooking, availability.
 - Anything that can't be answered right away becomes a documented assumption with an owner to confirm it.
-
-The result is something reviewable that maps directly to tests.
 :::
 
 :::interview[Design the database for a chat app with both one-to-one and group chats. What changes at billions of messages?]{level=senior}
@@ -710,7 +713,7 @@ The result is something reviewable that maps directly to tests.
 - Prevent duplicate one-to-one chats with a unique `direct_key` ("smaller id:larger id").
 - Store read state as `last_read_message_id` on the member row instead of a per-message read table.
 - Load messages with keyset pagination on an `(conversation_id, id)` index.
-- At scale: partition or shard by `conversation_id`, since every access goes through one conversation; or move `message` to a wide-column store like Cassandra with `conversation_id` plus a time bucket as the partition key so partitions don't grow forever, and Snowflake-style message ids so messages still sort by time without a global auto-increment.
+- At scale: partition or shard by `conversation_id`, since every access goes through one conversation. Or move `message` to a wide-column store like Cassandra, with `conversation_id` plus a time bucket as the partition key so partitions don't grow forever. Snowflake-style message ids so messages still sort by time without a global auto-increment.
 :::
 
 ## Useful phrases for interviews

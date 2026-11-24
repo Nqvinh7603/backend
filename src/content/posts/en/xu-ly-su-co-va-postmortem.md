@@ -9,15 +9,14 @@ series: backend-advanced
 tags: [incident-response, postmortem, on-call, sre, debugging]
 ---
 
-At 2 a.m. the API returns 503 and five people open dashboards at once, each chasing their own theory, while nobody tells customers anything. This post is the process that avoids that scene: who does what, what comes first, the order to debug in, and how to write a postmortem so the failure doesn't repeat, plus eight backend incident patterns you will meet.
+At 2 a.m. the API returns 503 and five people open dashboards at once, each chasing their own theory, while nobody tells customers anything. This post is the process that avoids that scene: who does what, what comes first, the order to debug in, how to write a postmortem so the failure doesn't repeat. It also covers eight backend incident patterns you will meet.
 
 :::summary
-- Lifecycle: detect → triage (SEV) → **mitigate** → resolve the root cause → learn.
-- Trap #1: hunting for the root cause while users are still failing. Mitigate first: roll back, turn the feature flag off, scale, shed load.
+- Lifecycle: detect → triage (SEV) → **mitigate** → resolve the root cause → learn. Mitigate before hunting for the root cause.
 - Three separate roles: the incident commander coordinates (and doesn't debug), comms handles updates, ops does the technical work.
 - Debug in order: what just changed → metrics (where, since when) → logs (what error) → traces (which step is slow).
-- Each pattern has a "signature": an exhausted pool shows `active = max` with waiters; OOMKilled shows exit code 137; a full disk that `du` can't explain means a deleted file is still open.
-- A blameless postmortem asks "what let this happen", not "who did it". Action items have an owner and a due date, and prefer eliminating or automatically blocking the failure over "be more careful".
+- Incident signatures: an exhausted pool shows `active = max` with waiters; OOMKilled is exit 137; a full disk `du` can't explain is a deleted-but-open file.
+- A blameless postmortem asks "what let this happen", not "who did it". Action items have an owner and due date; prefer eliminating or auto-blocking.
 
 **Picture it:** a fire crew: the commander stands back and watches the whole scene, one person handles communication, the rest fight the fire; finding out what started it happens after the fire is out.
 :::
@@ -153,7 +152,7 @@ When unsure, pick the higher level: downgrading SEV2 to SEV3 costs a few message
 - **Scribe:** keeps the timeline, the main raw material of the postmortem. In a small incident one person wears several hats, but still says "I'm the IC".
 
 :::pitfall[Everyone debugging, nobody coordinating]{level=senior}
-Two people restart the same service, one rolls back while another deploys a fix, nobody tells customers: the incident runs longer and nobody can reconstruct what happened. Rule: every production change during an incident needs the IC's go-ahead and is logged in the incident channel.
+Two people restart the same service, one rolls back while another deploys a fix, nobody tells customers. The result: the incident runs longer and nobody can reconstruct what happened. Rule: every production change during an incident needs the IC's go-ahead and is logged in the incident channel.
 :::
 
 ## 4. Mitigate first, find the cause later
@@ -169,7 +168,7 @@ Two people restart the same service, one rolls back while another deploys a fix,
 | Fail over / drain a node | one node or one zone broken | the rest must have enough capacity |
 
 :::tradeoff[Roll back or fix forward]{level=senior}
-A rollback is fast and already tested (the old version ran fine yesterday), so it's the default. Fix forward only fits when rollback is unsafe (a migration dropped a column, data was written in a new format) or the fix is tiny and certain; the cost is a rushed deploy, a shallow review, and a good chance of a second incident. So every deploy should be revertible with one button.
+A rollback is fast and already tested (the old version ran fine yesterday), so it's the default. Fix forward only fits when rollback is unsafe (a migration dropped a column, data was written in a new format) or the fix is tiny and certain. The cost is a rushed deploy, a shallow review, and a good chance of a second incident. So every deploy should be revertible with one button.
 :::
 
 ## 5. Communicating during an incident
@@ -243,7 +242,7 @@ Take 2–3 thread dumps a few seconds apart: threads stuck in the same place acr
 - **Exhausted pool:** tell "pool too small" from "connections held too long". If `hikaricp.connections.usage` (hold time) rises, the problem is queries or transactions, and raising `maximumPoolSize` just pushes more load onto the DB. `leakDetectionThreshold` logs the stack trace of whoever borrowed for too long.
 - **Slow query:** a new query without an index, N+1 ([N+1](/en/posts/jpa-persistence-context-va-n-plus-1)), a plan change after statistics updated, or one long-open transaction slowing every read ([MVCC](/en/posts/transaction-ben-trong-mvcc-undo-log)).
 - **Retry storm:** three layers, each doing 1 call + 3 retries, turn one request into up to 4 × 4 × 4 = 64 calls on the last layer, right when it's weakest.
-- **OOM comes in two kinds.** The JVM running out of heap throws `OutOfMemoryError`; with `-XX:+ExitOnOutOfMemoryError` the process exits with code 3 (I ran an unbounded "cache" with `-Xmx64m`: `Terminating due to java.lang.OutOfMemoryError: Java heap space`, exit=3). The cgroup killing a container for exceeding its memory limit is SIGKILL, code 128 + 9 = **137** (tried `kill -9` on a process: exit=137), with no stack trace; usually caused by off-heap memory (metaspace, thread stacks, direct buffers).
+- **OOM comes in two kinds.** The JVM running out of heap throws `OutOfMemoryError`; with `-XX:+ExitOnOutOfMemoryError` the process exits with code 3 (I ran an unbounded "cache" with `-Xmx64m`: `Terminating due to java.lang.OutOfMemoryError: Java heap space`, exit=3). The cgroup killing a container for exceeding its memory limit is SIGKILL, code 128 + 9 = **137** (tried `kill -9` on a process: exit=137), with no stack trace. It's usually caused by off-heap memory (metaspace, thread stacks, direct buffers).
 - **Full disk:** `df` full while `du` finds nothing means a file was `rm`ed but is still open; truncate it or restart the process. Also check `df -i` (out of inodes).
 - **Certificates:** `openssl s_client -connect host:443 -servername host </dev/null | openssl x509 -noout -enddate`; add `-checkend 2592000` to get exit code 0/1 for "at least 30 days left" (run against example.com). Under CA/Browser Forum ballot SC-081, the maximum lifetime of public TLS certificates shrinks in steps (200 days from March 2026, 47 days from 2029), so manual renewal stops being viable. Don't forget internal certificates (mTLS, truststores).
 - **Time:** the failures follow the clock, not the traffic. `LocalDate.now()` in a UTC container returns "yesterday" for Vietnamese users before 7 a.m.; jobs run twice or get skipped on daylight-saving changes.
@@ -289,7 +288,13 @@ The "got lucky" section matters: "luckily it happened during office hours" is a 
 | 14:28 | Traces: `findByCoupon` span 8–12 s; someone proposes raising the pool to 50, the IC declines (DB CPU at 90%) |
 | 14:31 | IC decides to roll back; done at 14:36, errors normal at 14:38 |
 
-**5 Whys:** orders failed because no connection was available → the pool was exhausted because the new history query ran 8–12 s → filtering on `coupon_code` had no index and scanned 30 million rows → staging had only 5,000 rows and nobody looked at `EXPLAIN` → the secondary page and ordering shared one pool with no statement timeout.
+**5 Whys:**
+
+- Orders failed because no connection was available.
+- → The pool was exhausted because the new history query ran 8–12 s.
+- → Filtering on `coupon_code` had no index and scanned 30 million rows.
+- → Staging had only 5,000 rows and nobody looked at `EXPLAIN`.
+- → The secondary page and ordering shared one pool with no statement timeout.
 
 **Went well:** one-command rollback; the IC refused to grow the pool. **Went badly:** the alert fired 7 minutes after support did; 16 minutes from seeing the exhausted pool to rolling back. **Got lucky:** it didn't coincide with a sale.
 
@@ -368,48 +373,56 @@ Fifteen action items usually means none get done: pick the 3–5 with the bigges
 ### Junior
 
 :::interview[What does a "blameless" postmortem mean, and why do we need it?]{level=junior}
-**It's a postmortem that focuses on the systems and processes that let the mistake through, not on who is at fault. We need it because if telling the truth gets people punished, they hide details and the organisation learns nothing.**
-Blameless doesn't mean nobody is accountable: action items still have owners and due dates.
+**It's a postmortem that focuses on the systems and processes that let the mistake through, not on who is at fault.**
+
+We need it because if telling the truth gets people punished, they hide details and the organisation learns nothing. Blameless doesn't mean nobody is accountable: action items still have owners and due dates.
 :::
 
 ### Mid
 
 :::interview[Why shouldn't the incident commander debug?]{level=mid}
-**Because the IC holds the big picture: who is doing what, whether more people are needed, whether to roll back, when to tell customers. Someone reading logs can't keep track of that.**
-If the IC is the only person who knows the system, they hand the IC role over explicitly before jumping into debugging.
+**Because the IC holds the big picture, which someone reading logs can't keep track of.**
+
+The big picture: who is doing what, whether more people are needed, whether to roll back, when to tell customers. If the IC is the only person who knows the system, they hand the IC role over explicitly before jumping into debugging.
 :::
 
 :::interview[When do you roll back, and when do you fix forward?]{level=mid}
-**Roll back by default when the incident started after a change, because the old version ran fine and rollback is fast. Fix forward only when rollback is unsafe (a non-backward-compatible migration) or the fix is tiny and certain.**
-Fixing forward under pressure easily causes a second incident. Design so you can always roll back: expand/contract for schemas, feature flags for features.
+**Roll back by default when the incident started after a change, because the old version ran fine and rollback is fast.**
+
+Fix forward only when rollback is unsafe (a non-backward-compatible migration) or the fix is tiny and certain. Fixing forward under pressure easily causes a second incident. Design so you can always roll back: expand/contract for schemas, feature flags for features.
 :::
 
 ### Senior
 
 :::interview[5xx errors on your API spike. Walk me through your first 15 minutes.]{level=senior}
 **Declare an incident and a SEV, take or assign the IC role, ask "what just changed", mitigate if a change looks suspicious, then narrow down with metrics → logs → traces.**
+
 - Minutes 0–3: open the channel, set the SEV and roles, send the first update with the next update time.
 - Minutes 3–8: a recent deploy/config/flag? Roll it back. RED per endpoint and pod: one place or everywhere.
 - Minutes 8–15: pool, heap, DB CPU, downstreams; logs grouped by exception; a few failing traces. Collect evidence before restarting.
 :::
 
 :::interview[The log says "Connection is not available, request timed out after 30000ms". How do you analyse it, and do you grow the pool?]{level=senior}
-**The pool is exhausted: every connection is borrowed and requests waited longer than `connectionTimeout`. Before growing the pool, find out why connections are held so long: slow queries, long transactions, or HTTP calls inside a transaction.**
-If the DB is already overloaded, a bigger pool makes it worse. Look at `hikaricp.connections.usage`, `pg_stat_activity`, and the DB spans in traces. Mitigate: roll back if it followed a deploy, add a statement timeout, split a pool off for heavy queries.
+**The pool is exhausted (every connection borrowed, requests waiting longer than `connectionTimeout`), so find out why connections are held so long before growing it.**
+
+Causes: slow queries, long transactions, or HTTP calls inside a transaction. If the DB is already overloaded, a bigger pool makes it worse. Look at `hikaricp.connections.usage`, `pg_stat_activity`, and the DB spans in traces. Mitigate: roll back if it followed a deploy, add a statement timeout, split a pool off for heavy queries.
 :::
 
 :::interview[What is a retry storm and how do you prevent it?]{level=senior}
 **A downstream slows down, every layer above retries, and the request count multiplies right when the downstream is weakest; three layers with 3 retries each means up to 64 calls for one request.**
+
 Prevent it: retry at a single layer, backoff with jitter, a retry budget (for example at most 10% of requests may be retries), a circuit breaker, and retry only transient errors on idempotent operations.
 :::
 
 :::interview[What makes a good postmortem action item?]{level=senior}
-**Specific, with an owner and a due date, tracked, and changing the system rather than relying on people's memory: first eliminate the possibility, then block it automatically, then detect it sooner.**
-"Be more careful" and "improve monitoring" are weak action items. A few that get done beat many that get abandoned.
+**A good action item changes the system rather than relying on people's memory, and is specific, owned, dated and tracked.**
+
+Priority order: first eliminate the possibility, then block it automatically, then detect it sooner. "Be more careful" and "improve monitoring" are weak action items. A few that get done beat many that get abandoned.
 :::
 
 :::interview[Your team's on-call gets woken up too often. How do you improve it?]{level=senior}
 **Count alerts by type and ask of each one "does a human need to act right now"; if not, delete it or turn it into a ticket, and change cause-based alerts into symptom/SLO-based ones.**
+
 Add a runbook to every remaining alert, give on-call the right to mitigate, and put recurring incident sources into the engineering plan instead of adding people to the rotation.
 :::
 

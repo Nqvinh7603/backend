@@ -12,14 +12,13 @@ tags: [ci-cd, github-actions, testcontainers, flyway, docker, devops]
 Pipeline CI/CD là con đường duy nhất từ commit tới production; nó chậm, thiếu kiểm tra hay lộ secret thì cả team chịu. Bài này dựng một workflow GitHub Actions hoàn chỉnh cho service Spring Boot và giải thích từng quyết định: test ở đâu, tag image thế nào, migration chạy lúc nào, rollback ra sao. Nên đọc trước bài [Docker cho Spring Boot](/posts/docker-cho-spring-boot) và [12-Factor App](/posts/twelve-factor-app).
 
 :::summary
-- CI = mọi commit được build và test tự động. Continuous delivery = luôn có bản deploy được, bấm nút là lên production. Continuous deployment = không cần nút.
+- CI: mọi commit được build và test tự động. Continuous delivery: luôn có bản deploy được, bấm nút lên production. Continuous deployment: không cần nút.
 - **Build một lần, promote nhiều lần**: image build từ `main` một lần, staging và production chạy đúng digest đó, không build lại.
 - Thứ tự bước theo "rẻ và hay hỏng trước": compile, unit test, Testcontainers, static analysis, image, quét lỗ hổng, deploy.
 - Secret: ưu tiên OIDC (credential ngắn hạn) thay vì key dài hạn; `permissions` tối thiểu; ghim action bên thứ ba theo commit SHA.
-- Migration Flyway chạy trước rollout và phải tương thích ngược (expand → contract), vì code cũ và mới cùng chạy trên schema mới.
-- Bẫy số 1: rollback code không rollback được database. Rollback = deploy lại digest cũ; schema chỉ đi tiến.
+- Migration chạy trước rollout, tương thích ngược (expand → contract). Bẫy số 1: rollback (deploy lại digest cũ) không rollback database; schema chỉ đi tiến.
 
-**Hình dung:** pipeline giống dây chuyền kiểm định ở nhà máy: mỗi trạm loại hàng lỗi càng sớm càng rẻ, và sản phẩm đã qua kiểm định được dán tem rồi chuyển đi, không ai làm lại một chiếc mới ở cửa hàng.
+**Hình dung:** pipeline giống dây chuyền kiểm định ở nhà máy. Mỗi trạm loại hàng lỗi càng sớm càng rẻ. Sản phẩm đã qua kiểm định được dán tem rồi chuyển đi, không ai làm lại một chiếc mới ở cửa hàng.
 :::
 
 ::::sheet
@@ -344,7 +343,7 @@ ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"
 ENTRYPOINT ["java", "-jar", "app.jar"]
 ```
 
-Giả định: POM gắn Checkstyle, SpotBugs, JaCoCo (kèm ngưỡng coverage) vào phase `verify`; Deployment Kubernetes tên `orders-service` có container `app`; environment `staging` và `production` đã tạo trong GitHub, `production` có required reviewer và chỉ cho tag `v*`. Mình đã kiểm `extract --layers` với jar đổi tên thành `app.jar` (layer `application` chứa đúng `app.jar`). Version action lấy từ release mới nhất trên GitHub ngày 18/11/2026.
+Giả định: POM gắn Checkstyle, SpotBugs, JaCoCo (kèm ngưỡng coverage) vào phase `verify`. Deployment Kubernetes tên `orders-service` có container `app`. Environment `staging` và `production` đã tạo trong GitHub; `production` có required reviewer và chỉ cho tag `v*`. Mình đã kiểm `extract --layers` với jar đổi tên thành `app.jar` (layer `application` chứa đúng `app.jar`). Version action lấy từ release mới nhất trên GitHub ngày 18/11/2026.
 ::::
 
 Điểm đáng chú ý:
@@ -401,7 +400,7 @@ Ba job `build-dev`, `build-staging`, `build-prod` mỗi job lại `./mvnw packag
 
 ## 7. Secrets trong CI
 
-**Ý chính:** secret nằm trong GitHub Secrets (tốt nhất là environment secrets), job chỉ có quyền tối thiểu, và với cloud thì dùng **OIDC**: GitHub cấp token ngắn hạn, cloud đổi ra credential tạm, không còn key dài hạn nào để lộ.
+**Ý chính:** secret nằm trong GitHub Secrets (tốt nhất là environment secrets) và job chỉ có quyền tối thiểu. Với cloud thì dùng **OIDC**: GitHub cấp token ngắn hạn, cloud đổi ra credential tạm, không còn key dài hạn nào để lộ.
 
 - **Environment secrets**: secret của `production` chỉ job có `environment: production` đọc được, sau khi người duyệt đồng ý.
 - **OIDC**: thêm `permissions: id-token: write`; cloud (AWS, GCP, Azure) tin token có claim đúng repo, đúng environment. Không còn access key sống nhiều năm trong settings.
@@ -414,7 +413,7 @@ Ba job `build-dev`, `build-staging`, `build-prod` mỗi job lại `./mvnw packag
 
 ## 8. Migration database trong pipeline (Flyway)
 
-**Ý chính:** migration được kiểm ở CI (Testcontainers chạy Flyway lên DB thật), chạy ở bước riêng **trước** rollout với tài khoản có quyền DDL, và luôn tương thích ngược để code cũ vẫn chạy trên schema mới.
+**Ý chính:** migration được kiểm ở CI (Testcontainers chạy Flyway lên DB thật) và chạy ở bước riêng **trước** rollout với tài khoản có quyền DDL. Migration luôn tương thích ngược để code cũ vẫn chạy trên schema mới.
 
 - Tương thích ngược vì lúc rolling update, pod cũ và mới cùng chạy trên schema mới; rollback thì code cũ chạy trên schema mới. Đổi tên, xoá cột phải tách qua nhiều release (bài tập 2).
 - Lúc app khởi động hay bước riêng: so sánh ở [12-factor](/posts/twelve-factor-app). Workflow trên chọn bước riêng; DB chỉ vào được từ mạng nội bộ thì dùng self-hosted runner trong VPC hoặc chạy Flyway thành Kubernetes Job.
@@ -458,7 +457,14 @@ Ba job `build-dev`, `build-staging`, `build-prod` mỗi job lại `./mvnw packag
 
 ### Bài 1: Tăng tốc một pipeline 25 phút
 
-**Đề.** Pipeline PR mất 25 phút: 4 phút tải dependency, 3 phút compile và unit test, 12 phút integration test (40 class, mỗi class tự khởi động PostgreSQL và Kafka), 6 phút `docker build` (Dockerfile chạy `mvn package` kèm test). Đề xuất thay đổi và ước lượng thời gian mới.
+**Đề.** Pipeline PR mất 25 phút:
+
+- 4 phút tải dependency;
+- 3 phút compile và unit test;
+- 12 phút integration test (40 class, mỗi class tự khởi động PostgreSQL và Kafka);
+- 6 phút `docker build` (Dockerfile chạy `mvn package` kèm test).
+
+Đề xuất thay đổi và ước lượng thời gian mới.
 
 ::::deep[Lời giải bài 1: các thay đổi và ước lượng]
 Số dưới đây là ước lượng theo thứ tự độ lớn, cần đo lại sau mỗi thay đổi.
@@ -555,7 +561,9 @@ Thêm: không in secret ra log, không truyền qua tham số dòng lệnh, khô
 :::
 
 :::interview[Jenkins declarative pipeline và scripted pipeline khác nhau thế nào?]{level=mid}
-**Declarative có cú pháp cố định `pipeline { agent … stages { stage { steps } } post { } }`, được kiểm tra trước khi chạy, dễ đọc; scripted là Groovy tự do trong `node { }`, linh hoạt hơn nhưng dễ thành code khó bảo trì. Mặc định chọn declarative.**
+**Declarative có cú pháp cố định `pipeline { agent … stages { stage { steps } } post { } }`, được kiểm tra trước khi chạy và dễ đọc; scripted là Groovy tự do trong `node { }`, linh hoạt hơn nhưng dễ thành code khó bảo trì.**
+
+Mặc định chọn declarative.
 
 - Declarative có sẵn `when`, `post { failure { } }`, `options { timeout(...) }`, `parallel`, và restart từ một stage.
 - Logic phức tạp: đặt vào `script { }` nhỏ hoặc shared library, không viết cả pipeline bằng scripted.
@@ -563,9 +571,9 @@ Thêm: không in secret ra log, không truyền qua tham số dòng lệnh, khô
 :::
 
 :::interview[Build chạy ở máy dev thì pass mà trên CI thì fail. Bạn debug thế nào?]{level=mid}
-**Coi đó là khác biệt môi trường cho tới khi chứng minh được điều ngược lại: đọc log từ lỗi đầu tiên, so phiên bản công cụ và cấu hình, rồi tái hiện bằng đúng image CI trên máy mình.**
+**Coi như khác biệt môi trường cho tới khi chứng minh ngược lại: đọc log từ lỗi đầu tiên, so phiên bản công cụ, cấu hình, rồi tái hiện tại máy bằng đúng image CI.**
 
-- Hay gặp: khác JDK hoặc Maven/Gradle; timezone, locale (định dạng số, ngày); hệ file phân biệt hoa thường trên Linux; thứ tự test khác hoặc chạy song song lộ ra test phụ thuộc nhau; cache dependency cũ; thiếu secret hoặc biến môi trường; CI ít CPU/RAM làm test có `sleep` bị timeout.
+- Hay gặp: khác JDK hoặc Maven/Gradle; timezone, locale (định dạng số, ngày); hệ file phân biệt hoa thường trên Linux. Thứ tự test khác hoặc chạy song song lộ ra test phụ thuộc nhau. Cache dependency cũ, thiếu secret hoặc biến môi trường, CI ít CPU/RAM làm test có `sleep` bị timeout.
 - Tái hiện: chạy lệnh build trong cùng container image với CI (`docker run … mvn -B verify`), bật log chi tiết (`-e -X`), giữ lại báo cáo test làm artifact.
 - Lỗi lúc có lúc không là test flaky: đánh dấu, cách ly và sửa, không bấm "re-run" cho qua.
 - Phòng: ghim phiên bản công cụ (Maven wrapper, `.java-version`, image có tag cố định), build trong container giống nhau ở cả hai nơi.
@@ -574,7 +582,7 @@ Thêm: không in secret ra log, không truyền qua tham số dòng lệnh, khô
 ### Senior
 
 :::interview[Deploy lỗi sau khi migration đã chạy. Bạn rollback thế nào?]{level=senior}
-**Rollback code bằng cách deploy lại digest trước đó; database giữ nguyên vì migration đã được viết tương thích ngược. Nếu migration sai, sửa bằng một migration mới.**
+**Rollback code bằng cách deploy lại digest trước đó; database giữ nguyên vì migration đã viết tương thích ngược, còn migration sai thì sửa bằng một migration mới.**
 
 Điều này chỉ đúng nếu team tuân thủ expand → contract: không đổi tên, không xoá cột trong cùng release với code dùng nó. Không có undo migration ở Flyway Community, và undo dữ liệu đã ghi gần như luôn rủi ro hơn forward fix. Lỗi logic thì tắt feature flag trước, rollback sau.
 :::
@@ -584,8 +592,7 @@ Thêm: không in secret ra log, không truyền qua tham số dòng lệnh, khô
 
 - Cache `~/.m2` và layer Docker (`type=gha`).
 - Một container cho cả suite, tránh `@DirtiesContext`, giữ context cache.
-- Không build image ở PR; không chạy test hai lần.
-- Static analysis và test chạy song song; huỷ lần chạy cũ bằng `concurrency`.
+- Không build image ở PR, không chạy test hai lần; static analysis và test chạy song song, huỷ lần chạy cũ bằng `concurrency`.
 - Theo dõi trung vị và p90 thời gian pipeline như một chỉ số của team.
 :::
 
@@ -596,9 +603,9 @@ Vụ `tj-actions/changed-files` năm 2025 cho thấy tag có thể bị dời sa
 :::
 
 :::interview[Infrastructure as Code là gì, và cái gì dễ sai khi dùng Terraform?]{level=senior}
-**IaC là mô tả hạ tầng (mạng, database, cluster, quyền) bằng file trong Git rồi để công cụ tạo cho khớp, thay vì bấm tay trên console; nhờ vậy review, tái tạo và audit được. Chỗ dễ sai nhất là state và drift.**
+**IaC là mô tả hạ tầng (mạng, database, cluster, quyền) bằng file trong Git rồi để công cụ tạo cho khớp, thay vì bấm tay trên console; chỗ dễ sai nhất là state và drift.**
 
-- Terraform khai báo trạng thái mong muốn; `plan` so với **state file** để ra danh sách thay đổi, `apply` thực hiện. Pipeline nên chạy `plan` ở PR, `apply` sau khi duyệt.
+- Hạ tầng nằm trong Git thì review, tái tạo và audit được. Terraform khai báo trạng thái mong muốn; `plan` so với **state file** để ra danh sách thay đổi, `apply` thực hiện. Pipeline nên chạy `plan` ở PR, `apply` sau khi duyệt.
 - State chứa id tài nguyên và cả secret: để ở backend từ xa có khoá (S3 + DynamoDB lock, Terraform Cloud...), mã hoá, không commit vào Git.
 - Drift: ai đó sửa tay trên console, lần `apply` sau ghi đè hoặc `plan` báo thay đổi lạ. Khoá quyền sửa tay, chạy `plan` định kỳ để phát hiện.
 - Thay đổi phá huỷ: `plan` ghi `-/+ destroy and then create replacement` cho database là dấu hiệu phải dừng lại; dùng `prevent_destroy` cho tài nguyên có dữ liệu.

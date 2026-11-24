@@ -16,13 +16,11 @@ Bài này trả lời câu hỏi **vì sao một câu SQL đúng vẫn chậm, v
 :::summary
 - Index là B+tree 3–4 tầng, lá nối nhau: tra bằng và range scan đều rẻ.
 - InnoDB: PK là clustered index (lá chứa cả dòng); secondary index chứa PK, nên PK phải ngắn và tăng dần.
-- Composite index: cột so sánh bằng trước, cột sort/range sau cùng; chỉ dùng được theo prefix bên trái.
-- Bẫy số 1: bọc cột trong hàm hoặc ép kiểu ngầm (`DATE(col)`) làm index vô dụng.
-- `EXPLAIN` chỉ là ước lượng; `EXPLAIN ANALYZE` chạy thật. Đo trên dữ liệu cỡ production.
-- N+1 do lazy loading trong vòng lặp; sửa bằng JOIN FETCH, entity graph, batch fetching, DTO projection.
-- Trade-off: OFFSET nhảy được trang nhưng chậm dần; keyset nhanh đều nhưng chỉ trước/sau. Soft delete giữ lịch sử nhưng mọi query phải lọc và unique bị vỡ.
+- Composite index: cột so sánh bằng trước, sort/range sau, theo prefix trái. Bẫy: bọc cột trong hàm/ép kiểu ngầm (`DATE(col)`) làm index vô dụng.
+- Đo bằng `EXPLAIN ANALYZE` (chạy thật; `EXPLAIN` chỉ ước lượng) trên dữ liệu cỡ production. N+1: sửa bằng JOIN FETCH, entity graph, batch fetching, DTO projection.
+- OFFSET nhảy trang được nhưng chậm dần; keyset nhanh đều, chỉ trước/sau. Soft delete giữ lịch sử nhưng mọi query phải lọc, unique vỡ.
 
-**Hình dung:** index là mục lục cuối sách: có thì lật thẳng tới trang, không có thì đọc từng trang; nhưng thêm trang mới là phải sửa cả mục lục.
+**Hình dung:** index là mục lục cuối sách: có thì lật thẳng tới trang, không có thì đọc từng trang. Nhưng thêm trang mới là phải sửa cả mục lục.
 :::
 
 ::::sheet
@@ -112,7 +110,7 @@ keyset:    Index Scan using ledger_entry_account_created ... Buffers: shared hit
 ```
 
 ### Thử phá
-Đổi thứ tự cột thành `(created_at DESC, account_id)`: account 42 vẫn nhanh, nhưng account 1001 ít dùng lên 32,79 ms, đọc 3835 buffer thay vì 4, vì phải đi gần hết index từ mới về cũ mới gom đủ 20 dòng.
+Đổi thứ tự cột thành `(created_at DESC, account_id)`: account 42 vẫn nhanh, nhưng account 1001 ít dùng lên 32,79 ms, đọc 3835 buffer thay vì 4. Lý do: phải đi gần hết index từ mới về cũ mới gom đủ 20 dòng.
 
 ### Agent hỏi lại bạn
 - Vì sao `account_id` phải đứng trước `created_at`?
@@ -140,7 +138,7 @@ CREATE TABLE orders (
 
 Đi sâu hơn: [Index bên trong](/posts/index-ben-trong-b-tree-clustered-heap) (B-tree so với B+tree, clustered so với heap, chọn khoá chính, bloat, rebuild).
 
-### 1.1. Không có index thì sao?
+### 1.1. Khi không có index
 
 Không có index, tìm đơn của khách 42 phải đọc **mọi dòng** (full table scan): O(n). Index là cấu trúc dữ liệu phụ, sắp xếp sẵn theo một hoặc nhiều cột, tìm trong O(log n).
 
@@ -297,7 +295,7 @@ Cần lọc theo biểu thức thật thì dùng **functional index** (MySQL 8.0
 Hậu quả ở PostgreSQL: "đơn của một khách" quét cả bảng, và mỗi lần xoá hoặc đổi khoá một dòng `customers`, DB quét `orders` để kiểm tra ràng buộc (kèm giữ khoá). Chuyển schema từ MySQL sang thì tự `CREATE INDEX` cho cột FK cần join hoặc xoá theo.
 :::
 
-Luyện chọn index trên schema thật: [Thiết kế database đặt vé máy bay](/posts/thiet-ke-database-dat-ve-may-bay) có bảng index cho từng truy vấn chính (tìm chuyến theo tuyến và ngày, sơ đồ ghế, đếm ghế trống bằng partial index) và bài tập.
+Luyện chọn index trên schema thật với [Thiết kế database đặt vé máy bay](/posts/thiet-ke-database-dat-ve-may-bay). Bài đó có bảng index cho từng truy vấn chính (tìm chuyến theo tuyến và ngày, sơ đồ ghế, đếm ghế trống bằng partial index) và bài tập.
 
 ## 2. Đọc EXPLAIN
 
@@ -443,7 +441,7 @@ JOIN (SELECT id FROM orders ORDER BY created_at DESC, id DESC LIMIT 20 OFFSET 40
 ORDER BY o.created_at DESC, o.id DESC;
 ```
 
-DB vẫn phải bỏ qua 40.000 entry, chỉ là bỏ qua trên index gọn thay vì dòng đầy đủ. Bài [REST API nâng cao](/posts/thiet-ke-rest-api-nang-cao) đo mẹo này trên PostgreSQL: nó dựa vào index-only scan, nên chỉ nhanh khi visibility map đã được VACUUM (ngay sau khi nạp dữ liệu, deferred join còn chậm hơn OFFSET thường). Bài đó cũng có cursor pagination ở mức API: cursor không bị client sửa và whitelist field sort.
+DB vẫn phải bỏ qua 40.000 entry, chỉ là bỏ qua trên index gọn thay vì dòng đầy đủ. Bài [REST API nâng cao](/posts/thiet-ke-rest-api-nang-cao) đo mẹo này trên PostgreSQL. Mẹo dựa vào index-only scan, nên chỉ nhanh khi visibility map đã được VACUUM (ngay sau khi nạp dữ liệu, deferred join còn chậm hơn OFFSET thường). Bài đó cũng có cursor pagination ở mức API: cursor không bị client sửa và whitelist field sort.
 
 `SELECT COUNT(*)` để hiện "tổng số trang" cũng phải quét toàn bộ dữ liệu khớp, vì InnoDB không lưu sẵn số dòng do MVCC (mỗi transaction có thể thấy số dòng khác nhau). Với bảng lớn, cân nhắc bỏ tổng số trang hoặc hiển thị số ước lượng.
 ::::
@@ -572,14 +570,12 @@ Thường do lazy loading của ORM. Sửa bằng JOIN FETCH, entity graph, batc
 :::
 
 :::interview[Khi nào **không** nên thêm index?]{level=junior}
-**Khi index không giúp đọc đáng kể mà vẫn làm chậm mọi lần ghi.**
+**Khi index không giúp đọc đáng kể mà vẫn làm chậm mọi lần ghi (`INSERT`/`UPDATE`) và chiếm buffer pool.**
 
 - Bảng rất nhỏ (quét cả bảng vẫn rẻ).
 - Cột selectivity thấp và không phục vụ sắp xếp.
 - Bảng ghi rất nhiều mà truy vấn đọc theo cột đó hiếm.
 - Index mới là tiền tố của index đã có (`(a)` thừa khi đã có `(a, b)`).
-
-Mỗi index làm chậm `INSERT`/`UPDATE` và chiếm buffer pool.
 :::
 
 ### Mid
@@ -597,7 +593,7 @@ MySQL hiện `Using index` trong Extra, Postgres hiện `Index Only Scan`. Trong
 :::
 
 :::interview[Vì sao OFFSET lớn chậm và thay thế bằng gì?]{level=mid}
-**DB phải đọc rồi bỏ đi `offset` dòng trước khi trả kết quả, nên chi phí tuyến tính theo độ sâu trang. Thay bằng keyset pagination.**
+**DB phải đọc rồi bỏ đi `offset` dòng trước khi trả kết quả, nên chi phí tuyến tính theo độ sâu trang; thay bằng keyset pagination.**
 
 Keyset: `WHERE (sort_key, id) < (last_sort_key, last_id) ORDER BY sort_key DESC, id DESC LIMIT n` với index phù hợp. Trên MySQL nên khai triển thành dạng OR để có range scan.
 :::
@@ -611,15 +607,18 @@ Keyset: `WHERE (sort_key, id) < (last_sort_key, last_id) ORDER BY sort_key DESC,
 :::
 
 :::interview[Trong EXPLAIN của MySQL, cột type có những giá trị nào, tốt xấu ra sao?]{level=mid}
-**Từ tốt tới xấu: `const`/`system` (một dòng theo PK/unique), `eq_ref` (join theo PK/unique, mỗi dòng trước khớp đúng một dòng), `ref` (so sánh bằng trên index không unique), `range` (một khoảng trên index), `index` (quét toàn bộ index), `ALL` (quét toàn bảng).**
+**Từ tốt tới xấu: `const`/`system`, `eq_ref`, `ref`, `range`, `index`, `ALL`.**
 
-`index` dễ bị hiểu nhầm là tốt: nó đọc hết cây index, thường do thiếu cột đầu của composite index hoặc do `ORDER BY` theo index mà không có `WHERE` lọc được. Nhanh hơn `ALL` một chút vì index nhỏ hơn bảng, nhưng vẫn tăng tuyến tính theo kích thước. Đọc `type` cùng `rows` (ước lượng số dòng phải đọc) và `Extra` (`Using index`, `Using filesort`, `Using temporary`). Muốn biết thật thì dùng `EXPLAIN ANALYZE`.
+- `const`/`system`: một dòng theo PK/unique; `eq_ref`: join theo PK/unique, mỗi dòng trước khớp đúng một dòng; `ref`: so sánh bằng trên index không unique.
+- `range`: một khoảng trên index; `index`: quét toàn bộ index; `ALL`: quét toàn bảng.
+- `index` dễ bị hiểu nhầm là tốt. Nó đọc hết cây index, thường do thiếu cột đầu của composite index hoặc do `ORDER BY` theo index mà không có `WHERE` lọc được. Nhanh hơn `ALL` một chút vì index nhỏ hơn bảng, nhưng vẫn tăng tuyến tính theo kích thước.
+- Đọc `type` cùng `rows` (ước lượng số dòng phải đọc) và `Extra` (`Using index`, `Using filesort`, `Using temporary`). Muốn biết thật thì dùng `EXPLAIN ANALYZE`.
 :::
 
 ### Senior
 
 :::interview[Vì sao UUID v4 làm khoá chính có hại trong InnoDB, và nên dùng gì?]{level=senior}
-**InnoDB sắp dữ liệu vật lý theo PK; UUID v4 ngẫu nhiên làm insert rơi khắp cây và bị chép vào mọi secondary index. Dùng PK tăng dần.**
+**InnoDB sắp dữ liệu vật lý theo PK, nên UUID v4 ngẫu nhiên làm insert rơi khắp cây; dùng PK tăng dần.**
 
 - Insert ngẫu nhiên gây page split, page chỉ đầy một phần, buffer pool phải giữ nhiều page "nóng" hơn.
 - UUID 16 byte (36 byte nếu lưu chuỗi) bị chép vào mọi secondary index.
@@ -630,9 +629,8 @@ Keyset: `WHERE (sort_key, id) < (last_sort_key, last_id) ORDER BY sort_key DESC,
 :::interview[Bạn có ủng hộ soft delete không?]{level=senior}
 **Tuỳ dữ liệu: ủng hộ cho dữ liệu cần khôi phục hoặc giữ tham chiếu lịch sử, với điều kiện xử lý đủ cái giá của nó.**
 
-- Lọc tự động (`@SQLRestriction`/`@SoftDelete`).
+- Lọc tự động (`@SQLRestriction`/`@SoftDelete`) và index có tính đến `deleted_at`.
 - Unique trên dòng active (partial index hoặc generated column).
-- Index có tính đến `deleted_at`.
 - Job archive/xoá thật sau N ngày, tuân thủ yêu cầu xoá dữ liệu cá nhân.
 
 Nhiều trường hợp trạng thái nghiệp vụ rõ nghĩa (`CANCELLED`) hoặc bảng archive kèm audit log tốt hơn một cờ `deleted`.

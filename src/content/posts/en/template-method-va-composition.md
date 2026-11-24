@@ -11,7 +11,7 @@ tags: [template-method, composition-over-inheritance, hook-method, spring-transa
 
 > **Design patterns through refactoring** series: [1. Strategy](/en/posts/design-pattern-qua-refactor) · **2. Template Method and composition** · [3. Observer and Spring events](/en/posts/observer-pattern-va-spring-event) · [4. Adapter and Factory](/en/posts/adapter-va-factory-pattern)
 
-[The previous post](/en/posts/design-pattern-qua-refactor) used Strategy to untangle a repeated `if/else`. This one deals with a related smell, several flows with **the same order of steps** that differ in only a few of them, across versions v0, v1 and v2 of an Airbnb-style booking flow (Spring Boot 3, PostgreSQL) from a sample codebase, rewritten in plain Java for JDK 21. Afterwards you can write a safe Template Method, avoid three traps inside Spring, and tell when to switch to composition.
+[The previous post](/en/posts/design-pattern-qua-refactor) used Strategy to untangle a repeated `if/else`; this one deals with a related smell: several flows with **the same order of steps** that differ in only a few of them. The example is versions v0, v1 and v2 of an Airbnb-style booking flow (Spring Boot 3, PostgreSQL) from the course's sample code, rewritten in plain Java for JDK 21. Afterwards you can write a safe Template Method, avoid three traps inside Spring, and tell when to switch to composition.
 
 Read first: [Abstract classes and interfaces](/en/posts/abstract-class-va-interface).
 
@@ -20,10 +20,9 @@ Read first: [Abstract classes and interfaces](/en/posts/abstract-class-va-interf
 - Three rules: the template is `final`, invariant steps are `private`, and `abstract` steps (mandatory) are kept apart from hooks (optional, empty by default).
 - Trap #1: overriding a step and forgetting `super` silently drops the parent's check.
 - In Spring: `@Transactional` on a step is ignored (self-invocation); `@SneakyThrows` lets a checked exception skip rollback; constructor injection is repeated in every subclass.
-- Composition: a variant is a list of rules and listeners wired per type; easy to combine, changeable at runtime.
-- Trade-off: Template Method shows the whole flow in one place; composition wins once variants start **combining** or subclasses override more than half the steps.
+- Composition: a variant is a list of rules and listeners wired per type; pick it once variants **combine** or subclasses override over half the steps.
 
-**Picture it:** Template Method is a pre-printed form with fixed sections where each department fills in only its own boxes; composition is a deck of rule cards, and each listing type draws the cards it needs.
+**Picture it:** Template Method is a pre-printed form with fixed sections where each department fills in only its own boxes. Composition is a deck of rule cards, and each listing type draws the cards it needs.
 :::
 
 ::::sheet
@@ -107,7 +106,7 @@ The `homestay_availability` table has one row **per night** per homestay (price 
 6. Build the booking, mark the nights `BOOKED`, save.
 7. Send an email (just a log line in the sample).
 
-Splitting v0 into well-named steps, with each function staying at one level of abstraction, is a clean code technique before it is a pattern; see [Clean code: naming, functions and control flow](/en/posts/clean-code-dat-ten-ham-va-luong-dieu-khien).
+Split v0 into well-named steps, with each function staying at one level of abstraction. That is a clean code technique before it is a pattern; see [Clean code: naming, functions and control flow](/en/posts/clean-code-dat-ten-ham-va-luong-dieu-khien).
 
 ::::deep[A note on the row locking in step 4]
 The locking deserves its own post: two overlapping bookings wait for each other on `FOR UPDATE`. Add `ORDER BY date` so two overlapping ranges don't lock rows in different orders and deadlock; see [Transactions, isolation levels and locking](/en/posts/transaction-isolation-locking).
@@ -117,7 +116,7 @@ The locking deserves its own post: two overlapping bookings wait for each other 
 
 **Key idea:** v1 splits v0 into `protected` methods, but each new listing type is handled with an `if` on the type in several steps. That's the "switch on type" smell.
 
-New requirement: apartments sit inside buildings. Before holding the nights we must check the building is open, and after booking we must notify building management. v1 splits v0 into `validateRequest`, `validateHomestay`, `checkAvailability`, `buildBooking`, `sendNotifications`, and adds this to two of them:
+New requirement: apartments sit inside buildings. Before holding the nights we must check the building is open. After booking we must notify building management. Version v1 splits v0 into `validateRequest`, `validateHomestay`, `checkAvailability`, `buildBooking`, `sendNotifications`, and adds this to two of them:
 
 ```java
 if (ListingType.of(homestay.getType()) == ListingType.APARTMENT) {
@@ -167,6 +166,7 @@ classDiagram
   BookingFactory ..> BookingService : picks by type
 ```
 
+::::deep[Runnable BookingTemplate code]
 My version, without Spring or a database so it runs with `java TemplateDemo.java`:
 
 ```java
@@ -220,6 +220,8 @@ static final class ApartmentBooking extends BookingTemplate {
 }
 ```
 
+::::
+
 ```
 apartment, building closed: FAIL BUILDING_CLOSED
 apartment, open:            OK [nights locked for homestay 3, email guest, email building management, publish BookingCreated]
@@ -270,7 +272,7 @@ Even a `final` field reads as `null`. Never call template steps from a construct
 
 ## 4. Template Method inside Spring: where it breaks
 
-**Key idea:** putting the hierarchy into Spring creates three bugs the UML doesn't show: constructor injection repeated in every subclass, `@SneakyThrows` committing a failed transaction, and `@Transactional` on a step being ignored.
+**Key idea:** putting the hierarchy into Spring creates three bugs the UML doesn't show. Constructor injection is repeated in every subclass, `@SneakyThrows` commits a failed transaction, and `@Transactional` on a step is ignored.
 
 **Constructor injection and inheritance don't get along.** `BaseBookingService` needs five dependencies (two repositories, `HomestayService`, `PricingService`, a mapper). With constructor injection, **every** subclass has to redeclare a constructor taking all five and call `super(...)`; Lombok can't generate a `super` call with arguments. The sample sidesteps this by leaving the fields non-`final` and keeping `@RequiredArgsConstructor`, so Spring injects nothing and the first request hits a `NullPointerException`.
 
@@ -291,7 +293,7 @@ Spring applies transactions through a proxy (an object wrapped around the bean).
 If a step needs its own transaction: move it to another bean and inject it, or use a `TransactionTemplate` inside that step.
 :::
 
-## 5. Template Method or composition?
+## 5. Choosing between Template Method and composition
 
 **Key idea:** with Template Method a variant is a **subclass**; with composition a variant is **a list of rules and listeners** wired per type. Composition wins once variants start combining.
 
@@ -350,13 +352,13 @@ The constructor checks that every type has a policy, so missing configuration fa
 | Constructor injection in Spring | repeated in every subclass | each rule declares its own |
 
 :::tradeoff[Template Method or composition (rules and listeners)]{level=senior}
-- **Template Method**: one place shows the whole flow, few types; good when the skeleton is stable and a few variants differ in a few steps. The price: subclasses depend on the parent's details (fragile base class: a change in the parent breaks subclasses); each variant has only **one** parent, so "apartment + corporate guest + long stay" leads to a subclass explosion; constructor injection is repeated in every subclass.
+- **Template Method**: one place shows the whole flow, few types; good when the skeleton is stable and a few variants differ in a few steps. The price: subclasses depend on the parent's details (fragile base class: a change in the parent breaks subclasses). Each variant has only **one** parent, so "apartment + corporate guest + long stay" leads to a subclass explosion. Constructor injection is repeated in every subclass.
 - **Composition**: each rule is small, tested alone, combined freely per type or per configuration; a new rule is a new bean. The price: the order of the flow no longer lives in one place (you read the wiring), and too many tiny rules get hard to trace while debugging.
 
 A pragmatic rule: start with Template Method when there are two or three types; move to composition once variants start **combining** or subclasses override more than half the steps.
 :::
 
-## 6. Who picks the subclass?
+## 6. The factory picks the subclass
 
 **Key idea:** a `BookingFactory` loads the homestay and `switch`es on its type to pick the subclass. Its comment says "Abstract Factory", but it's really a simple factory.
 
@@ -366,7 +368,7 @@ The factory has two bugs worth learning from: a `default` branch that hides new 
 
 ### Exercise 1: Add "corporate guests need a tax code" without touching existing rules
 
-Task: with the composition design from section 5, add a requirement: corporate bookings must carry a valid tax code (10 digits, optionally `-` plus a 3-digit branch), for every listing type. Don't edit existing rules or `BookingService`.
+Task: use the composition design from section 5. Add a requirement: corporate bookings must carry a valid tax code (10 digits, optionally `-` plus a 3-digit branch), for every listing type. Don't edit existing rules or `BookingService`.
 
 ::::deep[Solution to Exercise 1: one new rule, new wiring]
 ```java

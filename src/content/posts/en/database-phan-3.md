@@ -16,13 +16,11 @@ This post answers **why a correct query can still be slow, and how to fix it**. 
 :::summary
 - An index is a 3–4 level B+tree with linked leaves: equality lookups and range scans are both cheap.
 - InnoDB: the PK is the clustered index (leaves hold the whole row); secondary indexes carry the PK, so the PK should be short and increasing.
-- Composite index: equality columns first, the sort/range column last; it only works through its leftmost prefix.
-- Trap #1: wrapping the column in a function or an implicit cast (`DATE(col)`) makes the index useless.
-- `EXPLAIN` is only an estimate; `EXPLAIN ANALYZE` really runs the query. Measure on production-sized data.
-- N+1 comes from lazy loading inside a loop; fix it with JOIN FETCH, an entity graph, batch fetching or a DTO projection.
-- Trade-off: OFFSET can jump to any page but slows down; keyset stays fast but only goes next/previous. Soft delete keeps history but every query must filter and uniqueness breaks.
+- Composite index: equality columns first, sort/range last, leftmost prefix only. Trap: a function or implicit cast on the column (`DATE(col)`) makes the index useless.
+- Measure with `EXPLAIN ANALYZE` (really runs; `EXPLAIN` only estimates) on production-sized data. N+1: fix with JOIN FETCH, entity graph, batch fetching, DTO projection.
+- OFFSET jumps to any page but slows down; keyset stays fast, only next/previous. Soft delete keeps history, but every query must filter and uniqueness breaks.
 
-**Picture it:** an index is the index at the back of a book: with it you flip straight to the page, without it you read every page; but every new page means updating the index too.
+**Picture it:** an index is the index at the back of a book: with it you flip straight to the page, without it you read every page. But every new page means updating the index too.
 :::
 
 ::::sheet
@@ -112,7 +110,7 @@ keyset:    Index Scan using ledger_entry_account_created ... Buffers: shared hit
 ```
 
 ### Break it
-Swap the column order to `(created_at DESC, account_id)`: account 42 stays fast, but the rarely used account 1001 goes to 32.79 ms and reads 3835 buffers instead of 4, walking almost the whole index from newest to oldest to collect 20 rows.
+Swap the column order to `(created_at DESC, account_id)`: account 42 stays fast, but the rarely used account 1001 goes to 32.79 ms and reads 3835 buffers instead of 4. The reason: it walks almost the whole index from newest to oldest to collect 20 rows.
 
 ### Questions the agent asks you
 - Why must `account_id` come before `created_at`?
@@ -140,7 +138,7 @@ CREATE TABLE orders (
 
 Going deeper: [Inside an index](/en/posts/index-ben-trong-b-tree-clustered-heap) (B-trees vs B+trees, clustered tables vs heaps, choosing a primary key, bloat, rebuilds).
 
-### 1.1. What happens without one?
+### 1.1. Without an index
 
 Without an index, finding customer 42's orders means reading **every row** (a full table scan): O(n). An index is an auxiliary data structure, kept sorted by one or more columns, that finds rows in O(log n).
 
@@ -297,7 +295,7 @@ If you really need to filter on an expression, use a **functional index** (MySQL
 The result in PostgreSQL: "orders of one customer" is a full table scan, and every time you delete a `customers` row or change its key, the database scans `orders` to check the constraint (holding locks). When moving a schema from MySQL, add a `CREATE INDEX` yourself for every FK column you join or delete by.
 :::
 
-To practise picking indexes on a real schema, [Designing an airline booking database](/en/posts/thiet-ke-database-dat-ve-may-bay) has an index table for each main query (flights by route and date, the seat map, counting free seats with a partial index) and an exercise.
+To practise picking indexes on a real schema, use [Designing an airline booking database](/en/posts/thiet-ke-database-dat-ve-may-bay). It has an index table for each main query (flights by route and date, the seat map, counting free seats with a partial index) and an exercise.
 
 ## 2. Reading EXPLAIN
 
@@ -443,7 +441,7 @@ JOIN (SELECT id FROM orders ORDER BY created_at DESC, id DESC LIMIT 20 OFFSET 40
 ORDER BY o.created_at DESC, o.id DESC;
 ```
 
-The database still skips 40,000 entries; it just skips them in a compact index instead of full rows. [Advanced REST API design](/en/posts/thiet-ke-rest-api-nang-cao) measures the trick on PostgreSQL: it relies on an index-only scan, so it is only fast once the visibility map has been VACUUMed (right after a bulk load, the deferred join was slower than a plain OFFSET). That post also covers cursor pagination at the API level: cursors clients can't tamper with, and a whitelist of sort fields.
+The database still skips 40,000 entries; it just skips them in a compact index instead of full rows. [Advanced REST API design](/en/posts/thiet-ke-rest-api-nang-cao) measures the trick on PostgreSQL. The trick relies on an index-only scan, so it is only fast once the visibility map has been VACUUMed (right after a bulk load, the deferred join was slower than a plain OFFSET). That post also covers cursor pagination at the API level: cursors clients can't tamper with, and a whitelist of sort fields.
 
 `SELECT COUNT(*)` for "total pages" also has to scan all matching data, because InnoDB doesn't keep an exact row count due to MVCC (each transaction may see a different count). On big tables, consider dropping the total page count or showing an estimate.
 ::::
@@ -572,14 +570,12 @@ It usually comes from ORM lazy loading. Fix it with JOIN FETCH, an entity graph,
 :::
 
 :::interview[When should you **not** add an index?]{level=junior}
-**When it barely helps reads but still slows down every write.**
+**When it barely helps reads but still slows down every write (`INSERT`/`UPDATE`) and takes space in the buffer pool.**
 
 - The table is tiny (a full scan is cheap anyway).
 - The column has low selectivity and doesn't serve a sort.
 - The table is write-heavy and queries on that column are rare.
 - The new index is a prefix of an existing one (`(a)` is redundant next to `(a, b)`).
-
-Every index slows down `INSERT`/`UPDATE` and takes space in the buffer pool.
 :::
 
 ### Mid
@@ -597,7 +593,7 @@ MySQL shows `Using index` in Extra; Postgres shows `Index Only Scan`. In InnoDB 
 :::
 
 :::interview[Why is a large OFFSET slow, and what do you use instead?]{level=mid}
-**The database reads and discards `offset` rows before returning anything, so the cost grows linearly with page depth. Use keyset pagination instead.**
+**The database reads and discards `offset` rows before returning anything, so the cost grows linearly with page depth; use keyset pagination instead.**
 
 Keyset: `WHERE (sort_key, id) < (last_sort_key, last_id) ORDER BY sort_key DESC, id DESC LIMIT n` with a matching index. On MySQL, expand it into the OR form to get a range scan.
 :::
@@ -611,15 +607,18 @@ Keyset: `WHERE (sort_key, id) < (last_sort_key, last_id) ORDER BY sort_key DESC,
 :::
 
 :::interview[What values can the type column in MySQL's EXPLAIN take, and which are good or bad?]{level=mid}
-**From best to worst: `const`/`system` (one row by PK/unique), `eq_ref` (join by PK/unique, exactly one match per previous row), `ref` (equality on a non-unique index), `range` (a range of an index), `index` (a full index scan), `ALL` (a full table scan).**
+**From best to worst: `const`/`system`, `eq_ref`, `ref`, `range`, `index`, `ALL`.**
 
-`index` is easily mistaken for something good: it reads the whole index tree, usually because the leading column of a composite index is missing, or because of an `ORDER BY` on the index without a selective `WHERE`. It's a bit faster than `ALL` since the index is smaller than the table, but it still grows linearly with size. Read `type` together with `rows` (estimated rows to read) and `Extra` (`Using index`, `Using filesort`, `Using temporary`). For the truth, use `EXPLAIN ANALYZE`.
+- `const`/`system`: one row by PK/unique; `eq_ref`: join by PK/unique, exactly one match per previous row; `ref`: equality on a non-unique index.
+- `range`: a range of an index; `index`: a full index scan; `ALL`: a full table scan.
+- `index` is easily mistaken for something good. It reads the whole index tree, usually because the leading column of a composite index is missing, or because of an `ORDER BY` on the index without a selective `WHERE`. It's a bit faster than `ALL` since the index is smaller than the table, but it still grows linearly with size.
+- Read `type` together with `rows` (estimated rows to read) and `Extra` (`Using index`, `Using filesort`, `Using temporary`). For the truth, use `EXPLAIN ANALYZE`.
 :::
 
 ### Senior
 
 :::interview[Why is a UUID v4 primary key bad for InnoDB, and what would you use instead?]{level=senior}
-**InnoDB orders rows physically by the PK; a random UUID v4 scatters inserts across the tree and is copied into every secondary index. Use an increasing PK.**
+**InnoDB orders rows physically by the PK, so a random UUID v4 scatters inserts across the tree; use an increasing PK.**
 
 - Random inserts cause page splits, half-empty pages, and a much larger set of "hot" pages the buffer pool must hold.
 - The 16-byte key (36 bytes if stored as text) is copied into every secondary index.
@@ -630,9 +629,8 @@ Keyset: `WHERE (sort_key, id) < (last_sort_key, last_id) ORDER BY sort_key DESC,
 :::interview[Are you in favour of soft delete?]{level=senior}
 **It depends on the data: yes for data that may need restoring or must keep historical references, provided you deal with its costs.**
 
-- Automatic filtering (`@SQLRestriction`/`@SoftDelete`).
+- Automatic filtering (`@SQLRestriction`/`@SoftDelete`) and indexes that account for `deleted_at`.
 - Uniqueness among active rows (partial index or generated column).
-- Indexes that account for `deleted_at`.
 - An archive/hard-delete job after N days, and compliance with requests to erase personal data.
 
 Often a meaningful business state (`CANCELLED`) or an archive table plus an audit log beats a generic `deleted` flag.
