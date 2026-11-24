@@ -14,14 +14,13 @@ tags: [system-design, websocket, mqtt, kafka, rabbitmq, fraud-detection]
 Phần 1 nói về gọi đồng bộ giữa backend. Phần này đi tiếp hai hướng còn lại: backend nói với nhau qua message broker, và server chủ động đẩy dữ liệu xuống trình duyệt hay thiết bị. Cuối bài là case study phát hiện gian lận, nơi cả hai kiểu giao tiếp cùng xuất hiện trong một thiết kế.
 
 :::summary
-- Kafka là **nền tảng event streaming**: throughput cao, giữ message để đọc lại, scale theo partition. RabbitMQ là **message broker**: định tuyến linh hoạt, TTL, delay, xoá message khi đã xử lý.
+- Kafka (**event streaming**): throughput cao, đọc lại được message, scale theo partition. RabbitMQ (**message broker**): định tuyến linh hoạt, TTL, delay, ack xong là xoá.
 - Kafka **có** exactly-once trong phạm vi Kafka (idempotent producer + transaction), chỗ hay bị bỏ sót.
-- Server đẩy xuống client: polling < long polling < SSE (một chiều) < WebSocket (hai chiều). Chọn cái đơn giản nhất đủ dùng.
+- Server đẩy xuống client: polling < long polling < SSE (một chiều) < WebSocket (hai chiều, có trạng thái, khó scale). Chọn cái đơn giản nhất đủ dùng.
 - Phát tới hàng triệu thiết bị: MQTT broker với topic và QoS; trình duyệt dùng MQTT qua WebSocket.
 - QUIC chạy trên UDP và tự gửi lại gói của nó, nên mất một gói chỉ chặn đúng một stream.
-- Bẫy số 1: WebSocket có trạng thái, nên scale nó là bài toán phân phối message giữa các node, không phải chỉ thêm máy.
 
-**Hình dung:** Kafka là cuốn sổ nhật ký ai cũng đọc lại được từ trang bất kỳ; RabbitMQ là bưu điện phân thư đúng hộp rồi bỏ phong bì đi; WebSocket là cuộc gọi điện thoại luôn mở.
+**Hình dung:** Kafka là cuốn sổ nhật ký ai cũng đọc lại được từ trang bất kỳ. RabbitMQ là bưu điện phân thư đúng hộp rồi bỏ phong bì đi. WebSocket là cuộc gọi điện thoại luôn mở.
 :::
 
 ::::sheet
@@ -89,7 +88,7 @@ flowchart TD
 
 ## 1. Bất đồng bộ giữa backend: Kafka hay RabbitMQ
 
-**Ý chính:** cả hai đều là message broker, nhưng Kafka thiên về event streaming (throughput cao, giữ dữ liệu, chấp nhận latency vừa phải), còn RabbitMQ thiên về định tuyến và tính năng hàng đợi (routing key, TTL, delay, RPC).
+**Ý chính:** cả hai đều là message broker nhưng thiên về hai hướng khác nhau. Kafka thiên về event streaming (throughput cao, giữ dữ liệu, chấp nhận latency vừa phải), còn RabbitMQ thiên về định tuyến và tính năng hàng đợi (routing key, TTL, delay, RPC).
 
 | | Kafka | RabbitMQ |
 | --- | --- | --- |
@@ -150,7 +149,7 @@ Nếu client chỉ **nhận** (thông báo, giá cổ phiếu, tiến độ job)
 
 ## 3. Phát tới rất nhiều thiết bị: MQTT và order book
 
-**Ý chính:** khi một sự kiện cần tới hàng nghìn tới hàng triệu thiết bị (bật mọi thiết bị IoT, cập nhật order book cho mọi người đang xem), dùng mô hình publish/subscribe qua broker, ví dụ MQTT. Trình duyệt nói MQTT qua WebSocket.
+**Ý chính:** khi một sự kiện cần tới hàng nghìn tới hàng triệu thiết bị, dùng mô hình publish/subscribe qua broker, ví dụ MQTT. Tình huống điển hình: bật mọi thiết bị IoT, cập nhật order book cho mọi người đang xem. Trình duyệt nói MQTT qua WebSocket.
 
 **MQTT** là giao thức pub/sub nhẹ, sinh ra cho thiết bị yếu và mạng chập chờn: client đăng ký **topic** (ví dụ `home/42/light`), broker (EMQX, Mosquitto, HiveMQ) phát message tới mọi client đăng ký. Header nhỏ nhất chỉ 2 byte, bất đồng bộ, hỗ trợ broadcast.
 
@@ -173,7 +172,7 @@ Nếu client chỉ **nhận** (thông báo, giá cổ phiếu, tiến độ job)
 
 **Ý chính:** QUIC chạy trên UDP, gộp bắt tay transport và TLS 1.3 nên kết nối nhanh hơn, và mỗi stream độc lập nên mất một gói không chặn các stream khác. Đó là nền của HTTP/3, và EMQX dùng nó cho MQTT trên mạng di động.
 
-- **Hiệu năng:** ít round trip để thiết lập kết nối (1 RTT, kết nối lại có thể 0-RTT); hết nghẽn đầu hàng (head-of-line blocking) của TCP; đổi mạng (Wi-Fi sang 4G) không mất kết nối nhờ connection ID.
+- **Hiệu năng:** ít round trip để thiết lập kết nối (1 RTT, kết nối lại có thể 0-RTT). Hết nghẽn đầu hàng (head-of-line blocking) của TCP. Đổi mạng (Wi-Fi sang 4G) không mất kết nối nhờ connection ID.
 - **Điểm yếu:** UDP chưa được router và hệ điều hành tối ưu bằng TCP (một số mạng doanh nghiệp còn chặn UDP); mã hoá từng gói tốn CPU hơn.
 
 :::pitfall[QUIC không "gửi lại gói TCP bị mất"]{level=mid}
@@ -184,14 +183,21 @@ Bảng so sánh HTTP/1.1, 2 và 3 ở bài [web và HTTP](/posts/web-va-rest-api
 
 ## 5. Case study: hệ thống phát hiện gian lận thanh toán
 
-**Ý chính:** chấm điểm rủi ro **đồng bộ** trong đường thanh toán với ngân sách thời gian chặt, còn tính đặc trưng, học từ phản hồi và điều tra thì làm **bất đồng bộ** qua Kafka. Quyết định khó nhất là khi hệ thống chấm điểm lỗi thì cho qua hay chặn.
+**Ý chính:** chấm điểm rủi ro **đồng bộ** trong đường thanh toán với ngân sách thời gian chặt. Tính đặc trưng, học từ phản hồi và điều tra thì làm **bất đồng bộ** qua Kafka. Quyết định khó nhất là khi hệ thống chấm điểm lỗi thì cho qua hay chặn.
 
 Dưới đây là lời giải theo bốn bước.
 
 **Yêu cầu.**
 
-- FR (chọn ba): (1) chấm rủi ro mỗi giao dịch trước khi trừ tiền, trả về cho qua, xem xét hoặc chặn; (2) đội rủi ro thêm và sửa luật mà không cần deploy; (3) ghi nhận phản hồi (chargeback, khách báo mất thẻ) để cải thiện mô hình.
-- NFR: chấm điểm p99 < 100 ms (cả luồng thanh toán có ngân sách ~1 giây); availability 99,99% cho API chấm điểm; không chấm một giao dịch hai lần với hai kết quả khác nhau; luật mới có hiệu lực trong 1 phút.
+- FR (chọn ba):
+  - (1) chấm rủi ro mỗi giao dịch trước khi trừ tiền, trả về cho qua, xem xét hoặc chặn;
+  - (2) đội rủi ro thêm và sửa luật mà không cần deploy;
+  - (3) ghi nhận phản hồi (chargeback, khách báo mất thẻ) để cải thiện mô hình.
+- NFR:
+  - chấm điểm p99 < 100 ms (cả luồng thanh toán có ngân sách ~1 giây);
+  - availability 99,99% cho API chấm điểm;
+  - không chấm một giao dịch hai lần với hai kết quả khác nhau;
+  - luật mới có hiệu lực trong 1 phút.
 
 **Ước lượng.** 50 triệu giao dịch/ngày → ~600 TPS trung bình, đỉnh ×5 ≈ 3K TPS. Mỗi lần chấm đọc ~20 bộ đếm (số giao dịch của thẻ trong 1 giờ, số thẻ khác nhau trên một thiết bị...) → ~60K lệnh Redis/giây ở đỉnh, một cụm Redis nhỏ là đủ. Sự kiện ~1 KB × 50 triệu = 50 GB/ngày, ~18 TB/năm vào kho phân tích.
 
@@ -229,7 +235,7 @@ flowchart LR
 - **Fail-open (cho qua):** khách không bị ảnh hưởng, doanh thu giữ nguyên, nhưng kẻ gian có thể lợi dụng đúng lúc hệ thống chấm điểm sập.
 - **Fail-closed (chặn):** an toàn tuyệt đối, nhưng mọi giao dịch hợp lệ cũng bị từ chối, mất doanh thu và uy tín.
 
-Cách cân bằng hay dùng: **fail-open có điều kiện**. Khi quá hạn, Payment service áp một bộ luật dự phòng tối giản chạy ngay trong nó (hạn mức số tiền, danh sách đen cục bộ): giao dịch nhỏ thì cho qua, giao dịch lớn thì chuyển REVIEW hoặc yêu cầu xác thực thêm (OTP, 3-D Secure). Và mọi giao dịch được cho qua kiểu này đều được chấm lại bất đồng bộ sau.
+Cách cân bằng hay dùng: **fail-open có điều kiện**. Khi quá hạn, Payment service áp một bộ luật dự phòng tối giản chạy ngay trong nó (hạn mức số tiền, danh sách đen cục bộ). Giao dịch nhỏ thì cho qua, giao dịch lớn thì chuyển REVIEW hoặc yêu cầu xác thực thêm (OTP, 3-D Secure). Mọi giao dịch được cho qua kiểu này đều được chấm lại bất đồng bộ sau.
 :::
 
 ::::deep[Bộ đếm vận tốc bằng Redis và cách trình bày trong 45 phút]
@@ -266,7 +272,11 @@ Chỉ số cần theo dõi khi vận hành: tỉ lệ chặn, tỉ lệ REVIEW, 
 
 ### Bài 1: Chọn cơ chế đẩy cho ba tình huống
 
-**Đề:** chọn polling, long polling, SSE, WebSocket hoặc MQTT, và giải thích: (a) số thông báo chưa đọc trên web; (b) tài liệu soạn chung nhiều người; (c) tỉ số bóng đá trực tiếp cho 1 triệu người xem trên app.
+**Đề (tự đặt):** chọn polling, long polling, SSE, WebSocket hoặc MQTT, và giải thích cho từng trường hợp:
+
+- (a) số thông báo chưa đọc trên web;
+- (b) tài liệu soạn chung nhiều người;
+- (c) tỉ số bóng đá trực tiếp cho 1 triệu người xem trên app.
 
 ::::deep[Lời giải bài 1]
 - **(a) SSE**, hoặc polling 30–60 giây nếu muốn đơn giản tối đa. Dữ liệu một chiều, ít, trễ vài giây chấp nhận được. SSE đi qua mọi proxy và tự kết nối lại.
@@ -327,13 +337,18 @@ Tách lớp gateway chỉ giữ kết nối, lưu bản đồ user → gateway t
 :::
 
 :::interview[Hệ thống chấm điểm gian lận quá hạn. Payment service nên cho qua hay chặn?]{level=senior}
-**Fail-open có điều kiện: áp luật dự phòng tối giản ngay trong Payment service, cho qua giao dịch nhỏ, giao dịch lớn thì yêu cầu xác thực thêm hoặc chuyển xem xét, rồi chấm lại tất cả bất đồng bộ.**
+**Fail-open có điều kiện, rồi chấm lại tất cả bất đồng bộ.**
+
+- Payment service áp luật dự phòng tối giản ngay trong nó.
+- Giao dịch nhỏ thì cho qua; giao dịch lớn thì yêu cầu xác thực thêm hoặc chuyển xem xét.
 
 Chặn hết thì mất doanh thu mỗi lần hệ thống chấm điểm có sự cố; cho qua hết thì kẻ gian khai thác đúng lúc đó. Theo dõi số lần rơi vào fail-open như một chỉ số chính.
 :::
 
 :::interview[Vì sao không tính toàn bộ đặc trưng gian lận bằng stream processor?]{level=senior}
-**Vì stream có độ trễ vài trăm ms tới vài giây, trong khi kẻ gian bắn nhiều giao dịch cách nhau rất ngắn; vài bộ đếm quan trọng nhất phải được tăng ngay trong lúc chấm.**
+**Vì stream có độ trễ vài trăm ms tới vài giây, trong khi kẻ gian bắn nhiều giao dịch cách nhau rất ngắn.**
+
+Vài bộ đếm quan trọng nhất phải được tăng ngay trong lúc chấm.
 
 Phần còn lại (đặc trưng phức tạp, cửa sổ dài) để stream tính là hợp lý, vì nó không nằm trên đường thanh toán.
 :::

@@ -15,12 +15,10 @@ After the pet project in [part 1](/en/posts/pet-project-thuc-hanh) and [part 2](
 
 :::summary
 - JDK = JRE + build tools; JRE = JVM + standard library; the JVM runs bytecode. Since Java 11 there's no separate JRE.
-- The default `equals()` is just `==`. Override `equals` and you must override `hashCode`.
+- The default `equals()` is just `==`; override `equals` and you must override `hashCode`.
 - Overloading is chosen at compile time by declared type; overriding at runtime by the object's actual type.
 - Java is **always** pass-by-value. For objects, what gets copied is the reference.
-- Default to an interface, `ArrayList` and constructor injection; switch only for a concrete reason.
 - HTTPS = HTTP over TLS: confidentiality, integrity, server authentication; it doesn't fix application bugs.
-- #1 trap: memorising neat but wrong answers, and putting numbers on your CV you can't explain how you measured.
 
 **Picture it:** each heading is a flashcard: answer it yourself first, then flip to the example and the common mistakes.
 :::
@@ -239,7 +237,7 @@ Object o = "hello";
 print(o);   // prints "Object": overloads are chosen by the DECLARED type at compile time
 ```
 
-### Why doesn't Java allow multiple class inheritance?
+### Java has no multiple class inheritance: the diamond problem
 
 To avoid the **diamond problem**: if `C extends A, B` and both `A` and `B` define `hello()` (or the same field), which one does `C` get? Inheriting *state* from several parents also complicates initialisation and memory layout. Java's choice: **one superclass, many interfaces**.
 
@@ -258,7 +256,7 @@ class Duck implements Flyer, Swimmer {
 ```
 ::::
 
-### Abstract class or interface?
+### Choosing between abstract class and interface
 
 | | Abstract class | Interface |
 | --- | --- | --- |
@@ -274,7 +272,7 @@ class Duck implements Flyer, Swimmer {
 - Java 17+: a `sealed interface` plus `record`s is a neat way to model a closed set of types.
 :::
 
-### Is Java pass-by-value or pass-by-reference?
+### Java is always pass-by-value
 
 **Always pass-by-value.** For reference types, what gets copied is *the value of the reference* (the object's address). A method **can modify the object** through that copy, but it **can't make the caller's variable point to a different object**.
 
@@ -438,7 +436,7 @@ The query string is usually for filtering, sorting and pagination, optionally wi
 :::
 
 :::interview[Is Java pass-by-value or pass-by-reference?]{level=junior}
-**Always pass-by-value. For objects, the value being copied is the reference.**
+**Always pass-by-value: for objects, the value being copied is the reference.**
 
 So a method can modify the object's contents, but reassigning the parameter to a new object isn't visible to the caller.
 :::
@@ -466,7 +464,11 @@ ArrayList has O(1) access, contiguous memory that's friendly to the CPU cache, a
 :::interview[What does HTTPS protect, and what doesn't it protect?]{level=mid}
 **It protects data in transit (confidentiality, integrity) and authenticates the server through its certificate; it protects nothing outside the wire.**
 
-It doesn't protect data once it reaches the server (storage, logs), bugs in the application itself (SQL injection, broken authorisation), or metadata such as IP addresses and the domain name (SNI is still visible unless ECH is used).
+It doesn't protect:
+
+- data once it reaches the server (storage, logs);
+- bugs in the application itself (SQL injection, broken authorisation);
+- metadata such as IP addresses and the domain name (SNI is still visible unless ECH is used).
 :::
 
 ## Useful phrases for interviews
@@ -516,7 +518,7 @@ The CV version:
 
 :::tradeoff[Listing technologies vs describing problems you solved]{level=junior}
 - **Listing technologies** ("Spring Boot, JPA, MySQL, Docker, Redis"): easy to write and gets you past HR keyword filters, but doesn't set you apart from someone who followed a tutorial.
-- **Describing the problem and the fix** ("prevented overbooking with a conditional update inside a transaction"): harder to write, but shows you understand *why*, and steers the interview toward your strongest ground.
+- **Describing the problem and the fix** ("prevented overbooking with a conditional update inside a transaction"): harder to write, but shows you understand *why*. It also steers the interview toward your strongest ground.
 - A sensible mix: one short tech-stack line for the filters, and the rest spent on problems, solutions and measured results.
 :::
 ::::
@@ -531,7 +533,7 @@ Every number and every keyword on your CV is an invitation to ask more. Have ans
 - "Which parts did you build yourself, and which were someone else's?" and "What would you do differently?"
 
 :::pitfall[A number on your CV that you can't explain backfires]{level=junior}
-"Fast API" or "optimized performance" says nothing. But writing "< 200 ms" and not knowing whether it's the average or p95, how many requests it was measured with, or on how much data, is worse: the interviewer starts doubting everything else.
+"Fast API" or "optimized performance" says nothing. Writing "< 200 ms" without knowing whether it's the average or p95, how many requests it was measured with, or on how much data, is worse. The interviewer starts doubting everything else.
 
 - Only put numbers you **measured yourself** and can describe the conditions for.
 - If you list "Kafka" or "Redis", be ready to say why you needed it and what happens when it fails.
@@ -543,16 +545,15 @@ Every number and every keyword on your CV is an invitation to ask more. Have ans
 
 The six points: project name; role (Backend Developer); team size and which part you owned; what the system does and for whom; the hardest problem and how you solved it; the result with a number.
 
-For example: "Hotel Booking System. I was the backend developer in a team of four. Guests book rooms and staff manage them. The hardest part was two people booking the same room at the same moment; I used a transaction with a conditional update so only one booking succeeds. The booking API's p95 is under 200 ms at 100 concurrent users."
+For example: "Hotel Booking System: I was the backend developer in a team of four; guests book rooms and staff manage them. The hardest part was two people booking the same room at the same moment; I used a transaction with a conditional update so only one booking succeeds. The booking API's p95 is under 200 ms at 100 concurrent users."
 :::
 
 :::interview[Your CV says "API p95 < 200 ms". How did you measure that?]{level=mid}
 **Give the full measurement setup: tool, scenario, data, environment, and make clear the metric is a percentile, not an average.**
 
-- Tool: k6, JMeter, Gatling.
-- Scenario: how many concurrent users, for how long, read/write mix.
-- Data: how many rows in the tables. Environment: local machine or staging, and its specs.
+- Tool and scenario: k6, JMeter or Gatling; how many concurrent users, for how long, read/write mix.
+- Data and environment: how many rows in the tables; local machine or staging, and its specs.
 - Metric: p95/p99, because averages hide slow requests.
 
-Add the bottleneck you found and what you changed (say, an index or a bigger connection pool). If you only measured on your laptop, say so; being honest about the limits of a measurement earns more credit than a pretty number.
+Add the bottleneck you found and what you changed (say, an index or a bigger connection pool). If you only measured on your laptop, say so: being honest about the limits of a measurement earns more credit than a pretty number.
 :::

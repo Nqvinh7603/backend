@@ -11,15 +11,14 @@ tags: [graph, bfs, dijkstra, union-find, dynamic-programming, topological-sort]
 
 > Cụm bài **Luyện phỏng vấn thuật toán**: [1. Cây và heap](/posts/cay-va-heap-cho-phong-van) · **2. Đồ thị và quy hoạch động**
 
-Mười một bài phỏng vấn hay gặp về đồ thị và quy hoạch động, mỗi bài có đề ngắn gọn, ý tưởng, lời giải Java 21 đã chạy thử, độ phức tạp và edge case. Cuối bài có bảng "tín hiệu trong đề → kỹ thuật" để ôn nhanh. Nên đọc trước [cây và heap](/posts/cay-va-heap-cho-phong-van) (BFS, `PriorityQueue`) và [memoization và tabulation](/posts/bai-tap-de-quy-va-sap-xep).
+Mười một bài phỏng vấn hay gặp về đồ thị và quy hoạch động: đề ngắn gọn, ý tưởng, lời giải Java 21 đã chạy thử, độ phức tạp, edge case. Cuối bài có bảng "tín hiệu trong đề → kỹ thuật" để ôn nhanh. Nên đọc trước [cây và heap](/posts/cay-va-heap-cho-phong-van) (BFS, `PriorityQueue`) và [memoization và tabulation](/posts/bai-tap-de-quy-va-sap-xep).
 
 :::summary
-- Đồ thị gần như luôn lưu bằng **danh sách kề**; lưới 2D là đồ thị ngầm, mỗi ô nối 4 ô kề. BFS/DFS đều O(V + E).
+- Đồ thị gần như luôn dùng **danh sách kề**; lưới 2D là đồ thị ngầm, mỗi ô nối 4 ô kề. BFS/DFS: O(V + E).
 - Đường ngắn nhất: không trọng số thì **BFS**; trọng số không âm thì **Dijkstra** với `PriorityQueue`, O(E log V).
-- Thứ tự có phụ thuộc ("môn tiên quyết") là **topological sort**; không xếp được hết đỉnh nghĩa là có chu trình.
-- Hỏi "có cùng nhóm không" khi cạnh được thêm dần: **union-find**, gần O(1) mỗi thao tác.
-- Quy hoạch động = bài con lặp lại + đáp án lớn dựng từ đáp án nhỏ. Định nghĩa `dp[...]` bằng lời trước, rồi mới viết công thức.
-- Bẫy số 1: đánh dấu visited khi **lấy ra** khỏi queue (phải đánh dấu khi **cho vào**); knapsack 0/1 duyệt dung lượng xuôi thành dùng một món nhiều lần.
+- Thứ tự có phụ thuộc: **topological sort** (không xếp hết đỉnh = có chu trình). Cạnh thêm dần, hỏi cùng nhóm: **union-find**, gần O(1)/thao tác.
+- Quy hoạch động = bài con lặp lại + đáp án lớn dựng từ đáp án nhỏ. Định nghĩa `dp[...]` bằng lời trước khi viết công thức.
+- Bẫy: phải đánh dấu visited khi **cho vào** queue, không phải khi **lấy ra**; knapsack 0/1 duyệt dung lượng xuôi thì dùng lặp một món.
 
 **Hình dung:** BFS là vết dầu loang trên bản đồ, Dijkstra là loang theo thời gian đi thật. Quy hoạch động là điền bảng tính: mỗi ô dùng vài ô đã điền trước nó.
 :::
@@ -671,7 +670,7 @@ public class Main {
 
 ### 5.5. Knapsack 0/1 và chia mảng thành hai nửa bằng nhau (tương tự LeetCode 416)
 
-**Đề:** (a) knapsack 0/1: mỗi món có khối lượng, giá trị, lấy **tối đa một lần**; tìm giá trị lớn nhất với sức chứa C. (b) mảng số dương có chia được thành hai phần tổng bằng nhau không.
+**Đề:** (a) knapsack 0/1: mỗi món có khối lượng, giá trị, lấy **tối đa một lần**. Tìm giá trị lớn nhất với sức chứa C. (b) mảng số dương có chia được thành hai phần tổng bằng nhau không.
 
 **Ý tưởng:** với mỗi món, duyệt c **từ lớn về nhỏ** để `dp[c - w]` vẫn là giá trị **trước khi** xét món này. Bài (b) là knapsack hỏi "có đạt đúng tổng/2 không".
 
@@ -906,7 +905,7 @@ Mọi lời giải nằm trong một file `GraphsDp.java` có hàm `main` tự k
 - BFS lưới: 2×2 chéo (2), đường vòng 3×3 (4), ô đầu bị chặn, 1×1, không có đường.
 - Dijkstra: ví dụ cơ bản (2), nút không tới được (-1), đường vòng ba cạnh rẻ hơn cạnh thẳng (3), một nút (0).
 - Union-find: chu trình tam giác, chu trình ở giữa danh sách.
-- DP: cầu thang 1, 2, 5, 45; đổi tiền cả hai bản với `{1, 3, 4}` → 6 (phản ví dụ tham lam); LIS hai bản khớp trên 500 mảng ngẫu nhiên; LCS; knapsack và bài chia mảng; edit distance bốn ca.
+- DP: cầu thang 1, 2, 5, 45. Đổi tiền cả hai bản với `{1, 3, 4}` → 6 (phản ví dụ tham lam). LIS hai bản khớp trên 500 mảng ngẫu nhiên. LCS, knapsack và bài chia mảng, edit distance bốn ca.
 - Đo riêng giới hạn stack của DFS đệ quy trên lưới toàn đất: 100×100 chạy, 300×300 `StackOverflowError`, 1000×1000 chạy với `-Xss64m`.
 ::::
 
@@ -929,17 +928,17 @@ DFS đi sâu theo một nhánh, có thể tới đích bằng đường vòng r�
 :::
 
 :::interview[Lưu đồ thị bằng danh sách kề hay ma trận kề?]{level=junior}
-**Hầu hết dùng danh sách kề: bộ nhớ O(V + E) và duyệt hàng xóm đúng bằng số hàng xóm. Ma trận kề chỉ đáng khi đồ thị dày và V nhỏ.**
+**Hầu hết dùng danh sách kề: bộ nhớ O(V + E) và duyệt hàng xóm đúng bằng số hàng xóm.**
 
-Ma trận tốn O(V²): một triệu đỉnh là 10¹² ô, không thể. Đổi lại, nó trả lời "u nối v không" trong O(1).
+Ma trận kề chỉ đáng khi đồ thị dày và V nhỏ. Ma trận tốn O(V²): một triệu đỉnh là 10¹² ô, không thể. Đổi lại, nó trả lời "u nối v không" trong O(1).
 :::
 
 ### Mid
 
 :::interview[Phát hiện chu trình trong đồ thị có hướng thế nào?]{level=mid}
-**Chạy Kahn: nếu số đỉnh lấy ra ít hơn V thì có chu trình. Hoặc DFS ba màu: gặp lại một đỉnh đang "xám" (đang nằm trên đường đi hiện tại) là có chu trình.**
+**Chạy Kahn (lấy ra ít hơn V đỉnh là có chu trình) hoặc DFS ba màu (gặp lại một đỉnh đang "xám" là có chu trình).**
 
-Với đồ thị vô hướng thì đơn giản hơn: union-find, hoặc DFS gặp một đỉnh đã thăm mà không phải cha trực tiếp.
+Đỉnh "xám" là đỉnh đang nằm trên đường đi hiện tại. Với đồ thị vô hướng thì đơn giản hơn: union-find, hoặc DFS gặp một đỉnh đã thăm mà không phải cha trực tiếp.
 :::
 
 :::interview[Làm sao nhận ra một bài là quy hoạch động?]{level=mid}
@@ -949,29 +948,37 @@ Cách làm: viết đệ quy vét cạn trước, xem tham số nào xác địn
 :::
 
 :::interview[Dijkstra với PriorityQueue của Java: độ phức tạp, và vì sao cần dòng "bỏ qua bản ghi cũ"?]{level=mid}
-**O(E log V). `PriorityQueue` không cập nhật được khoá của phần tử đã có, nên ta đẩy bản ghi mới mỗi khi tìm được đường ngắn hơn, và khi lấy ra một bản ghi có khoảng cách lớn hơn `dist` hiện tại thì bỏ qua.**
+**O(E log V); cần bỏ qua bản ghi cũ vì `PriorityQueue` không cập nhật được khoá của phần tử đã có.**
 
-Không có dòng đó, kết quả vẫn đúng nhưng mỗi bản ghi cũ lại duyệt hết hàng xóm một lần nữa, tốn thêm thời gian. Gọi `remove(o)` để xoá bản ghi cũ thì O(n) mỗi lần, còn tệ hơn.
+Mỗi khi tìm được đường ngắn hơn, ta đẩy bản ghi mới. Khi lấy ra một bản ghi có khoảng cách lớn hơn `dist` hiện tại thì bỏ qua. Không có dòng đó, kết quả vẫn đúng nhưng mỗi bản ghi cũ lại duyệt hết hàng xóm một lần nữa, tốn thêm thời gian. Gọi `remove(o)` để xoá bản ghi cũ thì O(n) mỗi lần, còn tệ hơn.
 :::
 
 ### Senior
 
 :::interview[Union-find tối ưu thế nào và độ phức tạp là bao nhiêu?]{level=senior}
-**Hai tối ưu: nén đường đi (khi `find`, trỏ các nút thẳng lên gốc) và gộp theo hạng hoặc kích thước (nối cây thấp vào cây cao). Cùng nhau cho O(α(n)) mỗi thao tác, coi như hằng số.**
+**Nén đường đi cộng gộp theo hạng cho O(α(n)) mỗi thao tác, coi như hằng số.**
+
+- Nén đường đi: khi `find`, trỏ các nút thẳng lên gốc.
+- Gộp theo hạng hoặc kích thước: nối cây thấp vào cây cao.
 
 Chỉ một trong hai cũng đã cho O(log n) mỗi thao tác. Ứng dụng thật: Kruskal tìm cây khung nhỏ nhất, gom nhóm tài khoản trùng nhau theo email hoặc số điện thoại, phát hiện vòng khi thêm cạnh.
 :::
 
 :::interview[Topological sort xuất hiện ở đâu trong hệ thống backend?]{level=senior}
-**Ở mọi chỗ có "việc này phải chạy sau việc kia": thứ tự build module (Maven reactor), thứ tự khởi tạo bean trong Spring, các DAG trong scheduler như Airflow, thứ tự tạo bảng có khoá ngoại.**
+**Ở mọi chỗ có "việc này phải chạy sau việc kia".**
 
-Điều quan trọng khi thiết kế: phát hiện chu trình và báo lỗi rõ ràng (Spring báo vòng phụ thuộc khi khởi động), và tận dụng các đỉnh in-degree 0 cùng lúc để chạy song song.
+- Ví dụ: thứ tự build module (Maven reactor), thứ tự khởi tạo bean trong Spring, các DAG trong scheduler như Airflow, thứ tự tạo bảng có khoá ngoại.
+- Khi thiết kế: phát hiện chu trình và báo lỗi rõ ràng (Spring báo vòng phụ thuộc khi khởi động).
+- Tận dụng các đỉnh in-degree 0 cùng lúc để chạy song song.
 :::
 
 :::interview[LCS hay edit distance với hai chuỗi dài 100.000 ký tự: bảng m×n có vấn đề gì và xử lý ra sao?]{level=senior}
-**Bảng 10¹⁰ ô không thể vừa bộ nhớ, và 10¹⁰ phép tính mất cỡ 100 giây (ước lượng 10⁸ phép mỗi giây). Chỉ cần độ dài thì giữ hai hàng, bộ nhớ O(n); cần cả lời giải thì dùng chia để trị (Hirschberg).**
+**Bảng 10¹⁰ ô không vừa bộ nhớ: chỉ cần độ dài thì giữ hai hàng, cần cả lời giải thì chia để trị (Hirschberg).**
 
-Trong thực tế, công cụ `diff` dùng thuật toán Myers, O((m + n)·D) với D là số khác biệt, rất nhanh khi hai file giống nhau nhiều. Cũng có thể chặn trước: chỉ tính trong dải quanh đường chéo khi chỉ quan tâm khoảng cách ≤ k.
+- 10¹⁰ phép tính mất cỡ 100 giây (ước lượng 10⁸ phép mỗi giây).
+- Giữ hai hàng cho bộ nhớ O(n).
+- Trong thực tế, công cụ `diff` dùng thuật toán Myers, O((m + n)·D) với D là số khác biệt, rất nhanh khi hai file giống nhau nhiều.
+- Cũng có thể chặn trước: chỉ tính trong dải quanh đường chéo khi chỉ quan tâm khoảng cách ≤ k.
 :::
 
 ## Từ vựng tiếng Anh

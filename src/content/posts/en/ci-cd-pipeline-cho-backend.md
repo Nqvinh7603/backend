@@ -16,10 +16,9 @@ The CI/CD pipeline is the only road from commit to production; if it's slow, und
 - **Build once, promote many times**: the image is built from `main` once, and staging and production run that exact digest, never a rebuild.
 - Order steps "cheap and likely to fail first": compile, unit tests, Testcontainers, static analysis, image, vulnerability scan, deploy.
 - Secrets: prefer OIDC (short-lived credentials) over long-lived keys; minimal `permissions`; pin third-party actions to a commit SHA.
-- Flyway migrations run before the rollout and must be backward compatible (expand → contract), because old and new code run on the new schema together.
-- Trap #1: rolling back code doesn't roll back the database. Rollback = redeploy the previous digest; the schema only moves forward.
+- Migrations run before the rollout, backward compatible (expand → contract). Trap #1: rollback (redeploy previous digest) doesn't roll back the database; schema only moves forward.
 
-**Picture it:** a pipeline is a factory inspection line: each station rejects defects as early and cheaply as possible, and a product that passed gets stamped and shipped, nobody builds a fresh one at the shop.
+**Picture it:** a pipeline is a factory inspection line. Each station rejects defects as early and cheaply as possible. A product that passed gets stamped and shipped, nobody builds a fresh one at the shop.
 :::
 
 ::::sheet
@@ -344,7 +343,7 @@ ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"
 ENTRYPOINT ["java", "-jar", "app.jar"]
 ```
 
-Assumptions: the POM binds Checkstyle, SpotBugs and JaCoCo (with a coverage threshold) to the `verify` phase; the Kubernetes Deployment is `orders-service` with a container named `app`; GitHub environments `staging` and `production` exist, and `production` has a required reviewer and only allows `v*` tags. I checked `extract --layers` with the jar renamed to `app.jar` (the `application` layer contains exactly `app.jar`). Action versions are the latest GitHub releases as of 18 Nov 2026.
+Assumptions: the POM binds Checkstyle, SpotBugs and JaCoCo (with a coverage threshold) to the `verify` phase. The Kubernetes Deployment is `orders-service` with a container named `app`. GitHub environments `staging` and `production` exist; `production` has a required reviewer and only allows `v*` tags. I checked `extract --layers` with the jar renamed to `app.jar` (the `application` layer contains exactly `app.jar`). Action versions are the latest GitHub releases as of 18 Nov 2026.
 ::::
 
 Worth noticing:
@@ -401,7 +400,7 @@ Three jobs, `build-dev`, `build-staging` and `build-prod`, each run `./mvnw pack
 
 ## 7. Secrets in CI
 
-**Key idea:** secrets live in GitHub Secrets (ideally environment secrets), jobs get minimal permissions, and for the cloud use **OIDC**: GitHub issues a short-lived token, the cloud exchanges it for temporary credentials, and there's no long-lived key left to leak.
+**Key idea:** secrets live in GitHub Secrets (ideally environment secrets) and jobs get minimal permissions. For the cloud, use **OIDC**: GitHub issues a short-lived token, the cloud exchanges it for temporary credentials, and there's no long-lived key left to leak.
 
 - **Environment secrets**: `production` secrets are readable only by jobs with `environment: production`, after a reviewer approves.
 - **OIDC**: add `permissions: id-token: write`; the cloud (AWS, GCP, Azure) trusts tokens whose claims match the repo and environment. No more access keys living for years in settings.
@@ -414,7 +413,7 @@ Three jobs, `build-dev`, `build-staging` and `build-prod`, each run `./mvnw pack
 
 ## 8. Database migrations in the pipeline (Flyway)
 
-**Key idea:** migrations are checked in CI (Testcontainers runs Flyway against a real database), run in a separate step **before** the rollout with a DDL-capable account, and are always backward compatible so old code still runs on the new schema.
+**Key idea:** migrations are checked in CI (Testcontainers runs Flyway against a real database) and run in a separate step **before** the rollout with a DDL-capable account. They are always backward compatible so old code still runs on the new schema.
 
 - Backward compatible because during a rolling update, old and new pods run on the new schema together; on rollback, old code runs on the new schema. Renaming or dropping a column takes several releases (exercise 2).
 - At app startup or as a separate step: compared in [12-factor](/en/posts/twelve-factor-app). The workflow above uses a separate step; if the database is only reachable from the internal network, use a self-hosted runner in the VPC or run Flyway as a Kubernetes Job.
@@ -458,7 +457,14 @@ Three jobs, `build-dev`, `build-staging` and `build-prod`, each run `./mvnw pack
 
 ### Exercise 1: Speed up a 25-minute pipeline
 
-**Task.** A PR pipeline takes 25 minutes: 4 minutes downloading dependencies, 3 minutes compile and unit tests, 12 minutes integration tests (40 classes, each starting its own PostgreSQL and Kafka), 6 minutes `docker build` (the Dockerfile runs `mvn package` with tests). Propose changes and estimate the new time.
+**Task.** A PR pipeline takes 25 minutes:
+
+- 4 minutes downloading dependencies;
+- 3 minutes compile and unit tests;
+- 12 minutes integration tests (40 classes, each starting its own PostgreSQL and Kafka);
+- 6 minutes `docker build` (the Dockerfile runs `mvn package` with tests).
+
+Propose changes and estimate the new time.
 
 ::::deep[Solution to Exercise 1: the changes and the estimate]
 The numbers below are order-of-magnitude estimates; measure again after each change.
@@ -555,7 +561,9 @@ In return, merge conflicts are rare and feedback is fast. Git Flow allows longer
 :::
 
 :::interview[How does a Jenkins declarative pipeline differ from a scripted one?]{level=mid}
-**Declarative has a fixed structure `pipeline { agent … stages { stage { steps } } post { } }` that is validated before it runs and is easy to read; scripted is free-form Groovy inside `node { }`, more flexible but prone to turning into hard-to-maintain code. Default to declarative.**
+**Declarative has a fixed structure `pipeline { agent … stages { stage { steps } } post { } }` that is validated before it runs and is easy to read; scripted is free-form Groovy inside `node { }`, more flexible but prone to turning into hard-to-maintain code.**
+
+Default to declarative.
 
 - Declarative gives you `when`, `post { failure { } }`, `options { timeout(...) }`, `parallel`, and restarting from a stage.
 - For complex logic, use a small `script { }` block or a shared library rather than writing the whole pipeline scripted.
@@ -565,7 +573,7 @@ In return, merge conflicts are rare and feedback is fast. Git Flow allows longer
 :::interview[The build passes on your machine but fails in CI. How do you debug it?]{level=mid}
 **Treat it as an environment difference until proven otherwise: read the log from the first error, compare tool versions and configuration, then reproduce with the exact CI image locally.**
 
-- Usual suspects: a different JDK or Maven/Gradle; timezone or locale (number and date formats); case-sensitive file systems on Linux; different test order or parallel runs exposing tests that depend on each other; a stale dependency cache; a missing secret or environment variable; a smaller CI runner making tests with `sleep` time out.
+- Usual suspects: a different JDK or Maven/Gradle; timezone or locale (number and date formats); case-sensitive file systems on Linux. Different test order or parallel runs exposing tests that depend on each other. A stale dependency cache, a missing secret or environment variable, a smaller CI runner making tests with `sleep` time out.
 - Reproduce: run the build inside the same container image as CI (`docker run … mvn -B verify`), turn on verbose logs (`-e -X`), keep test reports as artifacts.
 - Fails only sometimes: a flaky test. Mark it, quarantine it and fix it; don't just hit "re-run".
 - Prevent: pin tool versions (Maven wrapper, `.java-version`, images with fixed tags) and build in the same container in both places.
@@ -574,7 +582,7 @@ In return, merge conflicts are rare and feedback is fast. Git Flow allows longer
 ### Senior
 
 :::interview[A deploy fails after the migration has already run. How do you roll back?]{level=senior}
-**Roll back the code by redeploying the previous digest; the database stays as is because the migration was written to be backward compatible. If the migration itself is wrong, fix it with a new migration.**
+**Roll back the code by redeploying the previous digest; the database stays as is because the migration is backward compatible, and a wrong migration is fixed with a new migration.**
 
 This only holds if the team follows expand → contract: no renaming or dropping columns in the same release as the code that uses them. Flyway Community has no undo migrations, and undoing written data is almost always riskier than a forward fix. For a logic bug, turn off the feature flag first, roll back second.
 :::
@@ -584,8 +592,7 @@ This only holds if the team follows expand → contract: no renaming or dropping
 
 - Cache `~/.m2` and Docker layers (`type=gha`).
 - One container for the whole suite, avoid `@DirtiesContext`, keep the context cache.
-- No image build on PRs; don't run tests twice.
-- Static analysis and tests in parallel; cancel stale runs with `concurrency`.
+- No image build on PRs, don't run tests twice; static analysis and tests in parallel, cancel stale runs with `concurrency`.
 - Track median and p90 pipeline time as a team metric.
 :::
 
@@ -596,9 +603,9 @@ The 2025 `tj-actions/changed-files` incident showed that tags can be moved to ma
 :::
 
 :::interview[What is Infrastructure as Code, and what tends to go wrong with Terraform?]{level=senior}
-**IaC means describing infrastructure (networks, databases, clusters, permissions) in files in Git and letting a tool make reality match, instead of clicking in a console; that makes it reviewable, reproducible and auditable. What goes wrong most is state and drift.**
+**IaC means describing infrastructure (networks, databases, clusters, permissions) in files in Git and letting a tool make reality match, instead of clicking in a console; what goes wrong most is state and drift.**
 
-- Terraform is declarative; `plan` compares against the **state file** to list changes, `apply` performs them. The pipeline should run `plan` on the PR and `apply` after approval.
+- Infrastructure in Git is reviewable, reproducible and auditable. Terraform is declarative; `plan` compares against the **state file** to list changes, `apply` performs them. The pipeline should run `plan` on the PR and `apply` after approval.
 - State holds resource ids and also secrets: keep it in a remote backend with locking (S3 + DynamoDB lock, Terraform Cloud...), encrypted, never in Git.
 - Drift: someone edits in the console, and the next `apply` overwrites it or `plan` shows surprise changes. Restrict manual edits and run `plan` on a schedule to detect drift.
 - Destructive changes: a `plan` saying `-/+ destroy and then create replacement` for a database means stop; use `prevent_destroy` on resources that hold data.

@@ -12,15 +12,13 @@ tags: [performance-testing, load-testing, k6, gatling, coordinated-omission, lat
 Một bài load test sai cho ra con số đẹp và một sự cố thật vài tuần sau. Bài này đi từ mục tiêu (SLO) tới mô hình tải, cách đo latency cho đúng, công cụ, và cách đọc kết quả để tìm bottleneck. Phần coordinated omission có thí nghiệm nhỏ chạy bằng JDK 21, số đo là số thật trên máy mình.
 
 :::summary
-- Load = tải dự kiến, stress = vượt tải tới khi gãy, spike = tăng vọt đột ngột, soak = tải vừa trong nhiều giờ, capacity = tìm điểm tối đa còn đạt SLO.
+- Load: tải dự kiến; stress: vượt tới khi gãy; spike: tăng vọt đột ngột; soak: tải vừa nhiều giờ; capacity: mức tối đa đạt SLO.
 - Mục tiêu viết bằng số từ SLO: "500 req/s, p99 < 300 ms, lỗi < 0,1%", và test tự fail khi trượt.
-- Người dùng thật đến theo **open model** (tốc độ đến không phụ thuộc server). Công cụ chạy closed model (N user, chờ response mới gửi tiếp) sẽ tự giảm tải khi server chậm.
-- Bẫy số 1: **coordinated omission**. Thí nghiệm: server đứng hình 1 s mỗi 5 s, đo kiểu closed cho p99 **2,6 ms**, đo đúng cho p99 **975 ms**.
-- Đọc percentile, không đọc trung bình; không lấy trung bình của p99 giữa các instance.
-- RED (Rate, Errors, Duration) cho service, USE (Utilization, Saturation, Errors) cho tài nguyên: CPU, pool, thread, lock, GC.
-- JMH đo một đoạn code trong một JVM; load test đo cả hệ thống. Hai câu hỏi khác nhau.
+- Người dùng đến theo **open model** (tốc độ không phụ thuộc server); tool closed model (N user chờ response) tự giảm tải khi server chậm.
+- Bẫy số 1: **coordinated omission**. Server đứng hình 1 s mỗi 5 s: đo kiểu closed ra p99 **2,6 ms**, đo đúng ra **975 ms**.
+- Đọc percentile, không lấy trung bình p99 giữa các instance; RED cho service, USE cho tài nguyên (CPU, pool, thread, lock, GC).
 
-**Hình dung:** kiểm tra một cây cầu: load test cho xe chạy đúng lưu lượng giờ cao điểm, stress test chất thêm tới khi nứt, soak test để xe chạy cả tuần xem có mỏi kim loại.
+**Hình dung:** kiểm tra một cây cầu. Load test cho xe chạy đúng lưu lượng giờ cao điểm, stress test chất thêm tới khi nứt, soak test để xe chạy cả tuần xem có mỏi kim loại.
 :::
 
 ::::sheet
@@ -147,7 +145,7 @@ Tên do Gil Tene đặt: công cụ "phối hợp" với server để bỏ qua m
 | Closed, tính từ lúc lẽ ra gửi | 147,6 | 2,51 | 666,9 | **974,7** | 1.003 | 1.007 |
 | Open (virtual thread), tính từ lúc lẽ ra gửi | 106,8 | 2,73 | 521,7 | **956,9** | 1.003 | 1.011 |
 
-Máy: Apple M4 10 nhân, macOS 27.2, JDK 21.0.13, client và server cùng máy; ba lần chạy (lần cuối với đúng mã trong bài) lệch nhau dưới 3%. Cách đo đầu chỉ ghi vài mẫu chậm (mỗi lần stall một mẫu, khoảng 0,1% số mẫu), nên p99 trông hoàn hảo dù cứ 5 giây người dùng chờ tới 1 giây. Open model cho p90 ≈ 0,52 s, khớp lý thuyết: khoảng 20% thời gian server đứng hình, request đến trong lúc đó chờ đều từ 0 tới 1 s.
+Máy: Apple M4 10 nhân, macOS 27.2, JDK 21.0.13, client và server cùng máy; ba lần chạy (lần cuối với đúng mã trong bài) lệch nhau dưới 3%. Cách đo đầu chỉ ghi vài mẫu chậm (mỗi lần stall một mẫu, khoảng 0,1% số mẫu), nên p99 trông rất đẹp dù cứ 5 giây người dùng chờ tới 1 giây. Open model cho p90 ≈ 0,52 s, khớp lý thuyết: khoảng 20% thời gian server đứng hình, request đến trong lúc đó chờ đều từ 0 tới 1 s.
 
 Trung bình 148 ms cũng vô nghĩa: không request nào như vậy, đa số 2–3 ms, số còn lại hàng trăm ms.
 
@@ -248,7 +246,7 @@ $ java -cp out LoadGen open 200 20
 open, from intended send     n=4000 avg=106.82 p50=2.73 p90=521.70 p99=956.94 p99.9=1003.32 max=1010.65 ms
 ```
 
-Closed có sửa cho p90 cao hơn open (667 so với 522 ms) vì sau mỗi lần stall, một thread phải gửi bù khoảng 200 request nối đuôi nhau, mỗi cái ~1,7 ms, nên phần bù cũng xếp hàng thêm. Open gửi bù song song, 8 thread server xử lý cùng lúc.
+Closed có sửa cho p90 cao hơn open (667 so với 522 ms). Lý do: sau mỗi lần stall, một thread phải gửi bù khoảng 200 request nối đuôi nhau, mỗi cái ~1,7 ms, nên phần bù cũng xếp hàng thêm. Open gửi bù song song, 8 thread server xử lý cùng lúc.
 ::::
 
 :::pitfall[Công cụ closed model báo p99 đẹp trong khi người dùng chờ cả giây]{level=senior}
@@ -429,7 +427,7 @@ Công cụ chạy closed model: 50 user ảo, think time 1 s. Bình thường re
 ::::deep[Lời giải Bài 1]
 - Trước sự cố: throughput = N / (R + Z) = 50 / (0,2 + 1) ≈ **41,7 req/s**.
 - Trong sự cố: 50 / (2 + 1) ≈ **16,7 req/s**. Công cụ tự giảm tải 60% đúng lúc server yếu, nên server có thể "hồi" và báo cáo trông dễ chịu.
-- Production: người dùng vẫn đến 40 req/s. Nếu server chậm vì quá tải, nó không theo kịp 40 req/s, hàng đợi tăng liên tục, latency tăng tới khi timeout, và retry của client làm tải còn tăng thêm. Nếu server vẫn giữ được 2 s, định luật Little cho 40 × 2 = 80 request đang xử lý cùng lúc, nhiều hơn 50 mà công cụ tạo ra: test đã đo một tải nhẹ hơn thực tế.
+- Production: người dùng vẫn đến 40 req/s. Nếu server chậm vì quá tải, nó không theo kịp 40 req/s, hàng đợi tăng liên tục, latency tăng tới khi timeout, và retry của client làm tải còn tăng thêm. Nếu server vẫn giữ được 2 s, định luật Little cho 40 × 2 = 80 request đang xử lý cùng lúc, nhiều hơn 50 mà công cụ tạo ra. Test đã đo một tải nhẹ hơn thực tế.
 - Bài học: muốn biết hành vi khi quá tải, dùng open model với `rate` cố định, và theo dõi số request đang chờ.
 ::::
 
@@ -460,7 +458,7 @@ Kết quả đo đã có trong bảng phần 4: cách ngây thơ p99 = 2,63 ms, 
 ### Junior
 
 :::interview[Load test, stress test và soak test khác nhau thế nào?]{level=junior}
-**Load test kiểm tra tải dự kiến có đạt SLO không, stress test đẩy quá tải để xem hệ thống gãy thế nào, soak test giữ tải vừa trong nhiều giờ để tìm lỗi tích luỹ.**
+**Load test kiểm tra tải dự kiến có đạt SLO, stress test đẩy quá tải xem hệ thống gãy thế nào, soak test giữ tải vừa nhiều giờ tìm lỗi tích luỹ.**
 
 Spike test thêm tình huống tải nhảy vọt trong vài giây, capacity test tìm mức tải tối đa còn đạt SLO. Cùng một script, chỉ khác hình dạng tải theo thời gian.
 :::
@@ -498,13 +496,12 @@ Ghi tất cả vào script dưới dạng threshold để test tự fail và ch�
 
 - Kiểm tra bộ tạo tải trước: CPU của nó, `dropped_iterations`.
 - Pool: request chờ connection DB (`hikaricp.connections.pending`), pool HTTP client, thread pool của server đầy.
-- Lock: thread dump nhiều thread `BLOCKED` cùng một monitor, lock wait trong DB.
-- Phía sau: DB, service phụ thuộc chậm (xem trace), CPU throttle do limit.
+- Lock và phía sau: thread dump nhiều thread `BLOCKED` cùng một monitor, lock wait trong DB; DB, service phụ thuộc chậm (xem trace), CPU throttle do limit.
 - Định luật Little: 800 req/s × latency cho số request đang xử lý; so với kích thước các pool để thấy pool nào đầy.
 :::
 
 :::interview[Bạn có p99 của 10 pod. p99 của cả service là bao nhiêu?]{level=senior}
-**Không tính được từ mười con số đó: percentile không trung bình hay cộng được. Phải gộp histogram rồi tính.**
+**Không tính được từ mười con số đó, vì percentile không trung bình hay cộng được: phải gộp histogram rồi tính.**
 
 Dùng metric dạng histogram (bucket đếm), cộng bucket của mọi pod rồi tính `histogram_quantile`. Trung bình p99 thường thấp hơn p99 thật khi một pod chậm hơn hẳn các pod khác.
 :::

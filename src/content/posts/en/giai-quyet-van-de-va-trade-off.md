@@ -11,16 +11,14 @@ tags: [problem-solving, root-cause-analysis, critical-thinking, five-whys, causa
 
 > **Problem solving and trade-offs** series: **1. Problem solving** · [2. Analysing trade-offs](/en/posts/phan-tich-trade-off-nhu-senior)
 
-A junior engineer gets a ticket and makes it work; a senior engineer gets a *situation* ("customers say the system is slow", "our cloud bill doubled") and has to work out what the real problem is and whose it is. System design interviews grade this first. After reading, you can define a problem, draw a causal diagram, and use 5 Whys, Seven-So-What and a review checklist; part 2, [Analysing trade-offs like a senior](/en/posts/phan-tich-trade-off-nhu-senior), covers choosing between the solutions.
+A junior gets a ticket and makes it work; a senior gets a *situation* ("customers say the system is slow", "our cloud bill doubled") and works out the real problem and whose it is. System design interviews grade this first. After reading, you can define a problem, draw a causal diagram, and use 5 Whys, Seven-So-What and a review checklist; part 2, [Analysing trade-offs like a senior](/en/posts/phan-tich-trade-off-nhu-senior), covers choosing between the solutions.
 
 :::summary
 - A problem = the gap between the reality **a stakeholder perceives** and the reality they **expect**.
-- Three ways to close the gap: change reality, change perception, adjust the expectation. The first is usually the most expensive.
-- Overload: spreading demand and changing perception are usually cheaper than adding capacity (widening clock-in beats adding elevators).
-- A problem statement = one sentence with a stakeholder and a number ("p99 4 s at 9–10 a.m., target < 800 ms").
+- Three ways to close the gap: change reality (usually the most expensive, like adding elevators), change perception, adjust the expectation.
+- A problem statement = one sentence with a stakeholder and a number. The #1 trap: opening with a technology ("add Redis").
 - 5 Whys stops at something fixable at the system level, not at "human error"; pair it with a causal diagram so no branch is missed.
 - Reviewing a distributed design: order, duplication, relationship, direction, consistency.
-- The #1 trap: the first sentence in the meeting is a technology ("add Redis") instead of the problem.
 
 **Picture it:** like a doctor: take the history and diagnose first, prescribe second; treat only the symptom and the illness stays.
 :::
@@ -88,7 +86,7 @@ Review a design with queues or several services using five questions:
 ::::
 
 
-## 1. What is a problem?
+## 1. What a problem is
 
 **Key idea:** a problem is the gap between the reality a stakeholder perceives and the reality they expect, so there are three ways to close it, not one.
 
@@ -118,7 +116,7 @@ Options 2 and 3 aren't about fooling users: many gaps are about information rath
 
 **Key idea:** a busy office building has only two elevators; every morning they're overloaded and many people clock in late. The cheapest fix turns out not to be another elevator.
 
-### 2.1 Whose problem is it?
+### 2.1 Whose problem this is
 
 **Key idea:** list the stakeholders before thinking about solutions, because the person who pays and the person who uses are often different people.
 
@@ -194,7 +192,7 @@ flowchart LR
   F -- hypothesis wrong --> B
 ```
 
-In a system design interview, step 1 is clarifying requirements: pick at most three functional requirements and turn adjectives into numbers, see [The system design interview: process and requirements](/en/posts/phong-van-system-design-quy-trinh-va-yeu-cau).
+In a system design interview, step 1 is clarifying requirements: pick at most three functional requirements and turn adjectives into numbers. Details in [The system design interview: process and requirements](/en/posts/phong-van-system-design-quy-trinh-va-yeu-cau).
 
 ### 3.1 A critical-thinking checklist for step 1
 
@@ -210,7 +208,7 @@ In a system design interview, step 1 is clarifying requirements: pick at most th
 - **New lenses**: the user's side, the operator's side, the cost side.
 - **Root causes**: symptom or cause?
 
-Watch for **hidden inputs** (config, the system clock, the JVM time zone, whatever is in a cache) and **hidden outputs** (logs, emitted events, emails, side effects on other systems) — draw them as dashed arrows around Input → Processor → Output. "Can't reproduce" bugs often live in hidden inputs; incidents that spread often live in hidden outputs.
+Watch for **hidden inputs** (config, the system clock, the JVM time zone, whatever is in a cache) and **hidden outputs** (logs, emitted events, emails, side effects on other systems). Draw them as dashed arrows around Input → Processor → Output. "Can't reproduce" bugs often live in hidden inputs; incidents that spread often live in hidden outputs.
 
 ### 3.2 Three common traps
 
@@ -227,12 +225,16 @@ The fix: require a one-sentence problem statement with a number and a stakeholde
 **Solving the wrong problem.** Two weeks of query tuning take p99 from 400 ms to 120 ms, and users still complain, because the real time goes into 6 MB of JavaScript. The fix: measure from the user's side first.
 
 ::::deep[Boxing, chess, football and more examples of optimising the wrong thing]
-You can compare the two thinking modes to boxing versus chess, or to football: escaping the press has to be fast and instinctive, but once you're in space you need the calm to pick the killer pass.
+You can compare the two thinking modes to boxing versus chess, or to football. Escaping the press has to be fast and instinctive; once you're in space, you need the calm to pick the killer pass.
 
 :::pitfall[A technically excellent fix for the wrong problem]{level=mid}
-A solution can be technically excellent and still close no gap for any stakeholder: tuning backend queries when most of the wait is in the frontend; caching an endpoint hardly anyone calls; scaling the database when the culprit is a batch job running at 9 a.m.
+A solution can be technically excellent and still close no gap for any stakeholder:
 
-The fix: measure from the user's point of view first (RUM — real user monitoring, measured in real users' browsers — and end-to-end traces), find where the time actually goes, and write the number that means "done" into the problem statement.
+- tuning backend queries when most of the wait is in the frontend;
+- caching an endpoint hardly anyone calls;
+- scaling the database when the culprit is a batch job running at 9 a.m.
+
+The fix: measure from the user's point of view first, with RUM (real user monitoring, measured in real users' browsers) and end-to-end traces. Find where the time actually goes, then write the number that means "done" into the problem statement.
 :::
 ::::
 
@@ -293,7 +295,12 @@ These consequences go in the "harmful effects" column when you score options wit
 - Stay curious and observant: many good solutions come from noticing how other systems (elevators included) solve the same shape of problem.
 
 :::til[Two popular "Einstein" quotes are almost certainly not Einstein's]
-"If I had an hour to solve a problem, I'd spend 55 minutes thinking about the problem and 5 minutes on the solution" and "Insanity is doing the same thing over and over and expecting different results" are routinely attributed to Einstein, but there's no reliable source for either in his writings or letters. The ideas still hold. The side lesson: check the source before you quote it, even when the topic is critical thinking.
+Two quotes are routinely attributed to Einstein:
+
+- "If I had an hour to solve a problem, I'd spend 55 minutes thinking about the problem and 5 minutes on the solution."
+- "Insanity is doing the same thing over and over and expecting different results."
+
+But there's no reliable source for either in his writings or letters. The ideas still hold. The side lesson: check the source before you quote it, even when the topic is critical thinking.
 :::
 ::::
 
@@ -364,7 +371,7 @@ Validate: compare p95/p99 by hour before and after, one change at a time.
 - Why did nobody notice? The test environment has one pod.
 - Why doesn't the job protect itself against duplicates? The design assumed "there's only one instance".
 
-Root cause: the assumption about instance count was never written down or checked. Fix: a distributed lock for the job (ShedLock on a DB table) **and** a "sent" marker per `(reminder_id)` with a unique constraint so any repeated run is harmless; add "what if this runs on N instances?" to the review checklist (the Duplication item). See also [Cron jobs](/en/posts/cron-job).
+Root cause: the assumption about instance count was never written down or checked. Fix: a distributed lock for the job (ShedLock on a DB table) **and** a "sent" marker per `(reminder_id)` with a unique constraint so any repeated run is harmless. Add "what if this runs on N instances?" to the review checklist (the Duplication item). See also [Cron jobs](/en/posts/cron-job).
 ::::
 
 ## Remember
@@ -408,13 +415,16 @@ Each node is the result of its children, joined with AND or OR, so you can see w
 :::interview[Your manager asks you to "add Redis to the system". How do you respond?]{level=mid}
 **Treat it as an option, not the problem: find the real goal and measure the bottleneck first.**
 
-Ask: what's slow, how it's measured, what the target is, how stale the data may be. Measure to find the bottleneck (a missing index? N+1 queries? an external service?). If caching really is a good option, still list the consequences (invalidation, operating Redis, what happens when it's down). Answer top-down: "I propose X to reach goal Y; Redis is one option, but first we need to measure Z."
+Ask: what's slow, how it's measured, what the target is, how stale the data may be. Measure to find the bottleneck: a missing index, N+1 queries or an external service. If caching really is a good option, still list the consequences (invalidation, operating Redis, what happens when it's down). Answer top-down: "I propose X to reach goal Y; Redis is one option, but first we need to measure Z."
 :::
 
 :::interview[When reviewing a design that uses a message queue, what do you check?]{level=mid}
 **I go through order, duplication, relationship, direction and consistency, then retries, a DLQ and lag monitoring.**
 
-Order: is it needed, and within what scope (per key or partition)? Duplication: delivery is at-least-once, so consumers must be idempotent. Relationship: who owns the data, and does the event carry enough of it? Direction: who depends on whom, any cycles? Consistency: which parts are async, how much lag is acceptable, and is publishing inside the transaction (outbox)? Plus retries, a dead-letter queue and lag monitoring.
+- Order: is it needed, and within what scope (per key or partition)? Duplication: delivery is at-least-once, so consumers must be idempotent.
+- Relationship: who owns the data, and does the event carry enough of it? Direction: who depends on whom, any cycles?
+- Consistency: which parts are async, how much lag is acceptable, and is publishing inside the transaction (outbox)?
+- Plus retries, a dead-letter queue and lag monitoring.
 :::
 
 ### Senior
@@ -422,7 +432,11 @@ Order: is it needed, and within what scope (per key or partition)? Duplication: 
 :::interview[How do you present a technical proposal to a non-technical audience?]{level=senior}
 **Top-down, following the pyramid principle: the conclusion first, then two or three reasons with numbers, then cost and risk.**
 
-For example: "I propose moving the reporting batch to 2 a.m. Why: it uses 60% of the IOPS at 9 a.m., exactly when users complain. Cost: reports are up to 7 hours older, and accounting has agreed." To talk like that you have to understand the problem precisely and cut the noise, so it's a test for yourself too.
+- Example conclusion: "I propose moving the reporting batch to 2 a.m."
+- Why: "It uses 60% of the IOPS at 9 a.m., exactly when users complain."
+- Cost: "Reports are up to 7 hours older, and accounting has agreed."
+
+To talk like that you have to understand the problem precisely and cut the noise, so it's a test for yourself too.
 :::
 
 :::interview[During an incident, how do you move fast without "jumping to solutions"?]{level=senior}

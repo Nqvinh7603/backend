@@ -14,12 +14,11 @@ tags: [graph, bfs, dijkstra, union-find, dynamic-programming, topological-sort]
 Eleven common interview problems on graphs and dynamic programming, each with a short problem statement, the idea, a tested Java 21 solution, complexity and edge cases. At the end there is a "signal in the problem → technique" table for quick review. Read first: [trees and heaps](/en/posts/cay-va-heap-cho-phong-van) (BFS, `PriorityQueue`) and [memoization and tabulation](/en/posts/bai-tap-de-quy-va-sap-xep).
 
 :::summary
-- Graphs are almost always stored as an **adjacency list**; a 2D grid is an implicit graph where each cell links to its 4 neighbours. BFS/DFS are both O(V + E).
+- Graphs almost always use an **adjacency list**; a 2D grid is an implicit graph, each cell linked to 4 neighbours. BFS/DFS: O(V + E).
 - Shortest path: unweighted means **BFS**; non-negative weights mean **Dijkstra** with a `PriorityQueue`, O(E log V).
-- An order with dependencies ("prerequisites") is a **topological sort**; if not every node gets placed, there is a cycle.
-- "Are these in the same group?" while edges keep arriving: **union-find**, close to O(1) per operation.
-- Dynamic programming = overlapping subproblems + the big answer built from smaller ones. Define `dp[...]` in words first, then write the formula.
-- Trap #1: marking visited when you **take a node out** of the queue (mark it when you **put it in**); a 0/1 knapsack that loops capacity upwards reuses an item.
+- Order with dependencies: **topological sort** (not every node placed = cycle). Same-group queries as edges arrive: **union-find**, close to O(1)/operation.
+- Dynamic programming = overlapping subproblems + the big answer built from smaller ones. Define `dp[...]` in words before writing the formula.
+- Traps: mark visited when you **put a node in** the queue, not **take it out**; a 0/1 knapsack looping capacity upwards reuses an item.
 
 **Picture it:** BFS is an oil spill spreading over a map; Dijkstra spreads by real travel time. Dynamic programming is filling a spreadsheet: each cell uses a few cells filled before it.
 :::
@@ -670,7 +669,7 @@ public class Main {
 
 ### 5.5. 0/1 knapsack and partition into equal halves (similar to LeetCode 416)
 
-**Problem:** (a) 0/1 knapsack: each item has a weight and a value and can be taken **at most once**; find the best total value within capacity C. (b) can an array of positive numbers be split into two parts with equal sums?
+**Problem:** (a) 0/1 knapsack: each item has a weight and a value and can be taken **at most once**. Find the best total value within capacity C. (b) can an array of positive numbers be split into two parts with equal sums?
 
 **Idea:** for each item, loop c **from high to low** so that `dp[c - w]` still holds the value **before** this item was considered. Problem (b) is a knapsack that asks "can we hit exactly sum/2?".
 
@@ -905,7 +904,7 @@ Every solution lives in one file, `GraphsDp.java`, with a self-checking `main`, 
 - Grid BFS: 2×2 diagonal (2), a 3×3 detour (4), blocked start, 1×1, no path.
 - Dijkstra: the basic example (2), an unreachable node (-1), a three-edge detour cheaper than the direct edge (3), a single node (0).
 - Union-find: a triangle cycle, a cycle in the middle of the list.
-- DP: stairs 1, 2, 5, 45; coin change, both versions, with `{1, 3, 4}` → 6 (the greedy counterexample); LIS versions agreeing on 500 random arrays; LCS; knapsack and partition; edit distance, four cases.
+- DP: stairs 1, 2, 5, 45. Coin change, both versions, with `{1, 3, 4}` → 6 (the greedy counterexample). LIS versions agreeing on 500 random arrays. LCS, knapsack and partition, edit distance (four cases).
 - A separate measurement of recursive DFS stack limits on all-land grids: 100×100 runs, 300×300 `StackOverflowError`, 1000×1000 runs with `-Xss64m`.
 ::::
 
@@ -928,17 +927,17 @@ DFS goes deep down one branch and can reach the target by a long detour before e
 :::
 
 :::interview[Store a graph as an adjacency list or an adjacency matrix?]{level=junior}
-**Almost always an adjacency list: O(V + E) memory, and iterating neighbours costs exactly the number of neighbours. A matrix only pays off for dense graphs with small V.**
+**Almost always an adjacency list: O(V + E) memory, and iterating neighbours costs exactly the number of neighbours.**
 
-A matrix costs O(V²): a million nodes is 10¹² cells, impossible. In exchange it answers "is u linked to v?" in O(1).
+A matrix only pays off for dense graphs with small V. It costs O(V²): a million nodes is 10¹² cells, impossible. In exchange it answers "is u linked to v?" in O(1).
 :::
 
 ### Mid
 
 :::interview[How do you detect a cycle in a directed graph?]{level=mid}
-**Run Kahn's algorithm: if fewer than V nodes come out, there is a cycle. Or DFS with three colours: reaching a "grey" node again (one still on the current path) means a cycle.**
+**Run Kahn's algorithm (fewer than V nodes out means a cycle) or a three-colour DFS (reaching a "grey" node again means a cycle).**
 
-Undirected graphs are simpler: union-find, or a DFS that reaches a visited node that isn't the direct parent.
+A "grey" node is one still on the current path. Undirected graphs are simpler: union-find, or a DFS that reaches a visited node that isn't the direct parent.
 :::
 
 :::interview[How do you recognise a dynamic programming problem?]{level=mid}
@@ -948,29 +947,37 @@ Approach: write the brute-force recursion first, see which parameters identify a
 :::
 
 :::interview[Dijkstra with Java's PriorityQueue: what's the complexity, and why the "skip stale entries" line?]{level=mid}
-**O(E log V). `PriorityQueue` can't update the key of an element already inside, so we push a new entry whenever we find a shorter path, and when an entry comes out with a distance larger than the current `dist`, we skip it.**
+**O(E log V); stale entries must be skipped because `PriorityQueue` can't update the key of an element already inside.**
 
-Without that line the result is still correct, but every stale entry walks all its neighbours again, wasting time. Calling `remove(o)` to delete the old entry is O(n) each time, which is worse.
+We push a new entry whenever we find a shorter path. When an entry comes out with a distance larger than the current `dist`, we skip it. Without that line the result is still correct, but every stale entry walks all its neighbours again, wasting time. Calling `remove(o)` to delete the old entry is O(n) each time, which is worse.
 :::
 
 ### Senior
 
 :::interview[How is union-find optimised, and what is its complexity?]{level=senior}
-**Two optimisations: path compression (during `find`, point nodes straight at the root) and union by rank or size (attach the shorter tree under the taller). Together they give O(α(n)) per operation, effectively constant.**
+**Path compression plus union by rank give O(α(n)) per operation, effectively constant.**
+
+- Path compression: during `find`, point nodes straight at the root.
+- Union by rank or size: attach the shorter tree under the taller.
 
 Either one alone already gives O(log n) per operation. Real uses: Kruskal's minimum spanning tree, merging duplicate accounts by email or phone number, detecting a cycle when adding an edge.
 :::
 
 :::interview[Where does topological sort show up in backend systems?]{level=senior}
-**Anywhere "this must run after that": module build order (the Maven reactor), bean initialisation order in Spring, DAGs in schedulers such as Airflow, the order of creating tables with foreign keys.**
+**Anywhere "this must run after that".**
 
-What matters in the design: detect cycles and report them clearly (Spring reports circular dependencies at startup), and use all in-degree-0 nodes at once to run work in parallel.
+- Examples: module build order (the Maven reactor), bean initialisation order in Spring, DAGs in schedulers such as Airflow, the order of creating tables with foreign keys.
+- In the design: detect cycles and report them clearly (Spring reports circular dependencies at startup).
+- Use all in-degree-0 nodes at once to run work in parallel.
 :::
 
 :::interview[LCS or edit distance on two 100,000-character strings: what's wrong with an m×n table, and how do you handle it?]{level=senior}
-**A table of 10¹⁰ cells doesn't fit in memory, and 10¹⁰ operations take around 100 seconds (estimating 10⁸ operations per second). If you only need the length, keep two rows for O(n) memory; if you need the alignment too, use divide and conquer (Hirschberg).**
+**A table of 10¹⁰ cells doesn't fit in memory: keep two rows if you only need the length, use divide and conquer (Hirschberg) if you need the alignment too.**
 
-In practice the `diff` tool uses Myers' algorithm, O((m + n)·D) where D is the number of differences, very fast when two files are mostly the same. You can also cap the work: compute only a band around the diagonal when you only care whether the distance is ≤ k.
+- 10¹⁰ operations take around 100 seconds (estimating 10⁸ operations per second).
+- Two rows give O(n) memory.
+- In practice the `diff` tool uses Myers' algorithm, O((m + n)·D) where D is the number of differences, very fast when two files are mostly the same.
+- You can also cap the work: compute only a band around the diagonal when you only care whether the distance is ≤ k.
 :::
 
 ## Useful phrases for interviews

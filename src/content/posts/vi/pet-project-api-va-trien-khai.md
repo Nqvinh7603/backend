@@ -11,15 +11,13 @@ tags: [overbooking, idempotency-key, conditional-update, testcontainers, archuni
 
 > Cụm bài **Thực hành backend**: [1. Yêu cầu và thiết kế dữ liệu](/posts/pet-project-thuc-hanh) · **2. API và chống overbooking** · [3. Ôn tập phỏng vấn](/posts/pet-project-thuc-hanh-phan-2) · [4. Đệ quy và sắp xếp](/posts/bai-tap-de-quy-va-sap-xep) · [5. Bài tập SQL](/posts/bai-tap-sql-join-group-by) · [6. SQL trên database E-Learning](/posts/bai-tap-sql-e-learning)
 
-Bài này đi tiếp [phần 1](/posts/pet-project-thuc-hanh) (nên đọc trước mục 2.2 đến 2.4 về `room_inventory`, trạng thái booking, DDL): danh sách API, **chống overbooking** khi nhiều người cùng đặt, kế hoạch Spring Boot và test chứng minh không overbooking. Khách sạn là **ví dụ mẫu**; pet project chính là E-Learning (endpoint ở [Thiết kế REST API — Bài 2](/posts/thiet-ke-rest-api-spring-boot), schema ở [Bài tập SQL trên database E-Learning](/posts/bai-tap-sql-e-learning)), dùng nguyên các kỹ thuật này.
+Bài này gồm danh sách API, **chống overbooking** khi nhiều người cùng đặt, kế hoạch Spring Boot và test chứng minh không overbooking. Nên đọc trước mục 2.2 đến 2.4 của [phần 1](/posts/pet-project-thuc-hanh) (`room_inventory`, trạng thái booking, DDL). Khách sạn là **ví dụ mẫu**; pet project chính là E-Learning (endpoint ở [Thiết kế REST API — Bài 2](/posts/thiet-ke-rest-api-spring-boot), schema ở [Bài tập SQL trên database E-Learning](/posts/bai-tap-sql-e-learning)) dùng nguyên các kỹ thuật này.
 
 :::summary
 - Tìm kiếm là `GET` với query param (chỉ đọc, cache được); đặt phòng là `POST /bookings` kèm header `Idempotency-Key`, trả 201 + `Location`, hết phòng trả 409.
-- Chống overbooking bằng **một câu UPDATE có điều kiện** `total - booked >= qty` trên mọi đêm, rồi kiểm tra số dòng bị ảnh hưởng == số đêm; sai thì rollback.
-- Bẫy số 1: check-then-act (đọc "còn phòng" rồi mới ghi) để hai request cùng lọt qua.
+- Chống overbooking bằng **một UPDATE có điều kiện** `total - booked >= qty` trên mọi đêm, không check-then-act; số dòng ≠ số đêm thì rollback.
 - Chốt chặn idempotency thật là `UNIQUE (user_id, idempotency_key)`, không phải câu `findBy...` ở đầu method.
 - Package theo tính năng, bên trong chia layer controller → service → repository; entity không ra khỏi service; khoá quy tắc bằng ArchUnit.
-- "Hôm nay" và "24 giờ trước check-in" tính theo múi giờ **khách sạn**, không theo JVM.
 - Test bằng MySQL thật (Testcontainers), có test đồng thời: 20 thread tranh 1 phòng → đúng 1 thành công.
 
 **Hình dung:** quầy bán vé chỉ xé vé khi ghế còn trống **ngay lúc xé**, không phải lúc khách hỏi "còn ghế không".
@@ -429,8 +427,8 @@ Tiền là `BigDecimal` với `RoundingMode` rõ ràng, so sánh bằng `compare
 ::::deep[Làm chắc hơn: claim key trước, outbox và xoá cache sau commit]
 - **Claim key trước:** đảo thứ tự, `INSERT ... ON CONFLICT DO NOTHING` để giữ key trước, rồi mới trừ tồn kho. Như vậy một retry không bao giờ chạm tới logic "còn phòng không".
 - **Outbox:** email xác nhận và event "đã đặt phòng" không được gửi bên trong transaction này. Ghi chúng vào bảng **outbox** trong cùng transaction; một tiến trình khác đọc outbox và gửi.
-- **Bài học thật:** bài [Idempotency phần 1](/posts/idempotency-trong-he-thong-phan-tan) phân tích đúng bug này trên một project đặt homestay: cột `request_id` không có UNIQUE làm retry báo "phòng đã có người đặt" cho một lần đặt thành công.
-- **Xoá cache sau commit:** khi thêm cache cho chi tiết khách sạn hoặc giá phòng (xem câu hỏi phỏng vấn về mở rộng tìm kiếm), việc xoá cache phải chạy **sau commit**, không phải ngay sau `save()` trong method `@Transactional`. Lúc đó DB chưa commit, một reader miss sẽ đọc giá trị cũ và nạp lại vào cache. Dùng `@TransactionalEventListener(phase = AFTER_COMMIT)` hoặc cache manager transaction-aware; lý do và các race còn lại ở bài [Cache-aside và bài toán lệch dữ liệu cache–DB](/posts/cache-aside-va-invalidation).
+- **Bài học thật:** bài [Idempotency phần 1](/posts/idempotency-trong-he-thong-phan-tan) phân tích đúng bug này trên một project đặt homestay. Cột `request_id` không có UNIQUE làm retry báo "phòng đã có người đặt" cho một lần đặt thành công.
+- **Xoá cache sau commit:** khi thêm cache cho chi tiết khách sạn hoặc giá phòng (xem câu hỏi phỏng vấn về mở rộng tìm kiếm), xoá cache phải chạy **sau commit**. Không xoá ngay sau `save()` trong method `@Transactional`. Lúc đó DB chưa commit, một reader miss sẽ đọc giá trị cũ và nạp lại vào cache. Dùng `@TransactionalEventListener(phase = AFTER_COMMIT)` hoặc cache manager transaction-aware; lý do và các race còn lại ở bài [Cache-aside và bài toán lệch dữ liệu cache–DB](/posts/cache-aside-va-invalidation).
 ::::
 
 ### 3.4 Truy vấn tìm kiếm và vấn đề N+1
@@ -569,7 +567,7 @@ class BookingConcurrencyIT {
 ```
 ::::
 
-**Đọc tiếp:** các bài đi sâu vào từng phần của luồng đặt chỗ.
+**Đọc tiếp:** mỗi bài dưới đây đào sâu một phần của luồng đặt chỗ.
 
 - [Đặt vé máy bay: giữ ghế đúng khi nhiều người cùng đặt](/posts/dat-ve-may-bay-giu-ghe-dong-thoi): cùng bài toán chống bán trùng, so sánh conditional update, `FOR UPDATE SKIP LOCKED`, khoá theo thứ tự cố định và job trả chỗ hết hạn.
 - [Tích hợp cổng thanh toán kiểu VNPay](/posts/tich-hop-cong-thanh-toan-vnpay): bước sau booking `PENDING`, gồm redirect, chữ ký và IPN.
@@ -579,7 +577,7 @@ class BookingConcurrencyIT {
 
 ### Bài 1 — Từ yêu cầu đến ba API (bài thực hành chính)
 
-**Đề:** Với hệ thống đặt phòng ở trên, xác định các thực thể và quan hệ, vẽ ERD, rồi thiết kế ba API: tìm khách sạn theo địa điểm/số người/ngày, xem chi tiết khách sạn kèm loại phòng, và đặt phòng.
+**Đề:** Với hệ thống đặt phòng ở trên, xác định các thực thể và quan hệ, rồi vẽ ERD. Sau đó thiết kế ba API: tìm khách sạn theo địa điểm/số người/ngày, xem chi tiết khách sạn kèm loại phòng, và đặt phòng.
 
 **Lời giải:** thực thể ở mục 2.1, ERD ở mục 2.3 của [phần 1](/posts/pet-project-thuc-hanh); API ở mục 1 bài này (`GET /api/v1/hotels` với query param, `GET /api/v1/hotels/{id}`, `POST /api/v1/bookings`). Phần "giá trị gia tăng" so với lời giải tối thiểu: tồn kho theo đêm, trạng thái booking, idempotency key, update có điều kiện.
 
@@ -666,8 +664,7 @@ H2 khác MySQL ở cú pháp, hàm ngày giờ, việc thực thi CHECK constrai
 - Checked exception: Spring mặc định chỉ rollback với RuntimeException và Error, cần `rollbackFor`.
 - Exception bị bắt và nuốt bên trong method.
 - Gọi nội bộ qua `this` nên không đi qua proxy.
-- Method không phải public (với proxy mặc định ở các bản Spring cũ).
-- Engine bảng không hỗ trợ transaction.
+- Method không phải public (với proxy mặc định ở các bản Spring cũ), hoặc engine bảng không hỗ trợ transaction.
 :::
 
 ### Senior
@@ -675,8 +672,7 @@ H2 khác MySQL ở cú pháp, hàm ngày giờ, việc thực thi CHECK constrai
 :::interview[Hai người cùng đặt căn phòng cuối cùng. Bạn thiết kế thế nào để không overbooking?]{level=senior}
 **Tồn kho theo loại phòng × đêm, một câu UPDATE có điều kiện cho cả khoảng ngày, số dòng bị ảnh hưởng phải bằng số đêm, sai thì rollback và trả 409.**
 
-- Câu update: `booked = booked + q WHERE ... AND total - booked >= q`.
-- InnoDB khoá dòng khi update và đánh giá lại điều kiện trên phiên bản mới nhất, nên request thứ hai thất bại.
+- Câu update: `booked = booked + q WHERE ... AND total - booked >= q`. InnoDB khoá dòng khi update và đánh giá lại điều kiện trên phiên bản mới nhất, nên request thứ hai thất bại.
 - Thêm CHECK constraint `booked <= total` làm lưới an toàn.
 - Lựa chọn khác: SELECT FOR UPDATE, optimistic locking với version (tệ khi tranh chấp cao), hoặc giữ chỗ trên Redis khi tải rất lớn.
 - Bắt buộc có test đồng thời chứng minh điều đó.
@@ -693,8 +689,7 @@ H2 khác MySQL ở cú pháp, hàm ngày giờ, việc thực thi CHECK constrai
 :::interview[Lượng tìm kiếm tăng 100 lần. Bạn sẽ mở rộng thế nào?]{level=senior}
 **Đo trước, rồi mở rộng theo thứ tự chi phí: index, read replica, cache, search engine; luồng đặt phòng vẫn đi vào DB chính.**
 
-- Đo: p95, `EXPLAIN` các query, tỉ lệ cache hit.
-- Index phù hợp (city, sleeps, khoá chính tồn kho).
+- Đo (p95, `EXPLAIN` các query, tỉ lệ cache hit), rồi thêm index phù hợp (city, sleeps, khoá chính tồn kho).
 - Read replica cho tìm kiếm: chấp nhận trễ vài giây vì kết quả tìm kiếm chỉ mang tính tham khảo, lúc đặt sẽ kiểm tra lại chắc chắn.
 - Cache kết quả theo bộ tham số với TTL ngắn.
 - Chuyển tìm kiếm sang search engine (Elasticsearch/OpenSearch) đồng bộ qua sự kiện/CDC.

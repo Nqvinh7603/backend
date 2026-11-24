@@ -18,8 +18,7 @@ The first post in the Databases series, with nothing to read before it: a single
 - Money goes in `DECIMAL`, never `FLOAT`. Big-table ids are `BIGINT` from day one. Strings use `utf8mb4`.
 - In InnoDB the primary key is the clustered index: keep it short and increasing (avoid UUID v4).
 - NULL means "unknown": `= NULL` is never true, `NOT IN` with a NULL returns nothing, `AVG`/`COUNT(col)` skip NULLs.
-- `ALTER TABLE` runs one of three ways (INSTANT, INPLACE, COPY); state the `ALGORITHM` so you never copy a table by accident.
-- #1 trap: an "online" `ALTER` still freezes the table if a long transaction holds a metadata lock.
+- `ALTER TABLE` runs INSTANT, INPLACE or COPY; state the `ALGORITHM`. Trap: an "online" `ALTER` still freezes the table if a long transaction holds a metadata lock.
 
 **Picture it:** a database is a warehouse with a storekeeper: everyone goes through one ledger, with rules and a lock on the door, instead of each person scribbling on their own sheet of paper.
 :::
@@ -106,7 +105,7 @@ flowchart TD
 - `LIMIT` without `ORDER BY`: undefined order, shifting pages.
 ::::
 
-## 1. Why not just use files?
+## 1. Why plain files are not enough
 
 **Key idea:** files are quick to start with but bring redundancy, inconsistency, hard queries, coarse permissions and broken concurrent writes. Most importantly, files have no transactions.
 
@@ -125,7 +124,7 @@ An often-overlooked point: if your program dies halfway through writing two file
 **Key idea:** data is raw information, a database is data organized in a structure, and a DBMS is the software that manages the database. *MySQL is a DBMS; `shop_db` is a database running on it.*
 
 - A **database** organizes data in some model: tables, JSON documents, key-value pairs, graphs...
-- A **DBMS** (Database Management System) defines that model (MySQL uses tables, MongoDB uses JSON/BSON documents), provides a query language (SQL for relational systems), and handles permissions, concurrency, backup/recovery, and logging so it survives crashes.
+- A **DBMS** (Database Management System) defines that model (MySQL uses tables, MongoDB uses JSON/BSON documents), provides a query language (SQL for relational systems). It also handles permissions, concurrency, backup/recovery, and logging so it survives crashes.
 - Examples: MySQL, PostgreSQL, SQL Server, Oracle (relational); MongoDB (document); Redis (key-value).
 
 People say "database" when they mean the DBMS; in an interview, be precise.
@@ -146,7 +145,7 @@ People say "database" when they mean the DBMS; in an interview, be precise.
 | 1998 | Carlo Strozzi coins "NoSQL" (originally for a relational database that didn't use SQL; the "non-relational" meaning caught on around 2009). |
 ::::
 
-## 3. How is data stored?
+## 3. How data is stored
 
 **Key idea:** data lives in tables; each column has a fixed type, and each row is identified uniquely by a primary key. Pick the wrong type or key early and fixing it later is expensive.
 
@@ -243,7 +242,7 @@ Some designs use `id VARCHAR(50)` as the PK: it works, but every InnoDB secondar
 
 ## 4. Talking to the data: SQL
 
-**Key idea:** SQL is the standard language for relational databases, and it's **declarative**: you say *what* you want, and the query optimizer decides *how* to get it (which index, which join order).
+**Key idea:** SQL is the standard language for relational databases. It's **declarative**: you say *what* you want, and the query optimizer decides *how* to get it (which index, which join order).
 
 Its other strengths: it's **standardized** (ANSI/ISO SQL, learn once, use on many systems) and **readable**.
 
@@ -373,7 +372,7 @@ ALTER TABLE orders ADD INDEX idx_orders_created (created_at), ALGORITHM=INPLACE,
 ALTER TABLE orders MODIFY id BIGINT NOT NULL AUTO_INCREMENT;
 ```
 
-That's why the table in 3.2 says `BIGINT` for ids from day one: a signed `INT` runs out at about 2.1 billion, and by the time you're close, changing the type is a `COPY` on your biggest table.
+That's why the table in 3.2 says `BIGINT` for ids from day one. A signed `INT` runs out at about 2.1 billion, and by the time you're close, changing the type is a `COPY` on your biggest table.
 
 :::pitfall[An "online" ALTER TABLE can still freeze the whole table through a metadata lock]{level=senior}
 Every `ALTER TABLE`, even `ALGORITHM=INSTANT`, needs an **exclusive metadata lock (MDL)** for a moment. A long-running transaction that has read the table holds a shared MDL until it commits, so the `ALTER` waits. Worse: while the `ALTER` waits, **every new SELECT/UPDATE** on the table queues behind it, and the application looks down.
@@ -383,7 +382,7 @@ To prevent it: check for long transactions before migrating (`information_schema
 
 Long transactions like that usually happen by accident (a `@Transactional` method making an HTTP call halfway through, a session someone forgot to commit). How to find them on MySQL and PostgreSQL with `innodb_trx` and `pg_stat_activity`, and how to fix them, is in [Harmful transactions](/en/posts/transaction-gay-hai-va-cach-tim).
 
-PostgreSQL differs in detail but not in spirit: since PG 11, adding a column with a constant `DEFAULT` is metadata-only; build an index without blocking writes with `CREATE INDEX CONCURRENTLY`; changing `int` to `bigint` still rewrites the whole table.
+PostgreSQL differs in detail but not in spirit. Since PG 11, adding a column with a constant `DEFAULT` is metadata-only; build an index without blocking writes with `CREATE INDEX CONCURRENTLY`; changing `int` to `bigint` still rewrites the whole table.
 
 Ways to avoid schema changes (JSON columns, spare columns), online DDL with pt-online-schema-change/gh-ost, and the metadata-lock trap are covered in more depth in [JSON columns, online DDL, data types and views](/en/posts/json-ddl-online-kieu-du-lieu-va-view).
 
@@ -415,7 +414,13 @@ The solutions were run on MySQL 8.4.
 
 ### Exercise 1: Student scores table
 
-**Task:** create a students table with an id (integer PK), name, date of birth, maths score and English score (decimals). Then: (a) get the name and maths score of everyone scoring above 8 in maths; (b) compute the average maths score; (c) set student 1's English score to 9.5; (d) delete students with a maths score below 5; (e) sort by English score, highest first.
+**Task:** create a students table with an id (integer PK), name, date of birth, maths score and English score (decimals). Then:
+
+- (a) get the name and maths score of everyone scoring above 8 in maths;
+- (b) compute the average maths score;
+- (c) set student 1's English score to 9.5;
+- (d) delete students with a maths score below 5;
+- (e) sort by English score, highest first.
 
 ::::deep[Solution to Exercise 1: the SQL and the NULL traps in the results]
 ```sql
@@ -504,17 +509,16 @@ Files also lead to redundancy and inconsistency (the same data copied in several
 :::interview[What column types do `boolean`, `BigDecimal` and `Instant` fields become in MySQL?]{level=junior}
 **Hibernate 6 defaults: `boolean` becomes `BIT(1)`, `BigDecimal` becomes `DECIMAL(38,2)`, `Instant` becomes `DATETIME(6)`/`TIMESTAMP(6)` stored as UTC.**
 
-- Hand-written migrations often use `BOOLEAN` (= `TINYINT(1)`) for booleans.
+- Hand-written migrations often use `BOOLEAN` (= `TINYINT(1)`) for booleans; `yes_no` and `true_false` are Hibernate 5 mapping types, not column types.
 - Always declare `precision`/`scale` for money.
 - MySQL can't keep the offset, hence the UTC convention; PostgreSQL has `timestamptz`.
 - `String` defaults to `VARCHAR(255)`; store enums as strings with `EnumType.STRING`.
-- `yes_no` and `true_false` are Hibernate 5 mapping types, not column types.
 :::
 
 :::interview[What are DDL, DML, DCL and TCL?]{level=junior}
 **The four groups of SQL commands: DDL defines structure (`CREATE`, `ALTER`, `DROP`, `TRUNCATE`), DML works with data (`SELECT`, `INSERT`, `UPDATE`, `DELETE`), DCL manages permissions (`GRANT`, `REVOKE`), TCL controls transactions (`COMMIT`, `ROLLBACK`, `SAVEPOINT`).**
 
-The usual follow-up: in MySQL, DDL implicitly commits the open transaction and can't be rolled back; PostgreSQL lets DDL run inside a transaction (except a few commands such as `CREATE INDEX CONCURRENTLY`), so a migration that fails halfway rolls back cleanly. Some sources split `SELECT` into its own group, DQL.
+The usual follow-up: in MySQL, DDL implicitly commits the open transaction and can't be rolled back. PostgreSQL lets DDL run inside a transaction (except a few commands such as `CREATE INDEX CONCURRENTLY`), so a migration that fails halfway rolls back cleanly. Some sources split `SELECT` into its own group, DQL.
 :::
 
 ### Mid
@@ -549,7 +553,7 @@ Four students where one has no score yet gives an average over three. If "no sco
 :::
 
 :::interview[What types do you use for money and for time?]{level=senior}
-**Money: `DECIMAL` (or an integer in the smallest unit). Time: store UTC.**
+**Money: `DECIMAL` (or an integer in the smallest unit); time: store UTC.**
 
 - Never FLOAT/DOUBLE for money, because of binary rounding.
 - MySQL: `DATETIME` has no time zone (the application must guarantee UTC), `TIMESTAMP` converts but stops at 2038. Postgres: use `timestamptz`.

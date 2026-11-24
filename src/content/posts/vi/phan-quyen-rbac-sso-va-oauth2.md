@@ -11,16 +11,14 @@ tags: [rbac, permission-based-access, sso, oauth2, openid-connect]
 
 > Cụm bài **Bảo mật backend**: [1. Encoding, hash, mã hoá và chữ ký](/posts/ma-hoa-hash-va-chu-ky-so) · [2. Lưu mật khẩu và mã hoá dữ liệu cá nhân](/posts/luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan) · [3. Tấn công web và OWASP Top 10](/posts/tan-cong-web-va-owasp-top-10) · [4. Xác thực: session, cookie và JWT](/posts/xac-thuc-session-cookie-va-jwt) · **5. Phân quyền, SSO và OAuth2**
 
-Xác thực trả lời "anh là ai", phân quyền trả lời "anh được làm gì, trên dữ liệu nào" — và OWASP Top 10 bản 2021 xếp **Broken Access Control** ở vị trí số 1. Đọc xong, bạn chọn được mô hình phân quyền, đánh giá được thiết kế SSO bằng cookie, và phân biệt OAuth2 với OpenID Connect; cấu trúc JWT nằm ở [phần 4](/posts/xac-thuc-session-cookie-va-jwt).
+Xác thực trả lời "anh là ai", phân quyền trả lời "anh được làm gì, trên dữ liệu nào". OWASP Top 10 bản 2021 xếp **Broken Access Control** ở vị trí số 1. Đọc xong, bạn chọn được mô hình phân quyền, đánh giá được thiết kế SSO bằng cookie, và phân biệt OAuth2 với OpenID Connect; cấu trúc JWT nằm ở [phần 4](/posts/xac-thuc-session-cookie-va-jwt).
 
 :::summary
-- RBAC thuần kiểm role trong code: role chồng lấn, bùng nổ role, đổi quyền phải deploy.
-- Role + permission: code chỉ kiểm permission (`flights:create`), role là dữ liệu đổi lúc runtime. Mặc định cho đa số backend.
+- RBAC thuần kiểm role trong code (role chồng lấn, bùng nổ, đổi quyền phải deploy). Mặc định: kiểm permission (`flights:create`), role là dữ liệu runtime.
 - Bẫy số 1: kiểm permission mà quên kiểm quyền sở hữu là IDOR. Đưa `owner_id`/`tenant_id` vào câu truy vấn, trả 404.
 - Permission trong JWT: không gọi DB, nhưng quyền cũ tới khi token hết hạn. Access token 5–15 phút, quyền nhạy cảm tra lại.
 - SSO bằng cookie domain cha: chỉ một domain, mọi subdomain nằm trong biên tin cậy. Cách chuẩn: IdP trung tâm + OIDC.
-- OAuth2 là uỷ quyền (access token cho API); OIDC là xác thực (ID token cho client). Đăng nhập không dùng access token.
-- Authorization code + PKCE cho mọi app có người dùng; client credentials cho service gọi service.
+- OAuth2 uỷ quyền (access token), OIDC xác thực (ID token để đăng nhập); app có người dùng: code + PKCE; service gọi service: client credentials.
 
 **Hình dung:** sân bay. Cửa an ninh kiểm căn cước (xác thực), cửa ra máy bay kiểm thẻ lên tàu cho đúng chuyến (phân quyền trên đối tượng), và IdP là quầy cấp thẻ chung cho mọi hãng.
 :::
@@ -286,7 +284,7 @@ Doanh nghiệp lớn vẫn dùng **SAML 2.0**: cùng ý tưởng IdP, nhưng tra
 
 :::tradeoff[SSO bằng cookie domain cha hay bằng IdP trung tâm với OIDC]{level=senior}
 - **Cookie domain cha + một app kiêm auth server**: nhanh, không thêm thành phần; chỉ trong một domain cha, mọi subdomain nằm trong biên tin cậy, app phụ thuộc lẫn nhau, logout và MFA tự làm.
-- **IdP + OIDC**: qua mọi domain, mật khẩu ở một chỗ, MFA và social login cấu hình tập trung, logout có chuẩn; cái giá là vận hành IdP (cần HA) hoặc trả tiền dịch vụ, và phải hiểu đúng flow.
+- **IdP + OIDC**: qua mọi domain, mật khẩu ở một chỗ, MFA và social login cấu hình tập trung, logout có chuẩn. Cái giá là vận hành IdP (cần HA) hoặc trả tiền dịch vụ, và phải hiểu đúng flow.
 Hai app nội bộ ít người dùng thì cách đầu tạm được; từ ba app hoặc có người dùng bên ngoài thì đi IdP.
 :::
 
@@ -315,7 +313,13 @@ Các grant type (cách client xin token):
 - **Implicit** và **password** đã bị khuyến cáo bỏ (RFC 9700).
 
 :::til[OAuth 2.1 gộp các best practice: PKCE cho mọi client, bỏ implicit và password]{level=mid}
-OAuth 2.1 (draft của IETF) không thêm khái niệm mới mà gom khuyến nghị thành chuẩn: PKCE bắt buộc cho mọi client kể cả confidential client, bỏ implicit và password grant, redirect URI so khớp chính xác, refresh token của public client phải xoay vòng hoặc ràng buộc người gửi, không đặt bearer token trên query string.
+OAuth 2.1 (draft của IETF) không thêm khái niệm mới mà gom khuyến nghị thành chuẩn:
+
+- PKCE bắt buộc cho mọi client, kể cả confidential client.
+- Bỏ implicit và password grant.
+- Redirect URI so khớp chính xác.
+- Refresh token của public client phải xoay vòng hoặc ràng buộc người gửi.
+- Không đặt bearer token trên query string.
 :::
 
 **Spring Boot 3**: web app dùng `.oauth2Login(...)`, API là resource server, service gọi service dùng `client_credentials`.
@@ -462,7 +466,7 @@ Sân bay: cửa an ninh kiểm căn cước, cửa ra máy bay kiểm thẻ lên
 :::
 
 :::interview[RBAC là gì và giới hạn của nó?]{level=junior}
-**User được gán role, mỗi chức năng cho phép một số role. Đơn giản, dễ hiểu.**
+**User được gán role, mỗi chức năng cho phép một số role: đơn giản, dễ hiểu.**
 
 Giới hạn: role chồng lấn, số role bùng nổ khi cần phân biệt nhỏ, và nếu role kiểm thẳng trong code thì đổi quyền phải deploy lại.
 :::
@@ -482,7 +486,7 @@ Thêm quyền cho một role là một dòng dữ liệu chứ không phải m�
 :::
 
 :::interview[OAuth 2.0 khác OpenID Connect thế nào?]{level=mid}
-**OAuth là uỷ quyền, OIDC là xác thực xây trên OAuth. Đăng nhập dùng ID token, gọi API dùng access token.**
+**OAuth là uỷ quyền, OIDC là xác thực xây trên OAuth: đăng nhập dùng ID token, gọi API dùng access token.**
 
 OAuth: client gọi API thay người dùng với scope giới hạn, kết quả là access token cho resource server. OIDC thêm scope `openid` và ID token (JWT) cho client biết người dùng là ai.
 :::
@@ -494,12 +498,12 @@ Code có thể lộ qua app độc đăng ký cùng URL scheme, hoặc log. PKCE
 :::
 
 :::interview[Trong `oauth2Login`, `OAuth2UserService` và `OidcUserService` khác nhau thế nào? `state` và `nonce` chống cái gì?]{level=mid}
-**Scope có `openid` thì Spring đi nhánh OIDC: kiểm ID token rồi gọi `OidcUserService`, principal là `OidcUser`. Không có `openid` (GitHub) thì gọi `DefaultOAuth2UserService`, lấy thuộc tính từ user-info endpoint, principal là `OAuth2User`. `state` chống CSRF ở callback, `nonce` gắn ID token với đúng lần đăng nhập để chống replay.**
+**Scope có `openid` thì Spring đi nhánh OIDC (`OidcUserService`, principal `OidcUser`), không có thì gọi `DefaultOAuth2UserService` (principal `OAuth2User`); `state` chống CSRF, `nonce` chống replay.**
 
 - Muốn lưu/cập nhật user nội bộ thì phải tuỳ biến **cả hai** service (`.userService(...)` và `.oidcUserService(...)`); chỉ sửa một cái thì provider kia đi đường mặc định mà không ai để ý.
-- OIDC có claim chuẩn (`sub`, `email`, `email_verified`, `name`); OAuth2 thuần thì mỗi provider một kiểu (GitHub: `id`, `login`, `email` có thể `null`). Khoá định danh nội bộ là cặp `(registrationId, sub/id)`, không phải email.
-- `state`: Spring tạo, lưu trong session, so khi Google redirect về; thiếu nó, kẻ tấn công đưa `code` của họ cho nạn nhân và nạn nhân đăng nhập vào tài khoản kẻ tấn công.
-- `nonce`: Spring gửi trong request, IdP chép vào ID token, Spring so lại; ID token bị bắt được không dùng lại cho phiên khác được.
+- Nhánh OIDC kiểm ID token và có claim chuẩn (`sub`, `email`, `email_verified`, `name`). Nhánh OAuth2 thuần (GitHub) lấy thuộc tính từ user-info endpoint, mỗi provider một kiểu (GitHub: `id`, `login`, `email` có thể `null`). Khoá định danh nội bộ là cặp `(registrationId, sub/id)`, không phải email.
+- `state` chống CSRF ở callback: Spring tạo, lưu trong session, so khi Google redirect về. Thiếu nó, kẻ tấn công đưa `code` của họ cho nạn nhân và nạn nhân đăng nhập vào tài khoản kẻ tấn công.
+- `nonce` gắn ID token với đúng lần đăng nhập: Spring gửi trong request, IdP chép vào ID token, Spring so lại; ID token bị bắt được không dùng lại cho phiên khác được.
 :::
 
 ### Senior
@@ -519,7 +523,7 @@ Trong token thì không gọi DB, nhưng token to và quyền chỉ cập nhật
 :::interview[Đánh giá thiết kế SSO bằng cookie trên domain cha.]{level=senior}
 **Chạy được vì cookie `Domain=domain.com` đi tới mọi subdomain, nhưng biên tin cậy quá rộng và không mở rộng được.**
 
-Mọi subdomain đều đọc và ghi đè được token (subdomain takeover, cookie tossing), không sang được domain khác, các app phụ thuộc nhau qua DB chung và app kiêm auth server, logout và MFA tự làm. Chuẩn: IdP trung tâm, OIDC authorization code + PKCE, phiên host-only từng app, back-channel logout.
+Mọi subdomain đều đọc và ghi đè được token (subdomain takeover, cookie tossing). Không sang được domain khác; các app phụ thuộc nhau qua DB chung và app kiêm auth server, logout và MFA tự làm. Chuẩn: IdP trung tâm, OIDC authorization code + PKCE, phiên host-only từng app, back-channel logout.
 :::
 
 :::interview[Đăng xuất trong hệ thống SSO cần xử lý gì?]{level=senior}
@@ -529,20 +533,20 @@ Huỷ phiên app mà không huỷ phiên IdP thì người dùng được đăng
 :::
 
 :::interview[Người dùng đăng nhập bằng Google, lần sau bằng GitHub cùng email. Có nên tự gộp hai tài khoản theo email không?]{level=senior}
-**Không gộp tự động chỉ dựa trên email. Email từ một provider có thể chưa xác minh, hoặc provider cho người dùng tự đặt email bất kỳ; gộp mù là kẻ tấn công tạo tài khoản ở provider lỏng với email nạn nhân và chiếm tài khoản.**
+**Không gộp tự động chỉ dựa trên email.**
 
-- Định danh là `(provider, sub)`. Email chỉ là thuộc tính, có thể đổi.
+- Định danh là `(provider, sub)`; email chỉ là thuộc tính, có thể đổi. Email có thể chưa xác minh, hoặc provider cho người dùng tự đặt email bất kỳ. Gộp mù thì kẻ tấn công tạo tài khoản ở provider lỏng với email nạn nhân và chiếm tài khoản.
 - Chỉ cân nhắc liên kết khi provider khẳng định `email_verified = true` **và** bạn tin provider đó (Google cho Gmail thì được; nhiều provider khác thì không). GitHub không trả `email_verified` trong user info; phải gọi API email riêng và kiểm `verified`.
-- An toàn nhất: liên kết **chủ động** khi người dùng đã đăng nhập (trang "Kết nối tài khoản"), hoặc bắt xác nhận qua email/mật khẩu cũ trước khi gộp.
-- Ghi audit mọi lần liên kết và cho phép gỡ liên kết.
+- An toàn nhất: liên kết **chủ động** khi người dùng đã đăng nhập (trang "Kết nối tài khoản"), hoặc bắt xác nhận qua email/mật khẩu cũ trước khi gộp. Ghi audit mọi lần liên kết và cho phép gỡ liên kết.
 :::
 
 :::interview[Với `oauth2Login`, access token của provider được giữ ở đâu? Chạy 3 instance thì có vấn đề gì?]{level=senior}
-**Mặc định Boot tạo `InMemoryOAuth2AuthorizedClientService`: token nằm trong RAM của từng JVM, không nằm trong session hay cookie. Restart là mất, instance khác không thấy, nên gọi API provider bằng `OAuth2AuthorizedClient` sẽ lỗi khi load balancer chuyển request sang máy khác.**
+**Mặc định Boot tạo `InMemoryOAuth2AuthorizedClientService`: token nằm trong RAM của từng JVM, không nằm trong session hay cookie.**
+
+Restart là mất, instance khác không thấy, nên gọi API provider bằng `OAuth2AuthorizedClient` sẽ lỗi khi load balancer chuyển request sang máy khác.
 
 - `SecurityContext` (principal) thì nằm trong HTTP session; token của provider thì nằm trong `OAuth2AuthorizedClientRepository` mặc định bọc service in-memory ở trên. Hai chỗ khác nhau.
-- Nếu app chỉ cần đăng nhập (không gọi API provider sau đó) thì không sao.
-- Nếu cần gọi API provider: dùng `JdbcOAuth2AuthorizedClientService` (bảng `oauth2_authorized_client`), hoặc `HttpSessionOAuth2AuthorizedClientRepository` kết hợp Spring Session Redis/JDBC.
+- Nếu app chỉ cần đăng nhập (không gọi API provider sau đó) thì không sao. Nếu cần gọi API provider: dùng `JdbcOAuth2AuthorizedClientService` (bảng `oauth2_authorized_client`), hoặc `HttpSessionOAuth2AuthorizedClientRepository` kết hợp Spring Session Redis/JDBC.
 - Token trong DB là bí mật: mã hoá cột, và chỉ xin scope tối thiểu để token lộ ra cũng ít thiệt hại.
 :::
 

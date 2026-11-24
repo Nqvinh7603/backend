@@ -14,8 +14,7 @@ tags: [spring-data-jpa, pagination, specification, criteria-api, spring-mvc]
 A shop's product list has two jobs: fetch only one page of data, and filter by whatever combination of criteria the user ticks. This post does both with Spring Data JPA: `Pageable` for pagination, `Specification` for a dynamic `WHERE` clause. Afterwards you can build `/products?factory=APPLE,DELL&price=10-15-trieu&page=2&sort=price,desc` without 400 errors, without user-controlled sort columns, and without loading the whole table into memory.
 
 :::summary
-- The controller takes a `Pageable` (Spring reads `page`, `size`, `sort`), the repository returns a `Page<T>` = the page's rows + the total count.
-- `Pageable` counts pages **from 0**. For 1-based URLs set `spring.data.web.pageable.one-indexed-parameters=true`; cap `size` with `max-page-size`.
+- The controller takes a `Pageable` (`page` counts **from 0**, `size`, `sort`); the repository returns a `Page<T>` = page rows + total count. Cap `size` with `max-page-size`.
 - `Page` runs an extra `count(*)`; `Slice` fetches `size + 1` rows just to know whether there's a next page, which is cheaper for "load more".
 - A `Specification<T>` is one piece of `WHERE` (a `Predicate`); combine them with `Specification.allOf(...)`, and `null` pieces are skipped.
 - Several price ranges must be **OR-ed together** first, then AND-ed with brand and purpose: `(r1 OR r2) AND factory IN (...)`.
@@ -176,7 +175,7 @@ URLs showing `%2C` instead of a comma are normal: the browser encodes special ch
 
 ## 4. Ways to write filter queries
 
-**Key idea:** query methods and JPQL suit fixed conditions; when the number of conditions depends on what the user ticks, you build the `WHERE` at runtime: Criteria API, Specifications (Criteria in small pieces), or QueryDSL.
+**Key idea:** query methods and JPQL suit fixed conditions. When the number of conditions depends on what the user ticks, you build the `WHERE` at runtime: Criteria API, Specifications (Criteria in small pieces), or QueryDSL.
 
 | Approach | Example | Fits when | Where it hurts |
 | --- | --- | --- | --- |
@@ -186,7 +185,7 @@ URLs showing `%2C` instead of a comma are normal: the browser encodes special ch
 | **Specification** | `allOf(factoryIn(f), priceAtLeast(min))` | dynamic filters on one entity | awkward for complex joins and projections |
 | QueryDSL | `product.factory.in(f).and(...)` | many type-safe dynamic queries | extra library and code generation step |
 
-[JPA part 2](/en/posts/orm-va-jpa-phan-2) already has a short Specification example and compares JPQL with native queries. The rest of this post goes deep into the product filter.
+[JPA part 2](/en/posts/orm-va-jpa-phan-2) already has a short Specification example and compares JPQL with native queries. The rest of this post solves the product filter.
 
 ## 5. Specifications and the JPA metamodel
 
@@ -302,9 +301,14 @@ where p1_0.factory in (?,?) and (p1_0.price between ? and ? or p1_0.price>=?)
 order by p1_0.id offset ? rows fetch first ? rows only
 ```
 
-The parentheses around the two ranges are the whole point. If each range were its own Specification chained with `.or()` into a series of `.and()`s, the chaining order decides the result and easily produces `factory IN (...) AND r1 OR r2`, which matches every product over 20 million from **any** brand.
+The parentheses around the two ranges are the whole point. If each range were its own Specification chained with `.or()` into a series of `.and()`s, the chaining order would decide the result. That easily produces `factory IN (...) AND r1 OR r2`, which matches every product over 20 million from **any** brand.
 
-The test `filterByFactoryListAndPriceRanges` (all green): `factory=APPLE,DELL` returns the MacBook and the Dell; the two ranges return the MacBook (25M) and the Dell (12M); adding `factory=APPLE,ASUS` leaves only the MacBook; `minPrice=16000000&sort=price,desc` returns the MacBook then the Asus; the unknown slug `khong-ton-tai` is ignored, leaving only the `q=tuf` filter.
+The test `filterByFactoryListAndPriceRanges` (all green):
+- `factory=APPLE,DELL` returns the MacBook and the Dell;
+- the two ranges return the MacBook (25M) and the Dell (12M);
+- adding `factory=APPLE,ASUS` leaves only the MacBook;
+- `minPrice=16000000&sort=price,desc` returns the MacBook then the Asus;
+- the unknown slug `khong-ton-tai` is ignored, leaving only the `q=tuf` filter.
 
 :::pitfall[Parsing price ranges from URL strings with split and parseInt]{level=mid}
 The beginner version uses slugs like `10-toi-15-trieu` and `16-toi-20trieu` and cuts the string to get the numbers. An inconsistent slug (a missing dash) is a parse error; the 15–16 million gap is never matched; and anyone can send `1-toi-999999999999-trieu`. Treat the slug as a **key** looked up in an enum: unknown slugs are dropped and the server defines the ranges. URLs stay SEO-friendly, and the input becomes a finite set.
@@ -332,7 +336,7 @@ static Specification<Product> hasRatingAtLeast(int stars) {
 Three things to know:
 
 - **A 1-n join multiplies rows**: without `distinct`, a product with 3 matching reviews shows up 3 times on the page and the total is wrong.
-- **Fetch join in a Specification + pagination**: `root.fetch(...)` makes Hibernate paginate in memory (warning HHH90003004, as in [part 2](/en/posts/gio-hang-va-dat-hang-spring)), and the count query Spring Data derives from the same Specification fails because a count can't fetch. If you must fetch, check `query.getResultType()` and fetch only when it isn't `Long` (the count query).
+- **Fetch join in a Specification + pagination**: `root.fetch(...)` makes Hibernate paginate in memory (warning HHH90003004, as in [part 2](/en/posts/gio-hang-va-dat-hang-spring)). The count query Spring Data derives from the same Specification fails because a count can't fetch. If you must fetch, check `query.getResultType()` and fetch only when it isn't `Long` (the count query).
 - **Projections for list pages**: the lab's `Product` entity has a `@Lob detailDesc` column, and the page query selects it. A list page needs only name, price and image; use an interface projection or DTO (Spring Data 3.x has `findBy(spec, q -> q.as(ProductCard.class).page(pageable))`, not run in the lab) to avoid shipping long text over the wire.
 ::::
 
@@ -349,13 +353,13 @@ Three things to know:
 ### Junior
 
 :::interview[What are OFFSET and LIMIT? For page 3 with 10 rows per page, what's the OFFSET?]{level=junior}
-**LIMIT is how many rows to return, OFFSET is how many to skip first. Page 3 (1-based), size 10: OFFSET = (3 - 1) × 10 = 20.**
+**LIMIT is how many rows to return, OFFSET is how many to skip first; for page 3 (1-based), size 10, OFFSET = (3 - 1) × 10 = 20.**
 
 In Spring, `PageRequest.of(2, 10)` (0-based) gives the same result. Add an `ORDER BY` on a unique column, or the order across pages is undefined.
 :::
 
 :::interview[A controller takes @RequestParam int page and a user opens the URL without page. What happens, and how do you fix it?]{level=junior}
-**Spring returns 400 because a required parameter is missing. Fix it by taking a `Pageable` with `@PageableDefault`, or at least a `defaultValue`.**
+**Spring returns 400 because a required parameter is missing; fix it by taking a `Pageable` with `@PageableDefault`, or at least a `defaultValue`.**
 
 `Pageable` also deals with non-numeric values, sort and size, and honours `one-indexed-parameters` and `max-page-size`.
 :::
@@ -387,9 +391,9 @@ Chaining each range with `.or()` into a series of `.and()`s easily becomes `... 
 :::
 
 :::interview[When does Spring Data parse a query method name? If a method has both a `findBy...` name and `@Query`, which wins?]{level=mid}
-**At startup, while creating the repository bean: the name is split into a condition tree (`PartTree`), translated to JPQL/Criteria and cached. The default lookup order (`CREATE_IF_NOT_FOUND`) is `@Query` on the method, then a named query `Entity.methodName`, and only then the method name.**
+**At startup, while creating the repository bean; the default lookup order (`CREATE_IF_NOT_FOUND`) is `@Query` on the method, then a named query `Entity.methodName`, and only then the method name.**
 
-- Because parsing happens at startup, a wrong property name (`findByUserName` when the field is `username`) makes the **app fail to start** with `PropertyReferenceException`, not a runtime error. That's a good thing.
+- The name is split into a condition tree (`PartTree`), translated to JPQL/Criteria and cached. Because parsing happens at startup, a wrong property name (`findByUserName` when the field is `username`) makes the **app fail to start** with `PropertyReferenceException`, not a runtime error. That's a good thing.
 - Names use the entity's **fields**, not column names; nested properties are written together (`findByCustomerId` walks `customer.id`), and `_` resolves ambiguity (`findByCustomer_Id`).
 - With `@Query` the method name is just a name and isn't parsed; an invalid JPQL `@Query` also fails at startup (a native query doesn't).
 - A name with more than two conditions is a signal to move to `@Query` or the Specification above.
@@ -398,7 +402,7 @@ Chaining each range with `.or()` into a series of `.and()`s easily becomes `... 
 ### Senior
 
 :::interview[The list page searches names with LIKE and gets slow as the table grows. What do you do?]{level=senior}
-**`LIKE '%x%'` can't use a B-tree, so move to a tool built for substring search: a trigram index, the database's full-text index, or a search engine; and review the count query and selected columns at the same time.**
+**`LIKE '%x%'` can't use a B-tree, so move to a substring-search tool: a trigram index, the database's full-text index, or a search engine; also review the count query and selected columns.**
 
 Measure with `EXPLAIN` first. Prefix-only search (`LIKE 'x%'`) can use an index. On PostgreSQL, `pg_trgm` + GIN suits contains-search; ranked, typo-tolerant search calls for Elasticsearch. Also: use `Slice` if you don't need totals, a projection to skip the `@Lob` column, and escape `%` and `_` in the keyword.
 :::

@@ -11,14 +11,13 @@ tags: [inheritance, encapsulation, polymorphism, dynamic-dispatch, method-overlo
 
 > Cụm bài **Lập trình hướng đối tượng**: [1. Class, object, access modifier](/posts/lap-trinh-huong-doi-tuong) · [2. Bất biến, equals/hashCode, final](/posts/bat-bien-equals-hashcode-va-final) · **3. Kế thừa, đóng gói, đa hình** · [4. Abstract class, interface](/posts/abstract-class-va-interface) · [5. Wrapper, BigDecimal, String](/posts/wrapper-bigdecimal-va-string)
 
-Kế thừa giúp tái dùng code, đa hình giúp thêm loại mới mà không sửa code cũ, đóng gói giữ object luôn hợp lệ; dùng sai thì cây kế thừa sâu dễ vỡ và logic nghiệp vụ rơi vãi khắp nơi. Đọc xong, bạn giải thích được `extends`/`super`/`@Override`, cách JVM chọn method lúc chạy và các bẫy phỏng vấn hay gặp. Nên đọc [phần 1](/posts/lap-trinh-huong-doi-tuong) trước (class, constructor, access modifier); trừu tượng và thứ tự khởi tạo object nằm ở [phần 4](/posts/abstract-class-va-interface).
+Kế thừa tái dùng code, đa hình cho thêm loại mới không sửa code cũ, đóng gói giữ object hợp lệ; dùng sai thì cây kế thừa sâu dễ vỡ, logic nghiệp vụ rơi vãi. Đọc xong, bạn giải thích được `extends`/`super`/`@Override`, cách JVM chọn method lúc chạy và các bẫy phỏng vấn hay gặp. Nên đọc [phần 1](/posts/lap-trinh-huong-doi-tuong) trước (class, constructor, access modifier); trừu tượng và thứ tự khởi tạo object nằm ở [phần 4](/posts/abstract-class-va-interface).
 
 :::summary
 - Kế thừa là quan hệ "is-a" và là liên kết chặt nhất giữa hai class. Mặc định ưu tiên composition.
 - Lớp con phải thay được lớp cha mà không sai hành vi (Liskov). `Square extends Rectangle` có setter là phản ví dụ kinh điển.
 - Đóng gói = giữ invariant bằng hành vi (`withdraw`), không phải getter/setter cho mọi field.
-- Overload chọn lúc biên dịch theo kiểu **khai báo** của đối số; override chọn lúc chạy theo kiểu **thật** của object.
-- Kiểu khai báo quyết định gọi được gì, kiểu thật quyết định bản nào chạy. Field và method static không có đa hình (chỉ bị che).
+- Overload chọn lúc biên dịch theo kiểu **khai báo**, override chọn lúc chạy theo kiểu **thật**. Field, method static không đa hình (chỉ bị che).
 - Bẫy số 1: `list.remove(1)` trên `List<Integer>` xoá theo vị trí, không theo giá trị.
 
 **Hình dung:** lời gọi `shape.area()` giống bấm nút "phát" trên điều khiển: cùng một nút, nhưng TV, loa hay máy chiếu tự biết mình phải làm gì.
@@ -303,7 +302,7 @@ Ví dụ: mỗi hình tính diện tích một kiểu, nên logic đó phải **
 | Chọn phiên bản dựa vào | Kiểu *khai báo* của các đối số | Kiểu *thực tế* của object lúc chạy |
 | `static`/`private`/`final` | Overload được | Không override được |
 
-*Compile-time* là lúc `javac` (và IDE khi gạch đỏ) kiểm tra kiểu; *runtime* là lúc JVM chạy bytecode. Chọn overload, gọi method không tồn tại hay gán sai kiểu bị chặn khi biên dịch; downcast sai hay `null` chỉ lộ ra lúc chạy (xem ba loại lỗi ở [Java cơ bản](/posts/hello-world-va-ba-loai-loi-java)).
+*Compile-time* là lúc `javac` (và IDE khi gạch đỏ) kiểm tra kiểu; *runtime* là lúc JVM chạy bytecode. Chọn overload, gọi method không tồn tại hay gán sai kiểu bị chặn khi biên dịch. Downcast sai hay `null` chỉ lộ ra lúc chạy (xem ba loại lỗi ở [Java cơ bản](/posts/hello-world-va-ba-loai-loi-java)).
 
 ```java
 abstract class Shape {
@@ -449,7 +448,7 @@ Code đã chạy thử trên JDK 21.
 **Đề:** ba lớp xếp tầng.
 
 - `Person`: tên, tuổi, constructor, getter/setter, method tự giới thiệu.
-- `Employee` kế thừa `Person`: thêm mã nhân viên và lương; constructor gọi `super(name, age)`; override phần giới thiệu để in thêm mã và lương; hai phiên bản tính lương: không tham số trả về lương, có tham số thưởng trả về lương cộng thưởng.
+- `Employee` kế thừa `Person`: thêm mã nhân viên và lương. Constructor gọi `super(name, age)`. Override phần giới thiệu để in thêm mã và lương. Hai phiên bản tính lương: không tham số trả về lương, có tham số thưởng trả về lương cộng thưởng.
 - `Manager` kế thừa `Employee`: thêm phòng ban, override phần giới thiệu nhưng tái dùng bản của lớp cha.
 - `main`: tạo quản lý 25 tuổi, mã M001, lương 2000, phòng Sales; gọi phần giới thiệu và cả hai phiên bản tính lương (thưởng 500).
 
@@ -586,23 +585,25 @@ Góp ý của senior:
 :::
 
 :::interview[Java có đa kế thừa không? `super` dùng để làm gì?]{level=junior}
-**Không với class: một class chỉ `extends` một class, nhưng `implements` được nhiều interface. `super` gọi constructor hoặc method của lớp cha.**
+**Không với class: một class chỉ `extends` một class, nhưng `implements` được nhiều interface.**
 
-Đơn kế thừa tránh "vấn đề kim cương" khi hai lớp cha có trạng thái hoặc cài đặt trùng nhau. `super(...)` phải là lệnh đầu tiên trong constructor; không viết thì compiler chèn `super()` không tham số. `super.method()` gọi bản của lớp cha từ trong bản override. Constructor không được kế thừa, nên lớp con luôn tự khai báo constructor.
+`super` gọi constructor hoặc method của lớp cha; `super.method()` gọi bản của lớp cha từ trong bản override. Đơn kế thừa tránh "vấn đề kim cương" khi hai lớp cha có trạng thái hoặc cài đặt trùng nhau. `super(...)` phải là lệnh đầu tiên trong constructor; không viết thì compiler chèn `super()` không tham số. Constructor không được kế thừa, nên lớp con luôn tự khai báo constructor.
 :::
 
 ### Mid
 
 :::interview[Overloading và overriding khác nhau thế nào? Method static có override được không?]{level=mid}
-**Overload chọn lúc biên dịch theo kiểu khai báo của đối số; override chọn lúc chạy theo kiểu thật của object. Static không override được, chỉ bị che.**
+**Overload chọn lúc biên dịch theo kiểu khai báo của đối số; override chọn lúc chạy theo kiểu thật của object.**
 
-Overloading là cùng tên khác tham số. Overriding là lớp con định nghĩa lại method cùng signature. Với static (hiding), bản nào được gọi phụ thuộc kiểu khai báo của biến.
+Static không override được, chỉ bị che. Overloading là cùng tên khác tham số. Overriding là lớp con định nghĩa lại method cùng signature. Với static (hiding), bản nào được gọi phụ thuộc kiểu khai báo của biến.
 :::
 
 :::interview[`Animal a = new Dog();` thì `a` gọi được những method nào? Downcast khi nào an toàn?]{level=mid}
-**Kiểu khai báo `Animal` quyết định gọi được gì, kiểu thật `Dog` quyết định bản nào chạy. Downcast chỉ an toàn khi object thật sự là kiểu đích.**
+**Kiểu khai báo `Animal` quyết định gọi được gì, kiểu thật `Dog` quyết định bản nào chạy.**
 
-`a` không gọi được `wagTail()` riêng của `Dog`, nhưng `a.sound()` chạy bản của `Dog`. Field không đa hình: `a.name` đọc field khai báo trong `Animal`. Downcast sai thì `ClassCastException`; kiểm tra bằng `instanceof`, từ Java 16 viết gọn `if (a instanceof Dog d)`. `instanceof` với `null` trả về `false`.
+- `a` không gọi được `wagTail()` riêng của `Dog`, nhưng `a.sound()` chạy bản của `Dog`.
+- Field không đa hình: `a.name` đọc field khai báo trong `Animal`.
+- Downcast chỉ an toàn khi object thật sự là kiểu đích. Downcast sai thì `ClassCastException`; kiểm tra bằng `instanceof`, từ Java 16 viết gọn `if (a instanceof Dog d)`. `instanceof` với `null` trả về `false`.
 :::
 
 :::interview[Khi nhiều overload cùng khớp với một lời gọi, compiler chọn bản nào?]{level=mid}
@@ -625,7 +626,10 @@ class CachedRepo extends Repo {
 }
 ```
 
-Lý do chung là Liskov: code gọi qua kiểu cha không được bất ngờ. `private` không được kế thừa nên method cùng tên ở lớp con là method mới; `final` thì compiler báo lỗi; `static` chỉ bị che (hiding), chọn theo kiểu khai báo. Unchecked exception thì thêm thoải mái. Luôn ghi `@Override` để compiler bắt lỗi gõ sai signature.
+Lý do chung là Liskov: code gọi qua kiểu cha không được bất ngờ.
+
+- `private` không được kế thừa nên method cùng tên ở lớp con là method mới; `final` thì compiler báo lỗi; `static` chỉ bị che (hiding), chọn theo kiểu khai báo.
+- Unchecked exception thì thêm thoải mái. Luôn ghi `@Override` để compiler bắt lỗi gõ sai signature.
 :::
 
 ### Senior
@@ -646,13 +650,13 @@ Lời gọi instance dùng `invokevirtual`/`invokeinterface`. JIT theo dõi từ
 :::
 
 :::interview[Hình vuông là hình chữ nhật trong toán. Vậy `Square extends Rectangle` sai ở đâu, và khi nào nó lại chấp nhận được?]{level=senior}
-**Sai vì LSP đòi lớp con giữ mọi hợp đồng hành vi của lớp cha, mà `Square` không giữ được hợp đồng "đổi rộng, cao độc lập". Chấp nhận được khi hình bất biến.**
+**Sai vì LSP đòi lớp con giữ mọi hợp đồng hành vi của lớp cha, mà `Square` không giữ được hợp đồng "đổi rộng, cao độc lập".**
 
-Đổi chiều cao của `Square` thì chiều rộng cũng đổi, nên code dùng `Rectangle` cho kết quả sai. Nếu hình bất biến (không setter, thay đổi trả về object mới), hợp đồng chỉ còn các phép đọc như `area()`, và hình vuông thoả hết. Thực tế mình thường chọn `sealed interface Shape` với các record ngang hàng: đơn giản hơn và `switch` kiểm tra được đủ trường hợp.
+Chấp nhận được khi hình bất biến. Đổi chiều cao của `Square` thì chiều rộng cũng đổi, nên code dùng `Rectangle` cho kết quả sai. Nếu hình bất biến (không setter, thay đổi trả về object mới), hợp đồng chỉ còn các phép đọc như `area()`, và hình vuông thoả hết. Thực tế mình thường chọn `sealed interface Shape` với các record ngang hàng: đơn giản hơn và `switch` kiểm tra được đủ trường hợp.
 :::
 
 :::interview[`super.method()` có phá đa hình không? JVM gọi nó thế nào?]{level=senior}
-**Không; `super.method()` chỉ chọn cố định phiên bản của lớp cha cho đúng một lời gọi đó (lệnh `invokespecial`), còn `this` vẫn là object lớp con, nên mọi lời gọi khác bên trong method cha vẫn đi theo đa hình.**
+**Không: `super.method()` chỉ cố định bản của lớp cha cho đúng lời gọi đó (lệnh `invokespecial`); `this` vẫn là object lớp con, nên mọi lời gọi khác trong method cha vẫn theo đa hình.**
 
 ```java
 static class Room {
@@ -666,7 +670,7 @@ static class Suite extends Room {
 // new Suite().describe() → "Phòng Suite có bồn tắm"
 ```
 
-`javap -c` cho thấy `super.describe()` biên dịch thành `invokespecial Sup$Room.describe`, còn lời gọi `type()` bên trong `Room.describe` là `invokevirtual` nên chạy bản của `Suite`. Hệ quả thiết kế: method của lớp cha gọi method có thể bị override là một "điểm móc" (hook) mà lớp con có thể làm thay đổi ngầm; đó là nền của Template Method và cũng là nguồn của lỗi fragile base class. Bảng năm lệnh `invoke*` ở [JVM bên trong](/posts/jvm-vung-nho-va-classloader).
+`javap -c` cho thấy `super.describe()` biên dịch thành `invokespecial Sup$Room.describe`, còn lời gọi `type()` bên trong `Room.describe` là `invokevirtual` nên chạy bản của `Suite`. Hệ quả thiết kế: lời gọi method overridable trong lớp cha là "điểm móc" (hook) mà lớp con đổi ngầm được; đó là nền của Template Method, cũng là nguồn lỗi fragile base class. Bảng năm lệnh `invoke*` ở [JVM bên trong](/posts/jvm-vung-nho-va-classloader).
 :::
 
 ## Từ vựng tiếng Anh

@@ -9,18 +9,16 @@ series: backend-advanced
 tags: [system-design, notification, message-queue, idempotency, rate-limiting]
 ---
 
-Almost every system has to send notifications: OTPs, order confirmations, reminders, promotions. This post designs a shared notification service following the [4-step system design interview process](/en/posts/phong-van-system-design-quy-trinh-va-yeu-cau): clarify requirements, estimate, sketch the high-level design, then dig into deduplication, retries and frequency caps.
+Almost every system has to send notifications: OTPs, order confirmations, reminders, promotions. The design below is a shared notification service, following the [4-step system design interview process](/en/posts/phong-van-system-design-quy-trinh-va-yeu-cau): clarify requirements, estimate, sketch the high-level design, deep dive. The deep dive focuses on deduplication, retries and frequency caps.
 
 :::summary
-- The notification service does only light work: validate, deduplicate, read user preferences, render content, then **enqueue**. Workers do the actual sending.
-- **One queue per channel** (iOS, Android, SMS, email), split further by priority: an OTP must never wait behind 5 million promotional emails.
-- A slow or dead provider (APNs, FCM, an SMS carrier, SendGrid/SES) only delays its own channel, not the whole system.
+- The notification service only validates, deduplicates, reads preferences and renders content, then **enqueues**; workers do the actual sending.
+- **Separate queues per channel and priority**: an OTP never waits behind 5 million promotional emails; a dead provider only delays its own channel.
 - At-least-once + an **idempotency key** to avoid duplicates; retry 5xx/429 with backoff and jitter, never 4xx; past the attempt limit, dead-letter it.
-- Rate limits both ways: per **provider** (their quota) and per **user** (no more than N promotions a day, quiet hours).
-- Push delivery isn't guaranteed; expired tokens (APNs 410, FCM `UNREGISTERED`) must be deleted at once.
+- Rate limits both ways: per **provider** (their quota) and per **user** (N promotions a day, quiet hours).
 - #1 trap: calling the provider inside the caller's request. A slow provider makes the whole order flow slow.
 
-**Picture it:** a post office: the counter only checks the address, stamps the letter and drops it into the right bag (express, parcels, junk mail); each route's postman delivers at their own pace.
+**Picture it:** a post office. The counter only checks the address, stamps the letter and drops it into the right bag (express, parcels, junk mail). Each route's postman delivers at their own pace.
 :::
 
 **At a glance:**
@@ -178,9 +176,11 @@ Writing the log and enqueueing are two systems: use a [transactional outbox](/en
 
 ## 4. Deep dive
 
+**Key idea:** the hard parts are five: deduplication, retries, frequency caps, device tokens and status storage.
+
 ### 4.1. Preventing duplicates
 
-**Key idea:** queues and retries give at-least-once, so duplicates will happen; block them in two places: the API (the same request sent twice) and the worker (the same task delivered twice).
+**Key idea:** queues and retries give at-least-once, so duplicates will happen. Block them in two places: the API (the same request sent twice) and the worker (the same task delivered twice).
 
 - The caller sends an `Idempotency-Key` (say `order-98765-confirmed`); the API stores the key with its `notificationId` in Redis or a `UNIQUE` table and returns the earlier result on a repeat. Details in [Idempotency part 1](/en/posts/idempotency-trong-he-thong-phan-tan).
 - Worker: before calling the provider, move the status `PENDING → SENDING` conditionally (`UPDATE … WHERE status = 'PENDING'`); zero affected rows means another worker has it.
@@ -192,7 +192,7 @@ Writing the key to Redis and only then calling the provider: if the worker dies 
 
 ### 4.2. Retries, backoff and dead letters
 
-**Key idea:** retry transient errors (timeouts, 5xx, 429), not permanent ones (bad token, wrong phone number, nonexistent email); space attempts out with growing, jittered delays; past the limit, dead-letter it for a human.
+**Key idea:** retry transient errors (timeouts, 5xx, 429), not permanent ones (bad token, wrong phone number, nonexistent email). Space attempts out with growing, jittered delays; past the limit, dead-letter it for a human.
 
 - Don't sleep in the worker waiting to retry: re-enqueue with a delay (SQS delay, RabbitMQ TTL + dead-letter exchange, tiered Kafka retry topics).
 - `429` with `Retry-After`: honour it, and slow down the whole channel (it signals the quota is exceeded, not that one message is bad).
@@ -204,13 +204,13 @@ Writing the key to Redis and only then calling the provider: if the worker dies 
 **Key idea:** there are two different limits: the provider's technical limit (applied to workers) and the per-user experience limit (applied when a request is accepted).
 
 - **Per provider**: a token bucket shared by all of a channel's workers, set below the real quota (say 80%). Use a [Redis rate limiter](/en/posts/rate-limiting-thuat-toan-va-redis).
-- **Per user**: at most N promotions a day (`INCR notif:mkt:{user}:{yyyyMMdd}` + `EXPIRE`), quiet hours in the user's time zone (a promotion at 2 a.m. is moved to 8 a.m., not dropped).
-- Transactional messages (OTP, security alerts) don't count against promotional caps and aren't disabled by marketing opt-outs; but OTPs still need anti-spam limits (a few per 10 minutes per phone number).
+- **Per user**: at most N promotions a day (`INCR notif:mkt:{user}:{yyyyMMdd}` + `EXPIRE`). Quiet hours follow the user's time zone: a promotion at 2 a.m. is moved to 8 a.m., not dropped.
+- Transactional messages (OTP, security alerts) don't count against promotional caps and aren't disabled by marketing opt-outs. But OTPs still need anti-spam limits: a few per 10 minutes per phone number.
 - Preferences are legal data (consent to marketing): keep a change history, and every email needs an unsubscribe link.
 
 ### 4.4. Device tokens and push reliability
 
-**Key idea:** push goes through Apple's and Google's infrastructure, so delivery and timing aren't guaranteed; our job is to keep the token list clean and never treat "accepted by APNs" as "the user saw it".
+**Key idea:** push goes through Apple's and Google's infrastructure, so delivery and timing aren't guaranteed. Our job is to keep the token list clean and never treat "accepted by APNs" as "the user saw it".
 
 - One user, many devices: a table `device(user_id, platform, token, app_version, last_seen_at)`. Tokens change when the app is reinstalled or the phone restored; the app sends its current token on every launch.
 - APNs returns `410 Unregistered`, FCM returns `UNREGISTERED`/`NOT_FOUND`: delete the token at once, or every campaign wastes work on dead tokens.
@@ -243,7 +243,14 @@ Splitting one big job across many workers is also the topic of the post on [dist
 
 ### Exercise 1: A worker with deduplication, frequency caps and retries
 
-Write `NotificationWorker.handle(notification, provider)` returning `SENT`, `DUPLICATE`, `CAPPED` or `DEAD_LETTER`: skip idempotency keys already seen; at most 2 `MARKETING` messages per user; up to 4 attempts on `429`/`5xx` with exponential backoff and full jitter (30-second cap); other 4xx errors (such as `410`) aren't retried. Try it with a provider that always succeeds, fails twice then succeeds, always returns `503`, and returns `410`.
+Write `NotificationWorker.handle(notification, provider)` returning `SENT`, `DUPLICATE`, `CAPPED` or `DEAD_LETTER`:
+
+- Skip idempotency keys already seen.
+- At most 2 `MARKETING` messages per user.
+- Up to 4 attempts on `429`/`5xx`, with exponential backoff and full jitter (30-second cap).
+- Other 4xx errors (such as `410`) aren't retried.
+
+Try it with a provider that always succeeds, fails twice then succeeds, always returns `503`, and returns `410`.
 
 ::::deep[Solution to Exercise 1]
 ```java
@@ -350,7 +357,9 @@ Marketing runs a 5-million push campaign at 8 p.m., while users are logging in a
 ### Junior
 
 :::interview[Why shouldn't the order service call SendGrid directly to send the confirmation email?]{level=junior}
-**Because a slow or failing provider would make the order flow slow or fail with it, and every service would have to handle retries, templates and user preferences itself. Handing the request to a notification service through a queue separates the two.**
+**Because a slow or failing provider would make the order flow slow or fail with it.**
+
+Every service would also have to handle retries, templates and user preferences itself. Handing the request to a notification service through a queue separates the two.
 
 The order completes in milliseconds; the email goes out a few seconds later, with retries, and doesn't affect the order if SendGrid is having an incident.
 :::
@@ -368,47 +377,50 @@ One worker group per channel so each scales on its own: email needs HTML renderi
 
 - Store the key in Redis (`SET key value NX EX 86400`) or a `UNIQUE` table.
 - `SENDING` carries a lease; never mark "sent" before sending.
-- The remaining gap: sent, then died before recording it; reduce it with a provider-side id where supported, and an OTP should stay valid if two identical messages arrive (the same code).
+- The remaining gap: sent, then died before recording it. Reduce it with a provider-side id where supported; an OTP should stay valid if two identical messages arrive (the same code).
 :::
 
 :::interview[Which errors should you retry when sending notifications, and which not?]{level=mid}
-**Retry transient errors: timeouts, dropped connections, `5xx`, `429` (honouring `Retry-After`). Don't retry permanent ones: a token that no longer exists (`410`), a wrong phone number or email, rejected content.**
+**Retry only transient errors, never permanent ones.**
 
-Retries use growing, jittered delays with a cap on attempts and a deadline (an expired OTP is dropped). When retries run out, dead-letter it for inspection and deliberate resend. Permanent errors also trigger clean-up: delete the token, flag the bounced email.
+- Transient: timeouts, dropped connections, `5xx`, `429` (honouring `Retry-After`).
+- Permanent: a token that no longer exists (`410`), a wrong phone number or email, rejected content. Permanent errors also trigger clean-up: delete the token, flag the bounced email.
+
+Retries use growing, jittered delays with a cap on attempts and a deadline (an expired OTP is dropped). When retries run out, dead-letter it for inspection and deliberate resend.
 :::
 
 :::interview[Design the rule "no more than 3 promotions a day, nothing after 10 p.m.".]{level=mid}
-**Check at send time (not just when the campaign is created): a per-user, per-day counter in Redis, and quiet hours in the user's time zone; messages that fall into quiet hours are rescheduled, not dropped.**
+**Check at send time, not just when the campaign is created: a per-user, per-day counter in Redis, quiet hours in the user's time zone.**
 
 - `INCR notif:mkt:{userId}:{yyyyMMdd}` then `EXPIRE` 2 days; above 3, drop the message or record `CAPPED`.
 - Transactional messages don't count against this cap.
-- Store the user's time zone; deferred messages go to a delay queue until 8 a.m. local time.
+- Store the user's time zone. Messages that fall into quiet hours are rescheduled, not dropped: they go to a delay queue until 8 a.m. local time.
 :::
 
 ### Senior
 
 :::interview[Design a notification system for 16 million messages a day over push, SMS and email.]{level=senior}
-**A stateless notification API accepts requests, deduplicates, reads preferences and templates from cache, writes a `PENDING` log entry and enqueues onto queues per channel and priority; per-channel workers send under each provider's quota, retry with backoff, dead-letter failures; webhooks update status.**
+**A stateless notification API enqueues requests onto queues per channel and priority; per-channel workers send under each provider's quota.**
 
+- Flow: the API deduplicates, reads preferences and templates from cache, writes a `PENDING` log entry, enqueues. Workers retry with backoff and dead-letter failures; webhooks update status.
 - Estimate: ~185 msg/s on average, peaks of ~2,800 msg/s during campaigns; ~24 GB of logs a day.
-- Isolation: a dead provider only delays its channel; OTPs never share a queue with promotions.
-- Reliability: at-least-once + idempotency keys, an outbox between the log and the queue, a backup SMS provider.
-- Experience: frequency caps, quiet hours, unsubscribe, an in-app inbox for important messages.
-- Operations: lag per topic, acceptance-to-send latency, error rates by code; an emergency stop for campaigns.
+- Isolation: a dead provider only delays its channel; OTPs never share a queue with promotions. Reliability: at-least-once + idempotency keys, an outbox between the log and the queue, a backup SMS provider.
+- Experience: frequency caps, quiet hours, unsubscribe, an in-app inbox for important messages. Operations: lag per topic, acceptance-to-send latency, error rates by code; an emergency stop for campaigns.
 :::
 
 :::interview[The main SMS provider goes down at peak OTP time. How does your system react?]{level=senior}
-**The SMS channel's circuit breaker opens past an error threshold and workers switch to the backup provider; meanwhile messages wait safely in the queue, nothing is lost, and users can be offered another channel (OTP by email or an authenticator app).**
+**The SMS channel's circuit breaker opens past an error threshold and workers switch to the backup provider.**
 
 - Choose providers through a weighted routing layer that can be changed at runtime without a deploy.
 - Track success rates per destination carrier: sometimes only one carrier is broken, so move just that share.
-- Drop OTPs that expired while queued; don't send codes that are already useless.
+- Meanwhile messages wait safely in the queue, nothing is lost; drop OTPs that expired while queued, don't send codes that are already useless. Users can be offered another channel (OTP by email or an authenticator app).
 - Afterwards: reconcile billed messages with both providers, and check nothing was sent twice while switching.
 :::
 
 :::interview[A campaign went out with the wrong content to 5 million people, and 400 thousand have already received it. What does your design let you do?]{level=senior}
-**Stop it at once: the campaign has a status flag that workers check before each message (or batch); flipping it makes the remaining queued messages be skipped within seconds, with no need to delete millions of messages from the queue.**
+**Stop it at once with the campaign's status flag, which workers check before each message (or batch).**
 
+- Flipping it makes the remaining queued messages be skipped within seconds, with no need to delete millions of messages from the queue.
 - Know exactly who received it: the log by `campaignId` with status `SENT`.
 - Send a correction only to those 400 thousand, with new idempotency keys for the correction campaign.
 - Prevent it: two-person content approval, send to a small group first (a 1% canary) and wait a few minutes before opening it up, and rate-limit so there's time to react.

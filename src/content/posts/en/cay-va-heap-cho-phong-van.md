@@ -14,8 +14,7 @@ tags: [binary-tree, bst, heap, priority-queue, top-k, treemap]
 Nine common interview problems on binary trees, binary search trees (BSTs) and heaps, each with a short problem statement, how to recognise it, a tested Java 21 solution, complexity and edge cases. After reading, you can look at a problem and know whether it wants recursion, BFS or a `PriorityQueue`. Read first: [recursion and the call stack](/en/posts/de-quy-va-tim-kiem-nhi-phan), [stacks and queues](/en/posts/cau-truc-du-lieu), [TreeMap and Comparator](/en/posts/treemap-comparator-va-iterator).
 
 :::summary
-- Most tree problems are the recursion "ask both children, then combine": height, diameter and LCA share one template, O(n).
-- DFS uses a stack (or the call stack), BFS uses a queue; "by level" or "closest to the root" means BFS.
+- Most tree problems are the recursion "ask both children, then combine" (height, diameter, LCA), O(n); "by level" or "closest to the root" means BFS.
 - BST: inorder traversal gives sorted order. Validating a BST means passing a **(min, max) range** down, not just comparing with direct children.
 - `PriorityQueue` is a **min-heap** by default; a max-heap needs `Comparator.reverseOrder()`. `offer`/`poll` O(log n), `peek` O(1).
 - Top-K largest: keep a min-heap of size K, O(n log K). Median of a stream: two heaps that differ by at most one element.
@@ -131,7 +130,9 @@ class TreeNode {
 
 **Problem:** given the root of a binary tree, return its values in inorder (and preorder). Also do it without recursion.
 
-**Idea:** the recursive version copies the definition. The iterative one swaps the call stack for an `ArrayDeque` (see [why not `Stack`](/en/posts/java-collections-ben-trong-jdk)): inorder goes left as far as possible, takes a node, then turns right; preorder pushes the right child first so the left child pops first.
+**Idea:** the recursive version copies the definition. The iterative one swaps the call stack for an `ArrayDeque` (see [why not `Stack`](/en/posts/java-collections-ben-trong-jdk)). Inorder goes left as far as possible, takes a node, then turns right; preorder pushes the right child first so the left child pops first.
+
+::::deep[Iterative inorder solution with ArrayDeque]
 
 ```java
 import java.util.*;
@@ -180,6 +181,8 @@ public class Main {
     }
 }
 ```
+
+::::
 
 ::::deep[Recursive version and preorder with a stack]
 ```java
@@ -256,6 +259,8 @@ An unbalanced tree can be as deep as it has nodes. I measured on JDK 21 with the
 
 **Idea:** BFS with a queue. The key trick: read `queue.size()` **before** the for loop; that is exactly the number of nodes on the current level.
 
+::::deep[Level-order solution]
+
 ```java
 import java.util.*;
 
@@ -306,6 +311,8 @@ public class Main {
 }
 ```
 
+::::
+
 **Complexity:** O(n) time, O(w) space where w is the maximum width (about n/2 on the last level of a full tree).
 
 **Edge cases:** an empty tree; a skewed tree. Same template: right side view, zigzag order, minimum depth.
@@ -315,6 +322,8 @@ public class Main {
 **Problem:** compute the height of the tree (nodes on the longest root-to-leaf path) and its diameter (edges on the longest path between any two nodes).
 
 **Idea:** the "ask both children, combine" template. The longest path **through** a node has `height(left) + height(right)` edges; compute heights bottom-up and update the record along the way, in a single pass.
+
+::::deep[Height and diameter solution]
 
 ```java
 import java.util.*;
@@ -368,6 +377,8 @@ public class Main {
     }
 }
 ```
+
+::::
 
 **Complexity:** O(n) time, O(h) space. Calling `maxDepth` separately for every node turns it into O(n²) on a skewed tree.
 
@@ -437,7 +448,7 @@ Root `5`, left child `4`, right child `6`, and `6` has a left child `3`. Every p
 
 ### 2.2. Lowest common ancestor (similar to LeetCode 236, 235)
 
-**Problem:** given two nodes `p` and `q` in a tree, find their lowest common ancestor (LCA): the deepest node that has both `p` and `q` in its subtree (a node counts as its own ancestor).
+**Problem:** given two nodes `p` and `q` in a tree, find their lowest common ancestor (LCA). That is the deepest node that has both `p` and `q` in its subtree (a node counts as its own ancestor).
 
 **Idea for a general tree:** ask both children. If both sides found a node, the current node is the split point, which is the LCA; if only one side did, pass its result up.
 
@@ -637,6 +648,8 @@ If the data lives in a database, let `ORDER BY ... LIMIT K` with an index do it 
 
 **Idea:** the heap holds the head of each list. Take the smallest node, append it to the result, then push its next node; the heap never holds more than k elements. This is the "k-way merge" step of [external sort](/en/posts/thuat-toan-co-ban-phan-2).
 
+::::deep[Merge K lists solution]
+
 ```java
 import java.util.*;
 
@@ -681,6 +694,8 @@ public class Main {
     }
 }
 ```
+
+::::
 
 **Complexity:** O(N log k) where N is the total number of nodes; O(k) space.
 
@@ -945,7 +960,7 @@ Pairwise merging (halving like merge sort) also reaches O(N log k) without a hea
 ### Senior
 
 :::interview[Design a running median of a stream. What if the data doesn't fit in memory?]{level=senior}
-**Two heaps: a max-heap for the lower half, a min-heap for the upper half, differing by at most one element. Insert O(log n), read the median O(1).**
+**Two heaps (a max-heap for the lower half, a min-heap for the upper half, differing by at most one element): insert O(log n), read the median O(1).**
 
 When you can't keep all the data:
 

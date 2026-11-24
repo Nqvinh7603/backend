@@ -11,15 +11,13 @@ tags: [overbooking, idempotency-key, conditional-update, testcontainers, archuni
 
 > **Backend practice** series: [1. Requirements and data design](/en/posts/pet-project-thuc-hanh) · **2. APIs and overbooking** · [3. Interview review](/en/posts/pet-project-thuc-hanh-phan-2) · [4. Recursion and sorting](/en/posts/bai-tap-de-quy-va-sap-xep) · [5. SQL exercises](/en/posts/bai-tap-sql-join-group-by) · [6. SQL on the E-Learning database](/en/posts/bai-tap-sql-e-learning)
 
-This post continues [part 1](/en/posts/pet-project-thuc-hanh) (read its sections 2.2 to 2.4 on `room_inventory`, booking statuses and the DDL first): the API list, **preventing overbooking** when many people book at once, the Spring Boot plan, and tests that prove there is no overbooking. The hotel system is **a worked example**; the main pet project is E-Learning (endpoints in [Designing REST APIs — Exercise 2](/en/posts/thiet-ke-rest-api-spring-boot), schema in [SQL exercises on the E-Learning database](/en/posts/bai-tap-sql-e-learning)), and these techniques carry over unchanged.
+This post covers the API list, **preventing overbooking** when many people book at once, the Spring Boot plan, and tests that prove there is no overbooking. Read sections 2.2 to 2.4 of [part 1](/en/posts/pet-project-thuc-hanh) first (`room_inventory`, booking statuses, the DDL). The hotel system is **a worked example**; the main pet project is E-Learning (endpoints in [Designing REST APIs — Exercise 2](/en/posts/thiet-ke-rest-api-spring-boot), schema in [SQL exercises on the E-Learning database](/en/posts/bai-tap-sql-e-learning)), and these techniques carry over unchanged.
 
 :::summary
 - Search is a `GET` with query parameters (read-only, cacheable); booking is `POST /bookings` with an `Idempotency-Key` header, returning 201 + `Location`, or 409 when sold out.
-- Prevent overbooking with **one conditional UPDATE**, `total - booked >= qty`, over every night, then check affected rows == nights; otherwise roll back.
-- #1 trap: check-then-act (read "a room is left", then write) lets two requests through.
+- Prevent overbooking with **one conditional UPDATE**, `total - booked >= qty`, over every night, never check-then-act; if affected rows ≠ nights, roll back.
 - The real idempotency guard is `UNIQUE (user_id, idempotency_key)`, not the `findBy...` call at the top of the method.
 - Package by feature, layered inside: controller → service → repository; entities never leave the service; lock it in with ArchUnit.
-- "Today" and "24 hours before check-in" use the **hotel's** time zone, not the JVM's.
 - Test on real MySQL (Testcontainers), including a concurrency test: 20 threads racing for 1 room → exactly 1 wins.
 
 **Picture it:** a ticket booth that tears off a ticket only if the seat is free **at the moment of tearing**, not when the customer asked "any seats left?".
@@ -430,7 +428,7 @@ Money is `BigDecimal` with an explicit `RoundingMode`, compared with `compareTo`
 - **Claim the key first:** flip the order and claim the key with `INSERT ... ON CONFLICT DO NOTHING` before reserving inventory, so a retry never reaches the "is there a room left" logic.
 - **Outbox:** the confirmation email and the "booking created" event must not be sent inside this transaction. Write them to an **outbox** table in the same transaction; a separate process reads the outbox and sends them.
 - **A real bug:** [Idempotency part 1](/en/posts/idempotency-trong-he-thong-phan-tan) analyses exactly this bug in a homestay booking project: a `request_id` column without UNIQUE makes a retry report "room already taken" for a booking that actually succeeded.
-- **Evict the cache after commit:** once you cache hotel details or room prices (see the interview question on scaling search), deleting the cache entry must happen **after commit**, not right after `save()` inside the `@Transactional` method. At that point the database hasn't committed, so a reader that misses reads the old value and puts it back in the cache. Use `@TransactionalEventListener(phase = AFTER_COMMIT)` or a transaction-aware cache manager; the reasoning and the remaining races are in [Cache-aside and keeping the cache consistent with the database](/en/posts/cache-aside-va-invalidation).
+- **Evict the cache after commit:** once you cache hotel details or room prices (see the interview question on scaling search), delete the cache entry **after commit**. Don't delete it right after `save()` inside the `@Transactional` method. At that point the database hasn't committed, so a reader that misses reads the old value and puts it back in the cache. Use `@TransactionalEventListener(phase = AFTER_COMMIT)` or a transaction-aware cache manager; the reasoning and the remaining races are in [Cache-aside and keeping the cache consistent with the database](/en/posts/cache-aside-va-invalidation).
 ::::
 
 ### 3.4 The search query and the N+1 problem
@@ -578,7 +576,7 @@ class BookingConcurrencyIT {
 
 ### Exercise 1: From requirements to three APIs (the main practice task)
 
-**Task:** For the booking system above, identify the entities and relationships, draw the ERD, and design three APIs: search hotels by location, guests and dates; get a hotel's details with its room types; and create a booking.
+**Task:** For the booking system above, identify the entities and relationships, then draw the ERD. Then design three APIs: search hotels by location, guests and dates; get a hotel's details with its room types; and create a booking.
 
 **Solution:** entities are in section 2.1 and the ERD in section 2.3 of [part 1](/en/posts/pet-project-thuc-hanh); the APIs are in section 1 of this post (`GET /api/v1/hotels` with query parameters, `GET /api/v1/hotels/{id}`, `POST /api/v1/bookings`). What this adds on top of a minimal answer: per-night inventory, booking statuses, an idempotency key, a conditional update.
 
@@ -665,8 +663,7 @@ H2 differs from MySQL in syntax, date functions, CHECK enforcement, collations a
 - Checked exception: by default Spring only rolls back on RuntimeException and Error, so you need `rollbackFor`.
 - The exception is caught and swallowed inside the method.
 - The method is called internally via `this` and bypasses the proxy.
-- The method isn't public (with proxy-based transactions in older Spring versions).
-- The table engine doesn't support transactions.
+- The method isn't public (with proxy-based transactions in older Spring versions), or the table engine doesn't support transactions.
 :::
 
 ### Senior
@@ -674,8 +671,7 @@ H2 differs from MySQL in syntax, date functions, CHECK enforcement, collations a
 :::interview[Two people book the last room at the same time. How do you prevent overbooking?]{level=senior}
 **Inventory per room type per night, one conditional UPDATE over the date range, affected rows must equal the number of nights, otherwise roll back and return 409.**
 
-- The update: `booked = booked + q WHERE ... AND total - booked >= q`.
-- InnoDB locks each row on update and re-evaluates the condition against the latest version, so the second request fails.
+- The update: `booked = booked + q WHERE ... AND total - booked >= q`. InnoDB locks each row on update and re-evaluates the condition against the latest version, so the second request fails.
 - Add a CHECK constraint `booked <= total` as a safety net.
 - Alternatives: SELECT FOR UPDATE, optimistic locking with a version column (poor under high contention), or Redis holds at very large scale.
 - And you need a concurrency test that proves it.
@@ -692,8 +688,7 @@ H2 differs from MySQL in syntax, date functions, CHECK enforcement, collations a
 :::interview[Search traffic grows 100x. How do you scale it?]{level=senior}
 **Measure first, then scale in order of cost: indexes, read replicas, caching, a search engine; bookings still go to the primary database.**
 
-- Measure: p95, `EXPLAIN` plans, cache hit ratio.
-- The right indexes (city, sleeps, the inventory primary key).
+- Measure (p95, `EXPLAIN` plans, cache hit ratio), then add the right indexes (city, sleeps, the inventory primary key).
 - Read replicas for search: a few seconds of lag is fine because search results are only indicative, and the booking step re-checks availability for real.
 - Cache results per parameter set with a short TTL.
 - Move search to a search engine (Elasticsearch/OpenSearch) kept in sync via events or CDC.

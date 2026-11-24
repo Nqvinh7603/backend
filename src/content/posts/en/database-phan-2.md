@@ -15,11 +15,10 @@ This post answers **how to split data into tables correctly**, so that one fact 
 
 :::summary
 - Normalization = splitting tables so **every fact is stored in one place**, avoiding update/insert/delete anomalies.
-- 1NF: one value per cell, no repeating column groups. 2NF: no column depends on **part** of a composite key. 3NF: no **transitive** chain `PK → X → Y`.
-- BCNF: the left side of every functional dependency is a superkey. 4NF: don't put two **independent** sets of values in one table. 5NF: split a three-way table only under a **cyclic rule**.
-- OLTP usually stops at 3NF/BCNF; 4NF/5NF depend on business rules, not on what the data looks like.
-- Denormalize only with measurements, and always with **one source of truth** and a sync mechanism.
-- The #1 trap: mistaking a "historical snapshot" (purchase price) for duplication, and mistaking data repeated across rows for a 1NF problem (it's really 2NF/3NF).
+- 1NF: one value per cell. 2NF: nothing depends on **part** of a composite key. 3NF: no **transitive** chain `PK → X → Y`.
+- BCNF: every functional dependency's left side is a superkey. 4NF: don't combine two **independent** sets. 5NF: split only under a **cyclic rule**.
+- OLTP usually stops at 3NF/BCNF. Denormalize only with measurements, with **one source of truth** and a sync mechanism.
+- Traps: mistaking a "historical snapshot" (purchase price) for duplication; mistaking data repeated across rows for a 1NF problem (it's 2NF/3NF).
 
 **Picture it:** each fact is like a phone number in a contact list: written in exactly one place and looked up by key, never copied by hand onto every sheet of paper.
 :::
@@ -219,16 +218,16 @@ This example is often introduced with "each course corresponds to one hobby". If
 ::::deep[The students, courses, hobbies 4NF example and a 4NF definition often stated loosely]
 - You often hear "4NF = 3NF + no multivalued dependencies". Formally the prerequisite is **BCNF**.
 - Multivalued dependencies are often explained in a muddled way. The essential point is **two mutually independent sets of values** attached to the same key.
-- The example has the same shape as skills × languages: students, courses and hobbies, where a student's courses and hobbies are independent, so it's split into two tables.
+- The example (students, courses, hobbies) has the same shape as skills × languages. A student's courses and hobbies are independent, so it's split into two tables.
 ::::
 
 ## 7. 5NF: join dependencies
 
 **Key idea:** split a three-column table into three two-column tables only when a **cyclic rule** makes the join give back exactly the original. Without that rule, splitting creates fake rows.
 
-**5NF** (Project-Join Normal Form): 4NF plus every **join dependency** is implied by the candidate keys. In plain words: if you can split the table and join the pieces back into **exactly the original table (no rows lost, none added)**, and that split doesn't follow from the keys, the table isn't in 5NF yet.
+**5NF** (Project-Join Normal Form): 4NF plus every **join dependency** is implied by the candidate keys. In plain words: suppose you split the table and join the pieces back into **exactly the original table (no rows lost, none added)**. If that split doesn't follow from the keys, the table isn't in 5NF yet.
 
-Example: agents selling products for companies, with the rule "**if** agent A represents company C, **and** A sells product type P, **and** C makes P, **then** A sells P for C".
+Example: agents selling products for companies. The rule: "**if** agent A represents company C, **and** A sells product type P, **and** C makes P, **then** A sells P for C".
 
 | agent | company | product |
 | --- | --- | --- |
@@ -245,7 +244,7 @@ Under that rule, the three-column table is the join of `agent_company`, `agent_p
 ::::deep[The subject, teacher, semester 5NF example: the often-missing cyclic rule]
 The common example (subject, teacher, semester) splits the three-column table into three two-column tables but **never states the cyclic rule** that makes the split lossless. The rule you need: "if a teacher can teach subject X, **and** the teacher teaches in semester K, **and** X runs in semester K, **then** the teacher teaches X in semester K".
 
-With that rule the split is correct; without it you keep the three-column table (see the pitfall just above). Under that assumption the key is all three columns. The question "next semester John doesn't know which subjects he'll teach yet, so how do we store that?" shows that "John can teach X" and "John teaches in semester 3" are separate facts, so they go in separate two-column tables.
+With that rule the split is correct; without it you keep the three-column table (see the pitfall just above). Under that assumption the key is all three columns. Try the question "next semester John doesn't know which subjects he'll teach yet, so how do we store that?". It shows that "John can teach X" and "John teaches in semester 3" are separate facts, so they go in separate two-column tables.
 ::::
 
 ## 8. Denormalization: when to break the rules
@@ -272,13 +271,17 @@ My rules of thumb:
 
 A fully worked example: `booking.total_amount` in [Airline booking: a double-entry ledger and change history](/en/posts/dat-ve-may-bay-booking-ledger-lich-su). The total can be computed from `booking_line` but is stored anyway, because it's the amount fixed at checkout. All three rules apply: the lines are the source of truth, the header is written in the same transaction with a CHECK, and a periodic reconciliation query must return zero rows.
 
-Normalization and denormalization are placed inside the whole design process (access patterns, table templates, foreign keys, JSON, views) in [The data modeling process](/en/posts/quy-trinh-data-modeling-va-table-template), and applied to six real problems in [Data modeling case studies](/en/posts/data-modeling-case-study-da-ngon-ngu-sap-xep-lich).
+[The data modeling process](/en/posts/quy-trinh-data-modeling-va-table-template) places normalization and denormalization inside the whole design process (access patterns, table templates, foreign keys, JSON, views). [Data modeling case studies](/en/posts/data-modeling-case-study-da-ngon-ngu-sap-xep-lich) applies them to six real problems.
 
 ## Exercises
 
 ### Exercise 1: Five "which normal form is this table in?" quizzes
 
-Five quizzes, with the tables described in words. The general recipe: (1) are all cells atomic, any repeating column groups → 1NF; (2) is the PK composite, does any column depend on only part of it → 2NF; (3) is there a chain `PK → X → Y` where X isn't a key → 3NF.
+Five quizzes, with the tables described in words. The general recipe:
+
+- (1) Are all cells atomic, any repeating column groups → 1NF.
+- (2) Is the PK composite, does any column depend on only part of it → 2NF.
+- (3) Is there a chain `PK → X → Y` where X isn't a key → 3NF.
 
 1. A volunteer registration table `Registration(RegistrationID PK, RegistrationDate, VolunteerID, LastName, FirstName, StreetAddress, City, State, Zip, Phone, Email)`. In the sample data, volunteer 101 (same name, address, phone and email) appears in two registrations.
 2. The same registration idea, but the address has one combined "City, State, Zip Code" column (e.g. `Aurora, IL 60505`), plus three columns `ActivityID1`, `ActivityID2`, `ActivityID3`.
@@ -347,9 +350,11 @@ The goal is to reduce redundancy and avoid update/insert/delete anomalies, so th
 :::
 
 :::interview[State 1NF, 2NF and 3NF in one sentence each.]{level=junior}
-**1NF: one atomic value per cell, no repeating groups. 2NF: plus every non-key column depends on the *whole* key. 3NF: plus no transitive dependencies.**
+**Each form adds one condition to the previous: atomic cells, dependence on the whole key, no transitive chains.**
 
-Transitive means a non-key column depends on the key through another non-key column.
+- 1NF: one atomic value per cell, no repeating groups.
+- 2NF: plus every non-key column depends on the *whole* key.
+- 3NF: plus no transitive dependencies. Transitive means a non-key column depends on the key through another non-key column.
 :::
 
 :::interview[Can a table with a single-column PK violate 2NF?]{level=junior}
@@ -365,7 +370,7 @@ You can't put an FK or uniqueness on individual tags. Searching by tag needs `LI
 :::
 
 :::interview[A table has columns `phone1`, `phone2`, `phone3` (or `ActivityID1..3`). Which normal form does it break? What about data repeated across rows?]{level=junior}
-**Numbered columns are a repeating group, which breaks 1NF. Data repeated across rows isn't a 1NF problem; it's the symptom of a 2NF or 3NF violation.**
+**Numbered columns are a repeating group, which breaks 1NF; data repeated across rows is the symptom of a 2NF or 3NF violation, not a 1NF problem.**
 
 - Repeating group: a fourth item needs a schema change, and searching by value needs an `OR` across columns. Fix it with a child table `(owner_id, value)`.
 - Repeated data (the same person's name and address in several rows): it depends on some other column rather than the key (partially or transitively), so it belongs in its own table.
@@ -380,7 +385,7 @@ Example: `(student, subject, teacher)` with `teacher → subject` is in 3NF beca
 :::
 
 :::interview[What is a multivalued dependency, and when is 4NF violated?]{level=mid}
-**`A ↠ B` holds when each A maps to a set of B values independent of the other columns. 4NF is violated when one table holds two independent sets for the same key.**
+**`A ↠ B` holds when each A maps to a set of B values independent of the other columns; 4NF is violated when one table holds two independent sets for the same key.**
 
 Example: employee × skill × language, which forces you to store the Cartesian product. The fix is one table per set.
 :::
@@ -424,14 +429,10 @@ The practical lesson: splitting a three-way table into three two-way tables is o
 :::interview[A 50-million-row production table violates 3NF. How do you split it without downtime?]{level=senior}
 **Use expand–contract (parallel change) over several deploys, with every step reversible.**
 
-1. Create the new table, which nothing reads yet.
-2. Make the code write to both the old column and the new table.
-3. Backfill old data in small batches (a few thousand rows each, with pauses) so you don't hold long locks or make replicas lag.
-4. Reconcile the two sources.
-5. Switch reads to the new table behind a feature flag so you can switch back.
-6. Stop writing the old column, and only then `DROP` it.
-
-For big `ALTER TABLE`s on MySQL, use online DDL (`ALGORITHM=INPLACE/INSTANT`) or gh-ost/pt-online-schema-change.
+1. Create the new table (nothing reads it yet); make the code write to both the old column and the new table.
+2. Backfill old data in small batches (a few thousand rows each, with pauses) so you don't hold long locks or make replicas lag.
+3. Reconcile the two sources, then switch reads to the new table behind a feature flag so you can switch back.
+4. Stop writing the old column, and only then `DROP` it. For big `ALTER TABLE`s on MySQL, use online DDL (`ALGORITHM=INPLACE/INSTANT`) or gh-ost/pt-online-schema-change.
 :::
 
 ## Useful phrases for interviews

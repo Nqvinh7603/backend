@@ -11,11 +11,10 @@ tags: [binary-tree, bst, heap, priority-queue, top-k, treemap]
 
 > Cụm bài **Luyện phỏng vấn thuật toán**: **1. Cây và heap** · [2. Đồ thị và quy hoạch động](/posts/do-thi-va-quy-hoach-dong)
 
-Chín bài phỏng vấn hay gặp về cây nhị phân, cây tìm kiếm nhị phân (BST) và heap, mỗi bài có đề ngắn gọn, cách nhận dạng, lời giải Java 21 đã chạy thử, độ phức tạp và edge case. Đọc xong, bạn nhìn đề là biết nên đệ quy, BFS hay dùng `PriorityQueue`. Nên đọc trước: [đệ quy và call stack](/posts/de-quy-va-tim-kiem-nhi-phan), [stack và queue](/posts/cau-truc-du-lieu), [TreeMap và Comparator](/posts/treemap-comparator-va-iterator).
+Chín bài phỏng vấn hay gặp về cây nhị phân, cây tìm kiếm nhị phân (BST) và heap. Mỗi bài có đề ngắn gọn, cách nhận dạng, lời giải Java 21 đã chạy thử, độ phức tạp và edge case. Đọc xong, bạn nhìn đề là biết nên đệ quy, BFS hay dùng `PriorityQueue`. Nên đọc trước: [đệ quy và call stack](/posts/de-quy-va-tim-kiem-nhi-phan), [stack và queue](/posts/cau-truc-du-lieu), [TreeMap và Comparator](/posts/treemap-comparator-va-iterator).
 
 :::summary
-- Hầu hết bài cây là đệ quy "hỏi hai con rồi gộp lại": chiều cao, đường kính, LCA đều cùng một khuôn, O(n).
-- DFS dùng stack (hoặc call stack), BFS dùng queue; đề có chữ "theo tầng", "gần gốc nhất" thì nghĩ ngay BFS.
+- Bài cây hay là đệ quy "hỏi hai con rồi gộp" (chiều cao, đường kính, LCA), O(n); "theo tầng", "gần gốc nhất" thì dùng BFS.
 - BST: duyệt inorder ra dãy tăng. Kiểm tra BST phải truyền **khoảng (min, max)** xuống, không chỉ so với con trực tiếp.
 - `PriorityQueue` mặc định là **min-heap**; max-heap dùng `Comparator.reverseOrder()`. `offer`/`poll` O(log n), `peek` O(1).
 - Top-K lớn nhất: giữ min-heap kích thước K, O(n log K). Median của luồng: hai heap lệch nhau tối đa 1 phần tử.
@@ -133,6 +132,8 @@ class TreeNode {
 
 **Ý tưởng:** bản đệ quy chép định nghĩa. Bản lặp thay call stack bằng `ArrayDeque` (xem [vì sao không dùng `Stack`](/posts/java-collections-ben-trong-jdk)): inorder đi trái hết cỡ, lấy ra, rẽ phải; preorder đẩy con phải trước để con trái ra trước.
 
+::::deep[Lời giải inorder bằng ArrayDeque]
+
 ```java
 import java.util.*;
 
@@ -180,6 +181,8 @@ public class Main {
     }
 }
 ```
+
+::::
 
 ::::deep[Bản đệ quy và preorder bằng stack]
 ```java
@@ -256,6 +259,8 @@ Cây không cân bằng có thể sâu bằng số nút. Mình đo trên JDK 21,
 
 **Ý tưởng:** BFS với queue. Mẹo quan trọng: đọc `queue.size()` **trước** vòng for, đó chính là số nút của tầng hiện tại.
 
+::::deep[Lời giải duyệt theo tầng]
+
 ```java
 import java.util.*;
 
@@ -306,6 +311,8 @@ public class Main {
 }
 ```
 
+::::
+
 **Độ phức tạp:** O(n) thời gian, O(w) bộ nhớ với w là độ rộng lớn nhất (cỡ n/2 ở tầng cuối cây đầy đủ).
 
 **Edge case:** cây rỗng; cây lệch. Cùng khuôn: nhìn cây từ bên phải, duyệt zigzag, độ sâu nhỏ nhất.
@@ -315,6 +322,8 @@ public class Main {
 **Đề:** tính chiều cao của cây (số nút trên đường dài nhất từ gốc tới lá), và đường kính (số cạnh của đường dài nhất giữa hai nút bất kỳ).
 
 **Ý tưởng:** khuôn "hỏi hai con rồi gộp". Đường dài nhất **đi qua** một nút dài `height(trái) + height(phải)` cạnh; tính chiều cao từ dưới lên và cập nhật kỷ lục trên đường đi, chỉ một lần duyệt.
+
+::::deep[Lời giải chiều cao và đường kính]
 
 ```java
 import java.util.*;
@@ -368,6 +377,8 @@ public class Main {
     }
 }
 ```
+
+::::
 
 **Độ phức tạp:** O(n) thời gian, O(h) bộ nhớ. Gọi `maxDepth` riêng cho từng nút thì thành O(n²) với cây lệch.
 
@@ -437,7 +448,7 @@ Cây gốc `5`, con trái `4`, con phải `6`, và `6` có con trái `3`. Mọi 
 
 ### 2.2. Tổ tiên chung gần nhất (tương tự LeetCode 236, 235)
 
-**Đề:** cho hai nút `p`, `q` trong cây, tìm tổ tiên chung thấp nhất (LCA, lowest common ancestor), tức nút sâu nhất có cả `p` và `q` trong cây con của nó (một nút được tính là tổ tiên của chính nó).
+**Đề:** cho hai nút `p`, `q` trong cây, tìm tổ tiên chung thấp nhất (LCA, lowest common ancestor). Đó là nút sâu nhất có cả `p` và `q` trong cây con của nó (một nút được tính là tổ tiên của chính nó).
 
 **Ý tưởng với cây thường:** hỏi hai con. Cả hai bên đều thấy một nút thì nút hiện tại là điểm rẽ, chính là LCA; chỉ một bên thấy thì đẩy kết quả bên đó lên.
 
@@ -637,6 +648,8 @@ Dữ liệu ở database thì để `ORDER BY ... LIMIT K` có index làm (xem [
 
 **Ý tưởng:** heap chứa nút đầu của mỗi danh sách. Lấy nút nhỏ nhất ra nối vào kết quả, rồi đẩy nút kế tiếp của nó vào heap; heap không bao giờ quá k phần tử. Đây là bước "gộp k đường" của [external sort](/posts/thuat-toan-co-ban-phan-2).
 
+::::deep[Lời giải gộp K danh sách]
+
 ```java
 import java.util.*;
 
@@ -681,6 +694,8 @@ public class Main {
     }
 }
 ```
+
+::::
 
 **Độ phức tạp:** O(N log k) với N là tổng số nút; O(k) bộ nhớ.
 
@@ -945,7 +960,7 @@ Gộp từng cặp (chia đôi như merge sort) cũng đạt O(N log k) và khô
 ### Senior
 
 :::interview[Thiết kế median của luồng số. Nếu dữ liệu quá lớn cho RAM thì sao?]{level=senior}
-**Hai heap: max-heap cho nửa nhỏ, min-heap cho nửa lớn, lệch nhau tối đa một phần tử. Thêm O(log n), đọc median O(1).**
+**Hai heap (max-heap cho nửa nhỏ, min-heap cho nửa lớn, lệch nhau tối đa một phần tử): thêm O(log n), đọc median O(1).**
 
 Khi không giữ được hết dữ liệu:
 

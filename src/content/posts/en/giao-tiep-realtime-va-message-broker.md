@@ -14,14 +14,13 @@ tags: [system-design, websocket, mqtt, kafka, rabbitmq, fraud-detection]
 Part 1 covered synchronous calls between backends. This part takes the other two directions: backends talking through a message broker, and servers pushing data to browsers or devices on their own. It ends with a fraud detection case study, where both styles of communication show up in one design.
 
 :::summary
-- Kafka is an **event streaming platform**: high throughput, keeps messages for replay, scales by partition. RabbitMQ is a **message broker**: flexible routing, TTL, delays, deletes messages once processed.
+- Kafka (**event streaming**): high throughput, keeps messages for replay, scales by partition. RabbitMQ (**message broker**): flexible routing, TTL, delays, deletes once processed.
 - Kafka **does** have exactly-once within Kafka (idempotent producer + transactions), which often gets left out.
-- Server-to-client push: polling < long polling < SSE (one-way) < WebSocket (two-way). Pick the simplest one that's enough.
+- Server-to-client push: polling < long polling < SSE (one-way) < WebSocket (two-way, stateful so hard to scale). Pick the simplest one that's enough.
 - Broadcasting to millions of devices: an MQTT broker with topics and QoS; browsers speak MQTT over WebSocket.
 - QUIC runs over UDP and retransmits its own packets, so one lost packet only blocks one stream.
-- Trap #1: WebSocket is stateful, so scaling it is a message-routing problem between nodes, not just adding machines.
 
-**Picture it:** Kafka is a diary anyone can reread from any page; RabbitMQ is a post office that sorts letters into the right boxes and throws the envelopes away; WebSocket is a phone call that stays open.
+**Picture it:** Kafka is a diary anyone can reread from any page. RabbitMQ is a post office that sorts letters into the right boxes and throws the envelopes away. WebSocket is a phone call that stays open.
 :::
 
 ::::sheet
@@ -89,7 +88,7 @@ flowchart TD
 
 ## 1. Async between backends: Kafka or RabbitMQ
 
-**Key idea:** both are message brokers, but Kafka leans toward event streaming (high throughput, retention, acceptable latency), while RabbitMQ leans toward routing and queue features (routing keys, TTL, delays, RPC).
+**Key idea:** both are message brokers, but they lean different ways. Kafka leans toward event streaming (high throughput, retention, acceptable latency), while RabbitMQ leans toward routing and queue features (routing keys, TTL, delays, RPC).
 
 | | Kafka | RabbitMQ |
 | --- | --- | --- |
@@ -111,7 +110,7 @@ The commonly quoted throughput figures (Kafka ~10M, RabbitMQ ~500K messages/seco
 
 ## 2. Servers pushing data to clients
 
-**Key idea:** HTTP is client asks, server answers. For the server to notify on its own there are four ways, from simple to powerful: polling, long polling, Server-Sent Events, WebSocket. Choose the simplest one that meets the need.
+**Key idea:** HTTP is client asks, server answers. For the server to notify on its own there are four ways, from simplest to most capable: polling, long polling, Server-Sent Events, WebSocket. Choose the simplest one that meets the need.
 
 | Method | How it works | Fits | Weakness |
 | --- | --- | --- | --- |
@@ -150,7 +149,7 @@ If the client only **receives** (notifications, stock prices, job progress), cho
 
 ## 3. Broadcasting to many devices: MQTT and order books
 
-**Key idea:** when one event must reach thousands to millions of devices (switch on every IoT device, update the order book for everyone watching), use publish/subscribe through a broker, such as MQTT. Browsers speak MQTT over WebSocket.
+**Key idea:** when one event must reach thousands to millions of devices, use publish/subscribe through a broker, such as MQTT. Typical cases: switch on every IoT device, update the order book for everyone watching. Browsers speak MQTT over WebSocket.
 
 **MQTT** is a lightweight pub/sub protocol built for weak devices and flaky networks: clients subscribe to **topics** (e.g. `home/42/light`), and the broker (EMQX, Mosquitto, HiveMQ) delivers messages to every subscriber. The smallest header is only 2 bytes; it's asynchronous and supports broadcast.
 
@@ -173,7 +172,7 @@ An **order book** (an exchange's list of buy and sell orders) changes hundreds o
 
 **Key idea:** QUIC runs over UDP, merges the transport and TLS 1.3 handshakes so connections start faster, and keeps streams independent so a lost packet doesn't block other streams. It underlies HTTP/3, and EMQX uses it for MQTT on mobile networks.
 
-- **Performance:** fewer round trips to connect (1 RTT, reconnects can be 0-RTT); no TCP head-of-line blocking; switching networks (Wi-Fi to 4G) keeps the connection thanks to connection IDs.
+- **Performance:** fewer round trips to connect (1 RTT, reconnects can be 0-RTT). No TCP head-of-line blocking. Switching networks (Wi-Fi to 4G) keeps the connection thanks to connection IDs.
 - **Weaknesses:** UDP isn't as optimized by routers and operating systems as TCP (some corporate networks still block UDP); per-packet encryption costs more CPU.
 
 :::pitfall[QUIC doesn't "resend lost TCP packets"]{level=mid}
@@ -184,14 +183,21 @@ The HTTP/1.1, 2 and 3 comparison is in the [web and HTTP](/en/posts/web-va-rest-
 
 ## 5. Case study: a payment fraud detection system
 
-**Key idea:** score risk **synchronously** in the payment path with a tight time budget, and compute features, learn from feedback and run investigations **asynchronously** through Kafka. The hardest decision is whether to let payments through or block them when scoring fails.
+**Key idea:** score risk **synchronously** in the payment path with a tight time budget. Compute features, learn from feedback and run investigations **asynchronously** through Kafka. The hardest decision is whether to let payments through or block them when scoring fails.
 
 Below is a solution following the four steps.
 
 **Requirements.**
 
-- FRs (pick three): (1) score each transaction before charging and return allow, review or deny; (2) the risk team adds and edits rules without a deploy; (3) record feedback (chargebacks, reported stolen cards) to improve the model.
-- NFRs: scoring p99 < 100 ms (the whole payment flow has a ~1 second budget); 99.99% availability for the scoring API; never score one transaction twice with two different outcomes; new rules take effect within 1 minute.
+- FRs (pick three):
+  - (1) score each transaction before charging and return allow, review or deny;
+  - (2) the risk team adds and edits rules without a deploy;
+  - (3) record feedback (chargebacks, reported stolen cards) to improve the model.
+- NFRs:
+  - scoring p99 < 100 ms (the whole payment flow has a ~1 second budget);
+  - 99.99% availability for the scoring API;
+  - never score one transaction twice with two different outcomes;
+  - new rules take effect within 1 minute.
 
 **Estimation.** 50 million transactions/day → ~600 TPS on average, peak ×5 ≈ 3K TPS. Each scoring reads ~20 counters (card transactions in the last hour, distinct cards per device...) → ~60K Redis commands/second at peak, which a small Redis cluster handles. Events ~1 KB × 50 million = 50 GB/day, ~18 TB/year into the analytics store.
 
@@ -229,7 +235,7 @@ flowchart LR
 - **Fail-open (allow):** customers aren't affected and revenue holds, but fraudsters can exploit exactly the moment scoring is down.
 - **Fail-closed (block):** perfectly safe, but every legitimate transaction is refused too, losing revenue and trust.
 
-A common balance is **conditional fail-open**. On timeout, the Payment service applies a minimal fallback rule set that runs inside it (amount limits, a local deny list): small transactions go through, large ones go to REVIEW or require extra authentication (OTP, 3-D Secure). And every transaction allowed this way is rescored asynchronously afterwards.
+A common balance is **conditional fail-open**. On timeout, the Payment service applies a minimal fallback rule set that runs inside it (amount limits, a local deny list). Small transactions go through, large ones go to REVIEW or require extra authentication (OTP, 3-D Secure). Every transaction allowed this way is rescored asynchronously afterwards.
 :::
 
 ::::deep[Velocity counters in Redis and how to present it in 45 minutes]
@@ -266,7 +272,11 @@ Metrics to watch in production: block rate, REVIEW rate, fraud that slipped thro
 
 ### Exercise 1: Choosing a push mechanism for three situations
 
-**Task:** choose polling, long polling, SSE, WebSocket or MQTT, and explain: (a) an unread-notification count on a website; (b) a document edited by many people at once; (c) a live football score for 1 million viewers in an app.
+**Task (my own):** choose polling, long polling, SSE, WebSocket or MQTT, and explain each case:
+
+- (a) an unread-notification count on a website;
+- (b) a document edited by many people at once;
+- (c) a live football score for 1 million viewers in an app.
 
 ::::deep[Solution to exercise 1]
 - **(a) SSE**, or polling every 30–60 seconds for maximum simplicity. The data is one-way and small, and a few seconds of delay is fine. SSE passes through any proxy and reconnects on its own.
@@ -327,13 +337,18 @@ Separate a gateway layer that only holds connections, keep a user → gateway ma
 :::
 
 :::interview[The fraud scoring system times out. Should the Payment service allow or block?]{level=senior}
-**Conditional fail-open: apply a minimal fallback rule set inside the Payment service, allow small transactions, require extra authentication or review for large ones, and rescore everything asynchronously.**
+**Conditional fail-open, then rescore everything asynchronously.**
+
+- The Payment service applies a minimal fallback rule set inside itself.
+- Small transactions go through; large ones require extra authentication or review.
 
 Blocking everything loses revenue every time scoring has an incident; allowing everything lets fraudsters strike exactly then. Track how often fail-open triggers as a key metric.
 :::
 
 :::interview[Why not compute all fraud features in the stream processor?]{level=senior}
-**Because the stream lags by hundreds of milliseconds to seconds, while fraudsters fire transactions very close together; the few most important counters must be incremented during scoring.**
+**Because the stream lags by hundreds of milliseconds to seconds, while fraudsters fire transactions very close together.**
+
+The few most important counters must be incremented during scoring.
 
 The rest (complex features, long windows) is fine to compute in the stream, since it's off the payment path.
 :::

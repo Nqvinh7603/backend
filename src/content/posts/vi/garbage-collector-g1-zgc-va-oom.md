@@ -12,11 +12,10 @@ tags: [garbage-collection, g1, zgc, outofmemoryerror, heap-dump]
 "G1 khác ZGC thế nào, khi nào dùng cái nào" và "heap còn trống mà app vẫn OOM là sao" là hai câu senior hay bị hỏi nhất về JVM. Bài này giải thích GC từ gốc (cái gì là rác), so các collector bằng số đo thật, rồi đi qua từng loại `OutOfMemoryError` và cách tìm nguyên nhân trên production. Nên đọc trước [các vùng nhớ của JVM](/posts/jvm-vung-nho-va-classloader).
 
 :::summary
-- Rác là object không còn đường đi từ GC root (biến cục bộ của thread đang chạy, field `static`, thread đang sống, JNI). Vòng tham chiếu không cứu được object nào.
+- Rác: object không còn đường đi từ GC root (biến cục bộ, field `static`, thread sống, JNI). Vòng tham chiếu không cứu được.
 - Heap chia thế hệ vì hầu hết object chết trẻ: Eden → Survivor → Old. Minor GC dọn young rẻ; dọn old đắt.
-- G1 (mặc định từ JDK 9) chia heap thành region, nhắm pause ~200 ms. ZGC làm gần hết việc song song với app, pause dưới 1 ms, đổi lại tốn CPU hơn.
-- Chọn GC theo mục tiêu: throughput (batch) → Parallel; cân bằng (đa số service) → G1; latency ổn định với heap lớn → ZGC.
-- Sáu loại OOM chỉ ra sáu chỗ khác nhau: heap, GC overhead, Metaspace, direct buffer, native thread, mảng quá lớn. Pod bị `OOMKilled` không phải OOM của Java.
+- G1 (mặc định từ JDK 9): region, nhắm pause ~200 ms. ZGC: song song với app, pause dưới 1 ms, tốn CPU hơn.
+- Sáu loại OOM chỉ sáu chỗ: heap, GC overhead, Metaspace, direct buffer, native thread, mảng quá lớn; `OOMKilled` của pod không phải OOM Java.
 - Bẫy số 1: tăng `-Xmx` để "chữa" leak chỉ làm app chết chậm hơn. Luôn bật `-XX:+HeapDumpOnOutOfMemoryError` và đọc heap dump.
 
 **Hình dung:** GC là người dọn phòng đi theo sợi dây từ cửa ra vào (GC root). Đồ nào còn buộc vào dây thì giữ, đồ không buộc thì vứt, kể cả hai món buộc vào nhau. Serial bắt cả nhà ra ngoài rồi mới dọn; ZGC dọn trong lúc mọi người vẫn đi lại, chỉ xin đứng yên một tích tắc.
@@ -141,7 +140,7 @@ Hệ quả: "memory leak" trong Java không phải quên `free`, mà là **còn 
 - **Old đầy**: G1 chạy mixed GC (dọn young cùng một phần old); nếu không kịp thì Full GC dừng toàn bộ, chậm nhất.
 
 :::pitfall[Premature promotion: object trung hạn làm old đầy]{level=senior}
-Object sống "vừa vừa" (session vài phút, batch đang xử lý, buffer của request chậm) sống qua vài minor GC rồi bị đẩy lên old, ở đó nó chết nhưng chỉ được dọn ở GC đắt. Dấu hiệu trong GC log: old tăng đều dù tải ổn định, mixed/full GC dày dần.
+Object sống "vừa vừa" (session vài phút, batch đang xử lý, buffer của request chậm) sống qua vài minor GC rồi bị đẩy lên old. Ở đó nó chết nhưng chỉ được dọn ở GC đắt. Dấu hiệu trong GC log: old tăng đều dù tải ổn định, mixed/full GC dày dần.
 
 Cách nghĩ đúng: sửa code trước (giới hạn cache, không giữ buffer lớn qua nhiều request, phân trang thay vì nạp hết), chỉ chỉnh kích thước young khi đã có log chứng minh. Với G1, đừng đặt cứng `-Xmn` vì nó vô hiệu hoá việc G1 tự co giãn young để đạt pause mục tiêu.
 :::
@@ -169,14 +168,14 @@ Thí nghiệm: chương trình giữ khoảng 120 MB dữ liệu sống (cửa s
 | G1 | 797–1278 ms | 33 ms | 33 ms |
 | ZGC (generational) | 367–389 ms | 4,8 ms | 0,006 ms |
 
-Đọc số cho đúng: đây là tải tổng hợp nhỏ trên máy dư core, nên ZGC chạy nhanh nhất ở đây nhờ dùng core rảnh để GC song song; trên máy ít core hoặc CPU đã bận, ZGC sẽ tranh CPU với app và throughput thường thấp hơn G1/Parallel vài phần trăm. Pause của ZGC đo bằng micro giây, nhưng app vẫn có khoảng dừng ~5 ms do lập lịch thread và việc cấp phát chờ GC. Kết luận đáng nhớ là **hình dạng**: pause của Serial/Parallel/G1 tăng theo lượng dữ liệu sống, của ZGC thì không.
+Đọc số cho đúng: đây là tải tổng hợp nhỏ trên máy dư core. ZGC chạy nhanh nhất ở đây nhờ dùng core rảnh để GC song song. Trên máy ít core hoặc CPU đã bận, ZGC sẽ tranh CPU với app và throughput thường thấp hơn G1/Parallel vài phần trăm. Pause của ZGC đo bằng micro giây, nhưng app vẫn có khoảng dừng ~5 ms do lập lịch thread và việc cấp phát chờ GC. Kết luận đáng nhớ là **hình dạng**: pause của Serial/Parallel/G1 tăng theo lượng dữ liệu sống, của ZGC thì không.
 
 ::::deep[ZGC qua các phiên bản và vì sao nó không cần dừng để dời object]
 - JDK 11: ZGC thử nghiệm. JDK 15: dùng production. JDK 21: thêm chế độ generational (`-XX:+ZGenerational`). JDK 23: generational là mặc định. JDK 24: bỏ hẳn chế độ không thế hệ. Tài liệu ghi "ZGC pause < 10 ms, Java 11+" là mô tả bản đầu; bản hiện nay thường dưới 1 ms.
 - **Colored pointer**: vài bit của mỗi tham chiếu 64-bit cho biết trạng thái (đã mark, đã dời chưa).
 - **Load barrier**: mỗi lần app đọc một tham chiếu từ heap, một đoạn code nhỏ kiểm tra màu; nếu object đã bị dời, barrier sửa tham chiếu sang chỗ mới ngay lúc đó. Nhờ vậy GC dời object trong khi app đang chạy.
 - Cái giá: barrier tốn vài phần trăm CPU ở mọi lần đọc tham chiếu, và GC thread chạy song song chiếm thêm core. Nếu tốc độ cấp phát vượt tốc độ dọn, thread cấp phát bị chặn (allocation stall), log ghi `Allocation Stall`; cách chữa là thêm heap hoặc giảm cấp phát.
-- G1 dùng write barrier (ghi nhận tham chiếu từ old sang young vào remembered set) và vẫn phải dừng app khi chép region; đó là lý do pause của G1 tăng theo dữ liệu sống trong các region được chọn.
+- G1 dùng write barrier (ghi nhận tham chiếu từ old sang young vào remembered set) và vẫn phải dừng app khi chép region. Đó là lý do pause của G1 tăng theo dữ liệu sống trong các region được chọn.
 ::::
 
 :::tradeoff[G1 hay ZGC cho một service Spring Boot]{level=senior}
@@ -254,7 +253,7 @@ Gặp `OOMKilled` mà heap trông bình thường: heap + metaspace + thread sta
 
 ## 6. Tìm memory leak trên production
 
-**Ý chính:** xác nhận bằng số (old sau GC tăng mãi), chụp heap dump, mở bằng Eclipse MAT, nhìn dominator tree theo retained size, rồi lần theo đường tới GC root để biết ai đang giữ.
+**Ý chính:** xác nhận bằng số (old sau GC tăng mãi) rồi chụp heap dump. Mở bằng Eclipse MAT, nhìn dominator tree theo retained size, rồi lần theo đường tới GC root để biết ai đang giữ.
 
 1. **Xác nhận**: heap sau mỗi GC lớn dần qua nhiều giờ dù tải không đổi (dashboard hoặc GC log). Heap dùng nhiều nhưng sau GC trở về mức cũ thì không phải leak.
 2. **Xem nhanh không dừng app**: `jcmd <pid> GC.class_histogram | head -20` hai lần cách nhau vài phút; class nào tăng số instance là nghi phạm.
@@ -367,7 +366,14 @@ Mẫu log của ZGC (JDK 25) cho thấy pause đo bằng micro giây:
 [0.031s][info][gc,phases] GC(0) Y: Pause Relocate Start 0.006ms
 ```
 
-Vì sao số có thể khác: số core (ZGC và G1 mark song song cần core rảnh), JDK (ZGC trên JDK 21 mặc định chưa generational), JIT có thể xoá cấp phát `garbage` nhờ escape analysis (nên phải ghi vào `garbage[0]`), và đo bằng vòng lặp không thay được JMH hay load test thật. Điều nên rút ra: pause của các collector dừng-để-chép tăng theo dữ liệu sống, của ZGC thì gần như không; còn throughput phải đo trên tải thật.
+Vì sao số có thể khác:
+
+- Số core: ZGC và G1 mark song song cần core rảnh.
+- JDK: ZGC trên JDK 21 mặc định chưa generational.
+- JIT có thể xoá cấp phát `garbage` nhờ escape analysis (nên phải ghi vào `garbage[0]`).
+- Đo bằng vòng lặp không thay được JMH hay load test thật.
+
+Điều nên rút ra: pause của các collector dừng-để-chép tăng theo dữ liệu sống, của ZGC thì gần như không; còn throughput phải đo trên tải thật.
 ::::
 
 ## Ghi nhớ
@@ -395,7 +401,7 @@ Vì dựa trên reachability, hai object trỏ lẫn nhau mà không ai từ roo
 :::
 
 :::interview[G1 và ZGC khác nhau thế nào? Khi nào bạn chọn ZGC?]{level=senior}
-**G1 chia heap thành region và chép object khi dừng app, nhắm pause ~200 ms; ZGC dời object song song với app nhờ load barrier, pause dưới 1 ms gần như không phụ thuộc heap, đổi lại tốn CPU hơn.**
+**G1 chia heap thành region, chép object khi dừng app, nhắm pause ~200 ms; ZGC dời object song song nhờ load barrier, pause dưới 1 ms gần như không phụ thuộc heap, tốn CPU hơn.**
 
 G1 là mặc định tốt cho đa số service: throughput cao, ít CPU phụ. Chọn ZGC khi GC pause hiện rõ trong p99 (khớp GC log với latency spike), heap lớn hàng chục GB, hoặc SLO latency chặt, và máy dư CPU 10–20%. Quyết định bằng load test so p99, CPU, throughput. Lưu ý phiên bản: ZGC generational từ JDK 21, là chế độ duy nhất từ JDK 24.
 :::
@@ -403,17 +409,19 @@ G1 là mặc định tốt cho đa số service: throughput cao, ít CPU phụ. 
 :::interview[Humongous object trong G1 là gì và vì sao nó gây vấn đề?]{level=senior}
 **Object lớn từ nửa region trở lên được cấp phát thẳng vào các region liên tiếp riêng (humongous region), bỏ qua Eden.**
 
-Vấn đề: tốn trọn region dù chỉ dùng một phần (phân mảnh), cần nhiều region liền nhau nên dễ kích hoạt GC hay Full GC khi heap còn chỗ nhưng rời rạc, và mỗi lần cấp phát humongous có thể khởi động một chu kỳ mark. Gặp nhiều trong log (`Humongous Allocation`): giảm mảng/buffer lớn (đọc stream thay vì `byte[]` cả file, chia batch), hoặc tăng `-XX:G1HeapRegionSize` (1–512 MB từ JDK 18).
+Vấn đề: tốn trọn region dù chỉ dùng một phần (phân mảnh); cần nhiều region liền nhau nên dễ kích hoạt GC hay Full GC khi heap còn chỗ nhưng rời rạc. Mỗi lần cấp phát humongous có thể khởi động một chu kỳ mark. Gặp nhiều trong log (`Humongous Allocation`): giảm mảng/buffer lớn (đọc stream thay vì `byte[]` cả file, chia batch), hoặc tăng `-XX:G1HeapRegionSize` (1–512 MB từ JDK 18).
 :::
 
 :::interview[Heap còn trống mà app vẫn OutOfMemoryError. Có thể là những loại nào?]{level=senior}
 **Những OOM không phải của heap: `Metaspace`, `Cannot reserve ... direct buffer memory`, `unable to create native thread`, hoặc `Requested array size exceeds VM limit`; và nếu pod bị kill với exit 137 thì là `OOMKilled` của kernel, không phải OOM của Java.**
 
-Đọc phần sau dấu hai chấm để biết vùng nào. Metaspace: class sinh động hoặc loader leak. Direct buffer: Netty/NIO, chỉnh `MaxDirectMemorySize`. Native thread: pool không giới hạn, `ulimit`/`pids.max`. `OOMKilled`: tổng RSS (heap + metaspace + stack + direct + code cache) vượt limit, giảm `MaxRAMPercentage` và đo bằng NMT.
+Đọc phần sau dấu hai chấm để biết vùng nào. Metaspace: class sinh động hoặc loader leak; direct buffer: Netty/NIO, chỉnh `MaxDirectMemorySize`. Native thread: pool không giới hạn, `ulimit`/`pids.max`. `OOMKilled`: tổng RSS (heap + metaspace + stack + direct + code cache) vượt limit, giảm `MaxRAMPercentage` và đo bằng NMT.
 :::
 
 :::interview[Bạn nghi service bị memory leak trên production. Bạn làm gì, theo thứ tự?]{level=senior}
-**Xác nhận bằng số (heap sau GC tăng đều nhiều giờ), so `GC.class_histogram` hai thời điểm, lấy heap dump từ một instance đã rút khỏi traffic, phân tích dominator tree và path to GC roots trong MAT, sửa rồi chứng minh bằng soak test.**
+**Xác nhận leak bằng số, lấy heap dump từ một instance đã rút khỏi traffic, phân tích trong MAT, sửa rồi chứng minh bằng soak test.**
+
+Chi tiết: heap sau GC tăng đều nhiều giờ; so `GC.class_histogram` hai thời điểm; trong MAT xem dominator tree và path to GC roots.
 
 Trong lúc chờ sửa có thể giảm thiệt hại bằng restart định kỳ hoặc tăng heap, nhưng nói rõ đó là băng dán. Nguồn leak hay gặp: cache không giới hạn, ThreadLocal không remove, listener không gỡ, collection trong bean singleton chỉ thêm, kết quả query không phân trang. Nhắc bảo mật: heap dump chứa dữ liệu thật.
 :::
@@ -440,10 +448,10 @@ Bản chất giống `Java heap space`: dữ liệu sống gần bằng heap (le
 :::
 
 :::interview[Service Java trên production lên 100% CPU hoặc treo không trả lời. Bạn điều tra thế nào?]{level=senior}
-**Tách hai trường hợp trước: CPU cao là có thread đang chạy (vòng lặp, GC, regex), treo mà CPU thấp là thread đang chờ (lock, deadlock, pool cạn, I/O không timeout). Sau đó lấy thread dump vài lần, cách nhau vài giây.**
+**Tách hai trường hợp: CPU cao là có thread đang chạy, treo mà CPU thấp là thread đang chờ; sau đó lấy thread dump vài lần, cách nhau vài giây.**
 
-1. CPU cao: `top -H -p <pid>` tìm thread ngốn CPU, đổi tid sang hex (`printf '%x' <tid>`), tìm `nid=0x...` trong `jcmd <pid> Thread.print`. Là thread GC thì xem GC log; thường heap gần đầy.
-2. Treo: ba dump cách nhau 5–10 giây; thread đứng ở cùng frame `BLOCKED`/`WAITING` qua cả ba lần là thủ phạm. Dump tự báo deadlock; pool cạn thấy rõ khi mọi worker cùng chờ connection pool hay một HTTP call. Có virtual thread thì dùng `jcmd <pid> Thread.dump_to_file -format=json`.
+1. CPU cao (vòng lặp, GC, regex): `top -H -p <pid>` tìm thread ngốn CPU, đổi tid sang hex (`printf '%x' <tid>`), tìm `nid=0x...` trong `jcmd <pid> Thread.print`. Là thread GC thì xem GC log; thường heap gần đầy.
+2. Treo (lock, deadlock, pool cạn, I/O không timeout): ba dump cách nhau 5–10 giây; thread đứng ở cùng frame `BLOCKED`/`WAITING` qua cả ba lần là thủ phạm. Dump tự báo deadlock; pool cạn thấy rõ khi mọi worker cùng chờ connection pool hay một HTTP call. Có virtual thread thì dùng `jcmd <pid> Thread.dump_to_file -format=json`.
 3. Chưa rõ thì ghi profile: JFR (`jcmd <pid> JFR.start duration=60s filename=x.jfr`, overhead thấp, mở bằng JMC) hoặc async-profiler để có flame graph CPU, lock, allocation.
 4. Chạy trong container thì kiểm CPU throttling của cgroup trước khi kết luận code chậm.
 :::

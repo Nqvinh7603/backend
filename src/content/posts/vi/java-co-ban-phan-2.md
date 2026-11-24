@@ -15,11 +15,10 @@ Bài này giải quyết hai việc mọi chương trình đều gặp: **làm m
 
 :::summary
 - `while` kiểm tra trước (có thể chạy 0 lần), `do-while` chạy trước (ít nhất 1 lần), `for` gom khởi tạo; điều kiện; cập nhật.
-- Sau `continue`: `for` chạy `i++` rồi mới kiểm tra; `while`/`do-while` nhảy thẳng tới điều kiện. Bẫy số 1: `continue` bỏ qua lệnh tăng biến, lặp vô hạn.
+- Bẫy số 1: `continue` trong `for` vẫn chạy `i++`; trong `while`/`do-while` nó nhảy thẳng tới điều kiện, bỏ qua lệnh tăng biến: lặp vô hạn.
 - Hai vòng lồng nhau thường là O(n²); với n = 10⁵ là 10¹⁰ phép tính, không chạy kịp.
-- Mỗi lời gọi hàm đẩy một stack frame (tham số, biến cục bộ, địa chỉ quay về) lên stack của thread; đệ quy quá sâu gây `StackOverflowError`.
-- Java **chỉ có pass-by-value**: với object, thứ được sao chép là tham chiếu. Sửa nội dung object thì caller thấy, gán lại tham số thì không.
-- Trade-off API: hàm âm thầm sửa tham số đầu vào là side effect dễ gây bug; nên trả về giá trị mới hoặc ghi rõ trong tên (`sortInPlace`).
+- Mỗi lời gọi hàm đẩy một stack frame (tham số, biến cục bộ, địa chỉ quay về); đệ quy quá sâu gây `StackOverflowError`.
+- Java **chỉ có pass-by-value**: với object, thứ được sao chép là tham chiếu. Sửa nội dung object thì caller thấy, gán lại thì không.
 
 **Hình dung:** truyền object vào hàm giống đưa người khác bản photo địa chỉ nhà bạn. Họ đến sơn lại nhà thì bạn thấy, còn họ sửa địa chỉ trên tờ giấy thì nhà bạn không chuyển đi đâu.
 :::
@@ -119,7 +118,7 @@ do {
 ```
 
 - `do-while` hợp với kiểu "hỏi người dùng cho tới khi nhập hợp lệ".
-- Bug vòng lặp thường nằm ở hai chỗ: **điều kiện sai** (dùng `<=` thay vì `<`, gây *off-by-one*, tức lệch một đơn vị) hoặc **thân vòng lặp không làm điều kiện thay đổi** (lặp vô hạn).
+- Bug vòng lặp thường nằm ở hai chỗ: **điều kiện sai** (`<=` thay vì `<`, gây *off-by-one*: lệch một đơn vị) hoặc **thân vòng lặp không đổi điều kiện** (lặp vô hạn).
 - Thân vòng lặp được phép rỗng, ví dụ `while (!ready()) ;`. Nhưng kiểu *chờ bận* này (busy-waiting, CPU quay liên tục chỉ để hỏi "xong chưa") ngốn CPU.
 
 ### for và for-each
@@ -483,7 +482,9 @@ static long lcm(long a, long b) { return a / gcd(a, b) * b; }   // không viết
 ```
 :::
 
-**9. Đếm số ước chẵn của N (N ≤ 10⁹, tối đa 100 test).** Duyệt từ 1 tới N là 10⁹ × 100 phép tính, quá chậm. Nhận xét: N lẻ thì không có ước chẵn. N chẵn thì mỗi ước chẵn có dạng `2k`, với `k` là ước của `N/2`, nên chỉ cần đếm ước của `N/2`, mất O(√N). Mẫu: N = 9 cho 0 (9 lẻ), N = 8 cho 3 (các ước chẵn 2, 4, 8).
+**9. Đếm số ước chẵn của N (N ≤ 10⁹, tối đa 100 test).** Duyệt từ 1 tới N là 10⁹ × 100 phép tính, quá chậm.
+
+Nhận xét: N lẻ thì không có ước chẵn. N chẵn thì mỗi ước chẵn có dạng `2k`, với `k` là ước của `N/2`, nên chỉ cần đếm ước của `N/2`, mất O(√N). Mẫu: N = 9 cho 0 (9 lẻ), N = 8 cho 3 (các ước chẵn 2, 4, 8).
 
 ::::deep[Lời giải bài 8–9: đọc nhiều test nhanh và đếm ước chẵn]
 ```java
@@ -516,7 +517,7 @@ Mình đã đối chiếu `countEvenDivisors` với cách vét cạn cho mọi n
 
 ### Bài tập vòng lặp
 
-Năm bài ngắn: tổng 1 tới 100 bằng `for`, in số chẵn từ 2 tới 20 bằng `while`, hỏi mật khẩu bằng `do-while` cho tới khi đúng, tìm số đầu tiên chia hết cho 7 trong 1..100 bằng `break`, in các số chẵn từ 1 tới 10 bằng `continue`.
+Năm bài ngắn: tổng 1 tới 100 bằng `for`, in số chẵn từ 2 tới 20 bằng `while`, hỏi mật khẩu bằng `do-while` cho tới khi đúng. Hai bài cuối: tìm số đầu tiên chia hết cho 7 trong 1..100 bằng `break`, in các số chẵn từ 1 tới 10 bằng `continue`.
 
 - **Dễ nhầm:** vòng lặp `if (i == 5) break;` hay bị đoán là in ra `1 2 4 5`. Đúng ra là `1 2 3 4`, vì `break` dừng trước khi in 5. `1 2 4 5` là kết quả của ví dụ `continue` bỏ qua 3.
 - Hệ thống thật không bao giờ so sánh mật khẩu dạng chữ: lưu hash (bcrypt, Argon2) rồi để thư viện kiểm tra.
@@ -553,13 +554,13 @@ for (int i = 1; i <= 10; i++) {
 Đề:
 
 1. Cho người dùng nhập liên tục điểm từ 0 tới 10 bằng `do-while`; điểm ngoài khoảng thì báo lỗi và bỏ qua bằng `continue`; nhập `-1` thì dừng. Cộng dồn tổng và đếm số điểm.
-2. Sau đó hiện menu bằng `switch`: 1 in điểm trung bình làm tròn 2 chữ số; 2 xếp loại học lực (từ 9: Xuất sắc, từ 8: Giỏi, từ 6,5: Khá, từ 5: Trung bình, dưới 5: Yếu); 3 thoát bằng `return`.
+2. Sau đó hiện menu bằng `switch`. Chọn 1: in điểm trung bình làm tròn 2 chữ số. Chọn 2: xếp loại học lực (từ 9: Xuất sắc, từ 8: Giỏi, từ 6,5: Khá, từ 5: Trung bình, dưới 5: Yếu). Chọn 3: thoát bằng `return`.
 
 Ba điểm cần để ý:
 
 - `continue` trong `do-while` nhảy tới **điều kiện** `while (score != STOP)`, không quay lại đầu thân vòng lặp. Nhập `-1` thì điều kiện sai, vòng lặp kết thúc mà không cộng `-1` vào tổng.
 - Trường hợp biên: nhập `-1` ngay từ đầu thì `count == 0`; chia cho 0 với `double` ra `NaN`, nên phải kiểm tra trước. Menu nằm trong vòng lặp để chọn được nhiều lần.
-- Senior sẽ cải tiến: tách `classify` và phép tính trung bình ra để unit test (cả các giá trị biên 5; 6,5; 8; 9), dùng `enum` cho học lực thay vì chuỗi, và không gọi `return` sâu trong `main` khi chương trình lớn dần: để `main` chỉ điều phối, logic nằm ở các hàm trả về giá trị.
+- Cải tiến của senior: tách `classify` và phép tính trung bình ra để unit test (cả các giá trị biên 5; 6,5; 8; 9). Dùng `enum` cho học lực thay vì chuỗi. Khi chương trình lớn dần, không gọi `return` sâu trong `main`: để `main` chỉ điều phối, logic nằm ở các hàm trả về giá trị.
 
 ::::deep[Lời giải Lab 02 và kết quả chạy thử]
 ```java
@@ -627,7 +628,7 @@ public class Lab02 {
 }
 ```
 
-Chạy với input `9, 5, -3, 11, abc, 8.5, -1` rồi chọn `1`, `2`, `7`, `3`: ba giá trị `-3`, `11`, `abc` bị từ chối, trung bình là `7.50`, xếp loại `Khá`, lựa chọn `7` bị báo không hợp lệ, `3` thoát.
+Chạy với input `9, 5, -3, 11, abc, 8.5, -1` rồi chọn `1`, `2`, `7`, `3`. Kết quả: ba giá trị `-3`, `11`, `abc` bị từ chối; trung bình là `7.50`, xếp loại `Khá`; lựa chọn `7` bị báo không hợp lệ, `3` thoát.
 ::::
 
 ## Ghi nhớ
@@ -685,7 +686,7 @@ Vì vậy hàm sửa được *nội dung* object mà caller đang trỏ tới, 
 :::
 
 :::interview[Effectively final là gì? Vì sao lambda chỉ dùng được biến cục bộ effectively final?]{level=mid}
-**Effectively final là biến không khai báo `final` nhưng chỉ được gán đúng một lần. Lambda chỉ sao chép giá trị biến cục bộ, nên compiler cấm gán lại để bản sao và bản gốc không lệch nhau.**
+**Effectively final là biến không khai `final` nhưng chỉ gán một lần; lambda chỉ sao chép giá trị biến cục bộ, nên compiler cấm gán lại để bản sao không lệch bản gốc.**
 
 Biến cục bộ nằm trên stack frame và có thể biến mất trước khi lambda chạy (ví dụ lambda chạy trên thread khác), nên lambda và anonymous class phải **sao chép giá trị** vào trong. Nếu cho gán lại, bản sao và biến gốc sẽ lệch nhau, gây bug khó hiểu. Field không bị giới hạn này vì lambda giữ `this` chứ không sao chép field.
 :::

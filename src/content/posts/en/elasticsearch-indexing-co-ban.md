@@ -9,17 +9,16 @@ series: backend-advanced
 tags: [elasticsearch, inverted-index, analyzer, doc-values, nested-mapping, full-text-search]
 ---
 
-A homestay search page has to match without diacritics ("nha go da lat" finds "Nhà gỗ Đà Lạt"), filter by guests, amenities, price and a 5 km radius, and sort by distance or relevance, all within a few tens of milliseconds. This post explains how Elasticsearch (ES) stores a document, then redesigns a homestay mapping and fixes what was wrong; I ran every mapping and query on Elasticsearch 8.15.3 (single node, Docker). Afterwards you'll be able to pick the right field type for each need and keep ES in sync with PostgreSQL.
+A homestay search page has to match without diacritics ("nha go da lat" finds "Nhà gỗ Đà Lạt") and filter by guests, amenities, price and a 5 km radius. Results sort by distance or relevance, all within a few tens of milliseconds. This post explains how Elasticsearch (ES) stores a document, then redesigns a homestay mapping and fixes what was wrong (run on Elasticsearch 8.15.3, single node, Docker). Afterwards you'll be able to pick the right field type for each need and keep ES in sync with PostgreSQL.
 
 Worth reading first: [Hands-on EXPLAIN ANALYZE in PostgreSQL](/en/posts/explain-analyze-postgres-thuc-hanh) (the part on `LIKE` and `pg_trgm`), to see where text search in a relational database runs out of steam.
 
 :::summary
-- The inverted index (term → documents) serves text search; doc values (document → value, columnar) serve sorting and aggregations; BKD trees serve numeric, date and geo ranges.
+- The inverted index (term → documents) serves text search; columnar doc values serve sorting and aggregations; BKD trees serve numeric, date and geo ranges.
 - `text` goes through an analyzer for search; `keyword` stays whole for filters, sorting and aggregations. Need both? Use a multi-field.
 - Search without diacritics: `lowercase` + `asciifolding`, plus an accented subfield boosted higher.
 - Arrays of objects must be `nested` if you filter several fields of one element; `object` flattens them and matches across elements.
-- ES is near real-time and a lagging copy of the DB: sync via outbox/CDC, `_id` = primary key, `version_type=external`.
-- Changing a mapping = new index + reindex + alias swap. Trap #1: trusting ES as the source of truth for data that must be consistent, like availability or money.
+- ES is a lagging (near real-time) copy of the DB via outbox/CDC; trap #1: treating it as the source of truth for availability or money.
 
 **Picture it:** ES is a book's back-of-the-book index (inverted index) plus a columnar spreadsheet (doc values), both rebuilt from the original book, which is PostgreSQL.
 :::
@@ -117,7 +116,7 @@ Each refresh creates a small segment; refreshing after every document creates th
 
 ## 3. Where a document goes
 
-**Key idea:** each field is stored in the structure that fits its queries: the inverted index for search, doc values for sorting and aggregations, BKD trees for ranges and geo, and `_source` for returning the original JSON.
+**Key idea:** each field lives in the structure that fits its queries: inverted index for search, doc values for sorting and aggregations, BKD trees for ranges and geo, `_source` for the original JSON.
 
 The architecture of the homestay search page:
 
@@ -181,13 +180,16 @@ The `standard` tokenizer also splits by syllable and doesn't understand compound
 
 A **normalizer** is the `keyword` equivalent: no tokenizing, only per-character filters such as `lowercase` and `asciifolding`. It lets a `term` query on `city` match whether the data says "Đà Lạt" or "da lat".
 
-If the content itself has translations (a homestay name in Vietnamese and English), give each language its own subfield with its own analyzer; how the database side stores them (a JSON column or a translation table, falling back to a default language) is in [Data modeling case studies](/en/posts/data-modeling-case-study-da-ngon-ngu-sap-xep-lich).
+If the content itself has translations (a homestay name in Vietnamese and English), give each language its own subfield with its own analyzer. How the database side stores them (a JSON column or a translation table, falling back to a default language) is in [Data modeling case studies](/en/posts/data-modeling-case-study-da-ngon-ngu-sap-xep-lich).
 
 ## 5. Designing the homestay mapping
 
 **Key idea:** make the mapping `strict`, pick each type by how the field is used (search, filter, sort, return only), and use one shard for a small index. A typical first-draft mapping gets three things wrong: `float_range` for an average price, an array of objects without `nested`, and 2 shards for a small index.
 
-That mapping still gets a lot right: text with a keyword subfield, a normalizer for property type, `geo_point`, images with `index: false`, bulk-loading tips. My rewrite, which I ran:
+The original gets a lot right: text with a keyword subfield, a normalizer for property type, `geo_point`, images with `index: false`, bulk-loading tips.
+
+::::deep[Rewritten homestay mapping (tested)]
+My rewrite, which I ran:
 
 ```json
 PUT homestays_v1
@@ -233,6 +235,8 @@ PUT homestays_v1
 }
 ```
 
+::::
+
 | Field / setting | Choice | Why |
 | --- | --- | --- |
 | `dynamic` | `strict` | unknown fields are rejected (`strict_dynamic_mapping_exception`) instead of ES guessing a type |
@@ -245,7 +249,7 @@ PUT homestays_v1
 
 ::::deep[Each choice in detail: dynamic mapping, currency, images, shard size]
 - **Dynamic mapping** is handy for experiments but often guesses wrong (numeric strings become `long`, dates become `text`) and can spawn thousands of fields when data has dynamic keys.
-- **Currencies with fractions**: use `scaled_float` (stored as an integer after multiplying by `scaling_factor`, compresses better than `float` and has no binary rounding surprises in comparisons) or store the smallest unit as a `long`.
+- **Currencies with fractions**: use `scaled_float` or store the smallest unit as a `long`. `scaled_float` is stored as an integer after multiplying by `scaling_factor`, compresses better than `float` and has no binary rounding surprises in comparisons.
 - **`images`**: queries on this field are rejected: "Cannot search on field [images] since it is not indexed nor has doc values".
 - **Shards**: Elastic's docs recommend 10–50 GB per shard and under roughly 200 million documents. Many small shards make every query fan out to more shards and cost heap for metadata.
 ::::
@@ -266,7 +270,7 @@ Data: h1 700k–1.2M, h2 500k–650k, h3 3M–5M.
 ::::
 
 :::pitfall[Using `float_range` for a single value breaks sorting and aggregations]{level=mid}
-Store an "average price" as `float_range` and you can't sort on it. On Elasticsearch 8.15, sorting on a range field returned internal byte strings as sort values, in an order unrelated to price; the current docs say sorting on range fields is rejected with a 400. Aggregations are limited to `histogram` and `cardinality`.
+Store an "average price" as `float_range` and you can't sort on it. On Elasticsearch 8.15, sorting on a range field returned internal byte strings as sort values, in an order unrelated to price. The current docs say sorting on range fields is rejected with a 400. Aggregations are limited to `histogram` and `cardinality`.
 
 A single price belongs in `long` (VND) or `scaled_float`; if you also need the price range, add a separate range field next to it.
 :::
@@ -294,7 +298,7 @@ The same room data `[{bed: double, guests: 2}, {bed: single, guests: 1}]`, store
 :::pitfall[An array of objects mapped as `object` gives wrong results when you filter several fields of one element]{level=mid}
 `object` flattens the array into one value array per field, so "bed = double and guests = 1" matches across two different elements. Use `nested` when you query several fields of the same element.
 
-The cost: each nested element is a hidden Lucene document (a homestay with 100 rooms becomes 101 documents), queries are slower, and the defaults cap you at 10,000 nested objects per document and 100 nested fields per index. A single object like `host` stays `object`.
+The cost: each nested element is a hidden Lucene document (a homestay with 100 rooms becomes 101 documents), so queries are slower. The defaults cap you at 10,000 nested objects per document and 100 nested fields per index. A single object like `host` stays `object`.
 :::
 
 ::::deep[Choosing how to store child data: nested, precomputed fields or a separate index]
@@ -349,7 +353,7 @@ Sorting by `name` fails with "Fielddata is disabled on [name]... Please use a ke
 :::pitfall[`from` + `size` can't page deeper than 10,000 hits]{level=mid}
 To serve `from=9990, size=10`, every shard sends its top 10,000 hits to the coordinating node, which merges them and throws away 9,990. That's why `index.max_result_window` defaults to 10,000 and deeper requests are rejected.
 
-For "load more" or iterating over many hits, use `search_after` with a unique sort value (add `homestay_id` as a tie-breaker) plus a point-in-time (PIT, a frozen view of the index) so results don't shift between pages. It's the same idea as keyset pagination in SQL.
+For "load more" or iterating over many hits, use `search_after` with a unique sort value (add `homestay_id` as a tie-breaker). Pair it with a point-in-time (PIT, a frozen view of the index) so results don't shift between pages. It's the same idea as keyset pagination in SQL.
 :::
 ::::
 
@@ -377,7 +381,14 @@ I tried it: writing version 17 succeeded, then writing 16 or rewriting 17 both r
 :::tradeoff[Changing a mapping: reindex into a new index behind an alias instead of editing in place]{level=mid}
 You can't change an existing field's type (`object` to `nested`, a different analyzer), and the primary shard count is fixed. Always have the application read and write through an **alias** (`homestays` → `homestays_v1`).
 
-To change the mapping: create `homestays_v2`, reindex (`_reindex` or re-run the load from the DB), have the sync pipeline write to both during the switch, move the alias to `v2` in one atomic `_aliases` call, and drop `v1` once you're sure. Without an alias, renaming the index means changing code everywhere, with downtime.
+To change the mapping:
+
+1. Create `homestays_v2`.
+2. Reindex (`_reindex` or re-run the load from the DB); during the switch, the sync pipeline writes to both.
+3. Move the alias to `v2` in one atomic `_aliases` call.
+4. Drop `v1` once you're sure.
+
+Without an alias, renaming the index means changing code everywhere, with downtime.
 :::
 
 ::::deep[Initial load of millions of documents with `_bulk`]
@@ -417,7 +428,7 @@ PUT reviews_v1
 The average rating and review count are computed in PostgreSQL (or by a periodic aggregation) and written to the homestay document's `rating` and `review_count`, so the search page never queries the review index. `content` keeps diacritics for accurate ranking, and `content.folded` drops them for people typing without them. I ran it: `multi_match` "chu nha than thien" on `["content^2", "content.folded"]` found the review "Phòng sạch, chủ nhà thân thiện" ("Clean room, friendly host").
 ::::
 
-### Exercise 2: Why did this homestay match?
+### Exercise 2: explain why this homestay matched
 
 Task: the query "homestay with a room for 4 guests with a double bed" returns a homestay that only has two rooms: `{bed: double, guests: 2}` and `{bed: bunk, guests: 4}`. Explain and fix it.
 
@@ -465,7 +476,7 @@ Searching a word means looking up the term and reading its list instead of scann
 ### Mid
 
 :::interview[What's inside an analyzer? How do you support Vietnamese search without diacritics?]{level=mid}
-**Character filters (0+) rewrite the string, a tokenizer (exactly 1) splits tokens, token filters (0+) change tokens. For diacritic-free search, use `lowercase` + `asciifolding` at both index and search time.**
+**Character filters (0+) rewrite the string, a tokenizer (exactly 1) splits tokens, token filters (0+) change tokens; for diacritic-free search, use `lowercase` + `asciifolding` at both index and search time.**
 
 `asciifolding` also maps `đ` to `d`. Keep an extra accented subfield and boost it so correctly accented matches rank first, because folding makes many different words collide.
 :::

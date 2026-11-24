@@ -17,9 +17,7 @@ Gọi HTTP đồng bộ đủ dùng rất lâu, cho tới khi một đơn hàng 
 - Request-response: latency là **tổng** các lần gọi, độ sẵn sàng là **tích**. Ba service 99,9% thì chuỗi còn ~99,7%.
 - Broker giải bốn bài toán: chờ nhau (bất đồng bộ), chết theo nhau (decoupling), thêm bên nhận (fan-out), traffic đột biến (làm phẳng tải).
 - Cái giá: eventual consistency, message trùng (consumer phải idempotent), thứ tự chỉ trong một partition, debug khó, thêm hệ thống phải vận hành.
-- Event là sự việc đã xảy ra, bất biến, phát lại được. Response chỉ dành cho một bên. Command là mệnh lệnh cho một bên cụ thể.
-- Chọn broker theo thứ tự: **delivery guarantee → chức năng → hiệu năng → mở rộng → hệ sinh thái**.
-- Đánh đổi chính: hiệu năng mua thêm được, đảm bảo giao nhận và chức năng thì không.
+- Chọn broker theo thứ tự: **delivery guarantee → chức năng → hiệu năng → mở rộng → hệ sinh thái**. Chỉ hiệu năng là mua thêm được.
 - Bẫy số 1: `save()` rồi `send()` là dual write, hai bên có thể lệch nhau. Dùng transactional outbox.
 
 **Hình dung:** gọi đồng bộ là gọi điện thoại, cả hai phải rảnh cùng lúc; broker là bưu điện, người gửi bỏ thư rồi đi, người nhận lấy khi sẵn sàng.
@@ -276,7 +274,7 @@ Cách chuẩn là **transactional outbox**: ghi event vào bảng `outbox` trong
 
 ::::deep[Hai lỗi thiết kế nữa: distributed monolith và publish giữa transaction]
 :::pitfall[Distributed monolith qua message bus]{level=senior}
-Một hệ thống mà service A publish command rồi **chờ** service B trả lời qua một topic khác, B lại chờ C, thì vẫn gắn chặt như gọi HTTP, chỉ là chậm hơn và khó debug hơn.
+Service A publish command rồi **chờ** service B trả lời qua một topic khác, B lại chờ C. Hệ thống đó vẫn gắn chặt như gọi HTTP, chỉ là chậm hơn và khó debug hơn.
 
 Dấu hiệu: deploy một service phải deploy kèm service khác, một topic chết thì cả hệ thống đứng, message đầy những field chỉ một consumer hiểu.
 
@@ -288,7 +286,7 @@ Lỗi ngược lại cũng hay gặp: nhét lời gọi publish hay HTTP vào **
 
 ## 7. Event khác response thế nào
 
-**Ý chính:** response là câu trả lời cho đúng một bên và có thể đổi theo thời gian; event là một sự việc đã xảy ra, bất biến, có giá trị cho nhiều bên và phát lại được.
+**Ý chính:** response là câu trả lời cho đúng một bên, có thể đổi theo thời gian; event là sự việc đã xảy ra, bất biến, phát lại được, có giá trị cho nhiều bên.
 
 | | Response | Event |
 | --- | --- | --- |
@@ -439,7 +437,7 @@ Nó hợp với thông báo mất cũng không sao (invalidate cache cục bộ,
 | **Pub/Sub** | at-most-once | Fire-and-forget: subscriber không online lúc publish thì không bao giờ nhận. Không lưu gì. |
 | **Streams** (`XADD`, `XREADGROUP`, `XACK`) | at-least-once | Có consumer group, danh sách message chưa ack (PEL), `XAUTOCLAIM` để lấy lại message của consumer đã chết. Gần nhất với Kafka trong Redis. |
 
-Khi nào chọn list, stream hay hẳn một broker cho một việc cụ thể, kèm pattern reliable queue và hàng đợi trễ bằng ZSET (cùng lỗi đọc-rồi-xoá làm xử lý trùng), xem [Redis: chọn cấu trúc dữ liệu cho bài toán thật](/posts/redis-cau-truc-du-lieu-thuc-te).
+Khi nào chọn list, stream hay hẳn một broker cho một việc cụ thể: xem [Redis: chọn cấu trúc dữ liệu cho bài toán thật](/posts/redis-cau-truc-du-lieu-thuc-te). Bài đó có thêm pattern reliable queue và hàng đợi trễ bằng ZSET (cùng lỗi đọc-rồi-xoá làm xử lý trùng).
 ::::
 
 ### 8.3. RabbitMQ
@@ -467,14 +465,21 @@ Chọn Kafka hay RabbitMQ cho giao tiếp giữa backend, cùng các cách đẩ
 Kafka là log phân tán: message được append vào partition và giữ theo retention (ngày, tuần, hoặc mãi mãi với log compaction), không xoá khi đọc. Mỗi consumer group tự giữ offset (vị trí đã đọc tới). Kafka phổ biến nhưng **không phải viên đạn bạc**.
 
 - **Được**: throughput rất cao, replay, nhiều nhóm consumer độc lập, thứ tự trong partition, hệ sinh thái lớn nhất (Connect, Streams, Schema Registry, nhiều dịch vụ managed).
-- **Mất**: latency không thấp nhất; không có sẵn routing phức tạp, delay message hay priority; số consumer song song bị giới hạn bởi số partition; vận hành cluster không đơn giản (dù KRaft từ Kafka 4.0 đã bỏ ZooKeeper).
+- **Mất**:
+  - latency không thấp nhất;
+  - không có sẵn routing phức tạp, delay message hay priority;
+  - số consumer song song bị giới hạn bởi số partition;
+  - vận hành cluster không đơn giản (dù KRaft từ Kafka 4.0 đã bỏ ZooKeeper).
 
 Ví dụ: Kafka làm đường vào cho 333K heartbeat/s, mỗi worker giữ timer theo partition.
 
 :::pitfall[Benchmark của người khác không trả lời được câu hỏi của bạn]{level=mid}
 Benchmark do vendor công bố thường chọn kích thước message, số partition, mức `acks`, cấu hình fsync và phần cứng có lợi cho sản phẩm của họ. "NATS nhanh hơn Kafka" hay "Pulsar chậm hơn Kafka" đều có thể đúng hoặc sai tuỳ cách đo.
 
-Hãy viết benchmark của riêng mình: đúng kích thước message thật, đúng mức đảm bảo cần (ví dụ `acks=all`, replication 3), đo p99 latency chứ không chỉ throughput trung bình, chạy đủ lâu để vượt qua page cache và có cả lúc một node chết.
+Hãy viết benchmark của riêng mình:
+- đúng kích thước message thật, đúng mức đảm bảo cần (ví dụ `acks=all`, replication 3);
+- đo p99 latency chứ không chỉ throughput trung bình;
+- chạy đủ lâu để vượt qua page cache, và có cả lúc một node chết.
 :::
 
 ## Bài tập
@@ -512,19 +517,19 @@ Nó giải bốn vấn đề của request-response: phải chờ (bất đồng
 :::
 
 :::interview[Queue (point-to-point) khác pub/sub thế nào?]{level=junior}
-**Queue: mỗi message chỉ được một consumer xử lý. Pub/sub: mỗi nhóm subscriber đều nhận đủ mọi message.**
+**Queue: mỗi message chỉ được một consumer xử lý; pub/sub: mỗi nhóm subscriber đều nhận đủ mọi message.**
 
 Trong queue, các consumer chia nhau việc. Kafka gộp cả hai: các consumer group khác nhau là pub/sub, các consumer trong cùng group là queue.
 :::
 
 :::interview[Push và pull khác nhau thế nào?]{level=junior}
-**Push: broker chủ động đẩy message tới consumer. Pull: consumer tự hỏi broker để lấy message.**
+**Push: broker chủ động đẩy message tới consumer; pull: consumer tự hỏi broker để lấy message.**
 
 RabbitMQ là push, có `prefetch` để giới hạn số message chưa ack. Kafka là pull (`poll`). Pull cho consumer tự kiểm soát tốc độ và gom batch, không bị dồn khi chậm. Push cho latency thấp hơn khi tải nhẹ nhưng cần cơ chế backpressure (báo bên gửi chậm lại).
 :::
 
 :::interview[At-most-once, at-least-once, exactly-once nghĩa là gì?]{level=junior}
-**At-most-once: có thể mất, không trùng. At-least-once: không mất, có thể trùng. Exactly-once: mỗi message có tác dụng đúng một lần.**
+**At-most-once: có thể mất, không trùng; at-least-once: không mất, có thể trùng; exactly-once: mỗi message có tác dụng đúng một lần.**
 
 - At-most-once: ack trước rồi mới xử lý.
 - At-least-once: xử lý xong rồi mới ack; crash giữa hai bước thì nhận lại.
@@ -534,7 +539,7 @@ RabbitMQ là push, có `prefetch` để giới hạn số message chưa ack. Kaf
 ### Mid
 
 :::interview[Event khác command và response thế nào?]{level=mid}
-**Event là sự việc đã xảy ra, bất biến, ai quan tâm thì nghe. Command là mệnh lệnh cho một bên cụ thể. Response là câu trả lời cho đúng bên đã hỏi.**
+**Event là sự việc đã xảy ra, bất biến, ai quan tâm thì nghe; command là mệnh lệnh cho một bên cụ thể; response là câu trả lời cho đúng bên đã hỏi.**
 
 Response đồng bộ, giá trị có thể đổi theo thời gian. Event đặt tên ở thì quá khứ (`OrderPlaced`), có giá trị cho nhiều service, bên phát không quan tâm ai xử lý. Command (`ReserveStock`) thường mong có kết quả.
 
@@ -542,7 +547,7 @@ Phân biệt rõ giúp thiết kế topic: event fan-out thoải mái, command t
 :::
 
 :::interview[Bạn chọn message broker theo tiêu chí nào và theo thứ tự nào?]{level=mid}
-**Delivery guarantee → chức năng → hiệu năng → khả năng mở rộng → hệ sinh thái. Hiệu năng mua thêm được, đảm bảo và chức năng thì không.**
+**Delivery guarantee → chức năng → hiệu năng → khả năng mở rộng → hệ sinh thái, vì hiệu năng mua thêm được còn đảm bảo và chức năng thì không.**
 
 - Delivery guarantee: nghiệp vụ chịu mất hay chịu trùng.
 - Chức năng: routing, delay, priority, replay, thứ tự, retention.
@@ -569,14 +574,10 @@ Relay giao at-least-once nên consumer phải idempotent (bảng processed messa
 :::interview[Thêm message broker vào hệ thống thì phải trả giá gì?]{level=senior}
 **Trả bằng eventual consistency, message trùng, thứ tự bị giới hạn và độ phức tạp vận hành.**
 
-- Eventual consistency mà nghiệp vụ phải chấp nhận.
-- Message trùng nên consumer phải idempotent.
-- Thứ tự chỉ trong một partition.
-- Poison message cần DLQ.
-- Schema message thành API phải versioning.
-- Debug cần tracing, và phải giám sát consumer lag.
-
-Thiết kế sai thì thành distributed monolith qua message bus.
+- Eventual consistency mà nghiệp vụ phải chấp nhận; message trùng nên consumer phải idempotent.
+- Thứ tự chỉ trong một partition; poison message cần DLQ.
+- Schema message thành API phải versioning; debug cần tracing, phải giám sát consumer lag.
+- Thiết kế sai thì thành distributed monolith qua message bus.
 :::
 
 :::interview[RabbitMQ và Kafka khác nhau về bản chất thế nào?]{level=senior}

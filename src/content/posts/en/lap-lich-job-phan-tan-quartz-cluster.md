@@ -12,15 +12,13 @@ tags: [quartz, job-scheduling, distributed-systems, batch, spring-boot]
 `@Scheduled` plus ShedLock is enough for "run one job a night on one pod". When you need dynamic schedules (users booking their own times), catch-up runs after missed times, or a job too big for one machine, you need a real scheduler and a way to split work. This post covers Quartz clustering and chunking big jobs. Read [cron jobs and @Scheduled](/en/posts/cron-job) first, especially the part about running on several instances.
 
 :::summary
-- Quartz separates **work** (Job, JobDetail) from **schedule** (Trigger); the JobStore keeps both, in RAM or in a database.
-- By default every run gets a **new Job instance**; state between runs lives in the JobDataMap, not in fields.
-- Cluster: every node shares the `QRTZ_*` tables and acquires triggers under the `QRTZ_LOCKS` row lock (`SELECT … FOR UPDATE`), so each firing runs on **one** node.
-- A node dying mid-run: other nodes notice via check-ins and re-run jobs marked `requestsRecovery`. So jobs must be idempotent.
-- Misfire: a trigger late by more than `misfireThreshold` (60 seconds by default) is handled by its misfire instruction: fire once now, do nothing, or fire them all.
-- A Quartz cluster does **not** split one job across nodes. For big jobs: a planner job splits work into chunks, and many workers claim chunks with a lease (`FOR UPDATE SKIP LOCKED`).
-- #1 trap: clock skew between nodes. A Quartz cluster requires synchronized clocks (NTP), or triggers fire at the wrong time and nodes get declared dead.
+- Quartz separates **work** (Job, JobDetail) from **schedule** (Trigger), kept in the JobStore. Every run gets a **new Job instance**: state goes in the JobDataMap.
+- Cluster: the `QRTZ_LOCKS` row lock makes each firing run on **one** node. Dead node: another re-runs `requestsRecovery` jobs, so jobs must be idempotent.
+- Misfire: a trigger late by more than `misfireThreshold` (default 60 seconds) follows its misfire instruction: fire once now, do nothing, or fire all.
+- A Quartz cluster does **not** split one job across nodes. Big jobs: a planner splits work into chunks; workers claim chunks with a lease (`FOR UPDATE SKIP LOCKED`).
+- Trap: clock skew between nodes. The cluster needs synchronized clocks (NTP), or triggers fire at the wrong time and nodes get declared dead.
 
-**Picture it:** Quartz is like a hospital rota: the schedule is in one shared book, whoever arrives first signs for a shift and works it; an operation too big for one surgeon is split by the head of department across several.
+**Picture it:** Quartz is like a hospital rota: the schedule is in one shared book, whoever arrives first signs for a shift and works it. An operation too big for one surgeon is split by the head of department across several.
 :::
 
 **At a glance:**
@@ -121,7 +119,7 @@ Whatever you pick, the scheduler only **triggers** the planner. 10 million email
 
 ## 1. The Quartz model
 
-**Key idea:** a Job is the code that runs; a JobDetail is a named "registration" of a Job with its data; a Trigger decides when it runs; the Scheduler dispatches onto a thread pool; the JobStore stores it all.
+**Key idea:** a Job is the code that runs, a JobDetail is a named "registration" of it (with data), a Trigger decides when, the Scheduler dispatches onto a thread pool, the JobStore stores it all.
 
 | Part | Role | Notes |
 | --- | --- | --- |
@@ -357,7 +355,7 @@ Run `java ChunkedJob.java` (JDK 21):
 chunks=1000 done=1000 doneTwice=0 retriedAfterCrash=1
 ```
 
-`synchronized` plays the database row lock; `owner` in `complete` is the fencing: if worker-3 was only slow (a long GC) rather than dead, by the time it returns the chunk belongs to someone else and its completion is rejected. But the emails it already sent can't be recalled, so each email send must still be idempotent by `campaign_id + user_id`.
+`synchronized` plays the database row lock. `owner` in `complete` is the fencing: if worker-3 was only slow (a long GC) rather than dead, by the time it returns the chunk belongs to someone else and its completion is rejected. But the emails it already sent can't be recalled, so each email send must still be idempotent by `campaign_id + user_id`.
 ::::
 
 ### Exercise 2: Choosing misfire instructions
@@ -367,7 +365,7 @@ The app is down from 01:00 to 04:00 for maintenance. Choose a misfire instructio
 ::::deep[Solution to Exercise 2]
 - **(a)** `FIRE_ONCE_NOW`: one sync at 04:00 picks up every order since the last checkpoint (kept in the JobDataMap or a table); no need to run 36 times.
 - **(b)** `DO_NOTHING`: a 03:00 digest sent at 04:00 might still be fine, but if the app only comes back at 10:00 a "morning digest" is pointless. If you still want a bounded late send, check inside the job: past 07:00, skip it.
-- **(c)** No period may be skipped, but don't rely on how many times Quartz catches up: the job reads "last day with interest computed" and computes each day up to yesterday, one transaction per day with a unique key `(account_id, date)`. With that, `FIRE_ONCE_NOW` is enough and any number of reruns is still correct.
+- **(c)** No period may be skipped, but don't rely on how many times Quartz catches up. The job reads "last day with interest computed" and computes each day up to yesterday, one transaction per day with a unique key `(account_id, date)`. With that, `FIRE_ONCE_NOW` is enough and any number of reruns is still correct.
 ::::
 
 ## Remember
@@ -389,15 +387,17 @@ One Job class can have many JobDetails (one per merchant), and one JobDetail can
 :::
 
 :::interview[Why does Quartz create a new Job instance for every run?]{level=junior}
-**So runs don't share state through fields: two triggers firing at once on one instance would race, and in a cluster a field in one JVM means nothing to another node.**
+**So runs don't share state through fields.**
 
-State needed between runs goes in the `JobDataMap` (stored in the JobStore) or in the business database.
+Two triggers firing at once on one instance would race. In a cluster, a field in one JVM means nothing to another node. State needed between runs goes in the `JobDataMap` (stored in the JobStore) or in the business database.
 :::
 
 ### Mid
 
 :::interview[How does a Quartz cluster make sure a job doesn't run on two nodes at once?]{level=mid}
-**The nodes share the `QRTZ_*` tables; to take due triggers a node must acquire the `TRIGGER_ACCESS` row lock in `QRTZ_LOCKS` with `SELECT … FOR UPDATE`, mark the triggers as acquired and then release it. Other nodes wait for the lock and then no longer see those triggers.**
+**To take due triggers, a node must acquire the `TRIGGER_ACCESS` row lock in `QRTZ_LOCKS` with `SELECT … FOR UPDATE`.**
+
+The nodes share the `QRTZ_*` tables. The lock holder marks the triggers as acquired and then releases it; other nodes wait for the lock and then no longer see those triggers.
 
 Conditions: `isClustered=true` on every node, distinct `instanceId`s, the same database, synchronized clocks, and no non-clustered instance pointing at the same tables. When a node dies, others notice via check-ins and re-run jobs marked `requestsRecovery`, so jobs must still be idempotent.
 :::
@@ -409,38 +409,40 @@ In a cluster the restriction holds across nodes because it's based on database s
 :::
 
 :::interview[What is a misfire in Quartz and how do you handle it?]{level=mid}
-**A trigger that missed its time by more than `misfireThreshold` (60 seconds by default), because the scheduler was down, threads were exhausted, or the previous run was still going. Quartz applies the trigger's misfire instruction: fire once now, do nothing, or fire every missed run.**
+**A trigger that missed its time by more than `misfireThreshold` (60 seconds by default); Quartz then applies the trigger's misfire instruction.**
 
-Choose by business meaning: syncs fire once; time-of-day messages are skipped; per-period work computes the missing periods from data rather than relying on the number of catch-up firings.
+Causes: the scheduler was down, threads were exhausted, or the previous run was still going. The instructions: fire once now, do nothing, or fire every missed run.
+
+Choose by business meaning: syncs fire once; time-of-day messages are skipped. Per-period work computes the missing periods from data rather than relying on the number of catch-up firings.
 :::
 
 ### Senior
 
 :::interview[A job emailing 10 million users takes 2 days. How do you redesign it?]{level=senior}
-**Split it into a planner job (run once, on one node) that divides users into chunks by id range, and many workers on many nodes claiming chunks with `FOR UPDATE SKIP LOCKED` and a lease; each email is idempotent by `campaign_id + user_id`; the overall rate is capped by the email provider's quota.**
+**Split it into a planner job that divides users into chunks, and many workers claiming chunks with a lease.**
 
+- The planner runs once, on one node, chunking users by id range; workers on many nodes claim chunks with `FOR UPDATE SKIP LOCKED`. Each email is idempotent by `campaign_id + user_id`.
 - 2 days for 10 million is ~17 ms per email sequentially: the bottleneck is network waiting, so parallelism is the right lever.
-- Redo the maths with the quota: 1,000 emails/s is nearly 3 hours; faster means a bigger plan or several providers.
-- Chunks carry status, attempt count, last error; a chunk that keeps failing stops for a human.
-- Track progress, ETA, an emergency stop; honour unsubscribes at send time.
+- The overall rate is capped by the email provider's quota: 1,000 emails/s is nearly 3 hours; faster means a bigger plan or several providers.
+- Chunks carry status, attempt count, last error; a chunk that keeps failing stops for a human. Track progress, ETA, an emergency stop; honour unsubscribes at send time.
 - Alternatives: one message per chunk on a queue, or Spring Batch remote partitioning.
 :::
 
 :::interview[When do you choose a Quartz cluster, ShedLock, or a Kubernetes CronJob?]{level=senior}
-**ShedLock when you just need "this fixed job runs on one instance"; Quartz when you need dynamic schedules created at runtime, catch-up runs, pause/reschedule via an API and node failover; a Kubernetes CronJob when the job is a standalone process that exits when done.**
+**ShedLock for a fixed job on one instance, Quartz for dynamic schedules and catch-up, a Kubernetes CronJob for a standalone process.**
 
-- ShedLock: light, one table, but no misfire handling and no dynamic schedules.
-- Quartz: 11 tables, and the database lock becomes a bottleneck with very many triggers; it doesn't split jobs.
-- CronJob: resource isolation, `concurrencyPolicy: Forbid`, but each run is a new pod (slow JVM startup), and the schedule lives in a manifest.
+- ShedLock: when you just need "this fixed job runs on one instance". Light, one table, but no misfire handling and no dynamic schedules.
+- Quartz: when you need dynamic schedules created at runtime, catch-up runs, pause/reschedule via an API and node failover. 11 tables, and the database lock becomes a bottleneck with very many triggers; it doesn't split jobs.
+- CronJob: when the job is a standalone process that exits when done. Resource isolation, `concurrencyPolicy: Forbid`, but each run is a new pod (slow JVM startup), and the schedule lives in a manifest.
 - Millions of individual timers (per-user reminders): none of the above; use a delay queue or a sorted set/timing wheel.
 :::
 
 :::interview[A worker holding a chunk is paused by GC for 6 minutes, its 5-minute lease expires and another worker takes the chunk. What happens, and how do you prevent damage?]{level=senior}
-**Two workers process the same chunk: the old one wakes up and keeps sending, possibly duplicating emails. Prevent it with fencing (only the current lease owner can write results) plus idempotency on each small task, because fencing can't undo work already done.**
+**Two workers process the same chunk (the old one wakes up and keeps sending), possibly duplicating emails; prevent it with fencing plus idempotency on each small task.**
 
-- `UPDATE … WHERE id = ? AND owner = ?` (or an increasing version/fencing token) so the old worker can't mark it `DONE`.
+- Fencing: only the current lease owner can write results. `UPDATE … WHERE id = ? AND owner = ?` (or an increasing version/fencing token) so the old worker can't mark it `DONE`.
 - Workers renew their lease periodically while working (a heartbeat) and check they still hold it before each small batch.
-- Each email keyed by `campaign_id + user_id` in a `UNIQUE` table: the second send is stopped there.
+- Fencing can't undo work already done, so each email is keyed by `campaign_id + user_id` in a `UNIQUE` table: the second send is stopped there.
 - It's the same problem as an expired distributed lock; see the [Redis distributed lock review](/en/posts/redis-distributed-lock-review).
 :::
 

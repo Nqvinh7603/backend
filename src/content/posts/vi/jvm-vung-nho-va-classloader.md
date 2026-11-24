@@ -13,11 +13,10 @@ Phỏng vấn senior Java gần như luôn có câu "JVM chia bộ nhớ thế n
 
 :::summary
 - Mỗi thread có riêng: PC register, JVM stack (các frame), native stack. Dùng chung: heap, metaspace, code cache.
-- Object và mảng nằm trên heap; biến cục bộ và tham chiếu nằm trong frame. Field `static` nằm trong object `Class` trên heap (từ JDK 8), không nằm trong metaspace.
+- Object, mảng trên heap; biến cục bộ, tham chiếu trong frame; field `static` trong object `Class` trên heap (từ JDK 8), không ở metaspace.
 - Class đi qua ba bước: loading, linking (verify, prepare, resolve), initialization (`<clinit>`). Khởi tạo chỉ xảy ra ở lần dùng thật đầu tiên.
-- ClassLoader có ba tầng: bootstrap, platform, application. Parent delegation: hỏi cha trước, cha không có mới tự nạp.
-- Một class được xác định bởi **tên + loader đã định nghĩa nó**. Hai loader nạp cùng một file `.class` cho ra hai kiểu khác nhau.
-- Bẫy số 1: giữ một reference tới class do loader con nạp (static map, ThreadLocal, thread chưa dừng) làm cả loader và mọi class của nó không được dọn, metaspace phình sau mỗi lần redeploy.
+- ClassLoader ba tầng (bootstrap, platform, application), parent delegation: hỏi cha trước; class xác định bởi **tên + loader đã định nghĩa nó**.
+- Bẫy số 1: static map, ThreadLocal hay thread chưa dừng giữ reference tới class của loader con, nên metaspace phình sau mỗi lần redeploy.
 
 **Hình dung:** JVM là một xưởng. Metaspace là tủ bản vẽ, heap là kho thành phẩm, mỗi thread là một công nhân có bàn làm việc (stack) và tờ ghi "đang làm tới bước nào" (PC register). ClassLoader là người đi lấy bản vẽ, và hai người lấy cùng một bản vẽ về hai tủ khác nhau thì xưởng coi là hai sản phẩm khác nhau.
 :::
@@ -183,7 +182,7 @@ int total(int pricePerNight) {
 - `this` không có gì đặc biệt ở mức bytecode: nó là biến cục bộ slot 0 của method instance. Method `static` không có slot đó, nên không có `this`.
 - JVM là máy dùng stack: phép tính đẩy toán hạng lên operand stack rồi lấy xuống (`iload`, `imul`, `istore`).
 
-`StackOverflowError` xảy ra khi đệ quy quá sâu làm stack của thread hết chỗ. Kích thước đặt bằng `-Xss` (mặc định 1 MB trên Linux x64); với stack mặc định, hàm đệ quy nhỏ trong thí nghiệm sâu được vài chục nghìn tầng, tuỳ kích thước frame và việc method đã được JIT chưa.
+`StackOverflowError` xảy ra khi đệ quy quá sâu làm stack của thread hết chỗ. Kích thước đặt bằng `-Xss` (mặc định 1 MB trên Linux x64). Với stack mặc định, hàm đệ quy nhỏ trong thí nghiệm sâu được vài chục nghìn tầng, tuỳ kích thước frame và việc method đã được JIT chưa.
 
 ::::deep[Năm lệnh gọi method trong bytecode]
 | Lệnh | Dùng cho | Chọn method lúc nào |
@@ -198,12 +197,16 @@ Từ JDK 11 (nestmates), method `private` gọi trong cùng class thường dùn
 ::::
 
 :::til["Object luôn nằm trên heap" đúng về ngữ nghĩa, không đúng về cài đặt]{level=senior}
-Về ngữ nghĩa Java, mọi object nằm trên heap. Nhưng JIT C2 có **escape analysis** (phân tích xem object có thoát ra khỏi method không): object không thoát có thể bị tách thành vài biến cục bộ (scalar replacement) và không bao giờ được cấp phát trên heap. Đó là lý do một vòng lặp `new byte[64]` triệu lần đôi khi không gây GC nào. Đừng dựa vào điều này khi thiết kế, nhưng nhớ nó khi đọc benchmark.
+Về ngữ nghĩa Java, mọi object nằm trên heap. Nhưng JIT C2 có **escape analysis** (phân tích xem object có thoát ra khỏi method không). Object không thoát có thể bị tách thành vài biến cục bộ (scalar replacement) và không bao giờ được cấp phát trên heap. Đó là lý do một vòng lặp `new byte[64]` triệu lần đôi khi không gây GC nào. Đừng dựa vào điều này khi thiết kế, nhưng nhớ nó khi đọc benchmark.
 :::
 
 ## 2. Vòng đời một class: loading, linking, initialization
 
-**Ý chính:** JVM nạp class lười (lazy): chỉ khi cần. Mỗi class đi qua loading (đọc bytecode, tạo metadata và object `Class`), linking (verify bytecode an toàn, prepare cấp giá trị mặc định cho field `static`, resolve tham chiếu tượng trưng thành tham chiếu thật) rồi initialization (chạy `<clinit>`: các phép gán `static` và khối `static {}` theo thứ tự viết).
+**Ý chính:** JVM nạp class lười (lazy), chỉ khi cần, qua ba bước: loading, linking rồi initialization.
+
+- Loading: đọc bytecode, tạo metadata và object `Class`.
+- Linking: verify bytecode an toàn, prepare cấp giá trị mặc định cho field `static`, resolve tham chiếu tượng trưng thành tham chiếu thật.
+- Initialization: chạy `<clinit>` (các phép gán `static` và khối `static {}` theo thứ tự viết).
 
 ```mermaid
 flowchart LR
@@ -317,14 +320,14 @@ Triệu chứng: sau vài lần redeploy, `OutOfMemoryError: Metaspace`. Kiểm 
 
 ## 4. Execution engine: interpreter, JIT và code cache
 
-**Ý chính:** bytecode được thông dịch trước; method nào gọi nhiều thì JIT biên dịch thành mã máy, cất trong code cache. HotSpot dùng tiered compilation: C1 biên dịch nhanh, ít tối ưu; method rất nóng được C2 biên dịch lại với tối ưu mạnh dựa trên số liệu đã thu (kiểu thật hay gặp, nhánh hay đi).
+**Ý chính:** bytecode được thông dịch trước; method nào gọi nhiều thì JIT biên dịch thành mã máy, cất trong code cache. HotSpot dùng tiered compilation: C1 biên dịch nhanh, ít tối ưu. Method rất nóng được C2 biên dịch lại với tối ưu mạnh dựa trên số liệu đã thu (kiểu thật hay gặp, nhánh hay đi).
 
 - Nhờ số liệu lúc chạy, JIT làm được điều compiler tĩnh không dám: inline method ảo khi chỉ thấy một kiểu thật, bỏ kiểm tra thừa. Nếu giả định sai (một kiểu mới xuất hiện), JVM **deoptimize** quay về thông dịch rồi biên dịch lại.
 - Hệ quả vận hành: service vừa khởi động chậm hơn lúc đã "ấm"; benchmark phải có warm-up (dùng JMH). Ảnh hưởng tới deploy và autoscale có ở câu hỏi JIT trong [Java cơ bản](/posts/java-co-ban).
 - Code cache đầy (app rất lớn, nhiều code sinh động) thì JIT dừng biên dịch thêm, app chạy chậm hẳn mà không có exception; tăng bằng `-XX:ReservedCodeCacheSize`.
 
 :::tradeoff[Vì sao Java đi qua bytecode thay vì biên dịch thẳng ra mã máy]{level=mid}
-- **Được**: một file `.class` chạy trên mọi OS và CPU có JVM; JVM verify được bytecode trước khi chạy (lớp bảo vệ đầu tiên); nhiều ngôn ngữ (Kotlin, Scala, Groovy) dùng chung JVM; JIT tối ưu theo hành vi thật.
+- **Được**: một file `.class` chạy trên mọi OS và CPU có JVM. JVM verify được bytecode trước khi chạy (lớp bảo vệ đầu tiên). Nhiều ngôn ngữ (Kotlin, Scala, Groovy) dùng chung JVM, và JIT tối ưu theo hành vi thật.
 - **Mất**: khởi động chậm và tốn RAM lúc warm-up so với binary biên dịch sẵn.
 - **Lựa chọn khác**: GraalVM native image biên dịch trước (AOT) ra binary, khởi động vài chục ms, nhưng phải khai báo trước mọi chỗ dùng reflection và mất tối ưu theo hành vi thật. Hợp với CLI, serverless; service chạy lâu thường vẫn chọn JIT.
 :::
@@ -333,7 +336,7 @@ Triệu chứng: sau vài lần redeploy, `OutOfMemoryError: Metaspace`. Kiểm 
 
 ### Bài 1: hai loader, hai kiểu
 
-**Đề:** viết `DirLoader extends ClassLoader` đọc file `.class` từ một thư mục. Dùng hai instance để nạp cùng `Greeter` (có field `static int counter` và method `hello()` tăng counter), rồi chứng minh: hai `Class` khác nhau, field `static` tách biệt, object của loader này không cast được sang kiểu của loader kia.
+**Đề:** viết `DirLoader extends ClassLoader` đọc file `.class` từ một thư mục. Dùng hai instance để nạp cùng `Greeter` (có field `static int counter` và method `hello()` tăng counter). Rồi chứng minh: hai `Class` khác nhau, field `static` tách biệt, object của loader này không cast được sang kiểu của loader kia.
 
 ::::deep[Lời giải Bài 1]
 Cha của loader là platform loader, không phải app loader; nếu không, app loader (thấy cùng thư mục qua classpath) sẽ nạp `Greeter` trước và cả hai loader nhận chung một class.
@@ -448,8 +451,7 @@ Kết quả chạy đúng như bảng ở mục 2. Bài học khi làm thư vi�
 
 - Heap: object, mảng, object `Class` (chứa field `static`), string pool. GC quản lý. Đầy: `Java heap space`.
 - Metaspace: metadata class, bytecode method, runtime constant pool; nằm ở bộ nhớ native. Đầy: `OutOfMemoryError: Metaspace`.
-- Stack: frame của mỗi lần gọi method (biến cục bộ, operand stack). Đầy: `StackOverflowError`.
-- PC register: offset lệnh bytecode đang chạy của thread.
+- Stack: frame của mỗi lần gọi method (biến cục bộ, operand stack). Đầy: `StackOverflowError`. PC register giữ offset lệnh bytecode đang chạy của thread.
 
 Câu nối tiếp hay gặp: tổng các vùng này lớn hơn `-Xmx` nhiều, nên đặt memory limit container chỉ theo heap là sai.
 :::
@@ -481,17 +483,20 @@ Thứ tự từ JDK 9: application → platform → bootstrap. Lợi ích: class
 :::interview[Bạn gặp `ClassCastException: com.acme.Order cannot be cast to com.acme.Order`. Chuyện gì xảy ra?]{level=senior}
 **Class `Order` bị nạp bởi hai ClassLoader khác nhau; với JVM đó là hai kiểu khác nhau dù cùng tên và cùng bytecode.**
 
-Nguyên nhân hay gặp: Spring Boot DevTools (restart loader nạp code app, object được tạo trước restart hoặc từ thư viện cache ở loader khác), jar trùng ở thư mục server và app, plugin nạp jar riêng, deserialize bằng loader sai. Cách xử lý: in `obj.getClass().getClassLoader()` ở hai phía, chạy `-Xlog:class+load` để xem class được nạp từ đâu, bỏ jar trùng, hoặc đưa kiểu dùng chung lên loader cha.
+Nguyên nhân hay gặp: Spring Boot DevTools, jar trùng ở thư mục server và app, plugin nạp jar riêng, deserialize bằng loader sai. Với DevTools, restart loader nạp code app, còn object được tạo trước restart hoặc từ thư viện cache ở loader khác. Cách xử lý: in `obj.getClass().getClassLoader()` ở hai phía, chạy `-Xlog:class+load` để xem class được nạp từ đâu, bỏ jar trùng, hoặc đưa kiểu dùng chung lên loader cha.
 :::
 
 :::interview[ClassNotFoundException và NoClassDefFoundError khác nhau thế nào? Bạn xử lý ra sao?]{level=mid}
 **`ClassNotFoundException` là exception khi chủ động nạp theo tên mà không thấy; `NoClassDefFoundError` là Error khi class có lúc biên dịch nhưng không nạp hoặc không khởi tạo được lúc chạy.**
 
-Các bước: đọc `Caused by` đầu tiên; kiểm tra tên đầy đủ và package; xem jar có trong artifact chạy thật không (`jar tf`, `mvn dependency:tree`, scope `provided`/`test`); xem có hai phiên bản thư viện xung đột không (thiếu method thì thường là `NoSuchMethodError`); nếu là `Could not initialize class` thì tìm exception đầu tiên trong `<clinit>` ở log trước đó.
+- Đọc `Caused by` đầu tiên; kiểm tra tên đầy đủ và package.
+- Xem jar có trong artifact chạy thật không (`jar tf`, `mvn dependency:tree`, scope `provided`/`test`).
+- Xem có hai phiên bản thư viện xung đột không (thiếu method thì thường là `NoSuchMethodError`).
+- Nếu là `Could not initialize class` thì tìm exception đầu tiên trong `<clinit>` ở log trước đó.
 :::
 
 :::interview[Metaspace tăng sau mỗi lần redeploy trên Tomcat. Bạn điều tra thế nào?]{level=senior}
-**Gần như chắc là ClassLoader leak: một thứ sống lâu hơn app (thread, ThreadLocal, driver JDBC, cache của thư viện dùng chung) giữ reference tới object của app cũ, nên loader cũ và mọi class của nó không được dỡ.**
+**Gần như chắc là ClassLoader leak: thứ sống lâu hơn app (thread, ThreadLocal, driver JDBC, cache thư viện dùng chung) giữ object của app cũ, nên loader cũ và mọi class không được dỡ.**
 
 Điều tra: `jcmd <pid> VM.classloader_stats` hoặc `GC.class_histogram` để thấy số loader của app tăng; lấy heap dump, tìm các instance loader của app, xem đường tới GC root. Sửa: dừng thread và executor khi app shutdown, `ThreadLocal.remove()`, deregister driver JDBC, gỡ listener. Tomcat có cảnh báo "appears to have started a thread... but has failed to stop it" rất đáng đọc. Đặt `-XX:MaxMetaspaceSize` để lỗi đến sớm và rõ thay vì ăn hết RAM.
 :::

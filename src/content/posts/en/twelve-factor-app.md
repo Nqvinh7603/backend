@@ -9,15 +9,13 @@ series: backend-advanced
 tags: [twelve-factor, cloud-native, externalized-config, graceful-shutdown, stateless-service]
 ---
 
-Take the same kind of Spring Boot app: one team scales it from 2 to 20 pods in a minute and rolls back in 30 seconds; another rebuilds the jar for every environment and worries about losing sessions every time it scales. The difference lies in how the app is written, not in the tooling. This post walks through the twelve factors with Java 21 + Spring Boot 3 + Docker + Kubernetes, plus a small JDK-only app to try config from the environment and graceful shutdown (run on JDK 21).
+Take the same kind of Spring Boot app: one team scales it from 2 to 20 pods in a minute and rolls back in 30 seconds. Another rebuilds the jar for every environment and fears losing sessions on every scale: the difference is how the app is written, not the tooling. This post walks through the twelve factors with Java 21 + Spring Boot 3 + Docker + Kubernetes, plus a JDK-only app (run on JDK 21) to try config from the environment and graceful shutdown.
 
 :::summary
 - Config (whatever varies between deploys) lives outside code and image. Test: could you open-source the repo right now without leaking a secret?
-- Build the image **once**, tag it with the commit SHA, promote the same image everywhere. Rollback = rerun the previous release.
-- Stateless processes: sessions, files and data live in backing services. Sticky sessions are a violation.
+- Build the image **once**, tag it with the commit SHA, promote the same image everywhere; migrations run as one-off processes from that image.
+- Stateless processes: sessions, files and data live in backing services; logs go to stdout as JSON. Sticky sessions are a violation.
 - Shut down gracefully on SIGTERM; on Kubernetes that takes an exec-form `ENTRYPOINT`, a `preStop` sleep and a long enough grace period.
-- Logs go to stdout as JSON; migrations run as one-off processes from the same image.
-- Key trade-off: environment variables are simple but leak easily; a secret manager is safer but adds a dependency.
 - #1 trap: `@Scheduled` in a web app runs on **every** replica, so 5 pods means the job runs 5 times.
 
 **Picture it:** a twelve-factor app is like a standard shipping container: packed once, handled at any port (any environment), with only the paperwork (config) changing.
@@ -183,7 +181,12 @@ Spring Boot's precedence between config sources, `@ConfigurationProperties` and 
 :::
 ::::
 
-The rest of secret hygiene (scanning in CI, rotating first and cleaning Git history second when one leaks, rotating without downtime by accepting the old and new key side by side, masking secrets in logs) is in [Encoding, hashing, encryption and signatures](/en/posts/ma-hoa-hash-va-chu-ky-so).
+The rest of secret hygiene is in [Encoding, hashing, encryption and signatures](/en/posts/ma-hoa-hash-va-chu-ky-so):
+
+- scan for secrets in CI;
+- when one leaks, rotate first and clean Git history second;
+- rotate without downtime by accepting the old and new key side by side;
+- mask secrets in logs.
 
 ## IV. Backing services: attached resources
 
@@ -207,7 +210,7 @@ In practice:
 - Tag images by commit SHA or version (`booking:a1b2c3`), never `latest`, or you can't tell what production runs and rollbacks are guesswork.
 - Rollback = rerun the previous release (old image + old config): `kubectl rollout undo`, or GitOps (Argo CD, Flux) keeping releases as commits in a config repo.
 
-A GitHub Actions pipeline that implements these three stages (build the image once from `main`, promote the same digest through staging to production, roll back to the old digest) is in [CI/CD for a Spring Boot backend](/en/posts/ci-cd-pipeline-cho-backend).
+[CI/CD for a Spring Boot backend](/en/posts/ci-cd-pipeline-cho-backend) has a GitHub Actions pipeline for these three stages. It builds the image once from `main`, promotes the same digest through staging to production, and rolls back to the old digest.
 
 ## VI. Processes: stateless, share-nothing
 
@@ -360,7 +363,7 @@ With `ENTRYPOINT java -jar app.jar` (shell form), PID 1 in the container is `/bi
 - To check: `docker stop` should stop the container within a few seconds, not after exactly 10 (Docker's default wait before SIGKILL).
 :::
 
-Why PID 1 is special, how exit code 143 differs from 137, and when you need a real init such as `tini` (`docker run --init`) to forward signals and reap zombies: see [Operating systems for backend engineers](/en/posts/he-dieu-hanh-kernel-process-thread).
+[Operating systems for backend engineers](/en/posts/he-dieu-hanh-kernel-process-thread) explains why PID 1 is special and how exit code 143 differs from 137. It also covers when you need a real init such as `tini` (`docker run --init`) to forward signals and reap zombies.
 
 :::pitfall[A pod gets SIGTERM before it's removed from the load balancer, so new requests keep arriving]{level=senior}
 When a pod is deleted, Kubernetes sends SIGTERM and removes the pod from Endpoints **in parallel**; kube-proxy, the ingress and the load balancer need a few seconds to catch up. If the app closes its listener right away, requests still being routed to it get connection errors.
@@ -372,7 +375,11 @@ When a pod is deleted, Kubernetes sends SIGTERM and removes the pod from Endpoin
 
 ## X. Dev/prod parity: keep dev like production
 
-**Key idea:** close three gaps between development and production: **time** (code written today reaches production weeks later), **personnel** (developers write, ops deploy), **tools** (H2/SQLite in development, PostgreSQL in production).
+**Key idea:** close three gaps between development and production: **time**, **personnel**, **tools**.
+
+- Time: code written today reaches production weeks later.
+- Personnel: developers write, ops deploy.
+- Tools: H2/SQLite in development, PostgreSQL in production.
 
 How: deploy continuously, several times a day; have the people who write the code deploy and watch it; use the same kind of backing services everywhere. The tools gap causes the nastiest bugs: tests pass on H2, production fails on different syntax, locking or data types.
 
@@ -409,7 +416,7 @@ Running migrations at startup is simple; a separate Job before rollout is safer.
 ::::deep[Migrations at startup or as a separate Job: the detailed comparison]
 :::tradeoff[Run migrations at application startup, or as a separate Job]{level=senior}
 - **At startup** (Spring Boot's default when Flyway/Liquibase is on the classpath): simple, impossible to forget. Flyway takes a lock in the database so several pods won't migrate twice, but the others wait. A long migration (an index on a big table) makes the pod miss its startup probe and restart in a loop. The app's DB account needs DDL rights.
-- **A separate Job before rollout** (a Kubernetes Job, a Helm pre-upgrade hook, a pipeline step): runs once with an account that has DDL rights, the app only needs DML, and a failed migration stops the rollout before any new pod starts. The cost: one more step, and you must guarantee the Job → Deployment order.
+- **A separate Job before rollout** (a Kubernetes Job, a Helm pre-upgrade hook, a pipeline step): runs once with an account that has DDL rights, and the app only needs DML. A failed migration stops the rollout before any new pod starts. The cost: one more step, and you must guarantee the Job → Deployment order.
 - Either way, migrations must stay backward compatible (expand → migrate → contract), because during a rolling update old and new pods run against the new schema at the same time.
 :::
 ::::
@@ -418,7 +425,7 @@ Running migrations at startup is simple; a separate Job before rollout is safer.
 
 **Key idea:** the spirit holds, but some concepts need a broader reading and a few areas are missing.
 
-- Written in 2011 for a Heroku-style PaaS. Today Kubernetes takes care of much of factors V, VI, VIII, IX and XI at the platform level, but the app still has to be written for it (external config, no local state, proper SIGTERM handling).
+- Written in 2011 for a Heroku-style PaaS. Today Kubernetes takes care of much of factors V, VI, VIII, IX and XI at the platform level. The app still has to be written for it (external config, no local state, proper SIGTERM handling).
 - Read "environment variables" as "provided by the environment": ConfigMaps, Secrets mounted as files, secret managers. "Logs" has grown into telemetry: structured logs, metrics, traces.
 - Missing: health checks, service-to-service security, API contracts, resilience when backing services are slow. "Beyond the Twelve-Factor App" (Kevin Hoffman, 2016) adds API first, telemetry, and authentication and authorization.
 - In November 2024 Heroku open-sourced twelve-factor for the community to maintain; the most discussed topics are logging, telemetry and app identity.
@@ -427,7 +434,16 @@ Running migrations at startup is simple; a separate Job before rollout is safer.
 
 ### Exercise 1: Score an application
 
-Task: a Spring Boot service has the traits below. Name the factor each one breaks and how to fix it. (a) An `application-prod.yml` in the repo holds the DB password. (b) CI builds a jar for staging, and after testing builds another jar for production. (c) Login sessions live in `HttpSession`, with sticky sessions on the load balancer. (d) Logs go to `/app/logs/app.log`. (e) A reconciliation job `@Scheduled(cron = "0 0 2 * * *")` lives in the same app, which runs 4 replicas. (f) Migrations are run by a developer SSHing into the server and running `psql -f`. (g) Tests use H2; production runs PostgreSQL 16. (h) The `Dockerfile` has `ENTRYPOINT java -jar app.jar`.
+Task: a Spring Boot service has the traits below. Name the factor each one breaks and how to fix it.
+
+- (a) An `application-prod.yml` in the repo holds the DB password.
+- (b) CI builds a jar for staging, and after testing builds another jar for production.
+- (c) Login sessions live in `HttpSession`, with sticky sessions on the load balancer.
+- (d) Logs go to `/app/logs/app.log`.
+- (e) A reconciliation job `@Scheduled(cron = "0 0 2 * * *")` lives in the same app, which runs 4 replicas.
+- (f) Migrations are run by a developer SSHing into the server and running `psql -f`.
+- (g) Tests use H2; production runs PostgreSQL 16.
+- (h) The `Dockerfile` has `ENTRYPOINT java -jar app.jar`.
 
 ::::deep[Solution to exercise 1]
 | | Factor | Fix |
@@ -503,7 +519,7 @@ Add an exec-form `ENTRYPOINT` and `maxUnavailable: 0` in the rolling-update stra
 ### Junior
 
 :::interview[What is the Twelve-Factor App, and why does it still matter?]{level=junior}
-**Twelve principles for writing apps that run well on cloud platforms, distilled by Heroku in 2011. It still matters because Docker and Kubernetes assume apps follow most of them.**
+**Twelve principles for cloud-friendly apps, distilled by Heroku in 2011; they still matter because Docker and Kubernetes assume apps follow most of them.**
 
 Concretely: config outside the image, stateless processes that scale horizontally, logs to stdout, graceful shutdown on SIGTERM. An app that breaks them will still run on Kubernetes, but it'll be hard to scale and hard to deploy without errors.
 :::
@@ -517,7 +533,7 @@ The app should write events to stdout and let the platform collect and ship them
 ### Mid
 
 :::interview[What does twelve-factor config mean? Do Spring profiles break it?]{level=mid}
-**Config is whatever varies between deploys; it must live outside the code and come from the environment. Profiles holding per-environment values break it; profiles for behavioural differences are fine.**
+**Config (whatever varies between deploys) lives outside the code and comes from the environment: profiles holding per-environment values break it, profiles for behavioural differences are fine.**
 
 Config means URLs, credentials, host names; the test is whether you could open-source the repo right now without leaking secrets. An `application-prod.yml` with URLs and passwords puts secrets in Git, ties the image to environments, and needs a new file for each new environment. Values should go through env, ConfigMaps and Secrets.
 :::
@@ -529,13 +545,13 @@ Sessions go to Redis or into tokens, uploads go to object storage, data goes to 
 :::
 
 :::interview[How do build, release and run differ, and why separate them?]{level=mid}
-**Build produces an artifact (an image), a release is that artifact plus one environment's config with an immutable id, and run starts processes from a release. Separating them lets you build once and promote the same image everywhere.**
+**Separate them to build once and promote the same image everywhere: build makes an artifact (image), release = artifact + one environment's config (immutable id), run starts processes from a release.**
 
 That way what runs in production is exactly what was tested, rollback is just rerunning the previous release, and nobody edits code on servers. That's why images are tagged with the commit SHA, never `latest`.
 :::
 
 :::interview[A slow Redis makes every request hang. What does the "backing services" factor suggest?]{level=mid}
-**A backing service can be slow, down or replaced at any time, so the app must treat that as normal: short timeouts, bounded retries, a circuit breaker, a fallback if Redis is only a cache.**
+**Treat a backing service being slow, down or replaced at any time as normal: short timeouts, bounded retries, a circuit breaker, a fallback if Redis is only a cache.**
 
 Health checks need the same distinction: Redis being down doesn't mean the process is dead, so keep it out of liveness, or Kubernetes will restart a fleet of healthy pods.
 :::
@@ -551,7 +567,7 @@ Health checks need the same distinction: Redis being down doesn't mean the proce
 :::
 
 :::interview[Where should database migrations run when you have many replicas and rolling updates?]{level=senior}
-**I prefer a separate Job from the same image before rollout, with an account that has DDL rights. More important than where: migrations must be backward compatible via expand/contract.**
+**Run them as a separate Job from the same image before rollout (with DDL rights), but more important than where is keeping migrations backward compatible via expand/contract.**
 
 A separate Job means a failed migration blocks the rollout and the app only needs DML. Running at startup is simple and Flyway's lock prevents double runs, but a long migration makes pods miss their startup probe. Expand/contract matters because during a rolling update old and new pods run against the new schema together.
 :::
@@ -563,7 +579,7 @@ Config isn't just environment variables but also Secrets mounted as files and se
 :::
 
 :::interview[Someone adds `@Scheduled` to a service running 6 replicas. What do you ask in review?]{level=senior}
-**First: the job will run 6 times; is that acceptable? Then idempotency, shutdown and monitoring.**
+**First ask whether running the job 6 times is acceptable, then ask about idempotency, shutdown and monitoring.**
 
 - If not acceptable: move it to a CronJob or a one-replica worker, or use a distributed lock like ShedLock.
 - Is the job idempotent, since even with a lock an expired lease or a retry can make runs overlap?

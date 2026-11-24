@@ -18,8 +18,7 @@ Bài mở đầu cụm Database, không cần đọc gì trước: một bảng 
 - Tiền dùng `DECIMAL`, không dùng `FLOAT`. Id bảng lớn dùng `BIGINT` ngay từ đầu. Chuỗi dùng `utf8mb4`.
 - Trong InnoDB, khoá chính là clustered index: nên ngắn và tăng dần (tránh UUID v4).
 - NULL là "không biết": `= NULL` không bao giờ đúng, `NOT IN` gặp NULL ra rỗng, `AVG`/`COUNT(col)` bỏ qua NULL.
-- `ALTER TABLE` có ba cách chạy (INSTANT, INPLACE, COPY); ghi rõ `ALGORITHM` để không lỡ tay chép cả bảng.
-- Bẫy số 1: `ALTER` "online" vẫn treo cả bảng nếu một transaction dài đang giữ metadata lock.
+- `ALTER TABLE` chạy INSTANT, INPLACE hoặc COPY; ghi rõ `ALGORITHM`. Bẫy: `ALTER` "online" vẫn treo bảng nếu transaction dài giữ metadata lock.
 
 **Hình dung:** database như kho có thủ kho: mọi người nhập xuất qua một sổ, có quy tắc, có khoá cửa, thay vì ai cũng tự ghi vào tờ giấy của mình.
 :::
@@ -106,7 +105,7 @@ flowchart TD
 - `LIMIT` không `ORDER BY`: thứ tự không xác định, lệch trang.
 ::::
 
-## 1. Vì sao không lưu bằng file?
+## 1. Vì sao lưu bằng file là không đủ
 
 **Ý chính:** file nhanh lúc đầu nhưng sinh dư thừa, không nhất quán, khó truy vấn, khó phân quyền và hỏng khi ghi đồng thời. Quan trọng nhất: file không có transaction.
 
@@ -125,7 +124,7 @@ Một điểm hay bị bỏ qua: chương trình chết giữa lúc ghi hai file
 **Ý chính:** data là thông tin thô, database là data được tổ chức có cấu trúc, DBMS là phần mềm quản lý database. *MySQL là một DBMS, còn `shop_db` là một database chạy trên nó.*
 
 - **Database** tổ chức dữ liệu theo một mô hình: bảng, document JSON, key-value, graph...
-- **DBMS** (Database Management System) định nghĩa mô hình đó (MySQL dùng bảng, MongoDB dùng document JSON/BSON), cung cấp ngôn ngữ truy vấn (SQL với RDBMS), và lo phân quyền, đồng thời (concurrency), backup/recovery, ghi log để chịu được crash.
+- **DBMS** (Database Management System) định nghĩa mô hình đó (MySQL dùng bảng, MongoDB dùng document JSON/BSON), cung cấp ngôn ngữ truy vấn (SQL với RDBMS). Nó còn lo phân quyền, đồng thời (concurrency), backup/recovery, ghi log để chịu được crash.
 - Ví dụ: MySQL, PostgreSQL, SQL Server, Oracle (quan hệ); MongoDB (document); Redis (key-value).
 
 Người ta hay nói "database" khi ý là DBMS; trong phỏng vấn nên phân biệt.
@@ -146,7 +145,7 @@ Người ta hay nói "database" khi ý là DBMS; trong phỏng vấn nên phân 
 | 1998 | Carlo Strozzi dùng từ "NoSQL" (lúc đầu cho một RDBMS không dùng SQL; nghĩa "non-relational" phổ biến từ khoảng 2009). |
 ::::
 
-## 3. Dữ liệu được lưu như thế nào?
+## 3. Cách dữ liệu được lưu
 
 **Ý chính:** dữ liệu nằm trong bảng; mỗi cột có kiểu cố định, mỗi dòng được chỉ ra duy nhất bằng khoá chính. Chọn sai kiểu hay sai khoá chính lúc đầu thì về sau sửa rất đắt.
 
@@ -243,7 +242,7 @@ Hay gặp thiết kế dùng `id VARCHAR(50)` làm PK: chạy được, nhưng m
 
 ## 4. Tương tác với dữ liệu: SQL
 
-**Ý chính:** SQL là ngôn ngữ chuẩn để nói chuyện với RDBMS, và là ngôn ngữ **khai báo**: ta nói *muốn gì*, query optimizer quyết định *lấy thế nào* (index nào, join theo thứ tự nào).
+**Ý chính:** SQL là ngôn ngữ chuẩn để nói chuyện với RDBMS. Nó là ngôn ngữ **khai báo**: ta nói *muốn gì*, query optimizer quyết định *lấy thế nào* (index nào, join theo thứ tự nào).
 
 Hai điểm mạnh khác: **chuẩn hoá** (ANSI/ISO SQL, học một lần dùng nhiều DBMS) và **dễ đọc**.
 
@@ -383,7 +382,7 @@ Cách phòng: trước khi migrate, kiểm tra transaction dài (`information_sc
 
 Transaction chạy lâu như vậy thường sinh ra ngoài ý muốn (một method `@Transactional` gọi HTTP ở giữa, một session bị bỏ quên không commit). Cách tìm chúng trên MySQL và PostgreSQL bằng `innodb_trx`, `pg_stat_activity` và cách sửa có ở [Transaction gây hại](/posts/transaction-gay-hai-va-cach-tim).
 
-PostgreSQL khác chi tiết nhưng cùng tinh thần: từ PG 11, thêm cột có `DEFAULT` hằng số chỉ sửa metadata; tạo index không chặn ghi dùng `CREATE INDEX CONCURRENTLY`; đổi `int` sang `bigint` vẫn viết lại cả bảng.
+PostgreSQL khác chi tiết nhưng cùng tinh thần. Từ PG 11, thêm cột có `DEFAULT` hằng số chỉ sửa metadata; tạo index không chặn ghi dùng `CREATE INDEX CONCURRENTLY`; đổi `int` sang `bigint` vẫn viết lại cả bảng.
 
 Các cách tránh đổi schema (cột JSON, cột dự phòng), DDL online với pt-online-schema-change/gh-ost và bẫy metadata lock được bàn kỹ hơn ở [Cột JSON, DDL online, kiểu dữ liệu và view](/posts/json-ddl-online-kieu-du-lieu-va-view).
 
@@ -415,7 +414,13 @@ Lời giải đã chạy trên MySQL 8.4.
 
 ### Bài 1: Bảng điểm sinh viên
 
-**Đề:** tạo bảng sinh viên gồm mã (số nguyên, khoá chính), tên, ngày sinh, điểm toán, điểm tiếng Anh (số thập phân). Sau đó: (a) lấy tên và điểm toán của người có điểm toán trên 8; (b) tính điểm toán trung bình; (c) đổi điểm tiếng Anh của sinh viên mã 1 thành 9.5; (d) xoá sinh viên có điểm toán dưới 5; (e) sắp xếp theo điểm tiếng Anh giảm dần.
+**Đề:** tạo bảng sinh viên gồm mã (số nguyên, khoá chính), tên, ngày sinh, điểm toán, điểm tiếng Anh (số thập phân). Sau đó:
+
+- (a) lấy tên và điểm toán của người có điểm toán trên 8;
+- (b) tính điểm toán trung bình;
+- (c) đổi điểm tiếng Anh của sinh viên mã 1 thành 9.5;
+- (d) xoá sinh viên có điểm toán dưới 5;
+- (e) sắp xếp theo điểm tiếng Anh giảm dần.
 
 ::::deep[Lời giải Bài 1: SQL và các bẫy NULL trong kết quả]
 ```sql
@@ -504,17 +509,16 @@ File còn dẫn tới dư thừa và không nhất quán (cùng dữ liệu ché
 :::interview[Field `boolean`, `BigDecimal`, `Instant` trong entity Java thành cột kiểu gì trong MySQL?]{level=junior}
 **Hibernate 6 mặc định: `boolean` thành `BIT(1)`, `BigDecimal` thành `DECIMAL(38,2)`, `Instant` thành `DATETIME(6)`/`TIMESTAMP(6)` lưu UTC.**
 
-- Migration viết tay thường dùng `BOOLEAN` (= `TINYINT(1)`) cho boolean.
+- Migration viết tay thường dùng `BOOLEAN` (= `TINYINT(1)`) cho boolean; `yes_no`, `true_false` là kiểu ánh xạ cũ của Hibernate 5, không phải kiểu cột.
 - Tiền luôn khai báo `precision`/`scale`.
 - MySQL không lưu offset nên quy ước UTC; PostgreSQL có `timestamptz`.
 - `String` mặc định `VARCHAR(255)`, enum lưu dạng chuỗi với `EnumType.STRING`.
-- `yes_no`, `true_false` là kiểu ánh xạ cũ của Hibernate 5, không phải kiểu cột.
 :::
 
 :::interview[DDL, DML, DCL và TCL là gì?]{level=junior}
 **Bốn nhóm lệnh SQL: DDL định nghĩa cấu trúc (`CREATE`, `ALTER`, `DROP`, `TRUNCATE`), DML thao tác dữ liệu (`SELECT`, `INSERT`, `UPDATE`, `DELETE`), DCL phân quyền (`GRANT`, `REVOKE`), TCL điều khiển transaction (`COMMIT`, `ROLLBACK`, `SAVEPOINT`).**
 
-Điểm hay bị hỏi: ở MySQL, DDL tự commit transaction đang mở và không rollback được; PostgreSQL cho DDL nằm trong transaction (trừ vài lệnh như `CREATE INDEX CONCURRENTLY`), nên migration lỗi giữa chừng rollback sạch. Có nơi tách `SELECT` ra thành nhóm riêng là DQL.
+Điểm hay bị hỏi: ở MySQL, DDL tự commit transaction đang mở và không rollback được. PostgreSQL cho DDL nằm trong transaction (trừ vài lệnh như `CREATE INDEX CONCURRENTLY`), nên migration lỗi giữa chừng rollback sạch. Có nơi tách `SELECT` ra thành nhóm riêng là DQL.
 :::
 
 ### Mid
@@ -549,7 +553,7 @@ Bốn sinh viên mà một người chưa có điểm thì trung bình tính tr�
 :::
 
 :::interview[Lưu tiền bằng kiểu gì? Thời gian bằng kiểu gì?]{level=senior}
-**Tiền: `DECIMAL` (hoặc số nguyên theo đơn vị nhỏ nhất). Thời gian: lưu theo UTC.**
+**Tiền: `DECIMAL` (hoặc số nguyên theo đơn vị nhỏ nhất); thời gian: lưu theo UTC.**
 
 - Không dùng FLOAT/DOUBLE cho tiền vì sai số nhị phân.
 - MySQL: `DATETIME` không có timezone (ứng dụng tự đảm bảo UTC), `TIMESTAMP` có quy đổi nhưng giới hạn năm 2038. Postgres: dùng `timestamptz`.

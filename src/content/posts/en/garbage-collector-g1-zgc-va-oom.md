@@ -12,11 +12,10 @@ tags: [garbage-collection, g1, zgc, outofmemoryerror, heap-dump]
 "How do G1 and ZGC differ, and when do you use which" and "the heap has free space but the app still throws OOM, why" are the two JVM questions seniors get most. This post explains GC from the ground up (what counts as garbage), compares collectors with real numbers, then walks through each kind of `OutOfMemoryError` and how to find the cause in production. Read [the JVM's memory areas](/en/posts/jvm-vung-nho-va-classloader) first.
 
 :::summary
-- Garbage is any object with no path from a GC root (locals of running threads, `static` fields, live threads, JNI). Reference cycles don't keep anything alive.
+- Garbage: any object with no path from a GC root (locals, `static` fields, live threads, JNI). Reference cycles don't keep anything alive.
 - The heap is generational because most objects die young: Eden → Survivor → Old. Minor GCs clean the young generation cheaply; cleaning old is expensive.
-- G1 (default since JDK 9) splits the heap into regions and targets ~200 ms pauses. ZGC does almost everything concurrently with the app, with sub-millisecond pauses, at the cost of more CPU.
-- Pick by goal: throughput (batch) → Parallel; balance (most services) → G1; steady latency with a large heap → ZGC.
-- The six kinds of OOM point at six different places: heap, GC overhead, Metaspace, direct buffers, native threads, oversized arrays. A pod that is `OOMKilled` did not hit a Java OOM.
+- G1 (default since JDK 9): regions, ~200 ms pause target. ZGC: concurrent with the app, sub-millisecond pauses, more CPU.
+- Six kinds of OOM, six places: heap, GC overhead, Metaspace, direct buffers, native threads, oversized arrays; an `OOMKilled` pod is not a Java OOM.
 - Trap #1: raising `-Xmx` to "fix" a leak only makes the app die later. Always enable `-XX:+HeapDumpOnOutOfMemoryError` and read the dump.
 
 **Picture it:** the GC is a cleaner following ropes tied to the front door (GC roots). Anything still tied to a rope stays, anything untied goes, even two items tied only to each other. Serial sends everyone outside before cleaning; ZGC cleans while people keep walking around and only asks them to freeze for an instant.
@@ -141,7 +140,7 @@ Consequence: a Java "memory leak" isn't a forgotten `free`, it's **a reference y
 - **Old fills up**: G1 runs mixed GCs (young plus part of old); if it can't keep up, a Full GC stops everything, the slowest case.
 
 :::pitfall[Premature promotion: medium-lived objects fill the old generation]{level=senior}
-"Medium-lived" objects (a session of a few minutes, a batch in progress, the buffer of a slow request) survive a few minor GCs, get promoted to old, die there, and are only reclaimed by expensive collections. Sign in the GC log: old grows steadily under a constant load, mixed/full GCs get more frequent.
+"Medium-lived" objects (a session of a few minutes, a batch in progress, the buffer of a slow request) survive a few minor GCs and get promoted to old. They die there and are only reclaimed by expensive collections. Sign in the GC log: old grows steadily under a constant load, mixed/full GCs get more frequent.
 
 The right approach: fix the code first (bound caches, don't hold large buffers across requests, paginate instead of loading everything), and only resize the young generation when the log proves it. With G1, don't pin `-Xmn`, because it disables G1's resizing of young to meet the pause target.
 :::
@@ -169,14 +168,14 @@ Experiment: a program keeps about 120 MB of live data (a sliding window) and kee
 | G1 | 797–1278 ms | 33 ms | 33 ms |
 | ZGC (generational) | 367–389 ms | 4.8 ms | 0.006 ms |
 
-Read the numbers carefully: this is a small synthetic load on a machine with idle cores, so ZGC is fastest here because it uses the spare cores to collect concurrently; on a machine with few cores or busy CPUs, ZGC competes with the app and throughput is usually a few percent below G1/Parallel. ZGC's pauses are measured in microseconds, yet the app still saw ~5 ms gaps from thread scheduling and allocations waiting on GC. The lesson to remember is the **shape**: Serial/Parallel/G1 pauses grow with the live data, ZGC's don't.
+Read the numbers carefully: this is a small synthetic load on a machine with idle cores. ZGC is fastest here because it uses the spare cores to collect concurrently. On a machine with few cores or busy CPUs, ZGC competes with the app and throughput is usually a few percent below G1/Parallel. ZGC's pauses are measured in microseconds, yet the app still saw ~5 ms gaps from thread scheduling and allocations waiting on GC. The lesson to remember is the **shape**: Serial/Parallel/G1 pauses grow with the live data, ZGC's don't.
 
 ::::deep[ZGC across versions and why it doesn't need to stop to move objects]
 - JDK 11: experimental ZGC. JDK 15: production-ready. JDK 21: generational mode added (`-XX:+ZGenerational`). JDK 23: generational is the default. JDK 24: the non-generational mode is gone. Material saying "ZGC pauses < 10 ms, Java 11+" describes the first version; today's pauses are usually below 1 ms.
 - **Colored pointers**: a few bits of every 64-bit reference record its state (marked, relocated or not).
 - **Load barrier**: whenever the app loads a reference from the heap, a small piece of code checks its color; if the object has moved, the barrier fixes the reference on the spot. That's how the GC relocates objects while the app runs.
 - The cost: the barrier spends a few percent of CPU on every reference load, and concurrent GC threads take extra cores. If allocation outruns reclamation, allocating threads are blocked (an allocation stall, logged as `Allocation Stall`); the fix is more heap or less allocation.
-- G1 uses a write barrier (recording old-to-young references in remembered sets) and still stops the app while copying regions; that's why G1 pauses grow with the live data in the chosen regions.
+- G1 uses a write barrier (recording old-to-young references in remembered sets) and still stops the app while copying regions. That's why G1 pauses grow with the live data in the chosen regions.
 ::::
 
 :::tradeoff[G1 or ZGC for a Spring Boot service]{level=senior}
@@ -254,7 +253,7 @@ java.lang.OutOfMemoryError: GC overhead limit exceeded
 
 ## 6. Finding a memory leak in production
 
-**Key idea:** confirm with numbers (old-after-GC keeps climbing), take a heap dump, open it in Eclipse MAT, look at the dominator tree by retained size, then follow the path to GC roots to see who is holding on.
+**Key idea:** confirm with numbers (old-after-GC keeps climbing), then take a heap dump. Open it in Eclipse MAT, look at the dominator tree by retained size, then follow the path to GC roots to see who is holding on.
 
 1. **Confirm**: heap after each GC rises over hours under constant load (dashboard or GC log). High heap usage that drops back after GC is not a leak.
 2. **Quick look without stopping the app**: `jcmd <pid> GC.class_histogram | head -20` twice, a few minutes apart; classes whose instance counts grow are suspects.
@@ -367,7 +366,14 @@ A ZGC log sample (JDK 25) shows pauses in microseconds:
 [0.031s][info][gc,phases] GC(0) Y: Pause Relocate Start 0.006ms
 ```
 
-Why numbers vary: core count (ZGC and G1 need idle cores for concurrent marking), JDK version (ZGC on JDK 21 isn't generational by default), the JIT may eliminate the `garbage` allocation through escape analysis (hence the write to `garbage[0]`), and a timing loop is no substitute for JMH or a real load test. The takeaway: pauses of stop-and-copy collectors grow with live data, ZGC's barely do; throughput must be measured on the real workload.
+Why numbers vary:
+
+- Core count: ZGC and G1 need idle cores for concurrent marking.
+- JDK version: ZGC on JDK 21 isn't generational by default.
+- The JIT may eliminate the `garbage` allocation through escape analysis (hence the write to `garbage[0]`).
+- A timing loop is no substitute for JMH or a real load test.
+
+The takeaway: pauses of stop-and-copy collectors grow with live data, ZGC's barely do; throughput must be measured on the real workload.
 ::::
 
 ## Remember
@@ -395,7 +401,7 @@ Because it's based on reachability, two objects pointing at each other with noth
 :::
 
 :::interview[How do G1 and ZGC differ? When would you choose ZGC?]{level=senior}
-**G1 splits the heap into regions and copies objects while the app is paused, targeting ~200 ms pauses; ZGC relocates objects concurrently using load barriers, with sub-millisecond pauses nearly independent of heap size, at the cost of more CPU.**
+**G1 splits the heap into regions and copies objects in pauses, targeting ~200 ms; ZGC relocates objects concurrently via load barriers, with sub-millisecond pauses nearly independent of heap size, but more CPU.**
 
 G1 is a good default for most services: high throughput, little extra CPU. Choose ZGC when GC pauses clearly show in p99 (GC log matching latency spikes), the heap is tens of GB, or the latency SLO is tight, and there's 10–20% spare CPU. Decide with a load test comparing p99, CPU and throughput. Mind versions: generational ZGC since JDK 21, the only mode since JDK 24.
 :::
@@ -403,17 +409,19 @@ G1 is a good default for most services: high throughput, little extra CPU. Choos
 :::interview[What is a humongous object in G1 and why does it cause trouble?]{level=senior}
 **An object at least half a region in size is allocated directly into its own contiguous regions (humongous regions), skipping Eden.**
 
-Trouble: it occupies whole regions even if it uses only part (fragmentation), it needs contiguous regions so it can trigger a GC or Full GC while the heap has free but scattered space, and each humongous allocation can kick off a marking cycle. If the log shows many `Humongous Allocation`s: shrink large arrays/buffers (stream instead of reading a whole file into a `byte[]`, split batches), or raise `-XX:G1HeapRegionSize` (1–512 MB since JDK 18).
+Trouble: it occupies whole regions even if it uses only part (fragmentation); it needs contiguous regions, so it can trigger a GC or Full GC while the heap has free but scattered space. Each humongous allocation can kick off a marking cycle. If the log shows many `Humongous Allocation`s: shrink large arrays/buffers (stream instead of reading a whole file into a `byte[]`, split batches), or raise `-XX:G1HeapRegionSize` (1–512 MB since JDK 18).
 :::
 
 :::interview[The heap has free space but the app still throws OutOfMemoryError. What could it be?]{level=senior}
 **An OOM that isn't about the heap: `Metaspace`, `Cannot reserve ... direct buffer memory`, `unable to create native thread`, or `Requested array size exceeds VM limit`; and if the pod was killed with exit 137, it's the kernel's `OOMKilled`, not a Java OOM.**
 
-Read the text after the colon. Metaspace: generated classes or a loader leak. Direct buffers: Netty/NIO, set `MaxDirectMemorySize`. Native threads: unbounded pools, `ulimit`/`pids.max`. `OOMKilled`: total RSS (heap + metaspace + stacks + direct + code cache) exceeded the limit; lower `MaxRAMPercentage` and measure with NMT.
+Read the text after the colon. Metaspace: generated classes or a loader leak; direct buffers: Netty/NIO, set `MaxDirectMemorySize`. Native threads: unbounded pools, `ulimit`/`pids.max`. `OOMKilled`: total RSS (heap + metaspace + stacks + direct + code cache) exceeded the limit; lower `MaxRAMPercentage` and measure with NMT.
 :::
 
 :::interview[You suspect a memory leak in production. What do you do, in order?]{level=senior}
-**Confirm with numbers (heap after GC rising steadily for hours), compare `GC.class_histogram` at two points in time, take a heap dump from an instance removed from traffic, analyze the dominator tree and path to GC roots in MAT, fix it, then prove it with a soak test.**
+**Confirm the leak with numbers, take a heap dump from an instance removed from traffic, analyze it in MAT, fix it, then prove it with a soak test.**
+
+Details: heap after GC rising steadily for hours; compare `GC.class_histogram` at two points in time; in MAT, read the dominator tree and path to GC roots.
 
 While waiting for the fix you can limit damage with periodic restarts or a bigger heap, but say clearly that's a band-aid. Common sources: unbounded caches, ThreadLocals never removed, listeners never deregistered, collections in singleton beans that only grow, unpaginated query results. Mention security: heap dumps contain real data.
 :::
@@ -431,7 +439,7 @@ It's essentially `Java heap space`: the live data is nearly the size of the heap
 :::
 
 :::interview[How do strong, soft, weak and phantom references differ? When do you use `WeakHashMap`, and what's the trap?]{level=senior}
-**They differ in when the GC may reclaim the object: strong never (while reachable), soft when the heap is nearly full, weak at the next GC, and phantom only tells you the object is already dead.**
+**They differ in when the GC may reclaim the object: strong never (while reachable), soft when the heap is nearly full, weak at the next GC; phantom only signals the object is dead.**
 
 - Soft: once used for memory-sensitive caches, but under pressure the GC clears them in bulk and the cache goes cold all at once; a size-bounded cache (Caffeine) is more predictable.
 - Weak: attach extra data to an object without keeping it alive, e.g. metadata per `Class`/`ClassLoader`, listeners.
@@ -440,10 +448,10 @@ It's essentially `Java heap space`: the live data is nearly the size of the heap
 :::
 
 :::interview[A Java service in production is at 100% CPU, or hung and not responding. How do you investigate?]{level=senior}
-**Split the two cases first: high CPU means some thread is running (a loop, GC, a regex); hung with low CPU means threads are waiting (a lock, deadlock, an exhausted pool, I/O with no timeout). Then take several thread dumps a few seconds apart.**
+**Split the two cases first: high CPU means some thread is running, hung with low CPU means threads are waiting; then take several thread dumps a few seconds apart.**
 
-1. High CPU: `top -H -p <pid>` to find the hot thread, convert its tid to hex (`printf '%x' <tid>`), find `nid=0x...` in `jcmd <pid> Thread.print`. If it's a GC thread, read the GC log; usually the heap is nearly full.
-2. Hung: three dumps 5–10 seconds apart; a thread stuck on the same `BLOCKED`/`WAITING` frame in all three is the culprit. The dump reports deadlocks itself; an exhausted pool shows up as every worker waiting on the connection pool or the same HTTP call. With virtual threads, use `jcmd <pid> Thread.dump_to_file -format=json`.
+1. High CPU (a loop, GC, a regex): `top -H -p <pid>` to find the hot thread, convert its tid to hex (`printf '%x' <tid>`), find `nid=0x...` in `jcmd <pid> Thread.print`. If it's a GC thread, read the GC log; usually the heap is nearly full.
+2. Hung (a lock, deadlock, an exhausted pool, I/O with no timeout): three dumps 5–10 seconds apart; a thread stuck on the same `BLOCKED`/`WAITING` frame in all three is the culprit. The dump reports deadlocks itself; an exhausted pool shows up as every worker waiting on the connection pool or the same HTTP call. With virtual threads, use `jcmd <pid> Thread.dump_to_file -format=json`.
 3. Still unclear: record a profile with JFR (`jcmd <pid> JFR.start duration=60s filename=x.jfr`, low overhead, open in JMC) or async-profiler for CPU, lock and allocation flame graphs.
 4. In a container, check cgroup CPU throttling before concluding the code is slow.
 :::

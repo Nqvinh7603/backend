@@ -11,7 +11,7 @@ tags: [template-method, composition-over-inheritance, hook-method, spring-transa
 
 > Cụm bài **Design pattern qua refactor**: [1. Strategy](/posts/design-pattern-qua-refactor) · **2. Template Method và composition** · [3. Observer và Spring event](/posts/observer-pattern-va-spring-event) · [4. Adapter và Factory](/posts/adapter-va-factory-pattern)
 
-[Bài trước](/posts/design-pattern-qua-refactor) dùng Strategy để gỡ một khối `if/else` lặp lại. Bài này xử lý smell họ hàng: nhiều luồng có **cùng thứ tự bước**, chỉ khác ở vài bước, qua ba phiên bản v0, v1, v2 của luồng đặt phòng kiểu Airbnb (Spring Boot 3, PostgreSQL) trong một code mẫu, viết lại bằng Java thuần chạy với JDK 21. Đọc xong, bạn viết được Template Method an toàn, tránh được ba bẫy khi chạy trong Spring, và biết lúc nào chuyển sang composition.
+[Bài trước](/posts/design-pattern-qua-refactor) dùng Strategy để gỡ một khối `if/else` lặp lại; bài này xử lý smell họ hàng: nhiều luồng có **cùng thứ tự bước**, chỉ khác ở vài bước. Ví dụ là ba phiên bản v0, v1, v2 của luồng đặt phòng kiểu Airbnb (Spring Boot 3, PostgreSQL) trong một code mẫu, viết lại bằng Java thuần chạy với JDK 21. Đọc xong, bạn viết được Template Method an toàn, tránh được ba bẫy khi chạy trong Spring, và biết lúc nào chuyển sang composition.
 
 Nên đọc trước: [Abstract class và interface](/posts/abstract-class-va-interface).
 
@@ -20,10 +20,9 @@ Nên đọc trước: [Abstract class và interface](/posts/abstract-class-va-in
 - Ba quy tắc: template là `final`, bước bất biến là `private`, phân biệt bước `abstract` (bắt buộc) với hook (tuỳ chọn, mặc định rỗng).
 - Bẫy số 1: override một bước mà quên `super` là bỏ mất kiểm tra của lớp cha một cách im lặng.
 - Trong Spring: `@Transactional` trên một bước bị bỏ qua (self-invocation); `@SneakyThrows` làm checked exception không rollback; constructor injection phải lặp ở mọi lớp con.
-- Composition: biến thể là danh sách rule và listener ghép theo loại; kết hợp dễ, đổi được lúc chạy.
-- Trade-off: Template Method thấy cả luồng ở một chỗ; composition thắng khi biến thể bắt đầu **kết hợp** hoặc lớp con override quá nửa số bước.
+- Composition: biến thể là danh sách rule, listener ghép theo loại; chọn khi biến thể **kết hợp** hoặc lớp con override quá nửa số bước.
 
-**Hình dung:** Template Method là một tờ đơn in sẵn thứ tự các mục, mỗi phòng ban chỉ điền vài ô của mình; composition là bộ thẻ quy tắc, mỗi loại phòng rút những thẻ nó cần.
+**Hình dung:** Template Method là một tờ đơn in sẵn thứ tự các mục, mỗi phòng ban chỉ điền vài ô của mình. Composition là bộ thẻ quy tắc, mỗi loại phòng rút những thẻ nó cần.
 :::
 
 ::::sheet
@@ -107,7 +106,7 @@ Bảng `homestay_availability` có một dòng cho **mỗi đêm** của mỗi h
 6. Tạo booking, đánh dấu các đêm là `BOOKED`, lưu.
 7. Gửi email (trong code mẫu chỉ là một dòng log).
 
-Tách v0 thành các bước có tên rõ ràng, mỗi hàm chỉ ở một mức trừu tượng, là kỹ thuật clean code trước cả khi nói tới pattern; xem [Clean code: đặt tên, hàm và luồng điều khiển](/posts/clean-code-dat-ten-ham-va-luong-dieu-khien).
+Tách v0 thành các bước có tên rõ ràng, mỗi hàm chỉ ở một mức trừu tượng. Đây là kỹ thuật clean code, có trước cả khi nói tới pattern; xem [Clean code: đặt tên, hàm và luồng điều khiển](/posts/clean-code-dat-ten-ham-va-luong-dieu-khien).
 
 ::::deep[Ghi chú về khoá dòng ở bước 4]
 Phần khoá dòng đáng một bài riêng: hai booking chồng ngày sẽ chờ nhau trên `FOR UPDATE`. Nên thêm `ORDER BY date` để hai khoảng ngày giao nhau không khoá theo thứ tự khác nhau rồi deadlock; xem [Transaction, isolation level và locking](/posts/transaction-isolation-locking).
@@ -117,7 +116,7 @@ Phần khoá dòng đáng một bài riêng: hai booking chồng ngày sẽ ch�
 
 **Ý chính:** v1 tách v0 thành các method `protected`, nhưng loại chỗ ở mới được xử lý bằng `if` theo type trong nhiều bước. Đó là smell "switch theo type".
 
-Yêu cầu mới: căn hộ (apartment) nằm trong toà nhà. Trước khi giữ phòng phải kiểm tra toà nhà có mở cửa không, sau khi đặt phải báo ban quản lý toà nhà. v1 tách thành `validateRequest`, `validateHomestay`, `checkAvailability`, `buildBooking`, `sendNotifications`, rồi thêm vào hai trong số đó:
+Yêu cầu mới: căn hộ (apartment) nằm trong toà nhà. Trước khi giữ phòng phải kiểm tra toà nhà có mở cửa không. Sau khi đặt phải báo ban quản lý toà nhà. Phiên bản v1 tách thành `validateRequest`, `validateHomestay`, `checkAvailability`, `buildBooking`, `sendNotifications`, rồi thêm vào hai trong số đó:
 
 ```java
 if (ListingType.of(homestay.getType()) == ListingType.APARTMENT) {
@@ -167,6 +166,7 @@ classDiagram
   BookingFactory ..> BookingService : chọn theo loại
 ```
 
+::::deep[Code BookingTemplate chạy được]
 Phiên bản của mình, bỏ Spring và database để chạy được với `java TemplateDemo.java`:
 
 ```java
@@ -220,6 +220,8 @@ static final class ApartmentBooking extends BookingTemplate {
 }
 ```
 
+::::
+
 ```
 apartment, building closed: FAIL BUILDING_CLOSED
 apartment, open:            OK [nights locked for homestay 3, email guest, email building management, publish BookingCreated]
@@ -270,7 +272,7 @@ static final class Child extends Base {
 
 ## 4. Template Method chạy trong Spring: những chỗ dễ vỡ
 
-**Ý chính:** đặt hierarchy vào Spring sinh ra ba lỗi mà UML không cho thấy: constructor injection phải lặp ở mọi lớp con, `@SneakyThrows` làm transaction commit khi lỗi, và `@Transactional` trên một bước bị bỏ qua.
+**Ý chính:** đặt hierarchy vào Spring sinh ra ba lỗi mà UML không cho thấy. Constructor injection phải lặp ở mọi lớp con, `@SneakyThrows` làm transaction commit khi lỗi, và `@Transactional` trên một bước bị bỏ qua.
 
 **Constructor injection và kế thừa không hợp nhau.** `BaseBookingService` cần năm dependency (hai repository, `HomestayService`, `PricingService`, mapper). Với constructor injection, **mỗi** lớp con phải khai lại constructor nhận đủ năm thứ và gọi `super(...)`; Lombok không sinh được lời gọi `super` có tham số. Code mẫu né bằng cách để field không `final` và giữ `@RequiredArgsConstructor`, nên Spring không inject gì và request đầu tiên gặp `NullPointerException`.
 
@@ -291,7 +293,7 @@ Spring áp transaction qua proxy (object bọc bên ngoài bean). Template gọi
 Muốn một bước có transaction riêng: chuyển nó sang bean khác và inject vào, hoặc dùng `TransactionTemplate` ngay trong bước đó.
 :::
 
-## 5. Template Method hay composition?
+## 5. Chọn giữa Template Method và composition
 
 **Ý chính:** Template Method biến thể là **lớp con**; composition biến thể là **danh sách rule và listener** ghép theo loại. Composition thắng khi biến thể bắt đầu kết hợp với nhau.
 
@@ -350,13 +352,13 @@ Constructor kiểm tra mọi loại đều có policy, nên thiếu cấu hình 
 | Constructor injection trong Spring | lặp ở mọi lớp con | mỗi rule tự khai dependency |
 
 :::tradeoff[Template Method hay composition (rule và listener)]{level=senior}
-- **Template Method**: một nơi thấy toàn bộ luồng, ít type; hợp khi bộ khung ổn định và vài biến thể khác ở vài bước. Giá: lớp con phụ thuộc chi tiết lớp cha (fragile base class: lớp cha đổi làm vỡ lớp con); mỗi biến thể chỉ có **một** lớp cha, nên "căn hộ + khách doanh nghiệp + dài ngày" dẫn tới bùng nổ lớp con; constructor injection lặp ở mọi lớp con.
+- **Template Method**: một nơi thấy toàn bộ luồng, ít type; hợp khi bộ khung ổn định và vài biến thể khác ở vài bước. Giá: lớp con phụ thuộc chi tiết lớp cha (fragile base class: lớp cha đổi làm vỡ lớp con). Mỗi biến thể chỉ có **một** lớp cha, nên "căn hộ + khách doanh nghiệp + dài ngày" dẫn tới bùng nổ lớp con. Constructor injection lặp ở mọi lớp con.
 - **Composition**: mỗi rule nhỏ, test riêng, ghép tuỳ ý theo loại hoặc cấu hình; thêm rule là thêm một bean. Giá: thứ tự luồng không còn ở một chỗ (phải đọc phần cấu hình), quá nhiều rule nhỏ khó truy vết khi debug.
 
 Quy tắc thực dụng: bắt đầu bằng Template Method khi chỉ có hai, ba loại; chuyển sang composition khi biến thể bắt đầu **kết hợp** hoặc lớp con override quá nửa số bước.
 :::
 
-## 6. Ai chọn lớp con nào?
+## 6. Factory chọn lớp con
 
 **Ý chính:** một `BookingFactory` đọc homestay rồi `switch` theo loại để chọn lớp con. Comment ghi "Abstract Factory" nhưng thực chất là simple factory.
 
@@ -366,7 +368,7 @@ Factory này có hai lỗi đáng học: nhánh `default` che mất loại mới
 
 ### Bài 1: Thêm rule "khách doanh nghiệp cần mã số thuế" mà không sửa rule cũ
 
-Đề: với thiết kế composition ở mục 5, thêm yêu cầu: booking của khách doanh nghiệp phải có mã số thuế hợp lệ (10 số, có thể thêm `-` và 3 số chi nhánh), áp cho mọi loại chỗ ở. Không sửa rule cũ, không sửa `BookingService`.
+Đề: dùng thiết kế composition ở mục 5. Thêm yêu cầu: booking của khách doanh nghiệp phải có mã số thuế hợp lệ (10 số, có thể thêm `-` và 3 số chi nhánh), áp cho mọi loại chỗ ở. Không sửa rule cũ, không sửa `BookingService`.
 
 ::::deep[Lời giải Bài 1: thêm một rule và đổi phần ghép nối]
 ```java

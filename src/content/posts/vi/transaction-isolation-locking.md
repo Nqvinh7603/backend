@@ -11,11 +11,10 @@ tags: [acid, isolation-level, mvcc, optimistic-locking, deadlock, skip-locked]
 
 > Cụm bài **Database**: [1. Bảng và SQL cơ bản](/posts/database) · [2. ERD, JOIN, GROUP BY](/posts/database-erd-join-group-by) · [3. Chuẩn hoá](/posts/database-phan-2) · [4. Bài tập thư viện](/posts/database-bai-tap-thu-vien) · [5. Index và hiệu năng truy vấn](/posts/database-phan-3) · **6. Transaction và locking**
 
-Code chạy đúng với một người dùng vẫn có thể sai khi hai request chạm cùng một dòng: bán quá số hàng, mất tiền khi hai lần nạp ví chạy cùng lúc, job chạy hai lần. Đọc xong, bạn chọn được cách giữ dữ liệu đúng (update nguyên tử, khoá, version, unique constraint) và retry cho đúng; ví dụ chạy trên MySQL 8.4 (InnoDB), chỗ PostgreSQL khác có ghi chú. Nên đọc trước [Index và hiệu năng truy vấn](/posts/database-phan-3), vì InnoDB khoá **bản ghi trong index**, nên hiểu index mới hiểu vì sao một câu `UPDATE` có thể khoá cả bảng.
+Code đúng với một người dùng vẫn có thể sai khi hai request chạm cùng một dòng: bán quá số hàng, mất tiền khi hai lần nạp ví chạy cùng lúc, job chạy hai lần. Đọc xong, bạn chọn được cách giữ dữ liệu đúng (update nguyên tử, khoá, version, unique constraint) và retry cho đúng; ví dụ chạy trên MySQL 8.4 (InnoDB), chỗ PostgreSQL khác có ghi chú. Nên đọc trước [Index và hiệu năng truy vấn](/posts/database-phan-3), vì InnoDB khoá **bản ghi trong index**, nên hiểu index mới hiểu vì sao một câu `UPDATE` có thể khoá cả bảng.
 
 :::summary
-- ACID trong InnoDB: undo log lo atomicity, redo log (WAL) lo durability, lock + MVCC lo isolation.
-- REPEATABLE READ của MySQL **không** chặn lost update và write skew; PostgreSQL RR chặn lost update (báo lỗi để retry), chỉ SERIALIZABLE (SSI) chặn write skew.
+- REPEATABLE READ của MySQL **không** chặn lost update, write skew; PostgreSQL RR chặn lost update (báo lỗi để retry), chỉ SERIALIZABLE (SSI) chặn write skew.
 - Sửa lost update: `SET x = x + ?`, điều kiện trong `WHERE`, `FOR UPDATE`, hoặc cột `version`.
 - InnoDB khoá bản ghi index nó quét: `UPDATE` thiếu index có thể khoá cả bảng; gap lock ở RR là nguồn deadlock khó hiểu.
 - "Nếu chưa có thì tạo" phải dựa vào **unique constraint**, không phải `SELECT ... FOR UPDATE`.
@@ -356,7 +355,7 @@ UPDATE job SET status = 'RUNNING' WHERE id IN (...);
 COMMIT;
 ```
 
-Bản đầy đủ (lease `locked_until` cho worker chết giữa chừng, job dọn việc quá hạn, partial index chỉ trên dòng còn chờ) nằm ở mục "Database làm queue" của bài [Message broker và cách chọn broker](/posts/message-broker-va-cach-chon).
+Bản đầy đủ nằm ở mục "Database làm queue" của bài [Message broker và cách chọn broker](/posts/message-broker-va-cach-chon). Bản đó có thêm lease `locked_until` cho worker chết giữa chừng, job dọn việc quá hạn, partial index chỉ trên dòng còn chờ.
 
 ::::deep[Job queue trong database hay message broker]
 :::tradeoff[Job queue trong database (`SKIP LOCKED`) hay message broker]{level=senior}
@@ -377,7 +376,10 @@ Cách phòng:
 3. Có index cho `WHERE` của `UPDATE`/`DELETE` để khoá ít dòng.
 4. **Retry** có giới hạn: deadlock là chuyện bình thường của hệ thống đồng thời, không phải bug loại bỏ được tuyệt đối. Xem lần gần nhất bằng `SHOW ENGINE INNODB STATUS`.
 
-Bài [Đặt vé máy bay: giữ ghế khi nhiều người cùng đặt](/posts/dat-ve-may-bay-giu-ghe-dong-thoi) áp các ý này vào bài toán thật: deadlock khi khoá ghế theo thứ tự khách bấm (sửa bằng `ORDER BY` cố định), bẫy `SKIP LOCKED` báo hết ghế khi vẫn còn ghế, và conditional update cho bộ đếm ghế không cần khoá trước.
+Bài [Đặt vé máy bay: giữ ghế khi nhiều người cùng đặt](/posts/dat-ve-may-bay-giu-ghe-dong-thoi) áp các ý này vào bài toán thật:
+- deadlock khi khoá ghế theo thứ tự khách bấm (sửa bằng `ORDER BY` cố định);
+- bẫy `SKIP LOCKED` báo hết ghế khi vẫn còn ghế;
+- conditional update cho bộ đếm ghế không cần khoá trước.
 
 ### 3.4. MVCC: đọc không chặn ghi
 
@@ -390,7 +392,7 @@ Bài [Đặt vé máy bay: giữ ghế khi nhiều người cùng đặt](/posts
 Transaction chạy lâu giữ snapshot cũ, nên undo log (MySQL, theo dõi qua *history list length*) hoặc dead tuple (Postgres) không dọn được. Bảng phình, mọi query chậm dần. Batch job mở transaction 2 tiếng, hay phiên console `BEGIN` rồi đi ăn trưa, đều gây chuyện này.
 :::
 
-Bên trong MVCC (undo log, read view, purge, số đo history list length) và so sánh với PostgreSQL nằm ở bài [Transaction từ bên trong](/posts/transaction-ben-trong-mvcc-undo-log); cách tìm và sửa transaction mở quá lâu nằm ở bài [Transaction gây hại](/posts/transaction-gay-hai-va-cach-tim).
+Bên trong MVCC (undo log, read view, purge, số đo history list length) và so sánh với PostgreSQL nằm ở bài [Transaction từ bên trong](/posts/transaction-ben-trong-mvcc-undo-log). Cách tìm và sửa transaction mở quá lâu nằm ở bài [Transaction gây hại](/posts/transaction-gay-hai-va-cach-tim).
 
 ### 3.5. Check-then-insert và gap lock
 
@@ -462,7 +464,7 @@ Bài [Code review: hai buổi review mẫu](/posts/code-review-bat-dong-va-revie
 
 ### 3.7. Advisory lock: khoá theo tên
 
-**Ý chính:** khi thứ cần khoá là một "việc" chứ không phải một dòng (chỉ một instance chạy job đối soát 2 giờ sáng, chỉ một request tạo báo cáo cho khách 42), database có sẵn advisory lock theo tên.
+**Ý chính:** khi thứ cần khoá là một "việc" chứ không phải một dòng, database có sẵn advisory lock theo tên. Ví dụ: chỉ một instance chạy job đối soát 2 giờ sáng, chỉ một request tạo báo cáo cho khách 42.
 
 ::::deep[Advisory lock trong MySQL và PostgreSQL]
 :::til[Database có sẵn advisory lock để khoá theo tên, không cần bảng]{level=senior}
@@ -472,7 +474,7 @@ Bài [Code review: hai buổi review mẫu](/posts/code-review-bat-dong-va-revie
 :::
 ::::
 
-Khi việc cần khoá không nằm trong transaction DB (gọi API ngoài, job trên nhiều pod), người ta hay nghĩ tới Redis lock. Mục "Khi nào không cần Redis lock" của bài [Review code distributed lock bằng Redis](/posts/redis-distributed-lock-review) so Redis lock với các cơ chế của database (câu lệnh có điều kiện, optimistic lock, `FOR UPDATE`, advisory lock) và chỉ ra lúc nào mới thật sự cần Redis.
+Khi việc cần khoá không nằm trong transaction DB (gọi API ngoài, job trên nhiều pod), người ta hay nghĩ tới Redis lock. Mục "Khi nào không cần Redis lock" của bài [Review code distributed lock bằng Redis](/posts/redis-distributed-lock-review) so Redis lock với các cơ chế của database: câu lệnh có điều kiện, optimistic lock, `FOR UPDATE`, advisory lock. Mục đó chỉ ra lúc nào mới thật sự cần Redis.
 
 ## Bài tập
 
@@ -489,7 +491,7 @@ UPDATE product SET stock = stock - 1 WHERE id = :id AND stock >= 1;
 
 Chạy thử: lần mua thứ nhất affected rows = 1, lần thứ hai = 0. Trong Java, `int updated = repo.decrementStock(id)`; `updated == 0` thì trả "hết hàng". Câu `UPDATE` lấy X lock trên dòng nên các request tuần tự hoá ngay trên dòng đó, không cần `SELECT ... FOR UPDATE` riêng. Thêm `CHECK (stock >= 0)` làm lưới an toàn cuối. Ở quy mô rất lớn, một dòng "nóng" thành nút thắt; khi đó mới cần Redis `DECR` hoặc chia kho thành nhiều dòng (bucket).
 
-Cùng mẹo update có điều kiện còn làm handler idempotent: trong case study tự huỷ chuyến xe ở [Redis: chọn cấu trúc dữ liệu](/posts/redis-cau-truc-du-lieu-thuc-te), lệnh huỷ là `UPDATE ride SET status = 'CANCELLED' WHERE id = ? AND status = 'WAITING'`, nên worker chạy trùng hay tranh với tài xế vừa nhận chuyến chỉ nhận về 0 dòng.
+Cùng mẹo update có điều kiện còn làm handler idempotent. Trong case study tự huỷ chuyến xe ở [Redis: chọn cấu trúc dữ liệu](/posts/redis-cau-truc-du-lieu-thuc-te), lệnh huỷ là `UPDATE ride SET status = 'CANCELLED' WHERE id = ? AND status = 'WAITING'`. Worker chạy trùng hay tranh với tài xế vừa nhận chuyến chỉ nhận về 0 dòng.
 ::::
 
 ### Bài 2: Job queue nhiều worker
@@ -559,7 +561,7 @@ Optimistic: xung đột thì retry; hợp khi xung đột hiếm và cần giữ
 :::interview[Deadlock là gì và bạn phòng tránh thế nào?]{level=mid}
 **Hai hay nhiều transaction chờ lock của nhau thành vòng; InnoDB phát hiện và rollback một bên (lỗi 1213).**
 
-Ví dụ T1 giữ A chờ B, T2 giữ B chờ A. Phòng: khoá theo thứ tự nhất quán, giữ transaction ngắn, có index cho `WHERE` của `UPDATE`/`DELETE` để khoá ít dòng, và luôn có retry giới hạn bọc ngoài transaction vì không thể loại bỏ deadlock hoàn toàn.
+Ví dụ T1 giữ A chờ B, T2 giữ B chờ A. Phòng: khoá theo thứ tự nhất quán, giữ transaction ngắn, có index cho `WHERE` của `UPDATE`/`DELETE` để khoá ít dòng. Luôn có retry giới hạn bọc ngoài transaction, vì không thể loại bỏ deadlock hoàn toàn.
 :::
 
 :::interview[`FOR UPDATE SKIP LOCKED` dùng để làm gì?]{level=mid}
@@ -569,7 +571,7 @@ Mỗi worker khoá một lô dòng sẵn sàng, dòng nào worker khác đã kho
 :::
 
 :::interview[READ UNCOMMITTED trên PostgreSQL và MySQL có thật sự cho dirty read không?]{level=mid}
-**MySQL InnoDB có: transaction khác thấy được dữ liệu chưa commit. PostgreSQL thì không: nó chấp nhận cú pháp nhưng chạy y như READ COMMITTED. Oracle không có level này.**
+**MySQL InnoDB có (transaction khác thấy dữ liệu chưa commit); PostgreSQL thì không, nó chấp nhận cú pháp nhưng chạy y như READ COMMITTED; Oracle không có level này.**
 
 Chuẩn SQL chỉ quy định level nào được phép có anomaly nào, không bắt database phải để xảy ra. SQL Server ở READ UNCOMMITTED (`NOLOCK`) còn có thể đọc sót hoặc đọc trùng dòng khi page bị tách giữa lúc quét. Trên MVCC, RU cũng không nhanh hơn RC đáng kể, nên gần như không có lý do dùng cho hệ thống nghiệp vụ.
 :::

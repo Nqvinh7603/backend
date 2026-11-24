@@ -13,11 +13,10 @@ This post answers "what do we base an architecture on?" without naming a single 
 
 :::summary
 - You don't pick an architecture by gut feeling or by copying another company, but from **architectural drivers**: functional requirements, business constraints, technical constraints, quality attributes.
-- The four groups are **linked**: pull one (earlier deadline, higher availability) and something else must give (less scope, more infrastructure, a later date).
-- Each extra "nine" of availability cuts allowed downtime tenfold and usually brings more infrastructure.
-- Pragmatic = solve the problem you have or will have within weeks, using real data, but **keep options open** with clear module boundaries.
+- The four groups are **linked**: pull one and another must give; each extra "nine" of availability cuts downtime tenfold and adds infrastructure.
+- Pragmatic = solve the problem you have or will have within weeks, using real data, and **keep options open** with module boundaries.
 - Trap #1: following hype (microservices, Kubernetes, cache everywhere) when no driver asks for it.
-- The modern architect is a function inside the team, not an ivory tower: understands the business, talks to developers and stakeholders alike, and dares to say "stop".
+- The modern architect is a function inside the team, not an ivory tower: knows the business, talks to developers and stakeholders, dares to say "stop".
 
 **Picture it:** an architect is like a construction manager. They don't need to be the best plasterer or plumber, but they must know how the pieces fit so the house is livable and no pipe leaks inside the wall.
 :::
@@ -128,7 +127,7 @@ To avoid drowning, split the architecture problem into seven areas (divide-and-c
 | Technical constraint | Limits from existing technology | "Must run on internal platform A", "must be Java because the other systems are" |
 | Quality attribute | How **well** the system must do it (non-functional requirement) | "Available ≥ 99.5% per year", "report A takes ≤ 7 seconds at peak" |
 
-Common quality attributes: maintainability (easy to change), scalability (handles more load without slowing down), performance (fast and efficient), availability (time it is up), security, reliability, complexity (how understandable and manageable it is). Nobody optimises all of them, so pick the few that matter most and **write them as numbers**.
+Common quality attributes: maintainability (easy to change), scalability (handles more load without slowing down), performance (fast and efficient), availability (time it is up). Add security, reliability and complexity (how understandable and manageable it is). Nobody optimises all of them, so pick the few that matter most and **write them as numbers**.
 
 :::til[Functional requirements tell you which modules you need, quality attributes decide the shape]{level=mid}
 The exact same ten features can run on one monolith on one server, or need three active-active regions. The difference isn't in the features but in the numbers: 99% or 99.99%, 50 or 50,000 requests per second, whether data may leave the EU. So the first meeting with stakeholders should ask for numbers, not just a feature list.
@@ -231,7 +230,7 @@ The three ideas most worth remembering:
 - **The WHY → WHAT → HOW → WITH process.** WHY: product vision, where the money flows, who the paying customer is. WHAT: what really needs building (Event Storming, Domain Storytelling). HOW: the class of solution (kind of database, deployment, integration), not specific products yet. WITH: pick tools by cost and team experience too. Repeat (Oskar Dudycz).
 - **Optimise for removability** rather than just maintainability: if a piece is easy to remove, a bad idea is easy to drop, and the system becomes easier to maintain as a side effect (Oskar Dudycz).
 - **Conway's law**: system structure mirrors the organisation's communication structure. For module boundaries to last, team boundaries must match (Milan Milanović).
-- **Architecture is a map and a vocabulary**: name areas of code like districts in a city, so the next person knows how much they must load into their head (cognitive load) before changing something (Denis Čahuk).
+- **Architecture is a map and a vocabulary**: name areas of code like districts in a city. The next person then knows how much they must load into their head (cognitive load) before changing something (Denis Čahuk).
 
 ::::
 
@@ -286,7 +285,7 @@ flowchart TB
   P --> R[National prescription registry]
 ```
 
-This is my own reasoning from the driver table, not the only answer. What's worth defending when challenged: modules follow business areas (found with domain discovery workshops), each module owns its schema, and modules call each other through in-code interfaces, never reading each other's tables. When clinics grow into the hundreds, a second team appears, or availability goes to 99.9%, revisit each driver and split exactly where needed.
+This is my own reasoning from the driver table, not the only answer. What's worth defending when challenged: modules follow business areas (found with domain discovery workshops). Each module owns its schema, and modules call each other through in-code interfaces, never reading each other's tables. When clinics grow into the hundreds, a second team appears, or availability goes to 99.9%, revisit each driver and split exactly where needed.
 
 ## Exercises
 
@@ -305,7 +304,7 @@ In the clinic case, one month in, the business says: (a) a chain of 80 clinics w
 - Rolling/blue-green deploys, expand/contract migrations so two versions can run side by side.
 - Alerts and an on-call person.
 
-**Proposal to the business:** keep the deadline but ship the MVP with 3 modules (scheduling, treatment, invoicing), moving e-prescriptions and national records sync to phase 2; or keep all 5 modules and move the date by a month. Include the extra infrastructure cost. Record it as an ADR with a review threshold: "when > 300 clinics or a second team appears, consider extracting scheduling".
+**Proposal to the business:** keep the deadline but ship the MVP with 3 modules (scheduling, treatment, invoicing), moving e-prescriptions and national records sync to phase 2. Or keep all 5 modules and move the date by a month. Include the extra infrastructure cost. Record it as an ADR with a review threshold: "when > 300 clinics or a second team appears, consider extracting scheduling".
 ::::
 
 ### Exercise 2: Write the driver table for your project
@@ -313,9 +312,20 @@ In the clinic case, one month in, the business says: (a) a chain of 80 clinics w
 Take a project you work on. Write the four driver groups, with a number for every quality attribute. Then point to one component in the current system that no driver asks for.
 
 ::::deep[Hints for Exercise 2]
-Example, a homestay booking API: functional (search, book, cancel, pay); business (3 developers, launch before Lunar New Year, e-invoices); technical (Spring Boot, existing MySQL); quality (search p95 ≤ 300 ms at 50 RPS, 99.5% availability, never lose a paid booking).
+Example, a homestay booking API:
 
-Common unnecessary components: a Redis cache when the table has 20,000 rows and p95 is already 40 ms; Kafka just to send emails when an outbox table and a scheduled job are enough; Kubernetes for one service with one instance. Ask: "if I remove it, which driver is violated?" If you can't name one, remove it.
+- Functional: search, book, cancel, pay.
+- Business: 3 developers, launch before Lunar New Year, e-invoices.
+- Technical: Spring Boot, existing MySQL.
+- Quality: search p95 ≤ 300 ms at 50 RPS, 99.5% availability, never lose a paid booking.
+
+Common unnecessary components:
+
+- A Redis cache when the table has 20,000 rows and p95 is already 40 ms.
+- Kafka just to send emails when an outbox table and a scheduled job are enough.
+- Kubernetes for one service with one instance.
+
+ Ask: "if I remove it, which driver is violated?" If you can't name one, remove it.
 ::::
 
 ## Remember
@@ -357,19 +367,20 @@ Rank features by value and cut from the bottom; say clearly what can't be cut (s
 :::
 
 :::interview[Why does the business often see architecture as waste, and how do you convince them?]{level=mid}
-**Because the cost is visible now and the benefit only shows after a few years. You convince them by turning the deferred cost into numbers tied to business goals.**
+**Because the cost is visible now and the benefit only shows after a few years.**
 
+You convince them by turning the deferred cost into numbers tied to business goals.
 For example: lead time for a small change, regressions per release, manual testing time. Compare "save 50k now, pay 1 million in two years". And propose just enough investment (module boundaries, automated tests), not a grand platform.
 :::
 
 ### Senior
 
 :::interview[How do you keep an architecture simple without closing off the future?]{level=senior}
-**Start with the fewest components the drivers require, but invest in boundaries: modules by business area, data owned by one module, one-way dependencies, and a recorded threshold for revisiting the decision.**
+**Start with the fewest components the drivers require, but invest in boundaries.**
 
+- Boundaries: modules by business area, data owned by one module, one-way dependencies; enforced automatically (ArchUnit) instead of relying on review.
 - Wrap unsure assumptions in their own module so a change touches one place.
-- Enforce boundaries automatically (ArchUnit) instead of relying on review.
-- Write ADRs with "assumed limits" and an "evolution path".
+- Write ADRs with a threshold for revisiting the decision, "assumed limits" and an "evolution path".
 - Optimise for removability: a bad idea should be cheap to remove.
 :::
 

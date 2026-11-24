@@ -9,15 +9,14 @@ series: backend-advanced
 tags: [incident-response, postmortem, on-call, sre, debugging]
 ---
 
-Lúc 2 giờ sáng, API trả 503 và năm người cùng mở dashboard, mỗi người thử một giả thuyết, không ai báo khách hàng. Bài này là quy trình để tránh cảnh đó: ai làm gì, làm gì trước, debug theo thứ tự nào, và viết postmortem sao cho lỗi không lặp lại, kèm tám mẫu sự cố backend hay gặp.
+Lúc 2 giờ sáng, API trả 503 và năm người cùng mở dashboard, mỗi người thử một giả thuyết, không ai báo khách hàng. Bài này là quy trình để tránh cảnh đó: ai làm gì, làm gì trước, debug theo thứ tự nào, viết postmortem sao cho lỗi không lặp lại. Kèm theo là tám mẫu sự cố backend hay gặp.
 
 :::summary
-- Vòng đời: phát hiện → phân loại (SEV) → **giảm thiệt hại** → khắc phục gốc → rút kinh nghiệm.
-- Bẫy số 1: đi tìm nguyên nhân gốc trong khi người dùng vẫn đang lỗi. Mitigate trước: rollback, tắt feature flag, scale, cắt bớt tải.
+- Vòng đời: phát hiện → phân loại (SEV) → **giảm thiệt hại** → khắc phục gốc → rút kinh nghiệm. Mitigate trước khi tìm gốc.
 - Ba vai trò tách bạch: incident commander điều phối (không tự debug), comms lo thông báo, ops làm kỹ thuật.
 - Debug theo thứ tự: cái gì vừa thay đổi → metric (ở đâu, từ lúc nào) → log (lỗi gì) → trace (chậm ở bước nào).
-- Mỗi mẫu sự cố có "chữ ký": pool cạn thì `active = max` và có người chờ; OOMKilled thì exit code 137; ổ đầy mà `du` không thấy thì có file đã xoá còn mở.
-- Postmortem blameless hỏi "hệ thống nào cho phép lỗi này", không hỏi "ai làm". Action item có owner, hạn, và ưu tiên loại bỏ/tự động chặn hơn "cẩn thận hơn".
+- Chữ ký sự cố: pool cạn thì `active = max`, có người chờ; OOMKilled là exit 137; ổ đầy mà `du` không thấy: file xoá còn mở.
+- Postmortem blameless hỏi "hệ thống nào cho phép lỗi này", không hỏi "ai làm". Action item có owner, hạn; ưu tiên loại bỏ/tự động chặn.
 
 **Hình dung:** đội cứu hoả: chỉ huy đứng ngoài nhìn toàn cảnh, một người báo tin, đội còn lại dập lửa; điều tra nguyên nhân cháy làm sau khi lửa tắt.
 :::
@@ -153,7 +152,7 @@ Khi chưa chắc, chọn mức cao hơn: hạ SEV2 xuống SEV3 chỉ tốn vài
 - **Scribe:** ghi dòng thời gian, nguyên liệu chính của postmortem. Sự cố nhỏ thì một người kiêm nhiều vai, nhưng vẫn nói rõ "mình đang là IC".
 
 :::pitfall[Mọi người cùng debug, không ai điều phối]{level=senior}
-Hai người cùng restart một service, một người rollback trong khi người khác deploy bản vá, không ai báo khách hàng: sự cố dài hơn và không ai dựng lại được chuyện gì đã xảy ra. Quy tắc: mọi thay đổi production trong sự cố phải được IC đồng ý và ghi vào kênh sự cố.
+Hai người cùng restart một service, một người rollback trong khi người khác deploy bản vá, không ai báo khách hàng. Kết quả: sự cố dài hơn và không ai dựng lại được chuyện gì đã xảy ra. Quy tắc: mọi thay đổi production trong sự cố phải được IC đồng ý và ghi vào kênh sự cố.
 :::
 
 ## 4. Mitigate trước, tìm nguyên nhân sau
@@ -169,7 +168,7 @@ Hai người cùng restart một service, một người rollback trong khi ngư
 | Failover / drain node | một node, một vùng hỏng | bên còn lại phải đủ sức gánh |
 
 :::tradeoff[Rollback hay sửa tiến (fix forward)]{level=senior}
-Rollback nhanh và đã được thử (bản cũ chạy ổn hôm qua), nên là mặc định. Fix forward chỉ hợp khi rollback không an toàn (migration đã xoá cột, dữ liệu đã đổi định dạng) hoặc bản vá rất nhỏ và chắc; cái giá là deploy vội, review sơ sài, dễ thêm sự cố thứ hai. Vì vậy mỗi bản deploy nên rollback được bằng một nút bấm.
+Rollback nhanh và đã được thử (bản cũ chạy ổn hôm qua), nên là mặc định. Fix forward chỉ hợp khi rollback không an toàn (migration đã xoá cột, dữ liệu đã đổi định dạng) hoặc bản vá rất nhỏ và chắc. Cái giá là deploy vội, review sơ sài, dễ thêm sự cố thứ hai. Vì vậy mỗi bản deploy nên rollback được bằng một nút bấm.
 :::
 
 ## 5. Giao tiếp trong sự cố
@@ -289,7 +288,13 @@ Phần "may mắn" quan trọng: "may là xảy ra giờ hành chính" là lỗ 
 | 14:28 | Trace: span `findByCoupon` 8–12 s; đề xuất tăng pool lên 50, IC từ chối (DB CPU 90%) |
 | 14:31 | IC quyết định rollback; 14:36 xong, 14:38 lỗi về bình thường |
 
-**5 Whys:** đặt hàng lỗi vì không lấy được connection → pool cạn vì query lịch sử đơn chạy 8–12 s → lọc theo `coupon_code` không có index, quét 30 triệu dòng → staging chỉ có 5.000 dòng, không ai xem `EXPLAIN` → trang phụ và đặt hàng dùng chung một pool, không có statement timeout.
+**5 Whys:**
+
+- Đặt hàng lỗi vì không lấy được connection.
+- → Pool cạn vì query lịch sử đơn chạy 8–12 s.
+- → Lọc theo `coupon_code` không có index, quét 30 triệu dòng.
+- → Staging chỉ có 5.000 dòng, không ai xem `EXPLAIN`.
+- → Trang phụ và đặt hàng dùng chung một pool, không có statement timeout.
 
 **Làm tốt:** rollback một lệnh; IC từ chối tăng pool. **Chưa tốt:** alert kêu sau CSKH 7 phút; 16 phút từ lúc thấy pool cạn tới lúc rollback. **May mắn:** không trùng đợt khuyến mãi.
 
@@ -368,48 +373,56 @@ Phần "may mắn" quan trọng: "may là xảy ra giờ hành chính" là lỗ 
 ### Junior
 
 :::interview[Postmortem "blameless" nghĩa là gì, và vì sao cần?]{level=junior}
-**Là postmortem tập trung vào hệ thống và quy trình đã để lỗi lọt qua, không vào ai có lỗi. Cần vì bị phạt khi nói thật thì người ta giấu chi tiết, và tổ chức không học được gì.**
-Blameless không có nghĩa là không ai chịu trách nhiệm: action item vẫn có owner và hạn.
+**Là postmortem tập trung vào hệ thống và quy trình đã để lỗi lọt qua, không vào ai có lỗi.**
+
+Cần vì bị phạt khi nói thật thì người ta giấu chi tiết, và tổ chức không học được gì. Blameless không có nghĩa là không ai chịu trách nhiệm: action item vẫn có owner và hạn.
 :::
 
 ### Mid
 
 :::interview[Vì sao incident commander không nên tự debug?]{level=mid}
-**Vì IC giữ bức tranh chung: ai đang làm gì, cần thêm người không, có rollback không, khi nào báo khách hàng. Người đang đọc log không theo dõi được những việc đó.**
-Nếu IC là người duy nhất hiểu hệ thống, họ chuyển vai IC cho người khác rõ ràng rồi mới nhảy vào debug.
+**Vì IC giữ bức tranh chung, thứ mà người đang đọc log không theo dõi được.**
+
+Bức tranh chung: ai đang làm gì, cần thêm người không, có rollback không, khi nào báo khách hàng. Nếu IC là người duy nhất hiểu hệ thống, họ chuyển vai IC cho người khác rõ ràng rồi mới nhảy vào debug.
 :::
 
 :::interview[Khi nào rollback, khi nào fix forward?]{level=mid}
-**Mặc định rollback khi sự cố bắt đầu sau một thay đổi, vì bản cũ đã chạy ổn và rollback nhanh. Fix forward chỉ khi rollback không an toàn (migration không tương thích ngược) hoặc bản vá rất nhỏ và chắc.**
-Fix forward lúc căng thẳng dễ tạo sự cố thứ hai. Thiết kế để luôn rollback được: expand/contract cho schema, feature flag cho tính năng.
+**Mặc định rollback khi sự cố bắt đầu sau một thay đổi, vì bản cũ đã chạy ổn và rollback nhanh.**
+
+Fix forward chỉ khi rollback không an toàn (migration không tương thích ngược) hoặc bản vá rất nhỏ và chắc. Fix forward lúc căng thẳng dễ tạo sự cố thứ hai. Thiết kế để luôn rollback được: expand/contract cho schema, feature flag cho tính năng.
 :::
 
 ### Senior
 
 :::interview[API trả 5xx tăng đột biến. Kể từng bước bạn làm trong 15 phút đầu.]{level=senior}
 **Khai báo sự cố và SEV, nhận hoặc giao vai IC, hỏi "cái gì vừa thay đổi", mitigate nếu thấy thay đổi đáng nghi, rồi thu hẹp bằng metric → log → trace.**
+
 - Phút 0–3: mở kênh, SEV, vai trò, thông báo đầu tiên kèm giờ cập nhật tiếp.
 - Phút 3–8: có deploy/config/flag gần đây thì rollback. RED theo endpoint và pod: một chỗ hay mọi chỗ.
 - Phút 8–15: pool, heap, CPU DB, downstream; log nhóm theo exception; vài trace lỗi. Lấy bằng chứng trước khi restart.
 :::
 
 :::interview[Log báo "Connection is not available, request timed out after 30000ms". Bạn phân tích thế nào, có tăng pool không?]{level=senior}
-**Pool đã cạn: mọi connection đang bị mượn và request chờ quá `connectionTimeout`. Trước khi tăng pool, tìm vì sao connection bị giữ lâu: query chậm, transaction dài, hay gọi HTTP trong transaction.**
-DB đã quá tải thì tăng pool làm tệ hơn. Nhìn `hikaricp.connections.usage`, `pg_stat_activity`, span DB trong trace. Mitigate: rollback nếu sau deploy, statement timeout, tách pool cho truy vấn nặng.
+**Pool đã cạn (mọi connection đang bị mượn, request chờ quá `connectionTimeout`), nên tìm vì sao connection bị giữ lâu trước khi tăng pool.**
+
+Nguyên nhân giữ lâu: query chậm, transaction dài, hay gọi HTTP trong transaction. DB đã quá tải thì tăng pool làm tệ hơn. Nhìn `hikaricp.connections.usage`, `pg_stat_activity`, span DB trong trace. Mitigate: rollback nếu sau deploy, statement timeout, tách pool cho truy vấn nặng.
 :::
 
 :::interview[Retry storm là gì và bạn phòng thế nào?]{level=senior}
 **Downstream chậm, mọi tầng phía trên cùng retry, nhân số request lên nhiều lần đúng lúc downstream yếu nhất; ba tầng mỗi tầng 3 retry là tới 64 lời gọi cho một request.**
+
 Phòng: retry ở một tầng, backoff có jitter, retry budget (ví dụ tối đa 10% request là retry), circuit breaker, chỉ retry lỗi tạm thời với thao tác idempotent.
 :::
 
 :::interview[Thế nào là một action item tốt sau postmortem?]{level=senior}
-**Cụ thể, có owner, có hạn, được theo dõi, và thay đổi hệ thống thay vì dựa vào trí nhớ con người: ưu tiên loại bỏ khả năng lỗi, rồi tự động chặn, rồi phát hiện sớm hơn.**
-"Cẩn thận hơn" và "cải thiện monitoring" là action item yếu. Ít mà xong tốt hơn nhiều mà bỏ dở.
+**Action item tốt thay đổi hệ thống thay vì dựa vào trí nhớ con người, và cụ thể, có owner, có hạn, được theo dõi.**
+
+Thứ tự ưu tiên: loại bỏ khả năng lỗi, rồi tự động chặn, rồi phát hiện sớm hơn. "Cẩn thận hơn" và "cải thiện monitoring" là action item yếu. Ít mà xong tốt hơn nhiều mà bỏ dở.
 :::
 
 :::interview[On-call của team bạn bị đánh thức quá nhiều. Bạn cải thiện thế nào?]{level=senior}
 **Đếm alert theo loại và hỏi mỗi cái "có cần người làm gì ngay không"; không cần thì xoá hoặc hạ thành ticket, alert theo nguyên nhân thì đổi sang theo triệu chứng/SLO.**
+
 Thêm runbook cho alert còn lại, cho người trực quyền mitigate, và đưa nguồn sự cố lặp lại vào kế hoạch kỹ thuật thay vì thêm người trực.
 :::
 

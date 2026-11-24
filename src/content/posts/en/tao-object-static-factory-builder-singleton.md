@@ -12,12 +12,11 @@ tags: [static-factory, builder-pattern, singleton, object-creation, effective-ja
 The constructor is the first way anyone learns to create objects, but real backend code uses plenty of others: `List.of`, `Instant.now()`, DTO builders, singleton beans. This post is the set of rules I use when designing how objects are created and destroyed, with experiments showing why a "textbook" singleton still breaks. Read [classes, constructors and static](/en/posts/lap-trinh-huong-doi-tuong) and [immutable objects](/en/posts/bat-bien-equals-hashcode-va-final) first.
 
 :::summary
-- A static factory method (`of`, `from`, `valueOf`) has a name, may return an existing (cached) object and may return a hidden subclass; the price is harder subclassing and less visibility in the docs.
+- Static factories (`of`, `from`, `valueOf`) have names and may return a cached object or a hidden subclass; the price: harder subclassing, less docs visibility.
 - A builder fits many optional parameters and cross-field rules: validation lives in `build()`, and the resulting object is immutable.
-- Utility class: a `private` constructor that throws `AssertionError`; no need for `abstract`.
 - A hand-written singleton is broken by reflection, serialization, clone and multiple ClassLoaders. A one-constant enum resists the first three; in Spring, use a bean.
-- Avoid needless objects on hot paths (boxing in a loop is ~5x slower), but don't build your own object pool unless the object is truly expensive (connections, threads).
-- Trap #1: managing your own array/collection and forgetting to `null` out removed elements is a real memory leak; release resources with try-with-resources, not `finalize`.
+- Avoid needless objects on hot paths (boxing in a loop is ~5x slower); a home-made object pool only pays for expensive objects (connections, threads).
+- Trap #1: a self-managed array/collection that doesn't `null` out removed elements leaks memory; release resources with try-with-resources, not `finalize`.
 
 **Picture it:** a constructor is the factory's back door: everyone who walks through gets a brand-new product. A static factory is a named sales counter that may hand you something from stock. A builder is an order form you fill in step by step and submit once. A singleton is "only one of these exists", and reflection, serialization and clone are three secret photocopiers.
 :::
@@ -135,14 +134,18 @@ Four advantages:
 Common naming conventions: `from` (type conversion, one parameter), `of` (aggregation of several parameters), `valueOf`, `getInstance`/`instance` (may return a shared object), `create`/`newInstance` (always new), `getXxx`/`newXxx` when the method lives in another class (`Files.newBufferedReader`).
 
 :::tradeoff[Static factory or public constructor]{level=mid}
-- **Static factory** wins when: several ways to create share the same parameter types, you want caching or control over instance count, you want to hide the implementation class, or you want to validate and return different results (`Optional`, sealed types).
+- **Static factory** wins when:
+  - several ways to create share the same parameter types;
+  - you want caching or control over instance count;
+  - you want to hide the implementation class;
+  - you want to validate and return different results (`Optional`, sealed types).
 - **Constructor** wins when: the class is simple, frameworks need it (JPA needs a no-arg constructor, Jackson uses constructors by default), or the class is designed for inheritance. A class with only `private` constructors can't be subclassed; for immutable classes that's a feature.
 - Minor downside: static factories don't stand out in Javadoc the way constructors do; conventional names help readers guess them.
 :::
 
 ## 2. Builders for objects with many optional parameters
 
-**Key idea:** from about four parameters, with many optional or easily swapped, use a builder: required parameters when creating the builder, optional ones through named methods, all rules checked in `build()`, then an immutable object is created.
+**Key idea:** from about four parameters, with many optional or easily swapped, use a builder. Required parameters go in when creating the builder, optional ones through named methods; `build()` checks all rules, then creates an immutable object.
 
 Both older approaches have problems:
 
@@ -241,9 +244,9 @@ enum serialize: true
 | Multiple ClassLoaders | a class is identified by name + loader, each loader has its own `static` fields | put the singleton class in a shared parent loader; or accept "one per loader" |
 
 :::pitfall[A flag check in the constructor is not an absolute defence]{level=senior}
-`SafeRegistry` throws when its constructor runs a second time, but anyone with reflection can also reset the `created` flag to `false` and call it again, or use `sun.misc.Unsafe.allocateInstance` to create an object without running the constructor. Defensive code stops accidental misuse, not a determined caller with full access to the JVM.
+`SafeRegistry` throws when its constructor runs a second time. But anyone with reflection can also reset the `created` flag to `false` and call it again, or use `sun.misc.Unsafe.allocateInstance` to create an object without running the constructor. Defensive code stops accidental misuse, not a determined caller with full access to the JVM.
 
-An enum is stronger because the JVM itself refuses: `Constructor.newInstance` on an enum throws `IllegalArgumentException`, and deserializing an enum always looks up the existing constant by name. If "only one instance" is a real business requirement (say, a sequence-number generator), put the guarantee where the authority is (a database sequence, a distributed lock), not in an object inside one JVM; a service running several pods has several JVMs anyway.
+An enum is stronger because the JVM itself refuses: `Constructor.newInstance` on an enum throws `IllegalArgumentException`, and deserializing an enum always looks up the existing constant by name. If "only one instance" is a real business requirement (say, a sequence-number generator), put the guarantee where the authority is: a database sequence, a distributed lock. Don't put it in an object inside one JVM; a service running several pods has several JVMs anyway.
 :::
 
 ## 6. Avoiding needless objects and obsolete references
@@ -393,7 +396,10 @@ HAN→DAD 2026-12-20 ↩ 2026-12-24, 2A 1C, BUSINESS, [VN, VJ]
 error: from == to; returnDate < departDate; at most 2 children per adult
 ```
 
-Three decisions worth mentioning in an interview: required parameters sit in `builder(...)` so they can't be forgotten; `List.copyOf` so the builder can't change the object after creation; all errors are collected so the client fixes them in one go (like DTO validation returning every field error).
+Three decisions worth mentioning in an interview:
+- required parameters sit in `builder(...)` so they can't be forgotten;
+- `List.copyOf` so the builder can't change the object after creation;
+- all errors are collected so the client fixes them in one go (like DTO validation returning every field error).
 ::::
 
 ### Exercise 2: break and then fix a singleton
@@ -495,7 +501,7 @@ Two subtle points: an exception from a constructor called through reflection is 
 :::interview[What are the advantages of a static factory method over a constructor? Any downsides?]{level=mid}
 **It has a name, doesn't have to create a new object (caching), can return a subclass or hidden implementation, and the returned class can be chosen at run time.**
 
-Examples: `Integer.valueOf` caches -128..127; `EnumSet.noneOf` picks `RegularEnumSet` or `JumboEnumSet` by constant count; `List.of` returns different internal classes. Downsides: a class with only `private` constructors can't be subclassed (often a plus for immutable classes), and static factories are harder to find in docs than constructors, so use conventional names (`of`, `from`, `valueOf`, `getInstance`, `newInstance`).
+Examples: `Integer.valueOf` caches -128..127; `EnumSet.noneOf` picks `RegularEnumSet` or `JumboEnumSet` by constant count; `List.of` returns different internal classes. Downsides: a class with only `private` constructors can't be subclassed (often a plus for immutable classes). Static factories are also harder to find in docs than constructors, so use conventional names (`of`, `from`, `valueOf`, `getInstance`, `newInstance`).
 :::
 
 :::interview[When do you use a Builder? How does it compare with telescoping constructors and JavaBeans?]{level=mid}
@@ -517,13 +523,17 @@ Defences: the constructor checks a flag and throws (stops accidents, not determi
 :::
 
 :::interview[How does a Spring singleton differ from the singleton pattern?]{level=mid}
-**The singleton pattern means one instance per ClassLoader (in practice per JVM), guaranteed by the class itself; a Spring singleton bean is one instance per container and per bean definition, managed by the container.**
+**The singleton pattern is the class itself guaranteeing one instance per ClassLoader; a Spring singleton bean is one instance per container and per bean definition, managed by the container.**
+
+In practice, one ClassLoader usually means one JVM.
 
 Consequences: two `ApplicationContext`s give two instances; two `@Bean` definitions of the same type give two instances; the class keeps a normal constructor and tests can create it with `new`. Both are shared across threads, so they shouldn't hold mutable state, or that state must be thread-safe.
 :::
 
 :::interview[Why shouldn't you use `finalize()`? What do you use instead?]{level=mid}
-**Because you don't know when (or whether) it runs, it runs on an unknown thread, it keeps the object alive for another GC cycle, and it used to enable security attacks; it's deprecated for removal since JDK 18.**
+**Because you don't know when (or whether) it runs, it runs on an unknown thread, and it's deprecated for removal since JDK 18.**
+
+It also keeps the object alive for another GC cycle and used to enable security attacks.
 
 Instead: implement `AutoCloseable` and close with try-with-resources; if the class wraps a native resource, register a `Cleaner` as a safety net for when users forget `close()`, but don't treat it as the main mechanism.
 :::
@@ -541,7 +551,7 @@ Allocating small objects in Java is very cheap thanks to TLABs and generational 
 :::
 
 :::interview[How does Java serialization work: `Serializable`, `transient`, `serialVersionUID`? Why should you avoid it?]{level=mid}
-**`Serializable` is a marker interface that lets `ObjectOutputStream` write a whole object graph to bytes; `transient` and `static` fields aren't written; `serialVersionUID` is a version number used to check that the class is still compatible when reading.**
+**`Serializable` is a marker interface that lets `ObjectOutputStream` write a whole object graph to bytes; `transient` and `static` fields aren't written; `serialVersionUID` is a version number checked for class compatibility on read.**
 
 - Without an explicit `serialVersionUID` the JVM computes one from the class structure: add a method and the number changes, so reading old data throws `InvalidClassException`.
 - On deserialization the `Serializable` class's constructor does **not** run; only the no-arg constructor of the first non-`Serializable` superclass does. `transient` fields get default values (`null`, 0), and any validation in the constructor is skipped.

@@ -13,11 +13,10 @@ Bài này trả lời câu hỏi "chọn kiến trúc dựa vào đâu?" mà kh�
 
 :::summary
 - Kiến trúc không chọn theo cảm giác hay theo công ty khác, mà theo **architectural driver**: functional requirement, business constraint, technical constraint, quality attribute.
-- Bốn nhóm này **nối với nhau**: kéo một cái (deadline sớm hơn, availability cao hơn) thì phải nhả cái khác (bớt tính năng, thêm hạ tầng, dời ngày).
-- Mỗi "số 9" availability thêm vào giảm downtime đi 10 lần và thường kéo theo thêm thành phần hạ tầng.
-- Thực dụng = giải bài toán đang có hoặc sắp có (vài tuần tới), dựa trên số liệu thật, nhưng **giữ cửa mở** bằng ranh giới module rõ ràng.
+- Bốn nhóm **nối với nhau**: kéo một cái thì nhả cái khác; mỗi "số 9" availability giảm downtime 10 lần và thêm hạ tầng.
+- Thực dụng = giải bài toán đang có hoặc sắp có (vài tuần tới) theo số liệu thật, **giữ cửa mở** bằng ranh giới module.
 - Bẫy số 1: chạy theo hype (microservices, Kubernetes, cache khắp nơi) khi driver không đòi hỏi.
-- Kiến trúc sư hiện đại là một chức năng trong team, không phải tháp ngà: hiểu nghiệp vụ, nói được với cả dev lẫn business, và dám nói "dừng".
+- Kiến trúc sư là một chức năng trong team, không phải tháp ngà: hiểu nghiệp vụ, nói với dev lẫn business, dám nói "dừng".
 
 **Hình dung:** kiến trúc sư giống người quản lý công trình. Không cần giỏi trát tường hay đi ống nước nhất, nhưng phải biết ghép mọi thứ để căn nhà ở được và không rò nước trong tường.
 :::
@@ -128,7 +127,7 @@ Không bao giờ có lúc "áp kiến trúc xong, từ giờ khỏi lo". Hệ th
 | Technical constraint | Giới hạn từ công nghệ có sẵn | "Phải chạy trên nền tảng nội bộ A", "phải viết bằng Java vì hệ thống khác dùng Java" |
 | Quality attribute | Hệ thống phải làm **tốt đến mức nào** (non-functional requirement) | "Khả dụng ≥ 99,5% mỗi năm", "báo cáo A không quá 7 giây ở giờ cao điểm" |
 
-Quality attribute hay gặp: maintainability (dễ sửa), scalability (chịu thêm tải mà không chậm), performance (nhanh và hiệu quả), availability (thời gian chạy được), security, reliability, độ phức tạp (complexity — hệ thống có dễ hiểu và quản lý không). Không ai tối ưu được tất cả, nên phải chọn vài cái quan trọng nhất và **ghi bằng con số**.
+Quality attribute hay gặp: maintainability (dễ sửa), scalability (chịu thêm tải mà không chậm), performance (nhanh và hiệu quả), availability (thời gian chạy được). Thêm security, reliability và độ phức tạp (complexity: hệ thống có dễ hiểu và quản lý không). Không ai tối ưu được tất cả, nên phải chọn vài cái quan trọng nhất và **ghi bằng con số**.
 
 :::til[Functional requirement cho biết cần module nào, quality attribute mới quyết định hình dạng kiến trúc]{level=mid}
 Mười tính năng giống hệt nhau có thể chạy trên một monolith một server, hoặc cần ba region active-active. Khác biệt không nằm ở tính năng mà ở con số: 99% hay 99,99%, 50 hay 50.000 request/giây, dữ liệu được rời EU hay không. Vì thế buổi đầu tiên với stakeholder nên hỏi con số, không chỉ hỏi danh sách tính năng.
@@ -231,7 +230,7 @@ Ba ý đáng nhớ nhất:
 - **Quy trình WHY → WHAT → HOW → WITH.** WHY: tầm nhìn sản phẩm, tiền chảy từ đâu, ai là khách trả tiền. WHAT: thực sự cần xây gì (Event Storming, Domain Storytelling). HOW: loại giải pháp (kiểu database, kiểu deploy, kiểu tích hợp) chứ chưa phải sản phẩm cụ thể. WITH: chọn công cụ theo cả chi phí và kinh nghiệm team. Lặp lại (Oskar Dudycz).
 - **Tối ưu để gỡ bỏ được (removability)** thay vì chỉ để bảo trì: nếu gỡ một mảnh dễ, bỏ ý tưởng tồi dễ, và hệ thống tự nhiên dễ bảo trì hơn (Oskar Dudycz).
 - **Conway's law**: cấu trúc hệ thống phản chiếu cấu trúc giao tiếp của tổ chức. Muốn ranh giới module bền thì ranh giới team cũng phải khớp (Milan Milanović).
-- **Kiến trúc là bản đồ và bộ từ vựng**: đặt tên cho các vùng code như quận trong thành phố, để người sau biết phải nạp bao nhiêu thứ vào đầu (cognitive load) trước khi sửa (Denis Čahuk).
+- **Kiến trúc là bản đồ và bộ từ vựng**: đặt tên cho các vùng code như quận trong thành phố. Nhờ đó người sau biết phải nạp bao nhiêu thứ vào đầu (cognitive load) trước khi sửa (Denis Čahuk).
 
 ::::
 
@@ -286,7 +285,7 @@ flowchart TB
   P --> R[Sổ đăng ký đơn thuốc quốc gia]
 ```
 
-Đây là suy luận của mình từ bảng driver, không phải đáp án duy nhất. Điểm đáng bảo vệ khi bị hỏi: module chia theo vùng nghiệp vụ (tìm ra bằng workshop khám phá domain), mỗi module sở hữu schema, gọi nhau qua interface trong code chứ không đọc bảng của nhau. Khi số phòng khám lên hàng trăm, có thêm team, hoặc availability lên 99,9%, ta xem lại từng driver và tách đúng chỗ cần tách.
+Đây là suy luận của mình từ bảng driver, không phải đáp án duy nhất. Điểm đáng bảo vệ khi bị hỏi: module chia theo vùng nghiệp vụ (tìm ra bằng workshop khám phá domain). Mỗi module sở hữu schema, gọi nhau qua interface trong code chứ không đọc bảng của nhau. Khi số phòng khám lên hàng trăm, có thêm team, hoặc availability lên 99,9%, ta xem lại từng driver và tách đúng chỗ cần tách.
 
 ## Bài tập
 
@@ -305,7 +304,7 @@ Với case phòng khám, sau 1 tháng business báo: (a) một chuỗi 80 phòng
 - Deploy rolling/blue-green, migration expand/contract để hai phiên bản cùng chạy được.
 - Cảnh báo và người trực.
 
-**Đề xuất với business:** giữ deadline nhưng ra MVP với 3 module (đặt lịch, điều trị, hoá đơn), dời kê đơn điện tử và đồng bộ hồ sơ quốc gia sang đợt 2; hoặc giữ đủ 5 module và dời 1 tháng. Kèm con số chi phí hạ tầng tăng thêm. Ghi lại thành ADR với ngưỡng xem lại: "khi > 300 phòng khám hoặc có team thứ hai, xem xét tách module đặt lịch".
+**Đề xuất với business:** giữ deadline nhưng ra MVP với 3 module (đặt lịch, điều trị, hoá đơn), dời kê đơn điện tử và đồng bộ hồ sơ quốc gia sang đợt 2. Hoặc giữ đủ 5 module và dời 1 tháng. Kèm con số chi phí hạ tầng tăng thêm. Ghi lại thành ADR với ngưỡng xem lại: "khi > 300 phòng khám hoặc có team thứ hai, xem xét tách module đặt lịch".
 ::::
 
 ### Bài 2: Viết bảng driver cho dự án của bạn
@@ -313,9 +312,20 @@ Với case phòng khám, sau 1 tháng business báo: (a) một chuỗi 80 phòng
 Lấy một dự án đang làm. Viết bảng 4 nhóm driver, mỗi quality attribute có con số. Sau đó chỉ ra một thành phần trong hệ thống hiện tại mà không driver nào đòi hỏi.
 
 ::::deep[Gợi ý lời giải Bài 2]
-Ví dụ API đặt homestay: functional (tìm, đặt, huỷ, thanh toán); business (3 dev, ra mắt trước Tết, hoá đơn điện tử); technical (Spring Boot, MySQL có sẵn); quality (p95 tìm kiếm ≤ 300 ms ở 50 RPS, availability 99,5%, không mất booking đã thanh toán).
+Ví dụ API đặt homestay:
 
-Thành phần thừa hay gặp: Redis cache khi bảng mới 20.000 dòng và p95 đã 40 ms; Kafka chỉ để gửi email khi bảng outbox và job định kỳ là đủ; Kubernetes cho một service một instance. Tự hỏi: "gỡ nó ra thì driver nào bị vi phạm?" Không chỉ ra được thì gỡ.
+- Functional: tìm, đặt, huỷ, thanh toán.
+- Business: 3 dev, ra mắt trước Tết, hoá đơn điện tử.
+- Technical: Spring Boot, MySQL có sẵn.
+- Quality: p95 tìm kiếm ≤ 300 ms ở 50 RPS, availability 99,5%, không mất booking đã thanh toán.
+
+Thành phần thừa hay gặp:
+
+- Redis cache khi bảng mới 20.000 dòng và p95 đã 40 ms.
+- Kafka chỉ để gửi email khi bảng outbox và job định kỳ là đủ.
+- Kubernetes cho một service một instance.
+
+ Tự hỏi: "gỡ nó ra thì driver nào bị vi phạm?" Không chỉ ra được thì gỡ.
 ::::
 
 ## Ghi nhớ
@@ -357,19 +367,20 @@ Xếp tính năng theo giá trị, cắt từ dưới lên; nói rõ cái không
 :::
 
 :::interview[Vì sao business hay coi kiến trúc là chi phí thừa, và bạn thuyết phục thế nào?]{level=mid}
-**Vì chi phí thấy ngay còn lợi ích chỉ lộ ra sau vài năm. Thuyết phục bằng cách đưa cái giá dời lại thành con số và gắn với mục tiêu kinh doanh.**
+**Vì chi phí thấy ngay còn lợi ích chỉ lộ ra sau vài năm.**
 
+Thuyết phục bằng cách đưa cái giá dời lại thành con số và gắn với mục tiêu kinh doanh.
 Ví dụ: lead time một thay đổi nhỏ, số bug hồi quy mỗi release, thời gian test thủ công. So sánh "tiết kiệm 50k bây giờ, trả 1 triệu sau 2 năm". Và đề xuất đầu tư vừa đủ (ranh giới module, test tự động) chứ không phải một nền tảng hoành tráng.
 :::
 
 ### Senior
 
 :::interview[Làm sao giữ kiến trúc đơn giản mà vẫn không tự đóng cửa tương lai?]{level=senior}
-**Bắt đầu với ít thành phần nhất mà driver đòi hỏi, nhưng đầu tư vào ranh giới: module theo nghiệp vụ, dữ liệu thuộc về một module, phụ thuộc một chiều, và ghi lại ngưỡng sẽ xem lại quyết định.**
+**Bắt đầu với ít thành phần nhất mà driver đòi hỏi, nhưng đầu tư vào ranh giới.**
 
+- Ranh giới: module theo nghiệp vụ, dữ liệu thuộc về một module, phụ thuộc một chiều; kiểm tra tự động (ArchUnit) thay vì dựa vào review.
 - Đóng gói giả định chưa chắc vào một module riêng để sau đổi chỉ chạm một chỗ.
-- Kiểm tra ranh giới tự động (ArchUnit) thay vì dựa vào review.
-- Ghi ADR có "giới hạn đã giả định" và "đường tiến hoá".
+- Ghi ADR có ngưỡng sẽ xem lại quyết định, "giới hạn đã giả định" và "đường tiến hoá".
 - Tối ưu cho removability: một ý tưởng tồi gỡ ra được rẻ.
 :::
 

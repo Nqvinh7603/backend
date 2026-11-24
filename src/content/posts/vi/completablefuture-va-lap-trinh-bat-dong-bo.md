@@ -11,16 +11,14 @@ tags: [completablefuture, async, forkjoinpool, spring-async, structured-concurre
 
 > Cụm bài **Thread và concurrency trong Java**: [1. Tạo thread và vòng đời](/posts/thread-va-concurrency-co-ban) · [2. Race condition, volatile, deadlock](/posts/race-condition-volatile-deadlock) · [3. ExecutorService và virtual thread](/posts/executorservice-va-virtual-thread) · **4. CompletableFuture**
 
-API dashboard gọi ba service: gọi lần lượt thì người dùng chờ tổng, gọi song song thì chỉ chờ cái chậm nhất. Bài này chỉ cách làm việc đó bằng `CompletableFuture` cho đúng (executor, lỗi, timeout, trace id), và khi nào nên viết code blocking trên virtual thread thay vì chuỗi callback. Nên đọc trước [ExecutorService và virtual thread](/posts/executorservice-va-virtual-thread); mọi số đo trong bài là từ JDK 21 trên máy 10 core của mình.
+API dashboard gọi ba service: gọi lần lượt thì người dùng chờ tổng, gọi song song thì chỉ chờ cái chậm nhất. Bên dưới là cách làm việc đó bằng `CompletableFuture` cho đúng (executor, lỗi, timeout, trace id), và khi nào nên viết code blocking trên virtual thread thay vì chuỗi callback. Nên đọc trước [ExecutorService và virtual thread](/posts/executorservice-va-virtual-thread); mọi số đo trong bài là từ JDK 21 trên máy 10 core của mình.
 
 :::summary
-- `Future` chỉ có `get()` chặn; `CompletableFuture` (CF) cho nối bước tiếp theo, gộp nhiều kết quả, xử lý lỗi và timeout mà không chặn.
-- Bẫy số 1: `supplyAsync(...)` không truyền executor chạy trên common `ForkJoinPool` (số core − 1 thread, dùng chung cả JVM). Gọi I/O blocking ở đó là nghẽn: 50 lệnh 100 ms mất 620 ms thay vì ~100 ms.
-- `thenApply` = đổi giá trị, `thenCompose` = nối một CF khác (flatMap), `thenCombine`/`allOf` = chờ nhiều nhánh, `anyOf` = lấy nhánh xong đầu tiên.
-- Lỗi đi qua chuỗi được gói trong `CompletionException`; `join()` ném nó, `get()` ném `ExecutionException`. Luôn unwrap trước khi xét loại lỗi.
-- `orTimeout`/`completeOnTimeout` chỉ hoàn thành CF; `cancel(true)` không interrupt task đang chạy. Việc bên dưới vẫn chạy tiếp, nên timeout thật phải đặt ở HTTP/JDBC client.
-- ThreadLocal (MDC, `SecurityContext`) không tự sang thread khác: bọc executor bằng `TaskDecorator`/wrapper. `@Async` chỉ chạy qua proxy: tự gọi trong cùng class thì chạy đồng bộ.
-- Trade-off: trên Java 21, virtual thread + code blocking thường dễ đọc hơn chuỗi CF mà nhanh ngang (508 ms so với 506 ms ở bài đo fan-out).
+- `Future` chỉ có `get()` chặn; `CompletableFuture` (CF) nối bước (`thenApply`, `thenCompose`), gộp nhánh (`thenCombine`, `allOf`, `anyOf`), xử lý lỗi và timeout không chặn.
+- Bẫy số 1: `supplyAsync(...)` không truyền executor chạy trên common `ForkJoinPool` (core − 1 thread, chung cả JVM); 50 lệnh I/O 100 ms mất 620 ms.
+- Lỗi bọc trong `CompletionException` (`join()`) hoặc `ExecutionException` (`get()`): unwrap trước khi xét. `orTimeout` không dừng việc bên dưới: timeout thật đặt ở HTTP/JDBC client.
+- ThreadLocal (MDC, `SecurityContext`) không tự sang thread khác: bọc executor bằng `TaskDecorator`. `@Async` tự gọi trong cùng class thì chạy đồng bộ.
+- Trade-off: trên Java 21, virtual thread + code blocking thường dễ đọc hơn chuỗi CF mà nhanh ngang (508 ms so với 506 ms).
 
 **Hình dung:** CF là phiếu hẹn ở quầy giặt đồ. Bạn không đứng chờ, mà dặn trước "giặt xong thì ủi, ủi xong thì gửi về nhà", và ghi luôn "quá 2 giờ thì báo tôi".
 :::
@@ -281,7 +279,7 @@ Ba quyết định thiết kế:
 - **Sức chứa phía sau.** 200 req/s × 3 nhánh = 600 lời gọi/s. Cần bulkhead (giới hạn riêng mỗi downstream) để một service chậm không ăn hết thread của các nhánh khác, và pool connection của HTTP client đủ lớn ([pool của HTTP client](/posts/connection-pool-hikaricp)).
 
 :::tradeoff[Fan-out song song: nhanh hơn nhưng nhân tải và nhân cách hỏng]{level=senior}
-Song song giảm latency từ tổng xuống max, nhưng: tải lên downstream tăng đột biến cùng lúc, p99 của API bị kéo theo nhánh chậm nhất, và có nhiều cách thất bại một phần hơn. Chỉ fan-out khi các nhánh thực sự độc lập và latency là vấn đề đo được; nếu một API gọi 10 service, xem lại ranh giới service hoặc dùng dữ liệu tổng hợp sẵn ([ranh giới microservice](/posts/microservices-ranh-gioi-service)).
+Song song giảm latency từ tổng xuống max, nhưng: tải lên downstream tăng đột biến cùng lúc, p99 của API bị kéo theo nhánh chậm nhất, và có nhiều cách thất bại một phần hơn. Chỉ fan-out khi các nhánh thực sự độc lập và latency là vấn đề đo được. Nếu một API gọi 10 service, xem lại ranh giới service hoặc dùng dữ liệu tổng hợp sẵn ([ranh giới microservice](/posts/microservices-ranh-gioi-service)).
 :::
 
 ## 7. Context propagation và `@Async` của Spring
@@ -332,7 +330,7 @@ Trong Spring, logic này là một `TaskDecorator` gắn vào `ThreadPoolTaskExe
 
 ## 8. Virtual thread, code blocking và structured concurrency
 
-**Ý chính:** CF ra đời khi thread đắt nên phải "không chặn". Trên Java 21 thread ảo rẻ, nên với code nghiệp vụ gọi I/O, cách đơn giản thường là mỗi nhánh một virtual thread, code blocking và `try/catch` bình thường: nhanh ngang CF (508 so với 506 ms) mà đọc như code tuần tự.
+**Ý chính:** CF ra đời khi thread đắt nên phải "không chặn". Trên Java 21 thread ảo rẻ. Với code nghiệp vụ gọi I/O, cách đơn giản thường là mỗi nhánh một virtual thread, code blocking và `try/catch` bình thường. Cách này nhanh ngang CF (508 so với 506 ms) mà đọc như code tuần tự.
 
 ```java
 try (var vt = Executors.newVirtualThreadPerTaskExecutor()) {
@@ -352,7 +350,7 @@ Cấu hình virtual thread, pinning và giới hạn bằng semaphore đã có �
 Mặc định của mình cho code nghiệp vụ mới trên Java 21: virtual thread + blocking; CF ở rìa, nơi thư viện trả CF.
 :::
 
-**Structured concurrency** (preview, JEP 453 ở JDK 21) gom các task con vào một scope: scope chỉ đóng khi mọi task con xong, và một task lỗi thì các task còn lại bị **huỷ thật** (interrupt). Đo với `ShutdownOnFailure`, nhánh `points` lỗi ở 100 ms:
+**Structured concurrency** (preview, JEP 453 ở JDK 21) gom các task con vào một scope. Scope chỉ đóng khi mọi task con xong, và một task lỗi thì các task còn lại bị **huỷ thật** (interrupt). Đo với `ShutdownOnFailure`, nhánh `points` lỗi ở 100 ms:
 
 ```text
 ok profile,orders,points sau 504 ms
@@ -375,7 +373,7 @@ try (var scope = new StructuredTaskScope.ShutdownOnFailure()) {
 }
 ```
 - API vẫn là preview và đã đổi hình dạng ở JDK 25 (JEP 505: `StructuredTaskScope.open()` với `Joiner`, bỏ các lớp con `ShutdownOnFailure`/`ShutdownOnSuccess`). Không nên dùng trong code production cần ổn định qua nhiều bản JDK.
-- Đi kèm là `ScopedValue` (preview ở JDK 21, chính thức ở JDK 25, JEP 506): giá trị bất biến gắn với một scope, được task con thừa hưởng; đây là hướng thay ThreadLocal cho context như user hay trace id.
+- Đi kèm là `ScopedValue` (preview ở JDK 21, chính thức ở JDK 25, JEP 506): giá trị bất biến gắn với một scope, được task con thừa hưởng. Đây là hướng thay ThreadLocal cho context như user hay trace id.
 ::::
 
 ## Bài tập
@@ -447,6 +445,7 @@ Ghi chú:
 
 :::interview[`Future` và `CompletableFuture` khác nhau thế nào?]{level=junior}
 **`Future` chỉ lấy kết quả bằng cách chặn ở `get()`; `CompletableFuture` cho nối bước tiếp, gộp nhiều kết quả, xử lý lỗi và timeout mà không chặn thread.**
+
 CF còn tự hoàn thành được (`complete`, `completeExceptionally`) và cài đặt `CompletionStage`. Khác biệt hay bị bỏ qua: `cancel(true)` của `Future` từ executor interrupt thread, của CF thì không.
 :::
 
@@ -454,68 +453,75 @@ CF còn tự hoàn thành được (`complete`, `completeExceptionally`) và cà
 
 :::interview[`thenApply` và `thenCompose` khác nhau thế nào?]{level=mid}
 **`thenApply` đổi giá trị (map); `thenCompose` dùng khi hàm của bạn trả về một CF khác, nó "làm phẳng" để ra `CF<T>` thay vì `CF<CF<T>>` (flatMap).**
+
 Ví dụ: lấy user rồi gọi bất đồng bộ lấy đơn hàng của user đó là `thenCompose`. Hai lời gọi độc lập chạy song song rồi ghép là `thenCombine`.
 :::
 
 :::interview[`supplyAsync` không truyền executor thì chạy ở đâu, và sao lại là vấn đề?]{level=mid}
-**Chạy trên common `ForkJoinPool`, pool dùng chung cả JVM với số core − 1 thread, dành cho việc tính toán. Đặt I/O blocking ở đó làm nghẽn mọi CF và parallel stream khác.**
+**Chạy trên common `ForkJoinPool` (chung cả JVM, số core − 1 thread, dành cho tính toán), nên I/O blocking ở đó làm nghẽn mọi CF và parallel stream khác.**
+
 Mình đo 50 lệnh chờ 100 ms: common pool 620 ms, pool 16 thread 410 ms, virtual thread 103 ms. Luôn truyền executor có giới hạn và tên thread rõ, kể cả cho các bản `...Async`.
 :::
 
 :::interview[`join()` và `get()` khác nhau thế nào khi task lỗi? `exceptionally` nhận được exception nào?]{level=mid}
-**`join()` ném `CompletionException` (unchecked), `get()` ném `ExecutionException` (checked); cả hai bọc lỗi gốc trong `getCause()`. `exceptionally` thường nhận `CompletionException`, trừ khi CF đó bị `completeExceptionally` trực tiếp.**
-Vì vậy code xét loại lỗi phải unwrap trước. `handle` nhận cả kết quả và lỗi; `whenComplete` chỉ quan sát, lỗi vẫn đi tiếp.
+**`join()` ném `CompletionException` (unchecked), `get()` ném `ExecutionException` (checked); cả hai bọc lỗi gốc trong `getCause()`.**
+
+`exceptionally` thường nhận `CompletionException`, trừ khi CF đó bị `completeExceptionally` trực tiếp. Vì vậy code xét loại lỗi phải unwrap trước. `handle` nhận cả kết quả và lỗi; `whenComplete` chỉ quan sát, lỗi vẫn đi tiếp.
 :::
 
 :::interview[`thenApply` và `thenApplyAsync` chạy callback trên thread nào?]{level=mid}
-**`thenApply` chạy trên thread hoàn thành bước trước; nếu bước trước đã xong lúc bạn gắn callback thì chạy ngay trên thread đang gọi `thenApply`. `thenApplyAsync` luôn đẩy callback sang executor (truyền vào, hoặc common pool).**
+**`thenApply` chạy trên thread hoàn thành bước trước, còn `thenApplyAsync` luôn đẩy callback sang executor (truyền vào, hoặc common pool).**
 
-- Vì thế callback của `thenApply` có thể chạy trên thread I/O của HTTP client, trên thread của pool `supplyAsync`, hoặc trên thread request: không đoán trước được.
+- Nếu bước trước đã xong lúc bạn gắn callback, `thenApply` chạy ngay trên thread đang gọi nó. Vì thế callback của `thenApply` có thể chạy trên thread I/O của HTTP client, trên thread của pool `supplyAsync`, hoặc trên thread request: không đoán trước được.
 - Callback nặng hoặc chặn (gọi DB, gọi API) đặt sau `thenApply` sẽ chiếm thread của người khác, ví dụ event loop của client non-blocking. Dùng `thenApplyAsync(fn, executor)` cho bước nặng.
 - `thenApplyAsync(fn)` không truyền executor là chạy trên `ForkJoinPool.commonPool()`, cùng bẫy ở mục 2 và mất context ở mục 7.
 - Callback nhẹ (map DTO) dùng `thenApply` là đủ, tránh tốn một lần chuyển thread.
 :::
 
 :::interview[Method `@Async` trả `void` ném exception thì đi đâu? Transaction của người gọi có đi theo không?]{level=mid}
-**Exception không về tới người gọi: Spring đưa nó cho `AsyncUncaughtExceptionHandler` (mặc định `SimpleAsyncUncaughtExceptionHandler` chỉ log ERROR). Transaction của người gọi không đi theo, vì transaction gắn với `ThreadLocal` của thread gọi.**
+**Exception không về tới người gọi mà Spring đưa cho `AsyncUncaughtExceptionHandler`; transaction của người gọi cũng không đi theo.**
 
 - Muốn người gọi biết lỗi: trả `CompletableFuture<T>`; exception nằm trong future (`join()` ném `CompletionException`).
-- Muốn xử lý lỗi `void` có chủ đích (metric, cảnh báo, ghi bảng retry): cài `AsyncConfigurer.getAsyncUncaughtExceptionHandler()`.
-- `@Async` + `@Transactional` trên cùng method: transaction mới mở **trong** thread async. Nó không thấy dữ liệu người gọi chưa commit; nếu cần dữ liệu đó, gọi async **sau** commit (`@TransactionalEventListener(phase = AFTER_COMMIT)`).
+- Handler mặc định `SimpleAsyncUncaughtExceptionHandler` chỉ log ERROR. Muốn xử lý lỗi `void` có chủ đích (metric, cảnh báo, ghi bảng retry): cài `AsyncConfigurer.getAsyncUncaughtExceptionHandler()`.
+- Transaction gắn với `ThreadLocal` của thread gọi nên không sang thread async. `@Async` + `@Transactional` trên cùng method: transaction mới mở **trong** thread async. Nó không thấy dữ liệu người gọi chưa commit; nếu cần dữ liệu đó, gọi async **sau** commit (`@TransactionalEventListener(phase = AFTER_COMMIT)`).
 - Không dùng `@Async` để "né" transaction dài; job cần chắc chắn chạy (gửi email đơn hàng) nên đi qua outbox hoặc queue, vì app chết là task trong pool mất.
 :::
 
 ### Senior
 
 :::interview[API của bạn gọi song song ba service, một cái thỉnh thoảng treo. Bạn thiết kế thế nào?]{level=senior}
-**Executor có giới hạn (hoặc virtual thread + semaphore theo downstream), timeout ở tầng HTTP client cho từng nhánh, phân nhánh bắt buộc và nhánh được degrade, và tổng ngân sách thời gian nhỏ hơn timeout của người gọi.**
+**Executor có giới hạn, timeout ở tầng HTTP client cho từng nhánh, tách nhánh bắt buộc với nhánh được degrade, và tổng ngân sách thời gian nhỏ hơn timeout của người gọi.**
 - `orTimeout` chỉ giải phóng người chờ; thread vẫn treo nếu client không có read timeout.
 - Nhánh tuỳ chọn: `exceptionally` trả giá trị mặc định, đánh dấu `degraded`, đếm metric.
-- Bulkhead để service treo không ăn hết thread của các nhánh khác; circuit breaker nếu nó treo kéo dài.
+- Bulkhead (executor có giới hạn, hoặc virtual thread + semaphore theo downstream) để service treo không ăn hết thread của các nhánh khác; circuit breaker nếu nó treo kéo dài.
 - Theo dõi p99 từng nhánh, vì p99 của API bằng nhánh tệ nhất.
 :::
 
 :::interview[Log của code async mất trace id và user. Vì sao và sửa thế nào?]{level=senior}
-**MDC và `SecurityContext` nằm trong ThreadLocal của thread request; thread của executor không có chúng. Sửa bằng cách chụp context ở thread gọi và đặt lại (rồi dọn) trong task, thường qua `TaskDecorator` hoặc executor bọc sẵn.**
+**MDC và `SecurityContext` nằm trong ThreadLocal của thread request, nên thread của executor không có chúng.**
+
+- Sửa bằng cách chụp context ở thread gọi và đặt lại (rồi dọn) trong task, thường qua `TaskDecorator` hoặc executor bọc sẵn.
 - Spring Security: `DelegatingSecurityContextAsyncTaskExecutor`. OpenTelemetry: `Context.taskWrapping(executor)`. Micrometer Context Propagation cho nhiều loại một lúc.
 - Bẫy còn lại: một bước `...Async` quên truyền executor sẽ về common pool và mất context. Dọn trong `finally` để không rò sang task sau.
 :::
 
 :::interview[Method có `@Async` nhưng vẫn chạy đồng bộ. Những nguyên nhân nào?]{level=senior}
 **Thường nhất là gọi từ chính class đó (`this.method()`) nên không qua proxy; ngoài ra là thiếu `@EnableAsync`, method `private`/`final`, hoặc gọi trên object tự `new` chứ không phải bean.**
+
 Kiểm tra bằng tên thread trong log. Thêm các bẫy khác: `void` làm lỗi chỉ được log, transaction của người gọi không đi theo, executor mặc định của Boot có hàng đợi không giới hạn nên cần đặt `queue-capacity`.
 :::
 
 :::interview[Đã có virtual thread ở Java 21, còn cần `CompletableFuture` không?]{level=senior}
-**Với code nghiệp vụ gọi I/O thì thường không: virtual thread + code blocking nhanh ngang (mình đo 508 ms so với 506 ms) mà dễ đọc và debug hơn. CF vẫn hợp khi thư viện đã trả CF, khi cần ghép/timeout theo từng bước, hoặc khi còn ở Java 17.**
-Cả hai cách đều cần giới hạn đồng thời theo downstream và timeout ở client. Fail-fast và huỷ thật là chỗ structured concurrency làm tốt hơn cả hai, nhưng ở JDK 21–25 nó vẫn là preview.
+**Với code nghiệp vụ gọi I/O thì thường không: virtual thread + code blocking nhanh ngang (mình đo 508 ms so với 506 ms) mà dễ đọc và debug hơn.**
+
+CF vẫn hợp khi thư viện đã trả CF, khi cần ghép/timeout theo từng bước, hoặc khi còn ở Java 17. Cả hai cách đều cần giới hạn đồng thời theo downstream và timeout ở client. Fail-fast và huỷ thật là chỗ structured concurrency làm tốt hơn cả hai, nhưng ở JDK 21–25 nó vẫn là preview.
 :::
 
 :::interview[Structured concurrency và `ScopedValue` giải quyết gì mà `CompletableFuture` và `ThreadLocal` không làm được?]{level=senior}
-**Structured concurrency gắn vòng đời task con với khối code tạo ra nó: khối chỉ thoát khi mọi task con xong, một task lỗi thì các task còn lại bị huỷ thật. `ScopedValue` là context bất biến gắn với một khối code, task con trong scope tự thấy.**
+**Structured concurrency gắn vòng đời task con với khối code tạo ra nó; `ScopedValue` là context bất biến gắn với một khối code.**
 
-- Với `CompletableFuture`, task con sống tách khỏi người gọi: `allOf` vẫn chờ nhánh chậm khi một nhánh đã lỗi, `cancel` không interrupt task đang chạy, người gọi timeout bỏ đi mà task vẫn chạy tiếp. Thread dump cũng không thể hiện quan hệ cha-con.
-- Với `ThreadLocal`, giá trị mutable, phải `remove()` thủ công (rò trong pool) và không tự sang thread của executor. `ScopedValue.where(USER, u).run(...)` gán một lần, tự hết khi ra khỏi khối, đọc rẻ, và được task `fork` trong `StructuredTaskScope` thừa hưởng.
+- Structured concurrency: khối chỉ thoát khi mọi task con xong, một task lỗi thì các task còn lại bị huỷ thật. Với `CompletableFuture`, task con sống tách khỏi người gọi: `allOf` vẫn chờ nhánh chậm khi một nhánh đã lỗi, `cancel` không interrupt task đang chạy, người gọi timeout bỏ đi mà task vẫn chạy tiếp. Thread dump cũng không thể hiện quan hệ cha-con.
+- `ScopedValue`: task con trong scope tự thấy. Với `ThreadLocal`, giá trị mutable, phải `remove()` thủ công (rò trong pool) và không tự sang thread của executor. `ScopedValue.where(USER, u).run(...)` gán một lần, tự hết khi ra khỏi khối, đọc rẻ, và được task `fork` trong `StructuredTaskScope` thừa hưởng.
 - Tình trạng: `ScopedValue` chính thức từ JDK 25; `StructuredTaskScope` vẫn preview và API đã đổi ở JDK 25, nên production hiện vẫn dùng virtual thread + executor (hoặc CF) và mang context bằng tay.
 :::
 

@@ -15,11 +15,10 @@ This post covers two things every program needs: **doing something many times** 
 
 :::summary
 - `while` checks first (may run 0 times), `do-while` runs first (at least once), `for` packs init; condition; update into one line.
-- After `continue`: `for` runs `i++` and then checks; `while`/`do-while` jump straight to the condition. The #1 trap: `continue` skips the increment and the loop never ends.
+- The #1 trap: `continue` in `for` still runs `i++`; in `while`/`do-while` it jumps straight to the condition, skips the increment, and the loop never ends.
 - Two nested loops are usually O(n²); with n = 10⁵ that's 10¹⁰ operations, which won't finish in time.
-- Each method call pushes a stack frame (parameters, locals, return address) onto the thread's stack; recursion that goes too deep throws `StackOverflowError`.
-- Java is **only pass-by-value**: for objects, the reference is what gets copied. Changing the object's contents is visible to the caller; reassigning the parameter is not.
-- API trade-off: a method that quietly mutates its input has a bug-prone side effect; return a new value or say so in the name (`sortInPlace`).
+- Each method call pushes a stack frame (parameters, locals, return address); recursion that goes too deep throws `StackOverflowError`.
+- Java is **only pass-by-value**: for objects, the reference is copied. Changing the object's contents is visible to the caller; reassigning the parameter is not.
 
 **Picture it:** passing an object to a method is like handing someone a photocopy of your home address. If they repaint your house you'll see it, but if they scribble a new address on their slip, your house doesn't move.
 :::
@@ -483,7 +482,9 @@ static long lcm(long a, long b) { return a / gcd(a, b) * b; }   // not a * b / g
 ```
 :::
 
-**9. Count the even divisors of N (N ≤ 10⁹, up to 100 test cases).** Checking every number from 1 to N is 10⁹ × 100 operations, far too slow. The insight: an odd N has no even divisors. For an even N, every even divisor has the form `2k` where `k` divides `N/2`, so you only count the divisors of `N/2`, in O(√N). Sample: N = 9 gives 0 (9 is odd) and N = 8 gives 3 (the even divisors 2, 4 and 8).
+**9. Count the even divisors of N (N ≤ 10⁹, up to 100 test cases).** Checking every number from 1 to N is 10⁹ × 100 operations, far too slow.
+
+The insight: an odd N has no even divisors. For an even N, every even divisor has the form `2k` where `k` divides `N/2`, so you only count the divisors of `N/2`, in O(√N). Sample: N = 9 gives 0 (9 is odd) and N = 8 gives 3 (the even divisors 2, 4 and 8).
 
 ::::deep[Solutions to exercises 8–9: fast multi-test input and counting even divisors]
 ```java
@@ -516,7 +517,7 @@ I cross-checked `countEvenDivisors` against brute force for every n < 500.
 
 ### Loop exercises
 
-Five short ones: sum 1 to 100 with `for`, print the even numbers from 2 to 20 with `while`, ask for a password with `do-while` until it's right, find the first multiple of 7 in 1..100 with `break`, and print the even numbers from 1 to 10 with `continue`.
+Five short ones: sum 1 to 100 with `for`, print the even numbers from 2 to 20 with `while`, ask for a password with `do-while` until it's right. The last two: find the first multiple of 7 in 1..100 with `break`, and print the even numbers from 1 to 10 with `continue`.
 
 - **Easy to get wrong:** the `if (i == 5) break;` loop is often assumed to print `1 2 4 5`. The correct output is `1 2 3 4`, because `break` stops before 5 is printed. `1 2 4 5` belongs to the `continue` example that skips 3.
 - A real system never compares plaintext passwords: store a hash (bcrypt, Argon2) and let the library verify it.
@@ -553,13 +554,13 @@ for (int i = 1; i <= 10; i++) {
 The task:
 
 1. Let the user keep entering scores from 0 to 10 in a `do-while` loop; reject out-of-range values with `continue`; stop on `-1`. Keep a running total and count.
-2. Then show a menu driven by `switch`: 1 prints the average rounded to 2 decimals; 2 prints the grade (from 9: Excellent, from 8: Very good, from 6.5: Good, from 5: Average, below 5: Weak); 3 exits with `return`.
+2. Then show a menu driven by `switch`. Option 1 prints the average rounded to 2 decimals. Option 2 prints the grade (from 9: Excellent, from 8: Very good, from 6.5: Good, from 5: Average, below 5: Weak). Option 3 exits with `return`.
 
 Three things to notice:
 
 - `continue` inside `do-while` jumps to the **condition** `while (score != STOP)`, not back to the top of the body. When the user types `-1`, the condition is false, so the loop ends without adding `-1` to the total.
 - Edge case: if the user types `-1` straight away, `count == 0`; dividing a `double` by zero gives `NaN`, so check first. The menu sits in a loop so you can pick several options.
-- What a senior would improve: pull `classify` and the average calculation out so they can be unit-tested (including the boundaries 5, 6.5, 8 and 9), use an `enum` for grades instead of strings, and avoid `return` deep inside `main` as the program grows: keep `main` as a coordinator and put the logic in methods that return values.
+- What a senior would improve: pull `classify` and the average calculation out so they can be unit-tested (including the boundaries 5, 6.5, 8 and 9). Use an `enum` for grades instead of strings. As the program grows, avoid `return` deep inside `main`: keep `main` as a coordinator and put the logic in methods that return values.
 
 ::::deep[Solution to Lab 02 and a sample run]
 ```java
@@ -627,7 +628,7 @@ public class Lab02 {
 }
 ```
 
-Running it with `9, 5, -3, 11, abc, 8.5, -1` and then choosing `1`, `2`, `7`, `3`: the values `-3`, `11` and `abc` are rejected, the average is `7.50`, the grade is `Good`, option `7` is reported as unknown, and `3` exits.
+Running it with `9, 5, -3, 11, abc, 8.5, -1` and then choosing `1`, `2`, `7`, `3`. Result: the values `-3`, `11` and `abc` are rejected; the average is `7.50` and the grade is `Good`; option `7` is reported as unknown, and `3` exits.
 ::::
 
 ## Remember
@@ -685,7 +686,7 @@ So a method can change the *contents* of the object the caller points to, but re
 :::
 
 :::interview[What does effectively final mean, and why can lambdas only use effectively final locals?]{level=mid}
-**An effectively final local isn't declared `final` but is assigned exactly once. Lambdas only copy a local's value, so the compiler forbids reassignment to keep the copy and the original from drifting apart.**
+**An effectively final local isn't declared `final` but is assigned exactly once; lambdas only copy a local's value, so the compiler forbids reassignment to keep the copy and the original from drifting apart.**
 
 The local lives in a stack frame that may be gone by the time the lambda runs (on another thread, say), so lambdas and anonymous classes must **copy the value** in. If reassignment were allowed, the copy and the original would diverge and cause confusing bugs. Fields aren't restricted this way, because the lambda captures `this` rather than copying the field.
 :::

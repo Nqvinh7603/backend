@@ -14,12 +14,11 @@ tags: [spring-data-jpa, pagination, specification, criteria-api, spring-mvc]
 Trang danh sách sản phẩm của một shop phải làm hai việc: chỉ lấy một trang dữ liệu, và lọc theo bất kỳ tổ hợp tiêu chí nào người dùng tick. Bài này làm cả hai bằng Spring Data JPA: `Pageable` cho phân trang, `Specification` cho điều kiện `WHERE` động. Đọc xong, bạn viết được trang `/products?factory=APPLE,DELL&price=10-15-trieu&page=2&sort=price,desc` không lỗi 400, không SQL injection qua tham số sort, không tải cả bảng vào RAM.
 
 :::summary
-- Controller nhận `Pageable` (Spring tự đọc `page`, `size`, `sort`), repository trả `Page<T>` = dữ liệu trang + tổng số dòng.
-- `Pageable` đếm trang **từ 0**. Muốn URL đếm từ 1 thì bật `spring.data.web.pageable.one-indexed-parameters=true`; chặn `size` bằng `max-page-size`.
+- Controller nhận `Pageable` (`page` đếm **từ 0**, `size`, `sort`); repository trả `Page<T>` = dữ liệu trang + tổng số dòng. Chặn `size` bằng `max-page-size`.
 - `Page` chạy thêm một câu `count(*)`; `Slice` chỉ lấy `size + 1` dòng để biết còn trang sau không, rẻ hơn cho "xem thêm".
 - `Specification<T>` là một mảnh `WHERE` (một `Predicate`); ghép bằng `Specification.allOf(...)`, mảnh `null` bị bỏ qua.
 - Nhiều khoảng giá phải **OR với nhau** trước, rồi mới AND với hãng và mục đích: `(r1 OR r2) AND factory IN (...)`.
-- Bẫy số 1: tham số `sort` và giá trị lọc đi thẳng từ URL. Chỉ nhận cột trong danh sách trắng, và chỉ nhận khoảng giá có trong enum.
+- Bẫy số 1: `sort` và giá trị lọc đi thẳng từ URL. Chỉ nhận cột trong danh sách trắng và khoảng giá có trong enum.
 
 **Hình dung:** `Pageable` là số trang và số dòng mỗi trang của một cuốn danh bạ; `Specification` là những tấm lọc trong suốt chồng lên nhau, tấm nào không dùng thì rút ra.
 :::
@@ -176,7 +175,7 @@ URL có `%2C` thay cho dấu phẩy là bình thường: trình duyệt mã hoá
 
 ## 4. Các cách viết truy vấn lọc
 
-**Ý chính:** query method và JPQL hợp với điều kiện cố định; khi số điều kiện thay đổi theo những gì người dùng tick, cần dựng `WHERE` lúc chạy: Criteria API, Specification (Criteria gói gọn), hoặc QueryDSL.
+**Ý chính:** query method và JPQL hợp với điều kiện cố định. Khi số điều kiện thay đổi theo những gì người dùng tick, cần dựng `WHERE` lúc chạy: Criteria API, Specification (Criteria gói gọn), hoặc QueryDSL.
 
 | Cách | Ví dụ | Hợp khi | Vướng ở đâu |
 | --- | --- | --- | --- |
@@ -186,7 +185,7 @@ URL có `%2C` thay cho dấu phẩy là bình thường: trình duyệt mã hoá
 | **Specification** | `allOf(factoryIn(f), priceAtLeast(min))` | lọc động trên một entity | join phức tạp và projection thì vụng |
 | QueryDSL | `product.factory.in(f).and(...)` | nhiều query động, type-safe | thêm thư viện và bước sinh code |
 
-`orm-va-jpa-phan-2` đã có ví dụ Specification ngắn và so JPQL với native query ([JPA phần 2](/posts/orm-va-jpa-phan-2)). Phần còn lại của bài đi sâu vào bài lọc sản phẩm.
+`orm-va-jpa-phan-2` đã có ví dụ Specification ngắn và so JPQL với native query ([JPA phần 2](/posts/orm-va-jpa-phan-2)). Phần còn lại của bài giải bài lọc sản phẩm.
 
 ## 5. Specification và JPA metamodel
 
@@ -302,9 +301,14 @@ where p1_0.factory in (?,?) and (p1_0.price between ? and ? or p1_0.price>=?)
 order by p1_0.id offset ? rows fetch first ? rows only
 ```
 
-Dấu ngoặc quanh hai khoảng giá là điều quan trọng nhất. Nếu mỗi khoảng là một Specification riêng rồi ghép bằng `.or()` vào chuỗi `.and()`, thứ tự ghép quyết định kết quả và dễ ra `factory IN (...) AND r1 OR r2`, tức là mọi sản phẩm trên 20 triệu của **mọi** hãng.
+Dấu ngoặc quanh hai khoảng giá là điều quan trọng nhất. Nếu mỗi khoảng là một Specification riêng rồi ghép bằng `.or()` vào chuỗi `.and()`, thứ tự ghép sẽ quyết định kết quả. Khi đó dễ ra `factory IN (...) AND r1 OR r2`, tức là mọi sản phẩm trên 20 triệu của **mọi** hãng.
 
-Test `filterByFactoryListAndPriceRanges` (đều qua): `factory=APPLE,DELL` ra MacBook và Dell; hai khoảng giá ra MacBook (25 triệu) và Dell (12 triệu); thêm `factory=APPLE,ASUS` chỉ còn MacBook; `minPrice=16000000&sort=price,desc` ra MacBook rồi Asus; slug lạ `khong-ton-tai` bị bỏ qua, chỉ còn lọc theo `q=tuf`.
+Test `filterByFactoryListAndPriceRanges` (đều qua):
+- `factory=APPLE,DELL` ra MacBook và Dell;
+- hai khoảng giá ra MacBook (25 triệu) và Dell (12 triệu);
+- thêm `factory=APPLE,ASUS` chỉ còn MacBook;
+- `minPrice=16000000&sort=price,desc` ra MacBook rồi Asus;
+- slug lạ `khong-ton-tai` bị bỏ qua, chỉ còn lọc theo `q=tuf`.
 
 :::pitfall[Parse khoảng giá từ chuỗi URL bằng split và parseInt]{level=mid}
 Bản cơ bản dùng slug kiểu `10-toi-15-trieu`, `16-toi-20trieu` rồi cắt chuỗi lấy số. Slug không đều (thiếu dấu gạch) là lỗi parse; khoảng 15–16 triệu bị hở; và ai cũng gửi được `1-toi-999999999999-trieu`. Coi slug là **khoá** tra trong enum: slug lạ thì bỏ, khoảng giá do server định nghĩa. URL vẫn đẹp cho SEO, còn dữ liệu đầu vào là tập hữu hạn.
@@ -332,7 +336,7 @@ static Specification<Product> hasRatingAtLeast(int stars) {
 Ba điểm cần biết:
 
 - **Join 1-n nhân dòng**: không có `distinct`, một sản phẩm có 3 review khớp hiện 3 lần trên trang và tổng số dòng sai.
-- **Fetch join trong Specification + phân trang**: `root.fetch(...)` làm Hibernate phân trang trong RAM (cảnh báo HHH90003004, như ở [phần 2](/posts/gio-hang-va-dat-hang-spring)), và câu count do Spring Data sinh từ cùng Specification sẽ lỗi vì count không có fetch. Nếu buộc phải fetch, kiểm `query.getResultType()`: chỉ fetch khi không phải `Long` (câu count).
+- **Fetch join trong Specification + phân trang**: `root.fetch(...)` làm Hibernate phân trang trong RAM (cảnh báo HHH90003004, như ở [phần 2](/posts/gio-hang-va-dat-hang-spring)). Câu count do Spring Data sinh từ cùng Specification sẽ lỗi vì count không có fetch. Nếu buộc phải fetch, kiểm `query.getResultType()`: chỉ fetch khi không phải `Long` (câu count).
 - **Projection cho trang danh sách**: entity `Product` của lab có cột `@Lob detailDesc`, và câu lấy trang chọn cả nó. Trang danh sách chỉ cần tên, giá, ảnh; dùng interface projection hoặc DTO (Spring Data 3.x có `findBy(spec, q -> q.as(ProductCard.class).page(pageable))`, chưa chạy trong lab) để không kéo text dài qua mạng.
 ::::
 
@@ -349,13 +353,13 @@ Ba điểm cần biết:
 ### Junior
 
 :::interview[OFFSET và LIMIT là gì? Trang 3, mỗi trang 10 dòng thì OFFSET bao nhiêu?]{level=junior}
-**LIMIT là số dòng lấy, OFFSET là số dòng bỏ qua trước đó. Trang 3 (đếm từ 1), size 10: OFFSET = (3 - 1) × 10 = 20.**
+**LIMIT là số dòng lấy, OFFSET là số dòng bỏ qua trước đó; trang 3 (đếm từ 1), size 10 thì OFFSET = (3 - 1) × 10 = 20.**
 
 Trong Spring, `PageRequest.of(2, 10)` (đếm từ 0) cho cùng kết quả. Thêm `ORDER BY` một cột duy nhất, không thì thứ tự giữa các trang không xác định.
 :::
 
 :::interview[Controller nhận @RequestParam int page và người dùng mở URL không có page. Chuyện gì xảy ra, sửa thế nào?]{level=junior}
-**Spring trả 400 vì tham số bắt buộc bị thiếu. Sửa bằng cách nhận `Pageable` với `@PageableDefault`, hoặc ít nhất `defaultValue`.**
+**Spring trả 400 vì thiếu tham số bắt buộc; sửa bằng cách nhận `Pageable` với `@PageableDefault`, hoặc ít nhất `defaultValue`.**
 
 `Pageable` còn xử lý luôn giá trị không phải số, sort và size, và tôn trọng cấu hình `one-indexed-parameters`, `max-page-size`.
 :::
@@ -387,9 +391,9 @@ Ghép từng khoảng bằng `.or()` vào chuỗi `.and()` dễ thành `... AND 
 :::
 
 :::interview[Spring Data phân tích tên query method lúc nào? Nếu method vừa có tên kiểu `findBy...` vừa có `@Query` thì cái nào thắng?]{level=mid}
-**Lúc khởi động, khi tạo bean repository: tên method được tách thành cây điều kiện (`PartTree`), dịch sang JPQL/Criteria và cache lại. Thứ tự tra mặc định (`CREATE_IF_NOT_FOUND`): `@Query` trên method, rồi named query `Entity.methodName`, cuối cùng mới tới tên method.**
+**Lúc khởi động, khi tạo bean repository; thứ tự tra mặc định (`CREATE_IF_NOT_FOUND`) là `@Query` trên method, rồi named query `Entity.methodName`, cuối cùng mới tới tên method.**
 
-- Vì phân tích lúc khởi động, tên sai thuộc tính (`findByUserName` khi field là `username`) làm **app không khởi động** với `PropertyReferenceException`, không phải lỗi lúc chạy. Đó là điểm cộng.
+- Tên method được tách thành cây điều kiện (`PartTree`), dịch sang JPQL/Criteria và cache lại. Vì phân tích lúc khởi động, tên sai thuộc tính (`findByUserName` khi field là `username`) làm **app không khởi động** với `PropertyReferenceException`, không phải lỗi lúc chạy. Đó là điểm cộng.
 - Tên dựa trên **field** của entity, không phải tên cột; thuộc tính lồng nhau viết liền (`findByCustomerId` đi `customer.id`), mơ hồ thì dùng `_` (`findByCustomer_Id`).
 - Có `@Query` thì tên method chỉ còn là tên, không được đọc nữa; `@Query` sai cú pháp JPQL cũng báo lỗi ngay lúc khởi động (native query thì không).
 - Tên dài quá hai điều kiện là tín hiệu chuyển sang `@Query` hoặc Specification ở trên.

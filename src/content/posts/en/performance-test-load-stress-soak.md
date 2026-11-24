@@ -12,15 +12,13 @@ tags: [performance-testing, load-testing, k6, gatling, coordinated-omission, lat
 A badly designed load test produces nice numbers and a real incident a few weeks later. This post goes from goals (SLOs) to the workload model, measuring latency correctly, tools, and reading the results to find the bottleneck. The coordinated omission section includes a small JDK 21 experiment, with real numbers from my machine.
 
 :::summary
-- Load = expected traffic, stress = beyond it until something breaks, spike = a sudden jump, soak = moderate load for hours, capacity = the maximum that still meets the SLO.
+- Load: expected traffic; stress: beyond it until something breaks; spike: a sudden jump; soak: moderate load for hours; capacity: the maximum meeting the SLO.
 - Goals are numbers taken from SLOs: "500 req/s, p99 < 300 ms, errors < 0.1%", and the test fails itself when they are missed.
-- Real users arrive in an **open model** (arrival rate independent of the server). A closed-model tool (N users, each waits for a response before sending again) quietly lowers the load when the server slows down.
-- Trap #1: **coordinated omission**. Experiment: a server freezing 1 s every 5 s shows p99 **2.6 ms** when measured closed-model style, **975 ms** when measured correctly.
-- Read percentiles, not averages, and never average p99s across instances.
-- RED (Rate, Errors, Duration) for services, USE (Utilization, Saturation, Errors) for resources: CPU, pools, threads, locks, GC.
-- JMH measures a piece of code inside one JVM; a load test measures the whole system. Different questions.
+- Real users arrive in an **open model** (rate independent of the server); a closed-model tool (N users awaiting responses) cuts load when the server slows.
+- Trap #1: **coordinated omission**. A server freezing 1 s every 5 s: closed-model measuring shows p99 **2.6 ms**, correct measuring **975 ms**.
+- Read percentiles, never average p99s across instances; RED for services, USE for resources (CPU, pools, threads, locks, GC).
 
-**Picture it:** testing a bridge: a load test runs rush-hour traffic, a stress test piles on more until it cracks, a soak test keeps traffic going for a week to find metal fatigue.
+**Picture it:** testing a bridge. A load test runs rush-hour traffic, a stress test piles on more until it cracks, a soak test keeps traffic going for a week to find metal fatigue.
 :::
 
 ::::sheet
@@ -147,7 +145,7 @@ The name comes from Gil Tene: the tool "coordinates" with the server to skip the
 | Closed, from intended send | 147.6 | 2.51 | 666.9 | **974.7** | 1,003 | 1,007 |
 | Open (virtual threads), from intended send | 106.8 | 2.73 | 521.7 | **956.9** | 1,003 | 1,011 |
 
-Machine: Apple M4 with 10 cores, macOS 27.2, JDK 21.0.13, client and server on the same machine; three runs (the last one with exactly the code in this post) differed by under 3%. The first method records only a handful of slow samples (one per stall, about 0.1% of all samples), so p99 looks perfect even though every 5 seconds users wait up to a second. The open model gives p90 ≈ 0.52 s, matching theory: the server is frozen about 20% of the time, and requests arriving then wait anywhere from 0 to 1 s, evenly spread.
+Machine: Apple M4 with 10 cores, macOS 27.2, JDK 21.0.13, client and server on the same machine; three runs (the last one with exactly the code in this post) differed by under 3%. The first method records only a handful of slow samples (one per stall, about 0.1% of all samples), so p99 looks great even though every 5 seconds users wait up to a second. The open model gives p90 ≈ 0.52 s, matching theory: the server is frozen about 20% of the time, and requests arriving then wait anywhere from 0 to 1 s, evenly spread.
 
 The 148 ms average is meaningless too: no request looks like that; most take 2–3 ms, the rest hundreds of ms.
 
@@ -248,7 +246,7 @@ $ java -cp out LoadGen open 200 20
 open, from intended send     n=4000 avg=106.82 p50=2.73 p90=521.70 p99=956.94 p99.9=1003.32 max=1010.65 ms
 ```
 
-The corrected closed run has a higher p90 than the open run (667 versus 522 ms) because after each stall a single thread must catch up on about 200 requests back to back, ~1.7 ms each, so the catch-up itself queues. The open run catches up in parallel, with 8 server threads working at once.
+The corrected closed run has a higher p90 than the open run (667 versus 522 ms). The reason: after each stall a single thread must catch up on about 200 requests back to back, ~1.7 ms each, so the catch-up itself queues. The open run catches up in parallel, with 8 server threads working at once.
 ::::
 
 :::pitfall[A closed-model tool reports a great p99 while users wait a full second]{level=senior}
@@ -429,7 +427,7 @@ A closed-model tool runs 50 virtual users with 1 s think time. Responses normall
 ::::deep[Solution to Exercise 1]
 - Before: throughput = N / (R + Z) = 50 / (0.2 + 1) ≈ **41.7 req/s**.
 - During: 50 / (2 + 1) ≈ **16.7 req/s**. The tool cuts its load by 60% exactly when the server is weak, so the server may "recover" and the report looks comfortable.
-- Production: users keep arriving at 40 req/s. If the server is slow because it's overloaded, it can't keep up with 40 req/s, the queue grows without end, latency rises until timeouts, and client retries add even more load. If the server could hold 2 s, Little's law gives 40 × 2 = 80 requests in flight, more than the 50 the tool generates: the test measured a lighter load than reality.
+- Production: users keep arriving at 40 req/s. If the server is slow because it's overloaded, it can't keep up with 40 req/s, the queue grows without end, latency rises until timeouts, and client retries add even more load. If the server could hold 2 s, Little's law gives 40 × 2 = 80 requests in flight, more than the 50 the tool generates. The test measured a lighter load than reality.
 - Lesson: to learn how the system behaves under overload, use an open model with a fixed `rate`, and watch how many requests are waiting.
 ::::
 
@@ -460,7 +458,7 @@ The measured results are in the section 4 table: the naive p99 = 2.63 ms, the co
 ### Junior
 
 :::interview[How do load, stress and soak tests differ?]{level=junior}
-**A load test checks that expected traffic meets the SLO, a stress test pushes past it to see how the system breaks, and a soak test holds moderate load for hours to find problems that accumulate.**
+**A load test checks expected traffic meets the SLO, a stress test pushes past it to see how the system breaks, a soak test holds moderate load for hours to find accumulating problems.**
 
 A spike test adds the sudden-jump case, and a capacity test finds the highest load that still meets the SLO. It's the same script with a different load shape over time.
 :::
@@ -474,7 +472,7 @@ In this post's experiment, the 148 ms average matched no request: most took 2–
 ### Mid
 
 :::interview[What is the difference between open and closed workload models, and which do you choose?]{level=mid}
-**A closed model has a fixed number of users who wait for a response before sending again, so load drops when the server slows; an open model sends at a fixed arrival rate regardless of responses.**
+**In a closed model a fixed set of users waits for each response before sending again, so load drops when the server slows; an open model sends at a fixed arrival rate regardless of responses.**
 
 Public APIs should be tested with an open model because users don't know the server is slow. A closed model fits systems with a bounded number of clients, like workers or batch jobs. In a closed model, throughput = N / (response time + think time).
 :::
@@ -498,13 +496,12 @@ Write them all into the script as thresholds so the test fails itself and can ru
 
 - Check the load generator first: its CPU, `dropped_iterations`.
 - Pools: requests waiting for a DB connection (`hikaricp.connections.pending`), the HTTP client pool, a full server thread pool.
-- Locks: thread dumps with many threads `BLOCKED` on one monitor, lock waits in the database.
-- Downstream: the database or a slow dependency (look at traces), CPU throttling from limits.
+- Locks and downstream: thread dumps with many threads `BLOCKED` on one monitor, lock waits in the database; the database or a slow dependency (look at traces), CPU throttling from limits.
 - Little's law: 800 req/s × latency gives requests in flight; compare that with each pool's size to see which one is full.
 :::
 
 :::interview[You have the p99 of 10 pods. What is the p99 of the service?]{level=senior}
-**You can't compute it from those ten numbers: percentiles can't be averaged or added. Merge histograms, then compute.**
+**You can't compute it from those ten numbers, because percentiles can't be averaged or added: merge histograms, then compute.**
 
 Use histogram metrics (bucket counts), sum the buckets across pods and apply `histogram_quantile`. The average of p99s usually understates the real p99 when one pod is much slower than the rest.
 :::

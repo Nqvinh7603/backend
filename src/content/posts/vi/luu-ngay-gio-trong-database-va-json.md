@@ -14,14 +14,13 @@ tags: [timestamptz, mysql-datetime, jackson, iso-8601, fractional-seconds]
 Code Java đúng vẫn có thể ghi ra dữ liệu sai, vì mỗi tầng (DB, driver, ORM, JSON, frontend) hiểu thời gian theo cách riêng. Đọc xong, bạn chọn đúng kiểu cột trong PostgreSQL và MySQL, cấu hình JDBC/Hibernate/Jackson, và tránh các bẫy khi trao đổi qua JSON. Nên đọc trước phần 1, [Epoch, timezone và java.time](/posts/datetime-timezone-cho-backend): bài này giả định bạn biết `Instant` là một thời điểm toàn cầu còn `LocalDateTime` là giờ đồng hồ không thuộc vùng nào.
 
 :::summary
-- Thời điểm (`created_at`, `paid_at`) khác giờ đồng hồ (lịch hẹn, giờ mở cửa). Lưu nhầm loại là gốc của hầu hết bug.
+- Thời điểm (`created_at`, `paid_at`) lưu Instant; lịch hẹn tương lai lưu giờ đồng hồ + zone id, Instant chỉ là cột tính sẵn.
 - PostgreSQL: `timestamptz` **không lưu timezone**, nó lưu UTC. `timestamp` lặng lẽ bỏ offset.
 - MySQL: `TIMESTAMP` đổi theo session và hết hạn năm 2038; hệ mới thường dùng `DATETIME(6)` ở UTC, ép ở driver.
 - Cả hai DB **làm tròn** phần lẻ của giây (MySQL mặc định 0 chữ số lẻ), nên test "lưu rồi đọc lại" fail ngẫu nhiên.
-- Lịch hẹn tương lai: lưu giờ đồng hồ + zone id làm nguồn sự thật, Instant chỉ là cột tính sẵn.
 - JSON: chuỗi RFC 3339 có `Z`. Bẫy số 1: `new ObjectMapper()` tự tạo, quên tắt `WRITE_DATES_AS_TIMESTAMPS`.
 
-**Hình dung:** thời điểm là tia chớp, ai ở đâu cũng thấy cùng lúc; giờ đồng hồ là lời hẹn "9 giờ sáng ở Paris", chỉ có nghĩa khi biết đồng hồ của Paris chạy theo luật nào.
+**Hình dung:** thời điểm là tia chớp, ai ở đâu cũng thấy cùng lúc. Giờ đồng hồ là lời hẹn "9 giờ sáng ở Paris", chỉ có nghĩa khi biết đồng hồ của Paris chạy theo luật nào.
 :::
 
 **Sơ đồ tóm tắt:**
@@ -297,7 +296,7 @@ CREATE TABLE appointment (
 );
 ```
 
-Cần truy vấn theo thời điểm (job nhắc 1 giờ trước) thì thêm cột `start_at timestamptz` tính sẵn để có index, và **tính lại** nó cho lịch tương lai mỗi khi cập nhật tzdata (bộ luật timezone IANA).
+Cần truy vấn theo thời điểm (job nhắc 1 giờ trước) thì thêm cột `start_at timestamptz` tính sẵn để có index. Với lịch tương lai, **tính lại** cột này mỗi khi cập nhật tzdata (bộ luật timezone IANA).
 
 :::tradeoff[Lịch hẹn tương lai: lưu Instant hay giờ đồng hồ + zone id]{level=senior}
 - **Lưu Instant** (`timestamptz`): đơn giản, dễ truy vấn và index, đúng cho thứ đã xảy ra hoặc sắp xảy ra trong vài ngày. Luật đổi trước ngày hẹn thì giờ hiển thị lệch.
@@ -306,7 +305,13 @@ Cần truy vấn theo thời điểm (job nhắc 1 giờ trước) thì thêm c�
 Kết hợp thường dùng: giờ đồng hồ + zone id là nguồn sự thật, thêm cột Instant tính sẵn để index và lên lịch, có job tính lại sau mỗi lần cập nhật tzdata. Thời điểm đã xảy ra (`created_at`, `paid_at`) luôn lưu Instant.
 :::
 
-Lịch hẹn **lặp lại** khó hơn một bậc: lưu quy tắc lặp (RRULE) cùng giờ địa phương và zone id, sinh sẵn các lần xuất hiện trong một cửa sổ để truy vấn "lịch tuần này" thành range scan, và xử lý các lần rơi vào giờ DST không tồn tại; xem [Case study data modeling](/posts/data-modeling-case-study-da-ngon-ngu-sap-xep-lich).
+Lịch hẹn **lặp lại** khó hơn một bậc:
+
+- Lưu quy tắc lặp (RRULE) cùng giờ địa phương và zone id.
+- Sinh sẵn các lần xuất hiện trong một cửa sổ để truy vấn "lịch tuần này" thành range scan.
+- Xử lý các lần rơi vào giờ DST không tồn tại.
+
+Chi tiết: xem [Case study data modeling](/posts/data-modeling-case-study-da-ngon-ngu-sap-xep-lich).
 
 ## 5. JDBC, Hibernate và driver
 
@@ -349,12 +354,12 @@ jdbc:mysql://db:3306/app?connectionTimeZone=UTC&forceConnectionTimeZoneToSession
 
 ### 6.1 Chuỗi ISO 8601 hay số epoch
 
-**Ý chính:** API công khai mặc định dùng chuỗi RFC 3339 vì đọc được và không mơ hồ; chỉ dùng số epoch khi có lý do (hiệu năng, IoT), và khi đó ghi đơn vị vào tên field (`createdAtMs`).
+**Ý chính:** API công khai mặc định dùng chuỗi RFC 3339 vì đọc được và không mơ hồ. Chỉ dùng số epoch khi có lý do (hiệu năng, IoT), và khi đó ghi đơn vị vào tên field (`createdAtMs`).
 
 ::::deep[So sánh chi tiết chuỗi và số epoch]
 :::tradeoff[Chuỗi ISO 8601 hay số epoch trong API JSON]{level=mid}
-- **Chuỗi RFC 3339** (`"2023-09-25T09:20:52.342Z"`): đọc được khi debug và trong log, mang offset nên không mơ hồ về đơn vị hay vùng, sắp xếp được theo thứ tự chữ nếu cùng offset và cùng độ dài. Tốn vài byte hơn, và client phải parse.
-- **Số epoch** (`1695633652342`): gọn, so sánh nhanh, không cần parse. Nhưng không tự mô tả đơn vị (giây hay mili giây?), không đọc được bằng mắt, và JavaScript chỉ biểu diễn chính xác số nguyên đến 2^53: đủ cho mili và micro giây hiện nay, không đủ cho nano giây (khoảng 1,7 × 10^18).
+- **Chuỗi RFC 3339** (`"2023-09-25T09:20:52.342Z"`): đọc được khi debug và trong log. Mang offset nên không mơ hồ về đơn vị hay vùng. Sắp xếp được theo thứ tự chữ nếu cùng offset và cùng độ dài. Tốn vài byte hơn, và client phải parse.
+- **Số epoch** (`1695633652342`): gọn, so sánh nhanh, không cần parse. Nhưng không tự mô tả đơn vị (giây hay mili giây?) và không đọc được bằng mắt. JavaScript chỉ biểu diễn chính xác số nguyên đến 2^53: đủ cho mili và micro giây hiện nay, không đủ cho nano giây (khoảng 1,7 × 10^18).
 
 Mặc định: RFC 3339 ở UTC (`Z`) cho thời điểm, `"2023-10-01"` cho ngày. Buộc dùng số (hiệu năng, thiết bị IoT) thì ghi đơn vị vào tên field (`createdAtMs`) và tài liệu hoá trong OpenAPI.
 :::
@@ -419,7 +424,9 @@ Quy ước API gợi ý (đưa vào tài liệu API, xem [Thiết kế REST API 
 
 ### Bài 1: Chọn kiểu cột
 
-*Đề:* Chọn kiểu cột PostgreSQL và MySQL cho: (a) thời điểm tạo đơn, (b) ngày sinh khách, (c) lịch khám bác sĩ năm sau ở Singapore, (d) giờ mở cửa hằng ngày của chi nhánh, (e) ngày hết hạn hợp đồng 30 năm.
+*Đề:* Chọn kiểu cột PostgreSQL và MySQL cho các trường sau.
+
+(a) thời điểm tạo đơn, (b) ngày sinh khách, (c) lịch khám bác sĩ năm sau ở Singapore, (d) giờ mở cửa hằng ngày của chi nhánh, (e) ngày hết hạn hợp đồng 30 năm.
 
 ::::deep[Lời giải Bài 1]
 | Trường | PostgreSQL | MySQL | Lý do |
@@ -438,7 +445,7 @@ Quy ước API gợi ý (đưa vào tài liệu API, xem [Thiết kế REST API 
 ::::deep[Lời giải Bài 2]
 Cột là `DATETIME` (0 chữ số lẻ) hoặc `DATETIME(3)`, còn `Instant.now()` có micro giây; MySQL làm tròn nên giá trị đọc lại khác (có khi sang giây sau). "Thỉnh thoảng" vì phụ thuộc phần lẻ ngẫu nhiên.
 
-Sửa ở cả hai phía: khai báo cột `DATETIME(6)` (hoặc chấp nhận độ chính xác mili giây có chủ đích) và cắt trong code trước khi lưu; trong test dùng `Clock.fixed` để giá trị xác định:
+Sửa ở cả hai phía: khai báo cột `DATETIME(6)` (hoặc chấp nhận độ chính xác mili giây có chủ đích) và cắt trong code trước khi lưu. Trong test, dùng `Clock.fixed` để giá trị xác định:
 
 ```java
 Instant createdAt = Instant.now(clock).truncatedTo(ChronoUnit.MICROS); // khớp DATETIME(6) và timestamptz
@@ -479,7 +486,7 @@ WHERE id BETWEEN ? AND ? AND created_at_utc IS NULL;
 ### Junior
 
 :::interview[`timestamptz` của PostgreSQL có lưu timezone không?]{level=junior}
-**Không. Nó lưu một thời điểm UTC (micro giây); muốn nhớ timezone gốc phải lưu zone id ở cột riêng.**
+**Không: nó lưu một thời điểm UTC (micro giây); muốn nhớ timezone gốc phải lưu zone id ở cột riêng.**
 
 Khi ghi, giá trị có offset được đổi về UTC, giá trị không offset được hiểu theo `TimeZone` của session; khi đọc, hiển thị theo `TimeZone` của session.
 :::
@@ -491,7 +498,7 @@ MySQL `TIMESTAMP(6)` cũng được nếu chấp nhận giới hạn 2038. Khôn
 :::
 
 :::interview[API nên trả ngày giờ ở định dạng nào?]{level=junior}
-**Thời điểm: chuỗi RFC 3339 có offset, thường UTC (`"2023-09-25T09:20:52.342Z"`). Ngày lịch: `"2023-10-01"`.**
+**Thời điểm dùng chuỗi RFC 3339 có offset, thường UTC (`"2023-09-25T09:20:52.342Z"`); ngày lịch dùng `"2023-10-01"`.**
 
 Không trả định dạng hiển thị như `25/09/2023` hay `Date#toString`. Frontend chịu trách nhiệm hiển thị theo giờ địa phương của người dùng.
 :::
@@ -543,9 +550,11 @@ Nguyên nhân hay gặp: `new ObjectMapper()` hoặc ghi đè bean của Boot m�
 :::
 
 :::interview[Vì sao Jackson có thể làm mất thông tin khi đọc `OffsetDateTime`, và bạn quyết định thế nào?]{level=senior}
-**`ADJUST_DATES_TO_CONTEXT_TIME_ZONE` bật mặc định nên offset bị chuẩn hoá về UTC: thời điểm đúng nhưng offset gốc mất. Quyết định theo nghiệp vụ.**
+**`ADJUST_DATES_TO_CONTEXT_TIME_ZONE` bật mặc định nên offset bị chuẩn hoá về UTC: thời điểm đúng nhưng offset gốc mất.**
 
-Chỉ cần thời điểm thì dùng `Instant` trong DTO cho rõ ý. Nếu offset hay vùng của người dùng có ý nghĩa (hoá đơn in theo giờ địa phương, phân tích hành vi theo giờ), tắt tính năng đó hoặc nhận zone id thành field riêng và lưu riêng, vì `timestamptz` cũng không giữ offset.
+Quyết định theo nghiệp vụ. Chỉ cần thời điểm thì dùng `Instant` trong DTO cho rõ ý.
+Offset hay vùng của người dùng có ý nghĩa (hoá đơn in theo giờ địa phương, phân tích hành vi theo giờ) thì tắt tính năng đó.
+Cách khác: nhận zone id thành field riêng và lưu riêng, vì `timestamptz` cũng không giữ offset.
 :::
 
 ## Từ vựng tiếng Anh

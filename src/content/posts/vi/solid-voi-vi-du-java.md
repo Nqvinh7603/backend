@@ -9,18 +9,16 @@ series: backend-fundamentals
 tags: [solid, srp, liskov-substitution, dependency-inversion, oop-design]
 ---
 
-"Giải thích SOLID" là câu hỏi mở màn của rất nhiều buổi phỏng vấn, và câu trả lời thuộc lòng năm định nghĩa thường bị hỏi vặn ngay: "đo SRP thế nào", "OCP có luôn tốt không", "DIP khác DI ra sao". Bài này gom năm nguyên lý về một chỗ với ví dụ Java từ hệ thống đặt phòng, cách nhận ra vi phạm, và giới hạn của từng nguyên lý. Các bài khác đã đi sâu từng phần đều được link ở đúng chỗ.
+"Giải thích SOLID" là câu hỏi mở màn của rất nhiều buổi phỏng vấn. Câu trả lời thuộc lòng năm định nghĩa thường bị hỏi vặn ngay: "đo SRP thế nào", "OCP có luôn tốt không", "DIP khác DI ra sao". Bài này gom năm nguyên lý với ví dụ Java từ hệ thống đặt phòng, cách nhận ra vi phạm và giới hạn của từng nguyên lý.
 
 :::summary
-- SOLID là năm cách giảm **chi phí thay đổi**: thay đổi chạm ít file, ít người, ít test.
-- **S**: một class chỉ có một **actor** (nhóm người) yêu cầu nó thay đổi; không phải "một method".
-- **O**: thêm biến thể mới bằng code mới thay vì sửa code đang chạy, nhờ điểm mở rộng (interface, strategy). Với tập biến thể đóng, `switch` trên sealed type cũng hợp lệ.
-- **L**: lớp con phải giữ hợp đồng của lớp cha: không đòi hỏi nhiều hơn (tiền điều kiện), không hứa ít hơn (hậu điều kiện), giữ bất biến. Kiểm bằng contract test chạy cho mọi cài đặt.
-- **I**: interface nhỏ theo vai trò của client; dấu hiệu vi phạm là method rỗng hoặc `throw new UnsupportedOperationException()`.
-- **D**: nghiệp vụ và hạ tầng cùng phụ thuộc abstraction, và **abstraction thuộc về phía nghiệp vụ**. DI (Spring inject) chỉ là cách lắp ráp.
-- Bẫy số 1: áp SOLID trước khi có thay đổi thật: interface một cài đặt, factory cho một class, mười class cho một việc. Thêm điểm mở rộng khi biến thể thứ hai xuất hiện.
+- SOLID giảm **chi phí thay đổi**. **S**: một class chỉ có một **actor** yêu cầu nó thay đổi, không phải "một method".
+- **O**: biến thể mới = class mới (interface, strategy), không sửa code đang chạy; tập biến thể đóng thì `switch` trên sealed type cũng hợp lệ.
+- **L**: lớp con giữ hợp đồng lớp cha: không đòi nhiều hơn (tiền điều kiện), không hứa ít hơn (hậu điều kiện), giữ bất biến.
+- **I**: interface nhỏ theo vai trò client. **D**: nghiệp vụ và hạ tầng cùng phụ thuộc abstraction do **phía nghiệp vụ** định nghĩa.
+- Bẫy số 1: thêm interface, factory khi chưa có biến thể thứ hai; chờ thay đổi thật rồi mới mở rộng.
 
-**Hình dung:** một căn bếp tốt. Mỗi người một việc (S), thêm món mới thì thêm công thức chứ không đập bếp (O), đầu bếp thay ca phải nấu đúng món trong thực đơn (L), người rửa bát không phải học cầm dao (I), và bếp dùng ổ cắm chuẩn nên đổi nồi cơm hãng nào cũng được (D).
+**Hình dung:** một căn bếp tốt. Mỗi người một việc (S); thêm món mới thì thêm công thức chứ không đập bếp (O). Đầu bếp thay ca phải nấu đúng món trong thực đơn (L); người rửa bát không phải học cầm dao (I). Bếp dùng ổ cắm chuẩn nên đổi nồi cơm hãng nào cũng được (D).
 :::
 
 **Sơ đồ tóm tắt:**
@@ -143,7 +141,7 @@ Tách một class 200 dòng gắn kết chặt thành mười class 20 dòng mà
 
 ## 2. Open/Closed: mở để mở rộng, đóng để sửa đổi
 
-**Ý chính:** khi yêu cầu mới là "thêm một biến thể" (loại khách, cổng thanh toán, kênh thông báo), thiết kế sao cho thêm biến thể = thêm class mới qua một điểm mở rộng (interface, strategy, plugin), không phải mở lại class đang chạy ổn và đã được test.
+**Ý chính:** khi yêu cầu mới là "thêm một biến thể" (loại khách, cổng thanh toán, kênh thông báo), thêm biến thể phải là thêm class mới qua một điểm mở rộng (interface, strategy, plugin). Không mở lại class đang chạy ổn và đã được test.
 
 ```java
 interface DiscountPolicy {
@@ -208,7 +206,7 @@ class AlwaysSuccessGateway implements PaymentGateway {
 - Test viết cho lớp cha fail khi chạy với lớp con.
 - Lớp con đổi ý nghĩa: `pop()` của "stack" mà lấy phần tử đầu (FIFO), `divide` trả 0 khi chia cho 0 thay vì báo lỗi như cha.
 
-Cách sửa: tách interface (ISP) để lớp con không phải nhận hợp đồng nó không giữ được, dùng composition thay kế thừa, hoặc chấp nhận đó là hai kiểu khác nhau không có quan hệ cha con.
+Cách sửa: tách interface (ISP) để lớp con không phải nhận hợp đồng nó không giữ được. Cách khác: dùng composition thay kế thừa, hoặc chấp nhận đó là hai kiểu khác nhau không có quan hệ cha con.
 :::
 
 ## 4. Interface Segregation: interface theo vai trò của client
@@ -228,12 +226,12 @@ class FrontDeskService implements CheckInDesk, RoomAssigner { ... }   // impleme
 ```
 
 - Lợi ích thật: client và test chỉ thấy phần nó cần (mock một method thay vì mười); thay đổi ở method này không bắt biên dịch lại client không dùng nó.
-- Trong Spring Data, thay vì để mọi repository kế thừa `JpaRepository` (hơn 30 method, gồm cả `deleteAll`), có thể kế thừa `Repository<T, ID>` và chỉ khai báo method cần dùng: service đọc-chỉ không có cách nào gọi nhầm `delete`.
+- Trong Spring Data, repository kế thừa `JpaRepository` nhận hơn 30 method, gồm cả `deleteAll`. Thay vào đó, có thể kế thừa `Repository<T, ID>` và chỉ khai báo method cần dùng: service đọc-chỉ không có cách nào gọi nhầm `delete`.
 - Ví dụ ISP với nhân viên khách sạn và `RoomAssignable` ở [abstract class và interface](/posts/abstract-class-va-interface).
 
 ## 5. Dependency Inversion: nghiệp vụ sở hữu abstraction
 
-**Ý chính:** module cấp cao (quy tắc nghiệp vụ) không phụ thuộc module cấp thấp (database, mail, HTTP client); cả hai phụ thuộc abstraction, và **abstraction được định nghĩa theo nhu cầu của phía cấp cao**, đặt ở package của nghiệp vụ. "Đảo" là đảo hướng phụ thuộc trong mã nguồn so với hướng lời gọi lúc chạy.
+**Ý chính:** module cấp cao (quy tắc nghiệp vụ) không phụ thuộc module cấp thấp (database, mail, HTTP client); cả hai phụ thuộc abstraction. **Abstraction được định nghĩa theo nhu cầu của phía cấp cao**, đặt ở package của nghiệp vụ. "Đảo" là đảo hướng phụ thuộc trong mã nguồn so với hướng lời gọi lúc chạy.
 
 ```java
 // package booking.domain: nghiệp vụ nói nó cần gì, bằng ngôn ngữ của nó
@@ -253,7 +251,7 @@ DI mà không DIP: Spring inject `JpaBookingRepository` cụ thể, hoặc inter
 
 ## 6. Khi nào SOLID gây hại
 
-**Ý chính:** SOLID là công cụ giảm chi phí của thay đổi **đã biết hoặc rất có thể xảy ra**; áp cho thay đổi tưởng tượng thì chỉ thêm class, thêm tầng gián tiếp và khó đọc hơn.
+**Ý chính:** SOLID là công cụ giảm chi phí của thay đổi **đã biết hoặc rất có thể xảy ra**. Áp cho thay đổi tưởng tượng thì chỉ thêm class, thêm tầng gián tiếp và khó đọc hơn.
 
 - **Interface có đúng một cài đặt** "để sau này mở rộng" thường là thừa. Ngoại lệ hợp lý: ranh giới với hạ tầng (repository, gateway) để test nghiệp vụ không cần hạ tầng thật, đúng tinh thần DIP.
 - **Rule of three**: biến thể thứ hai xuất hiện thì cân nhắc, thứ ba thì rút điểm mở rộng. Lúc đó bạn đã biết cái gì thật sự thay đổi.
@@ -261,7 +259,15 @@ DI mà không DIP: Spring inject `JpaBookingRepository` cụ thể, hoặc inter
 - KISS và YAGNI (không làm thứ chưa cần) cân bằng với SOLID; xem phần độ phức tạp ở [clean code](/posts/clean-code-dat-ten-ham-va-luong-dieu-khien).
 
 :::tradeoff[SOLID ở mức class và ở mức hệ thống]{level=senior}
-Cùng ý tưởng xuất hiện ở tầng lớn hơn: SRP thành "một service một bounded context, một team sở hữu"; OCP thành API versioning và event để thêm consumer không sửa producer; LSP thành tương thích ngược của API (phiên bản mới không đòi thêm field bắt buộc, không bớt field đã hứa); ISP thành API theo client (BFF); DIP thành ports and adapters. Cái giá ở tầng hệ thống lớn hơn nhiều (network, vận hành), nên ngưỡng "đáng làm" cũng cao hơn: đừng tách microservice chỉ vì SRP. Xem [ranh giới microservice](/posts/microservices-ranh-gioi-service).
+Cùng ý tưởng xuất hiện ở tầng lớn hơn:
+
+- SRP thành "một service một bounded context, một team sở hữu".
+- OCP thành API versioning và event để thêm consumer không sửa producer.
+- LSP thành tương thích ngược của API (phiên bản mới không đòi thêm field bắt buộc, không bớt field đã hứa).
+- ISP thành API theo client (BFF).
+- DIP thành ports and adapters.
+
+Cái giá ở tầng hệ thống lớn hơn nhiều (network, vận hành), nên ngưỡng "đáng làm" cũng cao hơn: đừng tách microservice chỉ vì SRP. Xem [ranh giới microservice](/posts/microservices-ranh-gioi-service).
 :::
 
 ## Bài tập
@@ -365,7 +371,7 @@ Kiểm lại theo thước đo ở mục 1: đổi chiết khấu VIP chỉ ch�
 
 ### Bài 2: contract test cho Liskov
 
-**Đề:** interface `RateLimiter { boolean tryAcquire(String key); }` có hợp đồng: mỗi key được tối đa `limit` lần `true`; key chưa gặp bao giờ cũng hợp lệ (không ném exception). Viết một bộ kiểm tra hợp đồng chạy lại cho mọi cài đặt, rồi dùng nó bắt hai cài đặt vi phạm: `AlwaysAllow` (luôn `true`, "cho môi trường dev") và `RegisteredOnly` (ném exception với key chưa đăng ký).
+**Đề:** interface `RateLimiter { boolean tryAcquire(String key); }` có hợp đồng: mỗi key được tối đa `limit` lần `true`; key chưa gặp bao giờ cũng hợp lệ (không ném exception). Viết một bộ kiểm tra hợp đồng chạy lại cho mọi cài đặt. Dùng nó bắt hai cài đặt vi phạm: `AlwaysAllow` (luôn `true`, "cho môi trường dev") và `RegisteredOnly` (ném exception với key chưa đăng ký).
 
 ::::deep[Lời giải Bài 2]
 ```java
@@ -451,13 +457,13 @@ Với JUnit 5, cùng ý tưởng viết thành một abstract test class (hoặc
 :::interview[SOLID là gì và vì sao cần nó trong công việc hằng ngày?]{level=junior}
 **Là năm nguyên lý thiết kế hướng đối tượng (Single Responsibility, Open/Closed, Liskov Substitution, Interface Segregation, Dependency Inversion) nhằm giảm chi phí thay đổi code.**
 
-Hằng ngày nó thể hiện ở: sửa một quy tắc nghiệp vụ chỉ chạm một chỗ (S), thêm cổng thanh toán mới mà không mở lại code cũ (O), cài đặt mới không làm hỏng chỗ đang dùng interface (L), mock trong test chỉ vài method (I), test nghiệp vụ không cần database thật (D). Nói thêm giới hạn: áp cho thay đổi chưa xảy ra thì thành over-engineering.
+Hằng ngày nó thể hiện ở: sửa một quy tắc nghiệp vụ chỉ chạm một chỗ (S), thêm cổng thanh toán mới mà không mở lại code cũ (O). Cài đặt mới không làm hỏng chỗ đang dùng interface (L), mock trong test chỉ vài method (I), test nghiệp vụ không cần database thật (D). Nói thêm giới hạn: áp cho thay đổi chưa xảy ra thì thành over-engineering.
 :::
 
 :::interview[Trách nhiệm trong SRP là gì? Làm sao đo một class có vi phạm SRP không?]{level=mid}
 **Trách nhiệm là một lý do để thay đổi, gắn với một actor, tức nhóm người có thể yêu cầu class đó đổi; class vi phạm khi phục vụ nhiều actor.**
 
-Cách đo: tên cần "And" hoặc là `Manager`/`Helper`; ticket chạm class đến từ nhiều nhóm; các nhóm method đổi độc lập trong `git log`; test một phần phải dựng giả phần không liên quan (test tính tiền mà cần SMTP). Ví dụ `AuthenticationManager` vừa kiểm mật khẩu, vừa sinh JWT, vừa ghi audit log, vừa gửi email cảnh báo đăng nhập lạ là bốn actor (bảo mật, API, compliance, sản phẩm); tách thành `CredentialVerifier`, `TokenIssuer`, `AuditLogger`, `LoginAlertNotifier`, giữ một lớp điều phối mỏng.
+Cách đo: tên cần "And" hoặc là `Manager`/`Helper`; ticket chạm class đến từ nhiều nhóm. Các nhóm method đổi độc lập trong `git log`; test một phần phải dựng giả phần không liên quan (test tính tiền mà cần SMTP). Ví dụ `AuthenticationManager` vừa kiểm mật khẩu, vừa sinh JWT, vừa ghi audit log, vừa gửi email cảnh báo đăng nhập lạ là bốn actor (bảo mật, API, compliance, sản phẩm). Tách thành `CredentialVerifier`, `TokenIssuer`, `AuditLogger`, `LoginAlertNotifier`, giữ một lớp điều phối mỏng.
 :::
 
 :::interview[Open/Closed có luôn tốt không? Nhận ra code vi phạm OCP thế nào?]{level=mid}
@@ -473,9 +479,9 @@ Kế thừa đạt được OCP nhưng ràng buộc chặt: lớp con phụ thu�
 :::
 
 :::interview[Liskov Substitution là gì? Cho ví dụ vi phạm ngoài Square/Rectangle.]{level=mid}
-**Mọi chỗ dùng kiểu cha phải chạy đúng khi đưa vào kiểu con: con không đòi hỏi nhiều hơn ở đầu vào, không hứa ít hơn ở đầu ra, giữ bất biến và không ném exception bất ngờ.**
+**Mọi chỗ dùng kiểu cha phải chạy đúng với kiểu con: không đòi nhiều hơn ở đầu vào, không hứa ít hơn ở đầu ra, giữ bất biến, không ném exception bất ngờ.**
 
-Ví dụ backend: `PaymentGateway` hứa "trả Charged thì tiền đã bị trừ" mà một cài đặt fake trả Charged luôn; `RateLimiter` mà một cài đặt ném exception với key chưa đăng ký; `List.of` ném `UnsupportedOperationException` khi `add` (JDK cố ý chấp nhận). Cách bắt: contract test viết một lần cho interface và chạy cho mọi cài đặt; dấu hiệu trong code là client phải `instanceof` để xử lý riêng một lớp con.
+Ví dụ backend: `PaymentGateway` hứa "trả Charged thì tiền đã bị trừ" mà một cài đặt fake trả Charged luôn. Hoặc `RateLimiter` mà một cài đặt ném exception với key chưa đăng ký; `List.of` ném `UnsupportedOperationException` khi `add` (JDK cố ý chấp nhận). Cách bắt: contract test viết một lần cho interface và chạy cho mọi cài đặt; dấu hiệu trong code là client phải `instanceof` để xử lý riêng một lớp con.
 :::
 
 :::interview[Interface Segregation khác Single Responsibility thế nào?]{level=mid}
@@ -485,9 +491,9 @@ Một class có thể đúng SRP mà interface của nó vẫn quá to cho từn
 :::
 
 :::interview[Giải thích chữ D trong SOLID. Nó khác Dependency Injection thế nào?]{level=mid}
-**Dependency Inversion: module cấp cao và cấp thấp cùng phụ thuộc abstraction, và abstraction thuộc về phía cấp cao (định nghĩa theo nhu cầu của nghiệp vụ, đặt ở package nghiệp vụ); DI là kỹ thuật đưa dependency từ ngoài vào.**
+**Dependency Inversion: module cấp cao và cấp thấp cùng phụ thuộc abstraction thuộc về phía cấp cao; DI là kỹ thuật đưa dependency từ ngoài vào.**
 
-DI mà không DIP: Spring inject `JpaBookingRepository` cụ thể, hoặc interface repository trả kiểu của Spring Data, nghiệp vụ vẫn dính hạ tầng. DIP mà không cần DI container: tự `new` adapter ở hàm `main` rồi truyền qua constructor. Trong thực tế hai thứ đi cùng nhau: DIP quyết định hình dạng phụ thuộc, Spring lắp ráp.
+Abstraction đó định nghĩa theo nhu cầu của nghiệp vụ, đặt ở package nghiệp vụ. DI mà không DIP: Spring inject `JpaBookingRepository` cụ thể, hoặc interface repository trả kiểu của Spring Data, nghiệp vụ vẫn dính hạ tầng. DIP mà không cần DI container: tự `new` adapter ở hàm `main` rồi truyền qua constructor. Trong thực tế hai thứ đi cùng nhau: DIP quyết định hình dạng phụ thuộc, Spring lắp ráp.
 :::
 
 :::interview[Vì sao Spring khuyên "code to an interface"? Có phải lúc nào cũng cần interface không?]{level=senior}

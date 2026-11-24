@@ -12,12 +12,11 @@ tags: [static-factory, builder-pattern, singleton, object-creation, effective-ja
 Constructor là cách tạo object đầu tiên ai cũng học, nhưng code backend thật dùng nhiều thứ khác: `List.of`, `Instant.now()`, builder của DTO, bean singleton. Bài này là bộ quy tắc mình dùng khi thiết kế cách tạo và huỷ object, kèm thí nghiệm chứng minh vì sao singleton "chuẩn" vẫn bị phá. Nên đọc trước [class, constructor và static](/posts/lap-trinh-huong-doi-tuong) và [object bất biến](/posts/bat-bien-equals-hashcode-va-final).
 
 :::summary
-- Static factory method (`of`, `from`, `valueOf`) có tên, được trả object có sẵn (cache) và trả lớp con ẩn; cái giá là khó kế thừa và khó tìm trong tài liệu.
-- Builder hợp khi có nhiều tham số tuỳ chọn và ràng buộc giữa các field: kiểm tra tập trung trong `build()`, object tạo ra bất biến.
-- Utility class: constructor `private` ném `AssertionError`, không cần `abstract`.
+- Static factory (`of`, `from`, `valueOf`) có tên, trả được object cache hoặc lớp con ẩn; đổi lại khó kế thừa, khó tìm trong tài liệu.
+- Builder hợp khi nhiều tham số tuỳ chọn, có ràng buộc giữa field: kiểm tra tập trung trong `build()`, object tạo ra bất biến.
 - Singleton viết tay bị phá bởi reflection, serialization, clone và nhiều ClassLoader. Enum một hằng chống được ba cái đầu; trong Spring, dùng bean.
-- Tránh object thừa ở hot path (boxing trong vòng lặp chậm ~5 lần), nhưng đừng tự làm object pool trừ khi object thật sự đắt (connection, thread).
-- Bẫy số 1: tự quản lý mảng/collection mà quên gán `null` cho phần tử đã bỏ là memory leak; dọn tài nguyên bằng try-with-resources, không bằng `finalize`.
+- Tránh object thừa ở hot path (boxing trong vòng lặp chậm ~5 lần); tự làm object pool chỉ đáng cho object đắt (connection, thread).
+- Bẫy số 1: mảng/collection tự quản lý quên gán `null` cho phần tử đã bỏ là memory leak; dọn tài nguyên bằng try-with-resources, không `finalize`.
 
 **Hình dung:** constructor là cửa sau xưởng: ai vào cũng ra một sản phẩm mới tinh. Static factory là quầy bán hàng có tên, có thể đưa hàng có sẵn trong kho. Builder là tờ đơn đặt hàng điền dần rồi nộp một lần. Singleton là "chỉ có một chiếc", và reflection, serialization, clone là ba cái máy photocopy lén.
 :::
@@ -135,14 +134,18 @@ Bốn lợi thế:
 Quy ước tên hay gặp: `from` (chuyển kiểu, một tham số), `of` (gom nhiều tham số), `valueOf`, `getInstance`/`instance` (có thể trả object dùng chung), `create`/`newInstance` (luôn mới), `getXxx`/`newXxx` khi method nằm ở class khác (`Files.newBufferedReader`).
 
 :::tradeoff[Static factory hay constructor public]{level=mid}
-- **Static factory** thắng khi: có nhiều cách tạo với cùng kiểu tham số, muốn cache hoặc kiểm soát số instance, muốn giấu class cài đặt, hoặc muốn kiểm tra rồi trả kết quả khác nhau (`Optional`, sealed type).
+- **Static factory** thắng khi:
+  - có nhiều cách tạo với cùng kiểu tham số;
+  - muốn cache hoặc kiểm soát số instance;
+  - muốn giấu class cài đặt;
+  - muốn kiểm tra rồi trả kết quả khác nhau (`Optional`, sealed type).
 - **Constructor** thắng khi: class đơn giản, cần cho framework dùng (JPA cần constructor không tham số, Jackson mặc định dùng constructor), hoặc class được thiết kế để kế thừa. Class chỉ có constructor `private` thì không có lớp con; với class bất biến thì đó lại là điều tốt.
 - Nhược điểm nhỏ: static factory không nổi bật trong Javadoc như constructor; dùng tên theo quy ước để người đọc đoán được.
 :::
 
 ## 2. Builder cho object nhiều tham số tuỳ chọn
 
-**Ý chính:** khi có từ khoảng bốn tham số trở lên, nhiều cái tuỳ chọn hoặc dễ nhầm thứ tự, dùng builder: tham số bắt buộc vào lúc tạo builder, tham số tuỳ chọn qua method có tên, kiểm tra mọi ràng buộc trong `build()`, rồi tạo object bất biến.
+**Ý chính:** từ khoảng bốn tham số trở lên, nhiều cái tuỳ chọn hoặc dễ nhầm thứ tự, thì dùng builder. Tham số bắt buộc vào lúc tạo builder, tham số tuỳ chọn qua method có tên; `build()` kiểm tra mọi ràng buộc rồi tạo object bất biến.
 
 Hai cách cũ đều có vấn đề:
 
@@ -243,7 +246,7 @@ enum serialize: true
 :::pitfall[Cờ kiểm tra trong constructor không phải phòng thủ tuyệt đối]{level=senior}
 `SafeRegistry` ném exception khi constructor chạy lần hai, nhưng kẻ có reflection cũng có thể dùng reflection gán lại cờ `created = false` rồi gọi tiếp, hoặc dùng `sun.misc.Unsafe.allocateInstance` tạo object mà không chạy constructor. Phòng thủ bằng code chỉ chặn được dùng nhầm, không chặn được người cố tình có toàn quyền trong JVM.
 
-Enum mạnh hơn vì chính JVM từ chối: `Constructor.newInstance` trên enum ném `IllegalArgumentException`, và deserialize enum luôn tra theo tên ra đúng hằng có sẵn. Nếu "chỉ một instance" là yêu cầu nghiệp vụ thật (ví dụ một bộ phát số thứ tự), hãy đặt bảo đảm ở nơi có thẩm quyền (database sequence, khoá phân tán), không đặt vào một object trong JVM; service chạy nhiều pod thì đằng nào cũng có nhiều JVM.
+Enum mạnh hơn vì chính JVM từ chối: `Constructor.newInstance` trên enum ném `IllegalArgumentException`, và deserialize enum luôn tra theo tên ra đúng hằng có sẵn. Nếu "chỉ một instance" là yêu cầu nghiệp vụ thật (ví dụ một bộ phát số thứ tự), hãy đặt bảo đảm ở nơi có thẩm quyền: database sequence, khoá phân tán. Đừng đặt nó vào một object trong JVM. Service chạy nhiều pod thì đằng nào cũng có nhiều JVM.
 :::
 
 ## 6. Tránh object thừa và reference lỗi thời
@@ -393,7 +396,10 @@ HAN→DAD 2026-12-20 ↩ 2026-12-24, 2NL 1TE, BUSINESS, [VN, VJ]
 lỗi: from == to; returnDate < departDate; mỗi người lớn kèm tối đa 2 trẻ em
 ```
 
-Ba quyết định đáng nói khi phỏng vấn: tham số bắt buộc nằm ở `builder(...)` nên không thể quên; `List.copyOf` để object không bị builder sửa sau khi tạo; gom mọi lỗi để client sửa một lần (giống validate DTO trả hết lỗi field).
+Ba quyết định đáng nói khi phỏng vấn:
+- tham số bắt buộc nằm ở `builder(...)` nên không thể quên;
+- `List.copyOf` để object không bị builder sửa sau khi tạo;
+- gom mọi lỗi để client sửa một lần (giống validate DTO trả hết lỗi field).
 ::::
 
 ### Bài 2: phá rồi vá một singleton
@@ -495,7 +501,7 @@ Hai điểm tinh ý: exception từ constructor đi qua reflection bị bọc tr
 :::interview[Static factory method có lợi gì so với constructor? Có nhược điểm không?]{level=mid}
 **Có tên, không bắt buộc tạo object mới (cache), được trả về lớp con hoặc cài đặt ẩn, và lớp trả về có thể được chọn lúc chạy.**
 
-Ví dụ: `Integer.valueOf` cache -128..127; `EnumSet.noneOf` chọn `RegularEnumSet` hay `JumboEnumSet` theo số hằng; `List.of` trả class nội bộ khác nhau. Nhược điểm: class chỉ có constructor `private` thì không kế thừa được (với class bất biến thường là ưu điểm), và static factory khó tìm trong tài liệu hơn constructor, nên dùng tên theo quy ước (`of`, `from`, `valueOf`, `getInstance`, `newInstance`).
+Ví dụ: `Integer.valueOf` cache -128..127; `EnumSet.noneOf` chọn `RegularEnumSet` hay `JumboEnumSet` theo số hằng; `List.of` trả class nội bộ khác nhau. Nhược điểm: class chỉ có constructor `private` thì không kế thừa được (với class bất biến thường là ưu điểm). Static factory cũng khó tìm trong tài liệu hơn constructor, nên dùng tên theo quy ước (`of`, `from`, `valueOf`, `getInstance`, `newInstance`).
 :::
 
 :::interview[Khi nào dùng Builder? So với telescoping constructor và JavaBeans?]{level=mid}
@@ -517,13 +523,17 @@ Chống: constructor kiểm tra cờ và ném exception (chặn được dùng n
 :::
 
 :::interview[Singleton của Spring khác singleton pattern thế nào?]{level=mid}
-**Singleton pattern là một instance mỗi ClassLoader (thực tế là mỗi JVM) do chính class tự đảm bảo; bean singleton của Spring là một instance mỗi container và mỗi định nghĩa bean, do container quản lý.**
+**Singleton pattern do chính class đảm bảo một instance mỗi ClassLoader; bean singleton do Spring container quản lý, một instance mỗi container và mỗi định nghĩa bean.**
+
+Thực tế, mỗi ClassLoader thường là mỗi JVM.
 
 Hệ quả: hai `ApplicationContext` có hai instance; khai báo hai `@Bean` cùng kiểu là hai instance; class vẫn có constructor bình thường và test tạo được bằng `new`. Cả hai đều dùng chung giữa các thread nên không nên có trạng thái thay đổi, hoặc trạng thái đó phải thread-safe.
 :::
 
 :::interview[Vì sao không nên dùng `finalize()`? Dùng gì thay?]{level=mid}
-**Vì không biết khi nào (hay có) chạy, chạy trên thread lạ, kéo dài đời object qua thêm một chu kỳ GC và từng gây lỗ hổng bảo mật; nó đã deprecated để xoá từ JDK 18.**
+**Vì không biết khi nào (hay có) chạy, chạy trên thread lạ, và đã deprecated để xoá từ JDK 18.**
+
+Nó còn kéo dài đời object qua thêm một chu kỳ GC và từng gây lỗ hổng bảo mật.
 
 Thay bằng: implement `AutoCloseable` và đóng bằng try-with-resources; nếu class bọc tài nguyên native, đăng ký `Cleaner` làm lưới an toàn khi người dùng quên `close()`, nhưng không coi nó là cơ chế chính.
 :::
@@ -537,7 +547,7 @@ Dùng copy constructor (`new Itinerary(other)`) hoặc copy factory (`Itinerary.
 :::interview[Tránh tạo object không cần thiết nghĩa là gì? Có nên tự viết object pool không?]{level=senior}
 **Nghĩa là tránh boxing ở hot path, dựng một lần object đắt (`Pattern`, `ObjectMapper`) và dùng `valueOf`/literal cho kiểu bất biến; không có nghĩa là né `new`.**
 
-Cấp phát object nhỏ trong Java rất rẻ nhờ TLAB và GC thế hệ, nên object pool tự viết cho object nhẹ thường chậm hơn và thêm lỗi đồng bộ, còn làm object sống lâu lên old generation. Pool chỉ đáng cho tài nguyên đắt hoặc có giới hạn bên ngoài: connection database, thread. Đo trước khi tối ưu: cộng dồn bằng `Long` chậm hơn `long` khoảng 5 lần là con số đáng sửa; một `new` trong request thì không.
+Cấp phát object nhỏ trong Java rất rẻ nhờ TLAB và GC thế hệ. Vì vậy object pool tự viết cho object nhẹ thường chậm hơn, thêm lỗi đồng bộ, và làm object sống lâu lên old generation. Pool chỉ đáng cho tài nguyên đắt hoặc có giới hạn bên ngoài: connection database, thread. Đo trước khi tối ưu: cộng dồn bằng `Long` chậm hơn `long` khoảng 5 lần là con số đáng sửa; một `new` trong request thì không.
 :::
 
 :::interview[Java serialization hoạt động thế nào: `Serializable`, `transient`, `serialVersionUID`? Vì sao nên tránh?]{level=mid}

@@ -14,14 +14,13 @@ tags: [timestamptz, mysql-datetime, jackson, iso-8601, fractional-seconds]
 Correct Java code can still write wrong data, because every layer (database, driver, ORM, JSON, frontend) has its own idea of what time means. After this post you can pick the right column types in PostgreSQL and MySQL, configure JDBC/Hibernate/Jackson, and avoid the traps of exchanging times as JSON. Read part 1, [Epoch, time zones and java.time](/en/posts/datetime-timezone-cho-backend), first: this post assumes you know that an `Instant` is a global moment and a `LocalDateTime` is a wall-clock value that belongs to no region.
 
 :::summary
-- A moment (`created_at`, `paid_at`) is not a wall-clock value (an appointment, opening hours). Storing the wrong kind causes most bugs.
+- Store a moment (`created_at`, `paid_at`) as an instant; store a future appointment as wall-clock time plus zone id, with the instant only a precomputed column.
 - PostgreSQL: `timestamptz` **doesn't store a time zone**, it stores UTC. `timestamp` silently drops the offset.
 - MySQL: `TIMESTAMP` converts per session and expires in 2038; new systems usually use `DATETIME(6)` in UTC, enforced in the driver.
 - Both databases **round** fractional seconds (MySQL defaults to zero digits), so save-and-reload tests fail at random.
-- Future appointments: wall-clock time plus zone id is the source of truth; the instant is only a precomputed column.
 - JSON: RFC 3339 strings with `Z`. Trap #1: a hand-made `new ObjectMapper()` that forgets to disable `WRITE_DATES_AS_TIMESTAMPS`.
 
-**Picture it:** a moment is a lightning flash that everyone sees at once wherever they are; a wall-clock value is the promise "9 a.m. in Paris", which only means something once you know which rules Paris clocks follow.
+**Picture it:** a moment is a lightning flash that everyone sees at once wherever they are. A wall-clock value is the promise "9 a.m. in Paris", which only means something once you know which rules Paris clocks follow.
 :::
 
 **At a glance:**
@@ -297,7 +296,7 @@ CREATE TABLE appointment (
 );
 ```
 
-When you need to query by moment (a job that sends reminders an hour before), add a precomputed `start_at timestamptz` column for indexing, and **recompute** it for future appointments whenever tzdata (the IANA time zone rules database) is updated.
+When you need to query by moment (a job that sends reminders an hour before), add a precomputed `start_at timestamptz` column for indexing. For future appointments, **recompute** it whenever tzdata (the IANA time zone rules database) is updated.
 
 :::tradeoff[Future appointments: store an instant or wall-clock time plus zone id]{level=senior}
 - **Store an instant** (`timestamptz`): simple, easy to query and index, correct for anything that has happened or will happen within days. If the rules change before the appointment, the displayed time drifts.
@@ -306,7 +305,13 @@ When you need to query by moment (a job that sends reminders an hour before), ad
 The usual combination: wall-clock time plus zone id as the source of truth, a precomputed instant column for indexing and scheduling, and a job that recomputes it after every tzdata update. Things that have already happened (`created_at`, `paid_at`) are always stored as instants.
 :::
 
-**Recurring** appointments are a step harder: store the recurrence rule (RRULE) with the local time and zone id, pre-generate occurrences for a window so "my events this week" becomes a range scan, and handle occurrences that land in a nonexistent DST hour; see [Data modeling case studies](/en/posts/data-modeling-case-study-da-ngon-ngu-sap-xep-lich).
+**Recurring** appointments are a step harder:
+
+- Store the recurrence rule (RRULE) with the local time and zone id.
+- Pre-generate occurrences for a window so "my events this week" becomes a range scan.
+- Handle occurrences that land in a nonexistent DST hour.
+
+Details: see [Data modeling case studies](/en/posts/data-modeling-case-study-da-ngon-ngu-sap-xep-lich).
 
 ## 5. JDBC, Hibernate and drivers
 
@@ -349,12 +354,12 @@ jdbc:mysql://db:3306/app?connectionTimeZone=UTC&forceConnectionTimeZoneToSession
 
 ### 6.1 ISO 8601 strings or epoch numbers
 
-**Key idea:** public APIs default to RFC 3339 strings because they're readable and unambiguous; use epoch numbers only with a reason (performance, IoT), and then put the unit in the field name (`createdAtMs`).
+**Key idea:** public APIs default to RFC 3339 strings because they're readable and unambiguous. Use epoch numbers only with a reason (performance, IoT), and then put the unit in the field name (`createdAtMs`).
 
 ::::deep[Strings vs epoch numbers in detail]
 :::tradeoff[ISO 8601 strings or epoch numbers in a JSON API]{level=mid}
-- **RFC 3339 strings** (`"2023-09-25T09:20:52.342Z"`): readable when debugging and in logs, unambiguous about unit and region because they carry an offset, and sortable as text when the offset and length are the same. A few more bytes, and clients have to parse them.
-- **Epoch numbers** (`1695633652342`): compact, fast to compare, no parsing. But the unit isn't self-describing (seconds or milliseconds?), they're unreadable to humans, and JavaScript only represents integers exactly up to 2^53: enough for today's milliseconds and microseconds, not for nanoseconds (about 1.7 × 10^18).
+- **RFC 3339 strings** (`"2023-09-25T09:20:52.342Z"`): readable when debugging and in logs. Unambiguous about unit and region because they carry an offset. Sortable as text when the offset and length are the same. A few more bytes, and clients have to parse them.
+- **Epoch numbers** (`1695633652342`): compact, fast to compare, no parsing. But the unit isn't self-describing (seconds or milliseconds?) and they're unreadable to humans. JavaScript only represents integers exactly up to 2^53: enough for today's milliseconds and microseconds, not for nanoseconds (about 1.7 × 10^18).
 
 Default: RFC 3339 in UTC (`Z`) for moments and `"2023-10-01"` for dates. If you must use numbers (performance, IoT devices), put the unit in the field name (`createdAtMs`) and document it in the OpenAPI spec.
 :::
@@ -419,7 +424,9 @@ A suggested API convention (put it in your API docs, see [Designing REST APIs wi
 
 ### Exercise 1: Choose column types
 
-*Task:* Choose PostgreSQL and MySQL column types for: (a) when an order was created, (b) a customer's birth date, (c) a doctor's appointment next year in Singapore, (d) a branch's daily opening time, (e) the end date of a 30-year contract.
+*Task:* Choose PostgreSQL and MySQL column types for the fields below.
+
+(a) when an order was created, (b) a customer's birth date, (c) a doctor's appointment next year in Singapore, (d) a branch's daily opening time, (e) the end date of a 30-year contract.
 
 ::::deep[Solution to Exercise 1]
 | Field | PostgreSQL | MySQL | Why |
@@ -438,7 +445,7 @@ A suggested API convention (put it in your API docs, see [Designing REST APIs wi
 ::::deep[Solution to Exercise 2]
 The column is `DATETIME` (no fractional digits) or `DATETIME(3)`, while `Instant.now()` has microseconds; MySQL rounds, so the value read back differs (sometimes it's even the next second). "Now and then" because it depends on the random fraction.
 
-Fix both sides: declare the column as `DATETIME(6)` (or deliberately accept millisecond precision) and truncate in code before saving; in tests use `Clock.fixed` so values are deterministic:
+Fix both sides: declare the column as `DATETIME(6)` (or deliberately accept millisecond precision) and truncate in code before saving. In tests, use `Clock.fixed` so values are deterministic:
 
 ```java
 Instant createdAt = Instant.now(clock).truncatedTo(ChronoUnit.MICROS); // matches DATETIME(6) and timestamptz
@@ -479,7 +486,7 @@ WHERE id BETWEEN ? AND ? AND created_at_utc IS NULL;
 ### Junior
 
 :::interview[Does PostgreSQL's `timestamptz` store a time zone?]{level=junior}
-**No. It stores a UTC moment (microseconds); to remember the original zone you store the zone id in a separate column.**
+**No: it stores a UTC moment (microseconds); to remember the original zone you store the zone id in a separate column.**
 
 On write, a value with an offset is converted to UTC and a value without one is interpreted in the session `TimeZone`; on read, it's displayed in the session `TimeZone`.
 :::
@@ -491,7 +498,7 @@ MySQL `TIMESTAMP(6)` also works if the 2038 limit is acceptable. Not `timestamp`
 :::
 
 :::interview[Which format should an API use for dates and times?]{level=junior}
-**Moments: RFC 3339 strings with an offset, usually UTC (`"2023-09-25T09:20:52.342Z"`). Calendar dates: `"2023-10-01"`.**
+**Moments use RFC 3339 strings with an offset, usually UTC (`"2023-09-25T09:20:52.342Z"`); calendar dates use `"2023-10-01"`.**
 
 Not display formats like `25/09/2023` or `Date#toString`. Displaying in the user's local time is the frontend's job.
 :::
@@ -543,9 +550,11 @@ Typical causes: `new ObjectMapper()`, or overriding Boot's bean without the buil
 :::
 
 :::interview[Why can Jackson lose information when reading an `OffsetDateTime`, and how do you decide what to do?]{level=senior}
-**`ADJUST_DATES_TO_CONTEXT_TIME_ZONE` is on by default, so the offset is normalised to UTC: the moment is right but the original offset is gone. Decide by business need.**
+**`ADJUST_DATES_TO_CONTEXT_TIME_ZONE` is on by default, so the offset is normalised to UTC: the moment is right but the original offset is gone.**
 
-If you only need the moment, use `Instant` in the DTO to make that explicit. If the user's offset or region matters (invoices printed in local time, behaviour analysis by hour of day), disable the feature or receive the zone id as a separate field and store it separately, since `timestamptz` doesn't keep the offset either.
+Decide by business need. If you only need the moment, use `Instant` in the DTO to make that explicit.
+If the user's offset or region matters (invoices printed in local time, behaviour analysis by hour of day), disable the feature or receive the zone id as a separate field and store it separately.
+The reason: `timestamptz` doesn't keep the offset either.
 :::
 
 ## Useful phrases for interviews

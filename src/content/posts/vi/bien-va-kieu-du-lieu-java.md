@@ -17,7 +17,6 @@ Chọn sai kiểu dữ liệu sinh ra những bug khó thấy nhất: tràn số
 - 8 kiểu nguyên thuỷ: `byte, short, int, long, float, double, char, boolean`. `String` là class, không phải primitive.
 - Biến primitive chứa luôn giá trị; biến reference chỉ chứa địa chỉ của object trên heap.
 - Wrapper (`Integer`...) cho phép dùng với collection và `null`, đổi lại tốn bộ nhớ. Unboxing `null` ném `NullPointerException`.
-- Biến cục bộ không có giá trị mặc định; chỉ field và phần tử mảng mới có.
 - Ép kiểu thu hẹp (`(int) 3.99`, `(byte) 200`) mất dữ liệu không cảnh báo. Dùng `Math.toIntExact` khi cần an toàn.
 - Bẫy số 1: tiền không dùng `double` (`0.1 + 0.2 = 0.30000000000000004`), dùng `BigDecimal` hoặc `long` theo đơn vị nhỏ nhất.
 
@@ -390,7 +389,7 @@ static long factorial(int n) {
 
 - **2.7.** Đổi số nguyên dương nhỏ hơn 1000 sang số La Mã.
 - **2.8.** Ba số có phải ba cạnh tam giác không; nếu có thì là loại gì, chu vi và diện tích bao nhiêu.
-- **2.9.** Kiểm tra số hoàn hảo: số bằng tổng các ước thực sự của nó, ví dụ 6 = 1 + 2 + 3.
+- **2.9.** Kiểm tra số hoàn thiện (perfect number): số bằng tổng các ước thực sự của nó, ví dụ 6 = 1 + 2 + 3.
 - **2.10.** Giải phương trình bậc hai `ax² + bx + c = 0`.
 - **2.11.** Rút tiền với ít tờ nhất từ các mệnh giá 500, 200, 100, 20, 10, 5, 2, 1.
 
@@ -509,7 +508,11 @@ public class OrderDemo {
 
 ### Lab 01: nhập từ bàn phím và in kết quả
 
-Đề: (1) nhập tên và điểm trung bình của một sinh viên, in ra dạng `"Eric" có điểm = 9.6`; (2) nhập hai cạnh hình chữ nhật, in chu vi, diện tích và cạnh ngắn hơn; (3) nhập cạnh khối lập phương, in thể tích.
+Đề:
+
+1. Nhập tên và điểm trung bình của một sinh viên, in ra dạng `"Eric" có điểm = 9.6`.
+2. Nhập hai cạnh hình chữ nhật, in chu vi, diện tích và cạnh ngắn hơn.
+3. Nhập cạnh khối lập phương, in thể tích.
 
 ::::deep[Lời giải Lab 01 và nhận xét]
 ```java
@@ -563,7 +566,10 @@ Input `Eric`, `9,6`, `abc`, `4`, `-2`, `2.5`, `3` cho ra `"Eric" có điểm = 9
 
 - Đề gợi ý `Math.pow(canh, 3)`. Đúng, nhưng `pow` là hàm tổng quát cho số mũ thực, chậm hơn và luôn trả `double`. Với số mũ nguyên nhỏ, `edge * edge * edge` rõ và chính xác hơn.
 - `Locale.ROOT` giữ dấu chấm thập phân. Không có nó, máy đặt locale tiếng Việt sẽ in `9,6`.
-- Senior sẽ làm thêm: tách phần tính toán (thuần, không I/O) ra để viết unit test; dùng `BigDecimal` nếu điểm cần làm tròn theo quy chế; luôn kiểm tra khoảng giá trị của input người dùng thay vì tin họ nhập đúng.
+- Senior sẽ làm thêm:
+  - tách phần tính toán (thuần, không I/O) ra để viết unit test;
+  - dùng `BigDecimal` nếu điểm cần làm tròn theo quy chế;
+  - luôn kiểm tra khoảng giá trị của input người dùng thay vì tin họ nhập đúng.
 ::::
 
 ## Ghi nhớ
@@ -579,31 +585,31 @@ Input `Eric`, `9,6`, `abc`, `4`, `-2`, `2.5`, `3` cho ra `"Eric" có điểm = 9
 ### Junior
 
 :::interview[Java có 8 kiểu nguyên thuỷ nào? String có phải kiểu nguyên thuỷ không?]{level=junior}
-**`byte, short, int, long, float, double, char, boolean`. `String` không phải: nó là class (kiểu tham chiếu) và bất biến.**
+**`byte, short, int, long, float, double, char, boolean`; `String` không phải primitive mà là class (kiểu tham chiếu) bất biến.**
 
 Compiler chỉ hỗ trợ riêng cho `String` literal `"..."` và toán tử `+`.
 :::
 
 :::interview[Tên nào hợp lệ: `1abc`, `_123`, `$if`, `ab-c`, `if`?]{level=junior}
-**Hợp lệ: `_123` và `$if`. Không hợp lệ: `1abc` (bắt đầu bằng chữ số), `ab-c` (`-` là toán tử), `if` (từ khoá).**
+**Hợp lệ: `_123` và `$if`; không hợp lệ: `1abc` (bắt đầu bằng chữ số), `ab-c` (`-` là toán tử), `if` (từ khoá).**
 
 Quy tắc: chỉ gồm chữ cái, chữ số, `_`, `$`; không bắt đầu bằng số; không trùng từ khoá hay `true/false/null`; `_` đứng một mình là từ khoá từ Java 9. Hợp lệ khác với đúng quy ước: biến dùng `camelCase`, hằng số dùng `UPPER_SNAKE_CASE`.
 :::
 
 :::interview[Wrapper class dùng để làm gì? Autoboxing là gì?]{level=junior}
-**Wrapper bọc primitive thành object để dùng với collection và generics, biểu diễn `null`, và có hàm tiện ích. Autoboxing là compiler tự đổi `int` thành `Integer`.**
+**Wrapper bọc primitive thành object để dùng với collection và generics, biểu diễn `null`, và có hàm tiện ích; autoboxing là compiler tự đổi `int` thành `Integer`.**
 
 Autoboxing gọi `Integer.valueOf`; unboxing là chiều ngược lại, gọi `intValue()`. Bẫy: unboxing `null` ném `NullPointerException`, và so sánh hai wrapper bằng `==` là so sánh địa chỉ.
 :::
 
 :::interview[Biến cục bộ có giá trị mặc định không?]{level=junior}
-**Không. Chỉ field của object và phần tử mảng mới có giá trị mặc định (`0`, `false`, `null`...).**
+**Không: chỉ field của object và phần tử mảng mới có giá trị mặc định (`0`, `false`, `null`...).**
 
 Đọc biến cục bộ chưa gán thì không biên dịch được ("variable might not have been initialized"). Đó là cách compiler chặn lỗi dùng giá trị rác như trong C.
 :::
 
 :::interview[`'a' + 1` có kiểu gì? Vì sao `c = c + 1` với `char c` bị lỗi còn `c += 1` thì không?]{level=junior}
-**`'a' + 1` là `int` (98), vì `char` được nâng lên `int` trước khi tính. `c += 1` ngầm chứa phép ép về `char`, còn `c = c + 1` thì không.**
+**`'a' + 1` là `int` (98) vì `char` được nâng lên `int` trước khi tính; `c += 1` ngầm chứa phép ép về `char`, còn `c = c + 1` thì không.**
 
 `byte` và `short` cũng được nâng lên `int` như vậy. Gán `int` vào `char` là ép kiểu thu hẹp, phải viết `c = (char) (c + 1)`. Cùng lý do, `'A' + 'B'` in ra 131 chứ không phải `AB`.
 :::
@@ -611,25 +617,25 @@ Autoboxing gọi `Integer.valueOf`; unboxing là chiều ngược lại, gọi `
 ### Mid
 
 :::interview[Ép kiểu ngầm định và tường minh khác nhau thế nào? Cho ví dụ mất dữ liệu.]{level=mid}
-**Ngầm định đi từ kiểu hẹp sang rộng, compiler tự làm. Tường minh đi từ rộng sang hẹp, phải viết `(type)` và có thể mất dữ liệu.**
+**Ngầm định đi từ kiểu hẹp sang rộng và compiler tự làm; tường minh đi từ rộng sang hẹp, phải viết `(type)` và có thể mất dữ liệu.**
 
 Ví dụ: `(byte) 200 == -56` (chỉ giữ 8 bit thấp), `(int) 3.99 == 3` (cắt phần lẻ). Ngay cả chuyển ngầm `long → float` cũng có thể mất độ chính xác.
 :::
 
 :::interview[Vì sao `0.1 + 0.2 != 0.3`? Tính tiền thì làm thế nào?]{level=mid}
-**Vì `double` lưu dạng nhị phân (IEEE 754) và 0,1 không biểu diễn chính xác được ở hệ 2. Tiền dùng `BigDecimal` hoặc `long` theo đơn vị nhỏ nhất.**
+**Vì `double` lưu dạng nhị phân (IEEE 754) và 0,1 không biểu diễn chính xác được ở hệ 2; tiền dùng `BigDecimal` hoặc `long` theo đơn vị nhỏ nhất.**
 
 `BigDecimal` nên tạo từ `String` và chỉ rõ `RoundingMode`. Nếu dùng `long` thì lưu theo cent hoặc đồng.
 :::
 
 :::interview[`var` có làm Java thành ngôn ngữ kiểu động không?]{level=mid}
-**Không. `var` chỉ là suy luận kiểu lúc biên dịch cho biến cục bộ; kiểu vẫn cố định.**
+**Không: `var` chỉ là suy luận kiểu lúc biên dịch cho biến cục bộ; kiểu vẫn cố định.**
 
 `var list = new ArrayList<String>()` có kiểu `ArrayList<String>`, gán `list = 5` sau đó là lỗi biên dịch. `var` không dùng được cho field, tham số method hay kiểu trả về, và phải có giá trị khởi tạo (không viết `var x;` hay `var x = null;`).
 :::
 
 :::interview[Biến primitive và object nằm ở đâu trong bộ nhớ?]{level=mid}
-**Biến cục bộ (primitive lẫn tham chiếu) nằm trong stack frame của method. Object, kể cả mảng, nằm trên heap.**
+**Biến cục bộ (primitive lẫn tham chiếu) nằm trong stack frame của method; object, kể cả mảng, nằm trên heap.**
 
 Biến tham chiếu chỉ chứa địa chỉ của object. Primitive là field của object thì nằm trong object đó, tức là trên heap. Thêm: JIT có escape analysis (phân tích xem object có "thoát" khỏi method không), nên object không thoát có thể được tách thành các biến vô hướng và không cần cấp phát trên heap.
 :::
@@ -637,7 +643,7 @@ Biến tham chiếu chỉ chứa địa chỉ của object. Primitive là field 
 ### Senior
 
 :::interview[Tràn số nguyên có ném exception không? Phòng tránh thế nào trong code production?]{level=senior}
-**Không. Số lưu theo bù hai nên tràn là quay vòng âm thầm: `Integer.MAX_VALUE + 1 == Integer.MIN_VALUE`.**
+**Không: số lưu theo bù hai nên tràn là quay vòng âm thầm (`Integer.MAX_VALUE + 1 == Integer.MIN_VALUE`).**
 
 Cách phòng:
 
@@ -647,9 +653,9 @@ Cách phòng:
 :::
 
 :::interview[Vì sao không có `List<int>`? Boxing tốn kém thế nào với dữ liệu lớn?]{level=senior}
-**Generics bị xoá kiểu (type erasure) về `Object`, mà primitive không phải `Object`. Với dữ liệu lớn, boxing tốn gấp 4–5 lần bộ nhớ so với mảng primitive.**
+**Generics bị xoá kiểu (type erasure) về `Object`, mà primitive không phải `Object`; với dữ liệu lớn, boxing tốn gấp 4–5 lần bộ nhớ so với mảng primitive.**
 
-Một `List<Integer>` một triệu phần tử gồm mảng tham chiếu (4–8 byte mỗi ô) cộng một triệu object `Integer` (khoảng 16 byte mỗi cái) rải rác trên heap. `int[]` chỉ là 4 MB liền nhau. Hệ quả: tốn bộ nhớ, nhiều cache miss, tăng áp lực lên GC.
+Một `List<Integer>` một triệu phần tử gồm mảng tham chiếu (4–8 byte mỗi ô) cộng một triệu object `Integer` (khoảng 16 byte mỗi cái) rải rác trên heap; `int[]` chỉ là 4 MB liền nhau. Hệ quả: tốn bộ nhớ, nhiều cache miss, tăng áp lực lên GC.
 
 Dữ liệu số lớn thì dùng mảng primitive, `IntStream`, hoặc thư viện collection cho primitive (fastutil, Eclipse Collections). Project Valhalla đang hướng tới cho phép generics trên kiểu giá trị.
 :::
