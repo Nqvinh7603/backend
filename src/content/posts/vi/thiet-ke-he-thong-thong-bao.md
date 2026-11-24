@@ -9,18 +9,16 @@ series: backend-advanced
 tags: [system-design, notification, message-queue, idempotency, rate-limiting]
 ---
 
-Gần như hệ thống nào cũng phải gửi thông báo: OTP, xác nhận đơn hàng, nhắc lịch, khuyến mãi. Bài này thiết kế một dịch vụ thông báo dùng chung, đi theo [quy trình 4 bước phỏng vấn system design](/posts/phong-van-system-design-quy-trinh-va-yeu-cau): làm rõ yêu cầu, ước lượng, thiết kế tổng thể, rồi đào sâu vào chống trùng, retry và giới hạn tần suất.
+Gần như hệ thống nào cũng phải gửi thông báo: OTP, xác nhận đơn hàng, nhắc lịch, khuyến mãi. Thiết kế dưới đây là một dịch vụ thông báo dùng chung, đi theo [quy trình 4 bước phỏng vấn system design](/posts/phong-van-system-design-quy-trinh-va-yeu-cau): làm rõ yêu cầu, ước lượng, thiết kế tổng thể, đào sâu. Phần đào sâu tập trung vào chống trùng, retry và giới hạn tần suất.
 
 :::summary
-- Notification service chỉ làm việc nhẹ: kiểm tra, chống trùng, đọc tuỳ chọn người dùng, dựng nội dung, rồi **đẩy vào hàng đợi**. Gửi thật do worker làm.
-- **Mỗi kênh một hàng đợi** (iOS, Android, SMS, email), tách thêm theo độ ưu tiên: OTP không được đứng sau 5 triệu email khuyến mãi.
-- Nhà cung cấp (APNs, FCM, nhà mạng SMS, SendGrid/SES) chậm hay chết chỉ làm kênh đó trễ, không kéo cả hệ thống.
-- At-least-once + **idempotency key** để không gửi trùng; retry có backoff và jitter cho lỗi 5xx/429, không retry lỗi 4xx; quá số lần thì vào dead letter.
-- Rate limit hai chiều: theo **nhà cung cấp** (quota của họ) và theo **người dùng** (không quá N tin khuyến mãi một ngày, giờ yên lặng).
-- Push không đảm bảo tới nơi; token hết hạn (APNs 410, FCM `UNREGISTERED`) phải xoá ngay.
+- Notification service chỉ kiểm tra, chống trùng, đọc tuỳ chọn, dựng nội dung rồi **đẩy vào hàng đợi**; worker mới gửi thật.
+- **Hàng đợi riêng theo kênh và ưu tiên**: OTP không xếp sau 5 triệu email khuyến mãi; nhà cung cấp chết chỉ kênh đó trễ.
+- At-least-once + **idempotency key** chống trùng; retry có backoff, jitter cho 5xx/429, không retry 4xx; quá số lần vào dead letter.
+- Rate limit hai chiều: theo **nhà cung cấp** (quota của họ) và theo **người dùng** (N tin khuyến mãi/ngày, giờ yên lặng).
 - Bẫy số 1: gọi thẳng nhà cung cấp trong request của service gọi tới. Nhà cung cấp chậm là cả luồng đặt hàng chậm theo.
 
-**Hình dung:** như bưu điện: quầy nhận thư chỉ kiểm tra địa chỉ và dán tem rồi bỏ vào đúng túi (thư nhanh, bưu phẩm, thư quảng cáo); người đưa thư của từng tuyến đi phát theo nhịp của mình.
+**Hình dung:** như bưu điện. Quầy nhận thư chỉ kiểm tra địa chỉ, dán tem, bỏ vào đúng túi (thư nhanh, bưu phẩm, thư quảng cáo). Người đưa thư của từng tuyến đi phát theo nhịp của mình.
 :::
 
 **Sơ đồ tóm tắt:**
@@ -178,9 +176,11 @@ Ghi log và đẩy queue là hai hệ thống: dùng [transactional outbox](/pos
 
 ## 4. Đào sâu
 
+**Ý chính:** phần khó nằm ở năm chỗ: chống trùng, retry, giới hạn tần suất, device token và lưu trạng thái.
+
 ### 4.1. Chống gửi trùng
 
-**Ý chính:** hàng đợi và retry cho at-least-once, nên trùng là chuyện chắc chắn sẽ xảy ra; chặn ở hai chỗ: API (cùng một yêu cầu gửi hai lần) và worker (cùng một tác vụ bị giao hai lần).
+**Ý chính:** hàng đợi và retry cho at-least-once, nên chắc chắn sẽ có tin trùng. Chặn ở hai chỗ: API (cùng một yêu cầu gửi hai lần) và worker (cùng một tác vụ bị giao hai lần).
 
 - Service gọi tới gửi `Idempotency-Key` (ví dụ `order-98765-confirmed`); API lưu key kèm `notificationId` trong Redis hoặc bảng có `UNIQUE`, gặp lại thì trả kết quả cũ. Chi tiết ở [Idempotency phần 1](/posts/idempotency-trong-he-thong-phan-tan).
 - Worker: trước khi gọi nhà cung cấp, chuyển trạng thái `PENDING → SENDING` có điều kiện (`UPDATE … WHERE status = 'PENDING'`); 0 dòng bị ảnh hưởng là đã có worker khác lo.
@@ -192,7 +192,7 @@ Ghi key vào Redis rồi mới gọi nhà cung cấp: worker chết ngay sau bư
 
 ### 4.2. Retry, backoff và dead letter
 
-**Ý chính:** retry lỗi tạm thời (timeout, 5xx, 429), không retry lỗi vĩnh viễn (token sai, số điện thoại sai, email không tồn tại); giãn cách tăng dần có jitter; quá số lần thì đưa vào dead letter để người xem.
+**Ý chính:** retry lỗi tạm thời (timeout, 5xx, 429), không retry lỗi vĩnh viễn (token sai, số điện thoại sai, email không tồn tại). Giãn cách tăng dần có jitter; quá số lần thì đưa vào dead letter để người xem.
 
 - Không ngủ trong worker để chờ retry: đẩy lại vào hàng đợi có delay (SQS delay, RabbitMQ TTL + dead-letter exchange, Kafka topic retry theo tầng).
 - `429` kèm `Retry-After`: tôn trọng nó, đồng thời giảm tốc độ của cả kênh (đây là tín hiệu quá quota, không phải lỗi riêng một tin).
@@ -204,13 +204,13 @@ Ghi key vào Redis rồi mới gọi nhà cung cấp: worker chết ngay sau bư
 **Ý chính:** có hai loại giới hạn khác nhau: giới hạn kỹ thuật của nhà cung cấp (áp lên worker) và giới hạn trải nghiệm cho từng người dùng (áp lên lúc nhận yêu cầu).
 
 - **Theo nhà cung cấp**: token bucket chung cho cả cụm worker của kênh, đặt dưới quota thật (ví dụ 80%). Dùng [rate limiter trên Redis](/posts/rate-limiting-thuat-toan-va-redis).
-- **Theo người dùng**: tối đa N tin khuyến mãi mỗi ngày (`INCR notif:mkt:{user}:{yyyyMMdd}` + `EXPIRE`), giờ yên lặng theo múi giờ của người dùng (tin khuyến mãi lúc 2 giờ sáng được dời tới 8 giờ, không bỏ).
-- Tin giao dịch (OTP, cảnh báo bảo mật) không bị giới hạn khuyến mãi và không bị tắt bởi tuỳ chọn marketing; nhưng vẫn cần chống spam OTP (tối đa vài lần trong 10 phút cho một số điện thoại).
+- **Theo người dùng**: tối đa N tin khuyến mãi mỗi ngày (`INCR notif:mkt:{user}:{yyyyMMdd}` + `EXPIRE`). Giờ yên lặng theo múi giờ của người dùng: tin khuyến mãi lúc 2 giờ sáng được dời tới 8 giờ, không bỏ.
+- Tin giao dịch (OTP, cảnh báo bảo mật) không bị giới hạn khuyến mãi và không bị tắt bởi tuỳ chọn marketing. Nhưng vẫn cần chống spam OTP: tối đa vài lần trong 10 phút cho một số điện thoại.
 - Tuỳ chọn là dữ liệu pháp lý (đồng ý nhận quảng cáo): lưu lịch sử thay đổi, email phải có link huỷ đăng ký.
 
 ### 4.4. Device token và độ tin cậy của push
 
-**Ý chính:** push đi qua hạ tầng của Apple/Google nên không đảm bảo tới nơi hay đúng giờ; việc của mình là giữ danh sách token sạch và không coi "đã gửi lên APNs" là "người dùng đã thấy".
+**Ý chính:** push đi qua hạ tầng của Apple/Google nên không đảm bảo tới nơi hay đúng giờ. Việc của mình là giữ danh sách token sạch và không coi "đã gửi lên APNs" là "người dùng đã thấy".
 
 - Một user nhiều thiết bị: bảng `device(user_id, platform, token, app_version, last_seen_at)`. Token đổi khi cài lại app hoặc khôi phục máy; app gửi token mới mỗi lần khởi động.
 - APNs trả `410 Unregistered`, FCM trả `UNREGISTERED`/`NOT_FOUND`: xoá token ngay, nếu không mỗi chiến dịch lại tốn công gửi vào token chết.
@@ -243,7 +243,14 @@ Cách chia một việc lớn cho nhiều worker cũng là chủ đề của bà
 
 ### Bài 1: Worker chống trùng, giới hạn tần suất và retry
 
-Viết `NotificationWorker.handle(notification, provider)` trả về `SENT`, `DUPLICATE`, `CAPPED` hoặc `DEAD_LETTER`: bỏ qua idempotency key đã thấy; tin `MARKETING` tối đa 2 lần mỗi user; retry tối đa 4 lần với lỗi `429`/`5xx` theo exponential backoff có full jitter (trần 30 giây); lỗi 4xx khác (như `410`) không retry. Thử với nhà cung cấp luôn OK, lỗi 2 lần rồi OK, luôn `503`, và trả `410`.
+Viết `NotificationWorker.handle(notification, provider)` trả về `SENT`, `DUPLICATE`, `CAPPED` hoặc `DEAD_LETTER`:
+
+- Bỏ qua idempotency key đã thấy.
+- Tin `MARKETING` tối đa 2 lần mỗi user.
+- Retry tối đa 4 lần với lỗi `429`/`5xx`, theo exponential backoff có full jitter (trần 30 giây).
+- Lỗi 4xx khác (như `410`) không retry.
+
+Thử với nhà cung cấp luôn OK, lỗi 2 lần rồi OK, luôn `503`, và trả `410`.
 
 ::::deep[Lời giải Bài 1]
 ```java
@@ -350,7 +357,9 @@ Hai chỗ bản này đơn giản hoá so với production, đúng là những g
 ### Junior
 
 :::interview[Vì sao service đơn hàng không gọi thẳng SendGrid để gửi email xác nhận?]{level=junior}
-**Vì nhà cung cấp chậm hay lỗi sẽ làm luồng đặt hàng chậm hay lỗi theo, và mỗi service phải tự lo retry, template, tuỳ chọn người dùng. Đẩy yêu cầu vào notification service qua hàng đợi tách hai việc ra.**
+**Vì nhà cung cấp chậm hay lỗi sẽ làm luồng đặt hàng chậm hay lỗi theo.**
+
+Mỗi service còn phải tự lo retry, template, tuỳ chọn người dùng. Đẩy yêu cầu vào notification service qua hàng đợi tách hai việc ra.
 
 Đặt hàng xong trong vài mili giây; email gửi sau đó vài giây, có retry, và không ảnh hưởng tới đơn hàng nếu SendGrid đang có sự cố.
 :::
@@ -368,47 +377,50 @@ Mỗi kênh một nhóm worker để scale riêng: email cần dựng HTML, push
 
 - Key lưu trong Redis (`SET key value NX EX 86400`) hoặc bảng có `UNIQUE`.
 - Trạng thái `SENDING` có lease, không đánh dấu "đã gửi" trước khi gửi.
-- Khe còn lại: gửi xong mà chết trước khi ghi; giảm bằng id phía nhà cung cấp nếu họ hỗ trợ, và OTP vẫn nên hợp lệ khi nhận hai tin giống nhau (cùng một mã).
+- Khe còn lại: gửi xong mà chết trước khi ghi. Giảm bằng id phía nhà cung cấp nếu họ hỗ trợ; OTP vẫn nên hợp lệ khi nhận hai tin giống nhau (cùng một mã).
 :::
 
 :::interview[Lỗi nào nên retry khi gửi thông báo, lỗi nào không?]{level=mid}
-**Retry lỗi tạm thời: timeout, mất kết nối, `5xx`, `429` (tôn trọng `Retry-After`). Không retry lỗi vĩnh viễn: token không còn (`410`), số điện thoại hay email sai, nội dung bị từ chối.**
+**Chỉ retry lỗi tạm thời, không retry lỗi vĩnh viễn.**
 
-Retry giãn cách tăng dần có jitter, có giới hạn số lần và thời hạn (OTP quá hạn thì bỏ). Hết lượt thì vào dead letter để xem và gửi lại có chủ đích. Lỗi vĩnh viễn còn kéo theo dọn dữ liệu: xoá token, đánh dấu email bounce.
+- Tạm thời: timeout, mất kết nối, `5xx`, `429` (tôn trọng `Retry-After`).
+- Vĩnh viễn: token không còn (`410`), số điện thoại hay email sai, nội dung bị từ chối. Lỗi vĩnh viễn kéo theo dọn dữ liệu: xoá token, đánh dấu email bounce.
+
+Retry giãn cách tăng dần có jitter, có giới hạn số lần và thời hạn (OTP quá hạn thì bỏ). Hết lượt thì vào dead letter để xem và gửi lại có chủ đích.
 :::
 
 :::interview[Thiết kế giới hạn "không quá 3 tin khuyến mãi mỗi ngày, không gửi sau 22 giờ".]{level=mid}
-**Kiểm tra lúc gửi (không chỉ lúc tạo chiến dịch): bộ đếm theo user và ngày trong Redis, và giờ yên lặng tính theo múi giờ của user; tin rơi vào giờ yên lặng được dời lịch chứ không bỏ.**
+**Kiểm tra lúc gửi, không chỉ lúc tạo chiến dịch: bộ đếm theo user và ngày trong Redis, giờ yên lặng theo múi giờ của user.**
 
 - `INCR notif:mkt:{userId}:{yyyyMMdd}` rồi `EXPIRE` 2 ngày; vượt 3 thì bỏ tin hoặc ghi `CAPPED`.
 - Tin giao dịch không tính vào giới hạn này.
-- Lưu múi giờ của user; tin bị dời vào hàng đợi có delay tới 8 giờ sáng giờ địa phương.
+- Lưu múi giờ của user. Tin rơi vào giờ yên lặng được dời lịch chứ không bỏ: vào hàng đợi có delay tới 8 giờ sáng giờ địa phương.
 :::
 
 ### Senior
 
 :::interview[Thiết kế hệ thống thông báo cho 16 triệu tin mỗi ngày qua push, SMS, email.]{level=senior}
-**Notification API stateless nhận yêu cầu, chống trùng, đọc tuỳ chọn và template từ cache, ghi log `PENDING` và đẩy vào hàng đợi riêng theo kênh và ưu tiên; worker theo kênh gửi dưới quota nhà cung cấp, retry có backoff, dead letter; webhook cập nhật trạng thái.**
+**Notification API stateless đẩy yêu cầu vào hàng đợi riêng theo kênh và ưu tiên; worker theo kênh gửi dưới quota nhà cung cấp.**
 
+- Luồng: API chống trùng, đọc tuỳ chọn và template từ cache, ghi log `PENDING`, đẩy vào queue. Worker retry có backoff, hết lượt thì dead letter; webhook cập nhật trạng thái.
 - Ước lượng: ~185 tin/s trung bình, đỉnh ~2.800 tin/s khi chạy chiến dịch; log ~24 GB/ngày.
-- Cô lập: một nhà cung cấp chết chỉ làm kênh đó trễ; OTP không chung hàng đợi với khuyến mãi.
-- Độ tin cậy: at-least-once + idempotency key, outbox giữa log và queue, nhà cung cấp dự phòng cho SMS.
-- Trải nghiệm: giới hạn tần suất, giờ yên lặng, huỷ đăng ký, in-app inbox cho tin quan trọng.
-- Vận hành: metric lag theo topic, độ trễ nhận-tới-gửi, tỉ lệ lỗi theo mã; nút dừng khẩn cấp chiến dịch.
+- Cô lập: một nhà cung cấp chết chỉ làm kênh đó trễ; OTP không chung hàng đợi với khuyến mãi. Độ tin cậy: at-least-once + idempotency key, outbox giữa log và queue, nhà cung cấp dự phòng cho SMS.
+- Trải nghiệm: giới hạn tần suất, giờ yên lặng, huỷ đăng ký, in-app inbox cho tin quan trọng. Vận hành: metric lag theo topic, độ trễ nhận-tới-gửi, tỉ lệ lỗi theo mã; nút dừng khẩn cấp chiến dịch.
 :::
 
 :::interview[Nhà cung cấp SMS chính chết lúc cao điểm OTP. Hệ thống của bạn phản ứng thế nào?]{level=senior}
-**Circuit breaker của kênh SMS mở sau một ngưỡng lỗi, worker chuyển sang nhà cung cấp dự phòng; trong lúc đó tin vẫn nằm an toàn trong hàng đợi, không mất, và người dùng có thể được đề nghị kênh khác (OTP qua email hoặc app xác thực).**
+**Circuit breaker của kênh SMS mở sau một ngưỡng lỗi, worker chuyển sang nhà cung cấp dự phòng.**
 
 - Chọn nhà cung cấp bằng một lớp định tuyến có trọng số, đổi được lúc chạy, không cần deploy.
 - Theo dõi tỉ lệ thành công theo nhà mạng đích: có khi chỉ một nhà mạng hỏng, chuyển riêng phần đó.
-- OTP quá hạn trong hàng đợi thì bỏ, không gửi bù những mã đã vô dụng.
+- Trong lúc đó tin vẫn nằm an toàn trong hàng đợi, không mất; OTP quá hạn trong hàng đợi thì bỏ, không gửi bù những mã đã vô dụng. Người dùng có thể được đề nghị kênh khác (OTP qua email hoặc app xác thực).
 - Sau sự cố: đối soát số tin tính phí với hai nhà cung cấp, kiểm tra không gửi trùng khi chuyển qua lại.
 :::
 
 :::interview[Một chiến dịch gửi nhầm nội dung cho 5 triệu người, đã gửi được 400 nghìn. Thiết kế của bạn cho phép làm gì?]{level=senior}
-**Dừng ngay: chiến dịch có cờ trạng thái mà worker kiểm tra trước mỗi tin (hoặc mỗi lô), bật cờ là các tin còn lại trong hàng đợi bị bỏ qua trong vài giây; không phải xoá hàng triệu message khỏi queue.**
+**Dừng ngay bằng cờ trạng thái của chiến dịch, mà worker kiểm tra trước mỗi tin (hoặc mỗi lô).**
 
+- Bật cờ là các tin còn lại trong hàng đợi bị bỏ qua trong vài giây; không phải xoá hàng triệu message khỏi queue.
 - Biết chính xác ai đã nhận: log theo `campaignId` và trạng thái `SENT`.
 - Gửi tin đính chính chỉ cho 400 nghìn người đã nhận, dùng idempotency key mới theo chiến dịch đính chính.
 - Phòng trước: duyệt nội dung hai người, gửi thử cho nhóm nhỏ (canary 1%) và chờ vài phút trước khi mở toàn bộ, giới hạn tốc độ để còn thời gian phản ứng.

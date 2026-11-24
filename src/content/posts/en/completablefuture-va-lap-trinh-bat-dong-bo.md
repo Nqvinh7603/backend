@@ -14,13 +14,11 @@ tags: [completablefuture, async, forkjoinpool, spring-async, structured-concurre
 A dashboard API calls three services: call them one after another and the user waits for the sum, call them in parallel and the user waits only for the slowest. This post shows how to do that correctly with `CompletableFuture` (executor, errors, timeouts, trace id), and when to write blocking code on virtual threads instead of a callback chain. Read [ExecutorService and virtual threads](/en/posts/executorservice-va-virtual-thread) first; every number here comes from JDK 21 on my 10-core machine.
 
 :::summary
-- `Future` only has a blocking `get()`; `CompletableFuture` (CF) lets you chain the next step, combine results, and handle errors and timeouts without blocking.
-- Trap #1: `supplyAsync(...)` without an executor runs on the common `ForkJoinPool` (cores − 1 threads, shared by the whole JVM). Blocking I/O there chokes it: 50 calls of 100 ms took 620 ms instead of ~100 ms.
-- `thenApply` = transform the value, `thenCompose` = chain another CF (flatMap), `thenCombine`/`allOf` = wait for several branches, `anyOf` = take the first branch to finish.
-- An error flowing through the chain is wrapped in `CompletionException`; `join()` throws it, `get()` throws `ExecutionException`. Always unwrap before checking the type.
-- `orTimeout`/`completeOnTimeout` only complete the CF; `cancel(true)` does not interrupt the running task. The work underneath keeps going, so the real timeout belongs on the HTTP/JDBC client.
-- ThreadLocals (MDC, `SecurityContext`) don't move to other threads by themselves: wrap the executor with a `TaskDecorator`/wrapper. `@Async` works only through the proxy: calling it from the same class runs synchronously.
-- Trade-off: on Java 21, virtual threads + blocking code are often easier to read than a CF chain and just as fast (508 ms vs 506 ms in the fan-out test).
+- `Future` only has a blocking `get()`; `CompletableFuture` (CF) chains steps (`thenApply`, `thenCompose`), combines branches (`thenCombine`, `allOf`, `anyOf`), handles errors and timeouts without blocking.
+- Trap #1: `supplyAsync(...)` without an executor runs on the common `ForkJoinPool` (cores − 1 threads, JVM-wide); 50 I/O calls of 100 ms took 620 ms.
+- Errors arrive wrapped in `CompletionException` (`join()`) or `ExecutionException` (`get()`): unwrap first. `orTimeout` doesn't stop the work underneath: put real timeouts on the HTTP/JDBC client.
+- ThreadLocals (MDC, `SecurityContext`) don't move to other threads by themselves: wrap the executor with a `TaskDecorator`. `@Async` called from the same class runs synchronously.
+- Trade-off: on Java 21, virtual threads + blocking code are often easier to read than CF chains, and as fast (508 ms vs 506 ms).
 
 **Picture it:** a CF is a ticket from the laundry counter. You don't stand and wait; you leave instructions up front: "after washing, iron it, then deliver it home", plus "if it takes more than 2 hours, call me".
 :::
@@ -281,7 +279,7 @@ Three design decisions:
 - **Downstream capacity.** 200 req/s × 3 branches = 600 calls/s. You need a bulkhead (a separate limit per downstream) so one slow service can't eat the threads of the other branches, and an HTTP client connection pool big enough for it ([HTTP client pools](/en/posts/connection-pool-hikaricp)).
 
 :::tradeoff[Parallel fan-out: faster, but it multiplies load and failure modes]{level=senior}
-Going parallel cuts latency from the sum to the max, but: load on downstreams spikes at the same moment, the API's p99 follows its slowest branch, and there are more ways to partially fail. Fan out only when the branches are truly independent and latency is a measured problem; if one API calls 10 services, revisit the service boundaries or use pre-aggregated data ([microservice boundaries](/en/posts/microservices-ranh-gioi-service)).
+Going parallel cuts latency from the sum to the max, but: load on downstreams spikes at the same moment, the API's p99 follows its slowest branch, and there are more ways to partially fail. Fan out only when the branches are truly independent and latency is a measured problem. If one API calls 10 services, revisit the service boundaries or use pre-aggregated data ([microservice boundaries](/en/posts/microservices-ranh-gioi-service)).
 :::
 
 ## 7. Context propagation and Spring `@Async`
@@ -332,7 +330,7 @@ In Spring this logic is a `TaskDecorator` attached to a `ThreadPoolTaskExecutor`
 
 ## 8. Virtual threads, blocking code and structured concurrency
 
-**Key idea:** CF was born when threads were expensive, so it had to be "non-blocking". On Java 21 virtual threads are cheap, so for business code that does I/O the simple way is often one virtual thread per branch with plain blocking code and plain `try/catch`: as fast as CF (508 vs 506 ms) and it reads like sequential code.
+**Key idea:** CF was born when threads were expensive, so it had to be "non-blocking". On Java 21 virtual threads are cheap. For business code that does I/O, the simple way is often one virtual thread per branch with plain blocking code and plain `try/catch`. It's as fast as CF (508 vs 506 ms) and reads like sequential code.
 
 ```java
 try (var vt = Executors.newVirtualThreadPerTaskExecutor()) {
@@ -352,7 +350,7 @@ Configuring virtual threads, pinning and limiting with a semaphore are covered i
 My default for new business code on Java 21: virtual threads + blocking; CF at the edges, where a library hands you a CF.
 :::
 
-**Structured concurrency** (preview, JEP 453 in JDK 21) groups subtasks into a scope: the scope closes only when every subtask is done, and if one fails the others are **really cancelled** (interrupted). Measured with `ShutdownOnFailure`, with the `points` branch failing at 100 ms:
+**Structured concurrency** (preview, JEP 453 in JDK 21) groups subtasks into a scope. The scope closes only when every subtask is done, and if one fails the others are **really cancelled** (interrupted). Measured with `ShutdownOnFailure`, with the `points` branch failing at 100 ms:
 
 ```text
 ok profile,orders,points after 504 ms
@@ -375,7 +373,7 @@ try (var scope = new StructuredTaskScope.ShutdownOnFailure()) {
 }
 ```
 - The API is still a preview and changed shape in JDK 25 (JEP 505: `StructuredTaskScope.open()` with a `Joiner`, dropping the `ShutdownOnFailure`/`ShutdownOnSuccess` subclasses). Don't use it in production code that has to stay stable across JDK releases.
-- Its companion is `ScopedValue` (preview in JDK 21, final in JDK 25, JEP 506): an immutable value bound to a scope and inherited by subtasks; it's the intended replacement for ThreadLocal for context like the user or trace id.
+- Its companion is `ScopedValue` (preview in JDK 21, final in JDK 25, JEP 506): an immutable value bound to a scope and inherited by subtasks. It's the intended replacement for ThreadLocal for context like the user or trace id.
 ::::
 
 ## Exercises
@@ -447,6 +445,7 @@ Notes:
 
 :::interview[How do `Future` and `CompletableFuture` differ?]{level=junior}
 **A `Future` only gives you the result by blocking in `get()`; a `CompletableFuture` lets you chain the next step, combine results, and handle errors and timeouts without blocking a thread.**
+
 A CF can also be completed by hand (`complete`, `completeExceptionally`) and implements `CompletionStage`. An often-missed difference: `cancel(true)` on a `Future` from an executor interrupts the thread; on a CF it doesn't.
 :::
 
@@ -454,69 +453,76 @@ A CF can also be completed by hand (`complete`, `completeExceptionally`) and imp
 
 :::interview[How do `thenApply` and `thenCompose` differ?]{level=mid}
 **`thenApply` transforms the value (map); `thenCompose` is for when your function returns another CF, and it flattens it into `CF<T>` instead of `CF<CF<T>>` (flatMap).**
+
 Example: fetch the user, then asynchronously fetch that user's orders, is `thenCompose`. Two independent calls in parallel, then merged, is `thenCombine`.
 :::
 
 :::interview[Where does `supplyAsync` run without an executor, and why is that a problem?]{level=mid}
-**On the common `ForkJoinPool`, a JVM-wide pool with cores − 1 threads meant for computation. Blocking I/O there chokes every other CF and parallel stream.**
+**On the common `ForkJoinPool` (JVM-wide, cores − 1 threads, meant for computation), so blocking I/O there chokes every other CF and parallel stream.**
+
 I measured 50 calls that wait 100 ms each: common pool 620 ms, a 16-thread pool 410 ms, virtual threads 103 ms. Always pass a bounded executor with clear thread names, including for the `...Async` variants.
 :::
 
 :::interview[How do `join()` and `get()` differ when the task fails? Which exception does `exceptionally` receive?]{level=mid}
-**`join()` throws `CompletionException` (unchecked), `get()` throws `ExecutionException` (checked); both wrap the original error in `getCause()`. `exceptionally` usually receives a `CompletionException`, unless that CF was completed with `completeExceptionally` directly.**
-So code that checks the error type must unwrap first. `handle` receives both the result and the error; `whenComplete` only observes, and the error keeps propagating.
+**`join()` throws `CompletionException` (unchecked), `get()` throws `ExecutionException` (checked); both wrap the original error in `getCause()`.**
+
+`exceptionally` usually receives a `CompletionException`, unless that CF was completed with `completeExceptionally` directly. So code that checks the error type must unwrap first. `handle` receives both the result and the error; `whenComplete` only observes, and the error keeps propagating.
 :::
 
 :::interview[Which thread runs a `thenApply` callback, and which runs a `thenApplyAsync` one?]{level=mid}
-**`thenApply` runs on the thread that completes the previous stage; if that stage is already done when you attach the callback, it runs right away on the thread calling `thenApply`. `thenApplyAsync` always hands the callback to an executor (the one you pass, or the common pool).**
+**`thenApply` runs on the thread that completes the previous stage, while `thenApplyAsync` always hands the callback to an executor (the one you pass, or the common pool).**
 
-- So a `thenApply` callback may run on the HTTP client's I/O thread, on the `supplyAsync` pool thread, or on the request thread: you can't predict it.
+- If that stage is already done when you attach the callback, `thenApply` runs it right away on the calling thread. So a `thenApply` callback may run on the HTTP client's I/O thread, on the `supplyAsync` pool thread, or on the request thread: you can't predict it.
 - A heavy or blocking callback (a DB call, an API call) after `thenApply` occupies someone else's thread, for example a non-blocking client's event loop. Use `thenApplyAsync(fn, executor)` for heavy steps.
 - `thenApplyAsync(fn)` without an executor runs on `ForkJoinPool.commonPool()`, with the trap from section 2 and the lost context from section 7.
 - A light callback (mapping to a DTO) is fine with `thenApply` and saves a thread hop.
 :::
 
 :::interview[Where does an exception from a `void` `@Async` method go? Does the caller's transaction follow?]{level=mid}
-**The exception never reaches the caller: Spring passes it to the `AsyncUncaughtExceptionHandler` (by default `SimpleAsyncUncaughtExceptionHandler`, which just logs at ERROR). The caller's transaction does not follow, because a transaction is bound to the calling thread's `ThreadLocal`.**
+**The exception never reaches the caller: Spring passes it to the `AsyncUncaughtExceptionHandler`, and the caller's transaction does not follow either.**
 
 - For the caller to see the failure: return `CompletableFuture<T>`; the exception lives in the future (`join()` throws `CompletionException`).
-- To handle `void` failures on purpose (metric, alert, retry table): implement `AsyncConfigurer.getAsyncUncaughtExceptionHandler()`.
-- `@Async` + `@Transactional` on one method: a new transaction opens **inside** the async thread. It can't see the caller's uncommitted data; if it needs that data, trigger the async work **after** commit (`@TransactionalEventListener(phase = AFTER_COMMIT)`).
+- The default `SimpleAsyncUncaughtExceptionHandler` just logs at ERROR. To handle `void` failures on purpose (metric, alert, retry table): implement `AsyncConfigurer.getAsyncUncaughtExceptionHandler()`.
+- A transaction is bound to the calling thread's `ThreadLocal`, so it doesn't reach the async thread. `@Async` + `@Transactional` on one method: a new transaction opens **inside** the async thread. It can't see the caller's uncommitted data; if it needs that data, trigger the async work **after** commit (`@TransactionalEventListener(phase = AFTER_COMMIT)`).
 - Don't use `@Async` to "dodge" a long transaction; work that must happen (the order email) belongs in an outbox or a queue, because tasks in the pool are lost when the app dies.
 :::
 
 ### Senior
 
 :::interview[Your API calls three services in parallel, and one of them sometimes hangs. How do you design it?]{level=senior}
-**A bounded executor (or virtual threads + a semaphore per downstream), a timeout at the HTTP client for each branch, a split between required and degradable branches, and an overall time budget below the caller's timeout.**
+**A bounded executor, a timeout at the HTTP client for each branch, a split between required and degradable branches, and an overall time budget below the caller's timeout.**
 - `orTimeout` only releases the waiter; the thread still hangs if the client has no read timeout.
 - Optional branches: `exceptionally` returns a default, marks the response `degraded`, and counts a metric.
-- A bulkhead so the hanging service can't eat the other branches' threads; a circuit breaker if it hangs for long.
+- A bulkhead (a bounded executor, or virtual threads + a semaphore per downstream) so the hanging service can't eat the other branches' threads; a circuit breaker if it hangs for long.
 - Watch the p99 of each branch, because the API's p99 equals its worst branch.
 :::
 
 :::interview[Logs from async code lose the trace id and the user. Why, and how do you fix it?]{level=senior}
-**MDC and `SecurityContext` live in the request thread's ThreadLocals; executor threads don't have them. Fix it by capturing the context on the calling thread and setting (then cleaning) it inside the task, usually via a `TaskDecorator` or a pre-wrapped executor.**
+**MDC and `SecurityContext` live in the request thread's ThreadLocals, so executor threads don't have them.**
+
+- Fix it by capturing the context on the calling thread and setting (then cleaning) it inside the task, usually via a `TaskDecorator` or a pre-wrapped executor.
 - Spring Security: `DelegatingSecurityContextAsyncTaskExecutor`. OpenTelemetry: `Context.taskWrapping(executor)`. Micrometer Context Propagation for several kinds at once.
 - The remaining trap: one `...Async` step without an executor falls back to the common pool and loses the context. Clean up in `finally` so it doesn't leak into the next task.
 :::
 
 :::interview[A method has `@Async` but still runs synchronously. What are the causes?]{level=senior}
-**Most often it's called from the same class (`this.method()`), so it bypasses the proxy; other causes are a missing `@EnableAsync`, a `private`/`final` method, or calling it on an object you created with `new` instead of a bean.**
+**Most often it's called from the same class (`this.method()`) and bypasses the proxy; also a missing `@EnableAsync`, a `private`/`final` method, or an object created with `new` instead of a bean.**
+
 Check the thread name in the logs. Other traps: `void` means errors are only logged, the caller's transaction doesn't follow, and Boot's default executor has an unbounded queue, so set `queue-capacity`.
 :::
 
 :::interview[With virtual threads in Java 21, do we still need `CompletableFuture`?]{level=senior}
-**For business code doing I/O, usually not: virtual threads + blocking code are just as fast (I measured 508 ms vs 506 ms) and easier to read and debug. CF still fits when a library already returns a CF, when you need per-step composition or timeouts, or when you're on Java 17.**
-Both approaches need per-downstream concurrency limits and client-side timeouts. Fail-fast and real cancellation are where structured concurrency beats both, but in JDK 21–25 it is still a preview.
+**For business code doing I/O, usually not: virtual threads + blocking code are just as fast (I measured 508 ms vs 506 ms) and easier to read and debug.**
+
+CF still fits when a library already returns a CF, when you need per-step composition or timeouts, or when you're on Java 17. Both approaches need per-downstream concurrency limits and client-side timeouts. Fail-fast and real cancellation are where structured concurrency beats both, but in JDK 21–25 it is still a preview.
 :::
 
 :::interview[What do structured concurrency and `ScopedValue` solve that `CompletableFuture` and `ThreadLocal` don't?]{level=senior}
-**Structured concurrency ties subtasks' lifetimes to the block that created them: the block only exits once every subtask is done, and if one fails the others are really cancelled. `ScopedValue` is immutable context bound to a block of code, visible to subtasks inside the scope.**
+**Structured concurrency ties subtasks' lifetimes to the block that created them; `ScopedValue` is immutable context bound to a block of code.**
 
-- With `CompletableFuture`, subtasks live apart from the caller: `allOf` still waits for the slow branch after another branch failed, `cancel` doesn't interrupt a running task, and a caller that times out walks away while the task keeps running. Thread dumps don't show the parent-child relationship either.
-- With `ThreadLocal`, values are mutable, need a manual `remove()` (leaks in pools), and don't flow to executor threads by themselves. `ScopedValue.where(USER, u).run(...)` binds once, ends when the block exits, is cheap to read, and is inherited by tasks `fork`ed in a `StructuredTaskScope`.
-- Status: `ScopedValue` is final as of JDK 25; `StructuredTaskScope` is still a preview and its API changed in JDK 25, so production code today still uses virtual threads + an executor (or CF) and carries context by hand.
+- Structured concurrency: the block only exits once every subtask is done, and if one fails the others are really cancelled. With `CompletableFuture`, subtasks live apart from the caller. `allOf` still waits for the slow branch after another branch failed, `cancel` doesn't interrupt a running task, and a caller that times out walks away while the task keeps running. Thread dumps don't show the parent-child relationship either.
+- `ScopedValue`: subtasks inside the scope see it. With `ThreadLocal`, values are mutable, need a manual `remove()` (leaks in pools), and don't flow to executor threads by themselves. `ScopedValue.where(USER, u).run(...)` binds once, ends when the block exits, is cheap to read, and is inherited by tasks `fork`ed in a `StructuredTaskScope`.
+- Status: `ScopedValue` is final as of JDK 25. `StructuredTaskScope` is still a preview and its API changed in JDK 25, so production code today still uses virtual threads + an executor (or CF) and carries context by hand.
 :::
 
 ## Useful phrases for interviews

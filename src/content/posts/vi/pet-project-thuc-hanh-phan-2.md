@@ -15,12 +15,10 @@ Sau pet project ở [phần 1](/posts/pet-project-thuc-hanh) và [phần 2](/pos
 
 :::summary
 - JDK = JRE + công cụ build; JRE = JVM + thư viện chuẩn; JVM chạy bytecode. Từ Java 11 không còn JRE riêng.
-- `equals()` mặc định chính là `==`. Override `equals` thì phải override `hashCode`.
+- `equals()` mặc định chính là `==`; override `equals` thì phải override `hashCode`.
 - Overload chọn lúc biên dịch theo kiểu khai báo; override chọn lúc chạy theo kiểu thật của object.
 - Java **luôn** truyền tham trị. Với object, thứ được copy là tham chiếu.
-- Mặc định chọn interface, `ArrayList`, constructor injection; đổi khi có lý do cụ thể.
 - HTTPS = HTTP trên TLS: mã hoá, toàn vẹn, xác thực server; không chữa lỗi của ứng dụng.
-- Bẫy số 1: thuộc đáp án gọn nhưng sai, và ghi lên CV con số không giải thích được cách đo.
 
 **Hình dung:** mỗi tiêu đề là một thẻ flashcard: tự trả lời một câu trước, rồi mới lật xem ví dụ và chỗ hay sai.
 :::
@@ -96,7 +94,7 @@ HTTPS = HTTP trên **TLS**: mã hoá, toàn vẹn, xác thực server. Kể dự
 
 Chi tiết: [Java cơ bản](/posts/java-co-ban), [Lập trình hướng đối tượng](/posts/lap-trinh-huong-doi-tuong) và [Cấu trúc dữ liệu](/posts/cau-truc-du-lieu).
 
-### JDK, JRE, JVM khác nhau thế nào?
+### Khác nhau giữa JDK, JRE và JVM
 
 Ba thứ lồng nhau như hộp trong hộp.
 
@@ -239,7 +237,7 @@ Object o = "hello";
 print(o);   // in "Object" — overload chọn theo kiểu KHAI BÁO lúc biên dịch, không theo kiểu thật
 ```
 
-### Vì sao Java không cho đa kế thừa class?
+### Java không cho đa kế thừa class: vấn đề kim cương
 
 Để tránh **vấn đề kim cương** (diamond problem): nếu `C extends A, B` và cả `A`, `B` đều có `hello()` (hoặc cùng field), `C` dùng cái nào? Đa kế thừa *trạng thái* còn gây rắc rối về khởi tạo và bố cục bộ nhớ. Java chọn: **một lớp cha, nhiều interface**.
 
@@ -258,7 +256,7 @@ class Duck implements Flyer, Swimmer {
 ```
 ::::
 
-### Abstract class hay interface?
+### Chọn abstract class hay interface
 
 | | Abstract class | Interface |
 | --- | --- | --- |
@@ -274,7 +272,7 @@ class Duck implements Flyer, Swimmer {
 - Java 17+: `sealed interface` + `record` là cách gọn để mô hình hoá một tập kiểu đóng.
 :::
 
-### Java truyền tham trị hay tham chiếu?
+### Java luôn truyền tham trị
 
 **Luôn luôn là tham trị (pass-by-value).** Với kiểu tham chiếu, cái được copy là *giá trị của tham chiếu* (địa chỉ object). Method **sửa được object** qua bản copy đó, nhưng **không thể làm biến của người gọi trỏ sang object khác**.
 
@@ -293,7 +291,7 @@ Lý do hay được đưa ra ("Java không có con trỏ") chưa chính xác. Th
 
 ### Các cấu trúc dữ liệu hay dùng; mảng và danh sách liên kết; stack và queue
 
-- **Mảng / `ArrayList`**: truy cập theo index O(1), bộ nhớ liền mạch; thêm/xoá ở đầu hoặc giữa O(n) vì phải dời phần tử.
+- **Mảng / `ArrayList`**: truy cập theo index O(1), bộ nhớ liên tục (contiguous); thêm/xoá ở đầu hoặc giữa O(n) vì phải dời phần tử.
 - **Danh sách liên kết / `LinkedList`**: truy cập theo index O(n); thêm/xoá O(1) *nếu đã có sẵn node*, tìm node vẫn O(n).
 - **Stack** là LIFO (vào sau ra trước): lời gọi hàm, undo, DFS, kiểm tra ngoặc.
 - **Queue** là FIFO (vào trước ra trước): hàng đợi tác vụ, BFS, buffer giữa producer và consumer.
@@ -438,7 +436,7 @@ Query string thường dùng để lọc, sắp xếp, phân trang, có thể tu
 :::
 
 :::interview[Java truyền tham trị hay tham chiếu?]{level=junior}
-**Luôn tham trị. Với object, giá trị được copy là tham chiếu.**
+**Luôn tham trị: với object, giá trị được copy là tham chiếu.**
 
 Vì vậy method sửa được nội dung object, nhưng gán tham số sang object mới thì người gọi không thấy.
 :::
@@ -460,13 +458,17 @@ Interface là hợp đồng/năng lực: một class thực hiện được nhi�
 :::interview[ArrayList hay LinkedList?]{level=mid}
 **Gần như luôn là ArrayList.**
 
-ArrayList truy cập O(1), bộ nhớ liền mạch nên thân thiện cache CPU, thêm cuối O(1) khấu hao. LinkedList chỉ có lợi thế lý thuyết khi chèn/xoá ở giữa mà đã có sẵn iterator tại vị trí đó, nhưng tốn bộ nhớ hơn nhiều và duyệt chậm. Cần hàng đợi hai đầu thì dùng ArrayDeque.
+ArrayList truy cập O(1), bộ nhớ liên tục nên thân thiện cache CPU, thêm cuối O(1) khấu hao. LinkedList chỉ có lợi thế lý thuyết khi chèn/xoá ở giữa mà đã có sẵn iterator tại vị trí đó, nhưng tốn bộ nhớ hơn nhiều và duyệt chậm. Cần hàng đợi hai đầu thì dùng ArrayDeque.
 :::
 
 :::interview[HTTPS bảo vệ được gì và không bảo vệ được gì?]{level=mid}
 **Bảo vệ dữ liệu trên đường truyền (bí mật, toàn vẹn) và xác thực server qua chứng chỉ; không bảo vệ những gì nằm ngoài đường truyền.**
 
-Không bảo vệ: dữ liệu khi đã đến server (lưu trữ, log), lỗi của chính ứng dụng (SQL injection, phân quyền sai), và metadata như địa chỉ IP, tên miền (SNI vẫn lộ trừ khi dùng ECH).
+Không bảo vệ:
+
+- dữ liệu khi đã đến server (lưu trữ, log);
+- lỗi của chính ứng dụng (SQL injection, phân quyền sai);
+- metadata như địa chỉ IP, tên miền (SNI vẫn lộ trừ khi dùng ECH).
 :::
 
 ## Từ vựng tiếng Anh
@@ -518,7 +520,7 @@ Bản viết trên CV:
 
 :::tradeoff[Liệt kê công nghệ hay kể vấn đề đã giải quyết]{level=junior}
 - **Liệt kê công nghệ** ("Spring Boot, JPA, MySQL, Docker, Redis"): dễ viết, giúp lọt bộ lọc từ khoá của HR, nhưng không phân biệt bạn với người chỉ làm theo tutorial.
-- **Kể vấn đề và cách giải** ("chống overbooking bằng update có điều kiện trong transaction"): khó viết hơn, nhưng cho thấy bạn hiểu *vì sao*, và dẫn dắt buổi phỏng vấn về chỗ bạn mạnh nhất.
+- **Kể vấn đề và cách giải** ("chống overbooking bằng update có điều kiện trong transaction"): khó viết hơn, nhưng cho thấy bạn hiểu *vì sao*. Nó còn dẫn buổi phỏng vấn về chỗ bạn mạnh nhất.
 - Cách làm hợp lý: một dòng công nghệ ngắn cho bộ lọc, phần còn lại dành cho vấn đề, cách giải và kết quả có số.
 :::
 ::::
@@ -533,7 +535,7 @@ Mỗi con số, mỗi từ khoá trên CV là một lời mời hỏi tiếp. Ch
 - "Phần nào bạn tự làm, phần nào của người khác?" và "Nếu làm lại bạn sẽ đổi gì?"
 
 :::pitfall[Con số trên CV mà không giải thích được cách đo thì phản tác dụng]{level=junior}
-"API nhanh", "tối ưu hiệu năng" không nói được gì. Nhưng viết "< 200 ms" mà không biết đó là trung bình hay p95, đo với bao nhiêu request, trên dữ liệu bao lớn thì còn tệ hơn: người phỏng vấn sẽ nghi cả phần còn lại.
+"API nhanh", "tối ưu hiệu năng" không nói được gì. Viết "< 200 ms" mà không biết đó là trung bình hay p95, đo với bao nhiêu request, trên dữ liệu bao lớn thì còn tệ hơn. Người phỏng vấn sẽ nghi cả phần còn lại.
 
 - Chỉ ghi con số bạn **tự đo** và kể lại được điều kiện đo.
 - Ghi "Kafka", "Redis" thì phải trả lời được vì sao cần nó và nó hỏng thì hệ thống ra sao.
@@ -543,18 +545,17 @@ Mỗi con số, mỗi từ khoá trên CV là một lời mời hỏi tiếp. Ch
 :::interview[Kể về một dự án bạn đã làm.]{level=junior}
 **Trả lời theo khung sáu ý trong khoảng một phút, rồi để người phỏng vấn chọn chỗ hỏi sâu.**
 
-Sáu ý: tên dự án; vai trò (Backend Developer); team bao nhiêu người và bạn phụ trách phần nào; hệ thống làm gì, cho ai; vấn đề khó nhất và cách giải; kết quả có số đo.
+Sáu ý: tên dự án; vai trò (Backend Developer); team mấy người, bạn phụ trách phần nào; hệ thống làm gì, cho ai; vấn đề khó nhất và cách giải; kết quả có số đo.
 
-Ví dụ: "Hotel Booking System, em làm backend trong team 4 người. Hệ thống cho khách đặt phòng và nhân viên quản lý phòng. Khó nhất là hai người đặt cùng một phòng cùng lúc; em dùng transaction và update có điều kiện nên chỉ một người đặt được. API đặt phòng p95 dưới 200 ms ở 100 user đồng thời."
+Ví dụ: "Hotel Booking System, em làm backend trong team 4 người; hệ thống cho khách đặt phòng và nhân viên quản lý phòng. Khó nhất là hai người đặt cùng một phòng cùng lúc; em dùng transaction và update có điều kiện nên chỉ một người đặt được. API đặt phòng p95 dưới 200 ms ở 100 user đồng thời."
 :::
 
 :::interview[CV ghi "API p95 < 200 ms". Bạn đo con số đó thế nào?]{level=mid}
 **Nêu đủ điều kiện đo: công cụ, kịch bản, dữ liệu, môi trường, và nói rõ chỉ số là percentile chứ không phải trung bình.**
 
-- Công cụ: k6, JMeter, Gatling.
-- Kịch bản: bao nhiêu user đồng thời, bao lâu, tỷ lệ đọc/ghi.
-- Dữ liệu: bao nhiêu bản ghi trong bảng. Môi trường: máy local hay staging, cấu hình.
+- Công cụ và kịch bản: k6, JMeter hoặc Gatling; bao nhiêu user đồng thời, bao lâu, tỷ lệ đọc/ghi.
+- Dữ liệu và môi trường: bao nhiêu bản ghi trong bảng; máy local hay staging, cấu hình.
 - Chỉ số: p95/p99, vì trung bình che mất các request chậm.
 
-Nói thêm nút thắt đã thấy và đã sửa gì (ví dụ thêm index, tăng connection pool). Nếu chỉ đo trên máy cá nhân thì nói thẳng; thành thật về giới hạn của phép đo được đánh giá cao hơn một con số đẹp.
+Nói thêm nút thắt đã thấy và đã sửa gì (ví dụ thêm index, tăng connection pool). Nếu chỉ đo trên máy cá nhân thì nói thẳng: thành thật về giới hạn của phép đo được đánh giá cao hơn một con số đẹp.
 :::

@@ -9,17 +9,16 @@ series: backend-advanced
 tags: [elasticsearch, inverted-index, analyzer, doc-values, nested-mapping, full-text-search]
 ---
 
-Trang tìm homestay cần tìm không dấu ("nha go da lat" ra "Nhà gỗ Đà Lạt"), lọc theo số khách, tiện ích, giá, bán kính 5 km, sắp theo khoảng cách hoặc độ liên quan, trong vài chục mili giây. Bài này giải thích Elasticsearch (ES) lưu một document thế nào, rồi thiết kế lại một mapping homestay và sửa vài chỗ sai; mọi mapping và truy vấn đã chạy trên Elasticsearch 8.15.3 (single node, Docker). Đọc xong, bạn chọn được kiểu field đúng cho từng nhu cầu và giữ ES đồng bộ với PostgreSQL.
+Trang tìm homestay cần tìm không dấu ("nha go da lat" ra "Nhà gỗ Đà Lạt"), lọc theo số khách, tiện ích, giá, bán kính 5 km. Kết quả sắp theo khoảng cách hoặc độ liên quan, trong vài chục mili giây. Bài này giải thích Elasticsearch (ES) lưu một document thế nào, rồi thiết kế lại mapping homestay của khoá học và sửa vài chỗ sai (đã chạy trên Elasticsearch 8.15.3, single node, Docker). Đọc xong, bạn chọn được kiểu field đúng cho từng nhu cầu và giữ ES đồng bộ với PostgreSQL.
 
 Nên đọc trước: [Thực hành EXPLAIN ANALYZE trên PostgreSQL](/posts/explain-analyze-postgres-thuc-hanh) (phần `LIKE` và `pg_trgm`), để thấy giới hạn của tìm kiếm văn bản trong database quan hệ.
 
 :::summary
-- Inverted index (term → document) phục vụ tìm văn bản; doc values (document → giá trị, theo cột) phục vụ sort và aggregation; BKD tree phục vụ range số, ngày, geo.
+- Inverted index (term → document) để tìm văn bản; doc values (theo cột) để sort và aggregation; BKD tree cho range số, ngày, geo.
 - `text` đi qua analyzer để tìm; `keyword` giữ nguyên để lọc, sort, aggregate. Cần cả hai thì dùng multi-field.
 - Tìm không dấu: `lowercase` + `asciifolding`, kèm một field con giữ dấu được boost cao hơn.
 - Mảng object phải là `nested` nếu lọc nhiều field trên cùng phần tử; `object` làm phẳng và khớp chéo.
-- ES là near real-time và là bản sao trễ của DB: đồng bộ qua outbox/CDC, `_id` = khoá chính, `version_type=external`.
-- Đổi mapping = index mới + reindex + đổi alias. Bẫy số 1: tin ES làm nguồn sự thật cho dữ liệu cần nhất quán như phòng trống hay tiền.
+- ES là bản sao trễ (near real-time) của DB qua outbox/CDC; bẫy số 1: coi nó là nguồn sự thật cho phòng trống, tiền.
 
 **Hình dung:** ES là mục lục cuối sách (inverted index) cộng một bảng tính theo cột (doc values), dựng lại từ cuốn sách gốc là PostgreSQL.
 :::
@@ -117,7 +116,7 @@ Mỗi refresh tạo một segment nhỏ; refresh sau từng document tạo hàng
 
 ## 3. Một document đi vào đâu
 
-**Ý chính:** mỗi field được lưu vào cấu trúc hợp với loại truy vấn của nó: inverted index để tìm, doc values để sort và aggregate, BKD tree cho range và geo, `_source` để trả JSON gốc.
+**Ý chính:** mỗi field nằm trong cấu trúc hợp với truy vấn của nó: inverted index để tìm, doc values để sort và aggregate, BKD tree cho range và geo, `_source` trả JSON gốc.
 
 Sơ đồ kiến trúc của trang tìm homestay:
 
@@ -181,13 +180,16 @@ Tokenizer `standard` cắt theo âm tiết, không hiểu từ ghép ("Đà Lạ
 
 **Normalizer** là bản cho `keyword`: không cắt token, chỉ áp filter từng ký tự như `lowercase`, `asciifolding`. Nhờ nó `term` trên `city` khớp dù dữ liệu ghi "Đà Lạt" hay "da lat".
 
-Nếu chính nội dung có nhiều bản dịch (tên homestay bằng tiếng Việt và tiếng Anh), mỗi ngôn ngữ nên là một field con với analyzer riêng; còn phía database lưu bản dịch bằng cột JSON hay bảng translation, fallback về ngôn ngữ mặc định ra sao, xem [Case study data modeling](/posts/data-modeling-case-study-da-ngon-ngu-sap-xep-lich).
+Nếu chính nội dung có nhiều bản dịch (tên homestay bằng tiếng Việt và tiếng Anh), mỗi ngôn ngữ nên là một field con với analyzer riêng. Phía database lưu bản dịch bằng cột JSON hay bảng translation, fallback về ngôn ngữ mặc định ra sao: xem [Case study data modeling](/posts/data-modeling-case-study-da-ngon-ngu-sap-xep-lich).
 
 ## 5. Thiết kế mapping cho homestay
 
 **Ý chính:** khai báo mapping `strict`, chọn kiểu theo cách dùng (tìm, lọc, sort, chỉ trả về), và để 1 shard cho index nhỏ. Một mapping ban đầu hay gặp sai ba chỗ: `float_range` cho giá trung bình, mảng object không dùng `nested`, 2 shard cho index nhỏ.
 
-Mapping đó vẫn đúng hướng ở nhiều chỗ: text có subfield keyword, normalizer cho loại phòng, `geo_point`, ảnh `index: false`, mẹo nạp dữ liệu hàng loạt. Bản mình viết lại và đã chạy:
+Mapping gốc đúng hướng ở nhiều chỗ: text có subfield keyword, normalizer cho loại phòng, `geo_point`, ảnh `index: false`, mẹo nạp dữ liệu hàng loạt.
+
+::::deep[Mapping homestay viết lại (đã chạy)]
+Bản mình viết lại và đã chạy:
 
 ```json
 PUT homestays_v1
@@ -233,6 +235,8 @@ PUT homestays_v1
 }
 ```
 
+::::
+
 | Field / setting | Lựa chọn | Vì sao |
 | --- | --- | --- |
 | `dynamic` | `strict` | field lạ bị từ chối (`strict_dynamic_mapping_exception`) thay vì ES tự đoán kiểu |
@@ -245,7 +249,7 @@ PUT homestays_v1
 
 ::::deep[Chi tiết từng lựa chọn: dynamic mapping, tiền tệ, images, kích thước shard]
 - **Dynamic mapping** tiện khi thử nghiệm nhưng hay đoán sai (chuỗi số thành `long`, ngày thành `text`) và sinh hàng nghìn field nếu dữ liệu có key động.
-- **Tiền tệ có phần lẻ**: dùng `scaled_float` (lưu thành số nguyên sau khi nhân `scaling_factor`, nén tốt hơn `float` và không có sai số nhị phân khi so sánh) hoặc lưu đơn vị nhỏ nhất dạng `long`.
+- **Tiền tệ có phần lẻ**: dùng `scaled_float` hoặc lưu đơn vị nhỏ nhất dạng `long`. `scaled_float` lưu thành số nguyên sau khi nhân `scaling_factor`, nén tốt hơn `float` và không có sai số nhị phân khi so sánh.
 - **`images`**: truy vấn lên field này bị từ chối: "Cannot search on field [images] since it is not indexed nor has doc values".
 - **Shard**: tài liệu của Elastic khuyên mỗi shard 10–50 GB và dưới khoảng 200 triệu document. Nhiều shard nhỏ làm mỗi truy vấn phải hỏi nhiều shard và tốn heap cho metadata.
 ::::
@@ -266,7 +270,7 @@ Dữ liệu: h1 700k–1,2tr, h2 500k–650k, h3 3tr–5tr.
 ::::
 
 :::pitfall[`float_range` cho một giá trị đơn làm hỏng sort và aggregation]{level=mid}
-Lưu "giá trung bình" bằng `float_range` thì không sort được. Trên Elasticsearch 8.15, sort theo range field trả về giá trị sort là chuỗi byte nội bộ, thứ tự không phản ánh giá; tài liệu hiện tại ghi rằng sort trên range field bị từ chối với lỗi 400. Aggregation chỉ còn `histogram` và `cardinality`.
+Lưu "giá trung bình" bằng `float_range` thì không sort được. Trên Elasticsearch 8.15, sort theo range field trả về giá trị sort là chuỗi byte nội bộ, thứ tự không phản ánh giá. Tài liệu hiện tại ghi rằng sort trên range field bị từ chối với lỗi 400. Aggregation chỉ còn `histogram` và `cardinality`.
 
 Giá một con số dùng `long` (VND) hoặc `scaled_float`; cần cả khoảng giá thì thêm một field range riêng bên cạnh.
 :::
@@ -294,7 +298,7 @@ Cùng dữ liệu phòng `[{bed: double, guests: 2}, {bed: single, guests: 1}]`,
 :::pitfall[Mảng object kiểu `object` trả kết quả sai khi lọc nhiều điều kiện trên cùng một phần tử]{level=mid}
 `object` làm phẳng mảng thành mảng giá trị riêng cho từng field, nên "bed = double và guests = 1" khớp chéo giữa hai phần tử. Dùng `nested` khi truy vấn nhiều field trên cùng phần tử.
 
-Đổi lại, mỗi phần tử nested là một document Lucene ẩn (homestay 100 phòng thành 101 document), truy vấn chậm hơn, giới hạn mặc định 10.000 object nested mỗi document và 100 field nested mỗi index. Object đơn như `host` thì cứ dùng `object`.
+Đổi lại, mỗi phần tử nested là một document Lucene ẩn (homestay 100 phòng thành 101 document), nên truy vấn chậm hơn. Giới hạn mặc định: 10.000 object nested mỗi document và 100 field nested mỗi index. Object đơn như `host` thì cứ dùng `object`.
 :::
 
 ::::deep[Chọn cách lưu dữ liệu con: nested, field tính sẵn hay index riêng]
@@ -349,7 +353,7 @@ Sort theo `name` nhận lỗi "Fielddata is disabled on [name]... Please use a k
 :::pitfall[`from` + `size` không phân trang sâu được quá 10.000 kết quả]{level=mid}
 Để trả `from=9990, size=10`, mỗi shard phải lấy 10.000 kết quả đầu gửi về node điều phối, rồi bỏ 9.990 cái. Vì vậy `index.max_result_window` mặc định là 10.000, vượt quá bị từ chối.
 
-Với "tải thêm" hay duyệt nhiều kết quả, dùng `search_after` với giá trị sort duy nhất (thêm `homestay_id` làm tie-breaker) cộng point-in-time (PIT, ảnh chụp cố định của index) để kết quả không xê dịch giữa các trang. Cùng ý tưởng với keyset pagination trong SQL.
+Với "tải thêm" hay duyệt nhiều kết quả, dùng `search_after` với giá trị sort duy nhất (thêm `homestay_id` làm tie-breaker). Kèm point-in-time (PIT, ảnh chụp cố định của index) để kết quả không xê dịch giữa các trang. Cùng ý tưởng với keyset pagination trong SQL.
 :::
 ::::
 
@@ -377,7 +381,14 @@ Mình đã thử: ghi version 17 thành công, sau đó ghi 16 hoặc ghi lại 
 :::tradeoff[Đổi mapping: reindex sang index mới qua alias thay vì sửa tại chỗ]{level=mid}
 Kiểu của field đã có không đổi được (từ `object` sang `nested`, đổi analyzer), số primary shard cố định. Luôn để ứng dụng đọc ghi qua **alias** (`homestays` → `homestays_v1`).
 
-Khi đổi mapping: tạo `homestays_v2`, reindex (`_reindex` hoặc chạy lại luồng nạp từ DB), cho luồng đồng bộ ghi cả hai trong lúc chuyển, đổi alias sang `v2` bằng một thao tác nguyên tử `_aliases`, xoá `v1` khi đã chắc. Không có alias thì đổi tên index là đổi code mọi nơi và có downtime.
+Khi đổi mapping:
+
+1. Tạo `homestays_v2`.
+2. Reindex (`_reindex` hoặc chạy lại luồng nạp từ DB); trong lúc chuyển, luồng đồng bộ ghi cả hai.
+3. Đổi alias sang `v2` bằng một thao tác nguyên tử `_aliases`.
+4. Xoá `v1` khi đã chắc.
+
+Không có alias thì đổi tên index là đổi code mọi nơi và có downtime.
 :::
 
 ::::deep[Nạp lần đầu hàng triệu document bằng `_bulk`]
@@ -417,7 +428,7 @@ PUT reviews_v1
 Điểm trung bình và số review tính trong PostgreSQL (hoặc bằng aggregation định kỳ) rồi ghi vào `rating`, `review_count` của document homestay, để trang tìm kiếm không phải truy vấn sang index review. `content` giữ dấu để xếp hạng chính xác, `content.folded` bỏ dấu cho người gõ không dấu. Đã chạy: `multi_match` "chu nha than thien" trên `["content^2", "content.folded"]` tìm ra review "Phòng sạch, chủ nhà thân thiện".
 ::::
 
-### Bài 2: Vì sao homestay này lọt vào kết quả?
+### Bài 2: giải thích vì sao homestay này lọt vào kết quả
 
 Đề: truy vấn "homestay có phòng cho 4 khách với giường đôi" trả về một homestay chỉ có hai phòng: `{bed: double, guests: 2}` và `{bed: bunk, guests: 4}`. Giải thích và sửa.
 
@@ -465,7 +476,7 @@ Tìm một từ là tra term rồi lấy danh sách, không quét mọi document
 ### Mid
 
 :::interview[Analyzer gồm những gì? Làm sao tìm không dấu tiếng Việt?]{level=mid}
-**Character filter (0+) sửa chuỗi, tokenizer (đúng 1) cắt token, token filter (0+) sửa token. Tìm không dấu thì dùng `lowercase` + `asciifolding` cho cả lúc index và lúc tìm.**
+**Character filter (0+) sửa chuỗi, tokenizer (đúng 1) cắt token, token filter (0+) sửa token; tìm không dấu thì dùng `lowercase` + `asciifolding` cho cả lúc index và lúc tìm.**
 
 `asciifolding` đổi cả `đ` thành `d`. Nên giữ thêm field con có dấu và boost nó để kết quả có dấu đúng xếp trên, vì bỏ dấu làm nhiều từ khác nghĩa trùng nhau.
 :::
@@ -502,7 +513,7 @@ Tìm một từ là tra term rồi lấy danh sách, không quét mọi document
 :::interview[Bạn cần đổi analyzer của một field trên index đang chạy production. Làm thế nào?]{level=senior}
 **Không đổi tại chỗ được: tạo index mới, reindex, rồi đổi alias nguyên tử.**
 
-Ứng dụng phải đọc ghi qua alias. Tạo index version mới với mapping mới, reindex từ index cũ hoặc nạp lại từ DB; trong lúc đó luồng đồng bộ ghi cả hai index (hoặc chạy lại phần thay đổi sau thời điểm bắt đầu reindex). Kiểm tra số lượng và chất lượng tìm kiếm, đổi alias bằng `_aliases`, giữ index cũ một thời gian để quay lại nếu cần.
+Ứng dụng phải đọc ghi qua alias. Tạo index version mới với mapping mới, reindex từ index cũ hoặc nạp lại từ DB. Trong lúc đó luồng đồng bộ ghi cả hai index (hoặc chạy lại phần thay đổi sau thời điểm bắt đầu reindex). Kiểm tra số lượng và chất lượng tìm kiếm, đổi alias bằng `_aliases`, giữ index cũ một thời gian để quay lại nếu cần.
 :::
 
 :::interview[Chọn số shard cho một index thế nào?]{level=senior}

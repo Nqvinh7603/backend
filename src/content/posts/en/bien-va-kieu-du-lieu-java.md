@@ -17,7 +17,6 @@ Picking the wrong data type causes some of the hardest bugs to spot: overflow th
 - 8 primitive types: `byte, short, int, long, float, double, char, boolean`. `String` is a class, not a primitive.
 - A primitive variable holds the value; a reference variable only holds the address of an object on the heap.
 - Wrappers (`Integer`...) work with collections and `null` but cost memory. Unboxing `null` throws `NullPointerException`.
-- Local variables have no default value; only fields and array elements do.
 - Narrowing casts (`(int) 3.99`, `(byte) 200`) lose data without warning. Use `Math.toIntExact` when it must be safe.
 - Trap #1: never use `double` for money (`0.1 + 0.2 = 0.30000000000000004`); use `BigDecimal` or a `long` in the smallest unit.
 
@@ -509,7 +508,11 @@ public class OrderDemo {
 
 ### Lab 01: reading from the keyboard and printing results
 
-The task: (1) read a student's name and average score and print it as `"Eric" scored 9.6`; (2) read the two sides of a rectangle and print its perimeter, area and shorter side; (3) read the edge of a cube and print its volume.
+The task, paraphrased:
+
+1. Read a student's name and average score and print it as `"Eric" scored 9.6`.
+2. Read the two sides of a rectangle and print its perimeter, area and shorter side.
+3. Read the edge of a cube and print its volume.
 
 ::::deep[Solution to Lab 01 and notes]
 ```java
@@ -563,7 +566,10 @@ The input `Eric`, `9,6`, `abc`, `4`, `-2`, `2.5`, `3` gives `"Eric" scored 9.6`,
 
 - The task hints at `Math.pow(edge, 3)`. That works, but `pow` is a general function for real exponents: slower, and it always returns a `double`. For a small integer exponent, `edge * edge * edge` is clearer and exact.
 - `Locale.ROOT` keeps the decimal point. Without it, a machine with a Vietnamese locale prints `9,6`.
-- What a senior would add: keep the calculations pure (no I/O) so they can be unit-tested; use `BigDecimal` if scores must be rounded by a formal rule; always range-check user input rather than trusting it.
+- What a senior would add:
+  - keep the calculations pure (no I/O) so they can be unit-tested;
+  - use `BigDecimal` if scores must be rounded by a formal rule;
+  - always range-check user input rather than trusting it.
 ::::
 
 ## Remember
@@ -579,31 +585,31 @@ The input `Eric`, `9,6`, `abc`, `4`, `-2`, `2.5`, `3` gives `"Eric" scored 9.6`,
 ### Junior
 
 :::interview[What are Java's 8 primitive types? Is String one of them?]{level=junior}
-**`byte, short, int, long, float, double, char, boolean`. `String` is not: it is an immutable class (a reference type).**
+**`byte, short, int, long, float, double, char, boolean`; `String` is not a primitive but an immutable class (a reference type).**
 
 The compiler just gives `String` special support for `"..."` literals and the `+` operator.
 :::
 
 :::interview[Which of these are valid identifiers: `1abc`, `_123`, `$if`, `ab-c`, `if`?]{level=junior}
-**Valid: `_123` and `$if`. Invalid: `1abc` (starts with a digit), `ab-c` (`-` is an operator), `if` (a keyword).**
+**Valid: `_123` and `$if`; invalid: `1abc` (starts with a digit), `ab-c` (`-` is an operator), `if` (a keyword).**
 
 The rules: only letters, digits, `_` and `$`; no leading digit; not a keyword or `true/false/null`; a lone `_` has been a keyword since Java 9. Legal isn't the same as conventional: variables use `camelCase`, constants `UPPER_SNAKE_CASE`.
 :::
 
 :::interview[What are wrapper classes for? What is autoboxing?]{level=junior}
-**Wrappers turn a primitive into an object so it works with collections and generics, can be `null`, and has utility methods. Autoboxing is the compiler converting `int` to `Integer` for you.**
+**Wrappers turn a primitive into an object so it works with collections and generics, can be `null`, and has utility methods; autoboxing is the compiler converting `int` to `Integer` for you.**
 
 Autoboxing calls `Integer.valueOf`; unboxing is the reverse, via `intValue()`. The traps: unboxing `null` throws `NullPointerException`, and comparing two wrappers with `==` compares references.
 :::
 
 :::interview[Do local variables have default values?]{level=junior}
-**No. Only object fields and array elements get defaults (`0`, `false`, `null`...).**
+**No: only object fields and array elements get defaults (`0`, `false`, `null`...).**
 
 Reading a local variable before assigning it is a compile error ("variable might not have been initialized"). That's how the compiler prevents C-style use of garbage values.
 :::
 
 :::interview[What is the type of `'a' + 1`? Why does `c = c + 1` fail for a `char c` while `c += 1` compiles?]{level=junior}
-**`'a' + 1` is an `int` (98), because a `char` is promoted to `int` before arithmetic. `c += 1` includes an implicit cast back to `char`; `c = c + 1` doesn't.**
+**`'a' + 1` is an `int` (98), because a `char` is promoted to `int` before arithmetic; `c += 1` includes an implicit cast back to `char`; `c = c + 1` doesn't.**
 
 `byte` and `short` are promoted the same way. Assigning an `int` to a `char` is a narrowing conversion that needs `c = (char) (c + 1)`. For the same reason, `'A' + 'B'` prints 131 rather than `AB`.
 :::
@@ -611,25 +617,25 @@ Reading a local variable before assigning it is a compile error ("variable might
 ### Mid
 
 :::interview[What is the difference between implicit and explicit casting? Give an example of data loss.]{level=mid}
-**Implicit (widening) casts go from a narrower to a wider type automatically. Explicit (narrowing) casts go the other way, need `(type)`, and can lose data.**
+**Implicit (widening) casts go from a narrower to a wider type automatically; explicit (narrowing) casts go the other way, need `(type)`, and can lose data.**
 
 Examples: `(byte) 200 == -56` (only the low 8 bits survive) and `(int) 3.99 == 3` (truncation). Even the implicit `long → float` conversion can lose precision.
 :::
 
 :::interview[Why is `0.1 + 0.2 != 0.3`? How do you handle money?]{level=mid}
-**Because `double` is IEEE 754 binary floating point, and 0.1 has no exact binary representation. For money, use `BigDecimal` or a `long` in the smallest unit.**
+**Because `double` is IEEE 754 binary floating point, and 0.1 has no exact binary representation; for money, use `BigDecimal` or a `long` in the smallest unit.**
 
 Create `BigDecimal` from a `String` with an explicit `RoundingMode`. With a `long`, store cents or đồng.
 :::
 
 :::interview[Does `var` make Java dynamically typed?]{level=mid}
-**No. `var` is compile-time type inference for local variables; the type is still fixed.**
+**No: `var` is compile-time type inference for local variables; the type is still fixed.**
 
 `var list = new ArrayList<String>()` has the type `ArrayList<String>`, and assigning `list = 5` later is a compile error. `var` can't be used for fields, method parameters or return types, and it needs an initializer (no `var x;` or `var x = null;`).
 :::
 
 :::interview[Where do primitive variables and objects live in memory?]{level=mid}
-**Local variables, primitive or reference, live in the running method's stack frame. Objects, arrays included, live on the heap.**
+**Local variables, primitive or reference, live in the running method's stack frame; objects, arrays included, live on the heap.**
 
 A reference variable only holds the object's address. A primitive that is a field of an object lives inside that object, so on the heap. One nuance: the JIT performs escape analysis (checking whether an object "escapes" the method), so an object that never escapes can be broken into scalar values and never allocated on the heap.
 :::
@@ -637,7 +643,7 @@ A reference variable only holds the object's address. A primitive that is a fiel
 ### Senior
 
 :::interview[Does integer overflow throw an exception? How do you guard against it in production code?]{level=senior}
-**No. Integers are stored in two's complement, so overflow silently wraps: `Integer.MAX_VALUE + 1 == Integer.MIN_VALUE`.**
+**No: integers are stored in two's complement, so overflow silently wraps (`Integer.MAX_VALUE + 1 == Integer.MIN_VALUE`).**
 
 Guards:
 
@@ -647,9 +653,9 @@ Guards:
 :::
 
 :::interview[Why is there no `List<int>`, and how expensive is boxing with large data?]{level=senior}
-**Generics are erased to `Object` (type erasure), and primitives aren't objects. With large data, boxing costs 4–5 times the memory of a primitive array.**
+**Generics are erased to `Object` (type erasure), and primitives aren't objects; with large data, boxing costs 4–5 times the memory of a primitive array.**
 
-A `List<Integer>` with a million elements is an array of references (4–8 bytes each) plus a million `Integer` objects (around 16 bytes each) scattered across the heap. An `int[]` is just 4 contiguous MB. The result: more memory, many more cache misses, extra GC pressure.
+A `List<Integer>` with a million elements is an array of references (4–8 bytes each) plus a million `Integer` objects (around 16 bytes each) scattered across the heap; an `int[]` is just 4 contiguous MB. The result: more memory, many more cache misses, extra GC pressure.
 
 For large numeric data, use primitive arrays, `IntStream`, or primitive-specialised collection libraries (fastutil, Eclipse Collections). Project Valhalla aims to allow generics over value types.
 :::

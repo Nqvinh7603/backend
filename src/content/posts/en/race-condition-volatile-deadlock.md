@@ -16,8 +16,7 @@ When threads **share data**, three bugs show up: a counter drifts, one thread ne
 :::summary
 - `count++` is three steps (read, add, write); 4 threads × 1 million increments end at ~1.25 million.
 - Fixes: `synchronized` (several variables, check-then-act), `AtomicInteger` (one variable, CAS), `LongAdder` (lots of threads adding).
-- `volatile` guarantees visibility and ordering, **not** atomicity.
-- Thread B is only guaranteed to see thread A's write when there's a happens-before relationship.
+- `volatile` guarantees visibility and ordering, **not** atomicity; thread B only surely sees A's write when there's a happens-before relationship.
 - A deadlock needs all four Coffman conditions; a fixed lock order or `tryLock` with a timeout breaks one of them.
 - #1 trap: a JVM lock protects nothing across instances; shared invariants belong in the database.
 
@@ -121,6 +120,8 @@ Add mode `SENDER_FIRST`: lock the sender, `Thread.yield()`, then lock the receiv
 
 **Key idea:** `count++` isn't one step but a read, an add and a write. When two threads interleave, increments get lost; fix it with a lock, CAS or a striped counter.
 
+::::deep[Demo: four ways to count with 4 threads]
+
 ```java
 import java.util.ArrayList;
 import java.util.List;
@@ -171,6 +172,8 @@ public class RaceCondition {
 // LongAdder    = 4000000
 ```
 
+::::
+
 Almost 70% of the increments vanished because two threads both read 10, both compute 11, both write 11. A **race condition** is when the result depends on how the threads happen to interleave. (The [Java basics](/en/posts/java-co-ban) post mentions that `i++` isn't atomic; this is the full demo.)
 
 Two shapes of race you'll see all the time:
@@ -196,7 +199,12 @@ The three fixes in the demo:
 - **`AtomicInteger`/`AtomicLong`/`AtomicReference`**: lock-free thanks to CAS, very fast for **one variable**. Check-then-act has to be written as a CAS loop (`compareAndSet`, `updateAndGet`). You can't combine two atomics into one atomic operation.
 - **`LongAdder`**: fastest when lots of threads **add**, at the cost of more memory and a non-atomic total. Great for metrics, wrong for "if there's stock left, take one".
 
-Order of preference: don't share state (per-thread data or immutable objects) > one variable, use an atomic > several variables or complex logic, use a lock > state that must be correct across app instances, use a lock or constraint in the **database**, because a JVM lock means nothing across two pods.
+Order of preference:
+
+1. Don't share state (per-thread data or immutable objects).
+2. One variable: use an atomic.
+3. Several variables or complex logic: use a lock.
+4. State that must be correct across app instances: use a lock or constraint in the **database**, because a JVM lock means nothing across two pods.
 :::
 
 :::pitfall[`synchronized` and `ReentrantLock` don't exclude each other]{level=mid}
@@ -237,7 +245,7 @@ public class Visibility {
 //                   worker alive after 3s? false
 ```
 
-Without `volatile`, the JIT (the runtime compiler) may assume `running` never changes inside the loop and hoist the read out, turning the loop into `while (true)`. CPUs also have per-core caches and store buffers. The **Java Memory Model (JMM)** only guarantees that one thread sees another's write if there's a **happens-before** relationship between the two actions ("A happens-before B" meaning everything A wrote is visible to B).
+Without `volatile`, the JIT (the runtime compiler) may assume `running` never changes inside the loop and hoist the read out, turning the loop into `while (true)`. CPUs also have per-core caches and store buffers. The **Java Memory Model (JMM)** only guarantees that one thread sees another's write if there's a **happens-before** relationship between the two actions. "A happens-before B" means everything A wrote is visible to B.
 
 The happens-before rules you'll use most:
 
@@ -262,6 +270,8 @@ Use `volatile` for **single-writer status flags** (`running`, `shutdownRequested
 ## 3. Deadlocks
 
 **Key idea:** a deadlock is threads holding locks and waiting for each other's locks in a cycle, with nobody letting go. Breaking one of the four Coffman conditions prevents it, usually by locking in a fixed order.
+
+::::deep[Demo: two threads locking in opposite order]
 
 ```java
 import java.lang.management.ManagementFactory;
@@ -308,6 +318,8 @@ public class Deadlock {
 // checkout waits for java.lang.Object@78b66d36 held by restock
 // restock waits for java.lang.Object@6f96c77 held by checkout
 ```
+
+::::
 
 ```mermaid
 flowchart LR
@@ -404,7 +416,7 @@ Both versions ran 100,000 random transfers between 5 accounts on 8 threads: no h
 Better still: design so you don't need several locks at once (keep related state in one place, hold locks briefly, never do I/O or call unknown callbacks while holding a lock).
 :::
 
-The four Coffman conditions apply in exactly the same way to database locks: the post on [optimistic or pessimistic locking](/en/posts/optimistic-va-pessimistic-locking) shows how to break each one with InnoDB (lock in id order, take all locks in one statement, the deadlock detector). `synchronized` only locks within one JVM, so it can't protect data shared in a database when you run several instances.
+The four Coffman conditions apply in exactly the same way to database locks. The post on [optimistic or pessimistic locking](/en/posts/optimistic-va-pessimistic-locking) shows how to break each one with InnoDB: lock in id order, take all locks in one statement, the deadlock detector. `synchronized` only locks within one JVM, so it can't protect data shared in a database when you run several instances.
 
 ## Exercises
 
@@ -538,8 +550,7 @@ Any other thread trying to enter is `BLOCKED`. An instance method locks on `this
 
 - Two threads calling a `synchronized` method on **two different objects** don't block each other; on the same object they do.
 - A `static synchronized` method and an instance method of the same class **don't** exclude each other, because they lock two different monitors.
-- `synchronized` is reentrant: a thread holding the lock can call another `synchronized` method on the same object straight away.
-- A thread waiting for a monitor is in `BLOCKED`, not `WAITING`.
+- `synchronized` is reentrant: a thread holding the lock can call another `synchronized` method on the same object straight away. A thread waiting for a monitor is in `BLOCKED`, not `WAITING`.
 - A narrow block (only around the shared read-write) holds the lock for less time; lock on a `private final Object lock` field so outside code can't lock the same monitor.
 :::
 
@@ -564,18 +575,17 @@ Several threads see `left == 1`, all pass the `if`, then all decrement, and stoc
 :::
 
 :::interview[How do livelock and starvation differ from deadlock?]{level=mid}
-**Deadlock: threads sit still waiting for each other forever. Livelock: threads keep running but keep yielding to each other, so nobody makes progress. Starvation: one thread never gets to run because others always win.**
+**Deadlock: threads sit still waiting forever; livelock: they keep running without progress; starvation: one thread never gets its turn.**
 
-- Livelock shows up when every party fails `tryLock` and retries after the same delay: they back off together and come back together, forever. Fix it with **random** backoff (as in the transfer loop of Exercise 2).
-- Starvation: an unfair lock lets new threads barge in ahead of one that has waited long, or long tasks occupy every pool thread. `new ReentrantLock(true)` (fair) reduces starvation but is noticeably slower.
+- Livelock: threads keep running but keep yielding to each other, so nobody makes progress. It shows up when every party fails `tryLock` and retries after the same delay: they back off together and come back together, forever. Fix it with **random** backoff (as in the transfer loop of Exercise 2).
+- Starvation: one thread never gets to run because others always win. For example, an unfair lock lets new threads barge in ahead of one that has waited long, or long tasks occupy every pool thread. `new ReentrantLock(true)` (fair) reduces starvation but is noticeably slower.
 - A thread dump only catches deadlock (`Found one Java-level deadlock`). Livelock and starvation show up in metrics: high CPU with zero throughput, or one kind of request that always times out.
 :::
 
 :::interview[How do `synchronized` and `ReentrantLock` differ? When do you reach for `ReadWriteLock` or `StampedLock`?]{level=mid}
 **Same locking semantics (mutual exclusion, reentrancy, happens-before); `ReentrantLock` adds features `synchronized` lacks, at the price of calling `unlock()` yourself in `finally`.**
 
-- `tryLock()` / `tryLock(timeout)`: if you can't get the lock, do something else instead of waiting forever, which is one way to avoid deadlock.
-- `lockInterruptibly()`: a thread waiting for the lock can still be interrupted; a thread waiting on `synchronized` can't.
+- `tryLock()` / `tryLock(timeout)`: if you can't get the lock, do something else instead of waiting forever, which is one way to avoid deadlock. `lockInterruptibly()`: a thread waiting for the lock can still be interrupted; a thread waiting on `synchronized` can't.
 - `new ReentrantLock(true)`: fair, first come first served; noticeably slower, so only turn it on when starvation is a real problem.
 - Several `Condition`s per lock (`notFull`, `notEmpty`) instead of the monitor's single shared `wait`/`notify`.
 
@@ -583,7 +593,9 @@ Default to `synchronized` (shorter, and the JVM always releases it). Use `Reentr
 :::
 
 :::interview[What is CAS? How do the `Atomic*` classes work, and how do they differ from `volatile`?]{level=mid}
-**CAS (compare-and-swap) is an atomic CPU instruction: "if the current value is still `expected`, write `new`, otherwise report failure". `Atomic*` keeps the value in a `volatile` field and updates it with CAS, retrying if another thread got in first.**
+**CAS (compare-and-swap) is an atomic CPU instruction: "if the current value is still `expected`, write `new`, otherwise report failure".**
+
+The `Atomic*` classes keep the value in a `volatile` field and update it with CAS, retrying if another thread got in first.
 
 ```java
 int prev, next;
@@ -609,29 +621,32 @@ do {
 :::interview[What is happens-before? Name a few important happens-before relationships.]{level=senior}
 **The Java Memory Model's rule: if A happens-before B, everything A wrote is visible to B and the two can't be reordered past each other.**
 
-Without it, another thread may see stale values or even a half-constructed object. The main ones: program order within a thread; unlocking a monitor → a later lock of the same monitor; a volatile write → a later read; `Thread.start()` → code in that thread; code in a thread → `join()` returning; submitting a task to an executor → the task running; a task completing → `Future.get()` returning; and transitivity.
+Without it, another thread may see stale values or even a half-constructed object. The main ones:
+
+- Instructions and locks: program order within a thread; unlocking a monitor → a later lock of the same monitor; a volatile write → a later read.
+- Threads and executors: `Thread.start()` → code in that thread; code in a thread → `join()` returning; submitting a task to an executor → the task running; a task completing → `Future.get()` returning; and transitivity.
 :::
 
 :::interview[The app runs 3 instances. Does `synchronized` prevent overselling stock?]{level=senior}
-**No. A JVM lock only works within one process; three pods means three unrelated monitors.**
+**No: a JVM lock only works within one process, and three pods means three unrelated monitors.**
 
-An invariant shared across instances has to be enforced where the state is shared: `UPDATE ... SET stock = stock - 1 WHERE id = ? AND stock > 0` and then check the affected row count, a row lock (`SELECT ... FOR UPDATE`), optimistic locking with a version column, or an atomic `DECR` in Redis. A JVM lock can still reduce contention inside one instance, but it isn't the final guarantee.
+An invariant shared across instances has to be enforced where the state is shared. Options: `UPDATE ... SET stock = stock - 1 WHERE id = ? AND stock > 0` and then check the affected row count, a row lock (`SELECT ... FOR UPDATE`), optimistic locking with a version column, or an atomic `DECR` in Redis. A JVM lock can still reduce contention inside one instance, but it isn't the final guarantee.
 :::
 
 :::interview[Are `final` fields seen correctly by other threads? What is "safe publication"?]{level=senior}
-**Yes: the JMM guarantees that `final` fields set in the constructor are seen correctly by every thread once the constructor finishes, even if the reference is shared without synchronization, as long as `this` doesn't escape during construction.**
+**Yes, even if the reference is shared without synchronization: the JMM guarantees `final` fields set in the constructor are seen correctly once it finishes.**
 
-- **Non**-`final` fields get no such guarantee: another thread reading the reference through a plain variable may see the object with fields still at their defaults (0, `null`), because the field writes and the reference write may be reordered.
-- **Safe publication** = handing an object to another thread across a happens-before edge: assign it to a `volatile` or `final` field, assign it inside `synchronized`, put it in a concurrent collection (`ConcurrentHashMap`, `BlockingQueue`), create it in a static initializer, or submit it to an executor.
+- **Non**-`final` fields get no such guarantee. Another thread reading the reference through a plain variable may see the object with fields still at their defaults (0, `null`), because the field writes and the reference write may be reordered.
+- **Safe publication** = handing an object to another thread across a happens-before edge. You can assign it to a `volatile` or `final` field, assign it inside `synchronized`, put it in a concurrent collection (`ConcurrentHashMap`, `BlockingQueue`), create it in a static initializer, or submit it to an executor.
 - A **truly immutable** object (all fields `final`, `this` doesn't leak from the constructor, mutable field types are copied) is safe however it is published. Java `record`s have `final` fields, so they get this guarantee.
-- The `this`-escape trap: a constructor that registers a listener (`bus.register(this)`) or starts a thread using `this`. Another thread can see a half-built object, even its `final` fields.
+- The condition: `this` doesn't escape during construction. The `this`-escape trap: a constructor that registers a listener (`bus.register(this)`) or starts a thread using `this`. Another thread can see a half-built object, even its `final` fields.
 :::
 
 :::interview[What is the ABA problem with CAS, and when should you worry?]{level=senior}
 **CAS only compares the current value with the expected one; if the value goes A → B → A while you are computing, CAS still succeeds even though the state has changed.**
 
 - For a counter (`AtomicInteger`) ABA is harmless: 10 is still 10.
-- It is dangerous for lock-free structures built on references, such as a stack: thread 1 reads the top as node A (next is B) and is paused; thread 2 pops A, pops B, pushes A back; thread 1 CASes the top from A to B and succeeds, but B has already been removed. The stack is corrupt.
+- It is dangerous for lock-free structures built on references, such as a stack. Thread 1 reads the top as node A (next is B) and is paused; thread 2 pops A, pops B, pushes A back. Thread 1 CASes the top from A to B and succeeds, but B has already been removed. The stack is corrupt.
 - In Java the GC makes ABA rarer than in C/C++ (node A's address isn't reused while someone holds a reference), but it still happens if code deliberately reuses objects (a node pool).
 - Fix: `AtomicStampedReference` (adds a version number; CAS compares both reference and stamp) or `AtomicMarkableReference`; or use a fresh immutable object for every change. In business code, `ConcurrentLinkedQueue` or a lock is usually a better choice than a home-made lock-free structure.
 :::

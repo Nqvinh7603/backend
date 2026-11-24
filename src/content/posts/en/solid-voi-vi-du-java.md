@@ -9,18 +9,16 @@ series: backend-fundamentals
 tags: [solid, srp, liskov-substitution, dependency-inversion, oop-design]
 ---
 
-"Explain SOLID" opens a lot of interviews, and a memorized list of five definitions usually gets an immediate follow-up: "how do you measure SRP", "is OCP always good", "how is DIP different from DI". This post puts the five principles in one place with Java examples from a booking system, how to spot violations, and the limits of each. Other posts that go deeper on individual parts are linked where they fit.
+"Explain SOLID" opens a lot of interviews, and a memorized list of five definitions usually gets an immediate follow-up: "how do you measure SRP", "is OCP always good", "how is DIP different from DI". This post covers the five principles with Java examples from a booking system, how to spot violations, and the limits of each.
 
 :::summary
-- SOLID is five ways to lower the **cost of change**: a change touches fewer files, fewer people, fewer tests.
-- **S**: a class has one **actor** (group of people) who asks it to change; not "one method".
-- **O**: add new variants with new code instead of editing running code, through extension points (interfaces, strategies). For a closed set of variants, a `switch` over a sealed type is legitimate too.
-- **L**: a subtype keeps its supertype's contract: demands no more (preconditions), promises no less (postconditions), keeps invariants. Check it with a contract test run against every implementation.
-- **I**: small interfaces per client role; the tell-tale sign of a violation is an empty method or `throw new UnsupportedOperationException()`.
-- **D**: business rules and infrastructure both depend on an abstraction, and **the abstraction belongs to the business side**. DI (Spring injection) is just how you wire it.
-- Trap #1: applying SOLID before any real change exists: interfaces with one implementation, a factory for one class, ten classes for one job. Add an extension point when the second variant shows up.
+- SOLID lowers the **cost of change**. **S**: a class has one **actor** who asks it to change, not "one method".
+- **O**: new variant = new class (interfaces, strategies), no edits to running code; for a closed set, a `switch` over a sealed type is fine too.
+- **L**: a subtype keeps its supertype's contract: demands no more (preconditions), promises no less (postconditions), keeps invariants.
+- **I**: small interfaces per client role. **D**: business rules and infrastructure both depend on an abstraction defined by **the business side**.
+- Trap #1: adding interfaces and factories before a second variant exists; wait for a real change before extending.
 
-**Picture it:** a good kitchen. Each cook has one job (S), a new dish means a new recipe, not a rebuilt kitchen (O), the cook on the next shift must cook what the menu promises (L), the dishwasher doesn't have to learn knife skills (I), and the kitchen uses standard sockets so any brand of rice cooker plugs in (D).
+**Picture it:** a good kitchen. Each cook has one job (S); a new dish means a new recipe, not a rebuilt kitchen (O). The cook on the next shift must cook what the menu promises (L); the dishwasher doesn't have to learn knife skills (I). The kitchen uses standard sockets so any brand of rice cooker plugs in (D).
 :::
 
 **At a glance:**
@@ -143,7 +141,7 @@ Splitting a cohesive 200-line class into ten 20-line classes that always have to
 
 ## 2. Open/Closed: open for extension, closed for modification
 
-**Key idea:** when a new requirement is "add a variant" (customer type, payment gateway, notification channel), design so that adding a variant means adding a class through an extension point (interface, strategy, plugin), not reopening a class that runs fine and is tested.
+**Key idea:** when a new requirement is "add a variant" (customer type, payment gateway, notification channel), adding a variant should mean adding a class through an extension point (interface, strategy, plugin). Don't reopen a class that runs fine and is tested.
 
 ```java
 interface DiscountPolicy {
@@ -208,7 +206,7 @@ class AlwaysSuccessGateway implements PaymentGateway {
 - Tests written for the parent fail when run against the child.
 - A subtype changes meaning: a "stack" whose `pop()` takes the first element (FIFO), a `divide` that returns 0 for division by zero instead of failing like the parent.
 
-Fixes: split the interface (ISP) so the subtype doesn't take on a contract it can't keep, use composition instead of inheritance, or accept that the two are different types with no parent-child relationship.
+Fixes: split the interface (ISP) so the subtype doesn't take on a contract it can't keep. Alternatively, use composition instead of inheritance, or accept that the two are different types with no parent-child relationship.
 :::
 
 ## 4. Interface Segregation: interfaces per client role
@@ -228,12 +226,12 @@ class FrontDeskService implements CheckInDesk, RoomAssigner { ... }   // impleme
 ```
 
 - The real benefit: clients and tests see only what they need (mock one method instead of ten); changing one method doesn't force recompiling clients that don't use it.
-- In Spring Data, instead of having every repository extend `JpaRepository` (30+ methods, `deleteAll` included), you can extend `Repository<T, ID>` and declare only the methods you need: a read-only service has no way to call `delete` by mistake.
+- In Spring Data, a repository extending `JpaRepository` gets 30+ methods, `deleteAll` included. Instead, you can extend `Repository<T, ID>` and declare only the methods you need: a read-only service has no way to call `delete` by mistake.
 - The ISP example with hotel staff and `RoomAssignable` is in [abstract classes and interfaces](/en/posts/abstract-class-va-interface).
 
 ## 5. Dependency Inversion: the business owns the abstraction
 
-**Key idea:** high-level modules (business rules) don't depend on low-level modules (database, mail, HTTP clients); both depend on an abstraction, and **the abstraction is defined by what the high-level side needs**, living in the business package. The "inversion" is that the source-code dependency points against the run-time call direction.
+**Key idea:** high-level modules (business rules) don't depend on low-level modules (database, mail, HTTP clients); both depend on an abstraction. **The abstraction is defined by what the high-level side needs**, living in the business package. The "inversion" is that the source-code dependency points against the run-time call direction.
 
 ```java
 // package booking.domain: the business says what it needs, in its own language
@@ -253,7 +251,7 @@ DI without DIP: Spring injects a concrete `JpaBookingRepository`, or the "busine
 
 ## 6. When SOLID hurts
 
-**Key idea:** SOLID lowers the cost of changes that are **known or very likely**; applied to imaginary changes it only adds classes, indirection and harder reading.
+**Key idea:** SOLID lowers the cost of changes that are **known or very likely**. Applied to imaginary changes, it only adds classes, indirection and harder reading.
 
 - **An interface with exactly one implementation** "for future extension" is usually unnecessary. Reasonable exception: boundaries with infrastructure (repositories, gateways) so business logic can be tested without real infrastructure, which is the point of DIP.
 - **Rule of three**: consider an extension point when the second variant appears, extract it at the third. By then you know what actually varies.
@@ -261,7 +259,15 @@ DI without DIP: Spring injects a concrete `JpaBookingRepository`, or the "busine
 - KISS and YAGNI (don't build what isn't needed yet) balance SOLID; see the complexity section of [clean code](/en/posts/clean-code-dat-ten-ham-va-luong-dieu-khien).
 
 :::tradeoff[SOLID at class level and at system level]{level=senior}
-The same ideas show up at larger scale: SRP becomes "one service per bounded context, owned by one team"; OCP becomes API versioning and events so new consumers don't require changing producers; LSP becomes API backward compatibility (a new version doesn't require new mandatory fields or drop promised ones); ISP becomes client-specific APIs (BFF); DIP becomes ports and adapters. The cost at system level is much higher (network, operations), so the bar for "worth it" is higher too: don't split a microservice just because of SRP. See [microservice boundaries](/en/posts/microservices-ranh-gioi-service).
+The same ideas show up at larger scale:
+
+- SRP becomes "one service per bounded context, owned by one team".
+- OCP becomes API versioning and events so new consumers don't require changing producers.
+- LSP becomes API backward compatibility (a new version doesn't require new mandatory fields or drop promised ones).
+- ISP becomes client-specific APIs (BFF).
+- DIP becomes ports and adapters.
+
+The cost at system level is much higher (network, operations), so the bar for "worth it" is higher too: don't split a microservice just because of SRP. See [microservice boundaries](/en/posts/microservices-ranh-gioi-service).
 :::
 
 ## Exercises
@@ -365,7 +371,7 @@ Check against the measures from section 1: changing the VIP discount touches one
 
 ### Exercise 2: a contract test for Liskov
 
-**Task:** the interface `RateLimiter { boolean tryAcquire(String key); }` has a contract: each key gets at most `limit` `true` results; a never-seen key is valid (no exception). Write one contract check that runs against every implementation, and use it to catch two violators: `AlwaysAllow` (always `true`, "for the dev environment") and `RegisteredOnly` (throws for unregistered keys).
+**Task:** the interface `RateLimiter { boolean tryAcquire(String key); }` has a contract: each key gets at most `limit` `true` results; a never-seen key is valid (no exception). Write one contract check that runs against every implementation. Use it to catch two violators: `AlwaysAllow` (always `true`, "for the dev environment") and `RegisteredOnly` (throws for unregistered keys).
 
 ::::deep[Solution to Exercise 2]
 ```java
@@ -451,13 +457,13 @@ With JUnit 5, the same idea becomes an abstract test class (or an interface with
 :::interview[What is SOLID and why do we need it in day-to-day work?]{level=junior}
 **Five object-oriented design principles (Single Responsibility, Open/Closed, Liskov Substitution, Interface Segregation, Dependency Inversion) aimed at lowering the cost of changing code.**
 
-Day to day it shows up as: changing a business rule touches one place (S), adding a payment gateway doesn't reopen old code (O), a new implementation doesn't break code using the interface (L), test mocks stub only a few methods (I), business logic is tested without a real database (D). Add the limit: applied to changes that haven't happened, it becomes over-engineering.
+Day to day it shows up as: changing a business rule touches one place (S), adding a payment gateway doesn't reopen old code (O). A new implementation doesn't break code using the interface (L), test mocks stub only a few methods (I), business logic is tested without a real database (D). Add the limit: applied to changes that haven't happened, it becomes over-engineering.
 :::
 
 :::interview[What is a "responsibility" in SRP? How do you measure whether a class violates SRP?]{level=mid}
 **A responsibility is a reason to change, tied to an actor, the group of people who can ask the class to change; a class violates SRP when it serves several actors.**
 
-Measures: the name needs "And" or is a `Manager`/`Helper`; tickets touching the class come from several groups; method groups change independently in `git log`; testing one part requires faking an unrelated one (testing pricing needs SMTP). Example: an `AuthenticationManager` that checks passwords, issues JWTs, writes audit logs and emails suspicious-login alerts serves four actors (security, API, compliance, product); split it into `CredentialVerifier`, `TokenIssuer`, `AuditLogger`, `LoginAlertNotifier` with a thin orchestrator.
+Measures: the name needs "And" or is a `Manager`/`Helper`; tickets touching the class come from several groups. Method groups change independently in `git log`; testing one part requires faking an unrelated one (testing pricing needs SMTP). Example: an `AuthenticationManager` that checks passwords, issues JWTs, writes audit logs and emails suspicious-login alerts serves four actors (security, API, compliance, product). Split it into `CredentialVerifier`, `TokenIssuer`, `AuditLogger`, `LoginAlertNotifier` with a thin orchestrator.
 :::
 
 :::interview[Is Open/Closed always good? How do you spot code that violates OCP?]{level=mid}
@@ -473,9 +479,9 @@ Inheritance achieves OCP but couples tightly: subclasses depend on parent detail
 :::
 
 :::interview[What is Liskov Substitution? Give a violation other than Square/Rectangle.]{level=mid}
-**Anything using the supertype must work when given a subtype: the subtype demands no more of its inputs, promises no less in its outputs, keeps invariants and throws no surprising exceptions.**
+**Anything using the supertype must work with a subtype: no more demands on inputs, no weaker promises on outputs, invariants kept, no surprising exceptions.**
 
-Backend examples: a `PaymentGateway` promising "Charged means the money was taken" with a fake implementation that always returns Charged; a `RateLimiter` implementation throwing for unregistered keys; `List.of` throwing `UnsupportedOperationException` on `add` (a deliberate JDK trade-off). How to catch it: a contract test written once for the interface and run against every implementation; in code, a client that needs `instanceof` to treat one subtype specially.
+Backend examples: a `PaymentGateway` promising "Charged means the money was taken" with a fake implementation that always returns Charged. Or a `RateLimiter` implementation throwing for unregistered keys; `List.of` throwing `UnsupportedOperationException` on `add` (a deliberate JDK trade-off). How to catch it: a contract test written once for the interface and run against every implementation; in code, a client that needs `instanceof` to treat one subtype specially.
 :::
 
 :::interview[How does Interface Segregation differ from Single Responsibility?]{level=mid}
@@ -485,9 +491,9 @@ A class can satisfy SRP while its interface is still too big for each client; th
 :::
 
 :::interview[Explain the D in SOLID. How is it different from Dependency Injection?]{level=mid}
-**Dependency Inversion: high- and low-level modules both depend on an abstraction, and the abstraction belongs to the high-level side (defined by business needs, placed in the business package); DI is the technique of passing dependencies in from outside.**
+**Dependency Inversion: high- and low-level modules both depend on an abstraction that belongs to the high-level side; DI is the technique of passing dependencies in from outside.**
 
-DI without DIP: Spring injects a concrete `JpaBookingRepository`, or the repository interface returns Spring Data types, so the business still depends on infrastructure. DIP without a DI container: `new` the adapter in `main` and pass it through constructors. In practice they go together: DIP shapes the dependencies, Spring wires them.
+That abstraction is defined by business needs and placed in the business package. DI without DIP: Spring injects a concrete `JpaBookingRepository`, or the repository interface returns Spring Data types, so the business still depends on infrastructure. DIP without a DI container: `new` the adapter in `main` and pass it through constructors. In practice they go together: DIP shapes the dependencies, Spring wires them.
 :::
 
 :::interview[Why does Spring recommend "code to an interface"? Do you always need an interface?]{level=senior}

@@ -11,15 +11,14 @@ tags: [recursion, sorting, time-complexity, memoization, two-pointers]
 
 > Cụm bài **Thực hành backend**: [1. Yêu cầu và thiết kế dữ liệu](/posts/pet-project-thuc-hanh) · [2. API và chống overbooking](/posts/pet-project-api-va-trien-khai) · [3. Ôn tập phỏng vấn](/posts/pet-project-thuc-hanh-phan-2) · **4. Đệ quy và sắp xếp** · [5. Bài tập SQL](/posts/bai-tap-sql-join-group-by) · [6. SQL trên database E-Learning](/posts/bai-tap-sql-e-learning)
 
-Bài này ôn nhanh sắp xếp, tìm kiếm, rồi đi sâu vào đệ quy: độ phức tạp, memoization, khử đệ quy bằng stack. Đọc xong, bạn trả lời được các câu hỏi vặn ở phỏng vấn và làm được hai bài tập đi kèm. Nền tảng Big-O ở bài [Thuật toán cơ bản](/posts/thuat-toan-co-ban); nên tự làm bài tập trước rồi mới mở lời giải.
+Bài này ôn nhanh sắp xếp, tìm kiếm, rồi tập trung vào đệ quy: độ phức tạp, memoization, khử đệ quy bằng stack. Đọc xong, bạn trả lời được các câu hỏi vặn ở phỏng vấn và làm được hai bài tập đi kèm. Nền tảng Big-O ở bài [Thuật toán cơ bản](/posts/thuat-toan-co-ban); nên tự làm bài tập trước rồi mới mở lời giải.
 
 :::summary
 - Độ phức tạp hàm đệ quy: viết hệ thức truy hồi T(n), ví dụ T(n) = T(n/2) + O(1) cho O(log n).
 - Bộ nhớ của đệ quy gồm cả stack: `sum(n)` tốn O(n) dù không cấp phát gì.
 - Bài toán con lặp lại → memoization: Fibonacci từ O(1,618ⁿ) xuống O(n).
-- Java không tối ưu tail call; độ sâu phụ thuộc dữ liệu → dùng vòng lặp + `ArrayDeque`.
 - `Arrays.sort(int[])`: Dual-Pivot Quicksort; `Object[]`/`List.sort`: TimSort ổn định.
-- Bẫy số 1: đệ quy chạy đúng với test nhỏ nhưng `StackOverflowError` trên dữ liệu thật; tăng `-Xss` chỉ là chữa cháy.
+- Bẫy số 1: đệ quy đúng với test nhỏ, `StackOverflowError` trên dữ liệu thật. Java không tối ưu tail call: dùng vòng lặp + `ArrayDeque`.
 
 **Hình dung:** mỗi lời gọi đệ quy là một tờ giấy chồng lên bàn; bàn (stack) có giới hạn, còn kho (heap) chứa được nhiều hơn nhiều.
 :::
@@ -111,7 +110,7 @@ Hai thuật toán khác nhau vì số nguyên thuỷ bằng nhau không phân bi
 
 **Ý chính:** nhớ thứ tự các lớp độ phức tạp và bảng sắp xếp bên dưới; merge sort và heap sort luôn O(n log n), quick sort xấu nhất O(n²).
 
-- **Các lớp** (tốt đến tệ): O(1) — O(log n) — O(n) — O(n log n) — O(n²) — O(2ⁿ) — O(n!).
+- **Các lớp** (tốt đến tệ): O(1), O(log n), O(n), O(n log n), O(n²), O(2ⁿ), O(n!).
 - Có độ phức tạp **thời gian** và **không gian**, và ba trường hợp tốt nhất / trung bình / xấu nhất. Big-O thường nói về xấu nhất hoặc khấu hao (amortized — chi phí trung bình qua nhiều lần chạy).
 - **Ổn định** (stable): các phần tử có khoá bằng nhau giữ nguyên thứ tự ban đầu.
 
@@ -145,7 +144,7 @@ Hai thuật toán khác nhau vì số nguyên thuỷ bằng nhau không phân bi
 
 ### 2.1 Độ phức tạp của hàm đệ quy
 
-**Ý chính:** viết **hệ thức truy hồi** T(n) (công thức thời gian theo chính nó với đầu vào nhỏ hơn) từ số lời gọi con và việc làm ở mỗi tầng, rồi khớp với một dạng quen thuộc.
+**Ý chính:** viết **hệ thức truy hồi** T(n) từ số lời gọi con và việc làm ở mỗi tầng, rồi khớp với một dạng quen thuộc. Hệ thức truy hồi là công thức thời gian theo chính nó với đầu vào nhỏ hơn.
 
 | Hệ thức | Ví dụ | Thời gian | Độ sâu stack |
 | --- | --- | --- | --- |
@@ -202,7 +201,7 @@ static long fibIter(int n) {
 ```
 ::::
 
-Cùng hai cách đó áp cho bài khó hơn (đổi tiền, dãy con tăng dài nhất, LCS, knapsack; định nghĩa `dp[...]` bằng lời trước khi viết công thức) có ở [bài luyện phỏng vấn đồ thị và quy hoạch động](/posts/do-thi-va-quy-hoach-dong).
+Cùng hai cách đó áp cho bài khó hơn (đổi tiền, dãy con tăng dài nhất, LCS, knapsack) có ở [bài luyện phỏng vấn đồ thị và quy hoạch động](/posts/do-thi-va-quy-hoach-dong). Với các bài đó, định nghĩa `dp[...]` bằng lời trước khi viết công thức.
 
 :::tradeoff[Memoization (top-down) hay tabulation (bottom-up)]{level=mid}
 - **Memoization**: giữ dạng đệ quy, thêm bộ nhớ đệm. Dễ viết, chỉ tính trạng thái cần, nhưng tốn stack O(độ sâu), có thể tràn khi n lớn.
@@ -224,7 +223,7 @@ Dùng `get` rồi `put` tách rời, hoặc dùng mảng như `fibMemo`.
 
 **Ý chính:** khi độ sâu đệ quy phụ thuộc dữ liệu, đẩy "việc còn phải làm" vào một `ArrayDeque` trên heap và lặp đến khi rỗng. Java không tối ưu tail call, nên đây là cách chắc chắn.
 
-Dữ liệu có độ sâu tuỳ ý (cây danh mục, comment lồng nhau, đồ thị phụ thuộc) có thể làm sập service: cây suy biến sâu 100.000 tầng làm bản đệ quy ném `StackOverflowError`, bản vòng lặp vẫn chạy.
+Dữ liệu có độ sâu tuỳ ý (cây danh mục, comment lồng nhau, đồ thị phụ thuộc) có thể làm sập service. Cây suy biến sâu 100.000 tầng làm bản đệ quy ném `StackOverflowError`, bản vòng lặp vẫn chạy.
 
 Quy tắc chuyển đổi:
 
@@ -267,7 +266,14 @@ static int countIterative(Category root) {
 
 ### Bài 1 — Đệ quy
 
-**Đề:** Dùng đệ quy để: (a) tính 2ⁿ, (b) tính xⁿ, (c) tính tổng 1 + 2 + ... + n, (d) tính tổng các số chẵn trong một mảng số nguyên, (e) kiểm tra mảng có đối xứng không, (f) đảo ngược một chuỗi.
+**Đề (diễn đạt lại):** Dùng đệ quy để:
+
+- (a) tính 2ⁿ;
+- (b) tính xⁿ;
+- (c) tính tổng 1 + 2 + ... + n;
+- (d) tính tổng các số chẵn trong một mảng số nguyên;
+- (e) kiểm tra mảng có đối xứng không;
+- (f) đảo ngược một chuỗi.
 
 Công thức chung: **điều kiện dừng** + **bước thu nhỏ bài toán** về chính nó với đầu vào nhỏ hơn.
 
@@ -366,7 +372,7 @@ Bài toán tuyến tính đơn giản trên dữ liệu thật (tổng 1..n, t�
 
 **Hướng giải:** sắp xếp tăng dần, rồi dùng hai con trỏ (two pointers) ở hai đầu, lần lượt lấy phải rồi trái cho đến khi gặp nhau. O(n log n) thời gian do sắp xếp, O(n) bộ nhớ.
 
-Bẫy hay gặp: gọi `sort(a)` mà không định nghĩa (phải là `Arrays.sort(a)`), và quên in xuống dòng cuối khi n chẵn, làm dính kết quả các test liền nhau trên hệ thống chấm nhiều bộ test.
+Hai lỗi nhỏ trong đáp án gốc. Một: gọi `sort(a)` mà không định nghĩa (phải là `Arrays.sort(a)`). Hai: khi n chẵn thì không in xuống dòng cuối, làm dính kết quả các test liền nhau trên hệ thống chấm nhiều bộ test.
 
 ::::deep[Lời giải Bài 2: MaxMinOrder]
 ```java
@@ -416,13 +422,13 @@ public class MaxMinOrder {
 ### Junior
 
 :::interview[Điều kiện dừng (base case) của đệ quy là gì? Thiếu hoặc sai thì chuyện gì xảy ra?]{level=junior}
-**Là trường hợp nhỏ nhất hàm trả kết quả ngay, không gọi lại chính nó (ví dụ `n == 0`). Thiếu hoặc sai thì hàm gọi mãi tới khi ném `StackOverflowError`.**
+**Là trường hợp nhỏ nhất hàm trả kết quả ngay, không gọi lại chính nó (ví dụ `n == 0`).**
 
-Mỗi bước đệ quy phải tiến gần hơn tới điều kiện dừng. Bước không làm bài toán nhỏ đi (ví dụ n âm với điều kiện `n == 0`) cũng gây lặp vô tận. Vì vậy nên kiểm tra đầu vào không hợp lệ ngay đầu hàm.
+Thiếu hoặc sai thì hàm gọi mãi tới khi ném `StackOverflowError`. Mỗi bước đệ quy phải tiến gần hơn tới điều kiện dừng. Bước không làm bài toán nhỏ đi (ví dụ n âm với điều kiện `n == 0`) cũng gây lặp vô tận. Vì vậy nên kiểm tra đầu vào không hợp lệ ngay đầu hàm.
 :::
 
 :::interview[Thuật toán sắp xếp ổn định (stable) là gì, khi nào điều đó quan trọng?]{level=junior}
-**Ổn định nghĩa là các phần tử có khoá bằng nhau giữ nguyên thứ tự tương đối ban đầu. Quan trọng khi sắp nhiều lượt theo nhiều tiêu chí.**
+**Ổn định nghĩa là các phần tử có khoá bằng nhau giữ nguyên thứ tự tương đối ban đầu, quan trọng khi sắp nhiều lượt theo nhiều tiêu chí.**
 
 Ví dụ: sắp đơn hàng theo thời gian, rồi sắp ổn định theo trạng thái, thì trong cùng trạng thái vẫn giữ thứ tự thời gian. Trong Java, `List.sort` và `Arrays.sort(Object[])` dùng TimSort nên ổn định. `Arrays.sort(int[])` dùng Dual-Pivot Quicksort không ổn định, nhưng hai số nguyên thuỷ bằng nhau không phân biệt được nên không sao.
 :::
@@ -430,8 +436,9 @@ Ví dụ: sắp đơn hàng theo thời gian, rồi sắp ổn định theo tr�
 ### Mid
 
 :::interview[Lũy thừa nhanh và Fibonacci ngây thơ có độ phức tạp bao nhiêu? Giải thích bằng hệ thức truy hồi.]{level=mid}
-**Lũy thừa nhanh: T(n) = T(n/2) + O(1), nên O(log n) thời gian và stack. Fibonacci ngây thơ: T(n) = T(n−1) + T(n−2) + O(1), số lời gọi tăng theo mũ cỡ 1,618ⁿ, stack chỉ O(n).**
+**Lũy thừa nhanh là O(log n) thời gian và stack; Fibonacci ngây thơ có số lời gọi tăng theo mũ cỡ 1,618ⁿ, stack chỉ O(n).**
 
+- Hệ thức: lũy thừa nhanh T(n) = T(n/2) + O(1); Fibonacci ngây thơ T(n) = T(n−1) + T(n−2) + O(1).
 - `pow(x, n)` gọi đúng một lần `pow(x, n/2)` rồi làm O(1) việc. Nếu viết `pow(x, n/2) * pow(x, n/2)` (gọi hai lần) thì T(n) = 2T(n/2) + O(1) = O(n), mất hết lợi thế.
 - `fib(30)` cần khoảng 2,7 triệu lời gọi.
 :::
@@ -454,7 +461,7 @@ Ví dụ: sắp đơn hàng theo thời gian, rồi sắp ổn định theo tr�
 ### Senior
 
 :::interview[Một hàm đệ quy chạy đúng với test nhưng sập trên production với StackOverflowError. Bạn xử lý thế nào?]{level=senior}
-**Chuyển sang vòng lặp với stack/queue tường minh (`ArrayDeque`), hoặc đổi thuật toán để độ sâu là O(log n). Tăng `-Xss` chỉ là chữa cháy.**
+**Chuyển sang vòng lặp với stack/queue tường minh (`ArrayDeque`), hoặc đổi thuật toán để độ sâu là O(log n); tăng `-Xss` chỉ là chữa cháy.**
 
 Nguyên nhân thường là độ sâu đệ quy tỉ lệ với kích thước dữ liệu thật: danh sách dài, cây suy biến thành đường thẳng, dữ liệu vòng lặp không có điều kiện dừng. Java không tối ưu tail call nên không viết lại dạng đệ quy đuôi được. Kèm theo: test với dữ liệu kích thước production và phát hiện chu trình bằng tập visited.
 :::
