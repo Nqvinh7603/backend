@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { api, type InvitePreview } from "@/features/api/client";
 import type { Locale } from "@/lib/i18n";
-import { adminStrings } from "./strings";
+import { adminStrings, roleLabel } from "./strings";
 
 // Trang mở từ link mời: xem lời mời còn dùng được không, rồi sang Google đăng nhập kèm token.
 export function InviteAccept({ locale, token }: { locale: Locale; token: string }) {
@@ -41,7 +41,7 @@ export function InviteAccept({ locale, token }: { locale: Locale; token: string 
         <MailCheck className="size-6" />
       </span>
       <h1 className="text-xl font-bold text-foreground">{text.invite.title}</h1>
-      <p className="text-sm text-muted-foreground">{text.invite.body(text.roles[state.invite.role], state.invite.email)}</p>
+      <p className="text-sm text-muted-foreground">{text.invite.body(roleLabel(text, state.invite.role, state.invite.roleName), state.invite.email)}</p>
       {isMismatch && <p className="bg-destructive/10 px-3 py-2 text-sm text-destructive">{text.invite.mismatch}</p>}
       <Button asChild className="mt-2 h-12 w-full text-sm font-semibold">
         <a href={`/api/auth/login?invite=${encodeURIComponent(token)}`}>{text.invite.accept}</a>

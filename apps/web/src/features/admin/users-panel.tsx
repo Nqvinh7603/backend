@@ -7,26 +7,17 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { api, ApiError, type AdminUser, type Page, type Role, type UserStatus } from "@/features/api/client";
+import { api, type AdminRole, type AdminUser, type Page, type UserStatus } from "@/features/api/client";
 import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { adminStrings } from "./strings";
+import { assignableRoles, byRankDesc, canChangeUserRole, canChangeUserStatus, type Actor } from "./rbac";
+import { adminStrings, roleLabel } from "./strings";
+import { errorMessage } from "./use-resource";
 
-const ROLES: Role[] = ["OWNER", "ADMIN", "EDITOR", "MEMBER"];
-
-// Luật giống Spring Boot, để giao diện không bày lựa chọn chắc chắn bị từ chối (server vẫn là nơi quyết).
-function canManage(actor: Role, target: AdminUser, isSelf: boolean) {
-  if (isSelf || target.role === "OWNER") return false;
-  if (actor === "OWNER") return true;
-  return actor === "ADMIN" && target.role !== "ADMIN";
-}
-
-function grantableRoles(actor: Role): Role[] {
-  return actor === "OWNER" ? ["ADMIN", "EDITOR", "MEMBER"] : ["EDITOR", "MEMBER"];
-}
-
-export function UsersPanel({ locale, currentUserId, currentRole }: { locale: Locale; currentUserId: number; currentRole: Role }) {
+// Danh sách người dùng. Đổi vai trò cần roles.assign, khoá tài khoản cần users.manage, và chỉ với người xếp dưới mình.
+export function UsersPanel({ locale, actor, roles }: { locale: Locale; actor: Actor; roles: AdminRole[] }) {
   const text = adminStrings(locale);
+  const options = assignableRoles(actor, roles);
   const [query, setQuery] = useState("");
   const [role, setRole] = useState<string>("all");
   const [status, setStatus] = useState<string>("all");
@@ -42,7 +33,7 @@ export function UsersPanel({ locale, currentUserId, currentRole }: { locale: Loc
       setPage(await api<Page<AdminUser>>(`/admin/users?${params}`));
       setError(null);
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : String(cause));
+      setError(errorMessage(cause));
     }
   }, [query, role, status]);
 
@@ -51,12 +42,12 @@ export function UsersPanel({ locale, currentUserId, currentRole }: { locale: Loc
     return () => clearTimeout(timer);
   }, [load]);
 
-  async function update(user: AdminUser, change: { role?: Role; status?: UserStatus }) {
+  async function update(user: AdminUser, change: { roleId?: number; status?: UserStatus }) {
     try {
       await api(`/admin/users/${user.id}`, { method: "PATCH", body: change });
       await load();
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : String(cause));
+      setError(errorMessage(cause));
     }
   }
 
@@ -70,20 +61,20 @@ export function UsersPanel({ locale, currentUserId, currentRole }: { locale: Loc
           <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={text.users.search} className="pl-9" />
         </div>
         <Select value={role} onValueChange={setRole}>
-          <SelectTrigger className="h-10 w-44 bg-card">
+          <SelectTrigger aria-label={text.users.role} className="h-10 w-44 bg-card">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">{text.users.allRoles}</SelectItem>
-            {ROLES.map((item) => (
-              <SelectItem key={item} value={item}>
-                {text.roles[item]}
+            {byRankDesc(roles).map((item) => (
+              <SelectItem key={item.id} value={item.key}>
+                {roleLabel(text, item.key, item.name)}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
         <Select value={status} onValueChange={setStatus}>
-          <SelectTrigger className="h-10 w-44 bg-card">
+          <SelectTrigger aria-label={text.users.status} className="h-10 w-44 bg-card">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -95,7 +86,11 @@ export function UsersPanel({ locale, currentUserId, currentRole }: { locale: Loc
         {page && <span className="ml-auto text-sm text-muted-foreground">{text.users.count(page.total)}</span>}
       </div>
 
-      {error && <p className="bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
+      {error && (
+        <p role="alert" className="bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          {error}
+        </p>
+      )}
 
       <div className="overflow-x-auto border border-border bg-card">
         <Table>
@@ -117,8 +112,10 @@ export function UsersPanel({ locale, currentUserId, currentRole }: { locale: Loc
               </TableRow>
             )}
             {page?.items.map((user) => {
-              const isSelf = user.id === currentUserId;
-              const manageable = canManage(currentRole, user, isSelf);
+              const isSelf = user.id === actor.id;
+              const canSetRole = canChangeUserRole(actor, user) && options.length > 0;
+              const canSetStatus = canChangeUserStatus(actor, user);
+              const currentLabel = roleLabel(text, user.role, user.roleName);
               return (
                 <TableRow key={user.id}>
                   <TableCell className="pl-5">
@@ -137,21 +134,27 @@ export function UsersPanel({ locale, currentUserId, currentRole }: { locale: Loc
                     </div>
                   </TableCell>
                   <TableCell>
-                    {manageable ? (
-                      <Select value={user.role} onValueChange={(value) => update(user, { role: value as Role })}>
-                        <SelectTrigger className="h-9 w-40 md:h-9">
+                    {canSetRole ? (
+                      <Select value={String(user.roleId)} onValueChange={(value) => update(user, { roleId: Number(value) })}>
+                        <SelectTrigger aria-label={`${text.users.role}: ${user.name ?? user.email}`} className="h-9 w-44 md:h-9">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          {grantableRoles(currentRole).map((item) => (
-                            <SelectItem key={item} value={item}>
-                              {text.roles[item]}
+                          {/* Vai trò hiện tại có thể chứa quyền mình không có: vẫn hiện để ô chọn không trống, nhưng không chọn lại được. */}
+                          {!options.some((item) => item.id === user.roleId) && (
+                            <SelectItem value={String(user.roleId)} disabled>
+                              {currentLabel}
+                            </SelectItem>
+                          )}
+                          {options.map((item) => (
+                            <SelectItem key={item.id} value={String(item.id)}>
+                              {roleLabel(text, item.key, item.name)}
                             </SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
                     ) : (
-                      <span className="text-sm text-foreground">{text.roles[user.role]}</span>
+                      <span className="text-sm text-foreground">{currentLabel}</span>
                     )}
                   </TableCell>
                   <TableCell>
@@ -162,7 +165,7 @@ export function UsersPanel({ locale, currentUserId, currentRole }: { locale: Loc
                   </TableCell>
                   <TableCell className="text-sm text-muted-foreground tabular-nums">{user.lastLoginAt ? dateFormat.format(new Date(user.lastLoginAt)) : text.users.never}</TableCell>
                   <TableCell className="pr-5 text-right">
-                    {manageable && (
+                    {canSetStatus && (
                       <Button
                         variant="ghost"
                         size="sm"

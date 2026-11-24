@@ -1,13 +1,18 @@
 "use client";
 
 // Gọi Spring Boot qua /api (cùng origin, cookie phiên httpOnly). Lệnh ghi gửi kèm CSRF token đọc từ cookie XSRF-TOKEN.
-export type Role = "OWNER" | "ADMIN" | "EDITOR" | "MEMBER";
+// Vai trò hệ thống; vai trò tuỳ chỉnh có khoá riêng (A-Z, 0-9, _), nên ở mọi chỗ khoá vai trò là string.
+export type SystemRoleKey = "OWNER" | "ADMIN" | "EDITOR" | "MEMBER";
 export type UserStatus = "ACTIVE" | "DISABLED";
-export type AdminUser = { id: number; email: string; name?: string; avatarUrl?: string; role: Role; status: UserStatus; createdAt: string; lastLoginAt?: string };
+export type AdminUser = { id: number; email: string; name?: string; avatarUrl?: string; role: string; roleId: number; roleName?: string; roleRank: number; status: UserStatus; createdAt: string; lastLoginAt?: string };
+// GET /api/admin/roles: vai trò kèm quyền và số thành viên đang giữ.
+export type AdminRole = { id: number; key: string; name: string; description?: string; rank: number; system: boolean; permissions: string[]; members: number };
+// GET /api/admin/permissions: danh mục quyền (mô tả tiếng Anh từ server; tiếng Việt nằm ở strings.ts).
+export type PermissionInfo = { key: string; description: string };
 // Danh sách phân trang của API: trang tính từ 0.
 export type Page<T> = { items: T[]; page: number; size: number; total: number };
-export type Invite = { id: string; invitedByEmail?: string; email: string; role: Role; expiresAt: string; createdAt?: string; acceptedAt?: string; revokedAt?: string; link?: string; status?: "pending" | "accepted" | "revoked" | "expired" | "PENDING" | "ACCEPTED" | "REVOKED" | "EXPIRED" };
-export type InvitePreview = { email: string; role: Role; expiresAt: string };
+export type Invite = { id: string; invitedByEmail?: string; email: string; role: string; roleName?: string; expiresAt: string; createdAt?: string; acceptedAt?: string; revokedAt?: string; link?: string; status?: "pending" | "accepted" | "revoked" | "expired" | "PENDING" | "ACCEPTED" | "REVOKED" | "EXPIRED" };
+export type InvitePreview = { email: string; role: string; roleName?: string; expiresAt: string };
 export type Contribution = {
   id: string;
   type: "FEEDBACK" | "QUESTION";
