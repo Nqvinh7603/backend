@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { hasFileSuffix, isGatedRequest, NEXT_COOKIE, safeNext, SESSION_COOKIE } from "@/features/access/gate";
+import { hasFileSuffix, isGatedRequest, NEXT_COOKIE, normalizeGatePath, safeNext, SESSION_COOKIE } from "@/features/access/gate";
 import { errorPage } from "@/features/access/server/pages";
 import { clientIp, createSlidingWindow } from "@/features/access/server/rate-limit";
 import { createSessionChecker } from "@/features/access/server/session-check";
@@ -7,6 +7,8 @@ import { createSessionChecker } from "@/features/access/server/session-check";
 // Proxy chạy trong tiến trình Node của Next (một container), nên hai bộ nhớ dưới đây sống suốt đời server.
 const checkSession = createSessionChecker({ origin: process.env.API_ORIGIN ?? "http://localhost:8080" });
 const guestViews = createSlidingWindow({ limit: Number(process.env.GUEST_PAGE_LIMIT ?? 120), windowMs: 10 * 60_000 });
+
+const AUTH_PREFIXES = ["/login", "/signup", "/forgot-password", "/reset-password", "/invite"];
 
 // Trang cần đăng nhập: không cho máy tìm kiếm lập chỉ mục, không cho CDN hay trình duyệt dùng chung bản lưu.
 const MEMBER_HEADERS = { "X-Robots-Tag": "noindex, nofollow", "Cache-Control": "private, no-store" };
@@ -78,6 +80,8 @@ export async function proxy(request: NextRequest) {
 // không chậm thêm và cookie giả không lách được giới hạn.
 async function limitGuest(request: NextRequest, sessionId: string | undefined, locale: "vi" | "en") {
   if (request.method !== "GET" && request.method !== "HEAD") return null;
+  // Màn xác thực không tính: trang 429 mời đăng nhập, nên lối đăng nhập phải luôn mở.
+  if (AUTH_PREFIXES.some((prefix) => normalizeGatePath(request.nextUrl.pathname).startsWith(prefix))) return null;
   const weight = request.headers.get("sec-fetch-dest") === "empty" ? 0.2 : 1;
   const decision = guestViews.hit(clientIp(request.headers), weight);
   if (decision.allowed) return null;

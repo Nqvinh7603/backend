@@ -4,10 +4,10 @@ import type { Locale } from "@/lib/i18n";
 // Email + mật khẩu (Spring Boot gửi thư xác nhận) đứng cạnh Google; lần đăng nhập Google đầu tiên cũng tạo tài khoản.
 const strings = {
   vi: {
-    login: { title: "Đăng nhập", lead: "Tiếp tục lộ trình, thẻ ôn và chuỗi ngày học của bạn trên mọi máy.", switchText: "Chưa có tài khoản?", switchLink: "Tạo tài khoản", submit: "Đăng nhập", submitting: "Đang đăng nhập…" },
-    signup: { title: "Tạo tài khoản", lead: "Một tài khoản để lưu tiến độ, thẻ ôn và bài đã lưu.", switchText: "Đã có tài khoản?", switchLink: "Đăng nhập", submit: "Tạo tài khoản", submitting: "Đang tạo tài khoản…" },
+    login: { title: "Đăng nhập", lead: "Học tiếp từ chỗ bạn dừng lần trước.", switchText: "Chưa có tài khoản?", switchLink: "Tạo tài khoản", submit: "Đăng nhập", submitting: "Đang đăng nhập…" },
+    signup: { title: "Tạo tài khoản", lead: "Miễn phí. Tiến độ học được lưu cho bạn trên mọi thiết bị.", switchText: "Đã có tài khoản?", switchLink: "Đăng nhập", submit: "Tạo tài khoản", submitting: "Đang tạo tài khoản…" },
     forgot: { title: "Quên mật khẩu", lead: "Nhập email đã đăng ký, liên kết đặt lại mật khẩu sẽ được gửi tới đó.", submit: "Gửi liên kết", submitting: "Đang gửi…", back: "Quay lại đăng nhập" },
-    reset: { title: "Đặt mật khẩu mới", lead: "Mật khẩu mới thay mật khẩu cũ ngay khi bạn lưu.", submit: "Lưu mật khẩu", submitting: "Đang lưu…" },
+    reset: { title: "Đặt mật khẩu mới", lead: "Mật khẩu mới có hiệu lực ngay khi bạn lưu.", submit: "Lưu mật khẩu", submitting: "Đang lưu…" },
     fields: {
       name: "Họ và tên",
       namePlaceholder: "Nhập họ và tên",
@@ -33,7 +33,7 @@ const strings = {
     or: "hoặc",
     google: "Tiếp tục với Google",
     locked: "Phần này dành cho thành viên. Đăng nhập miễn phí để mở lộ trình, thẻ ôn, phỏng vấn thử và mô phỏng.",
-    terms: "Site chỉ lưu tên, email và ảnh đại diện để giữ tiến độ học. Không đăng gì lên tài khoản Google của bạn.",
+    terms: "Tài khoản chỉ dùng để đăng nhập và lưu tiến độ học của bạn.",
     results: {
       invalid: "Email hoặc mật khẩu không đúng.",
       unverifiedTitle: "Email này chưa được xác nhận",
@@ -68,17 +68,18 @@ const strings = {
     } as Record<string, string>,
     verified: "Đã xác nhận email. Bạn đã đăng nhập.",
     dismiss: "Đóng",
-    flow: {
-      label: "Bấm nút thì chuyện gì xảy ra",
-      steps: ["Trình duyệt", "API", "Mật khẩu băm", "Phiên"],
-      body: "Mật khẩu đi qua HTTPS, API so với bản băm đã lưu rồi mở phiên trong cookie HttpOnly. Không ai đọc được mật khẩu gốc.",
+    brand: {
+      name: "Sổ ôn Backend",
+      value: "Ôn phỏng vấn Java backend, từ Junior tới Senior.",
+      benefits: ["Lộ trình tám chặng, học theo đúng thứ tự", "Thẻ ôn và câu hỏi phỏng vấn cho từng bài", "Phỏng vấn thử và mô phỏng hệ thống chạy thật"],
+      copyright: "© 2026 Nguyễn Quang Vinh",
     },
   },
   en: {
-    login: { title: "Sign in", lead: "Pick up your roadmap, review cards and study streak on any device.", switchText: "No account yet?", switchLink: "Create one", submit: "Sign in", submitting: "Signing in…" },
-    signup: { title: "Create an account", lead: "One account to keep your progress, review cards and saved posts.", switchText: "Already have an account?", switchLink: "Sign in", submit: "Create account", submitting: "Creating account…" },
+    login: { title: "Sign in", lead: "Continue where you left off.", switchText: "No account yet?", switchLink: "Create one", submit: "Sign in", submitting: "Signing in…" },
+    signup: { title: "Create an account", lead: "Free. Your progress is saved on every device.", switchText: "Already have an account?", switchLink: "Sign in", submit: "Create account", submitting: "Creating account…" },
     forgot: { title: "Forgot password", lead: "Enter the email you signed up with and we'll send a reset link there.", submit: "Send link", submitting: "Sending…", back: "Back to sign in" },
-    reset: { title: "Set a new password", lead: "The new password replaces the old one as soon as you save.", submit: "Save password", submitting: "Saving…" },
+    reset: { title: "Set a new password", lead: "Your new password works as soon as you save it.", submit: "Save password", submitting: "Saving…" },
     fields: {
       name: "Full name",
       namePlaceholder: "Enter your name",
@@ -104,7 +105,7 @@ const strings = {
     or: "or",
     google: "Continue with Google",
     locked: "This part is for members. Sign in free to unlock the roadmap, review cards, mock interviews and simulations.",
-    terms: "We only keep your name, email and avatar to save your progress. Nothing is posted to your Google account.",
+    terms: "Your account is only used to sign you in and save your progress.",
     results: {
       invalid: "Wrong email or password.",
       unverifiedTitle: "This email isn't confirmed yet",
@@ -139,10 +140,11 @@ const strings = {
     } as Record<string, string>,
     verified: "Email confirmed. You're signed in.",
     dismiss: "Dismiss",
-    flow: {
-      label: "What happens when you click",
-      steps: ["Browser", "API", "Hashed password", "Session"],
-      body: "Your password travels over HTTPS, the API checks it against the stored hash, then starts a session in an HttpOnly cookie. Nobody can read the original password.",
+    brand: {
+      name: "Backend Notebook",
+      value: "Prepare for Java backend interviews, from junior to senior.",
+      benefits: ["An eight-stage roadmap, in the right order", "Review cards and interview questions for every post", "Mock interviews and live system simulations"],
+      copyright: "© 2026 Nguyen Quang Vinh",
     },
   },
 };

@@ -283,6 +283,8 @@ async function main() {
     expect(firstRefusal === 121, `guest rate limit: first 429 should be view #121, got ${firstRefusal || "none"}`);
     const member = await request("/about/", { headers: { "cf-connecting-ip": ip, ...sessionCookie(memberSession) }, follow: 0 });
     expect(member.status === 200, `signed-in user on a limited IP should still get 200, got ${member.status}`);
+    const login = await request("/login/", { headers: { "cf-connecting-ip": ip }, follow: 0 });
+    expect(login.status === 200, `the login page should stay open for a rate-limited guest, got ${login.status}`);
     const fake = await request("/about/", { headers: { "cf-connecting-ip": ip, ...sessionCookie("x") }, follow: 0 });
     expect(fake.status === 429, `fake cookie should not bypass the guest limit, got ${fake.status}`);
   }

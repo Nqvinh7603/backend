@@ -63,6 +63,11 @@ export function SignupForm({ locale }: { locale: Locale }) {
 
   return (
     <>
+      {/* Nút Google đọc ?next= nên cần ranh giới Suspense riêng; form vẫn dựng sẵn trên server. */}
+      <Suspense>
+        <GoogleButton label={text.google} query={optInQuery(notifyNewPosts, locale)} />
+      </Suspense>
+      <OrDivider label={text.or} />
       <form onSubmit={submit} noValidate className="flex flex-col gap-5">
         {problem && (
           <FormNotice tone="error" icon={<TriangleAlert />}>
@@ -87,11 +92,6 @@ export function SignupForm({ locale }: { locale: Locale }) {
           {isSending ? text.signup.submitting : text.signup.submit}
         </Button>
       </form>
-      <OrDivider label={text.or} />
-      {/* Nút Google đọc ?next= nên cần ranh giới Suspense riêng; form vẫn dựng sẵn trên server. */}
-      <Suspense>
-        <GoogleButton label={text.google} query={optInQuery(notifyNewPosts, locale)} />
-      </Suspense>
     </>
   );
 }

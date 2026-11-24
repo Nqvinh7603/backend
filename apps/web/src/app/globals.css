@@ -245,13 +245,3 @@ html[data-sidebar="collapsed"] .shell-sidebar nav { padding-top: 3.5rem; }
   .pile-rise { transform-origin: bottom center; animation: pile-rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 }
 @keyframes pile-rise { from { transform: scaleY(0); } to { transform: scaleY(1); } }
-/* Màn đăng nhập: một gói tin đi trình duyệt → Google → API → phiên rồi lặp lại. Giảm chuyển động thì đứng yên ở đầu. */
-@media (prefers-reduced-motion: no-preference) {
-  .auth-packet { animation: auth-packet 3.2s cubic-bezier(0.6, 0, 0.4, 1) infinite; }
-}
-@keyframes auth-packet {
-  0%, 8% { left: calc(12.5% - 4px); }
-  30%, 38% { left: calc(37.5% - 4px); }
-  60%, 68% { left: calc(62.5% - 4px); }
-  90%, 100% { left: calc(87.5% - 4px); }
-}

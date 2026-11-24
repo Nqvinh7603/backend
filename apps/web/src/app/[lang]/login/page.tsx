@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AuthError } from "@/features/auth/auth-error";
-import { AuthScreen } from "@/features/auth/auth-screen";
+import { AuthScreen, SwitchLink } from "@/features/auth/auth-screen";
 import { LockedNotice } from "@/features/auth/locked-notice";
 import { LoginForm } from "@/features/auth/login-form";
 import { authStrings } from "@/features/auth/strings";
@@ -23,18 +22,11 @@ export default async function LoginPage({ params }: PageProps<"/[lang]/login">) 
       locale={lang}
       title={text.login.title}
       lead={text.login.lead}
-      withTrace
-      footer={
-        <>
-          {text.login.switchText}{" "}
-          <Link href={localePath(lang, "/signup/")} className="font-semibold text-primary underline-offset-4 hover:underline">
-            {text.login.switchLink}
-          </Link>
-        </>
-      }
+      footer={<SwitchLink text={text.login.switchText} link={text.login.switchLink} href={localePath(lang, "/signup/")} />}
+      note={text.terms}
     >
       <Suspense>
-        <div className="flex flex-col gap-4 empty:hidden">
+        <div className="mb-6 flex flex-col gap-4 empty:hidden">
           <LockedNotice text={text.locked} />
           <AuthError messages={text.errors} />
         </div>

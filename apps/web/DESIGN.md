@@ -15,7 +15,7 @@ Chủ dự án: bản cũ "nặc mùi AI", "không tinh giản", muốn "góc c�
 - **Danh sách là dòng kẻ, không là card.** Lộ trình, thư viện, mục lục sách, dự án, kinh nghiệm: `border-y` + `divide-y`. Khối cần khung (mô phỏng, phiên ôn, form) là một khung kẻ tóc `border border-border bg-card`.
 - **Khối code là cửa sổ** (chủ dự án chốt 24/11): thanh trên có ba chấm nhạt, tên ngôn ngữ viết hoa ngắn (JAVA, YAML, BASH…) hoặc tên file từ `title="…"`, nút Chép / Đã chép bên phải (`features/posts/server/code-window.ts`, `components/code-copy.tsx`). Mermaid không thành cửa sổ.
 - **Khung hình:** sơ đồ, mô phỏng, code nằm trong khung kẻ tóc, nhãn nhỏ ở góc (`figure-frame`, `figure-label`, chữ mono chỉ ở đây và trong nhật ký).
-- **Một chỗ táo bạo mỗi màn:** trang chủ là mô phỏng ví điện tử chạy thật; lộ trình là trace tám span vẽ lần lượt; ôn thẻ là chồng thẻ năm hộp Leitner dựng lên; đăng nhập là một gói tin chạy qua bốn chặng. Mọi chuyển động tắt khi `prefers-reduced-motion`.
+- **Một chỗ táo bạo mỗi màn:** trang chủ là mô phỏng ví điện tử chạy thật; lộ trình là trace tám span vẽ lần lượt; ôn thẻ là chồng thẻ năm hộp Leitner dựng lên. Màn đăng nhập không có chỗ táo bạo (chủ dự án 25/11: sơ đồ "bấm nút thì chuyện gì xảy ra" thiếu chuyên nghiệp). Mọi chuyển động tắt khi `prefers-reduced-motion`.
 - **Cấm (mùi AI):** vạch màu đầu card, pill khắp nơi, viền trái màu dày cho khối chú thích, nhãn IN HOA trên tiêu đề, chuỗi meta nối bằng `·`, card bo góc giống hệt nhau cùng một bóng mờ, gradient trang trí. Không chữ nhấn màu gạch chân trong tiêu đề, không nhãn HOT/NEW.
 
 ## Token
@@ -61,11 +61,12 @@ Khối "Nhớ nhanh" (tóm tắt đầu bài) là nền nhạt, icon đánh dấ
 | Phỏng vấn thử | A: thiết lập là một câu | bắt đầu nhanh, đọc là hiểu buổi phỏng vấn |
 | Mô phỏng | B: kiểu debugger | chữ của bước nằm cạnh gói đang chạy |
 | Về tác giả | A: cột danh tính dính trái | CV, GitHub luôn trong tầm tay |
-| Đăng nhập / Đăng ký | A: một cột giữa + trace đăng nhập | form email + mật khẩu là chính, Google dưới "hoặc"; chuyển động nói đúng việc sắp xảy ra |
+| Đăng nhập / Đăng ký | B: form một cột bên phải, từ lg thêm dải thương hiệu tĩnh bên trái (đổi 25/11) | chủ dự án thấy sơ đồ + giải thích kỹ thuật thiếu chuyên nghiệp; Google lên đầu, rồi "hoặc", rồi email + mật khẩu |
 | Quản trị | A: tab gạch dưới + bảng phẳng | bảng cần bề ngang |
 
 ## Màn xác thực (theo evon `layouts/form.md`)
-- Một cột `max-w-[26rem]` giữa trang, không viền; logo, tiêu đề, câu dẫn, form; ô và nút `h-12`, nhãn trên ô, placeholder hướng dẫn.
+- Khung chung `features/auth/auth-screen.tsx` cho /login, /signup, /forgot-password, /reset-password, /invite: form một cột `max-w-[26rem]`, không viền; dưới lg logo nằm trên tiêu đề. Từ lg thêm dải trái `bg-card` kẻ phải: logo + tên site, một câu giá trị, ba lợi ích có dấu tích, © ở đáy. Không sơ đồ, không số liệu, không chuyển động, không giải thích kỹ thuật.
+- Thứ tự: thông báo (bị khoá / lỗi Google) → nút Google → "hoặc" → email, mật khẩu → nút chính → dòng chuyển màn ("Chưa có tài khoản? Tạo tài khoản") → một dòng nhỏ về dữ liệu. Ô và nút `h-12`, nhãn trên ô, placeholder hướng dẫn. Chưa có trang điều khoản / quyền riêng tư nên dòng nhỏ không dẫn link.
 - Gợi ý và câu lỗi nằm dưới ô (lỗi thay gợi ý); lỗi chung là khối nền đỏ nhạt trên form; "Quên mật khẩu?" ở hàng nhãn, đứng sau ô trong DOM.
 - Có nút mắt hiện mật khẩu; không ô nhập lại, không "ghi nhớ đăng nhập" (cần backend đổi thời hạn phiên).
 - Luồng: /login → /forgot-password (202 trung tính) → thư → /reset-password/?token= (204 xong, 410 xin liên kết mới); /signup → 202 "kiểm tra hộp thư" → thư → /?login=verified (băng xanh ở trang chủ).
