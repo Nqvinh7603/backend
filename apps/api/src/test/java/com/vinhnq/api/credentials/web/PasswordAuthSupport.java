@@ -19,7 +19,8 @@ abstract class PasswordAuthSupport extends IntegrationTestSupport {
 
 	static final String RESET_LINK = "http://localhost:3000/reset-password/?token=";
 
-	protected final String clientIp = "203.0.113." + (UUID.randomUUID().hashCode() & 0xff);
+	/** Unique per test instance: login_attempt rows persist across tests, so a shared IP would leak failures. */
+	protected final String clientIp = "test-" + UUID.randomUUID();
 
 	ResultActions register(String email, String password, String name) throws Exception {
 		return postJson("/api/auth/register",
