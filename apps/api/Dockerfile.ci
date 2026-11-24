@@ -1,0 +1,16 @@
+# Image của CI: chỉ đóng gói jar đã build và test ở bước trước (không tải Maven, không biên dịch lại).
+# Build context là thư mục các layer đã tách: java -Djarmode=tools -jar target/api-*.jar extract --layers --launcher --destination target/layers
+# Dockerfile đầy đủ (tự build từ mã nguồn) vẫn là apps/api/Dockerfile, dùng khi build ở máy.
+FROM eclipse-temurin:25-jre-alpine
+RUN addgroup -S app && adduser -S -G app app
+WORKDIR /app
+COPY dependencies/ ./
+COPY spring-boot-loader/ ./
+COPY snapshot-dependencies/ ./
+COPY application/ ./
+USER app
+EXPOSE 8080
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=70 -XX:+UseSerialGC -Xss512k"
+HEALTHCHECK --interval=30s --timeout=3s --start-period=60s --retries=3 \
+  CMD wget -q -O /dev/null http://127.0.0.1:8080/api/actuator/health || exit 1
+ENTRYPOINT ["java", "org.springframework.boot.loader.launch.JarLauncher"]

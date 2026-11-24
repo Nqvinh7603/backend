@@ -1,32 +1,58 @@
 name: Platform
 
-# Nền tảng mới (apps/web Next.js + apps/api Spring Boot).
-# Test và build image chạy trên máy GitHub (VPS 2 GB không đủ RAM để build cả hai);
-# push lên main thì đẩy image lên GHCR rồi runner trên VPS kéo về và chạy docker compose.
+# Nền tảng (apps/web Next.js + apps/api Spring Boot).
+# - Chỉ build app có thay đổi (paths-filter); app còn lại giữ image đang chạy.
+# - Mỗi app build và test một lần trên máy GitHub; Docker chỉ đóng gói kết quả (Dockerfile.ci), không build lại.
+# - Push lên main: đẩy image lên GHCR, runner trên VPS đổi tag của app vừa build rồi docker compose up.
 on:
   pull_request:
-    paths: ["apps/**", "src/content/**", "src/data/**", "src/lib/i18n.ts", "infra/**", ".github/workflows/platform.yml"]
+    paths: ["apps/**", "src/content/**", "src/data/**", "src/lib/i18n.ts", "src/lib/taxonomy.ts", "infra/**", ".github/workflows/platform.yml"]
   push:
     branches: [main]
-    paths: ["apps/**", "src/content/**", "src/data/**", "src/lib/i18n.ts", "infra/**", ".github/workflows/platform.yml"]
+    paths: ["apps/**", "src/content/**", "src/data/**", "src/lib/i18n.ts", "src/lib/taxonomy.ts", "infra/**", ".github/workflows/platform.yml"]
   workflow_dispatch:
 
 permissions:
   contents: read
   packages: write
+  pull-requests: read
 
 concurrency:
   group: platform-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  IMAGE_TAG: ${{ github.sha }}
+  TAG: ${{ github.sha }}
   PUSH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
 
 jobs:
-  web:
+  changes:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    outputs:
+      web: ${{ steps.filter.outputs.web == 'true' || github.event_name == 'workflow_dispatch' }}
+      api: ${{ steps.filter.outputs.api == 'true' || github.event_name == 'workflow_dispatch' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          filters: |
+            web:
+              - "apps/web/**"
+              - "src/content/**"
+              - "src/data/**"
+              - "src/lib/i18n.ts"
+              - "src/lib/taxonomy.ts"
+              - ".github/workflows/platform.yml"
+            api:
+              - "apps/api/**"
+              - ".github/workflows/platform.yml"
+
+  web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: apps/web
@@ -38,9 +64,27 @@ jobs:
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
       - run: npm ci --no-audit --no-fund
+      # Cache build của Next giữa các lần chạy: chỉ biên dịch lại phần đổi.
+      - uses: actions/cache@v6
+        with:
+          path: apps/web/.next/cache
+          key: next-${{ hashFiles('apps/web/package-lock.json') }}-${{ hashFiles('apps/web/src/**', 'src/content/**', 'src/data/**') }}
+          restore-keys: next-${{ hashFiles('apps/web/package-lock.json') }}-
       - run: npm run typecheck
       - run: npm run check:arch
+      - run: npm run test --if-present
+      # Luật chuyển tiếp /api/* được ghi lúc build: trỏ vào service "api" trong docker compose.
       - run: npx next build
+        env:
+          API_ORIGIN: http://api:8080
+      - name: Assemble image context
+        run: |
+          rm -rf "$RUNNER_TEMP/web-image" && mkdir -p "$RUNNER_TEMP/web-image"
+          cp -R .next/standalone/. "$RUNNER_TEMP/web-image/"
+          mkdir -p "$RUNNER_TEMP/web-image/apps/web/.next"
+          cp -R .next/static "$RUNNER_TEMP/web-image/apps/web/.next/static"
+          cp -R public "$RUNNER_TEMP/web-image/apps/web/public"
+          cp -R ../../src/content/posts "$RUNNER_TEMP/web-image/content"
       - uses: docker/login-action@v4
         if: env.PUSH == 'true'
         with:
@@ -49,14 +93,16 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/build-push-action@v7
         with:
-          context: .
-          file: apps/web/Dockerfile
+          context: ${{ runner.temp }}/web-image
+          file: apps/web/Dockerfile.ci
           push: ${{ env.PUSH == 'true' }}
-          tags: ghcr.io/nqvinh7603/sob-web:${{ env.IMAGE_TAG }}
+          tags: ghcr.io/nqvinh7603/sob-web:${{ env.TAG }}
 
   api:
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: apps/api
@@ -67,7 +113,9 @@ jobs:
           distribution: temurin
           java-version: 25
           cache: maven
+      # verify = test (Testcontainers, ArchUnit) + đóng jar; jar này đi thẳng vào image.
       - run: ./mvnw -B -q verify
+      - run: java -Djarmode=tools -jar target/api-*.jar extract --layers --launcher --destination target/layers
       - uses: docker/login-action@v4
         if: env.PUSH == 'true'
         with:
@@ -76,13 +124,18 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/build-push-action@v7
         with:
-          context: apps/api
+          context: apps/api/target/layers
+          file: apps/api/Dockerfile.ci
           push: ${{ env.PUSH == 'true' }}
-          tags: ghcr.io/nqvinh7603/sob-api:${{ env.IMAGE_TAG }}
+          tags: ghcr.io/nqvinh7603/sob-api:${{ env.TAG }}
 
   deploy:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: [web, api]
+    needs: [changes, web, api]
+    # Chạy khi ít nhất một app vừa build xong và không job nào lỗi (job bị bỏ qua vì không đổi là bình thường).
+    if: >-
+      always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+      && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+      && (needs.web.result == 'success' || needs.api.result == 'success')
     runs-on: [self-hosted, vps]
     timeout-minutes: 15
     steps:
@@ -92,10 +145,14 @@ jobs:
       - name: Pull and start
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WEB_BUILT: ${{ needs.web.result == 'success' }}
+          API_BUILT: ${{ needs.api.result == 'success' }}
         run: |
           echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=${IMAGE_TAG}/" ~/sob/.env
-          docker compose -p sob --env-file ~/sob/.env -f infra/compose.yml pull
+          set_tag() { grep -q "^$1=" ~/sob/.env && sed -i "s/^$1=.*/$1=$TAG/" ~/sob/.env || echo "$1=$TAG" >> ~/sob/.env; }
+          [ "$WEB_BUILT" = "true" ] && set_tag WEB_TAG
+          [ "$API_BUILT" = "true" ] && set_tag API_TAG
+          docker compose -p sob --env-file ~/sob/.env -f infra/compose.yml pull web api
           docker compose -p sob --env-file ~/sob/.env -f infra/compose.yml up -d --remove-orphans
           docker image prune -f --filter "until=72h"
       - name: Smoke test
@@ -105,7 +162,7 @@ jobs:
               && docker compose -p sob --env-file ~/sob/.env -f infra/compose.yml exec -T web wget -qO- http://api:8080/api/actuator/health | grep -q UP; then
               echo "web and api are up"; exit 0
             fi
-            sleep 5
+            sleep 3
           done
           docker compose -p sob --env-file ~/sob/.env -f infra/compose.yml ps
           docker compose -p sob --env-file ~/sob/.env -f infra/compose.yml logs --tail 50 api web
