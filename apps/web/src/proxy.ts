@@ -14,9 +14,8 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(url, 303);
   }
   if (!pathname.endsWith("/")) {
-    const url = request.nextUrl.clone();
-    url.pathname = `${pathname}/`;
-    return NextResponse.redirect(url, 308);
+    // Dựng URL bằng chuỗi: nextUrl.clone() theo cấu hình trailingSlash lại bỏ dấu / cuối, sinh vòng chuyển hướng.
+    return NextResponse.redirect(new URL(`${pathname}/${request.nextUrl.search}`, request.url), 308);
   }
   const isEnglish = pathname === "/en" || pathname.startsWith("/en/");
   const path = isEnglish ? pathname.slice(3) || "/" : pathname;
