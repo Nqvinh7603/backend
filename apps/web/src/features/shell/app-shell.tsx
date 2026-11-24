@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { CurrentUserProvider, useCurrentUser } from "@/features/auth/current-user";
 import { BrandBadge } from "@/features/brand/logo";
+import { useProgressSync } from "@/features/progress/use-progress";
 import { cn } from "@/lib/utils";
 import type { Locale, Strings } from "@/lib/i18n";
 import { LanguageSwitch } from "./language-switch";
@@ -34,6 +35,8 @@ export function AppShell(props: Props) {
 }
 
 function Shell({ locale, labels, searchItems, children }: Props) {
+  // Đồng bộ tiến độ với tài khoản ở mọi trang, không chỉ ở màn Ôn thẻ.
+  useProgressSync();
   const pathname = stripLocale(usePathname());
   const groups = navGroups(locale, labels.menu);
   const current = activeKey(groups, pathname);
