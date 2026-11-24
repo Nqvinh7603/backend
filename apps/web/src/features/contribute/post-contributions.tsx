@@ -101,7 +101,7 @@ function ContributeDialog({ locale, slug, levels }: { locale: Locale; slug: stri
         </DialogHeader>
         {!user ? (
           <Button asChild className="h-11 rounded-xl">
-            <a href="/api/auth/login">
+            <a href={locale === "vi" ? "/login/" : "/en/login/"}>
               <LogIn />
               {text.signInButton}
             </a>

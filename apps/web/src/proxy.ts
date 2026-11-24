@@ -4,6 +4,14 @@ import { NextResponse, type NextRequest } from "next/server";
 // Route thật nằm dưới app/[lang], nên đường dẫn không có /en được viết lại ngầm sang /vi.
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  // Spring Boot trả lỗi đăng nhập về /?login=<mã>; hiện lỗi đó ở trang đăng nhập (trừ login=verified: đã vào được).
+  const loginCode = request.nextUrl.searchParams.get("login");
+  if (loginCode && loginCode !== "verified" && (pathname === "/" || pathname === "/en/")) {
+    const url = request.nextUrl.clone();
+    url.pathname = pathname === "/" ? "/login/" : "/en/login/";
+    url.search = `?error=${encodeURIComponent(loginCode)}`;
+    return NextResponse.redirect(url, 303);
+  }
   if (!pathname.endsWith("/")) {
     const url = request.nextUrl.clone();
     url.pathname = `${pathname}/`;

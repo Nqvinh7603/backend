@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { signOut, useCurrentUser } from "@/features/auth/current-user";
 
-export type UserMenuLabels = { signIn: string; signOut: string };
+export type UserMenuLabels = { signIn: string; signOut: string; loginHref: string };
 
 // Chưa đăng nhập: nút Đăng nhập (sang Google qua Spring Boot). Đã đăng nhập: avatar và menu.
 export function UserMenu({ labels }: { labels: UserMenuLabels }) {
@@ -15,7 +15,7 @@ export function UserMenu({ labels }: { labels: UserMenuLabels }) {
   if (!user) {
     return (
       <Button asChild size="sm" className="ml-1 h-9 rounded-xl px-2.5 sm:px-3.5">
-        <a href="/api/auth/login" aria-label={labels.signIn}>
+        <a href={labels.loginHref} aria-label={labels.signIn}>
           <LogIn className="sm:hidden" />
           <span className="max-sm:hidden">{labels.signIn}</span>
         </a>
