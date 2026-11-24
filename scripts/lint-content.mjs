@@ -112,6 +112,7 @@ function lint(source, locale) {
   const proseTypes = new Set(["para", "item"]);
   for (const b of list) {
     if (!proseTypes.has(b.type)) continue;
+    if (/^\*\*[^*]+\*\* (series|cụm bài)/i.test(b.text) || /^Cụm bài \*\*/.test(b.text)) continue; // dòng điều hướng cụm bài
     const ss = sentences(b.text);
     for (const s of ss) if (words(s) > LIMITS.sentenceWords) add("longSentence", b.line, `${words(s)} từ: ${s.slice(0, 70)}…`);
     if (b.type === "para" && ss.length > LIMITS.paragraphSentences) add("longParagraph", b.line, `${ss.length} câu`);
@@ -137,7 +138,7 @@ function lint(source, locale) {
     const body = [];
     for (let i = start + 1; i < list.length && list[i].ctx.includes("interview"); i++) body.push(list[i]);
     const first = body[0];
-    if (!first || first.type !== "para" || !/^\*\*[^*]+\*\*$/.test(first.text.trim())) add("interviewShape", q.line, "chưa mở bằng một câu trả lời in đậm");
+    if (!first || first.type !== "para" || !/^\*\*[^*]+\*\*$/.test(first.text.trim().replace(/`[^`]*`/g, "CODE"))) add("interviewShape", q.line, "chưa mở bằng một câu trả lời in đậm");
     else if (sentences(first.text).length > 1) add("interviewShape", q.line, "câu trả lời in đậm dài hơn một câu");
     const rest = body.slice(1).filter((b) => proseTypes.has(b.type) || b.type === "code" || b.type === "table");
     const lines = rest.reduce((n, b) => n + (b.type === "para" ? sentences(b.text).length : 1), 0);
