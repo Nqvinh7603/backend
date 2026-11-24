@@ -24,7 +24,7 @@ export default async function AboutPage({ params }: PageProps<"/[lang]/about">) 
 
   return (
     <div className="px-4 py-8 sm:px-8 lg:py-12">
-      <div className="grid max-w-[1140px] gap-10 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-14">
+      <div className="mx-auto grid max-w-[1140px] gap-10 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-14">
         {/* Cột danh tính dính bên trái: ảnh, tên, vai trò, liên kết luôn trong tầm tay khi đọc kinh nghiệm. */}
         <aside className="lg:sticky lg:top-20 lg:self-start">
           <Image src={profile.avatar} alt={profile.name[lang]} width={128} height={128} priority className="size-28 border border-border object-cover" />

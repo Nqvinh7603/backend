@@ -41,7 +41,7 @@ export default async function BookChapterPage({ params }: PageProps<"/[lang]/boo
 
   return (
     <div className="px-4 py-8 sm:px-8 lg:py-10">
-      <div className="grid max-w-[1180px] gap-10 lg:grid-cols-[15rem_minmax(0,1fr)] xl:gap-14">
+      <div className="mx-auto grid max-w-[1180px] gap-10 lg:grid-cols-[15rem_minmax(0,1fr)] xl:gap-14">
         <aside className="hidden lg:block">
           <ChapterToc chapters={chapters} currentId={chapter.id} title={text.toc} tocHref={tocHref} chapterHref={chapterHref} />
         </aside>

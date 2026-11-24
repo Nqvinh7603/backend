@@ -19,7 +19,7 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
 
   return (
     <div className="px-4 py-8 sm:px-8 lg:py-12">
-      <div className="max-w-[1240px]">
+      <div className="mx-auto max-w-[1240px]">
         <Suspense>
           <VerifiedNotice message={authStrings(lang).verified} dismissLabel={authStrings(lang).dismiss} />
         </Suspense>

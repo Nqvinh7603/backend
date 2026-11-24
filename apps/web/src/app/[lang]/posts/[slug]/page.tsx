@@ -39,7 +39,7 @@ export default async function PostPage({ params }: PageProps<"/[lang]/posts/[slu
 
   return (
     <article className="px-4 py-8 sm:px-8 lg:py-10">
-      <div className="grid max-w-[1140px] gap-12 xl:grid-cols-[minmax(0,45rem)_15rem] 2xl:gap-16">
+      <div className="mx-auto grid max-w-[1140px] gap-12 xl:grid-cols-[minmax(0,45rem)_15rem] 2xl:gap-16">
         <div className="min-w-0">
           <header>
             <TechCover family={postCoverFamily(slug, post.tags, stage?.id)} className="aspect-[12/5] border border-border" priority />

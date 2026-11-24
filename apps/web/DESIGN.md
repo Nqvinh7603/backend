@@ -52,7 +52,7 @@ Khối "Nhớ nhanh" (tóm tắt đầu bài) là nền nhạt, icon đánh dấ
 | Khung app | A: sidebar trên nền trang, kẻ tóc | 11 điểm đến, đọc và luyện xen nhau: menu phải luôn thấy |
 | Trang chủ | A: mô phỏng là sân khấu, lộ trình là trace | điểm khác biệt hiện ngay màn đầu; trace nói thứ tự + khối lượng trong 8 dòng |
 | Bài viết | A: cột đọc 720px, bìa trên tiêu đề, mục lục dính phải có vạch tiến độ | không thêm cột trái thứ hai; dưới xl mục lục gập ở đầu bài |
-| Thư viện | A: tìm trước, dòng ngang có ảnh bìa nhỏ | 168 bài, so bằng tiêu đề, mô tả, thời gian, cấp độ |
+| Thư viện | A: tìm trước, dòng ngang có ảnh bìa nhỏ, 24 bài/trang (`?page=`) | 168 bài, so bằng tiêu đề, mô tả, thời gian, cấp độ; phân trang `‹ 1 2 3 4 5 … 7 ›`, dưới sm `‹ 2 / 7 ›` |
 | Lộ trình | A: trace tổng quan rồi từng chặng | thấy cả đường đi trước khi mở bài |
 | Sách | A: mục lục kiểu sách + Đọc tiếp | sách đọc theo thứ tự |
 | Chương sách | A: mục lục chương trái, trang tóm tắt phẳng | giữ vị trí đang đọc |
@@ -60,8 +60,14 @@ Khối "Nhớ nhanh" (tóm tắt đầu bài) là nền nhạt, icon đánh dấ
 | Phỏng vấn thử | A: thiết lập là một câu | bắt đầu nhanh, đọc là hiểu buổi phỏng vấn |
 | Mô phỏng | B: kiểu debugger | chữ của bước nằm cạnh gói đang chạy |
 | Về tác giả | A: cột danh tính dính trái | CV, GitHub luôn trong tầm tay |
-| Đăng nhập / Đăng ký | A: một cột giữa + trace đăng nhập | một nút Google, chuyển động nói đúng việc sắp xảy ra |
+| Đăng nhập / Đăng ký | A: một cột giữa + trace đăng nhập | form email + mật khẩu là chính, Google dưới "hoặc"; chuyển động nói đúng việc sắp xảy ra |
 | Quản trị | A: tab gạch dưới + bảng phẳng | bảng cần bề ngang |
 
+## Màn xác thực (theo evon `layouts/form.md`)
+- Một cột `max-w-[26rem]` giữa trang, không viền; logo, tiêu đề, câu dẫn, form; ô và nút `h-12`, nhãn trên ô, placeholder hướng dẫn.
+- Gợi ý và câu lỗi nằm dưới ô (lỗi thay gợi ý); lỗi chung là khối nền đỏ nhạt trên form; "Quên mật khẩu?" ở hàng nhãn, đứng sau ô trong DOM.
+- Có nút mắt hiện mật khẩu; không ô nhập lại, không "ghi nhớ đăng nhập" (cần backend đổi thời hạn phiên).
+- Luồng: /login → /forgot-password (202 trung tính) → thư → /reset-password/?token= (204 xong, 410 xin liên kết mới); /signup → 202 "kiểm tra hộp thư" → thư → /?login=verified (băng xanh ở trang chủ).
+
 ## Màn đã dựng
-Trang chủ, Lộ trình, Bài viết, Thư viện (lọc trên URL), Sách tóm tắt + chương, Ôn thẻ (Leitner), Phỏng vấn thử, Mô phỏng hệ thống (12 luồng), Về tác giả, Đăng nhập / Đăng ký, Quản trị (người dùng, lời mời, đóng góp, cài đặt, nhật ký), Nhận lời mời. Còn giữ chỗ (dùng `ComingSoon`): Dự án MiniWallet, Tiến độ, Đã lưu.
+Trang chủ, Lộ trình, Bài viết, Thư viện (lọc trên URL), Sách tóm tắt + chương, Ôn thẻ (Leitner), Phỏng vấn thử, Mô phỏng hệ thống (12 luồng), Về tác giả, Đăng nhập / Đăng ký / Quên và đặt lại mật khẩu, Quản trị (người dùng, lời mời, đóng góp, cài đặt, nhật ký), Nhận lời mời. Còn giữ chỗ (dùng `ComingSoon`): Dự án MiniWallet, Tiến độ, Đã lưu.

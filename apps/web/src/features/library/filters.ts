@@ -1,4 +1,4 @@
-// Bộ lọc Thư viện: trạng thái nằm trong query string (?q=&area=&level=&tag=&sort=) để chia sẻ link và quay lại đúng chỗ.
+// Bộ lọc Thư viện: trạng thái nằm trong query string (?q=&area=&level=&tag=&sort=&page=) để chia sẻ link và quay lại đúng chỗ.
 // Hàm thuần, chạy được cả trên server lẫn trình duyệt.
 
 export type LibraryPost = {
@@ -15,9 +15,12 @@ export type LibraryPost = {
 export const SORTS = ["newest", "shortest"] as const;
 export type Sort = (typeof SORTS)[number];
 
-export type LibraryFilters = { q: string; area: string; level: string; tag: string; sort: Sort };
+export type LibraryFilters = { q: string; area: string; level: string; tag: string; sort: Sort; page: number };
 
-export const emptyFilters: LibraryFilters = { q: "", area: "", level: "", tag: "", sort: "newest" };
+export const emptyFilters: LibraryFilters = { q: "", area: "", level: "", tag: "", sort: "newest", page: 1 };
+
+// Mỗi trang 24 bài (chủ dự án chốt): đủ ba hàng card ở màn rộng, vẫn ngắn khi là danh sách dòng.
+export const PAGE_SIZE = 24;
 
 type Params = { get(name: string): string | null };
 
@@ -29,6 +32,7 @@ export function readFilters(params: Params): LibraryFilters {
     level: params.get("level") ?? "",
     tag: params.get("tag") ?? "",
     sort: (SORTS as readonly string[]).includes(sort ?? "") ? (sort as Sort) : "newest",
+    page: parsePage(params.get("page")),
   };
 }
 
@@ -40,6 +44,7 @@ export function writeFilters(filters: LibraryFilters): string {
   if (filters.level) params.set("level", filters.level);
   if (filters.tag) params.set("tag", filters.tag);
   if (filters.sort !== "newest") params.set("sort", filters.sort);
+  if (filters.page > 1) params.set("page", String(filters.page));
   const query = params.toString();
   return query ? `?${query}` : "";
 }
@@ -80,4 +85,25 @@ export function popularTags(posts: LibraryPost[], minCount = 2) {
     .filter(([, count]) => count >= minCount)
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .map(([tag, count]) => ({ tag, count }));
+}
+
+function parsePage(value: string | null) {
+  const page = Number(value);
+  return Number.isInteger(page) && page > 1 ? page : 1;
+}
+
+// Cắt một trang từ danh sách đã lọc. Trang vượt quá số trang (link cũ, lọc bớt) thì về trang cuối.
+export function paginate<T>(items: T[], page: number, size = PAGE_SIZE) {
+  const pageCount = Math.max(1, Math.ceil(items.length / size));
+  const current = Math.min(Math.max(1, page), pageCount);
+  const start = (current - 1) * size;
+  return { items: items.slice(start, start + size), page: current, pageCount, from: items.length ? start + 1 : 0, to: Math.min(start + size, items.length) };
+}
+
+// Cửa sổ số trang luôn đủ 7 ô (tính cả "…") khi có hơn 7 trang, để thanh phân trang không đổi bề rộng (evon small-controls).
+export function pageWindow(page: number, pageCount: number): (number | "gap")[] {
+  if (pageCount <= 7) return Array.from({ length: pageCount }, (_, index) => index + 1);
+  if (page <= 4) return [1, 2, 3, 4, 5, "gap", pageCount];
+  if (page >= pageCount - 3) return [1, "gap", pageCount - 4, pageCount - 3, pageCount - 2, pageCount - 1, pageCount];
+  return [1, "gap", page - 1, page, page + 1, "gap", pageCount];
 }

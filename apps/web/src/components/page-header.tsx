@@ -12,11 +12,11 @@ export function PageHeader({ title, lead, children, className }: { title: string
   );
 }
 
-// Khung nội dung của mọi trang trong app: lề đều, giới hạn bề ngang.
+// Khung nội dung của mọi trang trong app: lề đều, giới hạn bề ngang, ra giữa khi màn rộng hơn khung.
 export function PageBody({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <div className="px-4 py-8 sm:px-8 lg:py-10">
-      <div className={cn("max-w-[1180px]", className)}>{children}</div>
+      <div className={cn("mx-auto max-w-[1180px]", className)}>{children}</div>
     </div>
   );
 }
