@@ -1,18 +1,19 @@
 ---
-// Hai cách ôn trong mục Ôn tập: thẻ ôn theo lịch (/review/) và lướt khung Nhớ nhanh mọi bài (/cheatsheet/). Sách tóm tắt (/book/) là mục riêng trên menu.
+// Ba cách ôn trong mục Ôn tập: thẻ ôn theo lịch (/review/), lướt khung Nhớ nhanh mọi bài (/cheatsheet/) và chạy từng bước các luồng kiến trúc (/architecture/). Sách tóm tắt (/book/) là mục riêng trên menu.
 import { getStrings, localePath, type Locale } from "../lib/i18n";
 import Icon from "./Icon.astro";
 
-type Props = { locale: Locale; current: "cards" | "sheets" };
+type Props = { locale: Locale; current: "cards" | "sheets" | "architecture" };
 
 const { locale, current } = Astro.props;
 const strings = getStrings(locale);
 const tabs = [
   { key: "cards", label: strings.review.tabCards, href: localePath(locale, "/review/"), icon: "layers" },
   { key: "sheets", label: strings.review.tabSheets, href: localePath(locale, "/cheatsheet/"), icon: "bookOpen" },
+  { key: "architecture", label: strings.review.tabArch, href: localePath(locale, "/architecture/"), icon: "split" },
 ] as const;
 ---
 
-<nav class="mt-4 inline-flex rounded-xl border border-border-strong bg-surface p-1 text-sm" aria-label={strings.nav.review}>
-  {tabs.map((tab) => <a class="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 font-medium text-muted hover:text-foreground aria-[current]:bg-primary aria-[current]:text-on-primary" href={tab.href} aria-current={tab.key === current ? "page" : undefined}><Icon name={tab.icon} class="size-4" />{tab.label}</a>)}
+<nav class="mt-4 inline-flex max-w-full overflow-x-auto rounded-xl border border-border-strong bg-surface p-1 text-sm" aria-label={strings.nav.review}>
+  {tabs.map((tab) => <a class="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg px-3 font-medium whitespace-nowrap text-muted hover:text-foreground aria-[current]:bg-primary aria-[current]:text-on-primary" href={tab.href} aria-current={tab.key === current ? "page" : undefined}><Icon name={tab.icon} class="size-4" />{tab.label}</a>)}
 </nav>

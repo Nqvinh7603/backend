@@ -1,0 +1,338 @@
+---
+import Icon from "../components/Icon.astro";
+import ReviewTabs from "../components/ReviewTabs.astro";
+import { archCategories, archFlows, type ArchCategory, type ArchFlow } from "../data/architecture";
+import Layout from "../layouts/Layout.astro";
+import { getStrings, localePath, type Locale } from "../lib/i18n";
+import { btnOutline, btnPrimary, card, levelBadge, pageTitle, select } from "../styles/classes";
+
+type Props = { locale: Locale };
+
+const { locale } = Astro.props;
+const strings = getStrings(locale);
+const text = strings.architecture;
+
+// Lưới vẽ: 4 cột rộng 220, mỗi khối 164×56 (khe 56 giữa hai cột đủ chỗ cho số bước). Toạ độ tính sẵn ở đây để trang chạy được cả khi chưa có JS.
+const COL_W = 220;
+const ROW_H = 104;
+const BOX_W = 164;
+const BOX_H = 56;
+const center = (col: number, row: number) => ({ x: COL_W / 2 + col * COL_W, y: 40 + row * ROW_H });
+
+// Mũi tên đi từ mép khối này tới mép khối kia; hai chiều ngược nhau thì tách ra hai bên cho khỏi đè.
+function edgesOf(flow: ArchFlow) {
+  const byId = new Map(flow.nodes.map((node) => [node.id, center(node.col, node.row)]));
+  const keys = [...new Set(flow.steps.filter((step) => step.from !== step.to).map((step) => `${step.from}>${step.to}`))];
+  return keys.map((key) => {
+    const [from, to] = key.split(">");
+    const a = byId.get(from)!;
+    const b = byId.get(to)!;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const length = Math.hypot(dx, dy);
+    const hasReverse = keys.includes(`${to}>${from}`);
+    const shift = hasReverse ? 7 : 0;
+    const ox = (-dy / length) * shift;
+    const oy = (dx / length) * shift;
+    const clip = Math.min((BOX_W / 2 + 6) / Math.abs(dx || 1e-9), (BOX_H / 2 + 6) / Math.abs(dy || 1e-9));
+    const x1 = a.x + dx * clip + ox;
+    const y1 = a.y + dy * clip + oy;
+    const x2 = b.x - dx * clip + ox;
+    const y2 = b.y - dy * clip + oy;
+    return { key, d: `M${x1.toFixed(1)} ${y1.toFixed(1)} L${x2.toFixed(1)} ${y2.toFixed(1)}`, mx: (x1 + x2) / 2, my: (y1 + y2) / 2 };
+  });
+}
+
+const order: ArchCategory[] = ["performance", "edge", "security", "reliability", "payment"];
+const groups = order.map((category) => ({ category, flows: archFlows.filter((flow) => flow.category === category) }));
+const flows = groups.flatMap((group) => group.flows).map((flow) => {
+  const maxRow = Math.max(...flow.nodes.map((node) => node.row));
+  return { ...flow, edges: edgesOf(flow), height: maxRow * ROW_H + 80, centers: flow.nodes.map((node) => ({ ...node, ...center(node.col, node.row) })) };
+});
+---
+
+<Layout locale={locale} path="/architecture/" title={text.title} description={text.body} translatedPath="/architecture/" wide>
+  <div class="pt-8 pb-8 sm:pt-12" data-arch>
+    <h1 class={pageTitle}>{strings.review.title}</h1>
+    <ReviewTabs locale={locale} current="architecture" />
+    <p class="mt-2 max-w-2xl text-muted">{text.body}</p>
+
+    <div class="mt-6 grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
+      <!-- Điện thoại: chọn bằng select gốc; máy tính: danh sách theo nhóm. -->
+      <label class="grid gap-1.5 text-sm text-muted lg:hidden">
+        {text.pick}
+        <select class={`${select} h-11 w-full`} data-arch-select>
+          {groups.map((group) => (
+            <optgroup label={archCategories[group.category][locale]}>
+              {group.flows.map((flow) => <option value={flow.id}>{flow.title[locale]}</option>)}
+            </optgroup>
+          ))}
+        </select>
+      </label>
+      <nav class="hidden lg:block" aria-label={text.pick}>
+        {groups.map((group) => (
+          <div class="mb-5">
+            <p class="px-3 text-xs font-medium tracking-wide text-muted uppercase">{archCategories[group.category][locale]}</p>
+            <ul class="mt-1.5 grid gap-0.5">
+              {group.flows.map((flow) => (
+                <li>
+                  <a class="flex min-h-10 items-center rounded-lg px-3 py-2 text-sm leading-snug text-muted hover:bg-item-hover hover:text-foreground aria-[current]:bg-nav-selected aria-[current]:font-medium aria-[current]:text-foreground" href={`#${flow.id}`} data-arch-link={flow.id}>{flow.title[locale]}</a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </nav>
+
+      <div class="min-w-0">
+        <!-- Đầu mũi tên dùng chung cho mọi sơ đồ, mỗi màu một cái (context-stroke chưa chạy đều trên mọi trình duyệt). -->
+        <svg width="0" height="0" class="absolute" aria-hidden="true">
+          <defs>
+            {["idle", "seen", "on", "fail"].map((tone) => <marker id={`arch-arrow-${tone}`} class={`arch-arrow-${tone}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" /></marker>)}
+          </defs>
+        </svg>
+        {flows.map((flow, index) => (
+          <section class={`${card} overflow-hidden`} id={`flow-${flow.id}`} data-flow={flow.id} hidden={index !== 0} aria-labelledby={`${flow.id}-title`}>
+            <header class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-5 py-4">
+              <h2 class="text-lg leading-snug font-semibold text-foreground" id={`${flow.id}-title`}>{flow.title[locale]}</h2>
+              <span class={levelBadge}>{flow.level}</span>
+              <span class="text-xs text-muted">{archCategories[flow.category][locale]}</span>
+            </header>
+
+            <div class="overflow-x-auto border-b border-border bg-background/60 px-3 py-4" data-scroller>
+              <svg class="arch-svg mx-auto block w-full min-w-[40rem]" viewBox={`0 0 ${COL_W * 4} ${flow.height}`} role="img" aria-label={flow.title[locale]}>
+                {flow.edges.map((edge) => <path class="arch-edge" d={edge.d} data-edge={edge.key} />)}
+                {flow.centers.map((node) => (
+                  <g class="arch-node" data-node={node.id}>
+                    <rect x={node.x - BOX_W / 2} y={node.y - BOX_H / 2} width={BOX_W} height={BOX_H} rx="12" />
+                    <text x={node.x} y={node.sub ? node.y - 3 : node.y + 5} text-anchor="middle" class="arch-label" data-long={node.label[locale].length > 15 ? "" : undefined}>{node.label[locale]}</text>
+                    {node.sub && <text x={node.x} y={node.y + 15} text-anchor="middle" class="arch-sub">{node.sub}</text>}
+                  </g>
+                ))}
+                <g class="arch-badge" data-badge visibility="hidden"><circle r="12" /><text text-anchor="middle" y="4.5"></text></g>
+                <circle class="arch-dot" r="5" data-dot visibility="hidden" />
+              </svg>
+            </div>
+
+            <div class="px-5 py-4">
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" class={`${btnOutline} disabled:cursor-not-allowed disabled:opacity-40`} data-prev aria-label={text.prev}><Icon name="arrowLeft" /></button>
+                <button type="button" class={`${btnPrimary} disabled:cursor-not-allowed disabled:opacity-40`} data-next><span>{text.next}</span><Icon name="arrowRight" /></button>
+                <button type="button" class={btnOutline} data-play data-label-play={text.play} data-label-pause={text.pause} data-label-restart={text.restart}><Icon name="play" /><span>{text.play}</span></button>
+                <span class="ml-auto text-sm text-muted tabular-nums" data-counter>{text.step} 1/{flow.steps.length}</span>
+              </div>
+              <p class="mt-4 min-h-14 text-[17px] leading-relaxed font-medium text-foreground" aria-live="polite" data-current>{flow.steps[0].text[locale]}</p>
+              <ol class="mt-3 grid gap-1 text-sm">
+                {flow.steps.map((step, stepIndex) => (
+                  <li>
+                    <button type="button" class="arch-step flex w-full cursor-pointer items-start gap-3 rounded-lg px-2 py-1.5 text-left hover:bg-item-hover" data-step={stepIndex} data-kind={step.kind}>
+                      <span class="arch-step-num mt-px flex size-6 shrink-0 items-center justify-center rounded-full border border-border-strong text-xs tabular-nums">{stepIndex + 1}</span>
+                      <span class="leading-snug">{step.text[locale]}</span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+              <p class="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+                <span class="inline-flex items-center gap-1.5"><span class="inline-block h-0.5 w-5 rounded bg-danger"></span>{text.legendFail}</span>
+                <span class="inline-flex items-center gap-1.5"><span class="inline-block w-5 border-t-2 border-dashed border-primary"></span>{text.legendAsync}</span>
+              </p>
+            </div>
+
+            <footer class="border-t border-border bg-background/60 px-5 py-4">
+              <p class="text-xs font-medium tracking-wide text-muted uppercase">{text.takeaway}</p>
+              <p class="mt-1 leading-relaxed text-foreground">{flow.takeaway[locale]}</p>
+              <a class="mt-2 inline-flex min-h-8 items-center gap-1 text-sm text-primary underline underline-offset-4" href={localePath(locale, `/posts/${flow.post}/`)}>{text.readPost}<Icon name="arrowRight" class="size-4" /></a>
+            </footer>
+
+            <script type="application/json" data-steps set:html={JSON.stringify(flow.steps.map((step) => ({ from: step.from, to: step.to, kind: step.kind ?? "", text: step.text[locale] })))} />
+            <script type="application/json" data-edge-mid set:html={JSON.stringify(Object.fromEntries(flow.edges.map((edge) => [edge.key, [edge.mx, edge.my]])))} />
+          </section>
+        ))}
+      </div>
+    </div>
+  </div>
+</Layout>
+
+<style is:global>
+  .arch-svg { font-family: var(--app-font); }
+  .arch-node rect { fill: var(--surface); stroke: var(--border-strong); stroke-width: 1.5; transition: fill 0.25s, stroke 0.25s; }
+  .arch-label { fill: var(--foreground); font-size: 14px; font-weight: 600; }
+  .arch-label[data-long] { font-size: 12.5px; }
+  .arch-sub { fill: var(--muted); font-size: 11px; }
+  .arch-node[data-active] rect { fill: color-mix(in srgb, var(--primary) 12%, var(--surface)); stroke: var(--primary); stroke-width: 2; }
+  .arch-node[data-active="fail"] rect { fill: color-mix(in srgb, var(--danger) 10%, var(--surface)); stroke: var(--danger); }
+  .arch-edge { fill: none; stroke: var(--border-strong); stroke-width: 1.5; stroke-dasharray: 4 5; marker-end: url(#arch-arrow-idle); transition: stroke 0.25s, opacity 0.25s; }
+  .arch-edge[data-seen] { stroke: var(--muted); stroke-dasharray: none; opacity: 0.55; marker-end: url(#arch-arrow-seen); }
+  .arch-edge[data-active] { stroke: var(--primary); stroke-width: 2.5; stroke-dasharray: none; opacity: 1; marker-end: url(#arch-arrow-on); }
+  .arch-edge[data-active="async"] { stroke-dasharray: 7 6; }
+  .arch-edge[data-active="fail"] { stroke: var(--danger); marker-end: url(#arch-arrow-fail); }
+  .arch-arrow-idle path { fill: var(--border-strong); }
+  .arch-arrow-seen path { fill: var(--muted); }
+  .arch-arrow-on path { fill: var(--primary); }
+  .arch-arrow-fail path { fill: var(--danger); }
+  .arch-badge circle { fill: var(--primary); }
+  .arch-badge[data-kind="fail"] circle { fill: var(--danger); }
+  .arch-badge text { fill: var(--on-primary); font-size: 13px; font-weight: 700; }
+  .arch-dot { fill: var(--primary); }
+  .arch-step[data-state="done"] { color: var(--muted); }
+  .arch-step[data-state="done"] .arch-step-num { border-color: var(--success); color: var(--success-text); }
+  .arch-step[data-state="current"] { background: var(--nav-selected); color: var(--foreground); font-weight: 500; }
+  .arch-step[data-state="current"] .arch-step-num { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
+  .arch-step[data-state="current"][data-kind="fail"] .arch-step-num { border-color: var(--danger); background: var(--danger); }
+  .arch-step[data-state="todo"] { color: var(--muted); }
+  @media (prefers-reduced-motion: no-preference) {
+    .arch-edge[data-active="async"] { animation: arch-dash 0.9s linear infinite; }
+  }
+  @keyframes arch-dash { to { stroke-dashoffset: -13; } }
+</style>
+
+<script>
+  type Step = { from: string; to: string; kind: string; text: string };
+  const isReducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const root = document.querySelector<HTMLElement>("[data-arch]")!;
+  const sections = [...root.querySelectorAll<HTMLElement>("[data-flow]")];
+  const selectBox = root.querySelector<HTMLSelectElement>("[data-arch-select]")!;
+  const links = [...root.querySelectorAll<HTMLAnchorElement>("[data-arch-link]")];
+
+  // Mỗi luồng tự giữ bước đang xem; chuyển luồng rồi quay lại vẫn ở đúng bước cũ.
+  const players = new Map(
+    sections.map((section) => {
+      const steps: Step[] = JSON.parse(section.querySelector("[data-steps]")!.textContent!);
+      const mids: Record<string, [number, number]> = JSON.parse(section.querySelector("[data-edge-mid]")!.textContent!);
+      const playButton = section.querySelector<HTMLButtonElement>("[data-play]")!;
+      const stepButtons = [...section.querySelectorAll<HTMLButtonElement>("[data-step]")];
+      const badge = section.querySelector<SVGGElement>("[data-badge]")!;
+      const dot = section.querySelector<SVGCircleElement>("[data-dot]")!;
+      let current = 0;
+      let timer = 0;
+      let frame = 0;
+
+      const setPlayLabel = (key: "play" | "pause" | "restart") => {
+        playButton.querySelector("span")!.textContent = playButton.dataset[`label${key[0].toUpperCase()}${key.slice(1)}`]!;
+      };
+      const stop = () => {
+        clearInterval(timer);
+        timer = 0;
+        setPlayLabel(current === steps.length - 1 ? "restart" : "play");
+      };
+
+      // Chấm chạy dọc mũi tên cho thấy hướng đi của request.
+      const runDot = (path: SVGPathElement) => {
+        cancelAnimationFrame(frame);
+        if (isReducedMotion) return void dot.setAttribute("visibility", "hidden");
+        const total = path.getTotalLength();
+        const start = performance.now();
+        dot.setAttribute("visibility", "visible");
+        const tick = (now: number) => {
+          const progress = Math.min((now - start) / 700, 1);
+          const point = path.getPointAtLength(total * progress);
+          dot.setAttribute("cx", `${point.x}`);
+          dot.setAttribute("cy", `${point.y}`);
+          if (progress < 1) frame = requestAnimationFrame(tick);
+          else dot.setAttribute("visibility", "hidden");
+        };
+        frame = requestAnimationFrame(tick);
+      };
+
+      const render = () => {
+        const step = steps[current];
+        const key = `${step.from}>${step.to}`;
+        const seen = new Set(steps.slice(0, current).map((item) => `${item.from}>${item.to}`));
+        for (const edge of section.querySelectorAll<SVGPathElement>("[data-edge]")) {
+          const isActive = edge.dataset.edge === key;
+          if (isActive) edge.dataset.active = step.kind || "on";
+          else delete edge.dataset.active;
+          edge.toggleAttribute("data-seen", !isActive && seen.has(edge.dataset.edge!));
+        }
+        for (const node of section.querySelectorAll<SVGGElement>("[data-node]")) {
+          const id = node.dataset.node!;
+          // Bước lỗi tô đỏ khối nơi lỗi xảy ra: nơi gửi phản hồi lỗi, hoặc nơi nhận request bị từ chối.
+          const failId = step.kind === "fail" ? step.from : "";
+          if (id === step.from || id === step.to) node.dataset.active = id === failId ? "fail" : "on";
+          else delete node.dataset.active;
+        }
+        const mid = mids[key];
+        badge.setAttribute("visibility", mid ? "visible" : "hidden");
+        if (mid) {
+          badge.setAttribute("transform", `translate(${mid[0]} ${mid[1]})`);
+          badge.dataset.kind = step.kind;
+          badge.querySelector("text")!.textContent = `${current + 1}`;
+          runDot(section.querySelector<SVGPathElement>(`[data-edge="${key}"]`)!);
+          // Điện thoại: sơ đồ rộng hơn màn hình, cuộn ngang để mũi tên đang xét nằm giữa khung.
+          const scroller = section.querySelector<HTMLElement>("[data-scroller]")!;
+          const svg = scroller.querySelector("svg")!;
+          if (scroller.scrollWidth > scroller.clientWidth) {
+            const scale = svg.clientWidth / svg.viewBox.baseVal.width;
+            scroller.scrollTo({ left: svg.getBoundingClientRect().left - scroller.getBoundingClientRect().left + scroller.scrollLeft + mid[0] * scale - scroller.clientWidth / 2, behavior: isReducedMotion ? "auto" : "smooth" });
+          }
+        } else dot.setAttribute("visibility", "hidden");
+        stepButtons.forEach((button, index) => {
+          button.dataset.state = index < current ? "done" : index === current ? "current" : "todo";
+          if (index === current) button.setAttribute("aria-current", "step");
+          else button.removeAttribute("aria-current");
+        });
+        section.querySelector("[data-current]")!.textContent = step.text;
+        const counter = section.querySelector("[data-counter]")!;
+        counter.textContent = counter.textContent!.replace(/\d+\/\d+/, `${current + 1}/${steps.length}`);
+        section.querySelector<HTMLButtonElement>("[data-prev]")!.disabled = current === 0;
+        section.querySelector<HTMLButtonElement>("[data-next]")!.disabled = current === steps.length - 1;
+        if (!timer) setPlayLabel(current === steps.length - 1 ? "restart" : "play");
+      };
+
+      const go = (index: number) => {
+        current = Math.max(0, Math.min(steps.length - 1, index));
+        render();
+        if (timer && current === steps.length - 1) stop();
+      };
+      section.querySelector("[data-prev]")!.addEventListener("click", () => (stop(), go(current - 1)));
+      section.querySelector("[data-next]")!.addEventListener("click", () => (stop(), go(current + 1)));
+      stepButtons.forEach((button, index) => button.addEventListener("click", () => (stop(), go(index))));
+      playButton.addEventListener("click", () => {
+        if (timer) return stop();
+        if (current === steps.length - 1) go(0);
+        setPlayLabel("pause");
+        timer = window.setInterval(() => go(current + 1), 2600);
+      });
+      render();
+      return [section.dataset.flow!, { section, go: (delta: number) => (stop(), go(current + delta)), stop }];
+    }),
+  );
+
+  let activeId = sections[0].dataset.flow!;
+  const show = (id: string) => {
+    if (!players.has(id)) id = sections[0].dataset.flow!;
+    players.get(activeId)?.stop();
+    activeId = id;
+    for (const section of sections) section.hidden = section.dataset.flow !== id;
+    for (const link of links) {
+      if (link.dataset.archLink === id) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    selectBox.value = id;
+  };
+
+  // Mã luồng nằm trên URL (#cache-aside) để gửi link thẳng tới một luồng; không cuộn trang khi đổi.
+  const fromHash = () => show(decodeURIComponent(location.hash.slice(1)));
+  for (const link of links) {
+    link.addEventListener("click", (event) => {
+      event.preventDefault();
+      history.replaceState(null, "", `#${link.dataset.archLink}`);
+      show(link.dataset.archLink!);
+    });
+  }
+  selectBox.addEventListener("change", () => {
+    history.replaceState(null, "", `#${selectBox.value}`);
+    show(selectBox.value);
+  });
+  addEventListener("hashchange", fromHash);
+  fromHash();
+
+  document.addEventListener("keydown", (event) => {
+    const target = event.target as HTMLElement;
+    if (event.altKey || event.ctrlKey || event.metaKey || target.closest("input, textarea, select, [contenteditable]")) return;
+    if (event.key === "ArrowRight") players.get(activeId)!.go(1);
+    else if (event.key === "ArrowLeft") players.get(activeId)!.go(-1);
+    else return;
+    event.preventDefault();
+  });
+</script>

@@ -48,4 +48,11 @@ export const projectPhases: ProjectPhase[] = [
     stack: "Docker Compose · CI · Tracing · k6",
     labs: ["phong-van-system-design-quy-trinh-va-yeu-cau", "uoc-luong-back-of-the-envelope", "nguyen-tac-scalability-performance-availability", "phan-tich-trade-off-nhu-senior", "sharding-chon-shard-key-va-resharding"],
   },
+  {
+    id: "phase-6",
+    title: { vi: "Mở rộng: mua trước trả sau", en: "Extension: buy now, pay later" },
+    goal: { vi: "Hạn mức, lịch trả góp, job thu kỳ đến hạn không trừ tiền hai lần", en: "Credit limit, installment schedule, a due-installment job that never debits twice" },
+    stack: "bnpl-service · Quartz · Saga",
+    labs: [],
+  },
 ];
