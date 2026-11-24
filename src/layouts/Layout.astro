@@ -44,6 +44,7 @@ const translation = otherLocale(locale);
       document.documentElement.classList.add("js");
       try {
         document.documentElement.classList.toggle("dark", localStorage.getItem("theme") !== "light");
+        if (localStorage.getItem("sidebar") === "collapsed") document.documentElement.dataset.sidebar = "collapsed";
       } catch {}
       // Màu thanh trình duyệt / thanh tiêu đề app theo giao diện đang dùng.
       window.syncThemeColor = () => document.querySelector('meta[name="theme-color"]')?.setAttribute("content", document.documentElement.classList.contains("dark") ? "#0a0b14" : "#f5f6fb");
@@ -54,10 +55,13 @@ const translation = otherLocale(locale);
     <div data-progress class="fixed inset-x-0 top-0 z-50 h-0.5" aria-hidden="true"></div>
     <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-3 focus:py-2 focus:text-sm">{strings.nav.skip}</a>
     <Header locale={locale} path={path} translatedPath={translatedPath} wide={wide} />
+    <!-- Cột nội dung chừa chỗ cho thanh bên trái (lg): rộng 16rem, thu gọn 4.5rem, phiên ôn tập trung thì không chừa. -->
+    <div class="shell-content">
     <main id="main" class={wide ? `${container} lg:max-w-[88rem]` : container} data-copy-label={strings.copy} data-copied-label={strings.copied} data-run-label={strings.run} data-close-run-label={strings.closeRun}>
       <slot />
     </main>
     <Footer locale={locale} wide={wide} />
+    </div>
     <script is:inline>
       document.querySelector("[data-theme-toggle]")?.addEventListener("click", () => {
         const isDark = document.documentElement.classList.toggle("dark");

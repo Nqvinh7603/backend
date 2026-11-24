@@ -1,0 +1,63 @@
+name: CI/CD
+
+# Chạy trên runner tự host ở VPS (label vps): PR thì kiểm tra và build, push lên main thì build rồi deploy lên Cloudflare Workers.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  # Không huỷ deploy đang chạy dở trên main; PR thì huỷ bản cũ cho nhẹ VPS.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build-deploy:
+    runs-on: [self-hosted, vps]
+    timeout-minutes: 20
+    env:
+      # VPS chỉ có 2 GB RAM và còn chạy dự án khác: giới hạn heap của Node.
+      NODE_OPTIONS: --max-old-space-size=1024
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check:posts
+      - run: npm run build
+      - run: npm run check:links
+      # PR cũng kiểm token: token hết hạn hay sai quyền thì biết trước khi merge, không đợi tới lúc deploy.
+      - name: Verify Cloudflare token
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 3670189e62020aeeece3d03c2afb48b4
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Secret CLOUDFLARE_API_TOKEN đang rỗng."
+            exit 1
+          fi
+          for url in "https://api.cloudflare.com/client/v4/user/tokens/verify" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/tokens/verify"; do
+            if curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$url" | grep -q '"status":"active"'; then
+              echo "Token hợp lệ."
+              exit 0
+            fi
+          done
+          echo "::error::Cloudflare không nhận token này (sai, hết hạn hoặc bị thu hồi)."
+          exit 1
+      - name: Deploy to Cloudflare Workers
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 3670189e62020aeeece3d03c2afb48b4
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::error::Thiếu secret CLOUDFLARE_API_TOKEN, chưa deploy được."
+            exit 1
+          fi
+          npx wrangler deploy

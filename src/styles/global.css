@@ -341,3 +341,25 @@ html[data-sheet] .post-layout > nav, html[data-sheet] .post-outline { display: n
 .nb-quiz-answer { margin: 0.25em 0 0 1.1em; padding-left: 0.6em; border-left: 2px solid var(--title); color: var(--title); font-weight: 600; }
 .nb-box[data-tone="interview"] ul:has(.nb-quiz) { padding-left: 0; list-style: none; }
 .nb-quiz-done { margin: 0.6rem 0 0; color: var(--title); font-size: 0.85rem; font-weight: 600; }
+
+/* Khung admin: thanh bên trái 16rem, thu gọn thành dải icon 4.5rem (html[data-sidebar="collapsed"]). */
+.brand-mark { background: linear-gradient(135deg, #5b5bf0, #7c3aed); box-shadow: 0 4px 12px -4px rgb(91 75 245 / 0.55); }
+@media (min-width: 64rem) {
+  .shell-content, .shell-topbar { padding-left: 16rem; transition: padding-left 0.2s; }
+  html[data-sidebar="collapsed"] :is(.shell-content, .shell-topbar) { padding-left: 4.5rem; }
+  html[data-focus] :is(.shell-content, .shell-topbar) { padding-left: 0; }
+}
+.shell-sidebar { transition: width 0.2s; }
+html[data-sidebar="collapsed"] .shell-sidebar { width: 4.5rem; }
+html[data-sidebar="collapsed"] .shell-sidebar .shell-text { display: none; }
+html[data-sidebar="collapsed"] .shell-sidebar a { justify-content: center; }
+html[data-sidebar="collapsed"] .shell-sidebar .shell-card { padding: 0.5rem; border-color: transparent; background: transparent; }
+/* Thu gọn thì nút mở rộng nằm ở hàng logo: hiện lại riêng nút này, dưới logo. */
+html[data-sidebar="collapsed"] .shell-sidebar [data-sidebar-toggle] { display: inline-flex; position: absolute; top: 4.25rem; left: 50%; translate: -50% 0; }
+html[data-sidebar="collapsed"] .shell-sidebar nav { padding-top: 3.25rem; }
+.mobile-drawer:popover-open { display: flex; flex-direction: column; }
+@media (prefers-reduced-motion: no-preference) {
+  .mobile-drawer { transition: translate 0.2s, display 0.2s allow-discrete, overlay 0.2s allow-discrete; translate: -100% 0; }
+  .mobile-drawer:popover-open { translate: 0 0; }
+  @starting-style { .mobile-drawer:popover-open { translate: -100% 0; } }
+}
