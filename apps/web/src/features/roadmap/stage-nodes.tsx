@@ -8,7 +8,7 @@ import type { RoadmapStage } from "./stages";
 export function StageNodes({ stage, posts, locale, emptyLabel }: { stage: RoadmapStage; posts: PostMeta[]; locale: Locale; emptyLabel: string }) {
   const bySlug = new Map(posts.map((post) => [post.slug, post]));
   return (
-    <div className="mt-6 grid gap-x-10 gap-y-7 border-t border-border pt-6 md:grid-cols-2">
+    <div className="grid gap-x-10 gap-y-7 pt-2 pb-2 md:grid-cols-2">
       {stage.nodes.map((node) => {
         const nodePosts = node.posts.flatMap((slug) => bySlug.get(slug) ?? []);
         return (

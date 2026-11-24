@@ -8,6 +8,8 @@ import { GoogleMark } from "./google-mark";
 export function GoogleButton({ label }: { label: string }) {
   const next = safeNext(useSearchParams().get("next"));
   return (
+    // /api/auth/login là route của Spring Boot chuyển sang Google: phải tải hẳn trang, <Link> sẽ cố điều hướng phía client.
+    // eslint-disable-next-line @next/next/no-html-link-for-pages
     <a
       href="/api/auth/login"
       onClick={() => {
