@@ -49,7 +49,7 @@ public class CredentialRepository {
 	public SecretToken issueToken(long userId, TokenPurpose purpose) {
 		tokens.invalidateOutstanding(userId, purpose.name());
 		SecretToken token = SecretToken.generate();
-		tokens.insert(UUID.randomUUID(), userId, purpose.name(), token.hash(), Instant.now().plus(purpose.ttl()));
+		tokens.insert(UUID.randomUUID(), userId, purpose.name(), token.hash(), purpose.ttl().toSeconds());
 		return token;
 	}
 

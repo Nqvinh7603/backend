@@ -72,7 +72,7 @@ public class InviteService {
 		}
 		revokePendingFor(actor, email);
 		InviteToken token = InviteToken.generate();
-		Invite invite = invites.insert(email, role.id(), token, actor.id(), Instant.now().plus(Invite.TTL));
+		Invite invite = invites.insert(email, role.id(), token, actor.id(), Invite.TTL);
 		audit.record(actor.id(), "invite.create", target(invite.id()), Map.of("email", email, "role", role.key()));
 		String link = app.baseUrl() + "/invite/" + token.value();
 		mail.enqueue(MailTemplates.invite(locale, email, actor.name(), role.name(), link, Invite.TTL));

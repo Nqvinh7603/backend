@@ -1,6 +1,5 @@
 package com.vinhnq.api.invite.persistence;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -42,9 +41,9 @@ interface InviteJpaRepository extends Repository<InviteEntity, UUID> {
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query(nativeQuery = true, value = """
 			insert into invite (id, email, role_id, token_hash, invited_by, created_at, expires_at)
-			values (:id, :email, :roleId, :tokenHash, :invitedBy, now(), :expiresAt)
+			values (:id, :email, :roleId, :tokenHash, :invitedBy, now(), now() + :ttlSeconds * interval '1 second')
 			""")
-	int insert(UUID id, String email, long roleId, String tokenHash, long invitedBy, Instant expiresAt);
+	int insert(UUID id, String email, long roleId, String tokenHash, long invitedBy, long ttlSeconds);
 
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query(nativeQuery = true, value = """
