@@ -15,25 +15,25 @@ import { UsersPanel } from "./users-panel";
 export function AdminConsole({ locale }: { locale: Locale }) {
   const text = adminStrings(locale);
   const { user, isLoading } = useCurrentUser();
-  if (isLoading) return <div className="h-40 animate-pulse rounded-2xl bg-card" />;
+  if (isLoading) return <div className="h-40 animate-pulse border border-border bg-card" />;
   const role = user?.role;
   const isAdmin = role === "ADMIN" || role === "OWNER";
   if (!user || !(isAdmin || role === "EDITOR")) {
     return (
-      <div className="flex max-w-xl items-start gap-3 rounded-2xl bg-card p-5 shadow-card ring-1 ring-black/3 dark:ring-white/10">
+      <div className="flex max-w-xl items-start gap-3 border border-border bg-card p-5">
         <ShieldAlert className="mt-0.5 size-5 shrink-0 text-warning" />
-        <p className="text-sm text-foreground">{user ? text.forbidden : text.signInFirst}</p>
+        <p className="text-[15px] text-foreground">{user ? text.forbidden : text.signInFirst}</p>
       </div>
     );
   }
   return (
     <Tabs defaultValue={isAdmin ? "users" : "contributions"}>
-      <TabsList className="h-11 rounded-xl">
-        {isAdmin && <TabsTrigger value="users">{text.tabs.users}</TabsTrigger>}
-        {isAdmin && <TabsTrigger value="invites">{text.tabs.invites}</TabsTrigger>}
-        <TabsTrigger value="contributions">{text.tabs.contributions}</TabsTrigger>
-        {isAdmin && <TabsTrigger value="settings">{text.tabs.settings}</TabsTrigger>}
-        {isAdmin && <TabsTrigger value="audit">{text.tabs.audit}</TabsTrigger>}
+      <TabsList variant="line" className="scrollbar-clean h-11 w-full justify-start gap-5 overflow-x-auto border-b border-border p-0">
+        {isAdmin && <TabsTrigger className="h-11 flex-none px-0 text-[15px] after:bottom-[-1px]!" value="users">{text.tabs.users}</TabsTrigger>}
+        {isAdmin && <TabsTrigger className="h-11 flex-none px-0 text-[15px] after:bottom-[-1px]!" value="invites">{text.tabs.invites}</TabsTrigger>}
+        <TabsTrigger className="h-11 flex-none px-0 text-[15px] after:bottom-[-1px]!" value="contributions">{text.tabs.contributions}</TabsTrigger>
+        {isAdmin && <TabsTrigger className="h-11 flex-none px-0 text-[15px] after:bottom-[-1px]!" value="settings">{text.tabs.settings}</TabsTrigger>}
+        {isAdmin && <TabsTrigger className="h-11 flex-none px-0 text-[15px] after:bottom-[-1px]!" value="audit">{text.tabs.audit}</TabsTrigger>}
       </TabsList>
       {isAdmin && (
         <TabsContent value="users" className="mt-5">

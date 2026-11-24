@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { PageBody, PageHeader } from "@/components/page-header";
 import { AdminConsole } from "@/features/admin/admin-console";
 import { adminStrings } from "@/features/admin/strings";
 import { isLocale } from "@/lib/i18n";
@@ -13,11 +14,9 @@ export default async function AdminPage({ params }: PageProps<"/[lang]/admin">) 
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
   return (
-    <div className="px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
-      <div className="max-w-[1400px]">
-        <h1 className="mb-6 text-2xl font-extrabold text-foreground sm:text-[30px] sm:leading-9">{adminStrings(lang).title}</h1>
-        <AdminConsole locale={lang} />
-      </div>
-    </div>
+    <PageBody className="max-w-[1280px]">
+      <PageHeader title={adminStrings(lang).title} className="mb-6" />
+      <AdminConsole locale={lang} />
+    </PageBody>
   );
 }

@@ -4,10 +4,11 @@ import { ArrowRight, Mic, Pause, Play, RotateCcw, Timer, X } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { PageBody, PageHeader } from "@/components/page-header";
 import { LevelMeter } from "@/features/posts/components/level-meter";
 import { scoreInterview } from "@/features/progress/store";
 import { useHydrated, useProgress } from "@/features/progress/use-progress";
-import { AnswerBody, FilterSelect, isTypingTarget, Segmented, useAnswer, usePrefetchAnswer } from "@/features/review/card-parts";
+import { AnswerBody, FilterSelect, isTypingTarget, useAnswer, usePrefetchAnswer } from "@/features/review/card-parts";
 import { postHref, type AreaOption, type CardLevel, type DeckCard } from "@/features/review/deck";
 import { SyncLine } from "@/features/review/review-screen";
 import { reviewStrings } from "@/features/review/strings";
@@ -15,7 +16,7 @@ import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { interviewStrings, type InterviewStrings } from "./strings";
 
-const card = "rounded-2xl bg-card shadow-card ring-1 ring-black/3 dark:ring-white/10";
+const card = "border border-border bg-card";
 const TALK_MS = 2 * 60 * 1000;
 const LENGTHS = ["5", "10"] as const;
 
@@ -54,54 +55,43 @@ export function InterviewScreen({ locale, questions, postTitles, areas }: { loca
     );
   }
 
+  const select = "inline-flex w-auto align-middle text-[17px] sm:text-[18px] sm:w-auto";
   return (
-    <div className="px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
-      <div className="max-w-[1100px]">
-        <h1 className="text-2xl font-extrabold text-foreground sm:text-[30px] sm:leading-9">{text.title}</h1>
-        <p className="mt-2 max-w-2xl text-base leading-[26px] text-muted-foreground">{text.body}</p>
+    <PageBody className="max-w-[1100px]">
+      <PageHeader title={text.title} lead={text.body} />
 
-        <section className={cn(card, "mt-8 max-w-2xl p-5 sm:p-6")} aria-labelledby="setup-title">
-          <h2 id="setup-title" className="text-lg font-bold text-foreground">
-            {text.setup}
-          </h2>
-          <div className="mt-5 space-y-5">
-            <Field label={text.level}>
-              <Segmented label={text.level} value={setup.level} options={(["all", "junior", "mid", "senior"] as const).map((value) => ({ value, label: text.levels[value] }))} onChange={(level) => setSetup({ ...setup, level })} />
-            </Field>
-            <Field label={text.area}>
-              <FilterSelect label={text.area} value={setup.area} className="sm:w-72" options={[{ value: "all", label: text.allAreas }, ...areas.map((area) => ({ value: area.id, label: area.label }))]} onChange={(area) => setSetup({ ...setup, area })} />
-            </Field>
-            <Field label={text.length}>
-              <Segmented label={text.length} value={setup.length} options={LENGTHS.map((value) => ({ value, label: text.questions(Number(value)) }))} onChange={(length) => setSetup({ ...setup, length })} className="w-fit" />
-            </Field>
-            <label className="flex cursor-pointer items-start gap-3 rounded-xl bg-muted/60 p-3.5">
-              <input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={setup.hasTimer} onChange={(event) => setSetup({ ...setup, hasTimer: event.target.checked })} />
-              <span>
-                <span className="block text-sm font-semibold text-foreground">{text.timer}</span>
-                <span className="block text-sm text-muted-foreground">{text.timerHint}</span>
-              </span>
-            </label>
-          </div>
-          <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
-            <Button size="lg" className="h-12 rounded-xl px-6 text-base font-semibold" disabled={!isHydrated || candidates.length === 0} onClick={start}>
-              <Mic className="size-5" />
-              {text.start}
-            </Button>
-            <p className="text-sm text-muted-foreground">{candidates.length ? text.available(candidates.length) : text.none}</p>
-          </div>
-          <SyncLine text={reviewStrings(locale)} className="mt-5 border-t border-border pt-4" />
-        </section>
-      </div>
-    </div>
-  );
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <p className="mb-2 text-sm font-medium text-foreground">{label}</p>
-      {children}
-    </div>
+      <section className="mt-8 max-w-3xl border border-border bg-card p-5 sm:p-7" aria-labelledby="setup-title">
+        <h2 id="setup-title" className="sr-only">
+          {text.setup}
+        </h2>
+        {/* Thiết lập viết thành một câu: đọc lên là biết buổi phỏng vấn sẽ ra sao. */}
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-3 text-[19px] leading-10 font-semibold text-foreground sm:text-[22px]">
+          <span>{text.sentence.ask}</span>
+          <FilterSelect label={text.length} value={setup.length} className={select} options={LENGTHS.map((value) => ({ value, label: text.questions(Number(value)) }))} onChange={(length) => setSetup({ ...setup, length: length as Setup["length"] })} />
+          <FilterSelect label={text.level} value={setup.level} className={select} options={(["all", "junior", "mid", "senior"] as const).map((value) => ({ value, label: text.levels[value] }))} onChange={(level) => setSetup({ ...setup, level: level as Setup["level"] })} />
+          <span>{text.sentence.about}</span>
+          <FilterSelect label={text.area} value={setup.area} className={select} options={[{ value: "all", label: text.allAreas }, ...areas.map((area) => ({ value: area.id, label: area.label }))]} onChange={(area) => setSetup({ ...setup, area })} />
+        </div>
+        <div className="mt-3 text-[19px] leading-10 font-semibold text-foreground sm:text-[22px]">
+          <label className="inline-flex cursor-pointer items-center gap-3">
+            <span>{text.sentence.timer}</span>
+            <input type="checkbox" role="switch" className="peer sr-only" checked={setup.hasTimer} onChange={(event) => setSetup({ ...setup, hasTimer: event.target.checked })} />
+            <span aria-hidden="true" className="relative inline-flex h-6 w-11 shrink-0 items-center border border-border-strong bg-muted transition-colors peer-checked:border-primary peer-checked:bg-primary peer-focus-visible:ring-3 peer-focus-visible:ring-ring/50 [&>span]:translate-x-0.5 peer-checked:[&>span]:translate-x-[22px]">
+              <span className="size-[18px] bg-card transition-transform" />
+            </span>
+          </label>
+        </div>
+        <p className="mt-2 text-[15px] text-muted-foreground">{text.timerHint}</p>
+        <div className="mt-7 flex flex-col gap-3 border-t border-border pt-6 sm:flex-row sm:items-center">
+          <Button size="lg" className="h-12 px-6 text-[16px] font-semibold" disabled={!isHydrated || candidates.length === 0} onClick={start}>
+            <Mic className="size-5" />
+            {text.start}
+          </Button>
+          <p className="text-[15px] text-muted-foreground">{candidates.length ? text.available(candidates.length) : text.none}</p>
+        </div>
+        <SyncLine text={reviewStrings(locale)} className="mt-5 border-t border-border pt-4" />
+      </section>
+    </PageBody>
   );
 }
 
@@ -139,7 +129,7 @@ function TalkTimer({ text }: { text: InterviewStrings }) {
     setClock({ elapsed: 0, startedAt: time });
   };
   return (
-    <div className="mt-6 rounded-xl bg-muted/60 p-4">
+    <div className="mt-6 border border-border p-4">
       <div className="flex items-center gap-3">
         <Timer className={cn("size-5 shrink-0", isTimeUp ? "text-warning" : "text-primary")} />
         <span className={cn("text-2xl font-bold tabular-nums", isTimeUp ? "text-warning" : "text-foreground")} role="timer" aria-live="off">
@@ -147,24 +137,24 @@ function TalkTimer({ text }: { text: InterviewStrings }) {
         </span>
         <div className="ml-auto flex gap-1">
           {isRunning ? (
-            <Button variant="ghost" size="sm" className="h-9 rounded-lg" onClick={pause}>
+            <Button variant="ghost" size="sm" className="h-9" onClick={pause}>
               <Pause className="size-4" />
               {text.timerPause}
             </Button>
           ) : (
             !isTimeUp && (
-              <Button variant="ghost" size="sm" className="h-9 rounded-lg" onClick={resume}>
+              <Button variant="ghost" size="sm" className="h-9" onClick={resume}>
                 <Play className="size-4" />
                 {text.timerStart}
               </Button>
             )
           )}
-          <Button variant="ghost" size="icon-sm" className="size-9 rounded-lg" onClick={restart} aria-label={text.timerReset} title={text.timerReset}>
+          <Button variant="ghost" size="icon-sm" className="size-9" onClick={restart} aria-label={text.timerReset} title={text.timerReset}>
             <RotateCcw className="size-4" />
           </Button>
         </div>
       </div>
-      <Progress value={(elapsed / TALK_MS) * 100} className="mt-3 h-1" aria-hidden="true" />
+      <Progress value={(elapsed / TALK_MS) * 100} className="mt-3 h-1 rounded-none" aria-hidden="true" />
       {isTimeUp && <p className="mt-3 text-sm font-medium text-warning">{text.timeUp}</p>}
     </div>
   );
@@ -221,14 +211,14 @@ function QuestionView({ locale, text, session, setSession, postTitles, hasTimer 
   }, [session.isRevealed, score, reveal, setScore, next]);
 
   return (
-    <div className="px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
+    <div className="px-4 py-6 sm:px-8 lg:py-10">
       <div className="mx-auto max-w-2xl">
         <div className="flex items-center gap-3">
-          <Button variant="ghost" size="sm" className="-ml-2 h-9 rounded-xl px-2.5" onClick={end}>
+          <Button variant="ghost" size="sm" className="-ml-2 px-2.5" onClick={end}>
             <X className="size-4" />
             {text.exit}
           </Button>
-          <Progress value={(session.index / total) * 100} className="h-1.5 flex-1" aria-label={text.question(session.index + 1, total)} />
+          <Progress value={(session.index / total) * 100} className="h-1 flex-1 rounded-none" aria-label={text.question(session.index + 1, total)} />
           <span className="text-sm font-medium whitespace-nowrap text-muted-foreground tabular-nums">{text.question(session.index + 1, total)}</span>
         </div>
 
@@ -268,24 +258,24 @@ function QuestionView({ locale, text, session, setSession, postTitles, hasTimer 
                         aria-checked={isActive}
                         onClick={() => setScore(value)}
                         className={cn(
-                          "flex flex-col items-center rounded-xl px-1 py-2.5 ring-1 transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                          "flex cursor-pointer flex-col items-center px-1 py-2.5 ring-1 transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
                           isActive ? "bg-primary text-primary-foreground ring-primary" : "bg-card text-foreground ring-border-strong hover:bg-item-hover",
                         )}
                       >
                         <span className="text-lg font-bold tabular-nums">{value}</span>
-                        <span className={cn("mt-0.5 text-[11px] leading-tight", isActive ? "text-primary-foreground/85" : "text-muted-foreground")}>{label}</span>
+                        <span className={cn("mt-0.5 text-[12px] leading-tight", isActive ? "text-primary-foreground/85" : "text-muted-foreground")}>{label}</span>
                       </button>
                     );
                   })}
                 </div>
-                <Button size="lg" className="mt-5 h-12 w-full rounded-xl text-base font-semibold" disabled={!score} onClick={next}>
+                <Button size="lg" className="mt-5 h-12 w-full text-[16px] font-semibold" disabled={!score} onClick={next}>
                   {isLast ? text.finish : text.next}
                   <ArrowRight className="size-4" />
                 </Button>
               </div>
             </>
           ) : (
-            <Button size="lg" className="mt-6 h-12 w-full rounded-xl text-base font-semibold" onClick={reveal}>
+            <Button size="lg" className="mt-6 h-12 w-full text-[16px] font-semibold" onClick={reveal}>
               {text.reveal}
             </Button>
           )}
@@ -302,14 +292,14 @@ function Summary({ locale, text, session, onRestart, onBack }: { locale: Locale;
   const weak = answered.filter((item) => session.scores[item.id] < 3);
   const strong = answered.filter((item) => session.scores[item.id] >= 3);
   return (
-    <div className="px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
+    <div className="px-4 py-6 sm:px-8 lg:py-10">
       <section className={cn(card, "mx-auto max-w-2xl p-6 sm:p-8")} aria-labelledby="summary-title">
-        <h1 id="summary-title" className="text-2xl font-extrabold text-foreground">
+        <h1 id="summary-title" className="text-[28px] font-bold tracking-[-0.02em] text-foreground">
           {text.summary}
         </h1>
         {answered.length ? (
           <>
-            <p className="mt-3 text-4xl font-extrabold text-primary tabular-nums">{text.average(average.toFixed(1))}</p>
+            <p className="mt-3 text-[40px] leading-[48px] font-bold text-primary tabular-nums">{text.average(average.toFixed(1))}</p>
             <p className="mt-3 text-base text-muted-foreground">{text.summaryBody(answered.length)}</p>
             <ScoreList title={text.weak} items={weak} scores={session.scores} locale={locale} text={text} />
             <ScoreList title={text.strong} items={strong} scores={session.scores} locale={locale} text={text} />
@@ -318,11 +308,11 @@ function Summary({ locale, text, session, onRestart, onBack }: { locale: Locale;
           <p className="mt-3 text-base text-muted-foreground">{text.noneAnswered}</p>
         )}
         <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-          <Button size="lg" className="h-11 rounded-xl font-semibold" onClick={onRestart} autoFocus>
+          <Button size="lg" className="h-11 font-semibold" onClick={onRestart} autoFocus>
             <Mic className="size-4" />
             {text.again}
           </Button>
-          <Button size="lg" variant="outline" className="h-11 rounded-xl" onClick={onBack}>
+          <Button size="lg" variant="outline" className="h-11" onClick={onBack}>
             {text.back}
           </Button>
         </div>

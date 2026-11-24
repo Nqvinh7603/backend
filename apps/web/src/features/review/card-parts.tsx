@@ -35,8 +35,8 @@ export function usePrefetchAnswer(locale: Locale, card: DeckCard | undefined) {
 }
 
 export function AnswerBody({ html, loadingLabel, emptyLabel }: { html: string | undefined; loadingLabel: string; emptyLabel: string }) {
-  if (html === undefined) return <p className="text-sm text-muted-foreground">{loadingLabel}</p>;
-  if (!html) return <p className="text-sm text-muted-foreground">{emptyLabel}</p>;
+  if (html === undefined) return <p className="text-[15px] text-muted-foreground">{loadingLabel}</p>;
+  if (!html) return <p className="text-[15px] text-muted-foreground">{emptyLabel}</p>;
   return <div className="prose max-w-none" dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
@@ -47,10 +47,10 @@ export const kindTone: Record<CardKind, string> = {
   interview: "text-muted-foreground",
 };
 
-// Nhóm nút chọn một (loại thẻ, cấp độ): một khối liền, mục đang chọn nổi lên, không phải dãy pill.
+// Nhóm nút chọn một (loại thẻ, cấp độ): một khối viền vuông liền, mục đang chọn tô màu nhấn, không phải dãy pill.
 export function Segmented<T extends string>({ label, value, options, onChange, className }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void; className?: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className={cn("flex max-w-full overflow-x-auto rounded-xl bg-muted p-1 [scrollbar-width:none]", className)}>
+    <div role="radiogroup" aria-label={label} className={cn("flex max-w-full overflow-x-auto border border-border-strong bg-card p-0.5 [scrollbar-width:none]", className)}>
       {options.map((option) => {
         const isActive = option.value === value;
         return (
@@ -61,8 +61,8 @@ export function Segmented<T extends string>({ label, value, options, onChange, c
             aria-checked={isActive}
             onClick={() => onChange(option.value)}
             className={cn(
-              "h-9 shrink-0 rounded-lg px-3 text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-              isActive ? "bg-card text-foreground shadow-card" : "text-muted-foreground hover:text-foreground",
+              "h-9 shrink-0 cursor-pointer px-3 text-[14px] font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+              isActive ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-item-hover hover:text-foreground",
             )}
           >
             {option.label}
@@ -73,10 +73,11 @@ export function Segmented<T extends string>({ label, value, options, onChange, c
   );
 }
 
-export function FilterSelect({ label, value, options, onChange, className }: { label: string; value: string; options: { value: string; label: string }[]; onChange: (value: string) => void; className?: string }) {
+export function FilterSelect({ label, prefix, value, options, onChange, className }: { label: string; prefix?: string; value: string; options: { value: string; label: string }[]; onChange: (value: string) => void; className?: string }) {
   return (
     <Select value={value} onValueChange={onChange}>
-      <SelectTrigger aria-label={label} className={cn("h-11 w-full rounded-xl bg-card sm:w-56", className)}>
+      <SelectTrigger aria-label={label} className={cn("w-full sm:w-56", className)}>
+        {prefix && <span className="mr-1 shrink-0 text-muted-foreground">{prefix}:</span>}
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

@@ -67,10 +67,10 @@ export function UsersPanel({ locale, currentUserId, currentRole }: { locale: Loc
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative w-full max-w-sm">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={text.users.search} className="h-10 rounded-xl bg-card pl-9" />
+          <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={text.users.search} className="pl-9" />
         </div>
         <Select value={role} onValueChange={setRole}>
-          <SelectTrigger className="h-10 w-44 rounded-xl bg-card">
+          <SelectTrigger className="h-10 w-44 bg-card">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -83,7 +83,7 @@ export function UsersPanel({ locale, currentUserId, currentRole }: { locale: Loc
           </SelectContent>
         </Select>
         <Select value={status} onValueChange={setStatus}>
-          <SelectTrigger className="h-10 w-44 rounded-xl bg-card">
+          <SelectTrigger className="h-10 w-44 bg-card">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -95,9 +95,9 @@ export function UsersPanel({ locale, currentUserId, currentRole }: { locale: Loc
         {page && <span className="ml-auto text-sm text-muted-foreground">{text.users.count(page.total)}</span>}
       </div>
 
-      {error && <p className="rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
+      {error && <p className="bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
 
-      <div className="overflow-x-auto rounded-2xl bg-card shadow-card ring-1 ring-black/3 dark:ring-white/10">
+      <div className="overflow-x-auto border border-border bg-card">
         <Table>
           <TableHeader>
             <TableRow>
@@ -139,7 +139,7 @@ export function UsersPanel({ locale, currentUserId, currentRole }: { locale: Loc
                   <TableCell>
                     {manageable ? (
                       <Select value={user.role} onValueChange={(value) => update(user, { role: value as Role })}>
-                        <SelectTrigger className="h-9 w-40 rounded-lg">
+                        <SelectTrigger className="h-9 w-40 md:h-9">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -166,7 +166,7 @@ export function UsersPanel({ locale, currentUserId, currentRole }: { locale: Loc
                       <Button
                         variant="ghost"
                         size="sm"
-                        className={cn("rounded-lg", user.status === "ACTIVE" && "bg-rose-500/10 text-rose-700 hover:bg-rose-500/15 dark:text-rose-300")}
+                        className={cn("", user.status === "ACTIVE" && "bg-rose-500/10 text-rose-700 hover:bg-rose-500/15 dark:text-rose-300")}
                         onClick={() => update(user, { status: user.status === "ACTIVE" ? "DISABLED" : "ACTIVE" })}
                       >
                         {user.status === "ACTIVE" ? text.users.disable : text.users.enable}

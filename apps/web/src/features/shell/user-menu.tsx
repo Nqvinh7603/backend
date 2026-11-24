@@ -14,7 +14,7 @@ export function UserMenu({ labels }: { labels: UserMenuLabels }) {
   if (isLoading) return <div className="size-9 rounded-full bg-muted" aria-hidden="true" />;
   if (!user) {
     return (
-      <Button asChild size="sm" className="ml-1 h-9 rounded-xl px-2.5 sm:px-3.5">
+      <Button asChild size="sm" className="ml-1 px-2.5 sm:px-3.5">
         <a href={labels.loginHref} aria-label={labels.signIn}>
           <LogIn className="sm:hidden" />
           <span className="max-sm:hidden">{labels.signIn}</span>

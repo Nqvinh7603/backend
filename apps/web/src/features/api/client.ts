@@ -54,5 +54,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     const problem = (await response.json().catch(() => null)) as { detail?: string; title?: string; error?: string } | null;
     throw new ApiError(response.status, problem?.detail ?? problem?.title ?? problem?.error ?? response.statusText);
   }
-  return (response.status === 204 ? undefined : await response.json()) as T;
+  // 202/204 của các lệnh xác thực không có thân: chỉ đọc JSON khi có nội dung.
+  const text = response.status === 204 ? "" : await response.text();
+  return (text ? JSON.parse(text) : undefined) as T;
 }

@@ -1,11 +1,13 @@
-/* Thân bài viết: HTML sinh từ Markdown (lib/markdown.ts). Khoảng 70 ký tự một dòng, chữ dịu hơn tiêu đề một bậc. */
-.prose { color: color-mix(in srgb, var(--foreground) 90%, var(--background)); font-size: 0.9375rem; line-height: 1.8; overflow-wrap: break-word; text-wrap: pretty; }
-@media (min-width: 768px) { .prose { font-size: 1rem; } }
-.prose.prose-sm { font-size: 0.875rem; line-height: 1.7; }
+/* Thân bài viết: HTML sinh từ Markdown (features/posts/server/markdown.ts).
+   Chữ thân 16px (17px từ md), dòng 1.75, khoảng 70 ký tự một dòng. Không bóng, không bo góc, không vạch màu dày:
+   khối đặc biệt tách bằng nền nhạt hoặc kẻ tóc, loại khối nói bằng icon + nhãn chữ thường. */
+.prose { color: color-mix(in srgb, var(--foreground) 90%, var(--background)); font-size: 1rem; line-height: 1.75; overflow-wrap: break-word; text-wrap: pretty; }
+@media (min-width: 768px) { .prose { font-size: 1.0625rem; } }
+.prose.prose-sm { font-size: 0.9375rem; line-height: 1.7; }
 .prose > * + * { margin-top: 1.1em; }
-.prose :is(h2, h3) { color: var(--foreground); font-weight: 600; letter-spacing: -0.015em; line-height: 1.35; scroll-margin-top: 88px; text-wrap: balance; }
-.prose h2 { margin-top: 2.2em; font-size: 1.375em; }
-.prose h3 { margin-top: 1.6em; font-size: 1.125em; }
+.prose :is(h2, h3) { color: var(--foreground); letter-spacing: -0.015em; line-height: 1.3; scroll-margin-top: 80px; text-wrap: balance; }
+.prose h2 { margin-top: 2.4em; padding-top: 1.1em; border-top: 1px solid var(--border); font-size: 1.45em; font-weight: 700; }
+.prose h3 { margin-top: 1.8em; font-size: 1.15em; font-weight: 600; }
 .prose :is(h2, h3) > a { color: inherit; text-decoration: none; }
 .prose a { color: var(--primary); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--primary) 40%, transparent); text-underline-offset: 4px; }
 .prose a:hover { text-decoration-color: currentColor; }
@@ -14,58 +16,101 @@
 .prose ol { list-style: decimal; padding-left: 1.4em; }
 .prose li + li { margin-top: 0.45em; }
 .prose li::marker { color: var(--muted-foreground); }
-.prose blockquote { padding: 0.9em 1.1em; border-left: 3px solid var(--primary); border-radius: 0 12px 12px 0; background: var(--primary-light); color: var(--foreground); }
-.prose hr { border-color: var(--border-strong); margin-block: 2.5em; }
-.prose img { border-radius: 12px; }
-.prose :not(pre) > code { padding: 0.1em 0.35em; border-radius: 6px; background: var(--muted); color: var(--foreground); font-family: var(--font-code), ui-monospace, monospace; font-size: 0.85em; }
+.prose blockquote { padding: 0.1em 0 0.1em 1.1em; border-left: 1px solid var(--border-strong); color: var(--muted-foreground); }
+.prose hr { border-color: var(--border); margin-block: 2.5em; }
+.prose :not(pre) > code { padding: 0.1em 0.35em; background: var(--muted); color: var(--foreground); font-family: var(--font-code), ui-monospace, monospace; font-size: 0.85em; }
 .prose table { display: block; width: fit-content; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-size: 0.92em; line-height: 1.6; }
-.prose :is(th, td) { min-width: 7rem; padding: 0.65em 1em 0.65em 0; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
-.prose th { color: var(--foreground); font-weight: 600; white-space: nowrap; }
+.prose :is(th, td) { min-width: 10rem; padding: 0.65em 1.25em 0.65em 0; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+/* Cột đầu thường là tên tình huống hay thuật ngữ, dài hơn các ô còn lại: cho rộng hơn để không bị ép xuống nhiều dòng. */
+.prose :is(th, td):first-child { min-width: 15rem; }
+.prose th { color: var(--foreground); font-weight: 600; white-space: nowrap; border-bottom-color: var(--border-strong); }
 
-/* Khối code (rehype-pretty-code, hai theme sáng/tối). */
-.prose figure[data-rehype-pretty-code-figure] { position: relative; }
-.prose pre { padding: 1rem 1.15rem; border-radius: 12px; overflow-x: auto; background: var(--card); box-shadow: var(--elevation-card); outline: 1px solid var(--border); font-family: var(--font-code), ui-monospace, monospace; font-size: 0.8125rem; line-height: 1.65; }
-.prose pre[data-language]::before { content: attr(data-language); position: sticky; left: 0; display: block; width: fit-content; margin-bottom: 0.6em; color: var(--muted-foreground); font-family: var(--font-app); font-size: 0.75rem; font-weight: 500; text-transform: uppercase; letter-spacing: 0.04em; }
+/* Khối code (rehype-pretty-code, hai theme sáng/tối) dạng cửa sổ: thanh trên có ba chấm nhạt, tên ngôn ngữ hoặc tên file,
+   nút Chép bên phải; thân cuộn ngang khi dòng dài. Chủ dự án muốn ba chấm (24/11/2026), giữ nhạt cho khỏi thành trang trí. */
+.prose figure[data-rehype-pretty-code-figure] { position: relative; margin-inline: 0; }
+.prose pre { padding: 1rem 1.15rem; overflow-x: auto; background: var(--card); border: 1px solid var(--border); font-family: var(--font-code), ui-monospace, monospace; font-size: 0.8125rem; line-height: 1.7; }
+.prose .code-window { border: 1px solid var(--border); background: var(--card); }
+.prose .code-window > pre { margin: 0; border: 0; }
+.prose .code-bar { display: flex; align-items: center; gap: 0.75rem; height: 2.375rem; padding: 0 0.375rem 0 0.9rem; border-bottom: 1px solid var(--border); background: var(--muted); font-family: var(--font-app), system-ui, sans-serif; }
+.prose .code-dots { display: flex; gap: 6px; flex-shrink: 0; }
+.prose .code-dots > span { width: 8px; height: 8px; border-radius: 9999px; background: color-mix(in srgb, var(--foreground) 16%, transparent); }
+.prose .code-label { display: flex; align-items: baseline; gap: 0.6rem; min-width: 0; flex: 1; overflow: hidden; white-space: nowrap; }
+.prose .code-title { overflow: hidden; text-overflow: ellipsis; color: var(--foreground); font-family: var(--font-code), ui-monospace, monospace; font-size: 0.75rem; }
+.prose .code-lang { color: var(--muted-foreground); font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.06em; }
+.prose .code-copy { display: inline-flex; align-items: center; gap: 0.4rem; height: 1.875rem; padding: 0 0.6rem; flex-shrink: 0; cursor: pointer; color: var(--muted-foreground); font-size: 0.75rem; font-weight: 500; transition: color 0.15s, background-color 0.15s; }
+.prose .code-copy:hover { color: var(--foreground); background: color-mix(in srgb, var(--foreground) 8%, transparent); }
+.prose .code-copy.is-copied { color: var(--success); }
+.prose .code-copy-icon { width: 14px; height: 14px; }
+.prose .code-copy .code-copy-done, .prose .code-copy.is-copied .code-copy-idle { display: none; }
+.prose .code-copy.is-copied .code-copy-done { display: inline; }
+.prose .code-copy.is-copied svg.code-copy-done { display: block; }
+.prose .code-copy .copy-en, :lang(en) .prose .code-copy .copy-vi { display: none !important; }
+:lang(en) .prose .code-copy .copy-en:not(.code-copy-done), :lang(en) .prose .code-copy.is-copied .copy-en.code-copy-done { display: inline !important; }
+:lang(en) .prose .code-copy.is-copied .copy-en.code-copy-idle { display: none !important; }
 .prose pre code span { color: var(--shiki-light); }
 .dark .prose pre code span { color: var(--shiki-dark); }
 
-/* Nhớ nhanh (:::summary) ở đầu bài. */
-.prose .summary-box { margin-block: 1.4em 2em; padding: 1.1rem 1.25rem; border-radius: 16px; background: var(--card); box-shadow: var(--elevation-card); outline: 1px solid var(--border); border-left: 4px solid var(--success); }
-.prose .summary-box > .layout-title::before { content: "Nhớ nhanh"; display: block; color: var(--success); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+/* Nhãn có icon dùng chung cho Nhớ nhanh, Đào sâu và bốn loại khối. Icon vẽ bằng mask nên ăn theo màu chữ. */
+.prose :is(.summary-box > .layout-title, details.deep > summary, .callout-title)::before {
+  display: flex; align-items: center; gap: 0.5rem; width: fit-content; margin-bottom: 0.4em;
+  padding-left: 1.5rem; min-height: 1.25rem; font-size: 0.875rem; font-weight: 600; line-height: 1.25rem; letter-spacing: 0;
+  background: no-repeat left center / 1rem 1rem;
+}
+.prose .kind-icon { display: none; }
+
+/* Nhớ nhanh (:::summary) ở đầu bài: nền nhạt, không viền. */
+.prose .summary-box { position: relative; margin-block: 1.6em 2.2em; padding: 1.25rem 1.4rem; background: var(--muted); }
+.prose .summary-box > .layout-title { position: relative; margin: 0; }
+.prose .summary-box > .layout-title::before { content: "Nhớ nhanh"; color: var(--foreground); }
+.prose .summary-box > .layout-title::after { content: ""; position: absolute; top: 0.125rem; left: 0; width: 1rem; height: 1rem; background: var(--primary); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d=%22m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z%22/%3E%3C/svg%3E") center / contain no-repeat; }
 :lang(en) .prose .summary-box > .layout-title::before { content: "Key takeaways"; }
-.prose .summary-box > .layout-title { margin: 0; }
 .prose .summary-box > .layout-title:not(:empty) { font-weight: 600; color: var(--foreground); }
 .prose .layout-body > * + * { margin-top: 0.7em; }
 
-/* Đào sâu (::::deep), gập sẵn. */
-.prose details.deep { margin-block: 1.4em; border: 1px dashed var(--border-strong); border-radius: 16px; background: var(--card); }
-.prose details.deep > summary { position: relative; display: block; padding: 0.9rem 2.6rem 0.9rem 1.15rem; cursor: pointer; list-style: none; font-weight: 600; color: var(--foreground); }
+/* Đào sâu (::::deep), gập sẵn: khung kẻ tóc. */
+.prose details.deep { margin-block: 1.6em; border: 1px solid var(--border); background: var(--card); }
+.prose details.deep > summary { position: relative; display: block; padding: 1rem 2.75rem 1rem 1.25rem; cursor: pointer; list-style: none; font-weight: 600; color: var(--foreground); }
 .prose details.deep > summary::-webkit-details-marker { display: none; }
-.prose details.deep > summary::before { content: "Đào sâu"; display: block; margin-bottom: 0.2em; color: var(--muted-foreground); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.prose details.deep > summary::before { content: "Đào sâu"; color: var(--muted-foreground); background-image: none; padding-left: 0; }
 :lang(en) .prose details.deep > summary::before { content: "Deep dive"; }
-.prose details > summary::after { content: ""; position: absolute; top: 1.15rem; right: 1.1rem; width: 1rem; height: 1rem; background: var(--muted-foreground); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat; transition: rotate 0.2s; }
+.prose details > summary::after { content: ""; position: absolute; top: 1.2rem; right: 1.1rem; width: 1rem; height: 1rem; background: var(--muted-foreground); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d=%22m6 9 6 6 6-6%22/%3E%3C/svg%3E") center / contain no-repeat; transition: rotate 0.2s; }
 .prose details[open] > summary::after { rotate: 180deg; }
-.prose details.deep > .layout-body { padding: 0.2rem 1.15rem 1rem; border-top: 1px dashed var(--border); }
+.prose details.deep > .layout-body { padding: 0.2rem 1.25rem 1.1rem; border-top: 1px solid var(--border); }
 .prose details.deep > .layout-body > :first-child { margin-top: 0.9em; }
 
-/* Khối có loại (:::tradeoff, :::pitfall, :::til, :::interview). */
-.prose .callout { margin-block: 1.6em; padding: 1rem 1.15rem; border-radius: 16px; background: var(--card); box-shadow: var(--elevation-card); outline: 1px solid var(--border); scroll-margin-top: 88px; }
-.prose .callout-title { margin: 0; color: var(--foreground); font-weight: 600; line-height: 1.45; }
-.prose .callout-title::before { content: var(--kind-label); display: block; margin-bottom: 0.35em; color: var(--callout-tone); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
-.prose .callout-title[data-level]::before { content: var(--kind-label) " · " attr(data-level); }
-.prose .callout-body { margin-top: 0.6em; font-size: 0.95em; }
+/* Bốn loại khối (:::tradeoff, :::pitfall, :::til, :::interview): khung kẻ tóc, icon + nhãn tiếng Việt ở đầu.
+   Nhãn: Đánh đổi / Lỗi dễ mắc / Điều mới biết / Câu hỏi phỏng vấn (tiếng Anh: Trade-off / Common pitfall / Good to know / Interview question). */
+.prose .callout { position: relative; margin-block: 1.6em; padding: 1.1rem 1.25rem 1.2rem; background: var(--card); border: 1px solid var(--border); scroll-margin-top: 80px; }
+.prose .callout-title { position: relative; margin: 0; color: var(--foreground); font-weight: 600; line-height: 1.45; }
+.prose .callout-title::before { content: var(--kind-label); color: var(--callout-tone); }
+.prose .callout-title[data-level]::before { content: var(--kind-label) " (" attr(data-level) ")"; }
+.prose .callout-title::after { content: ""; position: absolute; top: 0.125rem; left: 0; width: 1rem; height: 1rem; background: var(--callout-tone); mask: var(--kind-icon) center / contain no-repeat; }
+/* Câu hỏi phỏng vấn gập sẵn: góc phải là mũi tên mở, nên nhãn không kèm icon. */
+.prose details.callout > summary.callout-title::after { top: 1.2rem; right: 1.1rem; left: auto; background: var(--muted-foreground); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d=%22m6 9 6 6 6-6%22/%3E%3C/svg%3E") center / contain no-repeat; }
+.prose details.callout > summary.callout-title::before { padding-left: 0; }
+.prose .callout-body { margin-top: 0.6em; }
 .prose .callout-body > * + * { margin-top: 0.8em; }
-.prose .callout[data-kind="tradeoff"] { --kind-label: "Trade-off"; --callout-tone: var(--primary); }
-.prose .callout[data-kind="pitfall"] { --kind-label: "Edge case"; --callout-tone: var(--warning); }
-.prose .callout[data-kind="til"] { --kind-label: "Kiến thức mới"; --callout-tone: var(--success); }
-.prose .callout[data-kind="interview"] { --kind-label: "Phỏng vấn"; --callout-tone: var(--muted-foreground); margin-block: 0.75em; padding: 0; }
-:lang(en) .prose .callout[data-kind="til"] { --kind-label: "TIL"; }
-:lang(en) .prose .callout[data-kind="interview"] { --kind-label: "Interview"; }
-.prose details.callout > summary { position: relative; display: block; padding: 1rem 2.6rem 1rem 1.15rem; cursor: pointer; list-style: none; }
+.prose .callout[data-kind="tradeoff"] { --kind-label: "Đánh đổi"; --callout-tone: var(--primary); --kind-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d=%22m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z%22/%3E%3Cpath d=%22m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z%22/%3E%3Cpath d=%22M7 21h10%22/%3E%3Cpath d=%22M12 3v18%22/%3E%3Cpath d=%22M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2%22/%3E%3C/svg%3E"); }
+.prose .callout[data-kind="pitfall"] { --kind-label: "Lỗi dễ mắc"; --callout-tone: var(--warning); --kind-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d=%22m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3%22/%3E%3Cpath d=%22M12 9v4%22/%3E%3Cpath d=%22M12 17h.01%22/%3E%3C/svg%3E"); }
+.prose .callout[data-kind="til"] { --kind-label: "Điều mới biết"; --callout-tone: var(--success); --kind-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d=%22M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5%22/%3E%3Cpath d=%22M9 18h6%22/%3E%3Cpath d=%22M10 22h4%22/%3E%3C/svg%3E"); }
+.prose .callout[data-kind="interview"] { --kind-label: "Câu hỏi phỏng vấn"; --callout-tone: var(--muted-foreground); --kind-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d=%22M7.9 20A9 9 0 1 0 4 16.1L2 22Z%22/%3E%3Cpath d=%22M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3%22/%3E%3Cpath d=%22M12 17h.01%22/%3E%3C/svg%3E"); margin-block: 0.75em; padding: 0; }
+:lang(en) .prose .callout[data-kind="tradeoff"] { --kind-label: "Trade-off"; }
+:lang(en) .prose .callout[data-kind="pitfall"] { --kind-label: "Common pitfall"; }
+:lang(en) .prose .callout[data-kind="til"] { --kind-label: "Good to know"; }
+:lang(en) .prose .callout[data-kind="interview"] { --kind-label: "Interview question"; }
+.prose details.callout > summary { position: relative; display: block; padding: 1rem 2.75rem 1rem 1.25rem; cursor: pointer; list-style: none; }
 .prose details.callout > summary::-webkit-details-marker { display: none; }
-.prose details.callout > .callout-body { margin: 0; padding: 0.9rem 1.15rem 1rem; border-top: 1px solid var(--border); }
+.prose details.callout > .callout-body { margin: 0; padding: 1rem 1.25rem 1.1rem; border-top: 1px solid var(--border); }
 
-/* Sơ đồ Mermaid: vẽ ở trình duyệt (components/mermaid.tsx). */
-.prose .diagram { display: flex; justify-content: center; padding: 1.25em; border-radius: 12px; overflow-x: auto; background: var(--card); box-shadow: var(--elevation-card); outline: 1px solid var(--border); }
+/* Sơ đồ Mermaid: vẽ ở trình duyệt (components/mermaid-diagrams.tsx), trong khung kẻ tóc như một hình. */
+.prose .diagram { display: flex; justify-content: center; padding: 1.25em; overflow-x: auto; background: var(--card); border: 1px solid var(--border); }
 .prose .diagram svg { max-width: 100%; height: auto; }
 .prose pre.mermaid-source { visibility: hidden; min-height: 8rem; }
+/* Nền tối: ép màu sơ đồ theo token, kể cả khi sơ đồ vừa được vẽ bằng bảng màu sáng (đổi theme giữa chừng). */
+.dark .prose .diagram :is(.nodeLabel, .edgeLabel, .cluster-label, .label, span, p) { color: var(--foreground) !important; }
+.dark .prose .diagram :is(text, tspan) { fill: var(--foreground) !important; }
+.dark .prose .diagram :is(.node rect, .node polygon, .node circle, .node path, .actor, .note) { fill: #14213d !important; stroke: #60a5fa !important; }
+.dark .prose .diagram .cluster rect { fill: var(--card) !important; stroke: var(--border-strong) !important; }
+.dark .prose .diagram :is(.edgeLabel, .edgeLabel *, .labelBkg) { background-color: var(--card) !important; }
+.dark .prose .diagram .edgeLabel rect { fill: var(--card) !important; }
+.dark .prose .diagram :is(.flowchart-link, .messageLine0, .messageLine1, line, .relation) { stroke: #9aa3b6 !important; }

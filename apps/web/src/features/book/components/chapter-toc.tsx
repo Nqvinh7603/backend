@@ -35,12 +35,12 @@ export function ChapterToc({ chapters, currentId, title, tocHref, chapterHref }:
   }, [active]);
 
   return (
-    <div ref={boxRef} className="scrollbar-clean sticky top-24 max-h-[calc(100vh-7.5rem)] overflow-y-auto overscroll-contain pr-2 pb-4">
+    <div ref={boxRef} className="scrollbar-clean sticky top-20 max-h-[calc(100vh-6.5rem)] overflow-x-hidden overflow-y-auto overscroll-contain pr-2 pb-4">
       <nav aria-label={title} className="text-sm">
-        <Link href={tocHref} className="font-semibold text-foreground hover:text-primary">
+        <Link href={tocHref} className="text-[14px] font-semibold text-foreground hover:text-primary">
           {title}
         </Link>
-        <ol className="mt-3 grid gap-0.5">
+        <ol className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-0.5">
           {chapters.map((chapter) => {
             const isCurrent = chapter.id === currentId;
             return (
@@ -48,25 +48,27 @@ export function ChapterToc({ chapters, currentId, title, tocHref, chapterHref }:
                 <Link
                   href={chapterHref[chapter.id]}
                   aria-current={isCurrent ? "page" : undefined}
-                  className={cn("flex gap-2 rounded-lg px-2 py-1.5 font-medium hover:bg-item-hover", isCurrent ? "bg-item-hover text-foreground" : "text-muted-foreground hover:text-foreground")}
+                  title={chapter.title}
+                  className={cn("flex gap-2 px-2 py-1.5 text-[14px]", isCurrent ? "bg-primary-light font-medium text-primary" : "text-muted-foreground hover:bg-item-hover hover:text-foreground")}
                 >
                   <span className="w-4 shrink-0 text-right tabular-nums">{chapter.number}</span>
-                  {chapter.title}
+                  <span className="min-w-0 truncate">{chapter.title}</span>
                 </Link>
                 {isCurrent && (
-                  <ol className="mt-1 mb-2 ml-[1.1rem] grid gap-1 border-l border-border-strong pl-3">
+                  <ol className="mt-1 mb-2 ml-[1.1rem] grid grid-cols-[minmax(0,1fr)] gap-1 border-l border-border pl-3">
                     {chapter.nodes.map((node) => (
                       <li key={node.id}>
-                        <a href={`#${node.id}`} className="block rounded-md px-2 py-1 text-foreground hover:bg-item-hover">
+                        <a href={`#${node.id}`} title={node.title} className="block truncate px-2 py-1 text-[14px] text-foreground hover:bg-item-hover">
                           {node.title}
                         </a>
-                        <ol className="grid">
+                        <ol className="grid grid-cols-[minmax(0,1fr)]">
                           {node.posts.map((post) => (
                             <li key={post.slug}>
                               <a
                                 href={`#post-${post.slug}`}
                                 data-toc-post={post.slug}
-                                className={cn("block rounded-md py-1 pr-2 pl-4 text-xs leading-snug hover:text-foreground", active === post.slug ? "font-medium text-primary" : "text-muted-foreground")}
+                                title={post.title}
+                                className={cn("block truncate py-1 pr-2 pl-4 text-[14px] leading-snug hover:text-foreground", active === post.slug ? "font-medium text-primary" : "text-muted-foreground")}
                               >
                                 {shortTitle(post.title)}
                               </a>

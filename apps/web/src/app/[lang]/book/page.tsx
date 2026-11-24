@@ -1,6 +1,6 @@
-import { ChevronRight } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { PageBody, PageHeader } from "@/components/page-header";
 import { notFound } from "next/navigation";
 import { ResumeButton } from "@/features/book/components/reading-position";
 import { getBookChapters } from "@/features/book/server/book";
@@ -13,7 +13,7 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/book">): P
   return isLocale(lang) ? { title: getStrings(lang).web.menu.book, description: bookStrings(lang).body } : {};
 }
 
-// Mục lục cuốn sách: mỗi chặng lộ trình một chương, xếp đúng thứ tự học.
+// Mục lục cuốn sách (phương án A): danh sách chương như trang mục lục, nút Đọc tiếp ở đầu.
 export default async function BookPage({ params }: PageProps<"/[lang]/book">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
@@ -25,38 +25,36 @@ export default async function BookPage({ params }: PageProps<"/[lang]/book">) {
   const resume = Object.fromEntries(chapters.map((chapter) => [chapter.id, { href: chapterHref(chapter.id), label: text.resume(chapter.number) }]));
 
   return (
-    <div className="px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
-      <div className="max-w-[1100px]">
-        <h1 className="text-2xl font-extrabold text-foreground sm:text-[30px] sm:leading-9">{strings.web.menu.book}</h1>
-        <p className="mt-2 max-w-2xl text-base leading-[26px] text-muted-foreground">{text.body}</p>
-        <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
+    <PageBody className="max-w-[56rem]">
+      <PageHeader title={strings.web.menu.book} lead={text.body}>
+        <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
           {chapters.length > 0 && <ResumeButton start={{ href: chapterHref(chapters[0].id), label: text.start }} resume={resume} />}
-          <span className="text-sm text-muted-foreground tabular-nums">{text.stats(chapters.length, postTotal)}</span>
+          <span className="text-[14px] text-muted-foreground tabular-nums">{text.stats(chapters.length, postTotal)}</span>
         </div>
+      </PageHeader>
 
-        <h2 className="mt-12 text-xl font-bold text-foreground">{text.toc}</h2>
-        <ol className="mt-4 grid gap-3 md:grid-cols-2">
-          {chapters.map((chapter) => (
-            <li key={chapter.id} className="flex">
-              <Link
-                href={chapterHref(chapter.id)}
-                className="group flex flex-1 items-start gap-4 rounded-2xl bg-card p-5 shadow-card ring-1 ring-black/3 transition-shadow hover:shadow-card-hover dark:ring-white/10"
-              >
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-light text-base font-bold text-primary tabular-nums">{chapter.number}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-base font-bold text-foreground group-hover:text-primary">{chapter.title}</span>
-                  <span className="mt-1 block text-sm text-muted-foreground">{chapter.goal}</span>
-                  <span className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                    <LevelMeter level={chapter.level} label={strings.levels[chapter.level]} />
-                    <span className="tabular-nums">{text.posts(chapter.postCount)}</span>
-                  </span>
+      <h2 className="mt-12 text-[14px] font-semibold text-muted-foreground">{text.toc}</h2>
+      <ol className="mt-3 border-y border-border">
+        {chapters.map((chapter) => (
+          <li key={chapter.id} className="border-b border-border last:border-b-0">
+            <Link href={chapterHref(chapter.id)} className="group grid grid-cols-[2.5rem_minmax(0,1fr)] items-baseline gap-x-4 py-5 transition-colors hover:bg-item-hover sm:grid-cols-[3rem_minmax(0,1fr)_auto] sm:px-3">
+              <span className="text-[28px] leading-8 font-bold text-muted-foreground/70 tabular-nums group-hover:text-primary">{chapter.number}</span>
+              <span className="min-w-0">
+                <span className="block text-[18px] leading-7 font-semibold text-foreground group-hover:text-primary">{chapter.title}</span>
+                <span className="mt-1 block text-[15px] leading-6 text-muted-foreground">{chapter.goal}</span>
+                <span className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted-foreground sm:hidden">
+                  <LevelMeter level={chapter.level} label={strings.levels[chapter.level]} />
+                  <span className="tabular-nums">{text.posts(chapter.postCount)}</span>
                 </span>
-                <ChevronRight className="mt-2 size-5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
-              </Link>
-            </li>
-          ))}
-        </ol>
-      </div>
-    </div>
+              </span>
+              <span className="hidden flex-col items-end gap-1.5 text-[14px] text-muted-foreground sm:flex">
+                <span className="tabular-nums">{text.posts(chapter.postCount)}</span>
+                <LevelMeter level={chapter.level} label={strings.levels[chapter.level]} />
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ol>
+    </PageBody>
   );
 }

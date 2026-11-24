@@ -61,16 +61,16 @@ export function InvitesPanel({ locale, currentRole }: { locale: Locale; currentR
 
   return (
     <div className="grid gap-5 xl:grid-cols-[22rem_minmax(0,1fr)]">
-      <form onSubmit={create} className="flex flex-col gap-4 self-start rounded-2xl bg-card p-5 shadow-card ring-1 ring-black/3 dark:ring-white/10">
+      <form onSubmit={create} className="flex flex-col gap-4 self-start bg-card p-5 border border-border">
         <h2 className="text-base font-bold text-foreground">{text.invites.create}</h2>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="invite-email">{text.invites.email}</Label>
-          <Input id="invite-email" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="ten@gmail.com" className="h-11 rounded-xl md:h-10" />
+          <Input id="invite-email" type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="ten@gmail.com" className="h-11 md:h-10" />
         </div>
         <div className="flex flex-col gap-1.5">
           <Label>{text.invites.role}</Label>
           <Select value={role} onValueChange={(value) => setRole(value as Role)}>
-            <SelectTrigger className="h-11 w-full rounded-xl md:h-10">
+            <SelectTrigger className="h-11 w-full md:h-10">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -83,19 +83,18 @@ export function InvitesPanel({ locale, currentRole }: { locale: Locale; currentR
           </Select>
         </div>
         <p className="text-xs leading-5 text-muted-foreground">{text.invites.hint}</p>
-        <Button type="submit" className="h-11 rounded-xl md:h-10">
+        <Button type="submit" className="h-11 md:h-10">
           {text.invites.send}
         </Button>
         {created?.link && (
-          <div className="rounded-xl bg-success-bg p-3 text-sm">
+          <div className="bg-success-bg p-3 text-sm">
             <p className="text-success">{text.invites.created(created.email)}</p>
             <div className="mt-2 flex items-center gap-2">
-              <code className="min-w-0 flex-1 truncate rounded-md bg-card px-2 py-1 text-xs">{created.link}</code>
+              <code className="min-w-0 flex-1 truncate bg-card px-2 py-1 text-xs">{created.link}</code>
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                className="rounded-lg"
                 onClick={() => {
                   void navigator.clipboard.writeText(created.link!);
                   setCopied(true);
@@ -113,12 +112,12 @@ export function InvitesPanel({ locale, currentRole }: { locale: Locale; currentR
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap gap-2">
           {STATUSES.map((item) => (
-            <button key={item} type="button" onClick={() => setStatus(item)} className={cn("h-9 cursor-pointer rounded-xl px-3.5 text-sm font-medium transition-colors", item === status ? "bg-primary-light text-primary" : "text-muted-foreground hover:bg-item-hover hover:text-foreground")}>
+            <button key={item} type="button" onClick={() => setStatus(item)} className={cn("h-9 cursor-pointer px-3.5 text-sm font-medium transition-colors", item === status ? "bg-primary-light text-primary" : "text-muted-foreground hover:bg-item-hover hover:text-foreground")}>
               {text.invites[item]}
             </button>
           ))}
         </div>
-        <div className="overflow-x-auto rounded-2xl bg-card shadow-card ring-1 ring-black/3 dark:ring-white/10">
+        <div className="overflow-x-auto border border-border bg-card">
           <Table>
             <TableHeader>
               <TableRow>
@@ -143,7 +142,7 @@ export function InvitesPanel({ locale, currentRole }: { locale: Locale; currentR
                   <TableCell className="text-sm text-muted-foreground tabular-nums">{dateFormat.format(new Date(invite.expiresAt))}</TableCell>
                   <TableCell className="pr-5 text-right">
                     {status === "pending" && (
-                      <Button variant="ghost" size="sm" className="rounded-lg bg-rose-500/10 text-rose-700 hover:bg-rose-500/15 dark:text-rose-300" onClick={() => revoke(invite)}>
+                      <Button variant="ghost" size="sm" className="bg-rose-500/10 text-rose-700 hover:bg-rose-500/15 dark:text-rose-300" onClick={() => revoke(invite)}>
                         {text.invites.revoke}
                       </Button>
                     )}
