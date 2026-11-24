@@ -14,14 +14,13 @@ tags: [database-selection, nosql, newsql, columnar, time-series, contention]
 Trong vòng system design, câu "dùng database gì" thường bị trả lời bằng tên sản phẩm yêu thích. Bài này đưa ra một quy trình: ước lượng tải, biết trần của một node quan hệ, rồi chọn họ database theo hình dạng dữ liệu, truy vấn và mức tranh chấp. Phần index, partition một node đã có ở [JOIN và partition](/posts/join-algorithm-va-partition).
 
 :::summary
-- Trần thô của một node quan hệ tầm trung: ~20K QPS đọc đơn giản, ~1.000 TPS ghi khi ít tranh chấp, ~200 TPS khi nhiều request cùng tranh một dòng.
+- Trần node quan hệ tầm trung: ~20K QPS đọc, ~1.000 TPS ghi, ~200 TPS khi tranh một dòng; khi đó đổi database không cứu được.
 - Bảng to: leo thang từ query, index, archive, cache, replica rồi mới partition, shard, đổi database.
 - RDBMS khó scale ngang vì: consistency mạnh, join trong một máy, ghi B+tree là random I/O, không tự shard.
 - NoSQL đổi consistency và truy vấn linh hoạt lấy khả năng ghi và scale: key-value, document, wide-column, graph, time-series.
 - Columnar (ClickHouse) cho báo cáo quét nhiều dòng ít cột; time-series (TimescaleDB) cho metric theo thời gian.
-- Bẫy số 1: chọn theo "nhiều QPS" mà quên mức tranh chấp. Nhiều người ghi cùng một dòng thì đổi database không cứu được.
 
-**Hình dung:** chọn database giống chọn xe: xe tải (RDBMS) chở được mọi thứ nhưng chậm khi đông, xe máy (key-value) luồn nhanh nhưng chỉ chở một kiện, xe bồn (columnar) chỉ chở một loại hàng nhưng chở rất nhiều.
+**Hình dung:** chọn database giống chọn xe. Xe tải (RDBMS) chở được mọi thứ nhưng chậm khi đông, xe máy (key-value) luồn nhanh nhưng chỉ chở một kiện. Xe bồn (columnar) chỉ chở một loại hàng nhưng chở rất nhiều.
 :::
 
 ::::sheet
@@ -107,7 +106,7 @@ Cách dùng trong phỏng vấn: tính peak QPS/TPS từ yêu cầu, chia cho tr
 pgbench hay sysbench trên câu lệnh đơn giản cho ra hàng chục nghìn TPS, nhưng transaction thật có 5–10 câu, index phụ, trigger và tranh chấp. Dùng con số thô ở trên để ước lượng, rồi đo bằng tải thật (k6, Gatling) trước khi kết luận cần scale.
 :::
 
-**Bảng to thì làm gì:** đo trước (kích thước, tỉ lệ đọc/ghi, truy vấn chính) rồi leo từng bậc: viết lại query → index → archive dữ liệu cũ → cache → tận dụng song song (parallel query, nhiều worker) → primary-replica → partition/shard → database khác. Chi tiết từng bậc và một case study ở [JOIN và partition](/posts/join-algorithm-va-partition#8-case-study-một-bảng-quá-lớn-thì-làm-gì).
+**Bảng to thì làm gì:** đo trước (kích thước, tỉ lệ đọc/ghi, truy vấn chính). Sau đó leo từng bậc: viết lại query → index → archive dữ liệu cũ → cache → tận dụng song song (parallel query, nhiều worker) → primary-replica → partition/shard → database khác. Chi tiết từng bậc và một case study ở [JOIN và partition](/posts/join-algorithm-va-partition#8-case-study-một-bảng-quá-lớn-thì-làm-gì).
 
 ## 2. Vì sao RDBMS khó scale ngang
 
@@ -120,7 +119,7 @@ pgbench hay sysbench trên câu lệnh đơn giản cho ra hàng chục nghìn T
 | Random I/O khi ghi | Mỗi insert phải tìm đúng lá B+tree (của PK và mọi index phụ) rồi sửa trang, tức nhiều lần đọc/ghi ngẫu nhiên. |
 | Không tự shard | Chia dữ liệu, định tuyến, rebalance đều do ứng dụng hoặc middleware (Vitess, Citus). |
 
-NoSQL đi hướng ngược lại: phân tán từ đầu, nhiều hệ dùng **LSM-tree** (ghi vào bộ nhớ và log tuần tự, sau đó gộp file theo lô) để biến ghi ngẫu nhiên thành ghi tuần tự, và có sẵn auto-sharding (MongoDB, Cassandra).
+NoSQL đi hướng ngược lại: phân tán từ đầu và có sẵn auto-sharding (MongoDB, Cassandra). Nhiều hệ dùng **LSM-tree** (ghi vào bộ nhớ và log tuần tự, sau đó gộp file theo lô) để biến ghi ngẫu nhiên thành ghi tuần tự.
 
 :::til[Random I/O và sequential I/O chênh nhau hàng chục tới hàng nghìn lần]{level=mid}
 Trên HDD, đọc ngẫu nhiên tốn một lần quay đĩa (~10 ms), đọc tuần tự gần như miễn phí. SSD thu hẹp khoảng cách nhưng ghi tuần tự vẫn nhanh hơn nhiều và ít mòn hơn. Vì thế WAL, Kafka và LSM-tree đều "chỉ nối vào cuối".
@@ -209,7 +208,7 @@ Insert từng dòng tạo hàng nghìn "part" nhỏ, merge không theo kịp và
 - Xoá dữ liệu cũ = drop chunk (tức thì), không `DELETE` từng dòng.
 - Nén chunk cũ theo cột, có continuous aggregate (bảng tổng hợp tự cập nhật).
 
-Mẹo tăng tốc ghi cho workload nặng ghi: gom lô trong bộ nhớ, commit theo lô, ghi song song nhiều worker, và cân nhắc `synchronous_commit = off` (commit trả về trước khi WAL xuống đĩa; mất tối đa vài trăm ms dữ liệu khi crash, nhưng không hỏng dữ liệu). Chỉ dùng cho dữ liệu chấp nhận mất một ít như metric.
+Mẹo tăng tốc ghi cho workload nặng ghi: gom lô trong bộ nhớ, commit theo lô, ghi song song nhiều worker. Cân nhắc thêm `synchronous_commit = off` (commit trả về trước khi WAL xuống đĩa): khi crash mất tối đa vài trăm ms dữ liệu, nhưng không hỏng dữ liệu. Chỉ dùng cho dữ liệu chấp nhận mất một ít như metric.
 
 **Elasticsearch** nhanh nhờ inverted index (từ → danh sách tài liệu), chạy song song trên nhiều shard/segment, dựa vào filesystem cache, và chấm điểm liên quan để dừng sớm. Chi tiết ở [Elasticsearch indexing cơ bản](/posts/elasticsearch-indexing-co-ban).
 
@@ -258,19 +257,25 @@ Khoá ngẫu nhiên (UUIDv4) làm tệ hơn vì chèn vào giữa cây, gây pag
 :::
 
 :::interview[Columnar database nhanh hơn row-store ở đâu và chậm hơn ở đâu?]{level=mid}
-**Nhanh khi quét nhiều dòng nhưng ít cột (chỉ đọc file các cột cần, nén tốt, bitmap); chậm khi đọc hay sửa một dòng đầy đủ, vì dòng đó nằm rải rác ở mọi file cột.**
+**Nhanh khi quét nhiều dòng nhưng ít cột, chậm khi đọc hay sửa một dòng đầy đủ.**
+
+- Nhanh vì chỉ đọc file các cột cần, nén tốt, có bitmap.
+- Chậm vì dòng đó nằm rải rác ở mọi file cột.
 
 Vì vậy OLTP dùng row-store, báo cáo dùng columnar, nối bằng CDC hoặc Kafka.
 :::
 
 :::interview[ACID khác BASE thế nào? Eventual consistency trong thực tế nghĩa là gì?]{level=mid}
-**ACID hứa mỗi transaction trọn vẹn, nhất quán, cô lập và bền; BASE (Basically Available, Soft state, Eventually consistent) chấp nhận dữ liệu tạm lệch giữa các bản sao để luôn phục vụ được và scale ngang.**
+**ACID hứa mỗi transaction trọn vẹn, nhất quán, cô lập và bền; BASE chấp nhận dữ liệu tạm lệch giữa các bản sao để luôn phục vụ được và scale ngang.**
 
-Eventually consistent nghĩa là nếu ngừng ghi thì mọi bản sao sẽ hội tụ về cùng giá trị, nhưng không hứa khi nào. Thực tế: vừa sửa profile, tải lại vẫn thấy bản cũ; số like nhảy lên xuống; hai người cùng mua được món hàng cuối. Ứng dụng phải tự lo: đọc từ nơi vừa ghi (read-your-writes), thao tác idempotent, giải quyết xung đột (version, last-write-wins) và job đối soát. Nhiều hệ cho chọn mức nhất quán theo từng câu, như Cassandra `QUORUM` hay strongly consistent read của DynamoDB.
+- BASE là Basically Available, Soft state, Eventually consistent.
+- Eventually consistent nghĩa là nếu ngừng ghi thì mọi bản sao sẽ hội tụ về cùng giá trị, nhưng không hứa khi nào.
+- Thực tế: vừa sửa profile, tải lại vẫn thấy bản cũ; số like nhảy lên xuống; hai người cùng mua được món hàng cuối.
+- Ứng dụng phải tự lo: đọc từ nơi vừa ghi (read-your-writes), thao tác idempotent, giải quyết xung đột (version, last-write-wins) và job đối soát. Nhiều hệ cho chọn mức nhất quán theo từng câu, như Cassandra `QUORUM` hay strongly consistent read của DynamoDB.
 :::
 
 :::interview[MongoDB: khi nào embed document con, khi nào tham chiếu (reference)?]{level=mid}
-**Embed khi dữ liệu con thuộc về cha, luôn đọc cùng nhau và số lượng có giới hạn; reference khi dữ liệu con tăng không giới hạn, được dùng chung, hoặc hay được đọc và sửa riêng.**
+**Embed khi dữ liệu con thuộc về cha, luôn đọc cùng nhau và có giới hạn; reference khi nó tăng không giới hạn, dùng chung, hoặc hay đọc/sửa riêng.**
 
 - Embed: một lần đọc là đủ, cập nhật trong một document là atomic. Ví dụ: địa chỉ trong user, các dòng hàng trong đơn hàng.
 - Reference: tránh document phình (giới hạn 16 MB) và trùng lặp; đổi lại phải đọc hai lần hoặc dùng `$lookup`. Ví dụ: bình luận của bài viết, sản phẩm trong đơn hàng (chỉ chép lại tên và giá lúc mua).
@@ -287,7 +292,7 @@ Eventually consistent nghĩa là nếu ngừng ghi thì mọi bản sao sẽ h�
 :::
 
 :::interview[NewSQL có miễn phí không? Cái giá là gì?]{level=senior}
-**Không. Mỗi commit cần đa số replica đồng ý (Raft), nên độ trễ ghi cao hơn một node vài ms tới vài chục ms nếu khác vùng, và transaction tranh chấp vẫn phải retry.**
+**Không: mỗi commit cần đa số replica đồng ý (Raft), nên độ trễ ghi cao hơn một node vài ms tới vài chục ms nếu khác vùng, và transaction tranh chấp vẫn phải retry.**
 
 Thêm: chưa đủ ANSI SQL, một số tính năng PostgreSQL/MySQL không có, chi phí vận hành nhiều node, và OLAP cần thành phần riêng. Đáng giá khi dữ liệu và tải ghi vượt một node mà vẫn cần transaction.
 :::
@@ -299,16 +304,16 @@ Thêm: chưa đủ ANSI SQL, một số tính năng PostgreSQL/MySQL không có,
 :::
 
 :::interview[CAP nói gì, và vì sao "MySQL là CA" là cách nói sai?]{level=senior}
-**CAP: khi mạng bị chia, hệ phân tán phải chọn trả lời (A) hoặc trả lời đúng bản mới nhất (C). P không phải tuỳ chọn.**
+**CAP: khi mạng bị chia, hệ phân tán phải chọn trả lời (A) hoặc trả lời đúng bản mới nhất (C); P không phải tuỳ chọn.**
 
 MySQL một node không phân tán nên không thuộc tam giác. Có replica bất đồng bộ thì đọc replica có thể cũ (bỏ C), failover có thể mất ghi. PACELC nhắc thêm: lúc bình thường vẫn phải đổi độ trễ lấy consistency.
 :::
 
 :::interview[B-tree và LSM-tree khác nhau thế nào? Vì sao hệ ghi nhiều chọn LSM?]{level=senior}
-**B-tree sửa tại chỗ trên page nên đọc nhanh nhưng ghi ngẫu nhiên; LSM-tree ghi tuần tự vào bộ nhớ và file mới rồi gộp sau, nên ghi rất nhanh nhưng đọc và compaction tốn hơn.**
+**B-tree sửa tại chỗ trên page nên đọc nhanh nhưng ghi ngẫu nhiên; LSM-tree ghi tuần tự vào bộ nhớ, file mới rồi gộp sau, nên ghi rất nhanh nhưng đọc, compaction tốn hơn.**
 
 - LSM: ghi vào WAL và memtable, đầy thì flush thành SSTable bất biến; compaction gộp file ở nền. Đọc có thể phải xem nhiều tầng, bloom filter giúp bỏ qua file không chứa key.
-- Write amplification (một byte ứng dụng ghi thành bao nhiêu byte xuống đĩa): B-tree ghi lại cả page cho một thay đổi nhỏ; LSM ghi lại dữ liệu nhiều lần qua các vòng compaction, nhưng toàn ghi tuần tự.
+- Write amplification (một byte ứng dụng ghi thành bao nhiêu byte xuống đĩa): B-tree ghi lại cả page cho một thay đổi nhỏ. LSM ghi lại dữ liệu nhiều lần qua các vòng compaction, nhưng toàn ghi tuần tự.
 - Read amplification (số lần đọc cho một truy vấn): B-tree thấp và ổn định; LSM cao hơn, nhất là range scan. LSM còn có space amplification vì giữ bản cũ tới khi compaction.
 - Vì thế log, metrics, message, time series hay dùng LSM (Cassandra, RocksDB, ScyllaDB); OLTP đọc nhiều dùng B-tree (InnoDB, PostgreSQL).
 :::

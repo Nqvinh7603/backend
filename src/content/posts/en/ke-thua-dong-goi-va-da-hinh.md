@@ -17,8 +17,7 @@ Inheritance reuses code, polymorphism lets you add a new kind of thing without t
 - Inheritance is an "is-a" relationship and the tightest coupling between two classes. Default to composition.
 - A subclass must stand in for its parent without changing behavior (Liskov). `Square extends Rectangle` with setters is the classic counterexample.
 - Encapsulation = guarding invariants with behavior (`withdraw`), not getters and setters for every field.
-- Overloads are picked at compile time from the arguments' **declared** types; overrides at runtime from the object's **actual** type.
-- The declared type decides what you can call, the runtime type decides what runs. Fields and static methods aren't polymorphic (they're only hidden).
+- Overloads are picked at compile time by **declared** type, overrides at runtime by **actual** type. Fields and static methods aren't polymorphic (only hidden).
 - Trap #1: `list.remove(1)` on a `List<Integer>` removes by index, not by value.
 
 **Picture it:** calling `shape.area()` is like pressing "play" on a universal remote: one button, and the TV, speaker or projector each knows what to do.
@@ -303,7 +302,7 @@ An example: every shape computes its area differently, so that logic should **be
 | Chosen by | The *declared* types of the arguments | The *actual* runtime type of the object |
 | `static`/`private`/`final` | Can be overloaded | Can't be overridden |
 
-*Compile time* is when `javac` (and your IDE's red squiggles) checks types; *runtime* is when the JVM executes the bytecode. Overload selection, calling a missing method and assigning the wrong type are caught by the compiler; a bad downcast or a `null` only shows up at runtime (see the three kinds of errors in [Java basics](/en/posts/hello-world-va-ba-loai-loi-java)).
+*Compile time* is when `javac` (and your IDE's red squiggles) checks types; *runtime* is when the JVM executes the bytecode. Overload selection, calling a missing method and assigning the wrong type are caught by the compiler. A bad downcast or a `null` only shows up at runtime (see the three kinds of errors in [Java basics](/en/posts/hello-world-va-ba-loai-loi-java)).
 
 ```java
 abstract class Shape {
@@ -449,7 +448,7 @@ All solutions were run on JDK 21.
 **Task:** three classes in a chain.
 
 - `Person`: a name, an age, a constructor, getters/setters and a method that introduces the person.
-- `Employee` extends `Person`: adds an employee id and a salary; its constructor calls `super(name, age)`; it overrides the introduction to also print the id and salary; two salary methods: without arguments it returns the salary, with a bonus argument it returns salary plus bonus.
+- `Employee` extends `Person`: adds an employee id and a salary. Its constructor calls `super(name, age)`. It overrides the introduction to also print the id and salary. Two salary methods: without arguments it returns the salary, with a bonus argument it returns salary plus bonus.
 - `Manager` extends `Employee`: adds a department and overrides the introduction while reusing the parent's version.
 - `main`: create a 25-year-old manager with id M001, salary 2000, department Sales; call the introduction and both salary methods (bonus 500).
 
@@ -586,23 +585,25 @@ A senior reviewer's notes:
 :::
 
 :::interview[Does Java support multiple inheritance? What is `super` for?]{level=junior}
-**Not for classes: a class can `extend` only one class, but it can `implement` many interfaces. `super` calls the parent's constructor or methods.**
+**Not for classes: a class can `extend` only one class, but it can `implement` many interfaces.**
 
-Single inheritance avoids the "diamond problem" when two parents carry conflicting state or implementations. `super(...)` must be the first statement of a constructor; leave it out and the compiler inserts a no-arg `super()`. `super.method()` calls the parent's version from inside an override. Constructors aren't inherited, so a subclass always declares its own.
+`super` calls the parent's constructor or methods; `super.method()` calls the parent's version from inside an override. Single inheritance avoids the "diamond problem" when two parents carry conflicting state or implementations. `super(...)` must be the first statement of a constructor; leave it out and the compiler inserts a no-arg `super()`. Constructors aren't inherited, so a subclass always declares its own.
 :::
 
 ### Mid
 
 :::interview[What is the difference between overloading and overriding? Can static methods be overridden?]{level=mid}
-**Overloads are picked at compile time from the arguments' declared types; overrides at runtime from the object's actual type. Static methods can't be overridden, only hidden.**
+**Overloads are picked at compile time from the arguments' declared types; overrides at runtime from the object's actual type.**
 
-Overloading means the same name with different parameters. Overriding means a subclass redefines a method with the same signature. With statics (hiding), which one runs depends on the variable's declared type.
+Static methods can't be overridden, only hidden. Overloading means the same name with different parameters. Overriding means a subclass redefines a method with the same signature. With statics (hiding), which one runs depends on the variable's declared type.
 :::
 
 :::interview[Given `Animal a = new Dog();`, which methods can `a` call? When is a downcast safe?]{level=mid}
-**The declared type `Animal` decides what you can call, the runtime type `Dog` decides which version runs. A downcast is safe only when the object really is the target type.**
+**The declared type `Animal` decides what you can call, the runtime type `Dog` decides which version runs.**
 
-`a` can't call `Dog`'s own `wagTail()`, but `a.sound()` runs `Dog`'s version. Fields aren't polymorphic: `a.name` reads the field declared in `Animal`. A wrong downcast throws `ClassCastException`; check with `instanceof`, or since Java 16 write `if (a instanceof Dog d)`. `instanceof` on `null` returns `false`.
+- `a` can't call `Dog`'s own `wagTail()`, but `a.sound()` runs `Dog`'s version.
+- Fields aren't polymorphic: `a.name` reads the field declared in `Animal`.
+- A downcast is safe only when the object really is the target type. A wrong downcast throws `ClassCastException`; check with `instanceof`, or since Java 16 write `if (a instanceof Dog d)`. `instanceof` on `null` returns `false`.
 :::
 
 :::interview[When several overloads match a call, which one does the compiler pick?]{level=mid}
@@ -625,7 +626,10 @@ class CachedRepo extends Repo {
 }
 ```
 
-The common reason is Liskov: code calling through the parent type must not be surprised. `private` methods aren't inherited, so a same-named method in the subclass is a new method; `final` is a compile error; `static` is only hidden, chosen by the declared type. Unchecked exceptions can be added freely. Always write `@Override` so the compiler catches a mistyped signature.
+The common reason is Liskov: code calling through the parent type must not be surprised.
+
+- `private` methods aren't inherited, so a same-named method in the subclass is a new method; `final` is a compile error; `static` is only hidden, chosen by the declared type.
+- Unchecked exceptions can be added freely. Always write `@Override` so the compiler catches a mistyped signature.
 :::
 
 ### Senior
@@ -646,13 +650,13 @@ Instance calls use `invokevirtual`/`invokeinterface`. The JIT profiles each call
 :::
 
 :::interview[A square is a rectangle in geometry. So what's wrong with `Square extends Rectangle`, and when is it acceptable?]{level=senior}
-**LSP requires a subclass to honor every behavioral contract of its parent, and `Square` can't honor "width and height change independently". It's acceptable once shapes are immutable.**
+**LSP requires a subclass to honor every behavioral contract of its parent, and `Square` can't honor "width and height change independently".**
 
-Changing a `Square`'s height also changes its width, so code written against `Rectangle` gets wrong results. If shapes are immutable (no setters, changes return new objects), the contract shrinks to reads like `area()`, which a square satisfies. In practice I usually prefer a `sealed interface Shape` with sibling records: simpler, and a `switch` over it is checked for exhaustiveness.
+It's acceptable once shapes are immutable. Changing a `Square`'s height also changes its width, so code written against `Rectangle` gets wrong results. If shapes are immutable (no setters, changes return new objects), the contract shrinks to reads like `area()`, which a square satisfies. In practice I usually prefer a `sealed interface Shape` with sibling records: simpler, and a `switch` over it is checked for exhaustiveness.
 :::
 
 :::interview[Does `super.method()` break polymorphism? How does the JVM call it?]{level=senior}
-**No; `super.method()` only pins the parent's version for that one call (the `invokespecial` instruction), while `this` is still the subclass object, so every other call inside the parent's method stays polymorphic.**
+**No: `super.method()` only pins the parent's version for that one call (the `invokespecial` instruction); `this` is still the subclass object, so every other call inside the parent's method stays polymorphic.**
 
 ```java
 static class Room {

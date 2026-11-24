@@ -14,12 +14,11 @@ tags: [database-selection, nosql, newsql, columnar, time-series, contention]
 In a system design round, "which database?" often gets answered with someone's favorite product. This post gives a process instead: estimate the load, know the ceiling of one relational node, then pick a database family by data shape, queries and contention. Indexing and partitioning on a single node are covered in [JOINs and partitioning](/en/posts/join-algorithm-va-partition).
 
 :::summary
-- Rough ceiling of a mid-range relational node: ~20K QPS for simple reads, ~1,000 TPS of writes at low contention, ~200 TPS when many requests fight over one row.
+- Mid-range relational node: ~20K QPS reads, ~1,000 TPS writes, ~200 TPS on one hot row, where switching databases won't help.
 - A big table: climb step by step from query, index, archive, cache and replica, and only then partition, shard or switch databases.
 - An RDBMS is hard to scale out because of strong consistency, joins on one machine, B+tree writes being random I/O, and no built-in sharding.
 - NoSQL trades consistency and flexible queries for write throughput and scale: key-value, document, wide-column, graph, time-series.
 - Columnar (ClickHouse) for reports that scan many rows and few columns; time-series (TimescaleDB) for metrics over time.
-- Trap #1: choosing by "lots of QPS" and forgetting contention. If many writers hit the same row, switching databases won't save you.
 
 **Picture it:** choosing a database is like choosing a vehicle. A truck (RDBMS) carries anything but crawls in traffic, a motorbike (key-value) weaves through fast but carries one parcel, and a tanker (columnar) carries only one kind of cargo, but a huge amount of it.
 :::
@@ -107,7 +106,7 @@ How to use it in an interview: work out peak QPS/TPS from the requirements, divi
 pgbench or sysbench on simple statements report tens of thousands of TPS, but real transactions have 5–10 statements, secondary indexes, triggers and contention. Use the rough numbers above to estimate, then measure with real load (k6, Gatling) before you conclude you need to scale.
 :::
 
-**What to do with a big table:** measure first (size, read/write ratio, main queries), then climb one step at a time: rewrite the query → index → archive old data → cache → use parallelism (parallel query, more workers) → primary-replica → partition/shard → a different database. Each step and a case study are in [JOINs and partitioning](/en/posts/join-algorithm-va-partition#8-case-study-what-to-do-with-a-table-thats-too-big).
+**What to do with a big table:** measure first (size, read/write ratio, main queries). Then climb one step at a time: rewrite the query → index → archive old data → cache → use parallelism (parallel query, more workers) → primary-replica → partition/shard → a different database. Each step and a case study are in [JOINs and partitioning](/en/posts/join-algorithm-va-partition#8-case-study-what-to-do-with-a-table-thats-too-big).
 
 ## 2. Why an RDBMS is hard to scale out
 
@@ -120,7 +119,7 @@ pgbench or sysbench on simple statements report tens of thousands of TPS, but re
 | Random I/O on writes | Every insert has to find the right B+tree leaf (for the PK and every secondary index) and modify the page, which means many random reads and writes. |
 | No built-in sharding | Splitting data, routing and rebalancing are done by the application or by middleware (Vitess, Citus). |
 
-NoSQL goes the other way: distributed from day one. Many systems use an **LSM tree** (write to memory and a sequential log, then merge files in batches) to turn random writes into sequential ones, and they ship with auto-sharding (MongoDB, Cassandra).
+NoSQL goes the other way: distributed from day one, with auto-sharding built in (MongoDB, Cassandra). Many systems use an **LSM tree** (write to memory and a sequential log, then merge files in batches) to turn random writes into sequential ones.
 
 :::til[Random and sequential I/O differ by tens to thousands of times]{level=mid}
 On an HDD, a random read costs a disk rotation (~10 ms), while a sequential read is almost free. SSDs narrow the gap, but sequential writes are still much faster and cause less wear. That's why WAL, Kafka and LSM trees all "only append to the end".
@@ -184,7 +183,7 @@ flowchart TD
 
 ## 4. Columnar storage for reporting
 
-**Key idea:** OLAP (analytics: scan millions of rows, need only a few columns) runs fast when data is stored by **column** instead of by row, because you read only the columns you need and they compress very well.
+**Key idea:** OLAP (analytics: scan millions of rows, need only a few columns) runs fast when data is stored by **column** instead of by row. You read only the columns you need, and they compress very well.
 
 Row storage: one page holds complete rows. Column storage: each column is its own file, and the *i*-th value in every file belongs to row *i*. The query `SELECT sum(net_price) FROM fact_sales WHERE date_key = 140102` reads two column files instead of the whole 20-column table.
 
@@ -209,7 +208,7 @@ Row-by-row inserts create thousands of tiny "parts", merges can't keep up, and y
 - Deleting old data = dropping a chunk (instant), not `DELETE` row by row.
 - Old chunks are compressed by column, and there are continuous aggregates (summary tables that update themselves).
 
-Tips for write-heavy workloads: batch in memory, commit in batches, write in parallel with several workers, and consider `synchronous_commit = off` (the commit returns before the WAL hits disk; a crash loses at most a few hundred ms of data, but nothing gets corrupted). Use it only for data where losing a little is fine, like metrics.
+Tips for write-heavy workloads: batch in memory, commit in batches, write in parallel with several workers. Also consider `synchronous_commit = off` (the commit returns before the WAL hits disk): a crash loses at most a few hundred ms of data, but nothing gets corrupted. Use it only for data where losing a little is fine, like metrics.
 
 **Elasticsearch** is fast thanks to an inverted index (term → list of documents), parallel execution across many shards/segments, reliance on the filesystem cache, and relevance scoring that allows early termination. Details in [Elasticsearch indexing basics](/en/posts/elasticsearch-indexing-co-ban).
 
@@ -258,19 +257,25 @@ Random keys (UUIDv4) make it worse because they insert into the middle of the tr
 :::
 
 :::interview[Where is a columnar database faster than a row store, and where is it slower?]{level=mid}
-**Faster when scanning many rows but few columns (it reads only the needed column files, compresses well, uses bitmaps); slower when reading or changing one full row, because that row is scattered across every column file.**
+**Faster when scanning many rows but few columns, slower when reading or changing one full row.**
+
+- Faster because it reads only the needed column files, compresses well and uses bitmaps.
+- Slower because that row is scattered across every column file.
 
 That's why OLTP uses a row store, reporting uses columnar, and the two are connected with CDC or Kafka.
 :::
 
 :::interview[How do ACID and BASE differ? What does eventual consistency mean in practice?]{level=mid}
-**ACID promises each transaction is atomic, consistent, isolated and durable; BASE (Basically Available, Soft state, Eventually consistent) accepts that replicas disagree for a while so the system stays available and scales out.**
+**ACID promises each transaction is atomic, consistent, isolated and durable; BASE accepts that replicas disagree for a while so the system stays available and scales out.**
 
-Eventually consistent means that if writes stop, all replicas converge on the same value, with no promise of when. In practice: you edit your profile, reload, and still see the old one; a like count jumps up and down; two people both buy the last item. The application has to cope: read from where you just wrote (read-your-writes), make operations idempotent, resolve conflicts (versions, last-write-wins) and run reconciliation jobs. Many systems let you choose consistency per request, such as Cassandra `QUORUM` or DynamoDB strongly consistent reads.
+- BASE stands for Basically Available, Soft state, Eventually consistent.
+- Eventually consistent means that if writes stop, all replicas converge on the same value, with no promise of when.
+- In practice: you edit your profile, reload, and still see the old one; a like count jumps up and down; two people both buy the last item.
+- The application has to cope: read from where you just wrote (read-your-writes), make operations idempotent, resolve conflicts (versions, last-write-wins) and run reconciliation jobs. Many systems let you choose consistency per request, such as Cassandra `QUORUM` or DynamoDB strongly consistent reads.
 :::
 
 :::interview[MongoDB: when do you embed a child document, and when do you reference it?]{level=mid}
-**Embed when the child belongs to the parent, is always read with it and is bounded in number; reference when the child grows without limit, is shared, or is often read and updated on its own.**
+**Embed when the child belongs to the parent, is always read with it and is bounded; reference when it grows without limit, is shared, or is often read/updated alone.**
 
 - Embed: one read gets everything, and an update within one document is atomic. Examples: addresses in a user, line items in an order.
 - Reference: avoids bloated documents (16 MB limit) and duplication, at the cost of a second read or a `$lookup`. Examples: comments on a post, products in an order (copy only the name and price at purchase time).
@@ -287,7 +292,7 @@ Eventually consistent means that if writes stop, all replicas converge on the sa
 :::
 
 :::interview[Is NewSQL free? What's the price?]{level=senior}
-**No. Every commit needs a majority of replicas to agree (Raft), so write latency is higher than one node: a few ms, or tens of ms across regions. Contended transactions still have to retry.**
+**No: every commit needs a majority of replicas to agree (Raft), so write latency is a few ms higher than one node (tens of ms across regions), and contended transactions still retry.**
 
 On top of that: not full ANSI SQL, some PostgreSQL/MySQL features are missing, the cost of running many nodes, and OLAP needs a separate component. It's worth it when data and write load outgrow one node and you still need transactions.
 :::
@@ -299,16 +304,16 @@ Estimate: 1M / 10 s = 100K points/s, 8.64 billion points/day; at ~20 bytes/point
 :::
 
 :::interview[What does CAP say, and why is "MySQL is CA" the wrong way to put it?]{level=senior}
-**CAP: when the network is partitioned, a distributed system must choose between answering (A) and answering with the latest value (C). P is not optional.**
+**CAP: when the network is partitioned, a distributed system must choose between answering (A) and answering with the latest value (C); P is not optional.**
 
 A single MySQL node isn't distributed, so it isn't on the triangle at all. With async replicas, replica reads can be stale (giving up C) and failover can lose writes. PACELC adds: even in normal operation you still trade latency for consistency.
 :::
 
 :::interview[How do B-trees and LSM-trees differ? Why do write-heavy stores choose LSM?]{level=senior}
-**A B-tree updates pages in place, so reads are fast but writes are random; an LSM-tree writes sequentially to memory and new files and merges later, so writes are very fast but reads and compaction cost more.**
+**A B-tree updates pages in place, so reads are fast but writes are random; an LSM-tree writes sequentially to memory and new files, merging later, so writes are very fast but reads/compaction cost more.**
 
 - LSM: writes go to a WAL and a memtable, which is flushed into an immutable SSTable when full; compaction merges files in the background. A read may check several levels, and bloom filters skip files that don't hold the key.
-- Write amplification (how many bytes hit the disk per byte the application writes): a B-tree rewrites a whole page for a small change; an LSM rewrites data several times across compaction rounds, but always sequentially.
+- Write amplification (how many bytes hit the disk per byte the application writes): a B-tree rewrites a whole page for a small change. An LSM rewrites data several times across compaction rounds, but always sequentially.
 - Read amplification (reads per query): low and steady for a B-tree; higher for an LSM, especially range scans. LSM also has space amplification, since old versions stay until compaction.
 - So logs, metrics, messages and time series tend to use LSM (Cassandra, RocksDB, ScyllaDB); read-heavy OLTP uses B-trees (InnoDB, PostgreSQL).
 :::

@@ -12,13 +12,11 @@ tags: [replication, read-replica, replication-lag, failover, read-your-writes]
 Hệ thống đọc nhiều hơn ghi thường thêm read replica trước khi nghĩ tới sharding. Bài này giải thích replication chạy thế nào, vì sao đọc từ replica sinh ra bug "vừa lưu xong đã mất", và cách định tuyến đọc/ghi, failover cho đúng. Nên đọc trước [nguyên tắc CAP, PACELC và scalability](/posts/nguyen-tac-scalability-performance-availability).
 
 :::summary
-- Primary nhận mọi lệnh ghi và đẩy log thay đổi (binlog của MySQL, WAL của PostgreSQL) cho replica phát lại. Replica phục vụ đọc.
-- Mặc định là **bất đồng bộ**: commit trả về trước khi replica nhận được, nên replica trễ (replication lag) và failover có thể mất vài giao dịch cuối.
-- Replica scale **đọc**, không scale **ghi**: mọi lệnh ghi vẫn dồn vào một primary.
+- Primary nhận mọi lệnh ghi, đẩy log thay đổi (binlog MySQL, WAL PostgreSQL) cho replica phát lại. Replica scale **đọc**, không scale **ghi**.
+- Mặc định **bất đồng bộ**: commit trả về trước khi replica nhận, nên replica trễ (replication lag), failover có thể mất giao dịch cuối.
 - Read-your-writes: đọc primary ngay sau khi ghi, ghim user vào primary vài giây, hoặc mang LSN/GTID của lần ghi theo request.
 - Spring Boot: `AbstractRoutingDataSource` + `LazyConnectionDataSourceProxy`, chọn replica khi `@Transactional(readOnly = true)`.
-- Bẫy số 1: kiểm tra điều kiện trên replica rồi ghi lên primary (số dư, tồn kho, trùng email). Mọi "đọc để quyết định ghi" phải đọc primary.
-- Replica không phải backup: `DROP TABLE` cũng được sao chép sang ngay.
+- Bẫy số 1: "đọc để quyết định ghi" (số dư, tồn kho, trùng email) phải đọc primary. Replica cũng không phải backup.
 
 **Hình dung:** primary là thầy giáo viết bảng, replica là học sinh chép bài; đọc vở học sinh thì nhanh và nhiều người đọc được, nhưng có lúc vở chép chậm hơn bảng vài dòng.
 :::
@@ -196,7 +194,7 @@ SELECT pg_last_wal_replay_lsn(), now() - pg_last_xact_replay_timestamp() AS lag;
 
 ## 4. Giữ read-your-writes
 
-**Ý chính:** chọn cách theo độ chính xác cần có: đọc primary ngay sau khi ghi là đơn giản nhất; mang vị trí log (LSN/GTID) theo request là chính xác nhất; chấp nhận dữ liệu cũ chỉ cho màn hình không ai so sánh.
+**Ý chính:** chọn cách theo độ chính xác cần có. Đọc primary ngay sau khi ghi là đơn giản nhất; mang vị trí log (LSN/GTID) theo request là chính xác nhất. Chỉ chấp nhận dữ liệu cũ cho màn hình không ai so sánh.
 
 | Cách | Làm thế nào | Ưu | Nhược |
 | --- | --- | --- | --- |
@@ -363,10 +361,14 @@ Bản thật: LSN lấy bằng `SELECT pg_current_wal_lsn()` (PostgreSQL) hoặc
 
 ### Bài 2: Chọn chiến lược cho ba màn hình
 
-Hệ thống thương mại điện tử có primary + 2 replica, lag p99 là 800 ms. Chọn nơi đọc cho: (a) trang "đơn hàng của tôi" ngay sau khi đặt hàng, (b) trang danh sách sản phẩm công khai, (c) API kiểm tra mã giảm giá còn lượt dùng trước khi áp vào đơn.
+Hệ thống thương mại điện tử có primary + 2 replica, lag p99 là 800 ms. Chọn nơi đọc cho ba màn hình:
+
+- (a) trang "đơn hàng của tôi" ngay sau khi đặt hàng;
+- (b) trang danh sách sản phẩm công khai;
+- (c) API kiểm tra mã giảm giá còn lượt dùng trước khi áp vào đơn.
 
 ::::deep[Lời giải Bài 2]
-- **(a)** Read-your-writes bắt buộc: ghim user vào primary 3–5 giây sau khi đặt hàng (lớn hơn vài lần lag p99), hoặc trả dữ liệu đơn hàng ngay trong response đặt hàng để trang kế tiếp không cần đọc lại. Không dùng monotonic hash một mình, vì nó không đảm bảo replica đã có lần ghi.
+- **(a)** Read-your-writes bắt buộc. Ghim user vào primary 3–5 giây sau khi đặt hàng (lớn hơn vài lần lag p99), hoặc trả dữ liệu đơn hàng ngay trong response đặt hàng để trang kế tiếp không cần đọc lại. Không dùng monotonic hash một mình, vì nó không đảm bảo replica đã có lần ghi.
 - **(b)** Replica, thậm chí cache/CDN vài chục giây: dữ liệu cũ một giây không ai nhận ra.
 - **(c)** Đây là "đọc để quyết định ghi": đọc và trừ lượt trên primary trong cùng transaction (`UPDATE coupon SET used = used + 1 WHERE code = ? AND used < max_uses`, kiểm tra số dòng bị ảnh hưởng). Replica ở đây sai cả khi lag bằng 0, vì hai request song song vẫn cùng thấy còn lượt.
 ::::
@@ -384,7 +386,9 @@ Hệ thống thương mại điện tử có primary + 2 replica, lag p99 là 80
 ### Junior
 
 :::interview[Master–slave (primary–replica) là gì và dùng để làm gì?]{level=junior}
-**Một database primary nhận mọi lệnh ghi và sao chép thay đổi sang các replica; replica phục vụ đọc. Dùng để tăng năng lực đọc, có bản sao để failover, và chạy báo cáo hay backup không ảnh hưởng primary.**
+**Một database primary nhận mọi lệnh ghi và sao chép thay đổi sang các replica; replica phục vụ đọc.**
+
+Dùng để tăng năng lực đọc, có bản sao để failover, và chạy báo cáo hay backup không ảnh hưởng primary.
 
 Ngày nay thường gọi là primary–replica (hoặc leader–follower). Replica không nhận ghi; muốn scale ghi phải sharding.
 :::
@@ -407,7 +411,10 @@ Ví dụ: user đổi ảnh đại diện, trang hồ sơ đọc từ replica n�
 :::
 
 :::interview[Bất đồng bộ và bán đồng bộ khác nhau thế nào?]{level=mid}
-**Bất đồng bộ: commit trả về khi primary ghi xong, replica nhận sau, nên failover có thể mất các giao dịch cuối. Bán đồng bộ (MySQL): commit chờ ít nhất một replica xác nhận đã nhận log, nên giao dịch đã báo thành công không mất khi failover.**
+**Bất đồng bộ không chờ replica nên failover có thể mất giao dịch cuối; bán đồng bộ chờ một replica nhận log nên không mất.**
+
+- Bất đồng bộ: commit trả về khi primary ghi xong, replica nhận sau, nên failover có thể mất các giao dịch cuối.
+- Bán đồng bộ (MySQL): commit chờ ít nhất một replica xác nhận đã nhận log, nên giao dịch đã báo thành công không mất khi failover.
 
 Bán đồng bộ thêm một RTT mỗi commit, và tự lùi về bất đồng bộ khi replica không trả lời quá `rpl_semi_sync_source_timeout`. Nó không làm replica đọc được dữ liệu mới ngay, vì chỉ chờ nhận, chưa chờ phát lại.
 :::
@@ -415,13 +422,18 @@ Bán đồng bộ thêm một RTT mỗi commit, và tự lùi về bất đồng
 :::interview[Cấu hình Spring Boot đọc replica, ghi primary thế nào? Hay sai chỗ nào?]{level=mid}
 **`AbstractRoutingDataSource` chọn khoá theo `TransactionSynchronizationManager.isCurrentTransactionReadOnly()`, bọc trong `LazyConnectionDataSourceProxy`, và đánh dấu `@Transactional(readOnly = true)` cho phương thức đọc.**
 
-Hay sai: thiếu proxy lười nên mọi thứ đi primary (connection lấy trước khi biết read-only); quên `@Transactional` nên định tuyến không chạy; đánh `readOnly` cho phương thức đọc để quyết định ghi; cho user của replica quyền ghi nên định tuyến sai mà không ai biết.
+- Hay sai: thiếu proxy lười nên mọi thứ đi primary (connection lấy trước khi biết read-only).
+- Quên `@Transactional` nên định tuyến không chạy.
+- Đánh `readOnly` cho phương thức đọc để quyết định ghi.
+- Cho user của replica quyền ghi nên định tuyến sai mà không ai biết.
 :::
 
 ### Senior
 
 :::interview[Primary chết. Mô tả failover đúng và các rủi ro.]{level=senior}
-**Xác nhận primary chết bằng nhiều nguồn, chọn replica mới nhất, fencing primary cũ, promote, đổi đường đi của client, rồi dựng lại primary cũ thành replica. Rủi ro chính là mất giao dịch chưa sao chép và split-brain.**
+**Xác nhận primary chết bằng nhiều nguồn, chọn replica mới nhất, fencing primary cũ, promote, đổi đường đi của client, rồi dựng lại primary cũ thành replica.**
+
+Rủi ro chính là mất giao dịch chưa sao chép và split-brain.
 
 - Với bất đồng bộ, RPO > 0: giao dịch commit trên primary cũ mà chưa tới replica nào là mất. Cần RPO = 0 thì bán đồng bộ / đồng bộ.
 - Split-brain: primary cũ chỉ bị cô lập mạng, vẫn nhận ghi. Fencing (tắt máy, thu hồi lease trong etcd, gỡ IP) phải xong trước khi primary mới nhận ghi.
@@ -430,7 +442,7 @@ Hay sai: thiếu proxy lười nên mọi thứ đi primary (connection lấy tr
 :::
 
 :::interview[Lag replica tăng từ 200 ms lên 10 phút vào lúc 2 giờ sáng mỗi đêm. Bạn điều tra gì?]{level=senior}
-**Nghi một job ghi lớn chạy theo lịch: một transaction cập nhật hàng triệu dòng (hoặc DDL) mà replica phải phát lại cả khối. Xác nhận bằng log/metric rồi chia nhỏ job.**
+**Nghi một job ghi lớn chạy theo lịch: một transaction cập nhật hàng triệu dòng (hoặc DDL) mà replica phải phát lại cả khối; xác nhận bằng log/metric rồi chia nhỏ job.**
 
 - Đối chiếu thời điểm với cron/batch: xoá dữ liệu cũ, tính lại bảng tổng hợp, `ALTER TABLE`.
 - MySQL: xem `SHOW REPLICA STATUS` (applier đang ở giao dịch nào), binlog có event lớn không; PostgreSQL: `pg_stat_replication.replay_lag`, truy vấn dài trên standby đang chờ.
@@ -439,7 +451,7 @@ Hay sai: thiếu proxy lười nên mọi thứ đi primary (connection lấy tr
 :::
 
 :::interview[Khi nào thêm replica không giúp, và bạn làm gì thay?]{level=senior}
-**Khi nghẽn ở ghi, khi dữ liệu vượt dung lượng một máy, hoặc khi truy vấn đọc chậm do thiếu index. Replica phát lại mọi lệnh ghi nên không giảm tải ghi.**
+**Khi nghẽn ở ghi, khi dữ liệu vượt dung lượng một máy, hoặc khi truy vấn đọc chậm do thiếu index; replica phát lại mọi lệnh ghi nên không giảm tải ghi.**
 
 - Truy vấn chậm: sửa query/index trước, nhân bản một truy vấn tệ ra năm máy vẫn là năm truy vấn tệ.
 - Đọc lặp lại nhiều: cache.
@@ -448,7 +460,9 @@ Hay sai: thiếu proxy lười nên mọi thứ đi primary (connection lấy tr
 :::
 
 :::interview[Backup và point-in-time recovery làm thế nào? RPO, RTO là gì? Vì sao replica không phải là backup?]{level=senior}
-**Backup gồm bản full định kỳ cộng log liên tục (binlog hoặc WAL) để khôi phục tới đúng một thời điểm. RPO là lượng dữ liệu chấp nhận mất, RTO là thời gian chấp nhận để hệ thống chạy lại.**
+**Backup gồm bản full định kỳ cộng log liên tục (binlog hoặc WAL) để khôi phục tới đúng một thời điểm.**
+
+RPO là lượng dữ liệu chấp nhận mất, RTO là thời gian chấp nhận để hệ thống chạy lại.
 
 - PITR: restore bản full gần nhất rồi replay log tới ngay trước sự cố (ví dụ trước câu `DELETE` thiếu `WHERE`). PostgreSQL: `pg_basebackup` + WAL archive, đặt `recovery_target_time`. MySQL: XtraBackup hoặc dump + `mysqlbinlog --stop-datetime`.
 - RPO quyết định log phải được chép ra ngoài thường xuyên cỡ nào; RTO quyết định kích cỡ bản full, tốc độ replay, có khi cần snapshot đĩa hoặc delayed replica.
@@ -461,7 +475,7 @@ Hay sai: thiếu proxy lười nên mọi thứ đi primary (connection lấy tr
 
 - STATEMENT gọn nhưng có thể cho kết quả khác trên replica với câu không tất định (`UUID()`, `UPDATE ... LIMIT` không `ORDER BY`). ROW luôn đúng và là nền cho CDC như Debezium, nhưng binlog to khi một câu sửa triệu dòng (giảm bằng `binlog_row_image=MINIMAL`). Từ 8.0.34, `binlog_format` bị deprecate, hướng tới chỉ còn ROW.
 - PostgreSQL physical streaming gửi WAL ở mức byte của page: replica là bản sao y hệt cả cluster, chỉ đọc, cùng major version.
-- Logical replication giải mã WAL thành thay đổi từng dòng qua publication/subscription: chọn được bảng, khác major version được (dùng để nâng cấp ít downtime), bên nhận ghi được; nhưng không chép DDL và giá trị sequence.
+- Logical replication giải mã WAL thành thay đổi từng dòng qua publication/subscription. Nó chọn được bảng, khác major version được (dùng để nâng cấp ít downtime), bên nhận ghi được. Nhưng nó không chép DDL và giá trị sequence.
 :::
 
 ## Từ vựng tiếng Anh

@@ -11,16 +11,14 @@ tags: [problem-solving, root-cause-analysis, critical-thinking, five-whys, causa
 
 > Cụm bài **Giải quyết vấn đề và trade-off**: **1. Giải quyết vấn đề** · [2. Phân tích trade-off](/posts/phan-tich-trade-off-nhu-senior)
 
-Junior nhận một ticket và làm cho nó chạy; senior nhận một *tình huống* ("khách than hệ thống chậm", "chi phí cloud tăng gấp đôi") và phải tự tìm vấn đề thật là gì, của ai. Phỏng vấn system design chấm điều này đầu tiên. Đọc xong, bạn định nghĩa được vấn đề, vẽ causal diagram, dùng 5 Whys, Seven-So-What và checklist review; phần 2, [Phân tích trade-off như senior](/posts/phan-tich-trade-off-nhu-senior), bàn cách chọn giữa các giải pháp.
+Junior nhận ticket và làm nó chạy; senior nhận một *tình huống* ("khách than hệ thống chậm", "chi phí cloud tăng gấp đôi") và tự tìm vấn đề thật là gì, của ai. Phỏng vấn system design chấm điều này đầu tiên. Đọc xong, bạn định nghĩa được vấn đề, vẽ causal diagram, dùng 5 Whys, Seven-So-What và checklist review; phần 2, [Phân tích trade-off như senior](/posts/phan-tich-trade-off-nhu-senior), bàn cách chọn giữa các giải pháp.
 
 :::summary
 - Vấn đề = khoảng cách giữa thực tế **một stakeholder cảm nhận** và thực tế họ **kỳ vọng**.
-- Ba cách đóng khoảng cách: đổi thực tế, đổi cảm nhận, điều chỉnh kỳ vọng. Cách 1 thường đắt nhất.
-- Quá tải: san demand, đổi perception thường rẻ hơn tăng capacity (giãn giờ chấm công rẻ hơn lắp thang).
-- Problem statement = một câu, có stakeholder, có con số ("p99 4 s lúc 9–10 giờ, mục tiêu < 800 ms").
+- Ba cách đóng khoảng cách: đổi thực tế (thường đắt nhất, như lắp thêm thang), đổi cảm nhận, điều chỉnh kỳ vọng.
+- Problem statement = một câu có stakeholder và con số. Bẫy số 1: mở đầu bằng tên công nghệ ("thêm Redis").
 - 5 Whys dừng ở thứ sửa được ở mức hệ thống, không dừng ở "lỗi do người"; kết hợp causal diagram để không sót nhánh.
 - Review hệ phân tán: order, duplication, relationship, direction, consistency.
-- Bẫy số 1: câu đầu tiên trong cuộc họp là tên một công nghệ ("thêm Redis") thay vì vấn đề.
 
 **Hình dung:** như bác sĩ: hỏi bệnh và chẩn đoán trước, kê thuốc sau; kê thuốc theo triệu chứng thì bệnh vẫn còn.
 :::
@@ -118,7 +116,7 @@ Cách 2 và 3 không phải "lừa" người dùng: nhiều khoảng cách nằm
 
 **Ý chính:** toà nhà đông người, chỉ hai thang, sáng nào cũng quá tải, nhiều người chấm công muộn. Cách rẻ nhất hoá ra không phải lắp thêm thang.
 
-### 2.1 Vấn đề của ai?
+### 2.1 Vấn đề này của ai
 
 **Ý chính:** liệt kê stakeholder trước khi nghĩ giải pháp, vì người trả tiền và người dùng thường không phải một người.
 
@@ -194,7 +192,7 @@ flowchart LR
   F -- giả thuyết sai --> B
 ```
 
-Trong phỏng vấn system design, bước 1 chính là làm rõ yêu cầu: chọn tối đa ba functional requirement và biến tính từ thành con số, xem [Phỏng vấn system design: quy trình và yêu cầu](/posts/phong-van-system-design-quy-trinh-va-yeu-cau).
+Trong phỏng vấn system design, bước 1 chính là làm rõ yêu cầu: chọn tối đa ba functional requirement và biến tính từ thành con số. Chi tiết ở [Phỏng vấn system design: quy trình và yêu cầu](/posts/phong-van-system-design-quy-trinh-va-yeu-cau).
 
 ### 3.1 Checklist tư duy phản biện cho bước 1
 
@@ -210,7 +208,7 @@ Trong phỏng vấn system design, bước 1 chính là làm rõ yêu cầu: ch�
 - **Lăng kính mới**: nhìn từ phía người dùng, vận hành, chi phí.
 - **Nguyên nhân gốc**: triệu chứng hay nguyên nhân?
 
-Để ý **input ẩn** (config, giờ hệ thống, timezone của JVM, dữ liệu trong cache) và **output ẩn** (log, event, email, side effect lên hệ thống khác) — hãy vẽ chúng thành mũi tên nét đứt quanh Input → Processor → Output. Bug "không tái hiện được" hay nằm ở input ẩn; sự cố lan rộng hay nằm ở output ẩn.
+Để ý **input ẩn** (config, giờ hệ thống, timezone của JVM, dữ liệu trong cache) và **output ẩn** (log, event, email, side effect lên hệ thống khác). Khoá học vẽ chúng là mũi tên nét đứt quanh Input → Processor → Output. Bug "không tái hiện được" hay nằm ở input ẩn; sự cố lan rộng hay nằm ở output ẩn.
 
 ### 3.2 Ba cái bẫy thường gặp
 
@@ -230,9 +228,13 @@ Cách tránh: bắt buộc viết problem statement có con số và stakeholder
 Có thể ví hai chế độ suy nghĩ như boxing và cờ vua, hay bóng đá: thoát pressing phải nhanh theo phản xạ, có khoảng trống rồi thì bình tĩnh chọn đường chuyền quyết định.
 
 :::pitfall[Tối ưu đúng kỹ thuật cho sai vấn đề]{level=mid}
-Giải pháp xuất sắc về kỹ thuật vẫn có thể không đóng khoảng cách nào cho stakeholder: tối ưu query backend khi phần lớn thời gian chờ ở frontend; cache endpoint ít người gọi; scale DB khi thủ phạm là batch chạy lúc 9 giờ.
+Giải pháp xuất sắc về kỹ thuật vẫn có thể không đóng khoảng cách nào cho stakeholder:
 
-Cách tránh: đo từ góc nhìn người dùng trước (RUM — đo trên trình duyệt người dùng thật, trace end-to-end), xác định phần nào chiếm thời gian, và ghi con số "xong" vào problem statement.
+- tối ưu query backend khi phần lớn thời gian chờ ở frontend;
+- cache endpoint ít người gọi;
+- scale DB khi thủ phạm là batch chạy lúc 9 giờ.
+
+Cách tránh: đo từ góc nhìn người dùng trước, bằng RUM (đo trên trình duyệt người dùng thật) và trace end-to-end. Xác định phần nào chiếm thời gian, rồi ghi con số "xong" vào problem statement.
 :::
 ::::
 
@@ -292,8 +294,13 @@ Các hệ quả này vào cột "harmful effects" khi chấm phương án bằng
 - **First-principles thinking**: lập luận từ sự thật cơ bản (một ổ SSD làm được bao nhiêu IOPS, một round-trip mạng mất bao lâu) thay vì bắt chước "công ty X làm vậy".
 - Giữ tò mò và quan sát: nhiều giải pháp hay đến từ cách hệ thống khác (kể cả thang máy) giải cùng một dạng vấn đề.
 
-:::til[Hai câu "của Einstein" hay được trích dẫn gần như chắc chắn không phải của Einstein]
-"Nếu có một giờ để giải một vấn đề, tôi dành 55 phút suy nghĩ về vấn đề và 5 phút về giải pháp" và "điên rồ là làm một việc lặp đi lặp lại mà mong kết quả khác đi" thường được gán cho Einstein, nhưng không có nguồn đáng tin nào trong bài viết hay thư từ của ông. Ý vẫn đúng. Bài học phụ: kiểm tra nguồn trước khi trích dẫn, kể cả khi nói về tư duy phản biện.
+:::til[Hai câu "của Einstein" trong slide gần như chắc chắn không phải của Einstein]
+Hai câu sau thường được gán cho Einstein:
+
+- "Nếu có một giờ để giải một vấn đề, tôi dành 55 phút suy nghĩ về vấn đề và 5 phút về giải pháp."
+- "Điên rồ là làm một việc lặp đi lặp lại mà mong kết quả khác đi."
+
+Nhưng không có nguồn đáng tin nào trong bài viết hay thư từ của ông. Ý vẫn đúng. Bài học phụ: kiểm tra nguồn trước khi trích dẫn, kể cả trong slide về tư duy phản biện.
 :::
 ::::
 
@@ -364,7 +371,7 @@ Kiểm chứng: so p95/p99 theo giờ trước và sau, mỗi lần một thay �
 - Vì sao không ai phát hiện? Môi trường test chỉ có 1 pod.
 - Vì sao job không chống trùng? Thiết kế giả định "chỉ có một instance".
 
-Nguyên nhân gốc: giả định số instance không được ghi lại và không được kiểm tra. Sửa: khoá phân tán cho job (ShedLock dùng bảng DB) **và** đánh dấu đã gửi theo `(reminder_id)` với unique constraint để mọi lần chạy lặp đều vô hại; thêm mục "chạy trên N instance thì sao?" vào checklist review (mục Duplication). Xem thêm [Cron job](/posts/cron-job).
+Nguyên nhân gốc: giả định số instance không được ghi lại và không được kiểm tra. Sửa: khoá phân tán cho job (ShedLock dùng bảng DB) **và** đánh dấu đã gửi theo `(reminder_id)` với unique constraint để mọi lần chạy lặp đều vô hại. Thêm mục "chạy trên N instance thì sao?" vào checklist review (mục Duplication). Xem thêm [Cron job](/posts/cron-job).
 ::::
 
 ## Ghi nhớ
@@ -408,13 +415,16 @@ Mỗi nút là kết quả của các nút con nối bằng VÀ hoặc HOẶC, n
 :::interview[Sếp yêu cầu "thêm Redis cho hệ thống". Bạn phản hồi thế nào?]{level=mid}
 **Coi đó là một phương án, không phải vấn đề: hỏi mục tiêu thật và đo nút thắt trước.**
 
-Hỏi: chậm ở đâu, đo bằng gì, mục tiêu bao nhiêu, chấp nhận dữ liệu cũ đến mức nào. Đo để biết nút thắt (thiếu index? N+1? dịch vụ ngoài?). Nếu cache đúng là phương án tốt, vẫn liệt kê hệ quả (invalidation, vận hành Redis, kịch bản Redis chết). Trả lời top-down: "Em đề xuất X để đạt mục tiêu Y, Redis là một lựa chọn nhưng trước tiên cần đo Z."
+Hỏi: chậm ở đâu, đo bằng gì, mục tiêu bao nhiêu, chấp nhận dữ liệu cũ đến mức nào. Đo để biết nút thắt: thiếu index, N+1 hay dịch vụ ngoài. Nếu cache đúng là phương án tốt, vẫn liệt kê hệ quả (invalidation, vận hành Redis, kịch bản Redis chết). Trả lời top-down: "Em đề xuất X để đạt mục tiêu Y, Redis là một lựa chọn nhưng trước tiên cần đo Z."
 :::
 
 :::interview[Khi review một thiết kế dùng message queue, bạn kiểm tra những gì?]{level=mid}
 **Đi qua checklist order, duplication, relationship, direction, consistency, rồi thêm retry, DLQ và monitoring lag.**
 
-Thứ tự: có cần không, trong phạm vi nào (theo key/partition). Trùng lặp: at-least-once nên consumer phải idempotent. Quan hệ: ai sở hữu dữ liệu, event mang đủ thông tin chưa. Hướng: ai phụ thuộc ai, có vòng không. Consistency: phần nào async, chấp nhận lệch bao lâu, publish có nằm trong transaction không (outbox). Thêm: retry, dead-letter queue, monitoring lag.
+- Thứ tự: có cần không, trong phạm vi nào (theo key/partition). Trùng lặp: at-least-once nên consumer phải idempotent.
+- Quan hệ: ai sở hữu dữ liệu, event mang đủ thông tin chưa. Hướng: ai phụ thuộc ai, có vòng không.
+- Consistency: phần nào async, chấp nhận lệch bao lâu, publish có nằm trong transaction không (outbox).
+- Thêm: retry, dead-letter queue, monitoring lag.
 :::
 
 ### Senior
@@ -422,7 +432,11 @@ Thứ tự: có cần không, trong phạm vi nào (theo key/partition). Trùng 
 :::interview[Bạn trình bày một đề xuất kỹ thuật cho người không chuyên thế nào?]{level=senior}
 **Top-down theo pyramid principle: kết luận trước, hai ba lý do kèm số liệu, cuối cùng là chi phí và rủi ro.**
 
-Ví dụ: "Đề xuất dời batch báo cáo sang 2 giờ sáng. Lý do: nó chiếm 60% IOPS lúc 9 giờ, đúng giờ người dùng than chậm. Chi phí: báo cáo cập nhật trễ 7 tiếng, kế toán đã đồng ý." Muốn nói được vậy phải hiểu chính xác vấn đề và cắt phần thừa, nên đây cũng là bài kiểm tra cho chính mình.
+- Ví dụ kết luận: "Đề xuất dời batch báo cáo sang 2 giờ sáng."
+- Lý do: "Nó chiếm 60% IOPS lúc 9 giờ, đúng giờ người dùng than chậm."
+- Chi phí: "Báo cáo cập nhật trễ 7 tiếng, kế toán đã đồng ý."
+
+Muốn nói được vậy phải hiểu chính xác vấn đề và cắt phần thừa, nên đây cũng là bài kiểm tra cho chính mình.
 :::
 
 :::interview[Khi sự cố đang diễn ra, làm sao vừa nhanh vừa không "nhảy vào giải pháp"?]{level=senior}

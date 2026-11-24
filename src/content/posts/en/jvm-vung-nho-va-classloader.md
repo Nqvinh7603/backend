@@ -13,11 +13,10 @@ Senior Java interviews almost always ask "how does the JVM divide memory" and "h
 
 :::summary
 - Per thread: PC register, JVM stack (frames), native stack. Shared: heap, metaspace, code cache.
-- Objects and arrays live on the heap; locals and references live in frames. `static` fields live in the `Class` object on the heap (since JDK 8), not in metaspace.
+- Objects and arrays live on the heap, locals and references in frames; `static` fields sit in the heap `Class` object (since JDK 8), not metaspace.
 - A class goes through loading, linking (verify, prepare, resolve) and initialization (`<clinit>`). Initialization only happens on the first real use.
-- Three built-in loaders: bootstrap, platform, application. Parent delegation: ask the parent first, load yourself only if it can't.
-- A class is identified by **name + the loader that defined it**. Two loaders loading the same `.class` file produce two different types.
-- Trap #1: holding one reference to a class loaded by a child loader (static map, ThreadLocal, a thread that never stops) keeps the loader and all its classes alive, so metaspace grows with every redeploy.
+- Three built-in loaders (bootstrap, platform, application), parent delegation: ask the parent first; a class is identified by **name + the loader that defined it**.
+- Trap #1: a static map, ThreadLocal or never-stopped thread holding a child loader's class makes metaspace grow with every redeploy.
 
 **Picture it:** the JVM is a workshop. Metaspace is the cabinet of blueprints, the heap is the warehouse of finished goods, and each thread is a worker with a bench (stack) and a note saying "I'm at step N" (PC register). ClassLoaders fetch blueprints, and if two of them file the same blueprint in two cabinets, the workshop treats them as two different products.
 :::
@@ -183,7 +182,7 @@ int total(int pricePerNight) {
 - `this` is nothing special in bytecode: it's local slot 0 of an instance method. `static` methods have no such slot, hence no `this`.
 - The JVM is a stack machine: arithmetic pushes operands onto the operand stack and pops them (`iload`, `imul`, `istore`).
 
-`StackOverflowError` happens when recursion is so deep that the thread's stack runs out. The size is set with `-Xss` (1 MB by default on Linux x64); with the default stack, the small recursive method in the experiment went tens of thousands of levels deep, depending on frame size and whether the method had been JIT-compiled.
+`StackOverflowError` happens when recursion is so deep that the thread's stack runs out. The size is set with `-Xss` (1 MB by default on Linux x64). With the default stack, the small recursive method in the experiment went tens of thousands of levels deep, depending on frame size and whether the method had been JIT-compiled.
 
 ::::deep[The five method-call instructions in bytecode]
 | Instruction | Used for | When the target is chosen |
@@ -203,7 +202,11 @@ In Java semantics every object is on the heap. But the C2 JIT does **escape anal
 
 ## 2. A class's life: loading, linking, initialization
 
-**Key idea:** the JVM loads classes lazily, only when needed. Each class goes through loading (read bytecode, create metadata and the `Class` object), linking (verify the bytecode is safe, prepare default values for `static` fields, resolve symbolic references into real ones), then initialization (run `<clinit>`: the `static` assignments and `static {}` blocks in source order).
+**Key idea:** the JVM loads classes lazily, only when needed, in three steps: loading, linking, then initialization.
+
+- Loading: read bytecode, create metadata and the `Class` object.
+- Linking: verify the bytecode is safe, prepare default values for `static` fields, resolve symbolic references into real ones.
+- Initialization: run `<clinit>` (the `static` assignments and `static {}` blocks in source order).
 
 ```mermaid
 flowchart LR
@@ -297,7 +300,7 @@ isInstance  -> false
 cast        -> Cannot cast Greeter to Greeter
 ```
 
-`ClassCastException: X cannot be cast to X` or `LinkageError: loader constraint violation` means one class was loaded twice by two loaders. Common with Spring Boot DevTools (the restart loader holds your code, libraries live in another loader), plugins loading their own jars, or app servers with the same jar in both the server and the app directory.
+`ClassCastException: X cannot be cast to X` or `LinkageError: loader constraint violation` means one class was loaded twice by two loaders. Common causes: Spring Boot DevTools (the restart loader holds your code, libraries live in another loader), plugins loading their own jars, or app servers with the same jar in server and app directories.
 :::
 
 Not every loader asks its parent first. Tomcat gives each web app a **child-first** loader (search `WEB-INF/lib` first, except JDK and Servlet API classes) so two apps can use two versions of a library. A Spring Boot fat jar uses `LaunchedClassLoader` to read the jars nested in `BOOT-INF/lib`.
@@ -324,7 +327,7 @@ Symptom: after a few redeploys, `OutOfMemoryError: Metaspace`. Check with `jcmd 
 - If the code cache fills up (huge apps, lots of generated code), the JIT stops compiling and the app slows down sharply without any exception; raise it with `-XX:ReservedCodeCacheSize`.
 
 :::tradeoff[Why Java goes through bytecode instead of compiling straight to machine code]{level=mid}
-- **Gain**: one `.class` file runs on every OS and CPU with a JVM; the JVM can verify bytecode before running it (the first line of defence); many languages (Kotlin, Scala, Groovy) share the JVM; the JIT optimizes for real behaviour.
+- **Gain**: one `.class` file runs on every OS and CPU with a JVM. The JVM can verify bytecode before running it (the first line of defence). Many languages (Kotlin, Scala, Groovy) share the JVM, and the JIT optimizes for real behaviour.
 - **Cost**: slower startup and more memory during warm-up than a precompiled binary.
 - **Alternative**: GraalVM native image compiles ahead of time (AOT) to a binary that starts in tens of milliseconds, but every reflective access must be declared up front and profile-based optimization is lost. Good for CLIs and serverless; long-running services usually stay on the JIT.
 :::
@@ -333,7 +336,7 @@ Symptom: after a few redeploys, `OutOfMemoryError: Metaspace`. Check with `jcmd 
 
 ### Exercise 1: two loaders, two types
 
-**Task:** write `DirLoader extends ClassLoader` that reads `.class` files from a directory. Use two instances to load the same `Greeter` (with a `static int counter` and a `hello()` method that increments it), then show: the two `Class` objects differ, the `static` fields are separate, and an object from one loader can't be cast to the other loader's type.
+**Task:** write `DirLoader extends ClassLoader` that reads `.class` files from a directory. Use two instances to load the same `Greeter` (with a `static int counter` and a `hello()` method that increments it). Then show: the two `Class` objects differ, the `static` fields are separate, and an object from one loader can't be cast to the other loader's type.
 
 ::::deep[Solution to Exercise 1]
 The loader's parent is the platform loader, not the app loader; otherwise the app loader (which sees the same directory through the classpath) would load `Greeter` first and both loaders would share one class.
@@ -448,8 +451,7 @@ The output matches the listing in section 2. Lesson for library authors: keep `<
 
 - Heap: objects, arrays, `Class` objects (holding `static` fields), the string pool. Managed by GC. Full: `Java heap space`.
 - Metaspace: class metadata, method bytecode, runtime constant pool; native memory. Full: `OutOfMemoryError: Metaspace`.
-- Stack: one frame per method call (locals, operand stack). Full: `StackOverflowError`.
-- PC register: the offset of the bytecode the thread is executing.
+- Stack: one frame per method call (locals, operand stack). Full: `StackOverflowError`. The PC register holds the offset of the bytecode the thread is executing.
 
 Typical follow-up: all of this adds up to much more than `-Xmx`, so sizing a container limit from the heap alone is wrong.
 :::
@@ -481,17 +483,20 @@ The chain since JDK 9 is application → platform → bootstrap. Benefits: core 
 :::interview[You see `ClassCastException: com.acme.Order cannot be cast to com.acme.Order`. What happened?]{level=senior}
 **`Order` was loaded by two different ClassLoaders; to the JVM those are two different types even with the same name and bytecode.**
 
-Common causes: Spring Boot DevTools (the restart loader holds app code, while an object was created before a restart or by a library caching in another loader), the same jar in the server and the app directory, plugins loading their own jars, deserializing with the wrong loader. Fix: print `obj.getClass().getClassLoader()` on both sides, run `-Xlog:class+load` to see where the class came from, remove the duplicate jar, or move the shared type up to a parent loader.
+Common causes: Spring Boot DevTools, the same jar in the server and the app directory, plugins loading their own jars, deserializing with the wrong loader. With DevTools, the restart loader holds app code, while an object was created before a restart or by a library caching in another loader. Fix: print `obj.getClass().getClassLoader()` on both sides, run `-Xlog:class+load` to see where the class came from, remove the duplicate jar, or move the shared type up to a parent loader.
 :::
 
 :::interview[How do ClassNotFoundException and NoClassDefFoundError differ? How do you fix them?]{level=mid}
 **`ClassNotFoundException` is an exception when you actively load by name and nothing is found; `NoClassDefFoundError` is an Error when a class present at compile time can't be loaded or initialized at run time.**
 
-Steps: read the first `Caused by`; check the fully qualified name and package; confirm the jar is in the artifact you actually run (`jar tf`, `mvn dependency:tree`, `provided`/`test` scope); look for two conflicting versions of a library (a missing method usually shows as `NoSuchMethodError`); for `Could not initialize class`, find the first exception from `<clinit>` earlier in the log.
+- Read the first `Caused by`; check the fully qualified name and package.
+- Confirm the jar is in the artifact you actually run (`jar tf`, `mvn dependency:tree`, `provided`/`test` scope).
+- Look for two conflicting versions of a library (a missing method usually shows as `NoSuchMethodError`).
+- For `Could not initialize class`, find the first exception from `<clinit>` earlier in the log.
 :::
 
 :::interview[Metaspace grows after every redeploy on Tomcat. How do you investigate?]{level=senior}
-**It's almost certainly a ClassLoader leak: something that outlives the app (a thread, a ThreadLocal, a JDBC driver, a shared library's cache) references an object of the old app, so the old loader and all its classes can't be unloaded.**
+**Almost certainly a ClassLoader leak: something outliving the app (thread, ThreadLocal, JDBC driver, shared library cache) references the old app's objects, so the old loader and its classes can't be unloaded.**
 
 Investigate: `jcmd <pid> VM.classloader_stats` or `GC.class_histogram` to see the app's loader count grow; take a heap dump, find the app loader instances and look at their path to GC roots. Fix: stop threads and executors on shutdown, call `ThreadLocal.remove()`, deregister JDBC drivers, remove listeners. Tomcat's warning "appears to have started a thread... but has failed to stop it" is worth reading. Set `-XX:MaxMetaspaceSize` so the failure comes early and clearly instead of eating all the RAM.
 :::

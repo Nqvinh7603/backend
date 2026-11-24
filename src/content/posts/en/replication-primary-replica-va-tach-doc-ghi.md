@@ -12,15 +12,13 @@ tags: [replication, read-replica, replication-lag, failover, read-your-writes]
 Read-heavy systems usually add read replicas long before they think about sharding. This post explains how replication works, why reading from a replica produces "I just saved it and it's gone" bugs, and how to route reads and writes and fail over correctly. Read the post on [CAP, PACELC and scalability](/en/posts/nguyen-tac-scalability-performance-availability) first.
 
 :::summary
-- The primary takes every write and ships its change log (MySQL's binlog, PostgreSQL's WAL) to replicas, which replay it. Replicas serve reads.
-- The default is **asynchronous**: commit returns before any replica has it, so replicas lag behind and failover can lose the last few transactions.
-- Replicas scale **reads**, not **writes**: every write still lands on one primary.
-- Read-your-writes: read the primary right after a write, pin the user to the primary for a few seconds, or carry the write's LSN/GTID with the request.
+- The primary takes every write and ships its change log (MySQL binlog, PostgreSQL WAL) to replicas to replay. Replicas scale **reads**, not **writes**.
+- The default is **asynchronous**: commit returns before any replica has it, so replicas lag (replication lag) and failover can lose the last transactions.
+- Read-your-writes: read the primary right after a write, pin the user there a few seconds, or carry the write's LSN/GTID.
 - Spring Boot: `AbstractRoutingDataSource` + `LazyConnectionDataSourceProxy`, picking a replica when `@Transactional(readOnly = true)`.
-- #1 trap: checking a condition on a replica, then writing to the primary (balance, stock, duplicate email). Every "read to decide a write" must read the primary.
-- A replica is not a backup: `DROP TABLE` replicates too, instantly.
+- #1 trap: every "read to decide a write" (balance, stock, duplicate email) must read the primary. A replica is not a backup either.
 
-**Picture it:** the primary is the teacher writing on the board and replicas are students copying it; reading a student's notebook is fast and lots of people can do it, but the notebook is sometimes a few lines behind the board.
+**Picture it:** the primary is the teacher writing on the board and replicas are students copying it. Reading a student's notebook is fast and lots of people can do it, but the notebook is sometimes a few lines behind the board.
 :::
 
 **At a glance:**
@@ -196,7 +194,7 @@ SELECT pg_last_wal_replay_lsn(), now() - pg_last_xact_replay_timestamp() AS lag;
 
 ## 4. Keeping read-your-writes
 
-**Key idea:** choose by how exact you need to be: reading the primary right after a write is simplest; carrying the log position (LSN/GTID) with the request is most precise; accept stale data only on screens nobody compares.
+**Key idea:** choose by how exact you need to be. Reading the primary right after a write is simplest; carrying the log position (LSN/GTID) with the request is most precise. Accept stale data only on screens nobody compares.
 
 | Approach | How | Pros | Cons |
 | --- | --- | --- | --- |
@@ -363,10 +361,14 @@ For real: capture the LSN with `SELECT pg_current_wal_lsn()` (PostgreSQL) or `@@
 
 ### Exercise 2: Pick a strategy for three screens
 
-An e-commerce system has a primary + 2 replicas with lag p99 of 800 ms. Choose where to read for: (a) "my orders" right after placing an order, (b) the public product list, (c) an API that checks a coupon still has uses left before applying it to an order.
+An e-commerce system has a primary + 2 replicas with lag p99 of 800 ms. Choose where to read for three screens:
+
+- (a) "my orders" right after placing an order;
+- (b) the public product list;
+- (c) an API that checks a coupon still has uses left before applying it to an order.
 
 ::::deep[Solution to Exercise 2]
-- **(a)** Read-your-writes is required: pin the user to the primary for 3–5 seconds after ordering (a few times lag p99), or return the order data in the place-order response so the next screen needn't re-read. A monotonic hash alone isn't enough, since it doesn't guarantee the replica has the write.
+- **(a)** Read-your-writes is required. Pin the user to the primary for 3–5 seconds after ordering (a few times lag p99), or return the order data in the place-order response so the next screen needn't re-read. A monotonic hash alone isn't enough, since it doesn't guarantee the replica has the write.
 - **(b)** Replicas, even a cache/CDN for tens of seconds: one-second-old data goes unnoticed.
 - **(c)** This is "read to decide a write": read and decrement on the primary in the same transaction (`UPDATE coupon SET used = used + 1 WHERE code = ? AND used < max_uses`, check the affected row count). A replica is wrong here even with zero lag, because two parallel requests would both see uses left.
 ::::
@@ -384,7 +386,9 @@ An e-commerce system has a primary + 2 replicas with lag p99 of 800 ms. Choose w
 ### Junior
 
 :::interview[What is master–slave (primary–replica), and what is it for?]{level=junior}
-**One primary database takes every write and copies changes to replicas; replicas serve reads. It raises read capacity, gives you a copy for failover, and lets reports or backups run without touching the primary.**
+**One primary database takes every write and copies changes to replicas; replicas serve reads.**
+
+It raises read capacity, gives you a copy for failover, and lets reports or backups run without touching the primary.
 
 Today it's usually called primary–replica (or leader–follower). Replicas don't accept writes; scaling writes needs sharding.
 :::
@@ -407,7 +411,10 @@ Example: a user changes their avatar, the profile page reads from a replica and 
 :::
 
 :::interview[How do asynchronous and semi-synchronous replication differ?]{level=mid}
-**Async: commit returns once the primary has written it and replicas get it later, so failover can lose the last transactions. Semi-sync (MySQL): commit waits for at least one replica to confirm it received the log, so acknowledged transactions survive failover.**
+**Async doesn't wait for replicas, so failover can lose the last transactions; semi-sync waits for one replica to receive the log, so it doesn't.**
+
+- Async: commit returns once the primary has written it and replicas get it later, so failover can lose the last transactions.
+- Semi-sync (MySQL): commit waits for at least one replica to confirm it received the log, so acknowledged transactions survive failover.
 
 Semi-sync adds one RTT per commit and falls back to async when replicas don't answer within `rpl_semi_sync_source_timeout`. It doesn't make replicas show new data immediately: it waits for receipt, not replay.
 :::
@@ -415,13 +422,18 @@ Semi-sync adds one RTT per commit and falls back to async when replicas don't an
 :::interview[How do you set up Spring Boot to read from replicas and write to the primary? What usually goes wrong?]{level=mid}
 **An `AbstractRoutingDataSource` picks a key from `TransactionSynchronizationManager.isCurrentTransactionReadOnly()`, wrapped in a `LazyConnectionDataSourceProxy`, with `@Transactional(readOnly = true)` on read methods.**
 
-What goes wrong: no lazy proxy, so everything goes to the primary (the connection is taken before read-only is known); missing `@Transactional`, so routing never kicks in; marking `readOnly` on a read that decides a write; a replica user with write rights, so routing mistakes go unnoticed.
+- What goes wrong: no lazy proxy, so everything goes to the primary (the connection is taken before read-only is known).
+- Missing `@Transactional`, so routing never kicks in.
+- Marking `readOnly` on a read that decides a write.
+- A replica user with write rights, so routing mistakes go unnoticed.
 :::
 
 ### Senior
 
 :::interview[The primary dies. Describe a correct failover and its risks.]{level=senior}
-**Confirm the primary is dead from several sources, pick the most up-to-date replica, fence the old primary, promote, redirect clients, then rebuild the old primary as a replica. The main risks are losing unreplicated transactions and split-brain.**
+**Confirm the primary is dead from several sources, pick the most up-to-date replica, fence the old primary, promote, redirect clients, then rebuild the old primary as a replica.**
+
+The main risks are losing unreplicated transactions and split-brain.
 
 - With async, RPO > 0: transactions committed on the old primary that reached no replica are gone. RPO = 0 needs semi-sync / sync.
 - Split-brain: the old primary is only network-isolated and still accepts writes. Fencing (power off, revoke its lease in etcd, remove its IP) must finish before the new primary takes writes.
@@ -430,7 +442,7 @@ What goes wrong: no lazy proxy, so everything goes to the primary (the connectio
 :::
 
 :::interview[Replica lag jumps from 200 ms to 10 minutes at 2 a.m. every night. What do you investigate?]{level=senior}
-**Suspect a scheduled bulk write: one transaction updating millions of rows (or a DDL) that the replica must replay as one block. Confirm with logs/metrics, then break the job up.**
+**Suspect a scheduled bulk write: one transaction updating millions of rows (or a DDL) that the replica must replay as one block; confirm with logs/metrics, then break the job up.**
 
 - Line the time up with cron/batch jobs: purging old data, rebuilding summary tables, `ALTER TABLE`.
 - MySQL: `SHOW REPLICA STATUS` (which transaction the applier is on), large events in the binlog; PostgreSQL: `pg_stat_replication.replay_lag`, long queries on the standby being waited on.
@@ -439,7 +451,7 @@ What goes wrong: no lazy proxy, so everything goes to the primary (the connectio
 :::
 
 :::interview[When does adding replicas not help, and what do you do instead?]{level=senior}
-**When writes are the bottleneck, when data outgrows one machine, or when reads are slow because of a missing index. Replicas replay every write, so they don't reduce write load.**
+**When writes are the bottleneck, when data outgrows one machine, or when reads are slow because of a missing index; replicas replay every write, so they don't reduce write load.**
 
 - Slow queries: fix the query/index first; copying a bad query to five machines gives five bad queries.
 - Repeated reads: cache.
@@ -448,7 +460,9 @@ What goes wrong: no lazy proxy, so everything goes to the primary (the connectio
 :::
 
 :::interview[How do backups and point-in-time recovery work? What are RPO and RTO? Why isn't a replica a backup?]{level=senior}
-**A backup is a periodic full copy plus continuous logs (binlog or WAL) so you can restore to an exact moment. RPO is how much data you can afford to lose; RTO is how long you can afford to be down.**
+**A backup is a periodic full copy plus continuous logs (binlog or WAL) so you can restore to an exact moment.**
+
+RPO is how much data you can afford to lose; RTO is how long you can afford to be down.
 
 - PITR: restore the latest full copy, then replay the logs up to just before the incident (say, before a `DELETE` without a `WHERE`). PostgreSQL: `pg_basebackup` + WAL archiving, then set `recovery_target_time`. MySQL: XtraBackup or a dump + `mysqlbinlog --stop-datetime`.
 - RPO decides how often logs must be shipped off the server; RTO decides the full-copy size and replay speed, sometimes calling for disk snapshots or a delayed replica.
@@ -461,7 +475,7 @@ What goes wrong: no lazy proxy, so everything goes to the primary (the connectio
 
 - STATEMENT is compact but can produce different results on the replica for non-deterministic statements (`UUID()`, `UPDATE ... LIMIT` without `ORDER BY`). ROW is always correct and is what CDC tools such as Debezium build on, but the binlog gets big when one statement changes a million rows (reduce it with `binlog_row_image=MINIMAL`). Since 8.0.34 `binlog_format` is deprecated, heading towards ROW only.
 - PostgreSQL physical streaming ships WAL at the page-byte level: the replica is an exact copy of the whole cluster, read-only, same major version.
-- Logical replication decodes WAL into row changes via publications/subscriptions: you can pick tables, cross major versions (handy for low-downtime upgrades), and the subscriber can take writes; but it doesn't copy DDL or sequence values.
+- Logical replication decodes WAL into row changes via publications/subscriptions. You can pick tables, cross major versions (handy for low-downtime upgrades), and the subscriber can take writes. But it doesn't copy DDL or sequence values.
 :::
 
 ## Useful phrases for interviews
