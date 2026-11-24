@@ -10,18 +10,23 @@ import { extractInterviews, splitAnswer, uniqueSlugs, type QuestionLevel } from 
 // Ba tầng như sách hỏi đáp: Chủ đề (khu vực trong taxonomy) → Bộ (một bài viết) → Câu hỏi (một khối :::interview).
 // Mỗi câu có URL riêng: /interview/<chủ đề>/<bài>/<slug câu>/.
 
-export type CatalogQuestion = { id: string; slug: string; title: string; level?: QuestionLevel; markdown: string };
+export type CatalogQuestion = { id: string; slug: string; title: string; level?: QuestionLevel };
 export type CatalogSet = { slug: string; title: string; description: string; level?: QuestionLevel; questions: CatalogQuestion[] };
 export type CatalogTopic = { id: Area; title: string; sets: CatalogSet[]; questionCount: number };
+type FullQuestion = CatalogQuestion & { markdown: string };
+type FullSet = Omit<CatalogSet, "questions"> & { questions: FullQuestion[] };
+type FullTopic = Omit<CatalogTopic, "sets"> & { sets: FullSet[] };
 
 const LEVEL_ORDER: Record<string, number> = { junior: 0, mid: 1, senior: 2 };
+const built = new WeakMap<object, FullTopic[]>();
 
-export async function getInterviewCatalog(locale: Locale): Promise<CatalogTopic[]> {
-  "use cache";
-  cacheLife("max");
+// Bản đầy đủ (kèm Markdown đáp án), chỉ dùng bên trong các hàm cache bên dưới; nhớ theo bộ bài đã đọc.
+async function fullCatalog(locale: Locale): Promise<FullTopic[]> {
   const posts = await getPostsWithBody(locale);
-  return AREAS.map((area) => {
-    const sets: CatalogSet[] = posts
+  const cached = built.get(posts);
+  if (cached) return cached;
+  const topics = AREAS.map((area) => {
+    const sets: FullSet[] = posts
       .filter((post) => post.area === area)
       .map((post) => {
         const parsed = extractInterviews(post.body);
@@ -32,6 +37,22 @@ export async function getInterviewCatalog(locale: Locale): Promise<CatalogTopic[
       .sort((a, b) => (LEVEL_ORDER[a.level ?? "mid"] ?? 1) - (LEVEL_ORDER[b.level ?? "mid"] ?? 1) || a.title.localeCompare(b.title, locale));
     return { id: area, title: areaNames[area][locale], sets, questionCount: sets.reduce((sum, set) => sum + set.questions.length, 0) };
   }).filter((topic) => topic.sets.length > 0);
+  built.set(posts, topics);
+  return topics;
+}
+
+// Mục lục Phỏng vấn (không có đáp án): chủ đề → bộ → tiêu đề câu.
+export async function getInterviewCatalog(locale: Locale): Promise<CatalogTopic[]> {
+  "use cache";
+  cacheLife("max");
+  return (await fullCatalog(locale)).map((topic) => ({ ...topic, sets: topic.sets.map((set) => ({ ...set, questions: set.questions.map(({ id, slug, title, level }) => ({ id, slug, title, level })) })) }));
+}
+
+// Chỉ tên các chủ đề (cho ô tìm kiếm ở layout: layout chạy trên mọi trang nên chỉ được đọc thứ thật nhỏ).
+export async function getInterviewTopics(locale: Locale): Promise<{ id: string; title: string }[]> {
+  "use cache";
+  cacheLife("max");
+  return (await fullCatalog(locale)).map((topic) => ({ id: topic.id, title: topic.title }));
 }
 
 export function questionHref(locale: Locale, topic: string, set: string, question?: string) {
@@ -80,12 +101,12 @@ export type QuestionPageData = {
 export async function getQuestionPage(locale: Locale, topicId: string, setSlug: string, questionSlug: string): Promise<QuestionPageData | undefined> {
   "use cache";
   cacheLife("max");
-  const topic = (await getInterviewCatalog(locale)).find((item) => item.id === topicId);
+  const topic = (await fullCatalog(locale)).find((item) => item.id === topicId);
   const setIndex = topic?.sets.findIndex((item) => item.slug === setSlug) ?? -1;
   const set = topic?.sets[setIndex];
   const index = set?.questions.findIndex((item) => item.slug === questionSlug) ?? -1;
   if (!topic || !set || index === -1) return undefined;
-  const brief = ({ id, slug, title, level }: CatalogQuestion): Brief => ({ id, slug, title, level });
+  const brief = ({ id, slug, title, level }: FullQuestion): Brief => ({ id, slug, title, level });
   const next = topic.sets[setIndex + 1];
   return {
     topic: { id: topic.id, title: topic.title },
@@ -114,6 +135,8 @@ export async function getSetAnswers(locale: Locale, postSlug: string): Promise<R
   return Object.fromEntries(entries);
 }
 
-export async function interviewTotal(locale: Locale) {
+export async function interviewTotal(locale: Locale): Promise<number> {
+  "use cache";
+  cacheLife("max");
   return (await getQuestionDeck(locale)).length;
 }

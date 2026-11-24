@@ -34,13 +34,15 @@ const WORDS_PER_MINUTE = 220;
 // (generateStaticParams, metadata, trang), "use cache" không gộp các lần gọi đang chạy dở nên dễ parse lại nhiều lần.
 const parsed = new Map<Locale, Promise<Post[]>>();
 
-// Chỉ nhớ ở bản production: lúc dev sửa file Markdown phải thấy ngay.
+// Bản production nhớ mãi; lúc dev nhớ 2 giây để sửa file Markdown là thấy ngay.
+const parsedAt = new Map<Locale, number>();
 function readLocale(locale: Locale): Promise<Post[]> {
-  if (process.env.NODE_ENV !== "production") return parseLocale(locale);
+  const isStale = process.env.NODE_ENV !== "production" && Date.now() - (parsedAt.get(locale) ?? 0) > 2000;
   let pending = parsed.get(locale);
-  if (!pending) {
+  if (!pending || isStale) {
     pending = parseLocale(locale);
     parsed.set(locale, pending);
+    parsedAt.set(locale, Date.now());
     pending.catch(() => parsed.delete(locale));
   }
   return pending;
@@ -95,11 +97,11 @@ export async function getPost(locale: Locale, slug: string): Promise<Post | unde
   return (await readLocale(locale)).find((post) => post.slug === slug);
 }
 
-// Mọi bài kèm thân Markdown, một lần đọc thư mục: cho các trang gom nội dung nhiều bài
-// (Đọc theo chương, Phỏng vấn, Bài tập).
-export async function getPostsWithBody(locale: Locale): Promise<Post[]> {
-  "use cache";
-  cacheLife("max");
+// Mọi bài kèm thân Markdown (vài MB) cho các hàm gom nội dung nhiều bài (Đọc theo chương, Phỏng vấn, Bài tập).
+// Cố ý KHÔNG "use cache": mục cache của Cache Components được chép vào dữ liệu prerender của từng trang gọi tới,
+// và một giá trị cỡ này nhân với ~1.200 trang làm build hết bộ nhớ. Bộ nhớ đệm trong tiến trình (readLocale) là đủ;
+// hàm gọi nó tự cache phần kết quả nhỏ của mình.
+export function getPostsWithBody(locale: Locale): Promise<Post[]> {
   return readLocale(locale);
 }
 

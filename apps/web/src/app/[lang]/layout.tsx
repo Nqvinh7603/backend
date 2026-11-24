@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import { notFound } from "next/navigation";
 import { CodeCopy } from "@/features/posts/components/code-copy";
-import { getInterviewCatalog } from "@/features/interview/server/catalog";
+import { getInterviewTopics } from "@/features/interview/server/catalog";
 import { getAllLabs } from "@/features/labs/server/labs";
 import { getPosts } from "@/features/posts/server/content";
 import { stageOfPost } from "@/features/roadmap/stages";
@@ -71,7 +71,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
 
 // Mục tìm đi kèm mọi trang: bài viết (theo chặng), chủ đề và bộ câu phỏng vấn, mô phỏng, bài tập. Câu hỏi lẻ tải riêng.
 async function buildSearchItems(locale: Locale): Promise<SearchItem[]> {
-  const [posts, topics, labs] = await Promise.all([getPosts(locale), getInterviewCatalog(locale), getAllLabs(locale)]);
+  const [posts, topics, labs] = await Promise.all([getPosts(locale), getInterviewTopics(locale), getAllLabs(locale)]);
   const strings = getStrings(locale);
   const other = locale === "vi" ? "Khác" : "Other";
   return [
