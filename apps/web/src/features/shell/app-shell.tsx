@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowLeft, ChevronDown, Ellipsis, LogIn, Menu, PanelLeft } from "lucide-react";
+import { ArrowLeft, ChevronDown, Ellipsis, LockKeyhole, LogIn, Menu, PanelLeft } from "lucide-react";
+import { isGated } from "@/features/access/gate";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -159,13 +160,13 @@ function SidebarGroups({ groups, current, labels }: { groups: NavGroup[]; curren
             ) : (
               group.items
                 .filter((item) => !item.roles || (user?.role && item.roles.includes(user.role)))
-                .map((item) => <SidebarLink key={item.key} item={item} isActive={item.key === current} />)
+                .map((item) => <SidebarLink key={item.key} item={item} isActive={item.key === current} isLocked={!user && !isLoading && isGated(item.match[0] ?? "")} />)
             )}
           </CollapsibleGroup>
         ) : (
           <div key={group.key} className="flex flex-col gap-1">
             {group.items.map((item) => (
-              <SidebarLink key={item.key} item={item} isActive={item.key === current} />
+              <SidebarLink key={item.key} item={item} isActive={item.key === current} isLocked={!user && !isLoading && isGated(item.match[0] ?? "")} />
             ))}
           </div>
         ),
@@ -197,7 +198,7 @@ function CollapsibleGroup({ group, label, hasCurrent, children }: { group: NavGr
   );
 }
 
-function SidebarLink({ item, isActive }: { item: NavItem; isActive: boolean }) {
+function SidebarLink({ item, isActive, isLocked }: { item: NavItem; isActive: boolean; isLocked: boolean }) {
   const Icon = item.icon;
   return (
     <Link
@@ -205,12 +206,13 @@ function SidebarLink({ item, isActive }: { item: NavItem; isActive: boolean }) {
       title={item.label}
       aria-current={isActive ? "page" : undefined}
       className={cn(
-        "flex h-10 items-center gap-3 rounded-xl px-3 text-base font-medium text-foreground/90 transition-colors",
+        "flex h-10 items-center gap-3 rounded-xl px-3 text-[15px] font-medium text-foreground/90 transition-colors",
         isActive ? "bg-primary-light font-semibold text-primary" : "hover:bg-item-hover hover:text-foreground [&>svg]:text-foreground/70",
       )}
     >
-      <Icon className="size-5 shrink-0" />
+      <Icon className="size-[18px] shrink-0" />
       <span className="shell-text flex-1 truncate">{item.label}</span>
+      {isLocked && <LockKeyhole className="shell-text size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />}
     </Link>
   );
 }
