@@ -10,10 +10,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.vinhnq.api.FakeMailConfiguration.SentMail;
 import com.vinhnq.api.invite.application.InviteService;
 import com.vinhnq.api.invite.domain.CreatedInvite;
+import com.vinhnq.api.rbac.domain.SystemRole;
 import com.vinhnq.api.settings.domain.SignupMode;
 import com.vinhnq.api.shared.domain.SecretToken;
 import com.vinhnq.api.user.domain.AppUser;
-import com.vinhnq.api.user.domain.Role;
 import jakarta.servlet.http.Cookie;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -136,7 +136,7 @@ class RegistrationTest extends PasswordAuthSupport {
 		mvc.perform(get("/api/me").cookie(session))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.email").value(email))
-			.andExpect(jsonPath("$.role").value("MEMBER"))
+			.andExpect(jsonPath("$.role.key").value("MEMBER"))
 			.andExpect(jsonPath("$.hasPassword").value(true))
 			.andExpect(jsonPath("$.hasGoogle").value(false));
 	}
@@ -176,11 +176,11 @@ class RegistrationTest extends PasswordAuthSupport {
 			throws Exception {
 		setSignupMode(SignupMode.INVITE_ONLY);
 		String email = uniqueEmail();
-		CreatedInvite invite = invites.create(existingUser(Role.ADMIN), email, Role.EDITOR);
+		CreatedInvite invite = invites.create(existingUser(SystemRole.ADMIN), email, "EDITOR");
 
 		Cookie session = registerAndVerify(email);
 
-		mvc.perform(get("/api/me").cookie(session)).andExpect(jsonPath("$.role").value("EDITOR"));
+		mvc.perform(get("/api/me").cookie(session)).andExpect(jsonPath("$.role.key").value("EDITOR"));
 		assertThat(auditRows("invite.accept", "invite:" + invite.invite().id())).isEqualTo(1);
 	}
 
@@ -188,7 +188,7 @@ class RegistrationTest extends PasswordAuthSupport {
 	void givenOwnerEmail_whenRegisteringAndVerifying_thenOwner() throws Exception {
 		Cookie session = registerAndVerify("pw.owner@example.com");
 
-		mvc.perform(get("/api/me").cookie(session)).andExpect(jsonPath("$.role").value("OWNER"));
+		mvc.perform(get("/api/me").cookie(session)).andExpect(jsonPath("$.role.key").value("OWNER"));
 	}
 
 	@Test

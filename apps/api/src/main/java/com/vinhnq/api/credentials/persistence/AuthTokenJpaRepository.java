@@ -12,9 +12,9 @@ interface AuthTokenJpaRepository extends Repository<AuthTokenEntity, UUID> {
 	@Modifying(flushAutomatically = true)
 	@Query(nativeQuery = true, value = """
 			insert into auth_token (id, user_id, purpose, token_hash, created_at, expires_at)
-			values (:id, :userId, :purpose, :hash, now(), :expiresAt)
+			values (:id, :userId, :purpose, :hash, now(), now() + :ttlSeconds * interval '1 second')
 			""")
-	int insert(UUID id, long userId, String purpose, String hash, Instant expiresAt);
+	int insert(UUID id, long userId, String purpose, String hash, long ttlSeconds);
 
 	@Modifying(flushAutomatically = true)
 	@Query(nativeQuery = true, value = """

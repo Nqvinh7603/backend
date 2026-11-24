@@ -10,14 +10,15 @@ import com.vinhnq.api.invite.persistence.InviteRepository;
 import com.vinhnq.api.mail.application.MailService;
 import com.vinhnq.api.mail.domain.MailLocale;
 import com.vinhnq.api.mail.domain.MailTemplates;
+import com.vinhnq.api.rbac.application.RoleService;
+import com.vinhnq.api.rbac.domain.RbacPolicy;
+import com.vinhnq.api.rbac.domain.RoleDefinition;
 import com.vinhnq.api.shared.config.AppProperties;
 import com.vinhnq.api.shared.domain.ConflictException;
 import com.vinhnq.api.shared.domain.GoneException;
 import com.vinhnq.api.shared.domain.NotFoundException;
 import com.vinhnq.api.user.application.UserService;
 import com.vinhnq.api.user.domain.AppUser;
-import com.vinhnq.api.user.domain.Role;
-import com.vinhnq.api.user.domain.RolePolicy;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
@@ -38,34 +39,41 @@ public class InviteService {
 
 	private final MailService mail;
 
+	private final RoleService roles;
+
 	private final AppProperties app;
 
 	InviteService(InviteRepository invites, UserService users, AuditService audit, MailService mail,
-			AppProperties app) {
+			RoleService roles, AppProperties app) {
 		this.invites = invites;
 		this.users = users;
 		this.audit = audit;
 		this.mail = mail;
+		this.roles = roles;
 		this.app = app;
 	}
 
+	/** Convenience: role by key, Vietnamese email. */
 	@Transactional
-	public CreatedInvite create(AppUser actor, String rawEmail, Role role) {
-		return create(actor, rawEmail, role, MailLocale.VI);
+	public CreatedInvite create(AppUser actor, String rawEmail, String roleKey) {
+		return create(actor, rawEmail, roles.resolve(null, roleKey), MailLocale.VI);
 	}
 
-	/** Replaces any pending invite for the same email, and emails the link to the invitee. */
+	/**
+	 * Same rank rules as assigning the role directly; replaces any pending invite for the same email and emails the
+	 * link to the invitee.
+	 */
 	@Transactional
-	public CreatedInvite create(AppUser actor, String rawEmail, Role role, MailLocale locale) {
-		RolePolicy.checkCanInvite(actor.role(), role);
+	public CreatedInvite create(AppUser actor, String rawEmail, RoleDefinition role, MailLocale locale) {
+		RbacPolicy.checkCanAssign(users.actorOf(actor), role);
 		String email = normalize(rawEmail);
 		if (users.existsActiveWithEmail(email)) {
 			throw new ConflictException("A user with this email already exists");
 		}
 		revokePendingFor(actor, email);
 		InviteToken token = InviteToken.generate();
-		Invite invite = invites.insert(email, role, token, actor.id(), Instant.now().plus(Invite.TTL));
-		audit.record(actor.id(), "invite.create", target(invite.id()), Map.of("email", email, "role", role));
+		Invite invite = invites.insert(email, role.id(), token, actor.id(), Invite.TTL);
+		audit.record(actor.id(), "invite.create", target(invite.id()), Map.of("email", email, "role", role.key()));
 		String link = app.baseUrl() + "/invite/" + token.value();
 		mail.enqueue(MailTemplates.invite(locale, email, actor.name(), role.name(), link, Invite.TTL));
 		return new CreatedInvite(invite, token, link);
@@ -79,9 +87,11 @@ public class InviteService {
 	@Transactional
 	public void revoke(AppUser actor, UUID id) {
 		Invite invite = invites.findById(id).orElseThrow(() -> new NotFoundException("No invite " + id));
-		RolePolicy.checkCanInvite(actor.role(), invite.role());
 		if (invite.acceptedAt() != null) {
 			throw new ConflictException("The invite was already accepted");
+		}
+		if (invite.role() != null) {
+			RbacPolicy.checkCanAssign(users.actorOf(actor), roles.require(invite.role().id()));
 		}
 		if (invites.revoke(id)) {
 			audit.record(actor.id(), "invite.revoke", target(id), Map.of("email", invite.email()));
@@ -115,8 +125,8 @@ public class InviteService {
 			throw new GoneException("This invite is no longer valid");
 		}
 		audit.record(user.id(), "invite.accept", target(invite.id()), Map.of("email", invite.email(), "role",
-				invite.role()));
-		return users.raiseRole(user, invite.role());
+				invite.role().key()));
+		return users.raiseRole(user, roles.require(invite.role().id()));
 	}
 
 	private void revokePendingFor(AppUser actor, String email) {

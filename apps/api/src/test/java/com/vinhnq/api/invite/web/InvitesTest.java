@@ -10,8 +10,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.jayway.jsonpath.JsonPath;
 import com.vinhnq.api.IntegrationTestSupport;
 import com.vinhnq.api.invite.domain.InviteToken;
+import com.vinhnq.api.rbac.domain.SystemRole;
 import com.vinhnq.api.user.domain.AppUser;
-import com.vinhnq.api.user.domain.Role;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -23,7 +23,7 @@ class InvitesTest extends IntegrationTestSupport {
 	@Test
 	void givenAdmin_whenInvitingMember_then201WithLinkExpiringIn7DaysAndAudit() throws Exception {
 		String email = uniqueEmail();
-		String body = invite(existingUser(Role.ADMIN), email.toUpperCase(), "MEMBER").andExpect(status().isCreated())
+		String body = invite(existingUser(SystemRole.ADMIN), email.toUpperCase(), "MEMBER").andExpect(status().isCreated())
 			.andExpect(jsonPath("$.email").value(email))
 			.andExpect(jsonPath("$.role").value("MEMBER"))
 			.andExpect(jsonPath("$.expiresAt").isNotEmpty())
@@ -42,7 +42,7 @@ class InvitesTest extends IntegrationTestSupport {
 
 	@Test
 	void givenCreatedInvite_whenReadingDatabase_thenOnlySha256OfTokenIsStored() throws Exception {
-		String body = invite(existingUser(Role.ADMIN), uniqueEmail(), "MEMBER").andReturn()
+		String body = invite(existingUser(SystemRole.ADMIN), uniqueEmail(), "MEMBER").andReturn()
 			.getResponse()
 			.getContentAsString();
 		String token = tokenOf(body);
@@ -55,35 +55,35 @@ class InvitesTest extends IntegrationTestSupport {
 
 	@Test
 	void givenAdmin_whenInvitingAdmin_then403() throws Exception {
-		invite(existingUser(Role.ADMIN), uniqueEmail(), "ADMIN").andExpect(status().isForbidden())
-			.andExpect(jsonPath("$.detail").value("Only the owner can invite an ADMIN"));
+		invite(existingUser(SystemRole.ADMIN), uniqueEmail(), "ADMIN").andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.detail").value("You cannot assign the role ADMIN: its rank must be below yours (80)"));
 	}
 
 	@Test
 	void givenOwner_whenInvitingAdmin_then201() throws Exception {
-		invite(existingUser(Role.OWNER), uniqueEmail(), "ADMIN").andExpect(status().isCreated());
+		invite(existingUser(SystemRole.OWNER), uniqueEmail(), "ADMIN").andExpect(status().isCreated());
 	}
 
 	@Test
 	void givenOwner_whenInvitingOwner_then403() throws Exception {
-		invite(existingUser(Role.OWNER), uniqueEmail(), "OWNER").andExpect(status().isForbidden());
+		invite(existingUser(SystemRole.OWNER), uniqueEmail(), "OWNER").andExpect(status().isForbidden());
 	}
 
 	@Test
 	void givenEmailOfActiveUser_whenInviting_then409() throws Exception {
 		AppUser existing = existingUser();
 
-		invite(existingUser(Role.ADMIN), existing.email(), "EDITOR").andExpect(status().isConflict());
+		invite(existingUser(SystemRole.ADMIN), existing.email(), "EDITOR").andExpect(status().isConflict());
 	}
 
 	@Test
 	void givenInvalidEmail_whenInviting_then400() throws Exception {
-		invite(existingUser(Role.ADMIN), "not-an-email", "MEMBER").andExpect(status().isBadRequest());
+		invite(existingUser(SystemRole.ADMIN), "not-an-email", "MEMBER").andExpect(status().isBadRequest());
 	}
 
 	@Test
 	void givenPendingInvite_whenReinvitingSameEmail_thenOldOneIsRevoked() throws Exception {
-		AppUser admin = existingUser(Role.ADMIN);
+		AppUser admin = existingUser(SystemRole.ADMIN);
 		String email = uniqueEmail();
 		String first = invite(admin, email, "MEMBER").andReturn().getResponse().getContentAsString();
 		String second = invite(admin, email, "EDITOR").andReturn().getResponse().getContentAsString();
@@ -101,7 +101,7 @@ class InvitesTest extends IntegrationTestSupport {
 
 	@Test
 	void givenInvites_whenListingByStatus_thenFilteredNewestFirst() throws Exception {
-		AppUser admin = existingUser(Role.ADMIN);
+		AppUser admin = existingUser(SystemRole.ADMIN);
 		String older = idOf(invite(admin, uniqueEmail(), "MEMBER"));
 		String newer = idOf(invite(admin, uniqueEmail(), "MEMBER"));
 		String expired = idOf(invite(admin, uniqueEmail(), "MEMBER"));
@@ -125,7 +125,7 @@ class InvitesTest extends IntegrationTestSupport {
 
 	@Test
 	void givenPendingInvite_whenRevoked_then204AndPublicPreviewIs410AndAudited() throws Exception {
-		AppUser admin = existingUser(Role.ADMIN);
+		AppUser admin = existingUser(SystemRole.ADMIN);
 		String body = invite(admin, uniqueEmail(), "MEMBER").andReturn().getResponse().getContentAsString();
 		String id = JsonPath.read(body, "$.id");
 
@@ -138,7 +138,7 @@ class InvitesTest extends IntegrationTestSupport {
 
 	@Test
 	void givenPendingInvite_whenAnonymousPreviews_thenMaskedEmailRoleAndExpiry() throws Exception {
-		String body = invite(existingUser(Role.ADMIN), "nam.nguyen@gmail.com", "EDITOR").andReturn()
+		String body = invite(existingUser(SystemRole.ADMIN), "nam.nguyen@gmail.com", "EDITOR").andReturn()
 			.getResponse()
 			.getContentAsString();
 
@@ -157,7 +157,7 @@ class InvitesTest extends IntegrationTestSupport {
 
 	@Test
 	void givenExpiredInvite_whenPreviewing_then410() throws Exception {
-		String body = invite(existingUser(Role.ADMIN), uniqueEmail(), "MEMBER").andReturn()
+		String body = invite(existingUser(SystemRole.ADMIN), uniqueEmail(), "MEMBER").andReturn()
 			.getResponse()
 			.getContentAsString();
 		jdbc.update("update invite set expires_at = now() - interval '1 second' where id = ?::uuid",
@@ -169,7 +169,7 @@ class InvitesTest extends IntegrationTestSupport {
 
 	@Test
 	void givenAcceptedInvite_whenPreviewingOrRevoking_then410And409() throws Exception {
-		AppUser admin = existingUser(Role.ADMIN);
+		AppUser admin = existingUser(SystemRole.ADMIN);
 		String body = invite(admin, uniqueEmail(), "MEMBER").andReturn().getResponse().getContentAsString();
 		String id = JsonPath.read(body, "$.id");
 		jdbc.update("update invite set accepted_at = now(), accepted_by = ? where id = ?::uuid", admin.id(), id);

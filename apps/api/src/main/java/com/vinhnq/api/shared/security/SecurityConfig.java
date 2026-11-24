@@ -7,6 +7,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.oauth2.client.web.HttpSessionOAuth2AuthorizedClientRepository;
 import org.springframework.security.web.SecurityFilterChain;
@@ -17,8 +18,12 @@ import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
 
-/** BFF security: Google code flow on the server; the browser only ever holds the SESSION cookie. */
+/**
+ * BFF security: Google code flow on the server; the browser only ever holds the SESSION cookie. Admin endpoints
+ * need a signed-in user here and a specific {@code PERM_*} authority via {@code @PreAuthorize} on each method.
+ */
 @Configuration(proxyBeanMethods = false)
+@EnableMethodSecurity
 class SecurityConfig {
 
 	private static final String[] PUBLIC_PATHS = { "/api/actuator/health", "/api/actuator/health/**",
@@ -26,8 +31,6 @@ class SecurityConfig {
 			AuthPaths.PASSWORD_FORGOT, AuthPaths.PASSWORD_RESET };
 
 	private static final String[] PUBLIC_GET_PATHS = { "/api/invites/*", "/api/questions" };
-
-	private static final String[] EDITOR_PATHS = { "/api/admin/contributions", "/api/admin/contributions/**" };
 
 	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http, AuthenticationSuccessHandler loginSuccess,
@@ -38,10 +41,8 @@ class SecurityConfig {
 			.permitAll()
 			.requestMatchers(HttpMethod.GET, PUBLIC_GET_PATHS)
 			.permitAll()
-			.requestMatchers(EDITOR_PATHS)
-			.hasAnyRole("EDITOR", "ADMIN", "OWNER")
 			.requestMatchers("/api/admin/**")
-			.hasAnyRole("ADMIN", "OWNER")
+			.authenticated()
 			.anyRequest()
 			.authenticated())
 			.csrf(c -> c.spa().csrfTokenRepository(csrfTokens))

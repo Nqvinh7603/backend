@@ -6,8 +6,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.vinhnq.api.IntegrationTestSupport;
+import com.vinhnq.api.rbac.domain.SystemRole;
 import com.vinhnq.api.user.domain.AppUser;
-import com.vinhnq.api.user.domain.Role;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 
@@ -15,14 +15,14 @@ class SettingsAndAuditTest extends IntegrationTestSupport {
 
 	@Test
 	void givenDefaults_whenGetSettings_thenOpen() throws Exception {
-		mvc.perform(get("/api/admin/settings").with(signedInAs(existingUser(Role.ADMIN))))
+		mvc.perform(get("/api/admin/settings").with(signedInAs(existingUser(SystemRole.ADMIN))))
 			.andExpect(status().isOk())
 			.andExpect(jsonPath("$.signupMode").value("OPEN"));
 	}
 
 	@Test
 	void givenAdmin_whenSwitchingToInviteOnly_thenStoredAndAuditedAsNewestEntry() throws Exception {
-		AppUser admin = existingUser(Role.ADMIN);
+		AppUser admin = existingUser(SystemRole.ADMIN);
 
 		mvc.perform(put("/api/admin/settings").with(signedInAs(admin))
 			.with(xsrf())
@@ -50,7 +50,7 @@ class SettingsAndAuditTest extends IntegrationTestSupport {
 		jdbc.update("insert into audit_log (actor_id, action, target, detail, at) "
 				+ "values (null, 'system.test', 'system', '{}'::jsonb, now() + interval '1 hour')");
 
-		mvc.perform(get("/api/admin/audit").with(signedInAs(existingUser(Role.ADMIN))))
+		mvc.perform(get("/api/admin/audit").with(signedInAs(existingUser(SystemRole.ADMIN))))
 			.andExpect(jsonPath("$.items[0].action").value("system.test"))
 			.andExpect(jsonPath("$.items[0].actorId").isEmpty())
 			.andExpect(jsonPath("$.items[0].actorEmail").isEmpty());
@@ -59,7 +59,7 @@ class SettingsAndAuditTest extends IntegrationTestSupport {
 
 	@Test
 	void givenUnknownMode_whenPut_then400() throws Exception {
-		mvc.perform(put("/api/admin/settings").with(signedInAs(existingUser(Role.OWNER)))
+		mvc.perform(put("/api/admin/settings").with(signedInAs(existingUser(SystemRole.OWNER)))
 			.with(xsrf())
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"signupMode\":\"CLOSED\"}")).andExpect(status().isBadRequest());

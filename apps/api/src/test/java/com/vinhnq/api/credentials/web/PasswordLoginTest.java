@@ -21,7 +21,7 @@ class PasswordLoginTest extends PasswordAuthSupport {
 
 		var response = login(email.toUpperCase(), PASSWORD).andExpect(status().isOk())
 			.andExpect(jsonPath("$.user.email").value(email))
-			.andExpect(jsonPath("$.user.role").value("MEMBER"))
+			.andExpect(jsonPath("$.user.role.key").value("MEMBER"))
 			.andExpect(jsonPath("$.user.hasPassword").value(true))
 			.andExpect(jsonPath("$.user.hasGoogle").value(false))
 			.andReturn()
@@ -123,11 +123,11 @@ class PasswordLoginTest extends PasswordAuthSupport {
 		}
 		setRoleByEmail(email);
 
-		login(email, PASSWORD).andExpect(status().isOk()).andExpect(jsonPath("$.user.role").value("OWNER"));
+		login(email, PASSWORD).andExpect(status().isOk()).andExpect(jsonPath("$.user.role.key").value("OWNER"));
 	}
 
 	private void setRoleByEmail(String email) {
-		jdbc.update("update app_user set role = 'MEMBER' where email = ?", email);
+		jdbc.update("update app_user set role_id = (select id from role where key = 'MEMBER') where email = ?", email);
 	}
 
 }

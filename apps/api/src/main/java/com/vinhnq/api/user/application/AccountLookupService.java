@@ -19,7 +19,7 @@ class AccountLookupService implements AccountLookup {
 	@Override
 	@Transactional(readOnly = true)
 	public Optional<Account> find(long userId) {
-		return users.findById(userId).map(u -> new Account(u.role().name(), u.isActive()));
+		return users.findAccount(userId);
 	}
 
 }

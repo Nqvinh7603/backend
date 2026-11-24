@@ -10,9 +10,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import com.vinhnq.api.IntegrationTestSupport;
+import com.vinhnq.api.rbac.domain.SystemRole;
 import com.vinhnq.api.user.domain.AppUser;
 import com.vinhnq.api.user.domain.GoogleProfile;
-import com.vinhnq.api.user.domain.Role;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -102,7 +102,7 @@ class ContributionsTest extends IntegrationTestSupport {
 	@Test
 	void givenEditorAccepts_whenPublicListsQuestionsForPost_thenItAppearsWithFirstNameOnly() throws Exception {
 		String id = idOf(submit(member, question("What is a safepoint?")));
-		AppUser editor = existingUser(Role.EDITOR);
+		AppUser editor = existingUser(SystemRole.EDITOR);
 
 		review(editor, id, "ACCEPTED", "Great one").andExpect(status().isOk())
 			.andExpect(jsonPath("$.status").value("ACCEPTED"));
@@ -123,7 +123,7 @@ class ContributionsTest extends IntegrationTestSupport {
 	void givenPendingAndRejectedQuestions_whenPublicLists_thenNeitherIsShown() throws Exception {
 		idOf(submit(member, question("Pending one")));
 		String rejected = idOf(submit(member, question("Rejected one")));
-		review(existingUser(Role.EDITOR), rejected, "REJECTED", "Duplicate").andExpect(status().isOk());
+		review(existingUser(SystemRole.EDITOR), rejected, "REJECTED", "Duplicate").andExpect(status().isOk());
 
 		mvc.perform(get("/api/questions").param("postSlug", slug)).andExpect(jsonPath("$", hasSize(0)));
 	}
@@ -132,7 +132,7 @@ class ContributionsTest extends IntegrationTestSupport {
 	void givenAcceptedFeedback_whenPublicLists_thenNotShown() throws Exception {
 		String id = idOf(submit(member, "{\"type\":\"FEEDBACK\",\"postSlug\":\"" + slug
 				+ "\",\"locale\":\"vi\",\"title\":\"T\",\"body\":\"B\"}"));
-		review(existingUser(Role.EDITOR), id, "ACCEPTED", null).andExpect(status().isOk());
+		review(existingUser(SystemRole.EDITOR), id, "ACCEPTED", null).andExpect(status().isOk());
 
 		mvc.perform(get("/api/questions").param("postSlug", slug)).andExpect(jsonPath("$", hasSize(0)));
 	}
@@ -140,7 +140,7 @@ class ContributionsTest extends IntegrationTestSupport {
 	@Test
 	void givenReviewedContribution_whenReviewedAgain_then409() throws Exception {
 		String id = idOf(submit(member, question("Q")));
-		AppUser editor = existingUser(Role.EDITOR);
+		AppUser editor = existingUser(SystemRole.EDITOR);
 		review(editor, id, "REJECTED", null).andExpect(status().isOk());
 
 		review(editor, id, "ACCEPTED", null).andExpect(status().isConflict());
@@ -150,14 +150,14 @@ class ContributionsTest extends IntegrationTestSupport {
 	void givenReviewToPending_whenPatching_then400() throws Exception {
 		String id = idOf(submit(member, question("Q")));
 
-		review(existingUser(Role.EDITOR), id, "PENDING", null).andExpect(status().isBadRequest());
+		review(existingUser(SystemRole.EDITOR), id, "PENDING", null).andExpect(status().isBadRequest());
 	}
 
 	@Test
 	void givenRejectedWithNote_whenAuthorListsMine_thenSeesStatusAndNoteNewestFirst() throws Exception {
 		String first = idOf(submit(member, question("First")));
 		String second = idOf(submit(member, question("Second")));
-		review(existingUser(Role.ADMIN), first, "REJECTED", "Already covered in the post").andExpect(status().isOk());
+		review(existingUser(SystemRole.ADMIN), first, "REJECTED", "Already covered in the post").andExpect(status().isOk());
 
 		mvc.perform(get("/api/contributions/mine").with(signedInAs(member)))
 			.andExpect(status().isOk())
@@ -172,7 +172,7 @@ class ContributionsTest extends IntegrationTestSupport {
 	void givenQueue_whenEditorFiltersByStatusAndType_thenOnlyMatching() throws Exception {
 		String id = idOf(submit(member, question("Queue me")));
 
-		String body = mvc.perform(get("/api/admin/contributions").with(signedInAs(existingUser(Role.EDITOR)))
+		String body = mvc.perform(get("/api/admin/contributions").with(signedInAs(existingUser(SystemRole.EDITOR)))
 			.param("status", "PENDING")
 			.param("type", "QUESTION"))
 			.andExpect(status().isOk())

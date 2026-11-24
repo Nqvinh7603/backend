@@ -6,13 +6,12 @@ import com.vinhnq.api.invite.domain.Invite;
 import com.vinhnq.api.invite.domain.InviteListItem;
 import com.vinhnq.api.invite.domain.InviteStatus;
 import com.vinhnq.api.mail.domain.MailLocale;
+import com.vinhnq.api.rbac.application.RoleService;
 import com.vinhnq.api.shared.security.SessionUser;
 import com.vinhnq.api.user.application.CurrentUser;
-import com.vinhnq.api.user.domain.Role;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
@@ -20,6 +19,7 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -35,15 +35,19 @@ import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/admin/invites")
+@PreAuthorize("hasAuthority('PERM_invites.manage')")
 class AdminInviteController {
 
 	private final InviteService invites;
 
 	private final CurrentUser currentUser;
 
-	AdminInviteController(InviteService invites, CurrentUser currentUser) {
+	private final RoleService roles;
+
+	AdminInviteController(InviteService invites, CurrentUser currentUser, RoleService roles) {
 		this.invites = invites;
 		this.currentUser = currentUser;
+		this.roles = roles;
 	}
 
 	@PostMapping
@@ -51,11 +55,11 @@ class AdminInviteController {
 	CreatedInviteResponse create(@AuthenticationPrincipal SessionUser principal,
 			@Valid @RequestBody CreateInviteRequest body,
 			@RequestHeader(name = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage) {
-		CreatedInvite created = invites.create(currentUser.of(principal), body.email(), body.role(),
-				MailLocale.resolve(body.locale(), acceptLanguage));
+		CreatedInvite created = invites.create(currentUser.of(principal), body.email(),
+				roles.resolve(body.roleId(), body.role()), MailLocale.resolve(body.locale(), acceptLanguage));
 		Invite invite = created.invite();
-		return new CreatedInviteResponse(invite.id(), invite.email(), invite.role(), invite.expiresAt(),
-				created.link());
+		return new CreatedInviteResponse(invite.id(), invite.email(), invite.role().key(), invite.role().name(),
+				invite.expiresAt(), created.link());
 	}
 
 	@GetMapping
@@ -83,21 +87,26 @@ class AdminInviteController {
 		}
 	}
 
-	/** {@code locale} (vi|en) picks the email language; default from Accept-Language, else Vietnamese. */
-	record CreateInviteRequest(@NotBlank @Email @Size(max = 320) String email, @NotNull Role role,
+	/**
+	 * The role is given by {@code roleId} or by key ({@code role}); {@code locale} (vi|en) picks the email language,
+	 * default from Accept-Language, else Vietnamese.
+	 */
+	record CreateInviteRequest(@NotBlank @Email @Size(max = 320) String email, String role, Long roleId,
 			@Pattern(regexp = "vi|en") String locale) {
 	}
 
-	record CreatedInviteResponse(UUID id, String email, Role role, Instant expiresAt, String link) {
+	record CreatedInviteResponse(UUID id, String email, String role, String roleName, Instant expiresAt,
+			String link) {
 	}
 
-	record InviteResponse(UUID id, String email, Role role, InviteStatus status, long invitedBy,
+	record InviteResponse(UUID id, String email, String role, String roleName, InviteStatus status, long invitedBy,
 			String invitedByEmail, Instant createdAt, Instant expiresAt, Instant acceptedAt, Long acceptedBy,
 			Instant revokedAt) {
 
 		static InviteResponse from(InviteListItem item, Instant now) {
 			Invite i = item.invite();
-			return new InviteResponse(i.id(), i.email(), i.role(), i.status(now), i.invitedBy(),
+			return new InviteResponse(i.id(), i.email(), i.role() == null ? null : i.role().key(),
+					i.role() == null ? null : i.role().name(), i.status(now), i.invitedBy(),
 					item.invitedByEmail(), i.createdAt(), i.expiresAt(), i.acceptedAt(), i.acceptedBy(),
 					i.revokedAt());
 		}

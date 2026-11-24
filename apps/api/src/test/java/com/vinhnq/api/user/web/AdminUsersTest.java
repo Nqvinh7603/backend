@@ -8,10 +8,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.vinhnq.api.IntegrationTestSupport;
+import com.vinhnq.api.rbac.domain.SystemRole;
 import com.vinhnq.api.shared.security.SessionAuthentication;
 import com.vinhnq.api.user.domain.AppUser;
 import com.vinhnq.api.user.domain.GoogleProfile;
-import com.vinhnq.api.user.domain.Role;
 import com.vinhnq.api.user.domain.UserStatus;
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
@@ -37,14 +37,14 @@ class AdminUsersTest extends IntegrationTestSupport {
 	@Test
 	void givenUsers_whenAdminFiltersByQueryRoleAndStatus_thenOnlyMatchesNewestLoginFirst() throws Exception {
 		String tag = UUID.randomUUID().toString().substring(0, 8);
-		AppUser older = named("Older " + tag, Role.EDITOR);
-		AppUser newer = named("Newer " + tag, Role.EDITOR);
-		named("Member " + tag, Role.MEMBER);
-		AppUser disabled = named("Disabled " + tag, Role.EDITOR);
+		AppUser older = named("Older " + tag, SystemRole.EDITOR);
+		AppUser newer = named("Newer " + tag, SystemRole.EDITOR);
+		named("Member " + tag, SystemRole.MEMBER);
+		AppUser disabled = named("Disabled " + tag, SystemRole.EDITOR);
 		setStatus(disabled.id(), UserStatus.DISABLED);
 		jdbc.update("update app_user set last_login_at = now() - interval '1 day' where id = ?", older.id());
 
-		mvc.perform(get("/api/admin/users").with(signedInAs(existingUser(Role.ADMIN)))
+		mvc.perform(get("/api/admin/users").with(signedInAs(existingUser(SystemRole.ADMIN)))
 			.param("query", tag.toUpperCase())
 			.param("role", "EDITOR")
 			.param("status", "ACTIVE"))
@@ -59,7 +59,7 @@ class AdminUsersTest extends IntegrationTestSupport {
 
 	@Test
 	void givenPageSizeOver100_whenListing_then400() throws Exception {
-		mvc.perform(get("/api/admin/users").with(signedInAs(existingUser(Role.ADMIN))).param("size", "101"))
+		mvc.perform(get("/api/admin/users").with(signedInAs(existingUser(SystemRole.ADMIN))).param("size", "101"))
 			.andExpect(status().isBadRequest());
 	}
 
@@ -69,15 +69,15 @@ class AdminUsersTest extends IntegrationTestSupport {
 	void givenAdmin_whenGrantingAdmin_then403() throws Exception {
 		AppUser member = existingUser();
 
-		change(existingUser(Role.ADMIN), member, "{\"role\":\"ADMIN\"}").andExpect(status().isForbidden())
-			.andExpect(jsonPath("$.detail").value("Only the owner can grant ADMIN"));
+		change(existingUser(SystemRole.ADMIN), member, "{\"role\":\"ADMIN\"}").andExpect(status().isForbidden())
+			.andExpect(jsonPath("$.detail").value("You cannot assign the role ADMIN: its rank must be below yours (80)"));
 	}
 
 	@Test
 	void givenAdmin_whenGrantingEditor_thenChangedAndAudited() throws Exception {
 		AppUser member = existingUser();
 
-		change(existingUser(Role.ADMIN), member, "{\"role\":\"EDITOR\"}").andExpect(status().isOk())
+		change(existingUser(SystemRole.ADMIN), member, "{\"role\":\"EDITOR\"}").andExpect(status().isOk())
 			.andExpect(jsonPath("$.role").value("EDITOR"));
 		assertThat(auditRows("user.role", "user:" + member.id())).isEqualTo(1);
 	}
@@ -86,34 +86,34 @@ class AdminUsersTest extends IntegrationTestSupport {
 	void givenOwner_whenGrantingAdmin_thenChanged() throws Exception {
 		AppUser member = existingUser();
 
-		change(existingUser(Role.OWNER), member, "{\"role\":\"ADMIN\"}").andExpect(status().isOk())
+		change(existingUser(SystemRole.OWNER), member, "{\"role\":\"ADMIN\"}").andExpect(status().isOk())
 			.andExpect(jsonPath("$.role").value("ADMIN"));
 	}
 
 	@Test
 	void givenAdmin_whenChangingAnotherAdmin_then403() throws Exception {
-		change(existingUser(Role.ADMIN), existingUser(Role.ADMIN), "{\"role\":\"MEMBER\"}")
+		change(existingUser(SystemRole.ADMIN), existingUser(SystemRole.ADMIN), "{\"role\":\"MEMBER\"}")
 			.andExpect(status().isForbidden());
 	}
 
 	@Test
 	void givenAnyone_whenDemotingOrDisablingOwner_then403() throws Exception {
-		AppUser owner = existingUser(Role.OWNER);
+		AppUser owner = existingUser(SystemRole.OWNER);
 
-		change(existingUser(Role.OWNER), owner, "{\"role\":\"MEMBER\"}").andExpect(status().isForbidden())
+		change(existingUser(SystemRole.OWNER), owner, "{\"role\":\"MEMBER\"}").andExpect(status().isForbidden())
 			.andExpect(jsonPath("$.detail").value("An OWNER account cannot be changed"));
-		change(existingUser(Role.ADMIN), owner, "{\"status\":\"DISABLED\"}").andExpect(status().isForbidden());
-		assertThat(users.requireBySub(owner.googleSub()).role()).isEqualTo(Role.OWNER);
+		change(existingUser(SystemRole.ADMIN), owner, "{\"status\":\"DISABLED\"}").andExpect(status().isForbidden());
+		assertThat(users.requireBySub(owner.googleSub()).role().key()).isEqualTo("OWNER");
 	}
 
 	@Test
 	void givenOwner_whenGrantingOwner_then403() throws Exception {
-		change(existingUser(Role.OWNER), existingUser(), "{\"role\":\"OWNER\"}").andExpect(status().isForbidden());
+		change(existingUser(SystemRole.OWNER), existingUser(), "{\"role\":\"OWNER\"}").andExpect(status().isForbidden());
 	}
 
 	@Test
 	void givenAdmin_whenChangingSelf_then403() throws Exception {
-		AppUser admin = existingUser(Role.ADMIN);
+		AppUser admin = existingUser(SystemRole.ADMIN);
 
 		change(admin, admin, "{\"status\":\"DISABLED\"}").andExpect(status().isForbidden())
 			.andExpect(jsonPath("$.detail").value("You cannot change your own account"));
@@ -121,7 +121,7 @@ class AdminUsersTest extends IntegrationTestSupport {
 
 	@Test
 	void givenUnknownUser_whenPatching_then404() throws Exception {
-		mvc.perform(patch("/api/admin/users/999999999").with(signedInAs(existingUser(Role.ADMIN)))
+		mvc.perform(patch("/api/admin/users/999999999").with(signedInAs(existingUser(SystemRole.ADMIN)))
 			.with(xsrf())
 			.contentType(MediaType.APPLICATION_JSON)
 			.content("{\"role\":\"EDITOR\"}")).andExpect(status().isNotFound());
@@ -129,7 +129,7 @@ class AdminUsersTest extends IntegrationTestSupport {
 
 	@Test
 	void givenEmptyChange_whenPatching_then400() throws Exception {
-		change(existingUser(Role.ADMIN), existingUser(), "{}").andExpect(status().isBadRequest());
+		change(existingUser(SystemRole.ADMIN), existingUser(), "{}").andExpect(status().isBadRequest());
 	}
 
 	// --- disabling
@@ -142,7 +142,7 @@ class AdminUsersTest extends IntegrationTestSupport {
 			.encodeToString(sessionId.getBytes(StandardCharsets.UTF_8)));
 		mvc.perform(get("/api/me").cookie(cookie)).andExpect(status().isOk());
 
-		change(existingUser(Role.ADMIN), target, "{\"status\":\"DISABLED\"}").andExpect(status().isOk())
+		change(existingUser(SystemRole.ADMIN), target, "{\"status\":\"DISABLED\"}").andExpect(status().isOk())
 			.andExpect(jsonPath("$.status").value("DISABLED"));
 
 		assertThat(sessions.findById(sessionId)).isNull();
@@ -163,12 +163,12 @@ class AdminUsersTest extends IntegrationTestSupport {
 		AppUser user = existingUser();
 		mvc.perform(get("/api/admin/users").with(signedInAs(user))).andExpect(status().isForbidden());
 
-		change(existingUser(Role.OWNER), user, "{\"role\":\"ADMIN\"}").andExpect(status().isOk());
+		change(existingUser(SystemRole.OWNER), user, "{\"role\":\"ADMIN\"}").andExpect(status().isOk());
 
 		mvc.perform(get("/api/admin/users").with(signedInAs(user))).andExpect(status().isOk());
 	}
 
-	private AppUser named(String name, Role role) {
+	private AppUser named(String name, SystemRole role) {
 		String sub = UUID.randomUUID().toString();
 		AppUser user = users.upsert(new GoogleProfile(sub, uniqueEmail(), name, null, true));
 		setRole(user.id(), role);

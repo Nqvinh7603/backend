@@ -2,7 +2,6 @@ package com.vinhnq.api.invite.web;
 
 import com.vinhnq.api.invite.application.InviteService;
 import com.vinhnq.api.invite.domain.Invite;
-import com.vinhnq.api.user.domain.Role;
 import java.time.Instant;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -21,10 +20,10 @@ class PublicInviteController {
 	@GetMapping("/api/invites/{token}")
 	InvitePreview preview(@PathVariable String token) {
 		Invite invite = invites.preview(token);
-		return new InvitePreview(invite.maskedEmail(), invite.role(), invite.expiresAt());
+		return new InvitePreview(invite.maskedEmail(), invite.role().key(), invite.role().name(), invite.expiresAt());
 	}
 
-	record InvitePreview(String email, Role role, Instant expiresAt) {
+	record InvitePreview(String email, String role, String roleName, Instant expiresAt) {
 	}
 
 }

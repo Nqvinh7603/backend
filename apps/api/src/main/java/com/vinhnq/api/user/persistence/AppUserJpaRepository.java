@@ -1,6 +1,5 @@
 package com.vinhnq.api.user.persistence;
 
-import com.vinhnq.api.user.domain.Role;
 import com.vinhnq.api.user.domain.UserStatus;
 import java.util.Collection;
 import java.util.List;
@@ -29,15 +28,26 @@ interface AppUserJpaRepository extends Repository<AppUserEntity, Long> {
 	@Query("""
 			select u from AppUserEntity u
 			where (:pattern is null or lower(u.email) like :pattern or lower(u.name) like :pattern)
-			  and (:role is null or u.role = :role)
+			  and (:roleKey is null or u.roleKey = :roleKey)
 			  and (:status is null or u.status = :status)
 			""")
-	Page<AppUserEntity> search(String pattern, Role role, UserStatus status, Pageable pageable);
+	Page<AppUserEntity> search(String pattern, String roleKey, UserStatus status, Pageable pageable);
+
+	/** One query per request: {status, role key, comma-separated permission keys}. */
+	@Query(nativeQuery = true, value = """
+			select u.status, r.key, coalesce(string_agg(rp.permission_key, ','), '')
+			from app_user u
+			join role r on r.id = u.role_id
+			left join role_permission rp on rp.role_id = r.id
+			where u.id = :id
+			group by u.status, r.key
+			""")
+	List<Object[]> findAccount(long id);
 
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query(nativeQuery = true, value = """
-			insert into app_user (google_sub, email, name, avatar_url, created_at, last_login_at)
-			values (:sub, :email, :name, :avatarUrl, now(), now())
+			insert into app_user (google_sub, email, name, avatar_url, created_at, last_login_at, role_id)
+			values (:sub, :email, :name, :avatarUrl, now(), now(), (select id from role where key = 'MEMBER'))
 			on conflict (google_sub) do update
 			set email = excluded.email, name = excluded.name, avatar_url = excluded.avatar_url,
 			    last_login_at = excluded.last_login_at
@@ -47,8 +57,8 @@ interface AppUserJpaRepository extends Repository<AppUserEntity, Long> {
 	/** Password sign-up: no Google identity yet, never logged in. */
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query(nativeQuery = true, value = """
-			insert into app_user (google_sub, email, name, created_at, last_login_at)
-			values (null, :email, :name, now(), now())
+			insert into app_user (google_sub, email, name, created_at, last_login_at, role_id)
+			values (null, :email, :name, now(), now(), (select id from role where key = 'MEMBER'))
 			""")
 	int insertPasswordUser(String email, String name);
 
@@ -65,8 +75,8 @@ interface AppUserJpaRepository extends Repository<AppUserEntity, Long> {
 	int rename(long id, String name);
 
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
-	@Query(nativeQuery = true, value = "update app_user set role = :role where id = :id")
-	int updateRole(long id, String role);
+	@Query(nativeQuery = true, value = "update app_user set role_id = :roleId where id = :id")
+	int updateRole(long id, long roleId);
 
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query(nativeQuery = true, value = "update app_user set status = :status where id = :id")

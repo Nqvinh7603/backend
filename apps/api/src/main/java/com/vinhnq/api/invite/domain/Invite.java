@@ -1,11 +1,12 @@
 package com.vinhnq.api.invite.domain;
 
-import com.vinhnq.api.user.domain.Role;
+import com.vinhnq.api.rbac.domain.RoleSummary;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
-public record Invite(UUID id, String email, Role role, long invitedBy, Instant createdAt, Instant expiresAt,
+/** {@code role} is null only for finished invites whose custom role was deleted later. */
+public record Invite(UUID id, String email, RoleSummary role, long invitedBy, Instant createdAt, Instant expiresAt,
 		Instant acceptedAt, Long acceptedBy, Instant revokedAt) {
 
 	public static final Duration TTL = Duration.ofDays(7);
