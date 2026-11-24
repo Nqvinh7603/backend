@@ -1,57 +1,113 @@
 ---
 import { getStrings, localePath, otherLocale, type Locale } from "../lib/i18n";
-import { btnGhost, container } from "../styles/classes";
+import { btnGhost } from "../styles/classes";
 import Icon, { type IconName } from "./Icon.astro";
 import LogoMark from "./LogoMark.astro";
 
+// Khung kiểu admin: thanh bên trái (máy tính, thu gọn được thành dải icon), thanh trên cùng, menu trượt và thanh dưới (điện thoại).
 type Props = { locale: Locale; path: string; translatedPath?: string; wide?: boolean };
 
-const { locale, path, translatedPath, wide = false } = Astro.props;
-// Trang rộng (Sách) thì header cùng bề ngang với nội dung, không lệch hai cột.
-const frame = wide ? `${container} lg:max-w-[88rem]` : container;
+const { locale, path, translatedPath } = Astro.props;
 const { nav, siteTitle } = getStrings(locale);
 const translation = otherLocale(locale);
-// Bốn mục: Hôm nay (buổi học) · Lộ trình (sơ đồ + thư viện bài) · Ôn tập (thẻ + lướt tóm tắt) · Dự án (pet project + bài thực hành).
-const links: { label: string; href: string; icon: IconName; isCurrent: boolean }[] = [
-  { label: nav.home, href: localePath(locale, "/"), icon: "sun", isCurrent: path === "/" },
-  { label: nav.roadmap, href: localePath(locale, "/roadmap/"), icon: "map", isCurrent: ["/roadmap", "/posts", "/tags"].some((prefix) => path.startsWith(prefix)) },
-  { label: nav.review, href: localePath(locale, "/review/"), icon: "layers", isCurrent: ["/review", "/cheatsheet", "/architecture"].some((prefix) => path.startsWith(prefix)) },
-  { label: nav.book, href: localePath(locale, "/book/"), icon: "library", isCurrent: path.startsWith("/book") },
-  { label: nav.project, href: localePath(locale, "/project/"), icon: "code", isCurrent: path.startsWith("/project") },
+type Link = { label: string; href: string; icon: IconName; isCurrent: boolean; badge?: string; inBottomBar?: boolean };
+const links: Link[] = [
+  { label: nav.home, href: localePath(locale, "/"), icon: "sun", isCurrent: path === "/", inBottomBar: true },
+  { label: nav.roadmap, href: localePath(locale, "/roadmap/"), icon: "map", isCurrent: ["/roadmap", "/posts"].some((prefix) => path.startsWith(prefix)), inBottomBar: true },
+  { label: nav.review, href: localePath(locale, "/review/"), icon: "layers", isCurrent: ["/review", "/cheatsheet"].some((prefix) => path.startsWith(prefix)), inBottomBar: true },
+  { label: nav.architecture, href: localePath(locale, "/architecture/"), icon: "split", isCurrent: path.startsWith("/architecture"), badge: nav.newBadge },
+  { label: nav.book, href: localePath(locale, "/book/"), icon: "library", isCurrent: path.startsWith("/book"), inBottomBar: true },
+  { label: nav.project, href: localePath(locale, "/project/"), icon: "code", isCurrent: path.startsWith("/project"), inBottomBar: true },
+  { label: nav.topics, href: localePath(locale, "/tags/"), icon: "tag", isCurrent: path.startsWith("/tags") },
 ];
-// Trang Hôm nay đã có khối chuỗi ngày to, nên header không lặp lại nhãn 🔥.
-const showStreak = path !== "/";
+const bottomLinks = links.filter((link) => link.inBottomBar);
+const navItem = "group/item relative flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm text-muted hover:bg-item-hover hover:text-foreground aria-[current]:bg-[color-mix(in_srgb,var(--primary)_12%,transparent)] aria-[current]:font-medium aria-[current]:text-primary";
+const sectionLabel = "px-3 text-[11px] font-semibold tracking-wider text-muted uppercase";
 ---
 
-<div data-header class="sticky top-0 z-40 border-b border-border-strong bg-background/90 backdrop-blur">
-  <header class={`${frame} flex h-16 items-center justify-between gap-4`}>
-    <a href={localePath(locale, "/")} class="inline-flex min-h-8 items-center gap-2.5 text-base font-semibold whitespace-nowrap text-foreground"><span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-on-primary"><LogoMark /></span>{siteTitle}</a>
-    <!-- Menu ngang từ lg: ở 768–1023px năm mục cộng tên site không đủ chỗ, chữ bị gãy dòng. -->
-    <nav class="hidden items-center gap-1 text-sm lg:flex [html[data-focus]_&]:invisible" aria-label={nav.main}>
-      {links.map((link) => <a class="inline-flex h-9 items-center rounded-lg px-3 whitespace-nowrap text-muted hover:bg-item-hover hover:text-foreground aria-[current]:bg-nav-selected aria-[current]:font-medium aria-[current]:text-foreground" aria-current={link.isCurrent ? "page" : undefined} href={link.href}>{link.label}</a>)}
-    </nav>
-    <div class="flex items-center gap-2">
-      {showStreak && <a href={localePath(locale, "/")} class="mr-1 hidden h-8 items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--c8)_14%,transparent)] px-2.5 text-sm font-semibold text-[var(--t8)] tabular-nums sm:inline-flex" data-header-streak hidden aria-label={nav.streak}><Icon name="flame" class="size-4" /><span></span></a>}
-      <button type="button" class={btnGhost} data-search-open aria-label={nav.search} aria-keyshortcuts="/"><Icon name="search" /></button>
-      <a class={btnGhost} href={localePath(translation, translatedPath ?? "/")} hreflang={translation} lang={translation} aria-label={nav.language}>{translation.toUpperCase()}</a>
+<!-- Thanh bên trái, từ lg. html[data-sidebar="collapsed"] thu về dải icon; html[data-focus] (phiên ôn) ẩn hẳn. -->
+<aside class="shell-sidebar fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-border-strong bg-surface lg:flex [html[data-focus]_&]:hidden" aria-label={nav.main}>
+  <div class="flex h-16 shrink-0 items-center gap-2 border-b border-border px-4">
+    <a href={localePath(locale, "/")} class="flex min-w-0 flex-1 items-center gap-2.5 font-semibold text-foreground" title={siteTitle}>
+      <span class="brand-mark flex size-9 shrink-0 items-center justify-center rounded-xl text-white"><LogoMark class="size-6" /></span>
+      <span class="shell-text truncate text-[15px] tracking-tight">{siteTitle}</span>
+    </a>
+    <button type="button" class={`${btnGhost} shell-text`} data-sidebar-toggle aria-label={nav.collapse} data-label-collapse={nav.collapse} data-label-expand={nav.expand}><Icon name="panelLeft" class="size-4" /></button>
+  </div>
+  <nav class="flex-1 overflow-y-auto px-3 py-4">
+    <p class={`${sectionLabel} shell-text`}>{nav.sectionMain}</p>
+    <ul class="mt-2 grid gap-0.5">
+      {links.map((link) => (
+        <li>
+          <a class={navItem} href={link.href} aria-current={link.isCurrent ? "page" : undefined} title={link.label}>
+            <span class="absolute inset-y-2 -left-3 w-1 rounded-r-full bg-primary opacity-0 group-aria-[current]/item:opacity-100"></span>
+            <Icon name={link.icon} class="size-[18px] shrink-0" />
+            <span class="shell-text flex-1 truncate">{link.label}</span>
+            {link.badge && <span class="shell-text rounded-md bg-[color-mix(in_srgb,var(--success)_16%,transparent)] px-1.5 py-0.5 text-[10px] font-semibold text-success-text uppercase">{link.badge}</span>}
+          </a>
+        </li>
+      ))}
+    </ul>
+    <p class={`${sectionLabel} shell-text mt-7`}>{nav.sectionMine}</p>
+    <a href={localePath(locale, "/")} class="shell-card mt-2 flex items-center gap-3 rounded-xl border border-border bg-background/60 p-3 hover:bg-item-hover" data-sidebar-streak title={nav.streak}>
+      <span class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[color-mix(in_srgb,var(--c8)_16%,transparent)] text-[var(--t8)]"><Icon name="flame" class="size-5" /></span>
+      <span class="shell-text min-w-0">
+        <span class="block text-sm font-semibold text-foreground tabular-nums" data-streak-text data-unit={nav.streakUnit} data-empty={nav.streakEmpty}>{nav.streakEmpty}</span>
+        <span class="block text-xs text-muted">{nav.studyNow} →</span>
+      </span>
+    </a>
+  </nav>
+  <div class="shell-text border-t border-border px-5 py-3 text-xs text-muted">© 2026 {locale === "vi" ? "Nguyễn Quang Vinh" : "Nguyen Quang Vinh"}</div>
+</aside>
+
+<!-- Thanh trên cùng, nằm trong cột nội dung. -->
+<div data-header class="shell-topbar sticky top-0 z-30 border-b border-border-strong bg-background/85 backdrop-blur">
+  <header class="flex h-16 items-center gap-3 px-4 sm:px-6">
+    <button type="button" class={`${btnGhost} -ml-1.5 lg:hidden [html[data-focus]_&]:hidden`} popovertarget="mobile-menu" aria-label={nav.menu}><Icon name="menu" /></button>
+    <a href={localePath(locale, "/")} class="flex min-w-0 items-center gap-2 font-semibold text-foreground lg:hidden">
+      <span class="brand-mark flex size-8 shrink-0 items-center justify-center rounded-lg text-white"><LogoMark class="size-5" /></span>
+      <span class="truncate text-[15px] tracking-tight max-[379px]:hidden">{siteTitle}</span>
+    </a>
+    <button type="button" class="hidden h-9 w-72 cursor-pointer items-center gap-2 rounded-lg border border-border-strong bg-surface px-3 text-sm text-muted hover:bg-item-hover md:inline-flex" data-search-open aria-keyshortcuts="/">
+      <Icon name="search" class="size-4" /><span class="flex-1 text-left">{nav.searchHint}</span><kbd class="rounded border border-border-strong px-1.5 font-sans text-[11px]">/</kbd>
+    </button>
+    <div class="ml-auto flex items-center gap-1">
+      <button type="button" class={`${btnGhost} md:hidden`} data-search-open aria-label={nav.search}><Icon name="search" /></button>
+      <a class={`${btnGhost} gap-1.5 font-medium`} href={localePath(translation, translatedPath ?? "/")} hreflang={translation} lang={translation} aria-label={nav.language}><span class="text-xs">{translation === "en" ? "🇬🇧" : "🇻🇳"}</span>{translation.toUpperCase()}</a>
       <button type="button" class={btnGhost} data-theme-toggle aria-label={nav.theme}>
         <Icon name="sun" class="hidden size-4 dark:block" />
         <Icon name="moon" class="size-4 dark:hidden" />
       </button>
-      <button type="button" class={`${btnGhost} lg:hidden [html[data-focus]_&]:hidden`} popovertarget="mobile-menu" aria-label={nav.menu}>
-        <Icon name="menu" />
-      </button>
     </div>
-    <nav id="mobile-menu" popover class="fixed inset-x-4 top-16 m-0 w-auto rounded-2xl border border-border bg-surface-overlay p-2 text-foreground shadow-popover" aria-label={nav.mobile}>
-      <div class="grid gap-1">
-        {links.map((link) => <a class="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm hover:bg-item-hover aria-[current]:bg-nav-selected aria-[current]:font-medium" aria-current={link.isCurrent ? "page" : undefined} href={link.href}><Icon name={link.icon} class="size-5 text-muted" />{link.label}</a>)}
-      </div>
-    </nav>
   </header>
 </div>
+
+<!-- Điện thoại: menu trượt từ trái, cùng mục với thanh bên. -->
+<nav id="mobile-menu" popover class="mobile-drawer fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-[min(18rem,85vw)] border-r border-border-strong bg-surface p-0 text-foreground shadow-popover backdrop:bg-black/50" aria-label={nav.mobile}>
+  <div class="flex h-16 items-center gap-2.5 border-b border-border px-4 font-semibold">
+    <span class="brand-mark flex size-9 shrink-0 items-center justify-center rounded-xl text-white"><LogoMark class="size-6" /></span>
+    <span class="flex-1 truncate">{siteTitle}</span>
+    <button type="button" class={btnGhost} popovertarget="mobile-menu" popovertargetaction="hide" aria-label={nav.closeSearch}><Icon name="x" /></button>
+  </div>
+  <div class="px-3 py-4">
+    <p class={sectionLabel}>{nav.sectionMain}</p>
+    <ul class="mt-2 grid gap-0.5">
+      {links.map((link) => (
+        <li>
+          <a class={`${navItem} min-h-11`} href={link.href} aria-current={link.isCurrent ? "page" : undefined}>
+            <Icon name={link.icon} class="size-5 shrink-0" />
+            <span class="flex-1">{link.label}</span>
+            {link.badge && <span class="rounded-md bg-[color-mix(in_srgb,var(--success)_16%,transparent)] px-1.5 py-0.5 text-[10px] font-semibold text-success-text uppercase">{link.badge}</span>}
+          </a>
+        </li>
+      ))}
+    </ul>
+  </div>
+</nav>
+
 <!-- Điện thoại và máy tính bảng: thanh điều hướng dưới, năm mục chạm một tay. Ẩn khi đang trong phiên ôn (html[data-focus]). -->
 <nav class="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border-strong bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden [html[data-focus]_&]:hidden" aria-label={nav.mobile}>
-  {links.map((link) => <a class="flex h-14 flex-col items-center justify-center gap-0.5 text-[11px] text-muted aria-[current]:font-medium aria-[current]:text-primary" aria-current={link.isCurrent ? "page" : undefined} href={link.href}><Icon name={link.icon} class="size-5" />{link.label}</a>)}
+  {bottomLinks.map((link) => <a class="flex h-14 flex-col items-center justify-center gap-0.5 text-[11px] text-muted aria-[current]:font-medium aria-[current]:text-primary" aria-current={link.isCurrent ? "page" : undefined} href={link.href}><Icon name={link.icon} class="size-5" />{link.label}</a>)}
 </nav>
 <dialog class="m-0 mx-auto mt-[10vh] w-[min(42rem,calc(100vw-2rem))] max-w-none rounded-2xl border border-border-strong bg-surface-overlay p-0 text-foreground shadow-popover backdrop:bg-black/50" data-search aria-label={nav.search}>
   <div class="flex items-center justify-between gap-3 border-b border-border px-4 py-2">
@@ -64,13 +120,30 @@ const showStreak = path !== "/";
 <script>
   import { streak } from "../scripts/progress";
 
-  // Nhãn 🔥 chuỗi ngày trên header (trừ trang Hôm nay); chưa có chuỗi thì ẩn.
-  const streakBadge = document.querySelector<HTMLElement>("[data-header-streak]");
-  if (streakBadge) {
+  // Thẻ chuỗi ngày trong thanh bên: "5 ngày liên tiếp", chưa có thì câu mời học.
+  const streakText = document.querySelector<HTMLElement>("[data-streak-text]");
+  if (streakText) {
     const days = streak();
-    streakBadge.hidden = days < 1;
-    streakBadge.querySelector("span")!.textContent = `${days}`;
+    streakText.textContent = days > 0 ? `${days} ${streakText.dataset.unit}` : streakText.dataset.empty!;
   }
+
+  // Thu gọn / mở rộng thanh bên; lựa chọn lưu ở trình duyệt (đọc lại trong Layout trước khi vẽ).
+  const toggle = document.querySelector<HTMLButtonElement>("[data-sidebar-toggle]");
+  const syncToggle = () => {
+    const isCollapsed = document.documentElement.dataset.sidebar === "collapsed";
+    toggle?.setAttribute("aria-label", (isCollapsed ? toggle.dataset.labelExpand : toggle.dataset.labelCollapse)!);
+    toggle?.setAttribute("aria-expanded", String(!isCollapsed));
+  };
+  toggle?.addEventListener("click", () => {
+    const isCollapsed = document.documentElement.dataset.sidebar !== "collapsed";
+    if (isCollapsed) document.documentElement.dataset.sidebar = "collapsed";
+    else delete document.documentElement.dataset.sidebar;
+    try {
+      localStorage.setItem("sidebar", isCollapsed ? "collapsed" : "open");
+    } catch {}
+    syncToggle();
+  });
+  syncToggle();
 
   // Pagefind chỉ có sau khi build (thư mục /pagefind/), nên tải lúc mở hộp tìm kiếm lần đầu.
   const dialog = document.querySelector<HTMLDialogElement>("[data-search]")!;
@@ -88,7 +161,7 @@ const showStreak = path !== "/";
     dialog.querySelector<HTMLInputElement>("input")?.focus();
   }
 
-  document.querySelector("[data-search-open]")!.addEventListener("click", () => openSearch().catch(() => {}));
+  for (const button of document.querySelectorAll("[data-search-open]")) button.addEventListener("click", () => openSearch().catch(() => {}));
   document.querySelector("[data-search-close]")!.addEventListener("click", () => dialog.close());
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) dialog.close();
