@@ -508,7 +508,7 @@ public class OrderDemo {
 
 ### Lab 01: nhập từ bàn phím và in kết quả
 
-Đề (viết lại):
+Đề:
 
 1. Nhập tên và điểm trung bình của một sinh viên, in ra dạng `"Eric" có điểm = 9.6`.
 2. Nhập hai cạnh hình chữ nhật, in chu vi, diện tích và cạnh ngắn hơn.

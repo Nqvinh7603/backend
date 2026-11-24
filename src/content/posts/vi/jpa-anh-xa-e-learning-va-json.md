@@ -11,13 +11,13 @@ tags: [jpa, embedded-id, composite-key, jackson-recursion, json-ignore, dto]
 
 > Cụm bài **ORM và JPA**: [1. Entity và repository](/posts/orm-va-jpa) · [2. Quan hệ entity](/posts/jpa-quan-he-va-persistence-context) · **3. Schema E-Learning, DTO, JSON** · [4. Persistence context và N+1](/posts/jpa-persistence-context-va-n-plus-1) · [5. JPQL, @Transactional, locking](/posts/orm-va-jpa-phan-2)
 
-[Bài 2](/posts/jpa-quan-he-va-persistence-context) giải thích từng loại quan hệ trên mô hình rút gọn. Bài này áp chúng vào **schema thật của pet project E-Learning**: mười một bảng, một quan hệ n-n có thuộc tính và một bảng tiến độ với khoá ghép. Nửa sau xử lý chuyện xảy ra ngay khi trả các entity đó ra API: Jackson lặp vô hạn, vì sao slide dùng `@JsonIgnore`, và vì sao cách đúng là DTO. Nên đọc trước [bài 1](/posts/orm-va-jpa) (entity, repository, các tầng) và [bài 2](/posts/jpa-quan-he-va-persistence-context) (owning side, `mappedBy`, cascade); mọi mapping trong bài đã chạy thử trên Hibernate 6.6 với H2.
+[Bài 2](/posts/jpa-quan-he-va-persistence-context) giải thích từng loại quan hệ trên mô hình rút gọn. Bài này áp chúng vào **schema thật của pet project E-Learning**: mười một bảng, một quan hệ n-n có thuộc tính và một bảng tiến độ với khoá ghép. Nửa sau xử lý chuyện xảy ra ngay khi trả các entity đó ra API: Jackson lặp vô hạn, vì sao `@JsonIgnore` là cách chữa nhanh hay gặp, và vì sao cách đúng là DTO. Nên đọc trước [bài 1](/posts/orm-va-jpa) (entity, repository, các tầng) và [bài 2](/posts/jpa-quan-he-va-persistence-context) (owning side, `mappedBy`, cascade); mọi mapping trong bài đã chạy thử trên Hibernate 6.6 với H2.
 
 :::summary
 - 1-1 User–FullName: FK `user_id` ở `full_name` nên `FullName` là owning side, kèm `unique = true`.
 - n-n **thuần** (User–Address) dùng `@ManyToMany`; n-n **có thuộc tính** (User–Course có `rating`, `status`) phải thành entity `UserCourse` với `@EmbeddedId` + `@MapsId`.
 - Tiến độ `user_course_lesson`: FK ghép `(user_id, course_id)` sang `user_course` chặn ghi khi chưa đăng ký, nhưng **không** đảm bảo bài thuộc đúng khoá.
-- Sửa slide: `Tearcher`, `Lession`, `SLICE`; tránh tên `order` và `user` (từ khoá SQL); lưu enum dạng chuỗi.
+- Tránh lỗi gõ `Tearcher`, `Lession`, `SLICE`; tránh tên `order` và `user` (từ khoá SQL); lưu enum dạng chuỗi.
 - Bẫy số 1: trả entity ra API làm Jackson lặp vô hạn và lộ mọi cột (`password`); sửa bằng DTO, không phải `@JsonIgnore`.
 
 **Hình dung:** entity là hồ sơ gốc trong tủ lưu trữ, DTO là bản trích lục: chỉ chép đúng những dòng người nhận cần, không đưa cả tập hồ sơ ra quầy.
@@ -412,7 +412,7 @@ public class UserCourse extends BaseEntity {
 
 ::::
 
-**Tiến độ từng bài (`user_course_lesson`)**: id tự tăng làm khoá chính, bộ ba cột của slide nằm trong một unique constraint. FK ghép `(user_id, course_id)` trỏ về `user_course`, nên DB chặn luôn việc ghi tiến độ cho khoá user chưa đăng ký.
+**Tiến độ từng bài (`user_course_lesson`)**: id tự tăng làm khoá chính, bộ ba cột `(user_id, course_id, lesson_id)` nằm trong một unique constraint. FK ghép `(user_id, course_id)` trỏ về `user_course`, nên DB chặn luôn việc ghi tiến độ cho khoá user chưa đăng ký.
 
 ::::deep[Code UserCourseLesson và kết quả chạy thử trên Hibernate 6.6]
 ```java
@@ -456,7 +456,7 @@ Hibernate sinh đúng PK ghép cho `user_course`, FK ghép từ `user_course_les
 :::tradeoff[`@EmbeddedId` (khoá ghép) hay id tự tăng + unique constraint cho bảng trung gian có thuộc tính]{level=mid}
 **Bảng trung gian ít bị bảng khác tham chiếu thì dùng khoá ghép. Bảng sẽ có bảng con hoặc được gọi qua API bằng id thì dùng surrogate id (id tự tăng không mang nghĩa nghiệp vụ).**
 
-- `@EmbeddedId` + `@MapsId` (`UserCourse`): đúng schema slide, không thêm cột, tra theo `(userId, courseId)` là tra theo khoá chính. Giá: phải viết class id với `equals`/`hashCode`. Id gán sẵn nên `repository.save()` coi entity là "đã tồn tại", đi đường `merge` và bắn thêm một SELECT trước INSERT. Tránh bằng `entityManager.persist`, implement `Persistable`, hoặc thêm `@Version`.
+- `@EmbeddedId` + `@MapsId` (`UserCourse`): đúng schema thiết kế, không thêm cột, tra theo `(userId, courseId)` là tra theo khoá chính. Giá: phải viết class id với `equals`/`hashCode`. Id gán sẵn nên `repository.save()` coi entity là "đã tồn tại", đi đường `merge` và bắn thêm một SELECT trước INSERT. Tránh bằng `entityManager.persist`, implement `Persistable`, hoặc thêm `@Version`.
 - Id tự tăng + `UNIQUE(user_id, course_id, lesson_id)` (`UserCourseLesson`): entity đơn giản, `save()` đi đường `persist`, bảng khác trỏ tới chỉ cần một cột FK. Đổi lại thêm một cột và một index.
 
 Dù chọn cách nào, **unique constraint trên cặp FK là bắt buộc**.
@@ -646,7 +646,7 @@ Bài tập về quan hệ trên pet project **E-Learning** (làm với đề **q
 
 ### Bài 4: Khai báo quan hệ cho các entity E-Learning và tiếp tục làm API
 
-**Yêu cầu (diễn đạt lại):** bổ sung annotation quan hệ (1-1, 1-n, n-n) cho các entity sao cho khớp với khoá ngoại trong schema E-Learning. Sau đó hoàn thiện tiếp logic dữ liệu phía sau các API.
+**Yêu cầu:** bổ sung annotation quan hệ (1-1, 1-n, n-n) cho các entity sao cho khớp với khoá ngoại trong schema E-Learning. Sau đó hoàn thiện tiếp logic dữ liệu phía sau các API.
 
 ::::deep[Lời giải Bài 4: mapping và ba API đăng ký, hoàn thành bài, xem user]
 **Phần mapping:** đúng như mục 1.3.

@@ -424,7 +424,7 @@ A suggested API convention (put it in your API docs, see [Designing REST APIs wi
 
 ### Exercise 1: Choose column types
 
-*Task (paraphrased):* Choose PostgreSQL and MySQL column types for the fields below.
+*Task:* Choose PostgreSQL and MySQL column types for the fields below.
 
 (a) when an order was created, (b) a customer's birth date, (c) a doctor's appointment next year in Singapore, (d) a branch's daily opening time, (e) the end date of a 30-year contract.
 

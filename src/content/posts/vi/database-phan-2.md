@@ -215,10 +215,10 @@ Thực tế 4NF thường đạt "tự nhiên" nếu mỗi quan hệ n-n có m�
 Ví dụ này hay được dẫn bằng câu "mỗi khoá học tương ứng với một sở thích". Nếu hai thứ gắn với nhau thật (học Piano thì sở thích là Âm nhạc), `(student, course, hobby)` **không** được tách. Chỉ vi phạm 4NF khi `student ↠ course` và `student ↠ hobby` **độc lập**. Trước khi tách, hỏi: "giữa hai cột này có quy tắc nghiệp vụ nào không?".
 :::
 
-::::deep[Ví dụ 4NF trên slide và chỗ định nghĩa slide nói chưa chuẩn]
-- Slide nói "4NF = đạt 3NF + không có phụ thuộc đa giá trị". Theo định nghĩa chính thức, điều kiện tiên quyết là **BCNF**.
-- Cách slide diễn giải phụ thuộc đa trị hơi rối. Điểm mấu chốt là **hai tập giá trị độc lập với nhau** cùng gắn vào một khoá.
-- Ví dụ trên slide (sinh viên, khoá học, sở thích) cùng cấu trúc với bảng kỹ năng × ngôn ngữ. Khoá học và sở thích của một sinh viên độc lập, nên tách thành hai bảng.
+::::deep[Ví dụ 4NF sinh viên, khoá học, sở thích và định nghĩa 4NF hay bị nói chưa chuẩn]
+- Hay gặp câu "4NF = đạt 3NF + không có phụ thuộc đa giá trị". Theo định nghĩa chính thức, điều kiện tiên quyết là **BCNF**.
+- Phụ thuộc đa trị hay bị diễn giải rối. Điểm mấu chốt là **hai tập giá trị độc lập với nhau** cùng gắn vào một khoá.
+- Ví dụ này (sinh viên, khoá học, sở thích) cùng cấu trúc với bảng kỹ năng × ngôn ngữ. Khoá học và sở thích của một sinh viên độc lập, nên tách thành hai bảng.
 ::::
 
 ## 7. 5NF: phụ thuộc kết nối
@@ -277,7 +277,7 @@ Ví dụ làm trọn vẹn: `booking.total_amount` trong [Đặt vé máy bay: b
 
 ### Bài 1: Năm câu đố "bảng này ở dạng chuẩn nào?"
 
-Năm câu đố cuối buổi trên slide (bảng dạng hình, mình chép lại bằng lời). Cách làm chung:
+Năm câu đố, bảng được mô tả bằng lời. Cách làm chung:
 
 - (1) Ô nguyên tử chưa, có nhóm cột lặp không → 1NF.
 - (2) PK có ghép không, có cột chỉ phụ thuộc một phần PK không → 2NF.

@@ -11,7 +11,7 @@ tags: [data-modeling, er-diagram, seat-inventory, overbooking, composite-index]
 
 > Cụm bài **Thiết kế database đặt vé máy bay**: **1. Chuyến bay, ghế và overbooking** · [2. Giữ ghế khi đặt đồng thời](/posts/dat-ve-may-bay-giu-ghe-dong-thoi) · [3. Booking, ledger và lịch sử](/posts/dat-ve-may-bay-booking-ledger-lich-su)
 
-Bán vé máy bay gom đủ thứ khó của thiết kế dữ liệu trong một miền nhỏ: dữ liệu tham chiếu, ghế (tài nguyên có hạn), bán vượt số ghế, tiền và kiểm toán. Bài này đi từ bản v1 lên v2 của khoá học, giải thích vì sao mỗi quyết định và sửa vài chỗ sai trong ghi chú gốc. SQL được chạy thử trên PostgreSQL 16 (khác biệt của MySQL 8.4 cũng được chạy).
+Bán vé máy bay gom đủ thứ khó của thiết kế dữ liệu trong một miền nhỏ: dữ liệu tham chiếu, ghế (tài nguyên có hạn), bán vượt số ghế, tiền và kiểm toán. Bài này đi từ bản v1 lên v2, giải thích vì sao mỗi quyết định và sửa vài chỗ sai hay gặp. SQL được chạy thử trên PostgreSQL 16 (khác biệt của MySQL 8.4 cũng được chạy).
 
 [Phần 2](/posts/dat-ve-may-bay-giu-ghe-dong-thoi) lo giữ ghế khi nhiều người cùng đặt, [phần 3](/posts/dat-ve-may-bay-booking-ledger-lich-su) lo booking, vé, tiền double-entry và lịch sử; quy trình chung ở [Quy trình data modeling](/posts/quy-trinh-data-modeling-va-table-template).
 
@@ -322,7 +322,7 @@ RETURNING booked;
 
 `sell_limit` là cột sinh (database tự tính từ cột khác), nên không ai quên áp công thức ở chỗ khác trong code; `CHECK (booked <= sell_limit)` là lưới an toàn cuối nếu có câu UPDATE viết sai.
 
-:::pitfall[Công thức overbooking trong ghi chú gốc cho bán sai số ghế]{level=mid}
+:::pitfall[Công thức overbooking hay gặp cho bán sai số ghế]{level=mid}
 `booked_seats < total_seats * overbook_rate` sai theo cả hai cách hiểu: rate 0,1 thì chuyến 100 ghế chỉ bán 10 ghế. Rate 1,1 thì so trước khi cộng lượt mới, nên đã bán 109 mà đoàn 3 khách đặt vẫn lọt, thành 112, vượt giới hạn 110.
 
 Đúng là `booked + q ≤ floor(capacity × (1 + rate))`, đặt ngay trong `WHERE` của UPDATE để kiểm tra và ghi là một thao tác nguyên tử.
@@ -399,7 +399,7 @@ Với đặt vé (mỗi ghế đổi trạng thái vài lần) cái giá nhỏ. 
 
 ### Bài 2: Thiết kế index cho schema đặt vé
 
-Đề (bài tập về nhà của phần index): đề xuất index cho năm truy vấn sau và giải thích.
+Đề: đề xuất index cho năm truy vấn sau và giải thích.
 
 - (a) Tìm chuyến theo tuyến, ngày.
 - (b) Ghế trống của chuyến theo hạng.

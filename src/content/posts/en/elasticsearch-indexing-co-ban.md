@@ -9,7 +9,7 @@ series: backend-advanced
 tags: [elasticsearch, inverted-index, analyzer, doc-values, nested-mapping, full-text-search]
 ---
 
-A homestay search page has to match without diacritics ("nha go da lat" finds "Nhà gỗ Đà Lạt") and filter by guests, amenities, price and a 5 km radius. Results sort by distance or relevance, all within a few tens of milliseconds. This post explains how Elasticsearch (ES) stores a document, then redesigns the course project's homestay mapping and fixes what was wrong (run on Elasticsearch 8.15.3, single node, Docker). Afterwards you'll be able to pick the right field type for each need and keep ES in sync with PostgreSQL.
+A homestay search page has to match without diacritics ("nha go da lat" finds "Nhà gỗ Đà Lạt") and filter by guests, amenities, price and a 5 km radius. Results sort by distance or relevance, all within a few tens of milliseconds. This post explains how Elasticsearch (ES) stores a document, then redesigns a homestay mapping and fixes what was wrong (run on Elasticsearch 8.15.3, single node, Docker). Afterwards you'll be able to pick the right field type for each need and keep ES in sync with PostgreSQL.
 
 Worth reading first: [Hands-on EXPLAIN ANALYZE in PostgreSQL](/en/posts/explain-analyze-postgres-thuc-hanh) (the part on `LIKE` and `pg_trgm`), to see where text search in a relational database runs out of steam.
 

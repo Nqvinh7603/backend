@@ -11,7 +11,7 @@ tags: [data-modeling, er-diagram, seat-inventory, overbooking, composite-index]
 
 > **Airline booking database** series: **1. Flights, seats and overbooking** · [2. Holding seats under concurrency](/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi) · [3. Bookings, ledger and history](/en/posts/dat-ve-may-bay-booking-ledger-lich-su)
 
-Selling airline tickets packs most of the hard parts of data modelling into one small domain: reference data, seats (a scarce resource), selling more seats than exist, money and audit. This post follows the course from v1 to v2, explains why each decision was made and fixes a few mistakes in the original notes. The SQL runs on PostgreSQL 16 (the MySQL 8.4 differences were run too).
+Selling airline tickets packs most of the hard parts of data modelling into one small domain: reference data, seats (a scarce resource), selling more seats than exist, money and audit. This post goes from v1 to v2, explains why each decision was made and fixes a few common mistakes. The SQL runs on PostgreSQL 16 (the MySQL 8.4 differences were run too).
 
 [Part 2](/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi) covers holding seats when many people book at once, [part 3](/en/posts/dat-ve-may-bay-booking-ledger-lich-su) covers bookings, tickets, double-entry money and history; the general process is in [The data modeling process](/en/posts/quy-trinh-data-modeling-va-table-template).
 
@@ -322,7 +322,7 @@ RETURNING booked;
 
 `sell_limit` is a generated column (the database computes it from other columns), so nobody forgets to apply the formula elsewhere in the code; `CHECK (booked <= sell_limit)` is the last safety net if some UPDATE is written wrong.
 
-:::pitfall[The overbooking formula in the original notes sells the wrong number of seats]{level=mid}
+:::pitfall[The common overbooking formula sells the wrong number of seats]{level=mid}
 `booked_seats < total_seats * overbook_rate` is wrong under both readings: with rate 0.1 a 100-seat flight sells only 10 seats. With rate 1.1 it checks before adding the new booking, so with 109 sold a group of 3 still gets through and the flight is sold to 112, past the 110 limit.
 
 The correct rule is `booked + q ≤ floor(capacity × (1 + rate))`, placed right in the UPDATE's `WHERE` so the check and the write are one atomic operation.
@@ -399,7 +399,7 @@ Design change: `booking_direction.flight_id` is no longer enough; add `booking_s
 
 ### Exercise 2: Design indexes for the booking schema
 
-Task (the index lesson's homework): propose indexes for the five queries below and explain them.
+Task: propose indexes for the five queries below and explain them.
 
 - (a) Search flights by route and date.
 - (b) Free seats on a flight per class.

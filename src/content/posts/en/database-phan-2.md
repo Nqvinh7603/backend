@@ -215,10 +215,10 @@ In practice you get 4NF "for free" if every many-to-many relationship has its ow
 This example is often introduced with "each course corresponds to one hobby". If the two really were linked (taking Piano means your hobby is Music), `(student, course, hobby)` must **not** be split. 4NF is violated only when `student ↠ course` and `student ↠ hobby` are **independent**. Before splitting, ask: "is there any business rule connecting these two columns?".
 :::
 
-::::deep[The slides' 4NF example and where their definition is off]
-- The slides say "4NF = 3NF + no multivalued dependencies". Formally the prerequisite is **BCNF**.
-- Their explanation of multivalued dependencies is a bit muddled. The essential point is **two mutually independent sets of values** attached to the same key.
-- The slides' example (students, courses, hobbies) has the same shape as skills × languages. A student's courses and hobbies are independent, so it's split into two tables.
+::::deep[The students, courses, hobbies 4NF example and a 4NF definition often stated loosely]
+- You often hear "4NF = 3NF + no multivalued dependencies". Formally the prerequisite is **BCNF**.
+- Multivalued dependencies are often explained in a muddled way. The essential point is **two mutually independent sets of values** attached to the same key.
+- The example (students, courses, hobbies) has the same shape as skills × languages. A student's courses and hobbies are independent, so it's split into two tables.
 ::::
 
 ## 7. 5NF: join dependencies
@@ -277,7 +277,7 @@ A fully worked example: `booking.total_amount` in [Airline booking: a double-ent
 
 ### Exercise 1: Five "which normal form is this table in?" quizzes
 
-The five quizzes at the end of the lesson (tables shown as images, described here in words). The general recipe:
+Five quizzes, with the tables described in words. The general recipe:
 
 - (1) Are all cells atomic, any repeating column groups → 1NF.
 - (2) Is the PK composite, does any column depend on only part of it → 2NF.

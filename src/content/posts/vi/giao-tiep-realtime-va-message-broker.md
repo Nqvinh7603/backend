@@ -15,7 +15,7 @@ Phần 1 nói về gọi đồng bộ giữa backend. Phần này đi tiếp hai
 
 :::summary
 - Kafka (**event streaming**): throughput cao, đọc lại được message, scale theo partition. RabbitMQ (**message broker**): định tuyến linh hoạt, TTL, delay, ack xong là xoá.
-- Kafka **có** exactly-once trong phạm vi Kafka (idempotent producer + transaction), chỗ slide bỏ sót.
+- Kafka **có** exactly-once trong phạm vi Kafka (idempotent producer + transaction), chỗ hay bị bỏ sót.
 - Server đẩy xuống client: polling < long polling < SSE (một chiều) < WebSocket (hai chiều, có trạng thái, khó scale). Chọn cái đơn giản nhất đủ dùng.
 - Phát tới hàng triệu thiết bị: MQTT broker với topic và QoS; trình duyệt dùng MQTT qua WebSocket.
 - QUIC chạy trên UDP và tự gửi lại gói của nó, nên mất một gói chỉ chặn đúng một stream.

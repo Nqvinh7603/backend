@@ -11,7 +11,7 @@ tags: [binary-tree, bst, heap, priority-queue, top-k, treemap]
 
 > Cụm bài **Luyện phỏng vấn thuật toán**: **1. Cây và heap** · [2. Đồ thị và quy hoạch động](/posts/do-thi-va-quy-hoach-dong)
 
-Chín bài phỏng vấn hay gặp về cây nhị phân, cây tìm kiếm nhị phân (BST) và heap. Mỗi bài có đề diễn đạt lại, cách nhận dạng, lời giải Java 21 đã chạy thử, độ phức tạp và edge case. Đọc xong, bạn nhìn đề là biết nên đệ quy, BFS hay dùng `PriorityQueue`. Nên đọc trước: [đệ quy và call stack](/posts/de-quy-va-tim-kiem-nhi-phan), [stack và queue](/posts/cau-truc-du-lieu), [TreeMap và Comparator](/posts/treemap-comparator-va-iterator).
+Chín bài phỏng vấn hay gặp về cây nhị phân, cây tìm kiếm nhị phân (BST) và heap. Mỗi bài có đề ngắn gọn, cách nhận dạng, lời giải Java 21 đã chạy thử, độ phức tạp và edge case. Đọc xong, bạn nhìn đề là biết nên đệ quy, BFS hay dùng `PriorityQueue`. Nên đọc trước: [đệ quy và call stack](/posts/de-quy-va-tim-kiem-nhi-phan), [stack và queue](/posts/cau-truc-du-lieu), [TreeMap và Comparator](/posts/treemap-comparator-va-iterator).
 
 :::summary
 - Bài cây hay là đệ quy "hỏi hai con rồi gộp" (chiều cao, đường kính, LCA), O(n); "theo tầng", "gần gốc nhất" thì dùng BFS.

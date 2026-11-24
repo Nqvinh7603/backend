@@ -208,7 +208,7 @@ Trong phỏng vấn system design, bước 1 chính là làm rõ yêu cầu: ch�
 - **Lăng kính mới**: nhìn từ phía người dùng, vận hành, chi phí.
 - **Nguyên nhân gốc**: triệu chứng hay nguyên nhân?
 
-Để ý **input ẩn** (config, giờ hệ thống, timezone của JVM, dữ liệu trong cache) và **output ẩn** (log, event, email, side effect lên hệ thống khác). Khoá học vẽ chúng là mũi tên nét đứt quanh Input → Processor → Output. Bug "không tái hiện được" hay nằm ở input ẩn; sự cố lan rộng hay nằm ở output ẩn.
+Để ý **input ẩn** (config, giờ hệ thống, timezone của JVM, dữ liệu trong cache) và **output ẩn** (log, event, email, side effect lên hệ thống khác). Hãy vẽ chúng thành mũi tên nét đứt quanh Input → Processor → Output. Bug "không tái hiện được" hay nằm ở input ẩn; sự cố lan rộng hay nằm ở output ẩn.
 
 ### 3.2 Ba cái bẫy thường gặp
 
@@ -294,13 +294,13 @@ Các hệ quả này vào cột "harmful effects" khi chấm phương án bằng
 - **First-principles thinking**: lập luận từ sự thật cơ bản (một ổ SSD làm được bao nhiêu IOPS, một round-trip mạng mất bao lâu) thay vì bắt chước "công ty X làm vậy".
 - Giữ tò mò và quan sát: nhiều giải pháp hay đến từ cách hệ thống khác (kể cả thang máy) giải cùng một dạng vấn đề.
 
-:::til[Hai câu "của Einstein" trong slide gần như chắc chắn không phải của Einstein]
+:::til[Hai câu "của Einstein" hay được trích dẫn gần như chắc chắn không phải của Einstein]
 Hai câu sau thường được gán cho Einstein:
 
 - "Nếu có một giờ để giải một vấn đề, tôi dành 55 phút suy nghĩ về vấn đề và 5 phút về giải pháp."
 - "Điên rồ là làm một việc lặp đi lặp lại mà mong kết quả khác đi."
 
-Nhưng không có nguồn đáng tin nào trong bài viết hay thư từ của ông. Ý vẫn đúng. Bài học phụ: kiểm tra nguồn trước khi trích dẫn, kể cả trong slide về tư duy phản biện.
+Nhưng không có nguồn đáng tin nào trong bài viết hay thư từ của ông. Ý vẫn đúng. Bài học phụ: kiểm tra nguồn trước khi trích dẫn, kể cả khi nói về tư duy phản biện.
 :::
 ::::
 

@@ -266,7 +266,7 @@ static int countIterative(Category root) {
 
 ### Exercise 1: Recursion
 
-**Task (paraphrased):** Use recursion to:
+**Task:** Use recursion to:
 
 - (a) compute 2ⁿ;
 - (b) compute xⁿ;
@@ -372,7 +372,7 @@ Simple linear problems on real data (summing 1..n, summing even numbers, checkin
 
 **Approach:** sort ascending, then walk two pointers from both ends, taking right then left until they meet. O(n log n) time because of the sort, O(n) space.
 
-Two small bugs in the original answer. First, it calls `sort(a)` without defining it (it should be `Arrays.sort(a)`). Second, when n is even it never prints a trailing newline, which glues consecutive test outputs together on judges that run multiple test cases.
+Two common pitfalls. First, calling `sort(a)` without defining it (it should be `Arrays.sort(a)`). Second, when n is even, forgetting to print a trailing newline, which glues consecutive test outputs together on judges that run multiple test cases.
 
 ::::deep[Solution to Exercise 2: MaxMinOrder]
 ```java

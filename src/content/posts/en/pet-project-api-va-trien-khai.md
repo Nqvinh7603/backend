@@ -11,7 +11,7 @@ tags: [overbooking, idempotency-key, conditional-update, testcontainers, archuni
 
 > **Backend practice** series: [1. Requirements and data design](/en/posts/pet-project-thuc-hanh) · **2. APIs and overbooking** · [3. Interview review](/en/posts/pet-project-thuc-hanh-phan-2) · [4. Recursion and sorting](/en/posts/bai-tap-de-quy-va-sap-xep) · [5. SQL exercises](/en/posts/bai-tap-sql-join-group-by) · [6. SQL on the E-Learning database](/en/posts/bai-tap-sql-e-learning)
 
-This post covers the API list, **preventing overbooking** when many people book at once, the Spring Boot plan, and tests that prove there is no overbooking. Read sections 2.2 to 2.4 of [part 1](/en/posts/pet-project-thuc-hanh) first (`room_inventory`, booking statuses, the DDL). The hotel system is **the instructor's worked example**; the real pet project is E-Learning (endpoints in [Designing REST APIs — Exercise 2](/en/posts/thiet-ke-rest-api-spring-boot), schema in [SQL exercises on the E-Learning database](/en/posts/bai-tap-sql-e-learning)), and these techniques carry over unchanged.
+This post covers the API list, **preventing overbooking** when many people book at once, the Spring Boot plan, and tests that prove there is no overbooking. Read sections 2.2 to 2.4 of [part 1](/en/posts/pet-project-thuc-hanh) first (`room_inventory`, booking statuses, the DDL). The hotel system is **a worked example**; the main pet project is E-Learning (endpoints in [Designing REST APIs — Exercise 2](/en/posts/thiet-ke-rest-api-spring-boot), schema in [SQL exercises on the E-Learning database](/en/posts/bai-tap-sql-e-learning)), and these techniques carry over unchanged.
 
 :::summary
 - Search is a `GET` with query parameters (read-only, cacheable); booking is `POST /bookings` with an `Idempotency-Key` header, returning 201 + `Location`, or 409 when sold out.
@@ -576,7 +576,7 @@ class BookingConcurrencyIT {
 
 ### Exercise 1: From requirements to three APIs (the main practice task)
 
-**Task (paraphrased):** For the booking system above, identify the entities and relationships, then draw the ERD. Then design three APIs: search hotels by location, guests and dates; get a hotel's details with its room types; and create a booking.
+**Task:** For the booking system above, identify the entities and relationships, then draw the ERD. Then design three APIs: search hotels by location, guests and dates; get a hotel's details with its room types; and create a booking.
 
 **Solution:** entities are in section 2.1 and the ERD in section 2.3 of [part 1](/en/posts/pet-project-thuc-hanh); the APIs are in section 1 of this post (`GET /api/v1/hotels` with query parameters, `GET /api/v1/hotels/{id}`, `POST /api/v1/bookings`). What this adds on top of a minimal answer: per-night inventory, booking statuses, an idempotency key, a conditional update.
 

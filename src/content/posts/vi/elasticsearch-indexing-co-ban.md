@@ -9,7 +9,7 @@ series: backend-advanced
 tags: [elasticsearch, inverted-index, analyzer, doc-values, nested-mapping, full-text-search]
 ---
 
-Trang tìm homestay cần tìm không dấu ("nha go da lat" ra "Nhà gỗ Đà Lạt"), lọc theo số khách, tiện ích, giá, bán kính 5 km. Kết quả sắp theo khoảng cách hoặc độ liên quan, trong vài chục mili giây. Bài này giải thích Elasticsearch (ES) lưu một document thế nào, rồi thiết kế lại mapping homestay của khoá học và sửa vài chỗ sai (đã chạy trên Elasticsearch 8.15.3, single node, Docker). Đọc xong, bạn chọn được kiểu field đúng cho từng nhu cầu và giữ ES đồng bộ với PostgreSQL.
+Trang tìm homestay cần tìm không dấu ("nha go da lat" ra "Nhà gỗ Đà Lạt"), lọc theo số khách, tiện ích, giá, bán kính 5 km. Kết quả sắp theo khoảng cách hoặc độ liên quan, trong vài chục mili giây. Bài này giải thích Elasticsearch (ES) lưu một document thế nào, rồi thiết kế lại một mapping homestay và sửa vài chỗ sai (đã chạy trên Elasticsearch 8.15.3, single node, Docker). Đọc xong, bạn chọn được kiểu field đúng cho từng nhu cầu và giữ ES đồng bộ với PostgreSQL.
 
 Nên đọc trước: [Thực hành EXPLAIN ANALYZE trên PostgreSQL](/posts/explain-analyze-postgres-thuc-hanh) (phần `LIKE` và `pg_trgm`), để thấy giới hạn của tìm kiếm văn bản trong database quan hệ.
 

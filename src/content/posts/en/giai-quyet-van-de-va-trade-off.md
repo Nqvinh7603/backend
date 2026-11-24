@@ -208,7 +208,7 @@ In a system design interview, step 1 is clarifying requirements: pick at most th
 - **New lenses**: the user's side, the operator's side, the cost side.
 - **Root causes**: symptom or cause?
 
-Watch for **hidden inputs** (config, the system clock, the JVM time zone, whatever is in a cache) and **hidden outputs** (logs, emitted events, emails, side effects on other systems). The course draws them as dashed arrows around Input → Processor → Output. "Can't reproduce" bugs often live in hidden inputs; incidents that spread often live in hidden outputs.
+Watch for **hidden inputs** (config, the system clock, the JVM time zone, whatever is in a cache) and **hidden outputs** (logs, emitted events, emails, side effects on other systems). Draw them as dashed arrows around Input → Processor → Output. "Can't reproduce" bugs often live in hidden inputs; incidents that spread often live in hidden outputs.
 
 ### 3.2 Three common traps
 
@@ -225,7 +225,7 @@ The fix: require a one-sentence problem statement with a number and a stakeholde
 **Solving the wrong problem.** Two weeks of query tuning take p99 from 400 ms to 120 ms, and users still complain, because the real time goes into 6 MB of JavaScript. The fix: measure from the user's side first.
 
 ::::deep[Boxing, chess, football and more examples of optimising the wrong thing]
-The course compares the two thinking modes to boxing versus chess, or to football. Escaping the press has to be fast and instinctive; once you're in space, you need the calm to pick the killer pass.
+You can compare the two thinking modes to boxing versus chess, or to football. Escaping the press has to be fast and instinctive; once you're in space, you need the calm to pick the killer pass.
 
 :::pitfall[A technically excellent fix for the wrong problem]{level=mid}
 A solution can be technically excellent and still close no gap for any stakeholder:
@@ -294,13 +294,13 @@ These consequences go in the "harmful effects" column when you score options wit
 - **First-principles thinking**: reason up from basic facts (how many IOPS an SSD can do, how long a network round trip takes) instead of copying "company X does it this way".
 - Stay curious and observant: many good solutions come from noticing how other systems (elevators included) solve the same shape of problem.
 
-:::til[The two "Einstein" quotes in the slides are almost certainly not Einstein's]
+:::til[Two popular "Einstein" quotes are almost certainly not Einstein's]
 Two quotes are routinely attributed to Einstein:
 
 - "If I had an hour to solve a problem, I'd spend 55 minutes thinking about the problem and 5 minutes on the solution."
 - "Insanity is doing the same thing over and over and expecting different results."
 
-But there's no reliable source for either in his writings or letters. The ideas still hold. The side lesson: check the source before you quote it, even on a slide about critical thinking.
+But there's no reliable source for either in his writings or letters. The ideas still hold. The side lesson: check the source before you quote it, even when the topic is critical thinking.
 :::
 ::::
 

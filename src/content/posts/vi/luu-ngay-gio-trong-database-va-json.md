@@ -424,7 +424,7 @@ Quy ước API gợi ý (đưa vào tài liệu API, xem [Thiết kế REST API 
 
 ### Bài 1: Chọn kiểu cột
 
-*Đề (diễn giải):* Chọn kiểu cột PostgreSQL và MySQL cho các trường sau.
+*Đề:* Chọn kiểu cột PostgreSQL và MySQL cho các trường sau.
 
 (a) thời điểm tạo đơn, (b) ngày sinh khách, (c) lịch khám bác sĩ năm sau ở Singapore, (d) giờ mở cửa hằng ngày của chi nhánh, (e) ngày hết hạn hợp đồng 30 năm.
 

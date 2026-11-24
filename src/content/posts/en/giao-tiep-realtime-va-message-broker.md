@@ -15,7 +15,7 @@ Part 1 covered synchronous calls between backends. This part takes the other two
 
 :::summary
 - Kafka (**event streaming**): high throughput, keeps messages for replay, scales by partition. RabbitMQ (**message broker**): flexible routing, TTL, delays, deletes once processed.
-- Kafka **does** have exactly-once within Kafka (idempotent producer + transactions), which the slide leaves out.
+- Kafka **does** have exactly-once within Kafka (idempotent producer + transactions), which often gets left out.
 - Server-to-client push: polling < long polling < SSE (one-way) < WebSocket (two-way, stateful so hard to scale). Pick the simplest one that's enough.
 - Broadcasting to millions of devices: an MQTT broker with topics and QoS; browsers speak MQTT over WebSocket.
 - QUIC runs over UDP and retransmits its own packets, so one lost packet only blocks one stream.

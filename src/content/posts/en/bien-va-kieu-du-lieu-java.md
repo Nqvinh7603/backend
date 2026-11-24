@@ -508,7 +508,7 @@ public class OrderDemo {
 
 ### Lab 01: reading from the keyboard and printing results
 
-The task, paraphrased:
+The task:
 
 1. Read a student's name and average score and print it as `"Eric" scored 9.6`.
 2. Read the two sides of a rectangle and print its perimeter, area and shorter side.

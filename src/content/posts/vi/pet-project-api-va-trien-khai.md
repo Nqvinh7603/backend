@@ -11,7 +11,7 @@ tags: [overbooking, idempotency-key, conditional-update, testcontainers, archuni
 
 > Cụm bài **Thực hành backend**: [1. Yêu cầu và thiết kế dữ liệu](/posts/pet-project-thuc-hanh) · **2. API và chống overbooking** · [3. Ôn tập phỏng vấn](/posts/pet-project-thuc-hanh-phan-2) · [4. Đệ quy và sắp xếp](/posts/bai-tap-de-quy-va-sap-xep) · [5. Bài tập SQL](/posts/bai-tap-sql-join-group-by) · [6. SQL trên database E-Learning](/posts/bai-tap-sql-e-learning)
 
-Bài này gồm danh sách API, **chống overbooking** khi nhiều người cùng đặt, kế hoạch Spring Boot và test chứng minh không overbooking. Nên đọc trước mục 2.2 đến 2.4 của [phần 1](/posts/pet-project-thuc-hanh) (`room_inventory`, trạng thái booking, DDL). Khách sạn chỉ là **ví dụ mẫu của giảng viên**; pet project E-Learning (endpoint ở [Thiết kế REST API — Bài 2](/posts/thiet-ke-rest-api-spring-boot), schema ở [Bài tập SQL trên database E-Learning](/posts/bai-tap-sql-e-learning)) dùng nguyên các kỹ thuật này.
+Bài này gồm danh sách API, **chống overbooking** khi nhiều người cùng đặt, kế hoạch Spring Boot và test chứng minh không overbooking. Nên đọc trước mục 2.2 đến 2.4 của [phần 1](/posts/pet-project-thuc-hanh) (`room_inventory`, trạng thái booking, DDL). Khách sạn là **ví dụ mẫu**; pet project chính là E-Learning (endpoint ở [Thiết kế REST API — Bài 2](/posts/thiet-ke-rest-api-spring-boot), schema ở [Bài tập SQL trên database E-Learning](/posts/bai-tap-sql-e-learning)) dùng nguyên các kỹ thuật này.
 
 :::summary
 - Tìm kiếm là `GET` với query param (chỉ đọc, cache được); đặt phòng là `POST /bookings` kèm header `Idempotency-Key`, trả 201 + `Location`, hết phòng trả 409.
@@ -577,7 +577,7 @@ class BookingConcurrencyIT {
 
 ### Bài 1 — Từ yêu cầu đến ba API (bài thực hành chính)
 
-**Đề (diễn đạt lại):** Với hệ thống đặt phòng ở trên, xác định các thực thể và quan hệ, rồi vẽ ERD. Sau đó thiết kế ba API: tìm khách sạn theo địa điểm/số người/ngày, xem chi tiết khách sạn kèm loại phòng, và đặt phòng.
+**Đề:** Với hệ thống đặt phòng ở trên, xác định các thực thể và quan hệ, rồi vẽ ERD. Sau đó thiết kế ba API: tìm khách sạn theo địa điểm/số người/ngày, xem chi tiết khách sạn kèm loại phòng, và đặt phòng.
 
 **Lời giải:** thực thể ở mục 2.1, ERD ở mục 2.3 của [phần 1](/posts/pet-project-thuc-hanh); API ở mục 1 bài này (`GET /api/v1/hotels` với query param, `GET /api/v1/hotels/{id}`, `POST /api/v1/bookings`). Phần "giá trị gia tăng" so với lời giải tối thiểu: tồn kho theo đêm, trạng thái booking, idempotency key, update có điều kiện.
 

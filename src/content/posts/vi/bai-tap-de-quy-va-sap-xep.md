@@ -266,7 +266,7 @@ static int countIterative(Category root) {
 
 ### Bài 1 — Đệ quy
 
-**Đề (diễn đạt lại):** Dùng đệ quy để:
+**Đề:** Dùng đệ quy để:
 
 - (a) tính 2ⁿ;
 - (b) tính xⁿ;
@@ -372,7 +372,7 @@ Bài toán tuyến tính đơn giản trên dữ liệu thật (tổng 1..n, t�
 
 **Hướng giải:** sắp xếp tăng dần, rồi dùng hai con trỏ (two pointers) ở hai đầu, lần lượt lấy phải rồi trái cho đến khi gặp nhau. O(n log n) thời gian do sắp xếp, O(n) bộ nhớ.
 
-Hai lỗi nhỏ trong đáp án gốc. Một: gọi `sort(a)` mà không định nghĩa (phải là `Arrays.sort(a)`). Hai: khi n chẵn thì không in xuống dòng cuối, làm dính kết quả các test liền nhau trên hệ thống chấm nhiều bộ test.
+Hai bẫy hay gặp. Một: gọi `sort(a)` mà không định nghĩa (phải là `Arrays.sort(a)`). Hai: quên in xuống dòng cuối khi n chẵn, làm dính kết quả các test liền nhau trên hệ thống chấm nhiều bộ test.
 
 ::::deep[Lời giải Bài 2: MaxMinOrder]
 ```java
