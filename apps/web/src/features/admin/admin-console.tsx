@@ -16,7 +16,8 @@ import { useResource } from "./use-resource";
 import { useScrollFade } from "./use-scroll-fade";
 import { UsersPanel } from "./users-panel";
 
-const TAB_CLASS = "h-11 flex-none px-0 text-[15px] after:bottom-[-1px]!";
+// Tab gạch chân: khung focus mặc định (viền + ring 3px) bị thanh cuộn ngang cắt trên dưới, chỉ còn hai vạch dọc. Focus bàn phím hiện bằng gạch chân.
+const TAB_CLASS = "h-11 flex-none rounded-none border-0 px-0 text-[15px] after:bottom-0! focus-visible:border-transparent focus-visible:ring-0 focus-visible:outline-none focus-visible:text-foreground focus-visible:after:opacity-100";
 
 // Khu quản trị: mỗi tab hiện theo quyền chi tiết của người đang xem (rbac.ts, ADMIN_TABS), không theo tên vai trò.
 // Quyền thật do Spring Boot kiểm, ở đây chỉ để không bày tab vô dụng.
@@ -52,7 +53,7 @@ export function AdminConsole({ locale }: { locale: Locale }) {
 
   return (
     <Tabs defaultValue={tabs[0]}>
-      <TabsList ref={tabsRef} style={tabsStyle} variant="line" className="scrollbar-clean h-11 w-full justify-start gap-5 overflow-x-auto border-b border-border p-0">
+      <TabsList ref={tabsRef} style={tabsStyle} variant="line" className="scrollbar-clean h-11 group-data-[orientation=horizontal]/tabs:h-11 w-full justify-start gap-5 overflow-x-auto border-b border-border p-0">
         {tabs.map((tab) => (
           <TabsTrigger key={tab} className={TAB_CLASS} value={tab}>
             {text.tabs[tab]}
