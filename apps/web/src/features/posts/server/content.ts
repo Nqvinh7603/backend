@@ -34,7 +34,9 @@ const WORDS_PER_MINUTE = 220;
 // (generateStaticParams, metadata, trang), "use cache" không gộp các lần gọi đang chạy dở nên dễ parse lại nhiều lần.
 const parsed = new Map<Locale, Promise<Post[]>>();
 
+// Chỉ nhớ ở bản production: lúc dev sửa file Markdown phải thấy ngay.
 function readLocale(locale: Locale): Promise<Post[]> {
+  if (process.env.NODE_ENV !== "production") return parseLocale(locale);
   let pending = parsed.get(locale);
   if (!pending) {
     pending = parseLocale(locale);

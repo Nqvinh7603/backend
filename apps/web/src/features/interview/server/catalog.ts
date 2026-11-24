@@ -64,6 +64,40 @@ export async function getQuestionDeck(locale: Locale): Promise<QuestionCard[]> {
 
 export type RenderedAnswer = { short?: string; details: string };
 
+type Brief = { id: string; slug: string; title: string; level?: QuestionLevel };
+export type QuestionPageData = {
+  topic: { id: string; title: string };
+  set: { slug: string; title: string };
+  items: Brief[];
+  index: number;
+  question: Brief;
+  answer: RenderedAnswer;
+  nextSet?: { slug: string; title: string };
+};
+
+// Dữ liệu một trang câu hỏi, gói nhỏ: danh sách câu của bộ (không đáp án) và đáp án của đúng câu này.
+// Trang câu hỏi render theo yêu cầu (không prerender ~3.000 trang lúc build), kết quả cache theo từng câu.
+export async function getQuestionPage(locale: Locale, topicId: string, setSlug: string, questionSlug: string): Promise<QuestionPageData | undefined> {
+  "use cache";
+  cacheLife("max");
+  const topic = (await getInterviewCatalog(locale)).find((item) => item.id === topicId);
+  const setIndex = topic?.sets.findIndex((item) => item.slug === setSlug) ?? -1;
+  const set = topic?.sets[setIndex];
+  const index = set?.questions.findIndex((item) => item.slug === questionSlug) ?? -1;
+  if (!topic || !set || index === -1) return undefined;
+  const brief = ({ id, slug, title, level }: CatalogQuestion): Brief => ({ id, slug, title, level });
+  const next = topic.sets[setIndex + 1];
+  return {
+    topic: { id: topic.id, title: topic.title },
+    set: { slug: set.slug, title: set.title },
+    items: set.questions.map(brief),
+    index,
+    question: brief(set.questions[index]),
+    answer: await renderAnswer(set.questions[index].markdown),
+    nextSet: next && { slug: next.slug, title: next.title },
+  };
+}
+
 export async function renderAnswer(markdown: string): Promise<RenderedAnswer> {
   const { short, details } = splitAnswer(markdown);
   const [shortHtml, detailsHtml] = await Promise.all([short ? renderMarkdown(short) : undefined, details ? renderMarkdown(details) : undefined]);

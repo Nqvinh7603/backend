@@ -63,6 +63,4 @@ export function activeKey(groups: NavGroup[], pathname: string): string | undefi
   return candidates.sort((a, b) => b.prefix.length - a.prefix.length)[0]?.key;
 }
 
-export function stripLocale(pathname: string) {
-  return pathname.replace(/^\/en(?=\/|$)/, "") || "/";
-}
+export { stripLocale } from "./strip-locale";

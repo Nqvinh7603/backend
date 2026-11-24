@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { AnswerHtml } from "@/features/interview/answer-html";
 import { LearnButton } from "@/features/interview/learn-button";
 import { ReaderLayout } from "@/features/interview/reader";
-import { findSet, getInterviewCatalog, questionHref, renderAnswer } from "@/features/interview/server/catalog";
+import { getInterviewCatalog, getQuestionPage, questionHref } from "@/features/interview/server/catalog";
 import { interviewStrings } from "@/features/interview/strings";
 import { LevelMeter } from "@/features/posts/components/level-meter";
 import { MermaidDiagrams } from "@/features/posts/components/mermaid-diagrams";
@@ -13,20 +13,24 @@ import { ShareButton } from "@/features/share/share-button";
 import { getStrings, isLocale, localePath } from "@/lib/i18n";
 import { absoluteUrl } from "@/lib/seo";
 
-// Chỉ [lang] có layout, nên trang này nhận mỗi { lang } và tự sinh đủ chủ đề, bộ, câu.
+// ~3.000 trang câu hỏi (cần đăng nhập, noindex) không prerender lúc build: mỗi trang render lần đầu khi có người mở,
+// rồi cache theo câu (getQuestionPage). Cache Components bắt buộc trả ít nhất một tham số, nên dựng sẵn đúng một câu.
 export async function generateStaticParams({ params }: { params: { lang: string } }) {
   if (!isLocale(params.lang)) return [];
-  return (await getInterviewCatalog(params.lang)).flatMap((topic) => topic.sets.flatMap((set) => set.questions.map((question) => ({ topic: topic.id, set: set.slug, question: question.slug }))));
+  const topic = (await getInterviewCatalog(params.lang))[0];
+  const set = topic?.sets[0];
+  const question = set?.questions[0];
+  return topic && set && question ? [{ topic: topic.id, set: set.slug, question: question.slug }] : [];
 }
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/interview/[topic]/[set]/[question]">): Promise<Metadata> {
   const { lang, topic, set, question } = await params;
   if (!isLocale(lang)) return {};
-  const found = await findSet(lang, topic, set);
-  const item = found?.set.questions.find((entry) => entry.slug === question);
-  if (!found || !item) return {};
+  const data = await getQuestionPage(lang, topic, set, question);
+  if (!data) return {};
+  const item = data.question;
   const url = absoluteUrl(questionHref(lang, topic, set, question));
-  const description = found.set.title;
+  const description = data.set.title;
   return {
     title: item.title,
     description,
@@ -40,27 +44,23 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/interview/
 export default async function QuestionPage({ params }: PageProps<"/[lang]/interview/[topic]/[set]/[question]">) {
   const { lang, topic: topicId, set: setSlug, question: questionSlug } = await params;
   if (!isLocale(lang)) notFound();
-  const found = await findSet(lang, topicId, setSlug);
-  if (!found) notFound();
-  const { topic, set } = found;
-  const index = set.questions.findIndex((item) => item.slug === questionSlug);
-  if (index === -1) notFound();
-  const question = set.questions[index];
+  const data = await getQuestionPage(lang, topicId, setSlug, questionSlug);
+  if (!data) notFound();
+  const { topic, set, index, question, answer } = data;
   const text = interviewStrings(lang).reader;
   const levels = getStrings(lang).levels;
-  const answer = await renderAnswer(question.markdown);
   const href = (slug: string) => questionHref(lang, topic.id, set.slug, slug);
-  const items = set.questions.map((item) => ({ id: item.id, slug: item.slug, title: item.title, level: item.level, href: href(item.slug) }));
-  const prev = set.questions[index - 1];
-  const next = set.questions[index + 1];
+  const items = data.items.map((item) => ({ ...item, href: href(item.slug) }));
+  const prev = data.items[index - 1];
+  const next = data.items[index + 1];
   const shareUrl = absoluteUrl(href(question.slug));
-  const nextSet = next ? undefined : topic.sets[topic.sets.findIndex((item) => item.slug === set.slug) + 1];
+  const nextSet = next ? undefined : data.nextSet;
 
   return (
     <ReaderLayout locale={lang} topic={topic} setTitle={set.title} setHref={questionHref(lang, topic.id, set.slug)} items={items} current={question.slug}>
       <article>
         <p className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[14px] text-muted-foreground">
-          <span className="tabular-nums">{text.questionOf(index + 1, set.questions.length)}</span>
+          <span className="tabular-nums">{text.questionOf(index + 1, items.length)}</span>
           {question.level && <LevelMeter level={question.level} label={levels[question.level]} className="text-[14px]" />}
         </p>
         <h1 className="mt-2 text-[24px] leading-8 font-bold tracking-[-0.015em] text-balance text-foreground sm:text-[28px] sm:leading-9">{question.title}</h1>
