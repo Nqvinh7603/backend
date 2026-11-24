@@ -30,11 +30,14 @@ class MailOutboxEntity {
 
 	private int attempts;
 
+	@Column(name = "list_unsubscribe")
+	private String listUnsubscribe;
+
 	protected MailOutboxEntity() {
 	}
 
 	OutboxMail toDomain() {
-		return new OutboxMail(id, new MailMessage(kind, recipient, subject, htmlBody, textBody), attempts);
+		return new OutboxMail(id, new MailMessage(kind, recipient, subject, htmlBody, textBody, listUnsubscribe), attempts);
 	}
 
 }

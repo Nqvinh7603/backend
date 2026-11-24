@@ -1,0 +1,115 @@
+package com.vinhnq.api.mail.application;
+
+import com.vinhnq.api.mail.domain.MailKinds;
+import com.vinhnq.api.mail.domain.MailLocale;
+import com.vinhnq.api.mail.domain.MailMessage;
+import com.vinhnq.api.mail.domain.NewPostMail;
+import com.vinhnq.api.shared.config.AppProperties;
+import java.net.URI;
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.springframework.stereotype.Component;
+
+/**
+ * Builds every email the site sends (HTML + text) from the shared Thymeleaf layout: logo header, one call to
+ * action, fallback link, footer saying why the recipient got it. Values are HTML-escaped by the templates.
+ */
+@Component
+public class MailComposer {
+
+	/** 64×64 PNG of the navy "B" mark, shown at 32×32; served by the web app from {@code public/email}. */
+	static final String LOGO_PATH = "/email/logo@2x.png";
+
+	private final MailRenderer renderer;
+
+	private final String baseUrl;
+
+	MailComposer(MailRenderer renderer, AppProperties app) {
+		this.renderer = renderer;
+		this.baseUrl = app.baseUrl();
+	}
+
+	public MailMessage verifyEmail(MailLocale locale, String to, String name, String link, Duration ttl) {
+		return action(MailKinds.VERIFY_EMAIL, "verify", locale, to, link,
+				List.of(greeting(locale, name), m("verify.body", locale)), m("verify.note", locale, ttl.toHours()),
+				m("verify.reason", locale), m("verify.preheader", locale));
+	}
+
+	public MailMessage resetPassword(MailLocale locale, String to, String name, String link, Duration ttl) {
+		return action(MailKinds.RESET_PASSWORD, "reset", locale, to, link,
+				List.of(greeting(locale, name), m("reset.body", locale)), m("reset.note", locale, ttl.toMinutes()),
+				m("reset.reason", locale), m("reset.preheader", locale));
+	}
+
+	public MailMessage invite(MailLocale locale, String to, String inviterName, String role, String link,
+			Duration ttl) {
+		String inviter = inviterName == null || inviterName.isBlank() ? m("invite.defaultInviter", locale)
+				: inviterName;
+		return action(MailKinds.INVITE, "invite", locale, to, link,
+				List.of(m("invite.body", locale, inviter, role), m("invite.body2", locale)),
+				m("invite.note", locale, ttl.toDays()), m("invite.reason", locale, inviter),
+				m("invite.preheader", locale, inviter, role));
+	}
+
+	/**
+	 * @param unsubscribePageUrl web page that unsubscribes in one click (footer link)
+	 * @param oneClickUrl API endpoint for the RFC 8058 POST (List-Unsubscribe header)
+	 */
+	public MailMessage newPost(MailLocale locale, String to, NewPostMail post, String unsubscribePageUrl,
+			String oneClickUrl) {
+		Map<String, Object> model = common(locale, m("newPost.subject", locale, post.title()),
+				post.description() == null || post.description().isBlank() ? post.title() : post.description(),
+				m("newPost.reason", locale));
+		model.put("title", post.title());
+		model.put("description", post.description());
+		model.put("postUrl", post.postUrl());
+		model.put("coverUrl", post.coverUrl());
+		model.put("coverDarkUrl", post.coverUrl() == null ? null : post.coverDarkUrl());
+		model.put("unsubscribeUrl", unsubscribePageUrl);
+		model.put("settingsUrl", settingsUrl(locale));
+		MailRenderer.Rendered rendered = renderer.render("new-post", locale, model);
+		return new MailMessage(MailKinds.NEW_POST, to, (String) model.get("subject"), rendered.html(),
+				rendered.text(), oneClickUrl);
+	}
+
+	/** The account page where the newsletter can be switched on and off. */
+	public String settingsUrl(MailLocale locale) {
+		return baseUrl + (locale == MailLocale.EN ? "/en" : "") + "/me/";
+	}
+
+	private MailMessage action(String kind, String prefix, MailLocale locale, String to, String link,
+			List<String> lines, String note, String reason, String preheader) {
+		Map<String, Object> model = common(locale, m(prefix + ".subject", locale), preheader, reason);
+		model.put("heading", m(prefix + ".heading", locale));
+		model.put("lines", lines);
+		model.put("url", link);
+		model.put("label", m(prefix + ".cta", locale));
+		model.put("note", note);
+		MailRenderer.Rendered rendered = renderer.render("action", locale, model);
+		return new MailMessage(kind, to, (String) model.get("subject"), rendered.html(), rendered.text());
+	}
+
+	private Map<String, Object> common(MailLocale locale, String subject, String preheader, String reason) {
+		Map<String, Object> model = new HashMap<>();
+		model.put("subject", subject);
+		model.put("preheader", preheader);
+		model.put("baseUrl", baseUrl);
+		model.put("siteHost", URI.create(baseUrl).getHost());
+		model.put("logoUrl", baseUrl + LOGO_PATH);
+		model.put("footerReason", reason);
+		model.put("unsubscribeUrl", null);
+		model.put("settingsUrl", null);
+		return model;
+	}
+
+	private String greeting(MailLocale locale, String name) {
+		return m("greeting", locale, name == null || name.isBlank() ? m("greeting.fallback", locale) : name.strip());
+	}
+
+	private String m(String key, MailLocale locale, Object... args) {
+		return renderer.message(key, locale, args);
+	}
+
+}

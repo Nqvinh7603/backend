@@ -8,6 +8,8 @@ import type { Locale } from "@/lib/i18n";
 import { AuditPanel } from "./audit-panel";
 import { ContributionsPanel } from "./contributions-panel";
 import { InvitesPanel } from "./invites-panel";
+import type { NewsletterPost } from "./newsletter";
+import { NewsletterPanel } from "./newsletter-panel";
 import { has, visibleTabs, type AdminTab } from "./rbac";
 import { RolesPanel } from "./roles-panel";
 import { SettingsPanel } from "./settings-panel";
@@ -21,7 +23,8 @@ const TAB_CLASS = "h-11 flex-none rounded-none border-0 px-0 text-[15px] after:b
 
 // Khu quản trị: mỗi tab hiện theo quyền chi tiết của người đang xem (rbac.ts, ADMIN_TABS), không theo tên vai trò.
 // Quyền thật do Spring Boot kiểm, ở đây chỉ để không bày tab vô dụng.
-export function AdminConsole({ locale }: { locale: Locale }) {
+// newsletterPosts: bài mới nhất do route đọc trên server (features/admin/server), cho tab Bản tin.
+export function AdminConsole({ locale, newsletterPosts = [] }: { locale: Locale; newsletterPosts?: NewsletterPost[] }) {
   const text = adminStrings(locale);
   const { user, isLoading } = useCurrentUser();
   const tabs = visibleTabs(user);
@@ -47,6 +50,7 @@ export function AdminConsole({ locale }: { locale: Locale }) {
     invites: () => <InvitesPanel locale={locale} actor={user} roles={roleList} />,
     contributions: () => <ContributionsPanel locale={locale} />,
     roles: () => <RolesPanel locale={locale} actor={user} roles={roles.data} permissions={permissions.data ?? []} error={roles.error ?? permissions.error} onChanged={roles.reload} />,
+    newsletter: () => <NewsletterPanel locale={locale} posts={newsletterPosts} />,
     settings: () => <SettingsPanel locale={locale} />,
     audit: () => <AuditPanel locale={locale} />,
   };

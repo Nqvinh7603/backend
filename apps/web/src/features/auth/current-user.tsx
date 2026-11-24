@@ -16,6 +16,9 @@ export type CurrentUser = {
   status?: "ACTIVE" | "DISABLED";
   hasPassword?: boolean;
   hasGoogle?: boolean;
+  // Đăng ký nhận email bài mới (bản tin) và ngôn ngữ của các thư hệ thống tự gửi.
+  notifyNewPosts?: boolean;
+  locale?: "vi" | "en";
 };
 
 type MeResponse = Omit<CurrentUser, "role" | "permissions"> & { role?: string | { key: string; name?: string; rank?: number }; permissions?: string[] };

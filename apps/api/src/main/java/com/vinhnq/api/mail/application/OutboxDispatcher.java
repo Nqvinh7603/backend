@@ -5,6 +5,7 @@ import com.vinhnq.api.mail.domain.RetryPolicy;
 import com.vinhnq.api.mail.persistence.MailOutboxRepository;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,6 +25,9 @@ public class OutboxDispatcher {
 
 	private static final Duration RETENTION = Duration.ofDays(30);
 
+	/** The bulk cap counts sends in a rolling window, like Gmail's own daily limit. */
+	static final Duration BULK_WINDOW = Duration.ofHours(24);
+
 	private final MailOutboxRepository outbox;
 
 	private final MailTransport transport;
@@ -40,10 +44,23 @@ public class OutboxDispatcher {
 		return properties.batchSize();
 	}
 
-	/** @return number of rows processed (sent or rescheduled) */
+	/**
+	 * Transactional mail first; the rest of the batch goes to bulk mail while the rolling 24-hour count of sent
+	 * bulk mail is under the cap. Bulk rows over the cap simply stay PENDING (no attempt is spent) and go out once
+	 * older sends leave the window, so a campaign larger than the cap finishes over several days.
+	 *
+	 * @return number of rows processed (sent or rescheduled)
+	 */
 	@Transactional
 	public int deliverDue() {
-		List<OutboxMail> due = outbox.claimDue(properties.batchSize());
+		int batch = properties.batchSize();
+		List<OutboxMail> due = new ArrayList<>(outbox.claimDue(batch));
+		int room = batch - due.size();
+		if (room > 0) {
+			long allowance = properties.bulkDailyCap()
+					- outbox.countBulkSentSince(Instant.now().minus(BULK_WINDOW));
+			due.addAll(outbox.claimDueBulk((int) Math.min(room, Math.max(0, allowance))));
+		}
 		due.forEach(this::deliver);
 		return due.size();
 	}

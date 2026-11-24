@@ -71,4 +71,9 @@ Khối "Nhớ nhanh" (tóm tắt đầu bài) là nền nhạt, icon đánh dấ
 - Luồng: /login → /forgot-password (202 trung tính) → thư → /reset-password/?token= (204 xong, 410 xin liên kết mới); /signup → 202 "kiểm tra hộp thư" → thư → /?login=verified (băng xanh ở trang chủ).
 
 ## Màn đã dựng
-Trang chủ, Lộ trình, Bài viết, Thư viện (lọc trên URL), Sách tóm tắt + chương, Ôn thẻ (Leitner), Phỏng vấn thử, Mô phỏng hệ thống (12 luồng), Về tác giả, Đăng nhập / Đăng ký / Quên và đặt lại mật khẩu, Quản trị (người dùng, lời mời, đóng góp, cài đặt, nhật ký), Nhận lời mời. Còn giữ chỗ (dùng `ComingSoon`): Dự án MiniWallet, Tiến độ, Đã lưu.
+Trang chủ, Lộ trình, Bài viết, Thư viện (lọc trên URL), Sách tóm tắt + chương, Ôn thẻ (Leitner), Phỏng vấn thử, Mô phỏng hệ thống (12 luồng), Về tác giả, Đăng nhập / Đăng ký / Quên và đặt lại mật khẩu, Quản trị (người dùng, lời mời, đóng góp, vai trò, bản tin, cài đặt, nhật ký), Nhận lời mời, Hủy nhận email (/unsubscribe). Còn giữ chỗ (dùng `ComingSoon`): Dự án MiniWallet, Tiến độ, Đã lưu.
+
+## Email
+- Spring Boot dựng mọi thư từ một layout (`apps/api/src/main/resources/templates/mail/`): bảng 600px, CSS inline, logo PNG `public/email/logo@2x.png`, một nút navy góc vuông (ô bảng, không VML), link dự phòng, chân thư nói vì sao nhận thư. Có `color-scheme` + `prefers-color-scheme` cho Apple Mail/Outlook.com; Gmail tự đảo màu.
+- Ảnh trong thư là PNG/JPEG ở `public/email/` (`node scripts/build-email-assets.mjs`): email không hiện SVG, Outlook cho Windows không hiện WebP. Không dùng ảnh chứa chữ.
+- Ô "Nhận email khi có bài mới" luôn bỏ trống mặc định (đăng ký, nhận lời mời, /me).

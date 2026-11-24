@@ -1,9 +1,13 @@
 package com.vinhnq.api.mail.persistence;
 
+import com.vinhnq.api.mail.domain.DeliveryStats;
 import com.vinhnq.api.mail.domain.MailMessage;
 import com.vinhnq.api.mail.domain.OutboxMail;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -18,12 +22,49 @@ public class MailOutboxRepository {
 	}
 
 	public void add(MailMessage message) {
-		jpa.insert(message.kind(), message.to(), message.subject(), message.html(), message.text());
+		insert(message, null);
 	}
 
-	/** Must run inside a transaction: the row locks are what keeps two senders apart. */
+	public void addBulk(long campaignId, MailMessage message) {
+		insert(message, campaignId);
+	}
+
+	/** Transactional mail only. Must run inside a transaction: the row locks keep two senders apart. */
 	public List<OutboxMail> claimDue(int batch) {
 		return jpa.claimDue(batch).stream().map(MailOutboxEntity::toDomain).toList();
+	}
+
+	/** Bulk (campaign) mail only; same locking as {@link #claimDue}. */
+	public List<OutboxMail> claimDueBulk(int batch) {
+		return batch <= 0 ? List.of() : jpa.claimDueBulk(batch).stream().map(MailOutboxEntity::toDomain).toList();
+	}
+
+	public long countBulkSentSince(Instant since) {
+		return jpa.countBulkSentSince(since);
+	}
+
+	public Map<Long, DeliveryStats> statsByCampaign(Collection<Long> campaignIds) {
+		if (campaignIds.isEmpty()) {
+			return Map.of();
+		}
+		Map<Long, long[]> counts = new HashMap<>();
+		for (Object[] row : jpa.countByCampaign(campaignIds)) {
+			long[] c = counts.computeIfAbsent(((Number) row[0]).longValue(), id -> new long[3]);
+			long n = ((Number) row[2]).longValue();
+			switch ((String) row[1]) {
+				case "PENDING" -> c[0] += n;
+				case "SENT" -> c[1] += n;
+				default -> c[2] += n;
+			}
+		}
+		Map<Long, DeliveryStats> stats = new HashMap<>();
+		counts.forEach((id, c) -> stats.put(id, new DeliveryStats(c[0], c[1], c[2])));
+		return stats;
+	}
+
+	private void insert(MailMessage message, Long campaignId) {
+		jpa.insert(message.kind(), message.to(), message.subject(), message.html(), message.text(),
+				message.listUnsubscribe(), campaignId);
 	}
 
 	public void markSent(long id) {

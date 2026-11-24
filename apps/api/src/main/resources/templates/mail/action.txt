@@ -1,0 +1,12 @@
+[(${heading})]
+
+[# th:each="line : ${lines}"][(${line})]
+
+[/][(${label})]:
+[(${url})]
+
+[(${note})]
+
+--
+[(${footerReason})]
+[(#{site.name})] - [(${baseUrl})]/

@@ -71,7 +71,8 @@ class PasswordAuthController {
 	@ResponseStatus(HttpStatus.ACCEPTED)
 	void register(@Valid @RequestBody RegisterRequest body,
 			@RequestHeader(name = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage) {
-		accounts.register(body.email(), body.password(), body.name(), MailLocale.resolve(body.locale(), acceptLanguage));
+		accounts.register(body.email(), body.password(), body.name(), MailLocale.resolve(body.locale(), acceptLanguage),
+				Boolean.TRUE.equals(body.notifyNewPosts()));
 	}
 
 	/** Target of the email link: verifies, signs in, and sends the browser to the site. */
@@ -140,7 +141,7 @@ class PasswordAuthController {
 	}
 
 	record RegisterRequest(@NotBlank @Email @Size(max = 320) String email, @NotNull @Size(max = 200) String password,
-			@NotBlank @Size(max = 100) String name, @Pattern(regexp = "vi|en") String locale) {
+			@NotBlank @Size(max = 100) String name, @Pattern(regexp = "vi|en") String locale, Boolean notifyNewPosts) {
 	}
 
 	record EmailRequest(@NotBlank @Email @Size(max = 320) String email, @Pattern(regexp = "vi|en") String locale) {

@@ -8,9 +8,11 @@ import com.vinhnq.api.shared.config.AppProperties;
 import com.vinhnq.api.user.domain.AppUser;
 import com.vinhnq.api.user.domain.GoogleProfile;
 import com.vinhnq.api.user.domain.OwnerEmails;
+import com.vinhnq.api.user.domain.Subscriber;
 import com.vinhnq.api.user.domain.UserNotFoundException;
 import com.vinhnq.api.user.persistence.UserRepository;
 import java.util.Collection;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -52,8 +54,36 @@ public class UserService {
 
 	/** Password sign-up before verification: a MEMBER without Google identity. */
 	@Transactional
-	public AppUser createPasswordUser(String email, String name) {
-		return users.insertPasswordUser(email.strip().toLowerCase(Locale.ROOT), name);
+	public AppUser createPasswordUser(String email, String name, String locale, boolean notifyNewPosts) {
+		return users.insertPasswordUser(email.strip().toLowerCase(Locale.ROOT), name, normalizeLocale(locale),
+				notifyNewPosts);
+	}
+
+	/**
+	 * Newsletter opt-in and mail language.
+	 *
+	 * @param locale {@code vi|en}, or null to keep the stored one
+	 */
+	@Transactional
+	public AppUser updatePreferences(AppUser user, boolean notifyNewPosts, String locale) {
+		users.updatePreferences(user.id(), notifyNewPosts, locale == null ? null : normalizeLocale(locale));
+		return users.findById(user.id()).orElseThrow();
+	}
+
+	/** One-click unsubscribe; false if the user no longer exists. */
+	@Transactional
+	public boolean setNotifyNewPosts(long userId, boolean notify) {
+		return users.findById(userId).map(u -> users.updatePreferences(u.id(), notify, null)).orElse(false);
+	}
+
+	@Transactional(readOnly = true)
+	public List<Subscriber> subscribers() {
+		return users.findSubscribers();
+	}
+
+	@Transactional(readOnly = true)
+	public long countSubscribers() {
+		return users.countSubscribers();
 	}
 
 	/** Attaches a Google identity to an account that has none (same verified email). */
@@ -126,6 +156,10 @@ public class UserService {
 	@Transactional(readOnly = true)
 	public boolean existsActiveWithEmail(String email) {
 		return users.existsActiveWithEmail(email);
+	}
+
+	private static String normalizeLocale(String locale) {
+		return "en".equalsIgnoreCase(locale) ? "en" : "vi";
 	}
 
 }

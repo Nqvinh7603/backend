@@ -21,6 +21,7 @@ export const ADMIN_TABS = [
   { key: "invites", permissions: ["invites.manage"] },
   { key: "contributions", permissions: ["contributions.review"] },
   { key: "roles", permissions: ["roles.manage", "roles.assign"] },
+  { key: "newsletter", permissions: ["newsletter.send"] },
   { key: "settings", permissions: ["settings.manage"] },
   { key: "audit", permissions: ["audit.read"] },
 ] as const;

@@ -20,4 +20,18 @@ public enum MailLocale {
 		return first.startsWith("en") ? EN : VI;
 	}
 
+	/** A stored tag ({@code vi|en}); anything else is Vietnamese. */
+	public static MailLocale ofTag(String tag) {
+		return "en".equalsIgnoreCase(tag) ? EN : VI;
+	}
+
+	/** {@code vi} or {@code en}: the html {@code lang}, the stored tag and the web path prefix. */
+	public String tag() {
+		return name().toLowerCase(Locale.ROOT);
+	}
+
+	public Locale toLocale() {
+		return Locale.forLanguageTag(tag());
+	}
+
 }

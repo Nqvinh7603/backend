@@ -5,6 +5,7 @@ import com.vinhnq.api.auth.domain.SignInResult.Rejected;
 import com.vinhnq.api.auth.domain.SignInResult;
 import com.vinhnq.api.shared.config.AppProperties;
 import com.vinhnq.api.shared.security.SessionSignIn;
+import com.vinhnq.api.user.application.UserService;
 import com.vinhnq.api.user.domain.GoogleProfile;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -29,10 +30,13 @@ class LoginSuccessHandler implements AuthenticationSuccessHandler {
 
 	private final AppProperties app;
 
-	LoginSuccessHandler(SignInService signIn, SessionSignIn sessions, AppProperties app) {
+	private final UserService users;
+
+	LoginSuccessHandler(SignInService signIn, SessionSignIn sessions, AppProperties app, UserService users) {
 		this.signIn = signIn;
 		this.sessions = sessions;
 		this.app = app;
+		this.users = users;
 	}
 
 	@Override
@@ -40,8 +44,12 @@ class LoginSuccessHandler implements AuthenticationSuccessHandler {
 			Authentication authentication) throws IOException {
 		SignInResult result = signIn.signIn(profileOf((OAuth2User) authentication.getPrincipal()),
 				takeInviteToken(request));
+		String newsletterLocale = takeNewsletterOptIn(request);
 		switch (result) {
 			case SignInResult.SignedIn signedIn -> {
+				if (newsletterLocale != null) {
+					users.updatePreferences(signedIn.user(), true, newsletterLocale);
+				}
 				sessions.signIn(signedIn.user().id(), signedIn.user().role().key(), request, response);
 				response.sendRedirect(app.baseUrl() + "/");
 			}
@@ -65,6 +73,19 @@ class LoginSuccessHandler implements AuthenticationSuccessHandler {
 		Object token = session.getAttribute(AuthController.INVITE_TOKEN_ATTRIBUTE);
 		session.removeAttribute(AuthController.INVITE_TOKEN_ATTRIBUTE);
 		return token instanceof String value ? value : null;
+	}
+
+	/** The locale of a pending newsletter opt-in, or null if the box was not ticked. */
+	private static String takeNewsletterOptIn(HttpServletRequest request) {
+		HttpSession session = request.getSession(false);
+		if (session == null) {
+			return null;
+		}
+		boolean optIn = Boolean.TRUE.equals(session.getAttribute(AuthController.NOTIFY_ATTRIBUTE));
+		Object locale = session.getAttribute(AuthController.LOCALE_ATTRIBUTE);
+		session.removeAttribute(AuthController.NOTIFY_ATTRIBUTE);
+		session.removeAttribute(AuthController.LOCALE_ATTRIBUTE);
+		return optIn ? (locale instanceof String value ? value : "vi") : null;
 	}
 
 	private static String rejectionPath(Rejected rejected) {

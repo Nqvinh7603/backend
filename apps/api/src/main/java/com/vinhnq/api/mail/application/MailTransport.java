@@ -34,6 +34,11 @@ class MailTransport {
 		helper.setTo(message.to());
 		helper.setSubject(message.subject());
 		helper.setText(message.text(), message.html());
+		if (message.listUnsubscribe() != null) {
+			// RFC 2369 + RFC 8058: mail apps show their own "Unsubscribe" and POST to the URL without a login.
+			mime.setHeader("List-Unsubscribe", "<" + message.listUnsubscribe() + ">");
+			mime.setHeader("List-Unsubscribe-Post", "List-Unsubscribe=One-Click");
+		}
 		sender.send(mime);
 	}
 

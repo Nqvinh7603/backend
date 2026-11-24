@@ -52,6 +52,9 @@ class SecurityConfig {
 	/** API responses never render HTML; Swagger UI (under /api/docs) needs scripts, so it is exempt. */
 	private static final String API_CSP = "default-src 'none'; frame-ancestors 'none'";
 
+	/** Unsubscribe links: the signed token is the credential, and mail apps POST without our CSRF cookie. */
+	private static final String[] TOKEN_PATHS = { "/api/newsletter/unsubscribe", "/api/newsletter/resubscribe" };
+
 	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http, AuthenticationSuccessHandler loginSuccess,
 			AccountLookup accounts, CsrfTokenRepository csrfTokens, ProblemWriter problems, AppProperties app,
@@ -64,13 +67,15 @@ class SecurityConfig {
 			.permitAll()
 			.requestMatchers(HttpMethod.GET, PUBLIC_GET_PATHS)
 			.permitAll()
+			.requestMatchers(TOKEN_PATHS)
+			.permitAll()
 			.requestMatchers(DOCS_PATHS)
 			.access(observability.docsPublic() ? (auth, ctx) -> new AuthorizationDecision(true)
 					: AuthorityAuthorizationManager.hasAnyRole("ADMIN", "OWNER"))
 			.anyRequest()
 			.authenticated())
 			.cors(Customizer.withDefaults())
-			.csrf(c -> c.spa().csrfTokenRepository(csrfTokens))
+			.csrf(c -> c.spa().csrfTokenRepository(csrfTokens).ignoringRequestMatchers(TOKEN_PATHS))
 			.addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class)
 			.addFilterBefore(new AccountStatusFilter(accounts), AuthorizationFilter.class)
 			.headers(h -> securityHeaders(h, app))

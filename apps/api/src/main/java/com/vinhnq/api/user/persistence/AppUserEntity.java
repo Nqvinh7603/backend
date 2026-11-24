@@ -56,12 +56,17 @@ class AppUserEntity {
 	@Formula("exists (select 1 from password_credential pc where pc.user_id = id)")
 	private boolean hasPassword;
 
+	@Column(name = "notify_new_posts")
+	private boolean notifyNewPosts;
+
+	private String locale;
+
 	protected AppUserEntity() {
 	}
 
 	AppUser toDomain() {
 		return new AppUser(id, googleSub, email, name, avatarUrl, new RoleSummary(roleId, roleKey, roleName, roleRank),
-				status, createdAt, lastLoginAt, hasPassword);
+				status, createdAt, lastLoginAt, hasPassword, notifyNewPosts, locale);
 	}
 
 }

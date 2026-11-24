@@ -4,6 +4,7 @@ import { MailCheck, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { Suspense, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { NewsletterOptIn, optInQuery } from "@/features/account/newsletter-opt-in";
 import { api, ApiError } from "@/features/api/client";
 import { localePath, type Locale } from "@/lib/i18n";
 import { OrDivider } from "./auth-screen";
@@ -24,6 +25,7 @@ export function SignupForm({ locale }: { locale: Locale }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [isSending, setSending] = useState(false);
+  const [notifyNewPosts, setNotifyNewPosts] = useState(false);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -38,7 +40,7 @@ export function SignupForm({ locale }: { locale: Locale }) {
     setSending(true);
     setProblem(null);
     try {
-      await api("/auth/register", { method: "POST", body: { name: name.trim(), email: trimmedEmail, password, locale } });
+      await api("/auth/register", { method: "POST", body: { name: name.trim(), email: trimmedEmail, password, locale, notifyNewPosts } });
       setSentTo(trimmedEmail);
     } catch (cause) {
       if (!(cause instanceof ApiError)) setProblem(text.results.failed);
@@ -80,6 +82,7 @@ export function SignupForm({ locale }: { locale: Locale }) {
         <TextField label={text.fields.name} name="name" autoComplete="name" autoFocus placeholder={text.fields.namePlaceholder} value={name} onChange={(event) => setName(event.target.value)} error={errors.name} maxLength={100} />
         <TextField label={text.fields.email} type="email" name="email" autoComplete="email" inputMode="email" placeholder={text.fields.emailPlaceholder} value={email} onChange={(event) => setEmail(event.target.value)} error={errors.email} />
         <PasswordField label={text.fields.password} name="password" autoComplete="new-password" placeholder={text.fields.newPasswordPlaceholder} value={password} onChange={(event) => setPassword(event.target.value)} hint={text.fields.passwordHint} error={errors.password} showLabel={text.fields.show} hideLabel={text.fields.hide} />
+        <NewsletterOptIn locale={locale} id="signup-notify" checked={notifyNewPosts} onChange={setNotifyNewPosts} />
         <Button type="submit" disabled={isSending} className="h-12 text-[16px] font-semibold">
           {isSending ? text.signup.submitting : text.signup.submit}
         </Button>
@@ -87,7 +90,7 @@ export function SignupForm({ locale }: { locale: Locale }) {
       <OrDivider label={text.or} />
       {/* Nút Google đọc ?next= nên cần ranh giới Suspense riêng; form vẫn dựng sẵn trên server. */}
       <Suspense>
-        <GoogleButton label={text.google} />
+        <GoogleButton label={text.google} query={optInQuery(notifyNewPosts, locale)} />
       </Suspense>
     </>
   );

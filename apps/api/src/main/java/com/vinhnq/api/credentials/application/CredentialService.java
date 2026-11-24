@@ -12,7 +12,8 @@ import com.vinhnq.api.invite.domain.Invite;
 import com.vinhnq.api.mail.application.MailService;
 import com.vinhnq.api.mail.domain.MailLocale;
 import com.vinhnq.api.mail.domain.MailMessage;
-import com.vinhnq.api.mail.domain.MailTemplates;
+import com.vinhnq.api.mail.application.MailComposer;
+import com.vinhnq.api.mail.domain.MailKinds;
 import com.vinhnq.api.settings.application.SettingsService;
 import com.vinhnq.api.settings.domain.SignupMode;
 import com.vinhnq.api.shared.config.AppProperties;
@@ -51,6 +52,8 @@ public class CredentialService {
 
 	private final MailService mail;
 
+	private final MailComposer composer;
+
 	private final AuditService audit;
 
 	private final SessionTerminator sessions;
@@ -60,7 +63,8 @@ public class CredentialService {
 	private final LoginLimits limits;
 
 	CredentialService(CredentialRepository credentials, UserService users, InviteService invites,
-			SettingsService settings, MailService mail, AuditService audit, SessionTerminator sessions,
+			SettingsService settings, MailService mail, MailComposer composer, AuditService audit,
+			SessionTerminator sessions,
 			AppProperties app, LoginProperties login) {
 		this.limits = login.limits();
 		this.credentials = credentials;
@@ -68,6 +72,7 @@ public class CredentialService {
 		this.invites = invites;
 		this.settings = settings;
 		this.mail = mail;
+		this.composer = composer;
 		this.audit = audit;
 		this.sessions = sessions;
 		this.app = app;
@@ -78,17 +83,18 @@ public class CredentialService {
 	 * (Google account, verified password, disabled user) is 409 with one generic message.
 	 */
 	@Transactional
-	public void register(String email, String name, String passwordHash, MailLocale locale) {
+	public void register(String email, String name, String passwordHash, MailLocale locale,
+			boolean notifyNewPosts) {
 		Optional<AppUser> existing = users.findByEmail(email);
 		if (existing.isPresent()) {
-			reRegisterUnverified(existing.get(), name, passwordHash, locale);
+			reRegisterUnverified(existing.get(), name, passwordHash, locale, notifyNewPosts);
 			return;
 		}
 		if (settings.signupMode() == SignupMode.INVITE_ONLY && invites.findPendingForEmail(email).isEmpty()
 				&& !users.isOwnerEmail(email)) {
 			throw new ForbiddenException("Hiện chỉ người được mời mới đăng ký được");
 		}
-		AppUser user = users.createPasswordUser(email, name);
+		AppUser user = users.createPasswordUser(email, name, locale.tag(), notifyNewPosts);
 		credentials.save(user.id(), passwordHash, false);
 		sendVerification(user, locale);
 	}
@@ -126,12 +132,12 @@ public class CredentialService {
 	@Transactional
 	public void forgotPassword(String email, MailLocale locale) {
 		Optional<AppUser> user = users.findByEmail(email).filter(AppUser::isActive);
-		if (user.isEmpty() || throttled(user.get().email(), MailTemplates.RESET_PASSWORD)) {
+		if (user.isEmpty() || throttled(user.get().email(), MailKinds.RESET_PASSWORD)) {
 			return;
 		}
 		SecretToken token = credentials.issueToken(user.get().id(), TokenPurpose.RESET_PASSWORD);
 		String link = app.baseUrl() + "/reset-password/?token=" + token.value();
-		mail.enqueue(MailTemplates.resetPassword(locale, user.get().email(), user.get().name(), link,
+		mail.enqueue(composer.resetPassword(locale, user.get().email(), user.get().name(), link,
 				TokenPurpose.RESET_PASSWORD.ttl()));
 	}
 
@@ -198,7 +204,8 @@ public class CredentialService {
 		return credentials.purge(now.minus(Duration.ofDays(1)), now.minus(Duration.ofDays(7)));
 	}
 
-	private void reRegisterUnverified(AppUser user, String name, String passwordHash, MailLocale locale) {
+	private void reRegisterUnverified(AppUser user, String name, String passwordHash, MailLocale locale,
+			boolean notifyNewPosts) {
 		Optional<Credential> credential = credentials.find(user.id());
 		boolean unverifiedPasswordOnly = user.isActive() && !user.hasGoogle() && credential.isPresent()
 				&& !credential.get().isVerified();
@@ -207,16 +214,17 @@ public class CredentialService {
 		}
 		credentials.save(user.id(), passwordHash, false);
 		users.rename(user, name);
+		users.updatePreferences(user, notifyNewPosts, locale.tag());
 		sendVerification(user, locale);
 	}
 
 	private void sendVerification(AppUser user, MailLocale locale) {
-		if (throttled(user.email(), MailTemplates.VERIFY_EMAIL)) {
+		if (throttled(user.email(), MailKinds.VERIFY_EMAIL)) {
 			return;
 		}
 		SecretToken token = credentials.issueToken(user.id(), TokenPurpose.VERIFY_EMAIL);
 		String link = app.baseUrl() + "/api/auth/verify?token=" + token.value();
-		mail.enqueue(MailTemplates.verifyEmail(locale, user.email(), user.name(), link,
+		mail.enqueue(composer.verifyEmail(locale, user.email(), user.name(), link,
 				TokenPurpose.VERIFY_EMAIL.ttl()));
 	}
 
