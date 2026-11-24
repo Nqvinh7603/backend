@@ -1,6 +1,6 @@
 # Sổ ôn Backend (Next.js + Spring Boot + Postgres) trên VPS, ra Internet qua Cloudflare Tunnel (không mở port nào).
 # Chạy: docker compose -p sob --env-file ~/sob/.env -f infra/compose.yml up -d
-# Biến trong ~/sob/.env (không commit): IMAGE_TAG, POSTGRES_PASSWORD, TUNNEL_TOKEN, APP_BASE_URL,
+# Biến trong ~/sob/.env (không commit): WEB_TAG, API_TAG (mỗi app một tag, CI chỉ đổi tag của app vừa build), IMAGE_TAG (tag mặc định), POSTGRES_PASSWORD, TUNNEL_TOKEN, APP_BASE_URL,
 #   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, OWNER_EMAILS.
 # VPS 2 GB dùng chung với dự án khác: mỗi container có trần RAM.
 name: sob
@@ -24,7 +24,7 @@ services:
     mem_limit: 256m
 
   api:
-    image: ghcr.io/nqvinh7603/sob-api:${IMAGE_TAG:?missing}
+    image: ghcr.io/nqvinh7603/sob-api:${API_TAG:-${IMAGE_TAG:?missing}}
     restart: unless-stopped
     depends_on:
       db:
@@ -41,7 +41,7 @@ services:
     mem_limit: 512m
 
   web:
-    image: ghcr.io/nqvinh7603/sob-web:${IMAGE_TAG:?missing}
+    image: ghcr.io/nqvinh7603/sob-web:${WEB_TAG:-${IMAGE_TAG:?missing}}
     restart: unless-stopped
     depends_on:
       - api
