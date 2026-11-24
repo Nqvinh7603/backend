@@ -3,10 +3,10 @@ package com.vinhnq.api.auth.application;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.vinhnq.api.IntegrationTestSupport;
-import com.vinhnq.api.auth.domain.SignInResult;
 import com.vinhnq.api.auth.domain.SignInResult.Reason;
 import com.vinhnq.api.auth.domain.SignInResult.Rejected;
 import com.vinhnq.api.auth.domain.SignInResult.SignedIn;
+import com.vinhnq.api.auth.domain.SignInResult;
 import com.vinhnq.api.invite.application.InviteService;
 import com.vinhnq.api.invite.domain.CreatedInvite;
 import com.vinhnq.api.invite.domain.InviteStatus;
@@ -48,8 +48,8 @@ class SignInServiceTest extends IntegrationTestSupport {
 
 	@Test
 	void givenOwnerEmailNotVerified_whenLogin_thenPlainMember() {
-		GoogleProfile unverified = new GoogleProfile(UUID.randomUUID().toString(), "owner@example.com", "X", null,
-				false);
+		GoogleProfile unverified = new GoogleProfile(UUID.randomUUID().toString(), "third.owner@example.com", "X",
+				null, false);
 
 		assertThat(signedIn(signIn.signIn(unverified, null)).role()).isEqualTo(Role.MEMBER);
 	}

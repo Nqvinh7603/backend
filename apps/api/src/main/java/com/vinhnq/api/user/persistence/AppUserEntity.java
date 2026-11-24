@@ -10,6 +10,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import org.hibernate.annotations.Formula;
 import org.hibernate.annotations.Immutable;
 
 /** Read model of app_user; writes are explicit SQL in {@link AppUserJpaRepository}. */
@@ -43,11 +44,14 @@ class AppUserEntity {
 	@Column(name = "last_login_at")
 	private Instant lastLoginAt;
 
+	@Formula("exists (select 1 from password_credential pc where pc.user_id = id)")
+	private boolean hasPassword;
+
 	protected AppUserEntity() {
 	}
 
 	AppUser toDomain() {
-		return new AppUser(id, googleSub, email, name, avatarUrl, role, status, createdAt, lastLoginAt);
+		return new AppUser(id, googleSub, email, name, avatarUrl, role, status, createdAt, lastLoginAt, hasPassword);
 	}
 
 }

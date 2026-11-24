@@ -7,6 +7,7 @@ import com.vinhnq.api.contribution.domain.ContributionStatus;
 import com.vinhnq.api.contribution.domain.ContributionType;
 import com.vinhnq.api.contribution.domain.ReviewItem;
 import com.vinhnq.api.shared.domain.PageResult;
+import com.vinhnq.api.shared.security.SessionUser;
 import com.vinhnq.api.user.application.CurrentUser;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
@@ -15,7 +16,6 @@ import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -49,7 +49,7 @@ class AdminContributionController {
 	}
 
 	@PatchMapping("/{id}")
-	Contribution review(@AuthenticationPrincipal OAuth2User principal, @PathVariable UUID id,
+	Contribution review(@AuthenticationPrincipal SessionUser principal, @PathVariable UUID id,
 			@Valid @RequestBody ReviewRequest body) {
 		return contributions.review(currentUser.of(principal).id(), id, body.status(), body.note());
 	}

@@ -1,0 +1,145 @@
+package com.vinhnq.api.credentials.web;
+
+import com.vinhnq.api.credentials.application.CredentialService;
+import com.vinhnq.api.credentials.application.PasswordAccountService;
+import com.vinhnq.api.credentials.domain.LoginOutcome;
+import com.vinhnq.api.credentials.domain.VerifyOutcome;
+import com.vinhnq.api.mail.domain.MailLocale;
+import com.vinhnq.api.shared.config.AppProperties;
+import com.vinhnq.api.shared.security.AuthPaths;
+import com.vinhnq.api.shared.security.ClientIp;
+import com.vinhnq.api.shared.security.SessionSignIn;
+import com.vinhnq.api.user.domain.AppUser;
+import com.vinhnq.api.user.domain.Role;
+import com.vinhnq.api.user.domain.UserStatus;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import java.net.URI;
+import java.util.Map;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+/** Email + password accounts. All endpoints are public; unsafe ones still need the CSRF header. */
+@RestController
+class PasswordAuthController {
+
+	static final String INVALID_CREDENTIALS = "Email hoặc mật khẩu không đúng";
+
+	private final PasswordAccountService accounts;
+
+	private final CredentialService credentials;
+
+	private final SessionSignIn sessions;
+
+	private final AppProperties app;
+
+	PasswordAuthController(PasswordAccountService accounts, CredentialService credentials, SessionSignIn sessions,
+			AppProperties app) {
+		this.accounts = accounts;
+		this.credentials = credentials;
+		this.sessions = sessions;
+		this.app = app;
+	}
+
+	@PostMapping(AuthPaths.REGISTER)
+	@ResponseStatus(HttpStatus.ACCEPTED)
+	void register(@Valid @RequestBody RegisterRequest body,
+			@RequestHeader(name = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage) {
+		accounts.register(body.email(), body.password(), body.name(), MailLocale.resolve(body.locale(), acceptLanguage));
+	}
+
+	/** Target of the email link: verifies, signs in, and sends the browser to the site. */
+	@GetMapping(AuthPaths.VERIFY)
+	ResponseEntity<Void> verify(@RequestParam(required = false) String token, HttpServletRequest request,
+			HttpServletResponse response) {
+		String target = switch (credentials.verify(token)) {
+			case VerifyOutcome.Verified verified -> {
+				sessions.signIn(verified.user().id(), verified.user().role().name(), request, response);
+				yield "/?login=verified";
+			}
+			case VerifyOutcome.Disabled disabled -> "/?login=disabled";
+			case VerifyOutcome.Invalid invalid -> "/login/?error=verify_invalid";
+		};
+		return ResponseEntity.status(HttpStatus.FOUND).location(URI.create(app.baseUrl() + target)).build();
+	}
+
+	@PostMapping(AuthPaths.VERIFY_RESEND)
+	@ResponseStatus(HttpStatus.ACCEPTED)
+	void resend(@Valid @RequestBody EmailRequest body,
+			@RequestHeader(name = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage) {
+		accounts.resendVerification(body.email(), MailLocale.resolve(body.locale(), acceptLanguage));
+	}
+
+	@PostMapping(AuthPaths.LOGIN)
+	ResponseEntity<?> login(@Valid @RequestBody LoginRequest body, HttpServletRequest request,
+			HttpServletResponse response) {
+		return switch (accounts.login(body.email(), body.password(), ClientIp.of(request))) {
+			case LoginOutcome.Success success -> {
+				AppUser user = success.user();
+				sessions.signIn(user.id(), user.role().name(), request, response);
+				yield ResponseEntity.ok(Map.of("user", LoginUser.from(user)));
+			}
+			case LoginOutcome.InvalidCredentials invalid -> ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+				.body(Map.of("error", "invalid_credentials", "message", INVALID_CREDENTIALS));
+			case LoginOutcome.Unverified unverified ->
+				ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "unverified"));
+			case LoginOutcome.Disabled disabled ->
+				ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "disabled"));
+			case LoginOutcome.RateLimited limited -> ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+				.body(ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS,
+						"Đăng nhập sai quá nhiều lần, hãy thử lại sau 15 phút"));
+		};
+	}
+
+	@PostMapping(AuthPaths.PASSWORD_FORGOT)
+	@ResponseStatus(HttpStatus.ACCEPTED)
+	void forgot(@Valid @RequestBody EmailRequest body,
+			@RequestHeader(name = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage) {
+		accounts.forgotPassword(body.email(), MailLocale.resolve(body.locale(), acceptLanguage));
+	}
+
+	@PostMapping(AuthPaths.PASSWORD_RESET)
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void reset(@Valid @RequestBody ResetRequest body) {
+		accounts.resetPassword(body.token(), body.password());
+	}
+
+	record RegisterRequest(@NotBlank @Email @Size(max = 320) String email, @NotNull @Size(max = 200) String password,
+			@NotBlank @Size(max = 100) String name, @Pattern(regexp = "vi|en") String locale) {
+	}
+
+	record EmailRequest(@NotBlank @Email @Size(max = 320) String email, @Pattern(regexp = "vi|en") String locale) {
+	}
+
+	record LoginRequest(@NotBlank @Size(max = 320) String email, @NotNull @Size(max = 200) String password) {
+	}
+
+	record ResetRequest(@NotBlank @Size(max = 100) String token, @NotNull @Size(max = 200) String password) {
+	}
+
+	record LoginUser(long id, String email, String name, String avatarUrl, Role role, UserStatus status,
+			boolean hasPassword, boolean hasGoogle) {
+
+		static LoginUser from(AppUser u) {
+			return new LoginUser(u.id(), u.email(), u.name(), u.avatarUrl(), u.role(), u.status(), u.hasPassword(),
+					u.hasGoogle());
+		}
+
+	}
+
+}

@@ -5,6 +5,7 @@ import com.vinhnq.api.contribution.domain.Contribution;
 import com.vinhnq.api.contribution.domain.ContributionStatus;
 import com.vinhnq.api.contribution.domain.ContributionType;
 import com.vinhnq.api.contribution.domain.NewContribution;
+import com.vinhnq.api.shared.security.SessionUser;
 import com.vinhnq.api.user.application.CurrentUser;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -16,7 +17,6 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -40,13 +40,13 @@ class ContributionController {
 
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
-	MyContribution submit(@AuthenticationPrincipal OAuth2User principal,
+	MyContribution submit(@AuthenticationPrincipal SessionUser principal,
 			@Valid @RequestBody SubmitContributionRequest body) {
 		return MyContribution.from(contributions.submit(currentUser.of(principal).id(), body.toDomain()));
 	}
 
 	@GetMapping("/mine")
-	List<MyContribution> mine(@AuthenticationPrincipal OAuth2User principal) {
+	List<MyContribution> mine(@AuthenticationPrincipal SessionUser principal) {
 		return contributions.mine(currentUser.of(principal).id()).stream().map(MyContribution::from).toList();
 	}
 

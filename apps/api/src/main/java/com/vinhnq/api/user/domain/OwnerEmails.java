@@ -1,12 +1,11 @@
-package com.vinhnq.api.auth.domain;
+package com.vinhnq.api.user.domain;
 
-import com.vinhnq.api.user.domain.GoogleProfile;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-/** Bootstrap owners from OWNER_EMAILS (case-insensitive); only a verified Google email counts. */
+/** Bootstrap owners from OWNER_EMAILS (case-insensitive); only a verified email counts. */
 public final class OwnerEmails {
 
 	private final Set<String> emails;
@@ -18,8 +17,9 @@ public final class OwnerEmails {
 			.collect(Collectors.toUnmodifiableSet());
 	}
 
-	public boolean isOwner(GoogleProfile profile) {
-		return emails.stream().anyMatch(profile::hasVerifiedEmail);
+	/** @param verifiedEmail an email whose ownership was proven (Google verified it, or our link was clicked) */
+	public boolean isOwner(String verifiedEmail) {
+		return verifiedEmail != null && emails.contains(verifiedEmail.strip().toLowerCase(Locale.ROOT));
 	}
 
 }

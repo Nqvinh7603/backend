@@ -1,9 +1,10 @@
 package com.vinhnq.api.auth.web;
 
 import com.vinhnq.api.auth.application.SignInService;
-import com.vinhnq.api.auth.domain.SignInResult;
 import com.vinhnq.api.auth.domain.SignInResult.Rejected;
+import com.vinhnq.api.auth.domain.SignInResult;
 import com.vinhnq.api.shared.config.AppProperties;
+import com.vinhnq.api.shared.security.SessionSignIn;
 import com.vinhnq.api.user.domain.GoogleProfile;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -15,16 +16,22 @@ import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.stereotype.Component;
 
-/** After Google sign-in: apply our sign-in rules, then send the browser back to the site. */
+/**
+ * After Google sign-in: apply our sign-in rules, replace the Google token in the session with our
+ * {@code SessionAuthentication}, then send the browser back to the site.
+ */
 @Component
 class LoginSuccessHandler implements AuthenticationSuccessHandler {
 
 	private final SignInService signIn;
 
+	private final SessionSignIn sessions;
+
 	private final AppProperties app;
 
-	LoginSuccessHandler(SignInService signIn, AppProperties app) {
+	LoginSuccessHandler(SignInService signIn, SessionSignIn sessions, AppProperties app) {
 		this.signIn = signIn;
+		this.sessions = sessions;
 		this.app = app;
 	}
 
@@ -34,7 +41,10 @@ class LoginSuccessHandler implements AuthenticationSuccessHandler {
 		SignInResult result = signIn.signIn(profileOf((OAuth2User) authentication.getPrincipal()),
 				takeInviteToken(request));
 		switch (result) {
-			case SignInResult.SignedIn signedIn -> response.sendRedirect(app.baseUrl() + "/");
+			case SignInResult.SignedIn signedIn -> {
+				sessions.signIn(signedIn.user().id(), signedIn.user().role().name(), request, response);
+				response.sendRedirect(app.baseUrl() + "/");
+			}
 			case Rejected rejected -> {
 				signOut(request);
 				response.sendRedirect(app.baseUrl() + rejectionPath(rejected));
@@ -60,6 +70,7 @@ class LoginSuccessHandler implements AuthenticationSuccessHandler {
 	private static String rejectionPath(Rejected rejected) {
 		return switch (rejected.reason()) {
 			case DISABLED -> "/?login=disabled";
+			case ACCOUNT_CONFLICT -> "/?login=failed";
 			case INVITE_REQUIRED -> "/?login=invite_required";
 			case INVITE_INVALID -> "/invite/" + rejected.inviteToken() + "?error=invite_invalid";
 			case EMAIL_MISMATCH -> "/invite/" + rejected.inviteToken() + "?error=email_mismatch";

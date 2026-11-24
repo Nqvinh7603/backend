@@ -44,6 +44,28 @@ public class UserRepository {
 		return ids.isEmpty() ? List.of() : jpa.findByIdIn(ids).stream().map(AppUserEntity::toDomain).toList();
 	}
 
+	public Optional<AppUser> findByEmail(String email) {
+		return jpa.findByEmailLower(email.toLowerCase(Locale.ROOT)).map(AppUserEntity::toDomain);
+	}
+
+	/** Email must already be lower-case. */
+	public AppUser insertPasswordUser(String email, String name) {
+		jpa.insertPasswordUser(email, name);
+		return findByEmail(email).orElseThrow();
+	}
+
+	public boolean linkGoogle(long id, String sub) {
+		return jpa.linkGoogle(id, sub) == 1;
+	}
+
+	public void touchLogin(long id) {
+		jpa.touchLogin(id);
+	}
+
+	public void rename(long id, String name) {
+		jpa.rename(id, name);
+	}
+
 	public boolean existsActiveWithEmail(String email) {
 		return jpa.existsActiveWithEmail(email.toLowerCase(Locale.ROOT));
 	}

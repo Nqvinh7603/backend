@@ -4,7 +4,7 @@ import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.Session;
 import org.springframework.stereotype.Component;
 
-/** Deletes every stored session of a principal (Spring Session indexes them by principal name). */
+/** Deletes every stored session of a user (Spring Session indexes them by principal name = user id). */
 @Component
 public class SessionTerminator {
 
@@ -14,8 +14,8 @@ public class SessionTerminator {
 		this.sessions = sessions;
 	}
 
-	public void terminateAll(String principalName) {
-		sessions.findByPrincipalName(principalName).keySet().forEach(sessions::deleteById);
+	public void terminateAll(long userId) {
+		sessions.findByPrincipalName(SessionAuthentication.principalName(userId)).keySet().forEach(sessions::deleteById);
 	}
 
 }

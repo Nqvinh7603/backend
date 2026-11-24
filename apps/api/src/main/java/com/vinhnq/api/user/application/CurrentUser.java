@@ -1,10 +1,10 @@
 package com.vinhnq.api.user.application;
 
+import com.vinhnq.api.shared.security.SessionUser;
 import com.vinhnq.api.user.domain.AppUser;
-import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.stereotype.Component;
 
-/** Resolves the signed-in Google principal to our user. */
+/** Resolves the session principal to our user. */
 @Component
 public class CurrentUser {
 
@@ -14,8 +14,8 @@ public class CurrentUser {
 		this.users = users;
 	}
 
-	public AppUser of(OAuth2User principal) {
-		return users.requireBySub(principal.getAttribute("sub"));
+	public AppUser of(SessionUser principal) {
+		return users.requireById(principal.id());
 	}
 
 }

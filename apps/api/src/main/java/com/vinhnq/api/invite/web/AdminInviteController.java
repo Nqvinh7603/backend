@@ -5,25 +5,28 @@ import com.vinhnq.api.invite.domain.CreatedInvite;
 import com.vinhnq.api.invite.domain.Invite;
 import com.vinhnq.api.invite.domain.InviteListItem;
 import com.vinhnq.api.invite.domain.InviteStatus;
-import com.vinhnq.api.shared.config.AppProperties;
+import com.vinhnq.api.mail.domain.MailLocale;
+import com.vinhnq.api.shared.security.SessionUser;
 import com.vinhnq.api.user.application.CurrentUser;
 import com.vinhnq.api.user.domain.Role;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -38,22 +41,21 @@ class AdminInviteController {
 
 	private final CurrentUser currentUser;
 
-	private final AppProperties app;
-
-	AdminInviteController(InviteService invites, CurrentUser currentUser, AppProperties app) {
+	AdminInviteController(InviteService invites, CurrentUser currentUser) {
 		this.invites = invites;
 		this.currentUser = currentUser;
-		this.app = app;
 	}
 
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
-	CreatedInviteResponse create(@AuthenticationPrincipal OAuth2User principal,
-			@Valid @RequestBody CreateInviteRequest body) {
-		CreatedInvite created = invites.create(currentUser.of(principal), body.email(), body.role());
+	CreatedInviteResponse create(@AuthenticationPrincipal SessionUser principal,
+			@Valid @RequestBody CreateInviteRequest body,
+			@RequestHeader(name = HttpHeaders.ACCEPT_LANGUAGE, required = false) String acceptLanguage) {
+		CreatedInvite created = invites.create(currentUser.of(principal), body.email(), body.role(),
+				MailLocale.resolve(body.locale(), acceptLanguage));
 		Invite invite = created.invite();
-		String link = app.baseUrl() + "/invite/" + created.token().value();
-		return new CreatedInviteResponse(invite.id(), invite.email(), invite.role(), invite.expiresAt(), link);
+		return new CreatedInviteResponse(invite.id(), invite.email(), invite.role(), invite.expiresAt(),
+				created.link());
 	}
 
 	@GetMapping
@@ -64,7 +66,7 @@ class AdminInviteController {
 
 	@DeleteMapping("/{id}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
-	void revoke(@AuthenticationPrincipal OAuth2User principal, @PathVariable UUID id) {
+	void revoke(@AuthenticationPrincipal SessionUser principal, @PathVariable UUID id) {
 		invites.revoke(currentUser.of(principal), id);
 	}
 
@@ -81,7 +83,9 @@ class AdminInviteController {
 		}
 	}
 
-	record CreateInviteRequest(@NotBlank @Email @Size(max = 320) String email, @NotNull Role role) {
+	/** {@code locale} (vi|en) picks the email language; default from Accept-Language, else Vietnamese. */
+	record CreateInviteRequest(@NotBlank @Email @Size(max = 320) String email, @NotNull Role role,
+			@Pattern(regexp = "vi|en") String locale) {
 	}
 
 	record CreatedInviteResponse(UUID id, String email, Role role, Instant expiresAt, String link) {
