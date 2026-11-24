@@ -71,7 +71,8 @@ export async function getPost(locale: Locale, slug: string): Promise<Post | unde
   return (await readLocale(locale)).find((post) => post.slug === slug);
 }
 
-// Cả thân bài của mọi bài một ngôn ngữ, cho các trang gom nội dung nhiều bài (Sách tóm tắt).
+// Mọi bài kèm thân Markdown, một lần đọc thư mục: cho các trang gom nội dung nhiều bài
+// (Sách tóm tắt, Ôn thẻ, Phỏng vấn thử).
 export async function getPostsWithBody(locale: Locale): Promise<Post[]> {
   "use cache";
   cacheLife("max");

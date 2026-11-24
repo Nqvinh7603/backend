@@ -40,7 +40,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
     siteTitle: strings.siteTitle,
     nav: strings.nav,
     menu: strings.web.menu,
-    user: { signIn: strings.web.signIn, signOut: strings.web.signOut },
+    user: { signIn: strings.web.signIn, signOut: strings.web.signOut, loginHref: localePath(lang, "/login/") },
   };
 
   return (

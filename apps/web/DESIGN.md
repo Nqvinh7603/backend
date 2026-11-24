@@ -29,4 +29,4 @@
 - Lưới card ở điện thoại thành hàng cuộn ngang có snap (vùng chứa quyết định bề rộng, card không tự đặt).
 
 ## Màn đã dựng
-Trang chủ, Lộ trình (trục dọc có số), Bài viết, Về tác giả, Quản trị (người dùng, lời mời, đóng góp, cài đặt, nhật ký), Nhận lời mời. Các mục khác đang là trang giữ chỗ.
+Trang chủ, Lộ trình (trục dọc có số), Bài viết, Thư viện (lọc trên URL), Sách tóm tắt, Ôn thẻ (Leitner), Phỏng vấn thử, Mô phỏng hệ thống (12 luồng), Về tác giả, Quản trị (người dùng, lời mời, đóng góp, cài đặt, nhật ký), Nhận lời mời. Còn giữ chỗ: Hôm nay (dashboard người đã đăng nhập), Tiến độ, Đã lưu, Dự án MiniWallet.

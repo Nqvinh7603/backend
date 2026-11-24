@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, Ellipsis, LogIn, Menu, PanelLeft } from "lucide-react";
+import { ArrowLeft, ChevronDown, Ellipsis, LogIn, Menu, PanelLeft } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { CurrentUserProvider, useCurrentUser } from "@/features/auth/current-user";
 import { BrandBadge } from "@/features/brand/logo";
+import { useProgressSync } from "@/features/progress/use-progress";
 import { cn } from "@/lib/utils";
 import type { Locale, Strings } from "@/lib/i18n";
 import { LanguageSwitch } from "./language-switch";
@@ -22,6 +23,7 @@ export type ShellLabels = { siteTitle: string; nav: Strings["nav"]; menu: MenuLa
 type Props = { locale: Locale; labels: ShellLabels; searchItems: SearchItem[]; children: ReactNode };
 
 const SIDEBAR_KEY = "sidebar";
+const STANDALONE_PREFIXES = ["/login", "/signup", "/invite", "/reset-password"];
 
 // Khung app bộ mặt Soft: sidebar trắng (thu gọn được từ lg) với ba nhóm Học / Luyện / Của tôi,
 // thanh trên trong vùng nội dung; điện thoại: menu trượt từ trái + thanh dưới 4 mục và "Thêm".
@@ -34,10 +36,31 @@ export function AppShell(props: Props) {
 }
 
 function Shell({ locale, labels, searchItems, children }: Props) {
+  // Đồng bộ tiến độ với tài khoản ở mọi trang, không chỉ ở màn Ôn thẻ.
+  useProgressSync();
   const pathname = stripLocale(usePathname());
   const groups = navGroups(locale, labels.menu);
   const current = activeKey(groups, pathname);
   const [isDrawerOpen, setDrawerOpen] = useState(false);
+
+  // Màn xác thực đứng riêng, không sidebar: người dùng chưa vào app, chỉ cần đường về trang chủ.
+  if (STANDALONE_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
+    return (
+      <div className="min-h-dvh">
+        <header className="flex h-16 items-center gap-2 px-4 sm:px-6">
+          <Link href={locale === "vi" ? "/" : "/en/"} className="flex h-10 items-center gap-1.5 rounded-xl px-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-item-hover hover:text-foreground">
+            <ArrowLeft className="size-4" />
+            {labels.siteTitle}
+          </Link>
+          <div className="ml-auto flex items-center gap-1">
+            <LanguageSwitch locale={locale} label={labels.nav.language} />
+            <ThemeToggle label={labels.nav.theme} />
+          </div>
+        </header>
+        <main id="main">{children}</main>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-dvh">
@@ -132,7 +155,7 @@ function SidebarGroups({ groups, current, labels }: { groups: NavGroup[]; curren
         group.label ? (
           <CollapsibleGroup key={group.key} group={group} label={group.label} hasCurrent={group.items.some((item) => item.key === current)}>
             {group.key === "mine" && !user && !isLoading ? (
-              <SignInPrompt text={labels.menu.signInPrompt} action={labels.user.signIn} />
+              <SignInPrompt text={labels.menu.signInPrompt} action={labels.user.signIn} href={labels.user.loginHref} />
             ) : (
               group.items
                 .filter((item) => !item.roles || (user?.role && item.roles.includes(user.role)))
@@ -209,12 +232,12 @@ function AboutLink({ locale, label, isActive }: { locale: Locale; label: string;
   );
 }
 
-function SignInPrompt({ text, action }: { text: string; action: string }) {
+function SignInPrompt({ text, action, href }: { text: string; action: string; href: string }) {
   return (
     <div className="shell-text mx-1 rounded-xl border border-dashed border-border-strong p-3">
       <p className="text-sm text-muted-foreground">{text}</p>
       <Button asChild size="sm" variant="outline" className="mt-2.5 w-full rounded-lg">
-        <a href="/api/auth/login">
+        <a href={href}>
           <LogIn />
           {action}
         </a>
