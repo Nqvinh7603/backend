@@ -9,7 +9,7 @@ series: system-design
 tags: [url-shortener, base62, id-generation, case-study, scylladb, caching]
 ---
 
-URL shortener là đề system design "nhập môn" nhưng đủ chỗ để thể hiện độ sâu: sinh mã không trùng, không đoán được, đọc nhiều gấp trăm lần ghi. Bài này đi đủ các bước như một buổi phỏng vấn, kèm phép tính và các chỗ slide gốc nói chưa đúng. Cuối bài có kế hoạch trình bày 45 phút và vài quy ước vẽ sơ đồ.
+URL shortener là đề system design "nhập môn" nhưng đủ chỗ để thể hiện độ sâu: sinh mã không trùng, không đoán được, đọc nhiều gấp trăm lần ghi. Bài này đi đủ các bước như một buổi phỏng vấn, kèm phép tính và các chỗ hay bị nói sai. Cuối bài có kế hoạch trình bày 45 phút và vài quy ước vẽ sơ đồ.
 
 :::summary
 - Luồng chính: long URL → một số nguyên duy nhất → **Base62** → mã 7 ký tự. Bài toán khó nằm ở bước sinh số.
@@ -153,7 +153,7 @@ Mẹo: một ngày có 86.400 giây, làm tròn **10⁵** cho nhẩm nhanh. Các
 - **Ghi**: 10⁷ / 10⁵ = **100/giây** (chính xác ~116). Đỉnh ×3 ≈ 350/giây.
 - **Đọc**: 100 × 116 ≈ **12K/giây**, đỉnh ≈ **35K/giây**.
 - **Số bản ghi 4 năm**: 10⁷ × 365 × 4 ≈ **1,46 × 10¹⁰**.
-- **Dung lượng**: một bản ghi ~500 byte (mã, long URL trung bình ~200 byte, user, thời điểm tạo và hết hạn, overhead) → 1,46 × 10¹⁰ × 500 B ≈ **7,3 TB**; replication factor 3 → **~22 TB**. Slide ra 17,6 TB và 52,8 TB, tức ngầm giả định ~1,2 KB mỗi bản ghi. Điều quan trọng là nói rõ giả định.
+- **Dung lượng**: một bản ghi ~500 byte (mã, long URL trung bình ~200 byte, user, thời điểm tạo và hết hạn, overhead) → 1,46 × 10¹⁰ × 500 B ≈ **7,3 TB**; replication factor 3 → **~22 TB**. Nhiều bản ước lượng ra 17,6 TB và 52,8 TB, tức ngầm giả định ~1,2 KB mỗi bản ghi. Điều quan trọng là nói rõ giả định.
 - **Cache**: giữ link tạo trong một ngày (link mới được click nhiều nhất): 10⁷ × ~220 B ≈ **2,2 GB**, một node Redis là đủ.
 - **Không gian mã**: 62⁶ ≈ 5,7 × 10¹⁰, 62⁷ ≈ 3,5 × 10¹², 62⁸ ≈ 2,2 × 10¹⁴. Cần 1,46 × 10¹⁰ nên 6 ký tự đã đủ; chọn 7 để dư ~240 lần.
 
@@ -188,7 +188,7 @@ GET /api/v1/urls/{code}/stats?from=2026-11-01&to=2026-11-18
 | Snowflake (64 bit: thời gian + máy + sequence) | ID phân tán | **không** | 11 | có, theo thời gian | quá dài |
 | Token range (bộ đếm chia khoảng) | mỗi instance giữ một khoảng số | không | 7 | có, nếu không xáo | **chọn**, kèm xáo |
 
-:::pitfall[Slide nói sai về Snowflake và ID ngẫu nhiên]{level=mid}
+:::pitfall[Hiểu lầm hay gặp về Snowflake và ID ngẫu nhiên]{level=mid}
 **Snowflake không trùng** nếu mỗi máy có worker id riêng và đồng hồ không chạy lùi: 41 bit thời gian, 10 bit máy, 12 bit sequence. Lý do thật để loại nó: 64 bit cần 11 ký tự Base62 (62¹¹ ≈ 5,2 × 10¹⁹ ≥ 2⁶⁴), vượt giới hạn 8; và mã tăng theo thời gian nên đoán được.
 
 **ID ngẫu nhiên** thì đúng là sẽ trùng: rải 1,46 × 10¹⁰ mã vào 62⁸ chỗ, kỳ vọng ~n²/2N ≈ 490 nghìn lần trùng. Nhưng không cần "phối hợp giữa các server": một ràng buộc duy nhất ở DB (`INSERT ... IF NOT EXISTS`) và thử lại là đủ. Cái giá là mỗi lần ghi phải là ghi có điều kiện, ở ScyllaDB là lightweight transaction (Paxos, ~4 lượt mạng).
@@ -207,7 +207,7 @@ flowchart LR
   S -->|xáo + Base62| K[mã 7 ký tự]
 ```
 
-- Bộ điều phối có thể là ZooKeeper (như slide) hay đơn giản hơn: một dòng PostgreSQL `UPDATE id_alloc SET next_start = next_start + 1000000 RETURNING next_start`. Câu `UPDATE` tự khoá dòng nên hai instance không nhận trùng khoảng.
+- Bộ điều phối có thể là ZooKeeper (cách hay gặp) hay đơn giản hơn: một dòng PostgreSQL `UPDATE id_alloc SET next_start = next_start + 1000000 RETURNING next_start`. Câu `UPDATE` tự khoá dòng nên hai instance không nhận trùng khoảng.
 - Ở 116 ghi/giây, một khoảng 1 triệu số dùng được ~2,4 giờ; bộ điều phối gần như không bị gọi.
 - Instance chết thì phần còn lại của khoảng bị bỏ phí. Không sao: 3,5 nghìn tỷ mã, phí vài triệu không đáng kể.
 
@@ -219,7 +219,7 @@ Mất: mã không liên tục theo thời gian (instance A cấp 5, instance B c
 
 ### Không đoán được: xáo số trước khi mã hoá
 
-Token range cho số tuần tự, nên `aB3xK9p` và mã kế tiếp chỉ khác chữ cuối. Ai đó có thể quét hết link của người khác. Slide liệt kê "đoán được" là nhược điểm nhưng vẫn chọn, trái với yêu cầu "không đoán được".
+Token range cho số tuần tự, nên `aB3xK9p` và mã kế tiếp chỉ khác chữ cuối. Ai đó có thể quét hết link của người khác. Nhiều thiết kế liệt kê "đoán được" là nhược điểm nhưng vẫn chọn, trái với yêu cầu "không đoán được".
 
 Cách sửa: trước khi Base62, đưa số qua một **phép hoán vị có khoá bí mật** trên miền cố định, ví dụ mạng Feistel 42 bit. Hoán vị nghĩa là hai số khác nhau luôn ra hai số khác nhau, nên vẫn không trùng; nhưng nhìn mã thì không suy ra mã kế tiếp.
 
@@ -286,9 +286,9 @@ Vì sao không PostgreSQL cho bảng URL? 14,6 tỷ dòng, 22 TB: PostgreSQL là
 
 **Ý chính:** cần tra "long URL này đã có mã chưa" rồi mới tạo. Đừng index cả chuỗi URL dài; index `hash(long_url)` và dùng ghi có điều kiện để hai request đồng thời không tạo hai mã.
 
-Slide đưa hai phương án:
+Có hai phương án hay gặp:
 
-- **Bloom filter**: nói "chắc chắn chưa có" rất rẻ; "có thể có" thì phải hỏi DB. Slide loại vì false positive, nhưng false positive chỉ tốn thêm một lần đọc. Vấn đề thật: phải đồng bộ filter giữa các instance, không xoá được, và vẫn cần DB để biết mã cũ là gì.
+- **Bloom filter**: nói "chắc chắn chưa có" rất rẻ; "có thể có" thì phải hỏi DB. Nhiều người loại nó vì false positive, nhưng false positive chỉ tốn thêm một lần đọc. Vấn đề thật: phải đồng bộ filter giữa các instance, không xoá được, và vẫn cần DB để biết mã cũ là gì.
 - **Global secondary index** trên `hash(long_url)`: trong suốt với app. Nhưng GSI của ScyllaDB là materialized view, cập nhật **bất đồng bộ**.
 
 :::pitfall[Tra secondary index rồi mới ghi: hai request cùng URL tạo hai mã]{level=senior}
@@ -373,7 +373,7 @@ Vài chi tiết đường đọc:
 ## Ghi nhớ
 
 - Tính được nhanh số ghi/đọc mỗi giây, số bản ghi 4 năm và vì sao 7 ký tự Base62 là đủ.
-- So sánh được bốn cách sinh mã, và chỉ ra chỗ slide sai về Snowflake và ID ngẫu nhiên.
+- So sánh được bốn cách sinh mã, và chỉ ra hiểu lầm hay gặp về Snowflake và ID ngẫu nhiên.
 - Giải thích được token range và cách làm cho mã không đoán được mà vẫn không trùng.
 - Biết khi nào chọn 301, khi nào 302, và analytics đi đường nào.
 - Biết vì sao "tra index rồi ghi" tạo trùng, và sửa bằng ghi có điều kiện.

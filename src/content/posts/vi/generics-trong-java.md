@@ -319,7 +319,7 @@ Mảng thì ngược lại: `Integer[]` là con của `Number[]`. Đây là quy�
 
 ### Bài 1: Giao dịch generic
 
-**Đề (diễn đạt lại):** viết class generic với ba type parameter cho mã giao dịch, số tiền và trạng thái. Mã là số hoặc chuỗi, số tiền là số nguyên hoặc số thực, trạng thái là chuỗi hoặc enum; tạo vài object và in ra.
+**Đề:** viết class generic với ba type parameter cho mã giao dịch, số tiền và trạng thái. Mã là số hoặc chuỗi, số tiền là số nguyên hoặc số thực, trạng thái là chuỗi hoặc enum; tạo vài object và in ra.
 
 ::::deep[Lời giải Bài 1: record generic có bound và nhận xét review]
 Dùng record cho gọn, thêm bound `AMOUNT extends Number` để không ai truyền nhầm `String` làm số tiền, và kiểm tra null trong compact constructor.

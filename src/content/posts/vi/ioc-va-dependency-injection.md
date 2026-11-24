@@ -356,7 +356,7 @@ Cách 3 hợp với **strategy pattern**: thêm cổng thanh toán mới chỉ c
 Bài [Adapter và Factory](/posts/adapter-va-factory-pattern) dùng cách 3 để dựng registry `Map<ListingType, BookingHandler>` có kiểm tra trùng/thiếu lúc khởi động.
 
 ::::deep[Bài Adapter và Factory còn có gì]
-Bài đó dựng registry từ `List<BookingHandler>`, so nó với simple factory bằng `switch`, chạy thử bẫy `@RequiredArgsConstructor` và bẫy inject theo class cha khi các lớp con cũng là bean. Nó cũng kể hai hình ảnh của khoá học (ông chủ và nhân viên làm pizza, nhà máy lắp xe đạp) để phân biệt Dependency Inversion, IoC và DI.
+Bài đó dựng registry từ `List<BookingHandler>`, so nó với simple factory bằng `switch`, chạy thử bẫy `@RequiredArgsConstructor` và bẫy inject theo class cha khi các lớp con cũng là bean. Nó cũng kể hai hình ảnh (ông chủ và nhân viên làm pizza, nhà máy lắp xe đạp) để phân biệt Dependency Inversion, IoC và DI.
 ::::
 
 Dependency không bắt buộc: `Optional<T>`, `@Autowired(required = false)`, hoặc `ObjectProvider<T>` (lấy lười, có `getIfAvailable()`).
@@ -546,7 +546,7 @@ Dùng DI vẫn có thể vi phạm DIP: service nhận `JpaOrderRepository` cụ
 
 ### Bài 1: Tách logic từ controller vào service
 
-Đề (diễn đạt lại): định nghĩa các class service cho pet project và chuyển toàn bộ logic nghiệp vụ đang nằm ở controller sang tầng service.
+Đề: định nghĩa các class service cho pet project và chuyển toàn bộ logic nghiệp vụ đang nằm ở controller sang tầng service.
 
 ::::deep[Lời giải bài 1]
 ```java
@@ -604,7 +604,7 @@ Quy tắc: controller lo HTTP (status, header, map DTO), service lo nghiệp v�
 
 ### Bài 2: Tạo bean service theo hai cách
 
-Đề (diễn đạt lại): tạo bean cho các service bằng annotation, và bằng `@Configuration` + `@Bean`.
+Đề: tạo bean cho các service bằng annotation, và bằng `@Configuration` + `@Bean`.
 
 ::::deep[Lời giải bài 2]
 ```java
@@ -634,7 +634,7 @@ public class ServiceConfig {
 
 ### Bài 3: Inject theo ba cách
 
-Đề (diễn đạt lại): inject các bean service bằng field, constructor và setter injection. Sau đó viết unit test cho mỗi controller **không dùng Spring** (`new` trực tiếp với mock).
+Đề: inject các bean service bằng field, constructor và setter injection. Sau đó viết unit test cho mỗi controller **không dùng Spring** (`new` trực tiếp với mock).
 
 ::::deep[Lời giải bài 3]
 ```java
@@ -666,7 +666,7 @@ Khi viết test bạn sẽ thấy ngay: constructor injection dễ test nhất, 
 
 ### Bài 4: Validate dữ liệu request trong service
 
-Đề (diễn đạt lại): viết code kiểm tra dữ liệu đầu vào của request ở tầng service.
+Đề: viết code kiểm tra dữ liệu đầu vào của request ở tầng service.
 
 ::::deep[Lời giải bài 4]
 Phân vai: DTO + Bean Validation kiểm tra **hình thức** (không trống, đúng định dạng) ở controller; service kiểm tra **nghiệp vụ** cần dữ liệu khác (tồn tại, trạng thái, quan hệ).

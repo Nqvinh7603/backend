@@ -267,12 +267,11 @@ static int countIterative(Category root) {
 
 ### Bài 1 — Đệ quy
 
-**Đề (diễn đạt lại):** Dùng đệ quy để: (a) tính 2ⁿ, (b) tính xⁿ, (c) tính tổng 1 + 2 + ... + n, (d) tính tổng các số chẵn trong một mảng số nguyên, (e) kiểm tra mảng có đối xứng không, (f) đảo ngược một chuỗi.
+**Đề:** Dùng đệ quy để: (a) tính 2ⁿ, (b) tính xⁿ, (c) tính tổng 1 + 2 + ... + n, (d) tính tổng các số chẵn trong một mảng số nguyên, (e) kiểm tra mảng có đối xứng không, (f) đảo ngược một chuỗi.
 
 Công thức chung: **điều kiện dừng** + **bước thu nhỏ bài toán** về chính nó với đầu vào nhỏ hơn.
 
 - (b) Lũy thừa nhanh O(log n) thay vì O(n); (c) thực tế dùng n(n+1)/2; (f) bản cộng chuỗi O(n²), bản hai con trỏ O(n).
-- Đáp án mẫu trong slide gọi một hàm `pow2` chưa được định nghĩa — mình viết đủ ở dưới.
 
 ::::deep[Lời giải Bài 1: RecursionDrills]
 ```java
@@ -363,7 +362,7 @@ Bài toán tuyến tính đơn giản trên dữ liệu thật (tổng 1..n, t�
 
 ### Bài 2 — Sắp xếp xen kẽ lớn nhất, nhỏ nhất
 
-**Đề (diễn đạt lại):** Cho n số nguyên đôi một khác nhau (n ≤ 1000). In ra theo thứ tự: lớn nhất, nhỏ nhất, lớn nhì, nhỏ nhì, ... Ví dụ `[9, 7, 12, 8, 6, 5]` → `12 5 9 6 8 7`.
+**Đề:** Cho n số nguyên đôi một khác nhau (n ≤ 1000). In ra theo thứ tự: lớn nhất, nhỏ nhất, lớn nhì, nhỏ nhì, ... Ví dụ `[9, 7, 12, 8, 6, 5]` → `12 5 9 6 8 7`.
 
 **Hướng giải:** sắp xếp tăng dần, rồi dùng hai con trỏ (two pointers) ở hai đầu, lần lượt lấy phải rồi trái cho đến khi gặp nhau. O(n log n) thời gian do sắp xếp, O(n) bộ nhớ.
 

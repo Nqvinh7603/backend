@@ -126,7 +126,7 @@ void applyPromotion(Cart cart, Promotion promo) {
 Người gọi bắt exception và đi tiếp với `Cart` có giảm giá mà không có quà. Sửa: gọi hết thứ có thể lỗi trước, gán trạng thái một lần ở cuối, hoặc dùng object bất biến (`cart.withPromotion(...)` trả object mới). Với database thì để `@Transactional` rollback, nhớ rằng nó không rollback được lời gọi HTTP ra ngoài.
 :::
 
-**Message có bối cảnh.** Slide đưa ba thành phần: loại lỗi và mức độ; **ở đâu** theo dạng chủ ngữ + động từ + tân ngữ; và **vì sao**.
+**Message có bối cảnh.** Một message tốt có ba thành phần: loại lỗi và mức độ; **ở đâu** theo dạng chủ ngữ + động từ + tân ngữ; và **vì sao**.
 
 ```java
 throw new PaymentException("Error");                                    // vô dụng khi đọc log lúc 3 giờ sáng
@@ -148,8 +148,8 @@ Message thứ hai nói ngay cái gì hỏng, với đối tượng nào, vì sao
 - Thực tế với service Spring: exception domain là unchecked, mang dữ liệu có cấu trúc; checked exception từ thư viện được bọc lại **ở boundary** kèm `cause`.
 :::
 
-::::deep[Bảng checked/unchecked của slide và cách dùng checked exception trong lambda]
-Slide tóm tắt:
+::::deep[Bảng checked/unchecked và cách dùng checked exception trong lambda]
+Tóm tắt:
 
 | | Checked | Unchecked |
 |---|---|---|
@@ -211,10 +211,10 @@ Format: Spotless với google-java-format trong build (`spotlessCheck` làm hỏ
 
 **Ý chính:** bọc thư viện, SDK bên thứ ba sau một adapter dùng kiểu của mình, để thay đổi phía họ chỉ chạm một chỗ.
 
-Boundary là chỗ gọi thư viện, SDK nhà cung cấp, API team khác: vùng **khó đoán** vì họ đổi phiên bản, đổi ngữ nghĩa, ném exception lạ. Slide khuyên:
+Boundary là chỗ gọi thư viện, SDK nhà cung cấp, API team khác: vùng **khó đoán** vì họ đổi phiên bản, đổi ngữ nghĩa, ném exception lạ. Lời khuyên:
 
 - Không truyền object của bên thứ ba khắp hệ thống, không nhận hay trả chúng ở API công khai.
-- Bọc boundary bằng **adapter** (hình trên slide là kiến trúc hexagonal, hay ports and adapters: lõi chỉ nói chuyện qua interface của mình).
+- Bọc boundary bằng **adapter** (hình mẫu là kiến trúc hexagonal, hay ports and adapters: lõi chỉ nói chuyện qua interface của mình).
 - Viết **learning test**.
 
 Ví dụ: SDK gửi SMS của nhà cung cấp "Acme" có kiểu riêng, ném checked exception với mã lỗi số.
@@ -270,8 +270,8 @@ Quy trình an toàn:
 3. **Dùng refactor tự động của IDE** (Extract Method, Rename, Change Signature): đúng hơn sửa tay, kể cả ở chỗ gọi xa.
 4. **Tách commit refactor khỏi commit đổi hành vi**, để reviewer chỉ hỏi một câu: hành vi có đổi không.
 
-::::deep[Bốn nhóm kỹ thuật của Fowler và ghi chú "3 classes, 10 files" trên slide]
-Slide liệt kê bốn nhóm kỹ thuật theo danh mục của Martin Fowler:
+::::deep[Bốn nhóm kỹ thuật của Fowler và ghi chú "3 classes, 10 files"]
+Danh mục của Martin Fowler chia kỹ thuật thành bốn nhóm:
 
 | Nhóm | Ví dụ kỹ thuật | Ví dụ cụ thể |
 |---|---|---|
@@ -280,7 +280,7 @@ Slide liệt kê bốn nhóm kỹ thuật theo danh mục của Martin Fowler:
 | Organizing data | Replace Magic Number with Constant, Replace Primitive with Object, Replace Type Code with Class | `"GOLD"` thành `enum Tier`, `double` tiền thành `BigDecimal` |
 | Dealing with generalization | Replace Conditional with Polymorphism, Extract Interface, Replace Inheritance with Delegation | Chuỗi `if (v.equals("SALE50"))` thành `sealed interface Voucher` |
 
-Slide còn ghi "best practices: 3 in-depth classes, 10 files, unit tests" mà không giải thích. Mình hiểu là giới hạn phạm vi một lần refactor: đừng đi sâu quá khoảng ba tầng class và quá khoảng mười file trong một thay đổi, và phải có unit test trước. Ý đó khớp với quy trình bốn bước ở trên.
+Một ghi chú hay gặp là "best practices: 3 in-depth classes, 10 files, unit tests". Mình hiểu là giới hạn phạm vi một lần refactor: đừng đi sâu quá khoảng ba tầng class và quá khoảng mười file trong một thay đổi, và phải có unit test trước. Ý đó khớp với quy trình bốn bước ở trên.
 ::::
 
 :::tradeoff[Refactor dần hay viết lại một lần]{level=senior}
@@ -293,7 +293,7 @@ Slide còn ghi "best practices: 3 in-depth classes, 10 files, unit tests" mà kh
 
 **Ý chính:** golden master 20.000 case giúp refactor hàm checkout legacy với 0 khác biệt, và bắt được một lần làm tròn lệch tiền mà mắt người bỏ sót.
 
-Đây là bài tập về nhà của khoá học: mình tự viết một hàm checkout mang đủ "đặc sản" legacy, rồi refactor theo quy trình ở mục 5.
+Bài tập: mình tự viết một hàm checkout mang đủ "đặc sản" legacy, rồi refactor theo quy trình ở mục 5.
 
 ### Code ban đầu
 
@@ -441,7 +441,7 @@ Quyết định:
 
 **Ý chính:** với PR refactor, ghi rõ "commit này không đổi hành vi, bằng chứng là golden master", để reviewer tập trung vào thiết kế.
 
-Phần còn lại của slide (checklist, quy trình, nhãn TODO/NIT/OPTIONAL/FYI, kích thước PR, bất đồng) có ở bài [code review hiệu quả](/posts/code-review-hieu-qua) và bài [giải quyết bất đồng và review mẫu](/posts/code-review-bat-dong-va-review-mau).
+Phần còn lại của chủ đề code review (checklist, quy trình, nhãn TODO/NIT/OPTIONAL/FYI, kích thước PR, bất đồng) có ở bài [code review hiệu quả](/posts/code-review-hieu-qua) và bài [giải quyết bất đồng và review mẫu](/posts/code-review-bat-dong-va-review-mau).
 
 ## 8. Tổng kết
 

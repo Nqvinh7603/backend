@@ -205,7 +205,7 @@ sequenceDiagram
 | `SameSite=Lax` / `Strict` | Không gửi cookie khi request bắt nguồn từ site khác (giảm CSRF) |
 | Tiền tố `__Host-` | Trình duyệt chỉ nhận nếu có `Secure`, `Path=/`, không `Domain`: subdomain không ghi đè được |
 
-CSRF là trang lạ khiến trình duyệt gửi request kèm cookie thật; XSS là script lạ chạy trong trang của bạn. Slide nói session cookie "dễ bị XSS và CSRF". Chính xác hơn: với `HttpOnly`, XSS **không đọc được** session id; `SameSite` chặn phần lớn CSRF, CSRF token chặn phần còn lại ([phần 3](/posts/tan-cong-web-va-owasp-top-10)).
+CSRF là trang lạ khiến trình duyệt gửi request kèm cookie thật; XSS là script lạ chạy trong trang của bạn. Hay gặp câu session cookie "dễ bị XSS và CSRF". Chính xác hơn: với `HttpOnly`, XSS **không đọc được** session id; `SameSite` chặn phần lớn CSRF, CSRF token chặn phần còn lại ([phần 3](/posts/tan-cong-web-va-owasp-top-10)).
 
 :::pitfall[Không đổi session id sau khi đăng nhập là mở cửa cho session fixation]{level=mid}
 Kẻ tấn công gài một session id chưa đăng nhập vào trình duyệt nạn nhân (link có `;jsessionid=`, hay subdomain ghi cookie lên domain cha). Nạn nhân đăng nhập, server gắn user vào **chính id đó**, và kẻ tấn công cũng thành đã đăng nhập. Chặn: cấp id mới khi đăng nhập hoặc đổi mức quyền (Spring Security mặc định `changeSessionId()`), tắt session id trên URL, dùng tiền tố `__Host-`.
@@ -215,7 +215,7 @@ Cần cả **idle timeout** (15–30 phút không hoạt động) và **absolute
 
 ### 3.2. Session có khó scale không?
 
-Slide nói session "stateful nên khó scale". Chỉ đúng khi session nằm trong RAM từng instance; Spring Session + Redis cho mọi instance dùng chung, thêm một lần đọc dưới 1 ms mỗi request.
+Hay gặp câu session "stateful nên khó scale". Chỉ đúng khi session nằm trong RAM từng instance; Spring Session + Redis cho mọi instance dùng chung, thêm một lần đọc dưới 1 ms mỗi request.
 
 :::tradeoff[Session lưu trong Redis hay JWT stateless]{level=senior}
 - **Session + Redis**: thu hồi tức thì, cookie nhỏ, không đưa dữ liệu ra client, dễ làm "đăng xuất mọi thiết bị". Cái giá: mọi request phụ thuộc Redis, chỉ hợp khi các service cùng tin một store.
@@ -235,7 +235,7 @@ Slide nói session "stateful nên khó scale". Chỉ đúng khi session nằm tr
 | JavaScript đọc được | Không, nếu `HttpOnly` | Có | Có |
 
 :::pitfall[Token trong localStorage biến mọi lỗi XSS thành chiếm tài khoản]{level=senior}
-Slide gợi ý lưu token trong local storage, nhưng mọi script trên origin của bạn (một lỗi XSS, một gói npm bị chèn mã) đều đọc được nó và gửi token đi để dùng từ máy khác tới khi hết hạn. Với cookie `HttpOnly`, XSS chỉ gửi được request **trong lúc trang đang mở**. Buộc giữ token ở client thì access token trong bộ nhớ JavaScript, refresh token trong cookie `HttpOnly` giới hạn `Path` tới endpoint refresh.
+Nhiều hướng dẫn gợi ý lưu token trong local storage, nhưng mọi script trên origin của bạn (một lỗi XSS, một gói npm bị chèn mã) đều đọc được nó và gửi token đi để dùng từ máy khác tới khi hết hạn. Với cookie `HttpOnly`, XSS chỉ gửi được request **trong lúc trang đang mở**. Buộc giữ token ở client thì access token trong bộ nhớ JavaScript, refresh token trong cookie `HttpOnly` giới hạn `Path` tới endpoint refresh.
 :::
 
 **BFF (Backend for Frontend)** là backend mỏng trước SPA: giữ token phía server, cấp cho trình duyệt cookie phiên, gắn access token khi gọi tiếp API. Đây là khuyến nghị hiện tại của IETF cho ứng dụng trình duyệt; app mobile lưu token trong Keychain/Keystore.
@@ -252,7 +252,7 @@ Client gửi token trong `Authorization: Bearer ...`, không cần cookie nên t
 - **Payload**: các claim (trường thông tin). Bảy claim đăng ký trong RFC 7519: `iss` (ai cấp), `sub` (về ai), `aud` (cho service nào), `exp` (hết hạn), `nbf` (chưa dùng được trước), `iat` (cấp lúc), `jti` (id token); cộng claim công khai (`email`, `scope`) và riêng (`tenant_id`).
 - **Signature**: chữ ký trên `base64url(header) + "." + base64url(payload)`.
 
-::::deep[Chọn thuật toán ký, ba chỗ slide cần sửa và các bẫy nhỏ]
+::::deep[Chọn thuật toán ký, ba hiểu lầm hay gặp và các bẫy nhỏ]
 1. **JWT thường được ký, không được mã hoá.** Dạng phổ biến là JWS: payload ai cũng đọc được. Sơ đồ "server giải mã token" là sai, server **kiểm chữ ký**. Muốn che nội dung thì dùng JWE, hoặc đơn giản là không đặt dữ liệu nhạy cảm vào token.
 2. **"Recommended: AES" không áp dụng cho chữ ký JWT.** AES là mã hoá đối xứng. Thuật toán ký là HS256 (HMAC-SHA256), RS256/PS256 (RSA), ES256 (ECDSA) và EdDSA.
 3. Payload ví dụ có `iat` = 1516239022 (2018) và `exp` = 1311281970 (2011): token **hết hạn trước khi được cấp**, thư viện kiểm đúng sẽ từ chối.
@@ -351,7 +351,7 @@ App mobile mất mạng đúng lúc nhận response refresh: server đã đánh 
 | Token version | Claim `ver` so với `token_version` của user | Tức thì cho cả user | Tra version (cache được) |
 | Gắn phiên vào token | Claim `sid` trỏ tới phiên ở server | Tức thì | Quay về có trạng thái |
 
-Dòng cuối là gợi ý "embed session into token" của slide; thường chỉ kiểm `sid` ở thao tác nhạy cảm. Gợi ý "mức bảo mật của token" ứng với claim `acr`/`amr` (đã có MFA chưa): API nhạy cảm đòi mức cao hoặc bắt xác thực lại.
+Dòng cuối ứng với gợi ý hay gặp "embed session into token"; thường chỉ kiểm `sid` ở thao tác nhạy cảm. Gợi ý "mức bảo mật của token" ứng với claim `acr`/`amr` (đã có MFA chưa): API nhạy cảm đòi mức cao hoặc bắt xác thực lại.
 
 ## 7. Spring Security 6
 
@@ -436,7 +436,7 @@ Từ Spring Security 6, `SecurityContextHolderFilter` thay cho `SecurityContextP
 
 ### Bài 1: Viết hàm kiểm JWT HS256
 
-Đề (diễn giải): tự ký và kiểm JWT HS256 không dùng thư viện JWT; từ chối token sửa payload, `alg: none`, sai `aud`, hết hạn; cho phép lệch đồng hồ nhỏ.
+Đề: tự ký và kiểm JWT HS256 không dùng thư viện JWT; từ chối token sửa payload, `alg: none`, sai `aud`, hết hạn; cho phép lệch đồng hồ nhỏ.
 
 ::::deep[Lời giải Bài 1]
 Code ở mục 5.2. Điểm quyết định: `split("\\.", -1)` để không mất phần chữ ký rỗng; cố định thuật toán; so chữ ký bằng `MessageDigest.isEqual` **trước** khi tin claim nào. Senior sẽ thêm: parse JSON bằng thư viện thật, kiểm `nbf`, giới hạn độ dài token.
@@ -444,7 +444,7 @@ Code ở mục 5.2. Điểm quyết định: `split("\\.", -1)` để không m�
 
 ### Bài 2: Refresh token xoay vòng có phát hiện dùng lại
 
-Đề (diễn giải): thiết kế bảng và hàm `rotate`: chỉ lưu hash, xoay vòng mỗi lần dùng, dùng lại thì thu hồi cả chuỗi.
+Đề: thiết kế bảng và hàm `rotate`: chỉ lưu hash, xoay vòng mỗi lần dùng, dùng lại thì thu hồi cả chuỗi.
 
 ::::deep[Lời giải Bài 2]
 Hàm ở mục 6.1. Bảng `refresh_token(token_hash PK, family_id, user_id, used_at, revoked_at, expires_at)` với index trên `family_id`. Đánh dấu đã dùng bằng `UPDATE ... WHERE token_hash = $1 AND used_at IS NULL AND revoked_at IS NULL`: một dòng bị ảnh hưởng là hợp lệ; không dòng nào thì tra tiếp để phân biệt "không tồn tại" với "dùng lại" (SQL chưa chạy trên DB thật).

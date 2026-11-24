@@ -400,7 +400,7 @@ EXPLAIN (ANALYZE, BUFFERS) SELECT seat_no, fare_conditions FROM seats0 WHERE air
 -- Index Only Scan using seats0_pk, Heap Fetches: 0, 4 pages
 ```
 
-A note: the course's sample script ends with an `EXPLAIN` on `seats` instead of `seats0`, so its plan doesn't reflect the index just created. Always check the table name in the plan (`on seats0`).
+A note: it's easy to end with an `EXPLAIN` on `seats` instead of `seats0`, and then the plan doesn't reflect the index just created. Always check the table name in the plan (`on seats0`).
 
 ::::deep[INCLUDE vs adding to the key: the detailed comparison]
 :::tradeoff[INCLUDE vs adding the column to the index key]{level=senior}
@@ -414,7 +414,7 @@ A note: the course's sample script ends with an `EXPLAIN` on `seats` instead of 
 
 **Key idea:** start from the main queries and tie each index to a real one. A report that scans most of the data doesn't get a B-tree.
 
-**Task (the course homework, paraphrased):** design the indexes for a flight booking schema modeled on the demo database. Constraints: about 20 reads per write; booking must stay fast when sales open; revenue reports run overnight; no "just in case" indexes.
+**Task:** design the indexes for a flight booking schema modeled on the demo database. Constraints: about 20 reads per write; booking must stay fast when sales open; revenue reports run overnight; no "just in case" indexes.
 
 | # | Query | Index |
 | --- | --- | --- |

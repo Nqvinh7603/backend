@@ -404,7 +404,7 @@ A longer example (modelling a payment result with sealed types + records, and se
 
 ### 1. Parsing an order status safely
 
-**Task (paraphrased):** create an order-status enum with pending, shipped, delivered and cancelled; each status has a Vietnamese description and a method telling whether it's final (delivered or cancelled). Read a string typed by the user and print the description and the final flag; on invalid input, report it instead of crashing.
+**Task:** create an order-status enum with pending, shipped, delivered and cancelled; each status has a Vietnamese description and a method telling whether it's final (delivered or cancelled). Read a string typed by the user and print the description and the final flag; on invalid input, report it instead of crashing.
 
 ::::deep[Solution to Exercise 1: a lookup map and normalized input]
 Don't call `valueOf` directly (it throws and is case-sensitive); build a lookup map once and normalize the input.

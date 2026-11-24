@@ -126,7 +126,7 @@ Bỏ retry (`proxy_next_upstream off`, `max_fails=0`), giết instance 2 như b�
 
 **Ý chính:** đặt mục tiêu trước, biết giới hạn của mọi công nghệ, chấp nhận trade-off, tránh tối ưu sớm và thiết kế quá tay. Phần lớn quyết định thiết kế là chọn một vế trong vài cặp trade-off quen thuộc.
 
-Nguyên tắc nền theo khoá học:
+Nguyên tắc nền:
 
 - **Định mục tiêu trước** (bằng con số, xem bài [quy trình phỏng vấn](/posts/phong-van-system-design-quy-trinh-va-yeu-cau)).
 - **Biết giới hạn:** công nghệ nào cũng có giới hạn, kể cả công nghệ "xịn". So giới hạn với nhu cầu của mình.
@@ -150,7 +150,7 @@ Nhiều trade-off không phải chọn mà **gỡ được** bằng cách tách 
 
 **Ý chính:** trong hệ phân tán, partition mạng là chuyện sẽ xảy ra, nên CAP thực chất hỏi: **khi partition, bạn trả lỗi (giữ C) hay trả dữ liệu có thể cũ (giữ A)?** PACELC bổ sung: khi không có partition, bạn vẫn phải chọn giữa latency thấp và consistency.
 
-Slide phát biểu CAP là "chỉ có được tối đa hai trong ba". Câu này dễ dẫn tới hiểu sai rằng có thể "chọn CA". Ba chữ cái:
+CAP hay được phát biểu là "chỉ có được tối đa hai trong ba". Câu này dễ dẫn tới hiểu sai rằng có thể "chọn CA". Ba chữ cái:
 
 - **C (consistency):** mọi lần đọc thấy lần ghi mới nhất, như thể chỉ có một bản dữ liệu (linearizability).
 - **A (availability):** mọi request tới node còn sống đều nhận được câu trả lời không phải lỗi.
@@ -238,7 +238,7 @@ Thứ tự hợp lý: scale out tầng ứng dụng stateless trước (rẻ), s
 Bốn nhóm bottleneck cần kiểm: **CPU** (context switch, I/O wait), **RAM** (kích thước, swap), **đĩa** (IOPS theo phần cứng, ghi tuần tự nhanh hơn ngẫu nhiên rất nhiều, phân mảnh), **mạng** (băng thông, mô hình I/O). Cách đo từng nhóm có trong bài [I/O model](/posts/io-model-epoll-va-file-descriptor).
 
 :::pitfall[Câu "tuần tự luôn nhanh hơn đồng thời" chỉ đúng với việc thuần CPU]{level=mid}
-Slide nói: trên một core, chạy A rồi B luôn nhanh hơn chạy A và B xen kẽ, vì xen kẽ tốn context switch. Đúng khi A và B **chỉ dùng CPU**. Nếu A chờ database 45 ms trong mỗi 50 ms, chạy tuần tự để CPU rảnh 90% thời gian; chạy xen kẽ thì B dùng CPU trong lúc A chờ, tổng thời gian ngắn hơn nhiều. Bài học đúng: **số thread cho việc nặng CPU không nên vượt số core**, còn việc nặng I/O thì cần đồng thời.
+Hay gặp câu: trên một core, chạy A rồi B luôn nhanh hơn chạy A và B xen kẽ, vì xen kẽ tốn context switch. Đúng khi A và B **chỉ dùng CPU**. Nếu A chờ database 45 ms trong mỗi 50 ms, chạy tuần tự để CPU rảnh 90% thời gian; chạy xen kẽ thì B dùng CPU trong lúc A chờ, tổng thời gian ngắn hơn nhiều. Bài học đúng: **số thread cho việc nặng CPU không nên vượt số core**, còn việc nặng I/O thì cần đồng thời.
 :::
 
 ::::deep[Vì sao p99, và đuôi latency nhân lên khi fan-out]
@@ -276,7 +276,7 @@ flowchart LR
 ```
 
 :::tradeoff[Dư thừa tốn tiền, và "thí tốt giữ xe"]{level=senior}
-Dự phòng là trả tiền cho máy ngồi chờ: hai vùng (multi-AZ) gần gấp đôi chi phí, nhiều vùng địa lý còn kéo theo bài toán consistency. Khoá học gói phần còn lại trong một câu cờ tướng: **thí tốt giữ xe**. Khi quá tải, tắt gợi ý sản phẩm, đánh giá, lịch sử xem để giữ luồng đặt hàng và thanh toán. Phải quyết định trước tính năng nào là "tốt" và có công tắc (feature flag) để tắt nó, chứ không đợi lúc sự cố mới bàn.
+Dự phòng là trả tiền cho máy ngồi chờ: hai vùng (multi-AZ) gần gấp đôi chi phí, nhiều vùng địa lý còn kéo theo bài toán consistency. Phần còn lại gói trong một câu cờ tướng: **thí tốt giữ xe**. Khi quá tải, tắt gợi ý sản phẩm, đánh giá, lịch sử xem để giữ luồng đặt hàng và thanh toán. Phải quyết định trước tính năng nào là "tốt" và có công tắc (feature flag) để tắt nó, chứ không đợi lúc sự cố mới bàn.
 :::
 
 Availability của một chuỗi phụ thuộc thì **nhân lại**: gateway 99,95%, service 99,9%, database 99,95% nối tiếp → 0,9995 × 0,999 × 0,9995 ≈ 99,8%. Đặt song song hai bản độc lập 99,9% → 1 − 0,001² = 99,9999%. Đó là lý do mỗi phụ thuộc đồng bộ thêm vào là một khoản nợ availability.
@@ -301,7 +301,7 @@ Công nghệ đã cũ có nhiều "biết là chưa biết" (lỗi đã được
 
 ### Bài 1: Tính availability của một chuỗi gọi
 
-**Đề (tự đặt):** request đặt hàng đi qua API gateway (99,95%), order service (99,9%), gọi đồng bộ inventory service (99,9%) và payment service (99,5%), cùng dùng một PostgreSQL (99,95%). Tính availability của luồng đặt hàng, và đề xuất cách đưa nó lên trên 99,9%.
+**Đề:** request đặt hàng đi qua API gateway (99,95%), order service (99,9%), gọi đồng bộ inventory service (99,9%) và payment service (99,5%), cùng dùng một PostgreSQL (99,95%). Tính availability của luồng đặt hàng, và đề xuất cách đưa nó lên trên 99,9%.
 
 ::::deep[Lời giải bài 1]
 Nối tiếp nên nhân: 0,9995 × 0,999 × 0,999 × 0,995 × 0,9995 ≈ **0,9920**, tức ~99,2%, khoảng 70 giờ chết mỗi năm. Thủ phạm chính là payment 99,5%.
@@ -317,7 +317,7 @@ Bài học: số service gọi đồng bộ trong một request là thứ đầu
 
 ### Bài 2: Chọn C hay A cho ba tính năng
 
-**Đề (tự đặt):** khi partition xảy ra, mỗi tính năng sau nên ưu tiên consistency hay availability? (a) giỏ hàng, (b) số dư ví, (c) bộ đếm lượt thích.
+**Đề:** khi partition xảy ra, mỗi tính năng sau nên ưu tiên consistency hay availability? (a) giỏ hàng, (b) số dư ví, (c) bộ đếm lượt thích.
 
 ::::deep[Lời giải bài 2]
 - **(a) Giỏ hàng: A.** Cho thêm hàng vào giỏ ngay cả khi các bản sao chưa đồng bộ, hợp nhất sau (hợp hai giỏ). Mất một lượt thêm vào giỏ tệ hơn nhiều so với một món bị trùng. Đây đúng là ví dụ kinh điển của Amazon Dynamo.

@@ -143,7 +143,7 @@ taskkill /PID <PID> /F
 Muốn chạy song song nhiều bản (hay chạy test), dùng `server.port=0` để chọn port ngẫu nhiên còn trống.
 
 :::pitfall[Mặc định dùng ngay lsof -ti:PORT | xargs kill -9]{level=junior}
-Tài liệu khoá học đưa lệnh `kill -9` làm cách chính. SIGKILL giết process ngay, bỏ qua graceful shutdown: request đang chạy bị cắt, transaction dở dang phải rollback, file và connection không được đóng gọn. Với ứng dụng của chính bạn, gửi SIGTERM (`kill PID`) trước, đợi vài giây, chỉ dùng `-9` khi nó treo.
+Nhiều hướng dẫn đưa lệnh `kill -9` làm cách chính. SIGKILL giết process ngay, bỏ qua graceful shutdown: request đang chạy bị cắt, transaction dở dang phải rollback, file và connection không được đóng gọn. Với ứng dụng của chính bạn, gửi SIGTERM (`kill PID`) trước, đợi vài giây, chỉ dùng `-9` khi nó treo.
 
 Lời khuyên "khởi động lại máy" cũng giải quyết được, nhưng không dạy bạn process nào đang giữ port. Tìm ra nó (thường là một lần chạy cũ trong IDE) mới tránh lặp lại.
 :::

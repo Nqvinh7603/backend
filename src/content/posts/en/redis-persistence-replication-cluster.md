@@ -150,7 +150,7 @@ If **the Redis process dies** (killed, crashed), data already `write()`-ten to t
 Cons: larger files than RDB, slower reloads (commands are replayed), and `always` or a congested disk can slow down the main thread.
 
 ::::deep[Why log after executing, AOF rewrite, multi-part AOF and when a slow disk blocks the main thread]
-Logging **after** execution has two benefits the slides mention: no need to validate a command's syntax first (a bad command is rejected when it runs, so it never reaches the log), and logging doesn't slow down the command itself. The cost: if Redis dies between running a command and logging it, that command is lost.
+Logging **after** execution has two benefits: no need to validate a command's syntax first (a bad command is rejected when it runs, so it never reaches the log), and logging doesn't slow down the command itself. The cost: if Redis dies between running a command and logging it, that command is lost.
 
 The AOF keeps growing, so Redis **rewrites** it periodically (`BGREWRITEAOF`, triggered automatically by `auto-aof-rewrite-percentage 100` and `auto-aof-rewrite-min-size 64mb`): a child process writes the current state as the fewest possible commands (1,000 `INCR`s become a single `SET`).
 
@@ -167,7 +167,7 @@ Put the AOF on a dedicated disk, consider `no-appendfsync-on-rewrite yes` (accep
 
 **Key idea:** when the AOF is rewritten, the base is written in **RDB format** and new commands are appended in AOF format. It loads almost as fast as RDB and loses as little as AOF.
 
-`aof-use-rdb-preamble` arrived in Redis 4.0 and has been on by default since 5.0. On startup Redis loads the RDB part, then replays the remaining commands. The downsides the slides list: the file is no longer human-readable (the head is binary), and Redis before 4.0 can't read it; the second hardly matters today.
+`aof-use-rdb-preamble` arrived in Redis 4.0 and has been on by default since 5.0. On startup Redis loads the RDB part, then replays the remaining commands. The downsides: the file is no longer human-readable (the head is binary), and Redis before 4.0 can't read it; the second hardly matters today.
 
 :::tradeoff[Choose the persistence mode based on Redis's role]{level=senior}
 - **Pure cache** (reload from the database if lost): turn both off (`save ""`, `appendonly no`), or keep infrequent RDB snapshots so a restart doesn't start with a "cold cache".
@@ -187,7 +187,7 @@ Put the AOF on a dedicated disk, consider `no-appendfsync-on-rewrite yes` (accep
 Replication by itself doesn't fail over; promoting a replica is the job of Sentinel or Cluster.
 
 ::::deep[PSYNC steps, full sync, partial sync and the 1 MB backlog trap]
-1. The replica (the slides call it a slave, the old name changed in 5.0) connects and sends `PSYNC <replid> <offset>`.
+1. The replica (formerly called a slave, renamed in 5.0) connects and sends `PSYNC <replid> <offset>`.
 2. The first time, or when too far behind: a **full sync**. The master produces an RDB and sends it, buffering new commands meanwhile and sending them once the replica has loaded the snapshot. Since Redis 7, `repl-diskless-sync yes` is the default: streamed straight over the socket, no file written.
 3. After that the master **streams every write command**, asynchronously.
 4. After a short disconnect: a **partial sync**. The **replication backlog** — a ring buffer of the most recent commands (`repl-backlog-size 1mb` by default). If the replica's offset is still inside it, only the missing part is sent.
@@ -342,7 +342,7 @@ Other cons: still asynchronous (writes lost on failover), more complex operation
 
 ## 5. Choosing a deployment mode
 
-**Key idea:** the slides recommend Cluster; I think you should choose by need. If the data fits on one machine, Sentinel is usually enough. How to judge "fits on one machine" (commands per second, the ~32 GB per-instance limit) and where Redis sits among the cache tiers is in [Caching in system design: cache tiers and large-scale counters](/en/posts/cache-nhieu-tang-va-bo-dem-quy-mo-lon).
+**Key idea:** Cluster is often recommended by default; I think you should choose by need. If the data fits on one machine, Sentinel is usually enough. How to judge "fits on one machine" (commands per second, the ~32 GB per-instance limit) and where Redis sits among the cache tiers is in [Caching in system design: cache tiers and large-scale counters](/en/posts/cache-nhieu-tang-va-bo-dem-quy-mo-lon).
 
 :::tradeoff[Single node, master-replica, Sentinel or Cluster]{level=senior}
 - **Single node** (optionally with RDB): dev, secondary caches where loss doesn't matter. Cheapest, no HA.

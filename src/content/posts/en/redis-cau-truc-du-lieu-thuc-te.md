@@ -183,7 +183,7 @@ A list keeps elements in insertion order. Push/pop at both ends is O(1) (`LPUSH`
 `BRPOP` removes the element before the app processes it, so a consumer that dies halfway loses the message.
 
 ::::deep[A list as a queue: four limits and the reliable-queue fix]
-The limits the slides list, stated more precisely:
+The limits, stated more precisely:
 
 - **At most 2³² − 1 elements**: rarely a real problem; a list that big became a big key long before.
 - **No multiple consumer groups**: a popped element is gone and only one consumer receives it. If two services (sending email, updating statistics) both need the same event, you have to push it into two lists yourself.
@@ -449,7 +449,7 @@ When timers are reset constantly (a million devices sending heartbeats, ~333K re
 
 ### Exercise 2: a distributed lock for two requests booking the same seat
 
-**Task (the Redis session's homework, paraphrased):** two concurrent requests book seat A34_S012C on flight FA634; use a Redis lock so only one request is processed, without implementing the database or the booking logic.
+**Task:** two concurrent requests book seat A34_S012C on flight FA634; use a Redis lock so only one request is processed, without implementing the database or the booking logic.
 
 The full solution with runnable Java code is in [the distributed lock review post, exercise 3](/en/posts/redis-distributed-lock-review).
 

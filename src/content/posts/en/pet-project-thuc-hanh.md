@@ -1,6 +1,6 @@
 ---
 title: "Requirements analysis and data design through a hotel booking example"
-description: "Using the instructor's hotel booking example to turn a vague brief into a verifiable spec (open questions, scope, BDD, measurable NFRs), then designing the entities, reviewing the design, the ERD and the DDL, seen through a senior engineer's eyes, then applying the method to the E-Learning pet project."
+description: "Using a hotel booking example to turn a vague brief into a verifiable spec (open questions, scope, BDD, measurable NFRs), then designing the entities, reviewing the design, the ERD and the DDL, seen through a senior engineer's eyes, then applying the method to the E-Learning pet project."
 date: 2026-11-17
 area: system-design
 level: mid
@@ -11,9 +11,9 @@ tags: [requirements-analysis, bdd, non-functional-requirements, erd, schema-desi
 
 > **Backend practice** series: **1. Requirements and data design** · [2. APIs and overbooking](/en/posts/pet-project-api-va-trien-khai) · [3. Interview review](/en/posts/pet-project-thuc-hanh-phan-2) · [4. Recursion and sorting](/en/posts/bai-tap-de-quy-va-sap-xep) · [5. SQL exercises](/en/posts/bai-tap-sql-join-group-by) · [6. SQL on the E-Learning database](/en/posts/bai-tap-sql-e-learning)
 
-The instructor's worked example is a brief of only a few lines: "users search for hotels by location, number of guests and dates; view a hotel's details and its room types; then make a booking" (a tiny Booking.com). This post turns that vague brief into a verifiable spec and a data design, then applies the same method to the E-Learning pet project. The API list, the overbooking problem, the implementation plan and the testing strategy are in [part 2](/en/posts/pet-project-api-va-trien-khai); the exercise walkthroughs and interview review are in [part 3](/en/posts/pet-project-thuc-hanh-phan-2), [part 4](/en/posts/bai-tap-de-quy-va-sap-xep) and [part 5](/en/posts/bai-tap-sql-join-group-by).
+The worked example is a brief of only a few lines: "users search for hotels by location, number of guests and dates; view a hotel's details and its room types; then make a booking" (a tiny Booking.com). This post turns that vague brief into a verifiable spec and a data design, then applies the same method to the E-Learning pet project. The API list, the overbooking problem, the implementation plan and the testing strategy are in [part 2](/en/posts/pet-project-api-va-trien-khai); the exercise walkthroughs and interview review are in [part 3](/en/posts/pet-project-thuc-hanh-phan-2), [part 4](/en/posts/bai-tap-de-quy-va-sap-xep) and [part 5](/en/posts/bai-tap-sql-join-group-by).
 
-> **Note:** the hotel system is **not** the course's pet project. The pet project learners build themselves is the **online-course (E-Learning) platform**: the "Hello course online project" homework, the schema in practice session 2 and the endpoints all revolve around it. The hotel example teaches the *method*; section 3 applies it to E-Learning.
+> **Note:** the hotel system is **not** the main pet project. The pet project you build yourself is the **online-course (E-Learning) platform**: the "Hello course online project" exercise, the schema in the exercise set and the endpoints all revolve around it. The hotel example teaches the *method*; section 3 applies it to E-Learning.
 
 :::summary
 - The sequence: open questions → scope (including "out of scope") → BDD Given/When/Then → measurable NFRs → only then design.
@@ -249,7 +249,7 @@ p95 means 95% of requests are faster than the threshold. Idempotent means sendin
 - **Coupon**: type (percentage or fixed amount), value, conditions, remaining quantity. **Booking N–M Coupon** through a `booking_coupon` junction table.
 - **Review**: author, hotel, room type, score, comment. **Hotel 1–N Review**, **User 1–N Review.**
 
-The course's original design already makes some good decisions worth highlighting:
+The design above already makes some good decisions worth highlighting:
 
 - **The booking stores the nightly price and each price component**, instead of joining to the room type's current price.
 - **Contact details are separate from the user**, so you can book on behalf of someone else.
@@ -479,7 +479,7 @@ The `chk_no_overbooking` constraint is the **last safety net** (MySQL only enfor
 
 **Key idea:** the method is exactly the same as for the hotel: open questions, scope, BDD, measurable NFRs, and only then design. The easiest place to go wrong is keeping enrolment status in step with per-lesson progress.
 
-The schema the course hands out: learners, teachers and admins in separate tables; course → chapter → lesson; enrolments with a rating/review; per-lesson START/PROCESSING/DONE progress. It is analysed and queried in [SQL exercises on the E-Learning database](/en/posts/bai-tap-sql-e-learning); the endpoint list is in [Designing REST APIs — Exercise 2](/en/posts/thiet-ke-rest-api-spring-boot); the step-by-step ERD is in [Databases: ERDs, foreign keys, JOINs and GROUP BY](/en/posts/database-erd-join-group-by).
+The starting schema: learners, teachers and admins in separate tables; course → chapter → lesson; enrolments with a rating/review; per-lesson START/PROCESSING/DONE progress. It is analysed and queried in [SQL exercises on the E-Learning database](/en/posts/bai-tap-sql-e-learning); the endpoint list is in [Designing REST APIs — Exercise 2](/en/posts/thiet-ke-rest-api-spring-boot); the step-by-step ERD is in [Databases: ERDs, foreign keys, JOINs and GROUP BY](/en/posts/database-erd-join-group-by).
 
 The main open questions: how many teachers a course has, whether one person can learn and teach, what "lesson completed" means, when enrolment status changes, who can rate, and how progress is recomputed when lessons are added or hidden.
 
@@ -487,7 +487,7 @@ The main open questions: how many teachers a course has, whether one person can 
 | Topic | Question | Assumption for the pet project |
 | --- | --- | --- |
 | Teachers | Can a course have several instructors? (the conceptual diagram says N–M, the physical schema says 1–N) | 1–N: one teacher per course |
-| Accounts | Can one person both learn and teach? | No; keep the three tables from the course's schema and log it as design debt |
+| Accounts | Can one person both learn and teach? | No; keep the three tables from the starting schema and log it as design debt |
 | "Lesson completed" | How much of a video counts as DONE? Is opening a PDF enough? | The learner clicks "Complete"; videos need at least 90% watched |
 | Enrolment status | When does it go START → PROCESSING → DONE? | First lesson opened → PROCESSING; every ACTIVE lesson DONE → DONE |
 | Ratings | Can you rate before finishing? Can you change it? | Only enrolled learners can rate; one 1–5 rating per enrolment, editable |
@@ -533,7 +533,7 @@ Scenario: A lesson from another course can't be marked
 
 ### Exercise 1: Database design for a messaging app
 
-**Task (paraphrased):** Design the database for a chat app where users can message each other one-to-one or create group chat rooms.
+**Task:** Design the database for a chat app where users can message each other one-to-one or create group chat rooms.
 
 **Trick:** **treat a one-to-one chat as a conversation too**, just one with exactly two members. Then you only need one message table.
 

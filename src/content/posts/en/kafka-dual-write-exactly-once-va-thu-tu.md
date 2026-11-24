@@ -172,7 +172,7 @@ flowchart LR
 - **Aggregation flow** (topic A → stage 0 → topic B): read from Kafka, write to Kafka. Kafka transactions handle it: write the output and commit the input offsets in one transaction, and downstream consumers read with `isolation.level=read_committed`.
 - **Sink flow** (topic B → stage 1 → DB): has side effects outside Kafka. Kafka transactions don't cover it. This is the common case.
 
-For the sink flow, the formula is: **exactly-once = at-least-once (lose nothing) + an idempotent consumer (drop duplicates)**. The slides say "at-least-once + at-most-once"; more precisely, lose nothing at every hop, and make every repeated processing step have no extra effect.
+For the sink flow, the formula is: **exactly-once = at-least-once (lose nothing) + an idempotent consumer (drop duplicates)**. You often see "at-least-once + at-most-once"; more precisely, lose nothing at every hop, and make every repeated processing step have no extra effect.
 
 ::::deep[Kafka transactions for consume-transform-produce]
 ```java
@@ -202,7 +202,7 @@ while (running) {
 
 **Key idea:** producers lose messages when a send fails on the network without a retry, or the leader dies before followers copy. Fix it with retries, `acks=all` and idempotence.
 
-- `retries`: the slides recommend 30. Since Kafka 2.1 the default is `Integer.MAX_VALUE`, and the real retry window is bounded by `delivery.timeout.ms` (default 120 seconds). Tune that instead of counting attempts.
+- `retries`: a common recommendation is 30. Since Kafka 2.1 the default is `Integer.MAX_VALUE`, and the real retry window is bounded by `delivery.timeout.ms` (default 120 seconds). Tune that instead of counting attempts.
 - `acks=all`: the leader acknowledges only after every in-sync replica has the record. Pair it with `min.insync.replicas=2` on RF 3.
 - `enable.idempotence=true` (default since 3.0): the broker drops retry duplicates and keeps order within the partition.
 
@@ -210,7 +210,7 @@ while (running) {
 
 **Key idea:** consumers lose messages by committing before processing finishes, or by using a new group on every start. Commit after processing, and keep `group.id` stable.
 
-The slides recommend enabling auto-commit. That's only right when processing runs synchronously in the poll loop: auto-commit commits the previous batch's offsets on the next `poll()`. If you hand records to another thread and keep polling, auto-commit commits records that aren't processed yet. Spring Kafka disables auto-commit by default and lets the container commit after the listener (see the [configuration post](/en/posts/cau-hinh-kafka-theo-muc-tieu)).
+A common recommendation is to enable auto-commit. That's only right when processing runs synchronously in the poll loop: auto-commit commits the previous batch's offsets on the next `poll()`. If you hand records to another thread and keep polling, auto-commit commits records that aren't processed yet. Spring Kafka disables auto-commit by default and lets the container commit after the listener (see the [configuration post](/en/posts/cau-hinh-kafka-theo-muc-tieu)).
 
 ### 4.3. Idempotent consumer
 
@@ -257,7 +257,7 @@ Processing a whole partition sequentially is simplest, but throughput is capped 
 
 **Key idea:** Kafka is a one-way road; asking and answering needs a reply topic, an ID to match pairs and somewhere to wait for the result. It can be done, but usually shouldn't be.
 
-The slides on this walk through: separate request and reply topics; `message_id` and `original_message_id` to match them; a local pool for replies (a Guava cache with TTL) with polling or a `CompletableFuture` callback; the multi-instance problem (a group per instance is wasteful, a shared group delivers replies to the wrong instance); a shared reply store (Redis), sending replies to a fixed partition, and a "return address" (attach the requestor's address so the replier calls back over HTTP). The slides' closing advice is worth keeping: if you must do it, package the client side as a shared library.
+A full request-reply design covers: separate request and reply topics; `message_id` and `original_message_id` to match them; a local pool for replies (a Guava cache with TTL) with polling or a `CompletableFuture` callback; the multi-instance problem (a group per instance is wasteful, a shared group delivers replies to the wrong instance); a shared reply store (Redis), sending replies to a fixed partition, and a "return address" (attach the requestor's address so the replier calls back over HTTP). The advice worth keeping: if you must do it, package the client side as a shared library.
 
 ## Exercises
 

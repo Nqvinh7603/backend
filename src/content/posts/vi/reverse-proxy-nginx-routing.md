@@ -114,7 +114,7 @@ Nginx làm được cả ba vai phía server; ở bài này nó route theo path.
 
 **Ý chính:** một Nginx đứng trước ba service: `/api/` tới backend, `/blog/` và `/content/` tới blog, còn lại tới frontend.
 
-Bài tập của khoá học vẽ sơ đồ này, mình vẽ lại:
+Sơ đồ:
 
 ```mermaid
 flowchart LR
@@ -238,7 +238,7 @@ docker compose exec gateway nginx -t
 curl -s -H 'X-Forwarded-For: 6.6.6.6' http://localhost:8088/api/orders/145
 ```
 
-Với Docker Desktop trên Mac, `network_mode: host` của bài tập gốc không chạy như trên Linux (host ở đây là máy ảo của Docker, không phải máy Mac). Dùng network mặc định của Compose và gọi nhau bằng tên service như trên thì chạy được ở mọi nơi.
+Với Docker Desktop trên Mac, `network_mode: host` (hay gặp trong ví dụ) không chạy như trên Linux (host ở đây là máy ảo của Docker, không phải máy Mac). Dùng network mặc định của Compose và gọi nhau bằng tên service như trên thì chạy được ở mọi nơi.
 ::::
 
 Kết quả thật khi chạy (rút gọn):
@@ -457,9 +457,9 @@ location /ws/ {
 
 ## Bài tập
 
-### Bài 1: Route theo tên service như bài tập URL của khoá
+### Bài 1: Route theo tên service
 
-Đề (diễn đạt lại): gateway đứng trước `user-service` và `order-service`. URL công khai có dạng `/user-service/v1/users/34` và `/order-service/v1/orders/145`; mỗi service bên trong chỉ biết path `/v1/...`. Viết cấu hình Nginx.
+Đề: gateway đứng trước `user-service` và `order-service`. URL công khai có dạng `/user-service/v1/users/34` và `/order-service/v1/orders/145`; mỗi service bên trong chỉ biết path `/v1/...`. Viết cấu hình Nginx.
 
 ::::deep[Lời giải Bài 1: cấu hình gateway cắt prefix theo service]
 File `snippets/proxy-headers.conf`, dùng chung:

@@ -137,7 +137,7 @@ sequenceDiagram
 | 5 | month | 1-12 hoặc `JAN`-`DEC` |
 | 6 | day-of-week | 0-7 (0 và 7 là CN) hoặc `SUN`-`SAT` |
 
-> Đính chính: tài liệu gốc ghi cấu trúc `[second] minute hour day-of-month month day-of-week [year]` và day-of-week 0-6 (0 = CN), tức trộn ba phương ngữ. Spring: luôn có giây, **không có năm**, thứ nhận 0-7. Quartz: 1-7 và 1 là Chủ nhật.
+> Hiểu lầm thường gặp: cấu trúc hay được ghi là `[second] minute hour day-of-month month day-of-week [year]` và day-of-week 0-6 (0 = CN), tức trộn ba phương ngữ. Spring: luôn có giây, **không có năm**, thứ nhận 0-7. Quartz: 1-7 và 1 là Chủ nhật.
 
 ### Ký tự đặc biệt
 
@@ -182,9 +182,9 @@ Về độ tin cậy: mình đã chạy thử từng biểu thức với `CronEx
 
 Vài biểu thức hay dùng: `0 0 0 * * *` (nửa đêm mỗi ngày), `0 0/5 * * * *` (mỗi 5 phút), `0 0 12 * * MON-FRI` (12:00 T2-T6), `0 0 0 1 * *` (00:00 ngày 1 hàng tháng). Giá trị `-` khiến `@Scheduled` **tắt** job.
 
-Vài ví dụ trong tài liệu gốc sai với Spring (có field năm, hoặc 7 field), xem phần gấp bên dưới.
+Vài ví dụ hay gặp sai với Spring (có field năm, hoặc 7 field), xem phần gấp bên dưới.
 
-::::deep[20 biểu thức đã kiểm chứng và các biểu thức sai trong tài liệu gốc]
+::::deep[20 biểu thức đã kiểm chứng và các biểu thức sai hay gặp]
 | Biểu thức | Ý nghĩa |
 | --- | --- |
 | `* * * * * *` | mỗi giây |
@@ -210,7 +210,7 @@ Vài ví dụ trong tài liệu gốc sai với Spring (có field năm, hoặc 7
 | `-` | giá trị đặc biệt mà `@Scheduled` hiểu là **tắt** job (dùng qua property); `CronExpression.parse` không nhận giá trị này |
 
 :::pitfall[Cron của Spring không có field năm, biểu thức kiểu Quartz sẽ lỗi]{level=mid}
-Vài ví dụ trong tài liệu gốc **không chạy được với Spring**:
+Vài ví dụ hay gặp **không chạy được với Spring**:
 
 - `0 0 0 1 * ? 2024` và `0 0 0 1 1 ? 2024` có field năm (cú pháp Quartz): Spring báo "Cron expression must consist of 6 fields". Cần giới hạn theo năm thì kiểm tra năm trong code.
 - `0 0 0 1-5 * * ?` có 7 field, sai với cả Spring lẫn Quartz. Đúng là `0 0 0 1-5 * ?` (Spring viết được `0 0 0 1-5 * *`).
@@ -263,7 +263,7 @@ public class ReportJobs {
 ### Đính chính về `fixedRate`
 
 :::pitfall[`fixedRate` không chạy chồng lên nhau với scheduler mặc định]{level=mid}
-Tài liệu gốc nói `fixedRate` chạy lại "**không quan tâm** lần trước đã xong chưa". Với scheduler mặc định thì **sai**:
+Hay gặp câu `fixedRate` chạy lại "**không quan tâm** lần trước đã xong chưa". Với scheduler mặc định thì **sai**:
 
 - Spring Boot mặc định dùng `ThreadPoolTaskScheduler` (dựa trên `ScheduledThreadPoolExecutor`). Các lần chạy của **cùng một** task fixed-rate **không bao giờ song song**: lần trước chạy lâu hơn chu kỳ thì lần sau chỉ bắt đầu trễ, ngay khi lần trước xong.
 - Với `cron`, Spring tính mốc kế tiếp **sau khi lần hiện tại kết thúc**, nên các mốc lỡ trong lúc job chạy bị **bỏ qua**, không chạy bù.

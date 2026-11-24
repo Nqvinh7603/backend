@@ -490,8 +490,6 @@ My rule: soft delete data users may want to restore in the short term, with a jo
 
 ## Exercises
 
-My own exercises (the course has none for this part).
-
 ### Exercise 1: Index for a "my orders" screen
 
 **Task:** an API returns a customer's 10 most recent orders for a given status: `WHERE customer_id = ? AND status = ? ORDER BY created_at DESC LIMIT 10`. Design an index that avoids sorting, and avoids going back to the table if only `id, status, created_at` are needed.

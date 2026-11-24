@@ -147,7 +147,7 @@ In `top`/`vmstat`, `wa` is the share of time the CPU was **idle** while some I/O
 | Signal-driven | kernel sends `SIGIO` | blocks (briefly) | rarely used |
 | Asynchronous | doesn't block | doesn't block, kernel notifies after copying | `io_uring`, Windows IOCP |
 
-The first four are all **synchronous** in POSIX terms: during the copy the thread still waits. The slides draw "synchronous non-blocking" and "asynchronous"; keep the two words apart:
+The first four are all **synchronous** in POSIX terms: during the copy the thread still waits. "Synchronous non-blocking" and "asynchronous" often get mixed up; keep the two words apart:
 
 - **Non-blocking**: the call returns immediately, possibly with "nothing yet".
 - **Asynchronous**: the result arrives later through a callback or a completion queue (a queue of "done" notices).
@@ -159,11 +159,11 @@ The first four are all **synchronous** in POSIX terms: during the copy the threa
 - **Virtual threads (Java 21)**: blocking-style code, multiplexing underneath. For CRUD services calling a database and HTTP APIs it's usually the best balance today.
 :::
 
-## 4. The two Java snippets in the slides
+## 4. Two common Java snippets
 
-**Key idea:** both slide examples are wrong: the "blocking" one costs a system call per byte, the "non-blocking" one is an async API stuck in a busy-wait.
+**Key idea:** both of these common examples are wrong: the "blocking" one costs a system call per byte, the "non-blocking" one is an async API stuck in a busy-wait.
 
-The slides illustrate blocking I/O with a `FileInputStream` loop:
+Blocking I/O is often illustrated with a `FileInputStream` loop:
 
 ```java
 while ((content = fis.read()) != -1) {
@@ -177,8 +177,8 @@ The bigger problem than blocking: there's no buffer, so **every byte is a system
 `FileInputStream.read()` and `read()` on a socket stream have no Java-side buffer: every call goes into the kernel. Reading a 20 MB file this way takes about 7 seconds even when the file is already in the page cache; reading 64 KB chunks takes about 10 ms. Always wrap with `BufferedInputStream`/`BufferedReader`, or use `Files.readAllBytes`, `Files.newBufferedReader` or `transferTo`. The same goes for writes: `OutputStream.write(int)` is unbuffered.
 :::
 
-::::deep[The slides' AsynchronousFileChannel snippet and why files have no non-blocking mode]
-The slides illustrate non-blocking I/O with `AsynchronousFileChannel`:
+::::deep[The AsynchronousFileChannel snippet and why files have no non-blocking mode]
+Non-blocking I/O is often illustrated with `AsynchronousFileChannel`:
 
 ```java
 Future<Integer> result = fileChannel.read(buffer, 0);
@@ -291,7 +291,7 @@ The 200-worker ceiling disappears, but it moves to the connection pool (HikariCP
 
 **Key idea:** sequential reads are far faster than random ones, which is why write-heavy systems append. `write()` only reaches the page cache; to survive a power loss you need `fsync`.
 
-The slides say sequential is 3–4× faster than random; in reality the gap is hundreds of times on an HDD and still tens of times for one-at-a-time reads on NVMe. That's why Kafka, PostgreSQL's WAL, InnoDB's redo log and LSM trees are all append-only (see [Why Kafka is fast](/en/posts/kafka-vi-sao-nhanh-va-ben)).
+You often hear that sequential is 3–4× faster than random; in reality the gap is hundreds of times on an HDD and still tens of times for one-at-a-time reads on NVMe. That's why Kafka, PostgreSQL's WAL, InnoDB's redo log and LSM trees are all append-only (see [Why Kafka is fast](/en/posts/kafka-vi-sao-nhanh-va-ben)).
 
 - **Reads** go through the page cache: a hit is just a memory copy.
 - **Writes**: `write()` copies into the page cache, marks the pages dirty (not yet on disk) and returns. The kernel flushes after about 30 seconds (or when dirty pages exceed `vm.dirty_background_ratio`); lose power before that and data that was "successfully written" is gone.
@@ -304,7 +304,7 @@ The slides say sequential is 3–4× faster than random; in reality the gap is h
 :::
 
 ::::deep[IOPS for HDD, SSD and NVMe, and the fsyncgate story]
-The slides also call "disks are slow" a misconception: that's only half true.
+You also hear that "disks are slow" is a misconception: that's only half true.
 
 | Device | Random 4 KB reads | Sequential reads |
 |---|---|---|

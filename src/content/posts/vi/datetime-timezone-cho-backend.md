@@ -158,13 +158,13 @@ Instant.ofEpochSecond((int) (Integer.MAX_VALUE + 1L)); // 1901-12-13T20:45:52Z
 Một khoản vay 15 năm tạo năm 2024 đã có ngày đáo hạn sau 2038.
 ::::
 
-Nhân tiện, nhiều tài liệu (kể cả slide khoá học) ghi ngược rằng `DATETIME` của MySQL "phụ thuộc timezone". Thật ra `TIMESTAMP` mới là kiểu bị đổi theo `time_zone` của session, có chạy thử ở [Schema thay đổi theo thời gian: kiểu dữ liệu](/posts/json-ddl-online-kieu-du-lieu-va-view).
+Nhân tiện, nhiều tài liệu ghi ngược rằng `DATETIME` của MySQL "phụ thuộc timezone". Thật ra `TIMESTAMP` mới là kiểu bị đổi theo `time_zone` của session, có chạy thử ở [Schema thay đổi theo thời gian: kiểu dữ liệu](/posts/json-ddl-online-kieu-du-lieu-va-view).
 
 ## 2. UTC, GMT và timezone
 
 **Ý chính:** UTC là chuẩn thời gian, mọi timezone là độ lệch so với UTC (Việt Nam là UTC+7). Luật timezone do chính phủ đặt và thay đổi, nên phải dựa vào cơ sở dữ liệu IANA chứ không tự nhớ.
 
-**UTC** (Coordinated Universal Time) dựa trên đồng hồ nguyên tử, điều chỉnh bằng leap second. Slide gốc viết "UTC = GMT = offset 0": offset bằng nhau, nhưng **GMT** là một *múi giờ* (giờ dân sự của Anh mùa đông), còn UTC là *chuẩn thời gian*. Mùa hè London là BST (UTC+1), nên đừng viết "GMT" khi ý là "UTC", và đừng dùng `Europe/London` khi ý là "không có offset".
+**UTC** (Coordinated Universal Time) dựa trên đồng hồ nguyên tử, điều chỉnh bằng leap second. Hay gặp câu "UTC = GMT = offset 0": offset bằng nhau, nhưng **GMT** là một *múi giờ* (giờ dân sự của Anh mùa đông), còn UTC là *chuẩn thời gian*. Mùa hè London là BST (UTC+1), nên đừng viết "GMT" khi ý là "UTC", và đừng dùng `Europe/London` khi ý là "không có offset".
 
 Timezone giữ cho 7 giờ sáng ở đâu cũng là buổi sáng. Cái giá: một thời điểm có nhiều cách viết, và luật đổi liên tục (Mexico bỏ giờ mùa hè từ cuối 2022, Kazakhstan gộp về một múi UTC+5 từ 3/2024). **IANA tz** (tzdata) ghi toàn bộ lịch sử đó, cập nhật nhiều lần mỗi năm.
 
@@ -332,7 +332,7 @@ Với Spring, `@Scheduled(cron = "0 0 2 * * *", zone = "Asia/Ho_Chi_Minh")` ch�
 
 ## 6. Case study: tính "hôm nay" và số đêm khi đặt phòng
 
-**Ý chính:** code mẫu booking homestay của khoá học dùng `LocalDate.now()` để chặn check-in ở quá khứ. Nó chỉ đúng khi server, khách và homestay cùng múi giờ; server chạy UTC là sai.
+**Ý chính:** một code mẫu booking homestay dùng `LocalDate.now()` để chặn check-in ở quá khứ. Nó chỉ đúng khi server, khách và homestay cùng múi giờ; server chạy UTC là sai.
 
 ### 6.1 "Hôm nay" của ai?
 
@@ -398,10 +398,10 @@ Một chi tiết nữa từ code mẫu: truy vấn lịch trống dùng `date BE
 
 ### Bài 1: Đổi giờ Hà Nội sang Tokyo, Paris, California
 
-*Đề (diễn giải):* Cho thời điểm `2023-09-26T07:15:52+07:00` ở Hà Nội, viết thời điểm đó ở Tokyo, Paris và California dạng ISO 8601 có offset.
+*Đề:* Cho thời điểm `2023-09-26T07:15:52+07:00` ở Hà Nội, viết thời điểm đó ở Tokyo, Paris và California dạng ISO 8601 có offset.
 
 ::::deep[Lời giải Bài 1: dùng zone id thay cho offset cố định]
-Slide gốc dùng offset cố định (Tokyo +09, Paris +01, California −08) và ra Paris `01:15:52+01:00`, California `2023-09-25T16:15:52-08:00`. Cuối tháng 9, Paris và California **đang ở giờ mùa hè**, nên hai kết quả đó sai một tiếng. Dùng zone id:
+Một ví dụ hay gặp dùng offset cố định (Tokyo +09, Paris +01, California −08) và ra Paris `01:15:52+01:00`, California `2023-09-25T16:15:52-08:00`. Cuối tháng 9, Paris và California **đang ở giờ mùa hè**, nên hai kết quả đó sai một tiếng. Dùng zone id:
 
 ```java
 Instant instant = OffsetDateTime.parse("2023-09-26T07:15:52+07:00").toInstant();
@@ -427,7 +427,7 @@ California vẫn đang là *ngày hôm trước*. Cùng phép đổi vào tháng
 
 ### Bài 2: Kiểm tra ngày check-in và số đêm có test
 
-*Đề (diễn giải):* Viết hàm kiểm tra ngày check-in không ở quá khứ theo timezone của homestay và hàm tính số đêm, kèm test cho các thời điểm biên.
+*Đề:* Viết hàm kiểm tra ngày check-in không ở quá khứ theo timezone của homestay và hàm tính số đêm, kèm test cho các thời điểm biên.
 
 ::::deep[Lời giải Bài 2: test JUnit với Clock.fixed]
 Dùng `isPast` và `nights` ở mục 6. Test (JUnit 5, viết gọn):
@@ -458,7 +458,7 @@ Các giá trị trên đã được kiểm chứng bằng chương trình chạy
 
 ### Bài 3: Chuẩn hoá epoch đầu vào
 
-*Đề (diễn giải):* Một API cũ nhận `timestamp` dạng số, client web gửi mili giây, client IoT gửi giây. Viết hàm chuyển về `Instant`.
+*Đề:* Một API cũ nhận `timestamp` dạng số, client web gửi mili giây, client IoT gửi giây. Viết hàm chuyển về `Instant`.
 
 ::::deep[Lời giải Bài 3: đoán đơn vị theo độ lớn]
 ```java

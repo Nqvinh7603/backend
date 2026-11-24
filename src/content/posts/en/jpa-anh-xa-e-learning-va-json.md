@@ -1,6 +1,6 @@
 ---
 title: "ORM and JPA: mapping the E-Learning schema, DTOs and JSON recursion"
-description: "Rebuilding the course's E-Learning schema (user, full_name, course, chapter, lesson, user_course, user_course_lesson, address), mapping every relationship to JPA with @EmbeddedId and composite foreign keys, then fixing JSON recursion when returning bidirectional entities: @JsonIgnore, @JsonBackReference, @JsonIdentityInfo and DTOs."
+description: "Building an E-Learning schema (user, full_name, course, chapter, lesson, user_course, user_course_lesson, address), mapping every relationship to JPA with @EmbeddedId and composite foreign keys, then fixing JSON recursion when returning bidirectional entities: @JsonIgnore, @JsonBackReference, @JsonIdentityInfo and DTOs."
 date: 2026-11-17
 area: database
 level: mid
@@ -11,13 +11,13 @@ tags: [jpa, embedded-id, composite-key, jackson-recursion, json-ignore, dto]
 
 > **ORM and JPA** series: [1. Entities and repositories](/en/posts/orm-va-jpa) · [2. Entity relationships](/en/posts/jpa-quan-he-va-persistence-context) · **3. The E-Learning schema, DTOs, JSON** · [4. Persistence context and N+1](/en/posts/jpa-persistence-context-va-n-plus-1) · [5. JPQL, @Transactional, locking](/en/posts/orm-va-jpa-phan-2)
 
-[Part 2](/en/posts/jpa-quan-he-va-persistence-context) explained each kind of relationship on a trimmed-down model; this part applies them to **the real schema of the course's E-Learning pet project**: eleven tables, a many-to-many with attributes and a progress table with a composite key. The second half deals with what happens the moment you return those entities from an API: Jackson recursing forever, why the slides reach for `@JsonIgnore`, and why the right fix is a DTO. Read [part 1](/en/posts/orm-va-jpa) (entities, repositories, layers) and [part 2](/en/posts/jpa-quan-he-va-persistence-context) (owning side, `mappedBy`, cascades) first; I ran every mapping in this post on Hibernate 6.6 with H2.
+[Part 2](/en/posts/jpa-quan-he-va-persistence-context) explained each kind of relationship on a trimmed-down model; this part applies them to **the real schema of an E-Learning pet project**: eleven tables, a many-to-many with attributes and a progress table with a composite key. The second half deals with what happens the moment you return those entities from an API: Jackson recursing forever, why `@JsonIgnore` is the usual quick fix, and why the right fix is a DTO. Read [part 1](/en/posts/orm-va-jpa) (entities, repositories, layers) and [part 2](/en/posts/jpa-quan-he-va-persistence-context) (owning side, `mappedBy`, cascades) first; I ran every mapping in this post on Hibernate 6.6 with H2.
 
 :::summary
 - One-to-one User–FullName: the FK `user_id` lives on `full_name`, so `FullName` is the owning side, with `unique = true`.
 - A **plain** many-to-many (User–Address) uses `@ManyToMany`; one **with attributes** (User–Course has `rating`, `status`) must become a `UserCourse` entity with `@EmbeddedId` + `@MapsId`.
 - Progress `user_course_lesson`: a composite FK `(user_id, course_id)` to `user_course` blocks writes without an enrolment, but does **not** guarantee the lesson belongs to that course.
-- Fixes to the slides: `Tearcher`, `Lession`, `SLICE`; avoid the names `order` and `user` (SQL keywords); store enums as strings.
+- Watch for typos like `Tearcher`, `Lession`, `SLICE`; avoid the names `order` and `user` (SQL keywords); store enums as strings.
 - Trap #1: returning bidirectional entities from an API makes Jackson recurse forever, and returning entities leaks every column, `password` included.
 - Trade-off: `@JsonIgnore` is a quick fix but drops one direction and still leaks columns; DTOs mapped in the service cost an extra layer but give full control over the JSON.
 
@@ -63,8 +63,8 @@ public class UserCourse {
 }
 ```
 
-### Fixing the slides' schema
-A few things in the slides need fixing before they run. The composite FK to `user_course` blocks progress for unenrolled users, but does **not** guarantee the lesson belongs to that course.
+### Fixing the schema before it runs
+A commonly seen version of this E-Learning diagram has a few things to fix before it runs. The composite FK to `user_course` blocks progress for unenrolled users, but does **not** guarantee the lesson belongs to that course.
 
 - Fix typos: `Tearcher`, `Lession`, `SLICE`
 - Avoid names `order`, `user`: SQL keywords
@@ -96,11 +96,11 @@ Bidirectional relationships make **Jackson recurse forever**, and returning enti
 ::::
 
 
-## 1. The course's E-Learning schema and how to map it to JPA
+## 1. The E-Learning schema and how to map it to JPA
 
 **Key idea:** each relationship in the schema gets its own mapping: the one-to-many chain uses `@ManyToOne` on the child table, a one-to-one puts the owning side on the table holding the FK, a plain many-to-many uses `@ManyToMany`, and a many-to-many with extra columns must become its own entity.
 
-The second ORM lesson presents the **full design** of the E-Learning pet project, and the homework asks you to map exactly that. (SQL queries on the same model are in the [SQL JOIN and GROUP BY exercises](/en/posts/bai-tap-sql-join-group-by).)
+This section takes the **full design** of the E-Learning pet project and maps exactly that. (SQL queries on the same model are in the [SQL JOIN and GROUP BY exercises](/en/posts/bai-tap-sql-join-group-by).)
 
 ### 1.1. Tables and relationships
 
@@ -178,9 +178,9 @@ Every table (except the two plain join tables) also has `created_date` and `upda
 - `status` of `user_course` and `user_course_lesson`: `START` (default) / `PROCESSING` / `DONE`.
 - `lesson.type`: `VIDEO` / `PDF` / `DOCX` / `SLIDE`.
 
-### 1.2. What to fix when following the slides
+### 1.2. What to fix on the diagram
 
-- Typos on the diagram: the "Tearcher" table and "tearcher_id" column (should be `teacher`, `teacher_id`), the note's "User_Course_Lession" and "Lession" (should be `lesson`), and the lesson type "SLICE" (should be `SLIDE`). Copy them as-is and your table names, column names and enum constants are wrong from day one; fixing them later is a migration.
+- Typos often seen on this kind of diagram: the "Tearcher" table and "tearcher_id" column (should be `teacher`, `teacher_id`), "User_Course_Lession" and "Lession" (should be `lesson`), and the lesson type "SLICE" (should be `SLIDE`). Copy them as-is and your table names, column names and enum constants are wrong from day one; fixing them later is a migration.
 - Two names clash with SQL keywords; see the block below.
 
 :::pitfall[A column named `order` and a table named `user` clash with SQL keywords]{level=junior}
@@ -201,7 +201,7 @@ The shared columns (`created_date`, `updated_date`) go into a `@MappedSuperclass
 | User n-n Course (with attributes) | A `UserCourse` entity, composite key `@EmbeddedId` + `@MapsId` |
 | Per-lesson progress | A `UserCourseLesson` entity: auto-increment id, `UNIQUE` on the three columns, composite FK to `user_course` |
 
-Compared with the slides' code: the slides use `private int id` and `fetch = FetchType.EAGER` on the `User` side. Prefer `Long` (a `null` id unambiguously means "not saved yet") and LAZY on the owning side. The inverse side of a `@OneToOne` is still loaded eagerly (see the pitfall in section 1.4 of [part 2](/en/posts/jpa-quan-he-va-persistence-context)), so if the API rarely needs the full name you can drop the `fullName` field from `User` altogether.
+Code you often see uses `private int id` and `fetch = FetchType.EAGER` on the `User` side. Prefer `Long` (a `null` id unambiguously means "not saved yet") and LAZY on the owning side. The inverse side of a `@OneToOne` is still loaded eagerly (see the pitfall in section 1.4 of [part 2](/en/posts/jpa-quan-he-va-persistence-context)), so if the API rarely needs the full name you can drop the `fullName` field from `User` altogether.
 
 ::::deep[Full code: BaseEntity, enums, User, FullName, Address, Course, Lesson]
 ```java
@@ -409,7 +409,7 @@ public class UserCourse extends BaseEntity {
 }
 ```
 
-**Per-lesson progress (`user_course_lesson`)**: an auto-increment id is the primary key, and the slides' three columns sit in a unique constraint. The composite FK `(user_id, course_id)` points at `user_course`, so the database also refuses progress rows for a course the user never enrolled in.
+**Per-lesson progress (`user_course_lesson`)**: an auto-increment id is the primary key, and the three columns `(user_id, course_id, lesson_id)` sit in a unique constraint. The composite FK `(user_id, course_id)` points at `user_course`, so the database also refuses progress rows for a course the user never enrolled in.
 
 ::::deep[UserCourseLesson code and the test run on Hibernate 6.6]
 ```java
@@ -453,7 +453,7 @@ Hibernate generated the composite PK for `user_course`, the composite FK from `u
 :::tradeoff[`@EmbeddedId` (composite key) or an auto-increment id + unique constraint for a join table with attributes]{level=mid}
 **A join table rarely referenced by other tables gets a composite key; a table that will have children or is addressed by id through the API gets a surrogate id (an auto-increment id with no business meaning).**
 
-- `@EmbeddedId` + `@MapsId` (`UserCourse`): faithful to the slides' schema, no extra column, and looking up by `(userId, courseId)` is a primary-key lookup. The cost: you write an id class with `equals`/`hashCode`; because the id is assigned up front, `repository.save()` treats the entity as "existing", goes down the `merge` path and fires an extra SELECT before the INSERT (avoid it with `entityManager.persist`, implementing `Persistable`, or adding `@Version`).
+- `@EmbeddedId` + `@MapsId` (`UserCourse`): faithful to the designed schema, no extra column, and looking up by `(userId, courseId)` is a primary-key lookup. The cost: you write an id class with `equals`/`hashCode`; because the id is assigned up front, `repository.save()` treats the entity as "existing", goes down the `merge` path and fires an extra SELECT before the INSERT (avoid it with `entityManager.persist`, implementing `Persistable`, or adding `@Version`).
 - Auto-increment id + `UNIQUE(user_id, course_id, lesson_id)` (`UserCourseLesson`): a simpler entity, `save()` goes down the `persist` path, and other tables can point at it with a single FK column. The price is one more column and one more index.
 
 Either way, **a unique constraint on the FK pair is mandatory**.
@@ -470,7 +470,7 @@ Either way, **a unique constraint on the FK pair is mandatory**.
 :::tradeoff[Separate `user`, `admin` and `teacher` tables, or one account table + roles]{level=mid}
 **Real systems usually have one `account` table + a `role` table (or `account_role`), with teacher-specific details in a one-to-one `teacher_profile`.**
 
-- The slides use three tables with almost identical columns (`username`, `password`, `status`, created/updated dates). Upside: each account type can have its own columns freely, and permissions by table are simple.
+- This design uses three tables with almost identical columns (`username`, `password`, `status`, created/updated dates). Upside: each account type can have its own columns freely, and permissions by table are simple.
 - Downside: login has to look in three places, `username` is only unique per table (someone who is both a teacher and a learner needs two accounts), and the authentication code is triplicated.
 
 In JPA, shared columns live in a `@MappedSuperclass` (like `BaseEntity`). Real entity inheritance (`@Inheritance`) deserves careful thought, because every strategy has a cost (joining several tables, or NULL-heavy columns).
@@ -489,7 +489,7 @@ One more reason to write the schema as migrations (Flyway) instead of relying on
 
 ### 2.1. The problem: bidirectional relationships send Jackson round in circles
 
-In the slides' demo, `GET /api/v1/users/{id}` returns the `User` entity directly, and the JSON has `full_name` nested inside along with an `addresses` list. To make that work, the slides put `@JsonIgnore` on `FullName.user` and `Address.users`. The reason: Jackson walks every getter/field, so with the bidirectional mapping from section 1.3 it goes `User → fullName → user → fullName → ...` with no end.
+In a common demo, `GET /api/v1/users/{id}` returns the `User` entity directly, and the JSON has `full_name` nested inside along with an `addresses` list. To make that work, the demo puts `@JsonIgnore` on `FullName.user` and `Address.users`. The reason: Jackson walks every getter/field, so with the bidirectional mapping from section 1.3 it goes `User → fullName → user → fullName → ...` with no end.
 
 Reproducing exactly that (Hibernate 6.6, Jackson 2.18, entities without `@JsonIgnore`):
 
@@ -507,7 +507,7 @@ Older Jackson versions have no such depth limit, so the error surfaces as a `Sta
 The error only appears while serializing the response, after the service has finished and the transaction has committed, so it's easy to miss when you test the service on its own. The real fix is mapping to DTOs; `@JsonIgnore` or `@JsonBackReference` merely break the cycle.
 :::
 
-### 2.2. The slides' fix: `@JsonIgnore` on the back-reference
+### 2.2. The quick fix: `@JsonIgnore` on the back-reference
 
 ```java
 @Entity
@@ -533,7 +533,7 @@ public class Address {
 The cycle is broken: `User` includes `fullName`, but `fullName` no longer contains `user`. The price:
 
 - **One direction is gone from the JSON for good.** A `GET /addresses/{id}` endpoint can never return the residents, even when that screen needs them.
-- **Every other field goes out.** The `@JsonIgnore` version returned `{"id":1,"username":"johndoe","password":"$2a$10$hash","fullName":{"id":1,"lastName":"Doe"}}`. Both the `User` and `Teacher` entities in the slides have a `password` column.
+- **Every other field goes out.** The `@JsonIgnore` version returned `{"id":1,"username":"johndoe","password":"$2a$10$hash","fullName":{"id":1,"lastName":"Doe"}}`. Both the `User` and `Teacher` entities in this schema have a `password` column.
 
 :::pitfall[Returning entities from an API leaks the `password` column and every internal column]{level=junior}
 An entity maps the **whole** table, so returning it returns every column: `password` (even a hash leaking is a security incident, since it can be cracked offline), internal states, system timestamps. `@JsonIgnore` on `password` patches one field, but every new column added to the table automatically shows up in the API until someone remembers to block it.
@@ -615,7 +615,7 @@ public class UserController {
 
 - The entities need no Jackson annotations; a DTO is a tree with no cycles, so bidirectional relationships stop mattering.
 - `password` never leaves the service.
-- If you want `snake_case` JSON like the slides (`full_name`, `address_detail`): set `spring.jackson.property-naming-strategy=SNAKE_CASE` or put `@JsonProperty` on the DTO fields.
+- If you want `snake_case` JSON (`full_name`, `address_detail`): set `spring.jackson.property-naming-strategy=SNAKE_CASE` or put `@JsonProperty` on the DTO fields.
 
 :::tradeoff[Breaking the JSON cycle: `@JsonIgnore`, `@JsonBackReference`, `@JsonIdentityInfo` or DTOs]{level=mid}
 **Every real API uses DTOs; I only accept returning entities in prototypes or internal tools.**
@@ -635,11 +635,11 @@ The annotations such as `@JsonIgnore`, `@JsonProperty` and `@JsonManagedReferenc
 
 ## Exercises
 
-The relationships exercise from the ORM lessons, on the **E-Learning** pet project (another edition of the course uses a **hotel management** brief with Hotel, Room and Employee; the approach is identical). The full brief is in [Hands-on pet project](/en/posts/pet-project-thuc-hanh); the exercises on entities, repositories and CRUD are in [part 1 of the series](/en/posts/orm-va-jpa).
+The relationships exercise on the **E-Learning** pet project (a **hotel management** brief with Hotel, Room and Employee works exactly the same way). The full brief is in [Hands-on pet project](/en/posts/pet-project-thuc-hanh); the exercises on entities, repositories and CRUD are in [part 1 of the series](/en/posts/orm-va-jpa).
 
 ### Exercise 4: Map the relationships of the E-Learning entities and keep building the APIs
 
-**Task (paraphrased):** add the relationship annotations (1-1, 1-n, n-n) to the entities so they match the foreign keys in the E-Learning schema, then keep building out the data logic behind the APIs.
+**Task:** add the relationship annotations (1-1, 1-n, n-n) to the entities so they match the foreign keys in the E-Learning schema, then keep building out the data logic behind the APIs.
 
 ::::deep[Solution to Exercise 4: the mapping and three APIs for enrolling, completing a lesson, viewing a user]
 **The mapping part:** exactly section 1.3.

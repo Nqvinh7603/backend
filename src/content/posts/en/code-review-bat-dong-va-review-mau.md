@@ -11,7 +11,7 @@ tags: [code-review, disagree-and-commit, adr, timeout, spring-boot]
 
 > **Code review** series: [1. Goals, process and writing comments](/en/posts/code-review-hieu-qua) · **2. Resolving disagreements and worked reviews**
 
-[Part 1](/en/posts/code-review-hieu-qua) covered goals, a checklist, the process and labelled comments (TODO blocks the merge; NIT, OPTIONAL and FYI don't). This post answers two harder questions: what to do when reviewer and author disagree, and what a real review looks like. The two worked reviews use code from the course (a homestay booking flow in Spring Boot 3, a Redis distributed lock).
+[Part 1](/en/posts/code-review-hieu-qua) covered goals, a checklist, the process and labelled comments (TODO blocks the merge; NIT, OPTIONAL and FYI don't). This post answers two harder questions: what to do when reviewer and author disagree, and what a real review looks like. The two worked reviews use two pieces of code (a homestay booking flow in Spring Boot 3, a Redis distributed lock).
 
 :::summary
 - Disagreement: restate the other side → write pros and cons → set the context → measure/PoC → take it to the team, escalate → disagree and commit + ADR.
@@ -103,7 +103,7 @@ instead of multiplying by hand.
 
 ## 1. Resolving disagreements
 
-**Key idea:** disagreement is normal; you need a process that moves from opinions to facts, then to a decision the whole team follows. The steps are the course's, with concrete practices added.
+**Key idea:** disagreement is normal; you need a process that moves from opinions to facts, then to a decision the whole team follows. Below are the steps, with concrete practices.
 
 1. **Listen to both sides.** Each side summarises the other's argument until the other says "yes, that's my point".
 2. **Analyse pros and cons** of each option, in writing, not just out loud.
@@ -315,7 +315,7 @@ The same codebase has a Redis-based distributed lock service. The full analysis 
 
 ### Exercise 1: Review three solutions to grouping anagrams
 
-**Task** (the session's homework, paraphrased): given an array of lowercase strings (up to 10^4 strings, each up to 100 characters), group the strings that are anagrams of each other, in any order. For example `["eat","tea","tan","ate","nat","bat"]` gives `[eat, tea, ate]`, `[tan, nat]`, `[bat]`; `[""]` gives `[[""]]`. Three people submitted three solutions; review them.
+**Task:** given an array of lowercase strings (up to 10^4 strings, each up to 100 characters), group the strings that are anagrams of each other, in any order. For example `["eat","tea","tan","ate","nat","bat"]` gives `[eat, tea, ate]`, `[tan, nat]`, `[bat]`; `[""]` gives `[[""]]`. Three people submitted three solutions; review them.
 
 ```java
 // Solution A: compare every pair

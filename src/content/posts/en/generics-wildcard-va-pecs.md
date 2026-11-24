@@ -306,7 +306,7 @@ But `List<Integer> x = List.of(1, 2); total(x);` fails, because `x` already has 
 
 ### Exercise 1: Lab 10: inventory with `InventoryItem<T>`
 
-**Task (paraphrased):**
+**Task:**
 
 - An `InventoryItem<T>` class with an ID (numeric or a string SKU), a name and a price, plus a constructor and getters/setters.
 - An `InventoryUtils` class with a generic method `printItemInfo` that prints one item as `ID: ..., Name: ..., Price: ...`, and a generic method `calculateTotalPrice` that sums the prices of a list of items.

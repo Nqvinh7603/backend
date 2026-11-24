@@ -99,7 +99,7 @@ DDoS can only be **mitigated**: L3/L4 goes to a scrubbing provider, L7 is yours.
 
 ### 1.1. How it works and how far HTTPS gets you
 
-An attacker sits in the middle (public Wi-Fi, poisoned DNS, a proxy) and reads or changes traffic. The slides claim that between two backends "HTTPS is not safe at all"; that's overstated. The real risks:
+An attacker sits in the middle (public Wi-Fi, poisoned DNS, a proxy) and reads or changes traffic. You often hear that between two backends "HTTPS is not safe at all"; that's overstated. The real risks:
 
 - Code that **turns off certificate validation**.
 - TLS **terminated in the middle**: a load balancer or gateway decrypts and forwards.
@@ -112,7 +112,7 @@ An attacker sits in the middle (public Wi-Fi, poisoned DNS, a proxy) and reads o
 
 ### 1.3. Replay protection
 
-A replay is capturing a valid request and sending it again unchanged; a signature **doesn't** stop it. The slides suggest a "request id"; that's not enough, because the server would have to remember every id forever.
+A replay is capturing a valid request and sending it again unchanged; a signature **doesn't** stop it. A common suggestion is a "request id"; that's not enough, because the server would have to remember every id forever.
 
 The standard approach, signing both:
 
@@ -151,7 +151,7 @@ Record the nonce before verifying the signature, and an attacker can send junk r
 
 ### 2.1. How it works
 
-The slide example is a login screen that concatenates username and password into the SQL. Enter the username `' OR 1=1 --`:
+The classic example is a login screen that concatenates username and password into the SQL. Enter the username `' OR 1=1 --`:
 
 - the quote closes the string;
 - `OR 1=1` is always true;
@@ -212,7 +212,7 @@ Three variants:
 - **Reflected**: sits in a URL parameter and is echoed into the page.
 - **DOM-based**: client-side JavaScript writes data into `innerHTML`.
 
-The slides say the goal is stealing the session cookie. That undersells it: the script runs with the origin's privileges, **can do anything the user can do**, and can read tokens in `localStorage`.
+You often hear that the goal is stealing the session cookie. That undersells it: the script runs with the origin's privileges, **can do anything the user can do**, and can read tokens in `localStorage`.
 
 :::pitfall[An HttpOnly cookie doesn't stop XSS, it only stops reading the cookie]{level=mid}
 `HttpOnly` hides the session cookie from `document.cookie`. But the script can still call `fetch('/api/transfer', {method: 'POST', credentials: 'include'})` and the browser attaches the cookie for it. Keep it on (it beats a token in `localStorage`), but the XSS defense has to be output encoding and CSP.
@@ -234,7 +234,7 @@ Don't "filter dangerous characters on input": at input time you don't know wheth
 
 ### 3.3. Content Security Policy
 
-CSP (Content Security Policy) is a header telling the browser which scripts may run. The slides describe it as a list of allowed URLs: the old style. Use a **strict CSP** based on nonces:
+CSP (Content Security Policy) is a header telling the browser which scripts may run. It's often described as a list of allowed URLs: the old style. Use a **strict CSP** based on nonces:
 
 ```text
 Content-Security-Policy: script-src 'nonce-R4nd0mPerResponse' 'strict-dynamic'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'
@@ -270,10 +270,10 @@ sequenceDiagram
 
 ### 4.2. Defenses
 
-- **GET never changes state** (the slides call this "stateless GET"): if `GET /delete?id=5` deletes data, an `<img>` tag is enough.
+- **GET never changes state** (sometimes called "stateless GET"): if `GET /delete?id=5` deletes data, an `<img>` tag is enough.
 - **SameSite cookies**: `Lax` (Chrome's default) doesn't send the cookie on cross-site POSTs; `Strict` blocks it even on a clicked link.
 - **CSRF tokens**: tied to the session (synchronizer token), or stored in a cookie and echoed in a header (double-submit). The malicious page can't read it.
-- **Extra layers**: check the `Origin` header; re-prompt for the password/OTP on sensitive actions (from the slides).
+- **Extra layers**: check the `Origin` header; re-prompt for the password/OTP on sensitive actions.
 
 ### 4.3. Spring Security 6 and CSRF
 
@@ -306,7 +306,7 @@ The `csrf.disable()` in many tutorials is only correct for a **pure bearer-token
 
 ## 5. DDoS and rate limiting
 
-**Key idea:** DDoS uses a botnet (hijacked PCs, phones, IoT cameras) to send traffic from thousands of IPs. The slides are right: you can only mitigate it; the network layer goes to a provider, the application layer is yours.
+**Key idea:** DDoS uses a botnet (hijacked PCs, phones, IoT cameras) to send traffic from thousands of IPs. You can only mitigate it; the network layer goes to a provider, the application layer is yours.
 
 | Layer | Attack | Who handles it |
 | --- | --- | --- |
@@ -335,7 +335,7 @@ Bcrypt or Argon2 is tuned so each hash costs around 100 ms of CPU (against offli
 
 ## 6. The OWASP Top 10 mapped to Java/Spring
 
-**Key idea:** the OWASP Top 10 ranks ten common web risk categories; the slides don't name it, but interviews ask about it constantly. The 2021 edition opens with Broken Access Control, Cryptographic Failures, Injection.
+**Key idea:** the OWASP Top 10 ranks ten common web risk categories; interviews ask about it constantly. The 2021 edition opens with Broken Access Control, Cryptographic Failures, Injection.
 
 A memory hook for Spring: A01 ownership checks, A03 bound parameters, A05 don't expose actuator, A06 dependency scanning in CI, A10 host allowlists. A common access-control bug is mass assignment: binding the request straight onto the entity, so a client that adds `role=ADMIN` gets it written; the fix is a form DTO.
 
@@ -427,7 +427,7 @@ An AJAX request getting a 403 means CSRF protection is **working correctly**; th
 
 ### Exercise 1: A safe user search endpoint
 
-Task (paraphrased): find users by a substring of the username, sortable by name or creation date in either direction, using JDBC; it must resist injection in both the filter and the sort, and handle user-typed `%` and `_` correctly.
+Task: find users by a substring of the username, sortable by name or creation date in either direction, using JDBC; it must resist injection in both the filter and the sort, and handle user-typed `%` and `_` correctly.
 
 ::::deep[Solution to exercise 1]
 ```java

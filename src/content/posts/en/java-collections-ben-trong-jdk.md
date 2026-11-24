@@ -129,7 +129,7 @@ Run mode `bad`: the key is not `Comparable`, so the bucket's tree cannot tell le
 
 **Key idea:** `ArrayList` is an array; when it's full it allocates one ~1.5× bigger and copies over. Because growth is geometric, appending is O(1) amortized.
 
-- `new ArrayList<>()` does **not** allocate 10 slots right away. It points at a shared empty array; the first `add` creates the real array with **capacity 10**. The slides' "default is 10" is right about the number, but the allocation is lazy.
+- `new ArrayList<>()` does **not** allocate 10 slots right away. It points at a shared empty array; the first `add` creates the real array with **capacity 10**. The common line "default is 10" is right about the number, but the allocation is lazy.
 - When full: new capacity = `old + (old >> 1)` (≈ 1.5×), then `Arrays.copyOf` moves the elements over.
 - **Amortized** means the average cost over a whole sequence of operations. Total copying over n appends is still O(n), so each append averages O(1). The one `add` that triggers a resize costs O(n): in latency-sensitive code that's a visible spike.
 - If you know the size up front, say so: `new ArrayList<>(expectedSize)` or `ensureCapacity(n)` avoids repeated resizing.
@@ -220,7 +220,7 @@ flowchart LR
 **Key idea:** since Java 21, `List`, `Deque` and `LinkedHashSet` share `getFirst()`, `getLast()`, `reversed()` and friends, so no more `list.get(list.size() - 1)`.
 
 :::til[Java 21 Sequenced Collections: `getFirst()`, `getLast()`, `reversed()`]{level=mid}
-Java 21 (JEP 431) added the `SequencedCollection` interface with `getFirst()`, `getLast()`, `addFirst()`, `addLast()`, `removeFirst()`, `removeLast()` and `reversed()`. `List`, `Deque` and `LinkedHashSet` all get them. The course's build-your-own ArrayList/LinkedList homework asks you to write exactly these methods yourself.
+Java 21 (JEP 431) added the `SequencedCollection` interface with `getFirst()`, `getLast()`, `addFirst()`, `addLast()`, `removeFirst()`, `removeLast()` and `reversed()`. `List`, `Deque` and `LinkedHashSet` all get them. The build-your-own ArrayList/LinkedList exercises below ask you to write exactly these methods yourself.
 :::
 
 ### 1.6. Big-O cheat sheet
@@ -250,17 +250,17 @@ Java 21 (JEP 431) added the `SequencedCollection` interface with `getFirst()`, `
 
 ### Exercise 1: Build your own ArrayList and add more methods
 
-Task: starting from the hand-written ArrayList in the lesson, add `clear`, `contains`, `get`, `indexOf`, `lastIndexOf`, `set`, `trimToSize`, `addFirst`, `addLast`, `removeFirst`, `removeLast`, `getFirst`, `getLast`.
+Task: starting from a basic hand-written ArrayList, add `clear`, `contains`, `get`, `indexOf`, `lastIndexOf`, `set`, `trimToSize`, `addFirst`, `addLast`, `removeFirst`, `removeLast`, `getFirst`, `getLast`.
 
 :::pitfall[A hand-written ArrayList must compare `size` with `array.length`, not a separate `capacity` field]{level=junior}
-In the slides' sample code, the `capacity` field is declared but never assigned, so it's always 0. On the first `add`, `isFull()` returns `true` (0 == 0) and the array is replaced with a **one-element** array. From then on `isFull()` is always `false` (size ≠ 0), so the second `add` throws `ArrayIndexOutOfBoundsException`.
+A common bug: the `capacity` field is declared but never assigned, so it's always 0. On the first `add`, `isFull()` returns `true` (0 == 0) and the array is replaced with a **one-element** array. From then on `isFull()` is always `false` (size ≠ 0), so the second `add` throws `ArrayIndexOutOfBoundsException`.
 
 The fix: compare `size` with `array.length` and drop the `capacity` field. Also use a generic `<E>` instead of `Object`, and throw an exception instead of printing "Index is invalid" and silently carrying on.
 :::
 
 ::::deep[Exercise 1 solution: growth factor and a generic MyArrayList (tested)]
-:::tradeoff[Growth factor: the slides' `size*2+1` vs the JDK's 1.5x]{level=mid}
-The slides grow the array to `size * 2 + 1` in `ensureCapacity`; the JDK uses `old + (old >> 1)` (≈ 1.5×), and the solution below follows the JDK. Both grow **geometrically**, so appending stays O(1) amortized; only the constant differs.
+:::tradeoff[Growth factor: `size*2+1` vs the JDK's 1.5x]{level=mid}
+Many hand-rolled versions grow the array to `size * 2 + 1` in `ensureCapacity`; the JDK uses `old + (old >> 1)` (≈ 1.5×), and the solution below follows the JDK. Both grow **geometrically**, so appending stays O(1) amortized; only the constant differs.
 - **Larger factor (2×)**: fewer copies, but the array can be almost half empty. The `+1` keeps a capacity of 0 from staying stuck at 0.
 - **Smaller factor (1.5×)**: at most about a third wasted, in exchange for copying more often. With a factor below 2, previously freed blocks can eventually add up to fit the new array, so the allocator can reuse them.
 - The real mistake is growing by a **constant** (say `+10` each time): then n appends cost O(n²) copying.
@@ -364,7 +364,7 @@ public class MyArrayList<E> {
     }
 
     @Override
-    public String toString() {             // slide 1.3 "show()": [a, b, c]
+    public String toString() {             // instead of "show()": [a, b, c]
         StringBuilder sb = new StringBuilder("[");
         for (int i = 0; i < size; i++) {
             if (i > 0) sb.append(", ");     // comma only BETWEEN elements
@@ -380,16 +380,16 @@ Quick notes:
 - `System.arraycopy` handles overlapping source and destination correctly, so use it to shift right (insert) and left (remove) instead of a hand-written `for` loop.
 - `getFirst` on an empty list throws `NoSuchElementException`, matching `ArrayList.getFirst()` in Java 21.
 - `Objects.equals` makes `indexOf(null)` work.
-- `toString()` replaces the slides' `show()` (prints `[a, b, c]`): the comma goes **before** every element except the first, so there's no trailing comma. An empty list prints `[]`. Overriding `toString` beats a method that prints to `System.out`, because the string works in logs, tests and the debugger.
+- `toString()` replaces a `show()` method (prints `[a, b, c]`): the comma goes **before** every element except the first, so there's no trailing comma. An empty list prints `[]`. Overriding `toString` beats a method that prints to `System.out`, because the string works in logs, tests and the debugger.
 ::::
 
 ### Exercise 2: Build your own LinkedList and add more methods
 
-Task: starting from the LinkedList in the lesson (singly linked, with `head`, `tail`, `size`), add `clear`, `contains`, `indexOf`, `lastIndexOf`, `set`, `getFirst`, `getLast`.
+Task: starting from a basic hand-written LinkedList (singly linked, with `head`, `tail`, `size`), add `clear`, `contains`, `indexOf`, `lastIndexOf`, `set`, `getFirst`, `getLast`.
 
-::::deep[Exercise 2 solution: bugs in the slides' sample code and MyLinkedList]
+::::deep[Exercise 2 solution: common bugs and MyLinkedList]
 :::pitfall[Common bugs in a hand-written singly linked list]{level=junior}
-The slides' singly linked list (with `head`, `tail`, `size`) has a few instructive bugs:
+A hand-rolled singly linked list (with `head`, `tail`, `size`) often has a few instructive bugs:
 - `addLast` calls `get(size - 1)` to find the last node (O(n)) even though `tail` is right there (O(1)).
 - `removeLast` on a one-element list calls `get(-1)` → returns `null` → `NullPointerException`.
 - `remove(i)` finds `Node(i-1)` and then walks from the head again to find `Node(i+1)`, which is simply `node(i-1).next.next`. Removing the last node through the "middle" branch doesn't update `tail`.
@@ -397,7 +397,7 @@ The slides' singly linked list (with `head`, `tail`, `size`) has a few instructi
 - The `Node` class has no `Node(e)` constructor, yet the code calls `new Node(e)`.
 :::
 
-Smaller things still worth knowing: the method name `removeFist` is a typo; `get(n)` with an out-of-range `n` silently returns `null` instead of throwing; `add(i, e)` with `i > size` silently appends instead of failing; `remove(i)` with `i >= size` corrupts the list. The solution below checks the index and throws `IndexOutOfBoundsException` in all of these cases.
+Smaller things still worth knowing: `get(n)` with an out-of-range `n` silently returns `null` instead of throwing; `add(i, e)` with `i > size` silently appends instead of failing; `remove(i)` with `i >= size` corrupts the list. The solution below checks the index and throws `IndexOutOfBoundsException` in all of these cases.
 
 ```java
 import java.util.NoSuchElementException;

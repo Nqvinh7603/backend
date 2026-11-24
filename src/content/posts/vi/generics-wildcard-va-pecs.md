@@ -306,7 +306,7 @@ Nhưng `List<Integer> x = List.of(1, 2); total(x);` thì lỗi, vì `x` đã có
 
 ### Bài 1: Lab 10: kho hàng với `InventoryItem<T>`
 
-**Đề (diễn đạt lại):**
+**Đề:**
 
 - Class `InventoryItem<T>` có mã (số hoặc SKU chuỗi), tên, giá, constructor và getter/setter.
 - Class tiện ích `InventoryUtils` có generic method `printItemInfo` in một item theo dạng `ID: ..., Name: ..., Price: ...`, và generic method `calculateTotalPrice` tính tổng giá của một list item.

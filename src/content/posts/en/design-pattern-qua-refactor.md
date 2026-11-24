@@ -118,7 +118,7 @@ public PricingService(List<DiscountPolicy> all) {
 
 **Key idea:** each pattern goes through four questions: what's the smell, how do we refactor, what do we gain, what do we pay. Every pattern has a price.
 
-Usually gained: new variants without editing existing code (the Open/Closed Principle — open for extension, closed for modification) and parts you can test in isolation. Usually paid: more classes, another layer of indirection (one more interface to jump through before the real code), logic spread over more files. The examples come from the course's sample code, rewritten as my own code that runs on JDK 21.
+Usually gained: new variants without editing existing code (the Open/Closed Principle — open for extension, closed for modification) and parts you can test in isolation. Usually paid: more classes, another layer of indirection (one more interface to jump through before the real code), logic spread over more files. The example code runs on JDK 21.
 
 | Smell | Pattern usually used to fix it | Post |
 | --- | --- | --- |
@@ -142,7 +142,7 @@ An interface with one implementation, a factory that only returns one type, a st
 
 The v0 code holds an `online` flag and every method branches on it. Adding a "Wi-Fi only" mode means editing a class that already works, which breaks Open/Closed.
 
-::::deep[The four drawbacks of v0, as listed by the sample repo's author]
+::::deep[The four drawbacks of v0]
 - Every call re-checks the network status.
 - Business logic is tied to the network mode.
 - The `if/else` keeps growing (sync, retry, conflict handling and progress reporting all branch).
@@ -219,12 +219,12 @@ dry-run, would sync: logs
 
 **Key idea:** the "which strategy?" decision still has to happen somewhere; put it in **exactly one place**, never repeated at every call site.
 
-In the sample repo, after the refactor, `main` still checks the network itself and calls `setSyncStrategy`, repeated every time the status changes. There are three sensible places for the decision:
+After the refactor, `main` still checks the network itself and calls `setSyncStrategy`, repeated every time the status changes. There are three sensible places for the decision:
 
 :::tradeoff[Picking the strategy at startup, per request, or on state change]{level=mid}
 - **At startup, from configuration** (`@ConditionalOnProperty`, profiles): simplest, no runtime cost, but changing the behaviour needs a deploy or restart.
 - **From request data**: a registry looked up by key (listing type, carrier, promo code), see section 2.5 and [part 4](/en/posts/adapter-va-factory-pattern). Flexible, but you must handle unknown keys and check the configuration is complete at startup.
-- **When system state changes** (network, a feature flag): the object owning the state notifies whoever cares, i.e. Observer; the sample repo goes that way in [part 3](/en/posts/observer-pattern-va-spring-event). Reacts immediately, but you need thread safety when the strategy is swapped mid-flight.
+- **When system state changes** (network, a feature flag): the object owning the state notifies whoever cares, i.e. Observer; [part 3](/en/posts/observer-pattern-va-spring-event) goes that way. Reacts immediately, but you need thread safety when the strategy is swapped mid-flight.
 
 What to avoid: repeating the decision at every call site; the old smell has just moved.
 :::
@@ -247,7 +247,7 @@ Shared strategies should be **stateless** (data only comes in through parameters
 
 **Key idea:** a strategy with a single method is a functional interface, so a lambda is a strategy, and combining strategies is just ordinary code.
 
-Take booking discounts (the sample repo has a `DiscountService` giving 5% off stays of 3 nights or more):
+Take booking discounts (a `DiscountService` giving 5% off stays of 3 nights or more):
 
 ```java
 @FunctionalInterface
@@ -349,7 +349,7 @@ When two elements share a key, `toMap(keyFn, valueFn)` / `toUnmodifiableMap` thr
 
 ### Exercise 1: Refactor shipping fees into Strategy
 
-**Task (paraphrased):** a method computes shipping fees with `if/else` for three carriers: express charges 30,000 VND + 8,000/kg; economy charges 15,000 + 500/km and is free for orders of 500,000 or more; in-store pickup is free. Turn it into Strategy chosen by carrier, so a new carrier needs no edits to existing code and missing configuration is caught at startup. Results must match the old code exactly.
+**Task:** a method computes shipping fees with `if/else` for three carriers: express charges 30,000 VND + 8,000/kg; economy charges 15,000 + 500/km and is free for orders of 500,000 or more; in-store pickup is free. Turn it into Strategy chosen by carrier, so a new carrier needs no edits to existing code and missing configuration is caught at startup. Results must match the old code exactly.
 
 ::::deep[Solution to Exercise 1: an EnumMap registry that checks duplicates and gaps]
 ```java

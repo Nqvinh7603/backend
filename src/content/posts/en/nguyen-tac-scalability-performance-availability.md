@@ -126,7 +126,7 @@ Remove the retry (`proxy_next_upstream off`, `max_fails=0`) and kill instance 2 
 
 **Key idea:** set goals first, know every technology's limits, accept trade-offs, avoid premature optimization and over-engineering. Most design decisions pick one side of a few familiar trade-off pairs.
 
-The course's foundational principles:
+Foundational principles:
 
 - **Define goals first** (with numbers, see [the interview process](/en/posts/phong-van-system-design-quy-trinh-va-yeu-cau)).
 - **Know the limits:** every technology has them, even the "great" ones. Compare those limits with your needs.
@@ -150,7 +150,7 @@ Many trade-offs aren't choices but can be **resolved** by separating a coupling 
 
 **Key idea:** in a distributed system, network partitions will happen, so CAP really asks: **during a partition, do you return an error (keep C) or return possibly stale data (keep A)?** PACELC adds: with no partition, you still choose between low latency and consistency.
 
-The slide states CAP as "at most two of three", which invites the misreading that you can "pick CA". The three letters:
+CAP is often stated as "at most two of three", which invites the misreading that you can "pick CA". The three letters:
 
 - **C (consistency):** every read sees the latest write, as if there were a single copy (linearizability).
 - **A (availability):** every request to a live node gets a non-error response.
@@ -238,7 +238,7 @@ At the communication layer: non-blocking, batching, compression, a compact seria
 Four bottleneck groups to check: **CPU** (context switches, I/O wait), **memory** (size, swapping), **disk** (IOPS depend on hardware, sequential writes are far faster than random, fragmentation), **network** (bandwidth, I/O model). How to measure each is in the [I/O model](/en/posts/io-model-epoll-va-file-descriptor) post.
 
 :::pitfall["Sequential is always faster than concurrent" only holds for pure CPU work]{level=mid}
-The slide says: on one core, running A then B is always faster than interleaving them, because interleaving costs context switches. True when A and B **only use CPU**. If A waits 45 ms on the database out of every 50 ms, running sequentially leaves the CPU idle 90% of the time; interleaving lets B use the CPU while A waits, and the total time is much shorter. The right lesson: **threads for CPU-bound work shouldn't exceed the core count**, while I/O-bound work needs concurrency.
+You often hear: on one core, running A then B is always faster than interleaving them, because interleaving costs context switches. True when A and B **only use CPU**. If A waits 45 ms on the database out of every 50 ms, running sequentially leaves the CPU idle 90% of the time; interleaving lets B use the CPU while A waits, and the total time is much shorter. The right lesson: **threads for CPU-bound work shouldn't exceed the core count**, while I/O-bound work needs concurrency.
 :::
 
 ::::deep[Why p99, and how tail latency multiplies under fan-out]
@@ -276,7 +276,7 @@ flowchart LR
 ```
 
 :::tradeoff[Redundancy costs money, and "sacrifice a pawn to save the rook"]{level=senior}
-Redundancy means paying for machines that wait: two availability zones nearly double the cost, and multiple regions add consistency problems on top. The course sums up the rest with a chess saying: **sacrifice a pawn to save the rook**. Under overload, switch off recommendations, reviews and viewing history to keep ordering and payment alive. Decide in advance which features are the "pawns" and give them a switch (feature flag), instead of debating it mid-incident.
+Redundancy means paying for machines that wait: two availability zones nearly double the cost, and multiple regions add consistency problems on top. The rest fits in a chess saying: **sacrifice a pawn to save the rook**. Under overload, switch off recommendations, reviews and viewing history to keep ordering and payment alive. Decide in advance which features are the "pawns" and give them a switch (feature flag), instead of debating it mid-incident.
 :::
 
 The availability of a dependency chain **multiplies**: gateway 99.95%, service 99.9%, database 99.95% in series → 0.9995 × 0.999 × 0.9995 ≈ 99.8%. Two independent 99.9% copies in parallel → 1 − 0.001² = 99.9999%. That's why every synchronous dependency you add is an availability debt.
@@ -301,7 +301,7 @@ Old technology has many "known unknowns" (documented bugs with workarounds) and 
 
 ### Exercise 1: Availability of a call chain
 
-**Task (my own):** an order request passes through an API gateway (99.95%), the order service (99.9%), synchronously calls the inventory service (99.9%) and the payment service (99.5%), and all share one PostgreSQL (99.95%). Compute the availability of the ordering flow and propose how to get it above 99.9%.
+**Task:** an order request passes through an API gateway (99.95%), the order service (99.9%), synchronously calls the inventory service (99.9%) and the payment service (99.5%), and all share one PostgreSQL (99.95%). Compute the availability of the ordering flow and propose how to get it above 99.9%.
 
 ::::deep[Solution to exercise 1]
 In series, so multiply: 0.9995 × 0.999 × 0.999 × 0.995 × 0.9995 ≈ **0.9920**, i.e. ~99.2%, about 70 hours of downtime a year. The main culprit is payment at 99.5%.
@@ -317,7 +317,7 @@ Lesson: the number of services called synchronously in one request is the first 
 
 ### Exercise 2: Choosing C or A for three features
 
-**Task (my own):** during a partition, should each feature favour consistency or availability? (a) shopping cart, (b) wallet balance, (c) like counter.
+**Task:** during a partition, should each feature favour consistency or availability? (a) shopping cart, (b) wallet balance, (c) like counter.
 
 ::::deep[Solution to exercise 2]
 - **(a) Shopping cart: A.** Let items be added even if replicas aren't in sync and merge later (union of the two carts). Losing an add-to-cart is much worse than a duplicated item. This is the classic Amazon Dynamo example.

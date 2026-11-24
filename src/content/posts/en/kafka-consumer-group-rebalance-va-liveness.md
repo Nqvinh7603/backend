@@ -117,7 +117,7 @@ try {
 - **Why on the client**: adding or changing a strategy (even a custom assignor) needs no broker upgrade. KIP-848 reverses this decision (section 5).
 
 :::pitfall[The Java consumer doesn't create a random group when `group.id` is missing]{level=junior}
-The slides say a consumer without a group name creates a random group. That's the behaviour of **`kafka-console-consumer`** (the CLI generates `console-consumer-xxxxx`). A Java `KafkaConsumer` calling `subscribe()` without a `group.id` throws `InvalidGroupIdException`. You can still read without a group via `assign()` (you pick partitions yourself), but you can't commit offsets and there's no rebalancing. So "every consumer must belong to a group" is only true with `subscribe()`.
+You often hear that a consumer without a group name creates a random group. That's the behaviour of **`kafka-console-consumer`** (the CLI generates `console-consumer-xxxxx`). A Java `KafkaConsumer` calling `subscribe()` without a `group.id` throws `InvalidGroupIdException`. You can still read without a group via `assign()` (you pick partitions yourself), but you can't commit offsets and there's no rebalancing. So "every consumer must belong to a group" is only true with `subscribe()`.
 :::
 
 ## 2. The classic protocol: JoinGroup, SyncGroup and eager rebalancing
@@ -232,7 +232,7 @@ Under the new protocol, `partition.assignment.strategy`, `session.timeout.ms` an
 
 **Key idea:** Kafka checks two different things. Heartbeats (a background thread) answer "is the process alive"; the gap between two `poll()` calls answers "is it making progress". Failing either gets you kicked out of the group.
 
-Liveness (something good eventually happens: records eventually get processed) pairs with **safety** (something bad never happens). The slides give "at least one consumer per partition" as the safety property; it should be **at most one** consumer in the group owning a partition, plus order kept within a partition.
+Liveness (something good eventually happens: records eventually get processed) pairs with **safety** (something bad never happens). A common definition gives "at least one consumer per partition" as the safety property; it should be **at most one** consumer in the group owning a partition, plus order kept within a partition.
 
 | Check | Who does it | Settings (default) | Fails when |
 | --- | --- | --- | --- |

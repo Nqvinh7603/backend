@@ -140,7 +140,7 @@ sequenceDiagram
 ```
 
 :::pitfall[System call không phải là "ngắt" phần cứng]{level=mid}
-Slide của khoá học nói "gọi system call thì sinh ra interrupt". Điều đó chỉ đúng với Linux 32-bit cũ dùng `int 0x80` (ngắt mềm). Trên x86-64, glibc dùng lệnh `syscall`: CPU nhảy thẳng vào điểm vào của kernel, không qua bảng ngắt.
+Hay gặp câu "gọi system call thì sinh ra interrupt". Điều đó chỉ đúng với Linux 32-bit cũ dùng `int 0x80` (ngắt mềm). Trên x86-64, glibc dùng lệnh `syscall`: CPU nhảy thẳng vào điểm vào của kernel, không qua bảng ngắt.
 
 Chính xác hơn là một **trap** (chuyển chế độ do chương trình yêu cầu), khác với **interrupt** do phần cứng gửi tới (card mạng có gói tin, timer hết time slice). Khi đọc số liệu: cột `in` của `vmstat` là ngắt phần cứng, không phải số system call.
 :::
@@ -162,7 +162,7 @@ Ngoại lệ: trên một số máy ảo, clocksource không hỗ trợ vDSO và
 ::::deep[Bốn đặc điểm thiết kế của Linux và so sánh monolithic, microkernel, hybrid]
 - **Multitasking**: nhiều tác vụ luân phiên dùng CPU.
 - **SMP**: mọi CPU ngang hàng, đều chạy được code kernel và code ứng dụng, dùng chung bộ nhớ.
-- **ELF**: định dạng file thực thi và thư viện. Tên đúng là **Executable and Linkable Format** (slide ghi nhầm "Executable File Link Format"). `file $(which java)` in ra `ELF 64-bit`.
+- **ELF**: định dạng file thực thi và thư viện. Tên đúng là **Executable and Linkable Format** (hay bị ghi nhầm là "Executable File Link Format"). `file $(which java)` in ra `ELF 64-bit`.
 - **Monolithic kernel**: scheduler, quản lý bộ nhớ, file system, network stack, driver đều chạy trong kernel mode.
 
 :::tradeoff[Monolithic, microkernel và hybrid kernel]{level=mid}
@@ -268,7 +268,7 @@ Từ 2007 đến Linux 6.5 là **CFS**: mỗi task có `vruntime` (thời gian �
 
 **Load average** là số task trung bình đang chạy hoặc chờ CPU, và trên Linux tính cả task `D` (chờ đĩa, không ngắt được). Vì thế load 40 trên máy 8 core mà CPU rảnh thường là nghẽn đĩa hoặc NFS: xem cột `wa` và `b` của `vmstat`, rồi `iostat -x 1`.
 
-**Concurrency** là nhiều việc cùng tiến triển (có thể luân phiên trên một core); **parallelism** là nhiều việc chạy cùng lúc trên nhiều core. Slide nêu nguyên tắc: *trên một core, chạy A rồi B luôn nhanh hơn chạy xen kẽ*. Nguyên tắc này chỉ đúng một nửa.
+**Concurrency** là nhiều việc cùng tiến triển (có thể luân phiên trên một core); **parallelism** là nhiều việc chạy cùng lúc trên nhiều core. Hay gặp nguyên tắc: *trên một core, chạy A rồi B luôn nhanh hơn chạy xen kẽ*. Nguyên tắc này chỉ đúng một nửa.
 
 :::tradeoff[Tuần tự hay chia time slice trên ít core]{level=mid}
 **Đúng** với việc thuần CPU, đo bằng tổng thời gian và thời gian hoàn thành trung bình: chia nhỏ không bớt việc, chỉ thêm context switch và làm nguội cache. Ở bài tập 2 (16 việc trên 1 CPU), tổng gần bằng nhau nhưng xen kẽ làm việc đầu xong sau ~450 ms thay vì ~50 ms, trung bình ~800 ms thay vì ~440 ms.

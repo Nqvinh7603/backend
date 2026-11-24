@@ -11,7 +11,7 @@ tags: [json-column, online-ddl, data-types, database-view, materialized-view]
 
 > **Data modeling** series: [1. The data modeling process](/en/posts/quy-trinh-data-modeling-va-table-template) · **2. JSON columns, online DDL, data types and views** · [3. Case studies: translations, ordering, calendars and reports](/en/posts/data-modeling-case-study-da-ngon-ngu-sap-xep-lich)
 
-A schema never stands still: new attributes every sprint, tables growing to hundreds of millions of rows, views appearing "to keep things tidy". Afterwards you'll know when to extend a schema with a JSON column or a real one, how to change it without downtime, which types to pick for strings, numbers, money and time, and where views belong. The original slides target older MySQL, so each piece of advice is re-checked on MySQL 8.4 and PostgreSQL 16 (Docker on Apple Silicon, so read the numbers as ratios).
+A schema never stands still: new attributes every sprint, tables growing to hundreds of millions of rows, views appearing "to keep things tidy". Afterwards you'll know when to extend a schema with a JSON column or a real one, how to change it without downtime, which types to pick for strings, numbers, money and time, and where views belong. A lot of familiar advice was written for older MySQL, so each piece of advice is re-checked on MySQL 8.4 and PostgreSQL 16 (Docker on Apple Silicon, so read the numbers as ratios).
 
 Read first: [part 1](/en/posts/quy-trinh-data-modeling-va-table-template) for the table template and its `data` JSON column, and [the database basics post](/en/posts/database) for MySQL's three ALTER algorithms.
 
@@ -111,9 +111,9 @@ A **view** stores only the query. It's fast when the database can merge it into 
 
 ## 1. Extending a schema: JSON columns, spare columns and online DDL
 
-**Key idea:** the slides proposed JSON columns and spare columns because of three limits of old MySQL. MySQL 8 and PostgreSQL removed them all, so now you just add real columns through migrations and keep JSON for the sparse part.
+**Key idea:** JSON columns and spare columns used to be proposed because of three limits of old MySQL. MySQL 8 and PostgreSQL removed them all, so now you just add real columns through migrations and keep JSON for the sparse part.
 
-| Old MySQL problem | The slides' answer | Today |
+| Old MySQL problem | The old answer | Today |
 | --- | --- | --- |
 | Adding a column locked the table (downtime) | a `data JSON` column, so new attributes need no `ALTER` | `INSTANT` (MySQL 8), metadata change (PG 11+) |
 | No indexes on JSON expressions | **pre-create spare columns** `c1 VARCHAR(200)`, `c2`, …, `c6 INT` and document what each means | generated column, expression index, GIN |
@@ -172,7 +172,7 @@ Spare columns leave meaningless names, types guessed wrong, confusing ORM mappin
 
 :::tradeoff[Put a new attribute into the JSON column or make it a real column]{level=senior}
 - **A real column** when the attribute is used for filtering, joining or sorting, needs constraints (`NOT NULL`, `CHECK`, FK), or is on most rows. The database knows its type, keeps accurate statistics for the planner and stores it compactly.
-- **The JSON column** for sparse attributes that vary by record type (sales-channel metadata, per-tenant settings), or data that is only read and displayed whole. The slides say "leverage JSON if possible"; I'd refine that to "leverage JSON for the sparse, rarely queried part".
+- **The JSON column** for sparse attributes that vary by record type (sales-channel metadata, per-tenant settings), or data that is only read and displayed whole. You often hear "leverage JSON if possible"; I'd refine that to "leverage JSON for the sparse, rarely queried part".
 - **In between:** an occasional filter gets a generated column or an expression index; once it becomes a primary filter, promote it to a real column.
 - **Signs of overuse:** `data->>'...'` all over `WHERE`, nobody knows which keys exist, every row has a different shape. Then you need JSON Schema in the application or `CHECK (jsonb_typeof(...))`.
 :::
@@ -180,7 +180,7 @@ Spare columns leave meaningless names, types guessed wrong, confusing ORM mappin
 **Online DDL** (changing the schema while reads and writes continue) handles adding indexes; PostgreSQL uses `CREATE INDEX CONCURRENTLY`. External tools such as `pt-online-schema-change` (trigger-based) and `gh-ost` (reads the binlog, no triggers) remain useful when an operation only runs as `COPY` or you need to throttle it. The three ALTER algorithms and expand/contract are in [the database basics post](/en/posts/database).
 
 :::pitfall[An "online" ALTER can still freeze a whole table because of the metadata lock]{level=senior}
-A **metadata lock** is a lock on the table's definition. Even `INSTANT` or `INPLACE, LOCK=NONE` needs an exclusive metadata lock for a moment at the start and end (the slides call it "a small lock at the end").
+A **metadata lock** is a lock on the table's definition. Even `INSTANT` or `INPLACE, LOCK=NONE` needs an exclusive metadata lock for a moment at the start and end (often called "a small lock at the end").
 
 If a long transaction is touching the table (a 10-minute report, a session that forgot to commit), the ALTER waits, and every new query queues behind it: the whole table stalls. PostgreSQL does the same with `ACCESS EXCLUSIVE`.
 
@@ -189,11 +189,11 @@ Prevention: set a short `lock_wait_timeout` (MySQL) or `lock_timeout` (PostgreSQ
 
 ## 2. Choosing data types
 
-**Key idea:** the slides' three rules still hold: **smaller is usually better**, **simple is good**, **avoid NULL when you can**. Two corrections: the time zone behaviour of `TIMESTAMP`/`DATETIME`, and "avoid NULL" doesn't mean inventing fake values.
+**Key idea:** the three familiar rules still hold: **smaller is usually better**, **simple is good**, **avoid NULL when you can**. Two corrections: the time zone behaviour of `TIMESTAMP`/`DATETIME`, and "avoid NULL" doesn't mean inventing fake values.
 
 | Family | Pick | Note |
 | --- | --- | --- |
-| Strings | `VARCHAR` for short, often-read strings; `TEXT` for logs, comments | the criterion is length and query pattern, not update frequency as the slides say |
+| Strings | `VARCHAR` for short, often-read strings; `TEXT` for logs, comments | the criterion is length and query pattern, not update frequency as is often said |
 | Integers | the smallest type that fits; `BIGINT` from day one for ids that may grow | `INT(1)` = `INT(11)`, the number is only a display width |
 | Money | `DECIMAL(p, s)` or integers in the smallest unit | never `FLOAT`/`DOUBLE` |
 | Time | store UTC, with fractional seconds | MySQL's `TIMESTAMP` stops at 2038 |
@@ -225,10 +225,10 @@ new BigDecimal("100.00").divide(new BigDecimal("3"), 2, RoundingMode.HALF_EVEN);
 
 In the database use `DECIMAL` or integers, as in the [flight booking schema](/en/posts/dat-ve-may-bay-booking-ledger-lich-su). The last line is a reminder: splitting money still needs a rounding rule and a home for the remainder (100.00 split three ways means one person pays 33.34).
 
-**Time.** The slides compare MySQL's `TIMESTAMP` and `DATETIME` but get the time zone part backwards:
+**Time.** Many comparisons of MySQL's `TIMESTAMP` and `DATETIME` get the time zone part backwards:
 
 :::pitfall[In MySQL, TIMESTAMP is the type that depends on time_zone, not DATETIME]{level=mid}
-The slides say `DATETIME` "depends on the time zone"; it's the other way round. `TIMESTAMP` is converted from the session `time_zone` to UTC on write and back on read; `DATETIME` stores the value as given and knows nothing about zones.
+You often hear that `DATETIME` "depends on the time zone"; it's the other way round. `TIMESTAMP` is converted from the session `time_zone` to UTC on write and back on read; `DATETIME` stores the value as given and knows nothing about zones.
 
 - MySQL 8.4: write `'2026-11-18 09:00:00'` into both columns with `time_zone = '+07:00'`, read with `'+00:00'`: `TIMESTAMP` returns `02:00`, `DATETIME` still says `09:00`.
 - `TIMESTAMP` stops at 2038: writing `'2038-01-19 03:14:08'` (UTC) fails with error 1292.
@@ -237,15 +237,15 @@ The slides say `DATETIME` "depends on the time zone"; it's the other way round. 
 For data that lives past 2038 (contracts, installment plans, warranties), don't use `TIMESTAMP`.
 :::
 
-The slides also suggest: store fractional seconds (`TIMESTAMP(3)`), also store the time zone when a moment is tied to a place (a doctor's appointment, a departure time), and run the JVM, OS and database in UTC. `timestamptz`, `Instant` and DST are covered in [dates and times in the backend](/en/posts/datetime-timezone-cho-backend) and [storing dates in the database and JSON](/en/posts/luu-ngay-gio-trong-database-va-json).
+A few suggestions worth following: store fractional seconds (`TIMESTAMP(3)`), also store the time zone when a moment is tied to a place (a doctor's appointment, a departure time), and run the JVM, OS and database in UTC. `timestamptz`, `Instant` and DST are covered in [dates and times in the backend](/en/posts/datetime-timezone-cho-backend) and [storing dates in the database and JSON](/en/posts/luu-ngay-gio-trong-database-va-json).
 
-**NULL.** The slides (following High Performance MySQL) advise against nullable columns because they complicate indexes, statistics and comparisons. But don't invent fake values (`'1970-01-01'`, `-1`, an empty string) for unknown data: counts, averages and comparisons silently go wrong. The `paid_at` of an unpaid order should be `NULL`.
+**NULL.** High Performance MySQL advises against nullable columns because they complicate indexes, statistics and comparisons. But don't invent fake values (`'1970-01-01'`, `-1`, an empty string) for unknown data: counts, averages and comparisons silently go wrong. The `paid_at` of an unpaid order should be `NULL`.
 
 ## 3. Views: convenient, and easy to be fooled by
 
 **Key idea:** a view stores only a query; the data stays in the base tables. It's fast when the database can fold it into your query, and surprisingly slow when it must compute the whole view first (a `GROUP BY` view that gets joined).
 
-The slides' example: `CREATE VIEW simple_bookings AS SELECT book_ref, date(book_date), total_amount FROM bookings`. MySQL runs a view with one of two algorithms:
+An example: `CREATE VIEW simple_bookings AS SELECT book_ref, date(book_date), total_amount FROM bookings`. MySQL runs a view with one of two algorithms:
 
 - **MERGE** (the default when possible): merges the user's query with the view definition into one statement on the base tables, so indexes can be used.
 - **TEMPTABLE**: computes the view into a temporary table, then runs the user's query on it. Required when the view has `GROUP BY`, `DISTINCT`, aggregates, `LIMIT` or `UNION`. Forcing `ALGORITHM=MERGE` only earns warning 1354 and MySQL still uses TEMPTABLE.
@@ -295,13 +295,13 @@ REFRESH MATERIALIZED VIEW CONCURRENTLY mv_post_count;  -- 417 ms, readers not bl
 
 A plain `REFRESH` locks out readers for the whole run; `CONCURRENTLY` doesn't, but it's slower because it diffs row by row. The data is stale until the next refresh: fine for reports, not for balances.
 
-The three uses of views from the slides:
+The three uses of views:
 
 1. **Simplifying complex queries** (joins, functions): handy for analysts; in application code I keep queries in the repository, where they're easy to read and test.
 2. **A security layer**: HR sees profiles, accounting sees balances. In PostgreSQL a view runs with its **owner's** privileges by default, so picking the mode is a deliberate security decision.
 3. **Backward compatibility**: rename the table `user` to `account` and create a view `user` over `account` so old code keeps working.
 
-Simple views (one table, no aggregation) are **updatable** in both databases. The slides advise against it; if you do, add `WITH CHECK OPTION` so nobody can write rows outside the view's condition.
+Simple views (one table, no aggregation) are **updatable** in both databases. The usual advice is not to use them; if you do, add `WITH CHECK OPTION` so nobody can write rows outside the view's condition.
 
 ::::deep[Testing view privileges and WITH CHECK OPTION on PostgreSQL 16]
 - **Owner's privileges:** a role `hr` with no privilege on the `author` table still read 100,000 rows through the view.
@@ -361,7 +361,7 @@ Writing it with `LATERAL` (or a correlated subquery in the `SELECT` list) turns 
 - Explain why spare columns `c1..c6` once made sense and why they're an anti-pattern now.
 - Know when an attribute goes into JSON versus a real column, and how to index a JSON field on MySQL and PostgreSQL.
 - Explain why an "online" ALTER can still stall a table, and how to prevent it.
-- Know which types to use for money and time, and point out what the slides got wrong about `TIMESTAMP`/`DATETIME`.
+- Know which types to use for money and time, and point out the common misconception about `TIMESTAMP`/`DATETIME`.
 - Explain when a view can use an index and when it's computed in full; know the privilege trap of PostgreSQL views.
 
 ## Interview questions

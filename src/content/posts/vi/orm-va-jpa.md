@@ -124,7 +124,7 @@ flowchart LR
 
 - **Driver** lo: giao thức, bảo mật (xác thực, TLS), xử lý lỗi (mã lỗi, mất kết nối), hiệu năng (prepared statement, nén, batch).
 - **JDBC**: `Connection`, `PreparedStatement`, `ResultSet`. Mỗi DB có driver riêng (`mysql-connector-j`, `postgresql`).
-- **Connection pool** (slide không nhắc nhưng production luôn có; Spring Boot mặc định dùng **HikariCP**): mở TCP + xác thực tốn vài ms đến vài chục ms, nên pool giữ sẵn kết nối để dùng lại. Pool quá nhỏ thì request chờ, quá lớn thì DB quá tải.
+- **Connection pool** (ít được nhắc nhưng production luôn có; Spring Boot mặc định dùng **HikariCP**): mở TCP + xác thực tốn vài ms đến vài chục ms, nên pool giữ sẵn kết nối để dùng lại. Pool quá nhỏ thì request chờ, quá lớn thì DB quá tải.
 
 JDBC thuần: tự viết SQL, tự map `ResultSet`, tự quản lý kết nối, lặp lại hàng trăm lần. Đó là lý do ORM ra đời:
 
@@ -275,7 +275,7 @@ public class Course {
 | Không `final` (class và method) | Hibernate tạo proxy (subclass) cho lazy loading |
 
 :::tradeoff[Chiến lược sinh id trong JPA: `IDENTITY` vs `SEQUENCE` vs `UUID`]{level=mid}
-Slide nói `@GeneratedValue` "để xác định trường tự động tăng"; chính xác là nó **chọn chiến lược sinh id**:
+Hay gặp câu `@GeneratedValue` "để xác định trường tự động tăng"; chính xác là nó **chọn chiến lược sinh id**:
 
 - `IDENTITY`: auto-increment của DB, phổ biến với MySQL. Hibernate phải INSERT ngay để biết id, nên **tắt JDBC batch insert**.
 - `SEQUENCE`: sequence của DB (PostgreSQL, Oracle). Hibernate lấy trước một khối id (pooled optimizer, `allocationSize=50`) nên batch được. Tốt nhất khi DB hỗ trợ. MySQL không có sequence, Hibernate giả lập bằng bảng, chậm.
@@ -313,7 +313,7 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
 
 - Implementation là một proxy dựa trên `SimpleJpaRepository`, có sẵn `save`, `findById`, `findAll`, `deleteById`, phân trang, sắp xếp.
 - **Derived query**: Spring Data phân tích tên như `findByStatus` thành JPQL.
-- Slide bảo đánh dấu `@Repository`; với interface kế thừa `JpaRepository` thì **không cần** (Spring Data tự phát hiện, exception translation có sẵn). `@Repository` chỉ cần cho class DAO tự viết.
+- Hay gặp lời khuyên đánh dấu `@Repository`; với interface kế thừa `JpaRepository` thì **không cần** (Spring Data tự phát hiện, exception translation có sẵn). `@Repository` chỉ cần cho class DAO tự viết.
 - `save()` gọi `persist` khi entity được coi là mới (thường là id `null`), ngược lại gọi `merge`, tức copy **toàn bộ** state lên dòng DB. Bind form thẳng vào entity rồi `save()` là cột nào không có trên form thành `null`.
 
 :::pitfall[Derived query `deleteBy...` load từng entity rồi xoá từng câu]{level=mid}
@@ -358,7 +358,7 @@ public class CourseService {
 }
 ```
 
-Slide dùng `@Autowired` trên field; nên dùng **constructor injection**: field `final` được, không có trạng thái "chưa inject", test không cần Spring, class quá nhiều dependency lộ ngay ở constructor. Có một constructor thì không cần `@Autowired`. Xem [IoC và Dependency Injection](/posts/ioc-va-dependency-injection).
+Nhiều ví dụ dùng `@Autowired` trên field; nên dùng **constructor injection**: field `final` được, không có trạng thái "chưa inject", test không cần Spring, class quá nhiều dependency lộ ngay ở constructor. Có một constructor thì không cần `@Autowired`. Xem [IoC và Dependency Injection](/posts/ioc-va-dependency-injection).
 
 ### 3.5. Các tầng: Controller, DTO, Service, Repository, Entity
 
@@ -498,14 +498,14 @@ Với quan hệ lazy, `course.getTeacher()` trả về một **proxy** (subclass
 
 ## Bài tập
 
-Các bài tập của ba buổi ORM đều xây trên pet project **E-Learning** (một bản khoá học khác dùng đề **quản lý khách sạn** với Hotel, Room, Employee; cách làm giống hệt). Đề đầy đủ ở bài [Pet project thực hành](/posts/pet-project-thuc-hanh).
+Các bài tập của cụm bài ORM đều xây trên pet project **E-Learning** (đề **quản lý khách sạn** với Hotel, Room, Employee cũng làm được; cách làm giống hệt). Đề đầy đủ ở bài [Pet project thực hành](/posts/pet-project-thuc-hanh).
 
 ### Bài 1: Tạo entity cho các bảng
 
-**Yêu cầu (diễn đạt lại):** với mỗi bảng trong thiết kế database của pet project, tạo một entity tương ứng.
+**Yêu cầu:** với mỗi bảng trong thiết kế database của pet project, tạo một entity tương ứng.
 
 ::::deep[Lời giải Bài 1: danh sách entity và entity `Teacher`]
-Theo schema E-Learning của khoá (dựng lại đầy đủ ở [bài 3 của cụm](/posts/jpa-anh-xa-e-learning-va-json)), tạo `User`, `FullName`, `Admin`, `Teacher`, `Course`, `Chapter`, `Lesson`, `UserCourse`, `UserCourseLesson`, `Address`.
+Theo schema E-Learning (dựng lại đầy đủ ở [bài 3 của cụm](/posts/jpa-anh-xa-e-learning-va-json)), tạo `User`, `FullName`, `Admin`, `Teacher`, `Course`, `Chapter`, `Lesson`, `UserCourse`, `UserCourseLesson`, `Address`.
 
 - Mỗi entity có `@Id` + `@GeneratedValue` (riêng `UserCourse` dùng khoá ghép `@EmbeddedId`) và constructor `protected` không tham số.
 - Cột trạng thái và loại bài học là enum lưu bằng `EnumType.STRING`.
@@ -551,7 +551,7 @@ Kiểm tra: đặt `ddl-auto=validate` và để Flyway tạo bảng; entity l�
 
 ### Bài 2: Repository cho từng entity
 
-**Yêu cầu (diễn đạt lại):** tạo một repository interface cho mỗi entity.
+**Yêu cầu:** tạo một repository interface cho mỗi entity.
 
 ```java
 public interface TeacherRepository extends JpaRepository<Teacher, Long> {}
@@ -568,7 +568,7 @@ Không phải entity nào cũng cần repository riêng: entity con chỉ sống
 
 ### Bài 3: Thay dữ liệu giả trong API bằng dữ liệu thật (CRUD)
 
-**Yêu cầu (diễn đạt lại):** các endpoint đã định nghĩa ở bài REST (đang trả lại input) giờ phải đọc ghi database thật. Bản khoá học thứ hai yêu cầu tương tự: CRUD đầy đủ cho từng thực thể chính (khách sạn, phòng, nhân viên...).
+**Yêu cầu:** các endpoint đã định nghĩa ở bài REST (đang trả lại input) giờ phải đọc ghi database thật. Với đề khách sạn thì tương tự: CRUD đầy đủ cho từng thực thể chính (khách sạn, phòng, nhân viên...).
 
 ::::deep[Lời giải Bài 3: `CourseService` với CRUD]
 ```java

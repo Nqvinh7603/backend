@@ -404,7 +404,7 @@ Một ví dụ dài hơn (mô hình kết quả thanh toán bằng sealed + reco
 
 ### 1. Nhập trạng thái đơn hàng an toàn
 
-**Đề (diễn giải):** tạo enum trạng thái đơn hàng gồm chờ xác nhận, đang giao, đã giao, đã huỷ; mỗi trạng thái có mô tả tiếng Việt và một method cho biết đó có phải trạng thái cuối (đã giao hoặc đã huỷ) không. Đọc chuỗi người dùng nhập, in mô tả và cờ trạng thái cuối; nhập sai thì báo không hợp lệ thay vì crash.
+**Đề:** tạo enum trạng thái đơn hàng gồm chờ xác nhận, đang giao, đã giao, đã huỷ; mỗi trạng thái có mô tả tiếng Việt và một method cho biết đó có phải trạng thái cuối (đã giao hoặc đã huỷ) không. Đọc chuỗi người dùng nhập, in mô tả và cờ trạng thái cuối; nhập sai thì báo không hợp lệ thay vì crash.
 
 ::::deep[Lời giải Bài 1: map tra cứu và chuẩn hoá đầu vào]
 Không dùng `valueOf` trực tiếp (nó ném exception và phân biệt hoa thường); dựng map tra cứu một lần và chuẩn hoá đầu vào.

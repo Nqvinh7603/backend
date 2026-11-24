@@ -225,7 +225,7 @@ The three ideas most worth remembering:
 - **WHY → WHAT → HOW → WITH**: understand why (where the money flows), what to build, which class of solution, and only then pick tools.
 - **Conway's law**: a system mirrors the organisation's communication structure, so module boundaries only last when they match team boundaries.
 
-::::deep[Six views from the guest architects, paraphrased]
+::::deep[Six views from experienced architects]
 - **Make uncertainty explicit.** When you must guess (how users will behave, what infrastructure is needed), wrap that assumption in its own module. Changing your mind later touches one module, and you know exactly which (Vlad Khononov).
 - **Functionality and quality must serve business goals.** E-commerce prioritises scale for sales seasons; a healthcare app prioritises security and privacy (Milan Jovanović).
 - **The WHY → WHAT → HOW → WITH process.** WHY: product vision, where the money flows, who the paying customer is. WHAT: what really needs building (Event Storming, Domain Storytelling). HOW: the class of solution (kind of database, deployment, integration), not specific products yet. WITH: pick tools by cost and team experience too. Repeat (Oskar Dudycz).

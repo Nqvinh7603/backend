@@ -188,7 +188,7 @@ fsync là thao tác đắt (cỡ 0,1 đến vài ms tuỳ ổ). Nếu mỗi comm
 
 **Mỗi dòng có cột ẩn.** `DB_TRX_ID` là id transaction sửa dòng gần nhất. `DB_ROLL_PTR` trỏ tới bản ghi undo chứa phiên bản trước. Bảng không có primary key thì có thêm `DB_ROW_ID`.
 
-**Mỗi lần sửa tạo một bản ghi undo.** Phiên bản cũ không được lưu nguyên dòng. Nó được dựng lại bằng cách đi theo chuỗi `DB_ROLL_PTR` và áp ngược từng bản ghi undo. Slide nói "một phiên bản của dòng gọi là undo log" là chưa chính xác: undo log là **công thức để quay lại** phiên bản trước, giống lịch sử Ctrl+Z.
+**Mỗi lần sửa tạo một bản ghi undo.** Phiên bản cũ không được lưu nguyên dòng. Nó được dựng lại bằng cách đi theo chuỗi `DB_ROLL_PTR` và áp ngược từng bản ghi undo. Câu hay gặp "một phiên bản của dòng gọi là undo log" là chưa chính xác: undo log là **công thức để quay lại** phiên bản trước, giống lịch sử Ctrl+Z.
 
 ```mermaid
 flowchart LR
@@ -199,7 +199,7 @@ flowchart LR
 
 **Read view** là ảnh chụp dùng để đọc: danh sách transaction đang chạy, id nhỏ nhất trong đó và id sẽ cấp tiếp theo. Một phiên bản thấy được nếu `DB_TRX_ID` của nó đã commit **trước** khi read view được tạo (hoặc là của chính mình); nếu không, đi tiếp về bản cũ hơn.
 
-Read view được tạo lúc nào (slide nói gọn là "snapshot tạo khi SELECT"):
+Read view được tạo lúc nào (hay được nói gọn là "snapshot tạo khi SELECT"):
 
 - **REPEATABLE READ**: ở **câu consistent read đầu tiên** của transaction, không phải lúc `START TRANSACTION`. Muốn tạo ngay thì dùng `START TRANSACTION WITH CONSISTENT SNAPSHOT`.
 - **READ COMMITTED**: tạo mới cho **mỗi câu lệnh**.
@@ -294,7 +294,7 @@ Cả hai chung một kẻ thù: **transaction mở lâu**, vì nó chặn purge 
 
 ### Bài 1: Chạy lại kịch bản isolation level
 
-**Đề (diễn đạt lại):** dựng lại các kịch bản dirty read, non-repeatable read, phantom read cho từng isolation level và quan sát kết quả, thay vì học thuộc bảng.
+**Đề:** dựng lại các kịch bản dirty read, non-repeatable read, phantom read cho từng isolation level và quan sát kết quả, thay vì học thuộc bảng.
 
 ::::deep[Lời giải Bài 1: điều phối hai transaction bằng Java]
 Mình mở rộng thêm lost update và write skew, chạy trên cả MySQL lẫn PostgreSQL. Điểm khó là điều phối hai transaction đúng thứ tự thời gian, và nhận ra khi một câu **bị chặn** mà không treo cả chương trình. Mỗi session có một executor một thread; mỗi bước gửi câu lệnh vào executor rồi chờ tối đa 400 ms.

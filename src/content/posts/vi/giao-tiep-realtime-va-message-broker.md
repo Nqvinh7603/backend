@@ -1,6 +1,6 @@
 ---
 title: "Giao tiếp trong system design, phần 2: Kafka hay RabbitMQ, đẩy realtime và case study phát hiện gian lận"
-description: "Chọn Kafka hay RabbitMQ cho giao tiếp bất đồng bộ (sửa chỗ slide thiếu), bốn cách server đẩy dữ liệu xuống client (polling, long polling, SSE, WebSocket), MQTT cho hàng triệu thiết bị và order book, QUIC nói cho đúng, và một case study đầy đủ: thiết kế hệ thống phát hiện gian lận thanh toán trong 45 phút."
+description: "Chọn Kafka hay RabbitMQ cho giao tiếp bất đồng bộ (bổ sung chỗ hay bị bỏ sót), bốn cách server đẩy dữ liệu xuống client (polling, long polling, SSE, WebSocket), MQTT cho hàng triệu thiết bị và order book, QUIC nói cho đúng, và một case study đầy đủ: thiết kế hệ thống phát hiện gian lận thanh toán trong 45 phút."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -15,7 +15,7 @@ Phần 1 nói về gọi đồng bộ giữa backend. Phần này đi tiếp hai
 
 :::summary
 - Kafka là **nền tảng event streaming**: throughput cao, giữ message để đọc lại, scale theo partition. RabbitMQ là **message broker**: định tuyến linh hoạt, TTL, delay, xoá message khi đã xử lý.
-- Kafka **có** exactly-once trong phạm vi Kafka (idempotent producer + transaction), chỗ slide bỏ sót.
+- Kafka **có** exactly-once trong phạm vi Kafka (idempotent producer + transaction), chỗ hay bị bỏ sót.
 - Server đẩy xuống client: polling < long polling < SSE (một chiều) < WebSocket (hai chiều). Chọn cái đơn giản nhất đủ dùng.
 - Phát tới hàng triệu thiết bị: MQTT broker với topic và QoS; trình duyệt dùng MQTT qua WebSocket.
 - QUIC chạy trên UDP và tự gửi lại gói của nó, nên mất một gói chỉ chặn đúng một stream.
@@ -82,7 +82,7 @@ flowchart TD
 - Risk API quá hạn thì sao? → Cho qua giao dịch nhỏ, chặn hoặc xác thực giao dịch lớn.
 ### Lỗi thường gặp
 - Tưởng scale WebSocket chỉ cần thêm máy.
-- Nói Kafka không có exactly-once, như bảng của slide.
+- Nói Kafka không có exactly-once, như nhiều bảng so sánh vẫn ghi.
 - Nói QUIC "gửi lại gói TCP bị mất": QUIC chạy trên UDP.
 ::::
 
@@ -102,11 +102,11 @@ flowchart TD
 
 Lý do chọn broker, các bài toán mà gọi đồng bộ không giải được, và cách chọn giữa database-as-queue, Redis, RabbitMQ, Kafka đã có ở bài [message broker và cách chọn](/posts/message-broker-va-cach-chon). Vì sao Kafka nhanh thì ở bài [Kafka vì sao nhanh và bền](/posts/kafka-vi-sao-nhanh-va-ben).
 
-:::pitfall[Bảng so sánh của slide thiếu hai điểm quan trọng]{level=mid}
+:::pitfall[Bảng so sánh Kafka và RabbitMQ hay gặp thiếu hai điểm quan trọng]{level=mid}
 - **Kafka có exactly-once.** Idempotent producer (mặc định bật từ Kafka 3.0) chống ghi trùng khi retry; transaction cho phép đọc, xử lý, ghi và commit offset như một khối. Nhưng chỉ đúng **trong Kafka**: ghi ra database hay gọi API bên ngoài thì vẫn cần consumer idempotent.
 - **RabbitMQ giờ cũng giữ được message.** RabbitMQ Streams (từ 3.9) là log chỉ ghi thêm, đọc lại được như Kafka. Quorum queue thay mirrored queue cho độ bền.
 
-Các con số throughput trong slide (Kafka ~10M, RabbitMQ ~500K message/giây) là bậc độ lớn cho cả cụm trong điều kiện thuận lợi, không phải con số cho một node.
+Các con số throughput hay gặp (Kafka ~10M, RabbitMQ ~500K message/giây) là bậc độ lớn cho cả cụm trong điều kiện thuận lợi, không phải con số cho một node.
 :::
 
 ## 2. Server đẩy dữ liệu xuống client
@@ -177,7 +177,7 @@ Nếu client chỉ **nhận** (thông báo, giá cổ phiếu, tiến độ job)
 - **Điểm yếu:** UDP chưa được router và hệ điều hành tối ưu bằng TCP (một số mạng doanh nghiệp còn chặn UDP); mã hoá từng gói tốn CPU hơn.
 
 :::pitfall[QUIC không "gửi lại gói TCP bị mất"]{level=mid}
-Slide ghi ưu điểm độ tin cậy của QUIC là "gửi lại gói TCP bị mất". QUIC không dùng TCP. Nó tự đánh số gói, tự phát hiện mất và tự gửi lại **dữ liệu của stream bị ảnh hưởng** trong gói QUIC mới, ngay trên UDP. Chính vì tự lo việc gửi lại theo từng stream nên một gói mất chỉ làm chậm đúng stream đó, khác với TCP buộc mọi thứ phía sau phải chờ.
+Hay gặp câu ưu điểm độ tin cậy của QUIC là "gửi lại gói TCP bị mất". QUIC không dùng TCP. Nó tự đánh số gói, tự phát hiện mất và tự gửi lại **dữ liệu của stream bị ảnh hưởng** trong gói QUIC mới, ngay trên UDP. Chính vì tự lo việc gửi lại theo từng stream nên một gói mất chỉ làm chậm đúng stream đó, khác với TCP buộc mọi thứ phía sau phải chờ.
 :::
 
 Bảng so sánh HTTP/1.1, 2 và 3 ở bài [web và HTTP](/posts/web-va-rest-api).
@@ -186,7 +186,7 @@ Bảng so sánh HTTP/1.1, 2 và 3 ở bài [web và HTTP](/posts/web-va-rest-api
 
 **Ý chính:** chấm điểm rủi ro **đồng bộ** trong đường thanh toán với ngân sách thời gian chặt, còn tính đặc trưng, học từ phản hồi và điều tra thì làm **bất đồng bộ** qua Kafka. Quyết định khó nhất là khi hệ thống chấm điểm lỗi thì cho qua hay chặn.
 
-Slide chỉ để tiêu đề cho phần thực hành này. Dưới đây là lời giải của mình theo bốn bước.
+Dưới đây là lời giải theo bốn bước.
 
 **Yêu cầu.**
 
@@ -266,7 +266,7 @@ Chỉ số cần theo dõi khi vận hành: tỉ lệ chặn, tỉ lệ REVIEW, 
 
 ### Bài 1: Chọn cơ chế đẩy cho ba tình huống
 
-**Đề (tự đặt):** chọn polling, long polling, SSE, WebSocket hoặc MQTT, và giải thích: (a) số thông báo chưa đọc trên web; (b) tài liệu soạn chung nhiều người; (c) tỉ số bóng đá trực tiếp cho 1 triệu người xem trên app.
+**Đề:** chọn polling, long polling, SSE, WebSocket hoặc MQTT, và giải thích: (a) số thông báo chưa đọc trên web; (b) tài liệu soạn chung nhiều người; (c) tỉ số bóng đá trực tiếp cho 1 triệu người xem trên app.
 
 ::::deep[Lời giải bài 1]
 - **(a) SSE**, hoặc polling 30–60 giây nếu muốn đơn giản tối đa. Dữ liệu một chiều, ít, trễ vài giây chấp nhận được. SSE đi qua mọi proxy và tự kết nối lại.

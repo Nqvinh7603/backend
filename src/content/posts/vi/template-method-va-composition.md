@@ -11,7 +11,7 @@ tags: [template-method, composition-over-inheritance, hook-method, spring-transa
 
 > Cụm bài **Design pattern qua refactor**: [1. Strategy](/posts/design-pattern-qua-refactor) · **2. Template Method và composition** · [3. Observer và Spring event](/posts/observer-pattern-va-spring-event) · [4. Adapter và Factory](/posts/adapter-va-factory-pattern)
 
-[Bài trước](/posts/design-pattern-qua-refactor) dùng Strategy để gỡ một khối `if/else` lặp lại. Bài này xử lý smell họ hàng: nhiều luồng có **cùng thứ tự bước**, chỉ khác ở vài bước, qua ba phiên bản v0, v1, v2 của luồng đặt phòng kiểu Airbnb (Spring Boot 3, PostgreSQL) trong code mẫu của khoá học, viết lại bằng Java thuần chạy với JDK 21. Đọc xong, bạn viết được Template Method an toàn, tránh được ba bẫy khi chạy trong Spring, và biết lúc nào chuyển sang composition.
+[Bài trước](/posts/design-pattern-qua-refactor) dùng Strategy để gỡ một khối `if/else` lặp lại. Bài này xử lý smell họ hàng: nhiều luồng có **cùng thứ tự bước**, chỉ khác ở vài bước, qua ba phiên bản v0, v1, v2 của luồng đặt phòng kiểu Airbnb (Spring Boot 3, PostgreSQL) trong một code mẫu, viết lại bằng Java thuần chạy với JDK 21. Đọc xong, bạn viết được Template Method an toàn, tránh được ba bẫy khi chạy trong Spring, và biết lúc nào chuyển sang composition.
 
 Nên đọc trước: [Abstract class và interface](/posts/abstract-class-va-interface).
 
@@ -280,7 +280,7 @@ Lombok chỉ đưa field `final` vào constructor, nên khi không field nào `f
 - Class có một field `final` và một field thường: constructor chỉ nhận field `final`.
 - Class không có field `final` nào: constructor rỗng.
 
-Phân tích đầy đủ (và cách review nó) nằm ở [bài 4: Adapter và Factory](/posts/adapter-va-factory-pattern) và buổi [review mẫu luồng đặt phòng](/posts/code-review-bat-dong-va-review-mau).
+Phân tích đầy đủ (và cách review nó) nằm ở [bài 4: Adapter và Factory](/posts/adapter-va-factory-pattern) và bài [review mẫu luồng đặt phòng](/posts/code-review-bat-dong-va-review-mau).
 ::::
 
 **Rollback với `@SneakyThrows`.** `execute` có `@SneakyThrows` và `@Transactional` của `jakarta.transaction`. Mặc định cả Spring lẫn JTA chỉ rollback khi gặp `RuntimeException` hoặc `Error`. Checked exception "ném lén" qua `@SneakyThrows` vẫn là checked, nên transaction **commit** dù method thất bại. Sửa: bỏ `@SneakyThrows`, hoặc khai `rollbackFor = Exception.class` (Spring) / `rollbackOn = Exception.class` (JTA).

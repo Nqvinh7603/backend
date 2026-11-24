@@ -188,7 +188,7 @@ On MySQL with a binlog, a commit goes through a two-phase commit between the red
 
 **Every row has hidden columns.** `DB_TRX_ID` is the id of the transaction that last changed the row. `DB_ROLL_PTR` points to the undo record holding the previous version. A table without a primary key also gets `DB_ROW_ID`.
 
-**Every change creates an undo record.** Old versions aren't stored as whole rows. They are rebuilt by following the `DB_ROLL_PTR` chain and applying each undo record backwards. The slides' "a version of a row is called an undo log" is imprecise: an undo record is **the recipe for going back** to the previous version, like a Ctrl+Z history.
+**Every change creates an undo record.** Old versions aren't stored as whole rows. They are rebuilt by following the `DB_ROLL_PTR` chain and applying each undo record backwards. The common line "a version of a row is called an undo log" is imprecise: an undo record is **the recipe for going back** to the previous version, like a Ctrl+Z history.
 
 ```mermaid
 flowchart LR
@@ -199,7 +199,7 @@ flowchart LR
 
 A **read view** is the snapshot used for reading: the list of active transactions, the smallest id among them and the next id to be assigned. A version is visible if its `DB_TRX_ID` committed **before** the read view was created (or is your own); otherwise InnoDB walks on to an older version.
 
-When the read view is created (the slides just say "a snapshot is created at SELECT"):
+When the read view is created (often shortened to "a snapshot is created at SELECT"):
 
 - **REPEATABLE READ**: at the **first consistent read** of the transaction, not at `START TRANSACTION`. To create it immediately, use `START TRANSACTION WITH CONSISTENT SNAPSHOT`.
 - **READ COMMITTED**: a fresh one for **every statement**.
@@ -294,7 +294,7 @@ Both share one enemy: **long-open transactions**, because they block purge (Inno
 
 ### Exercise 1: Replay the isolation level scripts
 
-**Task (paraphrased):** rebuild the dirty read, non-repeatable read and phantom read scenarios for each isolation level and observe the results, instead of memorizing the table.
+**Task:** rebuild the dirty read, non-repeatable read and phantom read scenarios for each isolation level and observe the results, instead of memorizing the table.
 
 ::::deep[Solution to Exercise 1: driving two transactions from Java]
 I extended it with lost update and write skew and ran it on both MySQL and PostgreSQL. The tricky part is driving two transactions in exact time order, and recognizing when a statement **blocks** without hanging the whole program. Each session gets a single-thread executor; each step submits a statement to it and waits at most 400 ms.

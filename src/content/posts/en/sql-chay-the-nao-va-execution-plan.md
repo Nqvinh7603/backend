@@ -492,7 +492,7 @@ How to work: turn on SQL logging in dev (the `org.hibernate.SQL` logger), grab t
 
 ### Exercise 2: Optimize one query in your own project
 
-**Task (the course homework, paraphrased):** pick a real query from your project, optimize it, present the solution and explain why it's faster.
+**Task:** pick a real query from your project, optimize it, present the solution and explain why it's faster.
 
 ::::deep[Solution to Exercise 2: a template]
 1. The SQL, its real parameters and how often it's called.

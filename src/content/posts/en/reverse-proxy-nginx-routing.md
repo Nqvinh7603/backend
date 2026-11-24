@@ -114,7 +114,7 @@ Nginx can play all three server-side roles; here it routes by path.
 
 **Key idea:** one Nginx in front of three services: `/api/` goes to the backend, `/blog/` and `/content/` to the blog, everything else to the frontend.
 
-The course exercise draws this layout; redrawn:
+The layout:
 
 ```mermaid
 flowchart LR
@@ -238,7 +238,7 @@ docker compose exec gateway nginx -t
 curl -s -H 'X-Forwarded-For: 6.6.6.6' http://localhost:8088/api/orders/145
 ```
 
-On Docker Desktop for Mac, the original exercise's `network_mode: host` doesn't behave as it does on Linux (the "host" is Docker's VM, not your Mac). Using Compose's default network and calling services by name, as above, works everywhere.
+On Docker Desktop for Mac, `network_mode: host` (common in examples) doesn't behave as it does on Linux (the "host" is Docker's VM, not your Mac). Using Compose's default network and calling services by name, as above, works everywhere.
 ::::
 
 What actually came back (trimmed):
@@ -457,9 +457,9 @@ You can't `include` the common header file here if it contains `Connection ""`: 
 
 ## Exercises
 
-### Exercise 1: Route by service name, as in the course's URL exercise
+### Exercise 1: Route by service name
 
-Task (paraphrased): a gateway sits in front of `user-service` and `order-service`. Public URLs look like `/user-service/v1/users/34` and `/order-service/v1/orders/145`; each service only knows `/v1/...`. Write the Nginx config.
+Task: a gateway sits in front of `user-service` and `order-service`. Public URLs look like `/user-service/v1/users/34` and `/order-service/v1/orders/145`; each service only knows `/v1/...`. Write the Nginx config.
 
 ::::deep[Solution to Exercise 1: a gateway that strips the prefix per service]
 `snippets/proxy-headers.conf`, shared:

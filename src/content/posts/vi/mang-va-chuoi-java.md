@@ -113,7 +113,7 @@ for (int id : ids) System.out.println(id);              // đọc
 - `length` là **field**, không phải method (khác `String.length()` và `List.size()`).
 - Truy cập ngoài `[0, length)` ném `ArrayIndexOutOfBoundsException`. JVM luôn kiểm tra biên, nên Java không có lỗi tràn bộ đệm kiểu C.
 - Kích thước cố định sau khi tạo. Cần co giãn thì dùng `ArrayList`: bên trong cũng là mảng, khi đầy thì tạo mảng mới lớn hơn khoảng 1,5 lần rồi copy sang.
-- Slide có ví dụ "gán giá trị từ 0 … 5 cho mảng 5 phần tử". Thực ra mảng 5 phần tử chỉ có chỉ số 0 … 4.
+- Hiểu lầm thường gặp: "gán giá trị từ 0 … 5 cho mảng 5 phần tử". Thực ra mảng 5 phần tử chỉ có chỉ số 0 … 4.
 
 :::til[Truy cập mảng là O(1) và thân thiện với CPU cache]{level=junior}
 Địa chỉ phần tử `i` = địa chỉ đầu mảng + `i × kích thước phần tử`, CPU tính ra ngay. Phần tử nằm liền nhau còn tận dụng được **CPU cache** (bộ nhớ nhỏ, rất nhanh trong CPU, nạp sẵn cả khối dữ liệu kề nhau). Vì thế duyệt `int[]` nhanh hơn nhiều so với `LinkedList<Integer>` dù cả hai đều O(n).
@@ -135,7 +135,7 @@ static void print(int[] array) {       // nhận một mảng
 }
 ```
 
-Hàm nhận mảng và sửa phần tử thì caller sẽ thấy thay đổi (lý do ở phần [pass-by-value](/posts/java-co-ban-phan-2)). Hai bản slide diễn đạt khác nhau ("bị thay đổi" và "được giữ nguyên") nhưng cùng một ý: thay đổi trong hàm **vẫn còn** sau khi hàm kết thúc.
+Hàm nhận mảng và sửa phần tử thì caller sẽ thấy thay đổi (lý do ở phần [pass-by-value](/posts/java-co-ban-phan-2)). Nói cách khác: thay đổi trong hàm **vẫn còn** sau khi hàm kết thúc.
 
 Các tiện ích hay dùng của `Arrays`:
 
@@ -186,10 +186,10 @@ flowchart LR
 
 ### Mảng nhiều chiều
 
-Mảng n chiều có n cặp `[]`, ví dụ `int[][][] cube = new int[2][3][4];`. Slide viết `new [size1]...[sizeN]` là thiếu tên kiểu; đúng ra là `new int[size1]...[sizeN]`.
+Mảng n chiều có n cặp `[]`, ví dụ `int[][][] cube = new int[2][3][4];`. Viết `new [size1]...[sizeN]` là thiếu tên kiểu; đúng ra là `new int[size1]...[sizeN]`.
 
 :::pitfall[Điểm 3D cần mảng một chiều dài 3, không phải mảng 3 chiều]{level=junior}
-Slide nói "lưu toạ độ một điểm trong không gian Oxyz thì dùng mảng 3 chiều". Ví dụ này **chưa đúng**: 3 toạ độ chỉ cần mảng **một chiều** dài 3 (`double[] p = {x, y, z}`), tốt hơn nữa là `record Point(double x, double y, double z)`. Mảng 3 chiều dành cho dữ liệu dạng khối: nhiệt độ tại từng ô `[x][y][z]` của một lưới, hay ảnh RGB `[height][width][3]`.
+Hay gặp câu "lưu toạ độ một điểm trong không gian Oxyz thì dùng mảng 3 chiều". Ví dụ này **chưa đúng**: 3 toạ độ chỉ cần mảng **một chiều** dài 3 (`double[] p = {x, y, z}`), tốt hơn nữa là `record Point(double x, double y, double z)`. Mảng 3 chiều dành cho dữ liệu dạng khối: nhiệt độ tại từng ô `[x][y][z]` của một lưới, hay ảnh RGB `[height][width][3]`.
 :::
 
 ## 2. Chuỗi (String)
@@ -264,7 +264,7 @@ String result = sb.toString();
 
 ## Bài tập
 
-Đề đã được viết lại ngắn gọn theo cách của mình. Code đã chạy thử trên JDK 21.
+Code đã chạy thử trên JDK 21.
 
 1. **Tính tổng các phần tử của mảng.**
 2. **Tìm vị trí của n trong mảng, không có thì trả về -1.**
@@ -424,12 +424,12 @@ static char winner(char[][] b) {
 // {{'X','O','X'}, {' ','X','O'}, {'O',' ','X'}} -> 'X' (đường chéo chính)
 ```
 
-Cùng cách nghĩ dùng cho ảnh số: ảnh xám là `int[height][width]`, ảnh màu là `int[height][width][3]` (R, G, B). Tài liệu gốc ghi `Int[][]` (chữ I hoa, không biên dịch được) và nói `arr[0][1]` của một mảng vừa tạo in ra 20; thực ra mảng mới tạo toàn số 0.
+Cùng cách nghĩ dùng cho ảnh số: ảnh xám là `int[height][width]`, ảnh màu là `int[height][width][3]` (R, G, B). Hai lỗi hay gặp: viết `Int[][]` (chữ I hoa, không biên dịch được), và nghĩ `arr[0][1]` của một mảng vừa tạo in ra giá trị khác 0; thực ra mảng mới tạo toàn số 0.
 ::::
 
 ### Lab 03: danh sách điểm bằng hai mảng song song
 
-Đề (viết lại): nhập tên và điểm của 3 học sinh, lưu tên vào `String[]` và điểm vào `double[]`; in danh sách, in điểm trung bình của lớp, rồi in những học sinh có điểm từ 8 trở lên.
+Đề: nhập tên và điểm của 3 học sinh, lưu tên vào `String[]` và điểm vào `double[]`; in danh sách, in điểm trung bình của lớp, rồi in những học sinh có điểm từ 8 trở lên.
 
 Hai mảng song song hợp với chương này (chưa học class), nhưng dễ vỡ: sắp xếp một mảng mà quên mảng kia là tên và điểm lệch nhau. Một senior sẽ gom mỗi học sinh thành một `record` và dùng `List`.
 
@@ -472,7 +472,7 @@ public class Lab03 {
 }
 ```
 
-Với input Nam 8.5, An 6, Huy 9: trung bình `7.83`, học sinh từ 8 điểm là `Nam - 8.5` và `Huy - 9.0`. Output mẫu trong tài liệu gốc ghi "Linh - 8.5", nhưng input không có ai tên Linh; đúng ra là Nam.
+Với input Nam 8.5, An 6, Huy 9: trung bình `7.83`, học sinh từ 8 điểm là `Nam - 8.5` và `Huy - 9.0`.
 
 Viết lại bằng `record` và `List`:
 
@@ -580,4 +580,4 @@ Vì sao `volatile` và visibility hoạt động như vậy (happens-before) ở
 | row-major order | /roʊ ˈmeɪdʒər/ | duyệt theo hàng trước | "Iterating in row-major order is faster because each row is contiguous." |
 | two-pointer technique | | kỹ thuật hai con trỏ | "I check symmetry with the two-pointer technique in O(1) extra space." |
 
-Phần lớn hình minh hoạ trong slide lấy từ sách *Introduction to Java Programming and Data Structures* (Y. Daniel Liang, bản 11), một tài liệu tốt nếu muốn đọc thêm.
+Muốn đọc thêm: sách *Introduction to Java Programming and Data Structures* (Y. Daniel Liang, bản 11) là một tài liệu tốt.

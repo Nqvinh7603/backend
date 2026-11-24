@@ -156,7 +156,7 @@ Not worth unit-testing: getters/setters, code that only forwards a call, a proto
 | Slice / integration | 100s of ms – seconds | JSON mapping, validation, queries, transactions, security | medium |
 | E2E | seconds – minutes | end-to-end flow with real UI/infrastructure | expensive, often flaky |
 
-The 70/20/10 split in the course material is a template for logic-heavy systems. Two common critiques:
+The common 70/20/10 split is a template for logic-heavy systems. Two common critiques:
 
 - **Testing trophy** (Kent C. Dodds): the centre of gravity is integration, because it buys the most confidence per hour of writing.
 - **Testing honeycomb** (Spotify, for microservices): few isolated unit tests, many tests at the service boundary with a real DB.
@@ -167,7 +167,7 @@ A practical rule: complex logic gets thorough unit tests; "load from DB, map, re
 
 **Key idea:** a unit test pays off when the method makes a **decision**: a branch, a calculation, a normalisation, a required ordering. The check: "if I delete this logic, does a test go red?"
 
-The course says "a service with no logic makes unit tests pointless" and uses `findById(id).orElseThrow(...)` as the example. That example actually **has** a branch (found / not found); it is just trivial and sits right on the wiring. A clearer rule:
+You often hear "a service with no logic makes unit tests pointless", with `findById(id).orElseThrow(...)` as the example. That example actually **has** a branch (found / not found); it is just trivial and sits right on the wiring. A clearer rule:
 
 - **Unit-test**: business rules (reject a duplicate email), data transformation (normalise email, hash password), meaningful ordering (check for duplicates before hashing), calculations (price, tax, expiry date).
 - **Don't unit-test**: a method that calls the repository and returns; annotation mapping; JPQL queries. Mocking the repository there only checks that the code calls... what it calls.
@@ -402,7 +402,7 @@ Checklist for reviewing a unit-test suite:
 - Independence: green when run alone or in another order; no dependence on the machine's clock, time zone or locale.
 
 :::pitfall[High coverage does not mean good tests]{level=mid}
-The course gives a scale where "70–80% is good". Coverage only measures lines/branches that **ran**, not whether anything was **checked**: a test that calls `service.create(req)` and asserts nothing still gives 100% line coverage. Use coverage as a floor to find code nobody touches, not as a target. Branch coverage beats line coverage, and the mutation score beats both.
+A common scale says "70–80% is good". Coverage only measures lines/branches that **ran**, not whether anything was **checked**: a test that calls `service.create(req)` and asserts nothing still gives 100% line coverage. Use coverage as a floor to find code nobody touches, not as a target. Branch coverage beats line coverage, and the mutation score beats both.
 :::
 
 ::::deep[Mutation testing with PIT]

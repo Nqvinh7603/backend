@@ -145,7 +145,7 @@ stateDiagram-v2
 - The database guards the set of valid values: `CHECK (status IN (...))` or an enum, see [enums in the database and the API](/en/posts/enum-trong-database-va-api).
 - Valid transitions are usually checked in the domain layer, plus a condition like `UPDATE ... WHERE status = 'DRAFT'` so two concurrent requests can't both make the transition.
 
-The slides draw the ERD (entity-relationship diagram) in Chen notation (boxes, diamonds, ovals; students N–M classes, class N–1 teacher). Crow's foot notation (Mermaid `erDiagram`) is more compact and closer to the tables.
+The ERD (entity-relationship diagram) is often drawn in Chen notation (boxes, diamonds, ovals; students N–M classes, class N–1 teacher). Crow's foot notation (Mermaid `erDiagram`) is more compact and closer to the tables.
 
 | Table kind | Role | Examples | Traits |
 | --- | --- | --- | --- |
@@ -199,7 +199,7 @@ ORDER BY created_at DESC LIMIT 20;
 - **Stay normalized** when the query isn't hot, filter and sort live in the same table, or the source data changes often.
 - **Add a redundant column** when a hot query filters on table A and sorts on table B: only when both columns share a table can a composite index serve it end to end (PostgreSQL 16, 2 million posts: 63 ms down to 0.07 ms).
 - Safe only if: the source data rarely changes, there is one sync mechanism (same transaction, trigger or event), and a periodic reconciliation job runs.
-- The slides conclude correctly: normalize as the baseline, denormalize in a few measured places.
+- The right conclusion: normalize as the baseline, denormalize in a few measured places.
 :::
 
 ### Keeping a counter column consistent
@@ -220,10 +220,10 @@ ORDER BY created_at DESC LIMIT 20;
 
 **Key idea:** keep foreign keys by default when the tables share a database and a service. The real cost isn't the existence check but the **lock on the parent row**, which is much heavier in InnoDB.
 
-The slides give the author's personal view: **drop foreign key constraints and check in the application**. The view is common at companies running sharded MySQL, but it shouldn't be the default: three of the slides' four reasons no longer hold.
+You often hear the view: **drop foreign key constraints and check in the application**. The view is common at companies running sharded MySQL, but it shouldn't be the default: three of the four usual reasons no longer hold.
 
-::::deep[The slides' four reasons to drop foreign keys, and the rebuttal]
-| Slide's reason | Reality |
+::::deep[The four usual reasons to drop foreign keys, and the rebuttal]
+| Usual reason | Reality |
 | --- | --- |
 | The database checks the parent key on every child write | One lookup in the parent's primary key index, usually already in RAM |
 | The app has to parse exceptions to learn why a write failed | Spring already translates it into `DataIntegrityViolationException` carrying the constraint name |
@@ -231,7 +231,7 @@ The slides give the author's personal view: **drop foreign key constraints and c
 | The schema gets more complex | True, but in exchange you never get orphan rows |
 ::::
 
-The slides also make a correct point: **a foreign key (the constraint) is not the reference column**; drop the constraint and the `customer_id` column stays and still needs an index.
+One correct point to keep: **a foreign key (the constraint) is not the reference column**; drop the constraint and the `customer_id` column stays and still needs an index.
 
 ### Parent-row locks: PostgreSQL and InnoDB differ
 
@@ -276,7 +276,7 @@ Repeat with the **foreign key in place**: session B can still delete (A hasn't i
 
 **Key idea:** in a 1–1 relationship, **the entity created later holds the reference to the entity created earlier**, with `UNIQUE` to keep it 1–1.
 
-The slides' problem: **placing an order** creates an order, then a payment transaction; **donating** creates only a transaction, no order. Order and transaction are 1–1. The answer: put `order_id` in the transaction table.
+The problem: **placing an order** creates an order, then a payment transaction; **donating** creates only a transaction, no order. Order and transaction are 1–1. The answer: put `order_id` in the transaction table.
 
 ```sql
 CREATE TABLE orders (
@@ -300,7 +300,7 @@ CREATE TABLE payment_txn (
 ```
 
 - When the order is created, the transaction doesn't exist yet; a `txn_id` in `orders` forces an insert with an empty column and a later update.
-- New transaction kinds (wallet top-up, refund) never touch `orders`: that is what the slides mean by "better for extensibility".
+- New transaction kinds (wallet top-up, refund) never touch `orders`: that is what "better for extensibility" means.
 - Drop `UNIQUE (order_id)` and it becomes 1–N (multiple payments) without changing any column.
 
 ## 5. A table template: business columns and technical columns
@@ -332,7 +332,7 @@ CREATE TABLE app_user (
 | `created_by`, `updated_by` | Who (user, admin, service, job) created or changed it |
 | `updated_at` | Incremental sync to other systems (CDC, search index) |
 
-- The slides use `age SMALLINT`; store `birth_date` instead, because age changes every year.
+- Don't use `age SMALLINT`; store `birth_date` instead, because age changes every year.
 - MySQL has `ON UPDATE CURRENT_TIMESTAMP(3)` for `updated_at`; PostgreSQL needs a `BEFORE UPDATE` trigger (exercise 1) or the ORM.
 - Append-only tables (ledgers, event logs) need neither `updated_at` nor `version`; relation tables only need `created_at`.
 - The `data` JSON column has its own limits ([part 2](/en/posts/json-ddl-online-kieu-du-lieu-va-view)). Soft delete (`deleted_at`) is a separate decision with a cost for unique indexes and every query ([soft delete](/en/posts/database-phan-3)).
@@ -385,7 +385,7 @@ class AuditConfig {
 
 ## 6. Beyond relational: NoSQL modeling also starts from access patterns
 
-**Key idea:** in a key-value or document store, a query you didn't design for is nearly impossible to answer; the access pattern list from section 1 effectively is the schema. (Not in the slides; I added it for contrast.)
+**Key idea:** in a key-value or document store, a query you didn't design for is nearly impossible to answer; the access pattern list from section 1 effectively is the schema.
 
 A relational database lets you normalize first and add indexes later, because SQL can answer any query; DynamoDB, Cassandra and MongoDB can't.
 
@@ -398,7 +398,7 @@ A relational database lets you normalize first and add indexes later, because SQ
 
 ### Exercise 1: Apply the table template to the flight booking schema
 
-**Task (paraphrased):** the slides' homework is to design a flight booking schema using the table template. The full schema already exists in the [flight booking database design post](/en/posts/thiet-ke-database-dat-ve-may-bay) and the [booking and ledger post](/en/posts/dat-ve-may-bay-booking-ledger-lich-su), so here we do the missing part: apply the template to `flight`, `booking` and `entry`, and explain which technical columns fit and which don't.
+**Task:** design a flight booking schema using the table template. The full schema already exists in the [flight booking database design post](/en/posts/thiet-ke-database-dat-ve-may-bay) and the [booking and ledger post](/en/posts/dat-ve-may-bay-booking-ledger-lich-su), so here we do the missing part: apply the template to `flight`, `booking` and `entry`, and explain which technical columns fit and which don't.
 
 ::::deep[Solution to exercise 1: the template for flight, booking, entry]
 Run on PostgreSQL 16:

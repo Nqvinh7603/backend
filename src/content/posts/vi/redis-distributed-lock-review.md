@@ -11,7 +11,7 @@ tags: [redis, distributed-lock, lua-script, fencing-token, redlock, code-review]
 
 > Cụm bài **Cache**: [1. Cache-aside và invalidation](/posts/cache-aside-va-invalidation) · [2. Sự cố cache: avalanche, breakdown, penetration](/posts/su-co-cache-avalanche-breakdown-penetration) · **3. Review code distributed lock bằng Redis**
 
-Distributed lock bằng Redis trông đơn giản (`SET key value NX` là xong) nhưng nhiều bug, vì bug chỉ lộ ra khi có GC pause, failover, hay hai request tranh nhau đúng một mili giây. Bài này review code mẫu của khoá học (dự án đặt vé máy bay), chạy thử sáu lỗi trên Redis 7 rồi viết lại. Nên đọc trước: [Transaction, isolation level và locking](/posts/transaction-isolation-locking) (lock của database, `SELECT ... FOR UPDATE`, advisory lock), vì câu hỏi cuối bài là "có cần Redis lock không".
+Distributed lock bằng Redis trông đơn giản (`SET key value NX` là xong) nhưng nhiều bug, vì bug chỉ lộ ra khi có GC pause, failover, hay hai request tranh nhau đúng một mili giây. Bài này review một đoạn code mẫu (dự án đặt vé máy bay), chạy thử sáu lỗi trên Redis 7 rồi viết lại. Nên đọc trước: [Transaction, isolation level và locking](/posts/transaction-isolation-locking) (lock của database, `SELECT ... FOR UPDATE`, advisory lock), vì câu hỏi cuối bài là "có cần Redis lock không".
 
 :::summary
 - Lấy khoá: `SET key <token ngẫu nhiên> NX PX ttl`. Mở khoá: script Lua so token rồi mới `DEL`.
@@ -417,11 +417,11 @@ Khoá của DB nằm trong transaction, tự nhả khi commit/rollback hoặc kh
 
 ## Bài tập
 
-### Bài 1: local cache danh sách sân bay (bài tập về nhà của buổi caching)
+### Bài 1: local cache danh sách sân bay (bài tập phần caching)
 
-Đề (diễn giải): cài một local cache cho danh sách sân bay (mã, tên) theo kiểu read-aside, có TTL. Được dùng thư viện; không bắt buộc có DB, có thể hardcode danh sách.
+Đề: cài một local cache cho danh sách sân bay (mã, tên) theo kiểu read-aside, có TTL. Được dùng thư viện; không bắt buộc có DB, có thể hardcode danh sách.
 
-::::deep[Lời giải Bài 1: Caffeine, Spring `@Cacheable` và review lời giải mẫu]
+::::deep[Lời giải Bài 1: Caffeine, Spring `@Cacheable` và review một lời giải hay gặp]
 **Lời giải 1: Caffeine thuần, để thấy rõ hành vi.**
 
 ```java
@@ -486,7 +486,7 @@ class AirportService {
 
 Với `logging.level.org.springframework.cache=TRACE`, lần đầu log "No cache entry for key 'all'" kèm câu SQL, lần sau "Cache entry for key 'all' found".
 
-**Review lời giải mẫu của khoá học.** Lời giải mẫu đặt `@Cacheable(key = "#root.methodName", cacheNames = "localCache", cacheManager = "localCacheManager")` trên `findAll()` của repository, Caffeine `expireAfterWrite(20s)`, và `CaffeineCacheManager` đánh dấu `@Primary`. Đúng cho bài tập, nhưng đưa lên production thì:
+**Review một lời giải hay gặp.** Lời giải này đặt `@Cacheable(key = "#root.methodName", cacheNames = "localCache", cacheManager = "localCacheManager")` trên `findAll()` của repository, Caffeine `expireAfterWrite(20s)`, và `CaffeineCacheManager` đánh dấu `@Primary`. Đúng cho bài tập, nhưng đưa lên production thì:
 
 - **Key va chạm**: một cache chung `localCache` với key là **tên method**. Repository khác có `findAll()` dùng cache này sẽ nhận danh sách sân bay khi hỏi danh sách hãng bay, rồi `ClassCastException`. Mỗi loại dữ liệu một cache name, key nói rõ nội dung.
 - **Không `sync = true`**: hết hạn mỗi 20 giây là một đợt stampede nhỏ (100 request đồng thời = 100 query, như số đo ở trên).
@@ -502,7 +502,7 @@ Với `logging.level.org.springframework.cache=TRACE`, lần đầu log "No cach
 
 ### Bài 2: chọn cơ chế khoá cho đặt ghế
 
-Đề (diễn giải): API giữ ghế cho chuyến bay, mỗi request giữ 1–4 ghế, ghế lưu ở bảng `seat(flight_id, seat_no, holder, held_until)` trên PostgreSQL. Có cần Redis lock không?
+Đề: API giữ ghế cho chuyến bay, mỗi request giữ 1–4 ghế, ghế lưu ở bảng `seat(flight_id, seat_no, holder, held_until)` trên PostgreSQL. Có cần Redis lock không?
 
 ::::deep[Lời giải Bài 2: để PostgreSQL tự khoá]
 Không. Giữ ghế là ghi vào chính các dòng trong DB, nên để DB tự khoá:
@@ -521,9 +521,9 @@ COMMIT;
 Với một ghế, một câu `UPDATE ... WHERE holder IS NULL` rồi kiểm tra số dòng bị ảnh hưởng là đủ. Redis lock chỉ cần nếu bước giữ ghế còn gọi hệ thống ngoài không có transaction chung; khi đó kèm fencing token lưu trong bảng `seat`.
 ::::
 
-### Bài 3: hai request đặt cùng một ghế (bài tập về nhà của buổi Redis)
+### Bài 3: hai request đặt cùng một ghế (bài tập phần Redis)
 
-Đề (diễn giải): hai request đến cùng lúc, cùng muốn đặt ghế A34_S012C trên chuyến FA634. Dùng distributed lock bằng Redis để tại một thời điểm chỉ một request được xử lý. Không cần cài database hay logic đặt chỗ.
+Đề: hai request đến cùng lúc, cùng muốn đặt ghế A34_S012C trên chuyến FA634. Dùng distributed lock bằng Redis để tại một thời điểm chỉ một request được xử lý. Không cần cài database hay logic đặt chỗ.
 
 ::::deep[Lời giải Bài 3: Jedis, token và kiểm tra lại sau khi có khoá]
 Lời giải dùng Jedis 5.2 (không cần Spring), chạy với Redis 7.4 và JDK 21. "Database" là một `ConcurrentHashMap` ghế → người giữ, đủ để thấy ai thắng:

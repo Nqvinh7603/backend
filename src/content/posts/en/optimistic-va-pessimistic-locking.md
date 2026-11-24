@@ -169,7 +169,7 @@ In the booking lab, the `flight` row is a hot row: optimistic locking needed 1,0
 
 ::::deep[Why not use a timestamp as the version]
 :::pitfall[Using a timestamp instead of a version for optimistic locking can miss conflicts]{level=mid}
-The slides say "timestamp: not recommended", because:
+A timestamp is not recommended as the version, because:
 
 - `TIMESTAMP`/`DATETIME` columns default to one-second precision: two updates within the same second produce the same value, and the conflict slips through.
 - If the application sets the time, clocks differ between machines and can even go backwards when NTP corrects them.
@@ -178,7 +178,7 @@ An ever-increasing integer `version` has none of these problems. A timestamp is 
 :::
 ::::
 
-The slides also stress: **database locks are not programming-language locks**. `synchronized` only works inside one JVM; two instances behind a load balancer means two independent locks, and the race condition is back.
+Also remember: **database locks are not programming-language locks**. `synchronized` only works inside one JVM; two instances behind a load balancer means two independent locks, and the race condition is back.
 
 ## 2. Best practices, each one explained
 
@@ -199,7 +199,7 @@ Two transfers in opposite directions, A→B and B→A, both "subtract first": T1
 
 ### Exercise 1: Flight booking with several locking strategies
 
-**Task (paraphrased):** implement booking in two steps: create a booking and decrement the flight's available seats. The basic version uses pessimistic locking in the database; the advanced version combines optimistic locking (a version column) with a distributed lock.
+**Task:** implement booking in two steps: create a booking and decrement the flight's available seats. The basic version uses pessimistic locking in the database; the advanced version combines optimistic locking (a version column) with a distributed lock.
 
 **Setup:** 7 strategies on the same harness: a 100-seat flight, 400 requests each booking 1 seat, 32 threads, one connection per thread; MySQL 8.4.11 and Redis 7 in Docker, Java 21 + JDBC. The invariant checked at the end: `bookings + seats left = 100` and `seats left >= 0`.
 
@@ -287,7 +287,7 @@ Row by row:
 - **Naive** sold 400 tickets and still reported 87 seats left: overselling and a lost update on the counter at the same time.
 - **Pessimistic** is correct and simple; 32 threads queue on one row, but each holds the lock very briefly.
 - **Conditional update** is the fastest because the check and the write are one statement, and the lock is held only for the `UPDATE` + `INSERT`. For a counter, this is the default choice.
-- **Optimistic**: every winner leaves about 31 losers behind. 176 customers were told "try again later" while **seats were still available** (only 124 got a genuine "sold out"). Exactly what the slides say: optimistic locking is for low contention.
+- **Optimistic**: every winner leaves about 31 losers behind. 176 customers were told "try again later" while **seats were still available** (only 124 got a genuine "sold out"). Exactly what the theory says: optimistic locking is for low contention.
 - **Redis lock + optimistic**: zero retries because Redis queued requests first, but twice as slow as the conditional update, and one more system to run. Worth it when the work inside the lock includes things outside the database (calling a partner airline, holding inventory at a third party).
 - **6 and 7**: when the lock expires before the work is done, two requests both "hold" it; without a version, 311 tickets were sold. With a version, the database stops it: I counted 324 cases where a request holding the lock (believing it was exclusive) was still rejected by the version check.
 ::::

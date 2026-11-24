@@ -268,7 +268,7 @@ public final class ProductSpecs {
 
 **Ý chính:** gom query string vào một record `ProductFilter`, đổi slug khoảng giá thành enum trong danh sách trắng, mỗi tiêu chí là một Specification, ghép bằng `allOf`. Các khoảng giá OR với nhau trong **một** Specification nên dấu ngoặc luôn đúng.
 
-Đề bài (diễn đạt lại): trang `/products` hỗ trợ
+Đề bài: trang `/products` hỗ trợ
 
 1. `minPrice`, `maxPrice`: giá tối thiểu, tối đa.
 2. `factory=APPLE` hoặc `factory=APPLE,DELL`: một hoặc nhiều hãng (điều kiện `IN`).

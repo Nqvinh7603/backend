@@ -449,7 +449,7 @@ Never wrap it in a `RuntimeException` without restoring the flag.
 
 ### Exercise 1: Predict the output and the states
 
-The task (paraphrased): some code creates a thread, calls `run()`, then `start()`, then `start()` again after `join()`, printing the thread name inside the task and the thread state at each step. Predict the output.
+The task: some code creates a thread, calls `run()`, then `start()`, then `start()` again after `join()`, printing the thread name inside the task and the thread state at each step. Predict the output.
 
 ::::deep[Solution to Exercise 1]
 This is the `StartVsRun` demo from section 2. `run()` prints `main`; `start()` prints `worker-1`; the second `start()` throws `IllegalThreadStateException` because the thread is `TERMINATED` and a `Thread` can only be started once. States: `NEW` before `start()`, `TERMINATED` after `join()`; right after `start()` you **can't predict it** reliably (see the pitfall in section 3).

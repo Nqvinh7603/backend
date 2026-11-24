@@ -105,7 +105,7 @@ Cài **JDK** (IDE không thay được JDK), đặt `JAVA_HOME` để Maven, Gra
 ::::
 
 :::til["Kim tự tháp học tập" (nghe giảng nhớ 5%, dạy lại nhớ 90%) không có cơ sở khoa học]{level=junior}
-Buổi mở đầu khoá học dùng hình "kim tự tháp học tập": nghe giảng nhớ 5%, đọc nhớ 10%, …, dạy lại nhớ 90%. Các con số này không truy được về nghiên cứu nào (hay được gán cho NTL Institute) và bị giới nghiên cứu giáo dục xem là huyền thoại.
+Hay gặp hình "kim tự tháp học tập": nghe giảng nhớ 5%, đọc nhớ 10%, …, dạy lại nhớ 90%. Các con số này không truy được về nghiên cứu nào (hay được gán cho NTL Institute) và bị giới nghiên cứu giáo dục xem là huyền thoại.
 
 Hai cách học có bằng chứng tốt là **retrieval practice** (che đáp án rồi tự trả lời) và **spaced repetition** (ôn lại theo khoảng cách tăng dần). Vì thế câu hỏi phỏng vấn trong blog được gập lại: tự trả lời thành tiếng rồi mới mở đáp án.
 :::
@@ -122,7 +122,7 @@ Phần mềm là chuỗi lệnh bảo máy tính làm gì. Có ba tầng ngôn n
 | Hợp ngữ (assembly) | Tên gợi nhớ cho lệnh máy, vẫn phải nghĩ tới thanh ghi, bộ nhớ. Cần **assembler** để dịch ra mã máy | `mov eax, 2` / `add eax, 3` |
 | Ngôn ngữ bậc cao | Gần ngôn ngữ tự nhiên, không phải nghĩ tới thanh ghi | Java, Go, Python, C |
 
-Sửa slide: slide gọi công cụ dịch hợp ngữ là "trình biên dịch". Tên đúng là **assembler** (trình hợp dịch); compiler là thứ dịch ngôn ngữ bậc cao.
+**Hiểu lầm thường gặp:** gọi công cụ dịch hợp ngữ là "trình biên dịch". Tên đúng là **assembler** (trình hợp dịch); compiler là thứ dịch ngôn ngữ bậc cao.
 
 ### Java chạy như thế nào
 
@@ -163,7 +163,7 @@ Từ Java 11, Oracle không phát hành JRE riêng nữa. Muốn runtime gọn �
 - Tính năng đáng nhớ: **8** lambda, Stream, `java.time` · **11** `HttpClient`, `var` cho tham số lambda · **17** record, sealed class, switch expression · **21** virtual thread, pattern matching cho `switch` · **25** compact source file, `main` không cần `static`.
 - Thời điểm viết bài (11/2026), Java 26 và 27 đã ra nhưng là bản thường; LTS kế tiếp dự kiến là Java 29 (9/2027).
 
-Sửa slide: slide ghi "JDK mới nhất là 22". Thực tế đã có LTS 25 (2025), và dự án mới nên chọn LTS mới nhất (21 hoặc 25).
+**Hiểu lầm thường gặp:** "JDK mới nhất là 22". Thực tế đã có LTS 25 (2025), và dự án mới nên chọn LTS mới nhất (21 hoặc 25).
 
 ::::deep[Cách đánh số phiên bản và bảng tính năng đầy đủ của từng LTS]
 Cách đánh số từng đổi vài lần, nên tài liệu cũ dễ gây rối:
@@ -200,7 +200,7 @@ Số trong ngoặc là bản mà tính năng chính thức có mặt, nếu khá
 - **Kiểu tĩnh và tương thích ngược**: IDE hỗ trợ tốt, code 10 năm trước vẫn chạy, dễ tuyển người.
 - Java ra đời năm 1995 (Sun Microsystems), Oracle mua Sun năm 2010. Mã nguồn mở OpenJDK được nhiều hãng build lại: Temurin, Corretto, Zulu...
 
-Sửa slide: slide gọi Java là "thuần hướng đối tượng". Java **không thuần** OOP, vì có 8 kiểu nguyên thuỷ không phải object.
+**Hiểu lầm thường gặp:** gọi Java là "thuần hướng đối tượng". Java **không thuần** OOP, vì có 8 kiểu nguyên thuỷ không phải object.
 
 Java được dùng ở ngân hàng và thanh toán, big data (Hadoop, Spark, Kafka), cloud, Android và công cụ build (Maven, Gradle). Danh sách đầy đủ ở khối dưới.
 
@@ -223,7 +223,7 @@ Các đặc điểm thường được nhắc khi giới thiệu Java:
 - **Dễ học, làm nền cho ngôn ngữ khác:** cú pháp họ C (như C, C++, C#, JavaScript, Kotlin), không có con trỏ thô. Học Java xong chuyển sang C# hay Kotlin rất nhanh.
 - **Đa luồng có sẵn** trong ngôn ngữ và thư viện chuẩn, cộng **JIT** giúp code chạy lâu thì nhanh.
 
-Độ phổ biến: khảo sát Stack Overflow 2023 có khoảng 30% lập trình viên dùng Java, thứ 7 sau JavaScript, HTML/CSS, SQL, Python, TypeScript và Bash; TIOBE nhiều năm liền xếp Java trong nhóm đầu. Biểu đồ "ngôn ngữ được tra Google nhiều nhất 2023" trên slide không rõ nguồn và cách đo. Khi dẫn số liệu (ví dụ lúc phỏng vấn), hãy nêu nguồn cụ thể kèm năm.
+Độ phổ biến: khảo sát Stack Overflow 2023 có khoảng 30% lập trình viên dùng Java, thứ 7 sau JavaScript, HTML/CSS, SQL, Python, TypeScript và Bash; TIOBE nhiều năm liền xếp Java trong nhóm đầu. Biểu đồ "ngôn ngữ được tra Google nhiều nhất 2023" hay được chia sẻ thì không rõ nguồn và cách đo. Khi dẫn số liệu (ví dụ lúc phỏng vấn), hãy nêu nguồn cụ thể kèm năm.
 ::::
 
 :::pitfall["Java an toàn nhờ sandbox" là thông tin đã lỗi thời]{level=junior}

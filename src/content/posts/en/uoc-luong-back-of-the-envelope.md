@@ -1,6 +1,6 @@
 ---
 title: "Back-of-the-envelope estimation: numbers to know and how to calculate fast"
-description: "What estimation is for in system design, the numbers to memorise (seconds per day, data type sizes, the availability nines, latencies), grouping powers of ten, Little's Law, the rule of 72, and the URL shortener redone step by step with the places where the slides overestimate, then using the numbers to decide on servers, caching and sharding."
+description: "What estimation is for in system design, the numbers to memorise (seconds per day, data type sizes, the availability nines, latencies), grouping powers of ten, Little's Law, the rule of 72, and the URL shortener redone step by step with the places where it's easy to overestimate, then using the numbers to decide on servers, caching and sharding."
 date: 2026-11-18
 area: system-design
 level: mid
@@ -181,10 +181,10 @@ This post sizes systems; estimating how long a feature will take (ranges with a 
 | 99.999% | ~5.3 minutes | ~26 seconds |
 | 99.9999% | ~31 seconds | ~2.6 seconds |
 
-Units: K = 10³, M = 10⁶, G = 10⁹, T = 10¹², P = 10¹⁵. The course's trick: **M × K = G** (a million records of 1 KB each is 1 GB).
+Units: K = 10³, M = 10⁶, G = 10⁹, T = 10¹², P = 10¹⁵. A handy trick: **M × K = G** (a million records of 1 KB each is 1 GB).
 
 :::pitfall[A UTF-8 character isn't always 1 byte]{level=junior}
-The slide says "UTF-8 character: 1B". True for English letters and digits, wrong for Vietnamese: "á" is 2 bytes, "ệ" is 3 bytes, an emoji is 4. A 1,000-character Vietnamese post can take 1.3–1.5 KB. In MySQL, `VARCHAR(255)` with `utf8mb4` can take up to 1,020 bytes, which matters for index length limits.
+You often see "UTF-8 character: 1B". True for English letters and digits, wrong for Vietnamese: "á" is 2 bytes, "ệ" is 3 bytes, an emoji is 4. A 1,000-character Vietnamese post can take 1.3–1.5 KB. In MySQL, `VARCHAR(255)` with `utf8mb4` can take up to 1,020 bytes, which matters for index length limits.
 :::
 
 ::::deep[Latency and capacity: reference numbers]
@@ -246,11 +246,11 @@ Questions and answers (the prompt's assumptions):
 
 **One record.** Long URL 1 KB, short code 10 B, `user_id` 16 B, `created_at`, `expires_at`, `updated_at` 8 B each → **~1.1 KB**.
 
-**Storage for 4 years.** 1.1 KB × 10⁷ × 400 days × 4 years = (1.1 × 4 × 4) × 10^(3 + 7 + 2) = 17.6 × 10¹² = **17.6 TB**. The slide rounds a year to 400 days to make the multiplication easy (the real figure is ~16 TB). With a replication factor of 3 → **~53 TB**.
+**Storage for 4 years.** 1.1 KB × 10⁷ × 400 days × 4 years = (1.1 × 4 × 4) × 10^(3 + 7 + 2) = 17.6 × 10¹² = **17.6 TB**. Here a year is rounded to 400 days to make the multiplication easy (the real figure is ~16 TB). With a replication factor of 3 → **~53 TB**.
 
 **Cache memory.** Apply 80/20 to one day of new links with a 1-day TTL: 10⁷ × 1.1 KB × 0.2 = 0.22 × 10¹⁰ = **2.2 GB**. One Redis node handles it easily.
 
-**Bandwidth.** Ignore writes; they're 1% of reads. A GET request is about 1 KB (no cookies or tokens): ingress **10K × 1 KB = 10 MB/s**. The slide computes egress as 10K × (1 + 1.1) KB = **21 MB/s**.
+**Bandwidth.** Ignore writes; they're 1% of reads. A GET request is about 1 KB (no cookies or tokens): ingress **10K × 1 KB = 10 MB/s**. A rough calculation puts egress at 10K × (1 + 1.1) KB = **21 MB/s**.
 
 **Code length (added).** 4 years needs 10⁷ × 365 × 4 ≈ 1.5 × 10¹⁰ codes. With base62: 62⁶ ≈ 5.7 × 10¹⁰ (~4× headroom), 62⁷ ≈ 3.5 × 10¹² (~240× headroom). **7 characters** is the comfortable choice and still under the 8-character limit.
 
@@ -263,8 +263,8 @@ Questions and answers (the prompt's assumptions):
 | Bandwidth in / out | ~10 MB/s / ~15–21 MB/s |
 | Code length | 7 base62 characters |
 
-:::pitfall[Three corrections to the slide's estimate]{level=mid}
-- **No peak load.** The slide stops at the 10K QPS average. The design has to survive the peak, at least 2–3×, so size servers and cache for 30K QPS.
+:::pitfall[Three corrections to the estimate above]{level=mid}
+- **No peak load.** The estimate above stops at the 10K QPS average. The design has to survive the peak, at least 2–3×, so size servers and cache for 30K QPS.
 - **Egress is a bit high.** A redirect is a `301`/`302` response with a `Location` header holding the long URL; it doesn't send the whole 1.1 KB record plus another 1 KB. Roughly 1–1.3 KB per response, ~13 MB/s. Overestimating beats underestimating, but say that you're doing it.
 - **The cache is sized on new links, not hot links.** What gets read most is whatever is going viral, possibly created last week. A better estimate counts distinct links read per day and takes 20%. Even at 10× (22 GB), one Redis node holds it, so the conclusion stands.
 :::
@@ -288,7 +288,7 @@ The balance: overestimate what's **hard to change** (schema, shard key, code len
 :::
 
 ::::deep[Sizing a thread pool from wait time and compute time]
-The two formulas on the performance slide follow directly from Little's Law for a CPU:
+Two common performance formulas follow directly from Little's Law for a CPU:
 
 - **CPU-bound work:** threads ≈ number of cores (+1 to cover a thread stalled on a page fault). More threads only add context switches.
 - **I/O-bound work:** threads ≈ cores × (1 + wait time ÷ CPU time).
@@ -302,7 +302,7 @@ With virtual threads (Java 21) the thread limit mostly disappears, but the limit
 
 ### Exercise 1: Estimating driver location updates
 
-**Task (my own):** a food delivery app has 500K drivers online at peak, each sending a location every 4 seconds (latitude, longitude, timestamp, driver id). Compute write QPS, ingress bandwidth, and storage for 30 days of history. Should this go straight into PostgreSQL?
+**Task:** a food delivery app has 500K drivers online at peak, each sending a location every 4 seconds (latitude, longitude, timestamp, driver id). Compute write QPS, ingress bandwidth, and storage for 30 days of history. Should this go straight into PostgreSQL?
 
 ::::deep[Solution to exercise 1]
 - **Write QPS:** 5 × 10⁵ ÷ 4 = **125K writes/second** at peak.
@@ -315,7 +315,7 @@ Decision: 125K writes/second is far beyond one PostgreSQL. Split two needs: **cu
 
 ### Exercise 2: How long will the disk last
 
-**Task (my own):** a database uses 4 TB on a 10 TB disk and grows 25% a year. When does it hit 80% of the disk?
+**Task:** a database uses 4 TB on a 10 TB disk and grows 25% a year. When does it hit 80% of the disk?
 
 ::::deep[Solution to exercise 2]
 80% is 8 TB, i.e. double today. Rule of 72: 72 ÷ 25 ≈ **2.9 years**. Exactly: ln 2 ÷ ln 1.25 ≈ 3.1 years. Conclusion: about two and a half years to plan, since moving data (partitioning, archiving, new disks) also takes months.
@@ -323,7 +323,7 @@ Decision: 125K writes/second is far beyond one PostgreSQL. Split two needs: **cu
 
 ### Exercise 3: Connection pool size
 
-**Task (my own):** a service gets 1,500 requests/second at peak, each running 2 queries, with query p50 = 4 ms and p99 = 40 ms. What pool size per instance is reasonable across 6 instances?
+**Task:** a service gets 1,500 requests/second at peak, each running 2 queries, with query p50 = 4 ms and p99 = 40 ms. What pool size per instance is reasonable across 6 instances?
 
 ::::deep[Solution to exercise 3]
 - λ = 1,500 × 2 = 3,000 queries/second across the cluster.

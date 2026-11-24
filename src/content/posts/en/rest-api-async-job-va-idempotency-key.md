@@ -123,7 +123,7 @@ An admin clicks "Export to Excel" on a product list; for a big customer the file
 3. `GET /v1/jobs/001/result` → `302/303` to a **presigned URL** on object storage (S3, MinIO, GCS), valid for say 15 minutes. The file never flows through the app servers.
 
 :::pitfall[An endpoint that creates a job must not be a GET]{level=mid}
-The slide creates the job with `GET /products/jobs/export?name=pen`. GET has to be safe: crawlers, browser prefetching, Slack link previews and automatic proxy retries may all repeat a GET, and each repeat starts another heavy export. Creating a job creates a resource: use `POST` returning `202 Accepted` + `Location`. Stop double clicks with an Idempotency-Key, or dedupe on (user, export type, filter hash) while the previous job is still running.
+A common mistake: creating the job with `GET /products/jobs/export?name=pen`. GET has to be safe: crawlers, browser prefetching, Slack link previews and automatic proxy retries may all repeat a GET, and each repeat starts another heavy export. Creating a job creates a resource: use `POST` returning `202 Accepted` + `Location`. Stop double clicks with an Idempotency-Key, or dedupe on (user, export type, filter hash) while the previous job is still running.
 :::
 
 The worker reads and writes as a **stream** (handle a row, then drop it, never collect everything in RAM), so memory stays constant however big the file is.
@@ -242,9 +242,9 @@ static boolean verify(byte[] secret, String header, String rawBody, long nowEpoc
 
 A client calls `POST /payment-service/v1/payments`. The server debits the account, then the connection drops; the client sees a timeout and retries. Or the user double-clicks "Pay", or an attacker captures the request and replays it.
 
-The course's answer: the client generates an **Idempotency-Key** (a UUID) per *operation* and sends it as a header. The server stores the key in a column with a **UNIQUE constraint**; a second request with the same key is rejected by the database ("Duplicated!").
+The basic answer: the client generates an **Idempotency-Key** (a UUID) per *operation* and sends it as a header. The server stores the key in a column with a **UNIQUE constraint**; a second request with the same key is rejected by the database ("Duplicated!").
 
-### 2.2. What the original solution leaves out
+### 2.2. What the basic solution leaves out
 
 **Key idea:** a UNIQUE constraint only stops the second row. A complete idempotent API also has to answer the six questions below.
 
@@ -282,7 +282,7 @@ Public payment APIs usually require an `Idempotency-Key` header on POST and retu
 
 **Key idea:** an envelope (a shared `meta` + `data` wrapper) gives every response the same shape. A 6-digit error code only helps if its first 3 digits always equal the real HTTP status.
 
-The course's template:
+A common template:
 
 ```json
 {
@@ -301,7 +301,7 @@ The course's template:
 A business error: `meta.code = "400001"`, `type = "INSUFFICIENT_DEBIT_AMOUNT"`, `data = null`. **6-digit code = HTTP status (3 digits) + business sequence number (3 digits)**: `404003` reads at a glance as a "not found" kind of error. `type` is a stable constant for clients to `switch` on; `message` is for humans and may change.
 
 :::pitfall[Business codes and HTTP status must agree]{level=mid}
-The original template shows "Status Code: 401" for error code `400001`, and a row with code `401000` described as "credit account is locked", which doesn't match its `type` name. A client that acts on the status (retrying, logging out on `401`) will do the wrong thing. The rule: the first 3 digits of `code` always equal the real HTTP status; "account locked" is `403` or `422`, not `401` (401 means not authenticated). Enforce it with an automated test asserting the status matches the `meta.code` prefix.
+A common mistake: a template shows "Status Code: 401" for error code `400001`, and a row with code `401000` described as "credit account is locked", which doesn't match its `type` name. A client that acts on the status (retrying, logging out on `401`) will do the wrong thing. The rule: the first 3 digits of `code` always equal the real HTTP status; "account locked" is `403` or `422`, not `401` (401 means not authenticated). Enforce it with an automated test asserting the status matches the `meta.code` prefix.
 :::
 
 :::tradeoff[A custom meta/data envelope vs RFC 9457 Problem Details]{level=senior}
@@ -321,7 +321,7 @@ The original template shows "Status Code: 401" for error code `400001`, and a ro
 - Field table: **Parameter | Type | Required | Default | Description**.
 - Error table: **HTTP status | code | type | description**, e.g. `422 | 422001 | INSUFFICIENT_DEBIT_AMOUNT | The debit account balance is too low`.
 
-The original template has two copy-paste errors (pagination parameters on a `POST`, a cURL taken from another API). Guard against them with OpenAPI and by running the cURL samples in CI.
+Templates often carry two copy-paste errors (pagination parameters on a `POST`, a cURL taken from another API). Guard against them with OpenAPI and by running the cURL samples in CI.
 
 ::::deep[Sample template for the "Make payment" endpoint and the copy-paste errors]
 | Item | Content |
@@ -337,7 +337,7 @@ The original template has two copy-paste errors (pagination parameters on a `POS
 A good Description for `amount`: "integer, in the currency's minor unit (VND has no fractional part), > 0, ≤ 500,000,000; e.g. `150000`".
 
 :::pitfall[Copy-pasted docs end up contradicting themselves]{level=mid}
-The course's sample template carries two copy-paste leftovers: `page`/`size` parameters on a `POST` that creates a payment, and a cURL sample taken from an unrelated export API. An integrator can't tell which part to trust. The fix: generate the mechanical parts (URL, method, schema) from OpenAPI and hand-write only the business rules; run the cURL samples in CI (or generate them from tests, as Spring REST Docs does); review the docs in the same PR as the code.
+A common sample template carries two copy-paste leftovers: `page`/`size` parameters on a `POST` that creates a payment, and a cURL sample taken from an unrelated export API. An integrator can't tell which part to trust. The fix: generate the mechanical parts (URL, method, schema) from OpenAPI and hand-write only the business rules; run the cURL samples in CI (or generate them from tests, as Spring REST Docs does); review the docs in the same PR as the code.
 :::
 ::::
 

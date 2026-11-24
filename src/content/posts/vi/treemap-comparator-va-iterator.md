@@ -263,7 +263,7 @@ for-each gọi `hasNext()` trước `next()`, và `hasNext()` của iterator `Ar
 
 ### Bài 1: Lab 09: quản lý thành viên câu lạc bộ
 
-Đề (diễn đạt lại): class `Member` gồm `id`, `name`, `age`, sắp xếp tự nhiên theo **tuổi tăng dần, cùng tuổi thì theo tên**. Sau đó:
+Đề: class `Member` gồm `id`, `name`, `age`, sắp xếp tự nhiên theo **tuổi tăng dần, cùng tuổi thì theo tên**. Sau đó:
 
 1. `ArrayList<Member>`: thêm 5 thành viên, in ra.
 2. `HashSet<Integer>`: bỏ id của các thành viên vào, thử thêm một id trùng, in tập id.

@@ -138,7 +138,7 @@ Some material files MD5 and SHA-1 under "strong checksum". They're only fit for 
 - **Asymmetric** (RSA, elliptic-curve schemes): public and private keys differ. Hundreds to thousands of times slower, not used for bulk data.
 
 :::tradeoff[Symmetric vs asymmetric: the difference is key distribution, not "which is more secure"]{level=mid}
-The course slide says symmetric is "faster but less secure". The speed half is right, the security half isn't: AES-256 is not weaker than RSA-3072; strength depends on key size and correct use. The real difference is **key distribution**: symmetric needs both parties to hold the secret (exchanged over a safe channel, one key per pair), while asymmetric lets you publish the encryption or verification key.
+You often hear that symmetric is "faster but less secure". The speed half is right, the security half isn't: AES-256 is not weaker than RSA-3072; strength depends on key size and correct use. The real difference is **key distribution**: symmetric needs both parties to hold the secret (exchanged over a safe channel, one key per pair), while asymmetric lets you publish the encryption or verification key.
 
 That's why real systems are **hybrid**: TLS uses ECDHE (asymmetric) to agree on a session key, then encrypts the data with AES-GCM or ChaCha20-Poly1305. Same party encrypts and decrypts (a DB column): symmetric. Sender and receiver can't share a secret: asymmetric.
 :::
@@ -149,7 +149,7 @@ That's why real systems are **hybrid**: TLS uses ECDHE (asymmetric) to agree on 
 
 **Key idea:** to prove "not modified and from the right sender", use a keyed hash (HMAC) when both sides share a secret, or a digital signature when one party signs and many verify.
 
-The course's case study: a merchant sends a payment request (nothing secret in it) to a gateway and needs **integrity** and **authenticity**. The request passes through the customer's browser (the URL is editable), so HTTPS isn't enough. Encryption is overkill and a plain hash falls short (whoever edits `amount` recomputes the hash).
+Case study: a merchant sends a payment request (nothing secret in it) to a gateway and needs **integrity** and **authenticity**. The request passes through the customer's browser (the URL is editable), so HTTPS isn't enough. Encryption is overkill and a plain hash falls short (whoever edits `amount` recomputes the hash).
 
 The answer is **HMAC**: merchant and gateway share a secret, and the request carries `HMAC-SHA512(payload, secret)`. Without the secret, nobody can produce a valid signature for a modified payload. Signing a VNPay-style URL is covered in the [payment gateway post](/en/posts/tich-hop-cong-thanh-toan-vnpay).
 
@@ -204,14 +204,14 @@ One issuer, many verifiers: signatures. Two parties who trust each other and wan
 
 ::::deep[Signing is not "encrypting the hash", and the corrected comparison table]
 :::pitfall[Signing is not "encrypting the hash with the private key"]{level=mid}
-Many diagrams (the course slide included) describe a signature as "encrypt the hash with the private key, decrypt with the public key". That only holds for textbook RSA: ECDSA and Ed25519 involve no "encryption" at all, and real RSA uses different padding for signing (PSS) and encryption (OAEP). Use the verbs "sign" and "verify", and the `Signature` API rather than `Cipher` with a private key.
+Many diagrams describe a signature as "encrypt the hash with the private key, decrypt with the public key". That only holds for textbook RSA: ECDSA and Ed25519 involve no "encryption" at all, and real RSA uses different padding for signing (PSS) and encryption (OAEP). Use the verbs "sign" and "verify", and the `Signature` API rather than `Cipher` with a private key.
 
 Likewise, "SHA-256 is used for digital signatures" means SHA-256 is the hash **inside** a scheme such as RSA-PSS-SHA256 or ECDSA-P256-SHA256; on its own it signs nothing.
 :::
 
 ### 1.5. The comparison table, corrected
 
-The slide has an encryption-versus-hashing table. This version keeps the main idea and fixes a few cells:
+The usual encryption-versus-hashing table has a few wrong cells. This version keeps the main idea and fixes them:
 
 | | Encryption | Hash | MAC | Digital signature |
 | --- | --- | --- | --- | --- |

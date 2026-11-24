@@ -325,7 +325,7 @@ Quy trình bốn bước và cách biến yêu cầu thành con số (DAU, QPS, 
 
 ### Bài 1: Chấm điểm ideality
 
-*Đề (diễn giải):* Service đặt phòng cần gửi event sang service thông báo. Ba phương án: (a) gọi HTTP đồng bộ trong transaction, (b) publish Kafka sau khi commit, (c) outbox table + relay. Chấm benefit / resource / harm và chọn.
+*Đề:* Service đặt phòng cần gửi event sang service thông báo. Ba phương án: (a) gọi HTTP đồng bộ trong transaction, (b) publish Kafka sau khi commit, (c) outbox table + relay. Chấm benefit / resource / harm và chọn.
 
 ::::deep[Lời giải Bài 1: HTTP, Kafka hay outbox]
 | Phương án | Benefit | Resource | Harm | Lý do |
@@ -339,7 +339,7 @@ Chọn (c) nếu thông báo quan trọng (xác nhận thanh toán); (b) chấp 
 
 ### Bài 2: Áp dụng nguyên lý tách
 
-*Đề (diễn giải):* Trang chi tiết sản phẩm cần (1) đọc cực nhanh, chịu 20.000 QPS, và (2) tồn kho chính xác khi đặt hàng. Một model, một bảng thì hai yêu cầu kéo về hai phía. Dùng nguyên lý tách để giải.
+*Đề:* Trang chi tiết sản phẩm cần (1) đọc cực nhanh, chịu 20.000 QPS, và (2) tồn kho chính xác khi đặt hàng. Một model, một bảng thì hai yêu cầu kéo về hai phía. Dùng nguyên lý tách để giải.
 
 ::::deep[Lời giải Bài 2: tách phần hiển thị và phần đặt hàng]
 Tách giữa phần và toàn thể / theo điều kiện:

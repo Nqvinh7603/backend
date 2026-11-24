@@ -147,7 +147,7 @@ Với JVM thêm thread dump (`jcmd <pid> Thread.print`): 180/200 thread đứng 
 | Signal-driven | kernel gửi `SIGIO` | chặn (ngắn) | hiếm dùng |
 | Asynchronous | không chặn | không chặn, kernel chép xong mới báo | `io_uring`, Windows IOCP |
 
-Bốn mô hình đầu đều là **synchronous** theo POSIX: lúc chép dữ liệu thread vẫn đứng chờ. Slide vẽ "synchronous non-blocking" và "asynchronous"; cần tách bạch hai từ:
+Bốn mô hình đầu đều là **synchronous** theo POSIX: lúc chép dữ liệu thread vẫn đứng chờ. Hai từ "synchronous non-blocking" và "asynchronous" hay bị dùng lẫn; cần tách bạch:
 
 - **Non-blocking**: call trả về ngay, có thể với "chưa có gì".
 - **Asynchronous**: kết quả tới sau qua callback hoặc completion queue (hàng đợi báo xong).
@@ -159,11 +159,11 @@ Bốn mô hình đầu đều là **synchronous** theo POSIX: lúc chép dữ li
 - **Virtual thread (Java 21)**: code blocking, runtime chạy trên multiplexing. Với service CRUD gọi DB và HTTP, thường là lựa chọn cân bằng nhất hiện nay.
 :::
 
-## 4. Hai đoạn code Java trong slide
+## 4. Hai đoạn code Java hay gặp
 
-**Ý chính:** cả hai ví dụ của slide đều sai: đoạn "blocking" tốn một system call mỗi byte, đoạn "non-blocking" là async API bị busy-wait.
+**Ý chính:** cả hai ví dụ hay gặp này đều sai: đoạn "blocking" tốn một system call mỗi byte, đoạn "non-blocking" là async API bị busy-wait.
 
-Slide minh hoạ blocking I/O bằng vòng đọc `FileInputStream`:
+Blocking I/O hay được minh hoạ bằng vòng đọc `FileInputStream`:
 
 ```java
 while ((content = fis.read()) != -1) {
@@ -177,8 +177,8 @@ Lỗi lớn hơn blocking: không có buffer nên **mỗi byte là một system 
 `FileInputStream.read()` và `read()` trên socket stream không có buffer phía Java: mỗi lần gọi là một lần vào kernel. Đọc file 20 MB kiểu này mất khoảng 7 giây dù file đã trong page cache; đọc theo khối 64 KB mất khoảng 10 ms. Luôn bọc bằng `BufferedInputStream`/`BufferedReader`, hoặc dùng `Files.readAllBytes`, `Files.newBufferedReader`, `transferTo`. Ghi cũng vậy: `OutputStream.write(int)` không buffer.
 :::
 
-::::deep[Đoạn AsynchronousFileChannel của slide và vì sao file không có non-blocking]
-Slide minh hoạ non-blocking I/O bằng `AsynchronousFileChannel`:
+::::deep[Đoạn AsynchronousFileChannel và vì sao file không có non-blocking]
+Non-blocking I/O hay được minh hoạ bằng `AsynchronousFileChannel`:
 
 ```java
 Future<Integer> result = fileChannel.read(buffer, 0);
@@ -291,7 +291,7 @@ Trần 200 worker biến mất nhưng dời sang connection pool (HikariCP mặc
 
 **Ý chính:** đọc tuần tự nhanh hơn ngẫu nhiên rất nhiều, nên hệ thống ghi nhiều đều append. `write()` chỉ ghi vào page cache; muốn dữ liệu sống sót khi mất điện phải `fsync`.
 
-Slide nói tuần tự nhanh hơn ngẫu nhiên 3–4 lần; thực tế HDD chênh hàng trăm lần, NVMe đọc từng cái một vẫn chênh hàng chục lần. Vì thế Kafka, WAL của PostgreSQL, redo log InnoDB và LSM-tree đều chỉ append (xem [Vì sao Kafka nhanh](/posts/kafka-vi-sao-nhanh-va-ben)).
+Hay gặp câu tuần tự nhanh hơn ngẫu nhiên 3–4 lần; thực tế HDD chênh hàng trăm lần, NVMe đọc từng cái một vẫn chênh hàng chục lần. Vì thế Kafka, WAL của PostgreSQL, redo log InnoDB và LSM-tree đều chỉ append (xem [Vì sao Kafka nhanh](/posts/kafka-vi-sao-nhanh-va-ben)).
 
 - **Đường đọc** đi qua page cache: trúng cache thì chỉ là chép bộ nhớ.
 - **Đường ghi**: `write()` chép vào page cache, đánh dấu dirty (chưa xuống đĩa) rồi trả về. Kernel flush sau khoảng 30 giây (hoặc khi trang dirty vượt `vm.dirty_background_ratio`); mất điện trước đó là mất dữ liệu "đã ghi thành công".
@@ -304,7 +304,7 @@ Slide nói tuần tự nhanh hơn ngẫu nhiên 3–4 lần; thực tế HDD ch�
 :::
 
 ::::deep[Bảng IOPS của HDD, SSD, NVMe và chuyện fsyncgate]
-Slide nói "đĩa chậm" là hiểu lầm: ý này chỉ đúng một nửa.
+Hay gặp ý "đĩa chậm" là hiểu lầm: ý này chỉ đúng một nửa.
 
 | Thiết bị | Đọc ngẫu nhiên 4 KB | Đọc tuần tự |
 |---|---|---|

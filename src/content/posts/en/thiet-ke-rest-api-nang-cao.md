@@ -150,7 +150,7 @@ Four principles for every API review:
 Writing a log line or bumping a statistics counter doesn't count as "changing state".
 
 :::pitfall[Idempotency is about server state, not identical responses]{level=mid}
-The course slide defines idempotent as "the response is the same", which is imprecise: RFC 9110 talks about the *effect on the server*. `DELETE /users/34` returns `204` the first time and `404` the second, but the state is the same (user 34 is gone), so it's still idempotent. `GET /time` returns a different body every time and is still safe and idempotent. Don't force the second DELETE to return `204` just to "be idempotent".
+You often see idempotent defined as "the response is the same", which is imprecise: RFC 9110 talks about the *effect on the server*. `DELETE /users/34` returns `204` the first time and `404` the second, but the state is the same (user 34 is gone), so it's still idempotent. `GET /time` returns a different body every time and is still safe and idempotent. Don't force the second DELETE to return `204` just to "be idempotent".
 :::
 
 Two nuances that come up in interviews:
@@ -168,9 +168,9 @@ Why it matters: clients, proxies, HTTP libraries and service meshes retry automa
 - Plural nouns for collections: `/users`, `/users/34`.
 - Nest URLs to show relationships, at most two levels: `/posts/{post_id}/comments`.
 - Version in the path: `/v1/...`.
-- **kebab-case for URLs** (`/order-items`), **snake_case for JSON fields** (`total_amount`) or camelCase, as long as it's consistent. The course uses snake_case.
+- **kebab-case for URLs** (`/order-items`), **snake_case for JSON fields** (`total_amount`) or camelCase, as long as it's consistent. This post uses snake_case.
 
-::::deep[A small exercise from the course: URLs behind an API gateway]
+::::deep[A small exercise: URLs behind an API gateway]
 An API gateway sits in front of User Service (team A) and Order Service (team B). The first path segment is the service name so the gateway can route by prefix:
 
 | Requirement | Method + URL |
@@ -273,7 +273,7 @@ A base64 cursor is only "opaque" as a contract; anyone can decode and modify it.
 
 **Key idea:** paginate over a small index that only returns `id`, then join back for full rows for just those 10 ids. Roughly 10× cheaper, but **still O(offset)**.
 
-Use it when an admin screen needs "jump to page 37" and a cursor won't do. The slide's SQL mixes `USING id` with `JOIN ... ON` and doesn't run; here is a working version:
+Use it when an admin screen needs "jump to page 37" and a cursor won't do. A common mistake is SQL that mixes `USING id` with `JOIN ... ON`, which doesn't run; here is a working version:
 
 ```sql
 -- runs on both PostgreSQL and MySQL
@@ -359,7 +359,7 @@ Passing `sort` straight from the query string into `ORDER BY` opens the door to 
 
 - **1-N**: `GET /articles/123/comments`.
 - **N-N** (classes and students): `GET /classes/{class_id}/students`.
-- Adding **one** student to a class: the slide uses `POST /classes/{id}/students/{student_id}`. I prefer `PUT`: the URL fully identifies the relationship, and repeating the call changes nothing (exactly idempotent semantics). Removing: `DELETE /classes/{id}/students/{student_id}`.
+- Adding **one** student to a class: a common choice is `POST /classes/{id}/students/{student_id}`. I prefer `PUT`: the URL fully identifies the relationship, and repeating the call changes nothing (exactly idempotent semantics). Removing: `DELETE /classes/{id}/students/{student_id}`.
 - Adding **many** students: `POST /classes/{id}/students` with body `{"student_ids": ["s1", "s2", "s3"]}`.
 
 :::tradeoff[Bulk endpoints: all-or-nothing or per-item results]{level=senior}
@@ -373,7 +373,7 @@ Whichever you pick, **cap the batch size** (say, 100) and document the behaviour
 
 ### Exercise 1: URLs for a class management system
 
-Task (paraphrased): a `course-service` manages classes and students. Write method + URL for: listing the students of class 7, adding student s9 to class 7, adding several students at once, removing s9 from the class, renaming the class.
+Task: a `course-service` manages classes and students. Write method + URL for: listing the students of class 7, adding student s9 to class 7, adding several students at once, removing s9 from the class, renaming the class.
 
 ::::deep[Solution to exercise 1]
 ```text

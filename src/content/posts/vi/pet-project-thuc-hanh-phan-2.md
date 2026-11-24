@@ -162,7 +162,7 @@ Về kế thừa: nó buộc chặt lớp con vào chi tiết cài đặt của 
 - `equals()` là method của `Object`. **Mặc định nó chính là `==`.** Nó chỉ so sánh nội dung khi class override nó.
 
 :::pitfall[equals() mặc định chính là ==, và override equals thì phải override hashCode]{level=junior}
-Slide nói "`equals()` so sánh giá trị" là chưa đủ: `equals()` của `Object` **mặc định chính là `==`**. Nó chỉ so sánh nội dung ở class đã override, như `String`, `Integer`, `LocalDate`, record.
+Hay gặp câu "`equals()` so sánh giá trị". Câu đó chưa đủ: `equals()` của `Object` **mặc định chính là `==`**. Nó chỉ so sánh nội dung ở class đã override, như `String`, `Integer`, `LocalDate`, record.
 
 Khi override `equals` thì **bắt buộc override `hashCode`** cho nhất quán, nếu không `HashMap`/`HashSet` hoạt động sai.
 :::
@@ -222,7 +222,7 @@ Lạm dụng static (trạng thái static thay đổi được, gọi static kh�
 - **Override**: lớp con định nghĩa lại method của lớp cha, **cùng tên và cùng danh sách tham số**. JVM chọn method lúc chạy, theo kiểu thật của object.
 
 :::pitfall[Method override không bắt buộc cùng kiểu trả về (covariant return type)]{level=junior}
-Đính chính slide: kiểu trả về của method override **không bắt buộc giống hệt**, được phép là kiểu con (*covariant return type*).
+Lưu ý: kiểu trả về của method override **không bắt buộc giống hệt**, được phép là kiểu con (*covariant return type*).
 
 Các quy tắc khác: không được giảm mức truy cập (`public` → `protected` là lỗi), không được ném checked exception rộng hơn. Luôn dùng `@Override` để compiler bắt lỗi gõ sai.
 :::
@@ -289,7 +289,7 @@ rename(me);   System.out.println(me.getName());   // B
 replace(me);  System.out.println(me.getName());   // vẫn B
 ```
 
-Lý do slide đưa ra ("Java không có con trỏ") chưa chính xác. Tham chiếu Java về bản chất *là* con trỏ (có cả `NullPointerException`), chỉ không có phép toán con trỏ. Lý do đúng là ngữ nghĩa gọi method: tham số luôn nhận một bản sao.
+Lý do hay được đưa ra ("Java không có con trỏ") chưa chính xác. Tham chiếu Java về bản chất *là* con trỏ (có cả `NullPointerException`), chỉ không có phép toán con trỏ. Lý do đúng là ngữ nghĩa gọi method: tham số luôn nhận một bản sao.
 
 ### Các cấu trúc dữ liệu hay dùng; mảng và danh sách liên kết; stack và queue
 

@@ -124,7 +124,7 @@ flowchart LR
 
 - **The driver** handles: the protocol, security (authentication, TLS), errors (error codes, dropped connections), performance (prepared statements, compression, batching).
 - **JDBC**: `Connection`, `PreparedStatement`, `ResultSet`. Each database ships its own driver (`mysql-connector-j`, `postgresql`).
-- **A connection pool** (the slides skip it, production always has one; Spring Boot defaults to **HikariCP**): a TCP connect plus authentication costs milliseconds to tens of milliseconds, so the pool keeps connections ready for reuse. Too small and requests queue; too large and the database drowns.
+- **A connection pool** (rarely mentioned, but production always has one; Spring Boot defaults to **HikariCP**): a TCP connect plus authentication costs milliseconds to tens of milliseconds, so the pool keeps connections ready for reuse. Too small and requests queue; too large and the database drowns.
 
 Plain JDBC means writing SQL, mapping the `ResultSet` and managing connections by hand, hundreds of times over. That's why ORMs exist:
 
@@ -275,7 +275,7 @@ public class Course {
 | No `final` (class or methods) | Hibernate creates proxies (subclasses) for lazy loading |
 
 :::tradeoff[JPA id generation: `IDENTITY` vs `SEQUENCE` vs `UUID`]{level=mid}
-The slides describe `@GeneratedValue` as "marks an auto-increment field"; it really **chooses an id generation strategy**:
+`@GeneratedValue` is often described as "marks an auto-increment field"; it really **chooses an id generation strategy**:
 
 - `IDENTITY`: the database's auto-increment, common with MySQL. Hibernate must run the INSERT immediately to learn the id, which **disables JDBC batch inserts**.
 - `SEQUENCE`: a database sequence (PostgreSQL, Oracle). Hibernate pre-allocates a block of ids (pooled optimizer, `allocationSize=50`), so inserts can be batched. The best choice when the database supports it. MySQL has no sequences; Hibernate emulates them with a table, which is slow.
@@ -313,7 +313,7 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
 
 - The implementation is a proxy backed by `SimpleJpaRepository`, with `save`, `findById`, `findAll`, `deleteById`, paging and sorting out of the box.
 - **Derived queries**: Spring Data parses names such as `findByStatus` into JPQL.
-- The slides say to add `@Repository`; for an interface extending `JpaRepository` that's **unnecessary** (Spring Data detects it, exception translation is already in place). `@Repository` is for hand-written DAO classes.
+- You often hear that you should add `@Repository`; for an interface extending `JpaRepository` that's **unnecessary** (Spring Data detects it, exception translation is already in place). `@Repository` is for hand-written DAO classes.
 - `save()` calls `persist` when the entity counts as new (usually a `null` id), otherwise `merge`, which copies its **whole** state onto the database row. Bind a form straight to the entity and call `save()`, and every column not on the form becomes `null`.
 
 :::pitfall[A derived `deleteBy...` query loads every entity and deletes them one by one]{level=mid}
@@ -358,7 +358,7 @@ public class CourseService {
 }
 ```
 
-The slides use `@Autowired` on a field; prefer **constructor injection**: fields can be `final`, there's no "not yet injected" state, tests don't need Spring, and a class with too many dependencies shows it right in the constructor. With a single constructor you don't need `@Autowired`. More in [IoC and Dependency Injection](/en/posts/ioc-va-dependency-injection).
+Many examples use `@Autowired` on a field; prefer **constructor injection**: fields can be `final`, there's no "not yet injected" state, tests don't need Spring, and a class with too many dependencies shows it right in the constructor. With a single constructor you don't need `@Autowired`. More in [IoC and Dependency Injection](/en/posts/ioc-va-dependency-injection).
 
 ### 3.5. The layers: Controller, DTO, Service, Repository, Entity
 
@@ -498,14 +498,14 @@ For a lazy association, `course.getTeacher()` returns a **proxy** (a Hibernate-g
 
 ## Exercises
 
-All exercises across the three ORM lessons build on the **e-learning** pet project (another edition of the course uses a **hotel management** brief with Hotel, Room and Employee; the approach is identical). The full brief is in [Hands-on pet project](/en/posts/pet-project-thuc-hanh).
+All exercises across the ORM posts build on the **e-learning** pet project (a **hotel management** brief with Hotel, Room and Employee works too; the approach is identical). The full brief is in [Hands-on pet project](/en/posts/pet-project-thuc-hanh).
 
 ### Exercise 1: Create an entity for every table
 
-**Task (paraphrased):** for each table in the pet project's database design, create a matching entity.
+**Task:** for each table in the pet project's database design, create a matching entity.
 
 ::::deep[Solution to Exercise 1: the entity list and the `Teacher` entity]
-Following the course's E-Learning schema (rebuilt in full in [part 3 of the series](/en/posts/jpa-anh-xa-e-learning-va-json)), create `User`, `FullName`, `Admin`, `Teacher`, `Course`, `Chapter`, `Lesson`, `UserCourse`, `UserCourseLesson` and `Address`.
+Following the E-Learning schema (rebuilt in full in [part 3 of the series](/en/posts/jpa-anh-xa-e-learning-va-json)), create `User`, `FullName`, `Admin`, `Teacher`, `Course`, `Chapter`, `Lesson`, `UserCourse`, `UserCourseLesson` and `Address`.
 
 - Each has `@Id` + `@GeneratedValue` (except `UserCourse`, which uses an `@EmbeddedId` composite key) and a `protected` no-arg constructor.
 - Status and lesson-type columns are enums stored with `EnumType.STRING`.
@@ -551,7 +551,7 @@ Verification: set `ddl-auto=validate` and let Flyway create the tables; if an en
 
 ### Exercise 2: A repository per entity
 
-**Task (paraphrased):** create a repository interface for each entity.
+**Task:** create a repository interface for each entity.
 
 ```java
 public interface TeacherRepository extends JpaRepository<Teacher, Long> {}
@@ -568,7 +568,7 @@ Not every entity needs its own repository: a child that only lives inside an agg
 
 ### Exercise 3: Replace the echo endpoints with real data (CRUD)
 
-**Task (paraphrased):** the endpoints defined in the REST lesson (which currently echo their input) must now read and write the real database. The other edition of the course asks for the same thing: full CRUD for each main entity (hotels, rooms, staff...).
+**Task:** the endpoints defined in the REST post (which currently echo their input) must now read and write the real database. The hotel brief asks for the same thing: full CRUD for each main entity (hotels, rooms, staff...).
 
 ::::deep[Solution to Exercise 3: a CRUD `CourseService`]
 ```java

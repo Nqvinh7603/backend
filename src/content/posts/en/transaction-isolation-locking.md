@@ -476,8 +476,6 @@ When the work to lock isn't inside a DB transaction (calling an external API, a 
 
 ## Exercises
 
-The course has no exercises for this part; these are my own.
-
 ### Exercise 1: A flash sale that never oversells
 
 **Task:** 1,000 concurrent requests try to buy a product with 1 left. Current code: read `stock`, and `if (stock > 0)` run `UPDATE stock = stock - 1`. It sells more than 1. Fix it.

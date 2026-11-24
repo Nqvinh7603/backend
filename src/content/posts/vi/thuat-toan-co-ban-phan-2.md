@@ -264,7 +264,7 @@ private static void swap(int[] a, int i, int j) {
 
 ### 2.3. Độ phức tạp và worst case
 
-Pivot chia mảng tương đối cân thì có log n tầng, mỗi tầng O(n): trung bình **O(n log n)** như merge sort. Slide chỉ nói lướt, nhưng phỏng vấn senior chắc chắn hỏi: **làm sao tránh worst case?**
+Pivot chia mảng tương đối cân thì có log n tầng, mỗi tầng O(n): trung bình **O(n log n)** như merge sort. Ý này hay bị nói lướt, nhưng phỏng vấn senior chắc chắn hỏi: **làm sao tránh worst case?**
 
 :::pitfall[Quick sort với pivot cố định suy biến O(n²) trên mảng đã sắp xếp]{level=mid}
 Nếu lần nào pivot cũng là phần tử **nhỏ nhất hoặc lớn nhất**, mỗi lần chỉ bớt một phần tử: `n + (n-1) + ... + 1 = O(n²)`. Kinh điển: luôn lấy phần tử đầu hoặc cuối làm pivot trên mảng **đã sắp xếp**. Dữ liệu thật hay đã sắp xếp một phần (ID tăng dần, timestamp...).
@@ -459,7 +459,7 @@ Chỉ sort ở ứng dụng khi dữ liệu đã sẵn trong bộ nhớ, hoặc 
 
 ### Bài 1: Live coding "Sort an Array"
 
-Đề (diễn đạt lại, LeetCode 912): cho mảng số nguyên, trả về mảng tăng dần, **không** dùng hàm sort có sẵn, thời gian O(n log n), bộ nhớ phụ càng ít càng tốt. Kích thước tới 5·10⁴, giá trị trong `[-5·10⁴, 5·10⁴]`.
+Đề (LeetCode 912): cho mảng số nguyên, trả về mảng tăng dần, **không** dùng hàm sort có sẵn, thời gian O(n log n), bộ nhớ phụ càng ít càng tốt. Kích thước tới 5·10⁴, giá trị trong `[-5·10⁴, 5·10⁴]`.
 
 ::::deep[Lời giải Bài 1: merge sort, quick sort 3 đường, counting sort]
 **Lời giải 1: merge sort** (code ở mục 1.3).
@@ -509,7 +509,7 @@ Nói được trade-off này trong phỏng vấn là điểm cộng.
 Mình đã chạy merge sort và hai bản quick sort với 2.000 mảng ngẫu nhiên (đối chiếu với `Arrays.sort`), mảng một triệu phần tử đã sắp xếp và mảng một triệu phần tử giống hệt nhau.
 ::::
 
-### Bài 2 (tự đặt): Sắp xếp theo nhiều khoá
+### Bài 2: Sắp xếp theo nhiều khoá
 
 Đề: cho danh sách nhân viên `(department, salary, name)`, sắp xếp theo phòng ban tăng dần, cùng phòng thì lương giảm dần, cùng lương thì theo tên.
 

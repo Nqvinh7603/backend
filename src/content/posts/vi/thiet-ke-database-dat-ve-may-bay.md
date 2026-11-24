@@ -11,7 +11,7 @@ tags: [data-modeling, er-diagram, seat-inventory, overbooking, composite-index]
 
 > Cụm bài **Thiết kế database đặt vé máy bay**: **1. Chuyến bay, ghế và overbooking** · [2. Giữ ghế khi đặt đồng thời](/posts/dat-ve-may-bay-giu-ghe-dong-thoi) · [3. Booking, ledger và lịch sử](/posts/dat-ve-may-bay-booking-ledger-lich-su)
 
-Bán vé máy bay gom đủ thứ khó của thiết kế dữ liệu trong một miền nhỏ: dữ liệu tham chiếu, một tài nguyên có hạn bị tranh giành (ghế), quy tắc lạ (bán vượt số ghế), tiền và kiểm toán. Bài này đi từ bản v1 lên v2 của khoá học, giải thích vì sao mỗi quyết định, sửa vài chỗ sai trong ghi chú gốc, và chạy thử SQL trên PostgreSQL 16 (khác biệt của MySQL 8.4 cũng được chạy). [Phần 2](/posts/dat-ve-may-bay-giu-ghe-dong-thoi) lo giữ ghế khi nhiều người cùng đặt, [phần 3](/posts/dat-ve-may-bay-booking-ledger-lich-su) lo booking, vé, tiền double-entry và lịch sử; quy trình chung ở [Quy trình data modeling](/posts/quy-trinh-data-modeling-va-table-template).
+Bán vé máy bay gom đủ thứ khó của thiết kế dữ liệu trong một miền nhỏ: dữ liệu tham chiếu, một tài nguyên có hạn bị tranh giành (ghế), quy tắc lạ (bán vượt số ghế), tiền và kiểm toán. Bài này đi từ bản v1 lên v2, giải thích vì sao mỗi quyết định, sửa vài chỗ sai hay gặp, và chạy thử SQL trên PostgreSQL 16 (khác biệt của MySQL 8.4 cũng được chạy). [Phần 2](/posts/dat-ve-may-bay-giu-ghe-dong-thoi) lo giữ ghế khi nhiều người cùng đặt, [phần 3](/posts/dat-ve-may-bay-booking-ledger-lich-su) lo booking, vé, tiền double-entry và lịch sử; quy trình chung ở [Quy trình data modeling](/posts/quy-trinh-data-modeling-va-table-template).
 
 Nên đọc trước: [chuẩn hoá](/posts/database-phan-2), [index và EXPLAIN](/posts/database-phan-3), [transaction và locking](/posts/transaction-isolation-locking).
 
@@ -21,7 +21,7 @@ Nên đọc trước: [chuẩn hoá](/posts/database-phan-2), [index và EXPLAIN
 - Giờ bay lưu thời điểm tuyệt đối (`timestamptz`/UTC), múi giờ IANA nằm ở bảng sân bay.
 - Ghế trống: mỗi ghế một dòng (chọn được ghế, tranh chấp rải đều, không overbook) hay bộ đếm theo hạng (overbook được, nhưng một dòng nóng). Hãng thật kết hợp cả hai.
 - Overbooking đúng: `sell_limit = floor(capacity × (1 + rate))`, nhận lượt `q` ghế khi `booked + q ≤ sell_limit`, đặt ngay trong `WHERE` của `UPDATE`.
-- Bẫy số 1: công thức gốc `booked < total × rate` so số đã bán **trước** khi cộng lượt mới, nên đoàn khách làm bán vượt giới hạn.
+- Bẫy số 1: công thức hay gặp `booked < total × rate` so số đã bán **trước** khi cộng lượt mới, nên đoàn khách làm bán vượt giới hạn.
 - Index đi từ truy vấn: cột so bằng trước, cột khoảng cuối; PostgreSQL không tự index khoá ngoại.
 
 **Hình dung:** bộ đếm như quầy bán vé đứng ở rạp, chỉ đếm số người; mỗi ghế một dòng như rạp có sơ đồ chỗ ngồi, chọn được ghế nhưng không thể bán một ghế hai lần.
@@ -295,7 +295,7 @@ Trần thông lượng của dòng nóng và cách giữ chỗ an toàn cho cả
 
 **Ý chính:** hãng bán vượt số ghế vì luôn có khách không đến (no-show). Giới hạn bán là `floor(capacity × (1 + rate))`, và phải cộng lượt mới vào **trước** khi so.
 
-Ghi chú gốc của v1: máy bay 100 ghế, overbook 10%, nhận đặt nếu `booked_seats < total_seats * overbook_rate`. Công thức này sai theo cả hai cách đọc:
+Đề v1: máy bay 100 ghế, overbook 10%, nhận đặt nếu `booked_seats < total_seats * overbook_rate`. Công thức này sai theo cả hai cách đọc:
 
 - `overbook_rate = 0.1`: điều kiện thành `booked < 10`, chỉ bán được 10 ghế trên chuyến 100 ghế.
 - `overbook_rate = 1.1`: điều kiện thành `booked < 110`, nhưng so số đã bán **trước** khi cộng lượt mới. Khi `booked = 109` và đoàn 3 khách đặt, điều kiện đúng và bán thành 112, vượt giới hạn 110.
@@ -318,7 +318,7 @@ RETURNING booked;
 
 `sell_limit` là cột sinh (database tự tính từ cột khác), nên không ai quên áp công thức ở chỗ khác trong code; `CHECK (booked <= sell_limit)` là lưới an toàn cuối nếu có câu UPDATE viết sai.
 
-:::pitfall[Công thức overbooking trong ghi chú gốc cho bán sai số ghế]{level=mid}
+:::pitfall[Công thức overbooking hay gặp cho bán sai số ghế]{level=mid}
 `booked_seats < total_seats * overbook_rate` sai theo cả hai cách hiểu: rate 0,1 thì chuyến 100 ghế chỉ bán 10 ghế; rate 1,1 thì so trước khi cộng lượt mới, nên đã bán 109 mà đoàn 3 khách đặt vẫn lọt, thành 112, vượt giới hạn 110.
 
 Đúng là `booked + q ≤ floor(capacity × (1 + rate))`, đặt ngay trong `WHERE` của UPDATE để kiểm tra và ghi là một thao tác nguyên tử.
@@ -395,7 +395,7 @@ Với đặt vé (mỗi ghế đổi trạng thái vài lần) cái giá nhỏ. 
 
 ### Bài 2: Thiết kế index cho schema đặt vé
 
-Đề (bài tập về nhà của phần index): cho năm truy vấn: (a) tìm chuyến theo tuyến, ngày; (b) ghế trống của chuyến theo hạng; (c) booking của một user, mới nhất trước; (d) danh sách hành khách của một chuyến; (e) booking chờ thanh toán đã quá hạn. Đề xuất index và giải thích.
+Đề (bài tập phần index): cho năm truy vấn: (a) tìm chuyến theo tuyến, ngày; (b) ghế trống của chuyến theo hạng; (c) booking của một user, mới nhất trước; (d) danh sách hành khách của một chuyến; (e) booking chờ thanh toán đã quá hạn. Đề xuất index và giải thích.
 
 ::::deep[Lời giải Bài 2: index cho năm truy vấn]
 | Truy vấn | Index |
@@ -411,10 +411,10 @@ Thêm: index cho mọi khoá ngoại có truy vấn đi theo (PostgreSQL không 
 
 ### Bài 3: Đoàn khách và overbooking
 
-Đề: chuyến có 168 ghế phổ thông, tỉ lệ overbook 5%, đã bán 175. Một đoàn 3 khách đặt. Hệ thống trả gì với công thức trong ghi chú gốc và với công thức đúng? Viết câu SQL.
+Đề: chuyến có 168 ghế phổ thông, tỉ lệ overbook 5%, đã bán 175. Một đoàn 3 khách đặt. Hệ thống trả gì với công thức của v1 và với công thức đúng? Viết câu SQL.
 
 ::::deep[Lời giải Bài 3: 175 + 3 so với 176]
-`sell_limit = floor(168 × 1,05) = 176`. Công thức gốc hiểu theo hệ số 1,05 kiểm tra `175 < 176,4`, đúng, và bán thành 178, vượt 2 ghế. Công thức đúng kiểm tra `175 + 3 ≤ 176`, sai, từ chối.
+`sell_limit = floor(168 × 1,05) = 176`. Công thức của v1 hiểu theo hệ số 1,05 kiểm tra `175 < 176,4`, đúng, và bán thành 178, vượt 2 ghế. Công thức đúng kiểm tra `175 + 3 ≤ 176`, sai, từ chối.
 
 SQL là câu UPDATE ở mục 7 với `:q = 3`, trả 0 dòng. Bán một phần cho đoàn là quyết định sản phẩm (thường là không: đoàn muốn đi cùng nhau).
 ::::
@@ -472,7 +472,7 @@ Sau cột khoảng thì các cột phía sau không còn dùng để thu hẹp �
 
 ### Senior
 
-:::interview[Ghi chú gốc nói chấp nhận đặt nếu booked < total × rate. Bạn review thế nào?]{level=senior}
+:::interview[Một thiết kế chấp nhận đặt nếu booked < total × rate. Bạn review thế nào?]{level=senior}
 **Sai theo cả hai cách hiểu; sửa thành `booked + q ≤ floor(capacity × (1 + rate))` đặt trong WHERE của UPDATE.**
 
 - Rate 0,1 thì chỉ bán 10% số ghế; rate 1,1 thì so số đã bán trước khi cộng lượt mới, đoàn nhiều khách làm vượt giới hạn.

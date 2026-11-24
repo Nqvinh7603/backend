@@ -18,7 +18,7 @@ Bài [vì sao Kafka nhanh và bền](/posts/kafka-vi-sao-nhanh-va-ben) đã gi�
 - `send()` **có thể chặn** tới `max.block.ms` (60 s) khi chưa có metadata hoặc bộ đệm `buffer.memory` (32 MB) đầy. Callback chạy trên sender thread, không được làm việc nặng trong đó.
 - Đo ở 5.000 msg/s: `linger.ms=0` tốn 14.333 request, `linger.ms=5` còn 554 request (thêm ~3 ms), `linger.ms=20` còn 147 request (thêm ~11 ms).
 - Không có key: partitioner "dính" vào một partition tới khi đủ khoảng `batch.size` byte rồi mới chuyển (uniform sticky, từ Kafka 3.3), và né broker chậm.
-- Retry: để `retries` mặc định (vô hạn) và giới hạn bằng `delivery.timeout.ms`, không đặt `retries=30` như slide.
+- Retry: để `retries` mặc định (vô hạn) và giới hạn bằng `delivery.timeout.ms`, không đặt `retries=30`.
 - Transaction = `transactional.id` + epoch để **fencing** (chặn instance cũ), coordinator ghi **control marker** vào từng partition. Consumer `read_committed` chỉ đọc tới **LSO** (offset ổn định cuối cùng).
 - Bẫy số 1: transaction mở lâu chặn mọi consumer `read_committed` trên partition đó, tới khi commit, abort hoặc hết `transaction.timeout.ms`.
 
@@ -250,7 +250,7 @@ Code này mình chưa chạy; nó minh hoạ hình dạng interface `Partitioner
 | Retriable | `NOT_LEADER_OR_FOLLOWER`, `LEADER_NOT_AVAILABLE`, `NOT_ENOUGH_REPLICAS`, timeout mạng | Tự retry sau `retry.backoff.ms` (100 ms, tăng dần tới `retry.backoff.max.ms` 1 s) |
 | Không retriable | `RecordTooLargeException`, `InvalidTopicException`, `TopicAuthorizationException`, `SerializationException` | Báo lỗi ngay, ứng dụng phải xử lý |
 
-Slide gợi ý `retries=30`. Mình không theo: `retries` mặc định đã là `Integer.MAX_VALUE` từ Kafka 2.1, và cái giới hạn thật là **thời gian**. Đếm số lần retry thì phụ thuộc backoff và độ dài sự cố, khó đoán. Hỏi "chịu mất leader tối đa bao lâu?" rồi đặt `delivery.timeout.ms` theo đó dễ hơn.
+Hay gặp gợi ý `retries=30`. Mình không theo: `retries` mặc định đã là `Integer.MAX_VALUE` từ Kafka 2.1, và cái giới hạn thật là **thời gian**. Đếm số lần retry thì phụ thuộc backoff và độ dài sự cố, khó đoán. Hỏi "chịu mất leader tối đa bao lâu?" rồi đặt `delivery.timeout.ms` theo đó dễ hơn.
 
 :::pitfall[Lỗi "hết hạn" đến từ `delivery.timeout.ms`, không phải từ `retries`]{level=senior}
 Khi broker sập lâu, callback nhận `TimeoutException: Expiring N record(s) ... has passed since batch creation`. Record đã nằm trong accumulator quá `delivery.timeout.ms`, kể cả khi chưa retry lần nào. Tăng `retries` không đổi gì. Muốn chịu sự cố lâu hơn thì tăng `delivery.timeout.ms` (và chuẩn bị `buffer.memory` đủ chứa dữ liệu dồn lại); muốn báo lỗi sớm thì giảm nó.
@@ -289,7 +289,7 @@ Lab trên Kafka 4.3.2, partition 0 của topic `pl-tx`: commit A1, A2; abort B1,
 | `read_committed` | 0:A1, 1:A2, 6:C1 | **8** (LSO, kẹt trước D1) |
 | `read_committed` sau khi instance mới `initTransactions()` | 0:A1, 1:A2, 6:C1 | 10 (D1 đã bị abort) |
 
-Offset 2, 5, 7, 9 là control marker: đó là lý do offset có "lỗ" mà slide Core Concepts nhắc. Instance mới cùng `transactional.id` gọi `initTransactions()` mất 216 ms, abort transaction dở của instance cũ. Instance cũ gửi tiếp thì nhận `InvalidProducerEpochException`: nó đã bị **fence** (chặn vì epoch cũ).
+Offset 2, 5, 7, 9 là control marker: đó là lý do offset có "lỗ". Instance mới cùng `transactional.id` gọi `initTransactions()` mất 216 ms, abort transaction dở của instance cũ. Instance cũ gửi tiếp thì nhận `InvalidProducerEpochException`: nó đã bị **fence** (chặn vì epoch cũ).
 
 :::pitfall[Transaction mở lâu làm consumer `read_committed` đứng yên]{level=senior}
 LSO không vượt qua được transaction đang mở, nên mọi consumer `read_committed` trên partition đó dừng lại, **kể cả với record của producer khác** đã commit sau đó. Lag tăng mà consumer không lỗi gì. Nguyên nhân hay gặp: producer treo giữa transaction (GC dài, chờ DB), hoặc producer chết mà không ai dùng lại `transactional.id` đó.

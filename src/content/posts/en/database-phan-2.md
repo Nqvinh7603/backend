@@ -162,7 +162,7 @@ An order-lines table with PK `(order_id, product_id)`:
 - `product_name` depends only on `product_id` (part of the key): **a 2NF violation**, so the name repeats in every order.
 - The fix: a separate `product(product_id, product_name, unit_price)`; `order_item` keeps only `order_id, product_id, qty`.
 
-The slides use the same idea: employees keyed by (employee number, department id); the department name depends only on the department id, so it moves out.
+A classic example of the same idea: employees keyed by (employee number, department id); the department name depends only on the department id, so it moves out.
 
 :::pitfall[The purchase price in `order_item` is not a 2NF violation]{level=mid}
 The **price at the time of purchase** (`unit_price` in `order_item`) is a different fact: "order 10 bought P1 at price X". It depends on the whole key, and you must keep it because product prices change. Telling "duplicated data" apart from "a historical snapshot" shows you understand the business.
@@ -179,9 +179,9 @@ The **price at the time of purchase** (`unit_price` in `order_item`) is a differ
 
 `emp_id → zip` and `zip → city, province`, so `city` and `province` depend on `emp_id` transitively. Renaming a city means updating every employee there. The fix: split out `zip_code(zip, city, province)`; keep `employee(emp_id, name, zip)`.
 
-Mnemonic: every non-key column describes *"the key (1NF), the whole key (2NF), and nothing but the key (3NF)"*. (The slides title this section "3NF (First normal form)" by mistake; it should be *Third*.)
+Mnemonic: every non-key column describes *"the key (1NF), the whole key (2NF), and nothing but the key (3NF)"*.
 
-## 5. BCNF: what the slides leave out
+## 5. BCNF: the form that often gets skipped
 
 **Key idea:** for **every** non-trivial functional dependency `X → Y`, X must be a superkey. 3NF still allows an exception when Y is a prime attribute; BCNF removes it.
 
@@ -213,13 +213,13 @@ In practice you get 4NF "for free" if every many-to-many relationship has its ow
 :::pitfall[The 4NF example only works if the two sets are independent; "each course goes with one hobby" gets it backwards]{level=mid}
 **Split only when the two sets are truly independent; if a business rule links them, the three-column table is a legitimate fact.**
 
-The slide leads in with "each course corresponds to one hobby". If the two really were linked (taking Piano means your hobby is Music), `(student, course, hobby)` must **not** be split. 4NF is violated only when `student ↠ course` and `student ↠ hobby` are **independent**. Before splitting, ask: "is there any business rule connecting these two columns?".
+This example is often introduced with "each course corresponds to one hobby". If the two really were linked (taking Piano means your hobby is Music), `(student, course, hobby)` must **not** be split. 4NF is violated only when `student ↠ course` and `student ↠ hobby` are **independent**. Before splitting, ask: "is there any business rule connecting these two columns?".
 :::
 
-::::deep[The slides' 4NF example and where their definition is off]
-- The slides say "4NF = 3NF + no multivalued dependencies". Formally the prerequisite is **BCNF**.
-- Their explanation of multivalued dependencies is a bit muddled. The essential point is **two mutually independent sets of values** attached to the same key.
-- The slides' example has the same shape as skills × languages: students, courses and hobbies, where a student's courses and hobbies are independent, so it's split into two tables.
+::::deep[The students, courses, hobbies 4NF example and a 4NF definition often stated loosely]
+- You often hear "4NF = 3NF + no multivalued dependencies". Formally the prerequisite is **BCNF**.
+- Multivalued dependencies are often explained in a muddled way. The essential point is **two mutually independent sets of values** attached to the same key.
+- The example has the same shape as skills × languages: students, courses and hobbies, where a student's courses and hobbies are independent, so it's split into two tables.
 ::::
 
 ## 7. 5NF: join dependencies
@@ -242,8 +242,8 @@ Under that rule, the three-column table is the join of `agent_company`, `agent_p
 **Without the cyclic rule (A1 sells only *specific* combinations), the three-column table is already in 5NF and must not be split.** Splitting into three tables and joining back produces fake rows (spurious tuples). 5NF depends on **business rules**; you can't tell by looking at the data.
 :::
 
-::::deep[The slides' 5NF example: the missing cyclic rule]
-The slides (subject, teacher, semester) split the three-column table into three two-column tables but **never state the cyclic rule** that makes the split lossless. The rule you need: "if a teacher can teach subject X, **and** the teacher teaches in semester K, **and** X runs in semester K, **then** the teacher teaches X in semester K".
+::::deep[The subject, teacher, semester 5NF example: the often-missing cyclic rule]
+The common example (subject, teacher, semester) splits the three-column table into three two-column tables but **never states the cyclic rule** that makes the split lossless. The rule you need: "if a teacher can teach subject X, **and** the teacher teaches in semester K, **and** X runs in semester K, **then** the teacher teaches X in semester K".
 
 With that rule the split is correct; without it you keep the three-column table (see the pitfall just above). Under that assumption the key is all three columns. The question "next semester John doesn't know which subjects he'll teach yet, so how do we store that?" shows that "John can teach X" and "John teaches in semester 3" are separate facts, so they go in separate two-column tables.
 ::::
@@ -276,9 +276,9 @@ Normalization and denormalization are placed inside the whole design process (ac
 
 ## Exercises
 
-### Exercise 1: The slides' five "which normal form is this table in?" quizzes
+### Exercise 1: Five "which normal form is this table in?" quizzes
 
-The five quizzes at the end of the lesson (tables shown as images, described here in words). The general recipe: (1) are all cells atomic, any repeating column groups → 1NF; (2) is the PK composite, does any column depend on only part of it → 2NF; (3) is there a chain `PK → X → Y` where X isn't a key → 3NF.
+Five quizzes, with the tables described in words. The general recipe: (1) are all cells atomic, any repeating column groups → 1NF; (2) is the PK composite, does any column depend on only part of it → 2NF; (3) is there a chain `PK → X → Y` where X isn't a key → 3NF.
 
 1. A volunteer registration table `Registration(RegistrationID PK, RegistrationDate, VolunteerID, LastName, FirstName, StreetAddress, City, State, Zip, Phone, Email)`. In the sample data, volunteer 101 (same name, address, phone and email) appears in two registrations.
 2. The same registration idea, but the address has one combined "City, State, Zip Code" column (e.g. `Aurora, IL 60505`), plus three columns `ActivityID1`, `ActivityID2`, `ActivityID3`.
@@ -286,7 +286,7 @@ The five quizzes at the end of the lesson (tables shown as images, described her
 4. `Booking(BookingID, ModelID, ModelLastName, ModelFirstName, ModelTypeID, TypeDescription, HourlyFee)` with composite PK `(BookingID, ModelID)`: one booking can hire several models.
 5. Two tables: `Booking(BookingID PK, Date, ClientID FK)` and `Client(ClientID PK, Name, Phone, Email)`.
 
-::::deep[Solution to Exercise 1: the slides' five quizzes]
+::::deep[Solution to Exercise 1: the five quizzes]
 **Quiz 1: 2NF, but not 3NF.** Every cell is atomic and the PK is one column, so partial dependencies are impossible. But `RegistrationID → VolunteerID → LastName, FirstName, StreetAddress, Phone, Email` is transitive: the volunteer's details are copied into every registration, exactly the repetition for volunteer 101. There's also `Zip → City, State`.
 
 Fix: `Volunteer(VolunteerID PK, LastName, FirstName, StreetAddress, Zip, Phone, Email)` and `Registration(RegistrationID PK, RegistrationDate, VolunteerID FK)`. Splitting out `ZipCode(Zip, City, State)` is a judgement call: strict 3NF says split, but many systems keep City/State because real postal codes don't map cleanly one-to-one onto cities.
@@ -312,7 +312,7 @@ A business point: if the rate is locked in at booking time, store `agreed_hourly
 
 ### Exercise 2 (extra practice): five tables of my own, covering BCNF and 4NF
 
-The slides' quizzes stop at 3NF; these five tables practise the higher normal forms.
+Exercise 1's quizzes stop at 3NF; these five tables practise the higher normal forms.
 
 - **(a)** `course(course_id PK, title, tags)` with `tags = 'java,spring,backend'`.
 - **(b)** `enrollment(student_id, course_id, enrolled_at, course_title)`, PK `(student_id, course_id)`.

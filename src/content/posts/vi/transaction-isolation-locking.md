@@ -476,8 +476,6 @@ Khi việc cần khoá không nằm trong transaction DB (gọi API ngoài, job 
 
 ## Bài tập
 
-Khoá học không có bài tập phần này; đây là các bài mình tự đặt.
-
 ### Bài 1: Bán hàng flash sale không bị âm kho
 
 **Đề:** 1.000 request đồng thời mua sản phẩm còn 1 cái. Code hiện tại: đọc `stock`, `if (stock > 0)` thì `UPDATE stock = stock - 1`. Kết quả bán được nhiều hơn 1. Sửa.

@@ -1,6 +1,6 @@
 ---
 title: "Authorization, SSO and OAuth2: from RBAC to OpenID Connect"
-description: "Two authorization case studies (RBAC and roles + permissions) with schemas and Spring Security, object-level checks, ABAC/ReBAC, an SSO case study built on parent-domain cookies and the standard alternative with an IdP + OpenID Connect, how OAuth2 differs from OIDC, and a JDK 21 solution to the JWT + permissions homework."
+description: "Two authorization case studies (RBAC and roles + permissions) with schemas and Spring Security, object-level checks, ABAC/ReBAC, an SSO case study built on parent-domain cookies and the standard alternative with an IdP + OpenID Connect, how OAuth2 differs from OIDC, and a JDK 21 solution to the JWT + permissions exercise."
 date: 2026-11-18
 area: security
 level: senior
@@ -114,7 +114,7 @@ The token carries a `"roles": ["ADMIN"]` claim and the code declares roles per e
 FlightDto create(@RequestBody @Valid CreateFlight cmd) { ... }
 ```
 
-The slides list three limitations:
+Three limitations:
 
 - **Overlapping roles**: OPERATOR and SUPPORT differ by a single cancel-ticket right.
 - **Role explosion**: `OPERATOR_HN`, `OPERATOR_READONLY`… until you have hundreds of roles nobody dares delete.
@@ -155,7 +155,7 @@ The code says `@PreAuthorize("hasAuthority('flights:create')")` and never change
 
 Limitations: the finer the resources, the harder the permission list is to manage; and **field-level** control (see a flight but not its cost price) has no direct expression.
 
-The course's JWT example puts the permission list into the `scope` claim. That choice has a price:
+A common JWT design puts the permission list into the `scope` claim. That choice has a price:
 
 :::tradeoff[Permissions inside the JWT, or looked up per request]{level=senior}
 - **Permissions in the token**: no DB call, every service can read them. The cost: tokens grow (past 8 KB of headers you hit the default limit of many proxies and Tomcat), and permissions are **stale until the token expires**.
@@ -217,13 +217,13 @@ In practice: roles + permissions for functional access plus ownership/tenant con
 
 **Key idea:** SSO (sign in once, use many apps) via a parent-domain cookie works, but it trusts every subdomain and can't cross to another domain. The standard answer: a central IdP holds the global session, and apps talk to it with OpenID Connect.
 
-### 4.1. The problem and the slides' design
+### 4.1. The problem and a cookie-based design
 
 Two web apps live at `sub1.domain.com` and `sub2.domain.com` and share one identity database. Requirements: (1) once U1 logs in on sub1, they are logged in on sub2; (2) in the same browser, U1 on sub1 and U2 on sub2 at the same time.
 
-The slides' design: App 1 doubles as the auth server and puts the token into a host-only cookie (sent back only to that exact host) for `sub1.domain.com` and a `Domain=domain.com` cookie (sent to every subdomain). App 2 receives the parent-domain cookie and asks App 1 whether the token is valid; each app prefers its own host-only cookie.
+A common design: App 1 doubles as the auth server and puts the token into a host-only cookie (sent back only to that exact host) for `sub1.domain.com` and a `Domain=domain.com` cookie (sent to every subdomain). App 2 receives the parent-domain cookie and asks App 1 whether the token is valid; each app prefers its own host-only cookie.
 
-::::deep[The slides' cookie design step by step, cookie names and "two users at once"]
+::::deep[The cookie design step by step, cookie names and "two users at once"]
 When U1 logs in on sub1, App 1 puts the token into a host-only cookie for `sub1.domain.com` and a `Domain=domain.com` cookie:
 
 | Cookie for | After U1 logs in | After U2 logs in on sub2 |
@@ -343,9 +343,9 @@ SecurityFilterChain api(HttpSecurity http) throws Exception {
 
 ## Exercises
 
-### Homework: JWT + permission-based authorization
+### Exercise: JWT + permission-based authorization
 
-**The task (paraphrased)**: authenticate with JWT and authorize with roles + permissions. Users and permissions can be hard-coded (a map from username to a list of permissions). A login API returns a JWT containing the username, user id and scope. Each protected API declares the permission it needs; on each request, verify the token and then the permission.
+**The task**: authenticate with JWT and authorize with roles + permissions. Users and permissions can be hard-coded (a map from username to a list of permissions). A login API returns a JWT containing the username, user id and scope. Each protected API declares the permission it needs; on each request, verify the token and then the permission.
 
 **Solution idea** (plain JDK 21): pin HS256 (never trust the `alg` header), compare signatures with `MessageDigest.isEqual`, and return 404 for undeclared routes (deny by default). **401** means "I don't know who you are"; **403** means "I know who you are, and you can't do this".
 
@@ -413,7 +413,7 @@ What a senior would improve:
 - Permissions loaded from the DB with the schema in section 2; and ownership checks.
 ::::
 
-::::deep[The same homework in Spring Security 6]
+::::deep[The same exercise in Spring Security 6]
 Written from the documentation, not run. Login signs the token with a `JwtEncoder` (`NimbusJwtEncoder` with an `ImmutableSecret`), and verification is the resource server setup from section 5:
 
 ```java

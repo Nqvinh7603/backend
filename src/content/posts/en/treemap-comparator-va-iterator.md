@@ -263,7 +263,7 @@ A for-each calls `hasNext()` before `next()`, and `ArrayList`'s iterator impleme
 
 ### Exercise 1: Lab 09: managing club members
 
-Task (paraphrased): a `Member` class with `id`, `name`, `age`, whose natural order is **age ascending, then name** for equal ages. Then:
+Task: a `Member` class with `id`, `name`, `age`, whose natural order is **age ascending, then name** for equal ages. Then:
 
 1. `ArrayList<Member>`: add 5 members and print them.
 2. `HashSet<Integer>`: add the members' IDs, try adding a duplicate ID, print the IDs.

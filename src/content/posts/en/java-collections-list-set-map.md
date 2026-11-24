@@ -421,7 +421,7 @@ O(n) time, O(n) extra memory. If extra memory isn't allowed, sort and count how 
 
 ### Exercise 4: `ArrayList<Student>` by index and `HashSet<Product>` by ID
 
-Task (paraphrased), two small exercises from the Hỏi Dân IT material:
+Task, two small exercises:
 
 - (a) A `Student(name, age)` record printed as `Name: <name>, Age: <age>`. Add three students to an `ArrayList` and print; insert one at **index 1** and print; remove the student at **index 0** and print.
 - (b) A `Product(id, name, price)` class with getters/setters and overridden `toString`, `equals` and `hashCode`. Add five products to a `HashSet`, one of them with a **duplicate ID** but a different name/price and one a full duplicate; print the set; then remove the product with ID 3.

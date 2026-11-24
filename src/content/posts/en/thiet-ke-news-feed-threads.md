@@ -1,6 +1,6 @@
 ---
 title: "Designing a Threads-style news feed: push, pull, hybrid and celebrities"
-description: "A microblogging case study for 500 million users: requirements, estimates with the arithmetic (and fixing the slides' wrong numbers), API, data model on ScyllaDB, fan-out on write versus on read, the hybrid model for celebrities, tracking active users, reaction counters, trending posts, and how to present it in 45 minutes."
+description: "A microblogging case study for 500 million users: requirements, estimates with the arithmetic (and the wrong numbers you often see), API, data model on ScyllaDB, fan-out on write versus on read, the hybrid model for celebrities, tracking active users, reaction counters, trending posts, and how to present it in 45 minutes."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -12,7 +12,7 @@ tags: [news-feed, fan-out, case-study, scylladb, redis, kafka]
 The news feed is a classic system design question because it forces you to choose between expensive writes and expensive reads. This post walks through a full interview for a Threads-like social network: requirements, arithmetic, the hybrid push/pull model, and details like celebrities, inactive users and like counters. Read the [URL shortener](/en/posts/thiet-ke-url-shortener) post first if you want the full 45-minute presentation framework.
 
 :::summary
-- Scale: 50M DAU, 50M posts/day (~580/s), feed reads ~6K/s on average, ~30K at peak. The slides' "1 QPS normal, 5M QPS peak" is wrong.
+- Scale: 50M DAU, 50M posts/day (~580/s), feed reads ~6K/s on average, ~30K at peak. The often-quoted "1 QPS normal, 5M QPS peak" is wrong.
 - **Push** (fan-out on write): copy the post id into each follower's inbox. Fast reads, expensive writes, dies on a celebrity with 100M followers.
 - **Pull** (fan-out on read): when the feed opens, gather posts from the outboxes of everyone you follow. Cheap writes, slow and complex reads.
 - **Hybrid**: push for regular users, pull for celebrities, merge at read time. Only push to users who are still active.
@@ -116,20 +116,20 @@ Non-functional: return the feed **under 100 ms**; new posts reach followers' fee
 
 **Key idea:** posting is light (~580/s), feed reads are 10× heavier, and the most expensive thing is fan-out: 50M posts × 200 followers = 10 billion inbox writes a day.
 
-Extra assumptions (say them out loud): each DAU opens the feed 10 times a day, 200 followers on average, 3 KB per post (from the slides, generous for text only), 500 bytes per comment.
+Extra assumptions (say them out loud): each DAU opens the feed 10 times a day, 200 followers on average, 3 KB per post (generous for text only), 500 bytes per comment.
 
 - **Posts**: 5 × 10⁷ / 10⁵ ≈ **500–580/s**, peak ×3 ≈ 1.7K/s.
 - **Comments**: 10 × 50M = 500M/day ≈ **5.8K/s**.
 - **Feed reads**: 50M × 10 = 5 × 10⁸/day ≈ **5.8K/s**, peak ×5 ≈ **30K/s**. Each read pulls 20 posts, so ~600K post reads/s at peak, which must come from cache.
 - **Fan-out if you push everything**: 5 × 10⁷ × 200 = 10¹⁰ inbox writes/day ≈ **116K/s**. Pushing only to active users (say 20% of followers) brings it to ~23K/s.
-- **Storage over 5 years**: a post with its comments = 3 + 10 × 0.5 = 8 KB; 8 KB × 5 × 10⁷ × 1,825 days ≈ **730 TB** (the slides round to 2,000 days and get 800 TB); ×3 replicas ≈ 2.2 PB.
+- **Storage over 5 years**: a post with its comments = 3 + 10 × 0.5 = 8 KB; 8 KB × 5 × 10⁷ × 1,825 days ≈ **730 TB** (rounding to 2,000 days gives 800 TB); ×3 replicas ≈ 2.2 PB.
 - **7-day post cache**: 3 KB × 5 × 10⁷ × 7 ≈ **1 TB**, a Redis cluster of a few dozen nodes.
 - **Feed cache**: 200 post ids × 8 bytes ≈ 1.6 KB per user; 50M DAU ≈ **80 GB** (Redis structure overhead can multiply that a few times).
 
-:::pitfall[The slides' throughput doesn't match their own problem statement]{level=mid}
-The slides say "normal 1 QPS, peak 5M QPS". 1 QPS is far too small for 50M DAU; 5M QPS would mean all 50M DAU refreshing every 10 seconds. Derive it yourself from DAU and feed opens as above, then apply a peak factor of 3–5. Interviewers grade how you derive the number, not whether it's exactly right.
+:::pitfall[A common throughput estimate doesn't match the problem statement]{level=mid}
+You often see "normal 1 QPS, peak 5M QPS". 1 QPS is far too small for 50M DAU; 5M QPS would mean all 50M DAU refreshing every 10 seconds. Derive it yourself from DAU and feed opens as above, then apply a peak factor of 3–5. Interviewers grade how you derive the number, not whether it's exactly right.
 
-The second line, "500 B/post", is really 500 bytes per **comment** (the formula `3 + 0.5 × 10` shows it).
+The accompanying "500 B/post" is really 500 bytes per **comment** (the formula `3 + 0.5 × 10` shows it).
 :::
 
 ## 3. API and data model
@@ -162,7 +162,7 @@ CREATE TABLE followers (user_id bigint, follower_id bigint, PRIMARY KEY (user_id
 CREATE TABLE following (user_id bigint, followee_id bigint, PRIMARY KEY (user_id, followee_id));
 ```
 
-The slides have an `order` column in the Feed table; using a Snowflake `post_id` as the clustering key gives you the order for free. Users and subscriptions live in PostgreSQL.
+A common design adds an `order` column to the Feed table; using a Snowflake `post_id` as the clustering key gives you the order for free. Users and subscriptions live in PostgreSQL.
 
 :::pitfall[A feed partition that grows forever]{level=senior}
 `feed` is partitioned by `user_id` and only ever appended to. After a few years, a user who follows many people has a partition of tens of MB, which reads slowly and stresses compaction. Keep a TTL (say 30 days, since users only care about 7), or trim it periodically. Likewise, a celebrity's `followers` with 100M rows is one giant partition: add a bucket, `(user_id, bucket)`.
@@ -185,7 +185,7 @@ The slides have an `order` column in the Feed table; using a Snowflake `post_id`
 | Unfollow | old posts must be cleaned from the inbox | correct by construction |
 | Following topics (tech, travel) | fan-out by topic too | easy to add sources |
 
-The slides conclude "pick pull because it scales", then the final design is hybrid. I'd say it plainly: **go hybrid**, because pure pull can't hit 100 ms for someone following 500 people.
+A common answer concludes "pick pull because it scales", then the final design is hybrid. I'd say it plainly: **go hybrid**, because pure pull can't hit 100 ms for someone following 500 people.
 
 ```mermaid
 flowchart LR
@@ -287,7 +287,7 @@ flowchart TB
   FB --> REL
 ```
 
-On where to store follow relationships: the slides use a graph database (Neo4j). For the feed you only need one hop, "who follows A" and "whom does A follow", so two adjacency tables (`followers`, `following`) on ScyllaDB are enough and scale more easily. A graph DB earns its place for multi-hop "friends of friends" recommendations.
+On where to store follow relationships: many designs use a graph database (Neo4j). For the feed you only need one hop, "who follows A" and "whom does A follow", so two adjacency tables (`followers`, `following`) on ScyllaDB are enough and scale more easily. A graph DB earns its place for multi-hop "friends of friends" recommendations.
 
 ::::deep[Failure scenarios and how the system reacts]
 | Incident | Impact | Response |
@@ -311,11 +311,11 @@ On where to store follow relationships: the slides use a graph database (Neo4j).
 5. **35–42**: counters, notifications, trending, incidents.
 6. **42–45**: the three main decisions: hybrid fan-out, feeds store ids and hydrate, push only to active users.
 
-Diagramming conventions and presenting tips are in the [URL shortener](/en/posts/thiet-ke-url-shortener) post. This session's homework (designing a Discord-style chat system) has its own worked solution in [designing a chat system](/en/posts/thiet-ke-he-thong-chat-discord).
+Diagramming conventions and presenting tips are in the [URL shortener](/en/posts/thiet-ke-url-shortener) post. A follow-up exercise (designing a Discord-style chat system) has its own worked solution in [designing a chat system](/en/posts/thiet-ke-he-thong-chat-discord).
 
 ## Remember
 
-- Can you derive feed reads, posts and fan-out per second from DAU, and point out where the slides are wrong?
+- Can you derive feed reads, posts and fan-out per second from DAU, and point out where the often-quoted numbers are wrong?
 - Can you compare push and pull on six criteria and explain why you'd go hybrid?
 - Can you draw the hybrid write path (feed builder) and read path (merge, hydrate)?
 - Do you know how to track active users without overloading the system?

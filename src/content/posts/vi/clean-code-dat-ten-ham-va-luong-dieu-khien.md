@@ -104,7 +104,7 @@ return new Booking(user.id(), seat.number());
 
 Chi phí code sạch tăng gần tuyến tính, code bẩn gần hàm mũ; hai đường cắt nhau sau vài tuần, không phải vài năm. Brian Foote và Joseph Yoder: nếu bạn nghĩ kiến trúc tốt là đắt, hãy thử kiến trúc tồi.
 
-Khoá học cụ thể hoá thành bốn chữ "-able":
+Cụ thể hoá thành bốn chữ "-able":
 
 - **Readable**: người mới đọc hiểu một hàm mà không phải hỏi tác giả.
 - **Maintainable**: sửa một quy tắc nghiệp vụ chỉ đụng một chỗ.
@@ -125,7 +125,7 @@ Mục tiêu cuối, như kiến trúc sạch của Robert C. Martin, là **giả
 
 **Ý chính:** theo John Ousterhout (*A Philosophy of Software Design*), độ phức tạp là bất cứ thứ gì làm code khó hiểu hoặc khó sửa. Nó sinh từ phụ thuộc và sự mơ hồ, và lộ ra qua ba triệu chứng.
 
-Gốc thứ hai trên slide là chủ quan: **thiếu cảm nhận cái đẹp** (không hỏi "vì sao", không đọc code).
+Gốc thứ hai là chủ quan: **thiếu cảm nhận cái đẹp** (không hỏi "vì sao", không đọc code).
 
 ```mermaid
 graph TD
@@ -159,7 +159,7 @@ Một khái niệm làm hai cách (nửa codebase dùng `BigDecimal` cho tiền,
 
 **KISS** có hai vế: chia bài toán đủ nhỏ để hiểu, và **không over-engineering** (thiết kế quá mức cần). Một interface với đúng một implementation "để sau này mở rộng" thường không bao giờ hoàn vốn. Robert C. Martin: nếu Open-Closed là *mục tiêu* thì Dependency Inversion là *cơ chế chính*. OCP qua Strategy ở bài [design pattern qua refactor](/posts/design-pattern-qua-refactor), DIP ở bài [IoC và DI](/posts/ioc-va-dependency-injection); bài này chỉ áp SRP và OCP ở mức class.
 
-::::deep[Cách luyện và trình tự viết code khoá học đề xuất]
+::::deep[Cách luyện và trình tự viết code đề xuất]
 - **Đọc** code tốt (Spring Framework, Kafka client, Guava; ví dụ class `KafkaProducerMetrics` đọc một lượt là hiểu) và sách để có cảm nhận cái đẹp.
 - **Kỷ luật nhưng thực dụng.**
 - **Thực hành** với độ phức tạp thật: hiểu domain, sửa triệu chứng ngay khi thấy, refactor thường xuyên, pair programming.
@@ -184,9 +184,9 @@ Trình tự viết code:
 - **Không tiền tố kiểu**: `strName`, `listUsers` thành sai khi kiểu đổi. Viết `users`, `ordersById`.
 - **Nhất quán từ vựng**: repository dùng `find` thì chỗ khác đừng `get` hay `fetch` cùng ý.
 
-### Bài tập trên slide: `scope` và `isScope`
+### Ví dụ: `scope` và `isScope`
 
-**Ý chính:** slide cho `boolean isScope = checkScope();` là đúng, `boolean scope = ...` là sai. `is` giúp đọc ra boolean, nhưng vẫn chưa nói scope **cái gì** và `true` nghĩa là **gì**.
+**Ý chính:** hay gặp lời khuyên `boolean isScope = checkScope();` là đúng, `boolean scope = ...` là sai. `is` giúp đọc ra boolean, nhưng vẫn chưa nói scope **cái gì** và `true` nghĩa là **gì**.
 
 :::pitfall[Method `checkX()` trả boolean không nói `true` nghĩa là gì]{level=mid}
 `checkScope()` có thể là "kiểm tra rồi ném exception", "true nếu hợp lệ" hoặc "true nếu có vấn đề"; người gọi phải mở code ra đọc. Đặt tên theo câu hỏi: `boolean withinScope = isWithinTokenScope(requiredScope);` hoặc `hasScope(token, "orders:write")`. Dành `check`/`validate` cho method trả `void` và ném exception khi vi phạm.
@@ -225,7 +225,7 @@ void reserve(String sku, int qty) {
 
 `reserve` vẫn tự kiểm tra lại, vì hai thread có thể cùng thấy `hasStock` trả `true`. Cũng vì thế `Map.putIfAbsent`, `AtomicInteger.incrementAndGet`, `Queue.poll` cố ý gộp query và command: tách ra là có race condition giữa lúc hỏi và lúc làm. CQS là quy tắc cho code nghiệp vụ, không cho primitive đồng thời.
 
-- **Nhỏ**: khoá học nói khoảng 40 dòng, một `switch`, tối đa 3 tham số. Hàm 60 dòng tuần tự không lồng có thể dễ đọc hơn năm hàm 12 dòng nhảy qua lại. Dấu hiệu thật cần tách: comment `// bước 2` chia khúc, hoặc lồng sâu. Hơn 3 tham số thì gom thành `record`.
+- **Nhỏ**: quy tắc hay gặp là khoảng 40 dòng, một `switch`, tối đa 3 tham số. Hàm 60 dòng tuần tự không lồng có thể dễ đọc hơn năm hàm 12 dòng nhảy qua lại. Dấu hiệu thật cần tách: comment `// bước 2` chia khúc, hoặc lồng sâu. Hơn 3 tham số thì gom thành `record`.
 - **Ưu tiên hàm thuần** (cùng input cùng output, không đọc đồng hồ, không gọi database): test bằng một `assertEquals`, chạy song song an toàn. Mẫu: "lõi thuần, vỏ có I/O".
 - **Tránh lồng sâu**, cả `if` lẫn callback (mục 8).
 - **DRY** là về **tri thức**, không về **ký tự**: hai đoạn giống nhau nhưng đổi vì hai lý do khác nhau thì không phải trùng lặp.
@@ -240,9 +240,9 @@ void reserve(String sku, int qty) {
 
 **Ý chính:** class nhỏ, một trách nhiệm; thử đặt tên là cách kiểm tra rẻ nhất. Thêm biến thể mới bằng class anh em, không bằng kế thừa class cũ.
 
-**SRP qua cái tên.** Tên tự nhiên nhất là `OrderManager`, `OrderHelper` hoặc cần chữ "And" thì class ôm nhiều việc. Class `A` trên slide (hằng số `DOMAIN`, `PORT`, field `static String name` thay đổi được, `method1()` đến `method4()`) không đặt được tên tốt vì không có trách nhiệm rõ.
+**SRP qua cái tên.** Tên tự nhiên nhất là `OrderManager`, `OrderHelper` hoặc cần chữ "And" thì class ôm nhiều việc. Lấy ví dụ class `A` (hằng số `DOMAIN`, `PORT`, field `static String name` thay đổi được, `method1()` đến `method4()`) không đặt được tên tốt vì không có trách nhiệm rõ.
 
-**Open-Closed: tổ chức để đón thay đổi.** Slide: class `A` đang sinh `SELECT`, giờ cần sinh `UPDATE`; cách giải đề xuất là `B extends A`.
+**Open-Closed: tổ chức để đón thay đổi.** Ví dụ: class `A` đang sinh `SELECT`, giờ cần sinh `UPDATE`; cách giải hay gặp là `B extends A`.
 
 :::pitfall[Thêm loại câu lệnh SQL bằng cách cho class mới kế thừa class cũ]{level=mid}
 `UpdateGenerator extends SelectGenerator` nói "bộ sinh UPDATE **là một** bộ sinh SELECT": sai nghĩa và phá Liskov Substitution, vì chỗ nhận `SelectGenerator` giờ có thể nhận object sinh `UPDATE`. Class con còn thừa hưởng thứ của SELECT (cột, `ORDER BY`, `LIMIT`). Ví dụ gốc trong *Clean Code* của Robert C. Martin là lớp cha trừu tượng `Sql` với các class **anh em** `SelectSql`, `UpdateSql`, `InsertSql`: thêm loại câu lệnh là thêm một class anh em, không sửa class cũ.
@@ -291,7 +291,7 @@ record Update(String table, Map<String, String> assignments, String where) imple
 
 **Ý chính:** mọi câu lệnh trong một hàm nên ở cùng một mức trừu tượng (SLAP, Single Level of Abstraction Principle). Hàm chính nói bằng ngôn ngữ nghiệp vụ, chi tiết kỹ thuật nằm một tầng dưới.
 
-Slide minh hoạ bằng hàm `createPizza` dài: tạo đế, chọn topping theo loại, vòng lặp chờ lò đủ nóng, nướng, đóng hộp, cắt bánh, tất cả một khối. Sau refactor, hàm chính còn ba bước:
+Lấy ví dụ hàm `createPizza` dài: tạo đế, chọn topping theo loại, vòng lặp chờ lò đủ nóng, nướng, đóng hộp, cắt bánh, tất cả một khối. Sau refactor, hàm chính còn ba bước:
 
 ```java
 static Pizza createPizza(Order order) {
@@ -318,7 +318,7 @@ Nhiệt độ và vòng chờ lò nằm trong `bake`. Giống mục lục sách:
 
 **Ý chính:** guard clause là kiểm tra ở đầu hàm rồi return hoặc ném exception ngay, thay cho chuỗi `if / else if / else` giấu happy path trong `else`.
 
-Hàm `createBooking` trên slide, viết lại bằng Java và sửa vài lỗi còn sót:
+Ví dụ hàm `createBooking` bằng Java:
 
 ```java
 // Trước: happy path bị đẩy vào else, lỗi chỉ được in ra rồi trả null
@@ -342,7 +342,7 @@ public Booking createBooking(User user, Seat seat) {
 ```
 
 :::pitfall[Guard clause ném `RuntimeException` chung chung thì người gọi không xử lý được]{level=mid}
-Bản "sau" trên slide ném `new RuntimeException("User is not active")`. Luồng phẳng, nhưng người gọi (hay `@RestControllerAdvice`) không phân biệt lỗi nghiệp vụ với bug, nên không trả được 409 cho "ghế đã đặt", 500 cho lỗi thật. Dùng exception theo domain (`SeatAlreadyBookedException`) mang dữ liệu có cấu trúc. Thêm nữa: `== false`, `== true` với boolean là thừa và dễ gõ nhầm thành `=`; viết `!user.active()`.
+Một bản "sau" hay gặp ném `new RuntimeException("User is not active")`. Luồng phẳng, nhưng người gọi (hay `@RestControllerAdvice`) không phân biệt lỗi nghiệp vụ với bug, nên không trả được 409 cho "ghế đã đặt", 500 cho lỗi thật. Dùng exception theo domain (`SeatAlreadyBookedException`) mang dữ liệu có cấu trúc. Thêm nữa: `== false`, `== true` với boolean là thừa và dễ gõ nhầm thành `=`; viết `!user.active()`.
 :::
 
 ### Giảm số cấu trúc người đọc phải giữ trong đầu
@@ -352,7 +352,7 @@ Bản "sau" trên slide ném `new RuntimeException("User is not active")`. Luồ
 Hai kỹ thuật nữa: tách điều kiện dài thành method có tên (`isEligibleForRefund(order)`), thay chuỗi `if / else if` trên một biến bằng `switch` biểu thức. Refactor luồng điều khiển nên luôn kèm phép so sánh tự động cũ với mới.
 
 ::::deep[Ví dụ từ Google Testing Blog: vòng lặp phòng khách sạn]
-Slide lấy từ bài "Write Clean Code to Reduce Cognitive Load" (Google Testing Blog, 2023): vòng `while` chứa `if / else if` và một `if` có `break` (5 cấu trúc, 9 cạnh) khó nhớ hơn vòng lặp gọi một hàm phụ (3 cấu trúc, 5 cạnh) cộng hàm phụ (2 cấu trúc, 4 cạnh). Ví dụ tương tự:
+Theo bài "Write Clean Code to Reduce Cognitive Load" (Google Testing Blog, 2023): vòng `while` chứa `if / else if` và một `if` có `break` (5 cấu trúc, 9 cạnh) khó nhớ hơn vòng lặp gọi một hàm phụ (3 cấu trúc, 5 cạnh) cộng hàm phụ (2 cấu trúc, 4 cạnh). Ví dụ tương tự:
 
 ```java
 // Trước: một vòng lặp vừa chọn cách phục vụ, vừa xử lý cảnh báo
@@ -399,7 +399,7 @@ Toàn bộ code ở mục 5 đến 8 và hai bài tập đã được chạy v�
 
 ### Bài 1: Đặt lại tên
 
-Đề (tự đặt): đổi tên đoạn sau để không cần comment.
+Đề: đổi tên đoạn sau để không cần comment.
 
 ```java
 // trả về list user active đã login trong d ngày
@@ -529,7 +529,7 @@ Dấu hiệu khác: bị sửa vì nhiều lý do không liên quan, test phải
 
 ### Senior
 
-:::interview[Trên slide, để thêm câu lệnh UPDATE người ta cho class mới kế thừa class sinh SELECT. Bạn góp ý thế nào?]{level=senior}
+:::interview[Để thêm câu lệnh UPDATE, có người cho class mới kế thừa class sinh SELECT. Bạn góp ý thế nào?]{level=senior}
 **Kế thừa sai nghĩa (UPDATE không phải một loại SELECT) và phá Liskov; nên dùng các class anh em dưới một abstraction chung.**
 
 Chỗ nhận bộ sinh SELECT có thể nhận phải object sinh UPDATE, class con mang theo field không dùng. Trong Java 21 là `sealed interface SqlStatement` với các `record` và `switch` theo pattern để compiler kiểm tra đủ trường hợp.

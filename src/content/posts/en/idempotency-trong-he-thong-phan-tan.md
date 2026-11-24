@@ -341,7 +341,7 @@ That's why "claim the key in the same transaction as the business logic" handles
 
 ### 4.1. Context
 
-The course's sample homestay project has `POST /api/v1/bookings` whose body carries a `request_id`. The `booking` table has a `request_id text NOT NULL` column, but **no unique constraint**. The booking flow, in one transaction: `SELECT ... FOR UPDATE` the `homestay_availability` rows (one per night) still `AVAILABLE`; if there are enough nights, flip them to `BOOKED` and insert the booking.
+Take a sample homestay project with `POST /api/v1/bookings` whose body carries a `request_id`. The `booking` table has a `request_id text NOT NULL` column, but **no unique constraint**. The booking flow, in one transaction: `SELECT ... FOR UPDATE` the `homestay_availability` rows (one per night) still `AVAILABLE`; if there are enough nights, flip them to `BOOKED` and insert the booking.
 
 ### 4.2. What happens when the client retries
 
@@ -379,7 +379,7 @@ The email and the event go out **inside** the transaction. If the commit fails, 
 
 **Key idea:** a lock only prevents two runs **at the same time**; a retry that arrives after the first attempt released the lock still redoes everything. Idempotency needs a durable record that the work is done.
 
-The Redis lock code in the course repo uses `SET key 1 NX PX ttl`:
+The project's Redis lock code uses `SET key 1 NX PX ttl`:
 
 ```java
 Boolean ok = redisTemplate.opsForValue().setIfAbsent(lockKey, "1", ttl);  // constant value "1"
@@ -400,7 +400,7 @@ Idempotency needs a **durable record** (a unique constraint, a dedupe table); th
 
 ### Exercise 1: Wallet top-ups via a bank webhook
 
-Task (paraphrased): the bank calls a `POST /topups` webhook whenever money comes in; it may call again several times, occasionally twice almost simultaneously. Design the table and handler so the wallet is credited exactly once.
+Task: the bank calls a `POST /topups` webhook whenever money comes in; it may call again several times, occasionally twice almost simultaneously. Design the table and handler so the wallet is credited exactly once.
 
 ::::deep[Solution to Exercise 1: a topup table keyed by bank_txn_id]
 ```sql

@@ -137,7 +137,7 @@ A **soft delete** means that when a user deletes something, we only set `status`
 | 5 | month | 1-12 or `JAN`-`DEC` |
 | 6 | day-of-week | 0-7 (0 and 7 are Sunday) or `SUN`-`SAT` |
 
-> A correction: the course material gives the format as `[second] minute hour day-of-month month day-of-week [year]` with day-of-week 0-6 (0 = Sunday), which mixes the three dialects. Spring: seconds are always there, **no year**, day-of-week takes 0-7. Quartz: 1-7, with 1 being Sunday.
+> Common misconception: the format is often given as `[second] minute hour day-of-month month day-of-week [year]` with day-of-week 0-6 (0 = Sunday), which mixes the three dialects. Spring: seconds are always there, **no year**, day-of-week takes 0-7. Quartz: 1-7, with 1 being Sunday.
 
 ### Special characters
 
@@ -182,9 +182,9 @@ On how trustworthy these tables are: I ran every expression through Spring 6.2's
 
 A few common ones: `0 0 0 * * *` (midnight every day), `0 0/5 * * * *` (every 5 minutes), `0 0 12 * * MON-FRI` (12:00 Mon-Fri), `0 0 0 1 * *` (midnight on the 1st of every month). The value `-` makes `@Scheduled` **disable** the job.
 
-A few examples in the course material are wrong for Spring (a year field, or 7 fields); see the folded section below.
+A few commonly seen examples are wrong for Spring (a year field, or 7 fields); see the folded section below.
 
-::::deep[20 verified expressions and the broken ones from the course material]
+::::deep[20 verified expressions and the common broken ones]
 | Expression | Meaning |
 | --- | --- |
 | `* * * * * *` | every second |
@@ -210,7 +210,7 @@ A few examples in the course material are wrong for Spring (a year field, or 7 f
 | `-` | a special value `@Scheduled` treats as **disabled** (handy via a property); `CronExpression.parse` itself rejects it |
 
 :::pitfall[Spring cron has no year field, so Quartz-style expressions fail]{level=mid}
-A few examples in the course material **don't work in Spring**:
+A few commonly seen examples **don't work in Spring**:
 
 - `0 0 0 1 * ? 2024` and `0 0 0 1 1 ? 2024` have a year field (Quartz syntax): Spring fails with "Cron expression must consist of 6 fields". If you need a year restriction, check the year in code.
 - `0 0 0 1-5 * * ?` has 7 fields and is wrong in both Spring and Quartz. The correct form is `0 0 0 1-5 * ?` (or `0 0 0 1-5 * *` in Spring).
@@ -263,7 +263,7 @@ public class ReportJobs {
 ### A correction about `fixedRate`
 
 :::pitfall[`fixedRate` runs don't overlap with the default scheduler]{level=mid}
-The course material says `fixedRate` reruns "**regardless** of whether the previous run has finished". With the default scheduler that's **wrong**:
+You often hear that `fixedRate` reruns "**regardless** of whether the previous run has finished". With the default scheduler that's **wrong**:
 
 - Spring Boot uses `ThreadPoolTaskScheduler` (backed by `ScheduledThreadPoolExecutor`) by default. Executions of the **same** fixed-rate task **never run concurrently**: if a run takes longer than the period, the next one just starts late, right after the previous one finishes.
 - For `cron`, Spring computes the next fire time **after the current run finishes**, so fire times missed while the job was running are **skipped**, not caught up.

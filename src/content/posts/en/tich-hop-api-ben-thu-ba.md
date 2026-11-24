@@ -102,15 +102,15 @@ sealed interface GatewayStatus {
 - **Performance** poor: still fixable with caches, queues, more machines.
 - **Complexity**: paid gradually in engineering time.
 
-::::deep[The course's online-payments problem]
+::::deep[The online-payments problem]
 A product needs to take payments online, automatically. Requirements: automated payments, strong security, low fees, many payment methods, plus soft factors (stability, technical support, promotions, UI, integration speed, merchant portal). The answer: integrate a payment gateway rather than dealing with each bank yourself.
 ::::
 
 ### 1.1. Choosing a provider
 
-There is no "best" provider: each has strengths and weaknesses, and the choice depends on your requirements. Compare across seven groups: security, fees, reliability, settlement, integration, operations, and exit cost (switching to someone else). Two things are often missed: the slide lists PCI DSS 3.2.1, a retired version; and the fees on the slide are only a snapshot in time.
+There is no "best" provider: each has strengths and weaknesses, and the choice depends on your requirements. Compare across seven groups: security, fees, reliability, settlement, integration, operations, and exit cost (switching to someone else). Two things are often missed: many comparison tables still list PCI DSS 3.2.1, a retired version; and fee schedules are only a snapshot in time.
 
-::::deep[Provider selection criteria, the slide's fees and current PCI DSS]
+::::deep[Provider selection criteria, fee schedules and current PCI DSS]
 | Criterion | Concrete questions |
 | --- | --- |
 | Security, compliance | Current PCI DSS certification, at what level? How are requests signed? Fixed IPs for callbacks? |
@@ -121,10 +121,10 @@ There is no "best" provider: each has strengths and weaknesses, and the choice d
 | Operations | Technical support, merchant portal, partial refunds, reporting |
 | Exit | What does switching cost: are card tokens portable, any contractual lock-in |
 
-The slides list the compliance level and domestic QR fee schedule of five popular gateways at the time they were made: roughly 1.1% plus a couple of thousand dong per transaction, with some adding a setup fee and a monthly fee. These numbers change with contracts and over time. Use the table as a template to fill in yourself, not as reference data.
+The compliance level and domestic QR fee schedule of five popular gateways, at one point in time: roughly 1.1% plus a couple of thousand dong per transaction, with some adding a setup fee and a monthly fee. These numbers change with contracts and over time. Use the table as a template to fill in yourself, not as reference data.
 
-:::pitfall[PCI DSS 3.2.1 is retired, and the fees on the slide are a snapshot]{level=mid}
-The slide shows most providers at PCI DSS 3.2.1. That version was retired by the PCI SSC on 31 March 2024; the current version is 4.0.1, whose "future-dated" requirements became mandatory on 31 March 2025 (for example MFA for all access to the cardholder data environment, and control of scripts on payment pages). Ask for a valid **Attestation of Compliance** (AOC) rather than trusting a line on their website. Fee schedules are negotiable and change over time, so record the decision in an ADR (Architecture Decision Record) along with the date the numbers were taken.
+:::pitfall[PCI DSS 3.2.1 is retired, and fee schedules are a snapshot]{level=mid}
+Many comparison tables show most providers at PCI DSS 3.2.1. That version was retired by the PCI SSC on 31 March 2024; the current version is 4.0.1, whose "future-dated" requirements became mandatory on 31 March 2025 (for example MFA for all access to the cardholder data environment, and control of scripts on payment pages). Ask for a valid **Attestation of Compliance** (AOC) rather than trusting a line on their website. Fee schedules are negotiable and change over time, so record the decision in an ADR (Architecture Decision Record) along with the date the numbers were taken.
 :::
 ::::
 
@@ -164,7 +164,7 @@ Webhooks are low-latency and cost no requests, but may never arrive: your endpoi
 A robust design uses **both**, through the same idempotent update function:
 
 1. The webhook is the main path.
-2. When the user comes back, or a request passes its deadline without a result, actively query the status (step 9.2.3 on the course's "improvements" slide).
+2. When the user comes back, or a request passes its deadline without a result, actively query the status.
 3. A scheduled job sweeps stuck requests, for when both paths above are missed.
 4. Daily reconciliation against the provider's files, as in the [reconciliation post](/en/posts/thanh-toan-ipn-muon-va-doi-soat).
 :::
@@ -179,7 +179,7 @@ The checklist, in processing order:
 2. **Replay protection** (replay: an attacker resends an old valid request). A valid signature doesn't mean it's the first delivery. The timestamp sits inside the signed content; reject anything more than 5 minutes off. Also dedupe by event id.
 3. **Filter by source IP** against the provider's published list, only as an extra layer, never instead of the signature.
 4. **Store it verbatim, answer fast**: write the event to the DB (or an outbox) and return 2xx; heavy processing runs later. Slow handling means redelivery.
-5. **Return the right code** per their docs, because the code decides whether they retry. Per the slides: `00` on success, `01` when the order isn't found, and at the very least a try/catch so failures don't become stack traces.
+5. **Return the right code** per their docs, because the code decides whether they retry. Typically: `00` on success, `01` when the order isn't found, and at the very least a try/catch so failures don't become stack traces.
 
 The verification code below has been run on JDK 21. `MessageDigest.isEqual` compares in constant time, so an attacker can't guess the signature byte by byte from response timing.
 
@@ -202,7 +202,7 @@ static String verifyWebhook(byte[] secret, String tsHeader, String sigHeader, St
 // valid: accept; tampered body: signature mismatch; redelivered 10 minutes later: outside 5-minute window (verified)
 ```
 
-**How the sender retries:** VNPay resends the IPN when the merchant replies `01`, `04`, `97`, `99` or doesn't answer in time, up to 10 times within about 5 minutes (per the slides; check the current docs). So your handler sees duplicates, sequential or **concurrent**, and must be idempotent and safe under concurrency. The `UPDATE ... WHERE status = 'PENDING'` plus unique-constraint approach is in [idempotency part 2](/en/posts/idempotency-kafka-va-ipn-thanh-toan).
+**How the sender retries:** VNPay resends the IPN when the merchant replies `01`, `04`, `97`, `99` or doesn't answer in time, up to 10 times within about 5 minutes (check the current docs). So your handler sees duplicates, sequential or **concurrent**, and must be idempotent and safe under concurrency. The `UPDATE ... WHERE status = 'PENDING'` plus unique-constraint approach is in [idempotency part 2](/en/posts/idempotency-kafka-va-ipn-thanh-toan).
 
 :::pitfall[Verifying the signature on re-serialized JSON instead of the raw body]{level=senior}
 The controller takes `@RequestBody WebhookEvent event`, then computes the HMAC over `objectMapper.writeValueAsString(event)`. The re-serialized string almost certainly differs from the original bytes: field order, whitespace, number formatting, whether Unicode is escaped. The result: a signature that "sometimes fails", until someone turns verification off to make it work.

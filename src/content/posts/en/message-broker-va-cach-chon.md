@@ -360,7 +360,7 @@ Use a table as the queue: producers `INSERT` a `NEW` row, a worker takes it, fli
 The trap with several workers: two of them running `SELECT ... WHERE status = 'NEW' LIMIT 1` will grab the same order. The fix is to let the database lock rows and **skip rows that are already locked** with `FOR UPDATE SKIP LOCKED` (PostgreSQL 9.5+, MySQL 8.0+). The claim query commits immediately; the work happens **after** the commit, without holding locks.
 
 ::::deep[Case study of a drinks queue: the order_queue table, SKIP LOCKED and leases]
-The course cites a conference paper (IEOM 2021) describing a Starbucks-style ordering system that uses a table as its queue, one row per order with `order_no`, `status` and `updated_at`:
+A conference paper (IEOM 2021) describes a Starbucks-style ordering system that uses a table as its queue, one row per order with `order_no`, `status` and `updated_at`:
 
 | order_no | status | updated_at |
 | --- | --- | --- |
@@ -445,22 +445,22 @@ When to pick a list, a stream or a real broker for a given job, plus the reliabl
 ### 8.3. RabbitMQ
 
 - **Pros**: flexible routing through exchanges (direct, topic, fanout, headers); at-least-once with publisher confirms and consumer acks; delayed messages (plugin), priority queues, request-reply (`reply_to` + `correlation_id`); low latency; clients for every language (AMQP).
-- **Cons (per the slides)**: messages are deleted on ack, so no replay; medium throughput; resource-hungry with long queues; a small streaming ecosystem.
+- **Cons**: messages are deleted on ack, so no replay; medium throughput; resource-hungry with long queues; a small streaming ecosystem.
 - **Update**: since 3.9 (2021) there are **RabbitMQ Streams**, a log-style queue that isn't consumed destructively and can be re-read from an offset. "No replay" only applies to classic and quorum queues. RabbitMQ 4.0 removed classic mirrored queues; for replication use **quorum queues** (Raft).
 
 Choosing Kafka or RabbitMQ for backend-to-backend messaging, plus the ways to push realtime data to clients: [Communication in system design, part 2](/en/posts/giao-tiep-realtime-va-message-broker).
 
 ### 8.4. NATS
 
-- **Pros (per the slides)**: high raw performance, subject-based routing (`orders.*`), a single small binary, little to operate.
-- **Cons (per the slides)**: queue groups distribute randomly, so ordering is lost; at-most-once.
+- **Pros**: high raw performance, subject-based routing (`orders.*`), a single small binary, little to operate.
+- **Cons**: queue groups distribute randomly, so ordering is lost; at-most-once.
 - **Update**: at-most-once only describes **core NATS**. Since 2.2 (2021), **JetStream** adds durable storage, replication, acks, replay, at-least-once and dedupe by message id. "Faster than Kafka" usually compares core NATS (nothing on disk) with Kafka (a replicated log), which isn't fair.
 
 ### 8.5. Pulsar
 
 - **Pros**: the same topic/partition model as Kafka, but stateless brokers are separated from BookKeeper storage, so adding brokers doesn't move data. It supports both queueing (shared subscriptions, per-message acks) and streaming, multi-tenancy, geo-replication and tiered storage.
 - **Cons**: heavy to operate (brokers + BookKeeper + a metadata store), a smaller ecosystem than Kafka.
-- **Note**: the slides rate its performance "below Kafka"; that's contested and depends on who ran the benchmark. Kafka has tiered storage now too (KIP-405, GA since 3.9).
+- **Note**: Pulsar is often rated "below Kafka" on performance; that's contested and depends on who ran the benchmark. Kafka has tiered storage now too (KIP-405, GA since 3.9).
 
 ### 8.6. Kafka
 

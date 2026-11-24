@@ -449,7 +449,7 @@ Tuyệt đối không bọc thành `RuntimeException` mà không bật lại c�
 
 ### Bài 1: Đoán output và trạng thái
 
-Đề (diễn đạt lại): cho một đoạn code tạo thread, gọi `run()`, rồi `start()`, rồi `start()` lần nữa sau `join()`; in tên thread trong task và trạng thái thread ở từng bước. Đoán output.
+Đề: cho một đoạn code tạo thread, gọi `run()`, rồi `start()`, rồi `start()` lần nữa sau `join()`; in tên thread trong task và trạng thái thread ở từng bước. Đoán output.
 
 ::::deep[Lời giải Bài 1]
 Chính là demo `StartVsRun` ở mục 2. `run()` in `main`; `start()` in `worker-1`; `start()` lần hai ném `IllegalThreadStateException` vì thread đã `TERMINATED` và một `Thread` chỉ start được một lần. Trạng thái: trước `start()` là `NEW`, sau `join()` là `TERMINATED`; ngay sau `start()` thì **không đoán chắc được** (xem pitfall ở mục 3).

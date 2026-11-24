@@ -490,8 +490,6 @@ Quy tắc của mình: soft delete cho dữ liệu người dùng có thể mu�
 
 ## Bài tập
 
-Bài mình tự đặt (khoá học không có bài tập phần này).
-
 ### Bài 1: Thiết kế index cho màn hình "đơn hàng của tôi"
 
 **Đề:** API lấy 10 đơn mới nhất của một khách theo trạng thái: `WHERE customer_id = ? AND status = ? ORDER BY created_at DESC LIMIT 10`. Thiết kế index để không phải sort và không phải quay về bảng nếu chỉ cần `id, status, created_at`.

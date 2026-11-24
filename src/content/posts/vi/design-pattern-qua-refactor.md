@@ -118,7 +118,7 @@ public PricingService(List<DiscountPolicy> all) {
 
 **Ý chính:** mỗi pattern đi qua bốn câu hỏi: smell là gì, refactor thế nào, được gì, mất gì. Pattern nào cũng có giá.
 
-Thường được: thêm biến thể mới không sửa code cũ (Open/Closed Principle — mở để mở rộng, đóng để sửa đổi) và test từng phần riêng. Thường mất: thêm class, thêm tầng gián tiếp (indirection — phải nhảy qua một interface mới tới code thật), logic rải ra nhiều file. Ví dụ lấy từ code mẫu của khoá học, mình viết lại bằng code riêng chạy với JDK 21.
+Thường được: thêm biến thể mới không sửa code cũ (Open/Closed Principle — mở để mở rộng, đóng để sửa đổi) và test từng phần riêng. Thường mất: thêm class, thêm tầng gián tiếp (indirection — phải nhảy qua một interface mới tới code thật), logic rải ra nhiều file. Code ví dụ chạy với JDK 21.
 
 | Smell | Pattern hay dùng để sửa | Bài |
 | --- | --- | --- |
@@ -142,7 +142,7 @@ Interface chỉ có một implementation, factory chỉ trả một loại, stra
 
 Code v0 giữ cờ `online` và mọi method rẽ nhánh theo nó. Thêm chế độ "chỉ qua Wi-Fi" là phải sửa class đang chạy, vi phạm Open/Closed.
 
-::::deep[Bốn nhược điểm của v0 do chính tác giả repo mẫu ghi]
+::::deep[Bốn nhược điểm của v0]
 - Mỗi lần gọi đều kiểm tra lại trạng thái mạng.
 - Logic nghiệp vụ dính chặt vào chế độ mạng.
 - `if/else` phình dần (đồng bộ, retry, xử lý xung đột, báo tiến độ đều rẽ nhánh).
@@ -219,12 +219,12 @@ dry-run, would sync: logs
 
 **Ý chính:** quyết định "dùng strategy nào" vẫn phải xảy ra ở đâu đó; đặt nó ở **một chỗ duy nhất**, đừng để lặp lại ở mọi nơi gọi.
 
-Trong repo mẫu, sau refactor `main` vẫn tự kiểm tra mạng rồi gọi `setSyncStrategy`, lặp lại mỗi lần trạng thái đổi. Có ba chỗ hợp lý để đặt quyết định:
+Sau refactor, `main` vẫn tự kiểm tra mạng rồi gọi `setSyncStrategy`, lặp lại mỗi lần trạng thái đổi. Có ba chỗ hợp lý để đặt quyết định:
 
 :::tradeoff[Chọn strategy lúc khởi động, theo request hay theo trạng thái]{level=mid}
 - **Lúc khởi động, từ cấu hình** (`@ConditionalOnProperty`, profile): đơn giản nhất, không tốn gì lúc chạy, nhưng đổi cách làm phải deploy hoặc restart.
 - **Theo dữ liệu request**: registry tra theo key (loại chỗ ở, hãng vận chuyển, mã ưu đãi), xem mục 2.5 và [bài 4](/posts/adapter-va-factory-pattern). Linh hoạt, nhưng phải xử lý key lạ và kiểm tra cấu hình đủ lúc khởi động.
-- **Khi trạng thái hệ thống đổi** (mạng, feature flag): object nắm trạng thái báo cho ai quan tâm, tức Observer; repo mẫu đi tiếp hướng này ở [bài 3](/posts/observer-pattern-va-spring-event). Phản ứng ngay, nhưng phải lo thread-safety khi strategy bị đổi giữa chừng.
+- **Khi trạng thái hệ thống đổi** (mạng, feature flag): object nắm trạng thái báo cho ai quan tâm, tức Observer; [bài 3](/posts/observer-pattern-va-spring-event) đi tiếp hướng này. Phản ứng ngay, nhưng phải lo thread-safety khi strategy bị đổi giữa chừng.
 
 Cần tránh: quyết định lặp lại ở nhiều nơi gọi, smell cũ chỉ đổi chỗ.
 :::
@@ -247,7 +247,7 @@ Strategy dùng chung nên **stateless** (dữ liệu chỉ đến qua tham số)
 
 **Ý chính:** strategy chỉ có một method là một functional interface, nên một lambda là một strategy, và ghép strategy chỉ cần code bình thường.
 
-Ví dụ giảm giá booking (repo mẫu có `DiscountService` giảm 5% cho kỳ nghỉ từ 3 đêm):
+Ví dụ giảm giá booking (một `DiscountService` giảm 5% cho kỳ nghỉ từ 3 đêm):
 
 ```java
 @FunctionalInterface
@@ -349,7 +349,7 @@ Hai phần tử cùng key thì `toMap(keyFn, valueFn)` / `toUnmodifiableMap` né
 
 ### Bài 1: Refactor phí vận chuyển sang Strategy
 
-**Đề (diễn đạt lại):** một method tính phí ship bằng `if/else` cho ba hãng: hãng nhanh 30.000đ + 8.000đ/kg; hãng tiết kiệm 15.000đ + 500đ/km, miễn phí cho đơn từ 500.000đ; tự đến lấy thì miễn phí. Tách thành Strategy chọn theo hãng, sao cho thêm hãng mới không sửa code cũ và thiếu cấu hình bị phát hiện lúc khởi động. Kết quả phải giống hệt code cũ.
+**Đề:** một method tính phí ship bằng `if/else` cho ba hãng: hãng nhanh 30.000đ + 8.000đ/kg; hãng tiết kiệm 15.000đ + 500đ/km, miễn phí cho đơn từ 500.000đ; tự đến lấy thì miễn phí. Tách thành Strategy chọn theo hãng, sao cho thêm hãng mới không sửa code cũ và thiếu cấu hình bị phát hiện lúc khởi động. Kết quả phải giống hệt code cũ.
 
 ::::deep[Lời giải Bài 1: registry EnumMap kiểm tra trùng và thiếu]
 ```java

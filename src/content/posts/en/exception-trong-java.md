@@ -373,7 +373,7 @@ HotSpot enables `-XX:+OmitStackTraceInFastThrow` by default: when the same `Null
 
 ### Exercise 1: Fix the compile error
 
-**The task (paraphrased):** a method takes an int and throws `new Exception("...")` when the value is below a threshold, with no declaration. Make it compile.
+**The task:** a method takes an int and throws `new Exception("...")` when the value is below a threshold, with no declaration. Make it compile.
 
 ::::deep[Solution to Exercise 1]
 Cause: `Exception` is **checked**, and the method throws it without catching it or declaring `throws`.
@@ -399,7 +399,7 @@ Option 1 compiles, but `throws Exception` is far too broad and forces every call
 
 ### Exercise 2: Which ones throw?
 
-**The task (paraphrased):** six tiny `main` methods (division by zero, a bad index, a bad cast, a method call on null...). Predict which throw at runtime and explain why.
+**The task:** six tiny `main` methods (division by zero, a bad index, a bad cast, a method call on null...). Predict which throw at runtime and explain why.
 
 ::::deep[Solution to Exercise 2]
 | Snippet | Result | Why |
@@ -426,7 +426,7 @@ The first five are all unchecked (`RuntimeException`), so the compiler doesn't m
 
 ### Exercise 4: Checking a score with `throw` and `finally`
 
-**The task (paraphrased):** write `checkScore(int score)` that throws an `IllegalArgumentException` when the score is outside 0–10 and prints it otherwise. `main` reads an integer from the keyboard, calls `checkScore` inside a `try`, prints the error if there is one, and always prints a closing line in `finally`.
+**The task:** write `checkScore(int score)` that throws an `IllegalArgumentException` when the score is outside 0–10 and prints it otherwise. `main` reads an integer from the keyboard, calls `checkScore` inside a `try`, prints the error if there is one, and always prints a closing line in `finally`.
 
 ::::deep[Solution to Exercise 4]
 ```java

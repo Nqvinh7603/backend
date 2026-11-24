@@ -143,7 +143,7 @@ taskkill /PID <PID> /F
 To run several copies side by side (or in tests), use `server.port=0` to pick a random free port.
 
 :::pitfall[Reaching for lsof -ti:PORT | xargs kill -9 by default]{level=junior}
-The course notes give `kill -9` as the main fix. SIGKILL ends the process at once and skips graceful shutdown: in-flight requests are cut, half-done transactions must roll back, files and connections aren't closed cleanly. For your own app, send SIGTERM (`kill PID`) first, wait a few seconds, and use `-9` only if it hangs.
+Many guides give `kill -9` as the main fix. SIGKILL ends the process at once and skips graceful shutdown: in-flight requests are cut, half-done transactions must roll back, files and connections aren't closed cleanly. For your own app, send SIGTERM (`kill PID`) first, wait a few seconds, and use `-9` only if it hangs.
 
 "Restart your computer" also works, but it never tells you which process held the port. Finding it (usually an old run inside the IDE) is what stops it happening again.
 :::

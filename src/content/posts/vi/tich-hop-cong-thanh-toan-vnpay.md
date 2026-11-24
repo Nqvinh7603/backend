@@ -11,7 +11,7 @@ tags: [payment-gateway, vnpay, payment-ipn, hmac-signature, state-machine]
 
 > Cụm bài **Tích hợp cổng thanh toán**: **1. Redirect, chữ ký và IPN** · [2. IPN tới muộn, đối soát và failure mode](/posts/thanh-toan-ipn-muon-va-doi-soat)
 
-Phần lớn bug thanh toán không nằm ở lời gọi API của cổng, mà ở những gì xảy ra **xung quanh**: khách đóng tab giữa chừng, cổng gọi callback ba lần, số tiền lệch 100 lần vì quên đơn vị. Bài này đi trọn luồng redirect kiểu VNPay (Momo, ZaloPay, OnePay, Stripe Checkout cùng khuôn) theo sơ đồ khoá học, bước 1 tới 9.2.3, gồm mô hình dữ liệu, ký URL, IPN, return URL và bảo mật. [Phần 2](/posts/thanh-toan-ipn-muon-va-doi-soat) lo phần vận hành: IPN tới sau khi đã nhả chỗ, đối soát, test trên sandbox và bảng failure mode.
+Phần lớn bug thanh toán không nằm ở lời gọi API của cổng, mà ở những gì xảy ra **xung quanh**: khách đóng tab giữa chừng, cổng gọi callback ba lần, số tiền lệch 100 lần vì quên đơn vị. Bài này đi trọn luồng redirect kiểu VNPay (Momo, ZaloPay, OnePay, Stripe Checkout cùng khuôn) theo sơ đồ luồng, bước 1 tới 9.2.3, gồm mô hình dữ liệu, ký URL, IPN, return URL và bảo mật. [Phần 2](/posts/thanh-toan-ipn-muon-va-doi-soat) lo phần vận hành: IPN tới sau khi đã nhả chỗ, đối soát, test trên sandbox và bảng failure mode.
 
 Nên đọc trước: [Idempotency phần 2](/posts/idempotency-kafka-va-ipn-thanh-toan) (handler IPN tối giản) và [bài encoding, hash và chữ ký](/posts/ma-hoa-hash-va-chu-ky-so) (cơ sở HMAC). Ví dụ là booking của [cụm bài thiết kế database đặt vé](/posts/thiet-ke-database-dat-ve-may-bay), áp dụng y nguyên cho đơn hàng. Chọn cổng nào (thứ tự bảo mật, độ tin cậy, hiệu năng, độ phức tạp; tiêu chí, phí, PCI DSS hiện hành) và timeout, retry, circuit breaker, webhook nằm ở cụm [Tích hợp bên thứ ba](/posts/tich-hop-api-ben-thu-ba). Còn ước lượng và chia việc cho chính tính năng này (vertical slice, spike, báo "4–6 tuần, 80% xong trước tuần 5") là ví dụ mẫu của [bài ước lượng và chia việc](/posts/uoc-luong-va-chia-viec).
 
@@ -432,7 +432,7 @@ Chạy thử: IPN thành công lần đầu chuyển payment sang `SUCCEEDED` v�
 ::::
 
 :::pitfall[Gọi việc chậm trong handler IPN làm cổng gửi lại và tạo tải dồn]{level=senior}
-Cổng chỉ chờ phản hồi IPN một lúc ngắn; quá hạn là coi như lỗi và gửi lại. Theo slide khoá học, VNPay gửi lại khi merchant trả `01`, `04`, `97`, `99` hoặc không trả lời kịp, tối đa 10 lần trong khoảng 5 phút (đối chiếu tài liệu hiện hành). Nên handler phải chịu được cả trùng lần lượt lẫn hai IPN tới đồng thời.
+Cổng chỉ chờ phản hồi IPN một lúc ngắn; quá hạn là coi như lỗi và gửi lại. VNPay gửi lại khi merchant trả `01`, `04`, `97`, `99` hoặc không trả lời kịp, tối đa 10 lần trong khoảng 5 phút (đối chiếu tài liệu hiện hành). Nên handler phải chịu được cả trùng lần lượt lẫn hai IPN tới đồng thời.
 
 Gọi xuất vé, gửi email, sinh hoá đơn điện tử trước khi trả lời thì vừa dễ quá hạn, vừa chạy lại cả chuỗi mỗi lần gửi lại. Handler chỉ nên: lưu callback, kiểm chữ ký, chạy transaction chuyển trạng thái, chèn outbox (bảng chờ gửi, ghi chung transaction, worker đọc ra xử lý sau commit), trả lời. Đo p99 của endpoint IPN và cảnh báo khi gần ngưỡng timeout của cổng.
 :::
@@ -449,7 +449,7 @@ Backend có thể coi việc trình duyệt quay về là **tín hiệu** để 
 
 ## 6. HTTPS và bảo mật
 
-**Ý chính:** slide khoá học chỉ ghi "HTTPS"; thực tế cần thêm chữ ký trên mọi thứ nhận vào, chống phát lại bằng state machine, và không để dữ liệu thẻ chạm vào hệ thống của mình.
+**Ý chính:** chỉ "HTTPS" là chưa đủ; thực tế cần thêm chữ ký trên mọi thứ nhận vào, chống phát lại bằng state machine, và không để dữ liệu thẻ chạm vào hệ thống của mình.
 
 - **HTTPS ở mọi chặng**: return URL, IPN URL, API truy vấn. IPN qua HTTP thường cho kẻ ở giữa đọc và phát lại.
 - **Kiểm chữ ký mọi thứ nhận vào**, so bằng hàm thời gian hằng (`MessageDigest.isEqual`: luôn so hết mọi byte) để không lộ chữ ký qua thời gian phản hồi.

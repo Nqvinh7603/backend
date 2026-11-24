@@ -11,7 +11,7 @@ tags: [jpa, jpql, native-query, transactional, optimistic-locking, open-session-
 
 > **ORM and JPA** series: [1. Entities and repositories](/en/posts/orm-va-jpa) · [2. Entity relationships](/en/posts/jpa-quan-he-va-persistence-context) · [3. The E-Learning schema, DTOs, JSON](/en/posts/jpa-anh-xa-e-learning-va-json) · [4. Persistence context and N+1](/en/posts/jpa-persistence-context-va-n-plus-1) · **5. JPQL, @Transactional, locking**
 
-This part tackles the two problems raised in the third ORM lesson: **complex queries** that derived queries can't express, and **efficient updates** that don't need a SELECT first. Then come three senior topics: where `@Transactional` breaks, optimistic vs pessimistic locking, and why you should turn off open-session-in-view. Read [part 4 on the persistence context and N+1](/en/posts/jpa-persistence-context-va-n-plus-1) first.
+This part tackles two problems: **complex queries** that derived queries can't express, and **efficient updates** that don't need a SELECT first. Then come three senior topics: where `@Transactional` breaks, optimistic vs pessimistic locking, and why you should turn off open-session-in-view. Read [part 4 on the persistence context and N+1](/en/posts/jpa-persistence-context-va-n-plus-1) first.
 
 :::summary
 - Derived queries for one or two conditions; JPQL for fixed queries with joins/aggregates; native SQL for vendor features; Specifications for dynamic filters.
@@ -185,12 +185,12 @@ public interface TeacherCourseCount {   // interface-based projection
 ```
 
 :::pitfall[JPQL `FROM` takes the entity name, not the table name]{level=mid}
-**A bug in the slides' example**: `SELECT u FROM user u` with a lowercase `user`. What follows `FROM` is the **entity name**, which defaults to the class name (`User`) and is case-sensitive. `from user` only works if you declared `@Entity(name = "user")`. Also, `user` is a reserved word in PostgreSQL, so name the table `users`.
+**A common bug**: `SELECT u FROM user u` with a lowercase `user`. What follows `FROM` is the **entity name**, which defaults to the class name (`User`) and is case-sensitive. `from user` only works if you declared `@Entity(name = "user")`. Also, `user` is a reserved word in PostgreSQL, so name the table `users`.
 :::
 
 ::::deep[`@Param` and the `-parameters` flag since Spring 6.1]
 :::til[Since Spring 6.1, omitting `@Param` needs the `-parameters` flag]{level=mid}
-One slide example omits `@Param` on an update method. That only works if the code is compiled with the `-parameters` flag (the Spring Boot parent POM turns it on). Since Spring 6.1, Spring no longer reads parameter names from debug info, so without the flag the app fails at runtime. Explicit `@Param` is the safe choice.
+You often see examples that omit `@Param` on an update method. That only works if the code is compiled with the `-parameters` flag (the Spring Boot parent POM turns it on). Since Spring 6.1, Spring no longer reads parameter names from debug info, so without the flag the app fails at runtime. Explicit `@Param` is the safe choice.
 :::
 ::::
 
@@ -212,7 +212,7 @@ int deleteInactive(@Param("status") UserStatus status, @Param("before") Instant 
 - **It needs a transaction**, otherwise you get `TransactionRequiredException`. Repository methods default to read-only transactions, so put `@Transactional` on the method or call it from a transactional service.
 
 :::pitfall[Bulk `@Modifying` queries bypass the persistence context, `@Version` and callbacks]{level=senior}
-What the slides don't say but regularly causes bugs:
+What rarely gets mentioned but regularly causes bugs:
 
 - **They go straight to the database and bypass the persistence context** (the EntityManager's in-memory cache of entities). Loaded entities keep stale values. `clearAutomatically = true` clears the context afterwards; `flushAutomatically = true` flushes pending changes first so they aren't lost.
 - **They bypass `@Version`**: the version isn't bumped (unless you write `set u.version = u.version + 1`), so optimistic locking can't protect you.
@@ -228,7 +228,7 @@ What the slides don't say but regularly causes bugs:
 - **Harder to optimise**: you don't control the generated SQL directly, so you log it first.
 
 :::til[JPQL isn't slow because of translation: query plans are cached]{level=mid}
-The slides say JPQL is "slower than native queries because it has to be translated to SQL". **Not really accurate**: translation happens once and is kept in the *query plan cache*. Real slowness comes from **the generated SQL** (extra joins, extra columns, no vendor features) and from **results being managed entities** (snapshots, dirty checking).
+You often hear that JPQL is "slower than native queries because it has to be translated to SQL". **Not really accurate**: translation happens once and is kept in the *query plan cache*. Real slowness comes from **the generated SQL** (extra joins, extra columns, no vendor features) and from **results being managed entities** (snapshots, dirty checking).
 :::
 
 ::::deep[Hibernate 6 HQL goes beyond standard JPQL]
@@ -274,7 +274,7 @@ int updateStatusNative(@Param("username") String username, @Param("status") Stri
 int deleteInactiveBefore(@Param("status") String status, @Param("before") LocalDateTime before);
 ```
 
-The slides' native delete example has only the SQL, with no method declaration, and mixes the table names `user` and `users`. `deleteInactiveBefore` is the complete version: `@Modifying` + `@Transactional`, `@Param` on each parameter, returning the number of deleted rows, consistently using `users`.
+`deleteInactiveBefore` is a complete native delete: `@Modifying` + `@Transactional`, `@Param` on each parameter, returning the number of deleted rows, consistently using `users`.
 
 A reporting query with a window function, which standard JPQL can't express:
 
@@ -618,7 +618,7 @@ Same root cause: an entity stored in the HTTP session has no persistence context
 
 ### Finish the pet project
 
-**Task (paraphrased):** complete the e-learning pet project: every API you designed must work against real data, using JPQL/native queries wherever derived queries aren't enough. The overall brief is in [Hands-on pet project](/en/posts/pet-project-thuc-hanh).
+**Task:** complete the e-learning pet project: every API you designed must work against real data, using JPQL/native queries wherever derived queries aren't enough. The overall brief is in [Hands-on pet project](/en/posts/pet-project-thuc-hanh).
 
 I split it into four tasks, each using one technique from this post:
 

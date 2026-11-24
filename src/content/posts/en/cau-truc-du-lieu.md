@@ -114,7 +114,7 @@ for (int s : scores) sum += s;
 | How it works | One contiguous block | Wraps a static array; when full, allocates a bigger one and copies over |
 
 :::pitfall[Java arrays always live on the heap, not the stack]{level=junior}
-The slides say a static array is "allocated at compile time" and "lives on the stack". That's true for local arrays in C/C++, but **not in Java**.
+You often hear that a static array is "allocated at compile time" and "lives on the stack". That's true for local arrays in C/C++, but **not in Java**.
 
 - Every Java array is an object, created at runtime with `new`, and it lives on the **heap**. Only the reference variable `scores` sits on the stack.
 - The length can be a variable (`new int[n]`); it just can't change after creation.
@@ -204,7 +204,7 @@ When you write your own linked list, most bugs hide in the **edge cases** (the e
 
 A **sentinel node** (also called a dummy node) is a fake node that **holds no real data** and **always exists**, even when the list is empty. With a sentinel `head` and a sentinel `tail`, every real element sits **between** them, so every real node has a non-null `prev` and `next`. Insert and delete then run the same code path. Think of the two bookends on a shelf: every book has a neighbour on both sides.
 
-The slides' example: a list holding 2 (index 0) and 3 (index 1), framed by two sentinels with value 0 (the value doesn't matter, nobody reads it).
+Example: a list holding 2 (index 0) and 3 (index 1), framed by two sentinels with value 0 (the value doesn't matter, nobody reads it).
 
 ```mermaid
 flowchart LR
@@ -220,7 +220,7 @@ The three operations on a doubly linked list with sentinels:
 - **delete(i)**: take the `node` at position `i`, `pred = node.prev`, `succ = node.next`, then `pred.next = succ; succ.prev = pred;`. Once you hold the node it's O(1); unlike a singly list you don't have to hunt for the previous node.
 
 ::::deep[Full MyDoublyLinkedList code with two sentinels, a walk-through of each operation and a test run]
-Examples on the slides' list `2 ⇄ 3`:
+Examples on the list `2 ⇄ 3`:
 
 - **get(1)**: one step back from the `tail` sentinel.
 - **insert(1, 5)**: `pred` is 2, `succ` is 3, and you get `2 ⇄ 5 ⇄ 3`.

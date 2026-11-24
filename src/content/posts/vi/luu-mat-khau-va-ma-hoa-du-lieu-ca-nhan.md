@@ -11,7 +11,7 @@ tags: [password-hashing, salt, aes-gcm, envelope-encryption, blind-index]
 
 > Cụm bài **Bảo mật backend**: [1. Encoding, hash, mã hoá và chữ ký](/posts/ma-hoa-hash-va-chu-ky-so) · **2. Lưu mật khẩu và mã hoá dữ liệu cá nhân** · [3. Tấn công web và OWASP Top 10](/posts/tan-cong-web-va-owasp-top-10) · [4. Xác thực: session, cookie và JWT](/posts/xac-thuc-session-cookie-va-jwt) · [5. Phân quyền, SSO và OAuth2](/posts/phan-quyen-rbac-sso-va-oauth2)
 
-Bảng `users` và bảng khách hàng sẽ có ngày bị lộ (SQL injection, backup để quên trên bucket công khai, tài khoản nội bộ bị chiếm). Bài này giúp bạn chọn cách lưu mật khẩu và mã hoá dữ liệu cá nhân sao cho khi đó kẻ tấn công lấy được ít nhất, kèm cái giá và chỗ slide cũ hoặc sai. Nên đọc [phần 1](/posts/ma-hoa-hash-va-chu-ky-so) trước để nắm khác biệt giữa hash, HMAC và encryption.
+Bảng `users` và bảng khách hàng sẽ có ngày bị lộ (SQL injection, backup để quên trên bucket công khai, tài khoản nội bộ bị chiếm). Bài này giúp bạn chọn cách lưu mật khẩu và mã hoá dữ liệu cá nhân sao cho khi đó kẻ tấn công lấy được ít nhất, kèm cái giá và những lời khuyên đã cũ hoặc sai. Nên đọc [phần 1](/posts/ma-hoa-hash-va-chu-ky-so) trước để nắm khác biệt giữa hash, HMAC và encryption.
 
 :::summary
 - Mật khẩu: **băm** bằng hàm chậm có salt (Argon2id > scrypt > bcrypt > PBKDF2), không mã hoá, không dùng SHA-256/MD5.
@@ -171,7 +171,7 @@ Kết quả: một lần PBKDF2-SHA256 với 600.000 vòng mất ~140 ms, tức 
 ::::
 
 :::pitfall["Bcrypt đã lỗi thời" là sai, và scrypt không làm brute force "bất khả thi"]{level=mid}
-Slide ghi bcrypt là legacy và scrypt khiến brute force bất khả thi; cả hai đều sai. Thứ tự của OWASP (Password Storage Cheat Sheet):
+Hay gặp ý kiến rằng bcrypt là legacy và scrypt khiến brute force bất khả thi; cả hai đều sai. Thứ tự của OWASP (Password Storage Cheat Sheet):
 
 - **Argon2id**: ví dụ 19 MiB bộ nhớ, 2 vòng, 1 luồng.
 - **scrypt**: N=2^17, r=8, p=1.
@@ -190,7 +190,7 @@ Hàm chậm chỉ làm mỗi lần đoán đắt hơn: `123456` vẫn rơi ở l
 ::::
 
 :::tradeoff[Salt, pepper và tham số chi phí]{level=senior}
-- **Salt**: riêng từng bản ghi, lưu công khai. Bcrypt, scrypt, Argon2id tự sinh và nhúng salt vào chuỗi kết quả, nên cột `salt` riêng cạnh hash bcrypt (như slide minh hoạ) là thừa.
+- **Salt**: riêng từng bản ghi, lưu công khai. Bcrypt, scrypt, Argon2id tự sinh và nhúng salt vào chuỗi kết quả, nên cột `salt` riêng cạnh hash bcrypt là thừa.
 - **Pepper**: một secret chung, **không** lưu trong DB mà trong KMS/HSM hoặc secret manager, trộn vào (thường bằng HMAC trước khi băm): lộ riêng DB vẫn không brute force được. Cái giá: mất pepper là mọi người phải đặt lại mật khẩu; xoay pepper khó (phải giữ nhiều phiên bản).
 - **Tham số chi phí**: một lần kiểm ~100–500 ms trên phần cứng production, đo lại khi đổi máy. Quá cao thì login chậm, dễ bị DoS; quá thấp thì brute force rẻ.
 :::
@@ -216,7 +216,7 @@ flowchart TB
 | Mã hoá ở | Được | Mất |
 | --- | --- | --- |
 | **Client** (end-to-end) | server không thấy plaintext, bảo vệ tốt nhất; hợp chat, ghi chú riêng tư | server không xử lý, tìm kiếm, kiểm tra được; mất khoá trên máy người dùng là mất dữ liệu |
-| **Server ứng dụng** (lựa chọn của khoá học) | chọn từng cột, khoá nằm ngoài DB nên lộ DB hay backup vẫn an toàn, giảm tải cho DB | code ứng dụng phải lo khoá, nonce, tìm kiếm và migration |
+| **Server ứng dụng** | chọn từng cột, khoá nằm ngoài DB nên lộ DB hay backup vẫn an toàn, giảm tải cho DB | code ứng dụng phải lo khoá, nonce, tìm kiếm và migration |
 | **Database**: TDE (Transparent Data Encryption, DB tự mã hoá file khi ghi đĩa) của SQL Server/Oracle/MySQL Enterprise, mã hoá đĩa của RDS | rẻ, gần như không tốn công; bảo vệ dữ liệu **nằm trên đĩa** (đĩa bị lấy cắp, snapshot lộ) | ai có quyền SELECT vẫn đọc plaintext: không chống SQL injection hay người có tài khoản DB |
 :::
 
@@ -261,7 +261,7 @@ GCM yêu cầu cặp (khoá, nonce) **không bao giờ lặp lại**. Lặp mộ
 
 ### 2.3. Quản lý khoá: envelope encryption
 
-**Ý chính:** khoá chủ (KEK) không bao giờ rời KMS; ứng dụng mã hoá dữ liệu bằng khoá dữ liệu (DEK) và chỉ lưu DEK đã được KEK bọc. Khoá học dừng ở "dùng AES-256", nhưng câu hỏi khó hơn là **khoá nằm ở đâu**: khoá trong `application.yml` thì lộ code là lộ khoá.
+**Ý chính:** khoá chủ (KEK) không bao giờ rời KMS; ứng dụng mã hoá dữ liệu bằng khoá dữ liệu (DEK) và chỉ lưu DEK đã được KEK bọc. "Dùng AES-256" mới là một nửa; câu hỏi khó hơn là **khoá nằm ở đâu**: khoá trong `application.yml` thì lộ code là lộ khoá.
 
 Giống két ngân hàng giữ chìa từng ngăn kéo: lấy được tủ hồ sơ mà không vào được két thì không mở được ngăn nào.
 
@@ -286,7 +286,7 @@ Quyền được xoá (GDPR, Nghị định 13/2023) khó đáp ứng vì dữ l
 
 ### 2.4. Lưu ciphertext dạng nhị phân hay Base64
 
-**Ý chính:** lưu nhị phân trong cột DB (khoá học chọn đúng); Base64 chỉ dùng ở ranh giới phải là văn bản.
+**Ý chính:** lưu nhị phân trong cột DB; Base64 chỉ dùng ở ranh giới phải là văn bản.
 
 - Base64 làm to thêm ~33% (blob 38 byte thành chuỗi 52 ký tự, đã chạy thử); index trên cột to hơn cũng tốn hơn.
 - Dùng `bytea` (PostgreSQL), `VARBINARY`/`BLOB` (MySQL), map sang `byte[]` trong JPA; một `AttributeConverter<String, byte[]>` gọi hàm mã hoá giấu việc mã hoá khỏi code nghiệp vụ.

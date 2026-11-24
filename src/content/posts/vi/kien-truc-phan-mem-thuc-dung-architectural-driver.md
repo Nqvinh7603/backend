@@ -225,7 +225,7 @@ Ba ý đáng nhớ nhất:
 - **WHY → WHAT → HOW → WITH**: hiểu vì sao (tiền chảy từ đâu), cần xây gì, loại giải pháp nào, rồi mới chọn công cụ.
 - **Conway's law**: hệ thống phản chiếu cấu trúc giao tiếp của tổ chức, nên ranh giới module chỉ bền khi khớp ranh giới team.
 
-::::deep[Sáu góc nhìn của các kiến trúc sư khách mời, diễn đạt lại]
+::::deep[Sáu góc nhìn của các kiến trúc sư có kinh nghiệm]
 - **Làm sự bất định thành tường minh.** Khi phải đoán (người dùng sẽ hành xử ra sao, hạ tầng cần gì), đóng gói giả định đó vào một module riêng. Sau này đổi ý chỉ chạm một module, và biết chính xác module nào (Vlad Khononov).
 - **Chức năng và chất lượng phải đi cùng mục tiêu kinh doanh.** Thương mại điện tử ưu tiên scale cho mùa sale; ứng dụng y tế ưu tiên bảo mật và quyền riêng tư (Milan Jovanović).
 - **Quy trình WHY → WHAT → HOW → WITH.** WHY: tầm nhìn sản phẩm, tiền chảy từ đâu, ai là khách trả tiền. WHAT: thực sự cần xây gì (Event Storming, Domain Storytelling). HOW: loại giải pháp (kiểu database, kiểu deploy, kiểu tích hợp) chứ chưa phải sản phẩm cụ thể. WITH: chọn công cụ theo cả chi phí và kinh nghiệm team. Lặp lại (Oskar Dudycz).

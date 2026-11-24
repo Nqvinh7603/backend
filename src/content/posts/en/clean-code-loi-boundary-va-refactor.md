@@ -126,7 +126,7 @@ void applyPromotion(Cart cart, Promotion promo) {
 The caller catches the exception and carries on with a `Cart` that has the discount but no gift. Fix: do everything that can fail first and assign state once at the end, or use immutable objects (`cart.withPromotion(...)` returns a new one). For the database, let `@Transactional` roll back, and remember it cannot roll back an outbound HTTP call.
 :::
 
-**Messages with context.** The slide lists three parts: the type and severity of the failure; **where** it failed, as subject + verb + object; and **why**.
+**Messages with context.** A good message has three parts: the type and severity of the failure; **where** it failed, as subject + verb + object; and **why**.
 
 ```java
 throw new PaymentException("Error");                                    // useless when reading logs at 3 a.m.
@@ -148,8 +148,8 @@ A **checked exception** is one the compiler forces you to `catch` or declare wit
 - In practice, for a Spring service: domain exceptions are unchecked and carry structured data; checked exceptions from libraries are wrapped **at the boundary** with their `cause`.
 :::
 
-::::deep[The slide's checked/unchecked table and using checked exceptions in lambdas]
-The slide's summary:
+::::deep[The checked/unchecked table and using checked exceptions in lambdas]
+Summary:
 
 | | Checked | Unchecked |
 |---|---|---|
@@ -211,10 +211,10 @@ Formatting: Spotless with google-java-format in the build (`spotlessCheck` fails
 
 **Key idea:** wrap third-party libraries and SDKs behind an adapter that speaks your types, so changes on their side touch one place.
 
-A boundary is wherever you call a library, a vendor SDK or another team's API: an **unpredictable** area, because they change versions and semantics and throw odd exceptions. The slide's advice:
+A boundary is wherever you call a library, a vendor SDK or another team's API: an **unpredictable** area, because they change versions and semantics and throw odd exceptions. The advice:
 
 - Don't pass third-party objects around your system, and don't accept or return them in your public APIs.
-- Buffer the boundary with an **adapter** (the slide's picture is the hexagonal, or ports and adapters, architecture: the core only talks through its own interfaces).
+- Buffer the boundary with an **adapter** (the reference picture is the hexagonal, or ports and adapters, architecture: the core only talks through its own interfaces).
 - Write **learning tests**.
 
 Example: an SMS SDK from a vendor called "Acme" with its own types and checked exceptions carrying numeric codes.
@@ -270,8 +270,8 @@ The safe workflow:
 3. **Use the IDE's automated refactorings** (Extract Method, Rename, Change Signature): more reliable than hand edits, including at distant call sites.
 4. **Keep refactoring commits separate from behaviour changes**, so the reviewer asks one question only: did behaviour change?
 
-::::deep[Fowler's four groups of techniques and the slide's "3 classes, 10 files" note]
-The slide lists four groups of techniques from Martin Fowler's catalogue:
+::::deep[Fowler's four groups of techniques and the "3 classes, 10 files" note]
+Martin Fowler's catalogue groups the techniques into four:
 
 | Group | Example techniques | Concrete example |
 |---|---|---|
@@ -280,7 +280,7 @@ The slide lists four groups of techniques from Martin Fowler's catalogue:
 | Organizing data | Replace Magic Number with Constant, Replace Primitive with Object, Replace Type Code with Class | `"GOLD"` becomes `enum Tier`, `double` money becomes `BigDecimal` |
 | Dealing with generalization | Replace Conditional with Polymorphism, Extract Interface, Replace Inheritance with Delegation | An `if (v.equals("SALE50"))` chain becomes `sealed interface Voucher` |
 
-The slide also says "best practices: 3 in-depth classes, 10 files, unit tests" without explanation. I read it as a scope limit for one refactoring: don't go more than about three class levels deep or touch more than about ten files in one change, and have unit tests first. That fits the four-step workflow above.
+A note you often see is "best practices: 3 in-depth classes, 10 files, unit tests". I read it as a scope limit for one refactoring: don't go more than about three class levels deep or touch more than about ten files in one change, and have unit tests first. That fits the four-step workflow above.
 ::::
 
 :::tradeoff[Refactor incrementally or rewrite in one go]{level=senior}
@@ -293,7 +293,7 @@ The slide also says "best practices: 3 in-depth classes, 10 files, unit tests" w
 
 **Key idea:** a 20,000-case golden master let me refactor a legacy checkout function with 0 differences, and it caught a rounding change that shifted money and that eyes missed.
 
-This is the course homework: I wrote a checkout function with every legacy "speciality" and refactored it following the workflow in section 5.
+Exercise: I wrote a checkout function with every legacy "speciality" and refactored it following the workflow in section 5.
 
 ### The starting point
 
@@ -301,7 +301,7 @@ A method `process(Map<String, Object> req)` takes a map-shaped request and retur
 
 Smells: one-letter names, magic numbers, `double` for money, `catch (Exception e)` swallowing errors, five levels of nesting, parsing/pricing/saving/logging mixed in one function, static state (`counter`, `DB`), and a result string callers have to parse again.
 
-::::deep[The homework brief, code size and an excerpt of the legacy process() method]
+::::deep[The exercise brief, code size and an excerpt of the legacy process() method]
 Brief: refactor at least 300 lines of your own real code (several classes, business logic, the fewer comments the better, no getters/setters, nothing company-sensitive). I can't put work code on a blog, so I wrote sample code. About 365 lines in total: the old version is 95 lines, the new one about 205 lines across 6 files, and the golden master about 65 lines.
 
 ```java
@@ -441,7 +441,7 @@ Decisions:
 
 **Key idea:** for a refactoring PR, state "this commit doesn't change behaviour, and the golden master is the evidence", so the reviewer can focus on design.
 
-The rest of the slides (checklist, process, TODO/NIT/OPTIONAL/FYI labels, PR size, disagreements) is in [effective code review](/en/posts/code-review-hieu-qua) and [resolving disagreements and sample reviews](/en/posts/code-review-bat-dong-va-review-mau).
+The rest of the code review topic (checklist, process, TODO/NIT/OPTIONAL/FYI labels, PR size, disagreements) is in [effective code review](/en/posts/code-review-hieu-qua) and [resolving disagreements and sample reviews](/en/posts/code-review-bat-dong-va-review-mau).
 
 ## 8. Recap
 

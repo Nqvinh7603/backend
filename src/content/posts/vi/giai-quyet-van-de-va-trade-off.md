@@ -124,7 +124,7 @@ Cách 2 và 3 không phải "lừa" người dùng: nhiều khoảng cách nằm
 
 Ở đây: nhân viên (đi thang), ban quản lý (nhận phàn nàn), chủ toà nhà (trả tiền lắp thang), công ty thuê văn phòng (đặt giờ chấm công).
 
-Tranh trong khoá học: bố mẹ (người mua) nhìn ngang thấy đồ chơi treo nôi rất đẹp, em bé (người dùng) nằm dưới chỉ thấy... đáy của chúng.
+Một bức tranh vui: bố mẹ (người mua) nhìn ngang thấy đồ chơi treo nôi rất đẹp, em bé (người dùng) nằm dưới chỉ thấy... đáy của chúng.
 
 :::pitfall[Người trả tiền và người dùng có kỳ vọng khác nhau]{level=mid}
 Trong B2B, client (giám đốc, phòng mua sắm) cần báo cáo và kiểm soát; user (nhân viên dùng hằng ngày) cần thao tác nhanh. Bắt nhập thêm 5 trường cho báo cáo đẹp có thể làm user ghét sản phẩm. Hỏi trước: vấn đề của ai, ai đo thành công, ai trả tiền, ai chịu hậu quả; không trả lời được thì vấn đề chưa được định nghĩa.
@@ -210,7 +210,7 @@ Trong phỏng vấn system design, bước 1 chính là làm rõ yêu cầu: ch�
 - **Lăng kính mới**: nhìn từ phía người dùng, vận hành, chi phí.
 - **Nguyên nhân gốc**: triệu chứng hay nguyên nhân?
 
-Để ý **input ẩn** (config, giờ hệ thống, timezone của JVM, dữ liệu trong cache) và **output ẩn** (log, event, email, side effect lên hệ thống khác) — khoá học vẽ chúng là mũi tên nét đứt quanh Input → Processor → Output. Bug "không tái hiện được" hay nằm ở input ẩn; sự cố lan rộng hay nằm ở output ẩn.
+Để ý **input ẩn** (config, giờ hệ thống, timezone của JVM, dữ liệu trong cache) và **output ẩn** (log, event, email, side effect lên hệ thống khác) — hãy vẽ chúng thành mũi tên nét đứt quanh Input → Processor → Output. Bug "không tái hiện được" hay nằm ở input ẩn; sự cố lan rộng hay nằm ở output ẩn.
 
 ### 3.2 Ba cái bẫy thường gặp
 
@@ -227,7 +227,7 @@ Cách tránh: bắt buộc viết problem statement có con số và stakeholder
 **Giải sai vấn đề.** Hai tuần tối ưu query, p99 từ 400 ms xuống 120 ms, người dùng vẫn than vì thời gian thật nằm ở 6 MB JavaScript. Cách tránh: đo từ góc người dùng trước.
 
 ::::deep[Boxing, cờ vua, bóng đá và các ví dụ tối ưu sai chỗ]
-Khoá học ví hai chế độ suy nghĩ như boxing và cờ vua, hay bóng đá: thoát pressing phải nhanh theo phản xạ, có khoảng trống rồi thì bình tĩnh chọn đường chuyền quyết định.
+Có thể ví hai chế độ suy nghĩ như boxing và cờ vua, hay bóng đá: thoát pressing phải nhanh theo phản xạ, có khoảng trống rồi thì bình tĩnh chọn đường chuyền quyết định.
 
 :::pitfall[Tối ưu đúng kỹ thuật cho sai vấn đề]{level=mid}
 Giải pháp xuất sắc về kỹ thuật vẫn có thể không đóng khoảng cách nào cho stakeholder: tối ưu query backend khi phần lớn thời gian chờ ở frontend; cache endpoint ít người gọi; scale DB khi thủ phạm là batch chạy lúc 9 giờ.
@@ -292,8 +292,8 @@ Các hệ quả này vào cột "harmful effects" khi chấm phương án bằng
 - **First-principles thinking**: lập luận từ sự thật cơ bản (một ổ SSD làm được bao nhiêu IOPS, một round-trip mạng mất bao lâu) thay vì bắt chước "công ty X làm vậy".
 - Giữ tò mò và quan sát: nhiều giải pháp hay đến từ cách hệ thống khác (kể cả thang máy) giải cùng một dạng vấn đề.
 
-:::til[Hai câu "của Einstein" trong slide gần như chắc chắn không phải của Einstein]
-"Nếu có một giờ để giải một vấn đề, tôi dành 55 phút suy nghĩ về vấn đề và 5 phút về giải pháp" và "điên rồ là làm một việc lặp đi lặp lại mà mong kết quả khác đi" thường được gán cho Einstein, nhưng không có nguồn đáng tin nào trong bài viết hay thư từ của ông. Ý vẫn đúng. Bài học phụ: kiểm tra nguồn trước khi trích dẫn, kể cả trong slide về tư duy phản biện.
+:::til[Hai câu "của Einstein" hay được trích dẫn gần như chắc chắn không phải của Einstein]
+"Nếu có một giờ để giải một vấn đề, tôi dành 55 phút suy nghĩ về vấn đề và 5 phút về giải pháp" và "điên rồ là làm một việc lặp đi lặp lại mà mong kết quả khác đi" thường được gán cho Einstein, nhưng không có nguồn đáng tin nào trong bài viết hay thư từ của ông. Ý vẫn đúng. Bài học phụ: kiểm tra nguồn trước khi trích dẫn, kể cả khi nói về tư duy phản biện.
 :::
 ::::
 
@@ -319,7 +319,7 @@ Mẹo: dán năm câu vào template design doc hoặc PR description để bắt
 
 ### Bài 1: Causal diagram cho "API chậm lúc 9 giờ sáng"
 
-*Đề (diễn giải):* Đội hỗ trợ báo người dùng than "app chậm" khoảng 8:45–9:30 mỗi sáng. Vẽ causal diagram như case thang máy và đề xuất ít nhất một giải pháp cho mỗi nhóm capacity, demand, perception.
+*Đề:* Đội hỗ trợ báo người dùng than "app chậm" khoảng 8:45–9:30 mỗi sáng. Vẽ causal diagram như case thang máy và đề xuất ít nhất một giải pháp cho mỗi nhóm capacity, demand, perception.
 
 ::::deep[Lời giải Bài 1: sơ đồ và giải pháp theo ba nhóm]
 ```mermaid
@@ -344,7 +344,7 @@ Kiểm chứng: so p95/p99 theo giờ trước và sau, mỗi lần một thay �
 
 ### Bài 2: Viết problem statement
 
-*Đề (diễn giải):* Sếp nói "báo cáo doanh thu chậm quá, em xem dùng Elasticsearch được không". Viết problem statement theo checklist ở mục 3.1 trước khi bàn công nghệ.
+*Đề:* Sếp nói "báo cáo doanh thu chậm quá, em xem dùng Elasticsearch được không". Viết problem statement theo checklist ở mục 3.1 trước khi bàn công nghệ.
 
 ::::deep[Lời giải Bài 2: problem statement cho báo cáo doanh thu]
 - Stakeholder: kế toán (user, xem hằng ngày), giám đốc tài chính (client, xem cuối tháng).
@@ -356,7 +356,7 @@ Kiểm chứng: so p95/p99 theo giờ trước và sau, mỗi lần một thay �
 
 ### Bài 3: 5 Whys cho một sự cố
 
-*Đề (diễn giải):* Một job gửi email nhắc lịch gửi trùng cho khách ba lần trong một đêm. Thực hiện 5 Whys, đến nguyên nhân gốc sửa được ở mức hệ thống.
+*Đề:* Một job gửi email nhắc lịch gửi trùng cho khách ba lần trong một đêm. Thực hiện 5 Whys, đến nguyên nhân gốc sửa được ở mức hệ thống.
 
 ::::deep[Lời giải Bài 3: job chạy trên ba pod]
 - Vì sao gửi ba lần? Ba pod đều chạy job.

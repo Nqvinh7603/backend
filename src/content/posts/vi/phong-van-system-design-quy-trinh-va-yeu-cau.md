@@ -136,7 +136,7 @@ Phỏng vấn và thực tế khác nhau ở hai điểm:
 - **Thực tế** bị giới hạn bởi thời gian, chi phí, năng lực đội, và hệ thống cũ. Còn có tác dụng phụ chưa ai biết trước. Một thiết kế "đẹp" mà đội không vận hành nổi là thiết kế tồi.
 
 ::::deep[Bản đồ kiến thức: học cái gì trước]
-Khoá học chia kiến thức làm ba tầng:
+Có thể chia kiến thức làm ba tầng:
 
 - **Tầng cao** (đi thẳng vào system design): kiến trúc, architectural pattern, DDD, giao tiếp (REST, RPC, message broker), giải quyết vấn đề.
 - **Tầng giữa** (advanced backend): cloud, CI/CD, design pattern, caching, database, framework, ngôn ngữ.
@@ -177,7 +177,7 @@ flowchart LR
 | Chốt | Tóm tắt, bottleneck còn lại, hướng mở rộng | 2–3 phút |
 
 :::pitfall[Nhảy vào giải pháp trước khi hiểu vấn đề]{level=junior}
-Câu đầu tiên là "mình sẽ dùng Kafka và Redis" là tín hiệu xấu. Bạn chưa biết hệ thống đọc nhiều hay ghi nhiều, cần realtime không, mất một bản ghi có sao không. Nguyên tắc 1 của khoá học: **hiểu vấn đề trước, không nhảy vào giải pháp**. Hai phút hỏi đúng tiết kiệm hai mươi phút vẽ sai.
+Câu đầu tiên là "mình sẽ dùng Kafka và Redis" là tín hiệu xấu. Bạn chưa biết hệ thống đọc nhiều hay ghi nhiều, cần realtime không, mất một bản ghi có sao không. Nguyên tắc 1: **hiểu vấn đề trước, không nhảy vào giải pháp**. Hai phút hỏi đúng tiết kiệm hai mươi phút vẽ sai.
 :::
 
 ## 4. Hiểu vấn đề: kỳ vọng và thực tế
@@ -238,7 +238,7 @@ Availability hỏi "hệ thống có đang trả lời không". Reliability hỏ
 :::
 
 :::tradeoff[Thứ tự ưu tiên NFR không cố định]{level=senior}
-Khoá học đề xuất thứ tự mặc định: scalability → reliability → (security) → performance → availability, và nói thứ tự này đổi dần theo vòng đời sản phẩm. Mình coi đó là thứ tự cho một sản phẩm đang tăng trưởng, không phải luật.
+Thứ tự mặc định hay được đề xuất: scalability → reliability → (security) → performance → availability, và thứ tự này đổi dần theo vòng đời sản phẩm. Mình coi đó là thứ tự cho một sản phẩm đang tăng trưởng, không phải luật.
 
 - **Hệ thống tiền, sàn giao dịch:** reliability và security đứng đầu. Thà dừng khớp lệnh vài giây còn hơn khớp sai.
 - **Feed mạng xã hội:** availability và latency đứng trên consistency. Thấy bài chậm vài giây không ai kiện.
@@ -275,7 +275,7 @@ Nguyên tắc 3 là **trade-off**: biết rõ giới hạn của từng phương
 
 ### Bài 1: Functional requirement của ứng dụng hẹn hò (kiểu Tinder)
 
-**Đề (diễn đạt lại):** liệt kê FR của một ứng dụng hẹn hò, rồi chọn ra những cái đáng giải trong 45 phút.
+**Đề:** liệt kê FR của một ứng dụng hẹn hò, rồi chọn ra những cái đáng giải trong 45 phút.
 
 ::::deep[Lời giải bài 1]
 FR đầy đủ:
@@ -293,7 +293,7 @@ Chọn ba để giải: **feed theo vị trí** (giải trực tiếp vấn đ�
 
 ### Bài 2: Non-functional requirement của hệ thống giao đồ ăn (kiểu DoorDash)
 
-**Đề (diễn đạt lại):** tìm các NFR quan trọng và cho mỗi cái một con số.
+**Đề:** tìm các NFR quan trọng và cho mỗi cái một con số.
 
 ::::deep[Lời giải bài 2]
 - **Scalability:** tải dồn vào giờ ăn (11–13h, 18–20h), gấp 5–10 lần giờ thấp điểm. Ví dụ 10 triệu đơn/ngày, đỉnh ~1.000 đơn/giây. Vị trí tài xế gửi 4 giây một lần: 500K tài xế online → ~125K lần ghi/giây, đây mới là phần nặng nhất.
@@ -306,7 +306,7 @@ Thứ tự: availability và scalability ở luồng đặt đơn, reliability �
 
 ### Bài 3: Non-functional requirement của sàn giao dịch (kiểu Binance)
 
-**Đề (diễn đạt lại):** tìm NFR của trading engine và giải thích vì sao thứ tự khác bài 2.
+**Đề:** tìm NFR của trading engine và giải thích vì sao thứ tự khác bài 2.
 
 ::::deep[Lời giải bài 3]
 - **Reliability:** khớp lệnh phải đúng tuyệt đối, không mất lệnh, không khớp trùng. Thường giữ một luồng khớp lệnh tuần tự cho mỗi cặp giao dịch, ghi log sự kiện để dựng lại trạng thái.

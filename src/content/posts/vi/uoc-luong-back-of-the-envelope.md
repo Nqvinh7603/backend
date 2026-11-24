@@ -1,6 +1,6 @@
 ---
 title: "Ước lượng back-of-the-envelope: con số phải thuộc và cách tính nhanh"
-description: "Ước lượng trong system design để làm gì, các con số cần thuộc (giây trong ngày, kích thước kiểu dữ liệu, bảng số 9 của availability, latency), mẹo gom luỹ thừa 10, Little's Law, quy tắc 72, và bài URL shortener tính lại từng bước kèm chỗ slide tính thừa, rồi dùng con số để ra quyết định số server, cache, sharding."
+description: "Ước lượng trong system design để làm gì, các con số cần thuộc (giây trong ngày, kích thước kiểu dữ liệu, bảng số 9 của availability, latency), mẹo gom luỹ thừa 10, Little's Law, quy tắc 72, và bài URL shortener tính lại từng bước kèm chỗ hay bị tính thừa, rồi dùng con số để ra quyết định số server, cache, sharding."
 date: 2026-11-18
 area: system-design
 level: mid
@@ -181,10 +181,10 @@ Bài này ước lượng kích cỡ hệ thống; ước lượng thời gian l
 | 99,999% | ~5,3 phút | ~26 giây |
 | 99,9999% | ~31 giây | ~2,6 giây |
 
-Đơn vị: K = 10³, M = 10⁶, G = 10⁹, T = 10¹², P = 10¹⁵. Mẹo của khoá học: **M × K = G** (một triệu bản ghi, mỗi bản ghi 1 KB, là 1 GB).
+Đơn vị: K = 10³, M = 10⁶, G = 10⁹, T = 10¹², P = 10¹⁵. Mẹo nhớ: **M × K = G** (một triệu bản ghi, mỗi bản ghi 1 KB, là 1 GB).
 
 :::pitfall[Ký tự UTF-8 không phải lúc nào cũng 1 byte]{level=junior}
-Slide ghi "UTF-8 character: 1B". Đúng với chữ cái tiếng Anh và chữ số, sai với tiếng Việt: "á" là 2 byte, "ệ" là 3 byte, emoji là 4 byte. Một bài viết tiếng Việt 1.000 ký tự có thể chiếm 1,3–1,5 KB. Ở MySQL, `VARCHAR(255)` với `utf8mb4` có thể chiếm tới 1.020 byte, ảnh hưởng giới hạn độ dài index.
+Hay gặp câu "UTF-8 character: 1B". Đúng với chữ cái tiếng Anh và chữ số, sai với tiếng Việt: "á" là 2 byte, "ệ" là 3 byte, emoji là 4 byte. Một bài viết tiếng Việt 1.000 ký tự có thể chiếm 1,3–1,5 KB. Ở MySQL, `VARCHAR(255)` với `utf8mb4` có thể chiếm tới 1.020 byte, ảnh hưởng giới hạn độ dài index.
 :::
 
 ::::deep[Latency và sức chịu tải: các con số tham khảo]
@@ -246,11 +246,11 @@ Câu hỏi và câu trả lời (giả định của đề):
 
 **Dung lượng một bản ghi.** URL gốc 1 KB, mã ngắn 10 B, `user_id` 16 B, `created_at`, `expires_at`, `updated_at` mỗi cái 8 B → **~1,1 KB**.
 
-**Dung lượng 4 năm.** 1,1 KB × 10⁷ × 400 ngày × 4 năm = (1,1 × 4 × 4) × 10^(3 + 7 + 2) = 17,6 × 10¹² = **17,6 TB**. Slide làm tròn năm thành 400 ngày cho dễ nhân (con số thật là ~16 TB). Nhân hệ số nhân bản 3 → **~53 TB**.
+**Dung lượng 4 năm.** 1,1 KB × 10⁷ × 400 ngày × 4 năm = (1,1 × 4 × 4) × 10^(3 + 7 + 2) = 17,6 × 10¹² = **17,6 TB**. Ở đây làm tròn năm thành 400 ngày cho dễ nhân (con số thật là ~16 TB). Nhân hệ số nhân bản 3 → **~53 TB**.
 
 **RAM cho cache.** Áp 80/20 trên lượng link mới trong 1 ngày, TTL 1 ngày: 10⁷ × 1,1 KB × 0,2 = 0,22 × 10¹⁰ = **2,2 GB**. Một node Redis dư sức.
 
-**Băng thông.** Bỏ qua chiều ghi vì chỉ bằng 1% chiều đọc. Request GET khoảng 1 KB (không tính cookie, token): vào **10K × 1 KB = 10 MB/s**. Slide tính chiều ra là 10K × (1 + 1,1) KB = **21 MB/s**.
+**Băng thông.** Bỏ qua chiều ghi vì chỉ bằng 1% chiều đọc. Request GET khoảng 1 KB (không tính cookie, token): vào **10K × 1 KB = 10 MB/s**. Cách tính thô cho chiều ra là 10K × (1 + 1,1) KB = **21 MB/s**.
 
 **Độ dài mã (bổ sung).** 4 năm cần 10⁷ × 365 × 4 ≈ 1,5 × 10¹⁰ mã. Với bảng chữ base62: 62⁶ ≈ 5,7 × 10¹⁰ (dư ~4 lần), 62⁷ ≈ 3,5 × 10¹² (dư ~240 lần). **7 ký tự** là lựa chọn thoải mái, vẫn dưới giới hạn 8.
 
@@ -263,8 +263,8 @@ Câu hỏi và câu trả lời (giả định của đề):
 | Băng thông vào / ra | ~10 MB/s / ~15–21 MB/s |
 | Độ dài mã | 7 ký tự base62 |
 
-:::pitfall[Ba chỗ cần sửa trong bài ước lượng của slide]{level=mid}
-- **Thiếu tải đỉnh.** Slide dừng ở trung bình 10K QPS. Thiết kế phải chịu đỉnh, ít nhất ×2–3, nên lấy 30K QPS để chọn số server và cache.
+:::pitfall[Ba chỗ cần sửa trong bài ước lượng trên]{level=mid}
+- **Thiếu tải đỉnh.** Bài ước lượng trên dừng ở trung bình 10K QPS. Thiết kế phải chịu đỉnh, ít nhất ×2–3, nên lấy 30K QPS để chọn số server và cache.
 - **Băng thông ra hơi thừa.** Redirect là response `301`/`302` với header `Location` chứa URL gốc, không gửi cả bản ghi 1,1 KB kèm thêm 1 KB. Khoảng 1–1,3 KB mỗi response, tức ~13 MB/s. Thừa còn hơn thiếu, nhưng nên nói rõ mình đang ước thừa.
 - **Cache tính theo link mới, không theo link nóng.** Thứ được đọc nhiều là link đang viral, có khi tạo từ tuần trước. Ước tốt hơn: đếm số link khác nhau được đọc trong ngày rồi lấy 20%. Dù gấp 10 lần (22 GB), một node Redis vẫn chứa được, nên kết luận không đổi.
 :::
@@ -288,7 +288,7 @@ Cách cân bằng: ước thừa cho thứ **khó đổi** (schema, khoá chia s
 :::
 
 ::::deep[Kích thước thread pool từ thời gian chờ và thời gian chạy]
-Hai công thức trong slide hiệu năng là hệ quả trực tiếp của Little's Law cho một CPU:
+Hai công thức hiệu năng hay gặp là hệ quả trực tiếp của Little's Law cho một CPU:
 
 - **Việc nặng CPU:** số thread ≈ số core (+1 để bù lúc một thread bị page fault). Thêm thread chỉ tăng context switch.
 - **Việc nặng I/O:** số thread ≈ số core × (1 + thời gian chờ ÷ thời gian chạy CPU).
@@ -302,7 +302,7 @@ Với virtual thread (Java 21), giới hạn số thread gần như biến mất
 
 ### Bài 1: Ước lượng luồng vị trí tài xế
 
-**Đề (tự đặt):** ứng dụng giao đồ ăn có 500K tài xế online ở giờ cao điểm, mỗi tài xế gửi vị trí 4 giây một lần (vĩ độ, kinh độ, thời điểm, id tài xế). Tính QPS ghi, băng thông vào, và dung lượng nếu giữ lịch sử 30 ngày. Có nên ghi thẳng vào PostgreSQL không?
+**Đề:** ứng dụng giao đồ ăn có 500K tài xế online ở giờ cao điểm, mỗi tài xế gửi vị trí 4 giây một lần (vĩ độ, kinh độ, thời điểm, id tài xế). Tính QPS ghi, băng thông vào, và dung lượng nếu giữ lịch sử 30 ngày. Có nên ghi thẳng vào PostgreSQL không?
 
 ::::deep[Lời giải bài 1]
 - **QPS ghi:** 5 × 10⁵ ÷ 4 = **125K lần ghi/giây** ở đỉnh.
@@ -315,7 +315,7 @@ Quyết định: 125K lần ghi/giây vượt xa một PostgreSQL. Tách hai nhu
 
 ### Bài 2: Dung lượng còn đủ bao lâu
 
-**Đề (tự đặt):** database đang dùng 4 TB trên ổ 10 TB, dữ liệu tăng 25%/năm. Khi nào chạm 80% ổ?
+**Đề:** database đang dùng 4 TB trên ổ 10 TB, dữ liệu tăng 25%/năm. Khi nào chạm 80% ổ?
 
 ::::deep[Lời giải bài 2]
 Ngưỡng 80% là 8 TB, tức gấp đôi hiện tại. Quy tắc 72: 72 ÷ 25 ≈ **2,9 năm**. Tính chính xác: ln 2 ÷ ln 1,25 ≈ 3,1 năm. Kết luận: có khoảng hai năm rưỡi để lên kế hoạch, vì chuyển dữ liệu (partition, archive, đổi ổ) cũng mất vài tháng.
@@ -323,7 +323,7 @@ Ngưỡng 80% là 8 TB, tức gấp đôi hiện tại. Quy tắc 72: 72 ÷ 25 �
 
 ### Bài 3: Kích thước pool connection
 
-**Đề (tự đặt):** service nhận 1.500 request/giây ở đỉnh, mỗi request chạy 2 query, mỗi query p50 = 4 ms, p99 = 40 ms. Pool connection bao nhiêu là hợp lý cho mỗi instance nếu chạy 6 instance?
+**Đề:** service nhận 1.500 request/giây ở đỉnh, mỗi request chạy 2 query, mỗi query p50 = 4 ms, p99 = 40 ms. Pool connection bao nhiêu là hợp lý cho mỗi instance nếu chạy 6 instance?
 
 ::::deep[Lời giải bài 3]
 - λ = 1.500 × 2 = 3.000 query/giây toàn cụm.

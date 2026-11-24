@@ -18,7 +18,7 @@ The post on [why Kafka is fast and durable](/en/posts/kafka-vi-sao-nhanh-va-ben)
 - `send()` **can block** for up to `max.block.ms` (60 s) when metadata is missing or `buffer.memory` (32 MB) is full. Callbacks run on the sender thread, so keep them light.
 - Measured at 5,000 msg/s: `linger.ms=0` took 14,333 requests, `linger.ms=5` took 554 (about 3 ms extra), `linger.ms=20` took 147 (about 11 ms extra).
 - Without a key, the partitioner sticks to one partition for roughly `batch.size` bytes, then moves on (uniform sticky, since Kafka 3.3), and steers away from slow brokers.
-- Retries: keep the default `retries` (unbounded) and bound them with `delivery.timeout.ms`, not `retries=30` as the slides suggest.
+- Retries: keep the default `retries` (unbounded) and bound them with `delivery.timeout.ms`, not `retries=30`.
 - Transactions = a stable `transactional.id` + epoch for **fencing** old instances, plus a coordinator that writes **control markers** into each partition. `read_committed` consumers only read up to the **LSO** (last stable offset).
 - Trap #1: a long-open transaction stalls every `read_committed` consumer on that partition until it commits, aborts, or hits `transaction.timeout.ms`.
 
@@ -250,7 +250,7 @@ I haven't run this code; it shows the shape of the kafka-clients `Partitioner` i
 | Retriable | `NOT_LEADER_OR_FOLLOWER`, `LEADER_NOT_AVAILABLE`, `NOT_ENOUGH_REPLICAS`, network timeouts | Retries after `retry.backoff.ms` (100 ms, growing up to `retry.backoff.max.ms` 1 s) |
 | Non-retriable | `RecordTooLargeException`, `InvalidTopicException`, `TopicAuthorizationException`, `SerializationException` | Fails immediately, the application must handle it |
 
-The slides suggest `retries=30`. I don't follow that: `retries` has defaulted to `Integer.MAX_VALUE` since Kafka 2.1, and the real limit is **time**. A retry count depends on backoff and on how long the incident lasts, which is hard to predict. Asking "how long a leader outage do we tolerate?" and setting `delivery.timeout.ms` to match is simpler.
+A common suggestion is `retries=30`. I don't follow that: `retries` has defaulted to `Integer.MAX_VALUE` since Kafka 2.1, and the real limit is **time**. A retry count depends on backoff and on how long the incident lasts, which is hard to predict. Asking "how long a leader outage do we tolerate?" and setting `delivery.timeout.ms` to match is simpler.
 
 :::pitfall[The "expired" error comes from `delivery.timeout.ms`, not `retries`]{level=senior}
 During a long broker outage the callback gets `TimeoutException: Expiring N record(s) ... has passed since batch creation`. The record sat in the accumulator longer than `delivery.timeout.ms`, even if it was never retried. Raising `retries` changes nothing. To ride out longer outages, raise `delivery.timeout.ms` (and give `buffer.memory` room for the backlog); to fail fast, lower it.
@@ -289,7 +289,7 @@ Lab on Kafka 4.3.2, partition 0 of topic `pl-tx`: commit A1, A2; abort B1, B2; c
 | `read_committed` | 0:A1, 1:A2, 6:C1 | **8** (LSO, stuck before D1) |
 | `read_committed` after a new instance calls `initTransactions()` | 0:A1, 1:A2, 6:C1 | 10 (D1 aborted) |
 
-Offsets 2, 5, 7 and 9 are control markers: those are the offset "gaps" the Core Concepts slides mention. A new instance with the same `transactional.id` took 216 ms in `initTransactions()` and aborted the old instance's open transaction. The old instance's next send got `InvalidProducerEpochException`: it had been **fenced** (blocked because its epoch is stale).
+Offsets 2, 5, 7 and 9 are control markers: those are the offset "gaps". A new instance with the same `transactional.id` took 216 ms in `initTransactions()` and aborted the old instance's open transaction. The old instance's next send got `InvalidProducerEpochException`: it had been **fenced** (blocked because its epoch is stale).
 
 :::pitfall[A long-open transaction freezes `read_committed` consumers]{level=senior}
 The LSO can't move past an open transaction, so every `read_committed` consumer on that partition stops, **even for records from other producers** committed after it. Lag climbs while consumers report no errors. Usual causes: a producer stuck mid-transaction (long GC, waiting on a DB), or a dead producer whose `transactional.id` nobody reuses.

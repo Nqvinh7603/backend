@@ -138,7 +138,7 @@ public ApiResponse<UserResponse> get(@PathVariable Long id) {
 `ServletUriComponentsBuilder.fromCurrentRequest()` takes the scheme, host and path of the current request, so `Location` stays correct when the port or prefix changes. Behind a reverse proxy, set `server.forward-headers-strategy=framework` so it reads `X-Forwarded-*`; otherwise `Location` carries the internal host.
 
 :::pitfall[Building a 404 ResponseEntity in every controller method]{level=junior}
-The course prompt asks each method to do `if (user == null) return ResponseEntity.status(NOT_FOUND).body(ApiResponse.notFound(...))`. That repeats in every endpoint, one gets forgotten, and the error format drifts.
+A common approach has each method do `if (user == null) return ResponseEntity.status(NOT_FOUND).body(ApiResponse.notFound(...))`. That repeats in every endpoint, one gets forgotten, and the error format drifts.
 
 Simpler: the service throws `ResourceNotFoundException`, and one `@RestControllerAdvice` turns it into 404 for the whole app ([centralized error handling](/en/posts/xu-ly-loi-spring-boot)). The controller only keeps the happy path.
 :::
@@ -147,7 +147,7 @@ Simpler: the service throws `ResourceNotFoundException`, and one `@RestControlle
 
 **Key idea:** errors use ProblemDetail (RFC 9457) because it is a standard and Spring supports it out of the box. For success, pick one style and stay consistent; the lab picks a small envelope with `data` and `meta`, and no `statusCode`.
 
-The source wants every body to carry `statusCode`, `message`, `data` (success) or `statusCode`, `message`, `error`, `details` (errors). Consistency is the right goal, but there are two problems:
+A common design wants every body to carry `statusCode`, `message`, `data` (success) or `statusCode`, `message`, `error`, `details` (errors). Consistency is the right goal, but there are two problems:
 
 - **`statusCode` duplicates the HTTP status.** Two sources of truth will disagree at some point (body says 200, header says 500 from a filter). Clients, proxies and monitoring all read the status line.
 - **A home-made error format** when a standard exists. ProblemDetail has `type`, `title`, `status`, `detail`, `instance`, and allows extra fields such as `errors`; Spring Security and Spring MVC can both produce it.
@@ -209,7 +209,7 @@ Serializing the `User` entity directly causes four kinds of trouble:
 The same goes for requests: binding an entity as `@RequestBody` invites **mass assignment** (the client adds `"roles":[...]` or `"id":1` and Jackson sets it). A DTO only has the fields the client may send.
 
 :::pitfall[Putting validation annotations on the entity]{level=mid}
-The source puts `@NotBlank`, `@Email` and `@Size(min = 6)` for the password directly on the `User` entity. That is wrong in three ways:
+A common approach puts `@NotBlank`, `@Email` and `@Size(min = 6)` for the password directly on the `User` entity. That is wrong in three ways:
 
 - The entity stores the **hash**, not the raw password. A length rule on the hash field checks the wrong thing.
 - Hibernate also validates entities before writing, so a rule from the sign-up form now blocks other flows (imports, password change).
@@ -246,7 +246,7 @@ Ways to handle PATCH:
 
 - **JSON Merge Patch** (RFC 7396, `application/merge-patch+json`): read the body as a `JsonNode`, apply it to the current state, then validate the resulting DTO. The clearest semantics.
 - **`JsonNullable<T>`** (the `jackson-databind-nullable` library): three states, "absent", "null", "has a value".
-- **A separate endpoint for a separate action**: a password change is `POST /users/{id}/password` requiring the current password, not "if password is not null, re-hash it" inside the user PUT as the source suggests.
+- **A separate endpoint for a separate action**: a password change is `POST /users/{id}/password` requiring the current password, not "if password is not null, re-hash it" inside the user PUT.
 
 **Relations by id.** Creating a role sends `permissionIds: [1, 2, 3]`; updating it sends the new list and **replaces the whole set** (not additive). The lab code:
 
@@ -279,7 +279,7 @@ Take the ids as a `Set<Long>`, not a `List<Long>`: a list like `[1, 1]` makes th
 ::::deep[Set or List for @ManyToMany, and which side to delete from]
 - **Use a `Set`** for `@ManyToMany` collections. With a `List` (a "bag" in Hibernate terms), removing one element makes Hibernate delete **all** of the owner's rows in the join table and re-insert the rest. A `Set` deletes just the one row.
 - **No `CascadeType.REMOVE`** on `@ManyToMany`: deleting a role would delete permissions shared with other roles.
-- **Delete from the owning side** (the side with `@JoinTable`): Hibernate removes the join rows first. The source says "deleting a role makes JPA clear the join table (cascade)": that's only true if `Role` owns `permission_role`. Deleting the inverse side (for example `Role` when `User.roles` owns `user_role`) hits a foreign key violation; detach the role from its users first, or refuse to delete a role in use.
+- **Delete from the owning side** (the side with `@JoinTable`): Hibernate removes the join rows first. You often hear "deleting a role makes JPA clear the join table (cascade)": that's only true if `Role` owns `permission_role`. Deleting the inverse side (for example `Role` when `User.roles` owns `user_role`) hits a foreign key violation; detach the role from its users first, or refuse to delete a role in use.
 - The lab has a `@DataJpaTest` for the permission replace: after `flush()` + `clear()` to force real SQL, the role only has the new permission and the `permissions` table still has both rows.
 ::::
 
@@ -393,7 +393,7 @@ The `exists` check gives a friendly message, but two parallel requests can both 
 - **Pagination**: take a `Pageable`, return `ApiResponse.page(items, new PageMeta(page, size, total, pages))`. Sort whitelists and cursor pagination are in [advanced REST API design](/en/posts/thiet-ke-rest-api-nang-cao).
 
 :::til[Page numbers from 1 without manual arithmetic]{level=mid}
-The source converts `page - 1` when calling the repository and `+ 1` when responding. Spring Boot already has `spring.data.web.pageable.one-indexed-parameters=true`: `?page=1` is the first page. Pair it with `spring.data.web.pageable.max-page-size` (default 2000) to stop `?size=1000000`.
+A common approach converts `page - 1` when calling the repository and `+ 1` when responding. Spring Boot already has `spring.data.web.pageable.one-indexed-parameters=true`: `?page=1` is the first page. Pair it with `spring.data.web.pageable.max-page-size` (default 2000) to stop `?size=1000000`.
 
 Don't serialize `Page<T>` directly: the `PageImpl` shape is not a stable contract, and Spring Data 3.3+ even logs a warning. Build your own page DTO, or enable `@EnableSpringDataWebSupport(pageSerializationMode = VIA_DTO)`.
 :::
@@ -402,7 +402,7 @@ Don't serialize `Page<T>` directly: the `PageImpl` shape is not a stable contrac
 
 ### Exercise 1: Refactor the User API to be correct HTTP and safe
 
-Task (paraphrased from the course lab): the user API returns entities, always answers 200 and validates nothing. (1) Return 201 + `Location` on create and 204 on delete, (2) use request/response DTOs and never leak the password, (3) validate input and return all errors at once, (4) return 409 for a duplicate email, (5) write a `@WebMvcTest` that proves all of it.
+Task: the user API returns entities, always answers 200 and validates nothing. (1) Return 201 + `Location` on create and 204 on delete, (2) use request/response DTOs and never leak the password, (3) validate input and return all errors at once, (4) return 409 for a duplicate email, (5) write a `@WebMvcTest` that proves all of it.
 
 ::::deep[Solution to Exercise 1: a slice test that pins the contract]
 The controller, DTOs and advice are the snippets in sections 1, 3 and 6. The part worth reading is the test, because it is the proof of the HTTP contract:

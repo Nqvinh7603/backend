@@ -217,7 +217,7 @@ Bài đó cũng chỉ ra cái giá của partition: khoá chính và unique ph�
 
 ### Đề
 
-Đề (diễn đạt lại): hoàn thiện pet project; viết một job chạy vào **00:00:00 ngày 1 tháng 6 hàng năm** để xoá các bản ghi ở trạng thái `INACTIVE` trong các bảng của hệ thống.
+Đề: hoàn thiện pet project; viết một job chạy vào **00:00:00 ngày 1 tháng 6 hàng năm** để xoá các bản ghi ở trạng thái `INACTIVE` trong các bảng của hệ thống.
 
 ### Lời giải
 

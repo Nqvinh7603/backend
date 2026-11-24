@@ -114,7 +114,7 @@ Token mang claim `"roles": ["ADMIN"]`, code khai báo role cho từng endpoint (
 FlightDto create(@RequestBody @Valid CreateFlight cmd) { ... }
 ```
 
-Ba giới hạn slide nêu:
+Ba giới hạn:
 
 - **Role chồng lấn**: OPERATOR và SUPPORT chỉ khác một quyền huỷ vé.
 - **Bùng nổ role**: `OPERATOR_HN`, `OPERATOR_READONLY`… tới hàng trăm role không ai dám xoá.
@@ -155,7 +155,7 @@ Code viết `@PreAuthorize("hasAuthority('flights:create')")` và không đổi 
 
 Giới hạn: resource càng nhỏ thì permission càng khó quản lý; và không diễn đạt trực tiếp quyền **từng field** (xem chuyến bay nhưng không xem giá vốn).
 
-Ví dụ JWT của khoá học đặt danh sách permission vào claim `scope`. Đó là một lựa chọn có giá:
+Một thiết kế JWT hay gặp đặt danh sách permission vào claim `scope`. Đó là một lựa chọn có giá:
 
 :::tradeoff[Nhét permission vào JWT hay tra permission theo user ở mỗi request]{level=senior}
 - **Permission trong token**: không gọi DB, mọi service đọc được ngay. Cái giá: token to dần (header vượt 8 KB là chạm giới hạn mặc định của nhiều proxy và Tomcat), và quyền **cũ tới khi token hết hạn**.
@@ -217,13 +217,13 @@ Thực tế: role + permission cho quyền chức năng, cộng điều kiện s
 
 **Ý chính:** SSO (đăng nhập một lần, dùng nhiều app) bằng cookie domain cha chạy được nhưng tin mọi subdomain và không qua được domain khác. Cách chuẩn: một IdP trung tâm giữ phiên toàn cục, app nói chuyện với nó bằng OpenID Connect.
 
-### 4.1. Bài toán và thiết kế của slide
+### 4.1. Bài toán và một thiết kế bằng cookie
 
 Hai web app ở `sub1.domain.com` và `sub2.domain.com`, chung một database danh tính. Yêu cầu: (1) U1 đăng nhập ở sub1 thì vào sub2 cũng đã đăng nhập; (2) trên cùng trình duyệt, U1 ở sub1 và U2 ở sub2 cùng lúc.
 
-Thiết kế của slide: App 1 kiêm máy chủ xác thực, đặt token vào cookie host-only (chỉ gửi về đúng host đó) của `sub1.domain.com` và cookie `Domain=domain.com` (gửi tới mọi subdomain). App 2 nhận cookie domain cha rồi hỏi App 1 token có hợp lệ không; mỗi app ưu tiên cookie host-only của mình.
+Một thiết kế hay gặp: App 1 kiêm máy chủ xác thực, đặt token vào cookie host-only (chỉ gửi về đúng host đó) của `sub1.domain.com` và cookie `Domain=domain.com` (gửi tới mọi subdomain). App 2 nhận cookie domain cha rồi hỏi App 1 token có hợp lệ không; mỗi app ưu tiên cookie host-only của mình.
 
-::::deep[Từng bước thiết kế cookie của slide, tên cookie và yêu cầu "hai user cùng lúc"]
+::::deep[Từng bước thiết kế cookie, tên cookie và yêu cầu "hai user cùng lúc"]
 U1 đăng nhập ở sub1, App 1 đặt token vào cookie host-only của `sub1.domain.com` và cookie `Domain=domain.com`:
 
 | Cookie cho | Sau khi U1 đăng nhập | Sau khi U2 đăng nhập ở sub2 |
@@ -343,9 +343,9 @@ SecurityFilterChain api(HttpSecurity http) throws Exception {
 
 ## Bài tập
 
-### Bài tập về nhà: JWT + phân quyền theo permission
+### Bài tập: JWT + phân quyền theo permission
 
-**Đề (diễn đạt lại)**: xác thực bằng JWT, phân quyền theo role + permission. User và permission cố định trong code (map username → danh sách permission). API đăng nhập trả JWT chứa username, user id và scope. Mỗi API khai báo permission cần có; request tới thì kiểm token rồi kiểm permission.
+**Đề**: xác thực bằng JWT, phân quyền theo role + permission. User và permission cố định trong code (map username → danh sách permission). API đăng nhập trả JWT chứa username, user id và scope. Mỗi API khai báo permission cần có; request tới thì kiểm token rồi kiểm permission.
 
 **Ý tưởng lời giải** (JDK 21 thuần): chốt cứng HS256 (không tin `alg` trong header), so chữ ký bằng `MessageDigest.isEqual`, route không khai báo thì 404 (mặc định từ chối). **401** là không biết anh là ai, **403** là biết nhưng không có quyền.
 

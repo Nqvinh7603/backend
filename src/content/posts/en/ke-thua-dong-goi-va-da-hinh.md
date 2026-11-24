@@ -190,7 +190,7 @@ class Dog extends Animal {
 
 Since Java 25 (JEP 513) you may put some statements *before* `super(...)`, for example argument validation, as long as they don't touch `this`.
 
-The slides say "don't extend classes casually", and they're right. Here is why:
+The advice "don't extend classes casually" is right. Here is why:
 
 :::pitfall[Extending a concrete class couples you to its implementation]{level=mid}
 This is the *fragile base class* problem: change the parent's internals and the subclass breaks.
@@ -207,7 +207,7 @@ This is the *fragile base class* problem: change the parent's internals and the 
 
 **Key idea:** the geometry tree is mathematically correct, but a mathematical "is-a" isn't enough for a safe class hierarchy. Math talks about **properties** of shapes; classes also carry **behavior**, especially state-changing behavior.
 
-The slides draw: the quadrilateral is the root; a parallelogram is a quadrilateral; rectangles and rhombuses are parallelograms; a square is a rectangle. Redrawn as a UML class diagram:
+The familiar example: the quadrilateral is the root; a parallelogram is a quadrilateral; rectangles and rhombuses are parallelograms; a square is a rectangle. Redrawn as a UML class diagram:
 
 ```mermaid
 classDiagram
@@ -226,7 +226,7 @@ classDiagram
 Arrows go **from the subclass up to the parent**, with a hollow triangle touching the parent: the child knows its parent, the parent doesn't know its children.
 
 :::pitfall[UML inheritance arrows point from the subclass to the parent]{level=junior}
-The slide draws arrows from parent to child (Quadrilateral → Parallelogram), which reads more like a taxonomy chart than UML. In UML, generalization (the inheritance relationship) is a solid line with a **hollow triangle at the parent's end**, running from `Square` to `Rectangle`. The reason: the `extends` lives in the subclass's code, so the subclass depends on the parent, not the other way round.
+A common drawing puts arrows from parent to child (Quadrilateral → Parallelogram), which reads more like a taxonomy chart than UML. In UML, generalization (the inheritance relationship) is a solid line with a **hollow triangle at the parent's end**, running from `Square` to `Rectangle`. The reason: the `extends` lives in the subclass's code, so the subclass depends on the parent, not the other way round.
 :::
 
 :::pitfall[`Square extends Rectangle` breaks Liskov once shapes have setters]{level=mid}
@@ -268,7 +268,7 @@ System.out.println(sq.area() + " " + wider.area());          // 9.0 15.0, and sq
 **Key idea:** encapsulation means **hiding internal state** and letting the outside affect it only through controlled methods. That way the object always upholds its *invariants* (rules that must always hold, such as "the balance never goes negative").
 
 :::pitfall[Getters and setters for every field is not encapsulation]{level=mid}
-The slides say "data should be private and accessed through getters and setters": true but not enough. Private fields with a setter for each one are **no different from public fields**. Real encapsulation moves *behavior* into the object (*tell, don't ask*: tell the object to do the job instead of pulling its data out and doing it for it):
+You often hear "data should be private and accessed through getters and setters": true but not enough. Private fields with a setter for each one are **no different from public fields**. Real encapsulation moves *behavior* into the object (*tell, don't ask*: tell the object to do the job instead of pulling its data out and doing it for it):
 
 ```java
 // Not encapsulated: the business rule lives outside, and anyone can make the balance negative
@@ -289,7 +289,7 @@ public class Account {
 ```
 :::
 
-The slides' example: every shape computes its area differently, so that logic should **belong to each shape's own class**, not to an outside `if (shape is Circle) ... else if (shape is Square) ...` chain. That leads straight to polymorphism.
+An example: every shape computes its area differently, so that logic should **belong to each shape's own class**, not to an outside `if (shape is Circle) ... else if (shape is Square) ...` chain. That leads straight to polymorphism.
 
 ## 4. Polymorphism
 
@@ -327,7 +327,7 @@ for (Shape s : shapes) total += s.area();   // the JVM picks area() by each obje
 
 Add a `Triangle` and that loop **doesn't change**. That is the **Open/Closed Principle**: open for extension, closed for modification.
 
-Override rules worth remembering (a few of which the slides get slightly wrong):
+Override rules worth remembering (a few of which are often stated slightly wrong):
 
 - Per the Java spec, a signature is just **the name plus the parameter types**. The return type isn't part of it, but an override must return the same type or a subtype (covariant return).
 - An override can't narrow access (a `public` parent method can't become `protected`) and can't throw broader checked exceptions.
@@ -446,7 +446,7 @@ Each prompt is a short paraphrase. All solutions were run on JDK 21.
 
 ### 1. Lab 05: `Person` → `Employee` → `Manager`
 
-**Task (paraphrased):** three classes in a chain.
+**Task:** three classes in a chain.
 
 - `Person`: a name, an age, a constructor, getters/setters and a method that introduces the person.
 - `Employee` extends `Person`: adds an employee id and a salary; its constructor calls `super(name, age)`; it overrides the introduction to also print the id and salary; two salary methods: without arguments it returns the salary, with a bonus argument it returns salary plus bonus.
@@ -554,7 +554,7 @@ What to notice:
 - `super(name, age)` must be the first statement. `Person` has no no-arg constructor, so leaving this line out is a compile error (the compiler only inserts an implicit no-arg `super()`).
 - `super.introduce()` forms a chain `Manager` → `Employee` → `Person`: each level prints only its own part, with no copied code.
 - The two `calculateSalary` methods are **overloads** (different parameters, chosen at compile time). `introduce` is an **override** (chosen at runtime), so `Person p = m; p.introduce()` still prints the department.
-- `calculateSalary(bonus)` calls `calculateSalary()` instead of reading the `salary` field directly. If a subclass overrides the base calculation (say a manager gets 110%, as in another overriding exercise in the material), the bonus version stays correct automatically.
+- `calculateSalary(bonus)` calls `calculateSalary()` instead of reading the `salary` field directly. If a subclass overrides the base calculation (say a manager gets 110%), the bonus version stays correct automatically.
 
 A senior reviewer's notes:
 

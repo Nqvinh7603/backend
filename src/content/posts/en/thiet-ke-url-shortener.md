@@ -9,7 +9,7 @@ series: system-design
 tags: [url-shortener, base62, id-generation, case-study, scylladb, caching]
 ---
 
-The URL shortener is the "intro" system design question, but it leaves plenty of room to show depth: codes that never collide, can't be guessed, and are read a hundred times more than written. This post walks through every step as in a real interview, with the arithmetic and the places where the original slides get it wrong. It ends with a 45-minute plan and a few diagramming conventions.
+The URL shortener is the "intro" system design question, but it leaves plenty of room to show depth: codes that never collide, can't be guessed, and are read a hundred times more than written. This post walks through every step as in a real interview, with the arithmetic and the places where common answers get it wrong. It ends with a 45-minute plan and a few diagramming conventions.
 
 :::summary
 - The core flow: long URL → a unique integer → **Base62** → a 7-character code. The hard part is generating the integer.
@@ -153,7 +153,7 @@ Tip: a day has 86,400 seconds; round it to **10⁵** for quick mental math. The 
 - **Writes**: 10⁷ / 10⁵ = **100/s** (precisely ~116). Peak ×3 ≈ 350/s.
 - **Reads**: 100 × 116 ≈ **12K/s**, peak ≈ **35K/s**.
 - **Records over 4 years**: 10⁷ × 365 × 4 ≈ **1.46 × 10¹⁰**.
-- **Storage**: a record is ~500 bytes (code, long URL averaging ~200 bytes, user, created and expiry times, overhead) → 1.46 × 10¹⁰ × 500 B ≈ **7.3 TB**; replication factor 3 → **~22 TB**. The slides get 17.6 TB and 52.8 TB, which silently assumes ~1.2 KB per record. What matters is stating your assumption.
+- **Storage**: a record is ~500 bytes (code, long URL averaging ~200 bytes, user, created and expiry times, overhead) → 1.46 × 10¹⁰ × 500 B ≈ **7.3 TB**; replication factor 3 → **~22 TB**. Many estimates get 17.6 TB and 52.8 TB, which silently assumes ~1.2 KB per record. What matters is stating your assumption.
 - **Cache**: keep the links created in the last day (new links get the most clicks): 10⁷ × ~220 B ≈ **2.2 GB**, one Redis node is enough.
 - **Keyspace**: 62⁶ ≈ 5.7 × 10¹⁰, 62⁷ ≈ 3.5 × 10¹², 62⁸ ≈ 2.2 × 10¹⁴. We need 1.46 × 10¹⁰, so 6 characters already fit; pick 7 for ~240× headroom.
 
@@ -188,7 +188,7 @@ GET /api/v1/urls/{code}/stats?from=2026-11-01&to=2026-11-18
 | Snowflake (64 bits: time + machine + sequence) | distributed ID | **no** | 11 | yes, by time | too long |
 | Token range (a counter split into blocks) | each instance owns a block of numbers | no | 7 | yes, unless shuffled | **chosen**, with shuffling |
 
-:::pitfall[The slides are wrong about Snowflake and random IDs]{level=mid}
+:::pitfall[Common misconceptions about Snowflake and random IDs]{level=mid}
 **Snowflake IDs don't collide** as long as each machine has its own worker id and the clock never goes backwards: 41 bits of time, 10 bits of machine, 12 bits of sequence. The real reasons to drop it: 64 bits need 11 Base62 characters (62¹¹ ≈ 5.2 × 10¹⁹ ≥ 2⁶⁴), over the 8-character limit; and codes grow with time, so they're guessable.
 
 **Random IDs** really do collide: scattering 1.46 × 10¹⁰ codes over 62⁸ slots gives about n²/2N ≈ 490 thousand expected collisions. But you don't need "coordination between servers": a uniqueness constraint in the DB (`INSERT ... IF NOT EXISTS`) plus a retry is enough. The price is that every write is a conditional write, which in ScyllaDB means a lightweight transaction (Paxos, ~4 round trips).
@@ -207,7 +207,7 @@ flowchart LR
   S -->|shuffle + Base62| K[7-char code]
 ```
 
-- The coordinator can be ZooKeeper (as on the slides) or something simpler: one PostgreSQL row, `UPDATE id_alloc SET next_start = next_start + 1000000 RETURNING next_start`. The `UPDATE` locks the row, so two instances never get the same block.
+- The coordinator can be ZooKeeper (the common choice) or something simpler: one PostgreSQL row, `UPDATE id_alloc SET next_start = next_start + 1000000 RETURNING next_start`. The `UPDATE` locks the row, so two instances never get the same block.
 - At 116 writes/s, a block of 1 million lasts ~2.4 hours; the coordinator is barely touched.
 - If an instance dies, the rest of its block is wasted. That's fine: with 3.5 trillion codes, losing a few million doesn't matter.
 
@@ -219,7 +219,7 @@ You give up: codes aren't ordered by time (instance A issues 5 while instance B 
 
 ### Unguessable: shuffle the number before encoding
 
-Token ranges produce sequential numbers, so `aB3xK9p` and the next code differ only in the last character. Someone could crawl every other user's links. The slides list "predictable" as a drawback but pick it anyway, contradicting the "unguessable" requirement.
+Token ranges produce sequential numbers, so `aB3xK9p` and the next code differ only in the last character. Someone could crawl every other user's links. Many designs list "predictable" as a drawback but pick it anyway, contradicting the "unguessable" requirement.
 
 The fix: before Base62, run the number through a **keyed permutation** over a fixed domain, for example a 42-bit Feistel network. A permutation maps distinct inputs to distinct outputs, so codes stay unique; but seeing one code tells you nothing about the next.
 
@@ -286,9 +286,9 @@ Why not PostgreSQL for the URL table? 14.6 billion rows, 22 TB: PostgreSQL can d
 
 **Key idea:** you must check "does this long URL already have a code" before creating one. Don't index the whole long string; index `hash(long_url)` and use a conditional write so two concurrent requests can't create two codes.
 
-The slides offer two options:
+There are two common options:
 
-- **Bloom filter**: says "definitely not here" very cheaply; "maybe here" still needs the DB. The slides drop it because of false positives, but a false positive only costs one extra read. The real problems: keeping the filter in sync across instances, no deletes, and you still need the DB to find the existing code.
+- **Bloom filter**: says "definitely not here" very cheaply; "maybe here" still needs the DB. It's often dropped because of false positives, but a false positive only costs one extra read. The real problems: keeping the filter in sync across instances, no deletes, and you still need the DB to find the existing code.
 - **Global secondary index** on `hash(long_url)`: transparent to the app. But ScyllaDB's GSI is a materialized view, updated **asynchronously**.
 
 :::pitfall[Look up the secondary index, then write: two requests for the same URL create two codes]{level=senior}
@@ -373,7 +373,7 @@ A few read-path details:
 ## Remember
 
 - Can you quickly work out writes and reads per second, records over 4 years, and why 7 Base62 characters are enough?
-- Can you compare the four code generators and point out where the slides are wrong about Snowflake and random IDs?
+- Can you compare the four code generators and point out the common misconceptions about Snowflake and random IDs?
 - Can you explain token ranges and how to make codes unguessable while keeping them unique?
 - Do you know when to pick 301 versus 302, and which path analytics takes?
 - Do you know why "check the index, then write" creates duplicates, and how a conditional write fixes it?

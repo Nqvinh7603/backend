@@ -421,7 +421,7 @@ O(n) thời gian, O(n) bộ nhớ. Không được dùng thêm bộ nhớ thì s
 
 ### Bài 4: `ArrayList<Student>` theo index và `HashSet<Product>` theo id
 
-Đề (diễn đạt lại), hai bài nhỏ của tài liệu Hỏi Dân IT:
+Đề, hai bài nhỏ:
 
 - (a) Record `Student(name, age)` in ra dạng `Name: <name>, Age: <age>`. Thêm ba sinh viên vào `ArrayList`, in; chèn một sinh viên vào **index 1**, in; xoá sinh viên ở **index 0**, in.
 - (b) Class `Product(id, name, price)` có getter/setter, override `toString`, `equals`, `hashCode`. Thêm vào `HashSet` năm sản phẩm, trong đó một sản phẩm **trùng id** nhưng khác tên/giá và một sản phẩm trùng hoàn toàn; in set; rồi xoá sản phẩm có id 3.

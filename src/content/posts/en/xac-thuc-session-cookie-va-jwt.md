@@ -205,7 +205,7 @@ sequenceDiagram
 | `SameSite=Lax` / `Strict` | Not sent when the request originates from another site (mitigates CSRF) |
 | `__Host-` prefix | Browser accepts it only with `Secure`, `Path=/` and no `Domain`: subdomains can't overwrite it |
 
-CSRF is a foreign page making your browser send a request with your real cookie; XSS is a foreign script running inside your page. The slides say session cookies are "vulnerable to XSS and CSRF". More precisely: with `HttpOnly`, XSS **can't read** the session ID; `SameSite` blocks most CSRF and a CSRF token blocks the rest ([part 3](/en/posts/tan-cong-web-va-owasp-top-10)).
+CSRF is a foreign page making your browser send a request with your real cookie; XSS is a foreign script running inside your page. You often hear that session cookies are "vulnerable to XSS and CSRF". More precisely: with `HttpOnly`, XSS **can't read** the session ID; `SameSite` blocks most CSRF and a CSRF token blocks the rest ([part 3](/en/posts/tan-cong-web-va-owasp-top-10)).
 
 :::pitfall[Not changing the session ID after login invites session fixation]{level=mid}
 The attacker plants an unauthenticated session ID in the victim's browser (a link with `;jsessionid=`, or a subdomain writing a cookie onto the parent domain). The victim logs in, the server attaches the user to **that same ID**, and the attacker is now logged in too. Fix: issue a new ID on login or privilege change (Spring Security does `changeSessionId()` by default), disable session IDs in URLs, use the `__Host-` prefix.
@@ -215,7 +215,7 @@ You need both an **idle timeout** (15–30 minutes of inactivity) and an **absol
 
 ### 3.2. Are sessions really hard to scale?
 
-The slides say sessions are "stateful, hence hard to scale". Only true when sessions live in each instance's RAM; Spring Session + Redis lets every instance share them, at one Redis read under 1 ms per request.
+You often hear that sessions are "stateful, hence hard to scale". Only true when sessions live in each instance's RAM; Spring Session + Redis lets every instance share them, at one Redis read under 1 ms per request.
 
 :::tradeoff[Sessions in Redis or stateless JWT]{level=senior}
 - **Session + Redis**: instant revocation, a small cookie, no data handed to the client, "log out everywhere" is easy. The price: every request depends on Redis, and it only fits when services trust the same store.
@@ -235,7 +235,7 @@ The slides say sessions are "stateful, hence hard to scale". Only true when sess
 | Readable by JavaScript | No, if `HttpOnly` | Yes | Yes |
 
 :::pitfall[Tokens in localStorage turn any XSS bug into account takeover]{level=senior}
-The slides suggest storing the token in local storage, but every script on your origin (an XSS bug, a compromised npm package) can read it and ship the token off to be used from another machine until it expires. With an `HttpOnly` cookie, XSS can only send requests **while the page is open**. If tokens must live on the client, keep the access token in JavaScript memory and the refresh token in an `HttpOnly` cookie whose `Path` is limited to the refresh endpoint.
+Many guides suggest storing the token in local storage, but every script on your origin (an XSS bug, a compromised npm package) can read it and ship the token off to be used from another machine until it expires. With an `HttpOnly` cookie, XSS can only send requests **while the page is open**. If tokens must live on the client, keep the access token in JavaScript memory and the refresh token in an `HttpOnly` cookie whose `Path` is limited to the refresh endpoint.
 :::
 
 A **BFF (Backend for Frontend)** is a thin backend in front of the SPA: it holds the tokens server-side, gives the browser a session cookie, and attaches the access token when calling the API. It's the IETF's current recommendation for browser-based apps; native mobile apps keep tokens in the Keychain/Keystore.
@@ -252,7 +252,7 @@ The client sends the token in `Authorization: Bearer ...`; no cookie needed, so 
 - **Payload**: the claims (fields of information). The seven registered claims of RFC 7519: `iss` (issuer), `sub` (subject), `aud` (intended service), `exp` (expiry), `nbf` (not before), `iat` (issued at), `jti` (token ID); plus public claims (`email`, `scope`) and private ones (`tenant_id`).
 - **Signature**: a signature over `base64url(header) + "." + base64url(payload)`.
 
-::::deep[Choosing a signing algorithm, three slide corrections and minor traps]
+::::deep[Choosing a signing algorithm, three common misconceptions and minor traps]
 1. **JWTs are usually signed, not encrypted.** The common form is JWS: anyone can read the payload. The diagram where the "server decrypts the token" is wrong; the server **verifies the signature**. To hide the content use JWE, or simply keep sensitive data out of the token.
 2. **"Recommended: AES" doesn't apply to JWT signatures.** AES is symmetric encryption. The signing algorithms are HS256 (HMAC-SHA256), RS256/PS256 (RSA), ES256 (ECDSA) and EdDSA.
 3. The sample payload has `iat` = 1516239022 (2018) and `exp` = 1311281970 (2011): the token **expired before it was issued**, and a correct library rejects it.
@@ -351,7 +351,7 @@ A mobile app loses connectivity right as the refresh response arrives: the serve
 | Token version | `ver` claim compared to the user's `token_version` | Immediate for the whole user | A version lookup (cacheable) |
 | Session-bound token | `sid` claim pointing at a server-side session | Immediate | Back to being stateful |
 
-The last row is the slides' "embed session into token" suggestion; typically `sid` is checked only for sensitive operations. The "security levels of tokens" suggestion maps to the `acr`/`amr` claims (was MFA used?): sensitive APIs demand a higher level or force re-authentication.
+The last row is the common "embed session into token" suggestion; typically `sid` is checked only for sensitive operations. The "security levels of tokens" suggestion maps to the `acr`/`amr` claims (was MFA used?): sensitive APIs demand a higher level or force re-authentication.
 
 ## 7. Spring Security 6
 
@@ -436,7 +436,7 @@ Since Spring Security 6, `SecurityContextHolderFilter` replaces `SecurityContext
 
 ### Exercise 1: Write an HS256 JWT verifier
 
-Task (paraphrased): sign and verify HS256 JWTs without a JWT library; reject a tampered payload, `alg: none`, the wrong `aud` and expired tokens; allow a little clock skew.
+Task: sign and verify HS256 JWTs without a JWT library; reject a tampered payload, `alg: none`, the wrong `aud` and expired tokens; allow a little clock skew.
 
 ::::deep[Solution to Exercise 1]
 The code is in section 5.2. The decisive points: `split("\\.", -1)` so an empty signature part isn't dropped; pin the algorithm; compare signatures with `MessageDigest.isEqual` **before** trusting any claim. A senior would add: parse JSON with a real library, check `nbf`, cap the token length.
@@ -444,7 +444,7 @@ The code is in section 5.2. The decisive points: `split("\\.", -1)` so an empty 
 
 ### Exercise 2: Refresh token rotation with reuse detection
 
-Task (paraphrased): design the table and the `rotate` function: store hashes only, rotate on every use, revoke the whole chain on reuse.
+Task: design the table and the `rotate` function: store hashes only, rotate on every use, revoke the whole chain on reuse.
 
 ::::deep[Solution to Exercise 2]
 The function is in section 6.1. Table `refresh_token(token_hash PK, family_id, user_id, used_at, revoked_at, expires_at)` with an index on `family_id`. Mark a token used with `UPDATE ... WHERE token_hash = $1 AND used_at IS NULL AND revoked_at IS NULL`: one affected row means valid; zero rows means look it up again to tell "doesn't exist" from "reused" (the SQL wasn't run against a real database).

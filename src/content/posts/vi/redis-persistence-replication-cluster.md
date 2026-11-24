@@ -150,7 +150,7 @@ flowchart LR
 Nhược: file to hơn RDB, nạp chậm hơn (chạy lại lệnh), và `always` hay disk nghẽn có thể làm chậm luồng chính.
 
 ::::deep[Vì sao log sau khi chạy, AOF rewrite, multi-part AOF và khi disk chậm chặn luồng chính]
-Log **sau** khi chạy có hai lợi (slide có nhắc): không phải kiểm tra cú pháp trước (lệnh sai bị từ chối khi chạy nên không vào log), và việc ghi log không làm chậm chính lệnh đó. Cái giá: chết giữa lúc chạy xong và chưa log thì mất lệnh đó.
+Log **sau** khi chạy có hai lợi: không phải kiểm tra cú pháp trước (lệnh sai bị từ chối khi chạy nên không vào log), và việc ghi log không làm chậm chính lệnh đó. Cái giá: chết giữa lúc chạy xong và chưa log thì mất lệnh đó.
 
 AOF lớn dần, nên Redis **rewrite** định kỳ (`BGREWRITEAOF`, tự động theo `auto-aof-rewrite-percentage 100` và `auto-aof-rewrite-min-size 64mb`): tiến trình con ghi lại trạng thái hiện tại bằng ít lệnh nhất (1.000 lần `INCR` thành một `SET`).
 
@@ -167,7 +167,7 @@ Với `everysec`, `fsync` chạy ở luồng nền. Nhưng nếu lần `fsync` t
 
 **Ý chính:** khi rewrite AOF, phần base ghi ở **định dạng RDB**, lệnh mới nối tiếp dạng AOF. Nạp nhanh gần như RDB, mất ít như AOF.
 
-`aof-use-rdb-preamble` có từ Redis 4.0, mặc định `yes` từ 5.0. Khởi động thì nạp phần RDB rồi chạy lại phần lệnh còn lại. Nhược điểm slide nêu: file không đọc được bằng mắt (đầu là nhị phân), và Redis trước 4.0 không đọc được; điều thứ hai nay gần như vô nghĩa.
+`aof-use-rdb-preamble` có từ Redis 4.0, mặc định `yes` từ 5.0. Khởi động thì nạp phần RDB rồi chạy lại phần lệnh còn lại. Nhược điểm: file không đọc được bằng mắt (đầu là nhị phân), và Redis trước 4.0 không đọc được; điều thứ hai nay gần như vô nghĩa.
 
 :::tradeoff[Chọn chế độ persistence theo vai trò của Redis]{level=senior}
 - **Cache thuần** (mất thì nạp lại từ DB): tắt cả hai (`save ""`, `appendonly no`), hoặc RDB thưa để restart không bị "cache lạnh".
@@ -187,7 +187,7 @@ Với `everysec`, `fsync` chạy ở luồng nền. Nhưng nếu lần `fsync` t
 Replication tự nó không failover; đưa replica lên thay là việc của Sentinel hoặc Cluster.
 
 ::::deep[Các bước PSYNC, full sync, partial sync và bẫy backlog 1 MB]
-1. Replica (slide gọi là slave, tên cũ đổi từ 5.0) kết nối, gửi `PSYNC <replid> <offset>`.
+1. Replica (tên cũ là slave, đổi từ 5.0) kết nối, gửi `PSYNC <replid> <offset>`.
 2. Lần đầu hoặc tụt quá xa: **full sync**. Master tạo RDB và gửi; trong lúc đó gom lệnh mới vào buffer, gửi tiếp sau khi replica nạp xong. Từ Redis 7, mặc định `repl-diskless-sync yes`: stream thẳng qua socket, không ghi file.
 3. Sau đó master **stream từng lệnh ghi**, bất đồng bộ.
 4. Đứt ngắn: **partial sync**. **Replication backlog** — bộ đệm vòng chứa lệnh gần nhất (mặc định `repl-backlog-size 1mb`). Offset replica còn trong backlog thì chỉ gửi phần thiếu.
@@ -342,7 +342,7 @@ Nhược khác: vẫn bất đồng bộ (mất ghi khi failover), vận hành p
 
 ## 5. Chọn chế độ triển khai
 
-**Ý chính:** slide khuyến nghị Cluster; mình nghĩ nên chọn theo nhu cầu. Vừa một máy thì Sentinel thường đủ. Cách tính "vừa một máy" (số lệnh mỗi giây, giới hạn ~32 GB mỗi instance) và chỗ Redis nằm giữa các tầng cache ở [Cache nhiều tầng và bộ đếm quy mô lớn](/posts/cache-nhieu-tang-va-bo-dem-quy-mo-lon).
+**Ý chính:** Cluster hay được khuyến nghị mặc định; mình nghĩ nên chọn theo nhu cầu. Vừa một máy thì Sentinel thường đủ. Cách tính "vừa một máy" (số lệnh mỗi giây, giới hạn ~32 GB mỗi instance) và chỗ Redis nằm giữa các tầng cache ở [Cache nhiều tầng và bộ đếm quy mô lớn](/posts/cache-nhieu-tang-va-bo-dem-quy-mo-lon).
 
 :::tradeoff[Một node, master-replica, Sentinel hay Cluster]{level=senior}
 - **Một node** (có thể kèm RDB): dev, cache phụ mất cũng không sao. Rẻ nhất, không HA.

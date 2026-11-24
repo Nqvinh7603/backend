@@ -356,7 +356,7 @@ Option 3 is a natural fit for the **strategy pattern**: adding a new payment pro
 [Adapter and Factory](/en/posts/adapter-va-factory-pattern) uses option 3 to build a `Map<ListingType, BookingHandler>` registry with duplicate/missing checks at startup.
 
 ::::deep[What else the Adapter and Factory post covers]
-It builds the registry from a `List<BookingHandler>`, compares it with a `switch`-based simple factory, and reproduces both the `@RequiredArgsConstructor` trap and the trap of injecting by a parent class whose subclasses are also beans. It also retells the course's two analogies (the boss and the pizza maker, the bicycle factory) to tell Dependency Inversion, IoC and DI apart.
+It builds the registry from a `List<BookingHandler>`, compares it with a `switch`-based simple factory, and reproduces both the `@RequiredArgsConstructor` trap and the trap of injecting by a parent class whose subclasses are also beans. It also retells two analogies (the boss and the pizza maker, the bicycle factory) to tell Dependency Inversion, IoC and DI apart.
 ::::
 
 For optional dependencies: `Optional<T>`, `@Autowired(required = false)`, or `ObjectProvider<T>` (lazy, with `getIfAvailable()`).
@@ -546,7 +546,7 @@ You can use DI and still break DIP: a service that receives a concrete `JpaOrder
 
 ### Exercise 1: Move logic from controllers into services
 
-The task (paraphrased): define service classes for the pet project and move all business logic that currently lives in controllers into the service layer.
+The task: define service classes for the pet project and move all business logic that currently lives in controllers into the service layer.
 
 ::::deep[Solution to exercise 1]
 ```java
@@ -604,7 +604,7 @@ The rule: controllers handle HTTP (status, headers, DTO mapping), services handl
 
 ### Exercise 2: Create service beans two ways
 
-The task (paraphrased): register service beans with annotations, and with `@Configuration` + `@Bean`.
+The task: register service beans with annotations, and with `@Configuration` + `@Bean`.
 
 ::::deep[Solution to exercise 2]
 ```java
@@ -634,7 +634,7 @@ Don't put `@Service` on a class and also declare it as a `@Bean`: you end up wit
 
 ### Exercise 3: Inject three ways
 
-The task (paraphrased): inject the service beans using field, constructor and setter injection. Then write a unit test for each controller **without Spring** (plain `new` with mocks).
+The task: inject the service beans using field, constructor and setter injection. Then write a unit test for each controller **without Spring** (plain `new` with mocks).
 
 ::::deep[Solution to exercise 3]
 ```java
@@ -666,7 +666,7 @@ Writing the tests makes it obvious: constructor injection is the easiest to test
 
 ### Exercise 4: Validate request data in the service
 
-The task (paraphrased): write code that validates incoming request data in the service layer.
+The task: write code that validates incoming request data in the service layer.
 
 ::::deep[Solution to exercise 4]
 Split the roles: DTOs plus Bean Validation check the **shape** of the input (not blank, right format) in the controller; the service checks **business rules** that need other data (existence, state, relationships).

@@ -91,7 +91,7 @@ Chọn theo cách bạn **release**. Nhiều phiên bản song song thì Git Flo
 
 **Ý chính:** branch cho mỗi người một ngữ cảnh riêng để làm song song, xong việc thì gộp lại. Vì branch chỉ là con trỏ, tạo và xoá branch gần như không tốn gì.
 
-Ví dụ trong slide: Dev A làm Hotel, Dev B làm Room, cùng commit trên một dòng phát triển, nên code lỗi của A làm hỏng luôn phần của B.
+Ví dụ: Dev A làm Hotel, Dev B làm Room, cùng commit trên một dòng phát triển, nên code lỗi của A làm hỏng luôn phần của B.
 
 ```mermaid
 gitGraph
@@ -120,7 +120,7 @@ git branch -d feature/hotel       # xoá branch đã merge
 ```
 
 :::til[Git 2.23 tách `git checkout` thành `git switch` và `git restore`]{level=junior}
-`git checkout` làm quá nhiều việc: đổi branch, khôi phục file, và detached HEAD (HEAD trỏ thẳng vào commit thay vì vào branch). Git 2.23 tách ra `git switch` (đổi branch) và `git restore` (khôi phục file). Slide dùng `checkout` vẫn đúng, nhưng nên quen cả hai.
+`git checkout` làm quá nhiều việc: đổi branch, khôi phục file, và detached HEAD (HEAD trỏ thẳng vào commit thay vì vào branch). Git 2.23 tách ra `git switch` (đổi branch) và `git restore` (khôi phục file). `checkout` vẫn chạy được, nhưng nên quen cả hai.
 :::
 
 ### Đặt tên branch
@@ -246,7 +246,7 @@ Cách làm mình thấy hiệu quả ở các team:
 - **Revert**: thêm commit ngược lại, không viết lại lịch sử. Đây là cách đúng để hoàn tác trên `main`.
 
 ::::deep[Lệnh chi tiết: rebase -i, fixup/autosquash, cherry-pick -x, revert merge commit]
-Slide gợi ý đọc thêm ba khái niệm này, nên mình viết luôn:
+Lệnh chi tiết cho ba khái niệm trên:
 
 ```bash
 git rebase -i HEAD~4
@@ -316,7 +316,7 @@ gitGraph
   merge release/1.1
 ```
 
-Câu "tách branch từ release gần nhất" trong slide đúng với Git Flow hay mô hình release branch. Với trunk-based, bạn luôn tách từ `main` mới nhất. Pipeline đi kèm trunk-based (CI trên PR, merge vào `main` là lên staging, release bằng tag) có ở [CI/CD cho backend](/posts/ci-cd-pipeline-cho-backend).
+Lời khuyên "tách branch từ release gần nhất" đúng với Git Flow hay mô hình release branch. Với trunk-based, bạn luôn tách từ `main` mới nhất. Pipeline đi kèm trunk-based (CI trên PR, merge vào `main` là lên staging, release bằng tag) có ở [CI/CD cho backend](/posts/ci-cd-pipeline-cho-backend).
 
 Góc nhìn senior: nghiên cứu DORA (sách *Accelerate*) cho thấy team hiệu suất cao thường dùng branch ngắn và tích hợp liên tục. Git Flow không "sai", nhưng chi phí của nó (merge muộn, conflict lớn, release chậm) chỉ đáng khi phải duy trì nhiều phiên bản. Khi chọn, hỏi ba câu: *deploy bao lâu một lần? có phải hỗ trợ nhiều version cùng lúc không? test tự động có đủ tin để `main` luôn xanh không?*
 
@@ -398,24 +398,24 @@ Bảo vệ trên GitHub: *branch protection* cho `main` (cấm push thẳng, b�
 
 ## Bài tập
 
-**Đề (diễn đạt lại):** Tạo một repo GitHub chứa bài tập của khoá. Mỗi buổi học có một nhánh riêng (ví dụ "toán tử và điều kiện", "mảng, chuỗi, I/O"). Từ nhánh buổi học, tạo nhánh con cho từng bài, đưa code vào, rồi merge các nhánh bài về nhánh buổi học.
+**Đề:** Tạo một repo GitHub chứa bài tập lập trình của bạn. Mỗi chủ đề có một nhánh riêng (ví dụ "toán tử và điều kiện", "mảng, chuỗi, I/O"). Từ nhánh chủ đề, tạo nhánh con cho từng bài, đưa code vào, rồi merge các nhánh bài về nhánh chủ đề.
 
-Gợi ý: đừng đặt nhánh bài là `<nhánh buổi>/01` — Git không cho branch `a/b` và `a/b/c` cùng tồn tại (xem lời giải).
+Gợi ý: đừng đặt nhánh bài là `<nhánh chủ đề>/01` — Git không cho branch `a/b` và `a/b/c` cùng tồn tại (xem lời giải).
 
-::::deep[Lời giải: repo bài tập theo buổi và nhánh bài]
+::::deep[Lời giải: repo bài tập theo chủ đề và nhánh bài]
 :::pitfall[Branch `a/b` không thể tồn tại cùng branch `a/b/c`]{level=junior}
-Đặt nhánh buổi là `feature/03-operators-conditions` và nhánh bài là `feature/03-operators-conditions/01` thì Git báo lỗi:
+Đặt nhánh chủ đề là `feature/03-operators-conditions` và nhánh bài là `feature/03-operators-conditions/01` thì Git báo lỗi:
 
 ```text
 fatal: cannot lock ref 'refs/heads/feature/03-operators-conditions/01':
 'refs/heads/feature/03-operators-conditions' exists; cannot create 'refs/heads/feature/03-operators-conditions/01'
 ```
 
-Lý do: branch được lưu dưới dạng file trong `.git/refs/heads/`. `feature/03-operators-conditions` đã là **file**, nên không thể đồng thời là **thư mục** chứa `01`. Cách sửa: đặt nhánh buổi ở "lá" khác, ví dụ `lesson/03-operators-conditions` và nhánh bài `exercise/03-operators-conditions/01`, hoặc dùng gạch: `feature/03-operators-conditions-ex01`. (Đề ghi hai tên repo hơi khác nhau, mình chọn một tên thống nhất.)
+Lý do: branch được lưu dưới dạng file trong `.git/refs/heads/`. `feature/03-operators-conditions` đã là **file**, nên không thể đồng thời là **thư mục** chứa `01`. Cách sửa: đặt nhánh chủ đề ở "lá" khác, ví dụ `lesson/03-operators-conditions` và nhánh bài `exercise/03-operators-conditions/01`, hoặc dùng gạch: `feature/03-operators-conditions-ex01`.
 :::
 
 ```bash
-mkdir f01-homework && cd f01-homework
+mkdir f01-exercises && cd f01-exercises
 git init -b main
 cat > .gitignore <<'EOF'
 target/
@@ -425,14 +425,14 @@ out/
 *.iml
 .DS_Store
 EOF
-echo "# Homework - Fundamentals of Backend" > README.md
+echo "# Exercises - Git basics" > README.md
 git add .gitignore README.md
 git commit -m "chore: init repository"
 
-gh repo create f01-homework --private --source=. --remote=origin --push
+gh repo create f01-exercises --private --source=. --remote=origin --push
 # hoặc tạo trên web rồi: git remote add origin <url> && git push -u origin main
 
-# --- Buổi 03 ---
+# --- Chủ đề 03 ---
 git switch -c lesson/03-operators-conditions main
 git push -u origin lesson/03-operators-conditions
 
@@ -446,7 +446,7 @@ git switch lesson/03-operators-conditions
 git merge --no-ff exercise/03-operators-conditions/01 -m "merge exercise 03/01 into lesson 03"
 git push
 
-# --- Buổi 05: lặp lại với exercise/05-arrays-text-io/02 ---
+# --- Chủ đề 05: lặp lại với exercise/05-arrays-text-io/02 ---
 git switch -c lesson/05-arrays-text-io main
 git switch -c exercise/05-arrays-text-io/02
 # ... copy code, add, commit, push, switch về lesson, merge --no-ff
@@ -456,12 +456,12 @@ git log --oneline --graph --all     # kiểm tra cấu trúc
 
 Giải thích:
 
-- `--no-ff` giữ lại merge commit, nên `git log --graph` cho thấy rõ bài nào gộp vào buổi nào — đúng mục đích bài tập.
+- `--no-ff` giữ lại merge commit, nên `git log --graph` cho thấy rõ bài nào gộp vào chủ đề nào — đúng mục đích bài tập.
 - Thực tế, bước merge nên đi qua **Pull Request** trên GitHub (exercise → lesson) để luyện quy trình review, thay vì merge ở máy.
 - `.gitignore` có ngay commit đầu nên không lỡ đẩy file `.class` hay cấu hình IDE lên.
 ::::
 
-**Bài thêm (tự đặt):** luyện conflict và reflog — tạo hai nhánh cùng sửa một dòng, merge cả hai vào `main`, resolve, rồi "lỡ tay" `reset --hard` và cứu lại.
+**Bài thêm:** luyện conflict và reflog — tạo hai nhánh cùng sửa một dòng, merge cả hai vào `main`, resolve, rồi "lỡ tay" `reset --hard` và cứu lại.
 
 ::::deep[Lời giải bài thêm: conflict và reflog]
 ```bash

@@ -11,7 +11,7 @@ tags: [code-review, pull-request, review-comments, static-analysis, archunit]
 
 > Cụm bài **Code review**: **1. Mục tiêu, quy trình và cách viết comment** · [2. Giải quyết bất đồng và review mẫu](/posts/code-review-bat-dong-va-review-mau)
 
-Review hay hỏng theo hai kiểu: hình thức (approve PR 1.500 dòng trong hai phút) hoặc thành chiến trường (ba mươi comment về đặt tên, cãi cả tuần). Bài này gom những gì cần để review có ích: mục tiêu, checklist, quy trình, kích thước PR, cách viết comment và công cụ. [Bài 2](/posts/code-review-bat-dong-va-review-mau) nói về cách xử lý bất đồng, kèm hai buổi review mẫu trên code thật đi kèm khoá học.
+Review hay hỏng theo hai kiểu: hình thức (approve PR 1.500 dòng trong hai phút) hoặc thành chiến trường (ba mươi comment về đặt tên, cãi cả tuần). Bài này gom những gì cần để review có ích: mục tiêu, checklist, quy trình, kích thước PR, cách viết comment và công cụ. [Bài 2](/posts/code-review-bat-dong-va-review-mau) nói về cách xử lý bất đồng, kèm hai buổi review mẫu trên code thật.
 
 Bài liên quan: [Git và commit convention](/posts/git) cho phía tác giả; [Clean code: đặt tên, hàm và luồng điều khiển](/posts/clean-code-dat-ten-ham-va-luong-dieu-khien) cho những gì reviewer nhìn vào khi đánh giá độ dễ đọc.
 
@@ -115,7 +115,7 @@ Nhiều team trộn: pair cho phần khó hoặc người mới; review trước
 
 ## 2. Review cái gì: checklist
 
-**Ý chính:** khoá học liệt kê bảy mục: chức năng, thiết kế, độ dễ đọc, tính nhất quán, test, tài liệu, và **khen điểm tốt**. Với backend, thêm concurrency/transaction, lỗi và timeout, bảo mật, hiệu năng, tương thích dữ liệu, và khả năng quan sát.
+**Ý chính:** checklist gồm bảy mục: chức năng, thiết kế, độ dễ đọc, tính nhất quán, test, tài liệu, và **khen điểm tốt**. Với backend, thêm concurrency/transaction, lỗi và timeout, bảo mật, hiệu năng, tương thích dữ liệu, và khả năng quan sát.
 
 Thứ tự đọc quan trọng không kém: **mô tả PR** (biết mục đích) → **test** (biết hành vi mong muốn) → **file lớn nhất về thiết kế** (interface, entity, migration) → chi tiết. Đọc theo thứ tự file GitHub sắp dễ sa vào chi tiết trước khi hiểu tổng thể.
 
@@ -153,7 +153,7 @@ Khi thay đổi chạm method public hay kiểu dữ liệu dùng chung, mở ID
 
 Peer review cần một (hoặc hai) reviewer. Group review: tác giả trình bày thiết kế và điểm rủi ro cho nhóm liên quan. Với thay đổi kiến trúc, nên duyệt design doc **trước** khi viết code, để buổi review code không thành buổi cãi thiết kế.
 
-Luồng của khoá học, mình diễn đạt lại:
+Một luồng review gọn:
 
 ```mermaid
 flowchart TD
@@ -198,7 +198,7 @@ Booking bị tạo trùng khi client retry (ticket BOOK-142).
 
 ## 4. Kích thước thay đổi
 
-**Ý chính:** thay đổi nhỏ thì review nhanh, kỹ và ra code tốt hơn. Slide ghi "Google khoảng 250 dòng, giữ dưới 400 dòng": ý đúng, nhưng con số trích sai nguồn.
+**Ý chính:** thay đổi nhỏ thì review nhanh, kỹ và ra code tốt hơn. Hay gặp câu "Google khoảng 250 dòng, giữ dưới 400 dòng": ý đúng, nhưng con số trích sai nguồn.
 
 :::pitfall[Con số 250 dòng của Google là trích sai nguồn]{level=mid}
 - **Google** (eng-practices, phần "small CLs"): khoảng **100 dòng** thường hợp lý, **1.000 dòng** thường quá lớn, tuỳ reviewer đánh giá.
@@ -224,7 +224,7 @@ Dung hoà: một design doc hay issue mô tả đích đến, rồi chuỗi PR n
 
 ## 5. Thái độ và cách viết comment
 
-**Ý chính:** ba nguyên tắc của khoá học: **lịch sự**, **đóng góp** (đưa cách tốt hơn, không chỉ chỉ ra cái sai), **dạy chứ không chê**. Và gắn nhãn mọi comment để tác giả biết cái nào chặn merge.
+**Ý chính:** ba nguyên tắc: **lịch sự**, **đóng góp** (đưa cách tốt hơn, không chỉ chỉ ra cái sai), **dạy chứ không chê**. Và gắn nhãn mọi comment để tác giả biết cái nào chặn merge.
 
 - Comment về **code**, không về **người**: "hàm này nhận `null` thì sao?" thay vì "bạn không nghĩ tới null à?".
 - **Giải thích vì sao**, kèm link nếu có (tài liệu, bài viết, một bug cũ).
@@ -252,7 +252,7 @@ Mình thêm hai nhãn: `QUESTION` (cần câu trả lời, chưa phải yêu c�
 :::til[Conventional Comments: nhãn, decoration và chủ đề trên một dòng]{level=mid}
 Conventional Comments là quy ước công khai cho comment review dạng `nhãn (decoration): chủ đề`, ví dụ `issue (blocking): field không final nên không được inject`, `suggestion (non-blocking): ...`, `nitpick: ...`, `question: ...`, `praise: ...`. Decoration tách "loại góp ý" khỏi "có chặn merge không".
 
-Bốn nhãn của khoá học ánh xạ gần đúng: TODO → `issue (blocking)`, NIT → `nitpick`, OPTIONAL → `suggestion (non-blocking)`, FYI → `note`. Chọn bộ nào cũng được, miễn cả team dùng chung và ghi vào hướng dẫn đóng góp.
+Bốn nhãn hay gặp ánh xạ gần đúng: TODO → `issue (blocking)`, NIT → `nitpick`, OPTIONAL → `suggestion (non-blocking)`, FYI → `note`. Chọn bộ nào cũng được, miễn cả team dùng chung và ghi vào hướng dẫn đóng góp.
 :::
 ::::
 

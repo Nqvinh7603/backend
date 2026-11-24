@@ -13,7 +13,7 @@ tags: [http-methods, idempotency, status-codes, tls, http2, cors]
 
 Phỏng vấn senior không dừng ở "GET để lấy, POST để tạo" mà hỏi: retry POST có an toàn không, vì sao PATCH không chắc idempotent, HTTP/2 đổi gì, vì sao Postman gọi được mà trình duyệt báo lỗi CORS. Bài này trả lời các câu đó, từ Internet và HTTPS tới method, status code, phiên bản HTTP, timeout và CORS. [Phần 2](/posts/thiet-ke-rest-api-spring-boot) dùng nền tảng này để thiết kế REST API và dựng dự án Spring Boot.
 
-Ví dụ xuyên suốt hai phần là **pet project của khoá học: một nền tảng khoá học online (E-Learning)** (giáo viên, khoá học, chương, bài học, học viên đăng ký, chấm điểm, theo dõi tiến độ); schema ở [Bài tập SQL trên database E-Learning](/posts/bai-tap-sql-e-learning). Hệ thống **đặt phòng khách sạn** trong cụm [Thực hành backend](/posts/pet-project-thuc-hanh) là *ví dụ mẫu của giảng viên* về phân tích yêu cầu và thiết kế API, không phải pet project mình làm.
+Ví dụ xuyên suốt hai phần là **một pet project: nền tảng khoá học online (E-Learning)** (giáo viên, khoá học, chương, bài học, học viên đăng ký, chấm điểm, theo dõi tiến độ); schema ở [Bài tập SQL trên database E-Learning](/posts/bai-tap-sql-e-learning). Hệ thống **đặt phòng khách sạn** trong cụm [Thực hành backend](/posts/pet-project-thuc-hanh) là một ví dụ mẫu khác về phân tích yêu cầu và thiết kế API.
 
 :::summary
 - Một request đi qua DNS (tên → IP), TCP (kết nối tin cậy), TLS (mã hoá), rồi mới tới HTTP.
@@ -161,7 +161,7 @@ Phía Spring, request đi qua `DispatcherServlet` tới controller, rồi `ViewR
 
 ### 2.2. Mô hình Web API
 
-**Ý chính:** server chỉ trả **dữ liệu** (thường JSON), client tự vẽ giao diện: SPA (React, Vue), mobile app hay service khác. Một backend phục vụ nhiều loại client cùng lúc; khoá học và bài này tập trung vào mô hình này.
+**Ý chính:** server chỉ trả **dữ liệu** (thường JSON), client tự vẽ giao diện: SPA (React, Vue), mobile app hay service khác. Một backend phục vụ nhiều loại client cùng lúc; bài này tập trung vào mô hình này.
 
 ```mermaid
 flowchart LR
@@ -182,7 +182,7 @@ flowchart LR
 3. **Xác thực server (authentication)**: certificate do CA (tổ chức cấp chứng chỉ được trình duyệt tin) ký chứng minh bạn đang nói với đúng `example.com`.
 
 :::pitfall[SSL đã bị khai tử: chỉ bật TLS 1.2 và TLS 1.3]{level=junior}
-Slide gọi là "SSL/TLS", nhưng SSL đã bị khai tử từ lâu (SSL 3.0 dính lỗ hổng POODLE). Ngày nay chỉ bật **TLS 1.2 và TLS 1.3**; "SSL" chỉ còn là cách gọi quen miệng.
+Hay gặp cách gọi "SSL/TLS", nhưng SSL đã bị khai tử từ lâu (SSL 3.0 dính lỗ hổng POODLE). Ngày nay chỉ bật **TLS 1.2 và TLS 1.3**; "SSL" chỉ còn là cách gọi quen miệng.
 :::
 
 Tóm tắt TLS 1.3 handshake:
@@ -225,7 +225,7 @@ Trong hệ thống thật, TLS thường được **terminate** (giải mã xong
 | Update | `PUT` (thay toàn bộ) hoặc `PATCH` (sửa một phần) | `PATCH /api/v1/courses/12` |
 | Delete | `DELETE` | `DELETE /api/v1/courses/12` |
 
-Slide chỉ ghi Update → PUT, nhưng thực tế phần lớn thao tác sửa là PATCH. Hành động không khớp CRUD (huỷ đơn, đánh dấu bài học đã xong) thường là `POST` lên sub-resource, ví dụ `POST /orders/145/cancel` (xem [phần 2](/posts/thiet-ke-rest-api-spring-boot)).
+Nhiều bảng chỉ ghi Update → PUT, nhưng thực tế phần lớn thao tác sửa là PATCH. Hành động không khớp CRUD (huỷ đơn, đánh dấu bài học đã xong) thường là `POST` lên sub-resource, ví dụ `POST /orders/145/cancel` (xem [phần 2](/posts/thiet-ke-rest-api-spring-boot)).
 ::::
 
 - **PUT idempotent** vì gửi cùng một bản thể đầy đủ bao nhiêu lần cũng ra bản thể đó. **PATCH** thì tuỳ: `{"age": 30}` idempotent, `{"op": "increment", "path": "/balance", "value": 10}` thì không.

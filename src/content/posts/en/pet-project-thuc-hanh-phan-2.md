@@ -162,7 +162,7 @@ On inheritance: it couples a subclass tightly to its parent's implementation det
 - `equals()` is a method on `Object`. **By default it is exactly `==`.** It only compares content when a class overrides it.
 
 :::pitfall[equals() defaults to ==, and overriding equals means overriding hashCode]{level=junior}
-The slides say "`equals()` compares values", which is incomplete: `Object.equals()` **is `==` by default**. It only compares contents in classes that override it, such as `String`, `Integer`, `LocalDate` and records.
+You often hear "`equals()` compares values", which is incomplete: `Object.equals()` **is `==` by default**. It only compares contents in classes that override it, such as `String`, `Integer`, `LocalDate` and records.
 
 Whenever you override `equals`, you **must override `hashCode`** consistently, or `HashMap`/`HashSet` will misbehave.
 :::
@@ -222,7 +222,7 @@ Overusing static (mutable static state, static calls everywhere) makes code hard
 - **Overriding**: a subclass redefines a superclass method with **the same name and parameter list**. The JVM picks the method at runtime, from the object's actual type.
 
 :::pitfall[An overriding method doesn't need the same return type (covariant return type)]{level=junior}
-A correction to the slides: an overriding method's return type **doesn't have to be identical**. It may be a subtype (*covariant return type*).
+Note: an overriding method's return type **doesn't have to be identical**. It may be a subtype (*covariant return type*).
 
 Other rules: you can't reduce visibility (`public` → `protected` is an error), and you can't throw broader checked exceptions. Always use `@Override` so the compiler catches typos.
 :::
@@ -289,7 +289,7 @@ rename(me);   System.out.println(me.getName());   // B
 replace(me);  System.out.println(me.getName());   // still B
 ```
 
-The reason given in the slides ("Java has no pointers") isn't accurate. Java references essentially *are* pointers (hence `NullPointerException`); there's just no pointer arithmetic. The real reason is the method-call semantics: parameters always receive a copy.
+The reason often given ("Java has no pointers") isn't accurate. Java references essentially *are* pointers (hence `NullPointerException`); there's just no pointer arithmetic. The real reason is the method-call semantics: parameters always receive a copy.
 
 ### Common data structures; arrays vs linked lists; stacks vs queues
 

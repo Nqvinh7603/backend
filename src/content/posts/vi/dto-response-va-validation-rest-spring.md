@@ -138,7 +138,7 @@ public ApiResponse<UserResponse> get(@PathVariable Long id) {
 `ServletUriComponentsBuilder.fromCurrentRequest()` lấy scheme, host, path của request hiện tại, nên `Location` đúng cả khi đổi port hay prefix. Chạy sau reverse proxy thì bật `server.forward-headers-strategy=framework` để nó đọc `X-Forwarded-*`, nếu không `Location` sẽ chứa host nội bộ.
 
 :::pitfall[Dựng ResponseEntity 404 trong từng method controller]{level=junior}
-Prompt của khoá học yêu cầu mỗi method tự `if (user == null) return ResponseEntity.status(NOT_FOUND).body(ApiResponse.notFound(...))`. Cách này lặp lại ở mọi endpoint, dễ quên một chỗ, và format lỗi lệch dần.
+Một cách hay gặp là để mỗi method tự `if (user == null) return ResponseEntity.status(NOT_FOUND).body(ApiResponse.notFound(...))`. Cách này lặp lại ở mọi endpoint, dễ quên một chỗ, và format lỗi lệch dần.
 
 Cách gọn hơn: service ném `ResourceNotFoundException`, một `@RestControllerAdvice` đổi thành 404 cho cả ứng dụng ([xử lý lỗi tập trung](/posts/xu-ly-loi-spring-boot)). Controller chỉ còn đường thành công.
 :::
@@ -147,7 +147,7 @@ Cách gọn hơn: service ném `ResourceNotFoundException`, một `@RestControll
 
 **Ý chính:** lỗi dùng ProblemDetail (RFC 9457) vì đó là chuẩn và Spring hỗ trợ sẵn. Thành công thì chọn một kiểu và giữ nhất quán; lab chọn envelope gọn có `data` và `meta`, không có `statusCode`.
 
-Tài liệu gốc muốn mọi body có `statusCode`, `message`, `data` (thành công) hoặc `statusCode`, `message`, `error`, `details` (lỗi). Ý tốt là nhất quán, nhưng có hai vấn đề:
+Một thiết kế hay gặp muốn mọi body có `statusCode`, `message`, `data` (thành công) hoặc `statusCode`, `message`, `error`, `details` (lỗi). Ý tốt là nhất quán, nhưng có hai vấn đề:
 
 - **`statusCode` lặp lại HTTP status.** Hai nguồn sự thật sẽ có lúc lệch (body ghi 200, header 500 do filter). Client, proxy, monitoring đều đọc status ở header.
 - **Format lỗi tự chế** trong khi đã có chuẩn. ProblemDetail có `type`, `title`, `status`, `detail`, `instance`, thêm được `errors`; Spring Security và Spring MVC đều trả được nó.
@@ -209,7 +209,7 @@ Trả entity `User` thẳng ra JSON gây bốn loại sự cố:
 Request cũng vậy: nhận entity làm `@RequestBody` mở cửa cho **mass assignment** (client gửi thêm `"roles":[...]` hay `"id":1` và Jackson gán vào). DTO chỉ có những field client được phép gửi.
 
 :::pitfall[Đặt annotation validation lên entity]{level=mid}
-Tài liệu gốc đặt `@NotBlank`, `@Email`, `@Size(min = 6)` cho password ngay trên entity `User`. Có ba chỗ sai:
+Một cách hay gặp là đặt `@NotBlank`, `@Email`, `@Size(min = 6)` cho password ngay trên entity `User`. Có ba chỗ sai:
 
 - Entity lưu **hash**, không lưu mật khẩu gốc. Ràng buộc độ dài mật khẩu trên field chứa hash là kiểm sai thứ.
 - Hibernate cũng validate entity trước khi ghi, nên một quy tắc của form tạo user chặn cả luồng khác (import, đổi mật khẩu).
@@ -246,7 +246,7 @@ Các cách xử lý PATCH:
 
 - **JSON Merge Patch** (RFC 7396, `application/merge-patch+json`): đọc body thành `JsonNode`, áp lên bản hiện tại, rồi validate DTO kết quả. Rõ nghĩa nhất.
 - **`JsonNullable<T>`** (thư viện `jackson-databind-nullable`): ba trạng thái "không có", "null", "có giá trị".
-- **Endpoint riêng cho hành động riêng**: đổi mật khẩu là `POST /users/{id}/password` đòi mật khẩu cũ, không phải "password khác null thì hash lại" trong PUT user như tài liệu gợi ý.
+- **Endpoint riêng cho hành động riêng**: đổi mật khẩu là `POST /users/{id}/password` đòi mật khẩu cũ, không phải "password khác null thì hash lại" trong PUT user.
 
 **Quan hệ theo id.** Tạo role gửi `permissionIds: [1, 2, 3]`, cập nhật role gửi danh sách mới và **thay toàn bộ** (không cộng dồn). Code trong lab:
 
@@ -279,7 +279,7 @@ Nhận ids bằng `Set<Long>`, không phải `List<Long>`: danh sách `[1, 1]` s
 ::::deep[Set hay List cho @ManyToMany, và xoá từ phía nào]
 - **Dùng `Set`** cho collection `@ManyToMany`. Với `List` (Hibernate gọi là bag), xoá một phần tử khiến Hibernate xoá **cả** dòng của owner trong bảng nối rồi insert lại phần còn lại. `Set` chỉ xoá đúng dòng cần xoá.
 - **Không đặt `CascadeType.REMOVE`** trên `@ManyToMany`: xoá một role sẽ xoá luôn permission dùng chung với role khác.
-- **Xoá từ phía owner** (phía có `@JoinTable`): Hibernate tự xoá dòng trong bảng nối trước. Tài liệu gốc nói "xoá role thì JPA tự clear bảng nối (cascade)": chỉ đúng nếu `Role` là owner của `permission_role`. Nếu xoá phía inverse (ví dụ `Role` trong quan hệ `User.roles` sở hữu `user_role`), database báo vi phạm khoá ngoại; phải gỡ role khỏi các user trước hoặc chặn xoá role đang dùng.
+- **Xoá từ phía owner** (phía có `@JoinTable`): Hibernate tự xoá dòng trong bảng nối trước. Hay gặp câu "xoá role thì JPA tự clear bảng nối (cascade)": chỉ đúng nếu `Role` là owner của `permission_role`. Nếu xoá phía inverse (ví dụ `Role` trong quan hệ `User.roles` sở hữu `user_role`), database báo vi phạm khoá ngoại; phải gỡ role khỏi các user trước hoặc chặn xoá role đang dùng.
 - Lab có test `@DataJpaTest` cho việc thay permission: sau `flush()` + `clear()` để buộc chạy SQL thật, role chỉ còn permission mới, còn bảng `permissions` vẫn đủ 2 dòng.
 ::::
 
@@ -393,7 +393,7 @@ Câu `exists` cho thông báo lỗi đẹp, nhưng hai request song song có th�
 - **Phân trang**: nhận `Pageable`, trả `ApiResponse.page(items, new PageMeta(page, size, total, pages))`. Bộ quy tắc sort whitelist, cursor pagination ở [REST API nâng cao](/posts/thiet-ke-rest-api-nang-cao).
 
 :::til[Đánh số trang từ 1 không cần tự cộng trừ]{level=mid}
-Tài liệu gốc tự đổi `page - 1` khi gọi repository và `+ 1` khi trả về. Spring Boot có sẵn `spring.data.web.pageable.one-indexed-parameters=true`: `?page=1` là trang đầu. Đi kèm `spring.data.web.pageable.max-page-size` (mặc định 2000) để chặn `?size=1000000`.
+Một cách hay gặp là tự đổi `page - 1` khi gọi repository và `+ 1` khi trả về. Spring Boot có sẵn `spring.data.web.pageable.one-indexed-parameters=true`: `?page=1` là trang đầu. Đi kèm `spring.data.web.pageable.max-page-size` (mặc định 2000) để chặn `?size=1000000`.
 
 Đừng trả thẳng `Page<T>` ra JSON: cấu trúc `PageImpl` không phải hợp đồng ổn định, Spring Data 3.3+ còn in cảnh báo. Dựng DTO trang của mình, hoặc bật `@EnableSpringDataWebSupport(pageSerializationMode = VIA_DTO)`.
 :::
@@ -402,7 +402,7 @@ Tài liệu gốc tự đổi `page - 1` khi gọi repository và `+ 1` khi tr�
 
 ### Bài 1: Refactor User API cho đúng HTTP và an toàn
 
-Đề (diễn đạt lại từ lab của khoá): API user đang trả entity, luôn 200, chưa validate. Hãy (1) trả 201 + `Location` khi tạo, 204 khi xoá, (2) dùng request/response DTO, không lộ password, (3) validate đầu vào và trả mọi lỗi một lần, (4) email trùng trả 409, (5) viết `@WebMvcTest` chứng minh các điều trên.
+Đề: API user đang trả entity, luôn 200, chưa validate. Hãy (1) trả 201 + `Location` khi tạo, 204 khi xoá, (2) dùng request/response DTO, không lộ password, (3) validate đầu vào và trả mọi lỗi một lần, (4) email trùng trả 409, (5) viết `@WebMvcTest` chứng minh các điều trên.
 
 ::::deep[Lời giải Bài 1: test slice khẳng định hợp đồng]
 Controller, DTO, advice là các đoạn code ở mục 1, 3 và 6. Phần đáng xem là test, vì nó là bằng chứng hợp đồng HTTP:

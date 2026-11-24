@@ -20,7 +20,7 @@ Two correct pieces of code can differ from milliseconds to an hour on a million 
 - Java does about 10⁸ simple operations per second: O(n²) at `n = 10⁶` takes around 3 hours.
 - Insertion and bubble sort are stable; selection sort isn't, but does at most n - 1 swaps.
 - If you pick one of the three, pick insertion sort: near O(n) on nearly sorted data, and the JDK uses it for short runs.
-- #1 trap: the slide's selection sort compares against `a[i]` instead of `a[min]`, so it sorts wrongly.
+- #1 trap: a buggy selection sort compares against `a[i]` instead of `a[min]`, so it sorts wrongly.
 
 **Picture it:** Big-O asks "how much harder does the kitchen work when more guests arrive", not "how many minutes does one dish take".
 :::
@@ -108,7 +108,7 @@ We don't measure in seconds because the result depends on the machine, the JIT a
 - **Time complexity:** how many basic operations are needed, counted through loop iterations, comparisons, assignments and so on.
 - **Space complexity:** how much extra memory the algorithm allocates.
 
-One version of the slides says space is counted "excluding input and output". The precise name for that is **auxiliary space**. When asked about "space complexity", clarify, or say out loud that you mean auxiliary space. For instance, merge sort needs O(n) auxiliary space, insertion sort only O(1).
+You often see space defined as "excluding input and output". The precise name for that is **auxiliary space**. When asked about "space complexity", clarify, or say out loud that you mean auxiliary space. For instance, merge sort needs O(n) auxiliary space, insertion sort only O(1).
 
 ### 1.2. Big-O notation
 
@@ -141,8 +141,7 @@ O(1) is called **constant** time: the running time doesn't depend on the input s
 
 The base of the logarithm doesn't matter in Big-O because `log₂ n = log₁₀ n / log₁₀ 2`, which differs only by a constant.
 
-::::deep[Code for the 6 examples and the slides' two O(log n) illustrations]
-The code is mine, written to illustrate the same cases as the slides.
+::::deep[Code for the 6 examples and two O(log n) illustrations]
 
 **Example 1: a single loop.** Each assignment takes some constant time `c`, i.e. O(1). Run it `n` times and you get O(n).
 
@@ -186,10 +185,10 @@ for (int i = 0; i < n; i++)
         k = k + i + j;
 ```
 
-**Example 6: O(log n).** The two copies of the slides use different examples:
+**Example 6: O(log n).** There are two classic examples:
 
-- *Copy 1:* binary search. Each step throws away half the array, so after `k` steps `n / 2^k` elements remain; it stops at 1, i.e. `k = log₂ n`.
-- *Copy 2:* computing `aⁿ` with `n = 2^k` by repeated squaring: `a² = a·a`, `a⁴ = a²·a²`, ... That takes `k = log₂ n` multiplications instead of `n - 1`.
+- *Way 1:* binary search. Each step throws away half the array, so after `k` steps `n / 2^k` elements remain; it stops at 1, i.e. `k = log₂ n`.
+- *Way 2:* computing `aⁿ` with `n = 2^k` by repeated squaring: `a² = a·a`, `a⁴ = a²·a²`, ... That takes `k = log₂ n` multiplications instead of `n - 1`.
 
 ```java
 // a^n where n = 2^k: square k times
@@ -235,8 +234,7 @@ At `n = 10⁶`, O(n²) is 10¹² operations, about three hours; O(n log n) is ar
 
 It works on real measurements too: run with `n` and `2n`, and if the time goes up about 4x, there's almost certainly an O(n²) nested loop somewhere.
 
-::::deep[Notes on the slide chart and the O(n³), O(2ⁿ), O(n!) group]
-- The slide's chart also draws an O(n³) curve, mislabelled "O(x³)" and "O(x²)" (with `x` instead of `n`).
+::::deep[Notes on the O(n³), O(2ⁿ), O(n!) group]
 - At `n = 10³`, O(n³) still finishes in seconds, but push `n` to 10⁴ and it becomes 10¹², which takes hours.
 - O(2ⁿ) usually shows up in backtracking without pruning; O(n!) in generating every permutation. Both only survive tiny inputs: around 20–25 for 2ⁿ, around 10–12 for n!.
 ::::
@@ -251,7 +249,7 @@ Two terms first:
 - **In-place:** needs only O(1) extra memory.
 
 ::::deep[Why learn sorting when `Arrays.sort` exists]
-The slides give three reasons, and I agree with them:
+There are three reasons:
 
 1. Sorting algorithms show off many **problem-solving strategies** (incremental building, divide and conquer, picking the best candidate) that carry over to other problems.
 2. They're great practice for **basic programming skills**: loops, conditionals, arrays, methods.
@@ -298,8 +296,8 @@ static void insertionSort(int[] a) {
 
 **Key idea:** compare **adjacent** pairs and swap them if the left one is bigger; after each pass, the largest remaining element has "bubbled up" to the end of the unsorted part.
 
-::::deep[Fixing the slide's indexing for bubble sort]
-The slides describe it as "at iteration k = 0..n, find the n-th largest and push it to position n - i", which mixes up the indices. Precisely: after pass `k` (counting from 0), the `(k+1)`-th largest element sits at its final position `n-1-k`, so the next pass only needs to go up to `n-2-k`.
+::::deep[Getting the bubble sort indexing right]
+A common description, "at iteration k = 0..n, find the n-th largest and push it to position n - i", mixes up the indices. Precisely: after pass `k` (counting from 0), the `(k+1)`-th largest element sits at its final position `n-1-k`, so the next pass only needs to go up to `n-2-k`.
 ::::
 
 ```java
@@ -343,11 +341,11 @@ static void selectionSort(int[] a) {
 - Its one strength: at most **n - 1 swaps**, useful when writes are very expensive.
 
 :::pitfall[Selection sort must compare against `a[min]`, not `a[i]`]{level=junior}
-The selection sort code on the slide (an image) writes `if (a[j] < a[i]) min = j;`. Then `min` isn't the position of the minimum; it's the **last** position whose value is smaller than `a[i]`.
+A common bug when writing selection sort: `if (a[j] < a[i]) min = j;`. Then `min` isn't the position of the minimum; it's the **last** position whose value is smaller than `a[i]`.
 
 Take `[3, 1, 2]`: for `i = 0`, both 1 and 2 are smaller than 3, so `min` ends at index 2; the swap gives `[2, 1, 3]`; for `i = 1` nothing is smaller than 1. The result is `[2, 1, 3]`, **not sorted**.
 
-The code above is already correct (`a[j] < a[min]`); if you copied the slide, fix this line. To catch bugs like this, test small arrays where several elements are smaller than the first one, and compare with `Arrays.sort`.
+The code above is already correct (`a[j] < a[min]`); if you see code written with `a[i]`, fix this line. To catch bugs like this, test small arrays where several elements are smaller than the first one, and compare with `Arrays.sort`.
 :::
 
 ### 2.4. The three side by side
@@ -380,7 +378,7 @@ Animations from Y. Daniel Liang's textbook:
 
 ### Exercise 1: Print largest, smallest, second largest, second smallest...
 
-Task (paraphrased): given an array of `n` distinct integers (`1 ≤ n ≤ 1000`), print them in the order largest, smallest, second largest, second smallest, and so on. For example, `{9, 7, 12, 8, 6, 5}` gives `12 5 9 6 8 7`.
+Task: given an array of `n` distinct integers (`1 ≤ n ≤ 1000`), print them in the order largest, smallest, second largest, second smallest, and so on. For example, `{9, 7, 12, 8, 6, 5}` gives `12 5 9 6 8 7`.
 
 ::::deep[Solution to Exercise 1: sort, then two pointers]
 Sort ascending, then use two pointers: `hi` from the end and `lo` from the start, taking turns.

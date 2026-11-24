@@ -110,7 +110,7 @@ Bảng N–N là **nguồn sự thật** cho tag; dashboard đọc **bảng tổ
 
 **Đề bài.** Chức danh tuyển dụng hiển thị bằng nhiều ngôn ngữ. Thêm ngôn ngữ không được đổi schema, thiếu bản dịch thì dùng ngôn ngữ dự phòng (fallback), tìm được theo tên đã dịch. Giả định 200.000 dòng, 2–3 ngôn ngữ mỗi dòng, đọc nhiều hơn ghi rất nhiều.
 
-Slide gợi ý cột JSON, và lab xác nhận nó chạy được: `CHECK (title ? 'en')` đảm bảo luôn có bản dự phòng, mỗi ngôn ngữ cần tìm có một expression index (index trên biểu thức như `title->>'vi'`).
+Một gợi ý hay gặp là cột JSON, và lab xác nhận nó chạy được: `CHECK (title ? 'en')` đảm bảo luôn có bản dự phòng, mỗi ngôn ngữ cần tìm có một expression index (index trên biểu thức như `title->>'vi'`).
 
 ::::deep[Bảng ba phương án, lab SQL, dung lượng index và cách làm trên MySQL]
 | Phương án | Thêm ngôn ngữ | Đọc một dòng | Tìm theo bản dịch | Ràng buộc |
@@ -138,7 +138,7 @@ CREATE INDEX job_title_gin ON job_title USING gin (title jsonb_path_ops); -- 25 
 ::::
 
 :::tradeoff[Cột JSON bản dịch hay bảng dịch riêng]{level=senior}
-- **Cột JSON** (slide gợi ý): không JOIN, thêm ngôn ngữ không đổi schema. Hợp khi ít trường, chủ yếu hiển thị, chỉ tìm ở một hai ngôn ngữ. Không biết bản dịch nào đã cũ.
+- **Cột JSON**: không JOIN, thêm ngôn ngữ không đổi schema. Hợp khi ít trường, chủ yếu hiển thị, chỉ tìm ở một hai ngôn ngữ. Không biết bản dịch nào đã cũ.
 - **Bảng dịch** `(entity_id, locale, field, value)`: đủ ràng buộc, có metadata từng bản dịch (version nguồn, trạng thái duyệt), một index cho mọi ngôn ngữ. Đổi lại là JOIN và fallback dài hơn. Hợp khi có quy trình dịch.
 - **Mỗi ngôn ngữ một cột**: chỉ khi tập ngôn ngữ nhỏ và cố định.
 - Full-text đa ngôn ngữ (tách từ, bỏ dấu) thì đẩy sang search engine.
@@ -150,7 +150,7 @@ CREATE INDEX job_title_gin ON job_title USING gin (title jsonb_path_ops); -- 25 
 
 **Đề bài.** Kéo thả để sắp xếp lại task. Đọc theo thứ tự phải rẻ (`ORDER BY` trên index), mỗi lần kéo chỉ ghi **một dòng**. Giả định 10–1.000 task mỗi danh sách.
 
-Đánh số 1, 2, 3 thì chèn giữa phải dời mọi dòng phía sau. Slide đánh số **có khoảng trống** (1000, 1500, 2000, 3000), vị trí mới là trung điểm `(trên + dưới) / 2`; hết chỗ (1000 và 1001) thì đổi sang số thực. Lab Java: giữa 1000 và 1001 chỉ có 43 trung điểm `double` (giữa 1000 và 2000 là 53), vì mỗi lần chia đôi tốn một trong 52 bit định trị.
+Đánh số 1, 2, 3 thì chèn giữa phải dời mọi dòng phía sau. Cách hay gặp là đánh số **có khoảng trống** (1000, 1500, 2000, 3000), vị trí mới là trung điểm `(trên + dưới) / 2`; hết chỗ (1000 và 1001) thì đổi sang số thực. Lab Java: giữa 1000 và 1001 chỉ có 43 trung điểm `double` (giữa 1000 và 2000 là 53), vì mỗi lần chia đôi tốn một trong 52 bit định trị.
 
 | Phương án | Ghi mỗi lần kéo | Khi hết chỗ | Ghi chú |
 | --- | --- | --- | --- |
@@ -203,7 +203,7 @@ Fractional indexing dựa vào thứ tự byte (`'0' < '9' < 'a' < 'z'`), giốn
 
 **Đề bài.** Mỗi homestay có lịch theo ngày: còn trống không, giá bao nhiêu (cuối tuần, lễ khác giá). Truy vấn chính: "homestay nào trống đủ 3 đêm từ 24/12" và "đặt 3 đêm này". Giả định 10.000 homestay, đặt trước tối đa một năm.
 
-Slide sinh sẵn 365 dòng khi tạo homestay, nên đổi giá một ngày chỉ chạm một dòng. Bảng `homestay_availability(homestay_id, stay_date, price, status, booking_id)` có khoá chính `(homestay_id, stay_date)`, `status` thuộc `OPEN | BOOKED | BLOCKED`.
+Cách hay gặp là sinh sẵn 365 dòng khi tạo homestay, nên đổi giá một ngày chỉ chạm một dòng. Bảng `homestay_availability(homestay_id, stay_date, price, status, booking_id)` có khoá chính `(homestay_id, stay_date)`, `status` thuộc `OPEN | BOOKED | BLOCKED`.
 
 **Tìm phòng trống:** khoá chính bắt đầu bằng `homestay_id` nên không giúp được (Parallel Seq Scan, 139 ms); partial covering index chỉ chứa ngày trống đưa xuống 5 ms. **Đặt phòng:**
 
@@ -247,7 +247,7 @@ UPDATE có điều kiện `status = 'OPEN'` an toàn khi đồng thời (transac
 :::
 
 :::tradeoff[Lịch theo từng ngày hay khoảng ngày với exclusion constraint]{level=senior}
-- **Mỗi ngày một dòng** (slide): sửa giá từng ngày dễ, chặn đặt trùng bằng UPDATE có điều kiện. Tốn dòng, cần job nối cửa sổ và dọn ngày cũ; đặt 30 đêm là khoá 30 dòng.
+- **Mỗi ngày một dòng**: sửa giá từng ngày dễ, chặn đặt trùng bằng UPDATE có điều kiện. Tốn dòng, cần job nối cửa sổ và dọn ngày cũ; đặt 30 đêm là khoá 30 dòng.
 - **Booking lưu `daterange`** + `EXCLUDE USING gist (homestay_id WITH =, stay WITH &&)` trên PostgreSQL: database tự chặn hai booking giao nhau, không sinh trước gì; giá đặc biệt lưu thưa thành khoảng ghi đè. Đổi lại "ngày nào trống" phải tính từ các khoảng, và MySQL không có tính năng này.
 - Chọn mỗi ngày một dòng khi giá, trạng thái đổi theo ngày và cần hiện lịch tháng; chọn khoảng khi chủ yếu chặn trùng (phòng họp, xe thuê).
 :::
@@ -258,7 +258,7 @@ UPDATE có điều kiện `status = 'OPEN'` an toàn khi đồng thời (transac
 
 **Đề bài.** Sự kiện có giờ bắt đầu, kết thúc, có thể lặp hằng ngày, hằng tuần; màn hình chính là "sự kiện của tôi tuần này". Người dùng ở nhiều múi giờ, sự kiện có thể lặp vô hạn.
 
-Slide đề xuất **sinh sẵn khung giờ** vào bảng `time_slots` (giờ địa phương bắt đầu, kết thúc, múi giờ). Còn thiếu ba thứ:
+Một đề xuất hay gặp là **sinh sẵn khung giờ** vào bảng `time_slots` (giờ địa phương bắt đầu, kết thúc, múi giờ). Còn thiếu ba thứ:
 
 - **Quy tắc lặp** (RRULE của iCalendar, ví dụ `'FREQ=WEEKLY;BYDAY=MO'`) để sinh tiếp khi hết cửa sổ.
 - **Ngoại lệ**: buổi bị dời hay huỷ.
@@ -324,7 +324,7 @@ Lịch lặp định nghĩa theo giờ địa phương ("9 giờ thứ Hai ở B
 
 **Đề bài.** Một bài viết nhiều tag. Hai truy vấn: (1) tag của một bài, (2) bài có một tag; (1) chạy nhiều hơn hẳn. Giả định 300.000 bài, 2.000 tag, 4 tag mỗi bài, một tag phổ biến (20% số bài).
 
-Slide nêu hai lời giải: bảng N–N `post_tag`, và (PostgreSQL) cột `tags text[]` với GIN (inverted index: từ mỗi giá trị trỏ ngược về các dòng chứa nó). Lab dựng cả hai trên cùng dữ liệu: đọc tag của một bài 0,01 ms (mảng) so với 0,07 ms (N–N); đổi tên tag phổ biến 297 ms (mảng, viết lại 60.472 dòng) so với 2 ms (N–N, sửa một dòng). GIN chỉ phát huy khi lọc theo nhiều tag.
+Có hai lời giải hay gặp: bảng N–N `post_tag`, và (PostgreSQL) cột `tags text[]` với GIN (inverted index: từ mỗi giá trị trỏ ngược về các dòng chứa nó). Lab dựng cả hai trên cùng dữ liệu: đọc tag của một bài 0,01 ms (mảng) so với 0,07 ms (N–N); đổi tên tag phổ biến 297 ms (mảng, viết lại 60.472 dòng) so với 2 ms (N–N, sửa một dòng). GIN chỉ phát huy khi lọc theo nhiều tag.
 
 ::::deep[Bảng đo N–N và mảng + GIN trên 300.000 bài]
 | Truy vấn | N–N (`post_tag` + `tag`) | Mảng `tags` + GIN |
@@ -384,14 +384,14 @@ SELECT sum(clicks) FROM click_per_minute WHERE minute >= now() - interval '24 ho
 ::::
 
 :::pitfall[HyperLogLog đếm số phần tử khác nhau, không đếm tổng click]{level=mid}
-Slide xếp HyperLogLog vào nhóm ước lượng cho bài tổng click, nhưng HLL giải bài khác: **đếm số giá trị khác nhau** (bao nhiêu người đã click) với vài KB bộ nhớ, sai số khoảng 1%. Tổng click là bộ đếm cộng dồn, cộng chính xác theo phút đã rẻ. Đếm khác nhau mới đắt: lab `count(DISTINCT user_id)` trên 2 triệu click mất 384 ms và không cộng dồn được giữa các phút; sketch HLL (Redis `PFADD`/`PFCOUNT`, extension `hll`) thì gộp được.
+Hay gặp cách xếp HyperLogLog vào nhóm ước lượng cho bài tổng click, nhưng HLL giải bài khác: **đếm số giá trị khác nhau** (bao nhiêu người đã click) với vài KB bộ nhớ, sai số khoảng 1%. Tổng click là bộ đếm cộng dồn, cộng chính xác theo phút đã rẻ. Đếm khác nhau mới đắt: lab `count(DISTINCT user_id)` trên 2 triệu click mất 384 ms và không cộng dồn được giữa các phút; sketch HLL (Redis `PFADD`/`PFCOUNT`, extension `hll`) thì gộp được.
 :::
 
 ## Tổng kết: "tận dụng JSON" nên hiểu thế nào
 
 **Ý chính:** JSON hợp với dữ liệu đọc cùng nhau, ít ràng buộc, cấu trúc hay đổi; dữ liệu cần ràng buộc, JOIN hay đổi tên thì để thành cột hoặc bảng.
 
-Slide chốt ba ý: tận dụng JSON; chuẩn hoá *và* phi chuẩn hoá; sinh sẵn khung thời gian khi cần truy vấn theo thời điểm. Hai ý sau đứng vững, ý đầu nên thu hẹp.
+Ba ý hay được chốt: tận dụng JSON; chuẩn hoá *và* phi chuẩn hoá; sinh sẵn khung thời gian khi cần truy vấn theo thời điểm. Hai ý sau đứng vững, ý đầu nên thu hẹp.
 
 - **Hợp với JSON:** bản dịch hiển thị, thuộc tính mở rộng, payload đối tác.
 - **Không hợp:** tag có vòng đời, tiền, trạng thái quy trình (cần cập nhật từng phần, ràng buộc).
@@ -501,7 +501,7 @@ Hợp khi tag gần như bất biến và đọc chiếm đa số.
 
 ### Senior
 
-:::interview[Slide đề xuất đổi cột thứ tự sang float khi hết chỗ giữa hai số nguyên. Bạn review thế nào?]{level=senior}
+:::interview[Có đề xuất đổi cột thứ tự sang float khi hết chỗ giữa hai số nguyên. Bạn review thế nào?]{level=senior}
 **Float chỉ thêm khoảng 40–50 lần chia đôi ở cùng một chỗ (52 bit định trị), sau đó thứ tự hỏng âm thầm.**
 
 Đề xuất: phát hiện hết khe rồi đánh số lại trong transaction, hoặc khoá chuỗi theo collation "C" với unique constraint và job cân bằng lại.

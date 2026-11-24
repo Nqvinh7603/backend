@@ -15,7 +15,7 @@ tags: [jpa, entity-relationships, mapped-by, owning-side, cascade, many-to-many]
 
 :::summary
 - The FK goes on the "many" side; for one-to-one, on the dependent table with `UNIQUE`; many-to-many needs a join table.
-- Owning side = the FK holder (`@JoinColumn`/`@JoinTable`); the `mappedBy` side is the inverse side. The slides have it backwards.
+- Owning side = the FK holder (`@JoinColumn`/`@JoinTable`); the `mappedBy` side is the inverse side. It's often described backwards.
 - Trap #1: change only the `mappedBy` side and the FK stays `null`. Use helper methods that update both sides.
 - Make every association LAZY and fetch deliberately when needed.
 - Cascade `ALL`/`orphanRemoval` only for true composition (the child can't live without its parent); never on `@ManyToMany`.
@@ -35,7 +35,7 @@ A Java relationship must match a **foreign key** (FK, a column pointing at anoth
 | n-n | A join table | Two FK columns |
 
 ### Owning side and mappedBy
-The **owning side** holds the FK (`@JoinColumn`, `@JoinTable`); Hibernate only looks there to write the column. The side with **`mappedBy`** is the inverse side, for navigation only. The slides have it backwards.
+The **owning side** holds the FK (`@JoinColumn`, `@JoinTable`); Hibernate only looks there to write the column. The side with **`mappedBy`** is the inverse side, for navigation only. It's often described backwards.
 
 ```mermaid
 flowchart TD
@@ -91,7 +91,7 @@ Cascade `ALL`/**`orphanRemoval`** only for true composition (a child can't live 
 
 **Key idea:** relationships in Java must match the foreign keys in the database; JPA needs to know which side holds the FK so it can write that column.
 
-After this: [part 3](/en/posts/jpa-anh-xa-e-learning-va-json) applies these mappings to the course's real E-Learning schema and deals with JSON recursion, [part 4](/en/posts/jpa-persistence-context-va-n-plus-1) covers the persistence context and N+1, and [part 5](/en/posts/orm-va-jpa-phan-2) covers JPQL, `@Transactional` and locking.
+After this: [part 3](/en/posts/jpa-anh-xa-e-learning-va-json) applies these mappings to a real E-Learning schema and deals with JSON recursion, [part 4](/en/posts/jpa-persistence-context-va-n-plus-1) covers the persistence context and N+1, and [part 5](/en/posts/orm-va-jpa-phan-2) covers JPQL, `@Transactional` and locking.
 
 ### 1.1. Entities, attributes, relationships
 
@@ -156,14 +156,14 @@ erDiagram
 
 Student-Course is fundamentally many-to-many, but it needs extra data (enrolment date, payment, progress), so the join table becomes its own entity, `Enrollment` (what most real systems do).
 
-### 1.3. Owning side and mappedBy (the slides get this backwards)
+### 1.3. Owning side and mappedBy (often described backwards)
 
 **Key idea:** the owning side is the entity holding the FK (with `@JoinColumn`, or `@JoinTable` for many-to-many); Hibernate only looks at this side when writing the FK column. The side declaring `mappedBy` is the inverse side, there purely for navigation in Java.
 
 The value of `mappedBy` is the **Java field name** on the other entity, not a column name.
 
 :::pitfall[Changes made only on the `mappedBy` side are not written to the database]{level=mid}
-The slides describe `mappedBy` as "marks the entity that owns the relationship (the one without the foreign key)". The part about the FK location is right, but **the terminology is reversed**: per the JPA spec the `mappedBy` side is the *inverse* side and the FK holder is the *owning* side.
+`mappedBy` is often described as "marks the entity that owns the relationship (the one without the foreign key)". The part about the FK location is right, but **the terminology is reversed**: per the JPA spec the `mappedBy` side is the *inverse* side and the FK holder is the *owning* side.
 
 Getting this wrong leads to a classic bug: calling `teacher.getCourses().add(course)` without `course.setTeacher(teacher)` leaves `teacher_id` as `null`.
 :::
@@ -209,7 +209,7 @@ public class UserProfile {
 
 - `@JoinColumn(name = "user_id")` on `UserProfile`: the owning side, holding the FK to `users`. `mappedBy = "user"` on `User`: the inverse side.
 - `CascadeType.ALL`: every operation on `User` propagates to `UserProfile`, which is reasonable because the profile belongs to the user.
-- The slides use `FetchType.EAGER`. EAGER is indeed the default for `@OneToOne` and `@ManyToOne`, but you should **always set LAZY** and fetch when needed (see [part 4 of the series](/en/posts/jpa-persistence-context-va-n-plus-1)).
+- Many examples use `FetchType.EAGER`. EAGER is indeed the default for `@OneToOne` and `@ManyToOne`, but you should **always set LAZY** and fetch when needed (see [part 4 of the series](/en/posts/jpa-persistence-context-va-n-plus-1)).
 - Senior tip: with `@MapsId`, `user_profiles.user_id` is both PK and FK: no separate id column or index, and you look up a profile with `findById(userId)`.
 
 ::::deep[Why the inverse side of a @OneToOne is still loaded eagerly]
@@ -261,7 +261,7 @@ public class Course {
 - **`orphanRemoval = true`** is not the same as `CascadeType.REMOVE`: it deletes a child once it's **removed from the collection**; `REMOVE` deletes children only when the **parent is deleted**. Use it for true composition (`Order` and `OrderLine`).
 
 :::tradeoff[Cascade `ALL` vs only `PERSIST`/`MERGE` on `@OneToMany`]{level=mid}
-The slides use `CascadeType.ALL` on `Teacher.courses`. But `ALL` includes `REMOVE`: deleting a teacher **deletes every course**, and if courses cascade to enrolments, student data goes too.
+Many examples use `CascadeType.ALL` on `Teacher.courses`. But `ALL` includes `REMOVE`: deleting a teacher **deletes every course**, and if courses cascade to enrolments, student data goes too.
 
 For important business data you usually cascade only `PERSIST`/`MERGE`, or nothing. `ALL` (with `orphanRemoval`) only fits true composition, where the child can't exist without its parent (`Order` and `OrderLine`).
 :::
@@ -274,7 +274,7 @@ For important business data you usually cascade only `PERSIST`/`MERGE`, or nothi
 
 **Key idea:** the owning side gets `@ManyToMany` + `@JoinTable`, the other side `mappedBy`. Use a `Set`, never cascade removals, and promote the join table to an entity once it needs extra columns.
 
-The slides use `User` - `Address` (a person lives at many addresses, an address houses many people); the pet project uses `Course` - `Tag`.
+The classic example is `User` - `Address` (a person lives at many addresses, an address houses many people); the pet project uses `Course` - `Tag`.
 
 ```java
 @Entity
@@ -349,12 +349,12 @@ public class Enrollment {
 
 ## Exercises
 
-This lesson's relationship-mapping exercise works on the full E-Learning schema, so its solution lives in [part 3, Exercise 4](/en/posts/jpa-anh-xa-e-learning-va-json). The exercises on entities, repositories and CRUD are in [part 1](/en/posts/orm-va-jpa).
+The relationship-mapping exercise works on the full E-Learning schema, so its solution lives in [part 3, Exercise 4](/en/posts/jpa-anh-xa-e-learning-va-json). The exercises on entities, repositories and CRUD are in [part 1](/en/posts/orm-va-jpa).
 
-### Further reading from the slides
+### Further reading
 
-::::deep[Three topics the slides suggest reading up on]
-The slides suggest reading up on entity relationships (section 1), Spring **filters** (servlet filters that run before the DispatcherServlet, used for logging, trace ids and authentication) and **Dependency Injection** (see [IoC and Dependency Injection](/en/posts/ioc-va-dependency-injection)).
+::::deep[Three topics worth reading up on]
+Read up on entity relationships (section 1), Spring **filters** (servlet filters that run before the DispatcherServlet, used for logging, trace ids and authentication) and **Dependency Injection** (see [IoC and Dependency Injection](/en/posts/ioc-va-dependency-injection)).
 ::::
 
 ## Remember

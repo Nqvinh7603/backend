@@ -225,8 +225,8 @@ Dates and times need a convention too: instants as RFC 3339 strings in UTC (`"20
 - **Nouns, not verbs**: the HTTP method is already the verb. `POST /orders`, not `POST /createOrder`.
 - **Plural nouns**: `/users`, `/users/34`. The collection and its items share one root.
 - **Version it**: `/api/v1/...`.
-- **kebab-case in paths** (the slides call it "slug-case"): `/course-categories`. URLs can be case-sensitive, so lowercase with hyphens is safest.
-- **snake_case in JSON bodies**: *the course's convention*, not a REST rule. Google and many Java shops use camelCase; Stripe and GitHub use snake_case. What matters is **consistency across the whole system**. Jackson: `spring.jackson.property-naming-strategy=SNAKE_CASE`.
+- **kebab-case in paths** (also called "slug-case"): `/course-categories`. URLs can be case-sensitive, so lowercase with hyphens is safest.
+- **snake_case in JSON bodies**: *this post's convention*, not a REST rule. Google and many Java shops use camelCase; Stripe and GitHub use snake_case. What matters is **consistency across the whole system**. Jackson: `spring.jackson.property-naming-strategy=SNAKE_CASE`.
 
 :::tradeoff[Soft delete with DELETE or PATCH a status]{level=mid}
 Using `DELETE /users/34` to *disable* a user (a soft delete) is fine if, from the client's point of view, the resource disappears (a later GET returns 404). If disabled users must still be readable, `PATCH /users/34` with `{"status": "DISABLED"}` is more honest.
@@ -234,7 +234,7 @@ Using `DELETE /users/34` to *disable* a user (a soft delete) is fine if, from th
 
 A non-CRUD action becomes a sub-resource: `POST /v1/orders/145/cancel`. For sorting, use `sort=price,-name`, not `+price`.
 
-::::deep[URL examples and two bugs in the slides' sort example]
+::::deep[URL examples and two common bugs in sort examples]
 | Action | Request |
 | --- | --- |
 | Create an order | `POST /order-service/v1/orders` |
@@ -245,7 +245,7 @@ A non-CRUD action becomes a sub-resource: `POST /v1/orders/145/cancel`. For sort
 | A non-CRUD action | `POST /v1/orders/145/cancel` or `POST /v1/orders/145/cancellation` |
 
 :::pitfall[A + in a query string decodes to a space]{level=mid}
-**A bug in one of the slide examples**: `?sort=+price,-name`. In a query string `+` decodes to a **space** (form-encoding rules), so the server receives `" price"`. A literal `+` has to be encoded as `%2B`. Safer: `sort=price,-name`, `sort=price:asc,name:desc` (the slides' other example), or the Spring Data style `sort=price,asc&sort=name,desc`.
+**A common bug in sort examples**: `?sort=+price,-name`. In a query string `+` decodes to a **space** (form-encoding rules), so the server receives `" price"`. A literal `+` has to be encoded as `%2B`. Safer: `sort=price,-name`, `sort=price:asc,name:desc`, or the Spring Data style `sort=price,asc&sort=name,desc`.
 
 A second bug: `/users?sort=+price,-name?offset=0&limit=10` contains **two `?`**. Only the first starts the query string; later parameters are joined with `&` (`?sort=price,-name&offset=0&limit=10`). Otherwise the server gets `sort` = `" price,-name?offset=0"` and no `offset` at all.
 :::
@@ -254,7 +254,7 @@ A second bug: `/users?sort=+price,-name?offset=0&limit=10` contains **two `?`**.
 ### 2.7. Pagination
 
 :::tradeoff[Offset vs cursor (keyset) pagination]{level=senior}
-The slides show `page/size` and `offset/limit`; both are **offset pagination** and translate to `LIMIT 10 OFFSET 1000` in SQL. The problems:
+The two common styles are `page/size` and `offset/limit`; both are **offset pagination** and translate to `LIMIT 10 OFFSET 1000` in SQL. The problems:
 
 - The database still reads and throws away the first 1000 rows, so deep pages get slower and slower.
 - Rows inserted or deleted between two calls cause items to be duplicated or skipped.
@@ -294,7 +294,7 @@ Always **cap `size`** (say, 100) so a client can't pull the whole table.
 | Media type | `Accept: application/vnd.example.v2+json` | Closest to the spirit of HTTP | Complex, rarely used |
 | Query | `?version=2` | Simple | Easily confused with filters |
 
-URI versioning is the most common choice and the one the course uses. The **compatibility policy** matters more:
+URI versioning is the most common choice and the one this post uses. The **compatibility policy** matters more:
 
 - Adding fields or endpoints: compatible (clients must ignore unknown fields).
 - Renaming, removing, retyping or changing meaning: a breaking change, needs a new version.
@@ -439,13 +439,13 @@ The above is **package-by-layer**. As a project grows, many teams move to **pack
 
 ## Exercises
 
-The exercises revolve around the course's pet project: an **online-course (E-Learning) platform**. Going by the schema from the practice session, it has learners (`user`), teachers and admins (two separate tables), courses → chapters → lessons (typed VIDEO/PDF/DOCX/SLIDE, ordered), enrolments with a rating and review, and per-lesson progress (START/PROCESSING/DONE). The full schema and its queries are in [SQL exercises on the E-Learning database](/en/posts/bai-tap-sql-e-learning).
+The exercises revolve around a pet project: an **online-course (E-Learning) platform**. It has learners (`user`), teachers and admins (two separate tables), courses → chapters → lessons (typed VIDEO/PDF/DOCX/SLIDE, ordered), enrolments with a rating and review, and per-lesson progress (START/PROCESSING/DONE). The full schema and its queries are in [SQL exercises on the E-Learning database](/en/posts/bai-tap-sql-e-learning).
 
-Don't mix it up: the [Backend practice](/en/posts/pet-project-thuc-hanh) series analyses a **hotel booking** system, *the instructor's worked example* of going from requirements to data and API design. Below I apply the same method to E-Learning.
+Don't mix it up: the [Backend practice](/en/posts/pet-project-thuc-hanh) series analyses a **hotel booking** system, *a worked example* of going from requirements to data and API design. Below I apply the same method to E-Learning.
 
 ### Exercise 1: Bootstrap a Spring Boot project with a "hello" API
 
-**Task (paraphrased):** create a Spring Boot project for the pet project, push it to Git, and add an endpoint that returns a welcome string for the online-course project.
+**Task:** create a Spring Boot project for the pet project, push it to Git, and add an endpoint that returns a welcome string for the online-course project.
 
 ::::deep[Solution to exercise 1: Spring Initializr, HelloController and pushing to Git]
 Generate the project with Spring Initializr (Java 21, Spring Web):
@@ -490,7 +490,7 @@ git push -u origin main
 
 ### Exercise 2: Define every URL of the pet project and echo the input
 
-**Task (paraphrased):** define all the REST endpoints from the pet project's features. No real logic yet: each endpoint returns the body or parameters it received, or `null` if there are none. The point is to lock down the API contract before writing business code.
+**Task:** define all the REST endpoints from the pet project's features. No real logic yet: each endpoint returns the body or parameters it received, or `null` if there are none. The point is to lock down the API contract before writing business code.
 
 Two decisions worth remembering: progress and reviews use `PUT` (idempotent, so retries can't create duplicates), and the `/me/...` routes take the learner from the token instead of a `user_id` in the URL.
 
@@ -574,7 +574,7 @@ With `spring.jackson.property-naming-strategy=SNAKE_CASE`, the `teacherId` field
 
 ### Exercise 3: Push an empty folder structure with `.gitkeep`
 
-**Task (paraphrased):** create the project's packages up front (controller, dto, service, repository, entity, config...) and push them to Git before they contain any code.
+**Task:** create the project's packages up front (controller, dto, service, repository, entity, config...) and push them to Git before they contain any code.
 
 :::til[.gitkeep is a convention, not a Git feature]{level=junior}
 Git tracks **files**, not directories, so empty folders never get committed. `.gitkeep` is just an empty file, by convention, that keeps the folder alive.

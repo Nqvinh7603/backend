@@ -11,7 +11,7 @@ tags: [left-join, group-by-having, window-functions, normalization, sargable]
 
 > Cụm bài **Thực hành backend**: [1. Yêu cầu và thiết kế dữ liệu](/posts/pet-project-thuc-hanh) · [2. API và chống overbooking](/posts/pet-project-api-va-trien-khai) · [3. Ôn tập phỏng vấn](/posts/pet-project-thuc-hanh-phan-2) · [4. Đệ quy và sắp xếp](/posts/bai-tap-de-quy-va-sap-xep) · **5. Bài tập SQL** · [6. SQL trên database E-Learning](/posts/bai-tap-sql-e-learning)
 
-Bài này ôn nhanh phần database của buổi thực hành rồi giải 15 câu SQL trên database thư viện; ở nhiều câu đáp án gốc sai và mình ghi rõ sai ở đâu, vì sao. Làm xong, bạn viết được JOIN, GROUP BY/HAVING đúng và nhận ra ba bẫy hay gặp: LEFT JOIN, `COUNT` và điều kiện không dùng được index. Lý thuyết đầy đủ ở các bài [Database](/posts/database); bộ 9 câu trên database E-Learning (rating, tiến độ học, tài khoản bị khoá) ở [phần 6](/posts/bai-tap-sql-e-learning).
+Bài này ôn nhanh phần database rồi giải 15 câu SQL trên database thư viện; ở nhiều câu, mình chỉ ra lời giải hay gặp sai ở đâu, vì sao. Làm xong, bạn viết được JOIN, GROUP BY/HAVING đúng và nhận ra ba bẫy hay gặp: LEFT JOIN, `COUNT` và điều kiện không dùng được index. Lý thuyết đầy đủ ở các bài [Database](/posts/database); bộ 9 câu trên database E-Learning (rating, tiến độ học, tài khoản bị khoá) ở [phần 6](/posts/bai-tap-sql-e-learning).
 
 :::summary
 - Thứ tự logic của SELECT: FROM/JOIN → WHERE → GROUP BY → HAVING → SELECT → DISTINCT → ORDER BY → LIMIT.
@@ -242,7 +242,7 @@ Lấy các dòng có giá lớn nhất và nhỏ nhất (giữ cả các dòng �
 **Câu 6. Tổng số sách mà tất cả các nhà xuất bản đã xuất bản.**
 
 ::::deep[Lời giải câu 6: một con số tổng]
-Đề gốc ghi câu này gần như trùng câu 2; mình hiểu là *một con số tổng*:
+Đề câu này gần như trùng câu 2; mình hiểu là *một con số tổng*:
 
 ```sql
 SELECT COUNT(*) AS total_books FROM book WHERE pub_id IS NOT NULL;
@@ -264,7 +264,7 @@ WHERE EXISTS (
 );
 ```
 
-Đính chính: đáp án gốc so `due_date >= date_out`. Điều kiện này gần như luôn đúng (hạn trả luôn sau ngày mượn) nên không nói gì về việc trễ hạn. "Không trễ" phải so **ngày trả thực tế** với hạn trả.
+Bẫy hay gặp: so `due_date >= date_out`. Điều kiện này gần như luôn đúng (hạn trả luôn sau ngày mượn) nên không nói gì về việc trễ hạn. "Không trễ" phải so **ngày trả thực tế** với hạn trả.
 ::::
 
 **Câu 8. Thành viên đã mượn sách và số sách đã mượn, giảm dần.**
@@ -278,7 +278,7 @@ GROUP BY m.card_no
 ORDER BY total_borrowed DESC;
 ```
 
-Đính chính: đáp án gốc dùng `LEFT JOIN` (lấy cả người chưa mượn, trái với đề) và thiếu `ORDER BY`.
+Bẫy hay gặp: dùng `LEFT JOIN` (lấy cả người chưa mượn, trái với đề) và quên `ORDER BY`.
 
 `SELECT m.*` với `GROUP BY m.card_no` hợp lệ trong MySQL vì các cột phụ thuộc hàm vào khoá chính (biết khoá chính là biết đúng một giá trị của mỗi cột).
 ::::
@@ -308,7 +308,7 @@ GROUP BY m.card_no, m.name
 HAVING COUNT(*) >= 2;
 ```
 
-Đáp án gốc viết `LEFT JOIN` rồi lọc `WHERE b.type = ...`. Điều kiện trên bảng bên phải biến LEFT JOIN thành INNER JOIN, nên viết thẳng INNER JOIN cho rõ ý.
+Lời giải hay gặp viết `LEFT JOIN` rồi lọc `WHERE b.type = ...`. Điều kiện trên bảng bên phải biến LEFT JOIN thành INNER JOIN, nên viết thẳng INNER JOIN cho rõ ý.
 
 `HAVING alias >= 2` chỉ chạy trên MySQL; viết `HAVING COUNT(*) >= 2` thì chạy mọi nơi.
 ::::
@@ -324,7 +324,7 @@ JOIN book b ON b.book_id = i.book_id
 WHERE i.return_date IS NULL;
 ```
 
-Đính chính: đáp án gốc chỉ lọc `due_date < NOW()` mà không kiểm tra **chưa trả**, nên sách đã trả từ lâu vẫn hiện là "quá hạn". `GREATEST(..., 0)` để sách chưa đến hạn có số ngày quá hạn bằng 0 thay vì số âm.
+Bẫy hay gặp: chỉ lọc `due_date < NOW()` mà không kiểm tra **chưa trả**, nên sách đã trả từ lâu vẫn hiện là "quá hạn". `GREATEST(..., 0)` để sách chưa đến hạn có số ngày quá hạn bằng 0 thay vì số âm.
 ::::
 
 **Câu 12. Sách chưa trả và quá hạn hơn 7 ngày, kèm nhà xuất bản.**

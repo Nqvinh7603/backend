@@ -1,6 +1,6 @@
 ---
 title: "Thiết kế news feed kiểu Threads: push, pull, hybrid và người nổi tiếng"
-description: "Case study mạng xã hội microblogging 500 triệu user: yêu cầu, ước lượng có phép tính (và sửa số liệu sai trong slide), API, data model trên ScyllaDB, so sánh fan-out khi ghi và khi đọc, mô hình lai cho celebrity, theo dõi user hoạt động, bộ đếm reaction, bài trending và cách trình bày trong 45 phút."
+description: "Case study mạng xã hội microblogging 500 triệu user: yêu cầu, ước lượng có phép tính (và các con số sai hay gặp), API, data model trên ScyllaDB, so sánh fan-out khi ghi và khi đọc, mô hình lai cho celebrity, theo dõi user hoạt động, bộ đếm reaction, bài trending và cách trình bày trong 45 phút."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -12,7 +12,7 @@ tags: [news-feed, fan-out, case-study, scylladb, redis, kafka]
 News feed là đề system design kinh điển vì nó buộc bạn chọn giữa ghi đắt và đọc đắt. Bài này đi đủ các bước của một buổi phỏng vấn cho một mạng xã hội kiểu Threads: từ yêu cầu, phép tính, tới mô hình lai push/pull và các chi tiết như celebrity, user không hoạt động, bộ đếm like. Đọc trước bài [URL shortener](/posts/thiet-ke-url-shortener) nếu muốn xem khung trình bày 45 phút đầy đủ.
 
 :::summary
-- Quy mô: 50M DAU, 50M bài/ngày (~580/giây), đọc feed ~6K/giây trung bình, đỉnh ~30K. Slide ghi "1 QPS bình thường, 5M QPS đỉnh" là sai.
+- Quy mô: 50M DAU, 50M bài/ngày (~580/giây), đọc feed ~6K/giây trung bình, đỉnh ~30K. Con số hay gặp "1 QPS bình thường, 5M QPS đỉnh" là sai.
 - **Push** (fan-out khi ghi): chép post id vào hộp thư (inbox) của từng follower. Đọc nhanh, ghi đắt, chết với celebrity 100 triệu follower.
 - **Pull** (fan-out khi đọc): lúc mở feed mới gom bài từ outbox của những người mình theo dõi. Ghi rẻ, đọc chậm và phức tạp.
 - **Hybrid**: push cho người thường, pull cho celebrity, trộn lúc đọc. Chỉ push cho user còn hoạt động.
@@ -116,20 +116,20 @@ Phi chức năng: trả feed **dưới 100 ms**; bài mới xuất hiện ở fe
 
 **Ý chính:** ghi bài ít (~580/giây), đọc feed nhiều hơn 10 lần, và thứ đắt nhất là fan-out: 50M bài × 200 follower = 10 tỷ lần ghi inbox mỗi ngày.
 
-Giả định thêm (nói rõ khi phỏng vấn): mỗi DAU mở feed 10 lần/ngày, trung bình 200 follower, bài 3 KB (slide cho, khá rộng rãi với bài chỉ có chữ), comment 500 byte.
+Giả định thêm (nói rõ khi phỏng vấn): mỗi DAU mở feed 10 lần/ngày, trung bình 200 follower, bài 3 KB (khá rộng rãi với bài chỉ có chữ), comment 500 byte.
 
 - **Đăng bài**: 5 × 10⁷ / 10⁵ ≈ **500–580/giây**, đỉnh ×3 ≈ 1,7K/giây.
 - **Comment**: 10 × 50M = 500M/ngày ≈ **5,8K/giây**.
 - **Đọc feed**: 50M × 10 = 5 × 10⁸/ngày ≈ **5,8K/giây**, đỉnh ×5 ≈ **30K/giây**. Mỗi lần đọc còn kéo 20 bài, tức ~600K lần đọc bài/giây lúc đỉnh, phải phục vụ từ cache.
 - **Fan-out nếu push hết**: 5 × 10⁷ × 200 = 10¹⁰ lần ghi inbox/ngày ≈ **116K/giây**. Chỉ push cho user hoạt động (giả sử 20% follower) còn ~23K/giây.
-- **Lưu trữ 5 năm**: mỗi bài kèm comment = 3 + 10 × 0,5 = 8 KB; 8 KB × 5 × 10⁷ × 1.825 ngày ≈ **730 TB** (slide làm tròn 2.000 ngày ra 800 TB); ×3 replica ≈ 2,2 PB.
+- **Lưu trữ 5 năm**: mỗi bài kèm comment = 3 + 10 × 0,5 = 8 KB; 8 KB × 5 × 10⁷ × 1.825 ngày ≈ **730 TB** (làm tròn 2.000 ngày thì ra 800 TB); ×3 replica ≈ 2,2 PB.
 - **Cache bài 7 ngày**: 3 KB × 5 × 10⁷ × 7 ≈ **1 TB**, một cụm Redis vài chục node.
 - **Cache feed**: mỗi user giữ 200 post id × 8 byte ≈ 1,6 KB; 50M DAU ≈ **80 GB** (thêm overhead cấu trúc Redis có thể gấp vài lần).
 
-:::pitfall[Throughput trên slide không khớp với chính đề bài]{level=mid}
-Slide ghi "bình thường 1 QPS, đỉnh 5M QPS". 1 QPS là quá nhỏ cho 50M DAU; 5M QPS nghĩa là cả 50M DAU cùng làm mới feed mỗi 10 giây. Hãy tự tính từ DAU và số lần mở feed như trên, rồi nhân hệ số đỉnh 3–5. Người phỏng vấn đánh giá cách suy ra con số, không phải con số đúng tuyệt đối.
+:::pitfall[Throughput hay gặp không khớp với chính đề bài]{level=mid}
+Hay gặp con số "bình thường 1 QPS, đỉnh 5M QPS". 1 QPS là quá nhỏ cho 50M DAU; 5M QPS nghĩa là cả 50M DAU cùng làm mới feed mỗi 10 giây. Hãy tự tính từ DAU và số lần mở feed như trên, rồi nhân hệ số đỉnh 3–5. Người phỏng vấn đánh giá cách suy ra con số, không phải con số đúng tuyệt đối.
 
-Slide cũng ghi "500 B/post" ở dòng thứ hai, thật ra là 500 byte mỗi **comment** (công thức `3 + 0,5 × 10` cho thấy vậy).
+Dòng "500 B/post" đi kèm thật ra là 500 byte mỗi **comment** (công thức `3 + 0,5 × 10` cho thấy vậy).
 :::
 
 ## 3. API và data model
@@ -162,7 +162,7 @@ CREATE TABLE followers (user_id bigint, follower_id bigint, PRIMARY KEY (user_id
 CREATE TABLE following (user_id bigint, followee_id bigint, PRIMARY KEY (user_id, followee_id));
 ```
 
-Slide có cột `order` trong bảng Feed; dùng `post_id` kiểu Snowflake làm clustering key thì thứ tự có sẵn và không cần cột riêng. User và gói dịch vụ để ở PostgreSQL.
+Hay gặp thiết kế có cột `order` trong bảng Feed; dùng `post_id` kiểu Snowflake làm clustering key thì thứ tự có sẵn và không cần cột riêng. User và gói dịch vụ để ở PostgreSQL.
 
 :::pitfall[Một partition feed lớn vô hạn]{level=senior}
 `feed` partition theo `user_id` và chỉ thêm, không bớt. Sau vài năm, user theo dõi nhiều người có partition hàng chục MB, đọc chậm và gây áp lực compaction. Giữ TTL (ví dụ 30 ngày, vì user chỉ quan tâm 7 ngày), hoặc cắt bớt định kỳ. Tương tự, `followers` của celebrity 100M dòng là một partition khổng lồ: chia thêm bucket `(user_id, bucket)`.
@@ -185,7 +185,7 @@ Slide có cột `order` trong bảng Feed; dùng `post_id` kiểu Snowflake làm
 | Unfollow | phải dọn bài cũ trong inbox | tự đúng |
 | Theo dõi chủ đề (tech, travel) | phải fan-out theo cả chủ đề | dễ thêm nguồn |
 
-Slide kết luận "chọn pull vì dễ mở rộng", rồi thiết kế cuối cùng lại là lai. Mình nói thẳng: **chọn lai**, vì pull thuần không đạt 100 ms khi user theo dõi 500 người.
+Hay gặp kết luận "chọn pull vì dễ mở rộng", rồi thiết kế cuối cùng lại là lai. Mình nói thẳng: **chọn lai**, vì pull thuần không đạt 100 ms khi user theo dõi 500 người.
 
 ```mermaid
 flowchart LR
@@ -287,7 +287,7 @@ flowchart TB
   FB --> REL
 ```
 
-Về chỗ lưu quan hệ follow: slide dùng graph database (Neo4j). Cho feed, chỉ cần tra một bước "ai theo dõi A" và "A theo dõi ai", hai bảng kề (`followers`, `following`) trên ScyllaDB là đủ và dễ mở rộng hơn. Graph DB đáng giá khi cần gợi ý "bạn của bạn" nhiều bước.
+Về chỗ lưu quan hệ follow: nhiều thiết kế dùng graph database (Neo4j). Cho feed, chỉ cần tra một bước "ai theo dõi A" và "A theo dõi ai", hai bảng kề (`followers`, `following`) trên ScyllaDB là đủ và dễ mở rộng hơn. Graph DB đáng giá khi cần gợi ý "bạn của bạn" nhiều bước.
 
 ::::deep[Các tình huống lỗi và cách hệ thống phản ứng]
 | Sự cố | Ảnh hưởng | Phản ứng |
@@ -311,11 +311,11 @@ Về chỗ lưu quan hệ follow: slide dùng graph database (Neo4j). Cho feed, 
 5. **35–42**: bộ đếm, thông báo, trending, các sự cố.
 6. **42–45**: ba quyết định chính: hybrid fan-out, feed chỉ lưu id rồi hydrate, chỉ push cho user hoạt động.
 
-Quy ước vẽ sơ đồ và mẹo trình bày có ở bài [URL shortener](/posts/thiet-ke-url-shortener). Bài tập về nhà của buổi này (thiết kế hệ thống chat kiểu Discord) có lời giải riêng ở bài [thiết kế hệ thống chat](/posts/thiet-ke-he-thong-chat-discord).
+Quy ước vẽ sơ đồ và mẹo trình bày có ở bài [URL shortener](/posts/thiet-ke-url-shortener). Bài tập tiếp theo (thiết kế hệ thống chat kiểu Discord) có lời giải riêng ở bài [thiết kế hệ thống chat](/posts/thiet-ke-he-thong-chat-discord).
 
 ## Ghi nhớ
 
-- Tự tính được đọc feed, ghi bài và fan-out mỗi giây từ DAU, và chỉ ra chỗ slide sai.
+- Tự tính được đọc feed, ghi bài và fan-out mỗi giây từ DAU, và chỉ ra chỗ các con số hay gặp bị sai.
 - So sánh được push và pull trên sáu tiêu chí, và giải thích vì sao chọn lai.
 - Vẽ được đường ghi (feed builder) và đường đọc (trộn, hydrate) của mô hình lai.
 - Biết cách theo dõi user hoạt động mà không làm quá tải hệ thống.

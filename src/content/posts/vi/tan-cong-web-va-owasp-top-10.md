@@ -99,7 +99,7 @@ DDoS chỉ **giảm nhẹ** được: L3/L4 giao nhà cung cấp scrubbing, L7 t
 
 ### 1.1. Cơ chế và HTTPS bảo vệ tới đâu
 
-Kẻ tấn công đứng giữa (Wi-Fi công cộng, DNS bị đầu độc, proxy) đọc hoặc sửa traffic. Slide ghi giữa hai backend thì "HTTPS hoàn toàn không an toàn"; câu này nói quá. Rủi ro thật:
+Kẻ tấn công đứng giữa (Wi-Fi công cộng, DNS bị đầu độc, proxy) đọc hoặc sửa traffic. Hay gặp câu giữa hai backend thì "HTTPS hoàn toàn không an toàn"; câu này nói quá. Rủi ro thật:
 
 - Code **tắt kiểm chứng chỉ**.
 - TLS **kết thúc ở giữa**: load balancer, gateway giải mã rồi chuyển tiếp.
@@ -112,7 +112,7 @@ Kẻ tấn công đứng giữa (Wi-Fi công cộng, DNS bị đầu độc, pro
 
 ### 1.3. Chống replay
 
-Replay (phát lại) là bắt một request hợp lệ rồi gửi lại y nguyên; chữ ký **không** chặn được. Slide đề xuất "request id"; chưa đủ, vì server phải nhớ mọi id mãi mãi.
+Replay (phát lại) là bắt một request hợp lệ rồi gửi lại y nguyên; chữ ký **không** chặn được. Hay gặp đề xuất dùng "request id"; chưa đủ, vì server phải nhớ mọi id mãi mãi.
 
 Cách chuẩn, ký cả hai:
 
@@ -151,7 +151,7 @@ Ghi nonce trước khi kiểm chữ ký thì kẻ tấn công gửi request rác
 
 ### 2.1. Cơ chế
 
-Slide lấy ví dụ màn đăng nhập ghép username và password vào câu SQL. Nhập username `' OR 1=1 --`:
+Ví dụ kinh điển: màn đăng nhập ghép username và password vào câu SQL. Nhập username `' OR 1=1 --`:
 
 - dấu nháy đóng chuỗi;
 - `OR 1=1` luôn đúng;
@@ -212,7 +212,7 @@ Ba biến thể:
 - **Reflected**: nằm trong tham số URL, được phản chiếu vào trang.
 - **DOM-based**: JavaScript phía client gán dữ liệu vào `innerHTML`.
 
-Slide nói mục tiêu là trộm session cookie. Chưa đủ: script chạy với quyền của origin, **làm được mọi thứ người dùng làm**, đọc được token trong `localStorage`.
+Hay nghe nói mục tiêu là trộm session cookie. Chưa đủ: script chạy với quyền của origin, **làm được mọi thứ người dùng làm**, đọc được token trong `localStorage`.
 
 :::pitfall[Cookie HttpOnly không chặn được XSS, chỉ chặn việc đọc cookie]{level=mid}
 `HttpOnly` giấu session cookie khỏi `document.cookie`. Nhưng script vẫn gọi `fetch('/api/transfer', {method: 'POST', credentials: 'include'})` và trình duyệt tự gắn cookie. Vẫn nên bật (tốt hơn token trong `localStorage`), nhưng phòng XSS phải là output encoding và CSP.
@@ -234,7 +234,7 @@ Không "lọc ký tự nguy hiểm lúc nhập": lúc nhập chưa biết dữ l
 
 ### 3.3. Content Security Policy
 
-CSP (Content Security Policy) là header báo trình duyệt script nào được chạy. Slide mô tả nó là danh sách URL được phép: kiểu cũ. Nên dùng **strict CSP** dựa trên nonce:
+CSP (Content Security Policy) là header báo trình duyệt script nào được chạy. Nó hay được mô tả là danh sách URL được phép: kiểu cũ. Nên dùng **strict CSP** dựa trên nonce:
 
 ```text
 Content-Security-Policy: script-src 'nonce-R4nd0mPerResponse' 'strict-dynamic'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'
@@ -270,10 +270,10 @@ sequenceDiagram
 
 ### 4.2. Phòng thủ
 
-- **GET không thay đổi trạng thái** (slide gọi là "stateless GET"): nếu `GET /delete?id=5` xoá dữ liệu, một thẻ `<img>` là đủ.
+- **GET không thay đổi trạng thái** (còn gọi là "stateless GET"): nếu `GET /delete?id=5` xoá dữ liệu, một thẻ `<img>` là đủ.
 - **SameSite cookie**: `Lax` (mặc định Chrome) không gửi cookie trong POST từ site khác; `Strict` chặn cả khi bấm link.
 - **CSRF token**: gắn với session (synchronizer), hoặc nằm trong cookie và gửi lại trong header (double-submit). Trang độc không đọc được token.
-- **Lớp phụ**: kiểm header `Origin`; hỏi lại mật khẩu/OTP cho thao tác nhạy cảm (slide).
+- **Lớp phụ**: kiểm header `Origin`; hỏi lại mật khẩu/OTP cho thao tác nhạy cảm.
 
 ### 4.3. Spring Security 6 và CSRF
 
@@ -306,7 +306,7 @@ Vì token nạp trễ, SPA cần một request đầu (ví dụ `GET /api/csrf` 
 
 ## 5. DDoS và rate limiting
 
-**Ý chính:** DDoS dùng botnet (máy, điện thoại, camera IoT bị chiếm) gửi traffic từ hàng nghìn IP. Slide đúng: chỉ giảm nhẹ được; tầng mạng giao nhà cung cấp, tầng ứng dụng tự lo.
+**Ý chính:** DDoS dùng botnet (máy, điện thoại, camera IoT bị chiếm) gửi traffic từ hàng nghìn IP. Chỉ giảm nhẹ được; tầng mạng giao nhà cung cấp, tầng ứng dụng tự lo.
 
 | Tầng | Kiểu tấn công | Ai lo |
 | --- | --- | --- |
@@ -335,7 +335,7 @@ Bcrypt hay Argon2 được chỉnh để mỗi lần băm tốn cỡ 100 ms CPU 
 
 ## 6. OWASP Top 10 ánh xạ sang Java/Spring
 
-**Ý chính:** OWASP Top 10 xếp hạng mười nhóm rủi ro web phổ biến; slide không nhắc nhưng phỏng vấn hay hỏi. Bản 2021 mở đầu bằng Broken Access Control, Cryptographic Failures, Injection.
+**Ý chính:** OWASP Top 10 xếp hạng mười nhóm rủi ro web phổ biến; phỏng vấn hay hỏi. Bản 2021 mở đầu bằng Broken Access Control, Cryptographic Failures, Injection.
 
 Cách nhớ cho Spring: A01 kiểm quyền sở hữu, A03 bind tham số, A05 đừng lộ actuator, A06 quét dependency trong CI, A10 whitelist host. Một lỗi kiểm soát truy cập hay gặp là mass assignment: bind thẳng request vào entity nên client gửi thêm `role=ADMIN` là được ghi; chặn bằng form DTO.
 
@@ -427,7 +427,7 @@ Request AJAX bị 403 nghĩa là CSRF đang **hoạt động đúng**; người 
 
 ### Bài 1: Endpoint tìm kiếm user an toàn
 
-Đề (diễn giải): tìm user theo chuỗi con của username, sắp xếp theo tên hoặc ngày tạo, tăng hoặc giảm, dùng JDBC; chống injection ở cả điều kiện lẫn sắp xếp và xử lý đúng `%`, `_` người dùng nhập.
+Đề: tìm user theo chuỗi con của username, sắp xếp theo tên hoặc ngày tạo, tăng hoặc giảm, dùng JDBC; chống injection ở cả điều kiện lẫn sắp xếp và xử lý đúng `%`, `_` người dùng nhập.
 
 ::::deep[Lời giải bài 1]
 ```java

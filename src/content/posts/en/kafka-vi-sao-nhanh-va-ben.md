@@ -11,7 +11,7 @@ tags: [kafka, zero-copy, replication, in-sync-replicas, partitioning, consumer-g
 
 > **Kafka and message brokers** series: [1. Message brokers: four problems with request-response and how to choose a broker](/en/posts/message-broker-va-cach-chon) · **2. Why Kafka is fast and durable: the log, zero-copy, batching and replication** · [3. Tuning Kafka for your goal: throughput, latency, durability, availability](/en/posts/cau-hinh-kafka-theo-muc-tieu)
 
-"Kafka is fast" means **very high throughput** (hundreds of MB/s per broker), not the lowest latency. This post explains the design decisions behind that number, then fills in what the slides left empty: **why Kafka is durable** (replication, ISR, `acks`, `min.insync.replicas`). Read [post 1 on message brokers](/en/posts/message-broker-va-cach-chon) first.
+"Kafka is fast" means **very high throughput** (hundreds of MB/s per broker), not the lowest latency. This post explains the design decisions behind that number, then covers the part that often gets skipped: **why Kafka is durable** (replication, ISR, `acks`, `min.insync.replicas`). Read [post 1 on message brokers](/en/posts/message-broker-va-cach-chon) first.
 
 :::summary
 - Kafka trades a few ms of latency for throughput: it batches, waits `linger.ms`, compresses whole batches.
@@ -177,7 +177,7 @@ Typical end-to-end latency is a few ms to a few tens of ms, fine for most system
 
 "Disks are slow" is only true for **random access**. Sequential reads and writes are much faster, and the OS optimises them further (read-ahead: fetching the next chunk early; coalescing several writes into one).
 
-The slides say 3–4× faster; in practice HDDs can differ by hundreds of times (no head seeks), SSDs less but still significantly.
+A figure you often see is 3–4× faster; in practice HDDs can differ by hundreds of times (no head seeks), SSDs less but still significantly.
 
 Kafka only appends and reads sequentially from an offset: no B-tree, no in-place updates.
 
@@ -311,7 +311,7 @@ How to avoid it: provision partitions for the next 1–2 years. If you must grow
 
 Partitions spread write load across brokers, allow horizontal scaling (add brokers, move some partitions over), and are the unit of replication.
 
-Consumers sharing a `group.id` split the partitions: **each partition is assigned to exactly one consumer in the group** at a time; one consumer can own several partitions. The slides' example: consumer 1 gets P0 and P1, consumer 2 gets P2 and P3, consumer 3 gets P4.
+Consumers sharing a `group.id` split the partitions: **each partition is assigned to exactly one consumer in the group** at a time; one consumer can own several partitions. For example: consumer 1 gets P0 and P1, consumer 2 gets P2 and P3, consumer 3 gets P4.
 
 ```mermaid
 flowchart LR
@@ -344,7 +344,7 @@ A **rebalance** is the group redistributing partitions. It happens when a consum
 
 **Key idea:** a record is only acknowledged once enough replicas have it. Durability is the combination of `replication.factor=3`, `min.insync.replicas=2` and `acks=all`; drop any one and there's a hole.
 
-The slides promise a "Why is Kafka reliable?" section but stop after parallelism; what follows fills it in from the Kafka documentation.
+What follows is based on the Kafka documentation.
 
 ### 6.1. Leaders, followers and the ISR
 

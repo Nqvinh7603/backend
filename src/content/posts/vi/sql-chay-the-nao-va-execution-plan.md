@@ -492,7 +492,7 @@ Cách làm: bật log SQL ở dev (logger `org.hibernate.SQL`), lấy câu SQL t
 
 ### Bài 2: Tối ưu một câu query trong dự án của bạn
 
-**Đề (bài về nhà của khoá, diễn đạt lại):** chọn một câu query thật trong dự án, tối ưu nó, trình bày giải pháp và giải thích vì sao nó nhanh hơn.
+**Đề:** chọn một câu query thật trong dự án, tối ưu nó, trình bày giải pháp và giải thích vì sao nó nhanh hơn.
 
 ::::deep[Lời giải Bài 2: khung trình bày]
 1. Câu SQL, tham số thật và tần suất gọi.

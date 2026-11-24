@@ -156,7 +156,7 @@ Không đáng viết unit test cho: getter/setter, code chỉ chuyển tiếp l�
 | Slice / integration | trăm ms – giây | mapping JSON, validation, query, transaction, security | vừa |
 | E2E | giây – phút | luồng đầu-cuối với UI/hạ tầng thật | đắt, dễ flaky |
 
-Tỉ lệ 70/20/10 trong tài liệu là hình mẫu cho hệ thống nhiều logic. Hai phản biện hay gặp:
+Tỉ lệ 70/20/10 hay gặp là hình mẫu cho hệ thống nhiều logic. Hai phản biện hay gặp:
 
 - **Testing trophy** (Kent C. Dodds): trọng tâm là integration, vì nó cho nhiều tự tin nhất trên mỗi giờ viết.
 - **Testing honeycomb** (Spotify, cho microservice): ít unit "cô lập", nhiều test trên ranh giới service với DB thật.
@@ -167,7 +167,7 @@ Cách chọn thực dụng: logic phức tạp thì unit test kỹ; phần "lấ
 
 **Ý chính:** unit test có ý nghĩa khi method có **quyết định**: rẽ nhánh, tính toán, chuẩn hoá, thứ tự bắt buộc. Câu kiểm tra: "nếu tôi xoá logic này, test có đỏ không?"
 
-Tài liệu khoá học nói "service không có logic thì unit test vô nghĩa" và lấy ví dụ `findById(id).orElseThrow(...)`. Ví dụ này thực ra **có** một nhánh (tìm thấy / không thấy), chỉ là nhánh quá đơn giản và nằm sát dây nối. Quy tắc rõ hơn:
+Hay gặp câu "service không có logic thì unit test vô nghĩa", kèm ví dụ `findById(id).orElseThrow(...)`. Ví dụ này thực ra **có** một nhánh (tìm thấy / không thấy), chỉ là nhánh quá đơn giản và nằm sát dây nối. Quy tắc rõ hơn:
 
 - **Unit test**: quy tắc nghiệp vụ (email trùng thì từ chối), biến đổi dữ liệu (chuẩn hoá email, hash mật khẩu), thứ tự có ý nghĩa (kiểm tra trùng trước khi hash), tính toán (giá, thuế, ngày hết hạn).
 - **Không unit test**: method chỉ gọi repository rồi trả về; mapping annotation; query JPQL. Mock repository ở đây chỉ kiểm rằng code gọi... cái nó gọi.
@@ -402,7 +402,7 @@ Checklist khi review một bộ unit test:
 - Test độc lập: chạy riêng lẻ hay đổi thứ tự vẫn xanh; không phụ thuộc giờ máy, múi giờ, locale.
 
 :::pitfall[Coverage cao không có nghĩa là test tốt]{level=mid}
-Tài liệu đưa thang "70–80% là tốt". Coverage chỉ đo dòng/nhánh **được chạy qua**, không đo có **được kiểm** hay không: một test gọi `service.create(req)` mà không assert gì vẫn cho 100% line coverage. Dùng coverage như ngưỡng sàn để tìm chỗ chưa ai chạm, đừng làm mục tiêu. Branch coverage có ích hơn line coverage, và mutation score còn có ích hơn nữa.
+Hay gặp thang "70–80% là tốt". Coverage chỉ đo dòng/nhánh **được chạy qua**, không đo có **được kiểm** hay không: một test gọi `service.create(req)` mà không assert gì vẫn cho 100% line coverage. Dùng coverage như ngưỡng sàn để tìm chỗ chưa ai chạm, đừng làm mục tiêu. Branch coverage có ích hơn line coverage, và mutation score còn có ích hơn nữa.
 :::
 
 ::::deep[Mutation testing với PIT]

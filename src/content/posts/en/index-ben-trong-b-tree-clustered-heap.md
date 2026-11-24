@@ -156,7 +156,7 @@ flowchart LR
 **PostgreSQL: the table is a heap** (rows sit in insertion order, unsorted). Every index, the PK included, stores a **TID** (page number + slot) in its leaves: one tree walk, then a direct jump into the heap. `CLUSTER` only reorders the table once; it isn't maintained.
 
 :::pitfall[InnoDB doesn't let you pick any column as the clustered index]{level=mid}
-The slides say "the clustered index defaults to the PK, but you can choose other columns". That's true for **SQL Server** (`CREATE CLUSTERED INDEX` on any column) and **false for InnoDB**, where the order is fixed: (1) the primary key; (2) without a PK, the first unique index whose columns are all `NOT NULL`; (3) failing that, a hidden 6-byte `DB_ROW_ID` (`GEN_CLUST_INDEX`).
+You often hear "the clustered index defaults to the PK, but you can choose other columns". That's true for **SQL Server** (`CREATE CLUSTERED INDEX` on any column) and **false for InnoDB**, where the order is fixed: (1) the primary key; (2) without a PK, the first unique index whose columns are all `NOT NULL`; (3) failing that, a hidden 6-byte `DB_ROW_ID` (`GEN_CLUST_INDEX`).
 
 Verified on MySQL 8.4: a table with only `UNIQUE (code)` and `code NOT NULL` shows exactly one index, `uq_code`, in `mysql.innodb_index_stats`, because it has become the clustered index. To change the clustering column, change the PK.
 :::
@@ -213,7 +213,7 @@ INSERT INTO acc VALUES (3, NULL, NULL);
 When you **do** want many NULLs (unverified emails), say so in a comment so the next person doesn't "fix" it.
 :::
 
-The slides recommend `NOT NULL` indexed columns because NULLs "take space". The space part is negligible (a NULL is one bit in the null bitmap); the real reason is semantics: `NOT IN` against a subquery containing NULL returns nothing, and unique indexes allow many NULLs.
+A common recommendation is `NOT NULL` indexed columns because NULLs "take space". The space part is negligible (a NULL is one bit in the null bitmap); the real reason is semantics: `NOT IN` against a subquery containing NULL returns nothing, and unique indexes allow many NULLs.
 
 ## 5. Choosing a primary key: bigint, UUIDv4 or UUIDv7
 
@@ -308,9 +308,9 @@ If IDs must be generated client-side, use **UUIDv7** (or ULID), stored as `uuid`
 
 **Key idea:** without the leading column a composite index usually can't be used, except via skip scan. A range on the leading column means the next column only positions the starting point and doesn't narrow the scan, even when the plan names it.
 
-**"You must have the leading column" is no longer absolute.** The slides conclude that an index on `(country, province, name)` can't serve a query filtering only on `province`. But **MySQL 8.0.13+** and **PostgreSQL 18** have **skip scan**: when the leading column has few distinct values (like `country`), the database hops through each leading value and seeks the second column within each group. MySQL's skip scan requires the index to **cover** every column read; PostgreSQL 16 doesn't have it.
+**"You must have the leading column" is no longer absolute.** A common conclusion is that an index on `(country, province, name)` can't serve a query filtering only on `province`. But **MySQL 8.0.13+** and **PostgreSQL 18** have **skip scan**: when the leading column has few distinct values (like `country`), the database hops through each leading value and seeks the second column within each group. MySQL's skip scan requires the index to **cover** every column read; PostgreSQL 16 doesn't have it.
 
-**A range on the leading column (the slide quiz).** With an index on `(a, b)`: how many columns do `a > 1 AND b = 2`, `a >= 1 AND b = 2` and `a BETWEEN 2 AND 8 AND b = 2` use? The slides answer (a), (a, b), (a, b). Measured: `a >= 97 AND b = 2` shows `key_len = 8` but still scans ~63,000 entries; only `a IN (97, 98, 99) AND b = 2` narrows it to 30. Look at the scanned range in `EXPLAIN FORMAT=TREE`.
+**A range on the leading column (a common quiz).** With an index on `(a, b)`: how many columns do `a > 1 AND b = 2`, `a >= 1 AND b = 2` and `a BETWEEN 2 AND 8 AND b = 2` use? The usual answer is (a), (a, b), (a, b). Measured: `a >= 97 AND b = 2` shows `key_len = 8` but still scans ~63,000 entries; only `a IN (97, 98, 99) AND b = 2` narrows it to 30. Look at the scanned range in `EXPLAIN FORMAT=TREE`.
 
 ::::deep[Measured on MySQL 8.4: skip scan, the range quiz and the key_len trap]
 MySQL 8.4, 1 million rows, index `(a, b)`, `a` has 100 values:
@@ -339,7 +339,7 @@ On 1 million rows: MySQL estimates 62,908 entries scanned and PostgreSQL's Bitma
 :::
 ::::
 
-The slides also advise putting **high-cardinality columns** (many distinct values) first because "the tree gets more branches". That's wrong: B+tree height depends on the number of entries and the key length, not on column order (the correct rule is in [step 5 of the index lab](/en/posts/explain-analyze-postgres-thuc-hanh)). Switching to `(name, province, country)` would also break `WHERE country = 'US'`.
+Another common piece of advice is putting **high-cardinality columns** (many distinct values) first because "the tree gets more branches". That's wrong: B+tree height depends on the number of entries and the key length, not on column order (the correct rule is in [step 5 of the index lab](/en/posts/explain-analyze-postgres-thuc-hanh)). Switching to `(name, province, country)` would also break `WHERE country = 'US'`.
 
 ## 7. Index maintenance
 
@@ -347,7 +347,7 @@ The slides also advise putting **high-cardinality columns** (many distinct value
 
 ### 7.1. B+trees don't get unbalanced, they bloat
 
-The slides say "a B+tree may become unbalanced over time, so rebuild it". B+trees are **always balanced** by the way splits and merges work. What degrades is **page density** (bloat: pages with lots of free space that's never reclaimed) and **fragmentation**.
+You often hear "a B+tree may become unbalanced over time, so rebuild it". B+trees are **always balanced** by the way splits and merges work. What degrades is **page density** (bloat: pages with lots of free space that's never reclaimed) and **fragmentation**.
 
 Example: delete 90% of the rows and `VACUUM`, and the index is still 21 MB at 9% leaf density; `REINDEX INDEX CONCURRENTLY` brings it to 2.2 MB. Measure with `pgstatindex()` and rebuild when density stays low (MySQL: `OPTIMIZE TABLE`), not on a calendar.
 
@@ -403,7 +403,7 @@ PostgreSQL does the same with `BitmapOr`. `OR` doesn't kill indexes by itself; a
 
 ### Exercise 1: Verify three claims from this post
 
-Task (paraphrased): pick three claims about indexes; for each, give the statement, the SQL that tests it, the real result and an explanation.
+Task: pick three claims about indexes; for each, give the statement, the SQL that tests it, the real result and an explanation.
 
 ::::deep[Solution to Exercise 1: covering index, skip scan, implicit casts]
 **Claim 1: reading through a secondary index needs an extra step to fetch the row, and a covering index removes it.** PostgreSQL 16, table `t(id, a, b, c)` with 1 million rows, index `(a, b)`:
@@ -436,7 +436,7 @@ Comparing a string column to a number makes MySQL convert **every column value**
 
 ### Exercise 2: Choose a primary key for an orders table
 
-Task (my own): an order service on PostgreSQL, 5 million orders a month, a mobile app that creates orders offline and syncs later (IDs generated on the client), and IDs that appear in public URLs.
+Task: an order service on PostgreSQL, 5 million orders a month, a mobile app that creates orders offline and syncs later (IDs generated on the client), and IDs that appear in public URLs.
 
 ::::deep[Solution to Exercise 2: UUIDv7 as the PK]
 - Rule out `bigint` as the only ID: clients can't generate it upfront, and it leaks order volume.
@@ -446,7 +446,7 @@ Task (my own): an order service on PostgreSQL, 5 million orders a month, a mobil
 When the table grows and old data must go, see [partitioning](/en/posts/join-algorithm-va-partition) and [deleting old data safely](/en/posts/xoa-du-lieu-cu-an-toan).
 ::::
 
-The slide's range quiz on composite indexes is solved in section 6.
+The range quiz on composite indexes is solved in section 6.
 
 ## Remember
 

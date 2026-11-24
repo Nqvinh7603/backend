@@ -11,11 +11,11 @@ tags: [opentelemetry, distributed-tracing, traceparent, sampling, otel-collector
 
 Khi request đi qua gateway → booking-service → payment-service → Kafka → notification-service, mỗi service ghi log riêng, đồng hồ lệch nhau vài mili giây, và không có gì nói dòng log nào thuộc request nào. Distributed tracing gắn cho mỗi request một id đi theo nó qua mọi service, để trả lời được "vì sao request này mất 3 giây". Đọc xong, bạn đọc được header `traceparent`, gắn Java agent, chọn được head hay tail sampling và nối log với trace.
 
-Bài dựa trên sơ đồ tracing của dự án homestay trong khoá học (Spring Boot + OpenTelemetry Java agent + SigNoz), bổ sung từ tài liệu chính thức của OpenTelemetry và W3C. Liên quan: [Reverse proxy với Nginx](/posts/reverse-proxy-nginx-routing) (chuyển id request qua proxy), [Xử lý lỗi trong Spring Boot](/posts/xu-ly-loi-spring-boot) (trả `traceId` trong response lỗi).
+Bài dựa trên sơ đồ tracing của một dự án homestay (Spring Boot + OpenTelemetry Java agent + SigNoz), bổ sung từ tài liệu chính thức của OpenTelemetry và W3C. Liên quan: [Reverse proxy với Nginx](/posts/reverse-proxy-nginx-routing) (chuyển id request qua proxy), [Xử lý lỗi trong Spring Boot](/posts/xu-ly-loi-spring-boot) (trả `traceId` trong response lỗi).
 
 :::summary
 - Trace = hành trình của một request (`trace_id` 16 byte). Span = một đoạn công việc (`span_id` 8 byte, có cha, thời điểm bắt đầu/kết thúc).
-- `traceparent` đúng có bốn trường hex chữ thường: `00-<trace 32 hex>-<span cha 16 hex>-<flags>`. Bản rút gọn `<trace>-<span>` của slide sẽ bị bỏ qua và trace đứt.
+- `traceparent` đúng có bốn trường hex chữ thường: `00-<trace 32 hex>-<span cha 16 hex>-<flags>`. Bản rút gọn `<trace>-<span>` hay gặp sẽ bị bỏ qua và trace đứt.
 - Context nằm trong `ThreadLocal`: mất khi nhảy thread, qua broker hay outbox nếu không ai mang theo.
 - Kiến trúc: API → SDK (hoặc Java agent) → OTLP (4317 gRPC / 4318 HTTP) → Collector → kho lưu trữ → giao diện.
 - Head sampling rẻ nhưng mù với lỗi; tail sampling giữ được lỗi và request chậm nhưng Collector có trạng thái, mọi span của một trace phải tới cùng một instance.
@@ -114,7 +114,7 @@ Khi đang có sự cố production, ba tín hiệu này được dùng theo th�
 - **status**: `Unset`, `Ok` hoặc `Error`;
 - **span kind**: `Server` (nhận request đồng bộ), `Client` (gọi ra đồng bộ), `Producer` (gửi việc đi để xử lý sau), `Consumer` (xử lý việc từ producer), `Internal` (việc trong process, mặc định).
 
-Sơ đồ của khoá học, vẽ lại: agent ở Service 1 tạo span gốc, gửi context sang Service 2 qua header, Service 2 tạo span con; cả hai export span về Collector, Collector ghi vào kho, giao diện truy vấn.
+Sơ đồ tổng quát: agent ở Service 1 tạo span gốc, gửi context sang Service 2 qua header, Service 2 tạo span con; cả hai export span về Collector, Collector ghi vào kho, giao diện truy vấn.
 
 ```mermaid
 sequenceDiagram
@@ -159,7 +159,7 @@ Span name như `GET /bookings/123`, `GET /bookings/124` tạo ra hàng triệu t
 
 **Ý chính:** bên gọi gửi context qua header W3C `traceparent` gồm bốn trường `version-traceid-parentid-flags`. Header sai định dạng bị bỏ qua lặng lẽ, trace đứt làm hai.
 
-Context propagation là việc chuyển trace id và span id hiện tại sang bên kia ranh giới (service, thread, message). Chuẩn chung là **W3C Trace Context**: header `traceparent` và `tracestate`. Slide ghi `traceparent: <trace_id>-<span_id>`; đó là bản rút gọn, định dạng thật là:
+Context propagation là việc chuyển trace id và span id hiện tại sang bên kia ranh giới (service, thread, message). Chuẩn chung là **W3C Trace Context**: header `traceparent` và `tracestate`. Hay gặp cách ghi `traceparent: <trace_id>-<span_id>`; đó là bản rút gọn, định dạng thật là:
 
 ```text
 traceparent: 00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01
@@ -293,7 +293,7 @@ flowchart LR
 
 ### Gắn Java agent
 
-Cách của khoá học: tải `opentelemetry-javaagent.jar`, cấu hình qua biến môi trường để không sửa lệnh chạy:
+Cách đơn giản: tải `opentelemetry-javaagent.jar`, cấu hình qua biến môi trường để không sửa lệnh chạy:
 
 ```bash
 export JAVA_TOOL_OPTIONS="-javaagent:/otel/opentelemetry-javaagent.jar"
@@ -309,7 +309,7 @@ java -jar booking-service.jar
 Cần nhớ: protocol và cổng phải khớp nhau, và sampler mặc định ghi 100% trace, quá đắt cho production tải lớn (mục 5).
 
 ::::deep[Mặc định của Java agent theo tài liệu OTel]
-- Từ bản 2.0, agent mặc định gửi OTLP qua **`http/protobuf`** (4318); trước đó là `grpc` (4317). README khoá học đặt `grpc` và `:4317`: vẫn đúng, miễn protocol và cổng khớp nhau.
+- Từ bản 2.0, agent mặc định gửi OTLP qua **`http/protobuf`** (4318); trước đó là `grpc` (4317). Cấu hình đặt `grpc` và `:4317`: vẫn đúng, miễn protocol và cổng khớp nhau.
 - Exporter mặc định của traces, metrics, logs đều là `otlp`; propagator mặc định là `tracecontext,baggage`.
 - Sampler mặc định `parentbased_always_on` ghi 100% trace: hợp khi dev, quá đắt cho production tải lớn.
 - Collector không bắt buộc, SDK gửi thẳng tới backend được. Nhưng tài liệu OTel khuyên chạy Collector cạnh service: service đẩy dữ liệu đi nhanh, retry, batch, lọc dữ liệu nhạy cảm do Collector lo.

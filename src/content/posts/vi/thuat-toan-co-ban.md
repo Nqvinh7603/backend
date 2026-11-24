@@ -20,7 +20,7 @@ Hai đoạn code cùng đúng có thể chênh nhau từ vài mili giây tới c
 - Java làm khoảng 10⁸ phép đơn giản mỗi giây: O(n²) với `n = 10⁶` mất cỡ 3 tiếng.
 - Insertion và bubble sort là stable; selection sort không stable nhưng chỉ swap tối đa n - 1 lần.
 - Chọn một trong ba thì chọn insertion sort: gần O(n) với dữ liệu gần sắp xếp, JDK dùng nó cho đoạn ngắn.
-- Bẫy số 1: selection sort trong slide so với `a[i]` thay vì `a[min]`, nên sắp xếp sai.
+- Bẫy số 1: selection sort viết sai so với `a[i]` thay vì `a[min]`, nên sắp xếp sai.
 
 **Hình dung:** Big-O giống hỏi "thêm khách thì bếp vất vả thêm bao nhiêu", không phải "nấu một món mất mấy phút".
 :::
@@ -108,7 +108,7 @@ Không đo bằng giây vì kết quả phụ thuộc máy, JIT, dữ liệu. C�
 - **Time complexity** (độ phức tạp thời gian): số phép tính cơ bản, đếm qua số vòng lặp, số lần so sánh, số lần gán...
 - **Space complexity** (độ phức tạp không gian): lượng bộ nhớ thuật toán cấp phát thêm.
 
-Một bản slide ghi rõ space "không tính input và output". Cách đếm đó gọi chính xác là **auxiliary space** (bộ nhớ phụ). Khi bị hỏi "space complexity", nên hỏi lại hoặc nói rõ mình tính auxiliary space. Ví dụ merge sort cần O(n) bộ nhớ phụ, insertion sort chỉ cần O(1).
+Hay gặp định nghĩa space "không tính input và output". Cách đếm đó gọi chính xác là **auxiliary space** (bộ nhớ phụ). Khi bị hỏi "space complexity", nên hỏi lại hoặc nói rõ mình tính auxiliary space. Ví dụ merge sort cần O(n) bộ nhớ phụ, insertion sort chỉ cần O(1).
 
 ### 1.2. Ký hiệu Big-O
 
@@ -141,8 +141,7 @@ O(1) gọi là **hằng số**: thời gian không phụ thuộc kích thước 
 
 Cơ số của log không quan trọng trong Big-O vì `log₂ n = log₁₀ n / log₁₀ 2`, chỉ khác một hằng số.
 
-::::deep[Code của 6 ví dụ và hai cách slide minh hoạ O(log n)]
-Code ví dụ là của mình, minh hoạ đúng các trường hợp trong slide.
+::::deep[Code của 6 ví dụ và hai cách minh hoạ O(log n)]
 
 **Ví dụ 1: một vòng lặp.** Mỗi phép gán tốn hằng số `c`, tức O(1). Lặp `n` lần ra O(n).
 
@@ -186,10 +185,10 @@ for (int i = 0; i < n; i++)
         k = k + i + j;
 ```
 
-**Ví dụ 6: O(log n).** Hai bản slide dùng hai ví dụ khác nhau:
+**Ví dụ 6: O(log n).** Có hai ví dụ kinh điển:
 
-- *Bản 1:* tìm kiếm nhị phân. Mỗi bước loại một nửa mảng, sau `k` bước còn `n / 2^k` phần tử; dừng khi còn 1, tức `k = log₂ n`.
-- *Bản 2:* tính `aⁿ` với `n = 2^k` bằng cách bình phương liên tiếp: `a² = a·a`, `a⁴ = a²·a²`, ... Chỉ cần `k = log₂ n` phép nhân thay vì `n - 1`.
+- *Cách 1:* tìm kiếm nhị phân. Mỗi bước loại một nửa mảng, sau `k` bước còn `n / 2^k` phần tử; dừng khi còn 1, tức `k = log₂ n`.
+- *Cách 2:* tính `aⁿ` với `n = 2^k` bằng cách bình phương liên tiếp: `a² = a·a`, `a⁴ = a²·a²`, ... Chỉ cần `k = log₂ n` phép nhân thay vì `n - 1`.
 
 ```java
 // a^n với n = 2^k: bình phương k lần
@@ -235,8 +234,7 @@ Với `n = 10⁶`, O(n²) là 10¹² phép, khoảng 3 tiếng; O(n log n) chỉ
 
 Dùng được cả khi đo thật: chạy với `n` và `2n`, thời gian tăng khoảng 4 lần thì gần như chắc có một vòng lặp lồng O(n²) đâu đó.
 
-::::deep[Ghi chú về biểu đồ slide và nhóm O(n³), O(2ⁿ), O(n!)]
-- Biểu đồ trong slide có thêm đường O(n³), ghi nhầm là "O(x³)", "O(x²)" (dùng `x` thay cho `n`).
+::::deep[Ghi chú về nhóm O(n³), O(2ⁿ), O(n!)]
 - Ở `n = 10³`, O(n³) còn chạy được trong vài giây, nhưng `n` lên 10⁴ là thành 10¹², vài tiếng.
 - O(2ⁿ) thường gặp ở thuật toán quay lui (backtracking) không cắt nhánh; O(n!) ở bài sinh mọi hoán vị. Cả hai chỉ chạy nổi với `n` rất nhỏ: cỡ 20–25 cho 2ⁿ, cỡ 10–12 cho n!.
 ::::
@@ -251,7 +249,7 @@ Hai khái niệm cần biết trước:
 - **In-place (tại chỗ):** chỉ cần O(1) bộ nhớ phụ.
 
 ::::deep[Vì sao phải học sắp xếp khi đã có `Arrays.sort`]
-Slide đưa ra ba lý do và mình đồng ý:
+Có ba lý do:
 
 1. Các thuật toán sắp xếp thể hiện nhiều **chiến lược giải bài** (tăng dần, chia để trị, chọn phần tử tốt nhất...) áp dụng được cho bài khác.
 2. Bài tập tốt để luyện **kỹ năng lập trình cơ bản**: vòng lặp, điều kiện, mảng, method.
@@ -298,8 +296,8 @@ static void insertionSort(int[] a) {
 
 **Ý chính:** so từng cặp **kề nhau** và đổi chỗ nếu bên trái lớn hơn; sau mỗi lượt, phần tử lớn nhất còn lại "nổi" về cuối đoạn chưa sắp xếp.
 
-::::deep[Sửa cách slide đánh chỉ số cho bubble sort]
-Slide mô tả chỉ số hơi lẫn ("tại lần lặp k = 0..n, tìm được phần tử lớn thứ n và đẩy xuống vị trí n - i"). Chính xác là: sau lượt thứ `k` (đếm từ 0), phần tử lớn thứ `k+1` đã nằm đúng ở vị trí `n-1-k`, nên lượt sau chỉ cần đi tới `n-2-k`.
+::::deep[Đánh chỉ số cho bubble sort cho đúng]
+Hay gặp cách mô tả chỉ số hơi lẫn ("tại lần lặp k = 0..n, tìm được phần tử lớn thứ n và đẩy xuống vị trí n - i"). Chính xác là: sau lượt thứ `k` (đếm từ 0), phần tử lớn thứ `k+1` đã nằm đúng ở vị trí `n-1-k`, nên lượt sau chỉ cần đi tới `n-2-k`.
 ::::
 
 ```java
@@ -343,11 +341,11 @@ static void selectionSort(int[] a) {
 - Điểm mạnh duy nhất: tối đa **n - 1 lần swap**, có ích khi thao tác ghi rất đắt.
 
 :::pitfall[Selection sort phải so với `a[min]`, không phải `a[i]`]{level=junior}
-Code selection sort trong slide (dạng ảnh) viết `if (a[j] < a[i]) min = j;`. Khi đó `min` không phải vị trí nhỏ nhất, mà là vị trí **cuối cùng** có giá trị nhỏ hơn `a[i]`.
+Một lỗi hay gặp khi viết selection sort: `if (a[j] < a[i]) min = j;`. Khi đó `min` không phải vị trí nhỏ nhất, mà là vị trí **cuối cùng** có giá trị nhỏ hơn `a[i]`.
 
 Ví dụ `[3, 1, 2]`: với `i = 0`, cả 1 và 2 đều nhỏ hơn 3 nên `min` dừng ở index 2; swap cho `[2, 1, 3]`; với `i = 1` không còn gì nhỏ hơn 1. Kết quả `[2, 1, 3]`, **chưa được sắp xếp**.
 
-Code ở trên đã đúng (`a[j] < a[min]`); chép từ slide thì sửa dòng này. Cách bắt lỗi: test mảng nhỏ có nhiều phần tử nhỏ hơn phần tử đầu, so kết quả với `Arrays.sort`.
+Code ở trên đã đúng (`a[j] < a[min]`); gặp code viết `a[i]` thì sửa dòng này. Cách bắt lỗi: test mảng nhỏ có nhiều phần tử nhỏ hơn phần tử đầu, so kết quả với `Arrays.sort`.
 :::
 
 ### 2.4. So sánh ba thuật toán
@@ -380,7 +378,7 @@ Animation từ sách của Y. Daniel Liang:
 
 ### Bài 1: In mảng theo thứ tự lớn nhất, nhỏ nhất, lớn nhì, nhỏ nhì...
 
-Đề (diễn đạt lại): cho mảng `n` số nguyên phân biệt (`1 ≤ n ≤ 1000`), in ra theo thứ tự: lớn nhất, nhỏ nhất, lớn thứ hai, nhỏ thứ hai, ... Ví dụ `{9, 7, 12, 8, 6, 5}` cho ra `12 5 9 6 8 7`.
+Đề: cho mảng `n` số nguyên phân biệt (`1 ≤ n ≤ 1000`), in ra theo thứ tự: lớn nhất, nhỏ nhất, lớn thứ hai, nhỏ thứ hai, ... Ví dụ `{9, 7, 12, 8, 6, 5}` cho ra `12 5 9 6 8 7`.
 
 ::::deep[Lời giải Bài 1: sắp xếp rồi hai con trỏ]
 Sắp xếp tăng dần, rồi dùng hai con trỏ: `hi` đi từ cuối, `lo` đi từ đầu, lấy xen kẽ.

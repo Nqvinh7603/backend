@@ -11,7 +11,7 @@ tags: [left-join, group-by-having, window-functions, normalization, sargable]
 
 > **Backend practice** series: [1. Requirements and data design](/en/posts/pet-project-thuc-hanh) · [2. APIs and overbooking](/en/posts/pet-project-api-va-trien-khai) · [3. Interview review](/en/posts/pet-project-thuc-hanh-phan-2) · [4. Recursion and sorting](/en/posts/bai-tap-de-quy-va-sap-xep) · **5. SQL exercises** · [6. SQL on the E-Learning database](/en/posts/bai-tap-sql-e-learning)
 
-This post is a quick review of the database part of the practice sessions, then my solutions to 15 SQL questions on a library database; in several places the original answers are wrong, and I point out where and why. After working through it you can write joins and GROUP BY/HAVING correctly and spot three common traps: the LEFT JOIN, `COUNT`, and conditions that can't use an index. The full theory is in the [Databases](/en/posts/database) posts; the 9 questions on the E-Learning database (ratings, lesson progress, locked accounts) are in [part 6](/en/posts/bai-tap-sql-e-learning).
+This post is a quick database review, then my solutions to 15 SQL questions on a library database; in several places I point out where a common answer goes wrong, and why. After working through it you can write joins and GROUP BY/HAVING correctly and spot three common traps: the LEFT JOIN, `COUNT`, and conditions that can't use an index. The full theory is in the [Databases](/en/posts/database) posts; the 9 questions on the E-Learning database (ratings, lesson progress, locked accounts) are in [part 6](/en/posts/bai-tap-sql-e-learning).
 
 :::summary
 - Logical order of a SELECT: FROM/JOIN → WHERE → GROUP BY → HAVING → SELECT → DISTINCT → ORDER BY → LIMIT.
@@ -242,7 +242,7 @@ To fetch the rows with the highest and lowest price (keeping ties), two subqueri
 **Q6. Total number of books published by all publishers.**
 
 ::::deep[Solution to Q6: one grand total]
-The original task phrases this almost exactly like Q2; I read it as *one grand total*:
+The task phrases this almost exactly like Q2; I read it as *one grand total*:
 
 ```sql
 SELECT COUNT(*) AS total_books FROM book WHERE pub_id IS NOT NULL;
@@ -264,7 +264,7 @@ WHERE EXISTS (
 );
 ```
 
-Correction: the original answer compares `due_date >= date_out`. That is practically always true (the due date is always after the loan date), so it says nothing about lateness. "On time" means comparing the **actual return date** with the due date.
+Common trap: comparing `due_date >= date_out`. That is practically always true (the due date is always after the loan date), so it says nothing about lateness. "On time" means comparing the **actual return date** with the due date.
 ::::
 
 **Q8. Members who have borrowed books, with their count, in descending order.**
@@ -278,7 +278,7 @@ GROUP BY m.card_no
 ORDER BY total_borrowed DESC;
 ```
 
-Correction: the original uses a `LEFT JOIN` (which includes members who never borrowed, contrary to the task) and has no `ORDER BY`.
+Common trap: using a `LEFT JOIN` (which includes members who never borrowed, contrary to the task) and leaving out `ORDER BY`.
 
 `SELECT m.*` with `GROUP BY m.card_no` is valid in MySQL because the columns are functionally dependent on the primary key (knowing the key gives exactly one value for each column).
 ::::
@@ -308,7 +308,7 @@ GROUP BY m.card_no, m.name
 HAVING COUNT(*) >= 2;
 ```
 
-The original uses a `LEFT JOIN` and then filters `WHERE b.type = ...`. A condition on the right-hand table turns the LEFT JOIN into an INNER JOIN anyway, so write the INNER JOIN to make the intent clear.
+A common answer uses a `LEFT JOIN` and then filters `WHERE b.type = ...`. A condition on the right-hand table turns the LEFT JOIN into an INNER JOIN anyway, so write the INNER JOIN to make the intent clear.
 
 `HAVING alias >= 2` only works in MySQL; `HAVING COUNT(*) >= 2` works everywhere.
 ::::
@@ -324,7 +324,7 @@ JOIN book b ON b.book_id = i.book_id
 WHERE i.return_date IS NULL;
 ```
 
-Correction: the original only filters `due_date < NOW()` and never checks that the book is **unreturned**, so books returned long ago still show up as "overdue". `GREATEST(..., 0)` makes books that aren't due yet show 0 instead of a negative number.
+Common trap: filtering only on `due_date < NOW()` without checking that the book is **unreturned**, so books returned long ago still show up as "overdue". `GREATEST(..., 0)` makes books that aren't due yet show 0 instead of a negative number.
 ::::
 
 **Q12. Unreturned books more than 7 days overdue, with their publisher.**

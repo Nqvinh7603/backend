@@ -179,8 +179,8 @@ Records as DTOs, combined with sealed interfaces, and why they don't work as JPA
 Records are only *shallowly* immutable: fields can't be reassigned, but the objects inside can still change. A record holding a mutable `List` still needs `List.copyOf` in its compact constructor.
 :::
 
-::::deep[The slides' Circle isn't fully immutable]
-The slides' `Circle` has `private double radius` and only a getter. No setter isn't enough: to make it fully immutable, mark the field `final` (so the class itself can't reassign it) and the class `final` (so subclasses can't add state or mutating methods).
+::::deep[The usual Circle example isn't fully immutable]
+The usual `Circle` example has `private double radius` and only a getter. No setter isn't enough: to make it fully immutable, mark the field `final` (so the class itself can't reassign it) and the class `final` (so subclasses can't add state or mutating methods).
 ::::
 
 ## 2. `Object`'s methods: `toString`, `equals`, `hashCode`
@@ -197,7 +197,7 @@ The `equals` contract: reflexive (`x.equals(x)`), symmetric, transitive, consist
 
 
 :::pitfall[Overriding `equals` without `hashCode` breaks `HashMap` and `HashSet`]{level=junior}
-**If you override `equals`, you must override `hashCode`**: objects that are `equals` must have the same `hashCode`. The slides leave this out, but it's a classic interview question. Break it and you put an object into a `HashSet`, then `contains` returns `false`.
+**If you override `equals`, you must override `hashCode`**: objects that are `equals` must have the same `hashCode`. It's a classic interview question. Break it and you put an object into a `HashSet`, then `contains` returns `false`.
 
 ```java
 public final class Point {

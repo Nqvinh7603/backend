@@ -373,7 +373,7 @@ HotSpot bật mặc định `-XX:+OmitStackTraceInFastThrow`: khi một `NullPoi
 
 ### Bài 1: Sửa lỗi compile
 
-**Đề (diễn đạt lại):** một method nhận số nguyên và ném `new Exception("...")` khi giá trị nhỏ hơn một ngưỡng, nhưng không khai báo gì. Hãy làm nó compile được.
+**Đề:** một method nhận số nguyên và ném `new Exception("...")` khi giá trị nhỏ hơn một ngưỡng, nhưng không khai báo gì. Hãy làm nó compile được.
 
 ::::deep[Lời giải Bài 1]
 Nguyên nhân: `Exception` là **checked**, method ném ra mà không catch cũng không khai báo `throws`.
@@ -399,7 +399,7 @@ Cách 1 compile được nhưng `throws Exception` quá rộng, ép mọi caller
 
 ### Bài 2: Trường hợp nào ném exception?
 
-**Đề (diễn đạt lại):** sáu đoạn `main` ngắn (chia cho 0, index sai, ép kiểu sai, gọi method trên null...). Đoán đoạn nào ném exception lúc chạy và giải thích.
+**Đề:** sáu đoạn `main` ngắn (chia cho 0, index sai, ép kiểu sai, gọi method trên null...). Đoán đoạn nào ném exception lúc chạy và giải thích.
 
 ::::deep[Lời giải Bài 2]
 | Đoạn code | Kết quả | Giải thích |
@@ -426,7 +426,7 @@ Năm exception đầu đều unchecked (`RuntimeException`), nên compiler khôn
 
 ### Bài 4: Kiểm tra điểm với `throw` và `finally`
 
-**Đề (diễn đạt lại):** viết `checkScore(int score)` ném `IllegalArgumentException` khi điểm ngoài khoảng 0–10, ngược lại in điểm. `main` đọc một số nguyên từ bàn phím, gọi `checkScore` trong `try`, in lỗi nếu có, và luôn in dòng kết thúc trong `finally`.
+**Đề:** viết `checkScore(int score)` ném `IllegalArgumentException` khi điểm ngoài khoảng 0–10, ngược lại in điểm. `main` đọc một số nguyên từ bàn phím, gọi `checkScore` trong `try`, in lỗi nếu có, và luôn in dòng kết thúc trong `finally`.
 
 ::::deep[Lời giải Bài 4]
 ```java

@@ -102,15 +102,15 @@ sealed interface GatewayStatus {
 - **Hiệu năng** kém: còn bù được bằng cache, queue, thêm máy.
 - **Độ phức tạp**: trả dần bằng thời gian kỹ sư.
 
-::::deep[Bài toán thu tiền online của khoá học]
+::::deep[Bài toán thu tiền online]
 Sản phẩm cần thu tiền online tự động. Yêu cầu: thanh toán tự động, bảo mật cao, phí thấp, nhiều phương thức, cộng yếu tố mềm (ổn định, hỗ trợ kỹ thuật, khuyến mãi, giao diện, tốc độ tích hợp, trang quản lý). Lời giải: tích hợp một cổng thanh toán thay vì làm việc với từng ngân hàng.
 ::::
 
 ### 1.1. Chọn nhà cung cấp
 
-Không có bên "tốt nhất": mỗi bên có ưu nhược điểm, lựa chọn phụ thuộc yêu cầu. So sánh theo bảy nhóm: bảo mật, phí, độ tin cậy, tiền về, tích hợp, vận hành, chi phí thoát (đổi sang bên khác). Hai điều hay bị bỏ qua: slide ghi PCI DSS 3.2.1, bản đã hết hiệu lực; và phí trên slide chỉ là ảnh chụp một thời điểm.
+Không có bên "tốt nhất": mỗi bên có ưu nhược điểm, lựa chọn phụ thuộc yêu cầu. So sánh theo bảy nhóm: bảo mật, phí, độ tin cậy, tiền về, tích hợp, vận hành, chi phí thoát (đổi sang bên khác). Hai điều hay bị bỏ qua: nhiều bảng so sánh vẫn ghi PCI DSS 3.2.1, bản đã hết hiệu lực; và biểu phí chỉ là ảnh chụp một thời điểm.
 
-::::deep[Bảng tiêu chí chọn nhà cung cấp, phí trên slide và PCI DSS hiện hành]
+::::deep[Bảng tiêu chí chọn nhà cung cấp, biểu phí và PCI DSS hiện hành]
 | Tiêu chí | Câu hỏi cụ thể |
 | --- | --- |
 | Bảo mật, tuân thủ | Có chứng nhận PCI DSS phiên bản hiện hành không, mức nào? Ký request bằng gì? Có IP cố định cho callback không? |
@@ -121,10 +121,10 @@ Không có bên "tốt nhất": mỗi bên có ưu nhược điểm, lựa chọ
 | Vận hành | Hỗ trợ kỹ thuật, trang quản lý, hoàn tiền một phần, báo cáo |
 | Thoát | Đổi nhà cung cấp tốn bao nhiêu: token thẻ có mang đi được không, hợp đồng có ràng buộc không |
 
-Slide liệt kê mức tuân thủ và biểu phí QR nội địa của năm cổng phổ biến tại thời điểm làm slide: phí khoảng 1,1% cộng vài nghìn đồng mỗi giao dịch, có bên thu thêm phí cài đặt và phí duy trì hằng tháng. Số này đổi theo hợp đồng và thời điểm. Dùng bảng như khuôn để tự điền, không như dữ liệu tham khảo.
+Mức tuân thủ và biểu phí QR nội địa của năm cổng phổ biến, tại một thời điểm: phí khoảng 1,1% cộng vài nghìn đồng mỗi giao dịch, có bên thu thêm phí cài đặt và phí duy trì hằng tháng. Số này đổi theo hợp đồng và thời điểm. Dùng bảng như khuôn để tự điền, không như dữ liệu tham khảo.
 
-:::pitfall[PCI DSS 3.2.1 đã hết hiệu lực, và phí trên slide là ảnh chụp một thời điểm]{level=mid}
-Slide ghi phần lớn nhà cung cấp đạt PCI DSS 3.2.1. Bản này đã bị PCI SSC cho nghỉ hưu từ 31/03/2024; bản hiện hành là 4.0.1, với các yêu cầu "future-dated" bắt buộc từ 31/03/2025 (ví dụ MFA cho mọi truy cập vào môi trường dữ liệu thẻ, kiểm soát script trên trang thanh toán). Hãy xin **Attestation of Compliance** (AOC, văn bản xác nhận tuân thủ) còn hiệu lực thay vì tin một dòng trên website. Biểu phí đàm phán được và đổi theo thời gian, nên ghi quyết định vào một ADR (Architecture Decision Record, ghi chép quyết định kiến trúc) kèm ngày lấy số liệu.
+:::pitfall[PCI DSS 3.2.1 đã hết hiệu lực, và biểu phí là ảnh chụp một thời điểm]{level=mid}
+Nhiều bảng so sánh ghi phần lớn nhà cung cấp đạt PCI DSS 3.2.1. Bản này đã bị PCI SSC cho nghỉ hưu từ 31/03/2024; bản hiện hành là 4.0.1, với các yêu cầu "future-dated" bắt buộc từ 31/03/2025 (ví dụ MFA cho mọi truy cập vào môi trường dữ liệu thẻ, kiểm soát script trên trang thanh toán). Hãy xin **Attestation of Compliance** (AOC, văn bản xác nhận tuân thủ) còn hiệu lực thay vì tin một dòng trên website. Biểu phí đàm phán được và đổi theo thời gian, nên ghi quyết định vào một ADR (Architecture Decision Record, ghi chép quyết định kiến trúc) kèm ngày lấy số liệu.
 :::
 ::::
 
@@ -164,7 +164,7 @@ Webhook trễ thấp, không tốn request, nhưng có thể không bao giờ t�
 Thiết kế bền dùng **cả hai**, qua cùng một hàm cập nhật idempotent:
 
 1. Webhook là đường chính.
-2. Khi người dùng quay lại, hoặc yêu cầu quá hạn chưa có kết quả, chủ động hỏi trạng thái (bước 9.2.3 trong slide "cải thiện" của khoá học).
+2. Khi người dùng quay lại, hoặc yêu cầu quá hạn chưa có kết quả, chủ động hỏi trạng thái.
 3. Job định kỳ quét yêu cầu treo, khi cả hai đường trên đều mất.
 4. Đối soát hằng ngày bằng file của nhà cung cấp, như [bài đối soát](/posts/thanh-toan-ipn-muon-va-doi-soat).
 :::
@@ -179,7 +179,7 @@ Danh sách kiểm tra, theo thứ tự xử lý:
 2. **Chống phát lại** (replay: kẻ xấu gửi lại một request hợp lệ cũ). Chữ ký đúng không có nghĩa là lần đầu. Timestamp nằm trong phần được ký; lệch quá 5 phút thì từ chối. Kèm dedupe theo event id.
 3. **Lọc IP nguồn** theo danh sách nhà cung cấp công bố, chỉ là lớp phụ, không thay chữ ký.
 4. **Lưu nguyên văn, trả lời nhanh**: ghi event vào DB (hoặc outbox) rồi trả 2xx, xử lý nặng chạy sau. Xử lý lâu là bị gửi lại.
-5. **Trả đúng mã** theo tài liệu, vì mã quyết định họ có retry không. Theo slide: thành công trả `00`, không tìm thấy đơn trả `01`, và ít nhất có try/catch để lỗi không thành stack trace.
+5. **Trả đúng mã** theo tài liệu, vì mã quyết định họ có retry không. Thường là: thành công trả `00`, không tìm thấy đơn trả `01`, và ít nhất có try/catch để lỗi không thành stack trace.
 
 Code kiểm chữ ký dưới đây đã chạy thử với JDK 21. `MessageDigest.isEqual` so sánh trong thời gian hằng, để kẻ tấn công không đoán dần chữ ký qua thời gian phản hồi.
 
@@ -202,7 +202,7 @@ static String verifyWebhook(byte[] secret, String tsHeader, String sigHeader, St
 // hợp lệ: accept; sửa body: signature mismatch; gửi lại sau 10 phút: outside 5-minute window (đã chạy thử)
 ```
 
-**Bên gửi retry thế nào:** VNPay gửi lại IPN khi merchant trả `01`, `04`, `97`, `99` hoặc không trả lời kịp, tối đa 10 lần trong khoảng 5 phút (theo slide; đối chiếu tài liệu hiện hành). Vậy handler nhận trùng, lần lượt hoặc **đồng thời**, nên phải idempotent và an toàn khi chạy song song. Cách làm bằng `UPDATE ... WHERE status = 'PENDING'` và unique constraint ở [bài idempotency phần 2](/posts/idempotency-kafka-va-ipn-thanh-toan).
+**Bên gửi retry thế nào:** VNPay gửi lại IPN khi merchant trả `01`, `04`, `97`, `99` hoặc không trả lời kịp, tối đa 10 lần trong khoảng 5 phút (đối chiếu tài liệu hiện hành). Vậy handler nhận trùng, lần lượt hoặc **đồng thời**, nên phải idempotent và an toàn khi chạy song song. Cách làm bằng `UPDATE ... WHERE status = 'PENDING'` và unique constraint ở [bài idempotency phần 2](/posts/idempotency-kafka-va-ipn-thanh-toan).
 
 :::pitfall[Kiểm chữ ký trên JSON đã parse lại thay vì body thô]{level=senior}
 Controller nhận `@RequestBody WebhookEvent event`, rồi tính HMAC trên `objectMapper.writeValueAsString(event)`. Chuỗi serialize lại gần như chắc chắn khác byte gốc: thứ tự field, khoảng trắng, cách viết số, Unicode có escape hay không. Kết quả: chữ ký "thỉnh thoảng sai", và ai đó tắt kiểm tra cho chạy được.

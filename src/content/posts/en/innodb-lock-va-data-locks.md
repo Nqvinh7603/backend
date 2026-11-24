@@ -133,7 +133,7 @@ COMMIT;
 UPDATE account SET amount = 20, version = version + 1 WHERE id = 'A' AND version = 7;
 ```
 
-The slides ask "which kind of lock solves this?": an **exclusive lock** (`FOR UPDATE`), specifically a **record lock** on one record because the condition is a primary key equality (section 3 proves it).
+"Which kind of lock solves this?" The answer: an **exclusive lock** (`FOR UPDATE`), specifically a **record lock** on one record because the condition is a primary key equality (section 3 proves it).
 
 ## 2. MySQL's lock types
 
@@ -182,7 +182,7 @@ Two intention locks never block each other: a thousand transactions can all hold
 | Insert intention | `X,GAP,INSERT_INTENTION` | (waits on gaps) | Asks to insert into a gap; blocked by others' gap/next-key locks |
 
 ::::deep[AUTO-INC lock modes and the global lock for backups]
-The **AUTO-INC lock** has improved a lot (the slides note this). The `innodb_autoinc_lock_mode` setting:
+The **AUTO-INC lock** has improved a lot. The `innodb_autoinc_lock_mode` setting:
 
 - `0` (traditional): a table-level lock until the end of the `INSERT`, so concurrent inserts queue.
 - `1` (consecutive): simple inserts hold only a very short mutex; bulk inserts with an unknown row count (`INSERT ... SELECT`) still lock the table.
@@ -224,7 +224,7 @@ Every case also has a `TABLE ... IX` row (the intention lock).
 - **A non-unique secondary index at RR**: two sets of locks (secondary index and primary key), plus a gap lock blocking inserts with `owner_id` between 20 and 30.
 - **No index at RR**: every scanned row is locked, i.e. the whole table, including the "supremum" (a pseudo-record marking the gap after the last row). RC releases rows that don't match the `WHERE` right away.
 
-**"Why does it lock extra rows?"** To keep REPEATABLE READ: rerunning a locking read in the same transaction must not show new rows (phantoms). So InnoDB locks the **ranges** of the index it scanned, not just the matching rows; the less selective the index, the wider the range. RC makes no such promise, so it locks far less. (The slides quote Nichter advising not to dig too deep because "InnoDB is a black box".)
+**"Why does it lock extra rows?"** To keep REPEATABLE READ: rerunning a locking read in the same transaction must not show new rows (phantoms). So InnoDB locks the **ranges** of the index it scanned, not just the matching rows; the less selective the index, the wider the range. RC makes no such promise, so it locks far less. (Nichter advises not to dig too deep because "InnoDB is a black box".)
 
 :::pitfall[`FOR SHARE` is not enough for "read, check, then write"]{level=mid}
 S is compatible with S, so two transfer requests both get S on account A, both see enough money, then both ask for X to write. Each waits for the other to release its S, and InnoDB detects a deadlock and rolls one back (I reproduced it on MySQL 8.4: the second session got error 1213).
@@ -234,7 +234,7 @@ When you read in order to **decide a write**, use `FOR UPDATE` (X from the start
 
 ::::deep[The outdated range-lock diagram and how to see who blocks whom]
 :::pitfall[The range-lock diagram in many references no longer matches MySQL 8.4]{level=senior}
-Many references (including the slides' diagram, taken from the book *Efficient MySQL Performance*) show `UPDATE ... WHERE account_number BETWEEN 2 AND 5` at RR also taking a **next-key lock on the record right after the range** (or on the supremum if there's none). That's the behaviour of older MySQL versions.
+Many references (including the diagram in the book *Efficient MySQL Performance*) show `UPDATE ... WHERE account_number BETWEEN 2 AND 5` at RR also taking a **next-key lock on the record right after the range** (or on the supremum if there's none). That's the behaviour of older MySQL versions.
 
 On MySQL 8.4 I measured: a record lock on 2, a next-key lock on 5, and **nothing** on 9. When you need to know exactly what a statement locks, run it on the version you actually use and read `data_locks`; don't trust a diagram.
 :::
@@ -269,7 +269,7 @@ The level of contention decides between pessimistic and optimistic locking. [Par
 
 ### Exercise 1: Which lock solves the transfer problem
 
-**Task (paraphrased):** for the transfer problem in section 1, (a) which lock type by operation is needed, (b) which kind of row lock.
+**Task:** for the transfer problem in section 1, (a) which lock type by operation is needed, (b) which kind of row lock.
 
 ::::deep[Solution to exercise 1]
 (a) An exclusive lock, because the second request must wait for both the read-to-decide and the write. `FOR SHARE` isn't enough: both sides holding S and then both requesting X deadlock.

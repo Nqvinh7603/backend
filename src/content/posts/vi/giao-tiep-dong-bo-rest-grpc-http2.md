@@ -16,7 +16,7 @@ Chọn cách giao tiếp giữa các thành phần là quyết định kiến tr
 :::summary
 - Năm điều cân nhắc: **delivery guarantee, tương thích khi đổi interface, hiệu năng, xử lý lỗi, bảo mật**. Trong thực tế, đừng đặt hiệu năng lên đầu.
 - Một message đi qua: logic → serialization → protocol → mô hình xử lý (threading) → network I/O, và ngược lại ở phía nhận.
-- Reactor pattern tách việc chờ I/O (event loop) khỏi việc tính toán (worker pool). Nó **không** phải Actor model như slide ghi.
+- Reactor pattern tách việc chờ I/O (event loop) khỏi việc tính toán (worker pool). Nó **không** phải Actor model như nhiều nơi vẫn ghi.
 - JSON dễ đọc, dễ tương thích; Protobuf nhỏ và nhanh nhưng cần schema. Luật vàng của Protobuf: **không bao giờ đổi số thứ tự hay kiểu của field đã có**.
 - REST cho API công khai và trình duyệt; gRPC cho service nội bộ cần nhanh, cần streaming, cần hợp đồng chặt.
 - Bẫy số 1: gRPC trên Kubernetes qua Service thường không cân bằng tải theo request, vì một connection HTTP/2 sống lâu bám vào một pod.
@@ -46,7 +46,7 @@ flowchart TD
 ```
 
 ### Reactor không phải Actor
-**Reactor** tách việc chờ I/O (event loop) khỏi việc tính toán (worker pool). **Actor model** là mô hình lập trình đồng thời khác hẳn; slide gọi chúng là một là sai.
+**Reactor** tách việc chờ I/O (event loop) khỏi việc tính toán (worker pool). **Actor model** là mô hình lập trình đồng thời khác hẳn; gọi chúng là một là sai.
 
 | | Reactor | Actor model |
 | --- | --- | --- |
@@ -101,7 +101,7 @@ REST hợp API công khai và trình duyệt; **gRPC** (HTTP/2 + Protobuf) hợp
 - **Xử lý lỗi:** timeout, retry, mã lỗi rõ ràng, circuit breaker.
 - **Bảo mật:** TLS hoặc mTLS giữa service, xác thực, phân quyền.
 
-Khoá học nhấn mạnh: **trong thực tế đừng đặt hiệu năng lên đầu.** Một giao thức nhanh hơn 20% mà đội không debug được thì là lựa chọn tồi.
+Điểm cần nhấn mạnh: **trong thực tế đừng đặt hiệu năng lên đầu.** Một giao thức nhanh hơn 20% mà đội không debug được thì là lựa chọn tồi.
 
 ## 2. Đường đi của một message
 
@@ -143,7 +143,7 @@ flowchart LR
 Virtual thread của Java 21 là con đường thứ ba: viết code kiểu blocking, runtime tự multiplex lên epoll. Chi tiết Tomcat, Netty và virtual thread ở [bài I/O model](/posts/io-model-epoll-va-file-descriptor).
 
 :::pitfall[Reactor pattern không phải Actor model]{level=senior}
-Slide đặt tên "Reactor pattern (Actor model)". Đây là hai thứ khác nhau:
+Hay gặp cách gọi "Reactor pattern (Actor model)". Đây là hai thứ khác nhau:
 
 - **Reactor:** một mẫu xử lý I/O. Event loop chờ sự kiện sẵn sàng trên nhiều kết nối và gọi handler tương ứng. Đơn vị là **kết nối và sự kiện I/O**.
 - **Actor model:** một mô hình lập trình đồng thời. Mỗi actor có trạng thái riêng và một hộp thư, chỉ giao tiếp bằng cách gửi message, xử lý từng message một (Akka, Erlang). Đơn vị là **actor và message nghiệp vụ**.
@@ -154,7 +154,7 @@ Một hệ thống actor có thể chạy trên nền reactor, nhưng gọi chú
 **Protocol.** HTTP/2 mang lại bốn thứ so với HTTP/1.1: **multiplexing** (nhiều request trên một connection TCP), **nén header** (HPACK), **binary framing**, và server push. Bảng so sánh HTTP/1.1, 2, 3 đầy đủ ở bài [web và HTTP](/posts/web-va-rest-api).
 
 :::til[HTTP/2 server push gần như đã chết]{level=mid}
-Slide liệt kê server push như một ưu điểm. Thực tế Chrome đã gỡ nó từ bản 106 (năm 2022) vì ít trang dùng đúng và thường đẩy thừa dữ liệu. Muốn server chủ động gửi dữ liệu cho client, hãy dùng thứ khác: Server-Sent Events, WebSocket, hoặc gRPC server streaming. Thay cho push tài nguyên tĩnh, trình duyệt dùng `103 Early Hints`.
+Server push hay được liệt kê như một ưu điểm. Thực tế Chrome đã gỡ nó từ bản 106 (năm 2022) vì ít trang dùng đúng và thường đẩy thừa dữ liệu. Muốn server chủ động gửi dữ liệu cho client, hãy dùng thứ khác: Server-Sent Events, WebSocket, hoặc gRPC server streaming. Thay cho push tài nguyên tĩnh, trình duyệt dùng `103 Early Hints`.
 :::
 
 ## 3. Serialization: JSON hay Protobuf
@@ -240,7 +240,7 @@ Cách sửa:
 - **Load balancer L7 hoặc service mesh** (Envoy, Linkerd, Istio) cân bằng theo từng request HTTP/2.
 - **Giới hạn tuổi connection** phía server (`MAX_CONNECTION_AGE`) để client định kỳ kết nối lại và rải đều.
 
-Slide ghi gRPC "hợp Kubernetes, có sẵn cân bằng tải phía client". Đúng là có sẵn, nhưng **phải bật**; mặc định thì không.
+gRPC hay được giới thiệu là "hợp Kubernetes, có sẵn cân bằng tải phía client". Đúng là có sẵn, nhưng **phải bật**; mặc định thì không.
 :::
 
 ::::deep[Deadline và lỗi khi gọi gRPC từ Java]
@@ -265,7 +265,7 @@ gRPC có sẵn cấu hình retry trong service config (số lần, mã lỗi đ�
 
 ### Bài 1: Chọn giao thức cho ba tình huống
 
-**Đề (tự đặt):** chọn REST hay gRPC, JSON hay Protobuf, và giải thích: (a) API cho đối tác bên ngoài tích hợp thanh toán; (b) service định giá được 5 service Java khác gọi tổng cộng 30K RPS, mỗi lần trả về vài trăm byte; (c) ứng dụng mobile tải danh sách sản phẩm.
+**Đề:** chọn REST hay gRPC, JSON hay Protobuf, và giải thích: (a) API cho đối tác bên ngoài tích hợp thanh toán; (b) service định giá được 5 service Java khác gọi tổng cộng 30K RPS, mỗi lần trả về vài trăm byte; (c) ứng dụng mobile tải danh sách sản phẩm.
 
 ::::deep[Lời giải bài 1]
 - **(a) REST + JSON.** Đối tác dùng đủ loại ngôn ngữ và công cụ, cần đọc được tài liệu OpenAPI, thử bằng curl. Tương thích và dễ tích hợp quan trọng hơn vài mili giây. Thêm idempotency key và chữ ký request.
@@ -275,7 +275,7 @@ gRPC có sẵn cấu hình retry trong service config (số lần, mã lỗi đ�
 
 ### Bài 2: Review một thay đổi file .proto
 
-**Đề (tự đặt):** một PR đổi message sau. Thay đổi nào phá vỡ client cũ?
+**Đề:** một PR đổi message sau. Thay đổi nào phá vỡ client cũ?
 
 ```protobuf
 // trước

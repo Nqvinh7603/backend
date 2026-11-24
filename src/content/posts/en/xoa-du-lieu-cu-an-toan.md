@@ -217,7 +217,7 @@ That post also shows what partitioning costs: primary keys and unique constraint
 
 ### The task
 
-The task (paraphrased): finish the pet project, and write a job that runs at **00:00:00 on June 1 every year** to delete `INACTIVE` records from the system's tables.
+The task: finish the pet project, and write a job that runs at **00:00:00 on June 1 every year** to delete `INACTIVE` records from the system's tables.
 
 ### Solution
 

@@ -11,11 +11,11 @@ tags: [opentelemetry, distributed-tracing, traceparent, sampling, otel-collector
 
 When a request goes gateway → booking-service → payment-service → Kafka → notification-service, every service writes its own log, the clocks disagree by a few milliseconds, and nothing tells you which log line belongs to which request. Distributed tracing gives every request an id that travels with it through every service, so you can answer "why did this request take 3 seconds?". By the end you'll be able to read a `traceparent` header, attach the Java agent, choose between head and tail sampling, and link logs to traces.
 
-This post starts from the tracing diagram of the course's homestay project (Spring Boot + the OpenTelemetry Java agent + SigNoz), extended from the official OpenTelemetry and W3C docs. Related: [Reverse proxying with Nginx](/en/posts/reverse-proxy-nginx-routing) (passing a request id through the proxy), [Error handling in Spring Boot](/en/posts/xu-ly-loi-spring-boot) (returning a `traceId` in error responses).
+This post starts from the tracing diagram of a homestay project (Spring Boot + the OpenTelemetry Java agent + SigNoz), extended from the official OpenTelemetry and W3C docs. Related: [Reverse proxying with Nginx](/en/posts/reverse-proxy-nginx-routing) (passing a request id through the proxy), [Error handling in Spring Boot](/en/posts/xu-ly-loi-spring-boot) (returning a `traceId` in error responses).
 
 :::summary
 - Trace = one request's journey (16-byte `trace_id`). Span = one piece of work (8-byte `span_id`, a parent, a start and an end).
-- A valid `traceparent` has four lowercase hex fields: `00-<trace 32 hex>-<parent span 16 hex>-<flags>`. The slide's shorthand `<trace>-<span>` gets ignored and the trace breaks.
+- A valid `traceparent` has four lowercase hex fields: `00-<trace 32 hex>-<parent span 16 hex>-<flags>`. The common shorthand `<trace>-<span>` gets ignored and the trace breaks.
 - Context lives in a `ThreadLocal`: it's lost across threads, brokers and outboxes unless something carries it.
 - Architecture: API → SDK (or the Java agent) → OTLP (4317 gRPC / 4318 HTTP) → Collector → storage → UI.
 - Head sampling is cheap but blind to errors; tail sampling keeps errors and slow requests, but the Collector is stateful and all spans of a trace must reach one instance.
@@ -114,7 +114,7 @@ A **trace** is identified by a 16-byte `trace_id`. A **span** has:
 - a **status**: `Unset`, `Ok` or `Error`;
 - a **span kind**: `Server` (handles a synchronous request), `Client` (makes a synchronous call), `Producer` (hands off work to be done later), `Consumer` (processes that work), `Internal` (in-process work, the default).
 
-The course diagram, redrawn: the agent in Service 1 creates the root span and sends the context to Service 2 in a header, Service 2 creates a child span; both export spans to the Collector, which writes them to storage for the UI to query.
+The overall diagram: the agent in Service 1 creates the root span and sends the context to Service 2 in a header, Service 2 creates a child span; both export spans to the Collector, which writes them to storage for the UI to query.
 
 ```mermaid
 sequenceDiagram
@@ -159,7 +159,7 @@ Span names like `GET /bookings/123` and `GET /bookings/124` produce millions of 
 
 **Key idea:** the caller sends the context in the W3C `traceparent` header, four fields `version-traceid-parentid-flags`. A malformed header is silently ignored and the trace splits in two.
 
-Context propagation means carrying the current trace id and span id across a boundary (a service, a thread, a message). The common standard is **W3C Trace Context**: the `traceparent` and `tracestate` headers. The slide writes `traceparent: <trace_id>-<span_id>`; that's a shorthand, and the real format is:
+Context propagation means carrying the current trace id and span id across a boundary (a service, a thread, a message). The common standard is **W3C Trace Context**: the `traceparent` and `tracestate` headers. You often see `traceparent: <trace_id>-<span_id>`; that's a shorthand, and the real format is:
 
 ```text
 traceparent: 00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01
@@ -293,7 +293,7 @@ flowchart LR
 
 ### Attaching the Java agent
 
-The course's approach: download `opentelemetry-javaagent.jar` and configure it through environment variables so the start command doesn't change:
+The simple approach: download `opentelemetry-javaagent.jar` and configure it through environment variables so the start command doesn't change:
 
 ```bash
 export JAVA_TOOL_OPTIONS="-javaagent:/otel/opentelemetry-javaagent.jar"
@@ -309,7 +309,7 @@ java -jar booking-service.jar
 Remember: protocol and port must match, and the default sampler records 100% of traces, far too expensive for a busy production system (section 5).
 
 ::::deep[Java agent defaults according to the OTel docs]
-- Since 2.0, the Java agent exports OTLP over **`http/protobuf`** by default (port 4318); before that it was `grpc` (4317). The course README sets `grpc` with endpoint `:4317`: still correct, as long as protocol and port match.
+- Since 2.0, the Java agent exports OTLP over **`http/protobuf`** by default (port 4318); before that it was `grpc` (4317). A config that sets `grpc` with endpoint `:4317` is still correct, as long as protocol and port match.
 - Traces, metrics and logs all default to the `otlp` exporter; the default propagators are `tracecontext,baggage`.
 - The default sampler is `parentbased_always_on`: it records 100% of traces, fine in development and far too expensive for a busy production system.
 - A Collector isn't required: the SDK can send straight to a backend. The OTel docs still recommend running a Collector next to your services so they can offload data quickly and leave retries, batching and filtering of sensitive data to it.

@@ -145,7 +145,7 @@ stateDiagram-v2
 - Database giữ tập giá trị hợp lệ: `CHECK (status IN (...))` hoặc enum, xem [enum trong database và API](/posts/enum-trong-database-va-api).
 - Bước chuyển hợp lệ thường kiểm ở tầng domain, kèm điều kiện `UPDATE ... WHERE status = 'DRAFT'` để hai request đồng thời không cùng chuyển.
 
-ERD (sơ đồ entity và quan hệ) trên slide dùng ký pháp Chen (hộp, hình thoi, oval; sinh viên N–M lớp học, lớp N–1 giáo viên). Ký pháp crow's foot (Mermaid `erDiagram`) gọn và gần bảng hơn.
+ERD (sơ đồ entity và quan hệ) hay được vẽ bằng ký pháp Chen (hộp, hình thoi, oval; sinh viên N–M lớp học, lớp N–1 giáo viên). Ký pháp crow's foot (Mermaid `erDiagram`) gọn và gần bảng hơn.
 
 | Loại bảng | Vai trò | Ví dụ | Đặc điểm |
 | --- | --- | --- | --- |
@@ -199,7 +199,7 @@ ORDER BY created_at DESC LIMIT 20;
 - **Giữ chuẩn hoá** khi truy vấn không nóng, lọc và sắp cùng bảng, hoặc dữ liệu nguồn hay đổi.
 - **Thêm cột dư thừa** khi truy vấn nóng lọc ở bảng A, sắp ở bảng B: chỉ khi hai cột cùng bảng mới có composite index phục vụ trọn (PostgreSQL 16, 2 triệu bài: 63 ms xuống 0,07 ms).
 - Điều kiện an toàn: dữ liệu nguồn ít đổi, một cơ chế đồng bộ duy nhất (cùng transaction, trigger hoặc event), job đối soát định kỳ.
-- Slide kết luận đúng: chuẩn hoá làm nền, phi chuẩn hoá vài chỗ đo được.
+- Kết luận đúng: chuẩn hoá làm nền, phi chuẩn hoá vài chỗ đo được.
 :::
 
 ### Giữ cột đếm nhất quán
@@ -220,10 +220,10 @@ ORDER BY created_at DESC LIMIT 20;
 
 **Ý chính:** mặc định giữ khoá ngoại khi các bảng cùng database và service. Chi phí thật không phải lần kiểm tra mà là **khoá trên dòng cha**, nặng hơn hẳn ở InnoDB.
 
-Slide nêu quan điểm cá nhân: **bỏ ràng buộc khoá ngoại, kiểm tra ở tầng ứng dụng**. Quan điểm này phổ biến ở công ty dùng MySQL sharding, nhưng không nên áp mặc định: ba trong bốn lý do của slide không còn đúng.
+Hay gặp quan điểm: **bỏ ràng buộc khoá ngoại, kiểm tra ở tầng ứng dụng**. Quan điểm này phổ biến ở công ty dùng MySQL sharding, nhưng không nên áp mặc định: ba trong bốn lý do thường nêu không còn đúng.
 
-::::deep[Bốn lý do bỏ FK của slide và phản biện]
-| Lý do của slide | Thực tế |
+::::deep[Bốn lý do bỏ FK thường nêu và phản biện]
+| Lý do thường nêu | Thực tế |
 | --- | --- |
 | Database phải kiểm khoá cha mỗi lần ghi bảng con | Chỉ là một lần tra index khoá chính bảng cha, thường nằm sẵn trong RAM |
 | Ứng dụng phải phân tích exception để biết lý do lỗi | Spring đã dịch thành `DataIntegrityViolationException` có tên constraint |
@@ -231,7 +231,7 @@ Slide nêu quan điểm cá nhân: **bỏ ràng buộc khoá ngoại, kiểm tra
 | Schema phức tạp hơn | Đúng, nhưng đổi lại không bao giờ có dòng mồ côi |
 ::::
 
-Slide cũng nhắc một ý đúng: **khoá ngoại (constraint) khác cột tham chiếu**; bỏ constraint thì cột `customer_id` vẫn còn và vẫn cần index.
+Có một ý đúng cần nhớ: **khoá ngoại (constraint) khác cột tham chiếu**; bỏ constraint thì cột `customer_id` vẫn còn và vẫn cần index.
 
 ### Khoá trên dòng cha: PostgreSQL và InnoDB khác nhau
 
@@ -276,7 +276,7 @@ Làm lại với bảng **có FK**: phiên B xoá được (A chưa insert), nh�
 
 **Ý chính:** với quan hệ 1–1, **entity sinh ra sau giữ tham chiếu tới entity sinh ra trước**, kèm `UNIQUE` để giữ 1–1.
 
-Bài toán trên slide: **đặt hàng** tạo một order rồi một giao dịch thanh toán; **quyên góp** chỉ tạo giao dịch, không có order. Order và giao dịch quan hệ 1–1. Câu trả lời: đặt `order_id` trong bảng giao dịch.
+Bài toán: **đặt hàng** tạo một order rồi một giao dịch thanh toán; **quyên góp** chỉ tạo giao dịch, không có order. Order và giao dịch quan hệ 1–1. Câu trả lời: đặt `order_id` trong bảng giao dịch.
 
 ```sql
 CREATE TABLE orders (
@@ -300,7 +300,7 @@ CREATE TABLE payment_txn (
 ```
 
 - Khi tạo order, giao dịch chưa có; đặt `txn_id` trong `orders` buộc insert cột rỗng rồi update lại.
-- Thêm loại giao dịch mới (nạp ví, hoàn tiền) không đụng tới `orders`: đó là ý "tốt cho khả năng mở rộng" của slide.
+- Thêm loại giao dịch mới (nạp ví, hoàn tiền) không đụng tới `orders`: đó là ý "tốt cho khả năng mở rộng".
 - Bỏ `UNIQUE (order_id)` là thành 1–N (thanh toán nhiều lần) mà không đổi cột.
 
 ## 5. Table template: cột nghiệp vụ và cột kỹ thuật
@@ -332,7 +332,7 @@ CREATE TABLE app_user (
 | `created_by`, `updated_by` | Ai (người dùng, admin, service, job) đã tạo, sửa |
 | `updated_at` | Đồng bộ tăng dần sang hệ khác (CDC, search index) |
 
-- Slide dùng `age SMALLINT`; lưu `birth_date` đúng hơn vì tuổi đổi mỗi năm.
+- Đừng dùng `age SMALLINT`; lưu `birth_date` đúng hơn vì tuổi đổi mỗi năm.
 - MySQL có `ON UPDATE CURRENT_TIMESTAMP(3)` cho `updated_at`; PostgreSQL cần trigger `BEFORE UPDATE` (bài tập 1) hoặc ORM.
 - Bảng chỉ thêm (sổ cái, log sự kiện) không cần `updated_at`, `version`; bảng relation chỉ cần `created_at`.
 - Cột `data` JSON có giới hạn riêng ([phần 2](/posts/json-ddl-online-kieu-du-lieu-va-view)). Soft delete (`deleted_at`) là quyết định riêng, có giá với unique index và mọi truy vấn ([soft delete](/posts/database-phan-3)).
@@ -385,7 +385,7 @@ class AuditConfig {
 
 ## 6. Ngoài quan hệ: mô hình NoSQL cũng bắt đầu từ access pattern
 
-**Ý chính:** với key-value hay document store, truy vấn không thiết kế trước thì gần như không trả lời được; bảng access pattern ở mục 1 chính là schema. (Phần này không có trong slide, mình thêm để đối chiếu.)
+**Ý chính:** với key-value hay document store, truy vấn không thiết kế trước thì gần như không trả lời được; bảng access pattern ở mục 1 chính là schema.
 
 Database quan hệ cho chuẩn hoá trước, thêm index sau, vì SQL trả lời được truy vấn bất kỳ; DynamoDB, Cassandra, MongoDB thì không.
 
@@ -398,7 +398,7 @@ Database quan hệ cho chuẩn hoá trước, thêm index sau, vì SQL trả l�
 
 ### Bài 1: Áp table template vào schema đặt vé máy bay
 
-**Đề (diễn đạt lại):** bài tập về nhà của slide là thiết kế schema đặt vé máy bay theo table template. Schema đầy đủ đã có ở [bài thiết kế database đặt vé](/posts/thiet-ke-database-dat-ve-may-bay) và [bài booking, sổ cái](/posts/dat-ve-may-bay-booking-ledger-lich-su), nên ở đây làm phần còn thiếu: áp template cho ba bảng `flight`, `booking`, `entry` và giải thích cột kỹ thuật nào hợp, cột nào không.
+**Đề:** thiết kế schema đặt vé máy bay theo table template. Schema đầy đủ đã có ở [bài thiết kế database đặt vé](/posts/thiet-ke-database-dat-ve-may-bay) và [bài booking, sổ cái](/posts/dat-ve-may-bay-booking-ledger-lich-su), nên ở đây làm phần còn thiếu: áp template cho ba bảng `flight`, `booking`, `entry` và giải thích cột kỹ thuật nào hợp, cột nào không.
 
 ::::deep[Lời giải bài 1: template cho flight, booking, entry]
 Chạy trên PostgreSQL 16:

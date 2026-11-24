@@ -11,7 +11,7 @@ tags: [spring-mvc, dispatcherservlet, thymeleaf, jsp, server-side-rendering]
 
 > Cụm bài **Spring MVC từ đầu đến cuối**: **1. DispatcherServlet và view** · [2. Giỏ hàng và đặt hàng](/posts/gio-hang-va-dat-hang-spring) · [3. Phân trang và lọc động](/posts/phan-trang-va-loc-dong-jpa-specification)
 
-Một request tới `/products` đi qua những thành phần nào của Spring trước khi thành trang HTML? Bài này lần theo đường đi đó, rồi đi qua các quyết định hằng ngày: trả view hay JSON, redirect hay forward, Thymeleaf hay JSP. Phần cuối giải thích hai lỗi có thật của tài liệu khoá học, kèm thí nghiệm chạy trên Spring Boot 3.5.
+Một request tới `/products` đi qua những thành phần nào của Spring trước khi thành trang HTML? Bài này lần theo đường đi đó, rồi đi qua các quyết định hằng ngày: trả view hay JSON, redirect hay forward, Thymeleaf hay JSP. Phần cuối giải thích hai lỗi hay gặp, kèm thí nghiệm chạy trên Spring Boot 3.5.
 
 :::summary
 - Mọi request vào **DispatcherServlet**; nó hỏi `HandlerMapping` ai xử lý, nhờ `HandlerAdapter` gọi controller, rồi nhờ `ViewResolver` biến tên view thành trang.
@@ -104,7 +104,7 @@ MVC (Model, View, Controller) tách ba việc để mỗi phần đổi được
 | View | `templates/products/list.html` | sinh HTML từ model |
 | Service, repository | `ProductService`, `ProductRepository` | nghiệp vụ, truy vấn (không thuộc MVC) |
 
-Tài liệu khoá học nói "Model gồm các bảng trong database". Đó là lẫn hai khái niệm: entity là mô hình **miền** (domain model), còn Model của MVC là dữ liệu **cho view**. Tách hai thứ quan trọng vì đưa thẳng entity ra view hay nhận thẳng entity từ form là nguồn của lỗi lazy loading và mass assignment.
+Hay gặp câu "Model gồm các bảng trong database". Đó là lẫn hai khái niệm: entity là mô hình **miền** (domain model), còn Model của MVC là dữ liệu **cho view**. Tách hai thứ quan trọng vì đưa thẳng entity ra view hay nhận thẳng entity từ form là nguồn của lỗi lazy loading và mass assignment.
 
 Controller được tạo và tiêm phụ thuộc như mọi bean khác; cơ chế đó ở bài [IoC và DI](/posts/ioc-va-dependency-injection).
 
@@ -138,7 +138,7 @@ Từng bước, với code của lab:
 Lỗi ném ra ở bước 3–5 đi qua `HandlerExceptionResolver`, nơi `@ControllerAdvice` của bạn bắt chúng; xem bài [xử lý lỗi Spring Boot](/posts/xu-ly-loi-spring-boot). Lab dùng `GlobalErrors` trả trang `error/page` với status 404, 400, 409.
 
 :::til[Mapping được dựng một lần lúc khởi động]{level=mid}
-Tài liệu khoá học tả bước 2 là "server quét qua tất cả controller để tìm controller phù hợp". Thực tế Spring quét controller **một lần khi khởi động**, dựng bảng URL → method trong `RequestMappingHandlerMapping`; mỗi request chỉ tra bảng. In bảng của lab: 18 handler method. Vì vậy hai method trùng URL và method HTTP làm ứng dụng **không khởi động được** (`Ambiguous mapping`), thay vì lỗi lúc chạy.
+Hay gặp mô tả bước 2 là "server quét qua tất cả controller để tìm controller phù hợp". Thực tế Spring quét controller **một lần khi khởi động**, dựng bảng URL → method trong `RequestMappingHandlerMapping`; mỗi request chỉ tra bảng. In bảng của lab: 18 handler method. Vì vậy hai method trùng URL và method HTTP làm ứng dụng **không khởi động được** (`Ambiguous mapping`), thay vì lỗi lúc chạy.
 :::
 
 ::::deep[Các chiến lược của DispatcherServlet trong lab, in ra thật]
@@ -214,7 +214,7 @@ spring.mvc.view.prefix=/WEB-INF/view/
 spring.mvc.view.suffix=.jsp
 ```
 
-Chỉ hai dòng này là đủ: Boot tự tạo `InternalResourceViewResolver` đọc chúng. Không cần bean `ViewResolver` tự viết như trong tài liệu (mục 6).
+Chỉ hai dòng này là đủ: Boot tự tạo `InternalResourceViewResolver` đọc chúng. Không cần tự viết bean `ViewResolver`.
 
 Quy ước nên giữ: tên view **không có dấu `/` ở đầu** và trùng cây thư mục (`admin/users/edit` → `templates/admin/users/edit.html`). Mục 8 cho thấy dấu `/` thừa gây lỗi thế nào, với cả JSP lẫn Thymeleaf.
 
@@ -254,7 +254,7 @@ Model chỉ sống trong một request, nên mất khi redirect. `RedirectAttrib
 :::
 
 :::pitfall[Xoá hay sửa dữ liệu bằng link GET]{level=mid}
-Các lab trong tài liệu khoá học xoá user qua một trang GET riêng. GET phải an toàn: trình duyệt prefetch link, crawler đi theo link, và CSRF token của Spring không kiểm GET. Một thẻ `<img src="/admin/users/7/delete">` ở trang khác là đủ xoá dữ liệu nếu xoá bằng GET.
+Nhiều ví dụ xoá user qua một trang GET riêng. GET phải an toàn: trình duyệt prefetch link, crawler đi theo link, và CSRF token của Spring không kiểm GET. Một thẻ `<img src="/admin/users/7/delete">` ở trang khác là đủ xoá dữ liệu nếu xoá bằng GET.
 
 Lab dùng `@PostMapping("/{id}/delete")` trong một `<form method="post">`; Thymeleaf tự chèn CSRF token. Test của lab xác nhận: GET trả 405, POST thiếu token trả 403, POST đủ token mới xoá.
 :::
@@ -297,7 +297,7 @@ Dependency (không ghi version, Boot quản lý cả ba):
 </dependency>
 ```
 
-Đầu file JSP, dùng URI mới của JSTL 3 (namespace `jakarta.tags.*`). URI cũ `http://java.sun.com/jsp/jstl/core` trong tài liệu vẫn được chấp nhận để tương thích, nhưng code mới nên dùng tên mới:
+Đầu file JSP, dùng URI mới của JSTL 3 (namespace `jakarta.tags.*`). URI cũ `http://java.sun.com/jsp/jstl/core` vẫn được chấp nhận để tương thích, nhưng code mới nên dùng tên mới:
 
 ```jsp
 <%@ page contentType="text/html" pageEncoding="UTF-8" %>
@@ -316,7 +316,7 @@ Dependency (không ghi version, Boot quản lý cả ba):
 ::::
 
 :::pitfall[Thêm @EnableWebMvc vào ứng dụng Spring Boot]{level=mid}
-Tài liệu khoá học tạo class cấu hình có `@EnableWebMvc` cộng một bean `InternalResourceViewResolver`. Trong Spring Boot, `@EnableWebMvc` nghĩa là "tôi tự cấu hình MVC từ đầu": `WebMvcAutoConfiguration` lùi lại. Mất theo: phục vụ file từ `classpath:/static`, các property `spring.mvc.*`, converter và formatter mặc định của Boot.
+Nhiều hướng dẫn tạo class cấu hình có `@EnableWebMvc` cộng một bean `InternalResourceViewResolver`. Trong Spring Boot, `@EnableWebMvc` nghĩa là "tôi tự cấu hình MVC từ đầu": `WebMvcAutoConfiguration` lùi lại. Mất theo: phục vụ file từ `classpath:/static`, các property `spring.mvc.*`, converter và formatter mặc định của Boot.
 
 Thí nghiệm trên lab: thêm `@EnableWebMvc` vào `WebConfig`, `GET /css/app.css` từ **200 thành 404**; trang Thymeleaf và `Pageable` vẫn chạy (chúng có auto-config riêng), nên lỗi rất dễ bị bỏ sót. Muốn thêm cấu hình, chỉ `implements WebMvcConfigurer` trong một `@Configuration`, **không** `@EnableWebMvc`.
 :::
@@ -326,7 +326,7 @@ Thí nghiệm trên lab: thêm `@EnableWebMvc` vào `WebConfig`, `GET /css/app.c
 **Ý chính:** Boot phục vụ sẵn mọi file trong `classpath:/static/` (và `public/`, `resources/`, `META-INF/resources/`) tại gốc URL. Cần thêm đường dẫn, ví dụ ảnh người dùng upload nằm ngoài jar, thì thêm resource handler trong một `WebMvcConfigurer`.
 
 - `src/main/resources/static/css/app.css` → `GET /css/app.css`. Không cần controller, không cần cấu hình.
-- Tài liệu khoá học để CSS trong `src/main/webapp/resources/` nên phải tự khai báo handler `/css/**`; để trong `static/` thì khỏi.
+- Nhiều hướng dẫn để CSS trong `src/main/webapp/resources/` nên phải tự khai báo handler `/css/**`; để trong `static/` thì khỏi.
 - Bootstrap, jQuery: CDN có `integrity`, hoặc WebJars để Maven quản lý version.
 
 Lab thêm đúng một handler cho file upload, giữ nguyên auto-config:
@@ -352,7 +352,7 @@ Cache dài cho file tĩnh: `spring.web.resources.cache.cachecontrol.max-age=365d
 
 **Ý chính:** với JSP, tên view `"/auth/login"` cộng prefix `/WEB-INF/view/` thành `/WEB-INF/view//auth/login.jsp`. Lần forward tới JSP đi qua Spring Security, `StrictHttpFirewall` thấy `//` và từ chối. Sửa: bỏ dấu `/` đầu tên view, và cho phép dispatcher FORWARD, ERROR.
 
-Tài liệu khoá học nói lỗi do "khai báo thừa dấu /" và trước khi có Security thì không lỗi. Đúng triệu chứng, nhưng thiếu hai nửa cơ chế:
+Lời giải thích hay gặp là lỗi do "khai báo thừa dấu /" và trước khi có Security thì không lỗi. Đúng triệu chứng, nhưng thiếu hai nửa cơ chế:
 
 1. **Firewall**: `StrictHttpFirewall` của Spring Security chặn URL chứa chuỗi đáng ngờ như `//`, `..`, `;`, vì chúng hay được dùng để lách luật phân quyền.
 2. **Spring Security 6 kiểm cả forward**: từ bản 6, `authorizeHttpRequests` áp dụng cho **mọi dispatcher type**, gồm FORWARD và ERROR. Bản 5 chỉ kiểm request gốc.
@@ -390,7 +390,7 @@ Quy tắc: tên view là đường dẫn **tương đối** với prefix, không
 
 ### Bài 1: Trang quản lý user theo đúng đường đi của MVC
 
-Đề (diễn giải lại từ lab của khoá học): làm khu `/admin/users` gồm danh sách có phân trang, trang sửa (họ tên, số điện thoại, vai trò, ảnh đại diện) và nút xoá. Yêu cầu: URL theo tài nguyên, sau POST thành công thì redirect với thông báo, form lỗi thì hiện lại form, xoá không được bằng GET, user thường vào thì bị chặn. Viết test chứng minh.
+Đề: làm khu `/admin/users` gồm danh sách có phân trang, trang sửa (họ tên, số điện thoại, vai trò, ảnh đại diện) và nút xoá. Yêu cầu: URL theo tài nguyên, sau POST thành công thì redirect với thông báo, form lỗi thì hiện lại form, xoá không được bằng GET, user thường vào thì bị chặn. Viết test chứng minh.
 
 ::::deep[Lời giải bài 1: controller, view và test]
 Controller (lab, rút gọn):

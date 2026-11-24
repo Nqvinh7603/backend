@@ -180,7 +180,7 @@ Idempotence has been on by default since Kafka 3.0, but setting `acks=1` (or `re
 For each (producer ID, partition), the broker keeps metadata for the **last 5 batches** so it can recognise a resent one. That's why an idempotent producer allows at most 5 unacknowledged requests per connection: a retry of any of them is still recognised, and a batch with an out-of-order sequence is rejected rather than written in the wrong order. Before idempotence existed (older Kafka), keeping order across retries meant setting `max.in.flight=1` and paying for it in throughput.
 :::
 
-**The course's sample wallet service** gets this part right (`acks=all`, `retries=30`, `enable.idempotence=true`, `max.in.flight=5`), but two details undermine it:
+**A sample wallet service** gets this part right (`acks=all`, `retries=30`, `enable.idempotence=true`, `max.in.flight=5`), but two details undermine it:
 
 - It sends messages **without a key**, so transactions for the same account land on different partitions and lose their order. Fix: use `debit_account` or `transaction_id` as the key.
 - It wraps `kafkaTemplate.send()` in a try/catch. But `send()` is asynchronous: broker errors live in the returned `CompletableFuture` rather than being thrown. Fix: handle the future's outcome.

@@ -136,7 +136,7 @@ Heap chỉ thành RAM thật khi được chạm lần đầu, nên vài phút �
 
 **Ý chính:** Linux cho xin nhiều hơn RAM có (overcommit), vì phần lớn bộ nhớ xin về chưa bao giờ được chạm. Khi RAM thật cạn, kernel bỏ page cache, đẩy trang ra swap, và cuối cùng OOM killer giết một process.
 
-Slide viết "bộ nhớ ảo = bộ nhớ vật lý + swap". Câu này dễ gây hiểu nhầm.
+Hay gặp câu "bộ nhớ ảo = bộ nhớ vật lý + swap". Câu này dễ gây hiểu nhầm.
 
 :::pitfall[Bộ nhớ ảo không phải là "RAM cộng swap"]{level=mid}
 Trên x86-64 mỗi process có tới 128 TB địa chỉ ảo, lớn hơn RAM cộng swap rất nhiều. Một JVM `-Xmx1g` thường có VSZ (virtual size) vài GB vì giữ chỗ cho heap, metaspace, code cache, stack của từng thread, nhưng RSS (bộ nhớ thật đang dùng) chỉ vài trăm MB.
@@ -259,7 +259,7 @@ Kafka mmap file index; Lucene (Elasticsearch, OpenSearch) mmap các segment, nê
 
 **Ý chính:** RAM chậm hơn L1 khoảng 100 lần, nên CPU nạp theo cache line 64 byte và giữ bản sao ở từng core. Thread khác có thể chưa thấy giá trị mới; Java Memory Model quy định khi nào chắc chắn thấy.
 
-Slide về "memory model" nói về tầng cache giữa CPU và RAM: L1, L2 riêng từng core, L3 dùng chung.
+Khi nói "memory model" ở tầng phần cứng là nói về tầng cache giữa CPU và RAM: L1, L2 riêng từng core, L3 dùng chung.
 
 **Cache line** là 64 byte trên x86 và đa số ARM server (chip Apple M báo 128 byte). Vì vậy duyệt mảng tuần tự rất nhanh: một lần nạp được 8 phần tử `long`, và bộ prefetch đoán được bước tiếp. Duyệt `LinkedList` hay cây object rải rác thì mỗi bước là một cache miss.
 
@@ -275,7 +275,7 @@ Phần cứng giữ các bản sao nhất quán bằng **cache coherence**, theo
 | RAM | GB | ~80–100 ns |
 | Đọc 4 KB ngẫu nhiên từ SSD NVMe | | ~20–100 µs |
 
-Khi nhiều core giữ bản sao của cùng một cache line, chúng có thể thấy giá trị khác nhau (đúng như slide nói). Giao thức coherence (MESI và các biến thể) xử lý việc này: trước khi một core ghi vào line, bản sao ở core khác bị đánh dấu không hợp lệ.
+Khi nhiều core giữ bản sao của cùng một cache line, chúng có thể thấy giá trị khác nhau. Giao thức coherence (MESI và các biến thể) xử lý việc này: trước khi một core ghi vào line, bản sao ở core khác bị đánh dấu không hợp lệ.
 
 Nhưng để chạy nhanh, mỗi core còn có **store buffer** (hàng chờ ghi trước khi vào cache), và cả CPU lẫn JIT đều được phép đổi thứ tự lệnh. Vì thế một thread có thể chưa thấy giá trị thread khác vừa ghi.
 ::::

@@ -11,7 +11,7 @@ tags: [e-learning-schema, left-join, fan-out, window-functions, schema-review, c
 
 > Cụm bài **Thực hành backend**: [1. Yêu cầu và thiết kế dữ liệu](/posts/pet-project-thuc-hanh) · [2. API và chống overbooking](/posts/pet-project-api-va-trien-khai) · [3. Ôn tập phỏng vấn](/posts/pet-project-thuc-hanh-phan-2) · [4. Đệ quy và sắp xếp](/posts/bai-tap-de-quy-va-sap-xep) · [5. Bài tập SQL](/posts/bai-tap-sql-join-group-by) · **6. SQL trên database E-Learning**
 
-Bài này giải 9 câu SQL của buổi thực hành thứ hai trên **schema thật** của pet project E-Learning (khoá học online: giáo viên, khoá, chương, bài, học viên đăng ký, chấm điểm, tiến độ từng bài), rồi review schema đó như review một PR. Bản trước dùng schema tự dựng vì sơ đồ trong slide là ảnh; schema thật làm lời giải đổi nhiều: giáo viên và admin là bảng riêng, rating nằm trên bảng đăng ký, tiến độ dùng `START/PROCESSING/DONE`. Nên đọc trước phần ôn JOIN, GROUP BY/HAVING và thứ tự thực thi ở [phần 5](/posts/bai-tap-sql-join-group-by), và tự viết từng câu trước khi mở lời giải.
+Bài này giải 9 câu SQL trên **schema thật** của pet project E-Learning (khoá học online: giáo viên, khoá, chương, bài, học viên đăng ký, chấm điểm, tiến độ từng bài), rồi review schema đó như review một PR. Schema thật ảnh hưởng nhiều tới lời giải: giáo viên và admin là bảng riêng, rating nằm trên bảng đăng ký, tiến độ dùng `START/PROCESSING/DONE`. Nên đọc trước phần ôn JOIN, GROUP BY/HAVING và thứ tự thực thi ở [phần 5](/posts/bai-tap-sql-join-group-by), và tự viết từng câu trước khi mở lời giải.
 
 :::summary
 - Rating thuộc về lượt đăng ký (`user_course`), không thuộc `course`; tiến độ từng bài nằm ở `user_course_lesson`.
@@ -110,10 +110,10 @@ Schema đủ để học JOIN, nhưng là PR thật thì có nhiều chỗ cần
 
 **Ý chính:** người học, giáo viên, admin là ba bảng riêng; lượt đăng ký `user_course` giữ rating, tiến độ từng bài nằm ở `user_course_lesson`. Bài thuộc khoá qua chương (`lesson → chapter → course`), `lesson` không có `course_id`.
 
-Mình đọc lại sơ đồ vật lý từ ảnh trong slide, đổi tên bảng sang snake_case, giữ nguyên các cột. Thiết kế ERD từng bước của hệ thống này ở [Database: ERD, JOIN, GROUP BY — Bài 1](/posts/database-erd-join-group-by); phía ORM/JPA của cùng schema ở cụm bài [ORM và JPA](/posts/orm-va-jpa). Ở đây chỉ bàn SQL.
+Schema dưới đây theo sơ đồ vật lý của hệ thống, tên bảng đổi sang snake_case, giữ nguyên các cột. Thiết kế ERD từng bước của hệ thống này ở [Database: ERD, JOIN, GROUP BY — Bài 1](/posts/database-erd-join-group-by); phía ORM/JPA của cùng schema ở cụm bài [ORM và JPA](/posts/orm-va-jpa). Ở đây chỉ bàn SQL.
 
 ```sql
--- Người học (bảng User trong slide). Giáo viên và admin là bảng RIÊNG, không phải role.
+-- Người học (bảng User trong sơ đồ). Giáo viên và admin là bảng RIÊNG, không phải role.
 user(id PK, username UNIQUE, password, status, nickname, created_date, updated_date)
 full_name(id PK, first_name, mid_name, last_name, status, created_date, updated_date,
           user_id FK -> user)                          -- 1-1 với user
@@ -150,10 +150,10 @@ Từ đề sang cột:
 - "Tài khoản bị khoá" → `user.status = 'INACTIVE'`.
 - "Khoá đang dạy" → `course.status = 'ACTIVE'`.
 
-:::pitfall[Sơ đồ E-Learning trong slide có lỗi chính tả và mâu thuẫn quan hệ Teacher–Course]{level=junior}
-Sơ đồ vật lý ghi `Tearcher`, `tearcher_id`, `User_Course_Lession` và loại bài `SLICE`; đúng ra là `Teacher`, `teacher_id`, `User_Course_Lesson`, `SLIDE`. Lỗi tên không vô hại: lên production rồi thì đổi tên là một migration có downtime, hoặc phải chạy song song hai tên.
+:::pitfall[Sơ đồ E-Learning hay gặp có lỗi chính tả và mâu thuẫn quan hệ Teacher–Course]{level=junior}
+Một sơ đồ vật lý hay gặp ghi `Tearcher`, `tearcher_id`, `User_Course_Lession` và loại bài `SLICE`; đúng ra là `Teacher`, `teacher_id`, `User_Course_Lesson`, `SLIDE`. Lỗi tên không vô hại: gõ y nguyên lên production rồi thì đổi tên là một migration có downtime, hoặc phải chạy song song hai tên.
 
-Sơ đồ Chen ở phần ôn tập vẽ Course–Teacher là **N–M**, còn sơ đồ vật lý có `course.teacher_id`, tức **1–N** (mỗi khoá một giáo viên). Hai mức thiết kế phải khớp; nếu một khoá có nhiều giảng viên thì cần bảng nối `course_teacher`.
+Sơ đồ Chen của cùng hệ thống lại vẽ Course–Teacher là **N–M**, còn sơ đồ vật lý có `course.teacher_id`, tức **1–N** (mỗi khoá một giáo viên). Hai mức thiết kế phải khớp; nếu một khoá có nhiều giảng viên thì cần bảng nối `course_teacher`.
 :::
 
 ## Bài tập
@@ -418,9 +418,9 @@ Cách xử lý:
 - Thêm `course_id` vào `lesson` cùng UNIQUE `(id, course_id)`, để dùng được khoá ngoại ghép `(lesson_id, course_id) → lesson(id, course_id)`.
 :::
 
-### Bài 2 (tự đặt) — Review schema như review một pull request
+### Bài 2 — Review schema như review một pull request
 
-**Yêu cầu (tự đặt):** đọc schema E-Learning ở mục 1 như một PR thiết kế, liệt kê vấn đề và đề xuất bản tốt hơn.
+**Yêu cầu:** đọc schema E-Learning ở mục 1 như một PR thiết kế, liệt kê vấn đề và đề xuất bản tốt hơn.
 
 Schema đủ để học JOIN, nhưng nếu là PR thật, mình sẽ góp ý:
 
@@ -432,7 +432,7 @@ Schema đủ để học JOIN, nhưng nếu là PR thật, mình sẽ góp ý:
 6. **`course.name varchar(50)`** quá ngắn cho tên khoá học thực tế.
 
 :::tradeoff[Tài khoản E-Learning: ba bảng user/teacher/admin riêng hay một bảng account có role]{level=senior}
-**Ba bảng riêng** (như slide): mỗi loại có cột riêng, không cần cột NULL; khoá ngoại `course.teacher_id → teacher` tự bảo đảm người dạy là giáo viên. Cái giá: trùng cột đăng nhập, một người không thể vừa học vừa dạy bằng một tài khoản, username có thể trùng giữa các bảng, đăng nhập phải tra nhiều nơi.
+**Ba bảng riêng** (như schema trên): mỗi loại có cột riêng, không cần cột NULL; khoá ngoại `course.teacher_id → teacher` tự bảo đảm người dạy là giáo viên. Cái giá: trùng cột đăng nhập, một người không thể vừa học vừa dạy bằng một tài khoản, username có thể trùng giữa các bảng, đăng nhập phải tra nhiều nơi.
 
 **Một bảng `account` + `role`** (hoặc bảng `account_role` nếu một người có nhiều vai trò): đăng nhập, phân quyền, khoá tài khoản ở một chỗ, khớp với Spring Security. Cái giá: khoá ngoại không kiểm được "teacher_id phải có role TEACHER"; phải kiểm ở service, hoặc tách bảng hồ sơ `teacher_profile(account_id PK/FK, bio, ...)` để FK trỏ vào. Hệ thống thật thường chọn cách thứ hai kèm bảng hồ sơ theo vai trò.
 :::
@@ -560,7 +560,7 @@ Bug ở ứng dụng có thể ghi tiến độ bài của khoá A vào lượt 
 Lý do vẫn giữ `course_id` ở đây là khoá ngoại tới lượt đăng ký `(user_id, course_id)`, bảo đảm chỉ ghi tiến độ khi học viên đã đăng ký.
 :::
 
-:::interview[Bạn có tách user, teacher, admin thành ba bảng như schema E-Learning của slide không?]{level=senior}
+:::interview[Bạn có tách user, teacher, admin thành ba bảng như schema E-Learning ở trên không?]{level=senior}
 **Thường là không: mình dùng một bảng `account` có role, cộng bảng hồ sơ theo vai trò khi cần.**
 
 Ba bảng trùng cột đăng nhập, một người không thể vừa học vừa dạy bằng một tài khoản, username có thể trùng giữa các bảng, luồng đăng nhập phải tra nhiều nơi. Một bảng `account` với role (hoặc bảng `account_role`) gom xác thực và phân quyền về một chỗ; `teacher_profile` giữ dữ liệu riêng của giáo viên. Cái giá: khoá ngoại trỏ thẳng vào `account` không kiểm được "người dạy phải có role TEACHER", nên hoặc trỏ vào `teacher_profile`, hoặc kiểm ở service.

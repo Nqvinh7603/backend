@@ -190,7 +190,7 @@ Từ Java 9, nếu hàm truyền vào `computeIfAbsent` lại sửa chính map �
 
 ### 1.7. Live coding: Fibonacci và tam giác Pascal
 
-Slide đề xuất hai bài LeetCode để luyện tay:
+Hai bài LeetCode để luyện tay:
 
 - **"Fibonacci Number":** cho `n`, trả về `F(n)` (`F(0) = 0`, `F(1) = 1`). Lời giải ở phần 3.2.
 - **"Pascal's Triangle":** sinh `numRows` hàng đầu của tam giác Pascal. Mỗi hàng bắt đầu và kết thúc bằng 1, số ở giữa bằng tổng hai số ngay trên nó. Cả bản lặp và bản đệ quy đều O(numRows²), đúng bằng số phần tử phải sinh.
@@ -265,7 +265,7 @@ flowchart TD
   Q -- "bằng" --> F["trả về mid"]
 ```
 
-**Chạy tay** (ví dụ trong slide): tìm `key = 11` trong `[2, 4, 7, 10, 11, 45, 50, 59, 60, 66, 69, 70, 79]` (13 phần tử).
+**Chạy tay**: tìm `key = 11` trong `[2, 4, 7, 10, 11, 45, 50, 59, 60, 66, 69, 70, 79]` (13 phần tử).
 
 | Bước | low | high | mid | a[mid] | Quyết định |
 | --- | --- | --- | --- | --- | --- |
@@ -304,7 +304,7 @@ static int binarySearch(int[] a, int key, int low, int high) {
 ```
 
 :::pitfall[`mid = (low + high) / 2` bị tràn số trong binary search trên mảng rất lớn]{level=mid}
-Cả hai bản slide đều viết `mid = (low + high) / 2`. Khi `low + high` vượt `Integer.MAX_VALUE` (mảng trên ~1 tỷ phần tử), tổng tràn thành số âm và ném `ArrayIndexOutOfBoundsException`. `Arrays.binarySearch` của JDK từng dính bug này nhiều năm, tới 2006 mới được phát hiện và sửa. Hai cách đúng:
+Nhiều bản cài đặt viết `mid = (low + high) / 2`. Khi `low + high` vượt `Integer.MAX_VALUE` (mảng trên ~1 tỷ phần tử), tổng tràn thành số âm và ném `ArrayIndexOutOfBoundsException`. `Arrays.binarySearch` của JDK từng dính bug này nhiều năm, tới 2006 mới được phát hiện và sửa. Hai cách đúng:
 
 - `low + (high - low) / 2`
 - `(low + high) >>> 1` (dịch phải không dấu, coi tổng bị tràn là số không dấu 32 bit)
@@ -336,11 +336,11 @@ Binary search áp dụng cho mọi **hàm đơn điệu** (chỉ tăng hoặc ch
 
 ## 3. Một số thuật toán thông dụng
 
-**Ý chính:** ba bài kinh điển đều có bản "dịch thẳng từ định nghĩa" chậm hoặc có bug trong slide. Bản tốt hơn: thử chia tới √n, Fibonacci bằng vòng lặp hai biến, palindrome bằng hai con trỏ.
+**Ý chính:** ba bài kinh điển đều có bản "dịch thẳng từ định nghĩa" chậm hoặc có bug. Bản tốt hơn: thử chia tới √n, Fibonacci bằng vòng lặp hai biến, palindrome bằng hai con trỏ.
 
 ### 3.1. Kiểm tra số nguyên tố
 
-Số nguyên tố là số tự nhiên lớn hơn 1, chỉ chia hết cho 1 và chính nó. Slide thử chia mọi `i` từ 2 tới `n - 1`, tức O(n). Chỉ cần tới **√n**: nếu `n = a · b` với `a ≤ b` thì `a ≤ √n`. Bỏ số chẵn thì nhanh gấp đôi nữa.
+Số nguyên tố là số tự nhiên lớn hơn 1, chỉ chia hết cho 1 và chính nó. Cách ngây thơ thử chia mọi `i` từ 2 tới `n - 1`, tức O(n). Chỉ cần tới **√n**: nếu `n = a · b` với `a ≤ b` thì `a ≤ √n`. Bỏ số chẵn thì nhanh gấp đôi nữa.
 
 ```java
 static boolean isPrime(int n) {
@@ -352,7 +352,7 @@ static boolean isPrime(int n) {
 }
 ```
 
-**O(√n)**: với `n = 2.147.483.647` (số nguyên tố lớn nhất vừa `int`), cách của slide cần ~2 tỷ phép chia, cách này ~23 nghìn. Kiểm tra nhiều số trong một khoảng thì dùng **sàng Eratosthenes**, O(n log log n).
+**O(√n)**: với `n = 2.147.483.647` (số nguyên tố lớn nhất vừa `int`), cách ngây thơ cần ~2 tỷ phép chia, cách này ~23 nghìn. Kiểm tra nhiều số trong một khoảng thì dùng **sàng Eratosthenes**, O(n log log n).
 
 ### 3.2. Số Fibonacci thứ n
 
@@ -393,7 +393,7 @@ static long fibMemo(int n, Map<Integer, Long> memo) {
 ```
 
 :::pitfall[Fibonacci vòng lặp dùng mảng bị lỗi khi `n = 0`]{level=junior}
-Slide dùng mảng `f[0..n]`: với `n = 0`, `new int[1]` rồi gán `f[1] = 1` ném `ArrayIndexOutOfBoundsException`. Thực ra chỉ cần hai giá trị gần nhất, bộ nhớ O(1):
+Bản hay gặp dùng mảng `f[0..n]`: với `n = 0`, `new int[1]` rồi gán `f[1] = 1` ném `ArrayIndexOutOfBoundsException`. Thực ra chỉ cần hai giá trị gần nhất, bộ nhớ O(1):
 
 ```java
 static long fib(int n) {
@@ -421,7 +421,7 @@ Còn có cách O(log n) bằng lũy thừa ma trận hoặc "fast doubling", hay
 Chuỗi đối xứng đọc xuôi hay ngược đều như nhau, ví dụ `"radar"`, `"level"`.
 
 :::pitfall[Kiểm tra palindrome đệ quy bằng `substring` với base case `len == 1` bị lỗi và tốn O(n²)]{level=junior}
-Bản đệ quy của slide so ký tự đầu với cuối rồi gọi đệ quy trên `substring(1, len - 1)`. **Hai bug:**
+Bản đệ quy hay gặp so ký tự đầu với cuối rồi gọi đệ quy trên `substring(1, len - 1)`. **Hai bug:**
 
 1. Base case chỉ có `len == 1`. Chuỗi độ dài **chẵn** như `"abba"` rút thành `"bb"` rồi `""`, lúc đó `charAt(0)` ném `StringIndexOutOfBoundsException`; chuỗi rỗng truyền vào từ đầu cũng vậy. Base case đúng là `len <= 1`.
 2. Mỗi tầng `substring` copy O(n) ký tự (từ Java 7u6, `substring` copy chứ không dùng chung mảng nữa), tổng **O(n²)** thời gian và bộ nhớ.
@@ -438,7 +438,7 @@ static boolean isPalindrome(String s, int i, int j) {
 // gọi: isPalindrome(s, 0, s.length() - 1)
 ```
 
-Bản vòng lặp của slide duyệt **toàn bộ** chuỗi nên so mỗi cặp hai lần; chỉ cần đi tới giữa:
+Bản vòng lặp hay gặp duyệt **toàn bộ** chuỗi nên so mỗi cặp hai lần; chỉ cần đi tới giữa:
 
 ```java
 static boolean isPalindrome(String s) {
@@ -499,7 +499,7 @@ static long sumTo(int n) {
 
 ### Bài 2: Dãy truy hồi ba số hạng, tính f(1000)
 
-Bài trên bảng trắng của khoá: `f(1) = 3`, `f(2) = 7`, `f(3) = 4`, và `f(n) = f(n-1) + f(n-2) + f(n-3)`. Ví dụ `f(4) = 3 + 7 + 4 = 14`. Hỏi `f(1000)`?
+Cho `f(1) = 3`, `f(2) = 7`, `f(3) = 4`, và `f(n) = f(n-1) + f(n-2) + f(n-3)`. Ví dụ `f(4) = 3 + 7 + 4 = 14`. Hỏi `f(1000)`?
 
 ::::deep[Lời giải Bài 2: phân tích, BigInteger và bản modulo]
 - Đệ quy ngây thơ gọi ba nhánh mỗi tầng, ~O(1.84ⁿ) lời gọi: `n = 1000` không bao giờ xong.
