@@ -159,7 +159,7 @@ function SidebarGroups({ groups, current, labels }: { groups: NavGroup[]; curren
               <SignInPrompt text={labels.menu.signInPrompt} action={labels.user.signIn} href={labels.user.loginHref} />
             ) : (
               group.items
-                .filter((item) => !item.roles || (user?.role && item.roles.includes(user.role)))
+                .filter((item) => !item.anyPermission || item.anyPermission.some((permission) => user?.permissions.includes(permission)))
                 .map((item) => <SidebarLink key={item.key} item={item} isActive={item.key === current} isLocked={!user && !isLoading && isGated(item.match[0] ?? "")} />)
             )}
           </CollapsibleGroup>

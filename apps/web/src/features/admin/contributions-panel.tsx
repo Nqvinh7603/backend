@@ -1,41 +1,33 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { api, ApiError, type Contribution, type Page } from "@/features/api/client";
+import { api, type Contribution, type Page } from "@/features/api/client";
 import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { adminStrings } from "./strings";
+import { errorMessage, useResource } from "./use-resource";
 
 type Status = "PENDING" | "ACCEPTED" | "REJECTED";
 
-// Duyệt góp ý và câu hỏi người dùng gửi (EDITOR trở lên). Câu hỏi được nhận sẽ hiện ở cuối bài.
+// Duyệt góp ý và câu hỏi người dùng gửi (quyền contributions.review). Câu hỏi được nhận sẽ hiện ở cuối bài.
 export function ContributionsPanel({ locale }: { locale: Locale }) {
   const text = adminStrings(locale);
   const [status, setStatus] = useState<Status>("PENDING");
-  const [items, setItems] = useState<Contribution[]>([]);
+  const { data, error: loadError, reload } = useResource<Page<Contribution>>(`/admin/contributions?status=${status}`);
+  const items = data?.items ?? [];
   const [notes, setNotes] = useState<Record<string, string>>({});
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    try {
-      setItems((await api<Page<Contribution>>(`/admin/contributions?status=${status}`)).items);
-    } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : String(cause));
-    }
-  }, [status]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const [reviewError, setError] = useState<string | null>(null);
+  const error = reviewError ?? loadError;
 
   async function review(item: Contribution, decision: "ACCEPTED" | "REJECTED") {
     try {
       await api(`/admin/contributions/${item.id}`, { method: "PATCH", body: { status: decision, note: notes[item.id] || undefined } });
-      await load();
+      setError(null);
+      reload();
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : String(cause));
+      setError(errorMessage(cause));
     }
   }
 

@@ -1,4 +1,5 @@
 import { BookOpenText, Bookmark, ShieldCheck, Code2, Layers, LibraryBig, Map, MessagesSquare, Network, Sun, TrendingUp, type LucideIcon } from "lucide-react";
+import { ADMIN_PERMISSIONS } from "@/features/admin/rbac";
 import { localePath, type Locale, type Strings } from "@/lib/i18n";
 
 export type MenuLabels = Strings["web"]["menu"];
@@ -15,8 +16,8 @@ export type NavItem = {
   // Nhãn ngắn cho thanh dưới khi nhãn đầy đủ quá dài.
   short?: string;
   requiresAuth?: boolean;
-  // Chỉ hiện với các vai trò này (khu quản trị).
-  roles?: string[];
+  // Chỉ hiện khi người dùng có ít nhất một quyền trong danh sách (khu quản trị).
+  anyPermission?: string[];
 };
 export type NavGroup = { key: "learn" | "practice" | "mine" | "start" | "admin"; label?: string; items: NavItem[] };
 
@@ -51,7 +52,7 @@ export function navGroups(locale: Locale, menu: MenuLabels): NavGroup[] {
       items: [
         { key: "progress", label: menu.progress, href: href("/me/"), icon: TrendingUp, match: ["/me"], requiresAuth: true },
         { key: "saved", label: menu.saved, href: href("/me/saved/"), icon: Bookmark, match: ["/me/saved"], requiresAuth: true },
-        { key: "admin", label: menu.admin, href: href("/admin/"), icon: ShieldCheck, match: ["/admin"], roles: ["OWNER", "ADMIN", "EDITOR"] },
+        { key: "admin", label: menu.admin, href: href("/admin/"), icon: ShieldCheck, match: ["/admin"], anyPermission: ADMIN_PERMISSIONS },
       ],
     },
   ];

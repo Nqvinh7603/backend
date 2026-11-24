@@ -43,7 +43,7 @@ Khối "Nhớ nhanh" (tóm tắt đầu bài) là nền nhạt, icon đánh dấ
 - Chọn họ: `postCoverFamily(slug, tags, stageId)` trong `features/posts/tech-logos.ts` (từ khoá bài trước, rồi chặng). Thêm họ mới: thêm vào `families` của script và `CoverFamily`, chạy lại script.
 
 ## Khung app
-- Sidebar 16rem cùng nền trang, kẻ phải; thu gọn được thành 4.5rem (lưu localStorage). Nhóm: (Hôm nay) · Học · Luyện · Của tôi, nhãn nhóm chữ thường 13px; mục đang xem `bg-primary-light text-primary`. Mục Quản trị chỉ hiện với OWNER/ADMIN/EDITOR.
+- Sidebar 16rem cùng nền trang, kẻ phải; thu gọn được thành 4.5rem (lưu localStorage). Nhóm: (Hôm nay) · Học · Luyện · Của tôi, nhãn nhóm chữ thường 13px; mục đang xem `bg-primary-light text-primary`. Mục Quản trị hiện khi người dùng có ít nhất một quyền quản trị (`ADMIN_PERMISSIONS` trong `features/admin/rbac.ts`); từng tab trong khu quản trị cũng hiện theo quyền (`features/admin/rbac.ts`).
 - Header 56px, kẻ dưới. Điện thoại: menu trượt trái (500/350ms, lớp phủ `bg-black/15`), thanh dưới 4 mục + Thêm.
 - Đầu trang dùng chung: `PageHeader`, `PageBody` (`src/components/page-header.tsx`).
 

@@ -1,60 +1,57 @@
 "use client";
 
 import { Check, Copy } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { api, ApiError, type Invite, type Role } from "@/features/api/client";
+import { api, type AdminRole, type Invite } from "@/features/api/client";
 import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { adminStrings } from "./strings";
+import { assignableRoles, type Actor } from "./rbac";
+import { adminStrings, roleLabel } from "./strings";
+import { errorMessage, useResource } from "./use-resource";
 
 type Status = "pending" | "accepted" | "revoked" | "expired";
 const STATUSES: Status[] = ["pending", "accepted", "revoked", "expired"];
 
-// Mời người dùng: email + vai trò → link dùng một lần, hạn 7 ngày. Chỉ OWNER mời được ADMIN.
-export function InvitesPanel({ locale, currentRole }: { locale: Locale; currentRole: Role }) {
+// Mời người dùng: email + vai trò → link dùng một lần, hạn 7 ngày. Chỉ mời được với vai trò xếp dưới mình (server kiểm lại).
+export function InvitesPanel({ locale, actor, roles }: { locale: Locale; actor: Actor; roles: AdminRole[] }) {
   const text = adminStrings(locale);
-  const roles: Role[] = currentRole === "OWNER" ? ["ADMIN", "EDITOR", "MEMBER"] : ["EDITOR", "MEMBER"];
+  const options = assignableRoles(actor, roles);
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState<Role>("MEMBER");
+  const [pickedRoleId, setRoleId] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>("pending");
-  const [invites, setInvites] = useState<Invite[]>([]);
+  const { data: invites = [], error: loadError, reload } = useResource<Invite[]>(`/admin/invites?status=${status}`);
   const [created, setCreated] = useState<Invite | null>(null);
   const [isCopied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    try {
-      setInvites(await api<Invite[]>(`/admin/invites?status=${status}`));
-    } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : String(cause));
-    }
-  }, [status]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  // Mặc định là vai trò thấp nhất (thường là Thành viên) để lỡ tay bấm gửi cũng không cấp quyền rộng.
+  const roleId = pickedRoleId ?? (options.length ? String(options[options.length - 1].id) : "");
 
   async function create(event: React.FormEvent) {
     event.preventDefault();
     try {
-      setCreated(await api<Invite>("/admin/invites", { method: "POST", body: { email: email.trim(), role } }));
+      setCreated(await api<Invite>("/admin/invites", { method: "POST", body: { email: email.trim(), roleId: Number(roleId) } }));
       setEmail("");
       setCopied(false);
       setError(null);
-      await load();
+      reload();
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : String(cause));
+      setError(errorMessage(cause));
     }
   }
 
   async function revoke(invite: Invite) {
-    await api(`/admin/invites/${invite.id}`, { method: "DELETE" }).catch((cause) => setError(String(cause)));
-    await load();
+    try {
+      await api(`/admin/invites/${invite.id}`, { method: "DELETE" });
+      setError(null);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    }
+    reload();
   }
 
   const dateFormat = new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-GB", { dateStyle: "medium" });
@@ -69,21 +66,21 @@ export function InvitesPanel({ locale, currentRole }: { locale: Locale; currentR
         </div>
         <div className="flex flex-col gap-1.5">
           <Label>{text.invites.role}</Label>
-          <Select value={role} onValueChange={(value) => setRole(value as Role)}>
-            <SelectTrigger className="h-11 w-full md:h-10">
+          <Select value={roleId} onValueChange={setRoleId}>
+            <SelectTrigger aria-label={text.invites.role} className="h-11 w-full md:h-10">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {roles.map((item) => (
-                <SelectItem key={item} value={item}>
-                  {text.roles[item]}
+              {options.map((item) => (
+                <SelectItem key={item.id} value={String(item.id)}>
+                  {roleLabel(text, item.key, item.name)}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </div>
         <p className="text-xs leading-5 text-muted-foreground">{text.invites.hint}</p>
-        <Button type="submit" className="h-11 md:h-10">
+        <Button type="submit" className="h-11 md:h-10" disabled={!roleId}>
           {text.invites.send}
         </Button>
         {created?.link && (
@@ -106,7 +103,7 @@ export function InvitesPanel({ locale, currentRole }: { locale: Locale; currentR
             </div>
           </div>
         )}
-        {error && <p className="text-sm text-destructive">{error}</p>}
+        {(error ?? loadError) && <p role="alert" className="text-sm text-destructive">{error ?? loadError}</p>}
       </form>
 
       <div className="flex flex-col gap-3">
@@ -138,7 +135,7 @@ export function InvitesPanel({ locale, currentRole }: { locale: Locale; currentR
               {invites.map((invite) => (
                 <TableRow key={invite.id}>
                   <TableCell className="pl-5 text-sm font-medium">{invite.email}</TableCell>
-                  <TableCell className="text-sm">{text.roles[invite.role]}</TableCell>
+                  <TableCell className="text-sm">{roleLabel(text, invite.role, invite.roleName)}</TableCell>
                   <TableCell className="text-sm text-muted-foreground tabular-nums">{dateFormat.format(new Date(invite.expiresAt))}</TableCell>
                   <TableCell className="pr-5 text-right">
                     {status === "pending" && (
