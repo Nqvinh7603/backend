@@ -4,7 +4,8 @@ import { BrandBadge } from "@/features/brand/logo";
 import { stages } from "@/features/roadmap/stages";
 import { getStrings, localePath, type Locale } from "@/lib/i18n";
 import { AuthError } from "./auth-error";
-import { GoogleMark } from "./google-mark";
+import { GoogleButton } from "./google-button";
+import { LockedNotice } from "./locked-notice";
 import { authStrings } from "./strings";
 
 const SIMULATION_COUNT = 12;
@@ -29,12 +30,10 @@ export function AuthScreen({ locale, mode, postCount }: { locale: Locale; mode: 
           <p className="mt-2 text-base leading-[26px] text-muted-foreground">{copy.lead}</p>
           <div className="mt-6 flex flex-col gap-4">
             <Suspense>
+              <LockedNotice text={text.locked} />
               <AuthError messages={text.errors} />
+              <GoogleButton label={text.google} />
             </Suspense>
-            <a href="/api/auth/login" className="flex h-12 items-center justify-center gap-3 rounded-xl border border-border-strong bg-card text-[15px] font-semibold text-foreground transition-colors hover:bg-item-hover">
-              <GoogleMark className="size-5" />
-              {text.google}
-            </a>
           </div>
           <p className="mt-6 text-sm text-muted-foreground">
             {copy.switchText}{" "}

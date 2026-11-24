@@ -6,6 +6,7 @@ const strings = {
     login: { title: "Đăng nhập", lead: "Tiếp tục lộ trình, thẻ ôn và chuỗi ngày học của bạn trên mọi máy.", switchText: "Chưa có tài khoản?", switchLink: "Tạo tài khoản" },
     signup: { title: "Tạo tài khoản", lead: "Lần đầu đăng nhập bằng Google sẽ tạo tài khoản. Không cần mật khẩu riêng.", switchText: "Đã có tài khoản?", switchLink: "Đăng nhập" },
     google: "Tiếp tục với Google",
+    locked: "Phần này dành cho thành viên. Đăng nhập miễn phí bằng Google để mở lộ trình, thẻ ôn, phỏng vấn thử và mô phỏng.",
     terms: "Site chỉ đọc tên, email và ảnh đại diện Google của bạn để lưu tiến độ học. Không đăng gì lên tài khoản của bạn.",
     errors: {
       failed: "Đăng nhập Google không thành công. Hãy thử lại.",
@@ -26,6 +27,7 @@ const strings = {
     login: { title: "Sign in", lead: "Pick up your roadmap, review cards and study streak on any device.", switchText: "No account yet?", switchLink: "Create one" },
     signup: { title: "Create an account", lead: "Your first Google sign-in creates the account. No separate password.", switchText: "Already have an account?", switchLink: "Sign in" },
     google: "Continue with Google",
+    locked: "This part is for members. Sign in free with Google to unlock the roadmap, review cards, mock interviews and simulations.",
     terms: "We only read your Google name, email and avatar to save your progress. Nothing is posted to your account.",
     errors: {
       failed: "Google sign-in didn't complete. Try again.",
