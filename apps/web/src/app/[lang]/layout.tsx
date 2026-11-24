@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import { notFound } from "next/navigation";
+import { CodeCopy } from "@/features/posts/components/code-copy";
 import { getPosts } from "@/features/posts/server/content";
 import { stageOfPost } from "@/features/roadmap/stages";
 import { AppShell, type ShellLabels } from "@/features/shell/app-shell";
@@ -53,6 +54,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
           <AppShell locale={lang} labels={labels} searchItems={searchItems}>
             {children}
           </AppShell>
+          <CodeCopy />
         </ThemeProvider>
       </body>
     </html>

@@ -13,6 +13,7 @@ import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
 import { unified } from "unified";
 import { visit } from "unist-util-visit";
+import { rehypeCodeWindow } from "./code-window";
 
 // Cú pháp riêng của bài viết, giống site Astro cũ (src/lib/callouts.mjs):
 // :::summary (Nhớ nhanh), ::::deep[Tiêu đề] (Đào sâu, gập sẵn), ::::sheet / ::::lab (chỉ dùng ở trang tóm tắt, ẩn trong bài),
@@ -126,6 +127,7 @@ export async function renderMarkdown(markdown: string): Promise<{ html: string; 
     .use(rehypeSlug)
     .use(rehypeCollectHeadings(headings))
     .use(rehypePrettyCode, { theme: { light: "github-light-default", dark: "github-dark-default" }, keepBackground: false, defaultLang: "plaintext" })
+    .use(rehypeCodeWindow)
     .use(rehypeStringify, { allowDangerousHtml: true })
     .process(markdown);
   return { html: String(file), headings };
