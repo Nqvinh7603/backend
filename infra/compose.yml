@@ -1,0 +1,63 @@
+# Sổ ôn Backend (Next.js + Spring Boot + Postgres) trên VPS, ra Internet qua Cloudflare Tunnel (không mở port nào).
+# Chạy: docker compose -p sob --env-file ~/sob/.env -f infra/compose.yml up -d
+# Biến trong ~/sob/.env (không commit): IMAGE_TAG, POSTGRES_PASSWORD, TUNNEL_TOKEN, APP_BASE_URL,
+#   GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, OWNER_EMAILS.
+# VPS 2 GB dùng chung với dự án khác: mỗi container có trần RAM.
+name: sob
+
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: backend
+      POSTGRES_USER: backend
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?missing}
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=40", "-c", "work_mem=4MB"]
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U backend -d backend"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    mem_limit: 256m
+
+  api:
+    image: ghcr.io/nqvinh7603/sob-api:${IMAGE_TAG:?missing}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/backend
+      DB_USER: backend
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-not-configured}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-not-configured}
+      APP_BASE_URL: ${APP_BASE_URL:?missing}
+      OWNER_EMAILS: ${OWNER_EMAILS:-}
+      COOKIE_SECURE: "true"
+    mem_limit: 512m
+
+  web:
+    image: ghcr.io/nqvinh7603/sob-web:${IMAGE_TAG:?missing}
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      API_ORIGIN: http://api:8080
+    mem_limit: 256m
+
+  tunnel:
+    image: cloudflare/cloudflared:2026.10.1
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?missing}
+    depends_on:
+      - web
+    mem_limit: 64m
+
+volumes:
+  db-data:

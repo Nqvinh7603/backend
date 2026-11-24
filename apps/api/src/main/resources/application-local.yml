@@ -1,0 +1,7 @@
+# Local dev defaults (real env vars still win): Postgres on localhost, Next.js on :3000, plain-http cookies.
+# GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET must come from the environment.
+DB_URL: jdbc:postgresql://localhost:5432/backend
+DB_USER: backend
+DB_PASSWORD: backend
+APP_BASE_URL: http://localhost:3000
+COOKIE_SECURE: false

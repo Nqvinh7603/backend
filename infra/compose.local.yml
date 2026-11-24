@@ -1,0 +1,13 @@
+# Chạy cả hệ thống ở máy để kiểm tra trước khi deploy (không tunnel, cookie không Secure).
+#   docker build -f apps/web/Dockerfile -t ghcr.io/nqvinh7603/sob-web:local .
+#   docker build -t ghcr.io/nqvinh7603/sob-api:local apps/api
+#   docker compose -p sob-local --env-file infra/local.env -f infra/compose.yml -f infra/compose.local.yml up -d
+services:
+  api:
+    environment:
+      COOKIE_SECURE: "false"
+  web:
+    ports:
+      - "4350:3000"
+  tunnel:
+    profiles: ["disabled"]

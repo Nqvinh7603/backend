@@ -1,0 +1,26 @@
+package com.vinhnq.api.audit.persistence;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.Repository;
+
+interface AuditLogJpaRepository extends Repository<AuditLogEntity, Long> {
+
+	/** Rows are {AuditLogEntity, actor email}. */
+	@Query(value = """
+			select a, u.email from AuditLogEntity a
+			left join AppUserEntity u on u.id = a.actorId
+			order by a.at desc, a.id desc
+			""", countQuery = "select count(a) from AuditLogEntity a")
+	Page<Object[]> pageWithActor(Pageable pageable);
+
+	@Modifying(flushAutomatically = true)
+	@Query(nativeQuery = true, value = """
+			insert into audit_log (actor_id, action, target, detail, at)
+			values (:actorId, :action, :target, cast(:detail as jsonb), now())
+			""")
+	int append(Long actorId, String action, String target, String detail);
+
+}

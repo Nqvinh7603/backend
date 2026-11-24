@@ -1,6 +1,7 @@
 name: CI/CD
 
-# Chạy trên runner tự host ở VPS (label vps): PR thì kiểm tra và build, push lên main thì build rồi deploy lên Cloudflare Workers.
+# Site Astro cũ (backend.vinhnq.com trên Cloudflare Workers): PR thì kiểm tra và build, push lên main thì build rồi deploy.
+# Chạy trên máy GitHub: VPS 2 GB giờ còn chạy nền tảng mới, build Astro ở đó dễ hết RAM.
 on:
   pull_request:
   push:
@@ -17,11 +18,8 @@ concurrency:
 
 jobs:
   build-deploy:
-    runs-on: [self-hosted, vps]
+    runs-on: ubuntu-latest
     timeout-minutes: 20
-    env:
-      # VPS chỉ có 2 GB RAM và còn chạy dự án khác: giới hạn heap của Node.
-      NODE_OPTIONS: --max-old-space-size=1024
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

@@ -1,0 +1,248 @@
+"use client";
+
+import { ChevronDown, Ellipsis, LogIn, Menu, PanelLeft } from "lucide-react";
+import Image from "next/image";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useState, type ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { CurrentUserProvider, useCurrentUser } from "@/features/auth/current-user";
+import { BrandBadge } from "@/features/brand/logo";
+import { cn } from "@/lib/utils";
+import type { Locale, Strings } from "@/lib/i18n";
+import { LanguageSwitch } from "./language-switch";
+import { activeKey, navGroups, stripLocale, type MenuLabels, type NavGroup, type NavItem } from "./nav";
+import { SearchCommand, type SearchItem } from "./search-command";
+import { ThemeToggle } from "./theme-toggle";
+import { UserMenu, type UserMenuLabels } from "./user-menu";
+
+export type ShellLabels = { siteTitle: string; nav: Strings["nav"]; menu: MenuLabels; user: UserMenuLabels };
+
+type Props = { locale: Locale; labels: ShellLabels; searchItems: SearchItem[]; children: ReactNode };
+
+const SIDEBAR_KEY = "sidebar";
+
+// Khung app bộ mặt Soft: sidebar trắng (thu gọn được từ lg) với ba nhóm Học / Luyện / Của tôi,
+// thanh trên trong vùng nội dung; điện thoại: menu trượt từ trái + thanh dưới 4 mục và "Thêm".
+export function AppShell(props: Props) {
+  return (
+    <CurrentUserProvider>
+      <Shell {...props} />
+    </CurrentUserProvider>
+  );
+}
+
+function Shell({ locale, labels, searchItems, children }: Props) {
+  const pathname = stripLocale(usePathname());
+  const groups = navGroups(locale, labels.menu);
+  const current = activeKey(groups, pathname);
+  const [isDrawerOpen, setDrawerOpen] = useState(false);
+
+  return (
+    <div className="min-h-dvh">
+      <aside className="shell-sidebar fixed inset-y-0 left-0 z-40 hidden w-64 flex-col bg-sidebar transition-[width] duration-200 lg:flex" aria-label={labels.nav.main}>
+        <SidebarHeader locale={locale} labels={labels} />
+        <nav className="flex-1 overflow-y-auto px-3 py-3">
+          <SidebarGroups groups={groups} current={current} labels={labels} />
+        </nav>
+        <AboutLink locale={locale} label={labels.menu.about} isActive={pathname.startsWith("/about")} />
+      </aside>
+
+      <Sheet open={isDrawerOpen} onOpenChange={setDrawerOpen}>
+        <SheetContent side="left" className="w-72 gap-0 p-0 [&>button]:sr-only">
+          <SheetTitle className="sr-only">{labels.nav.mobile}</SheetTitle>
+          <div className="flex h-16 shrink-0 items-center gap-2.5 border-b border-border px-4 font-semibold">
+            <BrandBadge />
+            <span className="truncate">{labels.siteTitle}</span>
+          </div>
+          <nav className="overflow-y-auto px-3 py-3" onClick={(event) => (event.target as HTMLElement).closest("a") && setDrawerOpen(false)}>
+            <SidebarGroups groups={groups} current={current} labels={labels} />
+          </nav>
+          <div className="mt-auto" onClick={() => setDrawerOpen(false)}>
+            <AboutLink locale={locale} label={labels.menu.about} isActive={pathname.startsWith("/about")} />
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      <div className="shell-content flex min-h-dvh flex-col transition-[padding] duration-200">
+        <header className="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-border bg-background/85 px-4 backdrop-blur sm:px-6">
+          <Button variant="ghost" size="icon" className="-ml-2 lg:hidden" aria-label={labels.nav.menu} onClick={() => setDrawerOpen(true)}>
+            <Menu />
+          </Button>
+          <Link href={locale === "vi" ? "/" : "/en/"} className="flex items-center gap-2 font-semibold lg:hidden">
+            <BrandBadge size="sm" />
+            <span className="truncate max-sm:hidden">{labels.siteTitle}</span>
+          </Link>
+          <SearchCommand items={searchItems} placeholder={labels.nav.searchHint} label={labels.nav.search} />
+          <div className="ml-auto flex items-center gap-1">
+            <LanguageSwitch locale={locale} label={labels.nav.language} />
+            <ThemeToggle label={labels.nav.theme} />
+            <UserMenu labels={labels.user} />
+          </div>
+        </header>
+        <main id="main" className="flex-1 pb-24 lg:pb-0">
+          {children}
+        </main>
+      </div>
+
+      <BottomBar groups={groups} current={current} moreLabel={labels.menu.more} label={labels.nav.mobile} onMore={() => setDrawerOpen(true)} />
+    </div>
+  );
+}
+
+function SidebarHeader({ locale, labels }: { locale: Locale; labels: ShellLabels }) {
+  const [isCollapsed, setCollapsed] = useState(false);
+
+  // Trạng thái thu gọn đã được script trong <head> gắn lên <html> trước khi vẽ; ở đây chỉ đọc lại để nút có nhãn đúng.
+  useEffect(() => {
+    setCollapsed(document.documentElement.dataset.sidebar === "collapsed");
+  }, []);
+
+  function toggle() {
+    const next = !isCollapsed;
+    setCollapsed(next);
+    if (next) document.documentElement.dataset.sidebar = "collapsed";
+    else delete document.documentElement.dataset.sidebar;
+    try {
+      localStorage.setItem(SIDEBAR_KEY, next ? "collapsed" : "open");
+    } catch {
+      // Trình duyệt chặn lưu trữ: lựa chọn chỉ sống trong trang này.
+    }
+  }
+
+  return (
+    <div className="flex h-16 shrink-0 items-center gap-2 border-b border-border px-4">
+      <Link href={locale === "vi" ? "/" : "/en/"} className="flex min-w-0 flex-1 items-center gap-2.5 font-semibold" title={labels.siteTitle}>
+        <BrandBadge />
+        <span className="shell-text truncate text-[15px] tracking-tight">{labels.siteTitle}</span>
+      </Link>
+      <Button variant="ghost" size="icon" className="shell-toggle text-muted-foreground" aria-label={isCollapsed ? labels.nav.expand : labels.nav.collapse} aria-expanded={!isCollapsed} onClick={toggle}>
+        <PanelLeft />
+      </Button>
+    </div>
+  );
+}
+
+function SidebarGroups({ groups, current, labels }: { groups: NavGroup[]; current?: string; labels: ShellLabels }) {
+  const { user, isLoading } = useCurrentUser();
+  return (
+    <div className="flex flex-col">
+      {groups.map((group) =>
+        group.label ? (
+          <CollapsibleGroup key={group.key} group={group} label={group.label} hasCurrent={group.items.some((item) => item.key === current)}>
+            {group.key === "mine" && !user && !isLoading ? (
+              <SignInPrompt text={labels.menu.signInPrompt} action={labels.user.signIn} />
+            ) : (
+              group.items
+                .filter((item) => !item.roles || (user?.role && item.roles.includes(user.role)))
+                .map((item) => <SidebarLink key={item.key} item={item} isActive={item.key === current} />)
+            )}
+          </CollapsibleGroup>
+        ) : (
+          <div key={group.key} className="flex flex-col gap-1">
+            {group.items.map((item) => (
+              <SidebarLink key={item.key} item={item} isActive={item.key === current} />
+            ))}
+          </div>
+        ),
+      )}
+    </div>
+  );
+}
+
+// Nhóm có nhãn IN HOA xám, bấm để thu gọn; nhóm chứa trang đang xem luôn mở lúc tải trang.
+function CollapsibleGroup({ group, label, hasCurrent, children }: { group: NavGroup; label: string; hasCurrent: boolean; children: ReactNode }) {
+  const [isOpen, setOpen] = useState(true);
+  const id = `nav-group-${group.key}`;
+  return (
+    <div className="mt-4">
+      <button
+        type="button"
+        aria-expanded={isOpen || hasCurrent}
+        aria-controls={id}
+        onClick={() => setOpen(!isOpen)}
+        className="shell-text flex h-9 w-full cursor-pointer items-center rounded-xl px-3 text-xs font-medium tracking-wide text-muted-foreground uppercase transition-colors hover:bg-item-hover hover:text-foreground"
+      >
+        {label}
+        <ChevronDown className={cn("ml-auto size-4 transition-transform duration-200 motion-reduce:transition-none", !(isOpen || hasCurrent) && "-rotate-90")} />
+      </button>
+      <div id={id} inert={!(isOpen || hasCurrent)} className={cn("grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none", isOpen || hasCurrent ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}>
+        <div className="flex min-h-0 flex-col gap-1 overflow-hidden pt-1">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+function SidebarLink({ item, isActive }: { item: NavItem; isActive: boolean }) {
+  const Icon = item.icon;
+  return (
+    <Link
+      href={item.href}
+      title={item.label}
+      aria-current={isActive ? "page" : undefined}
+      className={cn(
+        "flex h-10 items-center gap-3 rounded-xl px-3 text-base font-medium text-foreground/90 transition-colors",
+        isActive ? "bg-primary-light font-semibold text-primary" : "hover:bg-item-hover hover:text-foreground [&>svg]:text-foreground/70",
+      )}
+    >
+      <Icon className="size-5 shrink-0" />
+      <span className="shell-text flex-1 truncate">{item.label}</span>
+    </Link>
+  );
+}
+
+// Chân sidebar: lối vào trang tác giả, có ảnh đại diện cho người đọc biết ai viết.
+function AboutLink({ locale, label, isActive }: { locale: Locale; label: string; isActive: boolean }) {
+  return (
+    <div className="shrink-0 border-t border-border p-3">
+      <Link
+        href={locale === "vi" ? "/about/" : "/en/about/"}
+        aria-current={isActive ? "page" : undefined}
+        title={label}
+        className={cn("flex h-11 items-center gap-3 rounded-xl px-2 text-sm font-medium transition-colors", isActive ? "bg-primary-light text-primary" : "text-foreground/90 hover:bg-item-hover")}
+      >
+        <Image src="/about/avatar.webp" alt="" width={28} height={28} className="size-7 shrink-0 rounded-full object-cover" />
+        <span className="shell-text truncate">{label}</span>
+      </Link>
+    </div>
+  );
+}
+
+function SignInPrompt({ text, action }: { text: string; action: string }) {
+  return (
+    <div className="shell-text mx-1 rounded-xl border border-dashed border-border-strong p-3">
+      <p className="text-sm text-muted-foreground">{text}</p>
+      <Button asChild size="sm" variant="outline" className="mt-2.5 w-full rounded-lg">
+        <a href="/api/auth/login">
+          <LogIn />
+          {action}
+        </a>
+      </Button>
+    </div>
+  );
+}
+
+function BottomBar({ groups, current, moreLabel, label, onMore }: { groups: NavGroup[]; current?: string; moreLabel: string; label: string; onMore: () => void }) {
+  const items = groups.flatMap((group) => group.items).filter((item) => item.inBottomBar);
+  const isMoreActive = Boolean(current) && !items.some((item) => item.key === current);
+  const cell = "flex flex-col items-center justify-center gap-0.5 text-xs";
+  return (
+    <nav className="fixed inset-x-0 bottom-0 z-40 grid h-16 grid-cols-5 border-t border-border bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" aria-label={label}>
+      {items.map((item) => {
+        const Icon = item.icon;
+        const isActive = item.key === current;
+        return (
+          <Link key={item.key} href={item.href} aria-current={isActive ? "page" : undefined} className={cn(cell, isActive ? "font-medium text-primary" : "text-muted-foreground")}>
+            <Icon className="size-5" />
+            {item.short ?? item.label}
+          </Link>
+        );
+      })}
+      <button type="button" onClick={onMore} className={cn(cell, "cursor-pointer", isMoreActive ? "font-medium text-primary" : "text-muted-foreground")}>
+        <Ellipsis className="size-5" />
+        {moreLabel}
+      </button>
+    </nav>
+  );
+}

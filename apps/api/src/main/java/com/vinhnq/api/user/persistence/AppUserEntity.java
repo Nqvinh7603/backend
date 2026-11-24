@@ -1,0 +1,53 @@
+package com.vinhnq.api.user.persistence;
+
+import com.vinhnq.api.user.domain.AppUser;
+import com.vinhnq.api.user.domain.Role;
+import com.vinhnq.api.user.domain.UserStatus;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import java.time.Instant;
+import org.hibernate.annotations.Immutable;
+
+/** Read model of app_user; writes are explicit SQL in {@link AppUserJpaRepository}. */
+@Entity
+@Immutable
+@Table(name = "app_user")
+class AppUserEntity {
+
+	@Id
+	private Long id;
+
+	@Column(name = "google_sub")
+	private String googleSub;
+
+	private String email;
+
+	private String name;
+
+	@Column(name = "avatar_url")
+	private String avatarUrl;
+
+	@Enumerated(EnumType.STRING)
+	private Role role;
+
+	@Enumerated(EnumType.STRING)
+	private UserStatus status;
+
+	@Column(name = "created_at")
+	private Instant createdAt;
+
+	@Column(name = "last_login_at")
+	private Instant lastLoginAt;
+
+	protected AppUserEntity() {
+	}
+
+	AppUser toDomain() {
+		return new AppUser(id, googleSub, email, name, avatarUrl, role, status, createdAt, lastLoginAt);
+	}
+
+}

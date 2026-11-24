@@ -1,0 +1,52 @@
+spring:
+  application:
+    name: api
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 5
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  session:
+    timeout: 30d # sliding: every request extends it
+    jdbc:
+      initialize-schema: never # tables come from Flyway V1
+      cleanup-cron: "0 */15 * * * *"
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: ${GOOGLE_CLIENT_ID}
+            client-secret: ${GOOGLE_CLIENT_SECRET}
+            scope: openid,profile,email
+            redirect-uri: ${APP_BASE_URL}/api/auth/oauth2/code/{registrationId}
+  mvc:
+    problemdetails:
+      enabled: true
+  web:
+    resources:
+      add-mappings: false
+
+server:
+  # SESSION cookie (HttpOnly, Secure=COOKIE_SECURE, SameSite=Lax) is configured in SessionCookieConfig
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      base-path: /api/actuator
+      exposure:
+        include: health,info
+
+app:
+  base-url: ${APP_BASE_URL}
+  cookie-secure: ${COOKIE_SECURE:true}
+  owner-emails: ${OWNER_EMAILS:}
