@@ -24,7 +24,7 @@ export type ShellLabels = { siteTitle: string; nav: Strings["nav"]; menu: MenuLa
 type Props = { locale: Locale; labels: ShellLabels; searchItems: SearchItem[]; children: ReactNode };
 
 const SIDEBAR_KEY = "sidebar";
-const STANDALONE_PREFIXES = ["/login", "/signup", "/invite", "/reset-password"];
+const STANDALONE_PREFIXES = ["/login", "/signup", "/invite", "/forgot-password", "/reset-password"];
 
 // Khung app "bản vẽ kỹ thuật": sidebar cùng nền với trang, ngăn bằng một đường kẻ tóc (thu gọn được từ lg),
 // ba nhóm Học / Luyện / Của tôi; thanh trên trong vùng nội dung; điện thoại: menu trượt từ trái + thanh dưới 4 mục và "Thêm".

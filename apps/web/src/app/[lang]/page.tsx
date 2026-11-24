@@ -1,4 +1,7 @@
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { authStrings } from "@/features/auth/strings";
+import { VerifiedNotice } from "@/features/auth/verified-notice";
 import { Hero } from "@/features/home/hero";
 import { SectionHeader } from "@/features/home/section-header";
 import { PostCard } from "@/features/posts/components/post-card";
@@ -17,6 +20,9 @@ export default async function HomePage({ params }: PageProps<"/[lang]">) {
   return (
     <div className="px-4 py-8 sm:px-8 lg:py-12">
       <div className="max-w-[1240px]">
+        <Suspense>
+          <VerifiedNotice message={authStrings(lang).verified} dismissLabel={authStrings(lang).dismiss} />
+        </Suspense>
         <Hero locale={lang} strings={strings} />
         <section className="mt-16 lg:mt-20">
           <SectionHeader title={strings.web.stagesTitle} body={strings.web.stagesBody} href={localePath(lang, "/roadmap/")} linkLabel={strings.web.seeRoadmap} />
