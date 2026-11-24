@@ -1,0 +1,71 @@
+/* Thân bài viết: HTML sinh từ Markdown (lib/markdown.ts). Khoảng 70 ký tự một dòng, chữ dịu hơn tiêu đề một bậc. */
+.prose { color: color-mix(in srgb, var(--foreground) 90%, var(--background)); font-size: 0.9375rem; line-height: 1.8; overflow-wrap: break-word; text-wrap: pretty; }
+@media (min-width: 768px) { .prose { font-size: 1rem; } }
+.prose.prose-sm { font-size: 0.875rem; line-height: 1.7; }
+.prose > * + * { margin-top: 1.1em; }
+.prose :is(h2, h3) { color: var(--foreground); font-weight: 600; letter-spacing: -0.015em; line-height: 1.35; scroll-margin-top: 88px; text-wrap: balance; }
+.prose h2 { margin-top: 2.2em; font-size: 1.375em; }
+.prose h3 { margin-top: 1.6em; font-size: 1.125em; }
+.prose :is(h2, h3) > a { color: inherit; text-decoration: none; }
+.prose a { color: var(--primary); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--primary) 40%, transparent); text-underline-offset: 4px; }
+.prose a:hover { text-decoration-color: currentColor; }
+.prose strong { color: var(--foreground); font-weight: 600; }
+.prose ul { list-style: disc; padding-left: 1.4em; }
+.prose ol { list-style: decimal; padding-left: 1.4em; }
+.prose li + li { margin-top: 0.45em; }
+.prose li::marker { color: var(--muted-foreground); }
+.prose blockquote { padding: 0.9em 1.1em; border-left: 3px solid var(--primary); border-radius: 0 12px 12px 0; background: var(--primary-light); color: var(--foreground); }
+.prose hr { border-color: var(--border-strong); margin-block: 2.5em; }
+.prose img { border-radius: 12px; }
+.prose :not(pre) > code { padding: 0.1em 0.35em; border-radius: 6px; background: var(--muted); color: var(--foreground); font-family: var(--font-code), ui-monospace, monospace; font-size: 0.85em; }
+.prose table { display: block; width: fit-content; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-size: 0.92em; line-height: 1.6; }
+.prose :is(th, td) { min-width: 7rem; padding: 0.65em 1em 0.65em 0; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.prose th { color: var(--foreground); font-weight: 600; white-space: nowrap; }
+
+/* Khối code (rehype-pretty-code, hai theme sáng/tối). */
+.prose figure[data-rehype-pretty-code-figure] { position: relative; }
+.prose pre { padding: 1rem 1.15rem; border-radius: 12px; overflow-x: auto; background: var(--card); box-shadow: var(--elevation-card); outline: 1px solid var(--border); font-family: var(--font-code), ui-monospace, monospace; font-size: 0.8125rem; line-height: 1.65; }
+.prose pre[data-language]::before { content: attr(data-language); position: sticky; left: 0; display: block; width: fit-content; margin-bottom: 0.6em; color: var(--muted-foreground); font-family: var(--font-app); font-size: 0.75rem; font-weight: 500; text-transform: uppercase; letter-spacing: 0.04em; }
+.prose pre code span { color: var(--shiki-light); }
+.dark .prose pre code span { color: var(--shiki-dark); }
+
+/* Nhớ nhanh (:::summary) ở đầu bài. */
+.prose .summary-box { margin-block: 1.4em 2em; padding: 1.1rem 1.25rem; border-radius: 16px; background: var(--card); box-shadow: var(--elevation-card); outline: 1px solid var(--border); border-left: 4px solid var(--success); }
+.prose .summary-box > .layout-title::before { content: "Nhớ nhanh"; display: block; color: var(--success); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+:lang(en) .prose .summary-box > .layout-title::before { content: "Key takeaways"; }
+.prose .summary-box > .layout-title { margin: 0; }
+.prose .summary-box > .layout-title:not(:empty) { font-weight: 600; color: var(--foreground); }
+.prose .layout-body > * + * { margin-top: 0.7em; }
+
+/* Đào sâu (::::deep), gập sẵn. */
+.prose details.deep { margin-block: 1.4em; border: 1px dashed var(--border-strong); border-radius: 16px; background: var(--card); }
+.prose details.deep > summary { position: relative; display: block; padding: 0.9rem 2.6rem 0.9rem 1.15rem; cursor: pointer; list-style: none; font-weight: 600; color: var(--foreground); }
+.prose details.deep > summary::-webkit-details-marker { display: none; }
+.prose details.deep > summary::before { content: "Đào sâu"; display: block; margin-bottom: 0.2em; color: var(--muted-foreground); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+:lang(en) .prose details.deep > summary::before { content: "Deep dive"; }
+.prose details > summary::after { content: ""; position: absolute; top: 1.15rem; right: 1.1rem; width: 1rem; height: 1rem; background: var(--muted-foreground); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat; transition: rotate 0.2s; }
+.prose details[open] > summary::after { rotate: 180deg; }
+.prose details.deep > .layout-body { padding: 0.2rem 1.15rem 1rem; border-top: 1px dashed var(--border); }
+.prose details.deep > .layout-body > :first-child { margin-top: 0.9em; }
+
+/* Khối có loại (:::tradeoff, :::pitfall, :::til, :::interview). */
+.prose .callout { margin-block: 1.6em; padding: 1rem 1.15rem; border-radius: 16px; background: var(--card); box-shadow: var(--elevation-card); outline: 1px solid var(--border); scroll-margin-top: 88px; }
+.prose .callout-title { margin: 0; color: var(--foreground); font-weight: 600; line-height: 1.45; }
+.prose .callout-title::before { content: var(--kind-label); display: block; margin-bottom: 0.35em; color: var(--callout-tone); font-size: 0.75rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.prose .callout-title[data-level]::before { content: var(--kind-label) " · " attr(data-level); }
+.prose .callout-body { margin-top: 0.6em; font-size: 0.95em; }
+.prose .callout-body > * + * { margin-top: 0.8em; }
+.prose .callout[data-kind="tradeoff"] { --kind-label: "Trade-off"; --callout-tone: var(--primary); }
+.prose .callout[data-kind="pitfall"] { --kind-label: "Edge case"; --callout-tone: var(--warning); }
+.prose .callout[data-kind="til"] { --kind-label: "Kiến thức mới"; --callout-tone: var(--success); }
+.prose .callout[data-kind="interview"] { --kind-label: "Phỏng vấn"; --callout-tone: var(--muted-foreground); margin-block: 0.75em; padding: 0; }
+:lang(en) .prose .callout[data-kind="til"] { --kind-label: "TIL"; }
+:lang(en) .prose .callout[data-kind="interview"] { --kind-label: "Interview"; }
+.prose details.callout > summary { position: relative; display: block; padding: 1rem 2.6rem 1rem 1.15rem; cursor: pointer; list-style: none; }
+.prose details.callout > summary::-webkit-details-marker { display: none; }
+.prose details.callout > .callout-body { margin: 0; padding: 0.9rem 1.15rem 1rem; border-top: 1px solid var(--border); }
+
+/* Sơ đồ Mermaid: vẽ ở trình duyệt (components/mermaid.tsx). */
+.prose .diagram { display: flex; justify-content: center; padding: 1.25em; border-radius: 12px; overflow-x: auto; background: var(--card); box-shadow: var(--elevation-card); outline: 1px solid var(--border); }
+.prose .diagram svg { max-width: 100%; height: auto; }
+.prose pre.mermaid-source { visibility: hidden; min-height: 8rem; }

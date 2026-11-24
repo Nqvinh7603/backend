@@ -1,0 +1,210 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+/* Nội dung bài viết (HTML từ Markdown). */
+@import "./prose.css";
+
+/* Nền tối bật bằng class .dark trên <html> (next-themes). */
+@custom-variant dark (&:is(.dark *));
+
+/* Bộ mặt: Soft (P13) — sidebar trắng không viền, nội dung trên nền xám, card nổi bằng bóng nhẹ. Font Inter (chủ dự án chọn).
+   Màu nhấn: xanh navy (chủ dự án chọn, 24/11/2026); đổi brand: sửa --primary ở :root và .dark, cùng .brand-mark. */
+@theme inline {
+  --font-sans: var(--font-app);
+  --font-mono: var(--font-code);
+  --font-heading: var(--font-app);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-light: var(--primary-light);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-item-hover: var(--item-hover);
+  --color-success: var(--success);
+  --color-success-bg: var(--success-bg);
+  --color-warning: var(--warning);
+  --color-warning-bg: var(--warning-bg);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  /* Màu tám chặng lộ trình: c* để tô (ảnh bìa, vạch), t* cho chữ trên nền nhạt. */
+  --color-c1: var(--c1); --color-c2: var(--c2); --color-c3: var(--c3); --color-c4: var(--c4);
+  --color-c5: var(--c5); --color-c6: var(--c6); --color-c7: var(--c7); --color-c8: var(--c8);
+  --color-t1: var(--t1); --color-t2: var(--t2); --color-t3: var(--t3); --color-t4: var(--t4);
+  --color-t5: var(--t5); --color-t6: var(--t6); --color-t7: var(--t7); --color-t8: var(--t8);
+  --shadow-card: var(--elevation-card);
+  --shadow-card-hover: var(--elevation-card-hover);
+  --shadow-popover: var(--elevation-popover);
+  --shadow-modal: var(--elevation-modal);
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+  --radius-3xl: 20px;
+}
+
+:root {
+  --radius: 0.75rem;
+  --background: #f5f6fb;
+  --foreground: #1f2133;
+  --card: #ffffff;
+  --card-foreground: #1f2133;
+  --popover: #ffffff;
+  --popover-foreground: #1f2133;
+  --primary: #1e40af;
+  --primary-foreground: #ffffff;
+  --primary-light: #e8eefb;
+  --secondary: #eef0f8;
+  --secondary-foreground: #1f2133;
+  --muted: #f1f2f8;
+  --muted-foreground: #626679;
+  --accent: #f1f2f8;
+  --accent-foreground: #1f2133;
+  --destructive: #e11d48;
+  --border: #e8e9f2;
+  --border-strong: #dcdeea;
+  --input: #dcdeea;
+  --ring: #1e40af;
+  --item-hover: #f3f4f9;
+  --success: #15803d;
+  --success-bg: #dcfce7;
+  --warning: #b45309;
+  --warning-bg: #fef3c7;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #1f2133;
+  --sidebar-primary: #1e40af;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e8eefb;
+  --sidebar-accent-foreground: #1e40af;
+  --sidebar-border: #e8e9f2;
+  --sidebar-ring: #1e40af;
+  --chart-1: #1e40af;
+  --chart-2: #0ea5e9;
+  --chart-3: #10b981;
+  --chart-4: #f59e0b;
+  --chart-5: #f43f5e;
+  --c1: #0ea5e9; --c2: #10b981; --c3: #8b5cf6; --c4: #f59e0b; --c5: #f43f5e; --c6: #14b8a6; --c7: #6366f1; --c8: #f97316;
+  --t1: #0369a1; --t2: #047857; --t3: #6d28d9; --t4: #b45309; --t5: #be123c; --t6: #0f766e; --t7: #4338ca; --t8: #9a3412;
+  --elevation-card: 0 1px 2px 0 rgb(0 0 0 / 0.04), 0 2px 8px -2px rgb(0 0 0 / 0.06);
+  --elevation-card-hover: 0 4px 6px -1px rgb(0 0 0 / 0.08), 0 2px 4px -2px rgb(0 0 0 / 0.06);
+  --elevation-popover: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  --elevation-modal: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+}
+
+.dark {
+  --background: #0a0b14;
+  --foreground: #eceefa;
+  --card: #131524;
+  --card-foreground: #eceefa;
+  --popover: #1a1d2e;
+  --popover-foreground: #eceefa;
+  --primary: #60a5fa;
+  --primary-foreground: #0a0b14;
+  --primary-light: rgb(96 165 250 / 0.14);
+  --secondary: rgb(255 255 255 / 0.08);
+  --secondary-foreground: #eceefa;
+  --muted: rgb(255 255 255 / 0.05);
+  --muted-foreground: #a3a8c2;
+  --accent: rgb(255 255 255 / 0.07);
+  --accent-foreground: #eceefa;
+  --destructive: #fb7185;
+  --border: rgb(160 170 220 / 0.12);
+  --border-strong: rgb(160 170 220 / 0.24);
+  --input: rgb(160 170 220 / 0.24);
+  --ring: #60a5fa;
+  --item-hover: rgb(255 255 255 / 0.06);
+  --success: #4ade80;
+  --success-bg: rgb(74 222 128 / 0.14);
+  --warning: #fbbf24;
+  --warning-bg: rgb(251 191 36 / 0.14);
+  --sidebar: #10121f;
+  --sidebar-foreground: #eceefa;
+  --sidebar-primary: #60a5fa;
+  --sidebar-primary-foreground: #0a0b14;
+  --sidebar-accent: rgb(96 165 250 / 0.14);
+  --sidebar-accent-foreground: #93c5fd;
+  --sidebar-border: rgb(160 170 220 / 0.12);
+  --sidebar-ring: #60a5fa;
+  --c1: #38bdf8; --c2: #34d399; --c3: #a78bfa; --c4: #fbbf24; --c5: #fb7185; --c6: #2dd4bf; --c7: #818cf8; --c8: #fb923c;
+  --t1: #7dd3fc; --t2: #6ee7b7; --t3: #c4b5fd; --t4: #fcd34d; --t5: #fda4af; --t6: #5eead4; --t7: #a5b4fc; --t8: #fdba74;
+  --elevation-card: 0 1px 2px 0 rgb(0 0 0 / 0.4);
+  --elevation-card-hover: 0 6px 16px -4px rgb(0 0 0 / 0.6);
+  --elevation-popover: 0 10px 15px -3px rgb(0 0 0 / 0.5), 0 4px 6px -4px rgb(0 0 0 / 0.5);
+  --elevation-modal: 0 20px 25px -5px rgb(0 0 0 / 0.6), 0 8px 10px -6px rgb(0 0 0 / 0.6);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html {
+    @apply scroll-pt-20;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+}
+
+/* ===== THANH CUỘN TỰ ẨN, ÁP CHO CẢ APP. Luật I18 (evon ui-ux, chép nguyên). ===== */
+* { --scrollbar-thumb: transparent; }
+*:hover { --scrollbar-thumb: color-mix(in srgb, var(--foreground) 16%, transparent); }
+.is-scrolling { --scrollbar-thumb: color-mix(in srgb, var(--foreground) 28%, transparent); }
+::-webkit-scrollbar { width: 4px; height: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 9999px; }
+::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--foreground) 40%, transparent); }
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+  *:hover { scrollbar-color: color-mix(in srgb, var(--foreground) 18%, transparent) transparent; }
+  .is-scrolling { scrollbar-color: color-mix(in srgb, var(--foreground) 28%, transparent) transparent; }
+}
+.scrollbar-clean { scrollbar-width: none; }
+.scrollbar-clean::-webkit-scrollbar { display: none; }
+/* ===================================================== */
+
+/* Logo: nền gradient tím của brand. */
+.brand-mark { background: linear-gradient(135deg, #1e3a8a, #2563eb); box-shadow: 0 4px 12px -4px rgb(30 64 175 / 0.55); }
+
+/* Khung app: sidebar 16rem, thu gọn thành dải icon 4.5rem (html[data-sidebar="collapsed"], lưu ở trình duyệt). */
+@media (min-width: 64rem) {
+  .shell-content { padding-left: 16rem; }
+  html[data-sidebar="collapsed"] .shell-content { padding-left: 4.5rem; }
+}
+html[data-sidebar="collapsed"] .shell-sidebar { width: 4.5rem; }
+html[data-sidebar="collapsed"] .shell-sidebar .shell-text { display: none; }
+html[data-sidebar="collapsed"] .shell-sidebar a { justify-content: center; }
+html[data-sidebar="collapsed"] .shell-sidebar .shell-toggle { position: absolute; top: 4.5rem; left: 50%; translate: -50% 0; }
+html[data-sidebar="collapsed"] .shell-sidebar nav { padding-top: 3.5rem; }
+
+/* Mô phỏng ở trang chủ (features/home/request-flow.tsx): nút sáng nhịp khi gói tới, dòng log trượt vào. */
+@media (prefers-reduced-motion: no-preference) {
+  .flow-pulse { animation: flow-pulse 0.7s ease-out forwards; transform-box: fill-box; transform-origin: center; }
+  .log-line { animation: log-in 0.35s ease-out; }
+}
+@keyframes flow-pulse { from { opacity: 0.9; transform: scale(1); } to { opacity: 0; transform: scale(1.35); } }
+@keyframes log-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
