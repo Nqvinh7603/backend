@@ -1,0 +1,8 @@
+<!DOCTYPE html>
+<html th:replace="~{layout.html :: layout(~{::content})}" xmlns:th="http://www.thymeleaf.org">
+<body>
+<th:block th:fragment="content">
+  <th:block th:replace="~{parts.html :: action(${heading}, ${lines}, ${url}, ${label}, ${note})}"></th:block>
+</th:block>
+</body>
+</html>

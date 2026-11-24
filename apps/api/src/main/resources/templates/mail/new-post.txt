@@ -1,0 +1,14 @@
+[(#{newPost.kicker})]
+
+[(${title})]
+[# th:if="${description != null and !#strings.isEmpty(description)}"]
+[(${description})]
+[/]
+[(#{newPost.cta})]:
+[(${postUrl})]
+
+--
+[(${footerReason})]
+[(#{footer.unsubscribe})]: [(${unsubscribeUrl})]
+[(#{footer.settings})]: [(${settingsUrl})]
+[(#{site.name})] - [(${baseUrl})]/

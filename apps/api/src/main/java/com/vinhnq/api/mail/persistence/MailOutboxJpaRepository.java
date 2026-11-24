@@ -1,6 +1,7 @@
 package com.vinhnq.api.mail.persistence;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -10,23 +11,46 @@ interface MailOutboxJpaRepository extends Repository<MailOutboxEntity, Long> {
 
 	@Modifying(flushAutomatically = true)
 	@Query(nativeQuery = true, value = """
-			insert into mail_outbox (kind, recipient, subject, html_body, text_body)
-			values (:kind, :recipient, :subject, :html, :text)
+			insert into mail_outbox (kind, recipient, subject, html_body, text_body, list_unsubscribe, campaign_id)
+			values (:kind, :recipient, :subject, :html, :text, :listUnsubscribe, :campaignId)
 			""")
-	int insert(String kind, String recipient, String subject, String html, String text);
+	int insert(String kind, String recipient, String subject, String html, String text, String listUnsubscribe,
+			Long campaignId);
 
 	/**
-	 * Due rows, locked for this transaction; rows another sender holds are skipped, so several instances can
-	 * poll concurrently without double-sending.
+	 * Due transactional rows, locked for this transaction; rows another sender holds are skipped, so several
+	 * instances can poll concurrently without double-sending.
 	 */
 	@Query(nativeQuery = true, value = """
 			select * from mail_outbox
-			where status = 'PENDING' and next_attempt_at <= now()
+			where status = 'PENDING' and next_attempt_at <= now() and campaign_id is null
 			order by next_attempt_at, id
 			limit :batch
 			for update skip locked
 			""")
 	List<MailOutboxEntity> claimDue(int batch);
+
+	/** Same for bulk (campaign) rows, oldest campaign first. */
+	@Query(nativeQuery = true, value = """
+			select * from mail_outbox
+			where status = 'PENDING' and next_attempt_at <= now() and campaign_id is not null
+			order by campaign_id, next_attempt_at, id
+			limit :batch
+			for update skip locked
+			""")
+	List<MailOutboxEntity> claimDueBulk(int batch);
+
+	@Query(nativeQuery = true, value = """
+			select count(*) from mail_outbox where campaign_id is not null and status = 'SENT' and sent_at > :since
+			""")
+	long countBulkSentSince(Instant since);
+
+	/** Rows {campaign_id, status, count} of the given campaigns. */
+	@Query(nativeQuery = true, value = """
+			select campaign_id, status, count(*) from mail_outbox where campaign_id in (:campaignIds)
+			group by campaign_id, status
+			""")
+	List<Object[]> countByCampaign(Collection<Long> campaignIds);
 
 	@Modifying
 	@Query(nativeQuery = true,

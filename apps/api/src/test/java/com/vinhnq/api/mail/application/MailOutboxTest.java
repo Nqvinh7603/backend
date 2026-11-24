@@ -6,7 +6,6 @@ import com.vinhnq.api.IntegrationTestSupport;
 import com.vinhnq.api.invite.application.InviteService;
 import com.vinhnq.api.mail.domain.MailLocale;
 import com.vinhnq.api.mail.domain.MailMessage;
-import com.vinhnq.api.mail.domain.MailTemplates;
 import com.vinhnq.api.rbac.application.RoleService;
 import com.vinhnq.api.rbac.domain.SystemRole;
 import java.time.Duration;
@@ -32,6 +31,9 @@ class MailOutboxTest extends IntegrationTestSupport {
 
 	@Autowired
 	RoleService roles;
+
+	@Autowired
+	MailComposer composer;
 
 	@BeforeEach
 	void drainOthers() {
@@ -143,7 +145,7 @@ class MailOutboxTest extends IntegrationTestSupport {
 
 	@Test
 	void givenUserSuppliedName_whenRenderingTemplate_thenHtmlIsEscaped() {
-		MailMessage message = MailTemplates.verifyEmail(MailLocale.VI, "x@example.com", "<script>x</script>",
+		MailMessage message = composer.verifyEmail(MailLocale.VI, "x@example.com", "<script>x</script>",
 				"http://localhost:3000/api/auth/verify?token=t", Duration.ofHours(24));
 
 		assertThat(message.html()).doesNotContain("<script>").contains("&lt;script&gt;");

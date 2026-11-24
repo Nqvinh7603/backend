@@ -4,6 +4,7 @@ import com.vinhnq.api.shared.domain.PageResult;
 import com.vinhnq.api.shared.security.AccountLookup.Account;
 import com.vinhnq.api.user.domain.AppUser;
 import com.vinhnq.api.user.domain.GoogleProfile;
+import com.vinhnq.api.user.domain.Subscriber;
 import com.vinhnq.api.user.domain.UserSearch;
 import com.vinhnq.api.user.domain.UserStatus;
 import java.util.Collection;
@@ -49,10 +50,27 @@ public class UserRepository {
 		return jpa.findByEmailLower(email.toLowerCase(Locale.ROOT)).map(AppUserEntity::toDomain);
 	}
 
-	/** Email must already be lower-case. */
-	public AppUser insertPasswordUser(String email, String name) {
-		jpa.insertPasswordUser(email, name);
+	/** Email must already be lower-case; locale is {@code vi|en}. */
+	public AppUser insertPasswordUser(String email, String name, String locale, boolean notifyNewPosts) {
+		jpa.insertPasswordUser(email, name, locale, notifyNewPosts);
 		return findByEmail(email).orElseThrow();
+	}
+
+	/** @param locale {@code vi|en}, or null to keep the current one */
+	public boolean updatePreferences(long id, boolean notifyNewPosts, String locale) {
+		return jpa.updatePreferences(id, notifyNewPosts, locale) == 1;
+	}
+
+	public List<Subscriber> findSubscribers() {
+		return jpa.findSubscribers()
+			.stream()
+			.map(row -> new Subscriber(((Number) row[0]).longValue(), (String) row[1], (String) row[2],
+					(String) row[3]))
+			.toList();
+	}
+
+	public long countSubscribers() {
+		return jpa.countSubscribers();
 	}
 
 	public boolean linkGoogle(long id, String sub) {

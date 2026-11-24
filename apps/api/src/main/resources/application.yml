@@ -112,6 +112,7 @@ app:
     poll-interval: ${MAIL_POLL_INTERVAL:5s}
     batch-size: 10
     max-attempts: 8
+    bulk-daily-cap: ${MAIL_BULK_DAILY_CAP:400} # newsletter mails per rolling 24h; Gmail allows ~500/day in all
   login:
     max-failures-per-email: 5
     max-failures-per-ip: 20
@@ -123,3 +124,5 @@ app:
   observability:
     metrics-token: ${METRICS_TOKEN:}
     docs-public: ${API_DOCS_PUBLIC:false}
+  newsletter:
+    secret: ${NEWSLETTER_SECRET:} # HMAC key of unsubscribe links; empty = derived from GOOGLE_CLIENT_SECRET

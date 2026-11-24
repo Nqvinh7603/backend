@@ -26,10 +26,11 @@ public class PasswordAccountService {
 		this.hasher = hasher;
 	}
 
-	public void register(String rawEmail, String password, String name, MailLocale locale) {
+	/** @param notifyNewPosts the "email me about new posts" box on the sign-up form (unchecked by default) */
+	public void register(String rawEmail, String password, String name, MailLocale locale, boolean notifyNewPosts) {
 		String email = normalize(rawEmail);
 		PasswordPolicy.check(password, email);
-		credentials.register(email, name.strip(), hasher.hash(password), locale);
+		credentials.register(email, name.strip(), hasher.hash(password), locale, notifyNewPosts);
 	}
 
 	/**

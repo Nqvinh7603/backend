@@ -7,9 +7,9 @@ import com.vinhnq.api.invite.domain.InviteListItem;
 import com.vinhnq.api.invite.domain.InviteStatus;
 import com.vinhnq.api.invite.domain.InviteToken;
 import com.vinhnq.api.invite.persistence.InviteRepository;
+import com.vinhnq.api.mail.application.MailComposer;
 import com.vinhnq.api.mail.application.MailService;
 import com.vinhnq.api.mail.domain.MailLocale;
-import com.vinhnq.api.mail.domain.MailTemplates;
 import com.vinhnq.api.rbac.application.RoleService;
 import com.vinhnq.api.rbac.domain.RbacPolicy;
 import com.vinhnq.api.rbac.domain.RoleDefinition;
@@ -39,16 +39,19 @@ public class InviteService {
 
 	private final MailService mail;
 
+	private final MailComposer composer;
+
 	private final RoleService roles;
 
 	private final AppProperties app;
 
 	InviteService(InviteRepository invites, UserService users, AuditService audit, MailService mail,
-			RoleService roles, AppProperties app) {
+			MailComposer composer, RoleService roles, AppProperties app) {
 		this.invites = invites;
 		this.users = users;
 		this.audit = audit;
 		this.mail = mail;
+		this.composer = composer;
 		this.roles = roles;
 		this.app = app;
 	}
@@ -75,7 +78,7 @@ public class InviteService {
 		Invite invite = invites.insert(email, role.id(), token, actor.id(), Invite.TTL);
 		audit.record(actor.id(), "invite.create", target(invite.id()), Map.of("email", email, "role", role.key()));
 		String link = app.baseUrl() + "/invite/" + token.value();
-		mail.enqueue(MailTemplates.invite(locale, email, actor.name(), role.name(), link, Invite.TTL));
+		mail.enqueue(composer.invite(locale, email, actor.name(), role.name(), link, Invite.TTL));
 		return new CreatedInvite(invite, token, link);
 	}
 

@@ -4,6 +4,7 @@ import { MailCheck, TriangleAlert } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { NewsletterOptIn, optInQuery } from "@/features/account/newsletter-opt-in";
 import { api, type InvitePreview } from "@/features/api/client";
 import type { Locale } from "@/lib/i18n";
 import { adminStrings, roleLabel } from "./strings";
@@ -13,6 +14,7 @@ export function InviteAccept({ locale, token }: { locale: Locale; token: string 
   const text = adminStrings(locale);
   const searchParams = useSearchParams();
   const [state, setState] = useState<{ invite?: InvitePreview; isInvalid?: boolean }>({});
+  const [notifyNewPosts, setNotifyNewPosts] = useState(false);
 
   useEffect(() => {
     api<InvitePreview>(`/invites/${encodeURIComponent(token)}`)
@@ -43,8 +45,11 @@ export function InviteAccept({ locale, token }: { locale: Locale; token: string 
       <h1 className="text-xl font-bold text-foreground">{text.invite.title}</h1>
       <p className="text-sm text-muted-foreground">{text.invite.body(roleLabel(text, state.invite.role, state.invite.roleName), state.invite.email)}</p>
       {isMismatch && <p className="bg-destructive/10 px-3 py-2 text-sm text-destructive">{text.invite.mismatch}</p>}
+      <div className="mt-2 w-full border-t border-border pt-4">
+        <NewsletterOptIn locale={locale} id="invite-notify" checked={notifyNewPosts} onChange={setNotifyNewPosts} />
+      </div>
       <Button asChild className="mt-2 h-12 w-full text-sm font-semibold">
-        <a href={`/api/auth/login?invite=${encodeURIComponent(token)}`}>{text.invite.accept}</a>
+        <a href={`/api/auth/login?invite=${encodeURIComponent(token)}${notifyNewPosts ? `&${optInQuery(true, locale)}` : ""}`}>{text.invite.accept}</a>
       </Button>
       <p className="text-xs text-muted-foreground">{text.invite.mustMatch}</p>
     </div>

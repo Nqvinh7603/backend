@@ -79,6 +79,11 @@
 			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
 			<version>${springdoc.version}</version>
 		</dependency>
+		<!-- Email templates only (templates/mail); no MVC view resolution, so not the web starter. -->
+		<dependency>
+			<groupId>org.thymeleaf</groupId>
+			<artifactId>thymeleaf-spring6</artifactId>
+		</dependency>
 
 		<dependency>
 			<groupId>org.postgresql</groupId>

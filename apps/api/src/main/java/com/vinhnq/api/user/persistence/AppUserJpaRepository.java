@@ -57,10 +57,36 @@ interface AppUserJpaRepository extends Repository<AppUserEntity, Long> {
 	/** Password sign-up: no Google identity yet, never logged in. */
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query(nativeQuery = true, value = """
-			insert into app_user (google_sub, email, name, created_at, last_login_at, role_id)
-			values (null, :email, :name, now(), now(), (select id from role where key = 'MEMBER'))
+			insert into app_user (google_sub, email, name, created_at, last_login_at, role_id, locale, notify_new_posts)
+			values (null, :email, :name, now(), now(), (select id from role where key = 'MEMBER'), :locale, :notify)
 			""")
-	int insertPasswordUser(String email, String name);
+	int insertPasswordUser(String email, String name, String locale, boolean notify);
+
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query(nativeQuery = true,
+			value = "update app_user set notify_new_posts = :notify, locale = coalesce(:locale, locale) where id = :id")
+	int updatePreferences(long id, boolean notify, String locale);
+
+	/**
+	 * Newsletter recipients: opted in, active, and with a proven email (Google, or a verified password); rows
+	 * {id, email, name, locale}.
+	 */
+	@Query(nativeQuery = true, value = """
+			select u.id, u.email, u.name, u.locale from app_user u
+			where u.notify_new_posts and u.status = 'ACTIVE' and u.email is not null
+			  and (u.google_sub is not null
+			       or exists (select 1 from password_credential pc where pc.user_id = u.id and pc.verified_at is not null))
+			order by u.id
+			""")
+	List<Object[]> findSubscribers();
+
+	@Query(nativeQuery = true, value = """
+			select count(*) from app_user u
+			where u.notify_new_posts and u.status = 'ACTIVE' and u.email is not null
+			  and (u.google_sub is not null
+			       or exists (select 1 from password_credential pc where pc.user_id = u.id and pc.verified_at is not null))
+			""")
+	long countSubscribers();
 
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query(nativeQuery = true, value = "update app_user set google_sub = :sub where id = :id and google_sub is null")

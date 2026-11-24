@@ -18,6 +18,8 @@ Same-origin BFF behind the Next.js `/api/*` proxy: Google or email + password si
 | `MAIL_HOST`, `MAIL_PORT` | `smtp.gmail.com`, `587` | SMTP with STARTTLS |
 | `MAIL_USERNAME`, `MAIL_PASSWORD` | empty | SMTP login and From address (Gmail: app password) |
 | `MAIL_POLL_INTERVAL` | `5s` | outbox poll interval |
+| `MAIL_BULK_DAILY_CAP` | `400` | newsletter mails per rolling 24h (Gmail allows ~500/day in all); over the cap they wait, never fail |
+| `NEWSLETTER_SECRET` | empty | HMAC key of unsubscribe links; empty = derived from `GOOGLE_CLIENT_SECRET` (rotating it invalidates links already sent) |
 | `METRICS_TOKEN` | empty | bearer for scraping Prometheus through the proxy |
 | `API_DOCS_ENABLED`, `API_DOCS_PUBLIC` | `true`, `false` | serve OpenAPI; skip the ADMIN/OWNER check (local only) |
 | `LOG_FORMAT` | `ecs` | structured console logs (`ecs`, `logstash`, `gelf`; empty = plain text) |
@@ -26,3 +28,6 @@ Same-origin BFF behind the Next.js `/api/*` proxy: Google or email + password si
 | `JAVA_TOOL_OPTIONS` | `-XX:MaxRAMPercentage=70 -XX:+UseSerialGC -Xss512k` | set in the image |
 
 Further tunables (login and mail limits, outbox batch/attempts) live under `app.*` in `application.yml` as validated `@ConfigurationProperties` records.
+
+**Mail:** every email is rendered by Thymeleaf from `templates/mail/` (shared layout, copy in `mail/messages{,_en}.properties`), HTML + text, through the `mail_outbox` table. `MailComposerTest` writes previews to `src/test/resources/mail-preview/` (gitignored). Email images live in the web app's `public/email/` (`node scripts/build-email-assets.mjs`).
+**Newsletter:** `newsletter.send` → `GET /api/admin/newsletter/{summary,campaigns}`, `POST /api/admin/newsletter/{preview,send}`; `PUT /api/me/preferences`; public token links `POST /api/newsletter/{unsubscribe,resubscribe}?token=` (RFC 8058 one-click, no CSRF).

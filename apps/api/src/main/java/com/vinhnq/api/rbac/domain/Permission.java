@@ -3,7 +3,7 @@ package com.vinhnq.api.rbac.domain;
 import java.util.Arrays;
 import java.util.Optional;
 
-/** The permission catalogue; seeded into the {@code permission} table by Flyway V5 (a test keeps both equal). */
+/** The permission catalogue; seeded into the {@code permission} table by Flyway V5 and later (a test keeps both equal). */
 public enum Permission {
 
 	USERS_READ("users.read", "List and view users"),
@@ -15,7 +15,8 @@ public enum Permission {
 	SETTINGS_MANAGE("settings.manage", "Change site settings"),
 	AUDIT_READ("audit.read", "Read the audit log"),
 	CONTENT_EDIT("content.edit", "Edit content (reserved)"),
-	ANALYTICS_READ("analytics.read", "Read analytics (reserved)");
+	ANALYTICS_READ("analytics.read", "Read analytics (reserved)"),
+	NEWSLETTER_SEND("newsletter.send", "Email subscribers about new posts");
 
 	/** Spring Security authority prefix: {@code PERM_users.read}. */
 	public static final String AUTHORITY_PREFIX = "PERM_";

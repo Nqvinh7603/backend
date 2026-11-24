@@ -49,7 +49,8 @@ public class FakeMailConfiguration {
 
 	}
 
-	public record SentMail(String to, String from, String fromName, String subject, String text, String html) {
+	public record SentMail(String to, String from, String fromName, String subject, String text, String html,
+			String listUnsubscribe, String listUnsubscribePost) {
 
 		static SentMail of(MimeMessage message) {
 			try {
@@ -58,7 +59,8 @@ public class FakeMailConfiguration {
 				String[] bodies = new String[2];
 				collect(message, bodies);
 				return new SentMail(message.getAllRecipients()[0].toString(), from.getAddress(), from.getPersonal(),
-						message.getSubject(), bodies[0], bodies[1]);
+						message.getSubject(), bodies[0], bodies[1], message.getHeader("List-Unsubscribe", null),
+						message.getHeader("List-Unsubscribe-Post", null));
 			}
 			catch (MessagingException | IOException e) {
 				throw new IllegalStateException(e);
