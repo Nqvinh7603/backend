@@ -88,7 +88,7 @@ export function InvitesPanel({ locale, currentRole }: { locale: Locale; currentR
         </Button>
         {created?.link && (
           <div className="rounded-xl bg-success-bg p-3 text-sm">
-            <p className="text-success">{text.invites.created}</p>
+            <p className="text-success">{text.invites.created(created.email)}</p>
             <div className="mt-2 flex items-center gap-2">
               <code className="min-w-0 flex-1 truncate rounded-md bg-card px-2 py-1 text-xs">{created.link}</code>
               <Button
