@@ -31,6 +31,8 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    // Mã lỗi ổn định của API (ProblemDetail.error, vd. "unverified", "disabled"): giao diện rẽ nhánh theo mã này, không theo câu chữ.
+    readonly code?: string,
   ) {
     super(message);
   }
@@ -52,7 +54,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   const response = await fetch(`/api${path}`, { method, headers, credentials: "same-origin", body: init.body === undefined ? undefined : JSON.stringify(init.body) });
   if (!response.ok) {
     const problem = (await response.json().catch(() => null)) as { detail?: string; title?: string; error?: string } | null;
-    throw new ApiError(response.status, problem?.detail ?? problem?.title ?? problem?.error ?? response.statusText);
+    throw new ApiError(response.status, problem?.detail ?? problem?.title ?? problem?.error ?? response.statusText, problem?.error);
   }
   // 202/204 của các lệnh xác thực không có thân: chỉ đọc JSON khi có nội dung.
   const text = response.status === 204 ? "" : await response.text();

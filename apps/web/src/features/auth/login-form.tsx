@@ -44,7 +44,7 @@ export function LoginForm({ locale }: { locale: Locale }) {
       setSending(false);
       if (!(cause instanceof ApiError)) return setOutcome({ kind: "failed" });
       if (cause.status === 401) setOutcome({ kind: "invalid" });
-      else if (cause.status === 403 && cause.message === "unverified") setOutcome({ kind: "unverified", email: trimmed });
+      else if (cause.status === 403 && (cause.code ?? cause.message) === "unverified") setOutcome({ kind: "unverified", email: trimmed });
       else if (cause.status === 403) setOutcome({ kind: "disabled" });
       else if (cause.status === 429) setOutcome({ kind: "tooMany" });
       else setOutcome({ kind: "failed" });
