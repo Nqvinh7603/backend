@@ -1,5 +1,5 @@
 import { ArrowRight } from "lucide-react";
-import Link from "next/link";
+import { MemberLink as Link } from "@/features/access/member-link";
 import { Button } from "@/components/ui/button";
 import { localePath, type Locale, type Strings } from "@/lib/i18n";
 import { RequestFlow } from "./request-flow";

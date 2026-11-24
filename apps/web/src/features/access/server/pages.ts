@@ -1,0 +1,29 @@
+// Trang lỗi nhỏ do proxy trả thẳng (không qua React): 429 khi khách mở quá nhiều trang, 503 khi không kiểm được phiên.
+// Cùng màu và góc vuông với site (DESIGN.md), tự đổi sáng / tối theo hệ điều hành.
+type Locale = "vi" | "en";
+
+const copy = {
+  429: {
+    vi: { title: "Bạn đang mở trang hơi nhanh", body: "Để giữ site nhẹ cho mọi người, khách chưa đăng nhập mở được một số trang nhất định trong 10 phút. Thử lại sau ít phút, hoặc đăng nhập để đọc không giới hạn.", action: "Đăng nhập", href: "/login/" },
+    en: { title: "You are opening pages a little fast", body: "To keep the site fast for everyone, guests can open a limited number of pages every 10 minutes. Try again in a few minutes, or sign in to read without limits.", action: "Sign in", href: "/en/login/" },
+  },
+  503: {
+    vi: { title: "Chưa mở được trang này", body: "Hệ thống đăng nhập đang bận nên chưa kiểm được phiên của bạn. Tải lại trang sau ít giây.", action: "Về trang chủ", href: "/" },
+    en: { title: "This page could not be opened", body: "The sign-in service is busy, so your session could not be checked. Reload the page in a few seconds.", action: "Back to home", href: "/en/" },
+  },
+} as const;
+
+const style = `:root{--bg:#fafbfc;--fg:#131a2b;--muted:#576074;--border:#cdd2dc;--primary:#1e40af;--on-primary:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#0b0f19;--fg:#e6eaf3;--muted:#9aa3b6;--border:#2a3242;--primary:#60a5fa;--on-primary:#0b0f19}}
+*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;background:var(--bg);color:var(--fg);font:16px/1.75 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;padding:24px 16px}
+main{max-width:26rem}.code{font:13px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted)}h1{margin:12px 0 8px;font-size:24px;line-height:32px;font-weight:700;letter-spacing:-.015em}
+p{margin:0;color:var(--muted)}a{display:inline-flex;align-items:center;height:40px;margin-top:24px;padding:0 16px;background:var(--primary);color:var(--on-primary);text-decoration:none;font-weight:600;font-size:15px}`;
+
+export function errorPage(status: 429 | 503, locale: Locale, headers: Record<string, string> = {}) {
+  const text = copy[status][locale];
+  const html = `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${text.title}</title><style>${style}</style></head><body><main><p class="code">${status}</p><h1>${text.title}</h1><p>${text.body}</p><a href="${text.href}">${text.action}</a></main></body></html>`;
+  return new Response(html, {
+    status,
+    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", ...headers },
+  });
+}

@@ -1,4 +1,5 @@
 import { BriefcaseBusiness, Download, Globe, Mail, MapPin } from "lucide-react";
+import { pageAlternates } from "@/lib/seo";
 import { siGithub } from "simple-icons";
 import type { Metadata } from "next";
 import Image from "next/image";
@@ -12,7 +13,7 @@ import { getStrings, isLocale, localePath } from "@/lib/i18n";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/about">): Promise<Metadata> {
   const { lang } = await params;
-  return isLocale(lang) ? { title: getStrings(lang).web.menu.about, description: profile.bio[lang] } : {};
+  return isLocale(lang) ? { title: getStrings(lang).web.menu.about, description: profile.bio[lang], alternates: pageAlternates(lang, "/about/") } : {};
 }
 
 export default async function AboutPage({ params }: PageProps<"/[lang]/about">) {

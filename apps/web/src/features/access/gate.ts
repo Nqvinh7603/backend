@@ -2,7 +2,7 @@
 // Dùng chung cho proxy.ts (chặn ở server, trước khi trả HTML) và sidebar (hiện ổ khoá), để hai nơi không lệch nhau.
 export const GATED_PREFIXES = ["/roadmap", "/book", "/cheatsheet", "/review", "/interview", "/architecture", "/project", "/me", "/admin"] as const;
 
-// Cookie phiên do Spring Boot đặt (httpOnly). Proxy chỉ xem có cookie hay không; phiên hết hạn thì trang tự hỏi lại /api/me.
+// Cookie phiên do Spring Boot đặt (httpOnly). Proxy hỏi lại API (GET /api/auth/session) trước khi trả trang cần đăng nhập.
 export const SESSION_COOKIE = "SESSION";
 // Trang định mở trước khi đi đăng nhập Google; đăng nhập xong quay về đây.
 export const NEXT_COOKIE = "sob_next";
@@ -12,7 +12,41 @@ export function isGated(path: string) {
   return GATED_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
 }
 
+// Đưa mọi biến thể của một URL về dạng so được với GATED_PREFIXES, để không lách được cổng bằng cách viết khác đi:
+// %72oadmap, /ROADMAP, //roadmap, /vi/roadmap, /en/roadmap, /roadmap.rsc, /book/x.prefetch.rsc, /roadmap.segments/_tree.segment.rsc.
+// Tên route không có dấu chấm, nên mọi thứ từ dấu chấm đầu tiên của một đoạn trở đi đều là đuôi của Next, bỏ đi khi so.
+export function normalizeGatePath(pathname: string) {
+  let path = pathname;
+  for (let i = 0; i < 3 && path.includes("%"); i++) {
+    try {
+      path = decodeURIComponent(path);
+    } catch {
+      break;
+    }
+  }
+  path = path.toLowerCase().replace(/\\/g, "/").replace(/\/{2,}/g, "/");
+  const segments: string[] = [];
+  for (const raw of path.split("/")) {
+    if (raw === "..") segments.pop();
+    const segment = raw.replace(/\..*$/, "").trim();
+    if (segment) segments.push(segment);
+  }
+  if (segments[0] === "vi" || segments[0] === "en") segments.shift();
+  return `/${segments.join("/")}`;
+}
+
+// Dùng ở proxy: path là pathname thô của request (còn /en, /vi, đuôi .rsc…).
+export function isGatedRequest(pathname: string) {
+  return isGated(normalizeGatePath(pathname));
+}
+
+// Đoạn cuối có đuôi file (.rsc, .html, .txt, .json…): không phải URL trang mà người dùng mở.
+export function hasFileSuffix(pathname: string) {
+  const last = pathname.split("/").filter(Boolean).pop() ?? "";
+  return last.includes(".");
+}
+
 // Chỉ nhận đường dẫn nội bộ, tránh open redirect (//evil.com, https://…).
 export function safeNext(value: string | null | undefined) {
-  return value && value.startsWith("/") && !value.startsWith("//") ? value : null;
+  return value && value.startsWith("/") && !value.startsWith("//") && !value.startsWith("/\\") ? value : null;
 }
