@@ -112,10 +112,10 @@ Rules:
 
 ## 2. Analyse and fix the brief before writing code
 
-**Key idea:** check that the model can actually answer the business questions. Here the brief has no return date, and the reference solution misreads the "one book, one member" rule.
+**Key idea:** check that the model can actually answer the business questions. Here the brief has no return date, and the "one book, one member" rule is easy to misread.
 
 1. **No actual return date.** The brief asks about "books not yet returned" and "slips that weren't late", but nothing records whether a book came back. I add `returned_at DATETIME NULL` (NULL = not returned yet).
-2. **"A book can only be borrowed by one member".** The reference solution uses `UNIQUE(book_id)`, so each book can only ever be borrowed once in its lifetime. The real rule: at any time there's at most one *open* loan per book.
+2. **"A book can only be borrowed by one member".** The common first attempt is `UNIQUE(book_id)`, so each book can only ever be borrowed once in its lifetime. The real rule: at any time there's at most one *open* loan per book.
 
 :::til[MySQL has no partial index: emulate it with a generated column + UNIQUE]{level=mid}
 A **partial index** only contains rows that match a condition. MySQL doesn't have one, so I use a **generated column** (a column the database computes from others): `open_book_id` equals `book_id` while the loan is open and `NULL` once returned. MySQL allows many NULLs in a unique index, so only open loans are checked.
@@ -123,8 +123,8 @@ A **partial index** only contains rows that match a condition. MySQL doesn't hav
 PostgreSQL makes this a one-liner: `CREATE UNIQUE INDEX ... ON loan(book_id) WHERE returned_at IS NULL`.
 :::
 
-3. The "Book 1-1 Loan" relationship in the reference solution therefore becomes **Book 1-n Loan** (over time), with at most one open loan.
-4. Date out and due date should be `NOT NULL`. The reference solution leaves them nullable and is missing the `CHECK (penalty >= 0)` the brief asks for.
+3. So the "Book 1-1 Loan" relationship becomes **Book 1-n Loan** (over time), with at most one open loan.
+4. Date out and due date should be `NOT NULL`, and don't forget the `CHECK (penalty >= 0)` the brief asks for.
 5. Book genre: `CHECK ... IN (...)` works (MySQL ≥ 8.0.16). If genres change often, a `book_type` lookup table with an FK is better, because adding a genre then doesn't need an `ALTER TABLE`.
 
 ## 3. ERD
@@ -299,8 +299,6 @@ INSERT INTO loan (card_no, emp_id, book_id, date_out, due_date, returned_at) VAL
 
 **Key idea:** write each query yourself first, then open the solutions to compare. Most of it is plain SELECT, JOIN and GROUP BY practice; what's worth remembering is a handful of traps around NULLs, zero counts, indexes and dates.
 
-The original brief has 30 requirements, but the answer key only covers the first 15, and its answer to #15 filters on the wrong member (the question asks for M0002, the answer uses M0001). The solutions below are mine, for all 30.
-
 1. All book details.
 2. Name and address of all male members.
 3. Total price of all books.
@@ -334,7 +332,7 @@ The original brief has 30 requirements, but the answer key only covers the first
 
 What's most worth remembering from the solutions:
 
-- #7, #26, #27: always include `returned_at IS NULL`, or books returned long ago still count as overdue (the bug in the reference answer, since the original model has no return-date column).
+- #7, #26, #27: always include `returned_at IS NULL`, or books returned long ago still count as overdue.
 - #17, #19, #28: `LEFT JOIN` + `COUNT(right-table column)` so rows without loans still show 0.
 - #21, #22, #30: the brief is ambiguous, so pick a reading and say so (or ask).
 

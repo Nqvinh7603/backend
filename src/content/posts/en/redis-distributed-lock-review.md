@@ -417,7 +417,7 @@ A database lock lives inside the transaction, is released on commit, rollback or
 
 ## Exercises
 
-### Exercise 1: a local cache for the airport list (caching exercise)
+### Exercise 1: a local cache for the airport list
 
 Task: implement a read-aside local cache with a TTL for the list of airports (code, name). Libraries are allowed; a database is optional, and you may hardcode the list.
 
@@ -521,9 +521,9 @@ COMMIT;
 For a single seat, one `UPDATE ... WHERE holder IS NULL` followed by a check of the affected row count is enough. A Redis lock only becomes necessary if holding a seat also calls an external system with no shared transaction; then add a fencing token stored in the `seat` table.
 ::::
 
-### Exercise 3: two requests booking the same seat (Redis exercise)
+### Exercise 3: two requests booking the same seat
 
-The task, paraphrased: two requests arrive at the same moment, both trying to book seat A34_S012C on flight FA634. Use a Redis distributed lock so only one request is processed at a time. No database or booking logic is required.
+The task: two requests arrive at the same moment, both trying to book seat A34_S012C on flight FA634. Use a Redis distributed lock so only one request is processed at a time. No database or booking logic is required.
 
 ::::deep[Solution to Exercise 3: Jedis, a token, and re-checking after the lock]
 Here's a solution with Jedis 5.2 (no Spring), run against Redis 7.4 on JDK 21. The "database" is a `ConcurrentHashMap` from seat to holder, which is enough to see who wins:

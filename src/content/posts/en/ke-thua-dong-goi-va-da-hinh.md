@@ -442,7 +442,7 @@ How to avoid it: keep fields `private`, access them through methods, and never r
 
 ## Exercises
 
-Each prompt is a short paraphrase. All solutions were run on JDK 21.
+All solutions were run on JDK 21.
 
 ### 1. Lab 05: `Person` → `Employee` → `Manager`
 

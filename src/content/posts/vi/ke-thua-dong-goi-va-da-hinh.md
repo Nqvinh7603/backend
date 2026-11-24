@@ -442,7 +442,7 @@ Cách tránh: để field `private`, truy cập qua method, đừng đặt field
 
 ## Bài tập
 
-Đề đã viết lại ngắn gọn. Code đã chạy thử trên JDK 21.
+Code đã chạy thử trên JDK 21.
 
 ### 1. Lab 05: `Person` → `Employee` → `Manager`
 

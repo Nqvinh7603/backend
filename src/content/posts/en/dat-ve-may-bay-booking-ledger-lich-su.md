@@ -540,7 +540,7 @@ Run them daily and alert on any non-empty result. This is the "internal" side of
 
 ### Exercise 3: Keep coding the booking feature
 
-Task (the "continue coding booking" exercise): implement `POST /bookings` for multi-passenger round trips with Spring Boot 3 on this schema.
+Task: implement `POST /bookings` for multi-passenger round trips with Spring Boot 3 on this schema.
 
 ::::deep[Solution to exercise 3 (outline)]
 - `PricingService` computes the lines outside the transaction (returning an immutable record).

@@ -123,8 +123,8 @@ public class RefreshToken {
 - **Hash bằng SHA-256, không BCrypt**: token đã có 256 bit ngẫu nhiên, không đoán được như mật khẩu, nên hash nhanh là đủ và tra được bằng index `unique`.
 - **`familyId`** = một phiên trên một thiết bị. Đăng xuất một thiết bị là thu hồi một family.
 
-:::pitfall[Tài liệu gốc tự mâu thuẫn về refresh token]{level=mid}
-Phần lý thuyết nói refresh token là "random string, 7–30 ngày, lưu DB". Phần thực hành lại đặt cookie `refresh_token=<jwt>` với `Max-Age=259200` (3 ngày) và lưu nguyên token. Chọn một hợp đồng rõ: chuỗi ngẫu nhiên, lưu **hash**, TTL ghi trong cấu hình (`app.jwt.refresh-ttl=7d`) và cookie dùng đúng TTL đó.
+:::pitfall[Lý thuyết và code refresh token hay lệch nhau]{level=mid}
+Nhiều hướng dẫn nói refresh token là "random string, 7–30 ngày, lưu DB", rồi phần code lại đặt cookie `refresh_token=<jwt>` với `Max-Age=259200` (3 ngày) và lưu nguyên token. Chọn một hợp đồng rõ: chuỗi ngẫu nhiên, lưu **hash**, TTL ghi trong cấu hình (`app.jwt.refresh-ttl=7d`) và cookie dùng đúng TTL đó.
 :::
 
 ## 2. Xoay vòng có phát hiện dùng lại
@@ -242,7 +242,7 @@ Cần `@EnableScheduling` trên class ứng dụng. Ba việc senior thêm vào:
 | `hasAuthority('CREATE_USER')` | so khớp chính xác chuỗi |
 
 :::pitfall[Đoạn "Authority = tư cách, Permission = hành động" dễ gây hiểu nhầm]{level=mid}
-Tài liệu gốc thêm một đoạn "bổ trợ" coi authority là "tư cách" (ADMIN, MANAGER) còn permission là "hành động". Trong Spring thì ngược lại mới gần đúng: **role** là nhóm (tư cách), còn authority là khái niệm chung, chứa cả role (`ROLE_ADMIN`) lẫn quyền hành động (`CREATE_USER`) và cả `FACTOR_PASSWORD`. Nói trong phỏng vấn: "role is an authority with the ROLE_ prefix".
+Hay gặp một cách giải thích coi authority là "tư cách" (ADMIN, MANAGER) còn permission là "hành động". Trong Spring thì ngược lại mới gần đúng: **role** là nhóm (tư cách), còn authority là khái niệm chung, chứa cả role (`ROLE_ADMIN`) lẫn quyền hành động (`CREATE_USER`) và cả `FACTOR_PASSWORD`. Nói trong phỏng vấn: "role is an authority with the ROLE_ prefix".
 :::
 
 Hai chỗ đặt quy tắc:
@@ -312,7 +312,7 @@ Set<Permission> loadAll(Set<Long> ids) {
 
 - **`Set`, không `List`**: với `List` không có thứ tự (bag), Hibernate xoá hết dòng join của role rồi insert lại khi bỏ một phần tử.
 - **Không `CascadeType.REMOVE`** trên `@ManyToMany`: xoá một role không được xoá permission dùng chung.
-- **Phía sở hữu (owning side)** là bên có `@JoinTable`. Xoá từ phía sở hữu thì Hibernate xoá dòng join trước. Tài liệu gốc nói "DELETE role → JPA tự clear join table (cascade)": chỉ đúng vì `Role` sở hữu `permission_role`, và đó không phải cascade. Với `user_role` do `User` sở hữu, xoá một `Role` đang được gán sẽ **lỗi khoá ngoại**, trừ khi gỡ role khỏi các user trước hoặc chặn xoá role đang dùng.
+- **Phía sở hữu (owning side)** là bên có `@JoinTable`. Xoá từ phía sở hữu thì Hibernate xoá dòng join trước. Hay gặp câu "DELETE role → JPA tự clear join table (cascade)": chỉ đúng vì `Role` sở hữu `permission_role`, và đó không phải cascade. Với `user_role` do `User` sở hữu, xoá một `Role` đang được gán sẽ **lỗi khoá ngoại**, trừ khi gỡ role khỏi các user trước hoặc chặn xoá role đang dùng.
 - `@DataJpaTest` của lab khẳng định sau khi thay, permission cũ vẫn còn trong bảng, chỉ mất liên kết; và gọi `em.flush(); em.clear()` để test SQL thật chứ không chỉ cache cấp 1.
 ::::
 

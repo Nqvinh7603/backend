@@ -11,7 +11,7 @@ tags: [pass-by-value, equals-hashcode, abstract-class-vs-interface, constructor-
 
 > **Backend practice** series: [1. Requirements and data design](/en/posts/pet-project-thuc-hanh) · [2. APIs and overbooking](/en/posts/pet-project-api-va-trien-khai) · **3. Interview review** · [4. Recursion and sorting](/en/posts/bai-tap-de-quy-va-sap-xep) · [5. SQL exercises](/en/posts/bai-tap-sql-join-group-by) · [6. SQL on the E-Learning database](/en/posts/bai-tap-sql-e-learning)
 
-After the pet project in [part 1](/en/posts/pet-project-thuc-hanh) and [part 2](/en/posts/pet-project-api-va-trien-khai), this post **reviews the fundamentals** as interview questions: Java Core, Spring Boot and the web, plus the places where the original answers are wrong. Afterwards you can answer each question briefly and pitch your project with a six-point template. The algorithms review is in [part 4](/en/posts/bai-tap-de-quy-va-sap-xep), the database review in [part 5](/en/posts/bai-tap-sql-join-group-by).
+After the pet project in [part 1](/en/posts/pet-project-thuc-hanh) and [part 2](/en/posts/pet-project-api-va-trien-khai), this post **reviews the fundamentals** as interview questions: Java Core, Spring Boot and the web, plus the places where popular answers go wrong. Afterwards you can answer each question briefly and pitch your project with a six-point template. The algorithms review is in [part 4](/en/posts/bai-tap-de-quy-va-sap-xep), the database review in [part 5](/en/posts/bai-tap-sql-join-group-by).
 
 :::summary
 - JDK = JRE + build tools; JRE = JVM + standard library; the JVM runs bytecode. Since Java 11 there's no separate JRE.

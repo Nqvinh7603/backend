@@ -395,7 +395,7 @@ Design change: `booking_direction.flight_id` is no longer enough; add `booking_s
 
 ### Exercise 2: Design indexes for the booking schema
 
-Task (index exercise): given five queries, (a) search flights by route and date; (b) free seats on a flight per class; (c) a user's bookings, newest first; (d) the passenger list of a flight; (e) pending-payment bookings that have expired, propose indexes and explain.
+Task: given five queries, (a) search flights by route and date; (b) free seats on a flight per class; (c) a user's bookings, newest first; (d) the passenger list of a flight; (e) pending-payment bookings that have expired, propose indexes and explain.
 
 ::::deep[Solution to Exercise 2: indexes for the five queries]
 | Query | Index |

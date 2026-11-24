@@ -260,7 +260,7 @@ Hệ quả: sửa `MAX = 20` rồi chỉ build lại `Config` thì class khác *
 
 ## Bài tập
 
-Đề đã viết lại ngắn gọn. Code đã chạy thử trên JDK 21.
+Code đã chạy thử trên JDK 21.
 
 ### 1. Class phân số `Fraction`
 

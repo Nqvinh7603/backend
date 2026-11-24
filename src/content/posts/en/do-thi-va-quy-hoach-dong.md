@@ -11,7 +11,7 @@ tags: [graph, bfs, dijkstra, union-find, dynamic-programming, topological-sort]
 
 > Series **Algorithm interview practice**: [1. Trees and heaps](/en/posts/cay-va-heap-cho-phong-van) · **2. Graphs and dynamic programming**
 
-Eleven common interview problems on graphs and dynamic programming, each with a paraphrased statement, the idea, a tested Java 21 solution, complexity and edge cases. At the end there is a "signal in the problem → technique" table for quick review. Read first: [trees and heaps](/en/posts/cay-va-heap-cho-phong-van) (BFS, `PriorityQueue`) and [memoization and tabulation](/en/posts/bai-tap-de-quy-va-sap-xep).
+Eleven common interview problems on graphs and dynamic programming, each with a short problem statement, the idea, a tested Java 21 solution, complexity and edge cases. At the end there is a "signal in the problem → technique" table for quick review. Read first: [trees and heaps](/en/posts/cay-va-heap-cho-phong-van) (BFS, `PriorityQueue`) and [memoization and tabulation](/en/posts/bai-tap-de-quy-va-sap-xep).
 
 :::summary
 - Graphs are almost always stored as an **adjacency list**; a 2D grid is an implicit graph where each cell links to its 4 neighbours. BFS/DFS are both O(V + E).

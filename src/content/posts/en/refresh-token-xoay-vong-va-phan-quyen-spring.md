@@ -123,8 +123,8 @@ public class RefreshToken {
 - **SHA-256, not BCrypt**: the token already has 256 random bits and can't be guessed like a password, so a fast hash is enough and can be looked up through a `unique` index.
 - **`familyId`** = one session on one device. Logging out one device revokes one family.
 
-:::pitfall[The source contradicts itself about refresh tokens]{level=mid}
-The theory part says a refresh token is a "random string, 7–30 days, stored in the DB". The practice part sets a cookie `refresh_token=<jwt>` with `Max-Age=259200` (3 days) and stores the raw token. Pick one clear contract: a random string, stored as a **hash**, TTL in configuration (`app.jwt.refresh-ttl=7d`), and the cookie using that same TTL.
+:::pitfall[Refresh-token theory and code often disagree]{level=mid}
+Many guides say a refresh token is a "random string, 7–30 days, stored in the DB", and then the code sets a cookie `refresh_token=<jwt>` with `Max-Age=259200` (3 days) and stores the raw token. Pick one clear contract: a random string, stored as a **hash**, TTL in configuration (`app.jwt.refresh-ttl=7d`), and the cookie using that same TTL.
 :::
 
 ## 2. Rotation with reuse detection
@@ -242,7 +242,7 @@ It needs `@EnableScheduling` on the application class. Three things a senior add
 | `hasAuthority('CREATE_USER')` | exact string match |
 
 :::pitfall[The "Authority = standing, Permission = action" paragraph is misleading]{level=mid}
-The source adds a "supplementary" paragraph calling an authority a "standing" (ADMIN, MANAGER) and a permission an "action". In Spring the opposite is closer: a **role** is the group (the standing), while authority is the general concept that covers roles (`ROLE_ADMIN`), action permissions (`CREATE_USER`) and even `FACTOR_PASSWORD`. In an interview: "a role is an authority with the ROLE_ prefix".
+A common explanation calls an authority a "standing" (ADMIN, MANAGER) and a permission an "action". In Spring the opposite is closer: a **role** is the group (the standing), while authority is the general concept that covers roles (`ROLE_ADMIN`), action permissions (`CREATE_USER`) and even `FACTOR_PASSWORD`. In an interview: "a role is an authority with the ROLE_ prefix".
 :::
 
 Two places to put rules:
@@ -312,7 +312,7 @@ Set<Permission> loadAll(Set<Long> ids) {
 
 - **`Set`, not `List`**: with an unordered `List` (a bag), Hibernate deletes all of the role's join rows and re-inserts them when you remove one element.
 - **No `CascadeType.REMOVE`** on `@ManyToMany`: deleting a role must never delete shared permissions.
-- The **owning side** is the one with `@JoinTable`. Deleting from the owning side makes Hibernate delete the join rows first. The source says "DELETE role → JPA clears the join table (cascade)": true only because `Role` owns `permission_role`, and it isn't cascade. For `user_role`, owned by `User`, deleting an assigned `Role` **fails with a foreign key violation**, unless you first remove the role from its users or refuse to delete roles in use.
+- The **owning side** is the one with `@JoinTable`. Deleting from the owning side makes Hibernate delete the join rows first. You often hear "DELETE role → JPA clears the join table (cascade)": true only because `Role` owns `permission_role`, and it isn't cascade. For `user_role`, owned by `User`, deleting an assigned `Role` **fails with a foreign key violation**, unless you first remove the role from its users or refuse to delete roles in use.
 - The lab's `@DataJpaTest` asserts that after a replacement the old permission still exists, only the link is gone; it calls `em.flush(); em.clear()` to test real SQL, not just the first-level cache.
 ::::
 

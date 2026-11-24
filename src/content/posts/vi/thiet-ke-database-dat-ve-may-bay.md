@@ -395,7 +395,7 @@ Với đặt vé (mỗi ghế đổi trạng thái vài lần) cái giá nhỏ. 
 
 ### Bài 2: Thiết kế index cho schema đặt vé
 
-Đề (bài tập phần index): cho năm truy vấn: (a) tìm chuyến theo tuyến, ngày; (b) ghế trống của chuyến theo hạng; (c) booking của một user, mới nhất trước; (d) danh sách hành khách của một chuyến; (e) booking chờ thanh toán đã quá hạn. Đề xuất index và giải thích.
+Đề: cho năm truy vấn: (a) tìm chuyến theo tuyến, ngày; (b) ghế trống của chuyến theo hạng; (c) booking của một user, mới nhất trước; (d) danh sách hành khách của một chuyến; (e) booking chờ thanh toán đã quá hạn. Đề xuất index và giải thích.
 
 ::::deep[Lời giải Bài 2: index cho năm truy vấn]
 | Truy vấn | Index |

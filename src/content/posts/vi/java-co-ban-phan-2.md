@@ -325,7 +325,7 @@ Nếu là pass-by-reference thật, hàm gán lại tham số (`arr = new int[]{
 
 ## Bài tập
 
-Đề được viết lại ngắn gọn theo cách của mình. Code đã chạy thử trên JDK 21.
+Code đã chạy thử trên JDK 21.
 
 ### Vòng lặp và hàm
 

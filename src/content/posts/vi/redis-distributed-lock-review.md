@@ -417,7 +417,7 @@ Khoá của DB nằm trong transaction, tự nhả khi commit/rollback hoặc kh
 
 ## Bài tập
 
-### Bài 1: local cache danh sách sân bay (bài tập phần caching)
+### Bài 1: local cache danh sách sân bay
 
 Đề: cài một local cache cho danh sách sân bay (mã, tên) theo kiểu read-aside, có TTL. Được dùng thư viện; không bắt buộc có DB, có thể hardcode danh sách.
 
@@ -521,7 +521,7 @@ COMMIT;
 Với một ghế, một câu `UPDATE ... WHERE holder IS NULL` rồi kiểm tra số dòng bị ảnh hưởng là đủ. Redis lock chỉ cần nếu bước giữ ghế còn gọi hệ thống ngoài không có transaction chung; khi đó kèm fencing token lưu trong bảng `seat`.
 ::::
 
-### Bài 3: hai request đặt cùng một ghế (bài tập phần Redis)
+### Bài 3: hai request đặt cùng một ghế
 
 Đề: hai request đến cùng lúc, cùng muốn đặt ghế A34_S012C trên chuyến FA634. Dùng distributed lock bằng Redis để tại một thời điểm chỉ một request được xử lý. Không cần cài database hay logic đặt chỗ.
 

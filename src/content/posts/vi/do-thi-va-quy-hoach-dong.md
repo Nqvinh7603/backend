@@ -11,7 +11,7 @@ tags: [graph, bfs, dijkstra, union-find, dynamic-programming, topological-sort]
 
 > Cụm bài **Luyện phỏng vấn thuật toán**: [1. Cây và heap](/posts/cay-va-heap-cho-phong-van) · **2. Đồ thị và quy hoạch động**
 
-Mười một bài phỏng vấn hay gặp về đồ thị và quy hoạch động, mỗi bài có đề diễn đạt lại, ý tưởng, lời giải Java 21 đã chạy thử, độ phức tạp và edge case. Cuối bài có bảng "tín hiệu trong đề → kỹ thuật" để ôn nhanh. Nên đọc trước [cây và heap](/posts/cay-va-heap-cho-phong-van) (BFS, `PriorityQueue`) và [memoization và tabulation](/posts/bai-tap-de-quy-va-sap-xep).
+Mười một bài phỏng vấn hay gặp về đồ thị và quy hoạch động, mỗi bài có đề ngắn gọn, ý tưởng, lời giải Java 21 đã chạy thử, độ phức tạp và edge case. Cuối bài có bảng "tín hiệu trong đề → kỹ thuật" để ôn nhanh. Nên đọc trước [cây và heap](/posts/cay-va-heap-cho-phong-van) (BFS, `PriorityQueue`) và [memoization và tabulation](/posts/bai-tap-de-quy-va-sap-xep).
 
 :::summary
 - Đồ thị gần như luôn lưu bằng **danh sách kề**; lưới 2D là đồ thị ngầm, mỗi ô nối 4 ô kề. BFS/DFS đều O(V + E).

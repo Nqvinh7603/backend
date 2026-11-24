@@ -150,7 +150,7 @@ An overloading trap with autoboxing: `list.remove(1)` removes the element **at i
 :::
 
 :::pitfall[`new Integer(...)` is deprecated for removal: use `Integer.valueOf` or autoboxing]{level=mid}
-A common presentation (taken from Liang's book) treats `Integer x = new Integer(2)` as equivalent to `Integer x = 2`, and `int i = new Integer(1)` as equivalent to `int i = 1`. Two corrections:
+A common presentation treats `Integer x = new Integer(2)` as equivalent to `Integer x = 2`, and `int i = new Integer(1)` as equivalent to `int i = 1`. Two corrections:
 
 - Every wrapper constructor (`new Integer(..)`, `new Long(..)`, `new Double(..)`, `new Boolean(..)`...) has been `@Deprecated` since Java 9 and `forRemoval = true` since Java 16 (JEP 390). New code uses `Integer.valueOf(..)` or autoboxing, which reuse cached objects for -128 to 127.
 - The two forms aren't equivalent: `new Integer(2) == new Integer(2)` is `false` (always a new object), while `Integer.valueOf(2) == Integer.valueOf(2)` is `true` (the same cached object). Either way, always compare wrappers with `equals`.

@@ -260,7 +260,7 @@ The consequence: change it to `MAX = 20`, rebuild only `Config`, and other class
 
 ## Exercises
 
-Each prompt is a short paraphrase. All solutions were run on JDK 21.
+All solutions were run on JDK 21.
 
 ### 1. A `Fraction` class
 

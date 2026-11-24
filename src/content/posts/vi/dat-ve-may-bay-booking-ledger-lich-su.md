@@ -540,7 +540,7 @@ Chạy hằng ngày, kết quả khác rỗng thì cảnh báo. Đây là bản 
 
 ### Bài 3: Viết tiếp chức năng đặt vé
 
-Đề (bài tập "tiếp tục code booking"): cài đặt `POST /bookings` cho khứ hồi nhiều khách với Spring Boot 3, dùng schema trên.
+Đề: cài đặt `POST /bookings` cho khứ hồi nhiều khách với Spring Boot 3, dùng schema trên.
 
 ::::deep[Lời giải bài 3 (khung)]
 - `PricingService` tính các dòng ngoài transaction (trả record bất biến).

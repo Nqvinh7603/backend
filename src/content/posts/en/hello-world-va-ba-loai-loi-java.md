@@ -161,9 +161,9 @@ Integer `1 / 0` throws, but `1.0 / 0` gives `Infinity` and `0.0 / 0` gives `NaN`
 
 ## Exercises
 
-Each prompt is a short paraphrase. All solutions were run on JDK 21.
+All solutions were run on JDK 21.
 
-### Group 1: print statements and expressions only (Intro session)
+### Group 1: print statements and expressions only
 
 These exercises **forbid variables and loops**; you only print the results of expressions.
 

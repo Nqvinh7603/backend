@@ -11,7 +11,7 @@ tags: [pass-by-value, equals-hashcode, abstract-class-vs-interface, constructor-
 
 > Cụm bài **Thực hành backend**: [1. Yêu cầu và thiết kế dữ liệu](/posts/pet-project-thuc-hanh) · [2. API và chống overbooking](/posts/pet-project-api-va-trien-khai) · **3. Ôn tập phỏng vấn** · [4. Đệ quy và sắp xếp](/posts/bai-tap-de-quy-va-sap-xep) · [5. Bài tập SQL](/posts/bai-tap-sql-join-group-by) · [6. SQL trên database E-Learning](/posts/bai-tap-sql-e-learning)
 
-Sau pet project ở [phần 1](/posts/pet-project-thuc-hanh) và [phần 2](/posts/pet-project-api-va-trien-khai), bài này **ôn kiến thức nền** theo kiểu câu hỏi phỏng vấn: Java Core, Spring Boot, web, kèm những chỗ đáp án gốc chưa đúng. Đọc xong, bạn trả lời gọn được từng câu và kể được dự án theo khung sáu ý. Ôn thuật toán ở [phần 4](/posts/bai-tap-de-quy-va-sap-xep), ôn database ở [phần 5](/posts/bai-tap-sql-join-group-by).
+Sau pet project ở [phần 1](/posts/pet-project-thuc-hanh) và [phần 2](/posts/pet-project-api-va-trien-khai), bài này **ôn kiến thức nền** theo kiểu câu hỏi phỏng vấn: Java Core, Spring Boot, web, kèm những chỗ đáp án phổ biến hay sai. Đọc xong, bạn trả lời gọn được từng câu và kể được dự án theo khung sáu ý. Ôn thuật toán ở [phần 4](/posts/bai-tap-de-quy-va-sap-xep), ôn database ở [phần 5](/posts/bai-tap-sql-join-group-by).
 
 :::summary
 - JDK = JRE + công cụ build; JRE = JVM + thư viện chuẩn; JVM chạy bytecode. Từ Java 11 không còn JRE riêng.

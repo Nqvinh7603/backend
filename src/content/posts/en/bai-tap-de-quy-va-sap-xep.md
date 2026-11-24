@@ -366,7 +366,7 @@ Simple linear problems on real data (summing 1..n, summing even numbers, checkin
 
 **Approach:** sort ascending, then walk two pointers from both ends, taking right then left until they meet. O(n log n) time because of the sort, O(n) space.
 
-Two small bugs in the original answer: it calls `sort(a)` without defining it (it should be `Arrays.sort(a)`), and when n is even it never prints a trailing newline, which glues consecutive test outputs together on judges that run multiple test cases.
+Common pitfalls: calling `sort(a)` without defining it (it should be `Arrays.sort(a)`), and forgetting the trailing newline when n is even, which glues consecutive test outputs together on judges that run multiple test cases.
 
 ::::deep[Solution to Exercise 2: MaxMinOrder]
 ```java

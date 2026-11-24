@@ -161,9 +161,9 @@ Chia số nguyên `1 / 0` ném exception, còn `1.0 / 0` cho ra `Infinity` và `
 
 ## Bài tập
 
-Đề đã được viết lại ngắn gọn theo cách của mình. Code đã chạy thử trên JDK 21.
+Code đã chạy thử trên JDK 21.
 
-### Nhóm 1: chỉ dùng lệnh in và biểu thức (buổi Intro)
+### Nhóm 1: chỉ dùng lệnh in và biểu thức
 
 Đề nhóm này yêu cầu **không khai báo biến, không dùng vòng lặp**, chỉ in kết quả của biểu thức.
 

@@ -325,7 +325,7 @@ With real pass-by-reference, a method that reassigns its parameter (`arr = new i
 
 ## Exercises
 
-Each prompt is a short paraphrase. All solutions were run on JDK 21.
+All solutions were run on JDK 21.
 
 ### Loops and methods
 

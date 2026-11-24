@@ -235,7 +235,7 @@ Cách tránh: constructor chỉ gọi method `private`, `static` hoặc `final`;
 
 ## Bài tập
 
-Đề đã viết lại ngắn gọn. Code đã chạy thử trên JDK 21.
+Code đã chạy thử trên JDK 21.
 
 ### 1. Hệ thống quản lý khách sạn
 

@@ -235,7 +235,7 @@ How to avoid it: call only `private`, `static` or `final` methods from a constru
 
 ## Exercises
 
-Each prompt is a short paraphrase. All solutions were run on JDK 21.
+All solutions were run on JDK 21.
 
 ### 1. A hotel management system
 

@@ -366,7 +366,7 @@ Bài toán tuyến tính đơn giản trên dữ liệu thật (tổng 1..n, t�
 
 **Hướng giải:** sắp xếp tăng dần, rồi dùng hai con trỏ (two pointers) ở hai đầu, lần lượt lấy phải rồi trái cho đến khi gặp nhau. O(n log n) thời gian do sắp xếp, O(n) bộ nhớ.
 
-Hai lỗi nhỏ trong đáp án gốc: gọi `sort(a)` mà không định nghĩa (phải là `Arrays.sort(a)`), và khi n chẵn thì không in xuống dòng cuối, làm dính kết quả các test liền nhau trên hệ thống chấm nhiều bộ test.
+Bẫy hay gặp: gọi `sort(a)` mà không định nghĩa (phải là `Arrays.sort(a)`), và quên in xuống dòng cuối khi n chẵn, làm dính kết quả các test liền nhau trên hệ thống chấm nhiều bộ test.
 
 ::::deep[Lời giải Bài 2: MaxMinOrder]
 ```java
