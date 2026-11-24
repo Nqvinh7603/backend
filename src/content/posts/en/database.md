@@ -577,7 +577,3 @@ Four students where one has no score yet gives an average over three. If "no sco
 - "I always set the charset to utf8mb4, because MySQL's utf8 can't store emoji."
 - "Before touching a big table in production, I check whether the ALTER can run INSTANT or INPLACE."
 - "For a breaking change I'd use expand and contract: add the column, dual-write, backfill, switch reads, then drop the old one."
-
----
-
-*Notes based on the Fundamentals of Backend course (Ronin Engineer), rewritten in my own words.*

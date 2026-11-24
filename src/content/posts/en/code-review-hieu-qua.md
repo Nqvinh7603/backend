@@ -442,7 +442,3 @@ Concretely: Spotless, Checkstyle, Error Prone or SpotBugs. ArchUnit rules: contr
 - "We aim for a first response within a few hours, and at most one business day."
 - "Google's guide says about a hundred lines is reasonable; the four-hundred-line figure comes from the SmartBear study."
 - "Reading only the diff misses the call sites that should have changed too."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

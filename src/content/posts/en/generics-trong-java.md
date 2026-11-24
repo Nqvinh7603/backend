@@ -411,5 +411,3 @@ For example, `LocalDate` implements `Comparable<ChronoLocalDate>`. Erasure uses 
 - "With `var`, I **write the type argument on the right**, or the diamond infers Object."
 - "The compiler **infers T from the arguments**, so explicit type witnesses are rare."
 - "A generic class is the right tool for **containers and infrastructure**; business models usually want concrete types."
-
-Notes based on the Hỏi Dân IT Java Core material plus my own research, rewritten in my own words.

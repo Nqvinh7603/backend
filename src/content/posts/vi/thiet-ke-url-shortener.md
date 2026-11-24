@@ -448,7 +448,3 @@ Muốn an toàn hơn thì xin khoảng mới khi khoảng hiện tại còn 20%,
 | conditional write | /kənˈdɪʃ.ən.əl raɪt/ | ghi có điều kiện | "A conditional write with IF NOT EXISTS prevents duplicates." |
 | hot key | /hɑːt kiː/ | key bị truy cập dồn | "A viral link becomes a hot key, so I add an in-process cache." |
 | read-heavy | /ˈriːd ˌhev.i/ | đọc nhiều hơn ghi | "The system is read-heavy, a hundred reads per write." |
-
----
-
-Ghi chép dựa trên khoá System Design (Ronin Engineer), viết lại theo cách hiểu của mình.

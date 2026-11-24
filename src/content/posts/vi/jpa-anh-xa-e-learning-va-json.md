@@ -790,7 +790,3 @@ FK đơn `lesson_id` không đảm bảo được vì lesson nối với course 
 | leak | /liːk/ | để lộ dữ liệu | "Returning the entity leaked the password hash." |
 
 Tiếp theo: [ORM và JPA bài 4: persistence context, dirty checking và N+1](/posts/jpa-persistence-context-va-n-plus-1).
-
----
-
-Ghi chép dựa trên khoá Fundamentals of Backend (Ronin Engineer), viết lại theo cách hiểu của mình.

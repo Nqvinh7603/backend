@@ -553,7 +553,3 @@ Also not when there's no way to verify behaviour and writing the tests costs mor
 - "I prefer a fake over a mock here, so the test survives refactoring."
 - "Let's split this into a refactoring PR and a behaviour-change PR."
 - "Clean code isn't the goal; we refactor where the code is about to change a lot."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

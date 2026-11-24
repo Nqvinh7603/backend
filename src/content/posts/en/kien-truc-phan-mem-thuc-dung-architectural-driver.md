@@ -400,4 +400,4 @@ Two teams changing one module conflict constantly; one team owning five services
 
 ---
 
-Notes based on the book *Master Software Architecture: A Pragmatic Guide* by Maciej "MJ" Jedrzejewski (2024), rewritten in my own words; the estimates, the availability table, the exercises and their solutions are my own.
+Reference: *Master Software Architecture: A Pragmatic Guide* by Maciej "MJ" Jedrzejewski (2024); the estimates, the availability table, the exercises and their solutions are my own.

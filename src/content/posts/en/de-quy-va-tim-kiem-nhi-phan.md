@@ -619,5 +619,3 @@ By the time you catch it the stack is nearly exhausted, so anything in the `catc
 - "I'd **cap the recursion depth** or rewrite it with an explicit stack on the heap."
 - "Binary search works on **any monotonic predicate**, not just on sorted arrays."
 - "The naive version **recomputes the same subproblems**, which is why it's exponential."
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer), rewritten in my own words.

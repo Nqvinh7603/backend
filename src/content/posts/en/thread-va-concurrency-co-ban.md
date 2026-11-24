@@ -569,7 +569,3 @@ Real code uses `ArrayBlockingQueue`.
 - "There's no separate RUNNING state in Java; a thread blocked on socket I/O still shows up as RUNNABLE."
 - "`sleep` keeps whatever locks it holds, while `wait` releases the monitor until it's notified."
 - "I'd never coordinate threads in a test with `Thread.sleep`; a `CountDownLatch` or `join` states the intent."
-
----
-
-Notes based on the Hỏi Dân IT Java Core material plus my own research, rewritten in my own words.

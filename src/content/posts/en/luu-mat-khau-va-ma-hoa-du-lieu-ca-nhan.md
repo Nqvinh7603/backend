@@ -454,7 +454,3 @@ Same key and nonce for two messages: XOR-ing the two ciphertexts yields the XOR 
 - "The master key never leaves the KMS; we only store wrapped data keys next to the data."
 - "A blind index gives us exact-match lookups at the cost of revealing which rows share a value."
 - "Deleting a customer's data key is how we honour erasure requests even for data sitting in backups."
-
----
-
-Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.

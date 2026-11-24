@@ -409,7 +409,3 @@ Spreading the key loses ordering for that merchant, so ask the business first: i
 - "Long-running tasks belong in a pipeline, not in one poll loop."
 - "A poison pill blocks the partition until we move it to the dead letter topic."
 - "A skewed key created a hot partition, and more partitions won't fix that."
-
----
-
-Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.

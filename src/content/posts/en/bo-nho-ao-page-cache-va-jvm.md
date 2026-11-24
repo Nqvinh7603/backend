@@ -467,7 +467,3 @@ Before that the value can sit in a core's store buffer or a register, or be reor
 - "Swap and garbage collection don't mix: a full GC touching swapped-out pages turns a pause into seconds."
 - "Coherence works per cache line, so two hot counters next to each other can slow each other down."
 - "The Java Memory Model is what turns hardware coherence into guarantees I can reason about."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

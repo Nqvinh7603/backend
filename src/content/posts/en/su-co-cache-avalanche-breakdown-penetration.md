@@ -452,7 +452,3 @@ Short client timeouts, an open circuit breaker, no hanging threads. The cache-mi
 - "Adding nodes doesn't fix a hot key, because one key always lives on one node; we put a short-lived local cache in front of it."
 - "We delete big keys with UNLINK, so the memory is freed on a background thread."
 - "For a Redis that's purely a cache, I'd use allkeys-lfu; volatile policies can end in OOM errors if keys have no TTL."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

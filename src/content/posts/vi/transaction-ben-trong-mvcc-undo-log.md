@@ -448,7 +448,3 @@ RR chỉ hứa lặp lại được với các consistent read. Vì thế quyế
 | dead tuple | /ded ˈtuː.pəl/ | dòng chết (PostgreSQL) | "VACUUM reported five thousand dead tuples that were not yet removable." |
 | bloat | /bloʊt/ | phình to | "Frequent updates cause table bloat if autovacuum can't keep up." |
 | serialization failure | /ˌsɪr.i.ə.ləˈzeɪ.ʃən ˈfeɪl.jɚ/ | lỗi tuần tự hoá | "Under SSI, a serialization failure means you retry the whole transaction." |
-
----
-
-Ghi chép dựa trên khoá Advanced Backend (Ronin Engineer), viết lại theo cách hiểu của mình.

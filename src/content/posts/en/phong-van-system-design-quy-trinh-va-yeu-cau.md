@@ -393,7 +393,3 @@ That order drives the trade-offs: the wallet returns an error when unsure, the s
 - "The reason I chose a B-Tree index is the range query: it's O(log N plus M)."
 - "Which component would you like me to deep dive into?"
 - "To wrap up, the main remaining bottleneck is writes to the location table."
-
----
-
-Notes based on the System Design course (Ronin Engineer), rewritten in my own words.

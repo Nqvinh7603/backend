@@ -442,7 +442,3 @@ Without that index PostgreSQL refuses. The cost is a slower refresh because old 
 - "In MySQL it's TIMESTAMP, not DATETIME, that's converted with the session time zone, and TIMESTAMP stops at 2038."
 - "A view with GROUP BY that gets joined is materialized in full, so I always check the plan of queries on views."
 - "In Postgres a view runs with the owner's privileges unless it's created with security_invoker."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

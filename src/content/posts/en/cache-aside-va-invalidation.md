@@ -610,7 +610,3 @@ If the data must never be stale, don't use the cache for that decision.
 - "For data that must never be stale, I wouldn't make the decision from the cache at all."
 - "The hit rate matters more for database load than for latency: going from 95 to 99 percent cuts the load fivefold."
 - "A versioned namespace lets us invalidate a whole group of keys with a single INCR instead of scanning the keyspace."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

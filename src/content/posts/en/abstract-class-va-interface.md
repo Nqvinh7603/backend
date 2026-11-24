@@ -561,7 +561,3 @@ That override reads fields that are still `null`/`0`, which leads to a `NullPoin
 - "**Static before instance, parent before child, initializers before the constructor body**: that's the initialization order."
 - "An abstract class may have **no abstract methods at all**; sometimes it only exists to forbid direct instantiation."
 - "When two interfaces bring the same default method, the class must override it and can delegate with **`A.super.method()`**."
-
----
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer) and the Hỏi Dân IT Java Core material, plus my own research, rewritten in my own words.

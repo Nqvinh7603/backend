@@ -649,7 +649,3 @@ Caller không thể trả đúng 409 hay 503, không mở circuit breaker hay ch
 | hash tag | /hæʃ tæɡ/ | phần `{...}` trong key quyết định slot trên Cluster | "We use a hash tag so all seat keys of a flight land in the same slot." |
 | advisory lock | /ədˈvaɪzəri lɒk/ | khoá theo tên do DB quản lý | "A Postgres advisory lock is released automatically at the end of the transaction." |
 | watchdog | /ˈwɒtʃdɒɡ/ | tiến trình tự gia hạn khoá | "Redisson's watchdog extends the lease while the holder is alive." |
-
----
-
-*Ghi chép dựa trên khoá Advanced Backend (Ronin Engineer), viết lại theo cách hiểu của mình.*

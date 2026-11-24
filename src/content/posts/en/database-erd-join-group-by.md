@@ -780,7 +780,3 @@ MySQL 8.0.18+ adds hash joins for the no-index case; PostgreSQL also has merge j
 - "Logically the query runs FROM, WHERE, GROUP BY, HAVING, SELECT, ORDER BY, and LIMIT last."
 - "Before summing across two child tables, I'd aggregate each one separately to avoid fan-out."
 - "I'd put the condition on the right-hand table in the ON clause, so the LEFT JOIN still keeps unmatched rows."
-
----
-
-*Notes based on the Fundamentals of Backend course (Ronin Engineer), rewritten in my own words.*

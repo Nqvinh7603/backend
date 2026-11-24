@@ -442,7 +442,3 @@ Mitigation: roll back the latest deploy, switch off a feature flag, shift traffi
 - "Going one level deeper: why did the system allow that mistake without anyone noticing?"
 - "My recommendation first, then the reasoning: we should move the batch job, because it accounts for most of the load at nine."
 - "Before adding Redis, I'd like to measure where the time actually goes."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

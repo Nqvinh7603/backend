@@ -557,7 +557,3 @@ Put a few conventions into tooling (formatter, a quality gate on new code only),
 - "This breaks command-query separation: it reads like a query but it mutates state."
 - "I'd model these variants as a sealed interface so the compiler tells us every place to update."
 - "We gate new code on cognitive complexity rather than trying to fix the whole legacy codebase at once."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

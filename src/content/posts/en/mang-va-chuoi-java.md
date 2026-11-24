@@ -578,7 +578,3 @@ Why `volatile` and visibility work this way (happens-before) is in [race conditi
 - "I'd replace these **parallel arrays** with a list of records so the data can't get out of sync."
 
 Most of the diagrams in the slides come from *Introduction to Java Programming and Data Structures* by Y. Daniel Liang (11th edition), a good book if you want to read further.
-
----
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer) and the Hỏi Dân IT Java Core material, plus my own research, rewritten in my own words.

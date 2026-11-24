@@ -457,7 +457,3 @@ A `TreeMap` uses `compareTo` and merges them; a `HashMap` doesn't. Normalize wit
 - "`Double.MIN_VALUE` is the **smallest positive** double, not the most negative one."
 - "`BigInteger.mod` is **never negative**, so I use it for shard or ring indexes."
 - "For an export of millions of rows, I'd **stream line by line** instead of building one giant string."
-
----
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer), rewritten in my own words. The slides' reference book is Y. Daniel Liang, *Introduction to Java Programming and Data Structures* (11th edition); many of their diagrams come from it.

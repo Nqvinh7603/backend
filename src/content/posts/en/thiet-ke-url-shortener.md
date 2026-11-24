@@ -446,7 +446,3 @@ To be safer, lease the next block when 20% of the current one remains, and keep 
 - "I'd go with a 302 because the product needs click analytics."
 - "To avoid the check-then-write race, I'd use a conditional insert."
 - "If ZooKeeper goes down, we keep serving from the ranges we already hold."
-
----
-
-Notes based on the System Design course (Ronin Engineer), rewritten in my own words.

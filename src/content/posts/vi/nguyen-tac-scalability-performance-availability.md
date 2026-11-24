@@ -415,7 +415,3 @@ N = 3, W = 2, R = 2 là cấu hình phổ biến. Giảm W hoặc R thì nhanh v
 | error budget | /ˈer.ɚ ˈbʌdʒ.ɪt/ | ngân sách lỗi | "We froze releases once the error budget was spent." |
 | single point of failure | /ˈsɪŋ.ɡəl pɔɪnt əv ˈfeɪl.jɚ/ | điểm chết duy nhất | "The shared database is still a single point of failure." |
 | premature optimization | /ˌpriː.məˈtʃʊr ˌɑːp.tə.məˈzeɪ.ʃən/ | tối ưu quá sớm | "Without measurements, that's premature optimization." |
-
----
-
-Ghi chép dựa trên khoá System Design (Ronin Engineer), viết lại theo cách hiểu của mình.

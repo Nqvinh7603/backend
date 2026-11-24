@@ -350,7 +350,3 @@ The rest (complex features, long windows) is fine to compute in the stream, sinc
 - "Scoring sits on the payment path with a 100-millisecond deadline."
 - "If scoring times out, we fail open for small amounts and step up authentication for large ones."
 - "New rules run in shadow mode before they're allowed to block."
-
----
-
-Notes based on the System Design course (Ronin Engineer), rewritten in my own words.

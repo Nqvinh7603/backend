@@ -397,7 +397,3 @@ Nếu các giao dịch tranh nhau cùng tài nguyên, thêm node chỉ thêm vò
 | semantic lock | /sɪˈmæn.t̬ɪk lɑːk/ | khoá bằng trạng thái nghiệp vụ | "APPROVAL_PENDING acts as a semantic lock on the order." |
 | dual write | /ˈduː.əl raɪt/ | ghi hai hệ | "The outbox pattern removes the dual-write problem." |
 | eventual consistency | /ɪˈven.tʃu.əl kənˈsɪs.tən.si/ | nhất quán sau cùng | "Users accept eventual consistency for loyalty points." |
-
----
-
-Ghi chép dựa trên khoá System Design (Ronin Engineer), viết lại theo cách hiểu của mình.

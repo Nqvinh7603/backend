@@ -619,7 +619,3 @@ Response lỗi trả `traceId` (ProblemDetail), người dùng hay đội hỗ t
 - [OpenTelemetry: Java agent, getting started](https://opentelemetry.io/docs/zero-code/java/agent/getting-started/) và [cấu hình](https://opentelemetry.io/docs/zero-code/java/agent/configuration/)
 - [OpenTelemetry: SDK environment variables](https://opentelemetry.io/docs/languages/sdk-configuration/general/)
 - [OpenTelemetry Collector](https://opentelemetry.io/docs/collector/)
-
----
-
-*Ghi chép dựa trên khoá Advanced Backend (Ronin Engineer), viết lại theo cách hiểu của mình.*

@@ -572,7 +572,3 @@ Why you unwrap `CompletionException` before checking the error type, and how `ex
 - "I'd never put a `return` in a `finally` block, because it silently discards the exception from the `try`."
 - "Exceptions are for when a method can't keep its contract, not for normal control flow."
 - "Checked versus unchecked only exists in the compiler; at the bytecode level the JVM treats them the same."
-
----
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer) and the Hỏi Dân IT Java Core material, plus my own research, rewritten in my own words.

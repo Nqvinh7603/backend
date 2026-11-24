@@ -365,7 +365,3 @@ A blob is file contents, a tree is a directory mapping names to blobs and trees,
 - "Conventional commit messages let semantic-release work out the next version and the changelog for us."
 - "Commit subjects go in the imperative mood, like 'add retry to the payment client', and the body explains why."
 - "I only amend commits I haven't pushed yet; after that, I add a fix-up commit instead."
-
----
-
-*Notes based on the Fundamentals of Backend course (Ronin Engineer) and the Hỏi Dân IT Java Core material, plus my own research, rewritten in my own words.*

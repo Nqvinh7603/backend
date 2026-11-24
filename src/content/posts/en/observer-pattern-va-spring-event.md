@@ -450,7 +450,3 @@ Spring events fit cache eviction and metrics, where the goal is decoupling modul
 - "In-process events decouple code; a broker with an outbox decouples systems."
 - "An AFTER_COMMIT listener isn't durable, so anything we can't lose goes through the outbox."
 - "A single-thread executor keeps the order of notifications without blocking the publisher."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

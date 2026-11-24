@@ -607,7 +607,3 @@ Pure functions take data (including the current time) and return decisions, so t
 - "We keep pricing rules as pure functions and push side effects to the edges, so unit tests need no mocks."
 - "For a small CRUD service I'd stay with a tidy layered design; I'd only add ports where the business rules are complex."
 - "An ArchUnit test fails the build if the domain imports an adapter, so we don't rely on eyeball reviews."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

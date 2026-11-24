@@ -589,5 +589,3 @@ That way a `Comparator<Number>` or `Comparator<Object>` can sort a `List<Integer
 - "I **never return a wildcard type**; it would force every caller to deal with it."
 - "With `<T> total(List<Item<T>>)`, **every element has to share the same T**, so a mixed list won't compile."
 - "PECS is easy to see in the JDK: `Collections.copy` takes a **super** destination and an **extends** source."
-
-Notes based on the Hỏi Dân IT Java Core material plus my own research, rewritten in my own words.

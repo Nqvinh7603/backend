@@ -639,7 +639,3 @@ API-aware logic means JWT or API-key auth for partners, per-client quotas, heade
 - [nginx: ngx_http_realip_module](https://nginx.org/en/docs/http/ngx_http_realip_module.html)
 - [nginx: ngx_http_upstream_module](https://nginx.org/en/docs/http/ngx_http_upstream_module.html) (`keepalive`, `resolve`)
 - [RFC 7239: Forwarded HTTP Extension](https://www.rfc-editor.org/rfc/rfc7239)
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

@@ -362,7 +362,3 @@ It also authenticates the client with mTLS. The termination point is the load ba
 - "TLS protects the hop, not the payload end to end, so anything that passes through the browser still needs to be signed."
 - "Disabling certificate validation keeps the encryption but throws away the authentication, which is the whole point."
 - "Every signature and ciphertext carries a key id, so we can rotate keys without downtime."
-
----
-
-Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.

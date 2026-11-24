@@ -550,7 +550,3 @@ The list: Broken Access Control, Cryptographic Failures, Injection, Insecure Des
 - "A signature proves who sent the request, not that it's the first time; for that we add a timestamp and a nonce."
 - "You can't prevent a DDoS, you can only absorb and shed it: scrubbing at L3/L4, caching and rate limits at L7."
 - "The OWASP Top 10 is for awareness; when we need verifiable requirements we use ASVS."
-
----
-
-Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.

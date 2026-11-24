@@ -573,7 +573,3 @@ Mocking the library only checks that the code calls the API the way I assume it 
 - "Coverage tells you what ran; mutation testing tells you what your tests would notice."
 - "The test pyramid is about cost, not a fixed ratio."
 - "A mock can't show you a check-then-act race; only the unique constraint and a real database can."
-
----
-
-Notes based on Hỏi Dân IT course material, rewritten and extended in my own words.

@@ -667,7 +667,3 @@ For large numeric data, use primitive arrays, `IntStream`, or primitive-speciali
 - "A Java `char` is a **UTF-16 code unit**, so it only matches ASCII for the first 128 characters."
 - "I always pass the **character encoding** explicitly, usually UTF-8, instead of relying on the platform default."
 - "A `float` keeps about seven **significant digits**, not seven decimal places."
-
----
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer) and the Hỏi Dân IT Java Core material, plus my own research, rewritten in my own words.

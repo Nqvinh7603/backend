@@ -420,7 +420,3 @@ A collection fetch join plus pagination makes Hibernate page in memory, and the 
 - "The price ranges are OR-ed inside one specification, so the parentheses are always right."
 - "The generated metamodel makes attribute names type-safe."
 - "A leading wildcard rules out a B-tree index, so large catalogs need trigram or full-text search."
-
----
-
-Notes based on Hỏi Dân IT course material, rewritten and extended in my own words.

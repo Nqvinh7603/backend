@@ -324,7 +324,3 @@ You accept: queries only by partition key, no joins, tombstones on delete, bound
 - "On reconnect, the client resumes the session or backfills with an after-cursor."
 - "Jittered backoff keeps fifty thousand reconnects from arriving at the same instant."
 - "End-to-end encryption would rule out server-side search, so it's a product decision."
-
----
-
-Notes based on the System Design course (Ronin Engineer), rewritten in my own words.

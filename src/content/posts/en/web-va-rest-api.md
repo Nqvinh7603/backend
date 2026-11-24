@@ -521,7 +521,3 @@ Tomcat has 200 threads by default; one dependency's failure cascades into the wh
 - "CORS is enforced by the browser, so it protects users, not the API; we still authenticate every request on the server."
 - "We create the HTTP client once and share it, so connections are reused instead of paying for a TLS handshake on every call."
 - "No outbound call goes out without a timeout; otherwise one slow dependency can exhaust our thread pool."
-
----
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer), rewritten in my own words.

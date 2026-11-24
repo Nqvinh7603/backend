@@ -486,7 +486,3 @@ Check the logs by request_id for two requests a few seconds apart, and check whe
 - "Once there's an outbound call, we switch to two phases and pass the same key down to the gateway."
 - "A lock stops concurrent runs, not repeated ones, so it can't be our idempotency mechanism."
 - "The lock actually hid the bug: instead of a double booking, users got a wrong error for a booking that had succeeded."
-
----
-
-Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.

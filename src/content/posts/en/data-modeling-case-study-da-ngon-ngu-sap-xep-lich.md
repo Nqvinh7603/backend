@@ -535,7 +535,3 @@ Any field that starts showing up in `WHERE`, JOINs, constraints or separate upda
 - "Total clicks is an additive counter; HyperLogLog is for distinct counts."
 - "I'd serve the dashboard from a per-minute rollup and accept up to a minute of staleness."
 - "When a JSON field starts appearing in WHERE clauses, it's telling us it wants to be a column."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

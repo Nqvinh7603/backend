@@ -579,7 +579,3 @@ Instead of deleting it outright, the claim script moves the element into a proce
 - "The database stays the source of truth; the cancel is a conditional update on the status."
 - "Pipelining cut the latency of the batch from fifty milliseconds to about one, but it isn't atomic."
 - "For approximate cardinality at scale, HyperLogLog costs twelve kilobytes regardless of size."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

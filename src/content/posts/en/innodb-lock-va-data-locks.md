@@ -388,7 +388,3 @@ Look at `index_name`, `lock_mode`, `lock_data`. On MySQL 8.4, `BETWEEN 2 AND 5` 
 - "Before shipping a hot query, I run it in a transaction and read performance_schema.data_locks."
 - "Without an index, an UPDATE at repeatable read effectively locks the whole table."
 - "One hot row caps throughput at roughly one over the lock hold time."
-
----
-
-Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.

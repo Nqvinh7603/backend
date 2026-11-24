@@ -402,7 +402,3 @@ Underestimating something hard to change means migrating data while live, which 
 - "Seven base62 characters give us plenty of headroom."
 - "Writes alone don't justify sharding; storage growth does."
 - "As a rule of thumb, one Redis node handles about a hundred thousand operations per second."
-
----
-
-Notes based on the System Design course (Ronin Engineer), rewritten in my own words.

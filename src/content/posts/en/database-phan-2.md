@@ -444,7 +444,3 @@ For big `ALTER TABLE`s on MySQL, use online DDL (`ALGORITHM=INPLACE/INSTANT`) or
 - "Every denormalized copy needs a single source of truth and a clear way to keep it in sync."
 - "I'd split that table with an expand–contract migration: add the new table, dual-write, backfill in batches, switch reads, and only then drop the old column."
 - "A decomposition has to be lossless: joining the pieces back must give exactly the original rows, no more and no fewer."
-
----
-
-*Notes based on the Fundamentals of Backend course (Ronin Engineer), rewritten in my own words.*

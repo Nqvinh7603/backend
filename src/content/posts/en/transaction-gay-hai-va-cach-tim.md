@@ -399,7 +399,3 @@ A transaction that changed millions of rows over an hour can take about as long 
 - "Leaked connections are invisible to the pool, so I rely on leak detection and a report of abandoned transactions."
 - "I set timeouts per database user: tight for the web application, looser for batch jobs."
 - "Killing a big transaction on MySQL triggers an equally big rollback, so prevention beats cure."
-
----
-
-Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.

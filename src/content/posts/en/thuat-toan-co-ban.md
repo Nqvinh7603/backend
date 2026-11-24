@@ -488,5 +488,3 @@ Insertion sort on 20 elements beats merge sort because it doesn't allocate, does
 - "Insertion sort is my pick among the three: it's **stable**, **in-place**, and nearly linear on almost-sorted data."
 - "Amortized cost is **averaged over a sequence of operations**, not over random inputs."
 - "Selection sort **isn't stable** because the long-distance swap can jump an element over an equal one."
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer) and the Hỏi Dân IT Java Core material, rewritten in my own words.

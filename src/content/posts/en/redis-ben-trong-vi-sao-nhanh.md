@@ -475,7 +475,3 @@ The replica doesn't delete it on its own; it waits for the master to generate a 
 - "I'd add jitter to TTLs so a million keys don't expire in the same second."
 - "For a pure cache I'd pick allkeys-lru or allkeys-lfu; for data that must not be lost, noeviction plus alerting."
 - "Leave headroom below maxmemory for copy-on-write when the server forks for a snapshot."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

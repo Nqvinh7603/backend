@@ -441,5 +441,3 @@ The `ArrayList` iterator's `hasNext()` is just `cursor != size`. Removing the se
 - "The natural order is **one per class**; anything screen-specific goes into a separate comparator."
 - "Fail-fast is **best effort**, so not seeing an exception doesn't prove the loop is correct."
 - "A `NavigableMap` lets me ask for **the largest key at or below** a value, which a HashMap simply can't do."
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer) and the Hỏi Dân IT Java Core material, plus my own research, rewritten in my own words.

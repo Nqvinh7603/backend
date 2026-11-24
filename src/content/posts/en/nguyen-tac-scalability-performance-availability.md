@@ -413,7 +413,3 @@ N = 3, W = 2, R = 2 is a common setup. Lowering W or R is faster and more availa
 - "Automatic failover brings our MTTR down to a few minutes."
 - "Under overload we degrade gracefully by turning off recommendations."
 - "Once the error budget is spent, we freeze feature releases."
-
----
-
-Notes based on the System Design course (Ronin Engineer), rewritten in my own words.

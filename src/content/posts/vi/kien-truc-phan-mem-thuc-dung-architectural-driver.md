@@ -402,4 +402,4 @@ Hai team cùng sửa một module thì xung đột liên tục; một team ôm n
 
 ---
 
-Ghi chép dựa trên sách *Master Software Architecture: A Pragmatic Guide* của Maciej "MJ" Jedrzejewski (2024), viết lại theo cách hiểu của mình; phần ước lượng, bảng availability, bài tập và lời giải là của mình.
+Tham khảo: sách *Master Software Architecture: A Pragmatic Guide* của Maciej "MJ" Jedrzejewski (2024); phần ước lượng, bảng availability, bài tập và lời giải là của mình.

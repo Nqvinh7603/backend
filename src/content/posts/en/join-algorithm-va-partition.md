@@ -496,7 +496,3 @@ Measure: size, top queries by total time, read/write ratio, how much of the data
 - "Partitioning helps us read less and drop old data cheaply, but it doesn't give us more write capacity."
 - "Before partitioning, I'd check that the main queries actually filter on the partition key."
 - "Let's go up the ladder one step at a time: query, index, archive, cache, replicas, and only then partitioning or sharding."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

@@ -422,7 +422,3 @@ Swapping the library jar without recompiling the service leaves the old value in
 - "Two equal objects **must have the same hash code**; the reverse isn't required."
 - "I make **defensive copies** on the way in and never hand out the internal mutable list."
 - "I keep secrets out of `toString`, because **it ends up in logs**."
-
----
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer) and the Hỏi Dân IT Java Core material, plus my own research, rewritten in my own words.

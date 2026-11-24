@@ -588,7 +588,3 @@ Config isn't just environment variables but also Secrets mounted as files and se
 - [Twelve-Factor App Methodology is now Open Source](https://12factor.net/blog/open-source-announcement)
 - [Spring Boot: Graceful shutdown](https://docs.spring.io/spring-boot/3.4/reference/web/graceful-shutdown.html)
 - [Kubernetes: Pod lifecycle, termination of pods](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/#pod-termination)
-
----
-
-*Notes based on 12factor.net and practical experience, rewritten in my own words.*

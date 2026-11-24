@@ -557,7 +557,3 @@ Ending an app session without ending the IdP session just signs the user straigh
 - "Every user-facing client uses the authorization code flow with PKCE."
 - "Logout in SSO has to end the IdP session too, ideally with back-channel logout."
 - "We return 401 when we don't know who you are and 403 when we do but you lack the permission."
-
----
-
-Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.

@@ -712,7 +712,3 @@ Walking a long linked list or a degenerate tree can overflow the stack. Rewrite 
 - "The **method header** gives the modifiers, return type, name and parameter list; the **body** holds the logic."
 
 Most of the diagrams in the slides come from *Introduction to Java Programming and Data Structures* by Y. Daniel Liang (11th edition), a good book if you want to read further.
-
----
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer) and the Hỏi Dân IT Java Core material, plus my own research, rewritten in my own words.

@@ -556,7 +556,3 @@ For example: "Hotel Booking System. I was the backend developer in a team of fou
 
 Add the bottleneck you found and what you changed (say, an index or a bigger connection pool). If you only measured on your laptop, say so; being honest about the limits of a measurement earns more credit than a pretty number.
 :::
-
----
-
-*Notes based on the Fundamentals of Backend course (Ronin Engineer), rewritten in my own words.*

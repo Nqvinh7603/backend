@@ -645,7 +645,3 @@ The caller can't answer with the right 409 or 503, can't open a circuit breaker,
 - "We acquire multiple locks in a fixed sorted order and release only the ones we actually hold."
 - "If the data is a database row, I'd rather use a conditional update or SELECT FOR UPDATE than a Redis lock."
 - "Durations in config should carry their unit, like 30s, so nobody multiplies by a thousand twice."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

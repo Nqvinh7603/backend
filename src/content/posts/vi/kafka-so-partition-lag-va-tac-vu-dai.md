@@ -412,7 +412,3 @@ Rải key làm mất thứ tự cho merchant đó, nên hỏi nghiệp vụ trư
 | dead letter topic | /ded ˈletə ˈtɒpɪk/ | topic chứa record lỗi | "Every dead letter topic needs an owner, an alert and a replay tool." |
 | hot partition | /hɒt pɑːˈtɪʃn/ | partition bị dồn tải | "A skewed key created a hot partition." |
 | skewed | /skjuːd/ | lệch | "The key distribution is heavily skewed toward one merchant." |
-
----
-
-*Ghi chép dựa trên khoá Advanced Backend (Ronin Engineer), viết lại theo cách hiểu của mình.*

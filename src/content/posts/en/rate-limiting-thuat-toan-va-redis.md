@@ -321,7 +321,3 @@ Also check: hot keys (one API key carrying most of the load lands on one slot), 
 - "OTP sending fails closed because each SMS costs money."
 - "Each plan has its own quota stored in the database."
 - "Clients should retry with exponential backoff after a 429."
-
----
-
-Notes based on the System Design course (Ronin Engineer), rewritten in my own words.

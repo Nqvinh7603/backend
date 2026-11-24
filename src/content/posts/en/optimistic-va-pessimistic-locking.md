@@ -435,7 +435,3 @@ Example: MySQL REPEATABLE READ still loses updates when two transactions both re
 - "A Redis lock can expire under a GC pause, so I keep a version column as a fencing token in the database."
 - "Lock ordering by id breaks the circular-wait condition, which is the simplest way to avoid deadlocks."
 - "synchronized only protects one JVM; shared data in the database needs a database-level guarantee."
-
----
-
-Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.

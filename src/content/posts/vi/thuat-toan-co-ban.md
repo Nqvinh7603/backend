@@ -495,5 +495,3 @@ Insertion sort trên 20 phần tử nhanh hơn merge sort vì không cấp phát
 - "Insertion sort is my pick among the three: it's **stable**, **in-place**, and nearly linear on almost-sorted data."
 - "Amortized cost is **averaged over a sequence of operations**, not over random inputs."
 - "Selection sort **isn't stable** because the long-distance swap can jump an element over an equal one."
-
-Ghi chép dựa trên khoá Fundamentals of Backend (Ronin Engineer) và tài liệu Java Core của Hỏi Dân IT, viết lại theo cách hiểu của mình.

@@ -395,7 +395,3 @@ Thứ tự này quyết định trade-off: ví điện tử chọn trả lỗi k
 | deep dive | /diːp daɪv/ | đi sâu | "Which component would you like me to deep dive into?" |
 | bottleneck | /ˈbɑː.t̬əl.nek/ | nút thắt cổ chai | "The bottleneck will be writes to the location table." |
 | reliability | /rɪˌlaɪ.əˈbɪl.ə.t̬i/ | độ tin cậy, làm đúng | "For payments, reliability matters more than availability." |
-
----
-
-Ghi chép dựa trên khoá System Design (Ronin Engineer), viết lại theo cách hiểu của mình.

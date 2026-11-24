@@ -565,7 +565,3 @@ The order of `b` is preserved only when `a` is an equality. The options: sort a 
 - "For a leading wildcard, a B-tree can't help; I'd reach for a trigram GIN index."
 - "INCLUDE gives us an index-only scan without changing what the unique constraint means."
 - "Postgres doesn't index foreign keys automatically, so that's the first thing I check on a new schema."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

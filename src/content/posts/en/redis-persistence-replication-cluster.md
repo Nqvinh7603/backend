@@ -455,7 +455,3 @@ You lose about 1 second with AOF everysec, more on failover because replication 
 - "Every key maps to one of 16,384 hash slots, and a MOVED redirect tells the client to refresh its slot map."
 - "We use a hash tag per user so multi-key commands work, but never a tag as coarse as a whole tenant."
 - "If the data fits on one node, I'd start with Sentinel and only move to Cluster when writes or memory outgrow it."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

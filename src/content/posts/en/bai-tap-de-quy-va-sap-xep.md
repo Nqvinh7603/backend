@@ -470,7 +470,3 @@ Usually the recursion depth grows with the real data size: a long list, a tree d
 - "Remember the stack counts as memory: this recursion is O(n) space even though it allocates nothing."
 - "After sorting, two pointers from both ends give me the alternating order in a single pass."
 - "If the input comes from users or imports, I won't let its depth decide my stack depth."
-
----
-
-*Notes based on the Fundamentals of Backend course (Ronin Engineer), rewritten in my own words.*

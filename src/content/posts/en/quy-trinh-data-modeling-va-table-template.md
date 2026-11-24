@@ -595,7 +595,3 @@ It only needs `created_at` and `created_by`; drop `updated_*` and `version` beca
 - "The entity created later holds the reference, so new kinds of children never force a change to the original table."
 - "Every entity table gets audit columns and a version column for optimistic locking; append-only tables don't need updated_at."
 - "With NoSQL there's no ad hoc query to fall back on, so the access pattern list effectively is the schema."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

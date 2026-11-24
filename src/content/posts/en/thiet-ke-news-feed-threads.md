@@ -387,7 +387,3 @@ No direct `UPDATE ... SET likes = likes + 1` (hot row), no `COUNT(*)` on read. Y
 - "I'd use cursor-based pagination so new posts don't cause duplicates."
 - "Like counts are batched before they hit Redis, so a viral post doesn't create a hot key."
 - "A few seconds of delay in the feed is acceptable, so eventual consistency is fine."
-
----
-
-Notes based on the System Design course (Ronin Engineer), rewritten in my own words.

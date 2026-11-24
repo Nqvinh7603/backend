@@ -525,7 +525,3 @@ Fix it with the exec form, `exec java ...` or `tini`. Add `server.shutdown=grace
 - "Low average CPU with high p99 makes me check `cpu.stat` for throttling."
 - "Graceful shutdown only works if Java is PID 1 or something forwards SIGTERM to it."
 - "On Linux, load average includes tasks blocked on disk, so a high load doesn't always mean we need more CPU."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

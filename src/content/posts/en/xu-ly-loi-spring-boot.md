@@ -717,7 +717,3 @@ You need a UNIQUE constraint in the database and should catch `DataIntegrityViol
 - "Errors from filters and Spring Security never reach the controller advice, so we render them in the same format with an entry point and an access-denied handler."
 - "Clients should branch on a stable error code, never on the message text."
 - "Since Spring 6.1, validation of controller method parameters is built in and fails with a 400 instead of a 500."
-
----
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer) and the Hỏi Dân IT Java Core material, plus my own research, rewritten in my own words.

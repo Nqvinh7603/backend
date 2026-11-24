@@ -562,7 +562,3 @@ Facade sits in front of a complex subsystem. Decorator adds retry, logging, cach
 - "An abstract factory guarantees the URL builder and the verifier come from the same provider."
 - "With Lombok's RequiredArgsConstructor, a dependency that isn't final simply never gets injected."
 - "I'd rather inject a registry by interface than rely on parameter names to resolve ambiguous beans."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

@@ -733,7 +733,3 @@ On MySQL, check whether the `ALTER TABLE` runs online (`ALGORITHM=INSTANT/INPLAC
 - "Entity equality is based on the id, with a constant hashCode so it survives the move from transient to managed."
 
 Next up: [ORM and JPA part 2: entity relationships, owning sides and mappedBy](/en/posts/jpa-quan-he-va-persistence-context).
-
----
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer), rewritten in my own words.

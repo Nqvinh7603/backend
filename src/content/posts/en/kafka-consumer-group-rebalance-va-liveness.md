@@ -410,7 +410,3 @@ Plain skipping keeps the partition moving but breaks per-key order; stopping the
 - "Heartbeats prove the process is alive; polling proves it's making progress."
 - "If a batch takes longer than max poll interval, you get an endless reprocessing loop."
 - "A poison pill stalls the partition until you seek past it or send it to a dead letter topic."
-
----
-
-Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.

@@ -538,7 +538,3 @@ Availability changes with every booking, each change means reindexing the docume
 - [Elasticsearch: Numeric field types](https://www.elastic.co/docs/reference/elasticsearch/mapping-reference/number)
 - [Elasticsearch: Size your shards](https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/size-shards)
 - [Elasticsearch: Tune for indexing speed](https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/indexing-speed)
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

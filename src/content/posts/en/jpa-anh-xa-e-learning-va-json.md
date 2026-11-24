@@ -786,7 +786,3 @@ A plain `lesson_id` FK can't guarantee it, because lesson reaches course through
 - "I'd rather have one account table with roles than three nearly identical user tables."
 
 Next up: [ORM and JPA part 4: the persistence context, dirty checking and N+1](/en/posts/jpa-persistence-context-va-n-plus-1).
-
----
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer), rewritten in my own words.

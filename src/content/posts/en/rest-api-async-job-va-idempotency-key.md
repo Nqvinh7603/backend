@@ -484,7 +484,3 @@ The last 3 digits are a business sequence number; type is a stable constant for 
 - "If the same key arrives with a different payload, we reject it with a 422 instead of replaying the old result."
 - "The first three digits of our error code always match the HTTP status, and a test enforces that."
 - "We generate the mechanical part of the docs from OpenAPI and only hand-write the business rules."
-
----
-
-Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.

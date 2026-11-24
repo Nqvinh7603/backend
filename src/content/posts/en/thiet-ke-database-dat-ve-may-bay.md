@@ -496,7 +496,3 @@ IATA codes are short, stable and meaningful to people and external systems, so t
 - "The sell limit is a generated column with a CHECK constraint as a safety net."
 - "I design indexes from the queries: equality columns first, the range column last."
 - "On PostgreSQL I index foreign keys explicitly, because unlike InnoDB it doesn't do it for me."
-
----
-
-Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.

@@ -585,7 +585,3 @@ Three tables duplicate the login columns, one person can't both learn and teach 
 - "`LIMIT 5` cuts through ties; if ties matter, I use `DENSE_RANK` and filter on the rank."
 - "The requirement is ambiguous, so let me state my interpretation before I write the query."
 - "In MySQL I always declare foreign keys at table level, because inline `REFERENCES` is silently ignored."
-
----
-
-*Notes based on the Fundamentals of Backend course (Ronin Engineer), rewritten in my own words.*

@@ -598,7 +598,3 @@ Retries neither duplicate nor reorder, with up to 5 in-flight requests per conne
 - "We key by account id so all events for an account land in one partition and stay ordered."
 - "Adding partitions remaps keys, so we size the topic for two years of growth up front."
 - "With TLS, zero-copy is off, so we budget extra broker CPU."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

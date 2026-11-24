@@ -415,7 +415,3 @@ Enum constants are created exactly once during class initialization, so it's thr
 - "Enum serialization only writes the **name**, so renaming a constant breaks previously stored data."
 - "When I store a permission set as a **bitmask**, every constant gets a **fixed bit**, never its ordinal."
 - "On requests I **reject unknown values with a 400**; on responses I make clients tolerant."
-
----
-
-Notes based on the Hỏi Dân IT Java Core material plus my own research, rewritten in my own words.

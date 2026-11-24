@@ -467,7 +467,3 @@ Never take the algorithm from the token header (`alg: none` or RS256-to-HS256 at
 - "Filter-level errors never reach the controller advice, so 401 and 403 are written by the entry point and the access-denied handler."
 - "We end the rules with denyAll, so a forgotten endpoint is closed, not open."
 - "The access token stays in memory; the refresh token sits in an HttpOnly cookie."
-
----
-
-Notes based on Hỏi Dân IT course material, rewritten and extended in my own words.

@@ -510,7 +510,3 @@ Then consider a Quartz cluster, db-scheduler/JobRunr, Kubernetes CronJobs, or Te
 - "I set the zone explicitly, because containers usually run in UTC."
 - "`fixedRate` is measured from the start of each run and `fixedDelay` from the end, and with the default scheduler neither one overlaps."
 - "I unit test the cron expression itself with `CronExpression.next` instead of waiting for the clock."
-
----
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer), rewritten in my own words.

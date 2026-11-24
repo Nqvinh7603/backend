@@ -428,7 +428,3 @@ For example: "I'd pick X because A and B matter most here; in exchange, C; if QP
 - "I'd default to boring technology here; this isn't where we differentiate."
 - "If traffic grows past ten thousand requests per second, I'd revisit this decision."
 - "Let me be explicit about the downside: we accept eventual consistency on the listing page."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

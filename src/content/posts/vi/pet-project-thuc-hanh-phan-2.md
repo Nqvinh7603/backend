@@ -558,7 +558,3 @@ Ví dụ: "Hotel Booking System, em làm backend trong team 4 người. Hệ th�
 
 Nói thêm nút thắt đã thấy và đã sửa gì (ví dụ thêm index, tăng connection pool). Nếu chỉ đo trên máy cá nhân thì nói thẳng; thành thật về giới hạn của phép đo được đánh giá cao hơn một con số đẹp.
 :::
-
----
-
-*Ghi chép dựa trên khoá Fundamentals of Backend (Ronin Engineer), viết lại theo cách hiểu của mình.*

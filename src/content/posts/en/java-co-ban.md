@@ -334,7 +334,3 @@ The JVM interprets first, counts how often each method runs, then compiles hot m
 - "The **Security Manager** is gone, so we rely on **container isolation** rather than an in-JVM sandbox."
 - "An **assembler** turns assembly into machine code, whereas a **compiler** handles high-level languages like Java."
 - "The **garbage collector** frees unreachable objects, but you can still leak memory by **holding on to references** you no longer need."
-
----
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer) and the Hỏi Dân IT Java Core material, plus my own research, rewritten in my own words.

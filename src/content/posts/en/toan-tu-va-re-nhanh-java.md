@@ -576,7 +576,3 @@ Several labels can share a case with commas. Java 21 adds pattern matching and `
 - "`>>` is an **arithmetic shift** that copies the **sign bit**, while `>>>` always shifts in zeros."
 
 Most of the diagrams in the slides come from *Introduction to Java Programming and Data Structures* by Y. Daniel Liang (11th edition), a good book if you want to read further.
-
----
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer) and the Hỏi Dân IT Java Core material, plus my own research, rewritten in my own words.

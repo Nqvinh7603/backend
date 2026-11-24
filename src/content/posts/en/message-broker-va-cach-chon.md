@@ -596,7 +596,3 @@ RabbitMQ Streams and Kafka share groups are bringing them closer, but their defa
 - "To avoid a dual write, I'd use a transactional outbox and relay the events with CDC."
 - "At this scale a table with `SKIP LOCKED` is enough; I wouldn't introduce a Kafka cluster for two thousand jobs a day."
 - "Decoupling addresses isn't decoupling data — the message schema is still a contract we have to version."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

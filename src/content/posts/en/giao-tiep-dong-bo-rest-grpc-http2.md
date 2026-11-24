@@ -362,7 +362,3 @@ gRPC has deadline propagation built in; with REST you pass it in a header yourse
 - "We enabled client-side load balancing with round robin over a headless service."
 - "Deadline propagation lets downstream services stop early when the caller has given up."
 - "HTTP/2 multiplexes requests, but TCP-level head-of-line blocking is still there."
-
----
-
-Notes based on the System Design course (Ronin Engineer), rewritten in my own words.

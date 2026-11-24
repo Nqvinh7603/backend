@@ -369,7 +369,3 @@ Blob là nội dung file, tree là thư mục (tên → blob/tree), commit trỏ
 | content-addressable | /ˈkɑːn.tent əˈdres.ə.bəl/ | định địa chỉ theo nội dung | "Git is a content-addressable store, so identical files share one blob." |
 | amend | /əˈmend/ | sửa commit cuối | "I only amend commits that I haven't pushed yet." |
 | imperative mood | /ɪmˈper.ə.tɪv muːd/ | thể mệnh lệnh | "I write commit subjects in the imperative mood, like 'add retry to the payment client'." |
-
----
-
-*Ghi chép dựa trên khoá Fundamentals of Backend (Ronin Engineer) và tài liệu Java Core của Hỏi Dân IT, cộng thêm kiến thức tự tìm hiểu, viết lại theo cách hiểu của mình.*

@@ -472,7 +472,3 @@ Tomcat's 200 worker threads with each request waiting 5 seconds only sustain 40 
 - "I disagreed, but once the team decided, I committed to it and we recorded the reasoning in an ADR."
 - "Side effects like emails and events belong after the commit, or in an outbox."
 - "Today has to be computed in the business's time zone, so we inject a Clock."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

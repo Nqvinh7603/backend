@@ -559,7 +559,3 @@ If you only need the moment, use `Instant` in the DTO to make that explicit. If 
 - "Our API sends RFC 3339 strings in UTC for instants and plain `yyyy-MM-dd` for calendar dates."
 - "If someone news up their own `ObjectMapper`, dates come out as arrays, so we test serialisation explicitly."
 - "Jackson normalises offsets to UTC by default; if the offset matters, we keep the zone as a separate field."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

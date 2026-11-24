@@ -709,8 +709,3 @@ H2 differs from MySQL in syntax, date functions, CHECK enforcement, collations a
 - "Search is a safe, idempotent read, so it's a GET with query parameters and it can be cached."
 - "The expiry job is safe to run twice, because the status transition itself is a conditional update."
 - "If two requests arrive with the same idempotency key, the unique constraint lets exactly one through and the other gets the existing booking."
-
----
-
-*Notes based on the Fundamentals of Backend course (Ronin Engineer), rewritten in my own words.*
-

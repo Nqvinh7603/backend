@@ -483,7 +483,3 @@ All-or-nothing is easy to reason about; the client retries the whole batch. Part
 - "Sortable fields go through an allowlist; otherwise you're one query parameter away from SQL injection or a full table scan."
 - "Putting the service name in a public URL leaks our topology, so the gateway maps resources to services instead."
 - "For bulk endpoints we return a result per item and make retries idempotent with an upsert."
-
----
-
-Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.

@@ -545,7 +545,3 @@ Good fits: pricing, booking, payments. For CRUD, internal tools or "generic" sub
 - "Across aggregates and contexts we accept eventual consistency through domain events and an outbox."
 - "With package-by-feature, internals stay package-private and the folder tree screams flight booking, not Spring."
 - "We enforce context boundaries with ArchUnit in CI, so other contexts can only reach Flight through its public API."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

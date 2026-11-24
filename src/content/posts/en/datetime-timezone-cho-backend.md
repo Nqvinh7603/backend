@@ -567,7 +567,3 @@ For example, a 9:00 appointment becomes 8:00 after the change. That's why future
 - "Everything runs in UTC, and we convert to local time only at the edges."
 - "Is that value in seconds or milliseconds? Let's put the unit in the field name."
 - "Adding one day and adding 24 hours aren't the same thing on a daylight-saving transition."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

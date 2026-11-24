@@ -625,7 +625,3 @@ Sửa: job tự `SET version = version + 1` kèm điều kiện trạng thái (`
 | optimistic locking | /ˌɑːp.təˈmɪs.tɪk ˈlɑː.kɪŋ/ | khoá lạc quan | "Optimistic locking works for bookings because concurrent edits are rare." |
 | audit trail | /ˈɔː.dɪt treɪl/ | vết kiểm toán | "The history table gives us an audit trail of every status change." |
 | deferred constraint | /dɪˈfɝːd kənˈstreɪnt/ | ràng buộc kiểm tra lúc commit | "A deferred constraint trigger checks that each transaction balances at commit." |
-
----
-
-Ghi chép dựa trên khoá Advanced Backend (Ronin Engineer), viết lại theo cách hiểu của mình.

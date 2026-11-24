@@ -437,7 +437,3 @@ The owning side has an FK column, so it knows immediately. Workarounds: use `@Ma
 - "I use a Set for many-to-many, otherwise Hibernate rewrites the whole join table on every removal."
 
 Next up: [ORM and JPA part 3: mapping the E-Learning schema, DTOs and JSON recursion](/en/posts/jpa-anh-xa-e-learning-va-json).
-
----
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer), rewritten in my own words.

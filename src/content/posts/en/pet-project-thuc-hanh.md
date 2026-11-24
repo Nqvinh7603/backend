@@ -723,7 +723,3 @@ The result is something reviewable that maps directly to tests.
 - "Inventory lives per room type per night, because availability differs from one night to the next."
 - "Money goes into DECIMAL columns and BigDecimal in Java, never floating point."
 - "Anything we deliberately leave out goes on an explicit out-of-scope list, so nobody is surprised later."
-
----
-
-*Notes based on the Fundamentals of Backend course (Ronin Engineer), rewritten in my own words.*

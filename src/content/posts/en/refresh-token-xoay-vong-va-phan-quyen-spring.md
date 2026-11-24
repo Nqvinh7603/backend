@@ -482,7 +482,3 @@ Remove the role from its users first (in the same transaction) or refuse to dele
 - "URL permissions decide who may call an endpoint; method security and the service handle rules that need data."
 - "We evict the permission cache whenever a role changes."
 - "Only the owning side of a many-to-many writes the join table."
-
----
-
-Notes based on Hỏi Dân IT course material, rewritten and extended in my own words.

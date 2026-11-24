@@ -590,7 +590,3 @@ Split error handling too: a `@ControllerAdvice` for pages that renders error vie
 - "JSPs need war packaging, so for new projects I go with Thymeleaf."
 - "Spring Security 6 authorizes forward dispatches, so I permit FORWARD and ERROR explicitly."
 - "A leading slash in a view name can work in the IDE and break inside the fat jar."
-
----
-
-Notes based on Hỏi Dân IT course material, rewritten and extended in my own words.

@@ -348,7 +348,3 @@ Exactly-once (idempotent producer, transactions, read_committed) commits offsets
 - "A resent IPN for an order that's already final gets an 'already confirmed' reply, never an error."
 - "A reconciliation job queries the gateway for orders stuck in pending and expires them after the payment window."
 - "For side effects outside the database, we either accept duplicates or route them through a task table with its own idempotency key."
-
----
-
-Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.

@@ -625,7 +625,3 @@ Spring also marks the transaction rollback-only; re-running one statement inside
 - "When InnoDB picks a deadlock victim it rolls back the whole transaction, so the retry has to wrap the entire transaction, not a single statement."
 - "Optimistic locking works well when conflicts are rare, and the version can travel with the client between requests."
 - "A long-running transaction keeps an old snapshot alive, so purge can't keep up and every query slows down."
-
----
-
-*Notes based on the Fundamentals of Backend course (Ronin Engineer), rewritten in my own words.*

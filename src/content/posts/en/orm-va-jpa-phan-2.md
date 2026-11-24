@@ -816,7 +816,3 @@ They complement each other: `@Immutable` describes the nature of the data, `read
 - "The simplest correct solution here is a conditional UPDATE and checking the affected row count."
 - "We turned off open-in-view because it was holding connections for the entire request."
 - "The inner call marked the transaction as rollback-only, so the outer commit failed."
-
----
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer), rewritten in my own words.

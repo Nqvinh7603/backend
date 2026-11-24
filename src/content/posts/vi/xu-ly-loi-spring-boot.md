@@ -720,7 +720,3 @@ Phải có UNIQUE constraint ở DB và bắt `DataIntegrityViolationException` 
 | fail fast | /feɪl fæst/ | báo lỗi sớm | "We validate early to fail fast before touching the database." |
 | status code | /ˈsteɪtəs koʊd/ | mã trạng thái HTTP | "A duplicate email returns status code 409, not 500." |
 | trace ID | /treɪs aɪ diː/ | mã truy vết của request | "The client gets a trace ID to send to support, and we look it up in the logs." |
-
----
-
-Ghi chép dựa trên khoá Fundamentals of Backend (Ronin Engineer) và tài liệu Java Core của Hỏi Dân IT, cộng thêm kiến thức tự tìm hiểu, viết lại theo cách hiểu của mình.

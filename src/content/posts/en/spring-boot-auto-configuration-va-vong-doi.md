@@ -484,7 +484,3 @@ For rolling deploys you also need: readiness switching to refusing traffic befor
 - "A missing secret should fail fast at startup, not at the first request."
 - "Seed data only runs under the dev profile; required reference data goes into a Flyway migration."
 - "Graceful shutdown lets in-flight requests finish before the context closes."
-
----
-
-Notes based on Hỏi Dân IT course material, rewritten and extended in my own words.

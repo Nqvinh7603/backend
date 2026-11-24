@@ -629,7 +629,3 @@ Spring còn đánh dấu transaction là rollback-only; chạy lại một câu 
 | serialization failure | /ˌsɪəriəlaɪˈzeɪʃn ˈfeɪljə/ | lỗi do DB không xếp được các transaction thành thứ tự tuần tự | "On a serialization failure we retry the whole transaction." |
 | idempotent | /ˌaɪdemˈpəʊtənt/ | chạy nhiều lần cùng kết quả | "Job handlers must be idempotent because retries will happen." |
 | bloat | /bləʊt/ | phình to | "Long-running transactions cause table bloat in Postgres." |
-
----
-
-*Ghi chép dựa trên khoá Fundamentals of Backend (Ronin Engineer), viết lại theo cách hiểu của mình.*

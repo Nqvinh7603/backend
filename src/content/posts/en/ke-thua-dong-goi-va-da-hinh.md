@@ -680,7 +680,3 @@ static class Suite extends Room {
 - "**Fields aren't polymorphic**: a field with the same name in the subclass only hides the parent's."
 - "When several overloads match, the compiler prefers **widening over boxing, and boxing over varargs**."
 - "A square is a rectangle **mathematically**, but with setters it **can't honor the rectangle's contract**, so I'd model them as immutable siblings."
-
----
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer) and the Hỏi Dân IT Java Core material, plus my own research, rewritten in my own words.

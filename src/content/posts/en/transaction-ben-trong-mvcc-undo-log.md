@@ -444,7 +444,3 @@ RR only promises repeatability for consistent reads. That's why a decision you'r
 - "In my test, one primary-key read went from under half a millisecond to about 27 milliseconds with twenty thousand unpurged versions."
 - "PostgreSQL keeps old versions in the table itself, so the trade-off is bloat and VACUUM instead of undo chains."
 - "On MySQL, SERIALIZABLE turns plain reads into shared locks; on PostgreSQL it's SSI, which aborts instead of blocking."
-
----
-
-Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.

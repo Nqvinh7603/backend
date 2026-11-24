@@ -700,7 +700,3 @@ With `If-None-Match` the server can answer 304 when nothing changed, and with `I
 - "Spring Boot's auto-configuration only kicks in when the library is on the classpath and I haven't defined that bean myself."
 - "I never expose JPA entities directly; the API contract lives in DTOs, so the schema can evolve freely."
 - "The ETag doubles as a version for optimistic locking: if the If-Match value is stale, the server answers 412."
-
----
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer), rewritten in my own words.

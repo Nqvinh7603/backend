@@ -478,7 +478,3 @@ By default Spring and JTA only roll back on unchecked exceptions. Example damage
 - "That annotation was ignored because the template calls the step through `this`, not through the proxy."
 - "With `@SneakyThrows`, a checked exception escapes without triggering a rollback."
 - "A parameterised test runs the invariant rules against every subclass."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

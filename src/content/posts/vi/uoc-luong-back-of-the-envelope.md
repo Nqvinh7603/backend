@@ -404,7 +404,3 @@ Thứ khó đổi mà ước thiếu thì phải di chuyển dữ liệu lúc đ
 | throughput | /ˈθruː.pʊt/ | lưu lượng xử lý | "The write throughput is only a hundred per second." |
 | round up | /raʊnd ʌp/ | làm tròn lên | "I'll round a day up to ten to the fifth seconds." |
 | rule of thumb | /ruːl əv θʌm/ | quy tắc kinh nghiệm | "As a rule of thumb, one Redis node handles about 100K ops per second." |
-
----
-
-Ghi chép dựa trên khoá System Design (Ronin Engineer), viết lại theo cách hiểu của mình.

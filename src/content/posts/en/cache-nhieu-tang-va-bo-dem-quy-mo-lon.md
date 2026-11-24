@@ -291,7 +291,3 @@ Add per-IP rate limiting. Size: 100 million usernames at a 1% false positive rat
 - "Each user keeps a read pointer into the broadcast stream."
 - "A Bloom filter has false positives but never false negatives."
 - "HyperLogLog gives a cardinality estimate within one percent."
-
----
-
-Notes based on the System Design course (Ronin Engineer), rewritten in my own words.

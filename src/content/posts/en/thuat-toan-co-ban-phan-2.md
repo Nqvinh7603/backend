@@ -636,5 +636,3 @@ For each record, if it beats the heap's top, replace the top. If the data lives 
 - "I'd **push the sorting down to the database** and let the index do the work."
 - "We don't need a full sort here; a **bounded min-heap** gives us the top k in n log k."
 - "That comparator **breaks the contract** because subtraction can overflow."
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer), rewritten in my own words.

@@ -591,7 +591,3 @@ As an inner class you'd need an existing object just to create the builder, whic
 - "From outside, you create an inner object with **`outer.new Inner()`**, which shows it can't exist without the outer one."
 - "I'd only reach for an **anonymous class** when I need state, several methods, or to extend an abstract class."
 - "**Double brace initialization** creates an anonymous subclass, so I use `Map.of` instead."
-
----
-
-Notes based on the Hỏi Dân IT Java Core material plus my own research, rewritten in my own words.

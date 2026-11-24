@@ -448,7 +448,3 @@ I'd suggest running **nightly** (`0 0 2 * * *`) with the same "INACTIVE for over
 - "I tune the batch size so each batch commits in well under a second and replication lag stays flat."
 - "Because the delete is driven by a condition, the job can stop anywhere and pick up where it left off on the next run."
 - "For append-only data like logs and events, I'd partition by month and drop old partitions instead of deleting rows."
-
----
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer), rewritten in my own words.

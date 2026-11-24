@@ -551,7 +551,3 @@ Add active controller count, produce/fetch request latency, broker disk and netw
 - "Cooperative rebalancing means a rolling deploy doesn't stop the whole consumer group."
 - "We keep safe defaults on the brokers and override them per topic for the throughput-first pipelines."
 - "These numbers are a starting point — we benchmark with real payloads, monitor lag and tune one setting at a time."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

@@ -603,5 +603,3 @@ It fits read-mostly, rarely written, small lists: listener lists, config, routes
 - "Removing inside a for-each **trips the fail-fast check**, so I use `removeIf` or the iterator's own `remove`."
 - "`retainAll` **keeps only what's in both**, but I wrap the argument in a HashSet so it isn't O(n times m)."
 - "If insertion order matters for the output, I **switch to the Linked variant**, LinkedHashMap or LinkedHashSet."
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer) and the Hỏi Dân IT Java Core material, plus my own research, rewritten in my own words.

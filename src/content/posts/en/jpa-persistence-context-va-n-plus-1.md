@@ -438,7 +438,3 @@ I enable it for reference data (categories, configuration, daily exchange rates)
 - "We keep a query-count assertion on our list endpoints, so an N+1 fails the build instead of reaching production."
 
 Next up: [ORM and JPA part 5: JPQL, native queries, @Transactional and locking](/en/posts/orm-va-jpa-phan-2) (open-session-in-view is covered there).
-
----
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer), rewritten in my own words.

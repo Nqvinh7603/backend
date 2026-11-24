@@ -544,7 +544,3 @@ Services cache the version for a few dozen seconds. The revocation delay equals 
 - "Access tokens are short-lived and refresh tokens rotate, so a stolen refresh token gets detected on reuse."
 - "In the browser, tokens stay behind a backend-for-frontend and the page only sees an HttpOnly cookie."
 - "Log out everywhere is a token-version bump, so the revocation delay is our cache TTL, not the token TTL."
-
----
-
-Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.

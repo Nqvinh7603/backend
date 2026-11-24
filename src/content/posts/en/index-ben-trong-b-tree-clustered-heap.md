@@ -545,7 +545,3 @@ Measure with `pgstatindex`, rebuild deliberately with `REINDEX CONCURRENTLY` or 
 - "`key_len` says both columns, but the second one only positions the start of the range."
 - "Comparing a varchar column to a number forces an implicit conversion on every row, so the index is useless."
 - "Before an online DDL I check for long-running transactions, otherwise the metadata lock queues every query."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

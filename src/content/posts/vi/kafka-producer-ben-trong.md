@@ -478,7 +478,3 @@ Kiểm tra: so LSO với high watermark (`LastStableOffsetLag`), `kafka-transact
 | last stable offset | /læst ˈsteɪ.bəl ˈɔf.set/ | offset ổn định cuối cùng | "Read-committed consumers can't go past the last stable offset." |
 | fencing | /ˈfen.sɪŋ/ | chặn instance cũ | "Bumping the epoch fences the zombie producer." |
 | zombie | /ˈzɑːm.bi/ | instance cũ còn chạy | "After a long GC pause the old instance came back as a zombie." |
-
----
-
-Ghi chép dựa trên khoá Advanced Backend (Ronin Engineer), viết lại theo cách hiểu của mình.

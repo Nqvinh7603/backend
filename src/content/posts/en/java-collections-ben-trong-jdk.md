@@ -633,5 +633,3 @@ Details: a bucket is only treeified when it has at least 8 nodes **and** the tab
 - "`new ArrayList<>()` **allocates lazily**: the ten-slot array only appears on the first add."
 - "Java 8 **treeifies a bucket** once it has eight entries and the table has at least 64 slots, so the worst case drops to O(log n)."
 - "If I know the size up front, I **presize the collection** to avoid repeated resizing."
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer) and the Hỏi Dân IT Java Core material, plus my own research, rewritten in my own words.

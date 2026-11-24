@@ -567,7 +567,3 @@ Email can't join a DB transaction: send before commit and you email about orders
 - "The IPN handler stores the raw callback first, then verifies, then runs one idempotent state transition."
 - "A signature proves who sent the message, not that it's the first time; replay protection comes from the state machine."
 - "Using the redirect flow keeps card data off our servers and our PCI DSS scope minimal."
-
----
-
-Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.

@@ -374,7 +374,3 @@ Fix it by letting the Spring Boot BOM manage versions, removing hand-written ver
 - "The catch-all handler swallowed the AccessDeniedException, so method security returned a 500."
 - "The browser sends an OPTIONS preflight before the real request, and our security chain was rejecting it."
 - "I confirmed the fix by removing it and watching the regression test fail again."
-
----
-
-Notes based on Hỏi Dân IT course material, rewritten and extended in my own words.

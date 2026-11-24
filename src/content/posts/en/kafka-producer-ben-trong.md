@@ -475,7 +475,3 @@ Check: compare the LSO with the high watermark (`LastStableOffsetLag`), run `kaf
 - "Each transaction leaves a control marker in every partition it touched, which is why offsets have gaps."
 - "Read-committed consumers stop at the last stable offset, so one hung transaction freezes them."
 - "A stable transactional id lets the new instance fence the zombie."
-
----
-
-Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.

@@ -585,7 +585,3 @@ At each step you, or a script via `git bisect run`, say whether the commit is go
 - "I'd use force-with-lease rather than a plain force push, so I can't overwrite a teammate's commits."
 - "Git bisect found the offending commit in about ten steps, because every commit on main builds."
 - "We squash-merge pull requests, so each feature lands as a single commit that's easy to revert."
-
----
-
-*Notes based on the Fundamentals of Backend course (Ronin Engineer), rewritten in my own words.*

@@ -508,7 +508,3 @@ The wrapping `t` is for MySQL, which won't let a subquery read the table being d
 - "I count the right-hand column, not star, so groups without matches come out as zero."
 - "For top-N with ties I use DENSE_RANK instead of LIMIT, otherwise the cut-off is arbitrary."
 - "I normalise by default and denormalise on purpose, once I know who keeps the copy in sync."
-
----
-
-*Notes based on the Fundamentals of Backend course (Ronin Engineer), rewritten in my own words.*

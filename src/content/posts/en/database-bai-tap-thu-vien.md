@@ -809,7 +809,3 @@ Spell out the consequence of each reading: a hard delete loses loan history and 
 - "I compute 'today' in the application using the business time zone and pass the boundaries in as parameters."
 - "The return is a conditional update guarded by `returned_at IS NULL`, so a double click is harmless: the second call updates zero rows."
 - "I'd prefer a surrogate primary key and keep the card number as a unique business key, because card numbers can change."
-
----
-
-*Notes based on the Fundamentals of Backend course (Ronin Engineer), rewritten in my own words.*

@@ -539,7 +539,3 @@ Durability needs `fsync` (`FileChannel.force(true)`). Databases fsync every comm
 - "With virtual threads the ceiling moves from the thread pool to the database connection pool."
 - "A successful `write()` only means the data reached the page cache; durability needs an fsync or replication."
 - "If the fd count keeps climbing under steady load, it's a leak, and raising the ulimit just buys time."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

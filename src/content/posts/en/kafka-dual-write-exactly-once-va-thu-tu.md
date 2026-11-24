@@ -365,7 +365,3 @@ CDC on tables suits internal data sync (search, warehouse) because it exposes th
 - "We only need a partial order per account, not a global one."
 - "Don't order events across machines by wall-clock time."
 - "We deduplicate with a unique constraint on the request ID."
-
----
-
-Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.

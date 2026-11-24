@@ -378,7 +378,3 @@ Sửa bằng cách để BOM của Spring Boot quản lý version, bỏ version 
 | breakpoint | /ˈbreɪk.pɔɪnt/ | điểm dừng | "A conditional breakpoint stops only for the failing id." |
 | swallow an exception | /ˈswɑː.loʊ/ | nuốt exception | "The catch-all handler swallowed the AccessDeniedException." |
 | regression test | /rɪˈɡreʃ.ən test/ | test chống lỗi quay lại | "I kept the failing test as a regression test." |
-
----
-
-Ghi chép dựa trên tài liệu khoá học của Hỏi Dân IT, viết lại và bổ sung theo cách hiểu của mình.

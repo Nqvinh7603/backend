@@ -613,7 +613,3 @@ The error response includes a `traceId` (ProblemDetail), and the user or support
 - [OpenTelemetry: Java agent, getting started](https://opentelemetry.io/docs/zero-code/java/agent/getting-started/) and [configuration](https://opentelemetry.io/docs/zero-code/java/agent/configuration/)
 - [OpenTelemetry: SDK environment variables](https://opentelemetry.io/docs/languages/sdk-configuration/general/)
 - [OpenTelemetry Collector](https://opentelemetry.io/docs/collector/)
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

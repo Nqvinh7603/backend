@@ -369,7 +369,3 @@ Create the request through a queue and worker, with the request id as the idempo
 - "Our business code only talks to our own gateway interface; the provider's codes stay inside the adapter."
 - "Unknown status codes map to an explicit unknown state and page someone; we never guess."
 - "For disputes, we record not only what they sent us but what we replied and how long it took."
-
----
-
-Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.

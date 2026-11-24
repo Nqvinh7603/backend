@@ -798,7 +798,3 @@ You can swap the database, payment provider or cache without touching business l
 - "I'd use a `@Bean` method when I need to configure a third-party class that I can't annotate."
 - "When there are multiple implementations, I inject them as a map and pick one at runtime, which is basically the strategy pattern."
 - "Because the context creates singletons eagerly, wiring mistakes fail fast at startup rather than in production traffic."
-
----
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer), rewritten in my own words.

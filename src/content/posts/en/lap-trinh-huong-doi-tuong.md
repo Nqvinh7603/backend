@@ -617,7 +617,3 @@ Why: the initialization chain must take exactly one path up to `Object`. A const
 - "**Mutable static state is a global variable in disguise**; in Spring I'd use a singleton bean instead."
 - "Within the same package, **`protected` behaves like package-private**, which surprises a lot of people."
 - "Packages are **namespaces**; packaging by feature lets me keep most classes package-private."
-
----
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer) and the Hỏi Dân IT Java Core material, plus my own research, rewritten in my own words. The slides' reference book is Y. Daniel Liang, *Introduction to Java Programming and Data Structures* (11th edition); many of their diagrams come from it.

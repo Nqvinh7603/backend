@@ -473,7 +473,3 @@ H2 differs in syntax, date functions, collation and locking behaviour. The cost 
 - "We sign test tokens with the application's own encoder, so they go through the real filter chain."
 - "Our integration tests use one shared Postgres container for the whole suite."
 - "MockitoBean replaced MockBean in Boot 3.4, and Boot 4 removed MockBean entirely."
-
----
-
-Notes based on Hỏi Dân IT course material, rewritten and extended in my own words.

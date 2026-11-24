@@ -594,7 +594,3 @@ Use `auto_explain` and tracing to tell them apart.
 - "I'd rank queries by total execution time in pg_stat_statements, not by the slowest single call."
 - "Forcing a plan would stop the bleeding, but I'd rather fix the estimate or the data so it doesn't come back."
 - "Remember that EXPLAIN ANALYZE actually runs the statement, so for a DELETE I wrap it in a transaction and roll back."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

@@ -567,5 +567,3 @@ Scanning a contiguous array uses whole 64-byte cache lines and the prefetcher; w
 - "The array's strength is that the address of element i is **just arithmetic**: base plus i times the element size."
 - "Stacks and queues **trade random access for a narrow interface**: you only touch the ends."
 - "I'd put **sentinel nodes at both ends**, so every real node has neighbours and insert and delete need no null checks."
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer) and the Hỏi Dân IT Java Core material, plus my own research, rewritten in my own words.

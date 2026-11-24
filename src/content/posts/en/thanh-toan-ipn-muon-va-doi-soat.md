@@ -362,7 +362,3 @@ Notify the customer either way. More importantly, make it rare: a URL deadline s
 - "'Ours only' is the scariest category, because it may mean we issued tickets without collecting money."
 - "We never depend on the sandbox in CI; tests sign their own IPN fixtures and hit the endpoint directly."
 - "Every row in our failure-mode table has a test scenario written in Given/When/Then."
-
----
-
-Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.

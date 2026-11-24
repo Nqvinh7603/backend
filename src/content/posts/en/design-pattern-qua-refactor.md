@@ -483,7 +483,3 @@ What I avoid is repeating the decision at every call site, because then the old 
 - "For two branches that never change, a plain if is cheaper than a strategy interface."
 - "We round money once, in one place, to the currency's number of decimals."
 - "Before refactoring legacy code, I pin its behaviour down with characterization tests."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

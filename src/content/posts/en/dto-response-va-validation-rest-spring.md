@@ -515,7 +515,3 @@ Write a constraint that counts UTF-8 bytes, or use an algorithm without this lim
 - "The exists check is for a nice message; the unique constraint is the real guard against races."
 - "BCrypt only reads 72 bytes, so the limit has to be in bytes, not characters."
 - "I'd hand-write mappers in a small codebase and move to MapStruct with an error policy when mapping becomes busywork."
-
----
-
-Notes based on Hỏi Dân IT course material, rewritten and extended in my own words.

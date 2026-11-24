@@ -492,7 +492,3 @@ A fetch join or entity graph on a collection combined with `Pageable` makes Hibe
 - "clearAutomatically detached my cart, so the later changes were silently dropped."
 - "Paginating with a collection fetch makes Hibernate page in memory, so I page over the parent only."
 - "Order status is a small state machine with explicit allowed transitions."
-
----
-
-Notes based on Hỏi Dân IT course material, rewritten and extended in my own words.

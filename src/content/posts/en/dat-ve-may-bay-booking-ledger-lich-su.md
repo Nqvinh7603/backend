@@ -620,7 +620,3 @@ Fix: the job sets `version = version + 1` itself with a status condition (`WHERE
 - "Booking updates use optimistic locking with a version column, and the history row is written in the same transaction."
 - "Bulk updates bypass @Version, so jobs bump the version themselves or history comes from a trigger."
 - "I wouldn't use optimistic locking on a hot counter; under heavy contention it turns into a retry storm."
-
----
-
-Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.
