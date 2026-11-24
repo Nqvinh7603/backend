@@ -9,7 +9,7 @@ export function ComingSoon({ locale, title }: { locale: Locale; title: string })
   return (
     <div className="px-4 py-8 sm:px-8 lg:py-12">
       <div className="mx-auto max-w-[44rem]">
-        <h1 className="text-[28px] leading-9 font-bold tracking-[-0.02em] text-foreground sm:text-[32px] sm:leading-10">{title}</h1>
+        <h1 className="text-[28px] leading-9 font-bold tracking-[-0.02em] text-foreground">{title}</h1>
         <div className="mt-8 border-t border-border pt-6">
           <h2 className="text-[17px] font-semibold text-foreground">{strings.web.comingSoon}</h2>
           <p className="mt-2 text-[16px] leading-7 text-muted-foreground">{strings.web.comingSoonBody}</p>

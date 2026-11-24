@@ -6,6 +6,7 @@ import { ResumeButton } from "@/features/book/components/reading-position";
 import { getBookChapters } from "@/features/book/server/book";
 import { bookStrings } from "@/features/book/strings";
 import { LevelMeter } from "@/features/posts/components/level-meter";
+import { PostsTabs } from "@/features/posts/components/posts-tabs";
 import { getStrings, isLocale, localePath } from "@/lib/i18n";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/book">): Promise<Metadata> {
@@ -26,21 +27,23 @@ export default async function BookPage({ params }: PageProps<"/[lang]/book">) {
 
   return (
     <PageBody className="max-w-[56rem]">
-      <PageHeader title={strings.web.menu.book} lead={text.body}>
+      <PageHeader title={strings.web.menu.posts} lead={text.body} />
+      <PostsTabs locale={lang} active="book" />
+      <div>
         <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
           {chapters.length > 0 && <ResumeButton start={{ href: chapterHref(chapters[0].id), label: text.start }} resume={resume} />}
           <span className="text-[14px] text-muted-foreground tabular-nums">{text.stats(chapters.length, postTotal)}</span>
         </div>
-      </PageHeader>
+      </div>
 
-      <h2 className="mt-12 text-[14px] font-semibold text-muted-foreground">{text.toc}</h2>
+      <h2 className="mt-10 text-[14px] font-semibold text-muted-foreground">{text.toc}</h2>
       <ol className="mt-3 border-y border-border">
         {chapters.map((chapter) => (
           <li key={chapter.id} className="border-b border-border last:border-b-0">
             <Link href={chapterHref(chapter.id)} className="group grid grid-cols-[2.5rem_minmax(0,1fr)] items-baseline gap-x-4 py-5 transition-colors hover:bg-item-hover sm:grid-cols-[3rem_minmax(0,1fr)_auto] sm:px-3">
-              <span className="text-[28px] leading-8 font-bold text-muted-foreground/70 tabular-nums group-hover:text-primary">{chapter.number}</span>
+              <span className="text-[20px] leading-7 font-semibold text-muted-foreground tabular-nums group-hover:text-primary">{chapter.number}</span>
               <span className="min-w-0">
-                <span className="block text-[18px] leading-7 font-semibold text-foreground group-hover:text-primary">{chapter.title}</span>
+                <span className="block text-[17px] leading-7 font-semibold text-foreground group-hover:text-primary">{chapter.title}</span>
                 <span className="mt-1 block text-[15px] leading-6 text-muted-foreground">{chapter.goal}</span>
                 <span className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted-foreground sm:hidden">
                   <LevelMeter level={chapter.level} label={strings.levels[chapter.level]} />

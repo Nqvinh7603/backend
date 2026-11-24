@@ -14,22 +14,16 @@ import remarkRehype from "remark-rehype";
 import { unified } from "unified";
 import { visit } from "unist-util-visit";
 import { rehypeCodeWindow } from "./code-window";
+import { slugify } from "@/lib/slug";
+import { remarkStripVocab } from "./vocab";
+
+export { slugify };
 
 // Cú pháp riêng của bài viết, giống site Astro cũ (src/lib/callouts.mjs):
 // :::summary (Nhớ nhanh), ::::deep[Tiêu đề] (Đào sâu, gập sẵn), ::::sheet / ::::lab (chỉ dùng ở trang tóm tắt, ẩn trong bài),
 // :::tradeoff|pitfall|til|interview[Tiêu đề]{level=mid}. Câu hỏi phỏng vấn gập sẵn để tự kiểm tra.
 export const CALLOUT_KINDS = ["tradeoff", "pitfall", "til", "interview"] as const;
 const LAYOUT_KINDS = ["summary", "deep", "sheet", "lab"];
-
-export function slugify(text: string) {
-  return text
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .replace(/[đĐ]/g, "d")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
-}
 
 function plainText(nodes: RootContent[]): string {
   return nodes.map((node) => ("value" in node ? String(node.value) : "children" in node ? plainText(node.children as RootContent[]) : "")).join("");
@@ -121,6 +115,7 @@ export async function renderMarkdown(markdown: string): Promise<{ html: string; 
     .use(remarkParse)
     .use(remarkGfm)
     .use(remarkDirective)
+    .use(remarkStripVocab)
     .use(remarkBlocks)
     .use(remarkMermaid)
     .use(remarkRehype, { allowDangerousHtml: true })

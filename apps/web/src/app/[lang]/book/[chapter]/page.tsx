@@ -52,8 +52,8 @@ export default async function BookChapterPage({ params }: PageProps<"/[lang]/boo
             {strings.web.menu.book}
           </Link>
           <p className="mt-5 text-[14px] text-muted-foreground tabular-nums">{text.chapterOf(chapter.number, chapters.length)}</p>
-          <h1 className="mt-1 text-[28px] leading-9 font-bold tracking-[-0.02em] text-balance text-foreground sm:text-[34px] sm:leading-[42px]">{chapter.title}</h1>
-          <p className="mt-2 text-[17px] leading-7 text-muted-foreground">{chapter.goal}</p>
+          <h1 className="mt-1 text-[28px] leading-9 font-bold tracking-[-0.02em] text-balance text-foreground">{chapter.title}</h1>
+          <p className="mt-2 text-[16px] leading-[26px] text-muted-foreground">{chapter.goal}</p>
           <p className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-[14px] text-muted-foreground">
             <LevelMeter level={chapter.level} label={strings.levels[chapter.level]} className="text-[14px]" />
             <span className="tabular-nums">{text.posts(chapter.postCount)}</span>

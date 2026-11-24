@@ -214,12 +214,6 @@ html[data-sidebar="collapsed"] .shell-sidebar a { justify-content: center; }
 html[data-sidebar="collapsed"] .shell-sidebar .shell-toggle { position: absolute; top: 4.5rem; left: 50%; translate: -50% 0; }
 html[data-sidebar="collapsed"] .shell-sidebar nav { padding-top: 3.5rem; }
 
-/* Mô phỏng ở trang chủ (features/home/request-flow.tsx): nút sáng nhịp khi gói tới, dòng log trượt vào. */
-@media (prefers-reduced-motion: no-preference) {
-  .flow-pulse { animation: flow-pulse 0.7s ease-out forwards; transform-box: fill-box; transform-origin: center; }
-  .log-line { animation: log-in 0.35s ease-out; }
-}
-@keyframes flow-pulse { from { opacity: 0.9; transform: scale(1); } to { opacity: 0; transform: scale(1.35); } }
 /* Khung "Hình N": hình minh hoạ, mô phỏng, sơ đồ nằm trong khung kẻ tóc, nhãn nhỏ ở hai góc trên. */
 @utility figure-frame {
   position: relative;
@@ -233,14 +227,13 @@ html[data-sidebar="collapsed"] .shell-sidebar nav { padding-top: 3.5rem; }
   color: var(--muted-foreground);
 }
 
-@keyframes log-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 
 /* Lộ trình (features/roadmap/stage-trace.tsx): các span vẽ lần lượt từ trái sang khi tải trang. */
 @media (prefers-reduced-motion: no-preference) {
   .trace-span { transform-origin: left center; animation: trace-grow 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 }
 @keyframes trace-grow { from { transform: scaleX(0); opacity: 0.4; } to { transform: scaleX(1); opacity: 1; } }
-/* Ôn thẻ: chồng thẻ ở từng hộp Leitner dựng lên lần lượt khi mở trang. */
+/* Phỏng vấn, Ôn lại: chồng câu ở từng hộp Leitner dựng lên lần lượt khi mở trang. */
 @media (prefers-reduced-motion: no-preference) {
   .pile-rise { transform-origin: bottom center; animation: pile-rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
 }

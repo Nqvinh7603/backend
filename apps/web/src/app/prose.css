@@ -1,13 +1,14 @@
 /* Thân bài viết: HTML sinh từ Markdown (features/posts/server/markdown.ts).
-   Chữ thân 16px (17px từ md), dòng 1.75, khoảng 70 ký tự một dòng. Không bóng, không bo góc, không vạch màu dày:
-   khối đặc biệt tách bằng nền nhạt hoặc kẻ tóc, loại khối nói bằng icon + nhãn chữ thường. */
-.prose { color: color-mix(in srgb, var(--foreground) 90%, var(--background)); font-size: 1rem; line-height: 1.75; overflow-wrap: break-word; text-wrap: pretty; }
-@media (min-width: 768px) { .prose { font-size: 1.0625rem; } }
-.prose.prose-sm { font-size: 0.9375rem; line-height: 1.7; }
-.prose > * + * { margin-top: 1.1em; }
-.prose :is(h2, h3) { color: var(--foreground); letter-spacing: -0.015em; line-height: 1.3; scroll-margin-top: 80px; text-wrap: balance; }
-.prose h2 { margin-top: 2.4em; padding-top: 1.1em; border-top: 1px solid var(--border); font-size: 1.45em; font-weight: 700; }
-.prose h3 { margin-top: 1.8em; font-size: 1.15em; font-weight: 600; }
+   Chủ dự án 24/11/2026 ("chữ khó đọc, chữ to không đẹp"): thân 16/26 ở mọi khổ, chữ 85% màu chữ (tương phản ≥ 7:1),
+   H2 24/32 700, H3 18/28 600; cột đọc ~70ch do khung trang đặt (không đặt max-width ở đây để khối đáp án dùng lại được).
+   Không bóng, không bo góc, không vạch màu dày: khối đặc biệt tách bằng nền nhạt hoặc kẻ tóc, loại khối nói bằng icon + nhãn chữ thường. */
+.prose { color: color-mix(in srgb, var(--foreground) 85%, var(--background)); font-size: 1rem; line-height: 1.625; overflow-wrap: break-word; text-wrap: pretty; }
+.prose.prose-sm { font-size: 0.9375rem; line-height: 1.6; }
+.prose > * + * { margin-top: 1em; }
+.prose :is(h2, h3) { color: var(--foreground); letter-spacing: -0.01em; scroll-margin-top: 80px; text-wrap: balance; }
+.prose h2 { margin-top: 2.5rem; padding-top: 1.5rem; border-top: 1px solid var(--border); font-size: 1.5rem; line-height: 2rem; font-weight: 700; }
+.prose h3 { margin-top: 1.75rem; font-size: 1.125rem; line-height: 1.75rem; font-weight: 600; }
+.prose :is(h2, h3) + * { margin-top: 0.75rem; }
 .prose :is(h2, h3) > a { color: inherit; text-decoration: none; }
 .prose a { color: var(--primary); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--primary) 40%, transparent); text-underline-offset: 4px; }
 .prose a:hover { text-decoration-color: currentColor; }
@@ -18,7 +19,9 @@
 .prose li::marker { color: var(--muted-foreground); }
 .prose blockquote { padding: 0.1em 0 0.1em 1.1em; border-left: 1px solid var(--border-strong); color: var(--muted-foreground); }
 .prose hr { border-color: var(--border); margin-block: 2.5em; }
-.prose :not(pre) > code { padding: 0.1em 0.35em; background: var(--muted); color: var(--foreground); font-family: var(--font-code), ui-monospace, monospace; font-size: 0.85em; }
+/* Code trong dòng: nhỏ hơn chữ thân một chút, không đậm kể cả trong chữ đậm hay tiêu đề, không ghép ký tự (ligature).
+   JetBrains Mono có bộ chữ tiếng Việt; thiếu thì rơi về ui-monospace, Menlo, Consolas. */
+.prose :not(pre) > code { padding: 0.05em 0.3em; background: var(--muted); color: var(--foreground); font-family: var(--font-code), ui-monospace, Menlo, Consolas, monospace; font-size: 0.84em; font-weight: 400; letter-spacing: 0; font-variant-ligatures: none; }
 .prose table { display: block; width: fit-content; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-size: 0.92em; line-height: 1.6; }
 .prose :is(th, td) { min-width: 10rem; padding: 0.65em 1.25em 0.65em 0; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
 /* Cột đầu thường là tên tình huống hay thuật ngữ, dài hơn các ô còn lại: cho rộng hơn để không bị ép xuống nhiều dòng. */
@@ -84,10 +87,18 @@
 
 /* Bốn loại khối (:::tradeoff, :::pitfall, :::til, :::interview): khung kẻ tóc, icon + nhãn tiếng Việt ở đầu.
    Nhãn: Đánh đổi / Lỗi dễ mắc / Điều mới biết / Câu hỏi phỏng vấn (tiếng Anh: Trade-off / Common pitfall / Good to know / Interview question). */
-.prose .callout { position: relative; margin-block: 1.6em; padding: 1.1rem 1.25rem 1.2rem; background: var(--card); border: 1px solid var(--border); scroll-margin-top: 80px; }
-.prose .callout-title { position: relative; margin: 0; color: var(--foreground); font-weight: 600; line-height: 1.45; }
+.prose .callout { position: relative; max-width: 68ch; margin-block: 1.5em; padding: 1.25rem; background: var(--card); border: 1px solid var(--border); scroll-margin-top: 80px; }
+.prose .callout-title { position: relative; margin: 0; color: var(--foreground); font-weight: 600; line-height: 1.5; }
 .prose .callout-title::before { content: var(--kind-label); color: var(--callout-tone); }
-.prose .callout-title[data-level]::before { content: var(--kind-label) " (" attr(data-level) ")"; }
+/* Cấp độ là chữ thường sau gạch ngang, không ngoặc (chủ dự án: nhãn "(junior)" khó nhìn). */
+.prose .callout-title[data-level]::before { content: var(--kind-label) " — " attr(data-level); }
+/* Câu trả lời ngắn (đoạn đầu in đậm cả đoạn): chữ thường, màu chữ đậm hơn thân một chút, nhãn nhỏ phía trên thay cho in đậm. */
+.prose .callout-body > p:first-child:has(> strong:only-child) { color: var(--foreground); }
+.prose .callout-body > p:first-child:has(> strong:only-child) > strong { font-weight: 400; color: inherit; }
+.prose .callout-body > p:first-child:has(> strong:only-child)::before { content: "Trả lời ngắn"; display: block; margin-bottom: 0.15rem; color: var(--muted-foreground); font-size: 0.8125rem; font-weight: 600; line-height: 1.25rem; }
+:lang(en) .prose .callout-body > p:first-child:has(> strong:only-child)::before { content: "Short answer"; }
+.prose .answer-short { color: var(--foreground); }
+.prose.answer-short strong, .answer-short strong { font-weight: 400; }
 .prose .callout-title::after { content: ""; position: absolute; top: 0.125rem; left: 0; width: 1rem; height: 1rem; background: var(--callout-tone); mask: var(--kind-icon) center / contain no-repeat; }
 /* Câu hỏi phỏng vấn gập sẵn: góc phải là mũi tên mở, nên nhãn không kèm icon. */
 .prose details.callout > summary.callout-title::after { top: 1.2rem; right: 1.1rem; left: auto; background: var(--muted-foreground); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d=%22m6 9 6 6 6-6%22/%3E%3C/svg%3E") center / contain no-repeat; }
@@ -97,14 +108,16 @@
 .prose .callout[data-kind="tradeoff"] { --kind-label: "Đánh đổi"; --callout-tone: var(--primary); --kind-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d=%22m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z%22/%3E%3Cpath d=%22m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z%22/%3E%3Cpath d=%22M7 21h10%22/%3E%3Cpath d=%22M12 3v18%22/%3E%3Cpath d=%22M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2%22/%3E%3C/svg%3E"); }
 .prose .callout[data-kind="pitfall"] { --kind-label: "Lỗi dễ mắc"; --callout-tone: var(--warning); --kind-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d=%22m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3%22/%3E%3Cpath d=%22M12 9v4%22/%3E%3Cpath d=%22M12 17h.01%22/%3E%3C/svg%3E"); }
 .prose .callout[data-kind="til"] { --kind-label: "Điều mới biết"; --callout-tone: var(--success); --kind-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d=%22M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5%22/%3E%3Cpath d=%22M9 18h6%22/%3E%3Cpath d=%22M10 22h4%22/%3E%3C/svg%3E"); }
-.prose .callout[data-kind="interview"] { --kind-label: "Câu hỏi phỏng vấn"; --callout-tone: var(--muted-foreground); --kind-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d=%22M7.9 20A9 9 0 1 0 4 16.1L2 22Z%22/%3E%3Cpath d=%22M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3%22/%3E%3Cpath d=%22M12 17h.01%22/%3E%3C/svg%3E"); margin-block: 0.75em; padding: 0; }
+.prose .callout[data-kind="interview"] { --kind-label: "Phỏng vấn"; --callout-tone: var(--muted-foreground); --kind-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d=%22M7.9 20A9 9 0 1 0 4 16.1L2 22Z%22/%3E%3Cpath d=%22M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3%22/%3E%3Cpath d=%22M12 17h.01%22/%3E%3C/svg%3E"); margin-block: 0.75em; padding: 0; }
 :lang(en) .prose .callout[data-kind="tradeoff"] { --kind-label: "Trade-off"; }
 :lang(en) .prose .callout[data-kind="pitfall"] { --kind-label: "Common pitfall"; }
 :lang(en) .prose .callout[data-kind="til"] { --kind-label: "Good to know"; }
-:lang(en) .prose .callout[data-kind="interview"] { --kind-label: "Interview question"; }
-.prose details.callout > summary { position: relative; display: block; padding: 1rem 2.75rem 1rem 1.25rem; cursor: pointer; list-style: none; }
+:lang(en) .prose .callout[data-kind="interview"] { --kind-label: "Interview"; }
+/* Nhãn của câu hỏi gập sẵn: 13px xám, nhỏ hơn câu hỏi. */
+.prose details.callout > summary.callout-title::before { font-size: 0.8125rem; font-weight: 500; }
+.prose details.callout > summary { position: relative; display: block; padding: 1rem 2.75rem 1rem 1.25rem; cursor: pointer; list-style: none; font-size: 1.0625rem; }
 .prose details.callout > summary::-webkit-details-marker { display: none; }
-.prose details.callout > .callout-body { margin: 0; padding: 1rem 1.25rem 1.1rem; border-top: 1px solid var(--border); }
+.prose details.callout > .callout-body { margin: 0; padding: 1.25rem; border-top: 1px solid var(--border); }
 
 /* Sơ đồ Mermaid: vẽ ở trình duyệt (components/mermaid-diagrams.tsx), trong khung kẻ tóc như một hình. */
 .prose .diagram { display: flex; justify-content: center; padding: 1.25em; overflow-x: auto; background: var(--card); border: 1px solid var(--border); }
@@ -118,3 +131,8 @@
 .dark .prose .diagram :is(.edgeLabel, .edgeLabel *, .labelBkg) { background-color: var(--card) !important; }
 .dark .prose .diagram .edgeLabel rect { fill: var(--card) !important; }
 .dark .prose .diagram :is(.flowchart-link, .messageLine0, .messageLine1, line, .relation) { stroke: #9aa3b6 !important; }
+
+/* Điện thoại: dòng code dài xuống dòng thay vì cuộn ngang mà không có dấu hiệu còn chữ bên phải. */
+@media (max-width: 639px) {
+  .prose pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+}

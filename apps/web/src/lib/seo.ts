@@ -8,3 +8,8 @@ export const SITE_URL = process.env.SITE_URL ?? "https://backend.vinhnq.com";
 export function pageAlternates(locale: Locale, path: string): Metadata["alternates"] {
   return { canonical: localePath(locale, path), languages: { vi: path, en: localePath("en", path), "x-default": path } };
 }
+
+// URL tuyệt đối (link chia sẻ, og:url, og:image).
+export function absoluteUrl(path: string) {
+  return `${SITE_URL.replace(/\/$/, "")}${path.startsWith("/") ? path : `/${path}`}`;
+}

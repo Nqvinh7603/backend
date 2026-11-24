@@ -32,7 +32,7 @@ const strings = {
     },
     or: "hoặc",
     google: "Tiếp tục với Google",
-    locked: "Phần này dành cho thành viên. Đăng nhập miễn phí để mở lộ trình, thẻ ôn, phỏng vấn thử và mô phỏng.",
+    locked: "Phần này dành cho thành viên. Đăng nhập miễn phí để mở lộ trình, phỏng vấn, mô phỏng và bài tập.",
     terms: "Tài khoản chỉ dùng để đăng nhập và lưu tiến độ học của bạn.",
     results: {
       invalid: "Email hoặc mật khẩu không đúng.",
@@ -71,7 +71,7 @@ const strings = {
     brand: {
       name: "Sổ ôn Backend",
       value: "Ôn phỏng vấn Java backend, từ Junior tới Senior.",
-      benefits: ["Lộ trình tám chặng, học theo đúng thứ tự", "Thẻ ôn và câu hỏi phỏng vấn cho từng bài", "Phỏng vấn thử và mô phỏng hệ thống chạy thật"],
+      benefits: ["Lộ trình tám chặng, học theo đúng thứ tự", "Câu hỏi phỏng vấn cho từng bài, ôn lại theo lịch", "Mô phỏng hệ thống chạy thật và bài tập MiniWallet"],
       copyright: "© 2026 Nguyễn Quang Vinh",
     },
   },
@@ -104,7 +104,7 @@ const strings = {
     },
     or: "or",
     google: "Continue with Google",
-    locked: "This part is for members. Sign in free to unlock the roadmap, review cards, mock interviews and simulations.",
+    locked: "This part is for members. Sign in free to unlock the roadmap, interview practice, simulations and exercises.",
     terms: "Your account is only used to sign you in and save your progress.",
     results: {
       invalid: "Wrong email or password.",
@@ -143,7 +143,7 @@ const strings = {
     brand: {
       name: "Backend Notebook",
       value: "Prepare for Java backend interviews, from junior to senior.",
-      benefits: ["An eight-stage roadmap, in the right order", "Review cards and interview questions for every post", "Mock interviews and live system simulations"],
+      benefits: ["An eight-stage roadmap, in the right order", "Interview questions for every post, reviewed on a schedule", "Live system simulations and MiniWallet exercises"],
       copyright: "© 2026 Nguyen Quang Vinh",
     },
   },

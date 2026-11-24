@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 
 // Nút Chép của mọi khối code (thanh trên do server/code-window.ts dựng): một bộ nghe chung cho cả trang,
-// nên khối code trong khối gập, trong đáp án thẻ ôn tải sau cũng chép được. Chép xong hiện "Đã chép" 2 giây.
+// nên khối code trong khối gập, trong đáp án câu phỏng vấn tải sau cũng chép được. Chép xong hiện "Đã chép" 2 giây.
 export function CodeCopy() {
   useEffect(() => {
     const timers = new WeakMap<Element, number>();

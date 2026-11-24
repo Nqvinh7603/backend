@@ -1,9 +1,12 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import { notFound } from "next/navigation";
 import { CodeCopy } from "@/features/posts/components/code-copy";
+import { getInterviewTopics } from "@/features/interview/server/catalog";
+import { getAllLabs } from "@/features/labs/server/labs";
 import { getPosts } from "@/features/posts/server/content";
 import { stageOfPost } from "@/features/roadmap/stages";
+import { orderedFlows } from "@/features/simulations/layout";
 import { AppShell, type ShellLabels } from "@/features/shell/app-shell";
 import type { SearchItem } from "@/features/shell/search-command";
 import { ThemeProvider } from "@/features/shell/theme-provider";
@@ -12,7 +15,7 @@ import { SITE_URL } from "@/lib/seo";
 import "../globals.css";
 
 const appFont = Inter({ variable: "--font-app", subsets: ["latin", "vietnamese"], display: "swap" });
-const codeFont = JetBrains_Mono({ variable: "--font-code", subsets: ["latin"], display: "swap" });
+const codeFont = JetBrains_Mono({ variable: "--font-code", subsets: ["latin", "vietnamese"], display: "swap" });
 
 export function generateStaticParams() {
   return locales.map((lang) => ({ lang }));
@@ -24,12 +27,15 @@ export async function generateMetadata({ params }: LayoutProps<"/[lang]">): Prom
   const strings = getStrings(lang);
   return {
     metadataBase: new URL(SITE_URL),
+    openGraph: { siteName: strings.siteTitle },
     title: { default: strings.siteTitle, template: `%s · ${strings.siteTitle}` },
     description: strings.siteDescription,
-    icons: { icon: "/favicon.svg", apple: "/icons/apple-touch-icon.png" },
+    icons: { icon: [{ url: "/favicon.ico", sizes: "any" }, { url: "/favicon.svg", type: "image/svg+xml" }], apple: "/apple-touch-icon.png" },
     manifest: "/manifest.webmanifest",
   };
 }
+
+export const viewport: Viewport = { themeColor: "#1e3a8a" };
 
 // Đọc lựa chọn thu gọn sidebar trước khi vẽ để không nháy.
 const sidebarScript = `try{if(localStorage.getItem("sidebar")==="collapsed")document.documentElement.dataset.sidebar="collapsed"}catch(e){}`;
@@ -41,7 +47,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
   const searchItems = await buildSearchItems(lang);
   const labels: ShellLabels = {
     siteTitle: strings.siteTitle,
-    nav: strings.nav,
+    nav: { ...strings.nav, searchHint: strings.web.searchHint },
     menu: strings.web.menu,
     user: { signIn: strings.web.signIn, signOut: strings.web.signOut, loginHref: localePath(lang, "/login/") },
   };
@@ -53,7 +59,7 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
       </head>
       <body className="font-sans">
         <ThemeProvider>
-          <AppShell locale={lang} labels={labels} searchItems={searchItems}>
+          <AppShell locale={lang} labels={labels} searchItems={searchItems} searchMoreUrl={localePath(lang, "/search/questions/")}>
             {children}
           </AppShell>
           <CodeCopy />
@@ -63,12 +69,15 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
   );
 }
 
+// Mục tìm đi kèm mọi trang: bài viết (theo chặng), chủ đề và bộ câu phỏng vấn, mô phỏng, bài tập. Câu hỏi lẻ tải riêng.
 async function buildSearchItems(locale: Locale): Promise<SearchItem[]> {
-  const posts = await getPosts(locale);
+  const [posts, topics, labs] = await Promise.all([getPosts(locale), getInterviewTopics(locale), getAllLabs(locale)]);
+  const strings = getStrings(locale);
   const other = locale === "vi" ? "Khác" : "Other";
-  return posts.map((post) => ({
-    title: post.title,
-    href: localePath(locale, `/posts/${post.slug}/`),
-    group: stageOfPost(post.slug)?.title[locale] ?? other,
-  }));
+  return [
+    ...posts.map((post) => ({ title: post.title, href: localePath(locale, `/posts/${post.slug}/`), group: stageOfPost(post.slug)?.title[locale] ?? other })),
+    ...topics.map((topic) => ({ title: topic.title, href: localePath(locale, `/interview/${topic.id}/`), group: strings.web.menu.interview })),
+    ...orderedFlows.map((flow) => ({ title: flow.title[locale], href: localePath(locale, `/architecture/${flow.id}/`), group: strings.web.menu.simulations })),
+    ...labs.map((lab) => ({ title: lab.title, href: localePath(locale, `/project/${lab.slug}/`), group: strings.web.menu.exercises })),
+  ];
 }

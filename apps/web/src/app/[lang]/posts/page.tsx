@@ -7,13 +7,14 @@ import { LibraryBrowser, LibraryView, type LibraryOptions } from "@/features/lib
 import { libraryStrings } from "@/features/library/strings";
 import { PageBody, PageHeader } from "@/components/page-header";
 import { PostRow } from "@/features/posts/components/post-card";
+import { PostsTabs } from "@/features/posts/components/posts-tabs";
 import { getPosts } from "@/features/posts/server/content";
 import { getStrings, isLocale } from "@/lib/i18n";
 import { AREAS, areaNames } from "@shared/lib/taxonomy";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/posts">): Promise<Metadata> {
   const { lang } = await params;
-  return isLocale(lang) ? { title: getStrings(lang).web.menu.library, description: libraryStrings(lang).body, alternates: pageAlternates(lang, "/posts/") } : {};
+  return isLocale(lang) ? { title: getStrings(lang).web.menu.posts, description: libraryStrings(lang).body, alternates: pageAlternates(lang, "/posts/") } : {};
 }
 
 // Thư viện (phương án A): tìm trước, kết quả là dòng ngang có ảnh bìa nhỏ. Trang tĩnh: dòng dựng sẵn trên server, bộ lọc chạy ở trình duyệt theo query string.
@@ -32,7 +33,8 @@ export default async function LibraryPage({ params }: PageProps<"/[lang]/posts">
 
   return (
     <PageBody>
-      <PageHeader title={strings.web.menu.library} lead={libraryStrings(lang).body} />
+      <PageHeader title={strings.web.menu.posts} lead={libraryStrings(lang).body} />
+      <PostsTabs locale={lang} active="library" />
       <Suspense fallback={<LibraryView {...props} />}>
         <LibraryBrowser {...props} />
       </Suspense>

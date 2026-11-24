@@ -74,9 +74,11 @@ jobs:
       - run: npm run check:arch
       - run: npm run test --if-present
       # Luật chuyển tiếp /api/* được ghi lúc build: trỏ vào service "api" trong docker compose.
+      # ~3.000 trang câu hỏi phỏng vấn dựng sẵn: heap mặc định 2 GB của Node không đủ (máy GitHub có 16 GB).
       - run: npx next build
         env:
           API_ORIGIN: http://api:8080
+          NODE_OPTIONS: --max-old-space-size=6144
       - name: Assemble image context
         run: |
           rm -rf "$RUNNER_TEMP/web-image" && mkdir -p "$RUNNER_TEMP/web-image"

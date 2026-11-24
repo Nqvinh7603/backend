@@ -1,6 +1,6 @@
 import type { Locale } from "@/lib/i18n";
 
-// Chữ của Sách tóm tắt. Để riêng vì chỉ màn này dùng.
+// Chữ của Đọc theo chương (sách tóm tắt, tab thứ hai của Bài viết). Để riêng vì chỉ màn này dùng.
 const strings = {
   vi: {
     body: "Trang tóm tắt của mọi bài, đóng thành một cuốn theo lộ trình. Mỗi chặng là một chương, đọc lướt trước buổi phỏng vấn.",

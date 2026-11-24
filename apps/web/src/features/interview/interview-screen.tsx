@@ -4,14 +4,12 @@ import { ArrowRight, Mic, Pause, Play, RotateCcw, Timer, X } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { PageBody, PageHeader } from "@/components/page-header";
 import { LevelMeter } from "@/features/posts/components/level-meter";
 import { scoreInterview } from "@/features/progress/store";
 import { useHydrated, useProgress } from "@/features/progress/use-progress";
-import { AnswerBody, FilterSelect, isTypingTarget, useAnswer, usePrefetchAnswer } from "@/features/review/card-parts";
-import { postHref, type AreaOption, type CardLevel, type DeckCard } from "@/features/review/deck";
-import { SyncLine } from "@/features/review/review-screen";
-import { reviewStrings } from "@/features/review/strings";
+import { AnswerBody, FilterSelect, isTypingTarget, useAnswer, usePrefetchAnswer } from "./card-parts";
+import type { QuestionCard, QuestionLevel, TopicOption } from "./deck";
+import { SyncLine } from "./review-screen";
 import type { Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { interviewStrings, type InterviewStrings } from "./strings";
@@ -20,11 +18,11 @@ const card = "border border-border bg-card";
 const TALK_MS = 2 * 60 * 1000;
 const LENGTHS = ["5", "10"] as const;
 
-type Setup = { level: "all" | CardLevel; area: string; length: (typeof LENGTHS)[number]; hasTimer: boolean };
-type Session = { questions: DeckCard[]; index: number; scores: Record<string, number>; isRevealed: boolean; isDone: boolean };
+type Setup = { level: "all" | QuestionLevel; area: string; length: (typeof LENGTHS)[number]; hasTimer: boolean };
+type Session = { questions: QuestionCard[]; index: number; scores: Record<string, number>; isRevealed: boolean; isDone: boolean };
 
 // Chọn câu ngẫu nhiên, ưu tiên câu chưa từng tự chấm, rồi tới câu điểm thấp.
-function pickQuestions(candidates: DeckCard[], scored: Record<string, { score: number }> | undefined, count: number) {
+function pickQuestions(candidates: QuestionCard[], scored: Record<string, { score: number }> | undefined, count: number) {
   const shuffled = [...candidates];
   for (let index = shuffled.length - 1; index > 0; index--) {
     const other = Math.floor(Math.random() * (index + 1));
@@ -33,7 +31,7 @@ function pickQuestions(candidates: DeckCard[], scored: Record<string, { score: n
   return shuffled.sort((a, b) => (scored?.[a.id]?.score ?? 0) - (scored?.[b.id]?.score ?? 0)).slice(0, count);
 }
 
-export function InterviewScreen({ locale, questions, postTitles, areas }: { locale: Locale; questions: DeckCard[]; postTitles: Record<string, string>; areas: AreaOption[] }) {
+export function InterviewScreen({ locale, questions, postTitles, areas }: { locale: Locale; questions: QuestionCard[]; postTitles: Record<string, string>; areas: TopicOption[] }) {
   const text = interviewStrings(locale);
   const store = useProgress();
   const isHydrated = useHydrated();
@@ -49,30 +47,28 @@ export function InterviewScreen({ locale, questions, postTitles, areas }: { loca
 
   if (session) {
     return session.isDone ? (
-      <Summary locale={locale} text={text} session={session} onRestart={start} onBack={() => setSession(null)} />
+      <Summary text={text} session={session} onRestart={start} onBack={() => setSession(null)} />
     ) : (
       <QuestionView locale={locale} text={text} session={session} setSession={setSession} postTitles={postTitles} hasTimer={setup.hasTimer} />
     );
   }
 
-  const select = "inline-flex w-auto align-middle text-[17px] sm:text-[18px] sm:w-auto";
+  const select = "inline-flex w-auto align-middle text-[16px] sm:w-auto";
   return (
-    <PageBody className="max-w-[1100px]">
-      <PageHeader title={text.title} lead={text.body} />
-
-      <section className="mt-8 max-w-3xl border border-border bg-card p-5 sm:p-7" aria-labelledby="setup-title">
+    <div className="mt-6">
+      <section className="max-w-3xl border border-border bg-card p-5 sm:p-7" aria-labelledby="setup-title">
         <h2 id="setup-title" className="sr-only">
           {text.setup}
         </h2>
         {/* Thiết lập viết thành một câu: đọc lên là biết buổi phỏng vấn sẽ ra sao. */}
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-3 text-[19px] leading-10 font-semibold text-foreground sm:text-[22px]">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-3 text-[17px] leading-10 font-semibold text-foreground sm:text-[18px]">
           <span>{text.sentence.ask}</span>
           <FilterSelect label={text.length} value={setup.length} className={select} options={LENGTHS.map((value) => ({ value, label: text.questions(Number(value)) }))} onChange={(length) => setSetup({ ...setup, length: length as Setup["length"] })} />
           <FilterSelect label={text.level} value={setup.level} className={select} options={(["all", "junior", "mid", "senior"] as const).map((value) => ({ value, label: text.levels[value] }))} onChange={(level) => setSetup({ ...setup, level: level as Setup["level"] })} />
           <span>{text.sentence.about}</span>
           <FilterSelect label={text.area} value={setup.area} className={select} options={[{ value: "all", label: text.allAreas }, ...areas.map((area) => ({ value: area.id, label: area.label }))]} onChange={(area) => setSetup({ ...setup, area })} />
         </div>
-        <div className="mt-3 text-[19px] leading-10 font-semibold text-foreground sm:text-[22px]">
+        <div className="mt-3 text-[17px] leading-10 font-semibold text-foreground sm:text-[18px]">
           <label className="inline-flex cursor-pointer items-center gap-3">
             <span>{text.sentence.timer}</span>
             <input type="checkbox" role="switch" className="peer sr-only" checked={setup.hasTimer} onChange={(event) => setSetup({ ...setup, hasTimer: event.target.checked })} />
@@ -89,9 +85,9 @@ export function InterviewScreen({ locale, questions, postTitles, areas }: { loca
           </Button>
           <p className="text-[15px] text-muted-foreground">{candidates.length ? text.available(candidates.length) : text.none}</p>
         </div>
-        <SyncLine text={reviewStrings(locale)} className="mt-5 border-t border-border pt-4" />
+        <SyncLine text={text} className="mt-5 border-t border-border pt-4" />
       </section>
-    </PageBody>
+    </div>
   );
 }
 
@@ -211,7 +207,7 @@ function QuestionView({ locale, text, session, setSession, postTitles, hasTimer 
   }, [session.isRevealed, score, reveal, setScore, next]);
 
   return (
-    <div className="px-4 py-6 sm:px-8 lg:py-10">
+    <div className="mt-6">
       <div className="mx-auto max-w-2xl">
         <div className="flex items-center gap-3">
           <Button variant="ghost" size="sm" className="-ml-2 px-2.5" onClick={end}>
@@ -224,8 +220,8 @@ function QuestionView({ locale, text, session, setSession, postTitles, hasTimer 
 
         <article className={cn(card, "mt-6 p-5 sm:p-8")}>
           {current.level && <LevelMeter level={current.level} label={text.levels[current.level]} />}
-          <h2 className="mt-3 text-xl leading-8 font-bold text-balance text-foreground sm:text-2xl sm:leading-9">{current.title}</h2>
-          <p className="mt-1 text-sm text-muted-foreground">{postTitles[current.slug]}</p>
+          <h2 className="mt-3 text-[20px] leading-8 font-bold text-balance text-foreground sm:text-[24px]">{current.title}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">{postTitles[current.post]}</p>
 
           {hasTimer && !session.isRevealed && <TalkTimer key={current.id} text={text} />}
 
@@ -233,9 +229,9 @@ function QuestionView({ locale, text, session, setSession, postTitles, hasTimer 
             <>
               <div className="mt-6 border-t border-border pt-5">
                 <h3 className="mb-3 text-sm font-semibold text-foreground">{text.modelAnswer}</h3>
-                <AnswerBody html={answer} loadingLabel={text.loadingAnswer} emptyLabel={text.noAnswer} />
+                <AnswerBody answer={answer} loadingLabel={text.loadingAnswer} emptyLabel={text.noAnswer} shortLabel={text.reader.short} />
                 <p className="mt-4 text-sm">
-                  <a href={postHref(locale, current)} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
+                  <a href={current.href} className="inline-flex items-center gap-1 font-medium text-primary hover:underline">
                     {text.source}
                     <ArrowRight className="size-3.5" />
                   </a>
@@ -286,23 +282,23 @@ function QuestionView({ locale, text, session, setSession, postTitles, hasTimer 
   );
 }
 
-function Summary({ locale, text, session, onRestart, onBack }: { locale: Locale; text: InterviewStrings; session: Session; onRestart: () => void; onBack: () => void }) {
+function Summary({ text, session, onRestart, onBack }: { text: InterviewStrings; session: Session; onRestart: () => void; onBack: () => void }) {
   const answered = session.questions.filter((item) => session.scores[item.id]);
   const average = answered.length ? answered.reduce((sum, item) => sum + session.scores[item.id], 0) / answered.length : 0;
   const weak = answered.filter((item) => session.scores[item.id] < 3);
   const strong = answered.filter((item) => session.scores[item.id] >= 3);
   return (
-    <div className="px-4 py-6 sm:px-8 lg:py-10">
+    <div className="mt-6">
       <section className={cn(card, "mx-auto max-w-2xl p-6 sm:p-8")} aria-labelledby="summary-title">
-        <h1 id="summary-title" className="text-[28px] font-bold tracking-[-0.02em] text-foreground">
+        <h2 id="summary-title" className="text-[24px] leading-8 font-bold tracking-[-0.015em] text-foreground">
           {text.summary}
-        </h1>
+        </h2>
         {answered.length ? (
           <>
-            <p className="mt-3 text-[40px] leading-[48px] font-bold text-primary tabular-nums">{text.average(average.toFixed(1))}</p>
+            <p className="mt-3 text-[32px] leading-10 font-bold text-primary tabular-nums">{text.average(average.toFixed(1))}</p>
             <p className="mt-3 text-base text-muted-foreground">{text.summaryBody(answered.length)}</p>
-            <ScoreList title={text.weak} items={weak} scores={session.scores} locale={locale} text={text} />
-            <ScoreList title={text.strong} items={strong} scores={session.scores} locale={locale} text={text} />
+            <ScoreList title={text.weak} items={weak} scores={session.scores} text={text} />
+            <ScoreList title={text.strong} items={strong} scores={session.scores} text={text} />
           </>
         ) : (
           <p className="mt-3 text-base text-muted-foreground">{text.noneAnswered}</p>
@@ -321,7 +317,7 @@ function Summary({ locale, text, session, onRestart, onBack }: { locale: Locale;
   );
 }
 
-function ScoreList({ title, items, scores, locale, text }: { title: string; items: DeckCard[]; scores: Record<string, number>; locale: Locale; text: InterviewStrings }) {
+function ScoreList({ title, items, scores, text }: { title: string; items: QuestionCard[]; scores: Record<string, number>; text: InterviewStrings }) {
   if (!items.length) return null;
   return (
     <div className="mt-6 border-t border-border pt-5">
@@ -330,7 +326,7 @@ function ScoreList({ title, items, scores, locale, text }: { title: string; item
         {items.map((item) => (
           <li key={item.id} className="flex items-start gap-3 text-sm">
             <span className="w-8 shrink-0 font-semibold text-foreground tabular-nums">{text.yourScore(scores[item.id])}</span>
-            <a href={postHref(locale, item)} className="text-primary hover:underline">
+            <a href={item.href} className="text-primary hover:underline">
               {item.title}
             </a>
           </li>
