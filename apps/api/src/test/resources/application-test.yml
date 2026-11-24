@@ -1,0 +1,9 @@
+# Datasource comes from Testcontainers (@ServiceConnection); these only satisfy placeholders.
+DB_URL: jdbc:postgresql://unused/unused
+DB_USER: unused
+DB_PASSWORD: unused
+GOOGLE_CLIENT_ID: test-client-id
+GOOGLE_CLIENT_SECRET: test-client-secret
+APP_BASE_URL: http://localhost:3000
+COOKIE_SECURE: false
+OWNER_EMAILS: "owner@example.com, Second.Owner@Example.com"

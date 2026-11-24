@@ -1,0 +1,125 @@
+package com.vinhnq.api.invite.application;
+
+import com.vinhnq.api.audit.application.AuditService;
+import com.vinhnq.api.invite.domain.CreatedInvite;
+import com.vinhnq.api.invite.domain.Invite;
+import com.vinhnq.api.invite.domain.InviteListItem;
+import com.vinhnq.api.invite.domain.InviteStatus;
+import com.vinhnq.api.invite.domain.InviteToken;
+import com.vinhnq.api.invite.persistence.InviteRepository;
+import com.vinhnq.api.shared.domain.ConflictException;
+import com.vinhnq.api.shared.domain.GoneException;
+import com.vinhnq.api.shared.domain.NotFoundException;
+import com.vinhnq.api.user.application.UserService;
+import com.vinhnq.api.user.domain.AppUser;
+import com.vinhnq.api.user.domain.Role;
+import com.vinhnq.api.user.domain.RolePolicy;
+import java.time.Instant;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class InviteService {
+
+	private final InviteRepository invites;
+
+	private final UserService users;
+
+	private final AuditService audit;
+
+	InviteService(InviteRepository invites, UserService users, AuditService audit) {
+		this.invites = invites;
+		this.users = users;
+		this.audit = audit;
+	}
+
+	/** Replaces any pending invite for the same email. */
+	@Transactional
+	public CreatedInvite create(AppUser actor, String rawEmail, Role role) {
+		RolePolicy.checkCanInvite(actor.role(), role);
+		String email = normalize(rawEmail);
+		if (users.existsActiveWithEmail(email)) {
+			throw new ConflictException("A user with this email already exists");
+		}
+		revokePendingFor(actor, email);
+		InviteToken token = InviteToken.generate();
+		Invite invite = invites.insert(email, role, token, actor.id(), Instant.now().plus(Invite.TTL));
+		audit.record(actor.id(), "invite.create", target(invite.id()), Map.of("email", email, "role", role));
+		return new CreatedInvite(invite, token);
+	}
+
+	@Transactional(readOnly = true)
+	public List<InviteListItem> list(InviteStatus status) {
+		return invites.findByStatus(status);
+	}
+
+	@Transactional
+	public void revoke(AppUser actor, UUID id) {
+		Invite invite = invites.findById(id).orElseThrow(() -> new NotFoundException("No invite " + id));
+		RolePolicy.checkCanInvite(actor.role(), invite.role());
+		if (invite.acceptedAt() != null) {
+			throw new ConflictException("The invite was already accepted");
+		}
+		if (invites.revoke(id)) {
+			audit.record(actor.id(), "invite.revoke", target(id), Map.of("email", invite.email()));
+		}
+	}
+
+	/** Public preview before sign-in: 404 if unknown, 410 if no longer usable. */
+	@Transactional(readOnly = true)
+	public Invite preview(String rawToken) {
+		Invite invite = findByToken(rawToken).orElseThrow(() -> new NotFoundException("Unknown invite"));
+		if (!invite.isPending(Instant.now())) {
+			throw new GoneException("This invite is " + invite.status(Instant.now()).name().toLowerCase(Locale.ROOT));
+		}
+		return invite;
+	}
+
+	@Transactional(readOnly = true)
+	public Optional<Invite> findPending(String rawToken) {
+		return findByToken(rawToken).filter(i -> i.isPending(Instant.now()));
+	}
+
+	@Transactional(readOnly = true)
+	public Optional<Invite> findPendingForEmail(String email) {
+		return invites.findOpenByEmail(normalize(email)).stream().filter(i -> i.isPending(Instant.now())).findFirst();
+	}
+
+	/** Marks the invite accepted by {@code user} and raises their role (never lowers it). */
+	@Transactional
+	public AppUser accept(Invite invite, AppUser user) {
+		if (!invites.accept(invite.id(), user.id())) {
+			throw new GoneException("This invite is no longer valid");
+		}
+		audit.record(user.id(), "invite.accept", target(invite.id()), Map.of("email", invite.email(), "role",
+				invite.role()));
+		return users.raiseRole(user, invite.role());
+	}
+
+	private void revokePendingFor(AppUser actor, String email) {
+		for (Invite old : invites.findOpenByEmail(email)) {
+			if (old.isPending(Instant.now()) && invites.revoke(old.id())) {
+				audit.record(actor.id(), "invite.revoke", target(old.id()), Map.of("email", email, "reason",
+						"replaced"));
+			}
+		}
+	}
+
+	private Optional<Invite> findByToken(String rawToken) {
+		return InviteToken.isWellFormed(rawToken) ? invites.findByToken(new InviteToken(rawToken)) : Optional.empty();
+	}
+
+	private static String normalize(String email) {
+		return email.strip().toLowerCase(Locale.ROOT);
+	}
+
+	private static String target(UUID id) {
+		return "invite:" + id;
+	}
+
+}

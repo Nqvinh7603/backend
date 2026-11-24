@@ -1,0 +1,75 @@
+package com.vinhnq.api.user.persistence;
+
+import com.vinhnq.api.shared.domain.PageResult;
+import com.vinhnq.api.user.domain.AppUser;
+import com.vinhnq.api.user.domain.GoogleProfile;
+import com.vinhnq.api.user.domain.Role;
+import com.vinhnq.api.user.domain.UserSearch;
+import com.vinhnq.api.user.domain.UserStatus;
+import java.util.Collection;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Repository;
+
+/** Persistence port for users: hides JPA entities behind domain records. */
+@Repository
+public class UserRepository {
+
+	private static final Sort RECENT_LOGIN_FIRST = Sort.by(Sort.Order.desc("lastLoginAt").nullsLast(),
+			Sort.Order.desc("id"));
+
+	private final AppUserJpaRepository jpa;
+
+	UserRepository(AppUserJpaRepository jpa) {
+		this.jpa = jpa;
+	}
+
+	public void upsert(GoogleProfile profile) {
+		jpa.upsert(profile.sub(), profile.email(), profile.name(), profile.avatarUrl());
+	}
+
+	public Optional<AppUser> findById(long id) {
+		return jpa.findById(id).map(AppUserEntity::toDomain);
+	}
+
+	public Optional<AppUser> findByGoogleSub(String sub) {
+		return jpa.findByGoogleSub(sub).map(AppUserEntity::toDomain);
+	}
+
+	public List<AppUser> findAllById(Collection<Long> ids) {
+		return ids.isEmpty() ? List.of() : jpa.findByIdIn(ids).stream().map(AppUserEntity::toDomain).toList();
+	}
+
+	public boolean existsActiveWithEmail(String email) {
+		return jpa.existsActiveWithEmail(email.toLowerCase(Locale.ROOT));
+	}
+
+	public void updateRole(long id, Role role) {
+		jpa.updateRole(id, role.name());
+	}
+
+	public void updateStatus(long id, UserStatus status) {
+		jpa.updateStatus(id, status.name());
+	}
+
+	public PageResult<AppUser> search(UserSearch search) {
+		Page<AppUserEntity> page = jpa.search(likePattern(search.query()), search.role(), search.status(),
+				PageRequest.of(search.page(), search.size(), RECENT_LOGIN_FIRST));
+		return new PageResult<>(page.map(AppUserEntity::toDomain).getContent(), search.page(), search.size(),
+				page.getTotalElements());
+	}
+
+	private static String likePattern(String query) {
+		if (query == null || query.isBlank()) {
+			return null;
+		}
+		String escaped = query.strip().toLowerCase(Locale.ROOT).replace("\\", "\\\\").replace("%", "\\%")
+			.replace("_", "\\_");
+		return "%" + escaped + "%";
+	}
+
+}
