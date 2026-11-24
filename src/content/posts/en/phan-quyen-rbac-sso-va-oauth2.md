@@ -11,16 +11,14 @@ tags: [rbac, permission-based-access, sso, oauth2, openid-connect]
 
 > **Backend security** series: [1. Encoding, hashing, encryption and signatures](/en/posts/ma-hoa-hash-va-chu-ky-so) · [2. Storing passwords and encrypting personal data](/en/posts/luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan) · [3. Web attacks and the OWASP Top 10](/en/posts/tan-cong-web-va-owasp-top-10) · [4. Authentication: sessions, cookies and JWT](/en/posts/xac-thuc-session-cookie-va-jwt) · **5. Authorization, SSO and OAuth2**
 
-Authentication answers "who are you"; authorization answers "what may you do, and to which data" — and the OWASP Top 10 (2021) puts **Broken Access Control** at number one. After this post you can pick an authorization model, assess a cookie-based SSO design, and tell OAuth2 from OpenID Connect; JWT structure is in [part 4](/en/posts/xac-thuc-session-cookie-va-jwt).
+Authentication answers "who are you"; authorization answers "what may you do, and to which data". The OWASP Top 10 (2021) puts **Broken Access Control** at number one. After this post you can pick an authorization model, assess a cookie-based SSO design, and tell OAuth2 from OpenID Connect; JWT structure is in [part 4](/en/posts/xac-thuc-session-cookie-va-jwt).
 
 :::summary
-- Plain RBAC checks roles in code: overlapping roles, role explosion, every access change needs a deploy.
-- Roles + permissions: code checks only permissions (`flights:create`); roles are data changed at runtime. The default for most backends.
+- Plain RBAC checks roles in code (overlapping roles, role explosion, every change needs a deploy). Default: code checks permissions (`flights:create`), roles are runtime data.
 - Trap #1: checking a permission but not ownership is an IDOR. Put `owner_id`/`tenant_id` in the query, return 404.
 - Permissions in the JWT: no DB call, but stale until the token expires. 5–15 minute access tokens, re-check sensitive actions.
 - SSO via a parent-domain cookie: one domain only, every subdomain inside the trust boundary. Standard answer: central IdP + OIDC.
-- OAuth2 is delegation (access token for the API); OIDC is authentication (ID token for the client). Never log in with an access token.
-- Authorization code + PKCE for every user-facing app; client credentials for service-to-service.
+- OAuth2 is delegation (access token), OIDC is authentication (ID token for login); user-facing apps: code + PKCE; service-to-service: client credentials.
 
 **Picture it:** an airport. Security checks your ID (authentication), the gate checks your boarding pass for this exact flight (object-level authorization), and the IdP is one check-in desk shared by every airline.
 :::
@@ -286,7 +284,7 @@ Large enterprises still use **SAML 2.0**: the same IdP idea, but exchanging sign
 
 :::tradeoff[SSO via a parent-domain cookie, or via a central IdP with OIDC]{level=senior}
 - **Parent-domain cookie + one app acting as auth server**: quick, no new component; limited to one parent domain, every subdomain inside the trust boundary, apps coupled to each other, logout and MFA are on you.
-- **IdP + OIDC**: works across domains, passwords in one place, MFA and social login configured centrally, standard logout; the price is running an IdP (it needs HA) or paying for one, and understanding the flows properly.
+- **IdP + OIDC**: works across domains, passwords in one place, MFA and social login configured centrally, standard logout. The price is running an IdP (it needs HA) or paying for one, and understanding the flows properly.
 Two internal apps with few users can live with the first; from three apps, or as soon as external users appear, go with an IdP.
 :::
 
@@ -315,7 +313,13 @@ Grant types (the ways a client asks for a token):
 - **Implicit** and **password** grants are deprecated (RFC 9700).
 
 :::til[OAuth 2.1 bundles the best practices: PKCE everywhere, no implicit or password grants]{level=mid}
-OAuth 2.1 (an IETF draft) adds no new concepts; it turns existing advice into the standard: PKCE is required for every client including confidential ones, the implicit and password grants are removed, redirect URIs must match exactly, refresh tokens for public clients must be rotated or sender-constrained, and bearer tokens never go in query strings.
+OAuth 2.1 (an IETF draft) adds no new concepts; it turns existing advice into the standard:
+
+- PKCE is required for every client, including confidential ones.
+- The implicit and password grants are removed.
+- Redirect URIs must match exactly.
+- Refresh tokens for public clients must be rotated or sender-constrained.
+- Bearer tokens never go in query strings.
 :::
 
 **Spring Boot 3**: a web app uses `.oauth2Login(...)`, an API is a resource server, service-to-service calls use `client_credentials`.
@@ -462,7 +466,7 @@ At the airport: the security checkpoint checks your ID, the gate checks your boa
 :::
 
 :::interview[What is RBAC and where does it fall short?]{level=junior}
-**Users are assigned roles and each feature allows some roles. Simple and easy to explain.**
+**Users are assigned roles and each feature allows some roles: simple and easy to explain.**
 
 It falls short with overlapping roles, role explosion when you need fine distinctions, and, if roles are checked directly in code, every access change needs a redeploy.
 :::
@@ -482,7 +486,7 @@ Granting a role a new right is a row of data rather than a deploy, and role expl
 :::
 
 :::interview[How does OAuth 2.0 differ from OpenID Connect?]{level=mid}
-**OAuth is delegation; OIDC is authentication built on OAuth. Use the ID token for login and the access token for API calls.**
+**OAuth is delegation and OIDC is authentication built on OAuth: use the ID token for login and the access token for API calls.**
 
 OAuth: a client calls an API on a user's behalf with limited scope, and gets an access token meant for the resource server. OIDC adds the `openid` scope and an ID token (a JWT) telling the client who the user is.
 :::
@@ -494,12 +498,12 @@ The code can leak through a malicious app registering the same URL scheme, or th
 :::
 
 :::interview[In `oauth2Login`, how do `OAuth2UserService` and `OidcUserService` differ? What do `state` and `nonce` protect against?]{level=mid}
-**If the scope contains `openid`, Spring takes the OIDC path: it validates the ID token and calls `OidcUserService`, and the principal is an `OidcUser`. Without `openid` (GitHub), it calls `DefaultOAuth2UserService`, reads attributes from the user-info endpoint, and the principal is an `OAuth2User`. `state` protects the callback against CSRF; `nonce` ties the ID token to this particular login to stop replay.**
+**With `openid` in the scope Spring takes the OIDC path (`OidcUserService`, principal `OidcUser`), otherwise `DefaultOAuth2UserService` (principal `OAuth2User`); `state` stops CSRF, `nonce` stops replay.**
 
 - To save or update a local user you must customise **both** services (`.userService(...)` and `.oidcUserService(...)`); change only one and the other provider quietly takes the default path.
-- OIDC has standard claims (`sub`, `email`, `email_verified`, `name`); plain OAuth2 differs per provider (GitHub: `id`, `login`, and `email` may be `null`). The local identity key is the pair `(registrationId, sub/id)`, not the email.
-- `state`: Spring generates it, keeps it in the session and compares it when Google redirects back; without it an attacker can feed the victim their own `code` and the victim ends up logged into the attacker's account.
-- `nonce`: Spring sends it in the request, the IdP copies it into the ID token, Spring compares it; a captured ID token can't be replayed into another session.
+- The OIDC path validates the ID token and has standard claims (`sub`, `email`, `email_verified`, `name`). The plain OAuth2 path (GitHub) reads attributes from the user-info endpoint and differs per provider (GitHub: `id`, `login`, and `email` may be `null`). The local identity key is the pair `(registrationId, sub/id)`, not the email.
+- `state` protects the callback against CSRF: Spring generates it, keeps it in the session and compares it when Google redirects back. Without it an attacker can feed the victim their own `code` and the victim ends up logged into the attacker's account.
+- `nonce` ties the ID token to this particular login: Spring sends it in the request, the IdP copies it into the ID token, Spring compares it. A captured ID token can't be replayed into another session.
 :::
 
 ### Senior
@@ -519,7 +523,7 @@ In the token there's no DB call, but tokens grow and permissions only update whe
 :::interview[Assess an SSO design based on a parent-domain cookie.]{level=senior}
 **It works because a `Domain=domain.com` cookie reaches every subdomain, but the trust boundary is too wide and it doesn't scale.**
 
-Every subdomain can read and overwrite the token (subdomain takeover, cookie tossing), it doesn't extend to other domains, the apps are coupled through a shared DB and an app doubling as auth server, and logout and MFA are home-made. The standard design: a central IdP, OIDC authorization code + PKCE, a host-only session per app, back-channel logout.
+Every subdomain can read and overwrite the token (subdomain takeover, cookie tossing). It doesn't extend to other domains; the apps are coupled through a shared DB and an app doubling as auth server, and logout and MFA are home-made. The standard design: a central IdP, OIDC authorization code + PKCE, a host-only session per app, back-channel logout.
 :::
 
 :::interview[What does logout involve in an SSO system?]{level=senior}
@@ -529,20 +533,20 @@ Ending an app session without ending the IdP session just signs the user straigh
 :::
 
 :::interview[A user signs in with Google, and next time with GitHub using the same email. Should you merge the two accounts by email automatically?]{level=senior}
-**Don't merge automatically on email alone. An email from a provider may be unverified, or the provider may let users set any email; blind merging lets an attacker create an account at a lax provider with the victim's email and take over the account.**
+**Don't merge automatically on email alone.**
 
-- Identity is `(provider, sub)`. Email is just an attribute and can change.
+- Identity is `(provider, sub)`; email is just an attribute and can change. An email from a provider may be unverified, or the provider may let users set any email. Blind merging lets an attacker create an account at a lax provider with the victim's email and take over the account.
 - Only consider linking when the provider asserts `email_verified = true` **and** you trust that provider (Google for Gmail addresses, yes; many others, no). GitHub doesn't return `email_verified` in user info; you must call its emails API and check `verified`.
-- Safest: link **explicitly** while the user is already signed in (a "Connected accounts" page), or require confirmation by email or the old password before merging.
-- Audit every link and allow unlinking.
+- Safest: link **explicitly** while the user is already signed in (a "Connected accounts" page), or require confirmation by email or the old password before merging. Audit every link and allow unlinking.
 :::
 
 :::interview[With `oauth2Login`, where is the provider's access token kept? What goes wrong with 3 instances?]{level=senior}
-**By default Boot creates an `InMemoryOAuth2AuthorizedClientService`: tokens live in each JVM's memory, not in the session or a cookie. A restart loses them and other instances can't see them, so calling the provider's API with an `OAuth2AuthorizedClient` fails when the load balancer sends the request to another node.**
+**By default Boot creates an `InMemoryOAuth2AuthorizedClientService`: tokens live in each JVM's memory, not in the session or a cookie.**
+
+A restart loses them and other instances can't see them, so calling the provider's API with an `OAuth2AuthorizedClient` fails when the load balancer sends the request to another node.
 
 - The `SecurityContext` (principal) is in the HTTP session; the provider's token is in the default `OAuth2AuthorizedClientRepository`, which wraps the in-memory service above. Two different places.
-- If the app only needs sign-in (it never calls the provider's API afterwards), this doesn't matter.
-- If it does call the provider: use `JdbcOAuth2AuthorizedClientService` (table `oauth2_authorized_client`), or `HttpSessionOAuth2AuthorizedClientRepository` with Spring Session on Redis/JDBC.
+- If the app only needs sign-in (it never calls the provider's API afterwards), this doesn't matter. If it does call the provider: use `JdbcOAuth2AuthorizedClientService` (table `oauth2_authorized_client`), or `HttpSessionOAuth2AuthorizedClientRepository` with Spring Session on Redis/JDBC.
 - Tokens in a DB are secrets: encrypt the column, and request minimal scopes so a leaked token does little harm.
 :::
 

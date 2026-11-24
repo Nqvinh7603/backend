@@ -14,8 +14,7 @@ tags: [acid, isolation-level, mvcc, optimistic-locking, deadlock, skip-locked]
 Code that works with one user can still break when two requests touch the same row: it oversells stock, money vanishes when two wallet top-ups run at once, a job runs twice. After this post you'll know how to keep data correct (atomic updates, locks, versions, unique constraints) and how to retry properly; examples were run on MySQL 8.4 (InnoDB), with notes where PostgreSQL differs. Read [Indexes and query performance](/en/posts/database-phan-3) first: InnoDB locks **index records**, so you need indexes to see why a single `UPDATE` can lock a whole table.
 
 :::summary
-- ACID in InnoDB: the undo log gives atomicity, the redo log (WAL) gives durability, locks + MVCC give isolation.
-- MySQL's REPEATABLE READ does **not** stop lost updates or write skew; PostgreSQL RR stops lost updates (errors so you retry), and only SERIALIZABLE (SSI) stops write skew.
+- MySQL's REPEATABLE READ does **not** stop lost updates or write skew; PostgreSQL RR stops lost updates (errors for retry); only SERIALIZABLE (SSI) stops write skew.
 - Fixing lost updates: `SET x = x + ?`, a condition in `WHERE`, `FOR UPDATE`, or a `version` column.
 - InnoDB locks every index record it scans: an `UPDATE` without an index can lock the whole table, and RR gap locks cause puzzling deadlocks.
 - "Create it if it doesn't exist" must rely on a **unique constraint**, not `SELECT ... FOR UPDATE`.
@@ -356,7 +355,7 @@ UPDATE job SET status = 'RUNNING' WHERE id IN (...);
 COMMIT;
 ```
 
-The full version (a `locked_until` lease for workers that die mid-job, a sweeper that returns expired work to the queue, a partial index over waiting rows only) is in the "database as a queue" section of [Message brokers and how to choose one](/en/posts/message-broker-va-cach-chon).
+The full version is in the "database as a queue" section of [Message brokers and how to choose one](/en/posts/message-broker-va-cach-chon). It adds a `locked_until` lease for workers that die mid-job, a sweeper that returns expired work to the queue, and a partial index over waiting rows only.
 
 ::::deep[Job queue in the database or a message broker]
 :::tradeoff[A job queue in the database (`SKIP LOCKED`) vs a message broker]{level=senior}
@@ -377,7 +376,10 @@ Prevention:
 3. Index the `WHERE` of `UPDATE`/`DELETE` so fewer rows get locked.
 4. **Retry** a bounded number of times: deadlocks are normal in a concurrent system, not a bug you can fully eliminate. See the latest one with `SHOW ENGINE INNODB STATUS`.
 
-[Airline booking: holding seats when many people book at once](/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi) applies these ideas to a real problem: a deadlock from locking seats in the order the customer clicked (fixed with a fixed `ORDER BY`), the `SKIP LOCKED` trap that reports sold out while seats remain, and a conditional update for the seat counter with no prior lock.
+[Airline booking: holding seats when many people book at once](/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi) applies these ideas to a real problem:
+- a deadlock from locking seats in the order the customer clicked (fixed with a fixed `ORDER BY`);
+- the `SKIP LOCKED` trap that reports sold out while seats remain;
+- a conditional update for the seat counter with no prior lock.
 
 ### 3.4. MVCC: readers don't block writers
 
@@ -390,7 +392,7 @@ Prevention:
 A long-running transaction keeps an old snapshot alive, so the undo log (MySQL, watch *history list length*) or dead tuples (Postgres) can't be cleaned up. Tables bloat and every query slows down. A batch job holding a transaction for 2 hours, or a console session that ran `BEGIN` and went to lunch, both cause it.
 :::
 
-MVCC internals (undo log, read view, purge, measured history list length) and the comparison with PostgreSQL are in [Transactions from the inside](/en/posts/transaction-ben-trong-mvcc-undo-log); how to find and fix transactions left open too long is in [Harmful transactions](/en/posts/transaction-gay-hai-va-cach-tim).
+MVCC internals (undo log, read view, purge, measured history list length) and the comparison with PostgreSQL are in [Transactions from the inside](/en/posts/transaction-ben-trong-mvcc-undo-log). How to find and fix transactions left open too long is in [Harmful transactions](/en/posts/transaction-gay-hai-va-cach-tim).
 
 ### 3.5. Check-then-insert and gap locks
 
@@ -462,7 +464,7 @@ Rule: the retry loop sits **outside** the transaction boundary, bounded, with ra
 
 ### 3.7. Advisory locks: locking by name
 
-**Key idea:** when the thing to lock is a "task" rather than a row (only one instance runs the 2 a.m. reconciliation job, only one request builds customer 42's report), the database has built-in advisory locks by name.
+**Key idea:** when the thing to lock is a "task" rather than a row, the database has built-in advisory locks by name. Examples: only one instance runs the 2 a.m. reconciliation job, only one request builds customer 42's report.
 
 ::::deep[Advisory locks in MySQL and PostgreSQL]
 :::til[Databases have built-in advisory locks for locking by name, no table needed]{level=senior}
@@ -472,7 +474,7 @@ Rule: the retry loop sits **outside** the transaction boundary, bounded, with ra
 :::
 ::::
 
-When the work to lock isn't inside a DB transaction (calling an external API, a job across many pods), people reach for a Redis lock. The "When you don't need a Redis lock" section of [Reviewing a Redis distributed lock](/en/posts/redis-distributed-lock-review) compares Redis locks with database mechanisms (conditional statements, optimistic locks, `FOR UPDATE`, advisory locks) and shows when Redis is really needed.
+When the work to lock isn't inside a DB transaction (calling an external API, a job across many pods), people reach for a Redis lock. The "When you don't need a Redis lock" section of [Reviewing a Redis distributed lock](/en/posts/redis-distributed-lock-review) compares Redis locks with database mechanisms: conditional statements, optimistic locks, `FOR UPDATE`, advisory locks. It shows when Redis is really needed.
 
 ## Exercises
 
@@ -489,7 +491,7 @@ UPDATE product SET stock = stock - 1 WHERE id = :id AND stock >= 1;
 
 Tested: the first purchase gets affected rows = 1, the second gets 0. In Java, `int updated = repo.decrementStock(id)`; if `updated == 0`, return "sold out". The `UPDATE` takes an X lock on the row, so requests serialize right on that row with no separate `SELECT ... FOR UPDATE`. Add `CHECK (stock >= 0)` as a last safety net. At very large scale one "hot" row becomes a bottleneck; only then do you need Redis `DECR` or splitting stock into several rows (buckets).
 
-The same conditional-update trick makes handlers idempotent: in the auto-cancel ride case study in [Redis: choosing data structures](/en/posts/redis-cau-truc-du-lieu-thuc-te), the cancel is `UPDATE ride SET status = 'CANCELLED' WHERE id = ? AND status = 'WAITING'`, so a duplicate worker, or one racing a driver who just accepted, simply gets 0 rows.
+The same conditional-update trick makes handlers idempotent. In the auto-cancel ride case study in [Redis: choosing data structures](/en/posts/redis-cau-truc-du-lieu-thuc-te), the cancel is `UPDATE ride SET status = 'CANCELLED' WHERE id = ? AND status = 'WAITING'`. A duplicate worker, or one racing a driver who just accepted, simply gets 0 rows.
 ::::
 
 ### Exercise 2: A job queue with many workers
@@ -559,7 +561,7 @@ Optimistic retries on conflict; it fits rare conflicts and state that spans seve
 :::interview[What is a deadlock and how do you prevent it?]{level=mid}
 **Two or more transactions wait for each other's locks in a cycle; InnoDB detects it and rolls one back (error 1213).**
 
-For example, T1 holds A and waits for B, T2 holds B and waits for A. Prevent it by locking in a consistent order, keeping transactions short, indexing the `WHERE` of `UPDATE`/`DELETE` so fewer rows are locked, and always having a bounded retry around the transaction, because deadlocks can't be eliminated entirely.
+For example, T1 holds A and waits for B, T2 holds B and waits for A. Prevent it by locking in a consistent order, keeping transactions short, and indexing the `WHERE` of `UPDATE`/`DELETE` so fewer rows are locked. Always have a bounded retry around the transaction, because deadlocks can't be eliminated entirely.
 :::
 
 :::interview[What is `FOR UPDATE SKIP LOCKED` for?]{level=mid}
@@ -569,7 +571,7 @@ Each worker locks a batch of ready rows and skips rows another worker already lo
 :::
 
 :::interview[Does READ UNCOMMITTED really allow dirty reads on PostgreSQL and MySQL?]{level=mid}
-**MySQL InnoDB does: other transactions see uncommitted data. PostgreSQL doesn't: it accepts the syntax but behaves exactly like READ COMMITTED. Oracle doesn't offer this level at all.**
+**MySQL InnoDB does (other transactions see uncommitted data); PostgreSQL doesn't, it accepts the syntax but behaves exactly like READ COMMITTED; Oracle doesn't offer this level at all.**
 
 The SQL standard only says which anomalies each level may allow; it doesn't force a database to allow them. SQL Server at READ UNCOMMITTED (`NOLOCK`) can even skip or double-read rows when a page splits mid-scan. Under MVCC, RU isn't meaningfully faster than RC either, so there's almost no reason to use it in a business system.
 :::

@@ -12,14 +12,13 @@ tags: [spring-aop, proxy, bean-post-processor, aspectj, pointcut]
 Bài này giải thích `@Transactional`, `@Async`, `@Cacheable` hay một aspect log tự viết thực sự chạy thế nào: ai tạo proxy, lúc nào, và advice nào chạy trước. Đọc xong, bạn viết được aspect đúng, đoán được thứ tự khi nhiều aspect cùng khớp, và chẩn đoán được vì sao một aspect "không chạy". Nên đọc trước phần proxy và vòng đời bean trong [IoC và Dependency Injection](/posts/ioc-va-dependency-injection).
 
 :::summary
-- AOP tách việc lặp lại ở nhiều nơi (log, transaction, phân quyền, đo thời gian) ra một **aspect**; Spring cài nó bằng **proxy** bọc ngoài bean.
-- Proxy được tạo trong `postProcessAfterInitialization` của một **BeanPostProcessor** (`AnnotationAwareAspectJAutoProxyCreator`). Không có BPP thì không có AOP.
+- AOP tách việc lặp lại ở nhiều nơi (log, transaction, phân quyền, đo thời gian) ra một **aspect**; Spring cài bằng **proxy** bọc ngoài bean.
 - Spring AOP chỉ chặn **lời gọi method đi qua proxy**: không chặn `this.method()`, method `private`/`final`/`static`, constructor hay field.
 - Trong một aspect: `@Around` (trước) → `@Before` → method → `@AfterReturning`/`@AfterThrowing` → `@After` → `@Around` (sau). Giữa các aspect: `@Order` nhỏ hơn bọc ngoài cùng.
-- BFPP sửa **định nghĩa** bean trước khi tạo; BPP sửa hoặc thay **instance** sau khi tạo.
-- Bẫy số 1: bean bị inject vào một BPP được tạo quá sớm, trước bộ tạo proxy, nên **mất** mọi aspect mà không báo lỗi (chỉ có một dòng WARN).
+- BFPP sửa **định nghĩa** bean trước khi tạo; **BeanPostProcessor** (BPP) sửa hoặc thay **instance** sau khi tạo: proxy sinh ra trong `postProcessAfterInitialization` của `AnnotationAwareAspectJAutoProxyCreator`.
+- Bẫy số 1: bean inject vào BPP bị tạo sớm, trước bộ tạo proxy, nên **mất** mọi aspect, chỉ có một dòng WARN.
 
-**Hình dung:** proxy là lễ tân đứng trước phòng làm việc: khách gọi qua lễ tân thì được ghi sổ, kiểm thẻ, bấm giờ; người trong phòng tự nói chuyện với nhau thì lễ tân không biết.
+**Hình dung:** proxy là lễ tân đứng trước phòng làm việc: khách gọi qua lễ tân thì được ghi sổ, kiểm thẻ, bấm giờ. Người trong phòng tự nói chuyện với nhau thì lễ tân không biết.
 :::
 
 **Sơ đồ tóm tắt:**
@@ -197,7 +196,7 @@ Chạy thật trên Spring 7.0.10 (một aspect có đủ `@Around`, `@Before`, 
   [2] timing around: after
 ```
 
-Chọn advice **yếu nhất đủ dùng**: cần đọc kết quả thì `@AfterReturning`, đừng dùng `@Around` chỉ để log. `@Around` mạnh nhưng dễ quên `proceed()` hay nuốt exception.
+Chọn advice **yếu nhất đủ dùng**: cần đọc kết quả thì `@AfterReturning`, đừng dùng `@Around` chỉ để log. `@Around` làm được nhiều nhất nhưng dễ quên `proceed()` hay nuốt exception.
 
 :::til[Từ Spring 5.2.7, `@After` chạy sau `@AfterReturning` trong cùng aspect]{level=mid}
 Trước 5.2.7, trong cùng một aspect `@After` có thể chạy trước `@AfterReturning`, ngược với trực giác "finally chạy cuối". Spring đã đổi để khớp ngữ nghĩa của AspectJ: `@After` luôn chạy sau `@AfterReturning`/`@AfterThrowing` của cùng aspect. Tài liệu hay bài viết cũ có thể in thứ tự khác.
@@ -224,7 +223,9 @@ Giống búp bê lồng nhau: số nhỏ là con búp bê ngoài cùng. Áp vào
 - Aspect kiểm quyền nên ở ngoài cùng để không mở transaction hay chạm cache cho request bị từ chối.
 
 :::pitfall[Aspect retry nằm trong `@Transactional` nên lần thử lại vô ích]{level=senior}
-Aspect `@Retryable` tự viết không có `@Order`, method service có `@Transactional`. Cả hai cùng thứ tự thấp nhất nên thứ tự không xác định; khi retry nằm trong, exception đầu tiên (ví dụ deadlock) thường đã làm hỏng transaction: database tự rollback khi chọn nạn nhân deadlock, và proxy của repository (cũng `@Transactional`) đánh dấu rollback-only. Lần thử sau chạy trên cùng transaction hỏng, commit ném `UnexpectedRollbackException`. Sửa: đặt `@Order(Ordered.HIGHEST_PRECEDENCE)` hoặc một số nhỏ cho aspect retry, và kiểm bằng test có lỗi giả ở lần gọi đầu.
+Aspect `@Retryable` tự viết không có `@Order`, method service có `@Transactional`. Cả hai cùng thứ tự thấp nhất nên thứ tự không xác định. Khi retry nằm trong, exception đầu tiên (ví dụ deadlock) thường đã làm hỏng transaction. Lý do: database tự rollback khi chọn nạn nhân deadlock, và proxy của repository (cũng `@Transactional`) đánh dấu rollback-only. Lần thử sau chạy trên cùng transaction hỏng, commit ném `UnexpectedRollbackException`.
+
+Sửa: đặt `@Order(Ordered.HIGHEST_PRECEDENCE)` hoặc một số nhỏ cho aspect retry, và kiểm bằng test có lỗi giả ở lần gọi đầu.
 :::
 
 ## 5. Proxy: JDK hay CGLIB, và những gì proxy không chặn được
@@ -380,7 +381,7 @@ Chỉ một vòng advice: `audit()` gọi qua `this` không đi qua proxy.
 ::::
 
 :::pitfall[Bean bị inject vào BeanPostProcessor mất aspect mà không báo lỗi]{level=senior}
-BPP được tạo **trước** bean thường. Nếu BPP của bạn (đặc biệt khi nó `PriorityOrdered`) inject một service, service đó bị tạo sớm, lúc bộ tạo proxy AOP chưa đăng ký, nên không bao giờ được bọc: `@Transactional`, `@Async`, aspect của bạn đều im lặng không chạy. Dấu hiệu duy nhất là một dòng WARN lúc khởi động: `Bean 'auditService' ... is not eligible for getting processed by all BeanPostProcessors (for example: not eligible for auto-proxying)`. Sửa: khai báo BPP bằng method `@Bean static`, không inject bean nghiệp vụ vào BPP; nếu cần thì inject `ObjectProvider<T>` và lấy lúc dùng.
+BPP được tạo **trước** bean thường. Nếu BPP của bạn (đặc biệt khi nó `PriorityOrdered`) inject một service, service đó bị tạo sớm, lúc bộ tạo proxy AOP chưa đăng ký. Service đó không bao giờ được bọc: `@Transactional`, `@Async`, aspect của bạn đều im lặng không chạy. Dấu hiệu duy nhất là một dòng WARN lúc khởi động: `Bean 'auditService' ... is not eligible for getting processed by all BeanPostProcessors (for example: not eligible for auto-proxying)`. Sửa: khai báo BPP bằng method `@Bean static`, không inject bean nghiệp vụ vào BPP; nếu cần thì inject `ObjectProvider<T>` và lấy lúc dùng.
 :::
 
 ## 8. Khi nào tự viết BPP, khi nào viết aspect
@@ -471,8 +472,10 @@ Sửa:
 ### Junior
 
 :::interview[AOP là gì? Kể các khái niệm aspect, pointcut, advice, join point.]{level=junior}
-**AOP tách việc cắt ngang nhiều nơi (log, transaction, phân quyền) ra khỏi code nghiệp vụ: aspect là module chứa nó, pointcut chọn chỗ áp, advice là code chạy ở đó, join point là điểm có thể chen vào (với Spring AOP: thực thi method).**
+**AOP tách việc cắt ngang nhiều nơi (log, transaction, phân quyền) ra khỏi code nghiệp vụ.**
 
+Aspect là module chứa việc đó; pointcut chọn chỗ áp; advice là code chạy ở đó.
+Join point là điểm có thể chen vào (với Spring AOP: thực thi method).
 Spring cài AOP bằng proxy bọc bean, nên chỉ lời gọi đi qua proxy mới có advice. `@Transactional`, `@Cacheable`, `@Async`, `@PreAuthorize` đều là ứng dụng của cơ chế này.
 :::
 
@@ -485,32 +488,39 @@ Spring cài AOP bằng proxy bọc bean, nên chỉ lời gọi đi qua proxy m�
 ### Mid
 
 :::interview[Các loại advice chạy theo thứ tự nào? Khi nào dùng `@Around`?]{level=mid}
-**Trong một aspect: `@Around` (trước) → `@Before` → method → `@AfterReturning` hoặc `@AfterThrowing` → `@After` → `@Around` (sau). Dùng `@Around` khi cần quyết định có gọi method không, đổi tham số hoặc kết quả, hay đo bao trọn.**
+**Trong một aspect: `@Around` (trước) → `@Before` → method → `@AfterReturning` hoặc `@AfterThrowing` → `@After` → `@Around` (sau).**
 
+Dùng `@Around` khi cần quyết định có gọi method không, đổi tham số hoặc kết quả, hay đo bao trọn.
 `@AfterThrowing` không nuốt được exception; `@After` chạy như `finally`. Với `@Around`, luôn `return pjp.proceed()`; quên `return` là người gọi nhận `null`, method trả kiểu nguyên thuỷ thì nổ `AopInvocationException`.
 :::
 
 :::interview[Hai aspect cùng khớp một method, cái nào chạy trước?]{level=mid}
-**Aspect có `@Order` nhỏ hơn bọc ngoài: chạy phần "trước" sớm nhất và phần "sau" muộn nhất. Không đặt thứ tự thì thứ tự là không xác định.**
+**Aspect có `@Order` nhỏ hơn bọc ngoài: chạy phần "trước" sớm nhất và phần "sau" muộn nhất.**
 
+Không đặt thứ tự thì thứ tự là không xác định.
 Advisor của `@Transactional` mặc định có thứ tự thấp nhất (`LOWEST_PRECEDENCE`). Aspect kiểm quyền nên ở ngoài cùng; aspect retry phải ở ngoài transaction để mỗi lần thử là transaction mới.
 :::
 
 :::interview[Spring AOP khác AspectJ thế nào?]{level=mid}
-**Spring AOP gắn aspect lúc chạy bằng proxy, chỉ cho bean và chỉ cho lời gọi method qua proxy. AspectJ gắn vào bytecode (compile time hoặc load time), chặn được cả constructor, field, method private và lời gọi nội bộ.**
+**Spring AOP gắn aspect lúc chạy bằng proxy, chỉ cho bean và chỉ cho lời gọi method qua proxy.**
 
+AspectJ gắn vào bytecode (compile time hoặc load time), chặn được cả constructor, field, method private và lời gọi nội bộ.
 Spring dùng cú pháp pointcut và annotation của AspectJ (`@Aspect`, `@Around`) nhưng không dùng weaver của nó. Chuyển sang AspectJ khi thật sự cần chặn self-invocation hoặc object không phải bean, chấp nhận thêm agent/plugin build.
 :::
 
 :::interview[JDK dynamic proxy và CGLIB khác nhau thế nào? Spring Boot mặc định dùng gì?]{level=mid}
-**JDK proxy implement cùng interface với bean, nên chỉ inject được theo interface. CGLIB tạo lớp con lúc chạy, không cần interface nhưng không override được method `final`/`private`. Spring Boot mặc định CGLIB (`spring.aop.proxy-target-class=true`).**
+**JDK proxy implement interface của bean, CGLIB tạo lớp con lúc chạy; Spring Boot mặc định CGLIB (`spring.aop.proxy-target-class=true`).**
 
+JDK proxy implement cùng interface với bean, nên chỉ inject được theo interface.
+CGLIB không cần interface nhưng không override được method `final`/`private`.
 Spring Framework thuần (không Boot) dùng JDK proxy nếu bean có interface. Hệ quả của CGLIB: `getClass()` trả `OrderService$$SpringCGLIB$$0`, và constructor của lớp gốc không chạy hai lần nhờ Objenesis.
 :::
 
 :::interview[BeanPostProcessor và BeanFactoryPostProcessor khác nhau thế nào? Cho ví dụ.]{level=mid}
-**BFPP chạy trước khi tạo bean, sửa `BeanDefinition` (ví dụ `PropertySourcesPlaceholderConfigurer` thay `${...}`, `ConfigurationClassPostProcessor` xử lý `@Configuration`). BPP chạy cho từng instance sau khi tạo, có thể thay bằng proxy (ví dụ auto-proxy creator của AOP, `AutowiredAnnotationBeanPostProcessor`).**
+**BFPP chạy trước khi tạo bean và sửa `BeanDefinition`; BPP chạy cho từng instance sau khi tạo và có thể thay bằng proxy.**
 
+Ví dụ BFPP: `PropertySourcesPlaceholderConfigurer` thay `${...}`, `ConfigurationClassPostProcessor` xử lý `@Configuration`.
+Ví dụ BPP: auto-proxy creator của AOP, `AutowiredAnnotationBeanPostProcessor`.
 `@ConfigurationProperties` được bind bởi một **BPP** (`ConfigurationPropertiesBindingPostProcessor`), không phải BFPP như một số tài liệu ghi. Method `@Bean` trả BFPP phải là `static`, nếu không class `@Configuration` bị tạo quá sớm.
 :::
 
@@ -525,18 +535,18 @@ Trên Spring 7.0.10, BPP tự viết thấy bean trước `@PostConstruct`, vì 
 :::interview[Một aspect hoặc `@Transactional` "không chạy". Bạn kiểm tra những gì?]{level=senior}
 **Kiểm lần lượt: lời gọi có đi qua proxy không, method có chặn được không, pointcut có khớp không, bean có được bọc không, và thứ tự với aspect khác.**
 
-- Self-invocation (`this.x()`), hoặc object tự `new` chứ không phải bean.
-- Method `private`/`final`/`static`, class `final`.
+- Self-invocation (`this.x()`), object tự `new` chứ không phải bean, method `private`/`final`/`static`, class `final`.
 - Pointcut sai package/annotation (annotation thiếu `@Retention(RUNTIME)`).
-- `AopUtils.isAopProxy(bean)` trả `false`: tìm WARN "not eligible for auto-proxying" (bean bị inject vào BPP).
-- Starter AOP thiếu hoặc aspect không phải bean (`@Aspect` không kèm `@Component`).
+- `AopUtils.isAopProxy(bean)` trả `false`: tìm WARN "not eligible for auto-proxying" (bean bị inject vào BPP); hoặc thiếu starter AOP, aspect không phải bean (`@Aspect` không kèm `@Component`).
 - Có chạy nhưng sai thứ tự: in thứ tự advisor, đặt `@Order`.
 :::
 
 :::interview[Bạn cần retry khi gặp deadlock cho một method `@Transactional`. Đặt retry ở đâu?]{level=senior}
 **Ở ngoài transaction: aspect retry có độ ưu tiên cao hơn advisor transaction (`@Order` nhỏ), hoặc gọi method transactional từ một bean khác có vòng retry.**
 
-Retry nằm trong transaction là vô ích: sau exception đầu tiên transaction thường đã hỏng (DB rollback nạn nhân deadlock, repository đánh dấu rollback-only), lần thử sau chạy trên transaction đó và commit ném `UnexpectedRollbackException`. Kèm backoff ngẫu nhiên, giới hạn số lần, chỉ retry lỗi tạm thời (deadlock, lock timeout), và method phải idempotent hoặc toàn bộ nằm trong một transaction.
+Retry nằm trong transaction là vô ích: sau exception đầu tiên transaction thường đã hỏng (DB rollback nạn nhân deadlock, repository đánh dấu rollback-only).
+Lần thử sau chạy trên transaction đó và commit ném `UnexpectedRollbackException`.
+Kèm backoff ngẫu nhiên, giới hạn số lần, chỉ retry lỗi tạm thời (deadlock, lock timeout), và method phải idempotent hoặc toàn bộ nằm trong một transaction.
 :::
 
 ## Từ vựng tiếng Anh

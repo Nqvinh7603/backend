@@ -11,20 +11,20 @@ tags: [data-modeling, er-diagram, seat-inventory, overbooking, composite-index]
 
 > **Airline booking database** series: **1. Flights, seats and overbooking** · [2. Holding seats under concurrency](/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi) · [3. Bookings, ledger and history](/en/posts/dat-ve-may-bay-booking-ledger-lich-su)
 
-Selling airline tickets packs most of the hard parts of data modelling into one small domain: reference data, a scarce resource people fight over (seats), an odd business rule (selling more seats than exist), money and audit. This post goes from v1 to v2, explains why each decision was made, fixes a few common mistakes, and runs the SQL on PostgreSQL 16 (the MySQL 8.4 differences were run too). [Part 2](/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi) covers holding seats when many people book at once, [part 3](/en/posts/dat-ve-may-bay-booking-ledger-lich-su) covers bookings, tickets, double-entry money and history; the general process is in [The data modeling process](/en/posts/quy-trinh-data-modeling-va-table-template).
+Selling airline tickets packs most of the hard parts of data modelling into one small domain: reference data, seats (a scarce resource), selling more seats than exist, money and audit. This post follows the course from v1 to v2, explains why each decision was made and fixes a few mistakes in the original notes. The SQL runs on PostgreSQL 16 (the MySQL 8.4 differences were run too).
+
+[Part 2](/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi) covers holding seats when many people book at once, [part 3](/en/posts/dat-ve-may-bay-booking-ledger-lich-su) covers bookings, tickets, double-entry money and history; the general process is in [The data modeling process](/en/posts/quy-trinh-data-modeling-va-table-template).
 
 Read first: [normalization](/en/posts/database-phan-2), [indexes and EXPLAIN](/en/posts/database-phan-3), [transactions and locking](/en/posts/transaction-isolation-locking).
 
 :::summary
-- Write each relationship as a sentence with its cardinality and read it **both ways**; the reverse direction is where mistakes show (a round-trip booking belongs to two flights).
-- One relationship rests on one column: a flight has two foreign keys to airports (departure and arrival).
+- Write each relationship as a sentence with its cardinality, read **both ways**; one relationship, one column (a flight has two foreign keys to airports).
 - Store flight times as absolute instants (`timestamptz`/UTC) and keep the IANA zone on the airport table.
-- Seat inventory: one row per seat (seat selection, contention spread out, no overbooking) or a counter per class (overbooking works, but one hot row). Real airlines combine both.
-- Correct overbooking: `sell_limit = floor(capacity × (1 + rate))`, accept `q` seats when `booked + q ≤ sell_limit`, right in the `UPDATE`'s `WHERE`.
-- Trap #1: the common `booked < total × rate` checks the count **before** adding the new booking, so a group pushes sales past the limit.
+- Seat inventory: one row per seat (seat selection, no overbooking) or a counter per class (overbooking works, one hot row); real airlines combine both.
+- Overbooking: `sell_limit = floor(capacity × (1 + rate))`, accept `q` seats when `booked + q ≤ sell_limit` in the `UPDATE`'s `WHERE`. The original formula checks **before** adding, so it oversells.
 - Design indexes from queries: equality columns first, the range column last; PostgreSQL doesn't index foreign keys for you.
 
-**Picture it:** a counter is a standing-room ticket booth that only counts heads; one row per seat is a theatre with a seating chart, where you can pick a seat but can never sell the same seat twice.
+**Picture it:** a counter is a standing-room ticket booth that only counts heads. One row per seat is a theatre with a seating chart, where you can pick a seat but can never sell the same seat twice.
 :::
 
 ::::sheet
@@ -111,7 +111,7 @@ The system must: search flights, show the seat map, book one-way or round trip f
 **Key idea:** write each relationship as **subject + verb + object + cardinality** (cardinality = "one" or "many"), and read it in both directions. Only draw the line when both sentences are true.
 
 - **One relationship rests on one column.** A flight has two relationships with airports (departure, arrival), so it has two foreign keys, two sentences and two lines on the diagram. Collapsing them into "a flight relates to airports" loses information.
-- **Reading the reverse direction is where mistakes show up.** v1 said "a flight has many bookings, a booking belongs to one flight"; the reverse sentence breaks as soon as there's a round trip, because a round-trip booking belongs to **two** flights.
+- **Reading the reverse direction is where mistakes show up.** v1 said "a flight has many bookings, a booking belongs to one flight". The reverse sentence breaks as soon as there's a round trip, because a round-trip booking belongs to **two** flights.
 
 ::::deep[Two-way relationship sentences for the whole model]
 | Forward sentence | Reverse sentence | Conclusion |
@@ -169,7 +169,7 @@ erDiagram
 | Changing a booking | Overwrite | A `version` column + a `booking_history` table | Optimistic locking and history |
 
 :::pitfall[Storing flight times without a time zone breaks routes that cross zones]{level=mid}
-A Hanoi–Tokyo flight leaves at 08:00 Hanoi time (UTC+7) and lands at 15:00 Tokyo time (UTC+9). Store both as `timestamp without time zone` (or MySQL `DATETIME`) in local time and `arrival_time - departure_time` gives 7 hours instead of 5, and a "lands after it departs" CHECK can fail for westbound flights.
+A Hanoi–Tokyo flight leaves at 08:00 Hanoi time (UTC+7) and lands at 15:00 Tokyo time (UTC+9). Store both as `timestamp without time zone` (or MySQL `DATETIME`) in local time and `arrival_time - departure_time` gives 7 hours instead of 5. A "lands after it departs" CHECK can fail for westbound flights.
 
 Store absolute instants (PostgreSQL `timestamptz`, or UTC in a MySQL `DATETIME`), keep the IANA zone on the airport table (`Asia/Ho_Chi_Minh`, `Asia/Tokyo`), and convert to local time only for display.
 :::
@@ -177,6 +177,8 @@ Store absolute instants (PostgreSQL `timestamptz`, or UTC in a MySQL `DATETIME`)
 ## 5. Reference data: airports, aircraft, seats, flights
 
 **Key idea:** reference data (rarely changes, used for lookups) is small and caches well. The decisions worth noting are the keys: natural for airports, surrogate for flights, plus CHECKs for cheap invariants.
+
+::::deep[SQL: airport, aircraft, seat, flight, fare tables]
 
 ```sql
 CREATE TABLE airport (
@@ -222,6 +224,8 @@ CREATE TABLE fare (                          -- current price per class
   PRIMARY KEY (flight_id, fare_class)
 );
 ```
+
+::::
 
 - **Natural key for airports, surrogate key for flights.** IATA codes are short, stable and universally understood, so they make a fine primary key. A flight has no tidy natural key (the flight number repeats daily), so it gets an identity `flight_id` plus `UNIQUE (flight_no, departure_time)` to block duplicate entries.
 - **CHECKs for cheap invariants.** Departure airport differs from arrival airport, landing comes after take-off: two CHECK lines block a whole class of data-entry bugs at almost no runtime cost.
@@ -318,8 +322,8 @@ RETURNING booked;
 
 `sell_limit` is a generated column (the database computes it from other columns), so nobody forgets to apply the formula elsewhere in the code; `CHECK (booked <= sell_limit)` is the last safety net if some UPDATE is written wrong.
 
-:::pitfall[The common overbooking formula sells the wrong number of seats]{level=mid}
-`booked_seats < total_seats * overbook_rate` is wrong under both readings: with rate 0.1 a 100-seat flight sells only 10 seats; with rate 1.1 it checks before adding the new booking, so with 109 sold a group of 3 still gets through and the flight is sold to 112, past the 110 limit.
+:::pitfall[The overbooking formula in the original notes sells the wrong number of seats]{level=mid}
+`booked_seats < total_seats * overbook_rate` is wrong under both readings: with rate 0.1 a 100-seat flight sells only 10 seats. With rate 1.1 it checks before adding the new booking, so with 109 sold a group of 3 still gets through and the flight is sold to 112, past the 110 limit.
 
 The correct rule is `booked + q ≤ floor(capacity × (1 + rate))`, placed right in the UPDATE's `WHERE` so the check and the write are one atomic operation.
 :::
@@ -368,7 +372,7 @@ Long-term size: the per-flight seat table grows by ~26 million rows a year and i
 ::::
 
 :::pitfall[PostgreSQL does not create indexes on foreign key columns]{level=mid}
-MySQL InnoDB creates an index on a foreign key column if there isn't one; PostgreSQL doesn't. The result: deleting or re-keying a parent row (a flight, a booking) makes PostgreSQL scan the whole child table to check the constraint, and joins along foreign keys (tickets of a booking, money lines of a direction) run as Seq Scans.
+MySQL InnoDB creates an index on a foreign key column if there isn't one; PostgreSQL doesn't. The result: deleting or re-keying a parent row (a flight, a booking) makes PostgreSQL scan the whole child table to check the constraint. Joins along foreign keys (tickets of a booking, money lines of a direction) run as Seq Scans.
 
 For each foreign key, ask "does any query or delete go through this column?"; if so, create the index. List unindexed foreign keys by comparing `pg_constraint` with `pg_index`.
 :::
@@ -395,7 +399,13 @@ Design change: `booking_direction.flight_id` is no longer enough; add `booking_s
 
 ### Exercise 2: Design indexes for the booking schema
 
-Task: given five queries, (a) search flights by route and date; (b) free seats on a flight per class; (c) a user's bookings, newest first; (d) the passenger list of a flight; (e) pending-payment bookings that have expired, propose indexes and explain.
+Task (the index lesson's homework): propose indexes for the five queries below and explain them.
+
+- (a) Search flights by route and date.
+- (b) Free seats on a flight per class.
+- (c) A user's bookings, newest first.
+- (d) The passenger list of a flight.
+- (e) Pending-payment bookings that have expired.
 
 ::::deep[Solution to Exercise 2: indexes for the five queries]
 | Query | Index |

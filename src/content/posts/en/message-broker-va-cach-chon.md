@@ -17,12 +17,10 @@ Synchronous HTTP serves you well for a long time — until one order has to noti
 - Request-response: latency is the **sum** of the calls, availability the **product**. Three services at 99.9% give a chain of ~99.7%.
 - A broker solves four problems: waiting (async), failing together (decoupling), adding receivers (fan-out), traffic spikes (load levelling).
 - The cost: eventual consistency, duplicates (consumers must be idempotent), ordering only within a partition, harder debugging, one more system to run.
-- An event is something that happened: immutable, replayable. A response is for one party. A command is an instruction to a specific party.
-- Choose a broker in order: **delivery guarantee → functionality → performance → scalability → ecosystem**.
-- Key trade-off: you can buy more performance, but not delivery guarantees or features.
+- Choose a broker in order: **delivery guarantee → functionality → performance → scalability → ecosystem**. Only performance can be bought later.
 - Trap #1: `save()` then `send()` is a dual write; the two can diverge. Use a transactional outbox.
 
-**Picture it:** a synchronous call is a phone call — both sides must be free at once; a broker is the post office — the sender drops the letter and leaves, the receiver picks it up when ready.
+**Picture it:** a synchronous call is a phone call: both sides must be free at once. A broker is the post office: the sender drops the letter and leaves, the receiver picks it up when ready.
 :::
 
 ::::sheet
@@ -276,7 +274,7 @@ The standard fix is the **transactional outbox**: write the event into an `outbo
 
 ::::deep[Two more design mistakes: a distributed monolith and publishing inside a transaction]
 :::pitfall[A distributed monolith over a message bus]{level=senior}
-A system where service A publishes a command and then **waits** for service B's reply on another topic, while B waits on C, is just as coupled as HTTP — only slower and harder to debug.
+Service A publishes a command and then **waits** for service B's reply on another topic, while B waits on C. That system is just as coupled as HTTP, only slower and harder to debug.
 
 The signs: deploying one service means deploying another with it, one topic going down stops everything, and messages are full of fields only one consumer understands.
 
@@ -439,7 +437,7 @@ It's fine for notifications you can afford to lose (local cache invalidation, li
 | **Pub/Sub** | at-most-once | Fire-and-forget: a subscriber not connected at publish time never gets it. Nothing is stored. |
 | **Streams** (`XADD`, `XREADGROUP`, `XACK`) | at-least-once | Consumer groups, a pending entries list (PEL), `XAUTOCLAIM` to take over a dead consumer's messages. The closest thing to Kafka inside Redis. |
 
-When to pick a list, a stream or a real broker for a given job, plus the reliable-queue pattern and a ZSET delay queue (and the read-then-delete bug that processes jobs twice), is in [Redis: choosing data structures for real problems](/en/posts/redis-cau-truc-du-lieu-thuc-te).
+When to pick a list, a stream or a real broker for a given job: see [Redis: choosing data structures for real problems](/en/posts/redis-cau-truc-du-lieu-thuc-te). It also covers the reliable-queue pattern and a ZSET delay queue (and the read-then-delete bug that processes jobs twice).
 ::::
 
 ### 8.3. RabbitMQ
@@ -467,12 +465,19 @@ Choosing Kafka or RabbitMQ for backend-to-backend messaging, plus the ways to pu
 Kafka is a distributed log: messages are appended to partitions and kept according to retention (days, weeks, or forever with log compaction) rather than deleted on read. Each consumer group tracks its own offsets (how far it has read). Kafka is popular but **not a silver bullet**.
 
 - **You get**: very high throughput, replay, many independent consumer groups, per-partition ordering, the largest ecosystem (Connect, Streams, Schema Registry, many managed services).
-- **You give up**: latency isn't the lowest; no rich routing, delayed messages or priority out of the box; consumer parallelism is capped by the partition count; running a cluster isn't trivial (although KRaft in Kafka 4.0 finally removed ZooKeeper).
+- **You give up**:
+  - latency isn't the lowest;
+  - no rich routing, delayed messages or priority out of the box;
+  - consumer parallelism is capped by the partition count;
+  - running a cluster isn't trivial (although KRaft in Kafka 4.0 finally removed ZooKeeper).
 
 :::pitfall[Someone else's benchmark doesn't answer your question]{level=mid}
 Vendor benchmarks pick message sizes, partition counts, `acks` levels, fsync settings and hardware that flatter their product. "NATS is faster than Kafka" or "Pulsar is slower than Kafka" can each be true or false depending on how you measure.
 
-Write your own benchmark: your real message sizes, the guarantee you actually need (e.g. `acks=all`, replication factor 3), p99 latency rather than just average throughput, long enough runs to get past the page cache, and include a node failure.
+Write your own benchmark:
+- your real message sizes and the guarantee you actually need (e.g. `acks=all`, replication factor 3);
+- p99 latency rather than just average throughput;
+- runs long enough to get past the page cache, including a node failure.
 :::
 
 ## Exercises
@@ -510,19 +515,19 @@ It solves four problems of request-response: waiting (async), knowing each other
 :::
 
 :::interview[How does a queue (point-to-point) differ from pub/sub?]{level=junior}
-**Queue: each message is processed by only one consumer. Pub/sub: every subscriber group gets every message.**
+**Queue: each message is processed by only one consumer; pub/sub: every subscriber group gets every message.**
 
 In a queue, consumers share the work. Kafka combines both: different consumer groups are pub/sub, consumers within one group are a queue.
 :::
 
 :::interview[What's the difference between push and pull?]{level=junior}
-**Push: the broker actively sends messages to consumers. Pull: consumers ask the broker for messages.**
+**Push: the broker actively sends messages to consumers; pull: consumers ask the broker for messages.**
 
 RabbitMQ pushes, with `prefetch` to cap unacked messages. Kafka pulls (`poll`). Pull lets consumers control their own pace and batch naturally without being overwhelmed when slow. Push gives lower latency under light load but needs a backpressure mechanism (telling the sender to slow down).
 :::
 
 :::interview[What do at-most-once, at-least-once and exactly-once mean?]{level=junior}
-**At-most-once: may be lost, never duplicated. At-least-once: never lost, may be duplicated. Exactly-once: each message takes effect exactly once.**
+**At-most-once: may be lost, never duplicated; at-least-once: never lost, may be duplicated; exactly-once: each message takes effect exactly once.**
 
 - At-most-once: ack first, then process.
 - At-least-once: process, then ack; a crash in between means redelivery.
@@ -532,7 +537,7 @@ RabbitMQ pushes, with `prefetch` to cap unacked messages. Kafka pulls (`poll`). 
 ### Mid
 
 :::interview[How does an event differ from a command and a response?]{level=mid}
-**An event is something that happened, immutable, for whoever is interested. A command is an instruction to a specific party. A response is the answer for exactly the party that asked.**
+**An event is something that happened, immutable, for whoever is interested; a command is an instruction to a specific party; a response is the answer for exactly the party that asked.**
 
 A response is synchronous and its value can change over time. An event is named in the past tense (`OrderPlaced`), valuable to several services, and the publisher doesn't care who handles it. A command (`ReserveStock`) usually expects an outcome.
 
@@ -540,7 +545,7 @@ Keeping them apart shapes topic design: events can fan out freely, while a comma
 :::
 
 :::interview[What criteria do you use to choose a message broker, and in what order?]{level=mid}
-**Delivery guarantee → functionality → performance → scalability → ecosystem. Performance can be bought; guarantees and features can't.**
+**Delivery guarantee → functionality → performance → scalability → ecosystem, because performance can be bought but guarantees and features can't.**
 
 - Delivery guarantee: can the business tolerate loss, or duplicates.
 - Functionality: routing, delays, priority, replay, ordering, retention.
@@ -567,14 +572,10 @@ The relay is at-least-once, so consumers must be idempotent (a processed-message
 :::interview[What do you pay for adding a message broker to a system?]{level=senior}
 **You pay with eventual consistency, duplicates, limited ordering and operational complexity.**
 
-- Eventual consistency the business must accept.
-- Duplicates, so consumers must be idempotent.
-- Ordering only within a partition.
-- Poison messages that need a DLQ.
-- Message schemas that become versioned APIs.
-- Debugging that needs tracing, and consumer lag to monitor.
-
-Get the design wrong and you have a distributed monolith over a message bus.
+- Eventual consistency the business must accept; duplicates, so consumers must be idempotent.
+- Ordering only within a partition; poison messages that need a DLQ.
+- Message schemas that become versioned APIs; debugging that needs tracing, and consumer lag to monitor.
+- Get the design wrong and you have a distributed monolith over a message bus.
 :::
 
 :::interview[How do RabbitMQ and Kafka differ at their core?]{level=senior}
