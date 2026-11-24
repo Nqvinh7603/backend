@@ -15,7 +15,7 @@ export function StageGrid({ locale, strings }: { locale: Locale; strings: String
         return (
           <Link key={stage.id} href={localePath(locale, `/roadmap/#${stage.id}`)} className="group flex flex-col overflow-hidden rounded-2xl bg-card shadow-card ring-1 ring-black/3 transition-shadow hover:shadow-card-hover dark:ring-white/10">
             <div className="relative">
-              <TechCover logos={stageCoverLogos(stage.id)} label={tone.badge} tone={tone.tone} className="aspect-[16/9]" />
+              <TechCover logos={stageCoverLogos(stage.id)} label={tone.badge} tone={tone.tone} stageId={stage.id} className="aspect-[16/9]" />
             </div>
             <div className="flex flex-1 flex-col p-4 sm:p-5">
               <h3 className="text-base leading-6 font-bold text-foreground group-hover:text-primary">{stage.title[locale]}</h3>

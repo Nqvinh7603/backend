@@ -45,7 +45,7 @@ export default async function PostPage({ params }: PageProps<"/[lang]/posts/[slu
         <div className="min-w-0">
           <header className="overflow-hidden rounded-2xl bg-card shadow-card ring-1 ring-black/3 dark:ring-white/10">
             <div className="relative">
-              <TechCover logos={logos} label={logos[0].title} tone={tone.tone} layout="row" className="h-40 sm:h-48" />
+              <TechCover logos={logos} label={logos[0].title} tone={tone.tone} stageId={stage?.id} layout="row" className="h-40 sm:h-48" />
             </div>
             <div className="p-5 sm:p-6">
               {stage && (

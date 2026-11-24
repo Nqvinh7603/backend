@@ -16,7 +16,7 @@ export function PostCard({ post, locale }: { post: PostMeta; locale: Locale }) {
   return (
     <Link href={localePath(locale, `/posts/${post.slug}/`)} className="group flex flex-col overflow-hidden rounded-2xl bg-card shadow-card ring-1 ring-black/3 transition-shadow hover:shadow-card-hover dark:ring-white/10">
       <div className="relative">
-        <TechCover logos={logos} label={logos[0].title} tone={tone.tone} className="aspect-[16/8]" />
+        <TechCover logos={logos} label={logos[0].title} tone={tone.tone} stageId={stage?.id} className="aspect-[16/8]" />
       </div>
       <div className="flex flex-1 flex-col p-4 sm:p-5">
         {stage && <p className="text-xs font-medium text-muted-foreground">{stage.title[locale].replace(/^\d+\.\s*/, "")}</p>}

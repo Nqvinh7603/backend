@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "check:arch": "depcruise src --config .dependency-cruiser.cjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",

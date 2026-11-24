@@ -1,22 +1,28 @@
 import { Coffee } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { isDarkBrand, type TechLogo } from "../tech-logos";
+import { CoverMotif, stageMotif } from "./cover-motif";
 
-type Props = { logos: TechLogo[]; label: string; tone: number; layout?: "stack" | "row"; className?: string };
+type Props = { logos: TechLogo[]; label: string; tone: number; stageId?: string; layout?: "stack" | "row"; className?: string };
 
 // Ảnh bìa: nền nhạt theo màu chặng + lưới chấm, logo công nghệ giữ màu thương hiệu trong ô trắng nổi, kèm tên.
 // "stack" (card dọc): logo trên, tên dưới. "row" (đầu bài, khung dẹt): logo và tên cùng hàng.
-export function TechCover({ logos, label, tone, layout = "stack", className }: Props) {
+export function TechCover({ logos, label, tone, stageId, layout = "stack", className }: Props) {
   const color = `var(--c${tone})`;
   const [main, ...others] = logos;
   return (
     <div
       className={cn("relative flex items-center justify-center overflow-hidden", className)}
-      style={{ background: `linear-gradient(135deg, color-mix(in srgb, ${color} 16%, var(--card)) 0%, color-mix(in srgb, ${color} 6%, var(--card)) 100%)` }}
+      style={{
+        background: [
+          `radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, ${color} 34%, transparent) 0%, transparent 60%)`,
+          `radial-gradient(90% 80% at 100% 100%, color-mix(in srgb, ${color} 22%, #2563eb 8%) 0%, transparent 65%)`,
+          `color-mix(in srgb, ${color} 9%, var(--card))`,
+        ].join(", "),
+      }}
       aria-hidden="true"
     >
-      <div className="absolute inset-0 opacity-40" style={{ backgroundImage: `radial-gradient(color-mix(in srgb, ${color} 35%, transparent) 1px, transparent 1px)`, backgroundSize: "16px 16px" }} />
-      <div className="absolute -top-12 -right-12 size-44 rounded-full opacity-30 blur-3xl" style={{ background: color }} />
+      <CoverMotif motif={(stageId && stageMotif[stageId]) || "network"} color={color} />
       <div className={cn("relative flex items-center", layout === "stack" ? "flex-col gap-3 pt-6" : "gap-5")}>
         <div className="flex items-center">
           <LogoTile logo={main} size="lg" />
