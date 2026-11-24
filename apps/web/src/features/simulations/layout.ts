@@ -1,0 +1,62 @@
+import { archCategories, archFlows, type ArchCategory, type ArchFlow, type ArchNode, type ArchStep } from "@shared/data/architecture";
+import type { Locale } from "@/lib/i18n";
+
+// Toạ độ sơ đồ: mỗi khối là một ô vuông có logo, tên in bên dưới (giống mô phỏng ở trang chủ).
+// Lưới tối đa 4 cột x 3 hàng; bề rộng sơ đồ co theo số cột thật của luồng để không chừa khoảng trống.
+export const COL_W = 184;
+export const ROW_H = 122;
+export const NODE = 52;
+const TOP = 40;
+const GAP = 8; // khoảng hở giữa mũi tên và mép ô
+
+export type Tone = "ok" | "fail" | "async";
+export const TONE_COLOR: Record<Tone, string> = { ok: "#22c55e", fail: "#f59e0b", async: "#3b82f6" };
+export const toneOf = (step: ArchStep): Tone => step.kind ?? "ok";
+
+export type PlacedNode = ArchNode & { x: number; y: number };
+export type Edge = { key: string; x1: number; y1: number; x2: number; y2: number };
+
+export const categoryOrder: ArchCategory[] = ["performance", "edge", "security", "reliability", "payment"];
+
+export function flowGroups(locale: Locale) {
+  return categoryOrder.map((category) => ({ category, label: archCategories[category][locale], flows: archFlows.filter((flow) => flow.category === category) }));
+}
+
+// Thứ tự hiển thị (theo nhóm); luồng đầu tiên là mặc định khi URL chưa có hash.
+export const orderedFlows: ArchFlow[] = categoryOrder.flatMap((category) => archFlows.filter((flow) => flow.category === category));
+
+export function placeFlow(flow: ArchFlow) {
+  const maxCol = Math.max(...flow.nodes.map((node) => node.col));
+  const maxRow = Math.max(...flow.nodes.map((node) => node.row));
+  const nodes: PlacedNode[] = flow.nodes.map((node) => ({ ...node, x: COL_W / 2 + node.col * COL_W, y: TOP + NODE / 2 + node.row * ROW_H }));
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const keys = [...new Set(flow.steps.filter((step) => step.from !== step.to).map((step) => `${step.from}>${step.to}`))];
+  // Mũi tên đi từ mép ô này tới mép ô kia; có cả chiều ngược lại thì tách hai đường ra hai bên cho khỏi đè.
+  const edges = new Map<string, Edge>(
+    keys.map((key) => {
+      const [from, to] = key.split(">");
+      const a = byId.get(from)!;
+      const b = byId.get(to)!;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const length = Math.hypot(dx, dy);
+      const shift = keys.includes(`${to}>${from}`) ? 7 : 0;
+      const ox = (-dy / length) * shift;
+      const oy = (dx / length) * shift;
+      const [x1, y1] = exit(a, dx / length, dy / length);
+      const [x2, y2] = exit(b, -dx / length, -dy / length);
+      return [key, { key, x1: x1 + ox, y1: y1 + oy, x2: x2 + ox, y2: y2 + oy }];
+    }),
+  );
+  return { nodes, byId, edges, width: (maxCol + 1) * COL_W, height: TOP + NODE + maxRow * ROW_H + 56 };
+}
+
+// Điểm mũi tên rời (hoặc chạm) một ô theo hướng (ux, uy). Phía dưới ô có tên và dòng phụ nên chừa thêm chỗ.
+function exit(node: PlacedNode, ux: number, uy: number): [number, number] {
+  const halfX = NODE / 2 + GAP;
+  const halfY = uy > 0 ? NODE / 2 + (node.sub ? 40 : 26) + GAP : NODE / 2 + GAP;
+  const t = Math.min(halfX / Math.abs(ux || 1e-9), halfY / Math.abs(uy || 1e-9));
+  return [node.x + ux * t, node.y + uy * t];
+}
+
+export const edgeKey = (step: ArchStep) => `${step.from}>${step.to}`;

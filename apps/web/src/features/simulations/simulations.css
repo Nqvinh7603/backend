@@ -1,0 +1,17 @@
+/* Trang Mô phỏng hệ thống (features/simulations/simulator.tsx). Chỉ chuyển động khi người dùng không xin giảm chuyển động. */
+.sim-label {
+  paint-order: stroke;
+  stroke: var(--background);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sim-pulse { animation: sim-pulse 0.7s ease-out forwards; transform-box: fill-box; transform-origin: center; }
+  .sim-log-line { animation: sim-log-in 0.3s ease-out; }
+  .sim-edge-async { animation: sim-dash 0.9s linear infinite; }
+}
+
+@keyframes sim-pulse { from { opacity: 0.9; transform: scale(1); } to { opacity: 0; transform: scale(1.4); } }
+@keyframes sim-log-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes sim-dash { to { stroke-dashoffset: -13; } }

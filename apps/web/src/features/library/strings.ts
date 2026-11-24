@@ -1,0 +1,45 @@
+import type { Locale } from "@/lib/i18n";
+
+// Chữ của Thư viện bài viết. Để riêng vì chỉ màn này dùng.
+const strings = {
+  vi: {
+    body: "Mọi bài trên site. Tìm theo tên, mô tả hoặc tag; lọc theo khu vực, cấp độ và tag.",
+    search: "Tìm bài viết",
+    searchLabel: "Tìm trong tiêu đề, mô tả và tag",
+    area: "Khu vực",
+    allAreas: "Mọi khu vực",
+    level: "Cấp độ",
+    allLevels: "Mọi cấp độ",
+    tag: "Tag",
+    allTags: "Mọi tag",
+    sort: "Sắp xếp",
+    sorts: { newest: "Mới nhất", shortest: "Đọc nhanh trước" },
+    count: (shown: number, total: number) => (shown === total ? `${total} bài` : `${shown} trên ${total} bài`),
+    clear: "Xoá bộ lọc",
+    emptyTitle: "Không có bài nào khớp",
+    emptyBody: "Thử bỏ bớt bộ lọc hoặc tìm bằng từ khác.",
+  },
+  en: {
+    body: "Every post on the site. Search by title, description or tag; filter by area, level and tag.",
+    search: "Search posts",
+    searchLabel: "Search titles, descriptions and tags",
+    area: "Area",
+    allAreas: "All areas",
+    level: "Level",
+    allLevels: "All levels",
+    tag: "Tag",
+    allTags: "All tags",
+    sort: "Sort",
+    sorts: { newest: "Newest", shortest: "Quickest read" },
+    count: (shown: number, total: number) => (shown === total ? `${total} ${total === 1 ? "post" : "posts"}` : `${shown} of ${total} posts`),
+    clear: "Clear filters",
+    emptyTitle: "No posts match",
+    emptyBody: "Try removing a filter or searching with other words.",
+  },
+};
+
+export function libraryStrings(locale: Locale) {
+  return strings[locale];
+}
+
+export type LibraryStrings = ReturnType<typeof libraryStrings>;
