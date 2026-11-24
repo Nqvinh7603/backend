@@ -74,3 +74,10 @@ export async function getPost(locale: Locale, slug: string): Promise<Post | unde
 export async function getSlugs(locale: Locale): Promise<string[]> {
   return (await getPosts(locale)).map((post) => post.slug);
 }
+
+// Mọi bài kèm nội dung Markdown, một lần đọc thư mục (Ôn thẻ / Phỏng vấn thử gom khối từ toàn bộ bài).
+export async function getPostsWithBody(locale: Locale): Promise<Post[]> {
+  "use cache";
+  cacheLife("max");
+  return readLocale(locale);
+}

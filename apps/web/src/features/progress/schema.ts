@@ -1,0 +1,47 @@
+// Dữ liệu tiến độ: cùng khoá localStorage và cùng dạng với site Astro cũ (src/scripts/progress.ts ở gốc repo),
+// để người đã học ở bản cũ không mất gì. Chỉ được THÊM trường tuỳ chọn; site cũ ghi lại cả object nên trường lạ vẫn còn.
+export const STORAGE_KEY = "vinhnq-progress";
+
+export type Status = "todo" | "doing" | "done";
+export type Plan = { perDay: number; scope: "core" | "all" };
+export type Reading = { percent: number; at: number };
+// Lịch Leitner của một thẻ. `at` (lúc trả lời) là trường mới, bản cũ không có; dùng để gộp hai máy cho đúng.
+export type CardSchedule = { box: number; due: number; at?: number };
+// Hoạt động một ngày (giờ máy người học). `code` chỉ còn để đọc dữ liệu cũ. `interviews` là trường mới (phỏng vấn thử).
+// `done` là các thẻ "loại:khoá" đã tính trong ngày, để mỗi thứ chỉ tính một lần.
+export type DayLog = { cards: number; topics: number; code: number; interviews?: number; done?: string[] };
+// Điểm tự chấm 1–5 của câu phỏng vấn thử gần nhất.
+export type InterviewScore = { score: number; at: number };
+
+export type Store = {
+  version: 1;
+  nodes: Record<string, Status>;
+  reading: Record<string, Reading>;
+  cards?: Record<string, CardSchedule>;
+  days?: Record<string, DayLog>;
+  learned?: Record<string, number>;
+  plan?: Plan;
+  // Lúc đổi kế hoạch (mới), để gộp hai máy giữ kế hoạch đổi sau cùng.
+  planAt?: number;
+  labs?: Record<string, number[]>;
+  solved?: Record<string, number>;
+  interview?: Record<string, InterviewScore>;
+};
+
+export function emptyStore(): Store {
+  return { version: 1, nodes: {}, reading: {} };
+}
+
+export function isStore(value: unknown): value is Store {
+  const store = value as Store;
+  return typeof store === "object" && store !== null && store.version === 1 && typeof store.nodes === "object" && store.nodes !== null && typeof store.reading === "object" && store.reading !== null;
+}
+
+export function emptyDay(): DayLog {
+  return { cards: 0, topics: 0, code: 0 };
+}
+
+export function isEmptyStore(store: Store) {
+  const sizes = [store.nodes, store.reading, store.cards, store.days, store.learned, store.labs, store.solved, store.interview].map((map) => Object.keys(map ?? {}).length);
+  return sizes.every((size) => size === 0) && !store.plan;
+}

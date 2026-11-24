@@ -1,0 +1,96 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
+import type { Locale } from "@/lib/i18n";
+import { loadAnswers, type CardKind, type DeckCard } from "./deck";
+
+// Phần dùng chung của Ôn thẻ và Phỏng vấn thử: đáp án tải theo bài, nhóm nút chọn một, ô chọn.
+
+// Đáp án của thẻ: undefined = đang tải, "" = thẻ không có đáp án.
+export function useAnswer(locale: Locale, card: DeckCard | undefined) {
+  const [answers, setAnswers] = useState<{ slug: string; map: Record<string, string> } | null>(null);
+  const slug = card?.slug;
+  useEffect(() => {
+    if (!slug) return;
+    let isCancelled = false;
+    loadAnswers(locale, slug).then((map) => {
+      if (!isCancelled) setAnswers({ slug, map });
+    });
+    return () => {
+      isCancelled = true;
+    };
+  }, [locale, slug]);
+  if (!card || answers?.slug !== card.slug) return undefined;
+  return answers.map[card.id] ?? "";
+}
+
+// Tải trước đáp án của thẻ kế tiếp để lật là thấy ngay.
+export function usePrefetchAnswer(locale: Locale, card: DeckCard | undefined) {
+  const slug = card?.slug;
+  useEffect(() => {
+    if (slug) void loadAnswers(locale, slug);
+  }, [locale, slug]);
+}
+
+export function AnswerBody({ html, loadingLabel, emptyLabel }: { html: string | undefined; loadingLabel: string; emptyLabel: string }) {
+  if (html === undefined) return <p className="text-sm text-muted-foreground">{loadingLabel}</p>;
+  if (!html) return <p className="text-sm text-muted-foreground">{emptyLabel}</p>;
+  return <div className="prose max-w-none" dangerouslySetInnerHTML={{ __html: html }} />;
+}
+
+export const kindTone: Record<CardKind, string> = {
+  tradeoff: "text-primary",
+  pitfall: "text-warning",
+  til: "text-success",
+  interview: "text-muted-foreground",
+};
+
+// Nhóm nút chọn một (loại thẻ, cấp độ): một khối liền, mục đang chọn nổi lên, không phải dãy pill.
+export function Segmented<T extends string>({ label, value, options, onChange, className }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void; className?: string }) {
+  return (
+    <div role="radiogroup" aria-label={label} className={cn("flex max-w-full overflow-x-auto rounded-xl bg-muted p-1 [scrollbar-width:none]", className)}>
+      {options.map((option) => {
+        const isActive = option.value === value;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            role="radio"
+            aria-checked={isActive}
+            onClick={() => onChange(option.value)}
+            className={cn(
+              "h-9 shrink-0 rounded-lg px-3 text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+              isActive ? "bg-card text-foreground shadow-card" : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function FilterSelect({ label, value, options, onChange, className }: { label: string; value: string; options: { value: string; label: string }[]; onChange: (value: string) => void; className?: string }) {
+  return (
+    <Select value={value} onValueChange={onChange}>
+      <SelectTrigger aria-label={label} className={cn("h-11 w-full rounded-xl bg-card sm:w-56", className)}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((option) => (
+          <SelectItem key={option.value} value={option.value}>
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+// Bỏ qua phím tắt khi người dùng đang gõ trong ô nhập hoặc đang mở menu.
+export function isTypingTarget(target: EventTarget | null) {
+  return target instanceof Element && Boolean(target.closest("input, textarea, select, [contenteditable=true], [role=listbox], [role=menu]"));
+}
