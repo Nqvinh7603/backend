@@ -7,9 +7,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.vinhnq.api.IntegrationTestSupport;
 import com.vinhnq.api.user.domain.AppUser;
 import com.vinhnq.api.user.domain.Role;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.junit.jupiter.api.Test;
 
 class AdminAccessTest extends IntegrationTestSupport {
 
@@ -55,7 +55,9 @@ class AdminAccessTest extends IntegrationTestSupport {
 	void givenSignedIn_whenMe_thenIncludesRoleAndStatus() throws Exception {
 		mvc.perform(get("/api/me").with(signedInAs(existingUser(Role.EDITOR))))
 			.andExpect(jsonPath("$.role").value("EDITOR"))
-			.andExpect(jsonPath("$.status").value("ACTIVE"));
+			.andExpect(jsonPath("$.status").value("ACTIVE"))
+			.andExpect(jsonPath("$.hasGoogle").value(true))
+			.andExpect(jsonPath("$.hasPassword").value(false));
 	}
 
 }

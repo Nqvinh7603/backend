@@ -6,19 +6,18 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
-import java.util.List;
 import java.util.Optional;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.context.SecurityContextHolderStrategy;
-import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Per request (one indexed lookup): replaces the Google authorities with {@code ROLE_<role>} from the database, and
- * drops the session of users who were disabled or deleted. Role changes therefore apply on the next request.
+ * Per request (one primary-key lookup): sets {@code ROLE_<role>} from the database and drops the session of users
+ * who were disabled or deleted, so role and status changes apply on the next request. Any other authentication
+ * type (e.g. a pre-upgrade Google token) is signed out and the user logs in again.
  */
 final class AccountStatusFilter extends OncePerRequestFilter {
 
@@ -33,24 +32,27 @@ final class AccountStatusFilter extends OncePerRequestFilter {
 	@Override
 	protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
 			throws ServletException, IOException {
-		if (contexts.getContext().getAuthentication() instanceof OAuth2AuthenticationToken token) {
-			Optional<AccountLookup.Account> account = accounts.find(token.getName());
-			if (account.isPresent() && account.get().active()) {
-				contexts.setContext(contextWithRole(token, account.get().role()));
-			}
-			else {
-				signOut(request);
-			}
+		Authentication authentication = contexts.getContext().getAuthentication();
+		if (authentication instanceof SessionAuthentication session) {
+			refresh(session, request);
+		}
+		else if (authentication != null && !(authentication instanceof AnonymousAuthenticationToken)) {
+			signOut(request);
 		}
 		chain.doFilter(request, response);
 	}
 
-	private SecurityContext contextWithRole(OAuth2AuthenticationToken token, String role) {
-		Authentication withRole = new OAuth2AuthenticationToken(token.getPrincipal(),
-				List.of(new SimpleGrantedAuthority("ROLE_" + role)), token.getAuthorizedClientRegistrationId());
-		SecurityContext context = contexts.createEmptyContext();
-		context.setAuthentication(withRole);
-		return context;
+	private void refresh(SessionAuthentication session, HttpServletRequest request) {
+		long userId = session.getPrincipal().id();
+		Optional<AccountLookup.Account> account = accounts.find(userId);
+		if (account.isPresent() && account.get().active()) {
+			SecurityContext context = contexts.createEmptyContext();
+			context.setAuthentication(SessionAuthentication.of(userId, account.get().role()));
+			contexts.setContext(context);
+		}
+		else {
+			signOut(request);
+		}
 	}
 
 	private void signOut(HttpServletRequest request) {

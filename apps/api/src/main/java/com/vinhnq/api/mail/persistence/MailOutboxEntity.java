@@ -1,0 +1,40 @@
+package com.vinhnq.api.mail.persistence;
+
+import com.vinhnq.api.mail.domain.MailMessage;
+import com.vinhnq.api.mail.domain.OutboxMail;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import org.hibernate.annotations.Immutable;
+
+@Entity
+@Immutable
+@Table(name = "mail_outbox")
+class MailOutboxEntity {
+
+	@Id
+	private Long id;
+
+	private String kind;
+
+	private String recipient;
+
+	private String subject;
+
+	@Column(name = "html_body")
+	private String htmlBody;
+
+	@Column(name = "text_body")
+	private String textBody;
+
+	private int attempts;
+
+	protected MailOutboxEntity() {
+	}
+
+	OutboxMail toDomain() {
+		return new OutboxMail(id, new MailMessage(kind, recipient, subject, htmlBody, textBody), attempts);
+	}
+
+}

@@ -53,7 +53,7 @@ public class UserAdminService {
 		users.updateStatus(target.id(), status);
 		audit.record(actor.id(), "user.status", target(target.id()), Map.of("from", target.status(), "to", status));
 		if (status == UserStatus.DISABLED) {
-			sessions.terminateAll(target.googleSub());
+			sessions.terminateAll(target.id());
 		}
 	}
 

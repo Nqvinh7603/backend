@@ -19,6 +19,9 @@ interface AppUserJpaRepository extends Repository<AppUserEntity, Long> {
 
 	List<AppUserEntity> findByIdIn(Collection<Long> ids);
 
+	@Query("select u from AppUserEntity u where lower(u.email) = :email")
+	Optional<AppUserEntity> findByEmailLower(String email);
+
 	@Query(nativeQuery = true,
 			value = "select exists (select 1 from app_user where lower(email) = :email and status = 'ACTIVE')")
 	boolean existsActiveWithEmail(String email);
@@ -40,6 +43,26 @@ interface AppUserJpaRepository extends Repository<AppUserEntity, Long> {
 			    last_login_at = excluded.last_login_at
 			""")
 	int upsert(String sub, String email, String name, String avatarUrl);
+
+	/** Password sign-up: no Google identity yet, never logged in. */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query(nativeQuery = true, value = """
+			insert into app_user (google_sub, email, name, created_at, last_login_at)
+			values (null, :email, :name, now(), now())
+			""")
+	int insertPasswordUser(String email, String name);
+
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query(nativeQuery = true, value = "update app_user set google_sub = :sub where id = :id and google_sub is null")
+	int linkGoogle(long id, String sub);
+
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query(nativeQuery = true, value = "update app_user set last_login_at = now() where id = :id")
+	int touchLogin(long id);
+
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query(nativeQuery = true, value = "update app_user set name = :name where id = :id")
+	int rename(long id, String name);
 
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query(nativeQuery = true, value = "update app_user set role = :role where id = :id")

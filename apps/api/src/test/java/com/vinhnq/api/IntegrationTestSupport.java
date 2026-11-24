@@ -1,8 +1,11 @@
 package com.vinhnq.api;
 
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 
+import com.vinhnq.api.mail.application.OutboxDispatcher;
 import com.vinhnq.api.settings.domain.SignupMode;
+import com.vinhnq.api.shared.security.SessionAuthentication;
 import com.vinhnq.api.user.application.UserService;
 import com.vinhnq.api.user.domain.AppUser;
 import com.vinhnq.api.user.domain.GoogleProfile;
@@ -10,7 +13,10 @@ import com.vinhnq.api.user.domain.Role;
 import com.vinhnq.api.user.domain.UserStatus;
 import jakarta.servlet.http.Cookie;
 import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -25,7 +31,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-@Import(TestcontainersConfiguration.class)
+@Import({ TestcontainersConfiguration.class, FakeMailConfiguration.class })
 public abstract class IntegrationTestSupport {
 
 	@Autowired
@@ -36,6 +42,12 @@ public abstract class IntegrationTestSupport {
 
 	@Autowired
 	protected JdbcTemplate jdbc;
+
+	@Autowired
+	protected FakeMailConfiguration.FakeMailSender mailbox;
+
+	@Autowired
+	protected OutboxDispatcher outbox;
 
 	/** signup_mode is global state; every test starts from the default. */
 	@AfterEach
@@ -81,12 +93,35 @@ public abstract class IntegrationTestSupport {
 		return count == null ? 0 : count;
 	}
 
+	/** A session for this user, as Google or password login leaves it (role is refreshed from the DB anyway). */
 	protected static RequestPostProcessor signedInAs(AppUser user) {
-		return signedInAsSub(user.googleSub());
+		return signedInAsId(user.id());
 	}
 
-	protected static RequestPostProcessor signedInAsSub(String sub) {
-		return oidcLogin().idToken(token -> token.subject(sub));
+	protected static RequestPostProcessor signedInAsId(long userId) {
+		return authentication(SessionAuthentication.of(userId, "MEMBER"));
+	}
+
+	/** Sends everything due in the outbox (the scheduler is effectively off in tests). */
+	protected void deliverMail() {
+		while (outbox.deliverDue() > 0) {
+			// drain
+		}
+	}
+
+	/** The last mail delivered to {@code recipient}, after draining the outbox. */
+	protected FakeMailConfiguration.SentMail lastMailTo(String recipient) {
+		deliverMail();
+		List<FakeMailConfiguration.SentMail> mails = mailbox.sentTo(recipient);
+		assertThat(mails).as("mails to " + recipient).isNotEmpty();
+		return mails.getLast();
+	}
+
+	/** The token in the last link of the given form found in the mail's text. */
+	protected static String tokenIn(FakeMailConfiguration.SentMail mail, String linkPrefix) {
+		Matcher m = Pattern.compile(Pattern.quote(linkPrefix) + "([A-Za-z0-9_-]{43})").matcher(mail.text());
+		assertThat(m.find()).as("link " + linkPrefix + " in mail").isTrue();
+		return m.group(1);
 	}
 
 	/**

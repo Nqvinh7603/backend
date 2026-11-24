@@ -7,6 +7,10 @@ import com.vinhnq.api.invite.domain.InviteListItem;
 import com.vinhnq.api.invite.domain.InviteStatus;
 import com.vinhnq.api.invite.domain.InviteToken;
 import com.vinhnq.api.invite.persistence.InviteRepository;
+import com.vinhnq.api.mail.application.MailService;
+import com.vinhnq.api.mail.domain.MailLocale;
+import com.vinhnq.api.mail.domain.MailTemplates;
+import com.vinhnq.api.shared.config.AppProperties;
 import com.vinhnq.api.shared.domain.ConflictException;
 import com.vinhnq.api.shared.domain.GoneException;
 import com.vinhnq.api.shared.domain.NotFoundException;
@@ -32,15 +36,27 @@ public class InviteService {
 
 	private final AuditService audit;
 
-	InviteService(InviteRepository invites, UserService users, AuditService audit) {
+	private final MailService mail;
+
+	private final AppProperties app;
+
+	InviteService(InviteRepository invites, UserService users, AuditService audit, MailService mail,
+			AppProperties app) {
 		this.invites = invites;
 		this.users = users;
 		this.audit = audit;
+		this.mail = mail;
+		this.app = app;
 	}
 
-	/** Replaces any pending invite for the same email. */
 	@Transactional
 	public CreatedInvite create(AppUser actor, String rawEmail, Role role) {
+		return create(actor, rawEmail, role, MailLocale.VI);
+	}
+
+	/** Replaces any pending invite for the same email, and emails the link to the invitee. */
+	@Transactional
+	public CreatedInvite create(AppUser actor, String rawEmail, Role role, MailLocale locale) {
 		RolePolicy.checkCanInvite(actor.role(), role);
 		String email = normalize(rawEmail);
 		if (users.existsActiveWithEmail(email)) {
@@ -50,7 +66,9 @@ public class InviteService {
 		InviteToken token = InviteToken.generate();
 		Invite invite = invites.insert(email, role, token, actor.id(), Instant.now().plus(Invite.TTL));
 		audit.record(actor.id(), "invite.create", target(invite.id()), Map.of("email", email, "role", role));
-		return new CreatedInvite(invite, token);
+		String link = app.baseUrl() + "/invite/" + token.value();
+		mail.enqueue(MailTemplates.invite(locale, email, actor.name(), role.name(), link, Invite.TTL));
+		return new CreatedInvite(invite, token, link);
 	}
 
 	@Transactional(readOnly = true)

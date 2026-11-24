@@ -28,6 +28,18 @@ spring:
             client-secret: ${GOOGLE_CLIENT_SECRET}
             scope: openid,profile,email
             redirect-uri: ${APP_BASE_URL}/api/auth/oauth2/code/{registrationId}
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
+      mail.smtp.starttls.required: true
+      mail.smtp.connectiontimeout: 10000
+      mail.smtp.timeout: 10000
+      mail.smtp.writetimeout: 10000
   mvc:
     problemdetails:
       enabled: true
@@ -45,8 +57,15 @@ management:
       base-path: /api/actuator
       exposure:
         include: health,info
+  health:
+    mail:
+      enabled: false # SMTP being down must not mark the API unhealthy; the outbox retries
 
 app:
   base-url: ${APP_BASE_URL}
   cookie-secure: ${COOKIE_SECURE:true}
   owner-emails: ${OWNER_EMAILS:}
+  mail:
+    from: ${MAIL_USERNAME:}
+    from-name: Sổ ôn Backend
+    poll-interval: 5s

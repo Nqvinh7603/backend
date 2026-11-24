@@ -9,19 +9,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.vinhnq.api.IntegrationTestSupport;
+import com.vinhnq.api.shared.security.SessionAuthentication;
 import com.vinhnq.api.user.domain.AppUser;
 import jakarta.servlet.http.Cookie;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
 import java.util.Base64;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextImpl;
-import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
-import org.springframework.security.oauth2.core.oidc.OidcIdToken;
-import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.session.Session;
 import org.springframework.session.SessionRepository;
@@ -93,7 +89,7 @@ class AuthFlowTest extends IntegrationTestSupport {
 
 	@Test
 	void givenSignedInButUserRowMissing_whenGetMe_then401() throws Exception {
-		mvc.perform(get("/api/me").with(signedInAsSub("no-such-sub")))
+		mvc.perform(get("/api/me").with(signedInAsId(Long.MAX_VALUE)))
 			.andExpect(status().isUnauthorized())
 			.andExpect(jsonPath("$.error").value("unauthenticated"));
 	}
@@ -149,19 +145,11 @@ class AuthFlowTest extends IntegrationTestSupport {
 			.andExpect(jsonPath("$.error").value("forbidden"));
 	}
 
-	/** Simulates what a completed Google login leaves behind: a JDBC session holding the security context. */
+	/** What any completed login leaves behind: a JDBC session holding our security context. */
 	private static <S extends Session> String storeSignedInSession(SessionRepository<S> repository, AppUser user) {
-		Instant now = Instant.now();
-		OidcIdToken idToken = OidcIdToken.withTokenValue("id-token")
-			.subject(user.googleSub())
-			.issuedAt(now)
-			.expiresAt(now.plusSeconds(3600))
-			.build();
-		var principal = new DefaultOidcUser(AuthorityUtils.createAuthorityList("OIDC_USER"), idToken);
-		var authentication = new OAuth2AuthenticationToken(principal, principal.getAuthorities(), "google");
 		S session = repository.createSession();
 		session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
-				new SecurityContextImpl(authentication));
+				new SecurityContextImpl(SessionAuthentication.of(user.id(), user.role().name())));
 		repository.save(session);
 		return session.getId();
 	}

@@ -14,7 +14,10 @@ public sealed interface SignInResult {
 
 	enum Reason {
 
-		DISABLED, INVITE_REQUIRED, INVITE_INVALID, EMAIL_MISMATCH
+		DISABLED, INVITE_REQUIRED, INVITE_INVALID, EMAIL_MISMATCH,
+
+		/** The email belongs to an account that cannot be linked (other Google identity, or unverified email). */
+		ACCOUNT_CONFLICT
 
 	}
 

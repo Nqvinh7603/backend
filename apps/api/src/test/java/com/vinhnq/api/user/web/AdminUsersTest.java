@@ -8,23 +8,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.vinhnq.api.IntegrationTestSupport;
+import com.vinhnq.api.shared.security.SessionAuthentication;
 import com.vinhnq.api.user.domain.AppUser;
 import com.vinhnq.api.user.domain.GoogleProfile;
 import com.vinhnq.api.user.domain.Role;
 import com.vinhnq.api.user.domain.UserStatus;
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
 import java.util.Base64;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
-import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextImpl;
-import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
-import org.springframework.security.oauth2.core.oidc.OidcIdToken;
-import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.session.Session;
 import org.springframework.session.SessionRepository;
@@ -186,17 +182,11 @@ class AdminUsersTest extends IntegrationTestSupport {
 			.content(json));
 	}
 
+	/** What any completed login leaves behind: a JDBC session holding our security context. */
 	private static <S extends Session> String storeSignedInSession(SessionRepository<S> repository, AppUser user) {
-		Instant now = Instant.now();
-		OidcIdToken idToken = OidcIdToken.withTokenValue("id-token")
-			.subject(user.googleSub())
-			.issuedAt(now)
-			.expiresAt(now.plusSeconds(3600))
-			.build();
-		var principal = new DefaultOidcUser(AuthorityUtils.createAuthorityList("OIDC_USER"), idToken);
 		S session = repository.createSession();
 		session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
-				new SecurityContextImpl(new OAuth2AuthenticationToken(principal, principal.getAuthorities(), "google")));
+				new SecurityContextImpl(SessionAuthentication.of(user.id(), user.role().name())));
 		repository.save(session);
 		return session.getId();
 	}

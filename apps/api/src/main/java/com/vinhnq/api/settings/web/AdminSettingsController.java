@@ -2,11 +2,11 @@ package com.vinhnq.api.settings.web;
 
 import com.vinhnq.api.settings.application.SettingsService;
 import com.vinhnq.api.settings.domain.SignupMode;
+import com.vinhnq.api.shared.security.SessionUser;
 import com.vinhnq.api.user.application.CurrentUser;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -32,7 +32,7 @@ class AdminSettingsController {
 	}
 
 	@PutMapping
-	SettingsBody put(@AuthenticationPrincipal OAuth2User principal, @Valid @RequestBody SettingsBody body) {
+	SettingsBody put(@AuthenticationPrincipal SessionUser principal, @Valid @RequestBody SettingsBody body) {
 		long actorId = currentUser.of(principal).id();
 		return new SettingsBody(settings.changeSignupMode(actorId, body.signupMode()));
 	}

@@ -8,19 +8,22 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.oauth2.client.web.HttpSessionOAuth2AuthorizedClientRepository;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
+import org.springframework.security.web.csrf.CsrfTokenRepository;
 
 /** BFF security: Google code flow on the server; the browser only ever holds the SESSION cookie. */
 @Configuration(proxyBeanMethods = false)
 class SecurityConfig {
 
 	private static final String[] PUBLIC_PATHS = { "/api/actuator/health", "/api/actuator/health/**",
-			"/api/actuator/info", AuthPaths.LOGIN };
+			"/api/actuator/info", AuthPaths.LOGIN, AuthPaths.REGISTER, AuthPaths.VERIFY, AuthPaths.VERIFY_RESEND,
+			AuthPaths.PASSWORD_FORGOT, AuthPaths.PASSWORD_RESET };
 
 	private static final String[] PUBLIC_GET_PATHS = { "/api/invites/*", "/api/questions" };
 
@@ -28,7 +31,7 @@ class SecurityConfig {
 
 	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http, AuthenticationSuccessHandler loginSuccess,
-			AccountLookup accounts, AppProperties app) {
+			AccountLookup accounts, CsrfTokenRepository csrfTokens, AppProperties app) {
 		http.authorizeHttpRequests(a -> a.dispatcherTypeMatchers(DispatcherType.ERROR)
 			.permitAll()
 			.requestMatchers(PUBLIC_PATHS)
@@ -41,11 +44,12 @@ class SecurityConfig {
 			.hasAnyRole("ADMIN", "OWNER")
 			.anyRequest()
 			.authenticated())
-			.csrf(c -> c.spa().csrfTokenRepository(csrfTokenRepository(app)))
+			.csrf(c -> c.spa().csrfTokenRepository(csrfTokens))
 			.addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class)
 			.addFilterBefore(new AccountStatusFilter(accounts), AuthorizationFilter.class)
 			.oauth2Login(o -> o.loginPage(AuthPaths.LOGIN)
 				.authorizationEndpoint(e -> e.baseUri(AuthPaths.AUTHORIZATION_BASE))
+				.authorizedClientRepository(new HttpSessionOAuth2AuthorizedClientRepository())
 				.redirectionEndpoint(e -> e.baseUri(AuthPaths.CALLBACK_BASE + "/*"))
 				.successHandler(loginSuccess)
 				.failureHandler((req, res, ex) -> res.sendRedirect(app.baseUrl() + "/?login=failed")))
@@ -59,7 +63,8 @@ class SecurityConfig {
 		return http.build();
 	}
 
-	private static CookieCsrfTokenRepository csrfTokenRepository(AppProperties app) {
+	@Bean
+	CsrfTokenRepository csrfTokenRepository(AppProperties app) {
 		CookieCsrfTokenRepository repository = CookieCsrfTokenRepository.withHttpOnlyFalse();
 		repository.setCookieCustomizer(c -> c.path("/").secure(app.cookieSecure()).sameSite("Lax"));
 		return repository;
