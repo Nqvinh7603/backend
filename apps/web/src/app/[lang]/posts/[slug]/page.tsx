@@ -83,9 +83,6 @@ export default async function PostPage({ params }: PageProps<"/[lang]/posts/[slu
             <TableOfContents headings={headings} title={strings.web.onThisPage} variant="inline" />
           </div>
           <div className="prose mt-8" data-reading dangerouslySetInnerHTML={{ __html: html }} />
-          <div className="mt-10 border-t border-border pt-4">
-            <ShareButton locale={lang} url={shareUrl} title={post.title} description={post.description} className="-ml-2.5" />
-          </div>
           <PostContributions locale={lang} slug={slug} levels={strings.levels} />
           {next && (
             <Link href={localePath(lang, `/posts/${next.slug}/`)} className="group mt-14 flex items-center justify-between gap-6 border-y border-border py-6 transition-colors hover:bg-item-hover sm:px-4">
