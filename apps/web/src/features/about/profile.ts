@@ -135,4 +135,9 @@ export const profile = {
     { group: { vi: "Lưu trữ", en: "Store" }, items: ["PostgreSQL", "MySQL", "Oracle", "SQL Server", "Redis"] },
     { group: { vi: "Vận hành", en: "Operate" }, items: ["Docker", "Kubernetes", "Helm", "AWS ECS, EKS, RDS", "GitLab CI", "GitHub Actions", "Prometheus", "Grafana", "Linux"] },
   ],
+  // Nguồn tham khảo chung của nội dung site (thay cho dòng ghi nguồn cuối từng bài).
+  references: {
+    vi: "Nội dung được tổng hợp và viết lại từ ghi chép học tập, tham khảo các khoá Fundamentals of Backend và Advanced Backend (Ronin Engineer), tài liệu Java Core (Hỏi Dân IT), tài liệu chính thức của Java, Spring, PostgreSQL, Kafka và kinh nghiệm làm việc thực tế.",
+    en: "The content is compiled and rewritten from study notes, drawing on the Fundamentals of Backend and Advanced Backend courses (Ronin Engineer), the Java Core material (Hỏi Dân IT), the official documentation of Java, Spring, PostgreSQL and Kafka, and hands-on work experience.",
+  } as Text,
 } as const;

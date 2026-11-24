@@ -12,9 +12,10 @@ import { PostContributions } from "@/features/contribute/post-contributions";
 import { getPost, getPosts, getSlugs } from "@/features/posts/server/content";
 import { renderMarkdown } from "@/features/posts/server/markdown";
 import { nextPostOnRoadmap, stageOfPost } from "@/features/roadmap/stages";
+import { ShareButton } from "@/features/share/share-button";
 import { getStrings, isLocale, localePath } from "@/lib/i18n";
 import { formatDate } from "@shared/lib/i18n";
-import { pageAlternates } from "@/lib/seo";
+import { absoluteUrl, pageAlternates } from "@/lib/seo";
 
 export async function generateStaticParams({ params }: { params: { lang: string } }) {
   if (!isLocale(params.lang)) return [];
@@ -25,7 +26,17 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/posts/[slu
   const { lang, slug } = await params;
   if (!isLocale(lang)) return {};
   const post = await getPost(lang, slug);
-  return post ? { title: post.title, description: post.description, alternates: pageAlternates(lang, `/posts/${slug}/`) } : {};
+  if (!post) return {};
+  // Thẻ OG/Twitter để link chia sẻ hiện ảnh bìa (URL tuyệt đối), tiêu đề, mô tả.
+  const url = absoluteUrl(localePath(lang, `/posts/${slug}/`));
+  const image = { url: absoluteUrl(`/covers/${postCoverFamily(slug, post.tags, stageOfPost(slug)?.id)}.webp`), width: 1200, height: 600, alt: post.title };
+  return {
+    title: post.title,
+    description: post.description,
+    alternates: pageAlternates(lang, `/posts/${slug}/`),
+    openGraph: { type: "article", url, title: post.title, description: post.description, images: [image], publishedTime: post.date, modifiedTime: post.updated ?? post.date, locale: lang === "vi" ? "vi_VN" : "en_US" },
+    twitter: { card: "summary_large_image", title: post.title, description: post.description, images: [image.url] },
+  };
 }
 
 export default async function PostPage({ params }: PageProps<"/[lang]/posts/[slug]">) {
@@ -38,11 +49,12 @@ export default async function PostPage({ params }: PageProps<"/[lang]/posts/[slu
   const stage = stageOfPost(slug);
   const nextSlug = nextPostOnRoadmap(slug)?.slug;
   const next = nextSlug ? (await getPosts(lang)).find((item) => item.slug === nextSlug) : undefined;
+  const shareUrl = absoluteUrl(localePath(lang, `/posts/${slug}/`));
 
   return (
     <article className="px-4 py-8 sm:px-8 lg:py-10">
-      <div className="mx-auto grid max-w-[1140px] gap-12 xl:grid-cols-[minmax(0,45rem)_15rem] 2xl:gap-16">
-        <div className="min-w-0">
+      <div className="mx-auto grid max-w-[1100px] gap-12 xl:grid-cols-[minmax(0,1fr)_15rem] 2xl:gap-16">
+        <div className="mx-auto w-full min-w-0 max-w-[70ch] xl:mx-0">
           <header>
             <TechCover family={postCoverFamily(slug, post.tags, stage?.id)} className="aspect-[12/5] border border-border" priority />
             {stage && (
@@ -50,30 +62,36 @@ export default async function PostPage({ params }: PageProps<"/[lang]/posts/[slu
                 {stage.title[lang]}
               </MemberLink>
             )}
-            <h1 className="mt-2 text-[30px] leading-[38px] font-bold tracking-[-0.025em] text-balance text-foreground sm:text-[38px] sm:leading-[46px]">{post.title}</h1>
-            <p className="mt-3 text-[17px] leading-7 text-muted-foreground">{post.description}</p>
-            <p className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-border pt-4 text-[14px] text-muted-foreground">
-              <span className="flex items-center gap-1.5">
-                <CalendarDays className="size-4" />
-                {formatDate(new Date(post.updated ?? post.date), lang)}
-              </span>
-              <span className="flex items-center gap-1.5 tabular-nums">
-                <Clock className="size-4" />
-                {strings.web.minutes(post.minutes)}
-              </span>
-              {post.level && <LevelMeter level={post.level} label={strings.levels[post.level]} className="text-[14px]" />}
-            </p>
+            <h1 className="mt-2 text-[28px] leading-9 font-bold tracking-[-0.02em] text-balance text-foreground">{post.title}</h1>
+            <p className="mt-3 text-[16px] leading-[26px] text-muted-foreground">{post.description}</p>
+            <div className="mt-5 flex items-center gap-4 border-t border-border pt-3">
+              <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-[14px] text-muted-foreground sm:gap-x-6">
+                <span className="flex items-center gap-1.5">
+                  <CalendarDays className="size-4" />
+                  {formatDate(new Date(post.updated ?? post.date), lang)}
+                </span>
+                <span className="flex items-center gap-1.5 tabular-nums">
+                  <Clock className="size-4" />
+                  {strings.web.minutes(post.minutes)}
+                </span>
+                {post.level && <LevelMeter level={post.level} label={strings.levels[post.level]} className="text-[14px]" />}
+              </p>
+              <ShareButton locale={lang} url={shareUrl} title={post.title} description={post.description} compact className="-mr-2.5 shrink-0" />
+            </div>
           </header>
           <div className="mt-6 xl:hidden">
             <TableOfContents headings={headings} title={strings.web.onThisPage} variant="inline" />
           </div>
           <div className="prose mt-8" data-reading dangerouslySetInnerHTML={{ __html: html }} />
+          <div className="mt-10 border-t border-border pt-4">
+            <ShareButton locale={lang} url={shareUrl} title={post.title} description={post.description} className="-ml-2.5" />
+          </div>
           <PostContributions locale={lang} slug={slug} levels={strings.levels} />
           {next && (
             <Link href={localePath(lang, `/posts/${next.slug}/`)} className="group mt-14 flex items-center justify-between gap-6 border-y border-border py-6 transition-colors hover:bg-item-hover sm:px-4">
               <span className="min-w-0">
                 <span className="block text-[14px] text-muted-foreground">{strings.web.readNext}</span>
-                <span className="mt-1 block text-[18px] leading-7 font-semibold text-foreground group-hover:text-primary">{next.title}</span>
+                <span className="mt-1 block text-[17px] leading-7 font-semibold text-foreground group-hover:text-primary">{next.title}</span>
               </span>
               <ArrowRight className="size-5 shrink-0 text-primary transition-transform group-hover:translate-x-0.5" />
             </Link>

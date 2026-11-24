@@ -29,7 +29,7 @@ export default async function AboutPage({ params }: PageProps<"/[lang]/about">) 
         {/* Cột danh tính dính bên trái: ảnh, tên, vai trò, liên kết luôn trong tầm tay khi đọc kinh nghiệm. */}
         <aside className="lg:sticky lg:top-20 lg:self-start">
           <Image src={profile.avatar} alt={profile.name[lang]} width={128} height={128} priority className="size-28 border border-border object-cover" />
-          <h1 className="mt-5 text-[30px] leading-[36px] font-bold tracking-[-0.025em] text-foreground">{profile.name[lang]}</h1>
+          <h1 className="mt-5 text-[28px] leading-9 font-bold tracking-[-0.02em] text-foreground">{profile.name[lang]}</h1>
           <p className="mt-1.5 text-[16px] font-medium text-foreground">{profile.title[lang]}</p>
           <p className="mt-1 flex items-center gap-1.5 text-[15px] text-muted-foreground">
             <MapPin className="size-4" />
@@ -147,6 +147,13 @@ export default async function AboutPage({ params }: PageProps<"/[lang]/about">) 
               <p className="mt-1 text-[15px] leading-7 text-muted-foreground">{profile.openSource[lang]}</p>
             </section>
           </div>
+
+          <section className="mt-14 border-t border-border pt-6" aria-labelledby="references">
+            <h2 id="references" className="text-[14px] font-semibold text-muted-foreground">
+              {text.references}
+            </h2>
+            <p className="mt-1 max-w-[70ch] text-[14px] leading-6 text-muted-foreground">{profile.references[lang]}</p>
+          </section>
         </div>
       </div>
     </div>

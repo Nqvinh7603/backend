@@ -1,6 +1,7 @@
-// Ai xem được gì: khách đọc được trang chủ, bài viết, thư viện bài và trang tác giả; phần học và luyện cần đăng nhập.
+// Ai xem được gì: khách đọc được Hôm nay, bài viết, thư viện bài và trang tác giả; lộ trình, Đọc theo chương,
+// Phỏng vấn, Mô phỏng, Bài tập và phần của tôi cần đăng nhập. /review (cũ) chuyển sang /interview/review nên vẫn chặn.
 // Dùng chung cho proxy.ts (chặn ở server, trước khi trả HTML) và sidebar (hiện ổ khoá), để hai nơi không lệch nhau.
-export const GATED_PREFIXES = ["/roadmap", "/book", "/cheatsheet", "/review", "/interview", "/architecture", "/project", "/me", "/admin"] as const;
+export const GATED_PREFIXES = ["/roadmap", "/book", "/review", "/interview", "/architecture", "/project", "/me", "/admin"] as const;
 
 // Cookie phiên do Spring Boot đặt (httpOnly). Proxy hỏi lại API (GET /api/auth/session) trước khi trả trang cần đăng nhập.
 export const SESSION_COOKIE = "SESSION";

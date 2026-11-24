@@ -4,6 +4,7 @@ import path from "node:path";
 import matter from "gray-matter";
 import { cacheLife } from "next/cache";
 import type { Locale } from "@shared/lib/i18n";
+import { stripVocabMarkdown } from "./vocab";
 
 // Bài viết dùng chung với site Astro cũ: src/content/posts/{vi,en}/<slug>.md ở gốc repo.
 // Trong image Docker, CONTENT_DIR trỏ tới bản chép kèm theo.
@@ -29,7 +30,21 @@ export type Post = PostMeta & { body: string };
 // Tiếng Việt đọc chậm hơn một chút vì chữ có dấu; con số chỉ để ước lượng.
 const WORDS_PER_MINUTE = 220;
 
-async function readLocale(locale: Locale): Promise<Post[]> {
+// Đọc và parse thư mục bài một lần mỗi tiến trình: lúc build, ~3.000 trang phỏng vấn cùng gọi tới đây
+// (generateStaticParams, metadata, trang), "use cache" không gộp các lần gọi đang chạy dở nên dễ parse lại nhiều lần.
+const parsed = new Map<Locale, Promise<Post[]>>();
+
+function readLocale(locale: Locale): Promise<Post[]> {
+  let pending = parsed.get(locale);
+  if (!pending) {
+    pending = parseLocale(locale);
+    parsed.set(locale, pending);
+    pending.catch(() => parsed.delete(locale));
+  }
+  return pending;
+}
+
+async function parseLocale(locale: Locale): Promise<Post[]> {
   const dir = path.join(/*turbopackIgnore: true*/ CONTENT_DIR, locale);
   const files = (await fs.readdir(dir)).filter((file) => /^[^_].*\.mdx?$/.test(file));
   const posts = await Promise.all(
@@ -37,7 +52,7 @@ async function readLocale(locale: Locale): Promise<Post[]> {
       const raw = await fs.readFile(path.join(/*turbopackIgnore: true*/ dir, file), "utf8");
       const { data, content } = matter(raw);
       if (data.draft) return null;
-      const words = content.split(/\s+/).filter(Boolean).length;
+      const words = stripVocabMarkdown(content).split(/\s+/).filter(Boolean).length;
       const post: Post = {
         slug: file.replace(/\.mdx?$/, ""),
         locale,
@@ -79,7 +94,7 @@ export async function getPost(locale: Locale, slug: string): Promise<Post | unde
 }
 
 // Mọi bài kèm thân Markdown, một lần đọc thư mục: cho các trang gom nội dung nhiều bài
-// (Sách tóm tắt, Ôn thẻ, Phỏng vấn thử).
+// (Đọc theo chương, Phỏng vấn, Bài tập).
 export async function getPostsWithBody(locale: Locale): Promise<Post[]> {
   "use cache";
   cacheLife("max");

@@ -2,35 +2,24 @@
 
 import { ArrowRight, ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ArchFlow } from "@shared/data/architecture";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { LevelMeter } from "@/features/posts/components/level-meter";
 import { isDarkBrand } from "@/features/posts/tech-logos";
 import { localePath, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { edgeKey, flowGroups, NODE, orderedFlows, placeFlow, toneOf, TONE_COLOR, type PlacedNode, type Tone } from "./layout";
+import { edgeKey, NODE, orderedFlows, placeFlow, stepNumbers, toneOf, TONE_COLOR, type PlacedNode, type Tone } from "./layout";
 import { nodeIcon } from "./node-icons";
 import { simulationStrings, type SimulationStrings } from "./strings";
 import "./simulations.css";
 
-// Trang Mô phỏng hệ thống (phương án B, kiểu debugger): chọn một luồng (lưu ở hash của URL) ở ô chọn trên đầu;
-// sơ đồ giữa, các bước dính bên phải, nhật ký request bên dưới, rồi phát từng bước.
+// Một luồng mô phỏng (kiểu debugger), mỗi luồng một URL /architecture/<id>/: sơ đồ giữa, các bước bên phải,
+// nhật ký request bên dưới, rồi phát từng bước. Số trên mũi tên của sơ đồ trùng số trong danh sách bước.
 // Mỗi bước là một gói chạy dọc mũi tên from → to; tới nơi thì ô sáng nhịp và nhật ký ghi thêm một dòng.
 
 const HOP_MS = 750;
 const PLAY_PAUSE_MS = 1500;
-const HASH_EVENT = "simulations:hash";
-
-function subscribeHash(onChange: () => void) {
-  window.addEventListener("hashchange", onChange);
-  window.addEventListener(HASH_EVENT, onChange);
-  return () => {
-    window.removeEventListener("hashchange", onChange);
-    window.removeEventListener(HASH_EVENT, onChange);
-  };
-}
 
 function subscribeMotion(onChange: () => void) {
   const query = matchMedia("(prefers-reduced-motion: reduce)");
@@ -38,48 +27,26 @@ function subscribeMotion(onChange: () => void) {
   return () => query.removeEventListener("change", onChange);
 }
 
-function selectFlow(id: string) {
-  history.replaceState(history.state, "", `#${id}`);
-  window.dispatchEvent(new Event(HASH_EVENT));
+export function Simulator({ locale, flowId, postTitle }: { locale: Locale; flowId: string; postTitle?: string }) {
+  const text = simulationStrings(locale);
+  const isReduced = useSyncExternalStore(subscribeMotion, () => matchMedia("(prefers-reduced-motion: reduce)").matches, () => false);
+  const flow = orderedFlows.find((item) => item.id === flowId) ?? orderedFlows[0];
+  return <Stage key={flow.id} flow={flow} locale={locale} text={text} isReduced={isReduced} postTitle={postTitle} />;
 }
 
-export function Simulator({ locale, postTitles }: { locale: Locale; postTitles: Record<string, string> }) {
-  const text = simulationStrings(locale);
-  const hash = useSyncExternalStore(subscribeHash, () => location.hash.slice(1), () => "");
-  const isReduced = useSyncExternalStore(subscribeMotion, () => matchMedia("(prefers-reduced-motion: reduce)").matches, () => false);
-  const flow = orderedFlows.find((item) => item.id === hash) ?? orderedFlows[0];
-  const groups = flowGroups(locale);
-
-  return (
-    <div className="mt-8">
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-        <Select value={flow.id} onValueChange={selectFlow}>
-          <SelectTrigger aria-label={text.pick} className="h-11 w-full text-[15px] font-medium sm:w-[26rem] md:h-11">
-            <span className="mr-1 shrink-0 font-normal text-muted-foreground">{text.pick}:</span>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent className="max-h-[70vh]">
-            {groups.map((group) => (
-              <SelectGroup key={group.category}>
-                <SelectLabel className="px-2.5 pt-2 text-[13px]">{group.label}</SelectLabel>
-                {group.flows.map((item) => (
-                  <SelectItem key={item.id} value={item.id}>
-                    {item.title[locale]}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            ))}
-          </SelectContent>
-        </Select>
-        <LevelMeter level={flow.level} label={text.level[flow.level]} className="text-[14px]" />
-      </div>
-      <Stage key={flow.id} flow={flow} locale={locale} text={text} isReduced={isReduced} postTitle={postTitles[flow.post]} />
-    </div>
-  );
+// Trang cũ dùng #id của luồng (/architecture/#cache-aside): chuyển sang URL riêng của luồng.
+export function LegacyHashRedirect({ locale }: { locale: Locale }) {
+  const router = useRouter();
+  useEffect(() => {
+    const id = location.hash.slice(1);
+    if (orderedFlows.some((flow) => flow.id === id)) router.replace(localePath(locale, `/architecture/${id}/`));
+  }, [locale, router]);
+  return null;
 }
 
 function Stage({ flow, locale, text, isReduced, postTitle }: { flow: ArchFlow; locale: Locale; text: SimulationStrings; isReduced: boolean; postTitle?: string }) {
   const layout = useMemo(() => placeFlow(flow), [flow]);
+  const numbers = useMemo(() => stepNumbers(flow), [flow]);
   const last = flow.steps.length - 1;
   const [current, setCurrent] = useState(0);
   const [run, setRun] = useState(0); // tăng mỗi lần phát một bước, để phát lại cả khi bấm đúng bước đang xem
@@ -184,11 +151,11 @@ function Stage({ flow, locale, text, isReduced, postTitle }: { flow: ArchFlow; l
   const postHref = localePath(locale, `/posts/${flow.post}/`);
 
   return (
-    <section className="mt-4 min-w-0 border border-border bg-card" aria-labelledby="sim-flow-title">
+    <section className="mt-6 min-w-0 border border-border bg-card" aria-labelledby="sim-flow-title">
       <div className="grid xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0 p-3 sm:p-4">
-          <div className="flex items-center justify-between gap-4 px-1 pb-2">
-            <h2 id="sim-flow-title" className="truncate text-[16px] font-semibold text-foreground">
+          <div className="flex items-center justify-end gap-4 px-1 pb-2">
+            <h2 id="sim-flow-title" className="sr-only">
               {flow.title[locale]}
             </h2>
             <span className="figure-label shrink-0 tabular-nums">{text.step(current + 1, flow.steps.length)}</span>
@@ -248,6 +215,17 @@ function Stage({ flow, locale, text, isReduced, postTitle }: { flow: ArchFlow; l
               pulseKey={hasArrived && node.id === step.to ? run : undefined}
             />
           ))}
+
+          {[...layout.edges.values()]
+            .filter((item) => item !== edge)
+            .map((item) => (
+              <EdgeNumbers key={item.key} x={(item.x1 + item.x2) / 2} y={(item.y1 + item.y2) / 2} numbers={numbers.byEdge.get(item.key) ?? []} />
+            ))}
+          {layout.nodes
+            .filter((node) => numbers.byNode.has(node.id) && !(isLocal && node.id === step.to))
+            .map((node) => (
+              <EdgeNumbers key={node.id} x={node.x + NODE / 2} y={node.y - NODE / 2} numbers={numbers.byNode.get(node.id) ?? []} />
+            ))}
 
           {edge && <StepBadge x={(edge.x1 + edge.x2) / 2} y={(edge.y1 + edge.y2) / 2} tone={tone} index={current + 1} />}
           {!edge && <StepBadge x={layout.byId.get(step.to)!.x + NODE / 2} y={layout.byId.get(step.to)!.y - NODE / 2} tone={tone} index={current + 1} />}
@@ -385,6 +363,21 @@ function StepBadge({ x, y, tone, index }: { x: number; y: number; tone: Tone; in
       <circle r="11" fill={tone === "ok" ? "var(--primary)" : TONE_COLOR[tone]} className="stroke-background" strokeWidth="3" />
       <text y="4" textAnchor="middle" className="fill-white text-[11px] font-bold tabular-nums">
         {index}
+      </text>
+    </g>
+  );
+}
+
+// Số các bước đi qua một mũi tên (hoặc xử lý tại một ô), chữ nhỏ trên nền trang để đọc được khi đè lên đường kẻ.
+function EdgeNumbers({ x, y, numbers }: { x: number; y: number; numbers: number[] }) {
+  if (!numbers.length) return null;
+  const label = numbers.join(", ");
+  const width = 8 + label.length * 6.4;
+  return (
+    <g transform={`translate(${x} ${y})`} aria-hidden="true">
+      <rect x={-width / 2} y={-9} width={width} height={18} className="fill-background stroke-border-strong dark:stroke-white/15" strokeWidth="1" />
+      <text y="4" textAnchor="middle" className="fill-muted-foreground text-[11px] font-semibold tabular-nums">
+        {label}
       </text>
     </g>
   );

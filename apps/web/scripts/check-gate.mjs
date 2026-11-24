@@ -73,23 +73,46 @@ function gatedPrefixes() {
   return [...list.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
 }
 
-// Các trang cụ thể dưới mỗi tiền tố: trang đã prerender trong .next (chương sách, /me/saved…) + chính tiền tố.
+// Các trang cụ thể dưới mỗi tiền tố: chính tiền tố, các trang con đặt tên cố định (Ôn lại, Phỏng vấn thử, /me/saved…),
+// rồi vài trang mẫu đã prerender trong .next ở mỗi tầng (chương sách, bài tập, luồng mô phỏng, chủ đề → bộ → câu phỏng vấn).
+// Lấy mẫu chứ không lấy hết: /interview có ~3.000 trang, mỗi trang thử hàng trăm biến thể URL.
+const NAMED_PAGES = ["/interview/review/", "/interview/mock/", "/me/saved/"];
+const SAMPLES_PER_LEVEL = 2;
+
+function prerendered(dir) {
+  if (!fs.existsSync(dir)) return [];
+  return fs
+    .readdirSync(dir)
+    .filter((file) => file.endsWith(".html") && !file.startsWith("[") && !file.startsWith("_"))
+    .map((file) => file.replace(/\.html$/, ""))
+    .sort();
+}
+
 function gatedPages(prefixes) {
   const appDir = path.join(webDir, ".next/server/app/vi");
   const pages = new Set();
   for (const prefix of prefixes) {
     pages.add(`${prefix}/`);
-    const dir = path.join(appDir, prefix);
-    if (!fs.existsSync(dir)) continue;
-    for (const file of fs.readdirSync(dir)) {
-      if (file.endsWith(".html") && !file.startsWith("[")) pages.add(`${prefix}/${file.replace(/\.html$/, "")}/`);
+    for (const named of NAMED_PAGES) if (named.startsWith(`${prefix}/`)) pages.add(named);
+    // Đi xuống tối đa ba tầng (chủ đề / bộ / câu), mỗi tầng vài trang mẫu.
+    let level = [prefix];
+    for (let depth = 0; depth < 3 && level.length; depth++) {
+      const next = [];
+      for (const parent of level) {
+        for (const name of prerendered(path.join(appDir, parent)).filter((item) => !NAMED_PAGES.includes(`${parent}/${item}/`)).slice(0, SAMPLES_PER_LEVEL)) {
+          pages.add(`${parent}/${name}/`);
+          next.push(`${parent}/${name}`);
+        }
+      }
+      level = next.slice(0, SAMPLES_PER_LEVEL);
     }
   }
   return [...pages];
 }
 
+// Đáp án câu phỏng vấn (JSON tĩnh mỗi bài) cho Ôn lại / Phỏng vấn thử.
 function answerSlugs() {
-  const dir = path.join(webDir, ".next/server/app/vi/review/answers");
+  const dir = path.join(webDir, ".next/server/app/vi/interview/answers");
   if (!fs.existsSync(dir)) return [];
   return fs
     .readdirSync(dir)
@@ -154,7 +177,7 @@ async function main() {
   console.log(`gated prefixes: ${prefixes.join(" ")}\ngated pages: ${pages.length}`);
 
   // 1. Chữ mẫu: đoạn chữ chỉ có ở trang cần đăng nhập (không xuất hiện ở các trang công khai).
-  const publicPages = ["/", "/en/", "/posts/", "/en/posts/", "/about/", "/en/about/", "/login/", "/en/login/", "/signup/", "/forgot-password/", "/reset-password/"];
+  const publicPages = ["/", "/en/", "/posts/", "/en/posts/", "/about/", "/en/about/", "/login/", "/en/login/", "/signup/", "/forgot-password/", "/reset-password/", "/unsubscribe/"];
   const publicBodies = [];
   for (const page of publicPages) {
     const res = await request(page);
@@ -209,15 +232,15 @@ async function main() {
   }
   console.log(`url variants tried: ${attempts}`);
 
-  // 3. Đáp án thẻ ôn (JSON) chỉ cho người đăng nhập.
+  // 3. Đáp án câu phỏng vấn (JSON) chỉ cho người đăng nhập; đường cũ /review/answers cũng không lộ.
   for (const slug of answerSlugs()) {
-    for (const url of [`/review/answers/${slug}/`, `/en/review/answers/${slug}/`, `/vi/review/answers/${slug}.body`, `/review/answers/${slug}.json`]) {
+    for (const url of [`/interview/answers/${slug}/`, `/en/interview/answers/${slug}/`, `/vi/interview/answers/${slug}.body`, `/interview/answers/${slug}.json`, `/review/answers/${slug}/`]) {
       for (const [who, cookie] of Object.entries(identities)) {
         const res = await request(url, { headers: cookie });
         expect(!/application\/json/.test(String(res.headers["content-type"])) || res.body.length <= 2, `LEAK answers JSON to ${who} at ${url} (${res.status}, ${res.body.length} bytes)`);
       }
     }
-    const member = await request(`/review/answers/${slug}/`, { headers: sessionCookie(memberSession) });
+    const member = await request(`/interview/answers/${slug}/`, { headers: sessionCookie(memberSession) });
     expect(member.status === 200 && /json/.test(String(member.headers["content-type"])), `member should get answers JSON for ${slug}, got ${member.status}`);
   }
 
@@ -248,6 +271,14 @@ async function main() {
     const hit = leaked(res.body, allMarkers);
     expect(!hit, `LEAK ${url}: "${hit}"`);
     expect(!res.body.includes(frontmatterLine), `raw markdown served at ${url}`);
+  }
+  // Chỉ mục câu hỏi của bảng tìm kiếm là công khai nhưng chỉ có tiêu đề + URL, không đáp án.
+  const questionIndex = await request("/search/questions/");
+  try {
+    const items = JSON.parse(questionIndex.body);
+    expect(Array.isArray(items) && items.length > 0 && items.every((item) => Object.keys(item).sort().join(",") === "group,href,title"), "search index should hold only title, href, group");
+  } catch {
+    fail(`search index /search/questions/ is not JSON (${questionIndex.status})`);
   }
   const robots = await request("/robots.txt");
   for (const prefix of prefixes) expect(robots.body.includes(`Disallow: ${prefix}/`), `robots.txt should disallow ${prefix}/`);

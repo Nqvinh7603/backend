@@ -7,10 +7,36 @@ import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, Comma
 
 export type SearchItem = { title: string; href: string; group: string };
 
-// Bảng lệnh tìm bài (phím "/" hoặc ⌘K). Danh sách bài đi kèm trang, lọc ngay trên máy.
-export function SearchCommand({ items, placeholder, label }: { items: SearchItem[]; placeholder: string; label: string }) {
+// Bảng lệnh tìm (phím "/" hoặc ⌘K): bài viết, chủ đề phỏng vấn, mô phỏng, bài tập đi kèm trang; ~1.500 câu hỏi phỏng vấn
+// (mỗi câu một URL) tải một lần từ `moreUrl` khi mở bảng lần đầu, để trang thường không phải mang theo. Lọc ngay trên máy.
+const loaded = new Map<string, Promise<SearchItem[]>>();
+
+function loadMore(url: string) {
+  let pending = loaded.get(url);
+  if (!pending) {
+    pending = fetch(url)
+      .then((response) => (response.ok ? (response.json() as Promise<SearchItem[]>) : []))
+      .catch(() => []);
+    loaded.set(url, pending);
+  }
+  return pending;
+}
+
+export function SearchCommand({ items, moreUrl, placeholder, label }: { items: SearchItem[]; moreUrl?: string; placeholder: string; label: string }) {
   const [isOpen, setOpen] = useState(false);
+  const [more, setMore] = useState<SearchItem[]>([]);
   const router = useRouter();
+
+  useEffect(() => {
+    if (!isOpen || !moreUrl) return;
+    let isCancelled = false;
+    void loadMore(moreUrl).then((list) => {
+      if (!isCancelled) setMore(list);
+    });
+    return () => {
+      isCancelled = true;
+    };
+  }, [isOpen, moreUrl]);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -25,7 +51,8 @@ export function SearchCommand({ items, placeholder, label }: { items: SearchItem
     return () => document.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const groups = [...new Set(items.map((item) => item.group))];
+  const all = more.length ? [...items, ...more] : items;
+  const groups = [...new Set(all.map((item) => item.group))];
 
   return (
     <>
@@ -49,12 +76,12 @@ export function SearchCommand({ items, placeholder, label }: { items: SearchItem
           <CommandEmpty>—</CommandEmpty>
           {groups.map((group) => (
             <CommandGroup key={group} heading={group}>
-              {items
+              {all
                 .filter((item) => item.group === group)
                 .map((item) => (
                   <CommandItem
                     key={item.href}
-                    value={item.title}
+                    value={`${item.title} ${item.href}`}
                     onSelect={() => {
                       setOpen(false);
                       router.push(item.href);

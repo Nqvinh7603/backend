@@ -3,15 +3,16 @@
 import { useEffect, useState } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import { AnswerHtml } from "./answer-html";
 import type { Locale } from "@/lib/i18n";
-import { loadAnswers, type CardKind, type DeckCard } from "./deck";
+import { loadAnswers, type Answer, type QuestionCard } from "./deck";
 
-// Phần dùng chung của Ôn thẻ và Phỏng vấn thử: đáp án tải theo bài, nhóm nút chọn một, ô chọn.
+// Phần dùng chung của Ôn lại và Phỏng vấn thử: đáp án tải theo bài, nhóm nút chọn một, ô chọn.
 
-// Đáp án của thẻ: undefined = đang tải, "" = thẻ không có đáp án.
-export function useAnswer(locale: Locale, card: DeckCard | undefined) {
-  const [answers, setAnswers] = useState<{ slug: string; map: Record<string, string> } | null>(null);
-  const slug = card?.slug;
+// Đáp án của câu: undefined = đang tải, null = câu không có đáp án.
+export function useAnswer(locale: Locale, card: QuestionCard | undefined): Answer | null | undefined {
+  const [answers, setAnswers] = useState<{ slug: string; map: Record<string, Answer> } | null>(null);
+  const slug = card?.post;
   useEffect(() => {
     if (!slug) return;
     let isCancelled = false;
@@ -22,30 +23,23 @@ export function useAnswer(locale: Locale, card: DeckCard | undefined) {
       isCancelled = true;
     };
   }, [locale, slug]);
-  if (!card || answers?.slug !== card.slug) return undefined;
-  return answers.map[card.id] ?? "";
+  if (!card || answers?.slug !== card.post) return undefined;
+  return answers.map[card.id] ?? null;
 }
 
 // Tải trước đáp án của thẻ kế tiếp để lật là thấy ngay.
-export function usePrefetchAnswer(locale: Locale, card: DeckCard | undefined) {
-  const slug = card?.slug;
+export function usePrefetchAnswer(locale: Locale, card: QuestionCard | undefined) {
+  const slug = card?.post;
   useEffect(() => {
     if (slug) void loadAnswers(locale, slug);
   }, [locale, slug]);
 }
 
-export function AnswerBody({ html, loadingLabel, emptyLabel }: { html: string | undefined; loadingLabel: string; emptyLabel: string }) {
-  if (html === undefined) return <p className="text-[15px] text-muted-foreground">{loadingLabel}</p>;
-  if (!html) return <p className="text-[15px] text-muted-foreground">{emptyLabel}</p>;
-  return <div className="prose max-w-none" dangerouslySetInnerHTML={{ __html: html }} />;
+export function AnswerBody({ answer, loadingLabel, emptyLabel, shortLabel }: { answer: Answer | null | undefined; loadingLabel: string; emptyLabel: string; shortLabel: string }) {
+  if (answer === undefined) return <p className="text-[15px] text-muted-foreground">{loadingLabel}</p>;
+  if (!answer || (!answer.short && !answer.details)) return <p className="text-[15px] text-muted-foreground">{emptyLabel}</p>;
+  return <AnswerHtml short={answer.short} details={answer.details} shortLabel={shortLabel} />;
 }
-
-export const kindTone: Record<CardKind, string> = {
-  tradeoff: "text-primary",
-  pitfall: "text-warning",
-  til: "text-success",
-  interview: "text-muted-foreground",
-};
 
 // Nhóm nút chọn một (loại thẻ, cấp độ): một khối viền vuông liền, mục đang chọn tô màu nhấn, không phải dãy pill.
 export function Segmented<T extends string>({ label, value, options, onChange, className }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void; className?: string }) {

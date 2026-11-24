@@ -1,5 +1,4 @@
-import { archCategories, archFlows, type ArchCategory, type ArchFlow, type ArchNode, type ArchStep } from "@shared/data/architecture";
-import type { Locale } from "@/lib/i18n";
+import { archFlows, type ArchFlow, type ArchNode, type ArchStep } from "@shared/data/architecture";
 
 // Toạ độ sơ đồ: mỗi khối là một ô vuông có logo, tên in bên dưới (giống mô phỏng ở trang chủ).
 // Lưới tối đa 4 cột x 3 hàng; bề rộng sơ đồ co theo số cột thật của luồng để không chừa khoảng trống.
@@ -16,14 +15,22 @@ export const toneOf = (step: ArchStep): Tone => step.kind ?? "ok";
 export type PlacedNode = ArchNode & { x: number; y: number };
 export type Edge = { key: string; x1: number; y1: number; x2: number; y2: number };
 
-export const categoryOrder: ArchCategory[] = ["performance", "edge", "security", "reliability", "payment"];
+// Thứ tự học từ dễ tới khó (chủ dự án 24/11/2026): một máy chủ, một cache, rồi tới nhiều service và tiền đi qua bên thứ ba.
+const DIFFICULTY = ["load-balancer", "cache-aside", "read-replica", "api-gateway", "rate-limit", "jwt", "idempotency", "circuit-breaker", "outbox", "topup-saga", "payment-webhook", "ipn-reconcile"];
+const rank = (id: string) => (DIFFICULTY.indexOf(id) + 1 || DIFFICULTY.length + 1);
+export const orderedFlows: ArchFlow[] = [...archFlows].sort((a, b) => rank(a.id) - rank(b.id));
 
-export function flowGroups(locale: Locale) {
-  return categoryOrder.map((category) => ({ category, label: archCategories[category][locale], flows: archFlows.filter((flow) => flow.category === category) }));
+// Số bước nằm trên mỗi mũi tên (để số trong danh sách bước khớp số trên sơ đồ), và trên mỗi ô với bước xử lý tại chỗ.
+export function stepNumbers(flow: ArchFlow) {
+  const byEdge = new Map<string, number[]>();
+  const byNode = new Map<string, number[]>();
+  flow.steps.forEach((step, index) => {
+    const map = step.from === step.to ? byNode : byEdge;
+    const key = step.from === step.to ? step.from : edgeKey(step);
+    map.set(key, [...(map.get(key) ?? []), index + 1]);
+  });
+  return { byEdge, byNode };
 }
-
-// Thứ tự hiển thị (theo nhóm); luồng đầu tiên là mặc định khi URL chưa có hash.
-export const orderedFlows: ArchFlow[] = categoryOrder.flatMap((category) => archFlows.filter((flow) => flow.category === category));
 
 export function placeFlow(flow: ArchFlow) {
   const maxCol = Math.max(...flow.nodes.map((node) => node.col));

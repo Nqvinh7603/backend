@@ -22,7 +22,7 @@ import { UserMenu, type UserMenuLabels } from "./user-menu";
 
 export type ShellLabels = { siteTitle: string; nav: Strings["nav"]; menu: MenuLabels; user: UserMenuLabels };
 
-type Props = { locale: Locale; labels: ShellLabels; searchItems: SearchItem[]; children: ReactNode };
+type Props = { locale: Locale; labels: ShellLabels; searchItems: SearchItem[]; searchMoreUrl?: string; children: ReactNode };
 
 const SIDEBAR_KEY = "sidebar";
 
@@ -38,7 +38,7 @@ const COPYRIGHT: Record<Locale, string> = {
 const STANDALONE_PREFIXES = ["/login", "/signup", "/invite", "/forgot-password", "/reset-password"];
 
 // Khung app "bản vẽ kỹ thuật": sidebar cùng nền với trang, ngăn bằng một đường kẻ tóc (thu gọn được từ lg),
-// ba nhóm Học / Luyện / Của tôi; thanh trên trong vùng nội dung; điện thoại: menu trượt từ trái + thanh dưới 4 mục và "Thêm".
+// sáu mục chính rồi nhóm Của tôi và Quản trị; thanh trên trong vùng nội dung; điện thoại: menu trượt từ trái + thanh dưới 4 mục và "Thêm".
 export function AppShell(props: Props) {
   return (
     <CurrentUserProvider>
@@ -47,8 +47,8 @@ export function AppShell(props: Props) {
   );
 }
 
-function Shell({ locale, labels, searchItems, children }: Props) {
-  // Đồng bộ tiến độ với tài khoản ở mọi trang, không chỉ ở màn Ôn thẻ.
+function Shell({ locale, labels, searchItems, searchMoreUrl, children }: Props) {
+  // Đồng bộ tiến độ với tài khoản ở mọi trang, không chỉ ở màn Phỏng vấn.
   useProgressSync();
   const pathname = stripLocale(usePathname());
   const groups = navGroups(locale, labels.menu);
@@ -109,7 +109,7 @@ function Shell({ locale, labels, searchItems, children }: Props) {
             <BrandBadge size="sm" />
             <span className="truncate max-sm:hidden">{labels.siteTitle}</span>
           </Link>
-          <SearchCommand items={searchItems} placeholder={labels.nav.searchHint} label={labels.nav.search} />
+          <SearchCommand items={searchItems} moreUrl={searchMoreUrl} placeholder={labels.nav.searchHint} label={labels.nav.search} />
           <div className="ml-auto flex items-center gap-1">
             <LanguageSwitch locale={locale} label={labels.nav.language} />
             <ThemeToggle label={labels.nav.theme} />
@@ -159,27 +159,27 @@ function SidebarHeader({ locale, labels }: { locale: Locale; labels: ShellLabels
 
 function SidebarGroups({ groups, current, labels }: { groups: NavGroup[]; current?: string; labels: ShellLabels }) {
   const { user, isLoading } = useCurrentUser();
+  const isGuest = !user && !isLoading;
+  const visible = (item: NavItem) => !item.anyPermission || item.anyPermission.some((permission) => user?.permissions.includes(permission));
   return (
     <div className="flex flex-col">
-      {groups.map((group) =>
-        group.label ? (
-          <CollapsibleGroup key={group.key} group={group} label={group.label} hasCurrent={group.items.some((item) => item.key === current)}>
-            {group.key === "mine" && !user && !isLoading ? (
-              <SignInPrompt text={labels.menu.signInPrompt} action={labels.user.signIn} href={labels.user.loginHref} />
-            ) : (
-              group.items
-                .filter((item) => !item.anyPermission || item.anyPermission.some((permission) => user?.permissions.includes(permission)))
-                .map((item) => <SidebarLink key={item.key} item={item} isActive={item.key === current} isLocked={!user && !isLoading && isGated(item.match[0] ?? "")} />)
-            )}
+      {groups.map((group) => {
+        const items = group.items.filter(visible);
+        if (!items.length) return null;
+        const links = items.map((item) => <SidebarLink key={item.key} item={item} isActive={item.key === current} isLocked={isGuest && isGated(item.match[0] ?? "")} />);
+        if (!group.label) {
+          return (
+            <div key={group.key} className="flex flex-col gap-1">
+              {links}
+            </div>
+          );
+        }
+        return (
+          <CollapsibleGroup key={group.key} group={group} label={group.label} hasCurrent={items.some((item) => item.key === current)}>
+            {group.key === "mine" && isGuest ? <SignInPrompt text={labels.menu.signInPrompt} action={labels.user.signIn} href={labels.user.loginHref} /> : links}
           </CollapsibleGroup>
-        ) : (
-          <div key={group.key} className="flex flex-col gap-1">
-            {group.items.map((item) => (
-              <SidebarLink key={item.key} item={item} isActive={item.key === current} isLocked={!user && !isLoading && isGated(item.match[0] ?? "")} />
-            ))}
-          </div>
-        ),
-      )}
+        );
+      })}
     </div>
   );
 }

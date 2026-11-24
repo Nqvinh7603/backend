@@ -25,6 +25,15 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  // Ôn thẻ cũ thành chế độ Ôn lại của Phỏng vấn (chạy trước proxy.ts, nên viết cả hai dạng có và không có dấu / cuối).
+  async redirects() {
+    return [
+      { source: "/review", destination: "/interview/review/", permanent: true },
+      { source: "/review/:path*", destination: "/interview/review/", permanent: true },
+      { source: "/en/review", destination: "/en/interview/review/", permanent: true },
+      { source: "/en/review/:path*", destination: "/en/interview/review/", permanent: true },
+    ];
+  },
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${apiOrigin}/api/:path*` }];
   },
