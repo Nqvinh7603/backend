@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { BrandBadge } from "@/features/brand/logo";
-import { getPosts } from "@/features/posts/server/content";
 import { stages } from "@/features/roadmap/stages";
 import { getStrings, localePath, type Locale } from "@/lib/i18n";
 import { AuthError } from "./auth-error";
@@ -12,11 +11,10 @@ const SIMULATION_COUNT = 12;
 
 // Màn đăng nhập / đăng ký (bố cục B của evon form.md): form trái, khối navy phải với số liệu thật của site.
 // Chỉ có Google nên đăng ký và đăng nhập là cùng một nút; khác nhau ở câu chữ.
-export async function AuthScreen({ locale, mode }: { locale: Locale; mode: "login" | "signup" }) {
+export function AuthScreen({ locale, mode, postCount }: { locale: Locale; mode: "login" | "signup"; postCount: number }) {
   const text = authStrings(locale);
   const copy = text[mode];
   const siteTitle = getStrings(locale).siteTitle;
-  const postCount = (await getPosts(locale)).length;
   const other = mode === "login" ? "/signup/" : "/login/";
 
   return (
