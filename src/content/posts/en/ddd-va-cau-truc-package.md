@@ -94,7 +94,7 @@ An **application service** only orchestrates: load, call the domain, save, publi
 - How do two contexts talk? → Public API or events, via an anti-corruption layer.
 ### Common mistakes
 - One shared `Booking` model for every team becomes a God class.
-- Reading the slide literally: domain depending on infrastructure.
+- Reading the four-layer diagram literally: domain depending on infrastructure.
 - Holding seats in another context, then failing to save: orphaned holds.
 ::::
 
@@ -131,7 +131,7 @@ com.example.shop
 
 Changes to orders stay inside `order`. Internal classes can be **package-private** (no `public`, visible only inside the same package), and the compiler stops other packages from using them. The folder tree tells you what the application does: Robert Martin calls this "screaming architecture".
 
-Inside each feature package you can still split by layer (`order.domain`, `order.application`, `order.adapter`). The course's sample repo uses the reverse hybrid: `api`, `app`, `domain.<feature>`, `infrastructure` at the top, and inside `domain` a split into `booking`, `homestay`, `user`.
+Inside each feature package you can still split by layer (`order.domain`, `order.application`, `order.adapter`). A common layout uses the reverse hybrid: `api`, `app`, `domain.<feature>`, `infrastructure` at the top, and inside `domain` a split into `booking`, `homestay`, `user`.
 
 :::tradeoff[Packages by layer, by feature, or a hybrid]{level=mid}
 - **By layer**: small apps, new teams, CRUD. The price: no encapsulation, and changes spread across many places.
@@ -162,7 +162,7 @@ A **bounded context** is an area that groups related functions and concepts, **i
 Each context has its own model (same class names, different meanings are fine) and **runs independently**: analytics going down doesn't take sales down with it. Context boundaries are candidates for top-level packages in a monolith, and for separate services if you later split into microservices. How to find service boundaries and carve up a monolith step by step is in [Microservices: when to split and finding service boundaries](/en/posts/microservices-ranh-gioi-service).
 
 ::::deep[The "letter" and "credit" examples, and finding boundaries with Event Storming]
-The slides' two examples of one word, two meanings:
+Two examples of one word, two meanings:
 
 - A "letter" at the post office is a written letter on paper; in education (teaching spelling) it's a character of the alphabet.
 - "Credit" in lending is the ability to buy now and pay later based on trust; in accounting it's the receiving side of an entry.
@@ -288,7 +288,7 @@ Vaughn Vernon's rules: keep aggregates **small**, reference other aggregates **b
 ### 4.4. Domain services and application services
 
 - **Domain service**: rules that don't naturally belong to any entity, usually involving several aggregates or a policy (fares by seats left, whether a passenger may fly a route). **Stateless**, ideally pure, no I/O.
-- **Application service** (the slides just call it a "service", e.g. `BookingService`): **orchestrates** a use case: loads aggregates through repositories, calls the domain, saves, publishes events, manages transactions. It **doesn't know the business rules**; a business-rule `if` here means the rule is in the wrong place.
+- **Application service** (often just called a "service", e.g. `BookingService`): **orchestrates** a use case: loads aggregates through repositories, calls the domain, saves, publishes events, manages transactions. It **doesn't know the business rules**; a business-rule `if` here means the rule is in the wrong place.
 
 ### 4.5. Repository
 
@@ -310,21 +310,21 @@ A repository feels like a collection of aggregates (`findById`, `save`). **The i
 | Domain | Business rules and the domain model | aggregates, entities, value objects, domain services, repository interfaces |
 | Infrastructure | The technical capabilities the application needs | JPA repositories, caches, messaging, external API calls |
 
-The slides draw dependency arrows from UI down to Infrastructure, like classic layered architecture; don't read them literally, because the domain belongs at the centre.
+The four-layer diagram is often drawn with dependency arrows from UI down to Infrastructure, like classic layered architecture; don't read them literally, because the domain belongs at the centre.
 
-::::deep[Rereading the slides' four-layer diagram]
+::::deep[Rereading the four-layer diagram]
 :::pitfall[The "dependency flow" pyramid from UI down to infrastructure is easy to misread]{level=mid}
-The slides draw four stacked layers with dependency arrows going from UI down to Infrastructure, like classic layered architecture. Following those arrows literally, the domain depends on infrastructure, the opposite of part 1.
+The common diagram draws four stacked layers with dependency arrows going from UI down to Infrastructure, like classic layered architecture. Following those arrows literally, the domain depends on infrastructure, the opposite of part 1.
 
 The correct reading: **the domain depends on nothing**; application depends on the domain; infrastructure depends on the domain (to implement the repository interfaces) and on application; UI depends on application. Infrastructure is "below" in the runtime call flow, but "outside" in source-code dependencies. Evans wrote his book in 2003, before hexagonal and onion became popular; later books (Vernon 2013) put the domain at the centre.
 :::
 ::::
 
-## 6. Homework: a flight-booking codebase skeleton
+## 6. Exercise: a flight-booking codebase skeleton
 
 **Key idea:** two bounded contexts, Booking and Flight, each with its own domain, application and adapters; Booking touches Flight only through one public API, and ArchUnit checks that in CI.
 
-The exercise (paraphrased): build a clean architecture + DDD codebase for flight booking, with packages and classes only. I added just enough logic to run one flow (hold two seats, then a second customer holding the same seat gets rejected) and checked it with ArchUnit.
+The exercise: build a clean architecture + DDD codebase for flight booking, with packages and classes only. I added just enough logic to run one flow (hold two seats, then a second customer holding the same seat gets rejected) and checked it with ArchUnit.
 
 ### 6.1. Splitting the bounded contexts
 
@@ -545,7 +545,3 @@ Good fits: pricing, booking, payments. For CRUD, internal tools or "generic" sub
 - "Across aggregates and contexts we accept eventual consistency through domain events and an outbox."
 - "With package-by-feature, internals stay package-private and the folder tree screams flight booking, not Spring."
 - "We enforce context boundaries with ArchUnit in CI, so other contexts can only reach Flight through its public API."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

@@ -118,7 +118,7 @@ flowchart TD
 | **Weak security** | Permissions only work per file; you can't "show the name but hide the salary". |
 | **Difficult concurrent access** | Two processes write the same file and one overwrites the other's lines. |
 
-The slides skip this: if your program dies halfway through writing two files, you're left with half new, half old data. A database gives you ACID ([transactions post](/en/posts/transaction-isolation-locking)) so that can't happen.
+An often-overlooked point: if your program dies halfway through writing two files, you're left with half new, half old data. A database gives you ACID ([transactions post](/en/posts/transaction-isolation-locking)) so that can't happen.
 
 ## 2. Data, database, DBMS
 
@@ -144,8 +144,6 @@ People say "database" when they mean the DBMS; in an interview, be precise.
 | 1979 | Oracle, the first commercial RDBMS. |
 | 1995 | MySQL launches (named after "My", co-founder Monty Widenius's daughter). |
 | 1998 | Carlo Strozzi coins "NoSQL" (originally for a relational database that didn't use SQL; the "non-relational" meaning caught on around 2009). |
-
-The slides say "Tone tables" for 3000 BC; they mean *stone/clay tablets*.
 ::::
 
 ## 3. How is data stored?
@@ -178,7 +176,7 @@ PostgreSQL differences worth knowing: `timestamptz`, `uuid`, `jsonb`, arrays, an
 
 **Which column type does a Java type end up as?** With JPA/Hibernate ([ORM and JPA](/en/posts/orm-va-jpa)), every Java field maps to a column type. Three things people ask about: `BigDecimal` defaults to `DECIMAL(38,2)`, so always declare `precision`/`scale`; `String` defaults to `VARCHAR(255)`; enums are always stored as strings ([Enums in the database and the API](/en/posts/enum-trong-database-va-api)).
 
-::::deep[Hibernate 6 Java-to-SQL type mapping and the slides' "Data Types" table]
+::::deep[Hibernate 6 Java-to-SQL type mapping and the common "Data Types" table]
 Hibernate 6's default mapping, plus the MySQL type you get when Hibernate generates the table:
 
 | Java type | Standard SQL type | MySQL | Notes |
@@ -198,8 +196,8 @@ Hibernate 6's default mapping, plus the MySQL type you get when Hibernate genera
 | `enum` | | `TINYINT` (ORDINAL) or `VARCHAR`/`ENUM` (STRING) | Always use `@Enumerated(EnumType.STRING)` |
 | `byte[]` | `VARBINARY` / `BLOB` | `VARBINARY(255)` | Put large files in object storage and keep only the path in the DB |
 
-:::pitfall[The slides' "Data Types" table lists Hibernate types, not MySQL column types]{level=junior}
-The slide shows names like `integer`, `long`, `big_decimal`, `yes_no` and `true_false`, each with a Java type and an ANSI SQL type. That's **Hibernate 5's mapping-type table**, not MySQL column types: MySQL has no `yes_no` or `long` column.
+:::pitfall[The common "Data Types" table lists Hibernate types, not MySQL column types]{level=junior}
+A widely shared table shows names like `integer`, `long`, `big_decimal`, `yes_no` and `true_false`, each with a Java type and an ANSI SQL type. That's **Hibernate 5's mapping-type table**, not MySQL column types: MySQL has no `yes_no` or `long` column.
 
 `yes_no` and `true_false` were Hibernate 5's way of storing a `boolean` as `CHAR(1)` `'Y'/'N'` or `'T'/'F'`. Hibernate 6 dropped those names in favour of converters: `@Convert(converter = YesNoConverter.class)`, `TrueFalseConverter`, `NumericBooleanConverter` (package `org.hibernate.type`). Design tables in the DBMS's column types; the Java mapping is the ORM's job.
 :::
@@ -241,7 +239,7 @@ A natural key has business meaning (national ID, email). A surrogate key is a ge
 If you need UUIDs, use UUID v7 or ULID (time-ordered), stored as `BINARY(16)`. More in the [indexes post](/en/posts/database-phan-3).
 :::
 
-The slides use `id VARCHAR(50)` as the PK: it works, but every InnoDB secondary index stores a copy of the PK, so a long string PK bloats them all.
+Some designs use `id VARCHAR(50)` as the PK: it works, but every InnoDB secondary index stores a copy of the PK, so a long string PK bloats them all.
 
 ## 4. Talking to the data: SQL
 
@@ -262,7 +260,7 @@ Its other strengths: it's **standardized** (ANSI/ISO SQL, learn once, use on man
 | TCL (Transaction Control) | `BEGIN`, `COMMIT`, `ROLLBACK`, `SAVEPOINT` | Manage transactions |
 
 - **`RENAME`** is DDL: metadata-only, so it's fast, but it instantly breaks any code using the old name, so it has to go through expand/contract (section 5.2).
-- Many sources (the slides included) put `SELECT` under **DML**; others give it its own group, **DQL**. You'll hear both; what matters is that `SELECT` only reads.
+- Many sources put `SELECT` under **DML**; others give it its own group, **DQL**. You'll hear both; what matters is that `SELECT` only reads.
 
 ::::deep[RENAME syntax in MySQL and PostgreSQL]
 ```sql
@@ -351,7 +349,7 @@ It looks right today; tomorrow the plan changes and your pages shift. When pagin
 
 **Key idea:** an `ALTER` that takes milliseconds on a small table can block writes for hours on a 100-million-row one. Before running it, know whether it's INSTANT, INPLACE or COPY; for backward-incompatible changes, use expand/contract.
 
-The course only teaches the `ALTER` syntax; this section is what you need to know before running it in production.
+This section is what you need to know before running `ALTER` in production.
 
 ### 5.1. Three ways MySQL runs an ALTER
 
@@ -413,7 +411,7 @@ Migrations must be **versioned** like code: Flyway or Liquibase, each change a `
 
 ## Exercises
 
-These restate the course exercises in my own words; the solutions are mine and were run on MySQL 8.4.
+The solutions were run on MySQL 8.4.
 
 ### Exercise 1: Student scores table
 
@@ -455,7 +453,7 @@ SELECT * FROM students ORDER BY english_score DESC, student_id;
 
 ### More practice: SQL exercise sites
 
-The slides recommend four places to practise SQL. What works: write your answer first, run it, then look at the solution; for each one, also ask "what index would this need with 10 million rows?".
+Here are four places to practise SQL. What works: write your answer first, run it, then look at the solution; for each one, also ask "what index would this need with 10 million rows?".
 
 ::::deep[Four SQL practice sites and what each is good for]
 - [w3resource SQL tutorial](https://www.w3resource.com/sql/tutorials.php): theory plus lots of small exercises per topic.
@@ -577,7 +575,3 @@ Four students where one has no score yet gives an average over three. If "no sco
 - "I always set the charset to utf8mb4, because MySQL's utf8 can't store emoji."
 - "Before touching a big table in production, I check whether the ALTER can run INSTANT or INPLACE."
 - "For a breaking change I'd use expand and contract: add the column, dual-write, backfill, switch reads, then drop the old one."
-
----
-
-*Notes based on the Fundamentals of Backend course (Ronin Engineer), rewritten in my own words.*

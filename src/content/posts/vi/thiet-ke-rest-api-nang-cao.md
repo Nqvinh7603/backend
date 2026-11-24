@@ -150,7 +150,7 @@ Bốn nguyên tắc khi review API:
 Ghi log hay tăng counter thống kê không tính là "đổi trạng thái".
 
 :::pitfall[Idempotent nói về trạng thái server, không phải response giống nhau]{level=mid}
-Slide định nghĩa idempotent là "response giống nhau", không chính xác: RFC 9110 nói về *tác động lên server*. `DELETE /users/34` lần đầu trả `204`, lần hai `404`, nhưng trạng thái như nhau (user 34 không còn), nên vẫn idempotent. `GET /time` trả khác nhau mỗi lần mà vẫn safe và idempotent. Đừng ép DELETE lần hai trả `204` chỉ để "cho idempotent".
+Hay gặp định nghĩa idempotent là "response giống nhau", không chính xác: RFC 9110 nói về *tác động lên server*. `DELETE /users/34` lần đầu trả `204`, lần hai `404`, nhưng trạng thái như nhau (user 34 không còn), nên vẫn idempotent. `GET /time` trả khác nhau mỗi lần mà vẫn safe và idempotent. Đừng ép DELETE lần hai trả `204` chỉ để "cho idempotent".
 :::
 
 Hai sắc thái hay bị hỏi:
@@ -168,9 +168,9 @@ Vì sao quan trọng: client, proxy, thư viện HTTP và service mesh tự retr
 - Số nhiều cho collection: `/users`, `/users/34`.
 - Lồng URL để thể hiện quan hệ, tối đa hai cấp: `/posts/{post_id}/comments`.
 - Version trong path: `/v1/...`.
-- **kebab-case cho URL** (`/order-items`), **snake_case cho field JSON** (`total_amount`) hoặc camelCase, miễn thống nhất. Khoá học dùng snake_case.
+- **kebab-case cho URL** (`/order-items`), **snake_case cho field JSON** (`total_amount`) hoặc camelCase, miễn thống nhất. Bài này dùng snake_case.
 
-::::deep[Bài tập nhỏ từ khoá học: URL qua API gateway]
+::::deep[Bài tập nhỏ: URL qua API gateway]
 API Gateway đứng trước User Service (team A) và Order Service (team B). Segment đầu của path là tên service để gateway route theo prefix (tiền tố):
 
 | Yêu cầu | Method + URL |
@@ -272,7 +272,7 @@ Cursor base64 chỉ "mờ" về mặt hợp đồng; ai cũng decode và sửa �
 
 **Ý chính:** phân trang trên một index nhỏ chỉ lấy `id`, rồi join lại lấy cột đầy đủ cho đúng 10 dòng. Rẻ hơn khoảng 10 lần nhưng **vẫn là O(offset)**.
 
-Dùng khi trang quản trị cần "nhảy tới trang 37", không dùng cursor được. SQL trong slide trộn `USING id` với `JOIN ... ON` nên không chạy; bản đúng:
+Dùng khi trang quản trị cần "nhảy tới trang 37", không dùng cursor được. Lỗi hay gặp là SQL trộn `USING id` với `JOIN ... ON` nên không chạy; bản đúng:
 
 ```sql
 -- PostgreSQL và MySQL đều chạy
@@ -358,7 +358,7 @@ static String orderBy(String sort) {
 
 - **1-N**: `GET /articles/123/comments`.
 - **N-N** (lớp và học viên): `GET /classes/{class_id}/students`.
-- Thêm **một** học viên: slide dùng `POST /classes/{id}/students/{student_id}`. Mình thích `PUT`: URL đã đủ xác định quan hệ, gọi lại bao nhiêu lần vẫn vậy (đúng ngữ nghĩa idempotent). Gỡ ra: `DELETE /classes/{id}/students/{student_id}`.
+- Thêm **một** học viên: hay gặp `POST /classes/{id}/students/{student_id}`. Mình thích `PUT`: URL đã đủ xác định quan hệ, gọi lại bao nhiêu lần vẫn vậy (đúng ngữ nghĩa idempotent). Gỡ ra: `DELETE /classes/{id}/students/{student_id}`.
 - Thêm **nhiều** học viên: `POST /classes/{id}/students` với body `{"student_ids": ["s1", "s2", "s3"]}`.
 
 :::tradeoff[Bulk endpoint: all-or-nothing hay kết quả từng phần tử]{level=senior}
@@ -372,7 +372,7 @@ Dù chọn gì, **giới hạn kích thước lô** (ví dụ 100) và ghi rõ h
 
 ### Bài 1: Thiết kế URL cho hệ thống lớp học
 
-Đề (diễn giải): service `course-service` quản lý lớp và học viên. Viết method + URL cho: liệt kê học viên lớp 7, thêm s9 vào lớp 7, thêm nhiều học viên một lần, gỡ s9 khỏi lớp, đổi tên lớp.
+Đề: service `course-service` quản lý lớp và học viên. Viết method + URL cho: liệt kê học viên lớp 7, thêm s9 vào lớp 7, thêm nhiều học viên một lần, gỡ s9 khỏi lớp, đổi tên lớp.
 
 ::::deep[Lời giải Bài 1]
 ```text
@@ -484,7 +484,3 @@ All-or-nothing dễ hiểu, client retry cả lô. Partial success trả 207 ho�
 | design-first | /dɪˈzaɪn fɜːrst/ | thiết kế hợp đồng trước khi code | "We work design-first, so the OpenAPI spec is reviewed before any code is written." |
 | API gateway | /ˌeɪ.piːˈaɪ ˈɡeɪt.weɪ/ | cổng API đứng trước các service | "The API gateway routes requests by path prefix." |
 | bulk endpoint | /bʌlk ˈend.pɔɪnt/ | endpoint xử lý nhiều phần tử | "The bulk endpoint returns a result per item instead of failing the whole batch." |
-
----
-
-Ghi chép dựa trên khoá Advanced Backend (Ronin Engineer), viết lại theo cách hiểu của mình.

@@ -11,7 +11,7 @@ tags: [pass-by-value, equals-hashcode, abstract-class-vs-interface, constructor-
 
 > **Backend practice** series: [1. Requirements and data design](/en/posts/pet-project-thuc-hanh) · [2. APIs and overbooking](/en/posts/pet-project-api-va-trien-khai) · **3. Interview review** · [4. Recursion and sorting](/en/posts/bai-tap-de-quy-va-sap-xep) · [5. SQL exercises](/en/posts/bai-tap-sql-join-group-by) · [6. SQL on the E-Learning database](/en/posts/bai-tap-sql-e-learning)
 
-After the pet project in [part 1](/en/posts/pet-project-thuc-hanh) and [part 2](/en/posts/pet-project-api-va-trien-khai), this post **reviews the fundamentals** as interview questions: Java Core, Spring Boot and the web, plus the places where the original answers are wrong. Afterwards you can answer each question briefly and pitch your project with a six-point template. The algorithms review is in [part 4](/en/posts/bai-tap-de-quy-va-sap-xep), the database review in [part 5](/en/posts/bai-tap-sql-join-group-by).
+After the pet project in [part 1](/en/posts/pet-project-thuc-hanh) and [part 2](/en/posts/pet-project-api-va-trien-khai), this post **reviews the fundamentals** as interview questions: Java Core, Spring Boot and the web, plus the places where popular answers go wrong. Afterwards you can answer each question briefly and pitch your project with a six-point template. The algorithms review is in [part 4](/en/posts/bai-tap-de-quy-va-sap-xep), the database review in [part 5](/en/posts/bai-tap-sql-join-group-by).
 
 :::summary
 - JDK = JRE + build tools; JRE = JVM + standard library; the JVM runs bytecode. Since Java 11 there's no separate JRE.
@@ -162,7 +162,7 @@ On inheritance: it couples a subclass tightly to its parent's implementation det
 - `equals()` is a method on `Object`. **By default it is exactly `==`.** It only compares content when a class overrides it.
 
 :::pitfall[equals() defaults to ==, and overriding equals means overriding hashCode]{level=junior}
-The slides say "`equals()` compares values", which is incomplete: `Object.equals()` **is `==` by default**. It only compares contents in classes that override it, such as `String`, `Integer`, `LocalDate` and records.
+You often hear "`equals()` compares values", which is incomplete: `Object.equals()` **is `==` by default**. It only compares contents in classes that override it, such as `String`, `Integer`, `LocalDate` and records.
 
 Whenever you override `equals`, you **must override `hashCode`** consistently, or `HashMap`/`HashSet` will misbehave.
 :::
@@ -222,7 +222,7 @@ Overusing static (mutable static state, static calls everywhere) makes code hard
 - **Overriding**: a subclass redefines a superclass method with **the same name and parameter list**. The JVM picks the method at runtime, from the object's actual type.
 
 :::pitfall[An overriding method doesn't need the same return type (covariant return type)]{level=junior}
-A correction to the slides: an overriding method's return type **doesn't have to be identical**. It may be a subtype (*covariant return type*).
+Note: an overriding method's return type **doesn't have to be identical**. It may be a subtype (*covariant return type*).
 
 Other rules: you can't reduce visibility (`public` → `protected` is an error), and you can't throw broader checked exceptions. Always use `@Override` so the compiler catches typos.
 :::
@@ -289,7 +289,7 @@ rename(me);   System.out.println(me.getName());   // B
 replace(me);  System.out.println(me.getName());   // still B
 ```
 
-The reason given in the slides ("Java has no pointers") isn't accurate. Java references essentially *are* pointers (hence `NullPointerException`); there's just no pointer arithmetic. The real reason is the method-call semantics: parameters always receive a copy.
+The reason often given ("Java has no pointers") isn't accurate. Java references essentially *are* pointers (hence `NullPointerException`); there's just no pointer arithmetic. The real reason is the method-call semantics: parameters always receive a copy.
 
 ### Common data structures; arrays vs linked lists; stacks vs queues
 
@@ -556,7 +556,3 @@ For example: "Hotel Booking System. I was the backend developer in a team of fou
 
 Add the bottleneck you found and what you changed (say, an index or a bigger connection pool). If you only measured on your laptop, say so; being honest about the limits of a measurement earns more credit than a pretty number.
 :::
-
----
-
-*Notes based on the Fundamentals of Backend course (Ronin Engineer), rewritten in my own words.*

@@ -264,7 +264,7 @@ bloom m=9585059 bits (1.14 MB), k=7, false positive rate=0.0101, no false negati
 :::
 
 :::pitfall[`disableCachingNullValues()` mở cửa cho penetration]{level=senior}
-Cấu hình Redis cache mẫu của khoá học dùng `RedisCacheConfiguration...disableCachingNullValues()`. Method `@Cacheable` trả `null` khi đó làm `RedisCache.put` ném `IllegalArgumentException` ("does not allow 'null' values"), nên người ta thêm `unless = "#result == null"`, và **mọi id không tồn tại đều xuống DB mỗi lần**. Endpoint nhận id tuỳ ý: cho cache null (Spring lưu sentinel `NullValue`) TTL ngắn, hoặc chặn bằng Bloom filter/validate.
+Một cấu hình Redis cache mẫu hay gặp dùng `RedisCacheConfiguration...disableCachingNullValues()`. Method `@Cacheable` trả `null` khi đó làm `RedisCache.put` ném `IllegalArgumentException` ("does not allow 'null' values"), nên người ta thêm `unless = "#result == null"`, và **mọi id không tồn tại đều xuống DB mỗi lần**. Endpoint nhận id tuỳ ý: cho cache null (Spring lưu sentinel `NullValue`) TTL ngắn, hoặc chặn bằng Bloom filter/validate.
 :::
 
 ## 5. Hot key: vài key dồn vào một node
@@ -284,7 +284,7 @@ flowchart LR
 - **Local cache**: giữ key nóng trong Caffeine ở từng instance, TTL 1–5 giây: Redis chỉ nhận vài request/giây mỗi pod cho key đó.
 
 ::::deep[Đọc từ replica, cách phát hiện hot key, client-side caching của Redis 6]
-- **Đọc từ replica**: `ReadFrom.REPLICA_PREFERRED` trong Lettuce. Cấu hình mẫu của khoá học chọn `ReadFrom.UPSTREAM` (chỉ đọc primary) để tránh dữ liệu trễ, đổi lại không trải được tải đọc.
+- **Đọc từ replica**: `ReadFrom.REPLICA_PREFERRED` trong Lettuce. Nhiều cấu hình mẫu chọn `ReadFrom.UPSTREAM` (chỉ đọc primary) để tránh dữ liệu trễ, đổi lại không trải được tải đọc.
 
 Phát hiện: `redis-cli --hotkeys` (cần policy LFU) hoặc metric phía client theo key; tránh `MONITOR` trên production.
 
@@ -357,11 +357,11 @@ Cách chữa: **chia nhỏ** (hash field theo phần, hoặc `product:34:reviews
 
 ## Bài tập
 
-Bài tập local cache (sân bay với Caffeine) của buổi này nằm ở [bài 3](/posts/redis-distributed-lock-review#bài-tập), kèm phần review lời giải mẫu.
+Bài tập local cache (sân bay với Caffeine) nằm ở [bài 3](/posts/redis-distributed-lock-review#bài-tập), kèm phần review lời giải mẫu.
 
 ### Bài 1: trang sản phẩm flash sale
 
-Đề (diễn giải): 20h tối nay mở bán 50 sản phẩm, dự kiến 30.000 req/s vào trang chi tiết của chúng, DB chịu tối đa 2.000 query/s. Thiết kế cache để DB không sập.
+Đề: 20h tối nay mở bán 50 sản phẩm, dự kiến 30.000 req/s vào trang chi tiết của chúng, DB chịu tối đa 2.000 query/s. Thiết kế cache để DB không sập.
 
 ::::deep[Lời giải Bài 1: allowlist, local cache, single-flight, bulkhead]
 - **Allowlist nạp sẵn**: 19h50 job nạp 50 sản phẩm vào Redis, **không TTL**; giá/tồn kho hiển thị được job ghi đè mỗi 5 giây (refresh nền), nên không bao giờ có breakdown.
@@ -374,7 +374,7 @@ Bài tập local cache (sân bay với Caffeine) của buổi này nằm ở [b�
 
 ### Bài 2: tính kích thước Bloom filter
 
-Đề (diễn giải): có 50 triệu user id, muốn chặn id không tồn tại với false positive 0,1%. Bloom filter tốn bao nhiêu bộ nhớ, bao nhiêu hàm băm?
+Đề: có 50 triệu user id, muốn chặn id không tồn tại với false positive 0,1%. Bloom filter tốn bao nhiêu bộ nhớ, bao nhiêu hàm băm?
 
 ::::deep[Lời giải Bài 2: ~90 MB, 10 hàm băm]
 `m = −n·ln p / (ln 2)² = 50·10⁶ × 6,908 / 0,4805 ≈ 719 triệu bit ≈ 90 MB`; `k = (m/n)·ln 2 ≈ 14,4 × 0,693 ≈ 10`. Mỗi lần thêm user mới phải `BF.ADD`; user bị xoá vẫn "có thể có" cho đến lần xây lại định kỳ. So với cache null: 90 MB cố định, chặn được cả 10 triệu id ngẫu nhiên khác nhau.
@@ -456,7 +456,3 @@ Timeout client ngắn, circuit breaker mở, không treo thread. Đường cache
 | hot key | /hɒt kiː/ | key nhận rất nhiều traffic | "Adding nodes didn't help, because a hot key lives on a single node." |
 | eviction policy | /ɪˈvɪkʃn ˈpɒləsi/ | chính sách loại bỏ khi đầy bộ nhớ | "For a pure cache we use allkeys-lfu as the eviction policy." |
 | bulkhead | /ˈbʌlkhed/ | vách ngăn giới hạn tài nguyên | "A bulkhead caps concurrent cache-miss queries to the database." |
-
----
-
-*Ghi chép dựa trên khoá Advanced Backend (Ronin Engineer), viết lại theo cách hiểu của mình.*

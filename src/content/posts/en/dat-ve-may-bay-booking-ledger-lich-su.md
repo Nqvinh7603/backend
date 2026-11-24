@@ -114,7 +114,7 @@ erDiagram
 
 So refunding the return leg means finding the `RETURN` direction; an airport-fee report sums the `FEE` lines; the VAT invoice reads the `VAT` line.
 
-::::deep[DDL for booking, booking_direction, booking_line and fixes to the original notes]
+::::deep[DDL for booking, booking_direction, booking_line and fixes to v2]
 ```sql
 CREATE TABLE booking (
   booking_id      bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -164,10 +164,10 @@ CREATE TABLE booking_line (
 );
 ```
 
-Differences from the original notes:
+Differences from v2:
 
-- `UNIQUE (user_id, request_id)`: the course's homestay project has a `request_id` but **no unique constraint**, so retries create duplicate bookings (see [Idempotency part 1](/en/posts/idempotency-trong-he-thong-phan-tan)).
-- The v2 notes have a `discount_count` column, almost certainly meant as the discount amount; here it's `discount_amount`.
+- `UNIQUE (user_id, request_id)`: a sample homestay project has a `request_id` but **no unique constraint**, so retries create duplicate bookings (see [Idempotency part 1](/en/posts/idempotency-trong-he-thong-phan-tan)).
+- v2 has a `discount_count` column, almost certainly meant as the discount amount; here it's `discount_amount`.
 - v2 has both a `bd_id` column on `ticket` and a `bd_ticket` join table. A ticket belongs to exactly one direction, so the foreign key is enough; the join table is a second source of truth for the same relationship.
 
 :::tradeoff[An AWAY/RETURN direction column or a leg number]{level=senior}
@@ -255,7 +255,7 @@ CREATE UNIQUE INDEX ticket_one_seat_idx ON ticket (flight_id, seat_code)
   WHERE seat_code IS NOT NULL AND status IN ('ISSUED', 'USED');
 ```
 
-`gender` uses ISO 5218 codes (0 unknown, 1 male, 2 female, 9 not applicable), as the v2 notes' `SMALLINT` suggests; numeric codes are more stable than strings when display languages change.
+`gender` uses ISO 5218 codes (0 unknown, 1 male, 2 female, 9 not applicable), as v2's `SMALLINT` suggests; numeric codes are more stable than strings when display languages change.
 ::::
 
 :::pitfall[Passengers' identity documents sitting in plain text]{level=senior}
@@ -314,7 +314,7 @@ CREATE TRIGGER entry_append_only BEFORE UPDATE OR DELETE ON entry
   FOR EACH ROW EXECUTE FUNCTION forbid_change();
 ```
 
-The table is `ledger_transaction`, not `transaction` as in the notes: `TRANSACTION` is an SQL keyword, and in code "transaction" already means a database transaction. The clash causes confusion in logs and reviews.
+The table is `ledger_transaction`, not `transaction` as in v2: `TRANSACTION` is an SQL keyword, and in code "transaction" already means a database transaction. The clash causes confusion in logs and reviews.
 
 Tested: a transaction with a single +100 entry still INSERTs but **fails at COMMIT**; `UPDATE entry` is blocked by the trigger; booking the same `external_ref` again is rejected by the unique constraint.
 
@@ -369,7 +369,7 @@ MySQL has no deferred constraints or triggers. On MySQL you check in code before
 
 :::tradeoff[Debit/credit columns on the transaction or a separate entries table]{level=senior}
 - **`debit_acc`, `credit_acc`, `amount` on one row** (v2's `transaction` table): simple, balanced by construction; good enough for a wallet moving money between two people.
-- **A multi-row `entry` table** (v2's "Entry: double-entry" note): expresses multi-legged transactions (payouts net of fees, revenue shares with partners, taxes), and a balance is `sum(amount)` over one table; but you have to guarantee balance yourself.
+- **A multi-row `entry` table** (v2's "Entry: double-entry" item): expresses multi-legged transactions (payouts net of fees, revenue shares with partners, taxes), and a balance is `sum(amount)` over one table; but you have to guarantee balance yourself.
 - **Stored balances** on `account`: fast reads, but busy accounts (like `GATEWAY_CLEARING`) become a hot row just like the seat counter. Usually you store balances only for user accounts and compute system accounts per period.
 
 With fees, partial refunds or revenue splits, use an entries table from day one; switching later means rewriting every report.
@@ -540,7 +540,7 @@ Run them daily and alert on any non-empty result. This is the "internal" side of
 
 ### Exercise 3: Keep coding the booking feature
 
-Task (the course's "continue coding booking" homework): implement `POST /bookings` for multi-passenger round trips with Spring Boot 3 on this schema.
+Task: implement `POST /bookings` for multi-passenger round trips with Spring Boot 3 on this schema.
 
 ::::deep[Solution to exercise 3 (outline)]
 - `PricingService` computes the lines outside the transaction (returning an immutable record).
@@ -620,7 +620,3 @@ Fix: the job sets `version = version + 1` itself with a status condition (`WHERE
 - "Booking updates use optimistic locking with a version column, and the history row is written in the same transaction."
 - "Bulk updates bypass @Version, so jobs bump the version themselves or history comes from a trigger."
 - "I wouldn't use optimistic locking on a hot counter; under heavy contention it turns into a retry storm."
-
----
-
-Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.

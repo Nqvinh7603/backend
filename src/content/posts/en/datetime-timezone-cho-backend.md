@@ -158,13 +158,13 @@ Java's `Instant` uses a `long`, so it's unaffected. But Y2038 lives on in:
 A 15-year loan taken out in 2024 already has a maturity date after 2038.
 ::::
 
-Incidentally, plenty of material (the course slides included) gets it backwards that MySQL's `DATETIME` "depends on the time zone". It's `TIMESTAMP` that is converted using the session `time_zone`, demonstrated in [Evolving a schema: data types](/en/posts/json-ddl-online-kieu-du-lieu-va-view).
+Incidentally, plenty of material gets it backwards that MySQL's `DATETIME` "depends on the time zone". It's `TIMESTAMP` that is converted using the session `time_zone`, demonstrated in [Evolving a schema: data types](/en/posts/json-ddl-online-kieu-du-lieu-va-view).
 
 ## 2. UTC, GMT and time zones
 
 **Key idea:** UTC is the time standard, and every time zone is an offset from it (Vietnam is UTC+7). Governments set and change the rules, so you rely on the IANA database rather than your memory.
 
-**UTC** (Coordinated Universal Time) is based on atomic clocks and adjusted with leap seconds. The original slide says "UTC = GMT = offset 0": the offsets match, but **GMT** is a *time zone* (UK civil time in winter), while UTC is a *time standard*. London is on BST (UTC+1) in summer, so don't write "GMT" when you mean "UTC", and don't use `Europe/London` when you mean "no offset".
+**UTC** (Coordinated Universal Time) is based on atomic clocks and adjusted with leap seconds. You often see "UTC = GMT = offset 0": the offsets match, but **GMT** is a *time zone* (UK civil time in winter), while UTC is a *time standard*. London is on BST (UTC+1) in summer, so don't write "GMT" when you mean "UTC", and don't use `Europe/London` when you mean "no offset".
 
 Time zones keep 7 a.m. in the morning everywhere. The price: one moment has many representations, and the rules keep changing (Mexico dropped daylight saving time at the end of 2022, Kazakhstan moved to a single UTC+5 zone in March 2024). The **IANA tz database** (tzdata) records all of that history and is updated several times a year.
 
@@ -332,7 +332,7 @@ With Spring, `@Scheduled(cron = "0 0 2 * * *", zone = "Asia/Ho_Chi_Minh")` runs 
 
 ## 6. Case study: "today" and the number of nights in a booking
 
-**Key idea:** the course's homestay booking sample uses `LocalDate.now()` to reject check-ins in the past. That only works while the server, the guest and the homestay share a time zone; with a UTC server it breaks.
+**Key idea:** a homestay booking sample uses `LocalDate.now()` to reject check-ins in the past. That only works while the server, the guest and the homestay share a time zone; with a UTC server it breaks.
 
 ### 6.1 Whose "today"?
 
@@ -398,10 +398,10 @@ One more detail from the sample: the availability query uses `date BETWEEN check
 
 ### Exercise 1: Convert Hanoi time to Tokyo, Paris and California
 
-*Task (paraphrased):* Given the moment `2023-09-26T07:15:52+07:00` in Hanoi, write that moment in Tokyo, Paris and California as ISO 8601 with offsets.
+*Task:* Given the moment `2023-09-26T07:15:52+07:00` in Hanoi, write that moment in Tokyo, Paris and California as ISO 8601 with offsets.
 
 ::::deep[Solution to Exercise 1: zone ids instead of fixed offsets]
-The original slide used fixed offsets (Tokyo +09, Paris +01, California −08) and got Paris `01:15:52+01:00` and California `2023-09-25T16:15:52-08:00`. At the end of September, Paris and California **are on summer time**, so both results are an hour off. With zone ids:
+A common example uses fixed offsets (Tokyo +09, Paris +01, California −08) and gets Paris `01:15:52+01:00` and California `2023-09-25T16:15:52-08:00`. At the end of September, Paris and California **are on summer time**, so both results are an hour off. With zone ids:
 
 ```java
 Instant instant = OffsetDateTime.parse("2023-09-26T07:15:52+07:00").toInstant();
@@ -427,7 +427,7 @@ California is still on *the previous day*. The same conversion in January does g
 
 ### Exercise 2: Check-in date and nights, with tests
 
-*Task (paraphrased):* Write a function that checks a check-in date isn't in the past according to the homestay's time zone, and one that computes the number of nights, with tests for the edge cases.
+*Task:* Write a function that checks a check-in date isn't in the past according to the homestay's time zone, and one that computes the number of nights, with tests for the edge cases.
 
 ::::deep[Solution to Exercise 2: JUnit tests with Clock.fixed]
 Use `isPast` and `nights` from section 6. Tests (JUnit 5, condensed):
@@ -458,7 +458,7 @@ These values were checked with a program run on JDK 21 (same logic, without JUni
 
 ### Exercise 3: Normalise epoch input
 
-*Task (paraphrased):* A legacy API takes a numeric `timestamp`; the web client sends milliseconds and the IoT client sends seconds. Write a function that converts it to an `Instant`.
+*Task:* A legacy API takes a numeric `timestamp`; the web client sends milliseconds and the IoT client sends seconds. Write a function that converts it to an `Instant`.
 
 ::::deep[Solution to Exercise 3: guess the unit from the magnitude]
 ```java
@@ -567,7 +567,3 @@ For example, a 9:00 appointment becomes 8:00 after the change. That's why future
 - "Everything runs in UTC, and we convert to local time only at the edges."
 - "Is that value in seconds or milliseconds? Let's put the unit in the field name."
 - "Adding one day and adding 24 hours aren't the same thing on a daylight-saving transition."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

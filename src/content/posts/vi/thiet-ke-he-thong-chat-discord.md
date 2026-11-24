@@ -1,6 +1,6 @@
 ---
 title: "Thiết kế hệ thống chat kiểu Discord: WebSocket gateway, lưu tin nhắn và fan-out cho server lớn"
-description: "Lời giải bài tập về nhà 'thiết kế hệ thống nhắn tin như Discord': yêu cầu, ước lượng có phép tính, WebSocket gateway, data model tin nhắn trên ScyllaDB theo kênh và bucket thời gian, thứ tự bằng Snowflake, giao tin cho server một triệu thành viên, presence, trạng thái đã đọc, kết nối lại và cách trình bày trong 45 phút."
+description: "Lời giải bài tập 'thiết kế hệ thống nhắn tin như Discord': yêu cầu, ước lượng có phép tính, WebSocket gateway, data model tin nhắn trên ScyllaDB theo kênh và bucket thời gian, thứ tự bằng Snowflake, giao tin cho server một triệu thành viên, presence, trạng thái đã đọc, kết nối lại và cách trình bày trong 45 phút."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -9,7 +9,7 @@ series: system-design
 tags: [chat-system, websocket, case-study, scylladb, fan-out, presence]
 ---
 
-Đây là lời giải của mình cho bài tập về nhà sau buổi [news feed](/posts/thiet-ke-news-feed-threads): thiết kế hệ thống nhắn tin kiểu Discord. Khác với feed, chat cần giao tin trong vài trăm mili giây qua kết nối luôn mở, giữ đúng thứ tự trong từng kênh, và lưu lịch sử vô hạn. Đọc xong, bạn trình bày được thiết kế từ gateway tới storage và các ca khó như server một triệu thành viên.
+Đây là lời giải của mình cho bài tập tiếp theo sau bài [news feed](/posts/thiet-ke-news-feed-threads): thiết kế hệ thống nhắn tin kiểu Discord. Khác với feed, chat cần giao tin trong vài trăm mili giây qua kết nối luôn mở, giữ đúng thứ tự trong từng kênh, và lưu lịch sử vô hạn. Đọc xong, bạn trình bày được thiết kế từ gateway tới storage và các ca khó như server một triệu thành viên.
 
 :::summary
 - Gửi tin qua REST (có `nonce` để idempotent), nhận tin qua **WebSocket gateway** luôn mở. Hai đường tách biệt.
@@ -326,7 +326,3 @@ Chấp nhận: chỉ truy vấn theo partition key, không join, tombstone khi x
 | resume | /rɪˈzuːm/ | nối lại phiên | "After a short drop, the client resumes and replays missed events." |
 | request coalescing | /rɪˈkwest ˌkoʊ.əˈles.ɪŋ/ | gộp request giống nhau | "Request coalescing protects the hot channel's partition." |
 | thundering herd | /ˈθʌn.dɚ.ɪŋ hɝːd/ | cả đàn dội cùng lúc | "Jittered backoff avoids a thundering herd on reconnect." |
-
----
-
-Ghi chép dựa trên khoá System Design (Ronin Engineer), viết lại theo cách hiểu của mình.

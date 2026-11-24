@@ -136,7 +136,7 @@ Interviews and reality differ in two ways:
 - **Reality** is bounded by time, cost, team skills and legacy systems, plus side effects nobody foresaw. A "beautiful" design the team can't operate is a bad design.
 
 ::::deep[The knowledge map: what to learn first]
-The course splits knowledge into three layers:
+Knowledge can be split into three layers:
 
 - **High level** (feeds system design directly): architecture, architectural patterns, DDD, communication (REST, RPC, message brokers), problem solving.
 - **Mid level** (advanced backend): cloud, CI/CD, design patterns, caching, databases, frameworks, languages.
@@ -177,7 +177,7 @@ flowchart LR
 | Wrap-up | Summary, remaining bottlenecks, how it would evolve | 2–3 min |
 
 :::pitfall[Jumping to solutions before understanding the problem]{level=junior}
-Opening with "I'll use Kafka and Redis" is a bad signal. You don't yet know whether the system is read-heavy or write-heavy, whether it needs real time, or whether losing a record matters. The course's principle 1: **understand the problem first, don't jump to solutions**. Two minutes of good questions save twenty minutes of drawing the wrong thing.
+Opening with "I'll use Kafka and Redis" is a bad signal. You don't yet know whether the system is read-heavy or write-heavy, whether it needs real time, or whether losing a record matters. Principle 1: **understand the problem first, don't jump to solutions**. Two minutes of good questions save twenty minutes of drawing the wrong thing.
 :::
 
 ## 4. Understanding the problem: expectation and reality
@@ -238,7 +238,7 @@ Availability asks "is the system answering?". Reliability asks "is it doing the 
 :::
 
 :::tradeoff[The NFR priority order is not fixed]{level=senior}
-The course suggests a default order: scalability → reliability → (security) → performance → availability, and says it shifts over a product's life. I read it as the order for a growing product, not a law.
+A commonly suggested default order is scalability → reliability → (security) → performance → availability, and it shifts over a product's life. I read it as the order for a growing product, not a law.
 
 - **Money systems, exchanges:** reliability and security first. Better to pause matching for a few seconds than to match wrongly.
 - **Social feed:** availability and latency above consistency. Nobody sues over seeing a post a few seconds late.
@@ -275,7 +275,7 @@ Principle 3 is **trade-off**: know each option's limits and be able to answer "w
 
 ### Exercise 1: Functional requirements of a dating app (Tinder-like)
 
-**Task (paraphrased):** list the FRs of a dating app, then choose the ones worth solving in 45 minutes.
+**Task:** list the FRs of a dating app, then choose the ones worth solving in 45 minutes.
 
 ::::deep[Solution to exercise 1]
 Full list of FRs:
@@ -293,7 +293,7 @@ Worth a deep dive: the location feed needs a spatial index (geohash, quadtree or
 
 ### Exercise 2: Non-functional requirements of a food delivery system (DoorDash-like)
 
-**Task (paraphrased):** find the important NFRs and give each one a number.
+**Task:** find the important NFRs and give each one a number.
 
 ::::deep[Solution to exercise 2]
 - **Scalability:** load piles up at meal times (11–13h, 18–20h), 5–10× off-peak. Say 10 million orders/day, peak ~1,000 orders/second. Driver locations every 4 seconds: 500K online drivers → ~125K writes/second, which is actually the heaviest part.
@@ -306,7 +306,7 @@ Order: availability and scalability on the ordering path, reliability on payment
 
 ### Exercise 3: Non-functional requirements of a crypto exchange (Binance-like)
 
-**Task (paraphrased):** find the trading engine's NFRs and explain why the order differs from exercise 2.
+**Task:** find the trading engine's NFRs and explain why the order differs from exercise 2.
 
 ::::deep[Solution to exercise 3]
 - **Reliability:** matching must be exactly right, no lost orders, no double fills. Usually one sequential matching loop per trading pair, with an event log to rebuild state.
@@ -393,7 +393,3 @@ That order drives the trade-offs: the wallet returns an error when unsure, the s
 - "The reason I chose a B-Tree index is the range query: it's O(log N plus M)."
 - "Which component would you like me to deep dive into?"
 - "To wrap up, the main remaining bottleneck is writes to the location table."
-
----
-
-Notes based on the System Design course (Ronin Engineer), rewritten in my own words.

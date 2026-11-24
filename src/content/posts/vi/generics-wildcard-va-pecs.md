@@ -306,7 +306,7 @@ Nhưng `List<Integer> x = List.of(1, 2); total(x);` thì lỗi, vì `x` đã có
 
 ### Bài 1: Lab 10: kho hàng với `InventoryItem<T>`
 
-**Đề (diễn đạt lại):**
+**Đề:**
 
 - Class `InventoryItem<T>` có mã (số hoặc SKU chuỗi), tên, giá, constructor và getter/setter.
 - Class tiện ích `InventoryUtils` có generic method `printItemInfo` in một item theo dạng `ID: ..., Name: ..., Price: ...`, và generic method `calculateTotalPrice` tính tổng giá của một list item.
@@ -591,5 +591,3 @@ Nhờ đó một `Comparator<Number>` hay `Comparator<Object>` dùng được đ
 | unbounded wildcard | /ʌnˈbaʊndɪd/ | wildcard không giới hạn (`?`) | "`List<?>` is the type-safe way to say any list." |
 | wildcard capture | /ˈwaɪldkɛərd ˈkæptʃər/ | compiler đặt tên tạm cho `?` | "A private helper uses wildcard capture so the public signature can stay `List<?>`." |
 | method signature | /ˈmɛθəd ˈsɪɡnətʃər/ | chữ ký method | "Wildcards belong in parameter types, not in the return type of the signature." |
-
-Ghi chép dựa trên tài liệu Java Core của Hỏi Dân IT và kiến thức tự tìm hiểu, viết lại theo cách hiểu của mình.

@@ -592,7 +592,3 @@ Config không chỉ là biến môi trường mà gồm Secret mount thành file
 - [Twelve-Factor App Methodology is now Open Source](https://12factor.net/blog/open-source-announcement)
 - [Spring Boot: Graceful shutdown](https://docs.spring.io/spring-boot/3.4/reference/web/graceful-shutdown.html)
 - [Kubernetes: Pod lifecycle, termination of pods](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/#pod-termination)
-
----
-
-*Ghi chép dựa trên 12factor.net và kinh nghiệm thực tế, viết lại theo cách hiểu của mình.*

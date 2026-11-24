@@ -325,7 +325,3 @@ A single MySQL node isn't distributed, so it isn't on the triangle at all. With 
 - "A hypertable lets us drop a whole day of data instantly."
 - "Every commit in TiDB waits for a Raft consensus round."
 - "A like counter can live with eventual consistency."
-
----
-
-Notes based on the System Design course (Ronin Engineer), rewritten in my own words.

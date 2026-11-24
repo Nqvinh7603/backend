@@ -128,7 +128,7 @@ Bước 5 ném `org.hibernate.LazyInitializationException: Could not initialize 
 
 **Ý chính:** persistence context là nơi Hibernate giữ các entity đang quản lý trong một transaction. Entity ở trạng thái managed thì mọi thay đổi tự được ghi xuống DB khi flush.
 
-Slide không có phần này nhưng vòng senior hay hỏi. Ví dụ dùng entity `Course`, `Teacher`, `Tag` của [bài 2](/posts/jpa-quan-he-va-persistence-context).
+Vòng senior hay hỏi phần này. Ví dụ dùng entity `Course`, `Teacher`, `Tag` của [bài 2](/posts/jpa-quan-he-va-persistence-context).
 
 ### 1.1. Persistence context là gì
 
@@ -293,7 +293,7 @@ Hibernate không dùng được `LIMIT` (mỗi teacher bị nhân thành nhiều
 
 ## Bài tập
 
-### Bài 6 (luyện thêm, không có trong slide): đếm và chữa N+1 trên API danh sách khoá học
+### Bài 6 (luyện thêm): đếm và chữa N+1 trên API danh sách khoá học
 
 **Yêu cầu:** API `GET /courses` trả về tên khoá học kèm username giảng viên. Viết một test chứng minh code hiện tại bị N+1, rồi sửa sao cho số câu SQL không tăng theo số khoá học.
 
@@ -441,7 +441,3 @@ Mình bật cho dữ liệu tham chiếu (danh mục, cấu hình, tỉ giá the
 | projection | /prəˈdʒek.ʃən/ | chỉ chọn một số cột | "For read-only screens I use a DTO projection." |
 
 Tiếp theo: [ORM và JPA bài 5: JPQL, native query, @Transactional và locking](/posts/orm-va-jpa-phan-2) (open-session-in-view nằm ở đó).
-
----
-
-Ghi chép dựa trên khoá Fundamentals of Backend (Ronin Engineer), viết lại theo cách hiểu của mình.

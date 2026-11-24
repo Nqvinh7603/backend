@@ -157,7 +157,7 @@ Mỗi commit có một **mã hash** (SHA-1 40 ký tự, ví dụ `a1b2c3d...`; G
 
 **Ý chính:** Git là một kho key-value theo nội dung (content-addressable store — key là hash của nội dung, value là nội dung đã nén). Commit trỏ tới tree (thư mục), tree trỏ tới blob (nội dung file), còn branch chỉ là con trỏ tới commit.
 
-Slide không nói phần này, nhưng đây là câu hỏi phỏng vấn senior kinh điển. Bốn loại object:
+Đây là câu hỏi phỏng vấn senior kinh điển. Bốn loại object:
 
 | Object | Chứa gì |
 | --- | --- |
@@ -238,7 +238,7 @@ BREAKING CHANGE: clients must call GET /api/v1/hotels with query params.
 ::::
 
 :::pitfall[Sửa format là `style`, không phải `refactor`]{level=junior}
-Đính chính so với slide: theo đặc tả, sửa *format* là `style`; `refactor` là đổi cấu trúc không đổi hành vi. Còn có `perf`, `test`, `build`, `ci`. Dấu `!` hoặc footer `BREAKING CHANGE:` đánh dấu thay đổi phá tương thích; semantic-release dựa vào đó để tăng major version.
+Lưu ý: theo đặc tả, sửa *format* là `style`; `refactor` là đổi cấu trúc không đổi hành vi. Còn có `perf`, `test`, `build`, `ci`. Dấu `!` hoặc footer `BREAKING CHANGE:` đánh dấu thay đổi phá tương thích; semantic-release dựa vào đó để tăng major version.
 :::
 
 **Commit hygiene** — senior để ý gì khi đọc lịch sử của người khác:
@@ -265,7 +265,7 @@ git commit --amend --no-edit          # gộp thay đổi đang stage vào commi
 
 ## Bài tập
 
-### Bài 1 (tự đặt) — Tự kiểm chứng object model
+### Bài 1 — Tự kiểm chứng object model
 
 **Đề:** Chứng minh bằng lệnh rằng (a) commit là snapshot nhưng file không đổi không bị lưu lần thứ hai, (b) branch chỉ là một file chứa hash.
 
@@ -369,7 +369,3 @@ Blob là nội dung file, tree là thư mục (tên → blob/tree), commit trỏ
 | content-addressable | /ˈkɑːn.tent əˈdres.ə.bəl/ | định địa chỉ theo nội dung | "Git is a content-addressable store, so identical files share one blob." |
 | amend | /əˈmend/ | sửa commit cuối | "I only amend commits that I haven't pushed yet." |
 | imperative mood | /ɪmˈper.ə.tɪv muːd/ | thể mệnh lệnh | "I write commit subjects in the imperative mood, like 'add retry to the payment client'." |
-
----
-
-*Ghi chép dựa trên khoá Fundamentals of Backend (Ronin Engineer) và tài liệu Java Core của Hỏi Dân IT, cộng thêm kiến thức tự tìm hiểu, viết lại theo cách hiểu của mình.*

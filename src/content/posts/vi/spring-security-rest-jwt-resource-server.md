@@ -111,7 +111,7 @@ flowchart LR
 - **`AuthorizationFilter`**: kiểm quy tắc `authorizeHttpRequests` bằng `AuthorizationManager`.
 
 :::pitfall[FilterSecurityInterceptor đã là chuyện cũ]{level=mid}
-Tài liệu khoá học tả bước kiểm quyền bằng `FilterSecurityInterceptor`. Từ Spring Security 6, `authorizeHttpRequests` dùng **`AuthorizationFilter`** với `AuthorizationManager`; `FilterSecurityInterceptor` chỉ còn cho cấu hình cũ `authorizeRequests` (đã deprecated). Khi đọc log debug hay viết quy tắc tuỳ biến, tìm đúng tên mới.
+Nhiều hướng dẫn cũ tả bước kiểm quyền bằng `FilterSecurityInterceptor`. Từ Spring Security 6, `authorizeHttpRequests` dùng **`AuthorizationFilter`** với `AuthorizationManager`; `FilterSecurityInterceptor` chỉ còn cho cấu hình cũ `authorizeRequests` (đã deprecated). Khi đọc log debug hay viết quy tắc tuỳ biến, tìm đúng tên mới.
 :::
 
 Cấu hình thật của lab (rút phần CORS và bean xuống dưới):
@@ -159,7 +159,7 @@ Nhưng endpoint `/auth/refresh` nhận refresh token qua cookie. Ở đó phòng
 Với HS256, ai giữ secret là **ký được** token. Có từ hai service trở lên thì chuyển sang khoá bất đối xứng (RS256/ES256): IdP giữ private key, service chỉ tải public key qua JWKS. Cấu hình JWKS và kiểm `aud` đã có ở [mục 7 bài xác thực](/posts/xac-thuc-session-cookie-va-jwt).
 
 :::pitfall[JWT được ký, không được mã hoá]{level=junior}
-Tài liệu gốc viết JWT "được mã hoá bằng HS256/RS256" và gọi bước decode là "giải mã". Sai: JWS được **ký**; header và payload chỉ là Base64url, ai cũng đọc được. Chữ ký chống **sửa**, không chống **đọc**. Vì vậy không đặt mật khẩu, số thẻ hay dữ liệu cá nhân vào claim.
+Hay gặp câu JWT "được mã hoá bằng HS256/RS256", và bước decode bị gọi là "giải mã". Sai: JWS được **ký**; header và payload chỉ là Base64url, ai cũng đọc được. Chữ ký chống **sửa**, không chống **đọc**. Vì vậy không đặt mật khẩu, số thẻ hay dữ liệu cá nhân vào claim.
 :::
 
 Đừng tự viết `OncePerRequestFilter` đọc JWT như nhiều tutorial: dùng starter `spring-boot-starter-security-oauth2-resource-server`, bạn được sẵn việc tách header, kiểm chữ ký, `exp`/`nbf`, và lỗi 401 kèm header `WWW-Authenticate` đúng RFC 6750.
@@ -244,7 +244,7 @@ Hệ quả thực tế: nếu bạn ném nguyên `getAuthorities()` vào claim `
 :::
 
 :::pitfall[authentication.getEmail() không tồn tại]{level=junior}
-Prompt mẫu của khoá học bảo AI dùng `authentication.getEmail()` làm subject. `Authentication` không có method đó; danh tính là **`getName()`** (ở đây chính là email, vì `UserDetails` dùng email làm username). Code AI sinh ra theo prompt sẽ không compile, hoặc tệ hơn, AI "chữa" bằng cách ép kiểu principal tuỳ tiện.
+Một prompt mẫu hay gặp bảo AI dùng `authentication.getEmail()` làm subject. `Authentication` không có method đó; danh tính là **`getName()`** (ở đây chính là email, vì `UserDetails` dùng email làm username). Code AI sinh ra theo prompt sẽ không compile, hoặc tệ hơn, AI "chữa" bằng cách ép kiểu principal tuỳ tiện.
 :::
 
 ## 5. Ký và kiểm token
@@ -321,7 +321,7 @@ static JwtAuthenticationConverter jwtAuthenticationConverter() {
 ```
 
 :::pitfall[Nhét role vào claim scope]{level=mid}
-Ví dụ trong tài liệu gốc ghi `"scope": "ADMIN USER"` để ăn theo cấu hình mặc định. Chạy được, nhưng lẫn hai khái niệm. **Scope** trong OAuth2 là quyền người dùng **uỷ cho một client** (app này được đọc lịch của bạn). **Role** là việc người dùng được làm gì trong hệ thống. Khi sau này chuyển sang IdP thật, token sẽ có cả hai, và `SCOPE_ADMIN` sẽ lẫn với scope thật. Dùng claim riêng (`roles`) ngay từ đầu.
+Nhiều ví dụ ghi `"scope": "ADMIN USER"` để ăn theo cấu hình mặc định. Chạy được, nhưng lẫn hai khái niệm. **Scope** trong OAuth2 là quyền người dùng **uỷ cho một client** (app này được đọc lịch của bạn). **Role** là việc người dùng được làm gì trong hệ thống. Khi sau này chuyển sang IdP thật, token sẽ có cả hai, và `SCOPE_ADMIN` sẽ lẫn với scope thật. Dùng claim riêng (`roles`) ngay từ đầu.
 :::
 
 Không đặt cả danh sách permission vào token: token phình to, và đổi quyền phải chờ token hết hạn. Lab chỉ để role thô; permission tra ở server ([phần 2](/posts/refresh-token-xoay-vong-va-phan-quyen-spring)).
@@ -363,7 +363,7 @@ cfg.setMaxAge(3600L);
 `.cors(Customizer.withDefaults())` trong chain làm preflight `OPTIONS` được trả lời **trước** khi bị đòi token. Thiếu dòng này, trình duyệt báo lỗi CORS dù Postman vẫn gọi được (giải thích ở [bài web và HTTP](/posts/web-va-rest-api)).
 
 :::pitfall[Lưu access token vào localStorage]{level=mid}
-Sơ đồ luồng đăng nhập trong tài liệu gốc kết thúc bằng "client lưu token vào localStorage", ngay sau phần khuyên không làm vậy. Một lỗi XSS là script đọc được `localStorage` và gửi token đi. Cách cân bằng: access token sống 15 phút trong biến JS (mất khi F5 thì gọi `/refresh`), refresh token trong cookie `HttpOnly` mà JS không đọc được. XSS vẫn gọi API thay người dùng được khi họ còn mở trang, nhưng không mang token đi dùng chỗ khác.
+Nhiều sơ đồ luồng đăng nhập kết thúc bằng "client lưu token vào localStorage", nhiều khi ngay sau phần khuyên không làm vậy. Một lỗi XSS là script đọc được `localStorage` và gửi token đi. Cách cân bằng: access token sống 15 phút trong biến JS (mất khi F5 thì gọi `/refresh`), refresh token trong cookie `HttpOnly` mà JS không đọc được. XSS vẫn gọi API thay người dùng được khi họ còn mở trang, nhưng không mang token đi dùng chỗ khác.
 :::
 
 ## 9. Lab: đã chạy gì
@@ -470,7 +470,3 @@ Không lấy thuật toán từ header token (tấn công `alg: none` hoặc đ�
 | authority | /əˈθɔːr.ə.ti/ | quyền (chuỗi) trong Spring | "A role is just an authority with the ROLE_ prefix." |
 | preflight request | /ˈpriː.flaɪt rɪˈkwest/ | request OPTIONS của CORS | "The preflight must pass before the browser sends the real call." |
 | deny by default | /dɪˈnaɪ baɪ dɪˈfɔːlt/ | cấm mặc định | "We end the rules with denyAll, so a forgotten endpoint is closed, not open." |
-
----
-
-Ghi chép dựa trên tài liệu khoá học của Hỏi Dân IT, viết lại và bổ sung theo cách hiểu của mình.

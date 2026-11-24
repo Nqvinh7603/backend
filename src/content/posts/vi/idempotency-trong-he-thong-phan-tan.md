@@ -341,7 +341,7 @@ Nhờ vậy "claim key cùng transaction với nghiệp vụ" tự xử lý requ
 
 ### 4.1. Bối cảnh
 
-Project homestay mẫu của khoá học có `POST /api/v1/bookings` với body chứa `request_id`. Bảng `booking` có cột `request_id text NOT NULL`, nhưng **không có unique constraint**. Luồng đặt phòng, trong một transaction: `SELECT ... FOR UPDATE` các dòng `homestay_availability` (mỗi đêm một dòng) còn `AVAILABLE`; đủ số đêm thì chuyển sang `BOOKED` và insert booking.
+Xét một project homestay mẫu có `POST /api/v1/bookings` với body chứa `request_id`. Bảng `booking` có cột `request_id text NOT NULL`, nhưng **không có unique constraint**. Luồng đặt phòng, trong một transaction: `SELECT ... FOR UPDATE` các dòng `homestay_availability` (mỗi đêm một dòng) còn `AVAILABLE`; đủ số đêm thì chuyển sang `BOOKED` và insert booking.
 
 ### 4.2. Điều gì xảy ra khi client retry
 
@@ -379,7 +379,7 @@ Bài [Code review: hai buổi review mẫu](/posts/code-review-bat-dong-va-revie
 
 **Ý chính:** lock chỉ ngăn hai lần chạy **cùng lúc**; retry tới sau khi lần đầu nhả lock vẫn làm lại từ đầu. Idempotency cần một bản ghi bền rằng việc đã xong.
 
-Code lock Redis của repo khoá học dùng `SET key 1 NX PX ttl`:
+Code lock Redis của project dùng `SET key 1 NX PX ttl`:
 
 ```java
 Boolean ok = redisTemplate.opsForValue().setIfAbsent(lockKey, "1", ttl);  // value hằng số "1"
@@ -400,7 +400,7 @@ Idempotency cần **bản ghi bền** (unique constraint, bảng dedupe); lock c
 
 ### Bài 1: Nạp tiền ví qua webhook của ngân hàng
 
-Đề (diễn giải): ngân hàng gọi webhook `POST /topups` mỗi khi có tiền chuyển vào, có thể gọi lại nhiều lần, đôi khi hai lần gần như cùng lúc. Thiết kế bảng và handler sao cho ví chỉ được cộng một lần.
+Đề: ngân hàng gọi webhook `POST /topups` mỗi khi có tiền chuyển vào, có thể gọi lại nhiều lần, đôi khi hai lần gần như cùng lúc. Thiết kế bảng và handler sao cho ví chỉ được cộng một lần.
 
 ::::deep[Lời giải Bài 1: bảng topup với bank_txn_id làm khoá]
 ```sql
@@ -488,7 +488,3 @@ Kiểm tra log theo request_id, xem có hai request cùng request_id cách nhau 
 | fencing token | /ˈfen.sɪŋ ˈtoʊ.kən/ | token tăng dần chống lock cũ | "Without a fencing token, an expired lock holder can still write." |
 | replay | /ˈriː.pleɪ/ | trả lại / phát lại | "A retry with the same key gets a replay of the original response." |
 | transactional outbox | /trænˈzæk.ʃən.əl ˈaʊt.bɑːks/ | bảng outbox trong transaction | "We publish events through a transactional outbox to avoid dual writes." |
-
----
-
-Ghi chép dựa trên khoá Advanced Backend (Ronin Engineer), viết lại theo cách hiểu của mình.

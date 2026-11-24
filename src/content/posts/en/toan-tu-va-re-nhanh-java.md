@@ -177,7 +177,7 @@ m.equals(n);     // true
 
 On their own (`a++;` or `++a;`), both forms do the same thing. A popular puzzle: after `int x = 5; x = x++;`, `x` is still `5`. The old value is computed first, `x` becomes 6, and then the old value is written back into `x`.
 
-**One of the slide comments is wrong:** the example `g = f--` is annotated as "f = f - 1; g = f". It is really `g = f;` followed by `f = f - 1` (the printed output, `g : 2, f : 1`, is the correct one).
+**Common misconception:** the example `g = f--` is often annotated as "f = f - 1; g = f". It is really `g = f;` followed by `f = f - 1` (the printed output is `g : 2, f : 1`).
 
 :::pitfall[`i++` is not atomic]{level=mid}
 `i++` is **not atomic** (atomic: done in one indivisible step, with no other thread able to cut in). It is three steps, read, add, write, so several threads running `count++` concurrently lose some increments. A shared counter needs `AtomicInteger`/`LongAdder` or a lock.
@@ -186,7 +186,7 @@ On their own (`a++;` or `++a;`), both forms do the same thing. A popular puzzle:
 ### Bits, bytes and binary
 
 - 1 byte = 8 bits. Lowercase `b` means bit, uppercase `B` means byte. A 100 Mbps link moves 100 megabits per second, roughly 12.5 MB per second.
-- SI prefix: 1 KB = 1000 B. Binary prefix: 1 KiB = 1024 B. RAM and the JVM's `-Xmx512m` use powers of 1024. The slides only mention 1 KB = 1000 B, which is half the story.
+- SI prefix: 1 KB = 1000 B. Binary prefix: 1 KiB = 1024 B. RAM and the JVM's `-Xmx512m` use powers of 1024. Knowing only 1 KB = 1000 B is half the story.
 
 **Binary to decimal:** multiply each bit by the power of two for its position (counting from the right, starting at 0) and add them up: `1101₂ = 8 + 4 + 0 + 1 = 13`.
 
@@ -195,7 +195,7 @@ On their own (`a++;` or `++a;`), both forms do the same thing. A popular puzzle:
 ::::deep[More base conversions: 1101₂, 1010₂, 11011011₂ and 47]
 With every power written out: `1101₂ = 1·2³ + 1·2² + 0·2¹ + 1·2⁰ = 8 + 4 + 0 + 1 = 13`.
 
-The slide's quiz, what is `1010₂`: `0·2⁰ + 1·2¹ + 0·2² + 1·2³ = 0 + 2 + 0 + 8 = 10`. A longer one: `11011011₂ = 128 + 64 + 16 + 8 + 2 + 1 = 219` (the zero bits, worth 32 and 4, are skipped).
+Quick quiz, what is `1010₂`? `0·2⁰ + 1·2¹ + 0·2² + 1·2³ = 0 + 2 + 0 + 8 = 10`. A longer one: `11011011₂ = 128 + 64 + 16 + 8 + 2 + 1 = 219` (the zero bits, worth 32 and 4, are skipped).
 
 For 47: `47 → 23 r1 → 11 r1 → 5 r1 → 2 r1 → 1 r0 → 0 r1`, read bottom-up: `101111₂`. Check: `32 + 8 + 4 + 2 + 1 = 47`.
 ::::
@@ -251,7 +251,7 @@ In binary (showing only the last 4 bits; the rest are 0): `5 = 0101`, `3 = 0011`
 ::::
 
 :::pitfall[`~5` is `-6` because an `int` has 32 bits, not 4]{level=junior}
-The slide writes `~5` as `~0101 = 1010` and labels it -6, which makes it look as if `1010` were -6. An `int` actually has 32 bits, so `~5` also flips the 28 leading zeros: `11111111 11111111 11111111 11111010`. The top bit is 1, so in two's complement it's negative; flip the bits and add 1 to read its value: `0…0101 + 1 = 6`, so the result is -6.
+`~5` is often written as `~0101 = 1010` and labelled -6, which makes it look as if `1010` were -6. An `int` actually has 32 bits, so `~5` also flips the 28 leading zeros: `11111111 11111111 11111111 11111010`. The top bit is 1, so in two's complement it's negative; flip the bits and add 1 to read its value: `0…0101 + 1 = 6`, so the result is -6.
 
 The general rule for any integer: `~x == -x - 1` (`~0 == -1`, `~-1 == 0`). Check it with `Integer.toBinaryString(~5)`.
 :::
@@ -348,7 +348,7 @@ Combining a pattern switch with sealed interfaces and record patterns (no `defau
 
 Types you can switch on: `byte`, `short`, `char`, `int` and their wrappers, `String`, enums, and since Java 21 any reference type (with patterns). `long`, `float`, `double` and `boolean` **can't** be used in a classic switch. `case` labels must be compile-time constants.
 
-The slides list "var" among the supported types, but `var` is not a type; it is only a variable whose type is inferred as one of the types above.
+"var" sometimes shows up in lists of types, but `var` is not a type; it is only a variable whose type is inferred as one of the types above.
 
 :::tradeoff[`if`/`else if` vs `switch`]{level=junior}
 | | if / else if | switch |
@@ -363,7 +363,7 @@ When an `if`/`switch` chain on some "kind" keeps growing, that is usually a sign
 
 ## Exercises
 
-Each prompt is a short paraphrase. All solutions were run on JDK 21.
+All solutions were run on JDK 21.
 
 ### Group 3: operators and conditions
 
@@ -441,7 +441,7 @@ static int fromBinary(String bits) {
 ```
 ::::
 
-### Group 4: conditional exercises from the Hỏi Dân IT material
+### Group 4: conditional exercises
 
 **4.1. Grade a student from their average score (out of 10).** 9 and above is Excellent, from 8 Very good, from 6.5 Good, from 5 Average, below 5 Weak, and anything outside [0, 10] is invalid.
 
@@ -575,8 +575,4 @@ Several labels can share a case with commas. Java 21 adds pattern matching and `
 - "Looking at the **truth table**, XOR is 1 only when the two bits differ, which is why it's handy for toggling flags."
 - "`>>` is an **arithmetic shift** that copies the **sign bit**, while `>>>` always shifts in zeros."
 
-Most of the diagrams in the slides come from *Introduction to Java Programming and Data Structures* by Y. Daniel Liang (11th edition), a good book if you want to read further.
-
----
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer) and the Hỏi Dân IT Java Core material, plus my own research, rewritten in my own words.
+For further reading, *Introduction to Java Programming and Data Structures* by Y. Daniel Liang (11th edition) is a good book.

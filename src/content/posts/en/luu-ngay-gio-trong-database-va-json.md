@@ -107,7 +107,7 @@ All SQL and Java output shown here is real (PostgreSQL 17, MySQL 8.4, JDK 21, Ja
 
 ## 1. Timestamps and datetimes are different kinds of data
 
-**Key idea:** a timestamp is a point on the timeline, the same for the whole world; a datetime is a calendar-and-clock value tied to a place. The original slides call this the most important distinction.
+**Key idea:** a timestamp is a point on the timeline, the same for the whole world; a datetime is a calendar-and-clock value tied to a place. This is the most important distinction.
 
 - **Timestamp (a moment)**: `created_at`, `paid_at`, when an email was sent. Changing the display time zone changes the clock time shown, not the moment.
 - **Datetime (a wall-clock value)**: "the meeting is at 9:00 on 1 July 2027 in Paris", "the shop opens at 8:00", "born on 15 March 1990". Its meaning is tied to a place (or to no place at all).
@@ -419,7 +419,7 @@ A suggested API convention (put it in your API docs, see [Designing REST APIs wi
 
 ### Exercise 1: Choose column types
 
-*Task (paraphrased):* Choose PostgreSQL and MySQL column types for: (a) when an order was created, (b) a customer's birth date, (c) a doctor's appointment next year in Singapore, (d) a branch's daily opening time, (e) the end date of a 30-year contract.
+*Task:* Choose PostgreSQL and MySQL column types for: (a) when an order was created, (b) a customer's birth date, (c) a doctor's appointment next year in Singapore, (d) a branch's daily opening time, (e) the end date of a 30-year contract.
 
 ::::deep[Solution to Exercise 1]
 | Field | PostgreSQL | MySQL | Why |
@@ -433,7 +433,7 @@ A suggested API convention (put it in your API docs, see [Designing REST APIs wi
 
 ### Exercise 2: A save-and-reload test that fails now and then
 
-*Task (paraphrased):* An integration test saves an entity with `Instant createdAt = Instant.now()` to MySQL, reads it back and calls `assertEquals`. It's green on one person's machine and randomly red on CI. Find the cause and fix it.
+*Task:* An integration test saves an entity with `Instant createdAt = Instant.now()` to MySQL, reads it back and calls `assertEquals`. It's green on one person's machine and randomly red on CI. Find the cause and fix it.
 
 ::::deep[Solution to Exercise 2]
 The column is `DATETIME` (no fractional digits) or `DATETIME(3)`, while `Instant.now()` has microseconds; MySQL rounds, so the value read back differs (sometimes it's even the next second). "Now and then" because it depends on the random fraction.
@@ -449,7 +449,7 @@ A real simulation: `2024-06-10T08:00:00.123789Z` into a 3-digit column becomes `
 
 ### Exercise 3: Migrate MySQL data stored in Vietnam time
 
-*Task (paraphrased):* The `orders.created_at DATETIME` column stores Vietnam time. The team decides to normalise to UTC. Write the plan.
+*Task:* The `orders.created_at DATETIME` column stores Vietnam time. The team decides to normalise to UTC. Write the plan.
 
 ::::deep[Solution to Exercise 3]
 1. Add a new column `created_at_utc DATETIME(6) NULL`.
@@ -559,7 +559,3 @@ If you only need the moment, use `Instant` in the DTO to make that explicit. If 
 - "Our API sends RFC 3339 strings in UTC for instants and plain `yyyy-MM-dd` for calendar dates."
 - "If someone news up their own `ObjectMapper`, dates come out as arrays, so we test serialisation explicitly."
 - "Jackson normalises offsets to UTC by default; if the offset matters, we keep the zone as a separate field."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

@@ -331,7 +331,7 @@ Where code goes:
 
 **Graceful shutdown**: on SIGTERM the web server stops taking new requests, waits for in-flight ones within `spring.lifecycle.timeout-per-shutdown-phase` (30s by default), and only then destroys beans. Since Spring Boot 3.4 it's on by default. That's why you stop an app with `kill` (SIGTERM), not `kill -9` (see [common errors](/en/posts/loi-thuong-gap-spring-boot-va-cach-debug)).
 
-::::deep[Three ways to seed data, and a correction to the course notes]
+::::deep[Three ways to seed data, and a misconception about Flyway]
 | Way | Fits | Notes |
 | --- | --- | --- |
 | `data.sql` | small, fixed dev data | Runs by default for embedded DBs; others need `spring.sql.init.mode=always`. Runs **before** Hibernate creates tables unless you set `spring.jpa.defer-datasource-initialization=true`. Runs on every start: use `INSERT ... ON CONFLICT`/`INSERT IGNORE` to avoid duplicates |
@@ -360,9 +360,9 @@ public class DevSeedData implements ApplicationRunner {
 ```
 
 :::pitfall[Flyway "can't use Java code" and "only Liquibase can roll back"]{level=mid}
-The course notes say Flyway only takes SQL/XML. In fact Flyway supports **Java-based migrations** (classes extending `BaseJavaMigration`), handy when you need logic such as hashing the initial admin password. On rollback: Liquibase has declarative rollback; Flyway has `undo`, but only in the paid edition. In practice many teams don't roll back at all and write a new migration that fixes forward.
+You often read that Flyway only takes SQL/XML. In fact Flyway supports **Java-based migrations** (classes extending `BaseJavaMigration`), handy when you need logic such as hashing the initial admin password. On rollback: Liquibase has declarative rollback; Flyway has `undo`, but only in the paid edition. In practice many teams don't roll back at all and write a new migration that fixes forward.
 
-One more thing the notes skip: `data.sql` plus `ddl-auto` without `defer-datasource-initialization` fails with "table not found", because the script runs before Hibernate creates the tables.
+One more thing that often gets missed: `data.sql` plus `ddl-auto` without `defer-datasource-initialization` fails with "table not found", because the script runs before Hibernate creates the tables.
 :::
 ::::
 
@@ -484,7 +484,3 @@ For rolling deploys you also need: readiness switching to refusing traffic befor
 - "A missing secret should fail fast at startup, not at the first request."
 - "Seed data only runs under the dev profile; required reference data goes into a Flyway migration."
 - "Graceful shutdown lets in-flight requests finish before the context closes."
-
----
-
-Notes based on Hỏi Dân IT course material, rewritten and extended in my own words.

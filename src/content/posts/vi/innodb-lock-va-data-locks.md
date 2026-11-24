@@ -133,7 +133,7 @@ COMMIT;
 UPDATE account SET amount = 20, version = version + 1 WHERE id = 'A' AND version = 7;
 ```
 
-Slide hỏi "dùng loại lock nào?": **exclusive lock** (`FOR UPDATE`), cụ thể là **record lock** trên một bản ghi vì điều kiện là khoá chính (mục 3 chứng minh).
+Câu hỏi "dùng loại lock nào?" có đáp án: **exclusive lock** (`FOR UPDATE`), cụ thể là **record lock** trên một bản ghi vì điều kiện là khoá chính (mục 3 chứng minh).
 
 ## 2. Các loại lock trong MySQL
 
@@ -182,7 +182,7 @@ Hai intention lock không bao giờ chặn nhau: nghìn transaction cùng IX tr�
 | Insert intention | `X,GAP,INSERT_INTENTION` | (đợi gap) | Xin chèn vào một khoảng; chặn bởi gap/next-key của người khác |
 
 ::::deep[AUTO-INC lock mode và khoá global khi backup]
-**AUTO-INC lock** đã được cải tiến nhiều (slide có ghi chú này). Tham số `innodb_autoinc_lock_mode`:
+**AUTO-INC lock** đã được cải tiến nhiều. Tham số `innodb_autoinc_lock_mode`:
 
 - `0` (traditional): khoá mức bảng tới hết câu `INSERT`, các insert đồng thời xếp hàng.
 - `1` (consecutive): insert đơn giản chỉ giữ mutex rất ngắn; insert hàng loạt không biết trước số dòng (`INSERT ... SELECT`) vẫn khoá bảng.
@@ -224,7 +224,7 @@ Mọi trường hợp có thêm một dòng `TABLE ... IX` (intention lock).
 - **Index phụ không unique, RR**: hai bộ khoá (index phụ và khoá chính), cộng gap lock chặn insert `owner_id` từ 20 tới 30.
 - **Không có index, RR**: khoá mọi dòng đã quét, tức cả bảng, kể cả "supremum" (bản ghi ảo đánh dấu khoảng sau dòng cuối). RC nhả ngay các dòng không khớp `WHERE`.
 
-**"Vì sao nó khoá cả những dòng thừa?"** Để giữ REPEATABLE READ: chạy lại một câu đọc có khoá trong cùng transaction không được thấy dòng mới (phantom). Nên InnoDB khoá **khoảng** trên index đã quét, không chỉ dòng khớp; index càng kém chọn lọc, khoảng càng rộng. RC không hứa điều này nên khoá ít hơn hẳn. (Slide trích Nichter khuyên đừng đào sâu vì "InnoDB là hộp đen".)
+**"Vì sao nó khoá cả những dòng thừa?"** Để giữ REPEATABLE READ: chạy lại một câu đọc có khoá trong cùng transaction không được thấy dòng mới (phantom). Nên InnoDB khoá **khoảng** trên index đã quét, không chỉ dòng khớp; index càng kém chọn lọc, khoảng càng rộng. RC không hứa điều này nên khoá ít hơn hẳn. (Nichter khuyên đừng đào sâu vì "InnoDB là hộp đen".)
 
 :::pitfall[`FOR SHARE` không đủ cho kiểu "đọc, kiểm tra, rồi ghi"]{level=mid}
 S tương thích với S, nên hai request chuyển tiền cùng lấy được S trên tài khoản A, cùng thấy đủ tiền, rồi cùng xin X để ghi. Mỗi bên chờ bên kia nhả S, InnoDB phát hiện deadlock và rollback một bên (mình chạy lại trên MySQL 8.4: session thứ hai nhận lỗi 1213).
@@ -234,7 +234,7 @@ Khi đọc để **quyết định ghi**, dùng `FOR UPDATE` (X ngay từ đầu
 
 ::::deep[Sơ đồ cũ về khoá khoảng và cách xem ai chặn ai]
 :::pitfall[Sơ đồ khoá khoảng trong nhiều tài liệu không còn đúng với MySQL 8.4]{level=senior}
-Nhiều tài liệu (gồm sơ đồ trong slide, lấy từ sách *Efficient MySQL Performance*) vẽ `UPDATE ... WHERE account_number BETWEEN 2 AND 5` ở RR khoá thêm **next-key lock trên bản ghi kế tiếp sau khoảng** (hoặc supremum nếu không có). Đó là hành vi của các bản MySQL cũ.
+Nhiều tài liệu (gồm sơ đồ trong sách *Efficient MySQL Performance*) vẽ `UPDATE ... WHERE account_number BETWEEN 2 AND 5` ở RR khoá thêm **next-key lock trên bản ghi kế tiếp sau khoảng** (hoặc supremum nếu không có). Đó là hành vi của các bản MySQL cũ.
 
 Trên MySQL 8.4 mình đo được: record lock trên 2, next-key trên 5, và **không** khoá gì trên 9. Khi cần biết chính xác câu nào khoá gì, chạy thử trên đúng phiên bản bạn dùng và đọc `data_locks`, đừng tin sơ đồ.
 :::
@@ -269,7 +269,7 @@ Mức contention quyết định chọn pessimistic hay optimistic. [Phần 4](/
 
 ### Bài 1: Lock nào giải bài chuyển tiền
 
-**Đề (diễn đạt lại):** với bài chuyển tiền ở mục 1, (a) cần loại lock nào theo thao tác, (b) loại row lock nào.
+**Đề:** với bài chuyển tiền ở mục 1, (a) cần loại lock nào theo thao tác, (b) loại row lock nào.
 
 ::::deep[Lời giải Bài 1]
 (a) Exclusive lock, vì request sau phải chờ cả việc đọc-để-quyết-định lẫn việc ghi. `FOR SHARE` không đủ: hai bên cùng giữ S rồi cùng xin X sẽ deadlock.
@@ -392,7 +392,3 @@ Xem `index_name`, `lock_mode`, `lock_data`. Trên MySQL 8.4, `BETWEEN 2 AND 5` t
 | insert intention lock | /ɪnˈsɝːt ɪnˈten.ʃən lɑːk/ | khoá xin chèn vào khoảng | "The insert was waiting on an insert intention lock." |
 | lock contention | /lɑːk kənˈten.ʃən/ | tranh chấp khoá | "High lock contention on one row caps throughput no matter how many servers we add." |
 | supremum | /sʊˈpriː.məm/ | bản ghi ảo sau bản ghi cuối | "Without an index, the update locked every row and the supremum." |
-
----
-
-Ghi chép dựa trên khoá Advanced Backend (Ronin Engineer), viết lại theo cách hiểu của mình.

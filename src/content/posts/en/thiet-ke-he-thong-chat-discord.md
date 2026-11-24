@@ -1,6 +1,6 @@
 ---
 title: "Designing a Discord-style chat system: WebSocket gateways, message storage and fan-out for huge servers"
-description: "A worked solution to the homework 'design a messaging system like Discord': requirements, estimates with the arithmetic, a WebSocket gateway, a message data model on ScyllaDB keyed by channel and time bucket, ordering with Snowflake ids, delivering to a server with a million members, presence, read states, reconnects, and how to present it in 45 minutes."
+description: "A worked solution to the exercise 'design a messaging system like Discord': requirements, estimates with the arithmetic, a WebSocket gateway, a message data model on ScyllaDB keyed by channel and time bucket, ordering with Snowflake ids, delivering to a server with a million members, presence, read states, reconnects, and how to present it in 45 minutes."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -9,7 +9,7 @@ series: system-design
 tags: [chat-system, websocket, case-study, scylladb, fan-out, presence]
 ---
 
-This is my solution to the homework from the [news feed](/en/posts/thiet-ke-news-feed-threads) session: design a Discord-style messaging system. Unlike a feed, chat must deliver within a few hundred milliseconds over always-open connections, keep order within each channel, and store history forever. Afterwards you'll be able to present the design from gateway to storage, plus the hard cases like a server with a million members.
+This is my solution to the exercise that follows the [news feed](/en/posts/thiet-ke-news-feed-threads) post: design a Discord-style messaging system. Unlike a feed, chat must deliver within a few hundred milliseconds over always-open connections, keep order within each channel, and store history forever. Afterwards you'll be able to present the design from gateway to storage, plus the hard cases like a server with a million members.
 
 :::summary
 - Send messages over REST (with a `nonce` for idempotency), receive them over an always-open **WebSocket gateway**. Two separate paths.
@@ -324,7 +324,3 @@ You accept: queries only by partition key, no joins, tombstones on delete, bound
 - "On reconnect, the client resumes the session or backfills with an after-cursor."
 - "Jittered backoff keeps fifty thousand reconnects from arriving at the same instant."
 - "End-to-end encryption would rule out server-side search, so it's a product decision."
-
----
-
-Notes based on the System Design course (Ronin Engineer), rewritten in my own words.

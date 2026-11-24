@@ -11,7 +11,7 @@ tags: [code-review, pull-request, review-comments, static-analysis, archunit]
 
 > **Code review** series: **1. Goals, process and writing comments** · [2. Resolving disagreements and worked reviews](/en/posts/code-review-bat-dong-va-review-mau)
 
-Review usually fails in one of two ways: as a formality (approving a 1,500-line PR in two minutes) or as a battlefield (thirty comments about naming, a week-long argument). This post collects what it takes for review to be useful: goals, a checklist, the process, PR size, writing comments, and tooling. [Part 2](/en/posts/code-review-bat-dong-va-review-mau) covers handling disagreements, plus two worked reviews of real code from the course.
+Review usually fails in one of two ways: as a formality (approving a 1,500-line PR in two minutes) or as a battlefield (thirty comments about naming, a week-long argument). This post collects what it takes for review to be useful: goals, a checklist, the process, PR size, writing comments, and tooling. [Part 2](/en/posts/code-review-bat-dong-va-review-mau) covers handling disagreements, plus two worked reviews of real code.
 
 Related: [Git and commit conventions](/en/posts/git) for the author's side; [Clean code: naming, functions and control flow](/en/posts/clean-code-dat-ten-ham-va-luong-dieu-khien) for what a reviewer looks at when judging readability.
 
@@ -115,7 +115,7 @@ Many teams mix them: pairing for hard parts or new joiners; review before merge 
 
 ## 2. What to review: a checklist
 
-**Key idea:** the course lists seven items: functionality, design, readability, consistency, tests, documentation, and **calling out good things**. For backends, add concurrency/transactions, failures and timeouts, security, performance, data compatibility, and observability.
+**Key idea:** the checklist has seven items: functionality, design, readability, consistency, tests, documentation, and **calling out good things**. For backends, add concurrency/transactions, failures and timeouts, security, performance, data compatibility, and observability.
 
 Reading order matters just as much: the **PR description** (the goal) → the **tests** (the intended behaviour) → the **design-heavy files** (interfaces, entities, migrations) → the details. Reading in GitHub's file order pulls you into details before you understand the whole.
 
@@ -153,7 +153,7 @@ When a change touches a public method or a shared type, open the IDE (or the rev
 
 Peer review needs one (or two) reviewers. Group review: the author walks the people affected through the design and the risky parts. For architectural changes, get a design doc approved **before** writing code, so the code review doesn't turn into a design debate.
 
-The course's flow, paraphrased:
+A compact review flow:
 
 ```mermaid
 flowchart TD
@@ -198,7 +198,7 @@ Bookings get duplicated when clients retry (ticket BOOK-142).
 
 ## 4. Change size
 
-**Key idea:** small changes get reviewed faster and more carefully, and end up as better code. The slide says "Google: about 250 lines, keep it under 400": the idea is right, but the figures are misattributed.
+**Key idea:** small changes get reviewed faster and more carefully, and end up as better code. You often hear "Google: about 250 lines, keep it under 400": the idea is right, but the figures are misattributed.
 
 :::pitfall[The "Google 250 lines" figure is misattributed]{level=mid}
 - **Google** (eng-practices, "small CLs"): about **100 lines** is usually reasonable, **1,000 lines** usually too large, at the reviewer's discretion.
@@ -224,7 +224,7 @@ Middle ground: one design doc or issue stating where it's heading, then a stack 
 
 ## 5. Attitude and how to write comments
 
-**Key idea:** the course's three principles: **be polite**, **contribute** (offer a better way, not just point out what's wrong), **educate rather than criticise**. And label every comment so the author knows which ones block the merge.
+**Key idea:** three principles: **be polite**, **contribute** (offer a better way, not just point out what's wrong), **educate rather than criticise**. And label every comment so the author knows which ones block the merge.
 
 - Comment on the **code**, not the **person**: "what happens if this gets `null`?" rather than "didn't you think about null?".
 - **Explain why**, with a link if there is one (docs, an article, an old bug).
@@ -252,7 +252,7 @@ I add two more: `QUESTION` (needs an answer, not yet a change request) and `PRAI
 :::til[Conventional Comments: label, decoration and subject on one line]{level=mid}
 Conventional Comments is a public convention for review comments in the form `label (decoration): subject`, e.g. `issue (blocking): field isn't final so it's never injected`, `suggestion (non-blocking): ...`, `nitpick: ...`, `question: ...`, `praise: ...`. The decoration separates "what kind of feedback" from "does it block the merge".
 
-The course's labels map roughly: TODO → `issue (blocking)`, NIT → `nitpick`, OPTIONAL → `suggestion (non-blocking)`, FYI → `note`. Either set works, as long as the whole team uses the same one and it's written in the contributing guide.
+The four common labels map roughly: TODO → `issue (blocking)`, NIT → `nitpick`, OPTIONAL → `suggestion (non-blocking)`, FYI → `note`. Either set works, as long as the whole team uses the same one and it's written in the contributing guide.
 :::
 ::::
 
@@ -442,7 +442,3 @@ Concretely: Spotless, Checkstyle, Error Prone or SpotBugs. ArchUnit rules: contr
 - "We aim for a first response within a few hours, and at most one business day."
 - "Google's guide says about a hundred lines is reasonable; the four-hundred-line figure comes from the SmartBear study."
 - "Reading only the diff misses the call sites that should have changed too."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

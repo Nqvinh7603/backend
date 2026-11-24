@@ -180,7 +180,7 @@ Idempotence bật mặc định từ Kafka 3.0, nhưng đặt `acks=1` (hoặc `
 Với mỗi (producer ID, partition), broker giữ metadata của **5 batch gần nhất** để nhận ra batch gửi lại. Vì vậy producer idempotent cho phép tối đa 5 request chưa có ack trên một connection: retry của batch nào trong số đó cũng được nhận diện, batch lệch sequence bị từ chối thay vì ghi sai thứ tự. Trước khi có idempotence (Kafka cũ), muốn giữ thứ tự khi retry phải đặt `max.in.flight=1`, trả giá bằng throughput.
 :::
 
-**Service ví mẫu của khoá học** cấu hình đúng phần này (`acks=all`, `retries=30`, `enable.idempotence=true`, `max.in.flight=5`), nhưng hai chỗ làm mất giá trị của nó:
+**Một service ví mẫu** cấu hình đúng phần này (`acks=all`, `retries=30`, `enable.idempotence=true`, `max.in.flight=5`), nhưng hai chỗ làm mất giá trị của nó:
 
 - Gửi message **không có key**, nên giao dịch của cùng một tài khoản rơi vào nhiều partition và mất thứ tự. Sửa: dùng `debit_account` hoặc `transaction_id` làm key.
 - Bọc `kafkaTemplate.send()` trong try/catch. Nhưng `send()` là bất đồng bộ: lỗi broker nằm trong `CompletableFuture` trả về, không ném ra. Sửa: xử lý kết quả của future.
@@ -352,7 +352,3 @@ Exactly-once (idempotent producer, transaction, read_committed) commit offset v�
 | idempotent | /ˌaɪ.dəmˈpoʊ.tənt/ | chạy nhiều lần như một lần | "The handler is idempotent, so redelivered messages are harmless." |
 | consumer group | /kənˈsuː.mər ɡruːp/ | nhóm consumer chia nhau partition | "Each consumer group keeps its own offsets and its own dedupe table." |
 | in-flight request | /ɪn flaɪt rɪˈkwest/ | request đang bay, chưa có ack | "With idempotence on, up to five in-flight requests still keep ordering." |
-
----
-
-Ghi chép dựa trên khoá Advanced Backend (Ronin Engineer), viết lại theo cách hiểu của mình.

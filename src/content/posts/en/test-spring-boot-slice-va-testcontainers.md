@@ -204,10 +204,10 @@ Fix: wrap both steps in the assertion, `assertThatThrownBy(() -> permissions.sav
 | `@Transactional` on the test | can roll back the request | does **not** roll back (different thread) |
 | Can check | controllers, Spring filters, security | plus: container filters, real cookies, timeouts, encoding |
 
-`RestTestClient` is the new test client in Spring Framework 7, usable with MockMvc or a live server. `TestRestTemplate` still exists in Boot 4 but moved to its own module; the course saying it was "replaced" isn't accurate.
+`RestTestClient` is the new test client in Spring Framework 7, usable with MockMvc or a live server. `TestRestTemplate` still exists in Boot 4 but moved to its own module; saying it was "replaced" isn't accurate.
 
 :::pitfall[@Transactional on an integration test hides bugs]{level=senior}
-The course suggests `@Transactional` to roll back after each test. Three problems:
+A common suggestion is `@Transactional` to roll back after each test. Three problems:
 
 - **No effect with `RANDOM_PORT`**: the request runs on a server thread, really commits, and the data leaks into the next test.
 - **Hides `LazyInitializationException`**: the test's transaction stays open, so code that touches a lazy relation after the service returned still works. Production (with `open-in-view=false`) blows up.
@@ -376,7 +376,7 @@ Why to prefer the real DB over H2 (syntax, date functions, locking, collation) i
 | HTTP test client | `TestRestTemplate`, `WebTestClient` | plus `RestTestClient`; `TestRestTemplate` still exists in its own module |
 
 :::pitfall[@MockitoBean is not "new in Boot 4"]{level=mid}
-The course's table says Boot 3 uses `@MockBean` and Boot 4 uses `@MockitoBean`. More precisely: `@MockitoBean` arrived in Spring Framework 6.2 (Boot 3.4), `@MockBean` was deprecated then, and Boot 4 removed it. A Boot 3.4/3.5 project should switch to `@MockitoBean` now, before upgrading. Note that `@MockitoBean` goes on fields of the test class (or `@MockitoBean(types = ...)` at class level), not inside a `@Configuration` the way the old `@MockBean` could.
+Many comparison tables say Boot 3 uses `@MockBean` and Boot 4 uses `@MockitoBean`. More precisely: `@MockitoBean` arrived in Spring Framework 6.2 (Boot 3.4), `@MockBean` was deprecated then, and Boot 4 removed it. A Boot 3.4/3.5 project should switch to `@MockitoBean` now, before upgrading. Note that `@MockitoBean` goes on fields of the test class (or `@MockitoBean(types = ...)` at class level), not inside a `@Configuration` the way the old `@MockBean` could.
 :::
 
 ## Exercises
@@ -473,7 +473,3 @@ H2 differs in syntax, date functions, collation and locking behaviour. The cost 
 - "We sign test tokens with the application's own encoder, so they go through the real filter chain."
 - "Our integration tests use one shared Postgres container for the whole suite."
 - "MockitoBean replaced MockBean in Boot 3.4, and Boot 4 removed MockBean entirely."
-
----
-
-Notes based on Hỏi Dân IT course material, rewritten and extended in my own words.

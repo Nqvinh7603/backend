@@ -264,7 +264,7 @@ private static void swap(int[] a, int i, int j) {
 
 ### 2.3. Complexity and the worst case
 
-When the pivot splits the array into reasonably balanced parts, there are log n levels of O(n) each: **O(n log n)** on average, like merge sort. The slides only touch on this, but a senior interview will definitely ask: **how do you avoid the worst case?**
+When the pivot splits the array into reasonably balanced parts, there are log n levels of O(n) each: **O(n log n)** on average, like merge sort. This is often glossed over, but a senior interview will definitely ask: **how do you avoid the worst case?**
 
 :::pitfall[Quicksort with a fixed pivot degrades to O(n²) on sorted input]{level=mid}
 If every pivot happens to be the **smallest or largest** element, each round removes just one element: `n + (n-1) + ... + 1 = O(n²)`. The textbook case: always taking the first or last element as the pivot on **already sorted** input. Real data is often partly sorted (increasing IDs, timestamps...).
@@ -459,7 +459,7 @@ Sort in the application only when the data is already in memory, or the order de
 
 ### Exercise 1: Live coding "Sort an Array"
 
-Task (paraphrased, LeetCode 912): given an integer array, return it sorted in ascending order **without** any built-in sort, in O(n log n) time and with as little extra space as possible. Up to 5·10⁴ elements, values in `[-5·10⁴, 5·10⁴]`.
+Task (LeetCode 912): given an integer array, return it sorted in ascending order **without** any built-in sort, in O(n log n) time and with as little extra space as possible. Up to 5·10⁴ elements, values in `[-5·10⁴, 5·10⁴]`.
 
 ::::deep[Solutions to Exercise 1: merge sort, three-way quicksort, counting sort]
 **Solution 1: merge sort** (code in section 1.3).
@@ -509,7 +509,7 @@ Being able to articulate that trade-off is a plus in an interview.
 I ran merge sort and both quicksorts against 2,000 random arrays (checked against `Arrays.sort`), a sorted array of a million elements, and a million identical elements.
 ::::
 
-### Exercise 2 (my own): Sorting by multiple keys
+### Exercise 2: Sorting by multiple keys
 
 Task: given a list of employees `(department, salary, name)`, sort by department ascending, then salary descending within a department, then by name.
 
@@ -636,5 +636,3 @@ For each record, if it beats the heap's top, replace the top. If the data lives 
 - "I'd **push the sorting down to the database** and let the index do the work."
 - "We don't need a full sort here; a **bounded min-heap** gives us the top k in n log k."
 - "That comparator **breaks the contract** because subtraction can overflow."
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer), rewritten in my own words.

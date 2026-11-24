@@ -1,6 +1,6 @@
 ---
 title: "Redis bên trong: vì sao nhanh, lưu dữ liệu thế nào và xoá key hết hạn ra sao"
-description: "Redis đơn luồng mà vẫn xử lý hàng trăm nghìn lệnh mỗi giây: event loop và I/O multiplexing, io-threads từ bản 6, keyspace là một hash table, encoding nhỏ gọn (listpack, intset, skiplist), SDS, và hai cơ chế xoá key hết hạn. Kèm so sánh với Memcached và những chỗ slide nói chưa đúng."
+description: "Redis đơn luồng mà vẫn xử lý hàng trăm nghìn lệnh mỗi giây: event loop và I/O multiplexing, io-threads từ bản 6, keyspace là một hash table, encoding nhỏ gọn (listpack, intset, skiplist), SDS, và hai cơ chế xoá key hết hạn. Kèm so sánh với Memcached và những hiểu lầm hay gặp."
 date: 2026-11-18
 area: database
 level: mid
@@ -113,8 +113,8 @@ Kiểu value gồm string, list, hash, set, sorted set, stream, bitmap, HyperLog
 - Đội Java/Spring thường chọn Redis vì Spring Data Redis, Spring Cache, Redisson đều sẵn. Chọn Memcached ngày nay thường vì hệ thống cũ đã dùng nó.
 :::
 
-::::deep[Hai chỗ slide nói chưa đúng: "Memcached không có cluster" và "Redis quá 16 GB thì chậm"]
-:::pitfall[Slide nói "Memcached không có cluster" và "Redis quá 16 GB thì chậm": cả hai đều cần sửa]{level=mid}
+::::deep[Hai hiểu lầm hay gặp: "Memcached không có cluster" và "Redis quá 16 GB thì chậm"]
+:::pitfall[Hay gặp câu "Memcached không có cluster" và "Redis quá 16 GB thì chậm": cả hai đều cần sửa]{level=mid}
 Memcached không có cluster **phía server**, nhưng từ lâu được chia nhiều node bằng consistent hashing ở client; Facebook chạy nó trên hàng nghìn server. "Không có cluster" chỉ nghĩa là không có replication và failover sẵn, không phải "không mở rộng được".
 
 16 GB cũng không phải ngưỡng cứng của Redis. Instance quá to đau ở chỗ khác:
@@ -177,7 +177,7 @@ Cách tránh: duyệt từng phần bằng `SCAN`/`HSCAN`/`SSCAN`, chặn lệnh
 
 ### 2.4. "Đơn luồng" chính xác là gì
 
-Slide nói "sau bản 6.0 Redis không còn đơn luồng". Ý đúng, nhưng khi phỏng vấn cần nói chính xác:
+Hay gặp câu "sau bản 6.0 Redis không còn đơn luồng". Ý đúng, nhưng khi phỏng vấn cần nói chính xác:
 
 - **Thực thi lệnh vẫn đơn luồng**, kể cả ở Redis 7. Đây là thứ đảm bảo mỗi lệnh nguyên tử.
 - **io-threads** (6.0) là tuỳ chọn, mặc định tắt (`io-threads 1`). Bật lên thì thêm luồng đọc/parse request và ghi reply, còn chạy lệnh vẫn ở luồng chính.
@@ -186,7 +186,7 @@ Slide nói "sau bản 6.0 Redis không còn đơn luồng". Ý đúng, nhưng kh
 Muốn dùng nhiều core cho chạy lệnh thì chạy nhiều instance trên một máy (mỗi instance một shard) hoặc dùng Redis Cluster.
 
 ::::deep[Luồng nền bio, io-threads chi tiết và chuyện giấy phép Redis/Valkey]
-Câu đầy đủ của slide: "luồng chính chạy lệnh, các luồng khác lo persistence và network I/O". Phần "persistence" cần sửa như trên. Thêm vài chi tiết:
+Câu đầy đủ hay gặp: "luồng chính chạy lệnh, các luồng khác lo persistence và network I/O". Phần "persistence" cần sửa như trên. Thêm vài chi tiết:
 
 - **Luồng nền (bio)** có từ trước bản 6 rất lâu: đóng file, `fsync` AOF, giải phóng bộ nhớ của key bị xoá bằng `UNLINK` (lazyfree).
 - **io-threads** có ích khi rất nhiều kết nối và CPU luồng chính bị syscall ăn hết. Redis 8 làm lại cơ chế này để tận dụng nhiều core tốt hơn.
@@ -310,7 +310,7 @@ Nếu chỉ dựa vào lần đọc, key "chết" mà không ai đọc sẽ chi�
 
 Hệ quả: ở trạng thái ổn định, tỷ lệ key đã hết hạn mà còn nằm trong RAM dao động quanh 25%. Muốn dọn mạnh hơn thì tăng `active-expire-effort` (1–10, mặc định 1), đổi lấy CPU.
 
-::::deep[activeExpireCycle chi tiết, thí nghiệm 20.000 key và hai chỗ slide sai]
+::::deep[activeExpireCycle chi tiết, thí nghiệm 20.000 key và hai hiểu lầm hay gặp]
 Các bước của vòng chủ động:
 
 1. Lấy một nhóm key có TTL (mặc định 20 key) từ `expires`.
@@ -320,7 +320,7 @@ Các bước của vòng chủ động:
 
 Thí nghiệm: ghi 20.000 key TTL 1 giây, không đọc lại key nào. Sau 3 giây `DBSIZE` từ 20.004 xuống 4, `INFO stats` báo `expired_keys:20000` và `expire_cycle_cpu_milliseconds:11`. Không ai đọc mà vẫn sạch, nhờ vòng chủ động.
 
-:::pitfall[Slide nói "key hết hạn được lưu trong ZSET" và "xoá thụ động là bất đồng bộ": cả hai không đúng với Redis]{level=mid}
+:::pitfall[Hay gặp câu "key hết hạn được lưu trong ZSET" và "xoá thụ động là bất đồng bộ": cả hai không đúng với Redis]{level=mid}
 Redis lưu thời điểm hết hạn trong một **dict** (`expires`), không phải sorted set. Thay đổi thật ở Redis 7.0 là vòng chủ động không còn lấy mẫu thuần ngẫu nhiên mà **duyệt dần các bucket** của `expires` theo con trỏ, nên không bỏ sót vùng nào. Cấu trúc sắp theo thời gian hết hạn (ebuckets) chỉ có từ 7.4, cho **TTL của từng field trong hash** (`HEXPIRE`).
 
 Xoá thụ động mặc định là **đồng bộ** trên luồng chính; chỉ bất đồng bộ khi bật `lazyfree-lazy-expire yes` (mặc định `no` ở 7.4). Với value to, bật lazyfree để việc giải phóng bộ nhớ chạy ở luồng nền.
@@ -479,7 +479,3 @@ Replica không tự xoá; nó chờ master sinh `DEL` (khi master xoá thụ đ�
 | eviction policy | /ɪˈvɪkʃn ˈpɒləsi/ | chính sách bỏ key khi đầy | "For a pure cache I'd pick allkeys-lru or allkeys-lfu." |
 | copy-on-write | /ˈkɒpi ɒn raɪt/ | chép trang bộ nhớ khi bị ghi | "Leave headroom for copy-on-write when the server forks for a snapshot." |
 | tail latency | /teɪl ˈleɪtənsi/ | độ trễ ở phân vị cao (p99) | "One slow command shows up as tail latency for every client." |
-
----
-
-*Ghi chép dựa trên khoá Advanced Backend (Ronin Engineer), viết lại theo cách hiểu của mình.*

@@ -400,7 +400,7 @@ EXPLAIN (ANALYZE, BUFFERS) SELECT seat_no, fare_conditions FROM seats0 WHERE air
 -- Index Only Scan using seats0_pk, Heap Fetches: 0, 4 page
 ```
 
-Lưu ý: script mẫu của khoá có câu `EXPLAIN` cuối truy vấn `seats` thay vì `seats0`, nên plan không phản ánh index vừa tạo. Luôn kiểm tên bảng trong plan (`on seats0`).
+Lưu ý: dễ viết nhầm câu `EXPLAIN` cuối thành truy vấn `seats` thay vì `seats0`, khi đó plan không phản ánh index vừa tạo. Luôn kiểm tên bảng trong plan (`on seats0`).
 
 ::::deep[INCLUDE hay thêm cột vào khoá: so sánh chi tiết]
 :::tradeoff[INCLUDE hay thêm cột vào khoá của index]{level=senior}
@@ -414,7 +414,7 @@ Lưu ý: script mẫu của khoá có câu `EXPLAIN` cuối truy vấn `seats` t
 
 **Ý chính:** bắt đầu từ các truy vấn chính, mỗi index gắn với một truy vấn có thật. Báo cáo quét phần lớn dữ liệu thì không thêm B-tree.
 
-**Đề (bài về nhà của khoá, diễn đạt lại):** thiết kế index cho schema đặt vé theo kiểu bộ demo. Ràng buộc: đọc nhiều hơn ghi khoảng 20 lần; đặt vé phải nhanh lúc mở bán; báo cáo doanh thu chạy ban đêm; không thêm index "phòng khi cần".
+**Đề:** thiết kế index cho schema đặt vé theo kiểu bộ demo. Ràng buộc: đọc nhiều hơn ghi khoảng 20 lần; đặt vé phải nhanh lúc mở bán; báo cáo doanh thu chạy ban đêm; không thêm index "phòng khi cần".
 
 | # | Truy vấn | Index |
 | --- | --- | --- |
@@ -567,7 +567,3 @@ Thứ tự của `b` chỉ được giữ khi `a` là điều kiện bằng. L�
 | trigram | /ˈtraɪɡræm/ | bộ ba ký tự | "For a leading wildcard I'd use a trigram GIN index." |
 | write amplification | /raɪt ˌæmplɪfɪˈkeɪʃn/ | một lần ghi kéo theo nhiều lần ghi | "Every extra index adds write amplification to the booking transaction." |
 | foreign key index | /ˈfɒrən kiː ˈɪndeks/ | index trên cột khoá ngoại | "Postgres doesn't create foreign key indexes for you." |
-
----
-
-*Ghi chép dựa trên khoá Advanced Backend (Ronin Engineer), viết lại theo cách hiểu của mình.*

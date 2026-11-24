@@ -397,7 +397,7 @@ Choosing a shard key, four case studies and resharding without downtime are in [
 
 ### Exercise 1: An effective strategy for archiving old data
 
-**Task (the course homework, paraphrased):** design a strategy for archiving old data in the `bookings` table, keeping the latest 18 months in the main table.
+**Task:** design a strategy for archiving old data in the `bookings` table, keeping the latest 18 months in the main table.
 
 ::::deep[Solution to exercise 1: partition + detach, batched deletes, summary tables]
 Ask first: does old data still need to be queried, how long must it be kept by law, do you have to erase personal data on request? Three approaches:
@@ -496,7 +496,3 @@ Measure: size, top queries by total time, read/write ratio, how much of the data
 - "Partitioning helps us read less and drop old data cheaply, but it doesn't give us more write capacity."
 - "Before partitioning, I'd check that the main queries actually filter on the partition key."
 - "Let's go up the ladder one step at a time: query, index, archive, cache, replicas, and only then partitioning or sharding."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

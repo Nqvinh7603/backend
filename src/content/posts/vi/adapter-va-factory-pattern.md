@@ -11,7 +11,7 @@ tags: [adapter-pattern, abstract-factory, money-rounding, lombok, spring-depende
 
 > Cụm bài **Design pattern qua refactor**: [1. Strategy](/posts/design-pattern-qua-refactor) · [2. Template Method và composition](/posts/template-method-va-composition) · [3. Observer và Spring event](/posts/observer-pattern-va-spring-event) · **4. Adapter và Factory**
 
-Khi tích hợp với bên ngoài, **Adapter** giữ chi tiết của SDK bên thứ ba khỏi code nghiệp vụ, còn **Factory** tạo hoặc chọn đúng implementation. Bài này review hai đoạn code mẫu của khoá học (một adapter đổi USD sang VND có bốn lỗi trong một dòng, một "factory" bị gọi nhầm tên và không được inject) rồi viết lại cho đúng (JDK 21, Lombok 1.18.42). Phần Spring dựa vào [IoC và Dependency Injection](/posts/ioc-va-dependency-injection); luồng đặt phòng ở mục 2 được giải thích ở [bài 2: Template Method](/posts/template-method-va-composition).
+Khi tích hợp với bên ngoài, **Adapter** giữ chi tiết của SDK bên thứ ba khỏi code nghiệp vụ, còn **Factory** tạo hoặc chọn đúng implementation. Bài này review hai đoạn code mẫu hay gặp (một adapter đổi USD sang VND có bốn lỗi trong một dòng, một "factory" bị gọi nhầm tên và không được inject) rồi viết lại cho đúng (JDK 21, Lombok 1.18.42). Phần Spring dựa vào [IoC và Dependency Injection](/posts/ioc-va-dependency-injection); luồng đặt phòng ở mục 2 được giải thích ở [bài 2: Template Method](/posts/template-method-va-composition).
 
 :::summary
 - Adapter **dịch cả ngôn ngữ** của bên thứ ba sang của mình: kiểu, đơn vị, mã lỗi, exception. Không chỉ đổi tên method.
@@ -434,7 +434,7 @@ Nhiều bean khớp kiểu thì Spring thử `@Primary`, `@Qualifier`, rồi so 
 - **Inversion of Control**: framework gọi code của mình, thay vì mình gọi thư viện ("đừng gọi chúng tôi, chúng tôi sẽ gọi bạn"). Template Method ở [bài 2](/posts/template-method-va-composition) là IoC ở mức một class; Spring là IoC ở mức cả ứng dụng.
 - **Dependency Injection**: một cách cụ thể để làm IoC cho việc tạo và lắp dependency: container ráp sẵn object (bean) rồi đưa cho bạn.
 
-::::deep[Hai hình ảnh của khoá học: pizza và xe đạp]
+::::deep[Hai hình ảnh dễ nhớ: pizza và xe đạp]
 - **Dependency Inversion**: ông chủ muốn ăn pizza. Không đảo ngược, ông chủ phụ thuộc trực tiếp vào từng loại pizza (thịt, chay, phô mai). Có đảo ngược, ông chủ chỉ phụ thuộc vào "nhân viên làm pizza" (một interface), và các loại pizza cụ thể implement interface đó.
 - **Dependency Injection**: tự lắp xe đạp là đi mua từng linh kiện ở từng cửa hàng rồi tự ráp, rất cực. Với DI, bạn đăng ký với một nhà máy (IoC container) loại xe mình muốn, nhà máy ráp xong (bean) và giao tận tay.
 ::::
@@ -566,7 +566,3 @@ Facade đặt trước một subsystem phức tạp. Decorator thêm retry, log,
 | constant-time comparison | /ˈkɒnstənt taɪm kəmˈpærɪsn/ | so sánh không lộ thông tin qua thời gian | "Signatures are checked with a constant-time comparison." |
 | fail fast | /feɪl fɑːst/ | lỗi sớm, ngay khi khởi động | "The registry fails fast at startup if a listing type has no handler." |
 | exhaustive switch | /ɪɡˈzɔːstɪv swɪtʃ/ | switch phủ hết mọi giá trị | "An exhaustive switch turns a missing case into a compile error." |
-
----
-
-*Ghi chép dựa trên khoá Advanced Backend (Ronin Engineer), viết lại theo cách hiểu của mình.*

@@ -179,8 +179,8 @@ Record làm DTO, ghép với sealed interface, và vì sao không dùng làm JPA
 Record chỉ bất biến *nông*: field không gán lại được, nhưng object bên trong vẫn sửa được. Record chứa `List` có thể sửa thì vẫn phải `List.copyOf` trong compact constructor.
 :::
 
-::::deep[Ví dụ Circle trong slide chưa bất biến hoàn toàn]
-`Circle` trong slide có `private double radius` và chỉ có getter. Không có setter là chưa đủ: muốn bất biến hoàn toàn thì thêm `final` cho field (để chính class cũng không gán lại) và cho class (để lớp con không thêm trạng thái hay method sửa đổi).
+::::deep[Ví dụ Circle hay gặp chưa bất biến hoàn toàn]
+Một ví dụ `Circle` hay gặp có `private double radius` và chỉ có getter. Không có setter là chưa đủ: muốn bất biến hoàn toàn thì thêm `final` cho field (để chính class cũng không gán lại) và cho class (để lớp con không thêm trạng thái hay method sửa đổi).
 ::::
 
 ## 2. Các method của `Object`: `toString`, `equals`, `hashCode`
@@ -197,7 +197,7 @@ Hợp đồng của `equals`: phản xạ (`x.equals(x)`), đối xứng, bắc 
 
 
 :::pitfall[Override `equals` mà không override `hashCode` làm hỏng `HashMap` và `HashSet`]{level=junior}
-**Override `equals` thì bắt buộc override `hashCode`**: hai object `equals` nhau phải cùng `hashCode`. Slide không nhắc, nhưng đây là câu phỏng vấn kinh điển. Vi phạm thì cho object vào `HashSet` rồi mà `contains` lại trả về `false`.
+**Override `equals` thì bắt buộc override `hashCode`**: hai object `equals` nhau phải cùng `hashCode`. Đây là câu phỏng vấn kinh điển. Vi phạm thì cho object vào `HashSet` rồi mà `contains` lại trả về `false`.
 
 ```java
 public final class Point {
@@ -260,7 +260,7 @@ Hệ quả: sửa `MAX = 20` rồi chỉ build lại `Config` thì class khác *
 
 ## Bài tập
 
-Đề đã viết lại ngắn gọn. Code đã chạy thử trên JDK 21.
+Code đã chạy thử trên JDK 21.
 
 ### 1. Class phân số `Fraction`
 
@@ -424,7 +424,3 @@ Thay jar thư viện mà không biên dịch lại service thì service vẫn ma
 | hash bucket | /hæʃ ˈbʌkɪt/ | ngăn chứa theo hash | "HashMap picks the bucket by hashCode, then compares keys with equals." |
 | compile-time constant | /kəmˈpaɪl taɪm ˈkɑːnstənt/ | hằng được inline lúc biên dịch | "Compile-time constants are inlined, so callers have to be recompiled." |
 | identity | /aɪˈdentəti/ | định danh của object | "`==` compares identity, while `equals` compares state." |
-
----
-
-Ghi chép dựa trên khoá Fundamentals of Backend (Ronin Engineer) và tài liệu Java Core của Hỏi Dân IT, cộng thêm kiến thức tự tìm hiểu, viết lại theo cách hiểu của mình.

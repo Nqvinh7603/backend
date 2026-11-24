@@ -113,7 +113,7 @@ Hai sự thật làm việc này khó:
 
 Công thức: `số partition = throughput mong muốn / throughput một partition`. Throughput có hai chiều, và chiều nào hẹp hơn quyết định.
 
-| Loại topic | Ví dụ | Throughput một partition | Gợi ý của khoá học |
+| Loại topic | Ví dụ | Throughput một partition | Gợi ý |
 | --- | --- | --- | --- |
 | Nặng về ghi | IoT, clickstream | ~10 MB/s ghi; message ~700 B, ~500 B sau nén | < 10k msg/s: < 4; 10k–100k: 8–16; 100k–1M: 20–32 |
 | Nặng về đọc | thanh toán, đơn hàng | phụ thuộc logic và DB, phải load test | < 1k msg/s: ≤ 8; 1k–10k: 8–16 |
@@ -123,7 +123,7 @@ Ví dụ: topic sự kiện thanh toán, đỉnh 5.000 msg/s, mỗi message 500 
 :::tradeoff[Cấp dư partition từ đầu hay cấp vừa đủ]{level=senior}
 **Cấp dư**: tránh phải tăng partition sau này (tức tránh xáo key), consumer có chỗ scale. Giá: mỗi partition tốn file handle, bộ nhớ ở broker và client, rebalance và bầu leader chậm hơn, end-to-end latency tăng nhẹ khi `acks=all`.
 
-**Cấp vừa đủ**: rẻ hơn, nhưng lần tăng đầu tiên sẽ xáo key. Khoá học dẫn giới hạn của Confluent: tối đa khoảng 4.000 partition mỗi broker và 200.000 mỗi cluster (con số thời ZooKeeper; KRaft nâng trần cluster). Mình chọn dư khoảng 2 lần mức đỉnh dự kiến cho topic cần thứ tự theo key, và vừa đủ cho topic không key.
+**Cấp vừa đủ**: rẻ hơn, nhưng lần tăng đầu tiên sẽ xáo key. Theo hướng dẫn của Confluent: tối đa khoảng 4.000 partition mỗi broker và 200.000 mỗi cluster (con số thời ZooKeeper; KRaft nâng trần cluster). Mình chọn dư khoảng 2 lần mức đỉnh dự kiến cho topic cần thứ tự theo key, và vừa đủ cho topic không key.
 :::
 
 :::pitfall[Thêm partition không làm consumer nhanh hơn khi nút cổ chai là database]{level=mid}
@@ -137,7 +137,7 @@ Topic nặng về đọc thường nghẽn ở DB hay API phía sau. Thêm parti
 1. Tạo topic mới với số partition mong muốn.
 2. Sao chép từ topic cũ sang bằng MirrorMaker 2 (hoặc một consumer/producer tự viết).
 3. Khi bản sao đuổi kịp, cắt: dừng producer một lúc ngắn để hai bên khớp nhau.
-4. Chuyển producer sang ghi topic mới (khoá học gợi ý ghi đôi cả hai topic một thời gian để consumer cũ chưa chuyển không bị đứt).
+4. Chuyển producer sang ghi topic mới (nên ghi đôi cả hai topic một thời gian để consumer cũ chưa chuyển không bị đứt).
 5. Chuyển consumer sang topic mới, chọn điểm bắt đầu:
    - `auto.offset.reset=latest`: bắt đầu từ lúc cắt; consumer phải idempotent vì vùng chồng lấn có thể đọc trùng.
    - `earliest` hoặc reset offset về timestamp lúc cắt (`kafka-consumer-groups --reset-offsets --to-datetime`): không bỏ sót, nhưng chắc chắn đọc trùng một đoạn.
@@ -152,7 +152,7 @@ Offset gắn với cặp (group, topic, partition), nên offset của topic cũ 
 
 Ví dụ: producer muốn gửi file báo cáo 20 MB cho consumer xử lý.
 
-- **Cách 1, nâng giới hạn**: `max.message.bytes` (topic), `message.max.bytes` (broker), cộng `max.request.size` ở producer và `max.partition.fetch.bytes`, `fetch.max.bytes` ở consumer. Khoá học coi đây là anti-pattern và đặt trần thực tế ~10 MB: record to làm chậm replication, giảm throughput, chiếm bộ nhớ consumer, và một record to chặn mọi record nhỏ phía sau trong cùng partition.
+- **Cách 1, nâng giới hạn**: `max.message.bytes` (topic), `message.max.bytes` (broker), cộng `max.request.size` ở producer và `max.partition.fetch.bytes`, `fetch.max.bytes` ở consumer. Đây thường bị coi là anti-pattern, với trần thực tế ~10 MB: record to làm chậm replication, giảm throughput, chiếm bộ nhớ consumer, và một record to chặn mọi record nhỏ phía sau trong cùng partition.
 - **Cách 2, claim check**: producer tải file lên S3 (hoặc MinIO, GCS), gửi message chứa URL, kích thước, checksum. Consumer đọc message rồi tải file về xử lý. Đơn giản và nhanh; giá là thêm một hệ thống lưu trữ.
 
 ::::deep[Chi tiết claim check: thứ tự ghi, dọn rác, bảo mật]
@@ -192,7 +192,7 @@ flowchart LR
 ::::deep[Đo lag: công cụ, metric và code Java]
 - **CLI**: `kafka-consumer-groups.sh --bootstrap-server ... --describe --group payment` in `CURRENT-OFFSET`, `LOG-END-OFFSET`, `LAG` cho từng partition.
 - **Metric phía consumer**: `records-lag-max` (JMX, client Java) cho biết partition tụt nhiều nhất mà consumer đó đang giữ. Không thấy được partition chưa ai giữ.
-- **Giám sát từ ngoài**: Burrow (khoá học khuyên dùng, đánh giá trạng thái theo cửa sổ thay vì ngưỡng cứng), Kafka Lag Exporter (lag theo thời gian, xuất cho Prometheus), Confluent Control Center.
+- **Giám sát từ ngoài**: Burrow (đánh giá trạng thái theo cửa sổ thay vì ngưỡng cứng), Kafka Lag Exporter (lag theo thời gian, xuất cho Prometheus), Confluent Control Center.
 - **Tự đo bằng AdminClient**:
 
 ```java
@@ -231,10 +231,10 @@ flowchart LR
   T2 --> S2[Stage 2: tạo hợp đồng]
 ```
 
-Khoá học còn có biến thể gọn hơn: một **Initializer** đọc command topic và ghi stage đầu vào **một** stage topic chung; một **Stage Processor** đọc stage topic, làm một bước, rồi ghi stage kế tiếp vào chính topic đó cho tới khi xong.
+Còn có biến thể gọn hơn: một **Initializer** đọc command topic và ghi stage đầu vào **một** stage topic chung; một **Stage Processor** đọc stage topic, làm một bước, rồi ghi stage kế tiếp vào chính topic đó cho tới khi xong.
 
 :::pitfall[Tăng `session.timeout.ms` không cứu được tác vụ dài]{level=senior}
-Slide gợi ý tăng `session.timeout.ms` cùng với `max.poll.interval.ms`. Từ Kafka 0.10.1 (KIP-62), heartbeat chạy trên thread nền, nên consumer xử lý lâu vẫn gửi heartbeat đều. Giới hạn bị vượt là `max.poll.interval.ms`. Tăng `session.timeout.ms` chỉ làm group phát hiện consumer chết thật chậm hơn.
+Hay gặp gợi ý tăng `session.timeout.ms` cùng với `max.poll.interval.ms`. Từ Kafka 0.10.1 (KIP-62), heartbeat chạy trên thread nền, nên consumer xử lý lâu vẫn gửi heartbeat đều. Giới hạn bị vượt là `max.poll.interval.ms`. Tăng `session.timeout.ms` chỉ làm group phát hiện consumer chết thật chậm hơn.
 :::
 
 ::::deep[Cách thứ tư: pause partition và xử lý ngoài vòng poll]
@@ -251,7 +251,7 @@ Một lựa chọn khác cho job thật sự dài (hàng chục phút): Kafka ch
 
 ## 6. Poison pill, retry topic và dead letter topic
 
-**Ý chính:** một record luôn lỗi (poison pill) mà consumer retry mãi sẽ làm kẹt partition, lag tăng không ngừng. Retry vài lần có backoff, rồi đẩy sang dead letter topic (DLT) để partition chạy tiếp. Phần này mình bổ sung, slide không có.
+**Ý chính:** một record luôn lỗi (poison pill) mà consumer retry mãi sẽ làm kẹt partition, lag tăng không ngừng. Retry vài lần có backoff, rồi đẩy sang dead letter topic (DLT) để partition chạy tiếp.
 
 Hai loại lỗi cần tách:
 
@@ -412,7 +412,3 @@ Rải key làm mất thứ tự cho merchant đó, nên hỏi nghiệp vụ trư
 | dead letter topic | /ded ˈletə ˈtɒpɪk/ | topic chứa record lỗi | "Every dead letter topic needs an owner, an alert and a replay tool." |
 | hot partition | /hɒt pɑːˈtɪʃn/ | partition bị dồn tải | "A skewed key created a hot partition." |
 | skewed | /skjuːd/ | lệch | "The key distribution is heavily skewed toward one merchant." |
-
----
-
-*Ghi chép dựa trên khoá Advanced Backend (Ronin Engineer), viết lại theo cách hiểu của mình.*

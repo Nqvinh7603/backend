@@ -1,6 +1,6 @@
 ---
 title: "Redis internals: why it is fast, how it stores data and how it removes expired keys"
-description: "Redis runs commands on one thread and still handles hundreds of thousands of them per second: the event loop and I/O multiplexing, io-threads since version 6, a keyspace that is a hash table, compact encodings (listpack, intset, skiplist), SDS, and the two ways expired keys get removed. Plus a comparison with Memcached and the places where the slides get it wrong."
+description: "Redis runs commands on one thread and still handles hundreds of thousands of them per second: the event loop and I/O multiplexing, io-threads since version 6, a keyspace that is a hash table, compact encodings (listpack, intset, skiplist), SDS, and the two ways expired keys get removed. Plus a comparison with Memcached and the common misconceptions."
 date: 2026-11-18
 area: database
 level: mid
@@ -113,8 +113,8 @@ Value types include string, list, hash, set, sorted set, stream, bitmap, HyperLo
 - Java/Spring teams usually pick Redis because Spring Data Redis, Spring Cache and Redisson are ready to use. The usual reason to choose Memcached today is a legacy system that already uses it.
 :::
 
-::::deep[Two things the slides get wrong: "Memcached has no cluster" and "Redis gets slow past 16 GB"]
-:::pitfall[The slides say "Memcached has no cluster" and "Redis gets slow past 16 GB": both need correcting]{level=mid}
+::::deep[Two common misconceptions: "Memcached has no cluster" and "Redis gets slow past 16 GB"]
+:::pitfall[You often hear "Memcached has no cluster" and "Redis gets slow past 16 GB": both need correcting]{level=mid}
 Memcached has no **server-side** cluster, but it has long been spread across many nodes with client-side consistent hashing; Facebook runs it on thousands of servers. "No cluster" only means no built-in replication or failover, not "can't scale".
 
 16 GB is not a hard limit in Redis either. An oversized instance hurts elsewhere:
@@ -177,7 +177,7 @@ How to avoid it: iterate in chunks with `SCAN`/`HSCAN`/`SSCAN`, block dangerous 
 
 ### 2.4. What "single-threaded" means precisely
 
-The slides say "since 6.0 Redis is no longer single-threaded". The idea is right, but in an interview be precise:
+You often hear "since 6.0 Redis is no longer single-threaded". The idea is right, but in an interview be precise:
 
 - **Command execution is still single-threaded**, even in Redis 7. This is what makes each command atomic.
 - **io-threads** (6.0) is optional and off by default (`io-threads 1`). When enabled, extra threads read/parse requests and write replies, while commands still run on the main thread.
@@ -186,7 +186,7 @@ The slides say "since 6.0 Redis is no longer single-threaded". The idea is right
 To use many cores for running commands, run several instances on one machine (one shard each) or use Redis Cluster.
 
 ::::deep[Background bio threads, io-threads in detail, and the Redis/Valkey license story]
-The full slide claim is "the main thread runs commands, other threads handle persistence and network I/O". The "persistence" part needs the correction above. A few more details:
+The full claim you often hear is "the main thread runs commands, other threads handle persistence and network I/O". The "persistence" part needs the correction above. A few more details:
 
 - **Background threads (bio)** existed long before version 6: closing files, `fsync` for the AOF, freeing the memory of keys deleted with `UNLINK` (lazyfree).
 - **io-threads** help when there are very many connections and syscalls eat all of the main thread's CPU. Redis 8 reworked the mechanism to make better use of multiple cores.
@@ -310,7 +310,7 @@ If Redis relied only on reads, "dead" keys that nobody reads would occupy RAM fo
 
 The consequence: in steady state, the share of expired keys still sitting in RAM hovers around 25%. To clean harder, raise `active-expire-effort` (1–10, default 1), at the cost of CPU.
 
-::::deep[activeExpireCycle in detail, the 20,000-key experiment, and two slide mistakes]
+::::deep[activeExpireCycle in detail, the 20,000-key experiment, and two common misconceptions]
 The steps of the active cycle:
 
 1. Take a batch of keys with a TTL (20 keys by default) from `expires`.
@@ -320,7 +320,7 @@ The steps of the active cycle:
 
 Experiment: write 20,000 keys with a 1-second TTL and never read any of them back. After 3 seconds `DBSIZE` dropped from 20,004 to 4, and `INFO stats` reported `expired_keys:20000` and `expire_cycle_cpu_milliseconds:11`. Nobody read them and they were still cleaned up, thanks to the active cycle.
 
-:::pitfall[The slides say "expiring keys are stored in a ZSET" and "lazy expiration is asynchronous": neither is true for Redis]{level=mid}
+:::pitfall[You often hear "expiring keys are stored in a ZSET" and "lazy expiration is asynchronous": neither is true for Redis]{level=mid}
 Redis stores expiry times in a **dict** (`expires`), not a sorted set. The real change in Redis 7.0 is that the active cycle no longer samples purely at random but **walks the buckets** of `expires` with a cursor, so no region is skipped. A structure ordered by expiry time (ebuckets) only exists since 7.4, for **per-field TTLs in hashes** (`HEXPIRE`).
 
 Lazy expiration is **synchronous** on the main thread by default; it only becomes asynchronous with `lazyfree-lazy-expire yes` (`no` by default in 7.4). For large values, enable lazyfree so memory is freed on a background thread.
@@ -475,7 +475,3 @@ The replica doesn't delete it on its own; it waits for the master to generate a 
 - "I'd add jitter to TTLs so a million keys don't expire in the same second."
 - "For a pure cache I'd pick allkeys-lru or allkeys-lfu; for data that must not be lost, noeviction plus alerting."
 - "Leave headroom below maxmemory for copy-on-write when the server forks for a snapshot."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

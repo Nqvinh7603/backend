@@ -91,7 +91,7 @@ Pick by how you **release**. Several versions supported in parallel means Git Fl
 
 **Key idea:** a branch gives each person an isolated context to work in parallel, and you combine the work when it's done. Since a branch is only a pointer, creating and deleting one costs almost nothing.
 
-The example from the slides: Dev A builds Hotel, Dev B builds Room, both committing to the same line of development, so A's broken code breaks B's work too.
+An example: Dev A builds Hotel, Dev B builds Room, both committing to the same line of development, so A's broken code breaks B's work too.
 
 ```mermaid
 gitGraph
@@ -120,7 +120,7 @@ git branch -d feature/hotel       # delete a merged branch
 ```
 
 :::til[Git 2.23 split `git checkout` into `git switch` and `git restore`]{level=junior}
-`git checkout` does too many things: switch branches, restore files, and detach HEAD (point HEAD straight at a commit instead of a branch). Git 2.23 split it into `git switch` (branches) and `git restore` (files). The slides' `checkout` still works, but get comfortable with both.
+`git checkout` does too many things: switch branches, restore files, and detach HEAD (point HEAD straight at a commit instead of a branch). Git 2.23 split it into `git switch` (branches) and `git restore` (files). `checkout` still works, but get comfortable with both.
 :::
 
 ### Naming branches
@@ -246,7 +246,7 @@ A setup that works well on the teams I've seen:
 - **Revert**: add an inverse commit, without rewriting history. This is the right way to undo on `main`.
 
 ::::deep[Commands in detail: rebase -i, fixup/autosquash, cherry-pick -x, reverting a merge commit]
-The slides list these as further reading, so here they are:
+The commands for these three concepts:
 
 ```bash
 git rebase -i HEAD~4
@@ -316,7 +316,7 @@ gitGraph
   merge release/1.1
 ```
 
-The slides' advice to "branch off the latest release" fits Git Flow or a release-branch model. With trunk-based development you always branch off the latest `main`. The pipeline that goes with trunk-based development (CI on PRs, merging to `main` deploys to staging, releases by tag) is in [CI/CD for a Spring Boot backend](/en/posts/ci-cd-pipeline-cho-backend).
+The advice to "branch off the latest release" fits Git Flow or a release-branch model. With trunk-based development you always branch off the latest `main`. The pipeline that goes with trunk-based development (CI on PRs, merging to `main` deploys to staging, releases by tag) is in [CI/CD for a Spring Boot backend](/en/posts/ci-cd-pipeline-cho-backend).
 
 The senior view: the DORA research (the book *Accelerate*) found that high-performing teams tend to use short-lived branches and integrate continuously. Git Flow isn't "wrong", but its costs (late merges, big conflicts, slow releases) only pay off when you must maintain several versions. When choosing, ask three questions: *How often do we deploy? Do we support multiple versions at once? Are our automated tests trustworthy enough to keep `main` green?*
 
@@ -398,11 +398,11 @@ Protections on GitHub: *branch protection* on `main` (no direct pushes, PR requi
 
 ## Exercises
 
-**Task (paraphrased):** Create a GitHub repo for your course homework. Each lesson gets its own branch (for example "operators and conditions", "arrays, strings, I/O"). From each lesson branch, create a child branch per exercise, put the code there, then merge the exercise branches back into their lesson branch.
+**Task:** Create a GitHub repo for your practice exercises. Each lesson gets its own branch (for example "operators and conditions", "arrays, strings, I/O"). From each lesson branch, create a child branch per exercise, put the code there, then merge the exercise branches back into their lesson branch.
 
 Hint: don't name the exercise branch `<lesson branch>/01`, because Git won't let branches `a/b` and `a/b/c` coexist (see the solution).
 
-::::deep[Solution: a homework repo with lesson and exercise branches]
+::::deep[Solution: an exercise repo with lesson and exercise branches]
 :::pitfall[Branch `a/b` can't coexist with branch `a/b/c`]{level=junior}
 If you name the lesson branch `feature/03-operators-conditions` and the exercise branch `feature/03-operators-conditions/01`, Git refuses:
 
@@ -411,11 +411,11 @@ fatal: cannot lock ref 'refs/heads/feature/03-operators-conditions/01':
 'refs/heads/feature/03-operators-conditions' exists; cannot create 'refs/heads/feature/03-operators-conditions/01'
 ```
 
-The reason: branches are stored as files under `.git/refs/heads/`. `feature/03-operators-conditions` is already a **file**, so it can't also be a **directory** containing `01`. The fix is to put the lesson branch on a different leaf, e.g. `lesson/03-operators-conditions` with exercises under `exercise/03-operators-conditions/01`, or to use a dash: `feature/03-operators-conditions-ex01`. (The task also spells the repo name two slightly different ways; I picked one.)
+The reason: branches are stored as files under `.git/refs/heads/`. `feature/03-operators-conditions` is already a **file**, so it can't also be a **directory** containing `01`. The fix is to put the lesson branch on a different leaf, e.g. `lesson/03-operators-conditions` with exercises under `exercise/03-operators-conditions/01`, or to use a dash: `feature/03-operators-conditions-ex01`.
 :::
 
 ```bash
-mkdir f01-homework && cd f01-homework
+mkdir f01-exercises && cd f01-exercises
 git init -b main
 cat > .gitignore <<'EOF'
 target/
@@ -425,11 +425,11 @@ out/
 *.iml
 .DS_Store
 EOF
-echo "# Homework - Fundamentals of Backend" > README.md
+echo "# Exercises - Git basics" > README.md
 git add .gitignore README.md
 git commit -m "chore: init repository"
 
-gh repo create f01-homework --private --source=. --remote=origin --push
+gh repo create f01-exercises --private --source=. --remote=origin --push
 # or create it on the web, then: git remote add origin <url> && git push -u origin main
 
 # --- Lesson 03 ---
@@ -461,7 +461,7 @@ Why it's done this way:
 - The `.gitignore` is in the very first commit, so no `.class` files or IDE settings slip in.
 ::::
 
-**Bonus drill (my own):** practise conflicts and the reflog: create two branches that edit the same line, merge both into `main`, resolve, then "accidentally" `reset --hard` and recover.
+**Bonus drill:** practise conflicts and the reflog: create two branches that edit the same line, merge both into `main`, resolve, then "accidentally" `reset --hard` and recover.
 
 ::::deep[Bonus drill solution: conflicts and the reflog]
 ```bash
@@ -585,7 +585,3 @@ At each step you, or a script via `git bisect run`, say whether the commit is go
 - "I'd use force-with-lease rather than a plain force push, so I can't overwrite a teammate's commits."
 - "Git bisect found the offending commit in about ten steps, because every commit on main builds."
 - "We squash-merge pull requests, so each feature lands as a single commit that's easy to revert."
-
----
-
-*Notes based on the Fundamentals of Backend course (Ronin Engineer), rewritten in my own words.*

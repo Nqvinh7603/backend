@@ -104,7 +104,7 @@ return new Booking(user.id(), seat.number());
 
 The cost of clean code grows close to linearly, dirty code almost exponentially; the curves cross after weeks, not years. Brian Foote and Joseph Yoder: if you think good architecture is expensive, try bad architecture.
 
-The course makes it concrete with four "-ables":
+In concrete terms, four "-ables":
 
 - **Readable**: a newcomer understands a function without asking the author.
 - **Maintainable**: changing one business rule touches one place.
@@ -125,7 +125,7 @@ The end goal, as in Robert C. Martin's clean architecture, is to **minimise the 
 
 **Key idea:** for John Ousterhout (*A Philosophy of Software Design*), complexity is anything that makes code hard to understand or modify. It comes from dependencies and obscurity, and shows up as three symptoms.
 
-The slide's second root is subjective: a **missing sense of beauty** (not asking "why", not reading code).
+The second root is subjective: a **missing sense of beauty** (not asking "why", not reading code).
 
 ```mermaid
 graph TD
@@ -159,7 +159,7 @@ When one concept is handled two ways (half the codebase uses `BigDecimal` for mo
 
 **KISS** has two halves: break the problem into pieces small enough to understand, and **don't over-engineer** (build more than you need). An interface with a single implementation "for future extension" rarely pays for itself. Robert C. Martin: if Open-Closed is the *goal*, Dependency Inversion is the *primary mechanism*. OCP through Strategy is in [design patterns through refactoring](/en/posts/design-pattern-qua-refactor), DIP in [IoC and DI](/en/posts/ioc-va-dependency-injection); this post only applies SRP and OCP at class level.
 
-::::deep[How to practise, and the coding routine the course suggests]
+::::deep[How to practise, and a suggested coding routine]
 - **Read** good code (Spring Framework, the Kafka client, Guava; the `KafkaProducerMetrics` class reads in one pass) and books to build a sense of beauty.
 - **Be disciplined but pragmatic.**
 - **Practise** on real complexity: learn the domain, fix symptoms as soon as you see them, refactor often, pair program.
@@ -184,9 +184,9 @@ The coding routine:
 - **No type prefixes**: `strName`, `listUsers` become lies when the type changes. Write `users`, `ordersById`.
 - **Consistent vocabulary**: if repositories use `find`, don't use `get` or `fetch` elsewhere for the same thing.
 
-### The slide exercise: `scope` vs `isScope`
+### Example: `scope` vs `isScope`
 
-**Key idea:** the slide calls `boolean isScope = checkScope();` good and `boolean scope = ...` bad. `is` tells you it's a boolean, but still not scope of **what**, or what `true` **means**.
+**Key idea:** a common rule calls `boolean isScope = checkScope();` good and `boolean scope = ...` bad. `is` tells you it's a boolean, but still not scope of **what**, or what `true` **means**.
 
 :::pitfall[A boolean `checkX()` method doesn't say what `true` means]{level=mid}
 `checkScope()` could mean "validate and throw", "true if valid" or "true if there is a problem"; callers have to open the code. Name it after the question: `boolean withinScope = isWithinTokenScope(requiredScope);` or `hasScope(token, "orders:write")`. Keep `check`/`validate` for methods that return `void` and throw on violation.
@@ -225,7 +225,7 @@ void reserve(String sku, int qty) {
 
 `reserve` still re-checks, because two threads can both see `hasStock` return `true`. That is also why `Map.putIfAbsent`, `AtomicInteger.incrementAndGet` and `Queue.poll` deliberately combine query and command: splitting them creates a race between asking and acting. CQS is a rule for business code, not for concurrency primitives.
 
-- **Small**: the course says about 40 lines, one `switch`, at most 3 parameters. A 60-line sequential function with no nesting can be easier to read than five 12-line functions that jump around. Real signals to split: `// step 2` comments carving the body into chunks, or deep nesting. More than 3 parameters usually want a `record`.
+- **Small**: the usual rule is about 40 lines, one `switch`, at most 3 parameters. A 60-line sequential function with no nesting can be easier to read than five 12-line functions that jump around. Real signals to split: `// step 2` comments carving the body into chunks, or deep nesting. More than 3 parameters usually want a `record`.
 - **Prefer pure functions** (same input, same output, no clock, no database): one-line `assertEquals` tests, safe in parallel. The shape: "functional core, imperative shell".
 - **Avoid deep nesting**, of both `if`s and callbacks (section 8).
 - **DRY** is about **knowledge**, not **characters**: two identical snippets that change for different reasons are not duplication.
@@ -240,9 +240,9 @@ void reserve(String sku, int qty) {
 
 **Key idea:** small classes with one responsibility; trying to name the class is the cheapest test. Add new variants as sibling classes, not by subclassing the old one.
 
-**SRP through the name.** If the most natural name is `OrderManager`, `OrderHelper` or needs an "And", the class does too much. Class `A` on the slide (constants `DOMAIN`, `PORT`, a mutable `static String name` field, `method1()` to `method4()`) can't get a good name because it has no clear responsibility.
+**SRP through the name.** If the most natural name is `OrderManager`, `OrderHelper` or needs an "And", the class does too much. Take a class `A` (constants `DOMAIN`, `PORT`, a mutable `static String name` field, `method1()` to `method4()`) can't get a good name because it has no clear responsibility.
 
-**Open-Closed: organising for change.** The slide: class `A` generates `SELECT` statements, now we need `UPDATE`; the proposed solution is `B extends A`.
+**Open-Closed: organising for change.** Example: class `A` generates `SELECT` statements, now we need `UPDATE`; the obvious solution is `B extends A`.
 
 :::pitfall[Adding a SQL statement type by subclassing the existing generator]{level=mid}
 `UpdateGenerator extends SelectGenerator` says "an UPDATE generator **is a** SELECT generator": wrong in meaning and a Liskov Substitution violation, because anything that accepts a `SelectGenerator` can now receive an object that emits `UPDATE`. The subclass also inherits SELECT-only things (columns, `ORDER BY`, `LIMIT`). The original example in Robert C. Martin's *Clean Code* is an abstract `Sql` base class with **sibling** subclasses `SelectSql`, `UpdateSql`, `InsertSql`: a new statement type is a new sibling, and existing classes stay untouched.
@@ -291,7 +291,7 @@ record Update(String table, Map<String, String> assignments, String where) imple
 
 **Key idea:** every statement in a function should sit at the same level of abstraction (SLAP, Single Level of Abstraction Principle). The main function speaks the business language; technical detail lives one level down.
 
-The slide uses a long `createPizza` function: make the base, choose toppings by kind, loop until the oven is hot, bake, box, slice, all in one block. After refactoring, the main function has three steps:
+Take a long `createPizza` function: make the base, choose toppings by kind, loop until the oven is hot, bake, box, slice, all in one block. After refactoring, the main function has three steps:
 
 ```java
 static Pizza createPizza(Order order) {
@@ -318,7 +318,7 @@ Oven temperatures and the wait loop live in `bake`. Like a book's table of conte
 
 **Key idea:** a guard clause checks an edge case at the top and returns or throws immediately, replacing an `if / else if / else` chain that hides the happy path in the `else`.
 
-The slide's `createBooking`, rewritten in Java with a few leftovers fixed:
+A `createBooking` example in Java:
 
 ```java
 // Before: happy path pushed into else, errors only printed, then null returned
@@ -342,7 +342,7 @@ public Booking createBooking(User user, Seat seat) {
 ```
 
 :::pitfall[Guard clauses that throw a generic `RuntimeException` leave callers helpless]{level=mid}
-The slide's "after" version throws `new RuntimeException("User is not active")`. The flow is flat, but the caller (or a `@RestControllerAdvice`) can't tell a business rule violation from a bug, so it can't return 409 for "seat already booked" and 500 for a real failure. Use domain exceptions (`SeatAlreadyBookedException`) that carry structured data. Also: `== false` or `== true` on a boolean is redundant and one typo away from `=`; write `!user.active()`.
+A common "after" version throws `new RuntimeException("User is not active")`. The flow is flat, but the caller (or a `@RestControllerAdvice`) can't tell a business rule violation from a bug, so it can't return 409 for "seat already booked" and 500 for a real failure. Use domain exceptions (`SeatAlreadyBookedException`) that carry structured data. Also: `== false` or `== true` on a boolean is redundant and one typo away from `=`; write `!user.active()`.
 :::
 
 ### Fewer structures for the reader to hold
@@ -352,7 +352,7 @@ The slide's "after" version throws `new RuntimeException("User is not active")`.
 Two more techniques: extract long conditions into named methods (`isEligibleForRefund(order)`), and replace an `if / else if` chain on one variable with a `switch` expression. Control-flow refactors should always come with an automated old-vs-new comparison.
 
 ::::deep[The Google Testing Blog example: a hotel-room loop]
-The slide comes from "Write Clean Code to Reduce Cognitive Load" (Google Testing Blog, 2023): a `while` loop holding an `if / else if` plus an `if` with a `break` (5 structures, 9 edges) is harder to retain than a loop that calls one helper (3 structures, 5 edges) plus the helper itself (2 structures, 4 edges). A similar example:
+From "Write Clean Code to Reduce Cognitive Load" (Google Testing Blog, 2023): a `while` loop holding an `if / else if` plus an `if` with a `break` (5 structures, 9 edges) is harder to retain than a loop that calls one helper (3 structures, 5 edges) plus the helper itself (2 structures, 4 edges). A similar example:
 
 ```java
 // Before: one loop both chooses the service action and handles alerts
@@ -399,7 +399,7 @@ All code in sections 5 to 8 and both exercises was run on JDK 21 with automated 
 
 ### Exercise 1: Rename
 
-Task (my own, in the spirit of the slide): rename this so it needs no comment.
+Task: rename this so it needs no comment.
 
 ```java
 // returns active users who logged in within d days
@@ -529,7 +529,7 @@ Other signs: it changes for unrelated reasons, its tests need too many mocks, gr
 
 ### Senior
 
-:::interview[The slide adds UPDATE support by subclassing the SELECT generator. What would your review comment be?]{level=senior}
+:::interview[Someone adds UPDATE support by subclassing the SELECT generator. What would your review comment be?]{level=senior}
 **The inheritance is wrong in meaning (an UPDATE is not a kind of SELECT) and breaks Liskov; use siblings under a common abstraction.**
 
 Code expecting a SELECT generator may receive one that emits UPDATE, and the subclass drags along fields it doesn't use. In Java 21 that is a `sealed interface SqlStatement` with `record`s and a pattern-matching `switch` so the compiler checks exhaustiveness.
@@ -557,7 +557,3 @@ Put a few conventions into tooling (formatter, a quality gate on new code only),
 - "This breaks command-query separation: it reads like a query but it mutates state."
 - "I'd model these variants as a sealed interface so the compiler tells us every place to update."
 - "We gate new code on cognitive complexity rather than trying to fix the whole legacy codebase at once."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

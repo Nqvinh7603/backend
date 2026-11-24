@@ -121,7 +121,7 @@ Places that need an object where a primitive won't fit: generics (`List<int>` is
 | `int` | `Integer` | | `char` | `Character` |
 | `long` | `Long` | | `boolean` | `Boolean` |
 
-The mapping table on the slide is wrong: it has no `int` row and maps `long → Integer`. The correct pairs are `int → Integer` and `long → Long`, as in the table above.
+A mapping table you often see is wrong: it has no `int` row and maps `long → Integer`. The correct pairs are `int → Integer` and `long → Long`, as in the table above.
 
 - Wrappers are **immutable** and `final`.
 - **Autoboxing / unboxing** (the compiler converting `int ↔ Integer`): `Integer c = a + b;` works because `a` and `b` are unboxed to `int`, added, and the result is boxed back.
@@ -150,7 +150,7 @@ An overloading trap with autoboxing: `list.remove(1)` removes the element **at i
 :::
 
 :::pitfall[`new Integer(...)` is deprecated for removal: use `Integer.valueOf` or autoboxing]{level=mid}
-The slide (taken from Liang's book) treats `Integer x = new Integer(2)` as equivalent to `Integer x = 2`, and `int i = new Integer(1)` as equivalent to `int i = 1`. Two corrections:
+A common presentation treats `Integer x = new Integer(2)` as equivalent to `Integer x = 2`, and `int i = new Integer(1)` as equivalent to `int i = 1`. Two corrections:
 
 - Every wrapper constructor (`new Integer(..)`, `new Long(..)`, `new Double(..)`, `new Boolean(..)`...) has been `@Deprecated` since Java 9 and `forRemoval = true` since Java 16 (JEP 390). New code uses `Integer.valueOf(..)` or autoboxing, which reuse cached objects for -128 to 127.
 - The two forms aren't equivalent: `new Integer(2) == new Integer(2)` is `false` (always a new object), while `Integer.valueOf(2) == Integer.valueOf(2)` is `true` (the same cached object). Either way, always compare wrappers with `equals`.
@@ -181,7 +181,7 @@ Double.valueOf(9.75).intValue();   // 9
 ```
 
 :::pitfall[`Double` has no `parseDouble(String, radix)` or `valueOf(String, radix)`]{level=junior}
-The slide's UML of `Integer` and `Double` lists `Double.valueOf(String, int radix)` and `Double.parseDouble(String, int radix)`. Neither exists in the JDK: radix overloads only exist on `Byte`, `Short`, `Integer` and `Long`. `Double.parseDouble` accepts only decimal strings or hex floating-point strings like `"0x1p4"` (which is 16.0).
+A commonly seen UML of `Integer` and `Double` lists `Double.valueOf(String, int radix)` and `Double.parseDouble(String, int radix)`. Neither exists in the JDK: radix overloads only exist on `Byte`, `Short`, `Integer` and `Long`. `Double.parseDouble` accepts only decimal strings or hex floating-point strings like `"0x1p4"` (which is 16.0).
 :::
 
 :::til[The `Integer` cache can be widened with `-XX:AutoBoxCacheMax`]{level=senior}
@@ -457,7 +457,3 @@ A `TreeMap` uses `compareTo` and merges them; a `HashMap` doesn't. Normalize wit
 - "`Double.MIN_VALUE` is the **smallest positive** double, not the most negative one."
 - "`BigInteger.mod` is **never negative**, so I use it for shard or ring indexes."
 - "For an export of millions of rows, I'd **stream line by line** instead of building one giant string."
-
----
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer), rewritten in my own words. The slides' reference book is Y. Daniel Liang, *Introduction to Java Programming and Data Structures* (11th edition); many of their diagrams come from it.

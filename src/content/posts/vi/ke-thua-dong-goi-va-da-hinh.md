@@ -190,7 +190,7 @@ class Dog extends Animal {
 
 Từ Java 25 (JEP 513), được đặt một số lệnh *trước* `super(...)`, ví dụ kiểm tra tham số, miễn là không đụng tới `this`.
 
-Slide khuyên "đừng kế thừa tuỳ tiện" là đúng. Lý do:
+Lời khuyên "đừng kế thừa tuỳ tiện" là đúng. Lý do:
 
 :::pitfall[Kế thừa class cụ thể khiến lớp con phụ thuộc vào chi tiết cài đặt của lớp cha]{level=mid}
 Đây là vấn đề *fragile base class* (lớp cha "mong manh": sửa nội bộ lớp cha là lớp con vỡ).
@@ -207,7 +207,7 @@ Slide khuyên "đừng kế thừa tuỳ tiện" là đúng. Lý do:
 
 **Ý chính:** cây hình học đúng về toán, nhưng "is-a" trong toán chưa đủ cho một cây class an toàn. Toán nói về **tính chất** của hình; class còn mang **hành vi**, nhất là hành vi thay đổi trạng thái.
 
-Slide vẽ: tứ giác là gốc; hình bình hành là tứ giác; hình chữ nhật và hình thoi là hình bình hành; hình vuông là hình chữ nhật. Vẽ lại bằng UML class diagram:
+Ví dụ quen thuộc: tứ giác là gốc; hình bình hành là tứ giác; hình chữ nhật và hình thoi là hình bình hành; hình vuông là hình chữ nhật. Vẽ lại bằng UML class diagram:
 
 ```mermaid
 classDiagram
@@ -226,7 +226,7 @@ classDiagram
 Mũi tên đi **từ lớp con lên lớp cha**, tam giác rỗng chạm lớp cha: lớp con biết lớp cha, lớp cha không biết lớp con.
 
 :::pitfall[Mũi tên kế thừa trong UML chỉ từ lớp con lên lớp cha]{level=junior}
-Slide vẽ mũi tên từ cha xuống con (Tứ giác → Hình bình hành), giống sơ đồ phân loại hơn là UML. Trong UML, generalization (quan hệ kế thừa) là đường liền với **tam giác rỗng ở phía lớp cha**, đi từ `Square` tới `Rectangle`. Lý do: `extends` nằm trong code lớp con, nên lớp con phụ thuộc lớp cha chứ không ngược lại.
+Hay gặp kiểu vẽ mũi tên từ cha xuống con (Tứ giác → Hình bình hành), giống sơ đồ phân loại hơn là UML. Trong UML, generalization (quan hệ kế thừa) là đường liền với **tam giác rỗng ở phía lớp cha**, đi từ `Square` tới `Rectangle`. Lý do: `extends` nằm trong code lớp con, nên lớp con phụ thuộc lớp cha chứ không ngược lại.
 :::
 
 :::pitfall[`Square extends Rectangle` vi phạm Liskov khi hình có setter]{level=mid}
@@ -268,7 +268,7 @@ System.out.println(sq.area() + " " + wider.area());          // 9.0 15.0, sq kh�
 **Ý chính:** đóng gói là **giấu trạng thái bên trong**, chỉ cho bên ngoài tác động qua method có kiểm soát. Nhờ vậy object luôn giữ được *invariant* (các ràng buộc luôn đúng, ví dụ "số dư không âm").
 
 :::pitfall[Getter/setter cho mọi field không phải là đóng gói]{level=mid}
-Slide nói "dữ liệu nên private, truy cập qua getter/setter": đúng nhưng chưa đủ. Field `private` mà có setter cho mọi field thì **không khác gì public field**. Đóng gói thật là đưa *hành vi* vào object (*tell, don't ask*: bảo object làm, đừng hỏi dữ liệu rồi tự làm hộ):
+Hay gặp câu "dữ liệu nên private, truy cập qua getter/setter": đúng nhưng chưa đủ. Field `private` mà có setter cho mọi field thì **không khác gì public field**. Đóng gói thật là đưa *hành vi* vào object (*tell, don't ask*: bảo object làm, đừng hỏi dữ liệu rồi tự làm hộ):
 
 ```java
 // Không đóng gói: logic nghiệp vụ nằm bên ngoài, ai cũng có thể làm số dư thành âm
@@ -289,7 +289,7 @@ public class Account {
 ```
 :::
 
-Ví dụ trong slide: mỗi hình tính diện tích một kiểu, nên logic đó phải **thuộc về chính class của hình**, không nằm trong chuỗi `if (shape is Circle) ... else if (shape is Square) ...` bên ngoài. Điều này dẫn thẳng sang đa hình.
+Ví dụ: mỗi hình tính diện tích một kiểu, nên logic đó phải **thuộc về chính class của hình**, không nằm trong chuỗi `if (shape is Circle) ... else if (shape is Square) ...` bên ngoài. Điều này dẫn thẳng sang đa hình.
 
 ## 4. Đa hình (polymorphism)
 
@@ -327,7 +327,7 @@ for (Shape s : shapes) total += s.area();   // JVM chọn đúng area() theo ki�
 
 Thêm `Triangle` thì vòng lặp **không cần sửa**. Đó là **Open/Closed Principle**: mở để mở rộng, đóng với việc sửa đổi.
 
-Quy tắc override cần nhớ (có chỗ slide nói chưa chuẩn):
+Quy tắc override cần nhớ (có chỗ hay bị nói chưa chuẩn):
 
 - Signature theo đặc tả Java chỉ gồm **tên và danh sách kiểu tham số**. Kiểu trả về không thuộc signature, nhưng khi override phải giống hoặc là kiểu con (covariant return).
 - Không được thu hẹp access (cha `public` thì con không được `protected`), không được ném thêm checked exception rộng hơn.
@@ -442,11 +442,11 @@ Cách tránh: để field `private`, truy cập qua method, đừng đặt field
 
 ## Bài tập
 
-Đề đã viết lại ngắn gọn. Code đã chạy thử trên JDK 21.
+Code đã chạy thử trên JDK 21.
 
 ### 1. Lab 05: `Person` → `Employee` → `Manager`
 
-**Đề (diễn giải):** ba lớp xếp tầng.
+**Đề:** ba lớp xếp tầng.
 
 - `Person`: tên, tuổi, constructor, getter/setter, method tự giới thiệu.
 - `Employee` kế thừa `Person`: thêm mã nhân viên và lương; constructor gọi `super(name, age)`; override phần giới thiệu để in thêm mã và lương; hai phiên bản tính lương: không tham số trả về lương, có tham số thưởng trả về lương cộng thưởng.
@@ -554,7 +554,7 @@ Những điểm cần thấy:
 - `super(name, age)` phải là lệnh đầu tiên. `Person` không có constructor không tham số, nên thiếu dòng này là lỗi biên dịch (compiler chỉ chèn ngầm `super()` không tham số).
 - `super.introduce()` tạo chuỗi `Manager` → `Employee` → `Person`: mỗi tầng chỉ in phần của mình, không chép code.
 - Hai `calculateSalary` là **overload** (khác tham số, chọn lúc biên dịch). `introduce` là **override** (chọn lúc chạy), nên `Person p = m; p.introduce()` vẫn in phòng ban.
-- `calculateSalary(bonus)` gọi `calculateSalary()` thay vì đọc thẳng field `salary`. Nếu lớp con override lương cơ bản (ví dụ quản lý nhận 110% như một bài tập override khác trong tài liệu), bản có thưởng tự đúng theo.
+- `calculateSalary(bonus)` gọi `calculateSalary()` thay vì đọc thẳng field `salary`. Nếu lớp con override lương cơ bản (ví dụ quản lý nhận 110%), bản có thưởng tự đúng theo.
 
 Góp ý của senior:
 
@@ -684,7 +684,3 @@ static class Suite extends Room {
 | generalization | /ˌdʒenrələˈzeɪʃn/ | tổng quát hoá (mũi tên kế thừa trong UML) | "The generalization arrow points from the subclass to the superclass." |
 | upcast / downcast | /ˈʌpkæst/ /ˈdaʊnkæst/ | ép kiểu lên / ép kiểu xuống | "An upcast is always safe; a downcast can throw ClassCastException." |
 | field hiding | | field lớp con che field lớp cha | "Fields aren't polymorphic; a field with the same name just hides the parent's." |
-
----
-
-Ghi chép dựa trên khoá Fundamentals of Backend (Ronin Engineer) và tài liệu Java Core của Hỏi Dân IT, cộng thêm kiến thức tự tìm hiểu, viết lại theo cách hiểu của mình.

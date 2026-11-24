@@ -161,9 +161,9 @@ Integer `1 / 0` throws, but `1.0 / 0` gives `Infinity` and `0.0 / 0` gives `NaN`
 
 ## Exercises
 
-Each prompt is a short paraphrase. All solutions were run on JDK 21.
+All solutions were run on JDK 21.
 
-### Group 1: print statements and expressions only (Intro session)
+### Group 1: print statements and expressions only
 
 These exercises **forbid variables and loops**; you only print the results of expressions.
 
@@ -410,7 +410,3 @@ Modifier order (`static public void`) doesn't matter; without `static` on the `S
 - "I never compare doubles with `==`; I compare them **within a tolerance**."
 - "A **compile error** stops the build, a **runtime exception** stops the request, and a logic error stops nothing, which is the scary part."
 - "For a quick experiment I run the **source file directly**; for anything real I build a JAR."
-
----
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer) and the Hỏi Dân IT Java Core material, plus my own research, rewritten in my own words.

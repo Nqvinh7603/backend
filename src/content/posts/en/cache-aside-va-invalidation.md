@@ -413,7 +413,7 @@ void onChanged(CustomerChanged event) {
 If readers fill the cache from a **read replica**, "commit on the primary, then delete" isn't enough: a reader misses right after the delete, the replica is 200 ms behind and returns the old value, and it stays cached until the TTL. This happens whenever replication lag (how far the replica is behind) is longer than the gap between two requests. Fixes: fill the cache from the primary, a double delete with a delay longer than the lag, or CDC-driven invalidation that reads from that same replica.
 :::
 
-## 7. Beyond the slides: closing the remaining gap
+## 7. Closing the remaining gap
 
 **Key idea:** three ways to close the "slow reader puts the old value back" race: a double delete only narrows the window; versions + tombstones and leases reject the old value deterministically.
 
@@ -491,7 +491,7 @@ CDC on PostgreSQL reads the WAL through a **logical replication slot** (`wal_lev
 
 ### Exercise 1: pick a strategy per kind of data
 
-Task (paraphrased): an e-commerce site has (a) the list of provinces, (b) product details (prices change a few times a day), (c) product view counts, (d) wallet balances. Choose a strategy and a TTL for each.
+Task: an e-commerce site has (a) the list of provinces, (b) product details (prices change a few times a day), (c) product view counts, (d) wallet balances. Choose a strategy and a TTL for each.
 
 ::::deep[Solution to Exercise 1]
 | Data | Strategy | TTL |
@@ -504,7 +504,7 @@ Task (paraphrased): an e-commerce site has (a) the list of provinces, (b) produc
 
 ### Exercise 2: find the race
 
-Task (paraphrased): the code below sometimes makes a product page show an old price for hours. Find the cause and fix it.
+Task: the code below sometimes makes a product page show an old price for hours. Find the cause and fix it.
 
 ```java
 @Transactional
@@ -610,7 +610,3 @@ If the data must never be stale, don't use the cache for that decision.
 - "For data that must never be stale, I wouldn't make the decision from the cache at all."
 - "The hit rate matters more for database load than for latency: going from 95 to 99 percent cuts the load fivefold."
 - "A versioned namespace lets us invalidate a whole group of keys with a single INCR instead of scanning the keyspace."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

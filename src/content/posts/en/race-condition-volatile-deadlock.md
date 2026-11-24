@@ -646,7 +646,3 @@ An invariant shared across instances has to be enforced where the state is share
 - "A JVM lock only protects one process; across instances, the database has to enforce the invariant."
 - "Every piece of shared state should be guarded by exactly one lock, and every access has to go through it."
 - "Happens-before is what makes a write in one thread visible in another; without it, the JIT may hoist the read out of the loop."
-
----
-
-Notes based on the Hỏi Dân IT Java Core material plus my own research, rewritten in my own words.

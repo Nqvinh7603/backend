@@ -11,7 +11,7 @@ tags: [overbooking, idempotency-key, conditional-update, testcontainers, archuni
 
 > Cụm bài **Thực hành backend**: [1. Yêu cầu và thiết kế dữ liệu](/posts/pet-project-thuc-hanh) · **2. API và chống overbooking** · [3. Ôn tập phỏng vấn](/posts/pet-project-thuc-hanh-phan-2) · [4. Đệ quy và sắp xếp](/posts/bai-tap-de-quy-va-sap-xep) · [5. Bài tập SQL](/posts/bai-tap-sql-join-group-by) · [6. SQL trên database E-Learning](/posts/bai-tap-sql-e-learning)
 
-Bài này đi tiếp [phần 1](/posts/pet-project-thuc-hanh) (nên đọc trước mục 2.2 đến 2.4 về `room_inventory`, trạng thái booking, DDL): danh sách API, **chống overbooking** khi nhiều người cùng đặt, kế hoạch Spring Boot và test chứng minh không overbooking. Khách sạn là **ví dụ mẫu của giảng viên**; pet project thật là E-Learning (endpoint ở [Thiết kế REST API — Bài 2](/posts/thiet-ke-rest-api-spring-boot), schema ở [Bài tập SQL trên database E-Learning](/posts/bai-tap-sql-e-learning)), dùng nguyên các kỹ thuật này.
+Bài này đi tiếp [phần 1](/posts/pet-project-thuc-hanh) (nên đọc trước mục 2.2 đến 2.4 về `room_inventory`, trạng thái booking, DDL): danh sách API, **chống overbooking** khi nhiều người cùng đặt, kế hoạch Spring Boot và test chứng minh không overbooking. Khách sạn là **ví dụ mẫu**; pet project chính là E-Learning (endpoint ở [Thiết kế REST API — Bài 2](/posts/thiet-ke-rest-api-spring-boot), schema ở [Bài tập SQL trên database E-Learning](/posts/bai-tap-sql-e-learning)), dùng nguyên các kỹ thuật này.
 
 :::summary
 - Tìm kiếm là `GET` với query param (chỉ đọc, cache được); đặt phòng là `POST /bookings` kèm header `Idempotency-Key`, trả 201 + `Location`, hết phòng trả 409.
@@ -579,11 +579,11 @@ class BookingConcurrencyIT {
 
 ### Bài 1 — Từ yêu cầu đến ba API (bài thực hành chính)
 
-**Đề (diễn đạt lại):** Với hệ thống đặt phòng ở trên, xác định các thực thể và quan hệ, vẽ ERD, rồi thiết kế ba API: tìm khách sạn theo địa điểm/số người/ngày, xem chi tiết khách sạn kèm loại phòng, và đặt phòng.
+**Đề:** Với hệ thống đặt phòng ở trên, xác định các thực thể và quan hệ, vẽ ERD, rồi thiết kế ba API: tìm khách sạn theo địa điểm/số người/ngày, xem chi tiết khách sạn kèm loại phòng, và đặt phòng.
 
 **Lời giải:** thực thể ở mục 2.1, ERD ở mục 2.3 của [phần 1](/posts/pet-project-thuc-hanh); API ở mục 1 bài này (`GET /api/v1/hotels` với query param, `GET /api/v1/hotels/{id}`, `POST /api/v1/bookings`). Phần "giá trị gia tăng" so với lời giải tối thiểu: tồn kho theo đêm, trạng thái booking, idempotency key, update có điều kiện.
 
-### Bài 2 (tự đặt) — Mở rộng yêu cầu: huỷ phòng
+### Bài 2 — Mở rộng yêu cầu: huỷ phòng
 
 **Đề:** Product muốn thêm "huỷ booking miễn phí nếu còn hơn 24 giờ trước check-in". Hãy viết BDD và chỉ ra những gì phải đổi.
 
@@ -714,7 +714,3 @@ H2 khác MySQL ở cú pháp, hàm ngày giờ, việc thực thi CHECK constrai
 | test pyramid | /test ˈpɪrəmɪd/ | kim tự tháp test | "Most of our tests sit at the bottom of the test pyramid as fast unit tests." |
 | trade-off | /ˈtreɪd ɔːf/ | đánh đổi | "Optimistic locking avoids holding locks, but the trade-off is retries under contention." |
 | distributed lock | /dɪˈstrɪb.juː.tɪd lɑːk/ | khoá phân tán | "We use ShedLock as a distributed lock so the expiry job runs on one instance at a time." |
-
----
-
-*Ghi chép dựa trên khoá Fundamentals of Backend (Ronin Engineer), viết lại theo cách hiểu của mình.*

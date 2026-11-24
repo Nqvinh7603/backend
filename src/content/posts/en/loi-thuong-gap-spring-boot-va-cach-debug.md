@@ -143,7 +143,7 @@ taskkill /PID <PID> /F
 To run several copies side by side (or in tests), use `server.port=0` to pick a random free port.
 
 :::pitfall[Reaching for lsof -ti:PORT | xargs kill -9 by default]{level=junior}
-The course notes give `kill -9` as the main fix. SIGKILL ends the process at once and skips graceful shutdown: in-flight requests are cut, half-done transactions must roll back, files and connections aren't closed cleanly. For your own app, send SIGTERM (`kill PID`) first, wait a few seconds, and use `-9` only if it hangs.
+Many guides give `kill -9` as the main fix. SIGKILL ends the process at once and skips graceful shutdown: in-flight requests are cut, half-done transactions must roll back, files and connections aren't closed cleanly. For your own app, send SIGTERM (`kill PID`) first, wait a few seconds, and use `-9` only if it hangs.
 
 "Restart your computer" also works, but it never tells you which process held the port. Finding it (usually an old run inside the IDE) is what stops it happening again.
 :::
@@ -374,7 +374,3 @@ Fix it by letting the Spring Boot BOM manage versions, removing hand-written ver
 - "The catch-all handler swallowed the AccessDeniedException, so method security returned a 500."
 - "The browser sends an OPTIONS preflight before the real request, and our security chain was rejecting it."
 - "I confirmed the fix by removing it and watching the regression test fail again."
-
----
-
-Notes based on Hỏi Dân IT course material, rewritten and extended in my own words.

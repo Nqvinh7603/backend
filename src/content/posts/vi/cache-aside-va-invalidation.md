@@ -413,7 +413,7 @@ void onChanged(CustomerChanged event) {
 Nạp cache từ **read replica** thì "commit trên primary rồi xoá" không đủ: reader miss ngay sau lần xoá, replica còn trễ 200 ms nên trả giá trị cũ, và nó nằm trong cache đến hết TTL. Race này xảy ra mỗi khi replication lag (độ trễ replica) lớn hơn khoảng cách giữa hai request. Chữa: nạp cache từ primary, double delete với độ trễ lớn hơn lag, hoặc invalidation bằng CDC đọc từ chính replica đó.
 :::
 
-## 7. Vượt slide: đóng nốt khe hở còn lại
+## 7. Đóng nốt khe hở còn lại
 
 **Ý chính:** ba cách đóng race "reader chậm nạp lại bản cũ": double delete chỉ thu hẹp cửa sổ; version + tombstone và lease từ chối bản cũ một cách xác định.
 
@@ -491,7 +491,7 @@ CDC trên PostgreSQL đọc WAL qua **logical replication slot** (`wal_level = l
 
 ### Bài 1: chọn chiến lược cho từng loại dữ liệu
 
-Đề (diễn giải): sàn thương mại điện tử có (a) danh sách tỉnh/thành, (b) chi tiết sản phẩm (giá đổi vài lần một ngày), (c) lượt xem sản phẩm, (d) số dư ví. Chọn chiến lược và TTL.
+Đề: sàn thương mại điện tử có (a) danh sách tỉnh/thành, (b) chi tiết sản phẩm (giá đổi vài lần một ngày), (c) lượt xem sản phẩm, (d) số dư ví. Chọn chiến lược và TTL.
 
 ::::deep[Lời giải Bài 1]
 | Dữ liệu | Chiến lược | TTL |
@@ -504,7 +504,7 @@ CDC trên PostgreSQL đọc WAL qua **logical replication slot** (`wal_level = l
 
 ### Bài 2: tìm race trong đoạn code
 
-Đề (diễn giải): đoạn code sau thỉnh thoảng làm trang sản phẩm hiển thị giá cũ hàng giờ. Tìm nguyên nhân và sửa.
+Đề: đoạn code sau thỉnh thoảng làm trang sản phẩm hiển thị giá cũ hàng giờ. Tìm nguyên nhân và sửa.
 
 ```java
 @Transactional
@@ -612,7 +612,3 @@ Dữ liệu không được phép cũ dù một lần thì không dùng cache ch
 | tombstone | /ˈtuːmstəʊn/ | bản ghi đánh dấu đã xoá | "The writer leaves a tombstone with the new version instead of a plain delete." |
 | change data capture | /tʃeɪndʒ ˈdeɪtə ˈkæptʃə/ | bắt thay đổi từ log của DB | "CDC from the binlog catches changes made outside the application too." |
 | replication lag | /ˌreplɪˈkeɪʃn læɡ/ | độ trễ của replica | "Reading from a lagging replica on a miss repopulated the old value." |
-
----
-
-*Ghi chép dựa trên khoá Advanced Backend (Ronin Engineer), viết lại theo cách hiểu của mình.*

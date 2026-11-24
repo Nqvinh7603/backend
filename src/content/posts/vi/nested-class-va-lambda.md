@@ -11,7 +11,7 @@ tags: [nested-class, inner-class-memory-leak, anonymous-class, lambda, effective
 
 > Cụm bài **Enum và nested class**: [1. Enum là một class](/posts/enum-va-nested-class) · [2. Enum ở production](/posts/enum-trong-database-va-api) · **3. Nested class và lambda**
 
-Chọn sai loại nested class có hệ quả thật: một inner class đăng ký làm listener có thể giữ một object 50 MB mãi không được thu hồi. Đọc xong, bạn chọn đúng giữa static nested, inner, local, anonymous class, lambda và record, và giải thích được effectively final. Bài tập gồm Lab 07 của tài liệu Hỏi Dân IT với lời giải đầy đủ; không cần đọc [phần 1](/posts/enum-va-nested-class) trước vì enum `OrderStatus` được viết lại ở đây. Code dùng Java 21.
+Chọn sai loại nested class có hệ quả thật: một inner class đăng ký làm listener có thể giữ một object 50 MB mãi không được thu hồi. Đọc xong, bạn chọn đúng giữa static nested, inner, local, anonymous class, lambda và record, và giải thích được effectively final. Bài tập gồm Lab 07 với lời giải đầy đủ; không cần đọc [phần 1](/posts/enum-va-nested-class) trước vì enum `OrderStatus` được viết lại ở đây. Code dùng Java 21.
 
 :::summary
 - Bốn loại: static nested (không gắn outer), inner (gắn một outer instance), local (có tên, trong method), anonymous (không tên, dùng một lần).
@@ -345,7 +345,7 @@ public class PricingService {
 
 ### 1. Lab 07: bốn loại nested class trong một đơn hàng (và chỗ nào nên sửa)
 
-**Đề (diễn giải):** class `Order` có id và trạng thái. Trong method xử lý đơn, dùng một local class để log; một inner class giữ tên và số điện thoại khách, in kèm trạng thái đơn; một static nested class tính chiết khấu theo trạng thái (đang giao 10%, đã giao/đã huỷ 0%, còn lại 5%); và trong `main`, một anonymous `Runnable` in ra đơn đang được xử lý ở trạng thái nào. Enum trạng thái có mô tả tiếng Việt và method cho biết đó có phải trạng thái cuối (đã giao hoặc đã huỷ) không.
+**Đề:** class `Order` có id và trạng thái. Trong method xử lý đơn, dùng một local class để log; một inner class giữ tên và số điện thoại khách, in kèm trạng thái đơn; một static nested class tính chiết khấu theo trạng thái (đang giao 10%, đã giao/đã huỷ 0%, còn lại 5%); và trong `main`, một anonymous `Runnable` in ra đơn đang được xử lý ở trạng thái nào. Enum trạng thái có mô tả tiếng Việt và method cho biết đó có phải trạng thái cuối (đã giao hoặc đã huỷ) không.
 
 ::::deep[Lời giải Lab 07 và review như code thật]
 Một file chạy được bằng `java Lab07.java`. Cuối `main` có thêm hai dòng để thấy cú pháp `outer.new Inner()` từ bên ngoài và bảng chiết khấu của mọi trạng thái.
@@ -593,7 +593,3 @@ Viết thành inner class thì phải có sẵn một object mới tạo đượ
 | capture | /ˈkæptʃər/ | giữ lại (biến) trong closure | "This lambda captures `this`, so it keeps the whole service alive." |
 | memory leak | /ˈmeməri liːk/ | rò rỉ bộ nhớ | "The static listener list caused a memory leak through the inner class." |
 | path to GC roots | /pæθ tə ˌdʒiː ˈsiː ruːts/ | đường giữ object từ GC root | "The heap dump showed the path to GC roots going through `this$0`." |
-
----
-
-Ghi chép dựa trên tài liệu Java Core của Hỏi Dân IT và kiến thức tự tìm hiểu, viết lại theo cách hiểu của mình.

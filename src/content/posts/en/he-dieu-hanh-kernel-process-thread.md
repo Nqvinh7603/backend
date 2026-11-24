@@ -140,7 +140,7 @@ sequenceDiagram
 ```
 
 :::pitfall[A system call is not a hardware interrupt]{level=mid}
-The course slides say "a system call generates an interrupt". That was only true for old 32-bit Linux, which used `int 0x80` (a software interrupt). On x86-64, glibc uses the dedicated `syscall` instruction: the CPU jumps straight to the kernel's entry point without going through the interrupt table.
+You often hear that "a system call generates an interrupt". That was only true for old 32-bit Linux, which used `int 0x80` (a software interrupt). On x86-64, glibc uses the dedicated `syscall` instruction: the CPU jumps straight to the kernel's entry point without going through the interrupt table.
 
 The precise word is a **trap** (a mode switch the program asks for), as opposed to an **interrupt** sent by hardware (a NIC with a packet, a timer ending a time slice). It matters when you read metrics: the `in` column of `vmstat` counts hardware interrupts, not system calls.
 :::
@@ -162,7 +162,7 @@ The exception: on some VMs the clocksource doesn't support the vDSO and every cl
 ::::deep[Linux's four design traits, and monolithic vs microkernel vs hybrid]
 - **Multitasking**: many tasks take turns on the CPU.
 - **SMP**: all CPUs are peers; any of them can run kernel or application code, and they share memory.
-- **ELF**: the format for executables and libraries. It stands for **Executable and Linkable Format** (the slide says "Executable File Link Format", which is wrong). `file $(which java)` prints `ELF 64-bit`.
+- **ELF**: the format for executables and libraries. It stands for **Executable and Linkable Format** (often miswritten as "Executable File Link Format"). `file $(which java)` prints `ELF 64-bit`.
 - **Monolithic kernel**: the scheduler, memory manager, file systems, network stack and drivers all run in kernel mode.
 
 :::tradeoff[Monolithic, microkernel and hybrid kernels]{level=mid}
@@ -268,7 +268,7 @@ The common ideas:
 
 **Load average** is the average number of tasks running or waiting for a CPU, and on Linux it also counts `D` tasks (uninterruptible disk waits). So a load of 40 on an 8-core box with idle CPUs is usually a disk or NFS bottleneck: check the `wa` and `b` columns of `vmstat`, then `iostat -x 1`.
 
-**Concurrency** means several tasks make progress over the same period (possibly by taking turns on one core); **parallelism** means several tasks run at the same instant on several cores. The slide states a principle: *on one core, running A then B is always faster than interleaving them*. That's only half true.
+**Concurrency** means several tasks make progress over the same period (possibly by taking turns on one core); **parallelism** means several tasks run at the same instant on several cores. A common principle says: *on one core, running A then B is always faster than interleaving them*. That's only half true.
 
 :::tradeoff[Sequential versus time-sliced on few cores]{level=mid}
 **True** for pure CPU work, measured by total time and average completion time: slicing doesn't reduce the work, it only adds context switches and cold caches. In exercise 2 (16 tasks on 1 CPU), the totals are nearly equal, but interleaving makes the first task finish after ~450 ms instead of ~50 ms, and the average after ~800 ms instead of ~440 ms.
@@ -525,7 +525,3 @@ Fix it with the exec form, `exec java ...` or `tini`. Add `server.shutdown=grace
 - "Low average CPU with high p99 makes me check `cpu.stat` for throttling."
 - "Graceful shutdown only works if Java is PID 1 or something forwards SIGTERM to it."
 - "On Linux, load average includes tasks blocked on disk, so a high load doesn't always mean we need more CPU."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

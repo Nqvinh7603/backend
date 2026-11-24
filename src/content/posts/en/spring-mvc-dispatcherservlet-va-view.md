@@ -11,7 +11,7 @@ tags: [spring-mvc, dispatcherservlet, thymeleaf, jsp, server-side-rendering]
 
 > **Spring MVC end to end** series: **1. DispatcherServlet and views** · [2. Cart and checkout](/en/posts/gio-hang-va-dat-hang-spring) · [3. Pagination and dynamic filters](/en/posts/phan-trang-va-loc-dong-jpa-specification)
 
-Which parts of Spring does a request to `/products` pass through before it becomes an HTML page? This post follows that path, then walks through the everyday decisions: return a view or JSON, redirect or forward, Thymeleaf or JSP. The last part explains two real mistakes in the course material, with experiments run on Spring Boot 3.5.
+Which parts of Spring does a request to `/products` pass through before it becomes an HTML page? This post follows that path, then walks through the everyday decisions: return a view or JSON, redirect or forward, Thymeleaf or JSP. The last part explains two common mistakes, with experiments run on Spring Boot 3.5.
 
 :::summary
 - Every request enters **DispatcherServlet**; it asks a `HandlerMapping` who handles it, lets a `HandlerAdapter` call the controller, then lets a `ViewResolver` turn the view name into a page.
@@ -104,7 +104,7 @@ MVC (Model, View, Controller) separates three jobs so each can change without dr
 | View | `templates/products/list.html` | produce HTML from the model |
 | Service, repository | `ProductService`, `ProductRepository` | business logic, queries (not part of MVC) |
 
-The course material says "the Model is the tables in the database". That mixes two ideas: entities are the **domain** model, while MVC's Model is data **for the view**. Keeping them apart matters, because rendering entities directly or binding forms straight onto entities is where lazy-loading errors and mass assignment come from.
+You often hear "the Model is the tables in the database". That mixes two ideas: entities are the **domain** model, while MVC's Model is data **for the view**. Keeping them apart matters, because rendering entities directly or binding forms straight onto entities is where lazy-loading errors and mass assignment come from.
 
 Controllers are created and injected like any other bean; that mechanism is in [IoC and DI](/en/posts/ioc-va-dependency-injection).
 
@@ -138,7 +138,7 @@ Step by step, with the lab's code:
 Exceptions thrown in steps 3–5 go through `HandlerExceptionResolver`, where your `@ControllerAdvice` catches them; see [error handling in Spring Boot](/en/posts/xu-ly-loi-spring-boot). The lab's `GlobalErrors` renders `error/page` with status 404, 400 or 409.
 
 :::til[The mapping table is built once at startup]{level=mid}
-The course material describes step 2 as "the server scans all controllers to find a matching one". In reality Spring scans controllers **once at startup** and builds the URL → method table inside `RequestMappingHandlerMapping`; each request is just a lookup. The lab's table holds 18 handler methods. That's why two methods with the same URL and HTTP method stop the application from **starting** (`Ambiguous mapping`) rather than failing at runtime.
+A common description of step 2 is "the server scans all controllers to find a matching one". In reality Spring scans controllers **once at startup** and builds the URL → method table inside `RequestMappingHandlerMapping`; each request is just a lookup. The lab's table holds 18 handler methods. That's why two methods with the same URL and HTTP method stop the application from **starting** (`Ambiguous mapping`) rather than failing at runtime.
 :::
 
 ::::deep[DispatcherServlet's strategies in the lab, printed for real]
@@ -214,7 +214,7 @@ spring.mvc.view.prefix=/WEB-INF/view/
 spring.mvc.view.suffix=.jsp
 ```
 
-These two lines are enough: Boot creates an `InternalResourceViewResolver` that reads them. No hand-written `ViewResolver` bean as in the material (section 6).
+These two lines are enough: Boot creates an `InternalResourceViewResolver` that reads them. No hand-written `ViewResolver` bean needed.
 
 A convention worth keeping: view names **don't start with `/`** and mirror the folder tree (`admin/users/edit` → `templates/admin/users/edit.html`). Section 8 shows how an extra `/` breaks things, with JSP and with Thymeleaf.
 
@@ -254,7 +254,7 @@ The model only lives for one request, so it is lost on redirect. `RedirectAttrib
 :::
 
 :::pitfall[Deleting or changing data through a GET link]{level=mid}
-The labs in the course material delete a user through a separate GET page. GET must be safe: browsers prefetch links, crawlers follow them, and Spring's CSRF token isn't checked on GET. An `<img src="/admin/users/7/delete">` on another site is enough to delete data if deletion is a GET.
+Many examples delete a user through a separate GET page. GET must be safe: browsers prefetch links, crawlers follow them, and Spring's CSRF token isn't checked on GET. An `<img src="/admin/users/7/delete">` on another site is enough to delete data if deletion is a GET.
 
 The lab uses `@PostMapping("/{id}/delete")` inside a `<form method="post">`; Thymeleaf inserts the CSRF token automatically. The lab's test confirms it: GET returns 405, POST without the token returns 403, only POST with the token deletes.
 :::
@@ -297,7 +297,7 @@ Dependencies (no versions, Boot manages all three):
 </dependency>
 ```
 
-At the top of a JSP, use the new JSTL 3 URIs (the `jakarta.tags.*` namespace). The old URI `http://java.sun.com/jsp/jstl/core` in the material is still accepted for compatibility, but new code should use the new names:
+At the top of a JSP, use the new JSTL 3 URIs (the `jakarta.tags.*` namespace). The old URI `http://java.sun.com/jsp/jstl/core` is still accepted for compatibility, but new code should use the new names:
 
 ```jsp
 <%@ page contentType="text/html" pageEncoding="UTF-8" %>
@@ -316,7 +316,7 @@ Currency formatting: `type="currency"` depends on the locale and the JDK. In the
 ::::
 
 :::pitfall[Adding @EnableWebMvc to a Spring Boot application]{level=mid}
-The course material creates a configuration class with `@EnableWebMvc` plus an `InternalResourceViewResolver` bean. In Spring Boot, `@EnableWebMvc` means "I'll configure MVC myself from scratch": `WebMvcAutoConfiguration` backs off. You lose serving files from `classpath:/static`, the `spring.mvc.*` properties, and Boot's default converters and formatters.
+Many tutorials create a configuration class with `@EnableWebMvc` plus an `InternalResourceViewResolver` bean. In Spring Boot, `@EnableWebMvc` means "I'll configure MVC myself from scratch": `WebMvcAutoConfiguration` backs off. You lose serving files from `classpath:/static`, the `spring.mvc.*` properties, and Boot's default converters and formatters.
 
 Experiment on the lab: adding `@EnableWebMvc` to `WebConfig` turned `GET /css/app.css` from **200 into 404**; Thymeleaf pages and `Pageable` kept working (they have their own auto-configuration), which makes the breakage easy to miss. To add configuration, just `implements WebMvcConfigurer` in a `@Configuration` class, **without** `@EnableWebMvc`.
 :::
@@ -326,7 +326,7 @@ Experiment on the lab: adding `@EnableWebMvc` to `WebConfig` turned `GET /css/ap
 **Key idea:** Boot already serves every file in `classpath:/static/` (and `public/`, `resources/`, `META-INF/resources/`) at the URL root. For an extra location, such as user uploads stored outside the jar, add a resource handler in a `WebMvcConfigurer`.
 
 - `src/main/resources/static/css/app.css` → `GET /css/app.css`. No controller, no configuration.
-- The course material keeps CSS in `src/main/webapp/resources/`, so it has to declare a `/css/**` handler; put the files in `static/` and you don't.
+- Many tutorials keep CSS in `src/main/webapp/resources/`, so they have to declare a `/css/**` handler; put the files in `static/` and you don't.
 - Bootstrap, jQuery: a CDN with `integrity`, or WebJars so Maven manages the version.
 
 The lab adds exactly one handler for uploaded files and keeps the auto-configuration:
@@ -352,7 +352,7 @@ Long caching for static files: `spring.web.resources.cache.cachecontrol.max-age=
 
 **Key idea:** with JSP, the view name `"/auth/login"` plus the prefix `/WEB-INF/view/` becomes `/WEB-INF/view//auth/login.jsp`. The forward to the JSP passes through Spring Security, `StrictHttpFirewall` sees `//` and rejects it. Fix: drop the leading `/` from view names, and permit the FORWARD and ERROR dispatcher types.
 
-The course material says the error comes from "an extra slash" and didn't happen before Security was added. Right symptom, but two halves of the mechanism are missing:
+The usual explanation is that the error comes from "an extra slash" and didn't happen before Security was added. Right symptom, but two halves of the mechanism are missing:
 
 1. **The firewall**: Spring Security's `StrictHttpFirewall` blocks URLs containing suspicious sequences such as `//`, `..`, `;`, because they are used to sneak past authorization rules.
 2. **Spring Security 6 also checks forwards**: since version 6, `authorizeHttpRequests` applies to **every dispatcher type**, FORWARD and ERROR included. Version 5 only checked the original request.
@@ -390,7 +390,7 @@ The path `templates//auth/login.html` resolves in a folder but not inside a jar.
 
 ### Exercise 1: A user admin area that follows the MVC path
 
-Task (paraphrased from the course lab): build `/admin/users` with a paginated list, an edit page (full name, phone, role, avatar) and a delete button. Requirements: resource-style URLs, redirect with a message after a successful POST, show the form again on errors, no deletion via GET, regular users are blocked. Write tests that prove it.
+Task: build `/admin/users` with a paginated list, an edit page (full name, phone, role, avatar) and a delete button. Requirements: resource-style URLs, redirect with a message after a successful POST, show the form again on errors, no deletion via GET, regular users are blocked. Write tests that prove it.
 
 ::::deep[Solution to exercise 1: controller, view and tests]
 The controller (from the lab, trimmed):
@@ -590,7 +590,3 @@ Split error handling too: a `@ControllerAdvice` for pages that renders error vie
 - "JSPs need war packaging, so for new projects I go with Thymeleaf."
 - "Spring Security 6 authorizes forward dispatches, so I permit FORWARD and ERROR explicitly."
 - "A leading slash in a view name can work in the IDE and break inside the fat jar."
-
----
-
-Notes based on Hỏi Dân IT course material, rewritten and extended in my own words.

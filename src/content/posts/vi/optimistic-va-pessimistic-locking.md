@@ -169,7 +169,7 @@ Trên bài đặt vé, dòng `flight` là dòng nóng: optimistic tốn 1.028 l�
 
 ::::deep[Vì sao không dùng timestamp làm version]
 :::pitfall[Dùng timestamp thay version cho optimistic locking dễ bỏ lọt xung đột]{level=mid}
-Slide ghi "timestamp: không khuyến khích", vì:
+Timestamp không được khuyến khích làm version, vì:
 
 - `TIMESTAMP`/`DATETIME` mặc định chỉ chính xác tới giây: hai lần cập nhật trong cùng giây cho cùng giá trị, xung đột lọt qua.
 - Ứng dụng tự gán thời gian thì đồng hồ các máy lệch nhau, có khi chạy lùi khi đồng bộ NTP.
@@ -178,7 +178,7 @@ Số nguyên `version` tăng dần không có các vấn đề đó. Timestamp c
 :::
 ::::
 
-Slide cũng nhắc: **lock của database khác lock của ngôn ngữ lập trình**. `synchronized` chỉ có tác dụng trong một JVM; hai instance sau load balancer là hai lock độc lập, race condition quay lại.
+Cũng cần nhớ: **lock của database khác lock của ngôn ngữ lập trình**. `synchronized` chỉ có tác dụng trong một JVM; hai instance sau load balancer là hai lock độc lập, race condition quay lại.
 
 ## 2. Các best practice, giải thích từng ý
 
@@ -199,7 +199,7 @@ Hai lệnh ngược chiều A→B và B→A cùng "trừ trước": T1 khoá A, 
 
 ### Bài 1: Đặt vé máy bay với nhiều cơ chế khoá
 
-**Đề (diễn đạt lại):** cài chức năng đặt vé gồm hai bước: tạo booking và giảm số ghế còn lại. Bản cơ bản dùng pessimistic locking trong database; bản nâng cao kết hợp optimistic locking (version) với distributed lock.
+**Đề:** cài chức năng đặt vé gồm hai bước: tạo booking và giảm số ghế còn lại. Bản cơ bản dùng pessimistic locking trong database; bản nâng cao kết hợp optimistic locking (version) với distributed lock.
 
 **Thiết lập:** 7 chiến lược trên cùng harness: chuyến bay 100 ghế, 400 request đặt 1 ghế, 32 thread, mỗi thread một connection; MySQL 8.4.11 và Redis 7 trong Docker, Java 21 + JDBC. Bất biến kiểm tra cuối: `số booking + ghế còn lại = 100` và `ghế còn lại >= 0`.
 
@@ -287,7 +287,7 @@ Phân tích từng dòng:
 - **Naive** bán 400 vé mà vẫn báo còn 87 ghế: vừa bán quá, vừa lost update trên bộ đếm.
 - **Pessimistic** đúng và đơn giản; 32 thread xếp hàng trên một dòng, nhưng mỗi lượt giữ lock rất ngắn.
 - **Conditional update** nhanh nhất vì kiểm tra và ghi nằm trong một câu, lock chỉ giữ trong lúc `UPDATE` + `INSERT`. Với bộ đếm, đây là lựa chọn mặc định.
-- **Optimistic**: mỗi lượt thắng kéo theo ~31 lượt thua. 176 khách bị báo "thử lại sau" khi **vẫn còn ghế** (chỉ 124 người nhận "hết vé" thật). Đúng như slide: optimistic cho contention thấp.
+- **Optimistic**: mỗi lượt thắng kéo theo ~31 lượt thua. 176 khách bị báo "thử lại sau" khi **vẫn còn ghế** (chỉ 124 người nhận "hết vé" thật). Đúng như lý thuyết: optimistic cho contention thấp.
 - **Redis lock + optimistic**: không retry nào vì Redis đã xếp hàng trước, nhưng chậm gấp đôi conditional update và thêm một hệ thống phải vận hành. Đáng giá khi việc bên trong lock có cả thứ ngoài database (gọi hãng bay đối tác, giữ chỗ bên thứ ba).
 - **6 và 7**: lock hết hạn trước khi việc xong thì hai request cùng "giữ" lock; không có version thì bán 311 vé. Có version thì database chặn: mình đếm được 324 lần một request đang giữ lock (tưởng là độc quyền) vẫn bị version từ chối.
 ::::
@@ -439,7 +439,3 @@ Ví dụ: MySQL REPEATABLE READ vẫn để mất update khi hai transaction cù
 | lock contention | /lɑːk kənˈten.ʃən/ | tranh chấp khoá | "High lock contention on one row caps throughput no matter how many servers we add." |
 | exclusive lock | /ɪkˈskluː.sɪv lɑːk/ | khoá ghi | "SELECT FOR UPDATE takes an exclusive lock until commit." |
 | conditional update | /kənˈdɪʃ.ən.əl ˈʌp.deɪt/ | cập nhật có điều kiện | "For a seat counter, a conditional update beat both locking styles." |
-
----
-
-Ghi chép dựa trên khoá Advanced Backend (Ronin Engineer), viết lại theo cách hiểu của mình.

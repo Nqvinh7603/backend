@@ -11,7 +11,7 @@ tags: [code-review, disagree-and-commit, adr, timeout, spring-boot]
 
 > Cụm bài **Code review**: [1. Mục tiêu, quy trình và cách viết comment](/posts/code-review-hieu-qua) · **2. Giải quyết bất đồng và review mẫu**
 
-[Bài 1](/posts/code-review-hieu-qua) nói về mục tiêu, checklist, quy trình và comment có nhãn (TODO chặn merge; NIT, OPTIONAL, FYI không chặn). Bài này trả lời hai câu khó hơn: làm gì khi reviewer và tác giả không đồng ý, và một buổi review thật trông ra sao. Hai review mẫu dùng code đi kèm khoá học (luồng đặt phòng homestay bằng Spring Boot 3, distributed lock bằng Redis).
+[Bài 1](/posts/code-review-hieu-qua) nói về mục tiêu, checklist, quy trình và comment có nhãn (TODO chặn merge; NIT, OPTIONAL, FYI không chặn). Bài này trả lời hai câu khó hơn: làm gì khi reviewer và tác giả không đồng ý, và một buổi review thật trông ra sao. Hai review mẫu dùng hai đoạn code (luồng đặt phòng homestay bằng Spring Boot 3, distributed lock bằng Redis).
 
 :::summary
 - Bất đồng: nghe và tóm lại ý bên kia → viết ưu nhược → xác lập bối cảnh → đo/PoC → đưa ra nhóm, leo thang → disagree and commit + ADR.
@@ -103,7 +103,7 @@ nhân tay.
 
 ## 1. Giải quyết bất đồng
 
-**Ý chính:** bất đồng là bình thường; cần một quy trình để đi từ ý kiến sang dữ kiện, rồi tới một quyết định cả nhóm làm theo. Các bước dưới đây là của khoá học, mình thêm cách làm cụ thể.
+**Ý chính:** bất đồng là bình thường; cần một quy trình để đi từ ý kiến sang dữ kiện, rồi tới một quyết định cả nhóm làm theo. Dưới đây là các bước, kèm cách làm cụ thể.
 
 1. **Nghe cả hai phía.** Mỗi bên tóm tắt lập luận của bên kia cho đến khi bên kia đồng ý "đúng, đó là ý mình".
 2. **Phân tích ưu nhược** của từng phương án, viết ra, không chỉ nói.
@@ -315,7 +315,7 @@ Cùng codebase có một service khoá phân tán bằng Redis. Phân tích đ�
 
 ### Bài 1: Review ba lời giải cho bài nhóm chuỗi đảo chữ
 
-**Đề** (bài tập về nhà của buổi học, diễn đạt lại): cho mảng chuỗi chữ thường (tối đa 10^4 chuỗi, mỗi chuỗi tối đa 100 ký tự), gom các chuỗi là đảo chữ (anagram) của nhau thành nhóm, thứ tự tuỳ ý. Ví dụ `["eat","tea","tan","ate","nat","bat"]` cho `[eat, tea, ate]`, `[tan, nat]`, `[bat]`; `[""]` cho `[[""]]`. Ba bạn nộp ba lời giải; hãy review.
+**Đề:** cho mảng chuỗi chữ thường (tối đa 10^4 chuỗi, mỗi chuỗi tối đa 100 ký tự), gom các chuỗi là đảo chữ (anagram) của nhau thành nhóm, thứ tự tuỳ ý. Ví dụ `["eat","tea","tan","ate","nat","bat"]` cho `[eat, tea, ate]`, `[tan, nat]`, `[bat]`; `[""]` cho `[[""]]`. Ba bạn nộp ba lời giải; hãy review.
 
 ```java
 // Lời giải A: so từng cặp
@@ -476,7 +476,3 @@ Hậu quả cụ thể như "request đầu tiên sẽ NPE", "khách bị trừ 
 | side effect | /saɪd ɪˈfekt/ | tác động ra ngoài (email, event, gọi API) | "Side effects move after the commit or into the outbox." |
 | canonical form | /kəˈnɒnɪkl fɔːm/ | dạng chuẩn duy nhất đại diện cho một nhóm | "The map key must be a canonical form, not just a hash." |
 | time zone | /taɪm zəʊn/ | múi giờ | "Today has to be computed in the homestay's time zone, not the server's." |
-
----
-
-*Ghi chép dựa trên khoá Advanced Backend (Ronin Engineer), viết lại theo cách hiểu của mình.*

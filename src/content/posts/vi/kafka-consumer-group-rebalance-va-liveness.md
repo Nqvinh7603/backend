@@ -117,7 +117,7 @@ try {
 - **Vì sao tính ở client**: thêm hay đổi chiến lược chia (kể cả assignor tự viết) không cần nâng cấp broker. KIP-848 đảo lại quyết định này (mục 5).
 
 :::pitfall[Consumer Java không tự tạo group ngẫu nhiên khi thiếu `group.id`]{level=junior}
-Slide nói consumer không có tên group sẽ tự tạo group ngẫu nhiên. Đó là hành vi của **`kafka-console-consumer`** (CLI tự sinh `console-consumer-xxxxx`). `KafkaConsumer` trong Java gọi `subscribe()` mà không có `group.id` thì ném `InvalidGroupIdException`. Không có group vẫn đọc được bằng `assign()` (tự chọn partition), nhưng không commit offset được và không có rebalance. Nên câu "mọi consumer phải thuộc một group" cũng chỉ đúng khi dùng `subscribe()`.
+Hay gặp câu: consumer không có tên group sẽ tự tạo group ngẫu nhiên. Đó là hành vi của **`kafka-console-consumer`** (CLI tự sinh `console-consumer-xxxxx`). `KafkaConsumer` trong Java gọi `subscribe()` mà không có `group.id` thì ném `InvalidGroupIdException`. Không có group vẫn đọc được bằng `assign()` (tự chọn partition), nhưng không commit offset được và không có rebalance. Nên câu "mọi consumer phải thuộc một group" cũng chỉ đúng khi dùng `subscribe()`.
 :::
 
 ## 2. Giao thức classic: JoinGroup, SyncGroup và eager rebalance
@@ -232,7 +232,7 @@ Với giao thức mới, `partition.assignment.strategy`, `session.timeout.ms` v
 
 **Ý chính:** Kafka kiểm hai điều khác nhau. Heartbeat (thread nền) trả lời "process còn sống không"; khoảng cách giữa hai lần `poll()` trả lời "nó còn tiến lên không". Hỏng một trong hai là bị đá khỏi group.
 
-Liveness (điều tốt rồi sẽ xảy ra: record rồi sẽ được xử lý) đi cùng **safety** (điều xấu không bao giờ xảy ra). Slide ghi safety là "ít nhất một consumer cho mỗi partition"; đúng phải là **nhiều nhất một** consumer trong group giữ một partition, cộng thứ tự trong partition được giữ.
+Liveness (điều tốt rồi sẽ xảy ra: record rồi sẽ được xử lý) đi cùng **safety** (điều xấu không bao giờ xảy ra). Hay gặp định nghĩa safety là "ít nhất một consumer cho mỗi partition"; đúng phải là **nhiều nhất một** consumer trong group giữ một partition, cộng thứ tự trong partition được giữ.
 
 | Kiểm tra | Ai làm | Tham số (mặc định) | Hỏng khi |
 | --- | --- | --- | --- |
@@ -413,7 +413,3 @@ Bỏ qua đơn thuần thì partition chạy tiếp nhưng thứ tự theo key v
 | session timeout | /ˈseʃ.ən ˈtaɪm.aʊt/ | hạn mất heartbeat | "Raising the session timeout doesn't help a slow batch." |
 | poison pill | /ˈpɔɪ.zən pɪl/ | record không xử lý được | "One poison pill blocked the partition until we seeked past it." |
 | generation | /ˌdʒen.əˈreɪ.ʃən/ | thế hệ của group | "Commits with a stale generation are rejected." |
-
----
-
-Ghi chép dựa trên khoá Advanced Backend (Ronin Engineer), viết lại theo cách hiểu của mình.

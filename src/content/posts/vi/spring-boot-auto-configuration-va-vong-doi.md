@@ -331,7 +331,7 @@ flowchart TB
 
 **Graceful shutdown** (tắt êm): khi nhận SIGTERM, web server ngừng nhận request mới, chờ request đang chạy xong trong `spring.lifecycle.timeout-per-shutdown-phase` (mặc định 30s), rồi mới huỷ bean. Từ Spring Boot 3.4 tính năng này bật sẵn. Đó là lý do nên dừng ứng dụng bằng `kill` (SIGTERM), không phải `kill -9` (xem bài [lỗi thường gặp](/posts/loi-thuong-gap-spring-boot-va-cach-debug)).
 
-::::deep[Ba cách seed dữ liệu và đính chính của tài liệu]
+::::deep[Ba cách seed dữ liệu và một hiểu lầm về Flyway]
 | Cách | Hợp với | Lưu ý |
 | --- | --- | --- |
 | `data.sql` | dữ liệu dev nhỏ, cố định | Với DB nhúng chạy mặc định; DB khác cần `spring.sql.init.mode=always`. Chạy **trước** Hibernate tạo bảng, trừ khi đặt `spring.jpa.defer-datasource-initialization=true`. Chạy mỗi lần khởi động: dùng `INSERT ... ON CONFLICT`/`INSERT IGNORE` để không trùng |
@@ -360,9 +360,9 @@ public class DevSeedData implements ApplicationRunner {
 ```
 
 :::pitfall[Flyway "không dùng được Java code" và "chỉ Liquibase rollback được"]{level=mid}
-Tài liệu khoá học nói Flyway chỉ viết SQL/XML. Thực ra Flyway hỗ trợ **Java-based migration** (class kế thừa `BaseJavaMigration`), hợp khi cần logic như hash mật khẩu admin ban đầu. Về rollback: Liquibase có rollback khai báo sẵn; Flyway có `undo` nhưng ở bản trả phí. Thực tế nhiều team không rollback mà viết migration mới để sửa (roll forward).
+Hay gặp câu Flyway chỉ viết được SQL/XML. Thực ra Flyway hỗ trợ **Java-based migration** (class kế thừa `BaseJavaMigration`), hợp khi cần logic như hash mật khẩu admin ban đầu. Về rollback: Liquibase có rollback khai báo sẵn; Flyway có `undo` nhưng ở bản trả phí. Thực tế nhiều team không rollback mà viết migration mới để sửa (roll forward).
 
-Thêm một điểm tài liệu bỏ qua: `data.sql` cộng `ddl-auto` mà không có `defer-datasource-initialization` sẽ lỗi "table not found", vì script chạy trước khi Hibernate tạo bảng.
+Thêm một điểm hay bị bỏ qua: `data.sql` cộng `ddl-auto` mà không có `defer-datasource-initialization` sẽ lỗi "table not found", vì script chạy trước khi Hibernate tạo bảng.
 :::
 ::::
 
@@ -488,7 +488,3 @@ Trong `@PostConstruct`, bean khác có thể chưa sẵn sàng và proxy transac
 | fail fast | /feɪl fæst/ | chết sớm khi sai | "A missing secret should fail fast at startup, not at the first request." |
 | profile | /ˈproʊ.faɪl/ | hồ sơ cấu hình theo môi trường | "Seed data only runs under the dev profile." |
 | graceful shutdown | /ˈɡreɪs.fəl ˈʃʌt.daʊn/ | tắt êm | "Graceful shutdown lets in-flight requests finish before the context closes." |
-
----
-
-Ghi chép dựa trên tài liệu khoá học của Hỏi Dân IT, viết lại và bổ sung theo cách hiểu của mình.

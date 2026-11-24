@@ -402,7 +402,7 @@ public ResponseEntity<?> create(@Valid @RequestBody CreateUserRequest req, Bindi
 :::
 
 :::pitfall[Declaring `@ExceptionHandler(MethodArgumentNotValidException)` while extending `ResponseEntityExceptionHandler` fails as ambiguous]{level=mid}
-The course material says to catch `BindException`. More precisely, `@Valid @RequestBody` makes Spring throw **`MethodArgumentNotValidException`**; since Spring 5.3 it extends `BindException`, so a `BindException` handler still catches it.
+A common tip is to catch `BindException`. More precisely, `@Valid @RequestBody` makes Spring throw **`MethodArgumentNotValidException`**; since Spring 5.3 it extends `BindException`, so a `BindException` handler still catches it.
 
 But if you extend `ResponseEntityExceptionHandler`, the base class already handles `MethodArgumentNotValidException`. Declaring another `@ExceptionHandler` for the same type fails at startup with "Ambiguous @ExceptionHandler". Override `handleMethodArgumentNotValid` instead.
 :::
@@ -417,7 +417,7 @@ public UserResponse get(@PathVariable @Positive long id,
                         @RequestParam(defaultValue = "20") @Max(100) int size) { ... }
 ```
 
-How this works depends on the version, so "same as DTOs", as the material puts it, isn't the whole story:
+How this works depends on the version, so "same as DTOs" isn't the whole story:
 
 | Version | Requirement | Exception on failure | Default response |
 | --- | --- | --- | --- |
@@ -459,7 +459,7 @@ You can also write your own constraints (an annotation meta-annotated with `@Con
 
 ### Exercise 1: A bank account with checked and unchecked custom exceptions
 
-The task (paraphrased, Lab 08 from the Hỏi Dân IT material): write a program that opens a bank account and then withdraws money. You need two custom exceptions:
+The task: write a program that opens a bank account and then withdraws money. You need two custom exceptions:
 
 - a **checked** one for withdrawing more than the balance;
 - an **unchecked** one for a password shorter than 6 characters.
@@ -604,7 +604,7 @@ Two cases the task doesn't mention: a balance of `abc` prints `Invalid number: F
 
 ### Exercise 2: Validation in the pet project
 
-The task (paraphrased): in the pet project, use the `spring-boot-starter-validation` annotations to validate client input, and demonstrate both ways of handling failures: `BindingResult` for about 10 APIs and `@ExceptionHandler` for the rest.
+The task: in the pet project, use the `spring-boot-starter-validation` annotations to validate client input, and demonstrate both ways of handling failures: `BindingResult` for about 10 APIs and `@ExceptionHandler` for the rest.
 
 ::::deep[Solution to Exercise 2: a shared helper and tests]
 1. Create a `record` request DTO per endpoint with constraints like `CreateUserRequest` above; use `@Valid` for nested objects and list elements.
@@ -717,7 +717,3 @@ You need a UNIQUE constraint in the database and should catch `DataIntegrityViol
 - "Errors from filters and Spring Security never reach the controller advice, so we render them in the same format with an entry point and an access-denied handler."
 - "Clients should branch on a stable error code, never on the message text."
 - "Since Spring 6.1, validation of controller method parameters is built in and fails with a 400 instead of a 500."
-
----
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer) and the Hỏi Dân IT Java Core material, plus my own research, rewritten in my own words.

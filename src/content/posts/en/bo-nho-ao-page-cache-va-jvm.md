@@ -136,7 +136,7 @@ The heap only becomes real RAM when first touched, so latency is higher for the 
 
 **Key idea:** Linux lets processes ask for more than the RAM it has (overcommit), because most requested memory is never touched. When RAM really runs out, the kernel drops page cache, pushes pages to swap, and finally the OOM killer kills a process.
 
-The slides say "virtual memory = physical memory + swap". That's misleading.
+You often hear "virtual memory = physical memory + swap". That's misleading.
 
 :::pitfall[Virtual memory is not "RAM plus swap"]{level=mid}
 On x86-64 each process has up to 128 TB of virtual addresses, far more than RAM plus swap. A JVM with `-Xmx1g` usually has a VSZ (virtual size) of several GB because it reserves space for the heap, metaspace, code cache and every thread's stack, but its RSS (memory actually in use) is a few hundred MB.
@@ -259,7 +259,7 @@ The price: an I/O error on an mmap'd region shows up as `SIGBUS` rather than an 
 
 **Key idea:** RAM is about 100× slower than L1, so the CPU loads 64-byte cache lines and keeps copies per core. Another thread may not see a new value yet; the Java Memory Model defines when it is guaranteed to.
 
-The slides on the "memory model" are about the cache levels between the CPU and RAM: per-core L1 and L2, shared L3.
+At the hardware level, the "memory model" is about the cache levels between the CPU and RAM: per-core L1 and L2, shared L3.
 
 A **cache line** is 64 bytes on x86 and most ARM servers (Apple M chips report 128 bytes). That's why scanning an array sequentially is fast: one load brings in 8 `long` elements and the prefetcher predicts the next step. Walking a `LinkedList` or a scattered object graph is a cache miss at every step.
 
@@ -275,7 +275,7 @@ Hardware keeps the copies consistent with **cache coherence**, per cache line.
 | RAM | GB | ~80–100 ns |
 | Random 4 KB read from NVMe SSD | | ~20–100 µs |
 
-When several cores hold copies of the same cache line, they can see different values (as the slides say). The coherence protocol (MESI and its variants) handles this: before a core writes to a line, the copies in other cores are invalidated.
+When several cores hold copies of the same cache line, they can see different values. The coherence protocol (MESI and its variants) handles this: before a core writes to a line, the copies in other cores are invalidated.
 
 But to run fast, each core also has a **store buffer** (a queue of writes not yet in the cache), and both the CPU and the JIT may reorder instructions. So a thread may not yet see a value another thread just wrote.
 ::::
@@ -467,7 +467,3 @@ Before that the value can sit in a core's store buffer or a register, or be reor
 - "Swap and garbage collection don't mix: a full GC touching swapped-out pages turns a pause into seconds."
 - "Coherence works per cache line, so two hot counters next to each other can slow each other down."
 - "The Java Memory Model is what turns hardware coherence into guarantees I can reason about."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

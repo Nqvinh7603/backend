@@ -264,7 +264,7 @@ bloom m=9585059 bits (1.14 MB), k=7, false positive rate=0.0101, no false negati
 :::
 
 :::pitfall[`disableCachingNullValues()` opens the door to penetration]{level=senior}
-The course's sample Redis cache config uses `RedisCacheConfiguration...disableCachingNullValues()`. A `@Cacheable` method returning `null` then makes `RedisCache.put` throw `IllegalArgumentException` ("does not allow 'null' values"), so people add `unless = "#result == null"`, and **every non-existent id hits the database every time**. If an endpoint takes arbitrary ids, allow null caching (Spring stores a `NullValue` sentinel) with a short TTL, or block with a Bloom filter or validation.
+A common sample Redis cache config uses `RedisCacheConfiguration...disableCachingNullValues()`. A `@Cacheable` method returning `null` then makes `RedisCache.put` throw `IllegalArgumentException` ("does not allow 'null' values"), so people add `unless = "#result == null"`, and **every non-existent id hits the database every time**. If an endpoint takes arbitrary ids, allow null caching (Spring stores a `NullValue` sentinel) with a short TTL, or block with a Bloom filter or validation.
 :::
 
 ## 5. Hot keys: a few keys pile onto one node
@@ -284,7 +284,7 @@ flowchart LR
 - **A local cache**: keep hot keys in Caffeine on each instance with a 1–5 second TTL: Redis then gets a few requests per second per pod for that key.
 
 ::::deep[Reading from replicas, detecting hot keys, Redis 6 client-side caching]
-- **Read from replicas**: `ReadFrom.REPLICA_PREFERRED` in Lettuce. The course's sample config picks `ReadFrom.UPSTREAM` (primary only) to avoid lagging data, at the cost of not spreading read load.
+- **Read from replicas**: `ReadFrom.REPLICA_PREFERRED` in Lettuce. Many sample configs pick `ReadFrom.UPSTREAM` (primary only) to avoid lagging data, at the cost of not spreading read load.
 
 Detection: `redis-cli --hotkeys` (needs an LFU policy) or client-side per-key metrics; avoid `MONITOR` in production.
 
@@ -357,11 +357,11 @@ Fixes: **split** (hash fields per part, or `product:34:reviews:page:1`), **compr
 
 ## Exercises
 
-The local-cache homework from this lesson (an airport list with Caffeine) lives in [post 3](/en/posts/redis-distributed-lock-review#exercises), together with a review of the reference solution.
+The local-cache exercise (an airport list with Caffeine) lives in [post 3](/en/posts/redis-distributed-lock-review#exercises), together with a review of the reference solution.
 
 ### Exercise 1: a flash-sale product page
 
-Task (paraphrased): tonight at 8 pm, 50 products go on sale, with an expected 30,000 req/s to their detail pages, and the database handles at most 2,000 queries/s. Design the caching so the database survives.
+Task: tonight at 8 pm, 50 products go on sale, with an expected 30,000 req/s to their detail pages, and the database handles at most 2,000 queries/s. Design the caching so the database survives.
 
 ::::deep[Solution 1: allowlist, local cache, single-flight, bulkhead]
 - **A preloaded allowlist**: at 7:50 pm a job loads the 50 products into Redis with **no TTL**; the displayed price and stock are overwritten by a job every 5 seconds (background refresh), so a breakdown can't happen.
@@ -374,7 +374,7 @@ Task (paraphrased): tonight at 8 pm, 50 products go on sale, with an expected 30
 
 ### Exercise 2: size a Bloom filter
 
-Task (paraphrased): there are 50 million user ids, and you want to block non-existent ids with a 0.1% false-positive rate. How much memory and how many hash functions does the Bloom filter need?
+Task: there are 50 million user ids, and you want to block non-existent ids with a 0.1% false-positive rate. How much memory and how many hash functions does the Bloom filter need?
 
 ::::deep[Solution 2: ~90 MB, 10 hash functions]
 `m = −n·ln p / (ln 2)² = 50·10⁶ × 6.908 / 0.4805 ≈ 719 million bits ≈ 90 MB`; `k = (m/n)·ln 2 ≈ 14.4 × 0.693 ≈ 10`. Every new user needs a `BF.ADD`; deleted users remain "possibly present" until the next periodic rebuild. Compared with null caching: a fixed 90 MB that blocks even 10 million distinct random ids.
@@ -452,7 +452,3 @@ Short client timeouts, an open circuit breaker, no hanging threads. The cache-mi
 - "Adding nodes doesn't fix a hot key, because one key always lives on one node; we put a short-lived local cache in front of it."
 - "We delete big keys with UNLINK, so the memory is freed on a background thread."
 - "For a Redis that's purely a cache, I'd use allkeys-lfu; volatile policies can end in OOM errors if keys have no TTL."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

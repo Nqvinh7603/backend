@@ -642,5 +642,3 @@ Heap pollution comes from raw types or unchecked casts; the failure shows up lat
 - "Erasure was **the price of backward compatibility**: old and new code run together on the same JVM."
 - "The cast is still in the bytecode; the compiler **inserts it and proves it safe**."
 - "That's a bridge method: **a synthetic method the compiler generates** to keep overriding working after erasure."
-
-Notes based on the Hỏi Dân IT Java Core material plus my own research, rewritten in my own words.

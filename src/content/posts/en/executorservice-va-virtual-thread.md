@@ -589,7 +589,3 @@ The next request sees the previous request's user or tenant; the value is a stro
 - "With `submit`, an exception sits inside the Future until somebody calls `get`, so fire-and-forget tasks use `execute` or log inside the task."
 - "On shutdown we call `shutdown`, wait with a timeout, and only then fall back to `shutdownNow`."
 - "On Java 21 to 23, blocking inside `synchronized` pins a virtual thread to its carrier; Java 24 fixed that."
-
----
-
-Notes based on the Hỏi Dân IT Java Core material plus my own research, rewritten in my own words.

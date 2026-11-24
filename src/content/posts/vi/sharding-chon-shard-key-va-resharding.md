@@ -387,7 +387,3 @@ Owner của bảng bỏ qua policy, trừ khi bật `FORCE ROW LEVEL SECURITY`.
 | co-locate | /ˌkoʊˈloʊ.keɪt/ | đặt cùng chỗ | "Orders and order items are co-located by user id." |
 | cutover | /ˈkʌt.oʊ.vɚ/ | thời điểm chuyển sang hệ mới | "The cutover blocks writes for a few seconds." |
 | double-entry | /ˈdʌb.əl ˈen.tri/ | bút toán kép | "Double-entry rows let us shard the ledger by account." |
-
----
-
-Ghi chép dựa trên khoá System Design (Ronin Engineer), viết lại theo cách hiểu của mình.

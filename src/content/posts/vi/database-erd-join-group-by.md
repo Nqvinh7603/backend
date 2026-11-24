@@ -103,7 +103,7 @@ flowchart TD
 - **Thuộc tính** (attribute): đặc điểm của thực thể: id, tên, ngày sinh...
 - **Quan hệ** (relationship): cách các thực thể gắn với nhau: 1-1, 1-n, n-n.
 
-Ví dụ trên slide là hệ thống khoá học online, với các thực thể Teacher, Student, Course, Chapter, Lesson, Admin. Bài 1 ở phần Bài tập vẽ đầy đủ.
+Ví dụ xuyên suốt bài là hệ thống khoá học online, với các thực thể Teacher, Student, Course, Chapter, Lesson, Admin. Bài 1 ở phần Bài tập vẽ đầy đủ.
 
 ### 1.1. Ba loại quan hệ
 
@@ -165,23 +165,23 @@ CREATE TABLE student_subject (
 );
 ```
 
-**Những chỗ slide chưa chuẩn, cần sửa khi tự làm:**
+**Những lỗi hay gặp khi tự làm:**
 
 :::pitfall[Quan hệ 1-1 cần `UNIQUE` trên khoá ngoại, thiếu nó là thành 1-n]{level=junior}
 Chỉ thêm `student_id` làm FK vào bảng thẻ mà **không có `UNIQUE`** thì một sinh viên vẫn có nhiều thẻ, tức là 1-n. FK đặt bên nào cũng được về kỹ thuật, nhưng nên đặt ở bảng *phụ thuộc* (thẻ không tồn tại nếu không có sinh viên) và luôn kèm `UNIQUE`.
 :::
 
-- Bảng trung gian trên slide dùng `ID` tự tăng làm PK nhưng **không có `UNIQUE(student_id, subject_id)`**, nên một sinh viên đăng ký được cùng một môn hai lần. Dùng PK ghép như trên, hoặc giữ surrogate id (id tự sinh, không mang nghĩa nghiệp vụ) và thêm unique constraint.
+- Một kiểu bảng trung gian hay gặp dùng `ID` tự tăng làm PK nhưng **không có `UNIQUE(student_id, subject_id)`**, nên một sinh viên đăng ký được cùng một môn hai lần. Dùng PK ghép như trên, hoặc giữ surrogate id (id tự sinh, không mang nghĩa nghiệp vụ) và thêm unique constraint.
 - Thứ tự cột trong PK ghép quan trọng: `(student_id, subject_id)` phục vụ tốt "môn của sinh viên X". Tra ngược "sinh viên của môn Y" cần thêm index `(subject_id)` như `idx_ss_subject`. MySQL tự tạo index cho FK nếu chưa có, **PostgreSQL thì không**.
 
-::::deep[Lỗi gõ DDL và quan hệ Student → Address trên slide]
-- Một số DDL trên slide có lỗi gõ (`create table chaper`, dấu phẩy thừa trước `)`, bảng Course đặt tên cột `SUBJECT_ID`, Chapter đặt `BOOK_ID`). Chạy y nguyên sẽ báo lỗi cú pháp.
-- Một biến thể slide cài 1-1 Student → Address bằng `address_id` trong bảng student, cũng **không có `UNIQUE`**, nên thực chất là n-1. Dữ liệu mẫu còn ghi quận Hà Đông thuộc HCM: lỗi nhỏ, nhưng dữ liệu mẫu sai dễ làm test "đúng" trên dữ liệu vô nghĩa.
+::::deep[Lỗi gõ DDL và quan hệ Student → Address hay gặp]
+- DDL viết tay hay có lỗi gõ (`create table chaper`, dấu phẩy thừa trước `)`, bảng Course đặt tên cột `SUBJECT_ID`, Chapter đặt `BOOK_ID`). Chạy y nguyên sẽ báo lỗi cú pháp.
+- Một cách cài hay gặp cho 1-1 Student → Address là đặt `address_id` trong bảng student, cũng **không có `UNIQUE`**, nên thực chất là n-1. Dữ liệu mẫu cũng cần đúng: ghi quận Hà Đông thuộc HCM là lỗi nhỏ, nhưng dữ liệu mẫu sai dễ làm test "đúng" trên dữ liệu vô nghĩa.
 ::::
 
 ### 1.3. `ON DELETE` và `ON UPDATE`
 
-Slide không nhắc, nhưng phỏng vấn hay hỏi: khi xoá dòng cha thì dòng con ra sao?
+Phỏng vấn hay hỏi: khi xoá dòng cha thì dòng con ra sao?
 
 | Tuỳ chọn | Hành vi |
 | --- | --- |
@@ -195,10 +195,10 @@ Slide không nhắc, nhưng phỏng vấn hay hỏi: khi xoá dòng cha thì dò
 
 ### 1.4. Hai cách vẽ ERD: Chen và crow's foot
 
-Slide vẽ ERD theo **ký hiệu Chen** (chữ nhật, elip, hình thoi). Mermaid trong blog dùng **crow's foot** (chân chim), kiểu mặc định của MySQL Workbench hay dbdiagram.io. Cùng mô hình, khác cách vẽ.
+ERD hay được vẽ theo **ký hiệu Chen** (chữ nhật, elip, hình thoi). Mermaid trong blog dùng **crow's foot** (chân chim), kiểu mặc định của MySQL Workbench hay dbdiagram.io. Cùng mô hình, khác cách vẽ.
 
 ::::deep[Bảng đối chiếu ký hiệu Chen và crow's foot]
-| Ý nghĩa | Chen (slide) | Crow's foot (mermaid trong blog) |
+| Ý nghĩa | Chen | Crow's foot (mermaid trong blog) |
 | --- | --- | --- |
 | Thực thể | Hình chữ nhật | Hộp có tên bảng |
 | Thuộc tính | Hình elip nối vào thực thể; thuộc tính khoá được gạch chân | Một dòng trong hộp, đánh dấu `PK`/`FK` |
@@ -206,7 +206,7 @@ Slide vẽ ERD theo **ký hiệu Chen** (chữ nhật, elip, hình thoi). Mermai
 | Bản số | Ghi `1`, `N`, `M` cạnh đường nối | Ký hiệu ở đầu đường: `\|\|` đúng một, `\|o` không hoặc một, `}\|` một hoặc nhiều, `}o` không hoặc nhiều |
 ::::
 
-Ví dụ thư viện trên slide (sinh viên có một thẻ, mượn nhiều sách, học nhiều môn), vẽ lại kiểu Chen:
+Ví dụ thư viện (sinh viên có một thẻ, mượn nhiều sách, học nhiều môn), vẽ lại kiểu Chen:
 
 ```mermaid
 flowchart LR
@@ -276,7 +276,7 @@ Kết quả với dữ liệu mẫu (An mượn 2 cuốn, Binh và Chi không m�
 | LEFT từ student | (An, Clean Code), (An, DDIA), (Binh, NULL), (Chi, NULL) |
 | LEFT từ book | (Clean Code, An), (DDIA, An), (SICP, NULL) |
 
-Một bản slide định nghĩa RIGHT JOIN là "trả về các hàng từ bảng bên trái và các hàng khớp từ bảng phải". Câu đó sai: RIGHT JOIN giữ **mọi dòng bảng phải**. Code ví dụ trên slide thì đúng.
+Hay gặp định nghĩa RIGHT JOIN là "trả về các hàng từ bảng bên trái và các hàng khớp từ bảng phải". Câu đó sai: RIGHT JOIN giữ **mọi dòng bảng phải**.
 
 Những điểm hay vấp:
 
@@ -325,8 +325,8 @@ Mẹo: `HAVING MIN(score) > 7` nghĩa là "**mọi** dòng trong nhóm đều th
 
 **Quy tắc vàng của GROUP BY:** mỗi cột trong `SELECT` phải nằm trong `GROUP BY`, trong hàm tổng hợp, hoặc **phụ thuộc hàm** vào cột đã group (giá trị được xác định duy nhất bởi cột đó). Ví dụ group theo PK `teacher.id` thì được select `teacher.name`. MySQL 8 bật `ONLY_FULL_GROUP_BY` mặc định để ép quy tắc này; PostgreSQL cũng chấp nhận trường hợp phụ thuộc vào PK.
 
-:::pitfall[`SELECT * ... GROUP BY age` như hình minh hoạ trên slide bị MySQL 8 từ chối]{level=junior}
-Slide minh hoạ GROUP BY bằng `select * from student` rồi `group by age`, như thể mỗi tuổi ra một dòng đầy đủ thông tin. MySQL 8 (`ONLY_FULL_GROUP_BY`) báo lỗi 1055 vì `id`, `name`... không nằm trong `GROUP BY` và không phụ thuộc hàm vào `age`. MySQL 5.6 trở về trước thì chạy được nhưng trả giá trị của một dòng bất kỳ trong nhóm, một nguồn bug kinh điển. Viết đúng: `SELECT age, COUNT(*) FROM student GROUP BY age`, hoặc muốn thấy tên từng người thì `SELECT age, GROUP_CONCAT(name ORDER BY name) FROM student GROUP BY age` (PostgreSQL: `string_agg`).
+:::pitfall[`SELECT * ... GROUP BY age` bị MySQL 8 từ chối]{level=junior}
+Hay gặp hình minh hoạ GROUP BY bằng `select * from student` rồi `group by age`, như thể mỗi tuổi ra một dòng đầy đủ thông tin. MySQL 8 (`ONLY_FULL_GROUP_BY`) báo lỗi 1055 vì `id`, `name`... không nằm trong `GROUP BY` và không phụ thuộc hàm vào `age`. MySQL 5.6 trở về trước thì chạy được nhưng trả giá trị của một dòng bất kỳ trong nhóm, một nguồn bug kinh điển. Viết đúng: `SELECT age, COUNT(*) FROM student GROUP BY age`, hoặc muốn thấy tên từng người thì `SELECT age, GROUP_CONCAT(name ORDER BY name) FROM student GROUP BY age` (PostgreSQL: `string_agg`).
 :::
 
 ## 4. Thứ tự thực thi logic của một câu SELECT
@@ -347,7 +347,7 @@ flowchart LR
 
 ## Bài tập
 
-Các bài dưới đây diễn giải lại đề bài từ khoá học, lời giải do mình tự viết và đã chạy thử trên MySQL 8.4.
+Lời giải đã chạy thử trên MySQL 8.4.
 
 ### Bài 1: ERD hệ thống khoá học online
 
@@ -408,7 +408,7 @@ erDiagram
 
 Admin là vai trò quản trị, không có quan hệ dữ liệu với khoá học, nên để ngoài sơ đồ. Thực tế thường gộp Admin/Teacher/Learner vào một bảng `user` + bảng `role`.
 
-**Teacher và Course: 1-n hay n-n?** Sơ đồ bước 3 trên slide vẽ Teacher n-n Course, nhưng các bài luyện bên dưới và thiết kế E-Learning ở phần ORM dùng `course.teacher_id` (1-n). Mình chọn 1-n vì quy tắc "mỗi khoá có **một** giảng viên phụ trách" là phổ biến.
+**Teacher và Course: 1-n hay n-n?** Ở bước 3 có thể vẽ Teacher n-n Course, nhưng các bài luyện bên dưới và thiết kế E-Learning ở phần ORM dùng `course.teacher_id` (1-n). Mình chọn 1-n vì quy tắc "mỗi khoá có **một** giảng viên phụ trách" là phổ biến.
 
 :::tradeoff[Teacher–Course: cột `teacher_id` (1-n) hay bảng `course_teacher` (n-n)]{level=mid}
 Cột `course.teacher_id NOT NULL` (1-n) đơn giản, JOIN một bước, và DB đảm bảo mỗi khoá có đúng một giảng viên. Cần **đồng giảng dạy** (nhiều giảng viên, vai trò chính/phụ, chia doanh thu) thì chuyển sang `course_teacher(course_id, teacher_id, role, revenue_share, PRIMARY KEY (course_id, teacher_id))`. Cái giá: mọi truy vấn "giảng viên của khoá" phải JOIN thêm, và "có đúng một giảng viên chính" không còn là ràng buộc đơn giản (cần unique index có điều kiện hoặc kiểm tra ở ứng dụng). Hỏi rõ nghiệp vụ trước, vì đổi 1-n sang n-n sau này là một migration dữ liệu.
@@ -477,7 +477,7 @@ Quyết định thiết kế đáng nói:
 
 - "Chưa bắt đầu" **không lưu thành dòng**. Không có dòng trong `lesson_progress` nghĩa là chưa học, nên không phải insert hàng nghìn dòng mỗi khi học viên đăng ký một khoá.
 - Cột `position` để sắp thứ tự chương/bài. Đừng dựa vào `id` vì giáo viên sẽ muốn đổi thứ tự.
-- Slide có hai câu truy vấn mẫu cho bước này. "Danh sách tên học viên đang hoạt động": `SELECT name FROM learner WHERE status = 'ACTIVE';`. "Khoá học của học viên id = 1": `SELECT c.* FROM enrollment e JOIN course c ON c.id = e.course_id WHERE e.learner_id = 1;`.
+- Hai câu truy vấn mẫu cho bước này. "Danh sách tên học viên đang hoạt động": `SELECT name FROM learner WHERE status = 'ACTIVE';`. "Khoá học của học viên id = 1": `SELECT c.* FROM enrollment e JOIN course c ON c.id = e.course_id WHERE e.learner_id = 1;`.
 ::::
 
 ### Bài 2: Ba câu truy vấn trên mô hình sinh viên, thẻ, môn học
@@ -535,7 +535,7 @@ Dùng schema ở Bài 1. Dữ liệu mẫu: 4 giáo viên (Quang chưa dạy kho
 6. Điểm đánh giá trung bình mỗi khoá, chỉ lấy khoá có trung bình ≥ 4.0.
 7. Học viên, khoá đã đăng ký và giáo viên của khoá đó.
 8. Học viên, khoá đã đăng ký, các chương/bài của khoá và trạng thái học của từng bài.
-9. Mỗi bài học: thông tin khoá/chương/bài, số người đã hoàn thành, đang học, chưa bắt đầu. (Slide không có lời giải.)
+9. Mỗi bài học: thông tin khoá/chương/bài, số người đã hoàn thành, đang học, chưa bắt đầu.
 
 ::::deep[Lời giải Bài 3.1–3.5: đếm, phân trang, LEFT JOIN]
 **3.1.**
@@ -571,7 +571,7 @@ ORDER BY t.id
 LIMIT 2 OFFSET 2;            -- OFFSET = (page - 1) * size
 ```
 
-Lời giải gốc trên slide thiếu `ORDER BY`. Không có nó, "trang 2" không ổn định giữa các lần gọi. Với bảng lớn, OFFSET còn chậm dần theo số trang. Cách thay thế (keyset pagination) ở [bài index và hiệu năng truy vấn](/posts/database-phan-3).
+Đừng bỏ `ORDER BY`. Không có nó, "trang 2" không ổn định giữa các lần gọi. Với bảng lớn, OFFSET còn chậm dần theo số trang. Cách thay thế (keyset pagination) ở [bài index và hiệu năng truy vấn](/posts/database-phan-3).
 
 **3.4.**
 
@@ -608,7 +608,7 @@ GROUP BY c.id, c.title
 HAVING AVG(e.rating) >= 4.0;
 ```
 
-Mình thêm `rating_count`: trung bình 5.0 từ 1 lượt đánh giá không đáng tin bằng 4.6 từ 2.000 lượt. Hệ thống thật thường cần ngưỡng tối thiểu (`HAVING COUNT(e.rating) >= 10`) hoặc trung bình có trọng số (Bayesian average). Slide gõ thiếu chữ `S` ở `SELECT` trong lời giải.
+Mình thêm `rating_count`: trung bình 5.0 từ 1 lượt đánh giá không đáng tin bằng 4.6 từ 2.000 lượt. Hệ thống thật thường cần ngưỡng tối thiểu (`HAVING COUNT(e.rating) >= 10`) hoặc trung bình có trọng số (Bayesian average).
 
 **3.7.**
 
@@ -642,7 +642,7 @@ LEFT JOIN lesson_progress p
 ORDER BY l.id, c.id, ch.position, ls.position;
 ```
 
-Lời giải trên slide có hai vấn đề đáng học:
+Một lời giải hay gặp có hai vấn đề đáng học:
 
 1. Sau `LEFT JOIN` bảng tiến độ lại `INNER JOIN` bảng học viên theo cột của bảng tiến độ, nên mọi bài "chưa học" (cột NULL) bị loại, LEFT JOIN mất tác dụng.
 2. Có `GROUP BY` mà không có hàm tổng hợp nào, thực chất chỉ là `DISTINCT` trá hình.
@@ -786,7 +786,3 @@ MySQL 8.0.18+ có hash join cho trường hợp không có index; PostgreSQL có
 | fan-out | /ˈfæn aʊt/ | nhân dòng khi join | "Joining two child tables caused a fan-out, so the totals were doubled." |
 | anti-join | /ˈænti dʒɔɪn/ | lấy dòng bên trái **không** có dòng khớp bên phải | "I'd write it as an anti-join with NOT EXISTS instead of NOT IN." |
 | conditional aggregation | /kənˈdɪʃənl ˌæɡrɪˈɡeɪʃn/ | tổng hợp có điều kiện trong một lần quét | "With conditional aggregation I get all three counts in a single pass." |
-
----
-
-*Ghi chép dựa trên khoá Fundamentals of Backend (Ronin Engineer), viết lại theo cách hiểu của mình.*

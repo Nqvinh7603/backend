@@ -118,7 +118,7 @@ flowchart TD
 | **Bảo mật kém** (security) | Quyền chỉ ở mức file, không thể "cho xem tên nhưng ẩn lương". |
 | **Truy cập đồng thời khó** (concurrent access) | Hai tiến trình cùng ghi, dòng người này đè dòng người kia. |
 
-Slide không nói điểm này: chương trình chết giữa lúc ghi hai file thì bạn có nửa dữ liệu mới, nửa cũ. Database đảm bảo ACID ([bài transaction](/posts/transaction-isolation-locking)) để chuyện đó không xảy ra.
+Một điểm hay bị bỏ qua: chương trình chết giữa lúc ghi hai file thì bạn có nửa dữ liệu mới, nửa cũ. Database đảm bảo ACID ([bài transaction](/posts/transaction-isolation-locking)) để chuyện đó không xảy ra.
 
 ## 2. Data, Database, DBMS
 
@@ -144,8 +144,6 @@ Người ta hay nói "database" khi ý là DBMS; trong phỏng vấn nên phân 
 | 1979 | Oracle: RDBMS thương mại đầu tiên. |
 | 1995 | MySQL ra mắt (tên đặt theo "My", con gái của đồng sáng lập Monty Widenius). |
 | 1998 | Carlo Strozzi dùng từ "NoSQL" (lúc đầu cho một RDBMS không dùng SQL; nghĩa "non-relational" phổ biến từ khoảng 2009). |
-
-Slide ghi "Tone tables" ở mốc 3000 TCN, ý đúng là *stone/clay tablets* (bảng đá, bảng đất sét).
 ::::
 
 ## 3. Dữ liệu được lưu như thế nào?
@@ -178,7 +176,7 @@ PostgreSQL khác đáng nhớ: có `timestamptz`, `uuid`, `jsonb`, mảng, và `
 
 **Kiểu Java tương ứng với kiểu cột nào?** Với JPA/Hibernate ([ORM và JPA](/posts/orm-va-jpa)), mỗi field Java ánh xạ sang một kiểu cột. Ba điều hay hỏi: `BigDecimal` mặc định `DECIMAL(38,2)` nên luôn khai báo `precision`/`scale`; `String` mặc định `VARCHAR(255)`; enum luôn lưu dạng chuỗi ([Enum trong database và API](/posts/enum-trong-database-va-api)).
 
-::::deep[Bảng ánh xạ kiểu Java sang SQL của Hibernate 6 và bảng "Data Types" trên slide]
+::::deep[Bảng ánh xạ kiểu Java sang SQL của Hibernate 6 và bảng "Data Types" hay gặp]
 Ánh xạ mặc định của Hibernate 6, kèm kiểu MySQL thực tế khi để Hibernate sinh bảng:
 
 | Kiểu Java | Kiểu SQL chuẩn | MySQL | Ghi chú |
@@ -198,8 +196,8 @@ PostgreSQL khác đáng nhớ: có `timestamptz`, `uuid`, `jsonb`, mảng, và `
 | `enum` | | `TINYINT` (ORDINAL) hoặc `VARCHAR`/`ENUM` (STRING) | Luôn dùng `@Enumerated(EnumType.STRING)` |
 | `byte[]` | `VARBINARY` / `BLOB` | `VARBINARY(255)` | File lớn để ở object storage, DB chỉ lưu đường dẫn |
 
-:::pitfall[Bảng "Data Types" trên slide là kiểu của Hibernate, không phải kiểu cột MySQL]{level=junior}
-Slide chiếu bảng gồm `integer`, `long`, `big_decimal`, `yes_no`, `true_false` kèm kiểu Java và kiểu SQL ANSI. Đó là **kiểu ánh xạ của Hibernate 5**, không phải kiểu cột MySQL: MySQL không có cột `yes_no` hay `long`.
+:::pitfall[Bảng "Data Types" hay gặp là kiểu của Hibernate, không phải kiểu cột MySQL]{level=junior}
+Hay gặp một bảng gồm `integer`, `long`, `big_decimal`, `yes_no`, `true_false` kèm kiểu Java và kiểu SQL ANSI. Đó là **kiểu ánh xạ của Hibernate 5**, không phải kiểu cột MySQL: MySQL không có cột `yes_no` hay `long`.
 
 `yes_no`, `true_false` là cách Hibernate 5 lưu `boolean` thành `CHAR(1)` `'Y'/'N'` hoặc `'T'/'F'`. Hibernate 6 bỏ các tên này, thay bằng converter: `@Convert(converter = YesNoConverter.class)`, `TrueFalseConverter`, `NumericBooleanConverter` (gói `org.hibernate.type`). Thiết kế bảng thì nghĩ theo kiểu cột của DBMS; ánh xạ sang Java là việc của ORM.
 :::
@@ -241,7 +239,7 @@ Natural key có nghĩa nghiệp vụ (số CCCD, email). Surrogate key là id t�
 Cần UUID thì dùng UUID v7 hoặc ULID (có thứ tự theo thời gian), lưu `BINARY(16)`. Chi tiết ở [bài index](/posts/database-phan-3).
 :::
 
-Slide dùng `id VARCHAR(50)` làm PK: chạy được, nhưng mọi secondary index của InnoDB chứa bản sao PK, nên PK chuỗi dài làm chúng phình to.
+Hay gặp thiết kế dùng `id VARCHAR(50)` làm PK: chạy được, nhưng mọi secondary index của InnoDB chứa bản sao PK, nên PK chuỗi dài làm chúng phình to.
 
 ## 4. Tương tác với dữ liệu: SQL
 
@@ -262,7 +260,7 @@ Hai điểm mạnh khác: **chuẩn hoá** (ANSI/ISO SQL, học một lần dùn
 | TCL (Transaction Control) | `BEGIN`, `COMMIT`, `ROLLBACK`, `SAVEPOINT` | Quản lý transaction |
 
 - **`RENAME`** là DDL: chỉ sửa metadata nên nhanh, nhưng làm hỏng ngay mọi code dùng tên cũ, nên phải đi theo expand/contract ở mục 5.2.
-- Nhiều tài liệu (kể cả slide) xếp `SELECT` vào **DML**, số khác tách thành **DQL**. Cả hai đều gặp; quan trọng là `SELECT` chỉ đọc.
+- Nhiều tài liệu xếp `SELECT` vào **DML**, số khác tách thành **DQL**. Cả hai đều gặp; quan trọng là `SELECT` chỉ đọc.
 
 ::::deep[Cú pháp RENAME trên MySQL và PostgreSQL]
 ```sql
@@ -351,7 +349,7 @@ Hôm nay đúng, mai đổi execution plan là lệch trang. Khi phân trang, lu
 
 **Ý chính:** `ALTER` vài mili giây trên bảng nhỏ có thể chặn ghi hàng giờ trên bảng 100 triệu dòng. Trước khi chạy, biết nó thuộc loại INSTANT, INPLACE hay COPY; thay đổi không tương thích ngược thì làm expand/contract.
 
-Khoá học chỉ dạy cú pháp `ALTER`; phần này là những gì cần biết trước khi chạy nó trên production.
+Phần này là những gì cần biết trước khi chạy `ALTER` trên production.
 
 ### 5.1. MySQL thực hiện ALTER theo ba cách
 
@@ -413,7 +411,7 @@ Migration phải **quản lý phiên bản** như code: Flyway hoặc Liquibase,
 
 ## Bài tập
 
-Đề diễn giải lại từ khoá học, lời giải mình tự viết và đã chạy trên MySQL 8.4.
+Lời giải đã chạy trên MySQL 8.4.
 
 ### Bài 1: Bảng điểm sinh viên
 
@@ -455,7 +453,7 @@ SELECT * FROM students ORDER BY english_score DESC, student_id;
 
 ### Luyện thêm: các trang thực hành SQL
 
-Slide giới thiệu bốn chỗ luyện SQL. Cách luyện: tự viết trước, chạy, rồi mới xem lời giải; với mỗi câu nghĩ thêm "bảng 10 triệu dòng thì cần index gì".
+Dưới đây là bốn chỗ luyện SQL. Cách luyện: tự viết trước, chạy, rồi mới xem lời giải; với mỗi câu nghĩ thêm "bảng 10 triệu dòng thì cần index gì".
 
 ::::deep[Bốn trang luyện SQL và mỗi trang hợp với việc gì]
 - [w3resource SQL tutorial](https://www.w3resource.com/sql/tutorials.php): lý thuyết kèm rất nhiều bài tập nhỏ theo từng chủ đề.
@@ -582,7 +580,3 @@ Bốn sinh viên mà một người chưa có điểm thì trung bình tính tr�
 | migration | /maɪˈɡreɪʃn/ | thay đổi schema có phiên bản | "Every schema change goes through a versioned Flyway migration." |
 | backfill | /ˈbækfɪl/ | điền dữ liệu cũ vào cột mới | "We backfilled the new column in batches of five thousand rows." |
 | backward compatible | /ˈbækwəd kəmˈpætəbl/ | tương thích ngược | "The migration has to be backward compatible, because old and new code run side by side during a rolling deploy." |
-
----
-
-*Ghi chép dựa trên khoá Fundamentals of Backend (Ronin Engineer), viết lại theo cách hiểu của mình.*

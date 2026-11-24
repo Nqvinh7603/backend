@@ -161,7 +161,7 @@ flowchart TB
 **Tầng mở** (open layer) là tầng mà request được phép bỏ qua: một ngoại lệ có chủ ý, phải ghi rõ trong tài liệu kiến trúc.
 
 ::::deep[Tầng mở: cho phép request bỏ qua một tầng dùng chung]
-Vấn đề slide nêu: tầng business có nhiều thành phần dùng chung (gửi email, định dạng tiền, kiểm tra quyền). Để chung tầng thì service gọi chéo nhau lộn xộn.
+Vấn đề: tầng business có nhiều thành phần dùng chung (gửi email, định dạng tiền, kiểm tra quyền). Để chung tầng thì service gọi chéo nhau lộn xộn.
 
 Giải pháp là thêm một **tầng services dùng chung** và đánh dấu nó **mở** (open layer): tầng business được gọi nó, nhưng request cũng được **bỏ qua** nó để đi thẳng xuống persistence. Tầng mở là ngoại lệ có chủ ý, phải ghi rõ trong tài liệu kiến trúc. Nếu không, sau vài tháng mọi tầng đều "mở" và quy tắc mất nghĩa.
 ::::
@@ -170,7 +170,7 @@ Giải pháp là thêm một **tầng services dùng chung** và đánh dấu n�
 
 Ưu: đơn giản, ai cũng hiểu, Spring Boot gần như mặc định theo kiểu này; test từng tầng bằng cách mock tầng dưới.
 
-Nhược slide nêu là "khó mở rộng" và "các tầng phụ thuộc lẫn nhau". Cụ thể hơn:
+Nhược điểm hay được nêu là "khó mở rộng" và "các tầng phụ thuộc lẫn nhau". Cụ thể hơn:
 
 - **Nghiệp vụ phụ thuộc persistence**: service import entity JPA và repository Spring Data. Muốn test luật giảm giá phải có JPA.
 - **Chia theo kỹ thuật, không theo nghiệp vụ**: một thay đổi tính năng chạm cả `controller`, `service`, `repository`. "Khó mở rộng" là khó cho **người** (nhiều team sửa cùng package), không phải khó cho runtime.
@@ -288,15 +288,15 @@ Robert C. Martin (2012) tổng hợp hexagonal, onion và vài kiến trúc khá
 - **Interface adapters**: controller, presenter, gateway; chuyển dữ liệu giữa dạng tiện cho use case và dạng tiện cho bên ngoài.
 - **Frameworks and drivers**: web, database, UI, thiết bị.
 
-Hai lưu ý slide nhấn mạnh:
+Hai lưu ý quan trọng:
 
 1. **Không bao giờ vi phạm dependency rule** (quy tắc phụ thuộc hướng vào trong). Đây là toàn bộ kiến trúc; mọi thứ khác là chi tiết.
 2. **Không có số vòng cố định**. Bốn vòng chỉ là ví dụ.
 
 ::::deep[Hình Explicit Architecture của Herberto Graça và factory cho adapter]
-Hình "Explicit Architecture" của Herberto Graça (slide dùng làm minh hoạ) ghép tất cả lại: adapter chủ động bên trái, adapter bị động bên phải, port ở ranh giới, application layer và domain layer bên trong, thêm command bus, query bus, event bus. Nó là bản đồ tham khảo, không phải mẫu phải làm theo; chính tác giả ghi "hiểu hết, nhưng chỉ dùng thứ bạn cần".
+Hình "Explicit Architecture" của Herberto Graça ghép tất cả lại: adapter chủ động bên trái, adapter bị động bên phải, port ở ranh giới, application layer và domain layer bên trong, thêm command bus, query bus, event bus. Nó là bản đồ tham khảo, không phải mẫu phải làm theo; chính tác giả ghi "hiểu hết, nhưng chỉ dùng thứ bạn cần".
 
-Slide nhắc "tạo factory cho adapter của một service": có một nơi (cấu hình bean của Spring, hoặc một factory) quyết định cắm adapter nào vào port nào. Ví dụ chọn theo môi trường: `FakePaymentGateway` cho test, `VnpayPaymentGateway` cho production.
+Một ý hay gặp là "tạo factory cho adapter của một service": có một nơi (cấu hình bean của Spring, hoặc một factory) quyết định cắm adapter nào vào port nào. Ví dụ chọn theo môi trường: `FakePaymentGateway` cho test, `VnpayPaymentGateway` cho production.
 ::::
 
 ### 5.2. Vượt ranh giới: hai bài toán
@@ -310,13 +310,13 @@ Giải: dữ liệu vượt ranh giới bằng **cấu trúc dữ liệu đơn g
 Giải: **khai báo interface repository ở vòng trong** (cạnh domain), **cài đặt ở vòng ngoài**. Lúc chạy, Spring inject adapter vào; lúc biên dịch, vòng trong chỉ biết interface. Đây chính là hình đảo ngược ở mục 1.
 
 ::::deep[Chi tiết hai bài toán: DTO đặt ở đâu, code adapter JPA, tách domain model khỏi entity JPA]
-:::pitfall[Slide nói "dùng DTO trong domain layer": DTO thuộc ranh giới use case, không thuộc domain model]{level=mid}
+:::pitfall[Hay gặp câu "dùng DTO trong domain layer": DTO thuộc ranh giới use case, không thuộc domain model]{level=mid}
 Domain model (entity, value object, aggregate) không nên biết DTO nào tồn tại. DTO nằm trong package domain thì domain bắt đầu bị định hình theo nhu cầu hiển thị của API.
 
 - Command/result của use case nằm ở tầng application (port vào); request/response JSON nằm ở adapter web.
 - Có hai lớp map: HTTP ↔ command/result ở controller, command ↔ domain ở use case.
 
-Repo mẫu của khoá học đặt `dto/request`, `dto/response` trong `domain/...`: chạy được, nhưng là chỗ đầu tiên nên dời khi codebase lớn.
+Một cách bố trí hay gặp đặt `dto/request`, `dto/response` trong `domain/...`: chạy được, nhưng là chỗ đầu tiên nên dời khi codebase lớn.
 :::
 
 ```java
@@ -347,7 +347,7 @@ class JpaBookingRepositoryAdapter implements BookingRepository {
 
 ### 5.3. Khi nào dùng clean architecture
 
-- **Ưu theo slide**: độc lập với framework, database, dịch vụ ngoài; dễ bảo trì và cộng tác; dễ test; linh hoạt; dễ mở rộng.
+- **Ưu điểm thường nêu**: độc lập với framework, database, dịch vụ ngoài; dễ bảo trì và cộng tác; dễ test; linh hoạt; dễ mở rộng.
 - **Nhược**: mất thời gian dựng; framework buộc phải phá quy tắc ở vài chỗ (annotation Spring, JPA); phức tạp, phải học, và dễ làm sai (tạo đủ tầng nhưng logic vẫn nằm ở controller).
 
 Chọn kiểu nào nên xuất phát từ architectural driver (luật nghiệp vụ, deadline, cỡ team, quality attribute), không phải từ trào lưu: xem [Kiến trúc phần mềm thực dụng: architectural driver](/posts/kien-truc-phan-mem-thuc-dung-architectural-driver).
@@ -399,7 +399,7 @@ Luật nghiệp vụ gọi `LocalDate.now()` hay `Instant.now()` bên trong là 
 
 Cách sửa: nhận thời điểm làm tham số (`decide(ride, now)`), hoặc inject `java.time.Clock` vào lớp vỏ và dùng `Clock.fixed(...)` trong test.
 
-Repo mẫu khoá học có `DateUtil` ở package `infrastructure` được 5 service domain import trực tiếp: vừa là phụ thuộc hướng ra ngoài, vừa là đồng hồ ngầm.
+Một lỗi hay gặp: một `DateUtil` ở package `infrastructure` được 5 service domain import trực tiếp: vừa là phụ thuộc hướng ra ngoài, vừa là đồng hồ ngầm.
 :::
 ::::
 
@@ -608,7 +608,3 @@ Hàm thuần nhận dữ liệu (kể cả thời điểm hiện tại) và tr�
 | composition root | /ˌkɒmpəˈzɪʃn ruːt/ | nơi lắp ráp mọi object | "Only the composition root is allowed to know every implementation." |
 | boundary | /ˈbaʊndri/ | ranh giới | "Data crosses the boundary as simple DTOs, never as entities." |
 | pure function | /pjʊə ˈfʌŋkʃn/ | hàm thuần | "Pricing rules are pure functions, so unit tests need no mocks." |
-
----
-
-*Ghi chép dựa trên khoá Advanced Backend (Ronin Engineer), viết lại theo cách hiểu của mình.*

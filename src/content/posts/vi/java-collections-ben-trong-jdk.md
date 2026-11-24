@@ -129,7 +129,7 @@ Chạy mode `bad`: key không `Comparable` nên cây không biết rẽ nhánh n
 
 **Ý chính:** `ArrayList` là một mảng; đầy thì tạo mảng mới lớn hơn ~1.5 lần và copy sang. Vì tăng theo cấp số nhân, thêm vào cuối là O(1) amortized.
 
-- `new ArrayList<>()` **chưa** cấp phát 10 ô ngay. Nó trỏ tới một mảng rỗng dùng chung; lần `add` đầu tiên mới tạo mảng **capacity 10**. Slide nói "mặc định là 10" là đúng con số, nhưng việc cấp phát là lười.
+- `new ArrayList<>()` **chưa** cấp phát 10 ô ngay. Nó trỏ tới một mảng rỗng dùng chung; lần `add` đầu tiên mới tạo mảng **capacity 10**. Câu hay gặp "mặc định là 10" đúng con số, nhưng việc cấp phát là lười.
 - Khi đầy: capacity mới = `old + (old >> 1)` (≈ 1.5 lần), rồi `Arrays.copyOf` sang mảng mới.
 - **Amortized** (khấu hao) nghĩa là chi phí trung bình trên cả chuỗi thao tác. Tổng chi phí copy cho n lần `add` vẫn là O(n), nên trung bình mỗi lần O(1). Riêng lần `add` gặp resize tốn O(n): với hệ thống nhạy latency, đó là một cú "spike".
 - Biết trước kích thước thì khai báo luôn: `new ArrayList<>(expectedSize)` hoặc `ensureCapacity(n)`, để tránh resize nhiều lần.
@@ -220,7 +220,7 @@ flowchart LR
 **Ý chính:** từ Java 21, `List`, `Deque`, `LinkedHashSet` có chung `getFirst()`, `getLast()`, `reversed()`... nên không phải viết `list.get(list.size() - 1)` nữa.
 
 :::til[Java 21 Sequenced Collections: `getFirst()`, `getLast()`, `reversed()`]{level=mid}
-Java 21 (JEP 431) thêm interface `SequencedCollection` với `getFirst()`, `getLast()`, `addFirst()`, `addLast()`, `removeFirst()`, `removeLast()`, `reversed()`. `List`, `Deque`, `LinkedHashSet` đều có. Bài tập tự viết ArrayList/LinkedList trong khoá học yêu cầu tự cài đúng những method này.
+Java 21 (JEP 431) thêm interface `SequencedCollection` với `getFirst()`, `getLast()`, `addFirst()`, `addLast()`, `removeFirst()`, `removeLast()`, `reversed()`. `List`, `Deque`, `LinkedHashSet` đều có. Bài tập tự viết ArrayList/LinkedList bên dưới yêu cầu tự cài đúng những method này.
 :::
 
 ### 1.6. Bảng Big-O tổng hợp
@@ -250,17 +250,17 @@ Java 21 (JEP 431) thêm interface `SequencedCollection` với `getFirst()`, `get
 
 ### Bài 1: Tự viết ArrayList và bổ sung method
 
-Đề: từ class ArrayList tự viết trong bài, thêm `clear`, `contains`, `get`, `indexOf`, `lastIndexOf`, `set`, `trimToSize`, `addFirst`, `addLast`, `removeFirst`, `removeLast`, `getFirst`, `getLast`.
+Đề: từ một class ArrayList tự viết cơ bản, thêm `clear`, `contains`, `get`, `indexOf`, `lastIndexOf`, `set`, `trimToSize`, `addFirst`, `addLast`, `removeFirst`, `removeLast`, `getFirst`, `getLast`.
 
 :::pitfall[ArrayList tự viết phải so `size` với `array.length`, không với trường `capacity` riêng]{level=junior}
-Trong code mẫu của slide, trường `capacity` được khai báo nhưng không bao giờ được gán, nên luôn bằng 0. Lần `add` đầu, `isFull()` trả `true` (0 == 0) và mảng bị thay bằng mảng **1 phần tử**. Từ lần thứ hai `isFull()` luôn `false` (size ≠ 0), nên `add` thứ hai ném `ArrayIndexOutOfBoundsException`.
+Lỗi hay gặp: trường `capacity` được khai báo nhưng không bao giờ được gán, nên luôn bằng 0. Lần `add` đầu, `isFull()` trả `true` (0 == 0) và mảng bị thay bằng mảng **1 phần tử**. Từ lần thứ hai `isFull()` luôn `false` (size ≠ 0), nên `add` thứ hai ném `ArrayIndexOutOfBoundsException`.
 
 Cách sửa: so `size` với `array.length`, bỏ hẳn trường `capacity`. Nên dùng generic `<E>` thay vì `Object`, và ném exception thay vì in "Index is invalid" rồi lặng lẽ bỏ qua.
 :::
 
 ::::deep[Lời giải Bài 1: hệ số tăng capacity và MyArrayList generic (đã chạy test)]
-:::tradeoff[Hệ số tăng capacity: `size*2+1` của slide hay 1.5x của JDK]{level=mid}
-Slide tăng mảng lên `size * 2 + 1` trong `ensureCapacity`; JDK dùng `old + (old >> 1)` (≈ 1.5x), lời giải dưới làm theo JDK. Cả hai đều tăng theo **cấp số nhân** nên `add` cuối vẫn O(1) amortized; chỉ hằng số khác.
+:::tradeoff[Hệ số tăng capacity: `size*2+1` hay 1.5x của JDK]{level=mid}
+Nhiều bản tự viết tăng mảng lên `size * 2 + 1` trong `ensureCapacity`; JDK dùng `old + (old >> 1)` (≈ 1.5x), lời giải dưới làm theo JDK. Cả hai đều tăng theo **cấp số nhân** nên `add` cuối vẫn O(1) amortized; chỉ hằng số khác.
 - **Hệ số lớn (2x)**: ít lần copy hơn, nhưng mảng có thể trống gần một nửa. Phần `+1` để capacity 0 không bị kẹt ở 0.
 - **Hệ số nhỏ (1.5x)**: lãng phí tối đa khoảng một phần ba, đổi lại copy thường hơn. Với hệ số < 2, các khối nhớ cũ đã giải phóng có lúc cộng lại đủ chỗ cho mảng mới, nên allocator dễ tái sử dụng.
 - Sai lầm thật sự là tăng theo **hằng số cộng** (ví dụ `+10` mỗi lần): n lần `add` tốn O(n²) copy.
@@ -364,7 +364,7 @@ public class MyArrayList<E> {
     }
 
     @Override
-    public String toString() {             // slide 1.3 "show()": [a, b, c]
+    public String toString() {             // thay cho "show()": [a, b, c]
         StringBuilder sb = new StringBuilder("[");
         for (int i = 0; i < size; i++) {
             if (i > 0) sb.append(", ");     // dấu phẩy chỉ đặt GIỮA hai phần tử
@@ -380,16 +380,16 @@ Giải thích nhanh:
 - `System.arraycopy` xử lý đúng cả khi vùng nguồn và đích chồng nhau, nên dùng nó để dịch phải (khi chèn) và dịch trái (khi xoá), thay cho vòng `for` thủ công.
 - `getFirst` trên list rỗng ném `NoSuchElementException`, giống `ArrayList.getFirst()` trong Java 21.
 - `Objects.equals` giúp `indexOf(null)` hoạt động đúng.
-- `toString()` thay cho `show()` của slide (in dạng `[a, b, c]`): dấu phẩy đặt **trước** mọi phần tử trừ phần tử đầu, nên không thừa dấu phẩy cuối. List rỗng in ra `[]`. Override `toString` tốt hơn method tự in ra `System.out`, vì chuỗi dùng được cho log, test và debugger.
+- `toString()` thay cho kiểu method `show()` (in dạng `[a, b, c]`): dấu phẩy đặt **trước** mọi phần tử trừ phần tử đầu, nên không thừa dấu phẩy cuối. List rỗng in ra `[]`. Override `toString` tốt hơn method tự in ra `System.out`, vì chuỗi dùng được cho log, test và debugger.
 ::::
 
 ### Bài 2: Tự viết LinkedList và bổ sung method
 
-Đề: từ class LinkedList (singly, có `head`, `tail`, `size`) trong bài, thêm `clear`, `contains`, `indexOf`, `lastIndexOf`, `set`, `getFirst`, `getLast`.
+Đề: từ một class LinkedList tự viết (singly, có `head`, `tail`, `size`), thêm `clear`, `contains`, `indexOf`, `lastIndexOf`, `set`, `getFirst`, `getLast`.
 
-::::deep[Lời giải Bài 2: các lỗi của code mẫu slide và MyLinkedList]
+::::deep[Lời giải Bài 2: các lỗi hay gặp và MyLinkedList]
 :::pitfall[Lỗi hay gặp khi tự viết singly linked list]{level=junior}
-Code mẫu singly linked list (có `head`, `tail`, `size`) trong slide có vài lỗi đáng học:
+Bản singly linked list tự viết (có `head`, `tail`, `size`) hay mắc vài lỗi đáng học:
 - `addLast` gọi `get(size - 1)` để tìm node cuối (O(n)) trong khi đã có sẵn `tail` (O(1)).
 - `removeLast` khi list chỉ có 1 phần tử gọi `get(-1)` → trả về `null` → `NullPointerException`.
 - `remove(i)` tìm `Node(i-1)` rồi duyệt lại từ đầu để tìm `Node(i+1)`, trong khi nó chính là `node(i-1).next.next`. Xoá đúng node cuối qua nhánh "giữa" thì `tail` không được cập nhật.
@@ -397,7 +397,7 @@ Code mẫu singly linked list (có `head`, `tail`, `size`) trong slide có vài 
 - Class `Node` không có constructor `Node(e)` mà code lại gọi `new Node(e)`.
 :::
 
-Các lỗi nhỏ hơn nhưng vẫn nên biết: tên method `removeFist` bị gõ sai; `get(n)` với `n` ngoài phạm vi lặng lẽ trả `null` thay vì ném exception; `add(i, e)` với `i > size` lặng lẽ thêm vào cuối thay vì báo lỗi; `remove(i)` với `i >= size` làm hỏng danh sách. Lời giải dưới kiểm tra index và ném `IndexOutOfBoundsException` cho tất cả các trường hợp này.
+Các lỗi nhỏ hơn nhưng vẫn nên biết: `get(n)` với `n` ngoài phạm vi lặng lẽ trả `null` thay vì ném exception; `add(i, e)` với `i > size` lặng lẽ thêm vào cuối thay vì báo lỗi; `remove(i)` với `i >= size` làm hỏng danh sách. Lời giải dưới kiểm tra index và ném `IndexOutOfBoundsException` cho tất cả các trường hợp này.
 
 ```java
 import java.util.NoSuchElementException;
@@ -636,5 +636,3 @@ Chi tiết: bucket chỉ được chuyển thành cây khi có từ 8 node **và
 | thread-safe | /θrɛd seɪf/ | an toàn đa luồng | "HashMap isn't thread-safe; use ConcurrentHashMap instead." |
 | backpressure | /ˈbækˌprɛʃər/ | áp lực ngược | "A bounded queue gives us backpressure when consumers fall behind." |
 | boxing | /ˈbɑːksɪŋ/ | đóng gói primitive thành object | "A List of Integer has boxing overhead compared with an int array." |
-
-Ghi chép dựa trên khoá Fundamentals of Backend (Ronin Engineer) và tài liệu Java Core của Hỏi Dân IT, cộng thêm kiến thức tự tìm hiểu, viết lại theo cách hiểu của mình.

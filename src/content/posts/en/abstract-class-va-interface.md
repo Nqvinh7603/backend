@@ -134,7 +134,7 @@ public interface Notifier {
 ```
 
 :::til[Interfaces can have `default`, `static` and `private` methods]{level=junior}
-**The slides are outdated here:** "interfaces only contain abstract methods" was true only up to Java 7. Java 8 added `default` and `static` methods, and Java 9 added `private` methods. Interfaces still have **no instance state** (no regular fields) and no constructors.
+**Common misconception:** "interfaces only contain abstract methods" was true only up to Java 7. Java 8 added `default` and `static` methods, and Java 9 added `private` methods. Interfaces still have **no instance state** (no regular fields) and no constructors.
 
 Default methods exist to **evolve** a published interface without breaking existing implementations: Java 8 added them so `Collection` could gain `stream()`.
 :::
@@ -235,9 +235,9 @@ How to avoid it: call only `private`, `static` or `final` methods from a constru
 
 ## Exercises
 
-Each prompt is a short paraphrase. All solutions were run on JDK 21.
+All solutions were run on JDK 21.
 
-### 1. A hotel management system (only in the second copy of the slides)
+### 1. A hotel management system
 
 Requirements: entities such as receptionists, housekeepers, managers, the hotel and its rooms; at least one abstract class, at least two interfaces, and at least one overridden and one overloaded method. Features: configure rooms, configure staff, assign rooms to a staff member, list the rooms a staff member looks after, and compute salary from the number of assigned rooms and a weight.
 
@@ -376,7 +376,7 @@ Design points worth raising in an interview:
 
 ### 2. Lab 06: an abstract `Person` class and a `Trainable` interface
 
-**Task (paraphrased):** an abstract `Person` class has a name, an age, a constructor, getters/setters, a method that introduces the person ("My name is ..., I am ... years old.") and an abstract `work()` method. A `Trainable` interface has a method for attending training on a topic and a default method that thanks everyone after the session. Two subclasses, an engineer (with a specialty) and a manager (with a team size), both implement `Trainable` and print their own work and training lines. In `main`, build a `Person[]` holding both kinds, loop over it calling the introduction and `work()`, and if an element is `Trainable`, cast it and call the training method and the thank-you.
+**Task:** an abstract `Person` class has a name, an age, a constructor, getters/setters, a method that introduces the person ("My name is ..., I am ... years old.") and an abstract `work()` method. A `Trainable` interface has a method for attending training on a topic and a default method that thanks everyone after the session. Two subclasses, an engineer (with a specialty) and a manager (with a team size), both implement `Trainable` and print their own work and training lines. In `main`, build a `Person[]` holding both kinds, loop over it calling the introduction and `work()`, and if an element is `Trainable`, cast it and call the training method and the thank-you.
 
 ::::deep[Solution to Lab 06: code, output and what to notice]
 ```java
@@ -561,7 +561,3 @@ That override reads fields that are still `null`/`0`, which leads to a `NullPoin
 - "**Static before instance, parent before child, initializers before the constructor body**: that's the initialization order."
 - "An abstract class may have **no abstract methods at all**; sometimes it only exists to forbid direct instantiation."
 - "When two interfaces bring the same default method, the class must override it and can delegate with **`A.super.method()`**."
-
----
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer) and the Hỏi Dân IT Java Core material, plus my own research, rewritten in my own words.

@@ -268,7 +268,7 @@ public final class ProductSpecs {
 
 **Ý chính:** gom query string vào một record `ProductFilter`, đổi slug khoảng giá thành enum trong danh sách trắng, mỗi tiêu chí là một Specification, ghép bằng `allOf`. Các khoảng giá OR với nhau trong **một** Specification nên dấu ngoặc luôn đúng.
 
-Đề bài (diễn đạt lại): trang `/products` hỗ trợ
+Đề bài: trang `/products` hỗ trợ
 
 1. `minPrice`, `maxPrice`: giá tối thiểu, tối đa.
 2. `factory=APPLE` hoặc `factory=APPLE,DELL`: một hoặc nhiều hãng (điều kiện `IN`).
@@ -423,7 +423,3 @@ Fetch join collection cộng phân trang làm Hibernate cắt trang trong RAM, v
 | metamodel | /ˈmet.əˌmɑː.dəl/ | class mô tả thuộc tính entity | "The generated metamodel makes attribute names type-safe." |
 | allowlist | /ˈaʊ.loʊ.lɪst/ | danh sách trắng | "Sort fields go through an allowlist before reaching the repository." |
 | leading wildcard | /ˈliː.dɪŋ ˈwaɪld.kerd/ | ký tự % ở đầu mẫu LIKE | "A leading wildcard rules out a B-tree index." |
-
----
-
-Ghi chép dựa trên tài liệu khoá học của Hỏi Dân IT, viết lại và bổ sung theo cách hiểu của mình.

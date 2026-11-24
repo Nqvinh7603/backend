@@ -127,7 +127,7 @@ The queries in this post were tested on MySQL 8.4.11 and PostgreSQL 16.14 (Docke
 
 **Find it:** `information_schema.innodb_trx` has `trx_rows_modified` and `trx_rows_locked`; `performance_schema.events_statements_history` tells you which statement. On PostgreSQL, use `pg_stat_activity` together with `pg_stat_user_tables.n_tup_upd`.
 
-**Fix it:** the slides' first question is the right one: **why** does it need to touch that many rows in one transaction? Usually it doesn't. Batch by primary key:
+**Fix it:** the first question to ask: **why** does it need to touch that many rows in one transaction? Usually it doesn't. Batch by primary key:
 
 ```sql
 -- Loop from the application or a job until affected rows = 0
@@ -162,7 +162,7 @@ SELECT waiting_query, blocking_pid, blocking_query, wait_age
 FROM sys.innodb_lock_waits;
 ```
 
-**Fix it:** the slides rightly hint that it's often a lock wait. Add indexes, move work that doesn't need to be atomic out of the transaction, cut the number of statements. Set limits: `@Transactional(timeout = 5)` in Spring, `innodb_lock_wait_timeout` (50 seconds by default, far too long for a web request), and `lock_timeout` plus `statement_timeout` on PostgreSQL.
+**Fix it:** it's often a lock wait. Add indexes, move work that doesn't need to be atomic out of the transaction, cut the number of statements. Set limits: `@Transactional(timeout = 5)` in Spring, `innodb_lock_wait_timeout` (50 seconds by default, far too long for a web request), and `lock_timeout` plus `statement_timeout` on PostgreSQL.
 
 ### 1.3. Stalled
 
@@ -185,11 +185,11 @@ The `orders` row is locked `FOR UPDATE` from before the payment gateway call unt
 The fix: a short transaction that records a `PAYING` status, the gateway call outside any transaction, then a second short transaction that records the result (plus an idempotency key so retries are safe).
 :::
 
-**Fix it:** the slides' question, "do these statements need to be in one transaction?", usually has the answer no.
+**Fix it:** the question "do these statements need to be in one transaction?" usually has the answer no.
 
 - Make external calls **before** or **after** the transaction; wrap the transaction only around the database reads and writes.
 - When "write to the DB and publish an event" must happen together, use a transactional outbox (see [message brokers](/en/posts/message-broker-va-cach-chon)).
-- The slides suggest switching to READ COMMITTED to avoid gap locks: that reduces how many locks are held, but doesn't cure the real disease, a transaction standing still.
+- A common suggestion is switching to READ COMMITTED to avoid gap locks: that reduces how many locks are held, but doesn't cure the real disease, a transaction standing still.
 
 **Safety nets:** PostgreSQL has `idle_in_transaction_session_timeout`, which cuts off idle transactions automatically; from PostgreSQL 17 there's also `transaction_timeout`, which caps the total duration. MySQL has no equivalent; `wait_timeout` (8 hours by default) only closes idle connections and is far too long to be a safety net.
 
@@ -213,7 +213,7 @@ Once a connection is borrowed and never returned, the pool stops managing it: no
 What actually solves it is HikariCP's `leakDetectionThreshold` (to see where the leak is) and fixing the code (to stop it); lowering `wait_timeout` for the app's user is only a safety net.
 :::
 
-**Find it:** the slides suggest "generate a report to find abandoned transactions". On MySQL 8.4: list open transactions whose connection is in `Sleep`, with the last statement they ran so you can trace the code.
+**Find it:** generate a report to find abandoned transactions. On MySQL 8.4: list open transactions whose connection is in `Sleep`, with the last statement they ran so you can trace the code.
 
 ::::deep[The abandoned-transaction report query on MySQL 8.4 and a test result]
 ```sql
@@ -399,7 +399,3 @@ A transaction that changed millions of rows over an hour can take about as long 
 - "Leaked connections are invisible to the pool, so I rely on leak detection and a report of abandoned transactions."
 - "I set timeouts per database user: tight for the web application, looser for batch jobs."
 - "Killing a big transaction on MySQL triggers an equally big rollback, so prevention beats cure."
-
----
-
-Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.

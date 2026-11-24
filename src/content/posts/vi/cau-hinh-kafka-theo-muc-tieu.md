@@ -115,7 +115,7 @@ Hai luồng chung cluster có thể cần cấu hình ngược nhau. Đặt **m�
 
 **ISR** (in-sync replicas): các replica đang bắt kịp leader. **Unclean election**: cho replica tụt lại lên làm leader. **Idempotence**: producer gắn số thứ tự để broker bỏ bản trùng khi retry.
 
-Hai ví dụ trong tài liệu khoá học:
+Hai ví dụ:
 
 - **Tài chính**: durability > availability > latency > throughput. Thà ngừng nhận giao dịch vài giây còn hơn mất một giao dịch đã báo thành công.
 - **Nạp data warehouse**: throughput > availability > durability > latency. Hàng trăm nghìn event/giây, mất vài event hay trễ vài phút không sao.
@@ -154,7 +154,7 @@ Trước khi đọc bảng:
 | `acks` | `1` | `1` | `all` | Mặc định `all` từ 3.0 |
 | `enable.idempotence` | `false` | `false` | `true` | Cần `acks=all`; để mặc định mà đặt `acks=1` thì client tắt ngầm, đặt tường minh `true` với `acks=1` thì lỗi cấu hình |
 | `retries` / `delivery.timeout.ms` | mặc định | thấp | mặc định hoặc theo SLA | Nên điều khiển bằng `delivery.timeout.ms` (mặc định 120 s), để `retries` mặc định |
-| `linger.ms` | 20 | 0 | 5–10 | Tài liệu gợi ý 0 / 8 / 20 cho latency / vừa / throughput |
+| `linger.ms` | 20 | 0 | 5–10 | Gợi ý hay gặp: 0 / 8 / 20 cho latency / vừa / throughput |
 | `batch.size` | 32768–65536 | 16384 | 16384 | Batch đầy thì gửi ngay |
 | `compression.type` | `zstd` | `none` hoặc `lz4` | `lz4` | `lz4` là lựa chọn cân bằng |
 | `max.in.flight.requests.per.connection` | 5 | 5 | 5 | Tối đa 5 khi bật idempotence mà vẫn giữ thứ tự |
@@ -180,7 +180,7 @@ Cấu hình durability chỉ có ích nếu code thấy được lỗi gửi:
 **Offset** là vị trí consumer group đã đọc tới trong một partition. **Rebalance** là lúc group chia lại partition giữa các consumer (khi có consumer vào, ra hoặc chết).
 
 - `group.id` riêng theo service (ví dụ `wallet-balance`): hai service chung group sẽ **chia nhau** message.
-- `enable.auto.commit=false` cho dữ liệu quan trọng (tài liệu gợi ý `true`).
+- `enable.auto.commit=false` cho dữ liệu quan trọng (gợi ý hay gặp là `true`).
 - `auto.offset.reset` chỉ áp dụng khi group **chưa có offset đã commit** hoặc offset đã hết hạn.
 - `max.poll.interval.ms` (mặc định 5 phút): xử lý một batch lâu hơn thì bị đá khỏi group.
 
@@ -188,7 +188,7 @@ Cấu hình durability chỉ có ích nếu code thấy được lỗi gửi:
 | Tham số | Gợi ý | Ghi chú |
 | --- | --- | --- |
 | `group.id` | Tên cụ thể theo service, ví dụ `wallet-balance` | Hai service dùng chung group sẽ **chia nhau** message thay vì mỗi bên nhận đủ |
-| `enable.auto.commit` | Tài liệu gợi ý `true`; dữ liệu quan trọng nên `false` và commit sau khi xử lý | Xem pitfall bên dưới |
+| `enable.auto.commit` | Hay được gợi ý `true`; dữ liệu quan trọng nên `false` và commit sau khi xử lý | Xem pitfall bên dưới |
 | `auto.offset.reset` | `latest` hoặc `earliest` | Chỉ áp dụng khi group **chưa có offset đã commit** hoặc offset đã hết hạn |
 | `partition.assignment.strategy` | `CooperativeStickyAssignor` | Rebalance từng phần, không dừng cả group |
 | `fetch.min.bytes` | 1 (latency) / 50.000 (throughput) | Đi kèm `fetch.max.wait.ms` (mặc định 500 ms) |
@@ -243,7 +243,7 @@ Thanh toán: tắt auto-commit, commit sau khi xử lý (ghi idempotent), hoặc
 | Broker | `log.flush.interval.messages` | Mặc định (không ép flush) | Đặt thấp thì bền hơn với giá throughput rất lớn |
 
 :::pitfall[Group nghỉ lâu hơn `offsets.retention.minutes` mất offset và đọc lại hoặc bỏ qua dữ liệu]{level=mid}
-Offset của một group không còn consumer nào bị xoá sau `offsets.retention.minutes` (mặc định 7 ngày). Job batch chạy mỗi tháng, hay service tắt hai tuần, khi chạy lại sẽ áp dụng `auto.offset.reset`: `earliest` xử lý lại cả retention, `latest` âm thầm bỏ qua mọi thứ trong lúc nghỉ. Tăng `offsets.retention.minutes` (tài liệu gợi ý khoảng 1 tháng) và theo dõi các group không hoạt động.
+Offset của một group không còn consumer nào bị xoá sau `offsets.retention.minutes` (mặc định 7 ngày). Job batch chạy mỗi tháng, hay service tắt hai tuần, khi chạy lại sẽ áp dụng `auto.offset.reset`: `earliest` xử lý lại cả retention, `latest` âm thầm bỏ qua mọi thứ trong lúc nghỉ. Tăng `offsets.retention.minutes` (gợi ý hay gặp: khoảng 1 tháng) và theo dõi các group không hoạt động.
 :::
 ::::
 
@@ -555,7 +555,3 @@ Thêm active controller count, request latency produce/fetch, disk và network c
 | dead letter topic | /ded ˈletə ˈtɒpɪk/ | topic chứa message lỗi | "Poison messages go to a dead letter topic after retries." |
 | override | /ˌəʊvəˈraɪd/ | ghi đè | "We keep safe broker defaults and override them per topic." |
 | runbook | /ˈrʌnbʊk/ | tài liệu hướng dẫn xử lý sự cố | "The runbook explains what to do when partitions go under min ISR." |
-
----
-
-*Ghi chép dựa trên khoá Advanced Backend (Ronin Engineer), viết lại theo cách hiểu của mình.*

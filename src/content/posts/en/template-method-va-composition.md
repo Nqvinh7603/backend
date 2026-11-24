@@ -11,7 +11,7 @@ tags: [template-method, composition-over-inheritance, hook-method, spring-transa
 
 > **Design patterns through refactoring** series: [1. Strategy](/en/posts/design-pattern-qua-refactor) · **2. Template Method and composition** · [3. Observer and Spring events](/en/posts/observer-pattern-va-spring-event) · [4. Adapter and Factory](/en/posts/adapter-va-factory-pattern)
 
-[The previous post](/en/posts/design-pattern-qua-refactor) used Strategy to untangle a repeated `if/else`. This one deals with a related smell, several flows with **the same order of steps** that differ in only a few of them, across versions v0, v1 and v2 of an Airbnb-style booking flow (Spring Boot 3, PostgreSQL) from the course's sample code, rewritten in plain Java for JDK 21. Afterwards you can write a safe Template Method, avoid three traps inside Spring, and tell when to switch to composition.
+[The previous post](/en/posts/design-pattern-qua-refactor) used Strategy to untangle a repeated `if/else`. This one deals with a related smell, several flows with **the same order of steps** that differ in only a few of them, across versions v0, v1 and v2 of an Airbnb-style booking flow (Spring Boot 3, PostgreSQL) from a sample codebase, rewritten in plain Java for JDK 21. Afterwards you can write a safe Template Method, avoid three traps inside Spring, and tell when to switch to composition.
 
 Read first: [Abstract classes and interfaces](/en/posts/abstract-class-va-interface).
 
@@ -478,7 +478,3 @@ By default Spring and JTA only roll back on unchecked exceptions. Example damage
 - "That annotation was ignored because the template calls the step through `this`, not through the proxy."
 - "With `@SneakyThrows`, a checked exception escapes without triggering a rollback."
 - "A parameterised test runs the invariant rules against every subclass."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

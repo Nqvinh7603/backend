@@ -325,7 +325,7 @@ The four-step process and how to turn requirements into numbers (DAU, QPS, p99) 
 
 ### Exercise 1: Score options with ideality
 
-*Task (paraphrased):* A booking service must send an event to a notification service. Three options: (a) a synchronous HTTP call inside the transaction, (b) publishing to Kafka after the commit, (c) an outbox table plus a relay. Score benefit / resource / harm and choose.
+*Task:* A booking service must send an event to a notification service. Three options: (a) a synchronous HTTP call inside the transaction, (b) publishing to Kafka after the commit, (c) an outbox table plus a relay. Score benefit / resource / harm and choose.
 
 ::::deep[Solution to Exercise 1: HTTP, Kafka or outbox]
 | Option | Benefit | Resource | Harm | Reason |
@@ -339,7 +339,7 @@ Pick (c) if the notification matters (payment confirmation); (b) can be acceptab
 
 ### Exercise 2: Apply a separation principle
 
-*Task (paraphrased):* A product detail page must (1) read extremely fast at 20,000 QPS and (2) have exact stock when an order is placed. With one model and one table, the two requirements pull in opposite directions. Use a separation principle to resolve it.
+*Task:* A product detail page must (1) read extremely fast at 20,000 QPS and (2) have exact stock when an order is placed. With one model and one table, the two requirements pull in opposite directions. Use a separation principle to resolve it.
 
 ::::deep[Solution to Exercise 2: separate display from ordering]
 Separate between parts and the whole, or on condition:
@@ -428,7 +428,3 @@ For example: "I'd pick X because A and B matter most here; in exchange, C; if QP
 - "I'd default to boring technology here; this isn't where we differentiate."
 - "If traffic grows past ten thousand requests per second, I'd revisit this decision."
 - "Let me be explicit about the downside: we accept eventual consistency on the listing page."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

@@ -11,7 +11,7 @@ tags: [data-modeling, er-diagram, seat-inventory, overbooking, composite-index]
 
 > **Airline booking database** series: **1. Flights, seats and overbooking** · [2. Holding seats under concurrency](/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi) · [3. Bookings, ledger and history](/en/posts/dat-ve-may-bay-booking-ledger-lich-su)
 
-Selling airline tickets packs most of the hard parts of data modelling into one small domain: reference data, a scarce resource people fight over (seats), an odd business rule (selling more seats than exist), money and audit. This post follows the course from v1 to v2, explains why each decision was made, fixes a few mistakes in the original notes, and runs the SQL on PostgreSQL 16 (the MySQL 8.4 differences were run too). [Part 2](/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi) covers holding seats when many people book at once, [part 3](/en/posts/dat-ve-may-bay-booking-ledger-lich-su) covers bookings, tickets, double-entry money and history; the general process is in [The data modeling process](/en/posts/quy-trinh-data-modeling-va-table-template).
+Selling airline tickets packs most of the hard parts of data modelling into one small domain: reference data, a scarce resource people fight over (seats), an odd business rule (selling more seats than exist), money and audit. This post goes from v1 to v2, explains why each decision was made, fixes a few common mistakes, and runs the SQL on PostgreSQL 16 (the MySQL 8.4 differences were run too). [Part 2](/en/posts/dat-ve-may-bay-giu-ghe-dong-thoi) covers holding seats when many people book at once, [part 3](/en/posts/dat-ve-may-bay-booking-ledger-lich-su) covers bookings, tickets, double-entry money and history; the general process is in [The data modeling process](/en/posts/quy-trinh-data-modeling-va-table-template).
 
 Read first: [normalization](/en/posts/database-phan-2), [indexes and EXPLAIN](/en/posts/database-phan-3), [transactions and locking](/en/posts/transaction-isolation-locking).
 
@@ -21,7 +21,7 @@ Read first: [normalization](/en/posts/database-phan-2), [indexes and EXPLAIN](/e
 - Store flight times as absolute instants (`timestamptz`/UTC) and keep the IANA zone on the airport table.
 - Seat inventory: one row per seat (seat selection, contention spread out, no overbooking) or a counter per class (overbooking works, but one hot row). Real airlines combine both.
 - Correct overbooking: `sell_limit = floor(capacity × (1 + rate))`, accept `q` seats when `booked + q ≤ sell_limit`, right in the `UPDATE`'s `WHERE`.
-- Trap #1: the original `booked < total × rate` checks the count **before** adding the new booking, so a group pushes sales past the limit.
+- Trap #1: the common `booked < total × rate` checks the count **before** adding the new booking, so a group pushes sales past the limit.
 - Design indexes from queries: equality columns first, the range column last; PostgreSQL doesn't index foreign keys for you.
 
 **Picture it:** a counter is a standing-room ticket booth that only counts heads; one row per seat is a theatre with a seating chart, where you can pick a seat but can never sell the same seat twice.
@@ -295,7 +295,7 @@ The throughput ceiling of that hot row and how to hold inventory safely in both 
 
 **Key idea:** airlines sell more seats than they have because some passengers never show up (no-shows). The sell limit is `floor(capacity × (1 + rate))`, and you must add the new booking **before** comparing.
 
-The original v1 note: 100-seat aircraft, overbook by 10%, accept a booking if `booked_seats < total_seats * overbook_rate`. That formula is wrong under either reading:
+The v1 brief: 100-seat aircraft, overbook by 10%, accept a booking if `booked_seats < total_seats * overbook_rate`. That formula is wrong under either reading:
 
 - `overbook_rate = 0.1`: the condition becomes `booked < 10`, so you sell only 10 seats on a 100-seat flight.
 - `overbook_rate = 1.1`: the condition becomes `booked < 110`, but it checks the count **before** adding the new booking. With `booked = 109` and a group of 3, it holds and you sell 112, past the 110 limit.
@@ -318,7 +318,7 @@ RETURNING booked;
 
 `sell_limit` is a generated column (the database computes it from other columns), so nobody forgets to apply the formula elsewhere in the code; `CHECK (booked <= sell_limit)` is the last safety net if some UPDATE is written wrong.
 
-:::pitfall[The overbooking formula in the original notes sells the wrong number of seats]{level=mid}
+:::pitfall[The common overbooking formula sells the wrong number of seats]{level=mid}
 `booked_seats < total_seats * overbook_rate` is wrong under both readings: with rate 0.1 a 100-seat flight sells only 10 seats; with rate 1.1 it checks before adding the new booking, so with 109 sold a group of 3 still gets through and the flight is sold to 112, past the 110 limit.
 
 The correct rule is `booked + q ≤ floor(capacity × (1 + rate))`, placed right in the UPDATE's `WHERE` so the check and the write are one atomic operation.
@@ -395,7 +395,7 @@ Design change: `booking_direction.flight_id` is no longer enough; add `booking_s
 
 ### Exercise 2: Design indexes for the booking schema
 
-Task (the index lesson's homework): given five queries, (a) search flights by route and date; (b) free seats on a flight per class; (c) a user's bookings, newest first; (d) the passenger list of a flight; (e) pending-payment bookings that have expired, propose indexes and explain.
+Task: given five queries, (a) search flights by route and date; (b) free seats on a flight per class; (c) a user's bookings, newest first; (d) the passenger list of a flight; (e) pending-payment bookings that have expired, propose indexes and explain.
 
 ::::deep[Solution to Exercise 2: indexes for the five queries]
 | Query | Index |
@@ -411,10 +411,10 @@ Also: index every foreign key that queries go through (PostgreSQL doesn't do it 
 
 ### Exercise 3: Groups and overbooking
 
-Task: a flight has 168 economy seats, a 5% overbooking rate, and 175 sold. A group of 3 books. What happens with the formula from the original notes and with the correct one? Write the SQL.
+Task: a flight has 168 economy seats, a 5% overbooking rate, and 175 sold. A group of 3 books. What happens with the v1 formula and with the correct one? Write the SQL.
 
 ::::deep[Solution to Exercise 3: 175 + 3 against 176]
-`sell_limit = floor(168 × 1.05) = 176`. The original formula read as a 1.05 multiplier checks `175 < 176.4`, which is true, and sells to 178, two over. The correct formula checks `175 + 3 ≤ 176`, which is false: rejected.
+`sell_limit = floor(168 × 1.05) = 176`. The v1 formula read as a 1.05 multiplier checks `175 < 176.4`, which is true, and sells to 178, two over. The correct formula checks `175 + 3 ≤ 176`, which is false: rejected.
 
 The SQL is the UPDATE from section 7 with `:q = 3`, returning 0 rows. Selling part of the group is a product decision (usually not: groups want to travel together).
 ::::
@@ -472,7 +472,7 @@ Columns after a range column can no longer narrow the scan. Verify with EXPLAIN 
 
 ### Senior
 
-:::interview[The original notes accept a booking if booked < total × rate. How do you review that?]{level=senior}
+:::interview[A design accepts a booking if booked < total × rate. How do you review that?]{level=senior}
 **It's wrong under both readings; change it to `booked + q ≤ floor(capacity × (1 + rate))` inside the UPDATE's WHERE.**
 
 - Rate 0.1 sells only 10% of the seats; rate 1.1 compares the count before adding the new booking, so groups push past the limit.
@@ -496,7 +496,3 @@ IATA codes are short, stable and meaningful to people and external systems, so t
 - "The sell limit is a generated column with a CHECK constraint as a safety net."
 - "I design indexes from the queries: equality columns first, the range column last."
 - "On PostgreSQL I index foreign keys explicitly, because unlike InnoDB it doesn't do it for me."
-
----
-
-Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.

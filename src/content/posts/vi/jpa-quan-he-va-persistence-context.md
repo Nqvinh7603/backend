@@ -15,7 +15,7 @@ tags: [jpa, entity-relationships, mapped-by, owning-side, cascade, many-to-many]
 
 :::summary
 - FK đặt ở phía "nhiều"; 1-1 đặt ở bảng phụ thuộc kèm `UNIQUE`; n-n cần bảng trung gian.
-- Owning side = bên giữ FK (`@JoinColumn`/`@JoinTable`); bên có `mappedBy` là inverse side. Slide gọi ngược.
+- Owning side = bên giữ FK (`@JoinColumn`/`@JoinTable`); bên có `mappedBy` là inverse side. Hay bị gọi ngược.
 - Bẫy số 1: chỉ sửa phía `mappedBy` thì FK vẫn `null`. Dùng helper method cập nhật cả hai chiều.
 - Mọi quan hệ để LAZY, fetch có chủ đích khi cần.
 - Cascade `ALL`/`orphanRemoval` chỉ cho composition thật (con không sống thiếu cha); không bao giờ cho `@ManyToMany`.
@@ -35,7 +35,7 @@ Quan hệ trong Java phải khớp với **khoá ngoại** (FK, cột trỏ tớ
 | n-n | Bảng trung gian | Hai cột FK |
 
 ### Owning side và mappedBy
-**Owning side** là bên giữ FK (`@JoinColumn`, `@JoinTable`); Hibernate chỉ nhìn bên này để ghi cột. Bên có **`mappedBy`** là inverse side, chỉ để điều hướng. Slide gọi ngược.
+**Owning side** là bên giữ FK (`@JoinColumn`, `@JoinTable`); Hibernate chỉ nhìn bên này để ghi cột. Bên có **`mappedBy`** là inverse side, chỉ để điều hướng. Hay bị gọi ngược.
 
 ```mermaid
 flowchart TD
@@ -156,14 +156,14 @@ erDiagram
 
 Student - Course bản chất là n-n, nhưng cần lưu thêm ngày đăng ký, thanh toán, tiến độ, nên bảng trung gian thành entity riêng `Enrollment` (cách làm phổ biến).
 
-### 1.3. Owning side và mappedBy (slide nói ngược)
+### 1.3. Owning side và mappedBy (hay bị nói ngược)
 
 **Ý chính:** owning side là entity giữ FK (có `@JoinColumn`, hoặc `@JoinTable` với n-n); Hibernate chỉ nhìn bên này để ghi cột FK. Bên khai báo `mappedBy` là inverse side, chỉ để điều hướng trong Java.
 
 Giá trị của `mappedBy` là **tên field Java** ở entity bên kia, không phải tên cột.
 
 :::pitfall[Thay đổi chỉ ở phía `mappedBy` không được ghi xuống DB]{level=mid}
-Slide mô tả `mappedBy` là "chỉ định entity sở hữu mối quan hệ (entity không có khoá ngoại)". Ý về vị trí FK đúng, nhưng **thuật ngữ bị ngược**: theo đặc tả JPA, bên có `mappedBy` là *inverse side*, bên giữ FK mới là *owning side*.
+Hay gặp mô tả `mappedBy` là "chỉ định entity sở hữu mối quan hệ (entity không có khoá ngoại)". Ý về vị trí FK đúng, nhưng **thuật ngữ bị ngược**: theo đặc tả JPA, bên có `mappedBy` là *inverse side*, bên giữ FK mới là *owning side*.
 
 Nhầm chỗ này sinh bug kinh điển: chỉ gọi `teacher.getCourses().add(course)` mà không `course.setTeacher(teacher)` thì cột `teacher_id` vẫn `null`.
 :::
@@ -209,7 +209,7 @@ public class UserProfile {
 
 - `@JoinColumn(name = "user_id")` ở `UserProfile`: owning side, giữ FK tới `users`. `mappedBy = "user"` ở `User`: inverse side.
 - `CascadeType.ALL`: mọi thao tác trên `User` lan sang `UserProfile`, hợp lý vì profile thuộc về user.
-- Slide dùng `FetchType.EAGER`. Mặc định của `@OneToOne` và `@ManyToOne` đúng là EAGER, nhưng nên **luôn đặt LAZY** rồi fetch khi cần (lý do ở [bài 4 của cụm](/posts/jpa-persistence-context-va-n-plus-1)).
+- Nhiều ví dụ dùng `FetchType.EAGER`. Mặc định của `@OneToOne` và `@ManyToOne` đúng là EAGER, nhưng nên **luôn đặt LAZY** rồi fetch khi cần (lý do ở [bài 4 của cụm](/posts/jpa-persistence-context-va-n-plus-1)).
 - Mẹo senior: với `@MapsId`, `user_profiles.user_id` vừa là PK vừa là FK: không cần cột id, index riêng, và tìm profile bằng `findById(userId)`.
 
 ::::deep[Vì sao phía inverse của @OneToOne vẫn bị load ngay]
@@ -261,7 +261,7 @@ public class Course {
 - **`orphanRemoval = true`** khác `CascadeType.REMOVE`: nó xoá con khi con bị **gỡ khỏi collection**; `REMOVE` chỉ xoá con khi **xoá cha**. Dùng cho composition thật (`Order` - `OrderLine`).
 
 :::tradeoff[Cascade `ALL` vs chỉ `PERSIST`/`MERGE` trên `@OneToMany`]{level=mid}
-Slide dùng `CascadeType.ALL` cho `Teacher.courses`. Nhưng `ALL` gồm cả `REMOVE`: xoá giảng viên là **xoá luôn mọi khoá học**, và nếu course cascade xuống enrollment thì mất luôn dữ liệu học viên.
+Nhiều ví dụ dùng `CascadeType.ALL` cho `Teacher.courses`. Nhưng `ALL` gồm cả `REMOVE`: xoá giảng viên là **xoá luôn mọi khoá học**, và nếu course cascade xuống enrollment thì mất luôn dữ liệu học viên.
 
 Dữ liệu nghiệp vụ quan trọng thường chỉ cascade `PERSIST`/`MERGE`, hoặc không cascade. `ALL` (kèm `orphanRemoval`) chỉ hợp với composition thật, nơi con không tồn tại nếu thiếu cha (`Order` - `OrderLine`).
 :::
@@ -274,7 +274,7 @@ Dữ liệu nghiệp vụ quan trọng thường chỉ cascade `PERSIST`/`MERGE`
 
 **Ý chính:** owning side đặt `@ManyToMany` + `@JoinTable`, bên kia đặt `mappedBy`. Dùng `Set`, không cascade xoá; bảng trung gian cần thêm cột thì đổi sang entity riêng.
 
-Slide lấy ví dụ `User` - `Address` (người ở nhiều địa chỉ, địa chỉ có nhiều người); pet project dùng `Course` - `Tag`.
+Ví dụ kinh điển là `User` - `Address` (người ở nhiều địa chỉ, địa chỉ có nhiều người); pet project dùng `Course` - `Tag`.
 
 ```java
 @Entity
@@ -349,12 +349,12 @@ public class Enrollment {
 
 ## Bài tập
 
-Bài tập khai báo quan hệ của buổi này làm trên schema E-Learning đầy đủ, nên lời giải nằm ở [bài 3, Bài 4](/posts/jpa-anh-xa-e-learning-va-json). Các bài tạo entity, repository và CRUD ở [bài 1](/posts/orm-va-jpa).
+Bài tập khai báo quan hệ làm trên schema E-Learning đầy đủ, nên lời giải nằm ở [bài 3, Bài 4](/posts/jpa-anh-xa-e-learning-va-json). Các bài tạo entity, repository và CRUD ở [bài 1](/posts/orm-va-jpa).
 
-### Đọc thêm từ slide
+### Đọc thêm
 
-::::deep[Ba chủ đề slide gợi ý tự đọc]
-Slide gợi ý tự tìm hiểu entity relationship (mục 1), **Filter** trong Spring (servlet filter chạy trước DispatcherServlet, dùng cho logging, trace id, xác thực) và **Dependency Injection** (xem [IoC và Dependency Injection](/posts/ioc-va-dependency-injection)).
+::::deep[Ba chủ đề nên tự đọc thêm]
+Nên tự tìm hiểu entity relationship (mục 1), **Filter** trong Spring (servlet filter chạy trước DispatcherServlet, dùng cho logging, trace id, xác thực) và **Dependency Injection** (xem [IoC và Dependency Injection](/posts/ioc-va-dependency-injection)).
 ::::
 
 ## Ghi nhớ
@@ -440,7 +440,3 @@ Phía owning có cột FK nên biết ngay. Cách xử lý: dùng `@MapsId` và 
 | composition | /ˌkɑːm.pəˈzɪʃ.ən/ | quan hệ sở hữu (con không sống thiếu cha) | "Cascade ALL only makes sense for true composition." |
 
 Tiếp theo: [ORM và JPA bài 3: ánh xạ schema E-Learning, DTO và vòng lặp JSON](/posts/jpa-anh-xa-e-learning-va-json).
-
----
-
-Ghi chép dựa trên khoá Fundamentals of Backend (Ronin Engineer), viết lại theo cách hiểu của mình.

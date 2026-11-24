@@ -9,7 +9,7 @@ series: backend-advanced
 tags: [elasticsearch, inverted-index, analyzer, doc-values, nested-mapping, full-text-search]
 ---
 
-A homestay search page has to match without diacritics ("nha go da lat" finds "Nhà gỗ Đà Lạt"), filter by guests, amenities, price and a 5 km radius, and sort by distance or relevance, all within a few tens of milliseconds. This post explains how Elasticsearch (ES) stores a document, then redesigns the course project's homestay mapping and fixes what was wrong; I ran every mapping and query on Elasticsearch 8.15.3 (single node, Docker). Afterwards you'll be able to pick the right field type for each need and keep ES in sync with PostgreSQL.
+A homestay search page has to match without diacritics ("nha go da lat" finds "Nhà gỗ Đà Lạt"), filter by guests, amenities, price and a 5 km radius, and sort by distance or relevance, all within a few tens of milliseconds. This post explains how Elasticsearch (ES) stores a document, then redesigns a homestay mapping and fixes what was wrong; I ran every mapping and query on Elasticsearch 8.15.3 (single node, Docker). Afterwards you'll be able to pick the right field type for each need and keep ES in sync with PostgreSQL.
 
 Worth reading first: [Hands-on EXPLAIN ANALYZE in PostgreSQL](/en/posts/explain-analyze-postgres-thuc-hanh) (the part on `LIKE` and `pg_trgm`), to see where text search in a relational database runs out of steam.
 
@@ -119,7 +119,7 @@ Each refresh creates a small segment; refreshing after every document creates th
 
 **Key idea:** each field is stored in the structure that fits its queries: the inverted index for search, doc values for sorting and aggregations, BKD trees for ranges and geo, and `_source` for returning the original JSON.
 
-The course project's diagram, redrawn:
+The architecture of the homestay search page:
 
 ```mermaid
 flowchart LR
@@ -185,9 +185,9 @@ If the content itself has translations (a homestay name in Vietnamese and Englis
 
 ## 5. Designing the homestay mapping
 
-**Key idea:** make the mapping `strict`, pick each type by how the field is used (search, filter, sort, return only), and use one shard for a small index. The course's original mapping gets three things wrong: `float_range` for an average price, an array of objects without `nested`, and 2 shards for a small index.
+**Key idea:** make the mapping `strict`, pick each type by how the field is used (search, filter, sort, return only), and use one shard for a small index. A typical first-draft mapping gets three things wrong: `float_range` for an average price, an array of objects without `nested`, and 2 shards for a small index.
 
-The original gets a lot right: text with a keyword subfield, a normalizer for property type, `geo_point`, images with `index: false`, bulk-loading tips. My rewrite, which I ran:
+That mapping still gets a lot right: text with a keyword subfield, a normalizer for property type, `geo_point`, images with `index: false`, bulk-loading tips. My rewrite, which I ran:
 
 ```json
 PUT homestays_v1
@@ -338,7 +338,7 @@ Result: h1 with a sort value of 2,180 m.
 
 - `must` scores with BM25 (a relevance formula based on term frequency); `filter` only answers yes/no and is cached per segment.
 - `term` on `city` matches because the `lower` normalizer turns both "Đà Lạt" in the query and "da lat" in the data into `da lat`.
-- `geo_distance` uses the `geo_point` BKD tree and computes distance on a sphere, so it isn't distorted like distances measured in Web Mercator (SRID 3857) in the original PostGIS project.
+- `geo_distance` uses the `geo_point` BKD tree and computes distance on a sphere, so it isn't distorted like distances measured in Web Mercator (SRID 3857) with PostGIS.
 - Facets run on doc values: a `terms` aggregation on `type` gives `apartment 1, cabin 1, villa 1`, and `avg` of `nightly_price` is 1,650,000.
 
 :::pitfall[Sorting or aggregating on a `text` field is rejected]{level=junior}
@@ -357,7 +357,7 @@ For "load more" or iterating over many hits, use `search_after` with a unique so
 
 **Key idea:** ES filters candidates and returns a few hundred ids; PostgreSQL checks daily availability for exactly those ids and locks the room when booking.
 
-The original project joins `homestay_availability` (one row per night) to keep only homestays free every night. That calendar changes with every booking, and every change means reindexing the document (with `nested`, the whole tree). You can put coarser data in ES (fully booked date spans as `date_range`) to prune, as long as the final check happens in the database.
+A common approach joins `homestay_availability` (one row per night) to keep only homestays free every night. That calendar changes with every booking, and every change means reindexing the document (with `nested`, the whole tree). You can put coarser data in ES (fully booked date spans as `date_range`) to prune, as long as the final check happens in the database.
 
 ## 7. Syncing from PostgreSQL
 
@@ -381,7 +381,7 @@ To change the mapping: create `homestays_v2`, reindex (`_reindex` or re-run the 
 :::
 
 ::::deep[Initial load of millions of documents with `_bulk`]
-For the first load (like the course's data-generation script), Elastic's docs recommend:
+For the first load (like a data-generation script), Elastic's docs recommend:
 
 - Use `_bulk` with batches of a few MB to a few tens of MB, growing the size until throughput stops improving.
 - Set `refresh_interval: -1` and `number_of_replicas: 0` during the load, then restore them.
@@ -427,11 +427,11 @@ Task: the query "homestay with a room for 4 guests with a double bed" returns a 
 Fix: change `rooms` to `nested` and use a `nested` query. Since you can't change a field type in place, create `homestays_v2` with the new mapping, reindex and switch the alias. If this is the only filter you need, precompute a `room_types` `keyword` field holding `"double:2", "bunk:4"` and filter with `term` on `"double:4"`.
 ::::
 
-### Exercise 3: Review the original mapping
+### Exercise 3: Review a mapping
 
 Task: a mapping has `avg_price` as `float_range`, `host` as an object containing a `languages` array, 2 primary shards for 200,000 documents, and `title` as `text` with `fields.keyword`. Point out the problems.
 
-::::deep[Solution to Exercise 3: four points in the original mapping]
+::::deep[Solution to Exercise 3: four points in the mapping]
 - `avg_price` is a single number, so it should be `scaled_float` or a `long` in the smallest unit; otherwise you can't sort or aggregate on it.
 - `host` is a single object, so `object` is enough. `languages` is an array of plain values (`keyword`), not of objects, so it doesn't need `nested` either; `nested` is only for arrays of objects when you query several fields of the same element.
 - 200,000 documents is a few GB: 1 primary shard (plus replicas) fits the 10–50 GB per shard guideline.
@@ -538,7 +538,3 @@ Availability changes with every booking, each change means reindexing the docume
 - [Elasticsearch: Numeric field types](https://www.elastic.co/docs/reference/elasticsearch/mapping-reference/number)
 - [Elasticsearch: Size your shards](https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/size-shards)
 - [Elasticsearch: Tune for indexing speed](https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/indexing-speed)
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

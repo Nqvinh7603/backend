@@ -11,7 +11,7 @@ tags: [adapter-pattern, abstract-factory, money-rounding, lombok, spring-depende
 
 > **Design patterns through refactoring** series: [1. Strategy](/en/posts/design-pattern-qua-refactor) · [2. Template Method and composition](/en/posts/template-method-va-composition) · [3. Observer and Spring events](/en/posts/observer-pattern-va-spring-event) · **4. Adapter and Factory**
 
-When you integrate with the outside world, **Adapter** keeps a third-party SDK's details out of your business code, and **Factory** creates or picks the right implementation. This post reviews two pieces of the course's sample code (an adapter converting USD to VND with four bugs in one line, and a "factory" that is misnamed and never actually injected) and rewrites them properly (JDK 21, Lombok 1.18.42). The Spring parts build on [IoC and Dependency Injection](/en/posts/ioc-va-dependency-injection); the booking flow in section 2 is explained in [part 2: Template Method](/en/posts/template-method-va-composition).
+When you integrate with the outside world, **Adapter** keeps a third-party SDK's details out of your business code, and **Factory** creates or picks the right implementation. This post reviews two typical pieces of sample code (an adapter converting USD to VND with four bugs in one line, and a "factory" that is misnamed and never actually injected) and rewrites them properly (JDK 21, Lombok 1.18.42). The Spring parts build on [IoC and Dependency Injection](/en/posts/ioc-va-dependency-injection); the booking flow in section 2 is explained in [part 2: Template Method](/en/posts/template-method-va-composition).
 
 :::summary
 - An adapter **translates the third party's whole vocabulary** into yours: types, units, error codes, exceptions. Not just a method rename.
@@ -434,7 +434,7 @@ When several beans match, Spring tries `@Primary`, then `@Qualifier`, then match
 - **Inversion of Control**: the framework calls your code instead of you calling a library ("don't call us, we'll call you"). Template Method in [part 2](/en/posts/template-method-va-composition) is IoC at the level of one class; Spring is IoC at the level of the whole application.
 - **Dependency Injection**: one concrete way to apply IoC to creating and wiring dependencies: the container assembles objects (beans) and hands them to you.
 
-::::deep[The course's two pictures: pizza and a bike]
+::::deep[Two memorable pictures: pizza and a bike]
 - **Dependency Inversion**: a boss wants pizza. Without inversion, the boss depends directly on each concrete pizza (meat, vegan, cheese). With inversion, the boss depends only on "the pizza staff" (an interface), and the concrete pizzas implement it.
 - **Dependency Injection**: building a bike yourself means buying each part from a different shop and assembling it, which is painful. With DI you tell a factory (the IoC container) which bike you want, it assembles it (a bean) and delivers it to you.
 ::::
@@ -562,7 +562,3 @@ Facade sits in front of a complex subsystem. Decorator adds retry, logging, cach
 - "An abstract factory guarantees the URL builder and the verifier come from the same provider."
 - "With Lombok's RequiredArgsConstructor, a dependency that isn't final simply never gets injected."
 - "I'd rather inject a registry by interface than rely on parameter names to resolve ambiguous beans."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

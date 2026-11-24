@@ -1,6 +1,6 @@
 ---
 title: "Communication in system design, part 2: Kafka or RabbitMQ, real-time push and a fraud detection case study"
-description: "Choosing Kafka or RabbitMQ for asynchronous communication (fixing what the slides leave out), four ways for a server to push data to clients (polling, long polling, SSE, WebSocket), MQTT for millions of devices and order books, QUIC stated correctly, and a full case study: designing a payment fraud detection system in 45 minutes."
+description: "Choosing Kafka or RabbitMQ for asynchronous communication (filling in what usually gets left out), four ways for a server to push data to clients (polling, long polling, SSE, WebSocket), MQTT for millions of devices and order books, QUIC stated correctly, and a full case study: designing a payment fraud detection system in 45 minutes."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -15,7 +15,7 @@ Part 1 covered synchronous calls between backends. This part takes the other two
 
 :::summary
 - Kafka is an **event streaming platform**: high throughput, keeps messages for replay, scales by partition. RabbitMQ is a **message broker**: flexible routing, TTL, delays, deletes messages once processed.
-- Kafka **does** have exactly-once within Kafka (idempotent producer + transactions), which the slide leaves out.
+- Kafka **does** have exactly-once within Kafka (idempotent producer + transactions), which often gets left out.
 - Server-to-client push: polling < long polling < SSE (one-way) < WebSocket (two-way). Pick the simplest one that's enough.
 - Broadcasting to millions of devices: an MQTT broker with topics and QoS; browsers speak MQTT over WebSocket.
 - QUIC runs over UDP and retransmits its own packets, so one lost packet only blocks one stream.
@@ -82,7 +82,7 @@ flowchart TD
 - Risk API times out? → Let small payments through; challenge or block large ones.
 ### Common mistakes
 - Thinking scaling WebSockets just means adding machines.
-- Saying Kafka has no exactly-once, as the slide's table implies.
+- Saying Kafka has no exactly-once, as many comparison tables still imply.
 - Saying QUIC "retransmits lost TCP packets": QUIC runs on UDP.
 ::::
 
@@ -102,11 +102,11 @@ flowchart TD
 
 Why you'd use a broker at all, the problems synchronous calls can't solve, and how to choose between database-as-queue, Redis, RabbitMQ and Kafka are in [message brokers and how to choose one](/en/posts/message-broker-va-cach-chon). Why Kafka is fast is in [why Kafka is fast and durable](/en/posts/kafka-vi-sao-nhanh-va-ben).
 
-:::pitfall[The slide's comparison misses two important points]{level=mid}
+:::pitfall[The usual Kafka vs RabbitMQ comparison misses two important points]{level=mid}
 - **Kafka has exactly-once.** The idempotent producer (on by default since Kafka 3.0) prevents duplicates on retry; transactions let you read, process, write and commit offsets as one unit. But only **within Kafka**: writing to a database or calling an external API still needs an idempotent consumer.
 - **RabbitMQ can keep messages now too.** RabbitMQ Streams (since 3.9) is an append-only, replayable log like Kafka. Quorum queues replace mirrored queues for durability.
 
-The slide's throughput figures (Kafka ~10M, RabbitMQ ~500K messages/second) are orders of magnitude for a whole cluster under favourable conditions, not per-node numbers.
+The commonly quoted throughput figures (Kafka ~10M, RabbitMQ ~500K messages/second) are orders of magnitude for a whole cluster under favourable conditions, not per-node numbers.
 :::
 
 ## 2. Servers pushing data to clients
@@ -177,7 +177,7 @@ An **order book** (an exchange's list of buy and sell orders) changes hundreds o
 - **Weaknesses:** UDP isn't as optimized by routers and operating systems as TCP (some corporate networks still block UDP); per-packet encryption costs more CPU.
 
 :::pitfall[QUIC doesn't "resend lost TCP packets"]{level=mid}
-The slide lists QUIC's reliability benefit as "resending lost TCP packets". QUIC doesn't use TCP. It numbers its own packets, detects loss itself and resends **the affected stream's data** in new QUIC packets, right on top of UDP. Because retransmission is handled per stream, one lost packet only slows that stream, unlike TCP, which makes everything behind it wait.
+You often see QUIC's reliability benefit described as "resending lost TCP packets". QUIC doesn't use TCP. It numbers its own packets, detects loss itself and resends **the affected stream's data** in new QUIC packets, right on top of UDP. Because retransmission is handled per stream, one lost packet only slows that stream, unlike TCP, which makes everything behind it wait.
 :::
 
 The HTTP/1.1, 2 and 3 comparison is in the [web and HTTP](/en/posts/web-va-rest-api) post.
@@ -186,7 +186,7 @@ The HTTP/1.1, 2 and 3 comparison is in the [web and HTTP](/en/posts/web-va-rest-
 
 **Key idea:** score risk **synchronously** in the payment path with a tight time budget, and compute features, learn from feedback and run investigations **asynchronously** through Kafka. The hardest decision is whether to let payments through or block them when scoring fails.
 
-The slide leaves only a title for this practice section. Below is my own solution, following the four steps.
+Below is a solution following the four steps.
 
 **Requirements.**
 
@@ -266,7 +266,7 @@ Metrics to watch in production: block rate, REVIEW rate, fraud that slipped thro
 
 ### Exercise 1: Choosing a push mechanism for three situations
 
-**Task (my own):** choose polling, long polling, SSE, WebSocket or MQTT, and explain: (a) an unread-notification count on a website; (b) a document edited by many people at once; (c) a live football score for 1 million viewers in an app.
+**Task:** choose polling, long polling, SSE, WebSocket or MQTT, and explain: (a) an unread-notification count on a website; (b) a document edited by many people at once; (c) a live football score for 1 million viewers in an app.
 
 ::::deep[Solution to exercise 1]
 - **(a) SSE**, or polling every 30–60 seconds for maximum simplicity. The data is one-way and small, and a few seconds of delay is fine. SSE passes through any proxy and reconnects on its own.
@@ -350,7 +350,3 @@ The rest (complex features, long windows) is fine to compute in the stream, sinc
 - "Scoring sits on the payment path with a 100-millisecond deadline."
 - "If scoring times out, we fail open for small amounts and step up authentication for large ones."
 - "New rules run in shadow mode before they're allowed to block."
-
----
-
-Notes based on the System Design course (Ronin Engineer), rewritten in my own words.

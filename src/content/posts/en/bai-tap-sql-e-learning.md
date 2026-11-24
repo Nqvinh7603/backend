@@ -11,7 +11,7 @@ tags: [e-learning-schema, left-join, fan-out, window-functions, schema-review, c
 
 > **Backend practice** series: [1. Requirements and data design](/en/posts/pet-project-thuc-hanh) · [2. APIs and overbooking](/en/posts/pet-project-api-va-trien-khai) · [3. Interview review](/en/posts/pet-project-thuc-hanh-phan-2) · [4. Recursion and sorting](/en/posts/bai-tap-de-quy-va-sap-xep) · [5. SQL exercises](/en/posts/bai-tap-sql-join-group-by) · **6. SQL on the E-Learning database**
 
-This post solves the 9 SQL questions from the second practice session on the **real schema** of the E-Learning pet project (an online-course platform: teachers, courses, chapters, lessons, learners who enrol, rate and progress lesson by lesson), then reviews that schema like a pull request. An earlier version used a made-up schema because the slide only shows the diagram as an image; the real one changes the answers a lot: teachers and admins are separate tables, ratings sit on the enrolment table, and progress uses `START/PROCESSING/DONE`. Read the review of joins, GROUP BY/HAVING and evaluation order in [part 5](/en/posts/bai-tap-sql-join-group-by) first, and write each query yourself before opening the solution.
+This post solves 9 SQL questions on the **real schema** of the E-Learning pet project (an online-course platform: teachers, courses, chapters, lessons, learners who enrol, rate and progress lesson by lesson), then reviews that schema like a pull request. The real schema shapes the answers a lot: teachers and admins are separate tables, ratings sit on the enrolment table, and progress uses `START/PROCESSING/DONE`. Read the review of joins, GROUP BY/HAVING and evaluation order in [part 5](/en/posts/bai-tap-sql-join-group-by) first, and write each query yourself before opening the solution.
 
 :::summary
 - A rating belongs to the enrolment (`user_course`), not to `course`; per-lesson progress lives in `user_course_lesson`.
@@ -110,10 +110,10 @@ The schema is fine for learning JOINs, but as a real PR it needs changes.
 
 **Key idea:** learners, teachers and admins are three separate tables; the enrolment `user_course` holds the rating, and per-lesson progress lives in `user_course_lesson`. A lesson belongs to a course through its chapter (`lesson → chapter → course`); `lesson` has no `course_id`.
 
-I transcribed the physical diagram from the slide image, switched table names to snake_case and kept every column. The step-by-step ERD design for this system is in [Databases: ERD, joins, GROUP BY — Exercise 1](/en/posts/database-erd-join-group-by), and the ORM/JPA side of the same schema is in the [ORM and JPA](/en/posts/orm-va-jpa) series. This post sticks to SQL.
+The schema below follows the system's physical diagram, with table names switched to snake_case and every column kept. The step-by-step ERD design for this system is in [Databases: ERD, joins, GROUP BY — Exercise 1](/en/posts/database-erd-join-group-by), and the ORM/JPA side of the same schema is in the [ORM and JPA](/en/posts/orm-va-jpa) series. This post sticks to SQL.
 
 ```sql
--- Learners (the User table on the slide). Teachers and admins are SEPARATE tables, not roles.
+-- Learners (the User table in the diagram). Teachers and admins are SEPARATE tables, not roles.
 user(id PK, username UNIQUE, password, status, nickname, created_date, updated_date)
 full_name(id PK, first_name, mid_name, last_name, status, created_date, updated_date,
           user_id FK -> user)                          -- 1-1 with user
@@ -150,10 +150,10 @@ From the questions' wording to columns:
 - "Locked account" → `user.status = 'INACTIVE'`.
 - "Course currently taught" → `course.status = 'ACTIVE'`.
 
-:::pitfall[The slide's E-Learning diagram has typos and contradicts itself on Teacher–Course]{level=junior}
-The physical diagram says `Tearcher`, `tearcher_id`, `User_Course_Lession` and lesson type `SLICE`; they should be `Teacher`, `teacher_id`, `User_Course_Lesson` and `SLIDE`. Typos in names are not harmless: once in production, renaming means a migration with downtime or a period of supporting both names.
+:::pitfall[A common E-Learning diagram has typos and contradicts itself on Teacher–Course]{level=junior}
+A common physical diagram says `Tearcher`, `tearcher_id`, `User_Course_Lession` and lesson type `SLICE`; they should be `Teacher`, `teacher_id`, `User_Course_Lesson` and `SLIDE`. Typos in names are not harmless: copied as-is into production, renaming means a migration with downtime or a period of supporting both names.
 
-The Chen diagram in the review section draws Course–Teacher as **N–M**, while the physical diagram has `course.teacher_id`, which is **1–N** (one teacher per course). The two levels of design must agree; if a course can have several instructors, you need a `course_teacher` join table.
+The Chen diagram of the same system draws Course–Teacher as **N–M**, while the physical diagram has `course.teacher_id`, which is **1–N** (one teacher per course). The two levels of design must agree; if a course can have several instructors, you need a `course_teacher` join table.
 :::
 
 ## Exercises
@@ -418,9 +418,9 @@ Options:
 - Add `course_id` to `lesson` with a UNIQUE `(id, course_id)`, so a composite foreign key `(lesson_id, course_id) → lesson(id, course_id)` can enforce it.
 :::
 
-### Exercise 2 (my own): review the schema like a pull request
+### Exercise 2: review the schema like a pull request
 
-**Task (my own):** read the E-Learning schema from section 1 as if it were a design PR, list the problems and propose something better.
+**Task:** read the E-Learning schema from section 1 as if it were a design PR, list the problems and propose something better.
 
 The schema is fine for practising joins, but as a real PR I would comment:
 
@@ -432,7 +432,7 @@ The schema is fine for practising joins, but as a real PR I would comment:
 6. **`course.name varchar(50)`** is too short for real course titles.
 
 :::tradeoff[E-Learning accounts: separate user/teacher/admin tables or one account table with roles]{level=senior}
-**Three separate tables** (as on the slide): each type gets its own columns without NULL-filled ones, and the foreign key `course.teacher_id → teacher` guarantees the instructor is a teacher. The cost: duplicated login columns, one person can't both learn and teach with one account, usernames can collide across tables, and login checks several places.
+**Three separate tables** (as in the schema above): each type gets its own columns without NULL-filled ones, and the foreign key `course.teacher_id → teacher` guarantees the instructor is a teacher. The cost: duplicated login columns, one person can't both learn and teach with one account, usernames can collide across tables, and login checks several places.
 
 **One `account` table plus a `role`** (or an `account_role` table if a person can hold several roles): login, authorisation and account locking live in one place, which maps neatly onto Spring Security. The cost: a foreign key can't check "teacher_id must have the TEACHER role"; you check it in the service, or add a profile table such as `teacher_profile(account_id PK/FK, bio, ...)` for the foreign key to point at. Real systems usually go with the second option plus role-specific profile tables.
 :::
@@ -560,7 +560,7 @@ An application bug can record progress on a course-A lesson against a course-B e
 The reason to keep `course_id` here at all is the foreign key to the enrolment `(user_id, course_id)`, which guarantees progress is only recorded for enrolled learners.
 :::
 
-:::interview[Would you split user, teacher and admin into three tables as the slide's E-Learning schema does?]{level=senior}
+:::interview[Would you split user, teacher and admin into three tables as the E-Learning schema above does?]{level=senior}
 **Usually not: I'd use one `account` table with a role, plus role-specific profile tables when needed.**
 
 Three tables duplicate the login columns, one person can't both learn and teach with one account, usernames can collide across tables, and the login flow looks in several places. One `account` table with a role (or an `account_role` table) puts authentication and authorisation in one place; `teacher_profile` holds teacher-specific data. The cost: a foreign key pointing straight at `account` can't check "the instructor has the TEACHER role", so either point it at `teacher_profile` or check it in the service.
@@ -585,7 +585,3 @@ Three tables duplicate the login columns, one person can't both learn and teach 
 - "`LIMIT 5` cuts through ties; if ties matter, I use `DENSE_RANK` and filter on the rank."
 - "The requirement is ambiguous, so let me state my interpretation before I write the query."
 - "In MySQL I always declare foreign keys at table level, because inline `REFERENCES` is silently ignored."
-
----
-
-*Notes based on the Fundamentals of Backend course (Ronin Engineer), rewritten in my own words.*

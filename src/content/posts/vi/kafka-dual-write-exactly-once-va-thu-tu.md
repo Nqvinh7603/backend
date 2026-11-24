@@ -172,7 +172,7 @@ flowchart LR
 - **Aggregation flow** (topic A → stage 0 → topic B): đọc từ Kafka, ghi ra Kafka. Kafka transaction lo được: ghi output và commit offset input trong cùng một transaction, consumer phía sau đọc với `isolation.level=read_committed`.
 - **Sink flow** (topic B → stage 1 → DB): có side effect ngoài Kafka. Kafka transaction không phủ được. Đây là trường hợp phổ biến.
 
-Với sink flow, công thức là: **exactly-once = at-least-once (không mất) + consumer idempotent (bỏ trùng)**. Slide viết "at-least-once + at-most-once"; cách nói chính xác hơn là không mất ở mọi chặng, và mỗi lần xử lý lặp lại không tạo thêm tác dụng.
+Với sink flow, công thức là: **exactly-once = at-least-once (không mất) + consumer idempotent (bỏ trùng)**. Hay gặp cách viết "at-least-once + at-most-once"; cách nói chính xác hơn là không mất ở mọi chặng, và mỗi lần xử lý lặp lại không tạo thêm tác dụng.
 
 ::::deep[Kafka transaction cho luồng consume-transform-produce]
 ```java
@@ -202,7 +202,7 @@ while (running) {
 
 **Ý chính:** producer mất message khi gửi lỗi mạng mà không retry, hoặc leader chết trước khi follower kịp chép. Sửa bằng retry, `acks=all` và idempotence.
 
-- `retries`: slide khuyên 30. Từ Kafka 2.1 mặc định là `Integer.MAX_VALUE`, và thời gian retry thật sự bị chặn bởi `delivery.timeout.ms` (mặc định 120 giây). Chỉnh cái sau thay vì đếm số lần.
+- `retries`: hay được khuyên đặt 30. Từ Kafka 2.1 mặc định là `Integer.MAX_VALUE`, và thời gian retry thật sự bị chặn bởi `delivery.timeout.ms` (mặc định 120 giây). Chỉnh cái sau thay vì đếm số lần.
 - `acks=all`: leader chỉ xác nhận khi mọi replica trong ISR đã có record. Đi cùng `min.insync.replicas=2` với RF 3.
 - `enable.idempotence=true` (mặc định từ 3.0): broker bỏ bản trùng do retry và giữ thứ tự trong partition.
 
@@ -210,7 +210,7 @@ while (running) {
 
 **Ý chính:** consumer mất message khi commit trước khi xử lý xong, hoặc mỗi lần khởi động dùng group mới. Commit sau khi xử lý, và giữ `group.id` cố định.
 
-Slide khuyên bật auto-commit. Điều đó chỉ đúng khi xử lý chạy đồng bộ trong vòng poll: auto-commit chỉ commit offset của batch trước ở lần `poll()` kế tiếp. Nếu bạn giao record cho thread khác rồi poll tiếp, auto-commit sẽ commit record chưa xử lý xong. Spring Kafka mặc định tắt auto-commit và để container commit sau listener (xem [bài cấu hình](/posts/cau-hinh-kafka-theo-muc-tieu)).
+Hay gặp lời khuyên bật auto-commit. Điều đó chỉ đúng khi xử lý chạy đồng bộ trong vòng poll: auto-commit chỉ commit offset của batch trước ở lần `poll()` kế tiếp. Nếu bạn giao record cho thread khác rồi poll tiếp, auto-commit sẽ commit record chưa xử lý xong. Spring Kafka mặc định tắt auto-commit và để container commit sau listener (xem [bài cấu hình](/posts/cau-hinh-kafka-theo-muc-tieu)).
 
 ### 4.3. Consumer idempotent
 
@@ -257,7 +257,7 @@ Xử lý tuần tự cả partition là đơn giản nhất nhưng throughput b�
 
 **Ý chính:** Kafka là đường một chiều; muốn hỏi-đáp phải thêm topic reply, id để ghép cặp và chỗ chờ kết quả. Có làm được, nhưng thường không nên.
 
-Phần slide về chủ đề này đi qua: topic request và topic reply riêng; `message_id` và `original_message_id` để ghép; nơi giữ reply cục bộ (Guava cache có TTL) với polling hoặc callback `CompletableFuture`; vấn đề nhiều instance (mỗi instance một group thì tốn, chung group thì reply về nhầm instance); kho reply dùng chung (Redis), gửi reply vào partition cố định, và "return address" (đính địa chỉ của requestor để replier gọi HTTP về). Lời khuyên cuối của slide đáng nhớ: nếu buộc phải làm, đóng gói phần client thành thư viện dùng chung.
+Một thiết kế request-reply đầy đủ gồm: topic request và topic reply riêng; `message_id` và `original_message_id` để ghép; nơi giữ reply cục bộ (Guava cache có TTL) với polling hoặc callback `CompletableFuture`; vấn đề nhiều instance (mỗi instance một group thì tốn, chung group thì reply về nhầm instance); kho reply dùng chung (Redis), gửi reply vào partition cố định, và "return address" (đính địa chỉ của requestor để replier gọi HTTP về). Lời khuyên đáng nhớ: nếu buộc phải làm, đóng gói phần client thành thư viện dùng chung.
 
 ## Bài tập
 
@@ -367,7 +367,3 @@ CDC trên bảng hợp cho đồng bộ dữ liệu nội bộ (search, warehous
 | partial order | /ˈpɑːʃl ˈɔːdə/ | thứ tự từng phần | "We only need a partial order per account, not a global one." |
 | total order | /ˈtəʊtl ˈɔːdə/ | thứ tự toàn phần | "Total order means one partition and no parallelism." |
 | deduplicate | /diːˈdjuːplɪkeɪt/ | bỏ bản trùng | "We deduplicate with a unique constraint on the request ID." |
-
----
-
-*Ghi chép dựa trên khoá Advanced Backend (Ronin Engineer), viết lại theo cách hiểu của mình.*

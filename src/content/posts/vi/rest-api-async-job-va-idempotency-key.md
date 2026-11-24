@@ -123,7 +123,7 @@ Admin bấm "Xuất Excel" danh sách sản phẩm; với khách lớn, file kho
 3. `GET /v1/jobs/001/result` → `302/303` tới **presigned URL** của object storage (S3, MinIO, GCS), hạn ví dụ 15 phút. File không đi qua app server.
 
 :::pitfall[API tạo job không được là GET]{level=mid}
-Slide tạo job bằng `GET /products/jobs/export?name=pen`. GET phải safe: crawler, prefetch của trình duyệt, link preview trong Slack, retry tự động của proxy đều được gọi lại GET, mỗi lần là một job nặng mới. Tạo job là tạo resource: dùng `POST` trả `202 Accepted` + `Location`. Chống bấm hai lần bằng Idempotency-Key, hoặc dedupe theo (user, loại export, hash bộ lọc) khi job cũ còn chạy.
+Lỗi hay gặp: tạo job bằng `GET /products/jobs/export?name=pen`. GET phải safe: crawler, prefetch của trình duyệt, link preview trong Slack, retry tự động của proxy đều được gọi lại GET, mỗi lần là một job nặng mới. Tạo job là tạo resource: dùng `POST` trả `202 Accepted` + `Location`. Chống bấm hai lần bằng Idempotency-Key, hoặc dedupe theo (user, loại export, hash bộ lọc) khi job cũ còn chạy.
 :::
 
 Worker đọc và ghi theo **luồng** (stream: xử lý từng dòng rồi bỏ, không gom vào RAM), nên bộ nhớ không đổi dù file to cỡ nào.
@@ -242,9 +242,9 @@ static boolean verify(byte[] secret, String header, String rawBody, long nowEpoc
 
 Client gọi `POST /payment-service/v1/payments`. Server trừ tiền xong thì kết nối đứt, client nhận timeout và retry. Hoặc người dùng bấm "Thanh toán" hai lần, hoặc kẻ tấn công bắt request và gửi lại (replay).
 
-Lời giải của khoá học: client sinh **Idempotency-Key** (UUID) cho mỗi *thao tác*, gửi trong header. Server lưu key vào cột có **UNIQUE constraint**; request thứ hai cùng key bị DB từ chối ("Duplicated!").
+Lời giải cơ bản: client sinh **Idempotency-Key** (UUID) cho mỗi *thao tác*, gửi trong header. Server lưu key vào cột có **UNIQUE constraint**; request thứ hai cùng key bị DB từ chối ("Duplicated!").
 
-### 2.2. Những gì lời giải gốc còn thiếu
+### 2.2. Những gì lời giải cơ bản còn thiếu
 
 **Ý chính:** UNIQUE constraint chỉ chặn bản ghi thứ hai. API idempotent đầy đủ còn phải trả lời sáu câu dưới đây.
 
@@ -282,7 +282,7 @@ API thanh toán công khai thường bắt buộc header `Idempotency-Key` cho P
 
 **Ý chính:** envelope (lớp bọc chung `meta` + `data`) cho mọi response cùng một hình dạng. Mã lỗi 6 chữ số chỉ có ích khi 3 chữ số đầu luôn bằng HTTP status thật.
 
-Template của khoá học:
+Một template hay gặp:
 
 ```json
 {
@@ -301,7 +301,7 @@ Template của khoá học:
 Lỗi nghiệp vụ: `meta.code = "400001"`, `type = "INSUFFICIENT_DEBIT_AMOUNT"`, `data = null`. **Mã 6 chữ số = HTTP status (3 chữ số) + số thứ tự nghiệp vụ (3 chữ số)**: nhìn `404003` biết ngay nhóm "không tìm thấy". `type` là hằng số ổn định để client `switch`; `message` cho người đọc, có thể đổi.
 
 :::pitfall[Mã nghiệp vụ và HTTP status phải khớp nhau]{level=mid}
-Template gốc ghi "Status Code: 401" cho lỗi mã `400001`, và có dòng mã `401000` mô tả "tài khoản ghi có bị khoá", không khớp tên `type`. Client xử lý theo status (retry, đăng xuất khi `401`) sẽ làm sai. Quy tắc: 3 chữ số đầu của `code` luôn bằng HTTP status thật; "tài khoản bị khoá" là `403` hoặc `422`, không phải `401` (401 là chưa xác thực). Kiểm bằng test tự động: assert status khớp prefix của `meta.code`.
+Lỗi hay gặp: template ghi "Status Code: 401" cho lỗi mã `400001`, và có dòng mã `401000` mô tả "tài khoản ghi có bị khoá", không khớp tên `type`. Client xử lý theo status (retry, đăng xuất khi `401`) sẽ làm sai. Quy tắc: 3 chữ số đầu của `code` luôn bằng HTTP status thật; "tài khoản bị khoá" là `403` hoặc `422`, không phải `401` (401 là chưa xác thực). Kiểm bằng test tự động: assert status khớp prefix của `meta.code`.
 :::
 
 :::tradeoff[Envelope meta/data riêng hay chuẩn RFC 9457 Problem Details]{level=senior}
@@ -321,7 +321,7 @@ Template gốc ghi "Status Code: 401" cho lỗi mã `400001`, và có dòng mã 
 - Bảng field: **Parameter | Type | Required | Default | Description**.
 - Bảng lỗi: **HTTP status | code | type | description**, ví dụ `422 | 422001 | INSUFFICIENT_DEBIT_AMOUNT | Số dư tài khoản ghi nợ không đủ`.
 
-Template gốc có hai lỗi copy-paste (tham số phân trang trên một `POST`, cURL lấy từ API khác). Chống bằng OpenAPI và chạy cURL mẫu trong CI.
+Template hay dính hai lỗi copy-paste (tham số phân trang trên một `POST`, cURL lấy từ API khác). Chống bằng OpenAPI và chạy cURL mẫu trong CI.
 
 ::::deep[Template mẫu cho endpoint "Make payment" và lỗi copy-paste]
 | Mục | Nội dung |
@@ -337,7 +337,7 @@ Template gốc có hai lỗi copy-paste (tham số phân trang trên một `POST
 Ví dụ Description tốt cho `amount`: "integer, đơn vị nhỏ nhất của tiền tệ (VND không có phần lẻ), > 0, ≤ 500.000.000; ví dụ `150000`".
 
 :::pitfall[Tài liệu copy-paste tự mâu thuẫn với chính nó]{level=mid}
-Template của khoá học có hai dấu vết copy-paste: tham số `page`/`size` trong spec của API `POST` tạo thanh toán, và cURL mẫu lấy từ API export khác hẳn. Người tích hợp không biết tin phần nào. Cách chống: sinh phần cơ học (URL, method, schema) từ OpenAPI, chỉ viết tay phần nghiệp vụ; chạy cURL mẫu trong CI (hoặc sinh từ test như Spring REST Docs); review tài liệu cùng PR với code.
+Một template hay gặp có hai dấu vết copy-paste: tham số `page`/`size` trong spec của API `POST` tạo thanh toán, và cURL mẫu lấy từ API export khác hẳn. Người tích hợp không biết tin phần nào. Cách chống: sinh phần cơ học (URL, method, schema) từ OpenAPI, chỉ viết tay phần nghiệp vụ; chạy cURL mẫu trong CI (hoặc sinh từ test như Spring REST Docs); review tài liệu cùng PR với code.
 :::
 ::::
 
@@ -488,7 +488,3 @@ Trả 200 cho lỗi làm hỏng retry, cache, alert dựa trên status. Nếu d�
 | person in charge (PIC) | /ˈpɜːr.sən ɪn tʃɑːrdʒ/ | người chịu trách nhiệm | "The API map lists the person in charge of each endpoint." |
 | lease | /liːs/ | quyền giữ việc có thời hạn | "A worker holds a lease on the job and renews it while it runs." |
 | out of memory (OOM) | /aʊt əv ˈmem.ər.i/ | hết bộ nhớ | "Loading the whole result set into a list caused an out-of-memory error." |
-
----
-
-Ghi chép dựa trên khoá Advanced Backend (Ronin Engineer), viết lại theo cách hiểu của mình.

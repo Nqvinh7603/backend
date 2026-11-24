@@ -267,12 +267,11 @@ static int countIterative(Category root) {
 
 ### Exercise 1: Recursion
 
-**Task (paraphrased):** Use recursion to (a) compute 2ⁿ, (b) compute xⁿ, (c) compute 1 + 2 + ... + n, (d) sum the even numbers in an integer array, (e) check whether an array is symmetric, (f) reverse a string.
+**Task:** Use recursion to (a) compute 2ⁿ, (b) compute xⁿ, (c) compute 1 + 2 + ... + n, (d) sum the even numbers in an integer array, (e) check whether an array is symmetric, (f) reverse a string.
 
 The general recipe: a **base case** plus a **step that shrinks the problem** into a smaller instance of itself.
 
 - (b) Fast exponentiation is O(log n) instead of O(n); (c) real code uses n(n+1)/2; (f) the string-concatenation version is O(n²), the two-pointer one O(n).
-- The model answer in the slides calls a `pow2` function that is never defined; the version below is complete.
 
 ::::deep[Solution to Exercise 1: RecursionDrills]
 ```java
@@ -363,11 +362,11 @@ Simple linear problems on real data (summing 1..n, summing even numbers, checkin
 
 ### Exercise 2: Alternating largest and smallest
 
-**Task (paraphrased):** Given n distinct integers (n ≤ 1000), print them in the order largest, smallest, second largest, second smallest, and so on. For example `[9, 7, 12, 8, 6, 5]` → `12 5 9 6 8 7`.
+**Task:** Given n distinct integers (n ≤ 1000), print them in the order largest, smallest, second largest, second smallest, and so on. For example `[9, 7, 12, 8, 6, 5]` → `12 5 9 6 8 7`.
 
 **Approach:** sort ascending, then walk two pointers from both ends, taking right then left until they meet. O(n log n) time because of the sort, O(n) space.
 
-Two small bugs in the original answer: it calls `sort(a)` without defining it (it should be `Arrays.sort(a)`), and when n is even it never prints a trailing newline, which glues consecutive test outputs together on judges that run multiple test cases.
+Common pitfalls: calling `sort(a)` without defining it (it should be `Arrays.sort(a)`), and forgetting the trailing newline when n is even, which glues consecutive test outputs together on judges that run multiple test cases.
 
 ::::deep[Solution to Exercise 2: MaxMinOrder]
 ```java
@@ -470,7 +469,3 @@ Usually the recursion depth grows with the real data size: a long list, a tree d
 - "Remember the stack counts as memory: this recursion is O(n) space even though it allocates nothing."
 - "After sorting, two pointers from both ends give me the alternating order in a single pass."
 - "If the input comes from users or imports, I won't let its depth decide my stack depth."
-
----
-
-*Notes based on the Fundamentals of Backend course (Ronin Engineer), rewritten in my own words.*

@@ -402,7 +402,7 @@ public ResponseEntity<?> create(@Valid @RequestBody CreateUserRequest req, Bindi
 :::
 
 :::pitfall[Khai báo `@ExceptionHandler(MethodArgumentNotValidException)` khi đã kế thừa `ResponseEntityExceptionHandler` gây lỗi Ambiguous]{level=mid}
-Tài liệu gốc nói bắt `BindException`. Chính xác hơn, `@Valid @RequestBody` làm Spring ném **`MethodArgumentNotValidException`**; từ Spring 5.3 nó là lớp con của `BindException` nên handler cho `BindException` vẫn bắt được.
+Hay gặp lời khuyên bắt `BindException`. Chính xác hơn, `@Valid @RequestBody` làm Spring ném **`MethodArgumentNotValidException`**; từ Spring 5.3 nó là lớp con của `BindException` nên handler cho `BindException` vẫn bắt được.
 
 Nhưng nếu kế thừa `ResponseEntityExceptionHandler`, lớp cha đã có handler cho `MethodArgumentNotValidException`. Khai báo thêm `@ExceptionHandler` cho chính exception đó gây lỗi "Ambiguous @ExceptionHandler" lúc khởi động. Hãy override `handleMethodArgumentNotValid`.
 :::
@@ -417,7 +417,7 @@ public UserResponse get(@PathVariable @Positive long id,
                         @RequestParam(defaultValue = "20") @Max(100) int size) { ... }
 ```
 
-Cách hoạt động khác theo phiên bản, nên "làm tương tự DTO" như tài liệu nói là chưa đủ:
+Cách hoạt động khác theo phiên bản, nên "làm tương tự DTO" là chưa đủ:
 
 | Phiên bản | Điều kiện | Exception khi sai | Mặc định trả |
 | --- | --- | --- | --- |
@@ -459,7 +459,7 @@ Có thể tự viết constraint riêng (annotation gắn `@Constraint` + class 
 
 ### Bài 1: Tài khoản ngân hàng với checked và unchecked custom exception
 
-Đề (diễn đạt lại, Lab 08 của tài liệu Hỏi Dân IT): viết chương trình mở tài khoản ngân hàng rồi rút tiền. Cần hai exception tự định nghĩa:
+Đề: viết chương trình mở tài khoản ngân hàng rồi rút tiền. Cần hai exception tự định nghĩa:
 
 - một **checked** khi số tiền rút lớn hơn số dư;
 - một **unchecked** khi mật khẩu ngắn hơn 6 ký tự.
@@ -604,7 +604,7 @@ Hai trường hợp đề không nhắc: nhập số dư `abc` thì in `Số ti�
 
 ### Bài 2: Validate trong pet project
 
-Đề (diễn đạt lại): trong pet project, dùng annotation của `spring-boot-starter-validation` để validate input; minh hoạ cả hai cách xử lý lỗi: `BindingResult` cho khoảng 10 API, `@ExceptionHandler` cho phần còn lại.
+Đề: trong pet project, dùng annotation của `spring-boot-starter-validation` để validate input; minh hoạ cả hai cách xử lý lỗi: `BindingResult` cho khoảng 10 API, `@ExceptionHandler` cho phần còn lại.
 
 ::::deep[Lời giải Bài 2: helper dùng chung và test]
 1. Tạo request DTO dạng `record` cho từng endpoint, gắn constraint như `CreateUserRequest` ở trên; dùng `@Valid` cho object lồng và phần tử list.
@@ -720,7 +720,3 @@ Phải có UNIQUE constraint ở DB và bắt `DataIntegrityViolationException` 
 | fail fast | /feɪl fæst/ | báo lỗi sớm | "We validate early to fail fast before touching the database." |
 | status code | /ˈsteɪtəs koʊd/ | mã trạng thái HTTP | "A duplicate email returns status code 409, not 500." |
 | trace ID | /treɪs aɪ diː/ | mã truy vết của request | "The client gets a trace ID to send to support, and we look it up in the logs." |
-
----
-
-Ghi chép dựa trên khoá Fundamentals of Backend (Ronin Engineer) và tài liệu Java Core của Hỏi Dân IT, cộng thêm kiến thức tự tìm hiểu, viết lại theo cách hiểu của mình.

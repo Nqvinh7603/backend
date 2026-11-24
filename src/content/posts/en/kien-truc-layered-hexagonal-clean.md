@@ -161,7 +161,7 @@ flowchart TB
 An **open layer** is one that requests are allowed to bypass: a deliberate exception that should be written down in the architecture docs.
 
 ::::deep[Open layers: letting requests bypass a shared layer]
-The problem the slides raise: the business layer contains many shared components (sending email, formatting money, checking permissions). Keep them in the same layer and services end up calling each other in a tangle.
+The problem: the business layer contains many shared components (sending email, formatting money, checking permissions). Keep them in the same layer and services end up calling each other in a tangle.
 
 The solution is to add a **shared services layer** and mark it **open**: the business layer may call it, but requests may also **bypass** it and go straight to persistence. An open layer is a deliberate exception and should be documented. Otherwise, after a few months every layer is "open" and the rule means nothing.
 ::::
@@ -170,7 +170,7 @@ The solution is to add a **shared services layer** and mark it **open**: the bus
 
 Pros: simple, everyone understands it, and Spring Boot projects take roughly this shape by default; each layer can be tested by mocking the one below.
 
-The cons the slides list are "hard to scale" and "layers depend on each other". More concretely:
+The cons usually listed are "hard to scale" and "layers depend on each other". More concretely:
 
 - **Business logic depends on persistence**: services import JPA entities and Spring Data repositories. Testing a discount rule needs JPA.
 - **Split by technical concern, not by business capability**: one feature change touches `controller`, `service` and `repository`. "Hard to scale" means hard for **people** (many teams editing the same packages), not hard for the runtime.
@@ -288,15 +288,15 @@ Robert C. Martin (2012) combined hexagonal, onion and a few other architectures 
 - **Interface adapters**: controllers, presenters, gateways; they convert data between the form convenient for use cases and the form convenient for the outside world.
 - **Frameworks and drivers**: web, database, UI, devices.
 
-Two points the slides stress:
+Two points worth stressing:
 
 1. **Never violate the dependency rule** (dependencies point inwards). This is the whole architecture; everything else is detail.
 2. **There is no fixed number of rings**. Four is just an example.
 
 ::::deep[Herberto Graça's Explicit Architecture diagram and a factory for adapters]
-Herberto Graça's "Explicit Architecture" diagram (the slides use it as an illustration) puts everything together: driving adapters on the left, driven adapters on the right, ports at the boundary, the application and domain layers inside, plus a command bus, a query bus and an event bus. It is a reference map, not a template to follow; the author himself says "understand all of it, but only use what you need".
+Herberto Graça's "Explicit Architecture" diagram puts everything together: driving adapters on the left, driven adapters on the right, ports at the boundary, the application and domain layers inside, plus a command bus, a query bus and an event bus. It is a reference map, not a template to follow; the author himself says "understand all of it, but only use what you need".
 
-The slides mention "creating a factory for a service's adapters": one place (bean configuration in Spring, or a factory) decides which adapter is plugged into which port. For example, choosing by environment: `FakePaymentGateway` for tests, `VnpayPaymentGateway` for production.
+A common idea is "creating a factory for a service's adapters": one place (bean configuration in Spring, or a factory) decides which adapter is plugged into which port. For example, choosing by environment: `FakePaymentGateway` for tests, `VnpayPaymentGateway` for production.
 ::::
 
 ### 5.2. Crossing the boundary: two problems
@@ -310,13 +310,13 @@ Solution: data crosses the boundary as **simple data structures** (DTOs, command
 Solution: **declare the repository interface in the inner ring** (next to the domain) and **implement it in the outer ring**. At runtime Spring injects the adapter; at compile time the inner ring only knows the interface. This is exactly the inverted picture from section 1.
 
 ::::deep[The two problems in detail: where DTOs live, the JPA adapter code, separating the domain model from the JPA entity]
-:::pitfall[The slides say "use DTOs in the domain layer": DTOs belong to the use case boundary, not the domain model]{level=mid}
+:::pitfall[You often hear "use DTOs in the domain layer": DTOs belong to the use case boundary, not the domain model]{level=mid}
 The domain model (entities, value objects, aggregates) shouldn't know that any DTO exists. If DTOs live in the domain package, the domain starts being shaped by the API's display needs.
 
 - Use case commands/results live in the application layer (inbound ports); JSON requests/responses live in the web adapter.
 - There are two mappings: HTTP ↔ command/result in the controller, and command ↔ domain in the use case.
 
-The course's sample repo puts `dto/request` and `dto/response` under `domain/...`: it works, but it's the first thing to move as the codebase grows.
+A common layout puts `dto/request` and `dto/response` under `domain/...`: it works, but it's the first thing to move as the codebase grows.
 :::
 
 ```java
@@ -347,7 +347,7 @@ class JpaBookingRepositoryAdapter implements BookingRepository {
 
 ### 5.3. When to use clean architecture
 
-- **Pros according to the slides**: independence from frameworks, databases and external services; easier maintenance and collaboration; easier testing; flexibility; easier extension.
+- **Pros usually listed**: independence from frameworks, databases and external services; easier maintenance and collaboration; easier testing; flexibility; easier extension.
 - **Cons**: it takes time to set up; frameworks force you to break the rule in a few places (Spring and JPA annotations); it is complex, has to be learned, and is easy to get wrong (all the layers exist but the logic still sits in the controller).
 
 The choice should start from your architectural drivers (business rules, deadline, team size, quality attributes), not from hype: see [Pragmatic software architecture: architectural drivers](/en/posts/kien-truc-phan-mem-thuc-dung-architectural-driver).
@@ -399,7 +399,7 @@ A business rule that calls `LocalDate.now()` or `Instant.now()` internally has a
 
 The fix: take the current time as a parameter (`decide(ride, now)`), or inject a `java.time.Clock` into the shell and use `Clock.fixed(...)` in tests.
 
-The course's sample repo has a `DateUtil` in the `infrastructure` package that 5 domain services import directly: it is both an outward dependency and a hidden clock.
+A common mistake: a `DateUtil` in the `infrastructure` package that 5 domain services import directly: it is both an outward dependency and a hidden clock.
 :::
 ::::
 
@@ -607,7 +607,3 @@ Pure functions take data (including the current time) and return decisions, so t
 - "We keep pricing rules as pure functions and push side effects to the edges, so unit tests need no mocks."
 - "For a small CRUD service I'd stay with a tidy layered design; I'd only add ports where the business rules are complex."
 - "An ArchUnit test fails the build if the domain imports an adapter, so we don't rely on eyeball reviews."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

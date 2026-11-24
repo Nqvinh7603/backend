@@ -190,7 +190,7 @@ Since Java 9, if the function passed to `computeIfAbsent` modifies the same map 
 
 ### 1.7. Live coding: Fibonacci and Pascal's triangle
 
-The slides suggest two LeetCode problems for practice:
+Two LeetCode problems for practice:
 
 - **"Fibonacci Number":** given `n`, return `F(n)` (`F(0) = 0`, `F(1) = 1`). The solution is in section 3.2.
 - **"Pascal's Triangle":** generate the first `numRows` rows of Pascal's triangle. Every row starts and ends with 1, and each inner number is the sum of the two directly above it. Both the iterative and recursive versions are O(numRows²), exactly the number of values to produce.
@@ -265,7 +265,7 @@ flowchart TD
   Q -- "equal" --> F["return mid"]
 ```
 
-**A worked trace** (the slides' example): search for `key = 11` in `[2, 4, 7, 10, 11, 45, 50, 59, 60, 66, 69, 70, 79]` (13 elements).
+**A worked trace**: search for `key = 11` in `[2, 4, 7, 10, 11, 45, 50, 59, 60, 66, 69, 70, 79]` (13 elements).
 
 | Step | low | high | mid | a[mid] | Decision |
 | --- | --- | --- | --- | --- | --- |
@@ -304,7 +304,7 @@ static int binarySearch(int[] a, int key, int low, int high) {
 ```
 
 :::pitfall[`mid = (low + high) / 2` overflows in binary search on huge arrays]{level=mid}
-Both copies of the slides write `mid = (low + high) / 2`. Once `low + high` exceeds `Integer.MAX_VALUE` (arrays above roughly a billion elements), the sum overflows to a negative number and you get an `ArrayIndexOutOfBoundsException`. The JDK's own `Arrays.binarySearch` shipped with this bug for years until it was found and fixed in 2006. Two correct forms:
+Many implementations write `mid = (low + high) / 2`. Once `low + high` exceeds `Integer.MAX_VALUE` (arrays above roughly a billion elements), the sum overflows to a negative number and you get an `ArrayIndexOutOfBoundsException`. The JDK's own `Arrays.binarySearch` shipped with this bug for years until it was found and fixed in 2006. Two correct forms:
 
 - `low + (high - low) / 2`
 - `(low + high) >>> 1` (an unsigned right shift treats the overflowed sum as an unsigned 32-bit value)
@@ -336,11 +336,11 @@ Binary search works on any **monotonic predicate** (one that only goes one way, 
 
 ## 3. A few common algorithms
 
-**Key idea:** all three classics have a "straight from the definition" version in the slides that is slow or buggy. The better versions: trial division up to √n, Fibonacci with a two-variable loop, palindromes with two pointers.
+**Key idea:** all three classics have a "straight from the definition" version that is slow or buggy. The better versions: trial division up to √n, Fibonacci with a two-variable loop, palindromes with two pointers.
 
 ### 3.1. Primality test
 
-A prime is a natural number greater than 1 divisible only by 1 and itself. The slides try every `i` from 2 to `n - 1`, which is O(n). You only need to go up to **√n**: if `n = a · b` with `a ≤ b`, then `a ≤ √n`. Skipping even numbers halves the work again.
+A prime is a natural number greater than 1 divisible only by 1 and itself. The naive version tries every `i` from 2 to `n - 1`, which is O(n). You only need to go up to **√n**: if `n = a · b` with `a ≤ b`, then `a ≤ √n`. Skipping even numbers halves the work again.
 
 ```java
 static boolean isPrime(int n) {
@@ -352,7 +352,7 @@ static boolean isPrime(int n) {
 }
 ```
 
-**O(√n)**: for `n = 2,147,483,647` (the largest prime that fits in an `int`), the slides' version does about 2 billion divisions, this one about 23 thousand. To test many numbers in a range, use the **Sieve of Eratosthenes**, O(n log log n).
+**O(√n)**: for `n = 2,147,483,647` (the largest prime that fits in an `int`), the naive version does about 2 billion divisions, this one about 23 thousand. To test many numbers in a range, use the **Sieve of Eratosthenes**, O(n log log n).
 
 ### 3.2. The n-th Fibonacci number
 
@@ -393,7 +393,7 @@ static long fibMemo(int n, Map<Integer, Long> memo) {
 ```
 
 :::pitfall[Array-based iterative Fibonacci crashes for `n = 0`]{level=junior}
-The slides use an array `f[0..n]`: for `n = 0` it creates `new int[1]` and then assigns `f[1] = 1`, which throws `ArrayIndexOutOfBoundsException`. You only need the last two values anyway, so memory is O(1):
+The common version uses an array `f[0..n]`: for `n = 0` it creates `new int[1]` and then assigns `f[1] = 1`, which throws `ArrayIndexOutOfBoundsException`. You only need the last two values anyway, so memory is O(1):
 
 ```java
 static long fib(int n) {
@@ -421,7 +421,7 @@ There's also an O(log n) approach using matrix exponentiation or "fast doubling"
 A palindrome reads the same forwards and backwards, like `"radar"` or `"level"`.
 
 :::pitfall[Recursive palindrome check with `substring` and a `len == 1` base case crashes and is O(n²)]{level=junior}
-The slides' recursive version compares the first and last characters, then recurses on `substring(1, len - 1)`. **Two bugs:**
+The common recursive version compares the first and last characters, then recurses on `substring(1, len - 1)`. **Two bugs:**
 
 1. The only base case is `len == 1`. An **even-length** string like `"abba"` shrinks to `"bb"` and then `""`, where `charAt(0)` throws `StringIndexOutOfBoundsException`; an empty string passed in fails the same way. The right base case is `len <= 1`.
 2. Every level's `substring` copies O(n) characters (since Java 7u6 `substring` copies instead of sharing the backing array), adding up to **O(n²)** time and memory.
@@ -438,7 +438,7 @@ static boolean isPalindrome(String s, int i, int j) {
 // call: isPalindrome(s, 0, s.length() - 1)
 ```
 
-The slides' loop version walks the **whole** string, comparing every pair twice; going to the middle is enough:
+The common loop version walks the **whole** string, comparing every pair twice; going to the middle is enough:
 
 ```java
 static boolean isPalindrome(String s) {
@@ -499,7 +499,7 @@ static long sumTo(int n) {
 
 ### Exercise 2: A three-term recurrence, compute f(1000)
 
-From the course whiteboard: `f(1) = 3`, `f(2) = 7`, `f(3) = 4`, and `f(n) = f(n-1) + f(n-2) + f(n-3)`. For example `f(4) = 3 + 7 + 4 = 14`. What is `f(1000)`?
+Given `f(1) = 3`, `f(2) = 7`, `f(3) = 4`, and `f(n) = f(n-1) + f(n-2) + f(n-3)`. For example `f(4) = 3 + 7 + 4 = 14`. What is `f(1000)`?
 
 ::::deep[Solution to Exercise 2: analysis, BigInteger and a modulo version]
 - Naive recursion branches three ways per level, about O(1.84ⁿ) calls: at `n = 1000` it would never finish.
@@ -619,5 +619,3 @@ By the time you catch it the stack is nearly exhausted, so anything in the `catc
 - "I'd **cap the recursion depth** or rewrite it with an explicit stack on the heap."
 - "Binary search works on **any monotonic predicate**, not just on sorted arrays."
 - "The naive version **recomputes the same subproblems**, which is why it's exponential."
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer), rewritten in my own words.

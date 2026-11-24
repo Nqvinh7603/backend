@@ -116,7 +116,7 @@ Think of sorting containers: the box for whole numbers is not the box for text.
 | `boolean` | not specified | `true` / `false` | `false` |
 
 :::pitfall[Common misconceptions about Java primitive types]{level=junior}
-A few things the slides get slightly wrong:
+A few things that are often slightly wrong:
 
 - `boolean` is **not 1 bit**. The JVM specification leaves its size open. HotSpot uses one byte per element of a `boolean[]` and treats a boolean on the stack as an `int`.
 - Defaults exist only for **fields** and array elements. **Local variables have no default**: reading one before assigning it is a compile error.
@@ -216,7 +216,7 @@ Java conventions:
 | Constants (`static final`) | `UPPER_SNAKE_CASE` | `MAX_RETRY` |
 | Packages | lowercase, reversed domain | `com.vinhnq.billing` |
 
-The slides list `snake_case` as an option for variable names. It is legal syntax but **not** Java convention. When you see `snake_case` in Java code, it usually mirrors a database column or a JSON field.
+`snake_case` is often listed as an option for variable names. It is legal syntax but **not** Java convention. When you see `snake_case` in Java code, it usually mirrors a database column or a JSON field.
 
 **Hard rules:**
 
@@ -292,7 +292,7 @@ System.out.println('A' + 'B');      // 131: adding two chars gives an int
 System.out.println("" + 'A' + 'B'); // AB
 ```
 
-The slides say "cast a `char` to `int` to get its ASCII code". That only holds for the first 128 characters: `(int) 'Đ'` is 272, which isn't in any ASCII table.
+You often hear "cast a `char` to `int` to get its ASCII code". That only holds for the first 128 characters: `(int) 'Đ'` is 272, which isn't in any ASCII table.
 
 ::::deep[Unicode, UTF-16, UTF-8 and literals in four bases]
 ASCII is just the first 128 codes of **Unicode**. Unicode assigns a number (a *code point*, written like `U+0110` for Đ) to more than 150,000 characters across every writing system.
@@ -325,7 +325,7 @@ This bites people who type months (`08`), postal codes or branch codes as number
 
 ## Exercises
 
-Each prompt is a short paraphrase. All solutions were run on JDK 21.
+All solutions were run on JDK 21.
 
 ### Group 2: variables and data types
 
@@ -477,7 +477,7 @@ static java.util.Map<Integer, Integer> withdraw(int amount) {
 Greedy (take as many of the largest note as possible, then move down) is optimal for 500, 200, 100, 20, 10, 5, 2, 1 because this is a "canonical" coin system. For arbitrary denominations, say {1, 3, 4} and an amount of 6, greedy picks 4+1+1 (3 coins) while the optimum is 3+3 (2 coins). Then you need dynamic programming.
 :::
 
-- **2.12. Build an order** (only in the second copy of the slides): read the name, price and quantity of 3 products, then print the average price and the order total. The key points: money uses `BigDecimal`, and every value is read with `nextLine()` and parsed by hand, which sidesteps the `nextInt`/`nextLine` trap.
+- **2.12. Build an order**: read the name, price and quantity of 3 products, then print the average price and the order total. The key points: money uses `BigDecimal`, and every value is read with `nextLine()` and parsed by hand, which sidesteps the `nextInt`/`nextLine` trap.
 
 ::::deep[Solution 2.12]
 ```java
@@ -509,7 +509,7 @@ public class OrderDemo {
 
 ### Lab 01: reading from the keyboard and printing results
 
-The task, paraphrased: (1) read a student's name and average score and print it as `"Eric" scored 9.6`; (2) read the two sides of a rectangle and print its perimeter, area and shorter side; (3) read the edge of a cube and print its volume.
+The task: (1) read a student's name and average score and print it as `"Eric" scored 9.6`; (2) read the two sides of a rectangle and print its perimeter, area and shorter side; (3) read the edge of a cube and print its volume.
 
 ::::deep[Solution to Lab 01 and notes]
 ```java
@@ -667,7 +667,3 @@ For large numeric data, use primitive arrays, `IntStream`, or primitive-speciali
 - "A Java `char` is a **UTF-16 code unit**, so it only matches ASCII for the first 128 characters."
 - "I always pass the **character encoding** explicitly, usually UTF-8, instead of relying on the platform default."
 - "A `float` keeps about seven **significant digits**, not seven decimal places."
-
----
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer) and the Hỏi Dân IT Java Core material, plus my own research, rewritten in my own words.

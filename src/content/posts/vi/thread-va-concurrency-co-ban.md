@@ -449,7 +449,7 @@ Tuyệt đối không bọc thành `RuntimeException` mà không bật lại c�
 
 ### Bài 1: Đoán output và trạng thái
 
-Đề (diễn đạt lại): cho một đoạn code tạo thread, gọi `run()`, rồi `start()`, rồi `start()` lần nữa sau `join()`; in tên thread trong task và trạng thái thread ở từng bước. Đoán output.
+Đề: cho một đoạn code tạo thread, gọi `run()`, rồi `start()`, rồi `start()` lần nữa sau `join()`; in tên thread trong task và trạng thái thread ở từng bước. Đoán output.
 
 ::::deep[Lời giải Bài 1]
 Chính là demo `StartVsRun` ở mục 2. `run()` in `main`; `start()` in `worker-1`; `start()` lần hai ném `IllegalThreadStateException` vì thread đã `TERMINATED` và một `Thread` chỉ start được một lần. Trạng thái: trước `start()` là `NEW`, sau `join()` là `TERMINATED`; ngay sau `start()` thì **không đoán chắc được** (xem pitfall ở mục 3).
@@ -571,7 +571,3 @@ Code thật dùng `ArrayBlockingQueue`.
 | I/O-bound / CPU-bound | /ˌaɪˈoʊ baʊnd/ | bị giới hạn bởi I/O / bởi CPU | "Our workload is I/O-bound, so threads spend most of their time waiting on the database." |
 | lifecycle | /ˈlaɪfˌsaɪkəl/ | vòng đời | "A thread's lifecycle goes from NEW through RUNNABLE to TERMINATED." |
 | blocking call | /ˈblɒkɪŋ kɔːl/ | lời gọi chặn | "`Future.get()` is a blocking call, so I always pass a timeout." |
-
----
-
-Ghi chép dựa trên tài liệu Java Core của Hỏi Dân IT và kiến thức tự tìm hiểu, viết lại theo cách hiểu của mình.

@@ -11,7 +11,7 @@ tags: [payment-gateway, vnpay, payment-ipn, hmac-signature, state-machine]
 
 > **Payment gateway integration** series: **1. Redirect, signatures and IPN** · [2. Late IPNs, reconciliation and failure modes](/en/posts/thanh-toan-ipn-muon-va-doi-soat)
 
-Most payment bugs aren't in the call to the gateway's API but in what happens **around** it: the customer closes the tab halfway, the gateway calls back three times, the amount is off by 100× because someone forgot the unit. This post walks the full VNPay-style redirect flow (MoMo, ZaloPay, OnePay and Stripe Checkout share the pattern) along the course diagram, steps 1 to 9.2.3: the data model, URL signing, the IPN, the return URL and security. [Part 2](/en/posts/thanh-toan-ipn-muon-va-doi-soat) covers operations: IPNs that arrive after inventory was released, reconciliation, sandbox testing and a failure-mode table.
+Most payment bugs aren't in the call to the gateway's API but in what happens **around** it: the customer closes the tab halfway, the gateway calls back three times, the amount is off by 100× because someone forgot the unit. This post walks the full VNPay-style redirect flow (MoMo, ZaloPay, OnePay and Stripe Checkout share the pattern) along the flow diagram, steps 1 to 9.2.3: the data model, URL signing, the IPN, the return URL and security. [Part 2](/en/posts/thanh-toan-ipn-muon-va-doi-soat) covers operations: IPNs that arrive after inventory was released, reconciliation, sandbox testing and a failure-mode table.
 
 Read first: [Idempotency part 2](/en/posts/idempotency-kafka-va-ipn-thanh-toan) (a minimal IPN handler) and the [encoding, hashing and signatures post](/en/posts/ma-hoa-hash-va-chu-ky-so) (HMAC basics). The example is the booking from the [airline booking database series](/en/posts/thiet-ke-database-dat-ve-may-bay), and it applies unchanged to orders. Choosing a gateway (the order of security, reliability, performance, complexity; criteria, fees, the current PCI DSS) and timeouts, retries, circuit breakers and webhooks are in the [Third-party integration](/en/posts/tich-hop-api-ben-thu-ba) series. Estimating and slicing this very feature (vertical slices, a spike, "4–6 weeks, 80% done by week 5") is the worked example in the [estimating and breaking down work post](/en/posts/uoc-luong-va-chia-viec).
 
@@ -432,7 +432,7 @@ Tested: the first successful IPN moves the payment to `SUCCEEDED` and the bookin
 ::::
 
 :::pitfall[Slow work in the IPN handler makes the gateway resend and piles up load]{level=senior}
-The gateway waits only briefly for an IPN reply; past that it treats the call as failed and resends. Per the course slides, VNPay resends when the merchant replies `01`, `04`, `97`, `99` or doesn't answer in time, up to 10 times within about 5 minutes (check the current docs). So the handler must cope with sequential duplicates and two IPNs arriving at once.
+The gateway waits only briefly for an IPN reply; past that it treats the call as failed and resends. VNPay resends when the merchant replies `01`, `04`, `97`, `99` or doesn't answer in time, up to 10 times within about 5 minutes (check the current docs). So the handler must cope with sequential duplicates and two IPNs arriving at once.
 
 Calling ticketing, email or e-invoicing before replying makes timeouts likely and reruns the whole chain on every resend. The handler should only: store the callback, check the signature, run the state-change transaction, insert an outbox row (a table of pending work written in the same transaction, which a worker processes after commit), and reply. Measure the IPN endpoint's p99 and alert when it nears the gateway's timeout.
 :::
@@ -449,7 +449,7 @@ The backend can treat the browser's return as a **signal** to query that attempt
 
 ## 6. HTTPS and security
 
-**Key idea:** the course slide just says "HTTPS"; in practice you also need signatures on everything you receive, replay protection from the state machine, and card data that never touches your systems.
+**Key idea:** "HTTPS" alone isn't enough; in practice you also need signatures on everything you receive, replay protection from the state machine, and card data that never touches your systems.
 
 - **HTTPS on every hop**: the return URL, the IPN URL, the query API. An IPN over plain HTTP lets a man in the middle read and replay it.
 - **Verify signatures on everything you receive**, with a constant-time comparison (`MessageDigest.isEqual`: always compares every byte) so the signature doesn't leak through response timing.
@@ -567,7 +567,3 @@ Email can't join a DB transaction: send before commit and you email about orders
 - "The IPN handler stores the raw callback first, then verifies, then runs one idempotent state transition."
 - "A signature proves who sent the message, not that it's the first time; replay protection comes from the state machine."
 - "Using the redirect flow keeps card data off our servers and our PCI DSS scope minimal."
-
----
-
-Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.

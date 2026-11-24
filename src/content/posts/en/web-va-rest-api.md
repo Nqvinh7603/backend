@@ -13,7 +13,7 @@ tags: [http-methods, idempotency, status-codes, tls, http2, cors]
 
 Senior interviews go beyond "GET reads, POST creates": is it safe to retry a POST, why might PATCH not be idempotent, what does HTTP/2 change, why does Postman work when the browser reports a CORS error? This post answers those questions, from the Internet and HTTPS to methods, status codes, HTTP versions, timeouts and CORS. [Part 2](/en/posts/thiet-ke-rest-api-spring-boot) builds on it to design REST APIs and set up a Spring Boot project.
 
-The running example in both parts is **the course's pet project: an online-course (E-Learning) platform** (teachers, courses, chapters, lessons, learners who enrol, rate courses and track progress); its schema is in [SQL exercises on the E-Learning database](/en/posts/bai-tap-sql-e-learning). The **hotel booking** system in the [Backend practice](/en/posts/pet-project-thuc-hanh) series is *the instructor's worked example* of analysing requirements and designing an API, not the pet project I build.
+The running example in both parts is **a pet project: an online-course (E-Learning) platform** (teachers, courses, chapters, lessons, learners who enrol, rate courses and track progress); its schema is in [SQL exercises on the E-Learning database](/en/posts/bai-tap-sql-e-learning). The **hotel booking** system in the [Backend practice](/en/posts/pet-project-thuc-hanh) series is a separate worked example of analysing requirements and designing an API.
 
 :::summary
 - A request goes through DNS (name → IP), TCP (reliable connection) and TLS (encryption) before HTTP even starts.
@@ -161,7 +161,7 @@ On the Spring side, a request goes through `DispatcherServlet` to a controller, 
 
 ### 2.2. The Web API model
 
-**Key idea:** the server returns **data** only (usually JSON) and the client draws the UI: an SPA (React, Vue), a mobile app or another service. One backend serves many kinds of clients at once; the course and this post focus on this model.
+**Key idea:** the server returns **data** only (usually JSON) and the client draws the UI: an SPA (React, Vue), a mobile app or another service. One backend serves many kinds of clients at once; this post focuses on this model.
 
 ```mermaid
 flowchart LR
@@ -182,7 +182,7 @@ flowchart LR
 3. **Server authentication**: a certificate signed by a CA (an authority the browser trusts) proves you're really talking to `example.com`.
 
 :::pitfall[SSL is dead: enable only TLS 1.2 and TLS 1.3]{level=junior}
-The slides say "SSL/TLS", but SSL has been dead for years (SSL 3.0 fell to the POODLE attack). Today you enable only **TLS 1.2 and TLS 1.3**; "SSL" survives only as a figure of speech.
+People still say "SSL/TLS", but SSL has been dead for years (SSL 3.0 fell to the POODLE attack). Today you enable only **TLS 1.2 and TLS 1.3**; "SSL" survives only as a figure of speech.
 :::
 
 The TLS 1.3 handshake in a nutshell:
@@ -225,7 +225,7 @@ In real systems, TLS is usually **terminated** (decrypted) **at the load balance
 | Update | `PUT` (full replace) or `PATCH` (partial) | `PATCH /api/v1/courses/12` |
 | Delete | `DELETE` | `DELETE /api/v1/courses/12` |
 
-The slide maps Update to PUT only, but in practice most edits are PATCHes. Actions that don't fit CRUD (cancelling an order, marking a lesson as done) are usually a `POST` to a sub-resource, such as `POST /orders/145/cancel` (see [part 2](/en/posts/thiet-ke-rest-api-spring-boot)).
+Many tables map Update to PUT only, but in practice most edits are PATCHes. Actions that don't fit CRUD (cancelling an order, marking a lesson as done) are usually a `POST` to a sub-resource, such as `POST /orders/145/cancel` (see [part 2](/en/posts/thiet-ke-rest-api-spring-boot)).
 ::::
 
 - **PUT is idempotent** because sending the same full representation any number of times leaves that representation in place. **PATCH** depends: `{"age": 30}` is idempotent, `{"op": "increment", "path": "/balance", "value": 10}` isn't.
@@ -521,7 +521,3 @@ Tomcat has 200 threads by default; one dependency's failure cascades into the wh
 - "CORS is enforced by the browser, so it protects users, not the API; we still authenticate every request on the server."
 - "We create the HTTP client once and share it, so connections are reused instead of paying for a TLS handshake on every call."
 - "No outbound call goes out without a timeout; otherwise one slow dependency can exhaust our thread pool."
-
----
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer), rewritten in my own words.

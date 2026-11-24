@@ -11,7 +11,7 @@ tags: [jpa, jpql, native-query, transactional, optimistic-locking, open-session-
 
 > Cụm bài **ORM và JPA**: [1. Entity và repository](/posts/orm-va-jpa) · [2. Quan hệ entity](/posts/jpa-quan-he-va-persistence-context) · [3. Schema E-Learning, DTO, JSON](/posts/jpa-anh-xa-e-learning-va-json) · [4. Persistence context và N+1](/posts/jpa-persistence-context-va-n-plus-1) · **5. JPQL, @Transactional, locking**
 
-Bài này giải quyết hai vấn đề slide buổi ORM 3 đặt ra: **truy vấn phức tạp** khi derived query không đủ, và **cập nhật hiệu quả** khi không muốn select rồi mới update. Sau đó là ba chủ đề senior: `@Transactional` hỏng ở đâu, khoá lạc quan và bi quan, và vì sao nên tắt open-session-in-view. Nên đọc trước [bài 4 về persistence context và N+1](/posts/jpa-persistence-context-va-n-plus-1).
+Bài này giải quyết hai vấn đề: **truy vấn phức tạp** khi derived query không đủ, và **cập nhật hiệu quả** khi không muốn select rồi mới update. Sau đó là ba chủ đề senior: `@Transactional` hỏng ở đâu, khoá lạc quan và bi quan, và vì sao nên tắt open-session-in-view. Nên đọc trước [bài 4 về persistence context và N+1](/posts/jpa-persistence-context-va-n-plus-1).
 
 :::summary
 - Derived query cho 1–2 điều kiện; JPQL cho truy vấn cố định có join/aggregate; native cho tính năng riêng của DB; Specification cho bộ lọc động.
@@ -185,12 +185,12 @@ public interface TeacherCourseCount {   // interface projection
 ```
 
 :::pitfall[Sau `FROM` trong JPQL là tên entity, không phải tên bảng]{level=mid}
-**Lỗi trong ví dụ của slide**: `SELECT u FROM user u` với `user` viết thường. Sau `FROM` là **tên entity**, mặc định là tên class (`User`), có phân biệt hoa thường. `from user` chỉ chạy nếu khai báo `@Entity(name = "user")`. Thêm nữa, `user` là từ khoá dành riêng của PostgreSQL, nên đặt tên bảng `users`.
+**Lỗi hay gặp**: `SELECT u FROM user u` với `user` viết thường. Sau `FROM` là **tên entity**, mặc định là tên class (`User`), có phân biệt hoa thường. `from user` chỉ chạy nếu khai báo `@Entity(name = "user")`. Thêm nữa, `user` là từ khoá dành riêng của PostgreSQL, nên đặt tên bảng `users`.
 :::
 
 ::::deep[`@Param` và cờ `-parameters` từ Spring 6.1]
 :::til[Từ Spring 6.1, bỏ `@Param` cần cờ biên dịch `-parameters`]{level=mid}
-Slide có ví dụ bỏ `@Param` ở method update. Cách đó chỉ chạy khi biên dịch với cờ `-parameters` (Spring Boot parent POM bật sẵn). Từ Spring 6.1, Spring không còn đọc tên tham số từ debug info, nên thiếu cờ này thì app lỗi lúc chạy. Ghi `@Param` tường minh là an toàn nhất.
+Hay gặp ví dụ bỏ `@Param` ở method update. Cách đó chỉ chạy khi biên dịch với cờ `-parameters` (Spring Boot parent POM bật sẵn). Từ Spring 6.1, Spring không còn đọc tên tham số từ debug info, nên thiếu cờ này thì app lỗi lúc chạy. Ghi `@Param` tường minh là an toàn nhất.
 :::
 ::::
 
@@ -212,7 +212,7 @@ int deleteInactive(@Param("status") UserStatus status, @Param("before") Instant 
 - **Bắt buộc có transaction**, nếu không sẽ gặp `TransactionRequiredException`. Repository mặc định là transaction read-only, nên đặt `@Transactional` trên method hoặc gọi từ service có transaction.
 
 :::pitfall[Bulk `@Modifying` bỏ qua persistence context, `@Version` và callback]{level=senior}
-Những điều slide không nói nhưng hay gây bug:
+Những điều ít được nhắc nhưng hay gây bug:
 
 - **Đi thẳng xuống DB, bỏ qua persistence context** (bộ nhớ đệm entity của EntityManager). Entity đã load vẫn giữ giá trị cũ. `clearAutomatically = true` xoá context sau khi chạy; `flushAutomatically = true` flush thay đổi đang chờ trước khi chạy để không bị mất.
 - **Bỏ qua `@Version`**: không tăng version (trừ khi tự `set u.version = u.version + 1`), nên optimistic locking không bảo vệ được.
@@ -228,7 +228,7 @@ Những điều slide không nói nhưng hay gây bug:
 - **Khó tối ưu**: không trực tiếp kiểm soát SQL sinh ra, phải bật log để xem.
 
 :::til[JPQL không chậm vì bước dịch: query plan được cache]{level=mid}
-Slide nói JPQL "hiệu suất thấp hơn native vì phải dịch sang SQL". **Không chính xác lắm**: bước dịch chỉ chạy lần đầu rồi được giữ trong *query plan cache*. Chậm thật đến từ **câu SQL sinh ra** (join thừa, cột thừa, không dùng tính năng riêng của DB) và từ việc **kết quả là entity được quản lý** (snapshot, dirty checking).
+Hay gặp câu JPQL "hiệu suất thấp hơn native vì phải dịch sang SQL". **Không chính xác lắm**: bước dịch chỉ chạy lần đầu rồi được giữ trong *query plan cache*. Chậm thật đến từ **câu SQL sinh ra** (join thừa, cột thừa, không dùng tính năng riêng của DB) và từ việc **kết quả là entity được quản lý** (snapshot, dirty checking).
 :::
 
 ::::deep[HQL của Hibernate 6 vượt ra ngoài JPQL chuẩn]
@@ -274,7 +274,7 @@ int updateStatusNative(@Param("username") String username, @Param("status") Stri
 int deleteInactiveBefore(@Param("status") String status, @Param("before") LocalDateTime before);
 ```
 
-Ví dụ native delete trong slide chỉ có câu SQL, thiếu khai báo method, và dùng lẫn tên bảng `user`/`users`. `deleteInactiveBefore` là bản đầy đủ: `@Modifying` + `@Transactional`, tham số có `@Param`, trả số dòng bị xoá, thống nhất dùng `users`.
+`deleteInactiveBefore` là một native delete đầy đủ: `@Modifying` + `@Transactional`, tham số có `@Param`, trả số dòng bị xoá, thống nhất dùng `users`.
 
 Truy vấn báo cáo với window function, thứ JPQL chuẩn không làm được:
 
@@ -618,7 +618,7 @@ Cùng gốc vấn đề: entity cất vào HTTP session cũng mất persistence 
 
 ### Hoàn thiện pet project
 
-**Yêu cầu (diễn đạt lại):** hoàn thành pet project E-Learning: mọi API đã thiết kế phải chạy với dữ liệu thật, dùng JPQL/native query ở chỗ derived query không đủ. Đề tổng thể ở bài [Pet project thực hành](/posts/pet-project-thuc-hanh).
+**Yêu cầu:** hoàn thành pet project E-Learning: mọi API đã thiết kế phải chạy với dữ liệu thật, dùng JPQL/native query ở chỗ derived query không đủ. Đề tổng thể ở bài [Pet project thực hành](/posts/pet-project-thuc-hanh).
 
 Mình chia thành bốn việc, mỗi việc dùng một kỹ thuật trong bài:
 
@@ -822,7 +822,3 @@ Hai cái bổ trợ nhau: `@Immutable` nói về bản chất dữ liệu, `read
 | lost update | /lɔːst ˈʌp.deɪt/ | mất cập nhật do ghi đè | "Without a version check, two writers cause a lost update." |
 | contention | /kənˈten.ʃən/ | tranh chấp tài nguyên | "Under high contention, optimistic retries become expensive." |
 | connection pool exhaustion | /kəˈnek.ʃən puːl ɪɡˈzɔːs.tʃən/ | cạn connection pool | "Open session in view led to connection pool exhaustion under load." |
-
----
-
-Ghi chép dựa trên khoá Fundamentals of Backend (Ronin Engineer), viết lại theo cách hiểu của mình.

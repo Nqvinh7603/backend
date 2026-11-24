@@ -11,7 +11,7 @@ tags: [redis, distributed-lock, lua-script, fencing-token, redlock, code-review]
 
 > **Caching** series: [1. Cache-aside and invalidation](/en/posts/cache-aside-va-invalidation) · [2. Cache failures: avalanche, breakdown, penetration](/en/posts/su-co-cache-avalanche-breakdown-penetration) · **3. Reviewing a Redis distributed lock**
 
-A Redis distributed lock looks simple (`SET key value NX` and you're done), yet it's full of bugs, because they only show up during a GC pause, a failover, or two requests racing within the same millisecond. This post reviews the course's sample code (a flight-booking project), reproduces six bugs against Redis 7, and rewrites it. Read first: [Transactions, isolation levels and locking](/en/posts/transaction-isolation-locking) (database locks, `SELECT ... FOR UPDATE`, advisory locks), because the last question here is "do you need a Redis lock at all".
+A Redis distributed lock looks simple (`SET key value NX` and you're done), yet it's full of bugs, because they only show up during a GC pause, a failover, or two requests racing within the same millisecond. This post reviews a piece of sample code (a flight-booking project), reproduces six bugs against Redis 7, and rewrites it. Read first: [Transactions, isolation levels and locking](/en/posts/transaction-isolation-locking) (database locks, `SELECT ... FOR UPDATE`, advisory locks), because the last question here is "do you need a Redis lock at all".
 
 :::summary
 - Acquire: `SET key <random token> NX PX ttl`. Release: a Lua script that compares the token before `DEL`.
@@ -417,11 +417,11 @@ A database lock lives inside the transaction, is released on commit, rollback or
 
 ## Exercises
 
-### Exercise 1: a local cache for the airport list (the caching lesson's homework)
+### Exercise 1: a local cache for the airport list
 
-Task (paraphrased): implement a read-aside local cache with a TTL for the list of airports (code, name). Libraries are allowed; a database is optional, and you may hardcode the list.
+Task: implement a read-aside local cache with a TTL for the list of airports (code, name). Libraries are allowed; a database is optional, and you may hardcode the list.
 
-::::deep[Solution to Exercise 1: Caffeine, Spring `@Cacheable` and a review of the reference solution]
+::::deep[Solution to Exercise 1: Caffeine, Spring `@Cacheable` and a review of a common solution]
 **Solution 1: plain Caffeine, to see the behaviour clearly.**
 
 ```java
@@ -486,7 +486,7 @@ class AirportService {
 
 With `logging.level.org.springframework.cache=TRACE`, the first call logs "No cache entry for key 'all'" along with the SQL, and later calls log "Cache entry for key 'all' found".
 
-**Reviewing the course's reference solution.** It puts `@Cacheable(key = "#root.methodName", cacheNames = "localCache", cacheManager = "localCacheManager")` on the repository's `findAll()`, uses Caffeine with `expireAfterWrite(20s)`, and marks the `CaffeineCacheManager` as `@Primary`. That's fine for the homework, but in production:
+**Reviewing a common solution.** It puts `@Cacheable(key = "#root.methodName", cacheNames = "localCache", cacheManager = "localCacheManager")` on the repository's `findAll()`, uses Caffeine with `expireAfterWrite(20s)`, and marks the `CaffeineCacheManager` as `@Primary`. That's fine for the exercise, but in production:
 
 - **Key collisions**: one shared cache called `localCache` keyed by **method name**. Another repository with a `findAll()` using this cache would get the airport list when asking for airlines, and then a `ClassCastException`. Use one cache name per kind of data and keys that describe the content.
 - **No `sync = true`**: every 20-second expiry is a small stampede (100 concurrent requests = 100 queries, as measured above).
@@ -502,7 +502,7 @@ With `logging.level.org.springframework.cache=TRACE`, the first call logs "No ca
 
 ### Exercise 2: choose the locking for seat holds
 
-Task (paraphrased): an API holds seats on a flight, 1–4 seats per request, stored in a PostgreSQL table `seat(flight_id, seat_no, holder, held_until)`. Do you need a Redis lock?
+Task: an API holds seats on a flight, 1–4 seats per request, stored in a PostgreSQL table `seat(flight_id, seat_no, holder, held_until)`. Do you need a Redis lock?
 
 ::::deep[Solution to Exercise 2: let PostgreSQL do the locking]
 No. Holding a seat means writing those very rows, so let the database lock them:
@@ -521,9 +521,9 @@ COMMIT;
 For a single seat, one `UPDATE ... WHERE holder IS NULL` followed by a check of the affected row count is enough. A Redis lock only becomes necessary if holding a seat also calls an external system with no shared transaction; then add a fencing token stored in the `seat` table.
 ::::
 
-### Exercise 3: two requests booking the same seat (the Redis lesson's homework)
+### Exercise 3: two requests booking the same seat
 
-The task, paraphrased: two requests arrive at the same moment, both trying to book seat A34_S012C on flight FA634. Use a Redis distributed lock so only one request is processed at a time. No database or booking logic is required.
+The task: two requests arrive at the same moment, both trying to book seat A34_S012C on flight FA634. Use a Redis distributed lock so only one request is processed at a time. No database or booking logic is required.
 
 ::::deep[Solution to Exercise 3: Jedis, a token, and re-checking after the lock]
 Here's a solution with Jedis 5.2 (no Spring), run against Redis 7.4 on JDK 21. The "database" is a `ConcurrentHashMap` from seat to holder, which is enough to see who wins:
@@ -645,7 +645,3 @@ The caller can't answer with the right 409 or 503, can't open a circuit breaker,
 - "We acquire multiple locks in a fixed sorted order and release only the ones we actually hold."
 - "If the data is a database row, I'd rather use a conditional update or SELECT FOR UPDATE than a Redis lock."
 - "Durations in config should carry their unit, like 30s, so nobody multiplies by a thousand twice."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

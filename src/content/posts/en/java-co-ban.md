@@ -105,7 +105,7 @@ Install a **JDK** (an IDE doesn't replace it) and set `JAVA_HOME` so Maven and G
 ::::
 
 :::til[The "learning pyramid" (5% from lectures, 90% from teaching) has no scientific basis]{level=junior}
-The course's opening session shows the "learning pyramid": you retain 5% of a lecture, 10% of what you read, …, and 90% of what you teach. Those numbers can't be traced to any study (they're usually attributed to the NTL Institute), and education researchers treat the pyramid as a myth.
+You often see the "learning pyramid": you retain 5% of a lecture, 10% of what you read, …, and 90% of what you teach. Those numbers can't be traced to any study (they're usually attributed to the NTL Institute), and education researchers treat the pyramid as a myth.
 
 Two techniques with solid evidence are **retrieval practice** (cover the answer and recall it) and **spaced repetition** (review at growing intervals). That's why the interview questions here are collapsed: answer out loud first, then open the answer.
 :::
@@ -122,7 +122,7 @@ Software is a sequence of instructions telling a computer what to do. Languages 
 | Assembly | Readable names for machine instructions, but you still think in registers and memory. An **assembler** translates it into machine code | `mov eax, 2` / `add eax, 3` |
 | High-level languages | Close to natural language; no thinking about registers | Java, Go, Python, C |
 
-Slide correction: the slides call the tool that translates assembly a "compiler". The right name is **assembler**; a compiler translates high-level languages.
+**Common misconception:** calling the tool that translates assembly a "compiler". The right name is **assembler**; a compiler translates high-level languages.
 
 ### How Java runs
 
@@ -163,7 +163,7 @@ Since Java 11, Oracle no longer ships a separate JRE. For a slim deployment runt
 - Features worth remembering: **8** lambdas, streams, `java.time` · **11** `HttpClient`, `var` in lambda parameters · **17** records, sealed classes, switch expressions · **21** virtual threads, pattern matching for `switch` · **25** compact source files, non-`static` `main`.
 - As of this writing (November 2026), Java 26 and 27 are out but are non-LTS; the next LTS is expected to be Java 29 (September 2027).
 
-Slide correction: the slides say "the latest JDK is 22". There is already an LTS 25 (2025), and new projects should pick the latest LTS (21 or 25).
+**Common misconception:** "the latest JDK is 22". There is already an LTS 25 (2025), and new projects should pick the latest LTS (21 or 25).
 
 ::::deep[Version numbering and the full feature table for each LTS]
 Java's numbering has changed a few times, which makes older material confusing:
@@ -200,7 +200,7 @@ The number in brackets is the release where a feature became final, if it differ
 - **Static typing and backward compatibility**: excellent IDE support, ten-year-old code still runs, plenty of jobs.
 - Java was created in 1995 at Sun Microsystems; Oracle acquired Sun in 2010. The open-source OpenJDK is rebuilt by many vendors: Temurin, Corretto, Zulu...
 
-Slide correction: the slides call Java "purely object-oriented". It isn't: its 8 primitive types are not objects.
+**Common misconception:** calling Java "purely object-oriented". It isn't: its 8 primitive types are not objects.
 
 Java runs banking and payments, big data (Hadoop, Spark, Kafka), cloud services, Android and build tools (Maven, Gradle). The full list is in the block below.
 
@@ -223,7 +223,7 @@ The features usually listed when Java is introduced:
 - **Easy to learn, a good base for other languages:** C-family syntax (like C, C++, C#, JavaScript and Kotlin) without raw pointers. Moving from Java to C# or Kotlin is quick.
 - **Built-in multithreading** in the language and standard library, plus a **JIT** that makes long-running code fast.
 
-Popularity: in the 2023 Stack Overflow survey, about 30% of developers used Java, 7th behind JavaScript, HTML/CSS, SQL, Python, TypeScript and Bash; the TIOBE index has kept Java near the top for years. The slides' "most googled languages of 2023" chart has an unclear source and method. When you quote numbers (in an interview, say), name a concrete source and year.
+Popularity: in the 2023 Stack Overflow survey, about 30% of developers used Java, 7th behind JavaScript, HTML/CSS, SQL, Python, TypeScript and Bash; the TIOBE index has kept Java near the top for years. The widely shared "most googled languages of 2023" chart has an unclear source and method. When you quote numbers (in an interview, say), name a concrete source and year.
 ::::
 
 :::pitfall["Java is secure thanks to its sandbox" is outdated]{level=junior}
@@ -334,7 +334,3 @@ The JVM interprets first, counts how often each method runs, then compiles hot m
 - "The **Security Manager** is gone, so we rely on **container isolation** rather than an in-JVM sandbox."
 - "An **assembler** turns assembly into machine code, whereas a **compiler** handles high-level languages like Java."
 - "The **garbage collector** frees unreachable objects, but you can still leak memory by **holding on to references** you no longer need."
-
----
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer) and the Hỏi Dân IT Java Core material, plus my own research, rewritten in my own words.

@@ -9,7 +9,7 @@ series: backend-advanced
 tags: [elasticsearch, inverted-index, analyzer, doc-values, nested-mapping, full-text-search]
 ---
 
-Trang tìm homestay cần tìm không dấu ("nha go da lat" ra "Nhà gỗ Đà Lạt"), lọc theo số khách, tiện ích, giá, bán kính 5 km, sắp theo khoảng cách hoặc độ liên quan, trong vài chục mili giây. Bài này giải thích Elasticsearch (ES) lưu một document thế nào, rồi thiết kế lại mapping homestay của khoá học và sửa vài chỗ sai; mọi mapping và truy vấn đã chạy trên Elasticsearch 8.15.3 (single node, Docker). Đọc xong, bạn chọn được kiểu field đúng cho từng nhu cầu và giữ ES đồng bộ với PostgreSQL.
+Trang tìm homestay cần tìm không dấu ("nha go da lat" ra "Nhà gỗ Đà Lạt"), lọc theo số khách, tiện ích, giá, bán kính 5 km, sắp theo khoảng cách hoặc độ liên quan, trong vài chục mili giây. Bài này giải thích Elasticsearch (ES) lưu một document thế nào, rồi thiết kế lại một mapping homestay và sửa vài chỗ sai; mọi mapping và truy vấn đã chạy trên Elasticsearch 8.15.3 (single node, Docker). Đọc xong, bạn chọn được kiểu field đúng cho từng nhu cầu và giữ ES đồng bộ với PostgreSQL.
 
 Nên đọc trước: [Thực hành EXPLAIN ANALYZE trên PostgreSQL](/posts/explain-analyze-postgres-thuc-hanh) (phần `LIKE` và `pg_trgm`), để thấy giới hạn của tìm kiếm văn bản trong database quan hệ.
 
@@ -119,7 +119,7 @@ Mỗi refresh tạo một segment nhỏ; refresh sau từng document tạo hàng
 
 **Ý chính:** mỗi field được lưu vào cấu trúc hợp với loại truy vấn của nó: inverted index để tìm, doc values để sort và aggregate, BKD tree cho range và geo, `_source` để trả JSON gốc.
 
-Vẽ lại sơ đồ của dự án khoá học:
+Sơ đồ kiến trúc của trang tìm homestay:
 
 ```mermaid
 flowchart LR
@@ -185,9 +185,9 @@ Nếu chính nội dung có nhiều bản dịch (tên homestay bằng tiếng V
 
 ## 5. Thiết kế mapping cho homestay
 
-**Ý chính:** khai báo mapping `strict`, chọn kiểu theo cách dùng (tìm, lọc, sort, chỉ trả về), và để 1 shard cho index nhỏ. Mapping gốc của khoá học sai ba chỗ: `float_range` cho giá trung bình, mảng object không dùng `nested`, 2 shard cho index nhỏ.
+**Ý chính:** khai báo mapping `strict`, chọn kiểu theo cách dùng (tìm, lọc, sort, chỉ trả về), và để 1 shard cho index nhỏ. Một mapping ban đầu hay gặp sai ba chỗ: `float_range` cho giá trung bình, mảng object không dùng `nested`, 2 shard cho index nhỏ.
 
-Mapping gốc đúng hướng ở nhiều chỗ: text có subfield keyword, normalizer cho loại phòng, `geo_point`, ảnh `index: false`, mẹo nạp dữ liệu hàng loạt. Bản mình viết lại và đã chạy:
+Mapping đó vẫn đúng hướng ở nhiều chỗ: text có subfield keyword, normalizer cho loại phòng, `geo_point`, ảnh `index: false`, mẹo nạp dữ liệu hàng loạt. Bản mình viết lại và đã chạy:
 
 ```json
 PUT homestays_v1
@@ -338,7 +338,7 @@ Kết quả: h1 với giá trị sort 2.180 m.
 
 - `must` tính điểm bằng BM25 (công thức chấm độ liên quan theo tần suất term); `filter` chỉ trả có/không và được cache theo segment.
 - `term` trên `city` khớp vì normalizer `lower` biến cả "Đà Lạt" trong truy vấn và "da lat" trong dữ liệu thành `da lat`.
-- `geo_distance` dùng BKD tree của `geo_point`, tính trên mặt cầu, nên không bị méo như đo trong hệ toạ độ Web Mercator (SRID 3857) ở dự án PostGIS gốc.
+- `geo_distance` dùng BKD tree của `geo_point`, tính trên mặt cầu, nên không bị méo như đo trong hệ toạ độ Web Mercator (SRID 3857) với PostGIS.
 - Facet chạy trên doc values: `terms` theo `type` ra `apartment 1, cabin 1, villa 1`, `avg` của `nightly_price` là 1.650.000.
 
 :::pitfall[Sort hay aggregate trên field `text` bị từ chối]{level=junior}
@@ -357,7 +357,7 @@ Với "tải thêm" hay duyệt nhiều kết quả, dùng `search_after` với 
 
 **Ý chính:** ES lọc ứng viên và trả vài trăm id; PostgreSQL kiểm tra phòng trống theo ngày cho chính các id đó và khoá phòng khi đặt.
 
-Dự án gốc join bảng `homestay_availability` (mỗi đêm một dòng) để lấy homestay còn trống mọi đêm. Lịch này đổi mỗi lần có người đặt, và mỗi thay đổi là reindex document (với `nested` là cả cây). Có thể đưa vào ES thông tin thô hơn (các khoảng ngày đã kín dạng `date_range`) để lọc bớt, miễn bước kiểm tra cuối ở database.
+Một cách làm hay gặp là join bảng `homestay_availability` (mỗi đêm một dòng) để lấy homestay còn trống mọi đêm. Lịch này đổi mỗi lần có người đặt, và mỗi thay đổi là reindex document (với `nested` là cả cây). Có thể đưa vào ES thông tin thô hơn (các khoảng ngày đã kín dạng `date_range`) để lọc bớt, miễn bước kiểm tra cuối ở database.
 
 ## 7. Đồng bộ dữ liệu từ PostgreSQL
 
@@ -381,7 +381,7 @@ Khi đổi mapping: tạo `homestays_v2`, reindex (`_reindex` hoặc chạy lạ
 :::
 
 ::::deep[Nạp lần đầu hàng triệu document bằng `_bulk`]
-Khi nạp lần đầu (như script sinh dữ liệu của khoá học), tài liệu của Elastic khuyên:
+Khi nạp lần đầu (như một script sinh dữ liệu), tài liệu của Elastic khuyên:
 
 - Dùng `_bulk` với lô vài MB đến vài chục MB, tăng dần kích thước tới khi throughput không tăng nữa.
 - Đặt `refresh_interval: -1` và `number_of_replicas: 0` trong lúc nạp, rồi trả lại sau.
@@ -427,11 +427,11 @@ PUT reviews_v1
 Sửa: đổi `rooms` sang `nested` và dùng truy vấn `nested`. Vì không đổi kiểu field tại chỗ được, tạo `homestays_v2` với mapping mới, reindex, rồi chuyển alias. Nếu chỉ cần đúng kiểu lọc này, có thể tính sẵn field `room_types` kiểu `keyword` chứa `"double:2", "bunk:4"` và lọc `term` trên `"double:4"`.
 ::::
 
-### Bài 3: Đánh giá mapping gốc
+### Bài 3: Đánh giá một mapping
 
 Đề: cho mapping có `avg_price` kiểu `float_range`, `host` là object chứa mảng `languages`, 2 primary shard cho 200.000 document, `title` kiểu `text` có `fields.keyword`. Chỉ ra vấn đề.
 
-::::deep[Lời giải Bài 3: bốn điểm trong mapping gốc]
+::::deep[Lời giải Bài 3: bốn điểm trong mapping]
 - `avg_price` là một số, phải là `scaled_float` hoặc `long` theo đơn vị nhỏ nhất, nếu không thì không sort và aggregate được.
 - `host` là object đơn nên `object` là đủ. `languages` là mảng giá trị đơn (`keyword`), không phải mảng object, nên cũng không cần `nested`; `nested` chỉ cần cho mảng object khi truy vấn nhiều field trên cùng phần tử.
 - 200.000 document chỉ vài GB: 1 primary shard (cộng replica) hợp với hướng dẫn 10–50 GB mỗi shard.
@@ -544,7 +544,3 @@ Lịch trống đổi mỗi lần đặt phòng, mỗi lần đổi là reindex 
 - [Elasticsearch: Numeric field types](https://www.elastic.co/docs/reference/elasticsearch/mapping-reference/number)
 - [Elasticsearch: Size your shards](https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/size-shards)
 - [Elasticsearch: Tune for indexing speed](https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/indexing-speed)
-
----
-
-*Ghi chép dựa trên khoá Advanced Backend (Ronin Engineer), viết lại theo cách hiểu của mình.*

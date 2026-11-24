@@ -513,7 +513,3 @@ The job is simple and keeps indexes tidy. The lazy "HELD but held_until < now() 
 - "I still keep a retry for deadlock and serialization errors, because some other code path might lock in a different order."
 - "Expired holds are released by a batched job using SKIP LOCKED, so several pods can share the work."
 - "I don't rely on one layer: the application, the schema constraints and a reconciliation query each catch different failures."
-
----
-
-Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.

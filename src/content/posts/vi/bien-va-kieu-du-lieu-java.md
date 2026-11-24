@@ -116,7 +116,7 @@ Giống phân loại hộp đựng: hộp đựng số nguyên khác hộp đự
 | `boolean` | không quy định | `true` / `false` | `false` |
 
 :::pitfall[Những hiểu lầm hay gặp về kiểu nguyên thuỷ]{level=junior}
-Mấy điểm slide nói chưa chính xác:
+Mấy điểm hay bị hiểu chưa chính xác:
 
 - `boolean` **không phải 1 bit**. Đặc tả JVM không quy định kích thước. HotSpot dùng 1 byte cho mỗi phần tử `boolean[]`, còn trên stack thì lưu như một `int`.
 - Giá trị mặc định chỉ có ở **field** và phần tử mảng. **Biến cục bộ không có giá trị mặc định**: dùng khi chưa gán thì không biên dịch được.
@@ -216,7 +216,7 @@ Quy ước của Java:
 | Hằng số (`static final`) | `UPPER_SNAKE_CASE` | `MAX_RETRY` |
 | Package | chữ thường, tên miền ngược | `com.vinhnq.billing` |
 
-Slide nêu `snake_case` như một cách đặt tên biến. Nó hợp lệ về cú pháp nhưng **không phải** quy ước của Java. Gặp `snake_case` trong code Java thường là tên cột database hoặc field JSON.
+`snake_case` hay được nêu như một cách đặt tên biến. Nó hợp lệ về cú pháp nhưng **không phải** quy ước của Java. Gặp `snake_case` trong code Java thường là tên cột database hoặc field JSON.
 
 **Quy tắc bắt buộc:**
 
@@ -292,7 +292,7 @@ System.out.println('A' + 'B');      // 131: cộng hai char ra int
 System.out.println("" + 'A' + 'B'); // AB
 ```
 
-Slide nói "ép `char` sang `int` để lấy mã ASCII". Câu đó chỉ đúng với 128 ký tự đầu: `(int) 'Đ'` ra 272, không có trong bảng ASCII.
+Hay gặp câu "ép `char` sang `int` để lấy mã ASCII". Câu đó chỉ đúng với 128 ký tự đầu: `(int) 'Đ'` ra 272, không có trong bảng ASCII.
 
 ::::deep[Unicode, UTF-16, UTF-8 và literal ở bốn hệ cơ số]
 ASCII chỉ là 128 mã đầu của **Unicode**. Unicode gán mã (*code point*, viết dạng `U+0110` cho chữ Đ) cho hơn 150 000 ký tự của mọi hệ chữ viết.
@@ -325,7 +325,7 @@ Lỗi này hay gặp khi gõ tháng (`08`), mã bưu chính hay mã chi nhánh d
 
 ## Bài tập
 
-Đề viết lại ngắn gọn theo cách của mình. Code đã chạy thử trên JDK 21.
+Code đã chạy thử trên JDK 21.
 
 ### Nhóm 2: biến và kiểu dữ liệu
 
@@ -477,7 +477,7 @@ static java.util.Map<Integer, Integer> withdraw(int amount) {
 Tham lam (lấy tối đa tờ lớn nhất rồi mới xuống tờ nhỏ hơn) tối ưu với bộ 500, 200, 100, 20, 10, 5, 2, 1, vì đây là hệ mệnh giá "chuẩn" (canonical). Với bộ bất kỳ, ví dụ {1, 3, 4} và số tiền 6, tham lam cho 4+1+1 (3 tờ) trong khi tối ưu là 3+3 (2 tờ). Lúc đó phải dùng quy hoạch động.
 :::
 
-- **2.12. Lên đơn hàng** (chỉ có trong bản slide thứ hai): nhập tên, giá, số lượng của 3 sản phẩm, tính giá trung bình và tổng tiền đơn hàng. Điểm chính: tiền dùng `BigDecimal`, và mọi giá trị đọc bằng `nextLine()` rồi tự parse để tránh lỗi trộn `nextInt` với `nextLine`.
+- **2.12. Lên đơn hàng**: nhập tên, giá, số lượng của 3 sản phẩm, tính giá trung bình và tổng tiền đơn hàng. Điểm chính: tiền dùng `BigDecimal`, và mọi giá trị đọc bằng `nextLine()` rồi tự parse để tránh lỗi trộn `nextInt` với `nextLine`.
 
 ::::deep[Lời giải 2.12]
 ```java
@@ -509,7 +509,7 @@ public class OrderDemo {
 
 ### Lab 01: nhập từ bàn phím và in kết quả
 
-Đề (viết lại): (1) nhập tên và điểm trung bình của một sinh viên, in ra dạng `"Eric" có điểm = 9.6`; (2) nhập hai cạnh hình chữ nhật, in chu vi, diện tích và cạnh ngắn hơn; (3) nhập cạnh khối lập phương, in thể tích.
+Đề: (1) nhập tên và điểm trung bình của một sinh viên, in ra dạng `"Eric" có điểm = 9.6`; (2) nhập hai cạnh hình chữ nhật, in chu vi, diện tích và cạnh ngắn hơn; (3) nhập cạnh khối lập phương, in thể tích.
 
 ::::deep[Lời giải Lab 01 và nhận xét]
 ```java
@@ -670,7 +670,3 @@ Dữ liệu số lớn thì dùng mảng primitive, `IntStream`, hoặc thư vi�
 | code point | /koʊd pɔɪnt/ | mã số Unicode của một ký tự | "An emoji is one code point but two chars in Java." |
 | character encoding | /ˈkærəktər ɪnˈkoʊdɪŋ/ | bảng mã, cách đổi ký tự thành byte | "Always pass the character encoding explicitly, usually UTF-8." |
 | significant digits | /sɪɡˈnɪfɪkənt/ | chữ số có nghĩa | "A float keeps about seven significant digits, not seven decimal places." |
-
----
-
-Ghi chép dựa trên khoá Fundamentals of Backend (Ronin Engineer) và tài liệu Java Core của Hỏi Dân IT, cộng thêm kiến thức tự tìm hiểu, viết lại theo cách hiểu của mình.

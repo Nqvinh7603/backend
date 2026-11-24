@@ -121,7 +121,7 @@ Chỗ cần object mà primitive không vào được: generics (`List<int>` kh�
 | `int` | `Integer` | | `char` | `Character` |
 | `long` | `Long` | | `boolean` | `Boolean` |
 
-Bảng ánh xạ trong slide bị sai: thiếu dòng `int`, và ghi `long → Integer`. Đúng là `int → Integer`, `long → Long` như bảng trên.
+Hay gặp bảng ánh xạ ghi sai: thiếu dòng `int`, và ghi `long → Integer`. Đúng là `int → Integer`, `long → Long` như bảng trên.
 
 - Wrapper là class **bất biến** và `final`.
 - **Autoboxing / unboxing** (compiler tự đổi `int ↔ Integer`): `Integer c = a + b;` chạy được vì `a`, `b` được unbox thành `int`, cộng, rồi kết quả được box lại.
@@ -150,7 +150,7 @@ Bẫy overload khi có autoboxing: `list.remove(1)` xoá phần tử ở **vị 
 :::
 
 :::pitfall[`new Integer(...)` đã deprecated để xoá: dùng `Integer.valueOf` hoặc autoboxing]{level=mid}
-Slide (lấy từ sách của Liang) coi `Integer x = new Integer(2)` tương đương `Integer x = 2`, và `int i = new Integer(1)` tương đương `int i = 1`. Hai điểm cần sửa:
+Hay gặp cách trình bày coi `Integer x = new Integer(2)` tương đương `Integer x = 2`, và `int i = new Integer(1)` tương đương `int i = 1`. Hai điểm cần sửa:
 
 - Constructor của mọi wrapper (`new Integer(..)`, `new Long(..)`, `new Double(..)`, `new Boolean(..)`...) bị `@Deprecated` từ Java 9 và `forRemoval = true` từ Java 16 (JEP 390). Code mới dùng `Integer.valueOf(..)` hoặc autoboxing, vì chúng tái sử dụng object cache cho -128 tới 127.
 - Hai cách không tương đương: `new Integer(2) == new Integer(2)` là `false` (luôn tạo object mới), còn `Integer.valueOf(2) == Integer.valueOf(2)` là `true` (cùng object trong cache). Dù vậy, vẫn luôn so wrapper bằng `equals`.
@@ -181,7 +181,7 @@ Double.valueOf(9.75).intValue();   // 9
 ```
 
 :::pitfall[`Double` không có `parseDouble(String, radix)` hay `valueOf(String, radix)`]{level=junior}
-Sơ đồ UML của `Integer` và `Double` trong slide liệt kê `Double.valueOf(String, int radix)` và `Double.parseDouble(String, int radix)`. Hai method này không có trong JDK: overload nhận cơ số chỉ có ở `Byte`, `Short`, `Integer`, `Long`. `Double.parseDouble` chỉ nhận chuỗi thập phân hoặc chuỗi hex dạng `"0x1p4"` (giá trị 16.0).
+Một sơ đồ UML của `Integer` và `Double` hay gặp liệt kê `Double.valueOf(String, int radix)` và `Double.parseDouble(String, int radix)`. Hai method này không có trong JDK: overload nhận cơ số chỉ có ở `Byte`, `Short`, `Integer`, `Long`. `Double.parseDouble` chỉ nhận chuỗi thập phân hoặc chuỗi hex dạng `"0x1p4"` (giá trị 16.0).
 :::
 
 :::til[Cache của `Integer` có thể nới rộng bằng `-XX:AutoBoxCacheMax`]{level=senior}
@@ -460,7 +460,3 @@ Từ Java 7 string pool nằm trong heap thường (trước đó ở PermGen), 
 | deprecated for removal | /ˈdeprəkeɪtɪd/ | bị đánh dấu sẽ xoá | "The wrapper constructors are deprecated for removal, so we use valueOf." |
 | immutable | /ɪˈmjuːtəbl/ | bất biến | "Wrappers are immutable, so `x++` on an Integer creates a new object." |
 | unscaled value | /ʌnˈskeɪld/ | phần số nguyên bên trong BigDecimal | "A BigDecimal is an unscaled BigInteger plus a scale." |
-
----
-
-Ghi chép dựa trên khoá Fundamentals of Backend (Ronin Engineer), viết lại theo cách hiểu của mình. Sách tham khảo của slide: Y. Daniel Liang, *Introduction to Java Programming and Data Structures* (bản 11), nhiều sơ đồ trong slide lấy từ sách này.

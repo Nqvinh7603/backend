@@ -360,7 +360,7 @@ Dùng một bảng làm queue: producer `INSERT` một dòng `NEW`, worker lấy
 Bẫy khi nhiều worker cùng lấy việc: hai worker cùng `SELECT ... WHERE status = 'NEW' LIMIT 1` sẽ lấy trùng một đơn. Cách đúng là để database khoá dòng và **bỏ qua dòng đã bị khoá** bằng `FOR UPDATE SKIP LOCKED` (PostgreSQL 9.5+, MySQL 8.0+). Câu lấy việc commit ngay; việc xử lý diễn ra **sau** commit, không giữ lock.
 
 ::::deep[Case study hàng đợi pha chế: bảng order_queue, SKIP LOCKED và lease]
-Khoá học dẫn một bài báo hội thảo (IEOM 2021) mô tả hệ thống gọi đồ uống kiểu Starbucks dùng một bảng làm queue, mỗi đơn là một dòng có `order_no`, `status`, `updated_at`:
+Một bài báo hội thảo (IEOM 2021) mô tả hệ thống gọi đồ uống kiểu Starbucks dùng một bảng làm queue, mỗi đơn là một dòng có `order_no`, `status`, `updated_at`:
 
 | order_no | status | updated_at |
 | --- | --- | --- |
@@ -445,22 +445,22 @@ Khi nào chọn list, stream hay hẳn một broker cho một việc cụ thể,
 ### 8.3. RabbitMQ
 
 - **Ưu điểm**: routing linh hoạt qua exchange (direct, topic, fanout, headers); at-least-once với publisher confirm và consumer ack; delay message (plugin), priority queue, request-reply (`reply_to` + `correlation_id`); latency thấp; client cho mọi ngôn ngữ (AMQP).
-- **Nhược điểm (theo slide)**: xoá message khi ack nên không replay; throughput trung bình; tốn tài nguyên khi queue dài; hệ sinh thái streaming nhỏ.
+- **Nhược điểm**: xoá message khi ack nên không replay; throughput trung bình; tốn tài nguyên khi queue dài; hệ sinh thái streaming nhỏ.
 - **Cập nhật**: từ 3.9 (2021) có **RabbitMQ Streams**, queue dạng log không xoá khi đọc, đọc lại theo offset. "Không replay" chỉ đúng với classic/quorum queue. RabbitMQ 4.0 bỏ classic mirrored queue; cần replication thì dùng **quorum queue** (Raft).
 
 Chọn Kafka hay RabbitMQ cho giao tiếp giữa backend, cùng các cách đẩy dữ liệu realtime xuống client: [Giao tiếp trong system design, phần 2](/posts/giao-tiep-realtime-va-message-broker).
 
 ### 8.4. NATS
 
-- **Ưu điểm (theo slide)**: hiệu năng thô cao, routing theo subject (`orders.*`), một binary nhỏ, ít việc vận hành.
-- **Nhược điểm (theo slide)**: queue group chia ngẫu nhiên nên mất thứ tự; at-most-once.
+- **Ưu điểm**: hiệu năng thô cao, routing theo subject (`orders.*`), một binary nhỏ, ít việc vận hành.
+- **Nhược điểm**: queue group chia ngẫu nhiên nên mất thứ tự; at-most-once.
 - **Cập nhật**: at-most-once chỉ đúng với **core NATS**. Từ 2.2 (2021), **JetStream** thêm lưu trữ bền, replication, ack, replay, at-least-once và dedupe theo message id. "Nhanh hơn Kafka" thường là so core NATS (không ghi đĩa) với Kafka (log có replication), không công bằng.
 
 ### 8.5. Pulsar
 
 - **Ưu điểm**: mô hình topic/partition giống Kafka nhưng tách broker không trạng thái khỏi lớp lưu trữ BookKeeper, nên thêm broker không phải chuyển dữ liệu. Có sẵn cả queue (shared subscription, ack từng message) lẫn streaming, multi-tenancy, geo-replication, tiered storage.
 - **Nhược điểm**: vận hành nặng (broker + BookKeeper + metadata store), hệ sinh thái nhỏ hơn Kafka.
-- **Lưu ý**: slide ghi hiệu năng "kém Kafka"; điểm này còn tranh cãi và phụ thuộc người làm benchmark. Kafka cũng đã có tiered storage (KIP-405, GA từ 3.9).
+- **Lưu ý**: Pulsar hay bị đánh giá hiệu năng "kém Kafka"; điểm này còn tranh cãi và phụ thuộc người làm benchmark. Kafka cũng đã có tiered storage (KIP-405, GA từ 3.9).
 
 ### 8.6. Kafka
 
@@ -602,7 +602,3 @@ RabbitMQ Streams và Kafka share group đang làm hai bên gần nhau hơn, như
 | transactional outbox | /trænˈzækʃənl ˈaʊtbɒks/ | bảng outbox ghi cùng transaction | "The transactional outbox makes the event commit atomically with the order." |
 | dead letter queue | /ded ˈletə kjuː/ | hàng chờ cho message lỗi | "Poison messages go to a dead letter queue after five retries." |
 | eventual consistency | /ɪˈventʃuəl kənˈsɪstənsi/ | nhất quán sau một khoảng thời gian | "The inventory view is eventually consistent, usually within a second." |
-
----
-
-*Ghi chép dựa trên khoá Advanced Backend (Ronin Engineer), viết lại theo cách hiểu của mình.*

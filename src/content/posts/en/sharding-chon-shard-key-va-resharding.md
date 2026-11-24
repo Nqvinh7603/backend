@@ -385,7 +385,3 @@ The table owner bypasses policies unless you turn on `FORCE ROW LEVEL SECURITY`.
 - "Orders and order items are co-located by user id."
 - "The cutover blocks writes for a few seconds."
 - "Double-entry rows let us shard the ledger by account."
-
----
-
-Notes based on the System Design course (Ronin Engineer), rewritten in my own words.

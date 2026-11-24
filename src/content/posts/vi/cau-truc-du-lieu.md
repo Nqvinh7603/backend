@@ -114,7 +114,7 @@ for (int s : scores) sum += s;
 | Cách hoạt động | Một khối nhớ liền kề | Bọc một mảng tĩnh, khi đầy thì tạo mảng lớn hơn và copy sang |
 
 :::pitfall[Mảng trong Java luôn nằm trên heap, không phải stack]{level=junior}
-Slide nói mảng tĩnh "được cấp phát lúc biên dịch" và "nằm trên stack". Điều này đúng với mảng cục bộ trong C/C++, **không đúng với Java**.
+Hay gặp câu mảng tĩnh "được cấp phát lúc biên dịch" và "nằm trên stack". Điều này đúng với mảng cục bộ trong C/C++, **không đúng với Java**.
 
 - Mọi mảng Java là object, tạo lúc chạy (runtime) bằng `new`, nằm trên **heap**. Trên stack chỉ có biến tham chiếu `scores`.
 - Kích thước có thể là biến (`new int[n]`), nhưng tạo xong thì không đổi được.
@@ -204,7 +204,7 @@ Khi tự cài linked list, phần lớn bug nằm ở **trường hợp biên** 
 
 **Sentinel node** (còn gọi là dummy node) là một node giả **không chứa dữ liệu thật** và **luôn tồn tại**, kể cả khi danh sách rỗng. Với hai sentinel `head` và `tail`, mọi phần tử thật nằm **giữa** chúng, nên node nào cũng có `prev` và `next` khác `null`. Chèn/xoá dùng cùng một đoạn code. Giống hai tấm chặn sách ở hai đầu kệ: cuốn nào cũng có hàng xóm hai bên.
 
-Ví dụ trong slide: danh sách có hai phần tử 2 (index 0) và 3 (index 1), hai đầu là hai sentinel giá trị 0 (giá trị gì cũng được, không ai đọc nó).
+Ví dụ: danh sách có hai phần tử 2 (index 0) và 3 (index 1), hai đầu là hai sentinel giá trị 0 (giá trị gì cũng được, không ai đọc nó).
 
 ```mermaid
 flowchart LR
@@ -220,7 +220,7 @@ Ba thao tác trên doubly linked list có sentinel:
 - **delete(i)**: lấy `node` ở vị trí `i`, `pred = node.prev`, `succ = node.next`, rồi `pred.next = succ; succ.prev = pred;`. Đã cầm node trong tay thì chỉ là O(1), không cần tìm node đứng trước như singly list.
 
 ::::deep[Code đầy đủ MyDoublyLinkedList với hai sentinel, ví dụ từng thao tác và kết quả chạy thử]
-Ví dụ trên danh sách `2 ⇄ 3` của slide:
+Ví dụ trên danh sách `2 ⇄ 3`:
 
 - **get(1)**: đi từ sentinel `tail` lùi một bước là tới.
 - **insert(1, 5)**: `pred` là 2, `succ` là 3, kết quả `2 ⇄ 5 ⇄ 3`.
@@ -568,5 +568,3 @@ Duyệt mảng liền kề tận dụng cache line 64 byte và prefetcher; duy�
 | doubly linked list | /ˈdʌbli lɪŋkt lɪst/ | danh sách liên kết đôi | "A doubly linked list lets me remove a node in constant time once I have it." |
 | sentinel node | /ˈsɛntɪnəl noʊd/ | node giả canh hai đầu danh sách | "With sentinel head and tail nodes, insert and delete never need a null check." |
 | balanced brackets | /ˈbælənst ˈbrækɪts/ | dãy ngoặc hợp lệ | "Checking balanced brackets is a classic stack problem." |
-
-Ghi chép dựa trên khoá Fundamentals of Backend (Ronin Engineer) và tài liệu Java Core của Hỏi Dân IT, cộng thêm kiến thức tự tìm hiểu, viết lại theo cách hiểu của mình.

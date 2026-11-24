@@ -204,10 +204,10 @@ Sửa: bọc cả hai bước trong assertion, `assertThatThrownBy(() -> permiss
 | `@Transactional` trên test | rollback được request | **không** rollback (transaction khác thread) |
 | Kiểm được | controller, filter Spring, security | thêm: container filter, cookie thật, timeout, encoding |
 
-`RestTestClient` là client test mới trong Spring Framework 7, dùng được cả với MockMvc lẫn server thật. `TestRestTemplate` vẫn còn trong Boot 4 nhưng tách sang module riêng; tài liệu khoá học nói nó bị "thay thế" là chưa chính xác.
+`RestTestClient` là client test mới trong Spring Framework 7, dùng được cả với MockMvc lẫn server thật. `TestRestTemplate` vẫn còn trong Boot 4 nhưng tách sang module riêng; nói nó bị "thay thế" là chưa chính xác.
 
 :::pitfall[@Transactional trên integration test che mất bug]{level=senior}
-Tài liệu gợi ý `@Transactional` để rollback sau mỗi test. Ba vấn đề:
+Hay gặp lời khuyên dùng `@Transactional` để rollback sau mỗi test. Ba vấn đề:
 
 - **Không có tác dụng với `RANDOM_PORT`**: request chạy ở thread server, commit thật, dữ liệu rò sang test sau.
 - **Che `LazyInitializationException`**: transaction của test mở suốt, nên code chạm vào quan hệ lazy sau khi service trả về vẫn chạy. Production (với `open-in-view=false`) thì nổ.
@@ -376,7 +376,7 @@ Vì sao nên dùng DB thật thay H2 (cú pháp, hàm ngày giờ, khoá, collat
 | HTTP client test | `TestRestTemplate`, `WebTestClient` | thêm `RestTestClient`; `TestRestTemplate` vẫn còn ở module riêng |
 
 :::pitfall[@MockitoBean không phải "mới của Boot 4"]{level=mid}
-Bảng trong tài liệu khoá học ghi Boot 3 dùng `@MockBean`, Boot 4 dùng `@MockitoBean`. Chính xác hơn: `@MockitoBean` có từ Spring Framework 6.2 (Boot 3.4), lúc đó `@MockBean` bị deprecated, và Boot 4 xoá hẳn `@MockBean`. Dự án Boot 3.4/3.5 nên đổi sang `@MockitoBean` ngay, trước khi nâng Boot 4. Lưu ý `@MockitoBean` chỉ đặt được trên field của class test (hoặc qua `@MockitoBean(types = ...)` ở mức class), không đặt trong `@Configuration` như `@MockBean` cũ.
+Nhiều bảng so sánh ghi Boot 3 dùng `@MockBean`, Boot 4 dùng `@MockitoBean`. Chính xác hơn: `@MockitoBean` có từ Spring Framework 6.2 (Boot 3.4), lúc đó `@MockBean` bị deprecated, và Boot 4 xoá hẳn `@MockBean`. Dự án Boot 3.4/3.5 nên đổi sang `@MockitoBean` ngay, trước khi nâng Boot 4. Lưu ý `@MockitoBean` chỉ đặt được trên field của class test (hoặc qua `@MockitoBean(types = ...)` ở mức class), không đặt trong `@Configuration` như `@MockBean` cũ.
 :::
 
 ## Bài tập
@@ -475,7 +475,3 @@ H2 khác ở cú pháp, hàm ngày giờ, collation và hành vi khoá. Cái gi�
 | flaky | /ˈfleɪ.ki/ | lúc xanh lúc đỏ | "Shared mutable test data is the usual cause of flaky integration tests." |
 | post-processor | /poʊst ˈprɑː.ses.ɚ/ | bước xử lý thêm cho request test | "The jwt() post-processor fakes an authenticated request." |
 | test fixture | /test ˈfɪks.tʃɚ/ | dữ liệu dựng sẵn cho test | "Our test data factory builds a fixture with exactly the permissions a test needs." |
-
----
-
-Ghi chép dựa trên tài liệu khoá học của Hỏi Dân IT, viết lại và bổ sung theo cách hiểu của mình.

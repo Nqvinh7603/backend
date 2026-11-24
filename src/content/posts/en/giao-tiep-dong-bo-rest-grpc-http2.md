@@ -16,7 +16,7 @@ How components talk to each other is the hardest architectural decision to chang
 :::summary
 - Five things to weigh: **delivery guarantee, compatibility when interfaces change, performance, error handling, security**. In practice, don't put performance first.
 - A message travels: logic → serialization → protocol → handling pattern (threading) → network I/O, and back up on the receiving side.
-- The Reactor pattern separates waiting on I/O (event loop) from computing (worker pool). It is **not** the Actor model, despite the slide's label.
+- The Reactor pattern separates waiting on I/O (event loop) from computing (worker pool). It is **not** the Actor model, despite the common label.
 - JSON is readable and easy to evolve; Protobuf is small and fast but needs a schema. Protobuf's golden rule: **never change the number or type of an existing field**.
 - REST for public APIs and browsers; gRPC for internal services that need speed, streaming or a strict contract.
 - Trap #1: gRPC behind a Kubernetes Service often isn't balanced per request, because one long-lived HTTP/2 connection sticks to one pod.
@@ -46,7 +46,7 @@ flowchart TD
 ```
 
 ### Reactor is not Actor
-The **Reactor** separates waiting on I/O (event loop) from computing (worker pool). The **Actor model** is an entirely different concurrency model; the slide calling them one is wrong.
+The **Reactor** separates waiting on I/O (event loop) from computing (worker pool). The **Actor model** is an entirely different concurrency model; calling them one is wrong.
 
 | | Reactor | Actor model |
 | --- | --- | --- |
@@ -101,7 +101,7 @@ REST fits public APIs and browsers; **gRPC** (HTTP/2 + Protobuf) fits busy inter
 - **Error handling:** timeouts, retries, clear error codes, circuit breakers.
 - **Security:** TLS or mTLS between services, authentication, authorization.
 
-The course stresses: **in practice, don't put performance first.** A protocol 20% faster that the team can't debug is a bad choice.
+Worth stressing: **in practice, don't put performance first.** A protocol 20% faster that the team can't debug is a bad choice.
 
 ## 2. A message's journey
 
@@ -143,7 +143,7 @@ flowchart LR
 Java 21 virtual threads are a third path: write blocking-style code and let the runtime multiplex it onto epoll. Details on Tomcat, Netty and virtual threads are in the [I/O model post](/en/posts/io-model-epoll-va-file-descriptor).
 
 :::pitfall[The Reactor pattern is not the Actor model]{level=senior}
-The slide is titled "Reactor pattern (Actor model)". They're two different things:
+You often see the label "Reactor pattern (Actor model)". They're two different things:
 
 - **Reactor:** an I/O handling pattern. An event loop waits for readiness events on many connections and dispatches handlers. The unit is **a connection and an I/O event**.
 - **Actor model:** a concurrency programming model. Each actor has private state and a mailbox, communicates only by sending messages, and processes one message at a time (Akka, Erlang). The unit is **an actor and a business message**.
@@ -154,7 +154,7 @@ An actor system can run on top of a reactor, but calling them the same is wrong.
 **Protocol.** HTTP/2 brings four things over HTTP/1.1: **multiplexing** (many requests over one TCP connection), **header compression** (HPACK), **binary framing**, and server push. The full HTTP/1.1, 2, 3 comparison is in the [web and HTTP](/en/posts/web-va-rest-api) post.
 
 :::til[HTTP/2 server push is practically dead]{level=mid}
-The slide lists server push as a benefit. In reality Chrome removed it in version 106 (2022), because few sites used it well and it often pushed unneeded data. When the server needs to send data on its own, use something else: Server-Sent Events, WebSocket, or gRPC server streaming. For static assets, browsers use `103 Early Hints` instead of push.
+Server push is often listed as a benefit. In reality Chrome removed it in version 106 (2022), because few sites used it well and it often pushed unneeded data. When the server needs to send data on its own, use something else: Server-Sent Events, WebSocket, or gRPC server streaming. For static assets, browsers use `103 Early Hints` instead of push.
 :::
 
 ## 3. Serialization: JSON or Protobuf
@@ -240,7 +240,7 @@ Fixes:
 - **An L7 load balancer or service mesh** (Envoy, Linkerd, Istio) balances per HTTP/2 request.
 - **Cap connection age** on the server (`MAX_CONNECTION_AGE`) so clients reconnect periodically and spread out.
 
-The slide says gRPC is "Kubernetes-friendly with built-in client load balancing". It is built in, but you **have to enable it**; by default it's off.
+gRPC is often pitched as "Kubernetes-friendly with built-in client load balancing". It is built in, but you **have to enable it**; by default it's off.
 :::
 
 ::::deep[Deadlines and errors when calling gRPC from Java]
@@ -265,7 +265,7 @@ gRPC has built-in retry configuration in the service config (attempts, retryable
 
 ### Exercise 1: Choosing a protocol for three situations
 
-**Task (my own):** choose REST or gRPC, JSON or Protobuf, and explain: (a) an API for external partners integrating payments; (b) a pricing service called by 5 other Java services at 30K RPS in total, each response a few hundred bytes; (c) a mobile app loading a product list.
+**Task:** choose REST or gRPC, JSON or Protobuf, and explain: (a) an API for external partners integrating payments; (b) a pricing service called by 5 other Java services at 30K RPS in total, each response a few hundred bytes; (c) a mobile app loading a product list.
 
 ::::deep[Solution to exercise 1]
 - **(a) REST + JSON.** Partners use every kind of language and tool, need readable OpenAPI docs and want to try it with curl. Compatibility and ease of integration matter more than a few milliseconds. Add idempotency keys and request signing.
@@ -275,7 +275,7 @@ gRPC has built-in retry configuration in the service config (attempts, retryable
 
 ### Exercise 2: Reviewing a .proto change
 
-**Task (my own):** a PR changes the message below. Which changes break old clients?
+**Task:** a PR changes the message below. Which changes break old clients?
 
 ```protobuf
 // before
@@ -362,7 +362,3 @@ gRPC has deadline propagation built in; with REST you pass it in a header yourse
 - "We enabled client-side load balancing with round robin over a headless service."
 - "Deadline propagation lets downstream services stop early when the caller has given up."
 - "HTTP/2 multiplexes requests, but TCP-level head-of-line blocking is still there."
-
----
-
-Notes based on the System Design course (Ronin Engineer), rewritten in my own words.

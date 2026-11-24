@@ -124,7 +124,7 @@ Options 2 and 3 aren't about fooling users: many gaps are about information rath
 
 Here: employees (ride the elevators), building management (receive the complaints), the owner (pays for new elevators), the tenant companies (set the clock-in time).
 
-The course's cartoon: the parents (the buyers) see a cot mobile's beautiful animals from the side, while the baby (the user) lying underneath sees only... their bottoms.
+A well-known cartoon: the parents (the buyers) see a cot mobile's beautiful animals from the side, while the baby (the user) lying underneath sees only... their bottoms.
 
 :::pitfall[The people who pay and the people who use expect different things]{level=mid}
 In B2B, the client (a director, procurement) wants reports and control; the users (employees, every day) want fast flows. Five extra mandatory fields for nicer reports can make users hate the product. Ask first: whose problem is this, who measures success, who pays, who lives with the consequences? If you can't answer, the problem isn't defined yet.
@@ -210,7 +210,7 @@ In a system design interview, step 1 is clarifying requirements: pick at most th
 - **New lenses**: the user's side, the operator's side, the cost side.
 - **Root causes**: symptom or cause?
 
-Watch for **hidden inputs** (config, the system clock, the JVM time zone, whatever is in a cache) and **hidden outputs** (logs, emitted events, emails, side effects on other systems) — the course draws them as dashed arrows around Input → Processor → Output. "Can't reproduce" bugs often live in hidden inputs; incidents that spread often live in hidden outputs.
+Watch for **hidden inputs** (config, the system clock, the JVM time zone, whatever is in a cache) and **hidden outputs** (logs, emitted events, emails, side effects on other systems) — draw them as dashed arrows around Input → Processor → Output. "Can't reproduce" bugs often live in hidden inputs; incidents that spread often live in hidden outputs.
 
 ### 3.2 Three common traps
 
@@ -227,7 +227,7 @@ The fix: require a one-sentence problem statement with a number and a stakeholde
 **Solving the wrong problem.** Two weeks of query tuning take p99 from 400 ms to 120 ms, and users still complain, because the real time goes into 6 MB of JavaScript. The fix: measure from the user's side first.
 
 ::::deep[Boxing, chess, football and more examples of optimising the wrong thing]
-The course compares the two thinking modes to boxing versus chess, or to football: escaping the press has to be fast and instinctive, but once you're in space you need the calm to pick the killer pass.
+You can compare the two thinking modes to boxing versus chess, or to football: escaping the press has to be fast and instinctive, but once you're in space you need the calm to pick the killer pass.
 
 :::pitfall[A technically excellent fix for the wrong problem]{level=mid}
 A solution can be technically excellent and still close no gap for any stakeholder: tuning backend queries when most of the wait is in the frontend; caching an endpoint hardly anyone calls; scaling the database when the culprit is a batch job running at 9 a.m.
@@ -292,8 +292,8 @@ These consequences go in the "harmful effects" column when you score options wit
 - **First-principles thinking**: reason up from basic facts (how many IOPS an SSD can do, how long a network round trip takes) instead of copying "company X does it this way".
 - Stay curious and observant: many good solutions come from noticing how other systems (elevators included) solve the same shape of problem.
 
-:::til[The two "Einstein" quotes in the slides are almost certainly not Einstein's]
-"If I had an hour to solve a problem, I'd spend 55 minutes thinking about the problem and 5 minutes on the solution" and "Insanity is doing the same thing over and over and expecting different results" are routinely attributed to Einstein, but there's no reliable source for either in his writings or letters. The ideas still hold. The side lesson: check the source before you quote it, even on a slide about critical thinking.
+:::til[Two popular "Einstein" quotes are almost certainly not Einstein's]
+"If I had an hour to solve a problem, I'd spend 55 minutes thinking about the problem and 5 minutes on the solution" and "Insanity is doing the same thing over and over and expecting different results" are routinely attributed to Einstein, but there's no reliable source for either in his writings or letters. The ideas still hold. The side lesson: check the source before you quote it, even when the topic is critical thinking.
 :::
 ::::
 
@@ -319,7 +319,7 @@ Tip: paste the five questions into your design doc template or PR description to
 
 ### Exercise 1: A causal diagram for "the API is slow at 9 a.m."
 
-*Task (paraphrased):* Support reports that users complain "the app is slow" between about 8:45 and 9:30 every morning. Draw a causal diagram like the elevator case and propose at least one fix each for capacity, demand and perception.
+*Task:* Support reports that users complain "the app is slow" between about 8:45 and 9:30 every morning. Draw a causal diagram like the elevator case and propose at least one fix each for capacity, demand and perception.
 
 ::::deep[Solution to exercise 1: the diagram and fixes by group]
 ```mermaid
@@ -344,7 +344,7 @@ Validate: compare p95/p99 by hour before and after, one change at a time.
 
 ### Exercise 2: Write a problem statement
 
-*Task (paraphrased):* Your manager says "the revenue report is too slow, see if we can use Elasticsearch". Write a problem statement using the checklist in section 3.1 before discussing technology.
+*Task:* Your manager says "the revenue report is too slow, see if we can use Elasticsearch". Write a problem statement using the checklist in section 3.1 before discussing technology.
 
 ::::deep[Solution to exercise 2: a problem statement for the revenue report]
 - Stakeholders: accountants (users, daily), the CFO (client, month end).
@@ -356,7 +356,7 @@ Validate: compare p95/p99 by hour before and after, one change at a time.
 
 ### Exercise 3: 5 Whys for an incident
 
-*Task (paraphrased):* A reminder-email job sent the same customers three copies in one night. Run 5 Whys down to a root cause you can fix at the system level.
+*Task:* A reminder-email job sent the same customers three copies in one night. Run 5 Whys down to a root cause you can fix at the system level.
 
 ::::deep[Solution to exercise 3: a job running on three pods]
 - Why three emails? All three pods ran the job.
@@ -442,7 +442,3 @@ Mitigation: roll back the latest deploy, switch off a feature flag, shift traffi
 - "Going one level deeper: why did the system allow that mistake without anyone noticing?"
 - "My recommendation first, then the reasoning: we should move the batch job, because it accounts for most of the load at nine."
 - "Before adding Redis, I'd like to measure where the time actually goes."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

@@ -1,6 +1,6 @@
 ---
 title: "Phân tích yêu cầu và thiết kế dữ liệu qua ví dụ đặt phòng khách sạn"
-description: "Dùng ví dụ mẫu đặt phòng khách sạn của giảng viên để biến đề bài mơ hồ thành đặc tả kiểm chứng được (câu hỏi mở, phạm vi, BDD, NFR có số đo), rồi thiết kế entity, review thiết kế, ERD và DDL, nhìn từ góc độ senior, rồi áp dụng cho pet project E-Learning."
+description: "Dùng ví dụ mẫu đặt phòng khách sạn để biến đề bài mơ hồ thành đặc tả kiểm chứng được (câu hỏi mở, phạm vi, BDD, NFR có số đo), rồi thiết kế entity, review thiết kế, ERD và DDL, nhìn từ góc độ senior, rồi áp dụng cho pet project E-Learning."
 date: 2026-11-17
 area: system-design
 level: mid
@@ -11,9 +11,9 @@ tags: [requirements-analysis, bdd, non-functional-requirements, erd, schema-desi
 
 > Cụm bài **Thực hành backend**: **1. Yêu cầu và thiết kế dữ liệu** · [2. API và chống overbooking](/posts/pet-project-api-va-trien-khai) · [3. Ôn tập phỏng vấn](/posts/pet-project-thuc-hanh-phan-2) · [4. Đệ quy và sắp xếp](/posts/bai-tap-de-quy-va-sap-xep) · [5. Bài tập SQL](/posts/bai-tap-sql-join-group-by) · [6. SQL trên database E-Learning](/posts/bai-tap-sql-e-learning)
 
-Đề bài mẫu của giảng viên chỉ vài dòng: "người dùng tìm khách sạn theo địa điểm, số người và ngày ở; xem chi tiết khách sạn cùng các loại phòng; rồi đặt phòng" (một Booking.com thu nhỏ). Bài này biến đề mơ hồ đó thành đặc tả kiểm chứng được rồi thiết kế dữ liệu, sau đó áp dụng cùng phương pháp cho pet project E-Learning. Danh sách API, chống overbooking, kế hoạch triển khai và chiến lược test ở [phần 2](/posts/pet-project-api-va-trien-khai); chữa bài tập và ôn phỏng vấn ở [phần 3](/posts/pet-project-thuc-hanh-phan-2), [phần 4](/posts/bai-tap-de-quy-va-sap-xep) và [phần 5](/posts/bai-tap-sql-join-group-by).
+Đề bài mẫu chỉ vài dòng: "người dùng tìm khách sạn theo địa điểm, số người và ngày ở; xem chi tiết khách sạn cùng các loại phòng; rồi đặt phòng" (một Booking.com thu nhỏ). Bài này biến đề mơ hồ đó thành đặc tả kiểm chứng được rồi thiết kế dữ liệu, sau đó áp dụng cùng phương pháp cho pet project E-Learning. Danh sách API, chống overbooking, kế hoạch triển khai và chiến lược test ở [phần 2](/posts/pet-project-api-va-trien-khai); chữa bài tập và ôn phỏng vấn ở [phần 3](/posts/pet-project-thuc-hanh-phan-2), [phần 4](/posts/bai-tap-de-quy-va-sap-xep) và [phần 5](/posts/bai-tap-sql-join-group-by).
 
-> **Lưu ý:** hệ thống khách sạn **không phải** pet project của khoá. Pet project học viên tự làm là **nền tảng khoá học online (E-Learning)**: bài tập "Hello course online project", schema ở buổi thực hành 2 và các endpoint đều xoay quanh nó. Ví dụ khách sạn dạy *phương pháp*; mục 3 áp dụng nó cho E-Learning.
+> **Lưu ý:** hệ thống khách sạn **không phải** pet project chính. Pet project tự làm là **nền tảng khoá học online (E-Learning)**: bài tập "Hello course online project", schema trong bộ bài tập và các endpoint đều xoay quanh nó. Ví dụ khách sạn dạy *phương pháp*; mục 3 áp dụng nó cho E-Learning.
 
 :::summary
 - Quy trình: câu hỏi mở → phạm vi (cả "ngoài phạm vi") → BDD Given/When/Then → NFR có số đo → rồi mới thiết kế.
@@ -249,7 +249,7 @@ p95 nghĩa là 95% request nhanh hơn ngưỡng đó. Idempotent nghĩa là gử
 - **Coupon** — loại (theo % hoặc số tiền cố định), giá trị, điều kiện, số lượng. **Booking N–M Coupon** qua bảng nối `booking_coupon`.
 - **Review** — người viết, khách sạn, loại phòng, điểm, nội dung. **Hotel 1–N Review**, **User 1–N Review.**
 
-Thiết kế gốc trong khoá đã có vài quyết định đúng đáng nhấn mạnh:
+Thiết kế trên đã có vài quyết định đúng đáng nhấn mạnh:
 
 - **Booking lưu lại giá mỗi đêm và các thành phần giá**, không join sang giá hiện tại của RoomType.
 - **Thông tin liên hệ tách khỏi user**, để đặt hộ người khác.
@@ -479,7 +479,7 @@ Constraint `chk_no_overbooking` là **lưới an toàn cuối cùng** (MySQL 8.0
 
 **Ý chính:** phương pháp y hệt ví dụ khách sạn: câu hỏi mở, phạm vi, BDD, NFR đo được, rồi mới thiết kế. Điểm dễ sai nhất là giữ trạng thái lượt đăng ký khớp với tiến độ từng bài.
 
-Schema khoá đưa ra: học viên, giáo viên và admin tách bảng; khoá học → chương → bài học; lượt đăng ký có rating/review; tiến độ từng bài START/PROCESSING/DONE. Nó được phân tích và truy vấn ở [Bài tập SQL trên database E-Learning](/posts/bai-tap-sql-e-learning); danh sách endpoint ở [Thiết kế REST API — Bài 2](/posts/thiet-ke-rest-api-spring-boot); ERD từng bước ở [Database: ERD, JOIN, GROUP BY](/posts/database-erd-join-group-by).
+Schema xuất phát: học viên, giáo viên và admin tách bảng; khoá học → chương → bài học; lượt đăng ký có rating/review; tiến độ từng bài START/PROCESSING/DONE. Nó được phân tích và truy vấn ở [Bài tập SQL trên database E-Learning](/posts/bai-tap-sql-e-learning); danh sách endpoint ở [Thiết kế REST API — Bài 2](/posts/thiet-ke-rest-api-spring-boot); ERD từng bước ở [Database: ERD, JOIN, GROUP BY](/posts/database-erd-join-group-by).
 
 Câu hỏi mở chính: một khoá có mấy giảng viên, một người vừa học vừa dạy được không, "hoàn thành bài" nghĩa là gì, khi nào đổi trạng thái đăng ký, ai được chấm điểm, thêm/ẩn bài thì tiến độ tính lại ra sao.
 
@@ -487,7 +487,7 @@ Câu hỏi mở chính: một khoá có mấy giảng viên, một người vừ
 | Chủ đề | Câu hỏi | Giả định cho pet project |
 | --- | --- | --- |
 | Giáo viên | Một khoá có thể có nhiều giảng viên không? (sơ đồ khái niệm vẽ N–M, schema vật lý lại là 1–N) | 1–N: mỗi khoá một giáo viên |
-| Tài khoản | Một người vừa học vừa dạy được không? | Không, giữ ba bảng như schema của khoá; ghi lại là nợ thiết kế |
+| Tài khoản | Một người vừa học vừa dạy được không? | Không, giữ ba bảng như schema xuất phát; ghi lại là nợ thiết kế |
 | "Hoàn thành bài" | Video xem bao nhiêu phần trăm thì tính DONE? PDF mở ra là xong? | Học viên tự bấm "Hoàn thành"; video phải xem tới ít nhất 90% |
 | Trạng thái đăng ký | Khi nào chuyển START → PROCESSING → DONE? | Bài đầu tiên được mở → PROCESSING; mọi bài ACTIVE đều DONE → DONE |
 | Đánh giá | Được chấm điểm khi chưa học xong không? Sửa được không? | Phải đăng ký mới được chấm; mỗi lượt đăng ký một đánh giá 1–5, sửa được |
@@ -533,7 +533,7 @@ Scenario: Không đánh dấu được bài của khoá khác
 
 ### Bài 1 — Thiết kế database cho ứng dụng nhắn tin
 
-**Đề (diễn đạt lại):** Thiết kế database cho một ứng dụng chat, trong đó người dùng có thể nhắn tin trực tiếp 1–1 với nhau hoặc tạo phòng chat nhiều người.
+**Đề:** Thiết kế database cho một ứng dụng chat, trong đó người dùng có thể nhắn tin trực tiếp 1–1 với nhau hoặc tạo phòng chat nhiều người.
 
 **Mẹo:** **coi chat 1–1 cũng là một cuộc hội thoại**, chỉ là có đúng hai thành viên. Như vậy chỉ cần một bảng tin nhắn.
 
@@ -729,7 +729,3 @@ Kết quả là thứ review được và chuyển thẳng thành test.
 | trade-off | /ˈtreɪd ɔːf/ | đánh đổi | "Optimistic locking avoids holding locks, but the trade-off is retries under contention." |
 | schema migration | /ˈskiː.mə maɪˈɡreɪ.ʃən/ | thay đổi cấu trúc DB có phiên bản | "Every schema change goes through a versioned Flyway migration." |
 | percentile | /pərˈsen.taɪl/ | phân vị (p95, p99) | "We set the target on the 95th percentile, because averages hide the slow tail." |
-
----
-
-*Ghi chép dựa trên khoá Fundamentals of Backend (Ronin Engineer), viết lại theo cách hiểu của mình.*

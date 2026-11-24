@@ -127,7 +127,7 @@ Các truy vấn trong bài đã chạy thử trên MySQL 8.4.11 và PostgreSQL 1
 
 **Tìm:** `information_schema.innodb_trx` có `trx_rows_modified` và `trx_rows_locked`; `performance_schema.events_statements_history` cho biết câu nào. Trên PostgreSQL, `pg_stat_activity` cộng `pg_stat_user_tables.n_tup_upd`.
 
-**Sửa:** câu hỏi đầu tiên của slide là đúng: **vì sao** phải sửa nhiều dòng như vậy trong một transaction? Thường là không cần. Chia lô theo khoá chính:
+**Sửa:** câu hỏi đầu tiên cần đặt: **vì sao** phải sửa nhiều dòng như vậy trong một transaction? Thường là không cần. Chia lô theo khoá chính:
 
 ```sql
 -- Lặp từ ứng dụng hoặc job cho tới khi affected rows = 0
@@ -162,7 +162,7 @@ SELECT waiting_query, blocking_pid, blocking_query, wait_age
 FROM sys.innodb_lock_waits;
 ```
 
-**Sửa:** slide gợi ý đúng: rất có thể là chờ lock. Thêm index, đưa việc không cần nguyên tử ra ngoài transaction, giảm số câu. Đặt giới hạn: `@Transactional(timeout = 5)` trong Spring, `innodb_lock_wait_timeout` (mặc định 50 giây, quá dài cho request web), `lock_timeout` và `statement_timeout` ở PostgreSQL.
+**Sửa:** rất có thể là chờ lock. Thêm index, đưa việc không cần nguyên tử ra ngoài transaction, giảm số câu. Đặt giới hạn: `@Transactional(timeout = 5)` trong Spring, `innodb_lock_wait_timeout` (mặc định 50 giây, quá dài cho request web), `lock_timeout` và `statement_timeout` ở PostgreSQL.
 
 ### 1.3. Transaction bị treo giữa chừng (stalled)
 
@@ -185,11 +185,11 @@ Dòng `orders` bị khoá `FOR UPDATE` từ trước khi gọi cổng thanh toá
 Cách sửa: transaction ngắn ghi trạng thái `PAYING`, gọi cổng thanh toán bên ngoài transaction, rồi transaction ngắn thứ hai ghi kết quả (cộng idempotency key để retry an toàn).
 :::
 
-**Sửa:** câu hỏi của slide "những câu này có cần nằm trong một transaction không?" thường có câu trả lời là không.
+**Sửa:** câu hỏi "những câu này có cần nằm trong một transaction không?" thường có câu trả lời là không.
 
 - Gọi bên ngoài **trước** hoặc **sau** transaction; transaction chỉ bao quanh phần đọc-ghi DB.
 - Cần "ghi DB và gửi sự kiện" cùng xảy ra thì dùng transactional outbox (bài [message broker](/posts/message-broker-va-cach-chon)).
-- Slide gợi ý chuyển sang READ COMMITTED để bớt gap lock: giảm số lock bị giữ, nhưng không chữa gốc bệnh là transaction đứng chờ.
+- Hay gặp gợi ý chuyển sang READ COMMITTED để bớt gap lock: giảm số lock bị giữ, nhưng không chữa gốc bệnh là transaction đứng chờ.
 
 **Lưới an toàn:** PostgreSQL có `idle_in_transaction_session_timeout` tự cắt transaction đứng yên; từ PostgreSQL 17 còn có `transaction_timeout` giới hạn tổng thời gian. MySQL không có tham số tương đương; `wait_timeout` (mặc định 8 giờ) chỉ đóng connection rảnh, quá dài để làm lưới an toàn.
 
@@ -213,7 +213,7 @@ Connection bị mượn mà không trả thì pool không còn quản lý nó: k
 Thứ thật sự xử lý được là `leakDetectionThreshold` của HikariCP (để thấy chỗ leak) và sửa code (để hết leak); hạ `wait_timeout` cho user của app chỉ là lưới an toàn.
 :::
 
-**Tìm:** slide gợi ý "tạo báo cáo để tìm transaction bị bỏ rơi". Trên MySQL 8.4: lấy transaction đang mở mà connection đang `Sleep`, kèm câu lệnh cuối cùng để lần ra đoạn code.
+**Tìm:** tạo báo cáo để tìm transaction bị bỏ rơi. Trên MySQL 8.4: lấy transaction đang mở mà connection đang `Sleep`, kèm câu lệnh cuối cùng để lần ra đoạn code.
 
 ::::deep[Truy vấn báo cáo transaction bị bỏ rơi trên MySQL 8.4 và kết quả thử]
 ```sql
@@ -402,7 +402,3 @@ Transaction đã sửa hàng triệu dòng trong một giờ có thể mất th�
 | lock wait timeout | /lɑːk weɪt ˈtaɪm.aʊt/ | thời gian chờ khoá tối đa | "Fifty seconds is far too long a lock wait timeout for a web request." |
 | replication lag | /ˌrep.lɪˈkeɪ.ʃən læɡ/ | độ trễ replica | "One huge transaction caused minutes of replication lag." |
 | history list length | /ˈhɪs.tər.i lɪst leŋθ/ | số undo chưa dọn | "A growing history list length usually means a transaction was left open." |
-
----
-
-Ghi chép dựa trên khoá Advanced Backend (Ronin Engineer), viết lại theo cách hiểu của mình.

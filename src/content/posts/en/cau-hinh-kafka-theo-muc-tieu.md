@@ -115,7 +115,7 @@ Two flows on one cluster may need nearly opposite settings. Put **safe defaults 
 
 **ISR** (in-sync replicas): the replicas keeping up with the leader. **Unclean election**: letting a lagging replica become leader. **Idempotence**: the producer numbers its batches so the broker drops duplicates on retry.
 
-Two examples from the course material:
+Two examples:
 
 - **Finance**: durability > availability > latency > throughput. Better to stop accepting transactions for a few seconds than to lose one that was reported as successful.
 - **Loading a data warehouse**: throughput > availability > durability > latency. Hundreds of thousands of events per second; losing a few or being minutes late is fine.
@@ -154,7 +154,7 @@ Before the tables:
 | `acks` | `1` | `1` | `all` | Default `all` since 3.0 |
 | `enable.idempotence` | `false` | `false` | `true` | Requires `acks=all`; left at default with `acks=1` the client disables it silently, explicitly `true` with `acks=1` is a config error |
 | `retries` / `delivery.timeout.ms` | default | low | default or per SLA | Control it with `delivery.timeout.ms` (default 120 s) and leave `retries` at its default |
-| `linger.ms` | 20 | 0 | 5–10 | The course doc suggests 0 / 8 / 20 for latency / moderate / throughput |
+| `linger.ms` | 20 | 0 | 5–10 | A common suggestion: 0 / 8 / 20 for latency / moderate / throughput |
 | `batch.size` | 32768–65536 | 16384 | 16384 | A full batch is sent immediately |
 | `compression.type` | `zstd` | `none` or `lz4` | `lz4` | `lz4` is the balanced choice |
 | `max.in.flight.requests.per.connection` | 5 | 5 | 5 | 5 is the maximum that keeps ordering with idempotence |
@@ -180,7 +180,7 @@ Durability settings only help if the code actually sees send failures:
 An **offset** is how far a consumer group has read in a partition. A **rebalance** is the group redistributing partitions among its consumers (when one joins, leaves or dies).
 
 - A per-service `group.id` (e.g. `wallet-balance`): two services sharing a group **split** the messages.
-- `enable.auto.commit=false` for important data (the doc suggests `true`).
+- `enable.auto.commit=false` for important data (a common suggestion is `true`).
 - `auto.offset.reset` only applies when the group **has no committed offset** or it has expired.
 - `max.poll.interval.ms` (5 minutes by default): processing one batch for longer gets the consumer kicked out of the group.
 
@@ -188,7 +188,7 @@ An **offset** is how far a consumer group has read in a partition. A **rebalance
 | Setting | Suggestion | Notes |
 | --- | --- | --- |
 | `group.id` | A specific per-service name, e.g. `wallet-balance` | Two services sharing a group **split** messages instead of each getting all of them |
-| `enable.auto.commit` | The doc suggests `true`; for important data use `false` and commit after processing | See the pitfall below |
+| `enable.auto.commit` | Often suggested as `true`; for important data use `false` and commit after processing | See the pitfall below |
 | `auto.offset.reset` | `latest` or `earliest` | Only applies when the group **has no committed offset** or the offset has expired |
 | `partition.assignment.strategy` | `CooperativeStickyAssignor` | Incremental rebalancing, the whole group doesn't stop |
 | `fetch.min.bytes` | 1 (latency) / 50,000 (throughput) | Works with `fetch.max.wait.ms` (500 ms default) |
@@ -243,7 +243,7 @@ For payments: disable auto-commit and commit after processing (with idempotent w
 | Broker | `log.flush.interval.messages` | Default (no forced flush) | Lower is more durable at a huge throughput cost |
 
 :::pitfall[A group idle longer than `offsets.retention.minutes` loses its offsets and rereads or skips data]{level=mid}
-The committed offsets of a group with no active consumers are deleted after `offsets.retention.minutes` (7 days by default). A monthly batch job, or a service switched off for two weeks, comes back and applies `auto.offset.reset`: `earliest` reprocesses the whole retention window, `latest` silently skips everything produced while it was away. Raise `offsets.retention.minutes` (the doc suggests about a month) and monitor inactive groups.
+The committed offsets of a group with no active consumers are deleted after `offsets.retention.minutes` (7 days by default). A monthly batch job, or a service switched off for two weeks, comes back and applies `auto.offset.reset`: `earliest` reprocesses the whole retention window, `latest` silently skips everything produced while it was away. Raise `offsets.retention.minutes` (a common suggestion is about a month) and monitor inactive groups.
 :::
 ::::
 
@@ -551,7 +551,3 @@ Add active controller count, produce/fetch request latency, broker disk and netw
 - "Cooperative rebalancing means a rolling deploy doesn't stop the whole consumer group."
 - "We keep safe defaults on the brokers and override them per topic for the throughput-first pipelines."
 - "These numbers are a starting point — we benchmark with real payloads, monitor lag and tune one setting at a time."
-
----
-
-*Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.*

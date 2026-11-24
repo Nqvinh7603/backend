@@ -103,7 +103,7 @@ An **ERD** (Entity-Relationship Diagram) has three building blocks:
 - **Attribute:** a property of an entity: id, name, date of birth...
 - **Relationship:** how entities connect: 1-1, 1-n, n-n.
 
-The slide scenario is an online course platform, with the entities Teacher, Student, Course, Chapter, Lesson and Admin. Exercise 1 draws the full model.
+The running example is an online course platform, with the entities Teacher, Student, Course, Chapter, Lesson and Admin. Exercise 1 draws the full model.
 
 ### 1.1. Three kinds of relationship
 
@@ -165,23 +165,23 @@ CREATE TABLE student_subject (
 );
 ```
 
-**Where the slides fall short, and what to fix when you do it yourself:**
+**Common mistakes when you do it yourself:**
 
 :::pitfall[A 1-1 relationship needs `UNIQUE` on the foreign key, or it is really 1-n]{level=junior}
 Adding `student_id` as an FK on the card table **without `UNIQUE`** lets a student have many cards, so it's really 1-n. Technically the FK can go on either side, but put it on the *dependent* table (a card can't exist without a student) and always add `UNIQUE`.
 :::
 
-- The slides' junction table uses an auto-increment `ID` as PK but **no `UNIQUE(student_id, subject_id)`**, so a student can enrol in the same subject twice. Use a composite PK as above, or keep the surrogate id (a generated id with no business meaning) and add a unique constraint.
+- A common junction-table design uses an auto-increment `ID` as PK but **no `UNIQUE(student_id, subject_id)`**, so a student can enrol in the same subject twice. Use a composite PK as above, or keep the surrogate id (a generated id with no business meaning) and add a unique constraint.
 - Column order in a composite PK matters: `(student_id, subject_id)` is great for "subjects of student X". The reverse lookup "students of subject Y" needs an extra index on `(subject_id)`, like `idx_ss_subject`. MySQL creates an index for an FK automatically if none exists; **PostgreSQL doesn't**.
 
-::::deep[DDL typos and the Student → Address relationship on the slides]
-- Some slide DDL has typos (`create table chaper`, a trailing comma before `)`, a Course table with a `SUBJECT_ID` column, a Chapter table with `BOOK_ID`). Run it as-is and you'll get syntax errors.
-- One slide variant implements a 1-1 Student → Address with `address_id` on student, again **without `UNIQUE`**, so it's really n-1. Its sample data also puts Hanoi's Hà Đông district in Ho Chi Minh City: a small slip, but wrong sample data lets tests "pass" on meaningless data.
+::::deep[Common DDL typos and the Student → Address relationship]
+- Hand-written DDL often has typos (`create table chaper`, a trailing comma before `)`, a Course table with a `SUBJECT_ID` column, a Chapter table with `BOOK_ID`). Run it as-is and you'll get syntax errors.
+- A common way to implement a 1-1 Student → Address is `address_id` on student, again **without `UNIQUE`**, so it's really n-1. Sample data needs to be right too: putting Hanoi's Hà Đông district in Ho Chi Minh City is a small slip, but wrong sample data lets tests "pass" on meaningless data.
 ::::
 
 ### 1.3. `ON DELETE` and `ON UPDATE`
 
-The slides don't mention it, but interviewers like to ask: what happens to child rows when a parent row is deleted?
+Interviewers like to ask: what happens to child rows when a parent row is deleted?
 
 | Option | Behaviour |
 | --- | --- |
@@ -195,10 +195,10 @@ The slides don't mention it, but interviewers like to ask: what happens to child
 
 ### 1.4. Two ways to draw an ERD: Chen and crow's foot
 
-The slides draw ERDs in **Chen notation** (rectangles, ellipses, diamonds). The mermaid diagrams in this blog use **crow's foot**, the default in MySQL Workbench and dbdiagram.io. Same model, different drawing.
+ERDs are often drawn in **Chen notation** (rectangles, ellipses, diamonds). The mermaid diagrams in this blog use **crow's foot**, the default in MySQL Workbench and dbdiagram.io. Same model, different drawing.
 
 ::::deep[Chen vs crow's foot symbols side by side]
-| Meaning | Chen (slides) | Crow's foot (mermaid in this blog) |
+| Meaning | Chen | Crow's foot (mermaid in this blog) |
 | --- | --- | --- |
 | Entity | Rectangle | Box with the table name |
 | Attribute | Ellipse attached to the entity; key attributes are underlined | A line inside the box, marked `PK`/`FK` |
@@ -206,7 +206,7 @@ The slides draw ERDs in **Chen notation** (rectangles, ellipses, diamonds). The 
 | Cardinality | `1`, `N`, `M` written next to the line | Symbols at the line ends: `\|\|` exactly one, `\|o` zero or one, `}\|` one or many, `}o` zero or many |
 ::::
 
-The slides' library example (a student has one card, borrows many books and takes many subjects), redrawn in Chen style:
+The library example (a student has one card, borrows many books and takes many subjects), redrawn in Chen style:
 
 ```mermaid
 flowchart LR
@@ -276,7 +276,7 @@ Results with sample data (An borrowed 2 books, Binh and Chi borrowed none, SICP 
 | LEFT from student | (An, Clean Code), (An, DDIA), (Binh, NULL), (Chi, NULL) |
 | LEFT from book | (Clean Code, An), (DDIA, An), (SICP, NULL) |
 
-The slides define RIGHT JOIN as "returns rows from the left table and matching rows from the right". That's wrong: a RIGHT JOIN keeps **every row of the right table**. The slide's example code is correct, though.
+You often see RIGHT JOIN defined as "returns rows from the left table and matching rows from the right". That's wrong: a RIGHT JOIN keeps **every row of the right table**.
 
 Common stumbling points:
 
@@ -325,8 +325,8 @@ A handy trick: `HAVING MIN(score) > 7` means "**every** row in the group satisfi
 
 **The golden rule of GROUP BY:** every column in `SELECT` must be in `GROUP BY`, inside an aggregate, or **functionally dependent** on a grouped column (its value is uniquely determined by that column). For example, grouping by the PK `teacher.id` lets you select `teacher.name`. MySQL 8 enables `ONLY_FULL_GROUP_BY` by default to enforce this; PostgreSQL also accepts the PK-dependency case.
 
-:::pitfall[`SELECT * ... GROUP BY age`, as pictured on the slide, is rejected by MySQL 8]{level=junior}
-The slide illustrates GROUP BY with `select * from student` and then `group by age`, as if the result were one full row per age. MySQL 8 (`ONLY_FULL_GROUP_BY`) fails with error 1055, because `id`, `name`... are neither in `GROUP BY` nor functionally dependent on `age`. MySQL 5.6 and earlier run it but return values from an arbitrary row in each group, a classic source of bugs. Write it properly: `SELECT age, COUNT(*) FROM student GROUP BY age`, or to see the names in each group, `SELECT age, GROUP_CONCAT(name ORDER BY name) FROM student GROUP BY age` (PostgreSQL: `string_agg`).
+:::pitfall[`SELECT * ... GROUP BY age` is rejected by MySQL 8]{level=junior}
+GROUP BY is often illustrated with `select * from student` and then `group by age`, as if the result were one full row per age. MySQL 8 (`ONLY_FULL_GROUP_BY`) fails with error 1055, because `id`, `name`... are neither in `GROUP BY` nor functionally dependent on `age`. MySQL 5.6 and earlier run it but return values from an arbitrary row in each group, a classic source of bugs. Write it properly: `SELECT age, COUNT(*) FROM student GROUP BY age`, or to see the names in each group, `SELECT age, GROUP_CONCAT(name ORDER BY name) FROM student GROUP BY age` (PostgreSQL: `string_agg`).
 :::
 
 ## 4. The logical execution order of SELECT
@@ -347,7 +347,7 @@ This is the **logical** order. The optimizer is free to change the **physical** 
 
 ## Exercises
 
-These restate the course exercises in my own words. All solutions are mine and were run on MySQL 8.4.
+All solutions were run on MySQL 8.4.
 
 ### Exercise 1: ERD for an online course platform
 
@@ -408,7 +408,7 @@ erDiagram
 
 Admin is a management role with no data relationship to courses, so it's left off the diagram. Real systems usually merge Admin/Teacher/Learner into one `user` table plus a `role` table.
 
-**Teacher and Course: 1-n or n-n?** The slide's step 3 diagram draws Teacher n-n Course, but the drills below and the e-learning design in the ORM lessons use `course.teacher_id` (1-n). I went with 1-n because "each course has **one** responsible teacher" is the common rule.
+**Teacher and Course: 1-n or n-n?** At step 3 you could draw Teacher n-n Course, but the drills below and the e-learning design in the ORM posts use `course.teacher_id` (1-n). I went with 1-n because "each course has **one** responsible teacher" is the common rule.
 
 :::tradeoff[Teacher–Course: a `teacher_id` column (1-n) or a `course_teacher` table (n-n)]{level=mid}
 A `course.teacher_id NOT NULL` column (1-n) is simple, joins in one step, and the database guarantees exactly one teacher per course. If the business needs **co-teaching** (several teachers, lead/assistant roles, revenue sharing), switch to `course_teacher(course_id, teacher_id, role, revenue_share, PRIMARY KEY (course_id, teacher_id))`. The cost: every "teachers of this course" query needs one more join, and "exactly one lead teacher" is no longer a simple constraint (you need a conditional unique index or an application check). Ask first, because moving from 1-n to n-n later is a data migration.
@@ -477,7 +477,7 @@ Design decisions worth pointing out:
 
 - "Not started" is **not stored as a row**. No row in `lesson_progress` means the learner hasn't started, so enrolling in a course doesn't insert thousands of rows.
 - A `position` column orders chapters and lessons. Don't rely on `id`, because teachers will want to reorder them.
-- The slides list two sample queries for this step. "Names of active learners": `SELECT name FROM learner WHERE status = 'ACTIVE';`. "Courses of learner 1": `SELECT c.* FROM enrollment e JOIN course c ON c.id = e.course_id WHERE e.learner_id = 1;`.
+- Two sample queries for this step. "Names of active learners": `SELECT name FROM learner WHERE status = 'ACTIVE';`. "Courses of learner 1": `SELECT c.* FROM enrollment e JOIN course c ON c.id = e.course_id WHERE e.learner_id = 1;`.
 ::::
 
 ### Exercise 2: Three queries on the student/card/subject model
@@ -535,7 +535,7 @@ Using the schema from Exercise 1. Sample data: 4 teachers (Quang teaches nothing
 6. Average rating per course, only courses averaging ≥ 4.0.
 7. Learners, their courses, and each course's teacher.
 8. Learners, their courses, the chapters/lessons of those courses, and each learner's status per lesson.
-9. For each lesson: course/chapter/lesson info plus how many learners completed it, are in progress, and haven't started. (No solution on the slides.)
+9. For each lesson: course/chapter/lesson info plus how many learners completed it, are in progress, and haven't started.
 
 ::::deep[Exercise 3.1–3.5 solutions: counting, pagination, LEFT JOIN]
 **3.1.**
@@ -571,7 +571,7 @@ ORDER BY t.id
 LIMIT 2 OFFSET 2;            -- OFFSET = (page - 1) * size
 ```
 
-The slide's solution has no `ORDER BY`, so "page 2" isn't stable between calls. On large tables OFFSET also gets slower with every page. The alternative (keyset pagination) is in the [indexes and query performance post](/en/posts/database-phan-3).
+Don't drop the `ORDER BY`: without it, "page 2" isn't stable between calls. On large tables OFFSET also gets slower with every page. The alternative (keyset pagination) is in the [indexes and query performance post](/en/posts/database-phan-3).
 
 **3.4.**
 
@@ -608,7 +608,7 @@ GROUP BY c.id, c.title
 HAVING AVG(e.rating) >= 4.0;
 ```
 
-I added `rating_count`: a 5.0 average from one rating is less trustworthy than 4.6 from 2,000. Real systems usually need a minimum (`HAVING COUNT(e.rating) >= 10`) or a weighted (Bayesian) average. The slide's solution is missing the `S` in `SELECT`.
+I added `rating_count`: a 5.0 average from one rating is less trustworthy than 4.6 from 2,000. Real systems usually need a minimum (`HAVING COUNT(e.rating) >= 10`) or a weighted (Bayesian) average.
 
 **3.7.**
 
@@ -642,7 +642,7 @@ LEFT JOIN lesson_progress p
 ORDER BY l.id, c.id, ch.position, ls.position;
 ```
 
-The slide's solution has two instructive problems:
+A common solution has two instructive problems:
 
 1. After the `LEFT JOIN` to the progress table, it `INNER JOIN`s the student table on a column from the progress table, which drops every "not started" lesson (NULL column), so the LEFT JOIN achieves nothing.
 2. It has a `GROUP BY` with no aggregates, which is just a disguised `DISTINCT`.
@@ -780,7 +780,3 @@ MySQL 8.0.18+ adds hash joins for the no-index case; PostgreSQL also has merge j
 - "Logically the query runs FROM, WHERE, GROUP BY, HAVING, SELECT, ORDER BY, and LIMIT last."
 - "Before summing across two child tables, I'd aggregate each one separately to avoid fan-out."
 - "I'd put the condition on the right-hand table in the ON clause, so the LEFT JOIN still keeps unmatched rows."
-
----
-
-*Notes based on the Fundamentals of Backend course (Ronin Engineer), rewritten in my own words.*

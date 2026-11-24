@@ -134,7 +134,7 @@ public interface Notifier {
 ```
 
 :::til[Interface có thể có method `default`, `static` và `private`]{level=junior}
-**Slide đã cũ ở chỗ này:** "interface chỉ chứa abstract method" chỉ đúng tới Java 7. Từ Java 8, interface có `default` và `static` method; từ Java 9 có thêm `private` method. Interface vẫn **không có trạng thái của instance** (không có field thường) và không có constructor.
+**Hiểu lầm thường gặp:** "interface chỉ chứa abstract method" chỉ đúng tới Java 7. Từ Java 8, interface có `default` và `static` method; từ Java 9 có thêm `private` method. Interface vẫn **không có trạng thái của instance** (không có field thường) và không có constructor.
 
 Default method sinh ra để **tiến hoá** một interface đã public mà không làm vỡ class cài đặt cũ: Java 8 thêm nó để `Collection` có `stream()`.
 :::
@@ -235,9 +235,9 @@ Cách tránh: constructor chỉ gọi method `private`, `static` hoặc `final`;
 
 ## Bài tập
 
-Đề đã viết lại ngắn gọn. Code đã chạy thử trên JDK 21.
+Code đã chạy thử trên JDK 21.
 
-### 1. Hệ thống quản lý khách sạn (chỉ có trong bản slide thứ hai)
+### 1. Hệ thống quản lý khách sạn
 
 Yêu cầu: các đối tượng gồm lễ tân, lao công, quản lý, khách sạn, phòng...; dùng ít nhất 1 abstract class, ít nhất 2 interface, có override và overload ít nhất 1 method; tính năng gồm cấu hình phòng, cấu hình nhân viên, gán phòng cho nhân viên phụ trách, xem danh sách phòng của một nhân viên, tính lương dựa trên số phòng phụ trách và trọng số.
 
@@ -376,7 +376,7 @@ Ví dụ: lao công lương cơ bản 6 000 000, phụ trách một phòng STAND
 
 ### 2. Lab 06: abstract class `Person` và interface `Trainable`
 
-**Đề (diễn giải):** abstract class `Person` có tên, tuổi, constructor, getter/setter, một method tự giới thiệu ("My name is ..., I am ... years old.") và một method `work()` abstract. Interface `Trainable` có method tham gia đào tạo theo chủ đề và một default method gửi lời cảm ơn sau buổi đào tạo. Hai lớp con: kỹ sư (có chuyên môn) và quản lý (có quy mô nhóm), cả hai cài đặt `Trainable` và tự in câu mô tả công việc, câu tham gia đào tạo riêng. Trong `main`, tạo mảng `Person[]` chứa cả hai loại, duyệt mảng gọi giới thiệu và `work()`, rồi nếu phần tử là `Trainable` thì ép kiểu và gọi phần đào tạo cùng lời cảm ơn.
+**Đề:** abstract class `Person` có tên, tuổi, constructor, getter/setter, một method tự giới thiệu ("My name is ..., I am ... years old.") và một method `work()` abstract. Interface `Trainable` có method tham gia đào tạo theo chủ đề và một default method gửi lời cảm ơn sau buổi đào tạo. Hai lớp con: kỹ sư (có chuyên môn) và quản lý (có quy mô nhóm), cả hai cài đặt `Trainable` và tự in câu mô tả công việc, câu tham gia đào tạo riêng. Trong `main`, tạo mảng `Person[]` chứa cả hai loại, duyệt mảng gọi giới thiệu và `work()`, rồi nếu phần tử là `Trainable` thì ép kiểu và gọi phần đào tạo cùng lời cảm ơn.
 
 ::::deep[Lời giải Lab 06: code, output và những điểm cần thấy]
 ```java
@@ -563,7 +563,3 @@ Bản đó đọc field còn là `null`/`0`, dẫn tới `NullPointerException` 
 | template method | /ˈtemplət ˈmeθəd/ | khung thuật toán cố định ở lớp cha | "The base class defines a final template method and leaves one step abstract." |
 | diamond problem | /ˈdaɪəmənd ˈprɑːbləm/ | xung đột khi kế thừa từ hai nhánh | "Java avoids the diamond problem for state by allowing only single class inheritance." |
 | instance initializer | /ˈɪnstəns ɪˈnɪʃəlaɪzər/ | khối khởi tạo instance `{ }` | "Instance initializers run after the parent constructor and before the constructor body." |
-
----
-
-Ghi chép dựa trên khoá Fundamentals of Backend (Ronin Engineer) và tài liệu Java Core của Hỏi Dân IT, cộng thêm kiến thức tự tìm hiểu, viết lại theo cách hiểu của mình.

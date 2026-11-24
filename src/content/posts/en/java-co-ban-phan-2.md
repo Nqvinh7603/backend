@@ -152,7 +152,7 @@ for (int i = 1; i <= 9; i++) {
 
 The inner print runs `1 + 2 + … + 9 = 45` times, which is n(n+1)/2. Counting operations like this is how you estimate complexity: two nested loops are usually O(n²), and with n = 10⁵ that's 10¹⁰ operations, which won't finish in time.
 
-The course's rule of thumb: don't nest more than three levels; beyond that, extract a method or change the algorithm (a `HashMap`, sorting...). The triangle above is a variant; the full 9×9 multiplication grid is exercise 3.
+A common rule of thumb: don't nest more than three levels; beyond that, extract a method or change the algorithm (a `HashMap`, sorting...). The triangle above is a variant; the full 9×9 multiplication grid is exercise 3.
 
 ### break, continue and labels
 
@@ -173,7 +173,7 @@ for (int[] row : grid) {
 
 `break` leaves the nearest loop; `break outer` leaves the loop carrying the *label* (a name written before the loop) `outer`. `continue` only skips the rest of the current iteration.
 
-::::deep[Two classic textbook examples: predict the output before you run them]
+::::deep[Two classic examples: predict the output before you run them]
 ```java
 int sum = 0, number = 0;
 while (number < 20) {
@@ -288,7 +288,7 @@ Local variables captured by a lambda or an anonymous class must be *effectively 
 ### Java is always pass-by-value
 
 :::pitfall[Java is always pass-by-value, even for objects]{level=junior}
-The slides present this in a way that's easy to misread, so here's the precise version: Java **only passes by value**. For primitives, the copied value is the number itself. For reference types (arrays, objects), the copied value is the **reference**. Therefore:
+This is easy to misread, so here's the precise version: Java **only passes by value**. For primitives, the copied value is the number itself. For reference types (arrays, objects), the copied value is the **reference**. Therefore:
 
 ```java
 static void swap(int a, int b) { int t = a; a = b; b = t; }       // swaps only the copies
@@ -325,7 +325,7 @@ With real pass-by-reference, a method that reassigns its parameter (`arr = new i
 
 ## Exercises
 
-Each prompt is a short paraphrase. All solutions were run on JDK 21.
+All solutions were run on JDK 21.
 
 ### Loops and methods
 
@@ -364,7 +364,7 @@ System.out.println("Correct after " + attempts + " attempt(s).");
 
 **3. Print the full 9×9 multiplication grid**: a title line, a header row with 1 … 9, a horizontal rule, then nine rows of the form `i |` followed by `i×1 … i×9`. The innermost print runs 9 × 9 = 81 times: O(n²).
 
-The slide's follow-up question: with `for (int i = 0; i < 10; i++)` around `for (int j = 0; j < i; j++)`, how many times does the inner print run? The inner loop runs 0, 1, …, 9 times, so `0 + 1 + … + 9 = 45`, exactly the number of cells in the triangular table from the nested-loops section.
+A follow-up question: with `for (int i = 0; i < 10; i++)` around `for (int j = 0; j < i; j++)`, how many times does the inner print run? The inner loop runs 0, 1, …, 9 times, so `0 + 1 + … + 9 = 45`, exactly the number of cells in the triangular table from the nested-loops section.
 
 ::::deep[Solution to exercise 3: the 9×9 grid and what a senior would improve]
 ```java
@@ -408,9 +408,9 @@ What a senior would improve:
 
 **4. Greatest common divisor of two numbers** (16 and 24 give 8). Euclid's algorithm: `gcd(a, b) = gcd(b, a mod b)`, stopping when `b = 0`. That is O(log min(a, b)); trying every candidate from min(a, b) downwards is O(n), far slower for 9-digit numbers.
 
-**5. Palindromes** (strings that read the same both ways): `noon` and `et4554te` are true, `ronin` is false. Use *two pointers* (one index from the start, one from the end, moving inwards): O(n) time, O(1) extra memory.
+**5. Palindromes** (strings that read the same both ways): `noon` and `et4554te` are true, `radix` is false. Use *two pointers* (one index from the start, one from the end, moving inwards): O(n) time, O(1) extra memory.
 
-**6. Print the first 50 primes.** **The slide's example starts with "1, 2, 3, 5…", but 1 is not prime.** A prime is greater than 1 and has exactly two divisors, 1 and itself. If you need every prime below a large N, use the **sieve of Eratosthenes**, O(N log log N).
+**6. Print the first 50 primes.** **A common example starts with "1, 2, 3, 5…", but 1 is not prime.** A prime is greater than 1 and has exactly two divisors, 1 and itself. If you need every prime below a large N, use the **sieve of Eratosthenes**, O(N log log N).
 
 **7. Convert hexadecimal to decimal.** Walk from left to right, computing `result = result * 16 + digit` at each step (Horner's method). At work, use the built-in `Integer.parseInt("1A", 16)`; write it yourself to understand the algorithm.
 
@@ -514,11 +514,11 @@ static int countEvenDivisors(int n) {
 I cross-checked `countEvenDivisors` against brute force for every n < 500.
 ::::
 
-### Loop exercises from the Hỏi Dân IT material
+### Loop exercises
 
 Five short ones: sum 1 to 100 with `for`, print the even numbers from 2 to 20 with `while`, ask for a password with `do-while` until it's right, find the first multiple of 7 in 1..100 with `break`, and print the even numbers from 1 to 10 with `continue`.
 
-- **Correction to the original material:** the `if (i == 5) break;` loop is annotated with the output `1 2 4 5`. The correct output is `1 2 3 4`, because `break` stops before 5 is printed. `1 2 4 5` belongs to the `continue` example that skips 3.
+- **Easy to get wrong:** the `if (i == 5) break;` loop is often assumed to print `1 2 4 5`. The correct output is `1 2 3 4`, because `break` stops before 5 is printed. `1 2 4 5` belongs to the `continue` example that skips 3.
 - A real system never compares plaintext passwords: store a hash (bcrypt, Argon2) and let the library verify it.
 
 ::::deep[Solutions to the five short loop exercises]
@@ -550,7 +550,7 @@ for (int i = 1; i <= 10; i++) {
 
 ### Lab 02: a score manager
 
-The task, paraphrased:
+The task:
 
 1. Let the user keep entering scores from 0 to 10 in a `do-while` loop; reject out-of-range values with `continue`; stop on `-1`. Keep a running total and count.
 2. Then show a menu driven by `switch`: 1 prints the average rounded to 2 decimals; 2 prints the grade (from 9: Excellent, from 8: Very good, from 6.5: Good, from 5: Average, below 5: Weak); 3 exits with `return`.
@@ -711,8 +711,4 @@ Walking a long linked list or a degenerate tree can overflow the stack. Rewrite 
 - "The method declares two **parameters**, and the caller passes two **arguments**; their values are copied in."
 - "The **method header** gives the modifiers, return type, name and parameter list; the **body** holds the logic."
 
-Most of the diagrams in the slides come from *Introduction to Java Programming and Data Structures* by Y. Daniel Liang (11th edition), a good book if you want to read further.
-
----
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer) and the Hỏi Dân IT Java Core material, plus my own research, rewritten in my own words.
+*Introduction to Java Programming and Data Structures* by Y. Daniel Liang (11th edition) is a good book if you want to read further.

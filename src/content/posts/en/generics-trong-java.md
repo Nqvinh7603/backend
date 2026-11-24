@@ -319,7 +319,7 @@ Arrays go the other way: `Integer[]` is a subtype of `Number[]`. That was a Java
 
 ### Exercise 1: A generic transaction
 
-**Task (paraphrased):** write a generic class with three type parameters for the transaction ID, the amount and the status. The ID is a number or a string, the amount an integer or a floating-point number, the status a string or an enum; create a few objects and print them.
+**Task:** write a generic class with three type parameters for the transaction ID, the amount and the status. The ID is a number or a string, the amount an integer or a floating-point number, the status a string or an enum; create a few objects and print them.
 
 ::::deep[Solution to Exercise 1: a bounded generic record and review notes]
 Use a record to keep it short, add the bound `AMOUNT extends Number` so nobody passes a `String` as the amount, and check for nulls in the compact constructor.
@@ -411,5 +411,3 @@ For example, `LocalDate` implements `Comparable<ChronoLocalDate>`. Erasure uses 
 - "With `var`, I **write the type argument on the right**, or the diamond infers Object."
 - "The compiler **infers T from the arguments**, so explicit type witnesses are rare."
 - "A generic class is the right tool for **containers and infrastructure**; business models usually want concrete types."
-
-Notes based on the Hỏi Dân IT Java Core material plus my own research, rewritten in my own words.

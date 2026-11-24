@@ -268,7 +268,7 @@ public final class ProductSpecs {
 
 **Key idea:** collect the query string into a `ProductFilter` record, map price-range slugs to an allowlisted enum, make each criterion one Specification, combine with `allOf`. The price ranges are OR-ed inside **one** Specification, so the parentheses are always right.
 
-The task (paraphrased): `/products` supports
+The task: `/products` supports
 
 1. `minPrice`, `maxPrice`: minimum and maximum price.
 2. `factory=APPLE` or `factory=APPLE,DELL`: one or more brands (an `IN` condition).
@@ -420,7 +420,3 @@ A collection fetch join plus pagination makes Hibernate page in memory, and the 
 - "The price ranges are OR-ed inside one specification, so the parentheses are always right."
 - "The generated metamodel makes attribute names type-safe."
 - "A leading wildcard rules out a B-tree index, so large catalogs need trigram or full-text search."
-
----
-
-Notes based on Hỏi Dân IT course material, rewritten and extended in my own words.

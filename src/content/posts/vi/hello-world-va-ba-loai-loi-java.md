@@ -161,9 +161,9 @@ Chia số nguyên `1 / 0` ném exception, còn `1.0 / 0` cho ra `Infinity` và `
 
 ## Bài tập
 
-Đề đã được viết lại ngắn gọn theo cách của mình. Code đã chạy thử trên JDK 21.
+Code đã chạy thử trên JDK 21.
 
-### Nhóm 1: chỉ dùng lệnh in và biểu thức (buổi Intro)
+### Nhóm 1: chỉ dùng lệnh in và biểu thức
 
 Đề nhóm này yêu cầu **không khai báo biến, không dùng vòng lặp**, chỉ in kết quả của biểu thức.
 
@@ -412,7 +412,3 @@ Thứ tự từ khoá (`static public void`) không quan trọng; thiếu `stati
 | integer overflow | /ˈoʊvərfloʊ/ | tràn số nguyên | "The sum overflowed int, so I switched the accumulator to long." |
 | entry point | /ˈentri pɔɪnt/ | điểm bắt đầu chương trình | "main is the entry point the JVM calls first." |
 | format specifier | /ˈfɔːrmæt ˈspesɪfaɪər/ | ký hiệu định dạng trong printf | "%-6d is a format specifier for a left-aligned integer six characters wide." |
-
----
-
-Ghi chép dựa trên khoá Fundamentals of Backend (Ronin Engineer) và tài liệu Java Core của Hỏi Dân IT, cộng thêm kiến thức tự tìm hiểu, viết lại theo cách hiểu của mình.

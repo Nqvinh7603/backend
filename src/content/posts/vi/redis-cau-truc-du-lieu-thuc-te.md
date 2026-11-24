@@ -183,7 +183,7 @@ List giữ chuỗi theo thứ tự chèn. Thêm/bớt ở hai đầu O(1) (`LPUS
 `BRPOP` xoá phần tử trước khi app xử lý, nên consumer chết giữa chừng là mất message.
 
 ::::deep[List làm hàng đợi: bốn giới hạn và cách vá bằng reliable queue]
-Giới hạn mà slide liệt kê, nói rõ hơn:
+Các giới hạn, nói rõ hơn:
 
 - **Tối đa 2³² − 1 phần tử**: hiếm khi là vấn đề thật; list đã thành big key từ lâu trước đó.
 - **Không có nhiều nhóm consumer**: phần tử bị pop là biến mất, chỉ một consumer nhận. Muốn hai dịch vụ (gửi email, cập nhật thống kê) cùng nhận một sự kiện thì phải tự đẩy vào hai list.
@@ -449,7 +449,7 @@ Khi timer bị đặt lại liên tục (1 triệu thiết bị gửi heartbeat,
 
 ### Bài 2: distributed lock cho hai request đặt cùng một ghế
 
-**Đề (bài tập về nhà của buổi Redis, diễn giải):** hai request cùng lúc đặt ghế A34_S012C trên chuyến FA634; dùng Redis lock để chỉ một request được xử lý, không cần cài DB và logic đặt chỗ.
+**Đề:** hai request cùng lúc đặt ghế A34_S012C trên chuyến FA634; dùng Redis lock để chỉ một request được xử lý, không cần cài DB và logic đặt chỗ.
 
 Lời giải đầy đủ có code Java chạy được nằm ở [bài review distributed lock, bài tập 3](/posts/redis-distributed-lock-review).
 
@@ -579,7 +579,3 @@ Thay vì xoá hẳn, script claim chuyển phần tử sang ZSET processing vớ
 | idempotent | /ˌaɪdemˈpəʊtənt/ | chạy nhiều lần như một lần | "The cancel handler is idempotent thanks to a conditional update." |
 | consumer group | /kənˈsjuːmə ɡruːp/ | nhóm consumer chia nhau message | "Streams give us consumer groups and acknowledgements." |
 | pipeline | /ˈpaɪplaɪn/ | gửi nhiều lệnh một lượt | "Pipelining cut the latency of the batch from fifty milliseconds to one." |
-
----
-
-*Ghi chép dựa trên khoá Advanced Backend (Ronin Engineer), viết lại theo cách hiểu của mình.*

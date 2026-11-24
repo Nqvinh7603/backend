@@ -404,7 +404,7 @@ A longer example (modelling a payment result with sealed types + records, and se
 
 ### 1. Parsing an order status safely
 
-**Task (paraphrased):** create an order-status enum with pending, shipped, delivered and cancelled; each status has a Vietnamese description and a method telling whether it's final (delivered or cancelled). Read a string typed by the user and print the description and the final flag; on invalid input, report it instead of crashing.
+**Task:** create an order-status enum with pending, shipped, delivered and cancelled; each status has a Vietnamese description and a method telling whether it's final (delivered or cancelled). Read a string typed by the user and print the description and the final flag; on invalid input, report it instead of crashing.
 
 ::::deep[Solution to Exercise 1: a lookup map and normalized input]
 Don't call `valueOf` directly (it throws and is case-sensitive); build a lookup map once and normalize the input.
@@ -573,7 +573,3 @@ For example a card payment needs the last four digits, a bank transfer an accoun
 - "With **constant-specific bodies**, forgetting to implement the abstract method for a new constant is a compile error."
 - "The **transition table lives in the enum**, so an illegal state change fails fast with a clear message."
 - "I never rely on `ordinal()` in business code; if I need a stable number, I **add an explicit field**."
-
----
-
-Notes based on the Hỏi Dân IT Java Core material plus my own research, rewritten in my own words.

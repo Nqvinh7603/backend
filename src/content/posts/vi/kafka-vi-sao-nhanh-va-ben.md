@@ -11,7 +11,7 @@ tags: [kafka, zero-copy, replication, in-sync-replicas, partitioning, consumer-g
 
 > Cụm bài **Kafka và message broker**: [1. Message broker: 4 bài toán của request-response và cách chọn broker](/posts/message-broker-va-cach-chon) · **2. Vì sao Kafka nhanh và bền: log, zero-copy, batching, replication** · [3. Cấu hình Kafka theo mục tiêu: throughput, latency, durability, availability](/posts/cau-hinh-kafka-theo-muc-tieu)
 
-"Kafka nhanh" nghĩa là **throughput rất cao** (hàng trăm MB/giây mỗi broker), không phải latency thấp nhất. Bài này giải thích các quyết định thiết kế đứng sau con số đó, rồi bổ sung phần slide bỏ trống: **vì sao Kafka bền** (replication, ISR, `acks`, `min.insync.replicas`). Nên đọc trước [bài 1 về message broker](/posts/message-broker-va-cach-chon).
+"Kafka nhanh" nghĩa là **throughput rất cao** (hàng trăm MB/giây mỗi broker), không phải latency thấp nhất. Bài này giải thích các quyết định thiết kế đứng sau con số đó, rồi đến phần hay bị bỏ qua: **vì sao Kafka bền** (replication, ISR, `acks`, `min.insync.replicas`). Nên đọc trước [bài 1 về message broker](/posts/message-broker-va-cach-chon).
 
 :::summary
 - Kafka đổi vài ms latency lấy throughput: gom batch, chờ `linger.ms`, nén cả batch.
@@ -177,7 +177,7 @@ Latency đầu-cuối điển hình vài ms đến vài chục ms, đủ tốt c
 
 "Đĩa chậm" chỉ đúng với **truy cập ngẫu nhiên**. Đọc ghi tuần tự nhanh hơn nhiều, và hệ điều hành còn tối ưu thêm (read-ahead: đọc trước phần kế tiếp; gom nhiều lần ghi thành một).
 
-Slide nêu nhanh hơn 3–4 lần; thực tế HDD có thể chênh hàng trăm lần (không phải dịch đầu đọc), SSD ít hơn nhưng vẫn đáng kể.
+Hay gặp con số nhanh hơn 3–4 lần; thực tế HDD có thể chênh hàng trăm lần (không phải dịch đầu đọc), SSD ít hơn nhưng vẫn đáng kể.
 
 Kafka chỉ append và đọc tuần tự từ một offset: không B-tree, không cập nhật tại chỗ.
 
@@ -311,7 +311,7 @@ Cách tránh: chọn số partition dư cho tải 1–2 năm tới. Buộc phả
 
 Partition chia tải ghi cho nhiều broker, cho phép mở rộng ngang (thêm broker, chuyển bớt partition sang), và là đơn vị replicate.
 
-Consumer cùng `group.id` chia nhau partition: **mỗi partition chỉ giao cho một consumer trong group** tại một thời điểm; một consumer có thể nhận nhiều partition. Ví dụ trong slide: consumer 1 nhận P0, P1; consumer 2 nhận P2, P3; consumer 3 nhận P4.
+Consumer cùng `group.id` chia nhau partition: **mỗi partition chỉ giao cho một consumer trong group** tại một thời điểm; một consumer có thể nhận nhiều partition. Ví dụ: consumer 1 nhận P0, P1; consumer 2 nhận P2, P3; consumer 3 nhận P4.
 
 ```mermaid
 flowchart LR
@@ -344,7 +344,7 @@ flowchart LR
 
 **Ý chính:** record chỉ được ACK khi đã nằm trên đủ nhiều replica. Độ bền là tổ hợp `replication.factor=3`, `min.insync.replicas=2` và `acks=all`; thiếu một trong ba là hở.
 
-Slide hứa phần "Why is Kafka reliable?" nhưng dừng ở song song hoá; phần dưới bổ sung theo tài liệu Kafka.
+Phần dưới theo tài liệu Kafka.
 
 ### 6.1. Leader, follower và ISR
 
@@ -602,7 +602,3 @@ Retry không tạo bản trùng, không đảo thứ tự, với tối đa 5 req
 | unclean leader election | /ʌnˈkliːn ˈliːdə ɪˈlekʃn/ | bầu leader từ replica chưa bắt kịp | "We keep unclean leader election off for payment topics." |
 | idempotent producer | /ˌaɪdemˈpəʊtənt/ | producer retry không tạo trùng | "The idempotent producer uses sequence numbers to drop duplicates." |
 | partition key | /pɑːˈtɪʃn kiː/ | key quyết định partition | "We use the account id as the partition key to keep per-account order." |
-
----
-
-*Ghi chép dựa trên khoá Advanced Backend (Ronin Engineer), viết lại theo cách hiểu của mình.*

@@ -11,7 +11,7 @@ tags: [binary-tree, bst, heap, priority-queue, top-k, treemap]
 
 > Series **Algorithm interview practice**: **1. Trees and heaps** · [2. Graphs and dynamic programming](/en/posts/do-thi-va-quy-hoach-dong)
 
-Nine common interview problems on binary trees, binary search trees (BSTs) and heaps, each with a paraphrased statement, how to recognise it, a tested Java 21 solution, complexity and edge cases. After reading, you can look at a problem and know whether it wants recursion, BFS or a `PriorityQueue`. Read first: [recursion and the call stack](/en/posts/de-quy-va-tim-kiem-nhi-phan), [stacks and queues](/en/posts/cau-truc-du-lieu), [TreeMap and Comparator](/en/posts/treemap-comparator-va-iterator).
+Nine common interview problems on binary trees, binary search trees (BSTs) and heaps, each with a short problem statement, how to recognise it, a tested Java 21 solution, complexity and edge cases. After reading, you can look at a problem and know whether it wants recursion, BFS or a `PriorityQueue`. Read first: [recursion and the call stack](/en/posts/de-quy-va-tim-kiem-nhi-phan), [stacks and queues](/en/posts/cau-truc-du-lieu), [TreeMap and Comparator](/en/posts/treemap-comparator-va-iterator).
 
 :::summary
 - Most tree problems are the recursion "ask both children, then combine": height, diameter and LCA share one template, O(n).

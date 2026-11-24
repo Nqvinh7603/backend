@@ -323,7 +323,3 @@ Kiểm tra thêm: key nóng (một API key chiếm phần lớn tải dồn vào
 | atomic | /əˈtɑː.mɪk/ | nguyên tử, không bị chen | "The Lua script makes the check-and-decrement atomic." |
 | quota | /ˈkwoʊ.t̬ə/ | hạn mức | "Each plan has its own quota stored in the database." |
 | backoff | /ˈbæk.ɑːf/ | lùi thời gian thử lại | "Clients should retry with exponential backoff after a 429." |
-
----
-
-Ghi chép dựa trên khoá System Design (Ronin Engineer), viết lại theo cách hiểu của mình.

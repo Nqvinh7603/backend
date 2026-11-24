@@ -157,7 +157,7 @@ Every commit has a **hash** (a 40-character SHA-1 such as `a1b2c3d...`; Git is g
 
 **Key idea:** Git is a content-addressable store (a key-value store where the key is the hash of the content and the value is the compressed content). A commit points to a tree (a directory), a tree points to blobs (file contents), and a branch is just a pointer to a commit.
 
-The slides skip this, but it's a classic senior interview question. There are four object types:
+This is a classic senior interview question. There are four object types:
 
 | Object | Holds |
 | --- | --- |
@@ -238,7 +238,7 @@ BREAKING CHANGE: clients must call GET /api/v1/hotels with query params.
 ::::
 
 :::pitfall[Formatting changes are `style`, not `refactor`]{level=junior}
-A correction to the slides: in the spec, pure *formatting* changes are `style`; `refactor` means restructuring without a behaviour change. There are also `perf`, `test`, `build` and `ci`. A `!` or a `BREAKING CHANGE:` footer flags an incompatible change, and semantic-release uses it to bump the major version.
+Note: in the spec, pure *formatting* changes are `style`; `refactor` means restructuring without a behaviour change. There are also `perf`, `test`, `build` and `ci`. A `!` or a `BREAKING CHANGE:` footer flags an incompatible change, and semantic-release uses it to bump the major version.
 :::
 
 **Commit hygiene**: what a senior notices when reading someone's history.
@@ -265,7 +265,7 @@ git commit --amend --no-edit          # fold the staged changes into the last co
 
 ## Exercises
 
-### Exercise 1 (my own): Verify the object model yourself
+### Exercise 1: Verify the object model yourself
 
 **Task:** Show with commands that (a) a commit is a snapshot, yet an unchanged file isn't stored a second time, and (b) a branch is just a file holding a hash.
 
@@ -365,7 +365,3 @@ A blob is file contents, a tree is a directory mapping names to blobs and trees,
 - "Conventional commit messages let semantic-release work out the next version and the changelog for us."
 - "Commit subjects go in the imperative mood, like 'add retry to the payment client', and the body explains why."
 - "I only amend commits I haven't pushed yet; after that, I add a fix-up commit instead."
-
----
-
-*Notes based on the Fundamentals of Backend course (Ronin Engineer) and the Hỏi Dân IT Java Core material, plus my own research, rewritten in my own words.*

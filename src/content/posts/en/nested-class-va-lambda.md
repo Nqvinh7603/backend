@@ -11,7 +11,7 @@ tags: [nested-class, inner-class-memory-leak, anonymous-class, lambda, effective
 
 > **Enums and nested classes** series: [1. Enums are classes](/en/posts/enum-va-nested-class) · [2. Enums in production](/en/posts/enum-trong-database-va-api) · **3. Nested classes and lambdas**
 
-Picking the wrong kind of nested class has real consequences: an inner class registered as a listener can pin a 50 MB object in memory forever. After this post you'll choose correctly between static nested, inner, local and anonymous classes, lambdas and records, and be able to explain effectively final. The exercises include Lab 07 from the Hỏi Dân IT material with a complete solution; you don't need [part 1](/en/posts/enum-va-nested-class) first, since the `OrderStatus` enum is written out in full here. All code targets Java 21.
+Picking the wrong kind of nested class has real consequences: an inner class registered as a listener can pin a 50 MB object in memory forever. After this post you'll choose correctly between static nested, inner, local and anonymous classes, lambdas and records, and be able to explain effectively final. The exercises include Lab 07 with a complete solution; you don't need [part 1](/en/posts/enum-va-nested-class) first, since the `OrderStatus` enum is written out in full here. All code targets Java 21.
 
 :::summary
 - Four kinds: static nested (not tied to an outer), inner (tied to one outer instance), local (named, inside a method), anonymous (unnamed, used once).
@@ -345,7 +345,7 @@ public class PricingService {
 
 ### 1. Lab 07: all four nested classes in one order (and what to fix)
 
-**Task (paraphrased):** an `Order` class has an id and a status. In its processing method, use a local class to log; an inner class holds the customer's name and phone and prints them along with the order status; a static nested class computes a discount by status (10% when shipped, 0% when delivered/cancelled, 5% otherwise); and in `main`, an anonymous `Runnable` prints which status the order is being processed in. The status enum has a Vietnamese description and a method telling whether the status is final (delivered or cancelled).
+**Task:** an `Order` class has an id and a status. In its processing method, use a local class to log; an inner class holds the customer's name and phone and prints them along with the order status; a static nested class computes a discount by status (10% when shipped, 0% when delivered/cancelled, 5% otherwise); and in `main`, an anonymous `Runnable` prints which status the order is being processed in. The status enum has a Vietnamese description and a method telling whether the status is final (delivered or cancelled).
 
 ::::deep[Lab 07 solution and a real-code review]
 A single file you can run with `java Lab07.java`. The end of `main` adds two extra lines to show the `outer.new Inner()` syntax from outside and the discount for every status.
@@ -591,7 +591,3 @@ As an inner class you'd need an existing object just to create the builder, whic
 - "From outside, you create an inner object with **`outer.new Inner()`**, which shows it can't exist without the outer one."
 - "I'd only reach for an **anonymous class** when I need state, several methods, or to extend an abstract class."
 - "**Double brace initialization** creates an anonymous subclass, so I use `Map.of` instead."
-
----
-
-Notes based on the Hỏi Dân IT Java Core material plus my own research, rewritten in my own words.

@@ -490,8 +490,6 @@ Quy tắc của mình: soft delete cho dữ liệu người dùng có thể mu�
 
 ## Bài tập
 
-Bài mình tự đặt (khoá học không có bài tập phần này).
-
 ### Bài 1: Thiết kế index cho màn hình "đơn hàng của tôi"
 
 **Đề:** API lấy 10 đơn mới nhất của một khách theo trạng thái: `WHERE customer_id = ? AND status = ? ORDER BY created_at DESC LIMIT 10`. Thiết kế index để không phải sort và không phải quay về bảng nếu chỉ cần `id, status, created_at`.
@@ -654,7 +652,3 @@ Nhiều trường hợp trạng thái nghiệp vụ rõ nghĩa (`CANCELLED`) ho�
 | keyset pagination | /ˈkiːset ˌpædʒɪˈneɪʃn/ | phân trang theo con trỏ | "Keyset pagination keeps deep pages as fast as the first one." |
 | soft delete | /sɒft dɪˈliːt/ | xoá mềm bằng cờ/thời điểm xoá | "Soft delete needs a partial unique index, otherwise re-registration fails." |
 | page split | /peɪdʒ splɪt/ | tách một page index đầy thành hai | "Random UUID keys cause page splits all over the clustered index." |
-
----
-
-*Ghi chép dựa trên khoá Fundamentals of Backend (Ronin Engineer), viết lại theo cách hiểu của mình.*

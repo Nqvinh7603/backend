@@ -152,7 +152,7 @@ for (int i = 1; i <= 9; i++) {
 
 Lệnh in bên trong chạy `1 + 2 + … + 9 = 45` lần, tức n(n+1)/2. Đếm số phép tính như vậy là cách ước lượng độ phức tạp: hai vòng lồng nhau thường là O(n²), và với n = 10⁵ là 10¹⁰ phép tính, không chạy kịp.
 
-Lời khuyên của khoá: đừng lồng quá 3 tầng; vượt mức đó thì tách hàm hoặc đổi thuật toán (dùng `HashMap`, sắp xếp...). Bản tam giác ở trên là một biến thể; bảng cửu chương đầy đủ dạng lưới 9×9 nằm ở bài tập 3.
+Lời khuyên thường gặp: đừng lồng quá 3 tầng; vượt mức đó thì tách hàm hoặc đổi thuật toán (dùng `HashMap`, sắp xếp...). Bản tam giác ở trên là một biến thể; bảng cửu chương đầy đủ dạng lưới 9×9 nằm ở bài tập 3.
 
 ### break, continue và nhãn
 
@@ -173,7 +173,7 @@ for (int[] row : grid) {
 
 `break` thoát vòng gần nhất; `break outer` thoát vòng có *nhãn* (label, tên đặt trước vòng lặp) `outer`. `continue` chỉ bỏ phần còn lại của lượt hiện tại.
 
-::::deep[Hai ví dụ kinh điển trong giáo trình: đoán output trước khi chạy]
+::::deep[Hai ví dụ kinh điển: đoán output trước khi chạy]
 ```java
 int sum = 0, number = 0;
 while (number < 20) {
@@ -288,7 +288,7 @@ Biến cục bộ được lambda hoặc anonymous class dùng phải là *effec
 ### Java luôn truyền tham trị (pass-by-value)
 
 :::pitfall[Java luôn truyền tham trị, kể cả với object]{level=junior}
-Slide trình bày chỗ này dễ gây hiểu nhầm, nên nói lại cho chính xác: Java **chỉ có pass-by-value**. Với kiểu nguyên thuỷ, giá trị được sao chép là con số. Với kiểu tham chiếu (mảng, object), giá trị được sao chép là **địa chỉ**. Vì vậy:
+Chỗ này rất dễ hiểu nhầm, nên nói cho chính xác: Java **chỉ có pass-by-value**. Với kiểu nguyên thuỷ, giá trị được sao chép là con số. Với kiểu tham chiếu (mảng, object), giá trị được sao chép là **địa chỉ**. Vì vậy:
 
 ```java
 static void swap(int a, int b) { int t = a; a = b; b = t; }       // chỉ đổi bản sao
@@ -325,7 +325,7 @@ Nếu là pass-by-reference thật, hàm gán lại tham số (`arr = new int[]{
 
 ## Bài tập
 
-Đề được viết lại ngắn gọn theo cách của mình. Code đã chạy thử trên JDK 21.
+Code đã chạy thử trên JDK 21.
 
 ### Vòng lặp và hàm
 
@@ -364,7 +364,7 @@ System.out.println("Đúng sau " + attempts + " lần.");
 
 **3. In bảng cửu chương đầy đủ dạng lưới 9×9**: một dòng tiêu đề, hàng số 1 … 9 ở trên cùng, một đường kẻ ngang, rồi 9 hàng dạng `i |` theo sau là `i×1 … i×9`. Lệnh in trong cùng chạy 9 × 9 = 81 lần, O(n²).
 
-Câu hỏi kèm theo trên slide: với `for (int i = 0; i < 10; i++)` lồng `for (int j = 0; j < i; j++)`, lệnh in trong cùng chạy bao nhiêu lần? Vòng trong chạy 0, 1, …, 9 lần, nên tổng là `0 + 1 + … + 9 = 45`, đúng bằng số ô của bảng tam giác ở phần vòng lặp lồng nhau.
+Câu hỏi kèm theo: với `for (int i = 0; i < 10; i++)` lồng `for (int j = 0; j < i; j++)`, lệnh in trong cùng chạy bao nhiêu lần? Vòng trong chạy 0, 1, …, 9 lần, nên tổng là `0 + 1 + … + 9 = 45`, đúng bằng số ô của bảng tam giác ở phần vòng lặp lồng nhau.
 
 ::::deep[Lời giải bài 3: bảng cửu chương 9×9 và cách senior cải thiện]
 ```java
@@ -408,9 +408,9 @@ Senior sẽ cải thiện:
 
 **4. Ước chung lớn nhất của hai số** (16 và 24 ra 8). Thuật toán Euclid: `gcd(a, b) = gcd(b, a mod b)`, dừng khi `b = 0`. Độ phức tạp O(log min(a, b)); "thử từng số từ min(a, b) giảm dần" là O(n), chậm hơn hẳn khi số có 9 chữ số.
 
-**5. Chuỗi palindrome** (đọc xuôi và ngược như nhau): `noon` và `et4554te` là true, `ronin` là false. Dùng *hai con trỏ* (một chỉ số chạy từ đầu, một từ cuối, tiến vào giữa): O(n) thời gian, O(1) bộ nhớ.
+**5. Chuỗi palindrome** (đọc xuôi và ngược như nhau): `noon` và `et4554te` là true, `radix` là false. Dùng *hai con trỏ* (một chỉ số chạy từ đầu, một từ cuối, tiến vào giữa): O(n) thời gian, O(1) bộ nhớ.
 
-**6. In 50 số nguyên tố đầu tiên.** **Slide ghi ví dụ "1, 2, 3, 5…", nhưng 1 không phải số nguyên tố.** Số nguyên tố phải lớn hơn 1 và chỉ có hai ước là 1 và chính nó. Cần mọi số nguyên tố nhỏ hơn N lớn thì dùng **sàng Eratosthenes**, O(N log log N).
+**6. In 50 số nguyên tố đầu tiên.** **Hay gặp ví dụ "1, 2, 3, 5…", nhưng 1 không phải số nguyên tố.** Số nguyên tố phải lớn hơn 1 và chỉ có hai ước là 1 và chính nó. Cần mọi số nguyên tố nhỏ hơn N lớn thì dùng **sàng Eratosthenes**, O(N log log N).
 
 **7. Đổi hệ 16 sang hệ 10.** Duyệt từ trái sang phải, mỗi bước `result = result * 16 + digit` (thuật toán Horner). Đi làm thì dùng sẵn `Integer.parseInt("1A", 16)`; tự viết để hiểu thuật toán.
 
@@ -514,11 +514,11 @@ static int countEvenDivisors(int n) {
 Mình đã đối chiếu `countEvenDivisors` với cách vét cạn cho mọi n < 500.
 ::::
 
-### Bài tập vòng lặp từ tài liệu Hỏi Dân IT
+### Bài tập vòng lặp
 
 Năm bài ngắn: tổng 1 tới 100 bằng `for`, in số chẵn từ 2 tới 20 bằng `while`, hỏi mật khẩu bằng `do-while` cho tới khi đúng, tìm số đầu tiên chia hết cho 7 trong 1..100 bằng `break`, in các số chẵn từ 1 tới 10 bằng `continue`.
 
-- **Đính chính tài liệu gốc:** vòng lặp `if (i == 5) break;` được chú thích in ra `1 2 4 5`. Đúng ra là `1 2 3 4`, vì `break` dừng trước khi in 5. `1 2 4 5` là kết quả của ví dụ `continue` bỏ qua 3.
+- **Dễ nhầm:** vòng lặp `if (i == 5) break;` hay bị đoán là in ra `1 2 4 5`. Đúng ra là `1 2 3 4`, vì `break` dừng trước khi in 5. `1 2 4 5` là kết quả của ví dụ `continue` bỏ qua 3.
 - Hệ thống thật không bao giờ so sánh mật khẩu dạng chữ: lưu hash (bcrypt, Argon2) rồi để thư viện kiểm tra.
 
 ::::deep[Lời giải năm bài vòng lặp ngắn]
@@ -550,7 +550,7 @@ for (int i = 1; i <= 10; i++) {
 
 ### Lab 02: quản lý điểm số
 
-Đề (viết lại):
+Đề:
 
 1. Cho người dùng nhập liên tục điểm từ 0 tới 10 bằng `do-while`; điểm ngoài khoảng thì báo lỗi và bỏ qua bằng `continue`; nhập `-1` thì dừng. Cộng dồn tổng và đếm số điểm.
 2. Sau đó hiện menu bằng `switch`: 1 in điểm trung bình làm tròn 2 chữ số; 2 xếp loại học lực (từ 9: Xuất sắc, từ 8: Giỏi, từ 6,5: Khá, từ 5: Trung bình, dưới 5: Yếu); 3 thoát bằng `return`.
@@ -715,8 +715,4 @@ Duyệt danh sách liên kết dài hay cây lệch về một phía có thể l
 | early return | /ˈɜːrli rɪˈtɜːrn/ | thoát hàm sớm | "An early return for invalid input keeps the main logic unindented." |
 | parameter / argument | /pəˈræmɪtər/ /ˈɑːrɡjumənt/ | tham số (khai báo) / đối số (lúc gọi) | "The method declares two parameters, and the caller passes two arguments." |
 
-Phần lớn hình minh hoạ trong slide lấy từ sách *Introduction to Java Programming and Data Structures* (Y. Daniel Liang, bản 11), một tài liệu tốt nếu muốn đọc thêm.
-
----
-
-Ghi chép dựa trên khoá Fundamentals of Backend (Ronin Engineer) và tài liệu Java Core của Hỏi Dân IT, cộng thêm kiến thức tự tìm hiểu, viết lại theo cách hiểu của mình.
+Sách *Introduction to Java Programming and Data Structures* (Y. Daniel Liang, bản 11) là tài liệu tốt nếu muốn đọc thêm.

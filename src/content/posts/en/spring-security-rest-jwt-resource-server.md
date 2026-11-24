@@ -111,7 +111,7 @@ flowchart LR
 - **`AuthorizationFilter`**: checks the `authorizeHttpRequests` rules through an `AuthorizationManager`.
 
 :::pitfall[FilterSecurityInterceptor is a thing of the past]{level=mid}
-The course material describes the authorization step as `FilterSecurityInterceptor`. Since Spring Security 6, `authorizeHttpRequests` uses **`AuthorizationFilter`** with an `AuthorizationManager`; `FilterSecurityInterceptor` only remains for the old (deprecated) `authorizeRequests`. When you read debug logs or write custom rules, look for the new names.
+Many older guides describe the authorization step as `FilterSecurityInterceptor`. Since Spring Security 6, `authorizeHttpRequests` uses **`AuthorizationFilter`** with an `AuthorizationManager`; `FilterSecurityInterceptor` only remains for the old (deprecated) `authorizeRequests`. When you read debug logs or write custom rules, look for the new names.
 :::
 
 The lab's real configuration (CORS and beans further down):
@@ -159,7 +159,7 @@ The final `anyRequest().denyAll()` is deny-by-default: a new endpoint whose rule
 With HS256, whoever holds the secret can **sign** tokens. Once two or more services verify tokens, move to asymmetric keys (RS256/ES256): the IdP keeps the private key, services fetch public keys from the JWKS. JWKS setup and the `aud` check are in [section 7 of the authentication post](/en/posts/xac-thuc-session-cookie-va-jwt).
 
 :::pitfall[A JWT is signed, not encrypted]{level=junior}
-The source says JWTs are "encrypted with HS256/RS256" and calls decoding "decryption". Wrong: a JWS is **signed**; header and payload are just Base64url that anyone can read. The signature prevents **tampering**, not **reading**. So never put passwords, card numbers or personal data into claims.
+You often read that JWTs are "encrypted with HS256/RS256", with decoding called "decryption". Wrong: a JWS is **signed**; header and payload are just Base64url that anyone can read. The signature prevents **tampering**, not **reading**. So never put passwords, card numbers or personal data into claims.
 :::
 
 Don't hand-write a `OncePerRequestFilter` that parses JWTs like many tutorials do: the `spring-boot-starter-security-oauth2-resource-server` starter already extracts the header, verifies the signature and `exp`/`nbf`, and answers 401 with an RFC 6750 `WWW-Authenticate` header.
@@ -244,7 +244,7 @@ The practical consequence: if you dump `getAuthorities()` straight into the `rol
 :::
 
 :::pitfall[authentication.getEmail() does not exist]{level=junior}
-The course's sample prompt tells the AI to use `authentication.getEmail()` as the subject. `Authentication` has no such method; the identity is **`getName()`** (here, the email, because `UserDetails` uses email as username). Code generated from that prompt won't compile, or worse, the AI "fixes" it by casting the principal arbitrarily.
+A common sample prompt tells the AI to use `authentication.getEmail()` as the subject. `Authentication` has no such method; the identity is **`getName()`** (here, the email, because `UserDetails` uses email as username). Code generated from that prompt won't compile, or worse, the AI "fixes" it by casting the principal arbitrarily.
 :::
 
 ## 5. Signing and verifying tokens
@@ -321,7 +321,7 @@ static JwtAuthenticationConverter jwtAuthenticationConverter() {
 ```
 
 :::pitfall[Stuffing roles into the scope claim]{level=mid}
-The source's example uses `"scope": "ADMIN USER"` to ride on the default configuration. It works, but mixes two concepts. An OAuth2 **scope** is what a user **delegates to a client** (this app may read your calendar). A **role** is what the user may do in the system. Once you move to a real IdP, tokens carry both, and `SCOPE_ADMIN` gets confused with real scopes. Use a dedicated claim (`roles`) from day one.
+Many examples use `"scope": "ADMIN USER"` to ride on the default configuration. It works, but mixes two concepts. An OAuth2 **scope** is what a user **delegates to a client** (this app may read your calendar). A **role** is what the user may do in the system. Once you move to a real IdP, tokens carry both, and `SCOPE_ADMIN` gets confused with real scopes. Use a dedicated claim (`roles`) from day one.
 :::
 
 Don't put the full permission list into the token: it bloats, and a permission change waits for the token to expire. The lab keeps only coarse roles; permissions are looked up on the server ([part 2](/en/posts/refresh-token-xoay-vong-va-phan-quyen-spring)).
@@ -363,7 +363,7 @@ cfg.setMaxAge(3600L);
 `.cors(Customizer.withDefaults())` in the chain lets the `OPTIONS` preflight be answered **before** a token is demanded. Without it the browser reports a CORS error while Postman still works (explained in [web and HTTP](/en/posts/web-va-rest-api)).
 
 :::pitfall[Keeping the access token in localStorage]{level=mid}
-The source's login flow ends with "client saves the token to localStorage", right after advising against it. A single XSS bug lets a script read `localStorage` and ship the token away. The balanced approach: a 15-minute access token in a JS variable (lost on reload, so call `/refresh`), the refresh token in an `HttpOnly` cookie JS can't read. XSS can still call the API as the user while the page is open, but can't carry the token elsewhere.
+Many login-flow diagrams end with "client saves the token to localStorage", often right after advising against it. A single XSS bug lets a script read `localStorage` and ship the token away. The balanced approach: a 15-minute access token in a JS variable (lost on reload, so call `/refresh`), the refresh token in an `HttpOnly` cookie JS can't read. XSS can still call the API as the user while the page is open, but can't carry the token elsewhere.
 :::
 
 ## 9. The lab: what was run
@@ -467,7 +467,3 @@ Never take the algorithm from the token header (`alg: none` or RS256-to-HS256 at
 - "Filter-level errors never reach the controller advice, so 401 and 403 are written by the entry point and the access-denied handler."
 - "We end the rules with denyAll, so a forgotten endpoint is closed, not open."
 - "The access token stays in memory; the refresh token sits in an HttpOnly cookie."
-
----
-
-Notes based on Hỏi Dân IT course material, rewritten and extended in my own words.

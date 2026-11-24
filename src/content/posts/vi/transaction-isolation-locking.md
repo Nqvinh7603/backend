@@ -476,8 +476,6 @@ Khi việc cần khoá không nằm trong transaction DB (gọi API ngoài, job 
 
 ## Bài tập
 
-Khoá học không có bài tập phần này; đây là các bài mình tự đặt.
-
 ### Bài 1: Bán hàng flash sale không bị âm kho
 
 **Đề:** 1.000 request đồng thời mua sản phẩm còn 1 cái. Code hiện tại: đọc `stock`, `if (stock > 0)` thì `UPDATE stock = stock - 1`. Kết quả bán được nhiều hơn 1. Sửa.
@@ -629,7 +627,3 @@ Spring còn đánh dấu transaction là rollback-only; chạy lại một câu 
 | serialization failure | /ˌsɪəriəlaɪˈzeɪʃn ˈfeɪljə/ | lỗi do DB không xếp được các transaction thành thứ tự tuần tự | "On a serialization failure we retry the whole transaction." |
 | idempotent | /ˌaɪdemˈpəʊtənt/ | chạy nhiều lần cùng kết quả | "Job handlers must be idempotent because retries will happen." |
 | bloat | /bləʊt/ | phình to | "Long-running transactions cause table bloat in Postgres." |
-
----
-
-*Ghi chép dựa trên khoá Fundamentals of Backend (Ronin Engineer), viết lại theo cách hiểu của mình.*

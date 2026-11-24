@@ -11,7 +11,7 @@ tags: [password-hashing, salt, aes-gcm, envelope-encryption, blind-index]
 
 > **Backend security** series: [1. Encoding, hashing, encryption and signatures](/en/posts/ma-hoa-hash-va-chu-ky-so) · **2. Storing passwords and encrypting personal data** · [3. Web attacks and the OWASP Top 10](/en/posts/tan-cong-web-va-owasp-top-10) · [4. Authentication: sessions, cookies and JWT](/en/posts/xac-thuc-session-cookie-va-jwt) · [5. Authorization, SSO and OAuth2](/en/posts/phan-quyen-rbac-sso-va-oauth2)
 
-Your `users` table and your customer table will leak one day (a SQL injection, a backup left in a public bucket, a compromised internal account). This post helps you store passwords and encrypt personal data so that the attacker gets as little as possible when it happens, with the costs and the places where the slides are outdated or wrong. Read [part 1](/en/posts/ma-hoa-hash-va-chu-ky-so) first for the difference between hashes, HMACs and encryption.
+Your `users` table and your customer table will leak one day (a SQL injection, a backup left in a public bucket, a compromised internal account). This post helps you store passwords and encrypt personal data so that the attacker gets as little as possible when it happens, with the costs and the common advice that is outdated or wrong. Read [part 1](/en/posts/ma-hoa-hash-va-chu-ky-so) first for the difference between hashes, HMACs and encryption.
 
 :::summary
 - Passwords: **hash** them with a slow, salted function (Argon2id > scrypt > bcrypt > PBKDF2); don't encrypt them, don't use SHA-256/MD5.
@@ -171,7 +171,7 @@ Result: one PBKDF2-SHA256 run with 600,000 iterations took ~140 ms, so a single 
 ::::
 
 :::pitfall["Bcrypt is legacy" is wrong, and scrypt doesn't make brute force "impossible"]{level=mid}
-The slide calls bcrypt legacy and says scrypt makes brute force impossible; neither is true. OWASP's order (Password Storage Cheat Sheet):
+You often hear that bcrypt is legacy and that scrypt makes brute force impossible; neither is true. OWASP's order (Password Storage Cheat Sheet):
 
 - **Argon2id**: e.g. 19 MiB memory, 2 iterations, 1 lane.
 - **scrypt**: N=2^17, r=8, p=1.
@@ -190,7 +190,7 @@ A slow function only makes each guess more expensive: `123456` still falls on th
 ::::
 
 :::tradeoff[Salt, pepper and the cost parameter]{level=senior}
-- **Salt**: unique per row, stored openly. Bcrypt, scrypt and Argon2id generate it and embed it in their output string, so a separate `salt` column next to a bcrypt hash (as the slide illustrates) is redundant.
+- **Salt**: unique per row, stored openly. Bcrypt, scrypt and Argon2id generate it and embed it in their output string, so a separate `salt` column next to a bcrypt hash is redundant.
 - **Pepper**: one shared secret kept **outside** the DB, in a KMS/HSM or secret manager, mixed in (usually with an HMAC before hashing): a leak of the DB alone is not brute-forceable. The cost: lose the pepper and everyone must reset their password; rotating it is awkward (you keep several versions).
 - **Cost parameter**: one check takes ~100–500 ms on production hardware; re-measure when hardware changes. Too high and logins get slow and DoS-prone; too low and brute force is cheap.
 :::
@@ -216,7 +216,7 @@ flowchart TB
 | Encrypt in | Gain | Lose |
 | --- | --- | --- |
 | **Client** (end-to-end) | server never sees plaintext, strongest protection; good for chat, private notes | server can't process, search or validate; losing the key on the user's device loses the data |
-| **Application server** (the course's choice) | pick columns one by one, key lives outside the DB so a leaked DB or backup stays safe, less work for the DB | application code owns keys, nonces, search and migrations |
+| **Application server** | pick columns one by one, key lives outside the DB so a leaked DB or backup stays safe, less work for the DB | application code owns keys, nonces, search and migrations |
 | **Database**: TDE (Transparent Data Encryption, the DB encrypts files as it writes to disk) in SQL Server/Oracle/MySQL Enterprise, RDS disk encryption | cheap, almost no effort; protects data **at rest on disk** (stolen disks, leaked snapshots) | anyone with SELECT still reads plaintext: no help against SQL injection or a DB account holder |
 :::
 
@@ -261,7 +261,7 @@ GCM requires that a (key, nonce) pair **never repeats**. Repeat it once and XOR-
 
 ### 2.3. Key management: envelope encryption
 
-**Key idea:** the master key (KEK) never leaves the KMS; the application encrypts data with a data key (DEK) and only stores the DEK wrapped by the KEK. The course stops at "use AES-256", but the harder question is **where the key lives**: a key in `application.yml` means a code leak is a key leak.
+**Key idea:** the master key (KEK) never leaves the KMS; the application encrypts data with a data key (DEK) and only stores the DEK wrapped by the KEK. "Use AES-256" is only half the answer; the harder question is **where the key lives**: a key in `application.yml` means a code leak is a key leak.
 
 Think of a bank vault holding the key to each filing drawer: steal the cabinet without getting into the vault and you can't open a single drawer.
 
@@ -286,7 +286,7 @@ The right to erasure (GDPR, Decree 13/2023) is hard to honour because the data a
 
 ### 2.4. Storing ciphertext as binary or Base64
 
-**Key idea:** store binary in the DB column (the course picks right); use Base64 only at boundaries that must be text.
+**Key idea:** store binary in the DB column; use Base64 only at boundaries that must be text.
 
 - Base64 adds ~33% (the 38-byte blob becomes a 52-character string, verified), and indexes on bigger columns cost more.
 - Use `bytea` (PostgreSQL), `VARBINARY`/`BLOB` (MySQL), mapped to `byte[]` in JPA; an `AttributeConverter<String, byte[]>` that calls the encryption code hides it from business code.
@@ -454,7 +454,3 @@ Same key and nonce for two messages: XOR-ing the two ciphertexts yields the XOR 
 - "The master key never leaves the KMS; we only store wrapped data keys next to the data."
 - "A blind index gives us exact-match lookups at the cost of revealing which rows share a value."
 - "Deleting a customer's data key is how we honour erasure requests even for data sitting in backups."
-
----
-
-Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.

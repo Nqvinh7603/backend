@@ -156,7 +156,7 @@ flowchart LR
 **PostgreSQL: bảng là heap** (dòng nằm theo thứ tự chèn, không sắp xếp). Mọi index, kể cả PK, có lá chứa **TID** (số page + vị trí trong page): tra một lần đi cây rồi nhảy thẳng vào heap. `CLUSTER` chỉ sắp lại bảng một lần, không duy trì.
 
 :::pitfall[InnoDB không cho chọn tuỳ ý cột làm clustered index]{level=mid}
-Slide nói "mặc định là PK nhưng có thể chọn cột khác": đúng với **SQL Server** (`CREATE CLUSTERED INDEX` trên cột bất kỳ), **sai với InnoDB**. Thứ tự của InnoDB cố định: (1) khoá chính; (2) không có PK thì unique index đầu tiên mà mọi cột `NOT NULL`; (3) không có nữa thì cột ẩn 6 byte `DB_ROW_ID` (`GEN_CLUST_INDEX`).
+Hay gặp câu "mặc định là PK nhưng có thể chọn cột khác": đúng với **SQL Server** (`CREATE CLUSTERED INDEX` trên cột bất kỳ), **sai với InnoDB**. Thứ tự của InnoDB cố định: (1) khoá chính; (2) không có PK thì unique index đầu tiên mà mọi cột `NOT NULL`; (3) không có nữa thì cột ẩn 6 byte `DB_ROW_ID` (`GEN_CLUST_INDEX`).
 
 Kiểm chứng trên MySQL 8.4: bảng chỉ có `UNIQUE (code)` với `code NOT NULL` thì `mysql.innodb_index_stats` chỉ có một index `uq_code`, vì nó đã là clustered index. Muốn đổi cột clustering thì đổi PK.
 :::
@@ -213,7 +213,7 @@ INSERT INTO acc VALUES (3, NULL, NULL);
 **Muốn** nhiều NULL (email chưa xác thực) thì ghi rõ trong comment để người sau không tưởng là lỗi.
 :::
 
-Slide khuyên cột index nên `NOT NULL` vì NULL "chiếm chỗ". Phần chỗ không đáng kể (NULL chỉ là một bit trong null bitmap); lý do thật là ngữ nghĩa: `NOT IN` với subquery có NULL trả về rỗng, unique cho nhiều NULL.
+Lời khuyên hay gặp: cột index nên `NOT NULL` vì NULL "chiếm chỗ". Phần chỗ không đáng kể (NULL chỉ là một bit trong null bitmap); lý do thật là ngữ nghĩa: `NOT IN` với subquery có NULL trả về rỗng, unique cho nhiều NULL.
 
 ## 5. Chọn khoá chính: bigint, UUIDv4 hay UUIDv7
 
@@ -308,9 +308,9 @@ Cần ID sinh ở client thì dùng **UUIDv7** (hoặc ULID), lưu bằng `uuid`
 
 **Ý chính:** thiếu cột đầu thì thường không dùng được composite index, trừ skip scan. Range trên cột đầu làm cột sau chỉ còn định vị điểm bắt đầu, không thu hẹp khoảng quét, dù plan có ghi tên cột đó.
 
-**"Phải có cột đầu" không còn tuyệt đối.** Slide kết luận index `(country, province, name)` không phục vụ câu chỉ lọc `province`. Nhưng **MySQL 8.0.13+** và **PostgreSQL 18** có **skip scan**: cột đầu ít giá trị (như `country`) thì database nhảy qua từng giá trị cột đầu và tìm cột thứ hai trong mỗi nhóm. Skip scan của MySQL đòi index **phủ** (covering) mọi cột cần đọc; PostgreSQL 16 chưa có.
+**"Phải có cột đầu" không còn tuyệt đối.** Kết luận hay gặp: index `(country, province, name)` không phục vụ câu chỉ lọc `province`. Nhưng **MySQL 8.0.13+** và **PostgreSQL 18** có **skip scan**: cột đầu ít giá trị (như `country`) thì database nhảy qua từng giá trị cột đầu và tìm cột thứ hai trong mỗi nhóm. Skip scan của MySQL đòi index **phủ** (covering) mọi cột cần đọc; PostgreSQL 16 chưa có.
 
-**Range trên cột đầu (câu đố trên slide).** Với index `(a, b)`: `a > 1 AND b = 2`, `a >= 1 AND b = 2`, `a BETWEEN 2 AND 8 AND b = 2` dùng mấy cột? Slide đáp (a), (a, b), (a, b). Đo thật: `a >= 97 AND b = 2` có `key_len = 8` nhưng vẫn quét ~63.000 entry; chỉ `a IN (97, 98, 99) AND b = 2` thu hẹp còn 30 entry. Xem khoảng quét trong `EXPLAIN FORMAT=TREE`.
+**Range trên cột đầu (câu đố hay gặp).** Với index `(a, b)`: `a > 1 AND b = 2`, `a >= 1 AND b = 2`, `a BETWEEN 2 AND 8 AND b = 2` dùng mấy cột? Đáp án hay gặp là (a), (a, b), (a, b). Đo thật: `a >= 97 AND b = 2` có `key_len = 8` nhưng vẫn quét ~63.000 entry; chỉ `a IN (97, 98, 99) AND b = 2` thu hẹp còn 30 entry. Xem khoảng quét trong `EXPLAIN FORMAT=TREE`.
 
 ::::deep[Đo trên MySQL 8.4: skip scan, câu đố range và bẫy key_len]
 MySQL 8.4, 1 triệu dòng, index `(a, b)`, `a` có 100 giá trị:
@@ -339,7 +339,7 @@ Với index `(a, b)` và `WHERE a >= 97 AND b = 2`, MySQL báo `key_len = 8` và
 :::
 ::::
 
-Slide còn khuyên đặt cột **cardinality cao** (nhiều giá trị khác nhau) lên đầu vì "cây nhiều nhánh hơn". Sai: chiều cao B+tree phụ thuộc số entry và độ dài khoá, không phụ thuộc thứ tự cột (quy tắc đúng ở [Bước 5 của lab index](/posts/explain-analyze-postgres-thuc-hanh)). Đổi sang `(name, province, country)` còn làm hỏng câu `WHERE country = 'US'`.
+Cũng hay gặp lời khuyên đặt cột **cardinality cao** (nhiều giá trị khác nhau) lên đầu vì "cây nhiều nhánh hơn". Sai: chiều cao B+tree phụ thuộc số entry và độ dài khoá, không phụ thuộc thứ tự cột (quy tắc đúng ở [Bước 5 của lab index](/posts/explain-analyze-postgres-thuc-hanh)). Đổi sang `(name, province, country)` còn làm hỏng câu `WHERE country = 'US'`.
 
 ## 7. Bảo trì index
 
@@ -347,7 +347,7 @@ Slide còn khuyên đặt cột **cardinality cao** (nhiều giá trị khác nh
 
 ### 7.1. B+tree không mất cân bằng, nó phình
 
-Slide nói "B+tree có thể mất cân bằng theo thời gian nên phải rebuild". B+tree **luôn cân bằng** nhờ cách split và merge. Thứ xấu đi là **mật độ page** (bloat: page còn nhiều chỗ trống không thu hồi) và **phân mảnh**.
+Hay gặp câu "B+tree có thể mất cân bằng theo thời gian nên phải rebuild". B+tree **luôn cân bằng** nhờ cách split và merge. Thứ xấu đi là **mật độ page** (bloat: page còn nhiều chỗ trống không thu hồi) và **phân mảnh**.
 
 Ví dụ: xoá 90% dòng rồi `VACUUM`, index vẫn 21 MB, mật độ lá 9%; `REINDEX INDEX CONCURRENTLY` đưa về 2,2 MB. Đo bằng `pgstatindex()`, rebuild khi mật độ thấp kéo dài (MySQL: `OPTIMIZE TABLE`), không theo lịch.
 
@@ -404,7 +404,7 @@ PostgreSQL làm tương tự bằng `BitmapOr`. `OR` không tự nó làm hỏng
 
 ### Bài 1: Kiểm chứng ba nhận định của bài
 
-Đề (diễn đạt lại): chọn ba nhận định về index, với mỗi nhận định ghi phát biểu, SQL kiểm chứng, kết quả chạy thật và giải thích.
+Đề: chọn ba nhận định về index, với mỗi nhận định ghi phát biểu, SQL kiểm chứng, kết quả chạy thật và giải thích.
 
 ::::deep[Lời giải Bài 1: covering index, skip scan, ép kiểu ngầm]
 **Nhận định 1: đọc qua secondary index cần thêm bước lấy dòng, covering index bỏ được bước đó.** PostgreSQL 16, bảng `t(id, a, b, c)` 1 triệu dòng, index `(a, b)`:
@@ -447,7 +447,7 @@ So chuỗi với số thì MySQL đổi **từng giá trị của cột** sang s
 Khi bảng lớn và cần dọn dữ liệu cũ, xem [partition](/posts/join-algorithm-va-partition) và [xoá dữ liệu cũ an toàn](/posts/xoa-du-lieu-cu-an-toan).
 ::::
 
-Câu đố range trên composite index của slide đã được giải ở mục 6.
+Câu đố range trên composite index đã được giải ở mục 6.
 
 ## Ghi nhớ
 
@@ -548,7 +548,3 @@ Khi index vượt RAM, mỗi insert thêm một lần đọc ngẫu nhiên. Đo 
 | bloat | /bləʊt/ | phình do chỗ trống không thu hồi | "The tree wasn't unbalanced, it was bloated." |
 | skip scan | /skɪp skæn/ | quét nhảy qua từng giá trị cột đầu | "MySQL used a skip scan on the low-cardinality leading column." |
 | metadata lock | /ˈmetədeɪtə lɒk/ | khoá cấu trúc bảng (MySQL) | "A long transaction held a metadata lock, so the online ALTER blocked every query." |
-
----
-
-*Ghi chép dựa trên khoá Advanced Backend (Ronin Engineer), viết lại theo cách hiểu của mình.*

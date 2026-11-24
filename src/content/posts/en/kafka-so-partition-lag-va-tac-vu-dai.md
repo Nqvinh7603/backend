@@ -113,7 +113,7 @@ Two facts make this hard:
 
 Formula: `partitions = target throughput / per-partition throughput`. Throughput has two directions, and the narrower one wins.
 
-| Topic type | Examples | Per-partition throughput | Course's suggestion |
+| Topic type | Examples | Per-partition throughput | Suggestion |
 | --- | --- | --- | --- |
 | Write-heavy | IoT, clickstream | ~10 MB/s writes; ~700 B messages, ~500 B compressed | < 10k msg/s: < 4; 10k–100k: 8–16; 100k–1M: 20–32 |
 | Read-heavy | payments, orders | depends on logic and DB, must load test | < 1k msg/s: ≤ 8; 1k–10k: 8–16 |
@@ -123,7 +123,7 @@ Example: a payment-events topic peaks at 5,000 msg/s, 500 B each. Writes: 5,000 
 :::tradeoff[Over-provision partitions up front or size them just right]{level=senior}
 **Over-provisioning** avoids adding partitions later (so no key reshuffle) and leaves room to scale consumers. The price: each partition costs file handles and memory on brokers and clients, rebalances and leader elections get slower, and end-to-end latency rises slightly with `acks=all`.
 
-**Just right** is cheaper, but the first increase reshuffles keys. The course quotes Confluent's guidance: up to about 4,000 partitions per broker and 200,000 per cluster (ZooKeeper-era numbers; KRaft raises the cluster ceiling). I over-provision about 2× expected peak for keyed topics that need ordering, and size unkeyed topics just right.
+**Just right** is cheaper, but the first increase reshuffles keys. Confluent's guidance: up to about 4,000 partitions per broker and 200,000 per cluster (ZooKeeper-era numbers; KRaft raises the cluster ceiling). I over-provision about 2× expected peak for keyed topics that need ordering, and size unkeyed topics just right.
 :::
 
 :::pitfall[More partitions don't speed up consumers when the database is the bottleneck]{level=mid}
@@ -137,7 +137,7 @@ Read-heavy topics usually bottleneck on the DB or API behind them. Adding partit
 1. Create a new topic with the desired partition count.
 2. Copy from the old topic with MirrorMaker 2 (or a hand-written consumer/producer).
 3. When the copy catches up, cut over: pause producers briefly so both sides match.
-4. Switch producers to the new topic (the course suggests double-publishing to both for a while, so consumers that haven't moved don't stall).
+4. Switch producers to the new topic (consider double-publishing to both for a while, so consumers that haven't moved don't stall).
 5. Move consumers to the new topic and choose where they start:
    - `auto.offset.reset=latest`: start from the cutover; consumers must be idempotent because the overlap may be read twice.
    - `earliest`, or reset offsets to the cutover timestamp (`kafka-consumer-groups --reset-offsets --to-datetime`): nothing missed, but a stretch is definitely read twice.
@@ -152,7 +152,7 @@ Offsets belong to a (group, topic, partition) triple, so the old topic's offsets
 
 Example: a producer wants to send a 20 MB report file for a consumer to process.
 
-- **Option 1, raise the limit**: `max.message.bytes` (topic), `message.max.bytes` (broker), plus `max.request.size` on the producer and `max.partition.fetch.bytes`, `fetch.max.bytes` on the consumer. The course calls this an anti-pattern with a practical ceiling of ~10 MB: big records slow replication, cut throughput, eat consumer memory, and one big record blocks every small record behind it in the partition.
+- **Option 1, raise the limit**: `max.message.bytes` (topic), `message.max.bytes` (broker), plus `max.request.size` on the producer and `max.partition.fetch.bytes`, `fetch.max.bytes` on the consumer. This is usually called an anti-pattern, with a practical ceiling of ~10 MB: big records slow replication, cut throughput, eat consumer memory, and one big record blocks every small record behind it in the partition.
 - **Option 2, claim check**: the producer uploads the file to S3 (or MinIO, GCS) and sends a message with the URL, size and checksum. The consumer reads the message and downloads the file. Simple and fast; the cost is one more storage system.
 
 ::::deep[Claim check details: write order, cleanup, security]
@@ -192,7 +192,7 @@ flowchart LR
 ::::deep[Measuring lag: tools, metrics and Java code]
 - **CLI**: `kafka-consumer-groups.sh --bootstrap-server ... --describe --group payment` prints `CURRENT-OFFSET`, `LOG-END-OFFSET`, `LAG` per partition.
 - **Consumer-side metric**: `records-lag-max` (JMX, Java client) shows the worst partition that consumer owns. It can't see partitions nobody owns.
-- **External monitoring**: Burrow (the course's pick; it evaluates status over a sliding window rather than a fixed threshold), Kafka Lag Exporter (time lag, exported to Prometheus), Confluent Control Center.
+- **External monitoring**: Burrow (evaluates status over a sliding window rather than a fixed threshold), Kafka Lag Exporter (time lag, exported to Prometheus), Confluent Control Center.
 - **DIY with AdminClient**:
 
 ```java
@@ -231,10 +231,10 @@ flowchart LR
   T2 --> S2[Stage 2: create contract]
 ```
 
-The course also shows a leaner variant: an **Initializer** reads the command topic and writes the first stage to **one** shared stage topic; a **Stage Processor** reads the stage topic, performs one step, and writes the next stage back to that same topic until done.
+There is also a leaner variant: an **Initializer** reads the command topic and writes the first stage to **one** shared stage topic; a **Stage Processor** reads the stage topic, performs one step, and writes the next stage back to that same topic until done.
 
 :::pitfall[Raising `session.timeout.ms` doesn't save a long task]{level=senior}
-The slides suggest raising `session.timeout.ms` along with `max.poll.interval.ms`. Since Kafka 0.10.1 (KIP-62), heartbeats run on a background thread, so a consumer busy processing still heartbeats on time. The limit you're actually hitting is `max.poll.interval.ms`. A larger `session.timeout.ms` only makes the group slower to notice a consumer that really died.
+A common suggestion is to raise `session.timeout.ms` along with `max.poll.interval.ms`. Since Kafka 0.10.1 (KIP-62), heartbeats run on a background thread, so a consumer busy processing still heartbeats on time. The limit you're actually hitting is `max.poll.interval.ms`. A larger `session.timeout.ms` only makes the group slower to notice a consumer that really died.
 :::
 
 ::::deep[A fourth option: pause partitions and process outside the poll loop]
@@ -251,7 +251,7 @@ Another option for really long jobs (tens of minutes): Kafka only carries the **
 
 ## 6. Poison pills, retry topics and dead letter topics
 
-**Key idea:** a record that always fails (a poison pill), retried forever, jams its partition and lag grows without end. Retry a few times with backoff, then move it to a dead letter topic (DLT) so the partition moves on. This section is my addition; the slides don't cover it.
+**Key idea:** a record that always fails (a poison pill), retried forever, jams its partition and lag grows without end. Retry a few times with backoff, then move it to a dead letter topic (DLT) so the partition moves on.
 
 Separate two kinds of failure:
 
@@ -409,7 +409,3 @@ Spreading the key loses ordering for that merchant, so ask the business first: i
 - "Long-running tasks belong in a pipeline, not in one poll loop."
 - "A poison pill blocks the partition until we move it to the dead letter topic."
 - "A skewed key created a hot partition, and more partitions won't fix that."
-
----
-
-Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.

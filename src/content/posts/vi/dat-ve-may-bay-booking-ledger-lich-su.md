@@ -114,7 +114,7 @@ erDiagram
 
 Nhờ vậy hoàn chiều về là tìm direction `RETURN`; báo cáo phí sân bay là cộng các dòng `FEE`; hoá đơn VAT đọc dòng `VAT`.
 
-::::deep[DDL booking, booking_direction, booking_line và chỗ sửa so với ghi chú gốc]
+::::deep[DDL booking, booking_direction, booking_line và chỗ sửa so với bản v2]
 ```sql
 CREATE TABLE booking (
   booking_id      bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -164,10 +164,10 @@ CREATE TABLE booking_line (
 );
 ```
 
-Những điểm khác với ghi chú gốc:
+Những điểm khác với bản v2:
 
-- `UNIQUE (user_id, request_id)`: project homestay của khoá học có `request_id` nhưng **thiếu unique**, nên retry tạo booking trùng (xem [Idempotency phần 1](/posts/idempotency-trong-he-thong-phan-tan)).
-- Ghi chú v2 có cột `discount_count`, gần như chắc chắn ý là số tiền giảm; ở đây là `discount_amount`.
+- `UNIQUE (user_id, request_id)`: một project homestay mẫu có `request_id` nhưng **thiếu unique**, nên retry tạo booking trùng (xem [Idempotency phần 1](/posts/idempotency-trong-he-thong-phan-tan)).
+- Bản v2 có cột `discount_count`, gần như chắc chắn ý là số tiền giảm; ở đây là `discount_amount`.
 - Bản v2 có cả cột `bd_id` trên `ticket` lẫn bảng nối `bd_ticket`. Một vé thuộc đúng một chiều nên khoá ngoại là đủ; bảng nối là nguồn sự thật thứ hai cho cùng quan hệ.
 
 :::tradeoff[Cột direction AWAY/RETURN hay số thứ tự chặng]{level=senior}
@@ -255,7 +255,7 @@ CREATE UNIQUE INDEX ticket_one_seat_idx ON ticket (flight_id, seat_code)
   WHERE seat_code IS NOT NULL AND status IN ('ISSUED', 'USED');
 ```
 
-`gender` dùng mã số ISO 5218 (0 không rõ, 1 nam, 2 nữ, 9 không áp dụng) như ghi chú v2 gợi ý `SMALLINT`; mã số ổn định hơn chuỗi khi đổi ngôn ngữ hiển thị.
+`gender` dùng mã số ISO 5218 (0 không rõ, 1 nam, 2 nữ, 9 không áp dụng) như bản v2 gợi ý `SMALLINT`; mã số ổn định hơn chuỗi khi đổi ngôn ngữ hiển thị.
 ::::
 
 :::pitfall[Dữ liệu giấy tờ tuỳ thân của hành khách nằm trần trong bảng]{level=senior}
@@ -314,7 +314,7 @@ CREATE TRIGGER entry_append_only BEFORE UPDATE OR DELETE ON entry
   FOR EACH ROW EXECUTE FUNCTION forbid_change();
 ```
 
-Tên bảng là `ledger_transaction` chứ không phải `transaction` như ghi chú: `TRANSACTION` là từ khoá SQL, và trong code "transaction" đã là transaction của DB. Trùng tên gây nhầm khi đọc log và review.
+Tên bảng là `ledger_transaction` chứ không phải `transaction` như bản v2: `TRANSACTION` là từ khoá SQL, và trong code "transaction" đã là transaction của DB. Trùng tên gây nhầm khi đọc log và review.
 
 Chạy thử: giao dịch chỉ có một bút toán +100 vẫn INSERT được nhưng **thất bại ở COMMIT**; `UPDATE entry` bị trigger chặn; ghi lại cùng `external_ref` bị unique từ chối.
 
@@ -369,7 +369,7 @@ MySQL không có constraint hay trigger trì hoãn. Trên MySQL phải kiểm tr
 
 :::tradeoff[Hai cột nợ/có trên giao dịch hay bảng bút toán riêng]{level=senior}
 - **`debit_acc`, `credit_acc`, `amount` trên một dòng** (bảng `transaction` của v2): đơn giản, tự cân bằng theo cấu trúc; đủ cho ví điện tử chuyển tiền giữa hai người.
-- **Bảng `entry` nhiều dòng** (ghi chú "Entry: double-entry" của v2): diễn tả được giao dịch nhiều chân (tiền về trừ phí, chia doanh thu cho đối tác, thuế), số dư là `sum(amount)` trên một bảng; nhưng phải tự đảm bảo cân bằng.
+- **Bảng `entry` nhiều dòng** (mục "Entry: double-entry" của v2): diễn tả được giao dịch nhiều chân (tiền về trừ phí, chia doanh thu cho đối tác, thuế), số dư là `sum(amount)` trên một bảng; nhưng phải tự đảm bảo cân bằng.
 - **Số dư lưu sẵn** trên `account`: đọc nhanh nhưng biến tài khoản phổ biến (như `GATEWAY_CLEARING`) thành dòng nóng giống bộ đếm ghế. Thường chỉ lưu sẵn cho tài khoản người dùng, còn tài khoản hệ thống tính theo kỳ.
 
 Có phí, hoàn một phần hoặc chia tiền thì dùng bảng bút toán ngay từ đầu; chuyển đổi sau phải viết lại toàn bộ báo cáo.
@@ -540,7 +540,7 @@ Chạy hằng ngày, kết quả khác rỗng thì cảnh báo. Đây là bản 
 
 ### Bài 3: Viết tiếp chức năng đặt vé
 
-Đề (bài tập "tiếp tục code booking" của khoá học): cài đặt `POST /bookings` cho khứ hồi nhiều khách với Spring Boot 3, dùng schema trên.
+Đề: cài đặt `POST /bookings` cho khứ hồi nhiều khách với Spring Boot 3, dùng schema trên.
 
 ::::deep[Lời giải bài 3 (khung)]
 - `PricingService` tính các dòng ngoài transaction (trả record bất biến).
@@ -625,7 +625,3 @@ Sửa: job tự `SET version = version + 1` kèm điều kiện trạng thái (`
 | optimistic locking | /ˌɑːp.təˈmɪs.tɪk ˈlɑː.kɪŋ/ | khoá lạc quan | "Optimistic locking works for bookings because concurrent edits are rare." |
 | audit trail | /ˈɔː.dɪt treɪl/ | vết kiểm toán | "The history table gives us an audit trail of every status change." |
 | deferred constraint | /dɪˈfɝːd kənˈstreɪnt/ | ràng buộc kiểm tra lúc commit | "A deferred constraint trigger checks that each transaction balances at commit." |
-
----
-
-Ghi chép dựa trên khoá Advanced Backend (Ronin Engineer), viết lại theo cách hiểu của mình.

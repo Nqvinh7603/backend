@@ -490,8 +490,6 @@ My rule: soft delete data users may want to restore in the short term, with a jo
 
 ## Exercises
 
-My own exercises (the course has none for this part).
-
 ### Exercise 1: Index for a "my orders" screen
 
 **Task:** an API returns a customer's 10 most recent orders for a given status: `WHERE customer_id = ? AND status = ? ORDER BY created_at DESC LIMIT 10`. Design an index that avoids sorting, and avoids going back to the table if only `id, status, created_at` are needed.
@@ -651,7 +649,3 @@ Often a meaningful business state (`CANCELLED`) or an archive table plus an audi
 - "Soft delete is useful, but it has real costs: every query needs the filter and unique constraints need a partial index."
 - "Before adding an index, I'd check whether the optimizer's row estimates are anywhere near the actual numbers."
 - "A random UUID primary key scatters inserts across the clustered index, so I'd use a time-ordered id instead."
-
----
-
-*Notes based on the Fundamentals of Backend course (Ronin Engineer), rewritten in my own words.*

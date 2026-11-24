@@ -102,7 +102,7 @@ Object có ba thứ:
 
 - **Trạng thái (state)**: field. Ví dụ con vật có tên, tuổi, cân nặng.
 - **Hành vi (behavior)**: method. Ví dụ con vật biết ăn, kêu, ngủ.
-- **Định danh (identity)**: hai con chó cùng tên, cùng tuổi vẫn là hai object khác nhau. Slide không nhắc ý này, nhưng đây chính là lý do `==` khác `equals`.
+- **Định danh (identity)**: hai con chó cùng tên, cùng tuổi vẫn là hai object khác nhau. Ý này hay bị bỏ qua, nhưng đây chính là lý do `==` khác `equals`.
 
 Một khuôn bánh đúc ra hàng triệu cái bánh; một class tạo ra bao nhiêu object cũng được.
 
@@ -117,7 +117,7 @@ class Animal {
 }
 ```
 
-Slide viết "mọi thứ trong Java đều nằm trong class". Chính xác hơn: mọi code nằm trong một **kiểu** (type): class, interface, enum, record. Từ Java 25, compact source file cho viết `void main()` không cần khai báo class, nhưng compiler vẫn ngầm tạo một class.
+Hay gặp câu "mọi thứ trong Java đều nằm trong class". Chính xác hơn: mọi code nằm trong một **kiểu** (type): class, interface, enum, record. Từ Java 25, compact source file cho viết `void main()` không cần khai báo class, nhưng compiler vẫn ngầm tạo một class.
 
 ### Constructor
 
@@ -178,7 +178,7 @@ flowchart TB
 - Method static không truy cập được field của instance.
 - Thành viên static cũng có access modifier như mọi thành viên khác.
 
-Slide tăng `Animal.count++` ở bên ngoài sau mỗi lần `new`: dễ quên và lộ chi tiết nội bộ. Nên để class tự đếm trong constructor:
+Một cách hay gặp là tăng `Animal.count++` ở bên ngoài sau mỗi lần `new`: dễ quên và lộ chi tiết nội bộ. Nên để class tự đếm trong constructor:
 
 ```java
 class Animal {
@@ -201,7 +201,7 @@ class Animal {
 - Hàm tiện ích không trạng thái (`Math.max`, `List.of`, `Integer.parseInt`), hằng số (`static final`), factory method (method tạo object thay cho `new`, ví dụ `Order.create(...)`) nên là static.
 :::
 
-Slide lấy ví dụ `static double chuVi(Circle c)` nhận vào một hình tròn. Chạy được, nhưng hướng đối tượng hơn là để hình tròn tự tính: `circle.perimeter()`, đúng ý đóng gói ở [phần 3](/posts/ke-thua-dong-goi-va-da-hinh). Và dùng `Math.PI` thay cho `3.14`.
+Ví dụ hay gặp là `static double chuVi(Circle c)` nhận vào một hình tròn. Chạy được, nhưng hướng đối tượng hơn là để hình tròn tự tính: `circle.perimeter()`, đúng ý đóng gói ở [phần 3](/posts/ke-thua-dong-goi-va-da-hinh). Và dùng `Math.PI` thay cho `3.14`.
 
 :::pitfall[Trạng thái static có thể thay đổi thực chất là biến toàn cục]{level=mid}
 Trạng thái static có thể thay đổi (`static Map cache`) là biến toàn cục: khó test (không mock được, dữ liệu rò giữa các test), không thread-safe, và rò bộ nhớ nếu cứ lớn dần. Trong Spring, để container quản lý singleton bean thay vì dùng static.
@@ -231,7 +231,7 @@ public class App {
 ```
 
 - Class cùng package dùng lẫn nhau không cần import. `java.lang` (`String`, `Math`...) luôn được import sẵn.
-- Tên package: chữ thường, tên miền đảo ngược (`com.company.project.module`). Slide dùng `Shape` viết hoa, sai quy ước.
+- Tên package: chữ thường, tên miền đảo ngược (`com.company.project.module`). Đặt package `Shape` viết hoa là sai quy ước.
 
 ::::deep[Quy tắc file và `import static`]
 - Lệnh `package` phải là lệnh đầu tiên của file (chỉ comment được đứng trước). Mỗi file thuộc đúng một package.
@@ -255,7 +255,7 @@ Cách chia package thể hiện kiến trúc. Chia theo tính năng (`order`, `p
 | `public` | ✓ | ✓ | ✓ | ✓ |
 
 - Class top-level chỉ được là `public` hoặc default; nested class (class lồng trong class khác) dùng được cả bốn.
-- Method `private` chỉ gọi được từ trong class khai báo nó. (Slide về method ghi "class định nghĩa *thuộc tính*", lỗi chép từ slide về thuộc tính.)
+- Method `private` chỉ gọi được từ trong class khai báo nó.
 - Đổi thứ đã `public` là phải lo tương thích ngược.
 - Từ Java 9, module system (`module-info.java`) thêm một tầng: package `public` mà không được `exports` thì module khác vẫn không dùng được.
 
@@ -265,7 +265,7 @@ Cách chia package thể hiện kiến trúc. Chia theo tính năng (`order`, `p
 
 ## Bài tập
 
-Đề đã viết lại ngắn gọn. Code đã chạy thử trên JDK 21.
+Code đã chạy thử trên JDK 21.
 
 ### 1. Class `Circle`: bán kính, chu vi, diện tích
 
@@ -371,7 +371,7 @@ public class Student {
 
 ### 3. Lab 04: class `Employee` đóng gói trong package `model`
 
-**Đề (diễn giải):** tạo package `lab04` với hai package con: `model` chứa class `Employee`, package còn lại chứa `main`. `Employee` có các field `private`: tên, tuổi, phòng ban, lương, công ty; một constructor nhận 4 tham số (không có công ty), getter/setter, một method in thông tin và một method tăng lương 15% khi đầu vào hợp lệ. Trong `main`, tạo hai nhân viên, in thông tin, tăng lương rồi in lại. Kèm bài thử access modifier: từ một package khác, truy cập lần lượt field `private`, default, `protected`, `public` để xem dòng nào biên dịch được.
+**Đề:** tạo package `lab04` với hai package con: `model` chứa class `Employee`, package còn lại chứa `main`. `Employee` có các field `private`: tên, tuổi, phòng ban, lương, công ty; một constructor nhận 4 tham số (không có công ty), getter/setter, một method in thông tin và một method tăng lương 15% khi đầu vào hợp lệ. Trong `main`, tạo hai nhân viên, in thông tin, tăng lương rồi in lại. Kèm bài thử access modifier: từ một package khác, truy cập lần lượt field `private`, default, `protected`, `public` để xem dòng nào biên dịch được.
 
 Kết quả bài thử access modifier, từ class `Main` ở package `lab04.app` (khác package, không phải lớp con) truy cập field của một `Employee` khai báo đủ bốn mức:
 
@@ -619,7 +619,3 @@ Lý do: chuỗi khởi tạo phải đi đúng một đường lên tới `Objec
 | namespace | /ˈneɪmspeɪs/ | không gian tên | "Packages give each class a namespace, so two classes can share a simple name." |
 | static member | /ˈstætɪk ˈmembər/ | thành viên thuộc về class | "A static member is shared by all instances and has no `this`." |
 | default constructor | /dɪˈfɔːlt kənˈstrʌktər/ | constructor mặc định do compiler sinh | "Once you declare any constructor, the default constructor disappears." |
-
----
-
-Ghi chép dựa trên khoá Fundamentals of Backend (Ronin Engineer) và tài liệu Java Core của Hỏi Dân IT, cộng thêm kiến thức tự tìm hiểu, viết lại theo cách hiểu của mình. Sách tham khảo của slide: Y. Daniel Liang, *Introduction to Java Programming and Data Structures* (bản 11), nhiều sơ đồ trong slide lấy từ sách này.

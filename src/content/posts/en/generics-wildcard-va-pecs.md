@@ -306,7 +306,7 @@ But `List<Integer> x = List.of(1, 2); total(x);` fails, because `x` already has 
 
 ### Exercise 1: Lab 10: inventory with `InventoryItem<T>`
 
-**Task (paraphrased):**
+**Task:**
 
 - An `InventoryItem<T>` class with an ID (numeric or a string SKU), a name and a price, plus a constructor and getters/setters.
 - An `InventoryUtils` class with a generic method `printItemInfo` that prints one item as `ID: ..., Name: ..., Price: ...`, and a generic method `calculateTotalPrice` that sums the prices of a list of items.
@@ -589,5 +589,3 @@ That way a `Comparator<Number>` or `Comparator<Object>` can sort a `List<Integer
 - "I **never return a wildcard type**; it would force every caller to deal with it."
 - "With `<T> total(List<Item<T>>)`, **every element has to share the same T**, so a mixed list won't compile."
 - "PECS is easy to see in the JDK: `Collections.copy` takes a **super** destination and an **extends** source."
-
-Notes based on the Hỏi Dân IT Java Core material plus my own research, rewritten in my own words.

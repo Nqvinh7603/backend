@@ -395,7 +395,3 @@ The price is three APIs per service, plus handling empty rollback, suspension an
 - "Orchestration keeps the saga state in one place; with choreography, each service just reacts to events."
 - "The outbox pattern removes the dual-write problem; it doesn't make services commit together."
 - "Distributed transactions are about correctness, not throughput."
-
----
-
-Notes based on the System Design course (Ronin Engineer), rewritten in my own words.

@@ -107,7 +107,7 @@ Output SQL và Java trong bài là output thật (PostgreSQL 17, MySQL 8.4, JDK 
 
 ## 1. Timestamp và datetime là hai loại dữ liệu khác nhau
 
-**Ý chính:** timestamp là một điểm trên trục thời gian, giống nhau cho cả thế giới; datetime là giờ trên lịch và đồng hồ, gắn với một nơi. Slide gốc coi đây là phân biệt quan trọng nhất.
+**Ý chính:** timestamp là một điểm trên trục thời gian, giống nhau cho cả thế giới; datetime là giờ trên lịch và đồng hồ, gắn với một nơi. Đây là phân biệt quan trọng nhất.
 
 - **Timestamp (thời điểm)**: `created_at`, `paid_at`, lúc gửi email. Đổi timezone hiển thị thì giờ hiện ra đổi, thời điểm không đổi.
 - **Datetime (giờ đồng hồ)**: "họp 9:00 ngày 01/07/2027 ở Paris", "cửa hàng mở 8:00", "ngày sinh 15/03/1990". Ý nghĩa gắn với một nơi (hoặc không nơi nào).
@@ -419,7 +419,7 @@ Quy ước API gợi ý (đưa vào tài liệu API, xem [Thiết kế REST API 
 
 ### Bài 1: Chọn kiểu cột
 
-*Đề (diễn giải):* Chọn kiểu cột PostgreSQL và MySQL cho: (a) thời điểm tạo đơn, (b) ngày sinh khách, (c) lịch khám bác sĩ năm sau ở Singapore, (d) giờ mở cửa hằng ngày của chi nhánh, (e) ngày hết hạn hợp đồng 30 năm.
+*Đề:* Chọn kiểu cột PostgreSQL và MySQL cho: (a) thời điểm tạo đơn, (b) ngày sinh khách, (c) lịch khám bác sĩ năm sau ở Singapore, (d) giờ mở cửa hằng ngày của chi nhánh, (e) ngày hết hạn hợp đồng 30 năm.
 
 ::::deep[Lời giải Bài 1]
 | Trường | PostgreSQL | MySQL | Lý do |
@@ -433,7 +433,7 @@ Quy ước API gợi ý (đưa vào tài liệu API, xem [Thiết kế REST API 
 
 ### Bài 2: Test "lưu rồi đọc lại" thỉnh thoảng thất bại
 
-*Đề (diễn giải):* Một integration test lưu entity có `Instant createdAt = Instant.now()` vào MySQL rồi đọc lại và `assertEquals`. Test chạy xanh trên máy một người, đỏ ngẫu nhiên trên CI. Tìm nguyên nhân và sửa.
+*Đề:* Một integration test lưu entity có `Instant createdAt = Instant.now()` vào MySQL rồi đọc lại và `assertEquals`. Test chạy xanh trên máy một người, đỏ ngẫu nhiên trên CI. Tìm nguyên nhân và sửa.
 
 ::::deep[Lời giải Bài 2]
 Cột là `DATETIME` (0 chữ số lẻ) hoặc `DATETIME(3)`, còn `Instant.now()` có micro giây; MySQL làm tròn nên giá trị đọc lại khác (có khi sang giây sau). "Thỉnh thoảng" vì phụ thuộc phần lẻ ngẫu nhiên.
@@ -449,7 +449,7 @@ Mô phỏng chạy thật: `2024-06-10T08:00:00.123789Z` vào cột 3 chữ số
 
 ### Bài 3: Di chuyển dữ liệu MySQL đã lưu theo giờ Việt Nam
 
-*Đề (diễn giải):* Bảng `orders.created_at DATETIME` đang lưu giờ Việt Nam. Team quyết định chuẩn hoá về UTC. Viết kế hoạch.
+*Đề:* Bảng `orders.created_at DATETIME` đang lưu giờ Việt Nam. Team quyết định chuẩn hoá về UTC. Viết kế hoạch.
 
 ::::deep[Lời giải Bài 3]
 1. Thêm cột mới `created_at_utc DATETIME(6) NULL`.
@@ -561,7 +561,3 @@ Chỉ cần thời điểm thì dùng `Instant` trong DTO cho rõ ý. Nếu offs
 | backfill | /ˈbæk.fɪl/ | điền dữ liệu cho cột mới | "We backfill the UTC column in batches of ten thousand rows." |
 | expand and contract | /ɪkˈspænd ənd kənˈtrækt/ | thêm mới, chuyển dần, rồi bỏ cũ | "The migration follows expand and contract to avoid locking the table." |
 | source of truth | /sɔːrs əv truːθ/ | nguồn sự thật | "The local time and zone are the source of truth; the instant is derived." |
-
----
-
-Ghi chép dựa trên khoá Advanced Backend (Ronin Engineer), viết lại theo cách hiểu của mình.

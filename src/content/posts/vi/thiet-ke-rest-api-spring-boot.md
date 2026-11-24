@@ -225,8 +225,8 @@ Ngày giờ cũng cần quy ước: thời điểm là chuỗi RFC 3339 ở UTC 
 - **Danh từ, không dùng động từ**: method HTTP đã là động từ. `POST /orders`, không phải `POST /createOrder`.
 - **Danh từ số nhiều**: `/users`, `/users/34`. Collection và phần tử chung một gốc.
 - **Có version**: `/api/v1/...`.
-- **kebab-case trên path** (slide gọi là "slug-case"): `/course-categories`. URL có thể phân biệt hoa thường, nên chữ thường và gạch nối an toàn nhất.
-- **snake_case cho JSON body**: *quy ước của khoá học*, không phải chuẩn REST. Google và nhiều API Java dùng camelCase, Stripe và GitHub dùng snake_case. Quan trọng là **nhất quán toàn hệ thống**. Jackson: `spring.jackson.property-naming-strategy=SNAKE_CASE`.
+- **kebab-case trên path** (còn gọi là "slug-case"): `/course-categories`. URL có thể phân biệt hoa thường, nên chữ thường và gạch nối an toàn nhất.
+- **snake_case cho JSON body**: *quy ước của bài này*, không phải chuẩn REST. Google và nhiều API Java dùng camelCase, Stripe và GitHub dùng snake_case. Quan trọng là **nhất quán toàn hệ thống**. Jackson: `spring.jackson.property-naming-strategy=SNAKE_CASE`.
 
 :::tradeoff[Soft delete bằng DELETE hay PATCH trạng thái]{level=mid}
 `DELETE /users/34` để *vô hiệu hoá* user (soft delete) chấp nhận được nếu với client, resource "biến mất" (GET sau đó trả 404). Nếu user bị khoá vẫn phải đọc được, dùng `PATCH /users/34` với `{"status": "DISABLED"}` rõ hơn.
@@ -234,7 +234,7 @@ Ngày giờ cũng cần quy ước: thời điểm là chuỗi RFC 3339 ở UTC 
 
 Hành động không phải CRUD thành resource con: `POST /v1/orders/145/cancel`. Sort: dùng `sort=price,-name`, đừng dùng `+price`.
 
-::::deep[Bảng ví dụ URL và hai lỗi trong ví dụ sort của slide]
+::::deep[Bảng ví dụ URL và hai lỗi hay gặp trong ví dụ sort]
 | Hành động | Request |
 | --- | --- |
 | Tạo đơn hàng | `POST /order-service/v1/orders` |
@@ -245,7 +245,7 @@ Hành động không phải CRUD thành resource con: `POST /v1/orders/145/cance
 | Hành động không phải CRUD | `POST /v1/orders/145/cancel` hoặc `POST /v1/orders/145/cancellation` |
 
 :::pitfall[Dấu + trong query string bị giải mã thành khoảng trắng]{level=mid}
-**Lỗi trong ví dụ của slide**: `?sort=+price,-name`. Trong query string, `+` được giải mã thành **khoảng trắng** (quy ước form encoding), nên server nhận `" price"`. Muốn dùng `+` phải encode thành `%2B`. An toàn hơn: `sort=price,-name`, `sort=price:asc,name:desc` (cách còn lại trong slide), hoặc kiểu Spring Data `sort=price,asc&sort=name,desc`.
+**Lỗi hay gặp trong ví dụ sort**: `?sort=+price,-name`. Trong query string, `+` được giải mã thành **khoảng trắng** (quy ước form encoding), nên server nhận `" price"`. Muốn dùng `+` phải encode thành `%2B`. An toàn hơn: `sort=price,-name`, `sort=price:asc,name:desc`, hoặc kiểu Spring Data `sort=price,asc&sort=name,desc`.
 
 Lỗi thứ hai: `/users?sort=+price,-name?offset=0&limit=10` có **hai dấu `?`**. Chỉ dấu đầu mở query string, tham số sau phải nối bằng `&` (`?sort=price,-name&offset=0&limit=10`). Nếu không, server nhận `sort` = `" price,-name?offset=0"` và không có `offset`.
 :::
@@ -254,7 +254,7 @@ Lỗi thứ hai: `/users?sort=+price,-name?offset=0&limit=10` có **hai dấu `?
 ### 2.7. Phân trang
 
 :::tradeoff[Offset hay cursor (keyset) pagination]{level=senior}
-Slide đưa `page/size` và `offset/limit`; cả hai đều là **offset pagination**, dịch ra SQL là `LIMIT 10 OFFSET 1000`. Vấn đề:
+Hai kiểu hay gặp là `page/size` và `offset/limit`; cả hai đều là **offset pagination**, dịch ra SQL là `LIMIT 10 OFFSET 1000`. Vấn đề:
 
 - DB vẫn đọc rồi bỏ 1000 dòng đầu, trang càng sâu càng chậm.
 - Dữ liệu chèn hoặc xoá giữa hai lần gọi làm phần tử bị lặp hoặc bị nhảy.
@@ -294,7 +294,7 @@ Bài [REST API nâng cao](/posts/thiet-ke-rest-api-nang-cao) đi tiếp ở quy 
 | Media type | `Accept: application/vnd.example.v2+json` | Đúng tinh thần HTTP nhất | Phức tạp, ít người dùng |
 | Query | `?version=2` | Đơn giản | Dễ lẫn với tham số lọc |
 
-URI versioning phổ biến nhất và là lựa chọn của khoá học. Quan trọng hơn là **chính sách tương thích**:
+URI versioning phổ biến nhất và là lựa chọn của bài này. Quan trọng hơn là **chính sách tương thích**:
 
 - Thêm field hoặc endpoint: tương thích (client phải bỏ qua field lạ).
 - Đổi tên, xoá field, đổi kiểu, đổi ý nghĩa: breaking change, cần version mới.
@@ -439,13 +439,13 @@ Trên là cách **theo tầng (package-by-layer)**. Khi dự án lớn, nhiều 
 
 ## Bài tập
 
-Các bài tập xoay quanh pet project của khoá học: nền tảng **khoá học online (E-Learning)**. Theo schema của buổi thực hành, hệ thống có học viên (`user`), giáo viên và admin (hai bảng riêng), khoá học → chương → bài học (loại VIDEO/PDF/DOCX/SLIDE, có thứ tự), lượt đăng ký kèm rating/review, và tiến độ từng bài (START/PROCESSING/DONE). Schema đầy đủ và các truy vấn ở [Bài tập SQL trên database E-Learning](/posts/bai-tap-sql-e-learning).
+Các bài tập xoay quanh một pet project: nền tảng **khoá học online (E-Learning)**. Hệ thống có học viên (`user`), giáo viên và admin (hai bảng riêng), khoá học → chương → bài học (loại VIDEO/PDF/DOCX/SLIDE, có thứ tự), lượt đăng ký kèm rating/review, và tiến độ từng bài (START/PROCESSING/DONE). Schema đầy đủ và các truy vấn ở [Bài tập SQL trên database E-Learning](/posts/bai-tap-sql-e-learning).
 
-Đừng nhầm: cụm [Thực hành backend](/posts/pet-project-thuc-hanh) phân tích hệ thống **đặt phòng khách sạn**, là *ví dụ mẫu của giảng viên* về cách đi từ yêu cầu đến thiết kế dữ liệu và API. Dưới đây áp dụng phương pháp đó cho E-Learning.
+Đừng nhầm: cụm [Thực hành backend](/posts/pet-project-thuc-hanh) phân tích hệ thống **đặt phòng khách sạn**, là *ví dụ mẫu* về cách đi từ yêu cầu đến thiết kế dữ liệu và API. Dưới đây áp dụng phương pháp đó cho E-Learning.
 
 ### Bài 1: Khởi tạo project Spring Boot và API "Hello"
 
-**Yêu cầu (diễn đạt lại):** tạo project Spring Boot cho pet project, đẩy lên Git, và viết một endpoint trả về chuỗi chào mừng của dự án khoá học online.
+**Yêu cầu:** tạo project Spring Boot cho pet project, đẩy lên Git, và viết một endpoint trả về chuỗi chào mừng của dự án khoá học online.
 
 ::::deep[Lời giải Bài 1: Spring Initializr, HelloController và push lên Git]
 Tạo project bằng Spring Initializr (Java 21, dependency Spring Web):
@@ -490,7 +490,7 @@ git push -u origin main
 
 ### Bài 2: Định nghĩa toàn bộ URL của pet project và "echo" input
 
-**Yêu cầu (diễn đạt lại):** định nghĩa đủ các endpoint REST theo chức năng của pet project. Chưa cần logic: mỗi endpoint trả lại chính body hoặc tham số nhận được, không có thì trả `null`. Mục đích là chốt hợp đồng API trước khi code nghiệp vụ.
+**Yêu cầu:** định nghĩa đủ các endpoint REST theo chức năng của pet project. Chưa cần logic: mỗi endpoint trả lại chính body hoặc tham số nhận được, không có thì trả `null`. Mục đích là chốt hợp đồng API trước khi code nghiệp vụ.
 
 Hai quyết định đáng nhớ: tiến độ và review dùng `PUT` (idempotent, retry không tạo bản trùng), và các route `/me/...` lấy học viên từ token thay vì nhận `user_id` trên URL.
 
@@ -574,7 +574,7 @@ Với `spring.jackson.property-naming-strategy=SNAKE_CASE`, field `teacherId` ra
 
 ### Bài 3: Đẩy cấu trúc thư mục rỗng lên Git bằng `.gitkeep`
 
-**Yêu cầu (diễn đạt lại):** tạo sẵn các package (controller, dto, service, repository, entity, config...) và đẩy lên Git dù chưa có code.
+**Yêu cầu:** tạo sẵn các package (controller, dto, service, repository, entity, config...) và đẩy lên Git dù chưa có code.
 
 :::til[.gitkeep là quy ước, không phải tính năng của Git]{level=junior}
 Git chỉ theo dõi **file**, không theo dõi thư mục, nên thư mục rỗng không được commit. `.gitkeep` chỉ là một file rỗng theo quy ước để giữ thư mục lại.
@@ -706,7 +706,3 @@ Dùng ETag với `If-None-Match` để server trả 304 khi chưa đổi, và v�
 | contract | /ˈkɑːn.trækt/ | hợp đồng API | "We agree on the API contract before writing business logic." |
 | auto-configuration | /ˌɔː.toʊ kənˌfɪɡ.jəˈreɪ.ʃən/ | cấu hình tự động | "Spring Boot's auto-configuration backs off as soon as you define your own bean." |
 | hypermedia | /ˈhaɪ.pɚˌmiː.di.ə/ | link trong response | "Very few public APIs actually use hypermedia controls." |
-
----
-
-Ghi chép dựa trên khoá Fundamentals of Backend (Ronin Engineer), viết lại theo cách hiểu của mình.

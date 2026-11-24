@@ -476,8 +476,6 @@ When the work to lock isn't inside a DB transaction (calling an external API, a 
 
 ## Exercises
 
-The course has no exercises for this part; these are my own.
-
 ### Exercise 1: A flash sale that never oversells
 
 **Task:** 1,000 concurrent requests try to buy a product with 1 left. Current code: read `stock`, and `if (stock > 0)` run `UPDATE stock = stock - 1`. It sells more than 1. Fix it.
@@ -625,7 +623,3 @@ Spring also marks the transaction rollback-only; re-running one statement inside
 - "When InnoDB picks a deadlock victim it rolls back the whole transaction, so the retry has to wrap the entire transaction, not a single statement."
 - "Optimistic locking works well when conflicts are rare, and the version can travel with the client between requests."
 - "A long-running transaction keeps an old snapshot alive, so purge can't keep up and every query slows down."
-
----
-
-*Notes based on the Fundamentals of Backend course (Ronin Engineer), rewritten in my own words.*

@@ -11,7 +11,7 @@ tags: [json-column, online-ddl, data-types, database-view, materialized-view]
 
 > Cụm bài **Data modeling**: [1. Quy trình data modeling](/posts/quy-trinh-data-modeling-va-table-template) · **2. Cột JSON, DDL online, kiểu dữ liệu và view** · [3. Case study đa ngôn ngữ, sắp xếp, lịch và báo cáo](/posts/data-modeling-case-study-da-ngon-ngu-sap-xep-lich)
 
-Schema không đứng yên: thuộc tính mới mỗi sprint, bảng lớn tới hàng trăm triệu dòng, view mọc ra "cho gọn". Đọc xong, bạn biết mở rộng schema bằng cột JSON hay cột thật, đổi schema không downtime, chọn kiểu cho chuỗi, số, tiền, thời gian, và dùng view đúng chỗ. Slide gốc viết cho MySQL cũ, nên mỗi lời khuyên được kiểm lại trên MySQL 8.4 và PostgreSQL 16 (Docker, Apple Silicon, số liệu chỉ nên đọc như tỉ lệ).
+Schema không đứng yên: thuộc tính mới mỗi sprint, bảng lớn tới hàng trăm triệu dòng, view mọc ra "cho gọn". Đọc xong, bạn biết mở rộng schema bằng cột JSON hay cột thật, đổi schema không downtime, chọn kiểu cho chuỗi, số, tiền, thời gian, và dùng view đúng chỗ. Nhiều lời khuyên quen thuộc được viết cho MySQL cũ, nên mỗi lời khuyên được kiểm lại trên MySQL 8.4 và PostgreSQL 16 (Docker, Apple Silicon, số liệu chỉ nên đọc như tỉ lệ).
 
 Nên đọc trước: [phần 1](/posts/quy-trinh-data-modeling-va-table-template) cho table template và cột `data` JSON, và [bài database cơ bản](/posts/database) cho ba thuật toán ALTER của MySQL.
 
@@ -111,9 +111,9 @@ flowchart TD
 
 ## 1. Mở rộng schema: cột JSON, cột dự phòng và DDL online
 
-**Ý chính:** ba lý do khiến slide đề xuất cột JSON và cột dự phòng là giới hạn của MySQL cũ. MySQL 8 và PostgreSQL đã gỡ hết, nên giờ cứ thêm cột thật qua migration, chỉ dùng JSON cho phần thưa.
+**Ý chính:** ba lý do khiến người ta từng đề xuất cột JSON và cột dự phòng là giới hạn của MySQL cũ. MySQL 8 và PostgreSQL đã gỡ hết, nên giờ cứ thêm cột thật qua migration, chỉ dùng JSON cho phần thưa.
 
-| Vấn đề của MySQL cũ | Giải pháp slide | Hiện nay |
+| Vấn đề của MySQL cũ | Giải pháp cũ | Hiện nay |
 | --- | --- | --- |
 | Thêm cột khoá cả bảng (downtime) | cột `data JSON`, thêm thuộc tính không cần `ALTER` | `INSTANT` (MySQL 8), sửa metadata (PG 11+) |
 | Không index được biểu thức trên JSON | **tạo sẵn cột dự phòng** `c1 VARCHAR(200)`, `c2`, …, `c6 INT`, ghi tài liệu ý nghĩa từng cột | generated column, expression index, GIN |
@@ -172,7 +172,7 @@ Cột dự phòng để lại tên vô nghĩa, kiểu đoán sai, ORM và tài l
 
 :::tradeoff[Thuộc tính mới vào cột JSON hay thành cột thật]{level=senior}
 - **Cột thật** khi thuộc tính dùng để lọc, JOIN, sắp xếp, cần ràng buộc (`NOT NULL`, `CHECK`, FK) hoặc có ở hầu hết các dòng. Database biết kiểu, có thống kê chính xác cho planner, lưu gọn hơn.
-- **Cột JSON** cho thuộc tính thưa, khác nhau theo loại bản ghi (metadata theo kênh bán, cấu hình theo tenant), hoặc chỉ đọc và hiển thị nguyên khối. Slide nói "tận dụng JSON nếu có thể"; mình sửa thành "tận dụng JSON cho phần thưa và ít truy vấn".
+- **Cột JSON** cho thuộc tính thưa, khác nhau theo loại bản ghi (metadata theo kênh bán, cấu hình theo tenant), hoặc chỉ đọc và hiển thị nguyên khối. Hay gặp câu "tận dụng JSON nếu có thể"; mình sửa thành "tận dụng JSON cho phần thưa và ít truy vấn".
 - **Vùng giữa:** thỉnh thoảng cần lọc thì thêm generated column hoặc expression index; khi thành điều kiện lọc chính thì nâng thành cột thật.
 - **Dấu hiệu quá tay:** `data->>'...'` đầy `WHERE`, không ai biết JSON có khoá nào, mỗi dòng một cấu trúc. Khi đó cần JSON Schema ở tầng ứng dụng hoặc `CHECK (jsonb_typeof(...))`.
 :::
@@ -180,7 +180,7 @@ Cột dự phòng để lại tên vô nghĩa, kiểu đoán sai, ORM và tài l
 **Online DDL** (đổi schema mà vẫn cho đọc ghi) lo việc thêm index; PostgreSQL dùng `CREATE INDEX CONCURRENTLY`. Công cụ ngoài `pt-online-schema-change` (dùng trigger) và `gh-ost` (đọc binlog, không trigger) vẫn hữu ích khi thao tác chỉ chạy được bằng `COPY` hoặc cần điều tiết tốc độ. Ba thuật toán ALTER và cách đổi schema kiểu expand/contract có ở [bài database cơ bản](/posts/database).
 
 :::pitfall[ALTER "online" vẫn có thể làm tắc cả bảng vì metadata lock]{level=senior}
-**Metadata lock** là khoá trên định nghĩa bảng. Ngay cả `INSTANT` hay `INPLACE, LOCK=NONE` cũng cần exclusive metadata lock trong chốc lát ở đầu và cuối (slide gọi là "khoá nhỏ ở cuối").
+**Metadata lock** là khoá trên định nghĩa bảng. Ngay cả `INSTANT` hay `INPLACE, LOCK=NONE` cũng cần exclusive metadata lock trong chốc lát ở đầu và cuối (hay gọi là "khoá nhỏ ở cuối").
 
 Nếu một transaction dài đang chạm bảng (báo cáo 10 phút, phiên quên commit), ALTER phải chờ, và mọi truy vấn mới xếp hàng sau ALTER: cả bảng đứng im. PostgreSQL bị tương tự với `ACCESS EXCLUSIVE`.
 
@@ -189,11 +189,11 @@ Phòng tránh: đặt `lock_wait_timeout` (MySQL) hoặc `lock_timeout` (Postgre
 
 ## 2. Chọn kiểu dữ liệu
 
-**Ý chính:** ba nguyên tắc của slide vẫn đúng: **nhỏ hơn thường tốt hơn**, **đơn giản là tốt**, **tránh NULL nếu được**. Hai chỗ cần sửa: múi giờ của `TIMESTAMP`/`DATETIME`, và "tránh NULL" không phải bịa giá trị giả.
+**Ý chính:** ba nguyên tắc quen thuộc vẫn đúng: **nhỏ hơn thường tốt hơn**, **đơn giản là tốt**, **tránh NULL nếu được**. Hai chỗ cần sửa: múi giờ của `TIMESTAMP`/`DATETIME`, và "tránh NULL" không phải bịa giá trị giả.
 
 | Nhóm | Chọn gì | Lưu ý |
 | --- | --- | --- |
-| Chuỗi | `VARCHAR` cho chuỗi ngắn, đọc nhiều; `TEXT` cho log, bình luận | tiêu chí là độ dài và cách truy vấn, không phải tần suất cập nhật như slide nói |
+| Chuỗi | `VARCHAR` cho chuỗi ngắn, đọc nhiều; `TEXT` cho log, bình luận | tiêu chí là độ dài và cách truy vấn, không phải tần suất cập nhật như hay được nói |
 | Số nguyên | kiểu nhỏ nhất đủ chứa; id có thể lớn thì `BIGINT` ngay từ đầu | `INT(1)` = `INT(11)`, số trong ngoặc chỉ là độ rộng hiển thị |
 | Tiền | `DECIMAL(p, s)` hoặc số nguyên theo đơn vị nhỏ nhất | không `FLOAT`/`DOUBLE` |
 | Thời gian | lưu UTC, có phần lẻ giây | `TIMESTAMP` của MySQL dừng ở 2038 |
@@ -225,10 +225,10 @@ new BigDecimal("100.00").divide(new BigDecimal("3"), 2, RoundingMode.HALF_EVEN);
 
 Trong database dùng `DECIMAL` hoặc số nguyên như schema [đặt vé máy bay](/posts/dat-ve-may-bay-booking-ledger-lich-su). Dòng cuối nhắc: chia tiền vẫn phải chọn cách làm tròn và chỗ cho phần dư (100,00 chia 3 thì một người trả 33,34).
 
-**Thời gian.** Slide so sánh `TIMESTAMP` và `DATETIME` của MySQL nhưng đảo ngược phần múi giờ:
+**Thời gian.** Nhiều bảng so sánh `TIMESTAMP` và `DATETIME` của MySQL đảo ngược phần múi giờ:
 
 :::pitfall[Trong MySQL, TIMESTAMP mới là kiểu phụ thuộc time_zone, không phải DATETIME]{level=mid}
-Slide ghi `DATETIME` "phụ thuộc time zone"; thực tế ngược lại. `TIMESTAMP` đổi từ `time_zone` của phiên sang UTC khi ghi và đổi ngược khi đọc; `DATETIME` lưu nguyên, không biết múi giờ.
+Hay gặp câu `DATETIME` "phụ thuộc time zone"; thực tế ngược lại. `TIMESTAMP` đổi từ `time_zone` của phiên sang UTC khi ghi và đổi ngược khi đọc; `DATETIME` lưu nguyên, không biết múi giờ.
 
 - MySQL 8.4: ghi `'2026-11-18 09:00:00'` vào hai cột với `time_zone = '+07:00'`, đọc với `'+00:00'`: `TIMESTAMP` trả `02:00`, `DATETIME` vẫn `09:00`.
 - `TIMESTAMP` dừng ở 2038: ghi `'2038-01-19 03:14:08'` (UTC) bị lỗi 1292.
@@ -237,15 +237,15 @@ Slide ghi `DATETIME` "phụ thuộc time zone"; thực tế ngược lại. `TIM
 Dữ liệu sống quá 2038 (hợp đồng, lịch trả góp, hạn bảo hành) đừng dùng `TIMESTAMP`.
 :::
 
-Slide gợi ý: lưu phần lẻ giây (`TIMESTAMP(3)`), lưu thêm múi giờ khi thời điểm gắn với địa phương (giờ hẹn khám, giờ cất cánh), cho JVM, OS, database cùng chạy UTC. `timestamptz`, `Instant` và DST có ở [ngày giờ trong backend](/posts/datetime-timezone-cho-backend) và [lưu ngày giờ trong database và JSON](/posts/luu-ngay-gio-trong-database-va-json).
+Vài gợi ý nên theo: lưu phần lẻ giây (`TIMESTAMP(3)`), lưu thêm múi giờ khi thời điểm gắn với địa phương (giờ hẹn khám, giờ cất cánh), cho JVM, OS, database cùng chạy UTC. `timestamptz`, `Instant` và DST có ở [ngày giờ trong backend](/posts/datetime-timezone-cho-backend) và [lưu ngày giờ trong database và JSON](/posts/luu-ngay-gio-trong-database-va-json).
 
-**NULL.** Slide (theo High Performance MySQL) khuyên tránh cột nullable vì làm index, thống kê, so sánh phức tạp hơn. Nhưng đừng bịa giá trị giả (`'1970-01-01'`, `-1`, chuỗi rỗng) cho dữ liệu chưa biết: đếm, trung bình, so sánh sẽ âm thầm sai. `paid_at` của đơn chưa thanh toán nên là `NULL`.
+**NULL.** High Performance MySQL khuyên tránh cột nullable vì làm index, thống kê, so sánh phức tạp hơn. Nhưng đừng bịa giá trị giả (`'1970-01-01'`, `-1`, chuỗi rỗng) cho dữ liệu chưa biết: đếm, trung bình, so sánh sẽ âm thầm sai. `paid_at` của đơn chưa thanh toán nên là `NULL`.
 
 ## 3. View: tiện nhưng dễ đánh lừa
 
 **Ý chính:** view chỉ lưu câu truy vấn, dữ liệu vẫn ở bảng gốc. Nó nhanh khi database gộp được vào truy vấn của bạn, và chậm bất ngờ khi phải tính toàn bộ view trước (view có `GROUP BY` bị JOIN vào).
 
-Ví dụ slide: `CREATE VIEW simple_bookings AS SELECT book_ref, date(book_date), total_amount FROM bookings`. MySQL chạy view theo hai thuật toán:
+Ví dụ: `CREATE VIEW simple_bookings AS SELECT book_ref, date(book_date), total_amount FROM bookings`. MySQL chạy view theo hai thuật toán:
 
 - **MERGE** (mặc định khi được): gộp câu của người dùng với định nghĩa view thành một câu chạy thẳng trên bảng gốc, nên dùng được index.
 - **TEMPTABLE**: tính view vào bảng tạm rồi mới chạy câu của người dùng. Bắt buộc khi view có `GROUP BY`, `DISTINCT`, hàm tổng hợp, `LIMIT`, `UNION`. Ép `ALGORITHM=MERGE` chỉ nhận cảnh báo 1354 và MySQL vẫn dùng TEMPTABLE.
@@ -295,13 +295,13 @@ REFRESH MATERIALIZED VIEW CONCURRENTLY mv_post_count;  -- 417 ms, người đọ
 
 `REFRESH` thường khoá người đọc suốt lúc chạy; `CONCURRENTLY` thì không, nhưng chậm hơn vì so từng dòng. Dữ liệu trễ tới lần refresh kế: hợp báo cáo, không hợp số dư.
 
-Ba công dụng của view theo slide:
+Ba công dụng của view:
 
 1. **Đơn giản hoá truy vấn phức tạp** (JOIN, hàm): hợp với người phân tích; code ứng dụng thì mình để truy vấn trong repository cho dễ đọc, dễ test.
 2. **Lớp bảo mật**: nhân sự chỉ thấy hồ sơ, kế toán chỉ thấy số dư. Ở PostgreSQL, view mặc định chạy với quyền của **chủ view**, nên chọn chế độ là quyết định bảo mật có chủ đích.
 3. **Tương thích ngược**: đổi tên bảng `user` thành `account`, tạo view `user` trỏ vào `account` để code cũ chạy tiếp.
 
-View đơn giản (một bảng, không tổng hợp) **cập nhật được** ở cả hai database. Slide khuyên không dùng; nếu dùng, thêm `WITH CHECK OPTION` để không ghi được dòng nằm ngoài điều kiện của view.
+View đơn giản (một bảng, không tổng hợp) **cập nhật được** ở cả hai database. Lời khuyên thường là không dùng; nếu dùng, thêm `WITH CHECK OPTION` để không ghi được dòng nằm ngoài điều kiện của view.
 
 ::::deep[Thử nghiệm quyền của view và WITH CHECK OPTION trên PostgreSQL 16]
 - **Quyền chủ view:** role `hr` không có quyền trên bảng `author` vẫn đọc được 100.000 dòng qua view.
@@ -361,7 +361,7 @@ Viết `LATERAL` (hoặc subquery tương quan trong `SELECT`) biến bài toán
 - Giải thích được vì sao cột dự phòng `c1..c6` từng hợp lý và vì sao giờ là anti-pattern.
 - Biết khi nào thuộc tính vào JSON, khi nào thành cột thật, và cách index trường JSON trên MySQL lẫn PostgreSQL.
 - Giải thích được vì sao ALTER "online" vẫn làm tắc bảng, và cách phòng.
-- Biết kiểu nào cho tiền và thời gian, và chỉ ra được chỗ slide sai về `TIMESTAMP`/`DATETIME`.
+- Biết kiểu nào cho tiền và thời gian, và chỉ ra được hiểu lầm phổ biến về `TIMESTAMP`/`DATETIME`.
 - Giải thích được khi nào view dùng được index và khi nào bị tính toàn bộ; biết bẫy quyền của view PostgreSQL.
 
 ## Câu hỏi phỏng vấn
@@ -446,7 +446,3 @@ Thiếu unique index thì PostgreSQL báo lỗi. Cái giá là refresh chậm h�
 | backfill | /ˈbækfɪl/ | điền dữ liệu cho cột mới | "We backfilled the new column in batches of five thousand rows." |
 | floating point | /ˈfloʊtɪŋ pɔɪnt/ | số thực dấu phẩy động | "Floating point can't represent 0.1 exactly, so money goes into DECIMAL." |
 | sparse attribute | /spɑːrs ˈætrɪbjuːt/ | thuộc tính thưa, ít dòng có | "Sparse attributes go into the JSON column; filters get real columns." |
-
----
-
-*Ghi chép dựa trên khoá Advanced Backend (Ronin Engineer), viết lại theo cách hiểu của mình.*

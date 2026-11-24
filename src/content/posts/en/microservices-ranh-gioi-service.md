@@ -311,7 +311,3 @@ The price is a few seconds of lag, plus handling duplicate and out-of-order even
 - "Shadow traffic let us compare v1 and v2 responses safely before we shifted any reads."
 - "Each service owns its data; nobody queries another service's tables."
 - "If every release needs four services deployed in order, it's a distributed monolith."
-
----
-
-Notes based on the System Design course (Ronin Engineer), rewritten in my own words.

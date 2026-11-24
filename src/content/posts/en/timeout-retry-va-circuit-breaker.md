@@ -390,7 +390,3 @@ With a key, resend with the same key and they'll return the earlier result inste
 - "Each provider gets its own bulkhead, so a slow SMS vendor can't starve the payment flow."
 - "A timeout on a payment call is an unknown state, not a failure; we query before we resend."
 - "The fallback depends on the business: refuse for payments, serve stale data for rates, switch providers for SMS."
-
----
-
-Notes based on the Advanced Backend course (Ronin Engineer), rewritten in my own words.

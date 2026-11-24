@@ -138,7 +138,7 @@ Một số tài liệu xếp MD5, SHA-1 vào nhóm "strong checksum". Chúng ch�
 - **Bất đối xứng** (RSA, hệ đường cong elliptic): khoá công khai và khoá bí mật khác nhau. Chậm hơn hàng trăm tới hàng nghìn lần, không dùng cho dữ liệu lớn.
 
 :::tradeoff[Đối xứng hay bất đối xứng: khác nhau ở cách phân phối khoá, không phải "cái nào an toàn hơn"]{level=mid}
-Slide khoá học ghi đối xứng "nhanh nhưng kém an toàn". Vế tốc độ đúng, vế an toàn sai: AES-256 không yếu hơn RSA-3072; độ an toàn phụ thuộc độ dài khoá và cách dùng. Khác biệt thật là **phân phối khoá**: đối xứng đòi hai bên cùng giữ secret (trao qua kênh an toàn, mỗi cặp một khoá); bất đối xứng công khai được khoá mã hoá hoặc khoá kiểm chữ ký.
+Hay gặp câu đối xứng "nhanh nhưng kém an toàn". Vế tốc độ đúng, vế an toàn sai: AES-256 không yếu hơn RSA-3072; độ an toàn phụ thuộc độ dài khoá và cách dùng. Khác biệt thật là **phân phối khoá**: đối xứng đòi hai bên cùng giữ secret (trao qua kênh an toàn, mỗi cặp một khoá); bất đối xứng công khai được khoá mã hoá hoặc khoá kiểm chữ ký.
 
 Vì vậy hệ thống thực tế dùng **lai**: TLS dùng ECDHE (bất đối xứng) thoả thuận khoá phiên, rồi mã hoá dữ liệu bằng AES-GCM hoặc ChaCha20-Poly1305. Cùng một bên mã hoá và giải mã (cột trong DB): đối xứng. Hai bên không chia sẻ được secret: bất đối xứng.
 :::
@@ -149,7 +149,7 @@ Vì vậy hệ thống thực tế dùng **lai**: TLS dùng ECDHE (bất đối 
 
 **Ý chính:** cần chứng minh "không bị sửa và đúng người gửi" thì dùng hash có khoá (HMAC) khi hai bên chung secret, hoặc chữ ký số khi một bên ký và nhiều bên kiểm.
 
-Case study của khoá học: merchant gửi request thanh toán (không có gì bí mật) tới cổng thanh toán, cần **toàn vẹn** và **xác thực nguồn gốc**. Request đi qua trình duyệt khách (sửa được URL), nên HTTPS không đủ. Mã hoá thì thừa, hash thuần thì thiếu (kẻ sửa `amount` tự tính lại hash).
+Case study: merchant gửi request thanh toán (không có gì bí mật) tới cổng thanh toán, cần **toàn vẹn** và **xác thực nguồn gốc**. Request đi qua trình duyệt khách (sửa được URL), nên HTTPS không đủ. Mã hoá thì thừa, hash thuần thì thiếu (kẻ sửa `amount` tự tính lại hash).
 
 Lời giải là **HMAC**: merchant và cổng chung một secret, request kèm `HMAC-SHA512(payload, secret)`. Không có secret thì không tạo được chữ ký đúng cho payload đã sửa. Chi tiết ký URL kiểu VNPay ở [bài tích hợp cổng thanh toán](/posts/tich-hop-cong-thanh-toan-vnpay).
 
@@ -204,14 +204,14 @@ Một bên phát hành, nhiều bên kiểm: chữ ký số. Hai bên tin nhau v
 
 ::::deep[Chữ ký số không phải "mã hoá hash", và bảng so sánh đã sửa]
 :::pitfall[Ký không phải là "mã hoá hash bằng khoá bí mật"]{level=mid}
-Nhiều sơ đồ (kể cả slide khoá học) mô tả chữ ký là "mã hoá hash bằng private key, giải mã bằng public key". Điều này chỉ đúng với RSA sách giáo khoa: ECDSA và Ed25519 không có phép "mã hoá" nào, còn RSA thật dùng padding riêng cho ký (PSS) khác với mã hoá (OAEP). Dùng động từ "ký" và "kiểm chữ ký", và API `Signature` chứ không phải `Cipher` với khoá bí mật.
+Nhiều sơ đồ mô tả chữ ký là "mã hoá hash bằng private key, giải mã bằng public key". Điều này chỉ đúng với RSA sách giáo khoa: ECDSA và Ed25519 không có phép "mã hoá" nào, còn RSA thật dùng padding riêng cho ký (PSS) khác với mã hoá (OAEP). Dùng động từ "ký" và "kiểm chữ ký", và API `Signature` chứ không phải `Cipher` với khoá bí mật.
 
 Tương tự, "SHA-256 dùng cho chữ ký số" nghĩa là SHA-256 là hàm hash **bên trong** một sơ đồ như RSA-PSS-SHA256 hay ECDSA-P256-SHA256; tự nó không ký được gì.
 :::
 
 ### 1.5. Bảng so sánh, bản đã sửa
 
-Slide có bảng so sánh encryption và hashing. Bản dưới giữ ý chính và sửa vài ô:
+Bảng so sánh encryption và hashing hay gặp có vài ô sai. Bản dưới giữ ý chính và sửa các ô đó:
 
 | | Encryption | Hash | MAC | Chữ ký số |
 | --- | --- | --- | --- | --- |
@@ -368,7 +368,3 @@ Client cũng được xác thực nếu dùng mTLS. Điểm kết thúc TLS là 
 | length extension attack | /leŋθ ɪkˈsten.ʃən əˈtæk/ | tấn công kéo dài độ dài | "Never build a MAC as hash of secret plus message; that's open to length extension." |
 | constant-time comparison | /ˈkɑːn.stənt taɪm kəmˈper.ə.sən/ | so sánh thời gian hằng | "We compare signatures in constant time to avoid timing leaks." |
 | secret manager | /ˈsiː.krət ˈmæn.ɪ.dʒɚ/ | kho quản lý secret | "Secrets are loaded from a secret manager, never committed to Git." |
-
----
-
-Ghi chép dựa trên khoá Advanced Backend (Ronin Engineer), viết lại theo cách hiểu của mình.

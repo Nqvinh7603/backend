@@ -94,7 +94,7 @@ flowchart TD
 - Hai context gọi nhau thế nào? → API công khai hoặc sự kiện, qua anti-corruption layer.
 ### Lỗi thường gặp
 - Một model `Booking` dùng chung mọi bộ phận thành God class.
-- Đọc sơ đồ slide theo nghĩa đen: domain phụ thuộc infrastructure.
+- Đọc sơ đồ bốn tầng theo nghĩa đen: domain phụ thuộc infrastructure.
 - Giữ ghế ở context khác, lưu booking lỗi: ghế bị giữ mồ côi.
 ::::
 
@@ -131,7 +131,7 @@ com.example.shop
 
 Thay đổi về đơn hàng nằm trong `order`. Class nội bộ để **package-private** (không ghi `public`, chỉ class cùng package thấy), và trình biên dịch tự chặn package khác. Cây thư mục kể ứng dụng làm gì: Robert Martin gọi là "screaming architecture".
 
-Trong mỗi package tính năng vẫn chia tầng được (`order.domain`, `order.application`, `order.adapter`). Repo mẫu của khoá học lai ngược lại: `api`, `app`, `domain.<tính năng>`, `infrastructure` ở trên, trong `domain` chia `booking`, `homestay`, `user`.
+Trong mỗi package tính năng vẫn chia tầng được (`order.domain`, `order.application`, `order.adapter`). Một cách bố trí hay gặp lai ngược lại: `api`, `app`, `domain.<tính năng>`, `infrastructure` ở trên, trong `domain` chia `booking`, `homestay`, `user`.
 
 :::tradeoff[Package theo tầng, theo tính năng, hay lai]{level=mid}
 - **Theo tầng**: hợp ứng dụng nhỏ, team mới, CRUD. Giá: không đóng gói được, thay đổi rải nhiều nơi.
@@ -162,7 +162,7 @@ DDD vừa là tập kỹ thuật vừa là **cách làm việc**: dev và chuyê
 Mỗi context có model riêng (có thể trùng tên class, khác nghĩa) và **vận hành độc lập**: context thống kê chết không kéo bán vé chết theo. Ranh giới context là ứng viên cho package cấp cao trong monolith, và cho service riêng nếu sau này tách microservice. Cách tìm ranh giới service và tách monolith từng bước nằm ở [Microservices: khi nào tách và tìm ranh giới service](/posts/microservices-ranh-gioi-service).
 
 ::::deep[Ví dụ "letter", "credit" và cách tìm ranh giới bằng Event Storming]
-Hai ví dụ của slide về một từ, hai nghĩa:
+Hai ví dụ về một từ, hai nghĩa:
 
 - "Letter" ở bưu điện là lá thư viết trên giấy; trong giáo dục (dạy đánh vần) là một chữ cái.
 - "Credit" trong cho vay là khả năng mua trước trả sau dựa trên uy tín; trong thanh toán là tài khoản nhận tiền (bên có).
@@ -288,7 +288,7 @@ Quy tắc của Vaughn Vernon: aggregate **nhỏ**, tham chiếu aggregate khác
 ### 4.4. Domain service, application service
 
 - **Domain service**: luật không thuộc tự nhiên về entity nào, thường liên quan nhiều aggregate hoặc một chính sách (giá theo số ghế còn lại, hành khách có được bay tuyến này). **Không trạng thái**, tốt nhất thuần, không I/O.
-- **Application service** (slide gọi chung là "service", ví dụ `BookingService`): **điều phối** use case: nạp aggregate qua repository, gọi domain, lưu, phát sự kiện, quản lý transaction. Nó **không biết luật nghiệp vụ**; thấy `if` về luật ở đây là luật đặt sai chỗ.
+- **Application service** (hay được gọi chung là "service", ví dụ `BookingService`): **điều phối** use case: nạp aggregate qua repository, gọi domain, lưu, phát sự kiện, quản lý transaction. Nó **không biết luật nghiệp vụ**; thấy `if` về luật ở đây là luật đặt sai chỗ.
 
 ### 4.5. Repository
 
@@ -310,21 +310,21 @@ Repository giống collection của aggregate (`findById`, `save`). **Interface 
 | Domain | Luật nghiệp vụ và mô hình domain | aggregate, entity, value object, domain service, interface repository |
 | Infrastructure | Kỹ thuật mà ứng dụng cần | repository JPA, cache, gửi message, gọi API ngoài |
 
-Slide vẽ mũi tên phụ thuộc từ UI xuống Infrastructure như layered cổ điển; đừng đọc theo nghĩa đen, vì domain phải ở tâm.
+Sơ đồ bốn tầng hay được vẽ với mũi tên phụ thuộc từ UI xuống Infrastructure như layered cổ điển; đừng đọc theo nghĩa đen, vì domain phải ở tâm.
 
-::::deep[Đọc lại sơ đồ bốn tầng của slide]
+::::deep[Đọc lại sơ đồ bốn tầng]
 :::pitfall[Hình kim tự tháp "dependency flow" từ UI xuống infrastructure dễ hiểu sai]{level=mid}
-Slide vẽ bốn tầng chồng nhau, mũi tên phụ thuộc đi từ UI xuống Infrastructure như layered cổ điển. Theo đúng mũi tên thì domain phụ thuộc infrastructure, ngược với phần 1.
+Sơ đồ hay gặp vẽ bốn tầng chồng nhau, mũi tên phụ thuộc đi từ UI xuống Infrastructure như layered cổ điển. Theo đúng mũi tên thì domain phụ thuộc infrastructure, ngược với phần 1.
 
 Cách đọc đúng: **domain không phụ thuộc gì**; application phụ thuộc domain; infrastructure phụ thuộc domain (để cài interface repository) và application; UI phụ thuộc application. Infrastructure nằm "dưới" theo luồng gọi lúc chạy, nhưng "ngoài" theo phụ thuộc mã nguồn. Evans viết sách năm 2003, trước khi hexagonal và onion phổ biến; các cuốn sau (Vernon 2013) đã đặt domain ở tâm.
 :::
 ::::
 
-## 6. Bài tập về nhà: khung codebase đặt vé máy bay
+## 6. Bài tập: khung codebase đặt vé máy bay
 
 **Ý chính:** hai bounded context Booking và Flight, mỗi cái có domain, application, adapter riêng; Booking chỉ chạm Flight qua một API công khai, và ArchUnit kiểm tra điều đó trong CI.
 
-Đề (diễn giải): dựng codebase clean architecture + DDD cho đặt vé máy bay, chỉ cần package và class. Mình thêm logic tối thiểu đủ chạy một luồng (giữ hai ghế, người thứ hai giữ trùng bị từ chối) và kiểm tra bằng ArchUnit.
+Đề: dựng codebase clean architecture + DDD cho đặt vé máy bay, chỉ cần package và class. Mình thêm logic tối thiểu đủ chạy một luồng (giữ hai ghế, người thứ hai giữ trùng bị từ chối) và kiểm tra bằng ArchUnit.
 
 ### 6.1. Chia bounded context
 
@@ -547,7 +547,3 @@ Ví dụ đáng: giá, đặt chỗ, thanh toán. Với CRUD, công cụ nội b
 | anti-corruption layer | /ˌænti kəˈrʌpʃn ˈleɪə/ | lớp dịch giữa hai context | "An anti-corruption layer keeps the other context's model out of ours." |
 | eventual consistency | /ɪˈventʃuəl kənˈsɪstənsi/ | nhất quán sau một thời gian | "Across aggregates we accept eventual consistency through events." |
 | package-private | /ˈpækɪdʒ ˈpraɪvət/ | chỉ thấy trong cùng package | "Internals are package-private, so other features can't reach them." |
-
----
-
-*Ghi chép dựa trên khoá Advanced Backend (Ronin Engineer), viết lại theo cách hiểu của mình.*

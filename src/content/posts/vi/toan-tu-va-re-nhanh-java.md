@@ -177,7 +177,7 @@ m.equals(n);     // true
 
 Đứng một mình (`a++;` hoặc `++a;`) thì hai cách như nhau. Câu đố hay gặp: `int x = 5; x = x++;` thì `x` vẫn bằng `5`. Giá trị cũ được tính ra trước, `x` tăng lên 6, rồi giá trị cũ lại được gán đè vào `x`.
 
-**Slide có một comment sai:** ví dụ `g = f--` được chú thích là "f = f - 1; g = f". Đúng ra là `g = f;` rồi mới `f = f - 1` (output in ra `g : 2, f : 1` mới là đúng).
+**Hiểu lầm thường gặp:** ví dụ `g = f--` hay bị chú thích là "f = f - 1; g = f". Đúng ra là `g = f;` rồi mới `f = f - 1` (output in ra là `g : 2, f : 1`).
 
 :::pitfall[`i++` không atomic]{level=mid}
 `i++` **không atomic** (atomic: chạy trọn một bước, không thread nào chen vào giữa được). Nó gồm ba bước đọc, cộng, ghi, nên nhiều thread cùng chạy `count++` sẽ mất bớt lượt cộng. Bộ đếm dùng chung phải dùng `AtomicInteger`/`LongAdder` hoặc khoá.
@@ -186,7 +186,7 @@ m.equals(n);     // true
 ### Bit, byte và hệ nhị phân
 
 - 1 byte = 8 bit. Viết `b` là bit, `B` là byte. Mạng 100 Mbps tức là 100 megabit/giây, khoảng 12,5 MB/giây.
-- Tiền tố SI: 1 KB = 1000 B. Tiền tố nhị phân: 1 KiB = 1024 B. RAM và `-Xmx512m` của JVM dùng hệ 1024. Slide chỉ nêu 1 KB = 1000 B, mới là một nửa câu chuyện.
+- Tiền tố SI: 1 KB = 1000 B. Tiền tố nhị phân: 1 KiB = 1024 B. RAM và `-Xmx512m` của JVM dùng hệ 1024. Chỉ nhớ 1 KB = 1000 B là mới biết một nửa câu chuyện.
 
 **Nhị phân sang thập phân:** nhân từng bit với luỹ thừa của 2 theo vị trí (đếm từ phải, bắt đầu từ 0) rồi cộng lại: `1101₂ = 8 + 4 + 0 + 1 = 13`.
 
@@ -195,7 +195,7 @@ m.equals(n);     // true
 ::::deep[Thêm ví dụ đổi hệ cơ số: 1101₂, 1010₂, 11011011₂ và 47]
 Viết đủ các luỹ thừa: `1101₂ = 1·2³ + 1·2² + 0·2¹ + 1·2⁰ = 8 + 4 + 0 + 1 = 13`.
 
-Câu đố trên slide, `1010₂` bằng bao nhiêu: `0·2⁰ + 1·2¹ + 0·2² + 1·2³ = 0 + 2 + 0 + 8 = 10`. Một ví dụ dài hơn: `11011011₂ = 128 + 64 + 16 + 8 + 2 + 1 = 219` (bỏ qua các vị trí có bit 0, tức 32 và 4).
+Câu đố: `1010₂` bằng bao nhiêu? `0·2⁰ + 1·2¹ + 0·2² + 1·2³ = 0 + 2 + 0 + 8 = 10`. Một ví dụ dài hơn: `11011011₂ = 128 + 64 + 16 + 8 + 2 + 1 = 219` (bỏ qua các vị trí có bit 0, tức 32 và 4).
 
 Với 47: `47 → 23 dư 1 → 11 dư 1 → 5 dư 1 → 2 dư 1 → 1 dư 0 → 0 dư 1`, đọc từ dưới lên được `101111₂`. Kiểm tra lại: `32 + 8 + 4 + 2 + 1 = 47`.
 ::::
@@ -251,7 +251,7 @@ Viết ra nhị phân (chỉ ghi 4 bit cuối, các bit phía trước đều l�
 ::::
 
 :::pitfall[`~5` bằng `-6` vì `int` có 32 bit chứ không phải 4]{level=junior}
-Slide viết `~5` thành `~0101 = 1010` rồi ghi kết quả -6, dễ làm người đọc tưởng `1010` chính là -6. Thực tế `int` có 32 bit, nên `~5` đảo cả 28 bit 0 phía trước: `11111111 11111111 11111111 11111010`. Bit đầu là 1 nên đây là số âm theo bù hai; đảo bit rồi cộng 1 để đọc giá trị: `0…0101 + 1 = 6`, vậy kết quả là -6.
+Hay gặp cách viết `~5` thành `~0101 = 1010` rồi ghi kết quả -6, dễ làm người đọc tưởng `1010` chính là -6. Thực tế `int` có 32 bit, nên `~5` đảo cả 28 bit 0 phía trước: `11111111 11111111 11111111 11111010`. Bit đầu là 1 nên đây là số âm theo bù hai; đảo bit rồi cộng 1 để đọc giá trị: `0…0101 + 1 = 6`, vậy kết quả là -6.
 
 Quy tắc chung: `~x == -x - 1` (`~0 == -1`, `~-1 == 0`). Tự kiểm tra bằng `Integer.toBinaryString(~5)`.
 :::
@@ -348,7 +348,7 @@ Ghép pattern switch với sealed interface và record pattern (không cần `de
 
 Kiểu được switch: `byte`, `short`, `char`, `int` cùng wrapper của chúng, `String`, `enum`, và từ Java 21 là bất kỳ kiểu tham chiếu nào (khi dùng pattern). `long`, `float`, `double`, `boolean` **không** dùng được ở switch cổ điển. Nhãn `case` phải là hằng số lúc biên dịch.
 
-Slide ghi "var" trong danh sách kiểu, nhưng `var` không phải kiểu: nó chỉ là biến có kiểu được suy ra từ một trong các kiểu trên.
+Đôi khi "var" bị liệt kê trong danh sách kiểu, nhưng `var` không phải kiểu: nó chỉ là biến có kiểu được suy ra từ một trong các kiểu trên.
 
 :::tradeoff[`if`/`else if` hay `switch`]{level=junior}
 | | if / else if | switch |
@@ -363,7 +363,7 @@ Khi một chuỗi `if/switch` theo "loại" cứ dài ra mãi, thường đó l�
 
 ## Bài tập
 
-Đề đã được viết lại ngắn gọn theo cách của mình. Code đã chạy thử trên JDK 21.
+Code đã chạy thử trên JDK 21.
 
 ### Nhóm 3: toán tử và điều kiện
 
@@ -441,7 +441,7 @@ static int fromBinary(String bits) {
 ```
 ::::
 
-### Nhóm 4: bài tập điều kiện từ tài liệu Hỏi Dân IT
+### Nhóm 4: bài tập điều kiện
 
 **4.1. Xếp loại học lực theo điểm trung bình (thang 10).** Từ 9 trở lên là Xuất sắc, từ 8 là Giỏi, từ 6,5 là Khá, từ 5 là Trung bình, dưới 5 là Yếu, ngoài [0, 10] là không hợp lệ.
 
@@ -577,8 +577,4 @@ Nhiều nhãn gộp được bằng dấu phẩy. Từ Java 21 còn có pattern 
 | pattern matching | /ˈpætərn ˈmætʃɪŋ/ | so khớp theo kiểu/cấu trúc | "Pattern matching for switch lets me branch on the type and bind a variable at once." |
 | truth table | /truːθ ˈteɪbl/ | bảng chân trị | "From the truth table, XOR is 1 only when the two bits differ." |
 
-Phần lớn hình minh hoạ trong slide lấy từ sách *Introduction to Java Programming and Data Structures* (Y. Daniel Liang, bản 11), một tài liệu tốt nếu muốn đọc thêm.
-
----
-
-Ghi chép dựa trên khoá Fundamentals of Backend (Ronin Engineer) và tài liệu Java Core của Hỏi Dân IT, cộng thêm kiến thức tự tìm hiểu, viết lại theo cách hiểu của mình.
+Muốn đọc thêm, sách *Introduction to Java Programming and Data Structures* (Y. Daniel Liang, bản 11) là một tài liệu tốt.

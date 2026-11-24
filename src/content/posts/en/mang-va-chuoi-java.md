@@ -113,7 +113,7 @@ for (int id : ids) System.out.println(id);              // read
 - `length` is a **field**, not a method (unlike `String.length()` and `List.size()`).
 - Accessing anything outside `[0, length)` throws `ArrayIndexOutOfBoundsException`. The JVM always checks bounds, so Java has no C-style buffer overflows.
 - The size is fixed once created. For a growable array use `ArrayList`: internally also an array, and when it fills up it allocates one about 1.5 times larger and copies the data over.
-- One slide example says "assign 0 … 5 to a 5-element array". A 5-element array only has indexes 0 … 4.
+- Common misconception: "assign 0 … 5 to a 5-element array". A 5-element array only has indexes 0 … 4.
 
 :::til[Array access is O(1) and cache-friendly]{level=junior}
 The address of element `i` = the array's base address + `i × element size`, which the CPU computes instantly. Contiguous elements also play well with the **CPU cache** (a small, very fast memory inside the CPU that loads whole blocks of neighbouring data). That's why iterating over an `int[]` is much faster than over a `LinkedList<Integer>`, even though both are O(n).
@@ -135,7 +135,7 @@ static void print(int[] array) {       // takes an array
 }
 ```
 
-If a method changes the elements of an array it receives, the caller sees the change (see [pass-by-value](/en/posts/java-co-ban-phan-2)). The two copies of the slides word this differently (the changes are "applied" vs "kept"), but they mean the same thing: changes made inside the method **persist** after it returns.
+If a method changes the elements of an array it receives, the caller sees the change (see [pass-by-value](/en/posts/java-co-ban-phan-2)). In other words: changes made inside the method **persist** after it returns.
 
 Handy `Arrays` utilities:
 
@@ -186,10 +186,10 @@ flowchart LR
 
 ### Multi-dimensional arrays
 
-An n-dimensional array has n pairs of `[]`, e.g. `int[][][] cube = new int[2][3][4];`. The slide's syntax `new [size1]...[sizeN]` is missing the element type; it should read `new int[size1]...[sizeN]`.
+An n-dimensional array has n pairs of `[]`, e.g. `int[][][] cube = new int[2][3][4];`. Writing `new [size1]...[sizeN]` misses the element type; it should read `new int[size1]...[sizeN]`.
 
 :::pitfall[A 3D point needs a 1D array of length 3, not a 3D array]{level=junior}
-The slides say "to store the coordinates of a point in Oxyz space, use a 3D array". That example is **off**: three coordinates need a **one-dimensional** array of length 3 (`double[] p = {x, y, z}`), or better, `record Point(double x, double y, double z)`. A 3D array is for volumetric data: the temperature at every cell `[x][y][z]` of a grid, or an RGB image `[height][width][3]`.
+You often hear "to store the coordinates of a point in Oxyz space, use a 3D array". That example is **off**: three coordinates need a **one-dimensional** array of length 3 (`double[] p = {x, y, z}`), or better, `record Point(double x, double y, double z)`. A 3D array is for volumetric data: the temperature at every cell `[x][y][z]` of a grid, or an RGB image `[height][width][3]`.
 :::
 
 ## 2. Strings
@@ -264,7 +264,7 @@ String result = sb.toString();
 
 ## Exercises
 
-Each prompt is a short paraphrase. All solutions were run on JDK 21.
+All solutions were run on JDK 21.
 
 1. **Sum the elements of an array.**
 2. **Return the index of n in an array, or -1 if it's missing.**
@@ -424,12 +424,12 @@ static char winner(char[][] b) {
 // {{'X','O','X'}, {' ','X','O'}, {'O',' ','X'}} -> 'X' (main diagonal)
 ```
 
-The same thinking applies to digital images: a greyscale image is an `int[height][width]`, a colour image an `int[height][width][3]` (R, G, B). The original material writes `Int[][]` (a capital I doesn't compile) and claims `arr[0][1]` of a freshly created array prints 20; a new array is all zeros.
+The same thinking applies to digital images: a greyscale image is an `int[height][width]`, a colour image an `int[height][width][3]` (R, G, B). Two common slips: writing `Int[][]` (a capital I doesn't compile), and expecting `arr[0][1]` of a freshly created array to print something other than 0; a new array is all zeros.
 ::::
 
 ### Lab 03: a score list with two parallel arrays
 
-The task, paraphrased: read the names and scores of 3 students, store names in a `String[]` and scores in a `double[]`; print the list, print the class average, then print the students scoring 8 or more.
+The task: read the names and scores of 3 students, store names in a `String[]` and scores in a `double[]`; print the list, print the class average, then print the students scoring 8 or more.
 
 Parallel arrays suit this chapter (classes come later), but they're fragile: sort one array and forget the other, and names and scores no longer match. A senior would group each student into a `record` and use a `List`.
 
@@ -472,7 +472,7 @@ public class Lab03 {
 }
 ```
 
-With the input Nam 8.5, An 6, Huy 9: the average is `7.83`, and the students with 8 or more are `Nam - 8.5` and `Huy - 9.0`. The sample output in the original material shows "Linh - 8.5", but nobody called Linh is in the input; it should be Nam.
+With the input Nam 8.5, An 6, Huy 9: the average is `7.83`, and the students with 8 or more are `Nam - 8.5` and `Huy - 9.0`.
 
 The rewrite with a `record` and a `List`:
 
@@ -577,8 +577,4 @@ Why `volatile` and visibility work this way (happens-before) is in [race conditi
 - "I iterate in **row-major order** because each row is a contiguous block in memory."
 - "I'd replace these **parallel arrays** with a list of records so the data can't get out of sync."
 
-Most of the diagrams in the slides come from *Introduction to Java Programming and Data Structures* by Y. Daniel Liang (11th edition), a good book if you want to read further.
-
----
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer) and the Hỏi Dân IT Java Core material, plus my own research, rewritten in my own words.
+For further reading, *Introduction to Java Programming and Data Structures* by Y. Daniel Liang (11th edition) is a good book.

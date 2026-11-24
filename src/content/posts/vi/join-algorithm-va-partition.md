@@ -398,7 +398,7 @@ Chọn shard key, bốn case study và resharding không downtime ở [Sharding:
 
 ### Bài 1: Chiến lược archive dữ liệu cũ hiệu quả
 
-**Đề (bài về nhà của khoá, diễn đạt lại):** thiết kế chiến lược archive dữ liệu cũ của bảng `bookings`, giữ 18 tháng gần nhất trong bảng chính.
+**Đề:** thiết kế chiến lược archive dữ liệu cũ của bảng `bookings`, giữ 18 tháng gần nhất trong bảng chính.
 
 ::::deep[Lời giải Bài 1: partition + detach, xoá theo lô, bảng tổng hợp]
 Hỏi trước: dữ liệu cũ còn cần truy vấn không, giữ bao lâu theo luật, có phải xoá dữ liệu cá nhân theo yêu cầu không. Ba hướng:
@@ -499,7 +499,3 @@ Cái giá: planning chậm hơn khi có nhiều partition, PK/unique phải ch�
 | partition key | /pɑːˈtɪʃn kiː/ | cột dùng để chia partition | "Every unique constraint has to include the partition key." |
 | sharding | /ˈʃɑːdɪŋ/ | chia dữ liệu qua nhiều server | "Sharding spreads write load, but cross-shard joins get expensive." |
 | join decomposition | /dʒɔɪn ˌdiːkɒmpəˈzɪʃn/ | tách join thành nhiều câu | "Join decomposition makes per-entity caching more effective." |
-
----
-
-*Ghi chép dựa trên khoá Advanced Backend (Ronin Engineer), viết lại theo cách hiểu của mình.*

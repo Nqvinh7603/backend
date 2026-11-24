@@ -112,10 +112,10 @@ Quy tắc:
 
 ## 2. Phân tích và sửa đề trước khi code
 
-**Ý chính:** đọc kỹ xem mô hình có trả lời được các câu hỏi nghiệp vụ không. Ở đây đề thiếu ngày trả, và lời giải gốc hiểu sai quy tắc "một cuốn một người".
+**Ý chính:** đọc kỹ xem mô hình có trả lời được các câu hỏi nghiệp vụ không. Ở đây đề thiếu ngày trả, và quy tắc "một cuốn một người" rất dễ hiểu sai.
 
 1. **Thiếu ngày trả thực tế.** Đề hỏi "sách chưa trả", "phiếu không trễ hạn", nhưng không có cột nào cho biết sách đã trả chưa. Mình thêm `returned_at DATETIME NULL` (NULL = chưa trả).
-2. **"Một cuốn sách chỉ được mượn bởi một thành viên".** Lời giải gốc dùng `UNIQUE(book_id)`, tức mỗi cuốn cả đời chỉ mượn được một lần. Ý đúng: tại một thời điểm chỉ có một phiếu *đang mở*.
+2. **"Một cuốn sách chỉ được mượn bởi một thành viên".** Cách làm hay gặp là `UNIQUE(book_id)`, tức mỗi cuốn cả đời chỉ mượn được một lần. Ý đúng: tại một thời điểm chỉ có một phiếu *đang mở*.
 
 :::til[MySQL không có partial index: giả lập bằng generated column + UNIQUE]{level=mid}
 **Partial index** là index chỉ chứa các dòng thoả một điều kiện. MySQL không có, nên mình dùng **generated column** (cột database tự tính từ cột khác): `open_book_id` bằng `book_id` khi chưa trả, `NULL` khi đã trả. Unique index của MySQL cho phép nhiều NULL, nên chỉ phiếu đang mở bị kiểm tra.
@@ -123,8 +123,8 @@ Quy tắc:
 PostgreSQL viết gọn hơn: `CREATE UNIQUE INDEX ... ON loan(book_id) WHERE returned_at IS NULL`.
 :::
 
-3. Quan hệ "Book 1-1 Book_Invoice" trong lời giải gốc vì thế phải sửa thành **Book 1-n Loan** (theo thời gian), với tối đa một phiếu mở.
-4. Ngày mượn, hạn trả nên `NOT NULL`. Lời giải gốc để nullable, và thiếu `CHECK (penalty >= 0)` dù đề yêu cầu.
+3. Vì thế quan hệ "Book 1-1 Book_Invoice" phải sửa thành **Book 1-n Loan** (theo thời gian), với tối đa một phiếu mở.
+4. Ngày mượn, hạn trả nên `NOT NULL`, và đừng quên `CHECK (penalty >= 0)` mà đề yêu cầu.
 5. Thể loại sách: `CHECK ... IN (...)` chạy được (MySQL ≥ 8.0.16). Nếu thể loại hay thay đổi, bảng tra cứu `book_type` + FK tốt hơn vì thêm thể loại không cần `ALTER TABLE`.
 
 ## 3. ERD
@@ -299,8 +299,6 @@ INSERT INTO loan (card_no, emp_id, book_id, date_out, due_date, returned_at) VAL
 
 **Ý chính:** tự viết từng câu trước, rồi mở lời giải để so. Phần lớn chỉ luyện SELECT, JOIN, GROUP BY; cái đáng nhớ là vài bẫy về NULL, đếm số 0, index và ngày giờ.
 
-Đề gốc có 30 yêu cầu, đáp án chỉ có 15 câu đầu, và câu 15 của đáp án lọc nhầm mã thành viên (đề hỏi M0002, đáp án dùng M0001). Lời giải dưới đây là của mình cho cả 30 câu.
-
 1. Toàn bộ thông tin sách.
 2. Tên và địa chỉ của các thành viên nam.
 3. Tổng giá của tất cả sách.
@@ -334,7 +332,7 @@ INSERT INTO loan (card_no, emp_id, book_id, date_out, due_date, returned_at) VAL
 
 Những điểm đáng nhớ nhất trong lời giải:
 
-- Câu 7, 26, 27: luôn có `returned_at IS NULL`, nếu không sách đã trả từ lâu vẫn bị tính là quá hạn (lỗi của đáp án gốc, vì mô hình gốc không có cột ngày trả).
+- Câu 7, 26, 27: luôn có `returned_at IS NULL`, nếu không sách đã trả từ lâu vẫn bị tính là quá hạn.
 - Câu 17, 19, 28: `LEFT JOIN` + `COUNT(cột của bảng phải)` để dòng không có phiếu vẫn hiện số 0.
 - Câu 21, 22, 30: đề mơ hồ, phải chọn một cách hiểu và nói rõ (hoặc hỏi lại).
 
@@ -814,7 +812,3 @@ Ghi rõ hệ quả từng cách: xoá cứng làm mất lịch sử mượn và 
 | idempotent | /ˌaɪdemˈpəʊtənt/ | gọi nhiều lần cho cùng kết quả | "Guarding the update with returned_at IS NULL makes the return idempotent." |
 | race condition | /reɪs kənˈdɪʃn/ | lỗi do hai thao tác đồng thời chen nhau | "A check-then-insert in the service layer has a race condition." |
 | soft delete | /sɒft dɪˈliːt/ | đánh dấu đã xoá thay vì xoá thật | "For a library I'd soft delete books to keep the loan history." |
-
----
-
-*Ghi chép dựa trên khoá Fundamentals of Backend (Ronin Engineer), viết lại theo cách hiểu của mình.*

@@ -319,7 +319,7 @@ Mảng thì ngược lại: `Integer[]` là con của `Number[]`. Đây là quy�
 
 ### Bài 1: Giao dịch generic
 
-**Đề (diễn đạt lại):** viết class generic với ba type parameter cho mã giao dịch, số tiền và trạng thái. Mã là số hoặc chuỗi, số tiền là số nguyên hoặc số thực, trạng thái là chuỗi hoặc enum; tạo vài object và in ra.
+**Đề:** viết class generic với ba type parameter cho mã giao dịch, số tiền và trạng thái. Mã là số hoặc chuỗi, số tiền là số nguyên hoặc số thực, trạng thái là chuỗi hoặc enum; tạo vài object và in ra.
 
 ::::deep[Lời giải Bài 1: record generic có bound và nhận xét review]
 Dùng record cho gọn, thêm bound `AMOUNT extends Number` để không ai truyền nhầm `String` làm số tiền, và kiểm tra null trong compact constructor.
@@ -413,5 +413,3 @@ Ví dụ `LocalDate` implement `Comparable<ChronoLocalDate>`. Erasure lấy boun
 | covariant | /koʊˈvɛəriənt/ | hiệp biến | "Arrays are covariant, which is why `ArrayStoreException` exists." |
 | type inference | /taɪp ˈɪnfərəns/ | suy luận kiểu | "Type inference figures out `T` from the arguments, so I rarely need a type witness." |
 | diamond operator | /ˈdaɪmənd ˈɑːpəreɪtər/ | toán tử `<>` | "With the diamond operator the compiler infers the type argument from the left-hand side." |
-
-Ghi chép dựa trên tài liệu Java Core của Hỏi Dân IT và kiến thức tự tìm hiểu, viết lại theo cách hiểu của mình.

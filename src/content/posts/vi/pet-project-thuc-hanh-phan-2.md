@@ -11,7 +11,7 @@ tags: [pass-by-value, equals-hashcode, abstract-class-vs-interface, constructor-
 
 > Cụm bài **Thực hành backend**: [1. Yêu cầu và thiết kế dữ liệu](/posts/pet-project-thuc-hanh) · [2. API và chống overbooking](/posts/pet-project-api-va-trien-khai) · **3. Ôn tập phỏng vấn** · [4. Đệ quy và sắp xếp](/posts/bai-tap-de-quy-va-sap-xep) · [5. Bài tập SQL](/posts/bai-tap-sql-join-group-by) · [6. SQL trên database E-Learning](/posts/bai-tap-sql-e-learning)
 
-Sau pet project ở [phần 1](/posts/pet-project-thuc-hanh) và [phần 2](/posts/pet-project-api-va-trien-khai), bài này **ôn kiến thức nền** theo kiểu câu hỏi phỏng vấn: Java Core, Spring Boot, web, kèm những chỗ đáp án gốc chưa đúng. Đọc xong, bạn trả lời gọn được từng câu và kể được dự án theo khung sáu ý. Ôn thuật toán ở [phần 4](/posts/bai-tap-de-quy-va-sap-xep), ôn database ở [phần 5](/posts/bai-tap-sql-join-group-by).
+Sau pet project ở [phần 1](/posts/pet-project-thuc-hanh) và [phần 2](/posts/pet-project-api-va-trien-khai), bài này **ôn kiến thức nền** theo kiểu câu hỏi phỏng vấn: Java Core, Spring Boot, web, kèm những chỗ đáp án phổ biến hay sai. Đọc xong, bạn trả lời gọn được từng câu và kể được dự án theo khung sáu ý. Ôn thuật toán ở [phần 4](/posts/bai-tap-de-quy-va-sap-xep), ôn database ở [phần 5](/posts/bai-tap-sql-join-group-by).
 
 :::summary
 - JDK = JRE + công cụ build; JRE = JVM + thư viện chuẩn; JVM chạy bytecode. Từ Java 11 không còn JRE riêng.
@@ -162,7 +162,7 @@ Về kế thừa: nó buộc chặt lớp con vào chi tiết cài đặt của 
 - `equals()` là method của `Object`. **Mặc định nó chính là `==`.** Nó chỉ so sánh nội dung khi class override nó.
 
 :::pitfall[equals() mặc định chính là ==, và override equals thì phải override hashCode]{level=junior}
-Slide nói "`equals()` so sánh giá trị" là chưa đủ: `equals()` của `Object` **mặc định chính là `==`**. Nó chỉ so sánh nội dung ở class đã override, như `String`, `Integer`, `LocalDate`, record.
+Hay gặp câu "`equals()` so sánh giá trị". Câu đó chưa đủ: `equals()` của `Object` **mặc định chính là `==`**. Nó chỉ so sánh nội dung ở class đã override, như `String`, `Integer`, `LocalDate`, record.
 
 Khi override `equals` thì **bắt buộc override `hashCode`** cho nhất quán, nếu không `HashMap`/`HashSet` hoạt động sai.
 :::
@@ -222,7 +222,7 @@ Lạm dụng static (trạng thái static thay đổi được, gọi static kh�
 - **Override**: lớp con định nghĩa lại method của lớp cha, **cùng tên và cùng danh sách tham số**. JVM chọn method lúc chạy, theo kiểu thật của object.
 
 :::pitfall[Method override không bắt buộc cùng kiểu trả về (covariant return type)]{level=junior}
-Đính chính slide: kiểu trả về của method override **không bắt buộc giống hệt**, được phép là kiểu con (*covariant return type*).
+Lưu ý: kiểu trả về của method override **không bắt buộc giống hệt**, được phép là kiểu con (*covariant return type*).
 
 Các quy tắc khác: không được giảm mức truy cập (`public` → `protected` là lỗi), không được ném checked exception rộng hơn. Luôn dùng `@Override` để compiler bắt lỗi gõ sai.
 :::
@@ -289,7 +289,7 @@ rename(me);   System.out.println(me.getName());   // B
 replace(me);  System.out.println(me.getName());   // vẫn B
 ```
 
-Lý do slide đưa ra ("Java không có con trỏ") chưa chính xác. Tham chiếu Java về bản chất *là* con trỏ (có cả `NullPointerException`), chỉ không có phép toán con trỏ. Lý do đúng là ngữ nghĩa gọi method: tham số luôn nhận một bản sao.
+Lý do hay được đưa ra ("Java không có con trỏ") chưa chính xác. Tham chiếu Java về bản chất *là* con trỏ (có cả `NullPointerException`), chỉ không có phép toán con trỏ. Lý do đúng là ngữ nghĩa gọi method: tham số luôn nhận một bản sao.
 
 ### Các cấu trúc dữ liệu hay dùng; mảng và danh sách liên kết; stack và queue
 
@@ -558,7 +558,3 @@ Ví dụ: "Hotel Booking System, em làm backend trong team 4 người. Hệ th�
 
 Nói thêm nút thắt đã thấy và đã sửa gì (ví dụ thêm index, tăng connection pool). Nếu chỉ đo trên máy cá nhân thì nói thẳng; thành thật về giới hạn của phép đo được đánh giá cao hơn một con số đẹp.
 :::
-
----
-
-*Ghi chép dựa trên khoá Fundamentals of Backend (Ronin Engineer), viết lại theo cách hiểu của mình.*

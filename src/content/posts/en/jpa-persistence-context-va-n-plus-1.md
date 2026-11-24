@@ -128,7 +128,7 @@ Step 5 throws `org.hibernate.LazyInitializationException: Could not initialize p
 
 **Key idea:** the persistence context is where Hibernate keeps the entities it manages during a transaction. Any change to a managed entity is written to the database automatically on flush.
 
-The slides don't cover this, but senior interviews often do. The examples use the `Course`, `Teacher` and `Tag` entities from [part 2](/en/posts/jpa-quan-he-va-persistence-context).
+Senior interviews often ask about this. The examples use the `Course`, `Teacher` and `Tag` entities from [part 2](/en/posts/jpa-quan-he-va-persistence-context).
 
 ### 1.1. What the persistence context is
 
@@ -293,7 +293,7 @@ In Hibernate 6, collection `join fetch` results are de-duplicated automatically;
 
 ## Exercises
 
-### Exercise 6 (extra practice, not in the slides): count and fix the N+1 in the course list API
+### Exercise 6 (extra practice): count and fix the N+1 in the course list API
 
 **Task:** `GET /courses` returns each course's name with its teacher's username. Write a test proving the current code has an N+1, then fix it so the number of SQL statements doesn't grow with the number of courses.
 
@@ -438,7 +438,3 @@ I enable it for reference data (categories, configuration, daily exchange rates)
 - "We keep a query-count assertion on our list endpoints, so an N+1 fails the build instead of reaching production."
 
 Next up: [ORM and JPA part 5: JPQL, native queries, @Transactional and locking](/en/posts/orm-va-jpa-phan-2) (open-session-in-view is covered there).
-
----
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer), rewritten in my own words.

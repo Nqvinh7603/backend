@@ -162,7 +162,7 @@ Bảng chi tiết đơn hàng, PK `(order_id, product_id)`:
 - `product_name` chỉ phụ thuộc `product_id` (một phần khoá): **vi phạm 2NF**, tên bị lặp trong mọi đơn.
 - Sửa: tách `product(product_id, product_name, unit_price)`; `order_item` chỉ giữ `order_id, product_id, qty`.
 
-Slide dùng cùng ý: nhân viên khoá ghép (mã nhân viên, mã phòng ban); tên phòng ban chỉ phụ thuộc mã phòng ban nên tách ra.
+Ví dụ kinh điển cùng ý: nhân viên khoá ghép (mã nhân viên, mã phòng ban); tên phòng ban chỉ phụ thuộc mã phòng ban nên tách ra.
 
 :::pitfall[Giá lúc mua trong `order_item` không vi phạm 2NF]{level=mid}
 **Giá tại thời điểm mua** (`unit_price` trong `order_item`) là một sự thật khác: "đơn 10 đã mua P1 với giá X". Nó phụ thuộc cả khoá, và phải lưu vì giá sản phẩm sẽ đổi. Phân biệt "dữ liệu trùng lặp" với "ảnh chụp lịch sử" là dấu hiệu của người hiểu nghiệp vụ.
@@ -179,9 +179,9 @@ Slide dùng cùng ý: nhân viên khoá ghép (mã nhân viên, mã phòng ban);
 
 `emp_id → zip` và `zip → city, province`, nên `city`, `province` phụ thuộc bắc cầu vào `emp_id`. Đổi tên một thành phố phải sửa mọi nhân viên ở đó. Sửa: tách `zip_code(zip, city, province)`; `employee(emp_id, name, zip)`.
 
-Mẹo nhớ: mỗi cột không khoá mô tả *"the key (1NF), the whole key (2NF), and nothing but the key (3NF)"*. (Slide ghi nhầm tiêu đề phần này là "3NF (First normal form)"; đúng là *Third*.)
+Mẹo nhớ: mỗi cột không khoá mô tả *"the key (1NF), the whole key (2NF), and nothing but the key (3NF)"*.
 
-## 5. BCNF: phần slide chưa nói
+## 5. BCNF: dạng chuẩn hay bị bỏ qua
 
 **Ý chính:** với **mọi** phụ thuộc hàm không tầm thường `X → Y`, X phải là superkey. 3NF còn cho phép ngoại lệ khi Y là thuộc tính khoá; BCNF bỏ ngoại lệ đó.
 
@@ -213,13 +213,13 @@ Thực tế 4NF thường đạt "tự nhiên" nếu mỗi quan hệ n-n có m�
 :::pitfall[Ví dụ 4NF chỉ đúng khi hai tập giá trị độc lập, "mỗi khoá học ứng với một sở thích" là hiểu sai]{level=mid}
 **Chỉ tách khi hai tập thật sự độc lập; nếu giữa chúng có quy tắc nghiệp vụ thì bảng ba cột là một sự thật hợp lệ.**
 
-Slide dẫn bằng câu "mỗi khoá học tương ứng với một sở thích". Nếu hai thứ gắn với nhau thật (học Piano thì sở thích là Âm nhạc), `(student, course, hobby)` **không** được tách. Chỉ vi phạm 4NF khi `student ↠ course` và `student ↠ hobby` **độc lập**. Trước khi tách, hỏi: "giữa hai cột này có quy tắc nghiệp vụ nào không?".
+Ví dụ này hay được dẫn bằng câu "mỗi khoá học tương ứng với một sở thích". Nếu hai thứ gắn với nhau thật (học Piano thì sở thích là Âm nhạc), `(student, course, hobby)` **không** được tách. Chỉ vi phạm 4NF khi `student ↠ course` và `student ↠ hobby` **độc lập**. Trước khi tách, hỏi: "giữa hai cột này có quy tắc nghiệp vụ nào không?".
 :::
 
-::::deep[Ví dụ 4NF trên slide và chỗ định nghĩa slide nói chưa chuẩn]
-- Slide nói "4NF = đạt 3NF + không có phụ thuộc đa giá trị". Theo định nghĩa chính thức, điều kiện tiên quyết là **BCNF**.
-- Cách slide diễn giải phụ thuộc đa trị hơi rối. Điểm mấu chốt là **hai tập giá trị độc lập với nhau** cùng gắn vào một khoá.
-- Ví dụ trên slide cùng cấu trúc với bảng kỹ năng × ngôn ngữ: sinh viên, khoá học và sở thích, trong đó khoá học và sở thích của một sinh viên độc lập, nên tách thành hai bảng.
+::::deep[Ví dụ 4NF sinh viên, khoá học, sở thích và định nghĩa 4NF hay bị nói chưa chuẩn]
+- Hay gặp câu "4NF = đạt 3NF + không có phụ thuộc đa giá trị". Theo định nghĩa chính thức, điều kiện tiên quyết là **BCNF**.
+- Phụ thuộc đa trị hay bị diễn giải rối. Điểm mấu chốt là **hai tập giá trị độc lập với nhau** cùng gắn vào một khoá.
+- Ví dụ này cùng cấu trúc với bảng kỹ năng × ngôn ngữ: sinh viên, khoá học và sở thích, trong đó khoá học và sở thích của một sinh viên độc lập, nên tách thành hai bảng.
 ::::
 
 ## 7. 5NF: phụ thuộc kết nối
@@ -242,8 +242,8 @@ Với quy tắc này, bảng 3 cột là join của `agent_company`, `agent_prod
 **Không có quy tắc vòng (A1 chỉ bán *một số* tổ hợp cụ thể) thì bảng 3 cột đã ở 5NF và không được tách.** Tách ra ba bảng rồi join lại sẽ sinh dòng giả (spurious tuples). 5NF phụ thuộc vào **quy tắc nghiệp vụ**, không nhìn dữ liệu mà biết được.
 :::
 
-::::deep[Ví dụ 5NF trên slide: quy tắc vòng còn thiếu]
-Slide (môn học, giáo viên, kỳ học) tách bảng ba cột thành ba bảng hai cột nhưng **không nêu quy tắc vòng** làm phép tách không mất thông tin. Quy tắc cần có: "nếu giáo viên dạy được môn X, **và** giáo viên dạy trong kỳ K, **và** môn X mở trong kỳ K, **thì** giáo viên dạy X trong kỳ K".
+::::deep[Ví dụ 5NF môn học, giáo viên, kỳ học: quy tắc vòng hay bị bỏ sót]
+Ví dụ hay gặp (môn học, giáo viên, kỳ học) tách bảng ba cột thành ba bảng hai cột nhưng **không nêu quy tắc vòng** làm phép tách không mất thông tin. Quy tắc cần có: "nếu giáo viên dạy được môn X, **và** giáo viên dạy trong kỳ K, **và** môn X mở trong kỳ K, **thì** giáo viên dạy X trong kỳ K".
 
 Có quy tắc này thì tách đúng; không có thì giữ bảng ba cột (xem khối cạm bẫy ngay trên). Với giả định đó, khoá là cả ba cột. Câu hỏi "kỳ sau thầy John chưa biết dạy môn nào thì lưu thế nào?" cho thấy "John dạy được môn X" và "John dạy kỳ 3" là những sự thật riêng, nên tách thành các bảng hai cột.
 ::::
@@ -276,9 +276,9 @@ Chuẩn hoá và phi chuẩn hoá được đặt vào cả quy trình thiết k
 
 ## Bài tập
 
-### Bài 1: Năm câu đố "bảng này ở dạng chuẩn nào?" trên slide
+### Bài 1: Năm câu đố "bảng này ở dạng chuẩn nào?"
 
-Năm câu đố cuối buổi trên slide (bảng dạng hình, mình chép lại bằng lời). Cách làm chung: (1) ô nguyên tử chưa, có nhóm cột lặp không → 1NF; (2) PK có ghép không, có cột chỉ phụ thuộc một phần PK không → 2NF; (3) có chuỗi `PK → X → Y` với X không phải khoá không → 3NF.
+Năm câu đố, bảng được mô tả bằng lời. Cách làm chung: (1) ô nguyên tử chưa, có nhóm cột lặp không → 1NF; (2) PK có ghép không, có cột chỉ phụ thuộc một phần PK không → 2NF; (3) có chuỗi `PK → X → Y` với X không phải khoá không → 3NF.
 
 1. Bảng đăng ký tình nguyện viên `Registration(RegistrationID PK, RegistrationDate, VolunteerID, LastName, FirstName, StreetAddress, City, State, Zip, Phone, Email)`. Dữ liệu mẫu có tình nguyện viên 101 (cùng họ tên, địa chỉ, điện thoại, email) ở hai lượt đăng ký.
 2. Cũng bảng đăng ký, nhưng địa chỉ có một cột gộp "City, State, Zip Code" (ví dụ `Aurora, IL 60505`) và ba cột `ActivityID1`, `ActivityID2`, `ActivityID3`.
@@ -286,7 +286,7 @@ Năm câu đố cuối buổi trên slide (bảng dạng hình, mình chép lạ
 4. `Booking(BookingID, ModelID, ModelLastName, ModelFirstName, ModelTypeID, TypeDescription, HourlyFee)`, PK ghép `(BookingID, ModelID)`: một lượt đặt có thể thuê nhiều người mẫu.
 5. Hai bảng: `Booking(BookingID PK, Date, ClientID FK)` và `Client(ClientID PK, Name, Phone, Email)`.
 
-::::deep[Lời giải Bài 1: năm câu đố trên slide]
+::::deep[Lời giải Bài 1: năm câu đố]
 **Câu 1: đạt 2NF, chưa đạt 3NF.** Mọi ô nguyên tử, PK một cột nên không thể có phụ thuộc một phần. Nhưng `RegistrationID → VolunteerID → LastName, FirstName, StreetAddress, Phone, Email` là bắc cầu: thông tin người tình nguyện bị chép lại mỗi lần đăng ký, đúng như dòng lặp của 101. Còn chuỗi `Zip → City, State`.
 
 Sửa: `Volunteer(VolunteerID PK, LastName, FirstName, StreetAddress, Zip, Phone, Email)`, `Registration(RegistrationID PK, RegistrationDate, VolunteerID FK)`. Tách tiếp `ZipCode(Zip, City, State)` hay không là cân nhắc: đúng 3NF thì tách, nhưng nhiều hệ thống giữ City/State vì mã bưu chính ngoài đời không ánh xạ sạch một-một với thành phố.
@@ -312,7 +312,7 @@ Sửa: tách `City`, `State`, `Zip` thành ba cột; đưa hoạt động ra `Re
 
 ### Bài 2 (luyện thêm): năm bảng tự soạn, phủ cả BCNF và 4NF
 
-Năm câu đố trên slide chỉ dừng ở 3NF; năm bảng dưới đây luyện thêm các dạng chuẩn cao hơn.
+Năm câu đố ở Bài 1 chỉ dừng ở 3NF; năm bảng dưới đây luyện thêm các dạng chuẩn cao hơn.
 
 - **(a)** `course(course_id PK, title, tags)` với `tags = 'java,spring,backend'`.
 - **(b)** `enrollment(student_id, course_id, enrolled_at, course_title)`, PK `(student_id, course_id)`.
@@ -450,7 +450,3 @@ Bài học thực tế: tách bảng ba chiều thành ba bảng hai chiều ch�
 | source of truth | /sɔːs əv truːθ/ | nguồn dữ liệu gốc | "The orders table is the source of truth; the counter is just a cache." |
 | expand–contract migration | /ɪkˈspænd ˈkɒntrækt/ | đổi schema kiểu mở rộng rồi thu hẹp, không downtime | "I'd split the table with an expand–contract migration so every step can be rolled back." |
 | lossless decomposition | /ˈlɒsləs ˌdiːkɒmpəˈzɪʃn/ | tách bảng không mất thông tin | "A normal-form decomposition must be lossless: joining the pieces gives back exactly the original rows." |
-
----
-
-*Ghi chép dựa trên khoá Fundamentals of Backend (Ronin Engineer), viết lại theo cách hiểu của mình.*

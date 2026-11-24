@@ -102,7 +102,7 @@ An object has three things:
 
 - **State**: fields. An animal has a name, an age, a weight.
 - **Behavior**: methods. An animal eats, makes sounds, sleeps.
-- **Identity**: two dogs with the same name and age are still two different objects. The slides skip this, but it is exactly why `==` and `equals` differ.
+- **Identity**: two dogs with the same name and age are still two different objects. This point is often skipped, but it is exactly why `==` and `equals` differ.
 
 One mold can produce millions of buns; one class can create as many objects as you like.
 
@@ -117,7 +117,7 @@ class Animal {
 }
 ```
 
-The slides say "everything in Java lives inside a class". More precisely, all code lives inside a **type**: a class, interface, enum or record. Since Java 25, compact source files let you write `void main()` without declaring a class, but the compiler still generates one behind the scenes.
+You often hear "everything in Java lives inside a class". More precisely, all code lives inside a **type**: a class, interface, enum or record. Since Java 25, compact source files let you write `void main()` without declaring a class, but the compiler still generates one behind the scenes.
 
 ### Constructors
 
@@ -178,7 +178,7 @@ flowchart TB
 - A static method can't touch instance fields.
 - Static members take access modifiers like any other member.
 
-The slides increment `Animal.count++` from outside after each `new`: easy to forget, and it leaks an internal detail. Let the class count itself in the constructor:
+A common approach increments `Animal.count++` from outside after each `new`: easy to forget, and it leaks an internal detail. Let the class count itself in the constructor:
 
 ```java
 class Animal {
@@ -201,7 +201,7 @@ class Animal {
 - Stateless utilities (`Math.max`, `List.of`, `Integer.parseInt`), constants (`static final`) and factory methods (methods that create objects instead of a bare `new`, e.g. `Order.create(...)`) are good static candidates.
 :::
 
-The slides' example is `static double perimeter(Circle c)`, which takes a circle as a parameter. It works, but the object-oriented version lets the circle compute its own: `circle.perimeter()`, which is what encapsulation in [part 3](/en/posts/ke-thua-dong-goi-va-da-hinh) is about. Also prefer `Math.PI` over `3.14`.
+A common example is `static double perimeter(Circle c)`, which takes a circle as a parameter. It works, but the object-oriented version lets the circle compute its own: `circle.perimeter()`, which is what encapsulation in [part 3](/en/posts/ke-thua-dong-goi-va-da-hinh) is about. Also prefer `Math.PI` over `3.14`.
 
 :::pitfall[Mutable static state is a global variable in disguise]{level=mid}
 Mutable static state (`static Map cache`) is a global variable: hard to test (you can't mock it, and data leaks between tests), not thread-safe, and a memory leak if it keeps growing. In Spring, let the container manage singleton beans instead of using statics.
@@ -231,7 +231,7 @@ public class App {
 ```
 
 - Classes in the same package use each other without importing. `java.lang` (`String`, `Math`...) is always imported.
-- Package names: lowercase, reversed domain (`com.company.project.module`). The slides use a capitalized `Shape` package, which breaks the convention.
+- Package names: lowercase, reversed domain (`com.company.project.module`). A capitalized `Shape` package breaks the convention.
 
 ::::deep[File rules and `import static`]
 - The `package` statement must be the first statement in the file (only comments may come before it). Each file belongs to exactly one package.
@@ -255,7 +255,7 @@ Your package layout expresses the architecture. Packaging by feature (`order`, `
 | `public` | ✓ | ✓ | ✓ | ✓ |
 
 - A top-level class can only be `public` or package-private; nested classes (classes declared inside another class) can use all four.
-- A `private` method can only be called from inside the class that declares it. (The method slide says "the class that defines the *attribute*", a copy-paste slip from the attribute slide.)
+- A `private` method can only be called from inside the class that declares it.
 - Changing something `public` raises backward-compatibility concerns.
 - Since Java 9, the module system (`module-info.java`) adds another layer: a `public` class in a package that isn't `exports`-ed is still invisible to other modules.
 
@@ -265,7 +265,7 @@ Your package layout expresses the architecture. Packaging by feature (`order`, `
 
 ## Exercises
 
-Each prompt is a short paraphrase. All solutions were run on JDK 21.
+All solutions were run on JDK 21.
 
 ### 1. A `Circle` class with a radius, perimeter and area
 
@@ -371,7 +371,7 @@ The exercise asks for setters on every field, but I still put validation inside 
 
 ### 3. Lab 04: an `Employee` class encapsulated in a `model` package
 
-**Task (paraphrased):** create a `lab04` package with two sub-packages: `model` holds an `Employee` class, the other holds `main`. `Employee` has `private` fields for name, age, department, salary and company; a constructor taking 4 arguments (no company), getters/setters, a method that prints the employee, and a method that raises the salary by 15% when the input is valid. In `main`, create two employees, print them, raise their salaries and print them again. Alongside it comes an access-modifier experiment: from another package, access a `private`, default, `protected` and `public` field in turn and see which lines compile.
+**Task:** create a `lab04` package with two sub-packages: `model` holds an `Employee` class, the other holds `main`. `Employee` has `private` fields for name, age, department, salary and company; a constructor taking 4 arguments (no company), getters/setters, a method that prints the employee, and a method that raises the salary by 15% when the input is valid. In `main`, create two employees, print them, raise their salaries and print them again. Alongside it comes an access-modifier experiment: from another package, access a `private`, default, `protected` and `public` field in turn and see which lines compile.
 
 Result of the access-modifier experiment, from `Main` in package `lab04.app` (a different package, not a subclass) accessing the fields of an `Employee` that declares all four levels:
 
@@ -617,7 +617,3 @@ Why: the initialization chain must take exactly one path up to `Object`. A const
 - "**Mutable static state is a global variable in disguise**; in Spring I'd use a singleton bean instead."
 - "Within the same package, **`protected` behaves like package-private**, which surprises a lot of people."
 - "Packages are **namespaces**; packaging by feature lets me keep most classes package-private."
-
----
-
-Notes based on the Fundamentals of Backend course (Ronin Engineer) and the Hỏi Dân IT Java Core material, plus my own research, rewritten in my own words. The slides' reference book is Y. Daniel Liang, *Introduction to Java Programming and Data Structures* (11th edition); many of their diagrams come from it.
