@@ -1,10 +1,13 @@
 package com.vinhnq.api.user.application;
 
+import com.vinhnq.api.rbac.application.RoleService;
+import com.vinhnq.api.rbac.domain.Actor;
+import com.vinhnq.api.rbac.domain.RoleDefinition;
+import com.vinhnq.api.rbac.domain.SystemRole;
 import com.vinhnq.api.shared.config.AppProperties;
 import com.vinhnq.api.user.domain.AppUser;
 import com.vinhnq.api.user.domain.GoogleProfile;
 import com.vinhnq.api.user.domain.OwnerEmails;
-import com.vinhnq.api.user.domain.Role;
 import com.vinhnq.api.user.domain.UserNotFoundException;
 import com.vinhnq.api.user.persistence.UserRepository;
 import java.util.Collection;
@@ -20,10 +23,13 @@ public class UserService {
 
 	private final UserRepository users;
 
+	private final RoleService roles;
+
 	private final OwnerEmails owners;
 
-	UserService(UserRepository users, AppProperties app) {
+	UserService(UserRepository users, RoleService roles, AppProperties app) {
 		this.users = users;
+		this.roles = roles;
 		this.owners = new OwnerEmails(app.ownerEmails());
 	}
 
@@ -38,10 +44,10 @@ public class UserService {
 		return owners.isOwner(verifiedEmail);
 	}
 
-	/** OWNER_EMAILS bootstrap, re-applied on every login with a proven email. */
+	/** OWNER_EMAILS bootstrap, re-applied on every login with a proven email. The only way to become OWNER. */
 	@Transactional
 	public AppUser promoteIfOwner(AppUser user, String verifiedEmail) {
-		return owners.isOwner(verifiedEmail) ? raiseRole(user, Role.OWNER) : user;
+		return owners.isOwner(verifiedEmail) ? raiseRole(user, roles.require(SystemRole.OWNER)) : user;
 	}
 
 	/** Password sign-up before verification: a MEMBER without Google identity. */
@@ -67,14 +73,20 @@ public class UserService {
 		users.rename(user.id(), name);
 	}
 
-	/** Raises the user's role to {@code role} if it is higher; never downgrades. */
+	/** Gives the user {@code role} if it ranks higher than their current one; never downgrades. */
 	@Transactional
-	public AppUser raiseRole(AppUser user, Role role) {
-		if (!role.outranks(user.role())) {
+	public AppUser raiseRole(AppUser user, RoleDefinition role) {
+		if (role.rank() <= user.role().rank()) {
 			return user;
 		}
-		users.updateRole(user.id(), role);
+		users.updateRole(user.id(), role.id());
 		return users.findById(user.id()).orElseThrow();
+	}
+
+	/** The user as an RBAC actor: their role and its permissions. */
+	@Transactional(readOnly = true)
+	public Actor actorOf(AppUser user) {
+		return new Actor(user.id(), user.role(), roles.permissionsOf(user.role().id()));
 	}
 
 	@Transactional(readOnly = true)

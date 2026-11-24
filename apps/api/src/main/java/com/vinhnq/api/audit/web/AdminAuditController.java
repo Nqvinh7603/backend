@@ -6,6 +6,7 @@ import com.vinhnq.api.audit.domain.AuditEntry;
 import com.vinhnq.api.shared.domain.PageResult;
 import jakarta.validation.constraints.Min;
 import java.time.Instant;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -20,6 +21,7 @@ class AdminAuditController {
 	}
 
 	@GetMapping("/api/admin/audit")
+	@PreAuthorize("hasAuthority('PERM_audit.read')")
 	PageResult<AuditResponse> page(@RequestParam(defaultValue = "0") @Min(0) int page) {
 		return audit.page(page).map(AuditResponse::from);
 	}

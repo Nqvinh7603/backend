@@ -15,7 +15,8 @@ import org.springframework.security.core.context.SecurityContextHolderStrategy;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Per request (one primary-key lookup): sets {@code ROLE_<role>} from the database and drops the session of users
+ * Per request (one query): sets {@code ROLE_<role>} and {@code PERM_<permission>} authorities from the database
+ * and drops the session of users
  * who were disabled or deleted, so role and status changes apply on the next request. Any other authentication
  * type (e.g. a pre-upgrade Google token) is signed out and the user logs in again.
  */
@@ -47,7 +48,8 @@ final class AccountStatusFilter extends OncePerRequestFilter {
 		Optional<AccountLookup.Account> account = accounts.find(userId);
 		if (account.isPresent() && account.get().active()) {
 			SecurityContext context = contexts.createEmptyContext();
-			context.setAuthentication(SessionAuthentication.of(userId, account.get().role()));
+			context.setAuthentication(SessionAuthentication.of(userId, account.get().role(),
+					account.get().permissions()));
 			contexts.setContext(context);
 		}
 		else {

@@ -7,9 +7,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.vinhnq.api.IntegrationTestSupport;
 import com.vinhnq.api.invite.application.InviteService;
 import com.vinhnq.api.invite.domain.CreatedInvite;
+import com.vinhnq.api.rbac.domain.SystemRole;
 import com.vinhnq.api.settings.domain.SignupMode;
 import com.vinhnq.api.user.domain.AppUser;
-import com.vinhnq.api.user.domain.Role;
 import com.vinhnq.api.user.domain.UserStatus;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -83,7 +83,7 @@ class LoginRedirectTest extends IntegrationTestSupport {
 
 	@Test
 	void givenInviteInSession_whenWrongGoogleAccount_thenRedirectBackToInviteWithEmailMismatch() throws Exception {
-		CreatedInvite invite = invites.create(existingUser(Role.ADMIN), uniqueEmail(), Role.MEMBER);
+		CreatedInvite invite = invites.create(existingUser(SystemRole.ADMIN), uniqueEmail(), "MEMBER");
 		MockHttpSession session = new MockHttpSession();
 		session.setAttribute(AuthController.INVITE_TOKEN_ATTRIBUTE, invite.token().value());
 
@@ -96,7 +96,7 @@ class LoginRedirectTest extends IntegrationTestSupport {
 	@Test
 	void givenInviteInSession_whenMatchingGoogleAccount_thenRedirectHomeWithRole() throws Exception {
 		String email = uniqueEmail();
-		CreatedInvite invite = invites.create(existingUser(Role.ADMIN), email, Role.EDITOR);
+		CreatedInvite invite = invites.create(existingUser(SystemRole.ADMIN), email, "EDITOR");
 		MockHttpSession session = new MockHttpSession();
 		session.setAttribute(AuthController.INVITE_TOKEN_ATTRIBUTE, invite.token().value());
 		String sub = UUID.randomUUID().toString();
@@ -104,7 +104,7 @@ class LoginRedirectTest extends IntegrationTestSupport {
 		String redirect = handle(googleLogin(sub, email, true), session);
 
 		assertThat(redirect).isEqualTo("http://localhost:3000/");
-		assertThat(users.requireBySub(sub).role()).isEqualTo(Role.EDITOR);
+		assertThat(users.requireBySub(sub).role().key()).isEqualTo("EDITOR");
 		assertThat(session.getAttribute(AuthController.INVITE_TOKEN_ATTRIBUTE)).isNull();
 	}
 

@@ -7,7 +7,8 @@ import com.vinhnq.api.invite.application.InviteService;
 import com.vinhnq.api.mail.domain.MailLocale;
 import com.vinhnq.api.mail.domain.MailMessage;
 import com.vinhnq.api.mail.domain.MailTemplates;
-import com.vinhnq.api.user.domain.Role;
+import com.vinhnq.api.rbac.application.RoleService;
+import com.vinhnq.api.rbac.domain.SystemRole;
 import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
@@ -28,6 +29,9 @@ class MailOutboxTest extends IntegrationTestSupport {
 
 	@Autowired
 	TransactionTemplate tx;
+
+	@Autowired
+	RoleService roles;
 
 	@BeforeEach
 	void drainOthers() {
@@ -129,12 +133,12 @@ class MailOutboxTest extends IntegrationTestSupport {
 	@Test
 	void givenInviteCreated_whenDispatching_thenInviteeGetsLinkInRequestedLanguage() {
 		String email = uniqueEmail();
-		var created = invites.create(existingUser(Role.ADMIN), email, Role.EDITOR, MailLocale.EN);
+		var created = invites.create(existingUser(SystemRole.ADMIN), email, roles.require(SystemRole.EDITOR), MailLocale.EN);
 
 		var sent = lastMailTo(email);
 
 		assertThat(sent.subject()).isEqualTo("You're invited to Sổ ôn Backend");
-		assertThat(sent.text()).contains(created.link()).contains("EDITOR");
+		assertThat(sent.text()).contains(created.link()).contains("as Editor");
 	}
 
 	@Test

@@ -4,12 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 
 import com.vinhnq.api.mail.application.OutboxDispatcher;
+import com.vinhnq.api.rbac.domain.SystemRole;
 import com.vinhnq.api.settings.domain.SignupMode;
 import com.vinhnq.api.shared.security.SessionAuthentication;
 import com.vinhnq.api.user.application.UserService;
 import com.vinhnq.api.user.domain.AppUser;
 import com.vinhnq.api.user.domain.GoogleProfile;
-import com.vinhnq.api.user.domain.Role;
 import com.vinhnq.api.user.domain.UserStatus;
 import jakarta.servlet.http.Cookie;
 import java.util.Arrays;
@@ -60,14 +60,14 @@ public abstract class IntegrationTestSupport {
 		return users.upsert(google(UUID.randomUUID() + "@example.com"));
 	}
 
-	protected AppUser existingUser(Role role) {
+	protected AppUser existingUser(SystemRole role) {
 		AppUser user = existingUser();
 		setRole(user.id(), role);
 		return users.requireBySub(user.googleSub());
 	}
 
-	protected void setRole(long userId, Role role) {
-		jdbc.update("update app_user set role = ? where id = ?", role.name(), userId);
+	protected void setRole(long userId, SystemRole role) {
+		jdbc.update("update app_user set role_id = (select id from role where key = ?) where id = ?", role.key(), userId);
 	}
 
 	protected void setStatus(long userId, UserStatus status) {

@@ -10,10 +10,10 @@ import com.vinhnq.api.auth.domain.SignInResult;
 import com.vinhnq.api.invite.application.InviteService;
 import com.vinhnq.api.invite.domain.CreatedInvite;
 import com.vinhnq.api.invite.domain.InviteStatus;
+import com.vinhnq.api.rbac.domain.SystemRole;
 import com.vinhnq.api.settings.domain.SignupMode;
 import com.vinhnq.api.user.domain.AppUser;
 import com.vinhnq.api.user.domain.GoogleProfile;
-import com.vinhnq.api.user.domain.Role;
 import com.vinhnq.api.user.domain.UserStatus;
 import java.time.Instant;
 import java.util.UUID;
@@ -34,16 +34,16 @@ class SignInServiceTest extends IntegrationTestSupport {
 	void givenOwnerEmailInOtherCase_whenFirstLogin_thenUserIsOwner() {
 		AppUser user = signedIn(signIn.signIn(google("Owner@Example.COM"), null));
 
-		assertThat(user.role()).isEqualTo(Role.OWNER);
+		assertThat(user.role().key()).isEqualTo("OWNER");
 	}
 
 	@Test
 	void givenOwnerWasDemotedInDatabase_whenLoggingInAgain_thenOwnerIsReasserted() {
 		GoogleProfile owner = google("second.owner@example.com");
 		AppUser first = signedIn(signIn.signIn(owner, null));
-		setRole(first.id(), Role.MEMBER);
+		setRole(first.id(), SystemRole.MEMBER);
 
-		assertThat(signedIn(signIn.signIn(owner, null)).role()).isEqualTo(Role.OWNER);
+		assertThat(signedIn(signIn.signIn(owner, null)).role().key()).isEqualTo("OWNER");
 	}
 
 	@Test
@@ -51,7 +51,7 @@ class SignInServiceTest extends IntegrationTestSupport {
 		GoogleProfile unverified = new GoogleProfile(UUID.randomUUID().toString(), "third.owner@example.com", "X",
 				null, false);
 
-		assertThat(signedIn(signIn.signIn(unverified, null)).role()).isEqualTo(Role.MEMBER);
+		assertThat(signedIn(signIn.signIn(unverified, null)).role().key()).isEqualTo("MEMBER");
 	}
 
 	// --- signup mode
@@ -60,7 +60,7 @@ class SignInServiceTest extends IntegrationTestSupport {
 	void givenOpenSignup_whenUnknownEmailLogsIn_thenMemberIsCreated() {
 		AppUser user = signedIn(signIn.signIn(google(uniqueEmail()), null));
 
-		assertThat(user.role()).isEqualTo(Role.MEMBER);
+		assertThat(user.role().key()).isEqualTo("MEMBER");
 		assertThat(user.status()).isEqualTo(UserStatus.ACTIVE);
 	}
 
@@ -86,11 +86,11 @@ class SignInServiceTest extends IntegrationTestSupport {
 	void givenInviteOnlyAndPendingInviteForEmail_whenLoggingInWithoutLink_thenInviteIsUsed() {
 		setSignupMode(SignupMode.INVITE_ONLY);
 		String email = uniqueEmail();
-		CreatedInvite invite = invites.create(existingUser(Role.ADMIN), email, Role.EDITOR);
+		CreatedInvite invite = invites.create(existingUser(SystemRole.ADMIN), email, "EDITOR");
 
 		AppUser user = signedIn(signIn.signIn(google(email), null));
 
-		assertThat(user.role()).isEqualTo(Role.EDITOR);
+		assertThat(user.role().key()).isEqualTo("EDITOR");
 		assertThat(statusOf(invite)).isEqualTo(InviteStatus.ACCEPTED);
 	}
 
@@ -109,11 +109,11 @@ class SignInServiceTest extends IntegrationTestSupport {
 	void givenInviteLink_whenGoogleEmailMatches_thenUserGetsRoleAndInviteIsAccepted() {
 		setSignupMode(SignupMode.INVITE_ONLY);
 		String email = uniqueEmail();
-		CreatedInvite invite = invites.create(existingUser(Role.OWNER), email, Role.ADMIN);
+		CreatedInvite invite = invites.create(existingUser(SystemRole.OWNER), email, "ADMIN");
 
 		AppUser user = signedIn(signIn.signIn(google(email.toUpperCase()), invite.token().value()));
 
-		assertThat(user.role()).isEqualTo(Role.ADMIN);
+		assertThat(user.role().key()).isEqualTo("ADMIN");
 		assertThat(statusOf(invite)).isEqualTo(InviteStatus.ACCEPTED);
 		assertThat(invites.list(InviteStatus.ACCEPTED)).anySatisfy(i -> {
 			assertThat(i.invite().id()).isEqualTo(invite.invite().id());
@@ -125,7 +125,7 @@ class SignInServiceTest extends IntegrationTestSupport {
 	@Test
 	void givenInviteLink_whenGoogleEmailDiffers_thenRejectedAndNoUserCreated() {
 		setSignupMode(SignupMode.INVITE_ONLY);
-		CreatedInvite invite = invites.create(existingUser(Role.ADMIN), uniqueEmail(), Role.MEMBER);
+		CreatedInvite invite = invites.create(existingUser(SystemRole.ADMIN), uniqueEmail(), "MEMBER");
 		GoogleProfile someoneElse = google(uniqueEmail());
 
 		SignInResult result = signIn.signIn(someoneElse, invite.token().value());
@@ -139,7 +139,7 @@ class SignInServiceTest extends IntegrationTestSupport {
 	@Test
 	void givenInviteLink_whenGoogleEmailNotVerified_thenTreatedAsMismatch() {
 		String email = uniqueEmail();
-		CreatedInvite invite = invites.create(existingUser(Role.ADMIN), email, Role.MEMBER);
+		CreatedInvite invite = invites.create(existingUser(SystemRole.ADMIN), email, "MEMBER");
 		GoogleProfile unverified = new GoogleProfile(UUID.randomUUID().toString(), email, "X", null, false);
 
 		assertThat(rejection(signIn.signIn(unverified, invite.token().value()))).isEqualTo(Reason.EMAIL_MISMATCH);
@@ -148,7 +148,7 @@ class SignInServiceTest extends IntegrationTestSupport {
 	@Test
 	void givenExpiredInvite_whenUsed_thenRejectedAsInvalid() {
 		String email = uniqueEmail();
-		CreatedInvite invite = invites.create(existingUser(Role.ADMIN), email, Role.MEMBER);
+		CreatedInvite invite = invites.create(existingUser(SystemRole.ADMIN), email, "MEMBER");
 		jdbc.update("update invite set expires_at = now() - interval '1 minute' where id = ?", invite.invite().id());
 
 		assertThat(rejection(signIn.signIn(google(email), invite.token().value()))).isEqualTo(Reason.INVITE_INVALID);
@@ -157,8 +157,8 @@ class SignInServiceTest extends IntegrationTestSupport {
 	@Test
 	void givenRevokedInvite_whenUsed_thenRejectedAsInvalid() {
 		String email = uniqueEmail();
-		AppUser admin = existingUser(Role.ADMIN);
-		CreatedInvite invite = invites.create(admin, email, Role.MEMBER);
+		AppUser admin = existingUser(SystemRole.ADMIN);
+		CreatedInvite invite = invites.create(admin, email, "MEMBER");
 		invites.revoke(admin, invite.invite().id());
 
 		assertThat(rejection(signIn.signIn(google(email), invite.token().value()))).isEqualTo(Reason.INVITE_INVALID);
@@ -167,7 +167,7 @@ class SignInServiceTest extends IntegrationTestSupport {
 	@Test
 	void givenAlreadyUsedInvite_whenUsedAgain_thenRejectedAsInvalid() {
 		String email = uniqueEmail();
-		CreatedInvite invite = invites.create(existingUser(Role.ADMIN), email, Role.MEMBER);
+		CreatedInvite invite = invites.create(existingUser(SystemRole.ADMIN), email, "MEMBER");
 		GoogleProfile invitee = google(email);
 		signedIn(signIn.signIn(invitee, invite.token().value()));
 
@@ -177,12 +177,12 @@ class SignInServiceTest extends IntegrationTestSupport {
 	@Test
 	void givenAdminUser_whenAcceptingMemberInvite_thenRoleIsNotDowngraded() {
 		String email = uniqueEmail();
-		CreatedInvite invite = invites.create(existingUser(Role.OWNER), email, Role.MEMBER);
+		CreatedInvite invite = invites.create(existingUser(SystemRole.OWNER), email, "MEMBER");
 		GoogleProfile invitee = google(email);
 		AppUser user = users.upsert(invitee);
-		setRole(user.id(), Role.ADMIN);
+		setRole(user.id(), SystemRole.ADMIN);
 
-		assertThat(signedIn(signIn.signIn(invitee, invite.token().value())).role()).isEqualTo(Role.ADMIN);
+		assertThat(signedIn(signIn.signIn(invitee, invite.token().value())).role().key()).isEqualTo("ADMIN");
 		assertThat(statusOf(invite)).isEqualTo(InviteStatus.ACCEPTED);
 	}
 

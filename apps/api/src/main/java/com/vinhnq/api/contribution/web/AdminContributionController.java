@@ -15,6 +15,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.UUID;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -27,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 /** EDITOR, ADMIN or OWNER (SecurityConfig). */
 @RestController
 @RequestMapping("/api/admin/contributions")
+@PreAuthorize("hasAuthority('PERM_contributions.review')")
 class AdminContributionController {
 
 	private static final int PAGE_SIZE = 20;

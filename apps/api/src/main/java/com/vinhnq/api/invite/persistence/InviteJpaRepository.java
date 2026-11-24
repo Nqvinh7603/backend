@@ -13,13 +13,13 @@ interface InviteJpaRepository extends Repository<InviteEntity, UUID> {
 
 	Optional<InviteEntity> findById(UUID id);
 
-	@Query(nativeQuery = true, value = "select * from invite where token_hash = :tokenHash")
+	@Query("select i from InviteEntity i where i.tokenHash = :tokenHash")
 	Optional<InviteEntity> findByTokenHash(String tokenHash);
 
-	@Query(nativeQuery = true, value = """
-			select * from invite
-			where email = :email and accepted_at is null and revoked_at is null
-			order by created_at desc
+	@Query("""
+			select i from InviteEntity i
+			where i.email = :email and i.acceptedAt is null and i.revokedAt is null
+			order by i.createdAt desc
 			""")
 	List<InviteEntity> findOpenByEmail(String email);
 
@@ -41,10 +41,10 @@ interface InviteJpaRepository extends Repository<InviteEntity, UUID> {
 
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query(nativeQuery = true, value = """
-			insert into invite (id, email, role, token_hash, invited_by, created_at, expires_at)
-			values (:id, :email, :role, :tokenHash, :invitedBy, now(), :expiresAt)
+			insert into invite (id, email, role_id, token_hash, invited_by, created_at, expires_at)
+			values (:id, :email, :roleId, :tokenHash, :invitedBy, now(), :expiresAt)
 			""")
-	int insert(UUID id, String email, String role, String tokenHash, long invitedBy, Instant expiresAt);
+	int insert(UUID id, String email, long roleId, String tokenHash, long invitedBy, Instant expiresAt);
 
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query(nativeQuery = true, value = """

@@ -5,12 +5,12 @@ import com.vinhnq.api.credentials.application.PasswordAccountService;
 import com.vinhnq.api.credentials.domain.LoginOutcome;
 import com.vinhnq.api.credentials.domain.VerifyOutcome;
 import com.vinhnq.api.mail.domain.MailLocale;
+import com.vinhnq.api.rbac.domain.RoleSummary;
 import com.vinhnq.api.shared.config.AppProperties;
 import com.vinhnq.api.shared.security.AuthPaths;
 import com.vinhnq.api.shared.security.ClientIp;
 import com.vinhnq.api.shared.security.SessionSignIn;
 import com.vinhnq.api.user.domain.AppUser;
-import com.vinhnq.api.user.domain.Role;
 import com.vinhnq.api.user.domain.UserStatus;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -69,7 +69,7 @@ class PasswordAuthController {
 			HttpServletResponse response) {
 		String target = switch (credentials.verify(token)) {
 			case VerifyOutcome.Verified verified -> {
-				sessions.signIn(verified.user().id(), verified.user().role().name(), request, response);
+				sessions.signIn(verified.user().id(), verified.user().role().key(), request, response);
 				yield "/?login=verified";
 			}
 			case VerifyOutcome.Disabled disabled -> "/?login=disabled";
@@ -91,7 +91,7 @@ class PasswordAuthController {
 		return switch (accounts.login(body.email(), body.password(), ClientIp.of(request))) {
 			case LoginOutcome.Success success -> {
 				AppUser user = success.user();
-				sessions.signIn(user.id(), user.role().name(), request, response);
+				sessions.signIn(user.id(), user.role().key(), request, response);
 				yield ResponseEntity.ok(Map.of("user", LoginUser.from(user)));
 			}
 			case LoginOutcome.InvalidCredentials invalid -> ResponseEntity.status(HttpStatus.UNAUTHORIZED)
@@ -132,7 +132,7 @@ class PasswordAuthController {
 	record ResetRequest(@NotBlank @Size(max = 100) String token, @NotNull @Size(max = 200) String password) {
 	}
 
-	record LoginUser(long id, String email, String name, String avatarUrl, Role role, UserStatus status,
+	record LoginUser(long id, String email, String name, String avatarUrl, RoleSummary role, UserStatus status,
 			boolean hasPassword, boolean hasGoogle) {
 
 		static LoginUser from(AppUser u) {

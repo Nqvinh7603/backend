@@ -1,7 +1,7 @@
 package com.vinhnq.api.user.persistence;
 
+import com.vinhnq.api.rbac.domain.RoleSummary;
 import com.vinhnq.api.user.domain.AppUser;
-import com.vinhnq.api.user.domain.Role;
 import com.vinhnq.api.user.domain.UserStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -32,8 +32,17 @@ class AppUserEntity {
 	@Column(name = "avatar_url")
 	private String avatarUrl;
 
-	@Enumerated(EnumType.STRING)
-	private Role role;
+	@Column(name = "role_id")
+	private long roleId;
+
+	@Formula("(select r.key from role r where r.id = role_id)")
+	private String roleKey;
+
+	@Formula("(select r.name from role r where r.id = role_id)")
+	private String roleName;
+
+	@Formula("(select r.rank from role r where r.id = role_id)")
+	private int roleRank;
 
 	@Enumerated(EnumType.STRING)
 	private UserStatus status;
@@ -51,7 +60,8 @@ class AppUserEntity {
 	}
 
 	AppUser toDomain() {
-		return new AppUser(id, googleSub, email, name, avatarUrl, role, status, createdAt, lastLoginAt, hasPassword);
+		return new AppUser(id, googleSub, email, name, avatarUrl, new RoleSummary(roleId, roleKey, roleName, roleRank),
+				status, createdAt, lastLoginAt, hasPassword);
 	}
 
 }

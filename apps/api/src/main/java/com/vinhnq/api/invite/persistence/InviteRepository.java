@@ -4,7 +4,6 @@ import com.vinhnq.api.invite.domain.Invite;
 import com.vinhnq.api.invite.domain.InviteListItem;
 import com.vinhnq.api.invite.domain.InviteStatus;
 import com.vinhnq.api.invite.domain.InviteToken;
-import com.vinhnq.api.user.domain.Role;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
@@ -24,9 +23,9 @@ public class InviteRepository {
 		this.jpa = jpa;
 	}
 
-	public Invite insert(String email, Role role, InviteToken token, long invitedBy, Instant expiresAt) {
+	public Invite insert(String email, long roleId, InviteToken token, long invitedBy, Instant expiresAt) {
 		UUID id = UUID.randomUUID();
-		jpa.insert(id, email, role.name(), token.hash(), invitedBy, expiresAt);
+		jpa.insert(id, email, roleId, token.hash(), invitedBy, expiresAt);
 		return findById(id).orElseThrow();
 	}
 

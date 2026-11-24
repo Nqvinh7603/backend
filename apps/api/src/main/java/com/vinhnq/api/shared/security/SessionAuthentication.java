@@ -1,8 +1,11 @@
 package com.vinhnq.api.shared.security;
 
 import java.io.Serial;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 /**
@@ -16,15 +19,26 @@ public final class SessionAuthentication extends AbstractAuthenticationToken {
 
 	private final SessionUser user;
 
-	private SessionAuthentication(SessionUser user, String role) {
-		super(List.of(new SimpleGrantedAuthority("ROLE_" + role)));
+	private SessionAuthentication(SessionUser user, List<GrantedAuthority> authorities) {
+		super(authorities);
 		this.user = user;
 		setAuthenticated(true);
 	}
 
-	/** @param role role name without the {@code ROLE_} prefix */
+	/** @param role role key without the {@code ROLE_} prefix */
 	public static SessionAuthentication of(long userId, String role) {
-		return new SessionAuthentication(new SessionUser(userId), role);
+		return of(userId, role, Set.of());
+	}
+
+	/**
+	 * Authorities are {@code ROLE_<role>} plus {@code PERM_<permission>} for each permission of the role.
+	 * @param permissions permission keys without the {@code PERM_} prefix
+	 */
+	public static SessionAuthentication of(long userId, String role, Set<String> permissions) {
+		List<GrantedAuthority> authorities = new ArrayList<>();
+		authorities.add(new SimpleGrantedAuthority("ROLE_" + role));
+		permissions.stream().sorted().forEach(p -> authorities.add(new SimpleGrantedAuthority("PERM_" + p)));
+		return new SessionAuthentication(new SessionUser(userId), authorities);
 	}
 
 	public static String principalName(long userId) {

@@ -1,15 +1,16 @@
 package com.vinhnq.api.user.persistence;
 
 import com.vinhnq.api.shared.domain.PageResult;
+import com.vinhnq.api.shared.security.AccountLookup.Account;
 import com.vinhnq.api.user.domain.AppUser;
 import com.vinhnq.api.user.domain.GoogleProfile;
-import com.vinhnq.api.user.domain.Role;
 import com.vinhnq.api.user.domain.UserSearch;
 import com.vinhnq.api.user.domain.UserStatus;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -70,8 +71,17 @@ public class UserRepository {
 		return jpa.existsActiveWithEmail(email.toLowerCase(Locale.ROOT));
 	}
 
-	public void updateRole(long id, Role role) {
-		jpa.updateRole(id, role.name());
+	public void updateRole(long id, long roleId) {
+		jpa.updateRole(id, roleId);
+	}
+
+	/** Status, role key and permission keys of a user, in one query; empty if the user is gone. */
+	public Optional<Account> findAccount(long id) {
+		return jpa.findAccount(id).stream().findFirst().map(row -> {
+			String permissions = (String) row[2];
+			Set<String> keys = permissions.isEmpty() ? Set.of() : Set.of(permissions.split(","));
+			return new Account((String) row[1], keys, UserStatus.ACTIVE.name().equals(row[0]));
+		});
 	}
 
 	public void updateStatus(long id, UserStatus status) {
@@ -79,7 +89,7 @@ public class UserRepository {
 	}
 
 	public PageResult<AppUser> search(UserSearch search) {
-		Page<AppUserEntity> page = jpa.search(likePattern(search.query()), search.role(), search.status(),
+		Page<AppUserEntity> page = jpa.search(likePattern(search.query()), search.roleKey(), search.status(),
 				PageRequest.of(search.page(), search.size(), RECENT_LOGIN_FIRST));
 		return new PageResult<>(page.map(AppUserEntity::toDomain).getContent(), search.page(), search.size(),
 				page.getTotalElements());

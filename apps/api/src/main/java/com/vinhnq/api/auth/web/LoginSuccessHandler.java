@@ -42,7 +42,7 @@ class LoginSuccessHandler implements AuthenticationSuccessHandler {
 				takeInviteToken(request));
 		switch (result) {
 			case SignInResult.SignedIn signedIn -> {
-				sessions.signIn(signedIn.user().id(), signedIn.user().role().name(), request, response);
+				sessions.signIn(signedIn.user().id(), signedIn.user().role().key(), request, response);
 				response.sendRedirect(app.baseUrl() + "/");
 			}
 			case Rejected rejected -> {
