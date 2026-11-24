@@ -1,6 +1,7 @@
 package com.vinhnq.api.progress.web;
 
 import com.vinhnq.api.progress.domain.ProgressDocument;
+import com.vinhnq.api.shared.error.ProblemWriter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -17,6 +18,12 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Component
 class ProgressSizeLimitFilter extends OncePerRequestFilter {
 
+	private final ProblemWriter problems;
+
+	ProgressSizeLimitFilter(ProblemWriter problems) {
+		this.problems = problems;
+	}
+
 	/** Small allowance for the {"baseVersion":..,"data":..} envelope around the document. */
 	private static final long MAX_BODY_BYTES = ProgressDocument.MAX_BYTES + 1024;
 
@@ -29,7 +36,8 @@ class ProgressSizeLimitFilter extends OncePerRequestFilter {
 	protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
 			throws ServletException, IOException {
 		if (request.getContentLengthLong() > MAX_BODY_BYTES) {
-			response.sendError(HttpStatus.CONTENT_TOO_LARGE.value());
+			problems.write(request, response, HttpStatus.CONTENT_TOO_LARGE, "payload_too_large",
+					"Progress payload exceeds " + ProgressDocument.MAX_BYTES / 1024 + " KB");
 			return;
 		}
 		chain.doFilter(request, response);

@@ -1,9 +1,10 @@
 package com.vinhnq.api.credentials.application;
 
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** Hourly: drop login attempts older than a day and long-expired email tokens. */
+/** Hourly, on one replica: drop login attempts older than a day and long-expired email tokens. */
 @Component
 class CredentialHousekeeping {
 
@@ -14,7 +15,8 @@ class CredentialHousekeeping {
 	}
 
 	@Scheduled(cron = "0 7 * * * *")
-	void purge() {
+	@SchedulerLock(name = "credentials-purge", lockAtMostFor = "PT10M")
+	public void purge() {
 		credentials.purgeExpired();
 	}
 

@@ -7,12 +7,14 @@ import com.vinhnq.api.user.application.CurrentUser;
 import com.vinhnq.api.user.application.UserService;
 import com.vinhnq.api.user.domain.AppUser;
 import com.vinhnq.api.user.domain.UserStatus;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
+@Tag(name = "Account", description = "The signed-in user")
 class MeController {
 
 	private final CurrentUser currentUser;

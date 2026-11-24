@@ -46,7 +46,7 @@ class PasswordLoginTest extends PasswordAuthSupport {
 
 		String wrongPassword = login(email, "wrong password!!").andExpect(status().isUnauthorized())
 			.andExpect(jsonPath("$.error").value("invalid_credentials"))
-			.andExpect(jsonPath("$.message").value("Email hoặc mật khẩu không đúng"))
+			.andExpect(jsonPath("$.detail").value("Email hoặc mật khẩu không đúng"))
 			.andReturn()
 			.getResponse()
 			.getContentAsString();

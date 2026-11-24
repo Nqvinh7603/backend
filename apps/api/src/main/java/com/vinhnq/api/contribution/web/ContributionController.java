@@ -7,6 +7,7 @@ import com.vinhnq.api.contribution.domain.ContributionType;
 import com.vinhnq.api.contribution.domain.NewContribution;
 import com.vinhnq.api.shared.security.SessionUser;
 import com.vinhnq.api.user.application.CurrentUser;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -26,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /** Any signed-in, active user. */
 @RestController
+@Tag(name = "Contributions", description = "Reader feedback and suggested questions")
 @RequestMapping("/api/contributions")
 class ContributionController {
 

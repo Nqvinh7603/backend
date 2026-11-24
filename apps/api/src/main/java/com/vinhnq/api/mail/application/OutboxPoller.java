@@ -1,11 +1,15 @@
 package com.vinhnq.api.mail.application;
 
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** Drives {@link OutboxDispatcher}; a separate bean so each batch goes through the transactional proxy. */
+/**
+ * Drives {@link OutboxDispatcher}; a separate bean so each batch goes through the transactional proxy. ShedLock keeps
+ * a single poller active across replicas; SKIP LOCKED in the claim query stays as the second line of defence.
+ */
 @Component
-class OutboxPoller {
+public class OutboxPoller {
 
 	private static final int MAX_BATCHES_PER_POLL = 10;
 
@@ -16,14 +20,17 @@ class OutboxPoller {
 	}
 
 	@Scheduled(fixedDelayString = "${app.mail.poll-interval:5s}", initialDelayString = "${app.mail.poll-interval:5s}")
-	void poll() {
-		for (int i = 0; i < MAX_BATCHES_PER_POLL && dispatcher.deliverDue() == OutboxDispatcher.BATCH_SIZE; i++) {
+	@SchedulerLock(name = "mail-outbox-poll", lockAtMostFor = "PT2M")
+	public void poll() {
+		int batch = dispatcher.batchSize();
+		for (int i = 0; i < MAX_BATCHES_PER_POLL && dispatcher.deliverDue() == batch; i++) {
 			// keep draining while batches come back full
 		}
 	}
 
 	@Scheduled(cron = "0 17 3 * * *")
-	void purge() {
+	@SchedulerLock(name = "mail-outbox-purge", lockAtMostFor = "PT10M")
+	public void purge() {
 		dispatcher.purgeFinished();
 	}
 

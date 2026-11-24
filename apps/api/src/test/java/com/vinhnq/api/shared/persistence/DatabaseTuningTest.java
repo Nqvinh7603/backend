@@ -1,0 +1,53 @@
+package com.vinhnq.api.shared.persistence;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.vinhnq.api.IntegrationTestSupport;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Every hot query of a list/search endpoint has an index that can serve it. Test tables are tiny, so the planner is
+ * told to avoid sequential scans; the assertion is that an index-based plan exists (EXPLAIN names the index).
+ */
+class DatabaseTuningTest extends IntegrationTestSupport {
+
+	@Autowired
+	TransactionTemplate tx;
+
+	@Test
+	void givenAppPool_whenAnyStatement_thenServerSideStatementTimeoutApplies() {
+		assertThat(jdbc.queryForObject("show statement_timeout", String.class)).isEqualTo("5s");
+		assertThat(jdbc.queryForObject("show idle_in_transaction_session_timeout", String.class)).isEqualTo("1min");
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@CsvSource(delimiter = '|', textBlock = """
+			admin user search by email/name (trigram)   | select id from app_user where lower(email) like '%abc%' or lower(name) like '%abc%'                                              | trgm_ix
+			admin user list, recent login first          | select id from app_user order by last_login_at desc nulls last, id desc limit 20                                                | app_user_last_login_ix
+			user by email (login, linking)               | select id from app_user where lower(email) = 'a@example.com'                                                                     | app_user_email_lower_uq
+			audit log keyset page                        | select id from audit_log where id < 1000 order by id desc limit 51                                                                | audit_log_pkey
+			review queue by status                       | select id from contribution where status = 'PENDING' order by created_at desc limit 20                                           | contribution_status_created_ix
+			review queue unfiltered                      | select id from contribution order by created_at desc, id limit 20                                                                | contribution_created_ix
+			public questions for a post                  | select id from contribution where status = 'ACCEPTED' and type = 'QUESTION' and post_slug = 'x' and locale = 'vi' order by reviewed_at desc | contribution_public_questions_ix
+			contributions of an author (rate limit)      | select count(*) from contribution where author_id = 1 and created_at > now() - interval '24 hours'                               | contribution_author_created_ix
+			pending invites                              | select id from invite where accepted_at is null and revoked_at is null order by created_at desc limit 200                       | invite_open_created_ix
+			mail outbox due rows                         | select id from mail_outbox where status = 'PENDING' and next_attempt_at <= now() order by next_attempt_at, id limit 10           | mail_outbox_due_ix
+			login failures per email                     | select count(*) from login_attempt where email = 'a@example.com' and not success and at > now() - interval '15 minutes'          | login_attempt_email_ix
+			login failures per IP                        | select count(*) from login_attempt where ip = '1.2.3.4' and not success and at > now() - interval '15 minutes'                   | login_attempt_ip_ix
+			sessions of a user (sign out everywhere)     | select primary_id from spring_session where principal_name = '42'                                                                | spring_session_ix3
+			""")
+	void givenHotQuery_whenPlanned_thenAnIndexServesIt(String name, String sql, String expectedIndex) {
+		List<String> plan = tx.execute(status -> {
+			jdbc.execute("set local enable_seqscan = off");
+			return jdbc.queryForList("explain " + sql, String.class);
+		});
+
+		assertThat(String.join("\n", plan)).as(name).contains(expectedIndex);
+	}
+
+}
