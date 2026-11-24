@@ -3,7 +3,7 @@
 import { FileText, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 
 export type SearchItem = { title: string; href: string; group: string };
 
@@ -42,6 +42,8 @@ export function SearchCommand({ items, placeholder, label }: { items: SearchItem
         <Search className="size-5" />
       </button>
       <CommandDialog open={isOpen} onOpenChange={setOpen} title={label} description={placeholder}>
+        {/* CommandDialog của shadcn bản này không tự bọc <Command>: thiếu nó thì ô nhập không có store của cmdk và trang sập. */}
+        <Command>
         <CommandInput placeholder={placeholder} />
         <CommandList>
           <CommandEmpty>—</CommandEmpty>
@@ -65,6 +67,7 @@ export function SearchCommand({ items, placeholder, label }: { items: SearchItem
             </CommandGroup>
           ))}
         </CommandList>
+        </Command>
       </CommandDialog>
     </>
   );
