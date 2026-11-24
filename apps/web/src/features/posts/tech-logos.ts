@@ -31,8 +31,8 @@ import {
   type SimpleIcon,
 } from "simple-icons";
 
-// Logo công nghệ in trên ảnh bìa (Simple Icons, CC0). "java" không có trong bộ (thương hiệu Oracle):
-// dùng tách cà phê màu cam Java, vẽ ở components/tech-cover.tsx.
+// Logo công nghệ (Simple Icons, CC0) dùng ở trang tác giả và nút của mô phỏng; ảnh bìa vẽ sẵn ở public/covers.
+// "java" không có trong bộ (thương hiệu Oracle).
 export type TechLogo = { key: string; title: string; path?: string; hex: string };
 
 const fromIcon = (key: string, icon: SimpleIcon, title = icon.title): TechLogo => ({ key, title, path: icon.path, hex: icon.hex });
@@ -74,18 +74,6 @@ const logos = {
 
 type LogoKey = keyof typeof logos;
 
-// Logo mặc định của từng chặng lộ trình.
-const stageLogos: Record<string, LogoKey[]> = {
-  "java-basics": ["java", "openjdk"],
-  dsa: ["leetcode", "java"],
-  "advanced-java": ["openjdk", "java"],
-  database: ["postgresql", "mysql", "redis"],
-  spring: ["springboot", "hibernate", "spring"],
-  production: ["docker", "kubernetes", "githubactions"],
-  "system-design": ["kafka", "redis", "nginx"],
-  "senior-skills": ["git", "github"],
-};
-
 // Từ khoá trong slug và tag của bài → logo. Thứ tự là độ ưu tiên.
 const keywordLogos: [RegExp, LogoKey][] = [
   [/kafka/, "kafka"],
@@ -116,29 +104,39 @@ export function logoByKey(key: string): TechLogo | undefined {
   return (logos as Record<string, TechLogo>)[key];
 }
 
-export function stageCoverLogos(stageId: string | undefined): TechLogo[] {
-  return (stageId ? stageLogos[stageId] : undefined)?.map((key) => logos[key]) ?? [logos.java];
-}
-
-// Logo cho một bài: khớp từ khoá trước (tối đa ba), thiếu thì bù bằng logo của chặng.
-export function postCoverLogos(slug: string, tags: string[], stageId: string | undefined): TechLogo[] {
-  const haystack = [slug, ...tags].join(" ");
-  const picked: LogoKey[] = [];
-  for (const [pattern, key] of keywordLogos) {
-    if (picked.length === 3) break;
-    if (pattern.test(haystack) && !picked.includes(key)) picked.push(key);
-  }
-  const fallback = stageId ? stageLogos[stageId] : ["java" as LogoKey];
-  for (const key of fallback) {
-    if (picked.length >= 2) break;
-    if (!picked.includes(key)) picked.push(key);
-  }
-  return picked.map((key) => logos[key]);
-}
-
 // Màu thương hiệu quá tối (đen, xanh than) thì vẽ bằng màu chữ để còn thấy trên nền tối.
 export function isDarkBrand(hex: string) {
   const value = Number.parseInt(hex, 16);
   const [r, g, b] = [(value >> 16) & 255, (value >> 8) & 255, value & 255];
   return 0.2126 * r + 0.7152 * g + 0.0722 * b < 60;
+}
+
+// Ảnh bìa (public/covers/<họ>.webp, vẽ bằng scripts/build-covers.mjs): logo + sơ đồ nhỏ của khái niệm.
+// Họ chọn theo logo đầu tiên khớp từ khoá của bài; không khớp thì lấy họ của chặng.
+export type CoverFamily =
+  | "java" | "dsa" | "jvm" | "postgres" | "mysql" | "redis" | "kafka" | "rabbitmq" | "elasticsearch" | "kubernetes" | "docker" | "cicd"
+  | "nginx" | "observability" | "security" | "spring" | "hibernate" | "mongodb" | "testing" | "git" | "linux" | "maven" | "system-design" | "senior";
+
+const familyByLogo: Partial<Record<LogoKey, CoverFamily>> = {
+  kafka: "kafka", redis: "redis", rabbitmq: "rabbitmq", elasticsearch: "elasticsearch", kubernetes: "kubernetes", docker: "docker",
+  githubactions: "cicd", nginx: "nginx", opentelemetry: "observability", prometheus: "observability", jwt: "security", owasp: "security",
+  springboot: "spring", hibernate: "hibernate", mysql: "mysql", postgresql: "postgres", mongodb: "mongodb", junit: "testing",
+  maven: "maven", git: "git", linux: "linux", openjdk: "jvm",
+};
+
+const familyByStage: Record<string, CoverFamily> = {
+  "java-basics": "java", dsa: "dsa", "advanced-java": "jvm", database: "postgres", spring: "spring", production: "docker", "system-design": "system-design", "senior-skills": "senior",
+};
+
+export function stageCoverFamily(stageId: string | undefined): CoverFamily {
+  return (stageId && familyByStage[stageId]) || "java";
+}
+
+export function postCoverFamily(slug: string, tags: string[], stageId: string | undefined): CoverFamily {
+  const haystack = [slug, ...tags].join(" ");
+  for (const [pattern, key] of keywordLogos) {
+    const family = familyByLogo[key];
+    if (family && pattern.test(haystack)) return family;
+  }
+  return stageCoverFamily(stageId);
 }
