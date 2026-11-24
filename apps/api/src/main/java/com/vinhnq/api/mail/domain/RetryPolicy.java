@@ -2,10 +2,8 @@ package com.vinhnq.api.mail.domain;
 
 import java.time.Duration;
 
-/** Exponential backoff for outbox delivery: 30s, 1m, 2m, ... capped at 6h; give up after 8 attempts (~2h total). */
+/** Exponential backoff for outbox delivery: 30s, 1m, 2m, ... capped at 6h; give up after {@code maxAttempts}. */
 public final class RetryPolicy {
-
-	public static final int MAX_ATTEMPTS = 8;
 
 	private static final Duration BASE = Duration.ofSeconds(30);
 
@@ -20,8 +18,8 @@ public final class RetryPolicy {
 		return delay.compareTo(CAP) > 0 ? CAP : delay;
 	}
 
-	public static boolean exhausted(int attempts) {
-		return attempts >= MAX_ATTEMPTS;
+	public static boolean exhausted(int attempts, int maxAttempts) {
+		return attempts >= maxAttempts;
 	}
 
 }

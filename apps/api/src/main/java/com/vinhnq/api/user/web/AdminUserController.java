@@ -8,6 +8,10 @@ import com.vinhnq.api.user.domain.AppUser;
 import com.vinhnq.api.user.domain.UserChange;
 import com.vinhnq.api.user.domain.UserSearch;
 import com.vinhnq.api.user.domain.UserStatus;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.time.Instant;
@@ -25,6 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@Tag(name = "Admin: users", description = "User management")
 @RequestMapping("/api/admin/users")
 class AdminUserController {
 
@@ -49,6 +54,10 @@ class AdminUserController {
 	}
 
 	/** Role changes need roles.assign, status changes users.manage (checked per field in the service). */
+	@Operation(summary = "Change a user's role and/or status (ranked below yours only)")
+	@io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(examples = @ExampleObject(
+			value = """
+					{"role": "EDITOR", "status": "ACTIVE"}""")))
 	@PatchMapping("/{id}")
 	@PreAuthorize("hasAnyAuthority('PERM_roles.assign', 'PERM_users.manage')")
 	AdminUserResponse change(@AuthenticationPrincipal SessionUser principal, @PathVariable long id,

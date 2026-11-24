@@ -1,8 +1,9 @@
 package com.vinhnq.api.audit.application;
 
 import com.vinhnq.api.audit.domain.AuditEntry;
+import com.vinhnq.api.audit.domain.AuditPage;
 import com.vinhnq.api.audit.persistence.AuditRepository;
-import com.vinhnq.api.shared.domain.PageResult;
+import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -12,7 +13,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AuditService {
 
-	public static final int PAGE_SIZE = 50;
+	public static final int DEFAULT_LIMIT = 50;
+
+	public static final int MAX_LIMIT = 100;
 
 	private final AuditRepository audit;
 
@@ -25,9 +28,15 @@ public class AuditService {
 		audit.append(actorId, action, target, detail);
 	}
 
+	/** Reads one row more than asked to know whether another page exists. */
 	@Transactional(readOnly = true)
-	public PageResult<AuditEntry> page(int page) {
-		return audit.page(page, PAGE_SIZE);
+	public AuditPage page(Long before, int limit) {
+		List<AuditEntry> rows = audit.pageBefore(before, limit + 1);
+		if (rows.size() <= limit) {
+			return new AuditPage(rows, null);
+		}
+		List<AuditEntry> page = rows.subList(0, limit);
+		return new AuditPage(List.copyOf(page), page.getLast().id());
 	}
 
 }

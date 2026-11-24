@@ -41,8 +41,7 @@ class SettingsAndAuditTest extends IntegrationTestSupport {
 			.andExpect(jsonPath("$.items[0].target").value("setting:signup_mode"))
 			.andExpect(jsonPath("$.items[0].detail.from").value("OPEN"))
 			.andExpect(jsonPath("$.items[0].detail.to").value("INVITE_ONLY"))
-			.andExpect(jsonPath("$.page").value(0))
-			.andExpect(jsonPath("$.size").value(50));
+			.andExpect(jsonPath("$.items.length()").value(org.hamcrest.Matchers.lessThanOrEqualTo(50)));
 	}
 
 	@Test

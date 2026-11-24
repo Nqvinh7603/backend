@@ -8,6 +8,7 @@ APP_BASE_URL: http://localhost:3000
 COOKIE_SECURE: false
 OWNER_EMAILS: "owner@example.com, Second.Owner@Example.com, third.owner@example.com, pw.owner@example.com"
 MAIL_USERNAME: sender@example.com
+METRICS_TOKEN: test-metrics-token
 app:
   mail:
     poll-interval: 1h # tests drive the outbox explicitly

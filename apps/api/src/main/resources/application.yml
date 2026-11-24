@@ -8,8 +8,25 @@ spring:
     url: ${DB_URL}
     username: ${DB_USER}
     password: ${DB_PASSWORD}
+    # 1 vCPU shared with another app: a handful of connections saturates the CPU long before the pool does.
+    # Virtual threads queue on the pool instead of piling onto Postgres. ~ (2 x cores) + 1, rounded up.
     hikari:
-      maximum-pool-size: 5
+      maximum-pool-size: ${DB_POOL_SIZE:5}
+      minimum-idle: 1
+      connection-timeout: 5000 # ms (Hikari binds raw millis)
+      max-lifetime: 1800000 # 30 min
+      data-source-properties:
+        # Server-side cap for every statement from the app pool (Flyway below uses its own connection).
+        options: "-c statement_timeout=${DB_STATEMENT_TIMEOUT:5s} -c idle_in_transaction_session_timeout=60s"
+  flyway:
+    url: ${DB_URL}
+    user: ${DB_USER}
+    password: ${DB_PASSWORD}
+  servlet:
+    multipart:
+      enabled: false # no uploads
+  lifecycle:
+    timeout-per-shutdown-phase: ${SHUTDOWN_TIMEOUT:20s}
   jpa:
     open-in-view: false
     hibernate:
@@ -48,18 +65,42 @@ spring:
       add-mappings: false
 
 server:
+  max-http-request-header-size: 16KB
+  tomcat:
+    max-swallow-size: 1MB
+    connection-timeout: 10s
   # SESSION cookie (HttpOnly, Secure=COOKIE_SECURE, SameSite=Lax) is configured in SessionCookieConfig
   shutdown: graceful
 
 management:
+  metrics:
+    tags:
+      application: sob-api
   endpoints:
     web:
       base-path: /api/actuator
       exposure:
-        include: health,info
+        include: health,info,prometheus
   health:
     mail:
       enabled: false # SMTP being down must not mark the API unhealthy; the outbox retries
+
+springdoc:
+  api-docs:
+    path: /api/docs/openapi.json
+    enabled: ${API_DOCS_ENABLED:true}
+  swagger-ui:
+    path: /api/docs
+  paths-to-match: /api/**
+  default-produces-media-type: application/json
+
+logging:
+  structured:
+    format:
+      console: ${LOG_FORMAT:ecs} # JSON lines (Elastic Common Schema); MDC requestId included
+    ecs:
+      service:
+        name: sob-api
 
 app:
   base-url: ${APP_BASE_URL}
@@ -68,4 +109,17 @@ app:
   mail:
     from: ${MAIL_USERNAME:}
     from-name: Sổ ôn Backend
-    poll-interval: 5s
+    poll-interval: ${MAIL_POLL_INTERVAL:5s}
+    batch-size: 10
+    max-attempts: 8
+  login:
+    max-failures-per-email: 5
+    max-failures-per-ip: 20
+    window: 15m
+    max-mails-per-window: 3
+  limits:
+    max-body: ${MAX_REQUEST_BODY:64KB}
+    large-body-paths: /api/progress
+  observability:
+    metrics-token: ${METRICS_TOKEN:}
+    docs-public: ${API_DOCS_PUBLIC:false}

@@ -14,13 +14,11 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Sends due outbox rows. Each batch runs in one transaction holding {@code FOR UPDATE SKIP LOCKED} row locks, so
  * concurrent dispatchers never pick the same row; failures are rescheduled with exponential backoff and marked
- * FAILED after {@link RetryPolicy#MAX_ATTEMPTS}. Delivery is at-least-once: a crash between SMTP accepting a mail
+ * FAILED after {@code app.mail.max-attempts}. Delivery is at-least-once: a crash between SMTP accepting a mail
  * and the commit re-sends it.
  */
 @Service
 public class OutboxDispatcher {
-
-	static final int BATCH_SIZE = 10;
 
 	private static final Logger log = LoggerFactory.getLogger(OutboxDispatcher.class);
 
@@ -30,15 +28,22 @@ public class OutboxDispatcher {
 
 	private final MailTransport transport;
 
-	OutboxDispatcher(MailOutboxRepository outbox, MailTransport transport) {
+	private final MailProperties properties;
+
+	OutboxDispatcher(MailOutboxRepository outbox, MailTransport transport, MailProperties properties) {
 		this.outbox = outbox;
 		this.transport = transport;
+		this.properties = properties;
+	}
+
+	int batchSize() {
+		return properties.batchSize();
 	}
 
 	/** @return number of rows processed (sent or rescheduled) */
 	@Transactional
 	public int deliverDue() {
-		List<OutboxMail> due = outbox.claimDue(BATCH_SIZE);
+		List<OutboxMail> due = outbox.claimDue(properties.batchSize());
 		due.forEach(this::deliver);
 		return due.size();
 	}
@@ -56,7 +61,7 @@ public class OutboxDispatcher {
 		catch (Exception e) {
 			int attempts = mail.attempts() + 1;
 			String error = e.getClass().getSimpleName() + ": " + e.getMessage();
-			if (RetryPolicy.exhausted(attempts)) {
+			if (RetryPolicy.exhausted(attempts, properties.maxAttempts())) {
 				log.error("Giving up on mail {} ({}) after {} attempts: {}", mail.id(), mail.message().kind(),
 						attempts, error);
 				outbox.markFailed(mail.id(), error);

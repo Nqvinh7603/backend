@@ -3,6 +3,7 @@ package com.vinhnq.api.auth.web;
 import com.vinhnq.api.invite.domain.InviteToken;
 import com.vinhnq.api.shared.config.AppProperties;
 import com.vinhnq.api.shared.security.AuthPaths;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
 import org.springframework.http.HttpStatus;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@Tag(name = "Auth", description = "Google sign-in and logout")
 class AuthController {
 
 	static final String INVITE_TOKEN_ATTRIBUTE = "inviteToken";

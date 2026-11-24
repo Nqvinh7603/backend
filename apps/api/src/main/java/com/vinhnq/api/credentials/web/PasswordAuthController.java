@@ -7,11 +7,16 @@ import com.vinhnq.api.credentials.domain.VerifyOutcome;
 import com.vinhnq.api.mail.domain.MailLocale;
 import com.vinhnq.api.rbac.domain.RoleSummary;
 import com.vinhnq.api.shared.config.AppProperties;
+import com.vinhnq.api.shared.error.Problems;
 import com.vinhnq.api.shared.security.AuthPaths;
 import com.vinhnq.api.shared.security.ClientIp;
 import com.vinhnq.api.shared.security.SessionSignIn;
 import com.vinhnq.api.user.domain.AppUser;
 import com.vinhnq.api.user.domain.UserStatus;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -24,6 +29,7 @@ import java.net.URI;
 import java.util.Map;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -36,6 +42,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /** Email + password accounts. All endpoints are public; unsafe ones still need the CSRF header. */
 @RestController
+@Tag(name = "Auth", description = "Email + password accounts")
 class PasswordAuthController {
 
 	static final String INVALID_CREDENTIALS = "Email hoặc mật khẩu không đúng";
@@ -56,6 +63,10 @@ class PasswordAuthController {
 		this.app = app;
 	}
 
+	@Operation(summary = "Create a password account and email a verification link")
+	@io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(examples = @ExampleObject(
+			value = """
+					{"email": "nam@example.com", "password": "correct horse battery", "name": "Nam", "locale": "vi"}""")))
 	@PostMapping(AuthPaths.REGISTER)
 	@ResponseStatus(HttpStatus.ACCEPTED)
 	void register(@Valid @RequestBody RegisterRequest body,
@@ -85,6 +96,10 @@ class PasswordAuthController {
 		accounts.resendVerification(body.email(), MailLocale.resolve(body.locale(), acceptLanguage));
 	}
 
+	@Operation(summary = "Sign in with email and password (sets the SESSION cookie)")
+	@io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(examples = @ExampleObject(
+			value = """
+					{"email": "nam@example.com", "password": "correct horse battery"}""")))
 	@PostMapping(AuthPaths.LOGIN)
 	ResponseEntity<?> login(@Valid @RequestBody LoginRequest body, HttpServletRequest request,
 			HttpServletResponse response) {
@@ -94,16 +109,21 @@ class PasswordAuthController {
 				sessions.signIn(user.id(), user.role().key(), request, response);
 				yield ResponseEntity.ok(Map.of("user", LoginUser.from(user)));
 			}
-			case LoginOutcome.InvalidCredentials invalid -> ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-				.body(Map.of("error", "invalid_credentials", "message", INVALID_CREDENTIALS));
-			case LoginOutcome.Unverified unverified ->
-				ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "unverified"));
+			case LoginOutcome.InvalidCredentials invalid ->
+				problem(HttpStatus.UNAUTHORIZED, "invalid_credentials", INVALID_CREDENTIALS);
+			case LoginOutcome.Unverified unverified -> problem(HttpStatus.FORBIDDEN, "unverified",
+					"Email chưa được xác nhận; hãy mở liên kết trong email hoặc gửi lại");
 			case LoginOutcome.Disabled disabled ->
-				ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", "disabled"));
-			case LoginOutcome.RateLimited limited -> ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
-				.body(ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS,
-						"Đăng nhập sai quá nhiều lần, hãy thử lại sau 15 phút"));
+				problem(HttpStatus.FORBIDDEN, "disabled", "Tài khoản đã bị khoá");
+			case LoginOutcome.RateLimited limited -> problem(HttpStatus.TOO_MANY_REQUESTS, "rate_limited",
+					"Đăng nhập sai quá nhiều lần, hãy thử lại sau ít phút");
 		};
+	}
+
+	private static ResponseEntity<ProblemDetail> problem(HttpStatus status, String code, String detail) {
+		return ResponseEntity.status(status)
+			.contentType(MediaType.APPLICATION_PROBLEM_JSON)
+			.body(Problems.of(status, code, detail));
 	}
 
 	@PostMapping(AuthPaths.PASSWORD_FORGOT)
