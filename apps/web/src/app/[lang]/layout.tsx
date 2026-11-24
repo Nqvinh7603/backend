@@ -8,6 +8,7 @@ import { AppShell, type ShellLabels } from "@/features/shell/app-shell";
 import type { SearchItem } from "@/features/shell/search-command";
 import { ThemeProvider } from "@/features/shell/theme-provider";
 import { getStrings, isLocale, localePath, locales, type Locale } from "@/lib/i18n";
+import { SITE_URL } from "@/lib/seo";
 import "../globals.css";
 
 const appFont = Inter({ variable: "--font-app", subsets: ["latin", "vietnamese"], display: "swap" });
@@ -22,6 +23,7 @@ export async function generateMetadata({ params }: LayoutProps<"/[lang]">): Prom
   if (!isLocale(lang)) return {};
   const strings = getStrings(lang);
   return {
+    metadataBase: new URL(SITE_URL),
     title: { default: strings.siteTitle, template: `%s · ${strings.siteTitle}` },
     description: strings.siteDescription,
     icons: { icon: "/favicon.svg", apple: "/icons/apple-touch-icon.png" },

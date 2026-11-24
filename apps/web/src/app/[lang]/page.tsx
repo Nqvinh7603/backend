@@ -7,7 +7,14 @@ import { SectionHeader } from "@/features/home/section-header";
 import { PostCard } from "@/features/posts/components/post-card";
 import { getPosts } from "@/features/posts/server/content";
 import { StageTrace } from "@/features/roadmap/stage-trace";
+import type { Metadata } from "next";
 import { getStrings, isLocale, localePath } from "@/lib/i18n";
+import { pageAlternates } from "@/lib/seo";
+
+export async function generateMetadata({ params }: PageProps<"/[lang]">): Promise<Metadata> {
+  const { lang } = await params;
+  return isLocale(lang) ? { alternates: pageAlternates(lang, "/") } : {};
+}
 
 // Trang chủ (phương án A): hệ thống chạy thật ở đầu, lộ trình vẽ thành trace tám chặng, rồi bài mới.
 export default async function HomePage({ params }: PageProps<"/[lang]">) {

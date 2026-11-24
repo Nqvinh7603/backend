@@ -1,6 +1,7 @@
 import { ArrowRight, CalendarDays, Clock } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { MemberLink } from "@/features/access/member-link";
 import { notFound } from "next/navigation";
 import { LevelMeter } from "@/features/posts/components/level-meter";
 import { MermaidDiagrams } from "@/features/posts/components/mermaid-diagrams";
@@ -13,6 +14,7 @@ import { renderMarkdown } from "@/features/posts/server/markdown";
 import { nextPostOnRoadmap, stageOfPost } from "@/features/roadmap/stages";
 import { getStrings, isLocale, localePath } from "@/lib/i18n";
 import { formatDate } from "@shared/lib/i18n";
+import { pageAlternates } from "@/lib/seo";
 
 export async function generateStaticParams({ params }: { params: { lang: string } }) {
   if (!isLocale(params.lang)) return [];
@@ -23,7 +25,7 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/posts/[slu
   const { lang, slug } = await params;
   if (!isLocale(lang)) return {};
   const post = await getPost(lang, slug);
-  return post ? { title: post.title, description: post.description } : {};
+  return post ? { title: post.title, description: post.description, alternates: pageAlternates(lang, `/posts/${slug}/`) } : {};
 }
 
 export default async function PostPage({ params }: PageProps<"/[lang]/posts/[slug]">) {
@@ -44,9 +46,9 @@ export default async function PostPage({ params }: PageProps<"/[lang]/posts/[slu
           <header>
             <TechCover family={postCoverFamily(slug, post.tags, stage?.id)} className="aspect-[12/5] border border-border" priority />
             {stage && (
-              <Link href={localePath(lang, `/roadmap/#${stage.id}`)} className="mt-5 inline-flex h-9 items-center text-[14px] font-medium text-primary underline-offset-4 hover:underline">
+              <MemberLink href={localePath(lang, `/roadmap/#${stage.id}`)} className="mt-5 inline-flex h-9 items-center text-[14px] font-medium text-primary underline-offset-4 hover:underline">
                 {stage.title[lang]}
-              </Link>
+              </MemberLink>
             )}
             <h1 className="mt-2 text-[30px] leading-[38px] font-bold tracking-[-0.025em] text-balance text-foreground sm:text-[38px] sm:leading-[46px]">{post.title}</h1>
             <p className="mt-3 text-[17px] leading-7 text-muted-foreground">{post.description}</p>

@@ -2,6 +2,7 @@
 
 import { ArrowLeft, ChevronDown, Ellipsis, LockKeyhole, LogIn, Menu, PanelLeft } from "lucide-react";
 import { isGated } from "@/features/access/gate";
+import { MemberLink } from "@/features/access/member-link";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -30,6 +31,10 @@ function subscribeSidebarAttribute(onChange: () => void) {
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-sidebar"] });
   return () => observer.disconnect();
 }
+const COPYRIGHT: Record<Locale, string> = {
+  vi: "© 2026 Nguyễn Quang Vinh. Nội dung thuộc bản quyền tác giả; khi trích dẫn, xin ghi nguồn kèm liên kết.",
+  en: "© 2026 Nguyen Quang Vinh. All rights reserved; when quoting, please credit and link to the source.",
+};
 const STANDALONE_PREFIXES = ["/login", "/signup", "/invite", "/forgot-password", "/reset-password"];
 
 // Khung app "bản vẽ kỹ thuật": sidebar cùng nền với trang, ngăn bằng một đường kẻ tóc (thu gọn được từ lg),
@@ -111,9 +116,12 @@ function Shell({ locale, labels, searchItems, children }: Props) {
             <UserMenu labels={labels.user} />
           </div>
         </header>
-        <main id="main" className="flex-1 pb-24 lg:pb-0">
+        <main id="main" className="flex-1">
           {children}
         </main>
+        <footer className="border-t border-border px-4 py-5 pb-24 text-[13px] leading-5 text-muted-foreground sm:px-8 lg:pb-5">
+          {COPYRIGHT[locale]}
+        </footer>
       </div>
 
       <BottomBar groups={groups} current={current} moreLabel={labels.menu.more} label={labels.nav.mobile} onMore={() => setDrawerOpen(true)} />
@@ -202,7 +210,7 @@ function CollapsibleGroup({ group, label, hasCurrent, children }: { group: NavGr
 function SidebarLink({ item, isActive, isLocked }: { item: NavItem; isActive: boolean; isLocked: boolean }) {
   const Icon = item.icon;
   return (
-    <Link
+    <MemberLink
       href={item.href}
       title={item.label}
       aria-current={isActive ? "page" : undefined}
@@ -214,7 +222,7 @@ function SidebarLink({ item, isActive, isLocked }: { item: NavItem; isActive: bo
       <Icon className="size-[17px] shrink-0" />
       <span className="shell-text flex-1 truncate">{item.label}</span>
       {isLocked && <LockKeyhole className="shell-text size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />}
-    </Link>
+    </MemberLink>
   );
 }
 
@@ -259,10 +267,10 @@ function BottomBar({ groups, current, moreLabel, label, onMore }: { groups: NavG
         const Icon = item.icon;
         const isActive = item.key === current;
         return (
-          <Link key={item.key} href={item.href} aria-current={isActive ? "page" : undefined} className={cn(cell, isActive ? "font-medium text-primary" : "text-muted-foreground")}>
+          <MemberLink key={item.key} href={item.href} aria-current={isActive ? "page" : undefined} className={cn(cell, isActive ? "font-medium text-primary" : "text-muted-foreground")}>
             <Icon className="size-5" />
             {item.short ?? item.label}
-          </Link>
+          </MemberLink>
         );
       })}
       <button type="button" onClick={onMore} className={cn(cell, "cursor-pointer", isMoreActive ? "font-medium text-primary" : "text-muted-foreground")}>

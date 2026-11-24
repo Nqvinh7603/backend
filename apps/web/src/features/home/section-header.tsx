@@ -1,5 +1,5 @@
 import { ArrowRight } from "lucide-react";
-import Link from "next/link";
+import { MemberLink as Link } from "@/features/access/member-link";
 
 // Đầu một khối: tiêu đề + một câu, link chữ bên phải. Không vạch màu, không khung.
 export function SectionHeader({ title, body, href, linkLabel }: { title: string; body?: string; href?: string; linkLabel?: string }) {

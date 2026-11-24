@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { AuthScreen } from "@/features/auth/auth-screen";
+import { AuthScreen, SwitchLink } from "@/features/auth/auth-screen";
 import { SignupForm } from "@/features/auth/signup-form";
 import { authStrings } from "@/features/auth/strings";
 import { isLocale, localePath } from "@/lib/i18n";
@@ -20,15 +19,8 @@ export default async function SignupPage({ params }: PageProps<"/[lang]/signup">
       locale={lang}
       title={text.signup.title}
       lead={text.signup.lead}
-      withTrace
-      footer={
-        <>
-          {text.signup.switchText}{" "}
-          <Link href={localePath(lang, "/login/")} className="font-semibold text-primary underline-offset-4 hover:underline">
-            {text.signup.switchLink}
-          </Link>
-        </>
-      }
+      footer={<SwitchLink text={text.signup.switchText} link={text.signup.switchLink} href={localePath(lang, "/login/")} />}
+      note={text.terms}
     >
       <SignupForm locale={lang} />
     </AuthScreen>

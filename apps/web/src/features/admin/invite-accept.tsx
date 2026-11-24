@@ -1,11 +1,11 @@
 "use client";
 
-import { MailCheck, TriangleAlert } from "lucide-react";
+import { TriangleAlert } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
 import { NewsletterOptIn, optInQuery } from "@/features/account/newsletter-opt-in";
 import { api, type InvitePreview } from "@/features/api/client";
+import { GoogleMark } from "@/features/auth/google-mark";
 import type { Locale } from "@/lib/i18n";
 import { adminStrings, roleLabel } from "./strings";
 
@@ -23,35 +23,43 @@ export function InviteAccept({ locale, token }: { locale: Locale; token: string 
   }, [token]);
 
   const isMismatch = searchParams.get("error") === "email_mismatch";
-  const card = "mx-auto mt-10 flex max-w-md flex-col items-center gap-3 bg-card p-8 text-center border border-border";
+  const heading = "text-[28px] leading-9 font-bold tracking-[-0.025em] text-foreground sm:text-[30px]";
 
   if (state.isInvalid) {
     return (
-      <div className={card}>
-        <span className="flex size-12 items-center justify-center bg-warning-bg text-warning">
-          <TriangleAlert className="size-6" />
-        </span>
-        <h1 className="text-xl font-bold text-foreground">{text.invite.invalid}</h1>
-        <p className="text-sm text-muted-foreground">{text.invite.invalidBody}</p>
+      <div>
+        <h1 className={heading}>{text.invite.invalid}</h1>
+        <p className="mt-2 text-[16px] leading-7 text-muted-foreground">{text.invite.invalidBody}</p>
       </div>
     );
   }
-  if (!state.invite) return <div className={`${card} h-64 animate-pulse`} />;
+  if (!state.invite)
+    return (
+      <div aria-busy="true" className="flex flex-col gap-3">
+        <span className="h-9 w-4/5 animate-pulse bg-muted" />
+        <span className="h-5 w-full animate-pulse bg-muted" />
+        <span className="mt-6 h-12 w-full animate-pulse bg-muted" />
+      </div>
+    );
   return (
-    <div className={card}>
-      <span className="flex size-12 items-center justify-center bg-primary-light text-primary">
-        <MailCheck className="size-6" />
-      </span>
-      <h1 className="text-xl font-bold text-foreground">{text.invite.title}</h1>
-      <p className="text-sm text-muted-foreground">{text.invite.body(roleLabel(text, state.invite.role, state.invite.roleName), state.invite.email)}</p>
-      {isMismatch && <p className="bg-destructive/10 px-3 py-2 text-sm text-destructive">{text.invite.mismatch}</p>}
-      <div className="mt-2 w-full border-t border-border pt-4">
+    <div>
+      <h1 className={heading}>{text.invite.title}</h1>
+      <p className="mt-2 text-[16px] leading-7 break-words text-muted-foreground">{text.invite.body(roleLabel(text, state.invite.role, state.invite.roleName), state.invite.email)}</p>
+      {isMismatch && (
+        <p role="alert" className="mt-6 flex items-start gap-2.5 bg-destructive/10 px-3.5 py-3 text-[15px] leading-6 text-destructive">
+          <TriangleAlert className="mt-1 size-4 shrink-0" />
+          {text.invite.mismatch}
+        </p>
+      )}
+      <div className="mt-6">
         <NewsletterOptIn locale={locale} id="invite-notify" checked={notifyNewPosts} onChange={setNotifyNewPosts} />
       </div>
-      <Button asChild className="mt-2 h-12 w-full text-sm font-semibold">
-        <a href={`/api/auth/login?invite=${encodeURIComponent(token)}${notifyNewPosts ? `&${optInQuery(true, locale)}` : ""}`}>{text.invite.accept}</a>
-      </Button>
-      <p className="text-xs text-muted-foreground">{text.invite.mustMatch}</p>
+      {/* /api/auth/login là route của Spring Boot chuyển sang Google: phải tải hẳn trang. */}
+      <a href={`/api/auth/login?invite=${encodeURIComponent(token)}${notifyNewPosts ? `&${optInQuery(true, locale)}` : ""}`} className="mt-6 flex h-12 items-center justify-center gap-3 border border-border-strong bg-card text-[15px] font-semibold text-foreground transition-colors hover:bg-item-hover">
+        <GoogleMark className="size-5" />
+        {text.invite.accept}
+      </a>
+      <p className="mt-3 text-[14px] leading-6 text-muted-foreground">{text.invite.mustMatch}</p>
     </div>
   );
 }

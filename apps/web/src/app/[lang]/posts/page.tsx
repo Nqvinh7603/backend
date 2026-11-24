@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageAlternates } from "@/lib/seo";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import type { LibraryPost } from "@/features/library/filters";
@@ -12,7 +13,7 @@ import { AREAS, areaNames } from "@shared/lib/taxonomy";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/posts">): Promise<Metadata> {
   const { lang } = await params;
-  return isLocale(lang) ? { title: getStrings(lang).web.menu.library, description: libraryStrings(lang).body } : {};
+  return isLocale(lang) ? { title: getStrings(lang).web.menu.library, description: libraryStrings(lang).body, alternates: pageAlternates(lang, "/posts/") } : {};
 }
 
 // Thư viện (phương án A): tìm trước, kết quả là dòng ngang có ảnh bìa nhỏ. Trang tĩnh: dòng dựng sẵn trên server, bộ lọc chạy ở trình duyệt theo query string.

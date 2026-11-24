@@ -54,4 +54,13 @@ class AuthController {
 		return ResponseEntity.status(HttpStatus.FOUND).location(google).build();
 	}
 
+	/**
+	 * Cheap session check for the web proxy before it serves a members-only page: no body, no user lookup beyond
+	 * the per-request account check. Anonymous or expired sessions never reach here (401 from the entry point).
+	 */
+	@GetMapping(AuthPaths.SESSION)
+	ResponseEntity<Void> session() {
+		return ResponseEntity.noContent().header("Cache-Control", "no-store").build();
+	}
+
 }

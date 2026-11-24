@@ -15,7 +15,7 @@ import { authStrings, type AuthStrings } from "./strings";
 
 type Outcome = { kind: "invalid" | "disabled" | "tooMany" | "failed" } | { kind: "unverified"; email: string } | null;
 
-// Đăng nhập bằng email + mật khẩu (POST /api/auth/login), rồi Google bên dưới đường chia "hoặc".
+// Google trước (một chạm, nhiều người dùng nhất), rồi email + mật khẩu (POST /api/auth/login) dưới đường chia "hoặc".
 // Xong thì về trang định mở (?next= hoặc cookie sob_next do proxy đặt), không có thì về trang chủ.
 export function LoginForm({ locale }: { locale: Locale }) {
   const text = authStrings(locale);
@@ -53,6 +53,8 @@ export function LoginForm({ locale }: { locale: Locale }) {
 
   return (
     <>
+      <GoogleButton label={text.google} />
+      <OrDivider label={text.or} />
       <form onSubmit={submit} noValidate className="flex flex-col gap-5">
         {outcome?.kind === "unverified" ? (
           <UnverifiedNotice locale={locale} text={text} email={outcome.email} />
@@ -84,8 +86,6 @@ export function LoginForm({ locale }: { locale: Locale }) {
           {isSending ? text.login.submitting : text.login.submit}
         </Button>
       </form>
-      <OrDivider label={text.or} />
-      <GoogleButton label={text.google} />
     </>
   );
 }

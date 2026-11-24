@@ -70,6 +70,34 @@ class AuthFlowTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void givenAnonymous_whenGetSession_then401Json() throws Exception {
+		mvc.perform(get("/api/auth/session"))
+			.andExpect(status().isUnauthorized())
+			.andExpect(jsonPath("$.error").value("unauthenticated"));
+	}
+
+	@Test
+	void givenUnknownSessionCookie_whenGetSession_then401() throws Exception {
+		mvc.perform(get("/api/auth/session").cookie(new Cookie("SESSION", "Zm9v")))
+			.andExpect(status().isUnauthorized());
+	}
+
+	@Test
+	void givenSignedIn_whenGetSession_then204NoBody() throws Exception {
+		mvc.perform(get("/api/auth/session").with(signedInAs(existingUser())))
+			.andExpect(status().isNoContent())
+			.andExpect(header().string("Cache-Control", "no-store"))
+			.andExpect(content().string(""));
+	}
+
+	@Test
+	void givenDisabledUser_whenGetSession_then401() throws Exception {
+		AppUser user = existingUser();
+		setStatus(user.id(), com.vinhnq.api.user.domain.UserStatus.DISABLED);
+		mvc.perform(get("/api/auth/session").with(signedInAs(user))).andExpect(status().isUnauthorized());
+	}
+
+	@Test
 	void givenAnonymous_whenGetProgress_then401Json() throws Exception {
 		mvc.perform(get("/api/progress"))
 			.andExpect(status().isUnauthorized())
