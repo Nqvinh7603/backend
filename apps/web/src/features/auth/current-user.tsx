@@ -2,7 +2,33 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
-export type CurrentUser = { id: number; email: string; name?: string; avatarUrl?: string; role?: "OWNER" | "ADMIN" | "EDITOR" | "MEMBER"; status?: "ACTIVE" | "DISABLED" };
+export type CurrentUser = {
+  id: number;
+  email: string;
+  name?: string;
+  avatarUrl?: string;
+  // Khoá vai trò (OWNER, ADMIN, EDITOR, MEMBER hoặc vai trò tuỳ chỉnh). API mới trả object {key, name, rank}; ở đây chuẩn hoá về khoá.
+  role?: string;
+  roleName?: string;
+  roleRank?: number;
+  // Quyền chi tiết (users.read, contributions.review…): giao diện nên dựa vào đây thay vì tên vai trò.
+  permissions: string[];
+  status?: "ACTIVE" | "DISABLED";
+  hasPassword?: boolean;
+  hasGoogle?: boolean;
+};
+
+type MeResponse = Omit<CurrentUser, "role" | "permissions"> & { role?: string | { key: string; name?: string; rank?: number }; permissions?: string[] };
+
+// Đọc được cả dạng cũ (role là chuỗi) lẫn dạng RBAC (role là object + permissions).
+function normalize(me: MeResponse): CurrentUser {
+  const role = typeof me.role === "string" ? { key: me.role } : me.role;
+  return { ...me, role: role?.key, roleName: role?.name, roleRank: role?.rank, permissions: me.permissions ?? [] };
+}
+
+export function can(user: CurrentUser | null, permission: string) {
+  return Boolean(user?.permissions.includes(permission));
+}
 type State = { user: CurrentUser | null; isLoading: boolean };
 
 const CurrentUserContext = createContext<State>({ user: null, isLoading: true });
@@ -13,7 +39,7 @@ export function CurrentUserProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let isCancelled = false;
     fetch("/api/me", { credentials: "same-origin", headers: { Accept: "application/json" } })
-      .then((response) => (response.ok ? (response.json() as Promise<CurrentUser>) : null))
+      .then((response) => (response.ok ? (response.json() as Promise<MeResponse>).then(normalize) : null))
       .catch(() => null)
       .then((user) => {
         if (!isCancelled) setState({ user, isLoading: false });
