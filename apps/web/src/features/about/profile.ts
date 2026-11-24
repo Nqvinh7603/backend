@@ -21,14 +21,14 @@ export const profile = {
   },
   stats: [
     { value: "3", label: { vi: "năm làm backend", en: "years in backend" } },
-    { value: "10", label: { vi: "dự án ngân hàng, fintech, SaaS", en: "banking, fintech and SaaS projects" } },
+    { value: "9", label: { vi: "dự án ngân hàng, fintech, SaaS", en: "banking, fintech and SaaS projects" } },
     { value: "2", label: { vi: "sản phẩm đang chạy thật", en: "products live in production" } },
     { value: "7", label: { vi: "PR mã nguồn mở", en: "open-source PRs" } },
   ],
   experience: [
     { period: "04/2026 –", company: "Wala-ICT", role: { vi: "Backend Software Engineer", en: "Backend Software Engineer" }, note: { vi: "BitBuild, S-Space, Miribom, Thinkware Payback.", en: "BitBuild, S-Space, Miribom, Thinkware Payback." } },
     { period: "10/2025 – 04/2026", company: "Straffico", role: { vi: "Backend Engineer (freelance)", en: "Backend Engineer (freelance)" }, note: { vi: "Hệ thống quản lý dự án và chi phí cho công ty xây dựng.", en: "Project and cost management for a construction company." } },
-    { period: "11/2024 – 03/2026", company: "Unit Technology Corporation", role: { vi: "Backend Software Engineer, R&D", en: "Backend Software Engineer, R&D" }, note: { vi: "Signature Hub, ACH Gateway, Paperless, Easy Doc, JCanary Core. Nhân viên tiềm năng nhất và đội làm việc hiệu quả nhất năm 2025.", en: "Signature Hub, ACH Gateway, Paperless, Easy Doc, JCanary Core. Highest Potential Employee and Most Productive Team, 2025." } },
+    { period: "11/2024 – 03/2026", company: "Unit Technology Corporation", role: { vi: "Backend Software Engineer, R&D", en: "Backend Software Engineer, R&D" }, note: { vi: "Signature Hub, Paperless, Easy Doc, JCanary Core. Nhân viên tiềm năng nhất và đội làm việc hiệu quả nhất năm 2025.", en: "Signature Hub, Paperless, Easy Doc, JCanary Core. Highest Potential Employee and Most Productive Team, 2025." } },
     { period: "09/2023 – 10/2024", company: "Laptrinhjavaweb", role: { vi: "Backend Developer", en: "Backend Developer" }, note: { vi: "Cyber Real Estate: app quản lý toà nhà và cho thuê.", en: "Cyber Real Estate: a building and rental management app." } },
   ],
   education: [
@@ -97,16 +97,6 @@ export const profile = {
       summary: { vi: "Nền tảng ký số tập trung.", en: "Centralised digital signing platform." },
       work: { vi: "Luồng ký theo sự kiện, theo dõi bằng mã giao dịch. Ký PDF PAdES, PKCS#7 với HSM qua PKCS#11. Body request được mã hoá; service dữ liệu và audit chỉ giữ metadata.", en: "Event-driven signing tracked by transaction code. PAdES and PKCS#7 PDF signing with an HSM over PKCS#11. Encrypted request bodies; data and audit services keep metadata only." },
       posts: ["ma-hoa-hash-va-chu-ky-so", "kafka-dual-write-exactly-once-va-thu-tu", "message-broker-va-cach-chon"],
-    },
-    {
-      name: "ACH Gateway",
-      company: "Unit Technology",
-      role: { vi: "Backend", en: "Backend engineer" },
-      team: 12,
-      logos: ["springboot", "redis"],
-      summary: { vi: "Cổng thanh toán liên ngân hàng NAPAS.", en: "NAPAS interbank payment gateway." },
-      work: { vi: "Xử lý lệnh nhận tiền ISO 20022 pacs.008. Đối soát với NAPAS và Core Banking. Tối ưu SQL cho log giao dịch và tra trạng thái mới nhất.", en: "Inward deposits on ISO 20022 pacs.008. Reconciliation against NAPAS and core banking. SQL tuning for transaction logs and latest-status lookups." },
-      posts: ["idempotency-kafka-va-ipn-thanh-toan", "thanh-toan-ipn-muon-va-doi-soat", "cte-de-quy-window-function-va-bang-tam"],
     },
     {
       name: "Paperless",
