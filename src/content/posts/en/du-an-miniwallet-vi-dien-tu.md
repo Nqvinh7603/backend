@@ -1,6 +1,6 @@
 ---
 title: "MiniWallet: one e-wallet pet project that grows with the backend roadmap"
-description: "The plan for MiniWallet, the project behind the site's hands-on labs: why an e-wallet, the target architecture, six phases from plain Java to several services, where WebFlux fits, and the rules for working with agents so you write the core yourself."
+description: "The plan for MiniWallet, the project behind the site's hands-on labs: why an e-wallet, the target architecture, six phases from plain Java to several services, an optional buy-now-pay-later phase, where WebFlux fits, and the rules for working with agents so you write the core yourself."
 date: 2026-11-20
 area: system-design
 level: mid
@@ -15,6 +15,7 @@ Vibe-coding with agents gives you a working product, and then in the interview y
 - One project that grows with the roadmap; each core post adds one piece, 30–45 minutes of work.
 - An e-wallet, because money transfers force transactions, locking, idempotency, outbox, cache and messaging.
 - Six phases: plain Java → one service → reliable → split services → gateway and auth → operate.
+- Optional phase 6: **buy now, pay later** (BNPL, like Fundiin). Reuses the ledger, locks and idempotency; adds a credit limit, an installment schedule and a collection job.
 - Start with **one** service; split only in phase 3, so you can answer "why split, what got harder".
 - Business services use Spring MVC + virtual threads; WebFlux only in the gateway and the SSE push endpoint.
 - Trap #1: letting an agent write the core and only reading it. Type the core yourself; the agent writes boilerplate and grills you.
@@ -50,6 +51,7 @@ flowchart TD
   P2 --> P3["3 · Split: payment, notification, Kafka"]
   P3 --> P4["4 · Edge: gateway, auth, SSE"]
   P4 --> P5["5 · Operate: Compose, CI, k6"]
+  P5 -.-> P6["6 · Extension: buy now, pay later"]
 ```
 
 ### What you write, what agents write
@@ -81,6 +83,7 @@ flowchart TD
 - Why not microservices from day one? → Boundaries unclear, only adds network failures.
 - Where do you use WebFlux? → Gateway and SSE; business services use MVC.
 - Transfer safe to retry? → Unique `Idempotency-Key`, stored in the same transaction.
+- Installment collection job runs twice? → A fixed key per installment, conditional update `WHERE status = 'DUE'`.
 ### Common mistakes
 - Letting the agent write the core, then only reading it.
 - Standing up all five services on day one.
@@ -148,6 +151,7 @@ Every service runs Spring Boot 4 on Java 21. The UI is React (Vite), mostly writ
 | 3 | Split services | `payment-service`, `notification-service`, Kafka, top-up saga | [Service boundaries](/en/posts/microservices-ranh-gioi-service) |
 | 4 | The edge | `gateway` (JWT, rate limit), `auth-service`, SSE endpoint | [Gateway](/en/posts/spring-cloud-config-discovery-gateway) |
 | 5 | Operate | Docker Compose, CI, logs, metrics, tracing, k6 load test | [Docker](/en/posts/docker-cho-spring-boot), [CI/CD](/en/posts/ci-cd-pipeline-cho-backend), [tracing](/en/posts/distributed-tracing-opentelemetry), [load testing](/en/posts/performance-test-load-stress-soak) |
+| 6 (optional) | Buy now, pay later | `bnpl-service`: credit limit, installment schedule, due-installment job, merchant payout | [Distributed job scheduling](/en/posts/lap-lich-job-phan-tan-quartz-cluster), [reconciliation](/en/posts/thanh-toan-ipn-muon-va-doi-soat) |
 
 What gets harder in phase 3: a top-up crosses two services, so there is no shared transaction, and messages can arrive twice or late. Only then do saga and outbox have a reason to exist.
 
@@ -161,7 +165,63 @@ What gets harder in phase 3: a top-up crosses two services, so there is no share
 You spend weeks configuring Kafka and the gateway without one correct transfer. You also cannot answer "why split", because you never saw the system before it was split.
 :::
 
-## 4. Where WebFlux is used, and where it is not
+## 4. Optional phase 6: buy now, pay later (BNPL)
+
+**Key idea:** a wallet only moves money the user **already has**. BNPL lets the user buy **before having the money**: the platform pays the merchant up front and collects from the user in installments. This phase is optional and comes after phase 5. It reuses the ledger, locks, idempotency and saga, and adds four new pieces: a credit limit, an installment schedule, a collection job and an overdue state.
+
+Fundiin is a well-known example in Vietnam: an order split into 3 installments, no interest for the buyer, a fee paid by the merchant. This description is from general knowledge and has not been checked against Fundiin's own documents.
+
+```mermaid
+sequenceDiagram
+  participant U as Buyer
+  participant M as Merchant
+  participant B as bnpl-service
+  participant W as wallet-service
+  U->>M: Pay 900,000 VND with BNPL
+  M->>B: Create order with Idempotency-Key
+  B->>B: Hold credit limit, create 3 installments
+  B->>W: Collect installment 1 from the buyer's wallet
+  B->>W: Pay the merchant 900,000 VND minus the fee
+  Note over B,W: A daily job collects installments 2 and 3 when due
+```
+
+| New piece | How | Posts reused |
+| --- | --- | --- |
+| Credit limit | `credit_line(user_id, credit_limit, used, version)`; hold the limit with `UPDATE ... SET used = used + :x WHERE credit_limit - used >= :x` | [Locking](/en/posts/optimistic-va-pessimistic-locking) |
+| Installment schedule | `installment(order_id, seq, due_date, amount, status)`; the last installment takes the remainder | [BigDecimal](/en/posts/wrapper-bigdecimal-va-string) |
+| Due-installment job | Runs daily; each installment debits the wallet only once, even if the job reruns | [Distributed job scheduling](/en/posts/lap-lich-job-phan-tan-quartz-cluster), [idempotency](/en/posts/idempotency-trong-he-thong-phan-tan) |
+| Overdue | A state machine per installment; a late fee is its own ledger entry | [Ledger and history](/en/posts/dat-ve-may-bay-booking-ledger-lich-su) |
+| Merchant payout, refunds | Saga: cancelling refunds the collected installments, cancels the rest, releases the limit | [Saga, outbox](/en/posts/distributed-transaction-saga-2pc-outbox), [reconciliation](/en/posts/thanh-toan-ipn-muon-va-doi-soat) |
+
+```mermaid
+stateDiagram-v2
+  [*] --> SCHEDULED
+  SCHEDULED --> DUE: due date reached
+  DUE --> PAID: wallet debit succeeded
+  DUE --> OVERDUE: grace period passed
+  OVERDUE --> PAID: paid with a late fee
+  SCHEDULED --> CANCELLED: order cancelled
+  PAID --> [*]
+  CANCELLED --> [*]
+```
+
+::::deep[Splitting odd amounts and rerunning the collection job]
+**Splitting odd amounts.** 1,000,000 VND divided by 3 is 333,333.33...; VND has no smaller unit. Store money as whole dong (`long`): the first two installments are 333,333 and the last takes the remainder, 333,334. Write a test: the installments always sum to the order price, for every price and every installment count.
+
+**The due-installment job.** Each run picks installments with `status = 'DUE' AND due_date <= today`. For each one:
+
+1. Call `wallet-service` to debit with the fixed key `installment-{id}`. On a rerun the wallet sees the old key and returns the old result, with no second debit.
+2. `UPDATE installment SET status = 'PAID' WHERE id = ? AND status = 'DUE'`. Zero rows means another run already handled it; skip.
+3. If the wallet lacks funds, the installment stays `DUE` and is retried next run; after the grace period it moves to `OVERDUE` and a late fee is recorded.
+
+A job lock (Quartz cluster, ShedLock) only reduces duplicate runs. Preventing a double debit is the job of the key and the conditional update, because the job can still die halfway and run again.
+::::
+
+:::pitfall[Treating real BNPL as just another wallet feature]{level=mid}
+Real BNPL is lending: it needs a licensed legal entity, identity checks (KYC), credit scoring and debt collection. In a pet project, use fake money and a fixed limit, and take no real users.
+:::
+
+## 5. Where WebFlux is used, and where it is not
 
 **Key idea:** WebFlux lives in the `gateway` and the SSE push endpoint. Transactional business services use Spring MVC + virtual threads. Being able to say why is the interview answer.
 
@@ -181,7 +241,7 @@ Calling JPA inside a WebFlux handler blocks the event loop, the small group of t
 :::
 ::::
 
-## 5. The rules for working with agents
+## 6. The rules for working with agents
 
 **Key idea:** whatever you must explain in an interview, you type yourself; boilerplate goes to the agent. After that the agent plays the interviewer, not the ghostwriter.
 
@@ -224,13 +284,13 @@ Three questions:
 Reading an agent's code and feeling "I get it" is the most misleading feeling: you recognise a correct solution but cannot rebuild it when the question changes slightly. The test: close the file and rewrite `TransferService` on paper.
 :::
 
-## 6. How the labs work on the site
+## 7. How the labs work on the site
 
 **Key idea:** every core post has a "Build it yourself" worksheet at the end of its one-page summary, with a tick box per step. Each takes 30–45 minutes.
 
-A worksheet has: the task, what you write and what an agent may help with, 4–6 steps (no solution code), **what you should see**, one way to **break it**, and three **questions the agent asks you** to paste into the prompt from section 5.
+A worksheet has: the task, what you write and what an agent may help with, 4–6 steps (no solution code), **what you should see**, one way to **break it**, and three **questions the agent asks you** to paste into the prompt from section 6.
 
-## 7. Where to run it
+## 8. Where to run it
 
 **Key idea:** on a laptop with Docker Compose. The full system needs roughly 6–8 GB of RAM; this is an **estimate**, not a measurement. On a small VPS, run fewer services.
 
@@ -245,6 +305,7 @@ A worksheet has: the task, what you write and what an agent may help with, 4–6
 - Can list the six phases and say why services are split only in phase 3.
 - Can say where WebFlux is used, where it is not, and why.
 - Know the line between what you write and what agents write, and the five steps of the loop.
+- Can say how BNPL differs from a wallet, and how the due-installment job avoids a double debit.
 
 ## Interview questions
 
@@ -274,6 +335,12 @@ Without a lock, both transactions read the old balance and overwrite each other 
 The line is: if I have to explain it, I type it. After each part I break the code on purpose to see how it fails, then have an agent act as an interviewer and question me, without letting it write the solution.
 :::
 
+:::interview[How do you split a 1,000,000 VND order into 3 installments correctly?]{level=mid}
+**Store money as whole dong, give the first installments the integer part of the division and the last one the remainder, so the installments always sum to the order price.**
+
+That gives 333,333 + 333,333 + 333,334. Using `double` and rounding each installment loses 1 dong per order, which adds up to a ledger mismatch across millions of orders. The remainder can go to the first or the last installment; what matters is one fixed rule and a test that checks the sum.
+:::
+
 ### Senior
 
 :::interview[How do you make a transfer safe to retry?]{level=senior}
@@ -293,6 +360,17 @@ Details are in [idempotency](/en/posts/idempotency-trong-he-thong-phan-tan). For
 The gateway only forwards and SSE keeps connections open for a long time: non-blocking clearly pays off there. In the transfer service the core is the transaction; bringing in WebFlux means moving the whole data access layer to reactive, with harder code while the bottleneck is still the database. Virtual threads already solve "many requests waiting on I/O" and keep the code sequential.
 :::
 
+:::interview[The due-installment job runs twice. How do you avoid debiting twice?]{level=senior}
+**Each installment has a fixed idempotency key (`installment-{id}`) sent with the wallet debit, and its status changes only through a conditional update `WHERE status = 'DUE'`.**
+
+- The key comes from the installment id, not a random value, so every rerun uses the same key.
+- The wallet stores the key under a unique constraint: the second debit gets the old result back.
+- When two runs update the same installment, the loser updates zero rows and skips.
+- A job lock with Quartz cluster or ShedLock only reduces duplicate runs; it does not replace the two points above, because the job can die between the debit and the update.
+
+Details are in [distributed job scheduling](/en/posts/lap-lich-job-phan-tan-quartz-cluster).
+:::
+
 ## Useful phrases for interviews
 
 ::::deep[Phrases and sample sentences]
@@ -304,6 +382,10 @@ The gateway only forwards and SSE keeps connections open for a long time: non-bl
 - "I wrote a test that proves the race condition."
 - "JDBC is a blocking call, so those services stay on Spring MVC."
 - "The trade-off of splitting was losing the single transaction."
+- "The last installment takes the remainder."
+- "We hold the credit limit with a conditional update."
+- "An overdue installment gets a late fee as a separate ledger entry."
+- "Merchant settlement is reconciled every day."
 ::::
 
 ---
