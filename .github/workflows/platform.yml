@@ -154,7 +154,12 @@ jobs:
           [ "$API_BUILT" = "true" ] && set_tag API_TAG
           docker compose -p sob --env-file ~/sob/.env -f infra/compose.yml pull web api
           docker compose -p sob --env-file ~/sob/.env -f infra/compose.yml up -d --remove-orphans
-          docker image prune -f --filter "until=72h"
+          # Ổ VPS chỉ 20 GB: mỗi lần deploy xoá mọi image sob-* không còn container nào dùng (rollback thì kéo lại từ GHCR).
+          used=$(docker ps -a --format '{{.Image}}')
+          docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '/sob-(web|api):' | while read -r img; do
+            echo "$used" | grep -qx "$img" || docker rmi "$img" >/dev/null || true
+          done
+          docker image prune -f
       - name: Smoke test
         run: |
           for i in $(seq 1 30); do
