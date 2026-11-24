@@ -50,9 +50,9 @@ export function LibraryView({ locale, posts, cards, options, filters = emptyFilt
   const pick = (key: "area" | "level" | "tag") => (value: string) => onChange?.({ [key]: value === ALL ? "" : value });
 
   return (
-    <div className="mt-6">
+    <div className="mt-7">
       <div className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-center">
-        <div className="relative lg:min-w-64 lg:flex-1 xl:max-w-md">
+        <div className="relative shrink-0 lg:min-w-64 lg:flex-1 xl:max-w-md">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <Input
             type="search"
@@ -61,15 +61,20 @@ export function LibraryView({ locale, posts, cards, options, filters = emptyFilt
             onChange={(event) => onChange?.({ q: event.target.value })}
             placeholder={text.search}
             aria-label={text.searchLabel}
-            className="h-10 rounded-xl bg-card pl-9"
+            className="pr-10 pl-9 [&::-webkit-search-cancel-button]:appearance-none"
           />
+          {filters.q && onChange && (
+            <button type="button" onClick={() => onChange({ q: "" })} aria-label={text.clear} className="absolute top-1/2 right-1 flex size-9 -translate-y-1/2 cursor-pointer items-center justify-center text-muted-foreground hover:text-foreground">
+              <X className="size-4" />
+            </button>
+          )}
         </div>
         <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-center">
           <FilterSelect label={text.area} value={filters.area} allLabel={text.allAreas} onValueChange={pick("area")} items={options.areas} className="sm:w-52" />
           <FilterSelect label={text.level} value={filters.level} allLabel={text.allLevels} onValueChange={pick("level")} items={options.levels} className="sm:w-36" />
           <FilterSelect label={text.tag} value={filters.tag} allLabel={text.allTags} onValueChange={pick("tag")} items={tags.map(({ tag, count }) => ({ value: tag, label: `#${tag}`, count }))} className="sm:w-44" />
           <Select value={filters.sort} onValueChange={(value) => onChange?.({ sort: value as Sort })} disabled={!onChange}>
-            <SelectTrigger className="w-full rounded-xl bg-card data-[size=default]:h-10 sm:w-40" aria-label={text.sort}>
+            <SelectTrigger className="w-full sm:w-40" aria-label={text.sort}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -83,12 +88,12 @@ export function LibraryView({ locale, posts, cards, options, filters = emptyFilt
         </div>
       </div>
 
-      <div className="mt-5 flex min-h-8 items-center gap-3">
-        <p className="text-sm text-muted-foreground tabular-nums" aria-live="polite">
+      <div className="mt-6 flex min-h-8 items-center gap-3 border-b border-border pb-3">
+        <p className="text-[14px] text-muted-foreground tabular-nums" aria-live="polite">
           {text.count(shown.length, posts.length)}
         </p>
         {isFiltered && (
-          <Button variant="ghost" size="sm" onClick={clear} className="h-8 rounded-lg px-2 text-primary">
+          <Button variant="ghost" size="sm" onClick={clear} className="h-8 px-2 text-primary">
             <X className="size-4" />
             {text.clear}
           </Button>
@@ -96,15 +101,13 @@ export function LibraryView({ locale, posts, cards, options, filters = emptyFilt
       </div>
 
       {shown.length > 0 ? (
-        <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">{shown.map((post) => <div key={post.slug} className="flex *:flex-1">{cards[post.slug]}</div>)}</div>
+        <ul className="max-w-[60rem] divide-y divide-border">{shown.map((post) => <li key={post.slug}>{cards[post.slug]}</li>)}</ul>
       ) : (
-        <div className="mt-3 flex flex-col items-center rounded-2xl bg-card px-6 py-14 text-center shadow-card ring-1 ring-black/3 dark:ring-white/10">
-          <span className="flex size-11 items-center justify-center rounded-xl bg-primary-light text-primary">
-            <SearchX className="size-5" />
-          </span>
-          <h2 className="mt-4 text-base font-semibold text-foreground">{text.emptyTitle}</h2>
-          <p className="mt-1 text-sm text-muted-foreground">{text.emptyBody}</p>
-          <Button variant="outline" onClick={clear} className="mt-5 rounded-xl">
+        <div className="flex max-w-[60rem] flex-col items-start py-12">
+          <SearchX className="size-6 text-muted-foreground" />
+          <h2 className="mt-4 text-[17px] font-semibold text-foreground">{text.emptyTitle}</h2>
+          <p className="mt-1 text-[15px] text-muted-foreground">{text.emptyBody}</p>
+          <Button variant="outline" onClick={clear} className="mt-5">
             {text.clear}
           </Button>
         </div>
@@ -118,7 +121,7 @@ type FilterSelectProps = { label: string; value: string; allLabel: string; items
 function FilterSelect({ label, value, allLabel, items, onValueChange, className }: FilterSelectProps) {
   return (
     <Select value={value || ALL} onValueChange={onValueChange}>
-      <SelectTrigger className={cn("w-full rounded-xl bg-card data-[size=default]:h-10", className)} aria-label={label}>
+      <SelectTrigger className={cn("w-full", className)} aria-label={label}>
         <SelectValue>{items.find((item) => item.value === value)?.label ?? allLabel}</SelectValue>
       </SelectTrigger>
       <SelectContent className="max-h-80">
@@ -127,7 +130,7 @@ function FilterSelect({ label, value, allLabel, items, onValueChange, className 
           <SelectItem key={item.value} value={item.value}>
             <span className="flex w-full items-center justify-between gap-4">
               {item.label}
-              <span className="text-xs text-muted-foreground tabular-nums">{item.count}</span>
+              <span className="text-[13px] text-muted-foreground tabular-nums">{item.count}</span>
             </span>
           </SelectItem>
         ))}

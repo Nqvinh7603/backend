@@ -29,22 +29,22 @@ export function PostContributions({ locale, slug, levels }: { locale: Locale; sl
   }, [slug, locale]);
 
   return (
-    <section className="mt-12">
+    <section className="mt-14">
       {questions.length > 0 && (
         <>
-          <h2 className="text-xl font-bold text-foreground">{text.community}</h2>
-          <ul className="mt-4 flex flex-col gap-3">
+          <h2 className="border-t border-border pt-8 text-[22px] leading-8 font-bold tracking-[-0.015em] text-foreground">{text.community}</h2>
+          <ul className="mt-4 divide-y divide-border border-y border-border">
             {questions.map((question) => (
-              <li key={question.id} className="rounded-2xl bg-card p-5 shadow-card ring-1 ring-black/3 dark:ring-white/10">
-                <p className="text-base font-semibold text-foreground">{question.title}</p>
-                {question.body && <p className="mt-1.5 text-sm leading-6 whitespace-pre-line text-muted-foreground">{question.body}</p>}
+              <li key={question.id} className="py-5">
+                <p className="text-[17px] leading-7 font-semibold text-foreground">{question.title}</p>
+                {question.body && <p className="mt-1.5 text-[15px] leading-7 whitespace-pre-line text-muted-foreground">{question.body}</p>}
                 {question.answer && (
                   <details className="group mt-3">
-                    <summary className="cursor-pointer text-sm font-medium text-primary">{text.showAnswer}</summary>
-                    <p className="mt-2 rounded-xl bg-muted p-3 text-sm leading-6 whitespace-pre-line text-foreground/85">{question.answer}</p>
+                    <summary className="cursor-pointer text-[15px] font-medium text-primary">{text.showAnswer}</summary>
+                    <p className="mt-2 bg-muted p-4 text-[15px] leading-7 whitespace-pre-line text-foreground/85">{question.answer}</p>
                   </details>
                 )}
-                {question.authorName && <p className="mt-3 text-xs text-muted-foreground">{text.by(question.authorName)}</p>}
+                {question.authorName && <p className="mt-3 text-[13px] text-muted-foreground">{text.by(question.authorName)}</p>}
               </li>
             ))}
           </ul>
@@ -89,18 +89,18 @@ function ContributeDialog({ locale, slug, levels }: { locale: Locale; slug: stri
   return (
     <Dialog open={isOpen} onOpenChange={(open) => (setOpen(open), setResult(null))}>
       <DialogTrigger asChild>
-        <Button variant="outline" className="mt-6 h-11 rounded-xl bg-card px-4 text-sm font-semibold">
+        <Button variant="outline" className="mt-6">
           <MessageSquarePlus />
           {text.open}
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-2xl sm:max-w-lg">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{text.title}</DialogTitle>
           {!user && <DialogDescription>{text.signIn}</DialogDescription>}
         </DialogHeader>
         {!user ? (
-          <Button asChild className="h-11 rounded-xl">
+          <Button asChild className="h-11">
             <a href={locale === "vi" ? "/login/" : "/en/login/"}>
               <LogIn />
               {text.signInButton}
@@ -110,29 +110,29 @@ function ContributeDialog({ locale, slug, levels }: { locale: Locale; slug: stri
           <form onSubmit={submit} className="flex flex-col gap-4">
             <div role="radiogroup" aria-label={text.type} className="grid grid-cols-2 gap-2">
               {(["QUESTION", "FEEDBACK"] as Kind[]).map((value) => (
-                <button key={value} type="button" role="radio" aria-checked={kind === value} onClick={() => setKind(value)} className={cn("cursor-pointer rounded-xl border px-3 py-2.5 text-sm font-medium transition-colors", kind === value ? "border-primary bg-primary-light text-primary" : "border-border text-foreground hover:bg-item-hover")}>
+                <button key={value} type="button" role="radio" aria-checked={kind === value} onClick={() => setKind(value)} className={cn("h-11 cursor-pointer border px-3 text-[15px] font-medium transition-colors", kind === value ? "border-primary bg-primary-light text-primary" : "border-border-strong text-foreground hover:bg-item-hover")}>
                   {value === "QUESTION" ? text.question : text.feedback}
                 </button>
               ))}
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="contribution-title">{kind === "QUESTION" ? text.headingQuestion : text.heading}</Label>
-              <Input id="contribution-title" required maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} className="h-11 rounded-xl md:h-10" />
+              <Input id="contribution-title" required maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} className="h-11 md:h-10" />
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="contribution-body">{kind === "QUESTION" ? text.bodyQuestion : text.body}</Label>
-              <Textarea id="contribution-body" required={kind === "FEEDBACK"} maxLength={8000} value={body} onChange={(event) => setBody(event.target.value)} className="min-h-24 rounded-xl" />
+              <Textarea id="contribution-body" required={kind === "FEEDBACK"} maxLength={8000} value={body} onChange={(event) => setBody(event.target.value)} className="min-h-24" />
             </div>
             {kind === "QUESTION" && (
               <>
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="contribution-answer">{text.answer}</Label>
-                  <Textarea id="contribution-answer" maxLength={8000} value={answer} onChange={(event) => setAnswer(event.target.value)} className="min-h-24 rounded-xl" />
+                  <Textarea id="contribution-answer" maxLength={8000} value={answer} onChange={(event) => setAnswer(event.target.value)} className="min-h-24" />
                 </div>
                 <div className="flex flex-col gap-1.5">
                   <Label>{text.level}</Label>
                   <Select value={level} onValueChange={(value) => setLevel(value as Level)}>
-                    <SelectTrigger className="h-11 w-full rounded-xl md:h-10">
+                    <SelectTrigger className="w-full">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -146,8 +146,8 @@ function ContributeDialog({ locale, slug, levels }: { locale: Locale; slug: stri
                 </div>
               </>
             )}
-            {result && <p className={cn("rounded-xl px-3 py-2 text-sm", result.ok ? "bg-success-bg text-success" : "bg-destructive/10 text-destructive")}>{result.message}</p>}
-            <Button type="submit" disabled={isSending} className="h-11 rounded-xl md:h-10">
+            {result && <p className={cn("px-3 py-2.5 text-[14px]", result.ok ? "bg-success-bg text-success" : "bg-destructive/10 text-destructive")}>{result.message}</p>}
+            <Button type="submit" disabled={isSending} className="h-11 md:h-10">
               {text.send}
             </Button>
           </form>

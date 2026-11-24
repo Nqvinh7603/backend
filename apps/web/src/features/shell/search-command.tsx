@@ -32,13 +32,13 @@ export function SearchCommand({ items, placeholder, label }: { items: SearchItem
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="hidden h-10 w-72 cursor-pointer items-center gap-2 rounded-xl border border-border bg-card px-3 text-sm text-muted-foreground transition-colors hover:bg-item-hover md:flex"
+        className="hidden h-9 w-72 cursor-pointer items-center gap-2 border border-border bg-card px-3 text-[14px] text-muted-foreground transition-colors hover:bg-item-hover md:flex"
       >
         <Search className="size-4" />
         <span className="flex-1 text-left">{placeholder}</span>
-        <kbd className="rounded-md border border-border px-1.5 font-sans text-xs">/</kbd>
+        <kbd className="border border-border px-1.5 font-sans text-xs">/</kbd>
       </button>
-      <button type="button" onClick={() => setOpen(true)} aria-label={label} className="flex size-10 cursor-pointer items-center justify-center rounded-xl text-muted-foreground hover:bg-item-hover md:hidden">
+      <button type="button" onClick={() => setOpen(true)} aria-label={label} className="flex size-10 cursor-pointer items-center justify-center text-muted-foreground hover:bg-item-hover md:hidden">
         <Search className="size-5" />
       </button>
       <CommandDialog open={isOpen} onOpenChange={setOpen} title={label} description={placeholder}>

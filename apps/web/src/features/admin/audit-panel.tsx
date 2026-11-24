@@ -20,7 +20,7 @@ export function AuditPanel({ locale }: { locale: Locale }) {
   const dateFormat = new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-GB", { dateStyle: "medium", timeStyle: "short" });
 
   return (
-    <div className="overflow-x-auto rounded-2xl bg-card shadow-card ring-1 ring-black/3 dark:ring-white/10">
+    <div className="overflow-x-auto border border-border bg-card">
       <Table>
         <TableHeader>
           <TableRow>

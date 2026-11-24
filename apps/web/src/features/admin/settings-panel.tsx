@@ -34,7 +34,7 @@ export function SettingsPanel({ locale }: { locale: Locale }) {
   ];
 
   return (
-    <section className="max-w-2xl rounded-2xl bg-card p-5 shadow-card ring-1 ring-black/3 dark:ring-white/10">
+    <section className="max-w-2xl bg-card p-5 border border-border">
       <h2 className="text-base font-bold text-foreground">{text.settings.signup}</h2>
       <div role="radiogroup" className="mt-4 grid gap-3 sm:grid-cols-2">
         {options.map((option) => (
@@ -44,7 +44,7 @@ export function SettingsPanel({ locale }: { locale: Locale }) {
             role="radio"
             aria-checked={mode === option.value}
             onClick={() => choose(option.value)}
-            className={cn("cursor-pointer rounded-xl border p-4 text-left transition-colors", mode === option.value ? "border-primary bg-primary-light" : "border-border hover:bg-item-hover")}
+            className={cn("cursor-pointer border p-4 text-left transition-colors", mode === option.value ? "border-primary bg-primary-light" : "border-border hover:bg-item-hover")}
           >
             <span className={cn("block text-sm font-semibold", mode === option.value ? "text-primary" : "text-foreground")}>{option.title}</span>
             <span className="mt-1 block text-sm text-muted-foreground">{option.body}</span>

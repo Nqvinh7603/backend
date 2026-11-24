@@ -18,8 +18,8 @@ export function LogoMark({ className }: { className?: string }) {
 
 export function BrandBadge({ size = "md" }: { size?: "sm" | "md" }) {
   return (
-    <span className={cn("brand-mark flex shrink-0 items-center justify-center text-white", size === "md" ? "size-9 rounded-xl" : "size-8 rounded-lg")}>
-      <LogoMark className={size === "md" ? "size-6" : "size-5"} />
+    <span className={cn("brand-mark flex shrink-0 items-center justify-center text-white", size === "md" ? "size-8" : "size-7")}>
+      <LogoMark className={size === "md" ? "size-[22px]" : "size-5"} />
     </span>
   );
 }

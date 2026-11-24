@@ -45,16 +45,16 @@ export function ContributionsPanel({ locale }: { locale: Locale }) {
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap gap-2">
         {(Object.keys(labels) as Status[]).map((item) => (
-          <button key={item} type="button" onClick={() => setStatus(item)} className={cn("h-9 cursor-pointer rounded-xl px-3.5 text-sm font-medium transition-colors", item === status ? "bg-primary-light text-primary" : "text-muted-foreground hover:bg-item-hover hover:text-foreground")}>
+          <button key={item} type="button" onClick={() => setStatus(item)} className={cn("h-9 cursor-pointer px-3.5 text-sm font-medium transition-colors", item === status ? "bg-primary-light text-primary" : "text-muted-foreground hover:bg-item-hover hover:text-foreground")}>
             {labels[item]}
           </button>
         ))}
       </div>
       {error && <p className="text-sm text-destructive">{error}</p>}
-      {items.length === 0 && <p className="rounded-2xl bg-card p-8 text-center text-sm text-muted-foreground shadow-card ring-1 ring-black/3 dark:ring-white/10">{text.contributions.empty}</p>}
+      {items.length === 0 && <p className="bg-card p-8 text-center text-sm text-muted-foreground border border-border">{text.contributions.empty}</p>}
       <ul className="grid gap-3 lg:grid-cols-2">
         {items.map((item) => (
-          <li key={item.id} className="flex flex-col gap-2 rounded-2xl bg-card p-5 shadow-card ring-1 ring-black/3 dark:ring-white/10">
+          <li key={item.id} className="flex flex-col gap-2 bg-card p-5 border border-border">
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
               <span className={cn("font-semibold", item.type === "QUESTION" ? "text-primary" : "text-warning")}>{item.type === "QUESTION" ? text.contributions.question : text.contributions.feedback}</span>
               {item.postSlug && (
@@ -67,7 +67,7 @@ export function ContributionsPanel({ locale }: { locale: Locale }) {
             <h3 className="text-base font-bold text-foreground">{item.title}</h3>
             {item.body && <p className="text-sm leading-6 whitespace-pre-line text-foreground/85">{item.body}</p>}
             {item.answer && (
-              <div className="rounded-xl bg-muted p-3 text-sm leading-6 whitespace-pre-line text-foreground/85">
+              <div className="bg-muted p-3 text-sm leading-6 whitespace-pre-line text-foreground/85">
                 <p className="mb-1 text-xs font-medium text-muted-foreground">{text.contributions.answer}</p>
                 {item.answer}
               </div>
@@ -75,12 +75,12 @@ export function ContributionsPanel({ locale }: { locale: Locale }) {
             {item.reviewNote && <p className="text-sm text-muted-foreground italic">{item.reviewNote}</p>}
             {status === "PENDING" && (
               <div className="mt-2 flex flex-col gap-2">
-                <Textarea value={notes[item.id] ?? ""} onChange={(event) => setNotes({ ...notes, [item.id]: event.target.value })} placeholder={text.contributions.note} className="min-h-16 rounded-xl" />
+                <Textarea value={notes[item.id] ?? ""} onChange={(event) => setNotes({ ...notes, [item.id]: event.target.value })} placeholder={text.contributions.note} className="min-h-16" />
                 <div className="flex gap-2">
-                  <Button size="sm" className="rounded-lg" onClick={() => review(item, "ACCEPTED")}>
+                  <Button size="sm" onClick={() => review(item, "ACCEPTED")}>
                     {text.contributions.accept}
                   </Button>
-                  <Button size="sm" variant="outline" className="rounded-lg" onClick={() => review(item, "REJECTED")}>
+                  <Button size="sm" variant="outline" onClick={() => review(item, "REJECTED")}>
                     {text.contributions.reject}
                   </Button>
                 </div>

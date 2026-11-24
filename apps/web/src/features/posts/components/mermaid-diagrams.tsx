@@ -1,11 +1,11 @@
 "use client";
 
-import { useTheme } from "next-themes";
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 // Vẽ các khối <pre class="mermaid-source"> trong thân bài. Thư viện chỉ tải khi trang có sơ đồ.
 export function MermaidDiagrams() {
-  const { resolvedTheme } = useTheme();
+  // Đọc thẳng class "dark" trên <html> (next-themes gắn nó), để sơ đồ vẽ lại đúng lúc nền đổi.
+  const isDark = useSyncExternalStore(subscribeTheme, () => document.documentElement.classList.contains("dark"), () => false);
 
   useEffect(() => {
     const sources = [...document.querySelectorAll<HTMLElement>("[data-diagram-source], pre.mermaid-source")];
@@ -13,14 +13,14 @@ export function MermaidDiagrams() {
     let isCancelled = false;
     void (async () => {
       const { default: mermaid } = await import("mermaid");
-      const isDark = resolvedTheme === "dark";
       mermaid.initialize({
         startOnLoad: false,
         theme: "base",
+        flowchart: { curve: "linear" },
         fontFamily: "var(--font-app), sans-serif",
         themeVariables: isDark
-          ? { background: "transparent", primaryColor: "#14213d", primaryTextColor: "#eceefa", primaryBorderColor: "#60a5fa", lineColor: "#a3a8c2", secondaryColor: "#171a26", tertiaryColor: "#10121f" }
-          : { background: "transparent", primaryColor: "#e8eefb", primaryTextColor: "#1f2133", primaryBorderColor: "#1e40af", lineColor: "#626679", secondaryColor: "#f1f2f8", tertiaryColor: "#ffffff" },
+          ? { background: "transparent", primaryColor: "#14213d", primaryTextColor: "#e6eaf3", primaryBorderColor: "#60a5fa", lineColor: "#9aa3b6", secondaryColor: "#161c29", tertiaryColor: "#10151f", clusterBkg: "#10151f", clusterBorder: "#3a4254", titleColor: "#e6eaf3", textColor: "#e6eaf3", nodeTextColor: "#e6eaf3" }
+          : { background: "transparent", primaryColor: "#eaf0fd", primaryTextColor: "#131a2b", primaryBorderColor: "#1e40af", lineColor: "#576074", secondaryColor: "#f1f3f6", tertiaryColor: "#ffffff", clusterBkg: "#fafbfc", clusterBorder: "#cdd2dc", titleColor: "#131a2b", textColor: "#131a2b", nodeTextColor: "#131a2b" },
       });
       for (const [index, element] of sources.entries()) {
         if (isCancelled) return;
@@ -40,7 +40,13 @@ export function MermaidDiagrams() {
     return () => {
       isCancelled = true;
     };
-  }, [resolvedTheme]);
+  }, [isDark]);
 
   return null;
+}
+
+function subscribeTheme(onChange: () => void) {
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+  return () => observer.disconnect();
 }

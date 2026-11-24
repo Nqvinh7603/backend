@@ -23,135 +23,129 @@ export default async function AboutPage({ params }: PageProps<"/[lang]/about">) 
   const posts = new Map((await getPosts(lang)).map((post) => [post.slug, post]));
 
   return (
-    <div className="px-4 py-8 sm:px-6 lg:px-10 lg:py-12">
-      <div className="max-w-[1100px]">
-        <section className="flex flex-col gap-6 sm:flex-row sm:items-center">
-          <Image src={profile.avatar} alt={profile.name[lang]} width={128} height={128} priority className="size-28 rounded-3xl object-cover shadow-card ring-4 ring-card sm:size-32" />
-          <div className="min-w-0">
-            <h1 className="text-[34px] leading-[40px] font-black tracking-[-0.03em] text-foreground sm:text-[42px] sm:leading-[48px]">{profile.name[lang]}</h1>
-            <p className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-base text-muted-foreground">
-              <span className="font-semibold text-foreground">{profile.title[lang]}</span>
-              <span className="flex items-center gap-1.5">
-                <MapPin className="size-4" />
-                {profile.location[lang]}
-              </span>
-            </p>
-            <div className="mt-4 flex flex-wrap gap-2">
-              <Button asChild className="h-10 rounded-xl px-4 text-sm font-semibold">
-                <a href={profile.links.cv[lang]} target="_blank" rel="noreferrer">
-                  <Download />
-                  {text.cv}
-                </a>
-              </Button>
-              <IconLink href={profile.links.portfolio[lang]} label={text.portfolio} icon={<Globe />} />
-              <IconLink href={profile.links.github} label="GitHub" icon={<svg viewBox="0 0 24 24" className="size-4" fill="currentColor" aria-hidden="true"><path d={siGithub.path} /></svg>} />
-              <IconLink href={profile.links.linkedin} label="LinkedIn" icon={<BriefcaseBusiness />} />
-              <IconLink href={`mailto:${profile.links.email}`} label={profile.links.email} icon={<Mail />} />
-            </div>
+    <div className="px-4 py-8 sm:px-8 lg:py-12">
+      <div className="grid max-w-[1140px] gap-10 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-14">
+        {/* Cột danh tính dính bên trái: ảnh, tên, vai trò, liên kết luôn trong tầm tay khi đọc kinh nghiệm. */}
+        <aside className="lg:sticky lg:top-20 lg:self-start">
+          <Image src={profile.avatar} alt={profile.name[lang]} width={128} height={128} priority className="size-28 border border-border object-cover" />
+          <h1 className="mt-5 text-[30px] leading-[36px] font-bold tracking-[-0.025em] text-foreground">{profile.name[lang]}</h1>
+          <p className="mt-1.5 text-[16px] font-medium text-foreground">{profile.title[lang]}</p>
+          <p className="mt-1 flex items-center gap-1.5 text-[15px] text-muted-foreground">
+            <MapPin className="size-4" />
+            {profile.location[lang]}
+          </p>
+          <div className="mt-6 flex flex-wrap gap-2 lg:flex-col lg:items-stretch">
+            <Button asChild>
+              <a href={profile.links.cv[lang]} target="_blank" rel="noreferrer">
+                <Download />
+                {text.cv}
+              </a>
+            </Button>
+            <IconLink href={profile.links.portfolio[lang]} label={text.portfolio} icon={<Globe />} />
+            <IconLink href={profile.links.github} label="GitHub" icon={<svg viewBox="0 0 24 24" className="size-4" fill="currentColor" aria-hidden="true"><path d={siGithub.path} /></svg>} />
+            <IconLink href={profile.links.linkedin} label="LinkedIn" icon={<BriefcaseBusiness />} />
+            <IconLink href={`mailto:${profile.links.email}`} label={profile.links.email} icon={<Mail />} />
           </div>
-        </section>
+        </aside>
 
-        <p className="mt-8 max-w-3xl text-lg leading-8 text-foreground/85">{profile.bio[lang]}</p>
+        <div className="min-w-0">
+          <p className="max-w-3xl text-[19px] leading-8 text-foreground/90">{profile.bio[lang]}</p>
 
-        <dl className="mt-8 grid grid-cols-2 gap-px overflow-hidden rounded-2xl bg-border shadow-card ring-1 ring-black/3 sm:grid-cols-4 dark:ring-white/10">
-          {profile.stats.map((stat) => (
-            <div key={stat.value + stat.label.en} className="bg-card p-5">
-              <dt className="sr-only">{stat.label[lang]}</dt>
-              <dd className="text-3xl font-black tracking-tight text-foreground tabular-nums">{stat.value}</dd>
-              <dd className="mt-1 text-sm text-muted-foreground">{stat.label[lang]}</dd>
-            </div>
-          ))}
-        </dl>
+          <dl className="mt-10 grid grid-cols-2 border-y border-border sm:grid-cols-4">
+            {profile.stats.map((stat, index) => (
+              <div key={stat.value + stat.label.en} className={`py-5 sm:px-5 sm:first:pl-0 ${index % 2 ? "pl-5" : ""} sm:border-l sm:border-border sm:first:border-l-0`}>
+                <dt className="sr-only">{stat.label[lang]}</dt>
+                <dd className="text-[30px] leading-9 font-bold tracking-tight text-foreground tabular-nums">{stat.value}</dd>
+                <dd className="mt-1 text-[14px] text-muted-foreground">{stat.label[lang]}</dd>
+              </div>
+            ))}
+          </dl>
 
-        <section className="mt-14">
-          <h2 className="text-2xl font-extrabold text-foreground sm:text-[30px] sm:leading-9">{text.projects}</h2>
-          <p className="mt-1.5 text-sm text-muted-foreground">{text.projectsBody}</p>
-          <div className="mt-6 grid gap-4 md:grid-cols-2">
-            {profile.projects.map((project) => (
-              <article key={project.name} className="flex flex-col rounded-2xl bg-card p-5 shadow-card ring-1 ring-black/3 dark:ring-white/10">
-                <div className="flex items-start justify-between gap-4">
+          <section className="mt-14">
+            <h2 className="text-[24px] leading-8 font-bold tracking-[-0.015em] text-foreground">{text.projects}</h2>
+            <p className="mt-1 text-[15px] text-muted-foreground">{text.projectsBody}</p>
+            <div className="mt-5 border-t border-border">
+              {profile.projects.map((project) => (
+                <article key={project.name} className="grid gap-4 border-b border-border py-6 md:grid-cols-[minmax(0,1fr)_auto]">
                   <div className="min-w-0">
-                    <h3 className="text-lg font-bold text-foreground">{project.name}</h3>
-                    <p className="mt-0.5 flex flex-wrap gap-x-3 text-sm text-muted-foreground">
+                    <h3 className="text-[19px] font-semibold text-foreground">{project.name}</h3>
+                    <p className="mt-0.5 flex flex-wrap gap-x-4 text-[14px] text-muted-foreground">
                       <span className="font-medium text-foreground/80">{project.company}</span>
                       <span>{project.role[lang]}</span>
                       {"team" in project && project.team ? <span>{text.team(project.team)}</span> : null}
                     </p>
+                    <p className="mt-3 text-[16px] font-medium text-foreground">
+                      {project.summary[lang]}
+                      {"live" in project && project.live && (
+                        <a href={`https://${project.live}`} target="_blank" rel="noreferrer" className="ml-2 font-normal text-primary underline-offset-4 hover:underline">
+                          {project.live}
+                        </a>
+                      )}
+                    </p>
+                    <p className="mt-1.5 text-[15px] leading-7 text-muted-foreground">{project.work[lang]}</p>
+                    {project.posts.length > 0 && (
+                      <>
+                        <p className="mt-4 text-[14px] font-medium text-muted-foreground">{text.related}</p>
+                        <ul className="mt-1 flex flex-col">
+                          {project.posts.flatMap((slug) => posts.get(slug) ?? []).map((post) => (
+                            <li key={post.slug}>
+                              <Link href={localePath(lang, `/posts/${post.slug}/`)} className="flex min-h-9 items-center text-[15px] font-medium text-primary underline-offset-4 hover:underline">
+                                {post.title}
+                              </Link>
+                            </li>
+                          ))}
+                        </ul>
+                      </>
+                    )}
                   </div>
                   <ProjectLogos keys={project.logos} />
-                </div>
-                <p className="mt-3 text-sm font-medium text-foreground">
-                  {project.summary[lang]}
-                  {"live" in project && project.live && (
-                    <a href={`https://${project.live}`} target="_blank" rel="noreferrer" className="ml-2 font-normal text-primary hover:underline">
-                      {project.live}
-                    </a>
-                  )}
-                </p>
-                <p className="mt-1.5 text-sm leading-6 text-muted-foreground">{project.work[lang]}</p>
-                <div className="mt-auto pt-4">
-                  <p className="border-t border-border pt-3 text-xs font-medium text-muted-foreground">{text.related}</p>
-                  <ul className="mt-1 flex flex-col gap-0.5">
-                    {project.posts.flatMap((slug) => posts.get(slug) ?? []).map((post) => (
-                      <li key={post.slug}>
-                        <Link href={localePath(lang, `/posts/${post.slug}/`)} className="-mx-2 flex min-h-9 items-center rounded-lg px-2 text-sm font-medium text-primary transition-colors hover:bg-primary-light">
-                          {post.title}
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </article>
-            ))}
-          </div>
-        </section>
+                </article>
+              ))}
+            </div>
+          </section>
 
-        <div className="mt-14 grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-          <section>
-            <h2 className="text-2xl font-extrabold text-foreground sm:text-[30px] sm:leading-9">{text.experience}</h2>
-            <ol className="mt-6 flex flex-col">
-              {profile.experience.map((job, index) => (
-                <li key={job.company} className="relative grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-4 pb-7 last:pb-0">
-                  {index < profile.experience.length - 1 && <span className="absolute top-6 bottom-0 left-[0.6875rem] w-px bg-border-strong" aria-hidden="true" />}
-                  <span className="mt-1 size-6 rounded-full border-4 border-background bg-primary shadow-card" />
+          <section className="mt-14">
+            <h2 className="text-[24px] leading-8 font-bold tracking-[-0.015em] text-foreground">{text.experience}</h2>
+            <ol className="mt-5 border-t border-border">
+              {profile.experience.map((job) => (
+                <li key={job.company} className="grid gap-x-6 gap-y-1 border-b border-border py-5 sm:grid-cols-[9rem_minmax(0,1fr)]">
+                  <p className="text-[14px] text-muted-foreground tabular-nums">{job.period.endsWith("–") ? `${job.period} ${text.present}` : job.period}</p>
                   <div>
-                    <p className="text-xs font-medium text-muted-foreground tabular-nums">{job.period.endsWith("–") ? `${job.period} ${text.present}` : job.period}</p>
-                    <h3 className="mt-0.5 text-base font-bold text-foreground">{job.company}</h3>
-                    <p className="text-sm text-foreground/80">{job.role[lang]}</p>
-                    <p className="mt-1 text-sm leading-6 text-muted-foreground">{job.note[lang]}</p>
+                    <h3 className="text-[17px] font-semibold text-foreground">{job.company}</h3>
+                    <p className="text-[15px] text-foreground/80">{job.role[lang]}</p>
+                    <p className="mt-1 text-[15px] leading-7 text-muted-foreground">{job.note[lang]}</p>
                   </div>
                 </li>
               ))}
             </ol>
           </section>
-          <section>
-            <h2 className="text-2xl font-extrabold text-foreground sm:text-[30px] sm:leading-9">{text.skills}</h2>
-            <div className="mt-6 flex flex-col gap-5">
-              {profile.skills.map((skill) => (
-                <div key={skill.group.en}>
-                  <h3 className="text-sm font-semibold text-foreground">{skill.group[lang]}</h3>
-                  <ul className="mt-2 flex flex-wrap gap-1.5">
-                    {skill.items.map((item) => (
-                      <li key={item} className="rounded-lg bg-card px-2.5 py-1 text-sm text-foreground/85 ring-1 ring-border">
-                        {item}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </div>
-            <h2 className="mt-10 text-2xl font-extrabold text-foreground sm:text-[30px] sm:leading-9">{text.education}</h2>
-            <ul className="mt-4 flex flex-col gap-3">
-              {profile.education.map((item) => (
-                <li key={item.period}>
-                  <p className="text-xs font-medium text-muted-foreground tabular-nums">{item.period}</p>
-                  <p className="text-sm font-semibold text-foreground">{item.title[lang]}</p>
-                </li>
-              ))}
-            </ul>
-            <h3 className="mt-6 text-sm font-semibold text-foreground">{text.openSource}</h3>
-            <p className="mt-1 text-sm leading-6 text-muted-foreground">{profile.openSource[lang]}</p>
-          </section>
+
+          <div className="mt-14 grid gap-12 md:grid-cols-2">
+            <section>
+              <h2 className="text-[24px] leading-8 font-bold tracking-[-0.015em] text-foreground">{text.skills}</h2>
+              <dl className="mt-5 border-t border-border">
+                {profile.skills.map((skill) => (
+                  <div key={skill.group.en} className="border-b border-border py-3.5">
+                    <dt className="text-[14px] font-semibold text-foreground">{skill.group[lang]}</dt>
+                    <dd className="mt-1 text-[15px] leading-7 text-muted-foreground">{skill.items.join(", ")}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+            <section>
+              <h2 className="text-[24px] leading-8 font-bold tracking-[-0.015em] text-foreground">{text.education}</h2>
+              <ul className="mt-5 border-t border-border">
+                {profile.education.map((item) => (
+                  <li key={item.period} className="border-b border-border py-3.5">
+                    <p className="text-[14px] text-muted-foreground tabular-nums">{item.period}</p>
+                    <p className="text-[15px] font-semibold text-foreground">{item.title[lang]}</p>
+                  </li>
+                ))}
+              </ul>
+              <h3 className="mt-8 text-[15px] font-semibold text-foreground">{text.openSource}</h3>
+              <p className="mt-1 text-[15px] leading-7 text-muted-foreground">{profile.openSource[lang]}</p>
+            </section>
+          </div>
         </div>
       </div>
     </div>
@@ -160,12 +154,12 @@ export default async function AboutPage({ params }: PageProps<"/[lang]/about">) 
 
 function ProjectLogos({ keys }: { keys: readonly string[] }) {
   return (
-    <ul className="flex shrink-0 gap-1.5">
+    <ul className="flex shrink-0 gap-1.5 md:flex-col">
       {keys.map((key) => {
         const logo = logoByKey(key);
         if (!logo?.path) return null;
         return (
-          <li key={key} title={logo.title} className="flex size-9 items-center justify-center rounded-xl bg-background ring-1 ring-border">
+          <li key={key} title={logo.title} className="flex size-10 items-center justify-center border border-border bg-card">
             <svg viewBox="0 0 24 24" className="size-5" fill={isDarkBrand(logo.hex) ? "var(--foreground)" : `#${logo.hex}`} aria-hidden="true">
               <path d={logo.path} />
             </svg>
@@ -178,10 +172,10 @@ function ProjectLogos({ keys }: { keys: readonly string[] }) {
 
 function IconLink({ href, label, icon }: { href: string; label: string; icon: React.ReactNode }) {
   return (
-    <Button asChild variant="outline" className="h-10 rounded-xl bg-card px-3.5 text-sm font-medium">
+    <Button asChild variant="outline" className="justify-start px-3.5 lg:w-full">
       <a href={href} target={href.startsWith("mailto:") ? undefined : "_blank"} rel="noreferrer">
         {icon}
-        <span className="max-sm:sr-only">{label}</span>
+        <span className="truncate max-sm:sr-only">{label}</span>
       </a>
     </Button>
   );

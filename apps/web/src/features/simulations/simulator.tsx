@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ArchFlow } from "@shared/data/architecture";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { LevelMeter } from "@/features/posts/components/level-meter";
 import { isDarkBrand } from "@/features/posts/tech-logos";
 import { localePath, type Locale } from "@/lib/i18n";
@@ -14,7 +15,8 @@ import { nodeIcon } from "./node-icons";
 import { simulationStrings, type SimulationStrings } from "./strings";
 import "./simulations.css";
 
-// Trang Mô phỏng hệ thống: chọn một luồng (lưu ở hash của URL), rồi phát từng bước.
+// Trang Mô phỏng hệ thống (phương án B, kiểu debugger): chọn một luồng (lưu ở hash của URL) ở ô chọn trên đầu;
+// sơ đồ giữa, các bước dính bên phải, nhật ký request bên dưới, rồi phát từng bước.
 // Mỗi bước là một gói chạy dọc mũi tên from → to; tới nơi thì ô sáng nhịp và nhật ký ghi thêm một dòng.
 
 const HOP_MS = 750;
@@ -49,57 +51,28 @@ export function Simulator({ locale, postTitles }: { locale: Locale; postTitles: 
   const groups = flowGroups(locale);
 
   return (
-    <div className="mt-6 grid gap-5 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-8">
-      <label className="grid gap-1.5 text-sm font-medium text-muted-foreground lg:hidden">
-        {text.pick}
-        <select
-          value={flow.id}
-          onChange={(event) => selectFlow(event.target.value)}
-          className="h-11 w-full rounded-xl bg-card px-3 text-base text-foreground shadow-card ring-1 ring-black/3 outline-none focus-visible:ring-2 focus-visible:ring-ring dark:ring-white/10"
-        >
-          {groups.map((group) => (
-            <optgroup key={group.category} label={group.label}>
-              {group.flows.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.title[locale]}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
-      </label>
-
-      <nav className="hidden lg:block" aria-label={text.pick}>
-        {groups.map((group) => (
-          <div key={group.category} className="mb-5 last:mb-0">
-            <h2 className="px-3 text-sm font-semibold text-foreground">{group.label}</h2>
-            <ul className="mt-1 grid gap-0.5">
-              {group.flows.map((item) => {
-                const isCurrent = item.id === flow.id;
-                return (
-                  <li key={item.id}>
-                    <a
-                      href={`#${item.id}`}
-                      aria-current={isCurrent ? "true" : undefined}
-                      onClick={(event) => {
-                        event.preventDefault();
-                        selectFlow(item.id);
-                      }}
-                      className={cn(
-                        "flex min-h-10 items-center rounded-xl px-3 py-2 text-sm leading-snug transition-colors",
-                        isCurrent ? "bg-primary-light font-semibold text-primary dark:bg-primary/15" : "text-muted-foreground hover:bg-item-hover hover:text-foreground",
-                      )}
-                    >
-                      {item.title[locale]}
-                    </a>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ))}
-      </nav>
-
+    <div className="mt-8">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+        <Select value={flow.id} onValueChange={selectFlow}>
+          <SelectTrigger aria-label={text.pick} className="h-11 w-full text-[15px] font-medium sm:w-[26rem] md:h-11">
+            <span className="mr-1 shrink-0 font-normal text-muted-foreground">{text.pick}:</span>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent className="max-h-[70vh]">
+            {groups.map((group) => (
+              <SelectGroup key={group.category}>
+                <SelectLabel className="px-2.5 pt-2 text-[13px]">{group.label}</SelectLabel>
+                {group.flows.map((item) => (
+                  <SelectItem key={item.id} value={item.id}>
+                    {item.title[locale]}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            ))}
+          </SelectContent>
+        </Select>
+        <LevelMeter level={flow.level} label={text.level[flow.level]} className="text-[14px]" />
+      </div>
       <Stage key={flow.id} flow={flow} locale={locale} text={text} isReduced={isReduced} postTitle={postTitles[flow.post]} />
     </div>
   );
@@ -211,15 +184,16 @@ function Stage({ flow, locale, text, isReduced, postTitle }: { flow: ArchFlow; l
   const postHref = localePath(locale, `/posts/${flow.post}/`);
 
   return (
-    <section className="min-w-0 rounded-2xl bg-card shadow-card ring-1 ring-black/3 dark:ring-white/10" aria-labelledby="sim-flow-title">
-      <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1.5 px-4 pt-5 sm:px-6">
-        <h2 id="sim-flow-title" className="text-lg leading-snug font-bold text-foreground sm:text-xl">
-          {flow.title[locale]}
-        </h2>
-        <LevelMeter level={flow.level} label={text.level[flow.level]} className="mt-1" />
-      </header>
-
-      <div ref={diagramBox} className="mx-3 mt-4 overflow-x-auto rounded-xl bg-background sm:mx-5">
+    <section className="mt-4 min-w-0 border border-border bg-card" aria-labelledby="sim-flow-title">
+      <div className="grid xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="min-w-0 p-3 sm:p-4">
+          <div className="flex items-center justify-between gap-4 px-1 pb-2">
+            <h2 id="sim-flow-title" className="truncate text-[16px] font-semibold text-foreground">
+              {flow.title[locale]}
+            </h2>
+            <span className="figure-label shrink-0 tabular-nums">{text.step(current + 1, flow.steps.length)}</span>
+          </div>
+          <div ref={diagramBox} className="overflow-x-auto bg-background">
         <svg
           viewBox={`0 0 ${layout.width} ${layout.height}`}
           className="mx-auto block w-full"
@@ -280,54 +254,36 @@ function Stage({ flow, locale, text, isReduced, postTitle }: { flow: ArchFlow; l
 
           {edge && !isReduced && !hasArrived && <circle ref={packet} cx={edge.x1} cy={edge.y1} r="6" fill={TONE_COLOR[tone]} filter="url(#sim-glow)" />}
         </svg>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2 px-4 pt-4 sm:px-6">
-        <Button variant="outline" size="icon-lg" className="rounded-xl bg-card" onClick={() => jump(current - 1)} disabled={current === 0} aria-label={text.prev}>
-          <ChevronLeft />
-        </Button>
-        <Button size="lg" className="h-9 rounded-xl px-3.5 font-semibold" onClick={() => jump(current + 1)} disabled={current === last}>
-          {text.next}
-          <ChevronRight data-icon="inline-end" />
-        </Button>
-        <Button variant="outline" size="lg" className="h-9 rounded-xl bg-card px-3 font-semibold" onClick={togglePlay} aria-pressed={isPlaying}>
-          {isPlaying ? <Pause /> : <Play />}
-          {isPlaying ? text.pause : text.play}
-        </Button>
-        <Button variant="ghost" size="icon-lg" className="rounded-xl" onClick={() => jump(0)} aria-label={text.restart} title={text.restart}>
-          <RotateCcw />
-        </Button>
-        <span className="ml-auto text-sm font-medium text-muted-foreground tabular-nums">{text.step(current + 1, flow.steps.length)}</span>
-      </div>
-      <p className="sr-only" aria-live="polite">
-        {text.step(current + 1, flow.steps.length)}: {step.text[locale]}
-      </p>
-
-      <div className="grid gap-4 px-4 pt-4 sm:px-6 md:grid-cols-2">
-        <div className="flex min-w-0 flex-col overflow-hidden rounded-xl bg-[#0b1220] ring-1 ring-white/5">
-          <p className="border-b border-white/8 px-3.5 py-2 font-mono text-[11px] text-slate-400">{text.log}</p>
-          <ol ref={logBox} className="scrollbar-clean flex h-60 flex-col gap-1.5 overflow-y-auto px-3.5 py-3 font-mono text-[12px] leading-5 text-slate-300 md:h-auto md:max-h-[22rem] md:min-h-60 md:flex-1" aria-hidden="true">
-            {logCount === 0 && <li className="text-slate-500">{text.logEmpty}</li>}
-            {flow.steps.slice(0, logCount).map((item, index) => {
-              const color = TONE_COLOR[toneOf(item)];
-              return (
-                <li key={index} className={cn("grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-2", index === logCount - 1 && "sim-log-line")}>
-                  <span className="text-slate-500 tabular-nums">{String(index + 1).padStart(2, "0")}</span>
-                  <span className="min-w-0">
-                    <span style={{ color }}>
-                      {item.from === item.to ? `${label(item.from)} (${text.local})` : `${label(item.from)} → ${label(item.to)}`}
-                    </span>
-                    <span className="block break-words text-slate-200">{item.text[locale]}</span>
-                  </span>
-                </li>
-              );
-            })}
-          </ol>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 pt-3">
+            <Button variant="outline" size="icon" onClick={() => jump(current - 1)} disabled={current === 0} aria-label={text.prev}>
+              <ChevronLeft />
+            </Button>
+            <Button onClick={() => jump(current + 1)} disabled={current === last}>
+              {text.next}
+              <ChevronRight data-icon="inline-end" />
+            </Button>
+            <Button variant="outline" onClick={togglePlay} aria-pressed={isPlaying}>
+              {isPlaying ? <Pause /> : <Play />}
+              {isPlaying ? text.pause : text.play}
+            </Button>
+            <Button variant="ghost" size="icon" onClick={() => jump(0)} aria-label={text.restart} title={text.restart}>
+              <RotateCcw />
+            </Button>
+            <ul className="ml-auto hidden flex-wrap gap-x-4 gap-y-1 text-[13px] text-muted-foreground md:flex">
+              <Legend tone="ok" label={text.legendOk} />
+              <Legend tone="fail" label={text.legendFail} />
+              <Legend tone="async" label={text.legendAsync} />
+            </ul>
+          </div>
+          <p className="sr-only" aria-live="polite">
+            {text.step(current + 1, flow.steps.length)}: {step.text[locale]}
+          </p>
         </div>
 
-        <div className="min-w-0">
-          <h3 className="text-sm font-semibold text-foreground">{text.steps}</h3>
-          <ol className="mt-2 grid gap-0.5">
+        <div className="min-w-0 border-t border-border p-4 xl:border-t-0 xl:border-l">
+          <h3 className="px-1 text-[14px] font-semibold text-foreground">{text.steps}</h3>
+          <ol className="mt-2 grid gap-1">
             {flow.steps.map((item, index) => {
               const state = index < current ? "done" : index === current ? "current" : "todo";
               const itemTone = toneOf(item);
@@ -338,18 +294,15 @@ function Stage({ flow, locale, text, isReduced, postTitle }: { flow: ArchFlow; l
                     onClick={() => jump(index)}
                     aria-current={state === "current" ? "step" : undefined}
                     className={cn(
-                      "-mx-2 flex w-[calc(100%+1rem)] items-start gap-3 rounded-xl px-2 py-1.5 text-left text-sm leading-snug transition-colors",
-                      state === "current" ? "bg-primary-light font-medium text-foreground dark:bg-primary/15" : "hover:bg-item-hover",
+                      "flex w-full cursor-pointer items-start gap-3 px-2 py-2 text-left text-[15px] leading-snug transition-colors",
+                      state === "current" ? "bg-primary-light font-medium text-foreground" : "hover:bg-item-hover",
                       state === "done" && "text-foreground/80",
                       state === "todo" && "text-muted-foreground",
                     )}
                   >
                     <span
-                      className={cn(
-                        "mt-px flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums ring-1",
-                        state === "current" ? "text-white ring-transparent" : "ring-border-strong",
-                      )}
-                      style={state === "current" ? { background: itemTone === "ok" ? "var(--primary)" : TONE_COLOR[itemTone] } : state === "done" ? { color: TONE_COLOR[itemTone] } : undefined}
+                      className={cn("mt-px flex size-6 shrink-0 items-center justify-center text-[12px] font-semibold tabular-nums", state === "current" ? "text-white" : "border border-border-strong")}
+                      style={state === "current" ? { background: itemTone === "ok" ? "var(--primary)" : TONE_COLOR[itemTone], color: itemTone === "ok" ? "var(--primary-foreground)" : "#fff" } : state === "done" ? { color: TONE_COLOR[itemTone] } : undefined}
                     >
                       {index + 1}
                     </span>
@@ -359,20 +312,33 @@ function Stage({ flow, locale, text, isReduced, postTitle }: { flow: ArchFlow; l
               );
             })}
           </ol>
+          <p className="mt-3 hidden px-1 text-[13px] text-muted-foreground lg:block">{text.keys}</p>
         </div>
       </div>
 
-      <ul className="flex flex-wrap gap-x-5 gap-y-1.5 px-4 pt-4 text-xs text-muted-foreground sm:px-6">
-        <Legend tone="ok" label={text.legendOk} />
-        <Legend tone="fail" label={text.legendFail} />
-        <Legend tone="async" label={text.legendAsync} />
-        <li className="hidden lg:ml-auto lg:block">{text.keys}</li>
-      </ul>
+      <div className="border-t border-border">
+        <p className="flex h-9 items-center border-b border-white/8 bg-terminal px-4 font-mono text-[11px] text-slate-400">{text.log}</p>
+        <ol ref={logBox} className="scrollbar-clean flex h-44 flex-col gap-1.5 overflow-y-auto bg-terminal px-4 py-3 font-mono text-[12px] leading-5 text-slate-300" aria-hidden="true">
+          {logCount === 0 && <li className="text-slate-400">{text.logEmpty}</li>}
+          {flow.steps.slice(0, logCount).map((item, index) => {
+            const color = TONE_COLOR[toneOf(item)];
+            return (
+              <li key={index} className={cn("grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-2", index === logCount - 1 && "sim-log-line")}>
+                <span className="text-slate-400 tabular-nums">{String(index + 1).padStart(2, "0")}</span>
+                <span className="min-w-0">
+                  <span style={{ color }}>{item.from === item.to ? `${label(item.from)} (${text.local})` : `${label(item.from)} → ${label(item.to)}`}</span>
+                  <span className="block break-words text-slate-200">{item.text[locale]}</span>
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
 
-      <footer className="mt-5 rounded-b-2xl border-t border-border bg-muted/50 px-4 py-4 sm:px-6 sm:py-5 dark:bg-white/3">
-        <h3 className="text-sm font-semibold text-foreground">{text.takeaway}</h3>
-        <p className="mt-1 max-w-3xl leading-7 text-foreground/85">{flow.takeaway[locale]}</p>
-        <Link href={postHref} className="mt-2 inline-flex min-h-9 items-center gap-1.5 text-sm font-semibold text-primary hover:underline">
+      <footer className="border-t border-border px-4 py-5 sm:px-6">
+        <h3 className="text-[14px] font-semibold text-foreground">{text.takeaway}</h3>
+        <p className="mt-1 max-w-3xl text-[16px] leading-7 text-foreground/85">{flow.takeaway[locale]}</p>
+        <Link href={postHref} className="mt-2 inline-flex min-h-9 items-center gap-1.5 text-[15px] font-semibold text-primary underline-offset-4 hover:underline">
           {postTitle ? `${text.readPost}: ${postTitle}` : text.readPost}
           <ArrowRight className="size-4 shrink-0" />
         </Link>
@@ -389,11 +355,9 @@ function FlowNode({ node, locale, tone, isActive, pulseKey }: { node: PlacedNode
       <rect
         width={NODE}
         height={NODE}
-        rx="14"
         className={cn("fill-card transition-[stroke,stroke-width] duration-300", !isActive && "stroke-border-strong dark:stroke-white/15")}
         stroke={stroke}
         strokeWidth={isActive ? 2.5 : 1.25}
-        style={{ filter: "drop-shadow(0 2px 6px rgb(0 0 0 / 0.08))" }}
       />
       {"logo" in icon ? (
         <svg x="14" y="14" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
@@ -410,7 +374,7 @@ function FlowNode({ node, locale, tone, isActive, pulseKey }: { node: PlacedNode
           {node.sub}
         </text>
       )}
-      {pulseKey !== undefined && <rect key={pulseKey} width={NODE} height={NODE} rx="14" className="sim-pulse fill-none" stroke={stroke ?? "var(--primary)"} strokeWidth="2" opacity="0" />}
+      {pulseKey !== undefined && <rect key={pulseKey} width={NODE} height={NODE} className="sim-pulse fill-none" stroke={stroke ?? "var(--primary)"} strokeWidth="2" opacity="0" />}
     </g>
   );
 }
@@ -428,7 +392,7 @@ function StepBadge({ x, y, tone, index }: { x: number; y: number; tone: Tone; in
 
 function Legend({ tone, label }: { tone: Tone; label: string }) {
   return (
-    <li className="inline-flex items-center gap-2">
+    <li className="inline-flex items-center gap-1.5">
       <svg width="22" height="6" aria-hidden="true">
         <line x1="1" y1="3" x2="21" y2="3" stroke={TONE_COLOR[tone]} strokeWidth="2.5" strokeLinecap="round" strokeDasharray={tone === "async" ? "4 4" : undefined} />
       </svg>

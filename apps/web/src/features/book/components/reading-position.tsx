@@ -51,7 +51,7 @@ export function ResumeButton({ start, resume }: { start: { href: string; label: 
     if (saved && resume[saved.chapter]) setTarget(resume[saved.chapter]);
   }, [resume]);
   return (
-    <Button asChild className="h-10 rounded-xl px-4">
+    <Button asChild size="lg">
       <Link href={target.href}>
         <BookOpen className="size-4" />
         {target.label}

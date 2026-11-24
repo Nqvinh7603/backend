@@ -27,7 +27,7 @@ const strings = {
     siteTitle: "Sổ ôn Backend",
     siteDescription: "Ghi chép mỗi ngày về system design, Java và các công nghệ backend của Nguyễn Quang Vinh.",
     nav: { home: "Hôm nay", roadmap: "Lộ trình", project: "Dự án", cheatsheet: "Tóm tắt", review: "Ôn tập", book: "Sách", posts: "Bài viết", topics: "Chủ đề", main: "Điều hướng chính", mobile: "Điều hướng di động", skip: "Đến nội dung chính", language: "Read in English", theme: "Đổi giao diện", menu: "Mở menu", search: "Tìm kiếm", closeSearch: "Đóng", streak: "Chuỗi ngày học liên tiếp", architecture: "Kiến trúc", sectionMain: "Menu chính", sectionMine: "Của tôi", collapse: "Thu gọn menu", expand: "Mở rộng menu", newBadge: "Mới", streakUnit: "ngày liên tiếp", streakEmpty: "Chưa có chuỗi ngày học", studyNow: "Học hôm nay", searchHint: "Tìm bài, thẻ…" },
-    kinds: { tradeoff: "Trade-off", pitfall: "Edge case", interview: "Phỏng vấn", til: "Kiến thức mới" },
+    kinds: { tradeoff: "Đánh đổi", pitfall: "Lỗi dễ mắc", interview: "Câu hỏi phỏng vấn", til: "Điều mới biết" },
     levels: { junior: "Junior", mid: "Mid", senior: "Senior" },
     status: { todo: "Chưa học", doing: "Đang học", done: "Đã nắm" },
     home: {
@@ -179,7 +179,7 @@ const strings = {
     },
     review: {
       title: "Ôn tập",
-      body: "Gom từ mọi bài: trade-off, edge case, câu hỏi phỏng vấn và kiến thức mới.",
+      body: "Gom từ mọi bài: đánh đổi, lỗi dễ mắc, câu hỏi phỏng vấn và điều mới biết.",
       allLevels: "Mọi cấp",
       allAreas: "Mọi khu vực",
       shuffle: "Xáo",
@@ -255,7 +255,7 @@ const strings = {
     siteTitle: "Backend Notebook",
     siteDescription: "Daily notes on system design, Java and backend technology by Nguyen Quang Vinh.",
     nav: { home: "Today", roadmap: "Roadmap", project: "Project", cheatsheet: "Cheat sheet", review: "Review", book: "Book", posts: "Posts", topics: "Topics", main: "Main", mobile: "Mobile", skip: "Skip to content", language: "Đọc bằng tiếng Việt", theme: "Toggle theme", menu: "Open menu", search: "Search", closeSearch: "Close", streak: "Study streak", architecture: "Architecture", sectionMain: "Main menu", sectionMine: "Yours", collapse: "Collapse menu", expand: "Expand menu", newBadge: "New", streakUnit: "day streak", streakEmpty: "No streak yet", studyNow: "Study today", searchHint: "Search posts, cards…" },
-    kinds: { tradeoff: "Trade-off", pitfall: "Edge case", interview: "Interview", til: "TIL" },
+    kinds: { tradeoff: "Trade-off", pitfall: "Common pitfall", interview: "Interview question", til: "Good to know" },
     levels: { junior: "Junior", mid: "Mid", senior: "Senior" },
     status: { todo: "Not started", doing: "Learning", done: "Know it" },
     home: {
@@ -407,7 +407,7 @@ const strings = {
     },
     review: {
       title: "Review",
-      body: "Collected from every post: trade-offs, edge cases, interview questions and things worth remembering.",
+      body: "Collected from every post: trade-offs, common pitfalls, interview questions and things good to know.",
       allLevels: "All levels",
       allAreas: "All areas",
       shuffle: "Shuffle",

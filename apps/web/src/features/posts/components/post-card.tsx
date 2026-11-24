@@ -1,35 +1,49 @@
-import { Clock } from "lucide-react";
 import Link from "next/link";
 import type { PostMeta } from "@/features/posts/server/content";
-import { stageOfPost, stageTone } from "@/features/roadmap/stages";
+import { stageOfPost } from "@/features/roadmap/stages";
 import { getStrings, localePath, type Locale } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
+import { postCoverFamily } from "../tech-logos";
 import { LevelMeter } from "./level-meter";
-import { postCoverLogos } from "../tech-logos";
 import { TechCover } from "./tech-cover";
 
-// Card bài viết: ảnh bìa theo chặng, cấp độ, tiêu đề hai dòng, mô tả hai dòng, thời gian đọc.
+// Bài viết dạng khối dọc (lưới bài mới): ảnh bìa theo chủ đề, chặng, tiêu đề, mô tả, thời gian đọc và cấp độ.
+// Không khung, không bóng: ảnh bìa và chữ đứng thẳng trên nền trang.
 export function PostCard({ post, locale }: { post: PostMeta; locale: Locale }) {
   const strings = getStrings(locale);
   const stage = stageOfPost(post.slug);
-  const tone = stage ? stageTone[stage.id] : { tone: 7, badge: "Backend" };
-  const logos = postCoverLogos(post.slug, post.tags, stage?.id);
   return (
-    <Link href={localePath(locale, `/posts/${post.slug}/`)} className="group flex flex-col overflow-hidden rounded-2xl bg-card shadow-card ring-1 ring-black/3 transition-shadow hover:shadow-card-hover dark:ring-white/10">
-      <div className="relative">
-        <TechCover logos={logos} label={logos[0].title} tone={tone.tone} stageId={stage?.id} className="aspect-[16/8]" />
-      </div>
-      <div className="flex flex-1 flex-col p-4 sm:p-5">
-        {stage && <p className="text-xs font-medium text-muted-foreground">{stage.title[locale].replace(/^\d+\.\s*/, "")}</p>}
-        <h3 className="mt-1 line-clamp-2 text-base leading-6 font-bold text-foreground group-hover:text-primary">{post.title}</h3>
-        <p className="mt-1.5 line-clamp-2 text-sm text-muted-foreground">{post.description}</p>
-        <p className="mt-auto flex items-center gap-4 pt-3 text-xs text-muted-foreground">
-          <span className="flex items-center gap-1.5">
-            <Clock className="size-3.5" />
-            {strings.web.minutes(post.minutes)}
-          </span>
-          {post.level && <LevelMeter level={post.level} label={strings.levels[post.level]} />}
-        </p>
-      </div>
+    <Link href={localePath(locale, `/posts/${post.slug}/`)} className="group flex flex-col">
+      <TechCover family={postCoverFamily(post.slug, post.tags, stage?.id)} className="aspect-[2/1] border border-border" />
+      <PostText post={post} locale={locale} stageTitle={stage?.title[locale]} minutesLabel={strings.web.minutes(post.minutes)} levelLabel={post.level ? strings.levels[post.level] : undefined} className="mt-3" />
     </Link>
+  );
+}
+
+// Bài viết dạng dòng ngang (thư viện): ảnh bìa nhỏ bên trái, chữ đọc trọn bên phải.
+export function PostRow({ post, locale }: { post: PostMeta; locale: Locale }) {
+  const strings = getStrings(locale);
+  const stage = stageOfPost(post.slug);
+  return (
+    <Link href={localePath(locale, `/posts/${post.slug}/`)} className="group grid grid-cols-[6.5rem_minmax(0,1fr)] items-start gap-4 py-5 sm:grid-cols-[12rem_minmax(0,1fr)] sm:gap-6">
+      <TechCover family={postCoverFamily(post.slug, post.tags, stage?.id)} className="aspect-[2/1] border border-border" />
+      <PostText post={post} locale={locale} stageTitle={stage?.title[locale]} minutesLabel={strings.web.minutes(post.minutes)} levelLabel={post.level ? strings.levels[post.level] : undefined} isRow />
+    </Link>
+  );
+}
+
+type TextProps = { post: Pick<PostMeta, "title" | "description" | "level">; locale: Locale; stageTitle?: string; minutesLabel: string; levelLabel?: string; isRow?: boolean; className?: string };
+
+function PostText({ post, stageTitle, minutesLabel, levelLabel, isRow, className }: TextProps) {
+  return (
+    <span className={cn("flex min-w-0 flex-1 flex-col", className)}>
+      {stageTitle && <span className="text-[13px] text-muted-foreground">{stageTitle.replace(/^\d+\.\s*/, "")}</span>}
+      <span className="mt-0.5 line-clamp-2 text-[16px] leading-6 font-semibold text-foreground underline-offset-4 group-hover:text-primary group-hover:underline">{post.title}</span>
+      <span className={cn("mt-1 line-clamp-2 text-[15px] leading-6 text-muted-foreground", isRow && "max-sm:hidden")}>{post.description}</span>
+      <span className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted-foreground">
+        <span className="tabular-nums">{minutesLabel}</span>
+        {post.level && levelLabel && <LevelMeter level={post.level} label={levelLabel} />}
+      </span>
+    </span>
   );
 }

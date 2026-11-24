@@ -14,13 +14,13 @@ type Hop = { from: NodeId; to: NodeId; tone: Tone; log?: string };
 type Scenario = { title: string; hops: Hop[] };
 
 const NODES: Record<NodeId, { x: number; y: number; label: string; icon?: { path: string; hex: string } }> = {
-  client: { x: 56, y: 170, label: "Client" },
-  gateway: { x: 176, y: 170, label: "Gateway", icon: siNginx },
-  service: { x: 310, y: 170, label: "wallet", icon: siSpringboot },
-  redis: { x: 462, y: 62, label: "Redis", icon: siRedis },
-  postgres: { x: 462, y: 170, label: "Postgres", icon: siPostgresql },
-  kafka: { x: 310, y: 290, label: "Kafka", icon: siApachekafka },
-  notify: { x: 462, y: 290, label: "Notify" },
+  client: { x: 50, y: 150, label: "Client" },
+  gateway: { x: 185, y: 150, label: "Gateway", icon: siNginx },
+  service: { x: 330, y: 150, label: "wallet", icon: siSpringboot },
+  redis: { x: 490, y: 52, label: "Redis", icon: siRedis },
+  postgres: { x: 490, y: 150, label: "Postgres", icon: siPostgresql },
+  kafka: { x: 330, y: 252, label: "Kafka", icon: siApachekafka },
+  notify: { x: 490, y: 252, label: "Notify" },
 };
 const EDGES: [NodeId, NodeId][] = [
   ["client", "gateway"],
@@ -31,7 +31,7 @@ const EDGES: [NodeId, NodeId][] = [
   ["kafka", "notify"],
 ];
 
-const TONE_COLOR: Record<Tone, string> = { ok: "#22c55e", warn: "#f59e0b", event: "#3b82f6" };
+const TONE_COLOR: Record<Tone, string> = { ok: "var(--signal-ok)", warn: "var(--signal-warn)", event: "var(--signal-event)" };
 const HOP_MS = 700;
 
 function scenarios(locale: Locale): Scenario[] {
@@ -145,18 +145,19 @@ export function RequestFlow({ locale, caption }: { locale: Locale; caption: stri
   const activeEdge = (a: NodeId, b: NodeId) => (hop.from === a && hop.to === b) || (hop.from === b && hop.to === a);
 
   return (
-    <figure className="relative" aria-label={caption}>
-      <div className="mb-3 flex items-center justify-between gap-3 text-sm">
-        <span className="flex items-center gap-2 font-medium text-foreground">
+    <figure className="relative min-w-0" aria-label={caption}>
+      <div className="figure-frame">
+      <div className="flex items-center justify-between gap-3 border-b border-border px-3.5 py-2.5 text-[13px]">
+        <span className="flex min-w-0 items-center gap-2 font-medium text-foreground">
           <span className="relative flex size-2.5">
             <span className="absolute inline-flex size-full animate-ping rounded-full bg-success opacity-60 motion-reduce:hidden" />
             <span className="relative inline-flex size-2.5 rounded-full bg-success" />
           </span>
           {caption}
         </span>
-        <code className="truncate rounded-md bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground">{scenario.title}</code>
+        <code className="figure-label truncate">{scenario.title}</code>
       </div>
-      <svg viewBox="0 0 520 350" className="w-full" role="img" aria-label={caption}>
+      <svg viewBox="0 0 540 300" className="block w-full px-2 py-3" role="img" aria-label={caption}>
         <defs>
           <filter id="packet-glow" x="-100%" y="-100%" width="300%" height="300%">
             <feGaussianBlur stdDeviation="4" result="blur" />
@@ -181,9 +182,10 @@ export function RequestFlow({ locale, caption }: { locale: Locale; caption: stri
         {(Object.keys(NODES) as NodeId[]).map((id) => (
           <FlowNode key={id} id={id} isLit={lit === id && !isStatic} />
         ))}
-        {!isStatic && <circle cx={packet.x} cy={packet.y} r="6" fill={TONE_COLOR[hop.tone]} filter="url(#packet-glow)" />}
+        {!isStatic && <rect x={packet.x - 6} y={packet.y - 6} width="12" height="12" style={{ fill: TONE_COLOR[hop.tone] }} filter="url(#packet-glow)" />}
       </svg>
-      <ol className="mt-3 flex h-[132px] flex-col justify-end gap-1 overflow-hidden rounded-xl bg-[#0b1220] px-3.5 py-3 font-mono text-[12px] leading-5 text-slate-300" aria-live="off">
+      </div>
+      <ol className="flex h-[124px] flex-col justify-end gap-1 overflow-hidden bg-terminal px-3.5 py-3 font-mono text-[12px] leading-5 text-slate-300" aria-live="off">
         {(isStatic ? staticLogs(list) : logs).map((line) => (
           <li key={line.id} className="log-line flex gap-2 truncate">
             <span style={{ color: TONE_COLOR[line.tone] }}>›</span>
@@ -200,7 +202,7 @@ function FlowNode({ id, isLit }: { id: NodeId; isLit: boolean }) {
   const size = 52;
   return (
     <g transform={`translate(${node.x - size / 2} ${node.y - size / 2})`}>
-      <rect width={size} height={size} rx="14" className={cn("fill-card transition-[stroke] duration-300", isLit ? "stroke-primary" : "stroke-border-strong")} strokeWidth={isLit ? 2.5 : 1.25} style={{ filter: "drop-shadow(0 2px 6px rgb(0 0 0 / 0.08))" }} />
+      <rect width={size} height={size} className={cn("fill-card transition-[stroke] duration-300", isLit ? "stroke-primary" : "stroke-border-strong")} strokeWidth={isLit ? 2.5 : 1.25} />
       {node.icon ? (
         <svg x="14" y="10" width="24" height="24" viewBox="0 0 24 24">
           <path d={node.icon.path} fill={`#${node.icon.hex}`} className={id === "kafka" ? "fill-foreground" : undefined} />
@@ -220,10 +222,10 @@ function FlowNode({ id, isLit }: { id: NodeId; isLit: boolean }) {
           )}
         </Fragment>
       )}
-      <text x={size / 2} y={size + 16} textAnchor="middle" className="fill-muted-foreground text-[11px] font-medium">
+      <text x={size / 2} y={size + 17} textAnchor="middle" className="fill-muted-foreground text-[12px] font-medium">
         {node.label}
       </text>
-      {isLit && <rect width={size} height={size} rx="14" className="flow-pulse fill-none stroke-primary" strokeWidth="2" />}
+      {isLit && <rect width={size} height={size} className="flow-pulse fill-none stroke-primary" strokeWidth="2" />}
     </g>
   );
 }

@@ -15,12 +15,10 @@ const strings = {
       email_mismatch: "Email Google vừa dùng không khớp với lời mời. Hãy đăng nhập bằng đúng email được mời.",
       invite_invalid: "Lời mời đã hết hạn, bị thu hồi hoặc đã được dùng.",
     } as Record<string, string>,
-    panel: {
-      title: "Mỗi ngày một chút, đủ để vào vòng phỏng vấn senior",
-      posts: "bài viết",
-      stages: "chặng lộ trình",
-      simulations: "mô phỏng hệ thống",
-      quote: "Phần lớn bài ở đây bắt đầu từ một lỗi thật ở công việc: giao dịch trùng, callback mất, cache trả số cũ.",
+    flow: {
+      label: "Bấm nút thì chuyện gì xảy ra",
+      steps: ["Trình duyệt", "Google", "API", "Phiên"],
+      body: "Google xác nhận bạn là ai, API tạo phiên trong cookie HttpOnly. Site không thấy mật khẩu của bạn.",
     },
   },
   en: {
@@ -36,12 +34,10 @@ const strings = {
       email_mismatch: "The Google email you used doesn't match the invite. Sign in with the invited email.",
       invite_invalid: "The invite has expired, was revoked or was already used.",
     } as Record<string, string>,
-    panel: {
-      title: "A little every day, enough for a senior interview loop",
-      posts: "posts",
-      stages: "roadmap stages",
-      simulations: "system simulations",
-      quote: "Most posts here started from a real bug at work: a duplicate transaction, a lost callback, a cache serving stale numbers.",
+    flow: {
+      label: "What happens when you click",
+      steps: ["Browser", "Google", "API", "Session"],
+      body: "Google confirms who you are, the API starts a session in an HttpOnly cookie. The site never sees your password.",
     },
   },
 };

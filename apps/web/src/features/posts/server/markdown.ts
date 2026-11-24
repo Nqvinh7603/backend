@@ -125,7 +125,7 @@ export async function renderMarkdown(markdown: string): Promise<{ html: string; 
     .use(remarkRehype, { allowDangerousHtml: true })
     .use(rehypeSlug)
     .use(rehypeCollectHeadings(headings))
-    .use(rehypePrettyCode, { theme: { light: "github-light", dark: "github-dark" }, keepBackground: false, defaultLang: "plaintext" })
+    .use(rehypePrettyCode, { theme: { light: "github-light-default", dark: "github-dark-default" }, keepBackground: false, defaultLang: "plaintext" })
     .use(rehypeStringify, { allowDangerousHtml: true })
     .process(markdown);
   return { html: String(file), headings };

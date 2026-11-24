@@ -26,8 +26,8 @@ type Props = { locale: Locale; labels: ShellLabels; searchItems: SearchItem[]; c
 const SIDEBAR_KEY = "sidebar";
 const STANDALONE_PREFIXES = ["/login", "/signup", "/invite", "/reset-password"];
 
-// Khung app bộ mặt Soft: sidebar trắng (thu gọn được từ lg) với ba nhóm Học / Luyện / Của tôi,
-// thanh trên trong vùng nội dung; điện thoại: menu trượt từ trái + thanh dưới 4 mục và "Thêm".
+// Khung app "bản vẽ kỹ thuật": sidebar cùng nền với trang, ngăn bằng một đường kẻ tóc (thu gọn được từ lg),
+// ba nhóm Học / Luyện / Của tôi; thanh trên trong vùng nội dung; điện thoại: menu trượt từ trái + thanh dưới 4 mục và "Thêm".
 export function AppShell(props: Props) {
   return (
     <CurrentUserProvider>
@@ -48,8 +48,8 @@ function Shell({ locale, labels, searchItems, children }: Props) {
   if (STANDALONE_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
     return (
       <div className="min-h-dvh">
-        <header className="flex h-16 items-center gap-2 px-4 sm:px-6">
-          <Link href={locale === "vi" ? "/" : "/en/"} className="flex h-10 items-center gap-1.5 rounded-xl px-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-item-hover hover:text-foreground">
+        <header className="flex h-14 items-center gap-2 border-b border-border px-4 sm:px-6">
+          <Link href={locale === "vi" ? "/" : "/en/"} className="flex h-10 items-center gap-1.5 px-2 text-[14px] font-medium text-muted-foreground transition-colors hover:bg-item-hover hover:text-foreground">
             <ArrowLeft className="size-4" />
             {labels.siteTitle}
           </Link>
@@ -65,7 +65,7 @@ function Shell({ locale, labels, searchItems, children }: Props) {
 
   return (
     <div className="min-h-dvh">
-      <aside className="shell-sidebar fixed inset-y-0 left-0 z-40 hidden w-64 flex-col bg-sidebar transition-[width] duration-200 lg:flex" aria-label={labels.nav.main}>
+      <aside className="shell-sidebar fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-border bg-sidebar transition-[width] duration-200 lg:flex" aria-label={labels.nav.main}>
         <SidebarHeader locale={locale} labels={labels} />
         <nav className="flex-1 overflow-y-auto px-3 py-3">
           <SidebarGroups groups={groups} current={current} labels={labels} />
@@ -74,9 +74,9 @@ function Shell({ locale, labels, searchItems, children }: Props) {
       </aside>
 
       <Sheet open={isDrawerOpen} onOpenChange={setDrawerOpen}>
-        <SheetContent side="left" className="w-72 gap-0 p-0 [&>button]:sr-only">
+        <SheetContent side="left" className="w-72 gap-0 bg-background p-0 [&>button]:sr-only">
           <SheetTitle className="sr-only">{labels.nav.mobile}</SheetTitle>
-          <div className="flex h-16 shrink-0 items-center gap-2.5 border-b border-border px-4 font-semibold">
+          <div className="flex h-14 shrink-0 items-center gap-2.5 border-b border-border px-4 text-[15px] font-semibold tracking-tight">
             <BrandBadge />
             <span className="truncate">{labels.siteTitle}</span>
           </div>
@@ -90,7 +90,7 @@ function Shell({ locale, labels, searchItems, children }: Props) {
       </Sheet>
 
       <div className="shell-content flex min-h-dvh flex-col transition-[padding] duration-200">
-        <header className="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-border bg-background/85 px-4 backdrop-blur sm:px-6">
+        <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-border bg-background/90 px-4 backdrop-blur sm:px-6">
           <Button variant="ghost" size="icon" className="-ml-2 lg:hidden" aria-label={labels.nav.menu} onClick={() => setDrawerOpen(true)}>
             <Menu />
           </Button>
@@ -136,12 +136,12 @@ function SidebarHeader({ locale, labels }: { locale: Locale; labels: ShellLabels
   }
 
   return (
-    <div className="flex h-16 shrink-0 items-center gap-2 border-b border-border px-4">
+    <div className="flex h-14 shrink-0 items-center gap-2 border-b border-border px-4">
       <Link href={locale === "vi" ? "/" : "/en/"} className="flex min-w-0 flex-1 items-center gap-2.5 font-semibold" title={labels.siteTitle}>
         <BrandBadge />
-        <span className="shell-text truncate text-[15px] tracking-tight">{labels.siteTitle}</span>
+        <span className="shell-text truncate text-[15px] font-semibold tracking-tight">{labels.siteTitle}</span>
       </Link>
-      <Button variant="ghost" size="icon" className="shell-toggle text-muted-foreground" aria-label={isCollapsed ? labels.nav.expand : labels.nav.collapse} aria-expanded={!isCollapsed} onClick={toggle}>
+      <Button variant="ghost" size="icon" className="shell-toggle text-muted-foreground" aria-label={isCollapsed ? labels.nav.expand : labels.nav.collapse} aria-pressed={isCollapsed} onClick={toggle}>
         <PanelLeft />
       </Button>
     </div>
@@ -175,18 +175,18 @@ function SidebarGroups({ groups, current, labels }: { groups: NavGroup[]; curren
   );
 }
 
-// Nhóm có nhãn IN HOA xám, bấm để thu gọn; nhóm chứa trang đang xem luôn mở lúc tải trang.
+// Nhóm có nhãn chữ thường xám, bấm để thu gọn; nhóm chứa trang đang xem luôn mở lúc tải trang.
 function CollapsibleGroup({ group, label, hasCurrent, children }: { group: NavGroup; label: string; hasCurrent: boolean; children: ReactNode }) {
   const [isOpen, setOpen] = useState(true);
   const id = `nav-group-${group.key}`;
   return (
-    <div className="mt-4">
+    <div className="mt-5">
       <button
         type="button"
         aria-expanded={isOpen || hasCurrent}
         aria-controls={id}
         onClick={() => setOpen(!isOpen)}
-        className="shell-text flex h-9 w-full cursor-pointer items-center rounded-xl px-3 text-xs font-medium tracking-wide text-muted-foreground uppercase transition-colors hover:bg-item-hover hover:text-foreground"
+        className="shell-text flex h-8 w-full cursor-pointer items-center px-3 text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground"
       >
         {label}
         <ChevronDown className={cn("ml-auto size-4 transition-transform duration-200 motion-reduce:transition-none", !(isOpen || hasCurrent) && "-rotate-90")} />
@@ -206,11 +206,11 @@ function SidebarLink({ item, isActive, isLocked }: { item: NavItem; isActive: bo
       title={item.label}
       aria-current={isActive ? "page" : undefined}
       className={cn(
-        "flex h-10 items-center gap-3 rounded-xl px-3 text-[15px] font-medium text-foreground/90 transition-colors",
-        isActive ? "bg-primary-light font-semibold text-primary" : "hover:bg-item-hover hover:text-foreground [&>svg]:text-foreground/70",
+        "flex h-9 items-center gap-3 px-3 text-[15px] text-foreground/85 transition-colors",
+        isActive ? "bg-primary-light font-medium text-primary" : "hover:bg-item-hover hover:text-foreground [&>svg]:text-muted-foreground",
       )}
     >
-      <Icon className="size-[18px] shrink-0" />
+      <Icon className="size-[17px] shrink-0" />
       <span className="shell-text flex-1 truncate">{item.label}</span>
       {isLocked && <LockKeyhole className="shell-text size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />}
     </Link>
@@ -225,7 +225,7 @@ function AboutLink({ locale, label, isActive }: { locale: Locale; label: string;
         href={locale === "vi" ? "/about/" : "/en/about/"}
         aria-current={isActive ? "page" : undefined}
         title={label}
-        className={cn("flex h-11 items-center gap-3 rounded-xl px-2 text-sm font-medium transition-colors", isActive ? "bg-primary-light text-primary" : "text-foreground/90 hover:bg-item-hover")}
+        className={cn("flex h-10 items-center gap-3 px-2 text-[14px] transition-colors", isActive ? "bg-primary-light font-medium text-primary" : "text-foreground/85 hover:bg-item-hover")}
       >
         <Image src="/about/avatar.webp" alt="" width={28} height={28} className="size-7 shrink-0 rounded-full object-cover" />
         <span className="shell-text truncate">{label}</span>
@@ -236,9 +236,9 @@ function AboutLink({ locale, label, isActive }: { locale: Locale; label: string;
 
 function SignInPrompt({ text, action, href }: { text: string; action: string; href: string }) {
   return (
-    <div className="shell-text mx-1 rounded-xl border border-dashed border-border-strong p-3">
-      <p className="text-sm text-muted-foreground">{text}</p>
-      <Button asChild size="sm" variant="outline" className="mt-2.5 w-full rounded-lg">
+    <div className="shell-text mx-1 border-t border-border pt-3">
+      <p className="px-2 text-[14px] leading-6 text-muted-foreground">{text}</p>
+      <Button asChild size="sm" variant="outline" className="mt-3 w-full">
         <a href={href}>
           <LogIn />
           {action}
@@ -251,9 +251,9 @@ function SignInPrompt({ text, action, href }: { text: string; action: string; hr
 function BottomBar({ groups, current, moreLabel, label, onMore }: { groups: NavGroup[]; current?: string; moreLabel: string; label: string; onMore: () => void }) {
   const items = groups.flatMap((group) => group.items).filter((item) => item.inBottomBar);
   const isMoreActive = Boolean(current) && !items.some((item) => item.key === current);
-  const cell = "flex flex-col items-center justify-center gap-0.5 text-xs";
+  const cell = "flex flex-col items-center justify-center gap-0.5 text-[12px]";
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-40 grid h-16 grid-cols-5 border-t border-border bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" aria-label={label}>
+    <nav className="fixed inset-x-0 bottom-0 z-40 grid h-16 grid-cols-5 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden" aria-label={label}>
       {items.map((item) => {
         const Icon = item.icon;
         const isActive = item.key === current;
