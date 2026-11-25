@@ -13,11 +13,18 @@ export function MermaidDiagrams() {
     let isCancelled = false;
     void (async () => {
       const { default: mermaid } = await import("mermaid");
+      // Mermaid đo chữ để tính kích thước ô. Đo khi Inter (nhất là phần dấu tiếng Việt) chưa tải xong thì ô bị tính
+      // theo font dự phòng, hẹp hơn, và chữ bị cắt. Nên chờ font tải xong và đưa tên font thật thay vì biến CSS.
+      const fontFamily = getComputedStyle(document.body).fontFamily || "sans-serif";
+      const sample = sources.map((element) => element.dataset.diagramSource ?? element.textContent ?? "").join(" ").slice(0, 2000);
+      await Promise.all([document.fonts.load(`16px ${fontFamily}`, sample), document.fonts.load(`600 16px ${fontFamily}`, sample)]).catch(() => undefined);
+      await document.fonts.ready;
+      if (isCancelled) return;
       mermaid.initialize({
         startOnLoad: false,
         theme: "base",
         flowchart: { curve: "linear" },
-        fontFamily: "var(--font-app), sans-serif",
+        fontFamily,
         themeVariables: isDark
           ? { background: "transparent", primaryColor: "#14213d", primaryTextColor: "#e6eaf3", primaryBorderColor: "#60a5fa", lineColor: "#9aa3b6", secondaryColor: "#161c29", tertiaryColor: "#10151f", clusterBkg: "#10151f", clusterBorder: "#3a4254", titleColor: "#e6eaf3", textColor: "#e6eaf3", nodeTextColor: "#e6eaf3" }
           : { background: "transparent", primaryColor: "#eaf0fd", primaryTextColor: "#131a2b", primaryBorderColor: "#1e40af", lineColor: "#576074", secondaryColor: "#f1f3f6", tertiaryColor: "#ffffff", clusterBkg: "#fafbfc", clusterBorder: "#cdd2dc", titleColor: "#131a2b", textColor: "#131a2b", nodeTextColor: "#131a2b" },
