@@ -1,6 +1,6 @@
 ---
 title: "Harmful transactions: too large, long-running, stalled, abandoned"
-description: "The four kinds of transaction that slow down or freeze a production database: symptoms, queries to find them on MySQL 8.4 and PostgreSQL 16 (tested), fixes in the code, the pool and the database, plus the details people get wrong about SET TRANSACTION and autocommit."
+description: "The four kinds of transaction that slow down or freeze a production database: symptoms, queries to find them on MySQL 8.4 and PostgreSQL 16, fixes in the code, the pool and the database, plus the details people get wrong about SET TRANSACTION and autocommit."
 date: 2026-11-18
 area: database
 level: senior
@@ -11,17 +11,17 @@ tags: [long-running-transaction, idle-in-transaction, connection-leak, batch-upd
 
 > **Transactions and locking in depth** series: [1. Transactions from the inside](/en/posts/transaction-ben-trong-mvcc-undo-log) · **2. Harmful transactions** · [3. Locks in InnoDB](/en/posts/innodb-lock-va-data-locks) · [4. Optimistic, pessimistic and the booking lab](/en/posts/optimistic-va-pessimistic-locking)
 
-[Part 1](/en/posts/transaction-ben-trong-mvcc-undo-log) showed that a long-open transaction hurts because it holds locks and a snapshot: InnoDB can't purge the undo log (history list length grows, reads slow down) and PostgreSQL can't vacuum dead tuples. This part is the practical side: **recognizing, finding and fixing** those transactions. Afterwards you can find each kind and know where to put timeouts.
+[Part 1](/en/posts/transaction-ben-trong-mvcc-undo-log) showed that a long-open transaction holds locks and a snapshot: InnoDB can't purge the undo log (history list length grows) and PostgreSQL can't vacuum dead tuples. This part is the practical side: **recognizing, finding and fixing** those transactions, and where to put timeouts.
 
 :::summary
-- Four kinds: **too large** (changes too many rows), **long-running** (BEGIN to COMMIT takes too long), **stalled** (sits idle between statements), **abandoned** (the client is gone, the transaction is still open).
-- Too large: batch by primary key, one short, safely rerunnable transaction per batch.
+- Four kinds: **too large**, **long-running**, **stalled**, **abandoned** (the client is gone, the transaction is still open).
+- Too large: batch by primary key, each batch short and safe to rerun.
 - No HTTP calls inside `@Transactional`: locks and the connection are held for the whole call.
-- Finding them: MySQL uses `innodb_trx` + a `Sleep` processlist entry; PostgreSQL uses `pg_stat_activity` with `state = 'idle in transaction'`.
-- Trade-off: each timeout layer (application, pool, database, monitoring) catches one kind of failure; set them per user so legitimate batch jobs survive.
-- #1 trap: a leaked connection keeps a transaction open for up to 8 hours (MySQL's default `wait_timeout`), and the pool can't see it.
+- Find them: MySQL `innodb_trx` + a `Sleep` processlist entry; PostgreSQL `state = 'idle in transaction'`.
+- Each timeout layer catches one kind of failure; set them per user so batch jobs survive.
+- #1 trap: a leaked connection keeps a transaction open for 8 hours (MySQL's `wait_timeout`), invisible to the pool.
 
-**Picture it:** a transaction is like holding the key to a meeting room. A long meeting, stepping out for a phone call, or forgetting to return the key all leave others waiting at the door.
+**Picture it:** a transaction is holding the key to a meeting room: a long meeting, stepping out for a call or forgetting to return the key all leave others waiting at the door.
 :::
 
 **At a glance:**
@@ -108,26 +108,22 @@ There is no single knob; each layer catches one kind of failure. Set them **per 
 
 ## 1. The four kinds of harmful transaction
 
-**Key idea:** each kind has its own cause and its own cure, so name it correctly before fixing it.
+**Key idea:** each kind has its own cause and cure, so name it correctly before fixing it.
 
 | Kind | What it looks like | Usual cause |
 | --- | --- | --- |
 | Too large | Changes too many rows | One `UPDATE`/`DELETE` over a whole table |
 | Long-running | Too long from `BEGIN` to `COMMIT` | Slow statements, too many statements, lock waits |
-| Stalled | Sits idle between statements | The app calls HTTP or does heavy work inside the transaction |
+| Stalled | Sits idle between statements | HTTP calls or heavy work inside the transaction |
 | Abandoned | The client is gone, the transaction is still open | Connection leaks, half-closed connections |
 
 The queries in this post were tested on MySQL 8.4.11 and PostgreSQL 16.14 (Docker).
 
 ### 1.1. Too large
 
-**Key idea:** a transaction that changes millions of rows locks a lot, makes replicas lag and takes long to roll back. It can almost always be batched.
+**Key idea:** millions of changed rows mean many locks, lagging replicas and slow rollbacks; it can almost always be batched.
 
-**Symptom:** for example `UPDATE orders SET status = 'ARCHIVED' WHERE created_at < '2024-01-01'`. It locks a huge number of rows (plus gap locks at RR, which lock the gaps between rows too) and produces a lot of undo and redo. Replicas lag because the whole transaction is applied in one go on the replica.
-
-**Find it:** `information_schema.innodb_trx` has `trx_rows_modified` and `trx_rows_locked`; `performance_schema.events_statements_history` tells you which statement. On PostgreSQL, use `pg_stat_activity` together with `pg_stat_user_tables.n_tup_upd`.
-
-**Fix it:** the first question to ask: **why** does it need to touch that many rows in one transaction? Usually it doesn't. Batch by primary key:
+For example `UPDATE orders SET status = 'ARCHIVED' WHERE created_at < '2024-01-01'`: it locks a huge number of rows (plus gap locks at RR) and produces lots of undo and redo; replicas apply the whole transaction in one go, so they lag. Ask first: **why** must it be one transaction? Usually it needn't. Batch by primary key:
 
 ```sql
 -- Loop from the application or a job until affected rows = 0
@@ -138,15 +134,18 @@ ORDER BY id
 LIMIT 5000;
 ```
 
+The price: you lose atomicity for the whole operation, so each batch must be **safe to rerun** (`status <> 'ARCHIVED'` takes care of that).
+
+::::deep[Finding large transactions and batching on PostgreSQL]
+- Gap locks lock the gaps between rows too.
+- Find it: `information_schema.innodb_trx` has `trx_rows_modified` and `trx_rows_locked`; `performance_schema.events_statements_history` tells you which statement. On PostgreSQL: `pg_stat_activity` together with `pg_stat_user_tables.n_tup_upd`.
 - `UPDATE ... ORDER BY ... LIMIT` is MySQL syntax. On PostgreSQL write `WHERE id IN (SELECT id FROM orders WHERE ... ORDER BY id LIMIT 5000)`.
 - A few thousand rows per batch, with a short pause between batches so replicas keep up. The post on [deleting old data safely](/en/posts/xoa-du-lieu-cu-an-toan) covers this pattern in detail for `DELETE`.
-- The price: you lose atomicity for the whole operation, so each batch must be **safe to rerun** (the `status <> 'ARCHIVED'` condition takes care of that).
+::::
 
 ### 1.2. Long-running
 
-**Key idea:** a transaction takes seconds or minutes because of slow statements (missing indexes), too many statements (an N+1 loop inside `@Transactional`), or **lock waits**. Find the root cause first, then set time limits.
-
-**Find it:**
+**Key idea:** caused by slow statements (missing indexes), too many statements (N+1 inside `@Transactional`) or **lock waits**; find the root cause first, then set limits.
 
 ```sql
 -- MySQL: the oldest open transactions and what they're doing
@@ -162,13 +161,13 @@ SELECT waiting_query, blocking_pid, blocking_query, wait_age
 FROM sys.innodb_lock_waits;
 ```
 
-**Fix it:** it's often a lock wait. Add indexes, move work that doesn't need to be atomic out of the transaction, cut the number of statements. Set limits: `@Transactional(timeout = 5)` in Spring, `innodb_lock_wait_timeout` (50 seconds by default, far too long for a web request), and `lock_timeout` plus `statement_timeout` on PostgreSQL.
+Fix: add indexes, move work that needn't be atomic outside, cut the number of statements. Limits: `@Transactional(timeout = 5)`, `innodb_lock_wait_timeout` (50 seconds by default, far too long for the web), `lock_timeout` and `statement_timeout` on PostgreSQL.
 
 ### 1.3. Stalled
 
-**Key idea:** every SQL statement is fast, but **between statements** the application does something else. Locks and the read view stay held the whole time; the cure is to move the outside work out of the transaction.
+**Key idea:** every statement is fast, but **between statements** the app does something else while locks and the read view stay held.
 
-**Symptom:** the application calls HTTP, renders a PDF, waits for a user. The database sees an open transaction running nothing: MySQL shows `command = 'Sleep'` in the processlist, PostgreSQL shows `state = 'idle in transaction'`.
+The app calls HTTP, renders a PDF, waits for a user. The database sees an open transaction running nothing: MySQL `command = 'Sleep'`, PostgreSQL `state = 'idle in transaction'`.
 
 ```java
 @Transactional
@@ -180,21 +179,22 @@ public void checkout(long orderId) {
 ```
 
 :::pitfall[An HTTP call inside `@Transactional` holds locks and a connection for the whole call]{level=mid}
-The `orders` row is locked `FOR UPDATE` from before the payment gateway call until the commit. If the gateway takes 2 seconds, every request touching that order waits 2 seconds. If it hangs for 30 seconds, a connection is held for 30 seconds, the pool drains and the whole service stalls; the database only sees an "idle" transaction.
+If the gateway hangs for 30 seconds, a connection is held for 30 seconds, the pool drains and the whole service stalls; the database only sees an "idle" transaction.
 
-The fix: a short transaction that records a `PAYING` status, the gateway call outside any transaction, then a second short transaction that records the result (plus an idempotency key so retries are safe).
+Fix: a short transaction records `PAYING`, the gateway call runs outside, a second short transaction records the result (plus an idempotency key so retries are safe).
 :::
 
-**Fix it:** the question "do these statements need to be in one transaction?" usually has the answer no.
+| Cure | Note |
+| --- | --- |
+| External calls **before** or **after** the transaction | The transaction wraps only the DB reads and writes |
+| Transactional outbox ([message brokers](/en/posts/message-broker-va-cach-chon)) | When "write to the DB and publish an event" must happen together |
+| `idle_in_transaction_session_timeout` (PostgreSQL) | Safety net: cuts off idle transactions automatically |
 
-- Make external calls **before** or **after** the transaction; wrap the transaction only around the database reads and writes.
-- When "write to the DB and publish an event" must happen together, use a transactional outbox (see [message brokers](/en/posts/message-broker-va-cach-chon)).
+::::deep[Safety nets on PostgreSQL and MySQL, and a test result]
+- The `orders` row is locked `FOR UPDATE` from before the gateway call until the commit; if the gateway takes 2 seconds, every request touching that order waits 2 seconds.
 - A common suggestion is switching to READ COMMITTED to avoid gap locks: that reduces how many locks are held, but doesn't cure the real disease, a transaction standing still.
-
-**Safety nets:** PostgreSQL has `idle_in_transaction_session_timeout`, which cuts off idle transactions automatically; from PostgreSQL 17 there's also `transaction_timeout`, which caps the total duration. MySQL has no equivalent; `wait_timeout` (8 hours by default) only closes idle connections and is far too long to be a safety net.
-
-::::deep[Trying idle_in_transaction_session_timeout on PostgreSQL 16]
-I set `idle_in_transaction_session_timeout = '2s'`, ran `BEGIN` and one statement, then left the session idle for 4 seconds:
+- From PostgreSQL 17 there's also `transaction_timeout`, which caps the total duration. MySQL has no equivalent; `wait_timeout` (8 hours by default) only closes idle connections and is far too long to be a safety net.
+- Test on PostgreSQL 16: I set `idle_in_transaction_session_timeout = '2s'`, ran `BEGIN` and one statement, then left the session idle for 4 seconds:
 
 ```text
 FATAL:  terminating connection due to idle-in-transaction timeout
@@ -203,19 +203,29 @@ FATAL:  terminating connection due to idle-in-transaction timeout
 
 ### 1.4. Abandoned
 
-**Key idea:** the client has disappeared but the transaction is still open, usually because of a connection leak. Fix it in the application; database timeouts are only a safety net.
+**Key idea:** the client is gone but the transaction is still open, usually from a connection leak; fix it in the app, database timeouts are only a safety net.
 
-**Symptom:** two causes. A **connection leak**: borrow a connection from the pool, open a transaction, hit an exception on a path that never closes it. More rarely, a half-closed connection: the client died but TCP hasn't told the server yet.
+A **connection leak**: borrow a connection, open a transaction, hit an exception on a path that never closes it. More rarely, a half-closed connection: the client died but TCP hasn't told the server yet.
 
 :::pitfall[A leaked connection can keep a transaction open for 8 hours]{level=senior}
-Once a connection is borrowed and never returned, the pool stops managing it: no keepalive, no replacement at `maxLifetime`, no rollback. On MySQL it sits in `Sleep` and is only closed when it hits `wait_timeout`, which defaults to **8 hours**. All that time the transaction holds its locks and read view (HLL climbs steadily). PostgreSQL has no default limit like that unless you set `idle_in_transaction_session_timeout`.
+The pool stops managing a leaked connection; MySQL leaves it in `Sleep` until `wait_timeout` (**8 hours** by default), holding locks and the read view all that time.
 
-What actually solves it is HikariCP's `leakDetectionThreshold` (to see where the leak is) and fixing the code (to stop it); lowering `wait_timeout` for the app's user is only a safety net.
+The real fix: HikariCP's `leakDetectionThreshold` (to see the leak) and fixing the code; lowering `wait_timeout` for the app's user is only a safety net.
 :::
 
-**Find it:** generate a report to find abandoned transactions. On MySQL 8.4: list open transactions whose connection is in `Sleep`, with the last statement they ran so you can trace the code.
+Fix: use try-with-resources or let Spring manage transactions; turn on `leakDetectionThreshold` (say 30 seconds) so HikariCP logs the stack trace of whoever borrowed without returning. `KILL <conn_id>` is the last resort, because InnoDB must roll back all its changes.
 
-::::deep[The abandoned-transaction report query on MySQL 8.4 and a test result]
+| Timeout layer | Catches | Limit |
+| --- | --- | --- |
+| Application | Expired transactions, requests | Can't catch leaks |
+| Pool | Connections borrowed too long | Only logs |
+| Database | Lock waits, slow statements, idle transactions | Too low kills batch jobs: set per user |
+| Monitoring | Every kind | Only warns, doesn't stop |
+
+::::deep[Connection leaks: what the pool doesn't do, and the report query on MySQL 8.4]
+- A leaked connection gets no keepalive, no replacement at `maxLifetime`, no rollback; HLL climbs steadily. PostgreSQL has no default limit like that unless you set `idle_in_transaction_session_timeout`.
+- Report: list open transactions whose connection is in `Sleep`, with the last statement they ran so you can trace the code.
+
 ```sql
 SELECT t.trx_mysql_thread_id AS conn_id, p.user, p.host,
        p.time AS idle_s,
@@ -239,10 +249,6 @@ conn_id | idle_s | trx_age_s | trx_rows_locked | last_statement
 ```
 ::::
 
-**Fix it:** use try-with-resources or let Spring manage transactions. Turn on `leakDetectionThreshold` (say 30 seconds) so HikariCP logs the stack trace of whoever borrowed a connection and didn't return it. The last resort is `KILL <conn_id>`, but InnoDB will roll back all of its changes, which can take time.
-
-**Where to put timeouts:** there's no single knob. Application, pool, database and monitoring each catch one kind of failure; only monitoring catches every kind, and it doesn't stop anything.
-
 ::::deep[Timeouts at each layer: the exact settings and setting them per user]
 :::tradeoff[Where to put timeouts to stop harmful transactions]{level=senior}
 There's no single knob; each layer catches a different kind of failure.
@@ -258,16 +264,18 @@ There's no single knob; each layer catches a different kind of failure.
 
 **Key idea:** `SET TRANSACTION` without `SESSION` applies to one transaction only, autocommit is on by default, and transactions don't replace locks.
 
+- **Autocommit is on by default** in MySQL and JDBC: every statement is its own transaction. `START TRANSACTION`/`BEGIN` suspends it until `COMMIT`/`ROLLBACK`; DDL such as `ALTER TABLE` causes an **implicit commit**.
+- **Transactions handle atomicity and isolation, locks handle ordering.** At RR you can still sell stock below zero if you read from the snapshot and write back the value you read; see [part 3](/en/posts/innodb-lock-va-data-locks) and [part 4](/en/posts/optimistic-va-pessimistic-locking).
+
 ::::deep[How far SET TRANSACTION reaches on MySQL, PostgreSQL and with a connection pool]
 :::pitfall[`SET TRANSACTION ISOLATION LEVEL` without SESSION only applies to one transaction]{level=mid}
 - **MySQL:** `SET TRANSACTION ISOLATION LEVEL READ COMMITTED` (no keyword) only changes the **next transaction**. `SET SESSION TRANSACTION ...` changes every later transaction in the session; `SET GLOBAL ...` changes **new** sessions.
 - **PostgreSQL:** `SET TRANSACTION` must run **inside** a transaction (or write `BEGIN ISOLATION LEVEL ...`). For the whole session use `SET SESSION CHARACTERISTICS AS TRANSACTION ISOLATION LEVEL ...`.
 - **Connection pool:** a session-level change that isn't reverted "leaks" into later requests that reuse the connection. Spring's `@Transactional(isolation = ...)` sets it and restores the previous level when the transaction ends.
 :::
-::::
 
-- **Autocommit is on by default** in MySQL (and by default in JDBC): every statement is its own transaction. `START TRANSACTION`/`BEGIN` suspends it until `COMMIT`/`ROLLBACK`. On MySQL, DDL such as `ALTER TABLE` causes an **implicit commit** of the open transaction.
-- **Transactions and locking solve two different problems.** Transactions handle atomicity and how a unit of work sees data (isolation); locks handle **ordering** when several units change the same thing. A transaction at RR can still sell stock below zero if it reads from the snapshot and writes back the value it read. Locking is covered in [part 3](/en/posts/innodb-lock-va-data-locks) and [part 4](/en/posts/optimistic-va-pessimistic-locking).
+Transactions handle atomicity and how a unit of work sees data (isolation); locks handle **ordering** when several units change the same thing. The implicit commit on DDL is MySQL behavior.
+::::
 
 ## Exercises
 
@@ -324,11 +332,12 @@ This snippet uses Spring's `JdbcTemplate`/`TransactionTemplate` and wasn't run; 
 
 ## Remember
 
-- Name the four kinds of harmful transaction and how to fix each.
-- Explain why an HTTP call inside `@Transactional` drains the pool, and how to split it out.
-- Know which queries find long-open transactions, who blocks whom, and abandoned transactions on both MySQL and PostgreSQL.
-- Explain why a leaked connection keeps a transaction open for 8 hours, and which tool catches it.
-- List the timeouts at the four layers and why they should be set per user.
+- [ ] Name the four kinds of harmful transaction and how to fix each.
+- [ ] Batch by primary key, each batch safe to rerun.
+- [ ] Explain why an HTTP call inside `@Transactional` drains the pool, and how to split it out.
+- [ ] Know the queries for long-open transactions, who blocks whom, and abandoned transactions on MySQL and PostgreSQL.
+- [ ] Explain why a leaked connection keeps a transaction open for 8 hours, and which tool catches it.
+- [ ] List the timeouts at the four layers and why they're set per user.
 
 ## Useful phrases for interviews
 

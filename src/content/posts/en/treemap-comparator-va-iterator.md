@@ -11,7 +11,7 @@ tags: [treemap, navigablemap, comparator, comparable, fail-fast-iterator, listit
 
 > **Data structures** series: [1. Arrays, linked lists, stacks, queues](/en/posts/cau-truc-du-lieu) · [2. List, Set, Map](/en/posts/java-collections-list-set-map) · **3. TreeMap, Comparator, iterators** · [4. Inside ArrayList and HashMap](/en/posts/java-collections-ben-trong-jdk)
 
-[Part 2](/en/posts/java-collections-list-set-map) stopped at `HashSet` and `HashMap`: fast, but unordered. This part covers **ordered** data (`TreeSet`, `TreeMap`, `NavigableMap`), defining an order with `Comparable`/`Comparator`, and iterating safely with `Iterator`. It ends with Lab 09 (managing club members with five kinds of collection) and a solution I actually ran; read part 2 first (List, Set, Map, `equals`/`hashCode`).
+[Part 2](/en/posts/java-collections-list-set-map) stopped at `HashSet` and `HashMap`: fast, but unordered. This part covers **ordered** data (`TreeSet`, `TreeMap`, `NavigableMap`), defining an order with `Comparable`/`Comparator`, and iterating safely with `Iterator`. It ends with Lab 09 (managing club members with five kinds of collection) with a solution; read part 2 first (`equals`/`hashCode`).
 
 :::summary
 - `TreeMap` is a red-black tree: every operation is O(log n), and iteration is always in ascending key order. `TreeSet` is a `TreeMap` that only uses the keys.
@@ -106,17 +106,14 @@ flowchart TD
 
 ## 1. TreeSet, TreeMap and NavigableMap
 
-**Key idea:** `TreeMap` keeps its keys sorted at all times, at the cost of O(log n) per operation instead of O(1). Pick it when you need key order or "nearest key / keys in a range" questions.
+**Key idea:** keys stay sorted at all times, at the cost of O(log n) per operation instead of O(1).
 
-`TreeMap` is a **red-black tree** (a self-balancing binary search tree, so it never degrades into a straight line). `TreeSet` is really a `TreeMap` that only uses the keys. How the BST underneath works (inorder gives sorted order, validating a BST with a min–max range) and a booking-calendar problem using `floorEntry`/`ceilingKey` are in the [trees and heaps interview post](/en/posts/cay-va-heap-cho-phong-van).
+`TreeMap` is a **red-black tree** (a self-balancing BST that never degrades into a straight line); `TreeSet` is a `TreeMap` that only uses the keys. The order comes from the elements' `compareTo` (*natural ordering*, implement `Comparable`) or a `Comparator` passed to the constructor.
 
-The order comes from one of two places:
-
-- The elements' `compareTo` (*natural ordering*, so the elements must implement `Comparable`).
-- A `Comparator` passed to the constructor.
+The BST underneath (inorder gives sorted order, validating a BST with a min–max range) and a booking-calendar problem using `floorEntry`/`ceilingKey`: see the [trees and heaps interview post](/en/posts/cay-va-heap-cho-phong-van).
 
 :::pitfall[TreeSet/TreeMap decide duplicates with `compareTo`, not `equals`]{level=mid}
-`TreeSet` and `TreeMap` never call `equals` or `hashCode`. Two elements with `compare(a, b) == 0` count as **one**: `add` returns `false`, `put` overwrites the value, and nothing warns you.
+They never call `equals`/`hashCode`: `compare(a, b) == 0` means **one** element; `add` returns `false`, `put` overwrites the value, no warning.
 
 ```java
 record Member(int id, String name, int age) implements Comparable<Member> {
@@ -131,10 +128,10 @@ ranking.add(new Member(2, "An", 20));   // different id, but compareTo == 0
 ranking.size();                         // 1: a member is gone
 ```
 
-With the same data, a `HashSet` keeps both (a record's `equals` compares every component). The fix: add a tie-breaker at the end of the comparison chain, e.g. `.thenComparingInt(Member::id)`. Similar cases: `String.CASE_INSENSITIVE_ORDER` merges `"Java"` and `"JAVA"`, and `BigDecimal` treats `1.0` and `1.00` as one.
+A `HashSet` keeps both (a record's `equals` compares every component). Fix: add a final tie-breaker, e.g. `.thenComparingInt(Member::id)`. Similar cases: `String.CASE_INSENSITIVE_ORDER` merges `"Java"` and `"JAVA"`, and `BigDecimal` treats `1.0` and `1.00` as one.
 :::
 
-`TreeMap` implements `NavigableMap`, and that is the real reason to choose it: queries a `HashMap` simply can't answer.
+The real reason to choose `TreeMap` is `NavigableMap`: queries a `HashMap` can't answer.
 
 ```java
 // Membership tier by total spend: each key is the threshold where a tier starts
@@ -178,18 +175,19 @@ events.tailMap(t, true);                // every key >= t
 | Range / nearest queries | No | No | Yes (`floor`, `subMap`...) |
 | Memory per entry | Least | Two extra pointers | Tree node: 3 pointers + a color |
 
-- Default: `HashMap`.
-- Stable insertion-order output (JSON, reports) or an LRU cache: `LinkedHashMap`.
-- Key order or range/nearest queries: `TreeMap`. If you only sort once at output time, a `HashMap` plus sorting its entries is usually cheaper than keeping a tree for the map's whole life.
-- Multiple threads: `ConcurrentHashMap`, or `ConcurrentSkipListMap` when you need both ordering and concurrency.
+- Default `HashMap`; insertion order (JSON, reports) or an LRU cache: `LinkedHashMap`.
+- Key order, range/nearest queries: `TreeMap`. Sorting once at output time? A `HashMap` plus sorting its entries is usually cheaper.
+- Multiple threads: `ConcurrentHashMap`, or `ConcurrentSkipListMap` when you also need ordering.
 :::
 
 ## 2. Comparable and Comparator
 
-**Key idea:** `Comparable` is the natural ordering written inside the class, one per class. `Comparator` is an ordering written outside it, for business-specific orders or classes you can't modify.
+**Key idea:** `Comparable` is the natural ordering inside the class (one); `Comparator` is an external ordering, for business rules or classes you can't modify.
 
-- **`Comparable<T>`** (`compareTo`): e.g. `String` alphabetically, `Integer` by value, `LocalDate` chronologically.
-- **`Comparator<T>`** (`compare`): write as many as you like, including for library classes.
+| | Method | Examples |
+| --- | --- | --- |
+| **`Comparable<T>`** | `compareTo` | `String` alphabetically, `Integer` by value, `LocalDate` chronologically |
+| **`Comparator<T>`** | `compare` | As many as you like, including for library classes |
 
 ```java
 // Natural ordering: lives inside the class
@@ -208,16 +206,15 @@ Comparator<Product> byPriceDescNullsLast =
 members.sort(byAgeThenName);
 ```
 
-How to choose: one "obvious" order everyone agrees on (numbers, dates, versions) means `Comparable`. An order that depends on the business rule or the screen (price, name, score) means a `Comparator`; keep it out of `compareTo`.
+An "obvious" order (numbers, dates, versions): `Comparable`. An order set by the business rule or screen (price, name, score): a `Comparator`; keep it out of `compareTo`.
 
-The Javadoc recommends that the natural ordering be **consistent with `equals`**: `a.compareTo(b) == 0` exactly when `a.equals(b)`. Break that and `TreeSet` and `HashSet` give different answers for the same data (like the `Member` example in section 1). The traps of writing comparators (subtraction overflow, contract violations, `null`) are in [Merge sort, quicksort and how Java sorts](/en/posts/thuat-toan-co-ban-phan-2).
+The Javadoc recommends the natural ordering be **consistent with `equals`** (`a.compareTo(b) == 0` exactly when `a.equals(b)`); break it and `TreeSet` and `HashSet` disagree (like `Member` in section 1). Comparator traps (subtraction overflow, contract violations, `null`): [Merge sort, quicksort and how Java sorts](/en/posts/thuat-toan-co-ban-phan-2).
 
 ## 3. Iterator, ListIterator and fail-fast
 
-**Key idea:** to change a collection while iterating, go through the iterator itself (`iterator.remove()`, `ListIterator.add/set`) or use `removeIf`. Change it any other way and a fail-fast iterator throws `ConcurrentModificationException` (CME), though not every time.
+**Key idea:** change a collection while iterating only through the iterator (`iterator.remove()`, `ListIterator.add/set`) or `removeIf`; any other way and fail-fast throws `ConcurrentModificationException` (CME), though not every time.
 
-- `Iterator` works on every `Collection`: `hasNext`, `next`, `remove`.
-- `ListIterator` exists only for `List`: it moves both ways, knows its position, and can add or replace elements right where it stands.
+`Iterator` works on every `Collection` (`hasNext`, `next`, `remove`). `ListIterator` exists only for `List`: it moves both ways, knows its position, and adds or replaces right where it stands.
 
 ```java
 List<Integer> nums = new ArrayList<>(List.of(10, 20, 30));
@@ -233,7 +230,7 @@ while (it.hasPrevious()) {        // walk back: 31, 25, 20, 10
 }
 ```
 
-**Fail-fast** works like this: the collection keeps a `modCount` counter (how many structural changes it has had). The iterator remembers its value at creation and compares on every `next()`; a mismatch throws CME. It is a **best-effort** bug detector, not a synchronization mechanism. Think of a door chime: if it rings, someone came in; if it doesn't, that proves nothing.
+**Fail-fast:** the collection counts structural changes in `modCount`; the iterator remembers it at creation, compares on every `next()`, and throws CME on a mismatch. It is a **best-effort** bug detector, not synchronization: like a door chime, a ring means someone came in, silence proves nothing.
 
 :::tradeoff[Fail-fast, weakly consistent or snapshot iterators]{level=mid}
 | Kind | Examples | Modified during iteration | Cost |
@@ -242,10 +239,10 @@ while (it.hasPrevious()) {        // walk back: 31, 25, 20, 10
 | Weakly consistent | `ConcurrentHashMap`, `ConcurrentLinkedQueue`, `ConcurrentSkipListMap` | Never throws; may or may not reflect changes made after the iterator was created; never returns an element twice | More complex concurrent structures |
 | Snapshot (copy-on-write) | `CopyOnWriteArrayList`, `CopyOnWriteArraySet` | Never throws; iterates over a snapshot taken at creation; `iterator.remove()` throws `UnsupportedOperationException` | Every write copies the whole array: O(n) |
 
-- Single thread, removing while iterating: `iterator.remove()` or `removeIf` on a regular collection is enough.
-- Many threads, mixed reads and writes: `ConcurrentHashMap`. Iteration isn't a point-in-time snapshot, so a `size()` or a sum taken during writes is only an estimate.
-- Reads vastly outnumber writes (listener lists, configuration): `CopyOnWriteArrayList`. With frequent writes it burns CPU and produces garbage.
-- "Fail-safe" is the popular name for the last two kinds, but the Javadoc says "weakly consistent" and "snapshot".
+- Single thread, removing while iterating: `iterator.remove()` or `removeIf` is enough.
+- Many threads, mixed reads and writes: `ConcurrentHashMap`; iteration isn't a snapshot, so a `size()` or sum taken during writes is only an estimate.
+- Reads vastly outnumber writes (listeners, configuration): `CopyOnWriteArrayList`; frequent writes burn CPU and make garbage.
+- "Fail-safe" is the popular name for the last two; the Javadoc says "weakly consistent" and "snapshot".
 :::
 
 ::::deep[Why fail-fast is only best effort: removing the second-to-last element]
@@ -379,11 +376,12 @@ What a senior would improve:
 
 ## Remember
 
-- Explain why a `TreeSet` can "swallow" an element that isn't `equals`, and how a tie-breaker fixes it.
-- Know when to pick `TreeMap` over `HashMap`, and write `floorEntry`/`subMap` for a tier table or a time window.
-- Know when to use `Comparable` and when to use `Comparator`.
-- Explain `modCount` and why fail-fast is only best effort.
-- Tell fail-fast, weakly consistent and snapshot iterators apart, and choose by read/write ratio.
+- [ ] Explain why a `TreeSet` "swallows" an element that isn't `equals`, and fix it with a tie-breaker.
+- [ ] Know when to pick `TreeMap` over `HashMap`.
+- [ ] Write `floorEntry`/`subMap` for a tier table or a time window.
+- [ ] Know when to use `Comparable` and when to use `Comparator`.
+- [ ] Explain `modCount` and why fail-fast is only best effort.
+- [ ] Tell fail-fast, weakly consistent and snapshot iterators apart, and choose by read/write ratio.
 
 ## Useful phrases for interviews
 

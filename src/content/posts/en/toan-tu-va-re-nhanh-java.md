@@ -11,16 +11,16 @@ tags: [operators, short-circuit, switch-expression, pattern-matching, conditiona
 
 > **Java basics** series: [1. JVM and JDK](/en/posts/java-co-ban) · [2. Hello World and the three kinds of errors](/en/posts/hello-world-va-ba-loai-loi-java) · [3. Variables and types](/en/posts/bien-va-kieu-du-lieu-java) · **4. Operators and branching** · [5. Loops and methods](/en/posts/java-co-ban-phan-2) · [6. Arrays and strings](/en/posts/mang-va-chuoi-java)
 
-Variables only hold data; operators and conditionals decide what the program does with it, and this is exactly where interview puzzles aim: `x = x++`, `Integer`s compared with `==`, `short s = s + 1`, a ternary that throws `NullPointerException`. After reading, you'll be able to work out bitwise operations by hand, avoid those traps and pick correctly between `if` and `switch`. Read [variables and data types](/en/posts/bien-va-kieu-du-lieu-java) first; next up is [loops and methods](/en/posts/java-co-ban-phan-2).
+Operators and conditionals are exactly where interview puzzles aim: `x = x++`, `Integer`s compared with `==`, `short s = s + 1`, a ternary that throws `NullPointerException`. After reading, you'll be able to work out bitwise operations by hand, avoid those traps and pick correctly between `if` and `switch`. Read [variables and data types](/en/posts/bien-va-kieu-du-lieu-java) first; next up is [loops and methods](/en/posts/java-co-ban-phan-2).
 
 :::summary
-- Integer division truncates toward zero; `%` takes the sign of the dividend (`-7 % 2 == -1`). For a non-negative remainder use `Math.floorMod`.
+- Integer division truncates toward zero; `%` takes the dividend's sign (`-7 % 2 == -1`), so use `Math.floorMod` for non-negative.
 - `&&`/`||` short-circuit: the right side only runs when needed, so `user != null && user.isActive()` is safe.
-- Trap #1: `==` on objects compares addresses, so `Integer` 128 `==` 128 is `false`. Always compare wrappers with `equals`.
+- Trap #1: `==` on objects compares addresses, so `Integer` 128 `==` 128 is `false`; use `equals`.
 - `a++` yields the old value, `++a` the new one; `x = x++` leaves `x` unchanged; `count++` is not atomic.
 - An `int` has 32 bits in two's complement: `MAX_VALUE + 1` wraps to `MIN_VALUE`, and `~x == -x - 1`.
 - `s += 1` hides a cast and compiles; `s = s + 1` on a `short` doesn't.
-- `if` handles any condition, switch expressions (Java 14+) match specific values/types; a growing chain on some "kind" calls for polymorphism.
+- `if` handles any condition, switch expressions (Java 14+) match specific values/types; a growing chain on "kind" calls for polymorphism.
 
 **Picture it:** operators work on the machine's 32 bit slots, not on numbers on paper: overflow wraps, division chops, and `==` asks "same box?" rather than "same contents?".
 :::
@@ -109,7 +109,7 @@ String name = switch (day) {
 
 ## 1. Operators
 
-**Key idea:** Java operators work on concrete types (a 32-bit `int`, objects as references), so results sometimes differ from paper math. Most traps are in integer division, `==` on objects, `++` and overflow.
+**Key idea:** operators work on concrete types (a 32-bit `int`, objects as references); the traps are integer division, `==`, `++` and overflow.
 
 ### Arithmetic and assignment
 
@@ -132,17 +132,11 @@ x /= 5;  // 4
 x %= 3;  // 1
 ```
 
-Compound assignment (`+=`, `*=`…) includes a hidden cast: `short s = 1; s += 5;` compiles, but `s = s + 5;` doesn't, because `s + 5` is an `int`. In arithmetic, `byte`, `short` and `char` are always promoted to `int` first.
+Compound assignment (`+=`, `*=`…) hides a cast: `short s = 1; s += 5;` compiles, `s = s + 5;` doesn't, because `s + 5` is an `int`.
 
 ### Comparison and logic
 
-| Operator | Meaning |
-| --- | --- |
-| `==`, `!=` | equal, not equal |
-| `>`, `>=`, `<`, `<=` | greater, greater or equal, less, less or equal |
-| `&&` | AND, **short-circuits**: if the left side is `false`, the right side is never evaluated |
-| `\|\|` | OR, short-circuits: if the left side is `true`, the right side is never evaluated |
-| `!` | NOT |
+`&&`/`||` **short-circuit**: `&&` skips the right side when the left is `false`, `||` when the left is `true`.
 
 ```java
 int score = 72;
@@ -155,7 +149,7 @@ if (user != null && user.isActive()) { ... }
 ```
 
 :::pitfall[`==` on `Integer` only works inside the -128..127 cache]{level=junior}
-For **objects**, `==` compares *addresses* and `equals()` compares *contents*. A classic interview question:
+For objects, `==` compares *addresses*, `equals()` compares *contents*:
 
 ```java
 Integer x = 127, y = 127;
@@ -166,6 +160,18 @@ m.equals(n);     // true
 ```
 :::
 
+::::deep[Promotion and the comparison/logic operator table]
+In arithmetic, `byte`, `short` and `char` are always promoted to `int` first.
+
+| Operator | Meaning |
+| --- | --- |
+| `==`, `!=` | equal, not equal |
+| `>`, `>=`, `<`, `<=` | greater, greater or equal, less, less or equal |
+| `&&` | AND, **short-circuits**: if the left side is `false`, the right side is never evaluated |
+| `\|\|` | OR, short-circuits: if the left side is `true`, the right side is never evaluated |
+| `!` | NOT |
+::::
+
 ### Increment and decrement: prefix vs postfix
 
 | Expression (start with `a = 5`) | Order of operations | Result |
@@ -175,24 +181,30 @@ m.equals(n);     // true
 | `b = a--` | assign first, then decrement | `b = 5`, `a = 4` |
 | `b = --a` | decrement first, then assign | `a = 4`, `b = 4` |
 
-On their own (`a++;` or `++a;`), both forms do the same thing. A popular puzzle: after `int x = 5; x = x++;`, `x` is still `5`. The old value is computed first, `x` becomes 6, and then the old value is written back into `x`.
-
-**Common misconception:** the example `g = f--` is often annotated as "f = f - 1; g = f". It is really `g = f;` followed by `f = f - 1` (the printed output is `g : 2, f : 1`).
+After `int x = 5; x = x++;`, `x` is still `5`: the old value is taken, `x` becomes 6, then the old value is written back.
 
 :::pitfall[`i++` is not atomic]{level=mid}
-`i++` is **not atomic** (atomic: done in one indivisible step, with no other thread able to cut in). It is three steps, read, add, write, so several threads running `count++` concurrently lose some increments. A shared counter needs `AtomicInteger`/`LongAdder` or a lock.
+Read, add, write are three steps, so concurrent `count++` loses increments; use `AtomicInteger`/`LongAdder` or a lock.
 :::
+
+::::deep[`a++` on its own and the `g = f--` misconception]
+- On their own (`a++;` or `++a;`), both forms do the same thing.
+- The example `g = f--` is often annotated as "f = f - 1; g = f". It is really `g = f;` followed by `f = f - 1` (the printed output is `g : 2, f : 1`).
+- Atomic: done in one indivisible step, with no other thread able to cut in.
+::::
 
 ### Bits, bytes and binary
 
-- 1 byte = 8 bits. Lowercase `b` means bit, uppercase `B` means byte. A 100 Mbps link moves 100 megabits per second, roughly 12.5 MB per second.
-- SI prefix: 1 KB = 1000 B. Binary prefix: 1 KiB = 1024 B. RAM and the JVM's `-Xmx512m` use powers of 1024. Knowing only 1 KB = 1000 B is half the story.
+| Conversion | How | Example |
+| --- | --- | --- |
+| Binary → decimal | Multiply each bit by the power of two for its position (from the right, starting at 0) and add | `1101₂ = 8 + 4 + 0 + 1 = 13` |
+| Decimal → binary | Keep dividing by 2, read the remainders bottom-up | `13 → 6 r1 → 3 r0 → 1 r1 → 0 r1` gives `1101` |
 
-**Binary to decimal:** multiply each bit by the power of two for its position (counting from the right, starting at 0) and add them up: `1101₂ = 8 + 4 + 0 + 1 = 13`.
+1 byte = 8 bits (`b` is bit, `B` is byte); 1 KB = 1000 B but 1 KiB = 1024 B, and RAM and `-Xmx512m` use powers of 1024.
 
-**Decimal to binary:** keep dividing by 2, write down the remainders, and read them bottom-up: `13 → 6 r1 → 3 r0 → 1 r1 → 0 r1` gives `1101`.
+::::deep[Units and more base conversions: 1101₂, 1010₂, 11011011₂ and 47]
+A 100 Mbps link moves 100 megabits per second, roughly 12.5 MB per second. 1 KB = 1000 B is the SI prefix, 1 KiB the binary prefix; knowing only 1 KB = 1000 B is half the story.
 
-::::deep[More base conversions: 1101₂, 1010₂, 11011011₂ and 47]
 With every power written out: `1101₂ = 1·2³ + 1·2² + 0·2¹ + 1·2⁰ = 8 + 4 + 0 + 1 = 13`.
 
 Quick quiz, what is `1010₂`? `0·2⁰ + 1·2¹ + 0·2² + 1·2³ = 0 + 2 + 0 + 8 = 10`. A longer one: `11011011₂ = 128 + 64 + 16 + 8 + 2 + 1 = 219` (the zero bits, worth 32 and 4, are skipped).
@@ -201,7 +213,7 @@ For 47: `47 → 23 r1 → 11 r1 → 5 r1 → 2 r1 → 1 r0 → 0 r1`, read botto
 ::::
 
 :::pitfall[`Integer.MAX_VALUE + 1` wraps to `MIN_VALUE` silently]{level=junior}
-Negative numbers use **two's complement**: flip all the bits and add 1. That is why `Integer.MAX_VALUE + 1 == Integer.MIN_VALUE`: overflow wraps around instead of throwing. The JDK gives you `Integer.toBinaryString`, `Integer.parseInt("1101", 2)` and `Integer.toHexString`.
+Negatives use **two's complement** (flip the bits, add 1), so `Integer.MAX_VALUE + 1 == Integer.MIN_VALUE`: overflow wraps instead of throwing.
 :::
 
 ### Ternary, `instanceof` and bitwise operators
@@ -224,11 +236,15 @@ flags ^ 0b0001;   // XOR: toggle a bit
 -16 >>> 28;       // 15; logical shift fills with zeros
 ```
 
-Bitwise operators show up in permission bitmasks, feature flags, hash functions (`HashMap` spreads hashes with `h ^ (h >>> 16)`), and the power-of-two check `(n & (n - 1)) == 0`.
+Bit by bit in the same position: `&` gives 1 when both are 1, `|` when at least one is, `^` when they differ. With `5 = 0101`, `3 = 0011`: `5 & 3 = 1`, `5 | 3 = 7`, `5 ^ 3 = 6`, `5 << 2 = 20`, `5 >> 2 = 1`, `~5 = -6`.
 
-Bitwise operators work on **each pair of bits in the same position**: `&` gives 1 when both bits are 1, `|` when at least one is 1, `^` when they differ. With `5 = 0101` and `3 = 0011`: `5 & 3 = 1`, `5 | 3 = 7`, `5 ^ 3 = 6`, `5 << 2 = 20`, `5 >> 2 = 1`, `~5 = -6`.
+Used in permission bitmasks, feature flags, hashing (`HashMap` spreads hashes with `h ^ (h >>> 16)`) and the power-of-two check `(n & (n - 1)) == 0`.
 
-::::deep[Working it out with a = 5, b = 3: truth table and shifts]
+:::pitfall[`~5` is `-6` because an `int` has 32 bits, not 4]{level=junior}
+`~5` also flips the 28 leading zeros, giving a negative number; the general rule is `~x == -x - 1`.
+:::
+
+::::deep[Working it out with a = 5, b = 3: truth table, shifts and `~5`]
 In binary (showing only the last 4 bits; the rest are 0): `5 = 0101`, `3 = 0011`. The truth table:
 
 | bit x | bit y | `x & y` | `x \| y` | `x ^ y` |
@@ -247,24 +263,20 @@ In binary (showing only the last 4 bits; the rest are 0): `5 = 0101`, `3 = 0011`
 
 - `5 << 2`: shift left by 2, `0101` becomes `010100` = 20, i.e. `5 · 2²`.
 - `5 >> 2`: shift right by 2, `0101` becomes `0001` = 1, i.e. `5 / 2²` rounded down. The vacated bits on the left are filled with the **sign bit**: zeros for positive numbers, ones for negative ones, so `-20 >> 2 == -5`. `>>>` always fills with zeros.
-- `~5 == -6`: see the pitfall right below.
+- `~5 == -6`: it is often written as `~0101 = 1010` and labelled -6, which makes it look as if `1010` were -6. Actually `~5` is `11111111 11111111 11111111 11111010`. The top bit is 1, so in two's complement it's negative; flip the bits and add 1 to read its value: `0…0101 + 1 = 6`, so the result is -6.
+
+Examples of the rule `~x == -x - 1`: `~0 == -1`, `~-1 == 0`. Check it with `Integer.toBinaryString(~5)`. The JDK gives you `Integer.toBinaryString`, `Integer.parseInt("1101", 2)` and `Integer.toHexString`.
 ::::
-
-:::pitfall[`~5` is `-6` because an `int` has 32 bits, not 4]{level=junior}
-`~5` is often written as `~0101 = 1010` and labelled -6, which makes it look as if `1010` were -6. An `int` actually has 32 bits, so `~5` also flips the 28 leading zeros: `11111111 11111111 11111111 11111010`. The top bit is 1, so in two's complement it's negative; flip the bits and add 1 to read its value: `0…0101 + 1 = 6`, so the result is -6.
-
-The general rule for any integer: `~x == -x - 1` (`~0 == -1`, `~-1 == 0`). Check it with `Integer.toBinaryString(~5)`.
-:::
 
 ### Precedence (simplified)
 
 `()` > postfix `a++` > prefix `++a`, `!`, casts > `* / %` > `+ -` > `<< >>` > `< > instanceof` > `== !=` > `&` > `^` > `|` > `&&` > `||` > `?:` > `=`, `+=`...
 
-When in doubt, add parentheses. A favorite trick question: `"" + 1 + 2` is `"12"` but `1 + 2 + ""` is `"3"`, because `+` is evaluated left to right.
+When in doubt, add parentheses. `"" + 1 + 2` is `"12"` but `1 + 2 + ""` is `"3"`, because `+` goes left to right.
 
 ## 2. Branching
 
-**Key idea:** `if` takes any condition, including ranges; `switch` matches specific values or types. In new code prefer switch expressions, because they never fall through and the compiler checks every case is covered.
+**Key idea:** `if` takes any condition; `switch` matches values or types, and new code should use switch expressions.
 
 ### if / else if / else
 
@@ -280,7 +292,7 @@ static String classify(int temperature) {
 }
 ```
 
-Conditions are checked from top to bottom and **only one branch** runs. Real code often uses *guard clauses* (early exits): return or throw at the top of the method on invalid input, so the main logic is not buried in nested `if`s.
+Checked top to bottom, **only one branch** runs. Prefer *guard clauses*: on invalid input, `return`/`throw` at the top so nothing gets nested.
 
 ```java
 static BigDecimal discount(Order order) {
@@ -293,15 +305,15 @@ static BigDecimal discount(Order order) {
 
 ### The ternary operator
 
-Use it for a short choice between two values. Don't nest ternaries; they become unreadable fast.
+A short choice between two values; don't nest ternaries.
 
 :::pitfall[A ternary mixing `int` and `Integer` can throw `NullPointerException`]{level=mid}
-`Integer v = flag ? 1 : nullableInteger;` can throw a `NullPointerException`. The expression is unboxed to `int` (unboxing: taking the `int` value out of an `Integer`, and a `null` has nothing to take) before being boxed again.
+`Integer v = flag ? 1 : nullableInteger;` is unboxed to `int` first, and a `null` throws.
 :::
 
 ### switch: classic and modern
 
-The classic form needs a `break` in every case. Forget one and execution *falls through* into the next case:
+Classic: every case needs a `break`; forget one and execution *falls through* into the next case.
 
 ```java
 int month = 4;
@@ -318,7 +330,7 @@ switch (month) {
 }
 ```
 
-**Switch expressions (Java 14+**; Java 12–13 only had them as a preview, so material saying "since Java 12" is slightly off) use arrows, never fall through and produce a value. Over enums or sealed types (types that allow only a fixed list of subclasses), the compiler forces you to cover every case:
+**Switch expressions (Java 14+)** use arrows, never fall through and produce a value; over enums or sealed types, the compiler forces you to cover every case.
 
 ```java
 String dayName = switch (day) {
@@ -329,7 +341,7 @@ String dayName = switch (day) {
 ```
 
 :::til[Pattern matching for switch (Java 21)]{level=mid}
-**Pattern matching for switch (Java 21)** lets you switch on types, with `when` guards:
+Switch on types, with `when` guards:
 
 ```java
 static String describe(Object o) {
@@ -344,11 +356,7 @@ static String describe(Object o) {
 ```
 :::
 
-Combining a pattern switch with sealed interfaces and record patterns (no `default`, and a new subtype is a compile error wherever it isn't handled) is in the [Java 17 and 21 post](/en/posts/java-17-21-record-sealed-pattern-matching).
-
-Types you can switch on: `byte`, `short`, `char`, `int` and their wrappers, `String`, enums, and since Java 21 any reference type (with patterns). `long`, `float`, `double` and `boolean` **can't** be used in a classic switch. `case` labels must be compile-time constants.
-
-"var" sometimes shows up in lists of types, but `var` is not a type; it is only a variable whose type is inferred as one of the types above.
+You can switch on `byte`, `short`, `char`, `int` (and wrappers), `String`, enums, and since Java 21 any reference type with patterns. `long`, `float`, `double` and `boolean` **can't** be used in a classic switch.
 
 :::tradeoff[`if`/`else if` vs `switch`]{level=junior}
 | | if / else if | switch |
@@ -358,8 +366,16 @@ Types you can switch on: `byte`, `short`, `char`, `int` and their wrappers, `Str
 | Branches executed | Exactly one | One, or several if you forget `break` (classic form) |
 | Exhaustiveness check | No | Yes, for switch expressions over enums/sealed types |
 
-When an `if`/`switch` chain on some "kind" keeps growing, that is usually a sign to switch to **polymorphism** (see the [OOP post](/en/posts/lap-trinh-huong-doi-tuong)) or a `Map<Key, Handler>`.
+An `if`/`switch` chain on some "kind" that keeps growing calls for **polymorphism** ([OOP](/en/posts/lap-trinh-huong-doi-tuong)) or a `Map<Key, Handler>`.
 :::
+
+::::deep[Versions, sealed types and case labels]
+- Java 12–13 only had switch expressions as a preview, so material saying "since Java 12" is slightly off.
+- Sealed types: types that allow only a fixed list of subclasses.
+- Combining a pattern switch with sealed interfaces and record patterns (no `default`, and a new subtype is a compile error wherever it isn't handled) is in the [Java 17 and 21 post](/en/posts/java-17-21-record-sealed-pattern-matching).
+- `case` labels must be compile-time constants.
+- "var" sometimes shows up in lists of types, but `var` is not a type; it is only a variable whose type is inferred as one of the types above.
+::::
 
 ## Exercises
 
@@ -492,11 +508,12 @@ In real code, use `java.time.DayOfWeek.of(day)`: it follows the same ISO-8601 co
 
 ## Remember
 
-- Can you explain why `-7 % 2 == -1` and when you need `Math.floorMod`?
-- Can you explain why `Integer` 127 compared with `==` gives `true` but 128 gives `false`?
-- Can you compute `5 & 3`, `5 >> 2` and `~5` by hand, and say why `~5` is negative?
-- Do you know why `count++` is unsafe across threads and what to use instead?
-- Do you know when to use `if`, when a switch expression, and when to move to polymorphism?
+- [ ] Can you explain why `-7 % 2 == -1` and when you need `Math.floorMod`?
+- [ ] Can you explain why `Integer` 127 compared with `==` gives `true` but 128 gives `false`?
+- [ ] Can you compute `5 & 3`, `5 >> 2` and `~5` by hand, and say why `~5` is negative?
+- [ ] Do you know why `count++` is unsafe across threads and what to use instead?
+- [ ] Do you know why `s += 1` compiles but `s = s + 1` on a `short` doesn't?
+- [ ] Do you know when to use `if`, when a switch expression, and when to move to polymorphism?
 
 ## Useful phrases for interviews
 
