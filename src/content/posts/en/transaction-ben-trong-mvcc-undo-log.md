@@ -11,17 +11,17 @@ tags: [mvcc, undo-log, history-list-length, wal, isolation-level, vacuum]
 
 > **Transactions and locking in depth** series: **1. Transactions from the inside** · [2. Harmful transactions](/en/posts/transaction-gay-hai-va-cach-tim) · [3. Locks in InnoDB](/en/posts/innodb-lock-va-data-locks) · [4. Optimistic, pessimistic and the booking lab](/en/posts/optimistic-va-pessimistic-locking)
 
-This post goes below isolation levels: what the database does to keep a transaction's promises, and why one transaction left open too long slows down the whole system. Afterwards you can explain the redo log, the undo log and MVCC in InnoDB and PostgreSQL, and measure the cost of an old snapshot. Read the post on [transactions, isolation levels and locking](/en/posts/transaction-isolation-locking) first.
+This post goes below isolation levels: what the database does to keep a transaction's promises, and why one transaction left open too long slows down the whole system. Afterwards you can explain redo, undo and MVCC, and measure the cost of an old snapshot. Read the post on [transactions, isolation levels and locking](/en/posts/transaction-isolation-locking) first.
 
 :::summary
-- InnoDB's REPEATABLE READ does **not** prevent lost updates; PostgreSQL's REPEATABLE READ does (it raises an error so you retry).
-- SERIALIZABLE: MySQL locks every row it reads (deadlock-prone), PostgreSQL uses SSI (aborts one side). Both need a whole-transaction retry.
-- Redo log = redo what was committed (durability). Undo log = undo what wasn't, and rebuild old versions (atomicity, MVCC).
-- At RR the read view is created at the first read, not at `BEGIN`. `FOR UPDATE`/`UPDATE` always read the latest version.
+- InnoDB's REPEATABLE READ does **not** prevent lost updates; PostgreSQL's does (it raises an error so you retry).
+- SERIALIZABLE: MySQL locks rows it reads (deadlock-prone), PostgreSQL uses SSI (aborts one side); both need a retry.
+- Redo log replays what committed (durability); undo log undoes what didn't and rebuilds old versions (atomicity, MVCC).
+- At RR the read view is created at the first read, not at `BEGIN`; `FOR UPDATE`/`UPDATE` read the latest version.
 - InnoDB keeps old versions in the undo log; PostgreSQL keeps them in the table itself (hence VACUUM).
-- Trap #1: a long-open transaction, even a read-only one, blocks cleanup of old versions. Measure it with history list length: 20,000 unpurged versions made one read ~60× slower.
+- Trap #1: a long-open transaction, even read-only, blocks cleanup; 20,000 unpurged versions made one read ~60× slower.
 
-**Picture it:** the table is the current page of a document and the undo log is its edit history. Someone reading an old version has to page back through the history, and while they're still reading, nobody may delete it.
+**Picture it:** the table is the current page of a document, the undo log its edit history; while someone still reads an old version, nobody may delete the history.
 :::
 
 ::::sheet
@@ -89,17 +89,17 @@ PostgreSQL has no undo log: each `UPDATE` writes a new version right in the tabl
 
 ## 1. Replaying the four isolation levels
 
-**Key idea:** the textbook "which level prevents which anomaly" table follows the SQL standard, but every database implements it differently. Running it shows three differences: READ UNCOMMITTED, lost update at REPEATABLE READ, and how SERIALIZABLE says no.
+**Key idea:** the textbook table is the SQL standard; running it shows differences at READ UNCOMMITTED, lost update at RR, and how SERIALIZABLE says no.
 
-Five anomalies (wrong results when two transactions interleave):
+| Anomaly | When two transactions interleave |
+| --- | --- |
+| **Dirty read** | You see data someone else hasn't committed |
+| **Non-repeatable read** | Reading a row twice gives two values |
+| **Phantom** | Counting twice, the second count includes a row someone just inserted |
+| **Lost update** | Both read, compute in the app and write; the later write wipes out the earlier one |
+| **Write skew** | Both read the same data, then write two different rows that together break a rule |
 
-- **Dirty read**: you see data someone else hasn't committed.
-- **Non-repeatable read**: reading a row twice gives two values.
-- **Phantom**: counting twice, the second count includes a row someone just inserted.
-- **Lost update**: both sides read, compute in the app and write; the later write wipes out the earlier one.
-- **Write skew**: both read the same data and then write two different rows, which together break a rule (e.g. "at least one doctor on call").
-
-All numbers in this post come from experiments on Docker (MySQL 8.4.11, PostgreSQL 16.14) with JDK 21. The program opens two connections and pushes statements in exact time order; a statement not finished after 400 ms is recorded as "blocked" (waiting for a lock).
+Measured on Docker (MySQL 8.4.11, PostgreSQL 16.14) with JDK 21, two connections interleaved.
 
 | Where reality differs | MySQL 8.4 (InnoDB) | PostgreSQL 16 |
 | --- | --- | --- |
@@ -108,8 +108,14 @@ All numbers in this post come from experiments on Docker (MySQL 8.4.11, PostgreS
 | Write skew at RU, RC, RR | not prevented: 0 on call | not prevented: 0 on call |
 | SERIALIZABLE | reads become locks, ends in **deadlock** | SSI: nobody waits, one side is aborted |
 
+:::pitfall[SERIALIZABLE in MySQL and PostgreSQL works by two different mechanisms]{level=senior}
+InnoDB locks every row read (deadlocks), PostgreSQL's SSI aborts one side (SQLState `40001`): both **must retry the whole transaction**.
+:::
+
+Correct money comes from atomic `UPDATE` statements, row locks or versions, not from the isolation level ([part 4](/en/posts/optimistic-va-pessimistic-locking)).
+
 ::::deep[Full results: 5 anomalies × 4 levels on MySQL 8.4 and PostgreSQL 16]
-Data: an `acct` table with 3 rows, each with `balance = 100`, two of them with `on_call = TRUE`. Code is in Exercise 1.
+Data: an `acct` table with 3 rows, each with `balance = 100`, two of them with `on_call = TRUE`. Code is in Exercise 1. A statement not finished after 400 ms is recorded as "blocked" (waiting for a lock).
 
 | Scenario | Level | MySQL 8.4 | PostgreSQL 16 |
 | --- | --- | --- | --- |
@@ -127,6 +133,12 @@ Data: an `acct` table with 3 rows, each with `balance = 100`, two of them with `
 | Write skew: two doctors both see 2 on call, each takes themselves off | RU, RC, RR | **0 on call** | **0 on call** |
 | | SER | T2 hits a **deadlock**, 1 left on call | T2 fails at commit (`read/write dependencies`), 1 left on call |
 
+Example of a write-skew rule: "at least one doctor on call".
+
+**SERIALIZABLE in detail.** "SERIALIZABLE locks every row it reads" is only true for **InnoDB**. With autocommit off, every plain `SELECT` is silently turned into `SELECT ... FOR SHARE`, so writers wait for readers. In the experiment, lost update and write skew here ended in a **deadlock** (both sides hold S locks, both request X locks). PostgreSQL uses **Serializable Snapshot Isolation (SSI)**: nobody blocks; the database tracks read/write dependencies and **aborts** one side when it finds a dangerous cycle. "SERIALIZABLE is rarely used" is fairer for MySQL; on PostgreSQL, SSI plus retry is reasonable for write skew that is hard to lock explicitly.
+
+**Lost update and READ COMMITTED.** Lost update at InnoDB's REPEATABLE READ is a classic senior interview question. "Use READ COMMITTED for financial systems" is only half right: money still disappears if the code reads, computes and writes in the application. Part 4 measures this on a booking exercise.
+
 :::pitfall[READ UNCOMMITTED is not a "fast mode" for logging systems]{level=mid}
 A common suggestion: use READ UNCOMMITTED for a logging system because "speed matters more than accuracy". The argument is wrong in two ways.
 
@@ -137,21 +149,11 @@ RU has only narrow uses, for example peeking at a running batch on MySQL when yo
 :::
 ::::
 
-:::pitfall[SERIALIZABLE in MySQL and PostgreSQL works by two different mechanisms]{level=senior}
-"SERIALIZABLE locks every row it reads" is only true for **InnoDB**. With autocommit off, every plain `SELECT` is silently turned into `SELECT ... FOR SHARE`, so writers wait for readers. In the experiment, lost update and write skew here ended in a **deadlock** (both sides hold S locks, both request X locks).
-
-PostgreSQL uses **Serializable Snapshot Isolation (SSI)**: nobody blocks; the database tracks read/write dependencies and **aborts** one side when it finds a dangerous cycle (SQLState `40001`).
-
-The consequence on both: the application **must retry the whole transaction**. "SERIALIZABLE is rarely used" is fairer for MySQL; on PostgreSQL, SSI plus retry is reasonable for write skew that is hard to lock explicitly.
-:::
-
-Lost update at InnoDB's REPEATABLE READ is a classic senior interview question. It also shows that "use READ COMMITTED for financial systems" is only half right: money still disappears if the code reads, computes and writes in the application. Correct money comes from atomic `UPDATE` statements, row locks or versions ([part 4](/en/posts/optimistic-va-pessimistic-locking) measures this on a booking exercise).
-
 ## 2. The path of a write: write-ahead logging
 
-**Key idea:** a commit only needs to append a change record to a sequential log and fsync it; the data page reaches disk later. That's write-ahead logging (WAL).
+**Key idea:** a commit only appends to a sequential log and fsyncs; the data page reaches disk later (WAL).
 
-Writing the 16 KB data page to its exact place on every commit is a random write, which is slow; appending to the end of a log is much faster. It's like a shopkeeper who writes every order in a ledger first and tidies the stockroom at the end of the day: after a power cut, the ledger says what to redo.
+Writing the 16 KB page to its exact place on every commit is a random write, which is slow; appending to a log is fast.
 
 ```mermaid
 flowchart LR
@@ -162,13 +164,15 @@ flowchart LR
   B -.-> F[Dirty page flushed to the data file later]
 ```
 
-- **Buffer pool**: memory holding data and index pages. An `UPDATE` changes a page here, and the page becomes "dirty" (not yet on disk).
-- **Redo log**: a sequential log. At commit, InnoDB writes it to disk and fsyncs it (with `innodb_flush_log_at_trx_commit = 1`).
-- **After a crash**: InnoDB reads the redo log and **redoes** changes that hadn't reached the data files, then uses the undo log to **undo** transactions that never committed. PostgreSQL does the same with its WAL (`pg_wal`).
-
-Remember: the **redo log** is for durability (redo what was committed), the **undo log** is for atomicity and MVCC (undo what wasn't, rebuild old versions). They often get mixed up.
+| Piece | Role |
+| --- | --- |
+| **Buffer pool** | Memory holding data and index pages; an `UPDATE` changes a page here and it becomes "dirty" |
+| **Redo log** | Sequential log, written and fsynced at commit (with `innodb_flush_log_at_trx_commit = 1`) |
+| **After a crash** | **Redo** what hadn't reached the data files, then use undo to **undo** uncommitted transactions; PostgreSQL does the same with its WAL (`pg_wal`) |
 
 ::::deep[Inside InnoDB: LSN, checkpoint, doublewrite and group commit]
+The redo log and the undo log often get mixed up. WAL is like a shopkeeper who writes every order in a ledger first and tidies the stockroom at the end of the day: after a power cut, the ledger says what to redo.
+
 - **LSN** (log sequence number): an ever-increasing number on each redo record. Since MySQL 8.0.30 the redo log size is set with `innodb_redo_log_capacity`.
 - **Checkpoint**: a background process gradually flushes dirty pages to the data files. Pages with an LSN below the checkpoint are safely on disk, so that part of the redo log can be reused. After a crash, InnoDB reads the redo log **from the last checkpoint**.
 - **Doublewrite buffer**: a 16 KB page can be half-written if power fails (a torn page). InnoDB writes the page to the doublewrite area first and then to its real location, so recovery always has one intact copy. PostgreSQL relies on `full_page_writes` instead.
@@ -182,13 +186,15 @@ On MySQL with a binlog, a commit goes through a two-phase commit between the red
 
 ## 3. MVCC in InnoDB: a chain of versions in the undo log
 
-**Key idea:** the row in the table is always the newest version; old versions are rebuilt by applying the chain of undo records backwards. The read view decides which version each read may see.
+**Key idea:** the row in the table is always the newest version; old ones are rebuilt from the undo chain, and the read view decides which version a read sees.
 
-**MVCC** (multi-version concurrency control): the database keeps several versions of a row so readers see a consistent snapshot without waiting for writers.
+**MVCC** (multi-version concurrency control): keep several versions so readers don't wait for writers.
 
-**Every row has hidden columns.** `DB_TRX_ID` is the id of the transaction that last changed the row. `DB_ROLL_PTR` points to the undo record holding the previous version. A table without a primary key also gets `DB_ROW_ID`.
-
-**Every change creates an undo record.** Old versions aren't stored as whole rows. They are rebuilt by following the `DB_ROLL_PTR` chain and applying each undo record backwards. The common line "a version of a row is called an undo log" is imprecise: an undo record is **the recipe for going back** to the previous version, like a Ctrl+Z history.
+| Piece | What it is |
+| --- | --- |
+| `DB_TRX_ID` | Hidden column: id of the transaction that last changed the row |
+| `DB_ROLL_PTR` | Hidden column: points to the undo record holding the previous version |
+| Undo record | **The recipe for going back** to the previous version (like Ctrl+Z), not a whole row |
 
 ```mermaid
 flowchart LR
@@ -197,29 +203,33 @@ flowchart LR
   U2 -->|roll ptr| U1["undo: v2 back to v1 (trx 101)"]
 ```
 
-A **read view** is the snapshot used for reading: the list of active transactions, the smallest id among them and the next id to be assigned. A version is visible if its `DB_TRX_ID` committed **before** the read view was created (or is your own); otherwise InnoDB walks on to an older version.
+A **read view** is the snapshot for reading: a version is visible if its `DB_TRX_ID` committed **before** the read view was created (or is your own); otherwise InnoDB walks on to an older one.
 
-When the read view is created (often shortened to "a snapshot is created at SELECT"):
-
-- **REPEATABLE READ**: at the **first consistent read** of the transaction, not at `START TRANSACTION`. To create it immediately, use `START TRANSACTION WITH CONSISTENT SNAPSHOT`.
-- **READ COMMITTED**: a fresh one for **every statement**.
-- **`FOR UPDATE`, `FOR SHARE`, `UPDATE`, `DELETE`**: no read view. They are *current reads*: they read the latest committed version and lock it.
+| Read | Read view created |
+| --- | --- |
+| REPEATABLE READ | At the **first consistent read**, not at `START TRANSACTION` |
+| READ COMMITTED | Every statement |
+| `FOR UPDATE`, `FOR SHARE`, `UPDATE`, `DELETE` | None: a *current read* of the latest committed version, with a lock |
 
 :::pitfall[In one REPEATABLE READ transaction, a plain SELECT and a SELECT FOR UPDATE can return different results]{level=senior}
-At InnoDB RR, `SELECT balance FROM wallet WHERE id = 1` reads through the read view, while `SELECT ... FOR UPDATE` or `UPDATE` is a current read of the latest committed version. If another transaction committed after your snapshot, two statements in the same transaction see two different values.
-
-In the experiment in section 3.1, on the same row a plain read saw `v = 100000` and a `FOR SHARE` read saw `v = 120000`. So a decision based on a value you'll write back must use a current read (or live inside the `UPDATE`'s own condition).
+In section 3.1, a plain read saw `v = 100000` and `FOR SHARE` saw `v = 120000`; a value you'll write back must come from a current read.
 :::
 
-**Purge cleans up old versions.** Once no read view needs an old version, a background purge thread removes its undo record, and physically removes `DELETE`d rows (until then only delete-marked). Undo pages live in the buffer pool, so a bloated undo takes memory away from real data.
+**Purge** removes undo records once no read view needs them, and physically removes `DELETE`d rows.
+
+::::deep[Hidden columns, read view and purge in detail]
+- A table without a primary key also gets `DB_ROW_ID`.
+- Old versions are rebuilt by following the `DB_ROLL_PTR` chain and applying each undo record backwards. The common line "a version of a row is called an undo log" is imprecise.
+- A read view holds the list of active transactions, the smallest id among them and the next id to be assigned. Often shortened to "a snapshot is created at SELECT". To create it immediately, use `START TRANSACTION WITH CONSISTENT SNAPSHOT`.
+- At InnoDB RR, `SELECT balance FROM wallet WHERE id = 1` reads through the read view, while `SELECT ... FOR UPDATE` or `UPDATE` reads the latest committed version. If another transaction committed after your snapshot, two statements in the same transaction see two different values. The decision can also live inside the `UPDATE`'s own condition.
+- `DELETE`d rows are only delete-marked until purge. Undo pages live in the buffer pool, so a bloated undo takes memory away from real data.
+::::
 
 ### 3.1. History list length: measuring the cost of an old snapshot
 
-**Key idea:** history list length (HLL) is the number of committed undo records not yet purged. HLL rising steadily almost always means a transaction has been left open too long, and old snapshots get much slower to read.
+**Key idea:** HLL is the number of committed undo records not yet purged; rising steadily almost always means a transaction was left open too long.
 
-You see HLL in `SHOW ENGINE INNODB STATUS` (the `History list length` line) or as the `trx_rseg_history_len` metric in `information_schema.innodb_metrics`.
-
-The experiment: session A opens a transaction, reads the `hot` row once and waits. Session B runs 20,000 autocommitted `UPDATE`s on that row.
+See it in `SHOW ENGINE INNODB STATUS` (the `History list length` line) or as `trx_rseg_history_len` in `information_schema.innodb_metrics`. The experiment: A reads the `hot` row and waits, B runs 20,000 autocommitted `UPDATE`s.
 
 | Moment | HLL | One read of `hot` by session A |
 | --- | --- | --- |
@@ -228,34 +238,38 @@ The experiment: session A opens a transaction, reads the `hot` row once and wait
 | Same moment, A reads `FOR SHARE` (latest version) | | 0.2 ms |
 | A commits, a few seconds later | **0** | |
 
-A primary-key read of **a single row** became about 60 times slower. The reason: InnoDB had to walk back through 20,000 undo records to rebuild the version A's read view may see.
+Reading **a single row** got ~60 times slower because InnoDB walked back 20,000 undo records.
 
-::::deep[HLL experiment steps and a reference measurement from the book]
+:::pitfall[A read-only transaction can still slow down the whole database]{level=senior}
+Its read view blocks purge **on any table**; alert on HLL or on the age of the oldest transaction in `information_schema.innodb_trx`.
+:::
+
+::::deep[HLL experiment, the book's numbers and sources of long-open transactions]
 1. Session A opens a transaction, reads the `hot` row once (creating a read view), then waits.
 2. Session B runs 20,000 `UPDATE hot SET v = v + 1` statements, each autocommitted.
 3. Session A reads the row again, both as a snapshot read and with `FOR SHARE`.
 
+It's a primary-key read; InnoDB had to rebuild the version A's read view may see.
+
 The book *Efficient MySQL Performance* (Daniel Nichter) shows the same trend: one query's response time went from about 0.2 ms at an HLL of 0 to about 8.5 ms at an HLL of roughly 11,500.
 
 There's no universal HLL threshold. What should page someone is **HLL rising steadily without coming back down**.
+
+A transaction with only `SELECT`s at REPEATABLE READ still holds a read view. As long as it stays open, InnoDB can't purge any old versions newer than that read view. HLL climbs, undo takes over the buffer pool, and snapshot reads walk long undo chains. Typical sources: a report running for hours in one transaction, a `mysql` session on a developer's laptop left after `BEGIN`, a connection leaked in the pool. Alerting catches this before users notice the slowdown.
 ::::
-
-:::pitfall[A read-only transaction can still slow down the whole database]{level=senior}
-A transaction with only `SELECT`s at REPEATABLE READ still holds a read view. As long as it stays open, InnoDB can't purge any old versions newer than that read view, **on any table**. HLL climbs, undo takes over the buffer pool, and snapshot reads walk long undo chains.
-
-Typical sources: a report running for hours in one transaction, a `mysql` session on a developer's laptop left after `BEGIN`, a connection leaked in the pool. Alerting on HLL (or on the age of the oldest transaction in `information_schema.innodb_trx`) catches this before users notice the slowdown.
-:::
 
 ## 4. MVCC in PostgreSQL: versions live in the table
 
-**Key idea:** PostgreSQL has no undo log. Every `UPDATE` writes a new copy of the row into the table and the old one becomes a "dead tuple" waiting for VACUUM; an old snapshot blocks VACUUM just as it blocks purge.
+**Key idea:** no undo log; every `UPDATE` writes a new version into the table, the old one waits for VACUUM, and an old snapshot blocks VACUUM just as it blocks purge.
 
-- **Tuple**: one version of a row, stored in the table.
-- **`xmin`**: the transaction that created the tuple. **`xmax`**: the transaction that deleted or replaced it (0 if it's alive).
-- A transaction sees a tuple if its `xmin` committed before the snapshot and its `xmax` didn't.
-- **Dead tuple**: an old version nobody needs any more. **VACUUM** cleans them up, usually as autovacuum in the background.
+| Term | Meaning |
+| --- | --- |
+| **Tuple** | One version of a row, stored in the table |
+| **`xmin`** / **`xmax`** | Transaction that created / deleted or replaced the tuple (0 if it's alive) |
+| Visible when | `xmin` committed before the snapshot and `xmax` didn't |
+| **Dead tuple** | An old version nobody needs; **VACUUM** (usually autovacuum) cleans it |
 
-The same kind of incident as in InnoDB: a REPEATABLE READ transaction opens and sits idle, another session updates the row 5,000 times. `VACUUM VERBOSE` reports 5,000 dead tuples "not yet removable". Find the culprit through the `backend_xmin` column of `pg_stat_activity` (the oldest snapshot a backend is holding):
+A RR transaction sits idle while another session updates 5,000 times: `VACUUM VERBOSE` reports 5,000 dead tuples "not yet removable". Find the culprit via `backend_xmin` in `pg_stat_activity`:
 
 ```sql
 SELECT pid, state, now() - xact_start AS xact_age, backend_xmin, left(query, 40)
@@ -264,8 +278,18 @@ WHERE backend_xmin IS NOT NULL AND pid <> pg_backend_pid()
 ORDER BY xact_start;
 ```
 
-::::deep[The pageinspect experiment and VACUUM VERBOSE output]
-Look at two tuples of the same row directly with the `pageinspect` extension:
+:::tradeoff[InnoDB's undo log or PostgreSQL's in-table versions]{level=senior}
+| | InnoDB (undo log) | PostgreSQL (tuples in the table) |
+| --- | --- | --- |
+| Table | Only the latest version, no bloat from updates | Tables and indexes **bloat**, VACUUM must keep up |
+| Reading old versions | Walks the undo chain, slow when HLL is large | Direct tuple read |
+| Big rollback | **Expensive**: killing a transaction that ran for an hour can take about as long | Almost instant (just marked aborted) |
+
+The shared enemy: **long-open transactions**. [Part 2](/en/posts/transaction-gay-hai-va-cach-tim) uses this to find and fix the four kinds of problem transaction.
+:::
+
+::::deep[pageinspect, VACUUM VERBOSE, freezing and HOT updates]
+`backend_xmin` is the oldest snapshot a backend is holding. Look at two tuples of the same row directly with the `pageinspect` extension:
 
 ```sql
 SELECT xmin, xmax, ctid, v FROM hot;      -- 832 | 0 | (0,1) | 0
@@ -281,14 +305,12 @@ SELECT lp, t_xmin, t_xmax, t_ctid FROM heap_page_items(get_raw_page('hot', 0));
 ```text
 tuples: 0 removed, 5001 remain, 5000 are dead but not yet removable
 ```
+
+- InnoDB rollback is expensive because every undo record has to be applied.
+- Transaction ids are 32-bit, so PostgreSQL must "freeze" old tuples to avoid wraparound.
+- Updates that don't touch indexed columns and fit in the page use **HOT updates** (no index changes), so a lower `fillfactor` helps update-heavy tables.
+- Long-open transactions block purge (InnoDB) or VACUUM (PostgreSQL); part 2 covers the kinds you meet in production.
 ::::
-
-:::tradeoff[InnoDB's undo log or PostgreSQL's in-table versions]{level=senior}
-- **InnoDB (undo log):** the table only holds the latest version, so it doesn't bloat from updates. In exchange, old snapshots walk the undo chain (slow when HLL is large). **Rolling back a big transaction is expensive** because every undo record has to be applied: killing a transaction that ran for an hour can take about as long to roll back.
-- **PostgreSQL (tuples in the table):** rollback is almost instant (just marked aborted), and reading any version is a direct tuple read. In exchange, tables and indexes **bloat** with updates and VACUUM must keep up. Transaction ids are 32-bit, so old tuples must be "frozen" to avoid wraparound. Updates that don't touch indexed columns and fit in the page use **HOT updates** (no index changes), so a lower `fillfactor` helps update-heavy tables.
-
-Both share one enemy: **long-open transactions**, because they block purge (InnoDB) or VACUUM (PostgreSQL). [Part 2](/en/posts/transaction-gay-hai-va-cach-tim) uses this to find and fix the four kinds of problem transaction you meet in production.
-:::
 
 ## Exercises
 
@@ -364,11 +386,12 @@ Alert 2 usually fires first and points straight at the culprit. Alert 1 also cat
 
 ## Remember
 
-- Explain why InnoDB's REPEATABLE READ loses an update while PostgreSQL's raises an error.
-- Tell the redo log from the undo log, and which letter of ACID each one serves.
-- Know when the read view is created at RR and at RC, and when a read skips the read view.
-- Explain why a long-open read-only transaction slows down the whole database, and how to measure it.
-- Compare InnoDB's undo log with PostgreSQL's in-table tuples: rollback, bloat, VACUUM.
+- [ ] Explain why InnoDB's REPEATABLE READ loses an update while PostgreSQL's raises an error.
+- [ ] Know that SERIALIZABLE on MySQL and PostgreSQL says no in two different ways, and why both need a whole-transaction retry.
+- [ ] Tell the redo log from the undo log, and which letter of ACID each one serves.
+- [ ] Know when the read view is created at RR and at RC, and when a read skips the read view.
+- [ ] Explain why a long-open read-only transaction slows down the whole database, and how to measure it.
+- [ ] Compare InnoDB's undo log with PostgreSQL's in-table tuples: rollback, bloat, VACUUM.
 
 ## Useful phrases for interviews
 

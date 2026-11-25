@@ -11,7 +11,7 @@ tags: [treemap, navigablemap, comparator, comparable, fail-fast-iterator, listit
 
 > Cụm bài **Cấu trúc dữ liệu**: [1. Array, Linked List, Stack, Queue](/posts/cau-truc-du-lieu) · [2. List, Set, Map](/posts/java-collections-list-set-map) · **3. TreeMap, Comparator, Iterator** · [4. Bên trong ArrayList, HashMap](/posts/java-collections-ben-trong-jdk)
 
-[Phần 2](/posts/java-collections-list-set-map) dừng ở `HashSet` và `HashMap`: nhanh nhưng không có thứ tự. Phần này nói về dữ liệu **có thứ tự** (`TreeSet`, `TreeMap`, `NavigableMap`), cách định nghĩa thứ tự bằng `Comparable`/`Comparator`, và cách duyệt an toàn bằng `Iterator`. Cuối bài là Lab 09 (quản lý thành viên câu lạc bộ bằng năm loại collection) có lời giải chạy thử; nên đọc phần 2 trước (List, Set, Map, `equals`/`hashCode`).
+[Phần 2](/posts/java-collections-list-set-map) dừng ở `HashSet`, `HashMap`: nhanh nhưng không có thứ tự. Phần này nói về dữ liệu **có thứ tự** (`TreeSet`, `TreeMap`, `NavigableMap`), định nghĩa thứ tự bằng `Comparable`/`Comparator` và duyệt an toàn bằng `Iterator`. Cuối bài là Lab 09 (quản lý thành viên câu lạc bộ bằng năm loại collection) có lời giải; nên đọc phần 2 trước (`equals`/`hashCode`).
 
 :::summary
 - `TreeMap` là cây đỏ-đen: mọi thao tác O(log n), duyệt luôn theo key tăng dần. `TreeSet` là `TreeMap` chỉ dùng key.
@@ -106,17 +106,14 @@ flowchart TD
 
 ## 1. TreeSet, TreeMap và NavigableMap
 
-**Ý chính:** `TreeMap` giữ key luôn được sắp xếp, đổi lại mỗi thao tác tốn O(log n) thay vì O(1). Chọn nó khi cần thứ tự theo key hoặc hỏi "key gần nhất, key trong khoảng".
+**Ý chính:** key luôn được sắp xếp, đổi lại mỗi thao tác O(log n) thay vì O(1).
 
-`TreeMap` là **cây đỏ-đen** (red-black tree, cây nhị phân tìm kiếm tự cân bằng để không bao giờ bị lệch thành một đường thẳng). `TreeSet` thực chất là một `TreeMap` chỉ dùng phần key. BST bên dưới hoạt động thế nào (inorder ra dãy tăng, kiểm tra BST bằng khoảng min–max) và bài lịch đặt phòng dùng `floorEntry`/`ceilingKey` có ở [bài luyện phỏng vấn cây và heap](/posts/cay-va-heap-cho-phong-van).
+`TreeMap` là **cây đỏ-đen** (red-black tree, BST tự cân bằng, không bao giờ lệch thành một đường thẳng); `TreeSet` là `TreeMap` chỉ dùng key. Thứ tự lấy từ `compareTo` của phần tử (*natural ordering*, implement `Comparable`) hoặc một `Comparator` truyền vào constructor.
 
-Thứ tự lấy từ một trong hai nguồn:
-
-- `compareTo` của phần tử (*natural ordering*, phần tử phải implement `Comparable`).
-- Một `Comparator` truyền vào constructor.
+BST bên dưới (inorder ra dãy tăng, kiểm tra BST bằng khoảng min–max) và bài lịch đặt phòng dùng `floorEntry`/`ceilingKey`: xem [bài cây và heap cho phỏng vấn](/posts/cay-va-heap-cho-phong-van).
 
 :::pitfall[TreeSet/TreeMap xác định trùng bằng `compareTo`, không bằng `equals`]{level=mid}
-`TreeSet` và `TreeMap` không bao giờ gọi `equals` hay `hashCode`. Hai phần tử có `compare(a, b) == 0` bị coi là **một**: `add` trả về `false`, `put` ghi đè value, không báo gì.
+Không bao giờ gọi `equals`/`hashCode`: `compare(a, b) == 0` là **một** phần tử; `add` trả `false`, `put` ghi đè value, không báo gì.
 
 ```java
 record Member(int id, String name, int age) implements Comparable<Member> {
@@ -131,10 +128,10 @@ ranking.add(new Member(2, "An", 20));   // khác id nhưng compareTo == 0
 ranking.size();                         // 1: mất một thành viên
 ```
 
-Cùng dữ liệu đó, `HashSet` giữ cả hai (record so `equals` theo mọi field). Sửa: thêm khoá phân biệt cuối chuỗi so sánh, ví dụ `.thenComparingInt(Member::id)`. Trường hợp tương tự: `String.CASE_INSENSITIVE_ORDER` gộp `"Java"` và `"JAVA"`, `BigDecimal` coi `1.0` và `1.00` là một.
+`HashSet` giữ cả hai (record so `equals` theo mọi field). Sửa: thêm khoá phân biệt cuối, ví dụ `.thenComparingInt(Member::id)`. Tương tự: `String.CASE_INSENSITIVE_ORDER` gộp `"Java"` và `"JAVA"`, `BigDecimal` coi `1.0` và `1.00` là một.
 :::
 
-`TreeMap` implement `NavigableMap`, và đây mới là lý do chính để chọn nó: các truy vấn mà `HashMap` không làm được.
+Lý do chính để chọn `TreeMap` là `NavigableMap`: truy vấn mà `HashMap` không làm được.
 
 ```java
 // Hạng thành viên theo tổng chi tiêu: key là mốc bắt đầu của mỗi hạng
@@ -178,18 +175,19 @@ events.tailMap(t, true);                // mọi key >= t
 | Truy vấn khoảng, gần nhất | Không | Không | Có (`floor`, `subMap`...) |
 | Bộ nhớ mỗi entry | Ít nhất | Thêm 2 con trỏ | Node cây: 3 con trỏ + màu |
 
-- Mặc định: `HashMap`.
-- Output ổn định theo thứ tự chèn (JSON, báo cáo) hoặc LRU cache: `LinkedHashMap`.
-- Sắp theo key, truy vấn khoảng/gần nhất: `TreeMap`. Chỉ cần sắp một lần lúc in ra thì `HashMap` rồi sort entry thường rẻ hơn giữ cây suốt vòng đời.
-- Đa luồng: `ConcurrentHashMap`, hoặc `ConcurrentSkipListMap` khi cần cả thứ tự lẫn đồng thời.
+- Mặc định `HashMap`; thứ tự chèn (JSON, báo cáo) hoặc LRU cache: `LinkedHashMap`.
+- Sắp theo key, khoảng/gần nhất: `TreeMap`. Chỉ sắp một lần lúc in thì `HashMap` rồi sort entry thường rẻ hơn.
+- Đa luồng: `ConcurrentHashMap`, hoặc `ConcurrentSkipListMap` khi cần cả thứ tự.
 :::
 
 ## 2. Comparable và Comparator
 
-**Ý chính:** `Comparable` là thứ tự tự nhiên viết trong class, mỗi class chỉ một. `Comparator` là thứ tự viết bên ngoài, dùng cho thứ tự theo nghiệp vụ hoặc cho class không sửa được.
+**Ý chính:** `Comparable` là thứ tự tự nhiên trong class (một cái); `Comparator` là thứ tự bên ngoài, cho nghiệp vụ hoặc class không sửa được.
 
-- **`Comparable<T>`** (`compareTo`): ví dụ `String` theo bảng chữ cái, `Integer` theo giá trị, `LocalDate` theo thời gian.
-- **`Comparator<T>`** (`compare`): viết bao nhiêu cái cũng được, kể cả cho class của thư viện.
+| | Method | Ví dụ |
+| --- | --- | --- |
+| **`Comparable<T>`** | `compareTo` | `String` theo chữ cái, `Integer` theo giá trị, `LocalDate` theo thời gian |
+| **`Comparator<T>`** | `compare` | Bao nhiêu cái cũng được, kể cả cho class của thư viện |
 
 ```java
 // Thứ tự tự nhiên: nằm trong class
@@ -208,16 +206,15 @@ Comparator<Product> byPriceDescNullsLast =
 members.sort(byAgeThenName);
 ```
 
-Quy tắc chọn: thứ tự "hiển nhiên" ai cũng đồng ý (số, ngày, phiên bản) thì implement `Comparable`. Thứ tự theo nghiệp vụ hay màn hình (giá, tên, điểm) thì dùng `Comparator`, đừng nhét vào `compareTo`.
+Thứ tự "hiển nhiên" (số, ngày, phiên bản): `Comparable`. Theo nghiệp vụ hay màn hình (giá, tên, điểm): `Comparator`, đừng nhét vào `compareTo`.
 
-Javadoc khuyến nghị thứ tự tự nhiên **nhất quán với `equals`**: `a.compareTo(b) == 0` khi và chỉ khi `a.equals(b)`. Vi phạm thì `TreeSet` và `HashSet` cho kết quả khác nhau với cùng dữ liệu (ví dụ `Member` ở mục 1). Các bẫy khi viết Comparator (phép trừ tràn số, vi phạm contract, `null`) có ở bài [Merge sort, quick sort và cách Java sắp xếp](/posts/thuat-toan-co-ban-phan-2).
+Javadoc khuyến nghị thứ tự tự nhiên **nhất quán với `equals`** (`a.compareTo(b) == 0` khi và chỉ khi `a.equals(b)`); vi phạm thì `TreeSet` và `HashSet` cho kết quả khác nhau (như `Member` ở mục 1). Bẫy khi viết Comparator (phép trừ tràn số, vi phạm contract, `null`): [Merge sort, quick sort và cách Java sắp xếp](/posts/thuat-toan-co-ban-phan-2).
 
 ## 3. Iterator, ListIterator và fail-fast
 
-**Ý chính:** muốn sửa collection trong lúc duyệt thì sửa qua chính iterator (`iterator.remove()`, `ListIterator.add/set`) hoặc dùng `removeIf`. Sửa bằng đường khác thì iterator fail-fast ném `ConcurrentModificationException` (CME), nhưng không phải lúc nào cũng ném.
+**Ý chính:** sửa trong lúc duyệt thì sửa qua iterator (`iterator.remove()`, `ListIterator.add/set`) hoặc `removeIf`; đường khác thì fail-fast ném `ConcurrentModificationException` (CME), nhưng không phải lúc nào cũng ném.
 
-- `Iterator` dùng được cho mọi `Collection`: `hasNext`, `next`, `remove`.
-- `ListIterator` chỉ có ở `List`: duyệt hai chiều, biết vị trí, thêm và sửa phần tử ngay tại chỗ đang đứng.
+`Iterator` dùng cho mọi `Collection` (`hasNext`, `next`, `remove`). `ListIterator` chỉ có ở `List`: duyệt hai chiều, biết vị trí, thêm và sửa ngay tại chỗ.
 
 ```java
 List<Integer> nums = new ArrayList<>(List.of(10, 20, 30));
@@ -233,7 +230,7 @@ while (it.hasPrevious()) {        // đi ngược: 31, 25, 20, 10
 }
 ```
 
-**Fail-fast** hoạt động thế này: collection giữ bộ đếm `modCount` (số lần bị sửa cấu trúc). Iterator nhớ giá trị lúc tạo và so lại mỗi lần `next()`; lệch thì ném CME. Đây là cơ chế **phát hiện lỗi theo kiểu cố gắng hết sức** (best effort), không phải cơ chế đồng bộ. Giống chuông báo cửa: kêu thì chắc có người vào, không kêu chưa chắc là không ai vào.
+**Fail-fast:** collection đếm `modCount` (số lần sửa cấu trúc); iterator nhớ giá trị lúc tạo, so lại mỗi lần `next()`, lệch thì ném CME. Đây là phát hiện lỗi **best effort**, không phải đồng bộ: như chuông cửa, kêu thì chắc có người vào, không kêu chưa chắc không ai vào.
 
 :::tradeoff[Iterator fail-fast, weakly consistent hay snapshot]{level=mid}
 | Loại | Ví dụ | Bị sửa trong lúc duyệt | Chi phí |
@@ -242,10 +239,10 @@ while (it.hasPrevious()) {        // đi ngược: 31, 25, 20, 10
 | Weakly consistent | `ConcurrentHashMap`, `ConcurrentLinkedQueue`, `ConcurrentSkipListMap` | Không ném; có thể thấy hoặc không thấy thay đổi sau khi iterator được tạo, không bao giờ trả một phần tử hai lần | Cấu trúc đồng thời phức tạp hơn |
 | Snapshot (copy-on-write) | `CopyOnWriteArrayList`, `CopyOnWriteArraySet` | Không ném; duyệt trên bản chụp lúc tạo iterator; `iterator.remove()` ném `UnsupportedOperationException` | Mỗi lần ghi copy cả mảng: O(n) |
 
-- Một luồng, xoá trong lúc duyệt: `iterator.remove()` hoặc `removeIf` trên collection thường là đủ.
-- Nhiều luồng, đọc ghi đều: `ConcurrentHashMap`. Duyệt không phải ảnh chụp tại một thời điểm, nên `size()` hay tổng tính trong lúc ghi chỉ là ước lượng.
-- Đọc rất nhiều, ghi rất hiếm (danh sách listener, cấu hình): `CopyOnWriteArrayList`. Ghi thường xuyên thì tốn CPU và sinh rác.
-- "Fail-safe" là tên hay gọi cho hai loại sau, nhưng Javadoc dùng "weakly consistent" và "snapshot".
+- Một luồng, xoá khi duyệt: `iterator.remove()` hoặc `removeIf` là đủ.
+- Nhiều luồng, đọc ghi đều: `ConcurrentHashMap`; duyệt không phải ảnh chụp, nên `size()` hay tổng tính lúc đang ghi chỉ là ước lượng.
+- Đọc rất nhiều, ghi rất hiếm (listener, cấu hình): `CopyOnWriteArrayList`; ghi thường xuyên thì tốn CPU, sinh rác.
+- "Fail-safe" là tên hay gọi cho hai loại sau; Javadoc dùng "weakly consistent" và "snapshot".
 :::
 
 ::::deep[Vì sao fail-fast chỉ là best effort: ca xoá phần tử áp chót]
@@ -379,11 +376,12 @@ Một senior sẽ cải thiện thêm:
 
 ## Ghi nhớ
 
-- Giải thích được vì sao `TreeSet` có thể "nuốt" một phần tử khác `equals`, và cách sửa bằng khoá phân biệt.
-- Biết khi nào chọn `TreeMap` thay `HashMap`, và viết được `floorEntry`/`subMap` cho bài toán hạng hoặc cửa sổ thời gian.
-- Biết khi nào dùng `Comparable`, khi nào dùng `Comparator`.
-- Giải thích được `modCount` và vì sao fail-fast chỉ là best effort.
-- Phân biệt được fail-fast, weakly consistent và snapshot, và chọn theo tỉ lệ đọc/ghi.
+- [ ] Giải thích được vì sao `TreeSet` "nuốt" phần tử khác `equals`, và sửa bằng khoá phân biệt.
+- [ ] Biết khi nào chọn `TreeMap` thay `HashMap`.
+- [ ] Viết được `floorEntry`/`subMap` cho bài toán hạng hoặc cửa sổ thời gian.
+- [ ] Biết khi nào dùng `Comparable`, khi nào dùng `Comparator`.
+- [ ] Giải thích được `modCount` và vì sao fail-fast chỉ là best effort.
+- [ ] Phân biệt fail-fast, weakly consistent, snapshot và chọn theo tỉ lệ đọc/ghi.
 
 ## Từ vựng tiếng Anh
 

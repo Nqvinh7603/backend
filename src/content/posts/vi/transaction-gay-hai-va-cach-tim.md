@@ -1,6 +1,6 @@
 ---
 title: "Transaction gây hại: quá lớn, chạy lâu, treo giữa chừng, bị bỏ rơi"
-description: "Bốn kiểu transaction làm chậm hoặc treo database trong production: triệu chứng, truy vấn để tìm ra chúng trên MySQL 8.4 và PostgreSQL 16 (đã chạy thử), cách sửa ở code, ở pool và ở database, kèm các chi tiết hay nhầm về SET TRANSACTION và autocommit."
+description: "Bốn kiểu transaction làm chậm hoặc treo database trong production: triệu chứng, truy vấn để tìm trên MySQL 8.4 và PostgreSQL 16, cách sửa ở code, pool và database, kèm các chi tiết hay nhầm về SET TRANSACTION và autocommit."
 date: 2026-11-18
 area: database
 level: senior
@@ -11,17 +11,17 @@ tags: [long-running-transaction, idle-in-transaction, connection-leak, batch-upd
 
 > Cụm bài **Transaction và locking chuyên sâu**: [1. Transaction từ bên trong](/posts/transaction-ben-trong-mvcc-undo-log) · **2. Transaction gây hại** · [3. Lock trong InnoDB](/posts/innodb-lock-va-data-locks) · [4. Optimistic, pessimistic và bài đặt vé](/posts/optimistic-va-pessimistic-locking)
 
-[Phần 1](/posts/transaction-ben-trong-mvcc-undo-log) cho thấy transaction mở lâu có hại vì nó giữ lock và giữ snapshot: InnoDB không purge được undo log (history list length tăng, đọc chậm dần), PostgreSQL không VACUUM được dead tuple. Phần này đi vào việc thực tế: **nhận diện, tìm ra và sửa** các transaction như vậy. Đọc xong, bạn tìm được từng kiểu và biết đặt timeout ở đâu.
+[Phần 1](/posts/transaction-ben-trong-mvcc-undo-log) cho thấy transaction mở lâu giữ lock và snapshot: InnoDB không purge được undo log (history list length tăng), PostgreSQL không VACUUM được dead tuple. Phần này lo việc thực tế: **nhận diện, tìm và sửa** các transaction đó, và đặt timeout ở đâu.
 
 :::summary
-- Bốn kiểu: **quá lớn** (sửa quá nhiều dòng), **chạy lâu** (BEGIN tới COMMIT quá lâu), **treo giữa chừng** (đứng yên giữa các câu), **bị bỏ rơi** (client mất, transaction còn mở).
-- Transaction quá lớn: chia lô theo khoá chính, mỗi lô một transaction ngắn và chạy lại được an toàn.
-- Không gọi HTTP bên trong `@Transactional`: lock và connection bị giữ suốt thời gian gọi.
-- Tìm: MySQL dùng `innodb_trx` + processlist `Sleep`; PostgreSQL dùng `pg_stat_activity` với `state = 'idle in transaction'`.
-- Trade-off: timeout ở mỗi tầng (ứng dụng, pool, database, giám sát) bắt một kiểu lỗi; đặt theo user để không giết job batch hợp lệ.
-- Bẫy số 1: connection bị leak giữ transaction mở tới 8 giờ (`wait_timeout` mặc định của MySQL), pool không thấy nó.
+- Bốn kiểu: **quá lớn**, **chạy lâu**, **treo giữa chừng**, **bị bỏ rơi** (client mất, transaction còn mở).
+- Quá lớn: chia lô theo khoá chính, mỗi lô ngắn và chạy lại được an toàn.
+- Không gọi HTTP trong `@Transactional`: lock và connection bị giữ suốt lúc gọi.
+- Tìm: MySQL `innodb_trx` + processlist `Sleep`; PostgreSQL `state = 'idle in transaction'`.
+- Timeout ở mỗi tầng bắt một kiểu lỗi; đặt theo user để không giết job batch.
+- Bẫy số 1: connection leak giữ transaction tới 8 giờ (`wait_timeout` của MySQL), pool không thấy.
 
-**Hình dung:** transaction như cầm chìa khoá phòng họp. Họp lâu, bỏ đi gọi điện giữa chừng, hay quên trả chìa đều khiến người khác đứng chờ ngoài cửa.
+**Hình dung:** transaction như cầm chìa khoá phòng họp: họp lâu, ra ngoài gọi điện hay quên trả chìa đều bắt người khác đứng chờ.
 :::
 
 **Sơ đồ tóm tắt:**
@@ -108,26 +108,22 @@ Không có một nút duy nhất; mỗi tầng bắt một kiểu lỗi. Đặt 
 
 ## 1. Bốn kiểu transaction gây hại
 
-**Ý chính:** mỗi kiểu có một nguyên nhân và một cách chữa riêng, nên phải gọi đúng tên trước khi sửa.
+**Ý chính:** mỗi kiểu có nguyên nhân và cách chữa riêng, nên gọi đúng tên trước khi sửa.
 
 | Kiểu | Đặc điểm | Nguyên nhân thường gặp |
 | --- | --- | --- |
 | Quá lớn (large) | Sửa quá nhiều dòng | Một câu `UPDATE`/`DELETE` cho cả bảng |
 | Chạy lâu (long-running) | Từ `BEGIN` tới `COMMIT` quá lâu | Câu chậm, quá nhiều câu, chờ lock |
-| Treo giữa chừng (stalled) | Đứng yên giữa các câu | Ứng dụng gọi HTTP, xử lý nặng trong transaction |
+| Treo giữa chừng (stalled) | Đứng yên giữa các câu | Gọi HTTP, xử lý nặng trong transaction |
 | Bị bỏ rơi (abandoned) | Client đã biến mất, transaction vẫn mở | Connection leak, connection nửa đóng |
 
-Các truy vấn trong bài đã chạy thử trên MySQL 8.4.11 và PostgreSQL 16.14 (Docker).
+Truy vấn trong bài đã chạy thử trên MySQL 8.4.11 và PostgreSQL 16.14 (Docker).
 
 ### 1.1. Transaction quá lớn (large)
 
-**Ý chính:** một transaction sửa hàng triệu dòng thì khoá nhiều, làm replica trễ và rollback lâu. Hầu như luôn chia lô được.
+**Ý chính:** sửa hàng triệu dòng thì khoá nhiều, replica trễ, rollback lâu; hầu như luôn chia lô được.
 
-**Triệu chứng:** ví dụ `UPDATE orders SET status = 'ARCHIVED' WHERE created_at < '2024-01-01'`. Nó khoá rất nhiều dòng (kèm gap lock ở RR — khoá cả khoảng trống giữa các dòng) và sinh nhiều undo, redo. Replica trễ vì cả transaction được áp một lần trên replica.
-
-**Tìm:** `information_schema.innodb_trx` có `trx_rows_modified` và `trx_rows_locked`; `performance_schema.events_statements_history` cho biết câu nào. Trên PostgreSQL, `pg_stat_activity` cộng `pg_stat_user_tables.n_tup_upd`.
-
-**Sửa:** câu hỏi đầu tiên cần đặt: **vì sao** phải sửa nhiều dòng như vậy trong một transaction? Thường là không cần. Chia lô theo khoá chính:
+Ví dụ `UPDATE orders SET status = 'ARCHIVED' WHERE created_at < '2024-01-01'`: khoá rất nhiều dòng (kèm gap lock ở RR), sinh nhiều undo, redo; replica áp cả transaction một lần nên trễ. Hỏi trước: **vì sao** phải nằm trong một transaction? Thường là không cần. Chia lô theo khoá chính:
 
 ```sql
 -- Lặp từ ứng dụng hoặc job cho tới khi affected rows = 0
@@ -138,15 +134,18 @@ ORDER BY id
 LIMIT 5000;
 ```
 
+Cái giá: mất tính nguyên tử của cả thao tác, nên mỗi lô phải **chạy lại được an toàn** (`status <> 'ARCHIVED'` lo việc đó).
+
+::::deep[Tìm transaction lớn và chia lô trên PostgreSQL]
+- Gap lock khoá cả khoảng trống giữa các dòng.
+- Tìm: `information_schema.innodb_trx` có `trx_rows_modified` và `trx_rows_locked`; `performance_schema.events_statements_history` cho biết câu nào. PostgreSQL: `pg_stat_activity` cộng `pg_stat_user_tables.n_tup_upd`.
 - `UPDATE ... ORDER BY ... LIMIT` là cú pháp MySQL. PostgreSQL viết `WHERE id IN (SELECT id FROM orders WHERE ... ORDER BY id LIMIT 5000)`.
 - Mỗi lô vài nghìn dòng, nghỉ ngắn giữa các lô để replica theo kịp. Bài [xoá dữ liệu cũ an toàn](/posts/xoa-du-lieu-cu-an-toan) đi chi tiết mẫu này cho `DELETE`.
-- Cái giá: mất tính nguyên tử của cả thao tác, nên mỗi lô phải **chạy lại được an toàn** (điều kiện `status <> 'ARCHIVED'` làm việc đó).
+::::
 
 ### 1.2. Transaction chạy lâu (long-running)
 
-**Ý chính:** transaction mất nhiều giây hay nhiều phút vì câu chậm (thiếu index), quá nhiều câu (vòng lặp N+1 trong `@Transactional`), hoặc **chờ lock**. Tìm nguyên nhân gốc trước, rồi đặt giới hạn thời gian.
-
-**Tìm:**
+**Ý chính:** do câu chậm (thiếu index), quá nhiều câu (N+1 trong `@Transactional`) hoặc **chờ lock**; tìm gốc trước, rồi đặt giới hạn.
 
 ```sql
 -- MySQL: transaction mở lâu nhất và nó đang chờ gì
@@ -162,13 +161,13 @@ SELECT waiting_query, blocking_pid, blocking_query, wait_age
 FROM sys.innodb_lock_waits;
 ```
 
-**Sửa:** rất có thể là chờ lock. Thêm index, đưa việc không cần nguyên tử ra ngoài transaction, giảm số câu. Đặt giới hạn: `@Transactional(timeout = 5)` trong Spring, `innodb_lock_wait_timeout` (mặc định 50 giây, quá dài cho request web), `lock_timeout` và `statement_timeout` ở PostgreSQL.
+Sửa: thêm index, đưa việc không cần nguyên tử ra ngoài, giảm số câu. Giới hạn: `@Transactional(timeout = 5)`, `innodb_lock_wait_timeout` (mặc định 50 giây, quá dài cho web), `lock_timeout` và `statement_timeout` ở PostgreSQL.
 
 ### 1.3. Transaction bị treo giữa chừng (stalled)
 
-**Ý chính:** các câu SQL đều nhanh, nhưng **giữa các câu** ứng dụng làm việc khác. Trong lúc đó lock và read view vẫn bị giữ; cách chữa là đưa việc bên ngoài ra khỏi transaction.
+**Ý chính:** câu SQL nào cũng nhanh, nhưng **giữa các câu** app làm việc khác trong khi lock và read view vẫn bị giữ.
 
-**Triệu chứng:** ứng dụng gọi HTTP, render PDF, chờ người dùng. Database thấy transaction mở mà không chạy gì: MySQL `command = 'Sleep'` trong processlist, PostgreSQL `state = 'idle in transaction'`.
+App gọi HTTP, render PDF, chờ người dùng. DB thấy transaction mở mà không chạy gì: MySQL `command = 'Sleep'`, PostgreSQL `state = 'idle in transaction'`.
 
 ```java
 @Transactional
@@ -180,21 +179,22 @@ public void checkout(long orderId) {
 ```
 
 :::pitfall[Gọi HTTP bên trong `@Transactional` giữ lock và connection suốt thời gian gọi]{level=mid}
-Dòng `orders` bị khoá `FOR UPDATE` từ trước khi gọi cổng thanh toán tới tận lúc commit. Cổng chậm 2 giây thì mọi request chạm vào đơn đó chờ 2 giây. Cổng treo 30 giây thì connection bị giữ 30 giây, pool cạn, cả service đứng; database chỉ thấy một transaction "idle".
+Cổng treo 30 giây thì connection bị giữ 30 giây, pool cạn, cả service đứng; DB chỉ thấy một transaction "idle".
 
-Cách sửa: transaction ngắn ghi trạng thái `PAYING`, gọi cổng thanh toán bên ngoài transaction, rồi transaction ngắn thứ hai ghi kết quả (cộng idempotency key để retry an toàn).
+Sửa: transaction ngắn ghi `PAYING`, gọi cổng bên ngoài, transaction ngắn thứ hai ghi kết quả (kèm idempotency key để retry an toàn).
 :::
 
-**Sửa:** câu hỏi "những câu này có cần nằm trong một transaction không?" thường có câu trả lời là không.
+| Cách chữa | Ghi chú |
+| --- | --- |
+| Gọi ngoài **trước** hoặc **sau** transaction | Transaction chỉ bao phần đọc-ghi DB |
+| Transactional outbox ([message broker](/posts/message-broker-va-cach-chon)) | Khi "ghi DB và gửi sự kiện" phải cùng xảy ra |
+| `idle_in_transaction_session_timeout` (PostgreSQL) | Lưới an toàn: tự cắt transaction đứng yên |
 
-- Gọi bên ngoài **trước** hoặc **sau** transaction; transaction chỉ bao quanh phần đọc-ghi DB.
-- Cần "ghi DB và gửi sự kiện" cùng xảy ra thì dùng transactional outbox (bài [message broker](/posts/message-broker-va-cach-chon)).
-- Hay gặp gợi ý chuyển sang READ COMMITTED để bớt gap lock: giảm số lock bị giữ, nhưng không chữa gốc bệnh là transaction đứng chờ.
-
-**Lưới an toàn:** PostgreSQL có `idle_in_transaction_session_timeout` tự cắt transaction đứng yên; từ PostgreSQL 17 còn có `transaction_timeout` giới hạn tổng thời gian. MySQL không có tham số tương đương; `wait_timeout` (mặc định 8 giờ) chỉ đóng connection rảnh, quá dài để làm lưới an toàn.
-
-::::deep[Thử idle_in_transaction_session_timeout trên PostgreSQL 16]
-Mình đặt `idle_in_transaction_session_timeout = '2s'`, `BEGIN`, chạy một câu rồi để yên 4 giây:
+::::deep[Lưới an toàn ở PostgreSQL và MySQL, kết quả thử]
+- Dòng `orders` bị khoá `FOR UPDATE` từ trước khi gọi cổng thanh toán tới lúc commit; cổng chậm 2 giây thì mọi request chạm đơn đó chờ 2 giây.
+- Gợi ý chuyển sang READ COMMITTED để bớt gap lock: giảm số lock bị giữ, nhưng không chữa gốc bệnh là transaction đứng chờ.
+- Từ PostgreSQL 17 còn có `transaction_timeout` giới hạn tổng thời gian. MySQL không có tham số tương đương; `wait_timeout` (mặc định 8 giờ) chỉ đóng connection rảnh, quá dài để làm lưới an toàn.
+- Thử trên PostgreSQL 16: đặt `idle_in_transaction_session_timeout = '2s'`, `BEGIN`, chạy một câu rồi để yên 4 giây:
 
 ```text
 FATAL:  terminating connection due to idle-in-transaction timeout
@@ -203,19 +203,29 @@ FATAL:  terminating connection due to idle-in-transaction timeout
 
 ### 1.4. Transaction bị bỏ rơi (abandoned)
 
-**Ý chính:** client đã biến mất nhưng transaction vẫn mở, thường do connection leak. Chữa ở ứng dụng; timeout ở database chỉ là lưới an toàn.
+**Ý chính:** client biến mất mà transaction còn mở, thường do connection leak; chữa ở app, timeout DB chỉ là lưới an toàn.
 
-**Triệu chứng:** hai nguyên nhân. **Connection leak** (rò connection): mượn connection từ pool, mở transaction, gặp exception ở nhánh không đóng connection. Hiếm hơn là connection nửa đóng: client chết mà TCP chưa báo cho server.
+**Connection leak**: mượn connection, mở transaction, gặp exception ở nhánh không đóng. Hiếm hơn: connection nửa đóng, client chết mà TCP chưa báo server.
 
 :::pitfall[Connection bị leak có thể giữ transaction mở tới 8 giờ]{level=senior}
-Connection bị mượn mà không trả thì pool không còn quản lý nó: không keepalive, không thay theo `maxLifetime`, không rollback. Phía MySQL nó ở trạng thái `Sleep` và chỉ bị đóng khi chạm `wait_timeout`, mặc định **8 giờ**. Suốt thời gian đó transaction giữ lock và read view (HLL tăng đều). PostgreSQL không có giới hạn mặc định nào trừ khi bạn đặt `idle_in_transaction_session_timeout`.
+Pool không còn quản lý connection bị leak; MySQL để nó `Sleep` tới `wait_timeout` (mặc định **8 giờ**), suốt lúc đó giữ lock và read view.
 
-Thứ thật sự xử lý được là `leakDetectionThreshold` của HikariCP (để thấy chỗ leak) và sửa code (để hết leak); hạ `wait_timeout` cho user của app chỉ là lưới an toàn.
+Chữa thật: `leakDetectionThreshold` của HikariCP (thấy chỗ leak) và sửa code; hạ `wait_timeout` cho user của app chỉ là lưới an toàn.
 :::
 
-**Tìm:** tạo báo cáo để tìm transaction bị bỏ rơi. Trên MySQL 8.4: lấy transaction đang mở mà connection đang `Sleep`, kèm câu lệnh cuối cùng để lần ra đoạn code.
+Sửa: try-with-resources hoặc để Spring quản lý transaction; bật `leakDetectionThreshold` (ví dụ 30 giây) để HikariCP in stack trace nơi mượn mà chưa trả. Cuối cùng mới `KILL <conn_id>`, vì InnoDB phải rollback toàn bộ.
 
-::::deep[Truy vấn báo cáo transaction bị bỏ rơi trên MySQL 8.4 và kết quả thử]
+| Tầng timeout | Bắt được | Giới hạn |
+| --- | --- | --- |
+| Ứng dụng | Transaction, request quá hạn | Không bắt được leak |
+| Pool | Connection mượn quá lâu | Chỉ log |
+| Database | Chờ lock, câu chậm, đứng yên | Đặt thấp giết job batch: đặt theo user |
+| Giám sát | Mọi kiểu | Chỉ báo, không chặn |
+
+::::deep[Connection leak: điều pool không làm và truy vấn báo cáo trên MySQL 8.4]
+- Connection bị leak: không keepalive, không thay theo `maxLifetime`, không rollback; HLL tăng đều. PostgreSQL không có giới hạn mặc định nào trừ khi đặt `idle_in_transaction_session_timeout`.
+- Báo cáo: lấy transaction đang mở mà connection đang `Sleep`, kèm câu lệnh cuối để lần ra code.
+
 ```sql
 SELECT t.trx_mysql_thread_id AS conn_id, p.user, p.host,
        p.time AS idle_s,
@@ -239,10 +249,6 @@ conn_id | idle_s | trx_age_s | trx_rows_locked | last_statement
 ```
 ::::
 
-**Sửa:** dùng try-with-resources hoặc để Spring quản lý transaction. Bật `leakDetectionThreshold` (ví dụ 30 giây) để HikariCP in stack trace nơi mượn connection mà chưa trả. Biện pháp cuối cùng là `KILL <conn_id>`, nhưng InnoDB sẽ rollback toàn bộ thay đổi của nó, có thể mất thời gian.
-
-**Timeout ở đâu:** không có một nút duy nhất. Ứng dụng, pool, database và giám sát mỗi tầng bắt một kiểu lỗi; chỉ giám sát bắt được mọi kiểu nhưng không chặn.
-
 ::::deep[Timeout ở từng tầng: tham số cụ thể và cách đặt theo user]
 :::tradeoff[Đặt timeout ở đâu để chặn transaction gây hại]{level=senior}
 Không có một nút duy nhất; mỗi tầng chặn một kiểu lỗi.
@@ -256,7 +262,10 @@ Không có một nút duy nhất; mỗi tầng chặn một kiểu lỗi.
 
 ## 2. Mấy chi tiết hay bị nhầm
 
-**Ý chính:** `SET TRANSACTION` không có `SESSION` chỉ áp cho một transaction, autocommit bật mặc định, và transaction không thay được lock.
+**Ý chính:** `SET TRANSACTION` không có `SESSION` chỉ áp một transaction, autocommit bật mặc định, và transaction không thay được lock.
+
+- **Autocommit bật mặc định** ở MySQL và JDBC: mỗi câu là một transaction. `START TRANSACTION`/`BEGIN` tạm tắt nó tới `COMMIT`/`ROLLBACK`; DDL như `ALTER TABLE` gây **commit ngầm**.
+- **Transaction lo nguyên tử và isolation, lock lo thứ tự.** Ở RR vẫn bán âm kho được nếu đọc snapshot rồi ghi theo giá trị đã đọc; xem [phần 3](/posts/innodb-lock-va-data-locks) và [phần 4](/posts/optimistic-va-pessimistic-locking).
 
 ::::deep[Phạm vi của SET TRANSACTION trên MySQL, PostgreSQL và với connection pool]
 :::pitfall[`SET TRANSACTION ISOLATION LEVEL` không có SESSION chỉ áp dụng cho một transaction]{level=mid}
@@ -264,10 +273,9 @@ Không có một nút duy nhất; mỗi tầng chặn một kiểu lỗi.
 - **PostgreSQL:** `SET TRANSACTION` phải chạy **bên trong** transaction (hoặc viết `BEGIN ISOLATION LEVEL ...`). Cho cả session thì dùng `SET SESSION CHARACTERISTICS AS TRANSACTION ISOLATION LEVEL ...`.
 - **Connection pool:** đổi level ở mức session mà không đổi lại sẽ "rò" sang request sau dùng cùng connection. `@Transactional(isolation = ...)` của Spring tự đặt rồi khôi phục level cũ khi transaction kết thúc.
 :::
-::::
 
-- **Autocommit bật mặc định** ở MySQL (và mặc định của JDBC): mỗi câu lệnh là một transaction riêng. `START TRANSACTION`/`BEGIN` tạm tắt nó tới khi `COMMIT`/`ROLLBACK`. Trên MySQL, DDL như `ALTER TABLE` gây **commit ngầm** transaction đang mở.
-- **Transaction và locking giải hai bài toán khác nhau.** Transaction lo tính nguyên tử và cách một đơn vị công việc nhìn dữ liệu (isolation); lock lo **thứ tự** khi nhiều đơn vị cùng sửa một thứ. Transaction ở RR vẫn có thể bán âm kho nếu đọc snapshot rồi ghi theo giá trị đã đọc. Phần locking ở [phần 3](/posts/innodb-lock-va-data-locks) và [phần 4](/posts/optimistic-va-pessimistic-locking).
+Transaction lo tính nguyên tử và cách một đơn vị công việc nhìn dữ liệu (isolation); lock lo **thứ tự** khi nhiều đơn vị cùng sửa một thứ. DDL gây commit ngầm là hành vi của MySQL.
+::::
 
 ## Bài tập
 
@@ -324,11 +332,12 @@ while (true) {
 
 ## Ghi nhớ
 
-- Kể được bốn kiểu transaction gây hại và cách sửa từng kiểu.
-- Giải thích được vì sao gọi HTTP trong `@Transactional` làm cạn pool, và tách nó ra thế nào.
-- Biết truy vấn nào tìm transaction mở lâu, ai chặn ai, và transaction bị bỏ rơi trên MySQL lẫn PostgreSQL.
-- Biết vì sao connection bị leak giữ transaction tới 8 giờ, và công cụ nào bắt được nó.
-- Kể được timeout ở bốn tầng và vì sao nên đặt theo user.
+- [ ] Kể được bốn kiểu transaction gây hại và cách sửa từng kiểu.
+- [ ] Chia lô theo khoá chính, mỗi lô chạy lại được an toàn.
+- [ ] Giải thích vì sao gọi HTTP trong `@Transactional` làm cạn pool, và tách ra thế nào.
+- [ ] Biết truy vấn tìm transaction mở lâu, ai chặn ai, transaction bị bỏ rơi trên MySQL lẫn PostgreSQL.
+- [ ] Biết vì sao connection leak giữ transaction tới 8 giờ, và công cụ nào bắt được.
+- [ ] Kể được timeout ở bốn tầng và vì sao đặt theo user.
 
 ## Từ vựng tiếng Anh
 

@@ -9,17 +9,17 @@ series: system-design
 tags: [system-design, estimation, capacity-planning, littles-law, interview]
 ---
 
-Estimation is the step that turns "a big system" into "100 writes and 10K reads per second, 50 TB over 4 years". This post collects the numbers worth memorising, mental-math tricks, and redoes the URL shortener step by step to show which decision each number leads to. Read [the system design interview process](/en/posts/phong-van-system-design-quy-trinh-va-yeu-cau) first.
+Estimation turns "a big system" into "100 writes and 10K reads per second, 50 TB over 4 years". This post collects the numbers worth memorising, mental-math tricks, and redoes the URL shortener to show which decision each number leads to. Read [the system design interview process](/en/posts/phong-van-system-design-quy-trinh-va-yeu-cau) first.
 
 :::summary
-- Purpose: know **how big** the system is, find bottlenecks, decide on sharding, caching and server count. It doesn't need to be exact, it needs the right order of magnitude.
-- 1 day ≈ 10⁵ seconds, so **1 million/day ≈ 12/second**. Always convert to "per second" first.
-- Group powers of ten: M × K = G, 10⁷ × 10³ = 10¹⁰. Write the unit next to every number.
-- **Little's Law:** requests in flight = throughput × average time in the system. Use it for threads, connections, servers.
+- Purpose: know **how big** the system is to decide on sharding, caching, server count; the order of magnitude matters.
+- 1 day ≈ 10⁵ seconds, so **1 million/day ≈ 12/second**; always convert to "per second" first.
+- Group powers of ten: M × K = G, 10⁷ × 10³ = 10¹⁰; write the unit next to every number.
+- **Little's Law:** requests in flight = throughput × time in the system; gives threads, connections, servers.
 - The nines: 99.9% ≈ 8.8 hours down a year, 99.99% ≈ 52 minutes, 99.999% ≈ 5 minutes.
 - Trap #1: sizing for the **average** and forgetting the **peak** (usually 2–10×).
 
-**Picture it:** like shopping for a wedding: nobody counts grains of rice, but you must know whether it's 300 guests or 3,000, because that's the difference between renting a restaurant and putting up a marquee.
+**Picture it:** shopping for a wedding, nobody counts grains of rice, but 300 or 3,000 guests decides restaurant or marquee.
 :::
 
 **At a glance:**
@@ -132,28 +132,27 @@ Drop the `ledger_entry (account_id, id)` index to get the row near 40 bytes: it 
 
 ## 1. What estimation is for
 
-**Key idea:** you estimate to know the system's size, evaluate the design, find bottlenecks and decide on expensive things like sharding. It doesn't give the right number; it gives the right **order of magnitude**.
+**Key idea:** estimation doesn't give the right number; it gives the right **order of magnitude** to decide expensive things like sharding.
 
-The four goals of the estimation step:
+| Goal | Question |
+| --- | --- |
+| Set the design's target | How many QPS must it handle? |
+| Evaluate the design | Can one database cope? |
+| Find bottlenecks | Reads, writes, bandwidth or storage? |
+| Split data | Is partitioning or sharding needed? |
 
-- Set the design's target (how many QPS it must handle).
-- Evaluate the design (can one database cope?).
-- Find potential bottlenecks (reads, writes, bandwidth or storage).
-- Decide whether the database needs partitioning or sharding.
+Break down by operation and data type, then add up; lean on reference systems (what one PostgreSQL usually handles).
 
-Principles:
-
+::::deep[Principles of estimating]
 - **Real-world estimates are never exact.** The goal is the size, not the last digit.
-- **Lean on experience and reference systems.** You can only estimate how many PostgreSQL nodes you need if you know what one usually handles.
-- **Break down, then add up:** split by operation type and by data type.
 - **The 80/20 rule:** 20% of the data gets 80% of the reads, so caching that 20% absorbs most of the load.
 - **Mind the resources you have:** with spare resources, overestimate by ~20%; with tight resources, prepare a fallback (fail-safe, plan B).
-
-This post sizes systems; estimating how long a feature will take (ranges with a confidence level, PERT, spikes, negotiating scope) is in the [estimating and breaking down work post](/en/posts/uoc-luong-va-chia-viec).
+- This post sizes systems; estimating how long a feature will take (ranges with a confidence level, PERT, spikes, negotiating scope) is in the [estimating and breaking down work post](/en/posts/uoc-luong-va-chia-viec).
+::::
 
 ## 2. Numbers to know
 
-**Key idea:** a few groups of numbers (time, sizes, availability, latency) are enough to do any estimate in your head. The rest is multiplying powers of ten.
+**Key idea:** know a few groups of numbers (time, sizes, availability, latency); the rest is multiplying powers of ten.
 
 | Quantity | Real value | For mental math |
 | --- | --- | --- |
@@ -181,13 +180,15 @@ This post sizes systems; estimating how long a feature will take (ranges with a 
 | 99.999% | ~5.3 minutes | ~26 seconds |
 | 99.9999% | ~31 seconds | ~2.6 seconds |
 
-Units: K = 10³, M = 10⁶, G = 10⁹, T = 10¹², P = 10¹⁵. A handy trick: **M × K = G** (a million records of 1 KB each is 1 GB).
+K = 10³, M = 10⁶, G = 10⁹, T = 10¹², P = 10¹⁵. Trick: **M × K = G** (a million records × 1 KB = 1 GB).
 
 :::pitfall[A UTF-8 character isn't always 1 byte]{level=junior}
-You often see "UTF-8 character: 1B". True for English letters and digits, wrong for Vietnamese: "á" is 2 bytes, "ệ" is 3 bytes, an emoji is 4. A 1,000-character Vietnamese post can take 1.3–1.5 KB. In MySQL, `VARCHAR(255)` with `utf8mb4` can take up to 1,020 bytes, which matters for index length limits.
+"á" is 2 bytes, "ệ" 3, an emoji 4: a 1,000-character Vietnamese post can take 1.3–1.5 KB.
 :::
 
-::::deep[Latency and capacity: reference numbers]
+::::deep[Latency, capacity and UTF-8 in MySQL]
+The common line "UTF-8 character: 1B" is only true for English letters and digits. In MySQL, `VARCHAR(255)` with `utf8mb4` can take up to 1,020 bytes, which matters for index length limits.
+
 Latency numbers worth knowing (orders of magnitude, modern hardware):
 
 | Operation | Time |
@@ -214,80 +215,82 @@ That gives a quick rule: below a few thousand write TPS, one primary database wi
 
 ## 3. Quick calculation tricks
 
-**Key idea:** round, group the powers of ten, convert to "per second" first, multiply by a peak factor, and when information is missing, assume and say so.
+**Key idea:** round, group exponents, convert to per second, apply a peak factor; when information is missing, assume and say so.
 
-- **Write the unit next to every number.** Mixing up KB and MB is the most common mistake.
-- **Round to powers of 2 or 10.** 86,400 becomes 10⁵; keep 1.1 KB's coefficient and group the exponents.
-- **Group exponents:** 10⁶ ÷ 10² × 10³ = 10^(6 − 2 + 3) = 10⁷.
-- **Convert to operations per second (OPS) first,** then multiply out to storage and bandwidth.
-- **Apply a peak factor:** peak hours are usually 2–3× the average; a flash sale can be 10–100×.
-- **Assume when missing:** "I'll assume 1 KB per record" and keep going instead of stalling.
+| Trick | Example |
+| --- | --- |
+| Write the unit next to every number | Mixing up KB and MB is the most common mistake |
+| Round to powers of 2 or 10 | 86,400 becomes 10⁵ |
+| Group exponents | 10⁶ ÷ 10² × 10³ = 10^(6 − 2 + 3) = 10⁷ |
+| Convert to OPS first | Then storage and bandwidth |
+| Apply a peak factor | Peak hours 2–3×, flash sale 10–100× |
+| Assume when missing | "I'll assume 1 KB per record" and keep going |
 
 :::til[Little's Law: one multiplication gives threads, connections, servers]{level=mid}
-**L = λ × W**: the number of jobs in the system (L) equals the arrival rate (λ, requests per second) times the time each job spends in the system (W).
-
-Example: a database gets 2,000 queries/second at 5 ms each → 2,000 × 0.005 = 10 queries running at once. A pool of 10 connections is just enough; when latency jumps to 50 ms you need 100, which is how a slowing database drains the application's pool. The law holds for any stable system, regardless of the distribution. What HikariCP does when the pool runs dry, and how to size it, is in [Connection pooling and HikariCP](/en/posts/connection-pool-hikaricp).
+**L = λ × W**: jobs in the system = arrival rate × time in the system. 2,000 queries/second × 5 ms = 10 at once; at 50 ms latency you need 100 connections.
 :::
 
-**Rule of 72:** time for a quantity to double ≈ 72 ÷ (growth rate in %). Data growing 20%/year doubles in about 3.6 years (the exact answer is ~3.8). Use it to answer "how long will current capacity last".
+**Rule of 72:** doubling time ≈ 72 ÷ (growth rate in %). Data growing 20%/year doubles in about 3.6 years.
+
+::::deep[Little's Law and the rule of 72 in detail]
+- Rounding: keep 1.1 KB's coefficient and group the exponents.
+- Little's Law: L is the number of jobs in the system, λ is requests per second, W is the time each job spends in the system. The example: 2,000 × 0.005 = 10. A pool of 10 connections is just enough, which is how a slowing database drains the application's pool. The law holds for any stable system, regardless of the distribution. What HikariCP does when the pool runs dry, and how to size it, is in [Connection pooling and HikariCP](/en/posts/connection-pool-hikaricp).
+- Rule of 72 at 20%/year: the exact answer is ~3.8. Use it to answer "how long will current capacity last".
+::::
 
 ## 4. Worked example: URL shortener
 
-**Key idea:** from four numbers (10 million writes/day, 100:1 read:write, short code at most 8 characters, kept for 4 years) you derive QPS, storage, cache memory, bandwidth, and even the code length.
+**Key idea:** from four assumptions you derive QPS, storage, cache memory, bandwidth and code length.
 
-Questions and answers (the prompt's assumptions):
+The prompt's assumptions: **10 million** writes/day, **100:1** read:write, short code **at most 8 characters**, links kept **4 years**.
 
-1. Average writes per day? **10 million.**
-2. Read:write ratio? **100:1.**
-3. Length of a short URL? **At most 8 characters.**
-4. How long are links kept? **4 years.**
-
-**Traffic.** 10⁷ writes/day ÷ 10⁵ seconds = 10² = **100 write TPS**. Reads are 100× → **10K read QPS**. With a peak factor of 3: ~300 write TPS, ~30K read QPS.
-
-**One record.** Long URL 1 KB, short code 10 B, `user_id` 16 B, `created_at`, `expires_at`, `updated_at` 8 B each → **~1.1 KB**.
-
-**Storage for 4 years.** 1.1 KB × 10⁷ × 400 days × 4 years = (1.1 × 4 × 4) × 10^(3 + 7 + 2) = 17.6 × 10¹² = **17.6 TB**. Here a year is rounded to 400 days to make the multiplication easy (the real figure is ~16 TB). With a replication factor of 3 → **~53 TB**.
-
-**Cache memory.** Apply 80/20 to one day of new links with a 1-day TTL: 10⁷ × 1.1 KB × 0.2 = 0.22 × 10¹⁰ = **2.2 GB**. One Redis node handles it easily.
-
-**Bandwidth.** Ignore writes; they're 1% of reads. A GET request is about 1 KB (no cookies or tokens): ingress **10K × 1 KB = 10 MB/s**. A rough calculation puts egress at 10K × (1 + 1.1) KB = **21 MB/s**.
-
-**Code length (added).** 4 years needs 10⁷ × 365 × 4 ≈ 1.5 × 10¹⁰ codes. With base62: 62⁶ ≈ 5.7 × 10¹⁰ (~4× headroom), 62⁷ ≈ 3.5 × 10¹² (~240× headroom). **7 characters** is the comfortable choice and still under the 8-character limit.
-
-| Quantity | Result |
-| --- | --- |
-| Writes | 100 TPS (peak ~300) |
-| Reads | 10K QPS (peak ~30K) |
-| Storage for 4 years | ~17.6 TB, ×3 replicas ≈ 53 TB |
-| Cache | ~2.2 GB |
-| Bandwidth in / out | ~10 MB/s / ~15–21 MB/s |
-| Code length | 7 base62 characters |
+| Step | Calculation | Result |
+| --- | --- | --- |
+| Writes | 10⁷/day ÷ 10⁵ seconds = 10² | **100 TPS** (peak ×3 ~300) |
+| Reads | 100 × 100 | **10K QPS** (peak ~30K) |
+| One record | URL 1 KB + code 10 B + `user_id` 16 B + 3 timestamps × 8 B | **~1.1 KB** |
+| Storage for 4 years | 1.1 KB × 10⁷ × 400 days × 4 = 17.6 × 10¹² | **~17.6 TB**, ×3 replicas ≈ **53 TB** |
+| Cache | 10⁷ × 1.1 KB × 0.2 = 0.22 × 10¹⁰ | **~2.2 GB**, one Redis node |
+| Bandwidth in / out | 10K × 1 KB; 10K × (1 + 1.1) KB | **~10 MB/s / ~15–21 MB/s** |
+| Code length | need ≈ 1.5 × 10¹⁰ codes; 62⁷ ≈ 3.5 × 10¹² | **7** base62 characters |
 
 :::pitfall[Three corrections to the estimate above]{level=mid}
-- **No peak load.** The estimate above stops at the 10K QPS average. The design has to survive the peak, at least 2–3×, so size servers and cache for 30K QPS.
-- **Egress is a bit high.** A redirect is a `301`/`302` response with a `Location` header holding the long URL; it doesn't send the whole 1.1 KB record plus another 1 KB. Roughly 1–1.3 KB per response, ~13 MB/s. Overestimating beats underestimating, but say that you're doing it.
-- **The cache is sized on new links, not hot links.** What gets read most is whatever is going viral, possibly created last week. A better estimate counts distinct links read per day and takes 20%. Even at 10× (22 GB), one Redis node holds it, so the conclusion stands.
+- **No peak load:** size servers and cache for 30K QPS, not 10K.
+- **Egress is a bit high:** a redirect only sends a `Location` header, ~13 MB/s.
+- **Cache sized on new links, not hot links:** count distinct links read per day and take 20%.
 :::
+
+::::deep[URL shortener step by step]
+- The timestamps are `created_at`, `expires_at`, `updated_at`, 8 B each.
+- Storage: (1.1 × 4 × 4) × 10^(3 + 7 + 2) = 17.6 TB. A year is rounded to 400 days to make the multiplication easy (the real figure is ~16 TB).
+- Cache: apply 80/20 to one day of new links with a 1-day TTL.
+- Bandwidth: ignore writes; they're 1% of reads. A GET request is about 1 KB (no cookies or tokens). A rough calculation puts egress at 21 MB/s.
+- Code length: 10⁷ × 365 × 4 ≈ 1.5 × 10¹⁰. 62⁶ ≈ 5.7 × 10¹⁰ (~4× headroom), 62⁷ gives ~240× headroom; 7 characters is still under the 8-character limit.
+- Peak: the estimate stops at the 10K QPS average; the design has to survive the peak, at least 2–3×.
+- Egress: a redirect is a `301`/`302` response with a `Location` header holding the long URL; it doesn't send the whole 1.1 KB record plus another 1 KB. Roughly 1–1.3 KB per response. Overestimating beats underestimating, but say that you're doing it.
+- Cache: what gets read most is whatever is going viral, possibly created last week. Even at 10× (22 GB), one Redis node holds it, so the conclusion stands.
+::::
 
 ## 5. From numbers to decisions
 
-**Key idea:** a number is only worth something if it leads to a decision: how many servers, whether to cache, whether to shard. State the decision right after each calculation.
+**Key idea:** state the decision right after each calculation: how many servers, whether to cache, whether to shard.
 
-For the URL shortener:
-
-- **30K read QPS at peak:** one PostgreSQL shouldn't take that directly. A Redis cache with a 90% hit ratio leaves ~3K QPS for the database; one primary with 1–2 replicas covers the reads.
-- **300 write TPS:** one primary easily handles it, **no sharding needed for writes**.
-- **53 TB after 4 years:** this is the real reason to split data. A single PostgreSQL node is comfortable at a few TB. Options: partition by time and drop expired partitions, or use a distributed key-value store (Cassandra, DynamoDB), since access is by key only.
-- **Application servers (Little's Law):** 30K QPS × 20 ms = 600 requests in flight. With 200 Tomcat threads per instance kept under 50% → 100 requests/instance → 6 instances, plus spare capacity for one node failing → **7–8 instances**. This number is still a hypothesis to confirm with a capacity test, as in [Performance testing](/en/posts/performance-test-load-stress-soak).
+| Number | Decision |
+| --- | --- |
+| 30K read QPS at peak | Redis at 90% hit ratio leaves ~3K QPS; one primary + 1–2 replicas |
+| 300 write TPS | One primary easily handles it, **no sharding needed for writes** |
+| 53 TB after 4 years | The real reason to split data: partition by time, or Cassandra, DynamoDB |
+| 30K QPS × 20 ms = 600 requests in flight | 100 requests/instance → 6, plus spare → **7–8 instances** |
 
 :::tradeoff[Overestimate or underestimate]{level=senior}
-- **Overestimate:** safe, with room for peaks and growth. The cost is infrastructure money and extra complexity (early sharding is the most expensive thing to undo).
-- **Underestimate:** cheap at first, but the outage arrives exactly when business is best.
-
-The balance: overestimate what's **hard to change** (schema, shard key, code length), size tightly what's **easy to add** (stateless instances, cache nodes). With spare resources add ~20%; with tight ones, have a plan B such as shedding non-core features under overload.
+Overestimate what's **hard to change** (schema, shard key, code length); size tightly what's **easy to add** (stateless instances, cache nodes). Underestimating is cheap at first, but the outage arrives exactly when business is best.
 :::
 
-::::deep[Sizing a thread pool from wait time and compute time]
+::::deep[Decision details and sizing a thread pool]
+- 30K QPS: one PostgreSQL shouldn't take that directly. A single PostgreSQL node is comfortable at a few TB; for 53 TB, partition by time and drop expired partitions, or use a distributed key-value store, since access is by key only.
+- Instances: 200 Tomcat threads per instance kept under 50% → 100 requests/instance; spare capacity for one node failing. This number is still a hypothesis to confirm with a capacity test, as in [Performance testing](/en/posts/performance-test-load-stress-soak).
+- Overestimating: safe, with room for peaks and growth; the cost is infrastructure money and extra complexity (early sharding is the most expensive thing to undo). With spare resources add ~20%; with tight ones, have a plan B such as shedding non-core features under overload.
+
 Two common performance formulas follow directly from Little's Law for a CPU:
 
 - **CPU-bound work:** threads ≈ number of cores (+1 to cover a thread stalled on a page fault). More threads only add context switches.
@@ -334,11 +337,12 @@ Decision: 125K writes/second is far beyond one PostgreSQL. Split two needs: **cu
 
 ## Remember
 
-- Convert 10 million/day to per second in your head, and remember the peak factor.
-- Read the nines table: how many minutes of downtime a year 99.9% and 99.99% allow.
-- Use Little's Law to get connections, threads or servers from QPS and latency.
-- Redo the URL shortener: QPS, storage, cache, bandwidth, code length.
-- Say which decision each number leads to (cache, replicas, sharding, instance count).
+- [ ] How much 10 million/day is per second, then the peak factor.
+- [ ] How much downtime a year 99.9% and 99.99% allow.
+- [ ] Little's Law gives connections, threads, servers from QPS and latency.
+- [ ] Redo the URL shortener: QPS, storage, cache, bandwidth, code length.
+- [ ] Which decision each number leads to (cache, replicas, sharding, instance count).
+- [ ] Overestimate what's hard to change, size tightly what's easy to add.
 
 ## Useful phrases for interviews
 

@@ -9,17 +9,17 @@ series: system-design
 tags: [system-design, estimation, capacity-planning, littles-law, interview]
 ---
 
-Ước lượng là bước biến "hệ thống lớn" thành "100 lần ghi và 10K lần đọc mỗi giây, 50 TB trong 4 năm". Bài này gom các con số cần thuộc, mẹo tính nhẩm, và làm lại bài URL shortener từng bước để thấy mỗi con số dẫn tới quyết định nào. Nên đọc trước [quy trình phỏng vấn system design](/posts/phong-van-system-design-quy-trinh-va-yeu-cau).
+Ước lượng biến "hệ thống lớn" thành "100 lần ghi và 10K lần đọc mỗi giây, 50 TB trong 4 năm". Bài này gom các con số cần thuộc, mẹo tính nhẩm, và làm lại bài URL shortener để thấy mỗi con số dẫn tới quyết định nào. Nên đọc trước [quy trình phỏng vấn system design](/posts/phong-van-system-design-quy-trinh-va-yeu-cau).
 
 :::summary
-- Mục đích: biết hệ thống **cỡ nào**, tìm bottleneck, quyết định có cần sharding, cache, bao nhiêu server. Không cần chính xác, cần đúng bậc độ lớn.
-- 1 ngày ≈ 10⁵ giây, nên **1 triệu/ngày ≈ 12/giây**. Luôn quy về "mỗi giây" trước rồi mới tính tiếp.
-- Gom luỹ thừa 10: M × K = G, 10⁷ × 10³ = 10¹⁰. Viết đơn vị bên cạnh mọi con số.
-- **Little's Law:** số request đang xử lý cùng lúc = throughput × thời gian xử lý trung bình. Dùng để ra số thread, connection, server.
+- Mục đích: biết hệ thống **cỡ nào** để quyết định sharding, cache, số server; cần đúng bậc độ lớn.
+- 1 ngày ≈ 10⁵ giây, nên **1 triệu/ngày ≈ 12/giây**; luôn quy về "mỗi giây" trước.
+- Gom luỹ thừa 10: M × K = G, 10⁷ × 10³ = 10¹⁰; viết đơn vị cạnh mọi con số.
+- **Little's Law:** request đang xử lý = throughput × thời gian xử lý; ra số thread, connection, server.
 - Bảng số 9: 99,9% ≈ 8,8 giờ chết/năm, 99,99% ≈ 52 phút, 99,999% ≈ 5 phút.
 - Bẫy số 1: tính theo **trung bình** mà quên **đỉnh** (thường gấp 2–10 lần).
 
-**Hình dung:** như đi chợ cho đám cưới: không ai đếm từng hạt gạo, nhưng phải biết 300 khách hay 3.000 khách, vì đó là khác biệt giữa thuê nhà hàng và dựng rạp.
+**Hình dung:** đi chợ cho đám cưới không đếm từng hạt gạo, nhưng phải biết 300 hay 3.000 khách: thuê nhà hàng hay dựng rạp.
 :::
 
 **Sơ đồ tóm tắt:**
@@ -132,28 +132,27 @@ Xoá index `ledger_entry (account_id, id)` cho gần 40 byte: vẫn 90 byte/dòn
 
 ## 1. Ước lượng để làm gì
 
-**Ý chính:** ước lượng để biết kích cỡ hệ thống, đánh giá thiết kế, tìm bottleneck, và quyết định những thứ đắt như sharding. Nó không cho con số đúng, nó cho **bậc độ lớn** đúng.
+**Ý chính:** ước lượng không cho con số đúng, nó cho **bậc độ lớn** đúng để quyết định những thứ đắt như sharding.
 
-Bốn mục tiêu của bước ước lượng:
+| Mục tiêu | Câu hỏi |
+| --- | --- |
+| Định mục tiêu thiết kế | Cần chịu bao nhiêu QPS? |
+| Đánh giá thiết kế | Một database có chịu nổi không? |
+| Tìm bottleneck | Đọc, ghi, băng thông hay dung lượng? |
+| Chia dữ liệu | Có cần partition hoặc sharding không? |
 
-- Định ra mục tiêu của thiết kế (cần chịu bao nhiêu QPS).
-- Đánh giá thiết kế (một database có chịu nổi không).
-- Tìm bottleneck tiềm năng (đọc, ghi, băng thông hay dung lượng).
-- Quyết định có cần partition hoặc sharding database không.
+Chia nhỏ theo loại thao tác, loại dữ liệu rồi cộng lại; dựa vào hệ thống tham chiếu (một PostgreSQL thường chịu bao nhiêu).
 
-Nguyên tắc khi ước lượng:
-
+::::deep[Nguyên tắc khi ước lượng]
 - **Thực tế không ước lượng chính xác được.** Mục tiêu là biết kích cỡ, không phải con số tới hàng đơn vị.
-- **Dựa trên kinh nghiệm và hệ thống tham chiếu.** Biết một PostgreSQL thường chịu bao nhiêu thì mới ước được cần mấy cái.
-- **Chia nhỏ rồi cộng lại:** tách theo từng loại thao tác, từng loại dữ liệu.
 - **Nguyên tắc 80/20:** 20% dữ liệu nhận 80% lượt đọc, nên cache 20% là đủ đỡ phần lớn tải.
 - **Theo tài nguyên đang có:** tài nguyên dư thì ước thừa khoảng 20%; tài nguyên eo hẹp thì chuẩn bị đường lui (fail-safe, phương án B).
-
-Bài này ước lượng kích cỡ hệ thống; ước lượng thời gian làm một tính năng (báo khoảng kèm độ tin cậy, PERT, spike, thương lượng phạm vi) nằm ở [bài ước lượng và chia việc](/posts/uoc-luong-va-chia-viec).
+- Bài này ước lượng kích cỡ hệ thống; ước lượng thời gian làm một tính năng (báo khoảng kèm độ tin cậy, PERT, spike, thương lượng phạm vi) nằm ở [bài ước lượng và chia việc](/posts/uoc-luong-va-chia-viec).
+::::
 
 ## 2. Những con số phải thuộc
 
-**Ý chính:** thuộc vài nhóm con số (thời gian, kích thước, availability, latency) là đủ để tính nhẩm mọi bài. Phần còn lại là phép nhân luỹ thừa 10.
+**Ý chính:** thuộc vài nhóm con số (thời gian, kích thước, availability, latency); phần còn lại là nhân luỹ thừa 10.
 
 | Đại lượng | Giá trị thật | Dùng để tính nhẩm |
 | --- | --- | --- |
@@ -181,13 +180,15 @@ Bài này ước lượng kích cỡ hệ thống; ước lượng thời gian l
 | 99,999% | ~5,3 phút | ~26 giây |
 | 99,9999% | ~31 giây | ~2,6 giây |
 
-Đơn vị: K = 10³, M = 10⁶, G = 10⁹, T = 10¹², P = 10¹⁵. Mẹo nhớ: **M × K = G** (một triệu bản ghi, mỗi bản ghi 1 KB, là 1 GB).
+K = 10³, M = 10⁶, G = 10⁹, T = 10¹², P = 10¹⁵. Mẹo: **M × K = G** (một triệu bản ghi × 1 KB = 1 GB).
 
 :::pitfall[Ký tự UTF-8 không phải lúc nào cũng 1 byte]{level=junior}
-Hay gặp câu "UTF-8 character: 1B". Đúng với chữ cái tiếng Anh và chữ số, sai với tiếng Việt: "á" là 2 byte, "ệ" là 3 byte, emoji là 4 byte. Một bài viết tiếng Việt 1.000 ký tự có thể chiếm 1,3–1,5 KB. Ở MySQL, `VARCHAR(255)` với `utf8mb4` có thể chiếm tới 1.020 byte, ảnh hưởng giới hạn độ dài index.
+"á" là 2 byte, "ệ" 3 byte, emoji 4 byte: bài tiếng Việt 1.000 ký tự có thể chiếm 1,3–1,5 KB.
 :::
 
-::::deep[Latency và sức chịu tải: các con số tham khảo]
+::::deep[Latency, sức chịu tải và UTF-8 trong MySQL]
+Câu hay gặp "UTF-8 character: 1B" chỉ đúng với chữ cái tiếng Anh và chữ số. Ở MySQL, `VARCHAR(255)` với `utf8mb4` có thể chiếm tới 1.020 byte, ảnh hưởng giới hạn độ dài index.
+
 Con số latency nên thuộc (bậc độ lớn, phần cứng hiện đại):
 
 | Thao tác | Thời gian |
@@ -214,80 +215,82 @@ Từ đây có quy tắc nhanh: dưới vài nghìn TPS ghi thì một database 
 
 ## 3. Mẹo tính nhanh
 
-**Ý chính:** làm tròn, gom luỹ thừa 10, quy về "mỗi giây" trước, nhân hệ số đỉnh, và thiếu thông tin thì tự giả định rồi nói ra.
+**Ý chính:** làm tròn, gom mũ, quy về mỗi giây, nhân hệ số đỉnh; thiếu thông tin thì giả định và nói ra.
 
-- **Viết đơn vị bên cạnh mọi con số.** Nhầm KB với MB là lỗi phổ biến nhất.
-- **Làm tròn về luỹ thừa của 2 hoặc 10.** 86.400 thành 10⁵, 1,1 KB giữ nguyên hệ số rồi gom phần mũ.
-- **Gom mũ:** 10⁶ ÷ 10² × 10³ = 10^(6 − 2 + 3) = 10⁷.
-- **Quy về thao tác mỗi giây (OPS) trước,** rồi mới nhân ra dung lượng, băng thông.
-- **Nhân hệ số đỉnh:** tải giờ cao điểm thường gấp 2–3 lần trung bình, flash sale có thể gấp 10–100 lần.
-- **Thiếu thì giả định:** "mình giả định mỗi bản ghi 1 KB" rồi đi tiếp, không đứng chờ.
+| Mẹo | Ví dụ |
+| --- | --- |
+| Viết đơn vị cạnh mọi con số | Nhầm KB với MB là lỗi phổ biến nhất |
+| Làm tròn về luỹ thừa 2 hoặc 10 | 86.400 thành 10⁵ |
+| Gom mũ | 10⁶ ÷ 10² × 10³ = 10^(6 − 2 + 3) = 10⁷ |
+| Quy về OPS trước | Rồi mới ra dung lượng, băng thông |
+| Nhân hệ số đỉnh | Giờ cao điểm 2–3 lần, flash sale 10–100 lần |
+| Thiếu thì giả định | "Giả định mỗi bản ghi 1 KB" rồi đi tiếp |
 
 :::til[Little's Law: một phép nhân ra số thread, connection, server]{level=mid}
-**L = λ × W**: số việc đang nằm trong hệ thống (L) bằng tốc độ việc đến (λ, request mỗi giây) nhân thời gian mỗi việc ở trong hệ thống (W).
-
-Ví dụ: database nhận 2.000 query/giây, mỗi query trung bình 5 ms → cùng lúc có 2.000 × 0,005 = 10 query đang chạy. Pool 10 connection là sát vừa; khi latency vọt lên 50 ms, cần 100 connection, nên một database chậm đi sẽ làm cạn pool ở phía ứng dụng. Công thức đúng cho mọi hệ thống ổn định, không phụ thuộc phân phối. Pool cạn thì HikariCP chờ và ném lỗi ra sao, và chọn kích thước pool thế nào, có ở [Connection pool và HikariCP](/posts/connection-pool-hikaricp).
+**L = λ × W**: việc trong hệ thống = tốc độ đến × thời gian ở lại. 2.000 query/giây × 5 ms = 10 query cùng lúc; latency lên 50 ms thì cần 100 connection.
 :::
 
-**Quy tắc 72:** thời gian để một đại lượng tăng gấp đôi ≈ 72 ÷ (tốc độ tăng theo %). Dữ liệu tăng 20%/năm thì khoảng 3,6 năm gấp đôi (tính chính xác là ~3,8 năm). Dùng để trả lời "dung lượng hiện tại đủ dùng bao lâu".
+**Quy tắc 72:** thời gian gấp đôi ≈ 72 ÷ (tốc độ tăng %). Dữ liệu tăng 20%/năm thì ~3,6 năm gấp đôi.
+
+::::deep[Little's Law và quy tắc 72 chi tiết]
+- Làm tròn: 1,1 KB giữ nguyên hệ số rồi gom phần mũ.
+- Little's Law: L là số việc đang nằm trong hệ thống, λ là request mỗi giây, W là thời gian mỗi việc ở trong hệ thống. Ví dụ trên: 2.000 × 0,005 = 10. Pool 10 connection là sát vừa, nên một database chậm đi sẽ làm cạn pool ở phía ứng dụng. Công thức đúng cho mọi hệ thống ổn định, không phụ thuộc phân phối. Pool cạn thì HikariCP chờ và ném lỗi ra sao, và chọn kích thước pool thế nào, có ở [Connection pool và HikariCP](/posts/connection-pool-hikaricp).
+- Quy tắc 72 với 20%/năm: tính chính xác là ~3,8 năm. Dùng để trả lời "dung lượng hiện tại đủ dùng bao lâu".
+::::
 
 ## 4. Ví dụ mẫu: URL shortener
 
-**Ý chính:** từ bốn con số (10 triệu lần ghi/ngày, đọc:ghi 100:1, mã ngắn tối đa 8 ký tự, giữ 4 năm) suy ra QPS, dung lượng, RAM cache, băng thông, và cả độ dài mã ngắn.
+**Ý chính:** từ bốn giả định suy ra QPS, dung lượng, RAM cache, băng thông và độ dài mã.
 
-Câu hỏi và câu trả lời (giả định của đề):
+Giả định của đề: **10 triệu** lần ghi/ngày, đọc:ghi **100:1**, mã ngắn **tối đa 8 ký tự**, giữ link **4 năm**.
 
-1. Trung bình bao nhiêu lần ghi mỗi ngày? **10 triệu.**
-2. Tỉ lệ đọc:ghi? **100:1.**
-3. Mã ngắn dài bao nhiêu? **Tối đa 8 ký tự.**
-4. Giữ link bao lâu? **4 năm.**
-
-**Traffic.** 10⁷ lần ghi/ngày ÷ 10⁵ giây = 10² = **100 TPS ghi**. Đọc gấp 100 → **10K QPS đọc**. Giờ cao điểm nhân 3: ~300 TPS ghi, ~30K QPS đọc.
-
-**Dung lượng một bản ghi.** URL gốc 1 KB, mã ngắn 10 B, `user_id` 16 B, `created_at`, `expires_at`, `updated_at` mỗi cái 8 B → **~1,1 KB**.
-
-**Dung lượng 4 năm.** 1,1 KB × 10⁷ × 400 ngày × 4 năm = (1,1 × 4 × 4) × 10^(3 + 7 + 2) = 17,6 × 10¹² = **17,6 TB**. Ở đây làm tròn năm thành 400 ngày cho dễ nhân (con số thật là ~16 TB). Nhân hệ số nhân bản 3 → **~53 TB**.
-
-**RAM cho cache.** Áp 80/20 trên lượng link mới trong 1 ngày, TTL 1 ngày: 10⁷ × 1,1 KB × 0,2 = 0,22 × 10¹⁰ = **2,2 GB**. Một node Redis dư sức.
-
-**Băng thông.** Bỏ qua chiều ghi vì chỉ bằng 1% chiều đọc. Request GET khoảng 1 KB (không tính cookie, token): vào **10K × 1 KB = 10 MB/s**. Cách tính thô cho chiều ra là 10K × (1 + 1,1) KB = **21 MB/s**.
-
-**Độ dài mã (bổ sung).** 4 năm cần 10⁷ × 365 × 4 ≈ 1,5 × 10¹⁰ mã. Với bảng chữ base62: 62⁶ ≈ 5,7 × 10¹⁰ (dư ~4 lần), 62⁷ ≈ 3,5 × 10¹² (dư ~240 lần). **7 ký tự** là lựa chọn thoải mái, vẫn dưới giới hạn 8.
-
-| Đại lượng | Kết quả |
-| --- | --- |
-| Ghi | 100 TPS (đỉnh ~300) |
-| Đọc | 10K QPS (đỉnh ~30K) |
-| Lưu trữ 4 năm | ~17,6 TB, ×3 bản sao ≈ 53 TB |
-| Cache | ~2,2 GB |
-| Băng thông vào / ra | ~10 MB/s / ~15–21 MB/s |
-| Độ dài mã | 7 ký tự base62 |
+| Bước | Phép tính | Kết quả |
+| --- | --- | --- |
+| Ghi | 10⁷/ngày ÷ 10⁵ giây = 10² | **100 TPS** (đỉnh ×3 ~300) |
+| Đọc | 100 × 100 | **10K QPS** (đỉnh ~30K) |
+| Một bản ghi | URL 1 KB + mã 10 B + `user_id` 16 B + 3 timestamp × 8 B | **~1,1 KB** |
+| Lưu trữ 4 năm | 1,1 KB × 10⁷ × 400 ngày × 4 = 17,6 × 10¹² | **~17,6 TB**, ×3 bản sao ≈ **53 TB** |
+| Cache | 10⁷ × 1,1 KB × 0,2 = 0,22 × 10¹⁰ | **~2,2 GB**, một node Redis |
+| Băng thông vào / ra | 10K × 1 KB; 10K × (1 + 1,1) KB | **~10 MB/s / ~15–21 MB/s** |
+| Độ dài mã | cần ≈ 1,5 × 10¹⁰ mã; 62⁷ ≈ 3,5 × 10¹² | **7 ký tự** base62 |
 
 :::pitfall[Ba chỗ cần sửa trong bài ước lượng trên]{level=mid}
-- **Thiếu tải đỉnh.** Bài ước lượng trên dừng ở trung bình 10K QPS. Thiết kế phải chịu đỉnh, ít nhất ×2–3, nên lấy 30K QPS để chọn số server và cache.
-- **Băng thông ra hơi thừa.** Redirect là response `301`/`302` với header `Location` chứa URL gốc, không gửi cả bản ghi 1,1 KB kèm thêm 1 KB. Khoảng 1–1,3 KB mỗi response, tức ~13 MB/s. Thừa còn hơn thiếu, nhưng nên nói rõ mình đang ước thừa.
-- **Cache tính theo link mới, không theo link nóng.** Thứ được đọc nhiều là link đang viral, có khi tạo từ tuần trước. Ước tốt hơn: đếm số link khác nhau được đọc trong ngày rồi lấy 20%. Dù gấp 10 lần (22 GB), một node Redis vẫn chứa được, nên kết luận không đổi.
+- **Thiếu tải đỉnh:** chọn server và cache theo 30K QPS, không phải 10K.
+- **Băng thông ra hơi thừa:** redirect chỉ gửi header `Location`, ~13 MB/s.
+- **Cache theo link mới, không theo link nóng:** đếm link khác nhau được đọc trong ngày rồi lấy 20%.
 :::
+
+::::deep[Chi tiết từng bước URL shortener]
+- Timestamp là `created_at`, `expires_at`, `updated_at`, mỗi cái 8 B.
+- Lưu trữ: (1,1 × 4 × 4) × 10^(3 + 7 + 2) = 17,6 TB. Làm tròn năm thành 400 ngày cho dễ nhân (con số thật là ~16 TB).
+- Cache: áp 80/20 trên lượng link mới trong 1 ngày, TTL 1 ngày.
+- Băng thông: bỏ qua chiều ghi vì chỉ bằng 1% chiều đọc. Request GET khoảng 1 KB (không tính cookie, token). Cách tính thô cho chiều ra là 21 MB/s.
+- Độ dài mã: 10⁷ × 365 × 4 ≈ 1,5 × 10¹⁰. 62⁶ ≈ 5,7 × 10¹⁰ (dư ~4 lần), 62⁷ dư ~240 lần; 7 ký tự vẫn dưới giới hạn 8.
+- Tải đỉnh: bài dừng ở trung bình 10K QPS; thiết kế phải chịu đỉnh, ít nhất ×2–3.
+- Băng thông ra: redirect là response `301`/`302` với header `Location` chứa URL gốc, không gửi cả bản ghi 1,1 KB kèm thêm 1 KB. Khoảng 1–1,3 KB mỗi response. Thừa còn hơn thiếu, nhưng nên nói rõ mình đang ước thừa.
+- Cache: thứ được đọc nhiều là link đang viral, có khi tạo từ tuần trước. Dù gấp 10 lần (22 GB), một node Redis vẫn chứa được, nên kết luận không đổi.
+::::
 
 ## 5. Từ con số tới quyết định
 
-**Ý chính:** con số chỉ có giá trị khi dẫn tới một quyết định: bao nhiêu server, có cần cache, có cần sharding. Nói luôn quyết định ngay sau mỗi phép tính.
+**Ý chính:** nói luôn quyết định ngay sau mỗi phép tính: bao nhiêu server, có cache, có sharding không.
 
-Với URL shortener:
-
-- **30K QPS đọc ở đỉnh:** một PostgreSQL không nên gánh trực tiếp. Cache Redis với tỉ lệ trúng 90% còn ~3K QPS xuống database, một primary với 1–2 replica đủ đọc.
-- **300 TPS ghi:** một database chính dư sức, **chưa cần sharding vì ghi**.
-- **53 TB sau 4 năm:** đây mới là lý do cân nhắc chia dữ liệu. Một node PostgreSQL vận hành thoải mái ở vài TB. Phương án: partition theo thời gian và xoá phần hết hạn, hoặc dùng kho key-value phân tán (Cassandra, DynamoDB) vì truy cập chỉ theo khoá.
-- **Số server ứng dụng (Little's Law):** 30K QPS × 20 ms = 600 request cùng lúc. Mỗi instance Tomcat 200 thread, giữ dưới 50% → 100 request/instance → 6 instance, cộng dự phòng một node chết → **7–8 instance**. Con số này vẫn là giả thuyết, cần kiểm lại bằng capacity test như trong [Performance test](/posts/performance-test-load-stress-soak).
+| Con số | Quyết định |
+| --- | --- |
+| 30K QPS đọc ở đỉnh | Redis trúng 90% còn ~3K QPS; một primary + 1–2 replica |
+| 300 TPS ghi | Một database chính dư sức, **chưa cần sharding vì ghi** |
+| 53 TB sau 4 năm | Lý do thật để chia dữ liệu: partition theo thời gian hoặc Cassandra, DynamoDB |
+| 30K QPS × 20 ms = 600 request cùng lúc | 100 request/instance → 6, cộng dự phòng → **7–8 instance** |
 
 :::tradeoff[Ước lượng thừa hay ước lượng thiếu]{level=senior}
-- **Ước thừa:** an toàn, có chỗ cho đỉnh và tăng trưởng. Cái giá là tiền hạ tầng và độ phức tạp thừa (sharding sớm là thứ đắt nhất để gỡ ra).
-- **Ước thiếu:** rẻ lúc đầu, nhưng sự cố tới đúng lúc kinh doanh tốt nhất.
-
-Cách cân bằng: ước thừa cho thứ **khó đổi** (schema, khoá chia shard, độ dài mã), ước sát cho thứ **dễ thêm** (số instance stateless, node cache). Tài nguyên dư thì thêm ~20%; eo hẹp thì có phương án B như giảm chức năng không cốt lõi khi quá tải.
+Ước thừa cho thứ **khó đổi** (schema, khoá chia shard, độ dài mã); ước sát cho thứ **dễ thêm** (instance stateless, node cache). Ước thiếu rẻ lúc đầu, nhưng sự cố tới đúng lúc kinh doanh tốt nhất.
 :::
 
-::::deep[Kích thước thread pool từ thời gian chờ và thời gian chạy]
+::::deep[Chi tiết quyết định và kích thước thread pool]
+- 30K QPS: một PostgreSQL không nên gánh trực tiếp. Một node PostgreSQL vận hành thoải mái ở vài TB; với 53 TB thì partition theo thời gian và xoá phần hết hạn, hoặc dùng kho key-value phân tán vì truy cập chỉ theo khoá.
+- Số instance: mỗi instance Tomcat 200 thread, giữ dưới 50% → 100 request/instance; dự phòng một node chết. Con số này vẫn là giả thuyết, cần kiểm lại bằng capacity test như trong [Performance test](/posts/performance-test-load-stress-soak).
+- Ước thừa: an toàn, có chỗ cho đỉnh và tăng trưởng; cái giá là tiền hạ tầng và độ phức tạp thừa (sharding sớm là thứ đắt nhất để gỡ ra). Tài nguyên dư thì thêm ~20%; eo hẹp thì có phương án B như giảm chức năng không cốt lõi khi quá tải.
+
 Hai công thức hiệu năng hay gặp là hệ quả trực tiếp của Little's Law cho một CPU:
 
 - **Việc nặng CPU:** số thread ≈ số core (+1 để bù lúc một thread bị page fault). Thêm thread chỉ tăng context switch.
@@ -334,11 +337,12 @@ Ngưỡng 80% là 8 TB, tức gấp đôi hiện tại. Quy tắc 72: 72 ÷ 25 �
 
 ## Ghi nhớ
 
-- Tính nhẩm được 10 triệu/ngày ra bao nhiêu mỗi giây, và nhớ nhân hệ số đỉnh.
-- Đọc được bảng số 9: 99,9% và 99,99% tương ứng bao nhiêu phút chết mỗi năm.
-- Dùng Little's Law để ra số connection, thread hoặc server từ QPS và latency.
-- Làm lại bài URL shortener: QPS, dung lượng, cache, băng thông, độ dài mã.
-- Nói được mỗi con số dẫn tới quyết định gì (cache, replica, sharding, số instance).
+- [ ] 10 triệu/ngày ra bao nhiêu mỗi giây, rồi nhân hệ số đỉnh.
+- [ ] 99,9% và 99,99% tương ứng bao nhiêu thời gian chết mỗi năm.
+- [ ] Little's Law ra số connection, thread, server từ QPS và latency.
+- [ ] Làm lại URL shortener: QPS, dung lượng, cache, băng thông, độ dài mã.
+- [ ] Mỗi con số dẫn tới quyết định gì (cache, replica, sharding, số instance).
+- [ ] Ước thừa cho thứ khó đổi, ước sát cho thứ dễ thêm.
 
 ## Từ vựng tiếng Anh
 

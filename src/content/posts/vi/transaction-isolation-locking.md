@@ -1,6 +1,6 @@
 ---
 title: "Database: transaction, isolation level và locking"
-description: "Vì sao code đúng vẫn sai khi có nhiều request đồng thời: ACID và cách InnoDB làm, isolation level và các anomaly (lost update, write skew), lock, gap lock, deadlock, MVCC, SKIP LOCKED và retry đúng cách."
+description: "Vì sao code đúng vẫn sai khi có nhiều request đồng thời: ACID trong InnoDB, isolation level và anomaly (lost update, write skew), lock, gap lock, deadlock, MVCC, SKIP LOCKED và retry đúng cách."
 date: 2026-11-17
 area: database
 level: senior
@@ -11,16 +11,17 @@ tags: [acid, isolation-level, mvcc, optimistic-locking, deadlock, skip-locked]
 
 > Cụm bài **Database**: [1. Bảng và SQL cơ bản](/posts/database) · [2. ERD, JOIN, GROUP BY](/posts/database-erd-join-group-by) · [3. Chuẩn hoá](/posts/database-phan-2) · [4. Bài tập thư viện](/posts/database-bai-tap-thu-vien) · [5. Index và hiệu năng truy vấn](/posts/database-phan-3) · **6. Transaction và locking**
 
-Code đúng với một người dùng vẫn có thể sai khi hai request chạm cùng một dòng: bán quá số hàng, mất tiền khi hai lần nạp ví chạy cùng lúc, job chạy hai lần. Đọc xong, bạn chọn được cách giữ dữ liệu đúng (update nguyên tử, khoá, version, unique constraint) và retry cho đúng; ví dụ chạy trên MySQL 8.4 (InnoDB), chỗ PostgreSQL khác có ghi chú. Nên đọc trước [Index và hiệu năng truy vấn](/posts/database-phan-3), vì InnoDB khoá **bản ghi trong index**, nên hiểu index mới hiểu vì sao một câu `UPDATE` có thể khoá cả bảng.
+Code đúng với một người vẫn sai khi hai request chạm cùng một dòng: bán quá hàng, mất tiền nạp ví, job chạy hai lần. Bài này chỉ cách giữ dữ liệu đúng (update nguyên tử, khoá, version, unique constraint) và retry cho đúng trên MySQL 8.4 (InnoDB), có ghi chú cho PostgreSQL. Nên đọc trước [Index và hiệu năng truy vấn](/posts/database-phan-3): InnoDB khoá **bản ghi trong index**.
 
 :::summary
-- REPEATABLE READ của MySQL **không** chặn lost update, write skew; PostgreSQL RR chặn lost update (báo lỗi để retry), chỉ SERIALIZABLE (SSI) chặn write skew.
+- REPEATABLE READ của MySQL **không** chặn lost update, write skew; PostgreSQL RR chặn lost update, chỉ SERIALIZABLE (SSI) chặn write skew.
 - Sửa lost update: `SET x = x + ?`, điều kiện trong `WHERE`, `FOR UPDATE`, hoặc cột `version`.
-- InnoDB khoá bản ghi index nó quét: `UPDATE` thiếu index có thể khoá cả bảng; gap lock ở RR là nguồn deadlock khó hiểu.
+- InnoDB khoá mọi bản ghi index nó quét: `UPDATE` thiếu index có thể khoá cả bảng.
+- Gap lock ở RR là nguồn deadlock khó hiểu.
 - "Nếu chưa có thì tạo" phải dựa vào **unique constraint**, không phải `SELECT ... FOR UPDATE`.
-- Bẫy số 1: retry bên trong transaction vô nghĩa. Deadlock rollback **cả** transaction, nên vòng retry phải nằm ngoài, có giới hạn và backoff.
+- Bẫy số 1: retry bên trong transaction vô nghĩa; vòng retry nằm ngoài, có giới hạn và backoff.
 
-**Hình dung:** transaction như chuyển khoản ngân hàng: hoặc cả hai tài khoản cùng đổi, hoặc không gì đổi. Isolation level quyết định bạn được nhìn thấy bao nhiêu phần "đang làm dở" của người khác.
+**Hình dung:** transaction như chuyển khoản: hai tài khoản cùng đổi hoặc không gì đổi. Isolation level quyết định bạn thấy bao nhiêu phần "đang làm dở" của người khác.
 :::
 
 ::::sheet
@@ -173,7 +174,7 @@ optimistic   http={201=171, 409=29}  A=1010.00 B=990.00 total=2000.00  transfers
 
 ## 1. Transaction và ACID
 
-**Ý chính:** transaction là một nhóm thao tác thành công hết hoặc không có gì xảy ra. InnoDB giữ bốn tính chất ACID bằng undo log, redo log, lock và MVCC.
+**Ý chính:** thành công hết hoặc không gì xảy ra; InnoDB giữ ACID bằng undo log, redo log, lock và MVCC.
 
 ```sql
 START TRANSACTION;
@@ -186,35 +187,36 @@ COMMIT;   -- hoặc ROLLBACK nếu có lỗi
 | Tính chất | Ý nghĩa | InnoDB làm thế nào |
 | --- | --- | --- |
 | **Atomicity** | Tất cả hoặc không gì cả | **Undo log** lưu giá trị cũ để rollback |
-| **Consistency** | Luôn từ trạng thái hợp lệ sang trạng thái hợp lệ | Constraint, FK, cộng logic đúng của ứng dụng |
-| **Isolation** | Không thấy trạng thái dở dang của nhau (tuỳ isolation level) | Lock + MVCC |
-| **Durability** | Đã commit thì không mất khi crash | **Redo log** (WAL, ghi log trước rồi mới ghi page dữ liệu) được fsync khi commit |
+| **Consistency** | Hợp lệ sang hợp lệ | Constraint, FK, logic ứng dụng |
+| **Isolation** | Không thấy việc dở dang của nhau | Lock + MVCC |
+| **Durability** | Đã commit thì không mất khi crash | **Redo log** (WAL) được fsync khi commit |
 
 :::tradeoff[`innodb_flush_log_at_trx_commit`: an toàn hay tốc độ commit]{level=senior}
-Giá trị `1` (mặc định) fsync redo log mỗi lần commit, an toàn nhất. Đặt `2` hoặc `0` nhanh hơn nhưng có thể mất khoảng 1 giây giao dịch khi hệ điều hành hoặc máy crash. Postgres có `synchronous_commit` với ý tương tự.
+`1` (mặc định) fsync mỗi commit; `2` hoặc `0` nhanh hơn nhưng có thể mất khoảng 1 giây giao dịch khi crash.
 :::
 
 :::pitfall[`@Transactional` bị bỏ qua khi gọi từ method trong cùng class]{level=mid}
-- `@Transactional` chạy qua proxy. Gọi method `@Transactional` từ method khác **trong cùng class** (self-invocation) thì không qua proxy, nên không có transaction.
+Self-invocation không qua proxy nên không có transaction.
+:::
+
+::::deep[ACID và các bẫy khác của `@Transactional`]
+- WAL: ghi log trước rồi mới ghi page dữ liệu. Isolation tuỳ isolation level. Crash ở đây là hệ điều hành hoặc máy crash. Postgres có `synchronous_commit` với ý tương tự.
+- `@Transactional` chạy qua proxy: gọi method `@Transactional` từ method khác **trong cùng class** thì không qua proxy.
 - Mặc định Spring chỉ rollback với `RuntimeException`/`Error`; checked exception cần khai `rollbackFor`.
 - Đừng gọi HTTP sang service khác trong transaction: transaction kéo dài giữ lock và giữ connection trong pool.
-:::
+::::
 
 ## 2. Isolation level và các anomaly
 
-**Ý chính:** isolation level quyết định transaction thấy được bao nhiêu thay đổi của người khác. Bảng chuẩn SQL chỉ nói về ba anomaly đọc; lost update và write skew mới là thứ hay làm mất tiền, và mỗi DB xử lý khác nhau.
-
-Anomaly là hiện tượng sai khi hai transaction chạy chen nhau:
+**Ý chính:** chuẩn SQL chỉ nói ba anomaly đọc; lost update và write skew mới hay làm mất tiền, mỗi DB xử lý một kiểu.
 
 | Anomaly | Mô tả |
 | --- | --- |
-| **Dirty read** | Đọc được dữ liệu transaction khác **chưa commit** (rồi nó rollback). |
-| **Non-repeatable read** | Đọc một dòng hai lần trong cùng transaction, ra hai giá trị vì người khác đã update và commit. |
-| **Phantom read** | Chạy cùng điều kiện hai lần, lần sau có **dòng mới** do người khác insert. |
-| **Lost update** | Hai bên cùng đọc rồi ghi dựa trên giá trị đã đọc; ghi sau đè mất ghi trước. |
-| **Write skew** | Hai bên đọc cùng tập dữ liệu, mỗi bên ghi vào **dòng khác nhau**, gộp lại phá ràng buộc (hai bác sĩ cùng xin nghỉ khi "luôn phải có ít nhất 1 người trực"). |
-
-Bốn mức theo chuẩn SQL:
+| **Dirty read** | Đọc dữ liệu **chưa commit** (rồi nó rollback). |
+| **Non-repeatable read** | Đọc một dòng hai lần ra hai giá trị. |
+| **Phantom read** | Cùng điều kiện, lần sau có **dòng mới**. |
+| **Lost update** | Hai bên đọc rồi ghi theo giá trị đã đọc; ghi sau đè ghi trước. |
+| **Write skew** | Hai bên đọc cùng tập, ghi vào **dòng khác nhau**, gộp lại phá ràng buộc. |
 
 | Level | Dirty read | Non-repeatable | Phantom |
 | --- | --- | --- | --- |
@@ -224,16 +226,21 @@ Bốn mức theo chuẩn SQL:
 | SERIALIZABLE | Không | Không | Không |
 
 :::pitfall[REPEATABLE READ của InnoDB không chống lost update và write skew]{level=senior}
-- **MySQL InnoDB mặc định REPEATABLE READ.** Đọc thường (consistent read) dùng snapshot tạo ở lần đọc đầu tiên, nên không thấy phantom. Đọc có khoá (`FOR UPDATE`, `UPDATE`, `DELETE`) đọc **bản mới nhất** và dùng **next-key lock** (khoá dòng + khoảng trống trước nó) để chặn insert phantom. Nhưng RR **không phát hiện lost update** và **không chống write skew**.
-- **PostgreSQL mặc định READ COMMITTED.** RR của Postgres là snapshot isolation thật: hai transaction cùng sửa một dòng thì bên thứ hai lỗi `could not serialize access due to concurrent update` và phải retry. SERIALIZABLE (SSI) chặn được cả write skew.
-- Oracle không có READ UNCOMMITTED và REPEATABLE READ.
+MySQL mặc định RR nhưng không phát hiện lost update; PostgreSQL RR báo lỗi để retry.
 :::
+
+::::deep[RR trên InnoDB, PostgreSQL và Oracle]
+- Anomaly là hiện tượng sai khi hai transaction chạy chen nhau. Ví dụ write skew: hai bác sĩ cùng xin nghỉ khi "luôn phải có ít nhất 1 người trực".
+- **MySQL InnoDB mặc định REPEATABLE READ.** Đọc thường (consistent read) dùng snapshot tạo ở lần đọc đầu tiên, nên không thấy phantom. Đọc có khoá (`FOR UPDATE`, `UPDATE`, `DELETE`) đọc **bản mới nhất** và dùng **next-key lock** (khoá dòng + khoảng trống trước nó) để chặn insert phantom. Nhưng RR **không phát hiện lost update** và **không chống write skew**.
+- **PostgreSQL mặc định READ COMMITTED.** RR của Postgres là snapshot isolation thật: hai transaction cùng sửa một dòng thì bên thứ hai lỗi `could not serialize access due to concurrent update` và phải retry.
+- Oracle không có READ UNCOMMITTED và REPEATABLE READ.
+::::
 
 ### Lost update: ví dụ thật
 
-**Ý chính:** đọc giá trị vào ứng dụng, tính, rồi ghi lại là mất cập nhật, kể cả ở MySQL RR. Phải để DB làm đọc-sửa-ghi, hoặc khoá, hoặc kiểm tra version.
+**Ý chính:** đọc vào app, tính, ghi lại là mất cập nhật, kể cả ở MySQL RR.
 
-Chạy thử trên MySQL 8.4 (RR): ví có 100, T1 cộng 10, T2 cộng 50, mỗi bên đọc trong ứng dụng rồi ghi lại.
+MySQL 8.4 (RR): ví có 100, T1 cộng 10, T2 cộng 50, mỗi bên đọc rồi ghi lại.
 
 ```mermaid
 sequenceDiagram
@@ -248,7 +255,7 @@ sequenceDiagram
   T1->>DB: COMMIT (110, mất 50 của T2)
 ```
 
-Kết quả **110** thay vì 160. Bốn cách sửa:
+Ra **110** thay vì 160. Bốn cách sửa:
 
 ```sql
 -- 1. Cập nhật nguyên tử: để DB tự đọc-sửa-ghi trên bản mới nhất
@@ -271,8 +278,6 @@ WHERE id = 1 AND version = ?;
 ```
 
 :::tradeoff[Optimistic locking và pessimistic locking]{level=senior}
-Optimistic: cột `version` (`UPDATE ... WHERE id = ? AND version = ?`). Pessimistic: `SELECT ... FOR UPDATE`. JPA/Hibernate có `@Version` (ném `OptimisticLockException`) và `@Lock(LockModeType.PESSIMISTIC_WRITE)`.
-
 | | Optimistic | Pessimistic |
 | --- | --- | --- |
 | Phù hợp | Xung đột hiếm, đọc nhiều | Xung đột thường xuyên, mỗi lần thử lại tốn kém |
@@ -280,11 +285,15 @@ Optimistic: cột `version` (`UPDATE ... WHERE id = ? AND version = ?`). Pessimi
 | Giữ được qua nhiều request | Có (version gửi về client) | Không (lock chỉ sống trong transaction) |
 :::
 
+::::deep[Optimistic và pessimistic trong JPA/Hibernate]
+Optimistic: cột `version` (`UPDATE ... WHERE id = ? AND version = ?`). Pessimistic: `SELECT ... FOR UPDATE`. JPA/Hibernate có `@Version` (ném `OptimisticLockException`) và `@Lock(LockModeType.PESSIMISTIC_WRITE)`.
+::::
+
 ### Write skew: ví dụ và cách chặn
 
-**Ý chính:** write skew lọt qua vì hai bên sửa hai dòng khác nhau, nên không có xung đột nào để phát hiện. Cách chặn là biến xung đột "ẩn" thành xung đột trên cùng một dòng.
+**Ý chính:** hai bên sửa hai dòng khác nhau nên không có xung đột; phải dồn về cùng một dòng.
 
-Ca 7 có hai bác sĩ trực, cả hai cùng bấm "xin nghỉ". Mỗi transaction đếm thấy 2 người, cho nghỉ, rồi sửa **dòng của chính mình**. Cả MySQL RR lẫn Postgres RR đều cho qua, và ca 7 không còn ai.
+Ca 7 có hai bác sĩ trực, cả hai cùng xin nghỉ; mỗi bên đếm thấy 2 người rồi sửa **dòng của mình**. RR của cả hai DB cho qua, ca 7 không còn ai.
 
 ```sql
 -- Cách 1: khoá chính những dòng đã đọc để ra quyết định
@@ -303,13 +312,16 @@ SELECT id FROM shift WHERE id = 7 FOR UPDATE;
 COMMIT;
 ```
 
+::::deep[Chi tiết khi chặn write skew]
+- Cách 2 cần khi dòng cần khoá có thể **chưa tồn tại** (ví dụ "không đặt hai lịch chồng giờ").
 - Không viết `SELECT COUNT(*) ... FOR UPDATE`: MySQL chấp nhận, nhưng PostgreSQL báo lỗi vì không cho `FOR UPDATE` đi cùng hàm tổng hợp.
-- Cách 2 cần khi tập dòng cần khoá có thể **chưa tồn tại** (ví dụ "không đặt hai lịch chồng giờ"), vì không khoá được dòng chưa có.
+- Không khoá được dòng chưa có, nên phải khoá dòng đại diện.
 - Trên Postgres còn có thể chạy SERIALIZABLE và retry khi gặp lỗi serialization.
+::::
 
 ### Chọn isolation level trong thực tế
 
-**Ý chính:** nhiều hệ thống MySQL lớn chuyển từ RR sang READ COMMITTED để bớt gap lock và deadlock. Nhưng không level nào trong hai cái thay được update nguyên tử, khoá tường minh hay version.
+**Ý chính:** nhiều hệ thống MySQL chuyển sang READ COMMITTED để bớt gap lock, nhưng level nào cũng không thay được update nguyên tử, khoá hay version.
 
 ::::deep[So sánh chi tiết READ COMMITTED và REPEATABLE READ trên MySQL]
 :::tradeoff[READ COMMITTED hay REPEATABLE READ cho MySQL]{level=senior}
@@ -322,27 +334,34 @@ Cả hai đều **không** chống lost update hay write skew. PostgreSQL mặc 
 
 ## 3. Locking và MVCC
 
-**Ý chính:** ghi thì khoá (lock), đọc thường thì không khoá mà đọc một phiên bản cũ (MVCC). Phần lớn sự cố đến từ khoá nhiều hơn mình nghĩ, giữ khoá quá lâu, hoặc retry sai chỗ.
+**Ý chính:** ghi thì khoá, đọc thường đọc phiên bản cũ (MVCC); sự cố hay do khoá quá nhiều, quá lâu hoặc retry sai chỗ.
 
 ### 3.1. Các loại lock trong InnoDB
 
-**Ý chính:** InnoDB khoá bản ghi trong index, không khoá "dòng" trừu tượng; ở RR nó còn khoá cả khoảng trống giữa các bản ghi.
+**Ý chính:** InnoDB khoá bản ghi trong index; ở RR còn khoá khoảng trống giữa các bản ghi.
 
-- **Shared (S)** và **Exclusive (X)** ở mức dòng: `SELECT ... FOR SHARE` lấy S; `FOR UPDATE`, `UPDATE`, `DELETE` lấy X.
-- **Gap lock** khoá khoảng trống giữa các bản ghi index. **Next-key lock** = record lock + gap lock trước nó. Có ở RR để chống phantom, gần như không dùng ở READ COMMITTED, và là nguồn deadlock "khó hiểu" khi nhiều transaction insert vào cùng một khoảng.
-- **Metadata lock (MDL):** `ALTER TABLE` phải chờ mọi transaction đang dùng bảng kết thúc. Một transaction quên commit + một lệnh `ALTER` = mọi query sau xếp hàng chờ, sự cố production kinh điển.
+| Lock | Lấy khi | Ghi chú |
+| --- | --- | --- |
+| **Shared (S)** | `SELECT ... FOR SHARE` | Mức dòng |
+| **Exclusive (X)** | `FOR UPDATE`, `UPDATE`, `DELETE` | Mức dòng |
+| **Gap lock** / **next-key lock** | Đọc có khoá ở RR | Next-key = record + gap trước nó |
+| **Metadata lock (MDL)** | `ALTER TABLE` | Chờ mọi transaction đang dùng bảng |
 
 :::pitfall[`UPDATE` trên cột không có index có thể khoá cả bảng]{level=senior}
-`UPDATE ... WHERE note = 'x'` trên cột không có index phải quét và **khoá mọi dòng đã quét** (ở RR). Một câu update thiếu index có thể khoá cả bảng.
+`UPDATE ... WHERE note = 'x'` không có index phải quét và **khoá mọi dòng đã quét** (ở RR).
 :::
 
-Muốn thấy chính xác từng câu khoá gì (record, gap, next-key, insert intention, intention lock, AUTO-INC) ở RR và RC, bài [Lock trong InnoDB](/posts/innodb-lock-va-data-locks) đọc `performance_schema.data_locks` cho từng trường hợp trên MySQL 8.4.
+::::deep[Gap lock, MDL và cách xem từng câu khoá gì]
+- Gap lock có ở RR để chống phantom, gần như không dùng ở READ COMMITTED.
+- MDL: một transaction quên commit + một lệnh `ALTER` = mọi query sau xếp hàng chờ, sự cố production kinh điển.
+- Muốn thấy chính xác từng câu khoá gì (record, gap, next-key, insert intention, intention lock, AUTO-INC) ở RR và RC, bài [Lock trong InnoDB](/posts/innodb-lock-va-data-locks) đọc `performance_schema.data_locks` cho từng trường hợp trên MySQL 8.4.
+::::
 
 ### 3.2. `SKIP LOCKED` và `NOWAIT`
 
-**Ý chính:** `FOR UPDATE SKIP LOCKED` cho nhiều worker cùng lấy việc từ một bảng mà không giành nhau và không chờ nhau. `NOWAIT` thì báo lỗi ngay thay vì chờ lock.
+**Ý chính:** `FOR UPDATE SKIP LOCKED` cho nhiều worker lấy việc không chờ nhau; `NOWAIT` báo lỗi ngay thay vì chờ.
 
-Mẫu "job queue trong database" (MySQL 8+, Postgres 9.5+):
+Job queue trong database (MySQL 8+, Postgres 9.5+):
 
 ```sql
 START TRANSACTION;
@@ -355,9 +374,9 @@ UPDATE job SET status = 'RUNNING' WHERE id IN (...);
 COMMIT;
 ```
 
-Bản đầy đủ nằm ở mục "Database làm queue" của bài [Message broker và cách chọn broker](/posts/message-broker-va-cach-chon). Bản đó có thêm lease `locked_until` cho worker chết giữa chừng, job dọn việc quá hạn, partial index chỉ trên dòng còn chờ.
-
 ::::deep[Job queue trong database hay message broker]
+Bản đầy đủ nằm ở mục "Database làm queue" của bài [Message broker và cách chọn broker](/posts/message-broker-va-cach-chon): thêm lease `locked_until` cho worker chết giữa chừng, job dọn việc quá hạn, partial index chỉ trên dòng còn chờ.
+
 :::tradeoff[Job queue trong database (`SKIP LOCKED`) hay message broker]{level=senior}
 Bảng `job` + `SKIP LOCKED` đủ cho hàng chục đến vài trăm job mỗi giây. Ưu điểm lớn: tạo job **trong cùng transaction** với dữ liệu nghiệp vụ (đặt đơn và tạo job gửi email cùng commit hoặc cùng rollback), không thêm hạ tầng. Cái giá: mọi worker poll database, bảng job phình nếu không dọn, khó fan-out một sự kiện cho nhiều consumer.
 
@@ -367,36 +386,45 @@ Message broker (Kafka, RabbitMQ) hợp khi throughput cao, nhiều consumer đ�
 
 ### 3.3. Deadlock
 
-**Ý chính:** deadlock là vòng chờ (T1 giữ A chờ B, T2 giữ B chờ A). InnoDB tự phát hiện và rollback một bên với lỗi 1213; việc của bạn là làm nó hiếm và retry khi nó xảy ra.
+**Ý chính:** vòng chờ (T1 giữ A chờ B, T2 giữ B chờ A); InnoDB rollback một bên với lỗi 1213, bạn làm nó hiếm và retry.
 
-Cách phòng:
+| # | Cách phòng |
+| --- | --- |
+| 1 | **Khoá theo thứ tự nhất quán** (chuyển tiền: id nhỏ trước) |
+| 2 | Transaction **ngắn**, không gọi mạng bên trong |
+| 3 | Có index cho `WHERE` của `UPDATE`/`DELETE` để khoá ít dòng |
+| 4 | **Retry** có giới hạn; xem lần gần nhất bằng `SHOW ENGINE INNODB STATUS` |
 
-1. **Khoá theo thứ tự nhất quán**, ví dụ chuyển tiền luôn khoá tài khoản id nhỏ trước.
-2. Giữ transaction **ngắn**, không gọi mạng bên trong.
-3. Có index cho `WHERE` của `UPDATE`/`DELETE` để khoá ít dòng.
-4. **Retry** có giới hạn: deadlock là chuyện bình thường của hệ thống đồng thời, không phải bug loại bỏ được tuyệt đối. Xem lần gần nhất bằng `SHOW ENGINE INNODB STATUS`.
-
-Bài [Đặt vé máy bay: giữ ghế khi nhiều người cùng đặt](/posts/dat-ve-may-bay-giu-ghe-dong-thoi) áp các ý này vào bài toán thật:
+::::deep[Deadlock trong bài toán đặt vé]
+Deadlock là chuyện bình thường của hệ thống đồng thời, không phải bug loại bỏ được tuyệt đối. Bài [Đặt vé máy bay: giữ ghế khi nhiều người cùng đặt](/posts/dat-ve-may-bay-giu-ghe-dong-thoi) áp các ý này vào bài toán thật:
 - deadlock khi khoá ghế theo thứ tự khách bấm (sửa bằng `ORDER BY` cố định);
 - bẫy `SKIP LOCKED` báo hết ghế khi vẫn còn ghế;
 - conditional update cho bộ đếm ghế không cần khoá trước.
+::::
 
 ### 3.4. MVCC: đọc không chặn ghi
 
-**Ý chính:** MVCC (Multi-Version Concurrency Control) là DB giữ nhiều phiên bản của một dòng, để người đọc đọc bản hợp với snapshot của mình thay vì chờ người ghi. Cái giá: bản cũ chỉ được dọn khi không còn snapshot nào cần.
+**Ý chính:** giữ nhiều phiên bản để người đọc không chờ người ghi; bản cũ chỉ dọn khi không snapshot nào cần.
 
-- **InnoDB:** bản mới nhất nằm trong clustered index; bản cũ dựng lại từ **undo log** theo chuỗi con trỏ. Mỗi consistent read có một **read view** (danh sách transaction đang chạy) để chọn phiên bản thấy được. RC tạo read view mới cho **mỗi câu lệnh**, RR tạo **một lần** cho cả transaction.
-- **PostgreSQL:** mỗi `UPDATE` tạo **bản sao dòng mới** trong heap (vùng chứa dòng của bảng), bản cũ được đánh dấu bằng `xmax`. `VACUUM` dọn bản cũ sau.
+| DB | Bản cũ nằm ở | Dọn bằng |
+| --- | --- | --- |
+| InnoDB | Dựng lại từ **undo log**; mỗi consistent read có **read view** | Purge |
+| PostgreSQL | **Bản sao dòng mới** trong heap, bản cũ đánh dấu `xmax` | `VACUUM` |
 
 :::pitfall[Transaction chạy lâu làm undo log hoặc dead tuple phình to]{level=senior}
-Transaction chạy lâu giữ snapshot cũ, nên undo log (MySQL, theo dõi qua *history list length*) hoặc dead tuple (Postgres) không dọn được. Bảng phình, mọi query chậm dần. Batch job mở transaction 2 tiếng, hay phiên console `BEGIN` rồi đi ăn trưa, đều gây chuyện này.
+Snapshot cũ chặn dọn undo log hoặc dead tuple: bảng phình, mọi query chậm dần.
 :::
 
-Bên trong MVCC (undo log, read view, purge, số đo history list length) và so sánh với PostgreSQL nằm ở bài [Transaction từ bên trong](/posts/transaction-ben-trong-mvcc-undo-log). Cách tìm và sửa transaction mở quá lâu nằm ở bài [Transaction gây hại](/posts/transaction-gay-hai-va-cach-tim).
+::::deep[Read view, history list length và bài liên quan]
+- MVCC = Multi-Version Concurrency Control. InnoDB: bản mới nhất nằm trong clustered index; bản cũ dựng lại theo chuỗi con trỏ. Read view là danh sách transaction đang chạy, dùng để chọn phiên bản thấy được. RC tạo read view mới cho **mỗi câu lệnh**, RR tạo **một lần** cho cả transaction.
+- PostgreSQL: heap là vùng chứa dòng của bảng; mỗi `UPDATE` tạo bản sao mới.
+- MySQL theo dõi qua *history list length*. Batch job mở transaction 2 tiếng, hay phiên console `BEGIN` rồi đi ăn trưa, đều gây chuyện này.
+- Bên trong MVCC (undo log, read view, purge, số đo history list length) và so sánh với PostgreSQL ở bài [Transaction từ bên trong](/posts/transaction-ben-trong-mvcc-undo-log). Cách tìm và sửa transaction mở quá lâu ở bài [Transaction gây hại](/posts/transaction-gay-hai-va-cach-tim).
+::::
 
 ### 3.5. Check-then-insert và gap lock
 
-**Ý chính:** "nếu chưa có thì tạo" kèm `FOR UPDATE` không chặn được trùng, mà ở RR còn gây deadlock. Chỉ **unique constraint** chặn chắc chắn.
+**Ý chính:** "chưa có thì tạo" kèm `FOR UPDATE` không chặn trùng mà còn gây deadlock; dùng **unique constraint**.
 
 ```sql
 START TRANSACTION;
@@ -407,16 +435,18 @@ COMMIT;
 ```
 
 :::pitfall[`SELECT ... FOR UPDATE` trên dòng chưa tồn tại gây deadlock khi hai request cùng insert]{level=senior}
-Ở RR, `FOR UPDATE` không tìm thấy dòng nào sẽ lấy **gap lock** trên khoảng dòng đó lẽ ra nằm. Gap lock của hai transaction **không xung đột nhau**, nên cả hai qua bước kiểm tra. Rồi mỗi bên `INSERT` phải xin *insert intention lock* trên đúng khoảng đó, bị gap lock bên kia chặn: vòng chờ, InnoDB rollback một bên với lỗi 1213.
-
-Cách đúng: để unique constraint kiểm tra. `INSERT ... ON DUPLICATE KEY UPDATE` hoặc `INSERT IGNORE` rồi xem affected rows (MySQL), `INSERT ... ON CONFLICT DO NOTHING` (Postgres), hoặc cứ insert và bắt lỗi duplicate key.
+Hai gap lock không xung đột nên cả hai qua bước kiểm tra, rồi `INSERT` chặn nhau: lỗi 1213. Dùng `INSERT ... ON DUPLICATE KEY UPDATE`, `INSERT IGNORE`, `INSERT ... ON CONFLICT DO NOTHING` hoặc bắt lỗi duplicate key.
 :::
 
-Unique constraint còn là nền của idempotency. Bài [Idempotency phần 1](/posts/idempotency-trong-he-thong-phan-tan) giải thích vì sao lock (kể cả `FOR UPDATE` hay Redis lock) không phải idempotency: lock chặn chạy song song, không chặn retry tới sau khi lần đầu đã xong. Bài đó cũng đo được: ở PostgreSQL, `INSERT ... ON CONFLICT DO NOTHING` thứ hai **chờ** transaction đang giữ cùng key commit hoặc rollback rồi mới trả kết quả.
+::::deep[Vì sao gap lock gây deadlock, và unique constraint với idempotency]
+- Ở RR, `FOR UPDATE` không tìm thấy dòng nào sẽ lấy **gap lock** trên khoảng dòng đó lẽ ra nằm. Gap lock của hai transaction **không xung đột nhau**. Mỗi bên `INSERT` phải xin *insert intention lock* trên đúng khoảng đó, bị gap lock bên kia chặn: vòng chờ, InnoDB rollback một bên.
+- MySQL: `INSERT IGNORE` hay `ON DUPLICATE KEY UPDATE` rồi xem affected rows; `ON CONFLICT DO NOTHING` là của Postgres.
+- Unique constraint còn là nền của idempotency. Bài [Idempotency phần 1](/posts/idempotency-trong-he-thong-phan-tan) giải thích vì sao lock (kể cả `FOR UPDATE` hay Redis lock) không phải idempotency: lock chặn chạy song song, không chặn retry tới sau khi lần đầu đã xong. Bài đó cũng đo được: ở PostgreSQL, `INSERT ... ON CONFLICT DO NOTHING` thứ hai **chờ** transaction đang giữ cùng key commit hoặc rollback rồi mới trả kết quả.
+::::
 
 ### 3.6. Retry đúng cách
 
-**Ý chính:** deadlock, lock wait timeout và lỗi serialization là chuyện bình thường, nên ứng dụng phải retry. Nhưng phải retry **cả transaction**: mỗi lần thử là một transaction mới.
+**Ý chính:** deadlock, lock wait timeout, lỗi serialization là bình thường; retry **cả transaction**.
 
 ```java
 @Service
@@ -452,29 +482,32 @@ public class TransferService {
 }
 ```
 
-Spring dịch deadlock MySQL (1213) và lỗi serialization Postgres (SQLState `40001`) thành lớp con của `ConcurrencyFailureException`, nên bắt lớp cha là đủ. `@Retryable` (Spring Retry) cũng được, miễn nằm **bên ngoài** proxy transaction.
-
 :::pitfall[Retry bên trong cùng một transaction sau deadlock là vô nghĩa]{level=senior}
-Nạn nhân deadlock (1213) bị **rollback cả transaction**, không chỉ câu vừa lỗi. Chạy lại riêng câu `UPDATE` sẽ chạy trong một transaction autocommit mới, mất hết thay đổi trước đó, dữ liệu nửa vời. Với Spring, transaction đã bị đánh dấu rollback-only, nên commit cuối ném `UnexpectedRollbackException`.
-
-Quy tắc: vòng retry nằm **ngoài** ranh giới transaction, có giới hạn số lần và backoff ngẫu nhiên. Thao tác bên trong phải chạy lại an toàn: đừng gửi email hay gọi API bên ngoài trong transaction có thể bị retry.
+Deadlock rollback **cả transaction**; vòng retry nằm **ngoài**, có giới hạn và backoff ngẫu nhiên.
 :::
 
-Bài [Code review: hai buổi review mẫu](/posts/code-review-bat-dong-va-review-mau) chỉ ra các lỗi này trong một PR thật: luồng đặt phòng Spring Boot gửi email và phát event ngay trong transaction.
+::::deep[Vì sao retry trong transaction hỏng, và `@Retryable`]
+- Spring dịch deadlock MySQL (1213) và lỗi serialization Postgres (SQLState `40001`) thành lớp con của `ConcurrencyFailureException`, nên bắt lớp cha là đủ. `@Retryable` (Spring Retry) cũng được, miễn nằm **bên ngoài** proxy transaction.
+- Nạn nhân deadlock (1213) bị rollback cả transaction, không chỉ câu vừa lỗi. Chạy lại riêng câu `UPDATE` sẽ chạy trong một transaction autocommit mới, mất hết thay đổi trước đó, dữ liệu nửa vời. Với Spring, transaction đã bị đánh dấu rollback-only, nên commit cuối ném `UnexpectedRollbackException`.
+- Thao tác bên trong phải chạy lại an toàn: đừng gửi email hay gọi API bên ngoài trong transaction có thể bị retry.
+- Bài [Code review: hai buổi review mẫu](/posts/code-review-bat-dong-va-review-mau) chỉ ra các lỗi này trong một PR thật: luồng đặt phòng Spring Boot gửi email và phát event ngay trong transaction.
+::::
 
 ### 3.7. Advisory lock: khoá theo tên
 
-**Ý chính:** khi thứ cần khoá là một "việc" chứ không phải một dòng, database có sẵn advisory lock theo tên. Ví dụ: chỉ một instance chạy job đối soát 2 giờ sáng, chỉ một request tạo báo cáo cho khách 42.
+**Ý chính:** cần khoá một "việc" chứ không phải dòng thì dùng advisory lock theo tên, ví dụ job đối soát 2 giờ sáng.
 
 ::::deep[Advisory lock trong MySQL và PostgreSQL]
+Ví dụ khác: chỉ một request tạo báo cáo cho khách 42.
+
 :::til[Database có sẵn advisory lock để khoá theo tên, không cần bảng]{level=senior}
 - MySQL: `GET_LOCK('report:42', 5)` (chờ tối đa 5 giây, trả 1 nếu lấy được) và `RELEASE_LOCK('report:42')`. Lock gắn với **session/connection**, không với transaction: commit không nhả nó. Với connection pool, quên `RELEASE_LOCK` thì lock sống tới khi connection bị đóng.
 - PostgreSQL: `pg_advisory_xact_lock(key)` tự nhả khi transaction kết thúc, an toàn hơn với pool; `pg_try_advisory_lock` để thử không chờ.
 - ShedLock dùng ý tương tự (bằng một bảng lock) để `@Scheduled` chỉ chạy trên một instance.
 :::
-::::
 
-Khi việc cần khoá không nằm trong transaction DB (gọi API ngoài, job trên nhiều pod), người ta hay nghĩ tới Redis lock. Mục "Khi nào không cần Redis lock" của bài [Review code distributed lock bằng Redis](/posts/redis-distributed-lock-review) so Redis lock với các cơ chế của database: câu lệnh có điều kiện, optimistic lock, `FOR UPDATE`, advisory lock. Mục đó chỉ ra lúc nào mới thật sự cần Redis.
+Khi việc cần khoá không nằm trong transaction DB (gọi API ngoài, job trên nhiều pod), người ta hay nghĩ tới Redis lock. Mục "Khi nào không cần Redis lock" của bài [Review code distributed lock bằng Redis](/posts/redis-distributed-lock-review) so Redis lock với các cơ chế của database: câu lệnh có điều kiện, optimistic lock, `FOR UPDATE`, advisory lock, và chỉ ra lúc nào mới thật sự cần Redis.
+::::
 
 ## Bài tập
 
@@ -528,11 +561,12 @@ COMMIT;
 
 ## Ghi nhớ
 
-- Giải thích được vì sao MySQL REPEATABLE READ vẫn mất cập nhật, còn PostgreSQL RR thì báo lỗi.
-- Kể được bốn cách sửa lost update và biết khi nào chọn optimistic, khi nào pessimistic.
-- Giải thích được write skew và hai cách biến nó thành xung đột trên cùng một dòng.
-- Biết vì sao `FOR UPDATE` trên dòng chưa tồn tại gây deadlock, và cái gì thay thế nó.
-- Viết được vòng retry đặt đúng chỗ: ngoài transaction, có giới hạn, có backoff.
+- [ ] Giải thích vì sao MySQL REPEATABLE READ vẫn mất cập nhật, còn PostgreSQL RR thì báo lỗi.
+- [ ] Kể được bốn cách sửa lost update; biết khi nào optimistic, khi nào pessimistic.
+- [ ] Giải thích write skew và hai cách biến nó thành xung đột trên cùng một dòng.
+- [ ] Biết `UPDATE` thiếu index khoá cả bảng, và gap lock gây deadlock ở RR.
+- [ ] Biết vì sao `FOR UPDATE` trên dòng chưa tồn tại gây deadlock, và unique constraint thay thế nó.
+- [ ] Viết vòng retry đúng chỗ: ngoài transaction, có giới hạn, có backoff.
 
 ## Từ vựng tiếng Anh
 

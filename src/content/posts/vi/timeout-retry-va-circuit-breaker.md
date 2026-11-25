@@ -1,6 +1,6 @@
 ---
 title: "Timeout, retry, circuit breaker và bulkhead khi gọi bên thứ ba"
-description: "Giữ cho một bên thứ ba chậm hoặc chết không kéo sập hệ thống: ba loại timeout, retry an toàn với idempotency key, backoff và jitter, retry storm, circuit breaker, bulkhead, fallback theo nghiệp vụ và cấu hình Resilience4j trong Spring Boot 3."
+description: "Giữ cho một bên thứ ba chậm hoặc chết không kéo sập hệ thống: ba loại timeout, retry an toàn với idempotency key, backoff và jitter, retry storm, circuit breaker, bulkhead, fallback theo nghiệp vụ và Resilience4j trong Spring Boot 3."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -11,18 +11,18 @@ tags: [timeout, retry-backoff, circuit-breaker, bulkhead, resilience4j]
 
 > Cụm bài **Tích hợp bên thứ ba**: [1. Chọn nhà cung cấp, webhook và anti-corruption layer](/posts/tich-hop-api-ben-thu-ba) · **2. Timeout, retry, circuit breaker và bulkhead**
 
-Một bên thứ ba chậm đi mười lần trong giờ cao điểm là đủ làm sập một hệ thống không phòng bị: thread bị giữ, retry ở mọi tầng nhân tải lên, và cả những API không liên quan cũng ngừng phục vụ. Bài này là phần "phòng thủ" khi gọi ra ngoài: timeout, retry, circuit breaker, bulkhead và fallback, mỗi thứ giải quyết gì và cấu hình thế nào trong Spring Boot 3. Phần chọn nhà cung cấp, kiểu tích hợp và webhook nằm ở [phần 1](/posts/tich-hop-api-ben-thu-ba).
+Một bên thứ ba chậm đi mười lần giờ cao điểm là đủ sập hệ thống không phòng bị: thread bị giữ, retry ở mọi tầng nhân tải lên. Bài này là phần "phòng thủ" khi gọi ra ngoài: timeout, retry, circuit breaker, bulkhead, fallback và cấu hình trong Spring Boot 3. Chọn nhà cung cấp và webhook ở [phần 1](/posts/tich-hop-api-ben-thu-ba).
 
 :::summary
-- Mọi lời gọi ra ngoài cần ba timeout: connect (1–2 giây), read (theo p99 của bên kia) và deadline tổng gồm cả retry.
+- Ba timeout: connect (1–2 giây), read (theo p99 bên kia), deadline tổng gồm cả retry.
 - Client HTTP mặc định của Java (`HttpURLConnection`, `RestTemplate` không cấu hình) chờ vô hạn.
-- Chỉ retry lỗi thoáng qua (timeout, 429, 502–504), và chỉ retry thao tác ghi khi có idempotency key.
-- Retry dùng exponential backoff có giới hạn trên cộng jitter, để client không retry cùng lúc.
-- Bẫy số 1: retry ở nhiều tầng nhân tải (3 × 3 × 3 = 27). Chỉ retry ở **một** tầng.
-- Circuit breaker: lỗi vượt ngưỡng thì từ chối ngay (fail fast), sau đó thử lại vài lời gọi. Bulkhead: giới hạn số lời gọi đồng thời cho từng bên thứ ba.
-- Fallback chọn theo nghiệp vụ: thanh toán thì trả lỗi, tỉ giá thì dữ liệu cũ, SMS thì nhà cung cấp dự phòng.
+- Chỉ retry lỗi thoáng qua (timeout, 429, 502–504); thao tác ghi cần idempotency key.
+- Exponential backoff có giới hạn trên cộng jitter, để client không retry cùng lúc.
+- Bẫy số 1: retry nhiều tầng nhân tải (3 × 3 × 3 = 27); chỉ retry ở **một** tầng.
+- Circuit breaker từ chối ngay khi lỗi vượt ngưỡng; bulkhead giới hạn lời gọi đồng thời mỗi bên.
+- Fallback theo nghiệp vụ: thanh toán trả lỗi, tỉ giá dùng dữ liệu cũ, SMS đổi nhà cung cấp.
 
-**Hình dung:** cầu dao điện trong nhà. Một thiết bị chập thì cầu dao ngắt để cả nhà không cháy, và mỗi phòng có cầu dao riêng (bulkhead) nên một phòng chập không làm cả nhà mất điện.
+**Hình dung:** cầu dao điện: thiết bị chập thì cầu dao ngắt, mỗi phòng có cầu dao riêng (bulkhead) nên một phòng chập không làm cả nhà mất điện.
 :::
 
 ::::sheet
@@ -92,19 +92,13 @@ flowchart TD
 
 ## 1. Timeout: thứ đầu tiên phải có
 
-**Ý chính:** không có timeout thì một lời gọi tới dịch vụ đang treo giữ thread mãi. Pool thread cạn dần và cả service ngừng phục vụ, kể cả API không liên quan.
-
-Tomcat mặc định có 200 thread; bên thứ ba treo thì chúng bị giữ dần tới hết. Cần đặt riêng ba loại timeout:
+**Ý chính:** không có timeout, một dịch vụ treo giữ thread mãi tới khi cả service ngừng phục vụ.
 
 | Timeout | Đo cái gì | Giá trị gợi ý |
 | --- | --- | --- |
-| **Connect timeout** | thiết lập kết nối TCP (và bắt tay TLS) | 1–2 giây: 2 giây không kết nối được thì thường là không được |
-| **Read timeout** (hoặc timeout cả request) | chờ phản hồi | p99 thực tế của bên thứ ba cộng biên độ, không phải "30 giây cho chắc" |
-| **Deadline** (timeout tổng của thao tác) | mọi lần gọi, gồm cả retry | nằm trong cam kết của API mình, ví dụ 3 giây |
-
-Ở tầng TCP, connect timeout, connection refused và connection reset khác nhau thế nào có ở [Mạng máy tính cho backend](/posts/mang-may-tinh-cho-backend-tcp-dns-tls).
-
-Giữa các service nội bộ, gRPC có sẵn deadline lan truyền qua từng hop, nên service phía sau biết còn bao nhiêu thời gian; xem [Giao tiếp đồng bộ: REST, gRPC, HTTP/2](/posts/giao-tiep-dong-bo-rest-grpc-http2).
+| **Connect timeout** | Kết nối TCP và bắt tay TLS | 1–2 giây |
+| **Read timeout** | Chờ phản hồi | p99 thực tế của bên kia + biên độ |
+| **Deadline** | Mọi lần gọi, gồm retry | Trong cam kết API của mình, ví dụ 3 giây |
 
 ```java
 HttpClient http = HttpClient.newBuilder()
@@ -119,9 +113,21 @@ HttpRequest charge = HttpRequest.newBuilder(URI.create(base + "/charge"))
 // Gọi endpoint chậm 3 giây với timeout 500 ms: HttpTimeoutException sau khoảng 501 ms (đã chạy thử, JDK 21)
 ```
 
-Timeout trên chuỗi `CompletableFuture` (`orTimeout`) chỉ hoàn thành future, còn lời gọi bên dưới vẫn chạy tiếp, nên timeout thật phải đặt ở client như trên; xem [bài CompletableFuture](/posts/completablefuture-va-lap-trinh-bat-dong-bo).
+:::pitfall[Client HTTP mặc định của Java chờ vô hạn]{level=mid}
+`HttpURLConnection` và `SimpleClientHttpRequestFactory` (mặc định của `RestTemplate`) có timeout bằng 0, tức không bao giờ hết hạn; `java.net.http.HttpClient` cũng vậy nếu không gọi `.timeout(...)`.
 
-Với Spring 6.1+ và `RestClient`, truyền timeout qua request factory (phác thảo, chưa chạy):
+Mọi client gọi ra ngoài phải đặt connect và read timeout rõ ràng, có test với server giả lập chậm.
+:::
+
+::::deep[Timeout ở tầng mạng, gRPC, CompletableFuture và RestClient]
+- Tomcat mặc định có 200 thread; bên thứ ba treo thì chúng bị giữ dần tới hết, kể cả API không liên quan cũng ngừng.
+- Connect: 2 giây không kết nối được thì thường là không được. Read: theo p99, không phải "30 giây cho chắc".
+- Connect timeout, connection refused và connection reset khác nhau ở tầng TCP: [Mạng máy tính cho backend](/posts/mang-may-tinh-cho-backend-tcp-dns-tls).
+- Giữa service nội bộ, gRPC có deadline lan truyền qua từng hop, nên service phía sau biết còn bao nhiêu thời gian: [Giao tiếp đồng bộ: REST, gRPC, HTTP/2](/posts/giao-tiep-dong-bo-rest-grpc-http2).
+- `orTimeout` trên `CompletableFuture` chỉ hoàn thành future, lời gọi bên dưới vẫn chạy; timeout thật đặt ở client ([bài CompletableFuture](/posts/completablefuture-va-lap-trinh-bat-dong-bo)).
+- `SimpleClientHttpRequestFactory` là factory mặc định của `RestTemplate` khi không có thư viện HTTP khác. Nhiều SDK của nhà cung cấp bọc các client này và không đặt gì; review timeout như một phần của tích hợp.
+
+Spring 6.1+ với `RestClient`, truyền timeout qua request factory (phác thảo, chưa chạy):
 
 ```java
 @Bean
@@ -132,24 +138,17 @@ RestClient paymentClient(RestClient.Builder builder) {
     return builder.baseUrl("https://pay.example.com").requestFactory(factory).build();
 }
 ```
-
-:::pitfall[Client HTTP mặc định của Java chờ vô hạn]{level=mid}
-`HttpURLConnection` và `SimpleClientHttpRequestFactory` (factory mặc định của `RestTemplate` khi không có thư viện HTTP khác) có connect và read timeout bằng 0, tức không bao giờ hết hạn. `java.net.http.HttpClient` cũng không có timeout cho request nếu không gọi `.timeout(...)`. Nhiều SDK của nhà cung cấp bọc các client này và không đặt gì.
-
-Mọi client gọi ra ngoài phải đặt connect và read timeout rõ ràng, review như một phần của tích hợp, và có test gọi một server giả lập chậm để chứng minh lời gọi bị cắt đúng hạn.
-:::
+::::
 
 ## 2. Retry: chỉ khi an toàn, có backoff và jitter
 
-**Ý chính:** retry cứu được lỗi thoáng qua nhưng cũng biến sự cố nhỏ thành lớn. Chỉ retry khi lỗi đáng retry, gửi lại an toàn, và có chờ giãn cách.
+**Ý chính:** retry cứu lỗi thoáng qua nhưng cũng biến sự cố nhỏ thành lớn.
 
-Lỗi thoáng qua là lỗi tự hết sau ít giây (mạng chập, 503 khi bên kia deploy). Ba câu hỏi trước khi retry:
-
-1. **Lỗi này có đáng retry không?** Có: timeout, lỗi kết nối, 429, 502, 503, 504. Không: 400, 401, 403, 404, 422 (gửi lại y nguyên vẫn sai). 500 thì tuỳ, vì nhiều API trả 500 cho lỗi dữ liệu. Với 429, chờ theo header `Retry-After` nếu có; phía server sinh ra 429 thế nào ở [Rate limiting: năm thuật toán và token bucket trên Redis](/posts/rate-limiting-thuat-toan-va-redis).
-2. **Gửi lại có an toàn không?** GET thì an toàn. POST tạo giao dịch chỉ an toàn khi bên kia hỗ trợ **idempotency key**: cùng key thì họ trả lại kết quả cũ thay vì tạo giao dịch thứ hai. Không có key thì timeout của lệnh chuyển tiền là trạng thái "không biết": hỏi trạng thái trước khi gửi lại. Cách thiết kế key có ở [bài idempotency](/posts/idempotency-trong-he-thong-phan-tan).
-3. **Chờ bao lâu giữa các lần?** **Exponential backoff** (thời gian chờ nhân đôi sau mỗi lần, tới một mức tối đa), cộng **jitter** (chọn ngẫu nhiên thời gian chờ) để hàng nghìn client không retry cùng một lúc.
-
-Ngược lại, phía mình nên deploy sao cho người gọi không thấy 503: readiness, graceful shutdown và rolling update ở [Chiến lược deploy](/posts/chien-luoc-deploy-rolling-blue-green-canary).
+| Câu hỏi trước khi retry | Trả lời |
+| --- | --- |
+| Lỗi có đáng retry? | Có: timeout, lỗi kết nối, 429, 502, 503, 504. Không: 400, 401, 403, 404, 422. 500 thì tuỳ |
+| Gửi lại có an toàn? | GET an toàn; POST chỉ khi có **idempotency key** ([bài idempotency](/posts/idempotency-trong-he-thong-phan-tan)). Không có key: hỏi trạng thái trước |
+| Chờ bao lâu? | **Exponential backoff** có giới hạn trên + **jitter** ngẫu nhiên |
 
 ```java
 static Result callWithRetry(HttpClient http, HttpRequest req, int maxAttempts,
@@ -168,27 +167,20 @@ static Result callWithRetry(HttpClient http, HttpRequest req, int maxAttempts,
 }
 ```
 
-::::deep[Kết quả chạy thử vòng retry và những gì production cần thêm]
-Code Java trong bài (retry có jitter, circuit breaker tối giản) đã chạy thử với JDK 21 trên một server giả lập bằng `com.sun.net.httpserver`.
-
-Server giả lập trả 503 cho hai lần đầu:
-
-- Lần 1 lỗi, ngủ 60 ms (tối đa 100).
-- Lần 2 lỗi, ngủ 133 ms (tối đa 200).
-- Lần 3 thành công. Server nhận đúng một idempotency key cho cả ba lần.
-
-Đây là bản tối giản để thấy cơ chế. Trong production thêm: tôn trọng header `Retry-After` của 429/503, deadline tổng, và metric số lần retry.
-::::
-
 :::pitfall[Retry ở nhiều tầng nhân số request lên theo cấp số nhân]{level=senior}
-Gateway retry 3 lần, service A retry 3 lần khi gọi B, B retry 3 lần khi gọi nhà cung cấp. Nhà cung cấp chậm thì một request của người dùng thành 27 request tới họ, đúng lúc họ quá tải: "retry storm" (bão retry).
-
-Quy tắc: chỉ retry ở **một** tầng, thường là tầng gần bên thứ ba nhất; tầng trên trả lỗi nhanh. Thêm **retry budget** (ví dụ retry không vượt 10% số request thành công trong cửa sổ gần nhất) và circuit breaker để ngừng retry khi bên kia rõ ràng đang chết. Muốn thấy retry storm trước khi nó xảy ra thật thì chạy stress test ([Performance test](/posts/performance-test-load-stress-soak)).
+Gateway, service A, service B mỗi tầng retry 3 lần: một request thành 27 request đúng lúc nhà cung cấp quá tải. Chỉ retry ở **một** tầng, gần bên thứ ba nhất.
 :::
 
-Retry ngay trong request hay đẩy vào queue tuỳ người dùng có cần kết quả ngay không.
+::::deep[Chi tiết retry: lỗi thoáng qua, retry budget và kết quả chạy thử]
+- Lỗi thoáng qua tự hết sau ít giây (mạng chập, 503 khi bên kia deploy). 400–422 gửi lại y nguyên vẫn sai; 500 tuỳ vì nhiều API trả 500 cho lỗi dữ liệu.
+- 429: chờ theo header `Retry-After` nếu có; phía server sinh 429 thế nào ở [Rate limiting: năm thuật toán và token bucket trên Redis](/posts/rate-limiting-thuat-toan-va-redis).
+- Idempotency key: cùng key thì bên kia trả kết quả cũ thay vì tạo giao dịch thứ hai. Không có key, timeout của lệnh chuyển tiền là trạng thái "không biết".
+- Backoff nhân đôi thời gian chờ sau mỗi lần; jitter để hàng nghìn client không retry cùng một lúc.
+- Phía mình deploy sao cho người gọi không thấy 503: readiness, graceful shutdown, rolling update ở [Chiến lược deploy](/posts/chien-luoc-deploy-rolling-blue-green-canary).
+- Retry storm (bão retry): tầng trên trả lỗi nhanh. Thêm **retry budget** (ví dụ retry không vượt 10% số request thành công trong cửa sổ gần nhất) và circuit breaker để ngừng khi bên kia rõ ràng đang chết. Thấy retry storm trước bằng stress test ([Performance test](/posts/performance-test-load-stress-soak)).
+- Chạy thử (JDK 21, server giả lập bằng `com.sun.net.httpserver`, trả 503 hai lần đầu): lần 1 lỗi ngủ 60 ms (tối đa 100), lần 2 lỗi ngủ 133 ms (tối đa 200), lần 3 thành công; server nhận đúng một idempotency key cho cả ba lần. Code circuit breaker tối giản cũng chạy thử như vậy.
+- Production thêm: tôn trọng `Retry-After` của 429/503, deadline tổng, metric số lần retry.
 
-::::deep[Retry đồng bộ hay đẩy vào queue]
 :::tradeoff[Retry đồng bộ trong request hay đẩy vào queue để thử lại sau]{level=senior}
 - **Retry đồng bộ** (người dùng đang chờ): đơn giản, người dùng nhận kết quả cuối ngay. Nhưng mỗi lần chờ cộng vào latency, nên chỉ chịu được 1–2 lần retry ngắn trong deadline vài giây.
 - **Đẩy vào queue** (người dùng nhận "đã tiếp nhận"): retry được lâu theo lịch dài (phút, giờ), có dead letter cho lần thất bại cuối, tải dồn không chạm request của người dùng. Đổi lại cần trạng thái trung gian, cách báo kết quả sau (webhook của mình, email, polling) và idempotency phía worker.
@@ -199,15 +191,13 @@ Quy tắc: thao tác cần kết quả ngay (thanh toán, kiểm tra tồn kho) 
 
 ## 3. Circuit breaker và bulkhead
 
-**Ý chính:** khi bên thứ ba đã chết, circuit breaker ngừng gọi họ và từ chối ngay (fail fast) thay vì chờ timeout. Bulkhead giới hạn số lời gọi đồng thời tới từng bên, để một bên chậm không ăn hết tài nguyên chung.
+**Ý chính:** breaker ngừng gọi bên đã chết (fail fast); bulkhead giới hạn lời gọi đồng thời mỗi bên.
 
-Retry vào dịch vụ đã chết chỉ giữ thêm thread và làm bên kia khó hồi phục vì vẫn bị gọi dồn. **Circuit breaker** theo dõi tỉ lệ lỗi qua ba trạng thái:
-
-- **CLOSED** (đóng mạch): cho gọi bình thường và đếm lỗi.
-- **OPEN** (mở mạch): lỗi vượt ngưỡng thì từ chối ngay mọi lời gọi trong một khoảng thời gian.
-- **HALF_OPEN** (nửa mở): hết thời gian chờ thì cho vài lời gọi thử; thành công thì đóng lại, thất bại thì mở tiếp.
-
-Trong microservices, mọi lời gọi giữa service đều là "bên thứ ba" theo nghĩa này: một service chậm giữ thread của cả chuỗi phía trên, xem [Microservices: khi nào tách và tìm ranh giới service](/posts/microservices-ranh-gioi-service). Khi chuỗi đó đã sập trên production, thứ tự xử lý (giảm thiệt hại trước, rồi metric, log, trace) có ở [bài xử lý sự cố và postmortem](/posts/xu-ly-su-co-va-postmortem).
+| Trạng thái | Hành vi |
+| --- | --- |
+| **CLOSED** | Gọi bình thường, đếm lỗi |
+| **OPEN** | Lỗi vượt ngưỡng: từ chối ngay trong một khoảng thời gian |
+| **HALF_OPEN** | Hết thời gian chờ: vài lời gọi thử; thành công thì đóng, thất bại thì mở lại |
 
 ```mermaid
 stateDiagram-v2
@@ -218,7 +208,24 @@ stateDiagram-v2
     HALF_OPEN --> OPEN: lời gọi thử thất bại
 ```
 
-::::deep[Circuit breaker tối giản bằng Java (đã chạy thử)]
+**Bulkhead** (semaphore hoặc pool riêng): SMS chậm chỉ chiếm tối đa 20 thread, không kéo theo thanh toán. Virtual thread (Java 21) vẫn cần bulkhead để bảo vệ connection pool, bộ nhớ và chính bên thứ ba.
+
+:::tradeoff[Fallback khi bên thứ ba lỗi: trả lỗi, dùng dữ liệu cũ, chuyển nhà cung cấp hay đưa vào hàng đợi]{level=senior}
+| Fallback | Hợp với | Cần thêm |
+| --- | --- | --- |
+| **Trả lỗi nhanh** (503 kèm thông báo rõ) | thanh toán | |
+| **Dữ liệu cũ** từ cache | tỉ giá, phí vận chuyển ước tính | hiện thời điểm cập nhật |
+| **Nhà cung cấp dự phòng** | SMS, email | cùng interface, theo dõi chi phí |
+| **Xử lý sau** qua queue | xuất hoá đơn, đẩy đơn vận chuyển | trạng thái "đang xử lý", báo kết quả sau |
+
+Fallback sai còn tệ hơn không có: hiện "thanh toán thành công" khi cổng timeout là đơn chưa thu tiền.
+:::
+
+::::deep[Circuit breaker tối giản bằng Java (đã chạy thử) và bối cảnh]
+Retry vào dịch vụ đã chết chỉ giữ thêm thread và làm bên kia khó hồi phục vì vẫn bị gọi dồn. Trong microservices, mọi lời gọi giữa service đều là "bên thứ ba" theo nghĩa này: [Microservices: khi nào tách và tìm ranh giới service](/posts/microservices-ranh-gioi-service). Khi chuỗi đã sập trên production, thứ tự xử lý (giảm thiệt hại trước, rồi metric, log, trace) ở [bài xử lý sự cố và postmortem](/posts/xu-ly-su-co-va-postmortem).
+
+Bulkhead nghĩa là vách ngăn, như các khoang kín trên tàu. Pool connection DB và pool của HTTP client (Apache HttpClient mặc định 5 connection mỗi host) ở [Connection pool và HikariCP](/posts/connection-pool-hikaricp). Thanh toán trả lỗi vì đoán bừa nguy hiểm hơn từ chối; không có fallback chung.
+
 ```java
 static final class Breaker {
     enum State { CLOSED, OPEN, HALF_OPEN }
@@ -240,12 +247,8 @@ static final class Breaker {
 ```
 ::::
 
-**Bulkhead** (vách ngăn, như các khoang kín trên tàu) giới hạn số lời gọi đồng thời tới từng bên thứ ba, bằng semaphore hoặc pool riêng. Nhà cung cấp SMS chậm chỉ chiếm tối đa 20 thread, không kéo theo luồng thanh toán. Với virtual thread (Java 21), thread không còn khan hiếm, nhưng bulkhead vẫn bảo vệ connection pool, bộ nhớ và chính bên thứ ba. Pool connection DB và pool của HTTP client (Apache HttpClient mặc định 5 connection mỗi host) mà bulkhead bảo vệ có ở [Connection pool và HikariCP](/posts/connection-pool-hikaricp).
-
-Trong Spring Boot 3, dùng Resilience4j thay vì tự viết.
-
 ::::deep[Cấu hình Resilience4j trong Spring Boot 3 và thứ tự các lớp bọc]
-Cấu hình dưới đây là phác thảo, chưa chạy.
+Trong Spring Boot 3, dùng Resilience4j thay vì tự viết. Cấu hình dưới đây là phác thảo, chưa chạy.
 
 ```yaml
 resilience4j:
@@ -287,19 +290,6 @@ Hệ quả: breaker đếm mỗi lần retry như một lời gọi. Khi mạch 
 :::
 ::::
 
-:::tradeoff[Fallback khi bên thứ ba lỗi: trả lỗi, dùng dữ liệu cũ, chuyển nhà cung cấp hay đưa vào hàng đợi]{level=senior}
-Không có fallback chung; chọn theo nghiệp vụ.
-
-| Fallback | Hợp với | Cần thêm |
-| --- | --- | --- |
-| **Trả lỗi nhanh** (503 kèm thông báo rõ) | thanh toán, nơi đoán bừa nguy hiểm hơn từ chối | |
-| **Dữ liệu cũ** từ cache | tỉ giá, phí vận chuyển ước tính | hiện kèm thời điểm cập nhật |
-| **Nhà cung cấp dự phòng** | SMS, email | cùng interface, theo dõi chi phí |
-| **Nhận và xử lý sau** qua queue | xuất hoá đơn, đẩy đơn vận chuyển | trạng thái "đang xử lý", cách báo kết quả sau |
-
-Fallback sai chỗ còn tệ hơn không có: hiện "thanh toán thành công" khi cổng timeout là tạo ra đơn chưa thu tiền.
-:::
-
 ## Bài tập
 
 ### Bài 1: Review một client gọi nhà cung cấp SMS
@@ -316,11 +306,12 @@ Một service gửi OTP dùng `new RestTemplate()` không cấu hình; khi gọi
 
 ## Ghi nhớ
 
-- Kể được ba loại timeout, mỗi loại đặt theo gì, và vì sao client mặc định của Java nguy hiểm.
-- Biết lỗi nào retry, lỗi nào không, và khi nào gửi lại một POST là an toàn.
-- Giải thích được vì sao cần jitter và vì sao retry ở nhiều tầng gây retry storm.
-- Vẽ được ba trạng thái của circuit breaker và nói được bulkhead bảo vệ cái gì khi đã có virtual thread.
-- Chọn được fallback cho thanh toán, tỉ giá, SMS và xuất hoá đơn.
+- [ ] Ba loại timeout, mỗi loại đặt theo gì; client mặc định của Java chờ vô hạn.
+- [ ] Lỗi nào retry, lỗi nào không; POST chỉ gửi lại khi có idempotency key.
+- [ ] Vì sao cần jitter; retry nhiều tầng gây retry storm.
+- [ ] Ba trạng thái circuit breaker: CLOSED, OPEN, HALF_OPEN.
+- [ ] Bulkhead vẫn cần khi có virtual thread.
+- [ ] Fallback cho thanh toán, tỉ giá, SMS, xuất hoá đơn.
 
 ## Từ vựng tiếng Anh
 
