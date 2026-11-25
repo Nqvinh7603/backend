@@ -1,6 +1,6 @@
 ---
 title: "Message broker: 4 bài toán của request-response và cách chọn broker"
-description: "Vì sao cần message broker: bốn bài toán mà gọi đồng bộ không giải được (gửi nhiều nơi, phụ thuộc lẫn nhau, thêm consumer mới, traffic tăng đột biến), cái giá phải trả, event khác response thế nào, và cách chọn giữa database-as-queue, Redis, RabbitMQ, NATS, Pulsar và Kafka."
+description: "Vì sao cần message broker: bốn bài toán gọi đồng bộ không giải được, cái giá phải trả, event khác response thế nào, và cách chọn giữa database-as-queue, Redis, RabbitMQ, NATS, Pulsar và Kafka."
 date: 2026-11-18
 area: system-design
 level: mid
@@ -11,14 +11,14 @@ tags: [message-broker, async-messaging, pub-sub, load-leveling, skip-locked, rab
 
 > Cụm bài **Kafka và message broker**: **1. Message broker: 4 bài toán của request-response và cách chọn broker** · [2. Vì sao Kafka nhanh và bền: log, zero-copy, batching, replication](/posts/kafka-vi-sao-nhanh-va-ben) · [3. Cấu hình Kafka theo mục tiêu: throughput, latency, durability, availability](/posts/cau-hinh-kafka-theo-muc-tieu)
 
-Gọi HTTP đồng bộ đủ dùng rất lâu, cho tới khi một đơn hàng phải báo cho năm hệ thống, một service chết kéo theo cả chuỗi, hoặc một đợt khuyến mãi làm database sập. Bài này chỉ ra bốn bài toán mà message broker giải được, cái giá phải trả, và cách chọn broker theo đúng thứ tự. Nên đọc trước: [Web và REST API](/posts/web-va-rest-api) (mô hình request-response) và phần `SKIP LOCKED` trong [Transaction, isolation level và locking](/posts/transaction-isolation-locking).
+Gọi HTTP đồng bộ đủ dùng cho tới khi một đơn hàng phải báo cho năm hệ thống, một service chết kéo cả chuỗi, hoặc một đợt khuyến mãi làm database sập. Bài này nói bốn bài toán broker giải được, cái giá, và cách chọn broker theo đúng thứ tự. Nên đọc trước: [Web và REST API](/posts/web-va-rest-api) và phần `SKIP LOCKED` trong [Transaction, isolation level và locking](/posts/transaction-isolation-locking).
 
 :::summary
-- Request-response: latency là **tổng** các lần gọi, độ sẵn sàng là **tích**. Ba service 99,9% thì chuỗi còn ~99,7%.
-- Broker giải bốn bài toán: chờ nhau (bất đồng bộ), chết theo nhau (decoupling), thêm bên nhận (fan-out), traffic đột biến (dàn đều tải).
-- Cái giá: eventual consistency, message trùng (consumer phải idempotent), thứ tự chỉ trong một partition, debug khó, thêm hệ thống phải vận hành.
-- Chọn broker theo thứ tự: **delivery guarantee → chức năng → hiệu năng → mở rộng → hệ sinh thái**. Chỉ hiệu năng là mua thêm được.
-- Bẫy số 1: `save()` rồi `send()` là dual write, hai bên có thể lệch nhau. Dùng transactional outbox.
+- Request-response: latency là **tổng** các lần gọi, độ sẵn sàng là **tích**: ba service 99,9% còn ~99,7%.
+- Broker giải bốn bài toán: chờ nhau, chết theo nhau, thêm bên nhận, traffic đột biến.
+- Cái giá: eventual consistency, message trùng (consumer idempotent), thứ tự chỉ trong partition, debug khó.
+- Chọn broker: **delivery guarantee → chức năng → hiệu năng → mở rộng → hệ sinh thái**; chỉ hiệu năng mua thêm được.
+- Bẫy số 1: `save()` rồi `send()` là dual write, hai bên có thể lệch; dùng transactional outbox.
 
 **Hình dung:** gọi đồng bộ là gọi điện thoại, cả hai phải rảnh cùng lúc; broker là bưu điện, người gửi bỏ thư rồi đi, người nhận lấy khi sẵn sàng.
 :::
@@ -125,11 +125,7 @@ Bật lại với group mới `notification-v2` và `auto-offset-reset=latest`: 
 
 ## 1. Request-response: đồng bộ, chặn và gắn chặt
 
-**Ý chính:** bên gọi gửi request rồi **đứng chờ** response, nên nó chậm theo và chết theo mọi service nó gọi.
-
-- **Đồng bộ (synchronous)**: kết quả phải có ngay trong lúc gọi.
-- **Chặn (blocking)**: thread của bên gọi bị giữ suốt thời gian chờ, kể cả khi chờ mạng.
-- **Gắn chặt (coupling)**: bên gọi phải biết địa chỉ, API, và phải sống cùng lúc với bên được gọi.
+**Ý chính:** bên gọi **đứng chờ** response, nên chậm theo và chết theo mọi service nó gọi.
 
 ```mermaid
 sequenceDiagram
@@ -150,49 +146,49 @@ sequenceDiagram
   C--)A: kết quả (khi có)
 ```
 
-Thời gian của luồng đồng bộ là **tổng** thời gian các lần gọi. Xác suất thành công là **tích** xác suất của từng service: ba service 99,9% thì chuỗi còn khoảng 99,7%.
+Thời gian là **tổng** các lần gọi, xác suất thành công là **tích**: ba service 99,9% thì chuỗi còn ~99,7%.
 
-Khi một mắt xích là bên thứ ba ngoài tầm kiểm soát (cổng thanh toán, nhà mạng SMS), lời gọi đồng bộ cần tối thiểu timeout, retry và circuit breaker. Xem [bài timeout, retry và circuit breaker](/posts/timeout-retry-va-circuit-breaker).
+::::deep[Đồng bộ, chặn, gắn chặt]
+| Tính chất | Nghĩa là |
+| --- | --- |
+| Đồng bộ (synchronous) | Kết quả phải có ngay trong lúc gọi |
+| Chặn (blocking) | Thread bên gọi bị giữ suốt lúc chờ, kể cả chờ mạng |
+| Gắn chặt (coupling) | Phải biết địa chỉ, API, và sống cùng lúc với bên được gọi |
+
+Khi một mắt xích là bên thứ ba ngoài tầm kiểm soát (cổng thanh toán, nhà mạng SMS), lời gọi đồng bộ cần tối thiểu timeout, retry và circuit breaker: [timeout, retry và circuit breaker](/posts/timeout-retry-va-circuit-breaker).
+::::
 
 ## 2. Bài toán 01: gửi cùng một thông điệp tới nhiều service
 
-**Ý chính:** bên gửi chỉ gửi **một lần** tới broker rồi đi tiếp; broker lo chuyển tới từng bên nhận.
+**Ý chính:** gửi **một lần** tới broker rồi đi tiếp; broker lo chuyển tới từng bên nhận.
 
-**Bối cảnh.** Khi một đơn hàng được tạo, service Order phải báo cho Inventory, Notification và Analytics. Với request-response, Order gọi ba lần, chờ ba lần, và xử lý ba kiểu lỗi.
+Order phải báo Inventory, Notification, Analytics: gọi ba lần, chờ ba lần. Broker chuyển thay bằng **push** (RabbitMQ) hoặc **pull** (Kafka).
 
-**Giải pháp.** Broker chuyển thông điệp tới B, C, D theo một trong hai cơ chế:
-
-- **Push**: broker đẩy tới consumer (RabbitMQ).
-- **Pull**: consumer tự kéo về (Kafka).
-
-**Lợi ích 1: giao tiếp bất đồng bộ.** Latency của API tạo đơn chỉ còn là thời gian ghi vào broker (vài ms), không phụ thuộc service chậm nhất phía sau.
+**Lợi ích 1: bất đồng bộ.** API tạo đơn chỉ chờ ghi vào broker (vài ms).
 
 ## 3. Bài toán 02: phải biết nhau, và chết theo nhau
 
-**Ý chính:** producer và consumer chỉ biết địa chỉ broker, không biết nhau, nên một bên chết không kéo bên kia theo.
+**Ý chính:** producer và consumer chỉ biết broker, không biết nhau, nên một bên chết không kéo bên kia.
 
-**Bối cảnh.** A phải biết địa chỉ của B, C, D. Khi B lỗi hoặc chậm, thread của A bị giữ, connection pool cạn, timeout lan ngược lên client. Đây là **cascading failure** (lỗi lan dây chuyền).
+B chậm thì thread A bị giữ, pool cạn, timeout lan lên client: **cascading failure**. Với broker, **producer** publish vào **topic**, **consumer** subscribe.
 
-**Giải pháp.** Tách vai trò:
-
-- **Producer** chỉ publish message vào một **topic** (hoặc exchange/queue tuỳ broker).
-- **Consumer** subscribe topic và xử lý message.
-
-**Lợi ích 2: decoupling và cô lập lỗi.** Consumer chết thì message nằm chờ trong broker; khi sống lại, nó đọc tiếp từ chỗ dừng. Producer chết thì consumer chỉ đơn giản là không có việc.
+**Lợi ích 2: decoupling.** Consumer chết thì message nằm chờ, sống lại đọc tiếp từ chỗ dừng.
 
 :::pitfall[Decoupling về địa chỉ không phải decoupling về dữ liệu]{level=senior}
-Hai bên không gọi nhau nhưng vẫn dùng chung **định dạng message**. Đổi tên một field hay đổi kiểu `amount` từ số nguyên sang chuỗi làm vỡ mọi consumer, và lỗi chỉ lộ ra khi message đã nằm trong topic.
-
-Coi schema message là một API: versioning, chỉ thay đổi tương thích (thêm field có default), và dùng schema registry (Avro, Protobuf, JSON Schema) để chặn thay đổi phá vỡ ngay từ producer.
+Đổi kiểu `amount` từ số sang chuỗi làm vỡ mọi consumer. Coi schema là API: chỉ thay đổi tương thích, dùng schema registry (Avro, Protobuf, JSON Schema).
 :::
+
+::::deep[Push, pull và schema message]
+- Order gọi trực tiếp thì phải xử lý ba kiểu lỗi. Push: broker đẩy tới consumer; pull: consumer tự kéo về. Latency API không phụ thuộc service chậm nhất phía sau.
+- Gọi trực tiếp thì A phải biết địa chỉ B, C, D. Producer có thể publish vào topic, hoặc exchange/queue tuỳ broker. Producer chết thì consumer chỉ đơn giản là không có việc.
+- Đổi tên một field cũng làm vỡ consumer, và lỗi chỉ lộ ra khi message đã nằm trong topic. Schema cần versioning; thay đổi tương thích là thêm field có default; schema registry chặn thay đổi phá vỡ ngay từ producer.
+::::
 
 ## 4. Bài toán 03: thêm service mới mà không sửa service cũ
 
-**Ý chính:** với pub/sub, thêm một bên nhận chỉ là thêm một consumer subscribe topic; producer không đổi một dòng code.
+**Ý chính:** thêm bên nhận chỉ là thêm consumer subscribe topic; producer không đổi dòng nào.
 
-**Bối cảnh.** Team mới làm tính năng điểm thưởng (service E) cần biết mỗi đơn hàng. Với request-response, team Order phải thêm một lời gọi, deploy lại, và chịu thêm một điểm lỗi. Muốn cân tải giữa nhiều instance của E thì A phải tự làm load balancing, việc không thuộc về A.
-
-**Giải pháp: pub/sub và fan-out.** A publish event vào topic X. Ai cần thì subscribe X.
+Service điểm thưởng E cần biết mỗi đơn: gọi trực tiếp thì team Order phải sửa và deploy lại.
 
 ```mermaid
 flowchart LR
@@ -203,27 +199,27 @@ flowchart LR
   X -.->|subscribe mới, không sửa A| E[Loyalty]
 ```
 
-**Lợi ích 3: khả năng mở rộng.** Mỗi nhóm consumer nhận đủ mọi message (fan-out). Bên trong một nhóm, broker chia message cho các instance (load balancing).
-
-- **Kafka**: đó là **consumer group**, mỗi partition chỉ giao cho một consumer trong group.
-- **RabbitMQ**: nhiều consumer cùng đọc một queue (competing consumers); fan-out dùng exchange gắn nhiều queue.
+**Lợi ích 3: mở rộng.** Mỗi nhóm consumer nhận đủ mọi message (fan-out); trong nhóm, broker chia cho các instance.
 
 :::tradeoff[Pub/sub fan-out hay gọi trực tiếp cho từng service]{level=mid}
-- **Gọi trực tiếp (HTTP/gRPC)**: dễ hiểu, dễ debug, có kết quả ngay, lỗi trả về cho người gọi. Nhưng bên gọi phải biết mọi bên nhận, latency cộng dồn, mỗi bên nhận mới là một lần sửa code bên gọi.
-- **Pub/sub**: thêm consumer không sửa producer, consumer chậm hay chết không kéo producer theo. Nhưng không ai "trả lời", luồng nghiệp vụ khó theo dõi, dữ liệu giữa các service chỉ nhất quán sau một khoảng (eventual consistency).
-- Gọi trực tiếp khi bên gọi **cần kết quả để đi tiếp** (kiểm tra tồn kho trước khi nhận đơn). Pub/sub khi bên gọi chỉ **thông báo một sự việc đã xảy ra**.
+| | Gọi trực tiếp (HTTP/gRPC) | Pub/sub |
+| --- | --- | --- |
+| Được | Dễ hiểu, dễ debug, có kết quả ngay | Thêm consumer không sửa producer; consumer chết không kéo producer |
+| Mất | Biết mọi bên nhận, latency cộng dồn | Không ai "trả lời", luồng khó theo, eventual consistency |
+| Dùng khi | **Cần kết quả để đi tiếp** (kiểm tồn kho) | Chỉ **báo một sự việc đã xảy ra** |
 :::
+
+::::deep[Consumer group và competing consumers]
+- Gọi trực tiếp còn thêm một điểm lỗi, và muốn cân tải giữa nhiều instance của E thì A phải tự làm load balancing, việc không thuộc về A. Với pub/sub, A publish event vào topic X, ai cần thì subscribe X.
+- **Kafka**: đó là **consumer group**, mỗi partition chỉ giao cho một consumer trong group.
+- **RabbitMQ**: nhiều consumer cùng đọc một queue (competing consumers); fan-out dùng exchange gắn nhiều queue.
+::::
 
 ## 5. Bài toán 04: traffic tăng đột biến làm sập database
 
-**Ý chính:** đặt queue làm bộ đệm trước database: queue hấp thụ đỉnh, worker xả dần theo tốc độ database chịu được, không mất dữ liệu.
+**Ý chính:** đặt queue trước database: queue hấp thụ đỉnh, worker xả dần theo sức DB, không mất dữ liệu.
 
-**Bối cảnh.** Thiết bị IoT hoặc sự kiện hành vi người dùng (click, view) được ghi thẳng vào database. Bình thường 2.000 ghi/giây; giờ cao điểm hay khi chạy chiến dịch marketing lên 30.000 ghi/giây. Database chỉ chịu khoảng 8.000, connection pool cạn rồi sập, kéo theo cả các tính năng không liên quan dùng chung database.
-
-**Hai cách giải:**
-
-1. **Rate limiting**: từ chối bớt request khi vượt ngưỡng. Bảo vệ được database nhưng **mất dữ liệu** hoặc bắt client retry.
-2. **Message queue làm bộ đệm (load levelling)**: thiết bị ghi vào queue, một nhóm worker đọc ra và ghi vào database.
+Event IoT hay click ghi thẳng vào DB: bình thường 2.000 ghi/giây, cao điểm 30.000, DB chịu ~8.000. Rate limiting bảo vệ DB nhưng **mất dữ liệu**; queue làm bộ đệm (load levelling) thì không.
 
 ```mermaid
 flowchart LR
@@ -234,7 +230,7 @@ flowchart LR
   W --> DB[(Database)]
 ```
 
-**Lợi ích 4: độ tin cậy.** Database thấy một đường tải đều thay vì một đỉnh nhọn, giống hồ chứa nước giữ lũ rồi xả từ từ. Worker còn ghi theo batch (500 dòng một `INSERT`), rẻ hơn nhiều so với 500 lần ghi lẻ.
+**Lợi ích 4: độ tin cậy.** DB thấy tải đều như hồ chứa giữ lũ; worker ghi theo batch (500 dòng một `INSERT`), rẻ hơn nhiều so với 500 lần ghi lẻ.
 
 ::::deep[Rate limiting hay queue, và cách tính dung lượng queue cho đợt đỉnh]
 :::tradeoff[Rate limiting hay queue làm bộ đệm khi traffic vượt sức chịu]{level=mid}
@@ -242,12 +238,29 @@ flowchart LR
 - **Queue** phù hợp khi dữ liệu phải được giữ lại và chấp nhận xử lý trễ (event tracking, IoT, log, email). Không mất dữ liệu, nhưng thêm broker phải vận hành, kết quả bị trễ, và queue phải đủ dung lượng cho cả đợt đỉnh.
 - Thường kết hợp cả hai. Tính dung lượng: đỉnh 30.000/giây kéo dài 10 phút, worker xả 8.000/giây, thì queue phải chứa khoảng (30.000 − 8.000) × 600 ≈ 13 triệu message và cần thêm khoảng 27 phút để xả hết.
 :::
+
+Rate limiting còn có thể bắt client retry. Pool cạn rồi DB sập, kéo theo cả các tính năng không liên quan **dùng chung database**. Giờ cao điểm hay chiến dịch marketing là lúc đỉnh hay tới.
 ::::
 
 ## 6. Message broker: định nghĩa, lợi ích và cái giá
 
-**Ý chính:** broker là phần mềm đứng giữa nhận và chuyển message. Nó đổi bốn lợi ích lấy độ phức tạp, độ trễ và chi phí vận hành.
+**Ý chính:** broker đứng giữa nhận và chuyển message, đổi bốn lợi ích lấy độ phức tạp, độ trễ và chi phí vận hành.
 
+| Khi vận hành | Cách sống chung |
+| --- | --- |
+| **Eventual consistency** | Chấp nhận dữ liệu khớp sau một khoảng trễ |
+| **Message trùng** (at-least-once) | Consumer **idempotent**: xử lý lại không đổi kết quả |
+| **Thứ tự** | Chỉ giữ trong một partition, hoặc queue có một consumer |
+| **Debug khó** | Correlation id, distributed tracing |
+| **Poison message** | Dead letter queue (DLQ) |
+
+:::pitfall[Ghi database rồi publish message là dual write, có thể lệch nhau]{level=senior}
+`orderRepository.save(order); kafkaTemplate.send("orders", event);`: commit xong mà publish lỗi thì không ai biết đơn tồn tại; publish trước rồi rollback thì ngược lại.
+
+Chuẩn là **transactional outbox**: ghi event vào bảng `outbox` cùng transaction, relay (như Debezium) đẩy sang broker. Chi tiết: [dual write, exactly-once và thứ tự](/posts/kafka-dual-write-exactly-once-va-thu-tu); xuyên nhiều service cần saga ([distributed transaction](/posts/distributed-transaction-saga-2pc-outbox)).
+:::
+
+::::deep[Outbox, distributed monolith và publish giữa transaction]
 | Lợi ích | Cái giá |
 | --- | --- |
 | Bất đồng bộ, API nhanh hơn | **Độ phức tạp**: thêm một hệ thống, thêm luồng lỗi |
@@ -255,24 +268,8 @@ flowchart LR
 | Mở rộng bằng fan-out và consumer group | **Chi phí vận hành**: cluster, monitoring, nâng cấp, bảo mật |
 | Dàn đều tải, bảo vệ database | **Chi phí** hạ tầng và đào tạo |
 
-Khi vận hành thật còn thêm:
+Không có transaction chung giữa DB và broker. Publish trước rồi rollback nghĩa là các service khác biết một đơn hàng không tồn tại. Relay của outbox là poller, hoặc CDC đọc binlog/WAL; nó giao at-least-once nên consumer vẫn phải idempotent. Bài dual write giải thích vì sao emit trước hay bọc transaction đều hỏng. Outbox chỉ sửa dual write trong một service. Poison message là message lỗi xử lý mãi không xong; DLQ là hàng chờ riêng cho message lỗi. Hầu hết broker giao at-least-once (ít nhất một lần).
 
-- **Eventual consistency**: dữ liệu giữa các service chỉ khớp nhau sau một khoảng trễ.
-- **Message trùng**: hầu hết broker giao at-least-once (ít nhất một lần). Consumer phải **idempotent**: xử lý lại cùng một message không đổi kết quả.
-- **Thứ tự** chỉ được giữ trong một partition, hoặc một queue có một consumer.
-- **Debug khó**: cần correlation id và distributed tracing.
-- **Poison message** (message lỗi xử lý mãi không xong) cần dead letter queue (DLQ), hàng chờ riêng cho message lỗi.
-
-:::pitfall[Ghi database rồi publish message là dual write, có thể lệch nhau]{level=senior}
-`orderRepository.save(order); kafkaTemplate.send("orders", event);` có hai điểm lỗi, vì không có transaction chung giữa database và broker:
-
-- Commit DB thành công nhưng publish lỗi: các service khác không bao giờ biết đơn hàng tồn tại.
-- Publish trước rồi transaction DB rollback: các service khác biết một đơn hàng không tồn tại.
-
-Cách chuẩn là **transactional outbox**: ghi event vào bảng `outbox` trong cùng transaction với dữ liệu nghiệp vụ. Một relay (poller, hoặc CDC như Debezium đọc binlog/WAL) đẩy sang broker. Consumer vẫn phải idempotent vì relay giao at-least-once. Vì sao emit trước hay bọc transaction đều hỏng, và outbox với Debezium: [dual write, exactly-once và thứ tự](/posts/kafka-dual-write-exactly-once-va-thu-tu). Outbox chỉ sửa dual write trong một service; transaction xuyên nhiều service cần saga ([distributed transaction](/posts/distributed-transaction-saga-2pc-outbox)).
-:::
-
-::::deep[Hai lỗi thiết kế nữa: distributed monolith và publish giữa transaction]
 :::pitfall[Distributed monolith qua message bus]{level=senior}
 Service A publish command rồi **chờ** service B trả lời qua một topic khác, B lại chờ C. Hệ thống đó vẫn gắn chặt như gọi HTTP, chỉ là chậm hơn và khó debug hơn.
 
@@ -286,8 +283,19 @@ Lỗi ngược lại cũng hay gặp: nhét lời gọi publish hay HTTP vào **
 
 ## 7. Event khác response thế nào
 
-**Ý chính:** response là câu trả lời cho đúng một bên, có thể đổi theo thời gian; event là sự việc đã xảy ra, bất biến, phát lại được, có giá trị cho nhiều bên.
+**Ý chính:** response trả lời một bên và đổi theo thời gian; event là sự việc đã xảy ra, bất biến, phát lại được, cho nhiều bên.
 
+| | Response | Event |
+| --- | --- | --- |
+| Gửi cho | Một client | Ai quan tâm |
+| Nội dung | Đổi theo thời gian | **Bất biến** |
+| Giao tiếp | Đồng bộ | Bất đồng bộ |
+
+"Số dư là 1.200.000" là response; "09:15 ngày 18/11 tài khoản 42 nạp 200.000" là event, đúng mãi mãi, nên lưu lâu và **phát lại** được để dựng lại trạng thái.
+
+**Event khác command:** event ("OrderPlaced") ở thì quá khứ, không quan tâm ai xử lý; command ("ReserveStock") ra lệnh cho một bên, mong có kết quả. Command trong topic event chung là dấu hiệu cần xem lại.
+
+::::deep[Event streaming, các thành phần của Kafka và share group ở Kafka 4.x]
 | | Response | Event |
 | --- | --- | --- |
 | Gửi cho ai | Đúng một client đã gửi request | Bất kỳ ai quan tâm, bên gửi không biết là ai |
@@ -295,16 +303,8 @@ Lỗi ngược lại cũng hay gặp: nhét lời gọi publish hay HTTP vào **
 | Giá trị | Cho một bên | Một sự thật nghiệp vụ có giá trị cho nhiều service |
 | Giao tiếp | Đồng bộ | Bất đồng bộ |
 
-"Số dư là 1.200.000" là response, hỏi lúc khác ra số khác. "09:15 ngày 18/11 tài khoản 42 nạp 200.000" là event, đúng mãi mãi. Vì bất biến nên event lưu lâu được và **phát lại** được, để dựng lại trạng thái hoặc xử lý lại khi sửa lỗi.
+Phát lại event còn dùng để xử lý lại khi sửa lỗi. Bài 4 trong cụm cần phân biệt event và command. Anti-pattern hay gặp khi lẫn hai khái niệm: dùng broker như lời gọi đồng bộ, gửi command rồi giữ request HTTP chờ reply.
 
-**Event khác command** (bài 4 cần phân biệt này):
-
-- **Event** ("OrderPlaced"): thì quá khứ, bên gửi không quan tâm ai xử lý.
-- **Command** ("ReserveStock"): mệnh lệnh gửi cho một bên cụ thể, mong có kết quả.
-
-Đặt command vào một topic event chung là dấu hiệu thiết kế cần xem lại. Anti-pattern hay gặp khi lẫn hai khái niệm: dùng broker như lời gọi đồng bộ, gửi command rồi giữ request HTTP chờ reply.
-
-::::deep[Event streaming, các thành phần của Kafka và share group ở Kafka 4.x]
 Kafka tự mô tả là **distributed event streaming platform**, không chỉ là message broker. Một nền tảng **event streaming** phải giải ba việc: đưa event vào/ra, **lưu** event bền vững theo retention, và giữ **thứ tự**.
 
 *Streaming* (vận chuyển luồng event) khác *stream processing* (tính toán trên luồng, như Kafka Streams hay Flink).
@@ -320,24 +320,19 @@ KIP-932 "Queues for Kafka" thêm **share group**: nhiều consumer cùng đọc 
 
 ## 8. Chọn message broker theo thứ tự nào
 
-**Ý chính:** đừng hỏi "cái nào nhanh nhất" trước. Lọc theo delivery guarantee và chức năng, rồi mới đo hiệu năng trên workload của mình.
+**Ý chính:** lọc theo delivery guarantee và chức năng trước, rồi mới đo hiệu năng trên workload của mình.
 
-1. **Delivery guarantee**: at-most-once (có thể mất), at-least-once (có thể trùng), exactly-once (thường chỉ trong phạm vi hẹp). Broker không đáp ứng mức nghiệp vụ cần thì nhanh mấy cũng loại.
-2. **Chức năng**: routing linh hoạt, delay message, priority, replay, giữ thứ tự, retention dài, multi-tenancy, transaction.
-3. **Hiệu năng**: throughput và latency, đo **với workload của mình**.
-4. **Khả năng mở rộng**: thêm node, thêm partition, giới hạn số topic/queue.
-5. **Hệ sinh thái**: client cho ngôn ngữ của team, connector, công cụ monitoring, dịch vụ managed, người biết vận hành.
+| # | Tiêu chí | Xét gì |
+| --- | --- | --- |
+| 1 | **Delivery guarantee** | at-most-once (có thể mất), at-least-once (có thể trùng), exactly-once (phạm vi hẹp) |
+| 2 | **Chức năng** | Routing, delay, priority, replay, thứ tự, retention, multi-tenancy, transaction |
+| 3 | **Hiệu năng** | Throughput, latency, đo **với workload của mình** |
+| 4 | **Mở rộng** | Thêm node, partition, giới hạn số topic/queue |
+| 5 | **Hệ sinh thái** | Client, connector, monitoring, dịch vụ managed, người vận hành |
 
 :::tradeoff[Vì sao delivery guarantee và chức năng đứng trước hiệu năng]{level=mid}
-Hiệu năng thường mua thêm được (thêm node, partition, tuning). Đảm bảo giao nhận và chức năng là thuộc tính kiến trúc, không mua thêm được.
-
-- Redis Pub/Sub cực nhanh nhưng consumer offline là mất message, nên không dùng được cho sự kiện thanh toán.
-- Ngược lại, hệ thống ghi log 1 triệu event/giây chấp nhận mất vài event nhưng không chấp nhận broker chỉ chịu 20.000/giây.
-
-Vì vậy: lọc theo đảm bảo và chức năng trước, rồi benchmark các ứng viên còn lại trên workload thật.
+Hiệu năng mua thêm được (node, partition, tuning); đảm bảo giao nhận và chức năng là thuộc tính kiến trúc. Redis Pub/Sub cực nhanh nhưng consumer offline là mất message, không dùng cho thanh toán. Ngược lại, log 1 triệu event/giây chấp nhận mất vài event nhưng không chấp nhận broker chỉ chịu 20.000/giây.
 :::
-
-Bảng tóm tắt sáu lựa chọn (chi tiết ở các mục dưới):
 
 | Broker | Delivery guarantee | Điểm mạnh | Hợp với |
 | --- | --- | --- | --- |
@@ -350,14 +345,13 @@ Bảng tóm tắt sáu lựa chọn (chi tiết ở các mục dưới):
 
 ### 8.1. Database làm queue
 
-Dùng một bảng làm queue: producer `INSERT` một dòng `NEW`, worker lấy dòng, chuyển `IN_PROCESSING`, xong thì `DONE`.
+Producer `INSERT` dòng `NEW`, worker chuyển `IN_PROCESSING`, xong thì `DONE`. Được: không thêm hệ thống, ghi nghiệp vụ và job **cùng transaction** nên không dual write (ý tưởng của outbox). Mất: DB thành nút cổ chai, tự lo retry/backoff, thiếu fan-out, retention, consumer group.
 
-- **Ưu điểm**: không thêm hệ thống mới, và **nhất quán**: ghi dữ liệu nghiệp vụ và ghi job trong **cùng một transaction** nên không có dual write. Đây chính là ý tưởng của outbox.
-- **Nhược điểm**: database thành nút cổ chai; xử lý lỗi (worker chết giữa chừng, retry, backoff) phải tự làm; thiếu fan-out, retention, consumer group.
-
-Bẫy khi nhiều worker cùng lấy việc: hai worker cùng `SELECT ... WHERE status = 'NEW' LIMIT 1` sẽ lấy trùng một đơn. Cách đúng là để database khoá dòng và **bỏ qua dòng đã bị khoá** bằng `FOR UPDATE SKIP LOCKED` (PostgreSQL 9.5+, MySQL 8.0+). Câu lấy việc commit ngay; việc xử lý diễn ra **sau** commit, không giữ lock.
+Hai worker cùng `SELECT ... WHERE status = 'NEW' LIMIT 1` lấy trùng đơn: dùng `FOR UPDATE SKIP LOCKED` (PostgreSQL 9.5+, MySQL 8.0+), xử lý **sau** commit.
 
 ::::deep[Case study hàng đợi pha chế: bảng order_queue, SKIP LOCKED và lease]
+Xử lý lỗi tự làm gồm cả trường hợp worker chết giữa chừng. `SKIP LOCKED` để database khoá dòng và **bỏ qua dòng đã bị khoá**; việc xử lý sau commit nên không giữ lock.
+
 Một bài báo hội thảo (IEOM 2021) mô tả hệ thống gọi đồ uống kiểu Starbucks dùng một bảng làm queue, mỗi đơn là một dòng có `order_no`, `status`, `updated_at`:
 
 | order_no | status | updated_at |
@@ -419,18 +413,15 @@ Cách đúng: transaction 1 đánh dấu `IN_PROCESSING` kèm `locked_until` r�
 
 ### 8.2. Redis
 
-- **Ưu điểm**: thường đã có sẵn làm cache, latency rất thấp (dưới ms), API đơn giản.
-- **Nhược điểm**: độ bền phụ thuộc persistence (RDB/AOF); failover có thể mất ghi gần nhất (replication bất đồng bộ); RAM đắt; thiếu tính năng broker.
-
-Redis có ba cơ chế dùng làm broker: **List** và **Pub/Sub** là at-most-once, **Streams** là at-least-once và gần Kafka nhất.
+Được: thường có sẵn làm cache, latency dưới ms, API đơn giản. Mất: độ bền phụ thuộc RDB/AOF, failover có thể mất ghi gần nhất, RAM đắt. **List** và **Pub/Sub** là at-most-once; **Streams** at-least-once, gần Kafka nhất.
 
 :::pitfall[Redis Pub/Sub không phải message queue]{level=mid}
-Redis Pub/Sub chỉ chuyển message tới các subscriber **đang kết nối** đúng lúc publish. Service restart, deploy, hay mạng chập chờn vài giây là message trong khoảng đó mất hẳn: không log, không retry.
-
-Nó hợp với thông báo mất cũng không sao (invalidate cache cục bộ, đẩy cập nhật realtime tới UI). Cần at-least-once trong Redis thì dùng Streams với consumer group và `XACK`, và vẫn phải bật AOF nếu không chấp nhận mất dữ liệu khi Redis restart.
+Chỉ subscriber **đang kết nối** lúc publish mới nhận; restart hay deploy là mất hẳn. Hợp với invalidate cache cục bộ, cập nhật realtime UI; cần at-least-once thì dùng Streams với `XACK`.
 :::
 
 ::::deep[Ba cơ chế của Redis: List, Pub/Sub và Streams]
+Failover có thể mất ghi gần nhất vì replication bất đồng bộ; Redis cũng thiếu tính năng broker. Streams dùng consumer group. Pub/Sub mất message thì không log, không retry; mạng chập chờn chỉ vài giây cũng đủ. Vẫn phải bật AOF nếu không chấp nhận mất dữ liệu khi Redis restart.
+
 | Cơ chế | Đảm bảo | Ghi chú |
 | --- | --- | --- |
 | **List** (`LPUSH` + `BRPOP`) | at-most-once | Worker lấy ra rồi crash là mất. Mẫu "reliable queue" với `LMOVE`/`BLMOVE` sang một list đang xử lý rồi xoá khi xong cho at-least-once, nhưng phải tự dọn list đang xử lý. |
@@ -442,45 +433,35 @@ Khi nào chọn list, stream hay hẳn một broker cho một việc cụ thể:
 
 ### 8.3. RabbitMQ
 
-- **Ưu điểm**: routing linh hoạt qua exchange (direct, topic, fanout, headers); at-least-once với publisher confirm và consumer ack; delay message (plugin), priority queue, request-reply (`reply_to` + `correlation_id`); latency thấp; client cho mọi ngôn ngữ (AMQP).
-- **Nhược điểm**: xoá message khi ack nên không replay; throughput trung bình; tốn tài nguyên khi queue dài; hệ sinh thái streaming nhỏ.
-- **Cập nhật**: từ 3.9 (2021) có **RabbitMQ Streams**, queue dạng log không xoá khi đọc, đọc lại theo offset. "Không replay" chỉ đúng với classic/quorum queue. RabbitMQ 4.0 bỏ classic mirrored queue; cần replication thì dùng **quorum queue** (Raft).
-
-Chọn Kafka hay RabbitMQ cho giao tiếp giữa backend, cùng các cách đẩy dữ liệu realtime xuống client: [Giao tiếp trong system design, phần 2](/posts/giao-tiep-realtime-va-message-broker).
+Được: routing qua exchange, delay, priority, request-reply. Mất: xoá khi ack nên không replay, throughput trung bình.
 
 ### 8.4. NATS
 
-- **Ưu điểm**: hiệu năng thô cao, routing theo subject (`orders.*`), một binary nhỏ, ít việc vận hành.
-- **Nhược điểm**: queue group chia ngẫu nhiên nên mất thứ tự; at-most-once.
-- **Cập nhật**: at-most-once chỉ đúng với **core NATS**. Từ 2.2 (2021), **JetStream** thêm lưu trữ bền, replication, ack, replay, at-least-once và dedupe theo message id. "Nhanh hơn Kafka" thường là so core NATS (không ghi đĩa) với Kafka (log có replication), không công bằng.
+Được: hiệu năng thô, routing theo subject (`orders.*`), một binary nhỏ. Mất: **core NATS** at-most-once, queue group mất thứ tự.
 
 ### 8.5. Pulsar
 
-- **Ưu điểm**: mô hình topic/partition giống Kafka nhưng tách broker không trạng thái khỏi lớp lưu trữ BookKeeper, nên thêm broker không phải chuyển dữ liệu. Có sẵn cả queue (shared subscription, ack từng message) lẫn streaming, multi-tenancy, geo-replication, tiered storage.
-- **Nhược điểm**: vận hành nặng (broker + BookKeeper + metadata store), hệ sinh thái nhỏ hơn Kafka.
-- **Lưu ý**: Pulsar hay bị đánh giá hiệu năng "kém Kafka"; điểm này còn tranh cãi và phụ thuộc người làm benchmark. Kafka cũng đã có tiered storage (KIP-405, GA từ 3.9).
+Được: broker không trạng thái tách khỏi BookKeeper, có cả queue lẫn stream, multi-tenancy. Mất: vận hành nặng, hệ sinh thái nhỏ hơn.
 
 ### 8.6. Kafka
 
-Kafka là log phân tán: message được append vào partition và giữ theo retention (ngày, tuần, hoặc mãi mãi với log compaction), không xoá khi đọc. Mỗi consumer group tự giữ offset (vị trí đã đọc tới). Kafka phổ biến nhưng **không phải giải pháp cho mọi bài toán**.
-
-- **Được**: throughput rất cao, replay, nhiều nhóm consumer độc lập, thứ tự trong partition, hệ sinh thái lớn nhất (Connect, Streams, Schema Registry, nhiều dịch vụ managed).
-- **Mất**:
-  - latency không thấp nhất;
-  - không có sẵn routing phức tạp, delay message hay priority;
-  - số consumer song song bị giới hạn bởi số partition;
-  - vận hành cluster không đơn giản (dù KRaft từ Kafka 4.0 đã bỏ ZooKeeper).
-
-Ví dụ: Kafka làm đường vào cho 333K heartbeat/s, mỗi worker giữ timer theo partition.
+Được: throughput rất cao, replay theo offset, nhiều group độc lập, hệ sinh thái lớn nhất. Mất: không có routing phức tạp, delay, priority; song song giới hạn bởi số partition.
 
 :::pitfall[Benchmark của người khác không trả lời được câu hỏi của bạn]{level=mid}
-Benchmark do vendor công bố thường chọn kích thước message, số partition, mức `acks`, cấu hình fsync và phần cứng có lợi cho sản phẩm của họ. "NATS nhanh hơn Kafka" hay "Pulsar chậm hơn Kafka" đều có thể đúng hoặc sai tuỳ cách đo.
-
-Hãy viết benchmark của riêng mình:
-- đúng kích thước message thật, đúng mức đảm bảo cần (ví dụ `acks=all`, replication 3);
-- đo p99 latency chứ không chỉ throughput trung bình;
-- chạy đủ lâu để vượt qua page cache, và có cả lúc một node chết.
+Vendor chọn kích thước message, partition, `acks`, fsync, phần cứng có lợi cho mình. Tự đo: message thật, đúng mức đảm bảo (`acks=all`, replication 3), p99 chứ không chỉ trung bình, chạy đủ lâu và có lúc một node chết.
 :::
+
+::::deep[Chi tiết từng broker]
+- **RabbitMQ**: exchange direct, topic, fanout, headers; at-least-once với publisher confirm và consumer ack; delay qua plugin; request-reply bằng `reply_to` + `correlation_id`. Tốn tài nguyên khi queue dài. So với Kafka và cách đẩy realtime xuống client: [Giao tiếp trong system design, phần 2](/posts/giao-tiep-realtime-va-message-broker).
+- **NATS**: queue group chia ngẫu nhiên. Từ 2.2 (2021), **JetStream** thêm lưu bền, replication, ack, replay, at-least-once.
+- **Pulsar**: thêm broker không phải chuyển dữ liệu; có geo-replication; vận hành gồm broker + BookKeeper + metadata store.
+- **Kafka**: log phân tán, message append vào partition, giữ theo retention, không xoá khi đọc; mỗi consumer group tự giữ offset. Latency không thấp nhất. Ví dụ: Kafka làm đường vào cho 333K heartbeat/s, mỗi worker giữ timer theo partition.
+- **RabbitMQ**: latency thấp, client cho mọi ngôn ngữ (AMQP), hệ sinh thái streaming nhỏ. Từ 3.9 (2021) có **RabbitMQ Streams**, queue dạng log không xoá khi đọc, đọc lại theo offset; "không replay" chỉ đúng với classic/quorum queue. RabbitMQ 4.0 bỏ classic mirrored queue; cần replication thì dùng **quorum queue** (Raft).
+- **NATS**: ít việc vận hành. JetStream có thêm dedupe theo message id. "Nhanh hơn Kafka" thường là so core NATS (không ghi đĩa) với Kafka (log có replication), không công bằng.
+- **Pulsar**: mô hình topic/partition; queue qua shared subscription, ack từng message; có tiered storage. Hay bị đánh giá hiệu năng "kém Kafka"; điểm này còn tranh cãi và phụ thuộc người làm benchmark. Kafka cũng đã có tiered storage (KIP-405, GA từ 3.9).
+- **Kafka**: retention theo ngày, tuần, hoặc mãi mãi với log compaction; offset là vị trí đã đọc tới. Phổ biến nhưng **không phải giải pháp cho mọi bài toán**. Giữ thứ tự trong partition; hệ sinh thái gồm Connect, Streams, Schema Registry, nhiều dịch vụ managed. Vận hành cluster không đơn giản (dù KRaft từ Kafka 4.0 đã bỏ ZooKeeper).
+- **Benchmark**: "NATS nhanh hơn Kafka" hay "Pulsar chậm hơn Kafka" đều có thể đúng hoặc sai tuỳ cách đo. Chạy đủ lâu để vượt qua page cache.
+::::
 
 ## Bài tập
 
@@ -500,11 +481,12 @@ Chọn broker và giải thích theo thứ tự delivery guarantee → chức n�
 
 ## Ghi nhớ
 
-- Kể được bốn bài toán của request-response và lợi ích tương ứng mà broker mang lại.
-- Giải thích được vì sao `save()` rồi `send()` có thể lệch nhau, và outbox sửa nó thế nào.
-- Phân biệt được event, command và response bằng một ví dụ.
-- Nói được thứ tự năm tiêu chí chọn broker và vì sao hiệu năng không đứng đầu.
-- Biết khi nào một bảng database với `SKIP LOCKED` là đủ, và khi nào phải chuyển sang broker.
+- [ ] Kể được bốn bài toán của request-response và lợi ích broker mang lại.
+- [ ] Giải thích vì sao `save()` rồi `send()` có thể lệch, và outbox sửa thế nào.
+- [ ] Phân biệt event, command và response bằng một ví dụ.
+- [ ] Nói được thứ tự năm tiêu chí chọn broker, vì sao hiệu năng không đứng đầu.
+- [ ] Biết khi nào bảng database với `SKIP LOCKED` là đủ, khi nào phải chuyển sang broker.
+- [ ] Nhớ Redis Pub/Sub mất message khi consumer offline.
 
 ## Từ vựng tiếng Anh
 

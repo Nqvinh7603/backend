@@ -1,6 +1,6 @@
 ---
 title: "Encoding, hashing, encryption and signatures: picking the right crypto tool as a backend engineer"
-description: "Encoding, hashing, encryption, MACs and digital signatures: which question each one answers, HMAC versus signatures for APIs, symmetric versus asymmetric, what TLS does and doesn't protect, and secret management at the level a backend engineer needs."
+description: "Which question encoding, hashing, encryption, MACs and digital signatures each answer, HMAC or signatures for APIs, symmetric vs asymmetric, what TLS protects, and managing secrets for a backend."
 date: 2026-11-18
 area: security
 level: mid
@@ -11,18 +11,18 @@ tags: [hashing, encryption, hmac, digital-signature, tls]
 
 > **Backend security** series: **1. Encoding, hashing, encryption and signatures** · [2. Storing passwords and encrypting personal data](/en/posts/luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan) · [3. Web attacks and the OWASP Top 10](/en/posts/tan-cong-web-va-owasp-top-10) · [4. Authentication: sessions, cookies and JWT](/en/posts/xac-thuc-session-cookie-va-jwt) · [5. Authorization, SSO and OAuth2](/en/posts/phan-quyen-rbac-sso-va-oauth2)
 
-Many security holes start with a sentence that uses the wrong word: "passwords are encrypted with MD5", "the JWT is encrypted, so it's safe", "we store phone numbers in Base64". After this post you'll pick the right tool, know how far TLS reaches, and know how to keep secrets. The two case studies that apply these tools (storing passwords, encrypting personal data) are in [part 2](/en/posts/luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan); the code uses only JDK 21 and has been run.
+Many security holes start with a sentence that uses the wrong word: "passwords are encrypted with MD5", "the JWT is encrypted, so it's safe", "we store phone numbers in Base64". This post helps you pick the right tool, know how far TLS reaches, and keep secrets safe. The code uses only JDK 21 and has been run.
 
 :::summary
-- Encoding (Base64) only changes the format and anyone can reverse it: it protects nothing.
+- Encoding (Base64) only changes the format, and anyone can reverse it.
 - A plain hash proves integrity only when **there's no attacker**; MD5 and SHA-1 are broken.
-- A MAC (HMAC) is a keyed hash: integrity + origin with a shared secret. A signature: one signer, many verifiers, non-repudiation.
-- Symmetric vs asymmetric differ in **key distribution** and speed, not strength. TLS uses both.
-- AES needs an AEAD mode: `AES/GCM/NoPadding`, never `Cipher.getInstance("AES")` (that's ECB).
-- TLS protects each hop, not the hop through the browser; disabling certificate checks disables TLS.
-- #1 trap: rolling your own `sha256(secret + message)` instead of HMAC (length extension) and comparing signatures with `String.equals`.
+- HMAC: integrity + origin with a shared secret. A signature: one signer, many verifiers, non-repudiation.
+- Symmetric vs asymmetric differ in **key distribution**, not strength; TLS uses both.
+- AES needs AEAD: `AES/GCM/NoPadding`, never `Cipher.getInstance("AES")` (that's ECB).
+- TLS protects each hop; disabling certificate checks disables TLS.
+- #1 trap: rolling your own `sha256(secret + message)` instead of HMAC and comparing signatures with `String.equals`.
 
-**Picture it:** encoding is a fruit's regional name, a hash is a fingerprint, a MAC is a stamp two parties share, a signature is a handwritten signature anyone can check, encryption is a safe.
+**Picture it:** encoding is a fruit's regional name, a hash is a fingerprint, a MAC is a shared stamp, a signature is a handwritten signature anyone can check, encryption is a safe.
 :::
 
 ::::sheet
@@ -94,64 +94,72 @@ flowchart TD
 
 **Key idea:** ask "what am I trying to guarantee?"; each answer maps to one tool.
 
-| Question | Tool | Key? | Reversible? |
+| Want to know | Tool | Key | Reversible |
 | --- | --- | --- | --- |
-| Can another system read this format? | Encoding (Base64, URL encoding, JSON, serialization) | No | Yes, by anyone |
-| Has the data changed? (no attacker involved) | Hash (SHA-256, BLAKE2) | No | No |
-| Has the data been tampered with **and** did it come from whoever holds the secret? | MAC (HMAC-SHA256/512) | Symmetric key | No |
-| Same, but the verifier must not be able to forge signatures | Digital signature (Ed25519, ECDSA, RSA-PSS) | Key pair | No |
-| Can outsiders read the content? | Encryption (AES-GCM, ChaCha20-Poly1305; RSA/ECDH for key exchange) | Yes | Yes, for the key holder |
+| Can another system read it | Encoding (Base64, URL encoding, JSON, serialization) | No | By anyone |
+| Has it changed (no adversary) | Hash (SHA-256, BLAKE2) | No | No |
+| Tampered with? **And** from the secret holder? | MAC (HMAC-SHA256/512) | Symmetric key | No |
+| Same, but the verifier can't forge signatures | Digital signature (Ed25519, ECDSA, RSA-PSS) | Key pair | No |
+| Can outsiders read it | Encryption (AES-GCM, ChaCha20-Poly1305; RSA/ECDH for key exchange) | Yes | For the key holder |
 
 ### 1.1. Encoding: a format change that protects nothing
 
-**Key idea:** encoding turns data into a format another system can consume, with no key. Anyone who knows the algorithm (that is, everyone) can reverse it.
-
-Like a fruit with three names in three regions: the name changes, the fruit doesn't. Examples: Base64 to put bytes into JSON or a header, URL encoding for special characters in a query string, serialization to turn an object into bytes and back.
+**Key idea:** encoding has no key; anyone who knows the algorithm (that is, everyone) can reverse it.
 
 :::pitfall[Base64 is not encryption: JWT payloads and Basic auth headers are readable by anyone]{level=junior}
-Base64 is undone with one command (`base64 -d`). An `Authorization: Basic ...` header contains the raw `username:password`; an ordinary JWT payload can be read on jwt.io. So never put sensitive data in a JWT payload because "it's encoded", and only accept Basic auth over TLS. In code review, `Base64.getEncoder()` called on a password or a card number is a red flag.
+`base64 -d` undoes it in one command. `Authorization: Basic ...` holds the raw `username:password`; a JWT payload can be read on jwt.io. Never put sensitive data in a JWT payload, and only accept Basic auth over TLS.
 :::
 
 ### 1.2. Hashing: a fixed-length fingerprint
 
-**Key idea:** a hash maps any input to a fixed-length value, one way. An unkeyed hash only catches accidents; whoever can modify the data can recompute the hash.
+**Key idea:** a hash is one-way and fixed-length (SHA-256 is always 32 bytes); whoever can modify the data can recompute the hash.
 
-SHA-256 always produces 32 bytes, whether the input is one character or 1 MB (verified). Plain hashes fit: a file checksum published over a trusted channel, de-duplicating by content, a hash index in a database, a cache key.
+Plain hashes fit: a checksum published over a trusted channel, de-duplicating by content, a hash index, a cache key.
 
-::::deep[The three properties of a cryptographic hash and why MD5 and SHA-1 fail]
+:::pitfall[MD5 and SHA-1 are not "strong checksums"]{level=mid}
+Only fit for checksums **without an adversary** (a corrupted copy, partition keys, ETags). Wherever someone forges things, use SHA-256 or SHA-3/BLAKE2. For passwords even SHA-256 is the wrong tool ([part 2](/en/posts/luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan)).
+:::
+
+::::deep[Encoding, the three properties of a cryptographic hash and why MD5 and SHA-1 fail]
+- Encoding is like a fruit with three names in three regions: the name changes, the fruit doesn't. Examples: Base64 to put bytes into JSON or a header, URL encoding for special characters in a query string, serialization to turn an object into bytes and back.
+- In code review, `Base64.getEncoder()` called on a password or a card number is a red flag. The JWT mistake is believing "it's encoded" means safe; an **ordinary** JWT payload is readable.
+- SHA-256 produces 32 bytes whether the input is one character or 1 MB (verified). An unkeyed hash only catches accidents.
 - **One-way** (preimage resistance): given a digest, you can't find an input.
 - **Second-preimage resistance**: given one input, you can't find a different input with the same digest.
 - **Collision resistance**: you can't find any two inputs with the same digest.
 
 Collisions always exist mathematically (infinite inputs, finite outputs); what matters is that **nobody can find one** in practice. MD5 and SHA-1 have lost that property: MD5 collisions take seconds, and in 2017 the SHAttered team published two different PDF files with the same SHA-1.
-::::
 
-:::pitfall[MD5 and SHA-1 are not "strong checksums"]{level=mid}
-Some material files MD5 and SHA-1 under "strong checksum". They're only fit for checksums **without an adversary** (a corrupted copy, partition keys, ETags). Anywhere someone deliberately forges things (signatures, certificates, packages, passwords) use SHA-256 or SHA-3/BLAKE2; Git is slowly moving to SHA-256 for this reason. For passwords even SHA-256 is the wrong tool (see [part 2](/en/posts/luu-mat-khau-va-ma-hoa-du-lieu-ca-nhan)).
-:::
+Some material files MD5 and SHA-1 under "strong checksum". Forged things include signatures, certificates, packages and passwords; Git is slowly moving to SHA-256 for this reason.
+::::
 
 ### 1.3. Encryption: secrecy, reversible for whoever holds the key
 
-**Key idea:** encryption turns plaintext into ciphertext with a key; only the holder of the decryption key reads it back. Symmetric is for the data, asymmetric is for exchanging keys and signing.
+**Key idea:** symmetric is for the data, asymmetric is for exchanging keys and signing.
 
-- **Symmetric** (AES, ChaCha20): one key encrypts and decrypts. Very fast (CPUs have AES-NI instructions, several GB/s).
-- **Asymmetric** (RSA, elliptic-curve schemes): public and private keys differ. Hundreds to thousands of times slower, not used for bulk data.
+| | Symmetric (AES, ChaCha20) | Asymmetric (RSA, elliptic-curve schemes) |
+| --- | --- | --- |
+| Keys | One key encrypts and decrypts | Public and private keys |
+| Speed | Several GB/s (AES-NI) | Hundreds to thousands of times slower |
 
 :::tradeoff[Symmetric vs asymmetric: the difference is key distribution, not "which is more secure"]{level=mid}
-You often hear that symmetric is "faster but less secure". The speed half is right, the security half isn't: AES-256 is not weaker than RSA-3072; strength depends on key size and correct use. The real difference is **key distribution**: symmetric needs both parties to hold the secret (exchanged over a safe channel, one key per pair), while asymmetric lets you publish the encryption or verification key.
-
-That's why real systems are **hybrid**: TLS uses ECDHE (asymmetric) to agree on a session key, then encrypts the data with AES-GCM or ChaCha20-Poly1305. Same party encrypts and decrypts (a DB column): symmetric. Sender and receiver can't share a secret: asymmetric.
+AES-256 is not weaker than RSA-3072. The real difference is **key distribution**: symmetric needs both parties to hold the secret; asymmetric lets you publish the encryption or verification key. So TLS is **hybrid**: ECDHE agrees on a session key, AES-GCM encrypts the data.
 :::
 
-"Use AES-256" is only half the answer; the other half is the **mode**. Use AES-GCM or ChaCha20-Poly1305: authenticated encryption (AEAD), which hides the content and detects tampering. ECB leaks patterns (identical blocks give identical ciphertext), and CBC without a MAC is open to padding oracles. `Cipher.getInstance("AES")` defaults to `AES/ECB/PKCS5Padding`, so always spell out `AES/GCM/NoPadding`.
+Beyond the algorithm there's the **mode**: use AEAD (AES-GCM, ChaCha20-Poly1305), which hides the content and detects tampering. `Cipher.getInstance("AES")` defaults to `AES/ECB/PKCS5Padding`, so always spell out `AES/GCM/NoPadding`.
+
+::::deep[Symmetric, asymmetric and cipher modes]
+- Encryption turns plaintext into ciphertext with a key; only the holder of the decryption key reads it back. Asymmetric isn't used for bulk data.
+- You often hear symmetric is "faster but less secure": the speed half is right, the security half isn't; strength depends on key size and correct use. Symmetric: the secret goes over a safe channel, one key per pair.
+- TLS may encrypt with AES-GCM or ChaCha20-Poly1305. Same party encrypts and decrypts (a DB column): symmetric. Sender and receiver can't share a secret: asymmetric.
+- "Use AES-256" is only half the answer. ECB leaks patterns (identical blocks give identical ciphertext), and CBC without a MAC is open to padding oracles.
+::::
 
 ### 1.4. MACs and digital signatures: integrity plus authenticity
 
-**Key idea:** to prove "not modified and from the right sender", use a keyed hash (HMAC) when both sides share a secret, or a digital signature when one party signs and many verify.
+**Key idea:** both sides share a secret: HMAC; one signer, many verifiers: a digital signature.
 
-Case study: a merchant sends a payment request (nothing secret in it) to a gateway and needs **integrity** and **authenticity**. The request passes through the customer's browser (the URL is editable), so HTTPS isn't enough. Encryption is overkill and a plain hash falls short (whoever edits `amount` recomputes the hash).
-
-The answer is **HMAC**: merchant and gateway share a secret, and the request carries `HMAC-SHA512(payload, secret)`. Without the secret, nobody can produce a valid signature for a modified payload. Signing a VNPay-style URL is covered in the [payment gateway post](/en/posts/tich-hop-cong-thanh-toan-vnpay).
+Case study: a merchant's payment request passes through the customer's browser (the URL is editable), so HTTPS isn't enough; a plain hash falls short too, since whoever edits `amount` recomputes it. The answer: the request carries `HMAC-SHA512(payload, secret)` ([payment gateway](/en/posts/tich-hop-cong-thanh-toan-vnpay)).
 
 ```java
 static String hmacHex(byte[] key, String data) throws Exception {
@@ -170,12 +178,12 @@ static boolean verifyHmac(byte[] key, String data, String sigHex) throws Excepti
 ```
 
 :::pitfall[Rolling your own `sha256(secret + message)` instead of HMAC]{level=senior}
-SHA-256 and SHA-512 use the Merkle–Damgård construction: knowing `sha256(secret || message)` and the secret's length is enough to compute `sha256(secret || message || padding || extra)` without the secret. That's a length-extension attack: the attacker appends `&amount=1` and computes a valid "signature" themselves. HMAC (two keyed hash passes) was designed to prevent exactly this, so use `Mac.getInstance("HmacSHA256")` and don't invent your own.
+Knowing `sha256(secret || message)` and the secret's length is enough to compute `sha256(secret || message || padding || extra)` without the secret (length extension): the attacker appends `&amount=1`. Use `Mac.getInstance("HmacSHA256")`.
 
-Compare signatures with `MessageDigest.isEqual`, not `String.equals`: the latter stops at the first differing byte and leaks information through response time.
+Compare signatures with `MessageDigest.isEqual`, not `String.equals` (it leaks through response time).
 :::
 
-A **digital signature** uses a key pair: the signer holds the private key, anyone with the public key can verify, but only the signer can produce a signature. The flow: hash the data, sign it with the private key, send the signature along; the receiver recomputes the hash and verifies with the public key.
+**Digital signature**: the signer holds the private key, anyone with the public key can verify.
 
 ```java
 KeyPair kp = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
@@ -193,16 +201,28 @@ boolean ok = verifier.verify(sig);                // true (verified)
 :::tradeoff[HMAC or a digital signature between two parties]{level=senior}
 | | HMAC | Digital signature |
 | --- | --- | --- |
+| Keys | Shared secret | Key pair, public key shared freely |
+| Non-repudiation | No | Yes |
+| Fits | Merchant and payment gateway, webhooks | An identity provider's JWKS, signed e-invoices |
+
+One issuer, many verifiers: signatures. Two parties who trust each other and want speed: HMAC.
+:::
+
+::::deep[HMAC, length extension, signing is not "encrypting the hash", and the corrected comparison table]
+- A payment request holds nothing secret but needs **integrity** and **authenticity**; encryption is overkill. Without the secret, nobody can produce a valid signature for a modified payload. Signing a VNPay-style URL is covered in the [payment gateway post](/en/posts/tich-hop-cong-thanh-toan-vnpay).
+- SHA-256 and SHA-512 use the Merkle–Damgård construction, hence length extension; HMAC (two keyed hash passes) was designed to prevent exactly this, so don't invent your own. `String.equals` stops at the first differing byte.
+- Full HMAC vs signature comparison:
+
+| | HMAC | Digital signature |
+| --- | --- | --- |
 | Keys | Both sides share one secret | Only the signer holds the private key; the public key can go to any number of verifiers |
 | Non-repudiation | No: the receiver can also produce a signature "from" the sender | Yes |
 | Speed, size | Fast, short signatures, simple code | Slower, longer (RSA-2048: 256 bytes, Ed25519: 64 bytes) |
 | Operational cost | One secret per partner, distributed and rotated safely | Managing the public key's lifecycle |
 | Fits | One-to-one integrations: merchant and payment gateway, webhooks | An identity provider's JWKS, signed e-invoices |
 
-One issuer, many verifiers: signatures. Two parties who trust each other and want speed: HMAC.
-:::
+- The signature flow: hash the data, sign it with the private key, send the signature along; the receiver recomputes the hash and verifies with the public key. Only the signer can produce a signature.
 
-::::deep[Signing is not "encrypting the hash", and the corrected comparison table]
 :::pitfall[Signing is not "encrypting the hash with the private key"]{level=mid}
 Many diagrams describe a signature as "encrypt the hash with the private key, decrypt with the public key". That only holds for textbook RSA: ECDSA and Ed25519 involve no "encryption" at all, and real RSA uses different padding for signing (PSS) and encryption (OAEP). Use the verbs "sign" and "verify", and the `Signature` API rather than `Cipher` with a private key.
 
@@ -227,7 +247,7 @@ The usual encryption-versus-hashing table has a few wrong cells. This version ke
 
 ## 2. TLS on one page
 
-**Key idea:** TLS uses signatures and certificates to know who's on the other end, ECDHE to agree on a session key, then AES-GCM to encrypt. It only protects **each connection hop**.
+**Key idea:** certificates tell you who's on the other end, ECDHE agrees on a session key, AES-GCM encrypts; it only protects **each hop**.
 
 ```mermaid
 sequenceDiagram
@@ -240,15 +260,18 @@ sequenceDiagram
     C->>S: Application data encrypted with AES-GCM
 ```
 
-TLS doesn't cover: data after the load balancer (TLS usually terminates there, and the next hop may be plain HTTP), data passing through the user's browser (they can edit it), data sitting in logs. That's why a payment request still needs an HMAC over HTTPS: not because HTTPS is "unsafe", but because it doesn't cover the hop through the client. Man-in-the-middle attacks, mTLS between backends and replay protection are in [part 3](/en/posts/tan-cong-web-va-owasp-top-10).
+TLS doesn't cover: the hop after the load balancer, data passing through the user's browser, data in logs. So a payment request still needs an HMAC over HTTPS ([part 3](/en/posts/tan-cong-web-va-owasp-top-10)).
 
 :::pitfall[Disabling certificate validation "to make it work" disables TLS]{level=mid}
-When an internal API with a self-signed certificate throws `PKIXPathBuildingFailedException`, the quick Stack Overflow fix is a `TrustManager` that accepts every certificate or a `HostnameVerifier` that always returns `true`. The connection is still encrypted, but the client no longer knows who's on the other end, so anyone in the middle (public Wi-Fi, a compromised proxy) can impersonate the server.
+When a self-signed certificate throws `PKIXPathBuildingFailedException`, the quick fix is a `TrustManager` that accepts everything or a `HostnameVerifier` that always returns `true`: still encrypted, but anyone in the middle can impersonate the server.
 
-The proper fix: put the internal CA in an application-specific truststore (Spring Boot 3.1+ has SSL bundles: `spring.ssl.bundle.pem.<name>.truststore.certificate`) and keep host name verification on. Add a test or static-analysis rule that keeps empty `X509TrustManager`s out.
+The proper fix: the internal CA in an app-specific truststore (Spring Boot 3.1+: `spring.ssl.bundle.pem.<name>.truststore.certificate`), host name verification kept on, a rule that blocks empty `X509TrustManager`s.
 :::
 
-::::deep[The four steps of a TLS 1.3 handshake and Java 21's crypto support]
+::::deep[What TLS doesn't cover, the four steps of a TLS 1.3 handshake and Java 21's crypto support]
+- TLS usually terminates at the load balancer, and the next hop may be plain HTTP; users can edit data passing through their browser. Not because HTTPS is "unsafe", but because it doesn't cover the hop through the client. Man-in-the-middle attacks, mTLS between backends and replay protection are in [part 3](/en/posts/tan-cong-web-va-owasp-top-10).
+- The quick "Stack Overflow" fix leaves the client not knowing who's on the other end: public Wi-Fi or a compromised proxy can impersonate the server. The rule can be a test or a static-analysis rule; Spring Boot 3.1+ calls these SSL bundles.
+
 1. The client sends a `ClientHello` with the algorithms it supports and an ephemeral ECDHE key share.
 2. The server returns its own ECDHE share, its **certificate** (the server's public key, signed by a CA) and a signature proving it holds the matching private key.
 3. The client validates the certificate chain up to a root CA it trusts, checks the host name and the validity dates; both sides derive the same session key from ECDHE.
@@ -261,13 +284,24 @@ JDK 11 added TLS 1.3 and ChaCha20-Poly1305, JDK 15 added Ed25519/Ed448 signature
 
 ## 3. Secrets: keys, DB passwords, API keys
 
-**Key idea:** if secrets leak into Git, everything above is pointless. Load secrets from outside the code, rotate them without downtime, and let each service see only its own.
+**Key idea:** load secrets from outside the code, rotate them without downtime, and let each service see only its own.
 
-- **Never commit secrets**, not even to a private repo. Turn on secret scanning (gitleaks, GitHub secret scanning) in pre-commit hooks and CI. If one slips in, treat it as leaked: **rotate** first, clean Git history second.
-- **Load from the environment or a secret manager**: environment variables per [12-factor](/en/posts/twelve-factor-app) are the minimum; better is Vault, AWS Secrets Manager or Kubernetes Secrets (with etcd encryption on), loaded via Spring Cloud Vault or `spring.config.import`.
-- **Rotate without downtime**: accept the old and new key side by side for a while (for example, verify a webhook HMAC against both secrets); every ciphertext or token carries a `key_id`.
-- **Least privilege**: one identity per service, each reading only its own secrets; the KMS logs every decryption.
-- **Mask logs**: never log the `Authorization` header, cookies, secrets or personal data; mask in the logback layout rather than at every call site.
+| Practice | How |
+| --- | --- |
+| **Never commit secrets** | Scan with gitleaks, GitHub secret scanning in pre-commit and CI; if one slips in, **rotate** first, clean history second |
+| **Load from outside** | Environment variables ([12-factor](/en/posts/twelve-factor-app)) at minimum; better: Vault, AWS Secrets Manager, Kubernetes Secrets |
+| **Rotate without downtime** | Accept old and new keys side by side for a while; every ciphertext or token carries a `key_id` |
+| **Least privilege** | One identity per service, reading only its own secrets |
+| **Mask logs** | Never log the `Authorization` header, cookies, secrets or personal data |
+
+::::deep[Secret management details]
+- Not even to a private repo; a committed secret counts as leaked.
+- Turn on etcd encryption for Kubernetes Secrets; load them into Spring via Spring Cloud Vault or `spring.config.import`.
+- Rotation example: verify a webhook HMAC against both secrets.
+- The KMS logs every decryption.
+- Mask in the logback layout rather than at every call site.
+- If secrets leak into Git, everything above is pointless.
+::::
 
 ## Exercises
 
@@ -287,11 +321,12 @@ For each scenario choose encoding, hash, MAC, digital signature, encryption or a
 
 ## Remember
 
-- Explain why Base64 and a plain hash don't protect data against an attacker.
-- Know when to pick an HMAC and when a digital signature, and why HMAC gives no non-repudiation.
-- Explain why `sha256(secret + message)` is wrong and why signature comparison must be constant-time.
-- Know which hops TLS covers and why a payment request still needs signing over HTTPS.
-- Describe how to rotate a secret without downtime using a `key_id`.
+- [ ] Explain why Base64 and a plain hash don't protect data against an attacker.
+- [ ] Know when to pick an HMAC and when a digital signature, and why HMAC gives no non-repudiation.
+- [ ] Always spell out `AES/GCM/NoPadding`, never fall back to ECB.
+- [ ] Explain why `sha256(secret + message)` is wrong and why signature comparison must be constant-time.
+- [ ] Know which hops TLS covers and why a payment request still needs signing over HTTPS.
+- [ ] Describe how to rotate a secret without downtime using a `key_id`.
 
 ## Useful phrases for interviews
 

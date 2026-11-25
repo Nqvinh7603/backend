@@ -1,6 +1,6 @@
 ---
 title: "Networking for backend engineers: DNS, TCP, TLS and debugging connections"
-description: "What happens when you call an API (DNS and the JVM's DNS cache, the TCP handshake, TLS 1.3, keep-alive), the TCP details that bite (ephemeral ports, TIME_WAIT, Nagle, backlog, RST vs FIN), connect vs read timeouts, L4/L7 load balancers, NAT, MTU, mTLS, and a tested toolkit of dig, curl, ss, tcpdump and openssl."
+description: "How one API call goes through DNS, TCP, TLS 1.3 and keep-alive, the TCP details that bite, connect vs read timeouts, L4/L7 load balancers, NAT, MTU, mTLS, and a toolkit of dig, curl, ss, tcpdump and openssl."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -9,17 +9,17 @@ series: backend-advanced
 tags: [networking, tcp, dns, tls, load-balancer, debugging]
 ---
 
-"Connection reset", "connect timed out", a request that hangs for 15 minutes after a quiet night: a backend developer has to read these network errors on their own. This post follows one API call from DNS to the last byte, collects the TCP details that cause incidents, and shows how to narrow a fault down with `curl`, `dig`, `ss`, `tcpdump` and `openssl`. The numbers come from my own runs (macOS, JDK 21.0.13, curl to `example.com`).
+"Connection reset", "connect timed out", a request that hangs for 15 minutes after a quiet night: a backend developer has to read these errors on their own. This post follows one API call from DNS to the last byte and shows how to narrow a fault down with `curl`, `dig`, `ss`, `tcpdump` and `openssl`. Numbers are from my own runs (macOS, JDK 21.0.13, curl to `example.com`).
 
 :::summary
-- A fresh HTTPS call costs DNS + 1 RTT for TCP + 1 RTT for TLS 1.3 + 1 RTT for the request. Measured: ~166 ms on a new connection, ~52 ms on a reused one.
-- The JVM caches DNS itself: 30 seconds by default (no SecurityManager), failed lookups for 10 seconds. An open connection never asks DNS again.
-- Refused = the host is reachable but nothing listens on the port (instant RST). Connect timeout = the SYN went into a black hole. Reset = the peer (or a box in the middle) killed an open connection.
-- TIME_WAIT sits on the side that closes first (60 seconds on Linux); it only exhausts ports on a client opening many short connections.
-- L4 balances per connection, L7 per request. Every LB, NAT and firewall has its own idle timeout and silently forgets idle connections.
-- Trap #1: a pooled connection stays idle longer than the NAT/LB idle timeout, and the next use gets reset or hangs. Fix it with a connection lifetime shorter than that timeout.
+- A fresh HTTPS call costs DNS + 3 RTTs (TCP, TLS 1.3, request): ~166 ms; a reused connection ~52 ms.
+- The JVM caches DNS for 30 seconds; an open connection never asks DNS again.
+- Refused: nothing listens on the port. Connect timeout: the SYN went into a black hole. Reset: someone killed the connection.
+- TIME_WAIT (60 seconds on Linux) only exhausts ports on a client opening many short connections.
+- L4 balances per connection, L7 per request; LBs, NAT and firewalls silently forget idle connections.
+- Trap #1: a pooled connection idles past the NAT/LB idle timeout; keep its lifetime shorter.
 
-**Picture it:** calling an API is like sending a truck: look up the address (DNS), get past the gate guard (TCP), show your papers (TLS), and only then deliver the goods (HTTP). Keep the truck for the next trip (keep-alive) and you skip the first three steps.
+**Picture it:** calling an API is like shipping goods: look up the address (DNS), pass the gate (TCP), show your papers (TLS), then deliver (HTTP). Keep the truck for the next trip (keep-alive) and you skip the first three steps.
 :::
 
 ::::sheet
@@ -101,7 +101,7 @@ Work bottom-up: does the name resolve, how long do TCP and TLS take, what state 
 
 ## 1. What happens when you call an API
 
-**Key idea:** before the first byte of the request can leave, the client has to find the IP (DNS), open a connection (TCP) and agree on encryption (TLS). Each step costs about one round trip (RTT), so reusing connections is the cheapest speed-up there is.
+**Key idea:** DNS, TCP and TLS each cost about one RTT, so reusing connections is the cheapest speed-up there is.
 
 ```mermaid
 sequenceDiagram
@@ -118,6 +118,22 @@ sequenceDiagram
   S-->>C: 200 OK (connection kept for reuse)
 ```
 
+| Call (`curl -w`) | TCP done | TLS done | Total |
+| --- | --- | --- | --- |
+| New connection, DNS cached | 47.9 ms | 106.6 ms | 166.1 ms |
+| Same connection | 0 | 0 | 52.1 ms |
+
+RTT ~48 ms. Keep-alive cuts 166 ms to 52 ms, which is why HTTP clients and JDBC both use a **connection pool** ([HikariCP](/en/posts/connection-pool-hikaricp)).
+
+:::pitfall[The JVM caches DNS, and an open connection never asks DNS again]{level=senior}
+The cache is set by the **security property** `networkaddress.cache.ttl` in `java.security` (not a `-D` flag): JDK 21 caches for **30 seconds** without a SecurityManager, **forever** with one; failed lookups for 10 seconds (`negative.ttl`).
+
+DNS is only consulted when **a new connection is opened**: when a DB fails over by changing a CNAME (as RDS does), the pool keeps the old IP. You need short TTLs and `maxLifetime`.
+:::
+
+::::deep[Full timings, the JVM's DNS and the TLS 1.3 handshake]
+**Full timings**
+
 Measured with `curl -w` (every timestamp counts from the start, not per phase):
 
 | Call | DNS done | TCP done | TLS done | First byte (TTFB) | Total |
@@ -126,23 +142,15 @@ Measured with `curl -w` (every timestamp counts from the start, not per phase):
 | New connection, cold DNS | 32.2 ms | 76.5 ms | 159.6 ms | 217.0 ms | 217.2 ms |
 | Second request on the same connection | 0 | 0 | 0 | 51.7 ms | 52.1 ms |
 
-RTT is about 48 ms: TCP takes 1 RTT, TLS 1.3 one more, the request one more. Keep-alive cuts 166 ms to 52 ms, which is why HTTP clients and JDBC both use a **connection pool** (a set of connections kept open), see [Connection pooling and HikariCP](/en/posts/connection-pool-hikaricp).
-
-**DNS** maps names to IPs; each answer has a **TTL** (how long it may be cached). The path: in-app cache → OS resolver → recursive resolver → root → TLD → authoritative server.
-
-:::pitfall[The JVM caches DNS, and an open connection never asks DNS again]{level=senior}
-The JVM cache is configured by the **security property** `networkaddress.cache.ttl` in `java.security` (not a `-D` flag). JDK 21 documents it: without a SecurityManager it caches for **30 seconds**, with one it caches **forever**; failed lookups are cached for 10 seconds (`negative.ttl`). I measured 43 ms for the first lookup and 0 ms for the second.
-
-The bigger trap: DNS is only consulted when **a new connection is opened**. When a database fails over by changing a CNAME (as RDS does), the pool keeps connections to the old IP. You need short TTLs and the pool's `maxLifetime` so connections are recreated regularly.
-:::
-
-::::deep[DNS in detail: configuring the JVM TTL, stale cache, Kubernetes ndots]
+**DNS**
+- DNS maps names to IPs; each answer has a **TTL** (how long it may be cached). The path: in-app cache → OS resolver → recursive resolver → root → TLD → authoritative server.
+- I measured 43 ms for the first lookup and 0 ms for the second.
 - Set the JVM TTL by editing `$JAVA_HOME/conf/security/java.security`, or call `Security.setProperty("networkaddress.cache.ttl", "10")` before the first lookup. `-Dsun.net.inetaddr.ttl` is the old, unofficial way.
 - JDK 21's `java.security` also has `networkaddress.cache.stale.ttl` (default 0): it lets you keep using a stale answer while the resolver is unreachable.
 - Kubernetes sets `ndots:5` in pods: a name with fewer than 5 dots is first tried with every search domain appended, so one external call becomes 4–5 lookups. Use a trailing dot (`api.stripe.com.`) or lower `ndots` in `dnsConfig`.
-::::
+- The three RTTs: TCP takes 1 RTT, TLS 1.3 one more, the request one more. A connection pool is a set of connections kept open, see [Connection pooling and HikariCP](/en/posts/connection-pool-hikaricp).
 
-::::deep[The TLS 1.3 handshake: SNI, ALPN, 0-RTT and what openssl showed me]
+**TLS 1.3 handshake**
 - **ClientHello** carries a **key share** (an ephemeral ECDHE key) from the start, so TLS 1.3 needs 1 RTT; TLS 1.2 needs 2.
 - **SNI**: the host name, sent in clear so the server picks the right certificate; without it you easily hit `hostname mismatch`.
 - **ALPN**: chooses `h2` or `http/1.1` inside the handshake.
@@ -155,24 +163,25 @@ Encryption, forward secrecy and why only TLS 1.2/1.3 should be enabled are cover
 
 ## 2. TCP: what a backend engineer must know
 
-**Key idea:** TCP is a reliable pipe between two `IP:port` pairs. Six details cause most incidents: ephemeral ports, TIME_WAIT, Nagle, the backlog, and closing with FIN or RST.
+**Key idea:** six TCP details cause most backend incidents.
 
 | Concept | Meaning | When it bites |
 | --- | --- | --- |
-| **Ephemeral port** | The source port the client picks, 32768–60999 by default on Linux | Many short connections to **the same** destination: `Cannot assign requested address` |
-| **TIME_WAIT** | The side that closes first keeps the socket for 2×MSL (60 s on Linux) so stray packets can't leak into a new connection | Tens of thousands of client sockets when there's no keep-alive |
-| **Nagle** | Coalesces small writes, waits for the previous ACK | Meets **delayed ACK**: tens of ms of delay. Fix with `TCP_NODELAY` |
-| **Backlog** | Queue of handshaken connections the app hasn't `accept()`ed yet | When full, Linux drops SYNs and clients connect slowly or time out |
-| **FIN** | Polite close: "I'm done sending" | The peer's `read()` returns `-1` |
-| **RST** | Abort: "this connection doesn't exist / drop it" | The peer gets `Connection reset` |
-
-Port and file descriptor limits are covered in [the I/O model and epoll](/en/posts/io-model-epoll-va-file-descriptor).
+| **Ephemeral port** | Source port the client picks, 32768–60999 on Linux | Many short connections to **the same** destination: `Cannot assign requested address` |
+| **TIME_WAIT** | The side closing first keeps the socket 2×MSL (60 s on Linux) | Tens of thousands of client sockets without keep-alive |
+| **Nagle** | Coalesces small writes, waits for the ACK | Meets **delayed ACK**: tens of ms of delay; use `TCP_NODELAY` |
+| **Backlog** | Handshaken connections the app hasn't `accept()`ed | When full, Linux drops SYNs and clients time out |
+| **FIN** | Polite close | The peer's `read()` returns `-1` |
+| **RST** | Abort | The peer gets `Connection reset` |
 
 :::tradeoff[Tune the kernel for TIME_WAIT or fix the application]{level=senior}
-`net.ipv4.tcp_tw_reuse` (reuse TIME_WAIT sockets for outgoing connections) and a wider `ip_local_port_range` are painkillers. The disease is usually one new connection per request: share the HTTP client, enable keep-alive to upstreams (see [the reverse proxy post](/en/posts/reverse-proxy-nginx-routing)), use a pool. Don't look for `tcp_tw_recycle`: it broke clients behind NAT and was removed in Linux 4.12.
+`net.ipv4.tcp_tw_reuse` and a wider `ip_local_port_range` are painkillers. The disease is usually one connection per request: share the HTTP client, keep-alive to upstreams ([reverse proxy](/en/posts/reverse-proxy-nginx-routing)), use a pool.
 :::
 
-::::deep[Backlog, Nagle and delayed ACK in detail]
+::::deep[TIME_WAIT, backlog, Nagle and delayed ACK]
+- TIME_WAIT keeps the socket so stray packets can't leak into a new connection. `tcp_tw_reuse` reuses TIME_WAIT sockets for outgoing connections. Don't look for `tcp_tw_recycle`: it broke clients behind NAT and was removed in Linux 4.12.
+- FIN means "I'm done sending"; RST means "this connection doesn't exist / drop it". A full backlog makes clients connect slowly or time out.
+- Port and file descriptor limits are covered in [the I/O model and epoll](/en/posts/io-model-epoll-va-file-descriptor).
 - Linux has two queues: the SYN queue (handshake in progress) and the **accept queue** (done, waiting for `accept()`). Accept queue size = `min(backlog passed to listen(), net.core.somaxconn)`; `somaxconn` defaults to 4096 since Linux 5.4 (128 before). Tomcat passes `server.tomcat.accept-count` (default 100).
 - Inspect: `ss -lnt` on a LISTEN socket shows `Recv-Q` = connections waiting to be accepted and `Send-Q` = backlog size. Overflow counter: `nstat -az TcpExtListenOverflows` or `netstat -s | grep -i listen`.
 - A full accept queue usually means the app can't keep up (no free workers, long GC); a bigger backlog only makes clients wait longer.
@@ -181,29 +190,35 @@ Port and file descriptor limits are covered in [the I/O model and epoll](/en/pos
 
 ## 3. Connect timeout, read timeout and common errors
 
-**Key idea:** each network error points to a specific layer. Reading the error name correctly already halves the search area.
+**Key idea:** reading the error name correctly tells you which layer failed.
 
-My JDK 21 program reproduces each case (code in Exercise 2):
+The JDK 21 program in Exercise 2 reproduces each case:
 
 | Case | Java reports | Measured | Meaning |
 | --- | --- | --- | --- |
-| Nothing listens on the port | `ConnectException: Connection refused` | 7 ms | Host reachable, the kernel answered the SYN with RST (or a firewall REJECT) |
-| SYN into a black hole (`10.255.255.1`) | `SocketTimeoutException: Connect timed out` | 1001 ms (1 s timeout) | Nobody answers: firewall DROP, dead host, wrong IP, full backlog |
-| Server accepts but never replies | `SocketTimeoutException: Read timed out` | 504 ms (500 ms timeout) | Connection is fine, the peer is slow or stuck |
+| Nothing listens on the port | `ConnectException: Connection refused` | 7 ms | Host reachable, the kernel answered RST (or a firewall REJECT) |
+| SYN into a black hole (`10.255.255.1`) | `SocketTimeoutException: Connect timed out` | 1001 ms (1 s timeout) | Firewall DROP, dead host, wrong IP, full backlog |
+| Server accepts but never replies | `SocketTimeoutException: Read timed out` | 504 ms (500 ms timeout) | The peer is slow or stuck |
 | Server closes with `SO_LINGER=0` | `SocketException: Connection reset` | 1 ms | The peer sent RST |
 | Server closes normally | `read()` returns `-1`; writing on gives `Broken pipe` | — | FIN, then RST when we try to write |
 
-A **connect timeout** covers opening TCP (HTTP clients usually include TLS); set it to 1–2 seconds. A **read timeout** covers the gap between two received chunks; base it on the peer's p99. Without a connect timeout, Linux retries the SYN (`tcp_syn_retries=6`) for about 2 minutes before giving up. Choosing values and retries is in [Timeouts, retries and circuit breakers](/en/posts/timeout-retry-va-circuit-breaker).
+Set the **connect timeout** to 1–2 seconds and the **read timeout** from the peer's p99 ([timeouts and retries](/en/posts/timeout-retry-va-circuit-breaker)).
 
 :::pitfall[Connection reset right after an idle period: a stale pooled connection]{level=mid}
-The first request after a few idle minutes fails with `Connection reset` (Apache HttpClient: `NoHttpResponseException`), and the next one works. The server or LB closed the idle keep-alive connection (after 60 seconds, say), but the client pool still held it and handed it out.
+The first request after a few idle minutes fails with `Connection reset` (Apache HttpClient: `NoHttpResponseException`): the server or LB closed the idle keep-alive connection, but the pool still handed it out.
 
-Fix: have the client pool evict idle connections **before** the server's keep-alive timeout, and retry idempotent requests once.
+Fix: evict idle connections **before** the server's keep-alive timeout, and retry idempotent requests once.
 :::
+
+::::deep[What connect and read timeouts measure]
+- A connect timeout covers opening TCP (HTTP clients usually include TLS). A read timeout covers the gap between two received chunks.
+- Without a connect timeout, Linux retries the SYN (`tcp_syn_retries=6`) for about 2 minutes before giving up. Choosing values and retries is in [Timeouts, retries and circuit breakers](/en/posts/timeout-retry-va-circuit-breaker).
+- The idle-reset case: the next request works; for example the server closes idle connections after 60 seconds.
+::::
 
 ## 4. L4 and L7 load balancers, NAT and MTU
 
-**Key idea:** between client and server there are usually load balancers, NAT and firewalls. Each keeps connection state with its own idle timeout, and once it forgets a connection it drops packets or answers with RST.
+**Key idea:** every box on the path has its own idle timeout; once it forgets a connection it drops packets or answers with RST.
 
 | | L4 (TCP/UDP) | L7 (HTTP) |
 | --- | --- | --- |
@@ -212,42 +227,67 @@ Fix: have the client pool evict idle connections **before** the server's keep-al
 | TLS | Passthrough or terminate | Terminates to read HTTP |
 | Examples | AWS NLB, `kube-proxy` (ClusterIP Service) | AWS ALB, Nginx, Envoy, ingress |
 
-Because L4 balances per connection, long-lived connections (HTTP/2, gRPC, a JDBC pool) stick to one backend; this is the gRPC-on-Kubernetes trap from [the synchronous communication post](/en/posts/giao-tiep-dong-bo-rest-grpc-http2).
-
-**NAT and conntrack.** NAT (rewriting a private IP:port to a public IP) and Linux **conntrack** (the connection-tracking table used by NAT and `kube-proxy`) keep one entry per connection. Idle longer than the timeout and the entry is gone: later packets are dropped or get an RST. When the table is full the kernel logs `nf_conntrack: table full, dropping packet`.
+Because L4 balances per connection, long-lived connections (HTTP/2, gRPC, a JDBC pool) stick to one backend ([synchronous communication](/en/posts/giao-tiep-dong-bo-rest-grpc-http2)).
 
 :::pitfall[NAT and LB idle timeouts make DB connections hang for many minutes]{level=senior}
-Per AWS documentation: NAT Gateway and NLB drop idle TCP connections after 350 seconds, ALB after 60 seconds by default. Linux TCP keepalive only probes after **7200 seconds**, far too late. A JDBC connection idle for 10 minutes behind NAT "dies silently": the next query gets no answer, and TCP retransmits for about 15 minutes (`tcp_retries2=15`) unless there's a read timeout.
+AWS: NAT Gateway and NLB drop idle connections after 350 seconds, ALB after 60 seconds; Linux TCP keepalive only probes after **7200 seconds**. A JDBC connection idle for 10 minutes "dies silently", and the next query hangs about 15 minutes (`tcp_retries2=15`) without a read timeout.
 
-Fix: a pool `maxLifetime` shorter than every timeout on the path, the pool's `keepaliveTime` to keep idle connections alive, and always a socket/query timeout. Details in [Connection pooling and HikariCP](/en/posts/connection-pool-hikaricp).
+Fix: `maxLifetime` shorter than every timeout on the path, `keepaliveTime`, and always a socket/query timeout.
 :::
 
-**MTU** (the largest packet a hop can carry): 1500 bytes on Ethernet, leaving an **MSS** of 1460 bytes after IPv4 + TCP headers. VPNs and overlays (VXLAN adds 50 bytes) make it smaller. If a firewall blocks ICMP "fragmentation needed", Path MTU Discovery breaks: small requests work, large responses hang.
+**MTU** on Ethernet is 1500 bytes (**MSS** 1460). If a firewall blocks ICMP "fragmentation needed", small requests work and large responses hang.
 
 :::til[Test MTU problems with a do-not-fragment ping]{level=senior}
-Linux: `ping -M do -s 1472 host` (1472 + 28 header bytes = 1500); macOS: `ping -D -s 1472 host`. Shrink the size until it passes and you know the real path MTU. I haven't tried this on a path with a real MTU fault.
+Linux: `ping -M do -s 1472 host` (1472 + 28 header bytes = 1500); macOS: `ping -D -s 1472 host`. Shrink the size until it passes and you know the real path MTU.
 :::
+
+::::deep[NAT, conntrack and MTU]
+- NAT rewrites a private IP:port to a public IP. Linux **conntrack** is the connection-tracking table used by NAT and `kube-proxy`, one entry per connection. Idle longer than the timeout and the entry is gone: later packets are dropped or get an RST. When the table is full the kernel logs `nf_conntrack: table full, dropping packet`.
+- The gRPC-on-Kubernetes trap is detailed in [the synchronous communication post](/en/posts/giao-tiep-dong-bo-rest-grpc-http2).
+- The NAT pitfall: TCP retransmits when nobody answers; `keepaliveTime` keeps idle connections alive. Details in [Connection pooling and HikariCP](/en/posts/connection-pool-hikaricp).
+- MTU is the largest packet a hop can carry; MSS is what's left after IPv4 + TCP headers. VPNs and overlays (VXLAN adds 50 bytes) make it smaller. Blocked ICMP breaks Path MTU Discovery.
+- I haven't tried the MTU ping on a path with a real MTU fault.
+::::
 
 ## 5. HTTP/1.1, HTTP/2, HTTP/3 at the transport level, and mTLS
 
-**Key idea:** the HTTP version decides how many connections you need and how long they live. mTLS adds a step where the server checks the client's certificate.
+**Key idea:** the HTTP version decides how many connections you need and how long they live; mTLS adds the server checking the client's certificate.
 
-- **HTTP/1.1**: one request at a time per connection, so the client pools several connections per host.
-- **HTTP/2**: many streams on one TCP connection, usually one connection per host. One lost packet stalls every stream (TCP head-of-line blocking), and an L4 LB can't spread the load.
-- **HTTP/3**: runs on **QUIC** (UDP), merges the transport and TLS handshakes, and identifies connections by a connection ID so switching networks doesn't break them. Firewalls often block UDP, so clients always keep a TCP fallback.
+| Version | Connections | Remember |
+| --- | --- | --- |
+| **HTTP/1.1** | One request at a time, so several pooled connections per host | — |
+| **HTTP/2** | Many streams, usually one connection per host | TCP head-of-line blocking; an L4 LB can't spread it |
+| **HTTP/3** | **QUIC** (UDP), identified by connection ID | Survives network switches; always a TCP fallback |
 
-The full comparison table is in [the web and HTTP post](/en/posts/web-va-rest-api); REST vs gRPC over HTTP/2 is in [synchronous communication](/en/posts/giao-tiep-dong-bo-rest-grpc-http2).
-
-**mTLS** (mutual TLS): the server also demands a client certificate signed by an internal CA. It's used between services in a zero-trust style (nobody is trusted just for being on the same network). In Java, the **keystore** holds your own certificate and private key, the **truststore** holds the CAs you trust; Spring Boot 3.1+ groups them into `spring.ssl.bundle`. A service mesh (Istio, Linkerd) issues and rotates certificates for you.
+**mTLS**: the server demands a client certificate signed by an internal CA (zero-trust). In Java, the **keystore** holds your certificate and private key, the **truststore** the CAs you trust; Spring Boot 3.1+ groups them into `spring.ssl.bundle`.
 
 :::pitfall[Expired certificates are the most common mTLS incident]{level=mid}
-When one expires, every call between services fails at once with `certificate_expired` or `bad_certificate`. Automate rotation (cert-manager, mesh), alert weeks ahead, and check with `openssl s_client -connect host:443 -servername host | openssl x509 -noout -dates`.
+Every call between services fails at once with `certificate_expired` or `bad_certificate`. Automate rotation, alert weeks ahead, and check with `openssl s_client -connect host:443 -servername host | openssl x509 -noout -dates`.
 :::
+
+::::deep[HTTP/3, mTLS and service meshes]
+- HTTP/2: one lost packet stalls every stream. HTTP/3 merges the transport and TLS handshakes; firewalls often block UDP, so clients need the TCP fallback.
+- The full comparison table is in [the web and HTTP post](/en/posts/web-va-rest-api); REST vs gRPC over HTTP/2 is in [synchronous communication](/en/posts/giao-tiep-dong-bo-rest-grpc-http2).
+- Zero-trust: nobody is trusted just for being on the same network. A service mesh (Istio, Linkerd) issues and rotates certificates for you; outside a mesh use cert-manager.
+::::
 
 ## 6. The debugging toolkit
 
-**Key idea:** work bottom-up: does the name resolve (`dig`), can TCP/TLS be opened and how long does it take (`curl`, `openssl`), what state are the sockets in (`ss`), and when you're still blind, look at the real packets (`tcpdump`).
+**Key idea:** work bottom-up: `dig` → `curl`, `openssl` → `ss` → `tcpdump`.
 
+| Question | Tool |
+| --- | --- |
+| Which IP, what TTL | `dig` |
+| Which phase is slow | `curl -w` |
+| Certificate, TLS, ALPN | `openssl s_client` |
+| Socket states | `ss` |
+| Who sent the RST | `tcpdump` |
+
+:::til[curl counts new connections with num_connects]{level=mid}
+Add `%{num_connects}` to `-w` and fetch two URLs in one command: the first prints `1`, the second `0` with DNS, connect and TLS at zero, so the connection was reused.
+:::
+
+::::deep[Full debug commands, Wireshark and what I didn't test]
 | Question | Command |
 | --- | --- |
 | Which IP, how much TTL left | `dig +noall +answer api.example.com`, `dig +trace`, `dig @10.0.0.2 name` (ask a specific resolver) |
@@ -257,13 +297,9 @@ When one expires, every call between services fails at once with `certificate_ex
 | Socket states | `ss -tan state time-wait \| wc -l`, `ss -tnp dst :5432`, `ss -ti` (RTT, retransmits); macOS: `netstat -an` |
 | Who sends RST, do SYNs leave | `sudo tcpdump -i any -nn 'port 5432 and (tcp[tcpflags] & (tcp-syn\|tcp-rst) != 0)'` |
 
-Run `tcpdump -w file.pcap` and open it in **Wireshark**: filter `tcp.flags.reset == 1` to find who sent the RST, `tcp.analysis.retransmission` to find resent packets.
-
-:::til[curl counts new connections with num_connects]{level=mid}
-Add `%{num_connects}` to `-w`: fetch two URLs in one `curl` command and the first prints `1`, the second `0` with DNS, connect and TLS all at zero. That's proof the connection was reused.
-:::
-
-I didn't run `ss` (not on macOS), `tcpdump` (needs sudo) or the Linux kernel settings; try them again on a Linux box.
+- Run `tcpdump -w file.pcap` and open it in **Wireshark**: filter `tcp.flags.reset == 1` to find who sent the RST, `tcp.analysis.retransmission` to find resent packets.
+- I didn't run `ss` (not on macOS), `tcpdump` (needs sudo) or the Linux kernel settings; try them again on a Linux box.
+::::
 
 ## Exercises
 
@@ -339,11 +375,12 @@ fin     : write after FIN -> java.net.SocketException: Broken pipe
 
 ## Remember
 
-- Explain which RTTs a fresh HTTPS call costs and why keep-alive removes about two thirds of the time.
-- Know how long the JVM caches DNS, where to configure it, and why pooled connections don't see DNS changes.
-- Tell refused, connect timeout, read timeout and reset apart, and name the layer behind each.
-- Know how LB/NAT idle timeouts affect pools, and set `maxLifetime` and keepalive accordingly.
-- Use `curl -w`, `dig`, `openssl s_client`, `ss` and `tcpdump` to narrow down a network fault.
+- [ ] Name the RTTs of a fresh HTTPS call and why keep-alive removes about two thirds of the time.
+- [ ] Know how long the JVM caches DNS, where to configure it, and why pools don't see DNS changes.
+- [ ] Tell refused, connect timeout, read timeout and reset apart, and the layer behind each.
+- [ ] Fix TIME_WAIT in the application (keep-alive, pool) before tuning the kernel.
+- [ ] Keep `maxLifetime` and keepalive below LB/NAT idle timeouts.
+- [ ] Use `curl -w`, `dig`, `openssl s_client`, `ss` and `tcpdump` to narrow down a fault.
 
 ## Useful phrases for interviews
 

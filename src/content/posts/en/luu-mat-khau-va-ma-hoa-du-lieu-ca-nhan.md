@@ -1,6 +1,6 @@
 ---
 title: "Storing passwords and encrypting personal data: salts, Argon2id, AES-GCM and blind indexes"
-description: "Two data-protection case studies for backends: storing passwords (rainbow tables, salt, pepper, Argon2id/bcrypt, upgrading legacy hashes) and encrypting personal data (where to encrypt, AES-GCM with nonces and AAD, envelope encryption, binary versus Base64, searching with a blind index)."
+description: "Two data-protection case studies: storing passwords (salt, pepper, Argon2id/bcrypt, upgrading legacy hashes) and encrypting personal data (where to encrypt, AES-GCM with nonces and AAD, envelope encryption, binary vs Base64, blind indexes)."
 date: 2026-11-18
 area: security
 level: senior
@@ -11,12 +11,12 @@ tags: [password-hashing, salt, aes-gcm, envelope-encryption, blind-index]
 
 > **Backend security** series: [1. Encoding, hashing, encryption and signatures](/en/posts/ma-hoa-hash-va-chu-ky-so) · **2. Storing passwords and encrypting personal data** · [3. Web attacks and the OWASP Top 10](/en/posts/tan-cong-web-va-owasp-top-10) · [4. Authentication: sessions, cookies and JWT](/en/posts/xac-thuc-session-cookie-va-jwt) · [5. Authorization, SSO and OAuth2](/en/posts/phan-quyen-rbac-sso-va-oauth2)
 
-Your `users` table and your customer table will leak one day (a SQL injection, a backup left in a public bucket, a compromised internal account). This post helps you store passwords and encrypt personal data so that the attacker gets as little as possible when it happens, with the costs and the common advice that is outdated or wrong. Read [part 1](/en/posts/ma-hoa-hash-va-chu-ky-so) first for the difference between hashes, HMACs and encryption.
+Your `users` table and your customer table will leak one day (a SQL injection, a backup left in a public bucket, a compromised internal account). This post picks how to store passwords and encrypt personal data so the attacker gets as little as possible when it happens. Read [part 1](/en/posts/ma-hoa-hash-va-chu-ky-so) first.
 
 :::summary
-- Passwords: **hash** them with a slow, salted function (Argon2id > scrypt > bcrypt > PBKDF2); don't encrypt them, don't use SHA-256/MD5.
-- Bcrypt is **not** obsolete (still Spring Security's default), but it only uses the first 72 bytes.
-- Store algorithm-prefixed strings (`{bcrypt}...`) so you can upgrade users gradually at login.
+- Passwords: **hash** them with a slow, salted function (Argon2id > scrypt > bcrypt > PBKDF2); never encrypt them.
+- Bcrypt is **not** obsolete (Spring Security's default), but it only uses the first 72 bytes.
+- Store algorithm-prefixed strings (`{bcrypt}...`) so you can upgrade gradually at login.
 - Personal data: AES-GCM in the application layer, a fresh nonce every time, AAD bound to the row id.
 - The key lives in a KMS (envelope encryption), not in `application.yml`; store ciphertext as binary.
 - Searching encrypted data: a blind index (HMAC), equality only, leaks which values repeat.
@@ -109,17 +109,15 @@ CREATE INDEX idx_email_bidx
 
 ## 1. Case study: storing passwords
 
-**Key idea:** the system never needs to read a password back, only to check it. So use a slow, salted password-hashing function with a cost parameter, so that after a DB leak every guess is too expensive to be worth it (people reuse passwords elsewhere).
+**Key idea:** the system only needs to check a password, so use a slow, salted hash with a cost parameter that makes every guess expensive.
 
-**The options, from worst to best:**
-
-1. **Plaintext**: one leak and everything is gone.
-2. **Encryption**: the key sits on the server, so a server breach leaks the key; reversibility is pure liability.
-3. **Fast hash (MD5, SHA-256)**: the same password gives the same hash, so **rainbow tables** (precomputed hashes of common passwords) reverse them in bulk and reveal who shares a password. It's also fast: a million SHA-256 hashes take ~57 ms on one CPU thread; a GPU tries billions of passwords per second.
-4. **Fast hash with a salt**: each row gets a **salt** (16 random bytes) stored next to the hash, and you hash `salt + password`. Rainbow tables become useless (they'd have to be rebuilt per salt) and users with the same password get different hashes, but it's still fast, so each account can be brute-forced (tried guess by guess).
-5. **A slow, salted password-hashing function**: Argon2id, scrypt, bcrypt, PBKDF2. Deliberately slow with a tunable cost; Argon2id and scrypt are also memory-hard, which takes away the GPU/ASIC advantage.
-
-A salt is like giving every lock its own key cut: nobody can prepare one bunch of keys that opens every door.
+| Option | Problem |
+| --- | --- |
+| Plaintext | One leak and everything is gone |
+| Encryption | The key sits on the server, so a server breach leaks it |
+| Fast hash (MD5, SHA-256) | **Rainbow tables** reverse them in bulk; a GPU tries billions of passwords per second |
+| Fast hash with a salt | Rainbow tables are useless, but each account can still be brute-forced |
+| Argon2id, scrypt, bcrypt, PBKDF2 | Deliberately slow, tunable cost |
 
 ```mermaid
 flowchart LR
@@ -128,8 +126,6 @@ flowchart LR
     K --> R["Stored string: algorithm, params, salt, hash"]
     R --> DB[(users.password_hash)]
 ```
-
-In Spring Security, use a `PasswordEncoder` instead of writing your own:
 
 ```java
 @Bean
@@ -140,9 +136,48 @@ PasswordEncoder passwordEncoder() {
 }
 ```
 
-The `{id}` prefix lets you upgrade algorithms gradually: after a successful login, if `passwordEncoder.upgradeEncoding(stored)` returns `true` (the stored hash is weaker than the configuration), re-hash the password you have in that request and save it. Spring Security does this automatically when your `UserDetailsService` also implements `UserDetailsPasswordService`.
+The `{id}` prefix lets you upgrade gradually: after a successful login, if `passwordEncoder.upgradeEncoding(stored)` returns `true`, re-hash and save (Spring does it when you have a `UserDetailsPasswordService`).
 
-::::deep[PBKDF2 with plain JDK and the measurements]
+:::pitfall["Bcrypt is legacy" is wrong, and scrypt doesn't make brute force "impossible"]{level=mid}
+OWASP's order (Password Storage Cheat Sheet):
+
+| Function | Example parameters |
+| --- | --- |
+| **Argon2id** | 19 MiB memory, 2 iterations, 1 lane |
+| **scrypt** | N=2^17, r=8, p=1 |
+| **bcrypt** | cost 10 or more, the Spring Security default |
+| **PBKDF2-HMAC-SHA256** | 600,000 iterations, when FIPS-140 is required |
+
+A slow function doesn't save `123456`: you still need login limits, a breached-password check, a minimum length and MFA.
+:::
+
+:::tradeoff[Salt, pepper and the cost parameter]{level=senior}
+| | Stored where | Note |
+| --- | --- | --- |
+| **Salt** | Openly, unique per row | Bcrypt, scrypt, Argon2id embed it in the output; a separate `salt` column is redundant |
+| **Pepper** | KMS/HSM or secret manager, **not** the DB | A DB leak alone isn't brute-forceable; lose the pepper and everyone resets their password |
+| **Cost** | In the hash string | ~100–500 ms per check on production hardware |
+:::
+
+::::deep[The password options, PBKDF2 with the JDK and bcrypt's limits]
+**The options in detail**
+
+- People reuse passwords elsewhere, so a leak of your DB exposes their other accounts. Encryption: reversibility is pure liability.
+- Fast hash: the same password gives the same hash, so **rainbow tables** (precomputed hashes of common passwords) reverse them and reveal who shares a password. A million SHA-256 hashes take ~57 ms on one CPU thread.
+- Salted hash: each row gets a **salt** (16 random bytes) stored next to the hash, and you hash `salt + password`. Rainbow tables would have to be rebuilt per salt and users with the same password get different hashes, but it's still fast, so it can be brute-forced (tried guess by guess).
+- Argon2id and scrypt are also memory-hard, which takes away the GPU/ASIC advantage.
+- A salt is like giving every lock its own key cut: nobody can prepare one bunch of keys that opens every door.
+- In Spring Security, use a `PasswordEncoder` instead of writing your own. An upgrade is due when the stored hash is weaker than the configuration; re-hash the password you have in that request. Your `UserDetailsService` also implements that interface.
+
+**OWASP order, pepper, cost**
+
+- "Bcrypt is legacy" and "scrypt makes brute force impossible" are both wrong. Bcrypt is for legacy systems but still acceptable. FIPS-140 is the US government crypto standard.
+- A slow function only makes each guess more expensive: `123456` still falls on the first try. MFA is multi-factor authentication.
+- The pepper is one shared secret, usually mixed in with an HMAC before hashing. Rotating it is awkward (you keep several versions).
+- Cost: re-measure when hardware changes. Too high and logins get slow and DoS-prone; too low and brute force is cheap.
+
+**PBKDF2 with plain JDK**
+
 The Java code uses only JDK 21 and has been run; timings were measured on a development laptop and only show orders of magnitude. The JDK has PBKDF2 built in. The code below stores the algorithm, iteration count and salt alongside the hash, so changing parameters later involves no guesswork:
 
 ```java
@@ -168,20 +203,7 @@ static boolean checkPassword(char[] pw, String stored) throws Exception {
 ```
 
 Result: one PBKDF2-SHA256 run with 600,000 iterations took ~140 ms, so a single password guess costs as much as ~2.5 million SHA-256 hashes on the same machine. Hashing the same password twice gives two different strings thanks to the salt.
-::::
 
-:::pitfall["Bcrypt is legacy" is wrong, and scrypt doesn't make brute force "impossible"]{level=mid}
-You often hear that bcrypt is legacy and that scrypt makes brute force impossible; neither is true. OWASP's order (Password Storage Cheat Sheet):
-
-- **Argon2id**: e.g. 19 MiB memory, 2 iterations, 1 lane.
-- **scrypt**: N=2^17, r=8, p=1.
-- **bcrypt**: cost 10 or more, for legacy systems. Still acceptable and the Spring Security default.
-- **PBKDF2-HMAC-SHA256**: 600,000 iterations, when FIPS-140 (the US government crypto standard) is required.
-
-A slow function only makes each guess more expensive: `123456` still falls on the first try. You also need login attempt limits, a breached-password check, a minimum length and MFA (multi-factor authentication).
-:::
-
-::::deep[Bcrypt: the 72-byte limit and the DoS risk]
 :::pitfall[Bcrypt only uses the first 72 bytes, and slow hashing can be abused for DoS]{level=senior}
 - **72 bytes**: two long passwords sharing the first 72 bytes count as the same one. Easy to hit with Vietnamese passphrases (accented characters take 2–3 bytes in UTF-8). Don't "fix" it by feeding a raw binary SHA-256 digest to bcrypt (a zero byte can terminate the string); if you must pre-hash, Base64-encode the digest first, or use Argon2id.
 - **DoS** (taking a service down by piling on load): every check deliberately burns 100–300 ms of CPU, so the login endpoint is a cheap target. Cap password length (say 128 characters; for bcrypt count bytes, at most 72), rate-limit per IP and per account, and run verification in a bounded pool.
@@ -189,17 +211,11 @@ A slow function only makes each guess more expensive: `123456` still falls on th
 :::
 ::::
 
-:::tradeoff[Salt, pepper and the cost parameter]{level=senior}
-- **Salt**: unique per row, stored openly. Bcrypt, scrypt and Argon2id generate it and embed it in their output string, so a separate `salt` column next to a bcrypt hash is redundant.
-- **Pepper**: one shared secret kept **outside** the DB, in a KMS/HSM or secret manager, mixed in (usually with an HMAC before hashing): a leak of the DB alone is not brute-forceable. The cost: lose the pepper and everyone must reset their password; rotating it is awkward (you keep several versions).
-- **Cost parameter**: one check takes ~100–500 ms on production hardware; re-measure when hardware changes. Too high and logins get slow and DoS-prone; too low and brute force is cheap.
-:::
-
 ## 2. Case study: encrypting personal data
 
-**Key idea:** encrypt the few sensitive columns in the application layer with AES-GCM, with the key held in a KMS. Then a leaked DB or backup only leaks ciphertext.
+**Key idea:** encrypt the few sensitive columns in the application layer with AES-GCM, key in a KMS; a leaked DB or backup only leaks ciphertext.
 
-The customer table holds national ID numbers, phone numbers, addresses. Decree 13/2023 (Vietnam), GDPR (EU) and auditors require them to stay protected even if the DB or a backup leaks. Three questions: where to encrypt, how to store the ciphertext, how to search it.
+National ID numbers, phone numbers and addresses must stay protected even if the DB leaks (Decree 13/2023, GDPR). Three questions: where to encrypt, how to store it, how to search it.
 
 ### 2.1. Where to encrypt
 
@@ -215,20 +231,39 @@ flowchart TB
 :::tradeoff[Encrypt on the client, in the application server or in the database]{level=senior}
 | Encrypt in | Gain | Lose |
 | --- | --- | --- |
-| **Client** (end-to-end) | server never sees plaintext, strongest protection; good for chat, private notes | server can't process, search or validate; losing the key on the user's device loses the data |
-| **Application server** | pick columns one by one, key lives outside the DB so a leaked DB or backup stays safe, less work for the DB | application code owns keys, nonces, search and migrations |
-| **Database**: TDE (Transparent Data Encryption, the DB encrypts files as it writes to disk) in SQL Server/Oracle/MySQL Enterprise, RDS disk encryption | cheap, almost no effort; protects data **at rest on disk** (stolen disks, leaked snapshots) | anyone with SELECT still reads plaintext: no help against SQL injection or a DB account holder |
+| **Client** (end-to-end) | Server never sees plaintext; good for chat, private notes | Server can't process or search; lose the key, lose the data |
+| **Application server** | Pick columns one by one, key outside the DB so a leaked DB or backup stays safe | Code owns keys, nonces, search, migrations |
+| **Database** (TDE, RDS disk encryption) | Cheap; protects data **at rest on disk** | Anyone with SELECT still reads plaintext |
 :::
+
+::::deep[The three places to encrypt in detail]
+- Client: strongest protection; the server can't validate either; the lost key is the one on the user's device.
+- The application server option also means less work for the DB.
+- TDE (Transparent Data Encryption, the DB encrypts files as it writes to disk) exists in SQL Server/Oracle/MySQL Enterprise. Almost no effort; covers stolen disks and leaked snapshots; no help against SQL injection or a DB account holder.
+- Auditors also require protection when a backup leaks. GDPR is the EU's, Decree 13/2023 is Vietnam's.
+::::
 
 ### 2.2. AES-GCM, nonces and AAD
 
-**Key idea:** use `AES/GCM/NoPadding` with a fresh 12-byte nonce for every encryption, and AAD bound to the row id and column name. GCM is authenticated encryption: tampered ciphertext fails to decrypt instead of turning into garbage.
+**Key idea:** `AES/GCM/NoPadding`, a fresh 12-byte nonce every time, AAD bound to the row id and column name; tampered ciphertext fails to decrypt.
 
-- **Nonce** (number used once): stored openly next to the ciphertext, so encrypting the same value twice gives two different blobs.
-- **AAD** (additional authenticated data): not encrypted but authenticated. Bind it to the row id to stop someone with UPDATE rights from copying one person's encrypted ID number into another person's row: without AAD the blob still decrypts, with AAD it's rejected.
-- Stored blob = `nonce(12 bytes) || ciphertext || tag(16 bytes)`.
+| Part | Role |
+| --- | --- |
+| **Nonce** | Stored openly; the same value encrypted twice gives two different blobs |
+| **AAD** | Not encrypted but authenticated; stops copying ciphertext into another row |
+| Blob | `nonce(12 bytes) \|\| ciphertext \|\| tag(16 bytes)` |
 
-::::deep[AES-GCM code with the JDK and the results]
+:::pitfall[Reusing a nonce with AES-GCM loses both secrecy and integrity]{level=senior}
+A (key, nonce) pair must **never repeat**: repeat it once and XOR-ing the two ciphertexts gives the XOR of the plaintexts, and the attacker can recover the authentication key to forge data.
+
+Common causes: a fixed nonce in configuration, a counter that resets on restart, nonces from `Random` instead of `SecureRandom`.
+:::
+
+::::deep[Nonces, AAD and AES-GCM code with the JDK]
+- Nonce means number used once. AAD is additional authenticated data: if someone with UPDATE rights copies one person's encrypted ID number into another person's row, without AAD the blob still decrypts, with AAD it's rejected. Stored blob = `nonce(12 bytes) || ciphertext || tag(16 bytes)`.
+- GCM is authenticated encryption: tampered ciphertext doesn't turn into garbage, it fails.
+- Random 96-bit nonces are safe up to ~2^32 encryptions per key; beyond that you must rotate keys. Envelope encryption, below, handles it naturally because each record or batch gets its own data key.
+
 ```java
 // Stored blob = nonce(12 bytes) || ciphertext || tag(16 bytes)
 static byte[] encrypt(SecretKey key, byte[] plain, byte[] aad) throws Exception {
@@ -252,22 +287,9 @@ static byte[] decrypt(SecretKey key, byte[] blob, byte[] aad) throws Exception {
 Results: a 10-character phone number becomes a 38-byte blob (12 nonce + 10 + 16 tag). Encrypting the same value twice gives two different blobs. Flipping one bit, or decrypting customer 42's blob with customer 43's AAD, both throw `AEADBadTagException`.
 ::::
 
-:::pitfall[Reusing a nonce with AES-GCM loses both secrecy and integrity]{level=senior}
-GCM requires that a (key, nonce) pair **never repeats**. Repeat it once and XOR-ing the two ciphertexts gives the XOR of the two plaintexts, and the attacker can recover the authentication key to forge data.
-
-- Common causes: a fixed nonce in configuration, a counter nonce that resets on restart, nonces from `Random` instead of `SecureRandom`.
-- Random 96-bit nonces are safe up to ~2^32 encryptions per key; beyond that you must rotate keys. Envelope encryption, below, handles it naturally because each record or batch gets its own data key.
-:::
-
 ### 2.3. Key management: envelope encryption
 
-**Key idea:** the master key (KEK) never leaves the KMS; the application encrypts data with a data key (DEK) and only stores the DEK wrapped by the KEK. "Use AES-256" is only half the answer; the harder question is **where the key lives**: a key in `application.yml` means a code leak is a key leak.
-
-Think of a bank vault holding the key to each filing drawer: steal the cabinet without getting into the vault and you can't open a single drawer.
-
-- A **KEK** (key encryption key) lives in a **KMS** (a key-keeping service: AWS KMS, GCP KMS, HashiCorp Vault Transit) or an **HSM** (a hardware device that holds keys) and never leaves it.
-- The application generates a **DEK** (data encryption key) to encrypt data, asks the KMS to wrap the DEK with the KEK, and stores the wrapped DEK next to the data (or in a `data_keys` table).
-- To read: have the KMS unwrap the DEK, cache it in memory for a few minutes so you don't call the KMS per row, then decrypt locally.
+**Key idea:** the hard question is **where the key lives**: the KEK never leaves the KMS, data is encrypted with a DEK, and only the KEK-wrapped DEK is stored.
 
 ```mermaid
 flowchart LR
@@ -276,9 +298,20 @@ flowchart LR
     DK[(data_keys table: wrapped DEKs)] --> APP
 ```
 
-The benefits: rotating the KEK only re-wraps the DEKs (a few hundred bytes), not millions of rows; decryption rights are controlled and logged centrally in the KMS. Every ciphertext carries a `key_id` (or key version) so you know which key decrypts it.
+| Step | What happens |
+| --- | --- |
+| Write | Generate a **DEK**, have the KMS wrap it with the **KEK**, store the wrapped DEK next to the data (or in a `data_keys` table) |
+| Read | Have the KMS unwrap the DEK, cache it for a few minutes, decrypt locally |
+| Rotate the KEK | Re-wrap only the DEKs (a few hundred bytes), not millions of rows |
 
-::::deep[Crypto-shredding: erasing data in backups by deleting the key]
+Every ciphertext carries a `key_id` so you know which key decrypts it.
+
+::::deep[KMS, HSM and crypto-shredding]
+- "Use AES-256" is only half the answer. A key in `application.yml` means a code leak is a key leak.
+- Think of a bank vault holding the key to each filing drawer: steal the cabinet without getting into the vault and you can't open a single drawer.
+- A **KEK** (key encryption key) lives in a **KMS** (a key-keeping service: AWS KMS, GCP KMS, HashiCorp Vault Transit) or an **HSM** (a hardware device that holds keys). A **DEK** is a data encryption key. Cache it so you don't call the KMS per row.
+- Decryption rights are controlled and logged centrally in the KMS. The `key_id` can be a key version.
+
 :::til[Deleting the data key is the practical way to "erase" data that sits in backups]{level=senior}
 The right to erasure (GDPR, Decree 13/2023) is hard to honour because the data also lives in backups, replicas, snapshots and exports that nobody can edit one by one. If each customer (or small group) has its own DEK wrapped by the KMS, deleting that DEK turns every copy of the ciphertext, wherever it is, into undecryptable noise. The technique is called **crypto-shredding**. The cost: many DEKs to manage, and a cache so you don't hit the KMS for every row.
 :::
@@ -286,17 +319,19 @@ The right to erasure (GDPR, Decree 13/2023) is hard to honour because the data a
 
 ### 2.4. Storing ciphertext as binary or Base64
 
-**Key idea:** store binary in the DB column; use Base64 only at boundaries that must be text.
+**Key idea:** store binary (`bytea`, `VARBINARY`/`BLOB`, `byte[]` in JPA); use Base64 only at boundaries that must be text (JSON, headers, URLs).
 
-- Base64 adds ~33% (the 38-byte blob becomes a 52-character string, verified), and indexes on bigger columns cost more.
-- Use `bytea` (PostgreSQL), `VARBINARY`/`BLOB` (MySQL), mapped to `byte[]` in JPA; an `AttributeConverter<String, byte[]>` that calls the encryption code hides it from business code.
-- Text **boundaries**: JSON, headers, URLs, config files. Base64url (no `+` or `/`) for URLs and JWTs.
+Base64 adds ~33%: the 38-byte blob becomes a 52-character string (verified).
+
+::::deep[Binary in JPA and Base64url]
+- `bytea` is PostgreSQL, `VARBINARY`/`BLOB` is MySQL. Indexes on bigger columns cost more.
+- An `AttributeConverter<String, byte[]>` that calls the encryption code hides it from business code.
+- Config files are text boundaries too. Base64url (no `+` or `/`) for URLs and JWTs.
+::::
 
 ### 2.5. Searching encrypted data: blind indexes
 
-**Key idea:** random nonces mean `WHERE phone_enc = ?` never matches. A blind index is an extra column holding an HMAC (a keyed hash) of the normalized value, computed with a separate key (not the encryption key), queried by equality.
-
-Normalize before the HMAC (trim, lowercase) so `" A@x.com"` and `"a@x.com"` give the same blind index.
+**Key idea:** random nonces mean `WHERE phone_enc = ?` never matches; add a column with an HMAC of the normalized value (separate key) and query by equality.
 
 ```sql
 CREATE TABLE customer (
@@ -308,7 +343,20 @@ CREATE INDEX idx_customer_email_bidx ON customer (email_bidx);
 -- Lookup: SELECT ... WHERE email_bidx = :bidx, then decrypt email_enc for display
 ```
 
-::::deep[Computing a blind index with the JDK]
+:::tradeoff[A blind index buys searchability with a controlled amount of leakage]{level=senior}
+| Aspect | Reality |
+| --- | --- |
+| Queries | **Equality only**: no `LIKE`, full-text, ranges, sorting |
+| Leakage | Shows which rows share a value; never index low-cardinality columns (gender, province) |
+| Reducing the leak | Truncate the HMAC so collisions happen on purpose |
+| Prefix or fuzzy search | Tokenization, or leave it unencrypted with access control, masking, audit logs |
+:::
+
+::::deep[Normalization, blind index code and the leakage in detail]
+- A blind index uses an HMAC (a keyed hash) with a separate key, not the encryption key. Normalize before the HMAC (trim, lowercase) so `" A@x.com"` and `"a@x.com"` give the same blind index.
+- Leakage: anyone who can read the table sees which rows share a value and how often; for low-cardinality columns frequency analysis gives the values away.
+- Truncating: each lookup returns a few candidate rows that you decrypt and filter. Tokenization is a separate service that maps tokens to values.
+
 ```java
 static String blindIndex(byte[] indexKey, String value) throws Exception {
     Mac mac = Mac.getInstance("HmacSHA256");
@@ -319,13 +367,6 @@ static String blindIndex(byte[] indexKey, String value) throws Exception {
 // " A@x.com" and "a@x.com" give the same blind index (verified)
 ```
 ::::
-
-:::tradeoff[A blind index buys searchability with a controlled amount of leakage]{level=senior}
-- **Equality only**: no `LIKE`, no full-text, no ranges, no sorting.
-- **Leakage**: anyone who can read the table sees which rows share a value and how often; for low-cardinality columns (gender, province) frequency analysis gives the values away, so never build a blind index on them.
-- **Reducing the leak**: truncate the HMAC so collisions happen on purpose (each lookup returns a few candidate rows that you decrypt and filter).
-- **Prefix or fuzzy search**: use tokenization (a separate service that maps tokens to values), or leave that column unencrypted and protect it with access control, masking on display and audit logs.
-:::
 
 ## Exercises
 
@@ -371,11 +412,12 @@ Review: `Cipher c = Cipher.getInstance("AES"); c.init(ENCRYPT_MODE, key); return
 
 ## Remember
 
-- Can you explain why passwords need a slow, salted hash rather than encryption or SHA-256?
-- Can you list OWASP's order and bcrypt's two weak spots (72 bytes, DoS)?
-- Can you tell salt from pepper: where each is stored, and what losing it costs?
-- Do you know why AES-GCM needs a never-repeating nonce and AAD?
-- Can you sketch envelope encryption and say what a blind index gives and what it leaks?
+- [ ] Hash passwords with a slow, salted function; never encrypt them or use SHA-256.
+- [ ] List OWASP's order and bcrypt's two weak spots (72 bytes, DoS).
+- [ ] Tell salt from pepper: where each is stored, and what losing it costs.
+- [ ] AES-GCM: a nonce never repeats, AAD binds the row id.
+- [ ] Sketch envelope encryption; the key never sits in `application.yml`.
+- [ ] Know what a blind index gives and what it leaks.
 
 ## Useful phrases for interviews
 

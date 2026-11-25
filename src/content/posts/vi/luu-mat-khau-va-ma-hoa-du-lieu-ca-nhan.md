@@ -1,6 +1,6 @@
 ---
 title: "Lưu mật khẩu và mã hoá dữ liệu cá nhân: salt, Argon2id, AES-GCM và blind index"
-description: "Hai case study bảo mật dữ liệu của backend: lưu mật khẩu (rainbow table, salt, pepper, Argon2id/bcrypt, nâng cấp hash cũ) và mã hoá dữ liệu cá nhân (mã hoá ở đâu, AES-GCM với nonce và AAD, envelope encryption, nhị phân hay Base64, tìm kiếm bằng blind index)."
+description: "Hai case study bảo mật dữ liệu: lưu mật khẩu (salt, pepper, Argon2id/bcrypt, nâng cấp hash cũ) và mã hoá dữ liệu cá nhân (mã hoá ở đâu, AES-GCM với nonce và AAD, envelope encryption, nhị phân hay Base64, blind index)."
 date: 2026-11-18
 area: security
 level: senior
@@ -11,18 +11,18 @@ tags: [password-hashing, salt, aes-gcm, envelope-encryption, blind-index]
 
 > Cụm bài **Bảo mật backend**: [1. Encoding, hash, mã hoá và chữ ký](/posts/ma-hoa-hash-va-chu-ky-so) · **2. Lưu mật khẩu và mã hoá dữ liệu cá nhân** · [3. Tấn công web và OWASP Top 10](/posts/tan-cong-web-va-owasp-top-10) · [4. Xác thực: session, cookie và JWT](/posts/xac-thuc-session-cookie-va-jwt) · [5. Phân quyền, SSO và OAuth2](/posts/phan-quyen-rbac-sso-va-oauth2)
 
-Bảng `users` và bảng khách hàng sẽ có ngày bị lộ (SQL injection, backup để quên trên bucket công khai, tài khoản nội bộ bị chiếm). Bài này giúp bạn chọn cách lưu mật khẩu và mã hoá dữ liệu cá nhân sao cho khi đó kẻ tấn công lấy được ít nhất, kèm cái giá và những lời khuyên đã cũ hoặc sai. Nên đọc [phần 1](/posts/ma-hoa-hash-va-chu-ky-so) trước để nắm khác biệt giữa hash, HMAC và encryption.
+Bảng `users` và bảng khách hàng sẽ có ngày bị lộ (SQL injection, backup quên trên bucket công khai, tài khoản nội bộ bị chiếm). Bài này chọn cách lưu mật khẩu và mã hoá dữ liệu cá nhân để khi đó kẻ tấn công lấy được ít nhất. Nên đọc [phần 1](/posts/ma-hoa-hash-va-chu-ky-so) trước.
 
 :::summary
-- Mật khẩu: **băm** bằng hàm chậm có salt (Argon2id > scrypt > bcrypt > PBKDF2), không mã hoá, không dùng SHA-256/MD5.
-- Bcrypt **không** lỗi thời (vẫn là mặc định của Spring Security), nhưng chỉ dùng 72 byte đầu.
-- Lưu chuỗi có tiền tố thuật toán (`{bcrypt}...`) để nâng cấp dần khi người dùng đăng nhập.
+- Mật khẩu: **băm** bằng hàm chậm có salt (Argon2id > scrypt > bcrypt > PBKDF2), không mã hoá.
+- Bcrypt **không** lỗi thời (mặc định của Spring Security), nhưng chỉ dùng 72 byte đầu.
+- Lưu chuỗi có tiền tố thuật toán (`{bcrypt}...`) để nâng cấp dần khi đăng nhập.
 - Dữ liệu cá nhân: AES-GCM ở tầng ứng dụng, nonce mới mỗi lần, AAD gắn id dòng.
-- Khoá nằm trong KMS (envelope encryption), không nằm trong `application.yml`; lưu ciphertext dạng nhị phân.
+- Khoá trong KMS (envelope encryption), không trong `application.yml`; ciphertext lưu nhị phân.
 - Tìm trên dữ liệu mã hoá: blind index (HMAC), chỉ so bằng, rò rỉ trùng giá trị.
-- Bẫy số 1: lặp nonce với AES-GCM là mất cả bí mật lẫn tính toàn vẹn.
+- Bẫy số 1: lặp nonce với AES-GCM là mất cả bí mật lẫn toàn vẹn.
 
-**Hình dung:** mật khẩu như thịt xay (không lấy lại được miếng thịt, chỉ so được hai mẻ xay); dữ liệu cá nhân nằm trong két, chìa két gửi ở ngân hàng (KMS).
+**Hình dung:** mật khẩu như thịt xay (không lấy lại được miếng thịt, chỉ so được hai mẻ xay); dữ liệu cá nhân nằm trong két, chìa gửi ở ngân hàng (KMS).
 :::
 
 ::::sheet
@@ -109,17 +109,15 @@ CREATE INDEX idx_email_bidx
 
 ## 1. Case study: lưu mật khẩu
 
-**Ý chính:** hệ thống không bao giờ cần đọc lại mật khẩu, chỉ cần kiểm đúng sai. Vì vậy dùng hàm băm mật khẩu chậm, có salt và có tham số chi phí, để khi DB lộ, mỗi lần đoán vẫn đắt tới mức không đáng (người dùng hay dùng lại mật khẩu ở nơi khác).
+**Ý chính:** hệ thống chỉ cần kiểm mật khẩu đúng sai, nên dùng hàm băm chậm, có salt và tham số chi phí, để mỗi lần đoán đều đắt.
 
-**Các phương án, từ tệ tới tốt:**
-
-1. **Plaintext**: lộ là mất hết.
-2. **Mã hoá**: khoá nằm trên server, lộ server là lộ khoá; đảo ngược được là thừa.
-3. **Hash nhanh (MD5, SHA-256)**: cùng mật khẩu cho cùng hash, nên **rainbow table** (bảng tính sẵn mật khẩu phổ biến sang hash) tra ngược hàng loạt và lộ ai dùng chung mật khẩu. Lại nhanh: một triệu SHA-256 mất ~57 ms trên một luồng CPU; GPU thử hàng tỉ mật khẩu mỗi giây.
-4. **Hash nhanh có salt**: mỗi bản ghi một **salt** (16 byte ngẫu nhiên) lưu cạnh hash, băm `salt + password`. Rainbow table vô dụng (phải tính lại cho từng salt), người trùng mật khẩu có hash khác nhau, nhưng vẫn nhanh nên brute force (thử lần lượt) được từng tài khoản.
-5. **Hàm băm mật khẩu chậm, có salt**: Argon2id, scrypt, bcrypt, PBKDF2. Chậm có chủ đích, chỉnh được chi phí; Argon2id và scrypt còn tốn bộ nhớ (memory-hard), làm GPU/ASIC mất lợi thế.
-
-Salt giống mỗi ổ khoá một kiểu răng riêng: không làm sẵn được chùm chìa mở mọi cửa.
+| Phương án | Vấn đề |
+| --- | --- |
+| Plaintext | Lộ là mất hết |
+| Mã hoá | Khoá nằm trên server, lộ server là lộ khoá |
+| Hash nhanh (MD5, SHA-256) | **Rainbow table** tra ngược hàng loạt; GPU thử hàng tỉ mật khẩu mỗi giây |
+| Hash nhanh có salt | Rainbow table vô dụng, nhưng vẫn brute force được từng tài khoản |
+| Argon2id, scrypt, bcrypt, PBKDF2 | Chậm có chủ đích, chỉnh được chi phí |
 
 ```mermaid
 flowchart LR
@@ -128,8 +126,6 @@ flowchart LR
     K --> R["Chuỗi lưu: thuật toán, tham số, salt, hash"]
     R --> DB[(users.password_hash)]
 ```
-
-Trong Spring Security, dùng `PasswordEncoder` thay vì tự viết:
 
 ```java
 @Bean
@@ -140,9 +136,48 @@ PasswordEncoder passwordEncoder() {
 }
 ```
 
-Tiền tố `{id}` cho phép nâng thuật toán dần: khi đăng nhập thành công mà `passwordEncoder.upgradeEncoding(stored)` trả `true` (hash cũ yếu hơn cấu hình), băm lại mật khẩu đang có trong request và lưu. Spring Security tự làm việc này khi `UserDetailsService` cài thêm `UserDetailsPasswordService`.
+Tiền tố `{id}` cho phép nâng thuật toán dần: đăng nhập thành công mà `passwordEncoder.upgradeEncoding(stored)` trả `true` thì băm lại và lưu (Spring tự làm khi có `UserDetailsPasswordService`).
 
-::::deep[PBKDF2 bằng JDK thuần và kết quả đo]
+:::pitfall["Bcrypt đã lỗi thời" là sai, và scrypt không làm brute force "bất khả thi"]{level=mid}
+Thứ tự OWASP (Password Storage Cheat Sheet):
+
+| Hàm | Tham số ví dụ |
+| --- | --- |
+| **Argon2id** | 19 MiB bộ nhớ, 2 vòng, 1 luồng |
+| **scrypt** | N=2^17, r=8, p=1 |
+| **bcrypt** | cost từ 10, mặc định của Spring Security |
+| **PBKDF2-HMAC-SHA256** | 600.000 vòng, khi cần FIPS-140 |
+
+Hàm chậm không cứu `123456`: vẫn cần giới hạn đăng nhập, chặn mật khẩu đã lộ, độ dài tối thiểu và MFA.
+:::
+
+:::tradeoff[Salt, pepper và tham số chi phí]{level=senior}
+| | Lưu ở đâu | Ghi chú |
+| --- | --- | --- |
+| **Salt** | Công khai, riêng từng bản ghi | Bcrypt, scrypt, Argon2id tự nhúng vào chuỗi; cột `salt` riêng là thừa |
+| **Pepper** | KMS/HSM hoặc secret manager, **không** trong DB | Lộ riêng DB vẫn không brute force được; mất pepper là mọi người đặt lại mật khẩu |
+| **Chi phí** | Trong chuỗi hash | ~100–500 ms mỗi lần kiểm trên phần cứng production |
+:::
+
+::::deep[Các phương án lưu mật khẩu, PBKDF2 bằng JDK và giới hạn của bcrypt]
+**Chi tiết các phương án**
+
+- Người dùng hay dùng lại mật khẩu ở nơi khác, nên lộ DB của mình là lộ tài khoản ở chỗ khác. Mã hoá: đảo ngược được là thừa.
+- Hash nhanh: cùng mật khẩu cho cùng hash, nên **rainbow table** (bảng tính sẵn mật khẩu phổ biến sang hash) tra ngược và lộ ai dùng chung mật khẩu. Một triệu SHA-256 mất ~57 ms trên một luồng CPU.
+- Hash có salt: mỗi bản ghi một **salt** (16 byte ngẫu nhiên) lưu cạnh hash, băm `salt + password`. Rainbow table phải tính lại cho từng salt, người trùng mật khẩu có hash khác nhau, nhưng vẫn nhanh nên brute force (thử lần lượt) được.
+- Argon2id và scrypt còn tốn bộ nhớ (memory-hard), làm GPU/ASIC mất lợi thế.
+- Salt giống mỗi ổ khoá một kiểu răng riêng: không làm sẵn được chùm chìa mở mọi cửa.
+- Trong Spring Security, dùng `PasswordEncoder` thay vì tự viết. Tiền tố cũ hơn cấu hình nghĩa là hash cũ yếu hơn; băm lại mật khẩu đang có trong request. Interface cần cài thêm vào `UserDetailsService`.
+
+**Thứ tự OWASP, pepper, chi phí**
+
+- Ý kiến "bcrypt là legacy", "scrypt khiến brute force bất khả thi" đều sai. Bcrypt dành cho hệ thống cũ nhưng vẫn chấp nhận được. FIPS-140 là chuẩn mật mã của chính phủ Mỹ.
+- Hàm chậm chỉ làm mỗi lần đoán đắt hơn: `123456` vẫn rơi ở lần thử đầu. Chặn mật khẩu đã lộ là dùng danh sách breach; MFA là xác thực nhiều lớp.
+- Pepper là một secret chung, trộn vào thường bằng HMAC trước khi băm. Xoay pepper khó (phải giữ nhiều phiên bản).
+- Chi phí: đo lại khi đổi máy. Quá cao thì login chậm, dễ bị DoS; quá thấp thì brute force rẻ.
+
+**PBKDF2 bằng JDK thuần**
+
 Code Java trong bài chỉ dùng JDK 21 và đã chạy thử; số thời gian đo trên laptop phát triển, chỉ để so độ lớn. JDK có sẵn PBKDF2. Đoạn dưới lưu thuật toán, số vòng và salt cùng hash, để sau này đổi tham số không phải đoán:
 
 ```java
@@ -168,20 +203,7 @@ static boolean checkPassword(char[] pw, String stored) throws Exception {
 ```
 
 Kết quả: một lần PBKDF2-SHA256 với 600.000 vòng mất ~140 ms, tức một lần thử mật khẩu đắt bằng ~2,5 triệu lần SHA-256 trên cùng máy. Cùng mật khẩu băm hai lần ra hai chuỗi khác nhau nhờ salt.
-::::
 
-:::pitfall["Bcrypt đã lỗi thời" là sai, và scrypt không làm brute force "bất khả thi"]{level=mid}
-Hay gặp ý kiến rằng bcrypt là legacy và scrypt khiến brute force bất khả thi; cả hai đều sai. Thứ tự của OWASP (Password Storage Cheat Sheet):
-
-- **Argon2id**: ví dụ 19 MiB bộ nhớ, 2 vòng, 1 luồng.
-- **scrypt**: N=2^17, r=8, p=1.
-- **bcrypt**: cost từ 10 trở lên, cho hệ thống cũ. Vẫn chấp nhận được và là mặc định của Spring Security.
-- **PBKDF2-HMAC-SHA256**: 600.000 vòng, khi cần FIPS-140 (chuẩn mật mã của chính phủ Mỹ).
-
-Hàm chậm chỉ làm mỗi lần đoán đắt hơn: `123456` vẫn rơi ở lần thử đầu. Phải kèm giới hạn đăng nhập, chặn mật khẩu đã lộ (danh sách breach), độ dài tối thiểu và MFA (xác thực nhiều lớp).
-:::
-
-::::deep[Bcrypt: giới hạn 72 byte và rủi ro DoS]
 :::pitfall[Bcrypt chỉ dùng 72 byte đầu và hash chậm có thể bị dùng để DoS]{level=senior}
 - **72 byte**: hai mật khẩu dài chung 72 byte đầu bị coi là một. Dễ gặp với passphrase tiếng Việt có dấu (mỗi ký tự 2–3 byte UTF-8). Đừng "chữa" bằng cách đưa digest SHA-256 dạng nhị phân vào bcrypt (byte 0 có thể cắt chuỗi); nếu cần, encode digest sang Base64 trước, hoặc dùng Argon2id.
 - **DoS** (làm sập dịch vụ bằng cách dồn tải): mỗi lần kiểm tốn 100–300 ms CPU có chủ đích, nên endpoint đăng nhập là mục tiêu rẻ. Giới hạn độ dài mật khẩu (ví dụ 128 ký tự; với bcrypt thì tính theo byte, tối đa 72), rate limit theo IP và theo tài khoản, chạy kiểm tra trong pool có giới hạn.
@@ -189,17 +211,11 @@ Hàm chậm chỉ làm mỗi lần đoán đắt hơn: `123456` vẫn rơi ở l
 :::
 ::::
 
-:::tradeoff[Salt, pepper và tham số chi phí]{level=senior}
-- **Salt**: riêng từng bản ghi, lưu công khai. Bcrypt, scrypt, Argon2id tự sinh và nhúng salt vào chuỗi kết quả, nên cột `salt` riêng cạnh hash bcrypt là thừa.
-- **Pepper**: một secret chung, **không** lưu trong DB mà trong KMS/HSM hoặc secret manager, trộn vào (thường bằng HMAC trước khi băm): lộ riêng DB vẫn không brute force được. Cái giá: mất pepper là mọi người phải đặt lại mật khẩu; xoay pepper khó (phải giữ nhiều phiên bản).
-- **Tham số chi phí**: một lần kiểm ~100–500 ms trên phần cứng production, đo lại khi đổi máy. Quá cao thì login chậm, dễ bị DoS; quá thấp thì brute force rẻ.
-:::
-
 ## 2. Case study: mã hoá dữ liệu cá nhân
 
-**Ý chính:** mã hoá vài cột nhạy cảm ở tầng ứng dụng bằng AES-GCM, khoá giữ trong KMS. Khi đó lộ DB hay backup chỉ lộ ciphertext (bản mã).
+**Ý chính:** mã hoá vài cột nhạy cảm ở tầng ứng dụng bằng AES-GCM, khoá giữ trong KMS; lộ DB hay backup chỉ lộ ciphertext.
 
-Bảng khách hàng có số CCCD, số điện thoại, địa chỉ. Nghị định 13/2023 (Việt Nam), GDPR (EU) và kiểm toán yêu cầu bảo vệ chúng cả khi DB hoặc backup lộ. Ba câu hỏi: mã hoá ở đâu, lưu ciphertext dạng gì, tìm kiếm thế nào.
+Số CCCD, số điện thoại, địa chỉ phải được bảo vệ cả khi DB lộ (Nghị định 13/2023, GDPR). Ba câu hỏi: mã hoá ở đâu, lưu dạng gì, tìm thế nào.
 
 ### 2.1. Mã hoá ở đâu
 
@@ -215,20 +231,39 @@ flowchart TB
 :::tradeoff[Mã hoá ở client, ở server ứng dụng hay ở database]{level=senior}
 | Mã hoá ở | Được | Mất |
 | --- | --- | --- |
-| **Client** (end-to-end) | server không thấy plaintext, bảo vệ tốt nhất; hợp chat, ghi chú riêng tư | server không xử lý, tìm kiếm, kiểm tra được; mất khoá trên máy người dùng là mất dữ liệu |
-| **Server ứng dụng** | chọn từng cột, khoá nằm ngoài DB nên lộ DB hay backup vẫn an toàn, giảm tải cho DB | code ứng dụng phải lo khoá, nonce, tìm kiếm và migration |
-| **Database**: TDE (Transparent Data Encryption, DB tự mã hoá file khi ghi đĩa) của SQL Server/Oracle/MySQL Enterprise, mã hoá đĩa của RDS | rẻ, gần như không tốn công; bảo vệ dữ liệu **nằm trên đĩa** (đĩa bị lấy cắp, snapshot lộ) | ai có quyền SELECT vẫn đọc plaintext: không chống SQL injection hay người có tài khoản DB |
+| **Client** (end-to-end) | Server không thấy plaintext; hợp chat, ghi chú riêng tư | Server không xử lý, tìm kiếm được; mất khoá là mất dữ liệu |
+| **Server ứng dụng** | Chọn từng cột, khoá ngoài DB nên lộ DB, backup vẫn an toàn | Code phải lo khoá, nonce, tìm kiếm, migration |
+| **Database** (TDE, mã hoá đĩa RDS) | Rẻ; bảo vệ dữ liệu **nằm trên đĩa** | Ai có quyền SELECT vẫn đọc plaintext |
 :::
+
+::::deep[Chi tiết ba chỗ mã hoá]
+- Client: bảo vệ tốt nhất; server cũng không kiểm tra được dữ liệu; khoá mất là khoá trên máy người dùng.
+- Server ứng dụng còn giảm tải cho DB.
+- TDE (Transparent Data Encryption, DB tự mã hoá file khi ghi đĩa) có ở SQL Server/Oracle/MySQL Enterprise. Gần như không tốn công; chống đĩa bị lấy cắp, snapshot lộ; không chống SQL injection hay người có tài khoản DB.
+- Kiểm toán cũng yêu cầu bảo vệ cả khi backup lộ. GDPR là của EU, Nghị định 13/2023 của Việt Nam.
+::::
 
 ### 2.2. AES-GCM, nonce và AAD
 
-**Ý chính:** dùng `AES/GCM/NoPadding` với nonce 12 byte mới cho mỗi lần mã hoá, và AAD gắn id dòng cùng tên cột. GCM là mã hoá có xác thực: ciphertext bị sửa thì giải mã báo lỗi chứ không ra rác.
+**Ý chính:** `AES/GCM/NoPadding`, nonce 12 byte mới mỗi lần, AAD gắn id dòng và tên cột; ciphertext bị sửa thì giải mã báo lỗi.
 
-- **Nonce** (number used once): số dùng một lần, lưu công khai cạnh ciphertext, để cùng giá trị mã hoá hai lần ra hai blob khác nhau.
-- **AAD** (additional authenticated data): không bị mã hoá nhưng được xác thực. Gắn id dòng để chặn kẻ có quyền UPDATE copy ciphertext CCCD của người này sang dòng người khác: không có AAD blob vẫn giải mã được, có AAD thì bị từ chối.
-- Blob lưu = `nonce(12 byte) || ciphertext || tag(16 byte)`.
+| Thành phần | Vai trò |
+| --- | --- |
+| **Nonce** | Lưu công khai; cùng giá trị mã hoá hai lần ra hai blob khác nhau |
+| **AAD** | Không mã hoá nhưng được xác thực; chặn copy ciphertext sang dòng khác |
+| Blob | `nonce(12 byte) \|\| ciphertext \|\| tag(16 byte)` |
 
-::::deep[Code AES-GCM bằng JDK và kết quả chạy]
+:::pitfall[Lặp lại nonce với AES-GCM là mất cả bí mật lẫn tính toàn vẹn]{level=senior}
+Cặp (khoá, nonce) **không bao giờ được lặp**: lặp một lần là XOR hai ciphertext ra XOR hai plaintext, kẻ tấn công còn tính được khoá xác thực để giả mạo.
+
+Lỗi hay gặp: nonce cố định trong cấu hình, bộ đếm reset khi restart, sinh bằng `Random` thay vì `SecureRandom`.
+:::
+
+::::deep[Nonce, AAD và code AES-GCM bằng JDK]
+- Nonce là number used once (số dùng một lần). AAD là additional authenticated data: kẻ có quyền UPDATE copy ciphertext CCCD của người này sang dòng người khác thì không có AAD blob vẫn giải mã được, có AAD thì bị từ chối. Blob lưu = `nonce(12 byte) || ciphertext || tag(16 byte)`.
+- GCM là mã hoá có xác thực: sửa ciphertext thì không ra rác mà báo lỗi.
+- Nonce ngẫu nhiên 96 bit an toàn tới ~2^32 lần mã hoá mỗi khoá; vượt ngưỡng phải xoay khoá. Envelope encryption bên dưới tự giải quyết vì mỗi bản ghi hoặc lô có khoá dữ liệu riêng.
+
 ```java
 // Kết quả lưu = nonce(12 byte) || ciphertext || tag(16 byte)
 static byte[] encrypt(SecretKey key, byte[] plain, byte[] aad) throws Exception {
@@ -252,22 +287,9 @@ static byte[] decrypt(SecretKey key, byte[] blob, byte[] aad) throws Exception {
 Kết quả chạy: số điện thoại 10 ký tự thành blob 38 byte (12 nonce + 10 + 16 tag). Mã hoá hai lần cùng giá trị ra hai blob khác nhau. Sửa một bit, hoặc đem blob của khách 42 giải mã với AAD của khách 43, đều ném `AEADBadTagException`.
 ::::
 
-:::pitfall[Lặp lại nonce với AES-GCM là mất cả bí mật lẫn tính toàn vẹn]{level=senior}
-GCM yêu cầu cặp (khoá, nonce) **không bao giờ lặp lại**. Lặp một lần là XOR hai ciphertext ra XOR hai plaintext, và kẻ tấn công tính được khoá xác thực để giả mạo dữ liệu.
-
-- Lỗi hay gặp: nonce cố định trong cấu hình, nonce là bộ đếm reset khi restart, nonce sinh bằng `Random` thay vì `SecureRandom`.
-- Nonce ngẫu nhiên 96 bit an toàn tới ~2^32 lần mã hoá mỗi khoá; vượt ngưỡng phải xoay khoá. Envelope encryption bên dưới tự giải quyết vì mỗi bản ghi hoặc lô có khoá dữ liệu riêng.
-:::
-
 ### 2.3. Quản lý khoá: envelope encryption
 
-**Ý chính:** khoá chủ (KEK) không bao giờ rời KMS; ứng dụng mã hoá dữ liệu bằng khoá dữ liệu (DEK) và chỉ lưu DEK đã được KEK bọc. "Dùng AES-256" mới là một nửa; câu hỏi khó hơn là **khoá nằm ở đâu**: khoá trong `application.yml` thì lộ code là lộ khoá.
-
-Giống két ngân hàng giữ chìa từng ngăn kéo: lấy được tủ hồ sơ mà không vào được két thì không mở được ngăn nào.
-
-- **KEK** (key encryption key) nằm trong **KMS** (dịch vụ giữ khoá: AWS KMS, GCP KMS, HashiCorp Vault Transit) hoặc **HSM** (thiết bị phần cứng giữ khoá), không bao giờ rời khỏi đó.
-- Ứng dụng sinh **DEK** (data encryption key) mã hoá dữ liệu, nhờ KMS bọc DEK bằng KEK, lưu DEK đã bọc cạnh dữ liệu (hoặc bảng `data_keys`).
-- Khi đọc: nhờ KMS gỡ DEK, cache DEK trong bộ nhớ vài phút để không gọi KMS mỗi dòng, rồi giải mã tại chỗ.
+**Ý chính:** câu hỏi khó là **khoá nằm ở đâu**: KEK không bao giờ rời KMS, dữ liệu mã hoá bằng DEK, chỉ lưu DEK đã được KEK bọc.
 
 ```mermaid
 flowchart LR
@@ -276,9 +298,20 @@ flowchart LR
     DK[(Bảng data_keys: DEK đã mã hoá)] --> APP
 ```
 
-Lợi ích: xoay KEK chỉ mã hoá lại các DEK (vài trăm byte), không phải hàng triệu dòng; quyền giải mã kiểm soát và ghi log tập trung ở KMS. Mỗi ciphertext mang `key_id` (hoặc phiên bản khoá) để biết giải mã bằng khoá nào.
+| Bước | Làm gì |
+| --- | --- |
+| Ghi | Sinh **DEK**, nhờ KMS bọc bằng **KEK**, lưu DEK đã bọc cạnh dữ liệu (hoặc bảng `data_keys`) |
+| Đọc | Nhờ KMS gỡ DEK, cache vài phút, giải mã tại chỗ |
+| Xoay KEK | Chỉ mã hoá lại các DEK (vài trăm byte), không đụng hàng triệu dòng |
 
-::::deep[Crypto-shredding: xoá dữ liệu trong backup bằng cách xoá khoá]
+Mỗi ciphertext mang `key_id` để biết giải mã bằng khoá nào.
+
+::::deep[KMS, HSM và crypto-shredding]
+- "Dùng AES-256" mới là một nửa. Khoá trong `application.yml` thì lộ code là lộ khoá.
+- Giống két ngân hàng giữ chìa từng ngăn kéo: lấy được tủ hồ sơ mà không vào được két thì không mở được ngăn nào.
+- **KEK** (key encryption key) nằm trong **KMS** (dịch vụ giữ khoá: AWS KMS, GCP KMS, HashiCorp Vault Transit) hoặc **HSM** (thiết bị phần cứng giữ khoá). **DEK** là data encryption key. Cache DEK để không gọi KMS mỗi dòng.
+- Quyền giải mã được kiểm soát và ghi log tập trung ở KMS. `key_id` có thể là phiên bản khoá.
+
 :::til[Xoá khoá dữ liệu là cách thực tế để "xoá" dữ liệu nằm trong backup]{level=senior}
 Quyền được xoá (GDPR, Nghị định 13/2023) khó đáp ứng vì dữ liệu còn trong backup, replica, snapshot, file export mà không ai sửa từng cái được. Nếu mỗi khách hàng (hoặc nhóm nhỏ) có DEK riêng được KMS bọc, xoá DEK đó là mọi bản sao ciphertext ở mọi nơi thành rác không giải mã được. Kỹ thuật này gọi là **crypto-shredding**. Cái giá: nhiều DEK phải quản lý, và cần cache để không gọi KMS cho từng dòng.
 :::
@@ -286,17 +319,19 @@ Quyền được xoá (GDPR, Nghị định 13/2023) khó đáp ứng vì dữ l
 
 ### 2.4. Lưu ciphertext dạng nhị phân hay Base64
 
-**Ý chính:** lưu nhị phân trong cột DB; Base64 chỉ dùng ở ranh giới phải là văn bản.
+**Ý chính:** lưu nhị phân (`bytea`, `VARBINARY`/`BLOB`, `byte[]` trong JPA); Base64 chỉ ở ranh giới phải là văn bản (JSON, header, URL).
 
-- Base64 làm to thêm ~33% (blob 38 byte thành chuỗi 52 ký tự, đã chạy thử); index trên cột to hơn cũng tốn hơn.
-- Dùng `bytea` (PostgreSQL), `VARBINARY`/`BLOB` (MySQL), map sang `byte[]` trong JPA; một `AttributeConverter<String, byte[]>` gọi hàm mã hoá giấu việc mã hoá khỏi code nghiệp vụ.
-- **Ranh giới** văn bản: JSON, header, URL, file cấu hình. Base64url (không có `+` và `/`) cho URL và JWT.
+Base64 to thêm ~33%: blob 38 byte thành chuỗi 52 ký tự (đã chạy thử).
+
+::::deep[Nhị phân trong JPA và Base64url]
+- `bytea` là của PostgreSQL, `VARBINARY`/`BLOB` của MySQL. Index trên cột to hơn cũng tốn hơn.
+- Một `AttributeConverter<String, byte[]>` gọi hàm mã hoá giấu việc mã hoá khỏi code nghiệp vụ.
+- Ranh giới văn bản còn có file cấu hình. Base64url (không có `+` và `/`) cho URL và JWT.
+::::
 
 ### 2.5. Tìm kiếm trên dữ liệu đã mã hoá: blind index
 
-**Ý chính:** nonce ngẫu nhiên làm `WHERE phone_enc = ?` không bao giờ khớp. Blind index là thêm cột chứa HMAC (hash có khoá) của giá trị đã chuẩn hoá, dùng khoá riêng (không phải khoá mã hoá), rồi tìm bằng đẳng thức.
-
-Chuẩn hoá trước khi HMAC (cắt khoảng trắng, chữ thường) để `" A@x.com"` và `"a@x.com"` cho cùng blind index.
+**Ý chính:** nonce ngẫu nhiên làm `WHERE phone_enc = ?` không bao giờ khớp; thêm cột HMAC của giá trị đã chuẩn hoá (khoá riêng) rồi tìm bằng đẳng thức.
 
 ```sql
 CREATE TABLE customer (
@@ -308,7 +343,20 @@ CREATE INDEX idx_customer_email_bidx ON customer (email_bidx);
 -- Tìm: SELECT ... WHERE email_bidx = :bidx, rồi giải mã email_enc để hiển thị
 ```
 
-::::deep[Code tính blind index bằng JDK]
+:::tradeoff[Blind index đổi lấy khả năng tìm kiếm bằng một lượng rò rỉ có kiểm soát]{level=senior}
+| Mặt | Thực tế |
+| --- | --- |
+| Truy vấn | **Chỉ so bằng**: không `LIKE`, full-text, khoảng, sắp xếp |
+| Rò rỉ | Lộ dòng nào trùng giá trị; không bao giờ làm cho cột ít giá trị (giới tính, tỉnh) |
+| Giảm rò rỉ | Cắt ngắn HMAC để cố tình có va chạm |
+| Tìm tiền tố, gần đúng | Tokenization, hoặc không mã hoá mà dùng phân quyền, che, audit log |
+:::
+
+::::deep[Chuẩn hoá, code blind index và chi tiết rò rỉ]
+- Blind index dùng HMAC (hash có khoá) với khoá riêng, không phải khoá mã hoá. Chuẩn hoá trước khi HMAC (cắt khoảng trắng, chữ thường) để `" A@x.com"` và `"a@x.com"` cho cùng blind index.
+- Rò rỉ: ai đọc được bảng thấy dòng nào trùng giá trị và tần suất; với cột ít giá trị, đếm tần suất là đoán ra.
+- Cắt ngắn HMAC: mỗi lần tìm trả vài dòng ứng viên, giải mã rồi lọc lại. Tokenization là dịch vụ riêng giữ ánh xạ token sang giá trị.
+
 ```java
 static String blindIndex(byte[] indexKey, String value) throws Exception {
     Mac mac = Mac.getInstance("HmacSHA256");
@@ -319,13 +367,6 @@ static String blindIndex(byte[] indexKey, String value) throws Exception {
 // " A@x.com" và "a@x.com" cho cùng blind index (đã chạy thử)
 ```
 ::::
-
-:::tradeoff[Blind index đổi lấy khả năng tìm kiếm bằng một lượng rò rỉ có kiểm soát]{level=senior}
-- **Chỉ so sánh bằng**: không `LIKE`, không full-text, không khoảng giá trị, không sắp xếp.
-- **Rò rỉ**: ai đọc được bảng thấy dòng nào trùng giá trị và tần suất; với cột ít giá trị (giới tính, tỉnh), đếm tần suất là đoán ra, nên không bao giờ làm blind index cho chúng.
-- **Giảm rò rỉ**: cắt ngắn HMAC để cố tình có va chạm (mỗi lần tìm trả vài dòng ứng viên, giải mã rồi lọc lại).
-- **Tìm theo tiền tố, gần đúng**: dùng tokenization (dịch vụ riêng giữ ánh xạ token sang giá trị), hoặc không mã hoá cột đó mà bảo vệ bằng phân quyền, che khi hiển thị và audit log.
-:::
 
 ## Bài tập
 
@@ -371,11 +412,12 @@ Review đoạn code: `Cipher c = Cipher.getInstance("AES"); c.init(ENCRYPT_MODE,
 
 ## Ghi nhớ
 
-- Giải thích được vì sao mật khẩu phải băm chậm có salt chứ không mã hoá hay SHA-256.
-- Kể được thứ tự của OWASP và hai điểm yếu của bcrypt (72 byte, DoS).
-- Phân biệt được salt và pepper: cái nào lưu ở đâu, mất thì sao.
-- Biết vì sao AES-GCM cần nonce không lặp và AAD.
-- Vẽ được envelope encryption và biết blind index được gì, rò rỉ gì.
+- [ ] Băm mật khẩu bằng hàm chậm có salt, không mã hoá, không SHA-256.
+- [ ] Kể được thứ tự OWASP và hai điểm yếu của bcrypt (72 byte, DoS).
+- [ ] Phân biệt salt và pepper: lưu ở đâu, mất thì sao.
+- [ ] AES-GCM: nonce không bao giờ lặp, AAD gắn id dòng.
+- [ ] Vẽ được envelope encryption; khoá không nằm trong `application.yml`.
+- [ ] Biết blind index được gì, rò rỉ gì.
 
 ## Từ vựng tiếng Anh
 

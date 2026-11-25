@@ -11,18 +11,18 @@ tags: [nested-class, inner-class-memory-leak, anonymous-class, lambda, effective
 
 > **Enums and nested classes** series: [1. Enums are classes](/en/posts/enum-va-nested-class) · [2. Enums in production](/en/posts/enum-trong-database-va-api) · **3. Nested classes and lambdas**
 
-Picking the wrong kind of nested class has real consequences: an inner class registered as a listener can pin a 50 MB object in memory forever. After this post you'll choose correctly between static nested, inner, local and anonymous classes, lambdas and records, and be able to explain effectively final. The exercises include Lab 07 with a complete solution; you don't need [part 1](/en/posts/enum-va-nested-class) first, since the `OrderStatus` enum is written out in full here. All code targets Java 21.
+Picking the wrong kind of nested class has real consequences: an inner class registered as a listener can pin a 50 MB object in memory forever. The exercises include Lab 07 with a complete solution; you don't need [part 1](/en/posts/enum-va-nested-class) first, since the `OrderStatus` enum is written out in full here. All code targets Java 21.
 
 :::summary
-- Four kinds: static nested (not tied to an outer), inner (tied to one outer instance), local (named, inside a method), anonymous (unnamed, used once).
+- Four kinds: static nested (not tied to an outer), inner (tied to an outer instance), local (named, in a method), anonymous (unnamed).
 - Default to **static nested**; drop `static` only when you truly need the outer instance. A builder is always static.
-- Inner classes, anonymous classes and lambdas that use `this` all hold a strong reference to the outer object.
-- #1 trap: an inner-class listener registered somewhere long-lived (static event bus, executor, cache) pins the outer forever, ending in `OutOfMemoryError`.
+- Inner classes, anonymous classes and lambdas that use `this` all hold a strong reference to the outer.
+- #1 trap: an inner-class listener in a static event bus, executor or cache pins the outer forever: `OutOfMemoryError`.
 - Lambdas only read effectively final locals because they get a **copy of the value**, not the variable.
-- In a lambda, `this` is the enclosing class; in an anonymous class, `this` is the anonymous object itself.
-- Immutable data bags become records; a fixed set of cases with their own data becomes a sealed interface + records.
+- In a lambda, `this` is the enclosing class; in an anonymous class, `this` is the object itself.
+- Immutable data bags: records; a fixed set of cases with their own data: sealed interface + records.
 
-**Picture it:** an inner class is a child always holding a parent's hand (the outer). As long as someone holds on to the child, the parent can't leave either.
+**Picture it:** an inner class is a child holding a parent's hand (the outer): while someone holds the child, the parent can't leave either.
 :::
 
 ::::sheet
@@ -94,14 +94,14 @@ A lambda isn't just shorter syntax. They differ in `this`, target type and state
 
 ## 1. Nested classes: the four kinds
 
-**Key idea:** the four kinds differ in two ways: whether they're tied to an instance of the outer class, and where they can be used. Default to static nested.
+**Key idea:** they differ in two ways: whether they're tied to an outer instance, and where they can be used.
 
-| Kind | Declared where | Tied to an outer instance | Can access | Typical use |
-| --- | --- | --- | --- | --- |
-| Static nested class | In the class body, with `static` | No | Outer's static members (including `private`) | Builders, data-structure nodes, helper DTOs |
-| Inner class | In the class body, without `static` | Yes (`Outer.this`) | All members of the outer instance | Collection iterators, views over outer data |
-| Local class | In a method/block, named | Yes, in a non-static context | Outer plus effectively final locals | A helper used several times in one method |
-| Anonymous class | Inline in a `new` expression, unnamed | Yes, in a non-static context | Same as local classes | Implementing an interface/class once |
+| Kind | Tied to an outer instance | Typical use |
+| --- | --- | --- |
+| Static nested | No | Builders, data-structure nodes, helper DTOs |
+| Inner | Yes (`Outer.this`) | Iterators, views over outer data |
+| Local | Yes, in a non-static context | A helper used several times in one method |
+| Anonymous | Yes, in a non-static context | Implementing an interface/class once |
 
 Nested records, enums and interfaces (including ones declared inside methods, since Java 16) are **implicitly static**.
 
@@ -119,11 +119,18 @@ flowchart TD
   E -->|"Yes, several times"| LC["Local class"]
 ```
 
+::::deep[The full table of the four kinds]
+| Kind | Declared where | Tied to an outer instance | Can access | Typical use |
+| --- | --- | --- | --- | --- |
+| Static nested class | In the class body, with `static` | No | Outer's static members (including `private`) | Builders, data-structure nodes, helper DTOs |
+| Inner class | In the class body, without `static` | Yes (`Outer.this`) | All members of the outer instance | Collection iterators, views over outer data |
+| Local class | In a method/block, named | Yes, in a non-static context | Outer plus effectively final locals | A helper used several times in one method |
+| Anonymous class | Inline in a `new` expression, unnamed | Yes, in a non-static context | Same as local classes | Implementing an interface/class once |
+::::
+
 ### 1.1. Static nested classes
 
-**Key idea:** a static nested class is a top-level class living in another class's namespace. It holds no reference to an outer instance, yet it can access the outer's `private` members (and vice versa).
-
-The classic example is a Builder:
+**Key idea:** a top-level class living in another class's namespace: no outer instance, yet it can access the outer's `private` members (and vice versa).
 
 ```java
 public final class HttpCall {
@@ -162,11 +169,11 @@ HttpCall call = HttpCall.to("https://api.example.com/orders")
         .build();
 ```
 
-The builder must be static: while you're using it, no `HttpCall` exists yet to act as the outer instance. Other JDK examples: `HashMap.Node`, `Map.Entry`, `AbstractMap.SimpleEntry`.
+The builder must be static because while you use it no `HttpCall` exists yet to be the outer. Other JDK examples: `HashMap.Node`, `Map.Entry`, `AbstractMap.SimpleEntry`.
 
 ### 1.2. Inner classes and the hidden outer reference
 
-**Key idea:** an inner (non-static) class is tied to an outer instance: you need an outer object to create it, and it uses the outer's fields as its own. The price is that every inner object holds a strong reference to the outer.
+**Key idea:** you need an outer object to create an inner one, and it uses the outer's fields as its own; the price is a strong reference to the outer.
 
 ```java
 public class Playlist {
@@ -188,17 +195,17 @@ Playlist playlist = new Playlist();
 Playlist.Cursor cursor = playlist.new Cursor();        // outer.new Inner() syntax
 ```
 
-- The compiler adds a hidden field `final Playlist this$0` to the inner class, plus a hidden constructor parameter.
-- That's how `ArrayList.iterator()` works (`ArrayList.Itr` is an inner class). The right use of an inner class: a helper object that only makes sense attached to its main object.
-- Since Java 16, inner classes may declare static members (previously a compile error).
+The compiler adds a hidden field `final Playlist this$0` and a hidden constructor parameter. Use an inner class when a helper only makes sense attached to its main object, like `ArrayList.Itr` behind `ArrayList.iterator()`.
 
 :::pitfall[Inner classes and lambdas hold a hidden reference to the outer object and can leak memory]{level=senior}
-Inner classes, anonymous classes and lambdas that use `this` or a field all hold a strong reference to the outer object. Put them somewhere long-lived (a listener on a static event bus, a task on a never-ending executor, a cache entry) and the outer, with everything it holds, is never garbage-collected.
+Put inner classes, anonymous classes or lambdas that use `this`/a field somewhere long-lived (a static event bus, a never-ending executor, a cache entry) and the outer, with everything it holds, is never garbage-collected.
 
-Experiment: a `ReportJob` holding a 50 MB buffer registers an inner-class listener doing `handled++`; 100 jobs with `-Xmx512m` end in `OutOfMemoryError`. Fix: make the listener a static nested class that receives only what it needs (an `AtomicInteger`), and always unsubscribe. A heap dump shows the retention path `EventBus.LISTENERS -> OnPriceChanged.this$0 -> ReportJob`.
+Experiment: a `ReportJob` with a 50 MB buffer registers an inner listener doing `handled++`; 100 jobs with `-Xmx512m` end in `OutOfMemoryError`. Heap dump: `EventBus.LISTENERS -> OnPriceChanged.this$0 -> ReportJob`. Fix: a static nested listener that receives only what it needs (an `AtomicInteger`), and always unsubscribe.
 :::
 
 ::::deep[JDK 18 drops `this$0` when the outer is unused, and the Serializable exception]
+Since Java 16, inner classes may declare static members (previously a compile error).
+
 :::til[Since JDK 18, javac drops `this$0` when the inner class doesn't use the outer]{level=senior}
 Before JDK 18, every inner class and anonymous class in a non-static context had a `this$0` field, used or not. Since JDK 18 (JDK-8271623), javac keeps it only when the class body actually uses the outer instance; the exception is `Serializable` classes, which always keep it.
 
@@ -208,7 +215,7 @@ Check with `Inner.class.getDeclaredFields()`: an empty inner class has no `this$
 
 ### 1.3. Local classes
 
-**Key idea:** a local class is declared inside a method or block, has a name, and is only usable in that scope. It can read the outer's fields and **effectively final** locals (assigned exactly once).
+**Key idea:** declared inside a method or block, named, usable only in that scope; it can read the outer's fields and **effectively final** locals (assigned exactly once).
 
 ```java
 void exportReport(List<Order> orders, String tenant) {
@@ -225,13 +232,15 @@ void exportReport(List<Order> orders, String tenant) {
 }
 ```
 
-Local classes are rare in modern code because lambdas or **local records** cover most cases. Note: local records, local enums and local interfaces (Java 16+) are implicitly static, so they **cannot** read local variables or `this` of the enclosing method.
+Rare in modern code because lambdas or **local records** cover most cases. Local records, enums and interfaces (Java 16+) are implicitly static, so they **cannot** read local variables or `this` of the enclosing method.
 
+::::deep[Local records can't read local variables]
 For example, `record R(int v) { String show() { return prefix + v; } }` with `prefix` being a local variable is a compile error. Pass the value in as a record component instead.
+::::
 
 ### 1.4. Anonymous classes
 
-**Key idea:** an anonymous class is declared and instantiated in one expression, with no name. It can implement an interface or extend a class (including an abstract one), and can have fields and several methods.
+**Key idea:** declared and instantiated in one expression, unnamed; it implements an interface or extends a class (including abstract), and can have fields and several methods.
 
 ```java
 Comparator<Order> byTotalDesc = new Comparator<>() {
@@ -242,19 +251,22 @@ Comparator<Order> byTotalDesc = new Comparator<>() {
 };
 ```
 
-Before Java 8, this was the only way to pass "a function" around. Today, for single-abstract-method interfaces, lambdas replace them almost entirely. Anonymous classes still earn their place when you need to extend an abstract class, implement a multi-method interface, or keep state.
+Lambdas replace them almost entirely for single-abstract-method interfaces. Anonymous classes still fit when you extend an abstract class, implement a multi-method interface, or keep state.
 
 :::pitfall[Double brace initialization creates an anonymous subclass that holds the outer object]{level=mid}
-`new HashMap<>() {{ put("a", 1); }}` is actually an **anonymous subclass** of `HashMap` with an instance initializer. Every use site produces a new class (`Outer$1`, `Outer$2`...), and `getClass()` is no longer `HashMap`.
+`new HashMap<>() {{ put("a", 1); }}` is an **anonymous subclass** of `HashMap`; every use site produces a new class (`Outer$1`, `Outer$2`...). Because `HashMap` is `Serializable`, in a non-static method it always carries `this$0`, even on JDK 18+.
 
-Because `HashMap` is `Serializable`, in a non-static method the object always carries a `this$0` pointing at the outer, even on JDK 18+. Return that map or cache it and you keep the outer alive. Use `Map.of(...)`, `List.of(...)` (immutable), or create the map and `put` normally.
+Use `Map.of(...)`, `List.of(...)` (immutable), or create the map and `put` normally.
 :::
+
+::::deep[Anonymous classes before Java 8, and double braces]
+- Before Java 8, anonymous classes were the only way to pass "a function" around.
+- Double brace is an anonymous subclass with an instance initializer; `getClass()` is no longer `HashMap`. Return that map or cache it and you keep the outer alive.
+::::
 
 ## 2. Effectively final: why lambdas and anonymous classes only see "assigned once" locals
 
-**Key idea:** a lambda may run after the method has returned, even on another thread, so the compiler **copies the local variable's value** into it. Allow reassignment and the copy and the original would diverge, so Java forbids it outright.
-
-Local variables live on the method's stack; the copy lives in the lambda object (as a field or hidden parameter). The rule covers lambdas, anonymous classes and local classes.
+**Key idea:** a lambda may run after the method returns, on another thread, so the compiler **copies the local's value** into it; allow reassignment and copy and original diverge, so Java forbids it.
 
 ```java
 int count = 0;
@@ -262,17 +274,21 @@ Runnable r = () -> count++;   // error: local variables referenced from a lambda
                               //        must be final or effectively final
 ```
 
-The rule only applies to **local variables**. Object fields can be read and written freely, because the lambda captures `this`, not a copy of the field. For basic examples, see [Java basics part 2](/en/posts/java-co-ban-phan-2).
+The rule covers lambdas, anonymous classes and local classes, and only **local variables**: fields can be read and written freely because the lambda captures `this`, not a copy of the field ([Java basics part 2](/en/posts/java-co-ban-phan-2)).
 
 :::pitfall[Working around effectively final with a one-element array or `AtomicInteger` is usually a design smell]{level=mid}
-`int[] counter = {0}; list.forEach(x -> counter[0]++);` compiles because `counter` is never reassigned, only the array contents change. But it smuggles shared mutable state into the lambda: with `parallelStream()` or an executor, `counter[0]++` is a race condition that gives wrong results with no error.
+`int[] counter = {0}; list.forEach(x -> counter[0]++);` compiles but smuggles shared mutable state into the lambda: with `parallelStream()` or an executor, `counter[0]++` is a race condition, wrong with no error.
 
-With streams, use the built-in reductions (`count()`, `sum()`, `reduce`, `Collectors.groupingBy(..., counting())`). If you really need a counter shared across threads, use `AtomicInteger`/`LongAdder` deliberately, not as a trick to satisfy the compiler. See the [threads and concurrency post](/en/posts/race-condition-volatile-deadlock).
+With streams, use `count()`, `sum()`, `reduce`, `Collectors.groupingBy(..., counting())`. For a counter shared across threads, use `AtomicInteger`/`LongAdder` deliberately ([threads and concurrency post](/en/posts/race-condition-volatile-deadlock)).
 :::
+
+::::deep[Where the copy lives]
+Local variables live on the method's stack; the copy lives in the lambda object (as a field or hidden parameter). The array trick compiles because `counter` is never reassigned, only the array contents change; `AtomicInteger` shouldn't be a trick to satisfy the compiler.
+::::
 
 ## 3. How anonymous classes and lambdas really differ
 
-**Key idea:** a lambda isn't "short syntax for an anonymous class". They differ in `this`, in target type, in state, and in how the JVM runs them.
+**Key idea:** a lambda isn't "short syntax for an anonymous class": they differ in `this`, target type, state and how the JVM runs them.
 
 | Aspect | Anonymous class | Lambda |
 | --- | --- | --- |
@@ -280,10 +296,6 @@ With streams, use the built-in reductions (`count()`, `sum()`, `reduce`, `Collec
 | Target | Any interface or class (including abstract) | Functional interfaces only (one abstract method) |
 | State, multiple methods | Fields, several methods, initializers | No fields of its own |
 | Holds the outer | Whenever it uses the outer (and always if Serializable) | Only if the body uses `this`, a field or an instance method |
-
-Functional interfaces, method references and how lambdas run inside a lazy stream pipeline are in the [lambdas and Stream API post](/en/posts/lambda-va-stream-api).
-
-The `this` difference is easiest to see by running it:
 
 ```java
 class Demo {
@@ -298,6 +310,12 @@ class Demo {
 }
 ```
 
+:::tradeoff[Anonymous class or lambda]{level=mid}
+- **Lambda**: the default for functional interfaces; `this` is the enclosing class, no extra class file.
+- **Anonymous class**: extending an (abstract) class, a multi-abstract-method interface, own fields, or `this` as the handler (`bus.unsubscribe(this)`).
+- **Method reference** (`Order::total`, `this::handle`): when the lambda just calls one existing method.
+:::
+
 ::::deep[Variable scope, compilation, instances, serialization and performance]
 | Aspect | Anonymous class | Lambda |
 | --- | --- | --- |
@@ -307,18 +325,14 @@ class Demo {
 | Serialization | Serializable if the supertype is, dragging the outer object along | Only if the target type is Serializable (`(Runnable & Serializable) () -> ...`); the serialized form depends on compiler-generated method names, very brittle, avoid it |
 
 Performance: an anonymous class costs loading a separate class per declaration site; an application with thousands of them shows it in startup time and metaspace. A lambda costs one `invokedynamic` bootstrap the first time it runs, and is cheap afterwards. In normal business code the difference isn't a reason to choose; choose by semantics.
-::::
 
-:::tradeoff[Anonymous class or lambda]{level=mid}
-- **Lambda**: the default for any functional interface. Short, `this` refers to the enclosing class, no extra class file, and no outer capture unless it uses the outer.
-- **Anonymous class**: when you need to extend an (abstract) class, implement an interface with several abstract methods, keep your own fields (a counter belonging to the handler), or need `this` to be the handler (self-unsubscribing with `bus.unsubscribe(this)`).
-- **Method reference** (`Order::total`, `this::handle`): when the lambda just calls one existing method; even easier to read than a lambda.
-- Once the logic grows beyond a few lines, extract a named method, or a separate class you can test on its own.
-:::
+- A lambda captures no outer unless it uses it; an anonymous class fits a counter belonging to the handler or self-unsubscribing. Method references are even easier to read than lambdas. Once logic grows beyond a few lines, extract a named method, or a separate class you can test on its own.
+- Functional interfaces, method references and how lambdas run inside a lazy stream pipeline are in the [lambdas and Stream API post](/en/posts/lambda-va-stream-api).
+::::
 
 ## 4. When to use records and sealed interfaces instead of nested classes or enums
 
-**Key idea:** many nested classes in older code are just "bags of data" (`private final` fields, a constructor, getters, `equals`/`hashCode`). Since Java 16, that's the job of a **record**.
+**Key idea:** many older nested classes are just "bags of data" (`private final` fields, a constructor, getters, `equals`/`hashCode`); since Java 16, that's a **record**'s job.
 
 ```java
 public class PricingService {
@@ -528,11 +542,12 @@ I ran the broken version with `-Xmx512m`: 100 jobs lead to `OutOfMemoryError`. T
 
 ## Remember
 
-- Explain why static nested is the default, and why a builder must be static.
-- Point out the retention path `static field -> listener -> this$0 -> outer` and the two fixes.
-- Explain why locals used in a lambda must be effectively final while fields need not be.
-- Know what `this` refers to in a lambda versus an anonymous class, and when you still need an anonymous class.
-- Know when to replace a nested class with a record or a sealed interface + records.
+- [ ] Default to static nested; a builder must be static.
+- [ ] The retention path `static field -> listener -> this$0 -> outer` and the two fixes.
+- [ ] Locals in a lambda must be effectively final, fields needn't be.
+- [ ] `this` in a lambda is the enclosing class, in an anonymous class the object itself.
+- [ ] Anonymous classes still fit for extending a class, several methods, own state.
+- [ ] Replace nested classes with records or sealed interface + records.
 
 ## Useful phrases for interviews
 

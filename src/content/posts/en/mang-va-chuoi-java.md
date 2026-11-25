@@ -11,16 +11,16 @@ tags: [arrays, multidimensional-arrays, jagged-arrays, string, stringbuilder]
 
 > **Java basics** series: [1. JVM and JDK](/en/posts/java-co-ban) · [2. Hello World and the three kinds of errors](/en/posts/hello-world-va-ba-loai-loi-java) · [3. Variables and types](/en/posts/bien-va-kieu-du-lieu-java) · [4. Operators and branching](/en/posts/toan-tu-va-re-nhanh-java) · [5. Loops and methods](/en/posts/java-co-ban-phan-2) · **6. Arrays and strings**
 
-To read 100 scores and average them you can't declare 100 variables; you need an **array** to hold many values of the same type. **Strings** are the data a backend handles most (names, emails, JSON, SQL), and comparing and concatenating them has a few traps worth knowing. Read [loops and methods](/en/posts/java-co-ban-phan-2) first (especially pass-by-value).
+To read 100 scores you can't declare 100 variables; you need an **array**. **Strings** are the data a backend handles most (names, emails, JSON, SQL), with a few traps in comparing and concatenating. Read [loops and methods](/en/posts/java-co-ban-phan-2) first (especially pass-by-value).
 
 :::summary
-- Array: fixed size, one element type, contiguous, indexes 0 to `length - 1`. Access is O(1); out of range throws `ArrayIndexOutOfBoundsException`.
+- Array: fixed size, one type, contiguous, indexes `0` to `length - 1`; access is O(1).
 - `array.length` is a field; `string.length()` and `list.size()` are methods.
-- A 2D array is an array of arrays: rows can differ in length (jagged), and row-by-row iteration beats column-by-column.
-- `Arrays.copyOf`/`clone()` copy shallowly. Compare arrays with `Arrays.equals`, print them with `Arrays.toString`/`deepToString`.
-- `String` is immutable: compare content with `equals` (constant on the left), concatenate in loops with `StringBuilder` (avoids O(n²)).
-- Trade-off: arrays are fast and compact but can't grow; for that use `ArrayList` (also an array, copied into a bigger one when full).
-- #1 trap: `==` on strings is sometimes "accidentally" true thanks to the string pool. Also, `split` takes a regex and `toUpperCase()` depends on the locale.
+- A 2D array is an array of arrays: rows can differ in length (jagged), row-by-row iteration is faster.
+- `Arrays.copyOf`/`clone()` copy shallowly; compare with `Arrays.equals`, print with `Arrays.toString`/`deepToString`.
+- `String` is immutable: compare with `equals` (constant on the left), concatenate in loops with `StringBuilder`.
+- Need to grow? Use `ArrayList` (also an array, copied into a bigger one when full).
+- #1 trap: `==` on strings is sometimes "accidentally" true thanks to the string pool; `split` takes a regex, `toUpperCase()` depends on the locale.
 
 **Picture it:** an array is a row of numbered gym lockers: knowing the number takes you straight there, but you can't bolt an extra locker onto the row.
 :::
@@ -92,7 +92,7 @@ Some simple-looking methods behave unexpectedly.
 
 ## 1. Arrays
 
-**Key idea:** an array is one contiguous block of fixed size, every slot the same type, indexed from 0. Because the slots sit side by side, access by index is O(1).
+**Key idea:** an array is one contiguous block of fixed size, one type, indexed from 0, so access by index is O(1).
 
 ### One-dimensional arrays
 
@@ -109,14 +109,18 @@ for (int i = 0; i < ids.length; i++) ids[i] = i * 10;   // fill with a loop
 for (int id : ids) System.out.println(id);              // read
 ```
 
-- Default element values: `0` for numeric types, `false` for `boolean`, `'\u0000'` for `char`, `null` for references.
-- `length` is a **field**, not a method (unlike `String.length()` and `List.size()`).
-- Accessing anything outside `[0, length)` throws `ArrayIndexOutOfBoundsException`. The JVM always checks bounds, so Java has no C-style buffer overflows.
-- The size is fixed once created. For a growable array use `ArrayList`: internally also an array, and when it fills up it allocates one about 1.5 times larger and copies the data over.
-- Common misconception: "assign 0 … 5 to a 5-element array". A 5-element array only has indexes 0 … 4.
+
+| Remember | Detail |
+| --- | --- |
+| Default values | `0` numeric, `false` for `boolean`, `'\u0000'` for `char`, `null` for references |
+| `length` | A **field**, not a method |
+| Outside `[0, length)` | Throws `ArrayIndexOutOfBoundsException`; the JVM always checks bounds, so no C-style buffer overflows |
+| Size | Fixed; to grow use `ArrayList` (when full it allocates one ~1.5 times larger and copies) |
+
+A 5-element array only has indexes 0 … 4, not 0 … 5.
 
 :::til[Array access is O(1) and cache-friendly]{level=junior}
-The address of element `i` = the array's base address + `i × element size`, which the CPU computes instantly. Contiguous elements also play well with the **CPU cache** (a small, very fast memory inside the CPU that loads whole blocks of neighbouring data). That's why iterating over an `int[]` is much faster than over a `LinkedList<Integer>`, even though both are O(n).
+The address of element `i` = base address + `i × element size`. Contiguous elements play well with the **CPU cache**, so iterating an `int[]` is much faster than a `LinkedList<Integer>`, even though both are O(n).
 :::
 
 ### Arrays and methods
@@ -135,9 +139,8 @@ static void print(int[] array) {       // takes an array
 }
 ```
 
-If a method changes the elements of an array it receives, the caller sees the change (see [pass-by-value](/en/posts/java-co-ban-phan-2)). In other words: changes made inside the method **persist** after it returns.
 
-Handy `Arrays` utilities:
+If a method changes the elements of an array it receives, the caller sees it (see [pass-by-value](/en/posts/java-co-ban-phan-2)). Handy `Arrays` utilities:
 
 ```java
 int[] copy = Arrays.copyOf(src, src.length);   // shallow copy
@@ -147,9 +150,17 @@ System.out.println(Arrays.toString(copy));     // printing the array directly gi
 Arrays.equals(a, b);                           // compares contents; a == b only compares references
 ```
 
+
+::::deep[The CPU cache and the index misconception]
+- `double scores2[]` (C style) is legal but avoid it. `length` differs from `String.length()` and `List.size()`.
+- Common misconception: "assign 0 … 5 to a 5-element array".
+- The CPU computes the element address instantly. The CPU cache is a small, very fast memory inside the CPU that loads whole blocks of neighbouring data.
+- In other words: changes made inside the method **persist** after it returns.
+::::
+
 ### Two-dimensional and jagged arrays
 
-2D arrays model tabular data: matrices, game boards, a table of distances between cities. In Java it is an **array of arrays**: each row is its own array object.
+2D arrays model tabular data (matrices, game boards, distance tables). In Java it is an **array of arrays**: each row is its own object.
 
 ```java
 int[][] matrix = new int[2][3];          // 2 rows, 3 columns
@@ -164,7 +175,8 @@ for (int r = 0; r < grid.length; r++) {
 }
 ```
 
-Because each row is a separate array, rows can have different lengths. That is a **jagged array**:
+
+Because each row is a separate array, rows can differ in length: a **jagged array**.
 
 ```java
 int[][] triangle = new int[4][];        // 4 rows, no columns yet
@@ -172,6 +184,7 @@ for (int r = 0; r < triangle.length; r++) {
     triangle[r] = new int[r + 1];       // row r has r+1 elements
 }
 ```
+
 
 ```mermaid
 flowchart LR
@@ -181,22 +194,26 @@ flowchart LR
   T --> R3[row 3: 4 cells]
 ```
 
-- Iterating row by row (`[r][c]` with `c` in the inner loop) is faster than column by column, because a row's elements are contiguous.
-- For a quick print of a 2D array: `Arrays.deepToString(grid)`.
+
+Row by row (`[r][c]`, `c` in the inner loop) beats column by column because a row's elements are contiguous. Quick print: `Arrays.deepToString(grid)`.
 
 ### Multi-dimensional arrays
 
 An n-dimensional array has n pairs of `[]`, e.g. `int[][][] cube = new int[2][3][4];`. Writing `new [size1]...[sizeN]` misses the element type; it should read `new int[size1]...[sizeN]`.
 
 :::pitfall[A 3D point needs a 1D array of length 3, not a 3D array]{level=junior}
-You often hear "to store the coordinates of a point in Oxyz space, use a 3D array". That example is **off**: three coordinates need a **one-dimensional** array of length 3 (`double[] p = {x, y, z}`), or better, `record Point(double x, double y, double z)`. A 3D array is for volumetric data: the temperature at every cell `[x][y][z]` of a grid, or an RGB image `[height][width][3]`.
+Oxyz coordinates need a **one-dimensional** array of length 3 (`double[] p = {x, y, z}`), or better, `record Point(double x, double y, double z)`. A 3D array is for volumetric data: temperature per cell `[x][y][z]`, an RGB image `[height][width][3]`.
 :::
+
+::::deep[A commonly wrong 3D array example]
+You often hear "to store the coordinates of a point in Oxyz space, use a 3D array". That example is **off**: three coordinates are just three values. An `[x][y][z]` array is the temperature at every cell of a grid.
+::::
 
 ## 2. Strings
 
-**Key idea:** `String` is an immutable class: every method that "changes" a string returns a new one. Two rules follow: compare with `equals`, and build repeatedly with `StringBuilder`.
+**Key idea:** `String` is immutable: every method that "changes" it returns a new one; so compare with `equals` and build repeatedly with `StringBuilder`.
 
-`String` is not a primitive. Internally it is a byte array plus an encoding flag (Latin-1 or UTF-16, the "compact strings" optimisation since Java 9). So many operations mirror arrays: it has a length, zero-based indexes, and an out-of-range index throws `StringIndexOutOfBoundsException`.
+Internally it is a byte array plus an encoding flag (Latin-1 or UTF-16, "compact strings" since Java 9), so it mirrors arrays: a length, zero-based indexes, and `StringIndexOutOfBoundsException` out of range.
 
 ### Everyday methods
 
@@ -221,16 +238,19 @@ String.join("-", "a", "b"); // "a-b"
 char[] chars = s.toCharArray();  // string -> char array; new String(chars) goes back
 ```
 
-`split`, `replaceAll` and `matches` take a **regex** (a pattern), not a plain string:
 
-- `"a.b".split(".")` returns an empty array because `.` matches any character; you need `split("\\.")`.
-- `replaceAll`/`matches` compile the pattern again on every call. `split` has a fast path for one-character separators such as `","` or `"\\."`.
-
-Some material claims `" Java Basic ".length()` is 13. Count again: 1 space + 4 letters + 1 space + 5 letters + 1 space = 12.
+`split`, `replaceAll` and `matches` take a **regex**: `"a.b".split(".")` returns an empty array because `.` matches any character; you need `split("\\.")`.
 
 :::pitfall[`toUpperCase()` without arguments depends on the machine's locale]{level=mid}
-`"title".toUpperCase()` uses the JVM's default locale (language and region setting). With a Turkish locale the result is `"TİTLE"` (a dotted capital I), and `"TITLE".toLowerCase()` gives `"tıtle"`. Code that compares keys, HTTP headers or enum names, such as `status.toUpperCase().equals("ACTIVE")`, breaks on a server with a different locale. For technical strings (not shown to users), always write `toUpperCase(Locale.ROOT)` or use `equalsIgnoreCase`.
+With a Turkish locale, `"title".toUpperCase()` gives `"TİTLE"` and `"TITLE".toLowerCase()` gives `"tıtle"`, so `status.toUpperCase().equals("ACTIVE")` breaks on a server with a different locale. For technical strings write `toUpperCase(Locale.ROOT)` or use `equalsIgnoreCase`.
 :::
+
+::::deep[Regex, string length and locales]
+- `String` is not a primitive.
+- `replaceAll`/`matches` compile the pattern again on every call. `split` has a fast path for one-character separators such as `","` or `"\\."`.
+- Some material claims `" Java Basic ".length()` is 13. Count again: 1 space + 4 letters + 1 space + 5 letters + 1 space = 12.
+- `toUpperCase()` without arguments uses the JVM's default locale (language and region setting); `"TİTLE"` has a dotted capital I. Code comparing keys, HTTP headers or enum names is exposed. Technical strings are those not shown to users; always state the locale for them.
+::::
 
 ### Comparing strings: `==` vs `equals`
 
@@ -243,11 +263,12 @@ a.equals(b);                  // true: same content
 a == c;                       // true: both are the same literal in the string pool
 ```
 
-The JVM shares one object for identical literals (the **string pool**), so `==` is sometimes "accidentally" true. Don't rely on it: **always compare content with `equals`**. Put the constant on the left (`"ACTIVE".equals(status)`) so a `null` `status` doesn't throw `NullPointerException`.
+
+The JVM shares one object for identical literals (the **string pool**), so `==` is sometimes "accidentally" true. **Always compare content with `equals`**, constant on the left (`"ACTIVE".equals(status)`) so a `null` `status` doesn't throw `NullPointerException`.
 
 ### Concatenation in a loop and `StringBuilder`
 
-`result = result + i` in a loop creates a new string each time and copies all the old content, for O(n²) in total. `StringBuilder` keeps a growable array, so `append` is **amortized** O(1) (it occasionally has to grow the array, but spread over all calls the cost per call is constant):
+`result = result + i` in a loop copies all the old content each time: O(n²). `StringBuilder` keeps a growable array, so `append` is **amortized** O(1).
 
 ```java
 StringBuilder sb = new StringBuilder();
@@ -258,9 +279,18 @@ sb.reverse();                    // reverse; there are also delete(start, end) a
 String result = sb.toString();
 ```
 
-- For a few values on one line (`"Hello " + name + "!"`), just use `+`; the compiler optimises it.
-- `StringBuffer` is like `StringBuilder` but every method is `synchronized`. Older material recommends it "for multithreaded code", but that's rarely right: each thread should build its own string.
+
+| Option | When |
+| --- | --- |
+| `+` | A few values on one line (`"Hello " + name + "!"`); the compiler optimises it |
+| `StringBuilder` | Concatenating in a loop |
+| `StringBuffer` | Almost never: every method is `synchronized`; each thread should build its own string |
+
+::::deep[Amortized cost and StringBuffer]
+- Each `result + i` creates a new string. "Amortized" means it occasionally has to grow the array, but spread over all calls the cost per call is constant.
+- `StringBuffer` is like `StringBuilder`; older material recommends it "for multithreaded code", but that's rarely right.
 - The string pool, `intern()` and a fuller comparison of the options are in [wrapper classes, BigDecimal and String](/en/posts/wrapper-bigdecimal-va-string).
+::::
 
 ## Exercises
 
@@ -489,11 +519,12 @@ List<String> good = students.stream().filter(s -> s.score() >= 8).map(Student::n
 
 ## Remember
 
-- Can you explain why array access is O(1) and why row-by-row iteration beats column-by-column?
-- Can you tell `length`, `length()` and `size()` apart, and compare, print and deep-copy a 2D array?
-- Can you explain why `==` on strings is sometimes true, and why you still need `equals`?
-- Do you know when to use `+`, when to use `StringBuilder`, and why `StringBuffer` is almost never needed?
-- Do you remember the three `String` traps: `split` takes a regex, `toUpperCase()` depends on the locale, `length()` counts UTF-16 units?
+- [ ] Explain why array access is O(1) and why row-by-row beats column-by-column.
+- [ ] Tell `length`, `length()` and `size()` apart.
+- [ ] Compare, print and deep-copy a 2D array.
+- [ ] Explain why `==` on strings is sometimes true, and why you still use `equals`.
+- [ ] Know when to use `+`, when `StringBuilder`, and why `StringBuffer` is rarely needed.
+- [ ] Remember the three `String` traps: `split` takes a regex, `toUpperCase()` depends on the locale, `length()` counts UTF-16 units.
 
 ## Useful phrases for interviews
 
