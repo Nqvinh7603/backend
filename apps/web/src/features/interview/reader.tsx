@@ -1,29 +1,15 @@
-import { ArrowLeft } from "lucide-react";
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { localePath, type Locale } from "@/lib/i18n";
 import { QuestionList, type ListItem } from "./question-list";
-import { interviewStrings } from "./strings";
 
-// Khung trình đọc câu hỏi của một chủ đề: cột trái danh sách câu cố định, cột phải nội dung (đọc ~70 ký tự một dòng).
+// Khung trình đọc câu hỏi của một chủ đề: cột trái 300px dính (danh sách câu), cột phải nội dung (đọc ~70 ký tự một dòng).
+// Màn hẹp: cột trái thành một dòng "← chủ đề | Danh sách câu" trên đầu câu hỏi, danh sách mở trong sheet trái.
 export function ReaderLayout({ locale, topic, items, current, children }: { locale: Locale; topic: { id: string; title: string }; items: ListItem[]; current?: string; children: ReactNode }) {
-  const text = interviewStrings(locale);
-  const levels = { all: text.levels.all, junior: text.levels.junior, mid: text.levels.mid, senior: text.levels.senior };
   return (
     <div className="px-4 py-6 sm:px-8 lg:py-8">
-      <div className="mx-auto max-w-[1180px]">
-        <nav aria-label={text.hub.title} className="flex items-center gap-x-2 text-[14px] text-muted-foreground">
-          <Link href={localePath(locale, `/interview/${topic.id}/`)} className="inline-flex h-8 shrink-0 items-center gap-1.5 font-medium text-primary underline-offset-4 hover:underline">
-            <ArrowLeft className="size-4" />
-            {topic.title}
-          </Link>
-        </nav>
-        <div className="mt-4 grid gap-6 lg:grid-cols-[18rem_minmax(0,1fr)] lg:gap-12">
-          <aside className="min-w-0">
-            <QuestionList items={items} current={current} labels={{ search: text.reader.search, filterAll: text.reader.filterAll, filterNew: text.reader.filterNew, level: text.reader.level, list: text.reader.list, empty: text.reader.empty, levels }} />
-          </aside>
-          <div className="min-w-0 max-w-[44rem]">{children}</div>
-        </div>
+      <div className="mx-auto grid max-w-[1180px] gap-4 lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-12">
+        <QuestionList locale={locale} items={items} current={current} topic={{ title: topic.title, href: localePath(locale, `/interview/${topic.id}/`) }} />
+        <div className="min-w-0 max-w-[44rem]">{children}</div>
       </div>
     </div>
   );
