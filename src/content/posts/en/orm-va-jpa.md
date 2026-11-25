@@ -11,18 +11,18 @@ tags: [jpa, hibernate, jdbc, spring-data-jpa, hikaricp, flyway]
 
 > **ORM and JPA** series: **1. Entities and repositories** · [2. Entity relationships](/en/posts/jpa-quan-he-va-persistence-context) · [3. The E-Learning schema, DTOs, JSON](/en/posts/jpa-anh-xa-e-learning-va-json) · [4. Persistence context and N+1](/en/posts/jpa-persistence-context-va-n-plus-1) · [5. JPQL, @Transactional, locking](/en/posts/orm-va-jpa-phan-2)
 
-Typing `repository.save(entity)` is easy; using it correctly in production means understanding the layers underneath: JDBC, the connection pool, JPA, Hibernate and Spring Data. After this post you can define entities, repositories and services, and avoid three real sources of incidents: a drained pool, a schema managed by `ddl-auto`, and broken `equals`/`hashCode`. You only need basic Java and SQL (see the [Databases](/en/posts/database) series); relationships are in [part 2](/en/posts/jpa-quan-he-va-persistence-context), JPQL, `@Transactional` and locking in [part 5](/en/posts/orm-va-jpa-phan-2).
+`repository.save(entity)` is easy; using it well in production means knowing JDBC, the pool, JPA, Hibernate and Spring Data. This post builds entities, repositories and services while avoiding three incidents: a drained pool, a `ddl-auto`-managed schema, broken `equals`/`hashCode`. You need basic Java and SQL ([Databases](/en/posts/database)); relationships are in [part 2](/en/posts/jpa-quan-he-va-persistence-context), JPQL, `@Transactional` and locking in [part 5](/en/posts/orm-va-jpa-phan-2).
 
 :::summary
 - The layers: Spring Data JPA (generates repositories) → JPA (spec) → Hibernate (implementation) → JDBC + driver → database.
 - An entity needs an `@Id`, a no-arg constructor (`protected`), no `final`; store enums with `EnumType.STRING`.
 - `IDENTITY` disables batch inserts; `SEQUENCE` batches; if you use UUIDs, pick time-ordered v7.
-- A connection is held for the whole transaction, not just while SQL runs. A bigger pool doesn't make the database faster.
+- A connection is held for the whole transaction; a bigger pool doesn't make the database faster.
 - Production: Flyway/Liquibase + `ddl-auto=validate`; applied migrations are immutable.
-- `equals` by id (through the getter, with `instanceof`), a constant `hashCode`; no Lombok `@Data` on entities.
+- `equals` by id (through the getter, `instanceof`), a constant `hashCode`; no Lombok `@Data` on entities.
 - Trap #1: calling a slow API inside `@Transactional` drains the pool.
 
-**Picture it:** an ORM is an interpreter between two languages (objects and tables); a connection pool is a counter with 10 clerks, and every customer who lingers makes the next one queue.
+**Picture it:** an ORM interprets between objects and tables; a pool is a counter with 10 clerks, and anyone who lingers makes others queue.
 :::
 
 ::::sheet
@@ -96,14 +96,7 @@ A connection is held for **the whole transaction**, not just while SQL runs. Sch
 
 ## 1. The problem: why we need a database
 
-**Key idea:** data kept in an `ArrayList` disappears on restart, is capped by RAM and can't be shared between instances. A database fixes all three, and adds safe concurrent access and flexible queries.
-
-Take a hotel (or course) app that keeps rooms, staff and guests in `ArrayList`s:
-
-- **Data is lost** on a crash or restart, because RAM is volatile.
-- **Capacity is limited**: RAM is far smaller and pricier than disk.
-- **It doesn't scale**: two instances behind a load balancer each hold their own, diverging copy.
-- **Missing**: safe concurrent access (transactions, locks) and flexible querying (filters, joins, aggregates).
+**Key idea:** data in an `ArrayList` disappears on restart, is capped by RAM and can't be shared between instances.
 
 ```mermaid
 flowchart LR
@@ -114,19 +107,28 @@ flowchart LR
   D -->|MySQL wire protocol| DB[(MySQL)]
 ```
 
+::::deep[How keeping data in an `ArrayList` breaks]
+Take a hotel (or course) app that keeps rooms, staff and guests in `ArrayList`s:
+
+- **Data is lost** on a crash or restart, because RAM is volatile.
+- **Capacity is limited**: RAM is far smaller and pricier than disk.
+- **It doesn't scale**: two instances behind a load balancer each hold their own, diverging copy.
+- **Missing**: safe concurrent access (transactions, locks) and flexible querying (filters, joins, aggregates).
+::::
+
 ## 2. Terminology
 
-**Key idea:** the driver talks to the database, JDBC is the standard interface on top of drivers, an ORM converts objects ↔ rows, JPA is Java's ORM specification, and Hibernate implements JPA.
+**Key idea:** the driver talks to the database, JDBC is the standard interface, JPA is the ORM spec, Hibernate implements JPA.
 
 ### 2.1. Database driver and JDBC
 
-**Key idea:** the driver handles each database's own wire protocol; JDBC is the standard set of interfaces every driver implements, so the code above it stays database-agnostic.
+| Component | What it handles |
+| --- | --- |
+| **Driver** | The database's own wire protocol (`mysql-connector-j`, `postgresql`) |
+| **JDBC** | Standard interfaces: `Connection`, `PreparedStatement`, `ResultSet` |
+| **Connection pool** | Keeps connections ready for reuse; Boot defaults to **HikariCP** |
 
-- **The driver** handles: the protocol, security (authentication, TLS), errors (error codes, dropped connections), performance (prepared statements, compression, batching).
-- **JDBC**: `Connection`, `PreparedStatement`, `ResultSet`. Each database ships its own driver (`mysql-connector-j`, `postgresql`).
-- **A connection pool** (rarely mentioned, but production always has one; Spring Boot defaults to **HikariCP**): a TCP connect plus authentication costs milliseconds to tens of milliseconds, so the pool keeps connections ready for reuse. Too small and requests queue; too large and the database drowns.
-
-Plain JDBC means writing SQL, mapping the `ResultSet` and managing connections by hand, hundreds of times over. That's why ORMs exist:
+Plain JDBC means writing SQL, mapping the `ResultSet` and managing connections by hand; that's why ORMs exist:
 
 ```java
 String sql = "SELECT id, title, price FROM courses WHERE teacher_id = ?";
@@ -145,23 +147,17 @@ try (Connection conn = dataSource.getConnection();
 
 ### 2.2. ORM
 
-**Key idea:** **ORM (Object-Relational Mapping)** automatically converts between Java objects and table rows, in both directions. It exists because the two models don't line up (the *object-relational impedance mismatch*).
+**ORM (Object-Relational Mapping)** converts objects ↔ rows, because the two models don't line up (the *object-relational impedance mismatch*).
 
-| Java | Relational |
-| --- | --- |
-| Objects have identity (`==`) and equality (`equals`) | Rows are identified by a primary key |
-| A reference `course.getTeacher()` | A foreign key `teacher_id` + a JOIN |
-| A collection `teacher.getCourses()` | Doesn't exist; you query back through the FK |
-| Inheritance | No such concept |
-| Free navigation of an object graph | Every "hop" is a query |
+For example, `course.getTeacher()` becomes a foreign key `teacher_id` + JOIN; tables have no inheritance.
 
 ### 2.3. JPA and Hibernate
 
-**Key idea:** JPA is a specification (interfaces + annotations) and runs nothing by itself. Hibernate is the implementation Spring Boot uses by default. Spring Data JPA sits on top and generates repositories from interfaces.
-
-- **JPA** (Java Persistence API, now **Jakarta Persistence**): `EntityManager`, `@Entity`, `@OneToMany`... describe how objects map to tables and how to work with them.
-- **Hibernate**: the most popular implementation. Others: EclipseLink, OpenJPA.
-- **Spring Data JPA**: generates repositories, derives queries from method names, handles pagination.
+| Layer | What it is |
+| --- | --- |
+| **JPA** (**Jakarta Persistence**) | A spec: `EntityManager`, `@Entity`, `@OneToMany`...; runs nothing itself |
+| **Hibernate** | Boot's default implementation |
+| **Spring Data JPA** | Generates repositories, derives queries from method names, pagination |
 
 ```mermaid
 flowchart TB
@@ -170,23 +166,40 @@ flowchart TB
   HB --> JDBC[JDBC + driver]
 ```
 
-Since Spring Boot 3 the package is `jakarta.persistence.*`; old code using `javax.persistence.*` won't compile on Boot 3+.
+Since Boot 3, use `jakarta.persistence.*`, not `javax.persistence.*`. `spring.jpa.hibernate.ddl-auto` generates the schema: **never `update`/`create` in production** (section 3.7).
 
-What JPA/Hibernate gives you:
+::::deep[Drivers, pools and what JPA/Hibernate gives you]
+| Java | Relational |
+| --- | --- |
+| Identity (`==`), equality (`equals`) | Primary key |
+| `course.getTeacher()` | Foreign key `teacher_id` + JOIN |
+| Collection `teacher.getCourses()` | Query back through the FK |
+| Inheritance | None |
+| Navigating an object graph | Every hop is a query |
 
-- **ORM**: entity-to-table mapping.
-- **JPQL**: queries over entities that Hibernate translates to your database's SQL (more in [part 5 of the series](/en/posts/orm-va-jpa-phan-2)).
-- **Schema generation** (`spring.jpa.hibernate.ddl-auto`): handy while learning, **never `update`/`create` in production** (see section 3.7).
-- **Performance features**: the first-level cache (the persistence context — the set of entities Hibernate keeps loaded within one transaction), the second-level cache, lazy loading, batching, dirty checking (detecting changed fields to generate UPDATEs).
-- **Spring integration**: declarative transactions, repositories, exception translation.
+| JPA/Hibernate feature | Note |
+| --- | --- |
+| ORM | Entity-to-table mapping |
+| JPQL | Queries over entities, translated to your database's SQL ([part 5 of the series](/en/posts/orm-va-jpa-phan-2)) |
+| Schema generation | Handy while learning |
+| Performance features | First- and second-level cache, lazy loading, batching, dirty checking |
+| Spring integration | Declarative transactions, repositories, exception translation |
+
+- The driver also handles security (authentication, TLS), errors (error codes, dropped connections) and performance (prepared statements, compression, batching), so code above JDBC stays database-agnostic.
+- The pool is rarely mentioned, but production always has one: a TCP connect plus authentication costs milliseconds to tens of milliseconds. Too small and requests queue; too large and the database drowns.
+- Plain JDBC repeats the same code hundreds of times over.
+- Other JPA implementations: EclipseLink, OpenJPA.
+- The first-level cache is the persistence context: the set of entities Hibernate keeps loaded within one transaction. Dirty checking detects changed fields to generate UPDATEs.
+- Old code using `javax.persistence.*` won't compile on Boot 3+.
+::::
 
 ## 3. Getting started
 
-**Key idea:** you need two dependencies, an entity, a repository interface and a service with `@Transactional`. The mistakes hide in the details: id strategy, pool size, schema management, `equals`/`hashCode`.
+**Key idea:** two dependencies, an entity, a repository interface, a `@Transactional` service; mistakes hide in the id, pool, schema and `equals`/`hashCode`.
 
 ### 3.1. Setup
 
-**Key idea:** add the Spring Data JPA starter and the MySQL driver, declare the datasource in `application.yml`; Spring Boot infers the driver class and (since Hibernate 6) the dialect.
+The Spring Data JPA starter, the MySQL driver, a datasource in `application.yml`:
 
 ```xml
 <dependency>
@@ -224,12 +237,10 @@ logging:
 You usually don't need `driver-class-name`: Spring Boot infers it from the URL.
 
 :::til[Hibernate 6 detects the dialect itself; you don't need `hibernate.dialect`]{level=junior}
-Since Hibernate 6 (Spring Boot 3), the dialect (each database's flavour of SQL) is inferred from the JDBC connection's metadata. `MySQL8Dialect` is deprecated and folded into `MySQLDialect`. The line `spring.jpa.database-platform=org.hibernate.dialect.MySQL8Dialect` from older tutorials only produces a deprecation warning on Boot 3, so just delete it.
+Since Hibernate 6 (Boot 3), the dialect is inferred from the JDBC connection's metadata; `MySQL8Dialect` is deprecated and folded into `MySQLDialect`. Delete the line `spring.jpa.database-platform=org.hibernate.dialect.MySQL8Dialect` from older tutorials.
 :::
 
 ### 3.2. Defining an entity
-
-**Key idea:** an entity is a class with `@Entity`, `@Id` and a no-arg constructor. The three choices that matter most: the id strategy, enums stored as `STRING`, and no Lombok `@Data`.
 
 ```java
 import jakarta.persistence.*;
@@ -265,38 +276,48 @@ public class Course {
 }
 ```
 
-| Annotation / rule | Meaning |
-| --- | --- |
-| `@Entity` | A JPA-managed class |
-| `@Id` | The primary key, **mandatory** |
-| `@Table` | The table name; without it Spring Boot turns `CourseCategory` into `course_category` |
-| `@Transient` | A field that isn't persisted |
-| No-arg constructor | Hibernate instantiates via reflection when reading from the database. `protected` is enough and better than `public`, because other code can't create half-empty objects |
-| No `final` (class or methods) | Hibernate creates proxies (subclasses) for lazy loading |
+`@Id` is **mandatory**; no `final` on the class or methods, so Hibernate can proxy for lazy loading.
 
 :::tradeoff[JPA id generation: `IDENTITY` vs `SEQUENCE` vs `UUID`]{level=mid}
-`@GeneratedValue` is often described as "marks an auto-increment field"; it really **chooses an id generation strategy**:
+`@GeneratedValue` **chooses an id generation strategy**; it doesn't just "mark an auto-increment field".
 
-- `IDENTITY`: the database's auto-increment, common with MySQL. Hibernate must run the INSERT immediately to learn the id, which **disables JDBC batch inserts**.
-- `SEQUENCE`: a database sequence (PostgreSQL, Oracle). Hibernate pre-allocates a block of ids (pooled optimizer, `allocationSize=50`), so inserts can be batched. The best choice when the database supports it. MySQL has no sequences; Hibernate emulates them with a table, which is slow.
-- `UUID`: ids generated in the application. Random UUID v4 fragments InnoDB's B-tree index; use a time-ordered one (UUID v7).
+| Strategy | Where the id comes from | Batch insert |
+| --- | --- | --- |
+| `IDENTITY` | Auto-increment (MySQL); must INSERT at once to learn the id | **Disabled** |
+| `SEQUENCE` | A sequence (PostgreSQL, Oracle), pre-allocates a block of ids (`allocationSize=50`) | Yes, the best choice |
+| `UUID` | Generated in the app; v4 fragments InnoDB's B-tree, use v7 | Yes |
 :::
 
 :::pitfall[`EnumType.ORDINAL` corrupts old data when you insert an enum constant]{level=junior}
-Use `@Enumerated(EnumType.STRING)` instead of the default `ORDINAL`. With `ORDINAL`, JPA stores the constant's position, so inserting a new constant in the middle silently corrupts existing data.
+`ORDINAL` (the default) stores the position: insert a constant in the middle and old data is silently wrong. Use `@Enumerated(EnumType.STRING)`.
 :::
 
 :::pitfall[Lombok `@Data` on an entity causes hidden queries and `StackOverflowError`]{level=mid}
-The `toString`/`hashCode` that `@Data` generates walk lazy associations, triggering surprise queries, `LazyInitializationException`, or a `StackOverflowError` on bidirectional relationships.
+The generated `toString`/`hashCode` walk lazy associations: surprise queries, `LazyInitializationException`, a `StackOverflowError` on bidirectional relationships.
 :::
 
 :::pitfall[A `hashCode` based on a generated id makes entities "vanish" from a `HashSet`]{level=senior}
-The id is `null` before persist, so an id-based `hashCode` changes after saving and the object "vanishes" from a `HashSet`. Safe options: an immutable natural key if you have one, or compare by id while returning a class-constant `hashCode` (section 3.8).
+The id is `null` before persist, so `hashCode` changes after saving. The fix is in section 3.8.
 :::
+
+::::deep[Entity details and id strategies]
+| Annotation / rule | Meaning |
+| --- | --- |
+| `@Id` | The primary key, **mandatory** |
+| `@Table` | Omitted: `CourseCategory` becomes `course_category` |
+| No-arg constructor | Hibernate instantiates via reflection; `protected` is enough |
+| No `final` (class, methods) | Hibernate creates proxies (subclasses) for lazy loading |
+
+- `@Entity`: a JPA-managed class. `@Table` sets the table name; without it Spring Boot converts the class name to snake_case. `@Transient`: a field that isn't persisted.
+- The no-arg constructor is used when reading from the database; `protected` beats `public` because other code can't create half-empty objects.
+- `IDENTITY` is common with MySQL; enums as `STRING` and no Lombok `@Data` are the other two choices that matter most on an entity.
+- `SEQUENCE` uses the pooled optimizer. MySQL has no sequences; Hibernate emulates them with a table, which is slow.
+- For UUIDs, pick a time-ordered one (UUID v7).
+::::
 
 ### 3.3. Defining a repository
 
-**Key idea:** declare an interface extending `JpaRepository<Entity, IdType>`; Spring Data generates the implementation at startup and derives queries from method names (derived queries).
+Extend `JpaRepository<Entity, IdType>`; Spring Data generates the implementation and derives queries from method names (derived queries).
 
 ```java
 public interface CourseRepository extends JpaRepository<Course, Long> {
@@ -311,24 +332,32 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
 }
 ```
 
-- The implementation is a proxy backed by `SimpleJpaRepository`, with `save`, `findById`, `findAll`, `deleteById`, paging and sorting out of the box.
-- **Derived queries**: Spring Data parses names such as `findByStatus` into JPQL.
-- You often hear that you should add `@Repository`; for an interface extending `JpaRepository` that's **unnecessary** (Spring Data detects it, exception translation is already in place). `@Repository` is for hand-written DAO classes.
-- `save()` calls `persist` when the entity counts as new (usually a `null` id), otherwise `merge`, which copies its **whole** state onto the database row. Bind a form straight to the entity and call `save()`, and every column not on the form becomes `null`.
+- An interface extending `JpaRepository` **doesn't need** `@Repository`.
+- `save()` on an existing entity calls `merge`, copying its **whole** state: bind a form straight to the entity and missing columns become `null`.
 
 :::pitfall[A derived `deleteBy...` query loads every entity and deletes them one by one]{level=mid}
-`deleteByStatus(...)` (or `removeBy...`) **SELECTs the matching entities and calls `remove` on each one**, so cascades and lifecycle callbacks still run. Deleting 10,000 rows = one SELECT + 10,000 DELETEs, and the method must run inside `@Transactional`. For a single `DELETE ... WHERE`, use `@Modifying @Query` (which in turn bypasses cascades and the persistence context; details in [part 5 of the ORM series](/en/posts/orm-va-jpa-phan-2)).
+`deleteByStatus(...)` (or `removeBy...`) **SELECTs, then calls `remove` on each entity**: 10,000 rows = one SELECT + 10,000 DELETEs. For a single `DELETE ... WHERE`: `@Modifying @Query` ([part 5 of the ORM series](/en/posts/orm-va-jpa-phan-2)).
 :::
 
 :::tradeoff[`findById` vs `getReferenceById`]{level=mid}
-- `findById(id)`: SELECTs right away (or serves from the persistence context) and returns an `Optional`, so you know the row exists. Use it when you need the data or a clean 404.
-- `getReferenceById(id)` (formerly `getOne`/`getById`, now deprecated): returns a **proxy** holding only the id, with no SELECT. Ideal when you just set a foreign key: `course.setTeacher(teacherRepository.getReferenceById(teacherId))`. The catch: a missing id surfaces late, as an `EntityNotFoundException` when you touch a proxy field or an FK violation on INSERT.
-- Rule of thumb: need the data or an early error? `findById`. Only need a reference to write an FK? `getReferenceById`.
+| | `findById(id)` | `getReferenceById(id)` |
+| --- | --- | --- |
+| What it does | SELECTs right away, returns an `Optional` | Returns a **proxy** holding only the id, no SELECT |
+| Use when | You need the data or a clean 404 | You only set an FK |
+| Catch | Costs a SELECT | A wrong id surfaces late |
 :::
 
-### 3.4. Defining a service
+::::deep[Derived queries, `@Repository` and the old names of `getReferenceById`]
+- Derived queries: Spring Data parses names such as `findByStatus` into JPQL.
+- You often hear you should add `@Repository`, but only hand-written DAO classes need it; Spring Data detects the interface and exception translation is already in place.
+- The implementation is a proxy backed by `SimpleJpaRepository`: `save`, `findById`, `findAll`, `deleteById`, paging and sorting. Spring Data generates it at startup.
+- `save()` calls `persist` when the entity counts as new (usually a `null` id).
+- `deleteBy...` loads each entity so cascades and lifecycle callbacks still run; the method must run inside `@Transactional`. `@Modifying @Query` bypasses cascades and the persistence context.
+- `findById` may also serve from the persistence context. Setting an FK: `course.setTeacher(teacherRepository.getReferenceById(teacherId))`. The late error is an `EntityNotFoundException` or an FK violation on INSERT.
+- `getReferenceById` was formerly `getOne`/`getById`, now deprecated. The `EntityNotFoundException` fires when you touch a proxy field.
+::::
 
-**Key idea:** the service holds business logic and the transaction boundary (`@Transactional`), and receives its dependencies through the constructor.
+### 3.4. Defining a service
 
 ```java
 @Service
@@ -358,19 +387,11 @@ public class CourseService {
 }
 ```
 
-Many examples use `@Autowired` on a field; prefer **constructor injection**: fields can be `final`, there's no "not yet injected" state, tests don't need Spring, and a class with too many dependencies shows it right in the constructor. With a single constructor you don't need `@Autowired`. More in [IoC and Dependency Injection](/en/posts/ioc-va-dependency-injection).
+The service holds business logic and `@Transactional`. Prefer **constructor injection** over `@Autowired` on a field: `final` fields, tests without Spring ([IoC and Dependency Injection](/en/posts/ioc-va-dependency-injection)).
 
 ### 3.5. The layers: Controller, DTO, Service, Repository, Entity
 
-**Key idea:** DTOs travel between Client, Controller and Service; entities travel between Service, Repository and the database. The service is the only place that sees both, so map entities to DTOs there, while the transaction is still open.
-
-| Component | Its job | Works with |
-| --- | --- | --- |
-| **Controller** | Receives HTTP requests, maps endpoints (`@GetMapping`...), validates input, calls the service, returns the response. No business logic. | DTOs |
-| **DTO** (Data Transfer Object) | Carries data between client and server, and between controller and service. Holds only the fields the use case needs, so the entity's **sensitive fields stay hidden** (passwords, internal states). | Controller, Service |
-| **Service** | Business logic, transaction boundaries, calls repositories, converts entity ↔ DTO. | DTOs above, entities below |
-| **Repository** | Queries and changes data. | Entities |
-| **Entity** | A class mapped to a table. | Repository, ORM |
+The service sees both DTOs and entities, so map there while the transaction is open.
 
 ```mermaid
 flowchart LR
@@ -396,20 +417,40 @@ public CourseResponse get(long id) {                       // in CourseService
 ```
 
 :::tradeoff[Mapping entities to DTOs in the service or in the controller]{level=mid}
-- **In the service**: the controller never holds an entity, LAZY associations are read while the transaction is open so there's no `LazyInitializationException`, and you can switch `open-in-view` off. The cost: the service returns API-shaped types (`CourseResponse`); when one service serves several kinds of client, add an internal DTO layer or a mapper (MapStruct).
-- **In the controller**: the service looks "cleaner" and returns entities, but the controller reads LAZY associations after the transaction has closed, so you must pre-fetch everything or enable open-in-view (holding a connection for the whole request).
-- My default: services take and return DTOs; read-only screens query straight into DTO projections.
+| Map in | Gain | Cost |
+| --- | --- | --- |
+| **Service** | Safe LAZY reads, `open-in-view` can be off | Returns API-shaped types (`CourseResponse`) |
+| **Controller** | The service returns entities | Pre-fetch everything or enable open-in-view |
+
+My default: services take and return DTOs; read-only screens query straight into DTO projections.
 :::
 
-Why not return entities directly (leaked `password`, JSON recursion on bidirectional relationships, LAZY proxy errors) is shown with real runs in [part 3 of the series](/en/posts/jpa-anh-xa-e-learning-va-json). The package layout of a complete project is in [Designing REST APIs with Spring Boot](/en/posts/thiet-ke-rest-api-spring-boot) (section 4.1).
+::::deep[DTOs for several clients, and related posts]
+| Component | Its job |
+| --- | --- |
+| **Controller** | Maps endpoints (`@GetMapping`...), validates, calls the service |
+| **DTO** (Data Transfer Object) | Only the fields the use case needs; **sensitive fields stay hidden** |
+| **Service** | Business logic, transactions, entity ↔ DTO |
+| **Repository** / **Entity** | Queries data / a class mapped to a table |
+
+- DTOs travel between Client, Controller and Service; entities between Service, Repository and the database.
+- The controller receives HTTP requests, returns the response, holds no business logic. DTOs carry data between client and server and between controller and service; sensitive fields are passwords, internal states. The service calls repositories; repositories also change data; entities work with the ORM.
+- Mapping in the service: no `LazyInitializationException`. Mapping in the controller: the service looks "cleaner", but LAZY associations are read after the transaction has closed; open-in-view holds a connection for the whole request.
+- When one service serves several kinds of client, add an internal DTO layer or a mapper (MapStruct).
+- Why not return entities directly (leaked `password`, JSON recursion on bidirectional relationships, LAZY proxy errors): real runs in [part 3 of the series](/en/posts/jpa-anh-xa-e-learning-va-json).
+- The package layout of a complete project: [Designing REST APIs with Spring Boot](/en/posts/thiet-ke-rest-api-spring-boot) (section 4.1).
+::::
 
 ### 3.6. The connection pool: configuring HikariCP
 
-**Key idea:** Spring holds a connection **for the whole transaction**, not just while SQL runs. So short transactions matter more than a big pool, and a big pool doesn't make the database faster.
+Spring holds a connection **for the whole transaction**, so short transactions matter more than a big pool.
 
-- Spring borrows a connection when a transaction starts (or when a repository queries outside one) and returns it when the transaction ends.
-- A database only truly runs about as many things in parallel as it has CPU cores (plus slack for disk waits); beyond that, connections just fight over CPU, locks and memory.
-- The pool size budget is for **the whole system**, divided by the number of application instances.
+- A database runs only about as many things in parallel as it has CPU cores; extra connections just fight over CPU, locks and memory.
+- The pool budget is for **the whole system**, divided by the number of instances.
+
+:::pitfall[Calling a remote API inside `@Transactional` holds a connection and drains the pool]{level=senior}
+A 2-second payment call inside `@Transactional` holds a connection for 2 seconds with no SQL running. With a pool of 10, the eleventh request waits, then fails with `SQLTransientConnectionException: ... Connection is not available, request timed out after 30000ms`. Fix: call **before or after** the transaction, and set timeouts on the HTTP client.
+:::
 
 ::::deep[HikariCP settings, the sizing formula and the metrics to watch]
 | Setting (`spring.datasource.hikari.*`) | Default | Meaning |
@@ -422,19 +463,13 @@ Why not return entities directly (leaked `password`, JSON recursion on bidirecti
 HikariCP's starting formula: `connections = core_count * 2 + effective_spindle_count`. An 8-core database on SSDs wants roughly 16-20 connections for the whole system. 10 pods with a pool of 20 each is 200 connections to one database, more than MySQL's default `max_connections` of 151.
 
 Before raising the pool size, look at `hikaricp.connections.pending` and `hikaricp.connections.acquire` (Micrometer via Actuator) to see whether requests are actually waiting for connections.
-::::
 
-:::pitfall[Calling a remote API inside `@Transactional` holds a connection and drains the pool]{level=senior}
-A `@Transactional` method that calls a payment service over HTTP for 2 seconds holds a connection for those 2 seconds, even though it runs no SQL. With a pool of 10, ten concurrent requests are enough: the eleventh waits and then fails with `SQLTransientConnectionException: ... Connection is not available, request timed out after 30000ms`. Spring grabs the connection as soon as the method is entered (to switch off autocommit), not at the first SQL statement. The fix: make remote calls **before or after** the transaction, and always set timeouts on the HTTP client.
-:::
+Spring borrows a connection when a transaction starts (or when a repository queries outside one) and returns it when it ends; "in parallel" includes slack for disk waits. With a pool of 10, ten concurrent slow API calls are enough to drain it. Spring grabs the connection as soon as the method is entered (to switch off autocommit), not at the first SQL statement.
+::::
 
 ### 3.7. Managing the schema: Flyway instead of `ddl-auto`
 
-**Key idea:** production uses versioned migrations (Flyway/Liquibase): every schema change is a numbered SQL file, reviewed like code, applied exactly once per environment. Hibernate is set to `ddl-auto=validate`.
-
-- `ddl-auto` takes `none`, `validate`, `update`, `create`, `create-drop`. Spring Boot defaults to `create-drop` for embedded databases (H2) when there's no Flyway/Liquibase, and to `none` for real databases.
-- Flyway records the history in a `flyway_schema_history` table, with a checksum (a fingerprint of the content) of each file.
-- Add `org.flywaydb:flyway-core` (plus `flyway-mysql` for MySQL); Spring Boot runs the migrations at startup, **before** Hibernate validates.
+Production: every schema change is a numbered SQL file, reviewed like code, applied once per environment; Hibernate only does `ddl-auto=validate`. Add `org.flywaydb:flyway-core` (plus `flyway-mysql` for MySQL); migrations run **before** `validate`.
 
 ```text
 src/main/resources/db/migration/
@@ -449,18 +484,29 @@ CREATE INDEX idx_courses_status ON courses (status);
 ```
 
 :::tradeoff[`ddl-auto=update` vs Flyway vs Liquibase]{level=mid}
-- `ddl-auto=update`: no SQL to write, but it never drops or renames columns (renaming a field adds a new column and strands the data in the old one), doesn't migrate data, keeps no history, can't be reviewed, and lets environments drift. Only for prototypes.
-- Flyway: plain SQL files, readable at a glance. Rolling back means a new forward migration (undo migrations are a paid feature).
-- Liquibase: XML/YAML/SQL changelogs, declarative rollback, SQL generation for many databases; more powerful, more complex.
+| Option | Gain | Cost |
+| --- | --- | --- |
+| `ddl-auto=update` | No SQL to write | Never renames/drops columns, no history; prototypes only |
+| Flyway | Plain SQL | Rollback = a new migration |
+| Liquibase | Declarative rollback, many databases | More complex |
 :::
 
 :::pitfall[Editing a migration that has already run stops the app from starting]{level=mid}
-Change `V1__create_courses.sql` after it has run, and the next startup fails with `Validate failed: Migrations have failed validation` (checksum mismatch). Applied migrations are immutable: to change something, add a new `V3__...` file. Only reach for `flyway repair` when you know exactly why (say, you edited a comment).
+Change `V1__create_courses.sql` after it ran: `Validate failed: Migrations have failed validation` (checksum mismatch), and the app stops. Add a new `V3__...` file; use `flyway repair` only when you know exactly why (say, you edited a comment).
 :::
+
+::::deep[ddl-auto and Flyway details]
+- `ddl-auto` takes `none`, `validate`, `update`, `create`, `create-drop`. Spring Boot defaults to `create-drop` for embedded databases (H2) when there's no Flyway/Liquibase, and to `none` for real databases.
+- Production uses versioned migrations (Flyway/Liquibase). Flyway records the history and each file's checksum in `flyway_schema_history`; Spring Boot runs migrations at startup.
+- `ddl-auto=update` doesn't migrate data and lets environments drift; renaming a field adds a new column and strands the data in the old one; it also can't be reviewed.
+- Flyway: plain SQL, readable at a glance; undo migrations are a paid feature. Liquibase: XML/YAML/SQL changelogs, more powerful, generates SQL for many databases.
+- Applied migrations are immutable.
+- A checksum is a fingerprint of the migration file's content.
+::::
 
 ### 3.8. `equals` and `hashCode` on entities
 
-**Key idea:** entities often live in `Set`s, so `equals`/`hashCode` must hold in every state: before persist (null id), after persist, and as a proxy. Use an immutable natural key if there is one; with only a generated id, `equals` by id and a constant `hashCode`.
+Entities often live in `Set`s: `equals`/`hashCode` must hold before persist (null id), after persist and for proxies.
 
 ```java
 @Entity
@@ -485,10 +531,11 @@ public class Course {
 }
 ```
 
-- Two transient entities (null ids) are equal only if they're the same object.
-- An immutable natural key (ISBN, a business-assigned course code, an email that can't change) beats the approach above; base both `equals` and `hashCode` on it.
+With an immutable natural key (ISBN, a business-assigned course code, an email that can't change), base both `equals` and `hashCode` on it.
 
 ::::deep[Why a constant `hashCode` is acceptable, and the proxy trap in `equals`]
+Two transient entities (null ids) are equal only if they're the same object.
+
 A constant `hashCode` means the object never lands in the "wrong" bucket once its id is assigned. The cost is that every entity of the class shares one bucket, so a huge `HashSet` degrades to a linear scan; acceptable because in-memory entity collections are usually small. Use `Course.class.hashCode()` rather than `getClass().hashCode()`, because a proxy's class differs from the entity class.
 
 :::pitfall[Reading a Hibernate proxy's fields directly in `equals` always gives `null`]{level=senior}
@@ -624,11 +671,12 @@ Points worth noticing:
 
 ## Remember
 
-- Explain which layer JPA, Hibernate and Spring Data JPA each sit at.
-- Know why `IDENTITY` loses batch inserts, and when to pick `SEQUENCE` or UUID v7.
-- Explain why a bigger pool doesn't speed up the database, and why an HTTP call inside `@Transactional` drains the pool.
-- Know why production uses Flyway + `validate`, and what happens when you edit an applied migration.
-- Write a safe `equals`/`hashCode` for an entity that only has a generated id.
+- [ ] Explain which layer JPA, Hibernate and Spring Data JPA each sit at.
+- [ ] Know why `IDENTITY` loses batch inserts, and when to pick `SEQUENCE` or UUID v7.
+- [ ] Explain why a bigger pool doesn't speed up the database.
+- [ ] Know why an HTTP call inside `@Transactional` drains the pool.
+- [ ] Know why production uses Flyway + `validate`, and what happens when you edit an applied migration.
+- [ ] Write a safe `equals`/`hashCode` for an entity that only has a generated id.
 
 ## Useful phrases for interviews
 

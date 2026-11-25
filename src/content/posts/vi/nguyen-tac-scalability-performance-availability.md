@@ -9,17 +9,17 @@ series: system-design
 tags: [system-design, cap-theorem, scalability, availability, performance, slo]
 ---
 
-Ba mục tiêu mà vòng system design hay xoáy vào là scalability, performance và availability, và chúng thường kéo nhau theo ba hướng khác nhau. Bài này gom các nguyên tắc nền, CAP và PACELC nói cho đúng, rồi đi qua từng mục tiêu: đo bằng gì, đòn bẩy nào, trade-off ở đâu. Con số dùng trong bài lấy từ bài [ước lượng back-of-the-envelope](/posts/uoc-luong-back-of-the-envelope).
+Scalability, performance và availability là ba mục tiêu vòng system design hay xoáy vào, và thường kéo nhau theo ba hướng. Bài này nói CAP và PACELC cho đúng, rồi với từng mục tiêu: đo bằng gì, đòn bẩy nào, trade-off ở đâu. Con số lấy từ bài [ước lượng back-of-the-envelope](/posts/uoc-luong-back-of-the-envelope).
 
 :::summary
-- CAP: khi mạng bị chia cắt (partition), phải chọn **C hoặc A**. P không phải thứ được bỏ. PACELC thêm vế: lúc bình thường thì chọn **latency hay consistency**.
-- Chữ C trong CAP (mọi node thấy cùng giá trị mới nhất) khác chữ C trong ACID (dữ liệu không phá ràng buộc).
-- Scalability: dùng tài nguyên hiệu quả, giữ service **stateless**, tách theo dữ liệu, nghiệp vụ và thao tác (đọc/ghi, cache).
-- Performance: đặt mục tiêu bằng **p99** và throughput, tìm bottleneck, tối ưu theo loại tải CPU hay I/O, đo liên tục.
-- Availability = MTBF / (MTBF + MTTR). Giảm thời gian khôi phục thường rẻ hơn tăng thời gian giữa hai lần hỏng.
-- Bẫy số 1: tối ưu sớm (premature optimization) khi chưa có số đo và chưa biết bottleneck ở đâu.
+- CAP: khi mạng bị chia cắt (partition) phải chọn **C hoặc A**, P không bỏ được; PACELC: lúc bình thường chọn **latency hay consistency**.
+- C của CAP (mọi node thấy giá trị mới nhất) khác C của ACID (không phá ràng buộc).
+- Scalability: dùng tài nguyên hiệu quả, giữ **stateless**, tách theo dữ liệu, nghiệp vụ, thao tác (đọc/ghi, cache).
+- Performance: mục tiêu bằng **p99** và throughput, tìm bottleneck, tối ưu theo tải CPU hay I/O.
+- Availability = MTBF / (MTBF + MTTR); giảm thời gian khôi phục thường rẻ hơn làm cho ít hỏng.
+- Bẫy số 1: tối ưu sớm (premature optimization) khi chưa có số đo.
 
-**Hình dung:** một quán ăn. Scalability là thêm được bếp khi khách đông; performance là mỗi món ra nhanh; availability là quán không đóng cửa khi một đầu bếp nghỉ ốm.
+**Hình dung:** quán ăn: scalability là thêm được bếp khi khách đông, performance là món ra nhanh, availability là quán vẫn mở khi một đầu bếp nghỉ ốm.
 :::
 
 ::::sheet
@@ -124,17 +124,19 @@ Bỏ retry (`proxy_next_upstream off`, `max_fails=0`), giết instance 2 như b�
 
 ## 1. Nguyên tắc nền và các trade-off hay gặp
 
-**Ý chính:** đặt mục tiêu trước, biết giới hạn của mọi công nghệ, chấp nhận trade-off, tránh tối ưu sớm và thiết kế quá tay. Phần lớn quyết định thiết kế là chọn một vế trong vài cặp trade-off quen thuộc.
+**Ý chính:** mục tiêu bằng con số trước, chấp nhận trade-off, tránh tối ưu sớm.
 
-Nguyên tắc nền:
+| Nguyên tắc | Nghĩa là |
+| --- | --- |
+| Định mục tiêu trước | Bằng con số ([quy trình phỏng vấn](/posts/phong-van-system-design-quy-trinh-va-yeu-cau)) |
+| Biết giới hạn | Công nghệ "xịn" cũng có giới hạn |
+| KISS, tránh tối ưu sớm | Không thêm Kafka khi một bảng outbox là đủ |
+| 80/20 | 20% luồng gánh 80% tải: tối ưu đúng 20% đó |
+| Hiểu nguyên lý | Redis đơn luồng nên `KEYS *` có thể treo node |
 
-- **Định mục tiêu trước** (bằng con số, xem bài [quy trình phỏng vấn](/posts/phong-van-system-design-quy-trinh-va-yeu-cau)).
-- **Biết giới hạn:** công nghệ nào cũng có giới hạn, kể cả công nghệ "xịn". So giới hạn với nhu cầu của mình.
-- **Trade-off:** không có phương án thắng mọi mặt.
-- **Tránh tối ưu sớm** và **KISS** (giữ đơn giản, đừng bắt người khác phải nghĩ nhiều): không thêm Kafka khi một bảng outbox là đủ.
-- **SOLID** và **80/20** ở cấp hệ thống: 20% luồng gánh 80% tải, tối ưu đúng 20% đó.
-- **Hiểu nguyên lý hoạt động** của giải pháp có sẵn rồi mới dùng: hiểu Redis đơn luồng thì mới biết một lệnh `KEYS *` có thể làm treo cả node.
+Cặp trade-off hay gặp: consistency–availability, consistency–performance, không gian–thời gian, performance–security, phức tạp–linh hoạt, tốc độ–chất lượng. Nhiều cặp **gỡ được** bằng cách tách coupling ([phân tích trade-off như senior](/posts/phan-tich-trade-off-nhu-senior)).
 
+::::deep[Nguyên tắc nền và các cặp trade-off]
 | Cặp trade-off | Ví dụ |
 | --- | --- |
 | Consistency và availability | CAP: lúc partition trả lỗi hay trả dữ liệu cũ |
@@ -144,17 +146,22 @@ Nguyên tắc nền:
 | Độ phức tạp và độ linh hoạt | Microservices linh hoạt nhưng khó vận hành |
 | Tốc độ phát triển và chất lượng | Ra nhanh với nợ kỹ thuật, hay chậm mà chắc |
 
-Nhiều trade-off không phải chọn mà **gỡ được** bằng cách tách coupling theo thời gian, không gian, hoặc giữa phần và toàn thể. Phần này đã có bài riêng: [phân tích trade-off như senior](/posts/phan-tich-trade-off-nhu-senior).
+- Coupling tách được theo thời gian, không gian, hoặc giữa phần và toàn thể.
+- **Trade-off:** không có phương án thắng mọi mặt. Phần lớn quyết định thiết kế là chọn một vế trong vài cặp trade-off quen thuộc ở trên.
+- **KISS:** giữ đơn giản, đừng bắt người khác phải nghĩ nhiều. Đi kèm với tránh tối ưu sớm và tránh thiết kế quá tay.
+- **SOLID** và **80/20** áp dụng cả ở cấp hệ thống.
+- **Hiểu nguyên lý hoạt động** của giải pháp có sẵn rồi mới dùng; so giới hạn của công nghệ với nhu cầu của mình.
+::::
 
 ## 2. CAP và PACELC, nói cho đúng
 
-**Ý chính:** trong hệ phân tán, partition mạng là chuyện sẽ xảy ra, nên CAP thực chất hỏi: **khi partition, bạn trả lỗi (giữ C) hay trả dữ liệu có thể cũ (giữ A)?** PACELC bổ sung: khi không có partition, bạn vẫn phải chọn giữa latency thấp và consistency.
+**Ý chính:** partition sẽ xảy ra, nên CAP hỏi: lúc đó **trả lỗi (giữ C) hay trả dữ liệu có thể cũ (giữ A)**.
 
-CAP hay được phát biểu là "chỉ có được tối đa hai trong ba". Câu này dễ dẫn tới hiểu sai rằng có thể "chọn CA". Ba chữ cái:
-
-- **C (consistency):** mọi lần đọc thấy lần ghi mới nhất, như thể chỉ có một bản dữ liệu (linearizability).
-- **A (availability):** mọi request tới node còn sống đều nhận được câu trả lời không phải lỗi.
-- **P (partition tolerance):** hệ thống vẫn chạy khi mạng giữa các node bị cắt hoặc mất gói.
+| Chữ | Nghĩa |
+| --- | --- |
+| C (consistency) | Đọc luôn thấy lần ghi mới nhất (linearizability) |
+| A (availability) | Node còn sống luôn trả lời không lỗi |
+| P (partition tolerance) | Vẫn chạy khi mạng giữa node bị cắt, mất gói |
 
 ```mermaid
 flowchart TD
@@ -166,27 +173,29 @@ flowchart TD
   E -->|C| G[Chờ các bản sao xác nhận, chậm hơn]
 ```
 
-Ví dụ thực tế:
-
 | Hệ thống | Khi partition | Lúc bình thường |
 | --- | --- | --- |
-| PostgreSQL primary + replica đồng bộ (`synchronous_commit = on` với standby đồng bộ) | PC: primary chờ, ghi bị treo nếu mất standby | EC: mỗi commit chờ standby |
-| PostgreSQL/MySQL replica bất đồng bộ (mặc định) | Failover có thể mất vài giao dịch cuối | EL: đọc từ replica có thể cũ |
-| Cassandra, DynamoDB | PA: vẫn nhận ghi, hoà giải sau | EL mặc định, chỉnh được bằng quorum |
-| Redis Sentinel | Sao chép bất đồng bộ: failover có thể mất ghi | EL |
+| PostgreSQL + standby đồng bộ (`synchronous_commit = on`) | PC: mất standby thì ghi bị treo | EC: mỗi commit chờ standby |
+| PostgreSQL/MySQL replica bất đồng bộ (mặc định) | Failover có thể mất vài giao dịch cuối | EL: đọc replica có thể cũ |
+| Cassandra, DynamoDB | PA: vẫn nhận ghi, hoà giải sau | EL, chỉnh được bằng quorum |
+| Redis Sentinel | Failover có thể mất ghi | EL |
 
 :::pitfall[Không có hệ phân tán "chọn CA"]{level=mid}
-Một database chạy trên **một máy** thì không có partition giữa các node, nên "CA" chỉ đúng với hệ không phân tán. Ngay khi có hai node trở lên, mạng giữa chúng sẽ có lúc hỏng, và bạn buộc phải chọn C hoặc A cho lúc đó. Trả lời "hệ thống của tôi là CA" trong phỏng vấn thường bị hỏi vặn ngay.
+Chỉ hệ **một máy** mới "CA". Từ hai node trở lên, mạng sẽ có lúc hỏng và bạn buộc chọn C hoặc A.
 :::
 
 :::til[Chữ C trong CAP khác chữ C trong ACID]{level=mid}
-- **C trong ACID:** transaction đưa database từ trạng thái hợp lệ sang trạng thái hợp lệ, không phá ràng buộc (khoá ngoại, `CHECK`, số dư không âm). Đây là chuyện của **một** database và phần lớn do ứng dụng định nghĩa.
-- **C trong CAP:** mọi bản sao trả cùng giá trị mới nhất. Đây là chuyện của **nhiều bản sao** dữ liệu.
+- **ACID:** không phá ràng buộc (khoá ngoại, `CHECK`, số dư không âm) trong **một** database.
+- **CAP:** mọi bản sao trả cùng giá trị mới nhất.
 
-Một hệ có thể đúng C của ACID trên primary mà vẫn sai C của CAP khi đọc từ replica trễ.
+Primary đúng C của ACID, replica trễ vẫn sai C của CAP.
 :::
 
 ::::deep[Các mức consistency và quorum]
+Như chỉ có một bản dữ liệu: đó là C (linearizability). Không có partition thì PACELC vẫn bắt chọn latency hay consistency. Nói "hệ của tôi là CA" trong phỏng vấn sẽ bị hỏi vặn ngay, vì hệ một máy không có partition giữa các node. C của CAP là chuyện của nhiều bản sao dữ liệu.
+
+CAP hay được phát biểu là "chỉ có được tối đa hai trong ba", dễ dẫn tới hiểu sai rằng có thể "chọn CA". C của ACID nghĩa là transaction đưa database từ trạng thái hợp lệ sang trạng thái hợp lệ, phần lớn do ứng dụng định nghĩa. PostgreSQL đồng bộ: primary chờ standby đồng bộ. Redis Sentinel sao chép bất đồng bộ, nên failover có thể mất ghi.
+
 Giữa "strong" và "eventual" có nhiều mức, từ mạnh tới yếu:
 
 - **Linearizable:** đọc luôn thấy lần ghi mới nhất theo thời gian thực. Đắt nhất.
@@ -201,48 +210,56 @@ Giữa "strong" và "eventual" có nhiều mức, từ mạnh tới yếu:
 
 ## 3. Scalability: bốn đòn bẩy
 
-**Ý chính:** hệ thống scale tốt khi thêm tài nguyên thì sức chịu tải tăng gần tương ứng. Bốn đòn bẩy: dùng tài nguyên hiệu quả, giữ service stateless, tách (dữ liệu, nghiệp vụ, thao tác), và để ý các thành phần hạ tầng dùng chung.
+**Ý chính:** thêm tài nguyên thì sức chịu tải tăng gần tương ứng.
 
 | Đòn bẩy | Làm gì |
 | --- | --- |
-| Dùng tài nguyên hiệu quả | CPU: hạn chế context switch. RAM: chọn cấu trúc dữ liệu hợp lý. Đĩa: nén, ưu tiên ghi tuần tự |
-| Stateless | Không giữ session trong RAM của instance, nên thêm instance sau load balancer là xong |
-| Tách tầng lưu trữ | Theo chiều dọc: mỗi service một database. Theo chiều ngang: partition, sharding |
-| Tách tầng nghiệp vụ | Theo domain (microservices, DDD); theo mức quan trọng (lõi được ưu tiên scale, phần phụ thì giảm cấp); theo nguồn request (ngoài/trong, web/mobile) |
-| Tách theo thao tác | Ghi vào primary, đọc từ replica; cache để giảm tải database |
-| Hạ tầng dùng chung | Database, load balancer, băng thông mạng, hệ thống bên thứ ba, cache: thứ nào cũng có thể thành nút thắt |
+| Dùng tài nguyên hiệu quả | Ít context switch, đúng cấu trúc dữ liệu, nén, ghi tuần tự |
+| Stateless | Không giữ session trong RAM: chỉ cần thêm instance |
+| Tách lưu trữ | Mỗi service một database; sharding |
+| Tách nghiệp vụ | Theo domain, mức quan trọng, nguồn request |
+| Tách thao tác | Ghi primary, đọc replica, cache |
+| Hạ tầng dùng chung | Database, LB, băng thông, bên thứ ba đều có thể thành nút thắt |
 
 :::tradeoff[Scale up hay scale out]{level=mid}
-- **Scale up (dọc):** mua máy to hơn. Không đổi code, không có bài toán phân tán. Nhưng phần cứng có giới hạn, giá tăng nhanh hơn tuyến tính, và vẫn là một điểm chết.
-- **Scale out (ngang):** thêm máy. Gần như không giới hạn và chịu lỗi tốt hơn, nhưng cần stateless, load balancing, và với dữ liệu thì kéo theo sharding, giao dịch phân tán.
+- **Scale up:** máy to hơn, không đổi code; nhưng có giới hạn, giá tăng nhanh hơn tuyến tính, vẫn là điểm chết.
+- **Scale out:** thêm máy, chịu lỗi tốt; cần stateless, và với dữ liệu là sharding, giao dịch phân tán.
 
-Thứ tự hợp lý: scale out tầng ứng dụng stateless trước (rẻ), scale up database tới mức hợp lý, thêm replica và cache, cuối cùng mới sharding.
+Thứ tự: scale out tầng ứng dụng stateless → scale up database → replica và cache → sharding.
 :::
+
+::::deep[Tách nghiệp vụ và thứ tự scale]
+- Tách tầng nghiệp vụ theo domain (microservices, DDD); theo mức quan trọng (lõi được ưu tiên scale, phần phụ thì giảm cấp); theo nguồn request (ngoài/trong, web/mobile).
+- Tách lưu trữ theo chiều dọc (mỗi service một database) và chiều ngang (partition, sharding). Tài nguyên: CPU hạn chế context switch, RAM chọn cấu trúc dữ liệu hợp lý, đĩa nén và ưu tiên ghi tuần tự. Stateless thì thêm instance sau load balancer là xong; cache cũng là hạ tầng dùng chung, và giúp giảm tải database.
+- Scale up (dọc) không có bài toán phân tán; scale out (ngang) gần như không giới hạn và cần load balancing.
+- Scale out tầng ứng dụng trước vì rẻ; scale up database tới mức hợp lý; sharding để cuối cùng.
+::::
 
 ## 4. Performance: đo, tìm bottleneck, rồi mới tối ưu
 
-**Ý chính:** đặt mục tiêu bằng throughput và **p99** (ví dụ ≥ 10K QPS, p99 < 250 ms), tìm bottleneck bằng số đo, xác định tải là CPU hay I/O, tối ưu đúng chỗ đó, rồi đo lại. Tối ưu là một vòng lặp, không phải một bước.
+**Ý chính:** mục tiêu bằng số (ví dụ ≥ 10K QPS, p99 < 250 ms), tìm bottleneck, sửa đúng chỗ, đo lại.
 
-- **Throughput:** RPS, QPS, TPS, Mbps.
-- **Latency:** dùng **p99** (99% request nhanh hơn mức này). Max chỉ để tham khảo vì một request xui có thể làm méo; trung bình che mất nhóm request chậm. Kiểm mục tiêu p99 bằng load test tự fail khi trượt SLO, và tránh để công cụ đo sai p99 (coordinated omission): xem [Performance test](/posts/performance-test-load-stress-soak).
+Throughput đo bằng RPS, QPS, TPS, Mbps; latency dùng **p99** (99% request nhanh hơn mức này), vì trung bình che mất nhóm request chậm.
 
 | | Tải nặng CPU | Tải nặng I/O |
 | --- | --- | --- |
-| Dấu hiệu | CPU gần 100%, ít chờ | CPU thấp, thread chủ yếu chờ đĩa hoặc mạng |
-| Định vị | Profiler: `perf`, async-profiler, eBPF | `iostat`, `vmstat`, APM (New Relic, Datadog), tracing |
-| Tối ưu | Đổi cấu trúc dữ liệu, thuật toán; bớt việc trên đường đi chính (đẩy sang xử lý bất đồng bộ) | Bớt số lần I/O (batch, tránh N+1); tối ưu phía được gọi (index); I/O non-blocking |
+| Dấu hiệu | CPU gần 100% | CPU thấp, thread chờ đĩa, mạng |
+| Định vị | `perf`, async-profiler, eBPF | `iostat`, `vmstat`, APM, tracing |
+| Tối ưu | Thuật toán, cấu trúc dữ liệu | Batch, tránh N+1, index, non-blocking |
 | Thread pool | ≈ số core (+1) | ≈ số core × (1 + thời gian chờ ÷ thời gian chạy) |
 
-Ở tầng giao tiếp: non-blocking, batching, nén, định dạng serialization gọn, và mô hình network I/O phù hợp (bài [giao tiếp đồng bộ](/posts/giao-tiep-dong-bo-rest-grpc-http2)).
-
-Bốn nhóm bottleneck cần kiểm: **CPU** (context switch, I/O wait), **RAM** (kích thước, swap), **đĩa** (IOPS theo phần cứng, ghi tuần tự nhanh hơn ngẫu nhiên rất nhiều, phân mảnh), **mạng** (băng thông, mô hình I/O). Cách đo từng nhóm có trong bài [I/O model](/posts/io-model-epoll-va-file-descriptor).
-
 :::pitfall[Câu "tuần tự luôn nhanh hơn đồng thời" chỉ đúng với việc thuần CPU]{level=mid}
-Hay gặp câu: trên một core, chạy A rồi B luôn nhanh hơn chạy A và B xen kẽ, vì xen kẽ tốn context switch. Đúng khi A và B **chỉ dùng CPU**. Nếu A chờ database 45 ms trong mỗi 50 ms, chạy tuần tự để CPU rảnh 90% thời gian; chạy xen kẽ thì B dùng CPU trong lúc A chờ, tổng thời gian ngắn hơn nhiều. Bài học đúng: **số thread cho việc nặng CPU không nên vượt số core**, còn việc nặng I/O thì cần đồng thời.
+A chờ database 45 ms trong mỗi 50 ms thì chạy tuần tự để CPU rảnh 90%; xen kẽ thì B dùng CPU lúc A chờ. Việc nặng CPU: **số thread không vượt số core**; việc nặng I/O cần đồng thời.
 :::
 
-::::deep[Vì sao p99, và tail latency nhân lên khi fan-out]
-Một request của người dùng thường gọi nhiều service hoặc nhiều shard song song, và phải chờ cái chậm nhất. Nếu mỗi lần gọi có 1% xác suất chậm (vượt p99), một request gọi 100 lần sẽ bị chậm với xác suất 1 − 0,99¹⁰⁰ ≈ **63%**. Tail latency của từng thành phần trở thành chuyện thường ngày của cả hệ thống.
+::::deep[Bottleneck, tầng giao tiếp và tail latency]
+- Lập luận gốc: trên một core, chạy A rồi B luôn nhanh hơn xen kẽ vì xen kẽ tốn context switch; chỉ đúng khi A và B chỉ dùng CPU. Tải CPU: CPU gần 100%, ít chờ; định vị bằng profiler; I/O non-blocking cho tải I/O.
+- Kiểm mục tiêu p99 bằng load test tự fail khi trượt SLO, và tránh để công cụ đo sai p99 (coordinated omission): xem [Performance test](/posts/performance-test-load-stress-soak). Max chỉ để tham khảo vì một request xui có thể làm méo.
+- APM hay dùng: New Relic, Datadog. Bớt việc trên đường đi chính nghĩa là đẩy sang xử lý bất đồng bộ; tối ưu là vòng lặp, không phải một bước; tối ưu I/O gồm cả tối ưu phía được gọi (index).
+- Tầng giao tiếp: non-blocking, batching, nén, định dạng serialization gọn, mô hình network I/O phù hợp (bài [giao tiếp đồng bộ](/posts/giao-tiep-dong-bo-rest-grpc-http2)).
+- Bốn nhóm bottleneck: **CPU** (context switch, I/O wait), **RAM** (kích thước, swap), **đĩa** (IOPS theo phần cứng, ghi tuần tự nhanh hơn ngẫu nhiên rất nhiều, phân mảnh), **mạng** (băng thông, mô hình I/O). Cách đo từng nhóm: bài [I/O model](/posts/io-model-epoll-va-file-descriptor).
+
+**Vì sao p99, và tail latency nhân lên khi fan-out.** Một request của người dùng thường gọi nhiều service hoặc nhiều shard song song, và phải chờ cái chậm nhất. Nếu mỗi lần gọi có 1% xác suất chậm (vượt p99), một request gọi 100 lần sẽ bị chậm với xác suất 1 − 0,99¹⁰⁰ ≈ **63%**. Tail latency của từng thành phần trở thành chuyện thường ngày của cả hệ thống.
 
 Cách giảm tail latency:
 
@@ -254,18 +271,18 @@ Cách giảm tail latency:
 
 ## 5. Availability: thiết kế để chịu lỗi
 
-**Ý chính:** availability = MTBF / (MTBF + MTTR), trong đó MTBF là thời gian trung bình giữa hai lần hỏng, MTTR là thời gian trung bình để khôi phục. Mọi thứ sẽ hỏng, nên hãy thiết kế cho lúc hỏng: có bản dự phòng, phát hiện nhanh, chuyển nhanh, và hy sinh phần phụ để giữ phần lõi.
+**Ý chính:** mọi thứ sẽ hỏng: dự phòng, phát hiện nhanh, chuyển nhanh, hy sinh phần phụ giữ phần lõi.
 
-Ví dụ: một service hỏng trung bình 30 ngày một lần, mỗi lần mất 1 giờ để khôi phục → 720 / 721 ≈ 99,86%. Giảm MTTR xuống 5 phút nhờ failover tự động → ≈ 99,99%. Giảm MTTR thường rẻ hơn nhiều so với làm cho phần cứng ít hỏng hơn.
+MTBF: thời gian giữa hai lần hỏng; MTTR: thời gian khôi phục. Hỏng 30 ngày một lần, khôi phục 1 giờ → 720 / 721 ≈ 99,86%; failover tự động còn 5 phút → ≈ 99,99%.
 
 | Nhóm | Cơ chế | Ví dụ |
 | --- | --- | --- |
-| Dự phòng, chuyển đổi | Leader election bằng giao thức đồng thuận | Raft (etcd, Kafka KRaft), Paxos (cũ và khó hơn) |
-| | Chuyển sang bản dự phòng | Redis Sentinel, Patroni cho PostgreSQL |
-| Bảo vệ khi lỗi | Timeout, giảm cấp dịch vụ (degrade), rate limit | Xem [timeout, retry, circuit breaker](/posts/timeout-retry-va-circuit-breaker) |
-| Phát hiện lỗi | Heartbeat, health check | Load balancer bỏ node không trả lời |
-| Vận hành | Canary, blue-green khi phát hành | Đưa bản mới cho 1–5% traffic trước |
-| | Chaos engineering | Chủ động tắt node để kiểm chứng failover |
+| Dự phòng | Leader election, đồng thuận | Raft (etcd, Kafka KRaft), Paxos |
+| | Nâng standby | Redis Sentinel, Patroni |
+| Bảo vệ | Timeout, degrade, rate limit | [timeout, retry, circuit breaker](/posts/timeout-retry-va-circuit-breaker) |
+| Phát hiện | Heartbeat, health check | LB bỏ node chết |
+| Vận hành | Canary, blue-green | 1–5% traffic trước |
+| | Chaos engineering | Chủ động tắt node |
 
 ```mermaid
 flowchart LR
@@ -276,12 +293,17 @@ flowchart LR
 ```
 
 :::tradeoff[Dư thừa tốn tiền, và "thí tốt giữ xe"]{level=senior}
-Dự phòng là trả tiền cho máy ngồi chờ: hai vùng (multi-AZ) gần gấp đôi chi phí, nhiều vùng địa lý còn kéo theo bài toán consistency. Phần còn lại gói trong một câu cờ tướng: **thí tốt giữ xe**. Khi quá tải, tắt gợi ý sản phẩm, đánh giá, lịch sử xem để giữ luồng đặt hàng và thanh toán. Phải quyết định trước tính năng nào là "tốt" và có công tắc (feature flag) để tắt nó, chứ không đợi lúc sự cố mới bàn.
+Dự phòng là trả tiền cho máy ngồi chờ: multi-AZ gần gấp đôi chi phí. Quá tải thì **thí tốt giữ xe**: tắt gợi ý, đánh giá, lịch sử xem để giữ đặt hàng và thanh toán, bằng feature flag chọn sẵn.
 :::
 
-Availability của một chuỗi phụ thuộc thì **nhân lại**: gateway 99,95%, service 99,9%, database 99,95% nối tiếp → 0,9995 × 0,999 × 0,9995 ≈ 99,8%. Đặt song song hai bản độc lập 99,9% → 1 − 0,001² = 99,9999%. Đó là lý do mỗi phụ thuộc đồng bộ thêm vào là một khoản nợ availability.
+Chuỗi nối tiếp **nhân lại**: 0,9995 × 0,999 × 0,9995 ≈ 99,8%. Hai bản 99,9% song song: 1 − 0,001² = 99,9999%. Mỗi phụ thuộc đồng bộ là một khoản nợ availability.
 
-::::deep[SLI, SLO, SLA và error budget]
+::::deep[Chi tiết availability, SLI, SLO, SLA và error budget]
+- Giảm MTTR thường rẻ hơn nhiều so với làm cho phần cứng ít hỏng hơn.
+- Cơ chế đầy đủ: leader election bằng giao thức đồng thuận; chuyển sang bản dự phòng (Patroni cho PostgreSQL); load balancer bỏ node không trả lời; canary đưa bản mới cho 1–5% traffic trước. Paxos cũ và khó hơn Raft. Chaos engineering là chủ động tắt node để kiểm chứng failover.
+- Hai vùng (multi-AZ); gợi ý sản phẩm là một tính năng "tốt"; feature flag là công tắc để tắt nó. Nhiều vùng địa lý còn kéo theo bài toán consistency. Danh sách tính năng "tốt" phải quyết định trước, không đợi lúc sự cố mới bàn; "thí tốt giữ xe" là một câu cờ tướng.
+- Ví dụ chuỗi ở trên: gateway 99,95%, service 99,9%, database 99,95% nối tiếp; hai bản song song phải độc lập.
+
 - **SLI** (service level indicator): con số đo được. Ví dụ tỉ lệ request trả về không lỗi 5xx và dưới 300 ms.
 - **SLO** (objective): mục tiêu nội bộ cho SLI. Ví dụ 99,9% request trong 30 ngày đạt SLI.
 - **SLA** (agreement): cam kết với khách hàng, có phạt tiền. Luôn lỏng hơn SLO (ví dụ SLA 99,5% khi SLO là 99,9%) để có vùng đệm.
@@ -293,9 +315,15 @@ Cảnh báo theo **burn rate** (tốc độ tiêu ngân sách) tốt hơn theo n
 
 ## 6. Chọn công nghệ
 
-**Ý chính:** ưu tiên công nghệ "nhàm chán" đã được kiểm chứng và đội đã quen, có cộng đồng lớn và còn được phát triển tích cực. Mỗi đội chỉ có vài "token đổi mới", đừng tiêu vào chỗ không tạo khác biệt.
+**Ý chính:** ưu tiên công nghệ "nhàm chán" đã kiểm chứng, đội đã quen; mỗi đội chỉ có vài "token đổi mới".
 
-Công nghệ đã cũ có nhiều "biết là chưa biết" (lỗi đã được ghi lại, có cách xử lý) và ít "không biết là chưa biết". Công nghệ mới thì ngược lại. Kiểm tra độ sống của một dự án: tần suất commit và release, số người đóng góp, issue có được trả lời không (các trang như Open Hub tổng hợp sẵn). Phân tích sâu hơn ở bài [phân tích trade-off như senior](/posts/phan-tich-trade-off-nhu-senior).
+Công nghệ cũ có nhiều "biết là chưa biết" (lỗi đã ghi lại, có cách xử lý), ít "không biết là chưa biết". Kiểm độ sống: tần suất commit, release, số người đóng góp (Open Hub tổng hợp sẵn).
+
+::::deep[Kiểm độ sống của công nghệ]
+- Chọn công nghệ có cộng đồng lớn và còn được phát triển tích cực; đừng tiêu "token đổi mới" vào chỗ không tạo khác biệt.
+- Công nghệ mới thì ngược lại: ít "biết là chưa biết", nhiều "không biết là chưa biết".
+- Một dấu hiệu nữa: issue có được trả lời không.
+::::
 
 ## Bài tập
 
@@ -329,11 +357,12 @@ Một hệ thống thường có cả ba lựa chọn cùng lúc: CAP là quyế
 
 ## Ghi nhớ
 
-- Phát biểu được CAP cho đúng: khi partition chọn C hoặc A, và giải thích được vế "ELC" của PACELC.
-- Phân biệt được chữ C trong CAP với chữ C trong ACID.
-- Kể được bốn đòn bẩy scalability và thứ tự scale một hệ thống từ nhỏ tới lớn.
-- Biết vì sao dùng p99, và cách tối ưu khác nhau giữa tải CPU và tải I/O.
-- Tính được availability từ MTBF/MTTR và của một chuỗi service nối tiếp hoặc song song.
+- [ ] Phát biểu CAP cho đúng (khi partition chọn C hoặc A) và giải thích vế "ELC" của PACELC.
+- [ ] Phân biệt chữ C trong CAP với chữ C trong ACID.
+- [ ] Kể được bốn đòn bẩy scalability và thứ tự scale từ nhỏ tới lớn.
+- [ ] Giải thích vì sao dùng p99, và tối ưu tải CPU khác tải I/O ra sao.
+- [ ] Tính availability từ MTBF/MTTR, cho chuỗi nối tiếp và song song.
+- [ ] Biết trước tính năng phụ nào tắt được khi quá tải.
 
 ## Từ vựng tiếng Anh
 

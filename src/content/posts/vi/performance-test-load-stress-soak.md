@@ -9,17 +9,18 @@ series: backend-advanced
 tags: [performance-testing, load-testing, k6, gatling, coordinated-omission, latency-percentile]
 ---
 
-Một bài load test sai cho ra con số đẹp và một sự cố thật vài tuần sau. Bài này đi từ mục tiêu (SLO) tới mô hình tải, cách đo latency cho đúng, công cụ, và cách đọc kết quả để tìm bottleneck. Phần coordinated omission có thí nghiệm nhỏ chạy bằng JDK 21, số đo là số thật trên máy mình.
+Load test sai cho con số đẹp và một sự cố thật vài tuần sau. Bài này đi từ SLO tới mô hình tải, đo latency đúng, công cụ và tìm bottleneck; phần coordinated omission có thí nghiệm JDK 21 đo thật.
 
 :::summary
-- Load: tải dự kiến; stress: vượt tới khi gãy; spike: tăng vọt đột ngột; soak: tải vừa nhiều giờ; capacity: mức tối đa đạt SLO.
-- Mục tiêu viết bằng số từ SLO: "500 req/s, p99 < 300 ms, lỗi < 0,1%", và test tự fail khi trượt.
-- Người dùng đến theo **open model** (tốc độ không phụ thuộc server); tool closed model (N user chờ response) tự giảm tải khi server chậm.
-- Bẫy số 1: **coordinated omission**. Server đứng hình 1 s mỗi 5 s: đo kiểu closed ra p99 **2,6 ms**, đo đúng ra **975 ms**.
-- Đọc percentile, không lấy trung bình p99 giữa các instance; RED cho service, USE cho tài nguyên (CPU, pool, thread, lock, GC).
+- Load: tải dự kiến; stress: vượt tới khi gãy; spike: tăng vọt; soak: tải vừa nhiều giờ; capacity: mức tối đa đạt SLO.
+- Mục tiêu bằng số từ SLO: "500 req/s, p99 < 300 ms, lỗi < 0,1%", test tự fail khi trượt.
+- Người dùng đến theo **open model**; tool closed model (N user chờ response) tự giảm tải khi server chậm.
+- Bẫy số 1: **coordinated omission**. Server đứng 1 s mỗi 5 s: đo kiểu closed ra p99 **2,6 ms**, đo đúng **975 ms**.
+- Đọc percentile, không trung bình p99 giữa các instance; RED cho service, USE cho tài nguyên (CPU, pool, thread, lock, GC).
 
-**Hình dung:** kiểm tra một cây cầu. Load test cho xe chạy đúng lưu lượng giờ cao điểm, stress test chất thêm tới khi nứt, soak test để xe chạy cả tuần xem có mỏi kim loại.
+**Hình dung:** kiểm tra cây cầu: load cho xe chạy đúng giờ cao điểm, stress chất thêm tới khi nứt, soak cho chạy cả tuần xem có mỏi kim loại.
 :::
+
 
 ::::sheet
 ### Các loại test
@@ -85,32 +86,51 @@ Công cụ chờ response **không gửi** trong lúc server đứng hình, nên
 
 ## 1. Năm loại test, mỗi loại trả lời một câu hỏi
 
-**Ý chính:** loại test được chọn theo câu hỏi cần trả lời, không theo công cụ. Cùng một script, chỉ khác hình dạng tải theo thời gian.
+**Ý chính:** chọn loại test theo câu hỏi, không theo công cụ; cùng script, chỉ khác hình dạng tải.
 
-| Loại | Câu hỏi | Hình dạng tải | Bắt được gì |
-| --- | --- | --- | --- |
-| Smoke | Script và hệ thống có chạy không? | Rất nhỏ, 1–2 phút | Script sai, môi trường hỏng |
-| Load | Tải dự kiến có đạt SLO không? | Tăng dần tới peak, giữ 15–60 phút | Hồi quy hiệu năng, cấu hình sai |
-| Stress | Vượt tải thì hỏng thế nào, có hồi lại không? | Tăng quá peak tới khi lỗi | Cách hệ thống gãy, timeout, retry storm |
-| Spike | Tải nhảy vọt trong vài giây thì sao? | Từ thấp lên gấp 5–10 lần ngay | Autoscale chậm, pool chưa warm-up, hàng đợi đầy |
-| Soak (endurance) | Chạy lâu có xuống cấp không? | Khoảng 70–80% peak, 4–24 giờ | Rò bộ nhớ, connection leak, log đầy đĩa |
-| Capacity (breakpoint) | Tối đa bao nhiêu mà vẫn đạt SLO? | Tăng từng bậc, mỗi bậc giữ vài phút | Điểm gãy, tài nguyên cạn trước tiên |
+| Loại | Câu hỏi | Tải |
+| --- | --- | --- |
+| Smoke | Script có chạy? | Rất nhỏ, 1–2 phút |
+| Load | Tải dự kiến đạt SLO? | Tới peak, giữ 15–60 phút |
+| Stress | Vượt tải thì gãy thế nào? | Quá peak tới khi lỗi |
+| Spike | Tải nhảy vọt? | Gấp 5–10 lần ngay |
+| Soak (endurance) | Chạy lâu có xuống cấp? | 70–80% peak, 4–24 giờ |
+| Capacity (breakpoint) | Tối đa bao nhiêu còn đạt SLO? | Tăng từng bậc |
 
-Stress test còn trả lời **gãy có êm không**: trả 503 nhanh rồi hồi lại là tốt, treo mọi request rồi chết hẳn là xấu (xem [timeout và circuit breaker](/posts/timeout-retry-va-circuit-breaker)).
+Stress tốt là gãy êm: trả 503 nhanh rồi hồi lại ([timeout và circuit breaker](/posts/timeout-retry-va-circuit-breaker)).
+
+::::deep[Mỗi loại test bắt được gì]
+| Loại | Bắt được |
+| --- | --- |
+| Smoke | Script sai, môi trường hỏng |
+| Load | Hồi quy hiệu năng, cấu hình sai |
+| Stress | Cách hệ thống gãy, có hồi lại không, timeout, retry storm |
+| Spike | Tải từ thấp lên trong vài giây: autoscale chậm, pool chưa warm-up, hàng đợi đầy |
+| Soak | Rò bộ nhớ, connection leak, log đầy đĩa |
+| Capacity | Mỗi bậc giữ vài phút; điểm gãy, tài nguyên cạn đầu tiên |
+
+Gãy xấu: treo mọi request rồi chết hẳn.
+::::
 
 ## 2. Mục tiêu bắt đầu từ SLO
 
-**Ý chính:** mục tiêu là một câu có số và điều kiện, lấy từ SLO và lưu lượng thật: tốc độ đến, phân bố request, latency theo percentile, tỉ lệ lỗi. Không có số thì không có pass hay fail.
+**Ý chính:** không có số thì không có pass hay fail.
 
-- **Tốc độ:** peak thật từ metric production (không phải trung bình ngày) nhân hệ số dự phòng: 300 req/s × 1,5 = 450 req/s. Thiếu dữ liệu thì [ước lượng](/posts/uoc-luong-back-of-the-envelope).
-- **Hỗn hợp request:** ví dụ 70% danh sách, 20% chi tiết, 10% đặt hàng. Test một endpoint là đo một hệ thống khác.
-- **Ngưỡng:** p95, p99 theo nhóm endpoint, tỉ lệ lỗi, và ngưỡng tài nguyên (CPU < 70% ở peak để còn chỗ cho failover).
+- **Tốc độ:** peak thật (không phải trung bình ngày) × dự phòng: 300 req/s × 1,5 = 450 req/s; thiếu dữ liệu thì [ước lượng](/posts/uoc-luong-back-of-the-envelope).
+- **Hỗn hợp:** 70% danh sách, 20% chi tiết, 10% đặt hàng.
+- **Ngưỡng:** p95, p99 theo nhóm endpoint, tỉ lệ lỗi, CPU < 70% ở peak.
 
-Ghi ngưỡng vào script để công cụ tự fail trong pipeline. "Chịu tải tốt" không phải mục tiêu; "p99 < 300 ms ở 450 req/s trong 30 phút, lỗi < 0,1%" mới là mục tiêu.
+Mục tiêu đúng: "p99 < 300 ms ở 450 req/s trong 30 phút, lỗi < 0,1%", ghi vào script để pipeline tự fail.
+
+::::deep[Chi tiết đặt mục tiêu]
+- Mục tiêu là một câu có số và điều kiện, lấy từ SLO và lưu lượng thật: tốc độ đến, phân bố request, latency theo percentile, tỉ lệ lỗi. "Chịu tải tốt" không phải mục tiêu.
+- Peak lấy từ metric production. Test một endpoint là đo một hệ thống khác.
+- CPU < 70% ở peak để còn chỗ cho failover.
+::::
 
 ## 3. Mô hình tải: open và closed
 
-**Ý chính:** closed model có N user ảo, mỗi user gửi, chờ response, nghỉ (think time) rồi gửi tiếp, nên server chậm thì tải tự giảm. Open model gửi theo tốc độ đến cố định bất kể response, giống người dùng Internet thật. Hầu hết API công khai nên test bằng open model.
+**Ý chính:** closed tự giảm tải khi server chậm; open gửi theo tốc độ cố định như người dùng thật. API công khai test bằng open.
 
 ```mermaid
 flowchart LR
@@ -125,31 +145,44 @@ flowchart LR
     end
 ```
 
-Với closed model, throughput = N / (thời gian phản hồi + think time). 100 user, think time 1 s, response 0,1 s cho khoảng 91 req/s; server chậm thành 2 s thì chỉ còn 33 req/s. Tải giảm đúng lúc lẽ ra phải dồn lên.
+Closed: throughput = N / (phản hồi + think time). 100 user, think 1 s, response 0,1 s: ~91 req/s; chậm thành 2 s: còn 33 req/s.
 
 :::tradeoff[Open model hay closed model]{level=senior}
-- **Open:** đúng với traffic Internet (người dùng không biết server đang chậm), lộ ra hàng đợi và timeout khi quá tải. Cần công cụ đủ VU (virtual user) dự phòng, nếu không request bị bỏ.
-- **Closed:** đúng với hệ thống có số client cố định: worker đọc hàng đợi, batch job, pool connection của một service khác, người dùng nội bộ có giới hạn. Dễ cấu hình nhưng che giấu quá tải.
-- Trộn được: phiên đến theo open model, trong phiên là chuỗi request có think time.
+| Mô hình | Đúng với | Lưu ý |
+| --- | --- | --- |
+| **Open** | Traffic Internet | Cần đủ VU (virtual user) dự phòng |
+| **Closed** | Số client cố định (worker, batch job) | Che giấu quá tải |
+
+Trộn được: phiên đến theo open, trong phiên có think time.
 :::
+
+::::deep[Vì sao closed model che quá tải]
+- Open lộ ra hàng đợi và timeout khi quá tải; thiếu VU thì request bị bỏ. Closed dễ cấu hình; còn đúng với pool connection của một service khác, người dùng nội bộ có giới hạn, worker đọc hàng đợi.
+
+Closed giảm tải đúng lúc tải lẽ ra phải dồn lên. Mỗi user ảo của closed model gửi, chờ response, nghỉ (think time) rồi gửi tiếp. Open model gửi bất kể response; người dùng Internet không biết server đang chậm.
+::::
 
 ## 4. Coordinated omission: đo sai một cách có hệ thống
 
-**Ý chính:** công cụ chờ response mới gửi request tiếp theo sẽ **không gửi** trong lúc server đứng hình, nên bỏ sót đúng những request lẽ ra phải chờ lâu nhất. Cách sửa: tính latency từ thời điểm **lẽ ra phải gửi**, hoặc dùng open model.
+**Ý chính:** công cụ chờ response **không gửi** lúc server đứng hình, nên bỏ sót đúng các request chờ lâu nhất. Sửa: tính latency từ lúc **lẽ ra phải gửi**, hoặc dùng open model.
 
-Tên do Gil Tene đặt: công cụ "phối hợp" với server để bỏ qua mẫu xấu. Thí nghiệm: server `HttpServer` của JDK, mỗi request khoảng 1 ms, cứ 5 giây đứng hình 1 giây (giả lập GC pause hay lock dài). Bộ tạo tải gửi 200 req/s trong 20 giây (4.000 request) sau 3 giây warm-up.
+Thí nghiệm: `HttpServer` của JDK, request ~1 ms, cứ 5 giây đứng 1 giây (như GC pause). Tải 200 req/s, 20 giây (4.000 request), warm-up 3 giây.
 
+| Cách đo (ms) | avg | p99 | max |
+| --- | --- | --- | --- |
+| Closed, từ lúc gửi thật | **2,76** | **2,63** | 1.007 |
+| Closed, từ lúc lẽ ra gửi | 147,6 | **974,7** | 1.007 |
+| Open (virtual thread) | 106,8 | **956,9** | 1.011 |
+
+Cách đo đầu chỉ ghi một mẫu chậm mỗi lần stall (~0,1% số mẫu), nên p99 đẹp dù người dùng chờ tới 1 giây. Trung bình 148 ms cũng vô nghĩa: đa số 2–3 ms.
+
+::::deep[Mã nguồn thí nghiệm và lệnh chạy]
 | Cách đo (ms) | avg | p50 | p90 | p99 | p99.9 | max |
 | --- | --- | --- | --- | --- | --- | --- |
 | Closed, tính từ lúc gửi thật | **2,76** | 1,72 | 2,11 | **2,63** | 1.002 | 1.007 |
 | Closed, tính từ lúc lẽ ra gửi | 147,6 | 2,51 | 666,9 | **974,7** | 1.003 | 1.007 |
 | Open (virtual thread), tính từ lúc lẽ ra gửi | 106,8 | 2,73 | 521,7 | **956,9** | 1.003 | 1.011 |
 
-Máy: Apple M4 10 nhân, macOS 27.2, JDK 21.0.13, client và server cùng máy; ba lần chạy (lần cuối với đúng mã trong bài) lệch nhau dưới 3%. Cách đo đầu chỉ ghi vài mẫu chậm (mỗi lần stall một mẫu, khoảng 0,1% số mẫu), nên p99 trông rất đẹp dù cứ 5 giây người dùng chờ tới 1 giây. Open model cho p90 ≈ 0,52 s, khớp lý thuyết: khoảng 20% thời gian server đứng hình, request đến trong lúc đó chờ đều từ 0 tới 1 s.
-
-Trung bình 148 ms cũng vô nghĩa: không request nào như vậy, đa số 2–3 ms, số còn lại hàng trăm ms.
-
-::::deep[Mã nguồn thí nghiệm và lệnh chạy]
 ```java
 // StallServer.java: mỗi request ~1 ms, cứ 5 s lại đứng hình 1 s
 import com.sun.net.httpserver.HttpServer;
@@ -246,26 +279,32 @@ $ java -cp out LoadGen open 200 20
 open, from intended send     n=4000 avg=106.82 p50=2.73 p90=521.70 p99=956.94 p99.9=1003.32 max=1010.65 ms
 ```
 
+
 Closed có sửa cho p90 cao hơn open (667 so với 522 ms). Lý do: sau mỗi lần stall, một thread phải gửi bù khoảng 200 request nối đuôi nhau, mỗi cái ~1,7 ms, nên phần bù cũng xếp hàng thêm. Open gửi bù song song, 8 thread server xử lý cùng lúc.
+
+Tên do Gil Tene đặt: công cụ "phối hợp" với server để bỏ qua mẫu xấu. Máy: Apple M4 10 nhân, macOS 27.2, JDK 21.0.13, client và server cùng máy; ba lần chạy (lần cuối với đúng mã trong bài) lệch nhau dưới 3%. Open model cho p90 ≈ 0,52 s, khớp lý thuyết: khoảng 20% thời gian server đứng hình, request đến trong lúc đó chờ đều từ 0 tới 1 s. Trung bình 148 ms không ứng với request nào; số còn lại hàng trăm ms. Stall giả lập GC pause hay lock dài.
 ::::
 
 :::pitfall[Công cụ closed model báo p99 đẹp trong khi người dùng chờ cả giây]{level=senior}
-Dấu hiệu: throughput thực tế thấp hơn mục tiêu trong lúc latency trông ổn, hoặc max rất lớn mà p99 rất nhỏ. Dùng executor open model (k6 `constant-arrival-rate`, Gatling `injectOpen`, JMeter Open Model Thread Group) hoặc công cụ có sửa coordinated omission như wrk2, và luôn so throughput đạt được với throughput mục tiêu.
+Dấu hiệu: throughput dưới mục tiêu mà latency ổn, hoặc max rất lớn, p99 rất nhỏ. Dùng open model (k6 `constant-arrival-rate`, Gatling `injectOpen`, JMeter Open Model Thread Group) hoặc wrk2 (có sửa coordinated omission), luôn so throughput đạt được với mục tiêu.
 :::
 
 ## 5. Đo gì: throughput, percentile, lỗi và saturation
 
-**Ý chính:** bốn số cho mỗi bậc tải: throughput đạt được, p50/p95/p99, tỉ lệ lỗi, và mức bão hoà của tài nguyên. RED mô tả service từ phía người dùng, USE mô tả từng tài nguyên bên trong.
+**Ý chính:** mỗi bậc tải cần bốn số: throughput đạt được, p50/p95/p99, tỉ lệ lỗi, mức bão hoà tài nguyên.
 
-- **RED** (mỗi endpoint): Rate (req/s), Errors (kể cả timeout phía client), Duration (phân bố latency).
-- **USE** (mỗi tài nguyên): Utilization (bận bao nhiêu %), Saturation (bao nhiêu việc đang **chờ**: run queue, request chờ connection, thread chờ lock), Errors.
-- Saturation báo sớm hơn utilization. Với hàng đợi đơn giản (M/M/1), thời gian phản hồi ≈ thời gian phục vụ / (1 − utilization): 80% bận là gấp 5 lần, 90% gấp 10 lần. Latency tăng vọt ở "khuỷu" trước khi CPU chạm 100%.
+- **RED** (mỗi endpoint): Rate, Errors (kể cả timeout phía client), Duration.
+- **USE** (mỗi tài nguyên): Utilization, Saturation (việc đang **chờ**), Errors.
+
+Saturation báo sớm hơn utilization: thời gian phản hồi ≈ thời gian phục vụ / (1 − utilization), 80% bận là gấp 5 lần, 90% gấp 10 lần.
 
 :::pitfall[Lấy trung bình p99 của nhiều instance]{level=mid}
-Percentile không cộng hay trung bình được: p99 của 10 pod trung bình ra không phải p99 của cả service. Phải gộp **histogram** (các bucket đếm) rồi mới tính percentile, ví dụ Prometheus `histogram_quantile` trên tổng các bucket, hoặc bật `publishPercentileHistogram` trong Micrometer thay vì percentile tính sẵn ở từng pod.
+p99 của 10 pod trung bình ra không phải p99 của service. Gộp **histogram** rồi mới tính: Prometheus `histogram_quantile` trên tổng bucket, hoặc `publishPercentileHistogram` của Micrometer.
 :::
 
-::::deep[Định luật Little để kiểm tra chéo]
+::::deep[RED, USE và định luật Little]
+RED mô tả service từ phía người dùng (Rate là req/s, Duration là phân bố latency), USE mô tả từng tài nguyên bên trong (Utilization là bận bao nhiêu %; Saturation là run queue, request chờ connection, thread chờ lock). Latency tăng vọt ở "khuỷu" trước khi CPU chạm 100% (công thức trên là của hàng đợi đơn giản M/M/1). Histogram là các bucket đếm. Percentile không cộng hay trung bình được; đừng dùng percentile tính sẵn ở từng pod.
+
 :::til[Định luật Little kiểm tra chéo số đo]{level=mid}
 L = λ × W áp dụng cho mọi hệ thống ổn định. 400 req/s và latency trung bình 50 ms nghĩa là trung bình 20 request đang được xử lý. Nếu server có 200 thread mà luôn bận hết, số liệu đang mâu thuẫn: có hàng đợi bị giấu ở đâu đó, hoặc công cụ đo sai. Dùng nó để định cỡ pool: số connection cần ≈ tốc độ query × thời gian giữ connection.
 :::
@@ -273,7 +312,7 @@ L = λ × W áp dụng cho mọi hệ thống ổn định. 400 req/s và latenc
 
 ## 6. Công cụ: k6, Gatling, JMeter
 
-**Ý chính:** k6 (script JavaScript) gọn cho API và CI; Gatling (DSL Java/Kotlin/Scala) hợp team Java, báo cáo HTML tốt; JMeter (GUI, XML) nhiều giao thức nhưng mặc định closed model.
+**Ý chính:** k6 (JavaScript) gọn cho API và CI; Gatling (DSL Java/Kotlin/Scala) hợp team Java, báo cáo HTML tốt; JMeter (GUI, XML) nhiều giao thức nhưng mặc định closed model.
 
 ```javascript
 // k6: open model 450 req/s trong 30 phút, fail nếu trượt SLO
@@ -301,6 +340,7 @@ export default function () {
   check(res, { 'status 200': (r) => r.status === 200 });
 }
 ```
+
 
 ::::deep[So sánh công cụ và phác thảo Gatling Java DSL]
 | Công cụ | Viết script | Open model | Điểm mạnh | Điểm yếu |
@@ -348,51 +388,79 @@ public class ProductSimulation extends Simulation {
 
 ## 7. Môi trường, dữ liệu và warm-up
 
-**Ý chính:** kết quả chỉ đúng khi môi trường giống production về cấu hình, kích thước dữ liệu và kiểu truy cập. Dữ liệu nhỏ hay lặp lại nằm gọn trong cache và cho số đẹp giả.
+**Ý chính:** cấu hình, dữ liệu, kiểu truy cập phải giống production; dữ liệu nhỏ nằm gọn trong cache cho số đẹp giả.
 
-- **Môi trường:** cùng loại máy, CPU/memory limit, số pod và cấu hình pool như production (xem [JVM trong container](/posts/bo-nho-ao-page-cache-va-jvm)). Bên thứ ba (thanh toán, SMS) thay bằng stub có độ trễ giống thật.
-- **Dữ liệu:** database cỡ production, phân bố thật (vài khách hàng có rất nhiều đơn), id ngẫu nhiên từ feeder thay vì một id cố định.
-- **Warm-up:** JVM chạy chậm lúc đầu (thông dịch, rồi JIT C1, C2 biên dịch dần), cache và pool chưa warm-up. Bỏ vài phút đầu khỏi kết quả, nhưng đo riêng cold start: đó là lúc pod mới nhận traffic khi [deploy](/posts/chien-luoc-deploy-rolling-blue-green-canary) hay autoscale.
+- **Môi trường:** cùng loại máy, CPU/memory limit, số pod, pool ([JVM trong container](/posts/bo-nho-ao-page-cache-va-jvm)); bên thứ ba thay bằng stub có độ trễ thật.
+- **Dữ liệu:** DB cỡ production, phân bố thật, id ngẫu nhiên từ feeder.
+- **Warm-up:** bỏ vài phút đầu, nhưng đo riêng cold start ([deploy](/posts/chien-luoc-deploy-rolling-blue-green-canary), autoscale).
 
 :::pitfall[Bộ tạo tải là bottleneck chứ không phải server]{level=mid}
-Máy tạo tải hết CPU hay cổng mạng sẽ tự giới hạn throughput và cộng latency của chính nó. Dấu hiệu: server còn rảnh, throughput không tăng, k6 báo `dropped_iterations`. Chạy nó ở máy riêng, theo dõi CPU của nó, chia nhiều máy, và thử với một endpoint rỗng để biết công cụ tự nó đẩy được tối đa bao nhiêu.
+Server rảnh, throughput không tăng, k6 báo `dropped_iterations`. Chạy máy riêng, theo dõi CPU, chia nhiều máy, thử endpoint rỗng để biết trần của công cụ.
 :::
+
+::::deep[Chi tiết môi trường, dữ liệu, warm-up]
+- Bên thứ ba ví dụ thanh toán, SMS. Phân bố thật: vài khách hàng có rất nhiều đơn.
+- Cold start là lúc pod mới nhận traffic.
+- Máy tạo tải hết CPU hay cổng mạng thì tự giới hạn throughput và cộng latency của chính nó.
+
+JVM chạy chậm lúc đầu (thông dịch, rồi JIT C1, C2 biên dịch dần), cache và pool chưa warm-up. Id cố định thay vì feeder sẽ nằm gọn trong cache.
+::::
 
 ## 8. Tìm bottleneck
 
-**Ý chính:** tăng tải từng bậc và tìm tài nguyên **bão hoà đầu tiên**: thứ có hàng đợi tăng khi throughput ngừng tăng. Mỗi triệu chứng có một công cụ để xác nhận.
+**Ý chính:** tăng tải từng bậc, tìm tài nguyên **bão hoà đầu tiên**: hàng đợi tăng khi throughput ngừng tăng.
 
-| Triệu chứng | Nghi ngờ | Xác nhận bằng | Đọc thêm |
-| --- | --- | --- | --- |
-| CPU thấp, latency tăng, thread chờ `getConnection` | Pool connection DB cạn | Metric `hikaricp.connections.pending`, thời gian acquire | [Kích thước pool](/posts/uoc-luong-back-of-the-envelope) |
-| Latency tăng dần trong soak, có lúc nhảy vọt | GC, rò bộ nhớ | GC log, JFR, heap sau mỗi full GC | [JVM trong container](/posts/bo-nho-ao-page-cache-va-jvm) |
-| Throughput đứng yên, thread pool đầy | Thiếu thread, gọi blocking | Thread dump (`jcmd <pid> Thread.print`) | [Thread pool và virtual thread](/posts/executorservice-va-virtual-thread) |
-| Nhiều thread `BLOCKED` cùng một monitor | Lock trong ứng dụng | Thread dump, JFR lock profiling | [Race condition và deadlock](/posts/race-condition-volatile-deadlock) |
-| DB CPU cao hoặc lock wait | Câu SQL chậm, N+1, khoá dòng | `EXPLAIN ANALYZE`, slow log, `data_locks` | [EXPLAIN ANALYZE](/posts/explain-analyze-postgres-thuc-hanh), [lock InnoDB](/posts/innodb-lock-va-data-locks) |
-| CPU usage trung bình thấp mà p99 cao | Bị throttle bởi CPU limit | `nr_throttled` trong cgroup | [CPU quota](/posts/he-dieu-hanh-kernel-process-thread) |
-| Không biết request chậm ở service nào | Một hop trong chuỗi gọi | Trace của request chậm | [Distributed tracing](/posts/distributed-tracing-opentelemetry) |
+| Triệu chứng | Nghi ngờ |
+| --- | --- |
+| CPU thấp, thread chờ `getConnection` | Pool DB cạn |
+| Soak: latency tăng dần | GC, rò bộ nhớ |
+| Throughput đứng, thread pool đầy | Thiếu thread, gọi blocking |
+| Nhiều thread `BLOCKED` | Lock trong app |
+| DB CPU cao, lock wait | SQL chậm, N+1, khoá dòng |
+| CPU trung bình thấp, p99 cao | Throttle bởi CPU limit |
+| Không biết chậm ở service nào | Một hop trong chuỗi gọi |
 
-Sửa từng chỗ, đo lại sau mỗi thay đổi; bottleneck dời sang chỗ khác là tiến triển.
+Sửa từng chỗ, đo lại; bottleneck dời chỗ là tiến triển.
+
+::::deep[Cách xác nhận từng bottleneck]
+| Triệu chứng | Nghi ngờ | Xác nhận bằng |
+| --- | --- | --- |
+| CPU thấp, thread chờ `getConnection` | Pool DB cạn ([kích thước pool](/posts/uoc-luong-back-of-the-envelope)) | `hikaricp.connections.pending`, thời gian acquire |
+| Soak: latency tăng dần, có lúc nhảy vọt | GC, rò bộ nhớ ([JVM](/posts/bo-nho-ao-page-cache-va-jvm)) | GC log, JFR, heap sau full GC |
+| Throughput đứng, thread pool đầy | Thiếu thread, gọi blocking ([thread pool](/posts/executorservice-va-virtual-thread)) | `jcmd <pid> Thread.print` |
+| Nhiều thread `BLOCKED` cùng monitor | Lock trong app ([deadlock](/posts/race-condition-volatile-deadlock)) | Thread dump, JFR lock profiling |
+| DB CPU cao, lock wait | SQL chậm, N+1, khoá dòng ([EXPLAIN ANALYZE](/posts/explain-analyze-postgres-thuc-hanh), [lock InnoDB](/posts/innodb-lock-va-data-locks)) | `EXPLAIN ANALYZE`, slow log, `data_locks` |
+| CPU trung bình thấp, p99 cao | Throttle bởi CPU limit ([CPU quota](/posts/he-dieu-hanh-kernel-process-thread)) | `nr_throttled` trong cgroup |
+| Không biết chậm ở service nào | Một hop trong chuỗi gọi | Trace ([distributed tracing](/posts/distributed-tracing-opentelemetry)) |
+
+Latency soak có lúc nhảy vọt; thread `BLOCKED` thường cùng một monitor.
+::::
 
 ## 9. Báo cáo kết quả và JMH
 
-**Ý chính:** báo cáo phải để người khác chạy lại và so được: môi trường, mô hình tải, số theo bậc, tài nguyên bão hoà đầu tiên, kết luận so với SLO. JMH trả lời câu hỏi khác: đoạn code nào nhanh hơn, trong một JVM.
+**Ý chính:** báo cáo phải để người khác chạy lại và so được; JMH trả lời câu khác: đoạn code nào nhanh hơn trong một JVM.
 
-::::deep[Mẫu báo cáo kết quả]
+
+:::tradeoff[JMH hay load test]{level=senior}
+| | JMH (Java Microbenchmark Harness) | Load test |
+| --- | --- | --- |
+| Đo | Một hàm trong một JVM | Cả hệ thống dưới tải |
+| Hợp để | Chọn giữa hai cách cài đặt | SLO và dung lượng |
+| Không thấy | Mạng, DB, lock, GC dưới tải thật | Khác biệt giữa hai cách viết một hàm |
+
+Cải thiện 30% trong JMH có thể không đổi p99 nếu hàm chỉ chiếm 2% thời gian request: profile trước.
+:::
+
+::::deep[Mẫu báo cáo, khung JMH và lỗi hay gặp]
+Mẫu báo cáo kết quả (để người khác chạy lại và so được):
+
 1. Mục tiêu và ngưỡng (từ SLO), kết luận pass/fail trong một câu.
 2. Môi trường: phiên bản, cấu hình, số pod, kích thước dữ liệu, vị trí máy tạo tải.
 3. Mô hình tải: open hay closed, hỗn hợp request, thời gian warm-up và giữ tải.
 4. Bảng mỗi bậc: req/s đạt được, p50/p95/p99/max, tỉ lệ lỗi, CPU, pool, GC.
 5. Bottleneck, bằng chứng (biểu đồ, thread dump), đề xuất, và so với lần chạy trước.
-::::
 
-:::tradeoff[JMH hay load test]{level=senior}
-- **JMH** (Java Microbenchmark Harness) đo một hàm trong một JVM, lo warm-up, fork và chống JIT xoá code. Hợp để chọn giữa hai cách cài đặt (parser, thuật toán, cấu trúc dữ liệu). Không thấy mạng, DB, lock giữa request, GC dưới tải thật.
-- **Load test** đo cả hệ thống dưới tải đồng thời. Trả lời được câu hỏi về SLO và dung lượng, nhưng quá thô để so hai cách viết một hàm.
-- Cải thiện 30% trong JMH có thể không thay đổi gì p99 nếu hàm đó chỉ chiếm 2% thời gian request. Profile trước, rồi mới microbenchmark.
-:::
 
-::::deep[Khung JMH và những lỗi hay gặp]
 ```java
 @BenchmarkMode(Mode.AverageTime)
 @OutputTimeUnit(TimeUnit.NANOSECONDS)
@@ -414,6 +482,8 @@ public class ParseBenchmark {
     }
 }
 ```
+
+JMH lo warm-up, fork và chống JIT xoá code; hợp để chọn parser, thuật toán, cấu trúc dữ liệu. Load test trả lời câu hỏi về SLO và dung lượng nhưng quá thô để so hai cách viết một hàm. Profile trước, rồi mới microbenchmark.
 
 Lỗi hay gặp: tự đo bằng `System.nanoTime()` trong vòng lặp (dính warm-up, dead code elimination), input là hằng số nên JIT gấp lại (constant folding), chỉ chạy một fork. Đoạn này là khung tham khảo, chưa chạy trong lúc viết bài.
 ::::
@@ -447,11 +517,12 @@ Kết quả đo đã có trong bảng phần 4: cách đo đơn giản p99 = 2,6
 
 ## Ghi nhớ
 
-- Nói được mỗi loại test (load, stress, spike, soak, capacity) trả lời câu hỏi gì.
-- Viết được mục tiêu bằng số từ SLO và biến nó thành threshold tự fail.
-- Giải thích được vì sao closed model che giấu quá tải.
-- Giải thích được coordinated omission bằng ví dụ có số, và cách sửa.
-- Từ một triệu chứng, chỉ ra tài nguyên nghi ngờ và công cụ xác nhận.
+- [ ] Nói được mỗi loại test (load, stress, spike, soak, capacity) trả lời câu hỏi gì.
+- [ ] Viết được mục tiêu bằng số từ SLO và biến nó thành threshold tự fail.
+- [ ] Giải thích được vì sao closed model che giấu quá tải.
+- [ ] Giải thích được coordinated omission bằng ví dụ có số, và cách sửa.
+- [ ] Không lấy trung bình p99; gộp histogram rồi mới tính.
+- [ ] Từ một triệu chứng, chỉ ra tài nguyên nghi ngờ và công cụ xác nhận.
 
 ## Từ vựng tiếng Anh
 

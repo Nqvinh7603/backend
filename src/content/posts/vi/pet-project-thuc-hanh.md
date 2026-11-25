@@ -11,18 +11,19 @@ tags: [requirements-analysis, bdd, non-functional-requirements, erd, schema-desi
 
 > Cụm bài **Thực hành backend**: **1. Yêu cầu và thiết kế dữ liệu** · [2. API và chống overbooking](/posts/pet-project-api-va-trien-khai) · [3. Ôn tập phỏng vấn](/posts/pet-project-thuc-hanh-phan-2) · [4. Đệ quy và sắp xếp](/posts/bai-tap-de-quy-va-sap-xep) · [5. Bài tập SQL](/posts/bai-tap-sql-join-group-by) · [6. SQL trên database E-Learning](/posts/bai-tap-sql-e-learning)
 
-Đề bài mẫu chỉ vài dòng: "người dùng tìm khách sạn theo địa điểm, số người và ngày ở; xem chi tiết khách sạn cùng các loại phòng; rồi đặt phòng" (một Booking.com thu nhỏ). Bài này biến đề mơ hồ đó thành đặc tả kiểm chứng được rồi thiết kế dữ liệu, sau đó áp dụng cùng phương pháp cho pet project E-Learning. Danh sách API, chống overbooking, kế hoạch triển khai và chiến lược test ở [phần 2](/posts/pet-project-api-va-trien-khai); chữa bài tập và ôn phỏng vấn ở [phần 3](/posts/pet-project-thuc-hanh-phan-2), [phần 4](/posts/bai-tap-de-quy-va-sap-xep) và [phần 5](/posts/bai-tap-sql-join-group-by).
+Đề mẫu: "người dùng tìm khách sạn theo địa điểm, số người và ngày ở; xem chi tiết khách sạn cùng các loại phòng; rồi đặt phòng" (một Booking.com thu nhỏ). Bài này biến đề đó thành đặc tả và thiết kế dữ liệu; API, chống overbooking và test ở [phần 2](/posts/pet-project-api-va-trien-khai).
 
-> **Lưu ý:** hệ thống khách sạn **không phải** pet project chính. Pet project tự làm là **nền tảng khoá học online (E-Learning)**: bài tập "Hello course online project", schema trong bộ bài tập và các endpoint đều xoay quanh nó. Ví dụ khách sạn dạy *phương pháp*; mục 3 áp dụng nó cho E-Learning.
+> **Lưu ý:** pet project chính là **nền tảng khoá học online (E-Learning)** (bài tập "Hello course online project"). Ví dụ khách sạn dạy *phương pháp*; mục 3 áp dụng cho E-Learning.
 
 :::summary
-- Quy trình: câu hỏi mở → phạm vi (cả "ngoài phạm vi") → BDD Given/When/Then → NFR có số đo → rồi mới thiết kế.
-- NFR phải có số, điều kiện tải và cách đo: "p95 < 300 ms ở 50 req/s", không phải "phải nhanh".
-- Tồn kho lưu theo **loại phòng × từng đêm** (`room_inventory`), không phải một cột `available_rooms`; lưới an toàn cuối là `CHECK` (MySQL 8.0.16+).
-- Booking lưu **ảnh chụp giá** lúc đặt; tiền dùng `DECIMAL`, không dùng `FLOAT/DOUBLE`.
-- Bẫy số 1 E-Learning: trạng thái đăng ký và tiến độ từng bài là hai nguồn cho một sự thật; cập nhật trong một transaction.
+- Quy trình: câu hỏi mở → phạm vi (cả "ngoài phạm vi") → BDD → NFR có số đo → thiết kế.
+- NFR cần số, tải và cách đo: "p95 < 300 ms ở 50 req/s", không phải "phải nhanh".
+- Tồn kho theo **loại phòng × từng đêm** (`room_inventory`), không phải cột `available_rooms`.
+- Lưới an toàn cuối: `CHECK` (MySQL 8.0.16+) và unique idempotency key trong DB.
+- Booking lưu **ảnh chụp giá**; tiền dùng `DECIMAL`, không dùng `FLOAT/DOUBLE`.
+- Bẫy E-Learning: trạng thái đăng ký và tiến độ bài phải cập nhật trong một transaction.
 
-**Hình dung:** đặc tả giống bản vẽ trước khi xây nhà: hỏi chủ nhà ở mấy người, ngân sách bao nhiêu, rồi mới đổ móng.
+**Hình dung:** đặc tả là bản vẽ trước khi xây nhà: hỏi ở mấy người, ngân sách bao nhiêu rồi mới đổ móng.
 :::
 
 ::::sheet
@@ -95,11 +96,9 @@ Năm thay đổi trước khi lên production, quan trọng nhất là tồn kho
 
 ## 1. Phân tích yêu cầu: biến câu chữ mơ hồ thành đặc tả
 
-**Ý chính:** chưa mở IDE vội. Liệt kê chỗ chưa rõ, chốt phạm vi, viết tiêu chí chấp nhận dạng BDD và gắn số đo cho NFR, để yêu cầu review được và chuyển thẳng thành test.
+**Ý chính:** chưa mở IDE vội; liệt kê chỗ chưa rõ, chốt phạm vi, viết BDD và gắn số cho NFR để yêu cầu review được và thành test.
 
 ### 1.1 Bức tranh tổng thể
-
-**Ý chính:** hai client (web và mobile) gọi chung một backend Spring Boot, backend lưu vào MySQL.
 
 ```mermaid
 flowchart LR
@@ -108,24 +107,20 @@ flowchart LR
   API --> DB[(MySQL)]
 ```
 
-Ba chức năng cốt lõi:
+Ba chức năng: **tìm khách sạn** (địa điểm, số người mỗi phòng, ngày check-in/check-out), **xem một khách sạn** kèm loại phòng, **đặt phòng**.
 
-1. **Tìm khách sạn** theo địa điểm, số người ở mỗi phòng, ngày check-in và check-out.
-2. **Xem thông tin một khách sạn**, kèm danh sách loại phòng.
-3. **Đặt phòng.**
+### 1.2 Câu hỏi mở
 
-### 1.2 Senior xử lý một yêu cầu như vậy
+Hỏi product owner/BA chỗ chưa rõ (tìm kiếm, giá, đặt phòng, quy mô, múi giờ); pet project thì tự quyết và **ghi lại giả định**. Câu quan trọng nhất hay bị bỏ qua: **"Hai người cùng đặt căn phòng cuối cùng thì sao?"**
 
-**Ý chính:** liệt kê những gì chưa rõ và đi hỏi (product owner, BA). Với pet project thì tự quyết và **ghi lại giả định**.
+### 1.3 Phạm vi
 
-Những chỗ mình sẽ hỏi, mỗi chỗ đều làm đổi schema hoặc luồng xử lý:
+| Phạm vi | Gồm |
+| --- | --- |
+| Trong | Tìm kiếm, xem chi tiết, đặt phòng, coupon, đánh giá, admin đơn giản |
+| Ngoài (giai đoạn 1) | Thanh toán thật, huỷ/hoàn tiền, đa tiền tệ, tìm theo bản đồ, gợi ý cá nhân hoá |
 
-- **Tìm kiếm:** "địa điểm" là gì, "số người" tính theo phòng hay cả đoàn, sắp xếp và phân trang ra sao.
-- **Giá:** giá có đổi theo ngày không, tiền tệ, thuế phí.
-- **Đặt phòng:** thanh toán online, giữ phòng bao lâu, có cần đăng nhập, huỷ và hoàn tiền.
-- **Quy mô và ngày giờ:** bao nhiêu khách sạn, bao nhiêu req/s, ngày theo múi giờ nào.
-
-Câu quan trọng nhất và hay bị bỏ qua: **"Hai người cùng đặt căn phòng cuối cùng thì sao?"** Câu trả lời định hình toàn bộ thiết kế dữ liệu ở phần sau.
+Danh sách "ngoài phạm vi" chặn scope creep.
 
 ::::deep[Bảng câu hỏi mở và giả định mình chọn cho pet project]
 | Chủ đề | Câu hỏi | Giả định mình chọn cho pet project |
@@ -140,20 +135,13 @@ Câu quan trọng nhất và hay bị bỏ qua: **"Hai người cùng đặt că
 | Đặt phòng | Huỷ phòng? Hoàn tiền? | Huỷ miễn phí trước ngày check-in 24h — để giai đoạn 2. |
 | Quy mô | Bao nhiêu khách sạn, bao nhiêu lượt tìm/giây? | 10.000 khách sạn, 50 req/s tìm kiếm lúc cao điểm, 5 booking/s. |
 | Ngày giờ | Ngày check-in theo múi giờ nào? | Ngày theo múi giờ của khách sạn, kiểu `LocalDate`, định dạng ISO `yyyy-MM-dd`. |
+
+Câu "căn phòng cuối cùng" định hình toàn bộ thiết kế dữ liệu ở phần sau. Danh sách "ngoài phạm vi" ngăn scope creep (yêu cầu cứ phình thêm) và là thứ để chỉ vào khi ai đó hỏi "sao chưa có X?".
 ::::
 
-### 1.3 Phạm vi (scope)
+### 1.4 Tiêu chí chấp nhận (BDD)
 
-**Ý chính:** ghi rõ cả "trong" lẫn "ngoài" phạm vi. Danh sách "ngoài phạm vi" ngăn scope creep (yêu cầu cứ phình thêm) và là thứ để chỉ vào khi ai đó hỏi "sao chưa có X?".
-
-- **Trong phạm vi:** tìm kiếm, xem chi tiết, đặt phòng, áp coupon, đánh giá khách sạn, quản lý dữ liệu khách sạn (admin, dạng đơn giản).
-- **Ngoài phạm vi giai đoạn 1:** thanh toán thật, huỷ/hoàn tiền, đa tiền tệ, tìm theo bản đồ, gợi ý cá nhân hoá.
-
-### 1.4 User story và tiêu chí chấp nhận (BDD)
-
-**Ý chính:** viết tiêu chí chấp nhận dạng Given / When / Then (BDD — mô tả hành vi bằng kịch bản cụ thể) để yêu cầu **kiểm chứng được** và về sau chuyển thẳng thành test. Mỗi story phủ happy path, edge case và lỗi.
-
-**Story 3 — Đặt phòng** là story quan trọng nhất, vì có tranh chấp đồng thời và gửi lại request:
+Tiêu chí chấp nhận dạng Given / When / Then (BDD) **kiểm chứng được** và chuyển thẳng thành test; mỗi story phủ happy path, edge case và lỗi. **Story 3 — Đặt phòng** quan trọng nhất vì có tranh chấp đồng thời và gửi lại request:
 
 ```gherkin
 Scenario: Đặt thành công
@@ -214,68 +202,87 @@ Scenario: Khách sạn không tồn tại hoặc đã ngừng hoạt động
 ```
 ::::
 
-### 1.5 Yêu cầu phi chức năng (NFR) — phải đo được
+### 1.5 NFR đo được
 
-**Ý chính:** "hệ thống phải nhanh và ổn định" là câu vô nghĩa khi review. Mỗi NFR (yêu cầu về chất lượng: tốc độ, độ tin cậy, bảo mật…) cần một con số và cách đo.
+"Phải nhanh và ổn định" vô nghĩa khi review: mỗi NFR (yêu cầu về chất lượng) cần con số và cách đo.
 
+| Yêu cầu | Kiểm chứng |
+| --- | --- |
+| Tìm kiếm p95 < 300 ms ở 50 req/s, 10.000 khách sạn | Load test (k6/Gatling) |
+| **Không bao giờ overbooking** | Test đồng thời + constraint trong DB |
+| Idempotent theo `Idempotency-Key` trong 24h | Integration test |
+| Sẵn sàng 99,9% mỗi tháng (~43 phút downtime) | Uptime monitor |
+
+p95: 95% request nhanh hơn ngưỡng. Idempotent: gửi lại nhiều lần vẫn chỉ một kết quả.
+
+::::deep[Bảng NFR đầy đủ]
 | Loại | Yêu cầu | Cách kiểm chứng |
 | --- | --- | --- |
 | Hiệu năng | API tìm kiếm p95 < 300 ms ở 50 req/s với 10.000 khách sạn | Load test (k6/Gatling) trên dữ liệu seed |
 | Hiệu năng | API đặt phòng p95 < 500 ms | Load test |
-| Đúng đắn | **Không bao giờ overbooking** — tổng phòng đã đặt mỗi đêm ≤ tổng phòng | Test đồng thời + constraint trong DB |
+| Đúng đắn | **Không bao giờ overbooking**: tổng phòng đã đặt mỗi đêm ≤ tổng phòng | Test đồng thời + constraint trong DB |
 | Đúng đắn | Đặt phòng idempotent theo `Idempotency-Key` trong 24h | Integration test |
 | Sẵn sàng | 99,9% mỗi tháng (~43 phút downtime) | Uptime monitor |
 | Bảo mật | Chỉ chủ booking (hoặc admin) xem được booking; không log thông tin liên hệ dạng rõ | Test phân quyền, review log |
 | Dữ liệu | Giá trong booking là ảnh chụp tại thời điểm đặt, không đổi khi khách sạn đổi giá | Unit + integration test |
 | Vận hành | Mọi request có trace id; có metric số booking thành công/thất bại | Dashboard |
 
-p95 nghĩa là 95% request nhanh hơn ngưỡng đó. Idempotent nghĩa là gửi lại cùng request nhiều lần vẫn chỉ tạo một kết quả.
+NFR là yêu cầu về chất lượng: tốc độ, độ tin cậy, bảo mật… BDD là mô tả hành vi bằng kịch bản cụ thể.
+::::
 
 ## 2. Thiết kế dữ liệu
 
-**Ý chính:** rút danh từ trong yêu cầu ra thành entity, rồi review xem chỗ nào sẽ vỡ khi lên production. Thay đổi lớn nhất: tồn kho và giá theo từng đêm, booking có trạng thái và lưu ảnh chụp giá.
+**Ý chính:** rút danh từ trong yêu cầu thành entity, rồi review chỗ sẽ vỡ trên production: tồn kho và giá theo đêm, booking có trạng thái và ảnh chụp giá.
 
 ### 2.1 Thực thể và quan hệ
 
-**Ý chính:** bảy entity: Hotel, Location, RoomType, User, Booking, Coupon, Review. Booking là trung tâm, nối user với loại phòng.
+Bảy entity, Booking là trung tâm nối user với loại phòng:
 
-- **Hotel** — tên, mô tả, tiện ích, hạng sao/điểm, ảnh, trạng thái.
-- **Location** — địa chỉ: đường, thành phố, tỉnh, quốc gia, mã bưu điện, địa điểm lân cận. **1–1** với Hotel.
-- **RoomType** — loại phòng: tên, mô tả, ảnh, tiện ích, số người tối đa (`sleeps`), giá. **Hotel 1–N RoomType.**
+| Quan hệ | Ghi chú |
+| --- | --- |
+| Hotel 1–1 Location | Địa chỉ |
+| Hotel 1–N RoomType | `sleeps` = số người tối đa mỗi phòng |
+| User 1–N Booking | Lưu giá mỗi đêm và các thành phần giá lúc đặt |
+| Booking N–M Coupon | Qua bảng nối `booking_coupon` |
+| Hotel 1–N Review, User 1–N Review | Điểm, nội dung |
+
+Đúng sẵn: booking **lưu giá** thay vì join giá hiện tại; **liên hệ tách khỏi user** để đặt hộ.
+
+::::deep[Thuộc tính từng entity]
+- **Hotel** — tên, mô tả, tiện ích, hạng sao/điểm, ảnh, trạng thái; cột `version` và cột audit (`created_at/by`, `updated_at/by`).
+- **Location** — địa chỉ: đường, thành phố, tỉnh, quốc gia, mã bưu điện, địa điểm lân cận.
+- **RoomType** — loại phòng: tên, mô tả, ảnh, tiện ích, số người tối đa (`sleeps`), giá.
 - **User** — tên, email, số điện thoại, quốc gia.
-- **Booking** — ai đặt, khách sạn, loại phòng, ngày đến/đi, số đêm, số phòng, giá mỗi đêm lúc đặt, giá gốc, phí, tổng giảm giá, giá cuối, phương thức thanh toán, thông tin liên hệ. **User 1–N Booking.**
-- **Coupon** — loại (theo % hoặc số tiền cố định), giá trị, điều kiện, số lượng. **Booking N–M Coupon** qua bảng nối `booking_coupon`.
-- **Review** — người viết, khách sạn, loại phòng, điểm, nội dung. **Hotel 1–N Review**, **User 1–N Review.**
+- **Booking** — ai đặt, khách sạn, loại phòng, ngày đến/đi, số đêm, số phòng, giá mỗi đêm lúc đặt, giá gốc, phí, tổng giảm giá, giá cuối, phương thức thanh toán, thông tin liên hệ.
+- **Coupon** — loại (theo % hoặc số tiền cố định), giá trị, điều kiện, số lượng.
+- **Review** — người viết, khách sạn, loại phòng, điểm, nội dung.
+- Booking lưu giá thay vì join sang giá hiện tại của RoomType.
+::::
 
-Thiết kế trên đã có vài quyết định đúng đáng nhấn mạnh:
+### 2.2 Review thiết kế: 5 chỗ sẽ vỡ khi lên production
 
-- **Booking lưu lại giá mỗi đêm và các thành phần giá**, không join sang giá hiện tại của RoomType.
-- **Thông tin liên hệ tách khỏi user**, để đặt hộ người khác.
-- Hotel có cột `version` và cột audit (`created_at/by`, `updated_at/by`).
-
-### 2.2 Review thiết kế: những chỗ sẽ vỡ khi lên production
-
-**Ý chính:** đây là phần senior thêm vào. Mình đề xuất 5 thay đổi; quan trọng nhất là thay cột `available_rooms` bằng bảng tồn kho theo đêm.
+| # | Vấn đề | Sửa |
+| --- | --- | --- |
+| 1 | Một cột `available_rooms` trên RoomType | **`room_inventory`**: loại phòng × đêm, tổng phòng, đã đặt, **giá đêm đó** |
+| 2 | Thiếu trạng thái booking | `PENDING → CONFIRMED → CHECKED_IN → COMPLETED`, hoặc `CANCELLED`/`EXPIRED` |
+| 3 | Ảnh, tiện ích là cột text | `hotel_image`, `amenity` + bảng nối, hoặc `JSON` |
+| 4 | Review "ảo" | `booking_id` unique |
+| 5 | Tiền dùng `FLOAT/DOUBLE` | `DECIMAL`; `coupon_type` + `discount_value` |
 
 :::pitfall[Một cột available_rooms không trả lời được "còn phòng từ ngày A đến ngày B"]{level=mid}
-**(1) Một cột `available_rooms` trên RoomType không trả lời được "còn phòng từ ngày A đến ngày B không".** Số phòng trống khác nhau theo từng đêm; chỉ một con số thì booking tháng 12 sẽ "ăn" phòng của tháng 1. Giải pháp: bảng **`room_inventory`**, mỗi dòng là *một loại phòng × một đêm*, có tổng số phòng, số đã đặt và **giá của đêm đó** (giải quyết luôn chuyện giá thay đổi theo thời gian).
+Số phòng trống khác nhau từng đêm; một con số thì booking tháng 12 sẽ "ăn" phòng tháng 1. `room_inventory` giải quyết luôn chuyện giá đổi theo thời gian.
 :::
 
-**(2) Thiếu trạng thái booking.** Cần `status`: `PENDING → CONFIRMED → CHECKED_IN → COMPLETED`, hoặc `CANCELLED`/`EXPIRED`. Không có nó thì không làm được hết hạn giữ phòng, huỷ phòng, hay "chỉ người đã ở mới được review".
-
-:::tradeoff[Ảnh và tiện ích: cột text, bảng riêng hay cột JSON]{level=mid}
-**(3) Ảnh và tiện ích không nên là một cột text.** Chuỗi phân cách bằng dấu phẩy vi phạm 1NF (mỗi ô chỉ chứa một giá trị) và không truy vấn được ("khách sạn có hồ bơi"). Tách thành `hotel_image` và bảng `amenity` + bảng nối. Nếu thật sự chỉ đọc/ghi nguyên khối, cột `JSON` của MySQL là phương án chấp nhận được.
-:::
-
-**(4) Review nên gắn với booking.** Thêm `booking_id` (unique) để mỗi lần ở chỉ review một lần và chặn review "ảo".
-
-:::pitfall[Tiền phải dùng DECIMAL, không dùng FLOAT/DOUBLE]{level=junior}
-**(5) Tiền dùng `DECIMAL`, không dùng `FLOAT/DOUBLE`.** Và tách rõ `coupon_type` + `discount_value`, thay vì hai cột "tỉ lệ" và "số tiền" mà cột này có nghĩa thì cột kia bỏ trống.
-:::
+::::deep[Lý do của các thay đổi 2–5]
+- **(2)** Không có `status` thì không làm được hết hạn giữ phòng, huỷ phòng, hay "chỉ người đã ở mới được review".
+- **(3)** Chuỗi phân cách bằng dấu phẩy vi phạm 1NF (mỗi ô chỉ chứa một giá trị) và không truy vấn được ("khách sạn có hồ bơi"). Cột `JSON` của MySQL chỉ là phương án chấp nhận được nếu thật sự chỉ đọc/ghi nguyên khối.
+- **(4)** `booking_id` unique: mỗi lần ở chỉ review một lần, chặn review "ảo".
+- **(5)** Tránh hai cột "tỉ lệ" và "số tiền" mà cột này có nghĩa thì cột kia bỏ trống.
+::::
 
 ### 2.3 ERD
 
-**Ý chính:** ERD sau khi áp 5 thay đổi: thêm `ROOM_INVENTORY`, `HOTEL_IMAGE`, `BOOKING_COUPON`, và Review trỏ tới Booking.
+ERD sau 5 thay đổi: thêm `ROOM_INVENTORY`, `HOTEL_IMAGE`, `BOOKING_COUPON`; Review trỏ tới Booking.
 
 ```mermaid
 erDiagram
@@ -386,11 +393,11 @@ erDiagram
   }
 ```
 
-Booking không cần cột "giá mỗi đêm" riêng nữa vì giá có thể khác nhau từng đêm. Muốn hiển thị chi tiết thì thêm bảng `booking_night(booking_id, stay_date, price)` làm ảnh chụp.
+Giá khác nhau từng đêm nên booking bỏ cột "giá mỗi đêm"; cần chi tiết thì thêm `booking_night(booking_id, stay_date, price)`.
 
-### 2.4 DDL (migration Flyway `V1__init.sql`, rút gọn)
+### 2.4 DDL
 
-**Ý chính:** đẩy các quy tắc quan trọng xuống DB bằng constraint: khoá chính ghép `(room_type_id, stay_date)`, `CHECK` chống overbooking, unique `(user_id, idempotency_key)` chống đặt trùng.
+DDL (Flyway `V1__init.sql`, rút gọn) đẩy quy tắc xuống DB: khoá chính `(room_type_id, stay_date)`, `CHECK` chống overbooking, unique `(user_id, idempotency_key)` chống đặt trùng.
 
 ::::deep[DDL đầy đủ: hotel, location, room_type, room_inventory, booking]
 ```sql
@@ -470,23 +477,16 @@ CREATE TABLE booking (
 ::::
 
 :::pitfall[MySQL chỉ thực thi CHECK constraint từ 8.0.16]{level=mid}
-Constraint `chk_no_overbooking` là **lưới an toàn cuối cùng**: kể cả code có bug, DB vẫn từ chối ghi số phòng âm hoặc vượt tổng. MySQL 8.0.16+ mới thực thi `CHECK`; bản cũ hơn chấp nhận cú pháp nhưng bỏ qua. Xem thêm về index, khoá và chuẩn hoá ở bài [Database](/posts/database).
+`chk_no_overbooking` là **lưới an toàn cuối**: code có bug, DB vẫn từ chối số phòng âm hoặc vượt tổng. Bản trước 8.0.16 chấp nhận cú pháp rồi bỏ qua. Index, khoá, chuẩn hoá: [Database](/posts/database).
 :::
 
 ## 3. Áp dụng cho pet project E-Learning
 
-**Ý chính:** phương pháp y hệt ví dụ khách sạn: câu hỏi mở, phạm vi, BDD, NFR đo được, rồi mới thiết kế. Điểm dễ sai nhất là giữ trạng thái lượt đăng ký khớp với tiến độ từng bài.
+**Ý chính:** cùng phương pháp; dễ sai nhất là giữ trạng thái lượt đăng ký khớp tiến độ từng bài.
 
-Schema xuất phát: học viên, giáo viên và admin tách bảng; khoá học → chương → bài học; lượt đăng ký có rating/review; tiến độ từng bài START/PROCESSING/DONE. Nó được phân tích và truy vấn ở [Bài tập SQL trên database E-Learning](/posts/bai-tap-sql-e-learning); danh sách endpoint ở [Thiết kế REST API — Bài 2](/posts/thiet-ke-rest-api-spring-boot); ERD từng bước ở [Database: ERD, JOIN, GROUP BY](/posts/database-erd-join-group-by).
+Schema xuất phát: học viên, giáo viên, admin tách bảng; khoá → chương → bài; lượt đăng ký có rating/review; tiến độ bài START/PROCESSING/DONE. Xem [truy vấn](/posts/bai-tap-sql-e-learning), [endpoint](/posts/thiet-ke-rest-api-spring-boot), [ERD từng bước](/posts/database-erd-join-group-by).
 
-Câu hỏi mở chính:
-
-- Một khoá có mấy giảng viên?
-- Một người vừa học vừa dạy được không?
-- "Hoàn thành bài" nghĩa là gì?
-- Khi nào đổi trạng thái đăng ký?
-- Ai được chấm điểm?
-- Thêm/ẩn bài thì tiến độ tính lại ra sao?
+Câu hỏi mở chính: mấy giảng viên một khoá, "hoàn thành bài" là gì, khi nào đổi trạng thái đăng ký, ai được chấm điểm.
 
 ::::deep[Bảng câu hỏi mở và giả định cho E-Learning]
 | Chủ đề | Câu hỏi | Giả định cho pet project |
@@ -524,14 +524,14 @@ Scenario: Không đánh dấu được bài của khoá khác
   Then response 404 và không có bản ghi tiến độ nào được tạo
 ```
 
-**NFR đo được:** trang "khoá học của tôi" p95 < 300 ms với 50 lượt đăng ký mỗi học viên. Cập nhật tiến độ p95 < 150 ms. Gửi lại cùng một request tiến độ không tạo bản ghi trùng (idempotent).
+**NFR:** "khoá học của tôi" p95 < 300 ms với 50 lượt đăng ký mỗi học viên; cập nhật tiến độ p95 < 150 ms và idempotent.
 
 :::pitfall[Trạng thái DONE của lượt đăng ký phải được suy ra nhất quán từ tiến độ từng bài]{level=mid}
-`user_course.status` (START/PROCESSING/DONE) và `user_course_lesson.status` là hai nguồn cho cùng một sự thật. Nếu service cập nhật tiến độ bài mà quên lượt đăng ký (hoặc làm ở hai transaction khác nhau), sẽ có khoá DONE mà còn bài chưa xong, hoặc ngược lại.
+`user_course.status` và `user_course_lesson.status` là hai nguồn cho một sự thật; cập nhật lệch nhau sẽ ra khoá DONE còn bài chưa xong, hoặc ngược lại.
 
 - Cập nhật cả hai trong **cùng một transaction**.
-- Viết rõ quy tắc chuyển trạng thái, kể cả khi giáo viên thêm bài mới vào khoá đã DONE.
-- Có truy vấn đối soát định kỳ để phát hiện lệch.
+- Viết rõ quy tắc chuyển trạng thái, kể cả khi thêm bài vào khoá đã DONE.
+- Chạy truy vấn đối soát định kỳ.
 :::
 
 ## Bài tập
@@ -642,11 +642,12 @@ Giải thích các quyết định:
 
 ## Ghi nhớ
 
-- Liệt kê được 5 câu hỏi mở cho đề "đặt phòng", và biết câu nào định hình thiết kế dữ liệu.
-- Viết được một NFR có số đo, điều kiện tải và cách kiểm chứng, và giải thích vì sao dùng p95 chứ không dùng trung bình.
-- Giải thích được vì sao tồn kho lưu theo loại phòng × đêm, và vì sao booking lưu ảnh chụp giá.
-- Kể được các constraint làm lưới an toàn: `CHECK` chống overbooking, unique idempotency key, unique `direct_key`.
-- Biết cách giữ trạng thái lượt đăng ký E-Learning khớp với tiến độ từng bài.
+- [ ] 5 câu hỏi mở cho đề "đặt phòng", và câu nào định hình thiết kế dữ liệu.
+- [ ] NFR có số, tải, cách kiểm chứng; vì sao p95 chứ không phải trung bình.
+- [ ] Vì sao tồn kho lưu theo loại phòng × đêm.
+- [ ] Vì sao booking lưu ảnh chụp giá, tiền dùng `DECIMAL`.
+- [ ] Constraint làm lưới an toàn: `CHECK` chống overbooking, unique idempotency key, unique `direct_key`.
+- [ ] Giữ trạng thái đăng ký E-Learning khớp tiến độ từng bài.
 
 ## Từ vựng tiếng Anh
 
@@ -664,3 +665,4 @@ Giải thích các quyết định:
 | trade-off | /ˈtreɪd ɔːf/ | đánh đổi | "Optimistic locking avoids holding locks, but the trade-off is retries under contention." |
 | schema migration | /ˈskiː.mə maɪˈɡreɪ.ʃən/ | thay đổi cấu trúc DB có phiên bản | "Every schema change goes through a versioned Flyway migration." |
 | percentile | /pərˈsen.taɪl/ | phân vị (p95, p99) | "We set the target on the 95th percentile, because averages hide the slow tail." |
+

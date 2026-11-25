@@ -9,17 +9,17 @@ series: system-design
 tags: [system-design, cap-theorem, scalability, availability, performance, slo]
 ---
 
-The three goals system design rounds probe most are scalability, performance and availability, and they often pull in three different directions. This post gathers the foundational principles, states CAP and PACELC correctly, then walks through each goal: how to measure it, which levers to pull, where the trade-offs are. The numbers come from the [back-of-the-envelope estimation](/en/posts/uoc-luong-back-of-the-envelope) post.
+Scalability, performance and availability are the three goals system design rounds probe most, and they often pull in three different directions. This post states CAP and PACELC correctly, then for each goal covers how to measure it, which levers to pull and where the trade-offs are. The numbers come from the [back-of-the-envelope estimation](/en/posts/uoc-luong-back-of-the-envelope) post.
 
 :::summary
-- CAP: during a network partition you must choose **C or A**. P is not something you can drop. PACELC adds: otherwise, choose **latency or consistency**.
-- The C in CAP (every replica sees the latest value) differs from the C in ACID (data never breaks its constraints).
-- Scalability: use resources efficiently, keep services **stateless**, split by data, business and operation (read/write, caching).
-- Performance: set goals with **p99** and throughput, find the bottleneck, tune for CPU- or I/O-bound load, keep measuring.
-- Availability = MTBF / (MTBF + MTTR). Cutting recovery time is usually cheaper than making failures rarer.
-- Trap #1: premature optimization, before you have measurements or know where the bottleneck is.
+- CAP: during a network partition you must choose **C or A**, P can't be dropped; PACELC: otherwise choose **latency or consistency**.
+- The C in CAP (every replica sees the latest value) differs from the C in ACID (no broken constraints).
+- Scalability: use resources efficiently, stay **stateless**, split by data, business and operation (read/write, caching).
+- Performance: set goals with **p99** and throughput, find the bottleneck, tune for CPU- or I/O-bound load.
+- Availability = MTBF / (MTBF + MTTR); cutting recovery time is usually cheaper than failing less often.
+- Trap #1: premature optimization, before you have measurements.
 
-**Picture it:** a restaurant. Scalability is adding kitchens when it gets busy; performance is each dish coming out fast; availability is the restaurant staying open when one cook calls in sick.
+**Picture it:** a restaurant: scalability is adding kitchens when it gets busy, performance is dishes coming out fast, availability is staying open when one cook calls in sick.
 :::
 
 ::::sheet
@@ -124,17 +124,19 @@ Remove the retry (`proxy_next_upstream off`, `max_fails=0`) and kill instance 2 
 
 ## 1. Foundational principles and common trade-offs
 
-**Key idea:** set goals first, know every technology's limits, accept trade-offs, avoid premature optimization and over-engineering. Most design decisions pick one side of a few familiar trade-off pairs.
+**Key idea:** numeric goals first, accept trade-offs, avoid premature optimization.
 
-Foundational principles:
+| Principle | Meaning |
+| --- | --- |
+| Define goals first | With numbers ([the interview process](/en/posts/phong-van-system-design-quy-trinh-va-yeu-cau)) |
+| Know the limits | Even "great" technology has them |
+| KISS, no premature optimization | Don't add Kafka when an outbox table is enough |
+| 80/20 | 20% of the flows carry 80% of the load: optimize that 20% |
+| Understand how it works | Redis is single-threaded, so `KEYS *` can freeze a node |
 
-- **Define goals first** (with numbers, see [the interview process](/en/posts/phong-van-system-design-quy-trinh-va-yeu-cau)).
-- **Know the limits:** every technology has them, even the "great" ones. Compare those limits with your needs.
-- **Trade-offs:** no option wins on every axis.
-- **Avoid premature optimization** and **KISS** (keep it simple, don't make people think): don't add Kafka when an outbox table is enough.
-- **SOLID** and **80/20** at system level: 20% of the flows carry 80% of the load, so optimize that 20%.
-- **Understand how existing solutions work** before using them: knowing Redis is single-threaded is how you know one `KEYS *` can freeze a node.
+Common trade-off pairs: consistency–availability, consistency–performance, space–time, performance–security, complexity–flexibility, speed–quality. Many can be **resolved** by separating a coupling ([analysing trade-offs like a senior](/en/posts/phan-tich-trade-off-nhu-senior)).
 
+::::deep[Principles and trade-off pairs]
 | Trade-off pair | Example |
 | --- | --- |
 | Consistency vs availability | CAP: during a partition, return an error or stale data |
@@ -144,17 +146,22 @@ Foundational principles:
 | Complexity vs flexibility | Microservices are flexible but hard to operate |
 | Development speed vs quality | Ship fast with tech debt, or slow and solid |
 
-Many trade-offs aren't choices but can be **resolved** by separating a coupling in time, in space, or between parts and whole. That has its own post: [analysing trade-offs like a senior](/en/posts/phan-tich-trade-off-nhu-senior).
+- A coupling can be separated in time, in space, or between parts and whole.
+- **Trade-offs:** no option wins on every axis. Most design decisions pick one side of a few familiar pairs like those above.
+- **KISS:** keep it simple, don't make people think. It goes with avoiding premature optimization and over-engineering.
+- **SOLID** and **80/20** apply at system level too.
+- **Understand how existing solutions work** before using them; compare a technology's limits with your needs.
+::::
 
 ## 2. CAP and PACELC, stated correctly
 
-**Key idea:** in a distributed system, network partitions will happen, so CAP really asks: **during a partition, do you return an error (keep C) or return possibly stale data (keep A)?** PACELC adds: with no partition, you still choose between low latency and consistency.
+**Key idea:** partitions will happen, so CAP asks: at that moment, **return an error (keep C) or possibly stale data (keep A)**.
 
-CAP is often stated as "at most two of three", which invites the misreading that you can "pick CA". The three letters:
-
-- **C (consistency):** every read sees the latest write, as if there were a single copy (linearizability).
-- **A (availability):** every request to a live node gets a non-error response.
-- **P (partition tolerance):** the system keeps working when the network between nodes drops messages or splits.
+| Letter | Meaning |
+| --- | --- |
+| C (consistency) | Reads always see the latest write (linearizability) |
+| A (availability) | A live node always gives a non-error response |
+| P (partition tolerance) | Keeps working when the network between nodes splits or drops messages |
 
 ```mermaid
 flowchart TD
@@ -166,27 +173,29 @@ flowchart TD
   E -->|C| G[Wait for replicas to confirm, slower]
 ```
 
-Real examples:
-
 | System | During a partition | Normal operation |
 | --- | --- | --- |
-| PostgreSQL primary + synchronous replica (`synchronous_commit = on` with a sync standby) | PC: the primary waits, writes hang if the standby is gone | EC: every commit waits for the standby |
+| PostgreSQL + sync standby (`synchronous_commit = on`) | PC: writes hang if the standby is gone | EC: every commit waits for the standby |
 | PostgreSQL/MySQL async replicas (the default) | Failover may lose the last few transactions | EL: replica reads may be stale |
-| Cassandra, DynamoDB | PA: keep accepting writes, reconcile later | EL by default, tunable with quorums |
-| Redis Sentinel | Async replication: failover may lose writes | EL |
+| Cassandra, DynamoDB | PA: keep accepting writes, reconcile later | EL, tunable with quorums |
+| Redis Sentinel | Failover may lose writes | EL |
 
 :::pitfall[There is no "CA" distributed system]{level=mid}
-A database on **one machine** has no partitions between nodes, so "CA" only describes non-distributed systems. As soon as you have two or more nodes, the network between them will fail at some point and you must pick C or A for that moment. Saying "my system is CA" in an interview usually gets challenged right away.
+Only a **single-machine** system is "CA". With two or more nodes, the network between them will fail at some point and you must pick C or A.
 :::
 
 :::til[The C in CAP is not the C in ACID]{level=mid}
-- **ACID's C:** a transaction moves the database from one valid state to another without breaking constraints (foreign keys, `CHECK`, non-negative balance). It's about **one** database and mostly defined by the application.
-- **CAP's C:** every replica returns the same latest value. It's about **many copies** of the data.
+- **ACID:** no broken constraints (foreign keys, `CHECK`, non-negative balance) within **one** database.
+- **CAP:** every replica returns the same latest value.
 
-A system can satisfy ACID's C on the primary and still violate CAP's C when reading from a lagging replica.
+The primary can satisfy ACID's C while a lagging replica violates CAP's C.
 :::
 
 ::::deep[Consistency levels and quorums]
+As if there were a single copy: that is C (linearizability). With no partition, PACELC still makes you choose latency or consistency. Saying "my system is CA" in an interview usually gets challenged right away, since a single machine has no partitions between nodes. CAP's C is about many copies of the data.
+
+CAP is often stated as "at most two of three", which invites the misreading that you can "pick CA". ACID's C means a transaction moves the database from one valid state to another, mostly as defined by the application. Synchronous PostgreSQL: the primary waits for a sync standby. Redis Sentinel replicates asynchronously, so failover may lose writes.
+
 Between "strong" and "eventual" there are several levels, strongest first:
 
 - **Linearizable:** reads always see the latest write in real time. The most expensive.
@@ -201,48 +210,56 @@ Between "strong" and "eventual" there are several levels, strongest first:
 
 ## 3. Scalability: four levers
 
-**Key idea:** a system scales well when adding resources raises capacity roughly in proportion. Four levers: use resources efficiently, keep services stateless, separate (data, business, operations), and watch the shared infrastructure.
+**Key idea:** adding resources raises capacity roughly in proportion.
 
 | Lever | What to do |
 | --- | --- |
-| Use resources efficiently | CPU: limit context switches. RAM: choose suitable data structures. Disk: compress, prefer sequential writes |
-| Stateless | Don't keep sessions in an instance's RAM, so adding instances behind a load balancer just works |
-| Separate the storage layer | Vertically: a database per service. Horizontally: partitioning, sharding |
-| Separate the business layer | By domain (microservices, DDD); by importance (scale the core first, degrade the rest); by request source (external/internal, web/mobile) |
-| Separate by operation | Write to the primary, read from replicas; cache to offload the database |
-| Shared infrastructure | Database, load balancer, network bandwidth, third-party systems, cache: any of them can become the ceiling |
+| Use resources efficiently | Few context switches, suitable data structures, compression, sequential writes |
+| Stateless | No sessions in RAM: just add instances |
+| Separate storage | A database per service; sharding |
+| Separate business logic | By domain, importance, request source |
+| Separate by operation | Write to primary, read from replicas, cache |
+| Shared infrastructure | Database, LB, bandwidth, third parties can all become the bottleneck |
 
 :::tradeoff[Scale up or scale out]{level=mid}
-- **Scale up (vertical):** buy a bigger machine. No code changes, no distributed problems. But there's a hardware ceiling, price grows faster than linearly, and it's still a single point of failure.
-- **Scale out (horizontal):** add machines. Practically no ceiling and better fault tolerance, but it needs statelessness, load balancing, and for data, sharding and distributed transactions.
+- **Scale up:** bigger machine, no code changes; but there's a ceiling, price grows faster than linearly, and it's still a single point of failure.
+- **Scale out:** more machines, better fault tolerance; needs statelessness, and for data, sharding and distributed transactions.
 
-A sensible order: scale out the stateless application tier first (cheap), scale up the database to a reasonable size, add replicas and caching, and only then shard.
+Order: scale out the stateless app tier → scale up the database → replicas and caching → sharding.
 :::
+
+::::deep[Splitting business logic and scaling order]
+- Split the business layer by domain (microservices, DDD); by importance (scale the core first, degrade the rest); by request source (external/internal, web/mobile).
+- Split storage vertically (a database per service) and horizontally (partitioning, sharding). Resources: CPU limit context switches, RAM choose suitable data structures, disk compress and prefer sequential writes. Stateless means adding instances behind a load balancer just works; the cache is shared infrastructure too, and offloads the database.
+- Scale up (vertical) has no distributed problems; scale out (horizontal) has practically no ceiling and needs load balancing.
+- Scale out the app tier first because it's cheap; scale up the database to a reasonable size; shard last.
+::::
 
 ## 4. Performance: measure, find the bottleneck, then optimize
 
-**Key idea:** set goals with throughput and **p99** (e.g. ≥ 10K QPS, p99 < 250 ms), find the bottleneck with measurements, decide whether the load is CPU- or I/O-bound, fix that spot, then measure again. Optimization is a loop, not a step.
+**Key idea:** numeric goals (e.g. ≥ 10K QPS, p99 < 250 ms), find the bottleneck, fix that spot, measure again.
 
-- **Throughput:** RPS, QPS, TPS, Mbps.
-- **Latency:** use **p99** (99% of requests are faster than this). Max is for reference only because one unlucky request skews it; the average hides the slow tail. Checking a p99 target with a load test that fails when it misses the SLO, without the tool under-reporting p99 (coordinated omission), is covered in [Performance testing](/en/posts/performance-test-load-stress-soak).
+Throughput is RPS, QPS, TPS, Mbps; latency uses **p99** (99% of requests are faster than this), because the average hides the slow tail.
 
 | | CPU-bound | I/O-bound |
 | --- | --- | --- |
-| Symptoms | CPU near 100%, little waiting | Low CPU, threads mostly waiting on disk or network |
-| Locate it | Profilers: `perf`, async-profiler, eBPF | `iostat`, `vmstat`, APM (New Relic, Datadog), tracing |
-| Optimize | Better data structures and algorithms; less work on the critical path (move it to async processing) | Fewer I/O calls (batching, no N+1); optimize the callee (indexes); non-blocking I/O |
+| Symptoms | CPU near 100% | Low CPU, threads waiting on disk, network |
+| Locate it | `perf`, async-profiler, eBPF | `iostat`, `vmstat`, APM, tracing |
+| Optimize | Algorithms, data structures | Batching, no N+1, indexes, non-blocking |
 | Thread pool | ≈ cores (+1) | ≈ cores × (1 + wait time ÷ compute time) |
 
-At the communication layer: non-blocking, batching, compression, a compact serialization format, and a suitable network I/O model (the [synchronous communication](/en/posts/giao-tiep-dong-bo-rest-grpc-http2) post).
-
-Four bottleneck groups to check: **CPU** (context switches, I/O wait), **memory** (size, swapping), **disk** (IOPS depend on hardware, sequential writes are far faster than random, fragmentation), **network** (bandwidth, I/O model). How to measure each is in the [I/O model](/en/posts/io-model-epoll-va-file-descriptor) post.
-
 :::pitfall["Sequential is always faster than concurrent" only holds for pure CPU work]{level=mid}
-You often hear: on one core, running A then B is always faster than interleaving them, because interleaving costs context switches. True when A and B **only use CPU**. If A waits 45 ms on the database out of every 50 ms, running sequentially leaves the CPU idle 90% of the time; interleaving lets B use the CPU while A waits, and the total time is much shorter. The right lesson: **threads for CPU-bound work shouldn't exceed the core count**, while I/O-bound work needs concurrency.
+If A waits 45 ms on the database out of every 50 ms, running sequentially leaves the CPU idle 90% of the time; interleaving lets B use the CPU while A waits. CPU-bound work: **threads shouldn't exceed the core count**; I/O-bound work needs concurrency.
 :::
 
-::::deep[Why p99, and how tail latency multiplies under fan-out]
-A user request often calls many services or shards in parallel and waits for the slowest. If each call has a 1% chance of being slow (beyond p99), a request that makes 100 calls is slow with probability 1 − 0.99¹⁰⁰ ≈ **63%**. Each component's tail becomes the whole system's body.
+::::deep[Bottlenecks, the communication layer and tail latency]
+- The original argument: on one core, running A then B is always faster than interleaving because interleaving costs context switches; true only when A and B only use CPU. CPU-bound: CPU near 100%, little waiting; locate with profilers; non-blocking I/O for I/O-bound load.
+- Check a p99 target with a load test that fails when it misses the SLO, without the tool under-reporting p99 (coordinated omission): see [Performance testing](/en/posts/performance-test-load-stress-soak). Max is for reference only because one unlucky request skews it.
+- Common APMs: New Relic, Datadog. Less work on the critical path means moving it to async processing; optimization is a loop, not a step; I/O tuning includes optimizing the callee (indexes).
+- Communication layer: non-blocking, batching, compression, a compact serialization format, a suitable network I/O model (the [synchronous communication](/en/posts/giao-tiep-dong-bo-rest-grpc-http2) post).
+- Four bottleneck groups: **CPU** (context switches, I/O wait), **memory** (size, swapping), **disk** (IOPS depend on hardware, sequential writes are far faster than random, fragmentation), **network** (bandwidth, I/O model). How to measure each: the [I/O model](/en/posts/io-model-epoll-va-file-descriptor) post.
+
+**Why p99, and how tail latency multiplies under fan-out.** A user request often calls many services or shards in parallel and waits for the slowest. If each call has a 1% chance of being slow (beyond p99), a request that makes 100 calls is slow with probability 1 − 0.99¹⁰⁰ ≈ **63%**. Each component's tail becomes the whole system's body.
 
 Ways to shrink the tail:
 
@@ -254,18 +271,18 @@ Ways to shrink the tail:
 
 ## 5. Availability: design for failure
 
-**Key idea:** availability = MTBF / (MTBF + MTTR), where MTBF is the mean time between failures and MTTR the mean time to recover. Everything fails, so design for failure: have redundancy, detect fast, switch fast, and sacrifice the extras to protect the core.
+**Key idea:** everything fails: redundancy, fast detection, fast switchover, sacrifice the extras to protect the core.
 
-Example: a service fails on average every 30 days and takes 1 hour to recover → 720 / 721 ≈ 99.86%. Cut MTTR to 5 minutes with automatic failover → ≈ 99.99%. Reducing MTTR is usually much cheaper than making hardware fail less.
+MTBF: time between failures; MTTR: time to recover. Failing every 30 days with 1 hour to recover → 720 / 721 ≈ 99.86%; automatic failover in 5 minutes → ≈ 99.99%.
 
 | Group | Mechanism | Example |
 | --- | --- | --- |
-| Redundancy, switchover | Leader election via a consensus protocol | Raft (etcd, Kafka KRaft), Paxos (older and harder) |
-| | Promote a standby | Redis Sentinel, Patroni for PostgreSQL |
-| Protection under failure | Timeouts, service degradation, rate limiting | See [timeouts, retries, circuit breakers](/en/posts/timeout-retry-va-circuit-breaker) |
-| Failure detection | Heartbeats, health checks | The load balancer drops nodes that don't answer |
-| Operations | Canary, blue-green releases | Send the new version 1–5% of traffic first |
-| | Chaos engineering | Kill nodes on purpose to prove failover works |
+| Redundancy | Leader election, consensus | Raft (etcd, Kafka KRaft), Paxos |
+| | Promote a standby | Redis Sentinel, Patroni |
+| Protection | Timeouts, degradation, rate limiting | [timeouts, retries, circuit breakers](/en/posts/timeout-retry-va-circuit-breaker) |
+| Detection | Heartbeats, health checks | LB drops dead nodes |
+| Operations | Canary, blue-green | 1–5% of traffic first |
+| | Chaos engineering | Kill nodes on purpose |
 
 ```mermaid
 flowchart LR
@@ -276,12 +293,17 @@ flowchart LR
 ```
 
 :::tradeoff[Redundancy costs money, and "sacrifice a pawn to save the rook"]{level=senior}
-Redundancy means paying for machines that wait: two availability zones nearly double the cost, and multiple regions add consistency problems on top. The rest fits in a chess saying: **sacrifice a pawn to save the rook**. Under overload, switch off recommendations, reviews and viewing history to keep ordering and payment alive. Decide in advance which features are the "pawns" and give them a switch (feature flag), instead of debating it mid-incident.
+Redundancy means paying for machines that wait: two availability zones nearly double the cost. Under overload, **sacrifice a pawn to save the rook**: switch off recommendations, reviews and viewing history to keep ordering and payment alive, via feature flags chosen in advance.
 :::
 
-The availability of a dependency chain **multiplies**: gateway 99.95%, service 99.9%, database 99.95% in series → 0.9995 × 0.999 × 0.9995 ≈ 99.8%. Two independent 99.9% copies in parallel → 1 − 0.001² = 99.9999%. That's why every synchronous dependency you add is an availability debt.
+A chain in series **multiplies**: 0.9995 × 0.999 × 0.9995 ≈ 99.8%. Two 99.9% copies in parallel: 1 − 0.001² = 99.9999%. Every synchronous dependency is an availability debt.
 
-::::deep[SLI, SLO, SLA and error budgets]
+::::deep[Availability details, SLI, SLO, SLA and error budgets]
+- Reducing MTTR is usually much cheaper than making hardware fail less.
+- Full mechanisms: leader election via a consensus protocol; promoting a standby (Patroni for PostgreSQL); the load balancer drops nodes that don't answer; canary sends the new version 1–5% of traffic first. Paxos is older and harder than Raft. Chaos engineering kills nodes on purpose to prove failover works.
+- Recommendations are a typical "pawn"; a feature flag is the switch that turns it off. Multiple regions add consistency problems on top. Decide the "pawns" in advance instead of debating it mid-incident; the saying comes from chess.
+- The chain above: gateway 99.95%, service 99.9%, database 99.95% in series; the parallel copies must be independent.
+
 - **SLI** (service level indicator): a measured number. For example, the fraction of requests that return no 5xx and finish under 300 ms.
 - **SLO** (objective): the internal target for an SLI. For example, 99.9% of requests over 30 days meet the SLI.
 - **SLA** (agreement): a commitment to customers, with penalties. Always looser than the SLO (e.g. SLA 99.5% when the SLO is 99.9%) to leave a buffer.
@@ -293,9 +315,15 @@ Alerting on **burn rate** (how fast the budget is spent) beats instantaneous thr
 
 ## 6. Choosing technology
 
-**Key idea:** prefer "boring", proven technology the team already knows, with a large community and active development. Each team has only a few "innovation tokens"; don't spend them where they make no difference.
+**Key idea:** prefer "boring", proven technology the team already knows; each team has only a few "innovation tokens".
 
-Old technology has many "known unknowns" (documented bugs with workarounds) and few "unknown unknowns". New technology is the opposite. To check whether a project is alive: commit and release frequency, number of contributors, whether issues get answers (sites like Open Hub aggregate this). The deeper analysis is in [analysing trade-offs like a senior](/en/posts/phan-tich-trade-off-nhu-senior).
+Old technology has many "known unknowns" (documented bugs with workarounds) and few "unknown unknowns". To check a project is alive: commit and release frequency, number of contributors (sites like Open Hub aggregate this).
+
+::::deep[Checking that a technology is alive]
+- Pick technology with a large community and active development; don't spend "innovation tokens" where they make no difference.
+- New technology is the opposite: few "known unknowns", many "unknown unknowns".
+- One more signal: whether issues get answers.
+::::
 
 ## Exercises
 
@@ -329,11 +357,12 @@ One system often makes all three choices at once: CAP is decided **per kind of d
 
 ## Remember
 
-- State CAP correctly: during a partition choose C or A, and explain the "ELC" half of PACELC.
-- Tell the C in CAP from the C in ACID.
-- List the four scalability levers and the order in which a system scales from small to large.
-- Know why p99 is used, and how tuning differs for CPU-bound and I/O-bound load.
-- Compute availability from MTBF/MTTR, and for a chain of services in series or in parallel.
+- [ ] State CAP correctly (during a partition choose C or A) and explain the "ELC" half of PACELC.
+- [ ] Tell the C in CAP from the C in ACID.
+- [ ] List the four scalability levers and the order a system scales from small to large.
+- [ ] Explain why p99 is used, and how tuning differs for CPU-bound and I/O-bound load.
+- [ ] Compute availability from MTBF/MTTR, for chains in series and in parallel.
+- [ ] Know in advance which extra features can be switched off under overload.
 
 ## Useful phrases for interviews
 

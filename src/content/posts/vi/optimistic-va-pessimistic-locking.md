@@ -11,18 +11,18 @@ tags: [optimistic-locking, pessimistic-locking, conditional-update, fencing-toke
 
 > Cụm bài **Transaction và locking chuyên sâu**: [1. Transaction từ bên trong](/posts/transaction-ben-trong-mvcc-undo-log) · [2. Transaction gây hại](/posts/transaction-gay-hai-va-cach-tim) · [3. Lock trong InnoDB](/posts/innodb-lock-va-data-locks) · **4. Optimistic, pessimistic và bài đặt vé**
 
-Khi nhiều request cùng sửa một dòng, nên khoá trước (pessimistic), phát hiện xung đột lúc ghi (optimistic), gộp kiểm tra vào câu ghi (conditional update), hay xếp hàng bằng distributed lock? Bài này đo cả bốn trên chuyến bay 100 ghế với 400 request đồng thời, để bạn chọn đúng cơ chế theo số liệu chứ không theo cảm tính. Nên đọc trước [phần 3](/posts/innodb-lock-va-data-locks) (lock và contention) và bài [transaction, isolation level và locking](/posts/transaction-isolation-locking) (retry đúng cách).
+Khi nhiều request cùng sửa một dòng, nên khoá trước (pessimistic), phát hiện xung đột lúc ghi (optimistic), gộp kiểm tra vào câu ghi (conditional update), hay xếp hàng bằng distributed lock? Bài này đo cả bốn trên chuyến bay 100 ghế, 400 request đồng thời. Nên đọc trước [phần 3](/posts/innodb-lock-va-data-locks) và bài [transaction, isolation level và locking](/posts/transaction-isolation-locking) (retry).
 
 :::summary
-- Pessimistic: khoá trước, người sau **chờ**. Optimistic: kiểm `version` lúc ghi, người sau **thất bại** và thử lại.
-- Chọn theo mức contention (tranh chấp): thấp thì optimistic, dòng nóng thì pessimistic hoặc conditional update.
-- Với bộ đếm (số ghế còn), `UPDATE ... WHERE available_seats > 0` là mặc định: đúng và nhanh nhất (203 ms, 0 retry).
+- Pessimistic: khoá trước, người sau **chờ**. Optimistic: kiểm `version` lúc ghi, người sau **thất bại**, thử lại.
+- Chọn theo contention (tranh chấp): thấp thì optimistic, dòng nóng thì pessimistic hoặc conditional update.
+- Bộ đếm ghế: `UPDATE ... WHERE available_seats > 0` là mặc định, đúng và nhanh nhất (203 ms, 0 retry).
 - Bẫy số 1: optimistic trên dòng nóng sinh retry storm, 176/400 khách bị từ chối **khi vẫn còn ghế**.
-- Distributed lock có TTL nên có lúc hết hạn giữa chừng; luôn kèm `version` làm fencing token ở database (không có: bán 311 vé cho 100 ghế).
+- Distributed lock có TTL, có lúc hết hạn giữa chừng: luôn kèm `version` làm fencing token (không có: 311 vé cho 100 ghế).
 - `synchronized` chỉ khoá trong một JVM; dữ liệu trong database phải khoá ở database.
-- Chống deadlock bằng khoá theo thứ tự cố định (id nhỏ trước), không phải bằng "trừ trước, cộng sau".
+- Chống deadlock bằng khoá theo thứ tự cố định (id nhỏ trước), không phải "trừ trước, cộng sau".
 
-**Hình dung:** pessimistic là xếp hàng trước quầy, optimistic là ai cũng chạy tới quầy và người đến sau bị bảo "quay lại từ đầu", conditional update là quầy tự động chỉ nhả vé khi còn vé.
+**Hình dung:** pessimistic là xếp hàng trước quầy; optimistic là ai cũng chạy tới quầy, người đến sau bị bảo "làm lại"; conditional update là máy chỉ nhả vé khi còn vé.
 :::
 
 **Sơ đồ tóm tắt:**
@@ -138,10 +138,7 @@ Cho PUT chạy khi client không gửi `If-Match`: A, B đều `200`, DB còn `2
 
 ## 1. Pessimistic và optimistic locking
 
-**Ý chính:** pessimistic khoá trước khi làm nên người sau phải chờ; optimistic không khoá lúc đọc, chỉ kiểm tra lúc ghi xem có ai sửa trước chưa, nên người sau thất bại và thử lại.
-
-- **Pessimistic** ("bi quan", giả định sẽ có xung đột): `SELECT ... FOR UPDATE`/`FOR SHARE` trong database, `synchronized` hay `ReentrantLock` trong Java.
-- **Optimistic** ("lạc quan", giả định hiếm xung đột): compare-and-swap (so sánh rồi mới đổi) trên cột `version`.
+**Ý chính:** pessimistic ("bi quan") khoá trước nên người sau chờ; optimistic ("lạc quan") chỉ kiểm tra lúc ghi nên người sau thất bại và thử lại.
 
 ```sql
 SELECT available_seats, version FROM flight WHERE id = 1;          -- 100, version 7
@@ -149,25 +146,26 @@ UPDATE flight SET available_seats = 99, version = version + 1
 WHERE id = 1 AND version = 7;                                      -- 1 dòng: thắng; 0 dòng: có người sửa trước
 ```
 
-Với JPA chỉ cần field `@Version`. Hibernate tự thêm `AND version = ?` vào `UPDATE` và ném `OptimisticLockException` khi 0 dòng bị ảnh hưởng (Spring dịch thành `ObjectOptimisticLockingFailureException`).
+JPA: field `@Version`; Hibernate thêm `AND version = ?`, 0 dòng thì ném `OptimisticLockException` (Spring: `ObjectOptimisticLockingFailureException`).
 
 :::tradeoff[Optimistic hay pessimistic: chọn theo mức contention, không theo sở thích]{level=senior}
 | | Pessimistic (`FOR UPDATE`) | Optimistic (`version`) |
 | --- | --- | --- |
+| Công cụ | `SELECT ... FOR UPDATE`/`FOR SHARE`, `synchronized`, `ReentrantLock` | Compare-and-swap (so sánh rồi mới đổi) trên `version` |
 | Khi xung đột | Người sau **chờ** | Người sau **thất bại**, đọc lại và thử lại |
 | Hợp với | Contention cao, thử lại tốn kém | Contention thấp, đọc nhiều ghi ít |
 | Chi phí khi không xung đột | Vẫn trả giá giữ lock | Gần như bằng 0 |
-| Giữ qua nhiều request HTTP | Không (lock chết theo transaction) | Có (gửi `version` cho client, như ETag) |
-| Rủi ro | Deadlock, pool cạn khi giữ lock lâu | Retry storm, từ chối oan dù còn hàng |
+| Qua nhiều request HTTP | Không (lock chết theo transaction) | Có (gửi `version` như ETag) |
+| Rủi ro | Deadlock, cạn pool | Retry storm, từ chối oan |
 
-Trên bài đặt vé, dòng `flight` là dòng nóng: optimistic tốn 1.028 lần retry và 176/400 request bỏ cuộc sau 5 lần thử; pessimistic không retry lần nào. Với bộ đếm, tốt nhất lại là câu `UPDATE` có điều kiện.
+Dòng nóng `flight`: optimistic tốn 1.028 retry, 176/400 bỏ cuộc sau 5 lần thử; pessimistic 0 retry.
 :::
 
 :::pitfall[Optimistic locking không có nghĩa là không có lock và không bao giờ deadlock]{level=senior}
-`UPDATE ... WHERE version = ?` vẫn lấy X lock (khoá ghi) trên dòng tới khi commit. "Không khoá" chỉ đúng ở giai đoạn đọc và suy nghĩ. Nếu hai request cập nhật **nhiều** dòng có version (hai chặng nối chuyến) theo thứ tự khác nhau, deadlock vẫn xảy ra; quy tắc khoá theo thứ tự cố định vẫn áp dụng.
+`UPDATE ... WHERE version = ?` vẫn giữ X lock (khoá ghi) trên dòng tới commit. Cập nhật **nhiều** dòng có version theo thứ tự khác nhau (hai chặng nối chuyến) vẫn deadlock.
 :::
 
-::::deep[Vì sao không dùng timestamp làm version]
+::::deep[Timestamp làm version và lock lúc ghi]
 :::pitfall[Dùng timestamp thay version cho optimistic locking dễ bỏ lọt xung đột]{level=mid}
 Timestamp không được khuyến khích làm version, vì:
 
@@ -176,24 +174,38 @@ Timestamp không được khuyến khích làm version, vì:
 
 Số nguyên `version` tăng dần không có các vấn đề đó. Timestamp chỉ tạm chấp nhận khi database tự gán với độ chính xác micro giây.
 :::
+
+- "Không khoá" của optimistic chỉ đúng ở giai đoạn đọc và suy nghĩ; quy tắc khoá theo thứ tự cố định vẫn áp dụng.
+- Trên bài đặt vé, tốt nhất cho bộ đếm lại là câu `UPDATE` có điều kiện.
+- **Lock database khác lock của ngôn ngữ:** `synchronized` chỉ khoá trong một JVM; hai instance sau load balancer là hai lock độc lập, race condition quay lại.
+- Pessimistic giả định sẽ có xung đột, optimistic giả định hiếm xung đột. Rủi ro đầy đủ: pessimistic cạn pool khi giữ lock lâu; optimistic từ chối oan dù còn hàng.
 ::::
 
-Cũng cần nhớ: **lock của database khác lock của ngôn ngữ lập trình**. `synchronized` chỉ có tác dụng trong một JVM; hai instance sau load balancer là hai lock độc lập, race condition quay lại.
+## 2. Các best practice
 
-## 2. Các best practice, giải thích từng ý
+**Ý chính:** khoá ít, ngắn, qua khoá chính; có distributed lock vẫn giữ `version` ở database làm lớp chặn cuối.
 
-**Ý chính:** khoá ít nhất, ngắn nhất, qua khoá chính; dùng optimistic khi ít tranh chấp; khi có distributed lock thì vẫn giữ `version` ở database làm lớp chặn cuối.
-
-- **Trừ trước, cộng sau.** Trong chuyển tiền, bước trừ có điều kiện (`amount >= x`) chạy đầu: không đủ tiền thì dừng trước khi chạm tài khoản nhận, ít lock bị giữ vô ích, và tiền không "xuất hiện" ở B trước khi rời A.
-- **Khoá qua khoá chính.** [Phần 3](/posts/innodb-lock-va-data-locks) đo được: so sánh bằng trên khoá chính chỉ tạo một record lock ở cả RR và RC.
-- **Tránh `UPDATE` lọc bằng index phụ không unique.** Nó tạo hai bộ khoá và gap lock (khoá cả khoảng trống giữa các giá trị, [phần 3](/posts/innodb-lock-va-data-locks)). Cách hay dùng: tìm khoá chính bằng `SELECT` thường, rồi `UPDATE ... WHERE id IN (...)` và **lặp lại điều kiện nghiệp vụ** trong `WHERE`, vì dữ liệu có thể đổi giữa hai bước. Đây là tối ưu cho bảng nóng, không phải luật cấm.
-- **Kiểm tra lock thật.** Trước khi đưa câu lệnh vào luồng nóng, chạy nó trong transaction và đọc `data_locks`.
-- **Ưu tiên optimistic** khi contention thấp (sửa hồ sơ, sửa đơn chưa thanh toán).
-- **Kết hợp distributed lock + optimistic.** Lock (ví dụ Redis) xếp hàng request **trước** khi chạm database và bảo vệ cả việc ngoài DB. Nó có thể hết hạn giữa chừng (GC pause, TTL ngắn, mạng chậm), nên `version` làm **fencing token**: chặn lần ghi của người đã mất lock. Bài tập đo đúng kịch bản này; bài [review distributed lock bằng Redis](/posts/redis-distributed-lock-review) phân tích cách cài Redis lock.
+| Best practice | Vì sao |
+| --- | --- |
+| Trừ trước, cộng sau | Trừ có điều kiện (`amount >= x`) trước; thiếu tiền thì dừng trước khi chạm tài khoản nhận |
+| Khoá qua khoá chính | Chỉ một record lock ở cả RR và RC ([phần 3](/posts/innodb-lock-va-data-locks)) |
+| Tránh `UPDATE` lọc bằng index phụ không unique | Hai bộ khoá và gap lock; `SELECT` lấy id rồi `UPDATE ... WHERE id IN (...)` |
+| Kiểm tra lock thật | Chạy trong transaction, đọc `data_locks` |
+| Ưu tiên optimistic | Khi ít tranh chấp (sửa hồ sơ, đơn chưa thanh toán) |
+| Distributed lock + optimistic | Lock xếp hàng trước DB; `version` là **fencing token** chặn người mất lock |
 
 :::pitfall["Trừ trước, cộng sau" không chống được deadlock]{level=senior}
-Hai lệnh ngược chiều A→B và B→A cùng "trừ trước": T1 khoá A, T2 khoá B, rồi T1 xin B, T2 xin A. Vòng chờ, InnoDB rollback một bên với lỗi 1213. Thứ chống deadlock là **khoá theo thứ tự cố định** (id nhỏ trước, bất kể chiều chuyển), phá điều kiện "chờ vòng tròn". "Trừ trước" là quy tắc về nghiệp vụ và lượng lock bị giữ, không phải về thứ tự lock.
+A→B và B→A cùng "trừ trước": T1 khoá A, T2 khoá B, rồi xin chéo; InnoDB rollback một bên (lỗi 1213). Cách chữa: **khoá theo thứ tự cố định** (id nhỏ trước, bất kể chiều chuyển).
 :::
+
+::::deep[Chi tiết từng best practice]
+- **Trừ trước:** ít lock bị giữ vô ích, và tiền không "xuất hiện" ở B trước khi rời A. Đây là quy tắc về nghiệp vụ và lượng lock bị giữ, không phải về thứ tự lock.
+- **Khoá theo thứ tự cố định** phá điều kiện "chờ vòng tròn": T1 xin B, T2 xin A thành vòng chờ.
+- **Index phụ không unique:** gap lock khoá cả khoảng trống giữa các giá trị ([phần 3](/posts/innodb-lock-va-data-locks)). Khi tách `SELECT` rồi `UPDATE`, phải **lặp lại điều kiện nghiệp vụ** trong `WHERE`, vì dữ liệu có thể đổi giữa hai bước. Đây là tối ưu cho bảng nóng, không phải luật cấm.
+- **Khoá qua khoá chính:** [phần 3](/posts/innodb-lock-va-data-locks) đo với điều kiện so sánh bằng trên khoá chính.
+- **Kiểm tra lock** trước khi đưa câu lệnh vào luồng nóng.
+- **Distributed lock** (ví dụ Redis) bảo vệ cả việc ngoài DB, nhưng có thể hết hạn giữa chừng (GC pause, TTL ngắn, mạng chậm). Bài tập đo đúng kịch bản này; bài [review distributed lock bằng Redis](/posts/redis-distributed-lock-review) phân tích cách cài Redis lock.
+::::
 
 ## Bài tập
 
@@ -201,7 +213,7 @@ Hai lệnh ngược chiều A→B và B→A cùng "trừ trước": T1 khoá A, 
 
 **Đề:** cài chức năng đặt vé gồm hai bước: tạo booking và giảm số ghế còn lại. Bản cơ bản dùng pessimistic locking trong database; bản nâng cao kết hợp optimistic locking (version) với distributed lock.
 
-**Thiết lập:** 7 chiến lược trên cùng harness: chuyến bay 100 ghế, 400 request đặt 1 ghế, 32 thread, mỗi thread một connection; MySQL 8.4.11 và Redis 7 trong Docker, Java 21 + JDBC. Bất biến kiểm tra cuối: `số booking + ghế còn lại = 100` và `ghế còn lại >= 0`.
+**Thiết lập:** 7 chiến lược trên cùng harness: chuyến bay 100 ghế, 400 request đặt 1 ghế, 32 thread, mỗi thread một connection; MySQL 8.4.11 và Redis 7 trong Docker, Java 21 + JDBC. Bất biến: `số booking + ghế còn lại = 100` và `ghế còn lại >= 0`.
 
 Kết quả một lần chạy (số dao động giữa các lần, xu hướng ổn định):
 
@@ -293,15 +305,24 @@ Phân tích từng dòng:
 ::::
 
 :::tradeoff[Đặt vé: chọn cơ chế nào cho bộ đếm ghế]{level=senior}
-- **Bộ đếm một dòng (số ghế còn):** conditional `UPDATE ... WHERE available_seats > 0` là mặc định: đúng, nhanh nhất, không retry. Dùng pessimistic `FOR UPDATE` khi cần đọc nhiều thứ rồi mới quyết định trong cùng transaction.
-- **Optimistic version:** cho thao tác ít tranh chấp (sửa thông tin hành khách, đổi ghế trong booking của mình), hoặc khi phải giữ "phiên bản" qua nhiều request HTTP. Trên dòng nóng nó sinh retry storm và từ chối oan.
-- **Distributed lock:** khi đoạn cần độc quyền vượt ra ngoài database. Luôn kèm fencing token (version) ở nơi ghi cuối, vì lock có TTL thì sẽ có lúc hết hạn giữa chừng.
-- Khi một chuyến chịu tải vượt sức của một dòng nóng, đổi mô hình (mỗi ghế một dòng, giữ chỗ trước trên Redis, hàng đợi ảo) chứ không đổi kiểu lock. Bài [đặt vé máy bay: giữ ghế khi nhiều người cùng đặt](/posts/dat-ve-may-bay-giu-ghe-dong-thoi) đi sâu phần này.
+| Trường hợp | Chọn |
+| --- | --- |
+| Bộ đếm một dòng | Conditional `UPDATE ... WHERE available_seats > 0`; `FOR UPDATE` khi cần đọc nhiều thứ rồi mới quyết định |
+| Ít tranh chấp, hoặc qua nhiều request HTTP | Optimistic version |
+| Việc độc quyền vượt ra ngoài DB | Distributed lock + fencing token (version) |
+| Vượt sức một dòng nóng | Đổi mô hình, không đổi kiểu lock ([giữ ghế khi nhiều người cùng đặt](/posts/dat-ve-may-bay-giu-ghe-dong-thoi)) |
 :::
 
-Cùng conditional update ấy chống bán quá tồn kho trong [bài giỏ hàng và đặt hàng](/posts/gio-hang-va-dat-hang-spring): `UPDATE ... WHERE stock >= :qty` chạy trong cùng transaction tạo đơn, hết hàng thì rollback cả đơn.
+::::deep[Chọn cơ chế cho bộ đếm ghế]
+- Conditional update cho bộ đếm: đúng, nhanh nhất, không retry.
+- Optimistic hợp với sửa thông tin hành khách, đổi ghế trong booking của mình, hoặc khi phải giữ "phiên bản" qua nhiều request HTTP. Trên dòng nóng nó sinh retry storm và từ chối oan.
+- Distributed lock: fencing token đặt ở nơi ghi cuối, vì lock có TTL thì sẽ có lúc hết hạn giữa chừng.
+- Đổi mô hình khi một chuyến chịu tải vượt sức một dòng nóng: mỗi ghế một dòng, giữ chỗ trước trên Redis, hàng đợi ảo. Bài [đặt vé máy bay: giữ ghế khi nhiều người cùng đặt](/posts/dat-ve-may-bay-giu-ghe-dong-thoi) đi sâu phần này.
+- Cùng conditional update chống bán quá tồn kho trong [bài giỏ hàng và đặt hàng](/posts/gio-hang-va-dat-hang-spring): `UPDATE ... WHERE stock >= :qty` chạy trong cùng transaction tạo đơn, hết hàng thì rollback cả đơn.
+- Retry: xem mục retry của bài [transaction và locking](/posts/transaction-isolation-locking).
+::::
 
-Retry cho optimistic phải bọc **ngoài** transaction (vòng lặp gọi `TransactionTemplate`, hoặc `@Retryable` trên một bean khác bọc method `@Transactional`), như bài [transaction và locking](/posts/transaction-isolation-locking) mục retry đã giải thích.
+Retry cho optimistic bọc **ngoài** transaction (`TransactionTemplate` trong vòng lặp, hoặc `@Retryable` trên bean khác bọc method `@Transactional`).
 
 ::::deep[Bản Spring Boot 3 của pessimistic và conditional update]
 Viết theo Spring Data JPA, chưa chạy; logic tương đương đã chạy bằng JDBC ở trên.
@@ -347,11 +368,12 @@ Ví dụ đặt vé nối chuyến (hai chặng là hai dòng `flight`): khoá c
 
 ## Ghi nhớ
 
-- Giải thích được khác biệt cốt lõi giữa pessimistic và optimistic: chờ hay thất bại rồi thử lại.
-- Biết khi nào conditional update thắng cả hai, và vì sao optimistic từ chối oan trên dòng nóng.
-- Giải thích được vì sao distributed lock cần `version` làm fencing token, kèm con số 311 vé.
-- Biết vì sao `synchronized` và timestamp không đủ cho optimistic locking trên nhiều instance.
-- Nêu được bốn điều kiện deadlock và vì sao "trừ trước, cộng sau" không chống được deadlock.
+- [ ] Pessimistic: người sau chờ; optimistic: người sau thất bại rồi thử lại.
+- [ ] Bộ đếm một dòng: conditional `UPDATE` thắng cả hai; optimistic từ chối oan trên dòng nóng.
+- [ ] Distributed lock luôn cần `version` làm fencing token (không có: 311 vé cho 100 ghế).
+- [ ] `synchronized` chỉ khoá trong một JVM; timestamp không đủ tin để làm version.
+- [ ] Retry optimistic bọc ngoài transaction.
+- [ ] Bốn điều kiện deadlock; khoá theo thứ tự id, "trừ trước, cộng sau" không chống được deadlock.
 
 ## Từ vựng tiếng Anh
 

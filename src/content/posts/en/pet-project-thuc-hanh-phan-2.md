@@ -11,14 +11,15 @@ tags: [pass-by-value, equals-hashcode, abstract-class-vs-interface, constructor-
 
 > **Backend practice** series: [1. Requirements and data design](/en/posts/pet-project-thuc-hanh) · [2. APIs and overbooking](/en/posts/pet-project-api-va-trien-khai) · **3. Interview review** · [4. Recursion and sorting](/en/posts/bai-tap-de-quy-va-sap-xep) · [5. SQL exercises](/en/posts/bai-tap-sql-join-group-by) · [6. SQL on the E-Learning database](/en/posts/bai-tap-sql-e-learning)
 
-After the pet project in [part 1](/en/posts/pet-project-thuc-hanh) and [part 2](/en/posts/pet-project-api-va-trien-khai), this post **reviews the fundamentals** as interview questions: Java Core, Spring Boot and the web, plus the places where popular answers go wrong. Afterwards you can answer each question briefly and pitch your project with a six-point template. The algorithms review is in [part 4](/en/posts/bai-tap-de-quy-va-sap-xep), the database review in [part 5](/en/posts/bai-tap-sql-join-group-by).
+After [part 1](/en/posts/pet-project-thuc-hanh) and [part 2](/en/posts/pet-project-api-va-trien-khai), this post **reviews the fundamentals** as interview questions: Java Core, Spring Boot, the web, where popular answers go wrong, and how to pitch your project. Algorithms are in [part 4](/en/posts/bai-tap-de-quy-va-sap-xep), databases in [part 5](/en/posts/bai-tap-sql-join-group-by).
 
 :::summary
-- JDK = JRE + build tools; JRE = JVM + standard library; the JVM runs bytecode. Since Java 11 there's no separate JRE.
+- JDK = JRE + build tools; JRE = JVM + standard library; since Java 11 there's no separate JRE.
 - The default `equals()` is just `==`; override `equals` and you must override `hashCode`.
-- Overloading is chosen at compile time by declared type; overriding at runtime by the object's actual type.
-- Java is **always** pass-by-value. For objects, what gets copied is the reference.
+- Overloading is chosen at compile time by declared type; overriding at runtime by actual type.
+- Java is **always** pass-by-value; for objects, what gets copied is the reference.
 - HTTPS = HTTP over TLS: confidentiality, integrity, server authentication; it doesn't fix application bugs.
+- Pitch your project in six points; only list numbers you measured.
 
 **Picture it:** each heading is a flashcard: answer it yourself first, then flip to the example and the common mistakes.
 :::
@@ -90,13 +91,9 @@ HTTPS = HTTP over **TLS**: encryption, integrity, server authentication. Tell yo
 
 ## 1. Java Core review
 
-**Key idea:** most Java Core questions can be answered in one sentence. The bonus points come from knowing where the popular answers go wrong: `equals`, return types when overriding, pass-by-value.
-
-More detail in [Java basics](/en/posts/java-co-ban), [Object-oriented programming](/en/posts/lap-trinh-huong-doi-tuong) and [Data structures](/en/posts/cau-truc-du-lieu).
+**Key idea:** each answer fits in one sentence; the bonus points are where popular answers go wrong: `equals`, return types when overriding, pass-by-value ([Java basics](/en/posts/java-co-ban), [OOP](/en/posts/lap-trinh-huong-doi-tuong), [Data structures](/en/posts/cau-truc-du-lieu)).
 
 ### JDK vs JRE vs JVM
-
-They nest like boxes inside boxes.
 
 ```mermaid
 flowchart LR
@@ -112,29 +109,28 @@ flowchart LR
   end
 ```
 
-- **JVM** (Java Virtual Machine): runs bytecode (the intermediate code in `.class` files). It loads classes, verifies bytecode, interprets it, JIT-compiles it (turns hot code into machine code at runtime), and manages memory and GC (cleaning up unused objects).
-- Each OS has its own JVM, but the bytecode is the same: "write once, run anywhere".
-- **JRE** (Java Runtime Environment): the JVM plus the standard library, enough to *run* programs.
-- **JDK** (Java Development Kit): the JRE plus development tools (`javac`, `jar`, `jshell`, `jcmd`...), enough to *write and build* them.
+The **JVM** runs `.class` bytecode (loads classes, verifies bytecode, interprets + JIT, GC); the **JRE** adds the standard library, enough to *run*; the **JDK** adds `javac`, `jar`, `jshell`, `jcmd`..., enough to *write and build*.
 
 :::til[Since Java 11 there is no separate JRE; use jlink for a minimal runtime]{level=mid}
-Since Java 11, Oracle no longer ships a separate JRE. The modern approach: use `jlink` to build a minimal runtime with only the modules your app needs, or use a distribution's JDK/JRE images (Temurin, Corretto) in Docker.
+Oracle no longer ships a separate JRE. Use `jlink` for a runtime with only the modules you need, or Temurin or Corretto JDK/JRE images in Docker.
 :::
+
+::::deep[What the JVM does]
+The JVM (Java Virtual Machine) runs bytecode, the intermediate code in `.class` files. JIT turns hot code into machine code at runtime; GC cleans up unused objects; the JVM also manages memory. Each OS has its own JVM, but the bytecode is the same: "write once, run anywhere". JRE stands for Java Runtime Environment, JDK for Java Development Kit.
+::::
 
 ### What is OOP? The four pillars
 
-OOP organises a program into **objects**. Each object bundles **data (state)** with the **behaviour (methods)** that operates on it; objects interact through methods.
-
-| Pillar | Core idea | In Java |
-| --- | --- | --- |
-| **Encapsulation** | Hide internal state; only allow changes through controlled behaviour | `private` fields, public methods that preserve invariants (conditions that must always hold) |
-| **Inheritance** | A subclass reuses and extends its superclass | `extends`; exactly one superclass |
-| **Abstraction** | Use something through "what it can do", not "how it does it" | `interface`, `abstract class` |
-| **Polymorphism** | The same call behaves differently depending on the actual object | Overriding (dynamic dispatch: the method is picked at runtime); overloading is compile-time polymorphism |
-
-Two points that score: a getter and setter for every field is **not** encapsulation, and "favour composition over inheritance".
+| Pillar | In Java |
+| --- | --- |
+| **Encapsulation**: hide state, change it only through controlled behaviour | `private` fields, methods that preserve invariants |
+| **Inheritance**: reuse and extend a superclass | `extends`, one superclass |
+| **Abstraction**: use it through "what it can do" | `interface`, `abstract class` |
+| **Polymorphism**: same call, behaviour depends on the actual object | Overriding (runtime); overloading (compile time) |
 
 ::::deep[A senior's take: real encapsulation (the Wallet example) and composition over inheritance]
+OOP organises a program into objects that interact through methods; each object bundles data (state) with the behaviour (methods) that operates on it. Two points that score: a getter and setter for every field is **not** encapsulation, and favour composition over inheritance. Invariants are conditions that must always hold; overriding uses dynamic dispatch (the method is picked at runtime); abstraction means not caring "how it does it".
+
 A getter and setter for every field is just a public field with extra steps. Real encapsulation means the object protects its own invariants:
 
 ```java
@@ -156,13 +152,10 @@ On inheritance: it couples a subclass tightly to its parent's implementation det
 
 ### `==` vs `equals()`
 
-- `==` compares **values** for primitives; for references it asks **whether both variables point to the same object**.
-- `equals()` is a method on `Object`. **By default it is exactly `==`.** It only compares content when a class overrides it.
-
 :::pitfall[equals() defaults to ==, and overriding equals means overriding hashCode]{level=junior}
-You often hear "`equals()` compares values", which is incomplete: `Object.equals()` **is `==` by default**. It only compares contents in classes that override it, such as `String`, `Integer`, `LocalDate` and records.
+`==` compares **values** for primitives and asks **is it the same object** for references. "`equals()` compares values" is incomplete: `Object.equals()`, a method on `Object`, **is `==` by default**, comparing contents only in classes that override it (`String`, `Integer`, `LocalDate`, records).
 
-Whenever you override `equals`, you **must override `hashCode`** consistently, or `HashMap`/`HashSet` will misbehave.
+Override `equals` and you **must override `hashCode`**, or `HashMap`/`HashSet` misbehave.
 :::
 
 ```java
@@ -180,49 +173,62 @@ System.out.println(new Point(1, 2).equals(new Point(1, 2)));   // true
 
 ### Access modifiers
 
+Widening: `private` (same class) → (default / package-private) (same package) → `protected` (plus subclasses in other packages, through inheritance) → `public` (everywhere).
+
+Since Java 9 there are **modules** (`module-info.java`): a `public` class in a package that isn't `exports`-ed is invisible to other modules.
+
+::::deep[Access modifier table]
 | Modifier | Same class | Same package | Subclass (other package) | Everywhere |
 | --- | --- | --- | --- | --- |
 | `private` | ✓ | | | |
 | (default / package-private) | ✓ | ✓ | | |
 | `protected` | ✓ | ✓ | ✓ (through inheritance) | |
 | `public` | ✓ | ✓ | ✓ | ✓ |
-
-Since Java 9 there's one more layer: **modules** (`module-info.java`). A `public` class in a package that isn't `exports`-ed is still invisible to other modules.
+::::
 
 ### `final`
 
-- **`final` variable**: assigned exactly once. For references, the *reference* can't change but the *object* can (`final List<String> l` still allows `l.add(...)`).
-- **`final` method**: subclasses can't override it.
-- **`final` class**: can't be extended (`String`, the wrappers; records are implicitly final).
-- Java 17 added `sealed`, which restricts *which* classes may extend a type: more flexible than `final`.
+`final` on a variable: assigned once (the object can still change); on a method: no overriding; on a class: no extending.
+
+Java 17 added `sealed`: it restricts *which* classes may extend a type, more flexible than `final`.
 
 ::::deep[final and threads: the Java Memory Model guarantee]
+For a `final` reference, the *reference* can't change. Records are implicitly final.
+
 :::til[The Java Memory Model guarantees final field visibility after the constructor]{level=senior}
 The Java Memory Model is the set of rules for when one thread sees another thread's data. It guarantees that once the constructor finishes, other threads see the correct values of `final` fields without synchronisation. This is the foundation of immutable objects.
 :::
+
+| `final` on | Meaning |
+| --- | --- |
+| Variable | Assigned once; the *object* can still change (`final List<String> l` still allows `l.add(...)`) |
+| Method | Subclasses can't override it |
+| Class | Can't be extended (`String`, wrappers, records) |
 ::::
 
 ### Static vs instance methods
 
+Static belongs to the class and can't be overridden (only method hiding); instance belongs to the object and dispatches on the runtime type.
+
+Overusing static (mutable static state) is hard to test because you can't mock it: one reason Spring uses beans and DI.
+
+::::deep[Static vs instance table]
 | | Static | Instance |
 | --- | --- | --- |
-| Belongs to | The class | Each object |
-| Called as | `Math.max(a, b)` | `order.total()` |
-| Can use `this` and instance fields | No | Yes |
-| Overriding | No (only method hiding) | Yes, dispatched on the runtime type |
-| Use for | Pure utility functions, factory methods (`List.of`) | Behaviour that depends on object state |
-
-Overusing static (mutable static state, static calls everywhere) makes code hard to test because you can't mock it. That's one reason Spring uses beans and DI.
+| Belongs to | The class: `Math.max(a, b)` | Each object: `order.total()`, has `this` |
+| Overriding | No (method hiding) | Yes, by runtime type |
+| Use for | Utilities, factories (`List.of`) | State-dependent behaviour |
+::::
 
 ### Overloading vs overriding
 
-- **Overloading**: several methods with the same name but **different parameter lists** (count, types, order). A different return type alone is **not** enough. The compiler picks the method at compile time, from the declared types of the arguments.
-- **Overriding**: a subclass redefines a superclass method with **the same name and parameter list**. The JVM picks the method at runtime, from the object's actual type.
+| | Overloading | Overriding |
+| --- | --- | --- |
+| Parameters | **Different** (count, types, order); a different return type alone is **not** enough | **Same** |
+| Chosen at | Compile time, by declared type | Runtime, by actual type |
 
 :::pitfall[An overriding method doesn't need the same return type (covariant return type)]{level=junior}
-Note: an overriding method's return type **doesn't have to be identical**. It may be a subtype (*covariant return type*).
-
-Other rules: you can't reduce visibility (`public` → `protected` is an error), and you can't throw broader checked exceptions. Always use `@Override` so the compiler catches typos.
+The return type may be a subtype (*covariant return type*). You can't reduce visibility (`public` → `protected` is an error) or throw broader checked exceptions; always use `@Override`.
 :::
 
 ```java
@@ -239,9 +245,11 @@ print(o);   // prints "Object": overloads are chosen by the DECLARED type at com
 
 ### Java has no multiple class inheritance: the diamond problem
 
-To avoid the **diamond problem**: if `C extends A, B` and both `A` and `B` define `hello()` (or the same field), which one does `C` get? Inheriting *state* from several parents also complicates initialisation and memory layout. Java's choice: **one superclass, many interfaces**.
+If `C extends A, B` and both `A` and `B` define `hello()` (or the same field), which does `C` get? Java chooses **one superclass, many interfaces**.
 
 ::::deep[The diamond of behaviour still exists: interface default methods]
+This is the diamond problem; inheriting *state* from several parents also complicates initialisation and memory layout.
+
 Since Java 8, interfaces can have `default` methods, so a diamond of *behaviour* can still happen. Java makes you resolve it explicitly:
 
 ```java
@@ -258,25 +266,23 @@ class Duck implements Flyer, Swimmer {
 
 ### Choosing between abstract class and interface
 
+:::tradeoff[Abstract class or interface]{level=mid}
+**Default to an interface**: easy to mock, one class can play several roles. **Abstract class** when subclasses share state and an algorithm skeleton (*template method*): an `AbstractPaymentProcessor` already does validate → charge → log, subclasses only implement `charge`. Java 17+: a `sealed interface` plus `record`s for a closed set of types.
+:::
+
+::::deep[Abstract class vs interface table]
 | | Abstract class | Interface |
 | --- | --- | --- |
 | State (instance fields) | Yes | No (only `static final` constants) |
 | Constructors | Yes | No |
 | Methods with bodies | Yes | `default`, `static`, `private` (Java 8/9+) |
 | How many per class | One | Many |
-| Meaning | "is a": a shared skeleton for a family of closely related classes | "can do": a capability or contract |
-
-:::tradeoff[Abstract class or interface]{level=mid}
-- **Default to an interface** for contracts: easy to mock, and a class can play several roles.
-- **Abstract class** when subclasses genuinely share state and a common algorithm skeleton (*template method*). Example: an `AbstractPaymentProcessor` that already does validate → charge → log, where subclasses only implement `charge`.
-- Java 17+: a `sealed interface` plus `record`s is a neat way to model a closed set of types.
-:::
+| Meaning | "is a": shared skeleton | "can do": a contract |
+::::
 
 ### Java is always pass-by-value
 
-**Always pass-by-value.** For reference types, what gets copied is *the value of the reference* (the object's address). A method **can modify the object** through that copy, but it **can't make the caller's variable point to a different object**.
-
-It's like handing someone a photocopy of your home address: they can go and repaint the house, but writing a new address on the copy doesn't change your original.
+For references, what gets copied is *the value of the reference*: a method **can modify the object**, but **can't make the caller's variable point to a different object**. Like handing over a photocopy of your address: they can repaint the house, but editing the copy leaves your original unchanged.
 
 ```java
 static void rename(Person p) { p.setName("B"); }      // mutates the shared object -> caller sees it
@@ -287,22 +293,26 @@ rename(me);   System.out.println(me.getName());   // B
 replace(me);  System.out.println(me.getName());   // still B
 ```
 
-The reason often given ("Java has no pointers") isn't accurate. Java references essentially *are* pointers (hence `NullPointerException`); there's just no pointer arithmetic. The real reason is the method-call semantics: parameters always receive a copy.
+"Java has no pointers" is the wrong reason: references *are* pointers (hence `NullPointerException`), just without pointer arithmetic. Parameters always receive a copy.
 
 ### Common data structures; arrays vs linked lists; stacks vs queues
 
-- **Array / `ArrayList`**: O(1) access by index, contiguous memory; adding/removing at the front or middle is O(n) because elements shift.
-- **Linked list / `LinkedList`**: O(n) access by index; adding/removing is O(1) *if you already hold the node*, but finding it is still O(n).
-- A **stack** is LIFO (last in, first out): call stacks, undo, DFS, bracket matching.
-- A **queue** is FIFO (first in, first out): task queues, BFS, buffers between producers and consumers.
+By index: array/`ArrayList` O(1), `LinkedList` O(n); a stack is LIFO, a queue FIFO.
 
 :::tradeoff[ArrayList, LinkedList, ArrayDeque or a plain array]{level=mid}
-- `ArrayList` beats `LinkedList` almost every time thanks to cache locality (data sits together, so the CPU reads it fast).
-- For adding/removing at both ends, use `ArrayDeque`.
-- Plain arrays when the size is fixed and you need maximum performance, or for primitives to avoid boxing (wrapping `int` in `Integer`).
+`ArrayList` beats `LinkedList` almost every time thanks to cache locality; for both ends use `ArrayDeque`; plain arrays when the size is fixed, you need maximum speed, or to avoid boxing.
 :::
 
 ::::deep[Full tables: common collections, and array vs linked list complexity]
+| Structure | Traits / used for |
+| --- | --- |
+| Array / `ArrayList` | O(1) by index; insert at front/middle O(n) |
+| `LinkedList` | O(n) by index; insert O(1) if you hold the node |
+| Stack (LIFO) | Call stacks, undo, DFS, bracket matching |
+| Queue (FIFO) | Task queues, BFS, producer–consumer buffers |
+
+LIFO: last in, first out; FIFO: first in, first out. Arrays use contiguous memory, so inserting at the front or middle shifts elements; with a `LinkedList`, finding the node is still O(n). Cache locality: data sits together, so the CPU reads it fast. Boxing means wrapping `int` in `Integer`.
+
 | Interface | Common implementations | Notes |
 | --- | --- | --- |
 | `List` | `ArrayList`, `LinkedList` | Ordered, duplicates allowed |
@@ -321,13 +331,9 @@ The reason often given ("Java has no pointers") isn't accurate. Java references 
 
 ## 2. Spring Boot review
 
-**Key idea:** Spring creates and wires objects for you (IoC); dependencies are supplied from outside (DI), preferably through the constructor. Path variables identify a resource, query params filter.
+**Key idea:** Spring creates and wires objects for you (IoC); dependencies come from outside (DI), preferably through the constructor ([IoC and DI](/en/posts/ioc-va-dependency-injection)).
 
-More in [IoC and Dependency Injection](/en/posts/ioc-va-dependency-injection).
-
-**Inversion of Control (IoC)**: your code doesn't create and wire objects itself (`new OrderService(new OrderRepository(...))`); it hands that job to the framework. The Spring **container** reads the configuration (annotations), creates **beans** (objects managed by Spring), manages their lifecycle and wires them together.
-
-**Dependency Injection (DI)** is how IoC is implemented: dependencies are "injected" from outside, in three ways:
+**IoC**: no hand-written `new OrderService(new OrderRepository(...))`; the Spring **container** creates **beans**, manages their lifecycle and wires them. **DI** comes in three flavours:
 
 ```java
 @Service
@@ -348,14 +354,9 @@ class LegacyService {
 }
 ```
 
-Why constructor injection:
+Constructor injection: `final` fields, the object is always valid, test with a plain `new` without Spring; too many parameters signals a class doing too much. With one constructor you don't need `@Autowired`.
 
-- Fields can be `final` (immutable), and the object is always in a valid state.
-- Required dependencies are explicit; you can test with a plain `new`, without Spring.
-- Too many constructor parameters is a signal the class does too much.
-- With a single constructor you don't even need `@Autowired`.
-
-**Layers** (covered in depth in [part 2](/en/posts/pet-project-api-va-trien-khai)): Controller (HTTP) → Service (business logic, transactions) → Repository (data). Supporting pieces: DTOs (objects that carry data across the API), entities, mappers, exception handlers, config.
+Layers Controller → Service → Repository: see [part 2](/en/posts/pet-project-api-va-trien-khai).
 
 **Reading parameters from the URL:**
 
@@ -375,25 +376,23 @@ record UserFilter(String city, Integer minAge) {}
 List<UserDto> search(UserFilter filter) { ... }
 ```
 
-The convention: **path variables** identify a *resource* (`/users/1`), **query params** *filter, sort and paginate* (`?city=hanoi&page=2`). There's also `@RequestBody` (the JSON body), `@RequestHeader` and `@CookieValue`. REST details are in [Web and REST APIs](/en/posts/thiet-ke-rest-api-spring-boot).
+**Path variables** identify a *resource* (`/users/1`), **query params** *filter, sort and paginate* (`?city=hanoi&page=2`). There's also `@RequestBody`, `@RequestHeader` and `@CookieValue` ([REST APIs](/en/posts/thiet-ke-rest-api-spring-boot)).
+
+::::deep[IoC, beans and layers]
+Inversion of Control: your code doesn't create and wire objects itself but hands that job to the framework. Beans are objects managed by Spring; the container reads the configuration (annotations). DI: dependencies are "injected" from outside; with a constructor, required dependencies are explicit. The Service holds business logic and transactions. Supporting pieces around Controller (HTTP) → Service → Repository (data): DTOs (objects that carry data across the API), entities, mappers, exception handlers, config. `@RequestBody` takes the JSON body.
+::::
 
 ## 3. Web review
 
-**Key idea:** remember which HTTP methods are safe (don't change data) and idempotent (calling them many times gives the same result). HTTPS is HTTP over TLS: confidentiality, integrity, server authentication.
+**Key idea:** remember which methods are safe (don't change data) and idempotent (many calls, same result); HTTPS is HTTP over TLS.
 
-**Common HTTP methods:**
+| Group | Methods |
+| --- | --- |
+| Safe and idempotent | GET, HEAD, OPTIONS |
+| Idempotent, not safe | PUT (replace the whole resource), DELETE |
+| Not idempotent | POST; PATCH not guaranteed |
 
-- **Safe and idempotent**: GET, HEAD, OPTIONS.
-- **Idempotent but not safe**: PUT (replace the whole resource), DELETE.
-- **Not idempotent**: POST (create, perform an action). PATCH (partial update) is not guaranteed to be.
-
-**HTTP vs HTTPS:** HTTPS is HTTP over **TLS**, like a sealed, tamper-evident envelope delivered to a verified recipient.
-
-- **Confidentiality**: a man in the middle can't read the traffic.
-- **Integrity**: packets can't be altered undetected.
-- **Server authentication**: a certificate signed by a CA (certificate authority) proves you're really talking to `example.com`.
-
-Default ports are 80 and 443. Today HTTPS is mandatory.
+HTTPS is HTTP over **TLS**, like a sealed, tamper-evident envelope: **confidentiality**, **integrity** (packets can't be altered undetected), **server authentication** (a CA-signed certificate proves it's really `example.com`). Ports 80 and 443; HTTPS is mandatory today.
 
 ::::deep[Full HTTP method table and how the TLS handshake works (TLS 1.3, HSTS)]
 | Method | Used for | Safe | Idempotent |
@@ -405,6 +404,7 @@ Default ports are 80 and 443. Today HTTPS is mandatory.
 | DELETE | Delete | | ✓ |
 | HEAD / OPTIONS | Fetch headers / ask about capabilities (CORS preflight) | ✓ | ✓ |
 
+- Confidentiality: a man in the middle can't read the traffic. A CA is a certificate authority.
 - During the handshake, both sides use asymmetric cryptography (ECDHE key exchange plus a certificate signature) to agree on a session key.
 - Then the data is encrypted symmetrically (AES-GCM, ChaCha20) because it's much faster.
 - TLS 1.3 cuts the handshake to one round trip.
@@ -413,11 +413,12 @@ Default ports are 80 and 443. Today HTTPS is mandatory.
 
 ## Remember
 
-- Explain why `equals` defaults to `==`, and why it goes together with `hashCode`.
-- Predict what `print(o)` prints when `Object o = "hello"`, and explain it with "compile time vs runtime".
-- Prove Java is pass-by-value with the `rename` and `replace` example.
-- Know when to pick an abstract class over an interface, and `ArrayDeque` over `ArrayList`.
-- Pitch your project in 60 seconds with the six-point template, and explain how every number on your CV was measured.
+- [ ] `equals` defaults to `==`; it always goes with `hashCode`.
+- [ ] `print(o)` with `Object o = "hello"` calls `print(Object)`: overloads are chosen at compile time.
+- [ ] Java is pass-by-value: `rename` is visible, `replace` isn't.
+- [ ] Interface by default; abstract class for shared state; `ArrayDeque` for both ends.
+- [ ] Constructor injection, `final` fields.
+- [ ] Pitch the project in 60 seconds in six points and explain how every number was measured.
 
 ## Useful phrases for interviews
 
@@ -432,20 +433,15 @@ Default ports are 80 and 443. Today HTTPS is mandatory.
 
 ## Appendix: describing a project on your CV and in interviews
 
-**Key idea:** tell the project in six points and put your effort into point 5 (the problem and the fix) and point 6 (a measured result). Only list numbers you measured yourself and can explain.
+**Key idea:** put your effort into point 5 (the problem and the fix) and point 6 (a measured result); only list numbers you measured and can explain.
 
-"Tell me about a project you worked on" comes up in almost every interview, and for a junior the pet project *is* that project. The examples use this series' own [hotel booking pet project](/en/posts/pet-project-thuc-hanh).
+For a junior, the pet project *is* the project to pitch (example: [the hotel pet project](/en/posts/pet-project-thuc-hanh)).
 
 ### The six-point template
 
-1. **Project name.**
-2. **Role**: which part you owned.
-3. **Team size**: solo or coordinating with others.
-4. **Main function and users**: the business problem, not just the tech.
-5. **Problem you hit and how you solved it**: where real skill shows.
-6. **Result, as a measurable number**: turns "done" into "done well".
+1. Project name → 2. role → 3. team size → 4. main function and users → 5. **problem and fix** (real skill) → 6. **measured result** (turns "done" into "done well").
 
-A CV version of 3–4 lines is enough. The spoken version takes about 60 seconds, follows the six points in order, one or two sentences each, and pauses after points 5 and 6 so the interviewer can choose where to dig.
+CV: 3–4 lines; spoken: about 60 seconds, one or two sentences per point, pausing after points 5 and 6 so the interviewer can choose where to dig.
 
 *The numbers in this appendix's examples are illustrative, not real measurements.*
 
@@ -473,35 +469,34 @@ The CV version:
 
 ### Prepare for the follow-up questions
 
-Every number and every keyword on your CV is an invitation to ask more. Have answers ready for at least these:
+Every number and keyword on your CV invites a follow-up:
 
-- "Which isolation level did you use, and why? What happens if you leave the default?" (review [transactions, isolation levels and locking](/en/posts/transaction-isolation-locking)).
-- "How did you measure 200 ms: average or p95/p99? How many users, how much data, which tool, what hardware?" (p95: 95% of requests are faster than this).
-- "If traffic grew 10x, what would break first?" (the connection pool, row locks on the room, a search query missing an index).
-- "Which parts did you build yourself, and which were someone else's?" and "What would you do differently?"
+- Which isolation level, why, and what if you left the default? ([transactions and locking](/en/posts/transaction-isolation-locking))
+- If traffic grew 10x, what breaks first? (the connection pool, row locks on the room, a query missing an index)
+- Which parts did you build yourself? What would you do differently?
 
 :::pitfall[A number on your CV that you can't explain backfires]{level=junior}
-"Fast API" or "optimized performance" says nothing. Writing "< 200 ms" without knowing whether it's the average or p95, how many requests it was measured with, or on how much data, is worse. The interviewer starts doubting everything else.
+"Fast API" says nothing; "< 200 ms" without knowing average or p95, how many requests, or how much data is worse: the interviewer doubts everything else.
 
-- Only put numbers you **measured yourself** and can describe the conditions for.
-- If you list "Kafka" or "Redis", be ready to say why you needed it and what happens when it fails.
-- Don't say "we did" throughout; make clear which part *you* did.
+Only list numbers you **measured yourself**. List "Kafka" or "Redis" and be ready to say why and what happens when it fails. Make clear which part *you* did, not "we did" throughout.
 :::
 
 :::interview[Tell me about a project you worked on.]{level=junior}
 **Follow the six-point template in about a minute, then let the interviewer pick where to dig.**
-
-The six points: project name; role (Backend Developer); team size and which part you owned; what the system does and for whom; the hardest problem and how you solved it; the result with a number.
-
-For example: "Hotel Booking System: I was the backend developer in a team of four; guests book rooms and staff manage them. The hardest part was two people booking the same room at the same moment; I used a transaction with a conditional update so only one booking succeeds. The booking API's p95 is under 200 ms at 100 concurrent users."
 :::
 
 :::interview[Your CV says "API p95 < 200 ms". How did you measure that?]{level=mid}
 **Give the full measurement setup: tool, scenario, data, environment, and make clear the metric is a percentile, not an average.**
-
-- Tool and scenario: k6, JMeter or Gatling; how many concurrent users, for how long, read/write mix.
-- Data and environment: how many rows in the tables; local machine or staging, and its specs.
-- Metric: p95/p99, because averages hide slow requests.
-
-Add the bottleneck you found and what you changed (say, an index or a bigger connection pool). If you only measured on your laptop, say so: being honest about the limits of a measurement earns more credit than a pretty number.
 :::
+
+::::deep[Sample answers to both interview questions]
+**Your project:** For example: "Hotel Booking System: I was the backend developer in a team of four; guests book rooms and staff manage them. The hardest part was two people booking the same room at the same moment; I used a transaction with a conditional update so only one booking succeeds. The booking API's p95 is under 200 ms at 100 concurrent users."
+
+**Measuring p95:**
+
+- Tool, scenario: k6, JMeter or Gatling; how many concurrent users, for how long, read/write mix.
+- Data, environment: how many rows; local or staging, and its specs.
+- Metric: p95/p99 (95% of requests are faster than this); averages hide slow requests.
+
+Mention the bottleneck you fixed (an index, a bigger connection pool). Measured only on your laptop? Say so: honesty about a measurement's limits beats a pretty number.
+::::
