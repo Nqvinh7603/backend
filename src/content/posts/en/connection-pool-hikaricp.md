@@ -1,6 +1,6 @@
 ---
 title: "Connection pooling and HikariCP: internals, settings and sizing"
-description: "Why connection pools exist, how HikariCP waits for a connection (ConcurrentBag), the settings that matter (maximumPoolSize, connectionTimeout, maxLifetime, keepaliveTime, leakDetectionThreshold), sizing with the formula and Little's Law, PgBouncer transaction pooling, @Transactional holding connections, virtual threads, HTTP client pools and the metrics to watch, with a JDK 21 experiment measured in numbers."
+description: "Why connection pools exist, how HikariCP waits for a connection, the settings that matter, sizing with Little's Law, PgBouncer transaction pooling, @Transactional holding connections, virtual threads, HTTP client pools and the metrics to watch, with measured experiments."
 date: 2026-11-18
 area: database
 level: senior
@@ -9,17 +9,17 @@ series: backend-advanced
 tags: [connection-pool, hikaricp, pgbouncer, littles-law, virtual-threads]
 ---
 
-Many "the DB is slow" incidents in Spring apps are really **waiting for a connection**: the pool runs dry because connections are held too long, or too many instances open connections to one database. This post explains how HikariCP hands out connections, sets each parameter for a reason, and sizes the pool with numbers. The experiments ran on JDK 21.0.13, HikariCP 7.0.2 and H2 2.3.232; defaults are taken from the HikariCP 7.0.2 source.
+Many "the DB is slow" incidents in Spring apps are really **waiting for a connection**: connections held too long, or too many instances opening connections to one database. This post covers how HikariCP hands out connections, how to set its parameters and how to size the pool with numbers. Experiments: JDK 21.0.13, HikariCP 7.0.2, H2 2.3.232.
 
 :::summary
-- Opening a PostgreSQL connection costs TCP + TLS + authentication + a new server **process**. A pool pays that once and lends the connection out again and again.
-- When the pool is empty, `getConnection()` waits up to `connectionTimeout` (30 seconds by default), then throws `SQLTransientConnectionException`.
-- Connections needed ≈ throughput × hold time (Little's Law). Short hold times matter more than a big pool.
-- A bigger pool isn't faster: start from `(DB cores × 2) + disks`, and the sum over all instances must stay below `max_connections`.
-- `maxLifetime` must be shorter than every DB, LB and NAT timeout; `keepaliveTime` keeps idle connections alive.
-- Trap #1: calling HTTP inside `@Transactional`. Measured: holding a connection 50 ms longer slowed the same 200 tasks from 55 ms to 1,100 ms.
+- Opening a PostgreSQL connection costs TCP, TLS, authentication and a new **process**; a pool pays that once.
+- Empty pool: wait up to `connectionTimeout` (30 s by default), then `SQLTransientConnectionException`.
+- Connections needed ≈ throughput × hold time (Little's Law): short holds matter more than a big pool.
+- Start from `(DB cores × 2) + disks`; the sum over all instances < `max_connections`.
+- `maxLifetime` shorter than every DB and network timeout.
+- Trap #1: HTTP calls inside `@Transactional` (200 tasks: 55 ms became 1,100 ms).
 
-**Picture it:** the pool is a company car park with 10 cars. If people borrow cars to go to lunch, the person who needs to deliver goods has to queue; buying more cars won't help if the road (the database) can only carry so many.
+**Picture it:** the pool is a car park with 10 cars; if people take cars to lunch, the delivery driver waits, and more cars won't help once the road (the DB) is jammed.
 :::
 
 ::::sheet
@@ -117,28 +117,27 @@ Write an endpoint counting ledger rows with `dataSource.getConnection()` and no 
 - Does `leakDetectionThreshold` give the connection back to the pool?
 ::::
 
+
 ## 1. Why connection pools exist
 
-**Key idea:** creating a DB connection is expensive, using one is cheap. A pool opens a few connections up front, lends them out and takes them back, so each request only pays the cheap part.
+**Key idea:** creating a connection is expensive, using one is cheap; a pool opens them up front and lends them out.
 
-A new PostgreSQL connection goes through:
-
-1. **TCP** 1 RTT, **TLS** another RTT plus CPU (see [networking for backend engineers](/en/posts/mang-may-tinh-cho-backend-tcp-dns-tls)).
-2. **Authentication** with SCRAM-SHA-256: a few more exchanges.
-3. **A backend process**: the postmaster **forks** one process per connection, costing a few MB of memory (an estimate). That's why `max_connections` defaults to only 100.
-
-Measured on my machine with H2 running a TCP server on loopback (no TLS, no fork):
-
-| Approach | Time per operation (200 runs) |
+| Step when opening a PostgreSQL connection | Cost |
 | --- | --- |
-| Open a new connection + `SELECT 1` + close | 1.09–1.18 ms |
+| TCP + TLS | 2 RTTs and CPU ([networking for backend](/en/posts/mang-may-tinh-cho-backend-tcp-dns-tls)) |
+| SCRAM-SHA-256 authentication | A few round trips |
+| Backend process | **fork** of a process, a few MB; hence `max_connections` defaults to just 100 |
+
+| Measured 200 times (H2, loopback) | Per call |
+| --- | --- |
+| Open new + `SELECT 1` + close | 1.09–1.18 ms |
 | Borrow from HikariCP + `SELECT 1` + return | 0.042–0.048 ms |
 
-About 25× even on loopback. PostgreSQL over a real network with TLS differs even more, but I didn't measure it.
+About 25× apart even on loopback, before TLS and fork.
 
 ## 2. HikariCP internals: how getConnection waits
 
-**Key idea:** HikariCP keeps connections in a `ConcurrentBag`. Getting one is a fast lock-free attempt first; if none is free, you queue for someone to return one, with a deadline.
+**Key idea:** try a fast lock-free grab first; if nothing is free, queue for someone to return one, with a deadline.
 
 ```mermaid
 flowchart TD
@@ -153,21 +152,23 @@ flowchart TD
   R --> OK[Return a proxy connection to the app]
 ```
 
-- **Thread-local list**: each thread first tries the connections it used recently; usually a hit, with no contention.
-- **CAS** (compare-and-set): flips the state `NOT_IN_USE → IN_USE` in one atomic instruction, no lock.
-- **Handoff**: when a connection is returned and someone is waiting, HikariCP passes it straight through a fair `SynchronousQueue` (first come, first served).
-- **Liveness check**: a connection idle for more than 500 ms is checked with `isValid()`; if dead it's closed and another is fetched within the remaining time.
+| Mechanism | What it does |
+| --- | --- |
+| Thread-local list | Tries the connections this thread used recently first; usually a hit |
+| CAS | Atomic `NOT_IN_USE → IN_USE`, no lock |
+| Handoff | A returned connection goes straight to a waiter via `SynchronousQueue` |
+| Liveness check | Idle over 500 ms: call `isValid()` |
 
-Pool exhaustion in the experiment (pool of 2, both held, `connectionTimeout=500`):
+Pool exhaustion (pool of 2, both held, `connectionTimeout=500`):
 
 ```text
 SQLTransientConnectionException after 512 ms
 E1 - Connection is not available, request timed out after 505ms (total=2, active=2, idle=0, waiting=0)
 ```
 
-Five runs gave 512–522 ms. `active=2` equal to `total=2` means every connection is borrowed. The next question is always "who is holding them, and for how long".
+`active = total`: every connection is borrowed. Next question: who is holding them, and for how long.
 
-::::deep[The borrow method of ConcurrentBag in HikariCP 7.0.2]
+::::deep[Read more: the borrow method of ConcurrentBag in HikariCP 7.0.2]
 ```java
 public T borrow(long timeout, final TimeUnit timeUnit) throws InterruptedException {
    // 1. try connections this thread used recently (threadLocalList), CAS NOT_IN_USE -> IN_USE
@@ -192,28 +193,37 @@ public T borrow(long timeout, final TimeUnit timeUnit) throws InterruptedExcepti
 (Steps 1–2 abbreviated.) New connections are created on a separate executor, not on the waiting thread, so a database that is slow to connect can't push you past `connectionTimeout`.
 
 Note the liveness check: if a connection has "died silently" behind NAT, `isValid()` may wait up to `validationTimeout` (5 seconds by default) before giving up. That's why `maxLifetime` should replace connections before a box in the middle forgets them.
+PostgreSQL over a network with TLS widens the 25× gap from section 1 further (not measured). The pool-exhaustion experiment gave 512–522 ms over five runs. The handoff is fair: first come, first served; a connection found dead during the check is closed and the thread fetches another within the remaining time.
 ::::
 
 ## 3. The settings that matter
 
-**Key idea:** most settings answer three questions: how long to wait for a connection, how long a connection lives, and how to find out who holds one too long.
+**Key idea:** how long to wait, how long a connection lives, who holds one too long.
 
-| Setting (Spring: `spring.datasource.hikari.*`) | 7.0.2 default | Meaning and how to set it |
+| Setting (`spring.datasource.hikari.*`) | Default in 7.0.2 | How to set it |
 | --- | --- | --- |
-| `maximumPoolSize` | 10 | Upper bound on connections. Pick it as in section 4 |
-| `minimumIdle` | same as `maximumPoolSize` | Leave it: a fixed pool doesn't create connections during a spike |
-| `connectionTimeout` | 30 s (min 250 ms) | Max wait to borrow. Make it shorter than the request timeout (e.g. 1–3 s) to fail fast |
-| `idleTimeout` | 10 min | Only matters when `minimumIdle < maximumPoolSize` |
-| `maxLifetime` | 30 min (min 30 s) | Max age; up to 25% is subtracted at random so connections don't all expire together |
-| `keepaliveTime` | 2 min (min 30 s, below `maxLifetime`) | Periodically "touches" idle connections so the DB and network don't close them |
-| `leakDetectionThreshold` | 0 = off (min 2 s) | Logs the stack trace where a connection was borrowed and not returned in time |
-| `validationTimeout` | 5 s | Max time to check that a connection is alive |
+| `maximumPoolSize` | 10 | See section 4 |
+| `minimumIdle` | = max | Leave it: a fixed pool |
+| `connectionTimeout` | 30 s | 1–3 s, shorter than the request timeout |
+| `idleTimeout` | 10 min | Only matters when `minimumIdle` < max |
+| `maxLifetime` | 30 min | < every DB and network timeout |
+| `keepaliveTime` | 2 min | Touches idle connections so they aren't closed |
+| `leakDetectionThreshold` | 0 = off | Logs where a connection was held past the threshold |
+| `validationTimeout` | 5 s | Deadline for the liveness check |
 
 :::pitfall[maxLifetime longer than the database or network timeout]{level=senior}
-HikariCP recommends a `maxLifetime` a few seconds shorter than **any** limit the DB or infrastructure puts on connections: MySQL `wait_timeout` (8 hours by default, often lowered to minutes), PgBouncer `server_idle_timeout`, firewalls, AWS NAT Gateway and NLB (350 idle seconds).
+If a box in the middle drops the connection first, the pool hands out a dead one: `Connection reset` or a hang.
 
-If a box in the middle drops the connection first, the pool hands out a dead one: `Connection reset`, or a hang until TCP gives up. `keepaliveTime` (say 60 seconds) stops idle connections from looking idle; `maxLifetime` replaces them before the lifetime limit.
+Set it a few seconds below MySQL `wait_timeout`, PgBouncer `server_idle_timeout`, firewalls, AWS NAT Gateway/NLB (350 s idle); add `keepaliveTime` ~60 s.
 :::
+
+::::deep[Read more: minimum values and infrastructure limits]
+- Minimums: `connectionTimeout` 250 ms, `maxLifetime` 30 s, `keepaliveTime` 30 s (and below `maxLifetime`), `leakDetectionThreshold` 2 s.
+- `minimumIdle` equal to `maximumPoolSize` means no connections are created when load spikes.
+- `maxLifetime` subtracts a random amount of up to 25% so connections don't all expire at once.
+- MySQL `wait_timeout` defaults to 8 hours, often lowered to a few minutes.
+- `keepaliveTime` keeps idle connections from being treated as idle; `maxLifetime` replaces them outright before any lifetime limit.
+::::
 
 ::::deep[Leak detection: the real log when a connection is held past the threshold]
 :::til[Leak detection only reports, it doesn't reclaim the connection]{level=mid}
@@ -227,47 +237,53 @@ followed by the stack trace of the `getConnection()` call. The connection isn't 
 
 ## 4. Sizing the pool
 
-**Key idea:** the pool only needs enough connections for the ones **busy** at the same time. The DB can only run so much in parallel given its cores and disks; a bigger pool just moves the queue inside the DB.
+**Key idea:** the pool only needs enough for the connections **busy** at once; bigger just moves the queue into the DB.
 
-Three numbers to pick it:
-
-1. **Starting point** (HikariCP's "About Pool Sizing" wiki, originally from PostgreSQL): `(DB cores × 2) + effective spindles`. An 8-core DB on SSD: about 17 connections **in total**, not per instance.
-2. **Little's Law** (items in a system = arrival rate × time spent inside, see [back-of-the-envelope estimation](/en/posts/uoc-luong-back-of-the-envelope)): 2,000 transactions/second × 5 ms held = 10 busy connections on average.
-3. **The DB ceiling**: instances × `maximumPoolSize` + jobs, migrations, admin < `max_connections`. 20 pods × 10 = 200 already exceeds PostgreSQL's default of 100.
-
-The experiment matches Little's Law: pool of 10, 200 tasks each holding a connection for about 55 ms. The ceiling is 10 / 0.055 s ≈ 180 tasks/second, so 200 tasks need about 1.1 seconds; I measured 1,112–1,167 ms.
+| Number | How | Example |
+| --- | --- | --- |
+| Starting point | `(DB cores × 2) + disks`, **total** across instances | 8-core DB, SSD: ~17 |
+| Little's Law | throughput × hold time ([estimation](/en/posts/uoc-luong-back-of-the-envelope)) | 2,000 tx/s × 5 ms = 10 busy |
+| DB limit | instances × pool + jobs + admin < `max_connections` | 20 pods × 10 = 200 > 100 |
 
 :::tradeoff[A big pool or a small pool]{level=senior}
-A big pool cuts waiting in the app while the DB still has spare capacity; once the DB is saturated, more connections only add CPU, lock and memory contention: every query slows down. A small pool keeps the DB in its efficient zone and pushes the queue back to the app, where `connectionTimeout` can cut it and the `pending` metric can see it.
+Once the DB is saturated, more connections only add contention: every query slows down. A small pool keeps the queue in the app, where `connectionTimeout` can cut it and `pending` shows it.
 
-Start small, load test, and grow only when `pending` is high **and** the DB has spare CPU. If too many instances hit `max_connections`, use PgBouncer.
+Only grow when `pending` is high **and** the DB has spare CPU. Too many instances: PgBouncer.
 :::
+
+::::deep[Read more: where the formula comes from]
+- The formula comes from HikariCP's "About Pool Sizing" wiki, originally from PostgreSQL; "disks" means effective spindles.
+- The experiment matches Little's Law: pool of 10, ~55 ms hold. Work in the system = arrival rate × time in system. 10 / 0.055 s ≈ 180 tasks/s, so 200 tasks need ~1.1 s; measured 1,112–1,167 ms.
+- The DB limit includes migrations too. A big pool only cuts app-side waiting while the DB still has headroom; the contention under saturation is CPU, locks and memory.
+::::
 
 ## 5. PgBouncer transaction pooling and its traps
 
-**Key idea:** PgBouncer is a pool sitting between the applications and PostgreSQL. In **transaction** mode a real connection belongs to a client only for one transaction, so thousands of app connections share a few dozen DB connections. In exchange, anything tied to the **session** can no longer be trusted.
+**Key idea:** **transaction** mode lets thousands of app connections share a few dozen real ones, but anything tied to the **session** can no longer be trusted.
 
 | Mode | A real connection belongs to the client for | Use when |
 | --- | --- | --- |
-| `session` | The whole session | You need every session feature |
+| `session` | The whole session | You need full session features |
 | `transaction` | One transaction | Many instances, short transactions: the most common |
-| `statement` | One statement | Rare; multi-statement transactions are forbidden |
+| `statement` | One statement | Rare |
 
-Your next transaction may run on a different connection, so these break:
-
-- Session-level `SET` (`search_path`, `timezone`, `statement_timeout`): use `SET LOCAL` inside the transaction.
-- Session advisory locks, `LISTEN/NOTIFY`, temp tables that outlive a transaction, `WITH HOLD` cursors.
-- **Server-side prepared statements**: pgjdbc switches to named prepared statements after `prepareThreshold` (default 5) executions, and a later transaction on another connection fails with something like `prepared statement "S_1" does not exist`.
+Broken in transaction mode: session-level `SET` (use `SET LOCAL`), advisory locks, `LISTEN/NOTIFY`, temp tables, `WITH HOLD` cursors, prepared statements.
 
 :::pitfall[Prepared statements through PgBouncer transaction mode]{level=senior}
-Two fixes: PgBouncer 1.21+ with `max_prepared_statements` above 0 (the current docs list a default of 200) so PgBouncer tracks protocol-level prepared statements; or `prepareThreshold=0` in the JDBC URL. SQL-level `PREPARE`/`EXECUTE` still breaks.
+After `prepareThreshold` (5 by default) runs, pgjdbc switches to named statements; on another connection you get `prepared statement "S_1" does not exist`.
 
-The application still keeps HikariCP in front of PgBouncer; then `maxLifetime` and keepalive must fit PgBouncer's `client_idle_timeout`.
+Fix: PgBouncer 1.21+ with `max_prepared_statements` > 0, or `prepareThreshold=0` in the JDBC URL.
 :::
+
+::::deep[Read more: HikariCP in front of PgBouncer]
+- The next transaction may run on a different connection: that's the root of every failure above. Common `SET`s: `search_path`, `timezone`, `statement_timeout`. Advisory locks, temp tables and cursors only break when they outlive a transaction. `statement` mode forbids multi-statement transactions.
+- PgBouncer 1.21+ tracks prepared statements at the protocol level; current docs list `max_prepared_statements` defaulting to 200. SQL-level `PREPARE`/`EXECUTE` still breaks.
+- The app still keeps HikariCP in front of PgBouncer; then `maxLifetime` and keepalive must fit PgBouncer's `client_idle_timeout`.
+::::
 
 ## 6. `@Transactional` holding a connection during a remote call
 
-**Key idea:** Spring takes a connection when the transaction begins and returns it only on commit or rollback. Everything that runs inside, HTTP calls included, adds to the hold time.
+**Key idea:** Spring holds the connection from the start of the transaction to commit; an HTTP call inside counts as hold time too.
 
 ```java
 @Transactional
@@ -278,63 +294,89 @@ public void pay(long orderId) {
 }
 ```
 
-Experiment (5 runs): 200 tasks on virtual threads, pool of 10, each task runs `SELECT 1` and a 50 ms "remote call".
+200 virtual threads, pool of 10, each task `SELECT 1` + a 50 ms remote call:
 
-| Where the 50 ms call sits | `connectionTimeout` | Succeeded / failed | Wall time | Max waiting threads |
+| Remote call where | `connectionTimeout` | OK / failed | Total | Max waiting |
 | --- | --- | --- | --- | --- |
-| While holding the connection | 30 s | 200 / 0 | 1,112–1,167 ms | 192 |
-| While holding the connection | 500 ms | 98 / 102 | 524–557 ms | 192–193 |
-| Before borrowing the connection | 30 s | 200 / 0 | 54–62 ms | 0–1 |
-| Before borrowing the connection | 500 ms | 200 / 0 | 55–63 ms | 0–2 |
+| While holding | 30 s | 200 / 0 | 1,112–1,167 ms | 192 |
+| While holding | 500 ms | 98 / 102 | 524–557 ms | 192–193 |
+| Before borrowing | 30 s | 200 / 0 | 54–62 ms | 0–1 |
+| Before borrowing | 500 ms | 200 / 0 | 55–63 ms | 0–2 |
 
-Same work: moving the call out of the hold window is about 20× faster with no errors. The fix: make the remote call first, then open a short transaction to write the result (`TransactionTemplate`, or a separate bean so the `@Transactional` proxy applies). If the two steps must stay consistent, use an intermediate state, an idempotency key or an outbox, see [distributed transactions, sagas and the outbox](/en/posts/distributed-transaction-saga-2pc-outbox).
+Call out first, then open a short transaction to write (`TransactionTemplate` or a separate bean): ~20× faster, no errors.
 
 :::pitfall[open-in-view holds the connection until the request ends]{level=mid}
-Spring Boot enables `spring.jpa.open-in-view=true` by default (and logs a warning at startup). The EntityManager stays open for the whole request so lazy loading works in the controller, so after the first DB access the connection can be held until the response is written, HTTP calls included. For APIs, set it to `false` and load everything you need in the service (fetch joins, DTO projections).
+Spring Boot defaults to `spring.jpa.open-in-view=true`: the connection can be held until the response is written. For APIs, set `false` and load everything in the service (fetch join, DTO projection).
 :::
+
+::::deep[Read more: two consistent steps and open-in-view]
+- Ranges in the table are over 5 runs; "Max waiting" is the peak number of threads waiting for a connection.
+- A separate bean makes the `@Transactional` proxy apply (internal calls skip the proxy).
+- For two steps that must stay consistent, use an intermediate state, an idempotency key or an outbox: [distributed transactions, saga and outbox](/en/posts/distributed-transaction-saga-2pc-outbox).
+- Open-in-view keeps the EntityManager open for the whole request so lazy loading works in the controller; Spring Boot logs a warning at startup. After the first DB access, the connection is held through later HTTP calls too.
+::::
 
 ## 7. Virtual threads and pools
 
-**Key idea:** virtual threads make threads nearly free, so the ceiling is no longer Tomcat's 200 threads but the number of connections. The pool becomes the main back-pressure point, and `connectionTimeout` decides whether overload turns into waiting or into errors.
+**Key idea:** threads are nearly free, so the connection count becomes the main back-pressure point.
 
-- Don't grow `maximumPoolSize` with the number of virtual threads; connections are still sized by Little's Law.
-- A short `connectionTimeout` turns overload into fast failures (table above: 102 errors after about 500 ms) instead of thousands of requests hanging for 30 seconds.
-- Pinning: on JDK 21–23, a virtual thread blocking on I/O inside `synchronized` pins its carrier thread; older drivers that wrap I/O in `synchronized` can exhaust carriers. JDK 24 (JEP 491) removes this limitation.
+- Don't grow `maximumPoolSize` with the number of virtual threads; Little's Law still decides.
+- A short `connectionTimeout` turns overload into fast errors (table above: 102 failures after ~500 ms).
+- JDK 21–23: waiting on I/O inside `synchronized` pins the carrier thread; JDK 24 (JEP 491) fixed it.
 
-Thread pools, virtual threads and `Semaphore` are covered in [ExecutorService and virtual threads](/en/posts/executorservice-va-virtual-thread); the epoll layer underneath in [the I/O model and epoll](/en/posts/io-model-epoll-va-file-descriptor).
+::::deep[Read more: pinning and related posts]
+- The old limit was Tomcat's 200 threads; with virtual threads, `connectionTimeout` decides whether overload becomes waiting or errors.
+- Old drivers using `synchronized` around I/O can exhaust carrier threads on JDK 21–23.
+- Thread pools, virtual threads, `Semaphore`: [ExecutorService and virtual threads](/en/posts/executorservice-va-virtual-thread). The epoll layer: [I/O models and epoll](/en/posts/io-model-epoll-va-file-descriptor).
+::::
 
 ## 8. HTTP client pools and thread pools
 
-**Key idea:** HTTP clients have pools too, with their own default limits, often smaller than you'd think. When you call one host a lot, the **per-route** (per-host) limit is the real ceiling.
+**Key idea:** HTTP clients have pools too, and the **per-host** limit is often smaller than you think.
 
-| Client (version checked) | Defaults | Notes |
-| --- | --- | --- |
-| Apache HttpClient 5 (`PoolingHttpClientConnectionManager`, 5.5.1) | 25 total, 5 per route | The 6th concurrent request to one host waits for a lease; set `connectionRequestTimeout` |
-| OkHttp (`ConnectionPool`, 4.12.0) | Up to 5 idle connections, kept 5 minutes | Concurrency is limited by the `Dispatcher` |
-| JDK `HttpClient` (JDK 21) | Unbounded HTTP/1.1 pool, idle connections kept 30 seconds | HTTP/2 multiplexes everything on one connection per host |
+| Client | Default |
+| --- | --- |
+| Apache HttpClient 5.5.1 | 25 total, **5 per route** |
+| OkHttp 4.12.0 | Keeps 5 idle connections, 5 minutes |
+| JDK `HttpClient` (21) | HTTP/1.1 unbounded; HTTP/2 one connection per host |
 
-Tomcat's 200 threads with a 10-connection Hikari pool: when the DB is slow, up to 190 threads wait, which is fine with a short `connectionTimeout` and dangerous with 30 seconds. Create an HTTP client once and share it ([web and HTTP](/en/posts/web-va-rest-api)); timeouts and bulkheads are in [Timeouts, retries and circuit breakers](/en/posts/timeout-retry-va-circuit-breaker).
+Tomcat 200 threads, Hikari 10: when the DB slows, 190 threads wait; fine if `connectionTimeout` is short.
+
+::::deep[Read more: per-client details, sharing clients]
+- Apache (`PoolingHttpClientConnectionManager`): the 6th request to the same host waits for a lease; set `connectionRequestTimeout`.
+- OkHttp (`ConnectionPool`): concurrent requests are limited by the `Dispatcher`.
+- JDK `HttpClient`: idle connections kept 30 seconds; HTTP/2 multiplexes every request onto one connection.
+- A 30 s `connectionTimeout` with 190 waiting threads is dangerous.
+
+Create an HTTP client once and share it ([the web and HTTP](/en/posts/web-va-rest-api)); timeouts and bulkheads in [Timeouts, retries and circuit breakers](/en/posts/timeout-retry-va-circuit-breaker).
+::::
 
 ## 9. Metrics to watch
 
-**Key idea:** three questions: is anyone waiting for a connection, how long is a connection held once borrowed, and are borrows timing out. HikariCP publishes them via Micrometer (Actuator; Prometheus turns dots into underscores).
+**Key idea:** is anyone waiting, how long are connections held, any timeouts; HikariCP publishes these through Micrometer.
 
-| Metric | Meaning | Alert when |
+| `hikaricp.connections.*` | Measures | Alert when |
 | --- | --- | --- |
-| `hikaricp.connections.pending` | Threads waiting for a connection | Above 0 for several minutes |
-| `hikaricp.connections.active` / `.idle` / `.max` | Borrowed, idle, ceiling | `active` stuck at `max` |
-| `hikaricp.connections.acquire` | Time spent waiting to borrow | p99 rising: pool or DB congested |
-| `hikaricp.connections.usage` | Time a connection is held | p99 rising: long transactions, remote calls inside transactions |
-| `hikaricp.connections.timeout` | Failed borrows | Anything above 0 |
-| `hikaricp.connections.creation` | Time to create a connection | Created too often: `maxLifetime` too short or the DB is cutting connections |
+| `pending` | Threads waiting | > 0 for several minutes |
+| `active` / `idle` / `max` | Borrowed, idle, maximum | `active` pinned at `max` |
+| `acquire` | Time to borrow | p99 rising: pool or DB congested |
+| `usage` | Hold time | p99 rising: long transactions, remote calls |
+| `timeout` | Failed borrows | > 0 |
+| `creation` | Time to create | Too frequent: `maxLifetime` too short or the DB cuts connections |
 
-`usage` is the most ignored, even though by Little's Law it decides busy connections together with throughput: a rising `usage` p99 warns that the pool will run dry before `pending` does. When the pool actually runs dry, the signature `active = max` with `pending` > 0 is one of the eight incident patterns in the [incident handling and postmortems post](/en/posts/xu-ly-su-co-va-postmortem).
+A rising `usage` p99 warns that the pool is about to run dry, before `pending` does.
+
+::::deep[Read more: usage and the exhausted-pool signature]
+- Prometheus turns dots into underscores (`hikaricp_connections_pending`).
+- `usage` is the most overlooked, though by Little's Law it decides, together with throughput, how many connections are busy.
+- A truly exhausted pool has the signature `active = max` with `pending` > 0, one of eight incident patterns in [incident handling and postmortems](/en/posts/xu-ly-su-co-va-postmortem).
+::::
 
 ## Exercises
 
 ### Exercise 1: Reproduce pool exhaustion and connectionTimeout
 
-Write a JDK 21 program with HikariCP and H2: (a) a pool of 2, hold both connections and borrow a third with `connectionTimeout=500`, measure the time and read the error message; (b) a pool of 10 with 200 virtual threads, comparing "50 ms remote call while holding the connection" with "before borrowing", and record the maximum `pending` count.
+HikariCP + H2 on JDK 21: (a) a pool of 2, hold both and borrow a third with `connectionTimeout=500`, read the error; (b) a pool of 10, 200 virtual threads, compare a 50 ms remote call "while holding" with "before borrowing", and record the max `pending`.
 
 ::::deep[Solution to exercise 1: code and results]
 Classpath: `HikariCP-7.0.2.jar`, `h2-2.3.232.jar`, `slf4j-api-1.7.36.jar`, `slf4j-simple-1.7.36.jar`. Compile with `javac -cp $CP PoolLab.java`, run `java -cp $CP:. PoolLab`.
@@ -411,7 +453,7 @@ Not run: real PostgreSQL over a network with TLS, PgBouncer (Docker isn't runnin
 
 ### Exercise 2: Size the pool for a system
 
-An order service runs 6 instances, autoscaling up to 12. PostgreSQL has 8 cores, SSD, `max_connections = 200`. At peak the whole system does 3,000 transactions/second, each holding a connection 8 ms on average, 30 ms at p99. A batch job needs 10 connections, and 10 must be reserved for admin and migrations. Choose `maximumPoolSize` and `connectionTimeout`.
+6 instances, autoscaling to 12. PostgreSQL 8 cores, SSD, `max_connections = 200`. Peak 3,000 tx/s, hold time 8 ms on average, 30 ms at p99. Batch needs 10 connections, reserve 10 for admin and migrations. Choose `maximumPoolSize` and `connectionTimeout`.
 
 ::::deep[Solution to exercise 2]
 1. **Little's Law, average**: 3,000 × 0.008 = **24 busy connections** across the system.
@@ -425,12 +467,15 @@ An order service runs 6 instances, autoscaling up to 12. PostgreSQL has 8 cores,
 If you later need 50 instances, 50 × 6 = 300 exceeds the ceiling: put PgBouncer in transaction mode in front of PostgreSQL instead of shrinking the pool to 2–3.
 ::::
 
+
 ## Remember
 
-- List the expensive steps of opening a PostgreSQL connection and why a pool is faster.
-- Set `maxLifetime`, `keepaliveTime` and `connectionTimeout` from the DB and network timeouts.
-- Size a pool with the formula and Little's Law, checking instances × pool size against `max_connections`.
-- Know the traps of PgBouncer transaction mode, remote calls inside `@Transactional`, and open-in-view.
+- [ ] Connections are expensive because of TCP, TLS, auth, fork; a pool pays once.
+- [ ] An exhausted pool is usually long holds: find who holds, and for how long.
+- [ ] Size: Little's Law, `(cores × 2) + disks`, instances × pool < `max_connections`.
+- [ ] `maxLifetime` < DB and network timeouts; `connectionTimeout` 1–3 s.
+- [ ] No HTTP calls inside `@Transactional`; turn off open-in-view.
+- [ ] PgBouncer transaction mode: don't trust anything tied to the session.
 
 ## Useful phrases for interviews
 

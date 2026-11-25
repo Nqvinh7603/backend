@@ -1,6 +1,6 @@
 ---
 title: "Reflection, annotation và annotation processor: framework Java đọc code của bạn thế nào"
-description: "Reflection API (Class, Field, Method, setAccessible), chi phí thật và giới hạn của module system, dynamic proxy, annotation với @Retention, @Target, @Inherited, @Repeatable, annotation processor sinh code lúc biên dịch, Lombok khác MapStruct ở đâu, và khi nào chọn runtime hay compile-time."
+description: "Reflection API và cái giá của nó, giới hạn của setAccessible từ JDK 17, dynamic proxy, @Retention và @Inherited, annotation processor sinh code lúc biên dịch, Lombok khác MapStruct ở đâu, chọn runtime hay compile-time."
 date: 2026-11-19
 area: java-core
 level: senior
@@ -9,17 +9,17 @@ series: backend-advanced
 tags: [reflection, annotation, annotation-processor, dynamic-proxy, lombok]
 ---
 
-Spring tìm `@Service`, Hibernate đọc `@Entity`, JUnit chạy `@Test`, Lombok sinh getter: tất cả dựa trên hai cơ chế, đọc code lúc chạy (reflection) và đọc code lúc biên dịch (annotation processing). Bài này cho bạn tự viết được cả hai, hiểu cái giá của chúng, và trả lời được "vì sao annotation của tôi không có tác dụng". Nên biết trước [class được nạp thế nào](/posts/jvm-vung-nho-va-classloader).
+Spring tìm `@Service`, Hibernate đọc `@Entity`, Lombok sinh getter: tất cả dựa trên đọc code lúc chạy (reflection) hoặc lúc biên dịch (annotation processing). Bài này giúp bạn tự viết cả hai và trả lời được "vì sao annotation của tôi không chạy". Nên đọc trước [class được nạp thế nào](/posts/jvm-vung-nho-va-classloader).
 
 :::summary
-- Reflection đi qua object `Class`: liệt kê field, method, constructor, đọc annotation, gọi method và đổi field lúc chạy.
-- `setAccessible(true)` vượt `private` trong code của bạn, nhưng từ JDK 17 không vượt được vào bên trong JDK (`InaccessibleObjectException`) trừ khi `--add-opens`.
-- Reflection chậm hơn gọi thẳng vì JIT khó inline, có boxing và kiểm tra; framework bù lại bằng cách tra một lần rồi cache `Method`, hoặc sinh code.
-- Annotation chỉ là dữ liệu. `@Retention(RUNTIME)` thì reflection mới thấy; `CLASS` (mặc định) và `SOURCE` thì không.
-- Annotation processor chạy trong `javac`, đọc annotation `SOURCE` và **sinh file mới**; không sửa được class đang có (Lombok làm được vì dùng API nội bộ của javac).
-- Bẫy số 1: `@Inherited` chỉ có tác dụng với annotation đặt trên **class cha**, không với interface, method hay field.
+- Reflection đi từ object `Class`: đọc, ghi, gọi field và method lúc chạy.
+- `setAccessible(true)` vượt `private`, nhưng từ JDK 17 không vào được bên trong JDK.
+- Reflection chậm ở hot path; framework tra một lần rồi cache.
+- Annotation chỉ là dữ liệu; reflection chỉ thấy `@Retention(RUNTIME)`.
+- Processor chạy trong `javac`, **sinh file mới**, không sửa class có sẵn (trừ Lombok).
+- Bẫy số 1: `@Inherited` chỉ đi theo **class cha**.
 
-**Hình dung:** annotation là tờ giấy note dán lên code. Reflection là người đọc note khi máy đang chạy; annotation processor là người đọc note lúc in sách và in thêm vài trang phụ lục. Note dán bằng loại keo "chỉ đến lúc in" (`SOURCE`) thì người đọc lúc chạy không bao giờ thấy.
+**Hình dung:** annotation là giấy note dán lên code: reflection đọc lúc chạy, processor đọc lúc in sách và in thêm phụ lục.
 :::
 
 **Sơ đồ tóm tắt:**
@@ -105,7 +105,7 @@ flowchart TD
 
 ## 1. Reflection: đọc và gọi code lúc chạy
 
-**Ý chính:** mọi class đã nạp có một object `Class`; từ nó bạn lấy `Field`, `Method`, `Constructor`, `Annotation` rồi đọc, ghi, gọi mà không cần biết kiểu lúc biên dịch. Đây là cách framework làm việc với class bạn viết sau khi framework đã được biên dịch từ lâu.
+**Ý chính:** từ `Class` lấy `Field`, `Method`, `Constructor` rồi dùng mà không cần biết kiểu lúc biên dịch.
 
 ```java
 Class<?> type = Class.forName("com.acme.booking.Booking");    // hoặc Booking.class, obj.getClass()
@@ -119,40 +119,60 @@ status.setAccessible(true);                                  // vượt private
 status.set(booking, "CANCELLED");
 ```
 
-- `getMethods()`/`getFields()`: thành viên **public**, kể cả kế thừa từ lớp cha và `Object`. `getDeclaredMethods()`/`getDeclaredFields()`: mọi thành viên khai báo **trong chính class đó**, kể cả `private`, không lấy của lớp cha. Một class chỉ có field `private` cho ra 9 method public (của `Object`) và 0 declared method.
-- `getDeclaredMethods()` không đảm bảo thứ tự; đừng dựa vào thứ tự khai báo.
-- Exception do method được gọi ném ra bị bọc trong `InvocationTargetException`; nguyên nhân thật ở `getCause()`.
-- `Class.newInstance()` deprecated từ JDK 9 (nó ném lén checked exception của constructor); dùng `getDeclaredConstructor().newInstance()`.
+| API | Lấy gì |
+| --- | --- |
+| `getMethods()` / `getFields()` | **public**, kể cả kế thừa |
+| `getDeclaredMethods()` / `getDeclaredFields()` | Cả `private`, chỉ của **chính class** |
+
+- Exception của method được gọi bị bọc trong `InvocationTargetException`; lỗi thật ở `getCause()`.
+- `getDeclaredMethods()` không đảm bảo thứ tự.
 
 :::pitfall[`setAccessible(true)` không còn mở được mọi thứ]{level=senior}
-Truy cập field `private` của class khác không có `setAccessible` thì ném `IllegalAccessException: class A cannot access a member of class Account with modifiers "private"`. Bật `setAccessible(true)` thì được, **với code trong unnamed module** (classpath thường).
+Từ JDK 17, `String.class.getDeclaredField("value").setAccessible(true)` ném `InaccessibleObjectException`. Thư viện cũ dùng mẹo này hỏng khi nâng JDK.
 
-Từ JDK 16, JDK đóng chặt (strong encapsulation) và JDK 17 bỏ hẳn cờ `--illegal-access`: thử `String.class.getDeclaredField("value").setAccessible(true)` ném `InaccessibleObjectException`. Thư viện cũ dùng mẹo này (một số bản Lombok, Mockito, serializer) hỏng khi nâng JDK; cách chữa đúng là nâng thư viện, tạm thời mới dùng `--add-opens java.base/java.lang=ALL-UNNAMED`. Trong module của bạn, package phải được `opens` thì framework mới reflect vào được.
+Chữa: nâng thư viện; tạm thời `--add-opens java.base/java.lang=ALL-UNNAMED`.
 :::
 
-### Chi phí của reflection
+::::deep[Đọc thêm: chi tiết API reflection]
+- Một class chỉ có field `private` cho ra 9 method public (của `Object`) và 0 declared method.
+- `Class.newInstance()` deprecated từ JDK 9 vì nó ném lén checked exception của constructor; dùng `getDeclaredConstructor().newInstance()`.
+- Không có `setAccessible`, đọc field `private` của class khác ném `IllegalAccessException: class A cannot access a member of class Account with modifiers "private"`.
+- JDK 16 bật strong encapsulation; JDK 17 bỏ hẳn cờ `--illegal-access`. Một số bản Lombok, Mockito, serializer cũ hỏng vì vậy.
+- Trong module của bạn, package phải được `opens` thì framework mới reflect vào được.
+::::
 
-**Ý chính:** chậm hơn gọi thẳng ở hot path, nhưng đủ nhanh cho việc framework làm: tra cứu metadata một lần lúc khởi động, cache lại, rồi gọi nhiều lần.
+## 2. Chi phí của reflection
 
-Đo thô trên JDK 21 (50 triệu lần gọi, vòng thứ ba, chỉ để thấy bậc độ lớn; số liệu nghiêm túc phải dùng JMH):
+**Ý chính:** chậm ở hot path, nhưng đủ nhanh nếu tra một lần lúc khởi động rồi cache.
 
-| Cách gọi | ns/lần |
+| Cách gọi (JDK 21, đo thô) | ns/lần |
 | --- | --- |
 | Gọi thẳng `acc.withdraw(1)` | ~0,02 (JIT gần như xoá hẳn) |
 | `Method.invoke` (đã cache `Method`) | ~3,5 |
 | `MethodHandle.invokeExact` | ~1,5 |
 
-Vì sao chậm: JIT khó inline qua `invoke`, tham số đi qua mảng `Object[]` và bị boxing, có kiểm tra quyền và kiểu ở mỗi lần gọi. Thứ đắt nhất thường không phải `invoke` mà là **tra cứu** (`getMethod`, quét annotation trên hàng nghìn class), nên Spring quét lúc khởi động và cache kết quả. Từ JDK 18 (JEP 416), reflection lõi được viết lại trên method handle.
+Chậm vì JIT khó inline, tham số bị boxing, mỗi lần gọi đều kiểm tra quyền. Đắt nhất là **tra cứu** (`getMethod`, quét annotation), nên Spring quét một lần lúc khởi động.
 
 :::tradeoff[Reflection lúc chạy hay sinh code lúc biên dịch]{level=senior}
-- **Reflection lúc chạy** (Spring, Hibernate, Jackson): linh hoạt, không cần bước build riêng, đọc được class nạp động. Mất: khởi động chậm hơn (quét, tạo proxy), lỗi cấu hình chỉ lộ ra lúc chạy, cần khai báo thêm cho GraalVM native image.
-- **Sinh code lúc biên dịch** (MapStruct, Dagger, Micronaut, Immutables): lỗi lộ ra lúc build, code sinh ra đọc và debug được như code tay, khởi động nhanh, chạy được native image. Mất: thêm annotation processor vào build, IDE phải cấu hình đúng, kém linh hoạt với thứ chỉ biết lúc chạy.
-- Trong business code, gần như không có lý do dùng reflection trực tiếp; nếu thấy `getDeclaredField` trong service, hỏi xem có cách tĩnh không (interface, `switch` trên sealed type, map từ key tới lambda).
+| | Reflection lúc chạy | Sinh code lúc biên dịch |
+| --- | --- | --- |
+| Ví dụ | Spring, Hibernate, Jackson | MapStruct, Dagger, Micronaut |
+| Được | Linh hoạt, đọc được class nạp động | Lỗi lộ lúc build, debug được, khởi động nhanh, native image |
+| Mất | Khởi động chậm, lỗi lộ lúc chạy | Thêm bước build, kém linh hoạt |
+
+Thấy `getDeclaredField` trong service thì tìm cách tĩnh: interface, `switch` trên sealed type, map key → lambda.
 :::
 
-## 2. Dynamic proxy: object giả đứng trước object thật
+::::deep[Đọc thêm: cách đo, JEP 416, chi phí ẩn]
+- Reflection lúc chạy còn cần khai báo thêm cho GraalVM native image; sinh code thì IDE phải cấu hình đúng processor. Immutables cũng thuộc nhóm sinh code.
+- Tham số đi qua mảng `Object[]`, kiểm tra cả quyền lẫn kiểu ở mỗi lần gọi.
+- Số trên đo 50 triệu lần gọi, lấy vòng thứ ba, chỉ để thấy bậc độ lớn; số liệu nghiêm túc phải dùng JMH.
+- Từ JDK 18 (JEP 416), reflection lõi được viết lại trên method handle.
+::::
 
-**Ý chính:** `java.lang.reflect.Proxy` tạo lúc chạy một class implement các interface bạn đưa, mọi lời gọi đổ về một `InvocationHandler`. Đây là nền của AOP: transaction, cache, retry, logging bọc quanh method mà không sửa method.
+## 3. Dynamic proxy: object giả đứng trước object thật
+
+**Ý chính:** `Proxy` sinh lúc chạy một class implement interface, mọi lời gọi đổ về `InvocationHandler`: nền của transaction, cache, retry.
 
 ```java
 interface Payment { String pay(int amount); }
@@ -174,12 +194,16 @@ System.out.println(logged.pay(50) + " / class " + logged.getClass().getName());
 paid 50 / class $Proxy7
 ```
 
-- JDK proxy chỉ làm được với **interface**. Để proxy một class, Spring dùng CGLIB (sinh lớp con lúc chạy); Spring Boot mặc định proxy theo class. Hệ quả: method `final` hay `private` không bị bọc.
-- Lời gọi từ bên trong object (`this.other()`) không đi qua proxy, nên `@Transactional` trên method gọi nội bộ không có tác dụng. Chi tiết proxy trong Spring ở [IoC và DI](/posts/ioc-va-dependency-injection).
+| | JDK proxy | CGLIB |
+| --- | --- | --- |
+| Proxy được | Chỉ interface | Class (sinh lớp con lúc chạy); Spring Boot dùng mặc định |
+| Không bọc được | Method ngoài interface | Method `final`, `private` |
 
-## 3. Annotation: dữ liệu gắn vào code
+`this.other()` không đi qua proxy, nên `@Transactional` trên method gọi nội bộ vô tác dụng ([IoC và DI](/posts/ioc-va-dependency-injection)).
 
-**Ý chính:** annotation tự nó không làm gì; nó chỉ là dữ liệu mà compiler, công cụ hoặc framework đọc rồi quyết định hành động. Hai meta-annotation quan trọng nhất: `@Target` (đặt được ở đâu) và `@Retention` (sống tới giai đoạn nào).
+## 4. Annotation: dữ liệu gắn vào code
+
+**Ý chính:** annotation tự nó không làm gì; `@Target` là đặt ở đâu, `@Retention` là sống tới đâu.
 
 ```java
 @Retention(RetentionPolicy.RUNTIME)       // reflection đọc được lúc chạy
@@ -192,17 +216,15 @@ public @interface Audit {
 
 | `@Retention` | Có trong `.class`? | Reflection thấy? | Dùng cho |
 | --- | --- | --- | --- |
-| `SOURCE` | không | không | chỉ compiler và annotation processor: `@Override`, `@SuppressWarnings`, Lombok |
-| `CLASS` (mặc định khi không ghi) | có | **không** | công cụ đọc bytecode (một số annotation null-check, công cụ instrument) |
-| `RUNTIME` | có | có | framework: `@Service`, `@Entity`, `@Test`, `@Transactional` |
+| `SOURCE` | không | không | `@Override`, Lombok |
+| `CLASS` (mặc định) | có | **không** | công cụ đọc bytecode |
+| `RUNTIME` | có | có | `@Service`, `@Entity`, `@Test` |
 
-Các meta-annotation khác:
-
-- `@Inherited`: lớp con "thấy" annotation đặt trên lớp cha khi tra bằng `isAnnotationPresent`.
-- `@Repeatable(Container.class)`: cho đặt cùng annotation nhiều lần; đọc bằng `getAnnotationsByType`. Ví dụ thật trong Spring: `@PropertySource`, `@ComponentScan`, `@Sql`.
-- `@Documented`: annotation hiện trong Javadoc của phần tử được đánh dấu.
-
-Chạy thử trên JDK 21:
+| Meta-annotation | Tác dụng |
+| --- | --- |
+| `@Inherited` | Lớp con thấy annotation của lớp cha |
+| `@Repeatable(Container.class)` | Đặt nhiều lần, đọc bằng `getAnnotationsByType` |
+| `@Documented` | Hiện trong Javadoc |
 
 ```text
 @Audit       -> @Refl.Audit("WARN")
@@ -213,16 +235,22 @@ roles        -> [@Refl.Role("ADMIN"), @Refl.Role("OPS")]
 ```
 
 :::pitfall[Annotation tự viết "không có tác dụng": ba nguyên nhân hay gặp]{level=mid}
-- **Quên `@Retention(RUNTIME)`**: mặc định là `CLASS`, reflection trả `null`, framework coi như không có. Không có lỗi nào báo.
-- **Tin vào `@Inherited`** cho method, field hoặc interface: nó chỉ áp dụng cho annotation trên class, đi theo chuỗi lớp cha. Annotation trên method của interface không tự xuất hiện ở method implement khi tra bằng reflection thuần.
-- **Không có ai đọc nó**: annotation không tự chạy. Phải có aspect, `BeanPostProcessor`, filter, hoặc processor lúc biên dịch xử lý nó.
-
-Spring đỡ phần thứ hai: `AnnotatedElementUtils`/`MergedAnnotations` tìm cả annotation trên interface, lớp cha và meta-annotation (annotation đặt trên annotation khác). Nhờ đó `@RestController` (được đánh dấu bằng `@Controller` và `@ResponseBody`) hoạt động như cả hai. Code tự viết dùng reflection thuần sẽ không thấy những thứ này.
+- **Quên `@Retention(RUNTIME)`**: mặc định `CLASS`, reflection trả `null`, không lỗi nào báo.
+- **Tin `@Inherited`** cho method, field, interface.
+- **Không ai đọc nó**: cần aspect, `BeanPostProcessor`, filter hoặc processor.
 :::
 
-## 4. Annotation processor: sinh code lúc biên dịch
+::::deep[Đọc thêm: Spring tìm annotation sâu hơn reflection thuần]
+`AnnotatedElementUtils` / `MergedAnnotations` tìm cả annotation trên interface, lớp cha và meta-annotation (annotation đặt trên annotation khác). Nhờ đó `@RestController` (mang `@Controller` và `@ResponseBody`) hoạt động như cả hai. Code tự viết bằng reflection thuần không thấy những thứ này: annotation trên method của interface không tự hiện ở method implement.
 
-**Ý chính:** annotation processor là plugin của `javac`. Nó nhận các phần tử (class, method, field) mang annotation nó đăng ký, kiểm tra, và sinh file mới (`.java` hoặc resource) qua `Filer`; `javac` biên dịch luôn các file sinh ra trong vòng (round) kế tiếp. Nó không sửa được class đã có.
+- Retention `CLASS` dùng cho một số annotation null-check, công cụ instrument bytecode; `SOURCE` còn có `@SuppressWarnings`; `RUNTIME` còn có `@Transactional`.
+- Ví dụ `@Repeatable` trong Spring: `@PropertySource`, `@ComponentScan`, `@Sql`. `@Inherited` hoạt động khi tra bằng `isAnnotationPresent`.
+- Kết quả trong khung trên chạy trên JDK 21.
+::::
+
+## 5. Annotation processor: sinh code lúc biên dịch
+
+**Ý chính:** processor là plugin của `javac`: đọc annotation, kiểm tra, sinh file mới qua `Filer`, không sửa class đã có.
 
 ```java
 @SupportedAnnotationTypes("demo.apt.GenerateToString")
@@ -244,16 +272,26 @@ public class ToStringProcessor extends AbstractProcessor {
 }
 ```
 
-- **Đăng ký**: file `META-INF/services/javax.annotation.processing.Processor` chứa tên class processor (cơ chế `ServiceLoader`), hoặc chỉ rõ bằng `-processor`.
-- **Đầu ra**: Maven để file sinh ra ở `target/generated-sources/annotations` và tự thêm thư mục này vào source path; IDE đánh dấu nó là generated sources. Đừng commit code sinh ra.
-- **Báo lỗi** bằng `Messager` gắn vào đúng phần tử, không ném exception (exception làm `javac` in stack trace khó đọc).
-- **Rounds**: processor có thể được gọi nhiều lần; code sinh ở vòng trước có thể mang annotation cần xử lý ở vòng sau. Không giả định class khác đã tồn tại ở vòng đầu.
+| Việc | Cách làm |
+| --- | --- |
+| Đăng ký | `META-INF/services/javax.annotation.processing.Processor`, hoặc `-processor` |
+| Đầu ra | `target/generated-sources/annotations`; đừng commit |
+| Báo lỗi | `Messager` gắn vào phần tử, không ném exception |
+| Rounds | File sinh ra được biên dịch ở vòng sau; đừng giả định class khác đã có ở vòng đầu |
 
 :::pitfall[Từ JDK 23, processor nằm trên classpath không còn tự chạy]{level=senior}
-Trước đây `javac` tự tìm và chạy mọi processor có trên classpath (JDK 21 chỉ in cảnh báo "A future release of javac may disable annotation processing..."). Từ JDK 23, mặc định **không chạy** nếu bạn không khai báo processor rõ ràng. Thử cùng lệnh trên JDK 25: class sinh ra không có, build lỗi `cannot find symbol`.
+Không khai báo rõ thì class sinh ra không có, build lỗi `cannot find symbol`.
 
-Cách đúng cho mọi phiên bản: khai báo processor trong `annotationProcessorPaths` của `maven-compiler-plugin` (hoặc `--processor-path`, hay `-proc:full` để giữ hành vi cũ). Lombok, MapStruct, Hibernate metamodel gen, Spring Boot configuration processor đều cần bước này khi nâng JDK.
+Chữa: khai báo trong `annotationProcessorPaths` của `maven-compiler-plugin` (hoặc `--processor-path`, `-proc:full`). Lombok, MapStruct, Hibernate metamodel đều cần.
 :::
+
+::::deep[Đọc thêm: chi tiết processor và JDK 21]
+- Đăng ký qua `META-INF/services` là cơ chế `ServiceLoader`. Maven tự thêm thư mục generated sources vào source path.
+- Spring Boot configuration processor cũng cần khai báo khi nâng JDK.
+- Ném exception trong processor làm `javac` in stack trace khó đọc; `Messager` cho lỗi chỉ đúng dòng.
+- JDK 21 vẫn tự chạy processor trên classpath, chỉ in cảnh báo "A future release of javac may disable annotation processing...". Cùng lệnh trên JDK 25 thì không sinh class.
+- IDE đánh dấu thư mục generated sources riêng.
+::::
 
 ::::deep[Lombok khác annotation processor thông thường ở đâu]
 - Processor chuẩn (MapStruct, AutoValue, Immutables) chỉ **thêm file mới**: `BookingMapperImpl.java` nằm trong `generated-sources`, mở ra đọc được, đặt breakpoint được.
@@ -266,7 +304,7 @@ Cách đúng cho mọi phiên bản: khai báo processor trong `annotationProces
 
 ### Bài 1: test runner tí hon
 
-**Đề:** viết `MiniRunner.run(Class<?>)` tìm các method có `@Test` và `@BeforeEach` (annotation tự định nghĩa), tạo **instance mới cho mỗi test**, chạy `@BeforeEach` rồi test, hỗ trợ `@Test(expected = X.class)`, in PASS/FAIL và tổng kết. Thử với một class test có một test đúng, một test kỳ vọng exception và một test sai.
+**Đề:** viết `MiniRunner.run(Class<?>)`: tìm method có `@Test`, `@BeforeEach` (tự định nghĩa), **instance mới cho mỗi test**, hỗ trợ `@Test(expected = X.class)`, in PASS/FAIL. Thử với một test đúng, một test kỳ vọng exception, một test sai.
 
 ::::deep[Lời giải Bài 1]
 ```java
@@ -339,7 +377,7 @@ Ba điểm JUnit thật cũng làm: instance mới cho mỗi test (không để 
 
 ### Bài 2: processor sinh `toString`
 
-**Đề:** viết annotation `@GenerateToString` (`SOURCE`, chỉ đặt trên class) và processor sinh class `XxxStrings` có `static String of(Xxx o)` in tên class và các field không `static`. Đặt annotation lên interface thì phải ra lỗi biên dịch chỉ đúng dòng. Kiểm tra annotation không còn trong `.class`.
+**Đề:** viết `@GenerateToString` (`SOURCE`, chỉ trên class) và processor sinh `XxxStrings.of(Xxx o)` in tên class và field không `static`. Đặt lên interface phải ra lỗi biên dịch đúng dòng; annotation không còn trong `.class`.
 
 ::::deep[Lời giải Bài 2]
 ```java
@@ -443,11 +481,12 @@ public final class BookingStrings {
 
 ## Ghi nhớ
 
-- Phân biệt được `getMethods` và `getDeclaredMethods`, và biết vì sao `setAccessible` thất bại với class của JDK.
-- Giải thích được reflection chậm ở đâu và framework giảm chi phí đó thế nào.
-- Biết JDK proxy chỉ làm với interface, CGLIB làm với class, và vì sao gọi nội bộ không đi qua proxy.
-- Chọn đúng `@Retention`, và biết giới hạn của `@Inherited`.
-- Viết được annotation processor tối thiểu và cấu hình nó chạy trên JDK 23+.
+- [ ] `getMethods`: public + kế thừa; `getDeclaredMethods`: cả private, chỉ class này.
+- [ ] JDK 17+: `setAccessible` không vào được JDK; tạm thời `--add-opens`.
+- [ ] Reflection đắt nhất ở tra cứu: tra một lần, cache.
+- [ ] JDK proxy cho interface, CGLIB cho class; `this.method()` bỏ qua proxy.
+- [ ] Framework đọc annotation thì cần `RUNTIME`; `@Inherited` chỉ theo lớp cha.
+- [ ] JDK 23+: khai báo processor trong `annotationProcessorPaths`.
 
 ## Từ vựng tiếng Anh
 
