@@ -9,16 +9,17 @@ series: backend-advanced
 tags: [quartz, job-scheduling, distributed-systems, batch, spring-boot]
 ---
 
-`@Scheduled` plus ShedLock is enough for "run one job a night on one pod". When you need dynamic schedules (users booking their own times), catch-up runs after missed times, or a job too big for one machine, you need a real scheduler and a way to split work. This post covers Quartz clustering and chunking big jobs. Read [cron jobs and @Scheduled](/en/posts/cron-job) first, especially the part about running on several instances.
+`@Scheduled` plus ShedLock is enough for "run one job a night on one pod". For dynamic schedules, catch-up runs after missed times, or a job too big for one machine, you need a real scheduler and a way to split work. Read [cron jobs and @Scheduled](/en/posts/cron-job) first, especially the part about running on several instances.
 
 :::summary
-- Quartz separates **work** (Job, JobDetail) from **schedule** (Trigger), kept in the JobStore. Every run gets a **new Job instance**: state goes in the JobDataMap.
-- Cluster: the `QRTZ_LOCKS` row lock makes each firing run on **one** node. Dead node: another re-runs `requestsRecovery` jobs, so jobs must be idempotent.
-- Misfire: a trigger late by more than `misfireThreshold` (default 60 seconds) follows its misfire instruction: fire once now, do nothing, or fire all.
-- A Quartz cluster does **not** split one job across nodes. Big jobs: a planner splits work into chunks; workers claim chunks with a lease (`FOR UPDATE SKIP LOCKED`).
-- Trap: clock skew between nodes. The cluster needs synchronized clocks (NTP), or triggers fire at the wrong time and nodes get declared dead.
+- Quartz separates **work** (Job, JobDetail) from **schedule** (Trigger), kept in the JobStore; every run gets a **new instance**.
+- State goes in the JobDataMap, not in Job fields.
+- Cluster: the `QRTZ_LOCKS` row lock makes each firing run on **one** node; a dead node's `requestsRecovery` jobs re-run, so they must be idempotent.
+- Misfire: late by more than `misfireThreshold` (default 60 seconds) means fire once now, do nothing, or fire all.
+- A cluster does **not** split one job across nodes: chunk big jobs, workers claim them with a lease (`FOR UPDATE SKIP LOCKED`).
+- Trap: clock skew between nodes; the cluster needs NTP, or triggers fire at the wrong time and nodes get declared dead.
 
-**Picture it:** Quartz is like a hospital rota: the schedule is in one shared book, whoever arrives first signs for a shift and works it. An operation too big for one surgeon is split by the head of department across several.
+**Picture it:** a hospital rota: the schedule is in one shared book, whoever arrives first signs for a shift; an operation too big for one surgeon gets split across several.
 :::
 
 **At a glance:**
@@ -119,28 +120,38 @@ Whatever you pick, the scheduler only **triggers** the planner. 10 million email
 
 ## 1. The Quartz model
 
-**Key idea:** a Job is the code that runs, a JobDetail is a named "registration" of it (with data), a Trigger decides when, the Scheduler dispatches onto a thread pool, the JobStore stores it all.
+**Key idea:** a Job is the code, a JobDetail a named registration with data, a Trigger decides when, the Scheduler dispatches onto a thread pool, the JobStore stores it all.
 
-| Part | Role | Notes |
-| --- | --- | --- |
-| `Job` | interface with `execute(JobExecutionContext)` | business code |
-| `JobDetail` | Job + key (`JobKey`) + `JobDataMap` + `durable`, `requestsRecovery` flags | one Job class can have many JobDetails with different data |
-| `Trigger` | the schedule: `CronTrigger`, `SimpleTrigger` (repeat N times every X seconds), `CalendarIntervalTrigger` | one JobDetail can have many triggers; triggers have priority and a time zone |
-| `Scheduler` | takes due triggers, hands them to the thread pool | `org.quartz.threadPool.threadCount`, 10 by default in Spring Boot |
-| `JobStore` | `RAMJobStore` (lost on restart) or the JDBC JobStore (`QRTZ_*` tables) | clustering and catch-up after restart need JDBC |
+| Part | Role |
+| --- | --- |
+| `Job` | interface with `execute(JobExecutionContext)` |
+| `JobDetail` | Job + `JobKey` + `JobDataMap` + `durable`, `requestsRecovery` flags |
+| `Trigger` | `CronTrigger`, `SimpleTrigger`, `CalendarIntervalTrigger` |
+| `Scheduler` | Hands due triggers to the thread pool (`org.quartz.threadPool.threadCount`, 10 by default in Spring Boot) |
+| `JobStore` | `RAMJobStore` (lost on restart) or the JDBC JobStore (`QRTZ_*` tables), required for clustering |
 
-- Every firing, the `JobFactory` creates **a new instance** of the Job class. Don't keep state in Job fields; Spring Boot uses `SpringBeanJobFactory` to inject beans into jobs.
-- Unlike `@Scheduled`: schedules can be created at runtime through the API (`scheduler.scheduleJob(...)`), survive restarts, and can be paused, rescheduled or fired on demand.
+Unlike `@Scheduled`: schedules are created at runtime through the API (`scheduler.scheduleJob(...)`), survive restarts, and can be paused, rescheduled or fired on demand.
+
+::::deep[The parts in detail]
+- One Job class can have many JobDetails with different data; one JobDetail can have many triggers; triggers have priority and a time zone. `SimpleTrigger` repeats N times every X seconds.
+- The JDBC JobStore is also needed for catch-up after restart.
+- Every firing, the `JobFactory` creates **a new instance** of the Job class, so don't keep state in fields. Spring Boot uses `SpringBeanJobFactory` to inject beans into jobs.
+::::
 
 ### 1.1. Two annotations interviewers ask about
 
-**Key idea:** `@DisallowConcurrentExecution` forbids two overlapping runs of **the same JobDetail**; `@PersistJobDataAfterExecution` saves the JobDataMap after each run. If you use the second, you almost always need the first.
+**Key idea:** if you use `@PersistJobDataAfterExecution`, you almost always need `@DisallowConcurrentExecution`.
 
-- `@DisallowConcurrentExecution` applies per `JobKey`, not per class: two JobDetails of the same class (say, syncing two merchants) can still run in parallel. In a cluster it also holds across nodes, because the "running" state lives in the database.
-- A job running longer than its period: the next firing has to wait, and if it waits past `misfireThreshold` it becomes a misfire.
-- `@PersistJobDataAfterExecution` suits counters or "last synced id". Without `@DisallowConcurrentExecution`, two parallel runs overwrite each other's JobDataMap.
+| Annotation | What it does |
+| --- | --- |
+| `@DisallowConcurrentExecution` | Forbids overlapping runs of **the same JobDetail**; per `JobKey`, not per class, and it holds across nodes |
+| `@PersistJobDataAfterExecution` | Saves the JobDataMap after each run: counters, "last synced id" |
 
 ::::deep[A Quartz job in Spring Boot]
+- Two JobDetails of the same class (say, syncing two merchants) can still run in parallel. In a cluster the "running" state lives in the database.
+- A job running longer than its period: the next firing waits, and past `misfireThreshold` it becomes a misfire.
+- Without `@DisallowConcurrentExecution`, two parallel runs overwrite each other's JobDataMap.
+
 ```java
 @DisallowConcurrentExecution
 @PersistJobDataAfterExecution
@@ -196,44 +207,59 @@ Note: Quartz cron starts with seconds and uses `?` for one of the two day fields
 
 ## 2. How a Quartz cluster works
 
-**Key idea:** there is no "master" node. Every node reads the `QRTZ_*` tables; to take due triggers a node must grab the `TRIGGER_ACCESS` row lock in `QRTZ_LOCKS`, record the fired triggers in `QRTZ_FIRED_TRIGGERS`, and only then release the lock. Whoever is fastest runs it.
+**Key idea:** there is no master; whichever node grabs the `TRIGGER_ACCESS` row lock in `QRTZ_LOCKS` first gets the trigger.
 
-1. Set `org.quartz.jobStore.isClustered=true`; each node has its own `instanceId` (`AUTO`), the same `instanceName`, the same database.
-2. The scheduler loop: `SELECT * FROM QRTZ_LOCKS WHERE SCHED_NAME = ? AND LOCK_NAME = 'TRIGGER_ACCESS' FOR UPDATE`, fetch triggers about to be due, mark them `ACQUIRED`, commit. Other nodes block on that `FOR UPDATE` until the lock is released, and then no longer see those triggers.
-3. Each node periodically **checks in** to `QRTZ_SCHEDULER_STATE` (`clusterCheckinInterval`). A node that hasn't checked in for too long is considered dead; others take over its triggers and re-run jobs with `requestsRecovery=true`.
-4. Load distribution is uneven and not guaranteed: whichever node grabs the lock first gets the work. A Quartz cluster is for **fault tolerance** and **no duplicate runs**, not for splitting a big job.
+| Step | What happens |
+| --- | --- |
+| 1. Config | `org.quartz.jobStore.isClustered=true`, own `instanceId` (`AUTO`), same `instanceName`, same database |
+| 2. Claim | `SELECT * FROM QRTZ_LOCKS WHERE SCHED_NAME = ? AND LOCK_NAME = 'TRIGGER_ACCESS' FOR UPDATE`, mark `ACQUIRED`, record in `QRTZ_FIRED_TRIGGERS`, commit |
+| 3. Check-in | Periodic writes to `QRTZ_SCHEDULER_STATE` (`clusterCheckinInterval`); silent too long means dead |
+| 4. Recovery | Others take over a dead node's triggers and re-run jobs with `requestsRecovery=true` |
+
+A cluster is for **fault tolerance** and **no duplicate runs**, not load splitting: whoever grabs the lock first gets the work.
 
 :::pitfall[Clock skew between Quartz nodes]{level=senior}
-A Quartz cluster relies on each node's clock to know when triggers are due and which node hasn't checked in for a while. A node 2 minutes fast fires triggers 2 minutes early, and the others may think it's dead and "recover" its job, so the job runs twice. The Quartz docs require clock synchronization (NTP) on every node; containers use the host's clock, so check the hosts.
+A node 2 minutes fast fires triggers 2 minutes early, and the others may think it's dead and "recover" its job, so the job runs twice. Sync clocks (NTP) on every node; containers use the host's clock, so check the hosts.
 :::
 
+::::deep[Limits of a Quartz cluster]
+- Other nodes block on that `FOR UPDATE` until the lock is released, and then no longer see those triggers. Load distribution is uneven and not guaranteed.
+- Quartz relies on each node's clock to know when triggers are due and which node hasn't checked in; the Quartz docs require NTP.
 - Never point a **non-clustered** instance at the same tables: it doesn't take the lock and will run jobs twice.
 - The `QRTZ_*` tables become a bottleneck at scale: thousands of triggers a second turn the `TRIGGER_ACCESS` lock into a queue. Quartz suits hundreds or thousands of scheduled jobs, not millions of individual timers (use a delay queue or a timing wheel).
+::::
 
 ## 3. Misfires: what happens when a firing is missed
 
-**Key idea:** a trigger misses its time when every thread is busy, the scheduler is down, or the previous run is still going (with `@DisallowConcurrentExecution`). Late by more than `misfireThreshold` (60 seconds by default), Quartz applies that trigger's misfire instruction.
+**Key idea:** a trigger misses when every thread is busy, the scheduler is down, or the previous run is still going; late by more than `misfireThreshold` (60 seconds by default), the misfire instruction applies.
 
 | Instruction (CronTrigger) | Behaviour | Fits |
 | --- | --- | --- |
-| `FIRE_ONCE_NOW` (cron's default smart policy) | fire **once** right away, then follow the schedule | sync, clean-up: late beats never |
-| `DO_NOTHING` | skip the missed firings, wait for the next scheduled one | hourly reports that no longer matter, "good morning" messages |
-| `IGNORE_MISFIRE_POLICY` | fire **all** missed firings, back to back | per-period work that must not skip a period (needs idempotency per period) |
+| `FIRE_ONCE_NOW` (cron's default) | fire **once** right away | sync, clean-up |
+| `DO_NOTHING` | skip missed firings, wait for the next | "good morning" messages |
+| `IGNORE_MISFIRE_POLICY` | fire **all** missed firings | per-period work, idempotent per period |
 
-- App down for 3 hours, job every 5 minutes: `FIRE_ONCE_NOW` runs once, `IGNORE_MISFIRE_POLICY` runs 36 times in a row on startup.
-- Per-period jobs (daily fees) should take **the period to process** from data ("last day computed"), not from when the job happens to run; then any number of catch-up runs is still correct.
+App down for 3 hours, job every 5 minutes: `FIRE_ONCE_NOW` runs once, `IGNORE_MISFIRE_POLICY` 36 times in a row. Per-period jobs should take **the period to process** from data, not from when they run.
+
+::::deep[Misfires in detail]
+- Missing because the previous run is still going is the `@DisallowConcurrentExecution` case.
+- `FIRE_ONCE_NOW` is cron's default smart policy, then it follows the schedule: late beats never. `DO_NOTHING` also fits hourly reports that no longer matter. `IGNORE_MISFIRE_POLICY` fires back to back on startup, for work that must not skip a period.
+- For example a daily fee job reads "last day computed"; then any number of catch-up runs is still correct.
+::::
 
 ## 4. Big jobs: split into chunks for many workers
 
-**Key idea:** the scheduler should only **trigger**, not do all the heavy work itself. A planner job runs on one node and splits the work into many small chunks with state; workers on every node claim chunks with a lease, process them and mark them done. If a worker dies, its lease expires and the chunk is claimed again.
+**Key idea:** the scheduler only **triggers** a planner; the planner splits chunks, workers on every node claim them with a lease, and a dead worker's lease expires so the chunk is claimed again.
 
-An example from an interview question: emailing 10 million users sequentially takes 2 days (about 17 ms per email).
+Example: emailing 10 million users sequentially takes 2 days (about 17 ms per email).
 
-- **Split**: by fixed `user_id` ranges (10,000 users per chunk → 1,000 chunks), not by `OFFSET` (changing data shifts the pages).
-- **Claim**: `SELECT … FOR UPDATE SKIP LOCKED` so each worker gets a different chunk without waiting on others; set `owner` and `lease_until`.
-- **Idempotent**: each email keyed by `campaign_id + user_id` (a `UNIQUE` table or a per-user status table), so a redone chunk doesn't send duplicates.
-- **Real speed is capped by the email provider**: 50 parallel threads but a quota of 1,000 emails/s means nearly 3 hours for 10 million; one rate limiter shared by all workers.
-- **Monitoring**: chunk counts by status, an ETA, a stop switch (workers check a flag before each chunk).
+| Concern | How |
+| --- | --- |
+| **Split** | By `user_id` ranges (10,000 users per chunk → 1,000 chunks), not by `OFFSET` |
+| **Claim** | `SELECT … FOR UPDATE SKIP LOCKED`, set `owner` and `lease_until` |
+| **Idempotent** | Key `campaign_id + user_id`, so a redone chunk sends no duplicates |
+| **Speed** | A quota of 1,000 emails/s still means nearly 3 hours for 10 million: one shared rate limiter |
+| **Monitoring** | Chunks by status, an ETA, a stop switch |
 
 ```sql
 -- A worker claims a chunk: one nobody is working on, or one whose lease has expired
@@ -254,11 +280,19 @@ WHERE id = :id AND owner = :worker AND status = 'RUNNING';
 ```
 
 :::tradeoff[Chunks in a table, messages on a queue, or Spring Batch partitioning]{level=senior}
-- **Chunk table + `SKIP LOCKED`**: only needs the database you already have, progress is visible with SQL, stop/rerun per chunk. Good for thousands to hundreds of thousands of chunks; the claiming load sits on the main database.
-- **One message per chunk** (Kafka, SQS, RabbitMQ): workers scale on queue depth, retries and dead letters come built in (SQS/RabbitMQ). Progress and "stop the whole job" are extra work; with Kafka the useful worker count can't exceed the partitions.
-- **Spring Batch** (partitioning, remote partitioning): steps, chunks, restart from where it stopped, and metadata tables tracking progress come built in. Heavier to learn and configure; fits multi-step ETL jobs.
-- Whichever you choose: the scheduler (Quartz, ShedLock, a Kubernetes CronJob) only triggers the planner; see the scheduler comparison table in the post on [cron jobs](/en/posts/cron-job).
+- **Chunk table + `SKIP LOCKED`**: only needs the database you have, progress visible with SQL; claiming load sits on the main DB.
+- **One message per chunk** (Kafka, SQS, RabbitMQ): workers scale on queue depth; progress and "stop the whole job" are extra work.
+- **Spring Batch** (partitioning, remote partitioning): restart from where it stopped, heavier; fits multi-step ETL.
 :::
+
+::::deep[Chunking details and comparing the options]
+- `OFFSET` breaks because changing data shifts the pages. `SKIP LOCKED` gives each worker a different chunk without waiting on others.
+- Idempotency via a `UNIQUE` table or a per-user status table. Speed example: 50 parallel threads, but the quota is the cap. Stop switch: workers check a flag before each chunk.
+- A chunk table suits thousands to hundreds of thousands of chunks, with stop/rerun per chunk.
+- Messages: retries and dead letters come built in (SQS/RabbitMQ); with Kafka the useful worker count can't exceed the partitions.
+- Spring Batch has steps, chunks and metadata tables tracking progress built in; heavier to learn and configure.
+- Whichever you choose: the scheduler (Quartz, ShedLock, a Kubernetes CronJob) only triggers the planner; see the scheduler comparison table in the post on [cron jobs](/en/posts/cron-job).
+::::
 
 ## Exercises
 
@@ -370,11 +404,12 @@ The app is down from 01:00 to 04:00 for maintenance. Choose a misfire instructio
 
 ## Remember
 
-- Can you tell Job, JobDetail, Trigger and JobStore apart, and explain why a Job keeps no state in fields?
-- Can you explain how the `QRTZ_LOCKS` lock prevents duplicate runs in a cluster, and why clocks must be synchronized?
-- Do you know `@DisallowConcurrentExecution` applies per JobDetail and goes with `@PersistJobDataAfterExecution`?
-- Can you choose a misfire instruction from what the job does?
-- Can you design splitting a big job into leased, idempotent, rate-limited chunks?
+- [ ] Tell Job, JobDetail, Trigger and JobStore apart; a Job keeps no state in fields.
+- [ ] Explain how the `QRTZ_LOCKS` lock prevents duplicate runs, and why clocks must be synchronized.
+- [ ] `@DisallowConcurrentExecution` applies per JobDetail and goes with `@PersistJobDataAfterExecution`.
+- [ ] Choose a misfire instruction from what the job does.
+- [ ] A cluster doesn't split load; chunk big jobs with leases.
+- [ ] Chunks must be idempotent, fenced on `owner` and rate-limited.
 
 ## Useful phrases for interviews
 

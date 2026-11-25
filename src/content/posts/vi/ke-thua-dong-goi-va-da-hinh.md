@@ -11,16 +11,17 @@ tags: [inheritance, encapsulation, polymorphism, dynamic-dispatch, method-overlo
 
 > Cụm bài **Lập trình hướng đối tượng**: [1. Class, object, access modifier](/posts/lap-trinh-huong-doi-tuong) · [2. Bất biến, equals/hashCode, final](/posts/bat-bien-equals-hashcode-va-final) · **3. Kế thừa, đóng gói, đa hình** · [4. Abstract class, interface](/posts/abstract-class-va-interface) · [5. Wrapper, BigDecimal, String](/posts/wrapper-bigdecimal-va-string)
 
-Kế thừa tái dùng code, đa hình cho thêm loại mới không sửa code cũ, đóng gói giữ object hợp lệ; dùng sai thì cây kế thừa sâu dễ vỡ, logic nghiệp vụ rơi vãi. Đọc xong, bạn giải thích được `extends`/`super`/`@Override`, cách JVM chọn method lúc chạy và các bẫy phỏng vấn hay gặp. Nên đọc [phần 1](/posts/lap-trinh-huong-doi-tuong) trước (class, constructor, access modifier); trừu tượng và thứ tự khởi tạo object nằm ở [phần 4](/posts/abstract-class-va-interface).
+Kế thừa tái dùng code, đa hình cho thêm loại mới không sửa code cũ, đóng gói giữ object hợp lệ; dùng sai thì cây kế thừa dễ vỡ, logic nghiệp vụ rơi vãi. Bài này giải thích `extends`/`super`/`@Override`, cách JVM chọn method lúc chạy và các bẫy phỏng vấn hay gặp. Nên đọc [phần 1](/posts/lap-trinh-huong-doi-tuong) trước; trừu tượng và thứ tự khởi tạo object nằm ở [phần 4](/posts/abstract-class-va-interface).
 
 :::summary
-- Kế thừa là quan hệ "is-a" và là liên kết chặt nhất giữa hai class. Mặc định ưu tiên composition.
-- Lớp con phải thay được lớp cha mà không sai hành vi (Liskov). `Square extends Rectangle` có setter là phản ví dụ kinh điển.
+- Kế thừa là quan hệ "is-a", liên kết chặt nhất giữa hai class; mặc định ưu tiên composition.
+- Lớp con phải thay được lớp cha (Liskov); `Square extends Rectangle` có setter là phản ví dụ kinh điển.
 - Đóng gói = giữ invariant bằng hành vi (`withdraw`), không phải getter/setter cho mọi field.
-- Overload chọn lúc biên dịch theo kiểu **khai báo**, override chọn lúc chạy theo kiểu **thật**. Field, method static không đa hình (chỉ bị che).
+- Overload chọn lúc biên dịch theo kiểu **khai báo**, override chọn lúc chạy theo kiểu **thật**.
+- Field và method static không đa hình, chỉ bị che.
 - Bẫy số 1: `list.remove(1)` trên `List<Integer>` xoá theo vị trí, không theo giá trị.
 
-**Hình dung:** lời gọi `shape.area()` giống bấm nút "phát" trên điều khiển: cùng một nút, nhưng TV, loa hay máy chiếu tự biết mình phải làm gì.
+**Hình dung:** `shape.area()` giống nút "phát" trên điều khiển: cùng một nút, TV, loa hay máy chiếu tự biết phải làm gì.
 :::
 
 ::::sheet
@@ -138,7 +139,7 @@ Cho `entries()` trả thẳng field `entries`: demo in `balance 798900.00 VND | 
 
 ## 1. Bốn tính chất của OOP
 
-**Ý chính:** OOP có bốn tính chất: đóng gói, kế thừa, đa hình và trừu tượng. Bài này nói ba cái đầu; trừu tượng (abstract class, interface) ở [phần 4](/posts/abstract-class-va-interface).
+**Ý chính:** đóng gói, kế thừa, đa hình và trừu tượng; bài này nói ba cái đầu, trừu tượng ở [phần 4](/posts/abstract-class-va-interface).
 
 ```mermaid
 flowchart LR
@@ -150,7 +151,7 @@ flowchart LR
 
 ## 2. Kế thừa (inheritance)
 
-**Ý chính:** subclass (lớp con) tạo ra bằng cách mở rộng một superclass (lớp cha) có sẵn, theo quan hệ **"is-a"**: `Dog` là một `Animal`. Java chỉ cho kế thừa một class, và kế thừa nên dùng dè dặt.
+**Ý chính:** lớp con mở rộng lớp cha theo quan hệ **"is-a"** (`Dog` là một `Animal`); Java chỉ cho kế thừa một class, và nên dùng dè dặt.
 
 ```java
 class Animal {
@@ -179,34 +180,34 @@ class Dog extends Animal {
 
 | Quy tắc | Chi tiết |
 | --- | --- |
-| `super(...)` / `super.method()` | Gọi constructor / phiên bản method của lớp cha. Không viết thì compiler chèn `super()` không tham số; lớp cha không có constructor đó thì lỗi biên dịch. |
-| `this` | Trỏ tới object hiện tại. |
-| Field `private` của lớp cha | Vẫn *tồn tại* trong object lớp con, nhưng lớp con không truy cập trực tiếp được; phải qua method `public`/`protected`. |
-| Đơn kế thừa | Một class chỉ `extends` một class (tránh "vấn đề kim cương"), nhưng `implements` được nhiều interface. Mọi class ngầm kế thừa `java.lang.Object`. |
-| Constructor | **Không được kế thừa**: lớp con tự khai báo và gọi `super(...)` phù hợp. |
-| Thành viên `static` | Được kế thừa (gọi qua tên lớp con) nhưng không có đa hình. |
-| `final` | `final class` (ví dụ `String`) không ai kế thừa được; `final` method không override được. |
-
-Từ Java 25 (JEP 513), được đặt một số lệnh *trước* `super(...)`, ví dụ kiểm tra tham số, miễn là không đụng tới `this`.
-
-Lời khuyên "đừng kế thừa tuỳ tiện" là đúng. Lý do:
+| `super(...)` / `super.method()` | Gọi constructor / phiên bản method của lớp cha; không viết thì compiler chèn `super()` không tham số |
+| Field `private` của cha | Vẫn *tồn tại* trong object con, nhưng con chỉ truy cập qua method `public`/`protected` |
+| Đơn kế thừa | Một `extends`, nhiều `implements`; mọi class ngầm kế thừa `java.lang.Object` |
 
 :::pitfall[Kế thừa class cụ thể khiến lớp con phụ thuộc vào chi tiết cài đặt của lớp cha]{level=mid}
-Đây là vấn đề *fragile base class* (lớp cha "mong manh": sửa nội bộ lớp cha là lớp con vỡ).
+Đây là *fragile base class*: sửa nội bộ lớp cha là lớp con vỡ.
 
-- `class InstrumentedSet extends HashSet` đếm phần tử bằng cách override cả `add` lẫn `addAll`. Nhưng `addAll` của `HashSet` gọi `add` bên trong, nên mỗi phần tử bị đếm hai lần.
-- `Stack extends Vector` trong JDK là thiết kế tồi: `Stack` lộ ra cả `add(index, e)`, phá vỡ LIFO.
+- `class InstrumentedSet extends HashSet` override cả `add` lẫn `addAll` để đếm; `addAll` của `HashSet` gọi `add` bên trong, nên mỗi phần tử bị đếm hai lần.
+- `Stack extends Vector` trong JDK: `Stack` lộ cả `add(index, e)`, phá LIFO.
 :::
 
 :::tradeoff[Composition hay inheritance]{level=mid}
-**Ưu tiên composition** (bọc một object và uỷ quyền cho nó). Chỉ kế thừa khi thật sự là "is-a" và tuân thủ **Liskov Substitution Principle**: mọi chỗ dùng lớp cha đều thay được bằng lớp con mà không sai hành vi. Phản ví dụ nổi tiếng: `Square extends Rectangle` (xem ngay dưới).
+**Ưu tiên composition** (bọc một object và uỷ quyền cho nó). Chỉ kế thừa khi thật sự "is-a" và tuân thủ **Liskov Substitution Principle**: mọi chỗ dùng lớp cha đều thay được bằng lớp con mà không sai hành vi.
 :::
+
+::::deep[Chi tiết quy tắc kế thừa]
+- Constructor **không được kế thừa**. `final class` (ví dụ `String`) không ai kế thừa được; `final` method không override được.
+- `this` trỏ tới object hiện tại.
+- Lớp cha không có constructor không tham số mà lớp con không gọi `super(...)` phù hợp thì lỗi biên dịch; lớp con tự khai báo constructor.
+- Đơn kế thừa để tránh "vấn đề kim cương".
+- Thành viên `static` được kế thừa (gọi qua tên lớp con) nhưng không có đa hình.
+- Từ Java 25 (JEP 513), được đặt một số lệnh *trước* `super(...)`, ví dụ kiểm tra tham số, miễn là không đụng tới `this`.
+- Lời khuyên "đừng kế thừa tuỳ tiện" là đúng, vì hai ví dụ trên. Phản ví dụ nổi tiếng cho Liskov: `Square extends Rectangle` (ngay dưới).
+::::
 
 ### Ví dụ: cây tứ giác và giới hạn của "is-a"
 
-**Ý chính:** cây hình học đúng về toán, nhưng "is-a" trong toán chưa đủ cho một cây class an toàn. Toán nói về **tính chất** của hình; class còn mang **hành vi**, nhất là hành vi thay đổi trạng thái.
-
-Ví dụ quen thuộc: tứ giác là gốc; hình bình hành là tứ giác; hình chữ nhật và hình thoi là hình bình hành; hình vuông là hình chữ nhật. Vẽ lại bằng UML class diagram:
+**Ý chính:** "is-a" trong toán chưa đủ cho một cây class an toàn: toán nói về **tính chất**, class còn mang **hành vi** thay đổi trạng thái.
 
 ```mermaid
 classDiagram
@@ -222,14 +223,12 @@ classDiagram
   Rectangle <|-- Square
 ```
 
-Mũi tên đi **từ lớp con lên lớp cha**, tam giác rỗng chạm lớp cha: lớp con biết lớp cha, lớp cha không biết lớp con.
-
 :::pitfall[Mũi tên kế thừa trong UML chỉ từ lớp con lên lớp cha]{level=junior}
-Hay gặp kiểu vẽ mũi tên từ cha xuống con (Tứ giác → Hình bình hành), giống sơ đồ phân loại hơn là UML. Trong UML, generalization (quan hệ kế thừa) là đường liền với **tam giác rỗng ở phía lớp cha**, đi từ `Square` tới `Rectangle`. Lý do: `extends` nằm trong code lớp con, nên lớp con phụ thuộc lớp cha chứ không ngược lại.
+Generalization là đường liền với **tam giác rỗng ở phía lớp cha**, đi từ `Square` tới `Rectangle`, vì `extends` nằm trong code lớp con. Vẽ từ cha xuống con là sơ đồ phân loại, không phải UML.
 :::
 
 :::pitfall[`Square extends Rectangle` vi phạm Liskov khi hình có setter]{level=mid}
-Nếu `Rectangle` có `setWidth`/`setHeight` độc lập, `Square` buộc phải đổi cả hai cạnh cùng lúc. Code viết đúng cho `Rectangle` sẽ sai khi nhận `Square`:
+`Rectangle` có `setWidth`/`setHeight` độc lập thì `Square` buộc phải đổi cả hai cạnh, nên code đúng cho `Rectangle` sai khi nhận `Square`:
 
 ```java
 static void stretch(Rectangle r) {
@@ -239,10 +238,12 @@ static void stretch(Rectangle r) {
 }
 ```
 
-Cách sửa: làm hình **bất biến** (record, không setter, "đổi kích thước" trả về object mới), hoặc cho các hình cùng implement một `sealed interface Shape` thay vì kế thừa nhau. Không còn thao tác thay đổi trạng thái thì "hình vuông là hình chữ nhật" lại an toàn.
+Sửa: làm hình **bất biến** (record, "đổi kích thước" trả về object mới), hoặc cùng implement `sealed interface Shape` thay vì kế thừa nhau.
 :::
 
 ::::deep[Phiên bản an toàn: sealed interface và record (đã chạy trên JDK 21)]
+Cây trong hình: tứ giác là gốc; hình bình hành là tứ giác; hình chữ nhật và hình thoi là hình bình hành; hình vuông là hình chữ nhật. Mũi tên đi từ lớp con lên lớp cha: lớp con biết lớp cha, lớp cha không biết lớp con. Không còn thao tác thay đổi trạng thái thì "hình vuông là hình chữ nhật" lại an toàn.
+
 ```java
 sealed interface Shape permits Rect, Sq { double area(); }
 
@@ -264,10 +265,10 @@ System.out.println(sq.area() + " " + wider.area());          // 9.0 15.0, sq kh�
 
 ## 3. Đóng gói (encapsulation)
 
-**Ý chính:** đóng gói là **giấu trạng thái bên trong**, chỉ cho bên ngoài tác động qua method có kiểm soát. Nhờ vậy object luôn giữ được *invariant* (các ràng buộc luôn đúng, ví dụ "số dư không âm").
+**Ý chính:** giấu trạng thái, chỉ cho tác động qua method có kiểm soát, để object luôn giữ *invariant* (ví dụ "số dư không âm").
 
 :::pitfall[Getter/setter cho mọi field không phải là đóng gói]{level=mid}
-Hay gặp câu "dữ liệu nên private, truy cập qua getter/setter": đúng nhưng chưa đủ. Field `private` mà có setter cho mọi field thì **không khác gì public field**. Đóng gói thật là đưa *hành vi* vào object (*tell, don't ask*: bảo object làm, đừng hỏi dữ liệu rồi tự làm hộ):
+Field `private` mà có setter cho mọi field thì **không khác gì public field**. Đóng gói thật là đưa *hành vi* vào object (*tell, don't ask*):
 
 ```java
 // Không đóng gói: logic nghiệp vụ nằm bên ngoài, ai cũng có thể làm số dư thành âm
@@ -288,21 +289,18 @@ public class Account {
 ```
 :::
 
-Ví dụ: mỗi hình tính diện tích một kiểu, nên logic đó phải **thuộc về chính class của hình**, không nằm trong chuỗi `if (shape is Circle) ... else if (shape is Square) ...` bên ngoài. Điều này dẫn thẳng sang đa hình.
+Tương tự, cách tính diện tích phải **thuộc về class của hình**, không nằm trong chuỗi `if (shape is Circle) ... else if (shape is Square) ...` bên ngoài. Đó là đa hình.
 
 ## 4. Đa hình (polymorphism)
 
-**Ý chính:** cùng một lời gọi method, hành vi khác nhau tuỳ đối tượng, nên một đoạn code dùng chung được cho nhiều loại object. Có hai dạng: overloading (chọn lúc biên dịch) và overriding (chọn lúc chạy).
+**Ý chính:** cùng một lời gọi, hành vi khác nhau tuỳ object; overloading chọn lúc biên dịch, overriding chọn lúc chạy.
 
 | | Overloading (nạp chồng) | Overriding (ghi đè) |
 | --- | --- | --- |
 | Loại đa hình | Lúc biên dịch (static) | Lúc chạy (dynamic dispatch) |
-| Vị trí | Cùng class, hoặc lớp con thêm phiên bản mới | Lớp con định nghĩa lại method của lớp cha hoặc interface |
 | Signature | Cùng tên, **khác danh sách tham số** | **Cùng tên và cùng tham số**; kiểu trả về giống hoặc là kiểu con (covariant) |
-| Chọn phiên bản dựa vào | Kiểu *khai báo* của các đối số | Kiểu *thực tế* của object lúc chạy |
+| Chọn theo | Kiểu *khai báo* của đối số | Kiểu *thực tế* của object lúc chạy |
 | `static`/`private`/`final` | Overload được | Không override được |
-
-*Compile-time* là lúc `javac` (và IDE khi gạch đỏ) kiểm tra kiểu; *runtime* là lúc JVM chạy bytecode. Chọn overload, gọi method không tồn tại hay gán sai kiểu bị chặn khi biên dịch. Downcast sai hay `null` chỉ lộ ra lúc chạy (xem ba loại lỗi ở [Java cơ bản](/posts/hello-world-va-ba-loai-loi-java)).
 
 ```java
 abstract class Shape {
@@ -324,17 +322,15 @@ double total = 0;
 for (Shape s : shapes) total += s.area();   // JVM chọn đúng area() theo kiểu thật của từng object
 ```
 
-Thêm `Triangle` thì vòng lặp **không cần sửa**. Đó là **Open/Closed Principle**: mở để mở rộng, đóng với việc sửa đổi.
+Thêm `Triangle` thì vòng lặp **không cần sửa**: **Open/Closed Principle**, mở để mở rộng, đóng với việc sửa đổi.
 
-Quy tắc override cần nhớ (có chỗ hay bị nói chưa chuẩn):
-
-- Signature theo đặc tả Java chỉ gồm **tên và danh sách kiểu tham số**. Kiểu trả về không thuộc signature, nhưng khi override phải giống hoặc là kiểu con (covariant return).
-- Không được thu hẹp access (cha `public` thì con không được `protected`), không được ném thêm checked exception rộng hơn.
-- Luôn ghi `@Override`: gõ sai tên hay tham số thì compiler báo lỗi, thay vì âm thầm tạo một overload.
-- Method `private` không override được, vì lớp con không nhìn thấy nó.
+| Quy tắc override | Chi tiết |
+| --- | --- |
+| Signature | Chỉ gồm **tên và danh sách kiểu tham số**; kiểu trả về phải giống hoặc là kiểu con |
+| `@Override` | Luôn ghi: gõ sai thì compiler báo, thay vì âm thầm tạo overload |
 
 :::pitfall[Method static bị che (hiding) chứ không bị override]{level=mid}
-Method `static` cùng signature ở lớp con chỉ **che** (hiding) bản của lớp cha. Bản nào được gọi phụ thuộc kiểu *khai báo*, không phụ thuộc kiểu thật.
+Method `static` cùng signature ở lớp con chỉ **che** bản của cha; bản nào chạy phụ thuộc kiểu *khai báo*.
 
 ```java
 class Parent { static String who() { return "Parent"; } }
@@ -345,10 +341,16 @@ p.who();   // "Parent": static được chọn theo kiểu khai báo, không có
 :::
 
 :::pitfall[`list.remove(1)` trên `List<Integer>` xoá theo vị trí]{level=junior}
-`list.remove(1)` với `List<Integer>` xoá phần tử **ở vị trí 1**, vì `remove(int index)` khớp chính xác hơn `remove(Object o)`. Muốn xoá giá trị 1 thì viết `list.remove(Integer.valueOf(1))`.
+`remove(int index)` khớp chính xác hơn `remove(Object o)`, nên xoá phần tử **ở vị trí 1**. Xoá giá trị 1: `list.remove(Integer.valueOf(1))`.
 :::
 
 ::::deep[Quy tắc chọn overload và bên dưới dynamic dispatch]
+Override không được thu hẹp access (cha `public` thì con không được `protected`), không được ném checked exception rộng hơn; method `private` không override được vì lớp con không nhìn thấy nó.
+
+Overload có thể ở cùng class hoặc lớp con thêm phiên bản mới; override là lớp con định nghĩa lại method của lớp cha hoặc interface.
+
+*Compile-time* là lúc `javac` (và IDE khi gạch đỏ) kiểm tra kiểu; *runtime* là lúc JVM chạy bytecode. Chọn overload, gọi method không tồn tại hay gán sai kiểu bị chặn khi biên dịch. Downcast sai hay `null` chỉ lộ ra lúc chạy (xem ba loại lỗi ở [Java cơ bản](/posts/hello-world-va-ba-loai-loi-java)).
+
 :::pitfall[Overload được chọn theo ba bước: widening, rồi boxing, rồi varargs]{level=mid}
 Khi nhiều overload cùng khớp, compiler tìm theo thứ tự: (1) khớp chính xác hoặc nới rộng kiểu nguyên thuỷ (`int` → `long`), (2) boxing/unboxing, (3) varargs. Trong cùng một bước, chọn bản **cụ thể nhất**.
 
@@ -372,7 +374,7 @@ Lời gọi method instance được biên dịch thành `invokevirtual`. Mỗi 
 
 ### Upcasting, downcasting và `instanceof`
 
-**Ý chính:** **kiểu khai báo** (bên trái dấu `=`) quyết định bạn *được gọi* method nào; **kiểu thật** (class của object trên heap) quyết định *phiên bản* nào chạy. Upcast luôn an toàn; downcast sai thì ném `ClassCastException` lúc chạy.
+**Ý chính:** **kiểu khai báo** (bên trái `=`) quyết định *được gọi* method nào, **kiểu thật** quyết định *bản nào chạy*; downcast sai ném `ClassCastException`.
 
 ```java
 class Animal {
@@ -395,12 +397,12 @@ Animal c = new Cat();
 Dog x = (Dog) c;          // biên dịch được, nhưng lúc chạy ném ClassCastException
 ```
 
-- **Upcast** (con → cha) luôn hợp lệ, nhờ đó `List<Shape>` chứa được mọi hình.
-- **Downcast** (cha → con) chỉ đúng khi object thật sự là lớp con đó. Ép `null` sang kiểu nào cũng không lỗi, kết quả vẫn là `null`.
-- Ép giữa hai class khác nhánh (`(String) dog`) thì compiler chặn ngay.
-- `x instanceof T` trả về `false` khi `x` là `null`, không cần kiểm tra null riêng.
+| Thao tác | Khi nào hợp lệ |
+| --- | --- |
+| **Upcast** (con → cha) | Luôn hợp lệ, nhờ đó `List<Shape>` chứa được mọi hình |
+| **Downcast** (cha → con) | Chỉ khi object thật sự là lớp con đó |
 
-Từ **Java 16** (JEP 394), `instanceof` có pattern matching: kiểm tra và ép kiểu trong một bước, biến chỉ tồn tại nơi điều kiện chắc chắn đúng.
+Từ **Java 16** (JEP 394), `instanceof` có pattern matching: kiểm tra và ép kiểu trong một bước.
 
 ```java
 if (a instanceof Dog dog) {           // không cần dòng Dog dog = (Dog) a;
@@ -411,14 +413,20 @@ if (o instanceof String s && s.length() > 3) { ... }   // dùng được ngay tr
 ```
 
 :::tradeoff[Downcast nhiều nơi là dấu hiệu thiếu đa hình]{level=senior}
-Chuỗi `if (x instanceof A) ... else if (x instanceof B) ...` rải khắp code nghĩa là hành vi nằm **ngoài** type. Thêm lớp con mới phải đi sửa từng chuỗi, quên một chỗ là sai âm thầm.
+Chuỗi `if (x instanceof A) ... else if (x instanceof B) ...` rải khắp nơi nghĩa là hành vi nằm **ngoài** type.
 
-- **Đẩy hành vi vào type** (method abstract như `shape.area()`): hợp khi tập lớp con mở và hành vi thuộc về object.
-- **Sealed hierarchy + `switch` pattern matching** (Java 21): hợp khi tập trường hợp đóng (`Success | Failure`) và logic thuộc nơi xử lý (map sang HTTP response, DTO). Compiler kiểm tra đủ trường hợp, thêm lớp con thì `switch` thiếu sẽ lỗi biên dịch.
-- `instanceof` vẫn hợp lý ở biên hệ thống: `equals(Object o)`, `Object` nhận từ thư viện, phân loại exception.
+- Tập lớp con mở: **đẩy hành vi vào type** (`shape.area()`).
+- Tập đóng (`Success | Failure`): **sealed hierarchy + `switch` pattern matching** (Java 21), compiler kiểm tra đủ trường hợp.
+- Ở biên (`equals(Object o)`, `Object` từ thư viện, phân loại exception) thì `instanceof` vẫn hợp lý.
 :::
 
 ::::deep[Field không có đa hình: ví dụ che field]
+- Ép giữa hai class khác nhánh (`(String) dog`) thì compiler chặn ngay.
+- Ép `null` sang kiểu nào cũng không lỗi, kết quả vẫn là `null`. `x instanceof T` trả về `false` khi `x` là `null`, không cần kiểm tra null riêng.
+- Biến pattern chỉ tồn tại nơi điều kiện chắc chắn đúng.
+- Thêm lớp con là phải sửa từng chuỗi `instanceof`.
+- Sealed + `switch` hợp khi logic thuộc nơi xử lý (map sang HTTP response, DTO); thêm lớp con thì `switch` thiếu sẽ lỗi biên dịch. Quên sửa một chuỗi `instanceof` là sai âm thầm.
+
 :::pitfall[Field không có đa hình: truy cập field theo kiểu khai báo]{level=mid}
 Chỉ method instance được chọn theo kiểu thật; **field** được chọn theo kiểu **khai báo**. Lớp con khai báo field trùng tên chỉ **che** field của cha, object lúc đó có hai field riêng.
 
@@ -565,11 +573,12 @@ Góp ý của senior:
 
 ## Ghi nhớ
 
-- Giải thích được vì sao nên ưu tiên composition, kèm ví dụ `InstrumentedSet` và `Stack extends Vector`.
-- Giải thích được vì sao `Square extends Rectangle` vi phạm Liskov, và khi nào nó lại chấp nhận được.
-- Phân biệt được overload và override: chọn lúc nào, dựa vào kiểu nào; và vì sao static, field chỉ bị che.
-- Biết kiểu khai báo và kiểu thật mỗi cái quyết định gì, khi nào downcast an toàn.
-- Biết thứ tự compiler chọn overload (widening → boxing → varargs) và bẫy `list.remove(1)`.
+- [ ] Vì sao ưu tiên composition, kèm ví dụ `InstrumentedSet` và `Stack extends Vector`.
+- [ ] Vì sao `Square extends Rectangle` vi phạm Liskov, và khi nào lại chấp nhận được.
+- [ ] Overload và override: chọn lúc nào, dựa vào kiểu nào.
+- [ ] Static và field chỉ bị che, không đa hình.
+- [ ] Kiểu khai báo và kiểu thật quyết định gì; khi nào downcast an toàn.
+- [ ] Thứ tự chọn overload (widening → boxing → varargs) và bẫy `list.remove(1)`.
 
 ## Từ vựng tiếng Anh
 

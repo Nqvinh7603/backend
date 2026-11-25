@@ -9,16 +9,17 @@ series: backend-advanced
 tags: [quartz, job-scheduling, distributed-systems, batch, spring-boot]
 ---
 
-`@Scheduled` cộng ShedLock đủ cho "mỗi đêm chạy một job trên một pod". Khi cần lịch động (người dùng tự hẹn giờ), chạy bù khi lỡ giờ, hay một job quá lớn cho một máy, bạn cần một scheduler thật và một cách chia việc. Bài này nói về Quartz cluster và cách chia nhỏ job lớn. Nên đọc trước [cron job và @Scheduled](/posts/cron-job), nhất là phần chạy trên nhiều instance.
+`@Scheduled` cộng ShedLock đủ cho "mỗi đêm chạy một job trên một pod". Cần lịch động, chạy bù khi lỡ giờ, hay job quá lớn cho một máy thì bạn cần scheduler thật và một cách chia việc. Nên đọc trước [cron job và @Scheduled](/posts/cron-job), nhất là phần chạy trên nhiều instance.
 
 :::summary
-- Quartz tách **việc** (Job, JobDetail) khỏi **lịch** (Trigger), lưu trong JobStore. Mỗi lần chạy là **instance mới**: trạng thái để trong JobDataMap, không trong field.
-- Cluster: khoá dòng `QRTZ_LOCKS` cho mỗi lần kích hoạt chạy trên **một** node. Node chết thì node khác chạy lại job `requestsRecovery`: job phải idempotent.
-- Misfire: trigger lỡ giờ quá `misfireThreshold` (mặc định 60 giây) thì xử lý theo misfire instruction: chạy bù một lần, bỏ qua, hay chạy hết.
-- Quartz cluster **không** chia một job cho nhiều node. Job lớn: job lập kế hoạch chia chunk, worker giành chunk bằng lease (`FOR UPDATE SKIP LOCKED`).
-- Bẫy: đồng hồ các node lệch nhau. Cluster cần đồng bộ giờ (NTP), nếu không trigger chạy sai giờ hoặc node bị coi là chết.
+- Quartz tách **việc** (Job, JobDetail) khỏi **lịch** (Trigger), lưu trong JobStore; mỗi lần chạy là **instance mới**.
+- Trạng thái để trong JobDataMap, không trong field của Job.
+- Cluster: khoá dòng `QRTZ_LOCKS` cho mỗi lần kích hoạt chạy trên **một** node; node chết thì job `requestsRecovery` chạy lại, nên phải idempotent.
+- Misfire: lỡ giờ quá `misfireThreshold` (mặc định 60 giây) thì chạy bù một lần, bỏ qua, hay chạy hết.
+- Cluster **không** chia một job cho nhiều node: job lớn thì chia chunk, worker giành bằng lease (`FOR UPDATE SKIP LOCKED`).
+- Bẫy: đồng hồ các node lệch; cluster cần NTP, nếu không trigger chạy sai giờ hoặc node bị coi là chết.
 
-**Hình dung:** Quartz như bảng phân ca trong bệnh viện: lịch ghi ở một cuốn sổ chung, ai đến trước ký tên nhận ca thì làm ca đó. Một ca mổ quá lớn thì trưởng khoa chia thành nhiều phần cho nhiều bác sĩ.
+**Hình dung:** bảng phân ca bệnh viện: lịch ghi ở sổ chung, ai đến trước ký nhận ca thì làm; ca mổ quá lớn thì trưởng khoa chia cho nhiều bác sĩ.
 :::
 
 **Sơ đồ tóm tắt:**
@@ -119,28 +120,38 @@ Dù chọn gì, scheduler chỉ **kích hoạt** job lập kế hoạch. 10 tri�
 
 ## 1. Mô hình của Quartz
 
-**Ý chính:** Job là code chạy, JobDetail là "bản đăng ký" của Job (có tên và dữ liệu), Trigger quyết định khi nào chạy, Scheduler điều phối bằng một thread pool, JobStore lưu tất cả.
+**Ý chính:** Job là code, JobDetail là bản đăng ký có tên và dữ liệu, Trigger quyết định khi nào chạy, Scheduler điều phối bằng thread pool, JobStore lưu tất cả.
 
-| Thành phần | Vai trò | Ghi chú |
-| --- | --- | --- |
-| `Job` | interface có `execute(JobExecutionContext)` | code nghiệp vụ |
-| `JobDetail` | Job + khoá (`JobKey`) + `JobDataMap` + cờ `durable`, `requestsRecovery` | một class Job có thể có nhiều JobDetail khác dữ liệu |
-| `Trigger` | lịch: `CronTrigger`, `SimpleTrigger` (lặp N lần mỗi X giây), `CalendarIntervalTrigger` | một JobDetail có nhiều trigger; trigger có độ ưu tiên và múi giờ |
-| `Scheduler` | lấy trigger tới hạn, giao cho thread pool | `org.quartz.threadPool.threadCount`, Spring Boot mặc định 10 |
-| `JobStore` | `RAMJobStore` (mất khi restart) hoặc JDBC JobStore (bảng `QRTZ_*`) | cluster và chạy bù sau restart cần JDBC |
+| Thành phần | Vai trò |
+| --- | --- |
+| `Job` | interface có `execute(JobExecutionContext)` |
+| `JobDetail` | Job + `JobKey` + `JobDataMap` + cờ `durable`, `requestsRecovery` |
+| `Trigger` | `CronTrigger`, `SimpleTrigger`, `CalendarIntervalTrigger` |
+| `Scheduler` | Giao trigger tới hạn cho thread pool (`org.quartz.threadPool.threadCount`, Spring Boot mặc định 10) |
+| `JobStore` | `RAMJobStore` (mất khi restart) hoặc JDBC JobStore (bảng `QRTZ_*`), bắt buộc cho cluster |
 
-- Mỗi lần trigger kích hoạt, `JobFactory` tạo **một instance mới** của class Job. Đừng giữ trạng thái trong field của Job; Spring Boot dùng `SpringBeanJobFactory` để inject bean vào job.
-- Khác với `@Scheduled`: lịch tạo được lúc chạy qua API (`scheduler.scheduleJob(...)`), sống qua restart, có thể tạm dừng, đổi lịch, chạy ngay theo yêu cầu.
+Khác `@Scheduled`: lịch tạo lúc chạy qua API (`scheduler.scheduleJob(...)`), sống qua restart, tạm dừng, đổi lịch, chạy ngay được.
+
+::::deep[Chi tiết các thành phần]
+- Một class Job có thể có nhiều JobDetail khác dữ liệu; một JobDetail có nhiều trigger; trigger có độ ưu tiên và múi giờ. `SimpleTrigger` lặp N lần mỗi X giây.
+- JDBC JobStore còn cần để chạy bù sau restart.
+- Mỗi lần trigger kích hoạt, `JobFactory` tạo **một instance mới** của class Job, nên đừng giữ trạng thái trong field. Spring Boot dùng `SpringBeanJobFactory` để inject bean vào job.
+::::
 
 ### 1.1. Hai annotation hay bị hỏi
 
-**Ý chính:** `@DisallowConcurrentExecution` cấm hai lần chạy **cùng một JobDetail** chồng lên nhau; `@PersistJobDataAfterExecution` ghi lại JobDataMap sau mỗi lần chạy. Dùng cái thứ hai thì gần như luôn cần cái thứ nhất.
+**Ý chính:** dùng `@PersistJobDataAfterExecution` thì gần như luôn cần `@DisallowConcurrentExecution`.
 
-- `@DisallowConcurrentExecution` áp theo `JobKey`, không theo class: hai JobDetail cùng class (ví dụ đồng bộ hai merchant) vẫn chạy song song được. Trong cluster nó cũng có hiệu lực giữa các node, vì trạng thái "đang chạy" nằm trong database.
-- Job kéo dài hơn chu kỳ: lần kích hoạt tiếp theo phải chờ, và nếu chờ quá `misfireThreshold` thì thành misfire.
-- `@PersistJobDataAfterExecution` hợp với bộ đếm hay "lần cuối đồng bộ tới id nào". Thiếu `@DisallowConcurrentExecution` thì hai lần chạy song song ghi đè JobDataMap của nhau.
+| Annotation | Làm gì |
+| --- | --- |
+| `@DisallowConcurrentExecution` | Cấm hai lần chạy **cùng một JobDetail** chồng nhau; áp theo `JobKey`, không theo class, và có hiệu lực giữa các node |
+| `@PersistJobDataAfterExecution` | Ghi lại JobDataMap sau mỗi lần chạy: bộ đếm, "đồng bộ tới id nào" |
 
 ::::deep[Một Quartz job trong Spring Boot]
+- Hai JobDetail cùng class (ví dụ đồng bộ hai merchant) vẫn chạy song song được. Trong cluster trạng thái "đang chạy" nằm trong database.
+- Job kéo dài hơn chu kỳ: lần kích hoạt sau phải chờ, chờ quá `misfireThreshold` thì thành misfire.
+- Thiếu `@DisallowConcurrentExecution` thì hai lần chạy song song ghi đè JobDataMap của nhau.
+
 ```java
 @DisallowConcurrentExecution
 @PersistJobDataAfterExecution
@@ -196,44 +207,59 @@ Lưu ý: cron của Quartz có giây ở đầu và dùng `?` cho một trong ha
 
 ## 2. Quartz cluster chạy thế nào
 
-**Ý chính:** không có node "master". Mọi node cùng đọc bảng `QRTZ_*`; muốn lấy trigger tới hạn, node phải giành khoá dòng `TRIGGER_ACCESS` trong `QRTZ_LOCKS`, ghi trigger đã kích hoạt vào `QRTZ_FIRED_TRIGGERS`, rồi mới nhả khoá. Node nào nhanh tay thì chạy.
+**Ý chính:** không có master; node nào giành được khoá dòng `TRIGGER_ACCESS` trong `QRTZ_LOCKS` trước thì nhận trigger.
 
-1. Bật `org.quartz.jobStore.isClustered=true`, mỗi node có `instanceId` riêng (`AUTO`), cùng `instanceName`, cùng database.
-2. Vòng lặp của scheduler: `SELECT * FROM QRTZ_LOCKS WHERE SCHED_NAME = ? AND LOCK_NAME = 'TRIGGER_ACCESS' FOR UPDATE`, lấy các trigger sắp tới hạn, đánh dấu `ACQUIRED`, commit. Node khác bị chặn ở câu `FOR UPDATE` tới khi khoá được nhả, rồi không thấy trigger đó nữa.
-3. Mỗi node định kỳ **check-in** vào `QRTZ_SCHEDULER_STATE` (`clusterCheckinInterval`). Node quá lâu không check-in bị coi là chết; node khác lấy lại các trigger nó đang giữ và chạy lại job có `requestsRecovery=true`.
-4. Phân tải không đều và không đảm bảo: node nào giành khoá trước thì nhận. Quartz cluster để **chịu lỗi** và **không chạy trùng**, không để chia một job lớn.
+| Bước | Diễn ra |
+| --- | --- |
+| 1. Cấu hình | `org.quartz.jobStore.isClustered=true`, `instanceId` riêng (`AUTO`), cùng `instanceName`, cùng database |
+| 2. Giành trigger | `SELECT * FROM QRTZ_LOCKS WHERE SCHED_NAME = ? AND LOCK_NAME = 'TRIGGER_ACCESS' FOR UPDATE`, đánh dấu `ACQUIRED`, ghi `QRTZ_FIRED_TRIGGERS`, commit |
+| 3. Check-in | Định kỳ ghi `QRTZ_SCHEDULER_STATE` (`clusterCheckinInterval`); im quá lâu là bị coi chết |
+| 4. Phục hồi | Node khác lấy lại trigger của node chết, chạy lại job `requestsRecovery=true` |
+
+Cluster để **chịu lỗi** và **không chạy trùng**, không để chia tải: ai giành khoá trước thì nhận.
 
 :::pitfall[Đồng hồ lệch giữa các node Quartz]{level=senior}
-Quartz cluster dựa vào thời gian của từng node để biết trigger tới hạn và node nào đã lâu không check-in. Một node chạy nhanh 2 phút sẽ kích hoạt trigger sớm 2 phút, và các node khác có thể nghĩ nó đã chết rồi "cứu" job của nó, khiến job chạy hai lần. Tài liệu Quartz yêu cầu đồng bộ giờ (NTP) cho mọi node; container dùng giờ của host nên phải kiểm tra trên host.
+Node chạy nhanh 2 phút kích hoạt trigger sớm 2 phút, và node khác có thể tưởng nó chết rồi "cứu" job, khiến job chạy hai lần. Đồng bộ giờ (NTP) mọi node; container dùng giờ của host nên kiểm tra trên host.
 :::
 
+::::deep[Giới hạn của Quartz cluster]
+- Node khác bị chặn ở câu `FOR UPDATE` tới khi khoá được nhả, rồi không thấy trigger đó nữa. Phân tải không đều và không đảm bảo.
+- Quartz dựa vào giờ của từng node để biết trigger tới hạn và node nào lâu không check-in; tài liệu Quartz yêu cầu NTP.
 - Không bao giờ chạy một instance **không bật cluster** trỏ vào cùng bảng: nó không giành khoá và sẽ chạy trùng.
 - Bảng `QRTZ_*` là điểm nghẽn ở quy mô lớn: hàng nghìn trigger mỗi giây làm khoá `TRIGGER_ACCESS` thành hàng đợi. Quartz hợp với hàng trăm, hàng nghìn job theo lịch, không hợp với hàng triệu hẹn giờ riêng lẻ (dùng hàng đợi có delay hoặc timing wheel).
+::::
 
 ## 3. Misfire: lỡ giờ thì sao
 
-**Ý chính:** trigger lỡ giờ khi mọi thread đều bận, scheduler đang tắt, hoặc job trước còn chạy (với `@DisallowConcurrentExecution`). Lỡ quá `misfireThreshold` (mặc định 60 giây) thì Quartz áp misfire instruction của trigger đó.
+**Ý chính:** trigger lỡ giờ khi thread bận hết, scheduler tắt, hoặc job trước còn chạy; lỡ quá `misfireThreshold` (mặc định 60 giây) thì áp misfire instruction.
 
 | Instruction (CronTrigger) | Hành vi | Hợp với |
 | --- | --- | --- |
-| `FIRE_ONCE_NOW` (smart policy mặc định của cron) | chạy bù **một** lần ngay, rồi theo lịch | đồng bộ, dọn dẹp: chạy muộn tốt hơn không chạy |
-| `DO_NOTHING` | bỏ các lần lỡ, chờ lần kế tiếp theo lịch | báo cáo theo giờ đã không còn ý nghĩa, gửi tin "chào buổi sáng" |
-| `IGNORE_MISFIRE_POLICY` | chạy bù **tất cả** lần đã lỡ, liên tiếp | việc tính theo từng kỳ không được thiếu kỳ nào (cần idempotent theo kỳ) |
+| `FIRE_ONCE_NOW` (mặc định của cron) | chạy bù **một** lần ngay | đồng bộ, dọn dẹp |
+| `DO_NOTHING` | bỏ các lần lỡ, chờ lần kế | tin "chào buổi sáng" |
+| `IGNORE_MISFIRE_POLICY` | chạy bù **tất cả** lần lỡ | việc theo kỳ, cần idempotent theo kỳ |
 
-- Ứng dụng tắt 3 giờ, job chạy mỗi 5 phút: `FIRE_ONCE_NOW` chạy 1 lần, `IGNORE_MISFIRE_POLICY` chạy 36 lần liền khi khởi động.
-- Job theo kỳ (tính phí theo ngày) nên lấy **kỳ cần xử lý** từ dữ liệu ("ngày cuối đã tính"), không từ thời điểm job chạy; vậy chạy bù mấy lần cũng đúng.
+App tắt 3 giờ, job mỗi 5 phút: `FIRE_ONCE_NOW` chạy 1 lần, `IGNORE_MISFIRE_POLICY` chạy 36 lần liền. Job theo kỳ nên lấy **kỳ cần xử lý** từ dữ liệu, không từ giờ chạy.
+
+::::deep[Misfire chi tiết]
+- Trigger lỡ khi job trước còn chạy là trường hợp có `@DisallowConcurrentExecution`.
+- `FIRE_ONCE_NOW` là smart policy mặc định của cron, sau đó chạy theo lịch: chạy muộn tốt hơn không chạy. `DO_NOTHING` hợp cả báo cáo theo giờ đã không còn ý nghĩa. `IGNORE_MISFIRE_POLICY` chạy liên tiếp khi khởi động, cho việc không được thiếu kỳ nào.
+- Ví dụ job tính phí theo ngày đọc "ngày cuối đã tính"; vậy chạy bù mấy lần cũng đúng.
+::::
 
 ## 4. Job lớn: chia thành chunk cho nhiều worker
 
-**Ý chính:** scheduler chỉ nên **kích hoạt**, không nên tự làm hết việc nặng. Một job lập kế hoạch chạy trên một node, chia việc thành nhiều chunk nhỏ có trạng thái; nhiều worker trên mọi node giành chunk bằng lease, làm, đánh dấu xong. Worker chết thì lease hết hạn và chunk được giành lại.
+**Ý chính:** scheduler chỉ **kích hoạt** job lập kế hoạch; job đó chia chunk, worker trên mọi node giành chunk bằng lease, chết thì lease hết hạn và chunk được giành lại.
 
-Ví dụ từ một câu phỏng vấn: gửi email cho 10 triệu user, chạy tuần tự mất 2 ngày (khoảng 17 ms mỗi email).
+Ví dụ: gửi email cho 10 triệu user, tuần tự mất 2 ngày (khoảng 17 ms mỗi email).
 
-- **Chia**: theo khoảng `user_id` cố định (10.000 user mỗi chunk → 1.000 chunk), không theo `OFFSET` (dữ liệu thay đổi làm lệch trang).
-- **Giành việc**: `SELECT … FOR UPDATE SKIP LOCKED` để mỗi worker lấy một chunk khác nhau mà không chờ nhau; đặt `owner`, `lease_until`.
-- **Idempotent**: mỗi email có khoá `campaign_id + user_id` (bảng `UNIQUE` hoặc bảng trạng thái theo user), chunk làm lại không gửi trùng.
-- **Tốc độ thật bị giới hạn bởi nhà cung cấp email**: 50 luồng song song nhưng quota 1.000 email/s thì 10 triệu email mất gần 3 giờ; rate limiter chung cho mọi worker.
-- **Theo dõi**: đếm chunk theo trạng thái, ETA, nút dừng (worker kiểm tra cờ trước mỗi chunk).
+| Việc | Cách làm |
+| --- | --- |
+| **Chia** | Theo khoảng `user_id` (10.000 user mỗi chunk → 1.000 chunk), không theo `OFFSET` |
+| **Giành việc** | `SELECT … FOR UPDATE SKIP LOCKED`, đặt `owner`, `lease_until` |
+| **Idempotent** | Khoá `campaign_id + user_id`, chunk làm lại không gửi trùng |
+| **Tốc độ** | Quota 1.000 email/s thì 10 triệu email vẫn gần 3 giờ: rate limiter chung |
+| **Theo dõi** | Chunk theo trạng thái, ETA, nút dừng |
 
 ```sql
 -- Worker giành một chunk: chunk chưa ai làm, hoặc chunk có lease đã hết hạn
@@ -254,11 +280,19 @@ WHERE id = :id AND owner = :worker AND status = 'RUNNING';
 ```
 
 :::tradeoff[Chunk trong bảng, message trên queue, hay Spring Batch partitioning]{level=senior}
-- **Bảng chunk + `SKIP LOCKED`**: chỉ cần database đã có, dễ xem tiến độ bằng SQL, dừng/chạy lại theo chunk. Hợp vài nghìn tới vài trăm nghìn chunk; tải giành việc nằm trên database chính.
-- **Mỗi chunk một message** (Kafka, SQS, RabbitMQ): worker scale theo độ dài hàng đợi, retry và dead letter có sẵn (SQS/RabbitMQ). Tiến độ và "dừng cả job" phải tự làm thêm; với Kafka thì số worker hữu ích không vượt số partition.
-- **Spring Batch** (partitioning, remote partitioning): có sẵn khái niệm step, chunk, restart từ chỗ dừng, bảng metadata ghi tiến độ. Nặng hơn để học và cấu hình, hợp job ETL nhiều bước.
-- Dù chọn gì: scheduler (Quartz, ShedLock, Kubernetes CronJob) chỉ kích hoạt job lập kế hoạch; xem bảng so sánh các scheduler ở bài [cron job](/posts/cron-job).
+- **Bảng chunk + `SKIP LOCKED`**: chỉ cần database đã có, xem tiến độ bằng SQL; tải giành việc nằm trên DB chính.
+- **Mỗi chunk một message** (Kafka, SQS, RabbitMQ): worker scale theo hàng đợi; tiến độ và "dừng cả job" phải tự làm.
+- **Spring Batch** (partitioning, remote partitioning): restart từ chỗ dừng, nặng hơn; hợp ETL nhiều bước.
 :::
+
+::::deep[Chi tiết chia chunk và so sánh cách chia]
+- `OFFSET` hỏng vì dữ liệu thay đổi làm lệch trang. `SKIP LOCKED` cho mỗi worker một chunk khác mà không chờ nhau.
+- Idempotent bằng bảng `UNIQUE` hoặc bảng trạng thái theo user. Ví dụ tốc độ: 50 luồng song song nhưng quota là giới hạn. Nút dừng: worker kiểm tra cờ trước mỗi chunk.
+- Bảng chunk hợp vài nghìn tới vài trăm nghìn chunk, dừng/chạy lại theo chunk.
+- Message: retry và dead letter có sẵn (SQS/RabbitMQ); với Kafka thì số worker hữu ích không vượt số partition.
+- Spring Batch có sẵn step, chunk, bảng metadata ghi tiến độ; nặng hơn để học và cấu hình.
+- Dù chọn gì: scheduler (Quartz, ShedLock, Kubernetes CronJob) chỉ kích hoạt job lập kế hoạch; xem bảng so sánh các scheduler ở bài [cron job](/posts/cron-job).
+::::
 
 ## Bài tập
 
@@ -370,11 +404,12 @@ chunks=1000 done=1000 doneTwice=0 retriedAfterCrash=1
 
 ## Ghi nhớ
 
-- Phân biệt được Job, JobDetail, Trigger, JobStore và biết vì sao Job không giữ trạng thái trong field.
-- Giải thích được cơ chế khoá `QRTZ_LOCKS` giúp cluster không chạy trùng, và vì sao cần đồng bộ giờ.
-- Biết `@DisallowConcurrentExecution` áp theo JobDetail, và đi cùng `@PersistJobDataAfterExecution`.
-- Chọn được misfire instruction theo bản chất của job.
-- Thiết kế được cách chia job lớn thành chunk có lease, idempotent và có giới hạn tốc độ.
+- [ ] Phân biệt Job, JobDetail, Trigger, JobStore; Job không giữ trạng thái trong field.
+- [ ] Giải thích khoá `QRTZ_LOCKS` chống chạy trùng và vì sao cần đồng bộ giờ.
+- [ ] `@DisallowConcurrentExecution` áp theo JobDetail, đi cùng `@PersistJobDataAfterExecution`.
+- [ ] Chọn misfire instruction theo bản chất của job.
+- [ ] Cluster không chia tải; job lớn thì chia chunk có lease.
+- [ ] Chunk phải idempotent, có fencing theo `owner` và giới hạn tốc độ.
 
 ## Từ vựng tiếng Anh
 

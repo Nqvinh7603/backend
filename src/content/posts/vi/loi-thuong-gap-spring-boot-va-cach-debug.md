@@ -9,17 +9,17 @@ series: backend-fundamentals
 tags: [spring-boot, troubleshooting, debugging, lazy-initialization, spring-security]
 ---
 
-Phần lớn thời gian "fix bug" không nằm ở sửa code mà ở tìm đúng nguyên nhân; bài này gom các lỗi Spring Boot hay gặp theo triệu chứng, kèm cách đọc log và cách sửa. Bốn lỗi trong bài là lỗi thật gặp khi chạy lab Spring Boot 4.0.3 trên JDK 21 (`mvn test`: 29 test, 28 pass, 1 skip vì máy không chạy được Docker). Đọc xong, bạn có một quy trình chẩn đoán thay vì đoán mò hay dán log cho AI.
+Phần lớn thời gian "fix bug" nằm ở tìm đúng nguyên nhân, không phải sửa code. Bài này gom lỗi Spring Boot hay gặp theo triệu chứng, kèm cách đọc log và cách sửa; bốn lỗi là lỗi thật khi chạy lab Spring Boot 4.0.3 trên JDK 21. Đọc xong, bạn có một quy trình chẩn đoán thay vì đoán mò hay dán log cho AI.
 
 :::summary
-- Đọc stack trace từ **dòng `Caused by` cuối cùng** và **dòng đầu tiên thuộc package của bạn**, không phải từ dòng trên cùng.
-- Khối `APPLICATION FAILED TO START` đã nói sẵn nguyên nhân và gợi ý ("Action:"); đọc nó trước khi làm gì khác.
-- `LazyInitializationException`: chạm vào quan hệ lazy sau khi transaction đã đóng. Sửa bằng cách lấy đủ dữ liệu trong service và trả DTO.
-- 401 là "không biết bạn là ai" (token thiếu/sai/hết hạn), 403 là "biết nhưng không cho". Xem header `WWW-Authenticate` và bật log `org.springframework.security=TRACE`.
-- Bẫy số 1 của lab: `@ExceptionHandler(Exception.class)` nuốt `AccessDeniedException` của `@PreAuthorize`, biến 403 thành 500.
-- Dừng ứng dụng bằng `kill` (SIGTERM) trước, `kill -9` là phương án cuối.
+- Đọc stack trace từ **`Caused by` cuối cùng** và **dòng đầu tiên thuộc package của bạn**.
+- Khối `APPLICATION FAILED TO START` đã nói nguyên nhân và gợi ý ("Action:"); đọc nó trước.
+- `LazyInitializationException`: chạm quan hệ lazy sau khi transaction đóng; lấy đủ trong service, trả DTO.
+- 401 là "không biết bạn là ai", 403 là "biết nhưng không cho"; xem `WWW-Authenticate`, bật `org.springframework.security=TRACE`.
+- Bẫy số 1: `@ExceptionHandler(Exception.class)` nuốt `AccessDeniedException` của `@PreAuthorize`, 403 thành 500.
+- Dừng app bằng `kill` (SIGTERM) trước, `kill -9` là phương án cuối.
 
-**Hình dung:** debug như bác sĩ khám: hỏi triệu chứng (log, status code), khoanh vùng (tầng nào), làm xét nghiệm (breakpoint, test tái hiện), rồi mới kê thuốc.
+**Hình dung:** debug như bác sĩ khám: hỏi triệu chứng (log, status code), khoanh vùng (tầng nào), xét nghiệm (breakpoint, test tái hiện), rồi mới kê thuốc.
 :::
 
 **Sơ đồ tóm tắt:**
@@ -103,15 +103,13 @@ public Rotated rotate(String raw) {
 
 ## 1. Cách đọc log và stack trace
 
-**Ý chính:** exception thật thường bị bọc nhiều lớp; nguyên nhân gốc nằm ở `Caused by` cuối cùng, còn chỗ cần sửa thường là dòng đầu tiên thuộc package của bạn.
+**Ý chính:** lỗi gốc nằm ở `Caused by` cuối cùng; chỗ cần sửa thường là dòng đầu tiên thuộc package của bạn.
 
-Quy trình ba bước khi thấy một stack trace dài:
+1. Kéo xuống **`Caused by` cuối cùng**; lớp trên chỉ là framework bọc lại.
+2. Tìm **dòng đầu tiên có package của bạn** (ví dụ `dev.lab.hr`).
+3. Đọc đủ **thông điệp**, kể cả phần trong ngoặc vuông (bảng, constraint, id entity).
 
-1. Kéo xuống **`Caused by` cuối cùng**: đó là lỗi gốc. Các lớp trên chỉ là framework bọc lại.
-2. Trong đoạn đó, tìm **dòng đầu tiên có package của bạn** (ví dụ `dev.lab.hr`). Đó là chỗ code của bạn gọi vào chỗ lỗi.
-3. Đọc **thông điệp** đầy đủ, kể cả phần trong ngoặc vuông (tên bảng, tên constraint, id entity).
-
-Với ứng dụng không khởi động được, Spring Boot in một khối riêng (do `FailureAnalyzer` tạo), có `Description:` và `Action:`. Ví dụ thật khi chạy hai bản lab cùng port:
+App không khởi động được thì Spring Boot in khối riêng (do `FailureAnalyzer` tạo) có `Description:` và `Action:`. Ví dụ thật khi chạy hai bản lab cùng port:
 
 ```text
 ***************************
@@ -123,11 +121,15 @@ Description:
 Web server failed to start. Port 18081 was already in use.
 ```
 
+::::deep[Kết quả chạy lab]
+`mvn test` của lab: 29 test, 28 pass, 1 skip vì máy không chạy được Docker. Dòng package của bạn là chỗ code của bạn gọi vào chỗ lỗi.
+::::
+
 ## 2. Lỗi lúc khởi động
 
-**Ý chính:** ba nhóm lỗi khởi động hay gặp nhất là trùng port, thiếu bean và cấu hình DataSource; cả ba đều có thông điệp rõ trong khối `APPLICATION FAILED TO START`.
+**Ý chính:** ba nhóm hay gặp là trùng port, thiếu bean và cấu hình DataSource; cả ba có thông điệp rõ trong `APPLICATION FAILED TO START`.
 
-**Trùng port** ("Port 8080 was already in use"): một process khác (thường là chính bản cũ của bạn chưa tắt) đang giữ port.
+**Trùng port** ("Port 8080 was already in use"): thường là bản cũ của bạn chưa tắt.
 
 ```bash
 # macOS / Linux
@@ -140,57 +142,65 @@ netstat -ano | findstr :8080
 taskkill /PID <PID> /F
 ```
 
-Muốn chạy song song nhiều bản (hay chạy test), dùng `server.port=0` để chọn port ngẫu nhiên còn trống.
+Chạy song song nhiều bản (hay chạy test) thì dùng `server.port=0`.
 
 :::pitfall[Mặc định dùng ngay lsof -ti:PORT | xargs kill -9]{level=junior}
-Nhiều hướng dẫn đưa lệnh `kill -9` làm cách chính. SIGKILL giết process ngay, bỏ qua graceful shutdown: request đang chạy bị cắt, transaction dở dang phải rollback, file và connection không được đóng gọn. Với ứng dụng của chính bạn, gửi SIGTERM (`kill PID`) trước, đợi vài giây, chỉ dùng `-9` khi nó treo.
-
-Lời khuyên "khởi động lại máy" cũng giải quyết được, nhưng không dạy bạn process nào đang giữ port. Tìm ra nó (thường là một lần chạy cũ trong IDE) mới tránh lặp lại.
+SIGKILL bỏ qua graceful shutdown: request đang chạy bị cắt, transaction dở dang phải rollback. Gửi SIGTERM (`kill PID`) trước, đợi vài giây, chỉ dùng `-9` khi nó treo.
 :::
 
-**Thiếu bean** ("Parameter 0 of constructor in X required a bean of type 'Y' that could not be found"). Ba nguyên nhân hay gặp:
+| Thông điệp | Nguyên nhân | Sửa |
+| --- | --- | --- |
+| "required a bean of type 'Y' that could not be found" | `Y` **ngoài package** của `@SpringBootApplication`, quên `@Service`/`@Repository`, hoặc interface không có bean cài đặt | Đưa vào package con, thêm annotation |
+| "form a cycle" | A cần B, B cần A; cấm mặc định từ Spring Boot 2.6 | Tách ra bean thứ ba hoặc dùng event |
+| "Failed to configure a DataSource" | Có starter JPA, thiếu `spring.datasource.url` | Kiểm profile in ở log khởi động |
 
-- Class `Y` nằm **ngoài package** của class `@SpringBootApplication`, nên component scan không thấy. Đưa vào package con.
-- Quên annotation (`@Service`, `@Repository`), hoặc bean bị `@Profile`/`@ConditionalOn...` tắt.
-- `Y` là interface mà không có cài đặt nào là bean.
-
-**Circular dependency** ("The dependencies of some of the beans in the application context form a cycle"): A cần B, B cần A. Từ Spring Boot 2.6, vòng phụ thuộc bị cấm mặc định. Đừng bật lại `spring.main.allow-circular-references`; tách phần dùng chung ra bean thứ ba hoặc dùng event. Chi tiết ở bài [IoC và Dependency Injection](/posts/ioc-va-dependency-injection).
-
-**"Failed to configure a DataSource: 'url' attribute is not specified"**: có starter JPA mà chưa cấu hình `spring.datasource.url` và không có DB nhúng, hoặc file cấu hình của profile đang bật thiếu nó. Kiểm profile in ở log khởi động.
+::::deep[Lệnh kill và vòng phụ thuộc]
+- Thông điệp đầy đủ: "Parameter 0 of constructor in X required a bean of type 'Y' that could not be found"; "The dependencies of some of the beans in the application context form a cycle"; "Failed to configure a DataSource: 'url' attribute is not specified" (và không có DB nhúng).
+- Bean còn có thể bị `@Profile`/`@ConditionalOn...` tắt. Đừng bật lại `spring.main.allow-circular-references`.
+- Nhiều hướng dẫn đưa lệnh `kill -9` làm cách chính. SIGKILL giết process ngay; file và connection không được đóng gọn. Với ứng dụng của chính bạn, ưu tiên SIGTERM.
+- Lời khuyên "khởi động lại máy" cũng giải quyết được, nhưng không dạy bạn process nào đang giữ port. Tìm ra nó (thường là một lần chạy cũ trong IDE) mới tránh lặp lại.
+- `server.port=0` chọn port ngẫu nhiên còn trống.
+- Lỗi DataSource còn xảy ra khi file cấu hình của profile đang bật thiếu URL.
+- Chi tiết vòng phụ thuộc ở bài [IoC và Dependency Injection](/posts/ioc-va-dependency-injection).
+::::
 
 ## 3. ClassNotFound, NoSuchMethodError và build cũ
 
-**Ý chính:** lỗi lớp/method "không tồn tại" lúc chạy gần như luôn là do build cũ còn sót, hoặc hai version của một thư viện cùng nằm trên classpath.
+**Ý chính:** lớp/method "không tồn tại" lúc chạy gần như luôn do build cũ, hoặc hai version một thư viện trên classpath.
 
-- **`ClassNotFoundException` sau khi đổi tên package**: thư mục `target/classes` còn class cũ, IDE chưa biên dịch lại. Chạy `./mvnw clean compile`; trong VS Code dùng "Java: Clean Java Language Server Workspace"; trong IntelliJ reload Maven project.
-- **`NoSuchMethodError` / `NoClassDefFoundError`** lúc chạy dù biên dịch được: code biên dịch với version A của thư viện, lúc chạy lại nạp version B. Xem cây dependency:
+| Lỗi | Nguyên nhân | Sửa |
+| --- | --- | --- |
+| `ClassNotFoundException` sau khi đổi package | `target/classes` còn class cũ | `./mvnw clean compile`; VS Code "Java: Clean Java Language Server Workspace"; IntelliJ reload Maven project |
+| `NoSuchMethodError` / `NoClassDefFoundError` | Biên dịch với version A, chạy với version B | Xem `dependency:tree`, bỏ version ghi tay để BOM quản lý, hoặc `<exclusion>` |
 
 ```bash
 ./mvnw dependency:tree -Dincludes=com.fasterxml.jackson.core
 ```
 
-Sửa bằng cách bỏ version tự ghi tay để BOM của Spring Boot quản lý, hoặc `<exclusion>` bản lạ do thư viện khác kéo vào.
-
 :::pitfall[Trộn starter Spring Boot 3 và 4 trong cùng một pom]{level=mid}
-Spring Boot 4 đổi tên một số starter (`spring-boot-starter-web` thành `spring-boot-starter-webmvc`) và tách test starter theo công nghệ. Copy một đoạn pom từ hướng dẫn cũ, hay để AI sinh dependency có ghi version cứng, dễ kéo cùng lúc hai thế hệ thư viện. Triệu chứng là `NoSuchMethodError` hoặc auto-config không bật. Luôn để parent `spring-boot-starter-parent` quản lý version và kiểm `dependency:tree` khi có lỗi lạ.
+Spring Boot 4 đổi tên một số starter (`spring-boot-starter-web` thành `spring-boot-starter-webmvc`). Copy pom cũ hay để AI sinh version cứng dễ kéo hai thế hệ cùng lúc: `NoSuchMethodError` hoặc auto-config không bật. Để `spring-boot-starter-parent` quản lý version.
 :::
+
+::::deep[Xung đột dependency chi tiết]
+- `NoSuchMethodError` xảy ra dù code biên dịch được. `<exclusion>` dùng cho bản lạ do thư viện khác kéo vào.
+- Spring Boot 4 còn tách test starter theo công nghệ. Copy đoạn pom từ hướng dẫn cũ là cách hay gặp nhất để trộn hai thế hệ.
+- Luôn kiểm `dependency:tree` khi có lỗi lạ.
+::::
 
 ## 4. Lỗi JPA hay gặp
 
-**Ý chính:** lỗi JPA khó vì nó xuất hiện ở chỗ khác chỗ gây ra: chạm proxy sau khi session đóng, hoặc SQL chạy sớm/muộn hơn bạn nghĩ.
+**Ý chính:** lỗi JPA hiện ra ở chỗ khác chỗ gây ra: chạm proxy sau khi session đóng, hoặc SQL chạy sớm/muộn hơn bạn nghĩ.
 
 ### 4.1. LazyInitializationException (lỗi thật trong lab)
 
-Test refresh token trả 500. Log:
+Test refresh token trả 500:
 
 ```text
 org.hibernate.LazyInitializationException: Could not initialize proxy [dev.lab.hr.user.User#3] - no session
     at dev.lab.hr.user.User$HibernateProxy.getRoles(Unknown Source)
 ```
 
-Nguyên nhân: service `rotate()` có `@Transactional` trả về entity `User` (là proxy lazy). Controller gọi `user.getRoles()` **sau khi** transaction đã đóng. Lab đặt `spring.jpa.open-in-view=false`, nên không còn session nào để tải dữ liệu.
-
-Cách sửa: lấy đủ dữ liệu **bên trong** transaction và trả về dữ liệu thuần (record), không trả entity:
+Service `rotate()` có `@Transactional` trả entity `User` (proxy lazy); controller gọi `user.getRoles()` **sau khi** transaction đóng, mà lab đặt `spring.jpa.open-in-view=false`. Sửa: lấy đủ **bên trong** transaction và trả record, không trả entity:
 
 ```java
 public record Rotated(String email, List<String> roles, String rawToken) {}
@@ -206,17 +216,15 @@ public Rotated rotate(String rawToken) {
 ```
 
 :::tradeoff[Bật open-in-view để hết LazyInitializationException?]{level=mid}
-`spring.jpa.open-in-view=true` (mặc định của Boot, có in cảnh báo) giữ session mở tới khi view/JSON render xong, nên lỗi biến mất.
+- **Được**: `spring.jpa.open-in-view=true` giữ session tới khi render xong; code đơn giản.
+- **Mất**: connection bị giữ suốt request; query lazy chạy ngầm từ controller gây N+1 khó thấy.
 
-- **Được**: code đơn giản, không phải nghĩ đến ranh giới transaction.
-- **Mất**: connection DB bị giữ suốt request, kể cả lúc serialize JSON hay gọi API ngoài; query lazy chạy ngầm từ controller gây N+1 khó thấy.
-
-Với REST API, tắt nó và quyết định rõ dữ liệu cần lấy trong service (`JOIN FETCH`, `@EntityGraph`, DTO projection). Xem bài [persistence context và N+1](/posts/jpa-persistence-context-va-n-plus-1).
+Với REST API, tắt nó và lấy rõ dữ liệu trong service (`JOIN FETCH`, `@EntityGraph`, DTO projection).
 :::
 
 ### 4.2. Lỗi unique ném ra sớm hơn mong đợi (lỗi thật trong lab)
 
-Test kỳ vọng vi phạm unique constraint xảy ra lúc `flush()`, nhưng exception lại ném ngay ở `save()`. Lý do: entity dùng `GenerationType.IDENTITY`, id do DB sinh khi INSERT. Để trả về entity có id, Hibernate phải **chạy INSERT ngay** lúc `save()`, không gom đến lúc flush được.
+Test kỳ vọng vi phạm unique ở `flush()`, nhưng exception ném ngay ở `save()`. Với `GenerationType.IDENTITY`, id do DB sinh khi INSERT, nên Hibernate phải **chạy INSERT ngay** lúc `save()`.
 
 ```java
 // IDENTITY: save() đã chạy INSERT, nên assertion phải bọc chính lời gọi save
@@ -224,9 +232,10 @@ assertThatThrownBy(() -> permissions.saveAndFlush(new Permission("A2", "/api/v1/
         .isInstanceOf(DataIntegrityViolationException.class);
 ```
 
-Hệ quả thực tế: với IDENTITY, Hibernate không batch được INSERT. Cần insert hàng loạt thì cân nhắc `SEQUENCE` (PostgreSQL) với `allocationSize` lớn.
+::::deep[IDENTITY và batch, vòng lặp JSON, data.sql chạy trước bảng]
+- open-in-view là mặc định của Boot, có in cảnh báo; connection bị giữ cả lúc serialize JSON hay gọi API ngoài. Xem bài [persistence context và N+1](/posts/jpa-persistence-context-va-n-plus-1).
+- Với IDENTITY, Hibernate không gom INSERT đến lúc flush và không batch được INSERT. Cần insert hàng loạt thì cân nhắc `SEQUENCE` (PostgreSQL) với `allocationSize` lớn.
 
-::::deep[Thêm hai lỗi JPA/JSON: vòng lặp JSON và data.sql chạy trước bảng]
 **Vòng lặp JSON vô hạn** (`StackOverflowError` hoặc `HttpMessageNotWritableException: Infinite recursion`): controller trả entity có quan hệ hai chiều, `User.company` trỏ `Company.users` trỏ ngược `User`. Jackson đi vòng mãi. Thường đi kèm `LazyInitializationException` hoặc lộ trường nhạy cảm như password.
 
 Sửa đúng: **không trả entity** ra API, trả DTO record chỉ chứa trường cần (`UserResponse` của lab không có password, roles là list tên). `@JsonIgnore` hay `@JsonManagedReference` chỉ là băng dán, vẫn để lộ cấu trúc DB ra hợp đồng API.
@@ -236,7 +245,7 @@ Sửa đúng: **không trả entity** ra API, trả DTO record chỉ chứa trư
 
 ## 5. Lỗi bảo mật: 401, 403 và 403 thành 500
 
-**Ý chính:** trong API dùng JWT, 401 nghĩa là chưa xác thực được (thiếu, sai chữ ký, hết hạn token), 403 là đã biết bạn là ai nhưng không có quyền. Đọc header và log security trước khi sửa code.
+**Ý chính:** trong API JWT, 401 là chưa xác thực (thiếu, sai chữ ký, hết hạn token), 403 là biết bạn nhưng không có quyền; đọc header và log security trước khi sửa code.
 
 | Triệu chứng | Nghĩa | Kiểm gì |
 | --- | --- | --- |
@@ -245,22 +254,18 @@ Sửa đúng: **không trả entity** ra API, trả DTO record chỉ chứa trư
 | 403 | đã xác thực, thiếu quyền | authority thực tế có `ROLE_` không, claim nào được đọc thành authority |
 | 403 với POST dù đã đăng nhập | CSRF còn bật | chain cho API dùng Bearer header thì tắt CSRF cho `/api/**` |
 
-Hai dòng 401 đầu là hành vi của entry point mặc định của resource server; entry point tự viết (như của lab) chỉ ghi `Bearer`, nên khi đó dựa vào log.
-
-Bật log chi tiết để thấy filter nào từ chối và authority thực tế:
+Bật log để thấy filter nào từ chối và authority thực tế:
 
 ```properties
 logging.level.org.springframework.security=TRACE
 ```
 
-Lỗi hay gặp nhất với 403: token chứa `"roles": ["ADMIN"]` nhưng converter mặc định đọc claim `scope` và thêm tiền tố `SCOPE_`, nên `hasRole('ADMIN')` (tức `ROLE_ADMIN`) không bao giờ khớp. Cách đổi converter ở bài [phân quyền RBAC và OAuth2](/posts/phan-quyen-rbac-sso-va-oauth2); các bẫy của chính token ở bài [xác thực và JWT](/posts/xac-thuc-session-cookie-va-jwt).
+Lỗi 403 hay gặp nhất: token có `"roles": ["ADMIN"]` nhưng converter mặc định đọc claim `scope` và thêm tiền tố `SCOPE_`, nên `hasRole('ADMIN')` (tức `ROLE_ADMIN`) không bao giờ khớp.
 
 :::pitfall[Catch-all exception handler biến 403 của @PreAuthorize thành 500]{level=mid}
-Lab có `@ExceptionHandler(Exception.class)` trả 500 "Unexpected error" (đúng nguyên tắc không lộ stack trace). Khi thêm `@PreAuthorize("hasRole('ADMIN')")` vào endpoint xoá user, user không phải admin nhận **500** thay vì 403.
+Lab có `@ExceptionHandler(Exception.class)` trả 500 "Unexpected error". Thêm `@PreAuthorize("hasRole('ADMIN')")` vào endpoint xoá user thì user không phải admin nhận **500** thay vì 403.
 
-Lý do: lỗi ở filter chain (401/403 theo URL) xảy ra **trước** `DispatcherServlet`, nên `@RestControllerAdvice` không thấy. Nhưng `@PreAuthorize` ném `AccessDeniedException` **bên trong** lời gọi controller, nên advice bắt được, và handler `Exception` là handler khớp duy nhất. Đã kiểm: bỏ handler riêng thì test mong 403 nhận 500.
-
-Sửa bằng cách xử lý riêng và ném lại để Spring Security trả 403:
+`@PreAuthorize` ném `AccessDeniedException` **bên trong** controller (khác lỗi filter chain xảy ra **trước** `DispatcherServlet`), nên handler `Exception` bắt mất. Ném lại để Spring Security trả 403:
 
 ```java
 @ExceptionHandler(AccessDeniedException.class)
@@ -268,29 +273,39 @@ void accessDenied(AccessDeniedException ex) {
     throw ex;
 }
 ```
-
-Cách khác là trả thẳng `ProblemDetail` 403 ở đây. Xem thêm cách thiết kế handler ở bài [xử lý lỗi trong Spring Boot](/posts/xu-ly-loi-spring-boot).
 :::
 
-**CORS**: Postman gọi được, trình duyệt báo "blocked by CORS policy". Trình duyệt gửi request `OPTIONS` (preflight) trước; nếu security chặn preflight (401) hay thiếu header `Access-Control-Allow-Origin`, request thật không bao giờ được gửi. Cấu hình CORS trong Spring Security bằng `http.cors(...)` với origin cụ thể, không dùng `*` khi có cookie. Giải thích đầy đủ ở bài [Web và HTTP](/posts/web-va-rest-api).
+**CORS** (Postman gọi được, trình duyệt báo "blocked by CORS policy"): preflight bị chặn (401) hoặc thiếu `Access-Control-Allow-Origin`; cấu hình `http.cors(...)` với origin cụ thể.
+
+::::deep[Converter, handler và CORS chi tiết]
+- Hai dòng 401 đầu là hành vi của entry point mặc định của resource server; entry point tự viết (như của lab) chỉ ghi `Bearer`, nên khi đó dựa vào log.
+- Cách đổi converter ở bài [phân quyền RBAC và OAuth2](/posts/phan-quyen-rbac-sso-va-oauth2); các bẫy của chính token ở bài [xác thực và JWT](/posts/xac-thuc-session-cookie-va-jwt).
+- Handler catch-all trả 500 là đúng nguyên tắc không lộ stack trace. Lỗi filter chain là 401/403 theo URL, xảy ra trước nên `@RestControllerAdvice` không thấy. Đã kiểm: bỏ handler riêng thì test mong 403 nhận 500.
+- Cách khác là trả thẳng `ProblemDetail` 403 trong handler. Xem thêm cách thiết kế handler ở bài [xử lý lỗi trong Spring Boot](/posts/xu-ly-loi-spring-boot).
+- CORS: trình duyệt gửi request `OPTIONS` (preflight) trước; preflight hỏng thì request thật không bao giờ được gửi. Cấu hình CORS trong Spring Security, không dùng `*` khi có cookie. Giải thích đầy đủ ở bài [Web và HTTP](/posts/web-va-rest-api).
+::::
 
 ## 6. Dùng debugger thay vì println
 
-**Ý chính:** breakpoint cho bạn xem trạng thái thật ở đúng thời điểm lỗi; ba kỹ năng đáng học là breakpoint có điều kiện, evaluate expression và remote debug.
+**Ý chính:** breakpoint cho xem trạng thái thật đúng lúc lỗi; đáng học nhất là breakpoint có điều kiện, evaluate expression và remote debug.
 
-- **Breakpoint dòng**: chạy ứng dụng ở chế độ Debug trong IDE, dừng ở dòng nghi ngờ, xem biến, đi từng bước (step over, step into).
-- **Breakpoint có điều kiện**: chỉ dừng khi `id == 42` hoặc `email.contains("test")`. Không phải bấm Continue hàng trăm lần trong vòng lặp.
-- **Exception breakpoint**: dừng ngay khi `LazyInitializationException` được ném, kể cả khi framework bắt lại sau đó.
-- **Evaluate expression**: khi đang dừng, chạy thử biểu thức (`user.getRoles().size()`, `auth.getAuthorities()`) để kiểm giả thuyết mà không sửa code.
-- **Remote debug**: gắn IDE vào ứng dụng chạy ngoài IDE (container, máy dev khác):
+| Kỹ năng | Dùng khi |
+| --- | --- |
+| **Breakpoint dòng** | Chạy Debug trong IDE, xem biến, step over, step into |
+| **Breakpoint có điều kiện** | Chỉ dừng khi `id == 42` hoặc `email.contains("test")` |
+| **Exception breakpoint** | Dừng ngay khi `LazyInitializationException` được ném, kể cả khi framework bắt lại |
+| **Evaluate expression** | Thử `user.getRoles().size()`, `auth.getAuthorities()` mà không sửa code |
+| **Remote debug** | Gắn IDE vào app chạy ngoài IDE (container, máy dev khác) |
 
 ```bash
 java -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005 -jar app.jar
 ```
 
-Rồi tạo cấu hình "Remote JVM Debug" trỏ tới port 5005. Không mở port này ở môi trường có dữ liệu thật: ai kết nối được là chạy được code tuỳ ý.
+Tạo cấu hình "Remote JVM Debug" trỏ tới port 5005. Không mở port này ở môi trường có dữ liệu thật: ai kết nối được là chạy được code tuỳ ý.
 
 ::::deep[Quy trình chẩn đoán khi chưa biết bắt đầu từ đâu]
+Breakpoint có điều kiện giúp khỏi bấm Continue hàng trăm lần trong vòng lặp; evaluate expression dùng để kiểm giả thuyết.
+
 1. **Tái hiện**: viết một test (hoặc một lệnh `curl`) cho ra lỗi mỗi lần chạy. Lỗi không tái hiện được thì chưa sửa được. Cả bốn lỗi của lab đều được bắt bởi test, không phải bởi bấm tay.
 2. **Khoanh vùng tầng**: status code và log cho biết lỗi ở đâu. 401/403 trước controller là filter chain; 400 là binding/validation; 500 kèm stack trace JPA là tầng dữ liệu.
 3. **Một giả thuyết, một thay đổi**: đổi một thứ, chạy lại test. Đổi ba thứ cùng lúc thì không biết thứ nào có tác dụng.
@@ -304,11 +319,12 @@ Khi nhờ AI hỗ trợ, đưa cho nó đúng ba thứ: đoạn code liên quan,
 
 ## Ghi nhớ
 
-- Đọc được stack trace từ `Caused by` cuối cùng và tìm được dòng thuộc code của mình.
-- Biết ba nguyên nhân của "required a bean that could not be found".
-- Giải thích được vì sao `LazyInitializationException` xảy ra và sửa mà không bật open-in-view.
-- Phân biệt được 401 và 403 trong API JWT, và biết vì sao `@PreAuthorize` có thể trả 500.
-- Biết dùng breakpoint có điều kiện, exception breakpoint và remote debug.
+- [ ] Đọc stack trace từ `Caused by` cuối cùng, tìm dòng thuộc code của mình.
+- [ ] Đọc khối `APPLICATION FAILED TO START` trước khi làm gì khác.
+- [ ] Ba nguyên nhân của "required a bean that could not be found".
+- [ ] Vì sao `LazyInitializationException` xảy ra, sửa mà không bật open-in-view.
+- [ ] 401 khác 403 trong API JWT; vì sao `@PreAuthorize` có thể trả 500.
+- [ ] Breakpoint có điều kiện, exception breakpoint, remote debug.
 
 ## Từ vựng tiếng Anh
 

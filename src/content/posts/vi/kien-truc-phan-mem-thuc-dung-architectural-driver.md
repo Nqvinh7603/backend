@@ -9,16 +9,17 @@ series: system-design
 tags: [software-architecture, architectural-drivers, quality-attributes, pragmatism, architect-role]
 ---
 
-Bài này trả lời câu hỏi "chọn kiến trúc dựa vào đâu?" mà không cần nhắc tên công nghệ nào. Đọc xong, bạn liệt kê được driver của một dự án, thấy chúng kéo nhau ra sao, và bảo vệ được một quyết định "đơn giản trước" trước người thích microservices. Cách cân trade-off ở bài [phân tích trade-off như senior](/posts/phan-tich-trade-off-nhu-senior).
+Bài này trả lời "chọn kiến trúc dựa vào đâu?" mà không cần nhắc tên công nghệ nào: liệt kê driver của dự án, thấy chúng kéo nhau ra sao, và bảo vệ được quyết định "đơn giản trước". Cách cân trade-off ở bài [phân tích trade-off như senior](/posts/phan-tich-trade-off-nhu-senior).
 
 :::summary
-- Kiến trúc không chọn theo cảm giác hay theo công ty khác, mà theo **architectural driver**: functional requirement, business constraint, technical constraint, quality attribute.
-- Bốn nhóm **nối với nhau**: được cái này thì phải nhường cái kia; mỗi "số 9" availability giảm downtime 10 lần và thêm hạ tầng.
+- Kiến trúc chọn theo **architectural driver**: functional requirement, business constraint, technical constraint, quality attribute.
+- Bốn nhóm **kéo nhau**: được cái này thì nhường cái kia.
+- Mỗi "số 9" availability giảm downtime cho phép 10 lần và thêm hạ tầng.
 - Thực dụng = giải bài toán đang có hoặc sắp có (vài tuần tới) theo số liệu thật, **giữ cửa mở** bằng ranh giới module.
 - Bẫy số 1: chạy theo hype (microservices, Kubernetes, cache khắp nơi) khi driver không đòi hỏi.
-- Kiến trúc sư là một chức năng trong team, không phải tháp ngà: hiểu nghiệp vụ, nói với dev lẫn business, dám nói "dừng".
+- Kiến trúc sư là một chức năng trong team: hiểu nghiệp vụ, nói với dev lẫn business, dám nói "dừng".
 
-**Hình dung:** kiến trúc sư giống người quản lý công trình. Không cần giỏi trát tường hay đi ống nước nhất, nhưng phải biết ghép mọi thứ để căn nhà ở được và không rò nước trong tường.
+**Hình dung:** kiến trúc sư như người quản lý công trình: không cần trát tường giỏi nhất, nhưng phải ghép mọi thứ để nhà ở được và không rò nước trong tường.
 :::
 
 ::::sheet
@@ -97,13 +98,13 @@ Gom driver vào một bảng rồi **đọc ra kiến trúc**. Ở đây mọi d
 
 ## 1. Kiến trúc phần mềm là gì, và vì sao nó phải thay đổi
 
-**Ý chính:** kiến trúc là tập hợp các pattern, nguyên tắc, quy trình và quan hệ tạo nên thiết kế tổng thể. Nó tiến hoá cùng nghiệp vụ: nghiệp vụ đổi thì kiến trúc đổi.
+**Ý chính:** kiến trúc là tập pattern, nguyên tắc, quy trình và quan hệ tạo nên thiết kế tổng thể; nghiệp vụ đổi thì kiến trúc đổi.
 
-Không bao giờ có lúc "áp kiến trúc xong, từ giờ khỏi lo". Hệ thống cho một phòng gym chạy tốt, rồi công ty mua thêm phòng, thành chuỗi, bán franchise, bán thực phẩm bổ sung: giả định "một chi nhánh, một loại sản phẩm" sụp. Ngay cả khi nghiệp vụ đứng yên, **hiểu biết của team** vẫn sâu thêm.
-
-Để không bị ngợp, chia bài toán kiến trúc thành bảy vùng (divide-and-conquer — chia nhỏ rồi giải từng phần): nghiệp vụ, hạ tầng, chiến lược deploy, solution architecture, test, release, team.
+Hệ thống cho một phòng gym chạy tốt, rồi công ty thành chuỗi, bán franchise, bán thực phẩm bổ sung: giả định "một chi nhánh, một loại sản phẩm" sụp. Để không ngợp, chia bài toán thành bảy vùng: nghiệp vụ, hạ tầng, deploy, solution architecture, test, release, team.
 
 ::::deep[Bảy vùng và câu hỏi chính của mỗi vùng]
+Không bao giờ có lúc "áp kiến trúc xong, khỏi lo". Vùng deploy là chiến lược deploy. Ngay cả khi nghiệp vụ đứng yên, **hiểu biết của team** vẫn sâu thêm. Chia bảy vùng là divide-and-conquer: chia nhỏ rồi giải từng phần. Ví dụ gym: công ty còn mua thêm phòng trước khi thành chuỗi.
+
 
 | Vùng | Câu hỏi chính |
 | --- | --- |
@@ -118,32 +119,37 @@ Không bao giờ có lúc "áp kiến trúc xong, từ giờ khỏi lo". Hệ th
 
 ## 2. Bốn nhóm architectural driver
 
-**Ý chính:** driver là những thứ buộc kiến trúc phải có hình dạng này chứ không phải hình dạng khác. Có bốn nhóm, và chỉ một nhóm (quality attribute) thường bị quên.
+**Ý chính:** driver buộc kiến trúc có hình dạng này chứ không phải hình dạng khác; nhóm hay bị quên là quality attribute.
 
 | Nhóm | Là gì | Ví dụ |
 | --- | --- | --- |
-| Functional requirement | Hệ thống phải **làm gì** (không nói làm thế nào) | "Đánh giá rủi ro mỗi khách hàng mới trước khi ký hợp đồng" |
-| Business constraint | Giới hạn từ công ty hoặc bên ngoài: thời gian, người, tiền, luật | "Xong trước sự kiện X sau 2 tuần", "chỉ có 3 dev", "GDPR: phải có đồng ý rõ ràng trước khi xử lý dữ liệu cá nhân" |
-| Technical constraint | Giới hạn từ công nghệ có sẵn | "Phải chạy trên nền tảng nội bộ A", "phải viết bằng Java vì hệ thống khác dùng Java" |
-| Quality attribute | Hệ thống phải làm **tốt đến mức nào** (non-functional requirement) | "Khả dụng ≥ 99,5% mỗi năm", "báo cáo A không quá 7 giây ở giờ cao điểm" |
+| Functional requirement | Hệ thống phải **làm gì** | "Đánh giá rủi ro mỗi khách hàng mới trước khi ký hợp đồng" |
+| Business constraint | Thời gian, người, tiền, luật | "Xong trước sự kiện X sau 2 tuần", "chỉ có 3 dev", GDPR |
+| Technical constraint | Công nghệ có sẵn | "Phải chạy trên nền tảng nội bộ A", "phải viết bằng Java" |
+| Quality attribute | **Tốt đến mức nào** | "Khả dụng ≥ 99,5% mỗi năm", "báo cáo A không quá 7 giây ở giờ cao điểm" |
 
-Quality attribute hay gặp: maintainability (dễ sửa), scalability (chịu thêm tải mà không chậm), performance (nhanh và hiệu quả), availability (thời gian chạy được). Thêm security, reliability và độ phức tạp (complexity: hệ thống có dễ hiểu và quản lý không). Không ai tối ưu được tất cả, nên phải chọn vài cái quan trọng nhất và **ghi bằng con số**.
+Không ai tối ưu được mọi quality attribute: chọn vài cái quan trọng nhất và **ghi bằng con số**.
 
 :::til[Functional requirement cho biết cần module nào, quality attribute mới quyết định hình dạng kiến trúc]{level=mid}
-Mười tính năng giống hệt nhau có thể chạy trên một monolith một server, hoặc cần ba region active-active. Khác biệt không nằm ở tính năng mà ở con số: 99% hay 99,99%, 50 hay 50.000 request/giây, dữ liệu được rời EU hay không. Vì thế buổi đầu tiên với stakeholder nên hỏi con số, không chỉ hỏi danh sách tính năng.
+Mười tính năng giống hệt nhau có thể chạy trên một server hoặc cần ba region active-active, tuỳ con số: 99% hay 99,99%, 50 hay 50.000 request/giây, dữ liệu được rời EU hay không. Buổi đầu với stakeholder, hãy hỏi con số.
 :::
+
+::::deep[Chi tiết bốn nhóm và các quality attribute]
+- Functional requirement không nói làm thế nào. Business constraint đến từ công ty hoặc bên ngoài; ví dụ GDPR: phải có đồng ý rõ ràng trước khi xử lý dữ liệu cá nhân. Technical constraint ví dụ: Java vì hệ thống khác dùng Java. Quality attribute còn gọi là non-functional requirement.
+- Quality attribute hay gặp: maintainability (dễ sửa), scalability (chịu thêm tải mà không chậm), performance (nhanh và hiệu quả), availability (thời gian chạy được). Thêm security, reliability và độ phức tạp (complexity: hệ thống có dễ hiểu và quản lý không).
+::::
 
 ## 3. Các driver ràng buộc nhau: được cái này, mất cái kia
 
-**Ý chính:** các driver phụ thuộc lẫn nhau. Khi một driver đổi, ít nhất một driver khác phải đổi theo, và việc của kiến trúc sư là nói rõ cái giá đó trước khi cam kết.
+**Ý chính:** một driver đổi thì ít nhất một driver khác phải đổi theo; kiến trúc sư nói rõ cái giá trước khi cam kết.
 
-Kế hoạch gốc: 10 tính năng, deadline 3 tháng, chạy trên hạ tầng có sẵn, availability 99%. Ba thay đổi thường gặp:
+Kế hoạch gốc: 10 tính năng, deadline 3 tháng, hạ tầng có sẵn, availability 99%.
 
 | Thay đổi | Hệ quả bắt buộc |
 | --- | --- |
 | Ra MVP sớm hơn 1 tháng, cùng nguồn lực | Cắt bớt tính năng |
-| Availability 99% → 99,9% | Hạ tầng hiện tại không đủ, phải thêm thành phần. Hoặc dời deadline, hoặc cắt tính năng |
-| Thêm 1 tính năng bắt buộc vào MVP | Dời deadline (hoặc thêm người, nhưng thêm người giữa chừng hiếm khi nhanh hơn) |
+| Availability 99% → 99,9% | Phải thêm hạ tầng; hoặc dời deadline, hoặc cắt tính năng |
+| Thêm 1 tính năng bắt buộc vào MVP | Dời deadline (thêm người giữa chừng hiếm khi nhanh hơn) |
 
 ```mermaid
 flowchart LR
@@ -153,8 +159,19 @@ flowchart LR
   R --- F
 ```
 
-Mỗi "số 9" thêm vào nghe nhỏ nhưng giảm downtime cho phép đi 10 lần:
+Mỗi "số 9" thêm vào giảm downtime cho phép đi 10 lần; downtime = (1 − availability) × tổng thời gian.
 
+| Availability | Downtime/tháng | Thường cần |
+| --- | --- | --- |
+| 99% | ≈ 7,2 giờ | Một instance |
+| 99,9% | ≈ 43 phút | ≥ 2 instance, DB failover |
+| 99,99% | ≈ 4,3 phút | Failover vài giây, on-call 24/7 |
+
+:::pitfall[Gật đầu với "chỉ thêm một số 9" mà không đổi deadline hay phạm vi]{level=senior}
+99% lên 99,9% đổi kiến trúc: nhiều instance, session không dính một máy, migration tương thích ngược, failover DB, cảnh báo. Trả lời bằng bảng hệ quả: "được, nhưng thêm X tuần và Y tiền hạ tầng, hoặc bỏ tính năng Z khỏi MVP".
+:::
+
+::::deep[Cách tính downtime và các quality attribute kéo nhau]
 | Availability | Downtime/năm | Downtime/tháng (30 ngày) | Thường cần gì |
 | --- | --- | --- | --- |
 | 99% | ≈ 87,6 giờ | ≈ 7,2 giờ | Một instance, deploy có downtime vẫn được |
@@ -162,67 +179,77 @@ Mỗi "số 9" thêm vào nghe nhỏ nhưng giảm downtime cho phép đi 10 l�
 | 99,9% | ≈ 8,8 giờ | ≈ 43 phút | ≥ 2 instance sau load balancer, DB có replica và failover, deploy không downtime |
 | 99,99% | ≈ 53 phút | ≈ 4,3 phút | Failover tự động trong vài giây, nhiều zone, on-call 24/7 |
 
-Cách tính: downtime = (1 − availability) × tổng thời gian. Ví dụ 99,9%: 0,001 × 8.760 giờ = 8,76 giờ.
-
-Ngoài bộ ba thời gian–phạm vi–chất lượng, các quality attribute cũng kéo nhau: tăng độ phức tạp thì giảm maintainability, tối ưu cho linh hoạt có thể hy sinh performance, ép performance thường tốn tiền.
-
-:::pitfall[Gật đầu với "chỉ thêm một số 9" mà không đổi deadline hay phạm vi]{level=senior}
-Từ 99% lên 99,9% không phải là "cố gắng hơn chút". Nó đổi kiến trúc: phải có nhiều instance, session không được dính vào một máy, migration DB phải tương thích ngược để deploy không downtime, cần failover cho database và giám sát có cảnh báo. Khi được yêu cầu, trả lời bằng bảng hệ quả: "được, nhưng cần thêm X tuần và Y tiền hạ tầng, hoặc bỏ tính năng Z khỏi MVP".
-:::
+- Ví dụ 99,9%: 0,001 × 8.760 giờ = 8,76 giờ. Một "số 9" nghe nhỏ.
+- Ngoài bộ ba thời gian–phạm vi–chất lượng, các quality attribute cũng kéo nhau: tăng độ phức tạp thì giảm maintainability, tối ưu cho linh hoạt có thể hy sinh performance, ép performance thường tốn tiền.
+- Từ 99% lên 99,9% không phải là "cố gắng hơn chút". Migration DB phải tương thích ngược để deploy không downtime; giám sát phải có cảnh báo. Hạ tầng hiện tại không đủ.
+::::
 
 ## 4. Vì sao kiến trúc hay bị bỏ qua
 
-**Ý chính:** chi phí làm kiến trúc thấy ngay, còn lợi ích chỉ lộ ra sau 2–3 năm, nên business dễ coi nó là chi phí thừa. Việc của kiến trúc sư là làm cho cái giá dời lại đó nhìn thấy được.
+**Ý chính:** chi phí thấy ngay, lợi ích lộ ra sau 2–3 năm; kiến trúc sư phải làm cái giá dời lại đó nhìn thấy được.
 
-Dấu hiệu thiếu kiến trúc: sửa nhỏ mất hai tuần, test mất một tháng, sửa bug chỗ này đẻ bug chỗ khác. Hậu quả lan ra ngoài kỹ thuật: khách mất niềm tin, dev giỏi bỏ đi. Cách kể cho business: "bớt 50.000 USD bây giờ, trả 1 triệu USD bảo trì sau hai năm". Ghi quyết định (ADR) và đo chi phí thay đổi (lead time, bug hồi quy) để nối kết quả năm thứ ba với quyết định năm thứ nhất.
+Dấu hiệu thiếu kiến trúc: sửa nhỏ mất hai tuần, test mất một tháng, sửa bug này đẻ bug khác. Kể cho business: "bớt 50.000 USD bây giờ, trả 1 triệu USD bảo trì sau hai năm".
+
+::::deep[Hậu quả và cách đo]
+- Business dễ coi kiến trúc là chi phí thừa. Hậu quả lan ra ngoài kỹ thuật: khách mất niềm tin, dev giỏi bỏ đi.
+- Ghi quyết định (ADR) và đo chi phí thay đổi (lead time, bug hồi quy) để nối kết quả năm thứ ba với quyết định năm thứ nhất.
+::::
 
 ## 5. Thực dụng và toàn diện
 
-**Ý chính:** thực dụng là giải vấn đề đang có (hoặc sẽ có trong vài tuần) bằng số liệu thật, không theo lý thuyết cố định. Toàn diện là không bỏ quên vùng nào trong bảy vùng ở mục 1.
+**Ý chính:** thực dụng là giải vấn đề đang có (hoặc sẽ có trong vài tuần) bằng số liệu thật; toàn diện là không quên vùng nào trong bảy vùng.
 
-Nghe công ty khác dùng microservices là muốn dùng: không đáng xấu hổ, nhưng đáng cảnh giác. Gom quá nhiều thành phần rồi mới thấy quá phức tạp thì thường đã muộn, chỉ còn cách tháo dần rất đắt. Cách thực dụng:
-
-1. Bắt đầu gọn: MVP trong vài tuần, đưa cho khách đầu tiên.
-2. Có feedback và traffic thật thì xử lý vấn đề thật: thêm thành phần cho performance, monitoring, scale dần.
-3. Quyết định dựa trên số liệu quan sát, không dựa trên "có thể năm sau sẽ cần".
-4. Nhưng **giữ lựa chọn mở**: ranh giới module rõ, phụ thuộc một chiều, để khi cần tách ra không phải đập đi.
+| Bước | Làm gì |
+| --- | --- |
+| 1 | MVP gọn trong vài tuần, đưa cho khách đầu tiên |
+| 2 | Có feedback và traffic thật thì xử lý vấn đề thật: performance, monitoring, scale dần |
+| 3 | Quyết định theo số liệu quan sát, không theo "năm sau có thể cần" |
+| 4 | **Giữ lựa chọn mở**: ranh giới module rõ, phụ thuộc một chiều |
 
 :::tradeoff[Kiến trúc đơn giản ngay từ đầu hay chuẩn bị sẵn cho quy mô lớn]{level=senior}
-**Đơn giản trước** (một deployment unit, một database, ít thành phần): ra thị trường nhanh, ít người vận hành, rẻ. Rủi ro: để quá lâu, module dính vào nhau, đến lúc cần scale thì không tách nổi.
-
-**Chuẩn bị cho quy mô lớn ngay** (microservices, broker, orchestration): sẵn sàng scale từng phần. Giá: chậm ra MVP, cần team có kinh nghiệm vận hành hệ phân tán, chi phí cloud cao, và rất có thể tối ưu cho một tải không bao giờ đến.
-
-Điểm giữa thường hợp lý: một deployment unit nhưng chia module theo nghiệp vụ thật chặt, mỗi module sở hữu dữ liệu riêng. Quyết định tách module nào ra được ghi lại cùng **ngưỡng kích hoạt** (ví dụ "khi module lịch hẹn cần scale riêng vì tải gấp 10 lần phần còn lại").
+- **Đơn giản trước** (một deployment unit, một database): nhanh, rẻ; để lâu module dính nhau, không tách nổi.
+- **Quy mô lớn ngay** (microservices, broker, orchestration): chậm, đắt, cần team quen hệ phân tán, dễ tối ưu cho tải không bao giờ đến.
+- Điểm giữa: một deployment unit chia module chặt, mỗi module sở hữu dữ liệu riêng; ghi **ngưỡng kích hoạt** để tách.
 :::
-
-Toàn diện: người đi lên từ hạ tầng hay ưu tiên hạ tầng, người đi lên từ code hay ưu tiên code. Tự nhiên thôi, miễn là vẫn nhìn tới test, release, security và team.
 
 :::pitfall[Coi một pattern tốt là đúng ở mọi nơi]{level=mid}
-Clean/Hexagonal cho mọi service, microservices cho mọi ứng dụng, Kubernetes cho cả app nhỏ xíu, cache ở mọi chỗ. Từng cái đều có lúc đúng, nhưng áp vô điều kiện thì thêm độ phức tạp mà không giải bài toán nào. Trước mỗi pattern, hỏi: driver nào đòi nó? Nếu không chỉ ra được, đừng thêm. Xem thêm bài [kiến trúc codebase](/posts/kien-truc-layered-hexagonal-clean) để biết khi nào layered là đủ.
+Clean/Hexagonal cho mọi service, microservices cho mọi app, Kubernetes cho app nhỏ xíu, cache khắp nơi. Trước mỗi pattern, hỏi: driver nào đòi nó? Không chỉ ra được thì đừng thêm ([kiến trúc codebase](/posts/kien-truc-layered-hexagonal-clean)).
 :::
+
+::::deep[Hype, toàn diện và ngưỡng kích hoạt]
+- Nghe công ty khác dùng microservices là muốn dùng: không đáng xấu hổ, nhưng đáng cảnh giác. Gom quá nhiều thành phần rồi mới thấy quá phức tạp thì thường đã muộn, chỉ còn cách tháo dần rất đắt.
+- Đơn giản trước còn có nghĩa ít người vận hành; quy mô lớn thì chậm ra MVP, chi phí cloud cao.
+- Giữ lựa chọn mở để khi cần tách ra không phải đập đi. Chuẩn bị quy mô lớn thì sẵn sàng scale từng phần.
+- Ví dụ ngưỡng kích hoạt: "khi module lịch hẹn cần scale riêng vì tải gấp 10 lần phần còn lại". Quyết định tách module nào được ghi lại.
+- Toàn diện: người đi lên từ hạ tầng hay ưu tiên hạ tầng, người đi lên từ code hay ưu tiên code. Tự nhiên thôi, miễn là vẫn nhìn tới test, release, security và team.
+- Từng pattern đều có lúc đúng, nhưng áp vô điều kiện thì thêm độ phức tạp mà không giải bài toán nào. Bài kiến trúc codebase cho biết khi nào layered là đủ.
+::::
 
 ## 6. Kiến trúc sư là ai
 
-**Ý chính:** vai trò đã chuyển từ người vẽ sơ đồ trong tháp ngà sang thành viên của team: code cùng, quyết định cùng, chịu hậu quả cùng. Nhiều khi đó là một tư duy hay chức năng trong team hơn là một chức danh.
+**Ý chính:** từ người vẽ sơ đồ trong tháp ngà thành thành viên team: code cùng, quyết định cùng, chịu hậu quả cùng.
 
-Những gì một kiến trúc sư hiện đại làm:
+| Việc | Cụ thể |
+| --- | --- |
+| **Keo nối** | Giữa dev, tester, manager, stakeholder |
+| **Hiểu domain** | Vấn đề lặp lại giữa các ngành (đặt lịch, thanh toán) |
+| **Generalist** | Đủ rộng để ghép các mảnh |
+| **Mentor** | Không đổ lỗi, **dám nói "dừng"** |
 
-- **Keo nối** giữa dev, tester, manager và stakeholder; giải thích điều phức tạp cho cả hai phía.
-- **Hiểu domain**. Vấn đề hay lặp lại giữa các ngành (đặt lịch, thanh toán), nên đi qua càng nhiều ngành càng học nhanh.
-- **Generalist** đủ rộng (nghiệp vụ, hạ tầng, solution, security, kỹ năng mềm) để ghép các mảnh; chuyên gia từng mảng làm sâu hơn.
-- **Mentor**, tạo môi trường không đổ lỗi, và **dám nói "dừng"** khi một quyết định đang đi sai.
-
-Gregor Hohpe ví kiến trúc sư như người đi thang máy giữa phòng máy (dev) và phòng họp hội đồng quản trị, nối chiến lược kinh doanh với chi tiết kỹ thuật.
+::::deep[Vai trò kiến trúc sư chi tiết]
+- Keo nối nghĩa là giải thích điều phức tạp cho cả hai phía; chuyên gia từng mảng làm sâu hơn generalist; mentor tạo môi trường không đổ lỗi.
+- Nhiều khi đó là một tư duy hay chức năng trong team hơn là một chức danh.
+- Đi qua càng nhiều ngành càng học nhanh. Generalist đủ rộng gồm nghiệp vụ, hạ tầng, solution, security, kỹ năng mềm. Dám nói "dừng" khi một quyết định đang đi sai.
+- Gregor Hohpe ví kiến trúc sư như người đi thang máy giữa phòng máy (dev) và phòng họp hội đồng quản trị, nối chiến lược kinh doanh với chi tiết kỹ thuật.
+::::
 
 ## 7. Một kiến trúc thành công trông thế nào
 
-**Ý chính:** các kiến trúc sư có kinh nghiệm đồng ý ở một điểm: kiến trúc tốt là kiến trúc **chịu được thay đổi**. Công cụ chính là modularity và ghi lại lý do quyết định.
+**Ý chính:** kiến trúc tốt là kiến trúc **chịu được thay đổi**; công cụ chính là modularity và ghi lý do quyết định.
 
-Ba ý đáng nhớ nhất:
-
-- **Làm sự bất định thành tường minh**: giả định chưa chắc thì đóng gói vào một module riêng, để đổi ý chỉ chạm một chỗ.
-- **WHY → WHAT → HOW → WITH**: hiểu vì sao (tiền chảy từ đâu), cần xây gì, loại giải pháp nào, rồi mới chọn công cụ.
-- **Conway's law**: hệ thống phản chiếu cấu trúc giao tiếp của tổ chức, nên ranh giới module chỉ bền khi khớp ranh giới team.
+- **Làm sự bất định thành tường minh**: giả định chưa chắc thì gói vào một module riêng.
+- **WHY → WHAT → HOW → WITH**: vì sao (tiền chảy từ đâu), xây gì, loại giải pháp nào, rồi mới chọn công cụ.
+- **Conway's law**: ranh giới module chỉ bền khi khớp ranh giới team.
 
 ::::deep[Sáu góc nhìn của các kiến trúc sư có kinh nghiệm]
 - **Làm sự bất định thành tường minh.** Khi phải đoán (người dùng sẽ hành xử ra sao, hạ tầng cần gì), đóng gói giả định đó vào một module riêng. Sau này đổi ý chỉ chạm một module, và biết chính xác module nào (Vlad Khononov).
@@ -254,21 +281,18 @@ Phần lớn hệ thống là ứng dụng nghiệp vụ bình thường, nên c
 
 ## 8. Áp dụng: SaaS cho phòng khám tư
 
-**Ý chính:** gom driver vào một bảng rồi đọc ra kiến trúc. Ở case này, quy mô nhỏ, team non, deadline 2 tháng đều chỉ về một hướng: một deployment unit chia module chặt, hạ tầng managed.
+**Ý chính:** gom driver vào một bảng rồi đọc ra kiến trúc; quy mô nhỏ, team non, deadline 2 tháng đều chỉ về một deployment unit chia module chặt, hạ tầng managed.
 
-Bối cảnh (case xuyên suốt cuốn sách): SaaS cho phòng khám tư ở châu Âu, thay cho bảng tính mà phòng khám đang dùng.
+Bối cảnh (case xuyên suốt cuốn sách): SaaS cho phòng khám tư ở châu Âu, thay bảng tính đang dùng.
 
 | Driver | Giá trị | Đọc ra |
 | --- | --- | --- |
-| Functional | Đặt lịch, hồ sơ bệnh án, điều trị, kê đơn, hoá đơn | 5 vùng nghiệp vụ, ứng viên cho 5 module |
-| Business: deadline | 2 tháng | Không có thời gian dựng nền tảng phân tán |
-| Business: ngân sách | ≤ 500.000 USD | Đủ cho hạ tầng managed, không cần tự vận hành cluster |
-| Business: luật | Dữ liệu y tế ở EU (GDPR) | Mã hoá dữ liệu nhạy cảm, audit log, dữ liệu nằm trong region EU |
-| Technical | Không có hạ tầng sẵn, team hiện tại non kinh nghiệm | Ưu tiên managed service, stack team quen |
-| Quality: availability | 99,5% | ≈ 3,6 giờ downtime/tháng: một zone, backup tốt, deploy ngoài giờ là đủ |
-| Quy mô | 3–5 phòng khám, 1.000–1.500 bệnh nhân, 60–100 nhân viên | Tải rất nhỏ |
+| Deadline | 2 tháng | Không dựng nền tảng phân tán |
+| Luật | Dữ liệu y tế ở EU (GDPR) | Mã hoá, audit log, region EU |
+| Availability | 99,5% | Một zone, backup tốt là đủ |
+| Quy mô | 3–5 phòng khám | Tải rất nhỏ |
 
-Ước lượng tải để chắc "rất nhỏ" là đúng: 100 nhân viên × ~200 thao tác/ngày = 20.000 request/ngày. Dồn vào 8 giờ làm việc: 20.000 / 28.800 giây ≈ 0,7 request/giây, nhân 10 cho đỉnh vẫn chỉ ~7 RPS. Một instance Spring Boot và một PostgreSQL nhỏ dư sức.
+Tải: 100 nhân viên × ~200 thao tác/ngày = 20.000 request/ngày; dồn vào 8 giờ là ≈ 0,7 request/giây, đỉnh ×10 vẫn ~7 RPS. Một instance Spring Boot và một PostgreSQL nhỏ dư sức.
 
 ```mermaid
 flowchart TB
@@ -285,7 +309,22 @@ flowchart TB
   P --> R[Sổ đăng ký đơn thuốc quốc gia]
 ```
 
-Đây là suy luận của mình từ bảng driver, không phải đáp án duy nhất. Điểm đáng bảo vệ khi bị hỏi: module chia theo vùng nghiệp vụ (tìm ra bằng workshop khám phá domain). Mỗi module sở hữu schema, gọi nhau qua interface trong code chứ không đọc bảng của nhau. Khi số phòng khám lên hàng trăm, có thêm team, hoặc availability lên 99,9%, ta xem lại từng driver và tách đúng chỗ cần tách.
+Module chia theo vùng nghiệp vụ, mỗi module sở hữu schema và gọi nhau qua interface trong code, không đọc bảng của nhau. Lên hàng trăm phòng khám, thêm team, hoặc 99,9% thì xem lại driver và tách đúng chỗ.
+
+::::deep[Bảng driver đầy đủ và lập luận của case]
+| Driver | Giá trị | Đọc ra |
+| --- | --- | --- |
+| Functional | Đặt lịch, hồ sơ bệnh án, điều trị, kê đơn, hoá đơn | 5 vùng nghiệp vụ, ứng viên cho 5 module |
+| Business: deadline | 2 tháng | Không có thời gian dựng nền tảng phân tán |
+| Business: ngân sách | ≤ 500.000 USD | Đủ cho hạ tầng managed, không cần tự vận hành cluster |
+| Business: luật | Dữ liệu y tế ở EU (GDPR) | Mã hoá dữ liệu nhạy cảm, audit log, dữ liệu nằm trong region EU |
+| Technical | Không có hạ tầng sẵn, team hiện tại non kinh nghiệm | Ưu tiên managed service, stack team quen |
+| Quality: availability | 99,5% | ≈ 3,6 giờ downtime/tháng: một zone, backup tốt, deploy ngoài giờ là đủ |
+| Quy mô | 3–5 phòng khám, 1.000–1.500 bệnh nhân, 60–100 nhân viên | Tải rất nhỏ |
+
+- 20.000 / 28.800 giây ≈ 0,7 request/giây.
+- Đây là suy luận của mình từ bảng driver, không phải đáp án duy nhất. Vùng nghiệp vụ tìm ra bằng workshop khám phá domain; đây là điểm đáng bảo vệ khi bị hỏi.
+::::
 
 ## Bài tập
 
@@ -330,11 +369,12 @@ Thành phần thừa hay gặp:
 
 ## Ghi nhớ
 
-- Kể được bốn nhóm architectural driver, mỗi nhóm một ví dụ có con số.
-- Giải thích được vì sao tăng availability từ 99% lên 99,9% không phải "cố hơn chút", và tính được downtime cho phép.
-- Trả lời được "khi deadline bị kéo sớm thì cái gì phải đổi?" mà không hứa suông.
-- Phân biệt được thực dụng (giải bài toán có thật, giữ cửa mở) với cẩu thả (không ranh giới gì).
-- Mô tả được vai trò kiến trúc sư hiện đại và vì sao Conway's law ảnh hưởng tới ranh giới module.
+- [ ] Bốn nhóm architectural driver, mỗi nhóm một ví dụ có con số.
+- [ ] Vì sao 99% lên 99,9% không phải "cố hơn chút"; tính được downtime cho phép.
+- [ ] Deadline kéo sớm thì cái gì phải đổi, không hứa suông.
+- [ ] Thực dụng (giải bài toán thật, giữ cửa mở) khác cẩu thả (không ranh giới gì).
+- [ ] Vai trò kiến trúc sư hiện đại.
+- [ ] Vì sao Conway's law ảnh hưởng tới ranh giới module.
 
 ## Từ vựng tiếng Anh
 

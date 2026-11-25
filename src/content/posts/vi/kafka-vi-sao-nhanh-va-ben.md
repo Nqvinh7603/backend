@@ -11,17 +11,17 @@ tags: [kafka, zero-copy, replication, in-sync-replicas, partitioning, consumer-g
 
 > Cụm bài **Kafka và message broker**: [1. Message broker: 4 bài toán của request-response và cách chọn broker](/posts/message-broker-va-cach-chon) · **2. Vì sao Kafka nhanh và bền: log, zero-copy, batching, replication** · [3. Cấu hình Kafka theo mục tiêu: throughput, latency, durability, availability](/posts/cau-hinh-kafka-theo-muc-tieu)
 
-"Kafka nhanh" nghĩa là **throughput rất cao** (hàng trăm MB/giây mỗi broker), không phải latency thấp nhất. Bài này giải thích các quyết định thiết kế đứng sau con số đó, rồi đến phần hay bị bỏ qua: **vì sao Kafka bền** (replication, ISR, `acks`, `min.insync.replicas`). Nên đọc trước [bài 1 về message broker](/posts/message-broker-va-cach-chon).
+"Kafka nhanh" nghĩa là **throughput rất cao** (hàng trăm MB/giây mỗi broker), không phải latency thấp nhất. Bài này đi qua các quyết định thiết kế đứng sau con số đó, rồi tới phần hay bị bỏ qua: **vì sao Kafka bền**. Nên đọc trước [bài 1 về message broker](/posts/message-broker-va-cach-chon).
 
 :::summary
 - Kafka đổi vài ms latency lấy throughput: gom batch, chờ `linger.ms`, nén cả batch.
-- Nhanh nhờ: log append-only (I/O tuần tự), zero-copy `sendfile`, ghi vào page cache không fsync, không xoá khi đọc (chỉ lưu offset).
-- Partition là đơn vị song song; thứ tự chỉ đảm bảo **trong một partition**. Cùng key → cùng partition.
+- Broker nhanh nhờ log append-only, zero-copy `sendfile`, ghi page cache không fsync, chỉ lưu offset.
+- Partition là đơn vị song song; thứ tự chỉ đảm bảo **trong một partition**, cùng key cùng partition.
 - Tăng số partition làm key đổi partition (mất thứ tự theo key), và không giảm được.
-- Bền nhờ replication, không nhờ fsync: `replication.factor=3` + `min.insync.replicas=2` + `acks=all` ở **mọi** producer.
-- Bẫy số 1: `min.insync.replicas` bị bỏ qua với `acks=1`; khi thiếu ISR, ứng dụng chỉ thấy `TimeoutException`.
+- Bền nhờ replication: `replication.factor=3` + `min.insync.replicas=2` + `acks=all` ở **mọi** producer.
+- Bẫy số 1: `acks=1` bỏ qua `min.insync.replicas`; thiếu ISR thì app chỉ thấy `TimeoutException`.
 
-**Hình dung:** Kafka như một cuốn sổ chỉ ghi thêm, có ba bản chép tay ở ba phòng. Người đọc chỉ cần nhớ mình đang ở trang nào; cháy một phòng vẫn còn hai cuốn.
+**Hình dung:** cuốn sổ chỉ ghi thêm, có ba bản chép ở ba phòng; người đọc chỉ nhớ mình ở trang nào, cháy một phòng vẫn còn hai cuốn.
 :::
 
 ::::sheet
@@ -141,12 +141,14 @@ Các thí nghiệm trong bài chạy trên cluster 3 broker KRaft (Confluent Pla
 
 ## 1. Kafka trong một hình
 
-**Ý chính:** topic chia thành partition; mỗi partition là một log chỉ ghi thêm, được sao sang nhiều broker. Consumer chỉ cần nhớ mình đã đọc tới offset nào.
+**Ý chính:** topic chia thành partition; mỗi partition là log chỉ ghi thêm, sao sang nhiều broker; consumer chỉ nhớ offset.
 
-- **Partition**: một **log append-only** (chỉ ghi thêm vào cuối) của một **topic** (luồng event có tên). Mỗi record có **offset** (số thứ tự tăng dần). Record không bị sửa, không bị xoá khi đọc; chỉ bị dọn theo retention (thời gian, dung lượng) hoặc compaction (giữ bản mới nhất của mỗi key).
-- **Replication**: mỗi partition có bản sao trên nhiều **broker**. Một bản là **leader** (nhận ghi, phục vụ đọc), các bản khác là **follower** (kéo dữ liệu từ leader).
-- **Producer** chọn partition cho record; **consumer** cùng **consumer group** chia nhau partition và tự giữ offset.
-- Metadata (topic, partition, leader, ISR) do **controller quorum** quản lý bằng Raft (**KRaft**). Kafka 4.0 đã bỏ hẳn ZooKeeper.
+| Khái niệm | Là gì |
+| --- | --- |
+| **Partition** | **Log append-only** của một **topic**; mỗi record có **offset** tăng dần |
+| **Replication** | **Leader** nhận ghi, phục vụ đọc; **follower** kéo dữ liệu từ leader |
+| **Producer** / **consumer group** | Producer chọn partition; consumer cùng group chia nhau partition và tự giữ offset |
+| **KRaft** | **Controller quorum** quản lý metadata bằng Raft; Kafka 4.0 bỏ hẳn ZooKeeper |
 
 ```mermaid
 flowchart LR
@@ -163,11 +165,17 @@ flowchart LR
   P2 --> C2[Consumer 2, group G]
 ```
 
-## 2. Đính chính: Kafka tối ưu throughput, không phải latency
+::::deep[Topic, offset và cách record bị dọn]
+- Topic là luồng event có tên; offset là số thứ tự tăng dần trong partition. Mỗi partition có bản sao trên nhiều **broker**.
+- Record không bị sửa, không bị xoá khi đọc; chỉ bị dọn theo retention (thời gian, dung lượng) hoặc compaction (giữ bản mới nhất của mỗi key).
+- Metadata do controller quản lý gồm topic, partition, leader, ISR.
+::::
 
-**Ý chính:** Kafka không làm từng message đi qua thật nhanh; nó **đổi một ít latency lấy throughput**. Cần p99 dưới 1 ms cho từng message thì Kafka không phải lựa chọn tự nhiên.
+## 2. Kafka tối ưu throughput, không phải latency
 
-Latency đầu-cuối điển hình vài ms đến vài chục ms, đủ tốt cho hầu hết hệ thống. Các quyết định thiết kế chia ba nhóm: phía broker, phía client, và song song hoá bằng partition.
+**Ý chính:** Kafka **đổi một ít latency lấy throughput**; cần p99 dưới 1 ms cho từng message thì Kafka không phải lựa chọn tự nhiên.
+
+Latency đầu-cuối điển hình vài ms đến vài chục ms, đủ cho hầu hết hệ thống.
 
 ## 3. Phía broker
 
@@ -175,13 +183,11 @@ Latency đầu-cuối điển hình vài ms đến vài chục ms, đủ tốt c
 
 ### 3.1. I/O tuần tự trên log append-only
 
-"Đĩa chậm" chỉ đúng với **truy cập ngẫu nhiên**. Đọc ghi tuần tự nhanh hơn nhiều, và hệ điều hành còn tối ưu thêm (read-ahead: đọc trước phần kế tiếp; gom nhiều lần ghi thành một).
+"Đĩa chậm" chỉ đúng với **truy cập ngẫu nhiên**. Kafka chỉ append và đọc tuần tự từ một offset: không B-tree, không cập nhật tại chỗ.
 
-Hay gặp con số nhanh hơn 3–4 lần; thực tế HDD có thể chênh hàng trăm lần (không phải dịch đầu đọc), SSD ít hơn nhưng vẫn đáng kể.
+::::deep[Segment, index và tốc độ I/O tuần tự]
+Đọc ghi tuần tự nhanh hơn nhiều, và hệ điều hành còn tối ưu thêm (read-ahead: đọc trước phần kế tiếp; gom nhiều lần ghi thành một). Hay gặp con số nhanh hơn 3–4 lần; thực tế HDD có thể chênh hàng trăm lần (không phải dịch đầu đọc), SSD ít hơn nhưng vẫn đáng kể.
 
-Kafka chỉ append và đọc tuần tự từ một offset: không B-tree, không cập nhật tại chỗ.
-
-::::deep[Bên trong một partition: segment, index và retention]
 Mỗi partition là một thư mục gồm các **segment**. Segment đang hoạt động chỉ được append; khi đủ lớn (`segment.bytes`, mặc định 1 GB) hoặc đủ lâu thì đóng lại và mở segment mới. Mỗi segment có ba file (đã xem trong container lab):
 
 ```text
@@ -198,7 +204,7 @@ Mỗi partition là một thư mục gồm các **segment**. Segment đang hoạ
 
 ### 3.2. Zero-copy
 
-Cách gửi file thông thường tốn bốn lần copy và bốn lần chuyển ngữ cảnh: đĩa → page cache (kernel) → buffer của ứng dụng (user space) → socket buffer (kernel) → card mạng. Kafka dùng `sendfile` (Java: `FileChannel.transferTo`): dữ liệu đi thẳng từ page cache sang card mạng, không qua user space.
+Kafka dùng `sendfile` (Java: `FileChannel.transferTo`): dữ liệu đi thẳng page cache sang card mạng, không copy qua user space. Làm được vì batch trên đĩa **đúng định dạng** gửi qua mạng.
 
 ```mermaid
 flowchart LR
@@ -210,18 +216,16 @@ flowchart LR
   end
 ```
 
-Điều này chỉ làm được vì Kafka lưu batch trên đĩa **đúng định dạng** gửi qua mạng: broker không phải giải mã hay dựng lại record.
-
 :::pitfall[Zero-copy bị tắt khi dùng TLS hoặc khi broker phải nén lại]{level=senior}
-`sendfile` chỉ chuyển byte nguyên vẹn. Hai trường hợp buộc dữ liệu đi qua user space, nên mất zero-copy:
+`sendfile` chỉ chuyển byte nguyên vẹn. Kết nối **TLS** (mã hoá trong JVM) hoặc broker phải **giải nén rồi nén lại** đều mất zero-copy.
 
-- Kết nối tới client dùng **TLS**: broker phải mã hoá trong JVM.
-- Broker phải **giải nén rồi nén lại**: topic đặt `compression.type` khác codec của producer (ví dụ producer gửi lz4, topic ép zstd), hoặc phải chuyển định dạng message cho client cũ.
-
-Hệ quả: bật TLS thì CPU broker tăng rõ, cần tính vào capacity. Để topic `compression.type=producer` để broker giữ nguyên batch.
+Bật TLS thì tính thêm CPU broker vào capacity; để topic `compression.type=producer`.
 :::
 
-::::deep[Zero-copy trong Java và vì sao broker cần page cache lớn]
+::::deep[Zero-copy chi tiết và vì sao broker cần page cache lớn]
+- Cách thường: bốn lần copy và bốn lần chuyển ngữ cảnh: đĩa → page cache (kernel) → buffer của ứng dụng (user space) → socket buffer (kernel) → card mạng. Với zero-copy, broker không phải giải mã hay dựng lại record.
+- Nén lại xảy ra khi topic đặt `compression.type` khác codec của producer (ví dụ producer gửi lz4, topic ép zstd), hoặc phải chuyển định dạng message cho client cũ. Bật TLS thì CPU broker tăng rõ.
+
 :::til[Java có zero-copy sẵn qua `FileChannel.transferTo`]{level=mid}
 Trên Linux, JDK cài `FileChannel.transferTo(position, count, socketChannel)` bằng syscall `sendfile`, nên ứng dụng Java bình thường cũng gửi file mà không copy qua heap. Kafka dùng đúng API này khi phục vụ fetch request trên kết nối không mã hoá. Đây cũng là lý do Kafka cần **page cache** lớn (RAM ngoài heap JVM), còn heap của broker thường chỉ cần khoảng 6 GB.
 :::
@@ -229,7 +233,7 @@ Trên Linux, JDK cài `FileChannel.transferTo(position, count, socketChannel)` b
 
 ### 3.3. Ghi vào page cache, không fsync
 
-Quyết định gây ngạc nhiên nhất: **broker trả ACK khi record đã nằm trong page cache, không gọi `fsync`**. Page cache là vùng RAM hệ điều hành dùng để đệm file; `fsync` là lệnh ép đẩy nó xuống đĩa ngay. Hệ điều hành sẽ tự flush sau; `log.flush.interval.messages` và `log.flush.interval.ms` mặc định là "không bao giờ chủ động flush".
+Broker **trả ACK khi record đã nằm trong page cache, không gọi `fsync`**; hệ điều hành tự flush sau. `log.flush.interval.messages` và `log.flush.interval.ms` mặc định là không chủ động flush.
 
 ```mermaid
 sequenceDiagram
@@ -243,9 +247,11 @@ sequenceDiagram
   OS--)D: flush sau (do hệ điều hành)
 ```
 
-Chỉ một broker thì cách này **không an toàn**: mất điện trước khi flush là mất dữ liệu đã ACK. Kafka lấy độ bền từ **replication**: record chỉ được coi là đã commit khi nằm trong bộ nhớ của **nhiều broker**. Ba máy ở ba rack cùng mất điện hiếm hơn nhiều (xem mục 6).
+Một broker thì cách này **không an toàn**: mất điện trước khi flush là mất dữ liệu đã ACK. Kafka lấy độ bền từ **replication** (mục 6).
 
 ::::deep[Có nên ép fsync? Và page cache vận hành thế nào]
+Page cache là vùng RAM hệ điều hành dùng để đệm file; `fsync` là lệnh ép đẩy nó xuống đĩa ngay. Record chỉ được coi là đã commit khi nằm trong bộ nhớ của **nhiều broker**; ba máy ở ba rack cùng mất điện hiếm hơn nhiều.
+
 :::pitfall[Đặt `log.flush.interval.messages=1` để "bền hơn" thường là sai chỗ]{level=senior}
 Fsync sau mỗi message biến I/O thành đồng bộ, throughput sụp mạnh, mà vẫn không cứu được khi broker hỏng đĩa. Độ bền nên đến từ replication: `replication.factor=3`, `min.insync.replicas=2`, producer `acks=all`, replica ở các rack/AZ khác nhau (`broker.rack`). Chỉ cân nhắc flush chủ động khi chỉ có một broker, hoặc khi quy định bắt buộc dữ liệu nằm trên đĩa trước khi ACK; nhớ đo throughput trước/sau.
 :::
@@ -255,47 +261,57 @@ Page cache vận hành thế nào (RAM "trống" không bị bỏ phí; page cac
 
 ### 3.4. Consumer rẻ: giữ message, chỉ lưu offset
 
-Queue truyền thống xoá message khi consumer ack: I/O nhảy lung tung (random I/O) và broker phải theo dõi trạng thái từng message.
+Kafka không xoá khi đọc: mỗi group chỉ lưu **offset kế tiếp cho mỗi partition** trong `__consumer_offsets`. Nên thêm group gần như miễn phí, **tua lại** được, và consumer chậm không làm broker chậm.
 
-Kafka không xoá khi đọc. Mỗi consumer group chỉ lưu **một con số cho mỗi partition**: offset kế tiếp cần đọc, ghi vào topic nội bộ `__consumer_offsets` (một topic có compaction). Hệ quả:
-
-- Thêm consumer group gần như miễn phí: mười group đọc cùng topic vẫn là đọc tuần tự, thường trúng page cache.
-- Consumer **tua lại** được (`seek`, hoặc `kafka-consumer-groups --reset-offsets`) để xử lý lại.
-- Consumer chậm không làm broker chậm: dữ liệu vẫn nằm đó tới khi hết retention.
+::::deep[Vì sao chỉ lưu offset lại rẻ]
+- Queue truyền thống xoá message khi consumer ack: I/O nhảy lung tung (random I/O) và broker phải theo dõi trạng thái từng message.
+- `__consumer_offsets` là topic nội bộ có compaction.
+- Mười group đọc cùng topic vẫn là đọc tuần tự, thường trúng page cache.
+- Tua lại bằng `seek`, hoặc `kafka-consumer-groups --reset-offsets`, để xử lý lại.
+- Consumer chậm không ảnh hưởng broker vì dữ liệu vẫn nằm đó tới khi hết retention.
+::::
 
 ## 4. Phía client
 
-**Ý chính:** nút thắt thường là **mạng và số request**, không phải đĩa. Client gom batch, nén cả batch và tự chọn partition, nên broker chỉ việc append.
+**Ý chính:** nút thắt thường là **mạng và số request**, không phải đĩa; client gom batch, nén và tự chọn partition.
 
 ### 4.1. Batching
 
-10.000 record gửi lẻ là 10.000 lượt đi-về; gửi batch 500 record chỉ còn 20 request.
-
-Producer gom record theo partition vào batch (`batch.size`, mặc định 16 KB) và chờ tối đa `linger.ms` để batch đầy hơn. Kafka 4.0 đổi mặc định `linger.ms` từ 0 thành 5 ms (KIP-1030): chờ vài ms cho throughput tốt hơn mà latency gần như không đổi. Consumer cũng kéo theo batch (`fetch.min.bytes`, `max.poll.records`). Số đo thật của `linger.ms` và nén trên Kafka 4.3 có ở [bài producer bên trong](/posts/kafka-producer-ben-trong).
+10.000 record gửi lẻ là 10.000 lượt đi-về; batch 500 record chỉ còn 20 request. Producer gom theo partition (`batch.size`, mặc định 16 KB) và chờ tối đa `linger.ms`; Kafka 4.0 đổi mặc định `linger.ms` từ 0 thành 5 ms (KIP-1030).
 
 :::tradeoff[`linger.ms` lớn hơn: throughput tăng, latency tăng]{level=senior}
-- `linger.ms=0`: gửi ngay khi I/O thread rảnh. Latency thấp nhất, nhưng batch nhỏ, nhiều request, tốn CPU và mạng hơn trên mỗi record.
-- `linger.ms` 5–20 ms: batch đầy hơn, nén tốt hơn, ít request, throughput tăng rõ; mỗi record chờ thêm tối đa vài ms.
-- Batch đầy `batch.size` thì gửi ngay, không chờ `linger.ms`. Nên dưới tải cao linger gần như không tốn latency; nó chỉ có tác dụng khi tải thấp.
-- Ingestion ưu tiên throughput: linger lớn, `batch.size` 32–64 KB. Luồng tương tác cần latency: linger nhỏ. Bài 3 có bảng giá trị theo từng mục tiêu.
+- `linger.ms=0`: latency thấp nhất, batch nhỏ, nhiều request.
+- `linger.ms` 5–20 ms: batch đầy, nén tốt, throughput tăng rõ; mỗi record chờ thêm vài ms. Batch đầy `batch.size` thì gửi ngay, nên dưới tải cao gần như không tốn latency.
 :::
+
+::::deep[Batching phía consumer và giá trị theo mục tiêu]
+- `linger.ms=0` gửi ngay khi I/O thread rảnh, tốn CPU và mạng hơn trên mỗi record. Linger chỉ có tác dụng khi tải thấp; chờ vài ms cho throughput tốt hơn mà latency gần như không đổi.
+- Ingestion ưu tiên throughput: linger lớn, `batch.size` 32–64 KB. Luồng tương tác cần latency: linger nhỏ. Bài 3 có bảng giá trị theo từng mục tiêu.
+- Consumer cũng kéo theo batch (`fetch.min.bytes`, `max.poll.records`).
+- Số đo thật của `linger.ms` và nén trên Kafka 4.3 có ở [bài producer bên trong](/posts/kafka-producer-ben-trong).
+::::
 
 ### 4.2. Nén theo batch
 
-Nén từng record nhỏ thì tỉ lệ kém; nén **cả batch** các record JSON cùng cấu trúc thì rất tốt (thường 3–10 lần). Batch nén ở producer, lưu nguyên dạng nén trên broker, giải nén ở consumer. Lợi ba lần: ít băng thông mạng, ít dung lượng đĩa, ít I/O đĩa.
+Nén **cả batch** JSON cùng cấu trúc thường được 3–10 lần; batch nén ở producer, giữ nguyên trên broker, giải nén ở consumer. Codec hay dùng: `lz4` (cân bằng) hoặc `zstd` (tỉ lệ tốt nhất, tốn CPU hơn).
 
-Codec: `lz4` cân bằng tốc độ/tỉ lệ, `zstd` tỉ lệ tốt nhất (tốn CPU hơn), `snappy`, `gzip` (chậm, ít dùng).
+::::deep[Nén: lợi ở đâu và các codec khác]
+- Nén từng record nhỏ thì tỉ lệ kém. Lợi ba lần: ít băng thông mạng, ít dung lượng đĩa, ít I/O đĩa.
+- Ngoài `lz4`, `zstd` còn `snappy`, và `gzip` (chậm, ít dùng).
+::::
 
 ### 4.3. Client thông minh, broker đơn giản
 
-Client gom batch, nén, **băm key để chọn partition**, tính checksum, retry, và tự lấy metadata để gửi thẳng tới leader. Broker chỉ append và đọc tuần tự, nên phục vụ được rất nhiều client.
+Client gom batch, nén, **băm key để chọn partition**, retry và gửi thẳng tới leader; broker chỉ việc append.
 
-Cách Java producer chọn partition:
-
-- Có **key**: `partition = toPositive(murmur2(keyBytes)) % numPartitions`. Cùng key luôn vào cùng partition, nên sự kiện của một tài khoản giữ đúng thứ tự.
-- Không có key: "sticky partitioning" (KIP-480, cải tiến thành uniform sticky ở KIP-794 từ Kafka 3.3). Producer dính vào một partition tới khi batch đầy rồi mới chuyển, để batch to hơn so với rải round-robin từng record.
+| Record | Java producer chọn partition |
+| --- | --- |
+| Có **key** | `partition = toPositive(murmur2(keyBytes)) % numPartitions`: cùng key luôn cùng partition |
+| Không key | Sticky partitioning (KIP-480, uniform sticky ở KIP-794 từ Kafka 3.3): dính một partition tới khi batch đầy |
 
 ::::deep[Thí nghiệm murmur2 và hệ quả khi tăng số partition]
+Client còn tính checksum và tự lấy metadata để biết leader; broker chỉ append và đọc tuần tự nên phục vụ được rất nhiều client. Cùng key cùng partition nên sự kiện của một tài khoản giữ đúng thứ tự. Sticky partitioning cho batch to hơn so với rải round-robin từng record.
+
 Mình tự cài lại murmur2 và so với partition thật do broker trả về cho 6 key trên topic 6 partition: khớp cả 6, và gửi lại cùng key luôn vào cùng partition. Key `acc-1` vào partition 3 khi topic có 6 partition, nhưng tính lại với 8 partition thì ra 5.
 
 :::pitfall[Tăng số partition làm đổi partition của key, mất thứ tự theo key]{level=senior}
@@ -307,11 +323,9 @@ Cách tránh: chọn số partition dư cho tải 1–2 năm tới. Buộc phả
 
 ## 5. Song song hoá: partition và consumer group
 
-**Ý chính:** partition là đơn vị song song. Trong một group, mỗi partition chỉ thuộc một consumer, nên số consumer hữu ích tối đa bằng số partition.
+**Ý chính:** trong một group (cùng `group.id`), mỗi partition chỉ thuộc một consumer, nên số consumer hữu ích tối đa bằng số partition.
 
-Partition chia tải ghi cho nhiều broker, cho phép mở rộng ngang (thêm broker, chuyển bớt partition sang), và là đơn vị replicate.
-
-Consumer cùng `group.id` chia nhau partition: **mỗi partition chỉ giao cho một consumer trong group** tại một thời điểm; một consumer có thể nhận nhiều partition. Ví dụ: consumer 1 nhận P0, P1; consumer 2 nhận P2, P3; consumer 3 nhận P4.
+Partition chia tải ghi cho nhiều broker, cho mở rộng ngang và là đơn vị replicate.
 
 ```mermaid
 flowchart LR
@@ -329,29 +343,34 @@ flowchart LR
   P4 --> C3
 ```
 
-**Rebalance** là lúc group chia lại partition. Nó xảy ra khi consumer vào, ra hoặc chết (không gửi heartbeat trong `session.timeout.ms`, hoặc không gọi `poll` trong `max.poll.interval.ms`). Cần nhớ:
-
-- Consumer thứ 6 trong group đọc topic 5 partition sẽ ngồi chơi.
-- **Thứ tự chỉ đảm bảo trong một partition**, không có thứ tự toàn cục. Muốn sự kiện của một tài khoản đúng thứ tự thì dùng account id làm key.
+Consumer thứ 6 đọc topic 5 partition sẽ ngồi chơi. Muốn sự kiện một tài khoản đúng thứ tự thì dùng account id làm key.
 
 :::tradeoff[Nhiều partition: throughput và song song cao hơn, nhưng có giá]{level=senior}
-- **Lợi**: nhiều consumer song song hơn, tải ghi đều hơn. Công thức thô: số partition ≥ max(throughput mục tiêu / throughput producer trên một partition, throughput mục tiêu / throughput mỗi consumer). Cần 1 GB/s, mỗi consumer 50 MB/s → ít nhất 20 partition.
-- **Giá**: mỗi partition là file segment và index mở trên broker. Follower phải sao chép nhiều hơn, commit chậm hơn khi giữa một cặp broker có nhiều partition. Producer giữ một batch cho mỗi partition nên tốn RAM, batch nhỏ hơn. Rebalance và bầu leader khi broker chết lâu hơn.
-- **Không giảm được**, tăng thì phá thứ tự theo key. Ước lượng cho tải tương lai: thường vài chục partition cho topic quan trọng, không phải hàng nghìn. Cách tính chi tiết và cách chuyển sang topic mới khi cần giảm: [số partition, lag và tác vụ chạy lâu](/posts/kafka-so-partition-lag-va-tac-vu-dai).
+- **Lợi**: số partition ≥ max(throughput mục tiêu / throughput producer trên một partition, throughput mục tiêu / throughput mỗi consumer). Cần 1 GB/s, mỗi consumer 50 MB/s → ít nhất 20 partition.
+- **Giá**: nhiều file mở, replicate chậm hơn, rebalance lâu hơn; và **không giảm được**. Thường vài chục partition cho topic quan trọng ([số partition và lag](/posts/kafka-so-partition-lag-va-tac-vu-dai)).
 :::
+
+::::deep[Rebalance và giá của nhiều partition]
+- **Rebalance** là lúc group chia lại partition: khi consumer vào, ra hoặc chết (không gửi heartbeat trong `session.timeout.ms`, hoặc không gọi `poll` trong `max.poll.interval.ms`).
+- Bầu leader khi broker chết cũng lâu hơn.
+- Mỗi partition là file segment và index mở trên broker. Follower phải sao chép nhiều hơn, commit chậm hơn khi giữa một cặp broker có nhiều partition.
+- Producer giữ một batch cho mỗi partition nên tốn RAM, batch nhỏ hơn.
+- Tăng thì phá thứ tự theo key. Ước lượng cho tải tương lai: vài chục, không phải hàng nghìn. Bài liên kết có cách tính chi tiết và cách chuyển sang topic mới khi cần giảm.
+- Một consumer có thể nhận nhiều partition. Không có thứ tự toàn cục. Ví dụ trong hình: consumer 1 nhận P0, P1; consumer 2 nhận P2, P3; consumer 3 nhận P4.
+::::
 
 ## 6. Vì sao Kafka bền: replication, ISR, acks
 
-**Ý chính:** record chỉ được ACK khi đã nằm trên đủ nhiều replica. Độ bền là tổ hợp `replication.factor=3`, `min.insync.replicas=2` và `acks=all`; thiếu một trong ba là hở.
-
-Phần dưới theo tài liệu Kafka.
+**Ý chính:** record chỉ được ACK khi đã nằm trên đủ replica; cần đủ ba: `replication.factor=3`, `min.insync.replicas=2`, `acks=all`.
 
 ### 6.1. Leader, follower và ISR
 
-Mỗi partition có `replication.factor` bản (thường 3). Producer chỉ ghi vào **leader**. **Follower** liên tục gửi fetch request tới leader để kéo record mới, giống hệt một consumer.
+Producer chỉ ghi vào **leader**; **follower** kéo record mới bằng fetch request, giống consumer.
 
-- **ISR (in-sync replicas)**: các replica (gồm cả leader) đã bắt kịp leader trong `replica.lag.time.max.ms` (mặc định 30 giây). Tụt quá ngưỡng thì bị loại; bắt kịp thì được đưa vào lại.
-- **High watermark**: offset lớn nhất mà mọi replica trong ISR đều có. Consumer chỉ đọc tới đây, nên không bao giờ thấy record có thể mất khi đổi leader.
+| Khái niệm | Nghĩa |
+| --- | --- |
+| **ISR** (in-sync replicas) | Replica (gồm leader) bắt kịp leader trong `replica.lag.time.max.ms` (mặc định 30 giây); tụt thì bị loại, bắt kịp thì vào lại |
+| **High watermark** | Offset lớn nhất mọi replica trong ISR đều có; consumer chỉ đọc tới đây nên không thấy record có thể mất |
 
 ```mermaid
 sequenceDiagram
@@ -373,61 +392,63 @@ sequenceDiagram
 
 ### 6.2. `acks` và `min.insync.replicas`
 
-`acks` ở producer quyết định khi nào leader trả ACK:
-
 | `acks` | Leader trả ACK khi | Mất dữ liệu khi |
 | --- | --- | --- |
-| `0` | Không chờ gì (producer không đợi phản hồi) | Bất kỳ lỗi mạng hay broker nào |
+| `0` | Không chờ gì | Bất kỳ lỗi mạng hay broker nào |
 | `1` | Leader đã ghi vào log của nó | Leader chết trước khi follower kịp sao chép |
 | `all` (`-1`) | Mọi replica **trong ISR hiện tại** đã có record | Chỉ khi tất cả replica trong ISR cùng mất |
 
-Trong lúc chờ follower, request `acks=all` nằm trong "purgatory" của broker, được hẹn giờ bằng hierarchical timing wheel.
+ISR co lại chỉ còn leader thì `acks=all` bền như `acks=1`. `min.insync.replicas` chặn lỗ này: ISR dưới ngưỡng thì leader **từ chối ghi** (`NotEnoughReplicasException`).
 
-Lỗ hổng của `acks=all`: ISR co lại chỉ còn leader thì "mọi replica trong ISR" chỉ là một máy, bền như `acks=1`. `min.insync.replicas` chặn lỗ này: với `acks=all`, ISR nhỏ hơn ngưỡng thì leader **từ chối ghi** (`NotEnoughReplicasException`) thay vì nhận rồi có nguy cơ mất.
+:::pitfall[`min.insync.replicas` chỉ có tác dụng với `acks=all`]{level=senior}
+Broker chỉ kiểm tra số ISR với request `acks=all`. Một service còn `acks=1` là không được bảo vệ: cần `acks=all` ở **mọi** producer ghi vào topic.
+:::
 
-Thí nghiệm trên cluster 3 broker, dừng broker 3:
+::::deep[Thí nghiệm thiếu ISR và lỗi app thật sự thấy]
+Mỗi partition có `replication.factor` bản (thường 3). Follower liên tục gửi fetch request tới leader.
+
+Thí nghiệm trên cluster 3 broker, dừng broker 3: topic `strict` (`min.insync.replicas=3`, ISR còn 2) vẫn nhận ghi từ producer `acks=1`.
 
 | Topic | RF | `min.insync.replicas` | ISR còn | `acks=all` | `acks=1` |
 | --- | --- | --- | --- | --- | --- |
 | `payments` | 3 | 2 | 2 | Ghi được | Ghi được |
 | `strict` | 3 | 3 | 2 | **Lỗi** sau `delivery.timeout.ms` | Ghi được |
 
-:::pitfall[`min.insync.replicas` chỉ có tác dụng với `acks=all`]{level=senior}
-Trong thí nghiệm, topic `strict` (`min.insync.replicas=3`, ISR còn 2) vẫn nhận ghi từ producer `acks=1`: broker chỉ kiểm tra số ISR với request `acks=all`. Topic đặt `min.insync.replicas=2` mà một service còn dùng `acks=1` thì service đó không được bảo vệ gì. Ba thứ phải đi cùng nhau: `replication.factor=3`, `min.insync.replicas=2` ở topic/broker, và `acks=all` ở **mọi** producer ghi vào topic.
-:::
+Phần này theo tài liệu Kafka. Trong lúc chờ follower, request `acks=all` nằm trong "purgatory" của broker, được hẹn giờ bằng hierarchical timing wheel. Với `acks=0` producer không đợi phản hồi. `min.insync.replicas` đặt ở topic/broker.
 
-::::deep[Khi thiếu ISR, ứng dụng thật sự thấy lỗi gì]
 :::pitfall[Ứng dụng không thấy `NotEnoughReplicasException` mà thấy `TimeoutException`]{level=senior}
 `NotEnoughReplicasException` là lỗi retriable, nên Java producer tự retry tới khi hết `delivery.timeout.ms` (mặc định 2 phút). Trong thí nghiệm, callback nhận `TimeoutException: Expiring 1 record(s) ... ms has passed since batch creation`, không phải lỗi gốc, nên dashboard chỉ thấy "timeout" và dễ đổ cho mạng. Cách thấy lỗi gốc: theo dõi metric broker (`UnderMinIsrPartitionCount`, `UnderReplicatedPartitions`) và log producer mức WARN. Đặt `delivery.timeout.ms` theo SLA thay vì để mặc định.
 :::
 ::::
 
 :::tradeoff[RF=3 với `min.insync.replicas` 2 hay 3]{level=senior}
-- `min.insync.replicas=2`: chịu được **một** broker chết mà vẫn ghi được với `acks=all`; record đã ACK nằm trên ít nhất 2 máy. Cấu hình chuẩn cho dữ liệu quan trọng.
-- `min.insync.replicas=3`: record nằm trên đủ 3 máy, nhưng một broker chết hoặc chậm (kể cả khi rolling restart để nâng cấp) là topic ngừng nhận ghi. Thí nghiệm ở trên cho thấy đúng điều đó.
-- `min.insync.replicas=1` với `acks=all`: luôn ghi được miễn còn leader, nhưng record đã ACK có thể chỉ nằm trên một máy.
-- Quy tắc: RF 3, min ISR 2 để vừa bền vừa chịu một node chết. Muốn chịu hai node chết mà vẫn ghi an toàn: RF 5, min ISR 3.
+- `min.insync.replicas=2`: chịu **một** broker chết mà vẫn ghi; record đã ACK nằm trên ít nhất 2 máy. Chuẩn cho dữ liệu quan trọng.
+- `min.insync.replicas=3`: một broker chết hoặc chậm, kể cả khi rolling restart, là ngừng nhận ghi.
+- `min.insync.replicas=1`: luôn ghi được, nhưng record có thể chỉ nằm trên một máy. Chịu hai node chết: RF 5, min ISR 3.
 :::
 
 ### 6.3. Unclean leader election
 
-Leader chết thì controller chọn leader mới **trong ISR**, nên leader mới chắc chắn có mọi record đã commit. Nếu mọi replica trong ISR đều chết, chỉ còn replica ngoài ISR (đang tụt lại), có hai lựa chọn:
+Leader chết thì controller chọn leader mới **trong ISR**, nên không mất record đã commit. Mọi replica trong ISR đều chết thì phải chọn:
 
 :::tradeoff[`unclean.leader.election.enable`: bền hay sẵn sàng]{level=senior}
-- `false` (mặc định): chờ một replica trong ISR quay lại. Không mất dữ liệu đã commit, nhưng partition **không nhận ghi và không phục vụ đọc** trong lúc chờ. Chọn cho thanh toán, sổ cái, đơn hàng.
-- `true`: cho replica ngoài ISR lên làm leader ngay. Partition sống lại nhanh, nhưng record replica đó chưa có bị **mất vĩnh viễn**, consumer có thể thấy offset quay lui. Chọn cho log, metric, clickstream.
-- Đặt ở broker làm mặc định, ghi đè được theo từng topic.
+- `false` (mặc định): chờ ISR quay lại, không mất dữ liệu nhưng partition **ngừng ghi và đọc**. Cho thanh toán, sổ cái.
+- `true`: replica ngoài ISR lên ngay; record nó chưa có **mất vĩnh viễn**. Cho log, metric, clickstream.
 :::
 
 ### 6.4. Producer idempotent: không trùng, không đảo thứ tự khi retry
 
-Retry gây **trùng** (leader đã ghi nhưng ACK mất, producer gửi lại) và **đảo thứ tự** (nhiều request đang bay, `max.in.flight.requests.per.connection` > 1: batch 1 lỗi, retry sau khi batch 2 đã thành công).
+Retry gây **trùng** (leader đã ghi nhưng ACK mất) và **đảo thứ tự** (`max.in.flight.requests.per.connection` > 1, batch 1 lỗi rồi retry sau batch 2). `enable.idempotence=true` (mặc định từ Kafka 3.0, cùng với `acks=all`) giải cả hai: mỗi batch có **producer id** và **sequence number** theo partition, broker bỏ trùng và từ chối batch sai thứ tự.
 
-`enable.idempotence=true` (idempotent: làm lại nhiều lần vẫn như một lần; mặc định từ Kafka 3.0, cùng với `acks=all`) giải cả hai. Mỗi producer có **producer id**, mỗi batch có **sequence number** theo partition; broker bỏ batch có sequence đã thấy và từ chối batch đến sai thứ tự. Giới hạn: `max.in.flight.requests.per.connection` ≤ 5, và chỉ chống trùng **trong một phiên producer** (restart có id mới; muốn chống trùng xuyên phiên thì dùng `transactional.id`). Transaction chạy bên trong thế nào (coordinator, control marker, LSO, fencing) có ở [bài producer bên trong](/posts/kafka-producer-ben-trong).
-
-`send` là bất đồng bộ: nó chỉ đưa record vào buffer và trả về `Future<RecordMetadata>`. Bọc `send` trong `try/catch` không bắt được lỗi broker; lỗi chỉ đến qua callback hoặc `future.get()`.
+Chỉ chống trùng **trong một phiên producer**; xuyên phiên cần `transactional.id`. `send` là bất đồng bộ: `try/catch` không bắt lỗi broker, chỉ callback hoặc `future.get()` mới thấy.
 
 ::::deep[Đảo thứ tự khi tắt idempotence, và producer Java mẫu cho sự kiện thanh toán]
+Unclean leader election: `false` hợp cả đơn hàng; với `true` consumer có thể thấy offset quay lui. Đặt ở broker làm mặc định, ghi đè được theo từng topic.
+
+Giới hạn của idempotence: `max.in.flight.requests.per.connection` ≤ 5. `send` trả về `Future<RecordMetadata>`.
+
+Idempotent: làm lại nhiều lần vẫn như một lần. Restart producer có id mới. `send` chỉ đưa record vào buffer. Transaction chạy bên trong thế nào (coordinator, control marker, LSO, fencing) có ở [bài producer bên trong](/posts/kafka-producer-ben-trong).
+
 :::pitfall[Retry không có idempotence làm đảo thứ tự record]{level=senior}
 Với `enable.idempotence=false`, `retries` > 0 và `max.in.flight.requests.per.connection` > 1: batch A gửi trước lỗi tạm thời, batch B gửi sau thành công, rồi A được retry và nằm **sau** B trong log. Với "nạp tiền" rồi "rút tiền" của cùng tài khoản, consumer thấy sai thứ tự. Đừng tắt idempotence (một số cấu hình cũ hay framework ghi đè `acks=1` sẽ ngầm tắt nó); buộc phải tắt thì đặt `max.in.flight.requests.per.connection=1`.
 :::
@@ -501,11 +522,12 @@ Sửa: dùng **cùng một key cho mọi sự kiện cần đúng thứ tự v�
 
 ## Ghi nhớ
 
-- Giải thích được vì sao Kafka "nhanh" là nói về throughput, và `linger.ms` đổi latency lấy throughput thế nào.
-- Kể được bốn lý do phía broker (I/O tuần tự, zero-copy, page cache không fsync, chỉ lưu offset) và biết khi nào zero-copy bị tắt.
-- Giải thích được vì sao tăng số partition phá thứ tự theo key, và cách chọn số partition từ đầu.
-- Biết ba cấu hình phải đi cùng để không mất dữ liệu, và vì sao `acks=1` vô hiệu hoá `min.insync.replicas`.
-- Phân biệt được ISR, high watermark và unclean leader election.
+- [ ] "Nhanh" là throughput; `linger.ms` đổi latency lấy throughput.
+- [ ] Bốn lý do phía broker, và khi nào zero-copy bị tắt.
+- [ ] Vì sao tăng partition phá thứ tự theo key; chọn số partition từ đầu.
+- [ ] Ba cấu hình chống mất dữ liệu; `acks=1` vô hiệu hoá `min.insync.replicas`.
+- [ ] Phân biệt ISR, high watermark, unclean leader election.
+- [ ] Idempotent producer chặn trùng và đảo thứ tự bằng producer id + sequence.
 
 ## Từ vựng tiếng Anh
 

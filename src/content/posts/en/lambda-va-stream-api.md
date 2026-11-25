@@ -9,18 +9,18 @@ series: backend-fundamentals
 tags: [stream-api, lambda, functional-interface, collectors, optional, parallel-stream]
 ---
 
-The Stream API is in almost every Java service, and it is also where many hard-to-see bugs come from: `toMap` blowing up on a duplicate key, `parallelStream` corrupting a list, `peek` never running. After this post you can read a pipeline the way the JVM runs it, pick the right collector, and know when a plain `for` loop is better. Lambda basics (`this`, effectively final, lambdas versus anonymous classes) are covered in [Nested classes and lambdas](/en/posts/nested-class-va-lambda) and are not repeated here.
+The Stream API is in almost every Java service, and it is also where many hard-to-see bugs come from: `toMap` blowing up on a duplicate key, `parallelStream` corrupting a list, `peek` never running. This post helps you read a pipeline the way the JVM runs it, pick the right collector, and know when a plain `for` loop is better. Lambda basics are in [Nested classes and lambdas](/en/posts/nested-class-va-lambda).
 
 :::summary
-- A functional interface has exactly **one** abstract method; lambdas and method references are just short ways to create an instance of it.
-- Pipeline = source → intermediate operations (lazy, return a stream) → **one** terminal operation (runs the whole thing). No terminal operation, nothing runs.
-- Elements travel **one at a time** through the whole chain, so `findFirst`, `anyMatch` and `limit` can stop early (short-circuit).
-- `Stream.toList()` returns an **unmodifiable** list; `Collectors.toList()` currently returns an `ArrayList`, but that is not specified.
-- `toMap` throws `IllegalStateException` on a duplicate key; always consider the third argument, the merge function.
-- Trap #1: side effects in lambdas (adding to an outside list, counting in an outside variable), especially with `parallel()`: in my run, 100,000 elements became 21,630.
-- Boxing is a real cost: `Stream<Long>` + `reduce` was about 2.4 times slower than `IntStream` in my rough benchmark.
+- A functional interface has exactly **one** abstract method; lambdas and method references are short instances of it.
+- Pipeline = source → intermediate (lazy) → **one** terminal operation; no terminal operation, nothing runs.
+- Elements travel **one at a time** through the chain, so `findFirst`, `anyMatch` and `limit` can stop early.
+- `Stream.toList()` returns an **unmodifiable** list; `Collectors.toList()` promises no type.
+- `toMap` throws `IllegalStateException` on a duplicate key; consider the third argument, the merge function.
+- Trap #1: side effects in lambdas, especially with `parallel()`: 100,000 elements became 21,630.
+- Boxing is a real cost: `Stream<Long>` + `reduce` was about 2.4 times slower than `IntStream`.
 
-**Picture it:** a stream is a factory line: installing the conveyor belts (intermediate operations) runs nothing; pressing the button at the end (the terminal operation) sends each item through the stations one by one.
+**Picture it:** a factory line: installing the belts (intermediate operations) runs nothing; pressing the button at the end (terminal) sends each item through the stations.
 :::
 
 **At a glance:**
@@ -117,19 +117,15 @@ List<Integer> safe = IntStream.range(0, 100_000)
 
 ## 1. Functional interfaces: a one-method contract
 
-**Key idea:** a functional interface is an interface with exactly one abstract method (it may add any number of `default` and `static` methods). Any lambda that matches that method's signature is a valid instance.
-
-`@FunctionalInterface` is optional but worth writing: the compiler stops anyone from adding a second abstract method. `java.util.function` covers most cases:
+**Key idea:** an interface with exactly one abstract method (plus any `default` and `static` methods); any lambda matching that signature is a valid instance.
 
 | Interface | Signature | Use it for |
 | --- | --- | --- |
 | `Function<T, R>` | `R apply(T)` | Transforming (`map`) |
-| `Predicate<T>` | `boolean test(T)` | Filtering (`filter`), with `and`, `or`, `negate`, `Predicate.not` |
-| `Consumer<T>` | `void accept(T)` | Doing something with a value (`forEach`) |
-| `Supplier<T>` | `T get()` | Producing a value lazily (`orElseGet`, factories) |
-| `UnaryOperator<T>` / `BinaryOperator<T>` | `T apply(T)` / `T apply(T, T)` | Same type in and out; `reduce` takes a `BinaryOperator` |
-| `BiFunction<T, U, R>` | `R apply(T, U)` | Two arguments, like the remapping function of `Map.merge` |
-| `IntFunction`, `ToLongFunction`, `IntPredicate`… | primitive variants | Avoiding boxing (see section 6) |
+| `Predicate<T>` | `boolean test(T)` | Filtering (`filter`) |
+| `Consumer<T>` | `void accept(T)` | `forEach` |
+| `Supplier<T>` | `T get()` | Producing a value lazily (`orElseGet`) |
+| `BinaryOperator<T>` | `T apply(T, T)` | `reduce` |
 
 Define your own when a business name reads better, or when you need to throw a checked exception:
 
@@ -145,13 +141,22 @@ PriceRule rule = PriceRule.percentOff(10).then(p -> p - 5);
 rule.apply(100);                                              // 85
 ```
 
+::::deep[The other interfaces in java.util.function]
+`@FunctionalInterface` is optional but worth writing: the compiler stops anyone from adding a second abstract method. `java.util.function` covers most cases.
+
+| Interface | Signature | Use it for |
+| --- | --- | --- |
+| `Predicate<T>` | `boolean test(T)` | with `and`, `or`, `negate`, `Predicate.not` |
+| `Consumer<T>` | `void accept(T)` | Doing something with a value |
+| `Supplier<T>` | `T get()` | factories |
+| `UnaryOperator<T>` / `BinaryOperator<T>` | `T apply(T)` / `T apply(T, T)` | Same type in and out; `reduce` takes a `BinaryOperator` |
+| `BiFunction<T, U, R>` | `R apply(T, U)` | Two arguments, like the remapping function of `Map.merge` |
+| `IntFunction`, `ToLongFunction`, `IntPredicate`… | primitive variants | Avoiding boxing (see section 6) |
+::::
+
 ## 2. Lambdas and method references
 
-**Key idea:** a lambda is not a short anonymous class: `this` refers to the enclosing class, and it can only capture effectively final local variables (it gets a copy of the value). When a lambda only calls an existing method, a method reference reads better.
-
-Details on `this` and capture are in [the nested classes and lambdas post](/en/posts/nested-class-va-lambda). What matters for streams: lambdas should be **pure functions** (the result depends only on the input, no outside state is changed).
-
-The four kinds of method reference:
+**Key idea:** lambdas in a stream should be **pure functions** (the result depends only on the input, no outside state changes); when one only calls an existing method, use a method reference.
 
 | Kind | Example | Equivalent lambda |
 | --- | --- | --- |
@@ -161,14 +166,17 @@ The four kinds of method reference:
 | Constructor | `ArrayList::new` | `() -> new ArrayList<>()` |
 
 :::pitfall[A bound method reference evaluates its object at creation, a lambda at each call]{level=mid}
-`config.prefix()::concat` calls `config.prefix()` **once**, when the reference is created; if it returns `null`, you get a `NullPointerException` on that very line (I ran it). The lambda `s -> config.prefix().concat(s)` calls it again on every invocation. The two are not equivalent when the source object can change or be `null`.
+`config.prefix()::concat` calls `config.prefix()` **once**, at creation; if it returns `null`, you get a `NullPointerException` on that very line. The lambda `s -> config.prefix().concat(s)` calls it again on every invocation.
 :::
+
+::::deep[this, capture, and when a bound reference differs from a lambda]
+- A lambda is not a short anonymous class: `this` refers to the enclosing class, and it can only capture effectively final local variables (it gets a copy of the value). Details in [the nested classes and lambdas post](/en/posts/nested-class-va-lambda).
+- I ran the `null` case above. The two are not equivalent when the source object can change or be `null`.
+::::
 
 ## 3. The stream pipeline: source, intermediate, terminal
 
-**Key idea:** intermediate operations only **describe** the work and return a new stream; the terminal operation pulls the data through. Each element goes down the whole chain before the next one starts, so short-circuiting operations can stop early.
-
-Run it with a log line in each step:
+**Key idea:** intermediate operations only **describe** the work; the terminal operation pulls the data through, each element down the whole chain, so short-circuiting can stop early.
 
 ```java
 Stream<String> s = Stream.of("a", "bb", "ccc", "dddd")
@@ -186,22 +194,27 @@ map bb
 first = BB
 ```
 
-`"ccc"` and `"dddd"` are never read. Laziness lets the stream fuse all steps into one pass, stop early, and work on infinite sources (`Stream.iterate`) as long as there is a `limit` or `takeWhile`.
+`"ccc"` and `"dddd"` are never read. Laziness lets you use infinite sources (`Stream.iterate`) as long as there is a `limit` or `takeWhile`.
 
-| Group | Examples | Notes |
-| --- | --- | --- |
-| Stateless intermediate | `filter`, `map`, `flatMap`, `peek` | Each element handled independently |
-| Stateful intermediate | `sorted`, `distinct`, `limit`, `skip` | Must remember elements seen; `sorted` reads the **whole** source before emitting the first element |
-| Short-circuiting terminal | `findFirst`, `findAny`, `anyMatch`, `allMatch`, `noneMatch` | Stops as soon as the answer is known |
-| Ordinary terminal | `collect`, `reduce`, `count`, `forEach`, `toList` | Reads everything |
+| Group | Examples |
+| --- | --- |
+| Stateless intermediate | `filter`, `map`, `flatMap`, `peek` |
+| Stateful intermediate | `sorted`, `distinct`, `limit`, `skip`: `sorted` reads the **whole** source |
+| Short-circuiting terminal | `findFirst`, `findAny`, `anyMatch`, `allMatch`, `noneMatch` |
+| Ordinary terminal | `collect`, `reduce`, `count`, `forEach`, `toList` |
 
 :::pitfall[`sorted` or `distinct` on an infinite stream hangs the program]{level=mid}
-`Stream.iterate(1, x -> x + 1).sorted().limit(5)` never finishes: `sorted` has to read an infinite source. Put `limit` **before** it, or use `Stream.iterate(seed, hasNext, next)`, which has a stop condition.
+`Stream.iterate(1, x -> x + 1).sorted().limit(5)` never finishes. Put `limit` **before** it, or use `Stream.iterate(seed, hasNext, next)`, which has a stop condition.
 :::
+
+::::deep[What laziness buys and what stateful means]
+- Laziness fuses all steps into one pass and allows stopping early.
+- Stateless operations handle each element independently; stateful ones must remember elements seen, and `sorted` reads the whole source before emitting the first element. Short-circuiting stops as soon as the answer is known; ordinary terminals read everything.
+::::
 
 ## 4. Common operations
 
-**Key idea:** `map` turns one element into one element; `flatMap` turns one element into **a stream** and flattens it. `reduce` folds into a single immutable value; `collect` accumulates into a container (list, map, string).
+**Key idea:** `map` is one to one; `flatMap` turns one element into **a stream** and flattens it; `reduce` folds into one value, `collect` into a container.
 
 ```java
 record Order(String id, String customer, String status, long amount, List<String> skus) {}
@@ -217,11 +230,11 @@ orders.stream()
 long total = orders.stream().mapToLong(Order::amount).sum();      // 750, no boxing
 ```
 
-`reduce(identity, op)` needs an **associative** `op` (`(a op b) op c == a op (b op c)`) and a truly neutral `identity`, or the parallel version gives wrong results. Addition, multiplication and `max` are associative; subtraction is not.
+`reduce(identity, op)` needs an **associative** `op` (`(a op b) op c == a op (b op c)`) and a neutral `identity`, or the parallel version is wrong. Addition, multiplication and `max` are associative; subtraction is not.
 
 ### 4.1. Collectors: groupingBy, partitioningBy, toMap, joining
 
-**Key idea:** `groupingBy` splits by a key into `Map<K, List<V>>` and takes an optional "downstream collector" to fold each group. `toMap` keeps exactly one value per key, so you must say what happens when keys collide.
+**Key idea:** `groupingBy` splits by a key and takes a "downstream collector" to fold each group; `toMap` must say what happens when keys collide.
 
 ```java
 // PAID revenue per customer, sorted map
@@ -248,18 +261,25 @@ orders.stream().map(Order::id).collect(joining(", ", "[", "]"));   // [o1, o2, o
 Common downstream collectors: `counting()`, `summingLong`, `mapping`, `filtering`, `maxBy`, `toSet()`, `collectingAndThen`.
 
 :::pitfall[`toMap` duplicate keys only blow up when real data has duplicates]{level=mid}
-Tests with one order per customer pass; production meets a customer with two orders and throws `IllegalStateException`. Every time you write `toMap`, ask: is the key really unique? If not, pass a merge function (`Math::max`, `Long::sum`) or use `groupingBy`. `toMap` also throws `NullPointerException` if a **value** is `null` (it uses `Map.merge`).
+Tests with one order per customer pass; production meets a customer with two orders and throws `IllegalStateException`. If the key isn't surely unique, pass a merge function (`Math::max`, `Long::sum`) or use `groupingBy`.
 :::
 
-:::tradeoff[`Stream.toList()` or `Collectors.toList()`]{level=mid}
-- **`Stream.toList()`** (Java 16): short, returns an unmodifiable list (`add` throws `UnsupportedOperationException`), and **allows** `null` elements. The default for read-only results.
-- **`Collectors.toList()`**: currently returns a mutable `ArrayList`, but the Javadoc promises nothing about type, mutability or thread safety. If you need to modify it, say so with `toCollection(ArrayList::new)`.
-- **`Collectors.toUnmodifiableList()`** (Java 10): unmodifiable and **rejects** `null` (throws `NullPointerException`).
-:::
+| Collector | Modifiable | `null` |
+| --- | --- | --- |
+| **`Stream.toList()`** (Java 16) | No (`add` throws `UnsupportedOperationException`) | Allowed |
+| **`Collectors.toList()`** | Currently an `ArrayList`, but not promised | Allowed |
+| **`Collectors.toUnmodifiableList()`** (Java 10) | No | Rejected (`NullPointerException`) |
+
+::::deep[toMap with null values and picking a list collector]
+- `groupingBy` gives `Map<K, List<V>>` by default; `toMap` keeps exactly one value per key.
+- `toMap` also throws `NullPointerException` if a **value** is `null` (it uses `Map.merge`). Every time you write `toMap`, ask: is the key really unique?
+- `Stream.toList()` is short, the default for read-only results.
+- The Javadoc of `Collectors.toList()` promises nothing about type, mutability or thread safety. If you need to modify it, say so with `toCollection(ArrayList::new)`.
+::::
 
 ## 5. Optional done right
 
-**Key idea:** `Optional` is a **return type** that says "there may be no result". Don't use it for fields, method parameters or collection elements, and never call `get()` unless you know a value is there.
+**Key idea:** `Optional` is a **return type** for "there may be no result"; not for fields, parameters or collection elements, and no `get()` unless you're sure.
 
 ```java
 String customer = orders.stream()
@@ -268,32 +288,47 @@ String customer = orders.stream()
     .orElse("none");                                    // binh
 ```
 
-- `orElse(x)` **always** evaluates `x`, even when a value is present; `orElseGet(() -> x)` only evaluates it when empty. I ran `Optional.of("cached").orElse(expensive())` and `expensive()` was still called. For costly defaults (a DB query, a big object) use `orElseGet`.
-- If a missing value is a business error, use `orElseThrow(() -> new OrderNotFoundException(id))`.
-- `isPresent()` + `get()` is just a longer `if (x != null)`; use `map`, `filter`, `ifPresentOrElse`. An empty collection beats `Optional<List<T>>`.
+| Write | When |
+| --- | --- |
+| `orElse(x)` | `x` is cheap: it is **always** evaluated, even when a value is present |
+| `orElseGet(() -> x)` | `x` is costly (a DB query, a big object): evaluated only when empty |
+| `orElseThrow(() -> new OrderNotFoundException(id))` | A missing value is a business error |
+| `map`, `filter`, `ifPresentOrElse` | Instead of `isPresent()` + `get()` |
+
+::::deep[orElse measured, and Optional in entities]
+- I ran `Optional.of("cached").orElse(expensive())` and `expensive()` was still called.
+- `isPresent()` + `get()` is just a longer `if (x != null)`. An empty collection beats `Optional<List<T>>`.
 
 :::til[Spring Data returns `Optional` from `findById`, but `Optional` doesn't belong in JPA entities or DTOs]{level=junior}
 `Optional` is not `Serializable` and was designed as a return type (per Brian Goetz, the API's architect). `Optional` fields in an entity or DTO make JPA and Jackson awkward; keep the field nullable and return `Optional` from a getter if needed.
 :::
+::::
 
 ## 6. Primitive streams and the cost of boxing
 
-**Key idea:** a `Stream<Integer>` holds `Integer` objects; each step may allocate new objects (boxing) and read through pointers. `IntStream`, `LongStream` and `DoubleStream` work directly on primitives and come with `sum`, `average` and `summaryStatistics`.
+**Key idea:** a `Stream<Integer>` holds objects and each step may box; `IntStream`, `LongStream` and `DoubleStream` work directly on primitives.
 
-I measured the sum of squares of the even numbers in 10 million ints on JDK 21, an Apple M4 with 10 cores, median of 15 runs after 15 warm-up runs. **This is a rough `System.nanoTime` measurement, not JMH**, only good for orders of magnitude:
+Sum of squares of the even numbers in 10 million ints, JDK 21 (rough measurement, not JMH):
 
 | Version | Median (ms) |
 | --- | --- |
 | `for` loop over `int[]` | ~21 |
 | `IntStream` over `int[]` | ~30 |
-| `for` loop over `List<Integer>` | ~28–34 |
-| `Stream<Integer>` + `mapToLong` + `sum` | ~28–32 |
 | `Stream<Integer>` → `map` to `Long` + `reduce(0L, Long::sum)` | ~73 |
 | Parallel `IntStream` (10 cores) | ~6 |
 
-The `for` loop is about 1.5 times faster than the stream in a very hot loop; the biggest gap comes from **boxing** (73 versus 30). With a few hundred elements and some I/O per element, this difference is noise next to one DB query. Choose for readability; reach for `mapToLong`/`IntStream` when the data is large.
+The biggest gap comes from **boxing** (73 versus 30), not the stream. Choose for readability; reach for `mapToLong`/`IntStream` when the data is large.
 
 ::::deep[The benchmark code and how to read it]
+Apple M4 with 10 cores, median of 15 runs after 15 warm-up runs, measured with `System.nanoTime`, only good for orders of magnitude. Primitive streams come with `sum`, `average` and `summaryStatistics`; boxing allocates new `Integer` objects and reads through pointers.
+
+| Version | Median (ms) |
+| --- | --- |
+| `for` loop over `List<Integer>` | ~28–34 |
+| `Stream<Integer>` + `mapToLong` + `sum` | ~28–32 |
+
+The `for` loop is about 1.5 times faster than the stream in a very hot loop. With a few hundred elements and some I/O per element, this difference is noise next to one DB query.
+
 ```java
 cases.put("IntStream over int[]",
     () -> Arrays.stream(arr).filter(x -> x % 2 == 0).asLongStream().map(x -> x * x).sum());
@@ -318,15 +353,15 @@ Why "rough": all cases share one JVM so their JIT profiles affect each other, GC
 
 ## 7. Parallel streams: when not to
 
-**Key idea:** `parallel()` splits the source, runs the parts on `ForkJoinPool.commonPool()` (by default cores - 1 threads) and combines the results. It only pays off with large data, CPU-heavy work per element, a source that splits well, and no side effects.
+**Key idea:** `parallel()` runs on `ForkJoinPool.commonPool()`, shared by the whole JVM; it only pays off with large data, CPU-heavy work, a source that splits well, and no side effects.
 
-With the same computation on **1,000** elements I measured ~0.4 µs per call sequential and ~16 µs parallel: the cost of splitting is larger than the work itself. With 10 million elements it flips (~6 ms versus ~30 ms).
+1,000 elements: ~0.4 µs per call sequential, ~16 µs parallel. With 10 million elements it flips (~6 ms versus ~30 ms).
 
-Don't use parallel streams:
-
-- **Inside a web request handler.** Every parallel stream in the JVM shares the `commonPool`; one heavy request takes it over and slows the others down.
-- **With I/O or blocking calls** (HTTP, DB queries) in the lambda: the few `commonPool` threads get blocked. Parallel I/O belongs on a dedicated executor or virtual threads ([ExecutorService and virtual threads](/en/posts/executorservice-va-virtual-thread)).
-- **When the source splits badly** (`LinkedList`, `Stream.iterate`) or **you need order** (`forEachOrdered` and `limit` keep order but lose most of the gain).
+| Don't use it | Why |
+| --- | --- |
+| **Inside a request handler** | One heavy request takes over the `commonPool` and slows the others |
+| **With I/O or blocking calls** | Pool threads get blocked; use a dedicated executor or virtual threads ([ExecutorService and virtual threads](/en/posts/executorservice-va-virtual-thread)) |
+| **Badly splitting source** or **you need order** | `LinkedList`, `Stream.iterate`; `forEachOrdered`, `limit` lose most of the gain |
 
 :::pitfall[Writing to an outside collection from a parallel stream lambda loses data]{level=senior}
 ```java
@@ -335,25 +370,36 @@ IntStream.range(0, 100_000).parallel().forEach(unsafe::add);
 // my run: size = 21630; other runs throw ArrayIndexOutOfBoundsException
 List<Integer> safe = IntStream.range(0, 100_000).parallel().boxed().toList();   // 100000
 ```
-`ArrayList` is not thread-safe, and nothing warns you. The fix is to let the stream combine the results (`toList`, `collect`), not `Collections.synchronizedList` (correct, but the parallelism is gone). Side effects in a sequential stream also break the day someone adds `.parallel()`. Related: [race conditions](/en/posts/race-condition-volatile-deadlock).
+`ArrayList` is not thread-safe, and nothing warns you. Let the stream combine the results (`toList`, `collect`). Related: [race conditions](/en/posts/race-condition-volatile-deadlock).
 :::
+
+::::deep[Parallel stream details]
+- The `commonPool` has cores - 1 threads by default. Parallel splits the source and combines the results; with few elements, the cost of splitting is larger than the work itself.
+- The `commonPool` has few threads, so HTTP calls or DB queries in the lambda are a bad idea.
+- `Collections.synchronizedList` is correct, but the parallelism is gone. Side effects in a sequential stream also break the day someone adds `.parallel()`.
+::::
 
 ## 8. Other common traps
 
-**Key idea:** a stream can be used only once, `peek` is not guaranteed to run, and lambdas cannot throw checked exceptions. All three compile fine and only show up at runtime or as ugly code.
+**Key idea:** a stream can be used only once, `peek` is not guaranteed to run, lambdas can't throw checked exceptions; all three compile fine.
 
-- **Reusing a stream**: a second terminal operation throws `IllegalStateException: stream has already been operated upon or closed`. Don't store a `Stream` in a field or return one to be consumed several times; return a collection, or a `Supplier<Stream<T>>` if you really must.
-- **Ordering**: `groupingBy` returns a `HashMap` by default, with no defined order; pass `TreeMap::new` when order matters.
+- **Reusing a stream** throws `IllegalStateException: stream has already been operated upon or closed`: return a collection, or a `Supplier<Stream<T>>`.
+- **Ordering**: `groupingBy` returns a `HashMap` by default; pass `TreeMap::new` when order matters.
 
 :::pitfall[`peek` is not a place for logic: it may not run]{level=mid}
-`List.of(1, 2, 3).stream().peek(System.out::println).count()` prints **nothing** on JDK 21 and returns 3: since Java 9, `count()` knows the source size and skips the pipeline. Add a `filter` and `peek` runs again. The Javadoc says `peek` exists "mainly to support debugging". Don't use it for business logging, sending events or mutating objects.
+`List.of(1, 2, 3).stream().peek(System.out::println).count()` prints **nothing** on JDK 21 and returns 3. Don't use `peek` for business logging, sending events or mutating objects.
 :::
 
 :::pitfall[Checked exceptions in lambdas: don't swallow them]{level=mid}
-`Function.apply` declares no `throws`, so `map(Files::readString)` doesn't compile. The common workaround is `catch` and `return null`, which makes the error vanish. Better: wrap it in an `UncheckedIOException` that keeps the cause, or return `Stream.empty()` via `flatMap` if the business allows dropping bad elements. Checked versus unchecked is covered in [the exceptions post](/en/posts/exception-trong-java).
+`map(Files::readString)` doesn't compile. Don't `catch` and `return null`; wrap it in an `UncheckedIOException` that keeps the cause.
 :::
 
 ::::deep[A helper to wrap checked exceptions and drop bad elements with flatMap]
+- Don't store a `Stream` in a field or return one to be consumed several times.
+- `peek`: since Java 9, `count()` knows the source size and skips the whole pipeline; add a `filter` and `peek` runs again. The Javadoc says `peek` exists "mainly to support debugging".
+- `Function.apply` declares no `throws`. If the business allows dropping bad elements, return `Stream.empty()` via `flatMap`.
+- Checked versus unchecked is covered in [the exceptions post](/en/posts/exception-trong-java).
+
 ```java
 @FunctionalInterface
 interface ThrowingFunction<T, R> {
@@ -381,10 +427,13 @@ Dropping bad elements only makes sense when the business allows it (an import fi
 ::::
 
 :::tradeoff[Stream or `for` loop]{level=mid}
-- **Stream**: transforming and aggregating data (filter, group, count, join) reads like a description of the result; fewer temporary variables; easy to parallelise.
-- **`for` loop**: complex `break`/`continue`, early exit on several conditions, checked exceptions, updating several variables at once, or a very hot loop over a primitive array.
-- The criterion is whether a reviewer understands it in a few seconds, not the line count.
+- **Stream**: filter, group, count, join; reads like a description of the result, easy to parallelise.
+- **`for` loop**: early exit on several conditions, checked exceptions, updating several variables, a very hot loop over a primitive array.
 :::
+
+::::deep[How to choose]
+Streams need fewer temporary variables. A `for` loop fits complex `break`/`continue`. The criterion is whether a reviewer understands it in a few seconds, not the line count.
+::::
 
 ## Exercises
 
@@ -435,11 +484,12 @@ The `filter` is needed because `split` can produce empty strings. The old `forEa
 
 ## Remember
 
-- Explain why a pipeline without a terminal operation runs nothing, and why `findFirst` doesn't read the whole source.
-- Tell apart `map` and `flatMap`, stateless and stateful operations, `toList()` and `Collectors.toList()`.
-- Write a `groupingBy` with a downstream collector, and a `toMap` with a merge function, and say why it needs one.
-- Know when `parallel()` makes things slower or wrong, and why it doesn't belong in a request handler.
-- Name at least four traps: side effects, `peek`, reusing a stream, eager `orElse`, checked exceptions.
+- [ ] A pipeline without a terminal operation runs nothing; `findFirst` doesn't read the whole source.
+- [ ] Tell apart `map`/`flatMap`, stateless/stateful, `toList()`/`Collectors.toList()`.
+- [ ] Write a `groupingBy` with a downstream collector and a `toMap` with a merge function.
+- [ ] Boxing is the main cost; use `IntStream`/`mapToLong` on large data.
+- [ ] Know when `parallel()` is slower or wrong; keep it out of request handlers.
+- [ ] Name the traps: side effects, `peek`, reusing a stream, eager `orElse`, checked exceptions.
 
 ## Useful phrases for interviews
 
