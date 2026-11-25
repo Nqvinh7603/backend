@@ -571,21 +571,21 @@ public class BankApp {
 Ba trường hợp của đề, chạy với JDK 21 (`java BankApp.java`):
 
 ```text
-Nhập username: hoidanit
+Nhập username: vinhnq
 Nhập password: 123456
 Nhập số dư: 5000
 Nhập số tiền cần rút: 3000
 Rút tiền thành công. Số dư còn lại: 2000.0
 Giao dịch kết thúc.
 
-Nhập username: hoidanit
+Nhập username: vinhnq
 Nhập password: 123
 Nhập số dư: 5000
 Nhập số tiền cần rút: 3000
 WeakPasswordException: Mật khẩu phải có ít nhất 6 ký tự.
 Giao dịch kết thúc.
 
-Nhập username: hoidanit
+Nhập username: vinhnq
 Nhập password: 123456
 Nhập số dư: 2000
 Nhập số tiền cần rút: 3000
