@@ -50,7 +50,8 @@ export default async function QuestionPage({ params }: PageProps<"/[lang]/interv
   const strings = interviewStrings(lang);
   const text = strings.reader;
   const href = (slug: string) => questionHref(lang, topic.id, slug);
-  const items = data.items.map((item) => ({ ...item, href: href(item.slug) }));
+  // Chỉ id, slug, tên, cấp xuống trình duyệt (không tag): gói RSC của trang nhỏ.
+  const items = data.items.map(({ id, slug, title, level }) => ({ id, slug, title, level, href: href(slug) }));
   const prev = data.items[index - 1];
   const next = data.items[index + 1];
   const shareUrl = absoluteUrl(href(question.slug));
