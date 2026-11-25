@@ -9,14 +9,14 @@ series: backend-fundamentals
 tags: [spring-boot, troubleshooting, debugging, lazy-initialization, spring-security]
 ---
 
-Most of "fixing a bug" is finding the real cause, not changing code; this post groups common Spring Boot errors by symptom, with how to read the logs and how to fix them. Four of the errors here are real ones hit while running the lab on Spring Boot 4.0.3 and JDK 21 (`mvn test`: 29 tests, 28 passed, 1 skipped because this machine couldn't run Docker). Afterwards you have a diagnosis routine instead of guessing or pasting logs into an AI.
+Most of "fixing a bug" is finding the real cause, not changing code. This post groups common Spring Boot errors by symptom, with how to read the logs and fix them; four are real errors hit while running the lab on Spring Boot 4.0.3 and JDK 21. Afterwards you have a diagnosis routine instead of guessing or pasting logs into an AI.
 
 :::summary
-- Read a stack trace from the **last `Caused by`** and the **first line in your own package**, not from the top.
-- The `APPLICATION FAILED TO START` block already states the cause and a hint ("Action:"); read it before anything else.
-- `LazyInitializationException`: a lazy relation touched after the transaction closed. Fix it by loading what you need in the service and returning a DTO.
-- 401 means "I don't know who you are" (token missing/invalid/expired), 403 means "I know, but no". Check the `WWW-Authenticate` header and turn on `org.springframework.security=TRACE`.
-- The lab's trap #1: `@ExceptionHandler(Exception.class)` swallows `@PreAuthorize`'s `AccessDeniedException`, turning a 403 into a 500.
+- Read a stack trace from the **last `Caused by`** and the **first line in your own package**.
+- The `APPLICATION FAILED TO START` block already states the cause and a hint ("Action:"); read it first.
+- `LazyInitializationException`: a lazy relation touched after the transaction closed; load what you need in the service, return a DTO.
+- 401 means "I don't know who you are", 403 "I know, but no"; check `WWW-Authenticate`, turn on `org.springframework.security=TRACE`.
+- Trap #1: `@ExceptionHandler(Exception.class)` swallows `@PreAuthorize`'s `AccessDeniedException`, turning 403 into 500.
 - Stop an app with `kill` (SIGTERM) first; `kill -9` is the last resort.
 
 **Picture it:** debugging is like a doctor's visit: hear the symptoms (logs, status code), narrow it down (which layer), run tests (breakpoints, a reproducing test), and only then prescribe.
@@ -103,12 +103,10 @@ public Rotated rotate(String raw) {
 
 ## 1. Reading logs and stack traces
 
-**Key idea:** the real exception is usually wrapped several times; the root cause sits in the last `Caused by`, and the place to fix is usually the first line in your own package.
+**Key idea:** the root cause sits in the last `Caused by`; the place to fix is usually the first line in your own package.
 
-Three steps for any long stack trace:
-
-1. Scroll to the **last `Caused by`**: that's the root error. The layers above are the framework wrapping it.
-2. In that section, find the **first line with your package** (for example `dev.lab.hr`). That's where your code calls into the failure.
+1. Scroll to the **last `Caused by`**; the layers above are the framework wrapping it.
+2. Find the **first line with your package** (for example `dev.lab.hr`).
 3. Read the **whole message**, including the bracketed parts (table name, constraint name, entity id).
 
 When the app can't start, Spring Boot prints a dedicated block (built by a `FailureAnalyzer`) with `Description:` and `Action:`. A real one from running two copies of the lab on the same port:
@@ -123,11 +121,15 @@ Description:
 Web server failed to start. Port 18081 was already in use.
 ```
 
+::::deep[The lab run]
+The lab's `mvn test`: 29 tests, 28 passed, 1 skipped because this machine couldn't run Docker. Your package's line is where your code calls into the failure.
+::::
+
 ## 2. Startup failures
 
-**Key idea:** the three most common startup failures are a port conflict, a missing bean and DataSource configuration; all three have clear messages in the `APPLICATION FAILED TO START` block.
+**Key idea:** the usual three are a port conflict, a missing bean and DataSource configuration; all have clear messages in `APPLICATION FAILED TO START`.
 
-**Port conflict** ("Port 8080 was already in use"): another process (often an old copy of your own app) holds the port.
+**Port conflict** ("Port 8080 was already in use"): usually an old copy of your own app.
 
 ```bash
 # macOS / Linux
@@ -140,57 +142,65 @@ netstat -ano | findstr :8080
 taskkill /PID <PID> /F
 ```
 
-To run several copies side by side (or in tests), use `server.port=0` to pick a random free port.
+To run several copies side by side (or in tests), use `server.port=0`.
 
 :::pitfall[Reaching for lsof -ti:PORT | xargs kill -9 by default]{level=junior}
-Many guides give `kill -9` as the main fix. SIGKILL ends the process at once and skips graceful shutdown: in-flight requests are cut, half-done transactions must roll back, files and connections aren't closed cleanly. For your own app, send SIGTERM (`kill PID`) first, wait a few seconds, and use `-9` only if it hangs.
-
-"Restart your computer" also works, but it never tells you which process held the port. Finding it (usually an old run inside the IDE) is what stops it happening again.
+SIGKILL skips graceful shutdown: in-flight requests are cut, half-done transactions must roll back. Send SIGTERM (`kill PID`) first, wait a few seconds, and use `-9` only if it hangs.
 :::
 
-**Missing bean** ("Parameter 0 of constructor in X required a bean of type 'Y' that could not be found"). Three usual causes:
+| Message | Cause | Fix |
+| --- | --- | --- |
+| "required a bean of type 'Y' that could not be found" | `Y` is **outside the package** of `@SpringBootApplication`, a missing `@Service`/`@Repository`, or an interface with no implementation bean | Move it into a sub-package, add the annotation |
+| "form a cycle" | A needs B, B needs A; forbidden by default since Spring Boot 2.6 | Move it into a third bean or use an event |
+| "Failed to configure a DataSource" | JPA starter present, `spring.datasource.url` missing | Check the profiles printed in the startup log |
 
-- Class `Y` sits **outside the package** of the `@SpringBootApplication` class, so the component scan can't see it. Move it into a sub-package.
-- A missing annotation (`@Service`, `@Repository`), or the bean is switched off by `@Profile`/`@ConditionalOn...`.
-- `Y` is an interface and no implementation is a bean.
-
-**Circular dependency** ("The dependencies of some of the beans in the application context form a cycle"): A needs B, B needs A. Since Spring Boot 2.6 cycles are forbidden by default. Don't turn `spring.main.allow-circular-references` back on; move the shared part into a third bean or use an event. More in [IoC and Dependency Injection](/en/posts/ioc-va-dependency-injection).
-
-**"Failed to configure a DataSource: 'url' attribute is not specified"**: the JPA starter is present but `spring.datasource.url` isn't set and there's no embedded DB, or the active profile's file lacks it. Check the profiles printed in the startup log.
+::::deep[kill, and dependency cycles]
+- Full messages: "Parameter 0 of constructor in X required a bean of type 'Y' that could not be found"; "The dependencies of some of the beans in the application context form a cycle"; "Failed to configure a DataSource: 'url' attribute is not specified" (and no embedded DB).
+- A bean can also be switched off by `@Profile`/`@ConditionalOn...`. Don't turn `spring.main.allow-circular-references` back on.
+- Many guides give `kill -9` as the main fix. SIGKILL ends the process at once; files and connections aren't closed cleanly. For your own app, prefer SIGTERM.
+- "Restart your computer" also works, but it never tells you which process held the port. Finding it (usually an old run inside the IDE) is what stops it happening again.
+- `server.port=0` picks a random free port.
+- The DataSource error also happens when the active profile's file lacks the URL.
+- More on cycles in [IoC and Dependency Injection](/en/posts/ioc-va-dependency-injection).
+::::
 
 ## 3. ClassNotFound, NoSuchMethodError and stale builds
 
 **Key idea:** "class/method doesn't exist" at runtime almost always means a stale build, or two versions of one library on the classpath.
 
-- **`ClassNotFoundException` after renaming a package**: `target/classes` still holds the old classes and the IDE hasn't recompiled. Run `./mvnw clean compile`; in VS Code use "Java: Clean Java Language Server Workspace"; in IntelliJ reload the Maven project.
-- **`NoSuchMethodError` / `NoClassDefFoundError`** at runtime even though it compiles: the code was compiled against version A of a library but version B is loaded at runtime. Look at the dependency tree:
+| Error | Cause | Fix |
+| --- | --- | --- |
+| `ClassNotFoundException` after renaming a package | `target/classes` still holds old classes | `./mvnw clean compile`; VS Code "Java: Clean Java Language Server Workspace"; IntelliJ reload the Maven project |
+| `NoSuchMethodError` / `NoClassDefFoundError` | Compiled against version A, version B loaded at runtime | Check `dependency:tree`, drop hand-written versions so the BOM manages them, or `<exclusion>` |
 
 ```bash
 ./mvnw dependency:tree -Dincludes=com.fasterxml.jackson.core
 ```
 
-Fix it by removing hand-written versions so Spring Boot's BOM manages them, or by `<exclusion>` of the stray version another library pulls in.
-
 :::pitfall[Mixing Spring Boot 3 and 4 starters in one pom]{level=mid}
-Spring Boot 4 renamed some starters (`spring-boot-starter-web` became `spring-boot-starter-webmvc`) and split test starters per technology. Copying a pom snippet from an old tutorial, or letting an AI generate dependencies with hard-coded versions, easily pulls in two generations of libraries at once. Symptoms are `NoSuchMethodError` or auto-config that never switches on. Always let the `spring-boot-starter-parent` manage versions and check `dependency:tree` when something looks odd.
+Spring Boot 4 renamed some starters (`spring-boot-starter-web` became `spring-boot-starter-webmvc`). An old pom or AI-generated hard-coded versions easily pull in two generations: `NoSuchMethodError` or auto-config that never switches on. Let `spring-boot-starter-parent` manage versions.
 :::
+
+::::deep[Dependency conflicts in detail]
+- `NoSuchMethodError` happens even though the code compiles. `<exclusion>` is for a stray version another library pulls in.
+- Spring Boot 4 also split test starters per technology. Copying a pom snippet from an old tutorial is the most common way to mix generations.
+- Always check `dependency:tree` when something looks odd.
+::::
 
 ## 4. Common JPA errors
 
-**Key idea:** JPA errors are hard because they surface away from their cause: a proxy touched after the session closed, or SQL running earlier or later than you think.
+**Key idea:** JPA errors surface away from their cause: a proxy touched after the session closed, or SQL running earlier or later than you think.
 
 ### 4.1. LazyInitializationException (a real lab bug)
 
-The refresh-token test returned 500. The log:
+The refresh-token test returned 500:
 
 ```text
 org.hibernate.LazyInitializationException: Could not initialize proxy [dev.lab.hr.user.User#3] - no session
     at dev.lab.hr.user.User$HibernateProxy.getRoles(Unknown Source)
 ```
 
-Cause: the `@Transactional` service method `rotate()` returned a `User` entity (a lazy proxy). The controller called `user.getRoles()` **after** the transaction had closed. The lab sets `spring.jpa.open-in-view=false`, so there was no session left to load data.
-
-The fix: load everything you need **inside** the transaction and return plain data (a record), not the entity:
+The `@Transactional` service method `rotate()` returned a `User` entity (a lazy proxy); the controller called `user.getRoles()` **after** the transaction closed, and the lab sets `spring.jpa.open-in-view=false`. The fix: load everything **inside** the transaction and return a record, not the entity:
 
 ```java
 public record Rotated(String email, List<String> roles, String rawToken) {}
@@ -206,17 +216,15 @@ public Rotated rotate(String rawToken) {
 ```
 
 :::tradeoff[Turn on open-in-view to make LazyInitializationException go away?]{level=mid}
-`spring.jpa.open-in-view=true` (Boot's default, with a warning) keeps the session open until the view/JSON is rendered, so the error disappears.
+- **Gain**: `spring.jpa.open-in-view=true` keeps the session open until rendering ends; simpler code.
+- **Cost**: a connection is held for the whole request; lazy queries fire silently from the controller and cause hard-to-see N+1.
 
-- **Gain**: simpler code, no thinking about transaction boundaries.
-- **Cost**: a DB connection is held for the whole request, including JSON serialization or calls to external APIs; lazy queries fire silently from the controller and cause hard-to-see N+1.
-
-For REST APIs, turn it off and decide in the service what data to load (`JOIN FETCH`, `@EntityGraph`, DTO projections). See [persistence context and N+1](/en/posts/jpa-persistence-context-va-n-plus-1).
+For REST APIs, turn it off and load data explicitly in the service (`JOIN FETCH`, `@EntityGraph`, DTO projections).
 :::
 
 ### 4.2. A unique violation thrown earlier than expected (a real lab bug)
 
-The test expected the unique-constraint violation at `flush()`, but the exception came from `save()` itself. The reason: the entity uses `GenerationType.IDENTITY`, so the DB generates the id on INSERT. To hand back an entity with its id, Hibernate must **run the INSERT immediately** in `save()`; it can't wait until flush.
+The test expected the unique violation at `flush()`, but it came from `save()`. With `GenerationType.IDENTITY` the DB generates the id on INSERT, so Hibernate must **run the INSERT immediately** in `save()`.
 
 ```java
 // IDENTITY: save() already ran the INSERT, so the assertion must wrap the save call itself
@@ -224,9 +232,10 @@ assertThatThrownBy(() -> permissions.saveAndFlush(new Permission("A2", "/api/v1/
         .isInstanceOf(DataIntegrityViolationException.class);
 ```
 
-The practical consequence: with IDENTITY, Hibernate can't batch INSERTs. For bulk inserts consider `SEQUENCE` (PostgreSQL) with a large `allocationSize`.
+::::deep[IDENTITY and batching, JSON recursion, data.sql before tables]
+- open-in-view is Boot's default, with a warning; the connection is held even during JSON serialization or calls to external APIs. See [persistence context and N+1](/en/posts/jpa-persistence-context-va-n-plus-1).
+- With IDENTITY, Hibernate can't wait until flush and can't batch INSERTs. For bulk inserts consider `SEQUENCE` (PostgreSQL) with a large `allocationSize`.
 
-::::deep[Two more JPA/JSON errors: JSON recursion and data.sql before tables]
 **Infinite JSON recursion** (`StackOverflowError` or `HttpMessageNotWritableException: Infinite recursion`): the controller returns an entity with a bidirectional relation, `User.company` points to `Company.users` which points back to `User`. Jackson loops forever. It often comes with `LazyInitializationException` or leaks sensitive fields like the password.
 
 The proper fix: **don't return entities** from the API; return DTO records with only the needed fields (the lab's `UserResponse` has no password and lists role names). `@JsonIgnore` or `@JsonManagedReference` are band-aids that still expose your DB structure as the API contract.
@@ -236,7 +245,7 @@ The proper fix: **don't return entities** from the API; return DTO records with 
 
 ## 5. Security errors: 401, 403, and a 403 that became a 500
 
-**Key idea:** in a JWT API, 401 means authentication failed (token missing, bad signature, expired) and 403 means you're known but not allowed. Read the headers and the security log before changing code.
+**Key idea:** in a JWT API, 401 means authentication failed (token missing, bad signature, expired), 403 means known but not allowed; read the headers and the security log before changing code.
 
 | Symptom | Meaning | What to check |
 | --- | --- | --- |
@@ -245,22 +254,18 @@ The proper fix: **don't return entities** from the API; return DTO records with 
 | 403 | authenticated, missing permission | do the actual authorities have `ROLE_`, which claim becomes authorities |
 | 403 on POST although logged in | CSRF still on | a chain for a Bearer-header API disables CSRF for `/api/**` |
 
-The first two 401 rows describe the resource server's default entry point; a custom entry point (like the lab's) only writes `Bearer`, so then you rely on the log.
-
-Turn on detailed logging to see which filter refused and what authorities were present:
+Turn on logging to see which filter refused and what authorities were present:
 
 ```properties
 logging.level.org.springframework.security=TRACE
 ```
 
-The most common 403: the token carries `"roles": ["ADMIN"]`, but the default converter reads the `scope` claim and adds a `SCOPE_` prefix, so `hasRole('ADMIN')` (meaning `ROLE_ADMIN`) never matches. How to change the converter is in [RBAC and OAuth2 authorization](/en/posts/phan-quyen-rbac-sso-va-oauth2); the token's own traps are in [authentication and JWT](/en/posts/xac-thuc-session-cookie-va-jwt).
+The most common 403: the token carries `"roles": ["ADMIN"]`, but the default converter reads the `scope` claim and adds a `SCOPE_` prefix, so `hasRole('ADMIN')` (meaning `ROLE_ADMIN`) never matches.
 
 :::pitfall[A catch-all exception handler turns @PreAuthorize's 403 into a 500]{level=mid}
-The lab has `@ExceptionHandler(Exception.class)` returning a 500 "Unexpected error" (right in principle: never leak stack traces). After adding `@PreAuthorize("hasRole('ADMIN')")` to the delete-user endpoint, a non-admin got **500** instead of 403.
+The lab has `@ExceptionHandler(Exception.class)` returning a 500 "Unexpected error". After adding `@PreAuthorize("hasRole('ADMIN')")` to the delete-user endpoint, a non-admin got **500** instead of 403.
 
-Why: errors in the filter chain (URL-level 401/403) happen **before** the `DispatcherServlet`, so `@RestControllerAdvice` never sees them. But `@PreAuthorize` throws `AccessDeniedException` **inside** the controller call, so the advice catches it, and the `Exception` handler is the only one that matches. Verified: remove the dedicated handler and the test expecting 403 gets 500.
-
-Fix it by handling it separately and re-throwing so Spring Security returns 403:
+`@PreAuthorize` throws `AccessDeniedException` **inside** the controller call (unlike filter-chain errors, which happen **before** the `DispatcherServlet`), so the `Exception` handler catches it. Re-throw it so Spring Security returns 403:
 
 ```java
 @ExceptionHandler(AccessDeniedException.class)
@@ -268,29 +273,39 @@ void accessDenied(AccessDeniedException ex) {
     throw ex;
 }
 ```
-
-Alternatively, return a 403 `ProblemDetail` right there. Handler design is covered in [error handling in Spring Boot](/en/posts/xu-ly-loi-spring-boot).
 :::
 
-**CORS**: Postman works, the browser says "blocked by CORS policy". The browser sends an `OPTIONS` request (preflight) first; if security blocks the preflight (401) or the `Access-Control-Allow-Origin` header is missing, the real request is never sent. Configure CORS inside Spring Security with `http.cors(...)` and explicit origins, never `*` with cookies. The full explanation is in [Web and HTTP](/en/posts/web-va-rest-api).
+**CORS** (Postman works, the browser says "blocked by CORS policy"): the preflight is blocked (401) or `Access-Control-Allow-Origin` is missing; configure `http.cors(...)` with explicit origins.
+
+::::deep[Converters, handlers and CORS in detail]
+- The first two 401 rows describe the resource server's default entry point; a custom entry point (like the lab's) only writes `Bearer`, so then you rely on the log.
+- How to change the converter is in [RBAC and OAuth2 authorization](/en/posts/phan-quyen-rbac-sso-va-oauth2); the token's own traps are in [authentication and JWT](/en/posts/xac-thuc-session-cookie-va-jwt).
+- A catch-all handler returning 500 is right in principle: never leak stack traces. Filter-chain errors are URL-level 401/403, so `@RestControllerAdvice` never sees them. Verified: remove the dedicated handler and the test expecting 403 gets 500.
+- Alternatively, return a 403 `ProblemDetail` in the handler. Handler design is covered in [error handling in Spring Boot](/en/posts/xu-ly-loi-spring-boot).
+- CORS: the browser sends an `OPTIONS` request (preflight) first; if it fails, the real request is never sent. Configure CORS inside Spring Security, never `*` with cookies. The full explanation is in [Web and HTTP](/en/posts/web-va-rest-api).
+::::
 
 ## 6. Use the debugger instead of println
 
-**Key idea:** a breakpoint shows the real state at the exact moment of failure; the three skills worth learning are conditional breakpoints, evaluate expression and remote debugging.
+**Key idea:** a breakpoint shows the real state at the moment of failure; most worth learning are conditional breakpoints, evaluate expression and remote debugging.
 
-- **Line breakpoint**: run the app in Debug mode in the IDE, stop at the suspect line, inspect variables, step through (step over, step into).
-- **Conditional breakpoint**: stop only when `id == 42` or `email.contains("test")`. No more pressing Continue a hundred times in a loop.
-- **Exception breakpoint**: stop as soon as `LazyInitializationException` is thrown, even if the framework catches it later.
-- **Evaluate expression**: while paused, run an expression (`user.getRoles().size()`, `auth.getAuthorities()`) to test a hypothesis without editing code.
-- **Remote debug**: attach the IDE to an app running outside it (a container, another dev machine):
+| Skill | Use it to |
+| --- | --- |
+| **Line breakpoint** | Run in Debug mode in the IDE, inspect variables, step over, step into |
+| **Conditional breakpoint** | Stop only when `id == 42` or `email.contains("test")` |
+| **Exception breakpoint** | Stop as soon as `LazyInitializationException` is thrown, even if the framework catches it later |
+| **Evaluate expression** | Try `user.getRoles().size()`, `auth.getAuthorities()` without editing code |
+| **Remote debug** | Attach the IDE to an app running outside it (a container, another dev machine) |
 
 ```bash
 java -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5005 -jar app.jar
 ```
 
-Then create a "Remote JVM Debug" configuration pointing at port 5005. Never open this port where real data lives: anyone who can connect can run arbitrary code.
+Create a "Remote JVM Debug" configuration pointing at port 5005. Never open this port where real data lives: anyone who can connect can run arbitrary code.
 
 ::::deep[A diagnosis routine for when you don't know where to start]
+Conditional breakpoints save pressing Continue a hundred times in a loop; evaluate expression tests a hypothesis.
+
 1. **Reproduce**: write a test (or a `curl` command) that fails every time. You can't fix what you can't reproduce. All four lab bugs were caught by tests, not by clicking around.
 2. **Narrow down the layer**: the status code and log tell you where. A 401/403 before the controller is the filter chain; a 400 is binding/validation; a 500 with a JPA stack trace is the data layer.
 3. **One hypothesis, one change**: change one thing, rerun the test. Change three things at once and you won't know which one worked.
@@ -304,11 +319,12 @@ When asking an AI for help, give it exactly three things: the relevant code, the
 
 ## Remember
 
-- Read a stack trace from the last `Caused by` and find the line that belongs to your code.
-- Know three causes of "required a bean that could not be found".
-- Explain why `LazyInitializationException` happens and fix it without enabling open-in-view.
-- Tell 401 from 403 in a JWT API, and know why `@PreAuthorize` can return 500.
-- Use conditional breakpoints, exception breakpoints and remote debugging.
+- [ ] Read a stack trace from the last `Caused by`; find the line in your code.
+- [ ] Read the `APPLICATION FAILED TO START` block before anything else.
+- [ ] Three causes of "required a bean that could not be found".
+- [ ] Why `LazyInitializationException` happens; fix it without open-in-view.
+- [ ] 401 vs 403 in a JWT API; why `@PreAuthorize` can return 500.
+- [ ] Conditional breakpoints, exception breakpoints, remote debugging.
 
 ## Useful phrases for interviews
 

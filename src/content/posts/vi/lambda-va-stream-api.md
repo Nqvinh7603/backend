@@ -9,18 +9,18 @@ series: backend-fundamentals
 tags: [stream-api, lambda, functional-interface, collectors, optional, parallel-stream]
 ---
 
-Stream API xuất hiện trong gần như mọi service Java, và cũng là chỗ sinh ra nhiều bug khó thấy: `toMap` ném exception vì trùng key, `parallelStream` làm hỏng danh sách, `peek` không chạy. Đọc xong, bạn đọc được một pipeline như JVM chạy nó, chọn đúng collector, và biết khi nào vòng `for` tốt hơn. Phần cơ bản về lambda (`this`, effectively final, so với anonymous class) đã có ở [Nested class và lambda](/posts/nested-class-va-lambda), bài này không lặp lại.
+Stream API có trong gần như mọi service Java, và cũng sinh nhiều bug khó thấy: `toMap` ném exception vì trùng key, `parallelStream` làm hỏng danh sách, `peek` không chạy. Bài này giúp đọc pipeline như JVM chạy nó, chọn đúng collector, và biết khi nào vòng `for` tốt hơn. Phần cơ bản về lambda ở [Nested class và lambda](/posts/nested-class-va-lambda).
 
 :::summary
-- Functional interface = interface có đúng **một** abstract method; lambda và method reference chỉ là cách viết gọn một instance của nó.
-- Pipeline = nguồn → thao tác trung gian (lười, trả về stream) → **một** thao tác kết thúc (chạy cả pipeline). Không có thao tác kết thúc thì không có gì chạy.
-- Phần tử đi **từng cái một** qua cả chuỗi, nên `findFirst`, `anyMatch`, `limit` dừng sớm được (short-circuit).
-- `Stream.toList()` trả list **không sửa được**; `Collectors.toList()` hiện trả `ArrayList` nhưng không được đặc tả.
-- `toMap` gặp key trùng thì ném `IllegalStateException`; luôn cân nhắc tham số merge thứ ba.
-- Bẫy số 1: side effect trong lambda (ghi vào list ngoài, đếm bằng biến ngoài), đặc biệt với `parallel()`: mình đo 100.000 phần tử còn lại 21.630.
-- Boxing tốn thật: `Stream<Long>` + `reduce` chậm hơn `IntStream` khoảng 2,4 lần trong benchmark thô của mình.
+- Functional interface có đúng **một** abstract method; lambda và method reference là instance viết gọn.
+- Pipeline = nguồn → trung gian (lười) → **một** thao tác kết thúc; thiếu thao tác kết thúc thì không gì chạy.
+- Phần tử đi **từng cái một** qua chuỗi, nên `findFirst`, `anyMatch`, `limit` dừng sớm được.
+- `Stream.toList()` trả list **không sửa được**; `Collectors.toList()` không hứa kiểu.
+- `toMap` gặp key trùng ném `IllegalStateException`; cân nhắc tham số merge thứ ba.
+- Bẫy số 1: side effect trong lambda, nhất là với `parallel()`: 100.000 phần tử còn lại 21.630.
+- Boxing tốn thật: `Stream<Long>` + `reduce` chậm hơn `IntStream` khoảng 2,4 lần.
 
-**Hình dung:** stream như dây chuyền nhà máy: lắp xong băng chuyền (trung gian) chưa có gì chạy; bấm nút ở cuối (thao tác kết thúc) thì từng sản phẩm mới đi qua lần lượt các trạm.
+**Hình dung:** dây chuyền nhà máy: lắp băng chuyền (trung gian) chưa có gì chạy; bấm nút cuối (kết thúc) thì từng sản phẩm mới đi qua các trạm.
 :::
 
 **Sơ đồ tóm tắt:**
@@ -117,19 +117,15 @@ List<Integer> safe = IntStream.range(0, 100_000)
 
 ## 1. Functional interface: hợp đồng một method
 
-**Ý chính:** functional interface là interface có đúng một abstract method (có thể thêm `default` và `static` tuỳ ý). Bất kỳ lambda nào khớp chữ ký của method đó đều là một instance hợp lệ.
-
-`@FunctionalInterface` không bắt buộc nhưng nên ghi: compiler chặn ai đó thêm abstract method thứ hai. `java.util.function` có sẵn đủ cho hầu hết trường hợp:
+**Ý chính:** interface có đúng một abstract method (thêm `default`, `static` tuỳ ý); lambda nào khớp chữ ký đều là instance hợp lệ.
 
 | Interface | Chữ ký | Dùng khi |
 | --- | --- | --- |
 | `Function<T, R>` | `R apply(T)` | Biến đổi (`map`) |
-| `Predicate<T>` | `boolean test(T)` | Lọc (`filter`), có `and`, `or`, `negate`, `Predicate.not` |
-| `Consumer<T>` | `void accept(T)` | Làm gì đó với giá trị (`forEach`) |
-| `Supplier<T>` | `T get()` | Tạo giá trị lười (`orElseGet`, factory) |
-| `UnaryOperator<T>` / `BinaryOperator<T>` | `T apply(T)` / `T apply(T, T)` | Cùng kiểu vào ra; `reduce` dùng `BinaryOperator` |
-| `BiFunction<T, U, R>` | `R apply(T, U)` | Hai tham số, như hàm merge của `Map.merge` |
-| `IntFunction`, `ToLongFunction`, `IntPredicate`… | bản primitive | Tránh boxing (xem mục 6) |
+| `Predicate<T>` | `boolean test(T)` | Lọc (`filter`) |
+| `Consumer<T>` | `void accept(T)` | `forEach` |
+| `Supplier<T>` | `T get()` | Tạo giá trị lười (`orElseGet`) |
+| `BinaryOperator<T>` | `T apply(T, T)` | `reduce` |
 
 Tự định nghĩa khi tên nghiệp vụ dễ đọc hơn, hoặc cần ném checked exception:
 
@@ -145,13 +141,22 @@ PriceRule rule = PriceRule.percentOff(10).then(p -> p - 5);
 rule.apply(100);                                              // 85
 ```
 
+::::deep[Các interface khác trong java.util.function]
+`@FunctionalInterface` không bắt buộc nhưng nên ghi: compiler chặn ai đó thêm abstract method thứ hai. `java.util.function` có sẵn đủ cho hầu hết trường hợp.
+
+| Interface | Chữ ký | Dùng khi |
+| --- | --- | --- |
+| `Predicate<T>` | `boolean test(T)` | có `and`, `or`, `negate`, `Predicate.not` |
+| `Consumer<T>` | `void accept(T)` | Làm gì đó với giá trị |
+| `Supplier<T>` | `T get()` | factory |
+| `UnaryOperator<T>` / `BinaryOperator<T>` | `T apply(T)` / `T apply(T, T)` | Cùng kiểu vào ra; `reduce` dùng `BinaryOperator` |
+| `BiFunction<T, U, R>` | `R apply(T, U)` | Hai tham số, như hàm merge của `Map.merge` |
+| `IntFunction`, `ToLongFunction`, `IntPredicate`… | bản primitive | Tránh boxing (xem mục 6) |
+::::
+
 ## 2. Lambda và method reference
 
-**Ý chính:** lambda không phải anonymous class viết ngắn: `this` trỏ về class bao quanh, chỉ capture được biến cục bộ effectively final (bản sao giá trị). Khi lambda chỉ gọi một method có sẵn, method reference đọc rõ hơn.
-
-Chi tiết về `this` và capture ở [bài nested class và lambda](/posts/nested-class-va-lambda). Hệ quả cho stream: lambda nên là **hàm thuần** (pure function: kết quả chỉ phụ thuộc đầu vào, không đổi state bên ngoài).
-
-Bốn loại method reference:
+**Ý chính:** lambda trong stream nên là **hàm thuần** (kết quả chỉ phụ thuộc đầu vào, không đổi state ngoài); chỉ gọi một method có sẵn thì dùng method reference.
 
 | Loại | Ví dụ | Tương đương lambda |
 | --- | --- | --- |
@@ -161,14 +166,17 @@ Bốn loại method reference:
 | Constructor | `ArrayList::new` | `() -> new ArrayList<>()` |
 
 :::pitfall[Bound method reference đánh giá object ngay lúc tạo, lambda thì lúc gọi]{level=mid}
-`config.prefix()::concat` gọi `config.prefix()` **một lần** khi tạo reference; trả `null` là `NullPointerException` ngay dòng đó (mình đã chạy thử). Lambda `s -> config.prefix().concat(s)` gọi lại mỗi lần chạy. Hai cách khác nhau khi object nguồn có thể đổi hoặc `null`.
+`config.prefix()::concat` gọi `config.prefix()` **một lần** khi tạo; trả `null` là `NullPointerException` ngay dòng đó. Lambda `s -> config.prefix().concat(s)` gọi lại mỗi lần chạy.
 :::
+
+::::deep[this, capture và khi nào bound reference khác lambda]
+- Lambda không phải anonymous class viết ngắn: `this` trỏ về class bao quanh, chỉ capture được biến cục bộ effectively final (bản sao giá trị). Chi tiết ở [bài nested class và lambda](/posts/nested-class-va-lambda).
+- Mình đã chạy thử trường hợp `null` ở trên. Hai cách khác nhau khi object nguồn có thể đổi hoặc `null`.
+::::
 
 ## 3. Stream pipeline: nguồn, trung gian, kết thúc
 
-**Ý chính:** thao tác trung gian chỉ **mô tả** việc cần làm và trả về stream mới; thao tác kết thúc mới kéo dữ liệu qua. Mỗi phần tử đi dọc cả chuỗi trước khi phần tử sau bắt đầu, nên thao tác short-circuit dừng được sớm.
-
-Chạy thử với log trong từng bước:
+**Ý chính:** trung gian chỉ **mô tả** việc; thao tác kết thúc mới kéo dữ liệu qua, từng phần tử dọc cả chuỗi, nên short-circuit dừng được sớm.
 
 ```java
 Stream<String> s = Stream.of("a", "bb", "ccc", "dddd")
@@ -186,22 +194,27 @@ map bb
 first = BB
 ```
 
-`"ccc"` và `"dddd"` không bao giờ được đọc. Lười cho phép gộp các bước vào một lần duyệt, dừng sớm, và dùng nguồn vô hạn (`Stream.iterate`) miễn có `limit` hoặc `takeWhile`.
+`"ccc"` và `"dddd"` không bao giờ được đọc. Nhờ lười, dùng được nguồn vô hạn (`Stream.iterate`) miễn có `limit` hoặc `takeWhile`.
 
-| Nhóm | Ví dụ | Ghi chú |
-| --- | --- | --- |
-| Trung gian stateless | `filter`, `map`, `flatMap`, `peek` | Xử lý từng phần tử độc lập |
-| Trung gian stateful | `sorted`, `distinct`, `limit`, `skip` | Phải nhớ phần tử đã thấy; `sorted` đọc **hết** nguồn mới trả phần tử đầu |
-| Kết thúc short-circuit | `findFirst`, `findAny`, `anyMatch`, `allMatch`, `noneMatch` | Dừng khi đủ câu trả lời |
-| Kết thúc thường | `collect`, `reduce`, `count`, `forEach`, `toList` | Duyệt hết |
+| Nhóm | Ví dụ |
+| --- | --- |
+| Trung gian stateless | `filter`, `map`, `flatMap`, `peek` |
+| Trung gian stateful | `sorted`, `distinct`, `limit`, `skip`: `sorted` đọc **hết** nguồn |
+| Kết thúc short-circuit | `findFirst`, `findAny`, `anyMatch`, `allMatch`, `noneMatch` |
+| Kết thúc thường | `collect`, `reduce`, `count`, `forEach`, `toList` |
 
 :::pitfall[`sorted` hoặc `distinct` trên stream vô hạn treo chương trình]{level=mid}
-`Stream.iterate(1, x -> x + 1).sorted().limit(5)` không bao giờ xong: `sorted` phải đọc hết nguồn vô hạn. Đặt `limit` **trước**, hoặc dùng `Stream.iterate(seed, hasNext, next)` có điều kiện dừng.
+`Stream.iterate(1, x -> x + 1).sorted().limit(5)` không bao giờ xong. Đặt `limit` **trước**, hoặc dùng `Stream.iterate(seed, hasNext, next)` có điều kiện dừng.
 :::
+
+::::deep[Lười cho lợi gì và stateful nghĩa là gì]
+- Lười gộp các bước vào một lần duyệt và cho dừng sớm.
+- Stateless xử lý từng phần tử độc lập; stateful phải nhớ phần tử đã thấy, `sorted` đọc hết nguồn mới trả phần tử đầu. Short-circuit dừng khi đủ câu trả lời; kết thúc thường duyệt hết.
+::::
 
 ## 4. Các thao tác hay dùng
 
-**Ý chính:** `map` biến một phần tử thành một phần tử; `flatMap` biến một phần tử thành **một stream** rồi trải phẳng. `reduce` gộp về một giá trị bất biến; `collect` gộp vào một container (list, map, chuỗi).
+**Ý chính:** `map` một ra một; `flatMap` một ra **một stream** rồi trải phẳng; `reduce` gộp về một giá trị, `collect` gộp vào container.
 
 ```java
 record Order(String id, String customer, String status, long amount, List<String> skus) {}
@@ -217,11 +230,11 @@ orders.stream()
 long total = orders.stream().mapToLong(Order::amount).sum();      // 750, không boxing
 ```
 
-`reduce(identity, op)` cần `op` **kết hợp** (associative: `(a op b) op c == a op (b op c)`) và `identity` thật sự trung tính, nếu không bản parallel cho kết quả sai. Cộng, nhân, `max` là kết hợp; trừ thì không.
+`reduce(identity, op)` cần `op` **kết hợp** (`(a op b) op c == a op (b op c)`) và `identity` trung tính, nếu không bản parallel sai. Cộng, nhân, `max` kết hợp; trừ thì không.
 
 ### 4.1. Collectors: groupingBy, partitioningBy, toMap, joining
 
-**Ý chính:** `groupingBy` chia theo một key thành `Map<K, List<V>>`, và nhận thêm một "downstream collector" để gộp từng nhóm. `toMap` cho mỗi key đúng một giá trị, nên phải nói rõ làm gì khi key trùng.
+**Ý chính:** `groupingBy` chia theo key và nhận "downstream collector" gộp từng nhóm; `toMap` phải nói rõ làm gì khi key trùng.
 
 ```java
 // Doanh thu PAID theo khách, map có thứ tự
@@ -248,18 +261,25 @@ orders.stream().map(Order::id).collect(joining(", ", "[", "]"));   // [o1, o2, o
 Downstream collector hay dùng: `counting()`, `summingLong`, `mapping`, `filtering`, `maxBy`, `toSet()`, `collectingAndThen`.
 
 :::pitfall[`toMap` trùng key chỉ lỗi khi dữ liệu thật có trùng]{level=mid}
-Test với mỗi khách một đơn thì chạy tốt; production gặp khách có hai đơn là `IllegalStateException`. Mỗi lần viết `toMap`, hỏi: key có chắc duy nhất không? Nếu không, truyền hàm merge (`Math::max`, `Long::sum`) hoặc dùng `groupingBy`. `toMap` cũng ném `NullPointerException` nếu **value** là `null` (vì dùng `Map.merge`).
+Test mỗi khách một đơn thì chạy; production gặp khách hai đơn là `IllegalStateException`. Key không chắc duy nhất thì truyền hàm merge (`Math::max`, `Long::sum`) hoặc dùng `groupingBy`.
 :::
 
-:::tradeoff[`Stream.toList()` hay `Collectors.toList()`]{level=mid}
-- **`Stream.toList()`** (Java 16): ngắn, trả list không sửa được (`add` ném `UnsupportedOperationException`), **cho phép** phần tử `null`. Mặc định cho kết quả chỉ đọc.
-- **`Collectors.toList()`**: hiện trả `ArrayList` sửa được, nhưng Javadoc không hứa kiểu, độ mutable hay thread-safety. Muốn sửa được thì viết rõ `toCollection(ArrayList::new)`.
-- **`Collectors.toUnmodifiableList()`** (Java 10): không sửa được và **từ chối** `null` (ném `NullPointerException`).
-:::
+| Collector | Sửa được | `null` |
+| --- | --- | --- |
+| **`Stream.toList()`** (Java 16) | Không (`add` ném `UnsupportedOperationException`) | Cho phép |
+| **`Collectors.toList()`** | Hiện là `ArrayList`, nhưng không được hứa | Cho phép |
+| **`Collectors.toUnmodifiableList()`** (Java 10) | Không | Từ chối (`NullPointerException`) |
+
+::::deep[toMap với value null và chọn collector cho list]
+- `groupingBy` mặc định cho `Map<K, List<V>>`; `toMap` cho mỗi key đúng một giá trị.
+- `toMap` cũng ném `NullPointerException` nếu **value** là `null` (vì dùng `Map.merge`). Mỗi lần viết `toMap`, hỏi: key có chắc duy nhất không?
+- `Stream.toList()` ngắn, là mặc định cho kết quả chỉ đọc.
+- Javadoc của `Collectors.toList()` không hứa kiểu, độ mutable hay thread-safety. Muốn sửa được thì viết rõ `toCollection(ArrayList::new)`.
+::::
 
 ## 5. Optional dùng đúng cách
 
-**Ý chính:** `Optional` là kiểu **trả về** để nói "có thể không có kết quả". Không dùng làm field, tham số method hay phần tử collection, và không gọi `get()` khi chưa chắc có giá trị.
+**Ý chính:** `Optional` là kiểu **trả về** cho "có thể không có kết quả"; không làm field, tham số hay phần tử collection, không `get()` khi chưa chắc.
 
 ```java
 String customer = orders.stream()
@@ -268,32 +288,47 @@ String customer = orders.stream()
     .orElse("none");                                    // binh
 ```
 
-- `orElse(x)` **luôn** tính `x`, kể cả khi đã có giá trị; `orElseGet(() -> x)` chỉ tính khi rỗng. Mình chạy `Optional.of("cached").orElse(expensive())` và `expensive()` vẫn được gọi. Với giá trị tốn kém (query DB, tạo object lớn) dùng `orElseGet`.
-- Không có giá trị là lỗi nghiệp vụ thì `orElseThrow(() -> new OrderNotFoundException(id))`.
-- `isPresent()` + `get()` chỉ là `if (x != null)` dài hơn; dùng `map`, `filter`, `ifPresentOrElse`. Collection rỗng tốt hơn `Optional<List<T>>`.
+| Viết | Khi nào |
+| --- | --- |
+| `orElse(x)` | `x` rẻ: nó **luôn** được tính, kể cả khi đã có giá trị |
+| `orElseGet(() -> x)` | `x` tốn kém (query DB, object lớn): chỉ tính khi rỗng |
+| `orElseThrow(() -> new OrderNotFoundException(id))` | Thiếu là lỗi nghiệp vụ |
+| `map`, `filter`, `ifPresentOrElse` | Thay cho `isPresent()` + `get()` |
+
+::::deep[orElse đo thật và Optional trong entity]
+- Mình chạy `Optional.of("cached").orElse(expensive())` và `expensive()` vẫn được gọi.
+- `isPresent()` + `get()` chỉ là `if (x != null)` dài hơn. Collection rỗng tốt hơn `Optional<List<T>>`.
 
 :::til[Spring Data trả `Optional` từ `findById`, nhưng không nên đưa `Optional` vào JPA entity hay DTO]{level=junior}
 `Optional` không `Serializable` và được thiết kế cho kiểu trả về (theo Brian Goetz, người thiết kế API). Field `Optional` trong entity hay DTO làm JPA và Jackson khó xử lý; để field nullable, trả `Optional` từ getter nếu cần.
 :::
+::::
 
 ## 6. Primitive stream và cái giá của boxing
 
-**Ý chính:** `Stream<Integer>` chứa object `Integer`; mỗi phép tính có thể tạo object mới (boxing) và đọc qua con trỏ. `IntStream`, `LongStream`, `DoubleStream` làm việc trực tiếp trên primitive và có sẵn `sum`, `average`, `summaryStatistics`.
+**Ý chính:** `Stream<Integer>` chứa object, mỗi phép tính có thể boxing; `IntStream`, `LongStream`, `DoubleStream` chạy thẳng trên primitive.
 
-Mình đo tổng bình phương các số chẵn trên 10 triệu số, JDK 21, Apple M4 10 nhân, median của 15 lần sau 15 lần warm-up. **Đây là đo thô bằng `System.nanoTime`, không phải JMH**, chỉ để thấy bậc độ lớn:
+Tổng bình phương số chẵn trên 10 triệu số, JDK 21 (đo thô, không phải JMH):
 
 | Cách viết | Median (ms) |
 | --- | --- |
 | Vòng `for` trên `int[]` | ~21 |
 | `IntStream` trên `int[]` | ~30 |
-| Vòng `for` trên `List<Integer>` | ~28–34 |
-| `Stream<Integer>` + `mapToLong` + `sum` | ~28–32 |
 | `Stream<Integer>` → `map` ra `Long` + `reduce(0L, Long::sum)` | ~73 |
 | `IntStream` parallel (10 nhân) | ~6 |
 
-Vòng `for` nhanh hơn stream cỡ 1,5 lần ở vòng lặp cực nóng; chênh lớn nhất đến từ **boxing** (73 so với 30). Với vài trăm phần tử có I/O, khác biệt này không đáng kể so với một query DB. Chọn theo độ dễ đọc; dùng `mapToLong`/`IntStream` khi dữ liệu lớn.
+Chênh lớn nhất đến từ **boxing** (73 so với 30), không phải stream. Chọn theo độ dễ đọc; dùng `mapToLong`/`IntStream` khi dữ liệu lớn.
 
 ::::deep[Code benchmark và cách đọc kết quả cho đúng]
+Máy Apple M4 10 nhân, median của 15 lần sau 15 lần warm-up, đo bằng `System.nanoTime`, chỉ để thấy bậc độ lớn. Primitive stream có sẵn `sum`, `average`, `summaryStatistics`; boxing tạo object `Integer` mới và bắt đọc qua con trỏ.
+
+| Cách viết | Median (ms) |
+| --- | --- |
+| Vòng `for` trên `List<Integer>` | ~28–34 |
+| `Stream<Integer>` + `mapToLong` + `sum` | ~28–32 |
+
+Vòng `for` nhanh hơn stream cỡ 1,5 lần ở vòng lặp cực nóng. Với vài trăm phần tử có I/O, khác biệt này không đáng kể so với một query DB.
+
 ```java
 cases.put("IntStream over int[]",
     () -> Arrays.stream(arr).filter(x -> x % 2 == 0).asLongStream().map(x -> x * x).sum());
@@ -318,15 +353,15 @@ Vì sao "thô": các case chung một JVM nên JIT profile ảnh hưởng nhau, 
 
 ## 7. Parallel stream: khi nào không dùng
 
-**Ý chính:** `parallel()` chia nguồn thành nhiều phần, chạy trên `ForkJoinPool.commonPool()` (mặc định số luồng = số nhân - 1) rồi gộp lại. Chỉ lời khi dữ liệu lớn, việc mỗi phần tử tốn CPU, nguồn chia tốt, và không có side effect.
+**Ý chính:** `parallel()` chạy trên `ForkJoinPool.commonPool()` dùng chung cả JVM; chỉ lời khi dữ liệu lớn, tốn CPU, nguồn chia tốt, không side effect.
 
-Cùng phép tính trên **1.000** phần tử, mình đo tuần tự ~0,4 µs/lần, parallel ~16 µs/lần: chi phí chia việc lớn hơn chính công việc. Với 10 triệu phần tử thì ngược lại (~6 ms so với ~30 ms).
+1.000 phần tử: tuần tự ~0,4 µs/lần, parallel ~16 µs/lần. 10 triệu phần tử thì ngược lại (~6 ms so với ~30 ms).
 
-Không dùng parallel stream khi:
-
-- **Trong request handler của web server.** Mọi parallel stream trong JVM dùng chung `commonPool`; một request nặng chiếm hết pool làm các request khác chậm theo.
-- **Có I/O hoặc blocking** (gọi HTTP, query DB) trong lambda: thread của `commonPool` bị chặn, và số thread nhỏ. Việc I/O song song nên dùng executor riêng hoặc virtual thread ([ExecutorService và virtual thread](/posts/executorservice-va-virtual-thread)).
-- **Nguồn chia kém** (`LinkedList`, `Stream.iterate`) hoặc **cần thứ tự** (`forEachOrdered`, `limit` giữ thứ tự nhưng mất phần lớn lợi ích).
+| Không dùng khi | Vì sao |
+| --- | --- |
+| **Trong request handler** | Một request nặng chiếm hết `commonPool`, request khác chậm theo |
+| **Có I/O hoặc blocking** | Thread của pool bị chặn; dùng executor riêng hoặc virtual thread ([ExecutorService và virtual thread](/posts/executorservice-va-virtual-thread)) |
+| **Nguồn chia kém** hoặc **cần thứ tự** | `LinkedList`, `Stream.iterate`; `forEachOrdered`, `limit` mất phần lớn lợi ích |
 
 :::pitfall[Ghi vào collection bên ngoài từ lambda của parallel stream làm mất dữ liệu]{level=senior}
 ```java
@@ -335,25 +370,36 @@ IntStream.range(0, 100_000).parallel().forEach(unsafe::add);
 // lần chạy của mình: size = 21630, có lần khác ném ArrayIndexOutOfBoundsException
 List<Integer> safe = IntStream.range(0, 100_000).parallel().boxed().toList();   // 100000
 ```
-`ArrayList` không thread-safe, và không có cảnh báo nào. Cách đúng là để stream tự gộp (`toList`, `collect`), không phải `Collections.synchronizedList` (đúng nhưng mất lợi ích song song). Side effect ở stream tuần tự cũng sẽ hỏng khi ai đó thêm `.parallel()`. Liên quan: [race condition](/posts/race-condition-volatile-deadlock).
+`ArrayList` không thread-safe, và không có cảnh báo nào. Để stream tự gộp (`toList`, `collect`). Liên quan: [race condition](/posts/race-condition-volatile-deadlock).
 :::
+
+::::deep[Chi tiết parallel stream]
+- `commonPool` mặc định có số luồng = số nhân - 1. Parallel chia nguồn thành nhiều phần rồi gộp lại; với ít phần tử, chi phí chia việc lớn hơn chính công việc.
+- Số thread của `commonPool` nhỏ, nên gọi HTTP, query DB trong lambda rất tệ.
+- `Collections.synchronizedList` đúng nhưng mất lợi ích song song. Side effect ở stream tuần tự cũng sẽ hỏng khi ai đó thêm `.parallel()`.
+::::
 
 ## 8. Những bẫy khác hay gặp
 
-**Ý chính:** stream chỉ dùng được một lần, `peek` không đảm bảo chạy, và lambda không ném được checked exception. Cả ba đều biên dịch được và chỉ lộ ra lúc chạy hoặc làm code xấu đi.
+**Ý chính:** stream chỉ dùng được một lần, `peek` không đảm bảo chạy, lambda không ném được checked exception; cả ba đều biên dịch được.
 
-- **Dùng lại stream**: gọi thao tác kết thúc lần hai ném `IllegalStateException: stream has already been operated upon or closed`. Đừng lưu `Stream` vào field hay trả về để gọi nhiều lần; trả về collection, hoặc `Supplier<Stream<T>>` nếu thật sự cần.
-- **Thứ tự**: `groupingBy` mặc định trả `HashMap`, thứ tự không xác định; cần thứ tự thì truyền `TreeMap::new`.
+- **Dùng lại stream** ném `IllegalStateException: stream has already been operated upon or closed`: trả về collection, hoặc `Supplier<Stream<T>>`.
+- **Thứ tự**: `groupingBy` mặc định trả `HashMap`; cần thứ tự thì truyền `TreeMap::new`.
 
 :::pitfall[`peek` không phải chỗ đặt logic: có thể không chạy]{level=mid}
-`List.of(1, 2, 3).stream().peek(System.out::println).count()` in ra **không gì cả** trên JDK 21 và trả 3: từ Java 9, `count()` biết kích thước nguồn nên bỏ qua cả pipeline. Thêm `filter` thì `peek` lại chạy. Javadoc nói `peek` "chủ yếu để debug". Đừng dùng nó để ghi log nghiệp vụ, gửi event hay sửa object.
+`List.of(1, 2, 3).stream().peek(System.out::println).count()` in ra **không gì cả** trên JDK 21 và trả 3. Đừng dùng `peek` cho log nghiệp vụ, gửi event hay sửa object.
 :::
 
 :::pitfall[Checked exception trong lambda: đừng nuốt im lặng]{level=mid}
-`Function.apply` không khai báo `throws`, nên `map(Files::readString)` không biên dịch. Cách hay thấy là `catch` rồi `return null`, làm lỗi biến mất. Tốt hơn: bọc thành `UncheckedIOException` giữ nguyên cause, hoặc trả `Stream.empty()` qua `flatMap` nếu nghiệp vụ cho bỏ phần tử lỗi. Chi tiết về checked và unchecked ở [bài exception](/posts/exception-trong-java).
+`map(Files::readString)` không biên dịch. Đừng `catch` rồi `return null`; bọc thành `UncheckedIOException` giữ cause.
 :::
 
 ::::deep[Helper bọc checked exception và lọc phần tử lỗi bằng flatMap]
+- Đừng lưu `Stream` vào field hay trả về để gọi nhiều lần.
+- `peek`: từ Java 9, `count()` biết kích thước nguồn nên bỏ qua cả pipeline; thêm `filter` thì `peek` lại chạy. Javadoc nói `peek` "chủ yếu để debug".
+- `Function.apply` không khai báo `throws`. Nếu nghiệp vụ cho bỏ phần tử lỗi, trả `Stream.empty()` qua `flatMap`.
+- Chi tiết về checked và unchecked ở [bài exception](/posts/exception-trong-java).
+
 ```java
 @FunctionalInterface
 interface ThrowingFunction<T, R> {
@@ -381,10 +427,13 @@ Bỏ qua phần tử lỗi chỉ hợp lý khi nghiệp vụ cho phép (dữ li�
 ::::
 
 :::tradeoff[Stream hay vòng `for`]{level=mid}
-- **Stream**: biến đổi và gộp dữ liệu (lọc, nhóm, đếm, nối chuỗi) đọc như mô tả kết quả; ít biến tạm; đổi sang song song dễ.
-- **Vòng `for`**: cần `break`/`continue` phức tạp, thoát sớm theo nhiều điều kiện, ném checked exception, sửa nhiều biến cùng lúc, hoặc vòng lặp cực nóng trên mảng primitive.
-- Tiêu chí là người review đọc hiểu trong vài giây, không phải số dòng.
+- **Stream**: lọc, nhóm, đếm, nối chuỗi; đọc như mô tả kết quả, đổi sang song song dễ.
+- **Vòng `for`**: thoát sớm nhiều điều kiện, checked exception, sửa nhiều biến, vòng cực nóng trên mảng primitive.
 :::
+
+::::deep[Tiêu chí chọn]
+Stream cho ít biến tạm. Vòng `for` hợp khi cần `break`/`continue` phức tạp. Tiêu chí là người review đọc hiểu trong vài giây, không phải số dòng.
+::::
 
 ## Bài tập
 
@@ -435,11 +484,12 @@ List<String> top3 = lines.stream()
 
 ## Ghi nhớ
 
-- Giải thích được vì sao pipeline không có thao tác kết thúc thì không chạy, và vì sao `findFirst` không đọc hết nguồn.
-- Phân biệt được `map` và `flatMap`, stateless và stateful, `toList()` và `Collectors.toList()`.
-- Viết được `groupingBy` có downstream collector, và `toMap` có hàm merge cùng lý do cần nó.
-- Biết khi nào `parallel()` làm chậm hoặc làm sai, và vì sao không dùng trong request handler.
-- Kể được ít nhất bốn bẫy: side effect, `peek`, dùng lại stream, `orElse` tính sớm, checked exception.
+- [ ] Pipeline thiếu thao tác kết thúc thì không chạy; `findFirst` không đọc hết nguồn.
+- [ ] Phân biệt `map`/`flatMap`, stateless/stateful, `toList()`/`Collectors.toList()`.
+- [ ] Viết `groupingBy` có downstream collector, `toMap` có hàm merge.
+- [ ] Boxing là chi phí chính; dùng `IntStream`/`mapToLong` khi dữ liệu lớn.
+- [ ] Biết khi nào `parallel()` chậm hoặc sai; không dùng trong request handler.
+- [ ] Kể được các bẫy: side effect, `peek`, dùng lại stream, `orElse` tính sớm, checked exception.
 
 ## Từ vựng tiếng Anh
 

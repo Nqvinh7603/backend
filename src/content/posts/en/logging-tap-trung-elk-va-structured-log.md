@@ -9,18 +9,18 @@ series: backend-advanced
 tags: [logging, elk, structured-logging, mdc, observability]
 ---
 
-During an incident, logs are the first thing people open, and usually when they discover the logs lack context, are too noisy, or are scattered across 30 pods. This post covers writing logs machines can read, linking them to traces, not leaking sensitive data, and collecting them in one place. Tracing and context propagation are in the post on [distributed tracing with OpenTelemetry](/en/posts/distributed-tracing-opentelemetry).
+During an incident, logs are the first thing people open, and usually when they find them lacking context, too noisy, or scattered across 30 pods. This post covers logs machines can read, linked to traces, without leaking sensitive data, collected in one place. Tracing and context propagation are in the post on [distributed tracing with OpenTelemetry](/en/posts/distributed-tracing-opentelemetry).
 
 :::summary
-- Levels mean something: ERROR needs a human, WARN is unusual but handled, INFO is a business event, DEBUG is only on while investigating.
-- Write **structured JSON logs** with fixed fields (`traceId`, `orderId`, `userId`) so you can filter and count, instead of grepping prose.
+- Levels mean something: ERROR needs a human, WARN is unusual but handled, INFO is a business event, DEBUG is for investigating.
+- Write **structured JSON logs** with fixed fields (`traceId`, `orderId`, `userId`) to filter and count instead of grepping.
 - Log each error **once**, where it's handled; don't "log and rethrow" at every layer.
-- MDC puts `traceId` on every log line of a request, but it's a ThreadLocal: across thread pools you must carry it yourself.
-- Never log passwords, tokens, full card numbers, OTPs; mask in the application, don't rely on the pipeline.
-- The app writes to stdout; a node agent (Fluent Bit, Filebeat, OTel Collector) ships to Elasticsearch/OpenSearch or Loki.
-- #1 trap: DEBUG logging every request in production. A few dozen pods make terabytes a day, and the log cluster dies before the app does.
+- MDC puts `traceId` on every line of a request, but it's a ThreadLocal: across thread pools you carry it yourself.
+- Never log passwords, tokens, full card numbers, OTPs; mask in the application.
+- The app writes to stdout; an agent (Fluent Bit, Filebeat, OTel Collector) ships to Elasticsearch/OpenSearch or Loki.
+- #1 trap: DEBUG on every request in production: a few dozen pods make terabytes a day, and the log cluster dies before the app.
 
-**Picture it:** logs are an aircraft's black box: they must record enough to reconstruct what happened, but not every noise in the cabin, and they must be somewhere you can find them after the crash.
+**Picture it:** logs are an aircraft's black box: record enough to reconstruct what happened, not every noise in the cabin, and keep it somewhere you can find after the crash.
 :::
 
 **At a glance:**
@@ -105,41 +105,52 @@ flowchart TD
 
 ## 1. Logs, metrics, traces: what logs are for
 
-**Key idea:** metrics answer "is something wrong, how badly", traces answer "which hop is slow or failing", logs answer "exactly what happened to this request". Logs are the most expensive of the three, so only log what helps reconstruct events.
+**Key idea:** metrics answer "is something wrong", traces "which hop is slow", logs "what happened to this request"; logs cost the most, so only log what helps reconstruct events.
 
-- Count errors and measure latency with metrics (cheap, pre-aggregated), not by counting log lines.
-- A good log line has **context**: entity ids, the outcome, the reason. `Payment failed` is useless; `payment failed orderId=98765 provider=vnpay code=24 reason=user_cancelled` is usable.
+A good line has **context**: `Payment failed` is useless; `payment failed orderId=98765 provider=vnpay code=24 reason=user_cancelled` is usable. Count errors and measure latency with metrics, not by counting log lines.
+
+::::deep[Metrics and audit logs]
+- Metrics are cheap and pre-aggregated; they also answer "how badly". Traces answer which hop is slow or failing.
+- Context means entity ids, the outcome, the reason.
 - Logs are also evidence: audit logs (who did what, when) have retention requirements and must not be altered, so keep them apart from application logs.
+::::
 
 ## 2. Log levels and what to log
 
-**Key idea:** choose the level by asking "who needs to read this line, and when". ERROR should be able to wake the on-call engineer, so don't use it for user input mistakes.
+**Key idea:** choose the level by asking "who needs to read this line, and when"; ERROR should be able to wake the on-call engineer.
 
 | Level | When | Example |
 | --- | --- | --- |
-| ERROR | the system can't do what it must, a human should look | DB unreachable after retries, outbox stuck, unexpected `500` |
-| WARN | unusual but handled, or trouble coming | retry #2 succeeded, pool nearly exhausted, falling back to a default because config is missing |
-| INFO | business and lifecycle events | order created, payment succeeded, app started with profile `prod` |
-| DEBUG | detail for investigation, off by default | parameters of an outbound call, branches in logic |
-| TRACE | extremely detailed, mostly inside libraries | every byte sent |
+| ERROR | can't do its job, a human should look | DB gone after retries, `500` |
+| WARN | unusual, already handled | retry #2 succeeded, pool nearly exhausted |
+| INFO | business and lifecycle events | payment succeeded |
+| DEBUG | investigation, off by default | parameters of an outbound call |
+| TRACE | extremely detailed, mostly in libraries | every byte sent |
 
-- Validation errors, `404`, wrong passwords are normal client behaviour: INFO or not logged at all (you have metrics), not ERROR.
-- Log each exception **once** with its stack trace, at the layer that decides how to handle it (usually a `@RestControllerAdvice` or the consumer loop). Lower layers add context and rethrow.
-- Use parameters, not concatenation: `log.info("Order {} paid", orderId)` doesn't build the string when the level is off.
-- Change levels at runtime without a deploy: `POST /actuator/loggers/com.shop.payment` with `{"configuredLevel":"DEBUG"}`, and remember to set it back; that endpoint and how to lock it down are covered in [Spring Boot Actuator and production monitoring](/en/posts/spring-boot-actuator-va-giam-sat-production).
+Validation errors, `404`, wrong passwords are normal client behaviour: INFO or not logged, not ERROR. Use parameters, `log.info("Order {} paid", orderId)`, not concatenation.
 
 :::pitfall[Logging and rethrowing at every layer]{level=mid}
-The repository logs and rethrows, the service logs and rethrows, the controller advice logs again: one error becomes three identical stack traces, error counts triple, and readers can't tell where it started. Rule: either handle it (and log), or rethrow (optionally wrapping with context), never both.
+Repository, service and controller advice all log: one error becomes three stack traces and error counts triple. Either handle it (and log), or rethrow (optionally wrapping with context), never both.
 :::
+
+::::deep[Where to log exceptions, and changing levels at runtime]
+- Full examples per level. ERROR: DB unreachable after retries, outbox stuck, unexpected errors. WARN: or trouble coming; falling back to a default because config is missing. INFO: order created, app started with profile `prod`. DEBUG: branches in logic.
+- Client errors already show up in metrics. Log each exception **once** with its stack trace, at the layer that decides how to handle it (usually a `@RestControllerAdvice` or the consumer loop). Lower layers add context and rethrow.
+- Parameters avoid building the string when the level is off.
+- Log-and-rethrow also leaves readers unable to tell where it started.
+- Change levels at runtime without a deploy: `POST /actuator/loggers/com.shop.payment` with `{"configuredLevel":"DEBUG"}`, and remember to set it back; that endpoint and how to lock it down are covered in [Spring Boot Actuator and production monitoring](/en/posts/spring-boot-actuator-va-giam-sat-production).
+::::
 
 ## 3. Structured logs: JSON instead of prose
 
-**Key idea:** JSON logs with fixed field names let you filter `orderId:98765`, count by `errorCode` and join with traces via `traceId`, without writing a regex for every sentence shape.
+**Key idea:** JSON with fixed field names lets you filter `orderId:98765`, count by `errorCode` and join traces via `traceId`, no regex needed.
 
-- Spring Boot 3.4 and later has it built in: `logging.structured.format.console=ecs` (or `logstash`, `gelf`). Older versions use `logstash-logback-encoder`.
-- Fields on every line: time (UTC, ISO-8601), level, logger, message, `service.name`, environment, `traceId`, `spanId`. Business fields per event.
-- SLF4J 2 has a fluent API for structured fields: `log.atInfo().addKeyValue("orderId", id).addKeyValue("amount", amount).log("order paid")`.
-- Keep field names consistent company-wide (ECS or OpenTelemetry semantic conventions), otherwise each service has its own `user_id`, `userId`, `uid` and nothing can be queried together.
+| Task | How |
+| --- | --- |
+| Turn it on | Spring Boot 3.4+: `logging.structured.format.console=ecs` (or `logstash`, `gelf`); older: `logstash-logback-encoder` |
+| Fields on every line | time (UTC, ISO-8601), level, logger, message, `service.name`, environment, `traceId`, `spanId` |
+| Business fields | SLF4J 2: `log.atInfo().addKeyValue("orderId", id).addKeyValue("amount", amount).log("order paid")` |
+| Consistent names | Follow ECS or OpenTelemetry semantic conventions |
 
 ::::deep[Structured log configuration and a sample line]
 ```properties
@@ -176,18 +187,24 @@ One line on stdout (wrapped for readability):
 ```
 
 Locally, keep the text format for human eyes: enable the structured format only in the `prod` profile or via an environment variable.
+
+Business fields are added per event. Without shared names each service has its own `user_id`, `userId`, `uid` and nothing can be queried together.
 ::::
 
 ## 4. MDC and correlation ids
 
-**Key idea:** MDC (Mapped Diagnostic Context) is a map tied to the current thread; the logger adds its values to every log line. Micrometer Tracing or OpenTelemetry already put `traceId` and `spanId` there; add `userId` or `tenantId` if you need them.
+**Key idea:** MDC (Mapped Diagnostic Context) is a map tied to the current thread that the logger adds to every line; Micrometer Tracing or OpenTelemetry already set `traceId` and `spanId`.
 
-- On the way in, a filter reads or creates the trace id (the `traceparent` header) and puts it in MDC; when the request ends you must `MDC.clear()`, or the next request on that pooled thread carries the old id.
-- MDC is a **ThreadLocal**: handing work to `@Async`, `CompletableFuture` or your own executor loses it. Use a `TaskDecorator` that copies MDC, or the context-propagation library (Spring Boot does this for executors it manages when tracing is on).
-- Across Kafka: put the trace id in a message header; the consumer reads it and puts it back into MDC.
-- Return the `traceId` in error responses (`ProblemDetail`) so users can report a reference.
+| Situation | What to do |
+| --- | --- |
+| Request comes in | A filter reads or creates the trace id (`traceparent` header) into MDC; `MDC.clear()` when done |
+| `@Async`, `CompletableFuture`, your own executor | MDC is a **ThreadLocal**, so it's lost: use a `TaskDecorator` or context-propagation |
+| Across Kafka | Trace id in a message header; the consumer puts it back into MDC |
+| Error responses | Return the `traceId` in `ProblemDetail` so users can report a reference |
 
 ::::deep[A TaskDecorator that copies MDC to another thread]
+Add `userId` or `tenantId` yourself if needed. Forget `MDC.clear()` and the next request on that pooled thread carries the old id. Spring Boot does context-propagation for executors it manages when tracing is on.
+
 ```java
 @Bean
 ThreadPoolTaskExecutor reportExecutor() {
@@ -214,35 +231,46 @@ Virtual threads are threads too, and MDC is still their ThreadLocal: creating a 
 
 ## 5. Logging requests/responses and sensitive data
 
-**Key idea:** logging metadata for every request (method, path, status, duration, traceId) covers most needs; log bodies only when needed, size-capped, and always masked before they're written.
+**Key idea:** metadata per request (method, path, status, duration, traceId) covers most needs; log bodies only when needed, size-capped, and always masked first.
 
-- One access-log line per request: Tomcat access log, the gateway/Ingress log, or a `OncePerRequestFilter` writing `method path status durationMs`.
-- Bodies: wrap with `ContentCachingRequestWrapper`/`ContentCachingResponseWrapper` so they can be re-read, cap at a few KB, skip file uploads and the login and payment endpoints.
-- Never log: passwords, access/refresh tokens, `Authorization` and `Cookie` headers, OTPs, full card numbers and CVV (PCI DSS forbids storing CVV), national id numbers. Emails and phone numbers: partially masked if you really need them.
-- Mask in the application (a Logback encoder/converter, or a mask function when building the message), not in Logstash: once data leaves the process it's already in a file on the node and in a Kafka buffer.
-- Logs are personal data under data-protection law: they have a retention period, access rules and deletion rights.
+- One access-log line per request: Tomcat, the gateway/Ingress, or a `OncePerRequestFilter` writing `method path status durationMs`.
+- Never log: passwords, access/refresh tokens, `Authorization`, `Cookie`, OTPs, full card numbers, CVV, national id numbers.
+- Mask in the application, not in Logstash: once data leaves the process it's already in a file on the node and in a Kafka buffer.
 
 :::pitfall[An entity's `toString()` dumps everything into the log]{level=senior}
-`log.info("Updated {}", user)` with Lombok's `@Data` prints every field: password hash, phone number, address. Worse with lazy JPA relations: `toString()` triggers queries, or recurses forever across a two-way relation. Log the id and a few chosen fields, exclude sensitive fields from `toString()` (`@ToString.Exclude`), and never log a whole request DTO that contains a password.
+`log.info("Updated {}", user)` with Lombok's `@Data` prints every field: password hash, phone number, address; with lazy JPA relations it also triggers queries or recurses forever. Log the id and a few chosen fields, and use `@ToString.Exclude`.
 :::
+
+::::deep[Logging bodies, PII and retention]
+- Bodies: wrap with `ContentCachingRequestWrapper`/`ContentCachingResponseWrapper` so they can be re-read, cap at a few KB, skip file uploads and the login and payment endpoints.
+- PCI DSS forbids storing CVV. Emails and phone numbers: partially masked if you really need them.
+- Mask with a Logback encoder/converter, or a mask function when building the message.
+- Logs are personal data under data-protection law: they have a retention period, access rules and deletion rights.
+- `toString()` recurses forever across a two-way relation. Never log a whole request DTO that contains a password.
+::::
 
 ## 6. A centralized log pipeline
 
-**Key idea:** the application only writes to stdout; the platform collects, parses, stores and indexes. The app then doesn't depend on the logging system, and logs survive after the pod is deleted.
+**Key idea:** the application only writes to stdout; the platform collects, stores and searches. The app doesn't depend on the logging system, and logs survive the pod.
 
-1. **Write**: the container writes stdout/stderr; the runtime stores it as files on the node (`/var/log/pods/...`), with rotation.
-2. **Collect**: an agent running as a DaemonSet (Fluent Bit, Filebeat, Vector, OTel Collector) tails the files, adds Kubernetes metadata (namespace, pod, labels) and ships them. The agent should buffer on disk so nothing is lost when the destination is briefly down.
-3. **Buffer (optional)**: Kafka between the agent and storage, for high volume or a storage tier that often falls behind.
-4. **Process**: Logstash or an Elasticsearch ingest pipeline: parse non-JSON lines, rename fields, drop junk.
-5. **Store and search**: Elasticsearch/OpenSearch with daily indices (data streams) and an ILM lifecycle: hot for a few days, warm, then delete; Kibana for search, dashboards and alerts.
+| Step | What happens |
+| --- | --- |
+| 1. **Write** | The container writes stdout/stderr; the runtime stores files on the node (`/var/log/pods/...`), with rotation |
+| 2. **Collect** | A DaemonSet agent (Fluent Bit, Filebeat, Vector, OTel Collector) adds Kubernetes metadata, buffers on disk |
+| 3. **Buffer** (optional) | Kafka, for high volume or storage that often falls behind |
+| 4. **Process** | Logstash or an ingest pipeline: parse, rename fields, drop junk |
+| 5. **Store and search** | Elasticsearch/OpenSearch, daily indices, ILM; Kibana |
 
 :::tradeoff[Elasticsearch/OpenSearch or Loki]{level=senior}
-- **Elasticsearch/OpenSearch**: full-text indexes every field, any-word search is fast, strong aggregations. Expensive: indexing typically makes storage about the size of the raw logs or bigger, needs RAM and cluster operations (shards, mappings, ILM). Uncontrolled dynamic fields cause "mapping explosion".
-- **Loki**: indexes only **labels** (service, namespace, level); content is compressed into chunks on object storage (S3). Much cheaper, light to operate, pairs with Grafana. Searching content means scanning chunks, slow over wide time ranges; high-cardinality labels (userId, traceId) break it, so they must stay in the content.
-- In practice: Loki for high-volume operational logs, Elasticsearch when you need complex search or security analytics; cloud services (CloudWatch, Cloud Logging) when you don't want to run it yourself.
+- **Elasticsearch/OpenSearch**: full-text indexes every field, fast search, strong aggregations; expensive in disk, RAM and operations.
+- **Loki**: indexes only **labels** (service, namespace, level), content compressed on object storage (S3); cheap, light, pairs with Grafana, but content search scans chunks.
+- In practice: Loki for high-volume operational logs, Elasticsearch for complex search or security analytics; cloud (CloudWatch, Cloud Logging) if you don't want to run it.
 :::
 
 ::::deep[What breaks when you run a log cluster]
+- Kubernetes metadata means namespace, pod, labels. The disk buffer keeps logs when the destination is briefly down. Processing also parses non-JSON lines. Daily indices are data streams; the ILM lifecycle is hot for a few days, warm, then delete; Kibana for search, dashboards and alerts.
+- Elasticsearch: indexing typically makes storage about the size of the raw logs or bigger, and needs cluster operations (shards, mappings, ILM). Uncontrolled dynamic fields cause "mapping explosion".
+- Loki: content search is slow over wide time ranges; high-cardinality labels (userId, traceId) break it, so they must stay in the content.
 - **Backpressure**: Elasticsearch slows down, the agent's buffer fills and it starts dropping logs; worse, an app logging synchronously over the network stalls with it. That's why the app only writes to stdout or a local file.
 - **Logback `AsyncAppender`**: the queue holds 256 events by default; with less than 20% free it drops TRACE/DEBUG/INFO and keeps only WARN/ERROR; `neverBlock=false` (the default) means a full queue blocks business threads. Choose deliberately: lose logs or slow requests.
 - **Multi-line entries**: a Java stack trace gets split into a dozen records by the agent if it isn't JSON. JSON logs fix this at the root (the stack trace lives in one field).
@@ -339,11 +367,12 @@ A regex is the last safety net, not the main defence: the main defence is never 
 
 ## Remember
 
-- Can you tell ERROR, WARN and INFO apart by asking "who needs to read it, and when"?
-- Can you explain why an exception is logged once, and at which layer?
-- Do you know MDC is a ThreadLocal, and how to keep `traceId` across thread pools and Kafka?
-- Can you list what must never be logged, and why masking belongs in the application?
-- Can you draw stdout → agent → (Kafka) → Elasticsearch/Loki and state the Elasticsearch vs Loki trade-off?
+- [ ] Tell ERROR, WARN and INFO apart by asking "who needs to read it, and when".
+- [ ] Log an exception once, at the layer that handles it.
+- [ ] Log JSON with consistent field names, including `traceId`.
+- [ ] MDC is a ThreadLocal; keep `traceId` across thread pools and Kafka.
+- [ ] What must never be logged, and why masking belongs in the application.
+- [ ] Draw stdout → agent → (Kafka) → Elasticsearch/Loki; the Elasticsearch vs Loki trade-off.
 
 ## Useful phrases for interviews
 

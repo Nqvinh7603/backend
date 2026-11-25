@@ -9,18 +9,18 @@ series: backend-advanced
 tags: [kubernetes, pod, service, hpa, configmap, debugging]
 ---
 
-Backend developers don't need to run the cluster, but they do need to read manifests, know how a request gets from the Internet to a pod, and debug their own pod when it won't run. This post covers that core. Deploying without dropping requests (probes, rolling updates, PodDisruptionBudgets) is in the post on [deployment strategies](/en/posts/chien-luoc-deploy-rolling-blue-green-canary).
+Backend developers don't need to run the cluster, but they do need to read manifests, know how a request gets from the Internet to a pod, and debug their own pod when it won't run. Deploying without dropping requests is in the post on [deployment strategies](/en/posts/chien-luoc-deploy-rolling-blue-green-canary).
 
 :::summary
-- Kubernetes runs on **desired state**: you declare YAML, and controllers keep comparing it with reality and fixing the difference (a dead pod gets replaced).
-- The control plane (API server, etcd, scheduler, controller manager) decides; each node runs a kubelet for containers and kube-proxy for Service networking.
-- A Pod is the smallest unit, with its own IP, but **temporary**; a Deployment keeps the pod count, a Service gives a stable address pointing at **ready** pods.
-- Getting out of the cluster: a `LoadBalancer` per service, or an Ingress/Gateway API as one entry point routing by host and path.
-- `requests` drive scheduling and are the HPA's baseline, `limits` are the ceiling: exceed memory and you're OOMKilled (exit 137), exceed CPU and you're throttled.
-- A Secret is only base64, not encryption. Environment variables from a ConfigMap don't update when the ConfigMap changes.
-- #1 debugging trap: only looking at `kubectl get pods`. The answer is usually in `kubectl describe` (Events) and `kubectl logs --previous`.
+- Kubernetes runs on **desired state**: you declare YAML, controllers keep fixing reality to match.
+- The control plane (API server, etcd, scheduler, controller manager) decides; nodes run kubelet and kube-proxy.
+- A Pod's IP is **temporary**; a Deployment keeps the pod count, a Service gives a stable address to **ready** pods.
+- Getting out: a `LoadBalancer` per service, or Ingress/Gateway API routing by host and path.
+- `requests` drive scheduling and the HPA; exceed memory `limits` and you're OOMKilled (exit 137), exceed CPU and you're throttled.
+- A Secret is only base64; env vars from a ConfigMap don't update on change.
+- #1 debugging trap: only looking at `kubectl get pods`; the answer is in `kubectl describe` (Events) and `kubectl logs --previous`.
 
-**Picture it:** Kubernetes is like a thermostat: you set 25 degrees (desired state) and it measures and switches on and off until the room is 25, rather than you saying "run for another ten minutes".
+**Picture it:** a thermostat set to 25 degrees measures and switches on and off until the room is 25; you don't say "run for another ten minutes".
 :::
 
 **At a glance:**
@@ -111,11 +111,7 @@ Go in order: `get` → `describe` (read the **Events**) → `logs --previous` �
 
 ## 1. What Kubernetes solves
 
-**Key idea:** Docker runs containers on one machine; Kubernetes operates many containers across many machines: replacing dead containers, spreading load, rolling out updates, delivering configuration and scaling the number of copies.
-
-- **Imperative** (commands): `kubectl run`, `kubectl scale` — handy for trying things, but nobody knows which command produced the cluster's current state.
-- **Declarative**: YAML in Git, applied with `kubectl apply -f` or synced by GitOps (Argo CD, Flux). This is the production way.
-- **Reconcile loop**: each controller reads the desired state from the API server, looks at the real state, takes one step closer, and repeats. No "command" gets lost: a node dying at midnight means the controller sees missing pods and creates replacements.
+**Key idea:** Docker runs containers on one machine; Kubernetes operates many containers across many machines and keeps pulling reality back to what you declared.
 
 | Docker/Compose on one machine | Kubernetes |
 | --- | --- |
@@ -124,61 +120,86 @@ Go in order: `get` → `describe` (read the **Events**) → `logs --previous` �
 | Call each other by Compose service name | Service + internal DNS, only to ready pods |
 | Update: stop, then start | Rolling update, rollback by revision |
 
+Production is **declarative**: YAML in Git, `kubectl apply -f` or GitOps (Argo CD, Flux); controllers run a **reconcile loop** to pull reality towards the desired state.
+
+::::deep[Imperative commands and the reconcile loop]
+- **Imperative** (commands): `kubectl run`, `kubectl scale`: handy for trying things, but nobody knows which command produced the cluster's current state.
+- Kubernetes also spreads load, rolls out updates, delivers configuration and scales the number of copies.
+- No "command" gets lost: a node dying at midnight means the controller sees missing pods and creates replacements. The desired state lives in the API server.
+::::
+
 ## 2. Architecture: who does what
 
-**Key idea:** everything goes through the API server and is stored in etcd; the other components just "watch" the API server and react. Nodes do the heavy lifting: pull images, run containers, report status.
+**Key idea:** everything goes through the API server and is stored in etcd; the other components just watch the API server and react.
 
 | Component | Where | Job |
 | --- | --- | --- |
-| kube-apiserver | control plane | the only door to read/write state, authentication, authorization (RBAC) |
-| etcd | control plane | a Raft-replicated key-value store holding the whole cluster state |
-| kube-scheduler | control plane | picks a node for unscheduled pods, based on requests, affinity, taints |
-| kube-controller-manager | control plane | runs the controllers: Deployment, ReplicaSet, Node, Job... |
-| kubelet | every node | takes assigned pods, calls the container runtime (containerd), runs probes, reports status |
-| kube-proxy | every node | programs iptables/IPVS/nftables rules so a Service IP reaches pods |
+| kube-apiserver | control plane | The only door to read/write, RBAC |
+| etcd | control plane | Holds the whole state (Raft) |
+| kube-scheduler | control plane | Picks a node for each pod |
+| kube-controller-manager | control plane | Runs the controllers |
+| kubelet | every node | Runs containers, probes, reports status |
+| kube-proxy | every node | Network rules so a Service IP reaches pods |
 
-The path of `kubectl apply -f deployment.yaml`:
+`kubectl apply -f deployment.yaml` → stored in etcd → controllers create Pods → the scheduler assigns nodes → the kubelet runs containers.
 
-1. The API server validates and stores the Deployment in etcd.
-2. The Deployment controller creates a ReplicaSet; the ReplicaSet controller creates the Pods (no node yet).
-3. The scheduler assigns each Pod to a node with enough room for its `requests`.
-4. The kubelet on that node pulls the image, creates containers, runs probes; once the pod is ready it joins the Service's endpoints.
+::::deep[Each component in detail, and the path of an apply]
+- kube-apiserver also handles authentication and authorization (RBAC). etcd is a Raft-replicated key-value store. Nodes do the heavy lifting: pull images, run containers, report status.
+- kube-scheduler picks a node for unscheduled pods, based on requests, affinity, taints.
+- kube-controller-manager runs the controllers: Deployment, ReplicaSet, Node, Job...
+- The kubelet takes assigned pods and calls the container runtime (containerd). kube-proxy programs iptables/IPVS/nftables rules.
+
+| Step | Who | What |
+| --- | --- | --- |
+| 1 | API server | Validates and stores the Deployment in etcd |
+| 2 | Controllers | The Deployment creates a ReplicaSet; the ReplicaSet creates the Pods (no node yet) |
+| 3 | Scheduler | Assigns each Pod to a node with room for its `requests` |
+| 4 | kubelet | Pulls the image, creates containers, runs probes; once ready the pod joins the Service's endpoints |
+::::
 
 ## 3. Workloads: Pods, Deployments and the rest
 
-**Key idea:** you almost never create Pods directly. Stateless services use a Deployment; per-replica identity and disks need a StatefulSet; run-to-completion work uses a Job/CronJob.
+**Key idea:** you almost never create Pods directly; pick the workload by whether pods hold state or run to completion.
 
-- **Pod**: one or a few containers sharing an IP, ports and volumes. Pods don't "come back": deleted or on a dead node, you get a **new** Pod with a new IP, so never store a pod's IP.
-- Several containers in a Pod only when they're tightly coupled (a sidecar proxy, a log shipper). One Deployment per service; never put two services in one Pod.
-- A **ReplicaSet** keeps exactly N pods; a **Deployment** manages ReplicaSets for rolling updates and rollback (`kubectl rollout undo`).
+A **Pod** is one or a few containers sharing an IP, ports and volumes. Pods don't "come back": you get a **new** Pod with a new IP, so never store a pod's IP.
 
 | Kind | Used for | Traits |
 | --- | --- | --- |
-| Deployment | APIs, stateless workers | interchangeable pods, random names |
-| StatefulSet | Kafka, databases, ZooKeeper | fixed names `kafka-0`, `kafka-1`, one PersistentVolumeClaim per pod, ordered startup |
-| DaemonSet | log agents, monitoring agents | exactly one pod per node |
-| Job / CronJob | migrations, batch, scheduled jobs | runs to completion; CronJob has `concurrencyPolicy: Forbid` against overlap |
+| Deployment | APIs, stateless workers | interchangeable pods |
+| StatefulSet | Kafka, databases | fixed names `kafka-0`, `kafka-1`, one disk per pod |
+| DaemonSet | log agents, monitoring | exactly one pod per node |
+| Job / CronJob | migrations, batch | runs to completion; `concurrencyPolicy: Forbid` against overlap |
+
+::::deep[Multiple containers per Pod, ReplicaSets and restartPolicy]
+- Deployment: random pod names. StatefulSet (ZooKeeper too): one PersistentVolumeClaim per pod, ordered startup. CronJob for scheduled jobs.
+- Several containers in a Pod only when they're tightly coupled (a sidecar proxy, a log shipper). One Deployment per service; never put two services in one Pod.
+- A **ReplicaSet** keeps exactly N pods; a **Deployment** manages ReplicaSets for rolling updates and rollback (`kubectl rollout undo`).
 
 :::til[Pods in a Deployment always have restartPolicy Always]{level=junior}
 A Deployment only accepts `restartPolicy: Always`: the container restarts whatever its exit code. Jobs use `OnFailure` or `Never`, with `backoffLimit` to cap retries.
 :::
+::::
 
 ## 4. Services, DNS and the way in from the Internet
 
-**Key idea:** a Service gives a stable name and virtual IP and load-balances to pods matching its `selector` that are ready. The Service type decides who can call it: only inside the cluster, through a node port, or through a cloud load balancer.
+**Key idea:** a Service gives a stable name and virtual IP to pods matching its `selector` that are ready; the Service type decides who can call it.
 
 | Type | Who can call | Notes |
 | --- | --- | --- |
-| `ClusterIP` (default) | inside the cluster only | call via DNS `order-service.shop.svc.cluster.local`; in the same namespace just `order-service` |
-| `NodePort` | anyone who can reach a node IP | opens the same port (default range 30000–32767) on every node |
-| `LoadBalancer` | the Internet or an internal network | the cloud provisions a dedicated L4 load balancer for that Service |
-| Headless (`clusterIP: None`) | inside the cluster | DNS returns pod IPs directly; StatefulSets use it to call `kafka-0.kafka` |
+| `ClusterIP` (default) | inside the cluster only | DNS `order-service.shop.svc.cluster.local` |
+| `NodePort` | anyone reaching a node IP | same port (30000–32767) on every node |
+| `LoadBalancer` | the Internet | the cloud provisions a dedicated L4 load balancer |
+| Headless (`clusterIP: None`) | inside the cluster | DNS returns pod IPs (`kafka-0.kafka`) |
 
-- An **Ingress** is a set of HTTP routing rules (host, path, TLS); it needs an **Ingress controller** (Traefik, HAProxy, F5's NGINX, a cloud controller) to enforce them. One load balancer for a dozen services instead of one each.
-- The **Gateway API** is Ingress's successor: it separates the `Gateway` (owned by the platform team) from `HTTPRoute` (owned by service teams) and supports weighted traffic splitting for canaries. The Kubernetes community's ingress-nginx project stopped being maintained in 2026, so new projects should pick the Gateway API or a controller that is still maintained.
-- A Service only sends to ready pods. "The Service has no endpoints" almost always means the `selector` doesn't match the pods' `labels`, or every pod fails readiness.
+An **Ingress** is HTTP routing rules (host, path, TLS) enforced by an Ingress controller: one load balancer for a dozen services. The **Gateway API** is its successor, separating the `Gateway` (platform) from `HTTPRoute` (service teams).
+
+"The Service has no endpoints" almost always means the `selector` doesn't match the pods' `labels`, or every pod fails readiness.
 
 ::::deep[Manifests: a Service, an Ingress and an HTTPRoute for the same service]
+- `ClusterIP`: in the same namespace just `order-service`. `NodePort` uses the default range. `LoadBalancer` can also face an internal network. StatefulSets use a headless Service to call each pod.
+- Ingress controllers: Traefik, HAProxy, F5's NGINX, a cloud controller. The Gateway API supports weighted traffic splitting for canaries.
+- The Kubernetes community's ingress-nginx project stopped being maintained in 2026, so new projects should pick the Gateway API or a controller that is still maintained.
+
 ```yaml
 apiVersion: v1
 kind: Service
@@ -221,24 +242,36 @@ kube-proxy isn't a proxy in the sense of receiving and forwarding requests: it o
 
 ## 5. ConfigMaps and Secrets
 
-**Key idea:** keep configuration out of the image so one image runs in every environment. ConfigMaps for ordinary config, Secrets for sensitive values, but a Secret is by default just base64 in etcd.
+**Key idea:** keep config out of the image so one image runs everywhere; a Secret is by default just base64 in etcd.
 
-- Two ways into a pod: **environment variables** (`envFrom`) or **files** via a volume. Environment variables are read once at container start; files in a volume are updated by the kubelet after a while (usually under a minute), except when mounted with `subPath`.
-- Changing a ConfigMap doesn't restart pods. The common fix: put a hash of the ConfigMap into a pod template annotation (Helm and Kustomize do this), so a config change triggers a new rollout.
-- Secrets: enable etcd encryption at rest, restrict who can `get secrets` with RBAC, or pull them from an external store (Vault, AWS Secrets Manager via the External Secrets Operator / CSI driver). Never commit Secret YAML to Git, base64 or not.
-- Spring Boot reads both: environment variables like `SPRING_DATASOURCE_URL`, or `spring.config.import=configtree:/etc/config/` to turn each file into a property.
+| Into the pod via | When the ConfigMap changes |
+| --- | --- |
+| Environment variables (`envFrom`) | Read only at container start |
+| Files via a volume | The kubelet updates them after a while (usually under a minute), except with `subPath` |
+
+Changing a ConfigMap doesn't restart pods; put its hash into a pod template annotation (Helm and Kustomize do this) so every change is a rollout.
 
 :::pitfall[Base64 in a Secret is not encryption]{level=mid}
-`echo cGFzc3dvcmQ= | base64 -d` prints `password` immediately. Anyone who can read Secrets in the namespace (or read etcd, or an etcd backup) has the password. Real protection is RBAC, etcd encryption and an external secret store; base64 only exists so binary data fits.
+`echo cGFzc3dvcmQ= | base64 -d` prints `password` immediately. Real protection is RBAC, etcd encryption and an external secret store; base64 only exists so binary data fits.
 :::
+
+::::deep[Protecting Secrets, and how Spring Boot reads config]
+- Secrets: enable etcd encryption at rest, restrict who can `get secrets` with RBAC, or pull them from an external store (Vault, AWS Secrets Manager via the External Secrets Operator / CSI driver). Never commit Secret YAML to Git, base64 or not.
+- Anyone who can read Secrets in the namespace (or read etcd, or an etcd backup) has the password.
+- ConfigMaps for ordinary config, Secrets for sensitive values.
+- Spring Boot reads both: environment variables like `SPRING_DATASOURCE_URL`, or `spring.config.import=configtree:/etc/config/` to turn each file into a property.
+::::
 
 ## 6. Resources, QoS and autoscaling
 
-**Key idea:** `requests` is what the node reserves for the pod (the scheduler packs by it, the HPA divides by it), `limits` is the hard ceiling. Without `requests` scheduling is blind and CPU-based HPA can't work.
+**Key idea:** `requests` is what the node reserves (the scheduler packs by it, the HPA divides by it), `limits` is the hard ceiling; without `requests` CPU-based HPA can't work.
 
-- Memory over `limits`: the kernel kills the process, the pod shows `OOMKilled`, exit code 137. CPU over `limits`: not killed but **throttled** (CFS quota), and p99 shoots up. Many teams set only a memory limit, no CPU limit.
-- The JVM in a container reads cgroup limits; set `-XX:MaxRAMPercentage=75` so the heap leaves room for metaspace, thread stacks and off-heap buffers. See [the JVM in containers](/en/posts/docker-cho-spring-boot).
-- The **QoS class** decides who's evicted first when a node runs out of RAM: `BestEffort` (nothing set) first, then `Burstable`, and `Guaranteed` (every container has requests = limits for both CPU and memory) last.
+| Over `limits` | Result |
+| --- | --- |
+| Memory | The kernel kills the process: `OOMKilled`, exit code 137 |
+| CPU | **Throttled** (CFS quota), p99 shoots up; many teams set only a memory limit |
+
+The JVM reads cgroup limits; set `-XX:MaxRAMPercentage=75` to leave room off-heap ([the JVM in containers](/en/posts/docker-cho-spring-boot)). A node short on RAM evicts by **QoS class**: `BestEffort` first, then `Burstable`, `Guaranteed` last.
 
 The **HPA** (Horizontal Pod Autoscaler) computes the desired pod count:
 
@@ -246,21 +279,40 @@ The **HPA** (Horizontal Pod Autoscaler) computes the desired pod count:
 desired = ceil( currentReplicas × currentMetric / targetMetric )
 ```
 
-- CPU utilization is relative to **requests**: a pod requesting 500m and using 450m is at 90%.
-- A ratio within 10% (default tolerance 0.1) leaves the count unchanged, to avoid flapping.
-- Scale-down has a default 5-minute stabilization window: it takes the highest recommendation from the last 5 minutes, so it doesn't shrink and grow back repeatedly.
-- CPU/memory need metrics-server; queue depth or Kafka lag need custom/external metrics (Prometheus Adapter, KEDA).
+CPU utilization is relative to **requests** (request 500m, using 450m is 90%); a ratio within 10% changes nothing, and scale-down waits 5 minutes.
 
 :::tradeoff[Autoscale on CPU or on queue length]{level=senior}
-- **CPU**: built in, fits APIs whose CPU rises with requests. Poor fit for services mostly waiting on I/O (low CPU yet overloaded), and JVM startup burns CPU, which makes the HPA think it needs more pods.
-- **Requests per second, queue length, consumer lag** (via KEDA or external metrics): tracks a worker's real load; but adds a dependency on the metrics system, and with Kafka the useful pod count can't exceed the partition count.
-- Both lag a sudden spike (a JVM pod takes tens of seconds to start): keep `minReplicas` high enough for baseline load and scale ahead of known peaks.
+- **CPU**: built in, fits APIs; poor fit for I/O-bound services, and JVM startup burns CPU, making the HPA think it needs more pods.
+- **Queue length, consumer lag** (KEDA, external metrics): tracks a worker's real load but adds a dependency; with Kafka useful pods can't exceed partitions.
+- Both lag a sudden spike: keep `minReplicas` high enough for baseline load and scale ahead of known peaks.
 :::
+
+::::deep[QoS, HPA details and the limits of autoscaling]
+- The heap leaves room for metaspace, thread stacks and off-heap buffers.
+- `BestEffort` means nothing set; `Guaranteed` means every container has requests = limits for both CPU and memory.
+- The default tolerance 0.1 avoids flapping. Stabilization window: take the highest recommendation from the last 5 minutes, so it doesn't shrink and grow back repeatedly.
+- CPU/memory need metrics-server; queue depth or Kafka lag need custom/external metrics (Prometheus Adapter, KEDA). Requests per second is another option.
+- I/O-bound services: low CPU yet overloaded. A JVM pod takes tens of seconds to start.
+::::
 
 ## 7. Debugging a failing pod
 
-**Key idea:** read the status, then go in order `get` → `describe` (read the Events) → `logs` (including `--previous`) → `exec`/`port-forward`. Each failure state has a familiar set of causes.
+**Key idea:** go in order `get` → `describe` (read the Events) → `logs` (including `--previous`) → `exec`/`port-forward`.
 
+| Symptom | Usual causes | Where to look |
+| --- | --- | --- |
+| `Pending` | no node has enough for the requests | Events `FailedScheduling` |
+| `ImagePullBackOff` | wrong tag, missing `imagePullSecrets` | Events |
+| `CrashLoopBackOff` | bad config, liveness killing it | `logs --previous`, exit code |
+| `OOMKilled` (exit 137) | heap + off-heap > limit | `describe` → Last State |
+| `0/1 READY` | readiness on the wrong path/port | Events `Readiness probe failed` |
+| Service connection errors | `selector` doesn't match `labels`, wrong `targetPort` | endpointslices |
+
+:::pitfall[A liveness probe turns a slow-starting app into CrashLoopBackOff]{level=mid}
+Spring Boot needs 40 seconds to start, liveness checks from second 10 and restarts after 3 failures: the pod never comes up. Use a `startupProbe`; details in the post on [deployment strategies](/en/posts/chien-luoc-deploy-rolling-blue-green-canary).
+:::
+
+::::deep[Full symptom table and debug commands]
 | Symptom | Meaning | Usual causes | Where to look |
 | --- | --- | --- | --- |
 | `Pending` | not scheduled to a node | no node has enough for the requests, a taint without toleration, an unbound PVC | `describe pod` → Events `FailedScheduling` |
@@ -270,7 +322,8 @@ desired = ceil( currentReplicas × currentMetric / targetMetric )
 | `Running` but `0/1 READY` | readiness failing | health endpoint wrong path/port, a dependency not ready | Events `Readiness probe failed` |
 | Service connection errors | the Service has no endpoints | `selector` doesn't match `labels`, wrong `targetPort` | `kubectl get endpointslices -l kubernetes.io/service-name=...` |
 
-::::deep[Debug commands you'll use most]
+With liveness killing it, the logs just show startup until SIGTERM; liveness only runs after startup succeeds.
+
 ```bash
 kubectl get pods -n shop -o wide                    # status, node, IP, restart count
 kubectl describe pod order-service-7c9f-abcde -n shop   # Events at the bottom: the real reason is here
@@ -287,10 +340,6 @@ kubectl rollout undo deploy/order-service -n shop
 
 Common exit codes: `1` an application error (read the logs), `137` = 128 + 9 (SIGKILL, usually OOM or killed by liveness), `143` = 128 + 15 (SIGTERM, a normal stop when the pod is deleted).
 ::::
-
-:::pitfall[A liveness probe turns a slow-starting app into CrashLoopBackOff]{level=mid}
-Spring Boot needs 40 seconds to start, liveness starts checking at second 10 and restarts after 3 failures. The pod never finishes starting; the logs just show startup until SIGTERM. Use a `startupProbe` that allows a long startup; liveness only runs after startup succeeds. Details in the post on [deployment strategies](/en/posts/chien-luoc-deploy-rolling-blue-green-canary).
-:::
 
 ## Exercises
 
@@ -349,11 +398,12 @@ You deploy `payment-service`. The pod is `Running 1/1`, but calling `http://paym
 
 ## Remember
 
-- Can you explain desired state and the reconcile loop with an example (a node dying)?
-- Can you say what the API server, etcd, scheduler, controller manager, kubelet and kube-proxy each do?
-- Do you know when to choose a Deployment, StatefulSet, DaemonSet, Job, and which Service type?
-- Can you tell requests from limits, and their effect on OOMKilled, throttling and the HPA?
-- Can you debug Pending, ImagePullBackOff, CrashLoopBackOff and OOMKilled with the commands in the right order?
+- [ ] Explain desired state and the reconcile loop with a node dying.
+- [ ] Say what the API server, etcd, scheduler, controller manager, kubelet and kube-proxy each do.
+- [ ] Pick the right Deployment, StatefulSet, DaemonSet, Job and Service type.
+- [ ] Tell requests from limits: OOMKilled, throttling, the HPA.
+- [ ] Know a Secret is just base64 and ConfigMap env vars don't update.
+- [ ] Debug Pending, ImagePullBackOff, CrashLoopBackOff and OOMKilled with commands in the right order.
 
 ## Useful phrases for interviews
 

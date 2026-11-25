@@ -11,20 +11,18 @@ tags: [layered-architecture, hexagonal-architecture, clean-architecture, depende
 
 > **Codebase architecture** series: **1. Layered, hexagonal, onion, clean** · [2. DDD and package structure](/en/posts/ddd-va-cau-truc-package)
 
-A Spring Boot project that has run for three years often has a `service` package with 80 classes calling each other, JPA entities going straight out as JSON, and a discount rule you can't unit test without a database. The cause is a codebase that grew without any rule about **what is allowed to depend on what**. After this post you can explain why a project splits its folders the way it does, know where a new piece of logic goes, and keep that rule as the team grows.
-
-Read first if needed: [IoC and Dependency Injection](/en/posts/ioc-va-dependency-injection) (how Spring assembles objects) and [the Adapter and Factory patterns](/en/posts/adapter-va-factory-pattern). Part 2 goes into DDD and splitting packages by domain, with an exercise that builds the skeleton of a flight-booking codebase.
+A Spring Boot project that has run for three years often has a `service` package with 80 classes calling each other, JPA entities going straight out as JSON, and a discount rule you can't unit test without a database. The cause: no rule about **what is allowed to depend on what**. Read first: [IoC and Dependency Injection](/en/posts/ioc-va-dependency-injection) and [the Adapter and Factory patterns](/en/posts/adapter-va-factory-pattern).
 
 :::summary
-- Flow of control (at runtime) and dependency direction (who `import`s whom) are different things; Dependency Inversion lets them point opposite ways.
+- Flow of control (runtime) and dependency direction (who `import`s whom) differ; Dependency Inversion lets them point opposite ways.
 - Layered: horizontal layers, requests flow top to bottom, business logic depends on persistence.
-- Hexagonal, onion and clean are one idea: domain inside, infrastructure outside, **interfaces on the inside, implementations on the outside**.
+- Hexagonal, onion and clean are one idea: domain inside, **interfaces on the inside, implementations on the outside**.
 - Data crosses the boundary as DTOs/commands/results, not as JPA entities.
 - Functional core: business rules are pure functions, I/O lives in the shell; unit tests need no mocks.
-- Trade-off: clean/hexagonal costs interfaces and mappers, worth it only for rich business logic and long-lived projects; small CRUD stays with tidy layered.
+- Clean/hexagonal costs interfaces and mappers, worth it only for rich business logic and long-lived projects.
 - #1 trap: "layered" code where JPA entities travel through every layer, so there's no real isolation.
 
-**Picture it:** the domain is an appliance, a port is a socket shaped by the appliance itself, and an adapter is each supplier's plug. Changing supplier means changing the plug, not opening up the appliance.
+**Picture it:** the domain is an appliance, a port is a socket shaped by the appliance, an adapter is each supplier's plug; changing supplier means changing the plug.
 :::
 
 ::::sheet
@@ -112,12 +110,9 @@ Clean and hexagonal cost interfaces and mappers; they pay off only with **rich b
 
 ## 1. Flow of control and dependency direction
 
-**Key idea:** code runs from the business logic to the database, but the source code doesn't have to depend in that direction. Put the interface on the business side and the database ends up depending on the business logic.
+**Key idea:** code runs from the business logic to the database, but put the interface on the business side and the database ends up depending on the business logic.
 
-- **Flow of control**: the order in which code runs when a request arrives. HTTP enters the controller, the controller calls the business logic, the business logic calls the database, and the result travels back out.
-- **Dependency direction**: class A `import`s class B, knows B's name, and has to be recompiled when B changes.
-
-In traditional layered architecture the two coincide: business logic calls the repository, so it depends on the repository. The later architectures separate them with the **Dependency Inversion Principle** (the D in SOLID).
+**Flow of control** is the order code runs in; **dependency direction** is A `import`ing B and being recompiled when B changes. Layered makes the two coincide; later architectures separate them with the **Dependency Inversion Principle** (the D in SOLID).
 
 ```mermaid
 flowchart LR
@@ -130,24 +125,28 @@ flowchart LR
   end
 ```
 
-On the right, `OrderService` still calls into storage at runtime, but its source code only knows `OrderRepository`, an interface that **lives on its own side**. It is the JPA adapter that has to know about that interface.
+On the right, `OrderService` only knows `OrderRepository`, an interface that **lives on its own side**; it's the JPA adapter that has to know that interface.
 
 :::tradeoff[Dependency Inversion is not Dependency Injection]{level=mid}
-- **Dependency Inversion** (a design principle): high- and low-level modules both depend on an abstraction, and the abstraction belongs to the high-level side. It answers "where does the interface live, and who imports whom".
-- **Dependency Injection** (a technique): an object receives its dependencies from outside (through the constructor) instead of calling `new` itself. It answers "who creates and wires the objects".
-- DI without DIP: Spring injects `JpaOrderRepository` (a concrete class) into a service, and the service still depends on infrastructure. DIP without a container: `new` the adapter in `main` and pass it in.
-- In practice they go together: DIP decides the shape of the dependencies, DI (Spring) assembles them at the composition root (the one place that creates and wires every object).
+- **Inversion** (a principle): where the interface lives, who imports whom; the abstraction belongs to the high-level side.
+- **Injection** (a technique): who creates and wires objects; dependencies arrive through the constructor instead of `new`. Injecting `JpaOrderRepository` (a concrete class) is DI without DIP.
 :::
+
+::::deep[How DIP and DI go together]
+- Under DIP, high- and low-level modules both depend on an abstraction.
+- DIP without a container: `new` the adapter in `main` and pass it in.
+- In practice they go together: DIP decides the shape of the dependencies, DI (Spring) assembles them at the composition root (the one place that creates and wires every object).
+- Flow of control: HTTP enters the controller, the controller calls the business logic, the business logic calls the database. Dependency direction: A knows B's name.
+- At runtime `OrderService` still calls into storage; the result travels back out to the controller.
+::::
 
 ## 2. Layered architecture
 
-**Key idea:** split code into horizontal layers; requests flow top to bottom and don't skip layers. Simple, but business logic depends on persistence, so the database becomes the centre of the design.
+**Key idea:** horizontal layers, requests flow top to bottom without skipping; simple, but the database becomes the centre of the design.
 
 ### 2.1. The idea
 
-The classic version has four layers: presentation (controllers), business (services), persistence (repositories), database. The number isn't fixed: a small app merges layers, a large one adds more.
-
-The main rule is the **closed layer**: a controller doesn't call a repository directly, it goes through a service. The benefit is **layers of isolation**: changing how data is stored only touches the persistence layer.
+The classic version has four layers: presentation, business, persistence, database. The main rule is the **closed layer**: a controller goes through a service, so changing storage only touches the persistence layer (**layers of isolation**).
 
 ```mermaid
 flowchart TB
@@ -158,7 +157,7 @@ flowchart TB
 
 ### 2.2. Open layers
 
-An **open layer** is one that requests are allowed to bypass: a deliberate exception that should be written down in the architecture docs.
+An **open layer** is one requests may bypass: a deliberate exception that should be written down in the architecture docs.
 
 ::::deep[Open layers: letting requests bypass a shared layer]
 The problem: the business layer contains many shared components (sending email, formatting money, checking permissions). Keep them in the same layer and services end up calling each other in a tangle.
@@ -168,33 +167,36 @@ The solution is to add a **shared services layer** and mark it **open**: the bus
 
 ### 2.3. Pros and cons
 
-Pros: simple, everyone understands it, and Spring Boot projects take roughly this shape by default; each layer can be tested by mocking the one below.
+Pros: everyone understands it, Spring Boot takes roughly this shape by default; each layer is tested by mocking the one below.
 
-The cons usually listed are "hard to scale" and "layers depend on each other". More concretely:
-
-- **Business logic depends on persistence**: services import JPA entities and Spring Data repositories. Testing a discount rule needs JPA.
-- **Split by technical concern, not by business capability**: one feature change touches `controller`, `service` and `repository`. "Hard to scale" means hard for **people** (many teams editing the same packages), not hard for the runtime.
-- **Sinkholes**: requests pass through the layers without any layer doing anything (the service only calls the repository). Not wrong, but a sign that the layer is redundant for that use case.
+| Con | Concretely |
+| --- | --- |
+| Business logic depends on persistence | Services import JPA entities and Spring Data repositories; testing a discount rule needs JPA |
+| Split by technical concern | One feature touches `controller`, `service` and `repository`; hard for **people**, not for the runtime |
+| **Sinkholes** | Requests pass through layers that do nothing: that layer is redundant for that use case |
 
 :::pitfall["Layered" in Spring often has no real isolation because JPA entities travel through every layer]{level=mid}
-The controller receives and returns `@Entity` objects, the service modifies them, the repository saves them: all three layers depend on one class tied to the database schema. Consequences:
-
-- Adding a column changes the API JSON; renaming a JSON field renames a column.
-- Serialising an entity with lazy relations triggers `LazyInitializationException` or leaks data (passwords, internal relations).
-
-At a minimum: controllers only accept and return DTOs (objects that only carry data, written as records), mapped at the boundary; entities never leave the service layer.
+A controller returning `@Entity` ties all three layers to the schema: adding a column changes the JSON, lazy relations trigger `LazyInitializationException`. At a minimum: controllers only accept and return DTOs (records), entities never leave the service layer.
 :::
+
+::::deep[Layered in detail]
+- Presentation holds controllers and DTOs, business holds services, persistence holds repositories. The number of layers isn't fixed: a small app merges layers, a large one adds more.
+- The cons usually listed are "hard to scale" and "layers depend on each other"; "hard to scale" means many teams editing the same packages. A sinkhole (the service only calls the repository) isn't wrong, just a sign.
+- The controller receives and returns entities, the service modifies them, the repository saves them. Serialising lazy relations can also leak data. Renaming a JSON field renames a column; leaked data can be passwords or internal relations. A DTO is an object that only carries data, mapped at the boundary.
+::::
 
 ## 3. Hexagonal architecture (ports and adapters)
 
-**Key idea:** the application sits in the middle, everything that goes in or out sits at the edges. The application defines its own interfaces (ports) and concrete technologies plug in through implementations (adapters), so swapping a technology doesn't touch the core.
+**Key idea:** the application defines its own interfaces (ports), technologies plug in through adapters; swapping a technology doesn't touch the core.
 
 ### 3.1. The idea
 
-Proposed by Alistair Cockburn in 2005. Think socket and plug: the appliance defines the socket, and whoever wants to connect makes a plug that fits.
+Proposed by Alistair Cockburn in 2005: the appliance defines the socket, and whoever wants to connect makes a plug that fits.
 
-- **Driving side** (the active side, on the left): things that call into the application: HTTP controllers, Kafka consumers, CLIs, jobs, and also **tests**. The port is a use case interface (`PlaceOrderUseCase`); the adapter is the controller that calls it.
-- **Driven side** (the passive side, on the right): things the application calls out to: the database, a message broker, a payment API, email. The port is an interface the application needs (`OrderRepository`, `PaymentGateway`); adapters implement it with JPA, Kafka, an HTTP client.
+| Side | Includes | Port | Adapter |
+| --- | --- | --- | --- |
+| **Driving** (calls in) | HTTP, Kafka consumers, CLIs, jobs, **tests** | A use case (`PlaceOrderUseCase`) | The controller calling it |
+| **Driven** (called out to) | Database, broker, payment API, email | What the app needs (`OrderRepository`, `PaymentGateway`) | Implemented with JPA, Kafka, an HTTP client |
 
 ```mermaid
 flowchart LR
@@ -208,7 +210,7 @@ flowchart LR
   VNPAY[VNPay adapter] -.implements.-> OUT2
 ```
 
-The hexagon has nothing to do with the number six: it just gives you enough sides to draw many ports and escapes the "top/bottom" picture of layered architecture.
+The hexagon has nothing to do with the number six: it just gives enough sides for many ports and escapes the "top/bottom" picture of layered.
 
 ### 3.2. A short example
 
@@ -244,18 +246,23 @@ class VnpayPaymentGateway implements PaymentGateway {
 }
 ```
 
-Testing `PlaceOrderService` only needs a fake `PaymentGateway` (a lambda or a 3-line class) and an in-memory repository. No Spring, no database, and it runs in a few milliseconds.
+Testing `PlaceOrderService` only needs a fake `PaymentGateway` (a lambda or a 3-line class) and an in-memory repository: no Spring, no database, a few milliseconds.
 
 ### 3.3. Pros and cons
 
-- **Pros**: loose coupling; a core testable independently of external services; adapters that are easy to swap (change payment provider, add a GraphQL or Kafka entry point without touching the core). Netflix has described moving a data source from a monolith to a microservice by writing only a new adapter.
-- **Cons**: a learning curve; more interfaces and mapping classes; for CRUD (create, read, update, delete) it is almost all pass-through code.
+- **Pros**: loose coupling, a core tested in isolation, easy-to-swap adapters (change payment provider, add a GraphQL or Kafka entry point).
+- **Cons**: more interfaces and mapping; for CRUD it is almost all pass-through code.
+
+::::deep[Hexagonal in practice]
+- Netflix has described moving a data source from a monolith to a microservice by writing only a new adapter.
+- Another con: a learning curve. CRUD means create, read, update, delete.
+::::
 
 ## 4. Onion architecture
 
-**Key idea:** concentric circles with the domain model at the centre, and dependency arrows pointing only towards the centre. Onion adds to hexagonal the structure of the inside.
+**Key idea:** concentric circles, the domain model at the centre, dependencies pointing only inwards; onion fills in the inside that hexagonal leaves open.
 
-Proposed by Jeffrey Palermo in 2008 as an evolution of layered architecture, it solves two problems: layers depending on each other in a chain, and business logic tightly coupled to infrastructure.
+Proposed by Jeffrey Palermo in 2008, it solves two problems of layered: layers depending on each other in a chain, and business logic coupled to infrastructure.
 
 ```mermaid
 flowchart TB
@@ -264,34 +271,28 @@ flowchart TB
   DS --> DM[Domain Model]
 ```
 
-- **Domain Model** at the centre: entities, value objects, business rules. Depends on nothing.
-- **Domain Services**: business rules involving several entities, and the repository **interfaces**.
-- **Application Services**: orchestrate use cases.
-- **Outer ring**: UI, infrastructure (database, files, external APIs), tests. This is where the inner interfaces get implemented.
+| Ring | Contains |
+| --- | --- |
+| **Domain Model** (centre) | Entities, value objects, business rules; depends on nothing |
+| **Domain Services** | Rules involving several entities, and the repository **interfaces** |
+| **Application Services** | Orchestrate use cases |
+| **Outer ring** | UI, infrastructure, tests: where the inner interfaces get implemented |
 
-Nothing in an inner ring knows anything about an outer ring. The database is no longer the bottom of a stack of layers but a detail in the outer ring.
+The database is no longer the bottom of a stack but a detail in the outer ring.
 
-Compared with hexagonal: hexagonal only talks about the inside/outside boundary and ports/adapters, and says nothing about the inside of the hexagon. Onion adds exactly that part.
-
-Pros: the business logic is at the centre, loosely coupled, easy to test. Cons: more complex, has to be learned, and it's easy to "build every ring" even for features with no business logic at all.
+::::deep[Onion compared with hexagonal]
+- Nothing in an inner ring knows anything about an outer ring. Infrastructure means database, files, external APIs.
+- Hexagonal only talks about the inside/outside boundary and ports/adapters, and says nothing about the inside of the hexagon; onion adds exactly that part. Onion is an evolution of layered architecture.
+- Pros: the business logic is at the centre, loosely coupled, easy to test. Cons: more complex, has to be learned, and it's easy to "build every ring" even for features with no business logic at all.
+::::
 
 ## 5. Clean architecture
 
-**Key idea:** clean architecture puts hexagonal and onion into one diagram with one rule: dependencies point only inwards. Data crosses the boundary as DTOs, and repository interfaces are declared inside and implemented outside.
+**Key idea:** hexagonal and onion in one diagram with one rule: dependencies point only inwards.
 
 ### 5.1. A repackaging, not a new invention
 
-Robert C. Martin (2012) combined hexagonal, onion and a few other architectures into four rings:
-
-- **Entities**: the enterprise's core business rules, the least likely to change.
-- **Use cases**: application rules that orchestrate entities for each scenario.
-- **Interface adapters**: controllers, presenters, gateways; they convert data between the form convenient for use cases and the form convenient for the outside world.
-- **Frameworks and drivers**: web, database, UI, devices.
-
-Two points worth stressing:
-
-1. **Never violate the dependency rule** (dependencies point inwards). This is the whole architecture; everything else is detail.
-2. **There is no fixed number of rings**. Four is just an example.
+Robert C. Martin (2012) combined them into four rings: **Entities** (core rules, least likely to change), **Use cases** (application rules), **Interface adapters** (controllers, presenters, gateways), **Frameworks and drivers** (web, database, UI). **Never violate the dependency rule**; the number of rings isn't fixed.
 
 ::::deep[Herberto Graça's Explicit Architecture diagram and a factory for adapters]
 Herberto Graça's "Explicit Architecture" diagram puts everything together: driving adapters on the left, driven adapters on the right, ports at the boundary, the application and domain layers inside, plus a command bus, a query bus and an event bus. It is a reference map, not a template to follow; the author himself says "understand all of it, but only use what you need".
@@ -299,15 +300,17 @@ Herberto Graça's "Explicit Architecture" diagram puts everything together: driv
 A common idea is "creating a factory for a service's adapters": one place (bean configuration in Spring, or a factory) decides which adapter is plugged into which port. For example, choosing by environment: `FakePaymentGateway` for tests, `VnpayPaymentGateway` for production.
 ::::
 
+::::deep[The four rings of clean architecture]
+- Entities are the enterprise's core business rules. Use cases orchestrate entities for each scenario. Interface adapters convert data between the form convenient for use cases and the form convenient for the outside world. Frameworks and drivers also include devices.
+- Robert C. Martin combined hexagonal, onion and a few other architectures. The dependency rule is the whole architecture; everything else is detail. Four is just an example.
+::::
+
 ### 5.2. Crossing the boundary: two problems
 
-**Problem 1: the controller touches entities.** The use case returns an entity and the controller returns it as JSON. The outer ring (web) now depends on the details of an inner ring, and every entity change leaks into the API.
-
-Solution: data crosses the boundary as **simple data structures** (DTOs, commands, results). A use case accepts a `Command` and returns a `Result` that **the use case layer itself defines**; the controller maps the HTTP request to a command and the result to a response.
-
-**Problem 2: the domain needs to persist data.** A use case needs to save a `Booking`. Calling `JpaBookingRepository` directly means an inner ring depends on an outer ring, which breaks the rule.
-
-Solution: **declare the repository interface in the inner ring** (next to the domain) and **implement it in the outer ring**. At runtime Spring injects the adapter; at compile time the inner ring only knows the interface. This is exactly the inverted picture from section 1.
+| Problem | Solution |
+| --- | --- |
+| The controller returns an entity as JSON: web depends on inner-ring details | The use case accepts a `Command` and returns a `Result` that **it defines itself**; the controller maps HTTP ↔ command/result |
+| The use case calls `JpaBookingRepository` directly: breaks the rule | **Repository interface in the inner ring**, implementation outside; Spring injects it at runtime (the inverted picture from section 1) |
 
 ::::deep[The two problems in detail: where DTOs live, the JPA adapter code, separating the domain model from the JPA entity]
 :::pitfall[You often hear "use DTOs in the domain layer": DTOs belong to the use case boundary, not the domain model]{level=mid}
@@ -347,28 +350,26 @@ class JpaBookingRepositoryAdapter implements BookingRepository {
 
 ### 5.3. When to use clean architecture
 
-- **Pros usually listed**: independence from frameworks, databases and external services; easier maintenance and collaboration; easier testing; flexibility; easier extension.
-- **Cons**: it takes time to set up; frameworks force you to break the rule in a few places (Spring and JPA annotations); it is complex, has to be learned, and is easy to get wrong (all the layers exist but the logic still sits in the controller).
-
-The choice should start from your architectural drivers (business rules, deadline, team size, quality attributes), not from hype: see [Pragmatic software architecture: architectural drivers](/en/posts/kien-truc-phan-mem-thuc-dung-architectural-driver).
+Choose from your [architectural drivers](/en/posts/kien-truc-phan-mem-thuc-dung-architectural-driver), not from hype.
 
 :::tradeoff[Should this project adopt clean/hexagonal architecture?]{level=mid}
-- **Yes**: apps with many business rules (booking, payments, insurance, pricing) that will live for years, with a large team or several teams, many entry and exit points (REST, Kafka, batch), or external providers that may need to be swapped.
-- **No**: small projects, teams of 1–3 people, short lifetimes; internal tools, core libraries, services that are almost pure CRUD or just move data around. A tidy layered architecture with DTOs at the boundary is enough.
-- **In between**: start with packages by feature + repository interfaces on the inside + DTOs at the boundary. These three habits are cheap, and when one module grows you can upgrade it to ports and adapters without a rewrite.
-- A concrete yardstick: if unit testing your most important business rule requires starting Spring or a database, your current architecture is getting in your way.
+- **Yes**: many business rules (booking, payments, pricing), a life of years, several teams or many entry and exit points.
+- **No**: teams of 1–3, short lifetimes, almost pure CRUD. A tidy layered design with DTOs at the boundary is enough.
+- **In between**: packages by feature + repository interfaces inside + DTOs at the boundary; cheap, and upgradable to ports and adapters without a rewrite.
+- Yardstick: if unit testing your most important rule needs Spring or a database, the architecture is in your way.
 :::
+
+::::deep[Full pros and cons of clean architecture]
+- Pros usually listed: independence from frameworks, databases and external services; easier maintenance and collaboration; easier testing; flexibility; easier extension. Cons: it takes time to set up; frameworks force you to break the rule in a few places; it's easy to get wrong (all the layers exist but the logic still sits in the controller). The rule-breaking places are usually Spring and JPA annotations. Other cons: complexity, a learning curve.
+- Drivers include business rules, deadline, team size, quality attributes: see [Pragmatic software architecture: architectural drivers](/en/posts/kien-truc-phan-mem-thuc-dung-architectural-driver).
+- Yes also covers insurance, large teams, entry points like REST, Kafka, batch, or external providers that may need swapping. No also covers small projects, internal tools, core libraries, services that just move data around. The three in-between habits pay off when one module grows.
+::::
 
 ## 6. Functional architecture: a pure core, I/O at the edges
 
-**Key idea:** write business rules as pure functions: data in, decisions out. All I/O lives in the shell: read first, call the core, then write.
+**Key idea:** business rules are pure functions, data in, decisions out; the shell reads first, calls the core, then writes.
 
-A **pure function** gives the same output for the same input (deterministic) and has no side effects (no external state changes, no I/O). Functional architecture applies that idea to the whole application:
-
-- **Core domain**: only pure functions that express business rules.
-- **I/O at the edges**: read the data (database, HTTP) first, then write the result afterwards. Dependencies go one way; the core never calls out.
-
-Mark Seemann calls this shape the "impureim sandwich": an impure layer, a pure filling, an impure layer.
+A **pure function**: same input, same output, no side effects, no I/O. The core never calls out; Mark Seemann calls this shape the "impureim sandwich".
 
 ```java
 // pure core: no repository, no clock, no I/O exceptions
@@ -388,10 +389,12 @@ void handleTimeout(RideId id) {
 }
 ```
 
-- **Pros**: a clear testing boundary: **unit tests for the core** (no mocks, just input/output), **integration tests for the shell**. The domain is fully isolated from infrastructure.
-- **Cons**: shifting from object-oriented/imperative thinking to functional takes time, and few teams do it properly.
+- **Pros**: **unit tests for the core** (no mocks), **integration tests for the shell**; the domain is fully isolated.
+- **Cons**: shifting to functional thinking takes time, and few teams do it properly.
 
 ::::deep[A pure core in Java 21 and why you should pass a `Clock`]
+A pure function is deterministic and changes no external state. I/O at the edges: read the database, HTTP first, write the result afterwards; dependencies go one way. The "impureim sandwich": an impure layer, a pure filling, an impure layer. The con is moving from object-oriented/imperative thinking.
+
 You don't need Haskell or Scala. In Java 21, records + sealed interfaces + pattern matching are enough to write most business rules as pure functions, even inside a hexagonal codebase: pure domain services, with the application service as the shell.
 
 :::til[Passing a `Clock` instead of calling `Instant.now()` is the first step towards a pure core]{level=mid}
@@ -405,8 +408,14 @@ A common mistake: a `DateUtil` in the `infrastructure` package that 5 domain ser
 
 ## 7. A quick comparison
 
-**Key idea:** the three in the middle are almost the same thing: domain inside, infrastructure outside, interfaces on the inside, implementations on the outside. They differ mostly in naming and in how much detail they give about the inside.
+**Key idea:** the three in the middle are almost the same; they differ mostly in naming and in how much they say about the inside.
 
+| | Layered | Hexagonal | Onion | Clean | Functional core |
+| --- | --- | --- | --- | --- | --- |
+| Dependency direction | Top to bottom | Inwards through ports | Towards the centre | Inwards | Shell → core |
+| Good fit for | CRUD, small projects | Many entry/exit points | Complex business logic | Same as onion | Heavy calculation rules |
+
+::::deep[The full comparison table]
 | | Layered | Hexagonal | Onion | Clean | Functional core |
 | --- | --- | --- | --- | --- | --- |
 | Centre | Database at the bottom | The application | Domain model | Entities | Pure functions |
@@ -414,16 +423,17 @@ A common mistake: a `DateUtil` in the `infrastructure` package that 5 domain ser
 | What it says about the inside | Horizontal layers | Nothing | Domain / domain services / app services | Entities / use cases | Pure / impure |
 | Upfront cost | Low | Medium | Medium | Medium–high | Depends on the team's skills |
 | Good fit for | CRUD, small projects | Many entry/exit points | Complex business logic | Same as onion | Heavy calculation rules |
+::::
 
 ## 8. Enforce the architecture with tests, not reviews
 
-**Key idea:** a dependency rule is only worth something if nobody breaks it, and eyeball reviews easily miss a single `import` line. Turn the rules into tests that run in CI.
+**Key idea:** eyeball reviews easily miss one `import` line; turn the dependency rules into tests that run in CI.
 
-**ArchUnit** reads bytecode and checks rules like a unit test, for example "the domain doesn't depend on adapters, Spring or JPA". I ran these rules (ArchUnit 1.4.1) against the flight-booking skeleton from [part 2](/en/posts/ddd-va-cau-truc-package): all of them passed.
-
-For Spring Boot there is also **Spring Modulith**. It checks that modules (top-level packages under the root package) only call each other through their public APIs, generates module documentation and diagrams, and lets you test each module in isolation (`@ApplicationModuleTest`).
+**ArchUnit** reads bytecode and checks rules like a unit test ("the domain doesn't depend on adapters, Spring or JPA"). For Spring Boot there is also **Spring Modulith**: modules only call each other through public APIs, and each is tested with `@ApplicationModuleTest`.
 
 ::::deep[ArchUnit: the rule code, the result of a deliberate violation, and the composition-root trap]
+I ran these rules (ArchUnit 1.4.1) against the flight-booking skeleton from [part 2](/en/posts/ddd-va-cau-truc-package): all of them passed. A Spring Modulith module is a top-level package under the root package; it also generates module documentation and diagrams.
+
 ```java
 @AnalyzeClasses(packages = "com.example.flightbooking")
 class ArchitectureTest {
@@ -514,11 +524,12 @@ Unit tests for `quote` with a few dozen cases run in milliseconds. Integration t
 
 ## Remember
 
-- Can tell flow of control apart from dependency direction, and Dependency Inversion apart from Dependency Injection.
-- Can explain why hexagonal, onion and clean are the same idea, and where layered differs from them.
-- Know where repository interfaces and DTOs/commands/results go, and why JPA entities must not leave through the API.
-- Know when **not** to adopt clean architecture, and the three cheap habits worth keeping.
-- Know how to extract business rules into pure functions (pass a `Clock`) and how to enforce the rules with ArchUnit.
+- [ ] Tell flow of control from dependency direction, Dependency Inversion from Dependency Injection.
+- [ ] Why hexagonal, onion and clean are one idea, and where layered differs.
+- [ ] Where repository interfaces and DTOs/commands/results go; why JPA entities don't leave through the API.
+- [ ] When **not** to adopt clean architecture, and the three cheap habits worth keeping.
+- [ ] Extract business rules into pure functions, pass a `Clock`.
+- [ ] Enforce dependency rules with ArchUnit in CI, excluding the composition root.
 
 ## Useful phrases for interviews
 

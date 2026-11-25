@@ -11,20 +11,18 @@ tags: [layered-architecture, hexagonal-architecture, clean-architecture, depende
 
 > Cụm bài **Kiến trúc codebase**: **1. Layered, hexagonal, onion, clean** · [2. DDD và cấu trúc package](/posts/ddd-va-cau-truc-package)
 
-Một dự án Spring Boot chạy ba năm thường có package `service` 80 class gọi chéo nhau, entity JPA đi thẳng ra JSON, và muốn unit test một luật giảm giá phải dựng cả database. Nguyên nhân là codebase lớn lên mà không có quy tắc **cái gì được phụ thuộc vào cái gì**. Đọc xong, bạn giải thích được vì sao project chia thư mục như vậy, biết đặt một đoạn logic mới vào đâu, và biết giữ quy tắc đó khi team lớn lên.
-
-Đọc trước nếu cần: [IoC và Dependency Injection](/posts/ioc-va-dependency-injection) (Spring lắp ráp object thế nào) và [Adapter và Factory pattern](/posts/adapter-va-factory-pattern). Phần 2 đi vào DDD và cách chia package theo domain, kèm bài tập dựng khung codebase đặt vé máy bay.
+Dự án Spring Boot chạy ba năm thường có package `service` 80 class gọi chéo nhau, entity JPA đi thẳng ra JSON, và muốn unit test một luật giảm giá phải dựng cả database. Nguyên nhân: không có quy tắc **cái gì được phụ thuộc vào cái gì**. Nên đọc trước [IoC và Dependency Injection](/posts/ioc-va-dependency-injection) và [Adapter và Factory pattern](/posts/adapter-va-factory-pattern).
 
 :::summary
-- Luồng gọi (lúc chạy) và hướng phụ thuộc (ai `import` ai) là hai thứ khác nhau; Dependency Inversion cho phép chúng ngược chiều.
+- Luồng gọi (lúc chạy) và hướng phụ thuộc (ai `import` ai) khác nhau; Dependency Inversion cho chúng ngược chiều.
 - Layered: tầng ngang, request đi từ trên xuống, nghiệp vụ phụ thuộc persistence.
-- Hexagonal, onion, clean là một ý: domain ở trong, hạ tầng ở ngoài, **interface ở trong, cài đặt ở ngoài**.
+- Hexagonal, onion, clean là một ý: domain ở trong, **interface ở trong, cài đặt ở ngoài**.
 - Dữ liệu qua ranh giới bằng DTO/command/result, không bằng entity JPA.
 - Functional core: luật nghiệp vụ là hàm thuần, I/O ở lớp vỏ; unit test không cần mock.
-- Trade-off: clean/hexagonal tốn interface và mapper, chỉ đáng khi nghiệp vụ nhiều, dự án sống lâu; CRUD nhỏ dùng layered gọn.
+- Clean/hexagonal tốn interface và mapper, chỉ đáng khi nghiệp vụ nhiều, dự án sống lâu.
 - Bẫy số 1: "layered" nhưng entity JPA đi xuyên mọi tầng, nên không có cô lập thật.
 
-**Hình dung:** domain là thiết bị điện, port là ổ cắm do chính thiết bị quy định, adapter là phích cắm của từng nhà cung cấp. Đổi nhà cung cấp là đổi phích, không mở thiết bị ra sửa.
+**Hình dung:** domain là thiết bị điện, port là ổ cắm do thiết bị quy định, adapter là phích cắm của từng nhà cung cấp; đổi nhà cung cấp là đổi phích.
 :::
 
 ::::sheet
@@ -112,12 +110,9 @@ Clean, hexagonal tốn interface và mapper, chỉ đáng khi **nghiệp vụ nh
 
 ## 1. Luồng điều khiển và hướng phụ thuộc
 
-**Ý chính:** code chạy từ nghiệp vụ tới database, nhưng mã nguồn không buộc phải phụ thuộc theo chiều đó. Đặt interface ở phía nghiệp vụ thì database quay lại phụ thuộc vào nghiệp vụ.
+**Ý chính:** code chạy từ nghiệp vụ tới database, nhưng đặt interface ở phía nghiệp vụ thì database quay lại phụ thuộc nghiệp vụ.
 
-- **Luồng điều khiển** (flow of control): thứ tự code chạy khi có request. HTTP vào controller, controller gọi logic nghiệp vụ, logic gọi database, kết quả đi ngược ra.
-- **Hướng phụ thuộc** (dependency direction): class A `import` class B, biết tên B, phải biên dịch lại khi B đổi.
-
-Trong layered truyền thống, hai hướng trùng nhau: logic nghiệp vụ gọi repository nên phụ thuộc repository. Các kiến trúc sau tách chúng ra bằng **Dependency Inversion Principle** (chữ D trong SOLID).
+**Luồng điều khiển** là thứ tự code chạy; **hướng phụ thuộc** là A `import` B, phải biên dịch lại khi B đổi. Layered cho hai hướng trùng nhau; các kiến trúc sau tách chúng bằng **Dependency Inversion Principle** (chữ D trong SOLID).
 
 ```mermaid
 flowchart LR
@@ -130,24 +125,28 @@ flowchart LR
   end
 ```
 
-Bên phải, `OrderService` vẫn gọi tới lưu trữ lúc chạy, nhưng mã nguồn chỉ biết `OrderRepository`, một interface **nằm cùng phía với nó**. Adapter JPA mới là bên phải biết interface đó.
+Bên phải, `OrderService` chỉ biết `OrderRepository`, interface **nằm cùng phía với nó**; adapter JPA mới phải biết interface đó.
 
 :::tradeoff[Dependency Inversion khác Dependency Injection]{level=mid}
-- **Dependency Inversion** (nguyên lý thiết kế): module cấp cao và cấp thấp cùng phụ thuộc abstraction, và abstraction thuộc về phía cấp cao. Trả lời câu "interface đặt ở đâu, ai import ai".
-- **Dependency Injection** (kỹ thuật): object nhận dependency từ bên ngoài (qua constructor) thay vì tự `new`. Trả lời câu "ai tạo và nối các object".
-- DI mà không DIP: Spring inject `JpaOrderRepository` (class cụ thể) vào service, service vẫn phụ thuộc hạ tầng. DIP mà không cần container: tự `new` adapter ở hàm `main` rồi truyền vào.
-- Thực tế chúng đi cùng nhau: DIP quyết định hình dạng phụ thuộc, DI (Spring) lắp ráp ở composition root (nơi duy nhất tạo và nối mọi object).
+- **Inversion** (nguyên lý): interface đặt ở đâu, ai import ai; abstraction thuộc phía cấp cao.
+- **Injection** (kỹ thuật): ai tạo và nối object; nhận dependency qua constructor thay vì tự `new`. Inject `JpaOrderRepository` (class cụ thể) là DI mà không DIP.
 :::
+
+::::deep[DIP và DI đi cùng nhau thế nào]
+- Theo DIP, module cấp cao và cấp thấp cùng phụ thuộc abstraction.
+- DIP mà không cần container: tự `new` adapter ở hàm `main` rồi truyền vào.
+- Thực tế chúng đi cùng nhau: DIP quyết định hình dạng phụ thuộc, DI (Spring) lắp ráp ở composition root (nơi duy nhất tạo và nối mọi object).
+- Flow of control: HTTP vào controller, controller gọi logic nghiệp vụ, logic gọi database. Dependency direction: A biết tên B.
+- Lúc chạy, `OrderService` vẫn gọi tới lưu trữ; kết quả vẫn đi ngược ra controller.
+::::
 
 ## 2. Layered architecture
 
-**Ý chính:** chia code thành các tầng ngang, request đi từ trên xuống và không nhảy cóc. Đơn giản, nhưng nghiệp vụ phụ thuộc vào persistence nên database thành trung tâm thiết kế.
+**Ý chính:** tầng ngang, request đi từ trên xuống không nhảy cóc; đơn giản, nhưng database thành trung tâm thiết kế.
 
 ### 2.1. Ý tưởng
 
-Kiểu kinh điển có bốn tầng: presentation (controller), business (service), persistence (repository), database. Số tầng không cố định: app nhỏ gộp bớt, app lớn thêm vào.
-
-Quy tắc chính là **tầng đóng** (closed layer): controller không gọi thẳng repository, phải qua service. Lợi ích là **cô lập tầng** (layers of isolation): đổi cách lưu trữ chỉ chạm tầng persistence.
+Kinh điển có bốn tầng: presentation, business, persistence, database. Quy tắc chính là **tầng đóng** (closed layer): controller phải qua service, nên đổi cách lưu trữ chỉ chạm tầng persistence (**cô lập tầng**).
 
 ```mermaid
 flowchart TB
@@ -158,7 +157,7 @@ flowchart TB
 
 ### 2.2. Tầng mở
 
-**Tầng mở** (open layer) là tầng mà request được phép bỏ qua: một ngoại lệ có chủ ý, phải ghi rõ trong tài liệu kiến trúc.
+**Tầng mở** (open layer) là tầng request được phép bỏ qua: ngoại lệ có chủ ý, phải ghi rõ trong tài liệu kiến trúc.
 
 ::::deep[Tầng mở: cho phép request bỏ qua một tầng dùng chung]
 Vấn đề: tầng business có nhiều thành phần dùng chung (gửi email, định dạng tiền, kiểm tra quyền). Để chung tầng thì service gọi chéo nhau lộn xộn.
@@ -168,33 +167,36 @@ Giải pháp là thêm một **tầng services dùng chung** và đánh dấu n�
 
 ### 2.3. Ưu và nhược
 
-Ưu: đơn giản, ai cũng hiểu, Spring Boot gần như mặc định theo kiểu này; test từng tầng bằng cách mock tầng dưới.
+Ưu: ai cũng hiểu, Spring Boot gần như mặc định; test từng tầng bằng cách mock tầng dưới.
 
-Nhược điểm hay được nêu là "khó mở rộng" và "các tầng phụ thuộc lẫn nhau". Cụ thể hơn:
-
-- **Nghiệp vụ phụ thuộc persistence**: service import entity JPA và repository Spring Data. Muốn test luật giảm giá phải có JPA.
-- **Chia theo kỹ thuật, không theo nghiệp vụ**: một thay đổi tính năng chạm cả `controller`, `service`, `repository`. "Khó mở rộng" là khó cho **người** (nhiều team sửa cùng package), không phải khó cho runtime.
-- **Sinkhole**: request đi xuyên các tầng mà không tầng nào làm gì (service chỉ gọi lại repository). Không sai, nhưng là dấu hiệu tầng đó thừa cho use case đó.
+| Nhược | Cụ thể |
+| --- | --- |
+| Nghiệp vụ phụ thuộc persistence | Service import entity JPA và repository Spring Data; test luật giảm giá phải có JPA |
+| Chia theo kỹ thuật | Một tính năng chạm cả `controller`, `service`, `repository`; khó cho **người**, không phải cho runtime |
+| **Sinkhole** | Request xuyên các tầng mà không tầng nào làm gì: tầng đó thừa cho use case đó |
 
 :::pitfall["Layered" trong Spring thường không có cô lập thật vì entity JPA đi xuyên mọi tầng]{level=mid}
-Controller nhận và trả `@Entity`, service sửa entity, repository lưu entity: cả ba tầng phụ thuộc một class gắn với schema database. Hậu quả:
-
-- Thêm một cột là đổi JSON của API; đổi tên field JSON là đổi tên cột.
-- Serialize entity có quan hệ lazy gây `LazyInitializationException` hoặc lộ dữ liệu (mật khẩu, quan hệ nội bộ).
-
-Tối thiểu: controller chỉ nhận/trả DTO (object chỉ chở dữ liệu, viết bằng record), map ở ranh giới; entity không ra khỏi tầng service.
+Controller trả `@Entity` thì cả ba tầng dính schema: thêm cột là đổi JSON, quan hệ lazy gây `LazyInitializationException`. Tối thiểu: controller chỉ nhận/trả DTO (record), entity không ra khỏi tầng service.
 :::
+
+::::deep[Chi tiết layered]
+- Tầng presentation gồm controller và DTO, business là service, persistence là repository. Số tầng không cố định: app nhỏ gộp bớt, app lớn thêm vào.
+- Nhược điểm hay được nêu là "khó mở rộng" và "các tầng phụ thuộc lẫn nhau"; "khó mở rộng" nghĩa là nhiều team sửa cùng package. Sinkhole (service chỉ gọi lại repository) không sai, chỉ là dấu hiệu.
+- Controller nhận và trả entity, service sửa, repository lưu. Serialize entity có quan hệ lazy còn có thể lộ dữ liệu. Đổi tên field JSON là đổi tên cột; dữ liệu lộ ra có thể là mật khẩu, quan hệ nội bộ. DTO là object chỉ chở dữ liệu, map ở ranh giới.
+::::
 
 ## 3. Hexagonal architecture (ports and adapters)
 
-**Ý chính:** ứng dụng ở giữa, mọi thứ vào/ra ở rìa. Ứng dụng tự định nghĩa interface (port), công nghệ cụ thể cắm vào qua implementation (adapter), nên đổi công nghệ không đụng core.
+**Ý chính:** ứng dụng tự định nghĩa interface (port), công nghệ cắm vào bằng adapter; đổi công nghệ không đụng core.
 
 ### 3.1. Ý tưởng
 
-Alistair Cockburn đề xuất năm 2005. Giống ổ cắm và phích cắm: thiết bị quy định hình ổ cắm, ai muốn cắm vào thì làm phích cho vừa.
+Alistair Cockburn đề xuất năm 2005: thiết bị quy định hình ổ cắm, ai muốn cắm vào thì làm phích cho vừa.
 
-- **Driving side** (phía chủ động, bên trái): những thứ gọi vào ứng dụng: HTTP controller, consumer Kafka, CLI, job, và cả **test**. Port là interface use case (`PlaceOrderUseCase`); adapter là controller gọi interface đó.
-- **Driven side** (phía bị động, bên phải): những thứ ứng dụng gọi ra: database, message broker, API thanh toán, email. Port là interface ứng dụng cần (`OrderRepository`, `PaymentGateway`); adapter là class cài đặt bằng JPA, Kafka, HTTP client.
+| Phía | Gồm | Port | Adapter |
+| --- | --- | --- | --- |
+| **Driving** (gọi vào) | HTTP, consumer Kafka, CLI, job, **test** | Use case (`PlaceOrderUseCase`) | Controller gọi interface đó |
+| **Driven** (gọi ra) | Database, broker, API thanh toán, email | Thứ app cần (`OrderRepository`, `PaymentGateway`) | Cài đặt bằng JPA, Kafka, HTTP client |
 
 ```mermaid
 flowchart LR
@@ -208,7 +210,7 @@ flowchart LR
   VNPAY[VNPay adapter] -.implements.-> OUT2
 ```
 
-Số sáu của lục giác không có ý nghĩa gì: hình này chỉ để vẽ được nhiều cạnh cho nhiều port và thoát khỏi hình ảnh "trên/dưới" của layered.
+Số sáu của lục giác không có ý nghĩa gì: chỉ để vẽ nhiều cạnh và thoát hình ảnh "trên/dưới" của layered.
 
 ### 3.2. Ví dụ ngắn
 
@@ -244,18 +246,23 @@ class VnpayPaymentGateway implements PaymentGateway {
 }
 ```
 
-Test `PlaceOrderService` chỉ cần một `PaymentGateway` giả (lambda hoặc class 3 dòng) và một repository trong bộ nhớ. Không Spring, không database, chạy trong vài mili giây.
+Test `PlaceOrderService` chỉ cần một `PaymentGateway` giả (lambda hoặc class 3 dòng) và repository trong bộ nhớ: không Spring, không database, vài mili giây.
 
 ### 3.3. Ưu và nhược
 
-- **Ưu**: lỏng lẻo (loose coupling); core test được độc lập với dịch vụ ngoài; đổi adapter dễ (đổi cổng thanh toán, thêm kênh vào GraphQL hay Kafka mà không đụng core). Netflix từng kể họ chuyển nguồn dữ liệu từ một monolith sang microservice mà chỉ phải viết adapter mới.
-- **Nhược**: phải học; nhiều interface và class mapping hơn; với CRUD (thêm, đọc, sửa, xoá) thì gần như toàn code chuyển tiếp.
+- **Ưu**: lỏng lẻo, core test độc lập, đổi adapter dễ (đổi cổng thanh toán, thêm kênh GraphQL hay Kafka).
+- **Nhược**: nhiều interface và mapping hơn; với CRUD gần như toàn code chuyển tiếp.
+
+::::deep[Hexagonal ngoài đời]
+- Netflix từng kể họ chuyển nguồn dữ liệu từ một monolith sang microservice mà chỉ phải viết adapter mới.
+- Nhược điểm khác: phải học. CRUD là thêm, đọc, sửa, xoá. Ưu điểm gọi đúng tên là loose coupling.
+::::
 
 ## 4. Onion architecture
 
-**Ý chính:** các vòng tròn đồng tâm, domain model ở tâm, mũi tên phụ thuộc chỉ hướng vào tâm. Onion bổ sung cho hexagonal phần cấu trúc bên trong.
+**Ý chính:** vòng tròn đồng tâm, domain model ở tâm, phụ thuộc chỉ hướng vào tâm; onion bổ sung phần bên trong mà hexagonal bỏ ngỏ.
 
-Jeffrey Palermo đề xuất năm 2008 như một bước tiến của layered, giải hai vấn đề: các tầng phụ thuộc chuỗi vào nhau, và nghiệp vụ dính chặt vào hạ tầng.
+Jeffrey Palermo đề xuất năm 2008, giải hai vấn đề của layered: tầng phụ thuộc chuỗi, và nghiệp vụ dính hạ tầng.
 
 ```mermaid
 flowchart TB
@@ -264,34 +271,28 @@ flowchart TB
   DS --> DM[Domain Model]
 ```
 
-- **Domain Model** ở tâm: entity, value object, luật nghiệp vụ. Không phụ thuộc gì.
-- **Domain Services**: luật nghiệp vụ liên quan nhiều entity, và **interface** của repository.
-- **Application Services**: điều phối use case.
-- **Vòng ngoài**: UI, hạ tầng (database, file, API ngoài), test. Đây là chỗ cài đặt các interface ở trong.
+| Vòng | Chứa |
+| --- | --- |
+| **Domain Model** (tâm) | Entity, value object, luật nghiệp vụ; không phụ thuộc gì |
+| **Domain Services** | Luật liên quan nhiều entity, và **interface** của repository |
+| **Application Services** | Điều phối use case |
+| **Vòng ngoài** | UI, hạ tầng, test: nơi cài đặt các interface ở trong |
 
-Không gì ở vòng trong biết bất cứ thứ gì ở vòng ngoài. Database không còn là đáy của chồng tầng mà là một chi tiết ở vòng ngoài.
+Database không còn là đáy chồng tầng mà là chi tiết ở vòng ngoài.
 
-So với hexagonal: hexagonal chỉ nói về ranh giới trong/ngoài và port/adapter, không nói gì về bên trong lục giác. Onion bổ sung đúng phần đó.
-
-Ưu: nghiệp vụ là trung tâm, lỏng lẻo, dễ test. Nhược: phức tạp hơn, phải học, và dễ "làm đủ vòng" cho cả tính năng không có nghiệp vụ gì.
+::::deep[Onion so với hexagonal]
+- Không gì ở vòng trong biết bất cứ thứ gì ở vòng ngoài. Hạ tầng gồm database, file, API ngoài.
+- Hexagonal chỉ nói về ranh giới trong/ngoài và port/adapter, không nói gì về bên trong lục giác; onion bổ sung đúng phần đó. Onion là một bước tiến của layered.
+- Ưu: nghiệp vụ là trung tâm, lỏng lẻo, dễ test. Nhược: phức tạp hơn, phải học, và dễ "làm đủ vòng" cho cả tính năng không có nghiệp vụ gì.
+::::
 
 ## 5. Clean architecture
 
-**Ý chính:** clean architecture gom hexagonal và onion vào một hình vẽ với một quy tắc: phụ thuộc chỉ hướng vào trong. Dữ liệu qua ranh giới bằng DTO, interface repository khai báo ở trong và cài đặt ở ngoài.
+**Ý chính:** gom hexagonal và onion vào một hình với một quy tắc: phụ thuộc chỉ hướng vào trong.
 
 ### 5.1. Đóng gói lại, không phát minh mới
 
-Robert C. Martin (2012) tổng hợp hexagonal, onion và vài kiến trúc khác thành bốn vòng:
-
-- **Entities**: luật nghiệp vụ cốt lõi của doanh nghiệp, ít thay đổi nhất.
-- **Use cases**: luật của ứng dụng, điều phối entity cho từng tình huống.
-- **Interface adapters**: controller, presenter, gateway; chuyển dữ liệu giữa dạng tiện cho use case và dạng tiện cho bên ngoài.
-- **Frameworks and drivers**: web, database, UI, thiết bị.
-
-Hai lưu ý quan trọng:
-
-1. **Không bao giờ vi phạm dependency rule** (quy tắc phụ thuộc hướng vào trong). Đây là toàn bộ kiến trúc; mọi thứ khác là chi tiết.
-2. **Không có số vòng cố định**. Bốn vòng chỉ là ví dụ.
+Robert C. Martin (2012) tổng hợp thành bốn vòng: **Entities** (luật cốt lõi, ít đổi nhất), **Use cases** (luật của ứng dụng), **Interface adapters** (controller, presenter, gateway), **Frameworks and drivers** (web, database, UI). **Không bao giờ vi phạm dependency rule**; số vòng không cố định.
 
 ::::deep[Hình Explicit Architecture của Herberto Graça và factory cho adapter]
 Hình "Explicit Architecture" của Herberto Graça ghép tất cả lại: adapter chủ động bên trái, adapter bị động bên phải, port ở ranh giới, application layer và domain layer bên trong, thêm command bus, query bus, event bus. Nó là bản đồ tham khảo, không phải mẫu phải làm theo; chính tác giả ghi "hiểu hết, nhưng chỉ dùng thứ bạn cần".
@@ -299,15 +300,17 @@ Hình "Explicit Architecture" của Herberto Graça ghép tất cả lại: adap
 Một ý hay gặp là "tạo factory cho adapter của một service": có một nơi (cấu hình bean của Spring, hoặc một factory) quyết định cắm adapter nào vào port nào. Ví dụ chọn theo môi trường: `FakePaymentGateway` cho test, `VnpayPaymentGateway` cho production.
 ::::
 
+::::deep[Bốn vòng của clean architecture]
+- Entities là luật nghiệp vụ cốt lõi của doanh nghiệp. Use cases điều phối entity cho từng tình huống. Interface adapters chuyển dữ liệu giữa dạng tiện cho use case và dạng tiện cho bên ngoài. Frameworks and drivers còn gồm thiết bị.
+- Robert C. Martin tổng hợp hexagonal, onion và vài kiến trúc khác. Dependency rule là toàn bộ kiến trúc; mọi thứ khác là chi tiết. Bốn vòng chỉ là ví dụ.
+::::
+
 ### 5.2. Vượt ranh giới: hai bài toán
 
-**Bài toán 1: controller đụng vào entity.** Use case trả về entity, controller trả entity ra JSON. Vòng ngoài (web) phụ thuộc chi tiết của vòng trong, và mọi thay đổi entity lộ ra API.
-
-Giải: dữ liệu vượt ranh giới bằng **cấu trúc dữ liệu đơn giản** (DTO, command, result). Use case nhận một `Command` và trả một `Result` do **chính tầng use case định nghĩa**; controller map request HTTP sang command và result sang response.
-
-**Bài toán 2: domain cần lưu dữ liệu.** Use case cần lưu `Booking`. Gọi thẳng `JpaBookingRepository` là vòng trong phụ thuộc vòng ngoài, vi phạm quy tắc.
-
-Giải: **khai báo interface repository ở vòng trong** (cạnh domain), **cài đặt ở vòng ngoài**. Lúc chạy, Spring inject adapter vào; lúc biên dịch, vòng trong chỉ biết interface. Đây chính là hình đảo ngược ở mục 1.
+| Bài toán | Giải |
+| --- | --- |
+| Controller trả entity ra JSON: web phụ thuộc chi tiết vòng trong | Use case nhận `Command`, trả `Result` do **chính nó định nghĩa**; controller map HTTP ↔ command/result |
+| Use case gọi thẳng `JpaBookingRepository`: vi phạm quy tắc | **Interface repository ở vòng trong**, cài đặt ở vòng ngoài; Spring inject lúc chạy (hình đảo ngược ở mục 1) |
 
 ::::deep[Chi tiết hai bài toán: DTO đặt ở đâu, code adapter JPA, tách domain model khỏi entity JPA]
 :::pitfall[Hay gặp câu "dùng DTO trong domain layer": DTO thuộc ranh giới use case, không thuộc domain model]{level=mid}
@@ -347,28 +350,26 @@ class JpaBookingRepositoryAdapter implements BookingRepository {
 
 ### 5.3. Khi nào dùng clean architecture
 
-- **Ưu điểm thường nêu**: độc lập với framework, database, dịch vụ ngoài; dễ bảo trì và cộng tác; dễ test; linh hoạt; dễ mở rộng.
-- **Nhược**: mất thời gian dựng; framework buộc phải phá quy tắc ở vài chỗ (annotation Spring, JPA); phức tạp, phải học, và dễ làm sai (tạo đủ tầng nhưng logic vẫn nằm ở controller).
-
-Chọn kiểu nào nên xuất phát từ architectural driver (luật nghiệp vụ, deadline, cỡ team, quality attribute), không phải từ trào lưu: xem [Kiến trúc phần mềm thực dụng: architectural driver](/posts/kien-truc-phan-mem-thuc-dung-architectural-driver).
+Chọn theo [architectural driver](/posts/kien-truc-phan-mem-thuc-dung-architectural-driver), không theo trào lưu.
 
 :::tradeoff[Có nên áp dụng clean/hexagonal cho dự án này không]{level=mid}
-- **Nên**: ứng dụng nhiều luật nghiệp vụ (đặt chỗ, thanh toán, bảo hiểm, giá), sống nhiều năm, team đông hoặc nhiều team, nhiều kênh vào/ra (REST, Kafka, batch) hay phải đổi nhà cung cấp bên ngoài.
-- **Không nên**: dự án nhỏ, team 1–3 người, vòng đời ngắn; công cụ nội bộ, thư viện lõi, dịch vụ gần như chỉ CRUD hoặc chỉ chuyển dữ liệu. Layered gọn với DTO ở ranh giới là đủ.
-- **Ở giữa**: bắt đầu bằng package theo tính năng + interface repository ở trong + DTO ở ranh giới. Ba thói quen này rẻ, và khi một module lớn lên có thể nâng lên ports and adapters mà không phải viết lại.
-- Thước đo cụ thể: nếu unit test luật nghiệp vụ quan trọng nhất phải khởi động Spring hoặc database, kiến trúc hiện tại đang cản bạn.
+- **Nên**: nhiều luật nghiệp vụ (đặt chỗ, thanh toán, giá), sống nhiều năm, nhiều team hoặc nhiều kênh vào/ra.
+- **Không nên**: team 1–3 người, vòng đời ngắn, gần như chỉ CRUD. Layered gọn với DTO ở ranh giới là đủ.
+- **Ở giữa**: package theo tính năng + interface repository ở trong + DTO ở ranh giới; rẻ, và nâng lên ports and adapters được mà không viết lại.
+- Thước đo: unit test luật quan trọng nhất phải bật Spring hoặc database là kiến trúc đang cản bạn.
 :::
+
+::::deep[Ưu nhược đầy đủ của clean architecture]
+- Ưu điểm thường nêu: độc lập với framework, database, dịch vụ ngoài; dễ bảo trì và cộng tác; dễ test; linh hoạt; dễ mở rộng. Nhược: mất thời gian dựng; framework buộc phải phá quy tắc ở vài chỗ; dễ làm sai (tạo đủ tầng nhưng logic vẫn nằm ở controller). Chỗ phá quy tắc thường là annotation Spring, JPA. Nhược khác: phức tạp, phải học.
+- Driver gồm luật nghiệp vụ, deadline, cỡ team, quality attribute: xem [Kiến trúc phần mềm thực dụng: architectural driver](/posts/kien-truc-phan-mem-thuc-dung-architectural-driver).
+- Nên dùng: cả bảo hiểm, team đông, nhiều kênh như REST, Kafka, batch, hay phải đổi nhà cung cấp bên ngoài. Không nên: dự án nhỏ, công cụ nội bộ, thư viện lõi, dịch vụ chỉ chuyển dữ liệu. Ba thói quen "ở giữa" hợp khi một module lớn lên.
+::::
 
 ## 6. Functional architecture: pure core, I/O ở rìa
 
-**Ý chính:** luật nghiệp vụ viết thành hàm thuần: nhận dữ liệu, trả quyết định. Mọi I/O nằm ở lớp vỏ: đọc trước, gọi core, rồi ghi.
+**Ý chính:** luật nghiệp vụ là hàm thuần nhận dữ liệu, trả quyết định; lớp vỏ đọc trước, gọi core, rồi ghi.
 
-**Hàm thuần** (pure function): cùng input luôn cho cùng output (deterministic), và không có side effect (không sửa trạng thái bên ngoài, không I/O). Kiến trúc hàm áp ý đó vào cả ứng dụng:
-
-- **Core domain**: chỉ gồm hàm thuần thể hiện luật nghiệp vụ.
-- **I/O ở rìa**: đọc dữ liệu (database, HTTP) trước, rồi ghi kết quả sau. Phụ thuộc một chiều, core không gọi ra ngoài.
-
-Mark Seemann gọi hình này là "impureim sandwich": lớp vỏ không thuần, nhân thuần, lớp vỏ không thuần.
+**Hàm thuần**: cùng input luôn cho cùng output, không side effect, không I/O. Core không gọi ra ngoài; Mark Seemann gọi hình này là "impureim sandwich".
 
 ```java
 // core thuần: không repository, không clock, không exception vì I/O
@@ -388,10 +389,12 @@ void handleTimeout(RideId id) {
 }
 ```
 
-- **Ưu**: ranh giới test rõ: **unit test cho core** (không mock, chỉ input/output), **integration test cho lớp vỏ**. Domain cô lập hoàn toàn khỏi hạ tầng.
-- **Nhược**: chuyển tư duy từ hướng đối tượng/mệnh lệnh sang hàm mất thời gian, ít đội làm theo đúng nghĩa.
+- **Ưu**: **unit test cho core** (không mock), **integration test cho lớp vỏ**; domain cô lập hoàn toàn.
+- **Nhược**: chuyển tư duy sang hàm mất thời gian, ít đội làm đúng nghĩa.
 
 ::::deep[Core thuần trong Java 21 và vì sao nên truyền `Clock`]
+Hàm thuần là deterministic và không sửa trạng thái bên ngoài. I/O ở rìa: đọc database, HTTP trước, ghi kết quả sau; phụ thuộc một chiều. "Impureim sandwich": lớp vỏ không thuần, nhân thuần, lớp vỏ không thuần. Nhược điểm là chuyển từ tư duy hướng đối tượng/mệnh lệnh.
+
 Không cần Haskell hay Scala. Trong Java 21, record + sealed interface + pattern matching đủ để viết phần lớn luật nghiệp vụ dạng hàm thuần, kể cả trong codebase hexagonal: domain service thuần, application service là lớp vỏ.
 
 :::til[Truyền `Clock` thay vì gọi `Instant.now()` là bước đầu tiên để có core thuần]{level=mid}
@@ -405,8 +408,14 @@ Một lỗi hay gặp: một `DateUtil` ở package `infrastructure` được 5 
 
 ## 7. So sánh nhanh
 
-**Ý chính:** ba kiểu giữa gần như là một: domain ở trong, hạ tầng ở ngoài, interface ở trong, cài đặt ở ngoài. Chúng khác nhau chủ yếu ở tên gọi và mức chi tiết bên trong.
+**Ý chính:** ba kiểu giữa gần như là một; khác chủ yếu ở tên gọi và mức chi tiết bên trong.
 
+| | Layered | Hexagonal | Onion | Clean | Functional core |
+| --- | --- | --- | --- | --- | --- |
+| Hướng phụ thuộc | Trên xuống dưới | Vào trong qua port | Vào tâm | Vào trong | Vỏ → core |
+| Hợp với | CRUD, dự án nhỏ | Nhiều kênh vào/ra | Nghiệp vụ phức tạp | Như onion | Luật tính toán nặng |
+
+::::deep[Bảng so sánh đầy đủ]
 | | Layered | Hexagonal | Onion | Clean | Functional core |
 | --- | --- | --- | --- | --- | --- |
 | Trung tâm | Database ở đáy | Ứng dụng | Domain model | Entities | Hàm thuần |
@@ -414,16 +423,17 @@ Một lỗi hay gặp: một `DateUtil` ở package `infrastructure` được 5 
 | Nói gì về bên trong | Các tầng ngang | Không | Domain / domain service / app service | Entities / use cases | Thuần / không thuần |
 | Chi phí ban đầu | Thấp | Trung bình | Trung bình | Trung bình–cao | Phụ thuộc kỹ năng team |
 | Hợp với | CRUD, dự án nhỏ | Nhiều kênh vào/ra | Nghiệp vụ phức tạp | Như onion | Luật tính toán nặng |
+::::
 
 ## 8. Giữ kiến trúc bằng test, không bằng review
 
-**Ý chính:** quy tắc phụ thuộc chỉ có giá trị nếu không ai phá nó, mà review bằng mắt rất dễ sót một dòng `import`. Biến quy tắc thành test chạy trong CI.
+**Ý chính:** review bằng mắt dễ sót một dòng `import`; biến quy tắc phụ thuộc thành test chạy trong CI.
 
-**ArchUnit** đọc bytecode và kiểm tra quy tắc như một unit test, ví dụ "domain không phụ thuộc adapter, Spring hay JPA". Mình chạy các quy tắc này (ArchUnit 1.4.1) trên khung codebase đặt vé ở [phần 2](/posts/ddd-va-cau-truc-package): tất cả qua.
-
-Với Spring Boot còn có **Spring Modulith**. Nó kiểm tra các module (package cấp cao nhất dưới package gốc) chỉ gọi nhau qua API công khai, sinh tài liệu và sơ đồ module, và cho test từng module độc lập (`@ApplicationModuleTest`).
+**ArchUnit** đọc bytecode và kiểm tra quy tắc như unit test ("domain không phụ thuộc adapter, Spring hay JPA"). Với Spring Boot còn có **Spring Modulith**: module chỉ gọi nhau qua API công khai, test từng module bằng `@ApplicationModuleTest`.
 
 ::::deep[ArchUnit: code quy tắc, kết quả khi cố tình vi phạm, và bẫy composition root]
+Mình chạy các quy tắc này (ArchUnit 1.4.1) trên khung codebase đặt vé ở [phần 2](/posts/ddd-va-cau-truc-package): tất cả qua. Module trong Spring Modulith là package cấp cao nhất dưới package gốc; nó còn sinh tài liệu và sơ đồ module.
+
 ```java
 @AnalyzeClasses(packages = "com.example.flightbooking")
 class ArchitectureTest {
@@ -514,11 +524,12 @@ Unit test `quote` với vài chục trường hợp chạy trong mili giây. Int
 
 ## Ghi nhớ
 
-- Phân biệt được luồng điều khiển với hướng phụ thuộc, và Dependency Inversion với Dependency Injection.
-- Giải thích được vì sao hexagonal, onion, clean là cùng một ý, và layered khác chúng ở đâu.
-- Biết đặt interface repository và DTO/command/result ở đâu, và vì sao entity JPA không được ra API.
-- Biết khi nào **không** nên áp dụng clean architecture, và ba thói quen rẻ nên giữ.
-- Biết tách luật nghiệp vụ thành hàm thuần (truyền `Clock`) và giữ quy tắc bằng ArchUnit.
+- [ ] Phân biệt luồng điều khiển với hướng phụ thuộc, Dependency Inversion với Dependency Injection.
+- [ ] Vì sao hexagonal, onion, clean là cùng một ý, và layered khác ở đâu.
+- [ ] Interface repository và DTO/command/result đặt ở đâu; vì sao entity JPA không ra API.
+- [ ] Khi nào **không** nên dùng clean architecture, và ba thói quen rẻ nên giữ.
+- [ ] Tách luật nghiệp vụ thành hàm thuần, truyền `Clock`.
+- [ ] Giữ quy tắc phụ thuộc bằng ArchUnit trong CI, loại trừ composition root.
 
 ## Từ vựng tiếng Anh
 

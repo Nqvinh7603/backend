@@ -9,18 +9,18 @@ series: backend-advanced
 tags: [logging, elk, structured-logging, mdc, observability]
 ---
 
-Lúc có sự cố, log là thứ đầu tiên người ta mở, và thường là lúc phát hiện log thiếu thông tin, quá ồn, hoặc nằm rải trên 30 pod. Bài này nói cách viết log đọc được bằng máy, nối được với trace, không lộ dữ liệu nhạy cảm, và cách gom log về một chỗ. Phần trace và context propagation nằm ở bài [distributed tracing với OpenTelemetry](/posts/distributed-tracing-opentelemetry).
+Lúc có sự cố, log là thứ mở đầu tiên, và thường là lúc phát hiện log thiếu, quá ồn, hoặc rải trên 30 pod. Bài này nói cách viết log máy đọc được, nối được với trace, không lộ dữ liệu nhạy cảm, và gom về một chỗ. Trace và context propagation nằm ở bài [distributed tracing với OpenTelemetry](/posts/distributed-tracing-opentelemetry).
 
 :::summary
-- Level có nghĩa: ERROR là cần người xử lý, WARN là bất thường nhưng tự lo được, INFO là sự kiện nghiệp vụ, DEBUG chỉ bật khi điều tra.
-- Log **JSON có cấu trúc** với field cố định (`traceId`, `orderId`, `userId`) để lọc và đếm được, thay vì grep câu chữ.
+- Level có nghĩa: ERROR cần người xử lý, WARN bất thường nhưng tự lo được, INFO sự kiện nghiệp vụ, DEBUG khi điều tra.
+- Log **JSON có cấu trúc** với field cố định (`traceId`, `orderId`, `userId`) để lọc, đếm thay vì grep.
 - Mỗi lỗi chỉ log **một lần**, ở nơi xử lý nó; không "log rồi ném lại" ở mọi tầng.
-- MDC gắn `traceId` vào mọi dòng log của một request, nhưng là ThreadLocal: qua thread pool phải tự truyền.
-- Không bao giờ log mật khẩu, token, số thẻ đầy đủ, OTP; che ngay ở ứng dụng, không trông vào pipeline.
-- Ứng dụng ghi ra stdout; agent trên node (Fluent Bit, Filebeat, OTel Collector) đẩy về Elasticsearch/OpenSearch hoặc Loki.
-- Bẫy số 1: log DEBUG mỗi request trên production. Vài chục pod là hàng TB mỗi ngày, và cụm log chết trước ứng dụng.
+- MDC gắn `traceId` vào mọi dòng của một request, nhưng là ThreadLocal: qua thread pool phải tự truyền.
+- Không log mật khẩu, token, số thẻ đầy đủ, OTP; che ngay ở ứng dụng.
+- App ghi stdout; agent (Fluent Bit, Filebeat, OTel Collector) đẩy về Elasticsearch/OpenSearch hoặc Loki.
+- Bẫy số 1: DEBUG mỗi request trên production: vài chục pod là hàng TB mỗi ngày, cụm log chết trước app.
 
-**Hình dung:** log như hộp đen máy bay: phải ghi đủ để dựng lại chuyện gì đã xảy ra, nhưng không ghi mọi tiếng động trong cabin, và phải nằm ở chỗ tìm được sau tai nạn.
+**Hình dung:** log như hộp đen máy bay: ghi đủ để dựng lại chuyện đã xảy ra, không ghi mọi tiếng động trong cabin, và phải tìm được sau tai nạn.
 :::
 
 **Sơ đồ tóm tắt:**
@@ -105,41 +105,52 @@ flowchart TD
 
 ## 1. Log, metric, trace: log để làm gì
 
-**Ý chính:** metric trả lời "có vấn đề không, nặng cỡ nào", trace trả lời "chậm hay lỗi ở chặng nào", log trả lời "chính xác chuyện gì đã xảy ra với request này". Log đắt nhất trong ba thứ, nên chỉ log những gì giúp dựng lại sự việc.
+**Ý chính:** metric trả lời "có vấn đề không", trace trả lời "chậm ở chặng nào", log trả lời "chuyện gì đã xảy ra với request này"; log đắt nhất nên chỉ ghi thứ giúp dựng lại sự việc.
 
-- Đếm lỗi, đo latency bằng metric (rẻ, tổng hợp sẵn), không bằng cách đếm dòng log.
-- Log tốt là log có **ngữ cảnh**: id của thực thể, kết quả, lý do. `Payment failed` vô dụng; `payment failed orderId=98765 provider=vnpay code=24 reason=user_cancelled` dùng được.
+Log tốt có **ngữ cảnh**: `Payment failed` vô dụng; `payment failed orderId=98765 provider=vnpay code=24 reason=user_cancelled` dùng được. Đếm lỗi, đo latency bằng metric, không đếm dòng log.
+
+::::deep[Metric và audit log]
+- Metric rẻ và đã tổng hợp sẵn; trả lời cả "nặng cỡ nào". Trace trả lời chậm hay lỗi ở chặng nào.
+- Ngữ cảnh là id của thực thể, kết quả, lý do.
 - Log còn là bằng chứng: audit log (ai làm gì lúc nào) có yêu cầu lưu trữ và không được sửa, nên tách khỏi log ứng dụng.
+::::
 
 ## 2. Log level và log cái gì
 
-**Ý chính:** chọn level theo câu hỏi "ai cần đọc dòng này và khi nào". ERROR phải đánh thức được người trực, nên đừng dùng cho lỗi do người dùng nhập sai.
+**Ý chính:** chọn level theo câu hỏi "ai cần đọc dòng này và khi nào"; ERROR phải đánh thức được người trực.
 
 | Level | Khi nào | Ví dụ |
 | --- | --- | --- |
-| ERROR | hệ thống không làm được việc phải làm, cần người xem | không kết nối được DB sau khi retry, outbox kẹt, lỗi không mong đợi `500` |
-| WARN | bất thường nhưng đã tự xử lý hoặc sắp có vấn đề | retry lần 2 thành công, pool gần cạn, dùng giá trị mặc định vì thiếu config |
-| INFO | sự kiện nghiệp vụ và vòng đời | đơn hàng tạo, thanh toán thành công, ứng dụng khởi động với profile `prod` |
-| DEBUG | chi tiết để điều tra, tắt mặc định | tham số gọi ra ngoài, nhánh rẽ trong logic |
-| TRACE | cực chi tiết, hầu như chỉ trong thư viện | từng byte gửi đi |
+| ERROR | không làm được việc, cần người xem | mất DB sau retry, lỗi `500` |
+| WARN | bất thường, đã tự xử lý | retry lần 2 thành công, pool gần cạn |
+| INFO | sự kiện nghiệp vụ, vòng đời | thanh toán thành công |
+| DEBUG | điều tra, tắt mặc định | tham số gọi ra ngoài |
+| TRACE | cực chi tiết, thường trong thư viện | từng byte gửi đi |
 
-- Lỗi validation, `404`, sai mật khẩu là hành vi bình thường của client: INFO hoặc không log (đã có metric), không phải ERROR.
-- Mỗi exception log **một lần** kèm stack trace, ở tầng quyết định xử lý (thường là `@RestControllerAdvice` hoặc vòng lặp consumer). Tầng dưới chỉ bọc thêm ngữ cảnh rồi ném tiếp.
-- Dùng tham số, không nối chuỗi: `log.info("Order {} paid", orderId)` không tốn công dựng chuỗi khi level bị tắt.
-- Đổi level lúc chạy mà không deploy: `POST /actuator/loggers/com.shop.payment` với `{"configuredLevel":"DEBUG"}`, nhớ trả lại sau khi xong; endpoint này và cách bảo vệ nó có ở [Spring Boot Actuator và giám sát production](/posts/spring-boot-actuator-va-giam-sat-production).
+Lỗi validation, `404`, sai mật khẩu là hành vi bình thường của client: INFO hoặc không log, không phải ERROR. Dùng tham số `log.info("Order {} paid", orderId)` thay vì nối chuỗi.
 
 :::pitfall[Log rồi ném lại ở mọi tầng]{level=mid}
-Repository log lỗi rồi ném, service log rồi ném, controller advice lại log: một lỗi thành ba stack trace giống nhau, đếm lỗi sai gấp ba, và người đọc không biết đâu là gốc. Quy tắc: hoặc xử lý (và log), hoặc ném tiếp (có thể bọc thêm ngữ cảnh), không làm cả hai.
+Repository, service, controller advice cùng log: một lỗi thành ba stack trace, đếm lỗi sai gấp ba. Hoặc xử lý (và log), hoặc ném tiếp (có thể bọc ngữ cảnh), không làm cả hai.
 :::
+
+::::deep[Log exception ở đâu và đổi level lúc chạy]
+- Ví dụ đầy đủ theo level. ERROR: không kết nối được DB sau khi retry, outbox kẹt, lỗi không mong đợi. WARN: hoặc sắp có vấn đề; dùng giá trị mặc định vì thiếu config. INFO: đơn hàng tạo, ứng dụng khởi động với profile `prod`. DEBUG: nhánh rẽ trong logic.
+- Lỗi phía client đã có metric. Mỗi exception log **một lần** kèm stack trace, ở tầng quyết định xử lý (thường là `@RestControllerAdvice` hoặc vòng lặp consumer). Tầng dưới chỉ bọc thêm ngữ cảnh rồi ném tiếp.
+- Dùng tham số thì không tốn công dựng chuỗi khi level bị tắt.
+- Log rồi ném lại còn làm người đọc không biết đâu là gốc.
+- Đổi level lúc chạy mà không deploy: `POST /actuator/loggers/com.shop.payment` với `{"configuredLevel":"DEBUG"}`, nhớ trả lại sau khi xong; endpoint này và cách bảo vệ nó có ở [Spring Boot Actuator và giám sát production](/posts/spring-boot-actuator-va-giam-sat-production).
+::::
 
 ## 3. Structured log: JSON thay vì câu chữ
 
-**Ý chính:** log dạng JSON với tên field cố định cho phép lọc `orderId:98765`, đếm theo `errorCode`, và nối với trace qua `traceId`, mà không phải viết regex cho từng kiểu câu.
+**Ý chính:** JSON với tên field cố định cho lọc `orderId:98765`, đếm theo `errorCode`, nối với trace qua `traceId`, không cần regex.
 
-- Spring Boot 3.4 trở lên có sẵn: `logging.structured.format.console=ecs` (hoặc `logstash`, `gelf`). Bản cũ hơn dùng `logstash-logback-encoder`.
-- Field nên có ở mọi dòng: thời gian (UTC, ISO-8601), level, logger, message, `service.name`, môi trường, `traceId`, `spanId`. Field nghiệp vụ thêm theo sự kiện.
-- SLF4J 2 có API dạng fluent để gắn field có cấu trúc: `log.atInfo().addKeyValue("orderId", id).addKeyValue("amount", amount).log("order paid")`.
-- Giữ tên field thống nhất toàn công ty (theo ECS hoặc OpenTelemetry semantic conventions), nếu không mỗi service một tên `user_id`, `userId`, `uid` và không truy vấn chung được.
+| Việc | Cách làm |
+| --- | --- |
+| Bật | Spring Boot 3.4+: `logging.structured.format.console=ecs` (hoặc `logstash`, `gelf`); bản cũ: `logstash-logback-encoder` |
+| Field mọi dòng | thời gian (UTC, ISO-8601), level, logger, message, `service.name`, môi trường, `traceId`, `spanId` |
+| Field nghiệp vụ | SLF4J 2: `log.atInfo().addKeyValue("orderId", id).addKeyValue("amount", amount).log("order paid")` |
+| Tên thống nhất | Theo ECS hoặc OpenTelemetry semantic conventions |
 
 ::::deep[Cấu hình structured log và một dòng log mẫu]
 ```properties
@@ -176,18 +187,24 @@ Một dòng ra stdout (đã xuống dòng cho dễ đọc):
 ```
 
 Khi chạy local, giữ định dạng chữ cho dễ đọc bằng mắt: chỉ bật structured format ở profile `prod` hoặc qua biến môi trường.
+
+Field nghiệp vụ thêm theo sự kiện. Không thống nhất tên thì mỗi service một kiểu `user_id`, `userId`, `uid` và không truy vấn chung được.
 ::::
 
 ## 4. MDC và correlation id
 
-**Ý chính:** MDC (Mapped Diagnostic Context) là một map gắn với thread hiện tại; logger tự chèn các giá trị trong đó vào mọi dòng log. Micrometer Tracing hoặc OpenTelemetry đặt sẵn `traceId`, `spanId`; bạn thêm `userId`, `tenantId` nếu cần.
+**Ý chính:** MDC (Mapped Diagnostic Context) là map gắn với thread hiện tại, logger tự chèn vào mọi dòng; Micrometer Tracing hoặc OpenTelemetry đặt sẵn `traceId`, `spanId`.
 
-- Request đến: filter đọc hoặc tạo trace id (header `traceparent`), đặt vào MDC; request xong phải `MDC.clear()`, nếu không thread tiếp theo trong pool mang nhầm id cũ.
-- MDC là **ThreadLocal**: chuyển việc sang `@Async`, `CompletableFuture`, executor tự tạo là mất. Dùng `TaskDecorator` sao chép MDC, hoặc thư viện context-propagation (Spring Boot làm sẵn cho executor do nó quản lý khi bật tracing).
-- Qua Kafka: đặt trace id vào header của message; consumer đọc ra và đặt lại vào MDC.
-- Trả `traceId` trong response lỗi (`ProblemDetail`) để người dùng báo lỗi kèm mã tra cứu.
+| Tình huống | Làm gì |
+| --- | --- |
+| Request đến | Filter đọc hoặc tạo trace id (header `traceparent`), đặt vào MDC; xong thì `MDC.clear()` |
+| `@Async`, `CompletableFuture`, executor tự tạo | MDC là **ThreadLocal** nên mất: dùng `TaskDecorator` hoặc context-propagation |
+| Qua Kafka | Trace id vào header message; consumer đặt lại vào MDC |
+| Response lỗi | Trả `traceId` trong `ProblemDetail` để người dùng báo kèm mã tra cứu |
 
 ::::deep[TaskDecorator sao chép MDC sang thread khác]
+Bạn tự thêm `userId`, `tenantId` nếu cần. Quên `MDC.clear()` thì thread tiếp theo trong pool mang nhầm id cũ. Spring Boot làm sẵn context-propagation cho executor do nó quản lý khi bật tracing.
+
 ```java
 @Bean
 ThreadPoolTaskExecutor reportExecutor() {
@@ -214,35 +231,46 @@ Virtual thread cũng là thread, MDC vẫn là ThreadLocal của nó: tạo mộ
 
 ## 5. Log request/response và dữ liệu nhạy cảm
 
-**Ý chính:** log metadata của mọi request (method, path, status, thời gian, traceId) là đủ cho phần lớn nhu cầu; body chỉ log khi cần, có giới hạn kích thước, và luôn che dữ liệu nhạy cảm trước khi ghi.
+**Ý chính:** metadata mỗi request (method, path, status, thời gian, traceId) là đủ cho phần lớn nhu cầu; body chỉ log khi cần, có giới hạn, và luôn che trước khi ghi.
 
-- Access log một dòng mỗi request: Tomcat access log, log của gateway/Ingress, hoặc một `OncePerRequestFilter` ghi `method path status durationMs`.
-- Body: bọc request bằng `ContentCachingRequestWrapper`/`ContentCachingResponseWrapper` để đọc lại được, cắt ở vài KB, bỏ qua upload file và endpoint đăng nhập, thanh toán.
-- Không log: mật khẩu, access/refresh token, header `Authorization` và `Cookie`, OTP, số thẻ đầy đủ và CVV (PCI DSS cấm lưu CVV), số CMND/CCCD. Email, số điện thoại: che một phần nếu thật cần.
-- Che ở ứng dụng (encoder/converter của Logback, hoặc hàm mask khi dựng log) chứ không chờ Logstash: dữ liệu đã rời process là đã nằm trong file trên node, trong buffer Kafka.
-- Log là dữ liệu cá nhân theo luật bảo vệ dữ liệu: có thời hạn lưu, ai được đọc, và quyền yêu cầu xoá.
+- Access log một dòng mỗi request: Tomcat, gateway/Ingress, hoặc `OncePerRequestFilter` ghi `method path status durationMs`.
+- Không log: mật khẩu, access/refresh token, `Authorization`, `Cookie`, OTP, số thẻ đầy đủ, CVV, số CMND/CCCD.
+- Che ở ứng dụng, không chờ Logstash: dữ liệu rời process là đã nằm trong file trên node, trong buffer Kafka.
 
 :::pitfall[`toString()` của entity in hết dữ liệu ra log]{level=senior}
-`log.info("Updated {}", user)` với `@Data` của Lombok in mọi field: password hash, số điện thoại, địa chỉ. Còn tệ hơn với quan hệ JPA lazy: `toString()` kích hoạt query, hoặc lặp vô hạn hai chiều. Log id và vài field đã chọn, loại field nhạy cảm khỏi `toString()` (`@ToString.Exclude`), và đừng log cả request DTO chứa mật khẩu.
+`log.info("Updated {}", user)` với `@Data` của Lombok in mọi field: password hash, số điện thoại, địa chỉ; với quan hệ JPA lazy còn kích hoạt query hoặc lặp vô hạn. Log id và vài field đã chọn, dùng `@ToString.Exclude`.
 :::
+
+::::deep[Log body, PII và thời hạn lưu]
+- Body: bọc request bằng `ContentCachingRequestWrapper`/`ContentCachingResponseWrapper` để đọc lại được, cắt ở vài KB, bỏ qua upload file và endpoint đăng nhập, thanh toán.
+- PCI DSS cấm lưu CVV. Email, số điện thoại: che một phần nếu thật cần.
+- Che bằng encoder/converter của Logback, hoặc hàm mask khi dựng log.
+- Log là dữ liệu cá nhân theo luật bảo vệ dữ liệu: có thời hạn lưu, ai được đọc, và quyền yêu cầu xoá.
+- `toString()` lặp vô hạn khi quan hệ hai chiều. Đừng log cả request DTO chứa mật khẩu.
+::::
 
 ## 6. Pipeline log tập trung
 
-**Ý chính:** ứng dụng chỉ ghi ra stdout; nền tảng lo gom, phân tích, lưu và tìm kiếm. Như vậy ứng dụng không phụ thuộc vào hệ thống log, và log vẫn còn khi pod đã bị xoá.
+**Ý chính:** ứng dụng chỉ ghi stdout; nền tảng lo gom, lưu và tìm. App không phụ thuộc hệ thống log, và log còn khi pod đã bị xoá.
 
-1. **Ghi**: container ghi stdout/stderr, runtime lưu thành file trên node (`/var/log/pods/...`), có xoay vòng.
-2. **Thu thập**: agent chạy dạng DaemonSet (Fluent Bit, Filebeat, Vector, OTel Collector) đọc file, gắn metadata Kubernetes (namespace, pod, label), gửi đi. Agent nên có buffer trên đĩa để không mất log khi đích tạm chết.
-3. **Đệm (tuỳ chọn)**: Kafka giữa agent và nơi lưu, khi lưu lượng lớn hoặc nơi lưu hay quá tải.
-4. **Xử lý**: Logstash hoặc ingest pipeline của Elasticsearch: parse dòng không phải JSON, đổi tên field, bỏ log rác.
-5. **Lưu và tìm**: Elasticsearch/OpenSearch với index theo ngày (data stream), vòng đời ILM: hot vài ngày, warm, rồi xoá; Kibana để tìm, dashboard, cảnh báo.
+| Bước | Làm gì |
+| --- | --- |
+| 1. **Ghi** | Container ghi stdout/stderr, runtime lưu file trên node (`/var/log/pods/...`), có xoay vòng |
+| 2. **Thu thập** | Agent DaemonSet (Fluent Bit, Filebeat, Vector, OTel Collector) gắn metadata Kubernetes, có buffer trên đĩa |
+| 3. **Đệm** (tuỳ chọn) | Kafka, khi lưu lượng lớn hoặc nơi lưu hay quá tải |
+| 4. **Xử lý** | Logstash hoặc ingest pipeline: parse, đổi tên field, bỏ log rác |
+| 5. **Lưu và tìm** | Elasticsearch/OpenSearch, index theo ngày, ILM; Kibana |
 
 :::tradeoff[Elasticsearch/OpenSearch hay Loki]{level=senior}
-- **Elasticsearch/OpenSearch**: index toàn văn mọi field, tìm theo chữ bất kỳ rất nhanh, aggregation mạnh. Đắt: index thường làm dung lượng gần bằng hoặc lớn hơn log gốc, cần RAM và vận hành cluster (shard, mapping, ILM). Field động không kiểm soát gây "mapping explosion".
-- **Loki**: chỉ index **label** (service, namespace, level), nội dung nén thành chunk trên object storage (S3). Rẻ hơn nhiều, vận hành nhẹ, đi cùng Grafana. Tìm theo nội dung là quét chunk, chậm khi khoảng thời gian rộng; label có độ phân tán cao (userId, traceId) phá nó, phải để trong nội dung.
-- Thực tế: Loki cho log vận hành khối lượng lớn, Elasticsearch khi cần tìm kiếm phức tạp hoặc phân tích bảo mật; dịch vụ cloud (CloudWatch, Cloud Logging) khi không muốn tự vận hành.
+- **Elasticsearch/OpenSearch**: index toàn văn mọi field, tìm nhanh, aggregation mạnh; đắt về đĩa, RAM và vận hành.
+- **Loki**: chỉ index **label** (service, namespace, level), nội dung nén trên object storage (S3); rẻ, nhẹ, đi cùng Grafana, nhưng tìm theo nội dung là quét chunk.
+- Thực tế: Loki cho log vận hành khối lượng lớn, Elasticsearch khi cần tìm phức tạp hoặc phân tích bảo mật; cloud (CloudWatch, Cloud Logging) khi không muốn tự vận hành.
 :::
 
 ::::deep[Những gì hỏng khi vận hành cụm log]
+- Metadata Kubernetes gồm namespace, pod, label. Buffer trên đĩa để không mất log khi đích tạm chết. Xử lý còn gồm parse dòng không phải JSON. Index theo ngày là data stream; vòng đời ILM: hot vài ngày, warm, rồi xoá; Kibana để tìm, dashboard, cảnh báo.
+- Elasticsearch: index thường làm dung lượng gần bằng hoặc lớn hơn log gốc, cần vận hành cluster (shard, mapping, ILM). Field động không kiểm soát gây "mapping explosion".
+- Loki: tìm theo nội dung chậm khi khoảng thời gian rộng; label có độ phân tán cao (userId, traceId) phá nó, phải để trong nội dung.
 - **Nghẽn ngược (backpressure)**: Elasticsearch chậm, agent đầy buffer, bắt đầu bỏ log; tệ hơn là ứng dụng ghi log đồng bộ ra mạng và bị treo theo. Vì vậy ứng dụng chỉ ghi stdout hoặc file local.
 - **Logback `AsyncAppender`**: hàng đợi mặc định 256 sự kiện; khi còn dưới 20% chỗ trống thì bỏ log TRACE/DEBUG/INFO, chỉ giữ WARN/ERROR; `neverBlock=false` (mặc định) nghĩa là đầy hẳn thì thread nghiệp vụ bị chặn. Chọn có ý thức: mất log hay chậm request.
 - **Dòng nhiều line**: stack trace Java bị agent cắt thành chục bản ghi nếu không phải JSON. Log JSON giải quyết tận gốc (stack trace nằm trong một field).
@@ -339,11 +367,12 @@ Regex là lưới an toàn cuối cùng, không phải cách chính: cách chín
 
 ## Ghi nhớ
 
-- Phân biệt được ERROR, WARN, INFO bằng câu hỏi "ai cần đọc và khi nào".
-- Giải thích được vì sao chỉ log một exception một lần, và ở tầng nào.
-- Biết MDC là ThreadLocal và cách giữ `traceId` qua thread pool, qua Kafka.
-- Kể được những gì không bao giờ log và vì sao phải che ở ứng dụng.
-- Vẽ được pipeline stdout → agent → (Kafka) → Elasticsearch/Loki và nói được trade-off giữa Elasticsearch và Loki.
+- [ ] Phân biệt ERROR, WARN, INFO bằng câu hỏi "ai cần đọc và khi nào".
+- [ ] Mỗi exception log một lần, ở tầng xử lý nó.
+- [ ] Log JSON với tên field thống nhất, có `traceId`.
+- [ ] MDC là ThreadLocal; giữ `traceId` qua thread pool và Kafka.
+- [ ] Những gì không bao giờ log, và vì sao che ở ứng dụng.
+- [ ] Vẽ pipeline stdout → agent → (Kafka) → Elasticsearch/Loki; trade-off Elasticsearch và Loki.
 
 ## Từ vựng tiếng Anh
 
