@@ -1,6 +1,6 @@
 ---
 title: "Docker cho Spring Boot: image, Dockerfile nhiều stage, JVM trong container và Compose"
-description: "Container là gì (namespace, cgroup), layer và cache khi build, Dockerfile nhiều stage với layered jar hoặc buildpacks, chọn base image JRE, distroless hay Alpine, memory của JVM, non-root, PID 1 và graceful shutdown, healthcheck, Docker Compose cho máy dev và quét lỗ hổng image."
+description: "Container là gì (namespace, cgroup), layer và cache khi build, Dockerfile nhiều stage với layered jar, chọn base image, memory của JVM, non-root, PID 1 và graceful shutdown, healthcheck, Docker Compose cho máy dev và quét lỗ hổng image."
 date: 2026-11-18
 area: devops-tooling
 level: mid
@@ -9,17 +9,17 @@ series: backend-advanced
 tags: [docker, container, dockerfile, spring-boot, docker-compose, jvm]
 ---
 
-Phỏng vấn hay hỏi những chỗ container Java hay hỏng: image 1 GB build 8 phút, pod bị `OOMKilled`, request bị cắt mỗi lần deploy. Bài này đi từ container là gì tới một Dockerfile production cho Spring Boot và một `compose.yaml` cho máy dev. Phần kernel đã có ở bài [hệ điều hành](/posts/he-dieu-hanh-kernel-process-thread) và [bộ nhớ ảo và JVM](/posts/bo-nho-ao-page-cache-va-jvm); ở đây chỉ nối chúng vào Dockerfile.
+Phỏng vấn hay hỏi những chỗ container Java hay hỏng: image 1 GB build 8 phút, pod bị `OOMKilled`, request bị cắt mỗi lần deploy. Bài này đi từ container là gì tới một Dockerfile production cho Spring Boot và một `compose.yaml` cho máy dev. Phần kernel có ở bài [hệ điều hành](/posts/he-dieu-hanh-kernel-process-thread) và [bộ nhớ ảo và JVM](/posts/bo-nho-ao-page-cache-va-jvm).
 
 :::summary
-- Container là **process thường** của Linux, bị namespace che tầm nhìn và cgroup giới hạn tài nguyên; nó dùng chung kernel với host, khác máy ảo.
-- Image là chồng layer chỉ đọc; đổi một layer thì mọi layer sau build lại. Đặt thứ ít đổi (JRE, dependency) trước, code sau.
-- Spring Boot: build trong stage riêng, tách jar thành 4 layer (`extract --layers`); sửa code chỉ đẩy layer `application` vài KB thay vì cả fat jar 22 MB.
-- Base image: JRE trên Debian/Ubuntu là mặc định an toàn; distroless nhỏ và ít lỗ hổng nhưng không có shell; Alpine dùng musl, cẩn thận thư viện native.
-- JVM: đặt `-XX:MaxRAMPercentage` (thường 75) thay vì `-Xmx` cứng; `OOMKilled` (137) là kernel giết, `OutOfMemoryError` là heap đầy.
-- Bẫy số 1: `ENTRYPOINT` dạng shell làm Java không nhận SIGTERM, mỗi lần deploy cắt ngang request. Dùng dạng exec, chạy non-root.
+- Container là **process thường** của Linux: namespace che tầm nhìn, cgroup giới hạn tài nguyên, chung kernel host.
+- Image là chồng layer chỉ đọc; thứ ít đổi (JRE, dependency) đặt trước, code sau.
+- Build ở stage riêng, tách jar bằng `extract --layers`: sửa code chỉ đẩy layer vài KB thay vì fat jar 22 MB.
+- Base image mặc định: JRE trên Debian/Ubuntu; distroless không có shell; Alpine dùng musl.
+- JVM: đặt `-XX:MaxRAMPercentage` (thường 75) thay vì `-Xmx` cứng; `OOMKilled` (137) là kernel giết.
+- Bẫy số 1: `ENTRYPOINT` dạng shell làm Java không nhận SIGTERM, deploy cắt request.
 
-**Hình dung:** container giống một phòng trong khách sạn: cùng toà nhà (kernel), nhưng mỗi phòng có khoá riêng, đồng hồ điện riêng và chỉ thấy đồ của mình.
+**Hình dung:** container giống một phòng khách sạn: chung toà nhà (kernel), nhưng khoá riêng, đồng hồ điện riêng, chỉ thấy đồ của mình.
 :::
 
 ::::sheet
@@ -100,21 +100,16 @@ flowchart TD
 
 ## 1. Container là gì: process bị cô lập, không phải máy ảo
 
-**Ý chính:** container là một process (hoặc nhóm process) mà kernel cho "nhìn thấy" một thế giới riêng bằng **namespace**, và giới hạn CPU, RAM bằng **cgroup**. Không có kernel thứ hai, nên khởi động trong mili giây.
-
-Namespace là cách kernel cho mỗi nhóm process một bản riêng của tài nguyên hệ thống:
+**Ý chính:** kernel cho process một thế giới riêng bằng **namespace** và giới hạn CPU, RAM bằng **cgroup**; không có kernel thứ hai.
 
 | Namespace | Process trong container thấy gì riêng |
 | --- | --- |
 | `pid` | cây process riêng, ứng dụng là PID 1 |
 | `net` | card mạng, IP, port, bảng route riêng |
 | `mnt` | cây thư mục riêng (file system của image) |
-| `uts` | hostname riêng |
-| `ipc` | shared memory, semaphore riêng |
 | `user` | UID riêng (root trong container có thể là user thường ngoài host) |
-| `cgroup` | chỉ thấy cgroup của chính mình |
 
-Cgroup (control group) giới hạn và đếm tài nguyên của cả nhóm: `memory.max`, `cpu.max`, `pids.max`. Cách CPU quota gây throttle đã có ở [bài hệ điều hành](/posts/he-dieu-hanh-kernel-process-thread), cách vượt `memory.max` dẫn tới OOM killer ở [bài bộ nhớ ảo](/posts/bo-nho-ao-page-cache-va-jvm).
+Cgroup giới hạn và đếm tài nguyên cả nhóm: `memory.max`, `cpu.max`, `pids.max`.
 
 ```mermaid
 flowchart LR
@@ -129,35 +124,53 @@ flowchart LR
 ```
 
 :::tradeoff[Container hay máy ảo]{level=mid}
-- **Container**: nhẹ, khởi động nhanh, nhiều container trên một host. Đổi lại cô lập yếu hơn: lỗi kernel hay cấu hình lỏng (`--privileged`, mount `docker.sock`) có thể cho thoát ra host.
-- **Máy ảo**: kernel riêng, ranh giới bảo mật mạnh. Đổi lại tốn RAM, khởi động chậm.
-- Thực tế dùng cả hai: Kubernetes chạy container trên các VM; cần cô lập mạnh thì dùng sandbox như gVisor, Kata Containers.
+| | Container | Máy ảo |
+| --- | --- | --- |
+| Được | Nhẹ, khởi động nhanh, nhiều container một host | Kernel riêng, ranh giới bảo mật mạnh |
+| Mất | Cô lập yếu hơn: `--privileged`, mount `docker.sock` có thể thoát ra host | Tốn RAM, khởi động chậm |
+
+Thực tế dùng cả hai: Kubernetes chạy container trên VM; cần cô lập mạnh thì gVisor, Kata Containers.
 :::
 
+::::deep[Namespace còn lại, cgroup và Docker Desktop]
+- Namespace khác: `uts` (hostname riêng), `ipc` (shared memory, semaphore riêng), `cgroup` (chỉ thấy cgroup của mình).
+- CPU quota gây throttle có ở [bài hệ điều hành](/posts/he-dieu-hanh-kernel-process-thread); vượt `memory.max` dẫn tới OOM killer ở [bài bộ nhớ ảo](/posts/bo-nho-ao-page-cache-va-jvm).
+
 :::til[Docker trên macOS và Windows chạy trong một máy ảo Linux]{level=junior}
-Namespace và cgroup là tính năng của kernel Linux, nên Docker Desktop dựng một VM Linux nhỏ để chạy container. Hệ quả: mount thư mục từ Mac chậm hơn, và image build trên Mac chip ARM là `arm64`, không chạy trên server `amd64` nếu không build đa nền tảng (`docker buildx build --platform linux/amd64,linux/arm64`).
+Namespace và cgroup là tính năng của kernel Linux, nên Docker Desktop dựng một VM Linux nhỏ. Hệ quả: mount thư mục từ Mac chậm hơn, và image build trên Mac chip ARM là `arm64`, không chạy trên server `amd64` nếu không build đa nền tảng (`docker buildx build --platform linux/amd64,linux/arm64`).
 :::
+::::
 
 ## 2. Image và layer: vì sao thứ tự lệnh quyết định tốc độ build
 
-**Ý chính:** mỗi lệnh `RUN`, `COPY`, `ADD` tạo một layer chỉ đọc trên nền image của `FROM`; Docker dùng lại layer nếu lệnh và file đầu vào không đổi. Một layer đổi thì mọi layer phía sau build lại, nên thứ ít thay đổi phải đứng trước.
+**Ý chính:** layer đổi thì mọi layer phía sau build lại, nên thứ ít thay đổi đứng trước.
 
-- **Image** = các layer + cấu hình (`ENTRYPOINT`, `ENV`, `USER`). Layer dùng chung giữa các image, chỉ tải phần chưa có.
-- **Container** = image + một layer ghi được trên cùng (overlayfs). Xoá container là mất layer này; dữ liệu cần giữ phải nằm trong volume.
-- **Cache key** của `COPY` là nội dung file, của `RUN` là chuỗi lệnh (nên `RUN apt-get update` không tự chạy lại khi có gói mới).
-- **`.dockerignore`** loại `target/`, `.git` khỏi build context: build nhanh hơn, không lọt file nhạy cảm.
+| Khái niệm | Là gì |
+| --- | --- |
+| Image | Các layer chỉ đọc + cấu hình (`ENTRYPOINT`, `ENV`, `USER`) |
+| Container | Image + một layer ghi được (overlayfs); xoá là mất, dữ liệu cần giữ để trong volume |
+| Cache key | `COPY`: nội dung file; `RUN`: chuỗi lệnh |
+| `.dockerignore` | Loại `target/`, `.git` khỏi build context |
 
 :::pitfall[COPY cả mã nguồn trước khi tải dependency]{level=mid}
 ```dockerfile
 COPY . .
 RUN ./mvnw package
 ```
-Sửa một dòng Java là `COPY . .` đổi, mọi layer sau chạy lại, Maven tải lại toàn bộ dependency mỗi lần build. Tách hai bước: `COPY pom.xml` và `.mvn/` rồi `RUN ./mvnw dependency:go-offline`, sau đó mới `COPY src`. Với BuildKit, thêm `RUN --mount=type=cache,target=/root/.m2` để kho Maven sống qua các lần build mà không nằm trong image.
+Sửa một dòng Java là Maven tải lại toàn bộ dependency. Tách: `COPY pom.xml` và `.mvn/`, `RUN ./mvnw dependency:go-offline`, rồi mới `COPY src`.
 :::
+
+::::deep[Cache layer chi tiết]
+- Mỗi lệnh `RUN`, `COPY`, `ADD` tạo một layer trên nền image của `FROM`; Docker dùng lại layer nếu lệnh và file đầu vào không đổi.
+- Layer dùng chung giữa các image, chỉ tải phần chưa có.
+- Vì cache key của `RUN` là chuỗi lệnh, `RUN apt-get update` không tự chạy lại khi có gói mới.
+- `.dockerignore` vừa làm build nhanh hơn, vừa không lọt file nhạy cảm.
+- Với BuildKit, `RUN --mount=type=cache,target=/root/.m2` giữ kho Maven qua các lần build mà không nằm trong image.
+::::
 
 ## 3. Dockerfile nhiều stage cho Spring Boot
 
-**Ý chính:** stage đầu có JDK và Maven để build, stage cuối chỉ có JRE và kết quả đã tách layer. Image chạy không chứa compiler, mã nguồn hay kho `.m2`.
+**Ý chính:** stage đầu có JDK và Maven để build; stage cuối chỉ có JRE và jar đã tách layer.
 
 ```dockerfile
 # syntax=docker/dockerfile:1
@@ -183,20 +196,23 @@ EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "orders-0.0.1-SNAPSHOT.jar"]
 ```
 
-`extract --layers` (Spring Boot 3.3+) chia jar thành bốn thư mục theo tần suất thay đổi: `dependencies`, `spring-boot-loader`, `snapshot-dependencies`, `application`; mỗi `COPY` là một layer. Với app Spring Boot 4.0.9 mình chạy thử: `dependencies` 21 MB, `application` 4 KB, nên sửa code chỉ đẩy layer 4 KB.
-
-Ở CI, stage `build` thường thay bằng bước Maven có sẵn, Dockerfile chỉ copy jar đã test ([bài CI/CD](/posts/ci-cd-pipeline-cho-backend)). Đặt `<finalName>app</finalName>` trong POM để tên jar gọn.
+`extract --layers` (Spring Boot 3.3+) chia jar thành `dependencies`, `spring-boot-loader`, `snapshot-dependencies`, `application`. Đo với Spring Boot 4.0.9: `dependencies` 21 MB, `application` 4 KB.
 
 :::tradeoff[Tự viết Dockerfile, buildpacks hay Jib]{level=senior}
-- **Dockerfile tự viết**: kiểm soát mọi thứ, ai cũng đọc được. Đổi lại, team tự giữ best practice và tự vá base image.
-- **Buildpacks** (`./mvnw spring-boot:build-image`, dùng Paketo): không cần Dockerfile, tự tách layer, chạy non-root, có memory calculator tính `-Xmx` từ limit. Đổi lại cần Docker daemon, khó tuỳ biến.
-- **Jib** (plugin Maven của Google): build và đẩy image không cần Docker daemon, hợp CI. Đổi lại không chạy được `RUN` tuỳ ý.
-- Cần kiểm soát thì Dockerfile; muốn ít việc phải giữ nhất thì buildpacks hoặc Jib.
+| Cách | Được | Mất |
+| --- | --- | --- |
+| Dockerfile tự viết | Kiểm soát mọi thứ, dễ đọc | Team tự giữ best practice, tự vá base image |
+| Buildpacks (`./mvnw spring-boot:build-image`, Paketo) | Tự tách layer, non-root, memory calculator tính `-Xmx` | Cần Docker daemon, khó tuỳ biến |
+| Jib (plugin Maven của Google) | Không cần Docker daemon, hợp CI | Không chạy được `RUN` tuỳ ý |
 :::
+
+::::deep[Stage build ở CI]
+Ở CI, stage `build` thường thay bằng bước Maven có sẵn, Dockerfile chỉ copy jar đã test ([bài CI/CD](/posts/ci-cd-pipeline-cho-backend)). Đặt `<finalName>app</finalName>` trong POM để tên jar gọn. Image chạy không chứa compiler, mã nguồn hay kho `.m2`. Cần kiểm soát thì Dockerfile; muốn ít việc phải giữ nhất thì buildpacks hoặc Jib.
+::::
 
 ## 4. Chọn base image: JRE, distroless hay Alpine
 
-**Ý chính:** base image quyết định kích thước, số lỗ hổng phải vá và cách debug. Mặc định an toàn là JRE trên Debian/Ubuntu; distroless khi muốn bề mặt tấn công nhỏ; Alpine chỉ khi đã kiểm chứng app chạy tốt trên musl.
+**Ý chính:** mặc định JRE trên Debian/Ubuntu; distroless khi muốn bề mặt tấn công nhỏ; Alpine chỉ khi đã kiểm chứng trên musl.
 
 | Base image | Kích thước nén (amd64, Docker Hub) | Có shell | Ghi chú |
 | --- | --- | --- | --- |
@@ -205,53 +221,64 @@ ENTRYPOINT ["java", "-jar", "orders-0.0.1-SNAPSHOT.jar"]
 | `eclipse-temurin:21-jre-alpine` | 74 MB | có (`ash`) | musl libc |
 | `gcr.io/distroless/java21-debian12` | nhỏ, ước lượng gần Alpine | **không** | glibc, tag `:nonroot` chạy UID 65532 |
 
-Số kích thước lấy từ Docker Hub ngày 18/11/2026; distroless không nằm trên Docker Hub nên chỉ ghi ước lượng.
-
 :::pitfall[Alpine dùng musl, không phải glibc]{level=senior}
-Alpine nhỏ vì dùng musl libc thay cho glibc. JDK có bản build riêng cho musl nên Java thuần chạy được, nhưng:
-
-- Thư viện Java có phần native (một số bản của snappy-java, zstd-jni, RocksDB, Netty tcnative) có thể chỉ kèm file `.so` build cho glibc và lỗi `UnsatisfiedLinkError` lúc chạy.
-- Bộ phân giải DNS của musl khác glibc (cách dùng `search`/`ndots`; các bản musl cũ không thử lại qua TCP khi câu trả lời DNS lớn), gây lỗi phân giải lạ trong Kubernetes.
-- Bộ cấp phát bộ nhớ của musl có thể chậm hơn với tải nhiều thread.
-
-Vài chục MB tiết kiệm được hiếm khi đáng. Muốn nhỏ và ít lỗ hổng thì chọn distroless (vẫn glibc).
+Thư viện có phần native (snappy-java, zstd-jni, RocksDB, Netty tcnative) có thể chỉ kèm `.so` cho glibc: lỗi `UnsatisfiedLinkError`. DNS của musl cũng khác, gây lỗi phân giải lạ trong Kubernetes. Muốn nhỏ thì chọn distroless (vẫn glibc).
 :::
+
+::::deep[Chi tiết musl và distroless]
+- Số kích thước lấy từ Docker Hub ngày 18/11/2026; distroless không nằm trên Docker Hub nên chỉ ghi ước lượng.
+- JDK có bản build riêng cho musl nên Java thuần chạy được; lỗi native chỉ ở một số bản của các thư viện trên.
+- DNS musl: khác cách dùng `search`/`ndots`; các bản musl cũ không thử lại qua TCP khi câu trả lời DNS lớn.
+- Bộ cấp phát bộ nhớ của musl có thể chậm hơn với tải nhiều thread. Vài chục MB tiết kiệm được hiếm khi đáng.
 
 :::til[Distroless không có shell nên mọi thứ phải ở dạng exec]{level=mid}
-Image distroless chỉ có JRE, CA certificate và vài file hệ thống; không có `sh`, `curl`, package manager. Hệ quả: `ENTRYPOINT ["sh", "-c", ...]` hay `HEALTHCHECK CMD curl ...` không chạy được. Image `java21` đặt sẵn `ENTRYPOINT ["/usr/bin/java", "-jar"]`, bạn chỉ cần `CMD ["app.jar"]`. Debug bằng tag `:debug` (có busybox) hoặc `kubectl debug` gắn một container tạm có đủ công cụ vào pod.
+Distroless chỉ có JRE, CA certificate và vài file hệ thống; không có `sh`, `curl`, package manager. `ENTRYPOINT ["sh", "-c", ...]` hay `HEALTHCHECK CMD curl ...` không chạy được. Image `java21` đặt sẵn `ENTRYPOINT ["/usr/bin/java", "-jar"]`, chỉ cần `CMD ["app.jar"]`. Debug bằng tag `:debug` (có busybox) hoặc `kubectl debug` gắn container tạm vào pod.
 :::
+::::
 
 ## 5. JVM trong container: đặt memory cho đúng
 
-**Ý chính:** JVM đọc memory limit từ cgroup và mặc định lấy 25% làm heap. Đặt `-XX:MaxRAMPercentage=75` cho service web thường, để 25% còn lại cho metaspace, thread stack, direct buffer; con số chính xác phải đo.
+**Ý chính:** JVM mặc định lấy 25% limit của cgroup làm heap; đặt `-XX:MaxRAMPercentage=75` cho service web thường, rồi đo.
 
-Chi tiết từng vùng ngoài heap, thí nghiệm NMT và cách chọn phần trăm đã có ở [bài bộ nhớ ảo, page cache và JVM](/posts/bo-nho-ao-page-cache-va-jvm). Phần dành riêng cho Dockerfile:
-
-- Đặt cờ qua **`JAVA_TOOL_OPTIONS`**: JVM tự đọc biến này, nên không cần shell mở rộng `$JAVA_OPTS` và `ENTRYPOINT` giữ được dạng exec.
-- Thêm **`-XX:+ExitOnOutOfMemoryError`** để JVM chết hẳn khi heap đầy và được khởi động lại, thay vì sống dở.
-- **`OutOfMemoryError`** do JVM ném, có stack trace trong log; **`OOMKilled`, exit code 137** là kernel giết vì RSS vượt `memory.max`, log không để lại gì.
+| Cờ / hiện tượng | Ý nghĩa |
+| --- | --- |
+| `JAVA_TOOL_OPTIONS` | JVM tự đọc, không cần shell mở rộng `$JAVA_OPTS`, giữ được dạng exec |
+| `-XX:+ExitOnOutOfMemoryError` | Heap đầy thì chết hẳn để được khởi động lại |
+| `OutOfMemoryError` | JVM ném, có stack trace trong log |
+| `OOMKilled`, exit code 137 | Kernel giết vì RSS vượt `memory.max`, log không để lại gì |
 
 :::pitfall[Đặt -Xmx bằng đúng memory limit]{level=mid}
-`-Xmx1g` với `memory: 1Gi` nghe hợp lý, nhưng JVM còn cần vài trăm MB ngoài heap. Heap đầy dần, RSS vượt limit, kernel giết container (137) trước khi kịp có `OutOfMemoryError`: pod restart theo chu kỳ, log dừng đột ngột. Sửa: dùng `MaxRAMPercentage`, hoặc `-Xmx` thấp hơn limit một khoảng đã đo bằng NMT.
+`-Xmx1g` với `memory: 1Gi`: JVM còn cần vài trăm MB ngoài heap, RSS vượt limit, kernel giết (137) trước khi có `OutOfMemoryError`. Dùng `MaxRAMPercentage`, hoặc `-Xmx` thấp hơn limit một khoảng đo bằng NMT.
 :::
+
+::::deep[Phần ngoài heap]
+25% còn lại dành cho metaspace, thread stack, direct buffer; con số chính xác phải đo. Chi tiết từng vùng, thí nghiệm NMT và cách chọn phần trăm ở [bài bộ nhớ ảo, page cache và JVM](/posts/bo-nho-ao-page-cache-va-jvm). Triệu chứng của `-Xmx` bằng limit: pod restart theo chu kỳ, log dừng đột ngột.
+::::
 
 ## 6. Chạy an toàn và tắt êm: non-root, PID 1, healthcheck
 
-**Ý chính:** chạy bằng user thường, để Java là PID 1 bằng `ENTRYPOINT` dạng exec, bật `server.shutdown=graceful`. Healthcheck của Docker hữu ích cho Compose; Kubernetes bỏ qua nó và dùng probe riêng.
+**Ý chính:** chạy user thường, để Java là PID 1 bằng dạng exec, bật `server.shutdown=graceful`.
 
-- **Non-root**: `USER app` như Dockerfile ở phần 3.
-- **PID 1 và signal**: `docker stop` và Kubernetes gửi SIGTERM tới PID 1, chờ (Docker mặc định 10 giây, Kubernetes 30 giây) rồi SIGKILL. Dạng shell `ENTRYPOINT java -jar app.jar` biến `sh` thành PID 1 và nuốt SIGTERM; cơ chế này có ở [bài hệ điều hành](/posts/he-dieu-hanh-kernel-process-thread).
-- **Graceful shutdown**: mình gửi SIGTERM khi app đang xử lý request 5 giây: request đó vẫn trả 200, request mới bị từ chối ngay (bài tập 2).
-
-**Healthcheck.** `HEALTHCHECK` cho Docker biết container còn khoẻ không (mặc định 30 giây một lần, lỗi 3 lần là `unhealthy`), hợp với Compose (`condition: service_healthy`). Kubernetes **bỏ qua** nó và gọi probe vào `/actuator/health/liveness`, `/actuator/health/readiness`; cấu hình probe và chiến lược rollout thuộc [bài về chiến lược deploy](/posts/chien-luoc-deploy-rolling-blue-green-canary).
+| Việc | Cách làm |
+| --- | --- |
+| Non-root | `USER app` như Dockerfile ở phần 3 |
+| PID 1 | Dạng shell `ENTRYPOINT java -jar app.jar` biến `sh` thành PID 1 và nuốt SIGTERM |
+| Graceful shutdown | SIGTERM giữa request 5 giây: request đó vẫn trả 200, request mới bị từ chối |
+| Healthcheck | `HEALTHCHECK` cho Compose; Kubernetes **bỏ qua**, dùng probe |
 
 :::pitfall[HEALTHCHECK gọi curl trong image không có curl]{level=junior}
-`HEALTHCHECK CMD curl -f http://localhost:8080/actuator/health` hỏng âm thầm nếu image không có `curl` (distroless chắc chắn không có): container `unhealthy` dù app chạy tốt. Kiểm tra bằng `docker inspect --format '{{json .State.Health}}'`. Không có công cụ thì để Kubernetes probe lo.
+`HEALTHCHECK CMD curl -f http://localhost:8080/actuator/health` hỏng âm thầm khi image không có `curl` (distroless chắc chắn không): container `unhealthy` dù app tốt. Kiểm tra bằng `docker inspect --format '{{json .State.Health}}'`.
 :::
+
+::::deep[Thời gian chờ và probe]
+- `docker stop` và Kubernetes gửi SIGTERM, chờ (Docker mặc định 10 giây, Kubernetes 30 giây) rồi SIGKILL. Cơ chế signal có ở [bài hệ điều hành](/posts/he-dieu-hanh-kernel-process-thread). Thí nghiệm graceful shutdown ở bài tập 2.
+- `HEALTHCHECK` mặc định 30 giây một lần, lỗi 3 lần là `unhealthy`; Compose dùng qua `condition: service_healthy`.
+- Kubernetes gọi probe vào `/actuator/health/liveness`, `/actuator/health/readiness`; cấu hình probe và rollout ở [bài về chiến lược deploy](/posts/chien-luoc-deploy-rolling-blue-green-canary). Không có công cụ trong image thì để Kubernetes probe lo.
+::::
 
 ## 7. Docker Compose cho môi trường dev
 
-**Ý chính:** một file `compose.yaml` dựng PostgreSQL và Redis đúng version của production, đợi chúng sẵn sàng rồi mới chạy app. Cả team có cùng môi trường bằng một lệnh `docker compose up`.
+**Ý chính:** một `compose.yaml` dựng PostgreSQL và Redis đúng version production, đợi chúng sẵn sàng rồi mới chạy app.
 
 ```yaml
 services:
@@ -290,19 +317,31 @@ volumes:
   pgdata:
 ```
 
-- Trong mạng của Compose, service gọi nhau bằng **tên service** (`postgres`), không phải `localhost`.
+- Service gọi nhau bằng **tên service** (`postgres`), không phải `localhost`.
 - `depends_on` không có `condition` chỉ đợi container **khởi động**, không đợi PostgreSQL nhận kết nối.
+
+::::deep[Profile và secret]
+- Cả team có cùng môi trường bằng một lệnh `docker compose up`.
 - `profiles: [full]`: mặc định chỉ chạy hạ tầng, dev chạy app từ IDE. Với dependency `spring-boot-docker-compose` (Spring Boot 3.1+), app tự gọi `docker compose up` và tự nối datasource.
 - Mật khẩu ở đây chỉ cho máy dev; production lấy secret từ môi trường ([12-factor](/posts/twelve-factor-app)).
+::::
 
 ## 8. Kích thước image, tag và quét lỗ hổng
 
-**Ý chính:** image nhỏ thì kéo nhanh, ít gói để vá. Gắn tag bất biến (version hoặc commit SHA), không deploy `latest`, và quét lỗ hổng trong CI trước khi image được dùng.
+**Ý chính:** gắn tag bất biến, không deploy `latest`, quét lỗ hổng trong CI.
 
-- **Nhỏ hơn**: multi-stage, JRE thay JDK, gộp `apt-get install` và dọn cache trong cùng một `RUN` (xoá ở layer sau không làm image nhỏ đi).
-- **Tag**: `latest` chỉ là tên tag mặc định, không phải "mới nhất", và bị ghi đè được. Deploy theo `orders:1.4.2` hay `orders:sha-a1b2c3`; chắc nhất là theo digest `orders@sha256:...`, gắn với nội dung.
-- **Quét**: Trivy, Grype, Docker Scout so các gói trong image với cơ sở dữ liệu CVE; CI chặn lỗ hổng `CRITICAL`/`HIGH` đã có bản vá. Xuất SBOM (danh sách thành phần) để tra nhanh image nào dính CVE mới.
-- **Build lại định kỳ** dù code không đổi, để nhận bản vá của JRE và hệ điều hành.
+| Việc | Cách làm |
+| --- | --- |
+| Nhỏ hơn | Multi-stage, JRE thay JDK, `apt-get install` và dọn cache trong cùng một `RUN` |
+| Tag | `orders:1.4.2`, `orders:sha-a1b2c3`; chắc nhất digest `orders@sha256:...` |
+| Quét | Trivy, Grype, Docker Scout; CI chặn `CRITICAL`/`HIGH` đã có bản vá |
+| Build lại định kỳ | Nhận bản vá JRE và hệ điều hành dù code không đổi |
+
+::::deep[Vì sao các quy tắc này]
+- Image nhỏ thì kéo nhanh, ít gói để vá. Xoá file ở layer sau không làm image nhỏ đi.
+- `latest` chỉ là tên tag mặc định, không phải "mới nhất", và bị ghi đè được; digest gắn với nội dung.
+- Công cụ quét so gói trong image với cơ sở dữ liệu CVE. Xuất SBOM (danh sách thành phần) để tra nhanh image nào dính CVE mới.
+::::
 
 ## Bài tập
 
@@ -387,11 +426,12 @@ Giải thích: ngoài container, `kill` gửi thẳng tới JVM nên luôn đún
 
 ## Ghi nhớ
 
-- Giải thích được container khác VM ở đâu: namespace để cô lập, cgroup để giới hạn, chung một kernel.
-- Viết được Dockerfile nhiều stage cho Spring Boot, biết vì sao thứ tự `COPY` và layered jar làm build và deploy nhanh.
-- Biết khi nào chọn JRE, distroless, Alpine, và vì sao musl có thể gây lỗi.
-- Phân biệt `OOMKilled` với `OutOfMemoryError`, biết đặt `MaxRAMPercentage` qua `JAVA_TOOL_OPTIONS`.
-- Kiểm tra được graceful shutdown: dạng exec, non-root, `server.shutdown=graceful`, và healthcheck nào dùng ở Compose, cái nào ở Kubernetes.
+- [ ] Container khác VM: namespace cô lập, cgroup giới hạn, chung một kernel.
+- [ ] Dockerfile nhiều stage; `COPY` dependency trước code; layered jar.
+- [ ] Base image: JRE mặc định, distroless không shell, Alpine dùng musl.
+- [ ] `OOMKilled` (137) khác `OutOfMemoryError`; `MaxRAMPercentage` qua `JAVA_TOOL_OPTIONS`.
+- [ ] `ENTRYPOINT` dạng exec, non-root, `server.shutdown=graceful`.
+- [ ] `HEALTHCHECK` cho Compose, probe cho Kubernetes; deploy theo tag bất biến.
 
 ## Từ vựng tiếng Anh
 

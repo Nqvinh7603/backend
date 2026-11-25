@@ -136,18 +136,24 @@ Tắt outbox, publish ngay trong `@Transactional` rồi ném exception trước 
 
 ## 1. ACID xuyên service còn lại gì
 
-**Ý chính:** trong một database, ACID có đủ. Xuyên service, ta cố giữ atomicity; consistency và durability do từng transaction cục bộ lo; isolation gần như mất.
+**Ý chính:** xuyên service ta chỉ cố giữ atomicity; isolation gần như mất.
 
-- **Atomicity**: tất cả hoặc không gì. Đây là thứ distributed transaction cố đạt.
-- **Consistency**: dữ liệu thoả mọi ràng buộc trước và sau. Mỗi transaction cục bộ giữ phần của nó. (Khác "consistency" trong CAP: mọi lần đọc thấy lần ghi mới nhất.)
-- **Isolation**: transaction chạy đồng thời không thấy trạng thái dở dang của nhau. Distributed transaction chạy song song **sẽ** thấy, vì mỗi bước commit cục bộ ngay.
-- **Durability**: commit rồi không mất. Từng database lo.
+| Tính chất | Xuyên service |
+| --- | --- |
+| **Atomicity** | Tất cả hoặc không gì: thứ distributed transaction cố đạt |
+| **Consistency** | Từng transaction cục bộ giữ ràng buộc của nó (khác "consistency" trong CAP) |
+| **Isolation** | Mất: mỗi bước commit cục bộ ngay, saga khác thấy trạng thái dở dang |
+| **Durability** | Từng database lo |
 
-Hai loại: **nội bộ** (một database phân tán như TiDB tự lo transaction giữa các node) và **xuyên database, xuyên service**, chủ đề của bài này.
+::::deep[Hai loại distributed transaction]
+- ACID-C: dữ liệu thoả mọi ràng buộc trước và sau. CAP-C: mọi lần đọc thấy lần ghi mới nhất.
+- Distributed transaction chạy song song **sẽ** thấy trạng thái dở dang của nhau.
+- **Nội bộ**: một database phân tán như TiDB tự lo transaction giữa các node. **Xuyên database, xuyên service**: chủ đề của bài này.
+::::
 
 ## 2. Two-phase commit và vì sao vẫn không "mạnh" thật
 
-**Ý chính:** 2PC có một coordinator hỏi mọi bên "chuẩn bị được không" rồi mới bảo "commit". Đơn giản và nhất quán khi suôn sẻ, nhưng chậm, kẹt khi coordinator chết, và người đọc vẫn có thể thấy trạng thái lệch giữa hai lần commit.
+**Ý chính:** coordinator hỏi "prepare được không" rồi mới bảo "commit"; nhất quán khi suôn sẻ nhưng chậm, kẹt khi coordinator chết.
 
 ```mermaid
 sequenceDiagram
@@ -170,19 +176,27 @@ sequenceDiagram
 | Nhất quán mạnh ở trường hợp suôn sẻ | Coordinator chết sau prepare: các bên giữ khoá, chờ (blocking) |
 | | Ít nguồn hỗ trợ XA: Kafka, Redis, REST API của đối tác thì không |
 
-Vì sao "mạnh" chỉ là trên lý thuyết: A = 60, B = 60, chuyển 30 từ A sang B. Coordinator gửi commit tới B trước; B commit, B = 90. Đúng lúc đó client đọc A và B: A vẫn là 60 (chưa nhận commit), B đã 90. Tổng 150, không phải 120. Pha 2 không xảy ra cùng một khoảnh khắc trên mọi bên. Chỉ database phân tán có đồng hồ/timestamp toàn cục (Spanner, TiDB) mới cho snapshot nhất quán qua các node.
+Pha 2 không xảy ra cùng lúc trên mọi bên, nên client vẫn đọc được trạng thái lệch giữa hai lần commit.
+
+::::deep[Ví dụ đọc lệch giữa hai lần commit]
+A = 60, B = 60, chuyển 30 từ A sang B. Coordinator gửi commit tới B trước; B commit, B = 90. Đúng lúc đó client đọc: A vẫn 60 (chưa nhận commit), B đã 90. Tổng 150, không phải 120.
+
+Chỉ database phân tán có đồng hồ/timestamp toàn cục (Spanner, TiDB) mới cho snapshot nhất quán qua các node.
+::::
 
 ## 3. Thang nhất quán: 2PC, AT, TCC, 2-phase message, saga
 
-**Ý chính:** càng xuống thang, càng ít khoá toàn cục, đồng thời càng cao, nhưng ứng dụng phải tự làm nhiều hơn và chấp nhận thời gian không nhất quán dài hơn.
+**Ý chính:** càng xuống thang, càng ít khoá toàn cục và đồng thời cao hơn, nhưng ứng dụng tự làm nhiều hơn.
 
 | Mô hình | Cách làm ngắn | Khi nào hợp |
 | --- | --- | --- |
 | 2PC / XA | Coordinator, prepare rồi commit, khoá suốt quá trình | Ít bên, cùng hỗ trợ XA, tải thấp |
-| AT (Seata) | Mỗi bên commit cục bộ ngay, framework tự ghi undo log để rollback; giữ "global lock" trên dòng đã sửa | Muốn gần 2PC mà ít sửa code, các bên là DB quan hệ |
-| TCC | Mỗi bên có 3 API: **Try** (giữ chỗ tài nguyên), **Confirm** (dùng chỗ đã giữ), **Cancel** (nhả) | Tài nguyên giữ chỗ được: tiền, tồn kho, ghế |
-| 2-phase message (DTM) | Gửi "message chuẩn bị", commit transaction cục bộ, rồi xác nhận message; broker hỏi ngược nếu không nhận được xác nhận | Một bước cục bộ + các bước sau chắc chắn thành công |
+| AT (Seata) | Commit cục bộ ngay, framework ghi undo log để rollback; giữ "global lock" trên dòng đã sửa | Gần 2PC mà ít sửa code, các bên là DB quan hệ |
+| TCC | 3 API: **Try** (giữ chỗ), **Confirm** (dùng chỗ đã giữ), **Cancel** (nhả) | Tài nguyên giữ chỗ được: tiền, tồn kho, ghế |
+| 2-phase message (DTM) | Gửi "message chuẩn bị", commit cục bộ, xác nhận message; broker hỏi ngược nếu thiếu xác nhận | Một bước cục bộ + các bước sau chắc chắn thành công |
 | Saga | Chuỗi transaction cục bộ, lỗi thì chạy compensation ngược lại | Nhiều bước, nhiều service, chấp nhận eventual consistency |
+
+Saga phổ biến trong microservices: eventual consistency thường chấp nhận được, và không giữ khoá toàn cục nên scale tốt.
 
 ::::deep[TCC chi tiết: ba bẫy kinh điển]
 Ví dụ trừ tiền: `Try` chuyển 100 từ `available` sang `frozen`; `Confirm` trừ `frozen`; `Cancel` trả `frozen` về `available`. Ba bẫy:
@@ -192,15 +206,13 @@ Ví dụ trừ tiền: `Try` chuyển 100 từ `available` sang `frozen`; `Confi
 - **Idempotency**: `Confirm`/`Cancel` có thể được gọi lại nhiều lần; phải ra cùng kết quả.
 
 Cách chung: một bảng trạng thái `(global_tx_id, branch_id, state)` với unique, mọi API đọc/ghi bảng này trong cùng transaction cục bộ. DTM và Seata có sẵn "barrier" làm việc này.
-::::
 
-**Vì sao saga phổ biến trong microservices:** eventual consistency thường chấp nhận được (tạo đơn xong, người dùng không quan tâm kho cập nhật sau 1 giây; bước thanh toán trễ một chút cũng ổn), và saga không giữ khoá toàn cục nên chịu tải cao, scale tốt.
+Ví dụ eventual consistency chấp nhận được: tạo đơn xong, người dùng không quan tâm kho cập nhật sau 1 giây; bước thanh toán trễ một chút cũng ổn.
+::::
 
 ## 4. Saga: orchestration hay choreography
 
-**Ý chính:** orchestration có một bộ điều phối ra lệnh từng bước; choreography để mỗi service nghe event và tự làm phần mình. Ít bước, ít nhánh thì choreography gọn; nhiều bước, nhiều nhánh thì orchestration dễ hiểu và dễ debug hơn.
-
-Saga có lợi: không khoá toàn cục, không chặn, và phục hồi được từng phần (lỗi ở bước 4 thì bù bước 1–3). Cái giá: eventual consistency, phức tạp, mọi bước và mọi compensation phải idempotent.
+**Ý chính:** ít bước, ít nhánh thì choreography gọn; nhiều bước, nhiều nhánh thì orchestration dễ hiểu và dễ debug hơn.
 
 | | Orchestration | Choreography |
 | --- | --- | --- |
@@ -209,16 +221,20 @@ Saga có lợi: không khoá toàn cục, không chặn, và phục hồi đư�
 | Nhược | Máy trạng thái khó bảo trì; logic dồn về orchestrator | Khó debug, không có trạng thái toàn cục; luồng ẩn trong subscription |
 
 :::tradeoff[Chọn orchestration hay choreography]{level=senior}
-Lập luận cho **choreography**: scale tốt hơn (không phụ thuộc khả năng scale của orchestrator), tách đội tốt hơn, ít lời gọi hơn, bền hơn vì event nằm trong broker có retention. Và nếu luồng phức tạp tới mức cần orchestrator thì có khi ranh giới service đã sai.
+2–3 bước tuyến tính → choreography. Từ khoảng 4–5 bước, có nhánh, timeout, người duyệt hoặc tiền cần audit → orchestration (Temporal, Camunda).
 
-Lập luận cho **orchestration**: từ khoảng 4–5 bước, có nhánh, timeout, cần người duyệt, thì choreography thành "mạng nhện event" không ai nắm hết. Engine workflow (Temporal, Camunda) cho trạng thái bền, retry, timeout, và màn hình xem từng saga.
-
-Cách mình chọn: 2–3 bước tuyến tính → choreography; nhiều bước, có nhánh hoặc tiền bạc cần audit → orchestration. Dù chọn gì, gắn `saga_id` vào mọi event và trace để debug được.
+Dù chọn gì, gắn `saga_id` vào mọi event và trace để debug được.
 :::
+
+::::deep[Lập luận hai phía và cái giá của saga]
+- Saga có lợi: không khoá toàn cục, không chặn, phục hồi được từng phần (lỗi ở bước 4 thì bù bước 1–3). Cái giá: eventual consistency, phức tạp, mọi bước và mọi compensation phải idempotent.
+- **Choreography**: scale tốt hơn (không phụ thuộc khả năng scale của orchestrator), tách đội tốt hơn, ít lời gọi hơn, bền hơn vì event nằm trong broker có retention. Luồng phức tạp tới mức cần orchestrator thì có khi ranh giới service đã sai.
+- **Orchestration**: quá nhiều bước thì choreography thành "mạng nhện event" không ai nắm hết. Engine workflow cho trạng thái bền, retry, timeout, và màn hình xem từng saga.
+::::
 
 ## 5. Pivot transaction
 
-**Ý chính:** chia các bước saga thành ba loại để biết bước nào phải viết compensation, bước nào phải retry tới khi xong.
+**Ý chính:** trước pivot phải bù được, pivot thành công thì saga chắc chắn chạy tới cuối, sau pivot phải retry tới khi xong.
 
 Ví dụ saga tạo đơn đồ ăn:
 
@@ -231,41 +247,45 @@ Ví dụ saga tạo đơn đồ ăn:
 | 5 | Kitchen | `approveTicket()` | — | Retry tới khi xong |
 | 6 | Order | `approveOrder()` | — | Retry tới khi xong |
 
-- **Bù được** (compensatable): trước pivot, phải có cách hoàn tác.
-- **Pivot**: bước quyết định đi hay dừng. Thành công thì saga **chắc chắn** chạy tới cuối.
-- **Retry được** (retriable): sau pivot, không được thất bại vĩnh viễn; nếu lỗi thì retry (idempotent) tới khi thành công.
+Đặt bước dễ thất bại nhất (thanh toán) làm pivot hoặc sớm; bước khó bù (gửi email, gọi đối tác không huỷ được) đặt sau pivot.
 
-Mẹo thiết kế: đặt bước dễ thất bại nhất (thanh toán) làm pivot hoặc sớm, và các bước khó bù (gửi email, gọi đối tác không huỷ được) sau pivot.
+::::deep[Ba loại bước saga]
+- **Bù được** (compensatable): trước pivot, phải có cách hoàn tác.
+- **Pivot**: bước quyết định đi hay dừng.
+- **Retry được** (retriable): sau pivot, không được thất bại vĩnh viễn; lỗi thì retry (idempotent) tới khi thành công.
+::::
 
 ## 6. Saga thiếu isolation: lost update và dirty read
 
-**Ý chính:** vì mỗi bước commit ngay, saga khác có thể đọc hoặc ghi đè trạng thái dở dang. Bù bằng các "countermeasure" ở tầng thiết kế.
+**Ý chính:** mỗi bước commit ngay nên saga khác đọc hoặc ghi đè được trạng thái dở dang; bù bằng countermeasure ở tầng thiết kế.
 
-**Lost update**: saga "Tạo đơn" đang chạy thì saga "Huỷ đơn" bắt đầu và ghi đè trạng thái. Cách xử lý:
-
-- **Semantic lock**: bước 1 của "Tạo đơn" đặt trạng thái `APPROVAL_PENDING`. Saga "Huỷ đơn" thấy trạng thái `*_PENDING` thì hoặc **chờ**, hoặc **thất bại ngay để client retry** (khuyên dùng: đơn giản, không giữ tài nguyên).
-- **Version**: kiểm tra version/điều kiện trạng thái khi cập nhật (`UPDATE ... WHERE id = ? AND version = ?`), giống optimistic lock.
-- **Cập nhật giao hoán** (commutative): thiết kế thao tác mà thứ tự không quan trọng, ví dụ cộng/trừ số dư thay vì ghi đè số dư.
-
-**Dirty read**: một saga đọc dữ liệu đã commit cục bộ nhưng saga toàn cục chưa xong (có thể sẽ bị bù). Cách xử lý:
-
-- **Đổi thứ tự**: đưa bước làm tăng rủi ro (cộng tiền, cộng điểm) ra sau pivot, bước giảm rủi ro (trừ, giữ chỗ) lên trước. Như vậy người đọc thấy trạng thái "thận trọng".
-- **Đọc lại** (re-read): trước khi ghi, đọc lại xem dữ liệu còn như lúc đầu không, nếu đổi thì huỷ và bắt đầu lại.
+| Vấn đề | Countermeasure |
+| --- | --- |
+| **Lost update**: "Huỷ đơn" ghi đè lúc "Tạo đơn" đang chạy | Semantic lock `APPROVAL_PENDING`; version (`UPDATE ... WHERE id = ? AND version = ?`); cập nhật giao hoán |
+| **Dirty read**: đọc dữ liệu đã commit cục bộ nhưng có thể bị bù | Đổi thứ tự (bước tăng rủi ro sau pivot); đọc lại trước khi ghi |
 
 :::pitfall[Compensation không phải "rollback"]{level=senior}
-Compensation là một transaction mới về mặt nghiệp vụ, không xoá dấu vết: hoàn tiền là một giao dịch hoàn tiền, không phải xoá giao dịch trừ tiền. Nó có thể thất bại (thẻ đã đóng), có thể đến khi người dùng đã thấy trạng thái cũ, và phải idempotent. Thiết kế compensation cùng lúc với bước thuận, không để sau.
+Hoàn tiền là một giao dịch mới, không phải xoá giao dịch trừ tiền. Nó có thể thất bại (thẻ đã đóng) và phải idempotent; thiết kế cùng lúc với bước thuận.
 :::
+
+::::deep[Chi tiết các countermeasure]
+- **Semantic lock**: saga "Huỷ đơn" thấy trạng thái `*_PENDING` thì hoặc **chờ**, hoặc **thất bại ngay để client retry** (khuyên dùng: đơn giản, không giữ tài nguyên).
+- **Version**: kiểm tra version/điều kiện trạng thái khi cập nhật, giống optimistic lock.
+- **Cập nhật giao hoán** (commutative): thứ tự không quan trọng, ví dụ cộng/trừ số dư thay vì ghi đè số dư.
+- **Đổi thứ tự**: bước tăng rủi ro (cộng tiền, cộng điểm) ra sau pivot, bước giảm rủi ro (trừ, giữ chỗ) lên trước; người đọc thấy trạng thái "thận trọng".
+- **Đọc lại** (re-read): dữ liệu đổi so với lúc đầu thì huỷ và bắt đầu lại.
+- Compensation không xoá dấu vết, và có thể đến khi người dùng đã thấy trạng thái cũ.
+::::
 
 ## 7. Hai hiểu lầm
 
-**Ý chính:** distributed transaction không làm hệ thống nhanh hơn, và outbox hay event sourcing không phải là distributed transaction.
+**Ý chính:** distributed transaction không làm hệ thống nhanh hơn, và outbox hay event sourcing không phải distributed transaction.
 
-**Hiểu lầm 1: dùng distributed transaction để tăng TPS.** Mục tiêu của nó là đúng (atomicity), không phải nhanh. Nó chỉ tăng TPS khi dữ liệu đã được chia (shard, tách service) **và** ít tranh chấp khoá: lúc đó nhiều node làm song song. Khi tranh chấp cao (mọi giao dịch chạm cùng tài khoản), thêm node chỉ thêm vòng mạng và thời gian giữ khoá.
-
-**Hiểu lầm 2: outbox và event sourcing giải quyết distributed transaction.**
-
-- **Event sourcing** là một cách lưu trữ: lưu chuỗi sự kiện thay vì trạng thái hiện tại, dựng lại trạng thái bằng cách phát lại, có "cỗ máy thời gian" xem trạng thái ở bất kỳ thời điểm nào. Nó không làm nhiều service commit cùng nhau.
-- **Transactional outbox** giải bài **dual write**: ghi DB rồi gửi Kafka là hai hệ, crash ở giữa thì một bên có một bên không. Outbox ghi message vào bảng `outbox` **trong cùng transaction** với dữ liệu nghiệp vụ; một relay (polling hoặc CDC như Debezium) đọc bảng và đẩy lên broker, ít nhất một lần. Vì sao emit trước hay bọc transaction đều hỏng, và outbox với Debezium chạy thật: [dual write, exactly-once và thứ tự](/posts/kafka-dual-write-exactly-once-va-thu-tu).
+| Hiểu lầm | Thực tế |
+| --- | --- |
+| Dùng distributed transaction để tăng TPS | Mục tiêu là đúng (atomicity); chỉ tăng TPS khi dữ liệu đã chia **và** ít tranh chấp khoá |
+| Event sourcing giải quyết nó | Chỉ là cách lưu chuỗi sự kiện thay vì trạng thái; không làm nhiều service commit cùng nhau |
+| Outbox giải quyết nó | Outbox giải bài **dual write**: message vào bảng `outbox` **trong cùng transaction**, relay đẩy lên broker ít nhất một lần |
 
 ```mermaid
 flowchart LR
@@ -279,7 +299,14 @@ flowchart LR
   CB --> CB2[Bước 6: Cộng số dư B, ghi processed_id, commit]
 ```
 
-Kết hợp outbox (bên gửi) với consumer idempotent (bên nhận, khử trùng theo message id) ta được "local message table": một saga choreography hai bước đáng tin cậy. Chi tiết consumer idempotent ở [idempotency với Kafka](/posts/idempotency-kafka-va-ipn-thanh-toan).
+Outbox (bên gửi) + consumer idempotent (bên nhận) = "local message table": một saga choreography hai bước đáng tin cậy ([idempotency với Kafka](/posts/idempotency-kafka-va-ipn-thanh-toan)).
+
+::::deep[Vì sao không tăng TPS, và dual write]
+- Dữ liệu đã chia (shard, tách service) và ít tranh chấp thì nhiều node làm song song. Tranh chấp cao (mọi giao dịch chạm cùng tài khoản) thì thêm node chỉ thêm vòng mạng và thời gian giữ khoá.
+- Event sourcing dựng lại trạng thái bằng cách phát lại, có "cỗ máy thời gian" xem trạng thái ở bất kỳ thời điểm nào.
+- Dual write: ghi DB rồi gửi Kafka là hai hệ, crash ở giữa thì một bên có một bên không. Relay: polling hoặc CDC như Debezium. Consumer khử trùng theo message id.
+- Vì sao emit trước hay bọc transaction đều hỏng, và outbox với Debezium chạy thật: [dual write, exactly-once và thứ tự](/posts/kafka-dual-write-exactly-once-va-thu-tu).
+::::
 
 ::::deep[Outbox trong Spring Boot]
 ```java
@@ -321,13 +348,15 @@ public void withdraw(long accountId, long amount, UUID transferId) {
 **Timeout**: mỗi bước có hạn chờ; quá hạn ở trước pivot thì bù, sau pivot thì cảnh báo và retry.
 ::::
 
+
 ## Ghi nhớ
 
-- Giải thích được vì sao distributed transaction đồng thời vi phạm isolation, và ACID-C khác CAP-C.
-- Vẽ được 2PC và chỉ ra vì sao client vẫn đọc được trạng thái lệch giữa hai lần commit.
-- Xếp được 2PC, AT, TCC, 2-phase message, saga theo mức nhất quán và nói khi nào dùng mỗi cái.
-- Phân loại được bước saga thành bù được, pivot, retry được.
-- Kể được cách bù lost update và dirty read trong saga, và outbox giải bài gì.
+- [ ] Xuyên service chỉ giữ được atomicity; isolation mất, ACID-C khác CAP-C.
+- [ ] 2PC giữ khoá hai pha, kẹt khi coordinator chết, client vẫn đọc lệch.
+- [ ] Thang: 2PC > AT > TCC > 2-phase message > saga.
+- [ ] Bước saga: bù được, pivot, retry được.
+- [ ] Lost update, dirty read: semantic lock, version, đổi thứ tự, đọc lại.
+- [ ] Outbox chỉ giải bài dual write; mọi bước phải idempotent.
 
 ## Từ vựng tiếng Anh
 

@@ -11,7 +11,7 @@ tags: [recursion, memoization, binary-search, stack-overflow-error, fibonacci, i
 
 > Cụm bài **Thuật toán cơ bản**: [1. Big-O và sắp xếp O(n²)](/posts/thuat-toan-co-ban) · **2. Đệ quy và tìm kiếm nhị phân** · [3. Merge sort, quick sort](/posts/thuat-toan-co-ban-phan-2)
 
-Bài này giúp bạn viết đệ quy đúng (base case, truy hồi), biết khi nào nó làm tràn stack JVM, và tăng tốc bằng memoization. Sau đó là tìm kiếm tuyến tính, nhị phân cùng bug tràn số ở `mid`, và ba bài hay gặp khi phỏng vấn: số nguyên tố, Fibonacci, palindrome. Nên đọc [phần 1](/posts/thuat-toan-co-ban) trước để quen Big-O; đệ quy ở đây là nền cho merge sort và quick sort ở [phần 3](/posts/thuat-toan-co-ban-phan-2).
+Viết đệ quy đúng, biết khi nào nó làm tràn stack JVM và tăng tốc bằng memoization; rồi binary search cùng bug tràn số ở `mid`, và ba bài phỏng vấn: số nguyên tố, Fibonacci, palindrome. Nên đọc [phần 1](/posts/thuat-toan-co-ban) trước; đệ quy ở đây là nền cho merge sort và quick sort ở [phần 3](/posts/thuat-toan-co-ban-phan-2).
 
 :::summary
 - Hàm đệ quy cần base case (điều kiện dừng) và lời gọi luôn nhỏ dần về base case.
@@ -95,25 +95,29 @@ Bản dịch thẳng từ định nghĩa thường chậm hoặc có bug. Bản 
 
 ## 1. Đệ quy
 
-**Ý chính:** một hàm đệ quy gọi lại chính nó với đầu vào nhỏ hơn cho tới base case, rồi gộp kết quả ngược lên. Mỗi tầng tốn một stack frame, nên độ sâu quyết định nó có an toàn trong Java hay không.
+**Ý chính:** gọi lại chính mình với đầu vào nhỏ hơn tới base case; độ sâu quyết định có an toàn trong Java không.
 
 ### 1.1. Khái niệm
 
-Đệ quy (recursion) là khi một hàm **gọi lại chính nó** với đầu vào nhỏ hơn. Một hàm đệ quy đúng cần hai thứ:
+| Thành phần | Vai trò |
+| --- | --- |
+| **Base case** (trường hợp cơ sở) | Bài nhỏ nhất có đáp án ngay: điều kiện dừng |
+| **Quan hệ truy hồi** (recurrence) | Biểu diễn qua bài con **nhỏ hơn**, mỗi lần gọi tiến gần base case |
 
-1. **Base case (trường hợp cơ sở):** trường hợp nhỏ nhất có đáp án ngay, không gọi tiếp. Đây là điều kiện dừng.
-2. **Quan hệ truy hồi (recurrence):** biểu diễn bài toán qua bài con **nhỏ hơn**, mỗi lần gọi tiến **gần hơn** tới base case. Nếu không, đệ quy sẽ vô hạn.
+Thiếu một trong hai là đệ quy vô hạn.
 
 ### 1.2. Các bước giải một bài bằng đệ quy
 
-1. **Định nghĩa hàm** `f`: nhận gì, trả về gì.
-2. **Xác định base case.**
-3. **Xác định quan hệ truy hồi**: chia thành các bài con gần base case hơn.
-4. **Kết hợp** kết quả bài con thành kết quả bài lớn.
+| # | Bước |
+| --- | --- |
+| 1 | **Định nghĩa hàm** `f`: nhận gì, trả về gì |
+| 2 | **Xác định base case** |
+| 3 | **Xác định quan hệ truy hồi**: bài con gần base case hơn |
+| 4 | **Kết hợp** kết quả bài con thành kết quả bài lớn |
 
 ### 1.3. Case study: giai thừa
 
-`0! = 1`, và `n! = n · (n-1)!` với `n > 0`. Base case là `n == 0`; bài con giống hệt bài gốc, chỉ khác tham số nhỏ hơn.
+`0! = 1`, `n! = n · (n-1)!` với `n > 0`; base case là `n == 0`.
 
 ```java
 static long factorial(int n) {
@@ -123,7 +127,7 @@ static long factorial(int n) {
 }
 ```
 
-Dùng `long` vì `int` tràn ngay từ `13!`; `long` cũng chỉ chứa tới `20!`, lớn hơn cần `BigInteger`.
+`int` tràn từ `13!`, `long` chỉ tới `20!`; lớn hơn cần `BigInteger`.
 
 ```
 factorial(4) = 4 * factorial(3)
@@ -134,7 +138,7 @@ factorial(4) = 4 * factorial(3)
              = 24
 ```
 
-Trên JVM, mỗi lần gọi tạo một **stack frame** (vùng nhớ chứa tham số, biến cục bộ và địa chỉ trả về). Các frame chồng lên tới base case rồi lần lượt được gỡ ra:
+Mỗi lần gọi tạo một **stack frame** (tham số, biến cục bộ, địa chỉ trả về); frame chồng lên tới base case rồi gỡ dần:
 
 ```mermaid
 sequenceDiagram
@@ -158,44 +162,56 @@ sequenceDiagram
 
 ### 1.4. Đặc điểm của đệ quy
 
-Mọi hàm đệ quy đều có câu rẽ nhánh (`if-else`, `switch`) tách base case khỏi trường hợp đệ quy, một hoặc nhiều base case, và mỗi lời gọi làm bài toán **nhỏ đi**.
+Có rẽ nhánh (`if-else`, `switch`) tách base case, và mỗi lời gọi làm bài **nhỏ đi**. Độ sâu O(log n) thì dùng đệ quy; tuyến tính theo input thì dùng vòng lặp.
+
+::::deep[Đệ quy vs vòng lặp]
+Mọi hàm đệ quy có một hoặc nhiều base case.
 
 :::tradeoff[Đệ quy vs vòng lặp]{level=junior}
 - **Ưu:** code ngắn, dễ đọc khi bài toán có cấu trúc đệ quy tự nhiên (cây, chia để trị, quay lui).
 - **Nhược:** có thể chậm (overhead gọi hàm, tính lặp), khó theo dõi, dễ vô hạn nếu sai base case, và **tốn stack**: độ sâu `d` tốn O(d) bộ nhớ.
 - Quy tắc trong Java: độ sâu O(log n) hoặc nhỏ, có giới hạn thì dùng đệ quy; độ sâu tăng tuyến tính theo input thì dùng vòng lặp.
 :::
+::::
 
 ### 1.5. Đệ quy và call stack trong JVM (góc nhìn senior)
 
 :::pitfall[Đệ quy sâu làm tràn stack của JVM, và Java không có tail-call optimization]{level=senior}
-- Mỗi thread có stack kích thước cố định, chỉnh bằng `-Xss` (ví dụ `-Xss1m`), mặc định ~1 MB trên Linux 64-bit. Quá sâu thì ném **`StackOverflowError`**. Đây là một `Error`, không phải `Exception`, không nên bắt để chữa cháy.
-- Số tầng tối đa phụ thuộc kích thước frame (số tham số, biến cục bộ, đã JIT hay chưa). Mình thử hàm đệ quy rỗng với cấu hình mặc định thì tràn stack ở ~20.000 tầng. Nên đệ quy độ sâu `n = 10⁵` (duyệt linked list dài, DFS trên đồ thị dạng đường thẳng) là **không an toàn**.
-- **Java không có tail-call optimization** (không tái dùng frame cho lời gọi nằm cuối hàm). `return f(n - 1, acc)` vẫn tốn một frame mỗi tầng. Muốn an toàn: chuyển sang **vòng lặp** hoặc **stack tự quản lý** (`ArrayDeque`) trên heap.
+Stack mỗi thread cố định (`-Xss`, mặc định ~1 MB); hàm rỗng tràn ở ~20.000 tầng với **`StackOverflowError`**. `return f(n - 1, acc)` vẫn tốn một frame mỗi tầng: độ sâu `n = 10⁵` thì chuyển sang vòng lặp hoặc `ArrayDeque`.
+:::
+
+::::deep[Chi tiết stack, -Xss và cách vá]
+- Chỉnh bằng `-Xss` (ví dụ `-Xss1m`), mặc định ~1 MB trên Linux 64-bit. `StackOverflowError` là một `Error`, không phải `Exception`, không nên bắt để chữa cháy.
+- Số tầng tối đa phụ thuộc kích thước frame (số tham số, biến cục bộ, đã JIT hay chưa). ~20.000 tầng là thử hàm đệ quy rỗng với cấu hình mặc định. Độ sâu `n = 10⁵` (duyệt linked list dài, DFS trên đồ thị dạng đường thẳng) là **không an toàn**.
+- **Java không có tail-call optimization**: không tái dùng frame cho lời gọi nằm cuối hàm. Stack tự quản lý (`ArrayDeque`) nằm trên heap.
 - Chạy trong `Thread` riêng với stack lớn (`new Thread(null, task, "deep", 512L * 1024 * 1024)`) chỉ là cách vá, không phải thiết kế tốt.
 - Độ sâu O(log n) (binary search, merge sort, quick sort cài đúng) thì an toàn: `n = 10⁹` chỉ ~30 tầng.
-:::
+::::
 
 ### 1.6. Đệ quy có nhớ (memoization)
 
+**Memoization** lưu kết quả bài con vào bảng, gặp lại trả ngay: **đổi bộ nhớ lấy thời gian**. Fibonacci từ O(2ⁿ) xuống O(n).
+
+:::pitfall[`HashMap.computeIfAbsent` ném `ConcurrentModificationException` khi memo hoá đệ quy]{level=mid}
+Từ Java 9, hàm trong `computeIfAbsent` mà sửa chính map đó (lời gọi đệ quy làm vậy) thì ném lỗi. Dùng `get` rồi `put` như `fibMemo` ở phần 3.2, hoặc mảng.
+:::
+
+::::deep[Top-down, bottom-up]
 :::tradeoff[Memoization: đổi bộ nhớ lấy thời gian]{level=mid}
 Khi đệ quy gọi **cùng một bài con nhiều lần**, memoization lưu kết quả từng bài con vào bảng (map hoặc mảng) và trả ngay ở lần sau. Độ phức tạp thường giảm từ hàm mũ xuống đa thức, đổi lại tốn bộ nhớ cho bảng.
 
 Đây là **quy hoạch động top-down**; vòng lặp từ bài nhỏ lên bài lớn là **bottom-up**. Ví dụ Fibonacci (phần 3.2): đệ quy thuần O(2ⁿ), có nhớ O(n) thời gian và O(n) bộ nhớ, bottom-up giữ hai giá trị cuối thì bộ nhớ O(1). Các bài quy hoạch động kiểu phỏng vấn (đổi tiền, LIS, LCS, knapsack) có ở [bài luyện phỏng vấn đồ thị và quy hoạch động](/posts/do-thi-va-quy-hoach-dong).
 :::
-
-:::pitfall[`HashMap.computeIfAbsent` ném `ConcurrentModificationException` khi memo hoá đệ quy]{level=mid}
-Từ Java 9, nếu hàm truyền vào `computeIfAbsent` lại sửa chính map đó (lời gọi đệ quy sẽ làm vậy), `HashMap` ném `ConcurrentModificationException`. Dùng `get` rồi `put` như `fibMemo` ở phần 3.2, hoặc dùng mảng.
-:::
+::::
 
 ### 1.7. Live coding: Fibonacci và tam giác Pascal
 
-Hai bài LeetCode để luyện tay:
-
-- **"Fibonacci Number":** cho `n`, trả về `F(n)` (`F(0) = 0`, `F(1) = 1`). Lời giải ở phần 3.2.
-- **"Pascal's Triangle":** sinh `numRows` hàng đầu của tam giác Pascal. Mỗi hàng bắt đầu và kết thúc bằng 1, số ở giữa bằng tổng hai số ngay trên nó. Cả bản lặp và bản đệ quy đều O(numRows²), đúng bằng số phần tử phải sinh.
+- **"Fibonacci Number":** trả `F(n)` (`F(0) = 0`, `F(1) = 1`); lời giải ở phần 3.2.
+- **"Pascal's Triangle":** sinh `numRows` hàng; mỗi hàng đầu cuối là 1, giữa là tổng hai số trên. O(numRows²).
 
 ::::deep[Lời giải Pascal's Triangle: bản vòng lặp và bản đệ quy]
+Cả bản lặp và bản đệ quy đều O(numRows²), đúng bằng số phần tử phải sinh.
+
 ```java
 static List<List<Integer>> generate(int numRows) {
     List<List<Integer>> rows = new ArrayList<>();
@@ -228,11 +244,11 @@ static List<Integer> pascalRow(int r) {
 
 ## 2. Tìm kiếm trong mảng
 
-**Ý chính:** linear search O(n) chạy trên mọi dữ liệu; binary search O(log n) cần mảng đã sắp xếp và mỗi bước bỏ đi một nửa. Cái bẫy kinh điển là tính `mid` bị tràn số.
+**Ý chính:** linear O(n) chạy mọi nơi; binary O(log n) cần mảng đã sắp xếp; bẫy kinh điển là `mid` tràn số.
 
 ### 2.1. Tìm kiếm tuyến tính (linear search)
 
-So khoá lần lượt với từng phần tử; khớp thì trả index, hết mảng thì trả `-1`.
+So lần lượt từng phần tử; hết mảng thì trả `-1`.
 
 ```java
 static int linearSearch(int[] a, int key) {
@@ -242,17 +258,15 @@ static int linearSearch(int[] a, int key) {
 }
 ```
 
-:::tradeoff[Tìm kiếm tuyến tính vs nhị phân]{level=mid}
-- Linear search: O(n), không cần sắp xếp, chạy trên mọi cấu trúc duyệt tuần tự được (kể cả linked list).
-- Binary search: O(log n) nhưng cần dữ liệu đã sắp xếp và truy cập ngẫu nhiên O(1).
-- Mảng nhỏ (vài chục phần tử): linear search thường **nhanh hơn** vì truy cập tuần tự thân thiện cache và CPU đoán nhánh dễ.
-:::
+| | Linear search | Binary search |
+| --- | --- | --- |
+| Độ phức tạp | O(n) | O(log n) |
+| Cần gì | Duyệt tuần tự được (kể cả linked list) | Đã sắp xếp, truy cập ngẫu nhiên O(1) |
+| Mảng vài chục phần tử | Thường **nhanh hơn**: thân thiện cache, dễ đoán nhánh | Chậm hơn |
 
 ### 2.2. Tìm kiếm nhị phân (binary search)
 
-**Điều kiện:** mảng **đã sắp xếp** (giả sử tăng dần). So `key` với phần tử giữa: nhỏ hơn thì tìm tiếp **nửa trái**, lớn hơn thì **nửa phải**, bằng thì dừng. Ba biến `low`, `high`, `mid` đánh dấu đầu, cuối, giữa đoạn đang xét. Đoạn co một nửa mỗi bước nên **O(log n)**: một triệu phần tử chỉ ~20 lần so sánh.
-
-Hình dung: tra từ điển giấy, mở giữa cuốn rồi bỏ hẳn nửa không chứa từ cần tìm.
+Mảng **đã sắp xếp**: so `key` với phần tử giữa, nhỏ hơn thì tìm **nửa trái**, lớn hơn thì **nửa phải**. Đoạn co một nửa mỗi bước: một triệu phần tử chỉ ~20 lần so sánh.
 
 ```mermaid
 flowchart TD
@@ -273,7 +287,7 @@ flowchart TD
 | 2 | 0 | 5 | 2 | 7 | 7 < 11, bỏ nửa trái: `low = 3` |
 | 3 | 3 | 5 | 4 | 11 | bằng, trả về index **4** |
 
-Chỉ 3 lần so sánh, linear search cần 5 (index 0 tới 4). Số bước tối đa là ⌊log₂ n⌋ + 1: 13 phần tử 4 bước, một triệu phần tử 20 bước.
+3 lần so sánh, linear cần 5. Tối đa ⌊log₂ n⌋ + 1 bước: 13 phần tử 4 bước, một triệu 20 bước.
 
 Bản **vòng lặp** (nên dùng thực tế, không tốn stack):
 
@@ -304,16 +318,10 @@ static int binarySearch(int[] a, int key, int low, int high) {
 ```
 
 :::pitfall[`mid = (low + high) / 2` bị tràn số trong binary search trên mảng rất lớn]{level=mid}
-Nhiều bản cài đặt viết `mid = (low + high) / 2`. Khi `low + high` vượt `Integer.MAX_VALUE` (mảng trên ~1 tỷ phần tử), tổng tràn thành số âm và ném `ArrayIndexOutOfBoundsException`. `Arrays.binarySearch` của JDK từng dính bug này nhiều năm, tới 2006 mới được phát hiện và sửa. Hai cách đúng:
-
-- `low + (high - low) / 2`
-- `(low + high) >>> 1` (dịch phải không dấu, coi tổng bị tràn là số không dấu 32 bit)
+`low + high` vượt `Integer.MAX_VALUE` thì thành số âm, ném `ArrayIndexOutOfBoundsException`. Dùng `low + (high - low) / 2` hoặc `(low + high) >>> 1`.
 :::
 
-**Thư viện chuẩn:**
-
-- `Arrays.binarySearch(a, key)` và `Collections.binarySearch(list, key)` trả index nếu thấy, ngược lại trả `-(insertionPoint) - 1`, nhờ đó biết luôn chỗ cần chèn để giữ thứ tự.
-- Có **phần tử trùng** thì JDK không đảm bảo trả vị trí nào. Cần vị trí đầu tiên thì tự viết **lower bound**:
+`Arrays.binarySearch(a, key)` và `Collections.binarySearch(list, key)` trả index, không thấy thì trả `-(insertionPoint) - 1`. Có phần tử trùng mà cần vị trí đầu tiên thì tự viết **lower bound**:
 
 ```java
 // index nhỏ nhất i sao cho a[i] >= key (bằng a.length nếu không có)
@@ -328,19 +336,30 @@ static int lowerBound(int[] a, int key) {
 }
 ```
 
+::::deep[Bug tràn số của JDK, thư viện chuẩn và hàm đơn điệu]
+- Hình dung binary search: tra từ điển giấy, mở giữa cuốn rồi bỏ hẳn nửa không chứa từ cần tìm. Ba biến `low`, `high`, `mid` đánh dấu đầu, cuối, giữa đoạn đang xét.
+- Tràn xảy ra với mảng trên ~1 tỷ phần tử. `Arrays.binarySearch` của JDK từng dính bug này nhiều năm, tới 2006 mới được phát hiện và sửa. `>>>` là dịch phải không dấu, coi tổng bị tràn là số không dấu 32 bit.
+- Giá trị `-(insertionPoint) - 1` cho biết luôn chỗ cần chèn để giữ thứ tự. Có phần tử trùng thì JDK không đảm bảo trả vị trí nào.
 - `Collections.binarySearch` trên `LinkedList` vẫn đúng nhưng phải duyệt list để tới `mid`, nên thành O(n).
 
 :::til[Binary search áp dụng cho mọi hàm đơn điệu, không chỉ mảng]{level=mid}
 Binary search áp dụng cho mọi **hàm đơn điệu** (chỉ tăng hoặc chỉ giảm), ví dụ "capacity nhỏ nhất để xử lý kịp trong T giây", hay `git bisect` tìm commit gây lỗi. Index B-tree trong database cũng dựa trên ý chia khoảng tương tự.
 :::
+::::
 
 ## 3. Một số thuật toán thông dụng
 
-**Ý chính:** ba bài kinh điển đều có bản "dịch thẳng từ định nghĩa" chậm hoặc có bug. Bản tốt hơn: thử chia tới √n, Fibonacci bằng vòng lặp hai biến, palindrome bằng hai con trỏ.
+**Ý chính:** bản dịch thẳng từ định nghĩa thường chậm hoặc có bug; mỗi bài có một bản tốt hơn.
+
+| Bài | Bản dịch thẳng | Bản tốt hơn |
+| --- | --- | --- |
+| Số nguyên tố | Thử chia 2 tới `n - 1`, O(n) | Tới **√n**, bỏ số chẵn: O(√n) |
+| Fibonacci | Đệ quy thuần, hàm mũ | Vòng lặp hai biến: O(n), bộ nhớ O(1) |
+| Palindrome | Đệ quy `substring`, O(n²) | Hai con trỏ tới giữa: O(n), O(1) |
 
 ### 3.1. Kiểm tra số nguyên tố
 
-Số nguyên tố là số tự nhiên lớn hơn 1, chỉ chia hết cho 1 và chính nó. Cách đơn giản là thử chia mọi `i` từ 2 tới `n - 1`, tức O(n). Chỉ cần tới **√n**: nếu `n = a · b` với `a ≤ b` thì `a ≤ √n`. Bỏ số chẵn thì nhanh gấp đôi nữa.
+Nếu `n = a · b` với `a ≤ b` thì `a ≤ √n`, nên chỉ cần thử tới √n.
 
 ```java
 static boolean isPrime(int n) {
@@ -352,11 +371,15 @@ static boolean isPrime(int n) {
 }
 ```
 
-**O(√n)**: với `n = 2.147.483.647` (số nguyên tố lớn nhất vừa `int`), cách thử hết cần ~2 tỷ phép chia, cách này ~23 nghìn. Kiểm tra nhiều số trong một khoảng thì dùng **sàng Eratosthenes**, O(n log log n).
+Với `n = 2.147.483.647`, thử hết cần ~2 tỷ phép chia, cách này ~23 nghìn. Nhiều số trong khoảng: **sàng Eratosthenes**, O(n log log n).
+
+::::deep[Định nghĩa và con số]
+Số nguyên tố là số tự nhiên lớn hơn 1, chỉ chia hết cho 1 và chính nó. Bỏ số chẵn thì nhanh gấp đôi. 2.147.483.647 là số nguyên tố lớn nhất vừa `int`.
+::::
 
 ### 3.2. Số Fibonacci thứ n
 
-`F(0) = 0`, `F(1) = 1`, `F(n) = F(n-1) + F(n-2)`. Đệ quy thuần dịch thẳng định nghĩa nhưng rất chậm:
+`F(0) = 0`, `F(1) = 1`, `F(n) = F(n-1) + F(n-2)`. Đệ quy thuần đúng nhưng tính lại `F(3)`, `F(2)`... nhiều lần:
 
 ```java
 static long fibNaive(int n) {
@@ -364,8 +387,6 @@ static long fibNaive(int n) {
     return fibNaive(n - 1) + fibNaive(n - 2);
 }
 ```
-
-Cây lời gọi cho thấy `F(3)`, `F(2)`... bị tính đi tính lại:
 
 ```mermaid
 flowchart TD
@@ -379,7 +400,7 @@ flowchart TD
   F3b --> F1b["F(1)"]
 ```
 
-Số lời gọi tăng theo hàm mũ, ~**O(1.618ⁿ)** (thường nói gọn O(2ⁿ)); `fibNaive(50)` chạy hàng phút. Đệ quy có nhớ tính mỗi `F(k)` một lần: O(n) thời gian, O(n) bộ nhớ.
+~**O(1.618ⁿ)** lời gọi: `fibNaive(50)` chạy hàng phút. Có nhớ thì mỗi `F(k)` tính một lần, O(n):
 
 ```java
 static long fibMemo(int n, Map<Integer, Long> memo) {
@@ -393,7 +414,7 @@ static long fibMemo(int n, Map<Integer, Long> memo) {
 ```
 
 :::pitfall[Fibonacci vòng lặp dùng mảng bị lỗi khi `n = 0`]{level=junior}
-Bản hay gặp dùng mảng `f[0..n]`: với `n = 0`, `new int[1]` rồi gán `f[1] = 1` ném `ArrayIndexOutOfBoundsException`. Thực ra chỉ cần hai giá trị gần nhất, bộ nhớ O(1):
+`new int[1]` rồi gán `f[1] = 1` ném `ArrayIndexOutOfBoundsException`. Chỉ cần hai giá trị gần nhất:
 
 ```java
 static long fib(int n) {
@@ -411,22 +432,22 @@ static long fib(int n) {
 :::
 
 :::pitfall[Java tràn số nguyên âm thầm: Fibonacci tràn `int` từ F(47)]{level=junior}
-`int` chứa tới `F(46) = 1.836.311.903`; `F(47)` đã tràn. `long` chứa tới `F(92)`. Lớn hơn thì dùng `BigInteger`, hoặc đề sẽ yêu cầu lấy modulo (thường `10⁹ + 7`). Java **không báo lỗi** khi tràn số nguyên mà âm thầm quay vòng; muốn bị báo thì dùng `Math.addExact`.
+`int` chứa tới `F(46) = 1.836.311.903`, `long` tới `F(92)`. Java quay vòng không báo; muốn bị báo dùng `Math.addExact`.
 :::
 
-Còn có cách O(log n) bằng lũy thừa ma trận hoặc "fast doubling", hay được hỏi ở vòng khó.
+::::deep[Fibonacci: thêm về độ phức tạp và số lớn]
+- O(1.618ⁿ) thường nói gọn là O(2ⁿ). Đệ quy có nhớ: O(n) thời gian, O(n) bộ nhớ.
+- Bản lỗi hay gặp dùng mảng `f[0..n]`; bản hai biến chỉ tốn bộ nhớ O(1).
+- Lớn hơn `F(92)` thì dùng `BigInteger`, hoặc đề sẽ yêu cầu lấy modulo (thường `10⁹ + 7`).
+- Còn có cách O(log n) bằng lũy thừa ma trận hoặc "fast doubling", hay được hỏi ở vòng khó.
+::::
 
 ### 3.3. Kiểm tra chuỗi đối xứng (palindrome)
 
-Chuỗi đối xứng đọc xuôi hay ngược đều như nhau, ví dụ `"radar"`, `"level"`.
+Đọc xuôi hay ngược như nhau, ví dụ `"radar"`, `"level"`.
 
 :::pitfall[Kiểm tra palindrome đệ quy bằng `substring` với base case `len == 1` bị lỗi và tốn O(n²)]{level=junior}
-Bản đệ quy hay gặp so ký tự đầu với cuối rồi gọi đệ quy trên `substring(1, len - 1)`. **Hai bug:**
-
-1. Base case chỉ có `len == 1`. Chuỗi độ dài **chẵn** như `"abba"` rút thành `"bb"` rồi `""`, lúc đó `charAt(0)` ném `StringIndexOutOfBoundsException`; chuỗi rỗng truyền vào từ đầu cũng vậy. Base case đúng là `len <= 1`.
-2. Mỗi tầng `substring` copy O(n) ký tự (từ Java 7u6, `substring` copy chứ không dùng chung mảng nữa), tổng **O(n²)** thời gian và bộ nhớ.
-
-Cách sửa: truyền hai chỉ số `i`, `j` thay vì cắt chuỗi, dừng khi `i >= j`.
+Chuỗi chẵn như `"abba"` rút về `""` rồi `charAt(0)` ném `StringIndexOutOfBoundsException`; mỗi tầng `substring` copy O(n). Truyền hai chỉ số `i`, `j`, dừng khi `i >= j`.
 :::
 
 ```java
@@ -438,7 +459,7 @@ static boolean isPalindrome(String s, int i, int j) {
 // gọi: isPalindrome(s, 0, s.length() - 1)
 ```
 
-Bản vòng lặp hay gặp duyệt **toàn bộ** chuỗi nên so mỗi cặp hai lần; chỉ cần đi tới giữa:
+Bản vòng lặp chỉ cần đi tới giữa: O(n) thời gian, O(1) bộ nhớ.
 
 ```java
 static boolean isPalindrome(String s) {
@@ -448,11 +469,17 @@ static boolean isPalindrome(String s) {
 }
 ```
 
-Vòng lặp: O(n) thời gian, O(1) bộ nhớ. Bản đệ quy cũng O(n) thời gian nhưng tốn O(n) stack, chuỗi vài trăm nghìn ký tự có thể gây `StackOverflowError`. Biến thể hay hỏi thêm: bỏ qua ký tự không phải chữ/số và không phân biệt hoa thường.
+::::deep[Hai bug của bản substring và các biến thể]
+- Bản đệ quy hay gặp so ký tự đầu với cuối rồi gọi trên `substring(1, len - 1)`. Base case chỉ có `len == 1`: chuỗi độ dài **chẵn** rút thành `"bb"` rồi `""`; chuỗi rỗng truyền vào từ đầu cũng lỗi. Base case đúng là `len <= 1`.
+- Từ Java 7u6, `substring` copy chứ không dùng chung mảng nữa, nên tổng **O(n²)** thời gian và bộ nhớ.
+- Bản vòng lặp hay gặp duyệt **toàn bộ** chuỗi nên so mỗi cặp hai lần.
+- Bản đệ quy hai chỉ số cũng O(n) thời gian nhưng tốn O(n) stack: chuỗi vài trăm nghìn ký tự có thể gây `StackOverflowError`.
+- Biến thể hay hỏi thêm: bỏ qua ký tự không phải chữ/số và không phân biệt hoa thường.
+::::
 
 ## Xem minh hoạ trực quan
 
-**Ý chính:** xem animation từng bước (từ sách của Y. Daniel Liang), thử nhập key có và không có trong mảng.
+**Ý chính:** animation từng bước (sách của Y. Daniel Liang); thử key có và không có trong mảng.
 
 - Linear search: <https://liveexample.pearsoncmg.com/dsanimation13ejava/LinearSearcheBook.html>
 - Binary search: <https://liveexample.pearsoncmg.com/dsanimation13ejava/BinarySearcheBook.html>
@@ -538,11 +565,12 @@ static long fMod(int n, long mod) {
 
 ## Ghi nhớ
 
-- Giải thích được base case và quan hệ truy hồi, và vì sao thiếu một trong hai thì đệ quy vô hạn.
-- Biết khi nào đệ quy an toàn trong Java (độ sâu O(log n)) và khi nào phải chuyển sang vòng lặp hoặc `ArrayDeque`.
-- Viết được binary search không tràn số và giải thích giá trị trả về `-(insertionPoint) - 1` của JDK.
-- Giải thích được vì sao Fibonacci đệ quy thuần là hàm mũ và memoization đưa về O(n) thế nào.
-- Nhớ các mốc tràn số: `int` tràn từ `13!` và `F(47)`, `long` chỉ chứa tới `20!` và `F(92)`.
+- [ ] Base case + truy hồi tiến về base case; thiếu một là vô hạn.
+- [ ] Java không có tail-call, stack ~1 MB: độ sâu O(log n) mới an toàn, sâu hơn dùng vòng lặp hoặc `ArrayDeque`.
+- [ ] Memoization đưa Fibonacci từ hàm mũ về O(n); đừng dùng `computeIfAbsent` đệ quy.
+- [ ] Binary search: `(low + high) >>> 1`, JDK trả `-(insertionPoint) - 1` khi không thấy.
+- [ ] Mảng nhỏ: linear search có khi nhanh hơn.
+- [ ] Mốc tràn: `int` từ `13!` và `F(47)`, `long` tới `20!` và `F(92)`.
 
 ## Từ vựng tiếng Anh
 

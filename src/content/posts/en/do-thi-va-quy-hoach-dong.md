@@ -11,16 +11,17 @@ tags: [graph, bfs, dijkstra, union-find, dynamic-programming, topological-sort]
 
 > Series **Algorithm interview practice**: [1. Trees and heaps](/en/posts/cay-va-heap-cho-phong-van) · **2. Graphs and dynamic programming**
 
-Eleven common interview problems on graphs and dynamic programming, each with a short problem statement, the idea, a tested Java 21 solution, complexity and edge cases. At the end there is a "signal in the problem → technique" table for quick review. Read first: [trees and heaps](/en/posts/cay-va-heap-cho-phong-van) (BFS, `PriorityQueue`) and [memoization and tabulation](/en/posts/bai-tap-de-quy-va-sap-xep).
+Eleven common interview problems on graphs and dynamic programming, each with the problem, the idea, a tested Java 21 solution, complexity and edge cases. A "signal in the problem → technique" table at the end is for quick review. Read first: [trees and heaps](/en/posts/cay-va-heap-cho-phong-van) (BFS, `PriorityQueue`) and [memoization and tabulation](/en/posts/bai-tap-de-quy-va-sap-xep).
 
 :::summary
-- Graphs almost always use an **adjacency list**; a 2D grid is an implicit graph, each cell linked to 4 neighbours. BFS/DFS: O(V + E).
-- Shortest path: unweighted means **BFS**; non-negative weights mean **Dijkstra** with a `PriorityQueue`, O(E log V).
-- Order with dependencies: **topological sort** (not every node placed = cycle). Same-group queries as edges arrive: **union-find**, close to O(1)/operation.
-- Dynamic programming = overlapping subproblems + the big answer built from smaller ones. Define `dp[...]` in words before writing the formula.
-- Traps: mark visited when you **put a node in** the queue, not **take it out**; a 0/1 knapsack looping capacity upwards reuses an item.
+- Graphs use an **adjacency list**; a 2D grid is an implicit graph, each cell linked to 4 neighbours. BFS/DFS: O(V + E).
+- Unweighted shortest path: **BFS**; non-negative weights: **Dijkstra** + `PriorityQueue`, O(E log V).
+- Order with dependencies: **topological sort**; not every node placed means a cycle.
+- Edges arriving, "same group?" queries: **union-find**, close to O(1)/operation.
+- DP: overlapping subproblems; define `dp[...]` in words before writing the formula.
+- Traps: mark visited when you **put a node in** the queue; 0/1 knapsack loops capacity downwards.
 
-**Picture it:** BFS is an oil spill spreading over a map; Dijkstra spreads by real travel time. Dynamic programming is filling a spreadsheet: each cell uses a few cells filled before it.
+**Picture it:** BFS is an oil spill spreading; Dijkstra spreads by real travel time; DP is filling a spreadsheet from cells already filled.
 :::
 
 **At a glance:**
@@ -99,7 +100,7 @@ for (int i = 0; i < weight.length; i++)
 
 ## 1. Graph representations, BFS and DFS
 
-**Key idea:** graphs are usually stored as an adjacency list `List<List<Integer>>`. BFS uses a queue and gives the shortest path by edge count; DFS uses a stack or recursion and suits regions and cycles.
+**Key idea:** store as an adjacency list `List<List<Integer>>`; BFS (queue) gives the shortest path by edge count, DFS (stack, recursion) suits regions and cycles.
 
 | Storage | Memory | "Is u linked to v?" | Use when |
 | --- | --- | --- | --- |
@@ -112,7 +113,7 @@ A 2D grid doesn't need a graph built: the neighbours of cell `(r, c)` are `(r ±
 
 **Problem:** a grid of `'1'` (land) and `'0'` (water); count the islands, where an island is land cells connected horizontally or vertically.
 
-**Idea:** scan every cell; on a land cell, increment the counter and flood it (BFS), turning the whole island into `'0'`.
+**Idea:** on a land cell, increment the counter and BFS the whole island into `'0'`.
 
 ::::deep[Solution: counting islands with BFS]
 ```java
@@ -171,21 +172,21 @@ The solution modifies `grid` in place. If the input must not change, use a `bool
 :::pitfall[Marking visited when polling from the queue]{level=mid}
 If you only mark a cell on `poll()`, the same cell can be `offer`ed many times from different neighbours, so the queue bloats and gets much slower on big grids. Rule for BFS: mark **as soon as you enqueue**. Dijkstra is the exception: a distance is final only when it comes out of the heap.
 :::
+
+**Edge cases:** an empty grid; all water; two diagonal cells are **two** islands.
 ::::
 
 **Complexity:** O(R·C) time and space.
 
-**Edge cases:** an empty grid; all water; two diagonal cells are **two** islands.
-
 :::pitfall[Recursive DFS on a large grid overflows the stack]{level=mid}
-Recursive DFS is the shortest solution, but the recursion can be as deep as the number of land cells. I measured on JDK 21 with the default stack, all-land grids: 100×100 runs, 300×300 throws `StackOverflowError`, 1000×1000 only runs with `-Xss64m`. The BFS version handles 1000×1000 fine.
+The recursion is as deep as the number of land cells. JDK 21, default stack, all-land grids: 100×100 runs, 300×300 throws `StackOverflowError`, 1000×1000 only runs with `-Xss64m`; the BFS version handles 1000×1000 fine.
 :::
 
 ### 1.2. Shortest path in a binary matrix (similar to LeetCode 1091)
 
-**Problem:** an n×n grid of 0 (open) and 1 (blocked). Find the number of cells on the shortest path from the top-left to the bottom-right corner, moving in 8 directions; return -1 if there is none.
+**Problem:** an n×n grid of 0 (open) and 1 (blocked); find the number of cells on the shortest path from the top-left to the bottom-right corner, moving in 8 directions, or -1 if there is none.
 
-**Idea:** every step costs the same, so **BFS by levels**: the first time you reach the target is the shortest path.
+**Idea:** every step costs the same, so **BFS by levels**: the first time you reach the target is the shortest.
 
 ::::deep[Solution: BFS on an 8-direction grid]
 ```java
@@ -229,21 +230,21 @@ public class Main {
     }
 }
 ```
+
+**Edge cases:** start or end blocked; a 1×1 grid (answer 1).
 ::::
 
 **Complexity:** O(n²) time and space.
 
-**Edge cases:** start or end blocked; a 1×1 grid (answer 1).
-
 ## 2. Topological sort: ordering with dependencies
 
-**Key idea:** a topological sort orders the nodes of a directed graph so that for every edge `u → v`, `u` comes before `v`. It only works when there is **no cycle** (a DAG), so it doubles as cycle detection.
+**Key idea:** order a directed graph's nodes so that for every edge `u → v`, `u` comes before `v`; it only works with **no cycle** (a DAG), so it doubles as cycle detection.
 
-Kahn's algorithm: count the incoming edges (in-degree) of each node, enqueue the nodes with in-degree 0, take them out one by one and decrement the in-degree of the nodes they point to.
+Kahn: count each node's in-degree, enqueue nodes with in-degree 0, take them out one by one and decrement the in-degree of the nodes they point to.
 
 ### 2.1. Course schedule (similar to LeetCode 207, 210)
 
-**Problem:** `n` courses, a pair `{a, b}` means take `b` before `a`. Return an order that covers every course, or an empty array if impossible.
+**Problem:** `n` courses, a pair `{a, b}` means take `b` before `a`; return an order covering every course, or an empty array if impossible.
 
 ```java
 import java.util.*;
@@ -284,17 +285,17 @@ public class Main {
 }
 ```
 
-**Complexity:** O(V + E) time and space.
-
-**Edge cases:** no prerequisites at all; a two-course cycle; a course that depends on itself `{0, 0}`.
+**Complexity:** O(V + E) time and space. **Edge cases:** no prerequisites; a two-course cycle; a course that depends on itself `{0, 0}`.
 
 ## 3. Weighted shortest paths: Dijkstra
 
-**Key idea:** with **non-negative** weights, Dijkstra always expands the node with the smallest tentative distance, taken from a min-heap. `PriorityQueue` can't "decrease a key", so we push a new entry and **skip stale entries** when they come out.
+**Key idea:** with **non-negative** weights, Dijkstra always expands the node with the smallest tentative distance, taken from a min-heap.
+
+`PriorityQueue` can't "decrease a key": push a new entry and **skip stale entries** when they come out.
 
 ### 3.1. Network delay time (similar to LeetCode 743)
 
-**Problem:** a network of `n` nodes (1..n) with directed edges `{u, v, w}`: a signal from u reaches v after w. Send a signal from node `k`; return the time until every node has it, or -1 if some node never gets it.
+**Problem:** a network of `n` nodes (1..n), directed edges `{u, v, w}` taking time w; send from `k`, return the time until every node has the signal, or -1.
 
 **Idea:** Dijkstra from `k`; the answer is the largest distance.
 
@@ -348,23 +349,25 @@ public class Main {
 ```
 
 One test has a three-edge detour (total 3) that is cheaper than the direct edge (10): exactly where plain BFS would go wrong.
+
+**Edge cases:** an unreachable node; a single node.
 ::::
 
 **Complexity:** O(E log V) time, O(V + E) space.
 
-**Edge cases:** an unreachable node; a single node.
-
 :::pitfall[Dijkstra gives wrong answers with negative edges]{level=senior}
-Dijkstra assumes a node's distance is final once it leaves the heap; a negative edge further on breaks that assumption. With negative edges use Bellman-Ford, O(V·E), which also detects negative cycles.
+A node's distance is assumed final once it leaves the heap; a later negative edge breaks that. Use Bellman-Ford, O(V·E), which also detects negative cycles.
 :::
 
 ## 4. Union-find: merging groups as you go
 
-**Key idea:** union-find (disjoint set union) keeps disjoint groups, each a tree with a representative root; `find` returns the root, `union` links two roots. With **path compression** and **union by rank**, each operation is nearly O(1) (precisely O(α(n)), where α grows extremely slowly).
+**Key idea:** each disjoint group is a tree with a representative root; `find` returns the root, `union` links two roots.
+
+With **path compression** and **union by rank**, each operation is nearly O(1) (precisely O(α(n)), where α grows extremely slowly).
 
 ### 4.1. Redundant connection (similar to LeetCode 684)
 
-**Problem:** a tree with n nodes got exactly one extra edge, so it has a cycle. Given the edge list, return the edge whose removal leaves a tree (if several, the one that appears last).
+**Problem:** a tree with n nodes got exactly one extra edge; return the edge whose removal leaves a tree (if several, the one that appears last).
 
 **Idea:** add the edges to union-find one by one; the first edge whose ends are **already in the same group** closes the cycle.
 
@@ -421,17 +424,19 @@ public class Main {
 - **BFS/DFS**: a fixed graph, asked once, O(V + E), and you get the path too.
 - **Union-find**: edges keep arriving ("A friends B") interleaved with "same group?" queries. In exchange you can't delete edges and you don't get a path.
 :::
+
+**Edge cases:** nodes are numbered from 1, so the arrays need `n + 1` slots.
 ::::
 
 **Complexity:** O(E·α(V)), effectively O(E).
 
-**Edge cases:** nodes are numbered from 1, so the arrays need `n + 1` slots.
-
 ## 5. Dynamic programming
 
-**Key idea:** use dynamic programming (DP) when the problem asks for **the number of ways**, **a min/max** or **whether it's possible**, and each choice depends only on results of smaller subproblems. Process: define `dp[...]` in one sentence, write the transition, pick the base case, pick the fill order.
+**Key idea:** use it when the problem asks for **the number of ways**, **a min/max** or **whether it's possible**, and the big answer is built from smaller subproblems.
 
-**Top-down memo** (recursion plus a cache) is easy to write; a **bottom-up table** (loops) can't overflow the stack and often shrinks memory. Detailed comparison in [the recursion practice post](/en/posts/bai-tap-de-quy-va-sap-xep).
+Process: define `dp[...]` in one sentence → transition → base case → fill order.
+
+A **top-down memo** is easy to write; a **bottom-up table** can't overflow the stack and often shrinks memory ([the recursion practice post](/en/posts/bai-tap-de-quy-va-sap-xep)).
 
 | Problem | `dp` state | Transition |
 | --- | --- | --- |
@@ -481,7 +486,7 @@ public class Main {
 
 **Problem:** given coin denominations (unlimited supply) and an `amount`, find the fewest coins that make exactly that amount, or -1.
 
-**Idea:** the last coin is some denomination `c`, and the rest `a - c` must use the fewest coins. "Infinity" is `amount + 1` so that `+1` can't overflow.
+**Idea:** the last coin is some `c`, and the rest `a - c` must use the fewest coins. "Infinity" is `amount + 1` so that `+1` can't overflow.
 
 ```java
 import java.util.*;
@@ -549,17 +554,21 @@ public class Main {
 ```
 
 You must tell "not computed yet" (-2) apart from "impossible" (-1), otherwise impossible states are recomputed forever. With a large `amount` (around 10⁵ with a coin of 1), the recursion depth equals `amount` and the stack can overflow: that's why the bottom-up version is the default choice.
+
+Greedy largest-coin-first only works for a few special coin systems.
+
+**Edge cases:** `amount = 0` returns 0; `[2]` with 3 returns -1.
 ::::
 
-**Complexity:** O(amount · k) for k denominations, O(amount) space. **Edge cases:** `amount = 0` returns 0; `[2]` with 3 returns -1.
+**Complexity:** O(amount · k) for k denominations, O(amount) space.
 
 :::pitfall[Greedy largest-coin-first does not give the fewest coins]{level=mid}
-Denominations `{1, 3, 4}`, amount 6: largest-first gives `4 + 1 + 1` (3 coins), but the answer is `3 + 3` (2 coins). Greedy only works for a few special coin systems. Bring up this counterexample when explaining why you need DP.
+`{1, 3, 4}`, amount 6: greedy gives `4 + 1 + 1` (3 coins), but the answer is `3 + 3` (2 coins). Bring up this counterexample when explaining why you need DP.
 :::
 
 ### 5.3. Longest increasing subsequence (similar to LeetCode 300)
 
-**Problem:** find the length of the longest strictly increasing subsequence of an array (a subsequence keeps order but needn't be contiguous).
+**Problem:** the length of the longest strictly increasing subsequence (keeps order, needn't be contiguous).
 
 **Idea:** the O(n²) version follows the table above. The O(n log n) version: `tails[len - 1]` = the smallest last element of an increasing run of length `len`; each new number binary-searches its slot.
 
@@ -625,15 +634,17 @@ public class Main {
 ```
 
 I ran both versions on 500 random arrays (length 0 to 29, values -20 to 19, many duplicates): every result matched. Note that `tails` is **not** a real increasing subsequence of the array; only its length is meaningful. "First element ≥ x" is the lower-bound variant from [binary search](/en/posts/de-quy-va-tim-kiem-nhi-phan).
+
+**Edge cases:** an empty array (0); all values equal (1, because it must be strictly increasing).
 ::::
 
-**Complexity:** O(n log n) time, O(n) space. **Edge cases:** an empty array (0); all values equal (1, because it must be strictly increasing).
+**Complexity:** O(n log n) time, O(n) space.
 
 ### 5.4. Longest common subsequence (similar to LeetCode 1143)
 
 **Problem:** given two strings, find the length of their longest common subsequence (LCS).
 
-**Idea:** look at the last characters of the two prefixes: if they match, both join the LCS; if not, drop the last character of one of the strings.
+**Idea:** look at the last characters of the two prefixes: if they match, both join the LCS; if not, drop the last character of one string.
 
 ```java
 import java.util.*;
@@ -669,9 +680,9 @@ public class Main {
 
 ### 5.5. 0/1 knapsack and partition into equal halves (similar to LeetCode 416)
 
-**Problem:** (a) 0/1 knapsack: each item has a weight and a value and can be taken **at most once**. Find the best total value within capacity C. (b) can an array of positive numbers be split into two parts with equal sums?
+**Problem:** (a) 0/1 knapsack: each item has a weight and a value and can be taken **at most once**; find the best value within capacity C. (b) can an array of positive numbers be split into two parts with equal sums?
 
-**Idea:** for each item, loop c **from high to low** so that `dp[c - w]` still holds the value **before** this item was considered. Problem (b) is a knapsack that asks "can we hit exactly sum/2?".
+**Idea:** loop c **from high to low** so that `dp[c - w]` still holds the value **before** this item was considered. Problem (b) is a knapsack asking "can we hit exactly sum/2?".
 
 ```java
 import java.util.*;
@@ -730,17 +741,21 @@ public class Main {
 ```
 
 `reach[s]` = can some subset sum to exactly s. An odd total returns `false` immediately.
+
+Checking the loop direction: one item of weight 2 and value 10, capacity 4: looping downwards gives 10 (correct), upwards gives 20.
+
+**Edge cases:** no item fits.
 ::::
 
-**Complexity:** O(n·C) time, O(C) space: "pseudo-polynomial", useless when C is around 10⁹. **Edge cases:** no item fits.
+**Complexity:** O(n·C) time, O(C) space: "pseudo-polynomial", useless when C is around 10⁹.
 
 :::pitfall[A 0/1 knapsack that loops capacity upwards reuses items]{level=mid}
-If `c` goes upwards, `dp[c - w]` may already include the current item, so the item is taken again: that's the **unbounded** knapsack, right for coin change, wrong for 0/1. I tried one item of weight 2 and value 10 with capacity 4: looping downwards gives 10 (correct), upwards gives 20.
+If `c` goes upwards, `dp[c - w]` may already include this item: that's the **unbounded** knapsack, right for coin change, wrong for 0/1.
 :::
 
 ### 5.6. Edit distance (similar to LeetCode 72)
 
-**Problem:** given two strings, find the minimum number of operations (insert, delete, replace one character) to turn the first into the second.
+**Problem:** the minimum number of operations (insert, delete, replace one character) to turn the first string into the second.
 
 **Idea:** if the last characters match it costs nothing; otherwise 1 + the minimum of replace (diagonal), delete (above), insert (left). Base case: turning a prefix of length i into the empty string takes i deletions.
 
@@ -789,18 +804,23 @@ Test results: `horse → ros` = 3, `intention → execution` = 5, `"" → abc` =
 
 | Signal in the problem | Technique | Typical complexity |
 | --- | --- | --- |
-| Fact about a whole tree (height, diameter, LCA) | recursion "ask both children" | O(n) |
 | By level; shortest, unweighted | BFS | O(V + E) |
 | Grid, count regions, flood fill | BFS/DFS on the grid | O(R·C) |
 | Order with dependencies; directed cycle | topological sort | O(V + E) |
 | Shortest, non-negative weights | Dijkstra + heap | O(E log V) |
 | "Same group?", edges arrive over time | union-find | near O(1) |
-| K largest, merge K sequences | heap of size K | O(n log K) |
-| Median of a stream | two heaps | O(log n) |
-| Neighbour ≤ x, ≥ x in a changing set | `TreeMap` | O(log n) |
 | Count ways, min/max, repeated subproblems | dynamic programming | states × cost per state |
 | Two strings, matching prefixes | 2D DP | O(m·n) |
 | Take or skip each item, capped total | knapsack | O(n · C) |
+
+::::deep[Tree, heap and TreeMap patterns]
+| Signal in the problem | Technique | Typical complexity |
+| --- | --- | --- |
+| Fact about a whole tree (height, diameter, LCA) | recursion "ask both children" | O(n) |
+| K largest, merge K sequences | heap of size K | O(n log K) |
+| Median of a stream | two heaps | O(log n) |
+| Neighbour ≤ x, ≥ x in a changing set | `TreeMap` | O(log n) |
+::::
 
 ## Exercises
 
@@ -910,11 +930,12 @@ Every solution lives in one file, `GraphsDp.java`, with a self-checking `main`, 
 
 ## Remember
 
-- Can explain why BFS gives the shortest path without weights, and when you must switch to Dijkstra.
-- Can write Kahn's algorithm and use it to detect a cycle.
-- Can write union-find with path compression and union by rank.
-- Can define `dp[...]` in one sentence for all six DP problems.
-- Can name the technique and complexity for a new problem using the pattern table.
+- [ ] BFS for shortest paths without weights; non-negative weights need Dijkstra.
+- [ ] Mark visited on enqueue; on big grids use BFS instead of recursive DFS.
+- [ ] Kahn: if not every node is placed, there's a cycle.
+- [ ] Union-find with path compression and union by rank: nearly O(1).
+- [ ] Define `dp[...]` in one sentence; 0/1 knapsack loops capacity downwards.
+- [ ] State signal, technique and complexity before coding (pattern table).
 
 ## Useful phrases for interviews
 

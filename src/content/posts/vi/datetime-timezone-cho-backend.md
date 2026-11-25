@@ -11,14 +11,14 @@ tags: [timezone, java-time, iso-8601, dst, epoch]
 
 > Cụm bài **Ngày giờ trong backend**: **1. Epoch, timezone và java.time** · [2. Lưu trong DB và JSON](/posts/luu-ngay-gio-trong-database-va-json)
 
-Bug ngày giờ hay chạy đúng trên máy dev rồi lệch 7 tiếng trên server UTC, thiếu một đêm vào ngày đổi giờ, hay ra năm 55705 khi app gửi epoch mili giây. Bài này (phần 1) về mô hình và code: epoch, UTC và timezone, định dạng chuẩn, chọn kiểu `java.time` (JDK 21), timezone của JVM, và một case study đặt phòng. Phần 2, [Lưu ngày giờ trong database và JSON](/posts/luu-ngay-gio-trong-database-va-json), đi vào PostgreSQL `timestamptz`, MySQL `DATETIME`/`TIMESTAMP`, JDBC/Hibernate và Jackson; mọi output Java trong bài là output thật trên JDK 21.
+Bug ngày giờ hay đúng trên máy dev rồi lệch 7 tiếng trên server UTC, thiếu một đêm vào ngày đổi giờ, hay ra năm 55705 khi app gửi epoch mili giây. Phần 1 này về epoch, timezone, định dạng, `java.time` (JDK 21, output thật) và một case study đặt phòng. Phần 2, [Lưu ngày giờ trong database và JSON](/posts/luu-ngay-gio-trong-database-va-json), đi vào PostgreSQL `timestamptz`, MySQL `DATETIME`/`TIMESTAMP`, JDBC/Hibernate và Jackson.
 
 :::summary
 - Epoch là một con số, không có timezone. Ghi rõ đơn vị: JS/Java dùng mili giây, Unix/JWT dùng giây.
-- Offset (`+07:00`) chỉ là độ lệch tại một thời điểm; zone id IANA (`Europe/Paris`) mới mang luật DST. Lưu zone id.
-- Có DST thì một ngày có thể dài 23 hoặc 25 giờ: `plusDays(1)` khác `plus(Duration.ofHours(24))`.
-- Chọn kiểu theo ý nghĩa: `Instant` cho thời điểm, `LocalDate` cho ngày trên lịch, giờ địa phương + `ZoneId` cho lịch hẹn tương lai.
-- JVM, DB session, container chạy UTC; mọi phép tính theo lịch truyền `ZoneId` tường minh; inject `Clock`.
+- Offset (`+07:00`) chỉ là độ lệch tại một thời điểm; zone id IANA (`Europe/Paris`) mới mang luật DST.
+- Có DST thì một ngày dài 23 hoặc 25 giờ: `plusDays(1)` khác `plus(Duration.ofHours(24))`.
+- `Instant` cho thời điểm, `LocalDate` cho ngày trên lịch, giờ địa phương + `ZoneId` cho lịch hẹn tương lai.
+- JVM, DB session, container chạy UTC; phép tính theo lịch truyền `ZoneId` tường minh; inject `Clock`.
 - Bẫy số 1: `LocalDate.now()` không tham số lấy "hôm nay" của server, không phải của người dùng hay homestay.
 
 **Hình dung:** `Instant` là một điểm trên dây thời gian chung của cả thế giới; timezone chỉ là chiếc đồng hồ treo tường mỗi nơi dùng để đọc điểm đó.
@@ -103,20 +103,16 @@ static boolean isPast(LocalDate checkin,
 
 ## 1. Máy tính lưu thời gian thế nào
 
-**Ý chính:** thời gian được lưu là số giây (hoặc mili giây) kể từ 1970-01-01T00:00:00Z. Con số này giống nhau ở mọi nơi; bug thường đến từ nhầm đơn vị và từ kiểu 32 bit.
+**Ý chính:** thời gian là số giây (hoặc mili giây) kể từ 1970-01-01T00:00:00Z, giống nhau ở mọi nơi; bug đến từ nhầm đơn vị và kiểu 32 bit.
 
 ### 1.1 Unix timestamp (epoch)
 
-**Ý chính:** `1695718262` là một thời điểm duy nhất trên toàn thế giới, dù Hà Nội đang 15:51 còn London 09:51. Nhầm giây với mili giây là bug kinh điển.
-
-**Epoch** (mốc gốc) là 1970-01-01T00:00:00Z. Không có timezone, không có lịch, chỉ một con số.
+`1695718262` là một thời điểm duy nhất, dù Hà Nội đang 15:51 còn London 09:51.
 
 | Đơn vị | Ví dụ | Số chữ số (hiện nay) | Ai dùng |
 | --- | --- | --- | --- |
-| Giây | `1695718262` | 10 | Unix `time_t`, JWT (`exp`, `iat`), nhiều API REST |
-| Mili giây | `1695718262342` | 13 | JavaScript `Date.now()`, Java `System.currentTimeMillis()`, Kafka record timestamp |
-
-Output thật khi đọc nhầm:
+| Giây | `1695718262` | 10 | Unix `time_t`, JWT, nhiều API REST |
+| Mili giây | `1695718262342` | 13 | JS `Date.now()`, `System.currentTimeMillis()`, Kafka |
 
 ```java
 Instant.ofEpochSecond(1695718262342L); // +55705-03-04T18:39:02Z  (ms đọc thành giây)
@@ -124,12 +120,14 @@ Instant.ofEpochMilli(1695718262L);     // 1970-01-20T15:01:58.262Z (giây đọc
 ```
 
 :::pitfall[Epoch giây và epoch mili giây bị nhầm cho nhau]{level=junior}
-Đọc ms thành giây ra năm 55705; đọc giây thành ms ra ngày 20/01/1970. Lỗi hay gặp nhất: đặt `exp` của JWT (`exp`, `iat`, `nbf` tính bằng giây) bằng `System.currentTimeMillis() + 3600_000`, token "hết hạn" sau hàng chục nghìn năm.
-
-- Ghi đơn vị vào tên field: `expiresAtEpochSeconds`, `createdAtMs`.
-- Dùng `Instant` trong code thay vì `long`; ở API ưu tiên chuỗi ISO 8601.
-- Buộc nhận cả hai thì kiểm tra độ lớn: dưới 10^11 là giây (10^11 giây là năm 5138, 10^11 ms mới là năm 1973).
+Hay gặp nhất: `exp` của JWT (tính bằng giây) đặt bằng `System.currentTimeMillis() + 3600_000`, token "hết hạn" sau hàng chục nghìn năm. Ghi đơn vị vào tên field (`expiresAtEpochSeconds`, `createdAtMs`), trong code dùng `Instant` thay vì `long`.
 :::
+
+::::deep[Nhận biết đơn vị epoch]
+- Đọc ms thành giây ra năm 55705; đọc giây thành ms ra ngày 20/01/1970.
+- JWT: `exp`, `iat`, `nbf` đều tính bằng giây. Mili giây còn có JavaScript `Date.now()`, Java `System.currentTimeMillis()`, Kafka record timestamp.
+- Ở API ưu tiên chuỗi ISO 8601. Buộc nhận cả hai thì kiểm tra độ lớn: dưới 10^11 là giây (10^11 giây là năm 5138, 10^11 ms mới là năm 1973).
+::::
 
 ::::deep[Vì sao 1970, leap second và Y2038]
 **Vì sao 1970?** Unix ra đời cuối thập niên 60, đầu 70; người ta chọn một mốc tròn gần đó. Không có lý do sâu xa hơn.
@@ -156,29 +154,32 @@ Instant.ofEpochSecond((int) (Integer.MAX_VALUE + 1L)); // 1901-12-13T20:45:52Z
 - firmware, thiết bị nhúng 32 bit, file format cũ.
 
 Một khoản vay 15 năm tạo năm 2024 đã có ngày đáo hạn sau 2038.
-::::
 
-Nhân tiện, nhiều tài liệu ghi ngược rằng `DATETIME` của MySQL "phụ thuộc timezone". Thật ra `TIMESTAMP` mới là kiểu bị đổi theo `time_zone` của session, có chạy thử ở [Schema thay đổi theo thời gian: kiểu dữ liệu](/posts/json-ddl-online-kieu-du-lieu-va-view).
+Nhiều tài liệu ghi ngược rằng `DATETIME` của MySQL "phụ thuộc timezone". Thật ra `TIMESTAMP` mới là kiểu bị đổi theo `time_zone` của session, có chạy thử ở [Schema thay đổi theo thời gian: kiểu dữ liệu](/posts/json-ddl-online-kieu-du-lieu-va-view).
+::::
 
 ## 2. UTC, GMT và timezone
 
-**Ý chính:** UTC là chuẩn thời gian, mọi timezone là độ lệch so với UTC (Việt Nam là UTC+7). Luật timezone do chính phủ đặt và thay đổi, nên phải dựa vào cơ sở dữ liệu IANA chứ không tự nhớ.
+**Ý chính:** mọi timezone là độ lệch so với UTC (Việt Nam UTC+7); luật do chính phủ đặt và đổi, nên dựa vào cơ sở dữ liệu IANA tz chứ không tự nhớ.
 
-**UTC** (Coordinated Universal Time) dựa trên đồng hồ nguyên tử, điều chỉnh bằng leap second. Hay gặp câu "UTC = GMT = offset 0": offset bằng nhau, nhưng **GMT** là một *múi giờ* (giờ dân sự của Anh mùa đông), còn UTC là *chuẩn thời gian*. Mùa hè London là BST (UTC+1), nên đừng viết "GMT" khi ý là "UTC", và đừng dùng `Europe/London` khi ý là "không có offset".
+UTC là *chuẩn thời gian*, GMT là *múi giờ* (giờ Anh mùa đông): đừng dùng `Europe/London` khi ý là "không có offset".
 
-Timezone giữ cho 7 giờ sáng ở đâu cũng là buổi sáng. Cái giá: một thời điểm có nhiều cách viết, và luật đổi liên tục (Mexico bỏ giờ mùa hè từ cuối 2022, Kazakhstan gộp về một múi UTC+5 từ 3/2024). **IANA tz** (tzdata) ghi toàn bộ lịch sử đó, cập nhật nhiều lần mỗi năm.
+::::deep[UTC, GMT và luật timezone thay đổi]
+- Đừng viết "GMT" khi ý là "UTC"; offset bằng nhau nhưng là hai khái niệm.
+- **UTC** (Coordinated Universal Time) dựa trên đồng hồ nguyên tử, điều chỉnh bằng leap second. Mùa hè London là BST (UTC+1), nên "UTC = GMT = offset 0" chỉ đúng một nửa.
+- Timezone giữ cho 7 giờ sáng ở đâu cũng là buổi sáng. Cái giá: một thời điểm có nhiều cách viết, và luật đổi liên tục (Mexico bỏ giờ mùa hè từ cuối 2022, Kazakhstan gộp về một múi UTC+5 từ 3/2024).
+- **IANA tz** (tzdata) ghi toàn bộ lịch sử đó, cập nhật nhiều lần mỗi năm.
+::::
 
 ### 2.1 Offset khác zone id
-
-**Ý chính:** offset cho biết lệch bao nhiêu *tại một thời điểm*; zone id cho biết *luật* qua mọi thời điểm. Từ offset không suy ra được luật.
 
 | Khái niệm | Ví dụ | Mang thông tin gì |
 | --- | --- | --- |
 | Offset | `+07:00`, `-08:00`, `Z` | Lệch bao nhiêu so với UTC *tại một thời điểm* |
-| Zone id (IANA) | `Asia/Ho_Chi_Minh`, `Europe/Paris` | *Luật*: offset nào áp dụng vào lúc nào, gồm giờ mùa hè (DST) và lịch sử |
-| Viết tắt | `ICT`, `CST`, `IST` | Mơ hồ: `CST` là giờ miền Trung Mỹ, giờ Trung Quốc hay giờ Cuba? Đừng dùng để lưu hay parse |
+| Zone id (IANA) | `Asia/Ho_Chi_Minh`, `Europe/Paris` | *Luật*: offset nào áp dụng lúc nào, gồm DST và lịch sử |
+| Viết tắt | `ICT`, `CST`, `IST` | Mơ hồ (`CST`: Trung Mỹ, Trung Quốc hay Cuba?); đừng lưu, đừng parse |
 
-Paris là `+01:00` mùa đông, `+02:00` mùa hè. Chỉ lưu `+01:00` thì không biết 6 tháng sau Paris lệch bao nhiêu.
+Paris là `+01:00` mùa đông, `+02:00` mùa hè: chỉ lưu `+01:00` thì không biết 6 tháng sau Paris lệch bao nhiêu.
 
 ::::deep[Hai bẫy zone id hiếm: Etc/GMT đảo dấu và lịch sử Asia/Ho_Chi_Minh]
 :::pitfall[`Etc/GMT+7` là UTC−7, không phải UTC+7]{level=mid}
@@ -196,12 +197,10 @@ Theo tzdata, trước giữa năm 1975 miền Nam Việt Nam dùng UTC+8: `Zoned
 
 ### 2.2 DST: một ngày không phải lúc nào cũng có 24 giờ
 
-**Ý chính:** ở vùng có giờ mùa hè (DST), mỗi năm có một ngày 23 giờ và một ngày 25 giờ. Vì vậy có giờ địa phương không tồn tại, có giờ xảy ra hai lần, và "thêm một ngày" khác "thêm 24 giờ".
-
-- **Gap**: đồng hồ nhảy 02:00 lên 03:00, nên 02:30 ngày 31/03/2024 ở Paris không có thật.
-- **Overlap**: đồng hồ lùi 03:00 về 02:00, nên 02:30 ngày 27/10/2024 ở Paris xảy ra lúc `+02:00` rồi lại lúc `+01:00`.
-
-`java.time` xử lý cả hai một cách xác định (output thật):
+| Hiện tượng | Đồng hồ | Ví dụ Paris |
+| --- | --- | --- |
+| **Gap** | Nhảy 02:00 lên 03:00 | 02:30 ngày 31/03/2024 không có thật |
+| **Overlap** | Lùi 03:00 về 02:00 | 02:30 ngày 27/10/2024 xảy ra lúc `+02:00` rồi lại lúc `+01:00` |
 
 ```java
 ZoneId paris = ZoneId.of("Europe/Paris");
@@ -218,20 +217,24 @@ before.plus(Duration.ofHours(24));  // 2024-03-31T10:00+02:00[Europe/Paris]
 Duration.between(before, before.plusDays(1)).toHours(); // 23
 ```
 
-:::tradeoff[Cộng "1 ngày" hay cộng "24 giờ"]{level=mid}
-- `plusDays(1)` / `Period`: giữ giờ đồng hồ địa phương (09:00 hôm sau vẫn 09:00). Đúng cho lịch hẹn, nhắc việc hằng ngày, giờ mở cửa, "hết hạn cuối ngày mai".
-- `plus(Duration.ofHours(24))` / `Duration`: đúng 86.400 giây trôi qua. Đúng cho TTL, timeout, token hết hạn sau 24 giờ, rate limit theo cửa sổ.
+| Cộng | Nghĩa | Dùng cho |
+| --- | --- | --- |
+| `plusDays(1)` / `Period` | Giữ giờ đồng hồ (09:00 vẫn 09:00) | Lịch hẹn, nhắc việc hằng ngày, "hết hạn cuối ngày mai" |
+| `plus(Duration.ofHours(24))` / `Duration` | Đúng 86.400 giây | TTL, timeout, token 24 giờ, rate limit |
 
-Quy tắc: thứ con người hiểu theo lịch dùng `Period` trên `LocalDate`/`ZonedDateTime`; thứ máy đo thời lượng dùng `Duration` trên `Instant`. `Instant` không có ngày lịch nên `Instant.plus(1, DAYS)` luôn là 24 giờ. Việt Nam không có DST, nên bug này chỉ lộ khi có người dùng hoặc tài sản ở nước khác.
-:::
+Sự kiện lặp ("9 giờ thứ Hai ở Berlin") lưu RRULE + giờ địa phương + zone id, không lưu chuỗi Instant cách nhau 7×24 giờ: [Case study data modeling](/posts/data-modeling-case-study-da-ngon-ngu-sap-xep-lich).
 
-Sự kiện lặp hằng tuần là chỗ DST cắn đau nhất. "9 giờ thứ Hai ở Berlin" phải giữ 9 giờ địa phương qua mốc đổi giờ, nên lưu RRULE + giờ địa phương + zone id, không lưu chuỗi Instant cách nhau đúng 7×24 giờ; thiết kế bảng ở [Case study data modeling](/posts/data-modeling-case-study-da-ngon-ngu-sap-xep-lich).
+::::deep[Quy tắc Period và Duration]
+- Ở vùng có giờ mùa hè (DST), mỗi năm có một ngày 23 giờ và một ngày 25 giờ; `java.time` xử lý gap và overlap một cách xác định.
+- Thứ con người hiểu theo lịch dùng `Period` trên `LocalDate`/`ZonedDateTime`; thứ máy đo thời lượng dùng `Duration` trên `Instant`. `Instant` không có ngày lịch nên `Instant.plus(1, DAYS)` luôn là 24 giờ.
+- Việt Nam không có DST, nên bug này chỉ lộ khi có người dùng hoặc tài sản ở nước khác. Sự kiện lặp phải giữ 9 giờ địa phương qua mốc đổi giờ.
+::::
 
 ## 3. Định dạng: ISO 8601, RFC 3339 và các bạn
 
-**Ý chính:** API JSON dùng RFC 3339 (ISO 8601 bắt buộc đủ ngày, giờ và offset), ví dụ `2023-09-25T09:20:52.342Z`. Định dạng kiểu Việt Nam chỉ để hiển thị.
+**Ý chính:** API JSON dùng RFC 3339 (ISO 8601 đủ ngày, giờ, offset), ví dụ `2023-09-25T09:20:52.342Z`; định dạng kiểu Việt Nam chỉ để hiển thị.
 
-Header HTTP (`Date`, `Expires`) dùng RFC 1123 (`Mon, 25 Sep 2023 09:20:52 GMT`), email dùng RFC 2822/5322. Đừng dùng `Date#toString` cho gì cả.
+Header HTTP (`Date`, `Expires`) dùng RFC 1123, email dùng RFC 2822/5322; đừng dùng `Date#toString`.
 
 ::::deep[Bảng đầy đủ các định dạng ngày giờ và chỗ dùng]
 | Chuẩn | Ví dụ | Dùng ở đâu |
@@ -244,7 +247,7 @@ Header HTTP (`Date`, `Expires`) dùng RFC 1123 (`Mon, 25 Sep 2023 09:20:52 GMT`)
 | `java.util.Date#toString` | `Tue Sep 26 15:51:02 ICT 2023` | Không dùng: phụ thuộc timezone JVM, viết tắt mơ hồ |
 ::::
 
-`2023-09-25T16:20:52+07:00` và `2023-09-25T09:20:52Z` là **cùng một thời điểm**; `Z` (Zulu) nghĩa là `+00:00`. Trong Java, `equals` khác `isEqual` (output thật):
+`2023-09-25T16:20:52+07:00` và `2023-09-25T09:20:52Z` là **cùng một thời điểm** (`Z`, Zulu, là `+00:00`); trong Java `equals` khác `isEqual`:
 
 ```java
 OffsetDateTime a = OffsetDateTime.parse("2023-09-25T16:20:52+07:00");
@@ -255,40 +258,52 @@ Instant.parse("2023-09-25T16:20:52+07:00"); // 2023-09-25T09:20:52Z (JDK 12+ ch�
 LocalDateTime.parse("2023-09-25T09:20:52Z"); // DateTimeParseException: unparsed text found at index 19
 ```
 
-Bẫy định dạng: trong `DateTimeFormatter`, `YYYY` là **week-based year** (năm của tuần ISO), không phải năm. `LocalDate.of(2024, 12, 30)` format với `"YYYY-MM-dd"` ra `2025-12-30`. Dùng `yyyy` (hoặc `uuuu`) và `dd` (`DD` là ngày thứ N trong năm); tốt nhất dùng formatter có sẵn như `DateTimeFormatter.ISO_OFFSET_DATE_TIME`.
+:::pitfall[`YYYY` trong `DateTimeFormatter` là week-based year]{level=mid}
+`LocalDate.of(2024, 12, 30)` format với `"YYYY-MM-dd"` ra `2025-12-30`. Dùng `yyyy` (hoặc `uuuu`) và `dd` (`DD` là ngày thứ N trong năm), tốt nhất là `DateTimeFormatter.ISO_OFFSET_DATE_TIME`.
+:::
+
+::::deep[Week-based year]
+`YYYY` là năm của tuần ISO, không phải năm lịch; vài ngày cuối tháng 12 thuộc tuần 1 của năm sau. Ưu tiên formatter có sẵn thay vì tự viết pattern.
+::::
 
 ## 4. Chọn đúng kiểu trong java.time
 
-**Ý chính:** chọn kiểu theo **ý nghĩa của dữ liệu**: thời điểm, ngày trên lịch, hay giờ đồng hồ tại một vùng. Code mới dùng `java.time` (JSR-310, từ Java 8), không dùng `Date`/`Calendar`.
-
-API cũ (`java.util.Date`, `Calendar`, `SimpleDateFormat`) mutable, `SimpleDateFormat` không thread-safe, tháng bắt đầu từ 0, và `Date` thực chất là Instant nhưng `toString` in theo timezone JVM.
+**Ý chính:** chọn kiểu theo **ý nghĩa dữ liệu**: thời điểm, ngày trên lịch hay giờ đồng hồ tại một vùng; code mới dùng `java.time` (JSR-310, từ Java 8).
 
 | Kiểu | Ý nghĩa | Ví dụ dữ liệu |
 | --- | --- | --- |
-| `Instant` | Một điểm trên trục thời gian toàn cầu (UTC) | `created_at`, thời điểm thanh toán, log, event |
-| `OffsetDateTime` | Instant + offset tại thời điểm đó | Dữ liệu nhận từ API kèm offset, ghi ra JDBC cho `timestamptz` |
-| `ZonedDateTime` | Instant + zone id (có luật DST) | Tính toán theo lịch ở một vùng: "9 giờ sáng mai ở Paris" |
-| `LocalDateTime` | Ngày giờ trên đồng hồ treo tường, **không** thuộc vùng nào | Giờ hẹn tương lai (đi kèm một cột zone id), giờ mở cửa theo lịch |
-| `LocalDate` | Một ngày trên lịch | Ngày sinh, ngày check-in, kỳ lương, ngày lễ |
+| `Instant` | Điểm trên trục thời gian (UTC) | `created_at`, thanh toán, log |
+| `OffsetDateTime` | Instant + offset | Từ API kèm offset, JDBC cho `timestamptz` |
+| `ZonedDateTime` | Instant + zone id | "9 giờ sáng mai ở Paris" |
+| `LocalDateTime` | Giờ đồng hồ, **không** thuộc vùng nào | Giờ hẹn tương lai (kèm cột zone id) |
+| `LocalDate` | Ngày trên lịch | Ngày sinh, check-in |
 | `LocalTime` | Giờ trong ngày | Giờ mở cửa 08:00 |
-| `Duration` / `Period` | Thời lượng máy đo / khoảng theo lịch | Timeout 30 giây / gia hạn 1 tháng |
-| `ZoneId` | Luật timezone | Timezone của user, của homestay |
+| `Duration` / `Period` | Thời lượng / khoảng theo lịch | Timeout 30 giây / gia hạn 1 tháng |
+| `ZoneId` | Luật timezone | Zone của user, homestay |
 
-Câu hỏi để chọn: *"Người dùng bay sang nước khác, giá trị này có đổi không?"* Thời điểm thanh toán thì không (Instant). Ngày sinh cũng không, nhưng nó không phải thời điểm (LocalDate). "Báo thức 7 giờ sáng" đi theo người (LocalTime + zone hiện tại của user).
+Hỏi: *"Người dùng bay sang nước khác, giá trị này có đổi không?"* "Báo thức 7 giờ sáng" đi theo người (LocalTime + zone hiện tại của user).
+
+::::deep[Chọn kiểu: ví dụ thêm và vì sao bỏ Date, Calendar]
+- Thời điểm thanh toán không đổi khi bay (Instant). Ngày sinh cũng không, nhưng nó không phải thời điểm (LocalDate).
+- Ví dụ thêm: `Instant` cho event; `ZonedDateTime` để tính toán theo lịch ở một vùng (có luật DST); `LocalDateTime` cho giờ mở cửa theo lịch; `LocalDate` cho kỳ lương, ngày lễ.
+- API cũ (`java.util.Date`, `Calendar`, `SimpleDateFormat`) mutable, `SimpleDateFormat` không thread-safe, tháng bắt đầu từ 0, và `Date` thực chất là Instant nhưng `toString` in theo timezone JVM.
+::::
 
 ### 4.1 Zone id: dùng `ZoneId.of`, đừng dùng `TimeZone.getTimeZone`
 
-**Ý chính:** `ZoneId.of` báo lỗi ngay với id sai; `TimeZone.getTimeZone` im lặng trả GMT.
-
 :::pitfall[`TimeZone.getTimeZone` với id sai trả về GMT mà không báo lỗi]{level=mid}
-`TimeZone.getTimeZone("Asia/Hanoi")` (id không có trong tzdata; id đúng là `Asia/Ho_Chi_Minh`) trả `GMT` im lặng, mọi giờ lệch 7 tiếng mà không có exception. `ZoneId.of("Asia/Hanoi")` ném `ZoneRulesException: Unknown time-zone ID` ngay (JDK 21).
-
-`ZoneId.of("CST")` cũng ném lỗi vì viết tắt mơ hồ; chỉ chạy nếu bạn truyền `ZoneId.SHORT_IDS`, và khi đó `CST` thành `America/Chicago`, có thể không phải ý bạn. Luôn dùng id IANA đầy đủ, validate zone id từ client bằng `ZoneId.getAvailableZoneIds()`, đừng parse viết tắt.
+`TimeZone.getTimeZone("Asia/Hanoi")` (id đúng là `Asia/Ho_Chi_Minh`) im lặng trả `GMT`, mọi giờ lệch 7 tiếng. `ZoneId.of("Asia/Hanoi")` ném `ZoneRulesException: Unknown time-zone ID` ngay (JDK 21).
 :::
+
+::::deep[Viết tắt và validate zone id]
+- `Asia/Hanoi` không có trong tzdata.
+- `ZoneId.of("CST")` cũng ném lỗi vì viết tắt mơ hồ; chỉ chạy nếu bạn truyền `ZoneId.SHORT_IDS`, và khi đó `CST` thành `America/Chicago`, có thể không phải ý bạn.
+- Luôn dùng id IANA đầy đủ, validate zone id từ client bằng `ZoneId.getAvailableZoneIds()`, đừng parse viết tắt.
+::::
 
 ### 4.2 Inject `Clock`, đừng gọi `now()` khắp nơi
 
-**Ý chính:** `now()` không tham số là một input ẩn (đồng hồ và timezone của JVM). Inject `Clock` để code không phụ thuộc môi trường và test được mọi thời điểm biên.
+`now()` không tham số là input ẩn; inject `Clock` để test được giờ biên.
 
 ```java
 @Configuration
@@ -309,11 +324,26 @@ Clock fixed = Clock.fixed(Instant.parse("2024-06-09T17:30:00Z"), ZoneOffset.UTC)
 
 ## 5. Timezone của JVM, OS và container
 
-**Ý chính:** JVM có timezone mặc định riêng và bản tzdata riêng, có thể khác OS và DB. Cách an toàn: mọi thứ chạy UTC, phép tính theo lịch truyền `ZoneId` tường minh.
+**Ý chính:** JVM có timezone mặc định và tzdata riêng, có thể khác OS và DB; an toàn nhất là mọi thứ chạy UTC, phép tính theo lịch truyền `ZoneId` tường minh.
 
-JVM lấy timezone mặc định (`ZoneId.systemDefault()`) lúc khởi động từ `user.timezone`, rồi biến `TZ`, rồi `/etc/localtime`. Vì vậy **nó có thể khác timezone OS** bạn thấy khi SSH vào, và khác của DB.
+JVM lấy timezone mặc định (`ZoneId.systemDefault()`) từ `user.timezone`, rồi `TZ`, rồi `/etc/localtime`; `LocalDate.now()`, `Date#toString` phụ thuộc nó.
 
-Phụ thuộc timezone mặc định của JVM: `LocalDate.now()`, `Date#toString`, `SimpleDateFormat` không set zone, Jackson với `java.util.Date`, và PgJDBC (driver gửi timezone JVM làm `TimeZone` của session PostgreSQL; phần 2 giải thích vì sao quan trọng).
+| Cách chạy | Được | Mất |
+| --- | --- | --- |
+| **JVM ở UTC** (`-Duser.timezone=UTC`, `TZ=UTC`) | Nhất quán giữa môi trường, bug lộ sớm | Log lệch 7 giờ; `now()` sai lúc 0–7 giờ sáng giờ VN |
+| **Giờ địa phương** (`Asia/Ho_Chi_Minh`) | Log dễ đọc, "hôm nay" khớp người Việt | Vỡ khi có người dùng nước khác |
+
+Khuyến nghị: tất cả UTC, log ISO 8601 có `Z`, không gọi `TimeZone.setDefault`. Job theo giờ VN: `@Scheduled(cron = "0 0 2 * * *", zone = "Asia/Ho_Chi_Minh")` ([Cron job](/posts/cron-job)).
+
+::::deep[JVM ở UTC: chi tiết và giờ chạy job]
+- Cũng phụ thuộc timezone JVM: `SimpleDateFormat` không set zone, Jackson với `java.util.Date`, PgJDBC.
+- JVM có thể khác timezone OS bạn thấy khi SSH vào, và khác của DB. PgJDBC gửi timezone JVM làm `TimeZone` của session PostgreSQL; phần 2 giải thích vì sao quan trọng.
+- Image `eclipse-temurin` mặc định đã UTC. JVM ở UTC: log, `Instant` và chuyển đổi mặc định nhất quán; bug "máy dev đúng, server sai" lộ sớm nếu dev cũng chạy UTC. Giá: code lỡ dùng `now()` không tham số để lấy "hôm nay" của người dùng sẽ sai.
+- Giờ địa phương chỉ đúng khi mọi người dùng ở một múi; cấu hình khác nhau giữa các service gây lệch khó tìm.
+- `TimeZone.setDefault` là trạng thái global. `@Scheduled` với `zone` chạy theo giờ VN dù JVM ở UTC. DB session cũng nên UTC.
+- Phép tính theo lịch truyền `ZoneId` của người dùng hoặc tài sản. `TimeZone.setDefault` đổi giữa chừng ảnh hưởng thread khác.
+- Ở vùng có DST, tránh đặt job vào 01:00–03:00 vì giờ đó có thể không tồn tại hoặc xảy ra hai lần.
+::::
 
 ::::deep[JDK mang tzdata riêng: cập nhật luật timezone ở đâu]
 JDK có **bản tzdata riêng** (file `tzdb.dat` trong JDK), không đọc tzdata của OS. Khi một nước đổi luật giờ, cần cập nhật JDK (bản vá JDK thường kèm tzdata mới) hoặc dùng TZUpdater của Oracle; cập nhật OS không đủ.
@@ -321,22 +351,11 @@ JDK có **bản tzdata riêng** (file `tzdb.dat` trong JDK), không đọc tzdat
 PostgreSQL có thể dùng tzdata của OS hoặc bản đi kèm, tuỳ cách build. Ba nơi (JVM, OS, DB) có thể đang dùng ba phiên bản luật khác nhau.
 ::::
 
-:::tradeoff[Chạy JVM ở UTC hay theo giờ địa phương]{level=mid}
-- **JVM ở UTC** (`-Duser.timezone=UTC` hoặc `TZ=UTC` trong container; image `eclipse-temurin` mặc định đã UTC): log, `Instant` và chuyển đổi mặc định nhất quán giữa môi trường; bug "máy dev đúng, server sai" lộ sớm nếu dev cũng chạy UTC. Giá: log lệch 7 giờ so với giờ Việt Nam, và code lỡ dùng `now()` không tham số để lấy "hôm nay" của người dùng sẽ sai lúc 0–7 giờ sáng giờ VN.
-- **JVM theo giờ địa phương** (`Asia/Ho_Chi_Minh`): log dễ đọc, "hôm nay" khớp người dùng Việt Nam. Nhưng chỉ đúng khi mọi người dùng ở một múi; mở rộng ra nước khác thì vỡ, và cấu hình khác nhau giữa các service gây lệch khó tìm.
-
-Khuyến nghị: JVM, DB session và container đều UTC; phép tính theo lịch truyền `ZoneId` của người dùng hoặc tài sản; log in ISO 8601 có `Z`. Đừng gọi `TimeZone.setDefault`: nó là trạng thái global, đổi giữa chừng ảnh hưởng thread khác.
-:::
-
-Với Spring, `@Scheduled(cron = "0 0 2 * * *", zone = "Asia/Ho_Chi_Minh")` chạy job theo giờ Việt Nam dù JVM ở UTC (xem [Cron job](/posts/cron-job)). Ở vùng có DST, tránh đặt job vào 01:00–03:00 vì giờ đó có thể không tồn tại hoặc xảy ra hai lần.
-
 ## 6. Case study: tính "hôm nay" và số đêm khi đặt phòng
 
-**Ý chính:** một code mẫu booking homestay dùng `LocalDate.now()` để chặn check-in ở quá khứ. Nó chỉ đúng khi server, khách và homestay cùng múi giờ; server chạy UTC là sai.
+**Ý chính:** "hôm nay" của một đặt phòng là ngày theo **timezone của homestay**; code dùng `LocalDate.now()` chỉ đúng khi server, khách và homestay cùng múi giờ.
 
 ### 6.1 "Hôm nay" của ai?
-
-**Ý chính:** "hôm nay" của một đặt phòng là ngày theo **timezone của homestay**, không phải của server.
 
 ```java
 // Lỗi: "hôm nay" là ngày của JVM, không phải của homestay
@@ -349,10 +368,10 @@ Server UTC, kết quả chạy thật:
 
 | Tình huống | Giờ UTC | `isPastBuggy` | Đúng ra |
 | --- | --- | --- | --- |
-| Homestay Đà Lạt. 00:30 ngày 10/06 giờ VN, khách đặt check-in 09/06 (hôm qua) | 2024-06-09T17:30Z | `false` (cho đặt) | Đã qua, phải từ chối |
-| Homestay Los Angeles. 17:30 ngày 09/06 giờ LA, khách đặt check-in 09/06 (hôm nay) | 2024-06-10T00:30Z | `true` (từ chối) | Hôm nay, phải cho đặt |
+| Đà Lạt, 00:30 ngày 10/06 giờ VN, check-in 09/06 | 2024-06-09T17:30Z | `false` (cho đặt) | Đã qua, phải từ chối |
+| Los Angeles, 17:30 ngày 09/06 giờ LA, check-in 09/06 | 2024-06-10T00:30Z | `true` (từ chối) | Hôm nay, phải cho đặt |
 
-Sửa: mỗi homestay lưu một `ZoneId` (cột `time_zone text`, ví dụ `Asia/Ho_Chi_Minh`). Với hai tình huống trên, `isPast` trả lần lượt `true` và `false`, không cần đổi timezone server.
+Sửa: mỗi homestay lưu `ZoneId` (cột `time_zone text`, ví dụ `Asia/Ho_Chi_Minh`); `isPast` trả `true` rồi `false`.
 
 ```java
 record Homestay(String name, ZoneId zone) {}
@@ -363,14 +382,16 @@ static boolean isPast(LocalDate checkin, Homestay h, Clock clock) {
 ```
 
 :::pitfall[`LocalDate.now()` lấy "hôm nay" theo timezone của server]{level=mid}
-Server chạy UTC thì với người dùng Việt Nam, "hôm nay" của server sai suốt 7 tiếng mỗi ngày (00:00–07:00 giờ VN). Hệ quả: cho đặt phòng đêm đã qua, từ chối đơn hợp lệ ở múi phía tây, khoá báo cáo ngày sai ngày.
-
-Sửa: xác định "hôm nay của ai" (người dùng, cửa hàng, homestay), lưu `ZoneId` của đối tượng đó, gọi `LocalDate.now(clock.withZone(zone))` với `Clock` được inject. Test bằng `Clock.fixed` ở 00:30 và 23:30 giờ địa phương.
+Server UTC thì "hôm nay" sai suốt 00:00–07:00 giờ VN. Xác định "hôm nay của ai", lưu `ZoneId` của đối tượng đó, gọi `LocalDate.now(clock.withZone(zone))`; test bằng `Clock.fixed` ở 00:30 và 23:30 giờ địa phương.
 :::
+
+::::deep[Hệ quả của "hôm nay" sai]
+Tình huống Đà Lạt: khách đặt check-in hôm qua; Los Angeles: check-in hôm nay. Với người dùng Việt Nam, "hôm nay" của server UTC sai suốt 7 tiếng mỗi ngày. Không cần đổi timezone server. Hệ quả: cho đặt phòng đêm đã qua, từ chối đơn hợp lệ ở múi phía tây, khoá báo cáo ngày sai ngày. "Của ai" có thể là người dùng, cửa hàng, homestay; `Clock` được inject.
+::::
 
 ### 6.2 Số đêm
 
-**Ý chính:** số đêm là khái niệm của lịch, nên tính bằng `ChronoUnit.DAYS.between` trên `LocalDate`, không tính từ `Duration` giữa hai thời điểm.
+Số đêm là khái niệm của lịch: `ChronoUnit.DAYS.between` trên `LocalDate`, không dùng `Duration`.
 
 ```java
 static long nights(LocalDate checkin, LocalDate checkout) {
@@ -378,7 +399,7 @@ static long nights(LocalDate checkin, LocalDate checkout) {
 }
 ```
 
-Biến thể sai hay gặp: tính từ thời điểm (check-in 14:00, check-out 12:00) rồi lấy `Duration#toDays`, khách được ở miễn phí một đêm.
+Tính từ 14:00 đến 12:00 rồi lấy `Duration#toDays` là tặng khách một đêm.
 
 ::::deep[Vì sao nightsBuggy thiếu đêm, và quy ước nửa mở]
 ```java
@@ -419,11 +440,11 @@ America/Los_Angeles -> 2023-09-25T17:15:52-07:00
 ```
 
 California vẫn đang là *ngày hôm trước*. Cùng phép đổi vào tháng 1 thì offset đúng là `+01:00` và `-08:00`. Đó chính là lý do không hard-code offset: offset là kết quả của luật tại một thời điểm, không phải thuộc tính cố định của thành phố.
-::::
 
 :::pitfall[Offset cố định cho một thành phố sai nửa năm]{level=junior}
 `ZoneOffset.ofHours(1)` cho Paris hay `-08:00` cho California chỉ đúng mùa đông; vào giờ mùa hè (khoảng tháng 3 đến tháng 10/11) lệch một tiếng. Đổi múi bằng zone id IANA (`Europe/Paris`, `America/Los_Angeles`) qua `ZonedDateTime` để `java.time` tự áp luật DST và cả thay đổi luật trong lịch sử. Chỉ dùng offset cố định khi dữ liệu thật sự là offset (ví dụ chuỗi ISO từ client), không phải khi bạn biết tên thành phố.
 :::
+::::
 
 ### Bài 2: Kiểm tra ngày check-in và số đêm có test
 
@@ -475,11 +496,12 @@ static Instant fromEpochGuess(long value) {
 
 ## Ghi nhớ
 
-- Giải thích được vì sao epoch không phụ thuộc timezone, và nhận ra nhầm giây với mili giây qua độ lớn.
-- Phân biệt được offset, zone id và viết tắt; biết vì sao phải lưu zone id cho lịch hẹn tương lai.
-- Biết khi nào dùng `plusDays(1)`/`Period` và khi nào dùng `Duration`, và vì sao chúng khác nhau vào ngày đổi giờ.
-- Chọn được kiểu `java.time` đúng cho thời điểm, ngày sinh, giờ hẹn; biết inject `Clock` để test.
-- Giải thích được "hôm nay của ai" trong bài đặt phòng và vì sao số đêm tính trên `LocalDate`.
+- [ ] Epoch không có timezone; nhận ra nhầm giây với mili giây qua độ lớn.
+- [ ] Phân biệt offset, zone id, viết tắt; lịch hẹn tương lai lưu giờ địa phương + zone id.
+- [ ] `plusDays(1)`/`Period` cho lịch, `Duration` cho thời lượng; khác nhau vào ngày đổi giờ.
+- [ ] `Instant`, `LocalDate`, `LocalDateTime` + `ZoneId` chọn theo ý nghĩa; inject `Clock`.
+- [ ] JVM, DB, container chạy UTC; `ZoneId.of` thay cho `TimeZone.getTimeZone`.
+- [ ] "Hôm nay" theo zone của homestay; số đêm tính trên `LocalDate`, khoảng nửa mở.
 
 ## Từ vựng tiếng Anh
 

@@ -11,7 +11,7 @@ tags: [recursion, memoization, binary-search, stack-overflow-error, fibonacci, i
 
 > **Basic algorithms** series: [1. Big-O and O(n²) sorts](/en/posts/thuat-toan-co-ban) · **2. Recursion and binary search** · [3. Merge sort and quicksort](/en/posts/thuat-toan-co-ban-phan-2)
 
-This post shows how to write correct recursion (base case, recurrence), when it overflows the JVM stack, and how memoization speeds it up. Then come linear and binary search with the overflow bug in `mid`, and three interview classics: primality, Fibonacci, palindromes. Read [part 1](/en/posts/thuat-toan-co-ban) first to get comfortable with Big-O; the recursion here is the foundation for merge sort and quicksort in [part 3](/en/posts/thuat-toan-co-ban-phan-2).
+Write correct recursion, know when it overflows the JVM stack and speed it up with memoization; then binary search with the overflow bug in `mid`, and three interview classics: primality, Fibonacci, palindromes. Read [part 1](/en/posts/thuat-toan-co-ban) first; the recursion here is the foundation for merge sort and quicksort in [part 3](/en/posts/thuat-toan-co-ban-phan-2).
 
 :::summary
 - A recursive function needs a base case (the stopping condition) and calls that always shrink toward it.
@@ -95,25 +95,29 @@ The literal translation of the definition is often slow or buggy. Better version
 
 ## 1. Recursion
 
-**Key idea:** a recursive function calls itself on a smaller input until it hits the base case, then combines the results on the way back up. Every level costs a stack frame, so depth decides whether it's safe in Java.
+**Key idea:** call yourself on a smaller input until the base case; depth decides whether it's safe in Java.
 
 ### 1.1. What it is
 
-Recursion is when a function **calls itself** on a smaller input. A correct recursive function needs two things:
+| Part | Role |
+| --- | --- |
+| **Base case** | The smallest case with an immediate answer: the stopping condition |
+| **Recurrence** | Express the problem through **smaller** subproblems, each call moving closer to the base case |
 
-1. **A base case:** the smallest case with an immediate answer and no further calls. This is the stopping condition.
-2. **A recurrence:** a way to express the problem through **smaller** subproblems, where every call moves **closer** to the base case. Otherwise the recursion never ends.
+Missing either one means the recursion never ends.
 
 ### 1.2. How to solve a problem recursively
 
-1. **Define the function** `f`: what it takes and what it returns.
-2. **Identify the base case.**
-3. **Find the recurrence**: split the problem into subproblems closer to the base case.
-4. **Combine** the subproblem results into the answer for the bigger problem.
+| # | Step |
+| --- | --- |
+| 1 | **Define the function** `f`: what it takes and returns |
+| 2 | **Identify the base case** |
+| 3 | **Find the recurrence**: subproblems closer to the base case |
+| 4 | **Combine** the subproblem results into the bigger answer |
 
 ### 1.3. Case study: factorial
 
-`0! = 1`, and `n! = n · (n-1)!` for `n > 0`. The base case is `n == 0`; the subproblem is identical to the original, just with a smaller argument.
+`0! = 1`, `n! = n · (n-1)!` for `n > 0`; the base case is `n == 0`.
 
 ```java
 static long factorial(int n) {
@@ -123,7 +127,7 @@ static long factorial(int n) {
 }
 ```
 
-I use `long` because `int` overflows already at `13!`; `long` only goes up to `20!`, beyond that you need `BigInteger`.
+`int` overflows at `13!`, `long` only reaches `20!`; beyond that you need `BigInteger`.
 
 ```
 factorial(4) = 4 * factorial(3)
@@ -134,7 +138,7 @@ factorial(4) = 4 * factorial(3)
              = 24
 ```
 
-On the JVM, each call creates a new **stack frame** (a block of memory holding the arguments, local variables and return address). Frames pile up until the base case and then unwind one by one:
+Each call creates a **stack frame** (arguments, locals, return address); frames pile up until the base case, then unwind:
 
 ```mermaid
 sequenceDiagram
@@ -158,44 +162,56 @@ sequenceDiagram
 
 ### 1.4. Properties of recursion
 
-Every recursive method has a branch (`if-else`, `switch`) separating the base case from the recursive case, one or more base cases, and calls that make the problem **smaller** each time.
+A branch (`if-else`, `switch`) separates the base case, and every call makes the problem **smaller**. Recurse when depth is O(log n); when it grows linearly with the input, loop.
+
+::::deep[Recursion vs iteration]
+Every recursive method has one or more base cases.
 
 :::tradeoff[Recursion vs iteration]{level=junior}
 - **Pros:** short, readable code when the problem is naturally recursive (trees, divide and conquer, backtracking).
 - **Cons:** it can be slow (call overhead, repeated work), harder to follow, prone to infinite recursion if the base case is wrong, and it **uses stack**: depth `d` costs O(d) memory.
 - Rule of thumb in Java: recursion is fine when the depth is O(log n) or small and bounded; when depth grows linearly with the input, use a loop.
 :::
+::::
 
 ### 1.5. Recursion and the JVM call stack (the senior view)
 
 :::pitfall[Deep recursion overflows the JVM stack, and Java has no tail-call optimization]{level=senior}
-- Each thread gets a fixed-size stack, set with `-Xss` (e.g. `-Xss1m`), about 1 MB by default on 64-bit Linux. Recurse too deep and you get a **`StackOverflowError`**. It's an `Error`, not an `Exception`, and you shouldn't catch it as a workaround.
-- The maximum depth depends on frame size (parameters, locals, whether the code is JIT-compiled). An empty recursive method on default settings blew up at around 20,000 levels when I tried it. So recursion of depth `n = 10⁵` (walking a long linked list, DFS on a path-shaped graph) is **not safe**.
-- **Java has no tail-call optimization** (it never reuses the frame for a call in the last position). `return f(n - 1, acc)` still costs one frame per level. To be safe, switch to a **loop** or an **explicit stack** (`ArrayDeque`) on the heap.
+Each thread's stack is fixed (`-Xss`, about 1 MB by default); an empty method blew up at around 20,000 levels with a **`StackOverflowError`**. `return f(n - 1, acc)` still costs a frame per level: at depth `n = 10⁵`, switch to a loop or an `ArrayDeque`.
+:::
+
+::::deep[Stack size, -Xss and workarounds]
+- Set with `-Xss` (e.g. `-Xss1m`), about 1 MB by default on 64-bit Linux. `StackOverflowError` is an `Error`, not an `Exception`, and you shouldn't catch it as a workaround.
+- Maximum depth depends on frame size (parameters, locals, whether the code is JIT-compiled). The 20,000 figure is an empty recursive method on default settings. Depth `n = 10⁵` (walking a long linked list, DFS on a path-shaped graph) is **not safe**.
+- **Java has no tail-call optimization**: it never reuses the frame for a call in the last position. An explicit stack (`ArrayDeque`) lives on the heap.
 - Running the work in a dedicated `Thread` with a bigger stack (`new Thread(null, task, "deep", 512L * 1024 * 1024)`) is a patch, not a design.
 - O(log n) depth (binary search, merge sort, a properly written quicksort) is safe: even `n = 10⁹` is only about 30 levels.
-:::
+::::
 
 ### 1.6. Memoization
 
+**Memoization** stores subproblem results in a table and returns them on repeat: **extra memory for less time**. Fibonacci drops from O(2ⁿ) to O(n).
+
+:::pitfall[`HashMap.computeIfAbsent` throws `ConcurrentModificationException` in recursive memoization]{level=mid}
+Since Java 9, a function passed to `computeIfAbsent` that modifies the same map (a recursive call does) throws. Use `get` then `put` as in `fibMemo` in section 3.2, or an array.
+:::
+
+::::deep[Top-down and bottom-up]
 :::tradeoff[Memoization: extra memory for less time]{level=mid}
 When recursion calls **the same subproblem many times**, memoization stores each subproblem's result in a table (a map or an array) and returns it immediately next time. Complexity often drops from exponential to polynomial, at the cost of memory for the table.
 
 This is **top-down dynamic programming**; a loop from small subproblems up to the big one is **bottom-up**. Example, Fibonacci (section 3.2): naive is O(2ⁿ), memoized is O(n) time and O(n) memory, and bottom-up keeping the last two values needs O(1) memory. Interview-style DP problems (coin change, LIS, LCS, knapsack) are in the [graphs and dynamic programming interview post](/en/posts/do-thi-va-quy-hoach-dong).
 :::
-
-:::pitfall[`HashMap.computeIfAbsent` throws `ConcurrentModificationException` in recursive memoization]{level=mid}
-Since Java 9, if the function passed to `computeIfAbsent` modifies the same map (which a recursive call does), `HashMap` throws `ConcurrentModificationException`. Use `get` then `put` as in `fibMemo` in section 3.2, or use an array.
-:::
+::::
 
 ### 1.7. Live coding: Fibonacci and Pascal's triangle
 
-Two LeetCode problems for practice:
-
-- **"Fibonacci Number":** given `n`, return `F(n)` (`F(0) = 0`, `F(1) = 1`). The solution is in section 3.2.
-- **"Pascal's Triangle":** generate the first `numRows` rows of Pascal's triangle. Every row starts and ends with 1, and each inner number is the sum of the two directly above it. Both the iterative and recursive versions are O(numRows²), exactly the number of values to produce.
+- **"Fibonacci Number":** return `F(n)` (`F(0) = 0`, `F(1) = 1`); the solution is in section 3.2.
+- **"Pascal's Triangle":** generate `numRows` rows; each row starts and ends with 1, inner numbers are the sum of the two above. O(numRows²).
 
 ::::deep[Pascal's Triangle solutions: iterative and recursive]
+Both the iterative and recursive versions are O(numRows²), exactly the number of values to produce.
+
 ```java
 static List<List<Integer>> generate(int numRows) {
     List<List<Integer>> rows = new ArrayList<>();
@@ -228,11 +244,11 @@ static List<Integer> pascalRow(int r) {
 
 ## 2. Searching an array
 
-**Key idea:** linear search is O(n) and works on any data; binary search is O(log n), needs a sorted array and drops half the range each step. The classic trap is an overflow when computing `mid`.
+**Key idea:** linear is O(n) and works anywhere; binary is O(log n) and needs a sorted array; the classic trap is `mid` overflowing.
 
 ### 2.1. Linear search
 
-Compare the key with each element in turn; return the index on a match, or `-1` at the end.
+Compare each element in turn; return `-1` at the end.
 
 ```java
 static int linearSearch(int[] a, int key) {
@@ -242,17 +258,15 @@ static int linearSearch(int[] a, int key) {
 }
 ```
 
-:::tradeoff[Linear vs binary search]{level=mid}
-- Linear search: O(n), no sorting needed, works on anything you can iterate sequentially (linked lists included).
-- Binary search: O(log n) but needs sorted data with O(1) random access.
-- Small arrays (a few dozen elements): linear search is often **faster**, because sequential access is cache-friendly and its branches are easy to predict.
-:::
+| | Linear search | Binary search |
+| --- | --- | --- |
+| Complexity | O(n) | O(log n) |
+| Needs | Sequential iteration (linked lists included) | Sorted data, O(1) random access |
+| A few dozen elements | Often **faster**: cache-friendly, predictable branches | Slower |
 
 ### 2.2. Binary search
 
-**Precondition:** the array is **sorted** (say ascending). Compare `key` with the middle element: smaller means search the **left half**, larger means the **right half**, equal means stop. Three variables `low`, `high`, `mid` mark the start, end and middle of the current range. The range halves each step, so it's **O(log n)**: a million elements take about 20 comparisons.
-
-Picture it: looking up a word in a paper dictionary, you open the middle and throw away the half that can't contain it.
+On a **sorted** array, compare `key` with the middle: smaller means the **left half**, larger the **right half**. The range halves each step: a million elements take about 20 comparisons.
 
 ```mermaid
 flowchart TD
@@ -273,7 +287,7 @@ flowchart TD
 | 2 | 0 | 5 | 2 | 7 | 7 < 11, drop the left half: `low = 3` |
 | 3 | 3 | 5 | 4 | 11 | equal, return index **4** |
 
-Three comparisons, where linear search needs five (indices 0 to 4). The maximum is ⌊log₂ n⌋ + 1 steps: 4 for 13 elements, 20 for a million.
+Three comparisons versus five for linear. At most ⌊log₂ n⌋ + 1 steps: 4 for 13 elements, 20 for a million.
 
 The **iterative** version (prefer this in practice; no stack usage):
 
@@ -304,16 +318,10 @@ static int binarySearch(int[] a, int key, int low, int high) {
 ```
 
 :::pitfall[`mid = (low + high) / 2` overflows in binary search on huge arrays]{level=mid}
-Many implementations write `mid = (low + high) / 2`. Once `low + high` exceeds `Integer.MAX_VALUE` (arrays above roughly a billion elements), the sum overflows to a negative number and you get an `ArrayIndexOutOfBoundsException`. The JDK's own `Arrays.binarySearch` shipped with this bug for years until it was found and fixed in 2006. Two correct forms:
-
-- `low + (high - low) / 2`
-- `(low + high) >>> 1` (an unsigned right shift treats the overflowed sum as an unsigned 32-bit value)
+Once `low + high` exceeds `Integer.MAX_VALUE` it goes negative and throws `ArrayIndexOutOfBoundsException`. Use `low + (high - low) / 2` or `(low + high) >>> 1`.
 :::
 
-**The standard library:**
-
-- `Arrays.binarySearch(a, key)` and `Collections.binarySearch(list, key)` return the index when found, and `-(insertionPoint) - 1` otherwise, so you also learn where to insert to keep the order.
-- With **duplicates**, the JDK doesn't promise which one you get. If you need the first, write a **lower bound**:
+`Arrays.binarySearch(a, key)` and `Collections.binarySearch(list, key)` return the index, or `-(insertionPoint) - 1` when not found. With duplicates, if you need the first one, write a **lower bound**:
 
 ```java
 // smallest index i with a[i] >= key (a.length if there is none)
@@ -328,19 +336,30 @@ static int lowerBound(int[] a, int key) {
 }
 ```
 
+::::deep[The JDK overflow bug, the standard library and monotonic predicates]
+- Picture it: looking up a word in a paper dictionary, you open the middle and throw away the half that can't contain it. Three variables `low`, `high`, `mid` mark the start, end and middle of the current range.
+- The overflow hits arrays above roughly a billion elements. The JDK's own `Arrays.binarySearch` shipped with this bug for years until it was found and fixed in 2006. `>>>` is an unsigned right shift that treats the overflowed sum as an unsigned 32-bit value.
+- The `-(insertionPoint) - 1` value also tells you where to insert to keep the order. With duplicates, the JDK doesn't promise which one you get.
 - `Collections.binarySearch` on a `LinkedList` still works, but reaching `mid` means walking the list, so it degrades to O(n).
 
 :::til[Binary search works on any monotonic predicate, not just arrays]{level=mid}
 Binary search works on any **monotonic predicate** (one that only goes one way, false then true), like "the smallest capacity that finishes within T seconds", or `git bisect` hunting for the commit that broke the build. Database B-tree indexes rely on the same idea of narrowing a range.
 :::
+::::
 
 ## 3. A few common algorithms
 
-**Key idea:** all three classics have a "straight from the definition" version that is slow or buggy. The better versions: trial division up to √n, Fibonacci with a two-variable loop, palindromes with two pointers.
+**Key idea:** the straight-from-the-definition version is usually slow or buggy; each problem has a better one.
+
+| Problem | Straight from the definition | Better |
+| --- | --- | --- |
+| Primality | Try 2 to `n - 1`, O(n) | Up to **√n**, skip evens: O(√n) |
+| Fibonacci | Naive recursion, exponential | Two-variable loop: O(n), O(1) memory |
+| Palindrome | Recursion on `substring`, O(n²) | Two pointers to the middle: O(n), O(1) |
 
 ### 3.1. Primality test
 
-A prime is a natural number greater than 1 divisible only by 1 and itself. The naive version tries every `i` from 2 to `n - 1`, which is O(n). You only need to go up to **√n**: if `n = a · b` with `a ≤ b`, then `a ≤ √n`. Skipping even numbers halves the work again.
+If `n = a · b` with `a ≤ b`, then `a ≤ √n`, so trying up to √n is enough.
 
 ```java
 static boolean isPrime(int n) {
@@ -352,11 +371,15 @@ static boolean isPrime(int n) {
 }
 ```
 
-**O(√n)**: for `n = 2,147,483,647` (the largest prime that fits in an `int`), the naive version does about 2 billion divisions, this one about 23 thousand. To test many numbers in a range, use the **Sieve of Eratosthenes**, O(n log log n).
+For `n = 2,147,483,647`, the naive version does about 2 billion divisions, this one about 23 thousand. For many numbers in a range: the **Sieve of Eratosthenes**, O(n log log n).
+
+::::deep[Definition and numbers]
+A prime is a natural number greater than 1 divisible only by 1 and itself. Skipping even numbers halves the work. 2,147,483,647 is the largest prime that fits in an `int`.
+::::
 
 ### 3.2. The n-th Fibonacci number
 
-`F(0) = 0`, `F(1) = 1`, `F(n) = F(n-1) + F(n-2)`. Naive recursion translates the definition directly, but it's very slow:
+`F(0) = 0`, `F(1) = 1`, `F(n) = F(n-1) + F(n-2)`. Naive recursion is correct but recomputes `F(3)`, `F(2)` and friends over and over:
 
 ```java
 static long fibNaive(int n) {
@@ -364,8 +387,6 @@ static long fibNaive(int n) {
     return fibNaive(n - 1) + fibNaive(n - 2);
 }
 ```
-
-The call tree shows `F(3)`, `F(2)` and friends being computed over and over:
 
 ```mermaid
 flowchart TD
@@ -379,7 +400,7 @@ flowchart TD
   F3b --> F1b["F(1)"]
 ```
 
-The number of calls grows exponentially, roughly **O(1.618ⁿ)** (usually just called O(2ⁿ)); `fibNaive(50)` takes minutes. Memoized recursion computes each `F(k)` once: O(n) time, O(n) memory.
+Roughly **O(1.618ⁿ)** calls: `fibNaive(50)` takes minutes. Memoized, each `F(k)` is computed once, O(n):
 
 ```java
 static long fibMemo(int n, Map<Integer, Long> memo) {
@@ -393,7 +414,7 @@ static long fibMemo(int n, Map<Integer, Long> memo) {
 ```
 
 :::pitfall[Array-based iterative Fibonacci crashes for `n = 0`]{level=junior}
-The common version uses an array `f[0..n]`: for `n = 0` it creates `new int[1]` and then assigns `f[1] = 1`, which throws `ArrayIndexOutOfBoundsException`. You only need the last two values anyway, so memory is O(1):
+`new int[1]` followed by `f[1] = 1` throws `ArrayIndexOutOfBoundsException`. You only need the last two values:
 
 ```java
 static long fib(int n) {
@@ -411,22 +432,22 @@ static long fib(int n) {
 :::
 
 :::pitfall[Java integer overflow wraps silently: Fibonacci overflows `int` at F(47)]{level=junior}
-An `int` holds up to `F(46) = 1,836,311,903`; `F(47)` overflows. A `long` holds up to `F(92)`. Beyond that, use `BigInteger`, or the problem will ask for the answer modulo something (usually `10⁹ + 7`). Java **doesn't complain** about integer overflow, it silently wraps around; use `Math.addExact` if you want an exception.
+An `int` holds up to `F(46) = 1,836,311,903`, a `long` up to `F(92)`. Java wraps without complaint; use `Math.addExact` if you want an exception.
 :::
 
-There's also an O(log n) approach using matrix exponentiation or "fast doubling", a favorite in harder rounds.
+::::deep[Fibonacci: more on complexity and big numbers]
+- O(1.618ⁿ) is usually just called O(2ⁿ). Memoized recursion: O(n) time, O(n) memory.
+- The common buggy version uses an array `f[0..n]`; the two-variable version needs only O(1) memory.
+- Beyond `F(92)`, use `BigInteger`, or the problem will ask for the answer modulo something (usually `10⁹ + 7`).
+- There's also an O(log n) approach using matrix exponentiation or "fast doubling", a favorite in harder rounds.
+::::
 
 ### 3.3. Palindrome check
 
-A palindrome reads the same forwards and backwards, like `"radar"` or `"level"`.
+Reads the same forwards and backwards, like `"radar"` or `"level"`.
 
 :::pitfall[Recursive palindrome check with `substring` and a `len == 1` base case crashes and is O(n²)]{level=junior}
-The common recursive version compares the first and last characters, then recurses on `substring(1, len - 1)`. **Two bugs:**
-
-1. The only base case is `len == 1`. An **even-length** string like `"abba"` shrinks to `"bb"` and then `""`, where `charAt(0)` throws `StringIndexOutOfBoundsException`; an empty string passed in fails the same way. The right base case is `len <= 1`.
-2. Every level's `substring` copies O(n) characters (since Java 7u6 `substring` copies instead of sharing the backing array), adding up to **O(n²)** time and memory.
-
-Fix: pass two indices `i`, `j` instead of slicing, and stop when `i >= j`.
+An even-length string like `"abba"` shrinks to `""`, then `charAt(0)` throws `StringIndexOutOfBoundsException`; every `substring` level copies O(n). Pass two indices `i`, `j` and stop when `i >= j`.
 :::
 
 ```java
@@ -438,7 +459,7 @@ static boolean isPalindrome(String s, int i, int j) {
 // call: isPalindrome(s, 0, s.length() - 1)
 ```
 
-The common loop version walks the **whole** string, comparing every pair twice; going to the middle is enough:
+The loop version only needs to reach the middle: O(n) time, O(1) memory.
 
 ```java
 static boolean isPalindrome(String s) {
@@ -448,11 +469,17 @@ static boolean isPalindrome(String s) {
 }
 ```
 
-The loop is O(n) time, O(1) memory. The recursive version is also O(n) time but uses O(n) stack, so a string of a few hundred thousand characters can trigger a `StackOverflowError`. A common follow-up: ignore non-alphanumeric characters and compare case-insensitively.
+::::deep[The two bugs of the substring version, and variants]
+- The common recursive version compares the first and last characters, then recurses on `substring(1, len - 1)`. Its only base case is `len == 1`: an **even-length** string shrinks to `"bb"` and then `""`; an empty string passed in fails the same way. The right base case is `len <= 1`.
+- Since Java 7u6 `substring` copies instead of sharing the backing array, adding up to **O(n²)** time and memory.
+- The common loop version walks the **whole** string, comparing every pair twice.
+- The two-index recursive version is also O(n) time but uses O(n) stack, so a string of a few hundred thousand characters can trigger a `StackOverflowError`.
+- A common follow-up: ignore non-alphanumeric characters and compare case-insensitively.
+::::
 
 ## Interactive visualisations
 
-**Key idea:** watch the step-by-step animations (from Y. Daniel Liang's textbook) and try keys that are and aren't in the array.
+**Key idea:** step-by-step animations (Y. Daniel Liang's textbook); try keys that are and aren't in the array.
 
 - Linear search: <https://liveexample.pearsoncmg.com/dsanimation13ejava/LinearSearcheBook.html>
 - Binary search: <https://liveexample.pearsoncmg.com/dsanimation13ejava/BinarySearcheBook.html>
@@ -538,11 +565,12 @@ static long fMod(int n, long mod) {
 
 ## Remember
 
-- Explain the base case and the recurrence, and why missing either one makes recursion infinite.
-- Know when recursion is safe in Java (O(log n) depth) and when to switch to a loop or an `ArrayDeque`.
-- Write a binary search that can't overflow, and explain the JDK's `-(insertionPoint) - 1` return value.
-- Explain why naive Fibonacci is exponential and how memoization brings it to O(n).
-- Remember the overflow limits: `int` overflows from `13!` and `F(47)`, `long` only holds up to `20!` and `F(92)`.
+- [ ] Base case + a recurrence that moves toward it; missing either means infinite recursion.
+- [ ] No tail calls in Java, ~1 MB stack: only O(log n) depth is safe, deeper means a loop or `ArrayDeque`.
+- [ ] Memoization takes Fibonacci from exponential to O(n); don't recurse inside `computeIfAbsent`.
+- [ ] Binary search: `(low + high) >>> 1`; the JDK returns `-(insertionPoint) - 1` when not found.
+- [ ] Small arrays: linear search can be faster.
+- [ ] Overflow points: `int` at `13!` and `F(47)`, `long` up to `20!` and `F(92)`.
 
 ## Useful phrases for interviews
 

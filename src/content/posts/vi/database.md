@@ -11,14 +11,16 @@ tags: [primary-key, data-types, null-handling, ddl, schema-migration, utf8mb4]
 
 > Cụm bài **Database**: **1. Bảng và SQL cơ bản** · [2. ERD, JOIN, GROUP BY](/posts/database-erd-join-group-by) · [3. Chuẩn hoá](/posts/database-phan-2) · [4. Bài tập thư viện](/posts/database-bai-tap-thu-vien) · [5. Index và hiệu năng truy vấn](/posts/database-phan-3) · [6. Transaction và locking](/posts/transaction-isolation-locking)
 
-Bài mở đầu cụm Database, không cần đọc gì trước: một bảng đơn lẻ, từ kiểu dữ liệu, khoá chính tới SQL cơ bản và cái bẫy NULL. Cuối bài là phần senior phải biết: đổi schema thế nào khi bảng đã trăm triệu dòng và đang nhận traffic. Ví dụ dùng **MySQL 8** (InnoDB), chỗ PostgreSQL khác đáng kể có ghi chú; bài tiếp theo ([ERD, JOIN, GROUP BY](/posts/database-erd-join-group-by)) nối nhiều bảng lại.
+Bài mở đầu cụm Database: một bảng đơn lẻ, từ kiểu dữ liệu, khoá chính tới SQL cơ bản và bẫy NULL, cuối cùng là đổi schema khi bảng đã trăm triệu dòng. Ví dụ dùng **MySQL 8** (InnoDB), có ghi chú chỗ PostgreSQL khác; bài sau ([ERD, JOIN, GROUP BY](/posts/database-erd-join-group-by)) nối nhiều bảng.
 
 :::summary
 - File không có transaction, ràng buộc hay kiểm soát đồng thời; DBMS lo những việc đó.
-- Tiền dùng `DECIMAL`, không dùng `FLOAT`. Id bảng lớn dùng `BIGINT` ngay từ đầu. Chuỗi dùng `utf8mb4`.
-- Trong InnoDB, khoá chính là clustered index: nên ngắn và tăng dần (tránh UUID v4).
-- NULL là "không biết": `= NULL` không bao giờ đúng, `NOT IN` gặp NULL ra rỗng, `AVG`/`COUNT(col)` bỏ qua NULL.
-- `ALTER TABLE` chạy INSTANT, INPLACE hoặc COPY; ghi rõ `ALGORITHM`. Bẫy: `ALTER` "online" vẫn treo bảng nếu transaction dài giữ metadata lock.
+- Tiền dùng `DECIMAL`, id bảng lớn dùng `BIGINT` ngay từ đầu, chuỗi dùng `utf8mb4`.
+- InnoDB: khoá chính là clustered index, nên ngắn và tăng dần (tránh UUID v4).
+- NULL là "không biết": `= NULL` không bao giờ đúng, `NOT IN` gặp NULL ra rỗng.
+- `AVG`/`COUNT(col)` bỏ qua NULL; `LIMIT` không `ORDER BY` thì lệch trang.
+- `ALTER TABLE` chạy INSTANT, INPLACE hoặc COPY; luôn ghi rõ `ALGORITHM`.
+- `ALTER` "online" vẫn treo bảng nếu transaction dài giữ metadata lock.
 
 **Hình dung:** database như kho có thủ kho: mọi người nhập xuất qua một sổ, có quy tắc, có khoá cửa, thay vì ai cũng tự ghi vào tờ giấy của mình.
 :::
@@ -107,33 +109,43 @@ flowchart TD
 
 ## 1. Vì sao lưu bằng file là không đủ
 
-**Ý chính:** file nhanh lúc đầu nhưng sinh dư thừa, không nhất quán, khó truy vấn, khó phân quyền và hỏng khi ghi đồng thời. Quan trọng nhất: file không có transaction.
+**Ý chính:** quan trọng nhất là file không có transaction: chết giữa lúc ghi hai file thì còn nửa mới, nửa cũ.
 
-| Vấn đề | Ví dụ cụ thể |
+| Vấn đề | Ví dụ |
 | --- | --- |
-| **Dư thừa dữ liệu** (data redundancy) | Địa chỉ khách được chép vào file đơn hàng, hoá đơn, giao hàng. |
-| **Không nhất quán** (data inconsistency) | Sửa địa chỉ ở file này, quên file kia: hai nơi hai kết quả. |
-| **Truy xuất khó** (difficult data access) | "Mọi đơn > 1 triệu trong tháng 3" phải tự viết code đọc và lọc. |
-| **Bảo mật kém** (security) | Quyền chỉ ở mức file, không thể "cho xem tên nhưng ẩn lương". |
-| **Truy cập đồng thời khó** (concurrent access) | Hai tiến trình cùng ghi, dòng người này đè dòng người kia. |
+| **Dư thừa** (data redundancy) | Địa chỉ khách chép vào nhiều file |
+| **Không nhất quán** (data inconsistency) | Sửa file này, quên file kia |
+| **Truy xuất khó** (difficult data access) | Mỗi câu hỏi phải tự viết code lọc |
+| **Bảo mật kém** (security) | Quyền chỉ ở mức file |
+| **Đồng thời khó** (concurrent access) | Hai tiến trình ghi đè nhau |
 
-Một điểm hay bị bỏ qua: chương trình chết giữa lúc ghi hai file thì bạn có nửa dữ liệu mới, nửa cũ. Database đảm bảo ACID ([bài transaction](/posts/transaction-isolation-locking)) để chuyện đó không xảy ra.
+Database đảm bảo ACID ([bài transaction](/posts/transaction-isolation-locking)) để chuyện đó không xảy ra.
+
+::::deep[Ví dụ cụ thể cho từng vấn đề của file]
+- Dư thừa: địa chỉ khách chép vào file đơn hàng, hoá đơn, giao hàng; sửa một nơi thì hai nơi hai kết quả.
+- Truy xuất: "Mọi đơn > 1 triệu trong tháng 3" phải tự viết code đọc và lọc.
+- Bảo mật: không thể "cho xem tên nhưng ẩn lương".
+- Đồng thời: hai tiến trình cùng ghi, dòng người này đè dòng người kia.
+::::
 
 ## 2. Data, Database, DBMS
 
-**Ý chính:** data là thông tin thô, database là data được tổ chức có cấu trúc, DBMS là phần mềm quản lý database. *MySQL là một DBMS, còn `shop_db` là một database chạy trên nó.*
+**Ý chính:** *MySQL là một DBMS, còn `shop_db` là một database chạy trên nó*; phỏng vấn nên phân biệt.
 
-- **Database** tổ chức dữ liệu theo một mô hình: bảng, document JSON, key-value, graph...
-- **DBMS** (Database Management System) định nghĩa mô hình đó (MySQL dùng bảng, MongoDB dùng document JSON/BSON), cung cấp ngôn ngữ truy vấn (SQL với RDBMS). Nó còn lo phân quyền, đồng thời (concurrency), backup/recovery, ghi log để chịu được crash.
+Data là thông tin thô; database là data tổ chức theo một mô hình; DBMS là phần mềm quản lý nó.
+
+::::deep[DBMS làm những gì]
+- Mô hình: bảng, document JSON, key-value, graph... MySQL dùng bảng, MongoDB dùng document JSON/BSON.
+- DBMS (Database Management System) định nghĩa mô hình, cho ngôn ngữ truy vấn (SQL với RDBMS), lo phân quyền, đồng thời (concurrency), backup/recovery, ghi log để chịu được crash.
 - Ví dụ: MySQL, PostgreSQL, SQL Server, Oracle (quan hệ); MongoDB (document); Redis (key-value).
-
-Người ta hay nói "database" khi ý là DBMS; trong phỏng vấn nên phân biệt.
+- Người ta hay nói "database" khi ý là DBMS.
+::::
 
 ### Lịch sử ngắn
 
-**Ý chính:** mốc cần nhớ là 1970, khi Ted Codd ở IBM công bố mô hình quan hệ, nền móng của SQL.
+Mốc cần nhớ: 1970, Ted Codd ở IBM công bố mô hình quan hệ, nền móng của SQL.
 
-::::deep[Bảng mốc lịch sử từ bảng đất sét tới NoSQL]
+::::deep[Mốc lịch sử từ bảng đất sét tới NoSQL]
 | Năm | Sự kiện |
 | --- | --- |
 | ~3000 TCN | Người xưa ghi chép (ví dụ đơn thuốc) lên bảng đất sét/đá: "database" đầu tiên theo nghĩa rộng. |
@@ -147,33 +159,41 @@ Người ta hay nói "database" khi ý là DBMS; trong phỏng vấn nên phân 
 
 ## 3. Cách dữ liệu được lưu
 
-**Ý chính:** dữ liệu nằm trong bảng; mỗi cột có kiểu cố định, mỗi dòng được chỉ ra duy nhất bằng khoá chính. Chọn sai kiểu hay sai khoá chính lúc đầu thì về sau sửa rất đắt.
+**Ý chính:** mỗi cột một kiểu cố định, mỗi dòng có khoá chính; chọn sai kiểu hay sai khoá lúc đầu thì về sau sửa rất đắt.
 
 ### 3.1. Bảng, hàng, cột
 
-**Ý chính:** bảng giống sheet Excel, nhưng DBMS ép kiểu cột và có ràng buộc, index, transaction.
+Bảng giống sheet Excel, nhưng DBMS ép kiểu cột, có ràng buộc (NOT NULL, UNIQUE, CHECK, FOREIGN KEY), index và transaction.
 
+::::deep[Thuật ngữ bảng, cột, hàng]
 - **Bảng** (table): tập dữ liệu cùng loại. **Cột** (column): thuộc tính có tên và kiểu. **Hàng** (row/record): một bản ghi.
-- Database quan hệ về cơ bản là nhiều bảng liên kết với nhau.
-- Ràng buộc (constraint, quy tắc DBMS tự kiểm): NOT NULL, UNIQUE, CHECK, FOREIGN KEY.
+- Ràng buộc (constraint) là quy tắc DBMS tự kiểm. Database quan hệ về cơ bản là nhiều bảng liên kết với nhau.
+::::
 
 ### 3.2. Kiểu dữ liệu hay dùng (MySQL)
 
-**Ý chính:** tiền dùng `DECIMAL`, id bảng lớn dùng `BIGINT`, chuỗi dùng `VARCHAR` với `utf8mb4`, thời điểm lưu theo UTC.
-
-| Nhóm | Kiểu | Ghi chú thực tế |
+| Nhóm | Kiểu | Ghi chú |
 | --- | --- | --- |
-| Số nguyên | `TINYINT`, `INT`, `BIGINT` | Id bảng lớn dùng `BIGINT` ngay từ đầu; đổi `INT` sang `BIGINT` trên bảng trăm triệu dòng là migration đau đớn. |
-| Số thập phân chính xác | `DECIMAL(p, s)` | **Bắt buộc cho tiền.** `DECIMAL(12,2)`: 12 chữ số, 2 sau dấu phẩy. |
-| Số thực | `FLOAT`, `DOUBLE` | Sai số nhị phân (0.1 + 0.2 ≠ 0.3). Không dùng cho tiền. |
-| Chuỗi | `CHAR(n)`, `VARCHAR(n)`, `TEXT` | `CHAR` độ dài cố định (mã quốc gia `CHAR(2)`), `VARCHAR` độ dài thay đổi. |
-| Ngày giờ | `DATE`, `DATETIME`, `TIMESTAMP` | `TIMESTAMP` lưu UTC, quy đổi theo timezone session, chỉ tới năm 2038. `DATETIME` không có timezone. |
-| Logic | `BOOLEAN` | MySQL: bí danh của `TINYINT(1)`. PostgreSQL có `boolean` thật. |
-| Bán cấu trúc | `JSON` | Tiện nhưng khó ràng buộc và khó index hơn cột thường. |
+| Số nguyên | `TINYINT`, `INT`, `BIGINT` | Id bảng lớn: `BIGINT` từ đầu |
+| Thập phân chính xác | `DECIMAL(p, s)` | **Bắt buộc cho tiền**; `DECIMAL(12,2)`: 12 chữ số, 2 sau dấu phẩy |
+| Số thực | `FLOAT`, `DOUBLE` | 0.1 + 0.2 ≠ 0.3, không dùng cho tiền |
+| Chuỗi | `CHAR(n)`, `VARCHAR(n)`, `TEXT` | `CHAR` cố định (`CHAR(2)` mã quốc gia) |
+| Ngày giờ | `DATE`, `DATETIME`, `TIMESTAMP` | `TIMESTAMP` lưu UTC, tới năm 2038; `DATETIME` không timezone |
+| Logic | `BOOLEAN` | MySQL: bí danh `TINYINT(1)` |
+| Bán cấu trúc | `JSON` | Khó ràng buộc, khó index hơn cột thường |
 
-PostgreSQL khác đáng nhớ: có `timestamptz`, `uuid`, `jsonb`, mảng, và `TEXT` không chậm hơn `VARCHAR`.
+JPA ([ORM và JPA](/posts/orm-va-jpa)): `BigDecimal` mặc định `DECIMAL(38,2)`, luôn khai báo `precision`/`scale`; `String` mặc định `VARCHAR(255)`; enum lưu dạng chuỗi ([Enum trong database và API](/posts/enum-trong-database-va-api)).
 
-**Kiểu Java tương ứng với kiểu cột nào?** Với JPA/Hibernate ([ORM và JPA](/posts/orm-va-jpa)), mỗi field Java ánh xạ sang một kiểu cột. Ba điều hay hỏi: `BigDecimal` mặc định `DECIMAL(38,2)` nên luôn khai báo `precision`/`scale`; `String` mặc định `VARCHAR(255)`; enum luôn lưu dạng chuỗi ([Enum trong database và API](/posts/enum-trong-database-va-api)).
+:::pitfall[Hai bẫy chuỗi của MySQL]{level=mid}
+`utf8` chỉ 3 byte mỗi ký tự, emoji lỗi: luôn dùng `utf8mb4`. Collation `utf8mb4_0900_ai_ci` coi `e`, `E`, `ê` là bằng nhau: cột token, mã băm đặt `utf8mb4_bin`.
+:::
+
+::::deep[Kiểu dữ liệu: chi tiết MySQL, PostgreSQL và bẫy chuỗi]
+- Đổi `INT` sang `BIGINT` trên bảng trăm triệu dòng là migration đau đớn. `FLOAT`/`DOUBLE` có sai số nhị phân. `VARCHAR` độ dài thay đổi. `TIMESTAMP` quy đổi theo timezone session. PostgreSQL có `boolean` thật.
+- PostgreSQL khác đáng nhớ: có `timestamptz`, `uuid`, `jsonb`, mảng, và `TEXT` không chậm hơn `VARCHAR`.
+- `utf8` là bí danh `utf8mb3`, không lưu được emoji hay một số chữ Hán hiếm (cần 4 byte). Strict mode báo lỗi `Incorrect string value`; không strict thì chuỗi bị cắt. Dùng `utf8mb4` (mặc định từ MySQL 8.0) cho database, bảng, cột và kết nối JDBC; đổi charset bảng lớn về sau là chép lại toàn bộ bảng.
+- Collation là quy tắc so sánh và sắp xếp chuỗi; `ai_ci` nghĩa là không phân biệt dấu, không phân biệt hoa thường. `WHERE name = 'le'` khớp cả `'Lê'`; `UNIQUE(email)` chặn `An@x.com` khi đã có `an@x.com`: với email thường là điều mong muốn. Mã giảm giá cũng cần so sánh chính xác; ngoài `utf8mb4_bin` còn có `utf8mb4_0900_as_cs`. PostgreSQL ngược lại: mặc định phân biệt hoa thường; muốn không phân biệt thì dùng `citext` hoặc unique index trên `lower(email)`.
+::::
 
 ::::deep[Bảng ánh xạ kiểu Java sang SQL của Hibernate 6 và bảng "Data Types" hay gặp]
 Ánh xạ mặc định của Hibernate 6, kèm kiểu MySQL thực tế khi để Hibernate sinh bảng:
@@ -202,23 +222,9 @@ Hay gặp một bảng gồm `integer`, `long`, `big_decimal`, `yes_no`, `true_f
 :::
 ::::
 
-Hai bẫy về chuỗi mà gần như dự án nào cũng gặp một lần:
-
-:::pitfall[`utf8` của MySQL chỉ lưu tối đa 3 byte mỗi ký tự, emoji sẽ lỗi]{level=mid}
-Trong MySQL, `utf8` là bí danh của `utf8mb3`: tối đa 3 byte mỗi ký tự, nên không lưu được emoji hay một số chữ Hán hiếm (cần 4 byte). Strict mode báo lỗi `Incorrect string value`; không strict thì chuỗi bị cắt.
-
-Luôn dùng `utf8mb4` (mặc định từ MySQL 8.0) cho database, bảng, cột và kết nối JDBC. Đổi charset bảng lớn về sau là chép lại toàn bộ bảng.
-:::
-
-:::pitfall[Collation mặc định `utf8mb4_0900_ai_ci` coi `e`, `E` và `ê` là bằng nhau]{level=mid}
-Collation là quy tắc so sánh và sắp xếp chuỗi; `ai_ci` nghĩa là không phân biệt dấu, không phân biệt hoa thường. Vì vậy `WHERE name = 'le'` khớp cả `'Lê'`, và `UNIQUE(email)` chặn `An@x.com` khi đã có `an@x.com`.
-
-Với email thường là điều mong muốn; với mã giảm giá, token, mã băm thì không. Đặt `utf8mb4_bin` (hoặc `utf8mb4_0900_as_cs`) cho cột cần so sánh chính xác. PostgreSQL ngược lại: mặc định phân biệt hoa thường, muốn không phân biệt thì dùng `citext` hoặc unique index trên `lower(email)`.
-:::
-
 ### 3.3. Khoá chính (primary key)
 
-**Ý chính:** khoá chính là cột (hoặc tổ hợp cột) duy nhất và không NULL, để chỉ ra đúng một dòng. Hai dòng `("Trang", 25)` giống hệt nhau thì không có nó sẽ không biết sửa dòng nào.
+Khoá chính duy nhất, không NULL, chỉ ra đúng một dòng: hai dòng `("Trang", 25)` giống hệt nhau vẫn phân biệt được.
 
 ```sql
 CREATE TABLE person (
@@ -228,27 +234,22 @@ CREATE TABLE person (
 );
 ```
 
-:::tradeoff[Natural key hay surrogate key làm khoá chính]{level=junior}
-Natural key có nghĩa nghiệp vụ (số CCCD, email). Surrogate key là id tự sinh, không mang nghĩa. Nên dùng surrogate key làm PK và đặt `UNIQUE` cho natural key, vì natural key hay "tưởng bất biến nhưng không phải" (người dùng đổi email).
-:::
+| Lựa chọn | Nên làm |
+| --- | --- |
+| Natural hay surrogate key | Surrogate (id tự sinh) làm PK, `UNIQUE` cho natural key (CCCD, email) |
+| UUID | UUID v7 hoặc ULID (có thứ tự theo thời gian), lưu `BINARY(16)`; tránh UUID v4 |
+| PK chuỗi `id VARCHAR(50)` | Tránh: mọi secondary index InnoDB chứa bản sao PK nên phình to |
 
-:::pitfall[UUID v4 ngẫu nhiên làm khoá chính gây phân mảnh clustered index của InnoDB]{level=mid}
-**Trong InnoDB, PK chính là clustered index**: cả dòng nằm trong lá của cây B+tree sắp theo PK. Vì vậy PK nên ngắn và tăng dần. UUID v4 ngẫu nhiên khiến insert rơi vào chỗ bất kỳ trong cây, gây page split và phân mảnh.
-
-Cần UUID thì dùng UUID v7 hoặc ULID (có thứ tự theo thời gian), lưu `BINARY(16)`. Chi tiết ở [bài index](/posts/database-phan-3).
-:::
-
-Hay gặp thiết kế dùng `id VARCHAR(50)` làm PK: chạy được, nhưng mọi secondary index của InnoDB chứa bản sao PK, nên PK chuỗi dài làm chúng phình to.
+::::deep[Vì sao UUID v4 và natural key là PK tồi]
+- Natural key có nghĩa nghiệp vụ nhưng hay "tưởng bất biến nhưng không phải" (người dùng đổi email). Surrogate key không mang nghĩa.
+- **Trong InnoDB, PK chính là clustered index**: cả dòng nằm trong lá của cây B+tree sắp theo PK. UUID v4 ngẫu nhiên khiến insert rơi vào chỗ bất kỳ trong cây, gây page split và phân mảnh. Chi tiết ở [bài index](/posts/database-phan-3).
+::::
 
 ## 4. Tương tác với dữ liệu: SQL
 
-**Ý chính:** SQL là ngôn ngữ chuẩn để nói chuyện với RDBMS. Nó là ngôn ngữ **khai báo**: ta nói *muốn gì*, query optimizer quyết định *lấy thế nào* (index nào, join theo thứ tự nào).
-
-Hai điểm mạnh khác: **chuẩn hoá** (ANSI/ISO SQL, học một lần dùng nhiều DBMS) và **dễ đọc**.
+**Ý chính:** SQL là ngôn ngữ **khai báo**: nói *muốn gì*, query optimizer quyết định *lấy thế nào* (index nào, thứ tự join).
 
 ### 4.1. Các nhóm lệnh
-
-**Ý chính:** lệnh SQL chia năm nhóm theo việc chúng làm: định nghĩa cấu trúc, đổi dữ liệu, đọc, phân quyền, quản lý transaction.
 
 | Nhóm | Lệnh | Mục đích |
 | --- | --- | --- |
@@ -258,10 +259,15 @@ Hai điểm mạnh khác: **chuẩn hoá** (ANSI/ISO SQL, học một lần dùn
 | DCL (Data Control) | `GRANT`, `REVOKE` | Phân quyền |
 | TCL (Transaction Control) | `BEGIN`, `COMMIT`, `ROLLBACK`, `SAVEPOINT` | Quản lý transaction |
 
-- **`RENAME`** là DDL: chỉ sửa metadata nên nhanh, nhưng làm hỏng ngay mọi code dùng tên cũ, nên phải đi theo expand/contract ở mục 5.2.
-- Nhiều tài liệu xếp `SELECT` vào **DML**, số khác tách thành **DQL**. Cả hai đều gặp; quan trọng là `SELECT` chỉ đọc.
+**`RENAME`** chỉ sửa metadata nên nhanh, nhưng làm hỏng ngay code dùng tên cũ: đi theo expand/contract (mục 5.2).
 
-::::deep[Cú pháp RENAME trên MySQL và PostgreSQL]
+DDL trong MySQL tự commit (không rollback được `ALTER TABLE`); PostgreSQL có transactional DDL.
+
+::::deep[Nhóm lệnh: chuẩn SQL, DQL và cú pháp RENAME]
+- SQL còn mạnh ở **chuẩn hoá** (ANSI/ISO SQL, học một lần dùng nhiều DBMS) và **dễ đọc**.
+- Nhiều tài liệu xếp `SELECT` vào **DML**, số khác tách thành **DQL**; quan trọng là `SELECT` chỉ đọc.
+- MySQL implicit commit transaction đang mở khi chạy DDL (`CREATE`, `ALTER`, `DROP`...). Transactional DDL của PostgreSQL rất tiện khi chạy migration.
+
 ```sql
 RENAME TABLE student TO students;                      -- MySQL
 ALTER TABLE students RENAME TO learners;               -- cú pháp chung MySQL/PostgreSQL
@@ -269,13 +275,9 @@ ALTER TABLE learners RENAME COLUMN full_name TO name;  -- MySQL 8+, PostgreSQL
 ```
 ::::
 
-:::til[DDL trong MySQL tự commit, còn PostgreSQL có transactional DDL]{level=mid}
-Trong MySQL, DDL (`CREATE`, `ALTER`, `DROP`...) tự commit transaction đang mở (implicit commit), nên không rollback được một `ALTER TABLE`. PostgreSQL có transactional DDL: `ALTER TABLE` nằm trong transaction và rollback được, rất tiện khi chạy migration.
-:::
-
 ### 4.2. Tạo bảng và CRUD
 
-**Ý chính:** CRUD là bốn việc cơ bản: tạo (`INSERT`), đọc (`SELECT`), sửa (`UPDATE`), xoá (`DELETE`). Ràng buộc như `NOT NULL`, `UNIQUE`, `CHECK` để DB tự chặn dữ liệu sai.
+CRUD là `INSERT`, `SELECT`, `UPDATE`, `DELETE`; ràng buộc để DB tự chặn dữ liệu sai.
 
 ```sql
 CREATE TABLE product (
@@ -303,23 +305,25 @@ ALTER TABLE product DROP COLUMN category;
 DROP TABLE product;   -- xoá cả cấu trúc lẫn dữ liệu
 ```
 
+| Lệnh | Làm gì | Rollback được? |
+| --- | --- | --- |
+| `DELETE` | Xoá từng dòng, có log, chạy trigger | Có |
+| `TRUNCATE` | Tạo lại bảng, reset `AUTO_INCREMENT` | Không (MySQL) |
+| `DROP` | Xoá luôn bảng | Không |
+
 :::pitfall[`UPDATE`/`DELETE` quên `WHERE` sẽ đụng toàn bảng]{level=junior}
-MySQL client có `--safe-updates` để chặn. Trong code production, luôn kiểm tra số dòng bị ảnh hưởng.
+MySQL client có `--safe-updates` để chặn; trong code luôn kiểm tra số dòng bị ảnh hưởng.
 :::
 
-:::tradeoff[`DELETE` vs `TRUNCATE` vs `DROP`]{level=junior}
-- `DELETE`: xoá từng dòng, có log, rollback được, chạy trigger. Dùng khi xoá có điều kiện hoặc cần rollback.
-- `TRUNCATE`: xoá nhanh toàn bộ bằng cách tạo lại bảng, reset `AUTO_INCREMENT`, không rollback được trong MySQL. Dùng dọn sạch bảng lớn (ví dụ bảng staging).
-- `DROP`: xoá luôn bảng, khi bỏ hẳn bảng.
-:::
-
-:::til[MySQL chỉ thực sự kiểm tra `CHECK` constraint từ bản 8.0.16]{level=mid}
-`CHECK (price >= 0)` chỉ thực sự được kiểm tra từ **MySQL 8.0.16**. Bản cũ hơn parse rồi âm thầm bỏ qua, nên dữ liệu sai vẫn lọt vào.
-:::
+::::deep[CHECK constraint và khi nào dùng DELETE, TRUNCATE, DROP]
+- Ràng buộc hay dùng: `NOT NULL`, `UNIQUE`, `CHECK`.
+- `DELETE` khi xoá có điều kiện hoặc cần rollback. `TRUNCATE` để dọn sạch bảng lớn (ví dụ bảng staging). `DROP` khi bỏ hẳn bảng.
+- `CHECK (price >= 0)` chỉ thực sự được kiểm tra từ **MySQL 8.0.16**. Bản cũ hơn parse rồi âm thầm bỏ qua, nên dữ liệu sai vẫn lọt vào.
+::::
 
 ### 4.3. Lọc, sắp xếp, tổng hợp
 
-**Ý chính:** cú pháp dễ thuộc; cái cần hiểu là NULL. SQL dùng logic ba giá trị (TRUE, FALSE, UNKNOWN), và `WHERE` chỉ giữ dòng TRUE.
+Cái cần hiểu là NULL: logic ba giá trị, `WHERE` chỉ giữ dòng TRUE.
 
 ```sql
 SELECT DISTINCT category FROM product;                       -- giá trị không trùng
@@ -332,33 +336,25 @@ SELECT * FROM product WHERE price > 500000 AND NOT (category = 'laptop');
 SELECT * FROM product ORDER BY price DESC, id ASC LIMIT 10;
 ```
 
-- **NULL là "không biết"**, không phải 0 hay chuỗi rỗng. `NULL = NULL` cho ra UNKNOWN, nên phải dùng `IS NULL`.
-- **Hàm tổng hợp bỏ qua NULL:** `COUNT(col)` chỉ đếm dòng có `col` khác NULL, `COUNT(*)` đếm mọi dòng. `AVG(score)` chia cho số dòng có điểm.
-- **`LIKE '%abc'`** (wildcard ở đầu) không dùng được B+tree index; `LIKE 'abc%'` thì dùng được.
-
-:::pitfall[`NOT IN` trả về rỗng nếu subquery chứa một NULL]{level=junior}
-`WHERE id NOT IN (SELECT x FROM t)` ra **rỗng** nếu subquery có dù một NULL, vì `id <> NULL` là UNKNOWN. Dùng `NOT EXISTS` hoặc `LEFT JOIN ... WHERE right.id IS NULL`.
-:::
-
-:::pitfall[`LIMIT` không có `ORDER BY` thì thứ tự không xác định]{level=junior}
-Hôm nay đúng, mai đổi execution plan là lệch trang. Khi phân trang, luôn `ORDER BY` theo một khoá duy nhất (ví dụ thêm `id` vào cuối).
-:::
+| Bẫy | Vì sao | Cách đúng |
+| --- | --- | --- |
+| `NULL = NULL` | Ra UNKNOWN | `IS NULL` |
+| `WHERE id NOT IN (SELECT x FROM t)` có một NULL | `id <> NULL` là UNKNOWN: rỗng | `NOT EXISTS`, `LEFT JOIN ... WHERE right.id IS NULL` |
+| `COUNT(col)`, `AVG(score)` | Bỏ dòng NULL; `COUNT(*)` đếm mọi dòng | Chọn đúng hàm |
+| `LIKE '%abc'` | Wildcard ở đầu không dùng được B+tree index | `LIKE 'abc%'` |
+| `LIMIT` không `ORDER BY` | Đổi execution plan là lệch trang | `ORDER BY` khoá duy nhất (thêm `id`) |
 
 ## 5. Thay đổi schema khi bảng đã có dữ liệu
 
-**Ý chính:** `ALTER` vài mili giây trên bảng nhỏ có thể chặn ghi hàng giờ trên bảng 100 triệu dòng. Trước khi chạy, biết nó thuộc loại INSTANT, INPLACE hay COPY; thay đổi không tương thích ngược thì làm expand/contract.
-
-Phần này là những gì cần biết trước khi chạy `ALTER` trên production.
+**Ý chính:** trước khi chạy `ALTER` trên production, biết nó là INSTANT, INPLACE hay COPY; thay đổi không tương thích ngược thì làm expand/contract.
 
 ### 5.1. MySQL thực hiện ALTER theo ba cách
 
-**Ý chính:** INSTANT chỉ sửa metadata, INPLACE xây lại trong bảng và thường vẫn cho ghi, COPY chép cả bảng và chặn ghi. Ghi rõ `ALGORITHM` để MySQL báo lỗi thay vì âm thầm rơi về COPY.
-
-| Thuật toán | Làm gì | Ví dụ thao tác | Ghi đồng thời? |
+| Thuật toán | Làm gì | Ví dụ | Cho ghi? |
 | --- | --- | --- | --- |
-| `INSTANT` | Chỉ sửa metadata, không đụng dữ liệu | Thêm cột (cuối bảng từ 8.0.12, mọi vị trí từ 8.0.29), đổi giá trị `DEFAULT`, đổi tên cột | Có |
-| `INPLACE` | Xây lại cấu trúc ngay trong bảng | Thêm secondary index, bỏ cột trên bản chưa hỗ trợ INSTANT | Thường có |
-| `COPY` | Tạo bảng mới, chép từng dòng sang, rồi đổi tên | Đổi kiểu cột (`INT` → `BIGINT`), đổi charset | **Không** |
+| `INSTANT` | Chỉ sửa metadata | Thêm cột, đổi `DEFAULT`, đổi tên cột | Có |
+| `INPLACE` | Xây lại trong bảng | Thêm secondary index | Thường có |
+| `COPY` | Chép sang bảng mới rồi đổi tên | Đổi kiểu (`INT` → `BIGINT`), đổi charset | **Không** |
 
 ```sql
 -- Báo lỗi nếu không làm được INSTANT, thay vì lặng lẽ rơi về COPY
@@ -372,33 +368,33 @@ ALTER TABLE orders ADD INDEX idx_orders_created (created_at), ALGORITHM=INPLACE,
 ALTER TABLE orders MODIFY id BIGINT NOT NULL AUTO_INCREMENT;
 ```
 
-Vì vậy bảng 3.2 khuyên `BIGINT` cho id từ đầu: `INT` có dấu hết ở khoảng 2,1 tỉ, và lúc gần hết thì đổi kiểu là `COPY` trên đúng bảng lớn nhất hệ thống.
-
 :::pitfall[ALTER TABLE "online" vẫn có thể làm treo cả bảng vì metadata lock]{level=senior}
-Mọi `ALTER TABLE`, kể cả `ALGORITHM=INSTANT`, cần **metadata lock (MDL) độc quyền** trong chốc lát. Transaction chạy lâu đã đọc bảng giữ MDL dạng shared tới khi commit, nên `ALTER` phải chờ. Tệ hơn: trong lúc `ALTER` chờ, **mọi câu SELECT/UPDATE mới** trên bảng xếp hàng sau nó, và ứng dụng trông như sập.
-
-Cách phòng: trước khi migrate, kiểm tra transaction dài (`information_schema.innodb_trx`); đặt `SET SESSION lock_wait_timeout = 5;` để `ALTER` bỏ cuộc sớm rồi thử lại, thay vì giữ hàng đợi cả phút.
+Kể cả `ALGORITHM=INSTANT` cũng cần **metadata lock (MDL) độc quyền**; transaction dài giữ MDL thì `ALTER` chờ, và **mọi câu mới** xếp hàng sau nó. Kiểm tra `information_schema.innodb_trx`, đặt `SET SESSION lock_wait_timeout = 5;`.
 :::
 
-Transaction chạy lâu như vậy thường sinh ra ngoài ý muốn (một method `@Transactional` gọi HTTP ở giữa, một session bị bỏ quên không commit). Cách tìm chúng trên MySQL và PostgreSQL bằng `innodb_trx`, `pg_stat_activity` và cách sửa có ở [Transaction gây hại](/posts/transaction-gay-hai-va-cach-tim).
-
-PostgreSQL khác chi tiết nhưng cùng tinh thần. Từ PG 11, thêm cột có `DEFAULT` hằng số chỉ sửa metadata; tạo index không chặn ghi dùng `CREATE INDEX CONCURRENTLY`; đổi `int` sang `bigint` vẫn viết lại cả bảng.
-
-Các cách tránh đổi schema (cột JSON, cột dự phòng), DDL online với pt-online-schema-change/gh-ost và bẫy metadata lock được bàn kỹ hơn ở [Cột JSON, DDL online, kiểu dữ liệu và view](/posts/json-ddl-online-kieu-du-lieu-va-view).
+::::deep[INSTANT theo phiên bản, metadata lock và PostgreSQL]
+- `INSTANT` thêm cột cuối bảng từ 8.0.12, mọi vị trí từ 8.0.29. `INPLACE` cũng dùng để bỏ cột trên bản chưa hỗ trợ INSTANT.
+- `INT` có dấu hết ở khoảng 2,1 tỉ; lúc gần hết, đổi kiểu là `COPY` trên đúng bảng lớn nhất hệ thống. Vì vậy bảng 3.2 khuyên `BIGINT` từ đầu.
+- Trong lúc `ALTER` chờ MDL, mọi câu SELECT/UPDATE mới trên bảng xếp hàng sau nó, ứng dụng trông như sập. `lock_wait_timeout` ngắn để `ALTER` bỏ cuộc sớm rồi thử lại.
+- MDL mà transaction dài giữ là dạng shared; không có `lock_wait_timeout` ngắn, `ALTER` giữ hàng đợi cả phút.
+- Transaction dài thường sinh ra ngoài ý muốn (method `@Transactional` gọi HTTP ở giữa, session bị bỏ quên không commit). Cách tìm bằng `innodb_trx`, `pg_stat_activity` và cách sửa: [Transaction gây hại](/posts/transaction-gay-hai-va-cach-tim).
+- PostgreSQL cùng tinh thần: từ PG 11, thêm cột có `DEFAULT` hằng số chỉ sửa metadata; tạo index không chặn ghi dùng `CREATE INDEX CONCURRENTLY`; đổi `int` sang `bigint` vẫn viết lại cả bảng.
+- Tránh đổi schema (cột JSON, cột dự phòng), DDL online với pt-online-schema-change/gh-ost: [Cột JSON, DDL online, kiểu dữ liệu và view](/posts/json-ddl-online-kieu-du-lieu-va-view).
+::::
 
 ### 5.2. Expand/contract: đổi schema mà không cần dừng hệ thống
 
-**Ý chính:** khi rolling deploy, code cũ và mới chạy song song vài phút, nên mỗi migration phải chạy được với cả hai. Thay đổi phá vỡ (đổi tên cột) được chia thành nhiều bước nhỏ, mỗi bước một lần deploy.
+Rolling deploy chạy code cũ và mới song song, nên migration phải hợp cả hai. Đổi `fullname` thành `display_name` bằng `RENAME COLUMN` làm code cũ lỗi ngay; thay vào đó, mỗi bước một lần deploy:
 
-Ví dụ đổi `fullname` thành `display_name` (một lệnh `RENAME COLUMN` làm code cũ lỗi ngay):
+| Bước | Làm gì |
+| --- | --- |
+| 1. **Expand** | Thêm cột `display_name` cho phép NULL (INSTANT) |
+| 2. **Ghi cả hai** | Code mới ghi `fullname` và `display_name` |
+| 3. **Backfill** | `UPDATE ... WHERE id BETWEEN ? AND ? AND display_name IS NULL`, mỗi lần 5.000 dòng, nghỉ giữa các lô cho replica đuổi kịp |
+| 4. **Chuyển đọc** | Đọc từ `display_name`; thêm `NOT NULL` nếu cần |
+| 5. **Contract** | Không còn code dùng `fullname` thì bỏ cột cũ |
 
-1. **Expand:** thêm cột `display_name` cho phép NULL (INSTANT).
-2. **Ghi cả hai:** code mới ghi vào cả `fullname` và `display_name`.
-3. **Backfill:** chép dữ liệu cũ theo lô nhỏ, ví dụ `UPDATE ... WHERE id BETWEEN ? AND ? AND display_name IS NULL` mỗi lần 5.000 dòng, nghỉ giữa các lô để replica kịp đuổi theo.
-4. **Chuyển đọc:** code đọc từ `display_name`; thêm `NOT NULL` nếu cần.
-5. **Contract:** khi không còn code nào dùng `fullname`, bỏ cột cũ.
-
-Migration phải **quản lý phiên bản** như code: Flyway hoặc Liquibase, mỗi thay đổi là một file `V7__add_display_name.sql` được review và chạy đúng một lần trên mọi môi trường. Đừng để Hibernate `ddl-auto=update` tự sửa schema production (xem [bài ORM](/posts/orm-va-jpa)). Trong dự án Spring Boot, có migration rồi thì để `ddl-auto=validate` cho Hibernate chỉ kiểm entity khớp bảng.
+Migration có phiên bản qua Flyway hoặc Liquibase (`V7__add_display_name.sql`, chạy đúng một lần mỗi môi trường). Không dùng `ddl-auto=update` trên production ([bài ORM](/posts/orm-va-jpa)), đặt `ddl-auto=validate`.
 
 ::::deep[So sánh ba cách đổi schema bảng lớn]
 :::tradeoff[Đổi schema bảng lớn: ALTER trực tiếp, công cụ online hay expand/contract]{level=senior}
@@ -406,6 +402,8 @@ Migration phải **quản lý phiên bản** như code: Flyway hoặc Liquibase,
 - **Công cụ online (gh-ost, pt-online-schema-change):** tạo bảng "bóng" với schema mới, chép dữ liệu dần, đồng bộ thay đổi mới (gh-ost đọc binlog, pt-osc dùng trigger), cuối cùng đổi tên nguyên tử. Không khoá ghi lâu, nhưng tốn gấp đôi dung lượng, chạy hàng giờ và thêm tải cho DB. Dùng cho thao tác `COPY` như đổi kiểu cột.
 - **Expand/contract ở tầng ứng dụng:** nhiều lần deploy, phải viết code ghi hai nơi và job backfill, nhưng mỗi bước rollback được và không phá code đang chạy. Bắt buộc khi thay đổi *không tương thích ngược* như đổi tên hoặc tách cột.
 :::
+
+Mỗi file migration được review như code. Trong Spring Boot, `ddl-auto=validate` cho Hibernate chỉ kiểm entity khớp bảng.
 ::::
 
 ## Bài tập
@@ -458,7 +456,7 @@ SELECT * FROM students ORDER BY english_score DESC, student_id;
 
 ### Luyện thêm: các trang thực hành SQL
 
-Dưới đây là bốn chỗ luyện SQL. Cách luyện: tự viết trước, chạy, rồi mới xem lời giải; với mỗi câu nghĩ thêm "bảng 10 triệu dòng thì cần index gì".
+Tự viết, chạy, rồi mới xem lời giải; nghĩ thêm "bảng 10 triệu dòng cần index gì".
 
 ::::deep[Bốn trang luyện SQL và mỗi trang hợp với việc gì]
 - [w3resource SQL tutorial](https://www.w3resource.com/sql/tutorials.php): lý thuyết kèm rất nhiều bài tập nhỏ theo từng chủ đề.
@@ -469,11 +467,12 @@ Dưới đây là bốn chỗ luyện SQL. Cách luyện: tự viết trước, 
 
 ## Ghi nhớ
 
-- Giải thích được vì sao lưu bằng file không đủ, và điểm nào là quan trọng nhất.
-- Biết chọn kiểu cho tiền, id, chuỗi, thời điểm, và lý do cho từng lựa chọn.
-- Giải thích được vì sao UUID v4 làm khoá chính InnoDB là ý tồi, và nên dùng gì thay.
-- Dự đoán được kết quả của `= NULL`, `NOT IN` có NULL, `AVG` và `COUNT(col)` trên cột có NULL.
-- Biết một `ALTER` thuộc INSTANT, INPLACE hay COPY, vì sao nó có thể treo bảng, và khi nào cần expand/contract.
+- [ ] File không đủ vì thiếu transaction, ràng buộc và kiểm soát đồng thời.
+- [ ] Tiền `DECIMAL`, id `BIGINT`, chuỗi `utf8mb4`, thời điểm lưu UTC.
+- [ ] PK InnoDB ngắn, tăng dần: surrogate key, UUID v7/ULID thay vì UUID v4.
+- [ ] Đoán được `= NULL`, `NOT IN` có NULL, `AVG` và `COUNT(col)` trên cột có NULL.
+- [ ] Ghi rõ `ALGORITHM`; kiểm tra transaction dài và đặt `lock_wait_timeout` trước khi `ALTER`.
+- [ ] Đổi tên hay tách cột khi rolling deploy: expand/contract, migration qua Flyway/Liquibase.
 
 ## Từ vựng tiếng Anh
 

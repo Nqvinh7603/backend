@@ -11,16 +11,17 @@ tags: [graph, bfs, dijkstra, union-find, dynamic-programming, topological-sort]
 
 > Cụm bài **Luyện phỏng vấn thuật toán**: [1. Cây và heap](/posts/cay-va-heap-cho-phong-van) · **2. Đồ thị và quy hoạch động**
 
-Mười một bài phỏng vấn hay gặp về đồ thị và quy hoạch động: đề ngắn gọn, ý tưởng, lời giải Java 21 đã chạy thử, độ phức tạp, edge case. Cuối bài có bảng "tín hiệu trong đề → kỹ thuật" để ôn nhanh. Nên đọc trước [cây và heap](/posts/cay-va-heap-cho-phong-van) (BFS, `PriorityQueue`) và [memoization và tabulation](/posts/bai-tap-de-quy-va-sap-xep).
+Mười một bài đồ thị và quy hoạch động hay gặp, mỗi bài có đề, ý tưởng, lời giải Java 21 đã chạy thử, độ phức tạp, edge case. Cuối bài có bảng "tín hiệu trong đề → kỹ thuật" để ôn nhanh. Nên đọc trước [cây và heap](/posts/cay-va-heap-cho-phong-van) (BFS, `PriorityQueue`) và [memoization và tabulation](/posts/bai-tap-de-quy-va-sap-xep).
 
 :::summary
-- Đồ thị gần như luôn dùng **danh sách kề**; lưới 2D là đồ thị ngầm, mỗi ô nối 4 ô kề. BFS/DFS: O(V + E).
-- Đường ngắn nhất: không trọng số thì **BFS**; trọng số không âm thì **Dijkstra** với `PriorityQueue`, O(E log V).
-- Thứ tự có phụ thuộc: **topological sort** (không xếp hết đỉnh = có chu trình). Cạnh thêm dần, hỏi cùng nhóm: **union-find**, gần O(1)/thao tác.
-- Quy hoạch động = bài con lặp lại + đáp án lớn dựng từ đáp án nhỏ. Định nghĩa `dp[...]` bằng lời trước khi viết công thức.
-- Bẫy: phải đánh dấu visited khi **cho vào** queue, không phải khi **lấy ra**; knapsack 0/1 duyệt dung lượng xuôi thì dùng lặp một món.
+- Đồ thị dùng **danh sách kề**; lưới 2D là đồ thị ngầm, mỗi ô nối 4 ô kề. BFS/DFS: O(V + E).
+- Ngắn nhất không trọng số: **BFS**; trọng số không âm: **Dijkstra** + `PriorityQueue`, O(E log V).
+- Thứ tự phụ thuộc: **topological sort**; không xếp hết đỉnh là có chu trình.
+- Cạnh thêm dần, hỏi "cùng nhóm không": **union-find**, gần O(1)/thao tác.
+- DP: bài con lặp lại; định nghĩa `dp[...]` bằng lời trước khi viết công thức.
+- Bẫy: đánh dấu visited khi **cho vào** queue; knapsack 0/1 duyệt sức chứa giảm dần.
 
-**Hình dung:** BFS là vết dầu loang trên bản đồ, Dijkstra là loang theo thời gian đi thật. Quy hoạch động là điền bảng tính: mỗi ô dùng vài ô đã điền trước nó.
+**Hình dung:** BFS là vết dầu loang, Dijkstra loang theo thời gian đi thật; DP là điền bảng tính từ các ô đã điền.
 :::
 
 **Sơ đồ tóm tắt:**
@@ -99,7 +100,7 @@ for (int i = 0; i < weight.length; i++)
 
 ## 1. Biểu diễn đồ thị, BFS và DFS
 
-**Ý chính:** đồ thị thường lưu bằng danh sách kề `List<List<Integer>>`. BFS dùng queue, cho đường ngắn nhất theo số cạnh; DFS dùng stack hoặc đệ quy, hợp với tìm vùng, chu trình.
+**Ý chính:** lưu bằng danh sách kề `List<List<Integer>>`; BFS (queue) cho đường ngắn nhất theo số cạnh, DFS (stack, đệ quy) hợp tìm vùng, chu trình.
 
 | Cách lưu | Bộ nhớ | Hỏi "u nối v?" | Dùng khi |
 | --- | --- | --- | --- |
@@ -110,9 +111,9 @@ Lưới 2D không cần dựng đồ thị: hàng xóm của ô `(r, c)` là `(r
 
 ### 1.1. Đếm số đảo (tương tự LeetCode 200)
 
-**Đề:** lưới `'1'` (đất) và `'0'` (nước); đếm số đảo, mỗi đảo là các ô đất nối nhau theo chiều ngang hoặc dọc.
+**Đề:** lưới `'1'` (đất), `'0'` (nước); đếm số đảo, mỗi đảo là các ô đất nối nhau ngang hoặc dọc.
 
-**Ý tưởng:** duyệt từng ô; gặp ô đất thì tăng bộ đếm và loang (BFS) để xoá cả đảo về `'0'`.
+**Ý tưởng:** gặp ô đất thì tăng bộ đếm và BFS xoá cả đảo về `'0'`.
 
 ::::deep[Lời giải đếm số đảo bằng BFS]
 ```java
@@ -171,21 +172,21 @@ Lời giải sửa thẳng vào `grid`. Nếu đề không cho sửa đầu vào
 :::pitfall[Đánh dấu visited khi lấy ra khỏi queue]{level=mid}
 Chỉ đánh dấu khi `poll()` thì một ô có thể bị `offer` nhiều lần từ nhiều hàng xóm, queue phình to và chạy chậm hẳn trên lưới lớn. Quy tắc cho BFS: đánh dấu **ngay khi cho vào queue**. Dijkstra là ngoại lệ: khoảng cách chỉ chốt khi lấy ra khỏi heap.
 :::
+
+**Edge case:** lưới rỗng; toàn nước; hai ô chéo nhau là **hai** đảo.
 ::::
 
 **Độ phức tạp:** O(R·C) thời gian và bộ nhớ.
 
-**Edge case:** lưới rỗng; toàn nước; hai ô chéo nhau là **hai** đảo.
-
 :::pitfall[DFS đệ quy trên lưới lớn làm tràn stack]{level=mid}
-DFS đệ quy là lời giải ngắn nhất, nhưng độ sâu đệ quy có thể bằng số ô đất. Mình đo trên JDK 21, stack mặc định, lưới toàn đất: 100×100 chạy, 300×300 ném `StackOverflowError`, 1000×1000 chỉ chạy với `-Xss64m`. Bản BFS chạy 1000×1000 bình thường.
+Độ sâu đệ quy bằng số ô đất. JDK 21, stack mặc định, lưới toàn đất: 100×100 chạy, 300×300 ném `StackOverflowError`, 1000×1000 chỉ chạy với `-Xss64m`; bản BFS chạy 1000×1000 bình thường.
 :::
 
 ### 1.2. Đường ngắn nhất trong ma trận nhị phân (tương tự LeetCode 1091)
 
-**Đề:** lưới n×n gồm 0 (đi được) và 1 (chặn). Tìm số ô trên đường ngắn nhất từ góc trên trái tới góc dưới phải, đi 8 hướng; không có thì trả -1.
+**Đề:** lưới n×n gồm 0 (đi được), 1 (chặn); tìm số ô trên đường ngắn nhất từ góc trên trái tới góc dưới phải, đi 8 hướng, không có thì trả -1.
 
-**Ý tưởng:** mọi bước có giá như nhau, nên **BFS theo tầng**: lần đầu chạm đích là đường ngắn nhất.
+**Ý tưởng:** mọi bước cùng giá nên **BFS theo tầng**: lần đầu chạm đích là ngắn nhất.
 
 ::::deep[Lời giải BFS trên lưới 8 hướng]
 ```java
@@ -229,21 +230,21 @@ public class Main {
     }
 }
 ```
+
+**Edge case:** ô đầu hoặc cuối bị chặn; lưới 1×1 (đáp án 1).
 ::::
 
 **Độ phức tạp:** O(n²) thời gian và bộ nhớ.
 
-**Edge case:** ô đầu hoặc cuối bị chặn; lưới 1×1 (đáp án 1).
-
 ## 2. Topological sort: thứ tự có phụ thuộc
 
-**Ý chính:** topological sort xếp các đỉnh của đồ thị có hướng sao cho mọi cạnh `u → v` có `u` đứng trước `v`. Chỉ làm được khi **không có chu trình** (DAG), nên nó cũng dùng để phát hiện chu trình.
+**Ý chính:** xếp đỉnh đồ thị có hướng sao cho mọi cạnh `u → v` có `u` đứng trước `v`; chỉ làm được khi **không có chu trình** (DAG), nên cũng dùng để phát hiện chu trình.
 
-Thuật toán Kahn: đếm số cạnh đi vào (in-degree) mỗi đỉnh, cho các đỉnh in-degree 0 vào queue, lấy từng đỉnh ra và giảm in-degree các đỉnh nó trỏ tới.
+Kahn: đếm in-degree mỗi đỉnh, cho đỉnh in-degree 0 vào queue, lấy ra từng đỉnh và giảm in-degree các đỉnh nó trỏ tới.
 
 ### 2.1. Thứ tự học các môn (tương tự LeetCode 207, 210)
 
-**Đề:** `n` môn, cặp `{a, b}` nghĩa là học `b` trước `a`. Trả về một thứ tự học hết các môn, hoặc mảng rỗng nếu không thể.
+**Đề:** `n` môn, cặp `{a, b}` là học `b` trước `a`; trả về một thứ tự học hết, hoặc mảng rỗng nếu không thể.
 
 ```java
 import java.util.*;
@@ -284,17 +285,17 @@ public class Main {
 }
 ```
 
-**Độ phức tạp:** O(V + E) thời gian và bộ nhớ.
-
-**Edge case:** không có điều kiện nào; chu trình hai môn; môn tự phụ thuộc `{0, 0}`.
+**Độ phức tạp:** O(V + E) thời gian và bộ nhớ. **Edge case:** không có điều kiện; chu trình hai môn; môn tự phụ thuộc `{0, 0}`.
 
 ## 3. Đường đi ngắn nhất có trọng số: Dijkstra
 
-**Ý chính:** cạnh có trọng số **không âm** thì Dijkstra luôn mở rộng đỉnh có khoảng cách tạm nhỏ nhất, lấy bằng min-heap. `PriorityQueue` không "giảm khoá" được, nên ta đẩy bản ghi mới và **bỏ qua bản ghi cũ** khi lấy ra.
+**Ý chính:** trọng số **không âm** thì Dijkstra luôn mở rộng đỉnh có khoảng cách tạm nhỏ nhất, lấy bằng min-heap.
+
+`PriorityQueue` không "giảm khoá" được: đẩy bản ghi mới, **bỏ qua bản ghi cũ** khi lấy ra.
 
 ### 3.1. Thời gian lan tín hiệu trong mạng (tương tự LeetCode 743)
 
-**Đề:** mạng `n` nút (1..n), cạnh có hướng `{u, v, w}`: tín hiệu từ u tới v mất w. Phát từ nút `k`; trả về thời gian để mọi nút nhận được, hoặc -1 nếu có nút không nhận được.
+**Đề:** mạng `n` nút (1..n), cạnh có hướng `{u, v, w}` mất thời gian w; phát từ `k`, trả về thời gian để mọi nút nhận được, hoặc -1.
 
 **Ý tưởng:** Dijkstra từ `k`, đáp án là khoảng cách lớn nhất.
 
@@ -348,23 +349,25 @@ public class Main {
 ```
 
 Test có một trường hợp đi đường vòng ba cạnh (tổng 3) rẻ hơn cạnh thẳng (10): đó là chỗ BFS thường sẽ sai.
+
+**Edge case:** nút không tới được; chỉ một nút.
 ::::
 
 **Độ phức tạp:** O(E log V) thời gian, O(V + E) bộ nhớ.
 
-**Edge case:** nút không tới được; chỉ một nút.
-
 :::pitfall[Dijkstra cho kết quả sai khi có cạnh âm]{level=senior}
-Dijkstra giả định đỉnh lấy ra khỏi heap đã chốt khoảng cách; một cạnh âm phía sau phá giả định đó. Có cạnh âm thì dùng Bellman-Ford, O(V·E), cũng phát hiện được chu trình âm.
+Đỉnh lấy ra khỏi heap được coi là đã chốt khoảng cách; cạnh âm phía sau phá giả định đó. Dùng Bellman-Ford, O(V·E), phát hiện được cả chu trình âm.
 :::
 
 ## 4. Union-find: gộp nhóm dần dần
 
-**Ý chính:** union-find (disjoint set union) giữ các nhóm rời nhau, mỗi nhóm là một cây có gốc đại diện; `find` tìm gốc, `union` nối hai gốc. Có **nén đường đi** và **gộp theo hạng** thì mỗi thao tác gần như O(1) (chính xác là O(α(n)), α tăng cực chậm).
+**Ý chính:** mỗi nhóm rời nhau là một cây có gốc đại diện; `find` tìm gốc, `union` nối hai gốc.
+
+Có **nén đường đi** và **gộp theo hạng** thì mỗi thao tác gần O(1) (chính xác là O(α(n)), α tăng cực chậm).
 
 ### 4.1. Cạnh thừa tạo chu trình (tương tự LeetCode 684)
 
-**Đề:** một cây n đỉnh bị thêm đúng một cạnh nên có chu trình. Cho danh sách cạnh, trả về cạnh mà bỏ đi thì còn lại một cây (nếu nhiều, lấy cạnh xuất hiện sau cùng).
+**Đề:** cây n đỉnh bị thêm đúng một cạnh; trả về cạnh bỏ đi thì còn lại cây (nhiều cạnh thì lấy cạnh xuất hiện sau cùng).
 
 **Ý tưởng:** thêm từng cạnh vào union-find; cạnh đầu tiên có hai đầu **đã cùng nhóm** là cạnh khép chu trình.
 
@@ -421,18 +424,20 @@ public class Main {
 - **BFS/DFS**: đồ thị cố định, hỏi một lần, O(V + E), có cả đường đi.
 - **Union-find**: cạnh đến dần ("A kết bạn B") xen kẽ câu hỏi "cùng nhóm không". Đổi lại, không xoá cạnh được và không cho biết đường đi.
 :::
+
+**Edge case:** đỉnh đánh số từ 1 nên mảng cần `n + 1` ô.
 ::::
 
 **Độ phức tạp:** O(E·α(V)), coi như O(E).
 
-**Edge case:** đỉnh đánh số từ 1 nên mảng cần `n + 1` ô.
-
 
 ## 5. Quy hoạch động
 
-**Ý chính:** dùng quy hoạch động (DP) khi đề hỏi **số cách**, **min/max** hoặc **có làm được không**, và mỗi lựa chọn chỉ phụ thuộc kết quả của các bài con nhỏ hơn. Quy trình: định nghĩa `dp[...]` bằng một câu, viết công thức chuyển, chọn base case, chọn thứ tự điền.
+**Ý chính:** dùng khi đề hỏi **số cách**, **min/max** hoặc **có làm được không**, và đáp án lớn dựng từ bài con nhỏ hơn.
 
-**Memo top-down** (đệ quy, nhớ kết quả) dễ viết; **bảng bottom-up** (vòng lặp) không tràn stack, hay rút gọn được bộ nhớ. So sánh chi tiết ở bài [thực hành đệ quy](/posts/bai-tap-de-quy-va-sap-xep).
+Quy trình: định nghĩa `dp[...]` bằng một câu → công thức chuyển → base case → thứ tự điền.
+
+**Memo top-down** dễ viết; **bảng bottom-up** không tràn stack, hay rút gọn được bộ nhớ ([thực hành đệ quy](/posts/bai-tap-de-quy-va-sap-xep)).
 
 | Bài | Trạng thái `dp` | Công thức chuyển |
 | --- | --- | --- |
@@ -480,9 +485,9 @@ public class Main {
 
 ### 5.2. Đổi tiền ít đồng nhất (tương tự LeetCode 322)
 
-**Đề:** cho các mệnh giá (dùng không giới hạn) và số tiền `amount`, tìm số đồng ít nhất để ra đúng số tiền, hoặc -1.
+**Đề:** cho các mệnh giá (dùng không giới hạn) và `amount`, tìm số đồng ít nhất để ra đúng số tiền, hoặc -1.
 
-**Ý tưởng:** đồng cuối là một mệnh giá `c`, phần còn lại `a - c` phải dùng ít đồng nhất. "Vô cực" là `amount + 1` để `+1` không tràn số.
+**Ý tưởng:** đồng cuối là mệnh giá `c`, phần `a - c` phải ít đồng nhất. "Vô cực" là `amount + 1` để `+1` không tràn số.
 
 ```java
 import java.util.*;
@@ -550,17 +555,21 @@ public class Main {
 ```
 
 Phải phân biệt "chưa tính" (-2) với "không thể" (-1), nếu không các trạng thái không thể sẽ bị tính lại mãi. Với `amount` lớn (cỡ 10⁵ với đồng 1), độ sâu đệ quy bằng `amount` và dễ tràn stack: lý do bản bottom-up là lựa chọn mặc định.
+
+Tham lam chọn đồng lớn nhất trước chỉ đúng với vài hệ mệnh giá đặc biệt.
+
+**Edge case:** `amount = 0` trả 0; `[2]` với 3 trả -1.
 ::::
 
-**Độ phức tạp:** O(amount · k) với k loại tiền, O(amount) bộ nhớ. **Edge case:** `amount = 0` trả 0; `[2]` với 3 trả -1.
+**Độ phức tạp:** O(amount · k) với k loại tiền, O(amount) bộ nhớ.
 
 :::pitfall[Tham lam chọn đồng lớn nhất trước không cho đáp án ít đồng nhất]{level=mid}
-Mệnh giá `{1, 3, 4}`, số tiền 6: chọn đồng lớn nhất trước ra `4 + 1 + 1` (3 đồng), đáp án đúng là `3 + 3` (2 đồng). Tham lam chỉ đúng với vài hệ mệnh giá đặc biệt. Đưa phản ví dụ này khi giải thích vì sao cần DP.
+`{1, 3, 4}`, số tiền 6: tham lam ra `4 + 1 + 1` (3 đồng), đáp án đúng là `3 + 3` (2 đồng). Đưa phản ví dụ này khi giải thích vì sao cần DP.
 :::
 
 ### 5.3. Dãy con tăng dài nhất (tương tự LeetCode 300)
 
-**Đề:** tìm độ dài dãy con tăng ngặt dài nhất của một mảng (dãy con giữ thứ tự, không cần liền nhau).
+**Đề:** độ dài dãy con tăng ngặt dài nhất (giữ thứ tự, không cần liền nhau).
 
 **Ý tưởng:** bản O(n²) theo bảng trên. Bản O(n log n): `tails[len - 1]` = phần tử cuối nhỏ nhất của dãy tăng dài `len`; số mới tìm nhị phân chỗ thay.
 
@@ -626,15 +635,17 @@ public class Main {
 ```
 
 Mình chạy cả hai bản trên 500 mảng ngẫu nhiên (độ dài 0 tới 29, giá trị -20 tới 19, có nhiều số trùng): kết quả khớp hết. Lưu ý `tails` **không phải** là một dãy tăng thật trong mảng, chỉ có độ dài là đúng. Tìm nhị phân "phần tử đầu tiên ≥ x" là biến thể lower bound ở bài [tìm kiếm nhị phân](/posts/de-quy-va-tim-kiem-nhi-phan).
+
+**Edge case:** mảng rỗng (0); toàn số bằng nhau (1, vì phải tăng ngặt).
 ::::
 
-**Độ phức tạp:** O(n log n) thời gian, O(n) bộ nhớ. **Edge case:** mảng rỗng (0); toàn số bằng nhau (1, vì phải tăng ngặt).
+**Độ phức tạp:** O(n log n) thời gian, O(n) bộ nhớ.
 
 ### 5.4. Dãy con chung dài nhất (tương tự LeetCode 1143)
 
 **Đề:** cho hai chuỗi, tìm độ dài dãy con chung dài nhất (LCS).
 
-**Ý tưởng:** xét ký tự cuối của hai tiền tố: khớp thì cùng góp vào LCS, không khớp thì bỏ ký tự cuối của một trong hai chuỗi.
+**Ý tưởng:** xét ký tự cuối hai tiền tố: khớp thì cùng góp vào LCS, không khớp thì bỏ ký tự cuối của một chuỗi.
 
 ```java
 import java.util.*;
@@ -670,9 +681,9 @@ public class Main {
 
 ### 5.5. Knapsack 0/1 và chia mảng thành hai nửa bằng nhau (tương tự LeetCode 416)
 
-**Đề:** (a) knapsack 0/1: mỗi món có khối lượng, giá trị, lấy **tối đa một lần**. Tìm giá trị lớn nhất với sức chứa C. (b) mảng số dương có chia được thành hai phần tổng bằng nhau không.
+**Đề:** (a) knapsack 0/1: mỗi món có khối lượng, giá trị, lấy **tối đa một lần**; tìm giá trị lớn nhất với sức chứa C. (b) mảng số dương có chia được thành hai phần tổng bằng nhau không.
 
-**Ý tưởng:** với mỗi món, duyệt c **từ lớn về nhỏ** để `dp[c - w]` vẫn là giá trị **trước khi** xét món này. Bài (b) là knapsack hỏi "có đạt đúng tổng/2 không".
+**Ý tưởng:** duyệt c **từ lớn về nhỏ** để `dp[c - w]` vẫn là giá trị **trước khi** xét món này. Bài (b) là knapsack hỏi "có đạt đúng tổng/2 không".
 
 ```java
 import java.util.*;
@@ -731,17 +742,21 @@ public class Main {
 ```
 
 `reach[s]` = có chọn được một tập con tổng đúng bằng s không. Tổng lẻ thì trả `false` ngay.
+
+Thử chiều duyệt: một món nặng 2 giá 10, sức chứa 4: duyệt giảm dần ra 10 (đúng), tăng dần ra 20.
+
+**Edge case:** không món nào vừa.
 ::::
 
-**Độ phức tạp:** O(n·C) thời gian, O(C) bộ nhớ: "pseudo-polynomial", C cỡ 10⁹ thì không dùng được. **Edge case:** không món nào vừa.
+**Độ phức tạp:** O(n·C) thời gian, O(C) bộ nhớ: "pseudo-polynomial", C cỡ 10⁹ thì không dùng được.
 
 :::pitfall[Knapsack 0/1 duyệt sức chứa từ nhỏ lên thành dùng một món nhiều lần]{level=mid}
-Vòng `c` tăng dần thì `dp[c - w]` có thể đã chứa chính món đang xét, tức món bị lấy lại: knapsack **không giới hạn** (unbounded), đúng cho đổi tiền, sai cho 0/1. Mình thử một món nặng 2 giá 10, sức chứa 4: duyệt giảm dần ra 10 (đúng), tăng dần ra 20.
+Vòng `c` tăng dần thì `dp[c - w]` có thể đã chứa chính món này: thành knapsack **không giới hạn** (unbounded), đúng cho đổi tiền, sai cho 0/1.
 :::
 
 ### 5.6. Khoảng cách chỉnh sửa (tương tự LeetCode 72)
 
-**Đề:** cho hai chuỗi, tìm số phép tối thiểu (chèn, xoá, thay một ký tự) để biến chuỗi thứ nhất thành chuỗi thứ hai.
+**Đề:** số phép tối thiểu (chèn, xoá, thay một ký tự) để biến chuỗi thứ nhất thành chuỗi thứ hai.
 
 **Ý tưởng:** ký tự cuối khớp thì không tốn gì; không khớp thì 1 + nhỏ nhất của thay (chéo), xoá (trên), chèn (trái). Base case: tiền tố dài i thành chuỗi rỗng tốn i phép xoá.
 
@@ -790,18 +805,23 @@ Kết quả test: `horse → ros` = 3, `intention → execution` = 5, `"" → ab
 
 | Tín hiệu trong đề | Kỹ thuật | Độ phức tạp điển hình |
 | --- | --- | --- |
-| Thông tin cả cây (cao, đường kính, LCA) | đệ quy "hỏi hai con" | O(n) |
 | Theo tầng; ngắn nhất, không trọng số | BFS | O(V + E) |
 | Lưới, đếm vùng, loang | BFS/DFS trên lưới | O(R·C) |
 | Thứ tự có phụ thuộc; chu trình có hướng | topological sort | O(V + E) |
 | Ngắn nhất, trọng số không âm | Dijkstra + heap | O(E log V) |
 | "Cùng nhóm không", cạnh thêm dần | union-find | gần O(1) |
-| K lớn nhất, gộp K dãy | heap cỡ K | O(n log K) |
-| Median của luồng | hai heap | O(log n) |
-| Lân cận ≤ x, ≥ x, tập thay đổi | `TreeMap` | O(log n) |
 | Số cách, min/max, bài con lặp | quy hoạch động | số trạng thái × chi phí |
 | Hai chuỗi, so khớp tiền tố | DP hai chiều | O(m·n) |
 | Chọn hoặc bỏ món, giới hạn tổng | knapsack | O(n · C) |
+
+::::deep[Pattern cây, heap và TreeMap]
+| Tín hiệu trong đề | Kỹ thuật | Độ phức tạp điển hình |
+| --- | --- | --- |
+| Thông tin cả cây (cao, đường kính, LCA) | đệ quy "hỏi hai con" | O(n) |
+| K lớn nhất, gộp K dãy | heap cỡ K | O(n log K) |
+| Median của luồng | hai heap | O(log n) |
+| Lân cận ≤ x, ≥ x, tập thay đổi | `TreeMap` | O(log n) |
+::::
 
 ## Bài tập
 
@@ -911,11 +931,12 @@ Mọi lời giải nằm trong một file `GraphsDp.java` có hàm `main` tự k
 
 ## Ghi nhớ
 
-- Giải thích được vì sao BFS cho đường ngắn nhất khi không có trọng số, và khi nào phải đổi sang Dijkstra.
-- Viết được Kahn và biết dùng nó để phát hiện chu trình.
-- Viết được union-find có nén đường đi và gộp theo hạng.
-- Định nghĩa được `dp[...]` bằng một câu cho cả sáu bài DP.
-- Nói được kỹ thuật và độ phức tạp cho một đề mới nhờ bảng pattern.
+- [ ] BFS cho đường ngắn nhất khi không trọng số; trọng số không âm thì Dijkstra.
+- [ ] Đánh dấu visited khi cho vào queue; lưới lớn dùng BFS thay DFS đệ quy.
+- [ ] Kahn: không xếp hết đỉnh là có chu trình.
+- [ ] Union-find có nén đường đi và gộp theo hạng: gần O(1).
+- [ ] Định nghĩa `dp[...]` bằng một câu; knapsack 0/1 duyệt sức chứa giảm dần.
+- [ ] Nói tín hiệu, kỹ thuật, độ phức tạp trước khi code (bảng pattern).
 
 ## Từ vựng tiếng Anh
 

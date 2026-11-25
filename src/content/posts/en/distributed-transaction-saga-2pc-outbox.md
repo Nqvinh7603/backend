@@ -136,18 +136,24 @@ Turn the outbox off, publish right inside `@Transactional`, then throw before co
 
 ## 1. What's left of ACID across services
 
-**Key idea:** inside one database you get full ACID. Across services, we try to keep atomicity; each local transaction handles consistency and durability; isolation is mostly gone.
+**Key idea:** across services we only try to keep atomicity; isolation is mostly gone.
 
-- **Atomicity**: all or nothing. This is what distributed transactions try to achieve.
-- **Consistency**: data satisfies every constraint before and after. Each local transaction keeps its own part. (Not the same as "consistency" in CAP, where every read sees the latest write.)
-- **Isolation**: concurrent transactions don't see each other's half-done state. Concurrent distributed transactions **will** see it, because every step commits locally right away.
-- **Durability**: once committed, it isn't lost. Each database handles this.
+| Property | Across services |
+| --- | --- |
+| **Atomicity** | All or nothing: what distributed transactions try to achieve |
+| **Consistency** | Each local transaction keeps its own constraints (not the same as "consistency" in CAP) |
+| **Isolation** | Gone: every step commits locally right away, so other sagas see half-done state |
+| **Durability** | Each database handles it |
 
-There are two kinds: **internal** (a distributed database like TiDB runs transactions across its own nodes) and **cross-database, cross-service**, which is the topic of this post.
+::::deep[Two kinds of distributed transaction]
+- ACID's C: data satisfies every constraint before and after. CAP's C: every read sees the latest write.
+- Concurrent distributed transactions **will** see each other's half-done state.
+- **Internal**: a distributed database like TiDB runs transactions across its own nodes. **Cross-database, cross-service**: the topic of this post.
+::::
 
 ## 2. Two-phase commit, and why it still isn't truly "strong"
 
-**Key idea:** in 2PC a coordinator asks every participant "can you prepare?" and only then says "commit". It's simple and consistent on the happy path, but it's slow, it gets stuck when the coordinator dies, and readers can still see a skewed state between the two commits.
+**Key idea:** a coordinator asks "can you prepare?" and only then says "commit"; consistent on the happy path, but slow, and stuck when the coordinator dies.
 
 ```mermaid
 sequenceDiagram
@@ -170,19 +176,27 @@ sequenceDiagram
 | Strong consistency on the happy path | Coordinator dies after prepare: participants hold locks and wait (blocking) |
 | | Few resources support XA: Kafka, Redis and partner REST APIs don't |
 
-Why "strong" is only theoretical: A = 60, B = 60, move 30 from A to B. The coordinator sends commit to B first; B commits, so B = 90. At that exact moment a client reads A and B: A is still 60 (it hasn't received commit yet) and B is already 90. The total is 150, not 120. Phase 2 doesn't happen at the same instant on every participant. Only distributed databases with a global clock or timestamp (Spanner, TiDB) give a consistent snapshot across nodes.
+Phase 2 doesn't happen at the same instant everywhere, so a client can still read a skewed state between the two commits.
+
+::::deep[A skewed read between the two commits]
+A = 60, B = 60, move 30 from A to B. The coordinator sends commit to B first; B commits, so B = 90. At that moment a client reads: A is still 60 (no commit yet), B is already 90. The total is 150, not 120.
+
+Only distributed databases with a global clock or timestamp (Spanner, TiDB) give a consistent snapshot across nodes.
+::::
 
 ## 3. The consistency ladder: 2PC, AT, TCC, 2-phase message, saga
 
-**Key idea:** the further down the ladder, the fewer global locks and the higher the concurrency. But the application has to do more work itself and accept longer windows of inconsistency.
+**Key idea:** further down the ladder means fewer global locks and more concurrency, but more work for the application.
 
 | Model | How it works, briefly | Good fit |
 | --- | --- | --- |
 | 2PC / XA | Coordinator, prepare then commit, locks held throughout | Few participants, all support XA, low load |
-| AT (Seata) | Each participant commits locally right away; the framework writes an undo log to roll back, and holds a "global lock" on modified rows | You want something close to 2PC with little code change, and the participants are relational DBs |
-| TCC | Each participant has 3 APIs: **Try** (reserve the resource), **Confirm** (use the reservation), **Cancel** (release it) | Resources that can be reserved: money, stock, seats |
-| 2-phase message (DTM) | Send a "prepared message", commit the local transaction, then confirm the message; the broker calls back if it never gets the confirmation | One local step + later steps that are sure to succeed |
+| AT (Seata) | Commit locally right away; the framework writes an undo log to roll back and holds a "global lock" on modified rows | Close to 2PC with little code change, participants are relational DBs |
+| TCC | 3 APIs: **Try** (reserve), **Confirm** (use the reservation), **Cancel** (release) | Resources that can be reserved: money, stock, seats |
+| 2-phase message (DTM) | Send a "prepared message", commit locally, confirm the message; the broker calls back if the confirmation is missing | One local step + later steps that are sure to succeed |
 | Saga | A chain of local transactions; on failure, run compensations in reverse | Many steps, many services, eventual consistency is acceptable |
+
+Saga is popular in microservices: eventual consistency is usually fine, and it holds no global locks, so it scales well.
 
 ::::deep[TCC in detail: three classic traps]
 Example of charging money: `Try` moves 100 from `available` to `frozen`; `Confirm` deducts from `frozen`; `Cancel` moves `frozen` back to `available`. Three traps:
@@ -192,15 +206,13 @@ Example of charging money: `Try` moves 100 from `available` to `frozen`; `Confir
 - **Idempotency**: `Confirm`/`Cancel` can be called many times and must give the same result.
 
 The common fix: a status table `(global_tx_id, branch_id, state)` with a unique key, and every API reads and writes it in the same local transaction. DTM and Seata ship a "barrier" that does this.
-::::
 
-**Why saga is popular in microservices:** eventual consistency is usually fine (once the order is created, the user doesn't care that stock updates a second later; a slightly delayed payment step is fine too), and saga holds no global locks, so it handles high load and scales well.
+Acceptable eventual consistency, for example: once the order is created, the user doesn't care that stock updates 1 second later; a slightly delayed payment step is fine too.
+::::
 
 ## 4. Saga: orchestration or choreography
 
-**Key idea:** in orchestration a coordinator issues each step as a command; in choreography each service listens to events and does its own part. With few steps and few branches, choreography is neat. With many steps and branches, orchestration is easier to understand and debug.
-
-Saga's benefits: no global locks, no blocking, and partial recovery (a failure at step 4 compensates steps 1–3). The cost: eventual consistency, complexity, and every step and every compensation must be idempotent.
+**Key idea:** few steps and branches, choreography is neat; many steps and branches, orchestration is easier to understand and debug.
 
 | | Orchestration | Choreography |
 | --- | --- | --- |
@@ -209,16 +221,20 @@ Saga's benefits: no global locks, no blocking, and partial recovery (a failure a
 | Cons | The state machine is hard to maintain; logic piles up in the orchestrator | Hard to debug, no global state; the flow hides in subscriptions |
 
 :::tradeoff[Choosing orchestration or choreography]{level=senior}
-The case for **choreography**: it scales better (no dependence on the orchestrator's scalability), decouples teams better, makes fewer calls, and is more durable because events sit in a broker with retention. And if the flow is so complex that it needs an orchestrator, maybe the service boundaries are wrong.
+2–3 linear steps → choreography. From about 4–5 steps, with branches, timeouts, human approval or money that needs an audit trail → orchestration (Temporal, Camunda).
 
-The case for **orchestration**: from about 4–5 steps, with branches, timeouts or human approval, choreography turns into an "event spider web" nobody fully understands. Workflow engines (Temporal, Camunda) give you durable state, retries, timeouts, and a screen to inspect each saga.
-
-How I choose: 2–3 linear steps → choreography; many steps, branches, or money that needs an audit trail → orchestration. Either way, put a `saga_id` on every event and trace so you can debug.
+Either way, put a `saga_id` on every event and trace so you can debug.
 :::
+
+::::deep[The case for each side, and what a saga costs]
+- Saga's benefits: no global locks, no blocking, partial recovery (a failure at step 4 compensates steps 1–3). The cost: eventual consistency, complexity, and every step and every compensation must be idempotent.
+- **Choreography**: scales better (no dependence on the orchestrator's scalability), decouples teams better, makes fewer calls, and is more durable because events sit in a broker with retention. If the flow needs an orchestrator, maybe the service boundaries are wrong.
+- **Orchestration**: with many steps, choreography turns into an "event spider web" nobody fully understands. Workflow engines give durable state, retries, timeouts, and a screen to inspect each saga.
+::::
 
 ## 5. The pivot transaction
 
-**Key idea:** sort saga steps into three kinds so you know which steps need a compensation and which must be retried until they finish.
+**Key idea:** before the pivot you must be able to compensate; once the pivot succeeds the saga is guaranteed to finish; after it, retry until done.
 
 Example: a food order saga.
 
@@ -231,41 +247,45 @@ Example: a food order saga.
 | 5 | Kitchen | `approveTicket()` | — | Retry until done |
 | 6 | Order | `approveOrder()` | — | Retry until done |
 
-- **Compensatable**: before the pivot, there must be a way to undo.
-- **Pivot**: the go/no-go step. If it succeeds, the saga is **guaranteed** to run to the end.
-- **Retriable**: after the pivot, a step must never fail permanently; on error, retry it (idempotently) until it succeeds.
+Make the step most likely to fail (payment) the pivot or put it early; put steps that are hard to undo (sending an email, a partner call that can't be cancelled) after the pivot.
 
-Design tip: make the step most likely to fail (payment) the pivot or put it early, and put the steps that are hard to undo (sending an email, calling a partner that can't cancel) after the pivot.
+::::deep[The three kinds of saga step]
+- **Compensatable**: before the pivot, there must be a way to undo.
+- **Pivot**: the go/no-go step.
+- **Retriable**: after the pivot, a step must never fail permanently; on error, retry it (idempotently) until it succeeds.
+::::
 
 ## 6. A saga has no isolation: lost updates and dirty reads
 
-**Key idea:** since every step commits right away, another saga can read or overwrite the half-done state. You compensate with design-level "countermeasures".
+**Key idea:** every step commits right away, so another saga can read or overwrite half-done state; compensate with design-level countermeasures.
 
-**Lost update**: a "Create order" saga is running when a "Cancel order" saga starts and overwrites the status. How to handle it:
-
-- **Semantic lock**: step 1 of "Create order" sets the status to `APPROVAL_PENDING`. When "Cancel order" sees a `*_PENDING` status, it either **waits** or **fails fast so the client retries** (recommended: simple, holds no resources).
-- **Version**: check the version or the expected status on update (`UPDATE ... WHERE id = ? AND version = ?`), like an optimistic lock.
-- **Commutative updates**: design operations where order doesn't matter, for example add to or subtract from a balance instead of overwriting it.
-
-**Dirty read**: a saga reads data that was committed locally while the global saga isn't done yet (and may still be compensated). How to handle it:
-
-- **Reorder**: move risk-increasing steps (adding money, adding points) after the pivot, and risk-reducing steps (deducting, reserving) before it. That way readers see a "conservative" state.
-- **Re-read**: before writing, read the data again to check it's unchanged; if it changed, abort and start over.
+| Problem | Countermeasure |
+| --- | --- |
+| **Lost update**: "Cancel order" overwrites while "Create order" is running | Semantic lock `APPROVAL_PENDING`; version (`UPDATE ... WHERE id = ? AND version = ?`); commutative updates |
+| **Dirty read**: reading data committed locally that may still be compensated | Reorder (risk-increasing steps after the pivot); re-read before writing |
 
 :::pitfall[A compensation is not a "rollback"]{level=senior}
-A compensation is a new business transaction. It doesn't erase history: a refund is a refund transaction, not the deletion of the charge. It can fail (the card is closed), it can arrive after the user has already seen the old state, and it must be idempotent. Design the compensation together with the forward step, not later.
+A refund is a new transaction, not the deletion of the charge. It can fail (the card is closed) and must be idempotent; design it together with the forward step.
 :::
+
+::::deep[The countermeasures in detail]
+- **Semantic lock**: when "Cancel order" sees a `*_PENDING` status, it either **waits** or **fails fast so the client retries** (recommended: simple, holds no resources).
+- **Version**: check the version or expected status on update, like an optimistic lock.
+- **Commutative updates**: order doesn't matter, for example add to or subtract from a balance instead of overwriting it.
+- **Reorder**: risk-increasing steps (adding money, adding points) after the pivot, risk-reducing steps (deducting, reserving) before it; readers see a "conservative" state.
+- **Re-read**: if the data changed since the start, abort and start over.
+- A compensation doesn't erase history, and it can arrive after the user has already seen the old state.
+::::
 
 ## 7. Two myths
 
 **Key idea:** distributed transactions don't make a system faster, and the outbox or event sourcing is not a distributed transaction.
 
-**Myth 1: use distributed transactions to raise TPS.** Their goal is correctness (atomicity), not speed. They only raise TPS when the data is already split (sharded, split into services) **and** lock contention is low, because then many nodes work in parallel. When contention is high (every transaction touches the same account), adding nodes only adds network round trips and lock hold time.
-
-**Myth 2: the outbox and event sourcing solve distributed transactions.**
-
-- **Event sourcing** is a storage approach: store a sequence of events instead of the current state, rebuild state by replaying, and get a "time machine" to see the state at any point. It doesn't make several services commit together.
-- **The transactional outbox** solves **dual write**: writing to the DB and then sending to Kafka touches two systems, and a crash in between leaves one updated and the other not. The outbox writes the message to an `outbox` table **in the same transaction** as the business data; a relay (polling, or CDC like Debezium) reads the table and pushes to the broker, at least once. Why emitting first or wrapping both in a transaction still breaks, and a working outbox with Debezium: [dual write, exactly-once and ordering](/en/posts/kafka-dual-write-exactly-once-va-thu-tu).
+| Myth | Reality |
+| --- | --- |
+| Use distributed transactions to raise TPS | The goal is correctness (atomicity); TPS only rises when data is already split **and** lock contention is low |
+| Event sourcing solves it | It's just storing a sequence of events instead of state; it doesn't make services commit together |
+| The outbox solves it | The outbox solves **dual write**: the message goes into an `outbox` table **in the same transaction**, and a relay pushes it to the broker at least once |
 
 ```mermaid
 flowchart LR
@@ -279,7 +299,14 @@ flowchart LR
   CB --> CB2[Step 6: Credit B, record processed_id, commit]
 ```
 
-Combine the outbox (sender side) with an idempotent consumer (receiver side, deduplicating by message id) and you get a "local message table": a reliable two-step choreography saga. Idempotent consumers are covered in [idempotency with Kafka](/en/posts/idempotency-kafka-va-ipn-thanh-toan).
+Outbox (sender) + idempotent consumer (receiver) = a "local message table": a reliable two-step choreography saga ([idempotency with Kafka](/en/posts/idempotency-kafka-va-ipn-thanh-toan)).
+
+::::deep[Why not TPS, and dual write]
+- With split data (sharded, split into services) and low contention, many nodes work in parallel. With high contention (every transaction touches the same account), adding nodes only adds network round trips and lock hold time.
+- Event sourcing rebuilds state by replaying and gives a "time machine" to see the state at any point.
+- Dual write: writing to the DB and then sending to Kafka touches two systems; a crash in between leaves one updated and the other not. Relay: polling, or CDC like Debezium. The consumer deduplicates by message id.
+- Why emitting first or wrapping both in a transaction still breaks, and a working outbox with Debezium: [dual write, exactly-once and ordering](/en/posts/kafka-dual-write-exactly-once-va-thu-tu).
+::::
 
 ::::deep[The outbox in Spring Boot]
 ```java
@@ -321,13 +348,15 @@ public void withdraw(long accountId, long amount, UUID transferId) {
 **Timeouts**: each step has a deadline. A timeout before the pivot triggers compensation; after the pivot, it raises an alert and retries.
 ::::
 
+
 ## Remember
 
-- Explain why concurrent distributed transactions break isolation, and how ACID's C differs from CAP's C.
-- Draw 2PC and show why a client can still read a skewed state between the two commits.
-- Rank 2PC, AT, TCC, 2-phase message and saga by consistency, and say when to use each.
-- Classify saga steps as compensatable, pivot, or retriable.
-- List the countermeasures for lost updates and dirty reads in a saga, and say what problem the outbox actually solves.
+- [ ] Across services only atomicity survives; isolation is gone, and ACID's C isn't CAP's C.
+- [ ] 2PC holds locks for both phases, blocks if the coordinator dies, and readers can still see skew.
+- [ ] Ladder: 2PC > AT > TCC > 2-phase message > saga.
+- [ ] Saga steps: compensatable, pivot, retriable.
+- [ ] Lost updates, dirty reads: semantic lock, version, reorder, re-read.
+- [ ] The outbox only solves dual write; every step must be idempotent.
 
 ## Useful phrases for interviews
 

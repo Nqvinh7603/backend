@@ -11,14 +11,14 @@ tags: [strategy-pattern, open-closed-principle, functional-interface, refactorin
 
 > Cụm bài **Design pattern qua refactor**: **1. Strategy** · [2. Template Method và composition](/posts/template-method-va-composition) · [3. Observer và Spring event](/posts/observer-pattern-va-spring-event) · [4. Adapter và Factory](/posts/adapter-va-factory-pattern)
 
-Pattern không phải thứ mình chủ động "áp vào" code: nó xuất hiện **sau** một smell cụ thể, và là tên gọi chung của một cách sửa để team nói ngắn ("chỗ này tách thành strategy đi"). Bài này refactor một bộ đồng bộ dữ liệu đầy `if/else` sang Strategy, rồi dùng Strategy với lambda và trong Spring. Nên đọc trước: [Abstract class và interface](/posts/abstract-class-va-interface) và [IoC và Dependency Injection](/posts/ioc-va-dependency-injection), vì phần Spring dựa vào constructor injection.
+Pattern không phải thứ chủ động "áp vào" code: nó xuất hiện **sau** một smell cụ thể, là tên chung của một cách sửa để team nói ngắn ("chỗ này tách thành strategy đi"). Bài này refactor một bộ đồng bộ dữ liệu đầy `if/else` sang Strategy, rồi dùng Strategy với lambda và trong Spring. Nên đọc trước [Abstract class và interface](/posts/abstract-class-va-interface) và [IoC và Dependency Injection](/posts/ioc-va-dependency-injection) (phần Spring dùng constructor injection).
 
 :::summary
 - Smell của Strategy: **cùng một câu hỏi** (`online?`, loại gì?) bị hỏi lại ở nhiều method.
 - Strategy = tách "cách làm" thành interface, mỗi cách một class; context chỉ giữ một tham chiếu.
-- Strategy chỉ **dời** chỗ rẽ nhánh: quyết định nằm ở một chỗ duy nhất (cấu hình, registry, hoặc Observer).
-- Trade-off: `if/else` cho 2–3 nhánh không đổi, enum có method cho tập đóng, Strategy cho tập mở hoặc có dependency.
-- Interface một method = functional interface, nên lambda là strategy và ghép được (composite).
+- Strategy chỉ **dời** chỗ rẽ nhánh: quyết định nằm ở một chỗ (cấu hình, registry, Observer).
+- `if/else` cho 2–3 nhánh không đổi, enum có method cho tập đóng, Strategy cho tập mở.
+- Interface một method = functional interface: lambda là strategy và ghép được (composite).
 - Spring: inject `List<Strategy>`, dựng `Map` theo key, kiểm tra trùng/thiếu lúc khởi động.
 - Bẫy số 1: strategy có state làm singleton bean dùng chung, dữ liệu các user trộn nhau.
 
@@ -116,37 +116,46 @@ public PricingService(List<DiscountPolicy> all) {
 
 ## 1. Cách đọc một pattern trong cụm bài này
 
-**Ý chính:** mỗi pattern đi qua bốn câu hỏi: smell là gì, refactor thế nào, được gì, mất gì. Pattern nào cũng có giá.
+**Ý chính:** mỗi pattern đi qua bốn câu hỏi: smell là gì, refactor thế nào, được gì, mất gì.
 
-Thường được: thêm biến thể mới không sửa code cũ (Open/Closed Principle — mở để mở rộng, đóng để sửa đổi) và test từng phần riêng. Thường mất: thêm class, thêm tầng gián tiếp (indirection — phải nhảy qua một interface mới tới code thật), logic rải ra nhiều file. Code ví dụ chạy với JDK 21.
+| | Thường gặp |
+| --- | --- |
+| Được | Thêm biến thể không sửa code cũ (Open/Closed Principle), test từng phần riêng |
+| Mất | Thêm class, thêm tầng gián tiếp (indirection), logic rải ra nhiều file |
 
 | Smell | Pattern hay dùng để sửa | Bài |
 | --- | --- | --- |
 | `if/else` hay `switch` theo "chế độ" lặp lại ở nhiều method | Strategy | bài này |
-| Nhiều luồng giống nhau về thứ tự bước, khác nhau ở vài bước | Template Method, hoặc composition | [bài 2](/posts/template-method-va-composition) |
-| Một class phải gọi trực tiếp tất cả những class quan tâm đến thay đổi của nó | Observer | [bài 3](/posts/observer-pattern-va-spring-event) |
-| Interface của thư viện ngoài không khớp với interface mình cần | Adapter | [bài 4](/posts/adapter-va-factory-pattern) |
+| Nhiều luồng cùng thứ tự bước, khác vài bước | Template Method, hoặc composition | [bài 2](/posts/template-method-va-composition) |
+| Một class phải gọi trực tiếp mọi class quan tâm đến thay đổi của nó | Observer | [bài 3](/posts/observer-pattern-va-spring-event) |
+| Interface của thư viện ngoài không khớp interface mình cần | Adapter | [bài 4](/posts/adapter-va-factory-pattern) |
 | Code tạo object rải rác, `new` cụ thể ở khắp nơi | Factory | [bài 4](/posts/adapter-va-factory-pattern) |
 
 :::pitfall[Áp pattern khi chưa có smell là over-engineering]{level=mid}
-Interface chỉ có một implementation, factory chỉ trả một loại, strategy hai nhánh không bao giờ đổi: mỗi thứ thêm một file và một tầng gián tiếp mà không mua được gì. Chờ đến lần thứ hai, thứ ba cùng một kiểu thay đổi (rule of three) rồi mới tách. Khi review, hỏi "biến thể thứ ba đến từ đâu, khi nào?", không phải "có đúng pattern không?".
+Interface một implementation, factory trả một loại, strategy hai nhánh không bao giờ đổi: thêm file và tầng gián tiếp mà không mua được gì. Chờ lần thứ hai, thứ ba cùng kiểu thay đổi (rule of three) rồi mới tách.
 :::
+
+::::deep[Open/Closed, indirection và câu hỏi khi review]
+- Open/Closed Principle: mở để mở rộng, đóng để sửa đổi.
+- Indirection: phải nhảy qua một interface mới tới code thật.
+- Khi review, hỏi "biến thể thứ ba đến từ đâu, khi nào?", không phải "có đúng pattern không?".
+- Code ví dụ chạy với JDK 21.
+::::
 
 ## 2. Strategy: bộ đồng bộ dữ liệu online/offline
 
-**Ý chính:** app mobile có mạng thì đẩy dữ liệu lên cloud, mất mạng thì lưu tạm trên máy. Ta biến mỗi chế độ thành một strategy để class đồng bộ hết rẽ nhánh.
+**Ý chính:** có mạng thì đẩy lên cloud, mất mạng thì lưu tạm trên máy; mỗi chế độ thành một strategy để class đồng bộ hết rẽ nhánh.
 
 ### 2.1. v0: một cờ boolean, nhánh ở khắp nơi
 
-**Ý chính:** smell không phải là "có `if`", mà là **cùng một câu hỏi** (`online?`) bị hỏi ở nhiều nơi, và mỗi chế độ là một khối hành vi đủ lớn để sống riêng.
-
-Code v0 giữ cờ `online` và mọi method rẽ nhánh theo nó. Thêm chế độ "chỉ qua Wi-Fi" là phải sửa class đang chạy, vi phạm Open/Closed.
+Smell không phải "có `if`", mà là **cùng câu hỏi** (`online?`) bị hỏi ở nhiều nơi. Thêm chế độ "chỉ qua Wi-Fi" là phải sửa class đang chạy, vi phạm Open/Closed.
 
 ::::deep[Bốn nhược điểm của v0]
 - Mỗi lần gọi đều kiểm tra lại trạng thái mạng.
 - Logic nghiệp vụ dính chặt vào chế độ mạng.
 - `if/else` phình dần (đồng bộ, retry, xử lý xung đột, báo tiến độ đều rẽ nhánh).
 - Thêm chế độ "chỉ qua Wi-Fi" phải sửa class đang chạy, vi phạm Open/Closed.
+- Mỗi chế độ là một khối hành vi đủ lớn để sống riêng; code v0 giữ cờ `online` và mọi method rẽ nhánh theo nó.
 ::::
 
 ```java
@@ -166,11 +175,15 @@ static class DataSyncManagerV0 {
 }
 ```
 
-Strategy không phải cách duy nhất. Với tập biến thể đóng, sealed interface + `switch` theo pattern, hoặc guard clause (xử lý trường hợp biên rồi return sớm) đôi khi đủ và đơn giản hơn; xem [Clean code: đặt tên, hàm và luồng điều khiển](/posts/clean-code-dat-ten-ham-va-luong-dieu-khien) (cùng SRP/OCP ở mức class).
+Với tập biến thể đóng, sealed interface + `switch` theo pattern, hoặc guard clause, đôi khi đủ và đơn giản hơn: xem [Clean code: đặt tên, hàm và luồng điều khiển](/posts/clean-code-dat-ten-ham-va-luong-dieu-khien).
+
+::::deep[Guard clause và SRP/OCP]
+Guard clause: xử lý trường hợp biên rồi return sớm. Bài clean code ở trên nói thêm SRP/OCP ở mức class.
+::::
 
 ### 2.2. Refactor: phần thay đổi thành một interface
 
-**Ý chính:** "cách làm" thành interface, mỗi cách một class, còn object dùng nó (context) chỉ giữ một tham chiếu và gọi thẳng.
+"Cách làm" thành interface, mỗi cách một class; context chỉ giữ một tham chiếu và gọi thẳng.
 
 ```java
 interface SyncStrategy {
@@ -212,42 +225,43 @@ queued locally (1 pending): images
 dry-run, would sync: logs
 ```
 
-- **Được:** `DataSyncManager` không biết có bao nhiêu chế độ; "Wi-Fi only" chỉ là thêm một class; mỗi strategy test riêng được.
-- **Mất:** thêm ba type, người đọc phải nhảy file mới biết "sync" thật sự làm gì.
+| Được | Mất |
+| --- | --- |
+| `DataSyncManager` không biết có bao nhiêu chế độ; "Wi-Fi only" chỉ là thêm một class | Thêm ba type |
+| Mỗi strategy test riêng được | Phải nhảy file mới biết "sync" thật sự làm gì |
 
 ### 2.3. Strategy chỉ dời chỗ rẽ nhánh, không xoá nó
 
-**Ý chính:** quyết định "dùng strategy nào" vẫn phải xảy ra ở đâu đó; đặt nó ở **một chỗ duy nhất**, đừng để lặp lại ở mọi nơi gọi.
+Sau refactor, `main` vẫn tự kiểm tra mạng rồi gọi `setSyncStrategy` mỗi lần trạng thái đổi. Đặt quyết định ở **một chỗ duy nhất**:
 
-Sau refactor, `main` vẫn tự kiểm tra mạng rồi gọi `setSyncStrategy`, lặp lại mỗi lần trạng thái đổi. Có ba chỗ hợp lý để đặt quyết định:
-
-:::tradeoff[Chọn strategy lúc khởi động, theo request hay theo trạng thái]{level=mid}
-- **Lúc khởi động, từ cấu hình** (`@ConditionalOnProperty`, profile): đơn giản nhất, không tốn gì lúc chạy, nhưng đổi cách làm phải deploy hoặc restart.
-- **Theo dữ liệu request**: registry tra theo key (loại chỗ ở, hãng vận chuyển, mã ưu đãi), xem mục 2.5 và [bài 4](/posts/adapter-va-factory-pattern). Linh hoạt, nhưng phải xử lý key lạ và kiểm tra cấu hình đủ lúc khởi động.
-- **Khi trạng thái hệ thống đổi** (mạng, feature flag): object nắm trạng thái báo cho ai quan tâm, tức Observer; [bài 3](/posts/observer-pattern-va-spring-event) đi tiếp hướng này. Phản ứng ngay, nhưng phải lo thread-safety khi strategy bị đổi giữa chừng.
-
-Cần tránh: quyết định lặp lại ở nhiều nơi gọi, smell cũ chỉ đổi chỗ.
-:::
+| Chọn khi nào | Cơ chế | Giá |
+| --- | --- | --- |
+| Lúc khởi động | `@ConditionalOnProperty`, profile | Đổi phải deploy hoặc restart |
+| Theo request | Registry tra theo key (mục 2.5, [bài 4](/posts/adapter-va-factory-pattern)) | Xử lý key lạ, kiểm tra cấu hình lúc khởi động |
+| Khi trạng thái đổi | Observer ([bài 3](/posts/observer-pattern-va-spring-event)) | Thread-safety khi đổi giữa chừng |
 
 :::tradeoff[Strategy, if/else hay enum có method]{level=mid}
-- **`if/else` / `switch`**: hai, ba nhánh ngắn, ít đổi, chỉ ở một chỗ. Đọc một chỗ là hiểu hết.
-- **Enum có abstract method** (mỗi hằng tự cài hành vi): tập biến thể **đóng**, cùng module, ví dụ trạng thái đơn hàng. Compiler bắt cài đủ cho mọi hằng.
-- **Strategy (interface + class)**: tập **mở** (module khác, plugin, cấu hình), mỗi biến thể có dependency riêng (gọi API, đọc DB), cần đổi lúc chạy, hoặc cần mock khi test.
-
-Giá của Strategy là tầng gián tiếp: đừng trả giá đó cho hai nhánh không bao giờ đổi.
+- **`if/else` / `switch`**: hai, ba nhánh ngắn, ít đổi, chỉ ở một chỗ.
+- **Enum có abstract method**: tập **đóng**, cùng module (trạng thái đơn hàng); compiler bắt cài đủ.
+- **Strategy**: tập **mở**, có dependency riêng, đổi lúc chạy, hoặc cần mock khi test.
 :::
 
 :::pitfall[Strategy có state không thể là singleton dùng chung]{level=mid}
-`LocalSync` giữ danh sách `pending`. Nếu nó là Spring bean (mặc định singleton) dùng cho mọi user, dữ liệu các user trộn nhau và `ArrayList` bị nhiều thread ghi cùng lúc.
-
-Strategy dùng chung nên **stateless** (dữ liệu chỉ đến qua tham số). Bắt buộc có state thì tạo instance riêng mỗi lần dùng (factory, scope prototype) và đảm bảo thread-safety. Field giữ strategy trong context cũng cần `volatile` (hoặc đồng bộ) nếu thread khác có thể đổi nó.
+`LocalSync` giữ `pending`. Làm Spring bean singleton cho mọi user thì dữ liệu trộn nhau và `ArrayList` bị nhiều thread ghi cùng lúc. Strategy dùng chung nên **stateless**.
 :::
+
+::::deep[Chi tiết chọn strategy và state]
+- Cấu hình: đơn giản nhất, không tốn gì lúc chạy. Registry: key ví dụ loại chỗ ở, hãng vận chuyển, mã ưu đãi; linh hoạt nhưng phải kiểm tra cấu hình đủ. Observer: object nắm trạng thái (mạng, feature flag) báo cho ai quan tâm, phản ứng ngay.
+- Cần tránh: quyết định lặp lại ở nhiều nơi gọi, smell cũ chỉ đổi chỗ.
+- Enum có abstract method: mỗi hằng tự cài hành vi. Strategy hợp khi biến thể ở module khác, plugin, cấu hình, hoặc gọi API, đọc DB.
+- Giá của Strategy là tầng gián tiếp: đừng trả cho hai nhánh không bao giờ đổi.
+- Strategy dùng chung: dữ liệu chỉ đến qua tham số. Bắt buộc có state thì tạo instance riêng mỗi lần dùng (factory, scope prototype) và đảm bảo thread-safety.
+- Field giữ strategy trong context cần `volatile` (hoặc đồng bộ) nếu thread khác có thể đổi nó.
+::::
 
 ### 2.4. Strategy trong Java hiện đại: functional interface và lambda
 
-**Ý chính:** strategy chỉ có một method là một functional interface, nên một lambda là một strategy, và ghép strategy chỉ cần code bình thường.
-
-Ví dụ giảm giá booking (một `DiscountService` giảm 5% cho kỳ nghỉ từ 3 đêm):
+Strategy một method là functional interface, nên lambda là strategy. Ví dụ: `DiscountService` giảm 5% cho kỳ nghỉ từ 3 đêm.
 
 ```java
 @FunctionalInterface
@@ -280,7 +294,7 @@ static Price price(List<BigDecimal> nightly, DiscountPolicy policy) {
 }
 ```
 
-`bestOf` là một **composite strategy**: strategy ghép từ các strategy khác, không cần thêm class hierarchy.
+`bestOf` là **composite strategy**: ghép từ các strategy khác, không cần class hierarchy.
 
 ::::deep[Chạy thử DiscountPolicy và output]
 ```java
@@ -302,17 +316,17 @@ raw negative discount = -5.0000 (scale 4)
 ```
 ::::
 
-:::pitfall[Số tiền giảm âm và không làm tròn là hai quy ước ngầm dễ gây bug]{level=mid}
-Code gốc trả tiền giảm là **số âm** (`subtotal × -0.05`) rồi tính `total = subtotal + discount`. Ai đọc lướt sẽ viết `subtotal - discount` và tính ra giá **cao hơn** giá gốc. Nhân `BigDecimal` cũng không làm tròn: `100.00 × -0.05` cho `-5.0000` (scale 4), giá lẻ còn ra nhiều chữ số hơn tiền tệ cho phép.
-
-Sửa: tiền giảm luôn **không âm**, ghi trong Javadoc; làm tròn **một lần**, ở một chỗ, theo số chữ số của tiền tệ (`Currency.getDefaultFractionDigits()`), với `RoundingMode` nghiệp vụ đã chốt.
+:::pitfall[Tiền giảm âm và không làm tròn là hai quy ước ngầm dễ gây bug]{level=mid}
+Tiền giảm luôn **không âm**, ghi trong Javadoc; làm tròn **một lần**, ở một chỗ, theo số chữ số của tiền tệ (`Currency.getDefaultFractionDigits()`) với `RoundingMode` đã chốt.
 :::
+
+::::deep[Vì sao tiền giảm âm gây bug]
+Code gốc trả tiền giảm **âm** (`subtotal × -0.05`) rồi tính `total = subtotal + discount`. Ai đọc lướt viết `subtotal - discount` và tính ra giá **cao hơn** giá gốc. Nhân `BigDecimal` không làm tròn: `100.00 × -0.05` cho `-5.0000` (scale 4), giá lẻ còn ra nhiều chữ số hơn tiền tệ cho phép.
+::::
 
 ### 2.5. Strategy trong Spring
 
-**Ý chính:** Spring inject mọi bean cùng implement một interface thành `List` (hoặc `Map<String, T>` theo tên bean); service dựng registry theo key và lỗi cấu hình lộ ra lúc khởi động.
-
-Dạng code thường gặp (cần Spring nên mình không chạy trong bài):
+Spring inject mọi bean cùng interface thành `List` (hoặc `Map<String, T>` theo tên bean); service dựng registry theo key. Code cần Spring nên không chạy trong bài:
 
 ```java
 public interface DiscountPolicy {
@@ -337,9 +351,9 @@ public class PricingService {
 }
 ```
 
-Hai lựa chọn khác: `@Qualifier("longStay")` khi chỗ dùng cố định một strategy, `@ConditionalOnProperty` khi cấu hình chọn strategy cho cả ứng dụng (ví dụ `storage.mode=s3|local`).
+Hai lựa chọn khác: `@Qualifier("longStay")` khi chỗ dùng cố định một strategy, `@ConditionalOnProperty` khi cấu hình chọn cho cả ứng dụng (ví dụ `storage.mode=s3|local`).
 
-::::deep[Chi tiết registry: toMap ném lỗi khi trùng key]
+::::deep[toMap ném lỗi khi trùng key]
 :::til[Collectors.toMap và toUnmodifiableMap ném lỗi khi trùng key]{level=mid}
 Hai phần tử cùng key thì `toMap(keyFn, valueFn)` / `toUnmodifiableMap` ném `IllegalStateException: Duplicate key ...`, không âm thầm ghi đè như `HashMap.put`. Với registry strategy đó đúng là điều mong muốn: hai bean cùng mã là lỗi cấu hình, nên lộ ra lúc khởi động. Chỉ truyền hàm gộp `(a, b) -> ...` khi trùng key là chuyện bình thường.
 :::
@@ -412,11 +426,12 @@ PICKUP   3kg/40km -> 0
 
 ## Ghi nhớ
 
-- Chỉ ra được smell nào đáng tách Strategy, và vì sao "có `if`" chưa phải smell.
-- Biết đặt quyết định "dùng strategy nào" ở đâu: cấu hình, registry hay Observer.
-- Chọn được giữa `if/else`, enum có method và Strategy cho một tình huống cụ thể.
-- Giải thích được vì sao strategy dùng chung phải stateless trong Spring.
-- Dựng được registry strategy trong Spring mà lỗi trùng/thiếu lộ ra lúc khởi động.
+- [ ] Smell đáng tách Strategy là cùng câu hỏi lặp ở nhiều method, không phải "có `if`".
+- [ ] Quyết định "dùng strategy nào" đặt ở một chỗ: cấu hình, registry hoặc Observer.
+- [ ] `if/else` cho nhánh ít và cố định, enum cho tập đóng, Strategy cho tập mở.
+- [ ] Strategy dùng chung trong Spring phải stateless.
+- [ ] Registry trong Spring: lỗi trùng/thiếu phải lộ ra lúc khởi động.
+- [ ] Tiền giảm không âm, làm tròn một lần ở một chỗ.
 
 ## Từ vựng tiếng Anh
 
