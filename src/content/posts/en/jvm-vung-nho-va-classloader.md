@@ -9,16 +9,16 @@ series: backend-advanced
 tags: [jvm, classloader, metaspace, bytecode, class-loading]
 ---
 
-Senior Java interviews almost always ask "how does the JVM divide memory" and "how do ClassLoaders work". This post answers both with experiments on JDK 21, enough for you to read `StackOverflowError`, `Metaspace` and `ClassCastException: Cannot cast X to X` and know which area each comes from. GC and the kinds of `OutOfMemoryError` are in [the next post](/en/posts/garbage-collector-g1-zgc-va-oom).
+Senior Java interviews almost always ask "how does the JVM divide memory" and "how do ClassLoaders work". This post answers both with experiments on JDK 21, enough to know where `StackOverflowError`, `Metaspace` and `ClassCastException: Cannot cast X to X` come from. GC and the kinds of `OutOfMemoryError` are in [the next post](/en/posts/garbage-collector-g1-zgc-va-oom).
 
 :::summary
-- Per thread: PC register, JVM stack (frames), native stack. Shared: heap, metaspace, code cache.
-- Objects and arrays live on the heap, locals and references in frames; `static` fields sit in the heap `Class` object (since JDK 8), not metaspace.
-- A class goes through loading, linking (verify, prepare, resolve) and initialization (`<clinit>`). Initialization only happens on the first real use.
-- Three built-in loaders (bootstrap, platform, application), parent delegation: ask the parent first; a class is identified by **name + the loader that defined it**.
-- Trap #1: a static map, ThreadLocal or never-stopped thread holding a child loader's class makes metaspace grow with every redeploy.
+- Per thread: PC register, JVM stack, native stack. Shared: heap, metaspace, code cache.
+- Objects and arrays on the heap; locals in frames; `static` fields in the heap `Class` object (since JDK 8).
+- A class goes through loading, linking (verify, prepare, resolve), initialization (`<clinit>`) on first real use.
+- Three loaders (bootstrap, platform, application), parent first; a class is **name + the loader that defined it**.
+- Trap #1: a static map, ThreadLocal or never-stopped thread holds a child loader's class; metaspace grows every redeploy.
 
-**Picture it:** the JVM is a workshop. Metaspace is the cabinet of blueprints, the heap is the warehouse of finished goods, and each thread is a worker with a bench (stack) and a note saying "I'm at step N" (PC register). ClassLoaders fetch blueprints, and if two of them file the same blueprint in two cabinets, the workshop treats them as two different products.
+**Picture it:** the JVM is a workshop: metaspace is the blueprint cabinet, the heap the warehouse, each thread a worker with a bench (stack) and a note of the current step (PC). Two people filing the same blueprint in two cabinets make two different products.
 :::
 
 **At a glance:**
@@ -116,7 +116,7 @@ A loader is unloaded only when **nothing** still points at a class or object it 
 
 ## 1. Runtime memory areas
 
-**Key idea:** the JVM spec defines five areas: three per thread (PC register, JVM stack, native method stack) and two shared (heap, method area). HotSpot implements the method area as metaspace (native memory outside the heap) and adds a code cache for JIT-compiled code.
+**Key idea:** three areas per thread, two shared; HotSpot implements the method area as metaspace and adds a code cache.
 
 | Area | Per thread or shared | Holds | Error when full |
 | --- | --- | --- | --- |
@@ -127,7 +127,7 @@ A loader is unloaded only when **nothing** still points at a class or object it 
 | Metaspace | shared | class metadata: methods, fields, bytecode, runtime constant pool | `OutOfMemoryError: Metaspace` |
 | Code cache | shared | machine code produced by the JIT | JIT stops, app slows sharply (`CodeCache is full` warning) |
 
-There is also other native memory: OS thread stacks, direct buffers, GC data structures. All of it together is the RSS (memory the process really uses), covered in [the JVM in containers](/en/posts/bo-nho-ao-page-cache-va-jvm).
+Real RSS also includes OS thread stacks, direct buffers and GC structures: see [the JVM in containers](/en/posts/bo-nho-ao-page-cache-va-jvm).
 
 ```java
 public class Booking {
@@ -145,16 +145,12 @@ public class Booking {
 ```
 
 :::pitfall["Statics live in the method area" is outdated]{level=senior}
-Up to JDK 7, `static` fields lived in PermGen (a fixed area that was part of the heap). JDK 8 removed PermGen: class metadata moved to metaspace (native), and the **values** of `static` fields live in the `java.lang.Class` object (the class mirror) on the heap. The string pool moved to the heap in JDK 7.
-
-Practical consequence: a growing `static Map` fills the **heap** (`Java heap space`), not metaspace. Metaspace only fills up when there are too many classes (dynamically generated proxies, leaked loaders on redeploy).
+JDK 8 removed PermGen: class metadata moved to metaspace (native), and the **values** of `static` fields live in the `java.lang.Class` object (the class mirror) on the heap. So a growing `static Map` fills the **heap** (`Java heap space`); metaspace only fills with too many classes (generated proxies, leaked loaders on redeploy).
 :::
 
 ### Stack frames and the PC register
 
-**Key idea:** each method call pushes a frame onto the thread's stack; returning pops it. The thread's PC register points at the next bytecode instruction in the current method; that's how a thread resumes at the right place after the OS switches it out.
-
-Look at the bytecode with `javap -c -p Room`:
+Each method call pushes a frame onto the thread's stack; the PC register points at the next bytecode instruction so the thread resumes at the right place after the OS switches it out. Look at the bytecode with `javap -c -p Room`:
 
 ```java
 int total(int pricePerNight) {
@@ -178,13 +174,16 @@ int total(int pricePerNight) {
 18: ireturn
 ```
 
-- The numbers on the left are offsets; the PC register holds exactly this number. Jumps (`if_icmple`, `goto`) just assign the PC.
-- `this` is nothing special in bytecode: it's local slot 0 of an instance method. `static` methods have no such slot, hence no `this`.
+- The numbers on the left are offsets, exactly what the PC holds; jumps (`if_icmple`, `goto`) just assign the PC.
+- `StackOverflowError`: recursion too deep; size set with `-Xss` (1 MB by default on Linux x64).
+
+::::deep[Bytecode, stacks and escape analysis]
+- `this` is local slot 0 of an instance method; `static` methods have no such slot, hence no `this`.
 - The JVM is a stack machine: arithmetic pushes operands onto the operand stack and pops them (`iload`, `imul`, `istore`).
+- With the default stack, the small recursive method in the experiment went tens of thousands of levels deep, depending on frame size and whether it had been JIT-compiled.
+- Up to JDK 7, `static` fields lived in PermGen (a fixed area that was part of the heap). The string pool moved to the heap in JDK 7.
+- The C2 JIT's **escape analysis** (does the object escape the method?): a non-escaping object may be split into locals (scalar replacement) and never allocated on the heap. That's why a loop doing `new byte[64]` a million times sometimes triggers no GC at all. "Objects always live on the heap" is true semantically, not in the implementation; don't design around it, but remember it when reading benchmarks.
 
-`StackOverflowError` happens when recursion is so deep that the thread's stack runs out. The size is set with `-Xss` (1 MB by default on Linux x64). With the default stack, the small recursive method in the experiment went tens of thousands of levels deep, depending on frame size and whether the method had been JIT-compiled.
-
-::::deep[The five method-call instructions in bytecode]
 | Instruction | Used for | When the target is chosen |
 | --- | --- | --- |
 | `invokestatic` | `static` methods | at link time, no polymorphism |
@@ -196,17 +195,9 @@ int total(int pricePerNight) {
 Since JDK 11 (nestmates), calls to `private` methods inside the same class usually compile to `invokevirtual`, but they still can't be overridden because `private` methods aren't in the vtable. Dynamic dispatch and its cost are in [inheritance and polymorphism](/en/posts/ke-thua-dong-goi-va-da-hinh).
 ::::
 
-:::til["Objects always live on the heap" is true semantically, not in the implementation]{level=senior}
-In Java semantics every object is on the heap. But the C2 JIT does **escape analysis** (does the object escape the method?): an object that doesn't escape may be split into a few locals (scalar replacement) and never allocated on the heap. That's why a loop doing `new byte[64]` a million times sometimes triggers no GC at all. Don't design around it, but remember it when reading benchmarks.
-:::
-
 ## 2. A class's life: loading, linking, initialization
 
-**Key idea:** the JVM loads classes lazily, only when needed, in three steps: loading, linking, then initialization.
-
-- Loading: read bytecode, create metadata and the `Class` object.
-- Linking: verify the bytecode is safe, prepare default values for `static` fields, resolve symbolic references into real ones.
-- Initialization: run `<clinit>` (the `static` assignments and `static {}` blocks in source order).
+**Key idea:** the JVM loads classes lazily, in three steps; the step that runs your code (`<clinit>`) runs only once.
 
 ```mermaid
 flowchart LR
@@ -216,13 +207,11 @@ flowchart LR
   R --> I["Initialize: run clinit once"]
 ```
 
-**Initialization** (the step that runs your code) only happens on the first active use:
-
-- `new`, calling a `static` method, reading or writing a non-constant `static` field.
-- `Class.forName(name)` (initializes by default), invoking a method via reflection.
-- Initializing a subclass initializes the superclass first. The class holding `main` is initialized at startup.
-
-These do not initialize: reading a compile-time constant (`static final int X = 42`, copied into the using class), `ClassLoader.loadClass`, `Class.forName(name, false, loader)`, declaring an array `Config[]`. A run:
+| Triggers initialization | Does not |
+| --- | --- |
+| `new`, calling a `static` method, reading/writing a non-constant `static` field | Reading a compile-time constant (`static final int X = 42`) |
+| `Class.forName(name)` (initializes by default), invoking a method via reflection | `ClassLoader.loadClass`, `Class.forName(name, false, loader)` |
+| Initializing a subclass (superclass first); the class holding `main` | Declaring an array `Config[]` |
 
 ```text
 1. read Config.CONST = 42          ← constant: no initialization
@@ -233,18 +222,29 @@ These do not initialize: reading a compile-time constant (`static final int X = 
 5. forName again: nothing printed  ← <clinit> runs only once
 ```
 
-The JVM holds a lock while running `<clinit>`, so class initialization is thread-safe for free. That's the basis of the holder idiom for lazy singletons (see [creating objects properly](/en/posts/tao-object-static-factory-builder-singleton)). The flip side: if `<clinit>` throws, the class is broken forever in that loader; the first time you see `ExceptionInInitializerError`, afterwards `NoClassDefFoundError: Could not initialize class`.
+The JVM holds a lock while running `<clinit>`, so class initialization is thread-safe for free: the basis of the holder idiom for lazy singletons ([creating objects properly](/en/posts/tao-object-static-factory-builder-singleton)). If `<clinit>` throws, the class is broken forever in that loader.
 
 :::pitfall[`ClassNotFoundException` and `NoClassDefFoundError` are not the same]{level=mid}
-- **`ClassNotFoundException`** (checked): you actively loaded by name (`Class.forName`, `loadClass`) and it wasn't found. Usually a missing jar, wrong name, or wrong loader.
-- **`NoClassDefFoundError`** (Error): the code was compiled against the class, but at run time the JVM can't load it. Two common causes: the jar was there at build time but not at run time (`provided` scope), or the class's `<clinit>` threw earlier.
+| | `ClassNotFoundException` (checked) | `NoClassDefFoundError` (Error) |
+| --- | --- | --- |
+| When | Loading by name (`Class.forName`, `loadClass`) finds nothing | Compiled against the class, can't load it at run time |
+| Usual cause | Missing jar, wrong name, wrong loader | Jar missing at run time (`provided` scope), or the class's `<clinit>` threw earlier |
 
-How to investigate: read the first `Caused by`, run `mvn dependency:tree` to see which jar provides the class, and run with `-verbose:class` (or `-Xlog:class+load`) to see where each class was loaded from.
+Investigate: the first `Caused by`, `mvn dependency:tree`, run with `-verbose:class` (or `-Xlog:class+load`).
 :::
+
+::::deep[Class loading steps in detail]
+- Loading: read bytecode, create metadata and the `Class` object.
+- Linking: verify the bytecode is safe, prepare default values for `static` fields, resolve symbolic references into real ones.
+- Initialization: run `<clinit>` (the `static` assignments and `static {}` blocks in source order).
+- A compile-time constant is copied into the using class, so reading it never touches the original class.
+- A class broken by `<clinit>`: the first time you see `ExceptionInInitializerError`, afterwards `NoClassDefFoundError: Could not initialize class`.
+- `-verbose:class` shows which jar each class was loaded from; `mvn dependency:tree` shows which jar provides it.
+::::
 
 ## 3. The ClassLoader tree and parent delegation
 
-**Key idea:** since JDK 9 there are three built-in loaders: bootstrap (written in C++, loads `java.base`), platform (modules such as `java.sql`), application (your classpath). Before searching itself, each loader asks its parent; that's why `java.lang.String` is always the JDK's and exists only once.
+**Key idea:** three built-in loaders since JDK 9, each asking its parent before searching itself, so `java.lang.String` is always the JDK's single copy.
 
 ```mermaid
 flowchart BT
@@ -280,12 +280,12 @@ protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundE
 }
 ```
 
-To write your own loader, **override `findClass`**, not `loadClass`, so delegation stays intact: read the bytes from anywhere (file, jar, network, encrypted) and call `defineClass`.
+To write your own loader, **override `findClass`** (read bytes from anywhere, then call `defineClass`), not `loadClass`, so delegation stays intact.
 
-Why delegation exists:
-
-- **Safety**: an app can't replace `java.lang.String` or `System` with its own. Try defining a class in a `java.*` package from an ordinary loader and the JVM throws `SecurityException: Prohibited package name: java.lang`.
-- **One copy**: every loader sees the same `Object` and `String`, so objects passed between parts of the app still have the same type.
+| Why delegation | Example |
+| --- | --- |
+| Safety | An app can't replace `java.lang.String` or `System`; defining a class in `java.*` throws `SecurityException: Prohibited package name: java.lang` |
+| One copy | Every loader sees the same `Object` and `String`, so objects passed around keep the same type |
 
 :::pitfall[Same name, same bytecode, different loader: different type]{level=senior}
 The JVM identifies a class by the pair **(fully qualified name, defining loader)**. Two loaders each loading `Greeter.class` from the same directory:
@@ -300,10 +300,10 @@ isInstance  -> false
 cast        -> Cannot cast Greeter to Greeter
 ```
 
-`ClassCastException: X cannot be cast to X` or `LinkageError: loader constraint violation` means one class was loaded twice by two loaders. Common causes: Spring Boot DevTools (the restart loader holds your code, libraries live in another loader), plugins loading their own jars, or app servers with the same jar in server and app directories.
+`ClassCastException: X cannot be cast to X` or `LinkageError: loader constraint violation` means one class was loaded twice. Common with Spring Boot DevTools, plugins loading their own jars, app servers with duplicate jars.
 :::
 
-Not every loader asks its parent first. Tomcat gives each web app a **child-first** loader (search `WEB-INF/lib` first, except JDK and Servlet API classes) so two apps can use two versions of a library. A Spring Boot fat jar uses `LaunchedClassLoader` to read the jars nested in `BOOT-INF/lib`.
+Not every loader asks its parent first: Tomcat gives each web app a **child-first** loader (search `WEB-INF/lib` first) so two apps can use two library versions; a Spring Boot fat jar uses `LaunchedClassLoader` to read the jars in `BOOT-INF/lib`.
 
 ::::deep[ClassLoader leaks: why metaspace grows on every redeploy]
 A class is only unloaded when its loader is unreachable, and a loader stays reachable as long as **any** class, object or `Class` it loaded is still referenced. A single path from a GC root to one object of the old app keeps every class of the old app in metaspace.
@@ -316,21 +316,35 @@ The usual paths when redeploying on an app server or reloading plugins:
 - A `static` cache in a shared library holding app objects.
 
 Symptom: after a few redeploys, `OutOfMemoryError: Metaspace`. Check with `jcmd <pid> VM.classloader_stats` (loaders and classes per loader) or a heap dump: find many instances of the app's loader (for example `ParallelWebappClassLoader`) and look at the "path to GC roots". For services in containers each deploy is a new JVM, so this is rarer; it comes back with code that generates classes without bound (proxies, script engines, Groovy).
+
+Also: the bootstrap loader is written in C++ and loads `java.base`; platform loads modules such as `java.sql`; application loads the classpath. DevTools' restart loader holds your code while libraries live in another loader. Tomcat's child-first loader still leaves JDK and Servlet API classes to the parent. A custom loader can read bytes from a file, jar, network or encrypted source.
 ::::
 
 ## 4. The execution engine: interpreter, JIT and code cache
 
-**Key idea:** bytecode is interpreted first; methods called often are compiled by the JIT into machine code stored in the code cache. HotSpot uses tiered compilation: C1 compiles fast with light optimization; very hot methods are recompiled by C2 with aggressive optimization based on collected profiles (actual types seen, branches taken).
+**Key idea:** bytecode is interpreted first; hot methods are JIT-compiled to machine code kept in the code cache.
 
-- Thanks to run-time profiles, the JIT does what a static compiler can't risk: inline a virtual call when only one actual type has been seen, drop redundant checks. If an assumption breaks (a new type shows up), the JVM **deoptimizes** back to the interpreter and recompiles.
-- Operational consequence: a freshly started service is slower than a warmed-up one; benchmarks need warm-up (use JMH). The effect on deploys and autoscaling is covered in the JIT question in [Java basics](/en/posts/java-co-ban).
-- If the code cache fills up (huge apps, lots of generated code), the JIT stops compiling and the app slows down sharply without any exception; raise it with `-XX:ReservedCodeCacheSize`.
+| Point | Detail |
+| --- | --- |
+| Tiered compilation | C1 compiles fast with light optimization; very hot methods are recompiled by C2 from collected profiles |
+| Deoptimize | A broken assumption (a new type shows up) drops back to the interpreter, then recompiles |
+| Warm-up | A fresh service is slower; benchmarks use JMH ([Java basics](/en/posts/java-co-ban)) |
+| Code cache full | The JIT stops, the app slows sharply with no exception; raise `-XX:ReservedCodeCacheSize` |
 
 :::tradeoff[Why Java goes through bytecode instead of compiling straight to machine code]{level=mid}
-- **Gain**: one `.class` file runs on every OS and CPU with a JVM. The JVM can verify bytecode before running it (the first line of defence). Many languages (Kotlin, Scala, Groovy) share the JVM, and the JIT optimizes for real behaviour.
-- **Cost**: slower startup and more memory during warm-up than a precompiled binary.
-- **Alternative**: GraalVM native image compiles ahead of time (AOT) to a binary that starts in tens of milliseconds, but every reflective access must be declared up front and profile-based optimization is lost. Good for CLIs and serverless; long-running services usually stay on the JIT.
+| | Bytecode + JIT | GraalVM native image (AOT) |
+| --- | --- | --- |
+| Gain | One `.class` runs on every OS/CPU, verified before running, many languages (Kotlin, Scala, Groovy), optimizes for real behaviour | Starts in tens of milliseconds |
+| Cost | Slower startup, more memory during warm-up | Every reflective access declared up front, no profile-based optimization |
+| Fits | Long-running services | CLIs, serverless |
 :::
+
+::::deep[What the JIT can optimize]
+- C2 uses collected profiles: actual types seen, branches taken.
+- Thanks to run-time profiles, the JIT does what a static compiler can't risk: inline a virtual call when only one actual type has been seen, drop redundant checks.
+- The code cache fills up with huge apps and lots of generated code. The effect of warm-up on deploys and autoscaling is covered in the JIT question in [Java basics](/en/posts/java-co-ban).
+- Bytecode verification is the JVM's first line of defence.
+::::
 
 ## Exercises
 
@@ -438,11 +452,12 @@ The output matches the listing in section 2. Lesson for library authors: keep `<
 
 ## Remember
 
-- Name which areas are per thread and which are shared, and what error each one throws when full.
-- Explain why `static` fields and the string pool are on the heap since JDK 7/8, while metaspace only holds metadata.
-- Know which operations trigger class initialization and why class initialization is thread-safe.
-- Draw the ClassLoader tree, describe parent delegation and why it exists.
-- Diagnose `X cannot be cast to X` and metaspace growth after redeploys.
+- [ ] Name which areas are per thread and which shared, and the error when each fills up.
+- [ ] Explain why `static` fields and the string pool live on the heap since JDK 7/8.
+- [ ] Know which actions trigger class initialization and why it's thread-safe.
+- [ ] Draw the ClassLoader tree and say why parent delegation exists.
+- [ ] Diagnose `X cannot be cast to X`.
+- [ ] Find why metaspace grows after redeploys.
 
 ## Useful phrases for interviews
 

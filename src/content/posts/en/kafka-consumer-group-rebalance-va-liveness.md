@@ -1,6 +1,6 @@
 ---
 title: "Inside Kafka consumer groups: rebalancing, assignors, static membership and liveness"
-description: "Group coordinator and group leader, the JoinGroup/SyncGroup protocol, four assignment strategies measured on Kafka 4.3 (range, round-robin, cooperative-sticky, KIP-848), static membership for rolling deploys, heartbeats versus max.poll.interval.ms, the endless reprocessing loop, and poison pills at the client level."
+description: "Coordinator and group leader, JoinGroup/SyncGroup, four assignment strategies measured on Kafka 4.3, static membership for rolling deploys, heartbeats versus max.poll.interval.ms, the endless reprocessing loop, and poison pills."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -11,18 +11,18 @@ tags: [consumer-group, rebalance, cooperative-sticky, static-membership, kip-848
 
 > **Kafka internals** series: [1. Inside the producer](/en/posts/kafka-producer-ben-trong) · **2. Consumer groups, rebalancing and liveness**
 
-A consumer group is how Kafka splits partitions across consumers and re-splits them when someone joins, leaves or dies. This post goes into the protocol underneath, measures the cost of each splitting strategy, and answers the two liveness questions: "is the consumer alive?" and "is it still working?". The post on [configuring Kafka by goal](/en/posts/cau-hinh-kafka-theo-muc-tieu) has the settings tables; this one is about mechanisms and measurements.
+A consumer group splits partitions across consumers and re-splits them when someone joins, leaves or dies. This post goes into the protocol underneath, measures each strategy's cost, and answers two questions: "is the consumer alive?" and "is it still working?". The settings tables live in [configuring Kafka by goal](/en/posts/cau-hinh-kafka-theo-muc-tieu).
 
 :::summary
-- Each group has a **coordinator** (the broker leading partition `hash(group.id) % 50` of `__consumer_offsets`). The classic protocol also picks one consumer as **group leader** to compute the assignment.
-- Old-style (eager) rebalancing: every consumer **gives back everything** and receives a new set. Measured: adding 2 consumers to a 6-partition group made the first consumer revoke partitions 10 times, though only 4 needed to move.
-- Cooperative-sticky revokes only what must move (4 revocations), at the cost of two rounds. KIP-848 (Kafka 4.0+) moves assignment to the broker, with no group-wide barrier.
-- **Static membership** (`group.instance.id`): a restart within `session.timeout.ms` causes no rebalance and keeps the same partitions.
-- Two liveness checks: **heartbeats** (background thread, `session.timeout.ms` 45 s) and **poll progress** (`max.poll.interval.ms` 5 min). Alive but not polling still gets you kicked out.
-- Trap #1: processing one poll's records for longer than `max.poll.interval.ms` creates a loop: kicked out, commit fails, the same records come back, reprocessed forever.
-- Poison pills with the plain client: `poll()` throws `RecordDeserializationException` at the same offset forever until you `seek` past it.
+- The coordinator is the broker leading partition `hash(group.id) % 50` of `__consumer_offsets`.
+- Eager rebalancing: everyone gives back everything; measured 10 revocations where 4 would do.
+- Cooperative-sticky revokes only what must move; KIP-848 (Kafka 4.0+) moves assignment to the broker.
+- Static membership (`group.instance.id`): a restart within `session.timeout.ms` causes no rebalance.
+- Two checks: heartbeats (45 s) mean alive, `max.poll.interval.ms` (5 min) means working.
+- Trap #1: a batch longer than `max.poll.interval.ms` becomes an endless reprocessing loop.
+- Poison pill: `poll()` throws `RecordDeserializationException` at the same offset until you `seek` past.
 
-**Picture it:** a group is a kitchen shift: the shift manager (coordinator) assigns tables to cooks (partitions to consumers). The old way: when someone joins, the whole kitchen stops, hands back every table, and gets reassigned. The cooperative way: a few tables move, and everyone else keeps cooking.
+**Picture it:** a kitchen shift: when someone joins, the old way stops the whole kitchen to reassign every table; the cooperative way moves a few tables.
 :::
 
 ::::sheet
@@ -110,19 +110,27 @@ try {
 
 ## 1. Coordinator and group leader
 
-**Key idea:** the coordinator is a broker that manages the group's members, offsets and liveness. In the classic protocol, though, working out "who owns which partition" is done by a consumer: the group leader.
+**Key idea:** the coordinator (a broker) manages members, offsets and liveness; in classic, assigning partitions is done by a consumer: the group leader.
 
-- **Finding the coordinator**: the consumer sends `FindCoordinator(group.id)`; the answer is the broker leading partition `hash(group.id) % 50` of the internal `__consumer_offsets` topic (50 is `offsets.topic.num.partitions`). Every broker coordinates some share of the groups.
-- **Group leader** (classic): usually the first consumer to join. It receives the member list and their subscriptions, runs the assignor, and sends the result to the coordinator.
-- **Why on the client**: adding or changing a strategy (even a custom assignor) needs no broker upgrade. KIP-848 reverses this decision (section 5).
+- **Coordinator**: the broker leading partition `hash(group.id) % 50` of `__consumer_offsets`.
+- **Group leader**: usually the first consumer to join; runs the assignor and sends the result to the coordinator.
+
+Assigning on the client means changing assignors needs no broker upgrade; KIP-848 reverses this (section 5).
 
 :::pitfall[The Java consumer doesn't create a random group when `group.id` is missing]{level=junior}
-You often hear that a consumer without a group name creates a random group. That's the behaviour of **`kafka-console-consumer`** (the CLI generates `console-consumer-xxxxx`). A Java `KafkaConsumer` calling `subscribe()` without a `group.id` throws `InvalidGroupIdException`. You can still read without a group via `assign()` (you pick partitions yourself), but you can't commit offsets and there's no rebalancing. So "every consumer must belong to a group" is only true with `subscribe()`.
+The random `console-consumer-xxxxx` group comes from **`kafka-console-consumer`**. A `KafkaConsumer` calling `subscribe()` without `group.id` throws `InvalidGroupIdException`.
 :::
+
+::::deep[Finding the coordinator and consumers without a group]
+- The consumer sends `FindCoordinator(group.id)`; 50 is `offsets.topic.num.partitions`. Every broker coordinates some share of the groups.
+- The group leader receives the member list and their subscriptions; custom assignors also run on the client.
+- You can still read without a group via `assign()` (you pick partitions yourself), but you can't commit offsets and there's no rebalancing.
+- "Every consumer must belong to a group" is only true with `subscribe()`.
+::::
 
 ## 2. The classic protocol: JoinGroup, SyncGroup and eager rebalancing
 
-**Key idea:** a classic rebalance has two phases: every member sends JoinGroup (declaring topics and assignors) and the leader computes the assignment; then every member sends SyncGroup to receive its share. Between the phases, in eager mode, nobody owns anything.
+**Key idea:** two phases, JoinGroup then SyncGroup; in eager mode nobody owns anything between them.
 
 ```mermaid
 sequenceDiagram
@@ -140,15 +148,15 @@ sequenceDiagram
   GC-->>C1: C1's share
 ```
 
-- After each rebalance the group gets a new **generation** (a number). Commits carrying an old generation are rejected: that's how Kafka stops a kicked-out consumer from overwriting the new owner's progress.
-- **Eager**: before JoinGroup, every consumer calls `onPartitionsRevoked` for **all** of its partitions. The whole group stops until SyncGroup completes ("stop-the-world").
-- Rebalances happen when a consumer joins, leaves (closes or gets kicked out), changes its subscription, a topic gains partitions, or a new topic matches a subscribed regex.
+- Each rebalance creates a new **generation**; commits with an old generation are rejected.
+- **Eager**: every consumer calls `onPartitionsRevoked` for **all** its partitions; the whole group stops.
+- Triggers: a consumer joins/leaves/is kicked out, a subscription changes, a topic gains partitions.
 
 ## 3. Assignors: four strategies, measured
 
-**Key idea:** choosing an assignor balances **even spread**, **few partition moves** and **little stopping**. Cooperative-sticky (or KIP-848) wins in most cases; range is still needed when two topics must be co-partitioned.
+**Key idea:** cooperative-sticky (or KIP-848) wins in most cases; range is only needed for co-partitioning.
 
-Lab on Kafka 4.3.2, Java client 4.1.1: topics A and B with 3 partitions each. Start c1, add c2 after 4 seconds, add c3 after 6 more.
+Lab: Kafka 4.3.2, Java client 4.1.1, topics A and B with 3 partitions each. Start c1, add c2 after 4 seconds, add c3 after 6 more.
 
 | Assignor | c1 + c2 | c1 + c2 + c3 | Revocations (c1 / c2) | Partitions moved when c3 joins |
 | --- | --- | --- | --- | --- |
@@ -157,16 +165,16 @@ Lab on Kafka 4.3.2, Java client 4.1.1: topics A and B with 3 partitions each. St
 | CooperativeSticky | 3/3 | 2/2/2 | **4 / 1** | **2** |
 | KIP-848 (`uniform`) | c1: A0–A2, c2: B0–B2 | 2/2/2 | 4 / 1 | 2 |
 
-Reading it:
-
-- **Range** splits **each topic separately**, and the first consumer (by member id order) gets each topic's remainder. With several topics the remainders pile onto the same consumer: 4/2 instead of 3/3.
-- Under eager, c1 revoked 6 then 4 partitions (10 total), although adding c3 only required moving 2. Range also shuffles: c2 loses A2 and B2 but gains A1 and B1.
-- **Cooperative-sticky** keeps almost everything: when c3 joins, only A1 (from c1) and B2 (from c2) change owners. The log shows two rounds about 3 seconds apart: round 1 revokes, round 2 hands them to c3.
+- **Range** splits each topic separately and the remainders pile onto the first consumer: 4/2 instead of 3/3.
+- **Cooperative-sticky**: when c3 joins only A1 and B2 move, over two rounds about 3 seconds apart.
 
 :::tradeoff[Range or cooperative-sticky]{level=senior}
-- **Range**: predictable, and with two topics of equal partition count, partition `i` of both always goes to the same consumer. Kafka Streams and hand-written joins need this (co-partitioning). The cost: skew with many topics, and eager stops the whole group.
-- **Cooperative-sticky**: few moves, unaffected consumers don't stop, local per-partition caches survive. The cost: two rebalance rounds, more complex logic, and no co-partitioning guarantee.
-- The Java client default since 3.0 is `[RangeAssignor, CooperativeStickyAssignor]`, which means **range is still used**; the cooperative entry only prepares for an upgrade. To get cooperative you must set it explicitly (the two-step rolling upgrade is in the [configuration post](/en/posts/cau-hinh-kafka-theo-muc-tieu)).
+| | Range | Cooperative-sticky |
+| --- | --- | --- |
+| Gain | Predictable, co-partitioning (Kafka Streams, hand-written joins) | Few moves, other consumers don't stop, per-partition caches survive |
+| Cost | Skew with many topics, eager stops the whole group | Two rebalance rounds, no co-partitioning guarantee |
+
+The Java client default since 3.0 is `[RangeAssignor, CooperativeStickyAssignor]`, which means **range is still used**. Cooperative must be set explicitly (two rolling deploys, see the [configuration post](/en/posts/cau-hinh-kafka-theo-muc-tieu)).
 :::
 
 ::::deep[ConsumerRebalanceListener: where to commit, and revoked versus lost]
@@ -191,30 +199,59 @@ consumer.subscribe(List.of("orders"), new ConsumerRebalanceListener() {
 - Spring Kafka: the container commits pending offsets on revocation (with the default `BATCH` `AckMode`); to step in, configure a `ConsumerAwareRebalanceListener`.
 ::::
 
+::::deep[Reading the assignor table closely]
+- Rejecting old generations is how Kafka stops a kicked-out consumer from overwriting the new owner's progress. Eager stops the whole group until SyncGroup completes ("stop-the-world").
+- Rebalances also happen when a new topic matching a subscribed regex appears; "leaves" includes closing the consumer.
+- Range orders consumers by member id; with several topics the remainders add up on the same consumer.
+- Under eager, c1 revoked 6 then 4 partitions (10 total), although adding c3 only required moving 2. Range also shuffles: c2 loses A2 and B2 but gains A1 and B1.
+- Cooperative-sticky: A1 came from c1, B2 from c2; round 1 revokes, round 2 hands them to c3.
+- Range: with two topics of equal partition count, partition `i` of both always goes to the same consumer.
+- Cooperative-sticky has more complex logic than range.
+- The cooperative entry in the Java client default only prepares for an upgrade.
+::::
+
 ## 4. Static membership: restarts without rebalancing
 
-**Key idea:** give each instance a stable `group.instance.id` (for example the pod name) and the coordinator remembers its share. An instance that returns within `session.timeout.ms` gets exactly the same partitions back, and nobody else is disturbed.
+**Key idea:** with a stable `group.instance.id`, an instance back within `session.timeout.ms` gets its exact share back and nobody else is disturbed.
 
-Lab (classic, cooperative-sticky, `session.timeout.ms=20000`, two instances `pod-1` and `pod-2`):
+Lab (classic, cooperative-sticky, `session.timeout.ms=20000`, `pod-1` and `pod-2`):
 
 | Step | Result |
 | --- | --- |
 | pod-2 off for 5 seconds, then back | pod-2 gets back exactly `[A1, B0, B2]`; pod-1 revokes **0** partitions |
 | pod-2 off for 25 seconds (beyond the session timeout) | After about 22.8 seconds pod-1 takes over `[A1, B0, B2]` |
 
-A dynamic member (no `group.instance.id`) sends LeaveGroup on close and triggers an immediate rebalance; a static member does **not**, so the coordinator waits for the session timeout.
+A dynamic member sends LeaveGroup on close and triggers an immediate rebalance; a static member does **not**, so the coordinator waits for the session timeout.
 
 :::tradeoff[Static membership: fewer rebalances or slower failure detection]{level=senior}
-- **Gain**: a rolling deploy of 20 pods no longer causes 40 rebalances (one leave and one join per pod). Caches and local state tied to partitions are kept.
-- **Cost**: when a pod really dies, its partitions are **read by nobody** until `session.timeout.ms` expires. A 5-minute session to tolerate slow deploys means 5 minutes of lag when a node dies.
-- Set the session timeout a bit above a pod's (p99) restart time, no more. Each instance needs a **unique** id: two instances with the same id fence the older one (`FencedInstanceIdException`).
-- Spring Kafka with `concurrency > 1` appends `-1`, `-2`… to `group.instance.id` for each child consumer.
+- **Gain**: a rolling deploy of 20 pods no longer causes 40 rebalances; per-partition state is kept.
+- **Cost**: a truly dead pod's partitions are **read by nobody** until `session.timeout.ms` expires.
+- Session slightly above the p99 pod restart; a duplicate id fences the older instance (`FencedInstanceIdException`).
 :::
+
+::::deep[Static membership details]
+- 40 rebalances = one leave and one join per pod. Local caches tied to partitions survive too.
+- A 5-minute session to tolerate slow deploys means 5 minutes of lag when a node dies.
+- Spring Kafka with `concurrency > 1` appends `-1`, `-2`… to `group.instance.id` for each child consumer.
+::::
 
 ## 5. KIP-848: the new consumer protocol
 
-**Key idea:** since Kafka 4.0, setting `group.protocol=consumer` makes the broker compute the assignment and deliver it to each consumer through heartbeats. No group leader, no JoinGroup/SyncGroup, no barrier making the whole group wait.
+**Key idea:** since Kafka 4.0, `group.protocol=consumer` lets the broker compute the assignment and deliver it via heartbeats; no group leader, no JoinGroup/SyncGroup, no barrier.
 
+| | Classic | KIP-848 |
+| --- | --- | --- |
+| Who assigns | Group leader (client) | Coordinator, `group.remote.assignor` |
+| One slow consumer | Slows the whole group | Slows only its share |
+| Session, heartbeat | Set by the client | Set by the broker |
+
+Section 3 lab: KIP-848 revoked 4 / 1 like cooperative-sticky, with no assignor config.
+
+:::pitfall[Switching to `group.protocol=consumer` while keeping the old settings]{level=senior}
+Setting `partition.assignment.strategy`, `session.timeout.ms` or `heartbeat.interval.ms` together with `group.protocol=consumer` makes the consumer **fail to start** (`ConfigException: session.timeout.ms cannot be set when group.protocol=CONSUMER`). Remove them from the client and tune on the broker or per group with `kafka-configs --entity-type groups`.
+:::
+
+::::deep[Switching to KIP-848 safely]
 | | Classic | KIP-848 (`group.protocol=consumer`) |
 | --- | --- | --- |
 | Who computes the assignment | Group leader (client) | Coordinator (broker), `group.remote.assignor` = `uniform` (default) or `range` |
@@ -222,26 +259,25 @@ A dynamic member (no `group.instance.id`) sends LeaveGroup on close and triggers
 | One slow consumer | Slows the whole group's rebalance | Slows only its own share |
 | Heartbeat, session | Client sets `heartbeat.interval.ms`, `session.timeout.ms` | Broker sets `group.consumer.heartbeat.interval.ms` (5 s), `group.consumer.session.timeout.ms` (45 s) |
 
-In the section 3 table, KIP-848 gave the same revocation counts as cooperative-sticky (4 / 1) with no client-side assignor config. `max.poll.interval.ms` is still a client setting.
-
-:::pitfall[Switching to `group.protocol=consumer` while keeping the old settings]{level=senior}
-Under the new protocol, `partition.assignment.strategy`, `session.timeout.ms` and `heartbeat.interval.ms` are no longer the client's job. I checked with client 4.1.1: setting any of the three together with `group.protocol=consumer` makes the consumer **fail to start** (`ConfigException: session.timeout.ms cannot be set when group.protocol=CONSUMER`). Flipping the new flag with one line in a shared config file takes down every service that still sets the old values. Remove them from the client and tune them on the broker (cluster-wide) or per group with `kafka-configs --entity-type groups`. Client-side custom assignors stop working too.
-:::
+- `max.poll.interval.ms` is still a client setting.
+- I checked with client 4.1.1.
+- Flipping the new flag with one line in a shared config file takes down every service that still sets the old values.
+- Tuning on the broker sets a cluster-wide value.
+- Client-side custom assignors stop working.
+::::
 
 ## 6. Liveness: alive and still working
 
-**Key idea:** Kafka checks two different things. Heartbeats (a background thread) answer "is the process alive"; the gap between two `poll()` calls answers "is it making progress". Failing either gets you kicked out of the group.
-
-Liveness (something good eventually happens: records eventually get processed) pairs with **safety** (something bad never happens). A common definition gives "at least one consumer per partition" as the safety property; it should be **at most one** consumer in the group owning a partition, plus order kept within a partition.
+**Key idea:** heartbeats answer "is the process alive", the gap between `poll()` calls answers "is it making progress"; fail either and you're kicked out.
 
 | Check | Who does it | Settings (default) | Fails when |
 | --- | --- | --- | --- |
-| Alive | Heartbeat thread to the coordinator | `heartbeat.interval.ms` 3 s, `session.timeout.ms` 45 s | Process dies, network cut, GC pause too long |
-| Working | The client measures time between `poll()` calls | `max.poll.interval.ms` 300 s, `max.poll.records` 500 | One poll's processing takes too long, the processing thread hangs |
+| Alive | Heartbeat thread | `heartbeat.interval.ms` 3 s, `session.timeout.ms` 45 s | Process dies, network cut, long GC pause |
+| Working | Client measures between `poll()` calls | `max.poll.interval.ms` 300 s, `max.poll.records` 500 | Batch too long, thread hangs |
 
-Rule: `session.timeout.ms ≥ 3 × heartbeat.interval.ms` (two missed heartbeats don't count as dead). Setting both too low keeps brokers busy and raises false alarms.
+Rule: `session.timeout.ms ≥ 3 × heartbeat.interval.ms`; setting both too low raises false alarms.
 
-The endless-loop lab (classic, `max.poll.interval.ms=4000`, `max.poll.records=5`, 1.2 s per record, so 6 s per poll):
+The loop lab (`max.poll.interval.ms=4000`, `max.poll.records=5`, 1.2 s per record, so 6 s per poll):
 
 ```text
 [  287 ms] poll -> 5 records from offset 0; processing 1.2 s each
@@ -252,12 +288,12 @@ The endless-loop lab (classic, `max.poll.interval.ms=4000`, `max.poll.records=5`
 [12315 ms] commitSync FAILED: CommitFailedException ...
 ```
 
-Three rounds in a row, the consumer reprocessed **the same 5 records from offset 0**. Heartbeats were steady, so from outside the consumer looked "healthy"; lag didn't drop, and every side effect repeated.
+Three rounds in a row reprocessed **the same 5 records from offset 0**; heartbeats were steady, so the consumer looked "healthy".
 
 :::pitfall[A batch longer than `max.poll.interval.ms` creates a reprocessing loop]{level=senior}
-Past the deadline, the client leaves the group itself; the following commit is rejected (`CommitFailedException`); the next `poll` rejoins, gets the partition back from the old committed offset, processes the same batch and overruns again. Nothing ever stops the process.
+Deadline passed → leaves the group → commit rejected (`CommitFailedException`) → next `poll` gets the partition back at the old offset → overruns again.
 
-Do the math up front: `max.poll.records × p99 processing time per record < max.poll.interval.ms`, with a 2× safety margin. Example: p99 800 ms per record, interval 300 s: at most about 300 / 0.8 / 2 ≈ 187 records per poll. Raising `session.timeout.ms` does **not** help, because this is the progress check, not the heartbeat. Ways to handle long tasks (pausing partitions, async processing, splitting the pipeline) are in [partition counts, lag and long-running tasks](/en/posts/kafka-so-partition-lag-va-tac-vu-dai).
+Do the math up front: `max.poll.records × p99 processing time per record < max.poll.interval.ms`, with a 2× margin. Example: p99 800 ms, interval 300 s: 300 / 0.8 / 2 ≈ 187 records. Raising `session.timeout.ms` does **not** help.
 :::
 
 ::::deep[The same scenario under KIP-848, and static members that miss the poll deadline]
@@ -268,16 +304,21 @@ A static member (`group.instance.id`) that exceeds `max.poll.interval.ms` does *
 Quick production check: the consumer metrics `time-between-poll-avg` / `time-between-poll-max` and `last-poll-seconds-ago` (`consumer-metrics` group). `time-between-poll-max` approaching `max.poll.interval.ms` is an early warning before the loop starts.
 ::::
 
+::::deep[Liveness and safety]
+- Liveness: something good eventually happens (records eventually get processed). Safety: something bad never happens.
+- A common definition gives "at least one consumer per partition" as the safety property; it should be **at most one** consumer in the group owning a partition, plus order kept within a partition.
+- `session.timeout.ms ≥ 3 × heartbeat.interval.ms` so two missed heartbeats don't count as dead; setting it too low also keeps brokers busy.
+- The loop lab used the classic protocol. Raising `session.timeout.ms` doesn't help because this is the progress check, not the heartbeat.
+- Lag didn't drop and every side effect repeated.
+- Nothing ever stops the process.
+- Ways to handle long tasks (pausing partitions, async processing, splitting the pipeline): [partition counts, lag and long-running tasks](/en/posts/kafka-so-partition-lag-va-tac-vu-dai).
+::::
+
 ## 7. Poison pills at the client level
 
-**Key idea:** a poison pill is a record the consumer can never process. Without a way to skip it, the consumer stays stuck at that offset forever, and the whole partition stalls.
+**Key idea:** a record that can never be processed; without a way to skip it, the whole partition stalls at that offset.
 
-Two kinds:
-
-- **Deserialization errors**: the bytes aren't in the expected format. With the plain client, `poll()` throws `RecordDeserializationException` (with `topicPartition()` and `offset()`), and **the next poll throws the same error again**, because the read position doesn't move.
-- **Processing errors**: deserialization works, but business logic throws (bad data, a broken constraint).
-
-Lab: a topic with 3 records, where the record at offset 1 is 5 junk bytes instead of a 4-byte integer. The consumer read offset 0, then three polls in a row threw `RecordDeserializationException at lv-poison-0 offset 1`. After `seek(partition, 2)` it carried on with offset 2.
+Deserialization error: `poll()` throws `RecordDeserializationException` (with `topicPartition()`, `offset()`) and the next poll throws it again. Processing error: deserialization works but business logic throws.
 
 ```java
 try {
@@ -289,13 +330,24 @@ try {
 }
 ```
 
-In Spring Kafka, `ErrorHandlingDeserializer` + `DefaultErrorHandler` + `DeadLetterPublishingRecoverer` do this (see the [long-running tasks post](/en/posts/kafka-so-partition-lag-va-tac-vu-dai)).
+Spring Kafka: `ErrorHandlingDeserializer` + `DefaultErrorHandler` + `DeadLetterPublishingRecoverer` (see the [long-running tasks post](/en/posts/kafka-so-partition-lag-va-tac-vu-dai)).
 
 :::tradeoff[Skip the poison pill or stop the partition]{level=senior}
-- **Skip and send to a DLT**: the partition keeps moving and lag doesn't grow. The cost: the broken record is handled later (or never), and **per-key ordering breaks**: later events for the same key are processed before the broken one.
-- **Stop the partition** (retry forever, page the on-call): absolute ordering, right for ledgers or account state transitions. The cost: one bad record stalls the whole partition.
-- Middle ground: a few retries for transient errors (DB timeouts), straight to the DLT for permanent ones (deserialization, validation); for order-sensitive flows, mark that key "blocked" and route later events for **the same key** to the DLT as well.
+| | Skip, send to a DLT | Stop the partition |
+| --- | --- | --- |
+| Gain | Partition keeps moving, lag doesn't grow | Absolute ordering (ledgers, account state) |
+| Cost | **Breaks per-key ordering**; broken record handled later or never | One bad record stalls the partition |
+
+Middle ground: a few retries for transient errors (DB timeouts), straight to the DLT for permanent ones (deserialization, validation); for ordered flows, block that key and route later events for **the same key** to the DLT too.
 :::
+
+::::deep[Poison pill details]
+- Deserialization errors repeat because the read position doesn't move.
+- Lab: a topic with 3 records, where offset 1 is 5 junk bytes instead of a 4-byte integer. The consumer read offset 0, then three polls in a row threw `RecordDeserializationException at lv-poison-0 offset 1`; after `seek(partition, 2)` it carried on with offset 2.
+- Processing errors usually come from bad data or a broken constraint.
+- Skipping means later events for the same key are processed before the broken one.
+- Stopping the partition means retrying forever and paging the on-call.
+::::
 
 ## Exercises
 
@@ -331,11 +383,13 @@ Pick 30. If throughput isn't enough, don't raise records: process in parallel wi
 
 ## Remember
 
-- Can you explain how the coordinator is chosen and why classic leaves assignment to the client?
-- Can you state the cost of eager rebalancing with numbers: 10 revocations versus 4?
-- Do you know range splits per topic, and when you still need range?
-- Do you know what static membership trades, and what session timeout to pick?
-- Can you tell heartbeats from `max.poll.interval.ms`, and compute a safe `max.poll.records`?
+- [ ] The coordinator is picked by `hash(group.id) % 50`; classic lets the group leader (a client) assign.
+- [ ] Eager rebalancing is costly: 10 revocations versus 4 with cooperative.
+- [ ] Range splits per topic; only needed for co-partitioning.
+- [ ] Static membership: fewer rebalances, slower failure detection; session > p99 restart.
+- [ ] KIP-848: remove `session.timeout.ms`, `heartbeat.interval.ms` from the client.
+- [ ] `max.poll.records × p99 < max.poll.interval.ms`, with 2× margin.
+- [ ] Poison pill: record it, `seek` past, or stop if order matters.
 
 ## Useful phrases for interviews
 

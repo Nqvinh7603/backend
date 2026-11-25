@@ -11,20 +11,20 @@ tags: [nested-loop-join, hash-join, merge-join, table-partitioning, partition-pr
 
 > Cụm bài **Tối ưu truy vấn**: [1. SQL chạy thế nào và đọc execution plan](/posts/sql-chay-the-nao-va-execution-plan) · [2. Lab index PostgreSQL trên dataset hãng bay](/posts/explain-analyze-postgres-thuc-hanh) · **3. Thuật toán JOIN và partition**
 
-Bạn viết `JOIN`, database tự chọn **cách** ghép hai bảng: cùng câu `bookings JOIN tickets`, nested loop mất 3,7 giây còn hash join 0,7 giây. Đọc xong, bạn nhận ra ba thuật toán join trong plan, tránh bẫy khi viết join, và biết khi nào nên partition (chia bảng lớn thành nhiều mảnh) thay vì shard.
+Bạn viết `JOIN`, database tự chọn **cách** ghép hai bảng: cùng câu `bookings JOIN tickets`, nested loop mất 3,7 giây còn hash join 0,7 giây. Bài này giúp bạn đọc ba thuật toán join trong plan, tránh bẫy khi viết join, và biết khi nào partition (chia bảng lớn thành nhiều mảnh) thay vì shard. Plan bên dưới là output thật của PostgreSQL 16 và MySQL 8.4 trên dataset của [bài 2](/posts/explain-analyze-postgres-thuc-hanh) (2,1 triệu `bookings`, 3,1 triệu `tickets`).
 
-Nên đọc trước: cú pháp JOIN ở [ERD, JOIN, GROUP BY](/posts/database-erd-join-group-by), index ở [Index, EXPLAIN, N+1 và phân trang](/posts/database-phan-3), cách đọc plan ở [bài 1](/posts/sql-chay-the-nao-va-execution-plan). Các plan PostgreSQL 16 và MySQL 8.4 dưới đây là output thật mình chạy trên dataset của [bài 2](/posts/explain-analyze-postgres-thuc-hanh) (2,1 triệu `bookings`, 3,1 triệu `tickets`).
+Nên đọc trước: [ERD, JOIN, GROUP BY](/posts/database-erd-join-group-by) · [Index, EXPLAIN, N+1 và phân trang](/posts/database-phan-3) · [bài 1](/posts/sql-chay-the-nao-va-execution-plan).
 
 :::summary
-- Nested loop: với mỗi dòng ngoài, tra bảng trong. **Cần index** trên cột join của bảng trong; trả dòng đầu ngay, hợp `LIMIT`.
-- Hash join: build hash table từ input nhỏ, probe bằng input lớn. **Không cần index nhưng cần bộ nhớ**; thiếu thì tràn đĩa (`Batches > 1`).
-- Merge join: đi song song hai input đã sắp xếp. PostgreSQL dùng thường xuyên, **MySQL không có**.
+- Nested loop: mỗi dòng ngoài tra bảng trong; **cần index** ở bảng trong, hợp `LIMIT`.
+- Hash join: build từ input nhỏ, probe bằng input lớn; **cần bộ nhớ**, thiếu thì tràn đĩa (`Batches > 1`).
+- Merge join: đi song song hai input đã sắp xếp; PostgreSQL dùng thường, **MySQL không có**.
 - Điều kiện trên bảng bên phải đặt ở `WHERE` biến `LEFT JOIN` thành `INNER JOIN`.
-- Partition chia bảng trong **một** server (đọc ít hơn, xoá dữ liệu cũ rẻ); shard chia qua **nhiều** server (tăng khả năng ghi).
-- Bẫy số 1 của partition: PK/unique phải chứa partition key, và truy vấn không lọc theo key phải đọc mọi partition.
-- Bảng quá lớn: leo từng bậc query → index → archive → cache → replica → partition/shard → database khác.
+- Partition chia bảng trong **một** server; shard chia qua **nhiều** server để tăng khả năng ghi.
+- Bẫy partition: PK/unique phải chứa partition key; truy vấn thiếu key đọc mọi partition.
+- Bảng quá lớn: leo từng bậc, từ viết lại query tới đổi database.
 
-**Hình dung:** nested loop là tra từ điển cho từng từ; hash join là chép danh sách nhỏ lên bảng rồi dò danh sách lớn một lượt; merge join là hai người cầm hai danh sách đã xếp theo ABC cùng dò xuống.
+**Hình dung:** nested loop tra từ điển từng từ; hash join chép danh sách nhỏ lên bảng rồi dò danh sách lớn; merge join là hai người cùng dò hai danh sách xếp ABC.
 :::
 
 ::::sheet
@@ -100,7 +100,7 @@ flowchart TD
 
 ## 1. Nested loop join
 
-**Ý chính:** với mỗi dòng của bảng ngoài (outer), tìm dòng khớp ở bảng trong (inner). Chi phí ≈ số dòng outer × chi phí một lần tìm ở inner, nên inner phải có index trên cột join.
+**Ý chính:** mỗi dòng outer tìm dòng khớp ở inner; chi phí ≈ số dòng outer × một lần tìm, nên inner phải có index trên cột join.
 
 ```text
 for each row b in bookings where <điều kiện của b>:          -- outer
@@ -108,9 +108,7 @@ for each row b in bookings where <điều kiện của b>:          -- outer
         emit (b, t)
 ```
 
-- Có index: mỗi lần tìm chỉ vài page. Không có: mỗi dòng outer là một lần quét cả inner.
-- Chạy được với mọi điều kiện join (`<`, `BETWEEN`, `LIKE`).
-- Trả dòng đầu gần như ngay, rất hợp với `LIMIT`.
+Không có index thì mỗi dòng outer quét cả inner. Chạy với mọi điều kiện join (`<`, `BETWEEN`, `LIKE`), trả dòng đầu gần như ngay.
 
 Ép PostgreSQL dùng nested loop cho 132.789 booking có `total_amount >= 500000`:
 
@@ -122,12 +120,11 @@ Nested Loop  (actual time=1.378..428.104 rows=196171 loops=1)
         Index Cond: (book_ref = b.book_ref)
 ```
 
-Mỗi lookup chỉ 0,002 ms, nhưng nhân với `loops=132789` thành khoảng 270 ms. Biến thể block nested loop của MySQL trước 8.0.20 nay đã được thay bằng hash join (mục 2).
-
+Mỗi lookup 0,002 ms, nhân `loops=132789` thành khoảng 270 ms.
 
 ## 2. Hash join
 
-**Ý chính:** pha **build** đọc input nhỏ hơn vào hash table theo khoá join; pha **probe** đọc input lớn từng dòng và tra bảng. Chi phí ≈ O(n + m), không cần index, nhưng cần bộ nhớ.
+**Ý chính:** **build** hash table từ input nhỏ, **probe** bằng input lớn: O(n + m), không cần index nhưng cần bộ nhớ.
 
 ```mermaid
 flowchart LR
@@ -142,7 +139,7 @@ flowchart LR
   L -->|không| X["Bỏ"]
 ```
 
-Giới hạn: chỉ dùng cho điều kiện bằng (PostgreSQL), và phải build xong mới trả được dòng đầu.
+Chỉ dùng cho điều kiện bằng (PostgreSQL), và phải build xong mới trả được dòng đầu.
 
 ```text
 Hash Join  (actual time=148.566..728.749 rows=196171 loops=1)
@@ -154,15 +151,15 @@ Hash Join  (actual time=148.566..728.749 rows=196171 loops=1)
               Filter: (total_amount >= '500000'::numeric)
 ```
 
-Node `Hash` là pha build: 7 MB, `Batches: 1` nghĩa là vừa bộ nhớ. Hạ `work_mem` (bộ nhớ PostgreSQL cho mỗi bước sort/hash) xuống 1 MB thì thành `Batches: 4  Memory Usage: 1772kB` kèm `temp written=327`: đã tràn ra đĩa.
+Node `Hash` (pha build) dùng 7 MB, `Batches: 1` là vừa bộ nhớ. Hạ `work_mem` xuống 1 MB thì thành `Batches: 4  Memory Usage: 1772kB` kèm `temp written=327`: đã tràn đĩa.
 
-:::pitfall[Hash join không cần index nhưng cần bộ nhớ, và work_mem tính cho từng node]{level=senior}
-Nested loop **cần** index trên cột join của inner; hash join không dùng index để ghép, index chỉ giúp khi lọc input. Thứ hash join cần là bộ nhớ: vượt `work_mem` hay `join_buffer_size` (MySQL) thì tràn đĩa (`Batches > 1`, `temp read/written`).
-
-`work_mem` là giới hạn **cho mỗi node** Sort/Hash của mỗi query (hash còn nhân `hash_mem_multiplier`, mặc định 2 từ PostgreSQL 15). 200 connection × 3 node × 256 MB có thể làm server hết RAM, nên chỉ tăng cho riêng job báo cáo: `SET LOCAL work_mem = '256MB'`.
+:::pitfall[work_mem tính cho từng node]{level=senior}
+`work_mem` là giới hạn **cho mỗi node** Sort/Hash của mỗi query: 200 connection × 3 node × 256 MB có thể làm server hết RAM. Chỉ tăng cho job báo cáo: `SET LOCAL work_mem = '256MB'`.
 :::
 
 ::::deep[Tràn đĩa (Grace hash join), lọc sớm, block nested loop cũ và benchmark của MySQL]
+**Index và bộ nhớ.** Hash join không dùng index để ghép; index chỉ giúp khi lọc input. Vượt `work_mem` (bộ nhớ PostgreSQL cho mỗi bước sort/hash) hay `join_buffer_size` (MySQL) thì tràn đĩa (`Batches > 1`, `temp read/written`). Node hash còn nhân `hash_mem_multiplier`, mặc định 2 từ PostgreSQL 15.
+
 **Block nested loop (BNL).** Khi inner không có index, MySQL trước 8.0.20 gom các dòng outer vào **join buffer** (`join_buffer_size`) rồi quét inner một lần cho mỗi buffer đầy, so sánh trong bộ nhớ. Nếu `t1 JOIN t2` ra 10 dòng, nested loop thường quét `t3` 10 lần; join buffer chứa đủ 10 dòng thì chỉ quét một lần.
 
 Từ **MySQL 8.0.20, BNL được thay hoàn toàn bằng hash join**. Thấy `Using join buffer (Block Nested Loop)` nghĩa là MySQL bản cũ.
@@ -176,9 +173,9 @@ Từ **MySQL 8.0.20, BNL được thay hoàn toàn bằng hash join**. Thấy `U
 
 ## 3. Merge join
 
-**Ý chính:** sắp xếp hai input theo khoá join rồi đi song song bằng hai con trỏ. Nếu hai input đã có thứ tự sẵn từ index thì không cần sort, và PostgreSQL chọn nó khi `ORDER BY` trùng khoá join.
+**Ý chính:** hai con trỏ đi song song trên hai input đã sắp theo khoá join; thứ tự có sẵn từ index thì khỏi sort.
 
-Hai con trỏ: bên nào khoá nhỏ hơn thì tiến bên đó, bằng nhau thì trả dòng ghép.
+Bên nào khoá nhỏ hơn thì tiến bên đó, bằng nhau thì trả dòng ghép. PostgreSQL chọn nó khi `ORDER BY` trùng khoá join:
 
 ```sql
 SELECT b.book_ref, t.ticket_no
@@ -194,31 +191,40 @@ Limit  (actual time=0.014..61.773 rows=100000 loops=1)
         ->  Index Scan using tickets_book_ref_idx on tickets t  (actual time=0.008..20.103 rows=100000 loops=1)
 ```
 
-Không Sort, không hash table, dừng sau 100.000 dòng. Bỏ `ORDER BY ... LIMIT` (đếm toàn bộ) thì planner quay về hash join.
+Không Sort, không hash table, dừng sau 100.000 dòng; bỏ `ORDER BY ... LIMIT` thì quay về hash join.
 
 :::pitfall[MySQL không có merge join; PostgreSQL thì dùng thường xuyên]{level=mid}
-"Merge join tốn sort nên hiếm khi được dùng" chỉ đúng với MySQL, vì MySQL **không có** sort-merge join: chỉ có nested loop (kèm biến thể như batched key access) và hash join từ 8.0.18. PostgreSQL, SQL Server, Oracle chọn merge join khá thường: input đã sắp xếp theo index, kết quả cần `ORDER BY` khoá join, hoặc hai input quá lớn cho hash table. Xem plan trước khi mang nhận xét từ database này sang database khác.
+MySQL chỉ có nested loop và hash join (từ 8.0.18). Xem plan trước khi mang nhận xét sang database khác.
 :::
+
+::::deep[Khi nào các database khác chọn merge join]
+- MySQL không có sort-merge join; ngoài nested loop thường còn biến thể như batched key access.
+- PostgreSQL, SQL Server, Oracle chọn merge join khá thường: input đã sắp xếp theo index, kết quả cần `ORDER BY` khoá join, hoặc hai input quá lớn cho hash table.
+- Đếm toàn bộ (bỏ `LIMIT`) thì không còn lợi thế dừng sớm, nên hash join thắng.
+::::
 
 ## 4. So sánh và mô phỏng bằng Java
 
-**Ý chính:** không thuật toán nào luôn thắng. Join toàn bộ hai bảng lớn thì hash join nhanh hơn hẳn; lọc còn ít dòng thì gần như hoà.
+**Ý chính:** join toàn bộ hai bảng lớn thì hash join nhanh hẳn; lọc còn ít dòng thì gần như hoà.
 
-Đo bằng `\timing` trên PostgreSQL (cache nóng, không song song):
-
-| Truy vấn | Hash join | Nested loop + index |
+| Truy vấn (`\timing`, cache nóng, không song song) | Hash join | Nested loop + index |
 | --- | --- | --- |
 | 6% booking (`total_amount >= 500000`), ~196.000 dòng kết quả | 300–390 ms | ~395 ms |
 | Toàn bộ 2,1 triệu booking × 3,1 triệu vé | **685 ms** | **3.750 ms** |
 
 :::tradeoff[Nested loop, hash join hay merge join]{level=senior}
-- **Nested loop**: outer ít dòng, inner có index; trả dòng đầu ngay (hợp `LIMIT`, API phân trang); mọi điều kiện join. Thảm hoạ khi outer lớn hơn ước lượng hoặc inner thiếu index.
-- **Hash join**: join phần lớn hai bảng lớn với điều kiện bằng, không có index phù hợp (báo cáo, ETL). Cần bộ nhớ, build xong mới trả dòng.
-- **Merge join** (PostgreSQL): hai phía đã có thứ tự theo khoá hoặc cần `ORDER BY` khoá join; ít tốn bộ nhớ. Phải sort hai input lớn thì thường thua hash join.
-- Khi plan tệ, nghi ước lượng số dòng sai trước khi nghi thuật toán.
+| | Hợp khi | Hỏng khi |
+| --- | --- | --- |
+| Nested loop | Outer ít dòng, inner có index, `LIMIT` | Outer lớn hơn ước lượng, inner thiếu index |
+| Hash join | Join phần lớn hai bảng lớn, điều kiện bằng | Thiếu bộ nhớ |
+| Merge join (PostgreSQL) | Đã có thứ tự theo khoá, cần `ORDER BY` khoá join | Phải sort hai input lớn |
+
+Plan tệ thì nghi ước lượng số dòng sai trước khi nghi thuật toán.
 :::
 
 ::::deep[Mô phỏng trong bộ nhớ bằng Java 21]
+**Chi tiết lựa chọn.** Nested loop trả dòng đầu ngay (hợp API phân trang) và chạy với mọi điều kiện join. Hash join hợp khi không có index phù hợp (báo cáo, ETL), nhưng build xong mới trả dòng. Merge join ít tốn bộ nhớ; phải sort hai input lớn thì thường thua hash join.
+
 Mô phỏng 200.000 person, 2.000 country cho thấy độ phức tạp. Nested loop không index là hai vòng `for` lồng nhau, O(n × m); index nested loop thay vòng trong bằng `TreeMap.get`, O(n log m). Merge join là hai con trỏ đi trên hai danh sách đã sắp xếp như mục 3 (bản đầy đủ có xử lý khoá trùng ở cả hai phía). Hash join:
 
 ```java
@@ -249,9 +255,9 @@ Trong database, chênh lệch ít hơn vì chi phí chính là đọc page (xem 
 
 ## 5. Viết JOIN cho đúng và nhanh
 
-**Ý chính:** optimizer tự sắp thứ tự bảng, nên việc của bạn là index cột trong `ON` và đặt điều kiện đúng chỗ (`ON` hay `WHERE`) với `LEFT JOIN`.
+**Ý chính:** optimizer tự sắp thứ tự bảng; bạn index cột trong `ON` và đặt điều kiện `LEFT JOIN` đúng chỗ.
 
-**ON và WHERE.** Với `INNER JOIN`, hai chỗ cho cùng kết quả. Với `LEFT JOIN` thì khác hẳn:
+**ON và WHERE.** Với `INNER JOIN`, hai chỗ cho cùng kết quả; với `LEFT JOIN` thì khác hẳn:
 
 ```sql
 -- customers: An, Binh, Chi. orders: An có 1 PAID + 1 CANCELLED, Binh có 1 CANCELLED.
@@ -265,13 +271,15 @@ WHERE o.status = 'PAID';
 -- An | 10                                  → chỉ còn khách có đơn PAID
 ```
 
-Dấu hiệu trong plan PostgreSQL: câu thứ hai ra `Hash Join` thường, không phải `Hash Left Join`, vì planner thấy `WHERE` loại mọi dòng NULL nên tự hạ xuống `INNER JOIN`.
+Plan PostgreSQL của câu thứ hai ra `Hash Join`, không phải `Hash Left Join`: planner đã hạ nó xuống `INNER JOIN`.
 
 :::pitfall[Điều kiện trên bảng bên phải đặt ở WHERE biến LEFT JOIN thành INNER JOIN]{level=mid}
-Khách không có đơn PAID có `o.status` là NULL, mà `NULL = 'PAID'` không đúng, nên dòng của họ bị loại. Lỗi hay gặp khi ai đó thêm bộ lọc trạng thái vào báo cáo "mọi khách hàng và doanh thu". Điều kiện trên bảng bên phải phải nằm trong `ON`; chỉ đặt ở `WHERE` khi thật sự muốn lọc (như `WHERE o.id IS NULL` để tìm khách chưa có đơn).
+Khách không có đơn PAID có `o.status` NULL, mà `NULL = 'PAID'` không đúng nên bị loại. Chỉ đặt ở `WHERE` khi thật sự muốn lọc, như `WHERE o.id IS NULL` để tìm khách chưa có đơn.
 :::
 
 ::::deep[Thứ tự join, hint và cách lọc theo bảng khác]
+**Lỗi hay gặp.** Bẫy `LEFT JOIN` + `WHERE` thường xuất hiện khi ai đó thêm bộ lọc trạng thái vào báo cáo "mọi khách hàng và doanh thu". Planner thấy `WHERE` loại mọi dòng NULL nên mới hạ join xuống.
+
 **Thứ tự join.** PostgreSQL thử mọi thứ tự đến `join_collapse_limit` = 8 bảng; từ 12 bảng chuyển sang GEQO (thuật toán tìm kiếm gần đúng) và có thể chọn kém. Lời khuyên "bảng lớn join bảng nhỏ" khá mơ hồ: planner tự chọn phía build/outer theo số dòng **sau khi lọc**. Hint (MySQL `/*+ JOIN_ORDER(...) */`, PostgreSQL `pg_hint_plan`) chỉ là phương án cuối.
 
 :::tradeoff[JOIN, IN/EXISTS hay JOIN + DISTINCT để lọc theo bảng khác]{level=mid}
@@ -284,9 +292,11 @@ Khách không có đơn PAID có `o.status` là NULL, mà `NULL = 'PAID'` không
 
 ## 6. Case study: join decomposition
 
-**Ý chính:** join decomposition là tách một câu JOIN thành nhiều câu một bảng rồi ghép ở ứng dụng. Đổi một round-trip và snapshot nhất quán lấy cache theo entity và khả năng tách service; chỉ đáng làm khi ranh giới service hoặc cache buộc phải vậy.
+**Ý chính:** tách JOIN thành nhiều câu một bảng, ghép ở ứng dụng; chỉ đáng khi ranh giới service hoặc cache buộc vậy.
 
 ::::deep[Case study tag/post: các câu tách và cái giá so với một câu JOIN]
+Join decomposition đổi một round-trip và snapshot nhất quán lấy cache theo entity và khả năng tách service.
+
 **Bối cảnh.** Trang "bài viết theo tag" chạy `tag JOIN tag_post JOIN post WHERE tag.name = 'mysql'`; `post` sắp có database riêng và được đọc rất nhiều. Phương án tách:
 
 ```sql
@@ -304,18 +314,19 @@ SELECT * FROM post WHERE id = ANY(:ids);                    -- MySQL: WHERE id I
 
 ## 7. Partition bảng
 
-**Ý chính:** partitioning chia dữ liệu một bảng thành nhiều mảnh vật lý nhưng vẫn truy vấn như một bảng. Nó giúp đọc ít hơn và xoá dữ liệu cũ rẻ, nhưng chỉ khi truy vấn lọc theo partition key.
+**Ý chính:** chia thành nhiều mảnh vật lý nhưng truy vấn như một bảng; chỉ có lợi khi truy vấn lọc theo partition key.
 
-**Vertical** là tách cột (đưa `description` dài, ít đọc sang bảng phụ); **horizontal** là tách dòng theo một **partition key**, ví dụ `bookings` theo tháng của `book_date`. Bài này nói về kiểu thứ hai. **Pruning** là planner bỏ qua các partition không thể chứa dòng cần tìm.
+Ở đây là tách dòng theo **partition key** (ví dụ `bookings` theo tháng của `book_date`); **pruning** là planner bỏ qua partition không thể chứa dòng cần tìm.
+
+**Partition hay shard:**
 
 | | Partitioning | Sharding |
 | --- | --- | --- |
 | Phạm vi | Các mảnh trong **một** server | Các mảnh trên **nhiều** server |
-| Ứng dụng | Không cần biết | Phải biết (hoặc qua middleware như Vitess, Citus) |
-| Mục đích chính | Đọc ít hơn (pruning), xoá dữ liệu cũ rẻ, bảo trì từng mảnh | Chia tải ghi và dung lượng vượt một máy |
+| Mục đích | Đọc ít hơn (pruning), xoá dữ liệu cũ rẻ | Chia tải ghi và dung lượng vượt một máy |
 | Khi server chết | Mất tất cả partition | Chỉ mất shard trên server đó |
 
-Thử nghiệm trên PostgreSQL với `bookings_p` partition theo tháng (15 partition):
+Thử trên PostgreSQL với `bookings_p` partition theo tháng (15 partition):
 
 ```sql
 CREATE TABLE bookings_p (
@@ -336,23 +347,35 @@ CREATE INDEX ON bookings_p (book_date);        -- tự tạo trên mọi partiti
 | Bỏ dữ liệu tháng 7/2016 (64.981 dòng) | `DELETE` 316 ms, sinh WAL và dead tuple | `DETACH PARTITION` 2 ms |
 
 :::pitfall[Trên bảng partition, PRIMARY KEY và UNIQUE phải chứa partition key]{level=senior}
-Unique chỉ được kiểm tra **trong từng partition**, nên `PRIMARY KEY (book_ref)` báo lỗi *must include all partitioning columns*. PK thành `(book_ref, book_date)`, và `book_ref` **không còn được đảm bảo** duy nhất toàn bảng: hai booking cùng mã khác tháng vẫn insert được.
-
-Cách xử lý: partition key là một phần của khoá tự nhiên, id duy nhất toàn cục (sequence, UUIDv7), hoặc một bảng phụ nhỏ giữ unique toàn cục. Foreign key trỏ tới bảng partition phải trỏ cả `(book_ref, book_date)`; MySQL còn không hỗ trợ foreign key trên bảng InnoDB partition.
+Unique chỉ kiểm tra **trong từng partition**: `PRIMARY KEY (book_ref)` báo lỗi *must include all partitioning columns*. PK thành `(book_ref, book_date)`, và `book_ref` **không còn được đảm bảo** duy nhất toàn bảng.
 :::
 
 :::pitfall[Truy vấn không lọc theo partition key phải đọc mọi partition]{level=mid}
-Pruning chỉ xảy ra khi `WHERE` có điều kiện trên partition key mà planner (hoặc executor, với tham số lúc chạy) dùng được. Tra theo `book_ref` tạo 15 Index Scan; 500 partition là 500 lần đi index, cộng planning time tăng theo số partition. Bọc key trong hàm (`WHERE date(book_date) = ...`) cũng mất pruning. Trước khi partition, liệt kê truy vấn chính: phần lớn thiếu key thì đừng partition.
+Tra theo `book_ref` tạo 15 Index Scan; bọc key trong hàm (`WHERE date(book_date) = ...`) cũng mất pruning. Phần lớn truy vấn chính thiếu key thì đừng partition.
 :::
 
-**Chọn partition key** theo **phân bố** (partition xấp xỉ đều, không có partition "nóng") và **cách truy cập** (truy vấn chính có lọc theo key không):
+**Chọn partition key**: partition xấp xỉ đều (không partition "nóng") và truy vấn chính lọc theo key.
 
-- RANGE theo thời gian cho dữ liệu có vòng đời. Cùng ý tưởng ở NoSQL: partition key ghép `(channel_id, bucket)` với bucket là một cửa sổ thời gian, để partition của kênh bận không phình mãi, xem [Thiết kế hệ thống chat kiểu Discord](/posts/thiet-ke-he-thong-chat-discord).
-- LIST theo tenant khi truy vấn luôn trong một tenant.
-- HASH để chia đều khi không có range tự nhiên.
+| Kiểu | Dùng khi |
+| --- | --- |
+| RANGE theo thời gian | Dữ liệu có vòng đời |
+| LIST theo tenant | Truy vấn luôn trong một tenant |
+| HASH | Cần chia đều, không có range tự nhiên |
 
-::::deep[Giới hạn của MySQL partitioning, và Redis Cluster như một ví dụ sharding]
-MySQL partitioning có RANGE, LIST, HASH, KEY và RANGE/LIST COLUMNS. Giới hạn:
+**Partition trước**; chỉ shard khi một node (kể cả có read replica) không chịu nổi tải ghi hoặc dung lượng.
+
+::::deep[Ràng buộc partition, MySQL partitioning và Redis Cluster]
+**Partition hay shard.** Partition: ứng dụng không cần biết, transaction và join bình thường, nhưng **không** tăng khả năng ghi, RAM hay dung lượng vượt một máy. Shard: ứng dụng phải biết (hoặc qua middleware như Vitess, Citus), lỗi chỉ ảnh hưởng một phần; cái giá là transaction/join qua shard rất đắt hoặc không có, chọn sai shard key gần như làm lại, rebalance phức tạp. Partition còn cho bảo trì từng mảnh.
+
+**Vertical partition** là tách cột (đưa `description` dài, ít đọc sang bảng phụ); bài này chỉ nói về horizontal.
+
+**Unique toàn cục.** Với PK `(book_ref, book_date)`, hai booking cùng mã khác tháng vẫn insert được. Cách xử lý: partition key là một phần của khoá tự nhiên, id duy nhất toàn cục (sequence, UUIDv7), hoặc một bảng phụ nhỏ giữ unique toàn cục. Foreign key trỏ tới bảng partition phải trỏ cả `(book_ref, book_date)`; MySQL còn không hỗ trợ foreign key trên bảng InnoDB partition.
+
+**Pruning.** Chỉ xảy ra khi `WHERE` có điều kiện trên partition key mà planner (hoặc executor, với tham số lúc chạy) dùng được. 500 partition là 500 lần đi index, cộng planning time tăng theo số partition. Trước khi partition, liệt kê truy vấn chính.
+
+**NoSQL.** Cùng ý tưởng RANGE theo thời gian: partition key ghép `(channel_id, bucket)` với bucket là một cửa sổ thời gian, để partition của kênh bận không phình mãi, xem [Thiết kế hệ thống chat kiểu Discord](/posts/thiet-ke-he-thong-chat-discord).
+
+**MySQL partitioning** có RANGE, LIST, HASH, KEY và RANGE/LIST COLUMNS. Giới hạn:
 
 - Tối đa **8.192** partition mỗi bảng từ 5.6.7 (con số 1.024 hay được nhắc là của bản cũ).
 - PK/unique phải chứa mọi cột của biểu thức partition: `PRIMARY KEY (id)` với `PARTITION BY RANGE (YEAR(created_at))` gặp lỗi 1503.
@@ -361,20 +384,29 @@ MySQL partitioning có RANGE, LIST, HASH, KEY và RANGE/LIST COLUMNS. Giới h�
 Vì vậy nhiều đội chỉ dùng nó cho bảng log/event theo thời gian để drop dữ liệu cũ.
 
 Redis Cluster là ví dụ sharding thu nhỏ dễ quan sát: key băm vào 16.384 hash slot chia cho các master, client được chuyển hướng bằng `MOVED`/`ASK`, và lệnh nhiều key chỉ chạy khi các key cùng slot (hash tag); xem [Redis: persistence, replication, Sentinel và Cluster](/posts/redis-persistence-replication-cluster).
-::::
-
-:::tradeoff[Partition hay shard]{level=senior}
-- **Partition**: một server, ứng dụng không đổi, transaction và join bình thường. **Không** tăng khả năng ghi, RAM hay dung lượng vượt một máy; server chết thì mất tất cả.
-- **Shard**: chia tải ghi và dữ liệu qua nhiều máy, lỗi chỉ ảnh hưởng một phần. Cái giá: transaction/join qua shard rất đắt hoặc không có, chọn sai shard key gần như làm lại, rebalance phức tạp.
-- Partition trước; chỉ shard khi một node (kể cả có read replica) không chịu nổi tải ghi hoặc dung lượng.
-:::
 
 Chọn shard key, bốn case study và resharding không downtime ở [Sharding: chọn shard key và resharding](/posts/sharding-chon-shard-key-va-resharding); khi nào đổi hẳn sang NoSQL, NewSQL hay columnar ở [Chọn database: SQL, NoSQL, NewSQL](/posts/chon-database-sql-nosql-newsql).
+::::
 
 ## 8. Case study: một bảng quá lớn thì làm gì
 
-**Ý chính:** đo trước, rồi leo từng bậc, chỉ lên bậc tiếp khi bậc hiện tại không đủ. Mỗi bậc đắt và khó quay lại hơn bậc trước.
+**Ý chính:** đo trước, chỉ lên bậc tiếp khi bậc hiện tại không đủ; bậc sau đắt và khó quay lại hơn.
 
+| Bậc | Cái giá |
+| --- | --- |
+| 1. Viết lại query | Gần như không có |
+| 2. Index | Chậm ghi, tốn dung lượng |
+| 3. Archive | Thêm job archive |
+| 4. Cache | Invalidation, dữ liệu cũ |
+| 5. Read replica | Replication lag |
+| 6. Partition / shard | Ràng buộc unique; shard mất join/transaction |
+| 7. Database khác | Thêm hệ thống, đồng bộ dữ liệu |
+
+**Ví dụ** (minh hoạ): `bookings` 800 triệu dòng, 600 GB, p95 API "lịch sử đặt chỗ" từ 50 ms lên 900 ms. Thủ phạm là `OFFSET` sâu và thiếu index `(passenger_id, book_date)`: bậc 1–2 đưa p95 về 60 ms.
+
+Phỏng vấn: hỏi số liệu (kích thước, tỉ lệ đọc/ghi, truy vấn chính, dữ liệu nóng) trước, đừng nói ngay "shard".
+
+::::deep[Từng bậc giải quyết gì, và phần còn lại của ví dụ]
 | Bậc | Giải quyết | Cái giá |
 | --- | --- | --- |
 | 1. Viết lại query | Không sargable (điều kiện không dùng được index), `SELECT *`, `OFFSET` sâu, N+1 | Gần như không có |
@@ -385,14 +417,11 @@ Chọn shard key, bốn case study và resharding không downtime ở [Sharding:
 | 6. Partition / shard | Vòng đời dữ liệu, pruning / tải ghi vượt một node | Ràng buộc unique, truy vấn thiếu key; shard mất join/transaction |
 | 7. Database khác | Phân tích trên toàn bộ lịch sử | Thêm hệ thống, đồng bộ dữ liệu (CDC — đọc thay đổi từ log của DB để đẩy sang hệ khác) |
 
-**Ví dụ** (kịch bản minh hoạ): `bookings` 800 triệu dòng, 600 GB, p95 API "lịch sử đặt chỗ" từ 50 ms lên 900 ms, báo cáo đêm chạy quá giờ, có người đề xuất shard. Thủ phạm là `OFFSET` sâu và thiếu index `(passenger_id, book_date)`: bậc 1–2 đưa p95 về 60 ms. 85% dữ liệu cũ hơn 18 tháng chỉ báo cáo đọc: partition theo tháng để detach, báo cáo sang database phân tích. Không cần shard.
-
-:::tradeoff[Leo từng bậc thay vì nhảy thẳng tới sharding]{level=senior}
+- Trong ví dụ, có người đề xuất shard và báo cáo đêm chạy quá giờ. 85% dữ liệu cũ hơn 18 tháng chỉ báo cáo đọc: partition theo tháng để detach, báo cáo sang database phân tích. Không cần shard.
 - Query, index: rẻ, dễ quay lại, giải quyết phần lớn sự cố.
 - Archive, cache: giảm dữ liệu nóng, đổi lại thêm job và invalidation.
 - Replica, partition, shard, database khác: đổi kiến trúc (lag, ràng buộc schema, chi phí vận hành), rất khó quay lại.
-- Phỏng vấn: hỏi số liệu (kích thước, tỉ lệ đọc/ghi, truy vấn chính, dữ liệu nóng) rồi đi theo bậc, đừng nói ngay "shard".
-:::
+::::
 
 ## Bài tập
 
@@ -412,11 +441,12 @@ Xoá theo lô an toàn được bàn kỹ ở [Xoá dữ liệu cũ an toàn](/p
 
 ## Ghi nhớ
 
-- Giải thích được vì sao nested loop cần index còn hash join cần bộ nhớ, và đọc được `Batches: 4`.
-- Biết khi nào PostgreSQL chọn merge join, và vì sao không mang nhận xét đó sang MySQL.
-- Viết đúng `LEFT JOIN` có điều kiện lọc trên bảng bên phải.
-- Kể được hai cái giá của partition và nó khác shard ở đâu.
-- Trả lời "bảng quá lớn thì làm gì" bằng các bậc, bắt đầu từ việc hỏi số liệu.
+- [ ] Nested loop cần index, hash join cần bộ nhớ; đọc được `Batches: 4`.
+- [ ] `work_mem` tính cho từng node; chỉ tăng cho job báo cáo.
+- [ ] PostgreSQL dùng merge join; MySQL không có.
+- [ ] Điều kiện trên bảng bên phải của `LEFT JOIN` nằm ở `ON`.
+- [ ] Partition: PK chứa key, truy vấn phải lọc theo key; shard mới tăng khả năng ghi.
+- [ ] Bảng quá lớn: hỏi số liệu, rồi leo từng bậc.
 
 ## Từ vựng tiếng Anh
 

@@ -1,6 +1,6 @@
 ---
 title: "Kafka trong thực tế (2): dual write, exactly-once và thứ tự message"
-description: "Ba bài toán về tính đúng khi dùng Kafka: dual write giữa database và Kafka (vì sao emit trước hay bọc transaction đều hỏng, transactional outbox với Debezium), exactly-once cho luồng Kafka sang Kafka và luồng ghi ra database, và giữ thứ tự message từ producer tới consumer."
+description: "Dual write giữa database và Kafka (vì sao emit trước hay bọc transaction đều hỏng, transactional outbox với Debezium), exactly-once cho luồng Kafka sang Kafka và luồng ghi ra database, và giữ thứ tự message từ producer tới consumer."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -11,17 +11,17 @@ tags: [kafka, dual-write, transactional-outbox, exactly-once, message-ordering, 
 
 > Cụm bài **Kafka: bài toán và pattern**: [1. Số partition, message lớn, lag và tác vụ chạy lâu](/posts/kafka-so-partition-lag-va-tac-vu-dai) · **2. Dual write, exactly-once và thứ tự message**
 
-Ba câu hỏi "khó nhất" của hệ thống dùng message: ghi DB và gửi event sao cho không lệch, xử lý mỗi message đúng một lần, và giữ đúng thứ tự. Bài này trả lời từng câu bằng cơ chế cụ thể của Kafka và giới hạn của chúng. Phần consumer idempotent và idempotent producer đã có ở [Idempotency phần 2](/posts/idempotency-kafka-va-ipn-thanh-toan); ở đây chỉ nối chúng vào bức tranh chung.
+Ba câu hỏi khó nhất của hệ thống dùng message: ghi DB và gửi event không lệch, xử lý mỗi message đúng một lần, và giữ thứ tự. Bài này trả lời bằng cơ chế cụ thể của Kafka và giới hạn của chúng. Consumer idempotent và idempotent producer có ở [Idempotency phần 2](/posts/idempotency-kafka-va-ipn-thanh-toan).
 
 :::summary
-- Không có transaction nào bao cả database lẫn Kafka. Ghi DB rồi gửi event (hoặc ngược lại) sẽ có lúc lệch.
-- Hai lần ghi đều vào Kafka: dùng Kafka transaction. Một lần vào DB, một lần vào Kafka: dùng transactional outbox (ghi event vào bảng outbox trong cùng transaction, CDC đẩy ra Kafka).
-- Exactly-once của Kafka chỉ phủ luồng Kafka → Kafka. Luồng có side effect (ghi DB) = at-least-once + consumer idempotent.
-- At-least-once cần cả hai đầu: producer `acks=all` + retry + idempotence; consumer commit **sau** khi xử lý, group cố định.
-- Kafka chỉ giữ thứ tự trong một partition. Thứ tự đầu-cuối = cùng key + idempotent producer + xử lý tuần tự trong partition.
-- Bẫy số 1: tin rằng "Kafka có exactly-once" nghĩa là email, lệnh chuyển tiền hay bản ghi DB của bạn cũng chỉ xảy ra một lần.
+- Không transaction nào bao cả DB lẫn Kafka; ghi DB rồi gửi event sẽ có lúc lệch.
+- Hai lần ghi vào Kafka: Kafka transaction. DB + Kafka: transactional outbox với CDC.
+- Exactly-once của Kafka chỉ phủ Kafka → Kafka; có side effect thì at-least-once + consumer idempotent.
+- At-least-once: producer `acks=all` + retry + idempotence; consumer commit **sau** khi xử lý.
+- Kafka chỉ giữ thứ tự trong partition: cùng key + idempotent producer + xử lý tuần tự.
+- Bẫy số 1: tưởng "Kafka có exactly-once" thì email, chuyển tiền, ghi DB cũng chỉ một lần.
 
-**Hình dung:** outbox giống phiếu gửi hàng dán ngay vào hoá đơn: thu tiền và lập phiếu xảy ra cùng lúc, còn shipper (CDC) đến lấy phiếu sau. Shipper có thể giao hai lần, nên người nhận phải kiểm mã phiếu.
+**Hình dung:** outbox là phiếu gửi hàng dán vào hoá đơn: thu tiền và lập phiếu cùng lúc, shipper (CDC) lấy sau và có thể giao hai lần.
 :::
 
 ::::sheet
@@ -86,36 +86,44 @@ kafkaTemplate.send("orders", order.id(), event);
 
 ## 1. Dual write: hai kiểu
 
-**Ý chính:** dual write là một quy trình phải ghi vào hai nơi và cần cả hai cùng thành công hoặc cùng không. Ghi hai lần vào Kafka thì Kafka transaction lo được; ghi DB và Kafka thì không có transaction chung.
+**Ý chính:** một quy trình ghi hai nơi, cần cùng thành hoặc cùng bại; DB + Kafka không có transaction chung.
 
-- **Dual write cùng hệ** (united): hai lần ghi đều vào Kafka, ví dụ ghi topic `orders` và `audit`. Kafka thời đầu không có cách rollback lần ghi đã thành công; từ 0.11 có **Kafka transaction**.
-- **Dual write khác hệ** (separate): lưu trạng thái vào DB rồi phát event sang hệ khác (Kafka, email service…). Hai hệ không liên kết nên không thể có transaction chung. Đây là trường hợp phổ biến.
+| Kiểu | Ví dụ | Cách lo |
+| --- | --- | --- |
+| Cùng hệ (united) | Ghi topic `orders` và `audit` | **Kafka transaction** (từ 0.11) |
+| Khác hệ (separate) | Lưu DB rồi phát event sang Kafka, email service… | Không có transaction chung; phổ biến nhất |
 
-Ví dụ thanh toán hoá đơn: trừ số dư trong DB, rồi phát event `BillPaid`. Nếu service chết giữa hai bước, số dư đã trừ mà event không bao giờ đi: hoá đơn không được gạch nợ. Lỗi hiếm, nhưng hậu quả nặng và rất khó phát hiện, khó sửa.
+Ví dụ: trừ số dư trong DB rồi phát `BillPaid`. Service chết giữa hai bước thì tiền đã trừ mà hoá đơn không được gạch nợ.
+
+::::deep[Vì sao dual write đáng sợ]
+- Kafka thời đầu không có cách rollback lần ghi đã thành công.
+- Hai hệ khác nhau không liên kết nên không thể có transaction chung.
+- Lỗi hiếm, nhưng hậu quả nặng và rất khó phát hiện, khó sửa.
+::::
 
 ## 2. Hai cách sửa sai
 
-**Ý chính:** đảo thứ tự hay bọc trong transaction DB đều chỉ dời chỗ hỏng sang chỗ khác.
+**Ý chính:** đảo thứ tự hay bọc trong transaction DB chỉ dời chỗ hỏng.
 
-- **Emit trước, lưu sau**: chết giữa hai bước thì event đã đi mà trạng thái không đổi. Bên nhận gạch nợ một hoá đơn chưa trả.
-- **Bọc trong transaction DB** (`BEGIN`, lưu, emit, `COMMIT`): emit thành công nhưng `COMMIT` lỗi thì DB rollback còn event đã đi. Thêm nữa, transaction DB bị giữ mở trong lúc chờ Kafka.
+| Cách | Hỏng khi |
+| --- | --- |
+| Emit trước, lưu sau | Chết giữa hai bước: event đã đi, trạng thái không đổi (gạch nợ hoá đơn chưa trả) |
+| `BEGIN`, lưu, emit, `COMMIT` | Emit xong mà `COMMIT` lỗi: DB rollback, event đã đi; transaction còn bị giữ mở khi chờ Kafka |
 
 :::pitfall[`@Transactional` quanh `kafkaTemplate.send()` không làm hai lần ghi nguyên tử]{level=mid}
-Trong Spring, đặt `send()` trong method `@Transactional` của JPA chỉ làm event được gửi **trong lúc** transaction DB còn mở. Commit DB lỗi sau đó thì event vẫn đã nằm trong Kafka. Dùng `@TransactionalEventListener(phase = AFTER_COMMIT)` để gửi sau commit thì chiều ngược lại hỏng: commit xong, service chết trước khi gửi, event mất. Cả hai vẫn là dual write.
+`send()` trong method `@Transactional` chỉ gửi event **trong lúc** transaction còn mở; commit lỗi thì event vẫn nằm trong Kafka. `@TransactionalEventListener(phase = AFTER_COMMIT)` hỏng chiều ngược lại: chết trước khi gửi là mất event.
 :::
 
 ## 3. Bốn lối ra và transactional outbox
 
-**Ý chính:** có bốn pattern; outbox là lựa chọn thẳng thắn và hiệu quả nhất cho trường hợp DB + Kafka.
-
-Outbox chỉ giữ DB và Kafka của **một** service khớp nhau; nhiều service cùng phải đổi dữ liệu thì cần saga, xem [distributed transaction: 2PC, saga, outbox](/posts/distributed-transaction-saga-2pc-outbox).
+**Ý chính:** outbox là lựa chọn thẳng thắn nhất cho DB + Kafka; nhiều service cùng đổi dữ liệu thì cần saga ([distributed transaction: 2PC, saga, outbox](/posts/distributed-transaction-saga-2pc-outbox)).
 
 | Pattern | Ý tưởng | Đánh giá |
 | --- | --- | --- |
-| Listen to yourself | chỉ gửi event, chính service cũng consume event đó để cập nhật DB | trạng thái cập nhật trễ, đọc ngay sau ghi không thấy; ít khi thực tế |
-| Event sourcing | event là nguồn sự thật, trạng thái dựng lại từ event | mạnh nhưng phức tạp, xử lý lỗi khó, chỉ hợp vài bài toán |
-| CDC trên bảng nghiệp vụ | Debezium đọc WAL của bảng `balance` rồi phát event | đơn giản, nhưng event là "dòng thay đổi", không phải event nghiệp vụ do bạn định nghĩa |
-| Transactional outbox | ghi trạng thái và một dòng vào bảng `outbox` trong **cùng** transaction; CDC đọc bảng outbox và phát event | đơn giản, bạn kiểm soát nội dung event; giá là trễ và at-least-once |
+| Listen to yourself | Chỉ gửi event, service tự consume để cập nhật DB | Đọc ngay sau ghi không thấy |
+| Event sourcing | Event là nguồn sự thật | Mạnh nhưng phức tạp |
+| CDC trên bảng nghiệp vụ | Debezium đọc WAL của bảng `balance` | Event là "dòng thay đổi", không phải event nghiệp vụ |
+| Transactional outbox | Ghi trạng thái + dòng `outbox` trong **cùng** transaction; CDC phát event | Bạn kiểm soát event; giá là trễ và at-least-once |
 
 ```mermaid
 flowchart LR
@@ -124,7 +132,7 @@ flowchart LR
   CDC -->|3 phát event| T[(topic bill-events)]
 ```
 
-Bảng outbox nên đơn giản, và lưu sẵn **bytes đã mã hoá** để connector đẩy thẳng ra Kafka không cần hiểu nội dung:
+Bảng outbox lưu sẵn **bytes đã mã hoá** để connector đẩy thẳng ra Kafka:
 
 ```sql
 CREATE TABLE outbox (
@@ -137,13 +145,15 @@ CREATE TABLE outbox (
 );
 ```
 
-Công cụ: Debezium làm connector, Kafka Connect để chạy nó, Strimzi để quản lý trên Kubernetes.
+| Cái giá của outbox | Chi tiết |
+| --- | --- |
+| Trễ | Thêm bước đọc WAL, thường vài chục đến vài trăm ms |
+| Bảng phình to | Chậm DB nếu không dọn |
+| At-least-once | Connector phát lại sau restart; consumer phải idempotent |
 
-Cái giá của outbox:
-
-- **Trễ**: thêm một bước đọc WAL, thường vài chục đến vài trăm ms.
-- **Bảng outbox phình to** theo thời gian, làm chậm DB nếu không dọn.
-- **At-least-once**: connector có thể phát lại sau khi restart, nên consumer phải idempotent.
+:::tradeoff[Outbox hay CDC trực tiếp trên bảng nghiệp vụ]{level=senior}
+**CDC trực tiếp** không sửa code ghi, hợp đồng bộ sang search hay data warehouse, nhưng event lộ cấu trúc bảng. **Outbox** tốn một bảng, đổi lại event là hợp đồng nghiệp vụ ổn định. Giữa các service, mình chọn outbox.
+:::
 
 ::::deep[Vận hành outbox: thứ tự, dọn bảng, polling relay]
 - **Thứ tự**: Debezium đọc WAL theo thứ tự commit, và dùng cột `key` làm key Kafka, nên event cùng tài khoản vào cùng partition theo đúng thứ tự commit. Hai transaction song song cho cùng tài khoản thì thứ tự là thứ tự commit, cần khoá dòng tài khoản nếu thứ tự nghiệp vụ quan trọng.
@@ -153,13 +163,17 @@ Cái giá của outbox:
 - **MySQL/TiDB**: Debezium đọc binlog của MySQL; TiDB có TiCDC phát thẳng ra Kafka.
 ::::
 
-:::tradeoff[Outbox hay CDC trực tiếp trên bảng nghiệp vụ]{level=senior}
-**CDC trực tiếp** không cần sửa code ghi, hợp để đồng bộ dữ liệu sang search hay data warehouse. Nhưng event lộ cấu trúc bảng: đổi tên cột là phá consumer, và một thao tác nghiệp vụ chạm ba bảng thành ba event rời. **Outbox** tốn một bảng và một dòng code mỗi lần ghi, đổi lại event là hợp đồng nghiệp vụ ổn định, do bạn đặt tên và version. Giữa các service, mình chọn outbox.
-:::
+::::deep[Chi tiết bốn pattern và outbox]
+- Outbox chỉ giữ DB và Kafka của **một** service khớp nhau.
+- Listen to yourself: trạng thái cập nhật trễ; ít khi thực tế. Event sourcing: trạng thái dựng lại từ event, xử lý lỗi khó, chỉ hợp vài bài toán. CDC trên bảng nghiệp vụ: đơn giản.
+- Bảng outbox nên đơn giản; connector không cần hiểu nội dung event.
+- Công cụ: Debezium làm connector, Kafka Connect để chạy nó, Strimzi để quản lý trên Kubernetes.
+- CDC trực tiếp: đổi tên cột là phá consumer, và một thao tác nghiệp vụ chạm ba bảng thành ba event rời. Outbox tốn thêm một dòng code mỗi lần ghi; event do bạn đặt tên và version.
+::::
 
 ## 4. Exactly-once: hai loại luồng
 
-**Ý chính:** trong một pipeline event, mạng chập chờn, consumer chết và retry đều sinh trùng. Exactly-once không đến từ một tham số mà từ việc ghép nhiều cơ chế; và cách ghép phụ thuộc luồng là Kafka → Kafka hay có side effect.
+**Ý chính:** exactly-once không đến từ một tham số mà từ ghép nhiều cơ chế, tuỳ luồng Kafka → Kafka hay có side effect.
 
 ```mermaid
 flowchart LR
@@ -169,10 +183,10 @@ flowchart LR
   S1 -->|side effect| DB[(DB)]
 ```
 
-- **Aggregation flow** (topic A → stage 0 → topic B): đọc từ Kafka, ghi ra Kafka. Kafka transaction lo được: ghi output và commit offset input trong cùng một transaction, consumer phía sau đọc với `isolation.level=read_committed`.
-- **Sink flow** (topic B → stage 1 → DB): có side effect ngoài Kafka. Kafka transaction không phủ được. Đây là trường hợp phổ biến.
-
-Với sink flow, công thức là: **exactly-once = at-least-once (không mất) + consumer idempotent (bỏ trùng)**. Hay gặp cách viết "at-least-once + at-most-once"; cách nói chính xác hơn là không mất ở mọi chặng, và mỗi lần xử lý lặp lại không tạo thêm tác dụng.
+| Luồng | Ví dụ | Cách đạt exactly-once |
+| --- | --- | --- |
+| Aggregation flow | topic A → stage 0 → topic B | Kafka transaction: ghi output + commit offset input cùng transaction; đọc `isolation.level=read_committed` |
+| Sink flow (phổ biến) | topic B → stage 1 → DB | **at-least-once (không mất) + consumer idempotent (bỏ trùng)** |
 
 ::::deep[Kafka transaction cho luồng consume-transform-produce]
 ```java
@@ -198,52 +212,78 @@ while (running) {
 - **Giới hạn**: chỉ phủ ghi vào Kafka và offset. Gọi API, ghi DB, gửi email trong `transform` vẫn có thể lặp lại khi abort và xử lý lại. Kafka Streams bật cái này bằng `processing.guarantee=exactly_once_v2`.
 ::::
 
+::::deep[Vì sao cần ghép nhiều cơ chế]
+- Mạng chập chờn, consumer chết và retry đều sinh trùng trong pipeline event.
+- Sink flow có side effect ngoài Kafka nên Kafka transaction không phủ được.
+- Hay gặp cách viết "at-least-once + at-most-once"; cách nói chính xác hơn là không mất ở mọi chặng, và mỗi lần xử lý lặp lại không tạo thêm tác dụng.
+::::
+
 ### 4.1. Không mất ở producer
 
-**Ý chính:** producer mất message khi gửi lỗi mạng mà không retry, hoặc leader chết trước khi follower kịp chép. Sửa bằng retry, `acks=all` và idempotence.
+**Ý chính:** retry, `acks=all` và idempotence.
 
-- `retries`: hay được khuyên đặt 30. Từ Kafka 2.1 mặc định là `Integer.MAX_VALUE`, và thời gian retry thật sự bị chặn bởi `delivery.timeout.ms` (mặc định 120 giây). Chỉnh cái sau thay vì đếm số lần.
-- `acks=all`: leader chỉ xác nhận khi mọi replica trong ISR đã có record. Đi cùng `min.insync.replicas=2` với RF 3.
-- `enable.idempotence=true` (mặc định từ 3.0): broker bỏ bản trùng do retry và giữ thứ tự trong partition.
+| Cấu hình | Ghi chú |
+| --- | --- |
+| `retries` | Mặc định `Integer.MAX_VALUE` từ Kafka 2.1; chỉnh `delivery.timeout.ms` (120 giây) thay vì đếm lần |
+| `acks=all` | Mọi replica trong ISR đã có record; đi cùng `min.insync.replicas=2` với RF 3 |
+| `enable.idempotence=true` | Mặc định từ 3.0; bỏ bản trùng do retry, giữ thứ tự |
+
+::::deep[Producer mất message khi nào]
+- Producer mất message khi gửi lỗi mạng mà không retry, hoặc leader chết trước khi follower kịp chép.
+- `retries` hay được khuyên đặt 30; thời gian retry thật sự bị chặn bởi `delivery.timeout.ms` (mặc định 120 giây).
+- `acks=all`: leader chỉ xác nhận khi mọi replica trong ISR đã có record.
+- Idempotence giữ thứ tự trong partition.
+::::
 
 ### 4.2. Không mất ở consumer
 
-**Ý chính:** consumer mất message khi commit trước khi xử lý xong, hoặc mỗi lần khởi động dùng group mới. Commit sau khi xử lý, và giữ `group.id` cố định.
+**Ý chính:** commit sau khi xử lý, giữ `group.id` cố định.
 
-Hay gặp lời khuyên bật auto-commit. Điều đó chỉ đúng khi xử lý chạy đồng bộ trong vòng poll: auto-commit chỉ commit offset của batch trước ở lần `poll()` kế tiếp. Nếu bạn giao record cho thread khác rồi poll tiếp, auto-commit sẽ commit record chưa xử lý xong. Spring Kafka mặc định tắt auto-commit và để container commit sau listener (xem [bài cấu hình](/posts/cau-hinh-kafka-theo-muc-tieu)).
+Auto-commit chỉ an toàn khi xử lý đồng bộ trong vòng poll: nó commit offset batch trước ở lần `poll()` kế. Giao record cho thread khác rồi poll tiếp thì commit cả record chưa xong. Spring Kafka mặc định tắt auto-commit (xem [bài cấu hình](/posts/cau-hinh-kafka-theo-muc-tieu)).
+
+::::deep[Consumer mất message khi nào]
+- Consumer mất message khi commit trước khi xử lý xong, hoặc mỗi lần khởi động dùng group mới.
+- Hay gặp lời khuyên bật auto-commit; chỉ đúng với xử lý đồng bộ.
+- Spring Kafka để container commit sau listener.
+::::
 
 ### 4.3. Consumer idempotent
 
-**Ý chính:** at-least-once chắc chắn sinh trùng, nên consumer có side effect phải idempotent: hoặc ghi đè không đổi kết quả, hoặc chặn trùng bằng unique constraint.
+**Ý chính:** at-least-once chắc chắn sinh trùng; consumer có side effect phải idempotent.
 
-- **Ghi đè vô hại**: `UPDATE order SET status = 'PAID'` chạy hai lần vẫn đúng. Cẩn thận với event cũ đến muộn ghi đè event mới; thêm điều kiện version.
-- **Chặn trùng**: mỗi message có id (UUID hoặc id nghiệp vụ). Bảng giao dịch có unique constraint trên `request_id`; insert trùng thì bắt lỗi và bỏ qua, trong cùng transaction với side effect.
-
-Chi tiết (bảng `processed_message`, giữ bao lâu, trùng do producer sinh message mới) ở [Idempotency phần 2](/posts/idempotency-kafka-va-ipn-thanh-toan).
+- **Ghi đè vô hại**: `UPDATE order SET status = 'PAID'` chạy hai lần vẫn đúng; thêm điều kiện version để event cũ không đè event mới.
+- **Chặn trùng**: unique constraint trên `request_id`, insert trùng thì bỏ, cùng transaction với side effect.
 
 :::pitfall[Exactly-once của Kafka không phủ side effect ra ngoài]{level=senior}
-`enable.idempotence` chặn trùng **trong log Kafka**, Kafka transaction chặn trùng **giữa các topic Kafka**. Không cái nào biết bạn đã ghi DB hay gọi cổng thanh toán. Consumer chết sau khi ghi DB, trước khi commit offset, sẽ nhận lại record đó. Mọi sink có tác dụng thật vẫn cần idempotency ở tầng ứng dụng.
+`enable.idempotence` chặn trùng **trong log Kafka**, Kafka transaction chặn trùng **giữa các topic Kafka**. Consumer chết sau khi ghi DB, trước khi commit offset, sẽ nhận lại record đó; mọi sink có tác dụng thật vẫn cần idempotency ở tầng ứng dụng.
 :::
+
+::::deep[Chi tiết consumer idempotent]
+- Ghi đè vô hại cần cẩn thận với event cũ đến muộn ghi đè event mới.
+- Chặn trùng: mỗi message có id (UUID hoặc id nghiệp vụ); bảng giao dịch có unique constraint, insert trùng thì bắt lỗi và bỏ qua.
+- Không cơ chế nào của Kafka biết bạn đã ghi DB hay gọi cổng thanh toán.
+- Chi tiết (bảng `processed_message`, giữ bao lâu, trùng do producer sinh message mới) ở [Idempotency phần 2](/posts/idempotency-kafka-va-ipn-thanh-toan).
+::::
 
 ## 5. Thứ tự message
 
-**Ý chính:** Kafka chỉ đảm bảo thứ tự trong một partition. Hầu hết bài toán chỉ cần thứ tự từng phần (theo người chơi, theo đơn hàng), nên dùng key để gom message liên quan vào một partition.
+**Ý chính:** Kafka chỉ đảm bảo thứ tự trong một partition; hầu hết bài toán chỉ cần thứ tự từng phần, nên dùng key.
 
-Thứ tự quan trọng ở nhiều nơi: trong game, chuỗi "lên, nhảy, rẽ trái" quyết định trạng thái; trong đơn hàng, "đặt, trả tiền, giao, nhận" là vòng đời.
+| | Thứ tự toàn phần (total order) | Thứ tự từng phần (partial order) |
+| --- | --- | --- |
+| Biết gì | Thứ tự của mọi event | Thứ tự giữa event liên quan |
+| Trong Kafka | Topic **một** partition, bỏ song song | Cùng key → cùng partition; thường là đủ |
 
-- **Thứ tự toàn phần** (total order): biết chính xác thứ tự của mọi event. Trong Kafka chỉ có được khi topic có **một** partition, tức bỏ song song.
-- **Thứ tự từng phần** (partial order): chỉ biết thứ tự giữa các event liên quan. Hệ phân tán không có đồng hồ chung chỉ có được loại này, và thường thế là đủ: hành động của người chơi này không liên quan người chơi khác.
+Đừng sắp bằng `created_at` từ nhiều máy: đồng hồ lệch và có thể lùi. Dùng số thứ tự, version, hoặc offset.
 
-Đừng sắp thứ tự bằng đồng hồ vật lý (`created_at` từ nhiều máy): đồng hồ lệch nhau và có thể lùi. Dùng số thứ tự, version, hoặc offset trong partition.
-
-Để có thứ tự đầu-cuối, cần cả ba:
-
-1. **Producer**: cùng key → cùng partition, và `enable.idempotence=true` để retry không đảo thứ tự (khi tắt idempotence mà `max.in.flight.requests.per.connection > 1`, batch sau có thể vào trước batch đang retry).
-2. **Broker**: thứ tự trong partition là thứ tự offset.
-3. **Consumer**: mỗi partition chỉ một consumer trong group, và xử lý tuần tự theo key. Đổ record vào thread pool là mất thứ tự.
+| Chặng | Điều kiện cho thứ tự đầu-cuối |
+| --- | --- |
+| 1. Producer | Cùng key → cùng partition; `enable.idempotence=true` để retry không đảo thứ tự |
+| 2. Broker | Thứ tự trong partition là thứ tự offset |
+| 3. Consumer | Mỗi partition một consumer; xử lý tuần tự theo key, không đổ vào thread pool |
 
 :::tradeoff[Thứ tự theo key hay song song cao trong consumer]{level=senior}
-Xử lý tuần tự cả partition là đơn giản nhất nhưng throughput bị chặn bởi số partition. Song song **theo key** trong một partition (mỗi key một hàng đợi, như Confluent Parallel Consumer) giữ được thứ tự từng key mà tăng song song, đổi lại phải tự quản offset: chỉ commit tới offset mà mọi record trước nó đã xong. Mình bắt đầu với tuần tự theo partition, và chỉ chuyển sang song song theo key khi đo thấy cần.
+Tuần tự cả partition đơn giản nhất nhưng throughput bị chặn bởi số partition. Song song **theo key** (Confluent Parallel Consumer) tăng song song, đổi lại phải tự quản offset. Mình bắt đầu tuần tự, chỉ chuyển khi đo thấy cần.
 :::
 
 ::::deep[Những thứ âm thầm phá thứ tự]
@@ -253,11 +293,26 @@ Xử lý tuần tự cả partition là đơn giản nhất nhưng throughput b�
 - **Phòng thủ ở consumer**: lưu version cuối đã áp dụng cho mỗi aggregate, bỏ event có version nhỏ hơn hoặc bằng. Cách này chịu được cả trùng lẫn đảo thứ tự.
 ::::
 
+::::deep[Chi tiết về thứ tự]
+- Thứ tự quan trọng: trong game, chuỗi "lên, nhảy, rẽ trái" quyết định trạng thái; trong đơn hàng, "đặt, trả tiền, giao, nhận" là vòng đời.
+- Hệ phân tán không có đồng hồ chung chỉ có được thứ tự từng phần; hành động của người chơi này không liên quan người chơi khác.
+- Tắt idempotence mà `max.in.flight.requests.per.connection > 1` thì batch sau có thể vào trước batch đang retry.
+- Mỗi partition chỉ một consumer trong group; đổ record vào thread pool là mất thứ tự.
+- Song song theo key: mỗi key một hàng đợi trong một partition, giữ thứ tự từng key; chỉ commit tới offset mà mọi record trước nó đã xong.
+::::
+
 ## 6. Request-reply qua Kafka
 
-**Ý chính:** Kafka là đường một chiều; muốn hỏi-đáp phải thêm topic reply, id để ghép cặp và chỗ chờ kết quả. Có làm được, nhưng thường không nên.
+**Ý chính:** Kafka là đường một chiều; hỏi-đáp làm được nhưng thường không nên.
 
-Một thiết kế request-reply đầy đủ gồm: topic request và topic reply riêng; `message_id` và `original_message_id` để ghép; nơi giữ reply cục bộ (Guava cache có TTL) với polling hoặc callback `CompletableFuture`; vấn đề nhiều instance (mỗi instance một group thì tốn, chung group thì reply về nhầm instance); kho reply dùng chung (Redis), gửi reply vào partition cố định, và "return address" (đính địa chỉ của requestor để replier gọi HTTP về). Lời khuyên đáng nhớ: nếu buộc phải làm, đóng gói phần client thành thư viện dùng chung.
+Cần topic request và reply riêng, `message_id` và `original_message_id` để ghép, và chỗ giữ reply. Buộc phải làm thì đóng gói phần client thành thư viện dùng chung.
+
+::::deep[Thiết kế request-reply đầy đủ]
+- Phải thêm topic reply, id để ghép cặp và chỗ chờ kết quả.
+- Nơi giữ reply cục bộ (Guava cache có TTL) với polling hoặc callback `CompletableFuture`.
+- Nhiều instance: mỗi instance một group thì tốn, chung group thì reply về nhầm instance.
+- Lối ra: kho reply dùng chung (Redis), gửi reply vào partition cố định, hoặc "return address" (đính địa chỉ của requestor để replier gọi HTTP về).
+::::
 
 ## Bài tập
 
@@ -291,11 +346,12 @@ Pipeline: `orders` → service A cộng điểm theo đơn, ghi `points-delta` �
 
 ## Ghi nhớ
 
-- Giải thích được vì sao "emit trước" và "bọc trong transaction DB" đều không sửa được dual write.
-- Vẽ được luồng transactional outbox với Debezium và kể ba cái giá của nó.
-- Phân biệt được aggregation flow (Kafka transaction) với sink flow (at-least-once + idempotent).
-- Liệt kê được cấu hình không mất ở producer và consumer, và chỗ auto-commit nguy hiểm.
-- Biết ba điều kiện cho thứ tự đầu-cuối và những thứ âm thầm phá thứ tự.
+- [ ] "Emit trước" hay "bọc transaction DB" đều không sửa được dual write.
+- [ ] DB + Kafka: outbox cùng transaction, Debezium đọc WAL; giá là trễ, bảng phình, at-least-once.
+- [ ] Aggregation flow: Kafka transaction + `read_committed`.
+- [ ] Sink flow: at-least-once + consumer idempotent.
+- [ ] Không mất: `acks=all`, idempotence, commit sau xử lý; auto-commit nguy hiểm khi xử lý bất đồng bộ.
+- [ ] Thứ tự đầu-cuối: cùng key, idempotent producer, tuần tự theo partition.
 
 ## Từ vựng tiếng Anh
 

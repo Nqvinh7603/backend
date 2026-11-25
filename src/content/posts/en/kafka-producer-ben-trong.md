@@ -11,18 +11,18 @@ tags: [kafka-producer, batching, sticky-partitioner, kafka-transactions, zombie-
 
 > **Kafka internals** series: **1. Inside the producer** · [2. Consumer groups, rebalancing and liveness](/en/posts/kafka-consumer-group-rebalance-va-liveness)
 
-The post on [why Kafka is fast and durable](/en/posts/kafka-vi-sao-nhanh-va-ben) covered `acks`, ISR, batching and the idempotent producer as ideas. This one opens up the Java producer: what `send()` really does, the numbers you get when you tune `linger.ms` and compression, how the partitioner picks a partition, and how Kafka transactions work underneath. Afterwards you can explain why `send()` can hang for 60 seconds and why one open transaction freezes `read_committed` consumers.
+The post on [why Kafka is fast and durable](/en/posts/kafka-vi-sao-nhanh-va-ben) covered `acks`, ISR, batching and the idempotent producer as ideas. This one opens up the Java producer to explain why `send()` can hang for 60 seconds and why one open transaction freezes `read_committed` consumers.
 
 :::summary
-- `send()` sends nothing: it serializes, picks a partition and drops the record into the **RecordAccumulator** (a per-partition buffer). A separate **sender thread** builds batches and ships them.
-- `send()` **can block** for up to `max.block.ms` (60 s) when metadata is missing or `buffer.memory` (32 MB) is full. Callbacks run on the sender thread, so keep them light.
-- Measured at 5,000 msg/s: `linger.ms=0` took 14,333 requests, `linger.ms=5` took 554 (about 3 ms extra), `linger.ms=20` took 147 (about 11 ms extra).
-- Without a key, the partitioner sticks to one partition for roughly `batch.size` bytes, then moves on (uniform sticky, since Kafka 3.3), and steers away from slow brokers.
-- Retries: keep the default `retries` (unbounded) and bound them with `delivery.timeout.ms`, not `retries=30`.
-- Transactions = a stable `transactional.id` + epoch for **fencing** old instances, plus a coordinator that writes **control markers** into each partition. `read_committed` consumers only read up to the **LSO** (last stable offset).
-- Trap #1: a long-open transaction stalls every `read_committed` consumer on that partition until it commits, aborts, or hits `transaction.timeout.ms`.
+- `send()` only drops the record into the **RecordAccumulator**; a separate **sender thread** ships batches.
+- `send()` **can block** for up to `max.block.ms` (60 s) on missing metadata or a full `buffer.memory` (32 MB).
+- At 5,000 msg/s: `linger.ms=0` took 14,333 requests, `linger.ms=5` took 554 (+~3 ms), `linger.ms=20` took 147 (+~11 ms).
+- No key: stick to one partition for about `batch.size` bytes, then move (uniform sticky, Kafka 3.3).
+- Retries: keep the default `retries`, bound them with `delivery.timeout.ms`, don't set `retries=30`.
+- Transactions: epoch for **fencing**, a **control marker** per partition; `read_committed` reads only up to the **LSO**.
+- Trap #1: a long-open transaction blocks every `read_committed` consumer until it ends or hits `transaction.timeout.ms`.
 
-**Picture it:** the producer is a post office: you drop letters into the slot for their route (the accumulator), and the van (sender thread) leaves when the slot is full or the timer runs out (`linger.ms`). A transaction is registered mail: the recipient only opens it once the post office stamps it "delivered in full".
+**Picture it:** the producer is a post office: letters go into per-route slots (accumulator), and the van (sender thread) leaves when a slot is full or on schedule (`linger.ms`).
 :::
 
 ::::sheet
@@ -105,7 +105,7 @@ sequenceDiagram
 
 ## 1. The path of `send()`
 
-**Key idea:** `send()` only puts the record into an in-memory queue and returns a `Future`. The network work happens later on the sender thread, one batch per partition.
+**Key idea:** `send()` puts the record into an in-memory queue and returns a `Future`; the sender thread ships it later, one batch per partition.
 
 ```mermaid
 flowchart LR
@@ -118,27 +118,28 @@ flowchart LR
   E -- "callback / Future" --> A
 ```
 
-Step by step, on your thread:
-
-1. Wait for the topic's **metadata** (which partitions, where the leaders are) if it isn't cached yet.
-2. Serialize key and value to bytes (part 2 of this series).
-3. The partitioner picks a partition (section 3).
-4. Append the record to that partition's open batch in the **RecordAccumulator**. A batch becomes ready when it reaches `batch.size` or has waited `linger.ms`.
-
-The sender thread groups ready batches **by broker**: one request carries batches for many partitions led by the same broker. Each connection allows up to `max.in.flight.requests.per.connection` (default 5) unacknowledged requests.
+On your thread: wait for metadata → serialize → partitioner → append to a batch; the sender thread groups batches **by broker**.
 
 :::pitfall[`send()` can block the calling thread for 60 seconds]{level=senior}
-"Asynchronous" only holds while things are healthy. `send()` blocks when:
+It blocks on missing metadata or a full `buffer.memory` (default 32 MB), for up to `max.block.ms` (default 60,000 ms), then throws `TimeoutException`. Called on an HTTP thread, a broker hiccup drains the web server's thread pool.
 
-- The topic's metadata is missing (brokers unreachable, topic doesn't exist).
-- `buffer.memory` (default 32 MB) is full because the brokers are slower than your writes.
-
-Both wait up to `max.block.ms` (default 60,000 ms) and then throw `TimeoutException`. Call `send()` on an HTTP worker thread and a broker incident drains your web server's thread pool. Stay safe: lower `max.block.ms` for SLA-bound paths (say 1–2 s), watch `buffer-available-bytes`, and have a plan for failed sends (outbox, a 503).
+Fix: `max.block.ms` of 1–2 s for SLA-bound paths, watch `buffer-available-bytes`, have an outbox or return 503.
 :::
 
 :::pitfall[Doing heavy work inside the producer callback]{level=mid}
-Callbacks (and `whenComplete` on Spring `KafkaTemplate`'s `CompletableFuture`) run on the **sender thread**. A database write or HTTP call there makes every other batch of that producer wait. A callback should log, bump a metric, or hand work to another executor.
+Callbacks (and `whenComplete` on Spring `KafkaTemplate`) run on the **sender thread**: a DB write or HTTP call there makes every other batch wait. Only log, bump a metric, or hand off to another executor.
 :::
+
+::::deep[Each step of send() on the calling thread]
+| Step on your thread | What happens |
+| --- | --- |
+| 1 | Wait for the topic's **metadata** (which partitions, where the leaders are) if it isn't cached yet |
+| 2 | Serialize key and value to bytes (part 2 of this series) |
+| 3 | The partitioner picks a partition (section 3) |
+| 4 | Append to that partition's open batch in the **RecordAccumulator**; ready when it reaches `batch.size` or has waited `linger.ms` |
+
+One request carries batches for many partitions led by the same broker; each connection allows up to `max.in.flight.requests.per.connection` (default 5) unacknowledged requests. The callback includes `whenComplete` on the `CompletableFuture` returned by `KafkaTemplate`. `send()` waits on metadata when the broker is unreachable or the topic doesn't exist yet; `buffer.memory` fills when the broker is slower than your write rate.
+::::
 
 ::::deep[Settings around the accumulator and the timeouts of one send]
 | Setting | Default | Meaning |
@@ -158,9 +159,9 @@ Metrics worth watching (`producer-metrics`): `record-queue-time-avg` (how long r
 
 ## 2. Batching and compression: real numbers
 
-**Key idea:** `linger.ms` only matters when load is **below** what the producer can send; then a few milliseconds of waiting cut requests by an order of magnitude. Compression works on the whole batch, so fuller batches compress better.
+**Key idea:** `linger.ms` only matters when load is **below** what the producer can send; compression works on the whole batch, so fuller batches compress better.
 
-I measured on Kafka 4.3.2 (a single KRaft broker on my machine, Java client 4.1.1, JDK 21, `acks=all`). Each record is a 179-byte order JSON, sent at a steady 5,000 records/second for 3 seconds into a 3-partition topic:
+Kafka 4.3.2, 179-byte JSON, a steady 5,000 records/second for 3 seconds, 3 partitions, `acks=all`:
 
 | `linger.ms` | Requests | Records per request | Average batch | Time to ack (average) |
 | --- | --- | --- | --- | --- |
@@ -169,10 +170,21 @@ I measured on Kafka 4.3.2 (a single KRaft broker on my machine, Java client 4.1.
 | 20 | 147 | 104.9 | 6,856 B | 10.8 ms |
 | 20 + `lz4` | 147 | 104.9 | 1,698 B | 10.7 ms |
 
-Reading it: `linger.ms=0` sends roughly **one record per request**. Adding 5 ms cuts requests 26 times, at the cost of about 3 ms per record. That is why Kafka 4.0 changed the default from 0 to 5 (KIP-1030).
+`linger.ms=0` sends roughly **one record per request**; adding 5 ms cuts requests 26 times for about 3 ms per record. That is why Kafka 4.0 changed the default from 0 to 5 (KIP-1030).
 
-When writing flat out (200,000 records), batches fill before `linger.ms` expires, so linger stops mattering and the codec decides:
+Writing flat out, batches fill on their own and the codec decides: zstd and gzip shrink JSON to about a tenth, lz4 and snappy to about a fifth.
 
+:::tradeoff[Choosing a producer compression codec]{level=senior}
+| Codec | When |
+| --- | --- |
+| **lz4** | Latency matters: fastest, moderate ratio |
+| **zstd** | Big topics (logs, CDC, analytics): near-gzip ratio, much faster |
+| **snappy**, **gzip** | Older systems; gzip costs the most CPU |
+
+Keep `compression.type=producer` on the topic (the default), or the broker recompresses and loses zero-copy.
+:::
+
+::::deep[The flat-out 200,000-record table and codecs]
 | Codec | Compression rate (`compression-rate-avg`) | Records per request |
 | --- | --- | --- |
 | none | 1.00 | 240 |
@@ -181,15 +193,8 @@ When writing flat out (200,000 records), batches fill before `linger.ms` expires
 | zstd | 0.09 | 840 |
 | gzip | 0.10 | 1,342 |
 
-`batch.size` applies to the **compressed** (estimated) data, so a stronger codec packs more records into a 16 KB batch. On repetitive JSON, zstd and gzip shrink data to about a tenth; lz4 and snappy to about a fifth.
-
-:::tradeoff[Choosing a producer compression codec]{level=senior}
-- **lz4**: fastest to compress and decompress, moderate ratio. The safe default for latency-sensitive flows.
-- **zstd**: ratio close to gzip, much faster. Good for high-volume topics where you pay for bandwidth or storage (logs, CDC, analytics).
-- **snappy**: similar to lz4, common in older systems.
-- **gzip**: good ratio but the most CPU; little reason to pick it now that zstd exists.
-- Keep the topic at `compression.type=producer` (default) so the broker stores batches as they arrive. A different codec on the topic forces the broker to decompress and recompress, burning CPU and losing zero-copy.
-:::
+`batch.size` applies to the **compressed** (estimated) data, so a stronger codec packs more records into a 16 KB batch. On repetitive JSON, zstd and gzip shrink data to about a tenth; lz4 and snappy to about a fifth. snappy is similar to lz4; gzip has a good ratio but little reason to pick it once zstd exists. A topic codec that differs from the producer's makes the broker decompress and recompress, costing CPU. Setup: a single KRaft broker, Java client 4.1.1, JDK 21; each record is an order JSON.
+::::
 
 ::::deep[Why the flat-out table isn't for comparing latency, and how to measure yourself]
 "Time to ack" in the flat-out run depends on queueing in the accumulator, not on the codec: 200,000 records are `send()`-ed almost at once, and the last one waits behind hundreds of batches. I only use that table for compression rate and records per request. To compare latency, send at a fixed rate (like the 5,000 msg/s table) and measure percentiles (p99), not averages.
@@ -201,21 +206,25 @@ Every number in this post comes from one broker on a laptop over loopback. On a 
 
 ## 3. The partitioner: how a partition is chosen
 
-**Key idea:** the order is: partition set on the record → hash of the key (murmur2) → no key, stick to one partition for about a batch, then switch. Since Kafka 3.3 the keyless path also avoids slow brokers.
+**Key idea:** partition set on the record → hash of the key (murmur2) → no key, stick to one partition for about a batch; since Kafka 3.3 it also avoids slow brokers.
 
-The keyed path (murmur2, and keys moving when the partition count changes) is in the post on [why Kafka is fast](/en/posts/kafka-vi-sao-nhanh-va-ben). The keyless path went through three generations:
+For the keyed path see the post on [why Kafka is fast](/en/posts/kafka-vi-sao-nhanh-va-ben). Keyless: round-robin (before 2.4) → sticky (2.4) → uniform sticky (3.3).
 
+Measured with 30,000 keyless records into 3 partitions: `[11,666, 8,969, 9,365]`, 316 consecutive records per switch on average. Even **over time**, not per record.
+
+:::pitfall[`DefaultPartitioner` and `UniformStickyPartitioner` are deprecated]{level=mid}
+Since Kafka 3.3, setting `partitioner.class=...DefaultPartitioner` or `UniformStickyPartitioner` turns off slow-broker avoidance. **Don't set** `partitioner.class`; to spread keyed records like keyless ones, use `partitioner.ignore.keys=true`.
+:::
+
+::::deep[Three generations of the keyless partitioner]
 | Era | Choice without a key | Effect |
 | --- | --- | --- |
 | Before 2.4 | Round-robin per record | A small batch per partition, many requests, higher latency |
 | 2.4 (KIP-480) | Sticky: stay on one partition until the batch is full, then pick another at random | Bigger batches, fewer requests |
 | 3.3 (KIP-794) | Uniform sticky: switch after about `batch.size` bytes to that partition; favour brokers with short queues | More even spread, avoids slow brokers |
 
-Measured with 30,000 keyless records into 3 partitions: a spread of `[11,666, 8,969, 9,365]` with 94 partition switches (316 consecutive records per partition on average). "Even" here means even **over time**, not even per record.
-
-:::pitfall[`DefaultPartitioner` and `UniformStickyPartitioner` are deprecated]{level=mid}
-Old code often sets `partitioner.class=...DefaultPartitioner` or `UniformStickyPartitioner`. Since Kafka 3.3 both are deprecated and switch off the slow-broker avoidance. The right move: **leave `partitioner.class` unset** to get the built-in logic. To spread keyed records as if they had no key, use `partitioner.ignore.keys=true`. Write a custom partitioner only for a real business rule (for example isolating one huge tenant).
-:::
+The keyed path uses murmur2; changing the partition count moves keys. The test saw 94 partition switches. Write your own partitioner only for a real business rule (for example, isolating a big tenant on its own partition).
+::::
 
 ::::deep[Adaptive partitioning and a custom partitioner for hot keys]
 Uniform sticky tracks each broker's queue length and picks the next partition **weighted toward less busy brokers** (`partitioner.adaptive.partitioning.enable=true`, the default). Set `partitioner.availability.timeout.ms > 0` and partitions whose broker hasn't accepted a batch within that time are skipped temporarily. This only applies to **keyless** records; keyed records must always go to their own partition.
@@ -243,24 +252,22 @@ I haven't run this code; it shows the shape of the kafka-clients `Partitioner` i
 
 ## 4. Retries: which errors, and for how long
 
-**Key idea:** the producer retries transient errors (leader moved, flaky network) within `delivery.timeout.ms`. Non-retriable errors (record too large, bad config, no permission) go straight to the callback.
+**Key idea:** transient errors are retried within `delivery.timeout.ms`; the rest go straight to the callback.
 
 | Kind | Examples | What the producer does |
 | --- | --- | --- |
 | Retriable | `NOT_LEADER_OR_FOLLOWER`, `LEADER_NOT_AVAILABLE`, `NOT_ENOUGH_REPLICAS`, network timeouts | Retries after `retry.backoff.ms` (100 ms, growing up to `retry.backoff.max.ms` 1 s) |
 | Non-retriable | `RecordTooLargeException`, `InvalidTopicException`, `TopicAuthorizationException`, `SerializationException` | Fails immediately, the application must handle it |
 
-A common suggestion is `retries=30`. I don't follow that: `retries` has defaulted to `Integer.MAX_VALUE` since Kafka 2.1, and the real limit is **time**. A retry count depends on backoff and on how long the incident lasts, which is hard to predict. Asking "how long a leader outage do we tolerate?" and setting `delivery.timeout.ms` to match is simpler.
+Don't set `retries=30`: it has defaulted to `Integer.MAX_VALUE` since Kafka 2.1. Ask "how long a leader outage do we tolerate?" and set `delivery.timeout.ms`.
 
 :::pitfall[The "expired" error comes from `delivery.timeout.ms`, not `retries`]{level=senior}
-During a long broker outage the callback gets `TimeoutException: Expiring N record(s) ... has passed since batch creation`. The record sat in the accumulator longer than `delivery.timeout.ms`, even if it was never retried. Raising `retries` changes nothing. To ride out longer outages, raise `delivery.timeout.ms` (and give `buffer.memory` room for the backlog); to fail fast, lower it.
+`TimeoutException: Expiring N record(s) ... has passed since batch creation` means the record waited longer than `delivery.timeout.ms`, even if never retried; raising `retries` does nothing. To ride out longer outages raise it (plus `buffer.memory`); to fail fast, lower it.
 :::
 
 ## 5. Transactions from the inside
 
-**Key idea:** a transaction makes writes to several partitions (and an offset commit) **succeed or abort together**. It rests on three things: a stable `transactional.id` for fencing, a transaction coordinator that keeps a log, and control markers in each partition so consumers know what was committed.
-
-The post on [dual writes, exactly-once and ordering](/en/posts/kafka-dual-write-exactly-once-va-thu-tu) covers **when** to use transactions (consume-transform-produce) and when they aren't enough. This section is the **mechanism**.
+**Key idea:** writes to several partitions (and an offset commit) **succeed or abort together**; for **when** to use them see [dual writes, exactly-once and ordering](/en/posts/kafka-dual-write-exactly-once-va-thu-tu).
 
 ```mermaid
 sequenceDiagram
@@ -277,11 +284,13 @@ sequenceDiagram
   TC->>TC: write COMPLETE_COMMIT
 ```
 
-- **Coordinator**: the broker leading partition `hash(transactional.id) % 50` of the internal `__transaction_state` topic. It stores each transaction as a state machine, so it survives broker failures.
-- **Control marker**: a special record (COMMIT or ABORT) written to every participating partition. It takes an offset, and applications never see it.
-- **LSO** (last stable offset): the first offset that still belongs to an open transaction. `read_committed` consumers read only up to the LSO; `read_uncommitted` consumers (the default) read up to the high watermark and see aborted records too.
+| Part | Role |
+| --- | --- |
+| **Coordinator** | The broker leading partition `hash(transactional.id) % 50` of `__transaction_state`; survives broker failures |
+| **Control marker** | A COMMIT or ABORT record written to every participating partition; takes an offset, applications never see it |
+| **LSO** (last stable offset) | First offset of an open transaction; `read_committed` stops here, `read_uncommitted` (the default) reads to the high watermark |
 
-Lab on Kafka 4.3.2, partition 0 of topic `pl-tx`: commit A1, A2; abort B1, B2; commit C1; open a transaction with D1 and leave it.
+Lab on `pl-tx` partition 0: commit A1, A2; abort B1, B2; commit C1; open D1 and leave it.
 
 | Consumer | Reads | Stops at |
 | --- | --- | --- |
@@ -289,19 +298,32 @@ Lab on Kafka 4.3.2, partition 0 of topic `pl-tx`: commit A1, A2; abort B1, B2; c
 | `read_committed` | 0:A1, 1:A2, 6:C1 | **8** (LSO, stuck before D1) |
 | `read_committed` after a new instance calls `initTransactions()` | 0:A1, 1:A2, 6:C1 | 10 (D1 aborted) |
 
-Offsets 2, 5, 7 and 9 are control markers: those are the offset "gaps". A new instance with the same `transactional.id` took 216 ms in `initTransactions()` and aborted the old instance's open transaction. The old instance's next send got `InvalidProducerEpochException`: it had been **fenced** (blocked because its epoch is stale).
+Offsets 2, 5, 7 and 9 are control markers, hence the offset "gaps". The new instance's `initTransactions()` aborted D1; the old instance's next send got `InvalidProducerEpochException`: it was **fenced**.
 
 :::pitfall[A long-open transaction freezes `read_committed` consumers]{level=senior}
-The LSO can't move past an open transaction, so every `read_committed` consumer on that partition stops, **even for records from other producers** committed after it. Lag climbs while consumers report no errors. Usual causes: a producer stuck mid-transaction (long GC, waiting on a DB), or a dead producer whose `transactional.id` nobody reuses.
+The LSO sticks at the open transaction, so `read_committed` consumers stop **even for other producers' records** committed later; lag grows with no error.
 
-The bound is `transaction.timeout.ms` (default 60 s), after which the coordinator aborts. Keep transactions short (hundreds of ms to 1 s), monitor the partition's `LastStableOffsetLag`, and use `kafka-transactions.sh find-hanging` / `abort` for hung transactions.
+Fix: `transaction.timeout.ms` (default 60 s), keep transactions under 1 s, watch `LastStableOffsetLag`, clean up with `kafka-transactions.sh find-hanging` / `abort`.
 :::
 
 :::tradeoff[A stable `transactional.id` or a random one]{level=senior}
-- **Stable per role** (for example `payment-relay-0`, tied to a StatefulSet pod): a new instance fences the old one (the zombie) and finishes its open transaction. That is the whole point of `transactional.id`.
-- **Random per start**: no name clashes when scaling, but no fencing, and a dead instance's open transaction waits for the timeout.
-- Since Kafka 2.5 (KIP-447), fencing in consume-transform-produce relies on the **consumer group metadata** passed to `sendOffsetsToTransaction`, so you no longer need one `transactional.id` per input partition. Spring Kafka uses `transactionIdPrefix` plus a suffix per producer.
+- **Stable per role** (`payment-relay-0`, a StatefulSet pod): fences the zombie and finishes its half-done transaction.
+- **Random**: no name clashes when scaling, but no fencing; half-done transactions wait for the timeout.
 :::
+
+:::til[Kafka 4.0 bumps the epoch after every transaction (KIP-890)]{level=senior}
+A "stray" batch (slow retry) of an old transaction used to land in the next one. Since Kafka 4.0 the epoch is bumped after **every** transaction, so stray batches are rejected with `InvalidProducerEpochException`.
+:::
+
+::::deep[Transaction details: coordinator, fencing, KIP-447]
+- The coordinator stores each transaction as a state machine in `__transaction_state`.
+- `read_uncommitted` consumers see aborted records too.
+- The lab ran on Kafka 4.3.2. A new instance with the same `transactional.id` took 216 ms in `initTransactions()` and aborted the old instance's open transaction.
+- Hung transactions usually come from a producer stuck mid-transaction (long GC, waiting on the DB) or one that died with nobody reusing its `transactional.id`. Keep transactions to a few hundred ms up to 1 s.
+- Finishing the old instance's half-done transaction is the main point of a stable `transactional.id`; with a random one per startup, a dead instance's open transaction must wait for the timeout.
+- Since Kafka 2.5 (KIP-447), fencing in consume-transform-produce relies on the **consumer group metadata** sent with `sendOffsetsToTransaction`, so you no longer need one `transactional.id` per input partition. Spring Kafka uses `transactionIdPrefix` plus a suffix per producer.
+- KIP-890 (Kafka 4.0): stray batches used to cause hung transactions or mixed data; the broker now also checks whether the partition is already part of the transaction.
+::::
 
 ::::deep[Plain Java lab code and the Spring Kafka equivalent]
 The core of the lab (full code in `StickyTxLab.java`):
@@ -351,10 +373,6 @@ public void publish(OrderPaid e) {
 With `transaction-id-prefix`, Spring Boot creates a `KafkaTransactionManager`; a listener container using it sends the offset of the record being processed into the same transaction (consume-transform-produce). Note: JPA's `@Transactional` and Kafka's are **two different transactions**; nesting them doesn't make the DB and Kafka atomic (see the dual-write post above).
 ::::
 
-:::til[Kafka 4.0 bumps the epoch after every transaction (KIP-890)]{level=senior}
-Before, a "stray" batch from an old transaction (a slow retry) could land in the producer's next transaction, causing hanging transactions or mixed data. KIP-890 (Kafka 4.0) has the coordinator bump the epoch after **every** transaction and the broker verify that a partition joined the transaction. A stray batch with an old epoch is rejected, like the `InvalidProducerEpochException` in the lab.
-:::
-
 ## Exercises
 
 ### Exercise 1: `send()` takes down the API
@@ -393,11 +411,12 @@ Two producers: (a) access logs at 50,000 records/s that nobody reads right away;
 
 ## Remember
 
-- Can you draw `send()` → serializer → partitioner → accumulator → sender thread, and point to the two places where `send()` blocks?
-- Can you explain why `linger.ms` only matters under low load, with the 14,333 → 554 requests measurement?
-- Do you know how the partitioner chooses for keyless records since Kafka 3.3, and why not to set the old `partitioner.class`?
-- Do you bound retries with `delivery.timeout.ms` rather than `retries`?
-- Can you walk through a transaction (InitProducerId, AddPartitions, EndTxn, markers) and explain why an open transaction freezes `read_committed` consumers?
+- [ ] Draw `send()` → serializer → partitioner → accumulator → sender thread and point to the two places `send()` blocks.
+- [ ] `linger.ms` only helps under low load: 14,333 → 554 requests.
+- [ ] Keyless since Kafka 3.3: uniform sticky; don't set an old `partitioner.class`.
+- [ ] Bound retries with `delivery.timeout.ms`, not `retries`.
+- [ ] Walk through InitProducerId, AddPartitions, EndTxn and markers of a transaction.
+- [ ] An open transaction pins the LSO and freezes `read_committed` consumers.
 
 ## Useful phrases for interviews
 
