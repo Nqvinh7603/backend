@@ -11,16 +11,16 @@ tags: [data-modeling, i18n-schema, fractional-indexing, availability-calendar, r
 
 > **Data modeling** series: [1. The data modeling process](/en/posts/quy-trinh-data-modeling-va-table-template) · [2. JSON columns, online DDL, data types and views](/en/posts/json-ddl-online-kieu-du-lieu-va-view) · **3. Case studies: translations, ordering, calendars and reports**
 
-This post applies the process from [part 1](/en/posts/quy-trinh-data-modeling-va-table-template) to six small problems that come up a lot in senior interviews, where the "right" answer lives in the trade-offs rather than in the syntax. Each case study follows the rhythm **problem → options → choice → where it breaks**, with SQL run on PostgreSQL 16 (a few bits on MySQL 8.4); the numbers come from my lab, so yours will differ, but the ratios hold. Worth reading first: [Indexes, EXPLAIN, N+1 and pagination](/en/posts/database-phan-3).
+Six senior-interview problems that apply the process from [part 1](/en/posts/quy-trinh-data-modeling-va-table-template), each following **problem → options → choice → where it breaks**. SQL was run on PostgreSQL 16 (a few bits on MySQL 8.4); your numbers will differ, but the ratios hold. Worth reading first: [Indexes, EXPLAIN, N+1 and pagination](/en/posts/database-phan-3).
 
 :::summary
-- Translations: a JSON column when they are only displayed; a translation table when there is a translation workflow (metadata, constraints). Always have a fallback language.
-- Drag and drop: integers with gaps plus renumbering, or string keys (fractional indexing). Switching to floats buys only ~43 halvings.
-- Homestay calendar: one row per (homestay, date); booking is one conditional UPDATE, and **the row count must equal** the number of nights.
-- Recurring events: store local time + an IANA time zone id + an RRULE, and expand occurrences in local time. Adding 7 days in UTC drifts across DST.
-- Tags: the N–M table is the source of truth; an array + GIN reads fast but has no foreign key and renames are expensive.
-- Total clicks: a per-minute rollup table. HyperLogLog counts **distinct** values, not totals.
-- The #1 trap: "leverage JSON" only holds for data read together with few constraints; a JSON field in a `WHERE` clause wants to be a column.
+- Translations: a JSON column if only displayed, a translation table if there is a translation workflow.
+- Drag and drop: integers with gaps plus renumbering, or string keys; floats don't save you.
+- Homestay: one row per day; booking is a conditional UPDATE, and **check the row count**.
+- Recurring events: local time + an IANA time zone id + an RRULE; never add days in UTC.
+- Tags: the N–M table is the source of truth; an array + GIN reads fast but has no foreign key.
+- Total clicks: a per-minute rollup table; HyperLogLog only counts **distinct** values.
+- The #1 trap: a JSON field in a `WHERE` clause wants to be a column.
 
 **Picture it:** every case study is a balance scale: on one side the query that runs most, on the other the constraint you must keep.
 :::
@@ -106,11 +106,15 @@ A many-to-many table is the **source of truth** for tags; the dashboard reads a 
 
 ## 1. Multilingual content
 
-**Key idea:** a JSON column `{"vi": ..., "en": ...}` is enough when translations are only displayed; once there is a translation workflow (reviews, tracking stale copies), use a separate translation table.
+**Key idea:** if translations are only displayed, a JSON column is enough; with a translation workflow (reviews, knowing which copy is stale), use a translation table.
 
-**Problem.** Job titles are shown in several languages. Adding a language must not change the schema, a missing translation falls back to a default language, and users can search by the translated name. Assume 200,000 rows, 2–3 languages each, and far more reads than writes.
+**Problem.** Job titles in several languages: adding a language must not change the schema, a missing translation falls back to a default language, and users search by translated name. 200,000 rows, 2–3 languages each, far more reads than writes.
 
-A common suggestion is a JSON column, and the lab confirms it works: `CHECK (title ? 'en')` guarantees the fallback exists, and each searchable language gets an expression index (an index on an expression such as `title->>'vi'`).
+JSON column `{"vi": ..., "en": ...}`: `CHECK (title ? 'en')` keeps the fallback, and each searchable language gets an expression index such as `title->>'vi'`.
+
+:::tradeoff[A JSON translation column or a separate translation table]{level=senior}
+JSON column: no JOIN, but you can't tell which translation is stale. Translation table: constraints and per-translation metadata, at the cost of a JOIN and a longer fallback.
+:::
 
 ::::deep[The three options, lab SQL, index sizes and the MySQL version]
 | Option | Adding a language | Reading one row | Searching a translation | Constraints |
@@ -135,35 +139,43 @@ CREATE INDEX job_title_gin ON job_title USING gin (title jsonb_path_ops); -- 25 
 - `title->>'vi' = ...` used the expression index, `title @> '{"vi": ...}'` used the GIN index, and an insert without `en` was rejected by the CHECK.
 - Option B on the same data: 466,666 rows, 60 MB (A plus its two indexes: 68 MB). The fallback is written as `DISTINCT ON (j.id) ... ORDER BY j.id, (t.locale = 'ja') DESC`.
 - MySQL 8.4 indexes a JSON field through a generated column `AS (title->>'$.vi') STORED` or a functional index `((CAST(title->>'$.en' AS CHAR(200)) COLLATE utf8mb4_bin))`. In the lab, a plain `WHERE title->>'$.en' = ...` still used the functional index.
-::::
 
-:::tradeoff[A JSON translation column or a separate translation table]{level=senior}
-- **JSON column**: no JOIN, a new language needs no schema change. Fits when few fields are translated, they are mostly displayed, and search happens in one or two languages. You can't tell which translation is stale.
-- **Translation table** `(entity_id, locale, field, value)`: full constraints, per-translation metadata (source version, review status), one index for every language. The price is a JOIN and a longer fallback query. Fits when there is a real translation workflow.
+**How to choose:**
+
+- **JSON column**: a new language needs no schema change. Fits when few fields are translated, they are mostly displayed, and search happens in one or two languages.
+- **Translation table** `(entity_id, locale, field, value)`: full constraints, per-translation metadata (source version, review status), one index for every language. Fits when there is a real translation workflow.
 - **One column per language**: only for a small, fixed set of languages.
 - Real multilingual full-text search (tokenizing, accent folding) belongs in a search engine.
-:::
+::::
 
 ## 2. Drag-and-drop ordering in a to-do list
 
-**Key idea:** number positions with gaps so each drag writes one row; when a gap runs out, renumber the whole list or use string keys, not floating point.
+**Key idea:** number positions with gaps so each drag writes one row; when a gap runs out, renumber, don't switch to floating point.
 
-**Problem.** Users reorder tasks by dragging. Reading in order must be cheap (`ORDER BY` on an index), and each drag should write **one row**. Assume 10–1,000 tasks per list.
+**Problem.** Users drag to reorder 10–1,000 tasks; reading must be cheap (`ORDER BY` on an index) and each drag writes **one row**.
 
-With positions 1, 2, 3, inserting in the middle shifts every row after it. A common approach numbers positions **with gaps** (1000, 1500, 2000, 3000) and give the new item the midpoint `(upper + lower) / 2`; when there is no room left (1000 and 1001) it switches to floating point. The Java lab: there are only 43 distinct `double` midpoints between 1000 and 1001 (53 between 1000 and 2000), because each halving uses up one of the 52 mantissa bits.
+Number positions 1000, 1500, 2000, 3000; a new item gets `(upper + lower) / 2`.
 
-| Option | Writes per drag | When it runs out | Notes |
-| --- | --- | --- | --- |
-| Integers with gaps + renumbering | 1 row | Renumber the whole list | Fine for small lists |
-| String keys (fractional indexing, LexoRank style) | 1 row | Never, keys just grow | Needs the `"C"` collation |
-| Linked list (`prev_id`) | 2–3 rows | Not applicable | Reading in order needs recursion |
+| Option | Writes per drag | When it runs out |
+| --- | --- | --- |
+| Integers with gaps | 1 row | Renumber the whole list |
+| String keys (fractional indexing, LexoRank style) | 1 row | Never, keys grow; `"C"` collation |
+| Linked list (`prev_id`) | 2–3 rows | Reading needs recursion |
 
-**String keys** (fractional indexing): the position is a string compared lexicographically, and between any two strings there is always a third. It's like inserting page "12a" between pages 12 and 13 of a notebook. Keys grow if you keep inserting at the same spot, so you need a rebalancing job.
+:::pitfall[Switching positions to floating point does not fix running out of room]{level=senior}
+`FLOAT`/`DOUBLE` buys only ~43 halvings (between 1000 and 1001) before two tasks share a position, with no error.
+:::
+
+:::pitfall[String ordering keys must be compared with the "C" collation]{level=mid}
+Linguistic collations make the database and the app sort differently; declare `rank text COLLATE "C"` (PostgreSQL) or `ascii_bin` (MySQL).
+:::
 
 ::::deep[Renumbering in one UPDATE, the Java string-key code and the test results]
+**Why floats run out fast.** The Java lab: there are only 43 distinct `double` midpoints between 1000 and 1001. The real fix when a gap runs out: renumber the whole list in one transaction, or use string keys with a rebalancing job. With positions 1, 2, 3, inserting in the middle shifts every row after it, hence the gaps. Between 1000 and 2000 there are 53 midpoints, because each halving uses up one of the 52 mantissa bits. In practice floats buy only about 40–50 more halvings.
+
 **Renumbering** is a single `UPDATE ... FROM (SELECT id, row_number() OVER (ORDER BY pos) * 1000 ...)` after a `SELECT ... FOR UPDATE` on the list. The `UNIQUE (list_id, pos)` constraint is declared `DEFERRABLE INITIALLY DEFERRED` so it tolerates temporary duplicates mid-statement (lab: 1000, 1001, 1250, 2000 became 1000, 2000, 3000, 4000).
 
-**String keys**, a Java 21 implementation with base-36 digits:
+**String keys** (fractional indexing): the position is a string compared lexicographically, and between any two strings there is always a third, like inserting page "12a" between pages 12 and 13 of a notebook. A Java 21 implementation with base-36 digits:
 
 ```java
 static final String DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz";
@@ -186,32 +198,30 @@ static String between(String a, String b) {
 
 - The last digit is always the midpoint of a gap of width ≥ 2, so it is never `'0'`, which means you can always insert before any key.
 - 100,000 inserts at random positions kept the order intact, with a longest key of 8 characters.
-- 10,000 inserts **at the same spot** pushed the key to 2,001 characters. That is why real LexoRank implementations still have a rebalancing job for keys that grow too long.
+- 10,000 inserts **at the same spot** pushed the key to 2,001 characters. That is why real LexoRank implementations still have a rebalancing job for keys that pass a length threshold.
+
+**Collation.** Fractional indexing relies on byte order (`'0' < '9' < 'a' < 'z'`), the same as `String.compareTo` in Java. Linguistic collations have their own rules for case. Use only lowercase letters and digits in the keys. For small lists, integers plus renumbering are enough.
 ::::
-
-:::pitfall[Switching positions to floating point does not fix running out of room]{level=senior}
-Moving to `FLOAT`/`DOUBLE` buys only about 40–50 more halvings (lab: 43 between 1000 and 1001) before two tasks share a position, and the order then breaks without any error. The real fixes: detect the collision and renumber the whole list in one transaction, or use string keys with a rebalancing job once keys pass a length threshold.
-:::
-
-:::pitfall[String ordering keys must be compared with the "C" collation]{level=mid}
-Fractional indexing relies on byte order (`'0' < '9' < 'a' < 'z'`), the same as `String.compareTo` in Java. Linguistic collations (language-aware sort rules) have their own rules for case, so the database and the application can end up with two different orders. Declare `rank text COLLATE "C"` (PostgreSQL) or `ascii_bin` (MySQL), and use only lowercase letters and digits in the keys.
-:::
 
 ## 3. Homestay availability calendar
 
-**Key idea:** one row per (homestay, date) holding price and status; booking is one conditional UPDATE on `status = 'OPEN'`, then a check that the updated row count equals the number of nights.
+**Key idea:** one row per (homestay, date); booking is a conditional UPDATE on `status = 'OPEN'`, and the row count must equal the number of nights.
 
-**Problem.** Each homestay has a per-day calendar: is it free, and at what price (weekends and holidays cost more). Main queries: "which homestays are free for 3 nights from 24 December" and "book those 3 nights". Assume 10,000 homestays and bookings up to a year ahead.
+**Problem.** A per-day calendar with status and price (weekends and holidays cost more). Queries: "which homestays are free for 3 nights from 24 December" and "book those 3 nights". 10,000 homestays, bookings up to a year ahead.
 
-A common approach pre-generates 365 rows when a homestay is created, so repricing a day touches exactly one row. The table `homestay_availability(homestay_id, stay_date, price, status, booking_id)` has primary key `(homestay_id, stay_date)`, with `status` in `OPEN | BOOKED | BLOCKED`.
+Table `homestay_availability(homestay_id, stay_date, price, status, booking_id)`, primary key `(homestay_id, stay_date)`, `status` in `OPEN | BOOKED | BLOCKED`, 365 rows pre-generated.
 
-**Finding free homestays:** the primary key leads with `homestay_id`, so it can't help (Parallel Seq Scan, 139 ms); a partial covering index holding only free nights brings it down to 5 ms. **Booking:**
+**Finding free homestays:** Parallel Seq Scan 139 ms; a partial covering index holding only free nights: 5 ms. **Booking:**
 
 ```sql
 UPDATE homestay_availability SET status = 'BOOKED', booking_id = 101
 WHERE homestay_id = 42 AND stay_date >= '2026-12-24' AND stay_date < '2026-12-27'
   AND status = 'OPEN';    -- must be exactly 3 rows, otherwise ROLLBACK
 ```
+
+:::pitfall[Booking several nights without checking the updated row count leaves partial bookings]{level=mid}
+If one night is already taken, the statement still succeeds with fewer rows, and the booking holds 2 of 3 nights.
+:::
 
 ::::deep[Homestay lab: the window job, the free-night index, sizing and the three-session test]
 ```sql
@@ -231,38 +241,38 @@ GROUP BY homestay_id HAVING count(*) = 3 LIMIT 20;
 -- Index Only Scan using ha_open_by_date, 5 ms
 ```
 
+**Why a separate index:** the primary key leads with `homestay_id`, so it can't help a search by date. Pre-generating 365 rows means repricing a day touches exactly one row.
+
 **Sizing:** 10,000 × 365 = 3.65 million rows, 367 MB; at 100,000 homestays that is about 3.6 GB, so past dates should move to a history table.
 
-The lab wraps the booking in a `DO` block with `GET DIAGNOSTICS n = ROW_COUNT` and raises an exception when it isn't 3.
+**Why it's safe under concurrency:** a later transaction waits on the row locks and re-checks `status = 'OPEN'`. The lab wraps the booking in a `DO` block with `GET DIAGNOSTICS n = ROW_COUNT` and raises an exception when it isn't 3.
 
 - Session 1 books 24–26 December, sleeps 2 seconds, then commits.
 - Session 2 books the same three nights, waits on the row locks, then re-evaluates `status = 'OPEN'` against the new row versions and updates **0 rows**.
 - Session 3 books 26–28 December (one night overlapping), updates 2 rows, sees `2 <> 3` and rolls back; the 27th and 28th stay `OPEN`.
 
-In Java: compare the return value of `executeUpdate`, and throw if it's wrong so `@Transactional` rolls back.
-::::
+In Java: compare the return value of `executeUpdate` with the number of nights, and throw if it's wrong so `@Transactional` rolls back.
 
-:::pitfall[Booking several nights without checking the updated row count leaves partial bookings]{level=mid}
-A conditional UPDATE with `status = 'OPEN'` is safe under concurrency (a later transaction waits on the row locks and re-checks the condition), but if one night is already taken the statement still succeeds, just with fewer rows. If you don't compare the row count with the number of nights, the booking holds 2 of 3 nights. Always check that the row count equals the number of nights and roll back otherwise.
-:::
+**Per-day rows or date ranges:**
 
-:::tradeoff[Per-day availability rows or date ranges with an exclusion constraint]{level=senior}
 - **One row per day**: repricing a day is easy, and double booking is blocked by the conditional UPDATE. Costs rows, needs a job to extend the window and clean up old days; a 30-night booking locks 30 rows.
 - **Bookings stored as a `daterange`** plus `EXCLUDE USING gist (homestay_id WITH =, stay WITH &&)` on PostgreSQL: the database itself rejects overlapping bookings, nothing is pre-generated, and special prices live as sparse override ranges. The price is that "which days are free" has to be derived from ranges, and MySQL has no such feature.
 - Choose per-day rows when price and status change day by day and you need a month view; choose ranges when the main job is preventing overlaps (meeting rooms, car rentals).
-:::
+::::
 
 ## 4. Recurring calendar events
 
-**Key idea:** store the recurrence rule in local time together with an IANA time zone id, then pre-generate occurrences for a window as `timestamptz` rows so the weekly query is a range scan.
+**Key idea:** store the recurrence rule in local time + an IANA time zone id, and pre-generate occurrences as `timestamptz` rows for a weekly range scan.
 
-**Problem.** Events have a start and end time and may repeat daily or weekly; the main screen is "my events this week". Users live in different time zones, and events may repeat forever.
+**Problem.** Events repeat daily or weekly, possibly forever; the main screen is "my events this week"; users live in different time zones.
 
-A common proposal is **pre-generating time slots** into a `time_slots` table (local start, local end, time zone). Three things are missing:
+Pre-generating only a `time_slots` table (local time, time zone) misses:
 
-- The **recurrence rule** (iCalendar RRULE, e.g. `'FREQ=WEEKLY;BYDAY=MO'`) so you can keep generating once the window runs out.
-- **Exceptions**: a moved or cancelled occurrence.
-- **Daylight saving time (DST)**: a zone's offset changes twice a year.
+| Missing | Why |
+| --- | --- |
+| iCalendar RRULE (`'FREQ=WEEKLY;BYDAY=MO'`) | Keep generating once the window runs out |
+| Exceptions | Moved or cancelled occurrences |
+| Daylight saving time (DST) | The offset changes twice a year |
 
 **The DST trap.** A meeting at 09:00 Berlin time every Monday from 15 March 2027; Berlin switches to summer time on 28 March 2027.
 
@@ -278,9 +288,13 @@ FROM generate_series(timestamp '2027-03-15 09:00', timestamp '2027-04-05 09:00',
 -- 08:00Z, 08:00Z, 07:00Z, 07:00Z   ← always 09:00 in Berlin
 ```
 
-The same schedule in `Asia/Ho_Chi_Minh` (no DST) is always 02:00Z, so the bug never shows up if you only test from Vietnam.
+:::pitfall[Generating recurring events by adding 7 days to a UTC instant drifts across DST]{level=senior}
+Store a `timestamp` without offset + an **IANA time zone id** (not `+07:00`), generate in local time, then apply `AT TIME ZONE tz`. `Asia/Ho_Chi_Minh` has no DST (always 02:00Z), so tests run in Vietnam always pass.
+:::
 
 ::::deep[The series schema, non-existent local times, exceptions and a two-sided weekly query]
+A recurring schedule is defined in local time ("9 a.m. on Mondays in Berlin"), so adding `interval '7 days'` to a UTC `timestamptz` shifts the meeting to 10:00 after the summer-time switch. Background in [Dates and times in the backend](/en/posts/datetime-timezone-cho-backend).
+
 The `recurring_event` table holds the series definition: `tz` (an IANA id such as `'Europe/Berlin'`), `first_local_start timestamp` (local time, no offset), `duration`, `rrule` and `materialized_until`. Generated occurrences live in:
 
 ```sql
@@ -314,17 +328,22 @@ WHERE owner_id = 7 AND status = 'ACTIVE'
 With only the overlap condition, the `Index Cond` contains just `start_at <`, so it rescans every past occurrence. The last line adds a lower bound of "week start minus the maximum event length" so the range scan has two ends.
 ::::
 
-:::pitfall[Generating recurring events by adding 7 days to a UTC instant drifts across DST]{level=senior}
-A recurring schedule is defined in local time ("9 a.m. on Mondays in Berlin"), so adding `interval '7 days'` to a UTC `timestamptz` shifts the meeting to 10:00 after the summer-time switch. Store a `timestamp` without offset together with an **IANA time zone id** (not a fixed `+07:00` offset), generate each occurrence in local time and only then apply `AT TIME ZONE tz`. Test with a zone that has DST; tests run in Vietnam always pass. Background in [Dates and times in the backend](/en/posts/datetime-timezone-cho-backend).
-:::
-
 ## 5. Tagging
 
-**Key idea:** the N–M table `post_tag` is the source of truth because it has foreign keys and cheap renames; a `tags` array with GIN only wins when tags are nearly immutable and reading a post's tags dominates.
+**Key idea:** the N–M table `post_tag` is the source of truth (foreign keys, cheap renames); a `tags` array + GIN only wins when tags are nearly immutable.
 
-**Problem.** A post has many tags. Two queries: (1) the tags of a post, (2) the posts with a tag; (1) runs far more often. Assume 300,000 posts, 2,000 tags, 4 tags per post, and one very popular tag (20% of posts).
+**Problem.** Query (1) the tags of a post runs far more often than (2) the posts with a tag. 300,000 posts, 2,000 tags, 4 tags per post, one popular tag (20% of posts).
 
-There are two common answers: an N–M table `post_tag`, and (on PostgreSQL) a `tags text[]` column with GIN (an inverted index: each value points back to the rows that contain it). The lab built both on the same data: reading a post's tags took 0.01 ms (array) versus 0.07 ms (N–M); renaming a popular tag took 297 ms (array, rewriting 60,472 rows) versus 2 ms (N–M, one row). GIN only pays off when filtering on several tags.
+N–M table versus a `tags text[]` column + GIN (an inverted index) on PostgreSQL:
+
+| Lab | Array + GIN | N–M |
+| --- | --- | --- |
+| Read a post's tags | 0.01 ms | 0.07 ms |
+| Rename a popular tag | 297 ms (rewrites 60,472 rows) | 2 ms (one row) |
+
+:::tradeoff[An N–M table or an array column with GIN for tags]{level=senior}
+When tags have a lifecycle (renames, merges, moderation), the N–M table is the source of truth and the array is just a denormalized read copy.
+:::
 
 ::::deep[Measurements for N–M versus array + GIN on 300,000 posts]
 | Query | N–M (`post_tag` + `tag`) | `tags` array + GIN |
@@ -336,23 +355,24 @@ There are two common answers: an N–M table `post_tag`, and (on PostgreSQL) a `
 | Size | `post_tag` 146 MB | GIN 4.3 MB (+ arrays inside `post`) |
 
 For a rare tag with `ORDER BY created_at DESC LIMIT 20`, the planner skipped GIN: it walked the `created_at` index backwards and filtered the arrays (discarding 8,660 rows).
-::::
 
-:::tradeoff[An N–M table or an array column with GIN for tags]{level=senior}
 - **N–M table** `post_tag(post_id, tag_id)`: foreign keys, renaming a tag touches one row, per-tag counts come from a `(tag_id, post_id)` index, and it works on any database. The cost is a JOIN and a large link table.
 - **Array column + GIN** (PostgreSQL): reading tags is reading one row, multi-tag filters use `@>`/`&&`, and the index is small. The cost: no foreign key (typos get in), renaming a tag rewrites every post that has it, and GIN slows writes.
-- The "(1) more than (2)" priority favours the array **if** tags are nearly immutable, or if you store `tag_id int[]` instead of names. When tags have a lifecycle (renames, merges, moderation), the N–M table is the source of truth and the array is just a denormalized read copy.
-:::
+- GIN (each value points back to the rows that contain it) only pays off when filtering on several tags.
+- The "(1) more than (2)" priority favours the array **if** tags are nearly immutable, or if you store `tag_id int[]` instead of names.
+::::
 
 ## 6. Reporting: total clicks in the last day
 
-**Key idea:** don't run `count(*)` every time the dashboard opens; read from a per-minute rollup table and accept up to a minute of delay in exchange for a ~1 ms read.
+**Key idea:** read a per-minute rollup table instead of `count(*)`; up to a minute of delay, a ~1 ms read.
 
-**Problem.** A dashboard shows total clicks over the last 24 hours; response time and accuracy pull in opposite directions. Assume 2 million clicks a day, 3 days kept (6 million rows), and a dashboard opened hundreds of times a minute.
+**Problem.** A dashboard shows total clicks over the last 24 hours and opens hundreds of times a minute. 2 million clicks a day, 3 days kept (6 million rows).
 
-In the lab, `count(*)` took 180–270 ms and grows with traffic; summing 1,440 rollup rows took just 1.2 ms. The other options (materialized view, stream processing, estimates from statistics) are in the folded table below.
+Lab: `count(*)` 180–270 ms and growing; summing 1,440 rollup rows 1.2 ms. The job must be idempotent: every minute it recomputes the last 5 minutes, catching late clicks.
 
-The rollup job must be idempotent (re-running it doesn't skew the numbers): every minute it recomputes the last 5 minutes and overwrites them, which also catches late clicks.
+:::pitfall[HyperLogLog counts distinct values, not total clicks]{level=mid}
+HLL **counts distinct values** (how many people clicked) in a few KB with about 1% error. Summing exact per-minute counts for total clicks is already cheap.
+:::
 
 ::::deep[Comparing five approaches, the per-minute rollup SQL and materialized views]
 | Approach | Lab | Accuracy | Data delay |
@@ -378,24 +398,27 @@ SELECT sum(clicks) FROM click_per_minute WHERE minute >= now() - interval '24 ho
 
 `REFRESH MATERIALIZED VIEW CONCURRENTLY` (which doesn't block readers) needs a unique index; MySQL has no materialized views at all.
 
+**Distinct counts are the expensive part:** HyperLogLog often gets listed among the estimation options for total clicks, but it solves a different problem. In the lab, `count(DISTINCT user_id)` over 2 million clicks took 384 ms and can't be summed across minutes; HLL sketches (Redis `PFADD`/`PFCOUNT`, the `hll` extension) can be merged.
+
 :::til[The planner already knows roughly how many rows there are, for free]{level=mid}
 `SELECT reltuples FROM pg_class WHERE relname = 'click'` returned 6,000,048 for a 6-million-row table; `EXPLAIN` on the 24-hour filter estimated `rows=1998926` against an actual 2,000,000 (0.05% off). The catch: statistics must be fresh (before `ANALYZE`, the planner guessed 30,000 rows). InnoDB's `TABLE_ROWS` is far less accurate.
 :::
 ::::
 
-:::pitfall[HyperLogLog counts distinct values, not total clicks]{level=mid}
-HyperLogLog often gets listed among the estimation options for total clicks, but HLL solves a different problem: **counting distinct values** (how many different people clicked) in a few KB of memory with about 1% error. Total clicks is an additive counter, and summing exact per-minute counts is already cheap. Distinct counts are the expensive part: in the lab, `count(DISTINCT user_id)` over 2 million clicks took 384 ms and can't be summed across minutes; HLL sketches (Redis `PFADD`/`PFCOUNT`, the `hll` extension) can be merged.
-:::
-
 ## Recap: what "leverage JSON" should really mean
 
-**Key idea:** JSON fits data that is read together, lightly constrained and changes shape often; data that needs constraints, JOINs or renames belongs in columns or tables.
+**Key idea:** JSON is for data read together with few constraints; anything needing constraints, JOINs or renames becomes a column or table.
 
-Three takeaways often come up: leverage JSON; use normalization *and* denormalization; pre-generate time slots when you need to query by time. The last two hold up, the first needs narrowing.
+| | Examples |
+| --- | --- |
+| **Good fit for JSON** | Displayed translations, extension attributes, partner payloads |
+| **Poor fit** | Tags with a lifecycle, money, workflow state (they need partial updates and constraints) |
 
-- **Good fit for JSON:** displayed translations, extension attributes, partner payloads.
-- **Poor fit:** tags with a lifecycle, money, workflow state (they need partial updates and constraints).
-- Once a JSON field shows up in a `WHERE`, it needs an expression index or a generated column, and it's worth asking why it isn't a column yet.
+A JSON field in a `WHERE` needs an expression index or a generated column: ask why it isn't a column yet.
+
+::::deep[The three usual takeaways]
+Three takeaways often come up: leverage JSON; use normalization *and* denormalization; pre-generate time slots when you need to query by time. The last two hold up; the first needs narrowing as in the table above.
+::::
 
 ## Exercises
 
@@ -451,11 +474,12 @@ INSERT INTO room_booking (room_id, during) VALUES (1, '[2027-01-05 09:30+07, 202
 
 ## Remember
 
-- Know when to pick a JSON column and when to pick a translation table for multilingual content.
-- Explain why floats don't save drag-and-drop ordering, and name the two alternatives.
-- Write a multi-night booking that is safe under concurrency, and explain why the row count must be checked.
-- Explain why recurring events must be expanded in local time with an IANA time zone id.
-- Tell total clicks (an additive counter) apart from distinct users (HyperLogLog).
+- [ ] Pick a JSON column or a translation table, and always keep a fallback language.
+- [ ] Why floats don't save drag-and-drop ordering, and the two alternatives.
+- [ ] Book several nights with one UPDATE and check the row count.
+- [ ] Expand recurring events in local time + an IANA id.
+- [ ] Tags: the N–M table is the source of truth, the array is a read copy.
+- [ ] Total clicks (an additive counter) differ from distinct users (HyperLogLog).
 
 ## Useful phrases for interviews
 

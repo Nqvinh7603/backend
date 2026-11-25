@@ -11,16 +11,17 @@ tags: [normalization, functional-dependency, normal-forms, bcnf, denormalization
 
 > **Databases** series: [1. Tables and basic SQL](/en/posts/database) · [2. ERD, joins, GROUP BY](/en/posts/database-erd-join-group-by) · **3. Normalization** · [4. Library exercise](/en/posts/database-bai-tap-thu-vien) · [5. Indexes and query performance](/en/posts/database-phan-3) · [6. Transactions and locking](/en/posts/transaction-isolation-locking)
 
-This post answers **how to split data into tables correctly**, so that one fact doesn't live in several places and drift apart. Afterwards you'll be able to look at a table, say which normal form it's in, decompose it, and know when to denormalize on purpose. It helps to read [tables and primary keys](/en/posts/database) and [ERDs and foreign keys](/en/posts/database-erd-join-group-by) first; practise right after with the [library system exercise](/en/posts/database-bai-tap-thu-vien) (SQL runs on MySQL 8.4).
+This post answers **how to split data into tables correctly**, so one fact doesn't live in several places and drift apart. Read [tables and primary keys](/en/posts/database) and [ERDs and foreign keys](/en/posts/database-erd-join-group-by) first; practise with the [library exercise](/en/posts/database-bai-tap-thu-vien) (MySQL 8.4).
 
 :::summary
-- Normalization = splitting tables so **every fact is stored in one place**, avoiding update/insert/delete anomalies.
-- 1NF: one value per cell. 2NF: nothing depends on **part** of a composite key. 3NF: no **transitive** chain `PK → X → Y`.
-- BCNF: every functional dependency's left side is a superkey. 4NF: don't combine two **independent** sets. 5NF: split only under a **cyclic rule**.
-- OLTP usually stops at 3NF/BCNF. Denormalize only with measurements, with **one source of truth** and a sync mechanism.
-- Traps: mistaking a "historical snapshot" (purchase price) for duplication; mistaking data repeated across rows for a 1NF problem (it's 2NF/3NF).
+- Normalization: **every fact stored in one place**, avoiding anomalies on update, insert, delete.
+- 1NF one value per cell; 2NF nothing depends on **part** of a composite key; 3NF no **transitive** `PK → X → Y`.
+- BCNF: every functional dependency's left side is a superkey.
+- 4NF don't combine two **independent** sets; 5NF split only under a **cyclic rule**.
+- OLTP stops at 3NF/BCNF; denormalize with measurements and **one source of truth**.
+- Trap: the purchase price is a historical snapshot, not duplication.
 
-**Picture it:** each fact is like a phone number in a contact list: written in exactly one place and looked up by key, never copied by hand onto every sheet of paper.
+**Picture it:** each fact is like a phone number in a contact list: written in one place, looked up by key.
 :::
 
 ::::sheet
@@ -84,9 +85,7 @@ Normalization optimizes for correct writes, at the cost of joins on read. **Desi
 
 ## 1. Why normalize: three kinds of anomaly
 
-**Key idea:** when one fact is stored in many rows, updates, inserts and deletes can all corrupt the data. Normalization splits tables so each fact lives in one place.
-
-An "everything in one table" design for orders:
+**Key idea:** when one fact is stored in many rows, updates, inserts and deletes can all corrupt the data.
 
 | order_id | customer_name | customer_phone | product_id | product_name | qty |
 | --- | --- | --- | --- | --- | --- |
@@ -94,37 +93,44 @@ An "everything in one table" design for orders:
 | 1 | Lan | 0901 | P2 | Mouse | 2 |
 | 2 | Lan | 0901 | P1 | Keyboard | 1 |
 
-- **Update anomaly:** Lan changes her phone number and you must update 3 rows. Miss one and the data contradicts itself.
-- **Insert anomaly:** you want to add "Monitor", which nobody has bought yet, but there's no `order_id` to put in.
-- **Delete anomaly:** Mouse only appears in order 1, so deleting order 1 loses "P2 is called Mouse". Deleting all of a customer's orders loses their phone number.
+| Anomaly | In the merged table above |
+| --- | --- |
+| **Update** | Lan changes her phone: update 3 rows, miss one and the data contradicts itself |
+| **Insert** | "Monitor", which nobody bought yet: no `order_id` to put in |
+| **Delete** | Delete order 1: lose "P2 is called Mouse" |
 
 ### The foundation: functional dependencies
 
-**Key idea:** every normal form is a rule about *which columns may determine which*, so you start by listing the functional dependencies.
-
-- **Functional dependency** `A → B`: knowing A determines **exactly one** B. For example `product_id → product_name`, `zip_code → city`.
-- **Superkey:** a set of columns that uniquely identifies a row.
-- **Candidate key:** a minimal superkey (remove any column and it stops being one). The PK is the candidate key you pick.
-- **Prime attribute:** a column that's part of some candidate key.
+| Concept | Meaning |
+| --- | --- |
+| **Functional dependency** `A → B` | Knowing A gives **exactly one** B (`product_id → product_name`, `zip_code → city`) |
+| **Superkey** | A set of columns that uniquely identifies a row |
+| **Candidate key** | A minimal superkey; the PK is the candidate key you pick |
+| **Prime attribute** | A column that's part of a candidate key |
 
 ```mermaid
 flowchart LR
   N1["1NF<br/>atomic values"] --> N2["2NF<br/>no partial<br/>dependency"] --> N3["3NF<br/>no transitive<br/>dependency"] --> BC["BCNF<br/>every determinant<br/>is a candidate key"] --> N4["4NF<br/>no independent<br/>multivalued deps"] --> N5["5NF<br/>no remaining<br/>join dependency"]
 ```
 
-Each normal form includes the previous one. **3NF/BCNF** is enough for most OLTP systems (transaction processing: many small writes); 4NF and 5NF are rare, but senior interviews sometimes ask.
+Each normal form includes the previous one; OLTP systems usually stop at **3NF/BCNF**.
+
+::::deep[More on anomalies and functional dependencies]
+- Every normal form is a rule about *which columns may determine which*, so you start by listing the functional dependencies.
+- Another delete anomaly: deleting all of a customer's orders loses their phone number.
+- A candidate key is a minimal superkey: remove any column and it stops being one.
+- OLTP means transaction processing: many small writes. 4NF and 5NF are rare, but senior interviews sometimes ask.
+::::
 
 ## 2. 1NF: one atomic value per cell
 
-**Key idea:** every cell holds **one indivisible (atomic) value**, there are no repeating column groups, and every row can be identified by a key.
-
-A violation: several phone numbers crammed into one cell.
+**Key idea:** every cell holds one **atomic** value, no repeating column groups, every row has a key.
 
 | user_id | name | phones |
 | --- | --- | --- |
 | 1 | Minh | 0901111111, 0902222222 |
 
-The "repeating group" version `phone1`, `phone2`, `phone3` also breaks the spirit of 1NF: what about someone with four numbers? Finding "who has 0902..." means `OR`-ing three columns. The fix is a child table:
+Columns `phone1`, `phone2`, `phone3` break it too. The fix is a child table:
 
 ```sql
 CREATE TABLE app_user (
@@ -141,62 +147,73 @@ CREATE TABLE user_phone (
 ```
 
 :::tradeoff[JSON/array column vs a child table]{level=mid}
-"Atomic" is relative to **how you query it**. An `address` string is atomic if you only ever print it, but not if you need to filter by province.
-
-A `JSON` column or a PostgreSQL array technically breaks 1NF, but it's reasonable when the data is always read and written as a whole (say, UI settings). Don't use them when you need constraints, joins, or searches on individual elements.
+"Atomic" depends on **how you query it**. A `JSON` column or PostgreSQL array fits data always read and written as a whole (UI settings); don't use them when you need constraints, joins, or searches on elements.
 :::
+
+::::deep[Repeating groups and "atomic" being relative]
+- A repeating group breaks the spirit of 1NF: what about someone with four numbers? Finding "who has 0902..." means `OR`-ing three columns.
+- An `address` string is atomic if you only ever print it, but not if you need to filter by province.
+- A `JSON` column or array technically breaks 1NF.
+::::
 
 ## 3. 2NF: no dependency on part of the key
 
-**Key idea:** 1NF plus **every non-key column depends on the whole primary key**. It only matters for composite keys; a 1NF table with a single-column PK is automatically in 2NF.
+**Key idea:** every non-key column depends on the **whole** primary key; it only matters for composite keys.
 
-An order-lines table with PK `(order_id, product_id)`:
+Order lines, PK `(order_id, product_id)`:
 
 | order_id | product_id | qty | product_name | unit_price_now |
 | --- | --- | --- | --- | --- |
 | 10 | P1 | 1 | Keyboard | 1290000 |
 | 11 | P1 | 3 | Keyboard | 1290000 |
 
-- `qty` depends on **all** of `(order_id, product_id)`: fine for 2NF.
-- `product_name` depends only on `product_id` (part of the key): **a 2NF violation**, so the name repeats in every order.
-- The fix: a separate `product(product_id, product_name, unit_price)`; `order_item` keeps only `order_id, product_id, qty`.
-
-A classic example of the same idea: employees keyed by (employee number, department id); the department name depends only on the department id, so it moves out.
+`product_name` depends only on `product_id`: **a 2NF violation**. The fix: a separate `product(product_id, product_name, unit_price)`; `order_item` keeps only `order_id, product_id, qty`.
 
 :::pitfall[The purchase price in `order_item` is not a 2NF violation]{level=mid}
-The **price at the time of purchase** (`unit_price` in `order_item`) is a different fact: "order 10 bought P1 at price X". It depends on the whole key, and you must keep it because product prices change. Telling "duplicated data" apart from "a historical snapshot" shows you understand the business.
+`unit_price` in `order_item` means "order 10 bought P1 at price X": it depends on the whole key, and you keep it because prices change.
 :::
+
+::::deep[2NF with a single-column PK, and the department example]
+- `qty` depends on **all** of `(order_id, product_id)`, so it's fine; `product_name` violates 2NF, so the name repeats in every order.
+- A 1NF table with a single-column PK is automatically in 2NF.
+- A classic example of the same idea: employees keyed by (employee number, department id); the department name depends only on the department id, so it moves out.
+- The **price at the time of purchase** is a different fact, not duplication. Telling "duplicated data" apart from "a historical snapshot" shows you understand the business.
+::::
 
 ## 4. 3NF: no transitive dependencies
 
-**Key idea:** 2NF plus no chain `PK → X → Y` where X isn't a key. A non-key column may describe only the key, not another non-key column.
+**Key idea:** no chain `PK → X → Y` where X isn't a key.
 
 | emp_id | name | zip | city | province |
 | --- | --- | --- | --- | --- |
 | 1 | Hai | 700000 | Thu Duc | HCMC |
 | 2 | Nga | 700000 | Thu Duc | HCMC |
 
-`emp_id → zip` and `zip → city, province`, so `city` and `province` depend on `emp_id` transitively. Renaming a city means updating every employee there. The fix: split out `zip_code(zip, city, province)`; keep `employee(emp_id, name, zip)`.
+`emp_id → zip` and `zip → city, province`, so `city` and `province` depend on `emp_id` transitively: renaming a city means updating every employee there. The fix: split out `zip_code(zip, city, province)`; keep `employee(emp_id, name, zip)`.
 
 Mnemonic: every non-key column describes *"the key (1NF), the whole key (2NF), and nothing but the key (3NF)"*.
 
 ## 5. BCNF: the form that often gets skipped
 
-**Key idea:** for **every** non-trivial functional dependency `X → Y`, X must be a superkey. 3NF still allows an exception when Y is a prime attribute; BCNF removes it.
+**Key idea:** every non-trivial functional dependency `X → Y` has X as a superkey; 3NF still allows an exception when Y is a prime attribute.
 
-Example `(student, subject, teacher)`: each teacher teaches one subject, and each student takes each subject with one teacher. Candidate keys are `(student, subject)` and `(student, teacher)`. There's `teacher → subject` but `teacher` isn't a superkey: 3NF holds (because `subject` is prime) but **BCNF doesn't**.
+`(student, subject, teacher)`, each teacher teaches one subject; candidate keys `(student, subject)` and `(student, teacher)`. There's `teacher → subject` but `teacher` isn't a superkey: 3NF holds (`subject` is prime), **BCNF doesn't**.
 
 :::tradeoff[Stop at 3NF or decompose to BCNF]{level=senior}
-In the table above, "teacher X teaches subject Y" repeats for every student. Decomposing to BCNF: `teacher_subject(teacher PK, subject)` and `student_teacher(student, teacher)`.
-
-The price: "one teacher per subject per student" can no longer be enforced with a simple unique constraint. That's why people sometimes stop at 3NF.
+Splitting into `teacher_subject(teacher PK, subject)` + `student_teacher(student, teacher)` removes the repetition, but "one teacher per subject per student" can no longer be enforced with a simple unique constraint. That's why people sometimes stop at 3NF.
 :::
+
+::::deep[The full BCNF example]
+- Table `(student, subject, teacher)`: each teacher teaches only one subject, and each student takes each subject with one teacher.
+- In the unsplit table, "teacher X teaches subject Y" repeats for every student.
+- The difference from 3NF: BCNF applies to **every** functional dependency, dropping the prime-attribute exception.
+::::
 
 ## 6. 4NF: multivalued dependencies
 
-**Key idea:** don't put two **independent** sets of values for the same key into one table, because the table is forced to store every combination. Give each set its own table.
+**Key idea:** don't put two **independent** sets of values for the same key into one table.
 
-A **multivalued dependency** `A ↠ B`: each A maps to a **set** of B values, independent of the remaining columns. A table is in **4NF** when it's in BCNF and has no non-trivial multivalued dependency whose left side isn't a superkey.
+A **multivalued dependency** `A ↠ B`: each A maps to a **set** of B values, independent of the remaining columns.
 
 | emp | skill | language |
 | --- | --- | --- |
@@ -205,29 +222,29 @@ A **multivalued dependency** `A ↠ B`: each A maps to a **set** of B values, in
 | Hai | SQL | English |
 | Hai | SQL | Japanese |
 
-The PK is all three columns, so it's in BCNF. But to avoid implying something false (that Hai only speaks Japanese while doing SQL), you must store the **Cartesian product** of skills × languages; one more skill means N more rows. The fix: `employee_skill(emp, skill)` and `employee_language(emp, language)`.
+It's in BCNF (the PK is all three columns), but you must store the **Cartesian product** of skills × languages: one more skill means N more rows. The fix: `employee_skill(emp, skill)` and `employee_language(emp, language)`.
 
-In practice you get 4NF "for free" if every many-to-many relationship has its own junction table. 4NF violations appear when someone merges two junction tables into one.
-
-:::pitfall[The 4NF example only works if the two sets are independent; "each course goes with one hobby" gets it backwards]{level=mid}
-**Split only when the two sets are truly independent; if a business rule links them, the three-column table is a legitimate fact.**
-
-This example is often introduced with "each course corresponds to one hobby". If the two really were linked (taking Piano means your hobby is Music), `(student, course, hobby)` must **not** be split. 4NF is violated only when `student ↠ course` and `student ↠ hobby` are **independent**. Before splitting, ask: "is there any business rule connecting these two columns?".
+:::pitfall[Split for 4NF only when the two sets are truly independent]{level=mid}
+If taking Piano implies the hobby Music, `(student, course, hobby)` must **not** be split. It's a violation only when `student ↠ course` and `student ↠ hobby` are **independent**.
 :::
 
 ::::deep[The students, courses, hobbies 4NF example and a 4NF definition often stated loosely]
+- Definition: a table is in **4NF** when it's in BCNF and has no non-trivial multivalued dependency whose left side isn't a superkey. Give each independent set its own table.
 - You often hear "4NF = 3NF + no multivalued dependencies". Formally the prerequisite is **BCNF**.
 - Multivalued dependencies are often explained in a muddled way. The essential point is **two mutually independent sets of values** attached to the same key.
+- You store the full Cartesian product to avoid implying something false (that Hai only speaks Japanese while doing SQL).
+- In practice you get 4NF "for free" if every many-to-many relationship has its own junction table. 4NF violations appear when someone merges two junction tables into one.
+- **Split only when the two sets are truly independent; if a business rule links them, the three-column table is a legitimate fact.** This example is often introduced with "each course corresponds to one hobby", which gets it backwards. Before splitting, ask: "is there any business rule connecting these two columns?".
 - The example (students, courses, hobbies) has the same shape as skills × languages. A student's courses and hobbies are independent, so it's split into two tables.
 ::::
 
 ## 7. 5NF: join dependencies
 
-**Key idea:** split a three-column table into three two-column tables only when a **cyclic rule** makes the join give back exactly the original. Without that rule, splitting creates fake rows.
+**Key idea:** split a three-column table into three two-column tables only under a **cyclic rule**.
 
-**5NF** (Project-Join Normal Form): 4NF plus every **join dependency** is implied by the candidate keys. In plain words: suppose you split the table and join the pieces back into **exactly the original table (no rows lost, none added)**. If that split doesn't follow from the keys, the table isn't in 5NF yet.
+**5NF** (Project-Join Normal Form): 4NF plus every **join dependency** is implied by the candidate keys.
 
-Example: agents selling products for companies. The rule: "**if** agent A represents company C, **and** A sells product type P, **and** C makes P, **then** A sells P for C".
+The example rule: "**if** agent A represents company C, **and** A sells product type P, **and** C makes P, **then** A sells P for C".
 
 | agent | company | product |
 | --- | --- | --- |
@@ -235,13 +252,17 @@ Example: agents selling products for companies. The rule: "**if** agent A repres
 | A1 | Sony | Camera |
 | A1 | Canon | Camera |
 
-Under that rule, the three-column table is the join of `agent_company`, `agent_product` and `company_product`. Keep three columns and every new company for A1 means inserting every combination by hand, which is error-prone; split it and each fact is written once.
+Under that rule, the three-column table is the join of `agent_company`, `agent_product` and `company_product`: split it and each fact is written once.
 
-:::pitfall[Splitting a three-column table for 5NF without the cyclic rule creates spurious rows]{level=senior}
-**Without the cyclic rule (A1 sells only *specific* combinations), the three-column table is already in 5NF and must not be split.** Splitting into three tables and joining back produces fake rows (spurious tuples). 5NF depends on **business rules**; you can't tell by looking at the data.
+:::pitfall[Splitting for 5NF without a cyclic rule creates spurious rows]{level=senior}
+If A1 sells only *specific* combinations, the table is already in 5NF; splitting and joining back produces fake rows (spurious tuples).
 :::
 
 ::::deep[The subject, teacher, semester 5NF example: the often-missing cyclic rule]
+5NF in plain words: suppose you split the table and join the pieces back into **exactly the original table (no rows lost, none added)**. If that split doesn't follow from the keys, the table isn't in 5NF yet. 5NF depends on **business rules**; you can't tell by looking at the data.
+
+The agent example: keep three columns and every new company for A1 means inserting every combination by hand, which is error-prone. Without the cyclic rule, don't split.
+
 The common example (subject, teacher, semester) splits the three-column table into three two-column tables but **never states the cyclic rule** that makes the split lossless. The rule you need: "if a teacher can teach subject X, **and** the teacher teaches in semester K, **and** X runs in semester K, **then** the teacher teaches X in semester K".
 
 With that rule the split is correct; without it you keep the three-column table (see the pitfall just above). Under that assumption the key is all three columns. Try the question "next semester John doesn't know which subjects he'll teach yet, so how do we store that?". It shows that "John can teach X" and "John teaches in semester 3" are separate facts, so they go in separate two-column tables.
@@ -249,45 +270,49 @@ With that rule the split is correct; without it you keep the three-column table 
 
 ## 8. Denormalization: when to break the rules
 
-**Key idea:** normalization optimizes for writing correctly, at the cost of joins on read. Denormalize on purpose only with measurements, and every copy needs one source of truth and a sync mechanism.
+**Key idea:** normalization optimizes for writing correctly, at the cost of joins on read.
 
 :::tradeoff[Normalize or denormalize]{level=senior}
-Real systems often deliberately **denormalize** in a few places:
-
 | Technique | Example | The cost |
 | --- | --- | --- |
-| Stored counters/totals | `post.comment_count` | Must be kept in sync; concurrent writes go wrong easily (use an atomic `UPDATE ... SET c = c + 1`) |
-| Copying a column to avoid a join | `order.customer_name` | Can drift when the customer renames. Fine if it means "name at the time of ordering" |
-| Materialized views / reporting tables | Revenue per day | Stale data; needs a refresh job |
-| A separate read model (CQRS), search index | Pushing to Elasticsearch | Eventual consistency; needs syncing via outbox/CDC |
-| Star schema for OLAP | Fact + dimension tables | Not for OLTP |
+| Stored counters/totals | `post.comment_count` | Needs an atomic `UPDATE ... SET c = c + 1` |
+| Copying a column to avoid a join | `order.customer_name` | Drifts on rename; fine if it means "name at the time of ordering" |
+| Materialized view, read model (CQRS), search index | Revenue per day, Elasticsearch | Stale data / eventual consistency |
 
-My rules of thumb:
-
-1. **Design normalized first (3NF/BCNF)** and only denormalize with numbers: which query is slow, by how much, at what load.
-2. Every copy needs **one source of truth** and an explicit sync mechanism (trigger, same transaction, events).
-3. Write down why, in the migration or an ADR, so the next person doesn't "fix it back to normal form" and kill performance.
+1. **Normalize first (3NF/BCNF)**; denormalize only with numbers: which query is slow, by how much, at what load.
+2. Every copy needs **one source of truth** and a sync mechanism (trigger, same transaction, events).
+3. Write down why, in the migration or an ADR.
 :::
+
+::::deep[The booking.total_amount example and related posts]
+- Real systems often deliberately **denormalize** in a few places, like the table above.
+- Stored counters/totals must be kept in sync; concurrent writes go wrong easily without an atomic statement.
+- `order.customer_name` copies a column to avoid a join; it can drift when the customer renames, which is fine if it means "name at the time of ordering".
+- Materialized views / reporting tables (revenue per day): stale data, needs a refresh job.
+- A separate read model (CQRS), search index (pushing to Elasticsearch): eventual consistency; needs syncing via outbox/CDC.
+- Star schema for OLAP (fact + dimension tables) is not for OLTP.
+- Writing down why stops the next person from "fixing it back to normal form" and killing performance.
 
 A fully worked example: `booking.total_amount` in [Airline booking: a double-entry ledger and change history](/en/posts/dat-ve-may-bay-booking-ledger-lich-su). The total can be computed from `booking_line` but is stored anyway, because it's the amount fixed at checkout. All three rules apply: the lines are the source of truth, the header is written in the same transaction with a CHECK, and a periodic reconciliation query must return zero rows.
 
 [The data modeling process](/en/posts/quy-trinh-data-modeling-va-table-template) places normalization and denormalization inside the whole design process (access patterns, table templates, foreign keys, JSON, views). [Data modeling case studies](/en/posts/data-modeling-case-study-da-ngon-ngu-sap-xep-lich) applies them to six real problems.
+::::
 
 ## Exercises
 
 ### Exercise 1: Five "which normal form is this table in?" quizzes
 
-Five quizzes, with the tables described in words. The general recipe:
+| Step | Check | Form |
+| --- | --- | --- |
+| (1) | Atomic cells, no repeating column groups | 1NF |
+| (2) | No column depends on only part of a composite PK | 2NF |
+| (3) | No `PK → X → Y` where X isn't a key | 3NF |
 
-- (1) Are all cells atomic, any repeating column groups → 1NF.
-- (2) Is the PK composite, does any column depend on only part of it → 2NF.
-- (3) Is there a chain `PK → X → Y` where X isn't a key → 3NF.
-
-1. A volunteer registration table `Registration(RegistrationID PK, RegistrationDate, VolunteerID, LastName, FirstName, StreetAddress, City, State, Zip, Phone, Email)`. In the sample data, volunteer 101 (same name, address, phone and email) appears in two registrations.
-2. The same registration idea, but the address has one combined "City, State, Zip Code" column (e.g. `Aurora, IL 60505`), plus three columns `ActivityID1`, `ActivityID2`, `ActivityID3`.
+1. `Registration(RegistrationID PK, RegistrationDate, VolunteerID, LastName, FirstName, StreetAddress, City, State, Zip, Phone, Email)`. Volunteer 101 (same name, address, phone and email) appears in two registrations.
+2. Like quiz 1, but with one combined "City, State, Zip Code" column (e.g. `Aurora, IL 60505`) and three columns `ActivityID1`, `ActivityID2`, `ActivityID3`.
 3. `Invoice(InvoiceNumber PK, Date, PatronNumber)`.
 4. `Booking(BookingID, ModelID, ModelLastName, ModelFirstName, ModelTypeID, TypeDescription, HourlyFee)` with composite PK `(BookingID, ModelID)`: one booking can hire several models.
-5. Two tables: `Booking(BookingID PK, Date, ClientID FK)` and `Client(ClientID PK, Name, Phone, Email)`.
+5. `Booking(BookingID PK, Date, ClientID FK)` and `Client(ClientID PK, Name, Phone, Email)`.
 
 ::::deep[Solution to Exercise 1: the five quizzes]
 **Quiz 1: 2NF, but not 3NF.** Every cell is atomic and the PK is one column, so partial dependencies are impossible. But `RegistrationID → VolunteerID → LastName, FirstName, StreetAddress, Phone, Email` is transitive: the volunteer's details are copied into every registration, exactly the repetition for volunteer 101. There's also `Zip → City, State`.
@@ -315,13 +340,11 @@ A business point: if the rate is locked in at booking time, store `agreed_hourly
 
 ### Exercise 2 (extra practice): five tables of my own, covering BCNF and 4NF
 
-Exercise 1's quizzes stop at 3NF; these five tables practise the higher normal forms.
-
 - **(a)** `course(course_id PK, title, tags)` with `tags = 'java,spring,backend'`.
 - **(b)** `enrollment(student_id, course_id, enrolled_at, course_title)`, PK `(student_id, course_id)`.
 - **(c)** `order(order_id PK, customer_id, customer_email, total)`.
-- **(d)** `class_room(student, subject, teacher)`, each teacher teaches one subject, PK `(student, subject)`.
-- **(e)** `restaurant(restaurant, dish, delivery_area)`, where dishes and delivery areas are independent; PK is all three columns.
+- **(d)** `class_room(student, subject, teacher)`: each teacher teaches one subject, PK `(student, subject)`.
+- **(e)** `restaurant(restaurant, dish, delivery_area)`: dishes and delivery areas are independent, PK is all three columns.
 
 ::::deep[Solution to Exercise 2: five tables of my own]
 - **(a)** Not even **1NF**: `tags` holds multiple values. Split into `course_tag(course_id, tag)`.
@@ -333,11 +356,12 @@ Exercise 1's quizzes stop at 3NF; these five tables practise the higher normal f
 
 ## Remember
 
-- Can you show the three anomalies with the orders table?
-- Can you state 1NF, 2NF, 3NF and BCNF in one sentence each, and give a table that's in 3NF but not BCNF?
-- Can you tell duplication apart from a historical snapshot (purchase price), and a 1NF violation apart from data repeated across rows?
-- Do you know when to split for 4NF/5NF: only for independent sets, or under a cyclic rule?
-- Can you explain the three rules for denormalizing: measure first, one source of truth, write down why?
+- [ ] Three anomalies: update, insert, delete.
+- [ ] 1NF, 2NF, 3NF, BCNF in one sentence each; an example in 3NF but not BCNF.
+- [ ] The purchase price is a historical snapshot, not duplication.
+- [ ] Repetition across rows is a 2NF/3NF problem, not 1NF.
+- [ ] Split for 4NF only for independent sets, for 5NF only under a cyclic rule.
+- [ ] Denormalize: measure first, one source of truth, write down why.
 
 ## Useful phrases for interviews
 

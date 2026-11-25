@@ -11,16 +11,17 @@ tags: [normalization, functional-dependency, normal-forms, bcnf, denormalization
 
 > Cụm bài **Database**: [1. Bảng và SQL cơ bản](/posts/database) · [2. ERD, JOIN, GROUP BY](/posts/database-erd-join-group-by) · **3. Chuẩn hoá** · [4. Bài tập thư viện](/posts/database-bai-tap-thu-vien) · [5. Index và hiệu năng truy vấn](/posts/database-phan-3) · [6. Transaction và locking](/posts/transaction-isolation-locking)
 
-Bài này trả lời câu hỏi **chia dữ liệu vào các bảng thế nào cho đúng**, để một sự thật không nằm ở nhiều chỗ rồi lệch nhau. Đọc xong, bạn nhìn một bảng là biết nó ở dạng chuẩn nào, tách nó ra sao, và khi nào nên cố ý phi chuẩn hoá. Nên đọc trước [bảng, khoá chính](/posts/database) và [ERD, khoá ngoại](/posts/database-erd-join-group-by); luyện tay ngay sau đó với [bài tập hệ thống thư viện](/posts/database-bai-tap-thu-vien) (SQL chạy trên MySQL 8.4).
+Bài này trả lời câu hỏi **chia dữ liệu vào bảng thế nào cho đúng**, để một sự thật không nằm nhiều chỗ rồi lệch nhau. Nên đọc trước [bảng, khoá chính](/posts/database) và [ERD, khoá ngoại](/posts/database-erd-join-group-by); luyện tay với [bài tập thư viện](/posts/database-bai-tap-thu-vien) (MySQL 8.4).
 
 :::summary
-- Chuẩn hoá = tách bảng để **mỗi sự thật chỉ lưu một chỗ**, tránh update/insert/delete anomaly.
-- 1NF: mỗi ô một giá trị. 2NF: không phụ thuộc **một phần** khoá ghép. 3NF: không phụ thuộc **bắc cầu** `PK → X → Y`.
-- BCNF: vế trái mọi phụ thuộc hàm là superkey. 4NF: không gộp hai tập **độc lập**. 5NF: chỉ tách khi có **quy tắc vòng**.
-- OLTP thường dừng ở 3NF/BCNF. Phi chuẩn hoá chỉ khi có số đo, kèm **một nguồn sự thật** và cơ chế đồng bộ.
-- Bẫy: nhầm "ảnh chụp lịch sử" (giá lúc mua) là dữ liệu trùng; nhầm dữ liệu lặp giữa dòng là lỗi 1NF (thật ra 2NF/3NF).
+- Chuẩn hoá: **mỗi sự thật lưu một chỗ**, tránh anomaly khi sửa, thêm, xoá.
+- 1NF mỗi ô một giá trị; 2NF không phụ thuộc **một phần** khoá ghép; 3NF không **bắc cầu** `PK → X → Y`.
+- BCNF: vế trái mọi phụ thuộc hàm là superkey.
+- 4NF không gộp hai tập **độc lập**; 5NF chỉ tách khi có **quy tắc vòng**.
+- OLTP dừng ở 3NF/BCNF; phi chuẩn hoá khi có số đo và **một nguồn sự thật**.
+- Bẫy: giá lúc mua là ảnh chụp lịch sử, không phải dữ liệu trùng.
 
-**Hình dung:** mỗi sự thật như một số điện thoại trong danh bạ: ghi đúng một chỗ, ai cần thì tra theo khoá, đừng chép tay vào từng tờ giấy.
+**Hình dung:** mỗi sự thật như số điện thoại trong danh bạ: ghi một chỗ, tra theo khoá.
 :::
 
 ::::sheet
@@ -84,9 +85,7 @@ Chuẩn hoá tối ưu cho ghi đúng, đổi lại đọc phải join. **Thiế
 
 ## 1. Vì sao cần chuẩn hoá: ba loại anomaly
 
-**Ý chính:** khi một sự thật bị lưu ở nhiều dòng, sửa, thêm, xoá đều có thể làm dữ liệu sai. Chuẩn hoá tách bảng để mỗi sự thật chỉ nằm một chỗ.
-
-Bảng "gộp tất cả" cho đơn hàng:
+**Ý chính:** một sự thật lưu ở nhiều dòng thì sửa, thêm, xoá đều dễ làm sai dữ liệu.
 
 | order_id | customer_name | customer_phone | product_id | product_name | qty |
 | --- | --- | --- | --- | --- | --- |
@@ -94,37 +93,44 @@ Bảng "gộp tất cả" cho đơn hàng:
 | 1 | Lan | 0901 | P2 | Mouse | 2 |
 | 2 | Lan | 0901 | P1 | Keyboard | 1 |
 
-- **Update anomaly:** Lan đổi số điện thoại phải sửa 3 dòng. Sót một dòng là dữ liệu mâu thuẫn.
-- **Insert anomaly:** muốn thêm sản phẩm "Monitor" chưa ai mua thì không có `order_id` để điền.
-- **Delete anomaly:** Mouse chỉ có trong đơn 1, xoá đơn 1 là mất luôn "P2 tên Mouse". Xoá hết đơn của một khách là mất số điện thoại của khách.
+| Anomaly | Với bảng gộp trên |
+| --- | --- |
+| **Update** | Lan đổi số điện thoại: sửa 3 dòng, sót một là mâu thuẫn |
+| **Insert** | "Monitor" chưa ai mua: không có `order_id` để thêm |
+| **Delete** | Xoá đơn 1: mất luôn "P2 tên Mouse" |
 
 ### Khái niệm nền: phụ thuộc hàm
 
-**Ý chính:** mọi dạng chuẩn đều là quy tắc về việc *cột nào được phép xác định cột nào*, nên trước hết phải liệt kê phụ thuộc hàm.
-
-- **Phụ thuộc hàm** (functional dependency) `A → B`: biết A thì xác định được **duy nhất** B. Ví dụ `product_id → product_name`, `zip_code → city`.
-- **Superkey:** tập cột xác định duy nhất một dòng.
-- **Candidate key:** superkey tối thiểu (bỏ cột nào cũng không còn là superkey). PK là một candidate key được chọn.
-- **Thuộc tính khoá** (prime attribute): cột nằm trong một candidate key nào đó.
+| Khái niệm | Nghĩa |
+| --- | --- |
+| **Phụ thuộc hàm** `A → B` | Biết A thì ra **duy nhất** B (`product_id → product_name`, `zip_code → city`) |
+| **Superkey** | Tập cột xác định duy nhất một dòng |
+| **Candidate key** | Superkey tối thiểu; PK là một candidate key được chọn |
+| **Thuộc tính khoá** (prime attribute) | Cột nằm trong một candidate key |
 
 ```mermaid
 flowchart LR
   N1["1NF<br/>giá trị nguyên tử"] --> N2["2NF<br/>không phụ thuộc<br/>một phần khoá"] --> N3["3NF<br/>không phụ thuộc<br/>bắc cầu"] --> BC["BCNF<br/>mọi định thức<br/>là candidate key"] --> N4["4NF<br/>không có phụ thuộc<br/>đa trị độc lập"] --> N5["5NF<br/>không còn<br/>phụ thuộc kết nối"]
 ```
 
-Mỗi dạng chuẩn sau bao hàm dạng trước. Đạt **3NF/BCNF** là đủ cho hầu hết hệ thống OLTP (xử lý giao dịch: nhiều ghi nhỏ); 4NF, 5NF hiếm gặp nhưng phỏng vấn senior đôi khi hỏi.
+Dạng sau bao hàm dạng trước; hệ thống OLTP thường dừng ở **3NF/BCNF**.
+
+::::deep[Thêm về anomaly và phụ thuộc hàm]
+- Mọi dạng chuẩn là quy tắc *cột nào được xác định cột nào*, nên liệt kê phụ thuộc hàm trước.
+- Delete anomaly còn một dạng nữa: xoá hết đơn của một khách là mất số điện thoại của khách.
+- Phụ thuộc hàm tiếng Anh là functional dependency. Candidate key là superkey tối thiểu: bỏ cột nào cũng không còn là superkey.
+- OLTP là xử lý giao dịch: nhiều ghi nhỏ. 4NF, 5NF hiếm gặp nhưng phỏng vấn senior đôi khi hỏi.
+::::
 
 ## 2. 1NF: mỗi ô một giá trị nguyên tử
 
-**Ý chính:** mỗi ô chứa **một giá trị không chia nhỏ được** (atomic), không có nhóm cột lặp, và mỗi dòng xác định được bằng khoá.
-
-Vi phạm: nhiều số điện thoại nhét vào một ô.
+**Ý chính:** mỗi ô một giá trị **nguyên tử** (atomic), không nhóm cột lặp, mỗi dòng có khoá.
 
 | user_id | name | phones |
 | --- | --- | --- |
 | 1 | Minh | 0901111111, 0902222222 |
 
-Dạng "nhóm lặp" `phone1`, `phone2`, `phone3` cũng vi phạm tinh thần 1NF: người có 4 số thì sao? Tìm "ai có số 0902..." phải `OR` ba cột. Sửa bằng bảng con:
+Nhóm cột `phone1`, `phone2`, `phone3` cũng vi phạm. Sửa bằng bảng con:
 
 ```sql
 CREATE TABLE app_user (
@@ -141,62 +147,73 @@ CREATE TABLE user_phone (
 ```
 
 :::tradeoff[Cột JSON/mảng hay bảng con]{level=mid}
-"Nguyên tử" là tương đối với **cách bạn truy vấn**. Cột `address` dạng chuỗi là nguyên tử nếu chỉ in nguyên văn, nhưng không nếu cần lọc theo tỉnh/thành.
-
-Cột `JSON` hay mảng của PostgreSQL vi phạm 1NF về hình thức, nhưng hợp lý khi dữ liệu luôn đọc-ghi cả khối (ví dụ cấu hình UI). Đừng dùng khi cần ràng buộc, join hoặc tìm theo từng phần tử.
+"Nguyên tử" tuỳ **cách truy vấn**. Cột `JSON` hay mảng PostgreSQL hợp khi luôn đọc-ghi cả khối (cấu hình UI); đừng dùng khi cần ràng buộc, join hay tìm theo phần tử.
 :::
+
+::::deep[Nhóm cột lặp và "nguyên tử" tương đối]
+- Nhóm cột lặp vi phạm tinh thần 1NF: người có 4 số thì sao? Tìm "ai có số 0902..." phải `OR` ba cột.
+- Cột `address` dạng chuỗi là nguyên tử nếu chỉ in nguyên văn, nhưng không nếu cần lọc theo tỉnh/thành.
+- Cột `JSON` hay mảng vi phạm 1NF về hình thức.
+::::
 
 ## 3. 2NF: không phụ thuộc vào một phần của khoá
 
-**Ý chính:** đạt 1NF và **mọi cột không khoá phụ thuộc vào toàn bộ khoá chính**. Chỉ có ý nghĩa với khoá ghép; bảng PK một cột đạt 1NF thì tự động đạt 2NF.
+**Ý chính:** mọi cột không khoá phụ thuộc **toàn bộ** khoá chính; chỉ có ý nghĩa với khoá ghép.
 
-Bảng chi tiết đơn hàng, PK `(order_id, product_id)`:
+Chi tiết đơn hàng, PK `(order_id, product_id)`:
 
 | order_id | product_id | qty | product_name | unit_price_now |
 | --- | --- | --- | --- | --- |
 | 10 | P1 | 1 | Keyboard | 1290000 |
 | 11 | P1 | 3 | Keyboard | 1290000 |
 
-- `qty` phụ thuộc **cả** `(order_id, product_id)`: đúng 2NF.
-- `product_name` chỉ phụ thuộc `product_id` (một phần khoá): **vi phạm 2NF**, tên bị lặp trong mọi đơn.
-- Sửa: tách `product(product_id, product_name, unit_price)`; `order_item` chỉ giữ `order_id, product_id, qty`.
-
-Ví dụ kinh điển cùng ý: nhân viên khoá ghép (mã nhân viên, mã phòng ban); tên phòng ban chỉ phụ thuộc mã phòng ban nên tách ra.
+`product_name` chỉ phụ thuộc `product_id`: **vi phạm 2NF**. Sửa: tách `product(product_id, product_name, unit_price)`; `order_item` chỉ giữ `order_id, product_id, qty`.
 
 :::pitfall[Giá lúc mua trong `order_item` không vi phạm 2NF]{level=mid}
-**Giá tại thời điểm mua** (`unit_price` trong `order_item`) là một sự thật khác: "đơn 10 đã mua P1 với giá X". Nó phụ thuộc cả khoá, và phải lưu vì giá sản phẩm sẽ đổi. Phân biệt "dữ liệu trùng lặp" với "ảnh chụp lịch sử" là dấu hiệu của người hiểu nghiệp vụ.
+`unit_price` trong `order_item` là "đơn 10 mua P1 giá X": phụ thuộc cả khoá, phải lưu vì giá sẽ đổi.
 :::
+
+::::deep[2NF với PK một cột và ví dụ phòng ban]
+- `qty` phụ thuộc **cả** `(order_id, product_id)` nên đúng 2NF; `product_name` vi phạm nên tên lặp ở mọi đơn.
+- Bảng PK một cột đã đạt 1NF thì tự động đạt 2NF.
+- Ví dụ kinh điển cùng ý: nhân viên khoá ghép (mã nhân viên, mã phòng ban); tên phòng ban chỉ phụ thuộc mã phòng ban nên tách ra.
+- **Giá tại thời điểm mua** là một sự thật khác, không phải dữ liệu trùng. Phân biệt "dữ liệu trùng lặp" với "ảnh chụp lịch sử" là dấu hiệu của người hiểu nghiệp vụ.
+::::
 
 ## 4. 3NF: không phụ thuộc bắc cầu
 
-**Ý chính:** đạt 2NF và không có chuỗi `PK → X → Y` với X không phải khoá. Cột không khoá chỉ được mô tả khoá, không mô tả cột không khoá khác.
+**Ý chính:** không có chuỗi `PK → X → Y` với X không phải khoá.
 
 | emp_id | name | zip | city | province |
 | --- | --- | --- | --- | --- |
 | 1 | Hai | 700000 | Thu Duc | HCMC |
 | 2 | Nga | 700000 | Thu Duc | HCMC |
 
-`emp_id → zip` và `zip → city, province`, nên `city`, `province` phụ thuộc bắc cầu vào `emp_id`. Đổi tên một thành phố phải sửa mọi nhân viên ở đó. Sửa: tách `zip_code(zip, city, province)`; `employee(emp_id, name, zip)`.
+`emp_id → zip` và `zip → city, province`, nên `city`, `province` phụ thuộc bắc cầu vào `emp_id`: đổi tên thành phố là sửa mọi nhân viên ở đó. Sửa: tách `zip_code(zip, city, province)`; `employee(emp_id, name, zip)`.
 
-Mẹo nhớ: mỗi cột không khoá mô tả *"the key (1NF), the whole key (2NF), and nothing but the key (3NF)"*.
+Mẹo nhớ: cột không khoá mô tả *"the key (1NF), the whole key (2NF), and nothing but the key (3NF)"*.
 
 ## 5. BCNF: dạng chuẩn hay bị bỏ qua
 
-**Ý chính:** với **mọi** phụ thuộc hàm không tầm thường `X → Y`, X phải là superkey. 3NF còn cho phép ngoại lệ khi Y là thuộc tính khoá; BCNF bỏ ngoại lệ đó.
+**Ý chính:** mọi phụ thuộc hàm không tầm thường `X → Y` có X là superkey; 3NF còn cho ngoại lệ khi Y là thuộc tính khoá.
 
-Ví dụ `(student, subject, teacher)`: mỗi giáo viên chỉ dạy một môn, mỗi sinh viên học mỗi môn với một giáo viên. Candidate key là `(student, subject)` và `(student, teacher)`. Có `teacher → subject` mà `teacher` không phải superkey: đạt 3NF (vì `subject` là thuộc tính khoá) nhưng **không đạt BCNF**.
+`(student, subject, teacher)`, mỗi giáo viên dạy một môn; candidate key `(student, subject)` và `(student, teacher)`. Có `teacher → subject` mà `teacher` không phải superkey: đạt 3NF (`subject` là thuộc tính khoá), **chưa đạt BCNF**.
 
 :::tradeoff[Dừng ở 3NF hay tách tiếp lên BCNF]{level=senior}
-Ở bảng trên, "thầy X dạy môn Y" bị lặp theo mỗi sinh viên. Tách lên BCNF: `teacher_subject(teacher PK, subject)` và `student_teacher(student, teacher)`.
-
-Cái giá: ràng buộc "mỗi sinh viên chỉ một giáo viên cho mỗi môn" không còn kiểm tra được bằng một unique constraint đơn giản. Vì vậy có lúc người ta dừng ở 3NF.
+Tách `teacher_subject(teacher PK, subject)` + `student_teacher(student, teacher)` thì hết lặp, nhưng "mỗi sinh viên một giáo viên cho mỗi môn" không còn kiểm bằng unique constraint đơn giản. Vì thế có lúc dừng ở 3NF.
 :::
+
+::::deep[Ví dụ BCNF đầy đủ]
+- Bảng `(student, subject, teacher)`: mỗi giáo viên chỉ dạy một môn, mỗi sinh viên học mỗi môn với một giáo viên.
+- Ở bảng chưa tách, "thầy X dạy môn Y" bị lặp theo mỗi sinh viên.
+- Khác biệt với 3NF: BCNF áp cho **mọi** phụ thuộc hàm, bỏ ngoại lệ thuộc tính khoá.
+::::
 
 ## 6. 4NF: phụ thuộc đa trị
 
-**Ý chính:** đừng nhét hai tập giá trị **độc lập** của cùng một khoá vào một bảng, vì bảng buộc phải lưu mọi tổ hợp. Tách mỗi tập ra một bảng.
+**Ý chính:** đừng gộp hai tập giá trị **độc lập** của cùng một khoá vào một bảng.
 
-**Phụ thuộc đa trị** (multivalued dependency) `A ↠ B`: mỗi A gắn với một **tập** B, độc lập với các cột còn lại. Bảng ở **4NF** khi đạt BCNF và không có phụ thuộc đa trị không tầm thường nào mà vế trái không phải superkey.
+**Phụ thuộc đa trị** (multivalued dependency) `A ↠ B`: mỗi A gắn với một **tập** B, độc lập với các cột còn lại.
 
 | emp | skill | language |
 | --- | --- | --- |
@@ -205,29 +222,29 @@ Cái giá: ràng buộc "mỗi sinh viên chỉ một giáo viên cho mỗi môn
 | Hai | SQL | English |
 | Hai | SQL | Japanese |
 
-PK là cả ba cột nên đã đạt BCNF. Nhưng để không "nói dối" (kiểu Hai chỉ biết tiếng Nhật khi làm SQL), phải lưu **tích Descartes** kỹ năng × ngôn ngữ; thêm một kỹ năng là thêm N dòng. Sửa: `employee_skill(emp, skill)` và `employee_language(emp, language)`.
+Đạt BCNF (PK cả ba cột), nhưng phải lưu **tích Descartes** kỹ năng × ngôn ngữ: thêm một kỹ năng là thêm N dòng. Sửa: `employee_skill(emp, skill)` và `employee_language(emp, language)`.
 
-Thực tế 4NF thường đạt "tự nhiên" nếu mỗi quan hệ n-n có một bảng trung gian riêng. Lỗi 4NF hay xuất hiện khi ai đó gộp hai bảng trung gian thành một.
-
-:::pitfall[Ví dụ 4NF chỉ đúng khi hai tập giá trị độc lập, "mỗi khoá học ứng với một sở thích" là hiểu sai]{level=mid}
-**Chỉ tách khi hai tập thật sự độc lập; nếu giữa chúng có quy tắc nghiệp vụ thì bảng ba cột là một sự thật hợp lệ.**
-
-Ví dụ này hay được dẫn bằng câu "mỗi khoá học tương ứng với một sở thích". Nếu hai thứ gắn với nhau thật (học Piano thì sở thích là Âm nhạc), `(student, course, hobby)` **không** được tách. Chỉ vi phạm 4NF khi `student ↠ course` và `student ↠ hobby` **độc lập**. Trước khi tách, hỏi: "giữa hai cột này có quy tắc nghiệp vụ nào không?".
+:::pitfall[Chỉ tách 4NF khi hai tập thật sự độc lập]{level=mid}
+Học Piano kéo theo sở thích Âm nhạc thì `(student, course, hobby)` **không** tách. Chỉ vi phạm khi `student ↠ course` và `student ↠ hobby` **độc lập**.
 :::
 
 ::::deep[Ví dụ 4NF sinh viên, khoá học, sở thích và định nghĩa 4NF hay bị nói chưa chuẩn]
+- Định nghĩa: bảng ở **4NF** khi đạt BCNF và không có phụ thuộc đa trị không tầm thường nào mà vế trái không phải superkey. Tách mỗi tập độc lập ra một bảng.
 - Hay gặp câu "4NF = đạt 3NF + không có phụ thuộc đa giá trị". Theo định nghĩa chính thức, điều kiện tiên quyết là **BCNF**.
 - Phụ thuộc đa trị hay bị diễn giải rối. Điểm mấu chốt là **hai tập giá trị độc lập với nhau** cùng gắn vào một khoá.
+- Lưu đủ tích Descartes để bảng không "nói dối" (kiểu Hai chỉ biết tiếng Nhật khi làm SQL).
+- Thực tế 4NF thường đạt "tự nhiên" nếu mỗi quan hệ n-n có một bảng trung gian riêng. Lỗi 4NF hay xuất hiện khi ai đó gộp hai bảng trung gian thành một.
+- **Chỉ tách khi hai tập thật sự độc lập; nếu giữa chúng có quy tắc nghiệp vụ thì bảng ba cột là một sự thật hợp lệ.** Ví dụ này hay được dẫn bằng câu "mỗi khoá học tương ứng với một sở thích". Trước khi tách, hỏi: "giữa hai cột này có quy tắc nghiệp vụ nào không?".
 - Ví dụ này (sinh viên, khoá học, sở thích) cùng cấu trúc với bảng kỹ năng × ngôn ngữ. Khoá học và sở thích của một sinh viên độc lập, nên tách thành hai bảng.
 ::::
 
 ## 7. 5NF: phụ thuộc kết nối
 
-**Ý chính:** bảng ba cột chỉ nên tách thành ba bảng hai cột khi có **quy tắc vòng** khiến join lại ra đúng bảng cũ. Không có quy tắc đó thì tách sẽ sinh dòng giả.
+**Ý chính:** chỉ tách bảng ba cột thành ba bảng hai cột khi có **quy tắc vòng**.
 
-**5NF** (Project-Join Normal Form): đạt 4NF và mọi **phụ thuộc kết nối** (join dependency) đều suy ra từ candidate key. Nói dễ hiểu: giả sử tách bảng thành bảng nhỏ rồi join lại **ra đúng bảng ban đầu (không mất, không thừa dòng)**. Nếu phép tách đó không suy ra từ khoá thì bảng chưa ở 5NF.
+**5NF** (Project-Join Normal Form): đạt 4NF và mọi **phụ thuộc kết nối** (join dependency) đều suy ra từ candidate key.
 
-Ví dụ: đại lý bán sản phẩm của hãng. Quy tắc: "**nếu** đại lý A đại diện hãng C, **và** A bán loại P, **và** C sản xuất P, **thì** A bán P của C".
+Quy tắc ví dụ: "**nếu** đại lý A đại diện hãng C, **và** A bán loại P, **và** C sản xuất P, **thì** A bán P của C".
 
 | agent | company | product |
 | --- | --- | --- |
@@ -235,13 +252,17 @@ Ví dụ: đại lý bán sản phẩm của hãng. Quy tắc: "**nếu** đại
 | A1 | Sony | Camera |
 | A1 | Canon | Camera |
 
-Với quy tắc này, bảng 3 cột là join của `agent_company`, `agent_product`, `company_product`. Giữ 3 cột thì mỗi lần A1 nhận hãng mới phải tự chèn mọi tổ hợp, dễ sai; tách ra thì mỗi sự thật ghi một lần.
+Có quy tắc này, bảng 3 cột là join của `agent_company`, `agent_product`, `company_product`: tách ra thì mỗi sự thật ghi một lần.
 
-:::pitfall[Tách bảng ba cột theo 5NF khi không có quy tắc vòng sẽ sinh dòng giả]{level=senior}
-**Không có quy tắc vòng (A1 chỉ bán *một số* tổ hợp cụ thể) thì bảng 3 cột đã ở 5NF và không được tách.** Tách ra ba bảng rồi join lại sẽ sinh dòng giả (spurious tuples). 5NF phụ thuộc vào **quy tắc nghiệp vụ**, không nhìn dữ liệu mà biết được.
+:::pitfall[Tách theo 5NF khi không có quy tắc vòng sẽ sinh dòng giả]{level=senior}
+A1 chỉ bán *một số* tổ hợp cụ thể thì bảng đã ở 5NF; tách rồi join lại sinh dòng giả (spurious tuples).
 :::
 
 ::::deep[Ví dụ 5NF môn học, giáo viên, kỳ học: quy tắc vòng hay bị bỏ sót]
+Nói dễ hiểu về 5NF: giả sử tách bảng thành bảng nhỏ rồi join lại **ra đúng bảng ban đầu (không mất, không thừa dòng)**. Nếu phép tách đó không suy ra từ khoá thì bảng chưa ở 5NF. 5NF phụ thuộc vào **quy tắc nghiệp vụ**, không nhìn dữ liệu mà biết được.
+
+Ví dụ đại lý: giữ 3 cột thì mỗi lần A1 nhận hãng mới phải tự chèn mọi tổ hợp, dễ sai. Không có quy tắc vòng thì không được tách.
+
 Ví dụ hay gặp (môn học, giáo viên, kỳ học) tách bảng ba cột thành ba bảng hai cột nhưng **không nêu quy tắc vòng** làm phép tách không mất thông tin. Quy tắc cần có: "nếu giáo viên dạy được môn X, **và** giáo viên dạy trong kỳ K, **và** môn X mở trong kỳ K, **thì** giáo viên dạy X trong kỳ K".
 
 Có quy tắc này thì tách đúng; không có thì giữ bảng ba cột (xem khối cạm bẫy ngay trên). Với giả định đó, khoá là cả ba cột. Thử câu hỏi "kỳ sau thầy John chưa biết dạy môn nào thì lưu thế nào?". Nó cho thấy "John dạy được môn X" và "John dạy kỳ 3" là những sự thật riêng, nên tách thành các bảng hai cột.
@@ -249,45 +270,49 @@ Có quy tắc này thì tách đúng; không có thì giữ bảng ba cột (xem
 
 ## 8. Phi chuẩn hoá: khi nào phá luật
 
-**Ý chính:** chuẩn hoá tối ưu cho ghi đúng, đổi lại đọc phải join. Cố ý phi chuẩn hoá chỉ khi có số đo, và bản sao luôn có một nguồn sự thật cùng cơ chế đồng bộ.
+**Ý chính:** chuẩn hoá tối ưu cho ghi đúng, đổi lại đọc phải join.
 
 :::tradeoff[Chuẩn hoá hay phi chuẩn hoá]{level=senior}
-Hệ thống thật thường cố ý **phi chuẩn hoá** (denormalize) một số chỗ:
-
 | Kỹ thuật | Ví dụ | Cái giá |
 | --- | --- | --- |
-| Cột đếm/tổng lưu sẵn | `post.comment_count` | Phải cập nhật đồng bộ; ghi đồng thời dễ sai (cần `UPDATE ... SET c = c + 1` nguyên tử) |
-| Sao chép cột để tránh join | `order.customer_name` | Có thể lệch khi khách đổi tên. Chấp nhận được nếu nghĩa là "tên lúc đặt hàng" |
-| Materialized view / bảng báo cáo | Doanh thu theo ngày | Dữ liệu trễ; cần job làm mới |
-| Read model riêng (CQRS), search index | Đẩy sang Elasticsearch | Eventual consistency, cần đồng bộ qua outbox/CDC |
-| Star schema cho OLAP | Bảng fact + dimension | Không dùng cho OLTP |
+| Cột đếm/tổng lưu sẵn | `post.comment_count` | Cần `UPDATE ... SET c = c + 1` nguyên tử |
+| Sao chép cột tránh join | `order.customer_name` | Lệch khi đổi tên; ổn nếu là "tên lúc đặt hàng" |
+| Materialized view, read model (CQRS), search index | Doanh thu theo ngày, Elasticsearch | Dữ liệu trễ / eventual consistency |
 
-Nguyên tắc của mình:
-
-1. **Thiết kế chuẩn hoá trước (3NF/BCNF)**, chỉ phi chuẩn hoá khi có số đo: query nào chậm, chậm bao nhiêu, ở tải bao nhiêu.
-2. Mọi bản sao có **một nguồn sự thật** (source of truth) và cơ chế đồng bộ rõ (trigger, cùng transaction, event).
-3. Ghi lý do trong migration hoặc ADR, để người sau không "sửa lại cho chuẩn" rồi làm hỏng hiệu năng.
+1. **Chuẩn hoá trước (3NF/BCNF)**; có số đo mới phi chuẩn hoá: query nào chậm, bao nhiêu, ở tải nào.
+2. Mọi bản sao có **một nguồn sự thật** (source of truth) và cơ chế đồng bộ (trigger, cùng transaction, event).
+3. Ghi lý do vào migration hoặc ADR.
 :::
+
+::::deep[Ví dụ booking.total_amount và bài liên quan]
+- Hệ thống thật thường cố ý **phi chuẩn hoá** (denormalize) vài chỗ như bảng trên.
+- Cột đếm/tổng phải cập nhật đồng bộ; ghi đồng thời dễ sai nếu không dùng lệnh nguyên tử.
+- `order.customer_name` là sao chép cột để tránh join; có thể lệch khi khách đổi tên, chấp nhận được nếu nghĩa là "tên lúc đặt hàng".
+- Materialized view / bảng báo cáo (doanh thu theo ngày): dữ liệu trễ, cần job làm mới.
+- Read model riêng (CQRS), search index (đẩy sang Elasticsearch): eventual consistency, cần đồng bộ qua outbox/CDC.
+- Star schema cho OLAP (bảng fact + dimension) không dùng cho OLTP.
+- Số đo cần có: query nào chậm, chậm bao nhiêu, ở tải bao nhiêu. Ghi lý do để người sau không "sửa lại cho chuẩn" rồi làm hỏng hiệu năng.
 
 Ví dụ làm trọn vẹn: `booking.total_amount` trong [Đặt vé máy bay: booking, ledger và lịch sử](/posts/dat-ve-may-bay-booking-ledger-lich-su). Tổng tính được từ `booking_line` nhưng vẫn lưu, vì là số đã chốt lúc checkout. Đủ ba nguyên tắc: các dòng là nguồn sự thật, header ghi cùng transaction và có CHECK, truy vấn đối soát định kỳ phải trả 0 dòng.
 
 [Quy trình data modeling](/posts/quy-trinh-data-modeling-va-table-template) đặt chuẩn hoá và phi chuẩn hoá vào cả quy trình thiết kế (access pattern, table template, khoá ngoại, JSON, view). [Case study data modeling](/posts/data-modeling-case-study-da-ngon-ngu-sap-xep-lich) áp chúng vào sáu bài toán.
+::::
 
 ## Bài tập
 
 ### Bài 1: Năm câu đố "bảng này ở dạng chuẩn nào?"
 
-Năm câu đố, bảng được mô tả bằng lời. Cách làm chung:
+| Bước | Kiểm tra | Dạng |
+| --- | --- | --- |
+| (1) | Ô nguyên tử, không nhóm cột lặp | 1NF |
+| (2) | Không cột nào chỉ phụ thuộc một phần PK ghép | 2NF |
+| (3) | Không có `PK → X → Y` với X không phải khoá | 3NF |
 
-- (1) Ô nguyên tử chưa, có nhóm cột lặp không → 1NF.
-- (2) PK có ghép không, có cột chỉ phụ thuộc một phần PK không → 2NF.
-- (3) Có chuỗi `PK → X → Y` với X không phải khoá không → 3NF.
-
-1. Bảng đăng ký tình nguyện viên `Registration(RegistrationID PK, RegistrationDate, VolunteerID, LastName, FirstName, StreetAddress, City, State, Zip, Phone, Email)`. Dữ liệu mẫu có tình nguyện viên 101 (cùng họ tên, địa chỉ, điện thoại, email) ở hai lượt đăng ký.
-2. Cũng bảng đăng ký, nhưng địa chỉ có một cột gộp "City, State, Zip Code" (ví dụ `Aurora, IL 60505`) và ba cột `ActivityID1`, `ActivityID2`, `ActivityID3`.
+1. `Registration(RegistrationID PK, RegistrationDate, VolunteerID, LastName, FirstName, StreetAddress, City, State, Zip, Phone, Email)`. Tình nguyện viên 101 (cùng họ tên, địa chỉ, điện thoại, email) có hai lượt đăng ký.
+2. Như câu 1, nhưng một cột gộp "City, State, Zip Code" (ví dụ `Aurora, IL 60505`) và ba cột `ActivityID1`, `ActivityID2`, `ActivityID3`.
 3. `Invoice(InvoiceNumber PK, Date, PatronNumber)`.
-4. `Booking(BookingID, ModelID, ModelLastName, ModelFirstName, ModelTypeID, TypeDescription, HourlyFee)`, PK ghép `(BookingID, ModelID)`: một lượt đặt có thể thuê nhiều người mẫu.
-5. Hai bảng: `Booking(BookingID PK, Date, ClientID FK)` và `Client(ClientID PK, Name, Phone, Email)`.
+4. `Booking(BookingID, ModelID, ModelLastName, ModelFirstName, ModelTypeID, TypeDescription, HourlyFee)`, PK ghép `(BookingID, ModelID)`: một lượt đặt thuê được nhiều người mẫu.
+5. `Booking(BookingID PK, Date, ClientID FK)` và `Client(ClientID PK, Name, Phone, Email)`.
 
 ::::deep[Lời giải Bài 1: năm câu đố]
 **Câu 1: đạt 2NF, chưa đạt 3NF.** Mọi ô nguyên tử, PK một cột nên không thể có phụ thuộc một phần. Nhưng `RegistrationID → VolunteerID → LastName, FirstName, StreetAddress, Phone, Email` là bắc cầu: thông tin người tình nguyện bị chép lại mỗi lần đăng ký, đúng như dòng lặp của 101. Còn chuỗi `Zip → City, State`.
@@ -315,13 +340,11 @@ Sửa: tách `City`, `State`, `Zip` thành ba cột; đưa hoạt động ra `Re
 
 ### Bài 2 (luyện thêm): năm bảng tự soạn, phủ cả BCNF và 4NF
 
-Năm câu đố ở Bài 1 chỉ dừng ở 3NF; năm bảng dưới đây luyện thêm các dạng chuẩn cao hơn.
-
 - **(a)** `course(course_id PK, title, tags)` với `tags = 'java,spring,backend'`.
 - **(b)** `enrollment(student_id, course_id, enrolled_at, course_title)`, PK `(student_id, course_id)`.
 - **(c)** `order(order_id PK, customer_id, customer_email, total)`.
-- **(d)** `class_room(student, subject, teacher)`, mỗi giáo viên chỉ dạy một môn, PK `(student, subject)`.
-- **(e)** `restaurant(restaurant, dish, delivery_area)`, món ăn và khu vực giao hàng độc lập với nhau, PK là cả ba cột.
+- **(d)** `class_room(student, subject, teacher)`: mỗi giáo viên dạy một môn, PK `(student, subject)`.
+- **(e)** `restaurant(restaurant, dish, delivery_area)`: món và khu vực giao độc lập, PK cả ba cột.
 
 ::::deep[Lời giải Bài 2: năm bảng tự soạn]
 - **(a)** Chưa đạt **1NF**: `tags` chứa nhiều giá trị. Tách `course_tag(course_id, tag)`.
@@ -333,11 +356,12 @@ Năm câu đố ở Bài 1 chỉ dừng ở 3NF; năm bảng dưới đây luy�
 
 ## Ghi nhớ
 
-- Kể được ba loại anomaly bằng một ví dụ bảng đơn hàng.
-- Phát biểu được 1NF, 2NF, 3NF, BCNF mỗi cái một câu, và chỉ ra ví dụ đạt 3NF mà chưa đạt BCNF.
-- Phân biệt được dữ liệu trùng lặp với ảnh chụp lịch sử (giá lúc mua), và lỗi 1NF với dữ liệu lặp giữa các dòng.
-- Biết khi nào tách theo 4NF/5NF: chỉ khi hai tập độc lập, hoặc có quy tắc vòng.
-- Giải thích được ba nguyên tắc phi chuẩn hoá: có số đo, một nguồn sự thật, ghi lý do.
+- [ ] Ba anomaly: update, insert, delete.
+- [ ] 1NF, 2NF, 3NF, BCNF mỗi cái một câu; ví dụ đạt 3NF mà chưa BCNF.
+- [ ] Giá lúc mua là ảnh chụp lịch sử, không phải dữ liệu trùng.
+- [ ] Lặp giữa các dòng là lỗi 2NF/3NF, không phải 1NF.
+- [ ] Tách 4NF khi hai tập độc lập, 5NF khi có quy tắc vòng.
+- [ ] Phi chuẩn hoá: có số đo, một nguồn sự thật, ghi lý do.
 
 ## Từ vựng tiếng Anh
 

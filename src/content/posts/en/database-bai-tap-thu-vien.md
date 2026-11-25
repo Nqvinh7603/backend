@@ -11,18 +11,18 @@ tags: [schema-design, partial-unique-index, check-constraint, sargable, semi-joi
 
 > **Databases** series: [1. Tables and basic SQL](/en/posts/database) · [2. ERD, joins, GROUP BY](/en/posts/database-erd-join-group-by) · [3. Normalization](/en/posts/database-phan-2) · **4. Library exercise** · [5. Indexes and query performance](/en/posts/database-phan-3) · [6. Transactions and locking](/en/posts/transaction-isolation-locking)
 
-One big exercise that practises the first three posts of the series: [tables and basic SQL](/en/posts/database), [ERD, joins, GROUP BY](/en/posts/database-erd-join-group-by) and [normalization](/en/posts/database-phan-2). It follows the order of real work: read the brief, fix what's missing, draw the ERD, create constrained tables, load sample data, write 30 queries, then see what a senior would add before production. Dialect: MySQL 8; every query was run on MySQL 8.4.
+One big exercise that practises [tables and basic SQL](/en/posts/database), [ERD, joins, GROUP BY](/en/posts/database-erd-join-group-by) and [normalization](/en/posts/database-phan-2). It follows real work: fix the brief, draw the ERD, create tables, load sample data, write 30 queries, then see what a senior would add before production. Dialect: MySQL 8; every statement was run on MySQL 8.4.
 
 :::summary
-- Before coding, check the model can answer the business questions: the brief has no `returned_at` column.
-- "A book is lent to one member" means at most **one open loan**, not `UNIQUE(book_id)` (one loan per lifetime).
-- MySQL has no partial index: emulate it with a generated column (NULL once returned) + `UNIQUE`. PostgreSQL: `UNIQUE ... WHERE returned_at IS NULL`.
-- Database constraints (unique, CHECK, FK) stop the race that a check-then-insert in Java lets through.
+- Before coding, check the model answers the business questions: the brief has no `returned_at`.
+- "A book is lent to one member" means at most **one open loan**, not `UNIQUE(book_id)`.
+- MySQL has no partial index: generated column (NULL once returned) + `UNIQUE`. PostgreSQL: `UNIQUE ... WHERE returned_at IS NULL`.
+- Database constraints stop the race that a check-then-insert in Java lets through.
 - Queries: `LEFT JOIN` + `COUNT(column)` to show zeros; `EXISTS` doesn't duplicate rows; compare bare columns so indexes apply.
-- Return a book with one `UPDATE ... WHERE returned_at IS NULL` (compare-and-set) so a double click is harmless.
+- Return a book with one `UPDATE ... WHERE returned_at IS NULL` (compare-and-set): a double click is harmless.
 - #1 trap: when the brief is ambiguous ("delete", "not late"), ask instead of guessing.
 
-**Picture it:** database constraints are the lock on the storeroom door. A librarian who remembers to check is nice, but only the lock stops two people taking the same book at once.
+**Picture it:** database constraints are the lock on the storeroom door: only the lock stops two people taking the same book at once.
 :::
 
 ::::sheet
@@ -94,13 +94,13 @@ WHERE invoice_no = 1003
 
 ## 1. The brief
 
-**Key idea:** a library tracks members, staff, publishers, books and loan slips. Each borrowing is one slip, issued by one staff member.
+**Key idea:** a library tracks members, staff, publishers, books and loan slips; each borrowing is one slip, issued by one staff member.
 
-Rules:
-
-- A member can borrow many books. At any given time, a book is in the hands of only one member.
-- Each slip is issued by exactly one staff member; a staff member issues many slips.
-- A publisher publishes many books; each book has exactly one publisher.
+| Relationship | Rule |
+| --- | --- |
+| Member – book | A member can borrow many books; at any given time, a book is in the hands of only one member |
+| Staff – slip | Each slip is issued by exactly one staff member; a staff member issues many slips |
+| Publisher – book | A publisher publishes many books; each book has exactly one publisher |
 
 ::::deep[Detailed attributes and constraints from the brief]
 - Member: card number (string ≤ 5 chars, key), surname, given name (≤ 15), address (≤ 50), date of birth, gender (`M`/`F` only), phone (≤ 15); all required.
@@ -112,24 +112,29 @@ Rules:
 
 ## 2. Analyse and fix the brief before writing code
 
-**Key idea:** check that the model can actually answer the business questions. Here the brief has no return date, and the "one book, one member" rule is easy to misread.
+**Key idea:** the brief has no return date, and the "one book, one member" rule is easy to misread.
 
-1. **No actual return date.** The brief asks about "books not yet returned" and "slips that weren't late", but nothing records whether a book came back. I add `returned_at DATETIME NULL` (NULL = not returned yet).
-2. **"A book can only be borrowed by one member".** The common first attempt is `UNIQUE(book_id)`, so each book can only ever be borrowed once in its lifetime. The real rule: at any time there's at most one *open* loan per book.
+| # | Problem | Fix |
+| --- | --- | --- |
+| 1 | Asks about "books not yet returned" and "slips that weren't late" with no return-date column | Add `returned_at DATETIME NULL` (NULL = not returned yet) |
+| 2 | `UNIQUE(book_id)`: each book can only ever be borrowed once | At any time, at most one *open* loan per book |
+| 3 | The "Book 1-1 Loan" relationship | **Book 1-n Loan** (over time), at most one open loan |
+| 4 | Date out and due date nullable; no `CHECK (penalty >= 0)` | `NOT NULL` + CHECK |
+| 5 | Book genre | `CHECK ... IN (...)` (MySQL ≥ 8.0.16), or a `book_type` table + FK |
 
+::::deep[Partial index, generated column and lookup table]
 :::til[MySQL has no partial index: emulate it with a generated column + UNIQUE]{level=mid}
-A **partial index** only contains rows that match a condition. MySQL doesn't have one, so I use a **generated column** (a column the database computes from others): `open_book_id` equals `book_id` while the loan is open and `NULL` once returned. MySQL allows many NULLs in a unique index, so only open loans are checked.
-
-PostgreSQL makes this a one-liner: `CREATE UNIQUE INDEX ... ON loan(book_id) WHERE returned_at IS NULL`.
+`open_book_id` equals `book_id` while the loan is open and `NULL` once returned. MySQL allows many NULLs in a unique index, so only open loans are checked. PostgreSQL: `CREATE UNIQUE INDEX ... ON loan(book_id) WHERE returned_at IS NULL`.
 :::
 
-3. So the "Book 1-1 Loan" relationship becomes **Book 1-n Loan** (over time), with at most one open loan.
-4. Date out and due date should be `NOT NULL`, and don't forget the `CHECK (penalty >= 0)` the brief asks for.
-5. Book genre: `CHECK ... IN (...)` works (MySQL ≥ 8.0.16). If genres change often, a `book_type` lookup table with an FK is better, because adding a genre then doesn't need an `ALTER TABLE`.
+- A **partial index** only contains rows that match a condition. MySQL doesn't have one; PostgreSQL does.
+- A **generated column** is a column the database computes from others; here `open_book_id` stands in for the partial index's `WHERE`.
+- If genres change often, a `book_type` lookup table with an FK beats `CHECK ... IN (...)`, because adding a genre then doesn't need an `ALTER TABLE`.
+::::
 
 ## 3. ERD
 
-**Key idea:** four 1-n relationships. Members, staff and books all point to loan slips; publishers point to books.
+**Key idea:** four 1-n relationships: members, staff and books point to loan slips; publishers point to books.
 
 ```mermaid
 erDiagram
@@ -241,20 +246,20 @@ CREATE TABLE loan (
 ```
 
 :::pitfall[An application-level check-then-insert can't stop two concurrent loans]{level=mid}
-The unique index `uq_loan_one_open_per_book` stops the database from lending a book that's already out:
+Two librarians click "lend" at once: an application-level check-then-insert (check first, then write) lets both through, while `uq_loan_one_open_per_book` stops it in the database:
 
 ```text
 ERROR 1062 (23000): Duplicate entry 'B0001' for key 'loan.uq_loan_one_open_per_book'
 ```
 
-Two librarians click "lend" at the same moment: a check-then-insert (check first, then write) in the application lets both through, the unique index doesn't. See race conditions in [transactions and locking](/en/posts/transaction-isolation-locking).
+Race conditions: see [transactions and locking](/en/posts/transaction-isolation-locking).
 :::
 
 ## 5. Sample data
 
 **Key idea:** loan dates are relative to `NOW()`, so "overdue" and "today" stay meaningful whenever you run it.
 
-The data covers every case: returned on time, returned late, overdue, not yet due, borrowed today. M0004 has never borrowed anything; "Little Lantern" at 8.5 is currently on loan.
+Every case is covered: returned on time, returned late, overdue, not yet due, borrowed today. M0004 has never borrowed anything; "Little Lantern" at 8.5 is currently on loan.
 
 ```sql
 INSERT INTO member VALUES
@@ -297,7 +302,7 @@ INSERT INTO loan (card_no, emp_id, book_id, date_out, due_date, returned_at) VAL
 
 ## 6. The 30 queries
 
-**Key idea:** write each query yourself first, then open the solutions to compare. Most of it is plain SELECT, JOIN and GROUP BY practice; what's worth remembering is a handful of traps around NULLs, zero counts, indexes and dates.
+**Key idea:** write each query yourself first, then open the solutions to compare; what's worth remembering is a few traps around NULLs, zero counts, indexes and dates.
 
 1. All book details.
 2. Name and address of all male members.
@@ -330,12 +335,16 @@ INSERT INTO loan (card_no, emp_id, book_id, date_out, due_date, returned_at) VAL
 29. Books with at least one loan whose publisher is in Hanoi, with their loan count.
 30. Books cheaper than the overall average price and published in Hanoi.
 
-What's most worth remembering from the solutions:
+| Query | Trap | Do this |
+| --- | --- | --- |
+| #7, #26, #27 | Books returned long ago still count as overdue | Always include `returned_at IS NULL` |
+| #17, #19, #28 | Rows without loans vanish | `LEFT JOIN` + `COUNT(right-table column)` to show 0 |
+| #11 | `DELETE FROM book WHERE price < 10` fails on the FK | Ask what "delete" means; a library should soft delete |
+| #27 | `DATEDIFF(...) > 7` isn't **sargable** | `due_date < <constant>` |
+| #28 | `DATE(date_out) = CURRENT_DATE` | Condition in `ON`, half-open range `[today, tomorrow)`, mind the time zone |
+| #21, #22, #30 | Ambiguous brief | Pick a reading and say so, or ask |
 
-- #7, #26, #27: always include `returned_at IS NULL`, or books returned long ago still count as overdue.
-- #17, #19, #28: `LEFT JOIN` + `COUNT(right-table column)` so rows without loans still show 0.
-- #21, #22, #30: the brief is ambiguous, so pick a reading and say so (or ask).
-
+::::deep[Deleting rows with history, sargability and "today"]
 :::tradeoff[Deleting rows that have history: skip, delete the history, or soft delete]{level=mid}
 A plain `DELETE FROM book WHERE price < 10` **fails on the FK** if the book has ever been lent ("Little Lantern" at 8.5 is currently on loan). Three options:
 
@@ -357,6 +366,7 @@ Write `due_date < <constant>` rather than `DATEDIFF(...) > 7` (#27). Wrapping th
 - A half-open range `[today, tomorrow)` instead of `DATE(date_out) = CURRENT_DATE` lets the `(emp_id, date_out)` index be used.
 - `CURRENT_DATE` uses the MySQL session time zone. If the server runs in UTC and the library is in Vietnam (UTC+7), anything between midnight and 7 a.m. lands on the previous day. Compute the day boundaries in the application using the business time zone and pass them in as parameters.
 :::
+::::
 
 ::::deep[Solutions to queries 1–10]
 **1. All book details.**
@@ -685,11 +695,11 @@ WHERE p.city = 'Hanoi'
 
 ## 7. What a senior would add before production
 
-**Key idea:** the solution is correct for the brief, but a real system has to survive concurrent users and years of data. Four points I'd raise in review: an atomic return, indexes for hot queries, the choice of primary key, and old data.
+**Key idea:** a real system has to survive concurrent users and years of data.
 
 ### 7.1. Returning a book and charging the penalty in one statement
 
-The naive version: load the loan into Java, compute the days overdue, set `returnedAt` and `penalty`, then save. Two librarians clicking "return" at once (or one person double-clicking) run two read-modify-write cycles (read, change in the app, write back). Fold it into one conditional `UPDATE`:
+Loading the loan into Java, setting `returnedAt` and `penalty`, then saving means two "return" clicks run two read-modify-write cycles. Fold it into one conditional `UPDATE`:
 
 ```sql
 UPDATE loan
@@ -700,26 +710,38 @@ WHERE invoice_no = 1003
 ```
 
 :::pitfall[Returning a book twice: without `returned_at IS NULL` the return date and penalty get overwritten]{level=mid}
-Without `AND returned_at IS NULL`, the second click also succeeds: it overwrites the real return date with a later one and adds to the penalty.
-
-With it, the statement becomes a **compare-and-set** (write only if the data is still what you expect): the first call updates 1 row, any later call updates 0. The application checks that `executeUpdate()` returned 0 and reports "this loan has already been returned" instead of a generic error. That's what makes "return a book" idempotent (calling it many times has the same effect as once).
+Without `AND returned_at IS NULL`, the second click overwrites the real return date and adds to the penalty. With it, the statement is a **compare-and-set**: 1 row the first time, 0 after.
 :::
+
+::::deep[Compare-and-set and idempotency]
+- Read-modify-write: read, change in the app, write back; two librarians clicking at once (or one person double-clicking) overwrite each other.
+- **Compare-and-set**: write only if the data is still what you expect (here: the loan is still open).
+- The application checks that `executeUpdate()` returned 0 and reports "this loan has already been returned" instead of a generic error.
+- That makes "return a book" idempotent: calling it many times has the same effect as once.
+::::
 
 ### 7.2. Indexes for the hot queries
 
-The queries a real library runs most: "overdue loans" (#7, #27), "books member X currently has" and "today's slips" (#28). The `idx_loan_emp_date (emp_id, date_out)` index already serves #28. For the overdue query I'd add:
+Hot queries: "overdue loans" (#7, #27), "books member X currently has", "today's slips" (#28, already served by `idx_loan_emp_date (emp_id, date_out)`). For overdue loans:
 
 ```sql
 CREATE INDEX idx_loan_open_due ON loan (returned_at, due_date);
 ```
 
-- MySQL treats `returned_at IS NULL` as an equality on the first column, so `due_date < ?` can still range-scan the second.
-- PostgreSQL is neater: a partial index `ON loan (due_date) WHERE returned_at IS NULL` holds only open loans and is far smaller.
+Check it with `EXPLAIN`: [indexes and query performance](/en/posts/database-phan-3).
 
-How to check this with `EXPLAIN` is covered in [indexes and query performance](/en/posts/database-phan-3).
+::::deep[Indexing open loans on MySQL and PostgreSQL]
+| DB | Approach |
+| --- | --- |
+| MySQL | `returned_at IS NULL` is an equality on the first column, so `due_date < ?` can still range-scan the second |
+| PostgreSQL | A partial index `ON loan (due_date) WHERE returned_at IS NULL` holds only open loans and is far smaller |
+::::
 
 ### 7.3. Natural key or surrogate key
 
+The `VARCHAR(5)` card number is a **natural key** and will change one day. Safer: `id BIGINT AUTO_INCREMENT PRIMARY KEY` (a **surrogate key**) + `UNIQUE (card_no)`.
+
+::::deep[Why natural keys are risky]
 :::tradeoff[`card_no` as the primary key, or a `BIGINT` surrogate key]{level=senior}
 The brief makes the `VARCHAR(5)` card number the primary key of `member`: a **natural key** (taken from business data). Pros: no extra column, and the data is easy to read.
 
@@ -730,21 +752,25 @@ Cons:
 
 The safer choice: `id BIGINT AUTO_INCREMENT PRIMARY KEY` (a **surrogate key** that never changes) plus `UNIQUE (card_no)` to keep the business rule. Keep a natural key only when it's truly immutable (ISO country codes, currency codes).
 :::
+::::
 
 ### 7.4. Data that grows over time
 
-The `loan` table only ever grows. After a few years, closed loans make up almost all of it but are rarely read. Two approaches:
+The `loan` table only ever grows; closed loans end up as almost all of it but are rarely read.
 
-- A batch job that moves loans closed more than N years ago into `loan_archive`.
-- Partitioning by `date_out` so an old partition can be dropped in one statement. But MySQL doesn't support foreign keys on partitioned tables, so this decision has a cost and belongs at design time.
+| Approach | Cost |
+| --- | --- |
+| A batch job moves loans closed more than N years ago into `loan_archive` | One more job to run |
+| Partition by `date_out`, drop an old partition in one statement | MySQL doesn't support foreign keys on partitioned tables; decide at design time |
 
 ## Remember
 
-- Explain why `UNIQUE(book_id)` is wrong and how to emulate a partial unique index on MySQL.
-- Know why database constraints are still needed after Java validation (races, many write paths).
-- Write a "each X with its count" query that still shows zeros, and explain `WHERE` vs `HAVING`.
-- Know how to write sargable date conditions with a half-open range, and mind the time zone.
-- Know how to make "return a book" idempotent with `UPDATE ... WHERE returned_at IS NULL`.
+- [ ] Why `UNIQUE(book_id)` is wrong; emulating a partial unique index on MySQL.
+- [ ] DB constraints still matter after Java validation (races, many write paths).
+- [ ] "Each X with its count" still shows zeros; `WHERE` vs `HAVING`.
+- [ ] Sargable date conditions, half-open ranges, mind the time zone.
+- [ ] An idempotent "return a book" with `UPDATE ... WHERE returned_at IS NULL`.
+- [ ] Ambiguous brief ("delete", "not late"): ask.
 
 ## Useful phrases for interviews
 

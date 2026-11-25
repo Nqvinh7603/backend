@@ -1,6 +1,6 @@
 ---
 title: "Databases: indexes, EXPLAIN, N+1, pagination and soft delete"
-description: "Why a correct SQL query can still be slow: B+trees, clustered and composite indexes, covering indexes, sargability, reading EXPLAIN, the N+1 problem, keyset pagination and the real cost of soft delete."
+description: "Why a correct SQL query can still be slow: B+trees, clustered and composite indexes, covering indexes, sargability, reading EXPLAIN, N+1, keyset pagination and the real cost of soft delete."
 date: 2026-11-17
 area: database
 level: senior
@@ -11,14 +11,16 @@ tags: [b-tree-index, composite-index, covering-index, explain, keyset-pagination
 
 > **Databases** series: [1. Tables and basic SQL](/en/posts/database) · [2. ERD, joins, GROUP BY](/en/posts/database-erd-join-group-by) · [3. Normalization](/en/posts/database-phan-2) · [4. Library exercise](/en/posts/database-bai-tap-thu-vien) · **5. Indexes and query performance** · [6. Transactions and locking](/en/posts/transaction-isolation-locking)
 
-This post answers **why a correct query can still be slow, and how to fix it**. Afterwards you can design an index, read `EXPLAIN`, fix N+1, paginate with keysets and know what soft delete really costs. Read [joins and GROUP BY](/en/posts/database-erd-join-group-by) first; staying correct under concurrent requests is covered in [Transactions, isolation levels and locking](/en/posts/transaction-isolation-locking).
+This post answers **why a correct query can still be slow, and how to fix it**. Read [joins and GROUP BY](/en/posts/database-erd-join-group-by) first; staying correct under concurrent requests is covered in [Transactions, isolation levels and locking](/en/posts/transaction-isolation-locking).
 
 :::summary
 - An index is a 3–4 level B+tree with linked leaves: equality lookups and range scans are both cheap.
-- InnoDB: the PK is the clustered index (leaves hold the whole row); secondary indexes carry the PK, so the PK should be short and increasing.
-- Composite index: equality columns first, sort/range last, leftmost prefix only. Trap: a function or implicit cast on the column (`DATE(col)`) makes the index useless.
-- Measure with `EXPLAIN ANALYZE` (really runs; `EXPLAIN` only estimates) on production-sized data. N+1: fix with JOIN FETCH, entity graph, batch fetching, DTO projection.
-- OFFSET jumps to any page but slows down; keyset stays fast, only next/previous. Soft delete keeps history, but every query must filter and uniqueness breaks.
+- InnoDB: the PK is the clustered index (leaves hold the row); secondary indexes carry the PK, so keep it short and increasing.
+- Composite index: equality columns first, sort/range last, used by leftmost prefix.
+- A function or implicit cast on the column (`DATE(col)`) makes the index useless.
+- Measure with `EXPLAIN ANALYZE` (really runs; `EXPLAIN` only estimates) on production-sized data.
+- N+1: fix with JOIN FETCH, entity graph, batch fetching, DTO projection.
+- OFFSET slows down page by page, keyset stays fast; soft delete makes every query filter and breaks uniqueness.
 
 **Picture it:** an index is the index at the back of a book: with it you flip straight to the page, without it you read every page. But every new page means updating the index too.
 :::
@@ -118,7 +120,7 @@ Swap the column order to `(created_at DESC, account_id)`: account 42 stays fast,
 - What does keyset give up compared with OFFSET?
 ::::
 
-Dialect: MySQL 8 with InnoDB. The `EXPLAIN` output below is real, from MySQL 8.4 on an `orders` table with 50,000 rows. Where PostgreSQL behaves differently in a way that matters, I say so.
+Dialect: MySQL 8 with InnoDB; the `EXPLAIN` output is real, from MySQL 8.4 on an `orders` table with 50,000 rows. PostgreSQL differences are noted.
 
 ```sql
 CREATE TABLE orders (
@@ -134,17 +136,15 @@ CREATE TABLE orders (
 
 ## 1. Indexes
 
-**Key idea:** an index is a pre-sorted structure that finds rows in O(log n) instead of reading the whole table. It only helps when its column order matches the query and the predicate doesn't wrap the column in a function; the price is slower writes.
-
-Going deeper: [Inside an index](/en/posts/index-ben-trong-b-tree-clustered-heap) (B-trees vs B+trees, clustered tables vs heaps, choosing a primary key, bloat, rebuilds).
+**Key idea:** an index only helps when its column order matches the query and the column isn't wrapped in a function; the price is slower writes.
 
 ### 1.1. Without an index
 
-Without an index, finding customer 42's orders means reading **every row** (a full table scan): O(n). An index is an auxiliary data structure, kept sorted by one or more columns, that finds rows in O(log n).
+Finding customer 42's orders means reading **every row** (a full table scan): O(n). An index stays sorted and finds rows in O(log n).
 
 ### 1.2. B+trees: the structure underneath
 
-Most indexes in MySQL (InnoDB) and PostgreSQL are **B+trees**:
+Most indexes in InnoDB and PostgreSQL are **B+trees**: **3–4 levels deep**, **only the leaves hold data**, and the leaves are linked, so range scans are cheap.
 
 ```mermaid
 flowchart TB
@@ -158,9 +158,12 @@ flowchart TB
   L2 -. "next" .-> L3
 ```
 
-- Each node is a **page** (16 KB by default in InnoDB) holding hundreds of keys. Thanks to the high fan-out (children per node), the tree is only **3–4 levels deep** even with hundreds of millions of rows; the upper levels usually sit in the buffer pool (the database's RAM cache).
-- **Only the leaves hold data** (or pointers), and the leaves are **linked in a list**. A range scan (`BETWEEN`, `>`, `ORDER BY`) finds the starting point and walks the leaves sequentially.
+::::deep[Why a B+tree is shallow, and why not a hash or a binary tree]
+- Each node is a **page** (16 KB by default in InnoDB) holding hundreds of keys. Thanks to the high fan-out (children per node), the tree is only 3–4 levels deep even with hundreds of millions of rows; the upper levels usually sit in the buffer pool (the database's RAM cache).
+- The leaves hold data (or pointers) and are **linked in a list**: a range scan (`BETWEEN`, `>`, `ORDER BY`) finds the starting point and walks the leaves sequentially.
 - A hash is faster for equality but can't do ranges or ordering. A binary tree is far too tall, one disk read per level.
+- Going deeper: [Inside an index](/en/posts/index-ben-trong-b-tree-clustered-heap) (B-trees vs B+trees, clustered tables vs heaps, choosing a primary key, bloat, rebuilds).
+::::
 
 ### 1.3. Clustered vs secondary indexes in InnoDB
 
@@ -168,14 +171,19 @@ flowchart TB
 | --- | --- | --- |
 | What the leaves hold | **The entire row** | The indexed columns **+ the PK value** |
 | How many | Exactly one per table | Many |
-| Consequence | Rows are physically ordered by PK | After a match, look up the clustered index by PK to fetch the other columns |
+| Consequence | Rows physically ordered by PK | Must look up the clustered index by PK |
 
-That second step is a **lookup back to the table** (a bookmark lookup). Finding 10,000 rows through a secondary index means 10,000 random jumps, so the optimizer sometimes ignores the index and scans the whole table.
+That's a **lookup back to the table**: 10,000 rows mean 10,000 random jumps, so the optimizer sometimes scans the whole table instead.
 
 :::pitfall[A UUID v4 primary key slows InnoDB down]{level=senior}
-- The PK should be **short** (every secondary index stores a copy) and **increasing** (inserts go to the end of the tree, with no page splits, i.e. splitting a full page in two). A random UUID v4 breaks both.
-- PostgreSQL is different: a table is an unordered **heap**, and every index (including the PK) points to a physical location (TID). There's no permanent clustered index; `CLUSTER` reorders the table once.
+The PK should be **short** (every secondary index stores a copy) and **increasing** (no page splits). A UUID v4 breaks both.
 :::
+
+::::deep[Bookmark lookups, page splits and PostgreSQL heaps]
+- The lookup by PK is also called a bookmark lookup.
+- Increasing means inserts go to the end of the tree; a page split is splitting a full page in two.
+- PostgreSQL is different: a table is an unordered **heap**, and every index (including the PK) points to a physical location (TID). There's no permanent clustered index; `CLUSTER` reorders the table once.
+::::
 
 ### 1.4. Composite indexes and the leftmost prefix rule
 
@@ -189,11 +197,7 @@ The index `(customer_id, status, created_at)` is sorted like a phone book: by `c
 | `WHERE customer_id = ? AND created_at > ?` | Only the `customer_id` part (skipping `status` breaks the chain) |
 | `WHERE status = ?` | No (missing the first column) |
 
-**Column order when designing a composite index:**
-
-1. Columns compared with **equality** (`=`, `IN`) first.
-2. The **sort** or **range** column (`>`, `BETWEEN`) last. After a range column, the columns behind it can no longer be used for seeking.
-3. Among equality columns, the more selective one often goes first, but what matters more is that **the index serves as many queries as possible** through its leftmost prefixes.
+**Column order:** **equality** columns (`=`, `IN`) first, the **sort** or **range** column (`>`, `BETWEEN`) last. After a range column, the columns behind it can no longer be used for seeking.
 
 ::::deep[Checking with EXPLAIN: key_len tells you how many columns are used]
 ```sql
@@ -218,18 +222,21 @@ rows: 25    filtered: 50.00   Extra: Using index condition
 
 - `key_len: 8` = only the 8 bytes of `customer_id` (BIGINT) are used for the lookup; `created_at` is only filtered afterwards.
 - `key_len: 74` = 8 (BIGINT) + 66 (`VARCHAR(16)` in utf8mb4: 16×4 + 2 length bytes), so both columns are used.
+- Among equality columns, the more selective one often goes first, but what matters more is that **the index serves as many queries as possible** through its leftmost prefixes.
 - Since MySQL 8.0.13 there's **index skip scan**: it can sometimes use an index without its first column if that column has very few distinct values. Don't design around it.
 ::::
 
 ### 1.5. Covering indexes
 
-If every column the query needs is in the index, the database **never goes back to the table**; `EXPLAIN` shows `Using index`. The `SELECT id, status, created_at` example above is covering, because `id` is the PK, which every InnoDB secondary index carries.
+If every column the query needs is in the index, the database **never goes back to the table**; `EXPLAIN` shows `Using index`. The `SELECT id, status, created_at` above is covering because `id` is the PK, which every secondary index carries.
 
+::::deep[PostgreSQL index-only scans]
 PostgreSQL calls this an **index-only scan** and has `INCLUDE` for non-searchable payload columns: `CREATE INDEX ... ON orders (customer_id) INCLUDE (total)`. It also depends on the visibility map (a map of pages whose rows are visible to everyone), so a table that isn't vacuumed often still has to visit the heap.
+::::
 
 ### 1.6. Selectivity: when an index doesn't help
 
-**Selectivity** = distinct values / total rows. `email` is close to 1; `status` with 4 values across 50,000 rows is close to 0.
+**Selectivity** = distinct values / total rows: `email` is close to 1, `status` (4 values) close to 0. The optimizer usually ignores an index on a low-cardinality column.
 
 ```sql
 EXPLAIN SELECT * FROM orders WHERE status = 'PAID';
@@ -239,19 +246,19 @@ EXPLAIN SELECT * FROM orders WHERE status = 'PAID';
 type: ALL   key: NULL   rows: 50170   filtered: 10.00   Extra: Using where
 ```
 
-No index starts with `status`: full table scan.
-
-:::pitfall[The optimizer often ignores an index on a low-cardinality column]{level=mid}
-Even with an index on `(status)`, fetching 25% of the table through a secondary index (12,500 random lookups) is usually slower than a sequential scan, so the optimizer picks the full scan. It's only worth indexing when:
+::::deep[When a low-cardinality index is still worth it, and statistics]
+Above: no index starts with `status`, so it's a full table scan. Even with an index on `(status)`, fetching 25% of the table (12,500 random lookups) is usually slower than a sequential scan, so the optimizer picks the full scan. It's only worth indexing when:
 
 - the value you're looking for is rare (e.g. `status = 'FAILED'` at 0.1%), or
 - it's the leading column of a composite index that also serves the sort, or
 - (Postgres) you use a **partial index**: `CREATE INDEX ... ON orders (created_at) WHERE status = 'FAILED'`.
-:::
 
 The optimizer relies on **statistics** (how the data is distributed); stale stats (after a big data load) lead to bad plans. Refresh them with `ANALYZE TABLE` (MySQL) or `ANALYZE` (Postgres); MySQL 8 also has histograms: `ANALYZE TABLE orders UPDATE HISTOGRAM ON status`.
+::::
 
 ### 1.7. Sargability: don't wrap the column in a function
+
+A predicate is **sargable** when the database can use an index to seek on it.
 
 ```sql
 -- Can NOT use the index on created_at
@@ -264,70 +271,71 @@ WHERE created_at >= '2026-01-10' AND created_at < '2026-01-11';
 -- type: range, key: idx_orders_created, rows: 1440
 ```
 
-:::pitfall[Wrapping a column in a function or an implicit cast stops the index from being used]{level=mid}
-A predicate is **sargable** (Search ARGument ABLE) when the database can use an index to seek on it. Things that break sargability:
+| Breaks sargability | Example |
+| --- | --- |
+| A function on the column | `DATE(col)`, `LOWER(col)`, `col + 1 = 5` |
+| Leading wildcard | `LIKE '%abc'` |
+| Implicit cast | A `VARCHAR` column vs a number: `WHERE phone = 0901...` |
+| `OR` across two columns | Sometimes rescued by an index merge, don't count on it |
 
-- a function on the column: `DATE(col)`, `LOWER(col)`, `col + 1 = 5`;
-- `LIKE '%abc'` (leading wildcard);
-- **implicit type conversion**: comparing a `VARCHAR` column to a number (`WHERE phone = 0901...`) makes MySQL convert every row to a number;
-- `OR` across two different columns (sometimes rescued by an index merge, but don't count on it).
-
-If you really need to filter on an expression, use a **functional index** (MySQL 8.0.13+): `CREATE INDEX idx ON t ((LOWER(email)))`. Postgres has equivalent expression indexes.
-:::
-
-::::deep[PostgreSQL: filtering by date also depends on the session time zone]
-`WHERE created_at::date = '2024-06-10'` is not sargable and also computes "June 10" in the session's `TimeZone`. The app (on UTC) and a developer's laptop (on Vietnam time) get different answers. How to write it as a half-open range with an explicit offset is in [Storing dates and times in PostgreSQL, MySQL and JSON](/en/posts/luu-ngay-gio-trong-database-va-json).
+::::deep[Functional indexes, and filtering by date in PostgreSQL]
+- Sargable stands for Search ARGument ABLE. An implicit cast makes MySQL convert every row to a number.
+- If you really need to filter on an expression, use a **functional index** (MySQL 8.0.13+): `CREATE INDEX idx ON t ((LOWER(email)))`. Postgres has equivalent expression indexes.
+- PostgreSQL: `WHERE created_at::date = '2024-06-10'` is not sargable and also computes "June 10" in the session's `TimeZone`. The app (on UTC) and a developer's laptop (on Vietnam time) get different answers. How to write it as a half-open range with an explicit offset is in [Storing dates and times in PostgreSQL, MySQL and JSON](/en/posts/luu-ngay-gio-trong-database-va-json).
 ::::
 
 ### 1.8. What indexes cost
 
-- **Slower writes:** every `INSERT` updates every index; every `UPDATE` of an indexed column updates that index.
-- **Memory:** indexes compete with data for the buffer pool.
-- **Redundant indexes:** `(a)` is redundant if you already have `(a, b)`.
-
-:::til[MySQL 8 invisible indexes let you remove an index safely]{level=senior}
-`ALTER TABLE orders ALTER INDEX idx_x INVISIBLE`: the optimizer ignores the index but it's still maintained. If a query regresses, flip it back instantly with no rebuild. Find indexes nobody uses with `sys.schema_unused_indexes` (MySQL) or `pg_stat_user_indexes` (Postgres).
-:::
+| Cost | Why |
+| --- | --- |
+| Slower writes | Every `INSERT` updates every index; an `UPDATE` of an indexed column updates that index |
+| Memory | Competes with data for the buffer pool |
+| Redundant indexes | `(a)` is redundant if you have `(a, b)` |
 
 :::pitfall[PostgreSQL does not index foreign keys automatically (MySQL InnoDB does)]{level=mid}
-`FOREIGN KEY (customer_id) REFERENCES customers(id)` only creates a constraint. InnoDB requires an index on the FK column and creates one if it's missing; PostgreSQL does **not**: only the referenced side (the PK of `customers`) has an index.
-
-The result in PostgreSQL: "orders of one customer" is a full table scan, and every time you delete a `customers` row or change its key, the database scans `orders` to check the constraint (holding locks). When moving a schema from MySQL, add a `CREATE INDEX` yourself for every FK column you join or delete by.
+Without one, deleting a `customers` row scans `orders`. Add a `CREATE INDEX` yourself for every FK column you join or delete by.
 :::
 
-To practise picking indexes on a real schema, use [Designing an airline booking database](/en/posts/thiet-ke-database-dat-ve-may-bay). It has an index table for each main query (flights by route and date, the seat map, counting free seats with a partial index) and an exercise.
+::::deep[Invisible indexes, finding unused ones, foreign key details]
+- MySQL 8 invisible indexes let you remove an index safely: `ALTER TABLE orders ALTER INDEX idx_x INVISIBLE`. The optimizer ignores the index but it's still maintained; if a query regresses, flip it back instantly with no rebuild.
+- Find indexes nobody uses with `sys.schema_unused_indexes` (MySQL) or `pg_stat_user_indexes` (Postgres).
+- In PostgreSQL, "orders of one customer" is also a full table scan.
+- `FOREIGN KEY (customer_id) REFERENCES customers(id)` only creates a constraint. InnoDB requires an index on the FK column and creates one if it's missing; PostgreSQL does not: only the referenced side (the PK of `customers`) has an index. Checking the constraint on delete or key change also holds locks. When moving a schema from MySQL, remember to add these indexes.
+- To practise picking indexes on a real schema, use [Designing an airline booking database](/en/posts/thiet-ke-database-dat-ve-may-bay): an index table for each main query (flights by route and date, the seat map, counting free seats with a partial index) and an exercise.
+::::
 
 ## 2. Reading EXPLAIN
 
-**Key idea:** look at `type` (the access method), `key`/`key_len` (which index, how many columns) and `Extra` (an extra sort? a temp table?). `EXPLAIN` only estimates; for the real numbers use `EXPLAIN ANALYZE`.
+**Key idea:** look at `type`, `key`/`key_len` and `Extra`; `EXPLAIN` only estimates, for real numbers use `EXPLAIN ANALYZE`.
 
 | Column | Meaning |
 | --- | --- |
-| `type` | Access method, best to worst: `const` (PK/unique lookup on a constant) → `eq_ref` (join on PK/unique) → `ref` (non-unique index lookup) → `range` → `index` (full index scan) → `ALL` (full table scan) |
+| `type` | Best to worst: `const` → `eq_ref` → `ref` → `range` → `index` → `ALL` (full table scan) |
 | `key` | The index actually used (`possible_keys` are just candidates) |
-| `key_len` | Bytes of the index used; tells you how many columns of a composite index are in play |
-| `rows` | **Estimated** rows to read |
-| `filtered` | Estimated % of rows left after the conditions |
-| `Extra` | `Using index` (covering), `Using where`, `Using index condition` (ICP, filtering on the index itself), `Using filesort` (needs a sort), `Using temporary` (temp table, usually from GROUP BY/DISTINCT) |
+| `key_len` | Bytes of the index used: how many columns of a composite index |
+| `rows` / `filtered` | **Estimated** rows to read / % left |
+| `Extra` | `Using index` (covering), `Using filesort` (extra sort), `Using temporary` |
 
-`EXPLAIN ANALYZE` (MySQL 8.0.18+) actually runs the query and prints real timings and row counts per step; PostgreSQL uses `EXPLAIN (ANALYZE, BUFFERS)`. Careful: on an `UPDATE`/`DELETE` it really executes, so wrap it in a transaction and roll back.
+| Step for a slow query | What to do |
+| --- | --- |
+| 1 | Get the real query and parameters from the slow query log or APM |
+| 2 | `EXPLAIN ANALYZE`: which step costs most, are `rows` far off? |
+| 3 | If far off, refresh statistics before adding indexes |
+| 4 | Check sargability, column order, covering |
+| 5 | Measure again on production-sized data |
 
-My routine for a slow query:
-
-1. Get the real query and parameters from the slow query log or APM (don't guess).
-2. `EXPLAIN ANALYZE`: which step costs most, and are estimated `rows` far off the actual numbers?
-3. If they're far off, refresh statistics before adding indexes.
-4. Check sargability, index column order, and whether a covering index is possible.
-5. Measure again on production-sized data; "fast" on 1,000 rows proves nothing.
-
-::::deep[Reading PostgreSQL plans: two posts to read next]
+::::deep[Each type and Extra value, and EXPLAIN ANALYZE]
+- `const`: PK/unique lookup on a constant; `eq_ref`: join on PK/unique; `ref`: non-unique index lookup; `index`: full index scan.
+- `Using where`; `Using index condition` (ICP, filtering on the index itself); `Using temporary` usually comes from GROUP BY/DISTINCT.
+- `EXPLAIN ANALYZE` (MySQL 8.0.18+) actually runs the query and prints real timings and row counts per step; PostgreSQL uses `EXPLAIN (ANALYZE, BUFFERS)`. On an `UPDATE`/`DELETE` it really executes, so wrap it in a transaction and roll back.
+- Don't guess the slow query; "fast" on 1,000 rows proves nothing.
 - [How SQL runs and how to read a PostgreSQL execution plan](/en/posts/sql-chay-the-nao-va-execution-plan): what the planner bases its choice on, the scan types and each node of `EXPLAIN (ANALYZE, BUFFERS)`.
 - [A PostgreSQL index lab on an airline dataset](/en/posts/explain-analyze-postgres-thuc-hanh): runs each step for real (B-tree, hash, `LIKE` and `pg_trgm`, composite column order, `INCLUDE`) and compares the plans before and after each index.
 ::::
 
 ## 3. The N+1 problem
 
-**Key idea:** one query loads N records, then lazy loading fires one more query per record: 1 + N queries. Fix it by loading the related data deliberately in one or a few queries.
+**Key idea:** 1 query loads N records, then lazy loading fires 1 more query per record; fix it by loading related data deliberately.
 
 ```java
 // Load 100 orders
@@ -338,11 +346,7 @@ for (Order o : orders) {
 }
 ```
 
-Each query takes 1 ms, but with round-trips 101 queries become 100+ ms, and the connection is held longer. The ORM hides it, so it slips into production easily.
-
-**Detecting it:** log SQL in dev (`spring.jpa.show-sql`, or better `datasource-proxy`/p6spy to see parameters), `hibernate.generate_statistics`, or tests that assert the query count for important endpoints.
-
-**Fixing it:**
+Each query takes 1 ms, but with round-trips 101 queries become 100+ ms. Detect it with `datasource-proxy`/p6spy, `hibernate.generate_statistics`, or tests that count queries.
 
 ```java
 // 1. JOIN FETCH: a single query
@@ -369,9 +373,10 @@ List<OrderView> findViews(@Param("status") Status status);
 spring.jpa.properties.hibernate.default_batch_fetch_size=50
 ```
 
-Don't use `FetchType.EAGER` to "fix" N+1: keep every association `LAZY` and fetch deliberately per use case.
+Don't use `FetchType.EAGER` to "fix" N+1: keep every association `LAZY` and fetch per use case.
 
 ::::deep[Traps when fixing N+1: paging a collection, MultipleBagFetchException, EAGER]
+- 101 queries also hold the connection longer. The ORM hides N+1, so it slips into production easily. `spring.jpa.show-sql` logs SQL too, but `datasource-proxy`/p6spy also shows parameters.
 - `JOIN FETCH` on a **collection** combined with pagination: Hibernate can't apply `LIMIT` in SQL (the join multiplies rows), so it loads everything and paginates in memory, with warning `HHH90003004` (Hibernate 6). The right way: page the ids first, then fetch by that id list, or use batch fetching.
 - Fetching two `List` collections (bags) at once throws `MultipleBagFetchException`. Dodging it with `Set` still gives you a Cartesian product. Split it into several queries.
 - `FetchType.EAGER` is the wrong direction because N+1 still happens with JPQL queries; it just happens every time.
@@ -379,7 +384,7 @@ Don't use `FetchType.EAGER` to "fix" N+1: keep every association `LAZY` and fetc
 
 ## 4. Pagination: OFFSET vs keyset
 
-**Key idea:** OFFSET reads and throws away N rows, so deeper pages get slower. Keyset fetches the rows **after** the last row of the previous page using an indexed key, so every page is equally fast.
+**Key idea:** OFFSET reads and throws away N rows; keyset fetches the rows **after** a cursor on an indexed key, so every page is fast.
 
 ### 4.1. OFFSET gets slower with every page
 
@@ -392,7 +397,7 @@ SELECT * FROM orders ORDER BY id LIMIT 20 OFFSET 40000;
     -> Index scan on orders using PRIMARY  (rows=40020)
 ```
 
-To return 20 rows, the database **reads and throws away 40,000 rows**: the cost is linear in the offset. If rows are inserted or deleted between two requests, users also see **duplicated or skipped** rows.
+Returning 20 rows **reads and throws away 40,000 rows**; if data changes between two requests, users see **duplicated or skipped** rows.
 
 ### 4.2. Keyset (cursor) pagination
 
@@ -410,11 +415,7 @@ ORDER BY created_at DESC, id DESC
 LIMIT 20;
 ```
 
-With an index on `(created_at, id)`, the database jumps straight to the cursor position and reads exactly 20 rows: **page 1 and page 10,000 are equally fast**. It's a bookmark: you open the book where you stopped instead of counting pages from the start.
-
-:::til[MySQL doesn't use a range scan for the row value comparison `(a, b) < (?, ?)`]{level=senior}
-PostgreSQL lets you write `WHERE (created_at, id) < (:c, :i)` (a row value comparison) and uses the index well. MySQL 8.4 with the same syntax gives `type: index`, `possible_keys: NULL`: it walks the index and filters row by row, so the deeper the cursor, the slower (the first page is still fast thanks to `LIMIT`). The expanded form `created_at < :c OR (created_at = :c AND id < :i)` gives `type: range`; on MySQL, write it that way.
-:::
+With an index on `(created_at, id)`, **page 1 and page 10,000 are equally fast**. The client gets the cursor as an opaque `next_cursor` string.
 
 :::tradeoff[OFFSET vs keyset pagination]{level=senior}
 | | OFFSET | Keyset |
@@ -426,9 +427,13 @@ PostgreSQL lets you write `WHERE (created_at, id) < (:c, :i)` (a row value compa
 | Best for | Small admin tables that need page numbers | Feeds, infinite scroll, public APIs, large exports |
 :::
 
-The cursor is usually encoded (base64 of `created_at|id`) into an opaque `next_cursor` string so clients don't depend on internal details.
-
-In Spring Data JPA, OFFSET is `Pageable` + `Page` (with an extra `COUNT(*)`), while `Slice` fetches `size + 1` rows to skip the count: see [the pagination and dynamic filters post](/en/posts/phan-trang-va-loc-dong-jpa-specification).
+::::deep[MySQL and row value comparison, cursors, Spring Data]
+- The database jumps straight to the cursor position and reads exactly 20 rows; OFFSET's cost is linear in the offset.
+- **MySQL doesn't use a range scan for the row value comparison `(a, b) < (?, ?)`.** PostgreSQL lets you write `WHERE (created_at, id) < (:c, :i)` and uses the index well. MySQL 8.4 with the same syntax gives `type: index`, `possible_keys: NULL`: it walks the index and filters row by row, so the deeper the cursor, the slower (the first page is still fast thanks to `LIMIT`). The expanded form `created_at < :c OR (created_at = :c AND id < :i)` gives `type: range`; on MySQL, write it that way.
+- It's a bookmark: you open the book where you stopped instead of counting pages from the start.
+- The cursor is usually base64 of `created_at|id`, so clients don't depend on internal details.
+- Spring Data JPA: OFFSET is `Pageable` + `Page` (with an extra `COUNT(*)`), while `Slice` fetches `size + 1` rows to skip the count: see [the pagination and dynamic filters post](/en/posts/phan-trang-va-loc-dong-jpa-specification).
+::::
 
 ::::deep[If you're stuck with OFFSET: deferred join, and the cost of COUNT(*)]
 The **deferred join** trick: paginate over a covering index to get just the ids, then join back for the full columns of those 20 rows.
@@ -448,20 +453,18 @@ The database still skips 40,000 entries; it just skips them in a compact index i
 
 ## 5. Soft delete
 
-**Key idea:** set `deleted_at = NOW()` instead of `DELETE`, and filter `WHERE deleted_at IS NULL` everywhere. You can restore data, but the cost is often underestimated.
+**Key idea:** set `deleted_at = NOW()` instead of `DELETE`; you can restore data, but the cost is often underestimated.
 
-**Benefits:** recover from accidental deletes; keep history and an audit trail; FKs from historical data don't break (old orders still point at a discontinued product).
-
-**Costs:**
-
-1. **Every query has to remember the filter.** Miss one and deleted data comes back. Hibernate has `@SQLRestriction("deleted_at is null")` (6.3+, replacing the deprecated `@Where`), `@SQLDelete` to turn a delete into an update, and `@SoftDelete` since 6.4. Native queries, reports and BI tools still filter by hand.
-2. **Uniqueness breaks** when someone signs up again with the same email (block below).
-3. **Tables and indexes bloat** with dead data. Indexes should account for `deleted_at` or be partial.
-4. **Legal:** GDPR or Vietnam's 2025 Personal Data Protection Law (Decree 13/2023 before it) can require **actually deleting** personal data.
-5. **Cascades:** soft delete a customer, and what happens to their orders and addresses? `ON DELETE` no longer helps, so you write that logic yourself.
+| Cost | Consequence |
+| --- | --- |
+| Every query must filter `WHERE deleted_at IS NULL` | Miss one and deleted data comes back |
+| Uniqueness breaks | Signing up again with the same email fails |
+| Tables and indexes bloat | Indexes should include `deleted_at` or be partial |
+| Legal | You may be required to **actually delete** personal data |
+| Cascades | `ON DELETE` no longer helps, you write that logic yourself |
 
 :::pitfall[Soft delete breaks unique constraints when a user signs up again with the same email]{level=mid}
-A user deletes the account `a@x.com`, signs up again, and hits a duplicate email. In MySQL, fix it with a generated column (tested):
+In MySQL, fix it with a generated column (tested):
 
 ```sql
 CREATE TABLE account_user (
@@ -476,21 +479,21 @@ CREATE TABLE account_user (
 Postgres: `CREATE UNIQUE INDEX ON account_user (email) WHERE deleted_at IS NULL`.
 :::
 
-:::tradeoff[Soft delete vs archive table, audit log or business states]{level=senior}
-The alternatives:
-
-- **Archive table:** move deleted rows elsewhere; the main table stays lean and uniqueness stays correct.
-- **Audit log/event** for every change, then hard delete.
-- **Meaningful business states** (`status = 'CANCELLED'`, `'DEACTIVATED'`) instead of a generic "deleted" flag.
-
-My rule: soft delete data users may want to restore in the short term, with a job that hard deletes or archives after N days.
-:::
+::::deep[Benefits, Hibernate support, legal and the alternatives]
+- A user deletes the account `a@x.com`, signs up again, and hits a duplicate email.
+- **Benefits:** recover from accidental deletes; keep history and an audit trail; FKs from historical data don't break (old orders still point at a discontinued product).
+- **Hibernate:** `@SQLRestriction("deleted_at is null")` (6.3+, replacing the deprecated `@Where`), `@SQLDelete` to turn a `delete` into an `update`, and `@SoftDelete` since 6.4. Native queries, reports and BI tools still filter by hand.
+- **Legal:** GDPR or Vietnam's 2025 Personal Data Protection Law (Decree 13/2023 before it).
+- **Cascades:** soft delete a customer, and what happens to their orders and addresses?
+- **Alternatives:** an archive table (move deleted rows elsewhere; the main table stays lean and uniqueness stays correct); an audit log/event for every change, then hard delete; meaningful business states (`status = 'CANCELLED'`, `'DEACTIVATED'`) instead of a generic "deleted" flag.
+- My rule: soft delete data users may want to restore in the short term, with a job that hard deletes or archives after N days.
+::::
 
 ## Exercises
 
 ### Exercise 1: Index for a "my orders" screen
 
-**Task:** an API returns a customer's 10 most recent orders for a given status: `WHERE customer_id = ? AND status = ? ORDER BY created_at DESC LIMIT 10`. Design an index that avoids sorting, and avoids going back to the table if only `id, status, created_at` are needed.
+**Task:** `WHERE customer_id = ? AND status = ? ORDER BY created_at DESC LIMIT 10`; which index avoids sorting, and avoids going back to the table if only `id, status, created_at` are needed?
 
 ::::deep[Solution to Exercise 1]
 `(customer_id, status, created_at)`: the two equality columns first, the sort column last. `EXPLAIN` gives `type: ref`, `Extra: Backward index scan; Using index`:
@@ -526,7 +529,7 @@ The half-open range `[start of month, start of next month)` is correct at any ti
 
 ### Exercise 4: Unique email with soft delete
 
-**Task:** the user table uses soft delete, and someone who deletes their account and signs up again with the same email gets a duplicate error. Fix it while still guaranteeing no two *active* accounts share an email.
+**Task:** deleting an account and signing up again with the same email fails with a duplicate. Fix it while still forbidding two *active* accounts with the same email.
 
 ::::deep[Solution to Exercise 4]
 The `active_email` generated column plus a unique key (section 5). I ran it: soft-deleting `a@x.com` and inserting `a@x.com` again succeeds, leaving two rows with only one active. On Postgres, use a partial unique index.
@@ -534,7 +537,7 @@ The `active_email` generated column plus a unique key (section 5). I ran it: sof
 
 ### Exercise 5: Read an EXPLAIN with `Using filesort`
 
-**Task:** an admin screen runs `SELECT id, total, created_at FROM orders WHERE status = 'PAID' ORDER BY created_at DESC LIMIT 50`, and `EXPLAIN` shows `type: ALL`, `Extra: Using where; Using filesort`. Explain each part and propose a fix.
+**Task:** `SELECT id, total, created_at FROM orders WHERE status = 'PAID' ORDER BY created_at DESC LIMIT 50` shows `type: ALL`, `Extra: Using where; Using filesort`. Explain it and fix it.
 
 ::::deep[Solution to Exercise 5]
 - `type: ALL`: a full table scan, because no index starts with `status`.
@@ -547,11 +550,12 @@ The `active_email` generated column plus a unique key (section 5). I ran it: sof
 
 ## Remember
 
-- Can you explain why an InnoDB PK should be short and increasing?
-- Given a `WHERE ... ORDER BY`, can you order the columns of a composite index and verify it with `key_len` and `Extra`?
-- Can you spot a non-sargable predicate and rewrite it as a half-open range?
-- Do you know the four ways to fix N+1, and the trap of `JOIN FETCH` on a collection with pagination?
-- Do you know when to use OFFSET vs keyset, and what soft delete forces you to handle?
+- [ ] Why an InnoDB PK should be short and increasing.
+- [ ] Order composite index columns for a `WHERE ... ORDER BY`, check with `key_len`, `Extra`.
+- [ ] Rewrite a non-sargable predicate as a half-open range.
+- [ ] Run `EXPLAIN ANALYZE` on production-sized data before adding an index.
+- [ ] The four N+1 fixes, and the trap of `JOIN FETCH` on a collection with pagination.
+- [ ] When OFFSET, when keyset; what soft delete forces you to handle.
 
 ## Useful phrases for interviews
 
