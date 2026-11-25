@@ -11,16 +11,16 @@ tags: [java-collections, arraylist, hashset, hashmap, equals-hashcode]
 
 > Cụm bài **Cấu trúc dữ liệu**: [1. Array, Linked List, Stack, Queue](/posts/cau-truc-du-lieu) · **2. List, Set, Map** · [3. TreeMap, Comparator, Iterator](/posts/treemap-comparator-va-iterator) · [4. Bên trong ArrayList, HashMap](/posts/java-collections-ben-trong-jdk)
 
-[Phần 1](/posts/cau-truc-du-lieu) nói về array, linked list, stack, queue ở mức khái niệm; phần này là API mà code Java nào cũng dùng: **Java Collections Framework**. Đọc xong, bạn chọn đúng `List`/`Set`/`Map`/`Queue`, tránh các bẫy của `ArrayList`, `HashSet`, `HashMap`, và dùng được nhóm method Java 8 như `merge`, `computeIfAbsent`. Dữ liệu có thứ tự (`TreeSet`, `TreeMap`, `Comparator`) và `Iterator` nằm ở [phần 3](/posts/treemap-comparator-va-iterator); cách `ArrayList` tăng kích thước và `HashMap` tính hash, resize nằm ở [phần 4](/posts/java-collections-ben-trong-jdk).
+[Phần 1](/posts/cau-truc-du-lieu) nói về array, linked list, stack, queue ở mức khái niệm; phần này là API mà code Java nào cũng dùng: **Java Collections Framework**. Dữ liệu có thứ tự (`TreeSet`, `TreeMap`, `Comparator`) và `Iterator` ở [phần 3](/posts/treemap-comparator-va-iterator); `ArrayList` tăng kích thước và `HashMap` tính hash, resize ở [phần 4](/posts/java-collections-ben-trong-jdk).
 
 :::summary
-- `List`: có thứ tự, cho trùng. `Set`: không trùng. `Map`: key/value, **không** kế thừa `Collection`. `Queue`/`Deque`: lấy ra theo FIFO, LIFO hoặc độ ưu tiên.
-- Khai báo bằng interface (`List<String> x = new ArrayList<>()`) để đổi implementation chỉ sửa một dòng.
+- `List` có thứ tự, cho trùng; `Set` không trùng; `Map` là key/value, **không** kế thừa `Collection`.
+- `Queue`/`Deque`: lấy ra theo FIFO, LIFO hoặc độ ưu tiên.
+- Khai báo bằng interface (`List<String> x = new ArrayList<>()`): đổi implementation chỉ sửa một dòng.
 - `HashSet` = `HashMap` chỉ dùng key: `hashCode` chọn bucket, `equals` quyết định trùng.
 - Bẫy số 1: override `equals` mà quên `hashCode` thì set chứa hai object "bằng nhau".
-- Xoá trong for-each ném `ConcurrentModificationException`; dùng `removeIf` hoặc `iterator.remove()`.
-- `list.remove(1)` trên `List<Integer>` xoá theo **index**; `removeAll(ArrayList lớn)` là O(n·m), bọc tham số bằng `HashSet`.
-- `merge`/`computeIfAbsent` thay cho "`get`, kiểm tra `null`, `put`"; hàm trả `null` nghĩa là xoá entry.
+- Xoá trong for-each ném `ConcurrentModificationException`; `list.remove(1)` trên `List<Integer>` xoá theo **index**.
+- `merge`/`computeIfAbsent` thay cho "`get`, kiểm tra `null`, `put`"; hàm trả `null` là xoá entry.
 
 **Hình dung:** `List` là hàng người xếp số, `Set` là danh sách khách mời (mỗi người một lần), `Map` là danh bạ tra theo tên.
 :::
@@ -93,10 +93,7 @@ Bỏ kiểu "`get`, kiểm `null`, `put`" bằng các method mới. Hàm trong `
 
 ## 1. Java Collections Framework
 
-**Ý chính:** Java có hai nhóm container: `Collection` chứa một tập phần tử, `Map` chứa cặp key/value. Chọn interface theo tính chất của dữ liệu: cần thứ tự, cần duy nhất, hay cần tra theo key.
-
-- **Collection**: chứa một tập phần tử (`List`, `Set`, `Queue`/`Deque`).
-- **Map**: chứa các cặp key/value. `Map` **không** kế thừa `Collection`.
+**Ý chính:** `Collection` chứa một tập phần tử, `Map` chứa cặp key/value và **không** kế thừa `Collection`; chọn theo việc cần thứ tự, cần duy nhất hay cần tra theo key.
 
 ```mermaid
 flowchart TB
@@ -117,23 +114,31 @@ flowchart TB
   Map --> SortedMap --> TreeMap
 ```
 
-| Interface | Đặc điểm | Dùng khi | Ví dụ đời thực | Class hay dùng |
-| --- | --- | --- | --- | --- |
-| `List` | Có thứ tự, có index, cho phép trùng | Cần giữ đúng thứ tự thêm vào hoặc truy cập theo vị trí | Danh sách học viên theo thứ tự đăng ký | `ArrayList` |
-| `Set` | Không trùng (theo `equals` hoặc theo `compareTo`) | Cần tính duy nhất, hỏi "đã có chưa" | Tập email đã đăng ký, mã nhân viên | `HashSet`, `LinkedHashSet`, `TreeSet` |
-| `Map` | Cặp key/value, key không trùng | Cần tra cứu theo key | Danh bạ số điện thoại → tên, giỏ hàng mã sản phẩm → số lượng | `HashMap`, `LinkedHashMap`, `TreeMap` |
-| `Queue`/`Deque` | Lấy ra theo thứ tự FIFO, LIFO hoặc theo độ ưu tiên | Xử lý lần lượt, hàng đợi việc | Hàng đợi gửi email, lịch sử "Back" | `ArrayDeque`, `PriorityQueue` |
+| Interface | Đặc điểm | Class hay dùng |
+| --- | --- | --- |
+| `List` | Có thứ tự, có index, cho trùng | `ArrayList` |
+| `Set` | Không trùng (theo `equals` hoặc theo `compareTo`) | `HashSet`, `LinkedHashSet`, `TreeSet` |
+| `Map` | Cặp key/value, key không trùng | `HashMap`, `LinkedHashMap`, `TreeMap` |
+| `Queue`/`Deque` | Lấy ra theo FIFO, LIFO hoặc độ ưu tiên | `ArrayDeque`, `PriorityQueue` |
 
-Thói quen tốt: khai báo biến bằng **interface** (`List<String> names = new ArrayList<>()`), không bằng class cụ thể. Code phía sau chỉ phụ thuộc hợp đồng của `List`, nên đổi sang implementation khác (ví dụ `CopyOnWriteArrayList`) chỉ sửa một dòng.
+Khai báo biến bằng **interface** (`List<String> names = new ArrayList<>()`): đổi sang implementation khác (ví dụ `CopyOnWriteArrayList`) chỉ sửa một dòng.
+
+::::deep[Khi nào dùng từng interface]
+| Interface | Dùng khi | Ví dụ đời thực |
+| --- | --- | --- |
+| `List` | Cần giữ đúng thứ tự thêm vào hoặc truy cập theo vị trí | Danh sách học viên theo thứ tự đăng ký |
+| `Set` | Cần tính duy nhất, hỏi "đã có chưa" | Tập email đã đăng ký, mã nhân viên |
+| `Map` | Cần tra cứu theo key | Danh bạ số điện thoại → tên, giỏ hàng mã sản phẩm → số lượng |
+| `Queue`/`Deque` | Xử lý lần lượt, hàng đợi việc | Hàng đợi gửi email, lịch sử "Back" |
+
+- Khai báo bằng interface thì code phía sau chỉ phụ thuộc hợp đồng của `List`, không phụ thuộc class cụ thể.
+::::
 
 ### 1.1. Collection và List
 
-**Ý chính:** `Collection` là interface gốc (`add`, `remove`, `contains`, `size`...); `List` thêm thứ tự, cho trùng và các method theo vị trí. Nhóm bulk operation (`addAll`, `removeAll`, `retainAll`...) làm phép tập hợp, nhưng sửa chính collection gọi nó.
+**Ý chính:** `List` thêm thứ tự và method theo vị trí; bulk operation (`addAll`, `removeAll`, `retainAll`...) làm phép tập hợp nhưng sửa chính collection gọi nó.
 
-- `Collection`: `add`, `remove`, `contains`, `size`, `isEmpty`, `iterator`, `stream`...
-- `List` có thêm: `get(i)`, `set(i, e)`, `add(i, e)`, `remove(i)`, `indexOf`, `lastIndexOf`, `subList`.
-
-**Bulk operation** là method làm việc với cả một collection khác. Bốn method đầu trả `boolean` nghĩa là "collection này **có bị thay đổi** không", không phải "thành công hay thất bại":
+Bulk operation trả `boolean` nghĩa là "collection này **có bị thay đổi** không", không phải "thành công hay thất bại".
 
 | Method | Ý nghĩa | Tương đương tập hợp |
 | --- | --- | --- |
@@ -141,9 +146,6 @@ Thói quen tốt: khai báo biến bằng **interface** (`List<String> names = n
 | `containsAll(c)` | Có chứa **mọi** phần tử của `c` không (chỉ đọc) | Kiểm tra tập con |
 | `removeAll(c)` | Xoá mọi phần tử có trong `c` | Hiệu `A \ B` |
 | `retainAll(c)` | Chỉ giữ lại phần tử có trong `c` | Giao `A ∩ B` |
-| `clear()` | Xoá hết | |
-| `toArray()` / `toArray(T[])` | Chép ra mảng | |
-| `equals(o)` | So nội dung theo hợp đồng của interface con | |
 
 ```java
 List<String> backend  = new ArrayList<>(List.of("java", "sql", "git", "docker"));
@@ -165,15 +167,26 @@ new ArrayList<>(List.of(1, 2)).equals(new LinkedList<>(List.of(1, 2))); // true:
 List.of(1, 2).equals(List.of(2, 1));                                     // false
 ```
 
-Muốn giữ bản gốc thì copy ra trước như ví dụ trên. Gọi `retainAll` trên `List.of(...)` (list bất biến, không sửa được) ném `UnsupportedOperationException`.
+Muốn giữ bản gốc thì copy ra trước. `retainAll` trên `List.of(...)` (bất biến) ném `UnsupportedOperationException`.
 
 :::pitfall[`removeAll`/`retainAll` với tham số là List lớn có thể thành O(n·m)]{level=mid}
-`a.removeAll(b)` gọi `b.contains(x)` cho từng phần tử của `a`. Nếu `b` là `ArrayList` thì mỗi `contains` là O(m), tổng O(n·m): hai list 100.000 phần tử là khoảng 10¹⁰ phép so sánh, treo request vài chục giây. Sửa: bọc tham số bằng `new HashSet<>(b)` (O(m) để tạo, `contains` O(1)), tổng O(n + m), với điều kiện phần tử có `equals`/`hashCode` đúng. Tương tự với `retainAll` và `containsAll`.
+`a.removeAll(b)` gọi `b.contains(x)` cho từng phần tử của `a`: `b` là `ArrayList` thì O(n·m), hai list 100.000 phần tử là ~10¹⁰ phép so sánh. Bọc `new HashSet<>(b)`: O(n + m), miễn `equals`/`hashCode` đúng. Tương tự `retainAll`, `containsAll`.
 :::
+
+::::deep[Các method còn lại của Collection và List]
+- `Collection`: `add`, `remove`, `contains`, `size`, `isEmpty`, `iterator`, `stream`...
+- `List` thêm: `get(i)`, `set(i, e)`, `add(i, e)`, `remove(i)`, `indexOf`, `lastIndexOf`, `subList`.
+
+| Method | Ý nghĩa |
+| --- | --- |
+| `clear()` | Xoá hết |
+| `toArray()` / `toArray(T[])` | Chép ra mảng |
+| `equals(o)` | So nội dung theo hợp đồng của interface con |
+::::
 
 ### 1.2. ArrayList
 
-**Ý chính:** `ArrayList` là mảng động (mảng tự nới rộng khi đầy) implement `List`. Có bốn cách duyệt; muốn xoá trong lúc duyệt thì chỉ dùng `iterator.remove()` hoặc `removeIf`.
+**Ý chính:** mảng động (tự nới rộng khi đầy) implement `List`; có bốn cách duyệt, muốn xoá trong lúc duyệt thì chỉ dùng `iterator.remove()` hoặc `removeIf`.
 
 ```java
 List<String> names = new ArrayList<>(List.of("An", "Binh", "Chi"));
@@ -193,11 +206,11 @@ names.forEach(System.out::println);              // 4. forEach + lambda (Java 8+
 ```
 
 :::pitfall[Xoá phần tử trong vòng for-each ném `ConcurrentModificationException`]{level=junior}
-Gọi `names.remove(...)` **trong** vòng for-each (ví dụ trên một `ArrayList`) ném `ConcurrentModificationException`. Dùng `iterator.remove()` hoặc `names.removeIf(n -> n.startsWith("B"))`.
+Gọi `names.remove(...)` trong for-each trên `ArrayList` là lỗi; dùng `iterator.remove()` hoặc `names.removeIf(n -> n.startsWith("B"))`.
 :::
 
 :::pitfall[`list.remove(1)` trên `List<Integer>` xoá theo index, không theo giá trị]{level=junior}
-Với `List<Integer>`, `list.remove(1)` xoá phần tử ở **index 1**, còn `list.remove(Integer.valueOf(1))` mới xoá **giá trị 1**.
+`list.remove(1)` xoá phần tử ở **index 1**; `list.remove(Integer.valueOf(1))` mới xoá **giá trị 1**.
 :::
 
 ### 1.3. Lớp tiện ích Collections
@@ -246,7 +259,7 @@ boolean noCommon = Collections.disjoint(List.of(1, 2), Set.of(3, 4)); // true: k
 
 ### 1.4. Stack class và Queue
 
-**Ý chính:** `java.util.Stack` (`push`, `pop`, `peek`, `empty`, `search`) là class cũ từ Java 1.0, kế thừa `Vector`. `Queue` là interface; implementation hay dùng là `ArrayDeque`, `LinkedList`, `PriorityQueue`.
+**Ý chính:** `java.util.Stack` (`push`, `pop`, `peek`, `empty`, `search`) là class cũ từ Java 1.0, kế thừa `Vector`; `Queue` là interface, hay dùng `ArrayDeque`, `LinkedList`, `PriorityQueue`.
 
 ```java
 Stack<Integer> st = new Stack<>();
@@ -259,17 +272,22 @@ st.isEmpty();   // false, thừa hưởng từ Vector, cùng nghĩa
 ```
 
 :::til[`Stack.search` trả khoảng cách từ đỉnh, đếm từ 1, không phải index]{level=junior}
-`search(o)` trả vị trí của `o` tính từ **đỉnh**, bắt đầu bằng **1**, hoặc `-1` nếu không có; so bằng `equals`. Sau `push(1)`, `push(2)`, `push(3)` thì `search(3) == 1`, `search(1) == 3`, còn `indexOf(3) == 2` (thừa hưởng từ `Vector`, đếm từ đáy, bắt đầu bằng 0). `empty()` là tên cũ, `isEmpty()` đến từ `Vector`/`Collection`, cùng kết quả. `ArrayDeque` không có `search`; cần thì dùng `contains` hoặc tự duyệt.
+`search(o)` trả vị trí của `o` đếm từ **đỉnh**, bắt đầu bằng **1** (không có: `-1`). Sau `push(1)`, `push(2)`, `push(3)`: `search(3) == 1`, `search(1) == 3`, nhưng `indexOf(3) == 2` (từ `Vector`, đếm từ đáy, từ 0).
 :::
 
-- `Queue`: `ArrayDeque`, `LinkedList`, `PriorityQueue` (lấy ra theo độ ưu tiên, không theo FIFO), và các `BlockingQueue` cho đa luồng.
+- `PriorityQueue` lấy ra theo độ ưu tiên, không theo FIFO; đa luồng có các `BlockingQueue`.
+
+::::deep[Thêm về Stack: empty, isEmpty, search]
+- `empty()` là tên cũ, `isEmpty()` đến từ `Vector`/`Collection`, cùng kết quả.
+- `search` so bằng `equals`. `ArrayDeque` không có `search`; cần thì dùng `contains` hoặc tự duyệt.
+::::
 
 ### 1.5. Set và HashSet
 
-**Ý chính:** `Set` không bao giờ chứa hai phần tử `e1.equals(e2)`. `HashSet` dùng `hashCode` để chọn bucket (ô trong bảng băm) và `equals` để quyết định trùng, nên class phải override **cả hai**.
+**Ý chính:** `Set` không chứa hai phần tử `e1.equals(e2)`; `HashSet` cần override **cả** `hashCode` (chọn bucket) lẫn `equals` (quyết định trùng).
 
 :::pitfall[Override `equals` mà không override `hashCode` làm HashSet chứa trùng]{level=junior}
-Để `HashSet` nhận biết hai object "trùng nhau" theo ý mình, class phải override **cả** `equals()` **và** `hashCode()`. Chỉ override `equals` thì hai object bằng nhau vẫn có thể rơi vào hai bucket khác nhau và cùng tồn tại trong set.
+Hai object bằng nhau theo `equals()` nhưng khác `hashCode()` rơi vào hai bucket, và set giữ cả hai.
 :::
 
 ```java
@@ -282,14 +300,14 @@ emails.add(new Email("a@x.com"));
 System.out.println(emails.size()); // 1
 ```
 
-**`set.add(x)` diễn ra thế nào.** `HashSet` thực chất là một `HashMap` chỉ dùng key, nên `add` đi qua bốn bước của `HashMap.put`:
+`HashSet` thực chất là `HashMap` chỉ dùng key, nên `set.add(x)` đi qua bốn bước của `HashMap.put`:
 
-1. Gọi `x.hashCode()` lấy một số nguyên.
-2. Từ số đó tính ra **bucket**. Bucket trống thì đặt `x` vào, xong.
-3. Bucket đã có phần tử (va chạm, collision) thì duyệt các phần tử trong đó.
-4. Gọi `equals` với từng phần tử. Có phần tử bằng `x` thì **không thêm** (`add` trả `false`); không có thì thêm `x`.
-
-Một số tài liệu nhập môn nói thiếu `hashCode` thì "mọi phần tử dồn vào một bucket". Không đúng: `hashCode` mặc định của `Object` dựa trên danh tính object nên phân tán rất đều. Lỗi thật là hai object **bằng nhau** theo `equals` nhận hai hash khác nhau, rơi vào hai bucket, và set giữ **cả hai**. Chi tiết bảng băm (trộn bit, treeify, resize) ở [phần 4](/posts/java-collections-ben-trong-jdk).
+| Bước | Việc |
+| --- | --- |
+| 1 | `x.hashCode()` ra một số nguyên |
+| 2 | Tính **bucket**; trống thì đặt `x` vào, xong |
+| 3 | Đã có phần tử (collision): duyệt chúng |
+| 4 | `equals` bằng `x` thì **không thêm** (`add` trả `false`), không thì thêm |
 
 | | `HashSet` | `LinkedHashSet` | `TreeSet` |
 | --- | --- | --- | --- |
@@ -299,13 +317,15 @@ Một số tài liệu nhập môn nói thiếu `hashCode` thì "mọi phần t�
 | Phần tử `null` | Một | Một | Không (natural ordering ném `NullPointerException`) |
 | `add`/`contains`/`remove` | O(1) trung bình | O(1) trung bình | O(log n) |
 
-Mặc định dùng `HashSet`; cần output ổn định theo thứ tự thêm thì `LinkedHashSet`; cần sắp xếp hoặc hỏi "phần tử nhỏ nhất lớn hơn x" thì `TreeSet` (xem [phần 3](/posts/treemap-comparator-va-iterator)).
+Mặc định `HashSet`; cần thứ tự thêm thì `LinkedHashSet`; cần sắp xếp hoặc "phần tử nhỏ nhất lớn hơn x" thì `TreeSet` ([phần 3](/posts/treemap-comparator-va-iterator)).
+
+::::deep[Hiểu lầm "thiếu hashCode thì mọi phần tử dồn một bucket"]
+Không đúng: `hashCode` mặc định của `Object` dựa trên danh tính object nên phân tán rất đều. Lỗi thật là hai object **bằng nhau** theo `equals` nhận hai hash khác nhau, rơi vào hai bucket, và set giữ **cả hai**. Chi tiết bảng băm (trộn bit, treeify, resize) ở [phần 4](/posts/java-collections-ben-trong-jdk).
+::::
 
 ### 1.6. Map và HashMap
 
-**Ý chính:** `Map` lưu cặp key/value với key duy nhất, tra value theo key rất nhanh; `HashMap` là implementation dùng nhiều nhất. Từ Java 8, `getOrDefault`, `putIfAbsent`, `merge`, `compute`, `computeIfAbsent` bỏ được kiểu code "`get`, kiểm tra `null`, rồi `put`".
-
-Method chính: `put`, `get`, `getOrDefault`, `containsKey`, `remove`, `keySet`, `values`, `entrySet`, `putIfAbsent`, `merge`, `computeIfAbsent`. Cách `HashMap` hoạt động bên trong (bucket, hash, treeify, resize) ở [phần 4](/posts/java-collections-ben-trong-jdk).
+**Ý chính:** `Map` tra value theo key duy nhất, `HashMap` dùng nhiều nhất; từ Java 8, `getOrDefault`, `putIfAbsent`, `merge`, `compute`, `computeIfAbsent` thay kiểu "`get`, kiểm tra `null`, rồi `put`".
 
 ```java
 Map<String, Integer> stock = new HashMap<>();
@@ -328,11 +348,17 @@ for (Map.Entry<String, Integer> e : stock.entrySet()) {
 stock.entrySet().removeIf(e -> e.getValue() == 0);   // xoá an toàn trong lúc duyệt
 ```
 
-Ba chi tiết ít người để ý:
+| Chi tiết ít người để ý | Hệ quả |
+| --- | --- |
+| Hàm trong `merge`/`compute`/`computeIfPresent` trả `null` | **Xoá** entry: `merge("pear", -3, (a, b) -> a + b == 0 ? null : a + b)` xoá `pear` khi về 0 |
+| Duyệt `keySet()` rồi gọi `get(key)` | Tra hash hai lần mỗi phần tử (`TreeMap`: thêm một lần O(log n)); dùng `entrySet()` hoặc `forEach((k, v) -> ...)` |
+| Hàm của `computeIfAbsent` sửa chính map đó | `HashMap` ném `ConcurrentModificationException` từ Java 9; tính giá trị trước rồi mới `put` |
 
-- Hàm trong `merge`/`compute`/`computeIfPresent` trả `null` nghĩa là **xoá** entry: `merge("pear", -3, (a, b) -> a + b == 0 ? null : a + b)` xoá `pear` khi về 0.
-- Duyệt `keySet()` rồi gọi `get(key)` là tra hash hai lần mỗi phần tử; với `TreeMap` là thêm một lần O(log n). Dùng `entrySet()` hoặc `forEach((k, v) -> ...)`.
-- Hàm của `computeIfAbsent` không được sửa chính map đó. Memo hoá Fibonacci đệ quy bằng `memo.computeIfAbsent(n, k -> fib(k - 1) + fib(k - 2))` ném `ConcurrentModificationException` trên `HashMap` từ Java 9 (với `ConcurrentHashMap` có thể treo hoặc ném `IllegalStateException`). Tính giá trị trước rồi mới `put`.
+::::deep[Method của Map và computeIfAbsent đệ quy]
+- Method chính: `put`, `get`, `getOrDefault`, `containsKey`, `remove`, `keySet`, `values`, `entrySet`, `putIfAbsent`, `merge`, `computeIfAbsent`. Bên trong `HashMap` (bucket, hash, treeify, resize) ở [phần 4](/posts/java-collections-ben-trong-jdk).
+- Hai list 100.000 phần tử qua `removeAll` treo request vài chục giây; `new HashSet<>(b)` tạo mất O(m), mỗi `contains` O(1).
+- Ví dụ hay gặp: memo hoá Fibonacci đệ quy bằng `memo.computeIfAbsent(n, k -> fib(k - 1) + fib(k - 2))` ném `ConcurrentModificationException` trên `HashMap` từ Java 9; với `ConcurrentHashMap` có thể treo hoặc ném `IllegalStateException`.
+::::
 
 ## Bài tập
 
@@ -511,11 +537,12 @@ Mình đã chạy chương trình với JDK 21, output khớp các comment ở t
 
 ## Ghi nhớ
 
-- Chọn được `List`, `Set`, `Map` hay `Queue` cho một yêu cầu, và giải thích vì sao khai báo bằng interface.
-- Giải thích được bốn bước của `HashSet.add` và vì sao thiếu `hashCode` thì set chứa trùng.
-- Biết cách xoá an toàn khi đang duyệt, và `remove(1)` trên `List<Integer>` xoá gì.
-- Biết khi nào dùng `getOrDefault`, `putIfAbsent`, `computeIfAbsent`, `merge`, và hàm trả `null` làm gì.
-- Biết vì sao `removeAll`/`retainAll` có thể O(n·m) và sửa thế nào.
+- [ ] Chọn được `List`, `Set`, `Map` hay `Queue`; khai báo biến bằng interface.
+- [ ] Bốn bước của `HashSet.add`: `hashCode` chọn bucket, `equals` quyết định trùng.
+- [ ] Thiếu `hashCode` thì hai object bằng nhau cùng nằm trong set.
+- [ ] Xoá khi đang duyệt: `removeIf` hoặc `iterator.remove()`; `remove(1)` trên `List<Integer>` xoá theo index.
+- [ ] `removeAll(ArrayList lớn)` (cả `retainAll`) là O(n·m): bọc tham số bằng `HashSet`.
+- [ ] Dùng `getOrDefault`, `putIfAbsent`, `computeIfAbsent`, `merge`; hàm trả `null` là xoá entry.
 
 ## Từ vựng tiếng Anh
 

@@ -9,9 +9,7 @@ series: backend-advanced
 tags: [b-plus-tree, clustered-index, heap-table, primary-key-design, index-bloat, unique-index]
 ---
 
-This post goes below "add an index and it gets faster": what a B+tree stores, where InnoDB and PostgreSQL put the row, and why a UUIDv4 primary key is slow. Afterwards you can pick a primary key, read a composite-index plan correctly and know when to rebuild. Every number comes from real runs on PostgreSQL 16 and MySQL 8.4.
-
-Read first: [Indexes, EXPLAIN, N+1 and pagination](/en/posts/database-phan-3) (leftmost prefix, covering indexes, sargability). The hands-on parts on hash indexes, `LIKE`, composite column order and `INCLUDE` live in the [index lab on the airline dataset](/en/posts/explain-analyze-postgres-thuc-hanh) and aren't repeated here.
+This post goes below "add an index and it gets faster": what a B+tree stores, where InnoDB and PostgreSQL put the row, and why a UUIDv4 primary key is slow. Every number comes from real runs on PostgreSQL 16 and MySQL 8.4. Read [Indexes, EXPLAIN, N+1 and pagination](/en/posts/database-phan-3) first; hash indexes, `LIKE`, composite column order and `INCLUDE` live in the [index lab on the airline dataset](/en/posts/explain-analyze-postgres-thuc-hanh).
 
 :::summary
 - B+tree: only leaves hold data, leaves are linked. Fan-out in the thousands, so 20 million rows fit in 3 levels.
@@ -92,19 +90,20 @@ Without the leading column, an `(a, b)` index usually can't be used, except via 
 
 ## 1. Keys vs indexes
 
-**Key idea:** a key is a **constraint** (a rule the data must follow); an index is a **data structure** (for fast lookup). The database enforces PK and UNIQUE with indexes.
+**Key idea:** a key is a **constraint** (a rule the data obeys), an index is a **data structure** (for fast lookup); the database enforces PK and UNIQUE with indexes.
 
-- **Key**: primary key = not null and unique; unique key = unique; foreign key = the value must exist in the parent table.
-- **Index**: a sorted copy of a few columns plus a pointer back to the row, trading disk space and write cost for read speed.
+| | What it is |
+| --- | --- |
+| Primary key | Not null and unique |
+| Unique key | Unique |
+| Foreign key | The value must exist in the parent table |
+| Index | A sorted copy of a few columns plus a pointer back to the row; trades disk space and write cost for read speed |
 
-Without an index, checking "does this value already exist?" would mean scanning the whole table on every insert, so PRIMARY KEY and UNIQUE always come with one. Foreign keys differ: InnoDB creates an index on the child column automatically, PostgreSQL **doesn't**.
+Without an index, every insert would scan the table to check for duplicates. Foreign keys: InnoDB indexes the child column automatically, PostgreSQL **doesn't**.
 
 ## 2. B-trees and B+trees
 
-**Key idea:** databases use B+trees: internal nodes hold only separator keys, data lives only in the leaves, and the leaves form a linked list. That keeps the tree very short and turns a range scan into a sideways walk.
-
-- **B-tree**: a balanced multi-way search tree, all leaves at the same depth, a node with k children holds k−1 sorted keys, search/insert/delete are O(log n). **Every node carries data.**
-- **B+tree** (InnoDB, PostgreSQL, SQL Server, Oracle): **only the leaves carry data**, or row pointers.
+**Key idea:** internal nodes hold only separator keys, data lives only in the leaves, and leaves form a linked list: a very short tree, and a range scan is a sideways walk.
 
 ```mermaid
 flowchart TB
@@ -120,31 +119,30 @@ flowchart TB
   L1 -.-> L2 -.-> L3 -.-> L4 -.-> L5 -.-> L6
 ```
 
-| | B-tree | B+tree |
+| | B-tree | B+tree (InnoDB, PostgreSQL, SQL Server, Oracle) |
 | --- | --- | --- |
-| Data | In every node | Only in leaves |
+| Data | In every node | Only in leaves (or row pointers) |
 | Single-key lookup | May stop early | Always reaches a leaf, uniform cost |
 | Range, `ORDER BY` | Walks up and down the tree | Walks sideways along the leaves |
 | Internal fan-out | Small (nodes also carry data) | Large (keys only) |
 
-**Fan-out** is the number of children per node. A node is a **page** (the database's unit of I/O: 16 KB in InnoDB, 8 KB in PostgreSQL). The upper levels almost always sit in RAM, so a lookup usually costs a single disk read, at the leaf.
+A node is a **page** (16 KB in InnoDB, 8 KB in PostgreSQL); the upper levels sit in RAM, so a lookup usually costs a single disk read.
 
-::::deep[Doing the height math: InnoDB and PostgreSQL]
+::::deep[Tree height and why the B+tree wins]
+- B-tree: a balanced multi-way search tree, all leaves at the same depth, a node with k children holds k−1 sorted keys, search/insert/delete are O(log n). **Fan-out** is the number of children per node.
 - InnoDB, `BIGINT` PK: an internal entry is about 8 bytes of key plus a 6-byte page number, so roughly 1,170 pointers per page. With ~1 KB rows a leaf holds ~15 rows. Three levels: 1,170 × 1,170 × 15 ≈ **20 million rows**.
 - PostgreSQL, measured in section 5: a `bigint` PK index on 1 million rows has 2,733 leaf pages (~366 entries per leaf) and `tree_level = 2`, meaning root, one internal level, then leaves.
-::::
 
 :::tradeoff[B+tree or B-tree for a database index]{level=mid}
-- **B-tree** (data in every node): a lookup can occasionally stop early, but the fan-out is small, so the tree is taller, and range scans have to move up and down the tree.
-- **B+tree** (data only in leaves, leaves linked): fan-out in the thousands, so 20 million rows fit in 3 levels; range scans and `ORDER BY` just walk the leaves; every lookup costs exactly the tree height, which makes it predictable.
+- **B-tree**: a lookup can occasionally stop early, but the fan-out is small, so the tree is taller, and range scans move up and down.
+- **B+tree**: fan-out in the thousands, so 20 million rows fit in 3 levels; every lookup costs exactly the tree height, which makes it predictable.
 - Databases choose the B+tree because OLTP queries are mostly equality, range and sort over data bigger than RAM, where every tree level may be a disk read.
 :::
+::::
 
 ## 3. Clustered indexes and heaps
 
-**Key idea:** InnoDB stores the whole row in the leaves of the PK tree (the clustered index), and secondary indexes point back by PK. PostgreSQL stores rows in a heap, and every index points straight at a physical location (TID).
-
-**InnoDB: the table is the clustered index.** The table is a B+tree ordered by the PK, with whole rows in its leaves. A secondary index stores the column value **plus the PK value** in its leaves, so reading through a secondary index means walking two trees.
+**Key idea:** InnoDB stores the whole row in the leaves of the PK tree and secondary indexes point back by PK; PostgreSQL stores rows in a heap and every index points straight at a physical location (TID).
 
 ```mermaid
 flowchart LR
@@ -153,22 +151,29 @@ flowchart LR
   C --> R["Full row"]
 ```
 
-**PostgreSQL: the table is a heap** (rows sit in insertion order, unsorted). Every index, the PK included, stores a **TID** (page number + slot) in its leaves: one tree walk, then a direct jump into the heap. `CLUSTER` only reorders the table once; it isn't maintained.
+| | InnoDB | PostgreSQL |
+| --- | --- | --- |
+| The table is | A B+tree ordered by PK (clustered index) | A heap, rows in insertion order |
+| Secondary leaves hold | Column value **+ PK** | **TID** (page number + slot) |
+| Read through a secondary | Two tree walks | One tree walk, then a jump into the heap |
+| The cost | A fat PK bloats **every** secondary | A non-HOT update adds an entry to **every** index |
 
+InnoDB stores the PK because row locations move constantly (splits, merges, rebuilds). In PostgreSQL every `UPDATE` writes a new version at a new TID (MVCC).
+
+**HOT update** (heap-only tuple): if no indexed column changes **and** the page has room, no index is touched. On update-heavy tables, lower the **`fillfactor`** to 80–90.
+
+InnoDB won't let you pick an arbitrary clustering column: to change it, change the PK.
+
+::::deep[Clustered indexes, HOT updates and write amplification]
 :::pitfall[InnoDB doesn't let you pick any column as the clustered index]{level=mid}
-You often hear "the clustered index defaults to the PK, but you can choose other columns". That's true for **SQL Server** (`CREATE CLUSTERED INDEX` on any column) and **false for InnoDB**, where the order is fixed: (1) the primary key; (2) without a PK, the first unique index whose columns are all `NOT NULL`; (3) failing that, a hidden 6-byte `DB_ROW_ID` (`GEN_CLUST_INDEX`).
-
-Verified on MySQL 8.4: a table with only `UNIQUE (code)` and `code NOT NULL` shows exactly one index, `uq_code`, in `mysql.innodb_index_stats`, because it has become the clustered index. To change the clustering column, change the PK.
+Picking any clustering column is a **SQL Server** thing (`CREATE CLUSTERED INDEX`), **false for InnoDB**. The order is fixed: (1) the primary key; (2) the first unique index whose columns are all `NOT NULL`; (3) a hidden 6-byte `DB_ROW_ID` (`GEN_CLUST_INDEX`). To change it, change the PK.
 :::
 
-**Why does InnoDB store the PK instead of an address?** Row locations move constantly (page splits, merges, rebuilds); storing the PK means a moved row never forces secondary index updates.
+- "The clustered index defaults to the PK, but you can choose other columns" is true for SQL Server. Verified on MySQL 8.4: a table with only `UNIQUE (code)` and `code NOT NULL` shows exactly one index, `uq_code`, in `mysql.innodb_index_stats`, because it has become the clustered index.
+- PostgreSQL: `CLUSTER` only reorders the table once; it isn't maintained. MVCC keeps several versions of a row; every non-HOT update adds an entry to every index, even indexes on columns that didn't change.
+- **`fillfactor`** is the percentage of a page filled on write, the rest kept for updates (PostgreSQL defaults to 100 for tables and 90 for B-trees). Full pages can't do HOT; touching an indexed column is never HOT.
 
-PostgreSQL pays on the write side: with MVCC (keeping several versions of a row), **every `UPDATE` writes a new row version at a new TID**, so every index needs a new entry, even indexes on columns that didn't change. The escape hatch is the **HOT update** (heap-only tuple): if the update touches no indexed column **and** the page has free space, the new version stays on the same page and no index is touched.
-
-**`fillfactor`** is the percentage of a page filled on write, the rest kept for updates (PostgreSQL defaults to 100 for tables and 90 for B-trees; lower it to 80–90 on update-heavy tables). Full pages can't do HOT; touching an indexed column is never HOT.
-
-::::deep[HOT update lab: fillfactor and indexed columns]
-A 100,000-row table with an index on `status`, updating 50,000 rows:
+HOT update lab: a 100,000-row table with an index on `status`, updating 50,000 rows:
 
 | Table | Column updated | `fillfactor` | HOT updates |
 | --- | --- | --- | --- |
@@ -177,17 +182,17 @@ A 100,000-row table with an index on `status`, updating 50,000 rows:
 | `h80b` | `status` (indexed) | 80 | 0 / 50,000 |
 
 Leaving 20% free got 25% HOT: updating consecutive rows used up each page's free space; scattered updates with autovacuum cleaning up do much better.
-::::
 
 :::tradeoff[Secondary indexes pointing at the PK (InnoDB) or at a physical location (PostgreSQL)]{level=senior}
-- **InnoDB, leaves hold the PK:** moving a row never touches secondary indexes; updating non-indexed columns touches no index. The cost: reading through a secondary index is **two tree walks**, and a fat PK (16-byte UUID, composite key) bloats **every** secondary index.
-- **PostgreSQL, leaves hold a TID:** one tree walk per read, and all indexes are equal. The cost: every non-HOT update adds an entry to **every** index, which means write amplification (one logical write causing many physical writes), bloat and more WAL.
+- **InnoDB:** moving a row never touches secondary indexes; updating non-indexed columns touches no index. The cost: two tree walks, and a fat PK (16-byte UUID, composite key) bloats every secondary index.
+- **PostgreSQL:** one tree walk per read, and all indexes are equal. The cost: write amplification (one logical write causing many physical writes), bloat and more WAL.
 - In 2016 Uber moved a large system from PostgreSQL to MySQL, mainly over write amplification on heavily indexed, constantly updated tables, plus the physical replication of that era. The lesson isn't "MySQL is better"; the storage model has to fit the workload. On PostgreSQL, keep update-heavy tables lightly indexed, avoid indexing columns that change often, and lower the `fillfactor`.
 :::
+::::
 
 ## 4. Unique indexes and NULL
 
-**Key idea:** in standard SQL, NULL is not equal to NULL, so a UNIQUE column usually allows many NULLs. To forbid that, you have to say so explicitly.
+**Key idea:** in standard SQL, NULL is not equal to NULL, so a UNIQUE column usually allows many NULLs; to forbid that, say so explicitly.
 
 | Database | Multiple NULLs in a UNIQUE column |
 | --- | --- |
@@ -203,34 +208,35 @@ INSERT INTO acc VALUES (3, NULL, NULL);
 -- ERROR: duplicate key value violates unique constraint "acc_phone"
 ```
 
+::::deep[NULL in indexes: semantics matter more than space]
 :::pitfall[A unique constraint on a nullable column doesn't stop duplicates the way you think]{level=mid}
-`UNIQUE (tenant_id, external_ref)` with a nullable `external_ref` allows any number of `(1, NULL)` rows on MySQL and PostgreSQL. If the business rule is "at most one record without a reference per tenant":
-
-- declare the column `NOT NULL` with a meaningful default, or
-- use `NULLS NOT DISTINCT` (PostgreSQL 15+), or
-- use a partial unique index `ON t (tenant_id) WHERE external_ref IS NULL`.
-
-When you **do** want many NULLs (unverified emails), say so in a comment so the next person doesn't "fix" it.
+`UNIQUE (tenant_id, external_ref)` with a nullable `external_ref` allows any number of `(1, NULL)` rows. For "at most one record without a reference per tenant": `NOT NULL` with a meaningful default, `NULLS NOT DISTINCT`, or a partial unique index `ON t (tenant_id) WHERE external_ref IS NULL`.
 :::
 
-A common recommendation is `NOT NULL` indexed columns because NULLs "take space". The space part is negligible (a NULL is one bit in the null bitmap); the real reason is semantics: `NOT IN` against a subquery containing NULL returns nothing, and unique indexes allow many NULLs.
+- When you **do** want many NULLs (unverified emails), say so in a comment so the next person doesn't "fix" it.
+- "Indexed columns should be `NOT NULL` because NULLs take space": the space part is negligible (a NULL is one bit in the null bitmap). The real reason is semantics: `NOT IN` against a subquery containing NULL returns nothing, and unique indexes allow many NULLs.
+::::
 
 ## 5. Choosing a primary key: bigint, UUIDv4 or UUIDv7
 
-**Key idea:** increasing keys append to the end of the tree, so pages stay full; random keys insert in the middle, so pages keep splitting in half. UUIDv7 is nearly increasing, so it stays almost as compact as `bigint`.
+**Key idea:** increasing keys append to the rightmost leaf, so pages stay full; random keys insert mid-tree, so full pages get **split in half** (page split), each half ~50% full.
 
-- **Increasing** keys always insert into the rightmost leaf: when a page fills up, a new one is started and the old one stays full.
-- **Random** keys insert in the middle of the tree: full pages get **split in half** (page split), each half ~50% full, scattered across RAM and disk.
-
-Lab results, 1 million rows per table:
-
-| | `bigint` | UUIDv4 / random | UUIDv7 / time-ordered |
+| 1 million rows | `bigint` | UUIDv4 / random | UUIDv7 / time-ordered |
 | --- | --- | --- | --- |
 | PostgreSQL: PK size | 21 MB | 38 MB | 30 MB |
 | PostgreSQL: WAL for 200,000 inserts | 27 MB | 60 MB | 30 MB |
 | InnoDB: clustered index | 41 MB | 80 MB | 50 MB |
 
-In InnoDB the secondary `email` index grows with the PK too (62 MB vs 48 MB) even though nobody touched it, because secondary leaves carry a copy of the PK.
+WAL doubles because the first change to a page after a checkpoint writes the whole page; with scattered keys every page is a "first change". InnoDB's secondary `email` index grows too (62 MB vs 48 MB).
+
+| Key type | Strength | Weakness |
+| --- | --- | --- |
+| `bigint` identity | Smallest, sequential | Needs the DB, leaks volume |
+| UUIDv4 | Generated anywhere | Page splits |
+| UUIDv7/ULID | Nearly increasing, generated anywhere | 16 bytes, leaks creation time |
+| Snowflake | A distributed `bigint` | Machine ids, clock dependence |
+
+Default: a `bigint` PK, plus a unique UUIDv7 column if you need a public ID; IDs generated in many places: UUIDv7 as the PK.
 
 ::::deep[Page split measurements on PostgreSQL 16 and MySQL 8.4, plus a UUIDv7 generator in Java 21]
 PostgreSQL 16 lab, 1 million rows per table. UUIDv7 is hand-rolled in PL/pgSQL (48 bits of milliseconds + 12 bits of sub-millisecond fraction + random bits, like PostgreSQL 18's `uuidv7()`):
@@ -250,6 +256,15 @@ InnoDB lab on MySQL 8.4, 1 million rows, plus a secondary index on `email`:
 | `UUID_TO_BIN(UUID(), 1)` (time-ordered) | 50 MB | 62 MB | 2.7 s |
 
 UUIDv7 insert time on PostgreSQL was dominated by the hand-written PL/pgSQL function, so it's left out.
+
+:::pitfall[A UUIDv4 primary key causes page splits, index bloat and double the WAL]{level=senior}
+InnoDB secondary leaves carry a copy of the PK, so they grow with it. Random keys leave pages 50–70% full, scattered across RAM and disk. Once the index outgrows RAM, every insert also costs a random read. If IDs must be generated client-side, use **UUIDv7** (or ULID).
+:::
+
+- `bigint` is guessable: `/orders/1001` → try `1002`. UUIDv4 isn't.
+- UUIDv7/ULID put 48 bits of time first. PostgreSQL 18 has `uuidv7()`; JDK 21 doesn't.
+- Snowflake: 64 bits of time + machine id + counter; you must hand out unique machine ids.
+- UUIDv7 is RFC 9562. Store it as `uuid`/`BINARY(16)`, never `varchar(36)`. With `bigint` you need the database to get an ID, and it's guessable.
 
 **A minimal UUIDv7 generator in Java 21**, with a 12-bit counter to keep order within the same millisecond:
 
@@ -290,27 +305,15 @@ public final class UuidV7 {
 On JDK 21: 1 million IDs in ~160 ms, with the top 64 bits strictly increasing (compared **unsigned**). `ReentrantLock` avoids pinning virtual threads (sticking them to an OS thread). In production, use a well-tested library.
 ::::
 
-:::pitfall[A UUIDv4 primary key causes page splits, index bloat and double the WAL]{level=senior}
-Random keys leave pages 50–70% full: the InnoDB clustered index is 80 MB vs 41 MB with `BIGINT AUTO_INCREMENT`. PostgreSQL writes 60 MB of WAL for 200,000 inserts vs 30 MB with UUIDv7, because the first change to each page after a checkpoint writes the whole page to WAL, and with scattered keys every page is a "first change". Once the index outgrows RAM, every insert also costs a random read.
-
-If IDs must be generated client-side, use **UUIDv7** (or ULID), stored as `uuid`/`BINARY(16)`, never `varchar(36)`.
-:::
-
-:::tradeoff[Increasing bigint, UUIDv4, UUIDv7/ULID or Snowflake]{level=senior}
-- **`bigint` identity:** smallest, sequential inserts. Downsides: you need the database to get an ID, and it leaks volume and is guessable (`/orders/1001` → try `1002`).
-- **UUIDv4:** generated anywhere, unguessable, but page splits as in the lab.
-- **UUIDv7/ULID:** 48 bits of time up front, so nearly increasing, and still generated anywhere (UUIDv7 is RFC 9562). Downsides: 16 bytes, leaks creation time. PostgreSQL 18 has `uuidv7()`; JDK 21 doesn't.
-- **Snowflake (64 bits: time + machine id + counter):** a `bigint` that's generated in a distributed way, but you must hand out unique machine ids and you depend on the clock.
-- Sensible default for one service on one database: `bigint` PK, plus a unique UUIDv7 column if you need a public ID. IDs generated in many places: UUIDv7 as the PK.
-:::
-
 ## 6. Composite indexes with range predicates
 
-**Key idea:** without the leading column a composite index usually can't be used, except via skip scan. A range on the leading column means the next column only positions the starting point and doesn't narrow the scan, even when the plan names it.
+**Key idea:** a range on the leading column means the next column only positions the starting point and doesn't narrow the scan, even when the plan names it.
 
-**"You must have the leading column" is no longer absolute.** A common conclusion is that an index on `(country, province, name)` can't serve a query filtering only on `province`. But **MySQL 8.0.13+** and **PostgreSQL 18** have **skip scan**: when the leading column has few distinct values (like `country`), the database hops through each leading value and seeks the second column within each group. MySQL's skip scan requires the index to **cover** every column read; PostgreSQL 16 doesn't have it.
+**Missing the leading column** isn't always fatal: **skip scan** (**MySQL 8.0.13+**, **PostgreSQL 18**) helps when the leading column has few values, like `country` in `(country, province, name)` filtered by `province`. MySQL requires the index to **cover** every column read; PostgreSQL 16 doesn't have it.
 
-**A range on the leading column (a common quiz).** With an index on `(a, b)`: how many columns do `a > 1 AND b = 2`, `a >= 1 AND b = 2` and `a BETWEEN 2 AND 8 AND b = 2` use? The usual answer is (a), (a, b), (a, b). Measured: `a >= 97 AND b = 2` shows `key_len = 8` but still scans ~63,000 entries; only `a IN (97, 98, 99) AND b = 2` narrows it to 30. Look at the scanned range in `EXPLAIN FORMAT=TREE`.
+**The range quiz**, index `(a, b)`: how many columns do `a > 1 AND b = 2`, `a >= 1 AND b = 2` and `a BETWEEN 2 AND 8 AND b = 2` use? The usual answer: (a), (a, b), (a, b). Measured: `a >= 97 AND b = 2` shows `key_len = 8` but still scans ~63,000 entries; only `a IN (97, 98, 99) AND b = 2` narrows it to 30.
+
+Putting **high-cardinality columns** first "for more branches" is wrong: tree height doesn't depend on column order.
 
 ::::deep[Measured on MySQL 8.4: skip scan, the range quiz and the key_len trap]
 MySQL 8.4, 1 million rows, index `(a, b)`, `a` has 100 values:
@@ -321,7 +324,7 @@ EXPLAIN ANALYZE SELECT a, b, id FROM t WHERE b = 2;
    (actual time=0.016..0.391 rows=1000 loops=1)
 ```
 
-`SELECT * ... WHERE b = 2` still scans the whole table. PostgreSQL 16: Parallel Seq Scan, 18 ms; the PostgreSQL 18 behaviour couldn't be run in this lab.
+`SELECT * ... WHERE b = 2` still scans the whole table. PostgreSQL 16: Parallel Seq Scan, 18 ms; the PostgreSQL 18 behaviour couldn't be run in this lab. Skip scan seeks the second column within each group of leading values.
 
 The range quiz, with constants changed so the range is narrow enough to be chosen (with `a > 1` on data where `a` runs 0–99, the range covers 98% of the table and the optimizer scans the table):
 
@@ -337,19 +340,17 @@ With an index on `(a, b)` and `WHERE a >= 97 AND b = 2`, MySQL reports `key_len 
 
 On 1 million rows: MySQL estimates 62,908 entries scanned and PostgreSQL's Bitmap Index Scan reads 38 index buffers. Rewritten as `a IN (97, 98, 99) AND b = 2` it's 30 entries and 9 buffers. Look at the scanned range in `EXPLAIN FORMAT=TREE` or the buffers in `EXPLAIN (ANALYZE, BUFFERS)`.
 :::
-::::
 
-Another common piece of advice is putting **high-cardinality columns** (many distinct values) first because "the tree gets more branches". That's wrong: B+tree height depends on the number of entries and the key length, not on column order (the correct rule is in [step 5 of the index lab](/en/posts/explain-analyze-postgres-thuc-hanh)). Switching to `(name, province, country)` would also break `WHERE country = 'US'`.
+B+tree height depends on the number of entries and the key length. The correct rule is in [step 5 of the index lab](/en/posts/explain-analyze-postgres-thuc-hanh). Switching to `(name, province, country)` would also break `WHERE country = 'US'`.
+::::
 
 ## 7. Index maintenance
 
-**Key idea:** an index doesn't get unbalanced, it bloats, so measure before you rebuild. To build an index on a live table, use the online method and watch for INVALID indexes and the metadata lock.
+**Key idea:** a B+tree is **always balanced**; what degrades is bloat (pages with free space never reclaimed), so measure before you rebuild.
 
 ### 7.1. B+trees don't get unbalanced, they bloat
 
-You often hear "a B+tree may become unbalanced over time, so rebuild it". B+trees are **always balanced** by the way splits and merges work. What degrades is **page density** (bloat: pages with lots of free space that's never reclaimed) and **fragmentation**.
-
-Example: delete 90% of the rows and `VACUUM`, and the index is still 21 MB at 9% leaf density; `REINDEX INDEX CONCURRENTLY` brings it to 2.2 MB. Measure with `pgstatindex()` and rebuild when density stays low (MySQL: `OPTIMIZE TABLE`), not on a calendar.
+Delete 90% of the rows and `VACUUM`: the index is still 21 MB at 9% leaf density; `REINDEX INDEX CONCURRENTLY` brings it to 2.2 MB. Measure with `pgstatindex()` and rebuild when density stays low (MySQL: `OPTIMIZE TABLE`), not on a calendar.
 
 ::::deep[Bloat lab: delete 90%, VACUUM, REINDEX, and measuring with pgstatindex]
 PostgreSQL, a `bigint` PK index on 1 million rows, delete 90%, then `VACUUM`:
@@ -360,35 +361,40 @@ PostgreSQL, a `bigint` PK index on 1 million rows, delete 90%, then `VACUUM`:
 | After 90% `DELETE` + `VACUUM` | 2 | 2,733 | 9% | 21 MB |
 | After `REINDEX INDEX CONCURRENTLY` | 1 | 274 | 90% | 2.2 MB |
 
-:::pitfall[A B+tree never gets unbalanced; bloat is what you should watch]{level=mid}
-Splits and merges keep every leaf at the same depth, so "the index got unbalanced" is the wrong diagnosis. What degrades is page density, measured with `pgstatindex()` (the `pgstattuple` extension). After deleting 90% of the rows, `VACUUM` only reclaims completely empty pages, so the 1-million-row PK index stays at 21 MB with 9% leaf density; `REINDEX INDEX CONCURRENTLY` brings it to 2.2 MB.
-
-Rebuild when you measure persistently low density, not on a calendar. MySQL: `OPTIMIZE TABLE` (a full InnoDB table rebuild). If bloat keeps coming back from deleting old data, fix the root cause with partitioning and dropping partitions.
-:::
+- "A B+tree may become unbalanced over time, so rebuild it" is the wrong diagnosis: splits and merges keep every leaf at the same depth. What degrades is **page density** and **fragmentation**.
+- `pgstatindex()` lives in the `pgstattuple` extension. `VACUUM` only reclaims completely empty pages.
+- `OPTIMIZE TABLE` is a full InnoDB table rebuild. If bloat keeps coming back from deleting old data, fix the root cause with partitioning and dropping partitions.
 ::::
 
 ### 7.2. Building an index on a live table
 
-- **PostgreSQL:** a plain `CREATE INDEX` blocks all writes for the whole build. In production use `CREATE INDEX CONCURRENTLY`: no write block, but two table scans, no transaction block, and it waits for open transactions.
-- **MySQL 5.6+:** `ALTER TABLE t ADD INDEX idx (col), ALGORITHM=INPLACE, LOCK=NONE`. Before 5.6 you used `pt-online-schema-change` (shadow table + triggers) or `gh-ost` (binlog-based). `ALTER` algorithms and expand/contract are covered in [the database basics post](/en/posts/database).
+| Database | How | Trap |
+| --- | --- | --- |
+| PostgreSQL | `CREATE INDEX CONCURRENTLY` | A failure leaves an INVALID index |
+| MySQL 5.6+ | `ALTER TABLE t ADD INDEX idx (col), ALGORITHM=INPLACE, LOCK=NONE` | The metadata lock freezes the table |
 
 :::pitfall[A failed CREATE INDEX CONCURRENTLY leaves an INVALID index behind]{level=senior}
-If `CREATE UNIQUE INDEX CONCURRENTLY` hits duplicates or gets cancelled, the index still exists with `pg_index.indisvalid = false` (verified: the error says `could not create unique index`, yet `pg_index` still lists `acc_email | f`).
-
-An INVALID index is never used for reads but **is still maintained on writes**. After every failure: `DROP INDEX CONCURRENTLY` and retry; migration scripts should check `indisvalid`.
+An `indisvalid = false` index is never used for reads but **is still maintained on writes**. `DROP INDEX CONCURRENTLY` and retry.
 :::
 
 :::pitfall[MySQL online ALTER TABLE can still freeze the whole table through the metadata lock]{level=senior}
-`LOCK=NONE` allows reads and writes during the build, but at its start and end `ALTER` needs an **exclusive metadata lock** (a lock on the table's structure) for a moment. If a long-running transaction (or a session that forgot to commit) holds a shared metadata lock, the `ALTER` waits, and **every new query** on the table, `SELECT` included, queues behind it.
-
-Prevention: set `lock_wait_timeout` to a few seconds and retry, and check `information_schema.innodb_trx` first. PostgreSQL has the same problem with `ACCESS EXCLUSIVE`: set `lock_timeout`.
+`ALTER` needs an **exclusive metadata lock** at start and end; if a long transaction holds a shared one, **every new query**, `SELECT` included, queues. Set `lock_wait_timeout` to a few seconds.
 :::
 
-### 7.3. Unused indexes, prefix indexes, and when not to index
+::::deep[Online index builds: PostgreSQL and MySQL details]
+- An INVALID index has `pg_index.indisvalid = false`; migration scripts should check `indisvalid`.
+- **PostgreSQL:** a plain `CREATE INDEX` blocks all writes for the whole build. `CONCURRENTLY` doesn't block writes, but scans the table twice, can't run in a transaction block, and waits for open transactions.
+- If `CREATE UNIQUE INDEX CONCURRENTLY` hits duplicates or gets cancelled, the index still exists (verified: the error says `could not create unique index`, yet `pg_index` still lists `acc_email | f`).
+- **MySQL:** before 5.6 you used `pt-online-schema-change` (shadow table + triggers) or `gh-ost` (binlog-based). `ALTER` algorithms and expand/contract are covered in [the database basics post](/en/posts/database).
+- `LOCK=NONE` allows reads and writes during the build; the metadata lock is a lock on the table's structure. A long transaction or a session that forgot to commit both hold it. Check `information_schema.innodb_trx` first, then retry. PostgreSQL has the same problem with `ACCESS EXCLUSIVE`: set `lock_timeout`.
+::::
 
-**Don't index:** tiny tables; evenly distributed low-cardinality columns (unless you look up a rare value, then use a partial index); write-mostly tables such as raw logs; columns that never appear in `WHERE`, `JOIN`, `ORDER BY` or `GROUP BY`. Unused indexes: measure before you drop.
+### 7.3. When not to index
+
+**Don't index:** tiny tables; evenly distributed low-cardinality columns; write-mostly tables such as raw logs; columns that never appear in `WHERE`, `JOIN`, `ORDER BY` or `GROUP BY`.
 
 ::::deep[Finding unused indexes, prefix indexes and index merge for OR]
+- Low-cardinality columns: unless you look up a rare value, then use a partial index. Unused indexes: measure before you drop.
 - **Unused indexes:** find them with `pg_stat_user_indexes` (`idx_scan = 0`) or `sys.schema_unused_indexes` (MySQL 8). Before dropping one, make sure the stats cover a long enough period and the index doesn't back a unique/foreign key or serve a replica. MySQL 8 has **invisible indexes** to switch one off as a trial.
 - MySQL **prefix indexes** (`INDEX (email(12))`) are smaller but can't cover a query, can't serve `ORDER BY` on the full column, and a `UNIQUE` prefix treats two strings sharing the first 12 characters as duplicates. PostgreSQL has no prefix indexes; use an expression index on `(left(email, 12))`.
 
@@ -450,11 +456,12 @@ The range quiz on composite indexes is solved in section 6.
 
 ## Remember
 
-- Explain why databases use B+trees, and why the tree is only 3 levels tall.
-- Draw the read path through a secondary index in InnoDB and in PostgreSQL, and name each side's write cost.
-- Know why a UUIDv4 PK is slow, and when to pick `bigint`, UUIDv7 or Snowflake.
-- Read the plan for `(a, b)` with a range on `a`: does `b` really narrow the scan?
-- Measure bloat before rebuilding, and know the two traps of building an index online.
+- [ ] B+tree: data in leaves, leaves linked, fan-out in the thousands, so only 3 levels.
+- [ ] InnoDB: reading through a secondary index is two tree walks; a fat PK bloats every index.
+- [ ] PostgreSQL: a non-HOT update adds an entry to every index; lower the `fillfactor`.
+- [ ] PK: `bigint` or UUIDv7, avoid UUIDv4 (page splits, double WAL).
+- [ ] A range on `a` in `(a, b)`: `b` doesn't narrow the scan.
+- [ ] Measure bloat before rebuilding; online index builds: watch for INVALID and the metadata lock.
 
 ## Useful phrases for interviews
 
