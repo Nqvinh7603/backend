@@ -1,4 +1,4 @@
-import { isStore, type CardSchedule, type DayLog, type InterviewScore, type Status, type Store } from "./schema";
+import { isStore, type CardSchedule, type DayLog, type InterviewScore, type SavedMark, type Status, type Store } from "./schema";
 
 // Gộp tiến độ của hai nơi (máy này và tài khoản trên server) thành một. Luật gộp:
 //   learned    hợp hai bên; bài có ở cả hai thì giữ thời điểm học sớm hơn.
@@ -12,6 +12,7 @@ import { isStore, type CardSchedule, type DayLog, type InterviewScore, type Stat
 //   labs       hợp các bước đã tick.
 //   solved     số lớn hơn.
 //   interview  điểm của lần chấm sau cùng (`at` lớn hơn).
+//   saved      mỗi mục giữ lần bấm sau cùng (`at` lớn hơn), kể cả lần bỏ lưu (`off`, tombstone); bằng `at` thì bỏ lưu thắng.
 //   plan       bên có `planAt` muộn hơn; không bên nào có thì giữ bên thứ nhất (máy đang dùng).
 //   trường lạ  giữ nguyên, bên thứ nhất thắng.
 // Hàm thuần, không đổi tham số; gộp(x, x) = x và gộp lại kết quả với một bên không đổi gì (idempotent).
@@ -27,6 +28,7 @@ export function mergeStores(local: Store, remote: unknown): Store {
   assign(merged, "labs", mergeMaps(local.labs, remote.labs, (a, b) => [...new Set([...a, ...b])].sort((x, y) => x - y)));
   assign(merged, "solved", mergeMaps(local.solved, remote.solved, Math.max));
   assign(merged, "interview", mergeMaps(local.interview, remote.interview, (a: InterviewScore, b: InterviewScore) => (b.at > a.at ? b : a)));
+  assign(merged, "saved", mergeMaps(local.saved, remote.saved, pickSaved));
   const remoteWinsPlan = remote.plan && (!local.plan || (remote.planAt ?? 0) > (local.planAt ?? 0));
   assign(merged, "plan", remoteWinsPlan ? remote.plan : local.plan);
   assign(merged, "planAt", remoteWinsPlan ? remote.planAt : local.planAt);
@@ -55,6 +57,11 @@ export function pickCard(a: CardSchedule, b: CardSchedule): CardSchedule {
   if (a.at !== undefined && b.at !== undefined && a.at !== b.at) return b.at > a.at ? b : a;
   if (a.due !== b.due) return b.due > a.due ? b : a;
   return b.box > a.box ? b : a;
+}
+
+export function pickSaved(a: SavedMark, b: SavedMark): SavedMark {
+  if (a.at !== b.at) return b.at > a.at ? b : a;
+  return b.off ? b : a;
 }
 
 export function mergeDay(a: DayLog, b: DayLog): DayLog {

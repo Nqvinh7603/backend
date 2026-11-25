@@ -60,6 +60,39 @@ describe("mergeStores", () => {
     expect(onlyRemote.plan).toEqual({ perDay: 2, scope: "core" });
   });
 
+  it("Given an item saved on one device and saved items only on the other, When merged, Then all saved items are kept", () => {
+    const merged = mergeStores(store({ saved: { "post:a": { at: 10 } } }), store({ saved: { "question:q": { at: 20 } } }));
+    expect(merged.saved).toEqual({ "post:a": { at: 10 }, "question:q": { at: 20 } });
+  });
+
+  it("Given an item unsaved on one device after it was saved on the other, When merged either way, Then it stays unsaved (no resurrection)", () => {
+    const unsavedHere = store({ saved: { "post:a": { at: 50, off: true } } });
+    const stillSavedThere = store({ saved: { "post:a": { at: 10 } } });
+    expect(mergeStores(unsavedHere, stillSavedThere).saved?.["post:a"]).toEqual({ at: 50, off: true });
+    expect(mergeStores(stillSavedThere, unsavedHere).saved?.["post:a"]).toEqual({ at: 50, off: true });
+  });
+
+  it("Given an item saved again after an older unsave elsewhere, When merged, Then the later save wins", () => {
+    const merged = mergeStores(store({ saved: { "post:a": { at: 10, off: true } } }), store({ saved: { "post:a": { at: 90 } } }));
+    expect(merged.saved?.["post:a"]).toEqual({ at: 90 });
+  });
+
+  it("Given a save and an unsave at the same instant, When merged in either order, Then unsave wins on both (deterministic)", () => {
+    const saved = store({ saved: { k: { at: 5 } } });
+    const unsaved = store({ saved: { k: { at: 5, off: true } } });
+    expect(mergeStores(saved, unsaved).saved?.k).toEqual({ at: 5, off: true });
+    expect(mergeStores(unsaved, saved).saved?.k).toEqual({ at: 5, off: true });
+  });
+
+  it("Given saved items, When merged again with either side, Then nothing changes (idempotent)", () => {
+    const local = store({ saved: { a: { at: 1 }, b: { at: 9, off: true } } });
+    const remote = store({ saved: { a: { at: 3, off: true }, b: { at: 2 }, c: { at: 4 } } });
+    const once = mergeStores(local, remote);
+    expect(once.saved).toEqual({ a: { at: 3, off: true }, b: { at: 9, off: true }, c: { at: 4 } });
+    expect(sameStore(mergeStores(once, remote), once)).toBe(true);
+    expect(sameStore(mergeStores(remote, once), once)).toBe(true);
+  });
+
   it("Given a remote value that is not a progress store (null or junk), When merged, Then local is returned unchanged", () => {
     const local = store({ learned: { a: 1 } });
     expect(mergeStores(local, null)).toBe(local);

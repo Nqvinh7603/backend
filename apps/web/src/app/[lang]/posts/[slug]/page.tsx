@@ -5,6 +5,7 @@ import { MemberLink } from "@/features/access/member-link";
 import { notFound } from "next/navigation";
 import { LevelMeter } from "@/features/posts/components/level-meter";
 import { MermaidDiagrams } from "@/features/posts/components/mermaid-diagrams";
+import { ReadingTracker } from "@/features/posts/components/reading-tracker";
 import { TechCover } from "@/features/posts/components/tech-cover";
 import { postCoverFamily } from "@/features/posts/tech-logos";
 import { TableOfContents } from "@/features/posts/components/table-of-contents";
@@ -12,6 +13,7 @@ import { PostContributions } from "@/features/contribute/post-contributions";
 import { getPost, getPosts, getSlugs } from "@/features/posts/server/content";
 import { renderMarkdown } from "@/features/posts/server/markdown";
 import { nextPostOnRoadmap, stageOfPost } from "@/features/roadmap/stages";
+import { SaveButton } from "@/features/me/save-button";
 import { ShareButton } from "@/features/share/share-button";
 import { getStrings, isLocale, localePath } from "@/lib/i18n";
 import { formatDate } from "@shared/lib/i18n";
@@ -76,7 +78,10 @@ export default async function PostPage({ params }: PageProps<"/[lang]/posts/[slu
                 </span>
                 {post.level && <LevelMeter level={post.level} label={strings.levels[post.level]} className="text-[14px]" />}
               </p>
-              <ShareButton locale={lang} url={shareUrl} title={post.title} description={post.description} compact className="-mr-2.5 shrink-0" />
+              <div className="-mr-2.5 flex shrink-0 items-center">
+                <SaveButton locale={lang} kind="post" id={slug} compact />
+                <ShareButton locale={lang} url={shareUrl} title={post.title} description={post.description} compact />
+              </div>
             </div>
           </header>
           <div className="mt-6 xl:hidden">
@@ -101,6 +106,7 @@ export default async function PostPage({ params }: PageProps<"/[lang]/posts/[slu
         </aside>
       </div>
       <MermaidDiagrams />
+      <ReadingTracker slug={slug} />
     </article>
   );
 }

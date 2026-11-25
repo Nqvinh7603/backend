@@ -1,7 +1,13 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { PageBody, PageHeader } from "@/components/page-header";
 import { EmailSettings } from "@/features/account/email-settings";
-import { ComingSoon } from "@/features/shell/coming-soon";
+import { interviewTotal } from "@/features/interview/server/catalog";
+import { getAllLabs } from "@/features/labs/server/labs";
+import { ProgressOverview } from "@/features/me/progress-overview";
+import { meStrings } from "@/features/me/strings";
+import { getPosts } from "@/features/posts/server/content";
+import { stages } from "@/features/roadmap/stages";
 import { getStrings, isLocale } from "@/lib/i18n";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/me">): Promise<Metadata> {
@@ -9,12 +15,28 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/me">): Pro
   return isLocale(lang) ? { title: getStrings(lang).web.menu.progress } : {};
 }
 
+// Tiến độ: tổng quan từ kho tiến độ, rồi cài đặt email. Mục lục gửi xuống chỉ gồm slug theo chặng và số bước bài tập.
 export default async function ProgressPage({ params }: PageProps<"/[lang]/me">) {
   const { lang } = await params;
   if (!isLocale(lang)) notFound();
+  const [posts, labs, questionTotal] = await Promise.all([getPosts(lang), getAllLabs(lang), interviewTotal(lang)]);
+  const existing = new Set(posts.map((post) => post.slug));
+  const catalog = {
+    stages: stages.map((stage) => ({
+      id: stage.id,
+      title: stage.title[lang].replace(/^\d+\.\s*/, ""),
+      posts: [...new Set(stage.nodes.flatMap((node) => node.posts))].filter((slug) => existing.has(slug)),
+    })),
+    questionTotal,
+    labs: labs.map((lab) => ({ slug: lab.slug, steps: lab.steps.length })),
+  };
+
   return (
     <>
-      <ComingSoon locale={lang} title={getStrings(lang).web.menu.progress} />
+      <PageBody className="max-w-[44rem]">
+        <PageHeader title={getStrings(lang).web.menu.progress} lead={meStrings(lang).progress.lead} />
+        <ProgressOverview locale={lang} catalog={catalog} />
+      </PageBody>
       <EmailSettings locale={lang} />
     </>
   );
