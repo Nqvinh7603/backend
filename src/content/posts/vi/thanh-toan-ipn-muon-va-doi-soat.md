@@ -134,7 +134,7 @@ RETURNING booking_id;
 ```
 
 :::pitfall[Job hết hạn nhả chỗ mà không biết có thanh toán đang dở]{level=senior}
-Job ngây thơ chỉ nhìn `expires_at` của booking, nên nhả ghế khi khách còn đang ở trang cổng: khách bị trừ tiền cho ghế không còn. Sửa bằng lựa chọn (1) và (2) ở trên. Thêm metric "số IPN thành công cho booking đã hết hạn": khác 0 là dấu hiệu các khoảng thời gian đặt sai.
+Job viết đơn giản chỉ nhìn `expires_at` của booking, nên nhả ghế khi khách còn đang ở trang cổng: khách bị trừ tiền cho ghế không còn. Sửa bằng lựa chọn (1) và (2) ở trên. Thêm metric "số IPN thành công cho booking đã hết hạn": khác 0 là dấu hiệu các khoảng thời gian đặt sai.
 :::
 
 ::::deep[Nhánh hoàn tiền của apply và kết quả chạy thử trên PostgreSQL 16]

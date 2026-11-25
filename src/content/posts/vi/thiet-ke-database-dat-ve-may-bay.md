@@ -293,7 +293,7 @@ CREATE TABLE flight_inventory (
 Hãng bay thật thường **kết hợp cả hai**: bán theo bộ đếm theo hạng (cho phép overbooking, chịu tải tốt), còn sơ đồ ghế chỉ dùng cho chọn ghế trả phí và check-in.
 :::
 
-Trần thông lượng của dòng nóng và cách giữ chỗ an toàn cho cả hai phương án là chủ đề của [phần 2](/posts/dat-ve-may-bay-giu-ghe-dong-thoi).
+Thông lượng tối đa của dòng nóng và cách giữ chỗ an toàn cho cả hai phương án là chủ đề của [phần 2](/posts/dat-ve-may-bay-giu-ghe-dong-thoi).
 
 ## 7. Overbooking: công thức đúng
 

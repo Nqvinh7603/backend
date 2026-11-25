@@ -41,4 +41,4 @@ Job chạy âm thầm ngừng (cron chết, lock kẹt) không sinh lỗi nào, 
 - Nối tiếp: percentile tính ở client không gộp được giữa các pod; dùng histogram và `histogram_quantile` ở Prometheus.
 - Ý ghi điểm: mọi alert phải actionable và có runbook; alert theo nguyên nhân (CPU 80%) thường gây nhiễu.
 - Dùng `MeterFilter` để chặn tag cardinality cao từ thư viện.
-- **Hiểu lầm thường gặp:** "trung bình latency là đủ". Trung bình che mất đuôi; người dùng đau ở p99.
+- **Hiểu lầm thường gặp:** "trung bình latency là đủ". Trung bình che mất nhóm request chậm; người dùng đau ở p99.

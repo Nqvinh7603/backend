@@ -89,7 +89,7 @@ Nhiều nguồn cùng sửa booking (khách, IPN, job, tổng đài). Mỗi lầ
 - Vì sao không chỉ hai cột nợ/có? → Giao dịch thật có hơn hai chân.
 ### Lỗi thường gặp
 - Job bulk UPDATE sang `EXPIRED` không tăng version, không ghi history.
-- Để số CCCD, hộ chiếu dạng text trần trong bảng `passenger`.
+- Để số CCCD, hộ chiếu dạng plaintext, không mã hoá, trong bảng `passenger`.
 - Khoá lạc quan cho bộ đếm ghế: retry tăng theo bình phương.
 ::::
 
@@ -258,7 +258,7 @@ CREATE UNIQUE INDEX ticket_one_seat_idx ON ticket (flight_id, seat_code)
 `gender` dùng mã số ISO 5218 (0 không rõ, 1 nam, 2 nữ, 9 không áp dụng) như bản v2 gợi ý `SMALLINT`; mã số ổn định hơn chuỗi khi đổi ngôn ngữ hiển thị.
 ::::
 
-:::pitfall[Dữ liệu giấy tờ tuỳ thân của hành khách nằm trần trong bảng]{level=senior}
+:::pitfall[Dữ liệu giấy tờ tuỳ thân của hành khách để nguyên văn trong bảng]{level=senior}
 Số CCCD, hộ chiếu, ngày sinh là dữ liệu cá nhân nhạy cảm (Nghị định 13/2023 ở Việt Nam, GDPR ở châu Âu). Để text thường thì mọi backup, replica báo cáo và log SQL chậm đều chứa chúng. Tối thiểu: mã hoá cột với khoá trong KMS, che khi log, tách quyền đọc, xoá hoặc ẩn danh sau một thời gian; cần tra cứu thì thêm cột hash có salt.
 :::
 
@@ -570,5 +570,5 @@ Chạy hằng ngày, kết quả khác rỗng thì cảnh báo. Đây là bản 
 | clearing account | /ˈklɪr.ɪŋ əˈkaʊnt/ | tài khoản trung gian | "The gateway clearing account should net to zero after settlement." |
 | unearned revenue | /ʌnˈɝːnd ˈrev.ə.nuː/ | doanh thu chưa thực hiện | "Ticket money is unearned revenue until the flight departs." |
 | optimistic locking | /ˌɑːp.təˈmɪs.tɪk ˈlɑː.kɪŋ/ | khoá lạc quan | "Optimistic locking works for bookings because concurrent edits are rare." |
-| audit trail | /ˈɔː.dɪt treɪl/ | vết kiểm toán | "The history table gives us an audit trail of every status change." |
+| audit trail | /ˈɔː.dɪt treɪl/ | lịch sử thay đổi phục vụ kiểm toán | "The history table gives us an audit trail of every status change." |
 | deferred constraint | /dɪˈfɝːd kənˈstreɪnt/ | ràng buộc kiểm tra lúc commit | "A deferred constraint trigger checks that each transaction balances at commit." |

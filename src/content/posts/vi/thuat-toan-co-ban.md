@@ -213,8 +213,8 @@ Bài tập 1 ở [phần 2 về đệ quy](/posts/de-quy-va-tim-kiem-nhi-phan) c
 | O(n) | tuyến tính | 10³ | 10⁶ | duyệt mảng, tìm kiếm tuyến tính |
 | O(n log n) | tuyến tính-logarit | ~10⁴ | ~2·10⁷ | merge sort, `Arrays.sort` |
 | O(n²) | bình phương | 10⁶ | 10¹² | bubble/insertion/selection sort |
-| O(n³) | bậc ba | 10⁹ (vài giây) | 10¹⁸, không khả thi | ba vòng lặp lồng nhau, nhân hai ma trận n×n kiểu ngây thơ, Floyd–Warshall |
-| O(2ⁿ) | hàm mũ | không khả thi | không khả thi | Fibonacci đệ quy ngây thơ, duyệt mọi tập con |
+| O(n³) | bậc ba | 10⁹ (vài giây) | 10¹⁸, không khả thi | ba vòng lặp lồng nhau, nhân hai ma trận n×n theo cách thông thường, Floyd–Warshall |
+| O(2ⁿ) | hàm mũ | không khả thi | không khả thi | Fibonacci đệ quy thuần, duyệt mọi tập con |
 | O(n!) | giai thừa | không khả thi | không khả thi | duyệt mọi hoán vị |
 
 :::til[Java làm được khoảng 10⁸ phép tính đơn giản mỗi giây]{level=junior}

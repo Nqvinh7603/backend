@@ -17,7 +17,7 @@ Chia sai ranh giới là lỗi đắt nhất của microservices: service gọi 
 - Microservices mua khả năng deploy độc lập và đội tự chủ, trả bằng vận hành, test khó, độ trễ mạng và dữ liệu không nhất quán.
 - Thành phần chính: service, service discovery, API gateway, load balancer. Mở rộng: broker, log/metric, tracing, quản lý config/secret, service mesh. Kubernetes lo phần lớn phần chính.
 - Ranh giới: event storming → subdomain → bounded context; điểm khởi đầu tốt là **một bounded context = một service**.
-- Tách từ thô tới mịn; giữ những gì cần chung một transaction trong cùng service.
+- Tách service lớn trước, chia nhỏ dần; giữ những gì cần chung một transaction trong cùng service.
 - Tách service ngoại vi trước (ít rủi ro), hoặc tách service gốc mà nhiều thứ phụ thuộc; chạy song song module cũ và service mới sau API v1/v2.
 - Bẫy số 1: tách theo bảng hoặc theo tầng kỹ thuật, ra "distributed monolith": deploy riêng nhưng không đổi được gì một mình.
 
@@ -57,7 +57,7 @@ Ranh giới đến từ **nghiệp vụ**, không từ bảng hay tầng kỹ th
 - "Product" ở Catalog, Inventory, Pricing là ba mô hình
 
 ### Tách dần từ monolith
-Tách **thô trước, mịn sau**; thứ cần chung một transaction ở cùng service. Chạy song song bản cũ và mới sau gateway (**strangler fig**).
+Tách **service lớn trước, chia nhỏ sau**; thứ cần chung một transaction ở cùng service. Chạy song song bản cũ và mới sau gateway (**strangler fig**).
 
 ```mermaid
 flowchart TD
@@ -186,7 +186,7 @@ Bounded context là ranh giới mà trong đó một mô hình và một bộ t�
 **Ý chính:** tách sao cho mỗi thay đổi nghiệp vụ thường chỉ chạm một service, ít transaction xuyên service, và việc tách không làm gián đoạn phát hành hằng ngày.
 
 1. **Cohesion cao, coupling thấp**: thứ hay đổi cùng nhau ở cùng service. Order và Finance là hai service vì thay đổi của chúng ít liên quan.
-2. **Thô trước, mịn sau**: bắt đầu với service lớn (ví dụ "Commerce"), tách tiếp khi thấy rõ đường nứt. Gộp lại hai service đã tách đắt hơn nhiều so với tách một service lớn.
+2. **Lớn trước, nhỏ sau**: bắt đầu với service lớn (ví dụ "Commerce"), tách tiếp khi thấy rõ đường nứt. Gộp lại hai service đã tách đắt hơn nhiều so với tách một service lớn.
 3. **Tránh hoặc hạn chế transaction phân tán**: những gì phải đúng cùng lúc trong một transaction (đơn và dòng đơn) ở cùng service. Hai service tương tác nhưng không cần transaction chung là ranh giới tốt. Xem [bài distributed transaction](/posts/distributed-transaction-saga-2pc-outbox).
 4. **Tách service ngoại vi trước**: ví dụ Mail ra khỏi monolith (User, Post, Mail) trước. Ít phụ thuộc, hỏng thì ít ảnh hưởng, đội học được cách vận hành service mới.
 5. **Hoặc tách service gốc trước**: User là thứ Post, Reaction đều gọi. Tách User ra trước thì về sau tách Post, Reaction chỉ là gọi một service đã ổn định, không phải gỡ phụ thuộc vòng.

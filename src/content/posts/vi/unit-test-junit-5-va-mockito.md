@@ -402,7 +402,7 @@ Checklist khi review một bộ unit test:
 - Test độc lập: chạy riêng lẻ hay đổi thứ tự vẫn xanh; không phụ thuộc giờ máy, múi giờ, locale.
 
 :::pitfall[Coverage cao không có nghĩa là test tốt]{level=mid}
-Hay gặp thang "70–80% là tốt". Coverage chỉ đo dòng/nhánh **được chạy qua**, không đo có **được kiểm** hay không: một test gọi `service.create(req)` mà không assert gì vẫn cho 100% line coverage. Dùng coverage như ngưỡng sàn để tìm chỗ chưa ai chạm, đừng làm mục tiêu. Branch coverage có ích hơn line coverage, và mutation score còn có ích hơn nữa.
+Hay gặp thang "70–80% là tốt". Coverage chỉ đo dòng/nhánh **được chạy qua**, không đo có **được kiểm** hay không: một test gọi `service.create(req)` mà không assert gì vẫn cho 100% line coverage. Dùng coverage như ngưỡng tối thiểu để tìm chỗ chưa ai chạm, đừng làm mục tiêu. Branch coverage có ích hơn line coverage, và mutation score còn có ích hơn nữa.
 :::
 
 ::::deep[Mutation testing với PIT]

@@ -233,7 +233,7 @@ public record SeatNo(String value) {
 }
 ```
 
-Dùng value object thay cho `String`/`BigDecimal` trần khi khái niệm có luật (tiền, mã ghế, email, khoảng ngày) và cho ID của aggregate.
+Dùng value object thay cho `String`/`BigDecimal` thuần khi khái niệm có luật (tiền, mã ghế, email, khoảng ngày) và cho ID của aggregate.
 
 ::::deep[Khi nào bọc kiểu nguyên thuỷ thành value object]
 :::tradeoff[Value object hay kiểu nguyên thuỷ (primitive obsession)]{level=mid}

@@ -77,7 +77,7 @@ flowchart TD
 ```
 
 ### Bộ công cụ debug
-Đi từ dưới lên: tên ra IP chưa, mở TCP và TLS mất bao lâu, socket ở trạng thái nào, vẫn mù thì xem gói thật.
+Đi từ dưới lên: tên ra IP chưa, mở TCP và TLS mất bao lâu, socket ở trạng thái nào, vẫn chưa rõ thì xem gói thật.
 
 - `dig +noall +answer host`: IP và TTL
 - `curl -w '...time_connect...'`: chậm ở pha nào
@@ -246,7 +246,7 @@ Hết hạn thì mọi lời gọi giữa service đồng loạt lỗi `certific
 
 ## 6. Bộ công cụ debug
 
-**Ý chính:** đi từ dưới lên: tên ra IP chưa (`dig`), mở TCP/TLS mất bao lâu (`curl`, `openssl`), socket ở trạng thái nào (`ss`), vẫn mù thì xem gói thật (`tcpdump`).
+**Ý chính:** đi từ dưới lên: tên ra IP chưa (`dig`), mở TCP/TLS mất bao lâu (`curl`, `openssl`), socket ở trạng thái nào (`ss`), vẫn chưa rõ thì xem gói thật (`tcpdump`).
 
 | Câu hỏi | Lệnh |
 | --- | --- |
@@ -282,7 +282,7 @@ Các mốc cộng dồn từ lúc bắt đầu, nên lấy hiệu:
 
 | Pha | Cách tính | Kết quả |
 | --- | --- | --- |
-| DNS | `dns` | 1,9 ms (đã cache ở OS; lần lạnh là 32 ms) |
+| DNS | `dns` | 1,9 ms (đã cache ở OS; lần đầu chưa cache là 32 ms) |
 | TCP handshake | `connect − dns` | 46 ms ≈ 1 RTT |
 | TLS 1.3 | `tls − connect` | 59 ms ≈ 1 RTT + chút CPU |
 | Request tới byte đầu | `ttfb − tls` | 59 ms ≈ 1 RTT + thời gian server |

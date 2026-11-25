@@ -202,7 +202,7 @@ Phần này chỉ lấy những gì deploy cần; kiến trúc cluster, Service 
 Startup probe tắt hai probe kia cho tới khi nó thành công, nên ứng dụng khởi động 60 giây không bị liveness giết oan. Readiness chạy suốt vòng đời, không chỉ lúc khởi động.
 
 - **`maxSurge`** (mặc định 25%, làm tròn lên): được tạo thêm bao nhiêu pod so với `replicas`. **`maxUnavailable`** (mặc định 25%, làm tròn xuống): được thiếu bao nhiêu pod ready. `maxSurge: 1, maxUnavailable: 0` không bao giờ giảm năng lực, đổi lại rollout chậm.
-- **Resources:** `requests` là phần scheduler giữ chỗ, `limits` là trần. Vượt CPU limit bị **throttle** (tăng p99), vượt memory limit bị **OOMKilled**. Xem [CPU quota](/posts/he-dieu-hanh-kernel-process-thread) và [heap so với memory limit](/posts/bo-nho-ao-page-cache-va-jvm).
+- **Resources:** `requests` là phần scheduler giữ chỗ, `limits` là mức tối đa. Vượt CPU limit bị **throttle** (tăng p99), vượt memory limit bị **OOMKilled**. Xem [CPU quota](/posts/he-dieu-hanh-kernel-process-thread) và [heap so với memory limit](/posts/bo-nho-ao-page-cache-va-jvm).
 - **PodDisruptionBudget (PDB):** giới hạn số pod bị gỡ cùng lúc khi có gián đoạn tự nguyện như drain node, ví dụ `minAvailable: 2`.
 
 ::::deep[Manifest đầy đủ: Deployment, Service và PDB cho một service Spring Boot]
@@ -326,7 +326,7 @@ sequenceDiagram
 | Tín hiệu | Ví dụ ngưỡng dừng | Ghi chú |
 | --- | --- | --- |
 | Tỉ lệ lỗi 5xx | Canary > bản cũ + 0,5 điểm % | So tương đối, lỗi nền đổi theo giờ |
-| p99 latency | Canary > 1,2 × bản cũ | Trung bình che đuôi chậm |
+| p99 latency | Canary > 1,2 × bản cũ | Trung bình che mất request chậm |
 | SLO burn rate | > 10 trong 10 phút | Burn rate = tỉ lệ lỗi / (1 − SLO) |
 | Saturation | CPU throttle, chờ connection, GC pause | Đúng nhưng tốn tài nguyên hơn |
 | Tín hiệu nghiệp vụ | Số đơn mỗi phút, tỉ lệ thanh toán thành công | Bắt lỗi "trả 200 nhưng sai" |
@@ -347,7 +347,7 @@ Service 20 request/giây, canary 1% chỉ nhận 0,2 request/giây: mười phú
 - [ ] `ENTRYPOINT` dạng exec, graceful shutdown, `preStop` sleep, grace period lớn hơn tổng thời gian tắt.
 - [ ] Không có trạng thái trong bộ nhớ pod; PDB cho service từ 2 pod.
 - [ ] Image tag cố định, lệnh rollback đã thử, tiêu chí canary bằng số.
-- [ ] Warm-up nếu pod lạnh làm p99 tăng (JIT, connection pool, cache cục bộ).
+- [ ] Warm-up nếu pod mới khởi động làm p99 tăng (JIT, connection pool, cache cục bộ).
 
 ## Bài tập
 

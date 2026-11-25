@@ -174,7 +174,7 @@ Ba chi tiết nhỏ quyết định đúng sai:
 :::tradeoff[Phát hiện dùng lại và người dùng thật bị đá ra]{level=senior}
 Reuse detection có lúc trúng người vô tội: mạng chập chờn, client gửi refresh, server xoay xong nhưng response mất, client gửi lại token cũ → cả family bị thu hồi, người dùng phải đăng nhập lại.
 
-Cách giảm: cho một **grace period** ngắn (vài giây) mà token vừa xoay vẫn trả lại đúng token kế tiếp, và SPA chỉ cho một request refresh chạy cùng lúc. Đổi lại, kẻ trộm nhanh tay trong cửa sổ đó cũng lọt. Hệ tài chính thường chọn chặt; app nội dung chọn dễ chịu.
+Cách giảm: cho một **grace period** ngắn (vài giây) mà token vừa xoay vẫn trả lại đúng token kế tiếp, và SPA chỉ cho một request refresh chạy cùng lúc. Đổi lại, kẻ trộm nhanh tay trong khoảng thời gian đó cũng lọt. Hệ tài chính thường chọn chặt; app nội dung chọn dễ chịu.
 :::
 
 ## 3. Cookie, endpoint refresh và logout

@@ -1,6 +1,6 @@
 ---
 title: "Observer: từ danh sách listener đến Spring event và outbox"
-description: "Refactor một lớp quản lý mạng gọi thẳng subscriber sang Observer, chạy thử bốn cách publisher vỡ (listener tự huỷ đăng ký, exception, leak, thread), viết một publisher cứng cáp hơn, rồi chuyển sang Spring: @EventListener, @TransactionalEventListener, và khi nào phải dùng message broker với outbox."
+description: "Refactor một lớp quản lý mạng gọi thẳng subscriber sang Observer, chạy thử bốn cách publisher hỏng (listener tự huỷ đăng ký, exception, leak, thread), viết một publisher cứng cáp hơn, rồi chuyển sang Spring: @EventListener, @TransactionalEventListener, và khi nào phải dùng message broker với outbox."
 date: 2026-11-18
 area: oop-design
 level: mid
@@ -11,11 +11,11 @@ tags: [observer-pattern, spring-events, transactional-event-listener, memory-lea
 
 > Cụm bài **Design pattern qua refactor**: [1. Strategy](/posts/design-pattern-qua-refactor) · [2. Template Method và composition](/posts/template-method-va-composition) · **3. Observer và Spring event** · [4. Adapter và Factory](/posts/adapter-va-factory-pattern)
 
-[Bài 1](/posts/design-pattern-qua-refactor) tách việc đồng bộ dữ liệu của app mobile thành các strategy, nhưng để lại câu hỏi: **ai** đổi strategy khi mạng chập chờn? Observer trả lời: object nắm trạng thái tự báo cho những ai quan tâm. Đọc xong, bạn viết được một publisher không vỡ trong app thật, và biết khi nào dùng Spring event, khi nào cần message broker với outbox.
+[Bài 1](/posts/design-pattern-qua-refactor) tách việc đồng bộ dữ liệu của app mobile thành các strategy, nhưng để lại câu hỏi: **ai** đổi strategy khi mạng chập chờn? Observer trả lời: object nắm trạng thái tự báo cho những ai quan tâm. Đọc xong, bạn viết được một publisher không hỏng trong app thật, và biết khi nào dùng Spring event, khi nào cần message broker với outbox.
 
 :::summary
 - Observer: publisher chỉ biết interface listener, gọi lần lượt khi trạng thái **thật sự đổi**. Thêm subscriber không sửa publisher.
-- Publisher ngây thơ vỡ bốn cách: listener tự huỷ đăng ký, listener ném lỗi, quên huỷ đăng ký (leak), notify đồng bộ không thread-safe.
+- Publisher viết đơn giản hỏng theo bốn cách: listener tự huỷ đăng ký, listener ném lỗi, quên huỷ đăng ký (leak), notify đồng bộ không thread-safe.
 - Sửa: `CopyOnWriteArrayList`, try/catch từng listener, `subscribe` trả handle `AutoCloseable`, không `subscribe(this)` trong constructor.
 - Spring: `@EventListener` chạy đồng bộ, cùng thread, cùng transaction; `@TransactionalEventListener(AFTER_COMMIT)` chỉ chạy khi commit thành công nhưng **không bền**.
 - Trade-off: event trong process để tách code, broker + outbox để tách hệ thống.
@@ -39,8 +39,8 @@ sequenceDiagram
   NM->>UI: onChange(false)
 ```
 
-### Bốn cách publisher ngây thơ vỡ
-Bản `ArrayList` + vòng for chạy đúng trong demo, nhưng vỡ trong app thật.
+### Bốn cách một publisher đơn giản bị hỏng
+Bản `ArrayList` + vòng for chạy đúng trong demo, nhưng hỏng trong app thật.
 
 | Kịch bản | Hậu quả |
 | --- | --- |
@@ -149,9 +149,9 @@ static final class NaiveNetworkMonitor {
 
 Nó chạy đúng trong demo, nhưng sai theo bốn cách trong app thật.
 
-## 3. Bốn cách Observer vỡ, chạy thử
+## 3. Bốn cách Observer hỏng, chạy thử
 
-**Ý chính:** publisher ngây thơ hỏng khi listener tự huỷ đăng ký, khi một listener ném lỗi, khi không ai huỷ đăng ký, và khi có thread hoặc listener chậm.
+**Ý chính:** publisher viết đơn giản hỏng khi listener tự huỷ đăng ký, khi một listener ném lỗi, khi không ai huỷ đăng ký, và khi có thread hoặc listener chậm.
 
 | Kịch bản | Kết quả đo được | Hậu quả |
 | --- | --- | --- |
@@ -379,7 +379,7 @@ publisher returned after 0 ms
 ## Ghi nhớ
 
 - Giải thích được vì sao listener tự huỷ đăng ký với hai listener thì bỏ sót im lặng, còn ba listener thì ném CME.
-- Kể được bốn cách publisher ngây thơ vỡ và cách sửa từng cái.
+- Kể được bốn cách một publisher đơn giản bị hỏng và cách sửa từng cái.
 - Biết khi nào dùng `@EventListener`, khi nào `@TransactionalEventListener(AFTER_COMMIT)`, và vì sao cái sau không bền.
 - Giải thích được dual write và vì sao outbox giải quyết nó.
 - Biết cách notify bất đồng bộ mà vẫn giữ thứ tự.

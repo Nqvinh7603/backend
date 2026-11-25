@@ -18,7 +18,7 @@ Hai nhóm lý do: hoặc index *không dùng được* (hàm hoặc phép tính 
 ```sql
 -- Chậm dần theo thời gian: hàm trên cột
 WHERE DATE(created_at) = CURDATE()
--- Sửa: điều kiện khoảng trên cột trần
+-- Sửa: so sánh khoảng trên chính cột, không bọc hàm
 WHERE created_at >= CURDATE() AND created_at < CURDATE() + INTERVAL 1 DAY
 ```
 

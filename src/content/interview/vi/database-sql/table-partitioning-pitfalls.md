@@ -32,5 +32,5 @@ Lợi ích lớn nhất: xoá dữ liệu cũ bằng `DETACH/DROP PARTITION` t�
 
 - Phân biệt partition (trong một server) với sharding (nhiều server).
 - Hỏi tiếp: "Màn hình 'phiếu quá hạn' chậm trên bảng 50 triệu dòng?" → partial index `WHERE returned_at IS NULL` thường đủ, chưa cần partition.
-- Chọn độ hạt theo truy vấn và retention: theo tháng là phổ biến.
+- Chọn khoảng chia partition theo truy vấn và retention: theo tháng là phổ biến.
 - **Hiểu lầm thường gặp:** "partition làm mọi query nhanh hơn" — query không có khoá partition thường chậm hơn.

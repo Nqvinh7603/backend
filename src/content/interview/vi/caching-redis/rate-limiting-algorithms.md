@@ -9,7 +9,7 @@ related: [redis-distributed-rate-limiter]
 
 ## Trả lời ngắn
 
-Fixed window đếm request trong từng khung cố định, đơn giản nhưng cho phép gấp đôi giới hạn ở ranh giới hai khung. Sliding window log/counter làm mượt ranh giới. Token bucket nạp token đều đặn và cho phép burst tới dung lượng bucket. Leaky bucket xả request ra với tốc độ cố định, làm phẳng lưu lượng nhưng không cho burst.
+Fixed window đếm request trong từng khung cố định, đơn giản nhưng cho phép gấp đôi giới hạn ở ranh giới hai khung. Sliding window log/counter làm mượt ranh giới. Token bucket nạp token đều đặn và cho phép burst tới dung lượng bucket. Leaky bucket xả request ra với tốc độ cố định, dàn đều lưu lượng nhưng không cho burst.
 
 ## Giải thích sâu
 

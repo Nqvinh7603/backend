@@ -31,7 +31,7 @@ Cache<String, Product> l1 = Caffeine.newBuilder()
 Product p = l1.get(key, k -> redisOrDb(k));  // gộp các lần nạp cùng key
 ```
 
-Cache khác buffer: cache giữ bản sao để đọc lại nhanh, bỏ đi vẫn đúng; buffer giữ dữ liệu tạm trên đường đi để gom ghi hoặc làm phẳng tốc độ, mất buffer là mất dữ liệu.
+Cache khác buffer: cache giữ bản sao để đọc lại nhanh, bỏ đi vẫn đúng; buffer giữ dữ liệu tạm trên đường đi để gom ghi hoặc dàn đều tốc độ, mất buffer là mất dữ liệu.
 
 ## Mẹo trả lời / Câu hỏi nối tiếp
 

@@ -175,7 +175,7 @@ Content-Type: application/problem+json
 **Overbooking** (bán quá số phòng) xảy ra khi hai request chen nhau giữa bước đọc và bước ghi.
 
 :::pitfall[Check-then-act trên tồn kho gây overbooking]{level=mid}
-Cách ngây thơ: đọc số phòng trống, nếu đủ thì ghi booking và trừ phòng.
+Cách làm đơn giản: đọc số phòng trống, nếu đủ thì ghi booking và trừ phòng.
 
 ```java
 // SAI dưới tải đồng thời: check-then-act

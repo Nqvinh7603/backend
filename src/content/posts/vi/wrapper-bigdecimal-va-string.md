@@ -22,7 +22,7 @@ Bài này nói về ba nhóm class "nền" mà backend Java dùng hằng ngày n
 - `String` bất biến; nối chuỗi trong vòng lặp là O(n²), dùng `StringBuilder` hoặc `String.join`.
 - Bẫy số 1: `new BigDecimal(0.1)` ra `0.1000000000000000055...`, và `2.0.equals(2.00)` là `false`.
 
-**Hình dung:** wrapper là cái hộp đựng một con số. Hai hộp giống nhau chưa chắc là cùng một hộp (`==`), và hộp rỗng (`null`) mà mở ra thì nổ.
+**Hình dung:** wrapper là cái hộp đựng một con số. Hai hộp giống nhau chưa chắc là cùng một hộp (`==`), và hộp rỗng (`null`) mà mở ra thì lỗi.
 :::
 
 **Sơ đồ tóm tắt:**
@@ -141,7 +141,7 @@ Double.compare(0.1 + 0.2, 0.3);          // 1
 
 :::pitfall[Wrapper: `==`, unbox `null` và chi phí boxing gây lỗi production]{level=mid}
 1. **`==` trên wrapper:** `Integer.valueOf` cache -128 tới 127. `Integer x = 127, y = 127; x == y` là `true`, với 128 thì `false`. Luôn dùng `equals`.
-2. **Unbox `null` ném `NullPointerException`:** `Integer count = map.get("x"); int c = count;` nổ nếu key không có. `Integer` từ JPA hay JSON có thể là `null`.
+2. **Unbox `null` ném `NullPointerException`:** `Integer count = map.get("x"); int c = count;` lỗi nếu key không có. `Integer` từ JPA hay JSON có thể là `null`.
 3. **Chi phí:** `Long sum = 0L; for (...) sum += i;` tạo hàng triệu object `Long`. Vòng lặp nóng thì dùng primitive, `IntStream` hoặc thư viện collection cho primitive.
 :::
 

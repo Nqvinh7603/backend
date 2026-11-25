@@ -144,7 +144,7 @@ public class TimingAspect {
 Spring Boot tự bật `@EnableAspectJAutoProxy` khi có starter AOP (`spring-boot-starter-aop`; Boot 4 đổi tên thành `spring-boot-starter-aspectj`), nên không cần tự khai báo.
 
 :::pitfall[`@Around` quên `return pjp.proceed()`]{level=mid}
-Advice `@Around` thay hoàn toàn lời gọi: không gọi `proceed()` thì method thật không chạy; gọi mà không `return` kết quả thì người gọi nhận `null`. Method trả kiểu nguyên thuỷ (`long`, `boolean`) còn nổ `AopInvocationException: Null return value from advice does not match primitive return type`. Khai báo kiểu trả `Object`, luôn `return pjp.proceed()`, và chỉ bắt exception khi bạn thật sự muốn đổi kết quả.
+Advice `@Around` thay hoàn toàn lời gọi: không gọi `proceed()` thì method thật không chạy; gọi mà không `return` kết quả thì người gọi nhận `null`. Method trả kiểu nguyên thuỷ (`long`, `boolean`) còn ném `AopInvocationException: Null return value from advice does not match primitive return type`. Khai báo kiểu trả `Object`, luôn `return pjp.proceed()`, và chỉ bắt exception khi bạn thật sự muốn đổi kết quả.
 :::
 
 ## 2. Pointcut: chọn method nào

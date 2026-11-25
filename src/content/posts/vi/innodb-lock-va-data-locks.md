@@ -308,7 +308,7 @@ Kết quả bất ngờ thường gặp nhất: câu lọc bằng index phụ kh
 - Biết vì sao `FOR SHARE` gây deadlock trong bài chuyển tiền còn `FOR UPDATE` thì không.
 - Phân biệt được record, gap, next-key, insert intention lock và tên của chúng trong `data_locks`.
 - Dự đoán được một câu `UPDATE` khoá gì ở RR và RC, rồi kiểm chứng.
-- Tính được trần throughput của một dòng nóng từ thời gian giữ lock.
+- Tính được throughput tối đa của một dòng nóng từ thời gian giữ lock.
 
 ## Từ vựng tiếng Anh
 

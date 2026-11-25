@@ -15,7 +15,7 @@ Tách thành một job lập kế hoạch chạy trên một node chia việc th
 
 ### Ví dụ: gửi email cho 10 triệu user mất 2 ngày
 
-2 ngày / 10 triệu ≈ 17 ms/email tuần tự: nút thắt là chờ mạng, nên song song hoá là đúng hướng. Nhưng trần thật là quota nhà cung cấp email: 1.000 email/s là gần 3 giờ; nhanh hơn phải nâng gói hoặc chia nhiều nhà cung cấp.
+2 ngày / 10 triệu ≈ 17 ms/email tuần tự: nút thắt là chờ mạng, nên song song hoá là đúng hướng. Nhưng giới hạn thật là quota nhà cung cấp email: 1.000 email/s là gần 3 giờ; nhanh hơn phải nâng gói hoặc chia nhiều nhà cung cấp.
 
 ```sql
 UPDATE chunk SET owner = :me, lease_until = now() + interval '5 min', attempts = attempts + 1

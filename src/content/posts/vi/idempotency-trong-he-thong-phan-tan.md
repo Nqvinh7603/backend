@@ -391,7 +391,7 @@ redisTemplate.delete(lockKey);                                             // DE
 Retry tới sau khi lần đầu đã xong và nhả lock sẽ lấy được lock và trừ tiền lần hai. Thêm hai lỗ hổng:
 
 - Lock hết TTL khi lần đầu còn chạy (GC pause, DB chậm), lần hai chạy song song.
-- `DEL` mù với value hằng số `"1"` cho phép client này xoá lock của client khác. Cần token ngẫu nhiên + so sánh rồi xoá bằng Lua.
+- `DEL` không so token, với value hằng số `"1"`, cho phép client này xoá lock của client khác. Cần token ngẫu nhiên + so sánh rồi xoá bằng Lua.
 
 Idempotency cần **bản ghi bền** (unique constraint, bảng dedupe); lock chỉ là tối ưu giảm tranh chấp. Vẫn cần lock cho tài nguyên chung thì dùng fencing token (số tăng dần mà DB kiểm tra để từ chối người giữ lock cũ), hoặc lock trong DB (`SELECT ... FOR UPDATE`, advisory lock, xem [transaction và locking](/posts/transaction-isolation-locking)).
 :::

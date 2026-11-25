@@ -1,6 +1,6 @@
 ---
 title: "DTO, response và validation cho REST API Spring Boot"
-description: "ResponseEntity với 201 + Location và 204, chọn envelope hay body trần cho response thành công, DTO record thay cho entity, map entity sang DTO, PUT và PATCH, quan hệ gửi theo id, custom constraint, chuẩn hoá trước khi kiểm trùng, Swagger và phân trang, kèm code chạy được trên Spring Boot 4."
+description: "ResponseEntity với 201 + Location và 204, chọn envelope hay body thuần cho response thành công, DTO record thay cho entity, map entity sang DTO, PUT và PATCH, quan hệ gửi theo id, custom constraint, chuẩn hoá trước khi kiểm trùng, Swagger và phân trang, kèm code chạy được trên Spring Boot 4."
 date: 2026-11-18
 area: api-web
 level: mid
@@ -13,7 +13,7 @@ Controller chạy được chưa có nghĩa là API dễ dùng và an toàn: sta
 
 :::summary
 - `POST` tạo mới trả **201 + header `Location`**, `DELETE` trả **204 không body**, lỗi thì ném exception cho advice xử lý.
-- Thành công: envelope gọn (`data`, `meta`) hoặc body trần; lỗi: **ProblemDetail**. Đừng lặp lại HTTP status trong body.
+- Thành công: envelope gọn (`data`, `meta`) hoặc body thuần; lỗi: **ProblemDetail**. Đừng lặp lại HTTP status trong body.
 - Không bao giờ trả entity: lộ password, `LazyInitializationException`, đệ quy JSON, khoá chặt schema vào API.
 - Request DTO và response DTO là hai hợp đồng khác nhau; record + `from()` đủ cho đa số dự án.
 - PATCH cần phân biệt "không gửi" với "gửi null"; DTO toàn field nullable không làm được việc đó.
@@ -49,7 +49,7 @@ Trả object trực tiếp thì luôn ra 200. Cần 201, 204 thì trả **`Respo
 | Không tìm thấy | Ném exception, advice trả 404 |
 
 ### Body thành công và body lỗi
-Lỗi dùng **ProblemDetail** (RFC 9457), chuẩn có sẵn trong Spring. Thành công chọn envelope gọn (`data`, `meta`) hoặc body trần, cả hệ thống một kiểu.
+Lỗi dùng **ProblemDetail** (RFC 9457), chuẩn có sẵn trong Spring. Thành công chọn envelope gọn (`data`, `meta`) hoặc body thuần, cả hệ thống một kiểu.
 
 - Không lặp `statusCode` trong body: hai nguồn sự thật sẽ lệch
 - ProblemDetail: `type`, `title`, `status`, `detail`, thêm `errors`
@@ -143,7 +143,7 @@ Một cách hay gặp là để mỗi method tự `if (user == null) return Resp
 Cách gọn hơn: service ném `ResourceNotFoundException`, một `@RestControllerAdvice` đổi thành 404 cho cả ứng dụng ([xử lý lỗi tập trung](/posts/xu-ly-loi-spring-boot)). Controller chỉ còn đường thành công.
 :::
 
-## 2. Body thành công: envelope, body trần hay ProblemDetail
+## 2. Body thành công: envelope, body thuần hay ProblemDetail
 
 **Ý chính:** lỗi dùng ProblemDetail (RFC 9457) vì đó là chuẩn và Spring hỗ trợ sẵn. Thành công thì chọn một kiểu và giữ nhất quán; lab chọn envelope gọn có `data` và `meta`, không có `statusCode`.
 
@@ -167,8 +167,8 @@ public record ApiResponse<T>(String message, T data, PageMeta meta) {
 
 `@JsonInclude(NON_NULL)` bỏ field null, nên response của `GET /users/42` không có `"meta": null`. Test trong lab khẳng định đúng điều đó (`jsonPath("$.meta").doesNotExist()`).
 
-:::tradeoff[Envelope hay body trần cho response thành công]{level=mid}
-- **Body trần** (`{"id":42,...}`): đúng tinh thần HTTP, ít byte, dễ cache, OpenAPI sinh client gọn. Metadata phân trang đi vào header (`Link`, `X-Total-Count`) hoặc một DTO trang riêng.
+:::tradeoff[Envelope hay body thuần cho response thành công]{level=mid}
+- **Body thuần** (`{"id":42,...}`): đúng tinh thần HTTP, ít byte, dễ cache, OpenAPI sinh client gọn. Metadata phân trang đi vào header (`Link`, `X-Total-Count`) hoặc một DTO trang riêng.
 - **Envelope** (`{"data":...,"meta":...}`): một chỗ cố định cho `meta`, `message`, cảnh báo deprecation; frontend viết một hàm unwrap dùng chung. Đổi lại thêm một lớp lồng và generic phức tạp hơn trong OpenAPI.
 - Chọn gì cũng được, miễn **cả hệ thống một kiểu** và lỗi luôn là ProblemDetail. Đừng nhét `statusCode` vào body.
 :::

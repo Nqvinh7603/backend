@@ -9,7 +9,7 @@ series: backend-fundamentals
 tags: [stream-api, lambda, functional-interface, collectors, optional, parallel-stream]
 ---
 
-Stream API xuất hiện trong gần như mọi service Java, và cũng là chỗ sinh ra nhiều bug khó thấy: `toMap` nổ vì trùng key, `parallelStream` làm hỏng danh sách, `peek` không chạy. Đọc xong, bạn đọc được một pipeline như JVM chạy nó, chọn đúng collector, và biết khi nào vòng `for` tốt hơn. Phần cơ bản về lambda (`this`, effectively final, so với anonymous class) đã có ở [Nested class và lambda](/posts/nested-class-va-lambda), bài này không lặp lại.
+Stream API xuất hiện trong gần như mọi service Java, và cũng là chỗ sinh ra nhiều bug khó thấy: `toMap` ném exception vì trùng key, `parallelStream` làm hỏng danh sách, `peek` không chạy. Đọc xong, bạn đọc được một pipeline như JVM chạy nó, chọn đúng collector, và biết khi nào vòng `for` tốt hơn. Phần cơ bản về lambda (`this`, effectively final, so với anonymous class) đã có ở [Nested class và lambda](/posts/nested-class-va-lambda), bài này không lặp lại.
 
 :::summary
 - Functional interface = interface có đúng **một** abstract method; lambda và method reference chỉ là cách viết gọn một instance của nó.
@@ -112,7 +112,7 @@ List<Integer> safe = IntStream.range(0, 100_000)
 ### Lỗi thường gặp
 - Đặt logic nghiệp vụ trong `peek`: `count()` có thể bỏ qua cả pipeline.
 - Bắt checked exception trong lambda rồi `return null`, lỗi biến mất.
-- Dùng `toMap` không có hàm merge, test qua, production nổ khi trùng key.
+- Dùng `toMap` không có hàm merge, test qua, production lỗi khi trùng key.
 ::::
 
 ## 1. Functional interface: hợp đồng một method
@@ -247,7 +247,7 @@ orders.stream().map(Order::id).collect(joining(", ", "[", "]"));   // [o1, o2, o
 
 Downstream collector hay dùng: `counting()`, `summingLong`, `mapping`, `filtering`, `maxBy`, `toSet()`, `collectingAndThen`.
 
-:::pitfall[`toMap` trùng key chỉ nổ khi dữ liệu thật có trùng]{level=mid}
+:::pitfall[`toMap` trùng key chỉ lỗi khi dữ liệu thật có trùng]{level=mid}
 Test với mỗi khách một đơn thì chạy tốt; production gặp khách có hai đơn là `IllegalStateException`. Mỗi lần viết `toMap`, hỏi: key có chắc duy nhất không? Nếu không, truyền hàm merge (`Math::max`, `Long::sum`) hoặc dùng `groupingBy`. `toMap` cũng ném `NullPointerException` nếu **value** là `null` (vì dùng `Map.merge`).
 :::
 

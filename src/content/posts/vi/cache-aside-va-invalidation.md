@@ -119,7 +119,7 @@ flowchart TD
 ### Ghi nhớ
 - Combo mặc định: đọc cache-aside, ghi write-around, kèm TTL.
 - Write-back chỉ cho counter, like; không cho số dư, đơn hàng.
-- Double delete chỉ thu hẹp cửa sổ, không đóng hẳn.
+- Double delete chỉ thu hẹp khoảng lệch, không đóng hẳn.
 - Số dư để duyệt rút tiền: đừng quyết định từ cache.
 ### Điểm phỏng vấn
 - Update hay delete key? → Delete: idempotent, không race giữa hai writer.
@@ -223,7 +223,7 @@ sequenceDiagram
 ```
 
 
-Cache-aside **chịu được Redis hỏng** (thì đọc DB, nếu client có timeout ngắn) và cache được **mọi hình dạng dữ liệu** (DTO đã join 3 bảng). Đổi lại, logic nằm trong app và có **cửa sổ lệch dữ liệu** giữa lúc đọc DB và lúc ghi cache (mục 6).
+Cache-aside **chịu được Redis hỏng** (thì đọc DB, nếu client có timeout ngắn) và cache được **mọi hình dạng dữ liệu** (DTO đã join 3 bảng). Đổi lại, logic nằm trong app và có **khoảng thời gian lệch dữ liệu** giữa lúc đọc DB và lúc ghi cache (mục 6).
 
 ::::deep[Code cache-aside với Spring Boot 3 và bẫy timeout của Redis client]
 Tự bắt lỗi cache để "chịu được cache hỏng" là thật:
@@ -353,7 +353,7 @@ sequenceDiagram
   Note over C,D: cache=0 (cũ), DB=1 — cũ đến hết TTL
 ```
 
-Cửa sổ **rộng**: cả câu `UPDATE` và transaction quanh nó.
+Khoảng lệch **rộng**: cả câu `UPDATE` và transaction quanh nó.
 
 **Update DB trước, rồi xoá cache:**
 
@@ -378,9 +378,9 @@ Vẫn lệch, nhưng cần đủ ba điều kiện: key đang không có trong c
 **Update DB trước, xoá cache sau**, kèm **TTL ngắn vừa phải** làm lưới an toàn cho race hiếm đó hoặc lần xoá bị lỗi.
 
 :::tradeoff[Xoá cache trước hay sau khi ghi DB]{level=mid}
-- **Xoá trước, ghi DB sau**: cửa sổ lệch bằng cả lần ghi DB (hàng chục ms). Gần như chắc chắn xảy ra với key nóng.
+- **Xoá trước, ghi DB sau**: khoảng lệch bằng cả lần ghi DB (hàng chục ms). Gần như chắc chắn xảy ra với key nóng.
 - **Commit DB trước, xoá sau**: chỉ lệch khi cả lần ghi DB lọt vào khe dưới 1 ms của reader. Hiếm, có TTL chặn trên.
-- Chọn commit trước, xoá sau, kèm TTL. Không chịu nổi cả cửa sổ hiếm đó thì thêm double delete, version, lease (mục 7), hoặc đừng cache.
+- Chọn commit trước, xoá sau, kèm TTL. Không chịu nổi cả khoảng lệch hiếm đó thì thêm double delete, version, lease (mục 7), hoặc đừng cache.
 :::
 
 :::pitfall[Xoá cache bên trong `@Transactional` là xoá trước commit]{level=mid}
@@ -415,7 +415,7 @@ Nạp cache từ **read replica** thì "commit trên primary rồi xoá" không 
 
 ## 7. Đóng nốt khe hở còn lại
 
-**Ý chính:** ba cách đóng race "reader chậm nạp lại bản cũ": double delete chỉ thu hẹp cửa sổ; version + tombstone và lease từ chối bản cũ một cách xác định.
+**Ý chính:** ba cách đóng race "reader chậm nạp lại bản cũ": double delete chỉ thu hẹp khoảng lệch; version + tombstone và lease từ chối bản cũ một cách xác định.
 
 - **Delayed double delete**: xoá ngay sau commit, rồi xoá lần nữa sau khoảng trễ lớn hơn một lần đọc DB cộng replication lag (vài trăm ms đến vài giây). Chạy lần hai qua delay queue hoặc job, không `Thread.sleep` trong request.
 - **Version + tombstone**: mỗi dòng có cột `version` tăng mỗi lần ghi. Thay vì `DEL`, writer ghi tombstone (dấu "đã xoá") "vô hiệu ở version N" có TTL ngắn; reader chỉ được nạp nếu version nó đọc **không cũ hơn**.
@@ -519,7 +519,7 @@ public void updatePrice(long id, BigDecimal price) {
 ::::deep[Lời giải Bài 2]
 Ba lỗi cộng hưởng:
 
-- Xoá **trước** khi ghi DB, lại còn trước commit, nên cửa sổ lệch kéo dài suốt transaction, gồm cả lời gọi HTTP 300 ms; reader nào miss trong đó nạp giá cũ.
+- Xoá **trước** khi ghi DB, lại còn trước commit, nên khoảng lệch kéo dài suốt transaction, gồm cả lời gọi HTTP 300 ms; reader nào miss trong đó nạp giá cũ.
 - Key không có TTL nên giá cũ sống đến lần sửa giá tiếp theo.
 - Lời gọi audit nằm trong transaction làm transaction dài ra.
 

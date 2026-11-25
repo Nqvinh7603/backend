@@ -9,11 +9,11 @@ related: [java-record-vs-class, java-annotations-retention-and-processing, java-
 
 ## Trả lời ngắn
 
-Coi đây là thay đổi nền tảng chứ không phải đổi số version: lên theo từng bước LTS (8 → 11 → 17 → 21) hoặc ít nhất kiểm tra từng mốc gãy, nâng build tool và thư viện trước, chạy trên JDK mới với `--release` cũ, sửa lỗi biên dịch và runtime, rồi mới dùng tính năng mới. Rủi ro lớn nhất không nằm ở code của mình mà ở dependency: Spring Boot 2 → 3 (javax → jakarta), Lombok, Mockito/ByteBuddy, thư viện dùng reflection vào nội bộ JDK.
+Coi đây là thay đổi nền tảng chứ không phải đổi số version: lên theo từng bước LTS (8 → 11 → 17 → 21) hoặc ít nhất kiểm tra breaking change ở từng mốc, nâng build tool và thư viện trước, chạy trên JDK mới với `--release` cũ, sửa lỗi biên dịch và runtime, rồi mới dùng tính năng mới. Rủi ro lớn nhất không nằm ở code của mình mà ở dependency: Spring Boot 2 → 3 (javax → jakarta), Lombok, Mockito/ByteBuddy, thư viện dùng reflection vào nội bộ JDK.
 
 ## Giải thích sâu
 
-### Các điểm gãy chính
+### Các breaking change chính
 - Java 9: module system, nhiều API nội bộ (`sun.misc.*`) bị che; Java 11 xoá Java EE modules (JAXB, JAX-WS) và CORBA, cần thêm dependency.
 - Java 16/17: strong encapsulation mặc định, `--illegal-access` bị bỏ. Reflection `setAccessible(true)` vào package không được `opens` (ví dụ field `value` của `String`) ném `InaccessibleObjectException`; cách tạm là `--add-opens java.base/java.lang=ALL-UNNAMED`, cách đúng là nâng thư viện.
 - Lombok/annotation processor dùng API nội bộ `javac`, nên phải nâng Lombok lên bản hỗ trợ JDK đích.

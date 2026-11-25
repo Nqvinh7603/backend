@@ -36,7 +36,7 @@ Không hoàn toàn. `toList()` trả list unmodifiable (gọi `add`/`sort` ném 
 
 ## Mẹo trả lời / Câu hỏi nối tiếp
 
-- Ghi điểm: hỏi lại "key trùng là lỗi dữ liệu hay trường hợp hợp lệ?" trước khi chọn merge function; đôi khi nổ exception là đúng.
+- Ghi điểm: hỏi lại "key trùng là lỗi dữ liệu hay trường hợp hợp lệ?" trước khi chọn merge function; đôi khi ném exception mới là đúng.
 - Nối tiếp: `groupingBy` với downstream collector (`counting()`, `mapping()`, `summingLong()`).
 - `Collectors.toMap` mặc định trả `HashMap`, không đảm bảo thứ tự.
 - **Hiểu lầm thường gặp:** `Collectors.toList()` luôn trả `ArrayList`. Spec không cam kết kiểu, chỉ triển khai hiện tại là vậy.

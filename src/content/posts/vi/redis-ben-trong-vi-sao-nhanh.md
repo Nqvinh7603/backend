@@ -135,7 +135,7 @@ Vì vậy người ta chia thành nhiều shard vừa phải, chứ không phả
 
 Một `GET` trên hash table trong RAM tốn vài trăm nano giây CPU. Một vòng request qua mạng trong cùng data center tốn 100–500 micro giây. Nên phần lớn thời gian nằm ở **mạng** và **syscall đọc/ghi socket**, không phải ở chạy lệnh.
 
-Khi Redis chạm trần, thường là vì:
+Khi Redis chạm giới hạn, thường là vì:
 
 - **Bộ nhớ**: dữ liệu không vừa RAM, phải evict hoặc lỗi OOM.
 - **Băng thông mạng**: value to nhân số lượt đọc vượt card mạng (big key).

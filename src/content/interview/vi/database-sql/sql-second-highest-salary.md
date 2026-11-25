@@ -33,7 +33,7 @@ WHERE salary < (SELECT MAX(salary) FROM employee);
 Các bẫy mà người phỏng vấn đang chờ:
 
 - **Đồng hạng:** lương `[100, 100, 90]` → cao thứ 2 là 90. Thiếu `DISTINCT` hoặc dùng `ROW_NUMBER`/`RANK` sẽ trả 100 (ROW_NUMBER) hoặc không có rank 2 (RANK nhảy từ 1 lên 3).
-- **Không tồn tại:** chỉ một nhân viên → phải trả một dòng NULL. `MAX()` trên tập rỗng và subquery vô hướng rỗng đều cho NULL; `LIMIT/OFFSET` trần thì trả về 0 dòng.
+- **Không tồn tại:** chỉ một nhân viên → phải trả một dòng NULL. `MAX()` trên tập rỗng và subquery vô hướng rỗng đều cho NULL; chỉ dùng `LIMIT/OFFSET` thì trả về 0 dòng.
 - **NULL trong lương:** `ORDER BY ... DESC` ở PostgreSQL đặt NULL lên đầu; thêm `WHERE salary IS NOT NULL` hoặc `NULLS LAST`.
 - Cách 3 chỉ dùng được cho N = 2; với N tổng quát, dùng cách 1 hoặc 2.
 

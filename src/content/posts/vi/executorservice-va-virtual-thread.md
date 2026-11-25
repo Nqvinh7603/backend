@@ -29,7 +29,7 @@ Tomcat, `@Async`, `@Scheduled`, Kafka consumer đều chạy trên **thread pool
 ### Vì sao cần thread pool
 Tạo một OS thread cho mỗi việc vừa **tốn** (stack ~1 MB), vừa **không giới hạn**. **Thread pool** giữ sẵn vài thread và một hàng đợi task; `ExecutorService` là interface để nộp task và quản lý vòng đời.
 
-- `execute(runnable)`: bắn và quên
+- `execute(runnable)`: fire-and-forget, không chờ kết quả
 - `submit(callable)`: lấy kết quả qua `Future`
 - `invokeAll(tasks, 2, SECONDS)`: chờ tất cả, có hạn chót
 
@@ -130,7 +130,7 @@ Bật `lockSender`: bọc `verify` trong `synchronized (sender)`, chạy trên J
 
 ```java
 ExecutorService pool = ...;
-pool.execute(runnable);                 // bắn và quên
+pool.execute(runnable);                 // fire-and-forget
 Future<T> f = pool.submit(callable);    // lấy kết quả qua Future
 List<Future<T>> all = pool.invokeAll(tasks, 2, TimeUnit.SECONDS); // chờ tất cả, có hạn chót
 ```
@@ -228,7 +228,7 @@ Kích thước hàng đợi tính từ độ trễ chấp nhận được: 1.000
 :::pitfall[Exception trong task nộp bằng `submit()` bị nuốt cho tới khi gọi `get()`]{level=mid}
 Với `execute(runnable)`, exception giết thread worker (pool tạo thread khác thay) và đi tới `UncaughtExceptionHandler`, mặc định in stack trace ra stderr. Với `submit(...)`, exception bị **cất vào `Future`**: không log, không handler. Không ai gọi `future.get()` thì lỗi biến mất.
 
-Cách xử lý: task "bắn và quên" thì dùng `execute` hoặc tự `try/catch` + log; dùng `submit`/`CompletableFuture` thì phải có `get()`/`join()` hoặc `exceptionally`/`whenComplete`. `@Async` của Spring trả `void` thì lỗi đi vào `AsyncUncaughtExceptionHandler`. Lỗi đi qua chuỗi `CompletableFuture` bị gói trong `CompletionException`, còn `@Async` tự gọi trong cùng class thì chạy đồng bộ: cả hai có ở [phần 4: CompletableFuture](/posts/completablefuture-va-lap-trinh-bat-dong-bo).
+Cách xử lý: task fire-and-forget thì dùng `execute` hoặc tự `try/catch` + log; dùng `submit`/`CompletableFuture` thì phải có `get()`/`join()` hoặc `exceptionally`/`whenComplete`. `@Async` của Spring trả `void` thì lỗi đi vào `AsyncUncaughtExceptionHandler`. Lỗi đi qua chuỗi `CompletableFuture` bị gói trong `CompletionException`, còn `@Async` tự gọi trong cùng class thì chạy đồng bộ: cả hai có ở [phần 4: CompletableFuture](/posts/completablefuture-va-lap-trinh-bat-dong-bo).
 :::
 
 ### Chọn số thread cho pool

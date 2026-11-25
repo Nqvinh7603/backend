@@ -1,5 +1,5 @@
 ---
-title: "Big-O là gì, vì sao bỏ hằng số, và khi nào Big-O đánh lừa bạn?"
+title: "Big-O là gì, vì sao bỏ hằng số, và khi nào Big-O gây hiểu lầm?"
 level: junior
 order: 10
 tags: [big-o, complexity]
@@ -29,7 +29,7 @@ Big-O mô tả tốc độ tăng chi phí (thời gian hoặc bộ nhớ) khi k�
 - **Average case**: kỳ vọng trên phân phối đầu vào (quicksort O(n log n)).
 - **Amortized**: chi phí trung bình trên một chuỗi thao tác, không phải xác suất. `ArrayList.add` thỉnh thoảng phải copy O(n) nhưng tính trên n lần add thì mỗi lần O(1).
 
-### Khi Big-O đánh lừa
+### Khi Big-O gây hiểu lầm
 
 - Hằng số: insertion sort O(n²) nhanh hơn merge sort với mảng dưới khoảng 32 phần tử, vì thế TimSort dùng nó cho các run nhỏ.
 - Cache locality: duyệt mảng liên tục nhanh hơn nhiều lần so với nhảy pointer qua `LinkedList`, dù cả hai đều O(n). Một lần cache miss tốn ~100 ns, một lần đọc L1 chỉ ~1 ns.

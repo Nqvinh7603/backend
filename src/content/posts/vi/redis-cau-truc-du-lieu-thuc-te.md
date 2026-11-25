@@ -416,7 +416,7 @@ Khi timer bị đặt lại liên tục (1 triệu thiết bị gửi heartbeat,
 - **Không chạy việc dài trên server**: script Lua lặp lớn, lệnh O(N) trên tập lớn (mục 5, [phần 1](/posts/redis-ben-trong-vi-sao-nhanh)).
 - **TTL ngắn cho cache, và rải TTL** bằng jitter để không hết hạn đồng loạt ([sự cố cache](/posts/su-co-cache-avalanche-breakdown-penetration)).
 - **Tránh big key**: string trên 10 KB hoặc collection trên 5.000 phần tử đã đáng xem lại. Tìm bằng `redis-cli --bigkeys`, `--memkeys`, `MEMORY USAGE`; xoá bằng `UNLINK` thay vì `DEL` ([mục big key](/posts/su-co-cache-avalanche-breakdown-penetration)).
-- **Biết trần của một node**: khoảng 50K SET/giây, 80K GET/giây khi không pipeline, nên giữ mỗi instance ≤ 32 GB; con số và case study bộ đếm 1 triệu QPS ở [Cache nhiều tầng và bộ đếm quy mô lớn](/posts/cache-nhieu-tang-va-bo-dem-quy-mo-lon).
+- **Biết giới hạn của một node**: khoảng 50K SET/giây, 80K GET/giây khi không pipeline, nên giữ mỗi instance ≤ 32 GB; con số và case study bộ đếm 1 triệu QPS ở [Cache nhiều tầng và bộ đếm quy mô lớn](/posts/cache-nhieu-tang-va-bo-dem-quy-mo-lon).
 
 ::::deep[Thêm bốn thói quen và bảng độ phức tạp của các lệnh hay dùng]
 - **Chọn đúng cấu trúc** thay vì nhét mọi thứ vào chuỗi JSON.

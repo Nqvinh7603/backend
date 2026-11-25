@@ -22,7 +22,7 @@ Nên đọc [phần 1](/posts/generics-trong-java) (generic class, method, invar
 - Bridge method: method compiler tự sinh để overriding vẫn đúng sau erasure.
 - Erasure xoá type argument khỏi **object**, không xoá khỏi **khai báo** trong file `.class`. Type token dựa vào đó.
 - Đánh đổi: erasure mua tương thích ngược với code trước Java 5, trả giá bằng các hạn chế trên.
-- Bẫy số 1: raw type và unchecked cast làm `ClassCastException` nổ ở chỗ đọc, xa chỗ ghi sai.
+- Bẫy số 1: raw type và unchecked cast làm `ClassCastException` xảy ra ở chỗ đọc, xa chỗ ghi sai.
 
 **Hình dung:** type argument như nhãn dán trên thùng hàng. Nhãn được soát kỹ lúc nhập kho (compile) rồi bị bóc khỏi thùng, nhưng sổ kho (khai báo trong file `.class`) vẫn ghi thùng nào chứa gì.
 :::
@@ -65,7 +65,7 @@ Lúc chạy không biết `T` là gì, nên mọi thao tác cần kiểu thật 
 | Overload chỉ khác type argument | Đặt tên method khác nhau |
 
 ### Raw type và heap pollution
-**Raw type** (`List` không type argument) tắt kiểm tra generic. Kết quả là **heap pollution**: `ClassCastException` nổ ở chỗ đọc, xa chỗ ghi sai.
+**Raw type** (`List` không type argument) tắt kiểm tra generic. Kết quả là **heap pollution**: `ClassCastException` xảy ra ở chỗ đọc, xa chỗ ghi sai.
 
 ```java
 List<String> strings = new ArrayList<>();
@@ -105,7 +105,7 @@ Khi thật sự cần kiểu lúc chạy, **truyền kiểu vào như một giá
 ### Lỗi thường gặp
 - `readValue(json, List.class)` trả list `LinkedHashMap`, không phải `User`.
 - Quên `{}` sau `TypeReference`: không tạo anonymous subclass.
-- Trả mảng varargs generic ra ngoài: `Object[]` cast sang `String[]` nổ.
+- Trả mảng varargs generic ra ngoài: `Object[]` cast sang `String[]` sẽ lỗi.
 ::::
 
 ## 1. Type erasure
@@ -221,7 +221,7 @@ String[] two = pickTwo("a", "b", "c");
 // ClassCastException: [Ljava.lang.Object; cannot be cast to [Ljava.lang.String;
 ```
 
-Bên trong `pickTwo`, compiler không biết `T` là gì, nên mảng varargs là `Object[]`. Mảng đó ra tới chỗ gọi thì bị cast sang `String[]` và nổ. Vì vậy: không trả mảng varargs generic ra ngoài, không ghi vào nó.
+Bên trong `pickTwo`, compiler không biết `T` là gì, nên mảng varargs là `Object[]`. Mảng đó ra tới chỗ gọi thì bị cast sang `String[]` và ném `ClassCastException`. Vì vậy: không trả mảng varargs generic ra ngoài, không ghi vào nó.
 
 `@SafeVarargs` là lời hứa của người viết method:
 
@@ -294,7 +294,7 @@ Khi buộc phải làm việc với code không type-safe:
 - Giới hạn `@SuppressWarnings("unchecked")` ở phạm vi nhỏ nhất: một biến cục bộ, kèm comment vì sao an toàn.
 - Collection nhận dữ liệu từ code không tin cậy: bọc bằng `Collections.checkedList(list, String.class)` để kiểm tra kiểu ngay lúc `add`.
 
-:::pitfall[Raw type làm `ClassCastException` nổ ở chỗ đọc, không phải chỗ ghi]{level=mid}
+:::pitfall[Raw type làm `ClassCastException` xảy ra ở chỗ đọc, không phải chỗ ghi]{level=mid}
 `raw.add(42)` chỉ sinh cảnh báo unchecked, không lỗi. `Integer` nằm im trong list cho đến khi ai đó gọi `String s = strings.get(0)`. Lúc đó cast do compiler chèn mới ném `ClassCastException`, có thể ở module khác, nhiều giờ sau.
 
 Để tìm thủ phạm, tạm bọc list bằng `Collections.checkedList(list, String.class)`: lỗi sẽ ném ngay tại lệnh `add` sai.
@@ -384,7 +384,7 @@ Constructor đọc kiểu cha generic của chính anonymous class (`getGenericS
 ::::
 
 :::pitfall[`objectMapper.readValue(json, List.class)` trả về list của `LinkedHashMap`, không phải `User`]{level=mid}
-`List.class` không mang type argument, nên Jackson không biết phần tử là `User` và deserialize mỗi object JSON thành `LinkedHashMap`. Code vẫn compile (thường kèm một unchecked cast). `ClassCastException: LinkedHashMap cannot be cast to User` chỉ nổ khi bạn lấy phần tử ra dùng.
+`List.class` không mang type argument, nên Jackson không biết phần tử là `User` và deserialize mỗi object JSON thành `LinkedHashMap`. Code vẫn compile (thường kèm một unchecked cast). `ClassCastException: LinkedHashMap cannot be cast to User` chỉ xuất hiện khi bạn lấy phần tử ra dùng.
 
 Sửa bằng một trong ba cách:
 

@@ -25,7 +25,7 @@ Cách giảm:
 
 ### Ảnh hưởng tới benchmark
 
-JIT có thể loại bỏ code mà kết quả không được dùng (dead code elimination), đặt kết quả hằng ra ngoài vòng lặp, hoặc deoptimize khi giả định bị phá. Benchmark ngây thơ đo cả thời gian interpreter, GC, và đôi khi đo... không gì cả. Dùng JMH: có warm-up iterations, fork JVM riêng, `Blackhole` để chặn dead code elimination.
+JIT có thể loại bỏ code mà kết quả không được dùng (dead code elimination), đặt kết quả hằng ra ngoài vòng lặp, hoặc deoptimize khi giả định bị phá. Benchmark tự viết đơn giản đo cả thời gian interpreter, GC, và đôi khi đo... không gì cả. Dùng JMH: có warm-up iterations, fork JVM riêng, `Blackhole` để chặn dead code elimination.
 
 ```java
 @Benchmark

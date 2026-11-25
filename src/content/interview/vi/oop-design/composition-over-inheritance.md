@@ -26,7 +26,7 @@ class CountingSet<E> extends HashSet<E> {
 ```
 Lớp con phụ thuộc vào việc `HashSet.addAll` tự gọi `add` — chi tiết không được hứa hẹn. Bản sửa: wrapper chứa một `Set` và forward (decorator).
 
-### Kế thừa để tái dùng code tạo cây lớp nổ tung
+### Kế thừa để tái dùng code làm số lớp con bùng nổ
 "Thêm câu lệnh UPDATE bằng cách cho `UpdateBuilder extends SelectBuilder`" là kế thừa vì muốn dùng lại vài method, không phải vì UPDATE *là* SELECT. Hậu quả: `UpdateBuilder` lộ cả `orderBy()`, `limit()` vô nghĩa; mỗi chiều mới (dialect MySQL/Postgres × loại câu lệnh) nhân số lớp. Tách phần chung (render điều kiện `WHERE`, escape tên cột) thành component, mỗi builder chứa component đó.
 
 ### Composition thay Template Method

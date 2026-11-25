@@ -32,7 +32,7 @@ related: [jvm-runtime-memory-areas, virtual-memory-page-cache-linux, g1-vs-zgc-g
 1. Dùng `MaxRAMPercentage` 60–75% thay cho `-Xmx` cứng, để heap theo limit của container (JVM đã container-aware từ Java 10/8u191).
 2. Đặt `requests` = `limits` cho memory để tránh bị evict và hành vi khó đoán.
 3. Chạy load test, đo RSS ổn định bằng NMT và `container_memory_working_set_bytes`, chừa 10–20% headroom.
-4. Giới hạn những vùng không có trần mặc định: metaspace, direct memory, số thread.
+4. Giới hạn những vùng không có giới hạn mặc định: metaspace, direct memory, số thread.
 
 Nếu pod OOMKilled mà heap không đầy: nghi native leak (glibc malloc arena, đặt `MALLOC_ARENA_MAX=2`), thread tăng không giới hạn, hoặc direct buffer.
 

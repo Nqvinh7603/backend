@@ -320,7 +320,7 @@ Service có 20 pod, mỗi pod một consumer, group đọc topic 60 partition, a
 Consumer gọi API bên ngoài cho mỗi record: p50 120 ms, p99 1,5 s, timeout của API 5 s. `max.poll.interval.ms` mặc định. Chọn `max.poll.records` và giải thích vì sao không dùng p50.
 
 ::::deep[Lời giải Bài 2]
-Trường hợp xấu là cả batch gặp record chậm, nên tính theo **timeout** của API (5 s, trần thật của một record), không theo p50:
+Trường hợp xấu là cả batch gặp record chậm, nên tính theo **timeout** của API (5 s, thời gian tối đa thật sự của một record), không theo p50:
 
 - Theo timeout: 300 s / 5 s = 60 record; biên an toàn 2 lần → **30**.
 - Theo p99: 300 / 1,5 / 2 = 100. Nhưng khi API bên ngoài gặp sự cố, mọi record đều chạm timeout 5 s, và 100 × 5 s = 500 s > 300 s: vòng lặp xử lý lại bắt đầu đúng lúc hệ thống đang yếu nhất.

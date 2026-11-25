@@ -162,7 +162,7 @@ PERT (từ quản lý dự án những năm 1950) gộp thành **E = (O + 4M + P
 Cộng nhiều việc: E tổng là tổng các E; σ tổng là √(Σσ²) **nếu các việc độc lập**. Thực tế rủi ro hay dính nhau (cùng một tài liệu sai), nên con số này đánh giá thấp rủi ro. "E + 1σ" xấp xỉ mức 84% nếu tổng gần phân phối chuẩn: điểm khởi đầu, không phải sự thật.
 
 :::til[E lớn hơn M là bình thường]
-O = 1, M = 2, P = 6 cho E = (1 + 8 + 6) / 6 = 2,5 ngày: đuôi bi quan kéo trung bình lên. Báo M làm "con số dự kiến" là luôn báo thiếu.
+O = 1, M = 2, P = 6 cho E = (1 + 8 + 6) / 6 = 2,5 ngày: phía bi quan kéo trung bình lên. Báo M làm "con số dự kiến" là luôn báo thiếu.
 :::
 
 ## 4. Reference class: nhìn lịch sử thay vì nhìn vào trong

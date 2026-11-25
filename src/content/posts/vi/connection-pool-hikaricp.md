@@ -200,7 +200,7 @@ Chú ý kiểm tra sống: nếu connection đã "chết lặng" sau NAT, `isVal
 
 | Tham số (Spring: `spring.datasource.hikari.*`) | Mặc định 7.0.2 | Ý nghĩa và cách đặt |
 | --- | --- | --- |
-| `maximumPoolSize` | 10 | Trần số connection. Chọn theo mục 4 |
+| `maximumPoolSize` | 10 | Số connection tối đa. Chọn theo mục 4 |
 | `minimumIdle` | bằng `maximumPoolSize` | Nên giữ nguyên: pool cố định, không phải tạo connection lúc tải vọt lên |
 | `connectionTimeout` | 30 s (tối thiểu 250 ms) | Chờ mượn tối đa bao lâu. Đặt ngắn hơn timeout của request (ví dụ 1–3 s) để lỗi nhanh |
 | `idleTimeout` | 10 phút | Chỉ có tác dụng khi `minimumIdle < maximumPoolSize` |
@@ -233,14 +233,14 @@ Ba con số để chọn:
 
 1. **Điểm khởi đầu** (wiki "About Pool Sizing" của HikariCP, gốc từ PostgreSQL): `(số core của DB × 2) + số đĩa hiệu dụng`. DB 8 core, SSD: khoảng 17 connection **tổng**, không phải mỗi instance.
 2. **Little's Law** (số việc trong hệ thống = tốc độ đến × thời gian ở lại, xem [ước lượng back-of-the-envelope](/posts/uoc-luong-back-of-the-envelope)): 2.000 transaction/giây × 5 ms giữ = trung bình 10 connection bận.
-3. **Trần của DB**: số instance × `maximumPoolSize` + job, migration, admin < `max_connections`. 20 pod × 10 = 200 đã vượt mặc định 100 của PostgreSQL.
+3. **Giới hạn của DB**: số instance × `maximumPoolSize` + job, migration, admin < `max_connections`. 20 pod × 10 = 200 đã vượt mặc định 100 của PostgreSQL.
 
-Thí nghiệm khớp Little's Law: pool 10, 200 task mỗi task giữ connection khoảng 55 ms. Trần 10 / 0,055 s ≈ 180 task/giây, nên 200 task cần khoảng 1,1 giây; đo được 1.112–1.167 ms.
+Thí nghiệm khớp Little's Law: pool 10, 200 task mỗi task giữ connection khoảng 55 ms. Tối đa 10 / 0,055 s ≈ 180 task/giây, nên 200 task cần khoảng 1,1 giây; đo được 1.112–1.167 ms.
 
 :::tradeoff[Pool to hay pool nhỏ]{level=senior}
 Pool to giảm chờ ở ứng dụng khi DB còn rảnh; khi DB đã bão hoà, thêm connection chỉ tăng tranh chấp CPU, lock, bộ nhớ: mọi query cùng chậm. Pool nhỏ giữ DB ở vùng hiệu quả và đẩy hàng đợi về ứng dụng, nơi `connectionTimeout` cắt được và metric `pending` thấy được.
 
-Bắt đầu nhỏ, tải thử, chỉ tăng khi `pending` cao **và** DB còn dư CPU. Bị trần `max_connections` vì quá nhiều instance thì dùng PgBouncer.
+Bắt đầu nhỏ, tải thử, chỉ tăng khi `pending` cao **và** DB còn dư CPU. Chạm giới hạn `max_connections` vì quá nhiều instance thì dùng PgBouncer.
 :::
 
 ## 5. PgBouncer transaction pooling và các bẫy
@@ -295,7 +295,7 @@ Spring Boot bật `spring.jpa.open-in-view=true` mặc định (và log cảnh b
 
 ## 7. Virtual thread và pool
 
-**Ý chính:** virtual thread làm thread gần như miễn phí, nên trần không còn là 200 thread Tomcat mà là số connection. Pool thành chốt chặn (back-pressure) chính, và `connectionTimeout` quyết định quá tải thành chờ hay thành lỗi.
+**Ý chính:** virtual thread làm thread gần như miễn phí, nên giới hạn không còn là 200 thread Tomcat mà là số connection. Pool thành chốt chặn (back-pressure) chính, và `connectionTimeout` quyết định quá tải thành chờ hay thành lỗi.
 
 - Đừng tăng `maximumPoolSize` theo số virtual thread; số connection vẫn tính theo Little's Law.
 - `connectionTimeout` ngắn biến quá tải thành lỗi nhanh (bảng trên: 102 lỗi sau khoảng 500 ms) thay vì hàng nghìn request treo 30 giây.
@@ -305,7 +305,7 @@ Thread pool, virtual thread và `Semaphore` chi tiết ở [ExecutorService và 
 
 ## 8. Pool của HTTP client và thread pool
 
-**Ý chính:** HTTP client cũng có pool với giới hạn mặc định riêng, thường nhỏ hơn bạn nghĩ. Gọi nhiều tới một host thì giới hạn **theo route** (theo host) mới là trần.
+**Ý chính:** HTTP client cũng có pool với giới hạn mặc định riêng, thường nhỏ hơn bạn nghĩ. Gọi nhiều tới một host thì giới hạn **theo route** (theo host) mới là giới hạn thật.
 
 | Client (phiên bản đã kiểm) | Mặc định | Ghi chú |
 | --- | --- | --- |
@@ -322,7 +322,7 @@ Tomcat 200 thread với Hikari 10 connection: DB chậm thì tới 190 thread đ
 | Metric | Ý nghĩa | Cảnh báo khi |
 | --- | --- | --- |
 | `hikaricp.connections.pending` | Số thread đang chờ connection | Lớn hơn 0 kéo dài vài phút |
-| `hikaricp.connections.active` / `.idle` / `.max` | Đang mượn, đang rảnh, trần | `active` dính sát `max` |
+| `hikaricp.connections.active` / `.idle` / `.max` | Đang mượn, đang rảnh, tối đa | `active` dính sát `max` |
 | `hikaricp.connections.acquire` | Thời gian chờ để mượn | p99 tăng: pool hoặc DB nghẽn |
 | `hikaricp.connections.usage` | Thời gian giữ connection | p99 tăng: transaction dài, gọi ngoài trong transaction |
 | `hikaricp.connections.timeout` | Số lần mượn thất bại | Bất kỳ giá trị nào lớn hơn 0 |
@@ -415,14 +415,14 @@ Service chạy 6 instance, autoscale tối đa 12. PostgreSQL 8 core, SSD, `max_
 
 ::::deep[Lời giải bài 2]
 1. **Little's Law, trung bình**: 3.000 × 0,008 = **24 connection bận** trên toàn hệ thống.
-2. **Lúc chậm**: nếu nhiều transaction cùng chạm p99, 3.000 × 0,03 = 90. Đây là trần khi DB đã chậm; cấp đủ 90 connection chỉ làm DB chậm thêm.
+2. **Lúc chậm**: nếu nhiều transaction cùng chạm p99, 3.000 × 0,03 = 90. Đây là mức tối đa khi DB đã chậm; cấp đủ 90 connection chỉ làm DB chậm thêm.
 3. **Công thức**: 8 × 2 + 1 = **17** connection làm việc hiệu quả cùng lúc. 24 đã vượt một chút: DB gần bão hoà lúc cao điểm, nên giảm thời gian giữ (8 ms khá dài cho OLTP) trước khi nghĩ tới pool to hơn.
 4. **Chia cho instance**: lúc 12 instance (trường hợp xấu nhất về số connection), 24 / 12 = 2 bận mỗi instance; lúc 6 instance là 4. Chọn **`maximumPoolSize = 6`**: đủ cho 4 bận trung bình cộng biên độ khi 6 instance, và khi 12 instance là 72 connection.
-5. **Kiểm tra trần**: 12 × 6 + 10 (batch) + 10 (admin) = 92 < 200. Còn dư để deploy kiểu rolling (instance cũ và mới cùng sống) mà không chạm `max_connections`.
+5. **Kiểm tra giới hạn**: 12 × 6 + 10 (batch) + 10 (admin) = 92 < 200. Còn dư để deploy kiểu rolling (instance cũ và mới cùng sống) mà không chạm `max_connections`.
 6. **`connectionTimeout`**: API cam kết p99 ≤ 1 giây thì đặt khoảng 500 ms–1 s: hết connection là lỗi nhanh, trả 503 để client retry, thay vì giữ thread 30 giây.
 7. **Theo dõi**: `pending` và `usage` p99 khi tải thử. `pending` cao mà CPU DB còn rảnh thì tăng lên 8; CPU DB đã cao thì không tăng mà tối ưu query.
 
-Nếu sau này cần 50 instance, 50 × 6 = 300 vượt trần: đặt PgBouncer transaction mode trước PostgreSQL thay vì hạ pool xuống 2–3.
+Nếu sau này cần 50 instance, 50 × 6 = 300 vượt giới hạn: đặt PgBouncer transaction mode trước PostgreSQL thay vì hạ pool xuống 2–3.
 ::::
 
 ## Ghi nhớ

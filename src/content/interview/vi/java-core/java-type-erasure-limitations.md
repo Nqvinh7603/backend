@@ -35,7 +35,7 @@ class Repo<T> {
 Khi `class Node implements Comparable<Node>` có `compareTo(Node)`, sau erasure interface chỉ còn `compareTo(Object)`. Compiler sinh thêm một method synthetic `compareTo(Object)` gọi sang `compareTo((Node) o)` để giữ đa hình. Bridge method lộ ra trong stack trace và trong reflection (`Method.isBridge()`).
 
 ### Raw type và heap pollution
-Raw type (`List` không tham số) tắt kiểm tra kiểu, chỉ còn cảnh báo unchecked. Trộn raw type với generic dễ gây heap pollution: một biến `List<String>` thực ra chứa `Integer`, và `ClassCastException` nổ ở chỗ đọc, xa chỗ gây lỗi. Chỉ dùng raw type ở class literal (`List.class`) và `instanceof`. Varargs generic (`T...`) tạo mảng `Object[]` nên cũng có nguy cơ này; `@SafeVarargs` chỉ đánh dấu khi method không ghi vào và không để lộ mảng varargs.
+Raw type (`List` không tham số) tắt kiểm tra kiểu, chỉ còn cảnh báo unchecked. Trộn raw type với generic dễ gây heap pollution: một biến `List<String>` thực ra chứa `Integer`, và `ClassCastException` xảy ra ở chỗ đọc, xa chỗ gây lỗi. Chỉ dùng raw type ở class literal (`List.class`) và `instanceof`. Varargs generic (`T...`) tạo mảng `Object[]` nên cũng có nguy cơ này; `@SafeVarargs` chỉ đánh dấu khi method không ghi vào và không để lộ mảng varargs.
 
 ## Mẹo trả lời / Câu hỏi nối tiếp
 

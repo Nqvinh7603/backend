@@ -54,7 +54,7 @@ mindmap
 | POST, PATCH | Không | POST không, PATCH không đảm bảo |
 
 ### Vì sao idempotent quan trọng
-Client, proxy, thư viện HTTP và service mesh **tự retry** khi timeout. Retry mù một POST chuyển tiền là tạo giao dịch thứ hai.
+Client, proxy, thư viện HTTP và service mesh **tự retry** khi timeout. Retry một POST chuyển tiền mà không có idempotency key là tạo giao dịch thứ hai.
 
 - DELETE lần hai trả 404 vẫn idempotent
 - JSON Merge Patch idempotent, "tăng thêm 10" thì không
@@ -158,7 +158,7 @@ Hai sắc thái hay bị hỏi:
 - **PATCH không bị cấm idempotent**, chỉ không được đảm bảo: JSON Merge Patch `{"age": 34}` thì có, JSON Patch "tăng `balance` thêm 10" thì không.
 - **POST có thể được *làm cho* idempotent** bằng Idempotency-Key ([phần 2](/posts/rest-api-async-job-va-idempotency-key)): server tự đảm bảo, HTTP không.
 
-Vì sao quan trọng: client, proxy, thư viện HTTP và service mesh tự retry khi timeout. Retry mù một POST chuyển tiền là tạo giao dịch thứ hai.
+Vì sao quan trọng: client, proxy, thư viện HTTP và service mesh tự retry khi timeout. Retry một POST chuyển tiền mà không có idempotency key là tạo giao dịch thứ hai.
 
 ## 3. Quy ước URL và routing qua API gateway
 
@@ -200,7 +200,7 @@ API Gateway đứng trước User Service (team A) và Order Service (team B). S
 - `page` + `size`: `GET /users?page=0&size=20`, hợp trang quản trị có số trang.
 - `offset` + `limit`: `GET /events?offset=40&limit=20`, hay gặp với infinite scroll, log, sự kiện.
 
-Bug thật hay gặp: không **ghi rõ `page` bắt đầu từ 0 hay 1**. Spring Data mặc định 0, nhiều frontend mặc định 1; lệch nhau là trang đầu biến mất. Luôn giới hạn `size` tối đa (ví dụ 100) và trả `400` thay vì âm thầm cắt. Trong Spring Boot, `spring.data.web.pageable.one-indexed-parameters=true` cho `?page=1` là trang đầu, còn `max-page-size` thì âm thầm cắt `size` về mức trần, không trả 400 ([bài DTO, response và validation](/posts/dto-response-va-validation-rest-spring)).
+Bug thật hay gặp: không **ghi rõ `page` bắt đầu từ 0 hay 1**. Spring Data mặc định 0, nhiều frontend mặc định 1; lệch nhau là trang đầu biến mất. Luôn giới hạn `size` tối đa (ví dụ 100) và trả `400` thay vì âm thầm cắt. Trong Spring Boot, `spring.data.web.pageable.one-indexed-parameters=true` cho `?page=1` là trang đầu, còn `max-page-size` thì âm thầm cắt `size` về mức tối đa, không trả 400 ([bài DTO, response và validation](/posts/dto-response-va-validation-rest-spring)).
 
 ### 4.2. Hai vấn đề của `OFFSET`
 
@@ -236,7 +236,7 @@ Trên bảng thử, câu này đọc đúng 10 dòng (`Index Cond: ROW(created_a
 
 1. **Khoá sắp xếp duy nhất và ổn định**: `created_at` có thể trùng, nên thêm `id` làm tie-breaker (cột phụ phá thế hoà). Tránh cột hay bị sửa (như `updated_at`): dòng sẽ nhảy qua lại giữa các trang.
 2. **Index khớp đúng thứ tự** `ORDER BY`.
-3. **Cursor mờ (opaque)**: trả chuỗi `next_cursor` thay vì `last_id` trần, để client không phụ thuộc cấu trúc bên trong và server đổi được khoá sort mà không breaking.
+3. **Cursor mờ (opaque)**: trả chuỗi `next_cursor` thay vì trả thẳng `last_id`, để client không phụ thuộc cấu trúc bên trong và server đổi được khoá sort mà không breaking.
 
 Response gợi ý: `{"data": [...], "meta": {"next_cursor": "MTc5MzUyNzIwMDAwMDo5ODE", "has_next": true}}`. Lấy `limit + 1` dòng để biết `has_next` mà không cần `COUNT(*)`. [Thiết kế news feed kiểu Threads](/posts/thiet-ke-news-feed-threads) dùng đúng cursor này (id bài cuối đã xem), vì bài mới chèn lên đầu làm OFFSET trả lặp bài.
 

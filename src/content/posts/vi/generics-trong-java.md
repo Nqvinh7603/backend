@@ -11,7 +11,7 @@ tags: [generics, generic-method, bounded-type, invariance, type-inference, diamo
 
 > Cụm bài **Generics trong Java**: **1. Generic class, method, bounded type** · [2. Wildcard và PECS](/posts/generics-wildcard-va-pecs) · [3. Type erasure và type token](/posts/generics-type-erasure)
 
-Trước Java 5, collection chỉ chứa `Object`: nhét nhầm kiểu vẫn compile, rồi nổ `ClassCastException` lúc chạy ở một chỗ xa chỗ gây lỗi. **Generics** đưa kiểu vào chữ ký class và method để compiler bắt lỗi đó lúc biên dịch. Đọc xong, bạn viết được generic class, generic method, bounded type và giải thích được vì sao `List<Integer>` không phải `List<Number>`.
+Trước Java 5, collection chỉ chứa `Object`: nhét nhầm kiểu vẫn compile, rồi ném `ClassCastException` lúc chạy ở một chỗ xa chỗ gây lỗi. **Generics** đưa kiểu vào chữ ký class và method để compiler bắt lỗi đó lúc biên dịch. Đọc xong, bạn viết được generic class, generic method, bounded type và giải thích được vì sao `List<Integer>` không phải `List<Number>`.
 
 Chỉ cần biết [OOP](/posts/lap-trinh-huong-doi-tuong) và [Collections](/posts/java-collections-list-set-map) cơ bản. [Phần 2](/posts/generics-wildcard-va-pecs) là wildcard và quy tắc PECS, [phần 3](/posts/generics-type-erasure) là type erasure và cách Jackson lấy lại kiểu lúc runtime.
 
@@ -20,7 +20,7 @@ Chỉ cần biết [OOP](/posts/lap-trinh-huong-doi-tuong) và [Collections](/po
 - Generic class: `class Box<T>`, kiểu gắn với từng object. Generic method: `<T>` đặt trước kiểu trả về, kiểu gắn với một lần gọi.
 - Static method không thấy type parameter của class, nên phải tự là generic method.
 - Bound `<T extends X>` cho phép gọi method của `X`. Luôn dùng `extends`, kể cả với interface; nhiều bound nối bằng `&`, class đứng đầu.
-- Generics **invariant**: `List<Integer>` không phải `List<Number>`. Mảng **covariant**: `Integer[]` là `Number[]`, ghi sai kiểu nổ `ArrayStoreException` lúc chạy.
+- Generics **invariant**: `List<Integer>` không phải `List<Number>`. Mảng **covariant**: `Integer[]` là `Number[]`, ghi sai kiểu sẽ ném `ArrayStoreException` lúc chạy.
 - Bẫy số 1: `var list = new ArrayList<>();` ra `ArrayList<Object>`, add gì cũng compile.
 
 **Hình dung:** type parameter giống ô trống trên một mẫu đơn; điền `String` vào thì cả mẫu đơn chỉ nhận chuỗi, và người kiểm tra (compiler) soát ngay lúc bạn điền.
@@ -291,7 +291,7 @@ Sửa bằng `<T extends Comparable<? super T>>`: `T` chỉ cần so sánh đư�
 List<Integer> ints = new ArrayList<>(List.of(1, 2));
 // List<Number> nums = ints;    // lỗi compile: incompatible types
 nums.add(3.14);                 // giả sử dòng trên được phép: Double là Number, hợp lệ
-Integer x = ints.get(2);        // nhưng ints và nums là cùng một list -> nổ
+Integer x = ints.get(2);        // nhưng ints và nums là cùng một list -> ClassCastException
 ```
 
 `List<A>` và `List<B>` không có quan hệ cha con, bất kể `A` và `B` ra sao. Muốn có quan hệ thì dùng wildcard, chủ đề của [phần 2](/posts/generics-wildcard-va-pecs).

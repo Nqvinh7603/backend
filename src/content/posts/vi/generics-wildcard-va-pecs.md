@@ -116,7 +116,7 @@ alert: A insufficient funds
 ```
 
 ### Thử phá
-Viết `legacyImport(List rows)` (raw type) gọi `rows.add("A;500")`, truyền `List<Credit>` vào. Compiler chỉ cảnh báo `unchecked call to add(E)`, list có 2 phần tử, và lỗi nổ ở chỗ khác: `ClassCastException: class java.lang.String cannot be cast to class miniwallet.core.generics.Entry` tại `Ledger.java:13`.
+Viết `legacyImport(List rows)` (raw type) gọi `rows.add("A;500")`, truyền `List<Credit>` vào. Compiler chỉ cảnh báo `unchecked call to add(E)`, list có 2 phần tử, và lỗi xuất hiện ở chỗ khác: `ClassCastException: class java.lang.String cannot be cast to class miniwallet.core.generics.Entry` tại `Ledger.java:13`.
 
 ### Agent hỏi lại bạn
 - Vì sao `List<Credit>` không phải `List<Entry>`, còn `Credit[]` lại là `Entry[]`?
@@ -298,7 +298,7 @@ Muốn sao chép sang list mới thì dùng `new ArrayList<>(src)` hoặc `dest.
 :::til[Một lời gọi `List.of(...)` có thể khớp `List<Number>` dù biến `List<Integer>` thì không]{level=mid}
 Với `static double total(List<Number> l)`, lời gọi `total(List.of(1, 2))` compile được. Lý do là target typing của Java 8+ (compiler suy kiểu từ chỗ giá trị được dùng): `List.of` phải trả `List<Number>` để khớp tham số.
 
-Nhưng `List<Integer> x = List.of(1, 2); total(x);` thì lỗi, vì `x` đã có kiểu cố định và generics là invariant. Đừng để ví dụ đầu đánh lừa rằng chữ ký `List<Number>` đủ linh hoạt; với API thật vẫn nên viết `List<? extends Number>`.
+Nhưng `List<Integer> x = List.of(1, 2); total(x);` thì lỗi, vì `x` đã có kiểu cố định và generics là invariant. Đừng để ví dụ đầu khiến bạn nghĩ rằng chữ ký `List<Number>` đủ linh hoạt; với API thật vẫn nên viết `List<? extends Number>`.
 :::
 ::::
 

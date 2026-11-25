@@ -33,7 +33,7 @@ Spring Security hỗ trợ `OidcClientInitiatedLogoutSuccessHandler` và `oidcLo
 
 ### Google rồi GitHub cùng email: có gộp?
 
-Không gộp tự động. Định danh là cặp `(iss, sub)`; email chỉ là thuộc tính có thể đổi, có thể chưa xác minh. Gộp mù → kẻ tấn công tạo tài khoản ở provider lỏng với email nạn nhân và chiếm tài khoản. Chỉ cân nhắc khi `email_verified = true` và provider đáng tin cho domain đó (GitHub không trả `email_verified` trong userinfo; phải gọi API email). An toàn nhất: liên kết chủ động khi user đã đăng nhập, hoặc xác nhận bằng phương thức cũ; audit và cho gỡ liên kết.
+Không gộp tự động. Định danh là cặp `(iss, sub)`; email chỉ là thuộc tính có thể đổi, có thể chưa xác minh. Gộp chỉ theo email → kẻ tấn công tạo tài khoản ở provider lỏng với email nạn nhân và chiếm tài khoản. Chỉ cân nhắc khi `email_verified = true` và provider đáng tin cho domain đó (GitHub không trả `email_verified` trong userinfo; phải gọi API email). An toàn nhất: liên kết chủ động khi user đã đăng nhập, hoặc xác nhận bằng phương thức cũ; audit và cho gỡ liên kết.
 
 ## Mẹo trả lời / Câu hỏi nối tiếp
 

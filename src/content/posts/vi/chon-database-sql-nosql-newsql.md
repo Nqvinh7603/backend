@@ -11,10 +11,10 @@ tags: [database-selection, nosql, newsql, columnar, time-series, contention]
 
 > Cụm bài **Dữ liệu trong system design**: **1. Chọn database** · [2. Sharding: shard key và resharding](/posts/sharding-chon-shard-key-va-resharding)
 
-Trong vòng system design, câu "dùng database gì" thường bị trả lời bằng tên sản phẩm yêu thích. Bài này đưa ra một quy trình: ước lượng tải, biết trần của một node quan hệ, rồi chọn họ database theo hình dạng dữ liệu, truy vấn và mức tranh chấp. Phần index, partition một node đã có ở [JOIN và partition](/posts/join-algorithm-va-partition).
+Trong vòng system design, câu "dùng database gì" thường bị trả lời bằng tên sản phẩm yêu thích. Bài này đưa ra một quy trình: ước lượng tải, biết giới hạn của một node quan hệ, rồi chọn họ database theo hình dạng dữ liệu, truy vấn và mức tranh chấp. Phần index, partition một node đã có ở [JOIN và partition](/posts/join-algorithm-va-partition).
 
 :::summary
-- Trần node quan hệ tầm trung: ~20K QPS đọc, ~1.000 TPS ghi, ~200 TPS khi tranh một dòng; khi đó đổi database không cứu được.
+- Giới hạn của một node quan hệ tầm trung: ~20K QPS đọc, ~1.000 TPS ghi, ~200 TPS khi tranh một dòng; khi đó đổi database không cứu được.
 - Bảng to: leo thang từ query, index, archive, cache, replica rồi mới partition, shard, đổi database.
 - RDBMS khó scale ngang vì: consistency mạnh, join trong một máy, ghi B+tree là random I/O, không tự shard.
 - NoSQL đổi consistency và truy vấn linh hoạt lấy khả năng ghi và scale: key-value, document, wide-column, graph, time-series.
@@ -24,10 +24,10 @@ Trong vòng system design, câu "dùng database gì" thường bị trả lời 
 :::
 
 ::::sheet
-### Trần của một node quan hệ
-Biết một node PostgreSQL/MySQL chịu bao nhiêu trước khi nói tới NoSQL. **Tranh chấp** (nhiều transaction cùng khoá một dòng) kéo trần xuống mạnh.
+### Giới hạn của một node quan hệ
+Biết một node PostgreSQL/MySQL chịu bao nhiêu trước khi nói tới NoSQL. **Tranh chấp** (nhiều transaction cùng khoá một dòng) kéo giới hạn này xuống mạnh.
 
-| Tải (máy tầm trung) | Trần thô |
+| Tải (máy tầm trung) | Mức tối đa (ước lượng) |
 | --- | --- |
 | Đọc đơn giản theo khoá | ~20.000 QPS |
 | Ghi, ít tranh chấp | ~1.000 TPS |
@@ -73,7 +73,7 @@ Tranh chấp cao là giới hạn của bài toán, không của database. **Sha
 | Flash sale | Redis Lua, queue, chia bucket |
 
 ### Ghi nhớ
-- Tính peak TPS chia trần để ra số node.
+- Lấy peak TPS chia cho mức tối đa của một node để ra số node.
 - Bảng to: query, index, archive, cache, replica rồi mới shard.
 - NewSQL: ACID xuyên shard, đổi lấy độ trễ đồng thuận.
 - NoSQL: thiết kế bảng theo truy vấn, chấp nhận eventual consistency.
@@ -82,14 +82,14 @@ Tranh chấp cao là giới hạn của bài toán, không của database. **Sha
 - Báo cáo doanh thu dùng gì? → Columnar như ClickHouse, insert theo lô.
 - Dòng tồn kho nóng, shard có giúp? → Không, chia tồn kho thành nhiều dòng.
 ### Lỗi thường gặp
-- Lấy số pgbench làm trần thật thay vì đo tải thật.
+- Lấy số pgbench làm giới hạn thật thay vì đo tải thật.
 - Chọn theo "nhiều QPS" mà quên mức tranh chấp.
 - Insert từng dòng vào ClickHouse: lỗi *too many parts*.
 ::::
 
-## 1. Trần của một database quan hệ
+## 1. Giới hạn của một database quan hệ
 
-**Ý chính:** trước khi nói tới NoSQL hay sharding, hãy biết một node PostgreSQL/MySQL chịu được bao nhiêu. Phần lớn hệ thống không vượt trần này.
+**Ý chính:** trước khi nói tới NoSQL hay sharding, hãy biết một node PostgreSQL/MySQL chịu được bao nhiêu. Phần lớn hệ thống không vượt giới hạn này.
 
 Con số để ước lượng (thô, phụ thuộc phần cứng và truy vấn):
 
@@ -100,9 +100,9 @@ Con số để ước lượng (thô, phụ thuộc phần cứng và truy vấn
 
 Ở đây **TPS** là transaction nghiệp vụ nhiều câu lệnh kiểu TPC-C (đơn hàng, thanh toán), không phải một câu `INSERT`. **Contention** (tranh chấp) là nhiều transaction cùng cần khoá một dòng, ví dụ cùng trừ tồn kho một sản phẩm hot.
 
-Cách dùng trong phỏng vấn: tính peak QPS/TPS từ yêu cầu, chia cho trần, ra số node hoặc biết ngay "một node đủ". Ví dụ 50 triệu đơn/ngày ≈ 580 đơn/s trung bình, peak ×5 ≈ 2.900 TPS: vượt một node, cần chia ghi.
+Cách dùng trong phỏng vấn: tính peak QPS/TPS từ yêu cầu, chia cho mức tối đa của một node, ra số node hoặc biết ngay "một node đủ". Ví dụ 50 triệu đơn/ngày ≈ 580 đơn/s trung bình, peak ×5 ≈ 2.900 TPS: vượt một node, cần chia ghi.
 
-:::pitfall[Lấy số benchmark làm trần thật]{level=mid}
+:::pitfall[Lấy số benchmark làm giới hạn thật]{level=mid}
 pgbench hay sysbench trên câu lệnh đơn giản cho ra hàng chục nghìn TPS, nhưng transaction thật có 5–10 câu, index phụ, trigger và tranh chấp. Dùng con số thô ở trên để ước lượng, rồi đo bằng tải thật (k6, Gatling) trước khi kết luận cần scale.
 :::
 
@@ -234,7 +234,7 @@ Mọi request flash sale đều cập nhật dòng `product_id = 42`. Shard theo
 
 ## Ghi nhớ
 
-- Nói được trần thô của một node quan hệ (QPS, TPS ít/nhiều tranh chấp) và dùng nó để ước lượng số node.
+- Nói được giới hạn ước lượng của một node quan hệ (QPS, TPS ít/nhiều tranh chấp) và dùng nó để ước lượng số node.
 - Giải thích được bốn lý do RDBMS khó scale ngang và LSM-tree giúp NoSQL ghi nhanh thế nào.
 - Chọn được họ database cho: tin nhắn chat, catalog sản phẩm, báo cáo doanh thu, metric thiết bị, tìm kiếm sản phẩm.
 - Giải thích được vì sao columnar nhanh cho OLAP mà chậm cho update.

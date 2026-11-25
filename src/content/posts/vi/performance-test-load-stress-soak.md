@@ -92,7 +92,7 @@ Công cụ chờ response **không gửi** trong lúc server đứng hình, nên
 | Smoke | Script và hệ thống có chạy không? | Rất nhỏ, 1–2 phút | Script sai, môi trường hỏng |
 | Load | Tải dự kiến có đạt SLO không? | Tăng dần tới peak, giữ 15–60 phút | Hồi quy hiệu năng, cấu hình sai |
 | Stress | Vượt tải thì hỏng thế nào, có hồi lại không? | Tăng quá peak tới khi lỗi | Cách hệ thống gãy, timeout, retry storm |
-| Spike | Tải nhảy vọt trong vài giây thì sao? | Từ thấp lên gấp 5–10 lần ngay | Autoscale chậm, pool lạnh, hàng đợi đầy |
+| Spike | Tải nhảy vọt trong vài giây thì sao? | Từ thấp lên gấp 5–10 lần ngay | Autoscale chậm, pool chưa warm-up, hàng đợi đầy |
 | Soak (endurance) | Chạy lâu có xuống cấp không? | Khoảng 70–80% peak, 4–24 giờ | Rò bộ nhớ, connection leak, log đầy đĩa |
 | Capacity (breakpoint) | Tối đa bao nhiêu mà vẫn đạt SLO? | Tăng từng bậc, mỗi bậc giữ vài phút | Điểm gãy, tài nguyên cạn trước tiên |
 
@@ -352,10 +352,10 @@ public class ProductSimulation extends Simulation {
 
 - **Môi trường:** cùng loại máy, CPU/memory limit, số pod và cấu hình pool như production (xem [JVM trong container](/posts/bo-nho-ao-page-cache-va-jvm)). Bên thứ ba (thanh toán, SMS) thay bằng stub có độ trễ giống thật.
 - **Dữ liệu:** database cỡ production, phân bố thật (vài khách hàng có rất nhiều đơn), id ngẫu nhiên từ feeder thay vì một id cố định.
-- **Warm-up:** JVM chạy chậm lúc đầu (thông dịch, rồi JIT C1, C2 biên dịch dần), cache và pool còn lạnh. Bỏ vài phút đầu khỏi kết quả, nhưng đo riêng cold start: đó là lúc pod mới nhận traffic khi [deploy](/posts/chien-luoc-deploy-rolling-blue-green-canary) hay autoscale.
+- **Warm-up:** JVM chạy chậm lúc đầu (thông dịch, rồi JIT C1, C2 biên dịch dần), cache và pool chưa warm-up. Bỏ vài phút đầu khỏi kết quả, nhưng đo riêng cold start: đó là lúc pod mới nhận traffic khi [deploy](/posts/chien-luoc-deploy-rolling-blue-green-canary) hay autoscale.
 
 :::pitfall[Bộ tạo tải là bottleneck chứ không phải server]{level=mid}
-Máy tạo tải hết CPU hay cổng mạng sẽ tự giới hạn throughput và cộng latency của chính nó. Dấu hiệu: server còn rảnh, throughput không tăng, k6 báo `dropped_iterations`. Chạy nó ở máy riêng, theo dõi CPU của nó, chia nhiều máy, và thử với một endpoint rỗng để biết trần của công cụ.
+Máy tạo tải hết CPU hay cổng mạng sẽ tự giới hạn throughput và cộng latency của chính nó. Dấu hiệu: server còn rảnh, throughput không tăng, k6 báo `dropped_iterations`. Chạy nó ở máy riêng, theo dõi CPU của nó, chia nhiều máy, và thử với một endpoint rỗng để biết công cụ tự nó đẩy được tối đa bao nhiêu.
 :::
 
 ## 8. Tìm bottleneck
@@ -433,7 +433,7 @@ Công cụ chạy closed model: 50 user ảo, think time 1 s. Bình thường re
 
 ### Bài 2: Tự viết bộ tạo tải không bị coordinated omission
 
-Viết một bộ tạo tải bằng Java 21 gửi đúng 200 req/s và ghi latency đúng ngay cả khi server đứng hình. Chạy với một server giả lập stall và so với cách đo ngây thơ.
+Viết một bộ tạo tải bằng Java 21 gửi đúng 200 req/s và ghi latency đúng ngay cả khi server đứng hình. Chạy với một server giả lập stall và so với cách đo đơn giản.
 
 ::::deep[Lời giải Bài 2]
 Lời giải chính là `LoadGen` ở phần 4. Ba ý quan trọng:
@@ -442,7 +442,7 @@ Lời giải chính là `LoadGen` ở phần 4. Ba ý quan trọng:
 2. Latency = thời điểm nhận response − thời điểm dự kiến (không phải thời điểm gửi thật).
 3. Để gửi đúng lịch khi server chậm, mỗi request chạy trên một virtual thread riêng; số request đang bay lúc stall ≈ 200 req/s × 1 s = 200 (định luật Little), virtual thread chịu được dễ dàng.
 
-Kết quả đo đã có trong bảng phần 4: cách ngây thơ p99 = 2,63 ms, cách đúng p99 ≈ 957–975 ms. Bản production nên lưu latency vào HdrHistogram (có sẵn hàm `recordValueWithExpectedInterval` để sửa coordinated omission) thay vì danh sách `Long`.
+Kết quả đo đã có trong bảng phần 4: cách đo đơn giản p99 = 2,63 ms, cách đúng p99 ≈ 957–975 ms. Bản production nên lưu latency vào HdrHistogram (có sẵn hàm `recordValueWithExpectedInterval` để sửa coordinated omission) thay vì danh sách `Long`.
 ::::
 
 ## Ghi nhớ

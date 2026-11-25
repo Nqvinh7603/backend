@@ -33,4 +33,4 @@ Cộng các ước lượng "khả năng cao nhất" ra con số quá lạc quan
 
 - Câu mẫu: "Mình chưa thể cho con số đáng tin với phần tích hợp ngân hàng. Cho mình hai ngày spike, sau đó mình báo lại khoảng hẹp hơn."
 - Ý ghi điểm: ước lượng là cam kết về mức độ không chắc chắn, và cần cập nhật khi biết thêm.
-- **Hiểu lầm thường gặp:** đệm thêm 30% cho an toàn. Đệm mù không nói được rủi ro nằm ở đâu; tách rủi ro ra rõ ràng tốt hơn.
+- **Hiểu lầm thường gặp:** đệm thêm 30% cho an toàn. Đệm cảm tính không nói được rủi ro nằm ở đâu; tách rủi ro ra rõ ràng tốt hơn.

@@ -303,7 +303,7 @@ ORDER BY u.username, ch.`order`;
 Nhờ đi qua mọi chương trước, học viên chưa học chương nào vẫn có dòng với số 0. Đặt `ucl.status = 'DONE'` ở `WHERE` thì các chương chưa xong bài nào biến mất khỏi kết quả.
 
 :::pitfall[`order` là từ khoá dành riêng nên cột tên order phải được quote]{level=junior}
-Bảng `chapter` và `lesson` có cột `order`, trùng từ khoá `ORDER BY`. Sau dấu chấm (`ch.order`) MySQL vẫn hiểu là tên cột, nhưng viết trần thì lỗi cú pháp: `CREATE TABLE ... (order INT)`, `INSERT INTO chapter(order, ...)`, `ORDER BY order` đều hỏng.
+Bảng `chapter` và `lesson` có cột `order`, trùng từ khoá `ORDER BY`. Sau dấu chấm (`ch.order`) MySQL vẫn hiểu là tên cột, nhưng viết `order` không có tiền tố thì lỗi cú pháp: `CREATE TABLE ... (order INT)`, `INSERT INTO chapter(order, ...)`, `ORDER BY order` đều hỏng.
 
 Phải quote: MySQL `` `order` ``, PostgreSQL `"order"`. ORM sinh SQL không quote cũng vỡ (với JPA phải khai báo tên cột có quote hoặc bật quote toàn cục). Đặt tên `position` hoặc `sort_order` ngay từ đầu thì tránh được cả loạt rắc rối này.
 :::

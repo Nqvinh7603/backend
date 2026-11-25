@@ -37,7 +37,7 @@ CREATE POLICY tenant_isolation ON invoice
 
 ### Schema/DB mỗi tenant
 
-Catalog phình khi hàng nghìn schema; migration phải chạy N lần và theo dõi tenant nào lỗi; pool connection theo tenant dễ nổ số connection. Hợp với khách enterprise cần data residency, khoá mã hoá riêng, hoặc SLA riêng.
+Catalog phình khi hàng nghìn schema; migration phải chạy N lần và theo dõi tenant nào lỗi; pool connection theo tenant dễ làm số connection tăng vọt. Hợp với khách enterprise cần data residency, khoá mã hoá riêng, hoặc SLA riêng.
 
 ## Mẹo trả lời / Câu hỏi nối tiếp
 

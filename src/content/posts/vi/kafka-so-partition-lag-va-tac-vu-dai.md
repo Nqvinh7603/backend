@@ -19,7 +19,7 @@ Biết Kafka chạy thế nào chưa đủ; phỏng vấn senior hỏi bạn là
 - Message lớn: đừng nâng giới hạn 1 MB lên 10 MB; đưa file lên object storage và gửi URL (claim check).
 - Lag là KPI số một của consumer. Đo và tìm nguyên nhân trước, scale consumer sau (và scale bị chặn bởi số partition).
 - Tác vụ chạy lâu: async thì mất at-least-once, chỉnh liveness thì mong manh, pipeline nhiều stage là cách bền nhất.
-- Bẫy số 1: một record lỗi (poison pill) retry vô hạn làm kẹt cả partition. Cần retry có trần rồi đẩy sang dead letter topic.
+- Bẫy số 1: một record lỗi (poison pill) retry vô hạn làm kẹt cả partition. Cần giới hạn số lần retry rồi đẩy sang dead letter topic.
 
 **Hình dung:** partition là số làn của đường cao tốc. Làn ít thì kẹt, làn nhiều thì tốn đường; xe quá khổ (message lớn) nên đi đường khác, và một xe chết máy (poison pill) phải được kéo ra lề.
 :::
@@ -75,7 +75,7 @@ Không gọi `poll()` trong **`max.poll.interval.ms`** (mặc định 5 phút) l
 | Pipeline nhiều stage | At-least-once, theo dõi từng stage | Nhiều topic hơn |
 
 ### Poison pill và DLT
-Một record luôn lỗi mà retry mãi sẽ **kẹt cả partition**. Retry có trần và backoff, rồi đẩy sang **dead letter topic**.
+Một record luôn lỗi mà retry mãi sẽ **kẹt cả partition**. Giới hạn số lần retry, có backoff, rồi đẩy sang **dead letter topic**.
 
 ```java
 var dlt = new DeadLetterPublishingRecoverer(tpl);
@@ -123,7 +123,7 @@ Ví dụ: topic sự kiện thanh toán, đỉnh 5.000 msg/s, mỗi message 500 
 :::tradeoff[Cấp dư partition từ đầu hay cấp vừa đủ]{level=senior}
 **Cấp dư**: tránh phải tăng partition sau này (tức tránh xáo key), consumer có chỗ scale. Giá: mỗi partition tốn file handle, bộ nhớ ở broker và client, rebalance và bầu leader chậm hơn, end-to-end latency tăng nhẹ khi `acks=all`.
 
-**Cấp vừa đủ**: rẻ hơn, nhưng lần tăng đầu tiên sẽ xáo key. Theo hướng dẫn của Confluent: tối đa khoảng 4.000 partition mỗi broker và 200.000 mỗi cluster (con số thời ZooKeeper; KRaft nâng trần cluster). Mình chọn dư khoảng 2 lần mức đỉnh dự kiến cho topic cần thứ tự theo key, và vừa đủ cho topic không key.
+**Cấp vừa đủ**: rẻ hơn, nhưng lần tăng đầu tiên sẽ xáo key. Theo hướng dẫn của Confluent: tối đa khoảng 4.000 partition mỗi broker và 200.000 mỗi cluster (con số thời ZooKeeper; KRaft nâng giới hạn cluster). Mình chọn dư khoảng 2 lần mức đỉnh dự kiến cho topic cần thứ tự theo key, và vừa đủ cho topic không key.
 :::
 
 :::pitfall[Thêm partition không làm consumer nhanh hơn khi nút cổ chai là database]{level=mid}
@@ -152,7 +152,7 @@ Offset gắn với cặp (group, topic, partition), nên offset của topic cũ 
 
 Ví dụ: producer muốn gửi file báo cáo 20 MB cho consumer xử lý.
 
-- **Cách 1, nâng giới hạn**: `max.message.bytes` (topic), `message.max.bytes` (broker), cộng `max.request.size` ở producer và `max.partition.fetch.bytes`, `fetch.max.bytes` ở consumer. Đây thường bị coi là anti-pattern, với trần thực tế ~10 MB: record to làm chậm replication, giảm throughput, chiếm bộ nhớ consumer, và một record to chặn mọi record nhỏ phía sau trong cùng partition.
+- **Cách 1, nâng giới hạn**: `max.message.bytes` (topic), `message.max.bytes` (broker), cộng `max.request.size` ở producer và `max.partition.fetch.bytes`, `fetch.max.bytes` ở consumer. Đây thường bị coi là anti-pattern, với giới hạn thực tế ~10 MB: record to làm chậm replication, giảm throughput, chiếm bộ nhớ consumer, và một record to chặn mọi record nhỏ phía sau trong cùng partition.
 - **Cách 2, claim check**: producer tải file lên S3 (hoặc MinIO, GCS), gửi message chứa URL, kích thước, checksum. Consumer đọc message rồi tải file về xử lý. Đơn giản và nhanh; giá là thêm một hệ thống lưu trữ.
 
 ::::deep[Chi tiết claim check: thứ tự ghi, dọn rác, bảo mật]
@@ -262,7 +262,7 @@ Với client thuần (không Spring), record không deserialize được làm `p
 
 | Kiểu retry | Cách làm | Thứ tự theo key | Khi nào dùng |
 | --- | --- | --- | --- |
-| Blocking | retry tại chỗ, backoff có trần, rồi DLT | giữ | cần thứ tự (sự kiện số dư) |
+| Blocking | retry tại chỗ, backoff có giới hạn, rồi DLT | giữ | cần thứ tự (sự kiện số dư) |
 | Non-blocking | chuyển record sang `orders-retry-1m`, `orders-retry-10m`, rồi `orders-dlt` | mất | độc lập giữa các record (gửi email) |
 
 ::::deep[Spring Kafka: DefaultErrorHandler, @RetryableTopic và lỗi deserialize]
@@ -330,7 +330,7 @@ Chỉ khi cả bốn đều sạch mới tính tăng consumer. Đồng thời ki
 - Kể được các bước giảm partition bằng topic mới và chỗ consumer có thể đọc trùng.
 - Giải thích được vì sao claim check tốt hơn nâng `max.message.bytes`.
 - Biết đo lag theo số và theo thời gian, và thứ tự tìm nguyên nhân trước khi scale.
-- So sánh được ba cách xử lý tác vụ dài, và biết poison pill cần retry có trần rồi DLT.
+- So sánh được ba cách xử lý tác vụ dài, và biết poison pill cần giới hạn số lần retry rồi đẩy sang DLT.
 
 ## Từ vựng tiếng Anh
 

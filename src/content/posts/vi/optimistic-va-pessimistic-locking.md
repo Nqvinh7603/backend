@@ -296,7 +296,7 @@ Phân tích từng dòng:
 - **Bộ đếm một dòng (số ghế còn):** conditional `UPDATE ... WHERE available_seats > 0` là mặc định: đúng, nhanh nhất, không retry. Dùng pessimistic `FOR UPDATE` khi cần đọc nhiều thứ rồi mới quyết định trong cùng transaction.
 - **Optimistic version:** cho thao tác ít tranh chấp (sửa thông tin hành khách, đổi ghế trong booking của mình), hoặc khi phải giữ "phiên bản" qua nhiều request HTTP. Trên dòng nóng nó sinh retry storm và từ chối oan.
 - **Distributed lock:** khi đoạn cần độc quyền vượt ra ngoài database. Luôn kèm fencing token (version) ở nơi ghi cuối, vì lock có TTL thì sẽ có lúc hết hạn giữa chừng.
-- Khi một chuyến chịu tải vượt trần của một dòng nóng, đổi mô hình (mỗi ghế một dòng, giữ chỗ trước trên Redis, hàng đợi ảo) chứ không đổi kiểu lock. Bài [đặt vé máy bay: giữ ghế khi nhiều người cùng đặt](/posts/dat-ve-may-bay-giu-ghe-dong-thoi) đi sâu phần này.
+- Khi một chuyến chịu tải vượt sức của một dòng nóng, đổi mô hình (mỗi ghế một dòng, giữ chỗ trước trên Redis, hàng đợi ảo) chứ không đổi kiểu lock. Bài [đặt vé máy bay: giữ ghế khi nhiều người cùng đặt](/posts/dat-ve-may-bay-giu-ghe-dong-thoi) đi sâu phần này.
 :::
 
 Cùng conditional update ấy chống bán quá tồn kho trong [bài giỏ hàng và đặt hàng](/posts/gio-hang-va-dat-hang-spring): `UPDATE ... WHERE stock >= :qty` chạy trong cùng transaction tạo đơn, hết hàng thì rollback cả đơn.

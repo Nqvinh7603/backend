@@ -55,10 +55,10 @@ Viết **hệ thức truy hồi** T(n): thời gian tính theo chính nó với 
 | --- | --- | --- |
 | T(n/2) + O(1) | lũy thừa nhanh | O(log n) |
 | 2T(n/2) + O(n) | merge sort | O(n log n) |
-| T(n−1) + T(n−2) | Fibonacci ngây thơ | O(1,618ⁿ) |
+| T(n−1) + T(n−2) | Fibonacci đệ quy thuần | O(1,618ⁿ) |
 
 ### Memoization: nhớ bài toán con
-Bài toán con lặp lại thì lưu kết quả, mũ sụp xuống tuyến tính: `fib(30)` ngây thơ tốn 2,7 triệu lời gọi.
+Bài toán con lặp lại thì lưu kết quả, mũ sụp xuống tuyến tính: `fib(30)` đệ quy thuần tốn 2,7 triệu lời gọi.
 
 ```java
 static long fibIter(int n) {
@@ -152,7 +152,7 @@ Hai thuật toán khác nhau vì số nguyên thuỷ bằng nhau không phân bi
 | T(n) = T(n / 2) + O(1) | lũy thừa nhanh, tìm kiếm nhị phân | O(log n) | O(log n) |
 | T(n) = 2T(n / 2) + O(n) | merge sort | O(n log n) | O(log n) |
 | T(n) = T(n − 1) + O(n) | `reverseNaive` (tạo chuỗi mới mỗi tầng), selection sort đệ quy | O(n²) | O(n) |
-| T(n) = T(n − 1) + T(n − 2) + O(1) | Fibonacci ngây thơ | O(φⁿ) ≈ O(1,618ⁿ) | O(n) |
+| T(n) = T(n − 1) + T(n − 2) + O(1) | Fibonacci đệ quy thuần | O(φⁿ) ≈ O(1,618ⁿ) | O(n) |
 
 Hai điều hay bị quên:
 
@@ -163,7 +163,7 @@ Hai điều hay bị quên:
 
 **Ý chính:** bài toán con lặp lại thì nhớ kết quả (memoization), độ phức tạp sụp từ mũ xuống tuyến tính. Đó là gốc của quy hoạch động.
 
-Fibonacci ngây thơ tính `fib(28)` hai lần, `fib(27)` ba lần, và cứ thế nhân lên (`fib(30)` tốn 2,7 triệu lời gọi). Giống làm bài mà không ghi nháp: câu nào cũng tính lại từ đầu.
+Fibonacci đệ quy thuần tính `fib(28)` hai lần, `fib(27)` ba lần, và cứ thế nhân lên (`fib(30)` tốn 2,7 triệu lời gọi). Giống làm bài mà không ghi nháp: câu nào cũng tính lại từ đầu.
 
 | Cách viết | Thời gian | Bộ nhớ |
 | --- | --- | --- |
@@ -411,7 +411,7 @@ public class MaxMinOrder {
 
 ## Ghi nhớ
 
-- Viết được hệ thức truy hồi cho lũy thừa nhanh, merge sort, Fibonacci ngây thơ và suy ra thời gian, độ sâu stack.
+- Viết được hệ thức truy hồi cho lũy thừa nhanh, merge sort, Fibonacci đệ quy thuần và suy ra thời gian, độ sâu stack.
 - Giải thích được vì sao gọi `pow(x, n/2)` hai lần làm mất lợi thế O(log n).
 - Biết khi nào dùng memoization, khi nào chuyển sang tabulation, và vì sao không memoize bằng `computeIfAbsent`.
 - Chuyển được một hàm đệ quy duyệt cây sang vòng lặp với `ArrayDeque`, kể cả khi có chu trình.

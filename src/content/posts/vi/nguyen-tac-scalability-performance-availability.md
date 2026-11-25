@@ -210,11 +210,11 @@ Giữa "strong" và "eventual" có nhiều mức, từ mạnh tới yếu:
 | Tách tầng lưu trữ | Theo chiều dọc: mỗi service một database. Theo chiều ngang: partition, sharding |
 | Tách tầng nghiệp vụ | Theo domain (microservices, DDD); theo mức quan trọng (lõi được ưu tiên scale, phần phụ thì giảm cấp); theo nguồn request (ngoài/trong, web/mobile) |
 | Tách theo thao tác | Ghi vào primary, đọc từ replica; cache để giảm tải database |
-| Hạ tầng dùng chung | Database, load balancer, băng thông mạng, hệ thống bên thứ ba, cache: thứ nào cũng có thể thành trần |
+| Hạ tầng dùng chung | Database, load balancer, băng thông mạng, hệ thống bên thứ ba, cache: thứ nào cũng có thể thành nút thắt |
 
 :::tradeoff[Scale up hay scale out]{level=mid}
-- **Scale up (dọc):** mua máy to hơn. Không đổi code, không có bài toán phân tán. Nhưng có trần phần cứng, giá tăng nhanh hơn tuyến tính, và vẫn là một điểm chết.
-- **Scale out (ngang):** thêm máy. Gần như không có trần và chịu lỗi tốt hơn, nhưng cần stateless, load balancing, và với dữ liệu thì kéo theo sharding, giao dịch phân tán.
+- **Scale up (dọc):** mua máy to hơn. Không đổi code, không có bài toán phân tán. Nhưng phần cứng có giới hạn, giá tăng nhanh hơn tuyến tính, và vẫn là một điểm chết.
+- **Scale out (ngang):** thêm máy. Gần như không giới hạn và chịu lỗi tốt hơn, nhưng cần stateless, load balancing, và với dữ liệu thì kéo theo sharding, giao dịch phân tán.
 
 Thứ tự hợp lý: scale out tầng ứng dụng stateless trước (rẻ), scale up database tới mức hợp lý, thêm replica và cache, cuối cùng mới sharding.
 :::
@@ -224,7 +224,7 @@ Thứ tự hợp lý: scale out tầng ứng dụng stateless trước (rẻ), s
 **Ý chính:** đặt mục tiêu bằng throughput và **p99** (ví dụ ≥ 10K QPS, p99 < 250 ms), tìm bottleneck bằng số đo, xác định tải là CPU hay I/O, tối ưu đúng chỗ đó, rồi đo lại. Tối ưu là một vòng lặp, không phải một bước.
 
 - **Throughput:** RPS, QPS, TPS, Mbps.
-- **Latency:** dùng **p99** (99% request nhanh hơn mức này). Max chỉ để tham khảo vì một request xui có thể làm méo; trung bình che mất đuôi chậm. Kiểm mục tiêu p99 bằng load test tự fail khi trượt SLO, và tránh để công cụ đo sai p99 (coordinated omission): xem [Performance test](/posts/performance-test-load-stress-soak).
+- **Latency:** dùng **p99** (99% request nhanh hơn mức này). Max chỉ để tham khảo vì một request xui có thể làm méo; trung bình che mất nhóm request chậm. Kiểm mục tiêu p99 bằng load test tự fail khi trượt SLO, và tránh để công cụ đo sai p99 (coordinated omission): xem [Performance test](/posts/performance-test-load-stress-soak).
 
 | | Tải nặng CPU | Tải nặng I/O |
 | --- | --- | --- |
@@ -241,15 +241,15 @@ Bốn nhóm bottleneck cần kiểm: **CPU** (context switch, I/O wait), **RAM**
 Hay gặp câu: trên một core, chạy A rồi B luôn nhanh hơn chạy A và B xen kẽ, vì xen kẽ tốn context switch. Đúng khi A và B **chỉ dùng CPU**. Nếu A chờ database 45 ms trong mỗi 50 ms, chạy tuần tự để CPU rảnh 90% thời gian; chạy xen kẽ thì B dùng CPU trong lúc A chờ, tổng thời gian ngắn hơn nhiều. Bài học đúng: **số thread cho việc nặng CPU không nên vượt số core**, còn việc nặng I/O thì cần đồng thời.
 :::
 
-::::deep[Vì sao p99, và đuôi latency nhân lên khi fan-out]
-Một request của người dùng thường gọi nhiều service hoặc nhiều shard song song, và phải chờ cái chậm nhất. Nếu mỗi lần gọi có 1% xác suất chậm (vượt p99), một request gọi 100 lần sẽ bị chậm với xác suất 1 − 0,99¹⁰⁰ ≈ **63%**. Đuôi của từng thành phần trở thành thân của cả hệ thống.
+::::deep[Vì sao p99, và tail latency nhân lên khi fan-out]
+Một request của người dùng thường gọi nhiều service hoặc nhiều shard song song, và phải chờ cái chậm nhất. Nếu mỗi lần gọi có 1% xác suất chậm (vượt p99), một request gọi 100 lần sẽ bị chậm với xác suất 1 − 0,99¹⁰⁰ ≈ **63%**. Tail latency của từng thành phần trở thành chuyện thường ngày của cả hệ thống.
 
-Cách giảm đuôi:
+Cách giảm tail latency:
 
 - **Hedged request:** gửi lại sang bản sao khác nếu chưa có trả lời sau mức p95, lấy câu trả lời nào về trước.
 - **Timeout theo ngân sách:** tổng thời gian cho cả request được chia cho từng bước, bước sau biết còn bao nhiêu thời gian.
 - **Giảm fan-out:** gộp dữ liệu sẵn (denormalize, precompute) để một request chạm ít node hơn.
-- **Cẩn thận GC pause và noisy neighbor:** hai nguyên nhân hay gặp của đuôi dài trên JVM và trên cloud.
+- **Cẩn thận GC pause và noisy neighbor:** hai nguyên nhân hay gặp của tail latency cao trên JVM và trên cloud.
 ::::
 
 ## 5. Availability: thiết kế để chịu lỗi
@@ -343,7 +343,7 @@ Một hệ thống thường có cả ba lựa chọn cùng lúc: CAP là quyế
 | linearizability | /ˌlɪn.i.ɚ.aɪ.zəˈbɪl.ə.t̬i/ | đọc luôn thấy lần ghi mới nhất | "Linearizability is the C in CAP." |
 | eventual consistency | /ɪˈven.tʃu.əl kənˈsɪs.tən.si/ | nhất quán sau cùng | "Likes can be eventually consistent." |
 | stateless | /ˈsteɪt.ləs/ | không giữ trạng thái | "Keeping the service stateless lets us scale out behind a load balancer." |
-| tail latency | /teɪl ˈleɪ.tən.si/ | độ trễ đuôi | "Fan-out turns tail latency into the common case." |
+| tail latency | /teɪl ˈleɪ.tən.si/ | latency của nhóm request chậm nhất (p99, p999) | "Fan-out turns tail latency into the common case." |
 | graceful degradation | /ˈɡreɪs.fəl ˌdeɡ.rəˈdeɪ.ʃən/ | giảm cấp có kiểm soát | "Under load we degrade gracefully by turning off recommendations." |
 | failover | /ˈfeɪlˌoʊ.vɚ/ | chuyển sang bản dự phòng | "Automatic failover keeps our MTTR under five minutes." |
 | error budget | /ˈer.ɚ ˈbʌdʒ.ɪt/ | ngân sách lỗi | "We froze releases once the error budget was spent." |

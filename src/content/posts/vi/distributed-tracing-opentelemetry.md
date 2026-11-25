@@ -18,7 +18,7 @@ Bài dựa trên sơ đồ tracing của một dự án homestay (Spring Boot + 
 - `traceparent` đúng có bốn trường hex chữ thường: `00-<trace 32 hex>-<span cha 16 hex>-<flags>`. Bản rút gọn `<trace>-<span>` hay gặp sẽ bị bỏ qua và trace đứt.
 - Context nằm trong `ThreadLocal`: mất khi nhảy thread, qua broker hay outbox nếu không ai mang theo.
 - Kiến trúc: API → SDK (hoặc Java agent) → OTLP (4317 gRPC / 4318 HTTP) → Collector → kho lưu trữ → giao diện.
-- Head sampling rẻ nhưng mù với lỗi; tail sampling giữ được lỗi và request chậm nhưng Collector có trạng thái, mọi span của một trace phải tới cùng một instance.
+- Head sampling rẻ nhưng không biết trace nào có lỗi; tail sampling giữ được lỗi và request chậm nhưng Collector có trạng thái, mọi span của một trace phải tới cùng một instance.
 - Bẫy số 1: span name chứa id thật (`GET /bookings/123`) làm bùng nổ cardinality; dùng route template.
 
 **Hình dung:** trace như vận đơn của một kiện hàng. Mỗi kho trung chuyển đóng một dấu (span) có giờ vào, giờ ra, và ghi số vận đơn cũ lên dấu mới.
@@ -69,7 +69,7 @@ Ghi hết khoảng 3,5 TB/ngày ở 2.000 request/giây, nên phải **sampling*
 | --- | --- | --- |
 | Quyết định ở | Service đầu tiên | Collector |
 | Ưu | Rẻ, trace đầy đủ | Giữ được lỗi, request chậm |
-| Nhược | Mù với lỗi | Có trạng thái, định tuyến theo trace id |
+| Nhược | Không biết trace nào lỗi | Có trạng thái, định tuyến theo trace id |
 
 ### Ghi nhớ
 - Trace id nối metric, trace và log qua MDC.
@@ -78,7 +78,7 @@ Ghi hết khoảng 3,5 TB/ngày ở 2.000 request/giây, nên phải **sampling*
 - Chỉ chọn một: agent, starter hoặc Micrometer Tracing.
 ### Điểm phỏng vấn
 - `traceparent` gồm gì? → Version, trace id, span id cha, flags.
-- Head khác tail sampling? → Head rẻ nhưng mù lỗi, tail giữ lỗi nhưng có trạng thái.
+- Head khác tail sampling? → Head rẻ nhưng bỏ sót lỗi, tail giữ lỗi nhưng có trạng thái.
 - Vì sao trace đứt qua thread pool? → Context ở ThreadLocal, phải bọc executor.
 ### Lỗi thường gặp
 - Span name `GET /bookings/123`: cardinality bùng nổ, dùng route template.
@@ -102,7 +102,7 @@ Khi đang có sự cố production, ba tín hiệu này được dùng theo th�
 
 ## 2. Trace và span
 
-**Ý chính:** trace là cả hành trình của một request; span là một đoạn công việc trong đó, biết cha của nó. Các span cùng trace id ghép thành cây, vẽ ra thành biểu đồ thác nước.
+**Ý chính:** trace là cả hành trình của một request; span là một đoạn công việc trong đó, biết cha của nó. Các span cùng trace id ghép thành cây, vẽ ra thành biểu đồ waterfall.
 
 **Trace** định danh bằng `trace_id` 16 byte. Một **span** có:
 
@@ -136,7 +136,7 @@ sequenceDiagram
   UI->>DB: truy vấn trace t1
 ```
 
-Trên giao diện, trace hiện thành biểu đồ thác nước:
+Trên giao diện, trace hiện thành biểu đồ waterfall:
 
 ```text
 trace 0af7651916cd43dd8448eb211c80319c                     0ms ......... 820ms
@@ -366,7 +366,7 @@ class PricingService {
 
 ## 5. Sampling: ghi bao nhiêu
 
-**Ý chính:** ghi hết thì đắt hơn cả hệ thống chính, nên phải sampling (chỉ giữ một phần trace). Head sampling quyết định ở đầu trace, rẻ nhưng mù với lỗi; tail sampling quyết định ở Collector sau khi thấy cả trace.
+**Ý chính:** ghi hết thì đắt hơn cả hệ thống chính, nên phải sampling (chỉ giữ một phần trace). Head sampling quyết định ở đầu trace, rẻ nhưng không biết trace nào có lỗi; tail sampling quyết định ở Collector sau khi thấy cả trace.
 
 Tính nhanh: 2.000 request/giây × 20 span × 1 KB/span (sau nén) = 40.000 span/giây, 40 MB/giây, khoảng **3,5 TB mỗi ngày**. Phần lớn trace lại giống nhau (nhanh, thành công).
 
@@ -434,7 +434,7 @@ Khi chạy thử, mình mount file vào `/etc/otelcol/config.yaml`. Collector v�
 ::::
 
 :::tradeoff[Head sampling hay tail sampling]{level=senior}
-- **Head** (`parentbased_traceidratio` trong SDK): gần như không tốn gì, trace luôn đầy đủ. Nhưng mù với kết quả: tỷ lệ 10% là mất 90% trace lỗi, lỗi hiếm có thể không bao giờ được ghi.
+- **Head** (`parentbased_traceidratio` trong SDK): gần như không tốn gì, trace luôn đầy đủ. Nhưng quyết định trước khi biết kết quả: tỷ lệ 10% là mất 90% trace lỗi, lỗi hiếm có thể không bao giờ được ghi.
 - **Tail** (processor `tail_sampling` ở Collector): giữ được lỗi, request chậm, endpoint quan trọng. Chi phí: mọi span vẫn phải gửi tới Collector (mạng và CPU ở service), Collector cần bộ nhớ cho `num_traces` × số span mỗi trace trong `decision_wait`, và cần hai tầng Collector với `loadbalancing` exporter định tuyến theo trace id.
 - Thường kết hợp: head sampling mức cao (ví dụ 50%) để bảo vệ pipeline, rồi tail sampling để chọn lọc. Hệ thống dưới vài trăm request/giây thì giữ 100% với thời hạn lưu ngắn còn rẻ hơn công vận hành tail sampling.
 :::

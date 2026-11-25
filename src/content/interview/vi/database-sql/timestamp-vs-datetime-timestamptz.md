@@ -38,7 +38,7 @@ WHERE created_at >= '2024-06-10T00:00+07:00'
 
 ### Dữ liệu đã lẫn lộn UTC và giờ địa phương
 
-Dừng chảy máu trước: ép JVM và driver về UTC (Connector/J `connectionTimeZone=UTC`, `forceConnectionTimeZoneToSession=true`). Sau đó phân loại dữ liệu cũ theo service/phiên bản đã ghi, migrate kiểu expand/contract: cột mới UTC, backfill theo batch bằng `CONVERT_TZ`, dual write, đối soát, rồi bỏ cột cũ.
+Chặn thiệt hại trước: ép JVM và driver về UTC (Connector/J `connectionTimeZone=UTC`, `forceConnectionTimeZoneToSession=true`). Sau đó phân loại dữ liệu cũ theo service/phiên bản đã ghi, migrate kiểu expand/contract: cột mới UTC, backfill theo batch bằng `CONVERT_TZ`, dual write, đối soát, rồi bỏ cột cũ.
 
 ## Mẹo trả lời / Câu hỏi nối tiếp
 
