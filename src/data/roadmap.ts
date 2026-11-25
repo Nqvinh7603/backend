@@ -13,8 +13,8 @@ const node = (id: string, vi: string, en: string, posts: string[] = []): Roadmap
 export const stages: RoadmapStage[] = [
   {
     id: "java-basics",
-    title: { vi: "1. Java cơ bản", en: "1. Java basics" },
-    goal: { vi: "Viết được chương trình Java đúng và đọc được code người khác", en: "Write correct Java and read other people's code" },
+    title: { vi: "1. Java Core", en: "1. Java Core" },
+    goal: { vi: "Cú pháp, OOP, exception và cách một chương trình Java chạy", en: "Syntax, OOP, exceptions and how a Java program runs" },
     level: "junior",
     nodes: [
       node("jvm", "JDK, JRE, JVM", "JDK, JRE, JVM", ["java-co-ban", "hello-world-va-ba-loai-loi-java"]),
@@ -29,8 +29,8 @@ export const stages: RoadmapStage[] = [
   },
   {
     id: "dsa",
-    title: { vi: "2. Cấu trúc dữ liệu & thuật toán", en: "2. Data structures & algorithms" },
-    goal: { vi: "Chọn đúng cấu trúc, ước lượng được độ phức tạp", en: "Pick the right structure and estimate complexity" },
+    title: { vi: "2. Cấu trúc dữ liệu & giải thuật", en: "2. Data Structures & Algorithms" },
+    goal: { vi: "Big-O, collection, đệ quy, cây, đồ thị và quy hoạch động", en: "Big-O, collections, recursion, trees, graphs and dynamic programming" },
     level: "junior",
     nodes: [
       node("big-o", "Big-O", "Big-O", ["thuat-toan-co-ban"]),
@@ -43,7 +43,7 @@ export const stages: RoadmapStage[] = [
   {
     id: "advanced-java",
     title: { vi: "3. Java nâng cao", en: "3. Advanced Java" },
-    goal: { vi: "Viết Java hiện đại, hiểu chuyện gì xảy ra trong JVM", en: "Write modern Java and understand what the JVM does" },
+    goal: { vi: "Generics, Stream, concurrency, design pattern, JVM và GC", en: "Generics, streams, concurrency, design patterns, the JVM and GC" },
     level: "mid",
     nodes: [
       node("generics", "Generics", "Generics", ["generics-trong-java", "generics-wildcard-va-pecs", "generics-type-erasure"]),
@@ -61,8 +61,8 @@ export const stages: RoadmapStage[] = [
   },
   {
     id: "database",
-    title: { vi: "4. Database", en: "4. Databases" },
-    goal: { vi: "Thiết kế schema và viết truy vấn chạy nhanh, đúng khi đồng thời", en: "Design schemas and write queries that are fast and correct under concurrency" },
+    title: { vi: "4. Database & SQL", en: "4. Database & SQL" },
+    goal: { vi: "Thiết kế schema, index, transaction, JPA và Redis", en: "Schema design, indexes, transactions, JPA and Redis" },
     level: "mid",
     nodes: [
       node("sql", "SQL, JOIN, GROUP BY", "SQL, joins, GROUP BY", ["database", "database-erd-join-group-by", "cte-de-quy-window-function-va-bang-tam", "bai-tap-sql-join-group-by", "bai-tap-sql-e-learning"]),
@@ -75,8 +75,8 @@ export const stages: RoadmapStage[] = [
   },
   {
     id: "spring",
-    title: { vi: "5. Backend với Spring", en: "5. Backend with Spring" },
-    goal: { vi: "Làm ra API chạy được trên production", en: "Ship APIs that hold up in production" },
+    title: { vi: "5. Spring Boot", en: "5. Spring Boot" },
+    goal: { vi: "REST API, Spring Core, transaction, bảo mật và testing", en: "REST APIs, Spring Core, transactions, security and testing" },
     level: "mid",
     nodes: [
       node("spring-boot-core", "Spring Boot: auto-config, cấu hình, vòng đời", "Spring Boot: auto-config, configuration, lifecycle", ["spring-boot-auto-configuration-va-vong-doi"]),
@@ -93,8 +93,8 @@ export const stages: RoadmapStage[] = [
   },
   {
     id: "production",
-    title: { vi: "6. Đưa lên production", en: "6. Going to production" },
-    goal: { vi: "Build, deploy và theo dõi được hệ thống", en: "Build, deploy and observe the system" },
+    title: { vi: "6. DevOps & Vận hành", en: "6. DevOps & Operations" },
+    goal: { vi: "Linux, Docker, CI/CD, Kubernetes, Nginx và monitoring", en: "Linux, Docker, CI/CD, Kubernetes, Nginx and monitoring" },
     level: "mid",
     nodes: [
       node("os-io", "Hệ điều hành, I/O, Linux", "Operating systems, I/O, Linux", ["he-dieu-hanh-kernel-process-thread", "io-model-epoll-va-file-descriptor", "mang-may-tinh-cho-backend-tcp-dns-tls"]),
@@ -110,8 +110,8 @@ export const stages: RoadmapStage[] = [
   },
   {
     id: "system-design",
-    title: { vi: "7. System design", en: "7. System design" },
-    goal: { vi: "Thiết kế hệ thống chịu tải, chịu lỗi, và giải thích được trade-off", en: "Design for load and failure, and explain the trade-offs" },
+    title: { vi: "7. System Design", en: "7. System Design" },
+    goal: { vi: "Cache, message queue, scale database, microservices và case study", en: "Caching, message queues, scaling databases, microservices and case studies" },
     level: "senior",
     nodes: [
       node("sd-interview", "Quy trình phỏng vấn system design, ước lượng", "System design interview process, estimation", ["phong-van-system-design-quy-trinh-va-yeu-cau", "uoc-luong-back-of-the-envelope"]),
@@ -132,8 +132,8 @@ export const stages: RoadmapStage[] = [
   },
   {
     id: "senior-skills",
-    title: { vi: "8. Kỹ năng senior", en: "8. Senior skills" },
-    goal: { vi: "Không chỉ code: dẫn dắt kỹ thuật và chịu trách nhiệm kết quả", en: "Beyond code: lead technically and own the outcome" },
+    title: { vi: "8. Kỹ năng Senior", en: "8. Senior Skills" },
+    goal: { vi: "Kiến trúc codebase, code review, xử lý sự cố, ước lượng và mentoring", en: "Codebase architecture, code review, incidents, estimation and mentoring" },
     level: "senior",
     nodes: [
       node("codebase-architecture", "Kiến trúc codebase, DDD", "Codebase architecture, DDD", ["kien-truc-layered-hexagonal-clean", "ddd-va-cau-truc-package"]),
