@@ -267,48 +267,6 @@ Các câu nên chủ động nói:
 - Biết hai cách giảm round-trip tới Redis và cái giá của chúng.
 - Quyết định được fail-open hay fail-closed cho từng loại endpoint.
 
-## Câu hỏi phỏng vấn
-
-### Mid
-
-:::interview[Fixed window có vấn đề gì?]{level=mid}
-**Burst ở ranh giới: client dồn request cuối cửa sổ này và đầu cửa sổ sau, lọt gần gấp đôi giới hạn trong thời gian rất ngắn.**
-
-Sliding window counter hoặc token bucket giảm vấn đề này mà vẫn chỉ cần vài số mỗi key.
-:::
-
-:::interview[Token bucket và leaky bucket khác nhau thế nào?]{level=mid}
-**Token bucket giới hạn tốc độ trung bình nhưng cho burst tới capacity và không bắt request chờ; leaky bucket xếp request vào hàng và xả ở tốc độ cố định, đầu ra đều nhưng tăng độ trễ.**
-
-Token bucket hợp với API người dùng. Leaky bucket hợp khi phía sau chỉ chịu tốc độ cố định, ví dụ gọi đối tác giới hạn 100 request/s.
-:::
-
-:::interview[Vì sao cài rate limiter bằng GET rồi SET trên Redis là sai?]{level=mid}
-**Hai instance cùng đọc giá trị cũ, cùng quyết định cho qua và cùng ghi, nên số request lọt vượt giới hạn (race condition read-modify-write).**
-
-Dùng một lệnh atomic (`INCR` cho fixed window) hoặc Lua script cho thuật toán nhiều bước; `WATCH/MULTI` cũng được nhưng phải retry.
-:::
-
-### Senior
-
-:::interview[Thiết kế rate limiter phân tán cho API gateway 200K request/s.]{level=senior}
-**Token bucket theo API key, trạng thái ở Redis Cluster, đọc-tính-ghi trong một Lua script; thêm lô token và giới hạn cục bộ để giảm phụ thuộc Redis.**
-
-Ước lượng: 200K script/s cần 3–4 master. Cấu hình hạn mức cache ở gateway. Redis lỗi: timeout ngắn, circuit breaker, rơi về giới hạn cục bộ; chọn fail-open/closed theo endpoint. Trả 429 với `Retry-After`, đo số request bị chặn.
-:::
-
-:::interview[Rate limit nhiều region thì làm sao?]{level=senior}
-**Không đồng bộ mỗi request qua các vùng (quá chậm); chia hạn mức theo vùng hoặc mỗi vùng giới hạn riêng rồi đồng bộ bộ đếm bất đồng bộ, chấp nhận lệch nhỏ.**
-
-Nếu hạn mức là hợp đồng tính tiền, đối soát chính xác bằng log sử dụng sau đó, không bằng limiter thời gian thực.
-:::
-
-:::interview[Redis rate limiter bị chậm làm tăng p99 của toàn bộ API. Bạn xử lý thế nào?]{level=senior}
-**Giảm số lần gọi và giới hạn thời gian chờ: lấy token theo lô, timeout vài ms, circuit breaker, và giới hạn cục bộ khi Redis không trả lời kịp.**
-
-Kiểm tra thêm: key nóng (một API key chiếm phần lớn tải dồn vào một slot), script nặng, mạng giữa gateway và Redis. Key nóng thì cho key đó giới hạn cục bộ hoặc chia nhỏ xô.
-:::
-
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu tiếng Anh dùng trong phỏng vấn |

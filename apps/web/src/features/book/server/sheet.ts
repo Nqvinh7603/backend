@@ -186,7 +186,7 @@ export function buildSheet(markdown: string): Sheet {
 }
 
 // Tiêu đề khối là chữ thường, không phải Markdown: thoát ký tự để renderer không hiểu nhầm (< * _ [).
-function escapeMarkdown(text: string) {
+export function escapeMarkdown(text: string) {
   return text.replace(/[\\`*_[\]<>#]/g, (char) => `\\${char}`);
 }
 
