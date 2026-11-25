@@ -12,6 +12,8 @@ import { postCoverSrc, postOgImage } from "@/features/posts/cover-src";
 import { relatedPosts } from "@/features/posts/related";
 import { TableOfContents } from "@/features/posts/components/table-of-contents";
 import { PostContributions } from "@/features/contribute/post-contributions";
+import { PostInterviewLinks } from "@/features/interview/post-interview-links";
+import { getPostInterviewLinks } from "@/features/interview/server/catalog";
 import { getPost, getPosts, getSlugs } from "@/features/posts/server/content";
 import { renderMarkdown } from "@/features/posts/server/markdown";
 import { nextPostOnRoadmap, stageOfPost } from "@/features/roadmap/stages";
@@ -49,7 +51,7 @@ export default async function PostPage({ params }: PageProps<"/[lang]/posts/[slu
   const post = await getPost(lang, slug);
   if (!post) notFound();
   const strings = getStrings(lang);
-  const { html, headings } = await renderMarkdown(post.body);
+  const [{ html, headings }, interviewLinks] = await Promise.all([renderMarkdown(post.body), getPostInterviewLinks(lang, slug)]);
   const stage = stageOfPost(slug);
   const nextSlug = nextPostOnRoadmap(slug)?.slug;
   const posts = await getPosts(lang);
@@ -93,6 +95,7 @@ export default async function PostPage({ params }: PageProps<"/[lang]/posts/[slu
             <TableOfContents headings={headings} title={strings.web.onThisPage} variant="inline" />
           </div>
           <div className="prose mt-8" data-reading dangerouslySetInnerHTML={{ __html: html }} />
+          <PostInterviewLinks locale={lang} links={interviewLinks} />
           <PostContributions locale={lang} slug={slug} levels={strings.levels} />
           {related.length > 0 && (
             <section className="mt-14 xl:hidden" aria-labelledby="related-bottom">

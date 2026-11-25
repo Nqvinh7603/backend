@@ -1,10 +1,11 @@
 import "server-only";
 import { cacheLife } from "next/cache";
+import { getPostInterviewLinks } from "@/features/interview/server/catalog";
 import { getPostsWithBody } from "@/features/posts/server/content";
 import { renderMarkdown } from "@/features/posts/server/markdown";
 import type { Locale } from "@/lib/i18n";
 import { coreSlugs, isCoreNode, stages } from "@shared/data/roadmap";
-import { buildSheet, isEmptySheet, type Sheet } from "./sheet";
+import { buildSheet, escapeMarkdown, isEmptySheet, type Sheet } from "./sheet";
 
 // Sách tóm tắt: mỗi chặng lộ trình là một chương, mỗi bài in lại trang "Tóm tắt 1 trang" của nó.
 // Bài nằm ở nhiều chủ đề chỉ hiện ở chỗ đầu tiên; chặng chưa có bài nào thì bỏ, số chương đánh lại.
@@ -48,6 +49,13 @@ async function toHtml(markdown: string) {
   return (await renderMarkdown(markdown)).html;
 }
 
+// Câu hỏi phỏng vấn đã chuyển sang bộ câu hỏi riêng: bài không còn khối :::interview thì lấy ba câu ghi bài này làm nguồn.
+async function withInterview(locale: Locale, slug: string, sheet: Sheet): Promise<Sheet> {
+  if (sheet.interview.length > 0) return sheet;
+  const { questions } = await getPostInterviewLinks(locale, slug, 3);
+  return { ...sheet, interview: questions.map((question) => ({ question: escapeMarkdown(question.title) })) };
+}
+
 async function renderSheet(sheet: Sheet): Promise<RenderedSheet> {
   const optional = (markdown?: string) => (markdown ? toHtml(markdown) : Promise.resolve(undefined));
   const [sections, remember, interview, pitfalls] = await Promise.all([
@@ -67,6 +75,6 @@ export async function getChapterSheets(locale: Locale, chapterId: string): Promi
   if (!chapter) return {};
   const posts = new Map((await getPostsWithBody(locale)).map((post) => [post.slug, post]));
   const slugs = chapter.nodes.flatMap((node) => node.posts.map((post) => post.slug));
-  const sheets = await Promise.all(slugs.map(async (slug) => [slug, await renderSheet(buildSheet(posts.get(slug)?.body ?? ""))] as const));
+  const sheets = await Promise.all(slugs.map(async (slug) => [slug, await renderSheet(await withInterview(locale, slug, buildSheet(posts.get(slug)?.body ?? "")))] as const));
   return Object.fromEntries(sheets);
 }
