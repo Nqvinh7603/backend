@@ -9,16 +9,14 @@ series: backend-advanced
 tags: [elasticsearch, inverted-index, analyzer, doc-values, nested-mapping, full-text-search]
 ---
 
-Trang tìm homestay cần tìm không dấu ("nha go da lat" ra "Nhà gỗ Đà Lạt"), lọc theo số khách, tiện ích, giá, bán kính 5 km. Kết quả sắp theo khoảng cách hoặc độ liên quan, trong vài chục mili giây. Bài này giải thích Elasticsearch (ES) lưu một document thế nào, rồi thiết kế lại một mapping homestay và sửa vài chỗ sai (đã chạy trên Elasticsearch 8.15.3, single node, Docker). Đọc xong, bạn chọn được kiểu field đúng cho từng nhu cầu và giữ ES đồng bộ với PostgreSQL.
-
-Nên đọc trước: [Thực hành EXPLAIN ANALYZE trên PostgreSQL](/posts/explain-analyze-postgres-thuc-hanh) (phần `LIKE` và `pg_trgm`), để thấy giới hạn của tìm kiếm văn bản trong database quan hệ.
+Trang tìm homestay cần tìm không dấu ("nha go da lat" ra "Nhà gỗ Đà Lạt"), lọc theo số khách, tiện ích, giá, bán kính 5 km, sắp theo khoảng cách hoặc độ liên quan trong vài chục mili giây. Bài này xem Elasticsearch (ES) lưu document thế nào, rồi thiết kế lại mapping homestay (chạy trên Elasticsearch 8.15.3, single node, Docker).
 
 :::summary
-- Inverted index (term → document) để tìm văn bản; doc values (theo cột) để sort và aggregation; BKD tree cho range số, ngày, geo.
-- `text` đi qua analyzer để tìm; `keyword` giữ nguyên để lọc, sort, aggregate. Cần cả hai thì dùng multi-field.
-- Tìm không dấu: `lowercase` + `asciifolding`, kèm một field con giữ dấu được boost cao hơn.
-- Mảng object phải là `nested` nếu lọc nhiều field trên cùng phần tử; `object` làm phẳng và khớp chéo.
-- ES là bản sao trễ (near real-time) của DB qua outbox/CDC; bẫy số 1: coi nó là nguồn sự thật cho phòng trống, tiền.
+- Inverted index để tìm văn bản; doc values (theo cột) để sort, aggregate; BKD tree cho range, geo.
+- `text` qua analyzer để tìm; `keyword` giữ nguyên để lọc, sort. Cần cả hai: multi-field.
+- Tìm không dấu: `lowercase` + `asciifolding`, kèm field con giữ dấu boost cao hơn.
+- Lọc nhiều field trên cùng phần tử mảng: `nested`; `object` làm phẳng và khớp chéo.
+- ES là bản sao trễ của DB qua outbox/CDC; bẫy số 1: coi nó là nguồn sự thật cho phòng trống, tiền.
 
 **Hình dung:** ES là mục lục cuối sách (inverted index) cộng một bảng tính theo cột (doc values), dựng lại từ cuốn sách gốc là PostgreSQL.
 :::
@@ -89,36 +87,50 @@ PostgreSQL là nguồn sự thật, ES là bản sao. Tránh ghi đôi; dùng **
 
 **Ý chính:** bắt đầu với PostgreSQL; thêm ES khi cần chấm điểm liên quan, facet, xử lý ngôn ngữ, hoặc khi tải tìm kiếm bắt đầu ảnh hưởng database giao dịch.
 
-PostgreSQL làm được một phần (`ILIKE` với `pg_trgm`, full-text search, PostGIS). Khi dữ liệu và kiểu truy vấn tăng, một search engine là công cụ đúng việc hơn.
+| | PostgreSQL (`tsvector` + GIN, `pg_trgm`, PostGIS) | Elasticsearch |
+| --- | --- | --- |
+| Mạnh | Không thêm hệ thống, nhất quán, đủ vài triệu dòng | Full-text, facet, geo, đọc lớn bằng replica |
+| Yếu | Chấm điểm liên quan, analyzer đa ngôn ngữ, gợi ý khi gõ, facet lớn | Một cụm phải vận hành, dữ liệu **trễ** vài giây |
 
+::::deep[Thử hết sức PostgreSQL trước khi thêm ES]
 :::tradeoff[Tìm kiếm bằng PostgreSQL hay thêm Elasticsearch]{level=mid}
-- **PostgreSQL** (`tsvector` + GIN, `pg_trgm`, PostGIS): không thêm hệ thống, dữ liệu nhất quán trong cùng transaction, đủ cho vài triệu dòng với truy vấn đơn giản. Yếu ở: chấm điểm độ liên quan (BM25, boost theo trường), analyzer nhiều ngôn ngữ, gợi ý khi gõ, sửa lỗi chính tả, aggregation nhiều chiều cho bộ lọc (facet) trên dữ liệu lớn.
-- **Elasticsearch**: chuyên full-text, facet, geo, chịu tải đọc lớn bằng replica. Chi phí: một cụm phải vận hành (heap, shard, nâng cấp), dữ liệu là bản sao **trễ** so với DB (thường vài giây), phải tự viết luồng đồng bộ và xử lý khi lệch.
-- Quy tắc của mình: bắt đầu với PostgreSQL, chuyển khi gặp các điểm yếu trên. ES không bao giờ là nguồn sự thật cho dữ liệu cần nhất quán như phòng còn trống hay tiền.
+- **PostgreSQL** làm được một phần: `ILIKE` với `pg_trgm`, full-text search, PostGIS. Giới hạn của tìm văn bản trong DB quan hệ: xem [Thực hành EXPLAIN ANALYZE trên PostgreSQL](/posts/explain-analyze-postgres-thuc-hanh) (phần `LIKE` và `pg_trgm`).
+- **PostgreSQL**: dữ liệu nhất quán trong cùng transaction, đủ cho vài triệu dòng với truy vấn đơn giản. Yếu ở: chấm điểm độ liên quan (BM25, boost theo trường), sửa lỗi chính tả, aggregation nhiều chiều cho bộ lọc (facet) trên dữ liệu lớn.
+- **Elasticsearch**: phải tự viết luồng đồng bộ; chi phí vận hành gồm heap, shard, nâng cấp; phải xử lý khi dữ liệu lệch với DB.
+- Quy tắc của mình: bắt đầu với PostgreSQL, chuyển khi gặp các điểm yếu trên. ES không bao giờ là nguồn sự thật cho phòng còn trống hay tiền.
 :::
 
-Trước khi kết luận PostgreSQL "không đủ", nên thử full-text của chính nó cho đúng cách: `tsvector` sinh sẵn thành cột, index GIN, và cái giá phải trả khi ghi (pending list).
+Trước khi kết luận PostgreSQL "không đủ", thử full-text của chính nó cho đúng cách: `tsvector` sinh sẵn thành cột, index GIN, và cái giá phải trả khi ghi (pending list).
+::::
 
 ## 2. Các khái niệm
 
-**Ý chính:** index chia thành shard, shard gồm nhiều segment bất biến. Document chỉ tìm được sau lần refresh kế tiếp (mặc định mỗi giây), nên ES là near real-time.
+**Ý chính:** shard gồm nhiều segment bất biến; document chỉ tìm được sau lần refresh kế tiếp (mặc định mỗi giây), nên ES là near real-time.
 
-- **Index** ≈ bảng, **document** (một JSON) ≈ dòng, **mapping** (kiểu và cách đánh chỉ mục của từng field) ≈ schema.
-- **Shard**: index chia thành các primary shard, mỗi shard là một index Lucene độc lập. Số primary shard cố định lúc tạo index.
-- **Replica**: bản sao của primary shard ở node khác, vừa chịu lỗi vừa phục vụ đọc.
-- **Segment**: file bất biến trong shard. Document mới vào bộ đệm RAM; lần **refresh** ghi bộ đệm thành segment mới và mở cho tìm kiếm. Refresh mỗi giây chỉ áp dụng cho index có request tìm kiếm trong 30 giây gần nhất.
-- **Translog**: nhật ký ghi, để không mất dữ liệu chưa flush xuống đĩa khi node chết.
+| Khái niệm | Là gì |
+| --- | --- |
+| Index / document / mapping | ≈ bảng / dòng / schema |
+| Shard | Một index Lucene; số primary cố định lúc tạo |
+| Replica | Bản sao ở node khác: chịu lỗi, phục vụ đọc |
+| Segment | File bất biến, sinh ra mỗi lần **refresh** |
+| Translog | Nhật ký ghi, chống mất dữ liệu khi node chết |
+
+::::deep[Chi tiết shard, segment, refresh và merge]
+- **Document** là một JSON; **mapping** là kiểu và cách đánh chỉ mục của từng field.
+- Primary shard là một index Lucene độc lập; replica nằm ở node khác.
+- Document mới vào bộ đệm RAM; lần **refresh** ghi bộ đệm thành segment mới và mở cho tìm kiếm.
+- Translog giữ dữ liệu chưa flush xuống đĩa.
+- Refresh mỗi giây chỉ áp dụng cho index có request tìm kiếm trong 30 giây gần nhất.
 - Document bị xoá hay cập nhật chỉ được đánh dấu; segment nhỏ được **merge** dần ở nền.
+::::
 
 :::pitfall[Gọi `?refresh=true` sau mỗi lần ghi để "tìm thấy ngay" làm sập hiệu năng ghi]{level=mid}
-Mỗi refresh tạo một segment nhỏ; refresh sau từng document tạo hàng nghìn segment, merge chạy liên tục, throughput ghi giảm mạnh. Nếu request thật sự cần đọc lại cái vừa ghi (trang admin sau khi lưu), dùng `?refresh=wait_for` để chờ lần refresh định kỳ kế tiếp. Tốt hơn: trả dữ liệu vừa ghi từ DB hoặc từ chính response.
+Refresh từng document tạo hàng nghìn segment nhỏ, merge chạy liên tục. Cần đọc lại cái vừa ghi thì dùng `?refresh=wait_for`, hoặc trả dữ liệu từ DB hay từ response.
 :::
 
 ## 3. Một document đi vào đâu
 
-**Ý chính:** mỗi field nằm trong cấu trúc hợp với truy vấn của nó: inverted index để tìm, doc values để sort và aggregate, BKD tree cho range và geo, `_source` trả JSON gốc.
-
-Sơ đồ kiến trúc của trang tìm homestay:
+**Ý chính:** inverted index để tìm, doc values để sort và aggregate, BKD tree cho range và geo, `_source` trả JSON gốc.
 
 ```mermaid
 flowchart LR
@@ -137,26 +149,35 @@ flowchart LR
   S --> SF["Stored fields<br/>(.fdt/.fdx)"]
 ```
 
-| Cấu trúc | Lưu gì | Phục vụ | Field có mặc định |
-| --- | --- | --- | --- |
-| Inverted index (`.tim`, `.tip`, `.doc`, `.pos`) | term → danh sách document, vị trí | `match`, `term`, `match_phrase` | text, keyword |
-| BKD tree (`.kdd`, `.kdi`, `.kdm`) | điểm nhiều chiều | `range` trên số và ngày, `geo_distance`, `geo_bounding_box` | số, date, ip, geo_point |
-| Doc values (`.dvd`, `.dvm`) | document → giá trị, theo cột | sort, aggregation, script | mọi kiểu trừ text |
-| Stored fields `_source` (`.fdt`, `.fdx`) | JSON gốc, nén | trả kết quả, reindex | mọi document |
+| Cấu trúc | Phục vụ | Field có mặc định |
+| --- | --- | --- |
+| Inverted index | `match`, `term`, `match_phrase` | text, keyword |
+| BKD tree | `range` số và ngày, `geo_distance`, `geo_bounding_box` | số, date, ip, geo_point |
+| Doc values | sort, aggregation, script | mọi kiểu trừ text |
+| `_source` | trả kết quả, reindex | mọi document |
 
-**Inverted index** giống mục lục cuối sách: mỗi từ kèm danh sách trang có nó. Tìm "đà lạt" là tra hai term rồi giao hai danh sách, không quét document nào. Nhưng nó không trả lời được "document 42 giá bao nhiêu" (phải duyệt mọi term).
+`text` không có doc values nên không sort hay aggregate được (mục 6).
 
-**Doc values** giải câu hỏi ngược lại: cho document, lấy giá trị field, lưu theo cột trên đĩa. Sort theo giá, đếm theo loại, tính giá trung bình đều đọc doc values. Field `text` không có doc values mặc định, nên không sort hay aggregate được (mục 6).
+::::deep[File Lucene và cách mỗi cấu trúc lưu]
+| Cấu trúc | File | Lưu gì |
+| --- | --- | --- |
+| Inverted index | `.tim`, `.tip`, `.doc`, `.pos` | term → danh sách document, vị trí |
+| BKD tree | `.kdd`, `.kdi`, `.kdm` | điểm nhiều chiều |
+| Doc values | `.dvd`, `.dvm` | document → giá trị, theo cột trên đĩa |
+| Stored fields `_source` | `.fdt`, `.fdx` | JSON gốc, nén |
+
+Inverted index như mục lục cuối sách: tìm "đà lạt" là tra hai term rồi giao hai danh sách. Nó không quét document nào khi tìm, nhưng không trả lời được "document 42 giá bao nhiêu" vì phải duyệt mọi term; doc values trả lời câu ngược lại đó. Sort theo giá, đếm theo loại, tính giá trung bình đều đọc doc values.
+::::
 
 ## 4. Analyzer: biến văn bản thành term
 
-**Ý chính:** analyzer = character filter → tokenizer → token filter, áp dụng cả lúc index lẫn lúc tìm. Analyzer `standard` giữ dấu tiếng Việt, nên muốn tìm không dấu phải tự thêm `asciifolding`.
+**Ý chính:** analyzer chạy cả lúc index lẫn lúc tìm; `standard` giữ dấu, muốn tìm không dấu phải thêm `asciifolding`.
 
-1. **Character filter** (0 hoặc nhiều): sửa chuỗi ký tự, ví dụ bỏ thẻ HTML, thay `&` bằng `và`.
-2. **Tokenizer** (đúng 1): cắt thành token và ghi vị trí. `standard` cắt theo Unicode word boundary.
-3. **Token filter** (0 hoặc nhiều): sửa token, ví dụ chữ thường, bỏ dấu, bỏ stop word, đồng nghĩa, stemming.
-
-Analyzer `standard` chỉ có tokenizer `standard` và filter `lowercase`. So sánh bằng `_analyze`:
+| Bước | Số lượng | Ví dụ |
+| --- | --- | --- |
+| 1. Character filter | 0 hoặc nhiều | Bỏ thẻ HTML, thay `&` bằng `và` |
+| 2. Tokenizer | đúng 1 | `standard` cắt theo Unicode word boundary |
+| 3. Token filter | 0 hoặc nhiều | Chữ thường, bỏ dấu, đồng nghĩa |
 
 ```json
 POST homestays_v1/_analyze
@@ -168,28 +189,31 @@ POST homestays_v1/_analyze
 → ["nha", "go", "da", "lat", "view", "doi", "thong"]
 ```
 
-`vi_folded` là analyzer tự định nghĩa: `standard` + `lowercase` + `asciifolding` (đổi ký tự có dấu về ASCII, kể cả `đ` → `d`). Truy vấn "nha go da lat" trả h1 với điểm 2.647 và h2 ("Căn hộ trung tâm Đà Lạt") với 0.918.
-
-Chuỗi tìm kiếm cũng đi qua cùng analyzer (hoặc `search_analyzer` nếu khai báo riêng). Hai bên khác nhau thì term không gặp nhau.
+`vi_folded` = `standard` + `lowercase` + `asciifolding` (cả `đ` → `d`).
 
 :::pitfall[Bỏ dấu hoàn toàn làm các từ tiếng Việt khác nghĩa trùng nhau]{level=mid}
-Với `asciifolding`, "bàn", "bán", "bạn" đều thành `ban`; "Đà Lạt" và "da lát" trùng nhau. Cách hay dùng: multi-field, một field con giữ dấu (`standard`) và một bỏ dấu (`vi_folded`), `multi_match` cả hai với boost cao hơn cho field giữ dấu.
-
-Tokenizer `standard` cắt theo âm tiết, không hiểu từ ghép ("Đà Lạt" là hai token), nên dùng `match_phrase` hoặc `shingle` khi cần thứ tự. Plugin tách từ tiếng Việt là plugin cộng đồng, không phải của Elastic, cần cân nhắc khi nâng version.
+"bàn", "bán", "bạn" đều thành `ban`; "Đà Lạt" trùng "da lát". Dùng multi-field giữ dấu (`standard`) và bỏ dấu (`vi_folded`), `multi_match` boost field giữ dấu.
 :::
 
-**Normalizer** là bản cho `keyword`: không cắt token, chỉ áp filter từng ký tự như `lowercase`, `asciifolding`. Nhờ nó `term` trên `city` khớp dù dữ liệu ghi "Đà Lạt" hay "da lat".
+**Normalizer** là bản cho `keyword`: không cắt token, chỉ áp `lowercase`, `asciifolding`.
 
-Nếu chính nội dung có nhiều bản dịch (tên homestay bằng tiếng Việt và tiếng Anh), mỗi ngôn ngữ nên là một field con với analyzer riêng. Phía database lưu bản dịch bằng cột JSON hay bảng translation, fallback về ngôn ngữ mặc định ra sao: xem [Case study data modeling](/posts/data-modeling-case-study-da-ngon-ngu-sap-xep-lich).
+::::deep[Search analyzer, từ ghép và nội dung đa ngôn ngữ]
+- Truy vấn "nha go da lat" trên `vi_folded` trả h1 điểm 2.647 và h2 ("Căn hộ trung tâm Đà Lạt") 0.918.
+- Nhờ normalizer, `term` trên `city` khớp dù dữ liệu ghi "Đà Lạt" hay "da lat".
+- Analyzer `standard` chỉ có tokenizer `standard` và filter `lowercase`. Tokenizer ghi cả vị trí token; token filter còn có bỏ stop word, stemming.
+- Chuỗi tìm kiếm đi qua cùng analyzer (hoặc `search_analyzer` nếu khai báo riêng); hai bên khác nhau thì term không gặp nhau.
+- Tokenizer `standard` cắt theo âm tiết, không hiểu từ ghép ("Đà Lạt" là hai token): dùng `match_phrase` hoặc `shingle` khi cần thứ tự. Plugin tách từ tiếng Việt là plugin cộng đồng, không phải của Elastic, cần cân nhắc khi nâng version.
+- Nội dung nhiều bản dịch (tên tiếng Việt và tiếng Anh): mỗi ngôn ngữ một field con với analyzer riêng. Phía DB lưu bản dịch bằng cột JSON hay bảng translation, fallback ra sao: xem [Case study data modeling](/posts/data-modeling-case-study-da-ngon-ngu-sap-xep-lich).
+::::
 
 ## 5. Thiết kế mapping cho homestay
 
-**Ý chính:** khai báo mapping `strict`, chọn kiểu theo cách dùng (tìm, lọc, sort, chỉ trả về), và để 1 shard cho index nhỏ. Một mapping ban đầu hay gặp sai ba chỗ: `float_range` cho giá trung bình, mảng object không dùng `nested`, 2 shard cho index nhỏ.
+**Ý chính:** mapping `strict`, chọn kiểu theo cách dùng (tìm, lọc, sort, chỉ trả về), 1 shard cho index nhỏ.
 
-Mapping gốc đúng hướng ở nhiều chỗ: text có subfield keyword, normalizer cho loại phòng, `geo_point`, ảnh `index: false`, mẹo nạp dữ liệu hàng loạt.
+Ba lỗi hay gặp: `float_range` cho giá trung bình, mảng object không `nested`, 2 shard cho index nhỏ.
 
 ::::deep[Mapping homestay viết lại (đã chạy)]
-Bản mình viết lại và đã chạy:
+Mapping gốc đúng hướng ở nhiều chỗ: text có subfield keyword, normalizer cho loại phòng, `geo_point`, ảnh `index: false`, mẹo nạp dữ liệu hàng loạt. Bản mình viết lại và đã chạy:
 
 ```json
 PUT homestays_v1
@@ -239,15 +263,16 @@ PUT homestays_v1
 
 | Field / setting | Lựa chọn | Vì sao |
 | --- | --- | --- |
-| `dynamic` | `strict` | field lạ bị từ chối (`strict_dynamic_mapping_exception`) thay vì ES tự đoán kiểu |
-| `homestay_id` | `keyword` | chỉ tra chính xác; `term` trên `keyword` thường nhanh hơn trên số (số tối ưu cho `range`) |
-| `name` | `text` + `name.raw` `keyword` | tìm trên `name`, sort và aggregate trên `name.raw` |
+| `dynamic` | `strict` | field lạ bị từ chối, ES không tự đoán kiểu |
+| `homestay_id` | `keyword` | `term` trên `keyword` nhanh hơn trên số |
+| `name` | `text` + `name.raw` `keyword` | tìm trên `name`, sort trên `name.raw` |
 | `nightly_price` | `long` | VND không có phần lẻ |
 | `rating` | `scaled_float`, `scaling_factor: 100` | 4.87 lưu thành 487 |
-| `images` | `index: false`, `doc_values: false` | chỉ trả về, chỉ nằm trong `_source` |
+| `images` | `index: false`, `doc_values: false` | chỉ nằm trong `_source` |
 | `number_of_shards` | 1 | vài trăm nghìn homestay chỉ vài GB |
 
 ::::deep[Chi tiết từng lựa chọn: dynamic mapping, tiền tệ, images, kích thước shard]
+- **`strict`** từ chối field lạ bằng `strict_dynamic_mapping_exception`. Số tối ưu cho `range`, nên id tra chính xác để `keyword`.
 - **Dynamic mapping** tiện khi thử nghiệm nhưng hay đoán sai (chuỗi số thành `long`, ngày thành `text`) và sinh hàng nghìn field nếu dữ liệu có key động.
 - **Tiền tệ có phần lẻ**: dùng `scaled_float` hoặc lưu đơn vị nhỏ nhất dạng `long`. `scaled_float` lưu thành số nguyên sau khi nhân `scaling_factor`, nén tốt hơn `float` và không có sai số nhị phân khi so sánh.
 - **`images`**: truy vấn lên field này bị từ chối: "Cannot search on field [images] since it is not indexed nor has doc values".
@@ -256,7 +281,7 @@ PUT homestays_v1
 
 ### Range field: dùng cho khoảng, không cho một con số
 
-**Ý chính:** range field lưu một khoảng (cận dưới, cận trên), chỉ hợp khi dữ liệu là khoảng: khoảng giá theo mùa, khung giờ mở cửa, dải IP. Một con số như giá trung bình phải là kiểu số.
+**Ý chính:** range field lưu một khoảng (giá theo mùa, khung giờ, dải IP); một con số như giá trung bình phải là kiểu số.
 
 ::::deep[Thí nghiệm `price_range` (`long_range`) với ba homestay]
 Dữ liệu: h1 700k–1,2tr, h2 500k–650k, h3 3tr–5tr.
@@ -267,19 +292,19 @@ Dữ liệu: h1 700k–1,2tr, h2 500k–650k, h3 3tr–5tr.
 | `range` 400k–1,3tr, `relation: within` (khoảng giá nằm trọn trong ngân sách) | h1, h2 |
 | `sort` theo `price_range` | giá trị sort là chuỗi byte vô nghĩa |
 | `sort` theo `nightly_price` | 600000, 850000, 3500000 |
+
+Tài liệu hiện tại ghi rằng sort trên range field bị từ chối với lỗi 400.
 ::::
 
 :::pitfall[`float_range` cho một giá trị đơn làm hỏng sort và aggregation]{level=mid}
-Lưu "giá trung bình" bằng `float_range` thì không sort được. Trên Elasticsearch 8.15, sort theo range field trả về giá trị sort là chuỗi byte nội bộ, thứ tự không phản ánh giá. Tài liệu hiện tại ghi rằng sort trên range field bị từ chối với lỗi 400. Aggregation chỉ còn `histogram` và `cardinality`.
-
-Giá một con số dùng `long` (VND) hoặc `scaled_float`; cần cả khoảng giá thì thêm một field range riêng bên cạnh.
+Trên Elasticsearch 8.15, sort theo range field trả chuỗi byte nội bộ, sai thứ tự; aggregation chỉ còn `histogram` và `cardinality`. Giá một con số dùng `long` (VND) hoặc `scaled_float`, khoảng giá để field range riêng.
 :::
 
 ### Object và nested
 
-**Ý chính:** Lucene không có object lồng nhau, nên `object` bị làm phẳng thành các field có dấu chấm. Với object đơn như `host` thì không sao; với mảng object, liên kết giữa các field của cùng phần tử bị mất.
+**Ý chính:** Lucene không có object lồng nhau, `object` bị làm phẳng; mảng object mất liên kết giữa các field cùng phần tử.
 
-Cùng dữ liệu phòng `[{bed: double, guests: 2}, {bed: single, guests: 1}]`, lưu dạng object (`rooms_flat`) và dạng `nested` (`rooms`), rồi hỏi "có phòng giường đôi cho 1 khách không":
+Phòng `[{bed: double, guests: 2}, {bed: single, guests: 1}]`, hỏi "giường đôi cho 1 khách?":
 
 ```json
 // object: bị làm phẳng thành rooms_flat.bed = [double, single], rooms_flat.guests = [2, 1]
@@ -296,12 +321,12 @@ Cùng dữ liệu phòng `[{bed: double, guests: 2}, {bed: single, guests: 1}]`,
 ```
 
 :::pitfall[Mảng object kiểu `object` trả kết quả sai khi lọc nhiều điều kiện trên cùng một phần tử]{level=mid}
-`object` làm phẳng mảng thành mảng giá trị riêng cho từng field, nên "bed = double và guests = 1" khớp chéo giữa hai phần tử. Dùng `nested` khi truy vấn nhiều field trên cùng phần tử.
-
-Đổi lại, mỗi phần tử nested là một document Lucene ẩn (homestay 100 phòng thành 101 document), nên truy vấn chậm hơn. Giới hạn mặc định: 10.000 object nested mỗi document và 100 field nested mỗi index. Object đơn như `host` thì cứ dùng `object`.
+Điều kiện khớp chéo giữa hai phần tử. Dùng `nested`, đổi lại mỗi phần tử là một document ẩn (100 phòng thành 101 document); object đơn như `host` cứ để `object`.
 :::
 
-::::deep[Chọn cách lưu dữ liệu con: nested, field tính sẵn hay index riêng]
+::::deep[Giới hạn nested và chọn cách lưu dữ liệu con]
+Dữ liệu thí nghiệm lưu dạng object (`rooms_flat`) và dạng `nested` (`rooms`). Mỗi phần tử nested là một document Lucene ẩn nên truy vấn chậm hơn. Giới hạn mặc định: 10.000 object nested mỗi document và 100 field nested mỗi index.
+
 :::tradeoff[Nested, denormalize hay tách index riêng cho dữ liệu con]{level=senior}
 - **`nested`**: đúng theo từng phần tử, dữ liệu con đi cùng cha. Nhưng sửa một phần tử là reindex cả document cha và mọi document ẩn; không hợp cho dữ liệu con đổi thường xuyên hoặc rất nhiều (review, lịch giá theo ngày).
 - **Denormalize thành field phẳng**: tính sẵn thứ cần lọc (`has_double_bed_for_two: true`, `max_room_guests: 2`). Nhanh nhất, nhưng mỗi kiểu lọc mới là một field mới, phải tính lại khi đổi logic.
@@ -312,9 +337,7 @@ Cùng dữ liệu phòng `[{bed: double, guests: 2}, {bed: single, guests: 1}]`,
 
 ## 6. Truy vấn tìm kiếm
 
-**Ý chính:** chỉ phần văn bản cần xếp hạng nằm trong `must`; mọi điều kiện có/không (thành phố, số khách, tiện ích, bán kính) nằm trong `filter`, vì filter không tính điểm và được cache.
-
-Truy vấn chính của trang tìm kiếm, đã chạy:
+**Ý chính:** chỉ văn bản cần xếp hạng nằm trong `must`; điều kiện có/không (thành phố, số khách, tiện ích, bán kính) vào `filter`, không tính điểm và được cache.
 
 ```json
 GET homestays/_search
@@ -338,18 +361,20 @@ GET homestays/_search
 }
 ```
 
-Kết quả: h1 với giá trị sort 2.180 m.
+Kết quả: h1, sort 2.180 m.
 
-- `must` tính điểm bằng BM25 (công thức chấm độ liên quan theo tần suất term); `filter` chỉ trả có/không và được cache theo segment.
-- `term` trên `city` khớp vì normalizer `lower` biến cả "Đà Lạt" trong truy vấn và "da lat" trong dữ liệu thành `da lat`.
-- `geo_distance` dùng BKD tree của `geo_point`, tính trên mặt cầu, nên không bị méo như đo trong hệ toạ độ Web Mercator (SRID 3857) với PostGIS.
-- Facet chạy trên doc values: `terms` theo `type` ra `apartment 1, cabin 1, villa 1`, `avg` của `nightly_price` là 1.650.000.
+`must` chấm điểm BM25, `filter` cache theo segment, `geo_distance` dùng BKD tree, facet đọc doc values.
 
 :::pitfall[Sort hay aggregate trên field `text` bị từ chối]{level=junior}
-Sort theo `name` nhận lỗi "Fielddata is disabled on [name]... Please use a keyword field instead". Bật `fielddata: true` dựng dữ liệu theo cột từ inverted index **trên heap**, rất tốn bộ nhớ, và sort theo từng token chứ không theo cả chuỗi. Cách đúng: sort theo multi-field `name.raw` kiểu `keyword`.
+Lỗi "Fielddata is disabled on [name]... Please use a keyword field instead". `fielddata: true` dựng cột **trên heap**, tốn bộ nhớ, sort theo token; hãy sort theo `name.raw`.
 :::
 
-::::deep[Phân trang sâu: vì sao `from` + `size` dừng ở 10.000]
+::::deep[Cơ chế từng phần truy vấn và phân trang sâu]
+- `must` tính điểm bằng BM25 (công thức chấm độ liên quan theo tần suất term); `filter` chỉ trả có/không.
+- `term` trên `city` khớp vì normalizer `lower` biến cả "Đà Lạt" trong truy vấn và "da lat" trong dữ liệu thành `da lat`.
+- Facet: `terms` theo `type` ra `apartment 1, cabin 1, villa 1`, `avg` của `nightly_price` là 1.650.000.
+- `geo_distance` dùng BKD tree của `geo_point`, tính trên mặt cầu, nên không bị méo như đo trong hệ toạ độ Web Mercator (SRID 3857) với PostGIS.
+
 :::pitfall[`from` + `size` không phân trang sâu được quá 10.000 kết quả]{level=mid}
 Để trả `from=9990, size=10`, mỗi shard phải lấy 10.000 kết quả đầu gửi về node điều phối, rồi bỏ 9.990 cái. Vì vậy `index.max_result_window` mặc định là 10.000, vượt quá bị từ chối.
 
@@ -359,39 +384,49 @@ Với "tải thêm" hay duyệt nhiều kết quả, dùng `search_after` với 
 
 ### Phòng trống theo ngày không nên nằm trong ES
 
-**Ý chính:** ES lọc ứng viên và trả vài trăm id; PostgreSQL kiểm tra phòng trống theo ngày cho chính các id đó và khoá phòng khi đặt.
+**Ý chính:** ES lọc ứng viên và trả vài trăm id; PostgreSQL kiểm tra phòng trống theo ngày cho các id đó và khoá phòng khi đặt.
 
-Một cách làm hay gặp là join bảng `homestay_availability` (mỗi đêm một dòng) để lấy homestay còn trống mọi đêm. Lịch này đổi mỗi lần có người đặt, và mỗi thay đổi là reindex document (với `nested` là cả cây). Có thể đưa vào ES thông tin thô hơn (các khoảng ngày đã kín dạng `date_range`) để lọc bớt, miễn bước kiểm tra cuối ở database.
+Lịch `homestay_availability` (mỗi đêm một dòng) đổi mỗi lần đặt, mỗi lần là reindex.
+
+::::deep[Đưa một phần lịch vào ES]
+Một cách hay gặp là join bảng `homestay_availability` để lấy homestay còn trống mọi đêm; với `nested`, mỗi thay đổi lịch là reindex cả cây. Có thể đưa vào ES các khoảng ngày đã kín dạng `date_range` để lọc bớt, miễn bước kiểm tra cuối ở database.
+::::
 
 ## 7. Đồng bộ dữ liệu từ PostgreSQL
 
-**Ý chính:** PostgreSQL là nguồn sự thật, ES là bản sao. Tránh ghi đôi; dùng outbox hoặc CDC, và làm mỗi lần ghi vào ES an toàn khi bị lặp hay sai thứ tự.
+**Ý chính:** PostgreSQL là nguồn sự thật; tránh ghi đôi, dùng outbox hoặc CDC, ghi vào ES an toàn khi lặp hay sai thứ tự.
 
-| Cách | Mô tả | Vấn đề |
-| --- | --- | --- |
-| Ghi đôi (dual write) | service ghi DB rồi gọi ES | DB commit mà ES lỗi (hoặc ngược lại) là lệch vĩnh viễn; hai request đồng thời có thể ghi ES sai thứ tự |
-| Outbox | cùng transaction ghi DB và một dòng outbox; worker đọc outbox gửi sang ES | trễ thêm một chút, cần worker |
-| CDC (change data capture) | Debezium đọc WAL của PostgreSQL, đẩy sự kiện qua Kafka, consumer ghi ES | thêm Kafka và Debezium phải vận hành |
+| Cách | Vấn đề |
+| --- | --- |
+| Ghi đôi (dual write) | Một bên lỗi là lệch vĩnh viễn; có thể ghi ES sai thứ tự |
+| Outbox | Trễ thêm chút, cần worker |
+| CDC (change data capture) | Thêm Kafka và Debezium phải vận hành |
 
-- **Ghi idempotent**: dùng `homestay_id` làm `_id`, ghi lại bao nhiêu lần cũng ra cùng một document.
-- **External version**: ghi kèm version của dòng trong DB (`?version=17&version_type=external`). ES từ chối bản có version nhỏ hơn hoặc bằng bản đang có, nên sự kiện cũ đến muộn không đè dữ liệu mới.
+Ghi idempotent bằng `homestay_id` làm `_id`; kèm `?version=17&version_type=external` để sự kiện cũ đến muộn không đè bản mới.
 
-Mình đã thử: ghi version 17 thành công, sau đó ghi 16 hoặc ghi lại 17 đều nhận `version_conflict_engine_exception`. Consumer coi lỗi này là "đã có bản mới hơn" và bỏ qua, không retry.
+::::deep[Cách từng luồng đồng bộ chạy và external version]
+- **Ghi đôi**: service ghi DB rồi gọi ES; DB commit mà ES lỗi (hoặc ngược lại), hoặc hai request đồng thời ghi sai thứ tự.
+- **Outbox**: cùng transaction ghi DB và một dòng outbox; worker đọc outbox gửi sang ES.
+- **CDC**: Debezium đọc WAL của PostgreSQL, đẩy sự kiện qua Kafka, consumer ghi ES.
+- `_id` cố định: ghi lại bao nhiêu lần cũng ra cùng một document.
+- External version là version của dòng trong DB; ES từ chối bản có version nhỏ hơn hoặc bằng bản đang có.
+- Đã thử: ghi version 17 xong, ghi 16 hoặc ghi lại 17 đều nhận `version_conflict_engine_exception`. Consumer coi là "đã có bản mới hơn" và bỏ qua, không retry.
+::::
 
 :::tradeoff[Đổi mapping: reindex sang index mới qua alias thay vì sửa tại chỗ]{level=mid}
-Kiểu của field đã có không đổi được (từ `object` sang `nested`, đổi analyzer), số primary shard cố định. Luôn để ứng dụng đọc ghi qua **alias** (`homestays` → `homestays_v1`).
+Kiểu field đã có và số primary shard không đổi được, nên luôn đọc ghi qua **alias** (`homestays` → `homestays_v1`).
 
-Khi đổi mapping:
-
-1. Tạo `homestays_v2`.
-2. Reindex (`_reindex` hoặc chạy lại luồng nạp từ DB); trong lúc chuyển, luồng đồng bộ ghi cả hai.
-3. Đổi alias sang `v2` bằng một thao tác nguyên tử `_aliases`.
-4. Xoá `v1` khi đã chắc.
-
-Không có alias thì đổi tên index là đổi code mọi nơi và có downtime.
+| Bước | Làm |
+| --- | --- |
+| 1 | Tạo `homestays_v2` |
+| 2 | Reindex (`_reindex` hoặc nạp lại từ DB), đồng bộ ghi cả hai |
+| 3 | Đổi alias nguyên tử bằng `_aliases` |
+| 4 | Xoá `v1` khi đã chắc |
 :::
 
-::::deep[Nạp lần đầu hàng triệu document bằng `_bulk`]
+::::deep[Đổi kiểu field và nạp lần đầu hàng triệu document bằng `_bulk`]
+Không đổi được tại chỗ ví dụ từ `object` sang `nested`, hoặc đổi analyzer. Bước 3 đổi alias sang `v2`. Không có alias thì đổi tên index là đổi code mọi nơi và có downtime.
+
 Khi nạp lần đầu (như một script sinh dữ liệu), tài liệu của Elastic khuyên:
 
 - Dùng `_bulk` với lô vài MB đến vài chục MB, tăng dần kích thước tới khi throughput không tăng nữa.
@@ -451,11 +486,12 @@ Sửa: đổi `rooms` sang `nested` và dùng truy vấn `nested`. Vì không đ
 
 ## Ghi nhớ
 
-- Nói được mỗi cấu trúc (inverted index, doc values, BKD tree, `_source`) phục vụ loại truy vấn nào.
-- Giải thích được vì sao `text` không sort được và cách sửa bằng multi-field.
-- Biết khi nào phải dùng `nested` thay vì `object`, và cái giá của nó.
-- Thiết kế được luồng đồng bộ PostgreSQL → ES an toàn khi sự kiện bị lặp hay đến sai thứ tự.
-- Biết cách đổi mapping trên production không downtime.
+- [ ] Mỗi cấu trúc (inverted index, doc values, BKD tree, `_source`) phục vụ truy vấn nào.
+- [ ] Vì sao `text` không sort được, sửa bằng multi-field.
+- [ ] Tìm không dấu mà vẫn ưu tiên kết quả đúng dấu.
+- [ ] Khi nào dùng `nested` thay `object`, và cái giá.
+- [ ] Đồng bộ PostgreSQL → ES an toàn khi sự kiện lặp hay sai thứ tự.
+- [ ] Đổi mapping trên production không downtime.
 
 ## Từ vựng tiếng Anh
 

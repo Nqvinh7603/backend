@@ -11,20 +11,18 @@ tags: [composite-index, covering-index, hash-index, pg-trgm, index-selectivity, 
 
 > **Query optimization** series: [1. How SQL runs and reading execution plans](/en/posts/sql-chay-the-nao-va-execution-plan) · **2. PostgreSQL index lab on an airline dataset** · [3. Join algorithms and partitioning](/en/posts/join-algorithm-va-partition)
 
-This lab measures what the textbooks' "it depends" actually amounts to in milliseconds and pages. Seven steps on an airline dataset, each with the same rhythm: **ask, predict, run `EXPLAIN (ANALYZE, BUFFERS)`, explain**. Afterwards you can pick an index type and a column order, and tell when an index is useless, with numbers to back it up.
-
-Read first: [Indexes, EXPLAIN, N+1 and pagination](/en/posts/database-phan-3) (B+tree, composite and covering basics) and [part 1](/en/posts/sql-chay-the-nao-va-execution-plan) to read a plan (cost, rows, loops, buffers, scan types). The theory underneath (heaps and TIDs, HOT updates, bloat, GIN/GiST) lives in the [Indexes in depth](/en/posts/index-ben-trong-b-tree-clustered-heap) series.
+This lab turns "it depends" into page counts: seven steps on an airline dataset, each with the rhythm **ask, predict, run `EXPLAIN (ANALYZE, BUFFERS)`, explain**. Read first [Indexes, EXPLAIN, N+1 and pagination](/en/posts/database-phan-3) and [part 1](/en/posts/sql-chay-the-nao-va-execution-plan) to read a plan; the theory (heaps, HOT updates, GIN/GiST) lives in the [Indexes in depth](/en/posts/index-ben-trong-b-tree-clustered-heap) series.
 
 :::summary
-- A B-tree finds one row among 3.1 million in 4 pages instead of ~29,600; the page count barely grows with the table.
-- A hash index serves only `=` and is only marginally cheaper than a B-tree. Default to B-tree.
-- With a non-`C` collation, a plain B-tree usually can't serve `LIKE 'abc%'`; you need `COLLATE "C"`/`text_pattern_ops`. `'%abc'` needs `pg_trgm`.
-- Fetching most of the table (94%), a Seq Scan is right; forcing the index is 7.5 times slower.
-- Composite column order: **equality** columns first, **range/sort** column last. Trap #1: "high cardinality first" is the wrong rule.
-- A range on the leading column destroys the next column's order: an `(a, b)` index can't remove the Sort for `a BETWEEN … ORDER BY b`.
-- `INCLUDE` gives an Index Only Scan without changing what `UNIQUE` means; every extra index is one more write on every `INSERT`.
+- A B-tree finds one row among 3.1 million in 4 pages instead of ~29,600.
+- Hash serves only `=` and saves just one page over a B-tree: default to B-tree.
+- Non-`C` collation: `LIKE 'abc%'` needs `COLLATE "C"`/`text_pattern_ops`; `'%abc'` needs `pg_trgm`.
+- Fetching 94% of the table, a Seq Scan is right; forcing the index is 7.5 times slower.
+- Composite: **equality** columns first, **range/sort** last. Trap #1: "high cardinality first" is wrong.
+- A range on the leading column destroys the next column's order: `(a, b)` can't remove the Sort for `a BETWEEN … ORDER BY b`.
+- `INCLUDE` gives an Index Only Scan and keeps `UNIQUE` intact; every extra index is one more write on every `INSERT`.
 
-**Picture it:** an index is a phone book sorted by surname, then first name. "Smith, Anna" is instant; "surnames A to M, first name Anna" means flipping through half the book.
+**Picture it:** an index is a phone book sorted by surname, then first name: "Smith, Anna" is instant, "surnames A to M, first name Anna" means flipping through half the book.
 :::
 
 **At a glance:**
@@ -111,7 +109,7 @@ CREATE UNIQUE INDEX seats0_pk
 
 ## 0. Setup
 
-**Key idea:** run PostgreSQL 16 in Docker, generate data shaped like the airline demo database (2.1 million bookings, 3.1 million tickets), and in each step compare an index-free copy with an indexed one.
+**Key idea:** PostgreSQL 16 in Docker, data shaped like the airline demo database (2.1 million bookings, 3.1 million tickets); each step compares an index-free copy with an indexed one.
 
 ```bash
 docker run -d --name pg-lab -e POSTGRES_USER=lab -e POSTGRES_PASSWORD=lab -e POSTGRES_DB=demo \
@@ -119,8 +117,8 @@ docker run -d --name pg-lab -e POSTGRES_USER=lab -e POSTGRES_PASSWORD=lab -e POS
 docker exec -it pg-lab psql -U lab -d demo
 ```
 
-- Index-free copy: `CREATE TABLE tickets0 AS TABLE tickets` copies no indexes or constraints.
-- Timings are first runs on a laptop: trust page counts (`Buffers`, the number of 8 KB blocks read) over milliseconds.
+- `CREATE TABLE tickets0 AS TABLE tickets` copies no indexes or constraints.
+- Timings are first runs on a laptop: trust `Buffers` (the number of 8 KB blocks read) over milliseconds.
 
 ::::deep[Two ways to get data, and the generator script]
 Option one: the Postgres Pro **Airlines demo database** (the "big" edition, a year of data, about 2.1 million bookings). Download the `.sql` file from their demodb page, `docker cp` it into the container and run `psql -U lab -f demo-big-en.sql`.
@@ -169,7 +167,7 @@ VACUUM ANALYZE;   -- 2,100,000 bookings, 3,100,000 tickets, 2,160 seats
 
 ## Step 1: No index vs a B-tree
 
-**Key idea:** with a B-tree, looking up one ticket reads 4 pages and takes ~0.5 ms instead of ~98 ms. More importantly, the page count barely changes as the table grows.
+**Key idea:** with a B-tree, one ticket lookup reads 4 pages, ~0.5 ms instead of ~98 ms; the page count barely changes as the table grows.
 
 **Question:** look up one ticket by `ticket_no` in a 3.1-million-row table, with and without an index.
 
@@ -190,9 +188,9 @@ About 200 times faster. Make the table ten times bigger and the B-tree gets roug
 
 ## Step 2: B-tree vs hash index
 
-**Key idea:** for `=`, hash saves just one page over a B-tree; for a range (`>=`), hash can't be used and the query falls back to a Seq Scan. Almost always pick B-tree.
+**Key idea:** for `=`, hash saves just one page; for a range (`>=`), hash can't be used and the query falls back to a Seq Scan.
 
-**Question:** for equality, is a hash index faster than a B-tree? What about a range?
+**Question:** for equality, is hash faster than a B-tree? What about a range?
 
 ```sql
 CREATE TABLE tickets1 AS TABLE tickets;
@@ -219,7 +217,7 @@ EXPLAIN ANALYZE SELECT * FROM tickets0 WHERE ticket_no >= '0005438299000';
 
 ## Step 3: LIKE, collations and pg_trgm
 
-**Key idea:** a linguistic collation (the rules for comparing and sorting strings) such as `en_US.utf8` stops a plain B-tree from serving `LIKE 'abc%'`. You need an index in byte order; `LIKE '%abc'` needs a trigram index.
+**Key idea:** a linguistic collation (the rules for comparing strings) such as `en_US.utf8`, the Docker image default, doesn't sort in byte order, so a plain B-tree usually can't turn a prefix `LIKE` into a range.
 
 **Question:** does a plain index on `passenger_id` serve `LIKE '6074 12%'`? What about `LIKE '%53 429919'`?
 
@@ -228,8 +226,7 @@ CREATE INDEX tickets0_pid_idx ON tickets0 (passenger_id);
 EXPLAIN SELECT * FROM tickets0 WHERE passenger_id = '3453 429919';     -- Index Scan
 EXPLAIN SELECT * FROM tickets0 WHERE passenger_id LIKE '6074 12%';     -- Parallel Seq Scan!
 ```
-
-`en_US.utf8` (the Docker image default) doesn't sort in byte order, so PostgreSQL can't turn a prefix `LIKE` into a range on a plain index. You need an index in byte order:
+You need an index in byte order; the planner then rewrites the prefix as a range:
 
 ```sql
 CREATE INDEX tickets0_pid_c_idx ON tickets0 (passenger_id COLLATE "C");
@@ -243,7 +240,7 @@ Index Scan using tickets0_pid_c_idx on tickets0  (actual time=0.273..0.465 rows=
   Filter: ((passenger_id)::text ~~ '6074 12%'::text)
 ```
 
-The planner rewrote the prefix as a range. A leading wildcard (`'%53 429919'`) gives the tree no starting point, so it stays a Parallel Seq Scan at 105 ms. For suffix or substring search, use a **trigram index** (an index over every run of three consecutive characters):
+A leading wildcard (`'%53 429919'`) gives the tree no starting point: still a Parallel Seq Scan at 105 ms. For suffix or substring search, use a **trigram index** (an index over every run of three characters):
 
 ```sql
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
@@ -252,6 +249,7 @@ EXPLAIN ANALYZE SELECT * FROM tickets0 WHERE passenger_id LIKE '%53 429919';
 -- Bitmap Index Scan on tickets0_pid_trgm → Bitmap Heap Scan, 5.8 ms
 ```
 
+::::deep[Collations, LIKE and the limits of pg_trgm]
 :::pitfall[A plain B-tree doesn't serve LIKE 'abc%' when the database collation isn't C]{level=mid}
 With `en_US.UTF-8` (the default of many installers), `CREATE INDEX ON t (col)` serves `col = ?` but **not** `col LIKE 'abc%'`; the plan silently falls back to a Seq Scan.
 
@@ -261,10 +259,11 @@ With `en_US.UTF-8` (the default of many installers), `CREATE INDEX ON t (col)` s
 :::
 
 `pg_trgm` doesn't score relevance, has no analyzer for accented Vietnamese and no search-as-you-type. When you need those, or search load starts to hurt the transactional database, see [Elasticsearch: analyzers, the inverted index and mappings](/en/posts/elasticsearch-indexing-co-ban) (it opens with the "PostgreSQL or add Elasticsearch" trade-off).
+::::
 
 ## Step 4: When the planner skips the index
 
-**Key idea:** an index only pays off when you fetch a small fraction of the table. At 94% of the table, a Seq Scan reads each page once, while a forced index re-reads the same pages hundreds of times and is 7.5 times slower.
+**Key idea:** an index only pays off for a small fraction of the table; at 94%, a Seq Scan reads each page once and a forced index is 7.5 times slower.
 
 **Question:** there's an index on `book_date`. Which plan will a one-day, one-month and one-year query use? Guess first.
 
@@ -283,13 +282,15 @@ WHERE book_date >= '2017-03-01' AND book_date < '2017-03-02';     -- vary the ra
 | 1 year | 1,965,143 (94%) | **Seq Scan** | 13,376 | 122 ms |
 | 1 year, index forced (`enable_seqscan`, `enable_bitmapscan` = off) | 1,965,143 | Index Scan | **1,970,356** | 922 ms |
 
-`correlation` measures how closely the on-disk row order follows the column's order (1 = matches, 0 = random). For `book_date` it's near 0, so one day's 5,404 rows are spread over 4,458 pages. For a year, the Index Scan touches heap pages almost 2 million times (each page re-read hundreds of times), while the Seq Scan reads 13,376 pages exactly once. The planner is right.
+`correlation` measures how closely the on-disk row order follows the column's order (1 = matches, 0 = random). For `book_date` it's near 0: one day's 5,404 rows are spread over 4,458 pages.
 
+One year: the Index Scan touches the heap almost 2 million times, the Seq Scan reads 13,376 pages exactly once. The planner is right.
+
+::::deep[The switch-over point and BRIN]
 :::pitfall[An index only pays off when you fetch a small fraction of the table]{level=mid}
 One year: Seq Scan 122 ms, forced index 922 ms. The switch-over point depends on correlation, row width, `random_page_cost` and how much is cached. It's typically a few percent of the table for scattered data and can be much higher when data is written in order. Reports that scan most of a table need a different tool: a summary table, time-based partitioning, or running on a replica.
 :::
 
-::::deep[BRIN: a tiny index for data written in time order]
 :::til[BRIN: a few hundred KB of index for a time column written in order]{level=senior}
 Data inserted in time order (logs, events, transactions) has a time-column `correlation` close to 1. A **BRIN** index (`CREATE INDEX ... USING brin (created_at)`) then stores only the min/max of each 128-page block: a few hundred KB for hundreds of millions of rows instead of several GB for a B-tree, and time-range scans stay efficient. The catch: BRIN is useless on scattered data (like the random `book_date` here) and can't serve single-row lookups.
 :::
@@ -297,9 +298,9 @@ Data inserted in time order (logs, events, transactions) has a time-column `corr
 
 ## Step 5: Column order in a composite index
 
-**Key idea:** a B-tree can only use a range on the first column to bound the part it reads. So equality columns go first and the range column last; the kind of predicate decides, not cardinality (the number of distinct values in a column).
+**Key idea:** a range on one column bounds the scan only up to that column; later columns merely filter. The kind of predicate decides the order, not cardinality (the number of distinct values).
 
-**Question:** the query is `total_amount >= 400000 AND book_date` within one day. Is `(book_date, total_amount)` or `(total_amount, book_date)` better? The popular "rule": high-cardinality column first.
+**Question:** `total_amount >= 400000 AND book_date` within one day: `(book_date, total_amount)` or `(total_amount, book_date)`?
 
 ```sql
 SELECT count(DISTINCT book_date), count(DISTINCT total_amount) FROM bookings;   -- 2,100,000 and 5,667
@@ -317,35 +318,32 @@ CREATE INDEX bookings1_amount_date ON bookings1 (total_amount, book_date);
 | `(book_date, total_amount)` | Bitmap Index Scan | **24** | 0.8 ms |
 | `(total_amount, book_date)` | Bitmap Index Scan | **1,309** | 17 ms (8.7 ms warm) |
 
-Both plans print **both conditions** in `Index Cond`; the difference is in the pages:
+Both plans print **both conditions** in `Index Cond`; the difference is the region read: every `total_amount >= 400000` entry (16% of the index) versus a single day (0.26%).
 
-- `(total_amount, book_date)`: the bounded region is every entry with `total_amount >= 400000` (16% of the index), and `book_date` is filtered inside it.
-- `(book_date, total_amount)`: the region is just one day (0.26%).
-
-Now make `total_amount` an **equality**: `total_amount = 450000` with `book_date` over one month.
+Switch to `total_amount = 450000` with `book_date` over one month: the ranking flips.
 
 | Index | Pages read | Time |
 | --- | --- | --- |
 | `(total_amount, book_date)` | 4 index pages + 10 heap pages | 0.05 ms |
 | `(book_date, total_amount)` | 653 pages | 5.1 ms |
 
-The ranking flips, although each column's cardinality is unchanged.
-
 :::pitfall["High-cardinality column first" is the wrong rule for composite indexes]{level=senior}
-The correct rule:
-
 1. **Equality** columns first.
-2. The **range** or sort column last. After a range on column k, columns k+1 onwards only filter inside the region already read; they no longer bound it.
-3. With several ranges, put the one **narrowest on real data** first.
+2. The **range** or sort column last: after a range on column k, columns k+1 onwards only filter.
+3. With several ranges, the one **narrowest on real data** first.
 
-Cardinality is only a hint about the selectivity (the share of rows a predicate keeps) of an equality; the selectivity of the actual predicate is what you measure. Don't trust `Index Cond` listing every column: look at `Buffers`.
+Don't trust `Index Cond` listing every column: look at `Buffers`.
 :::
 
+::::deep[Selectivity and index condition pushdown]
+Cardinality is only a hint about the selectivity (the share of rows a predicate keeps) of an equality; the selectivity of the actual predicate is what you measure. Don't trust `Index Cond` listing every column: look at `Buffers`.
+
 The good news: the second column's condition is still checked **inside the index**, before any heap access (MySQL calls this **index condition pushdown**, `Using index condition`; PostgreSQL does the equivalent). That's how one composite index can serve several queries.
+::::
 
 ## Step 6: ORDER BY together with a range
 
-**Key idea:** an `(a, b)` index returns rows in `b` order only when `a` is an equality. With a range on `a` you still need a Sort, even if the index holds every column.
+**Key idea:** an `(a, b)` index returns rows in `b` order only when `a` is an equality; with a range on `a` you still need a Sort.
 
 **Question:** add `ORDER BY book_ref` to the step 5 query. Which index gets rid of the Sort?
 
@@ -370,19 +368,18 @@ Sort  (actual time=0.561..0.578 rows=881 loops=1)
 
 About 20 times faster thanks to an Index Only Scan (the index holds all three columns), but **the Sort is still there**: the index orders `book_ref` **within each `book_date` value**, and one day holds thousands of timestamps. To confirm: `ORDER BY book_date LIMIT 20` on the same index has no Sort and stops after 5 pages.
 
-::::deep[Two separate indexes plus LIMIT 20: a different plan and its limits]
-With two separate indexes, `(book_date)` and `(book_ref)`, plus `LIMIT 20`, the planner walks the `book_ref` index in order and filters on `book_date`: 6,777 rows discarded, ~6,800 pages, 3.8 ms. That plan only works while matching rows are evenly spread; for a day with little data it can walk most of the index.
-::::
-
-:::pitfall[A range on the leading column destroys the ordering of the second column]{level=senior}
+::::deep[A range plus a sort on another column: the options]
 An index on `(book_date, book_ref)` does **not** remove the Sort from `WHERE book_date BETWEEN ... ORDER BY book_ref`. An index gives you the order of column k+1 only when columns 1..k are all equalities, e.g. `(customer_id, created_at)` for `WHERE customer_id = ? ORDER BY created_at DESC LIMIT 20`.
 
 For a range plus a sort on another column, pick: an index for the range plus a sort (cheap for small results, like 881 rows), or an index on the sort column plus filtering (only good with a small `LIMIT` and a predicate that isn't too rare). Two separate indexes can't be combined to both filter and keep order: a BitmapAnd loses the order.
-:::
+
+With two separate indexes, `(book_date)` and `(book_ref)`, plus `LIMIT 20`, the planner walks the `book_ref` index in order and filters on `book_date`: 6,777 rows discarded, ~6,800 pages, 3.8 ms. That plan only works while matching rows are evenly spread; for a day with little data it can walk most of the index.
+::::
 
 ## Step 7: A covering index with INCLUDE
 
-**Key idea:** a covering index contains every column the query needs, so PostgreSQL can skip reading the table (Index Only Scan). `INCLUDE` adds columns to the index leaves without changing the key.
+**Key idea:** a covering index holds every column the query needs, so the table read disappears (Index Only Scan); `INCLUDE` adds columns to the leaves without changing the key.
+
 
 **Question:** `SELECT seat_no, fare_conditions FROM seats0 WHERE aircraft_code = '733'` with a unique index on `(aircraft_code, seat_no)`. How do you avoid reading the table?
 
@@ -400,7 +397,7 @@ EXPLAIN (ANALYZE, BUFFERS) SELECT seat_no, fare_conditions FROM seats0 WHERE air
 -- Index Only Scan using seats0_pk, Heap Fetches: 0, 4 pages
 ```
 
-A note: it's easy to end with an `EXPLAIN` on `seats` instead of `seats0`, and then the plan doesn't reflect the index just created. Always check the table name in the plan (`on seats0`).
+Always check the table name in the plan (`on seats0`), or you may be reading the plan for `seats`.
 
 ::::deep[INCLUDE vs adding to the key: the detailed comparison]
 :::tradeoff[INCLUDE vs adding the column to the index key]{level=senior}
@@ -412,10 +409,22 @@ A note: it's easy to end with an `EXPLAIN` on `seats` instead of `seats0`, and t
 
 ## Case study: designing indexes for a flight booking schema
 
-**Key idea:** start from the main queries and tie each index to a real one. A report that scans most of the data doesn't get a B-tree.
+**Key idea:** tie each index to a real query; a report that scans most of the data doesn't get a B-tree.
 
-**Task:** design the indexes for a flight booking schema modeled on the demo database. Constraints: about 20 reads per write; booking must stay fast when sales open; revenue reports run overnight; no "just in case" indexes.
+**Task:** a booking schema modeled on the demo database; about 20 reads per write, booking must stay fast when sales open, revenue reports run overnight, no "just in case" indexes.
 
+| # | Query | Index |
+| --- | --- | --- |
+| Q1 | Flight search by origin, destination, within a day | `flights (departure_airport, arrival_airport, scheduled_departure)` |
+| Q2 | Tickets of a booking | `tickets (book_ref)` |
+| Q3 | Passengers on a flight | `ticket_flights (flight_id)` |
+| Q4 | Prevent double seat assignment | `UNIQUE boarding_passes (flight_id, seat_no)` |
+| Q5 | Lookup by passenger document | `tickets (passenger_id)` |
+| Q6 | Revenue by day | No B-tree: a summary table or BRIN |
+
+**Decision:** five indexes for Q1–Q5; Q6 scans most of the data (step 4), so it goes the indirect way. A pull request that adds an index must include the query and the before/after plans.
+
+::::deep[Full schema, foreign key indexes and the cost of each index]
 | # | Query | Index |
 | --- | --- | --- |
 | Q1 | Flight search: `departure_airport = ? AND arrival_airport = ? AND scheduled_departure` within a day, ordered by time | `flights (departure_airport, arrival_airport, scheduled_departure)`: two equalities first, the range and sort last |
@@ -425,11 +434,8 @@ A note: it's easy to end with an `EXPLAIN` on `seats` instead of `seats0`, and t
 | Q5 | Lookup by passenger document | `tickets (passenger_id)`; add `pg_trgm` only if partial matching is really needed |
 | Q6 | Revenue by booking date | No B-tree just for the nightly report; use a daily summary table, or BRIN if data is written in time order |
 
-**Decision.** Five indexes for Q1–Q5; Q6 goes the indirect way because it scans most of the data (step 4). A pull request that adds an index must include the query it serves and the before/after plans.
-
 This is a demo dataset for measuring. [Designing an airline booking database](/en/posts/thiet-ke-database-dat-ve-may-bay) designs a booking schema from scratch (flights, seat maps, seat inventory per seat or as a counter, overbooking) and picks indexes for it, including a partial index over free seats.
 
-::::deep[Full schema, foreign key indexes and the cost of each index]
 `bookings(book_ref PK, book_date, total_amount)`, `tickets(ticket_no PK, book_ref FK, passenger_id, passenger_name)`, `flights(flight_id PK, flight_no, scheduled_departure, departure_airport, arrival_airport, status, aircraft_code)`, `ticket_flights(ticket_no, flight_id, fare_conditions, amount, PK (ticket_no, flight_id))`, `boarding_passes(ticket_no, flight_id, seat_no, boarding_no)`.
 
 :::pitfall[PostgreSQL doesn't create indexes for foreign keys]{level=mid}
@@ -474,11 +480,12 @@ The ranking matches PostgreSQL because both are B+trees bounded by the leading c
 
 ## Remember
 
-- Explain why you trust `Buffers` over milliseconds, and why a B-tree's page count barely grows with the table.
-- Know when a hash index is worth it, and why `LIKE 'abc%'` may not use a plain index in PostgreSQL.
-- Explain why the planner picks a Seq Scan when fetching most of the table, and how `correlation` affects that.
-- Order composite columns by predicate kind (equality, range, sort), and say why "high cardinality first" is wrong.
-- Know when a composite index can remove a Sort, and choose between `INCLUDE` and adding a column to the key.
+- [ ] Trust `Buffers` over milliseconds; a B-tree's page count barely grows with the table.
+- [ ] Default to B-tree; hash only for `=`, long keys, and after measuring.
+- [ ] Non-`C` collation: `LIKE 'abc%'` needs `text_pattern_ops`; `'%abc'` needs `pg_trgm`.
+- [ ] Fetching most of the table with low `correlation`: a Seq Scan is right.
+- [ ] Composite: equality first, range/sort last; "high cardinality first" is wrong.
+- [ ] A range on the leading column still needs a Sort; `INCLUDE` keeps `UNIQUE`, unlike adding to the key.
 
 ## Useful phrases for interviews
 
@@ -490,3 +497,4 @@ The ranking matches PostgreSQL because both are B+trees bounded by the leading c
 - "For a leading wildcard, a B-tree can't help; I'd reach for a trigram GIN index."
 - "INCLUDE gives us an index-only scan without changing what the unique constraint means."
 - "Postgres doesn't index foreign keys automatically, so that's the first thing I check on a new schema."
+

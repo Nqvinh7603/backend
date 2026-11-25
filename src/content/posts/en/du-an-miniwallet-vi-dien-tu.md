@@ -9,16 +9,16 @@ series: backend-advanced
 tags: [pet-project, e-wallet, spring-boot, microservices, learning, ai-agent]
 ---
 
-Vibe-coding with agents gives you a working product, and then in the interview you cannot explain your own code. This post introduces MiniWallet, the e-wallet project that every hands-on lab on this site builds on. It is a **plan**: no code exists yet, so there are no measurements here.
+Vibe-coding with agents gives you a working product, and then in the interview you cannot explain your own code. MiniWallet is the e-wallet project that every hands-on lab on this site builds on. It is a **plan**: no code yet, so no measurements.
 
 :::summary
 - One project that grows with the roadmap; each core post adds one piece, 30–45 minutes of work.
 - An e-wallet, because money transfers force transactions, locking, idempotency, outbox, cache and messaging.
 - Six phases: plain Java → one service → reliable → split services → gateway and auth → operate.
-- Optional phase 6: **buy now, pay later** (BNPL, like Fundiin). Reuses the ledger, locks and idempotency; adds a credit limit, an installment schedule and a collection job.
-- Start with **one** service; split only in phase 3, so you can answer "why split, what got harder".
+- Optional phase 6: **buy now, pay later** (BNPL, like Fundiin): adds a credit limit, an installment schedule, a collection job.
+- Start with **one** service; split only in phase 3, so you can answer "why split".
 - Business services use Spring MVC + virtual threads; WebFlux only in the gateway and the SSE push endpoint.
-- Trap #1: letting an agent write the core and only reading it. Type the core yourself; the agent writes boilerplate and grills you.
+- Trap #1: letting an agent write the core and only reading it; type the core, the agent writes boilerplate and grills you.
 
 **Picture it:** building one house and extending it, instead of twenty cardboard models.
 :::
@@ -92,17 +92,19 @@ flowchart TD
 
 ## 1. Why one project, and why an e-wallet
 
-**Key idea:** a project that grows forces you to live with your earlier decisions, which separate demos never do. A money transfer alone pulls in most of the important backend mechanisms:
+**Key idea:** a growing project forces you to live with earlier decisions, which separate demos never do; a money transfer alone pulls in most important backend mechanisms.
 
-- Two concurrent transfers must not lose money: [isolation and locking](/en/posts/transaction-isolation-locking), [optimistic and pessimistic](/en/posts/optimistic-va-pessimistic-locking).
-- The client resends after a timeout, with no double debit: [idempotency](/en/posts/idempotency-trong-he-thong-phan-tan).
-- After the DB write, other services must hear about it, with no lost events: [saga, 2PC, outbox](/en/posts/distributed-transaction-saga-2pc-outbox).
-- Reading the balance fast without being wrong: [cache-aside](/en/posts/cache-aside-va-invalidation).
-- The bank calls back late or twice: [late IPN and reconciliation](/en/posts/thanh-toan-ipn-muon-va-doi-soat).
+| Situation | Mechanism |
+| --- | --- |
+| Two concurrent transfers must not lose money | [isolation and locking](/en/posts/transaction-isolation-locking), [optimistic and pessimistic](/en/posts/optimistic-va-pessimistic-locking) |
+| The client resends after a timeout | [idempotency](/en/posts/idempotency-trong-he-thong-phan-tan) |
+| Other services must hear about the DB write | [saga, 2PC, outbox](/en/posts/distributed-transaction-saga-2pc-outbox) |
+| Reading the balance fast without being wrong | [cache-aside](/en/posts/cache-aside-va-invalidation) |
+| The bank calls back late or twice | [late IPN and reconciliation](/en/posts/thanh-toan-ipn-muon-va-doi-soat) |
 
 ## 2. Target architecture
 
-**Key idea:** at the end of phase 5 there is a React UI, one gateway, four services, plus PostgreSQL, Redis and Kafka. This is the destination, not the starting point.
+**Key idea:** at the end of phase 5: a React UI, one gateway, four services, PostgreSQL, Redis, Kafka; the destination, not the starting point.
 
 ```mermaid
 flowchart LR
@@ -123,17 +125,25 @@ flowchart LR
   GW --> RD
 ```
 
-| Service | Responsibility | Tech | What you learn |
-| --- | --- | --- | --- |
-| `wallet-service` | Accounts, balance, transfers, history | Spring MVC, JPA, Flyway, PostgreSQL, Redis | Transactions, locks, idempotency, outbox, cache |
-| `payment-service` | Top-up through a fake bank gateway | Spring MVC, Kafka | Late and duplicate IPN, saga |
-| `notification-service` | Consumes events, tells the user | Kafka consumer, SSE on WebFlux | A consumer that survives duplicates, pushing data to the browser |
-| `gateway` | Front door: routing, JWT, rate limit | Spring Cloud Gateway (WebFlux) | Routing and filtering at the edge |
-| `auth-service` | Login, issues JWTs | Spring Security | [JWT](/en/posts/spring-security-rest-jwt-resource-server) |
+| Service | Responsibility | What you learn |
+| --- | --- | --- |
+| `wallet-service` | Accounts, balance, transfers | Transactions, locks, idempotency, outbox, cache |
+| `payment-service` | Top-up through a fake bank | Late and duplicate IPN, saga |
+| `notification-service` | Consumes events, tells the user | A consumer that survives duplicates, SSE |
+| `gateway` | Routing, JWT, rate limit | Filtering requests at the edge |
+| `auth-service` | Login, issues JWTs | [JWT](/en/posts/spring-security-rest-jwt-resource-server) |
 
-Every service runs Spring Boot 4 on Java 21. The UI is React (Vite), mostly written by an agent.
+Every service runs Spring Boot 4 on Java 21; the React (Vite) UI is mostly written by an agent.
 
-::::deep[The three core tables of wallet-service]
+::::deep[Tech per service and the three core tables of wallet-service]
+| Service | Tech |
+| --- | --- |
+| `wallet-service` | Spring MVC, JPA, Flyway, PostgreSQL, Redis; also transaction history |
+| `payment-service` | Spring MVC, Kafka; top-up through a fake bank gateway |
+| `notification-service` | Kafka consumer, SSE on WebFlux; pushes data to the browser |
+| `gateway` | Spring Cloud Gateway (WebFlux); the front door, routing |
+| `auth-service` | Spring Security |
+
 - `account(id, owner, balance, version)`: the `version` column is for optimistic locking.
 - `ledger_entry(id, account_id, amount, transfer_id, created_at)`: the ledger. Every change in money is a new row; old rows are never updated.
 - `transfer(id, from_account, to_account, amount, status, created_at)`: one transfer and its status.
@@ -141,7 +151,7 @@ Every service runs Spring Boot 4 on Java 21. The UI is React (Vite), mostly writ
 
 ## 3. Six phases, and why the split waits until phase 3
 
-**Key idea:** each phase has one goal and exercises one group of posts. The first three phases have **one** service; the split comes in phase 3 so you see for yourself what gets harder.
+**Key idea:** one goal per phase; phases 0–2 have **one** service, the split comes in phase 3 so you see for yourself what gets harder.
 
 | Phase | Goal | What you build | Posts exercised |
 | --- | --- | --- | --- |
@@ -153,23 +163,23 @@ Every service runs Spring Boot 4 on Java 21. The UI is React (Vite), mostly writ
 | 5 | Operate | Docker Compose, CI, logs, metrics, tracing, k6 load test | [Docker](/en/posts/docker-cho-spring-boot), [CI/CD](/en/posts/ci-cd-pipeline-cho-backend), [tracing](/en/posts/distributed-tracing-opentelemetry), [load testing](/en/posts/performance-test-load-stress-soak) |
 | 6 (optional) | Buy now, pay later | `bnpl-service`: credit limit, installment schedule, due-installment job, merchant payout | [Distributed job scheduling](/en/posts/lap-lich-job-phan-tan-quartz-cluster), [reconciliation](/en/posts/thanh-toan-ipn-muon-va-doi-soat) |
 
-What gets harder in phase 3: a top-up crosses two services, so there is no shared transaction, and messages can arrive twice or late. Only then do saga and outbox have a reason to exist.
+Phase 3: a top-up crosses two services, so the shared transaction is gone and messages can arrive twice or late. Only then do saga and outbox have a reason to exist.
 
 :::tradeoff[Split services from day one, or start with one service]{level=mid}
-- **One service first**: less to run, and a transaction takes care of consistency. The cost is a refactor when you split.
-- **Several services from the start**: matches the target architecture right away. The cost is that boundaries are guesses, and every bug is mixed with network failures.
+- **One service first**: less to run, a transaction handles consistency; the cost is a refactor when you split.
+- **Several services from the start**: boundaries are guesses, every bug is mixed with network failures.
 - MiniWallet takes the first path: the phase 3 refactor is the story to tell in interviews.
 :::
 
 :::pitfall[Standing up all five services on day one]{level=mid}
-You spend weeks configuring Kafka and the gateway without one correct transfer. You also cannot answer "why split", because you never saw the system before it was split.
+Weeks configuring Kafka and the gateway without one correct transfer, and no answer to "why split".
 :::
 
 ## 4. Optional phase 6: buy now, pay later (BNPL)
 
-**Key idea:** a wallet only moves money the user **already has**. BNPL lets the user buy **before having the money**: the platform pays the merchant up front and collects from the user in installments. This phase is optional and comes after phase 5. It reuses the ledger, locks, idempotency and saga, and adds four new pieces: a credit limit, an installment schedule, a collection job and an overdue state.
+**Key idea:** a wallet moves money the user **already has**; BNPL lets them buy **before having it**: the platform pays the merchant up front and collects in installments.
 
-Fundiin is a well-known example in Vietnam: an order split into 3 installments, no interest for the buyer, a fee paid by the merchant. This description is from general knowledge and has not been checked against Fundiin's own documents.
+Optional, after phase 5: reuses the ledger, locks, idempotency, saga; adds a credit limit, an installment schedule, a collection job, an overdue state. A familiar example: Fundiin splits an order into 3 installments, no interest for the buyer, the merchant pays a fee (from general knowledge, not checked against Fundiin's documents).
 
 ```mermaid
 sequenceDiagram
@@ -187,11 +197,11 @@ sequenceDiagram
 
 | New piece | How | Posts reused |
 | --- | --- | --- |
-| Credit limit | `credit_line(user_id, credit_limit, used, version)`; hold the limit with `UPDATE ... SET used = used + :x WHERE credit_limit - used >= :x` | [Locking](/en/posts/optimistic-va-pessimistic-locking) |
-| Installment schedule | `installment(order_id, seq, due_date, amount, status)`; the last installment takes the remainder | [BigDecimal](/en/posts/wrapper-bigdecimal-va-string) |
-| Due-installment job | Runs daily; each installment debits the wallet only once, even if the job reruns | [Distributed job scheduling](/en/posts/lap-lich-job-phan-tan-quartz-cluster), [idempotency](/en/posts/idempotency-trong-he-thong-phan-tan) |
-| Overdue | A state machine per installment; a late fee is its own ledger entry | [Ledger and history](/en/posts/dat-ve-may-bay-booking-ledger-lich-su) |
-| Merchant payout, refunds | Saga: cancelling refunds the collected installments, cancels the rest, releases the limit | [Saga, outbox](/en/posts/distributed-transaction-saga-2pc-outbox), [reconciliation](/en/posts/thanh-toan-ipn-muon-va-doi-soat) |
+| Credit limit | Conditional update on `credit_line` | [Locking](/en/posts/optimistic-va-pessimistic-locking) |
+| Installment schedule | The last installment takes the remainder | [BigDecimal](/en/posts/wrapper-bigdecimal-va-string) |
+| Due-installment job | Daily; each installment debits the wallet once, even on rerun | [Distributed job scheduling](/en/posts/lap-lich-job-phan-tan-quartz-cluster), [idempotency](/en/posts/idempotency-trong-he-thong-phan-tan) |
+| Overdue | State machine per installment; a late fee is its own ledger entry | [Ledger and history](/en/posts/dat-ve-may-bay-booking-ledger-lich-su) |
+| Merchant payout, refunds | Saga: refund collected installments, cancel the rest, release the limit | [Saga, outbox](/en/posts/distributed-transaction-saga-2pc-outbox), [reconciliation](/en/posts/thanh-toan-ipn-muon-va-doi-soat) |
 
 ```mermaid
 stateDiagram-v2
@@ -205,7 +215,9 @@ stateDiagram-v2
   CANCELLED --> [*]
 ```
 
-::::deep[Splitting odd amounts and rerunning the collection job]
+::::deep[BNPL tables, splitting odd amounts and rerunning the collection job]
+**Tables.** `credit_line(user_id, credit_limit, used, version)`, holding the limit with `UPDATE ... SET used = used + :x WHERE credit_limit - used >= :x`. `installment(order_id, seq, due_date, amount, status)`.
+
 **Splitting odd amounts.** 1,000,000 VND divided by 3 is 333,333.33...; VND has no smaller unit. Store money as whole dong (`long`): the first two installments are 333,333 and the last takes the remainder, 333,334. Write a test: the installments always sum to the order price, for every price and every installment count.
 
 **The due-installment job.** Each run picks installments with `status = 'DUE' AND due_date <= today`. For each one:
@@ -218,19 +230,21 @@ A job lock (Quartz cluster, ShedLock) only reduces duplicate runs. Preventing a 
 ::::
 
 :::pitfall[Treating real BNPL as just another wallet feature]{level=mid}
-Real BNPL is lending: it needs a licensed legal entity, identity checks (KYC), credit scoring and debt collection. In a pet project, use fake money and a fixed limit, and take no real users.
+Real BNPL is lending: a licensed legal entity, KYC, credit scoring, debt collection. A pet project uses fake money, a fixed limit, no real users.
 :::
 
 ## 5. Where WebFlux is used, and where it is not
 
-**Key idea:** WebFlux lives in the `gateway` and the SSE push endpoint. Transactional business services use Spring MVC + virtual threads. Being able to say why is the interview answer.
+**Key idea:** WebFlux only in the `gateway` and the SSE endpoint; transactional business services use Spring MVC + virtual threads.
 
-- **`gateway`**: Spring Cloud Gateway runs on WebFlux; it only forwards requests and waits on I/O.
-- **SSE push** (Server-Sent Events: the server keeps one HTTP connection open and pushes events to the browser): every user holds a connection for a very long time.
-- **`wallet-service`, `payment-service`**: JPA and JDBC are blocking. Spring MVC keeps the code sequential and easy to debug; [virtual threads](/en/posts/executorservice-va-virtual-thread) handle many requests waiting on I/O.
+| Where | Choice | Why |
+| --- | --- | --- |
+| `gateway` | WebFlux | Spring Cloud Gateway runs on WebFlux; it only forwards and waits on I/O |
+| SSE push | WebFlux | The server holds one HTTP connection open per user for a very long time |
+| `wallet-service`, `payment-service` | MVC | JPA, JDBC are blocking; sequential code is easy to debug, [virtual threads](/en/posts/executorservice-va-virtual-thread) handle I/O waits |
 
 :::pitfall[Using WebFlux for a service that calls blocking JPA]{level=senior}
-Calling JPA inside a WebFlux handler blocks the event loop, the small group of threads serving every request; a few slow queries can stall the whole service. Moving the calls to a separate thread pool gives away most of the benefit.
+Calling JPA inside a WebFlux handler blocks the event loop (the small group of threads serving every request); a few slow queries can stall the whole service. Moving the calls to a separate thread pool gives away most of the benefit.
 :::
 
 ::::deep[The trade-off in detail: MVC + virtual threads versus WebFlux]
@@ -243,7 +257,7 @@ Calling JPA inside a WebFlux handler blocks the event loop, the small group of t
 
 ## 6. The rules for working with agents
 
-**Key idea:** whatever you must explain in an interview, you type yourself; boilerplate goes to the agent. After that the agent plays the interviewer, not the ghostwriter.
+**Key idea:** type what you must explain in an interview, give boilerplate to the agent; then the agent plays the interviewer.
 
 | You write by hand | An agent may write |
 | --- | --- |
@@ -252,15 +266,13 @@ Calling JPA inside a WebFlux handler blocks the event loop, the small group of t
 | The SQL | The React UI |
 | Tests that prove a race | Test data |
 
-The loop for every lab:
-
-1. **Write** the core yourself; no pasting code from an agent.
-2. **Run it** and look at real results: tests, logs, SQL output.
-3. **Break it on purpose**: remove the lock, drop the index, watch how it fails.
-4. **Explain it out loud for 2 minutes**, as if answering an interviewer.
-5. **Paste the lab's three questions** to an agent and let it grill you.
-
-A ready-to-paste prompt for step 5:
+| Step | Do |
+| --- | --- |
+| 1. Write it | The core yourself, no pasting agent code |
+| 2. Run it | Look at real tests, logs, SQL output |
+| 3. Break it | Remove the lock, drop the index, watch it fail |
+| 4. Explain aloud, 2 minutes | As if answering an interviewer |
+| 5. Agent grills you | Paste the lab's three questions into the prompt below |
 
 ```text
 You are a senior Java backend interviewer. Below is code that I wrote
@@ -281,31 +293,34 @@ Three questions:
 ```
 
 :::pitfall[Letting the agent write the core, then only reading it]{level=mid}
-Reading an agent's code and feeling "I get it" is the most misleading feeling: you recognise a correct solution but cannot rebuild it when the question changes slightly. The test: close the file and rewrite `TransferService` on paper.
+Feeling "I get it" while reading agent code is the most misleading feeling: you recognise the solution but cannot rebuild it when the question shifts. The test: close the file and rewrite `TransferService` on paper.
 :::
 
 ## 7. How the labs work on the site
 
-**Key idea:** every core post has a "Build it yourself" worksheet at the end of its one-page summary, with a tick box per step. Each takes 30–45 minutes.
+**Key idea:** every core post has a "Build it yourself" worksheet after its one-page summary, 30–45 minutes, a tick box per step.
 
-A worksheet has: the task, what you write and what an agent may help with, 4–6 steps (no solution code), **what you should see**, one way to **break it**, and three **questions the agent asks you** to paste into the prompt from section 6.
+It has: the task, what you write / what an agent helps with, 4–6 steps (no solution code), **what you should see**, one way to **break it**, three **questions the agent asks you** for the prompt in section 6.
 
 ## 8. Where to run it
 
-**Key idea:** on a laptop with Docker Compose. The full system needs roughly 6–8 GB of RAM; this is an **estimate**, not a measurement. On a small VPS, run fewer services.
+**Key idea:** a laptop with Docker Compose; the full system needs roughly 6–8 GB of RAM (an **estimate**, not measured).
 
-- **Phase 0**: JDK 21 and Maven are enough.
-- **Phases 1–2**: add PostgreSQL and Redis.
-- **Phase 3 onwards**: add Kafka and more JVMs; RAM grows from here.
-- **Small VPS**: start only the part you are studying, as in phases 1–2.
+| Stage | Needs |
+| --- | --- |
+| Phase 0 | JDK 21 and Maven |
+| Phases 1–2 | Add PostgreSQL and Redis |
+| Phase 3 onwards | Add Kafka and more JVMs; RAM grows from here |
+| Small VPS | Start only the part you are studying, as in phases 1–2 |
 
 ## Remember
 
-- Can explain why a money transfer pulls in transactions, locks, idempotency, outbox, cache and messaging.
-- Can list the six phases and say why services are split only in phase 3.
-- Can say where WebFlux is used, where it is not, and why.
-- Know the line between what you write and what agents write, and the five steps of the loop.
-- Can say how BNPL differs from a wallet, and how the due-installment job avoids a double debit.
+- [ ] Can explain why a money transfer pulls in transactions, locks, idempotency, outbox, cache and messaging.
+- [ ] Can list the six phases and say why services are split only in phase 3.
+- [ ] Can say where WebFlux is used, where it is not, and why.
+- [ ] Know the line between what you write and what agents write.
+- [ ] Know the five steps of the loop for every lab.
+- [ ] Can say how BNPL differs from a wallet, and how the due-installment job avoids a double debit.
 
 ## Useful phrases for interviews
 

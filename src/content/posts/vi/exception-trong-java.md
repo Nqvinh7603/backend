@@ -11,7 +11,7 @@ tags: [checked-exception, try-catch-finally, try-with-resources, call-stack, sta
 
 > Cụm bài **Exception và xử lý lỗi**: **1. Exception trong Java** · [2. Custom exception và xử lý lỗi trong Spring Boot](/posts/xu-ly-loi-spring-boot)
 
-Chương trình nào cũng gặp lỗi: file không có, mạng chập chờn, dữ liệu sai, chia cho 0. Bài này là phần Java core: cây `Throwable`, checked vs unchecked, `throw`/`throws`, `try-catch-finally`, try-with-resources, đường đi qua call stack và chi phí của exception. [Phần 2](/posts/xu-ly-loi-spring-boot) đi tiếp sang custom exception và Spring Boot: `@RestControllerAdvice`, `ProblemDetail` và validate DTO.
+Chương trình nào cũng gặp lỗi: file không có, mạng chập chờn, dữ liệu sai, chia cho 0. Bài này là phần Java core: cây `Throwable`, checked vs unchecked, `throw`/`throws`, `try-catch-finally`, try-with-resources, call stack và chi phí của exception. [Phần 2](/posts/xu-ly-loi-spring-boot) đi tiếp sang custom exception, `@RestControllerAdvice`, `ProblemDetail` và validate DTO.
 
 :::summary
 - Exception là object; chỗ phát hiện lỗi `throw`, chỗ đủ ngữ cảnh thì `catch`. Không ai bắt thì thread chết.
@@ -122,22 +122,25 @@ Bọc thân `transfer` trong `try` rồi thêm `finally { return transferId; }`.
 - Ghi ledger ném `IOException` sau khi đã trừ tiền: bọc ở đâu, giữ `cause` thế nào, số dư thì sao?
 ::::
 
-
 ## 1. Exception là gì
 
-**Ý chính:** exception là một object mô tả sự cố lúc chạy. Nó tách phần *phát hiện lỗi* khỏi phần *xử lý lỗi*.
+**Ý chính:** exception là object mô tả sự cố lúc chạy, tách chỗ *phát hiện* lỗi khỏi chỗ *xử lý* lỗi.
 
-Vì là object nên nó có class, field (message, cause, stack trace) và kế thừa được, nên ta tự định nghĩa được exception riêng. Luồng cơ bản:
+| Ai | Làm gì |
+| --- | --- |
+| Callee (method bị gọi) | Phát hiện lỗi, tạo exception, `throw` |
+| Caller | `catch` và xử lý, hoặc để bay tiếp lên |
+| Không ai bắt | Lên tới đỉnh stack, JVM in stack trace, thread dừng (app console thì chết cả chương trình) |
 
-- Method bị gọi (callee) phát hiện lỗi, tạo exception và ném bằng `throw`.
-- Method gọi nó (caller) bắt (`catch`) và xử lý, hoặc để exception bay tiếp lên trên.
-- Không ai bắt: exception lên tới đỉnh stack, JVM in stack trace và thread đó dừng (app console thì cả chương trình chết).
+Code nghiệp vụ không phải trộn hàng loạt `if (errorCode != 0)` kiểu C. Chỗ phát hiện lỗi thường không biết nên retry, báo người dùng hay rollback; chỗ xử lý thì biết.
 
-Lợi ích: code nghiệp vụ không bị trộn với hàng loạt `if (errorCode != 0)` kiểu C. Chỗ phát hiện lỗi thường không biết nên retry, báo người dùng hay rollback; chỗ xử lý thì biết.
+::::deep[Exception là object]
+Vì là object nên exception có class, field (message, cause, stack trace) và kế thừa được, nên ta tự định nghĩa được exception riêng.
+::::
 
 ## 2. Cây kế thừa Throwable
 
-**Ý chính:** mọi thứ ném được đều là `Throwable`. `Error` là JVM gặp nạn (đừng bắt), `Exception` là lỗi app xử lý được, `RuntimeException` thường là bug.
+**Ý chính:** `Error` là JVM gặp nạn (đừng bắt), `Exception` là lỗi app xử lý được, `RuntimeException` thường là bug.
 
 ```mermaid
 flowchart LR
@@ -158,16 +161,16 @@ flowchart LR
   Error --> LinkageError
 ```
 
-- `Throwable`: gốc; chỉ object là `Throwable` (hoặc con) mới `throw` được.
-- `Error`: sự cố mức JVM/môi trường (`OutOfMemoryError`, `StackOverflowError`, `NoClassDefFoundError`). App thường **không nên** bắt và cố "chữa".
-- `Exception`: lỗi app dự liệu và xử lý được.
-- `RuntimeException`: con của `Exception`, thường là lỗi lập trình hoặc đầu vào sai điều kiện.
+| Lớp | Nghĩa |
+| --- | --- |
+| `Throwable` | Gốc; chỉ `Throwable` (hoặc con) mới `throw` được |
+| `Error` | Sự cố JVM/môi trường (`OutOfMemoryError`, `StackOverflowError`, `NoClassDefFoundError`); app **không nên** bắt để "chữa" |
+| `Exception` | Lỗi app dự liệu và xử lý được |
+| `RuntimeException` | Con của `Exception`; lỗi lập trình hoặc đầu vào sai điều kiện |
 
 ### Checked vs unchecked
 
 :::tradeoff[Checked vs unchecked exception]{level=junior}
-Chọn nhóm nào quyết định caller phải làm gì:
-
 | | Checked | Unchecked |
 | --- | --- | --- |
 | Thuộc nhóm | `Exception` trừ nhánh `RuntimeException` | `RuntimeException`, `Error` và các lớp con |
@@ -177,18 +180,18 @@ Chọn nhóm nào quyết định caller phải làm gì:
 :::
 
 :::pitfall[Checked exception không bắt buộc phải nằm trong try-catch]{level=junior}
-Luật của compiler là "catch or declare": bắt nó, hoặc khai báo `throws` để đẩy cho caller. Và "unchecked = lỗi logic" chỉ đúng với `RuntimeException`; `Error` cũng unchecked nhưng không phải lỗi logic của bạn.
+Luật là "catch or declare": bắt, hoặc khai báo `throws` đẩy cho caller. "Unchecked = lỗi logic" chỉ đúng với `RuntimeException`; `Error` cũng unchecked nhưng không phải lỗi logic của bạn.
 :::
 
 :::til[Checked/unchecked chỉ tồn tại ở compiler]{level=mid}
-Ở bytecode, JVM không phân biệt checked và unchecked; đó chỉ là luật của compiler Java. Vì thế Kotlin, Scala và Lombok `@SneakyThrows` ném được checked exception mà không khai báo.
+Bytecode không phân biệt checked và unchecked; đó là luật của compiler Java. Vì thế Kotlin, Scala và Lombok `@SneakyThrows` ném được checked exception mà không khai báo.
 :::
 
-Chọn checked hay unchecked trong code ứng dụng (vì sao checked lan `throws` qua mọi tầng, không hợp với lambda, và cách bọc exception của thư viện tại boundary kèm `cause`) được bàn ở [Clean code: xử lý lỗi, boundary và refactor](/posts/clean-code-loi-boundary-va-refactor).
+Chọn checked hay unchecked trong code ứng dụng (lan `throws` qua mọi tầng, lambda, bọc exception thư viện tại boundary): [Clean code: xử lý lỗi, boundary và refactor](/posts/clean-code-loi-boundary-va-refactor).
 
 ## 3. Ném exception: `throw` và `throws`
 
-**Ý chính:** `throw` là câu lệnh ném một instance ngay lúc này. `throws` là một phần chữ ký method, liệt kê checked exception để caller biết mà xử lý.
+**Ý chính:** `throw` ném một instance ngay lúc này; `throws` nằm trong chữ ký method, liệt kê checked exception cho caller.
 
 ```java
 public class AccountService {
@@ -211,11 +214,11 @@ public class AccountService {
 }
 ```
 
-Luật khi override: method ghi đè **không được ném thêm checked exception rộng hơn** method cha. Interface khai báo `void run()` không `throws` thì implementation không ném được `IOException`.
+Method override **không được ném checked exception rộng hơn** method cha: interface khai báo `void run()` không `throws` thì implementation không ném được `IOException`.
 
 ## 4. Bắt exception: `try-catch`
 
-**Ý chính:** các `catch` được xét từ trên xuống và chỉ handler khớp đầu tiên chạy. Vì thế lớp con phải đứng trước lớp cha.
+**Ý chính:** `catch` xét từ trên xuống, chỉ handler khớp đầu tiên chạy, nên lớp con đứng trước lớp cha.
 
 ```java
 try {
@@ -231,13 +234,13 @@ try {
 }
 ```
 
-- Đặt `catch (IOException)` trước `catch (NoSuchFileException)` thì compiler báo "exception has already been caught", vì block sau không bao giờ tới được.
-- Multi-catch `catch (A | B e)`: `A` và `B` **không được** là cha con (compile error); biến `e` là effectively final.
-- Không muốn xử lý ở đây thì để nó bay lên (checked thì khai báo `throws`).
+- `catch (IOException)` trước `catch (NoSuchFileException)`: compile error "exception has already been caught", block sau không bao giờ tới.
+- Multi-catch `catch (A | B e)`: `A`, `B` **không được** là cha con; `e` là effectively final.
+- Không muốn xử lý ở đây thì để bay lên (checked thì khai báo `throws`).
 
 ### Exception lan truyền qua call stack
 
-`main` gọi `method1`, `method1` gọi `method2`, `method2` gọi `method3`. Mỗi tầng bắt một loại riêng (`Ex1`, `Ex2`, `Ex3`), và `method3` ném:
+`main` → `method1` → `method2` → `method3`; mỗi tầng bắt một loại (`Ex1`, `Ex2`, `Ex3`), `method3` ném:
 
 ```mermaid
 sequenceDiagram
@@ -256,10 +259,12 @@ sequenceDiagram
   Note over M: Có phải Ex1? Không khớp thì thread kết thúc, in stack trace
 ```
 
-- **`Ex3`**: `method2` bắt. Phần còn lại trong `try` của nó bị bỏ, nhưng code **sau** khối try-catch chạy bình thường. `method1` và `main` không biết có lỗi.
-- **`Ex2`**: frame `method2` bị bỏ, `method1` xử lý rồi chạy tiếp code sau try-catch của nó.
-- **`Ex1`**: đi tới tận `main`.
-- Không khớp ở đâu: thread chết, `UncaughtExceptionHandler` mặc định in stack trace.
+| Ném | Kết quả |
+| --- | --- |
+| **`Ex3`** | `method2` bắt; phần còn lại trong `try` bị bỏ, code **sau** try-catch chạy bình thường; `method1`, `main` không biết |
+| **`Ex2`** | Frame `method2` bị bỏ, `method1` xử lý rồi chạy tiếp sau try-catch |
+| **`Ex1`** | Đi tới tận `main` |
+| Không khớp đâu | Thread chết, `UncaughtExceptionHandler` mặc định in stack trace |
 
 ::::deep[Bên trong JVM: exception table và stack unwinding]
 Mỗi method có một **exception table** trong bytecode, mỗi dòng gồm khoảng lệnh `from..to`, `target` (chỗ nhảy tới) và `type`. Khi có exception, JVM tra bảng của frame hiện tại. Không có dòng nào khớp thì pop frame và tra tiếp frame của caller; quá trình gỡ dần từng frame này gọi là stack unwinding.
@@ -267,7 +272,7 @@ Mỗi method có một **exception table** trong bytecode, mỗi dòng gồm kho
 
 ## 5. `finally`
 
-**Ý chính:** `finally` chạy dù `try` xong bình thường, ném exception hay `return` giữa chừng. Dùng để dọn dẹp; với resource thì try-with-resources tốt hơn.
+**Ý chính:** `finally` chạy dù `try` xong, ném hay `return` giữa chừng; với resource thì dùng try-with-resources.
 
 ```java
 try {
@@ -289,9 +294,7 @@ afterAll();         // (**)
 | `step2` ném loại khác (không khớp catch) | bỏ qua | không | **chạy** | **không**: exception bay lên caller |
 | `recover()` lại ném exception | | | chạy | không |
 
-"`finally` luôn chạy" có ngoại lệ: `System.exit()`, JVM crash/bị `kill -9`, thread treo vô hạn trong `try`, daemon thread khi JVM tắt.
-
-### Bẫy với `finally`
+Ngoại lệ của "`finally` luôn chạy": `System.exit()`, JVM crash/bị `kill -9`, thread treo vô hạn trong `try`, daemon thread khi JVM tắt.
 
 :::pitfall[`return` trong `finally` nuốt mất exception của `try`]{level=mid}
 ```java
@@ -304,13 +307,13 @@ static int trap() {
 }
 ```
 
-`return` (hoặc `throw`) trong `finally` **ghi đè** kết quả hoặc exception của `try`; exception gốc biến mất không dấu vết. Đừng bao giờ `return` trong `finally`.
+`return` (hoặc `throw`) trong `finally` **ghi đè** kết quả hoặc exception của `try`; exception gốc biến mất không dấu vết.
 :::
 
 ### try-with-resources (Java 7+)
 
 :::tradeoff[try-with-resources vs tự đóng resource trong `finally`]{level=mid}
-Mọi thứ implement `AutoCloseable` nên mở bằng try-with-resources thay vì tự đóng trong `finally`:
+Mọi thứ implement `AutoCloseable` nên mở bằng try-with-resources:
 
 ```java
 try (var conn = dataSource.getConnection();
@@ -322,15 +325,13 @@ try (var conn = dataSource.getConnection();
 }
 ```
 
-- Resource được đóng theo **thứ tự ngược** lúc mở.
-- Thân `try` và `close()` cùng ném: exception của thân là chính, exception của `close()` gắn vào `getSuppressed()` (suppressed = bị nén, đi kèm chứ không đè). Viết tay bằng `finally` thì exception của `close()` thường đè mất exception gốc.
+- Đóng theo **thứ tự ngược** lúc mở.
+- Thân `try` và `close()` cùng ném: exception của thân là chính, của `close()` gắn vào `getSuppressed()` (đi kèm chứ không đè). Viết tay bằng `finally` thì exception của `close()` thường đè mất exception gốc.
 :::
 
 ## 6. Khi nào nên dùng exception
 
-**Ý chính:** ném khi method không giữ được contract và caller mới đủ ngữ cảnh để quyết định. Bắt ở nơi xử lý được; không thì ném lại, luôn kèm `cause`.
-
-Bọc thành exception nghiệp vụ, giữ cause để stack trace còn nguyên:
+**Ý chính:** ném khi method không giữ được contract; bắt ở nơi xử lý được, không thì ném lại kèm `cause`.
 
 ```java
 try {
@@ -340,18 +341,18 @@ try {
 }
 ```
 
-Những điều **không** làm:
+| Đừng | Vì sao |
+| --- | --- |
+| Dùng exception cho luồng điều khiển (bắt `NumberFormatException` để kiểm tra chuỗi là số trong vòng lặp nóng) | `fillInStackTrace()` đi qua cả stack, tốn |
+| Nuốt lỗi: `catch (Exception e) {}` | Bug mất cả ngày để tìm; tối thiểu log kèm stack trace hoặc ném lại |
+| Ném `Exception` chung (`throw new Exception("Error")`) | Caller buộc `catch (Exception e)`, vô tình bắt cả bug (NPE, index sai); ném `IllegalArgumentException`, `IllegalStateException` hoặc exception nghiệp vụ |
+| Bắt `Throwable`/`Error` | Chỉ ở biên ngoài cùng (top-level handler, framework) |
 
-- Dùng exception cho luồng điều khiển thường (vd. bắt `NumberFormatException` để kiểm tra chuỗi là số trong vòng lặp nóng): tạo exception tốn vì `fillInStackTrace()` đi qua cả stack.
-- Nuốt exception: `catch (Exception e) {}` sinh ra bug mất cả ngày để tìm. Tối thiểu log kèm stack trace, hoặc ném lại.
-- Ném `Exception` chung (`throw new Exception("Error")`): caller buộc phải `catch (Exception e)`, và khối đó vô tình bắt cả bug (NPE, index sai). Ném loại cụ thể (`IllegalArgumentException`, `IllegalStateException`) hoặc custom exception nghiệp vụ.
-- Bắt `Throwable`/`Error`, trừ ở biên ngoài cùng (top-level handler, framework).
+Bắt `InterruptedException` mà không ném lại thì gọi `Thread.currentThread().interrupt()` để khôi phục cờ interrupt.
 
-Bắt `InterruptedException` mà không ném lại thì phải gọi `Thread.currentThread().interrupt()` để khôi phục cờ interrupt.
+### Chi phí và hiệu năng
 
-### Đi sâu hơn: chi phí và hiệu năng
-
-Chi phí lớn nhất là **chụp stack trace** khi khởi tạo, không phải ở `throw`/`catch`. Stack càng sâu (Spring + Hibernate dễ có 100+ frame) càng tốn.
+Chi phí lớn nhất là **chụp stack trace** khi khởi tạo, không phải `throw`/`catch`. Stack càng sâu (Spring + Hibernate dễ có 100+ frame) càng tốn.
 
 :::til[Helpful NullPointerException (Java 14+)]{level=junior}
 Java 14+ có **helpful NullPointerException** (bật mặc định từ 15): message nói đúng biến nào null, ví dụ `Cannot invoke "String.length()" because "user.name" is null`.
@@ -367,7 +368,7 @@ HotSpot bật mặc định `-XX:+OmitStackTraceInFastThrow`: khi một `NullPoi
 
 ### Checked exception và lambda
 
-`Function`, `Supplier`... không khai báo `throws`, nên lambda không ném checked exception được. Cách sửa: bọc vào unchecked (`UncheckedIOException`) trong lambda, hoặc tự định nghĩa functional interface có `throws`. Đây là một lý do Spring, Hibernate chuyển hẳn sang unchecked.
+`Function`, `Supplier`... không khai báo `throws`, nên lambda không ném checked exception được. Bọc vào unchecked (`UncheckedIOException`) hoặc tự định nghĩa functional interface có `throws`; đây là một lý do Spring, Hibernate chuyển hẳn sang unchecked.
 
 ## Bài tập
 
@@ -480,11 +481,12 @@ Kết thúc chương trình.
 
 ## Ghi nhớ
 
-- Giải thích được checked khác unchecked ở đâu, và vì sao `Error` là unchecked nhưng không phải lỗi logic.
-- Đoán được câu nào chạy khi exception bay qua `try-catch-finally` và qua nhiều tầng call stack.
-- Biết vì sao try-with-resources tốt hơn tự đóng trong `finally` (suppressed exception), và vì sao không `return` trong `finally`.
-- Nêu được các luật dùng exception: giữ cause, không nuốt, không ném `Exception` chung, không dùng cho luồng điều khiển.
-- Biết chi phí exception nằm ở đâu và vì sao NPE trên production có thể mất stack trace.
+- [ ] Checked bị compiler bắt catch hoặc `throws`; `Error` unchecked nhưng không phải lỗi logic.
+- [ ] Đoán được câu nào chạy khi exception bay qua `try-catch-finally` và nhiều tầng call stack.
+- [ ] Catch lớp con trước lớp cha.
+- [ ] Resource mở bằng try-with-resources (giữ suppressed exception); không `return` trong `finally`.
+- [ ] Giữ cause, không nuốt, không ném `Exception` chung, không dùng cho luồng điều khiển.
+- [ ] Chi phí nằm ở chụp stack trace; NPE production mất stack trace do `OmitStackTraceInFastThrow`.
 
 ## Từ vựng tiếng Anh
 
@@ -500,3 +502,4 @@ Kết thúc chương trình.
 | root cause | /ruːt kɔːz/ | nguyên nhân gốc | "Wrap the exception but keep the root cause so the stack trace stays complete." |
 | suppressed exception | /səˈprɛst/ | ngoại lệ bị nén | "try-with-resources attaches close failures as suppressed exceptions." |
 | recover / recoverable | /rɪˈkʌvər/ | phục hồi / có thể phục hồi | "Use checked exceptions only for recoverable conditions." |
+

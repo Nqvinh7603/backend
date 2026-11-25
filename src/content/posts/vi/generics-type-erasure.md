@@ -11,18 +11,16 @@ tags: [type-erasure, bridge-method, heap-pollution, raw-type, type-token, sealed
 
 > Cụm bài **Generics trong Java**: [1. Generic class, method, bounded type](/posts/generics-trong-java) · [2. Wildcard và PECS](/posts/generics-wildcard-va-pecs) · **3. Type erasure và type token**
 
-Phần 1 và 2 nói về những gì generics kiểm tra lúc **compile**. Phần 3 trả lời câu phỏng vấn senior rất hay hỏi: lúc **chạy** thì generics còn lại gì? Đọc xong, bạn giải thích được type erasure cùng các hệ quả của nó, lấy lại được kiểu lúc runtime bằng type token, và dùng generics với record, sealed interface (Java 17–21).
-
-Nên đọc [phần 1](/posts/generics-trong-java) (generic class, method, invariance) và [phần 2](/posts/generics-wildcard-va-pecs) (wildcard, PECS) trước.
+Phần 1 và 2 nói về những gì generics kiểm tra lúc **compile**; bài này trả lời câu senior hay hỏi: lúc **chạy** generics còn lại gì? Bạn sẽ giải thích được type erasure, lấy lại kiểu bằng type token và dùng generics với record, sealed interface (Java 17–21). Nên đọc [phần 1](/posts/generics-trong-java) và [phần 2](/posts/generics-wildcard-va-pecs) trước.
 
 :::summary
-- Type erasure: compiler kiểm tra kiểu xong thì thay `T` bằng bound (hoặc `Object`) và tự chèn cast.
+- Erasure: kiểm tra kiểu xong, compiler thay `T` bằng bound (hoặc `Object`) và chèn cast.
 - Lúc chạy, `ArrayList<String>` và `ArrayList<Integer>` là cùng một class.
-- Hệ quả: không có `List<int>`, `new T()`, `new T[n]`, `instanceof List<String>` trên `Object`, overload chỉ khác type argument.
-- Bridge method: method compiler tự sinh để overriding vẫn đúng sau erasure.
-- Erasure xoá type argument khỏi **object**, không xoá khỏi **khai báo** trong file `.class`. Type token dựa vào đó.
-- Đánh đổi: erasure mua tương thích ngược với code trước Java 5, trả giá bằng các hạn chế trên.
-- Bẫy số 1: raw type và unchecked cast làm `ClassCastException` xảy ra ở chỗ đọc, xa chỗ ghi sai.
+- Hệ quả: không có `List<int>`, `new T()`, `new T[n]`, `instanceof List<String>` trên `Object`.
+- Bridge method: compiler tự sinh để overriding vẫn đúng sau erasure.
+- Erasure xoá type argument khỏi **object**, không xoá khỏi **khai báo** trong `.class`; type token dựa vào đó.
+- Đánh đổi: tương thích ngược với code trước Java 5, trả giá bằng các hạn chế trên.
+- Bẫy số 1: raw type và unchecked cast làm `ClassCastException` nổ ở chỗ đọc, xa chỗ ghi sai.
 
 **Hình dung:** type argument như nhãn dán trên thùng hàng. Nhãn được soát kỹ lúc nhập kho (compile) rồi bị bóc khỏi thùng, nhưng sổ kho (khai báo trong file `.class`) vẫn ghi thùng nào chứa gì.
 :::
@@ -107,19 +105,18 @@ Khi thật sự cần kiểu lúc chạy, **truyền kiểu vào như một giá
 - Quên `{}` sau `TypeReference`: không tạo anonymous subclass.
 - Trả mảng varargs generic ra ngoài: `Object[]` cast sang `String[]` sẽ lỗi.
 ::::
-
 ## 1. Type erasure
 
-**Ý chính:** Java cài đặt generics bằng type erasure (xoá kiểu): compiler kiểm tra kiểu đầy đủ rồi bỏ type argument khỏi bytecode. Gần như mọi hạn chế "lạ" của generics đều suy ra từ quyết định này.
+**Ý chính:** compiler kiểm tra kiểu đầy đủ rồi bỏ type argument khỏi bytecode; gần như mọi hạn chế "lạ" của generics suy ra từ đây.
 
 ### 1.1. Compiler làm gì với generics
 
-Khi compile, javac làm bốn việc:
-
-1. Kiểm tra kiểu với đầy đủ thông tin generics.
-2. Thay mỗi type parameter bằng **erasure** của nó: bound đầu tiên nếu có (`<T extends Number>` thành `Number`), không thì `Object`. `List<String>` thành `List`.
-3. Chèn `checkcast` (lệnh bytecode ép kiểu có kiểm tra) ở những chỗ cần đưa giá trị về kiểu cụ thể.
-4. Sinh **bridge method** khi cần giữ đa hình (1.3).
+| Bước | javac làm gì |
+| --- | --- |
+| 1 | Kiểm tra kiểu với đầy đủ thông tin generics |
+| 2 | Thay type parameter bằng **erasure**: bound đầu tiên (`<T extends Number>` thành `Number`) hoặc `Object`; `List<String>` thành `List` |
+| 3 | Chèn `checkcast` (lệnh ép kiểu có kiểm tra) ở chỗ cần kiểu cụ thể |
+| 4 | Sinh **bridge method** khi cần giữ đa hình (1.3) |
 
 Lúc chạy, `ArrayList<String>` và `ArrayList<Integer>` là **cùng một class**:
 
@@ -127,7 +124,7 @@ Lúc chạy, `ArrayList<String>` và `ArrayList<Integer>` là **cùng một clas
 new ArrayList<String>().getClass() == new ArrayList<Integer>().getClass()   // true
 ```
 
-Java chọn erasure để tương thích ngược với code trước Java 5. Cái giá là các hạn chế ở mục 1.2.
+Java chọn erasure để tương thích ngược với code trước Java 5; cái giá là các hạn chế ở 1.2.
 
 ::::deep[Bytecode `javap -c` sau erasure và vì sao Java không giữ kiểu như C#]
 Ví dụ `String first(List<String> l) { return l.get(0); }` sau khi compile, nhìn bằng `javap -c`:
@@ -144,15 +141,15 @@ Vì sao Java chọn erasure thay vì giữ kiểu ở runtime như C#? Generics 
 
 ### 1.2. Hệ quả của erasure
 
-| Không làm được | Vì sao | Cách thay thế |
+| Không làm được | Vì sao | Thay bằng |
 | --- | --- | --- |
-| `List<int>` | Erasure thành `Object`, primitive không phải `Object` | `List<Integer>` (boxing), hoặc `IntStream`, `int[]`, thư viện primitive collection |
-| `new T()` | Lúc chạy không biết `T` là class nào | Truyền `Supplier<T>` hoặc `Class<T>` |
-| `new T[n]`, `new List<String>[n]` | Mảng cần kiểu phần tử thật lúc runtime | `Array.newInstance(type, n)`, `toArray(String[]::new)`, hoặc dùng `List` |
-| `obj instanceof List<String>` (với `obj` là `Object`) | Runtime không phân biệt được `List<String>` và `List<Integer>` | `obj instanceof List<?>`, rồi kiểm tra từng phần tử nếu cần |
-| `static T field` | Field static dùng chung cho mọi `Box<String>`, `Box<Integer>` | Đưa `T` xuống generic method static |
-| `class MyEx<T> extends Exception`, `catch (T e)` | `catch` được quyết định lúc runtime bằng kiểu thật | Exception không generic, mang dữ liệu bằng field |
-| Overload `f(List<String>)` và `f(List<Integer>)` | Hai method cùng erasure `f(List)` | Đặt tên khác nhau |
+| `List<int>` | Primitive không phải `Object` | `List<Integer>`, `IntStream`, `int[]`, thư viện primitive collection |
+| `new T()` | Không biết `T` là class nào | `Supplier<T>` hoặc `Class<T>` |
+| `new T[n]`, `new List<String>[n]` | Mảng cần kiểu phần tử thật | `Array.newInstance(type, n)`, `toArray(String[]::new)`, `List` |
+| `obj instanceof List<String>` (với `obj` là `Object`) | Không phân biệt được `List<String>` và `List<Integer>` | `obj instanceof List<?>`, rồi kiểm tra từng phần tử |
+| `static T field` | Dùng chung cho mọi `Box<String>`, `Box<Integer>` | Đưa `T` xuống generic method static |
+| `class MyEx<T> extends Exception`, `catch (T e)` | `catch` quyết định bằng kiểu thật lúc chạy | Exception không generic, dữ liệu để trong field |
+| Overload `f(List<String>)` và `f(List<Integer>)` | Cùng erasure `f(List)` | Đặt tên khác nhau |
 
 ::::deep[Ngoại lệ của `instanceof` từ Java 16 và lỗi overload trùng erasure]
 Từ Java 16, pattern matching cho phép `instanceof List<String> ls` **khi compiler chứng minh được nó an toàn**, tức kiểu tĩnh đã là `Collection<String>` hay `List<String>`. Với `Object` thì vẫn lỗi `Object cannot be safely cast to List<String>`.
@@ -168,7 +165,7 @@ Sau erasure cả hai đều là `save(List)`, mà một class không thể có h
 
 ### 1.3. Bridge method
 
-Erasure có thể làm hỏng overriding. Xét:
+**Ý chính:** erasure có thể làm hỏng overriding, nên compiler sinh thêm một method cầu nối.
 
 ```java
 public final class Name implements Comparable<Name> {
@@ -180,12 +177,10 @@ public final class Name implements Comparable<Name> {
 }
 ```
 
-Sau erasure, interface `Comparable` có `compareTo(Object)`, còn class có `compareTo(Name)`. Hai chữ ký khác nhau, nên về lý thuyết class chưa override method của interface.
+Sau erasure, `Comparable` có `compareTo(Object)` còn class có `compareTo(Name)`: hai chữ ký khác nhau. Compiler sinh **bridge method** synthetic `compareTo(Object)`, cast tham số sang `Name` rồi gọi `compareTo(Name)`.
 
-Compiler vá bằng một **bridge method** (đánh dấu synthetic, tức do compiler tạo): `compareTo(Object)` cast tham số sang `Name` rồi gọi `compareTo(Name)`. Hai hệ quả:
-
-- Gọi qua raw type với sai kiểu, `ClassCastException` được ném từ bridge, một dòng bạn không hề viết.
-- `Method.isBridge()` tồn tại vì thế. Framework dùng reflection (Spring, Hibernate, Jackson) phải lọc bridge method để không xử lý một method hai lần.
+- Gọi qua raw type sai kiểu: `ClassCastException` ném từ bridge, một dòng bạn không viết.
+- Framework reflection (Spring, Hibernate, Jackson) lọc bằng `Method.isBridge()` để không xử lý một method hai lần.
 
 ::::deep[Bridge method nhìn bằng `javap -p` và `ClassCastException` ném từ bridge]
 ```text
@@ -206,9 +201,9 @@ raw.compareTo("x");   // ClassCastException: String cannot be cast to Name (từ
 
 ### 1.4. Heap pollution và `@SafeVarargs`
 
-**Heap pollution** là khi một biến có kiểu tham số hoá (ví dụ `List<String>`) trỏ tới object không thực sự có kiểu đó. Compiler cảnh báo `unchecked` mỗi khi có khả năng này. Lỗi thật chỉ lộ ra sau, ở một cast do compiler chèn.
+**Ý chính:** heap pollution là biến kiểu `List<String>` trỏ tới object không thật sự có kiểu đó; lỗi chỉ lộ ra sau, ở một cast do compiler chèn.
 
-Nguồn phổ biến nhất là raw type (mục 2) và **varargs generic**. Varargs được cài đặt bằng mảng, mà không thể tạo mảng `T[]` thật, nên compiler tạo mảng theo erasure:
+Compiler cảnh báo `unchecked` mỗi khi có khả năng này. Nguồn phổ biến: raw type (mục 2) và **varargs generic**, vì varargs là mảng mà không tạo được `T[]` thật:
 
 ```java
 static <T> T[] toArray(T... args) { return args; }      // cảnh báo: possible heap pollution
@@ -221,13 +216,13 @@ String[] two = pickTwo("a", "b", "c");
 // ClassCastException: [Ljava.lang.Object; cannot be cast to [Ljava.lang.String;
 ```
 
-Bên trong `pickTwo`, compiler không biết `T` là gì, nên mảng varargs là `Object[]`. Mảng đó ra tới chỗ gọi thì bị cast sang `String[]` và ném `ClassCastException`. Vì vậy: không trả mảng varargs generic ra ngoài, không ghi vào nó.
+Trong `pickTwo` mảng varargs là `Object[]`, ra tới caller bị cast sang `String[]` thì nổ.
 
-`@SafeVarargs` là lời hứa của người viết method:
-
-- Method **không ghi** gì vào mảng varargs và **không để lộ** tham chiếu tới mảng ra ngoài. Khi đó cảnh báo ở phía caller biến mất.
-- Chỉ đặt được lên method không thể override: `static`, `final`, `private` (từ Java 9) và constructor.
-- `List.of(E...)`, `Set.of(E...)`, `Arrays.asList(T...)`, `Stream.of(T...)` đều có `@SafeVarargs`.
+| `@SafeVarargs` | |
+| --- | --- |
+| Lời hứa | Method **không ghi** vào mảng varargs, **không để lộ** mảng ra ngoài; cảnh báo ở caller biến mất |
+| Đặt được lên | Method không override được: `static`, `final`, `private` (từ Java 9), constructor |
+| Ví dụ JDK | `List.of(E...)`, `Set.of(E...)`, `Arrays.asList(T...)`, `Stream.of(T...)` |
 
 ::::deep[`@SafeVarargs` dùng đúng và bẫy trả mảng varargs ra ngoài]
 ```java
@@ -246,10 +241,7 @@ Quy tắc: không bao giờ trả mảng varargs generic ra ngoài, không ghi v
 
 ### 1.5. Erasure không xoá hết mọi thứ
 
-Một hiểu lầm phổ biến (tài liệu nhập môn cũng hay viết vậy) là "lúc chạy mọi thông tin generics bị xoá sạch". Thực tế:
-
-- **Object** không biết type argument của nó.
-- **Khai báo** thì vẫn giữ: chữ ký generic của class, field, method và kiểu cha nằm trong attribute `Signature` của file `.class`, đọc được qua reflection.
+**Ý chính:** object không biết type argument của nó, nhưng **khai báo** vẫn giữ trong attribute `Signature` của file `.class`.
 
 ```java
 class Holder {
@@ -261,17 +253,17 @@ System.out.println(f.getGenericType());
 // java.util.Map<java.lang.String, java.util.List<java.lang.Integer>>
 ```
 
-Đây là nền tảng của type token ở phần 4. Spring biết bean nào inject vào `Repository<User>` cũng nhờ đọc metadata khai báo này.
+Chữ ký generic của class, field, method, kiểu cha đọc được qua reflection; đó là nền của type token (phần 4) và cách Spring biết inject gì vào `Repository<User>`. Câu "generics bị xoá hoàn toàn lúc runtime" là sai.
 
-:::til[Erasure xoá type argument khỏi object, nhưng chữ ký khai báo vẫn còn trong file `.class`]{level=senior}
-Kiểu khai báo của field, tham số, kiểu trả về và kiểu cha (`class UserRepo extends BaseRepo<User>`) vẫn đọc được bằng `Field.getGenericType()`, `Method.getGenericReturnType()`, `Class.getGenericSuperclass()`. Spring (`ResolvableType`), Jackson, Hibernate dựa vào đó để biết field `List<Address>` cần deserialize thành `Address`. Câu "generics bị xoá hoàn toàn lúc runtime" là sai.
-:::
+::::deep[API reflection đọc kiểu khai báo]
+Kiểu khai báo của field, tham số, kiểu trả về và kiểu cha (`class UserRepo extends BaseRepo<User>`) đọc bằng `Field.getGenericType()`, `Method.getGenericReturnType()`, `Class.getGenericSuperclass()`. Spring (`ResolvableType`), Jackson, Hibernate dựa vào đó để biết field `List<Address>` cần deserialize thành `Address`. Hiểu lầm "xoá sạch" hay gặp cả trong tài liệu nhập môn.
+::::
 
 ## 2. Raw type
 
-**Ý chính:** raw type là tên generic type viết không kèm type argument (`List`, `Map`, `Comparable`), tồn tại chỉ để tương thích với code trước Java 5. Dùng nó là tắt toàn bộ kiểm tra generic với biến đó.
+**Ý chính:** raw type (`List`, `Map`, `Comparable` không type argument) chỉ để tương thích code trước Java 5; dùng nó là tắt kiểm tra generic với biến đó.
 
-Raw type còn làm hỏng được một collection đang được tham chiếu bằng kiểu đúng:
+Raw type làm hỏng được cả collection đang được tham chiếu bằng kiểu đúng:
 
 ```java
 List<String> strings = new ArrayList<>();
@@ -282,48 +274,38 @@ System.out.println(strings.size());   // 1
 String s = strings.get(0);   // ClassCastException ở đây, xa chỗ gây lỗi
 ```
 
-Một số chỗ raw type là hợp lệ và không tránh được:
+| Raw type hợp lệ | Khi buộc làm việc với code không type-safe |
+| --- | --- |
+| Class literal `List.class` (không có `List<String>.class`) | Bật `-Xlint:unchecked` |
+| `instanceof` (dù `instanceof List<?>` rõ ý hơn) | `@SuppressWarnings("unchecked")` ở phạm vi nhỏ nhất, kèm comment vì sao an toàn |
+| Thư viện cũ chưa generic | Bọc `Collections.checkedList(list, String.class)` để kiểm tra ngay lúc `add` |
 
-- Class literal: `List.class` (không có `List<String>.class`).
-- `instanceof` (dù `instanceof List<?>` đọc rõ ý hơn).
-- Làm việc với thư viện cũ chưa generic.
-
-Khi buộc phải làm việc với code không type-safe:
-
-- Bật `-Xlint:unchecked`.
-- Giới hạn `@SuppressWarnings("unchecked")` ở phạm vi nhỏ nhất: một biến cục bộ, kèm comment vì sao an toàn.
-- Collection nhận dữ liệu từ code không tin cậy: bọc bằng `Collections.checkedList(list, String.class)` để kiểm tra kiểu ngay lúc `add`.
-
-:::pitfall[Raw type làm `ClassCastException` xảy ra ở chỗ đọc, không phải chỗ ghi]{level=mid}
-`raw.add(42)` chỉ sinh cảnh báo unchecked, không lỗi. `Integer` nằm im trong list cho đến khi ai đó gọi `String s = strings.get(0)`. Lúc đó cast do compiler chèn mới ném `ClassCastException`, có thể ở module khác, nhiều giờ sau.
-
-Để tìm thủ phạm, tạm bọc list bằng `Collections.checkedList(list, String.class)`: lỗi sẽ ném ngay tại lệnh `add` sai.
-:::
+::::deep[Vì sao lỗi nổ ở chỗ đọc, không phải chỗ ghi]
+`raw.add(42)` chỉ sinh cảnh báo unchecked, không lỗi. `Integer` nằm im trong list cho đến khi ai đó gọi `String s = strings.get(0)`. Lúc đó cast do compiler chèn mới ném `ClassCastException`, có thể ở module khác, nhiều giờ sau. Để tìm thủ phạm, tạm bọc list bằng `Collections.checkedList`: lỗi ném ngay tại lệnh `add` sai.
+::::
 
 ## 3. Reifiable type
 
-**Ý chính:** một kiểu là reifiable nếu thông tin của nó còn đầy đủ lúc chạy. Mảng, `instanceof` và cast có kiểm tra chỉ làm việc được với kiểu reifiable.
+**Ý chính:** kiểu reifiable là kiểu còn đủ thông tin lúc chạy; mảng, `instanceof` và cast có kiểm tra chỉ làm việc với nó.
 
-Reifiable gồm:
+| Reifiable | Không reifiable |
+| --- | --- |
+| Primitive (`int`), không generic (`String`, `Number`) | `List<String>`, `T` |
+| Raw type (`List`) | `List<? extends Number>` |
+| Chỉ unbounded wildcard (`List<?>`, `Map<?, ?>`) | `Map<String, T>` |
+| Mảng có phần tử reifiable (`String[]`, `List<?>[]`) | |
 
-- Kiểu primitive (`int`) và kiểu không generic (`String`, `Number`).
-- Raw type (`List`).
-- Kiểu tham số hoá chỉ toàn unbounded wildcard (`List<?>`, `Map<?, ?>`).
-- Mảng mà kiểu phần tử reifiable (`String[]`, `List<?>[]`).
+Hệ quả:
 
-Không reifiable: `List<String>`, `T`, `List<? extends Number>`, `Map<String, T>`.
-
-Khái niệm này gom các quy tắc rời rạc ở trên về một mối:
-
-- Mảng chỉ tạo được với kiểu phần tử reifiable, vì mảng phải kiểm tra `ArrayStoreException` lúc chạy: `new List<?>[10]` được, `new List<String>[10]` thì không.
+- Mảng cần kiểm tra `ArrayStoreException`, nên `new List<?>[10]` được, `new List<String>[10]` thì không.
 - Cast sang kiểu không reifiable (`(List<String>) obj`) là unchecked cast.
-- Varargs với kiểu không reifiable sinh cảnh báo heap pollution.
+- Varargs kiểu không reifiable sinh cảnh báo heap pollution.
 
 ## 4. Lấy lại kiểu lúc runtime: type token
 
-**Ý chính:** khi một method thật sự cần kiểu lúc chạy (tạo object, tạo mảng, deserialize JSON), hãy **truyền kiểu vào như một giá trị**. Có ba cách: `Class<T>`, `Supplier<T>` và super type token.
+**Ý chính:** method cần kiểu lúc chạy (tạo object, mảng, deserialize JSON) thì **truyền kiểu vào như một giá trị**: `Class<T>`, `Supplier<T>` hoặc super type token.
 
-**Class token**: truyền `Class<T>`.
+**Class token**: truyền `Class<T>`, có `type.cast(obj)` (cast có kiểm tra) và `type.isInstance(obj)`.
 
 ```java
 static <T> T[] newArray(Class<T> type, int size) {
@@ -335,9 +317,7 @@ static <T> T[] newArray(Class<T> type, int size) {
 String[] names = newArray(String.class, 3);
 ```
 
-`Class<T>` có `type.cast(obj)` (cast có kiểm tra) và `type.isInstance(obj)`. JDK dùng mẫu này ở `EnumMap(Class<K>)`, `Collections.checkedList(list, Class<E>)`, `ServiceLoader.load(Class<S>)`.
-
-**Factory**: thay vì `new T()`, nhận `Supplier<T>`. Gọn hơn reflection và cho phép truyền constructor có tham số.
+**Factory**: thay `new T()` bằng `Supplier<T>`, gọn hơn reflection và truyền được constructor có tham số.
 
 ```java
 static <T> T create(Supplier<? extends T> factory) { return factory.get(); }
@@ -346,7 +326,7 @@ StringBuilder sb = create(StringBuilder::new);
 String[] arr = List.of("a", "b").toArray(String[]::new);   // IntFunction<T[]> cũng là một dạng factory
 ```
 
-**Super type token**: `Class<T>` không biểu diễn được `List<User>` (chỉ có `List.class`). Mẹo của Neal Gafter: tạo một **anonymous subclass** của một class generic trừu tượng. Kiểu cha của anonymous class được ghi vào file `.class` (mục 1.5), nên đọc lại được. Thư viện thật dùng đúng mẫu này:
+**Super type token**: `Class<T>` không biểu diễn được `List<User>`. Mẹo của Neal Gafter: tạo **anonymous subclass** của class generic trừu tượng; kiểu cha được ghi vào `.class` (mục 1.5) nên đọc lại được.
 
 ```java
 // Jackson
@@ -361,7 +341,11 @@ List<User> users = restClient.get().uri("/users")
 Type listType = new TypeToken<List<User>>() {}.getType();
 ```
 
-Dấu `{}` ở cuối là bắt buộc: nó tạo anonymous subclass. Bỏ `{}` thì không compile được (class abstract), nên mẫu này không thể bị dùng sai một cách im lặng.
+Dấu `{}` bắt buộc: nó tạo anonymous subclass. Bỏ `{}` thì không compile (class abstract), nên không thể dùng sai một cách im lặng.
+
+::::deep[JDK dùng class token ở đâu]
+JDK dùng mẫu `Class<T>` ở `EnumMap(Class<K>)`, `Collections.checkedList(list, Class<E>)`, `ServiceLoader.load(Class<S>)`.
+::::
 
 ::::deep[Tự viết super type token: `TypeRef<T>` trong mười dòng]
 ```java
@@ -384,28 +368,24 @@ Constructor đọc kiểu cha generic của chính anonymous class (`getGenericS
 ::::
 
 :::pitfall[`objectMapper.readValue(json, List.class)` trả về list của `LinkedHashMap`, không phải `User`]{level=mid}
-`List.class` không mang type argument, nên Jackson không biết phần tử là `User` và deserialize mỗi object JSON thành `LinkedHashMap`. Code vẫn compile (thường kèm một unchecked cast). `ClassCastException: LinkedHashMap cannot be cast to User` chỉ xuất hiện khi bạn lấy phần tử ra dùng.
-
-Sửa bằng một trong ba cách:
-
-- `new TypeReference<List<User>>() {}`.
-- `objectMapper.getTypeFactory().constructCollectionType(List.class, User.class)`.
-- Deserialize thành `User[]` rồi chuyển sang list.
-
-Tương tự với `restTemplate.getForObject(url, List.class)` → dùng `ParameterizedTypeReference`.
+`List.class` không mang type argument, nên Jackson deserialize mỗi object thành `LinkedHashMap`; `ClassCastException: LinkedHashMap cannot be cast to User` chỉ nổ khi lấy phần tử ra. Sửa: `new TypeReference<List<User>>() {}`, `objectMapper.getTypeFactory().constructCollectionType(List.class, User.class)`, hoặc đọc thành `User[]`. Với `restTemplate.getForObject(url, List.class)` → dùng `ParameterizedTypeReference`.
 :::
 
-:::tradeoff[`Class<T>`, `Supplier<T>` hay super type token]{level=senior}
-- **`Class<T>`**: đơn giản, có `cast`/`isInstance`, tạo được mảng bằng `Array.newInstance`. Không biểu diễn được kiểu tham số hoá (`List<User>`). Hợp cho key kiểu dữ liệu, `EnumMap`, tra cứu theo kiểu.
-- **`Supplier<T>` / `IntFunction<T[]>`**: không dùng reflection, compile-time safe, truyền được constructor có tham số. Chỉ dùng để tạo object, không dùng để hỏi "T là kiểu gì".
-- **Super type token** (`TypeReference`, `ParameterizedTypeReference`): giữ được kiểu lồng nhau đầy đủ, cần cho serialization và HTTP client. Đổi lại phải tạo anonymous class, kết quả là `java.lang.reflect.Type` (phải tự phân tích), và không cast an toàn được như `Class<T>.cast`.
-:::
+Chọn nhanh: `Class<T>` cho key theo kiểu, `Supplier<T>` để tạo object, super type token cho JSON và HTTP client.
+
+::::deep[So sánh `Class<T>`, `Supplier<T>` và super type token]
+| Cách | Mạnh | Yếu | Hợp khi |
+| --- | --- | --- | --- |
+| `Class<T>` | Có `cast`/`isInstance`, tạo mảng bằng `Array.newInstance` | Không biểu diễn được `List<User>` | Key theo kiểu, `EnumMap` |
+| `Supplier<T>` / `IntFunction<T[]>` | Không reflection, compile-time safe | Chỉ tạo object, không hỏi "T là gì" | Tạo object |
+| Super type token (`TypeReference`, `ParameterizedTypeReference`) | Giữ đủ kiểu lồng nhau | Phải tạo anonymous class, ra `java.lang.reflect.Type`, không cast an toàn như `Class<T>.cast` | Serialization, HTTP client |
+::::
 
 ## 5. Generics với record và sealed interface
 
-**Ý chính:** sealed interface cộng generic record cho bạn một kiểu tổng (sum type, giá trị thuộc đúng một trong vài dạng cố định) như `Result<T>`. Compiler kiểm tra `switch` đã đủ mọi dạng. Record và sealed interface có từ Java 17, record pattern trong `switch` từ Java 21.
+**Ý chính:** sealed interface cộng generic record cho một kiểu tổng (sum type) như `Result<T>`, và compiler kiểm tra `switch` đủ mọi dạng.
 
-Ví dụ kết quả thành công hoặc thất bại:
+Record và sealed interface có từ Java 17, record pattern trong `switch` từ Java 21.
 
 ```java
 public sealed interface Result<T> permits Ok, Err {}
@@ -421,18 +401,22 @@ static String describe(Result<Integer> result) {
 }
 ```
 
-Những điểm đáng chú ý:
+- `switch` **exhaustive**: `Result` sealed có đúng hai lớp con nên không cần `default`; thêm lớp con vào `permits` thì mọi `switch` thiếu case lỗi compile.
+- Record pattern **suy ra type argument**: `case Ok(var v)` là `Ok<Integer>`, `v` kiểu `Integer`.
 
-- `switch` **exhaustive** (phủ đủ mọi trường hợp): `Result` là sealed với đúng hai lớp con, nên không cần `default`. Thêm một lớp con vào `permits` thì mọi `switch` thiếu case sẽ lỗi compile, đúng chỗ cần sửa.
-- Record pattern **suy ra type argument**: `case Ok(var v)` được hiểu là `Ok<Integer>`, `v` có kiểu `Integer`.
+Hay gặp: kết quả validate, gọi service ngoài, event sourcing (`sealed interface OrderEvent`), `ApiResponse<T>`.
 
-Mẫu này hay gặp trong backend: kết quả validate, kết quả gọi service ngoài, event trong event sourcing (`sealed interface OrderEvent`), response DTO dạng `ApiResponse<T>`.
+Chọn: exception cho lỗi bất thường, phải dừng request; `Result<T>` khi thất bại là chuyện bình thường. Xem thêm [Exception trong Java](/posts/exception-trong-java).
 
-:::tradeoff[`Result<T>` sealed hay ném exception cho lỗi nghiệp vụ]{level=senior}
-- **Exception**: tự lan lên, gom xử lý tập trung được (`@RestControllerAdvice`), quen thuộc với mọi dev Java, tích hợp với `@Transactional` rollback. Nhưng chữ ký method không cho biết có thể thất bại thế nào (unchecked), và tốn chi phí tạo stack trace nếu dùng cho luồng thường xuyên.
-- **`Result<T>` sealed**: lỗi nằm trong kiểu trả về, `switch` exhaustive buộc caller xử lý mọi trường hợp, rẻ. Đổi lại phải truyền tay qua từng tầng (`map`/`flatMap`), không tự kích hoạt rollback, và lạ với team quen exception.
-- Thực tế: exception cho lỗi bất thường và lỗi phải dừng request; `Result` cho kết quả "thất bại là chuyện bình thường" như validate hàng loạt, gọi đối tác, parse dữ liệu từng dòng. Xem thêm [Exception trong Java](/posts/exception-trong-java).
-:::
+::::deep[`Result<T>` sealed hay exception cho lỗi nghiệp vụ]
+| Lỗi nghiệp vụ | Exception | `Result<T>` sealed |
+| --- | --- | --- |
+| Lan truyền | Tự lan lên, gom ở `@RestControllerAdvice` | Truyền tay qua từng tầng (`map`/`flatMap`) |
+| Chữ ký method | Không cho biết thất bại thế nào (unchecked) | Lỗi nằm trong kiểu trả về, `switch` buộc xử lý đủ |
+| Rollback | Tích hợp `@Transactional` | Không tự kích hoạt |
+| Chi phí | Tạo stack trace nếu dùng thường xuyên | Rẻ |
+| Dùng cho | Lỗi bất thường, phải dừng request | "Thất bại là bình thường": validate hàng loạt, gọi đối tác, parse từng dòng |
+::::
 
 ::::deep[Generic record `Pair<A, B>`, ghi chú về `Err<T>` và generics hằng ngày trong Spring]
 `Err<T>` không dùng `T` trong field nào, nhưng vẫn phải có `T` để là `Result<T>`. Nếu muốn lỗi cũng có kiểu, dùng `Result<T, E>` (bài tập 1 mở rộng ý này).
@@ -555,14 +539,14 @@ int retries = ctx.get(RETRIES).orElse(0);   // không cast
 
 `Map<Key<?>, Object>` bên trong không type-safe, nhưng API public đảm bảo mỗi giá trị luôn khớp kiểu key của nó, và `Class.cast` kiểm tra lại lúc chạy. Spring dùng ý tưởng tương tự ở `AttributeAccessor`, Netty ở `AttributeKey<T>`, Reactor ở `Context`.
 ::::
-
 ## Ghi nhớ
 
-- Giải thích được bốn việc compiler làm với generics và vì sao Java chọn erasure.
-- Kể được ít nhất năm thứ erasure cấm, kèm cách thay thế cho từng thứ.
-- Giải thích được vì sao `ClassCastException` có thể ném từ một dòng bạn không viết (bridge method, cast do compiler chèn).
-- Biết khi nào dùng `Class<T>`, `Supplier<T>`, khi nào phải dùng `TypeReference`, và vì sao cần `{}`.
-- Biết khi nào được gắn `@SafeVarargs`, và khi nào chọn `Result<T>` sealed thay cho exception.
+- [ ] Bốn việc của compiler: kiểm tra, erase, chèn cast, sinh bridge; erasure vì tương thích ngược.
+- [ ] Erasure cấm `List<int>`, `new T()`, `new T[n]`, `instanceof List<String>`, overload trùng erasure.
+- [ ] `ClassCastException` có thể ném từ dòng bạn không viết: bridge method, cast do compiler chèn.
+- [ ] Khai báo generic vẫn còn trong `.class`, đọc được bằng reflection.
+- [ ] `Class<T>`, `Supplier<T>`, hay `TypeReference` (nhớ `{}`) cho `List<User>`.
+- [ ] `@SafeVarargs` chỉ khi không ghi, không để lộ mảng; `Result<T>` cho lỗi "bình thường".
 
 ## Từ vựng tiếng Anh
 

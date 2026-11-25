@@ -11,7 +11,7 @@ tags: [executorservice, thread-pool, rejection-policy, virtual-threads, threadlo
 
 > Cụm bài **Thread và concurrency trong Java**: [1. Tạo thread và vòng đời](/posts/thread-va-concurrency-co-ban) · [2. Race condition, volatile, deadlock](/posts/race-condition-volatile-deadlock) · **3. ExecutorService và virtual thread** · [4. CompletableFuture](/posts/completablefuture-va-lap-trinh-bat-dong-bo)
 
-Tomcat, `@Async`, `@Scheduled`, Kafka consumer đều chạy trên **thread pool**, và phần lớn sự cố thread ở production (OOM vì hàng đợi phình, app tắt không xong, người A thấy dữ liệu người B) nằm ở cấu hình pool. Đọc xong, bạn cấu hình được `ThreadPoolExecutor`, chọn số thread, tắt pool gọn, và biết khi nào dùng virtual thread. Nên đọc [phần 1](/posts/thread-va-concurrency-co-ban) (interrupt) và [phần 2](/posts/race-condition-volatile-deadlock) (race condition, happens-before) trước; mọi demo đã chạy trên JDK 21.
+Tomcat, `@Async`, `@Scheduled`, Kafka consumer đều chạy trên **thread pool**, và phần lớn sự cố thread ở production (OOM vì hàng đợi phình, app tắt không xong, người A thấy dữ liệu người B) nằm ở cấu hình pool. Nên đọc [phần 1](/posts/thread-va-concurrency-co-ban) (interrupt) và [phần 2](/posts/race-condition-volatile-deadlock) (race condition, happens-before) trước; mọi demo chạy trên JDK 21.
 
 :::summary
 - Thứ tự của `ThreadPoolExecutor`: đủ `core` → vào hàng đợi → hàng đợi **đầy** mới tạo thêm tới `max` → rồi mới reject.
@@ -19,7 +19,7 @@ Tomcat, `@Async`, `@Scheduled`, Kafka consumer đều chạy trên **thread pool
 - Hàng đợi có giới hạn buộc chọn: Abort (fail fast) hay CallerRuns (back-pressure).
 - Số thread: CPU bound ≈ số core; I/O bound ≈ core × (1 + chờ/tính); luôn bị chặn bởi tài nguyên hẹp nhất phía sau.
 - Tắt pool: `shutdown()` → `awaitTermination` có hạn → `shutdownNow()`.
-- Virtual thread tăng throughput cho việc chờ I/O, không giảm latency. Đừng pool chúng; giới hạn bằng `Semaphore`. Pinning với `synchronized` được gỡ ở Java 24.
+- Virtual thread tăng throughput cho việc chờ I/O, không giảm latency; đừng pool, giới hạn bằng `Semaphore`.
 - `ThreadLocal` trong pool: `set` ở đâu thì `remove()` trong `finally` ở đó.
 
 **Hình dung:** thread pool là quầy có vài nhân viên và một hàng ghế chờ; virtual thread là phát số cho mọi khách, ai phải chờ giấy tờ thì đứng sang bên để nhân viên phục vụ người khác.
@@ -120,13 +120,9 @@ Bật `lockSender`: bọc `verify` trong `synchronized (sender)`, chạy trên J
 
 ## 1. ExecutorService và thread pool
 
-**Ý chính:** thread pool giữ sẵn một số thread và một hàng đợi task, để không phải tạo một OS thread cho mỗi việc. `ExecutorService` là interface để nộp task và quản lý vòng đời pool.
+**Ý chính:** pool giữ sẵn vài thread và một hàng đợi task; `ExecutorService` là interface để nộp task và quản lý vòng đời.
 
-`new Thread()` cho mỗi việc có ba vấn đề:
-
-- **Tốn kém**: tạo/huỷ OS thread cần stack ~1 MB và system call.
-- **Không giới hạn**: 1 vạn request = 1 vạn thread = hết bộ nhớ hoặc vượt giới hạn OS.
-- **Không có chỗ quản lý chung**: đặt tên, bắt lỗi, tắt gọn.
+`new Thread()` cho mỗi việc thì **tốn** (stack ~1 MB, system call), **không giới hạn** (1 vạn request = 1 vạn thread = hết bộ nhớ hoặc vượt giới hạn OS) và **không có chỗ quản lý chung** (đặt tên, bắt lỗi, tắt gọn).
 
 ```java
 ExecutorService pool = ...;
@@ -135,11 +131,11 @@ Future<T> f = pool.submit(callable);    // lấy kết quả qua Future
 List<Future<T>> all = pool.invokeAll(tasks, 2, TimeUnit.SECONDS); // chờ tất cả, có hạn chót
 ```
 
-Task nộp vào là lambda của `Runnable` hay `Callable`, hai functional interface; vì sao một lambda gán được cho chúng có ở [bài Lambda và Stream API](/posts/lambda-va-stream-api).
+Task là lambda của `Runnable` hay `Callable`; vì sao lambda gán được cho chúng: [bài Lambda và Stream API](/posts/lambda-va-stream-api).
 
 ### `ThreadPoolExecutor`: các tham số thật sự
 
-**Ý chính:** các factory `Executors.newXxx()` chỉ là lối tắt tạo `ThreadPoolExecutor`. Ở production nên tự khai báo, và hiểu đúng thứ tự pool xử lý một task.
+**Ý chính:** `Executors.newXxx()` chỉ là lối tắt; production nên tự khai báo và hiểu đúng thứ tự xử lý task.
 
 ```java
 ThreadPoolExecutor pool = new ThreadPoolExecutor(
@@ -150,12 +146,12 @@ ThreadPoolExecutor pool = new ThreadPoolExecutor(
         new ThreadPoolExecutor.AbortPolicy());  // khi đầy: ném RejectedExecutionException
 ```
 
-Thứ tự khi nộp một task (chỗ nhiều người hiểu sai):
-
-1. Số thread < `core` → tạo thread mới, kể cả khi thread khác đang rảnh.
-2. Đủ `core` → **đưa vào hàng đợi**.
-3. Hàng đợi **đầy** → tạo thêm thread tới `max`.
-4. Đủ `max` và hàng đợi đầy → gọi **rejection policy**.
+| Bước | Điều kiện | Pool làm gì |
+| --- | --- | --- |
+| 1 | Số thread < `core` | Tạo thread mới, kể cả khi thread khác đang rảnh |
+| 2 | Đủ `core` | **Đưa vào hàng đợi** |
+| 3 | Hàng đợi **đầy** | Tạo thêm thread tới `max` |
+| 4 | Đủ `max` và hàng đợi đầy | Gọi **rejection policy** |
 
 ```mermaid
 flowchart TD
@@ -197,58 +193,73 @@ static ThreadFactory named(String prefix) {
 ::::
 
 :::pitfall[`ThreadPoolExecutor` chỉ tạo thêm thread vượt `core` khi hàng đợi đã đầy]{level=senior}
-Pool không "tăng dần từ core lên max khi bận": nó chỉ vượt `corePoolSize` khi `queue.offer()` thất bại. Với hàng đợi không giới hạn (`LinkedBlockingQueue()` mặc định chứa `Integer.MAX_VALUE`), hàng đợi không bao giờ đầy, nên `maximumPoolSize` **không bao giờ có tác dụng** và rejection policy **không bao giờ chạy**.
+Pool chỉ vượt `corePoolSize` khi `queue.offer()` thất bại. Hàng đợi không giới hạn (`LinkedBlockingQueue()` mặc định chứa `Integer.MAX_VALUE`) không bao giờ đầy, nên `maximumPoolSize` **không bao giờ có tác dụng** và rejection policy **không bao giờ chạy**.
 
-Đó là cấu hình của `Executors.newFixedThreadPool(n)` và `newSingleThreadExecutor()`. Thử nộp 200.000 task giữ 1 KB mỗi cái vào `newFixedThreadPool(2)`: heap lên ~226 MB, không lỗi, không back-pressure, độ trễ tăng vô hạn, cuối cùng `OutOfMemoryError`.
-
-`newCachedThreadPool()` hỏng theo chiều ngược lại: `SynchronousQueue` không chứa gì và `max = Integer.MAX_VALUE`, nên tải đột biến tạo hàng nghìn thread. Ở production: tự tạo `ThreadPoolExecutor` với hàng đợi có giới hạn, rejection policy có chủ đích, và đặt tên thread.
+Đó là `Executors.newFixedThreadPool(n)` và `newSingleThreadExecutor()`: quá tải là `OutOfMemoryError` trong im lặng.
 :::
+
+::::deep[Đo newFixedThreadPool và newCachedThreadPool]
+Nộp 200.000 task giữ 1 KB mỗi cái vào `newFixedThreadPool(2)`: heap lên ~226 MB, không lỗi, không back-pressure, độ trễ tăng vô hạn, cuối cùng `OutOfMemoryError`.
+
+`newCachedThreadPool()` hỏng theo chiều ngược lại: `SynchronousQueue` không chứa gì và `max = Integer.MAX_VALUE`, tải đột biến tạo hàng nghìn thread.
+::::
 
 ### Rejection policy
 
-**Ý chính:** rejection policy quyết định làm gì khi pool và hàng đợi đều đầy. Mặc định là ném lỗi; `CallerRunsPolicy` cho back-pressure.
+**Ý chính:** mặc định ném lỗi; `CallerRunsPolicy` cho back-pressure.
 
 | Policy | Khi pool và hàng đợi đầy | Dùng khi |
 | --- | --- | --- |
-| `AbortPolicy` (mặc định) | Ném `RejectedExecutionException` cho người nộp | Muốn báo lỗi rõ ràng: trả 503/429, ghi lại để retry |
-| `CallerRunsPolicy` | Thread **nộp task** tự chạy task đó | Muốn back-pressure (áp lực ngược): người nộp bị chậm lại nên nộp ít đi |
-| `DiscardPolicy` | Lặng lẽ bỏ task mới | Hầu như không nên; mất việc mà không ai biết |
-| `DiscardOldestPolicy` | Bỏ task cũ nhất trong hàng đợi, nộp lại task mới | Dữ liệu chỉ cần bản mới nhất (vd. vị trí, giá) |
+| `AbortPolicy` (mặc định) | Ném `RejectedExecutionException` | Báo lỗi rõ: trả 503/429, retry sau |
+| `CallerRunsPolicy` | Thread **nộp task** tự chạy nó | Back-pressure: người nộp chậm lại |
+| `DiscardPolicy` | Lặng lẽ bỏ task mới | Hầu như không nên |
+| `DiscardOldestPolicy` | Bỏ task cũ nhất, nộp task mới | Chỉ cần bản mới nhất (vị trí, giá) |
 
-:::tradeoff[Hàng đợi có giới hạn và cách chọn rejection policy]{level=senior}
-Hàng đợi không giới hạn chỉ dời lỗi sang chỗ khác: độ trễ tăng vô hạn rồi OOM, và khi pod chết thì mọi task trong hàng đợi (chỉ nằm trong RAM) mất hết. Hàng đợi có giới hạn buộc trả lời "quá tải thì làm gì":
+Kích thước hàng đợi tính từ độ trễ chấp nhận được: 1.000 task, mỗi task 50 ms, 10 thread thì task cuối chờ ~5 s; SLA 1 s thì hàng đợi đó quá dài.
+
+::::deep[Hàng đợi có giới hạn và cách chọn rejection policy]
+Hàng đợi không giới hạn chỉ dời lỗi sang chỗ khác: độ trễ tăng vô hạn rồi OOM, và khi pod chết thì mọi task trong hàng đợi (chỉ nằm trong RAM) mất hết.
 
 - **Abort**: fail fast, caller tự quyết (trả 503, đẩy vào message queue bền vững để xử lý sau). Rõ nhất, dễ quan sát qua metric.
 - **CallerRuns**: back-pressure miễn phí, nhưng thread nộp có thể là thread xử lý HTTP hay event loop (Netty, Kafka consumer); bắt nó chạy task nặng sẽ nghẽn thứ quan trọng hơn.
 - **Discard/DiscardOldest**: chỉ khi mất dữ liệu là chấp nhận được và có metric đếm task bị bỏ.
-
-Kích thước hàng đợi tính từ độ trễ chấp nhận được: 1.000 task, mỗi task 50 ms, 10 thread thì task cuối chờ ~5 s. SLA 1 s thì hàng đợi đó quá dài.
-:::
+::::
 
 :::pitfall[Exception trong task nộp bằng `submit()` bị nuốt cho tới khi gọi `get()`]{level=mid}
-Với `execute(runnable)`, exception giết thread worker (pool tạo thread khác thay) và đi tới `UncaughtExceptionHandler`, mặc định in stack trace ra stderr. Với `submit(...)`, exception bị **cất vào `Future`**: không log, không handler. Không ai gọi `future.get()` thì lỗi biến mất.
-
-Cách xử lý: task fire-and-forget thì dùng `execute` hoặc tự `try/catch` + log; dùng `submit`/`CompletableFuture` thì phải có `get()`/`join()` hoặc `exceptionally`/`whenComplete`. `@Async` của Spring trả `void` thì lỗi đi vào `AsyncUncaughtExceptionHandler`. Lỗi đi qua chuỗi `CompletableFuture` bị gói trong `CompletionException`, còn `@Async` tự gọi trong cùng class thì chạy đồng bộ: cả hai có ở [phần 4: CompletableFuture](/posts/completablefuture-va-lap-trinh-bat-dong-bo).
+`submit(...)` **cất exception vào `Future`**: không log, không handler; không ai gọi `future.get()`/`join()` hay gắn `exceptionally`/`whenComplete` thì lỗi biến mất.
 :::
+
+::::deep[Bắt lỗi task, CompletionException và @Async]
+`execute(runnable)`: exception giết thread worker (pool tạo thread khác thay) và tới `UncaughtExceptionHandler`, mặc định in stack trace ra stderr.
+
+Task fire-and-forget thì dùng `execute` hoặc tự `try/catch` + log. `@Async` trả `void` thì lỗi vào `AsyncUncaughtExceptionHandler`.
+
+Lỗi đi qua chuỗi `CompletableFuture` bị gói trong `CompletionException`, còn `@Async` tự gọi trong cùng class thì chạy đồng bộ: cả hai có ở [phần 4: CompletableFuture](/posts/completablefuture-va-lap-trinh-bat-dong-bo).
+::::
 
 ### Chọn số thread cho pool
 
-**Ý chính:** không có con số đúng cho mọi trường hợp. Dùng công thức để bắt đầu, chặn theo tài nguyên phía sau, rồi đo lại dưới tải thật.
+**Ý chính:** công thức để bắt đầu, chặn theo tài nguyên phía sau, rồi đo dưới tải thật.
 
-- **CPU bound**: `số thread ≈ số core` (hoặc +1). Thêm nữa chỉ tăng context switch.
-- **I/O bound**: `số thread ≈ số core × (1 + thời gian chờ / thời gian tính)`. 8 core, chờ DB 90 ms, tính 10 ms: `8 × (1 + 9) = 80`.
-- **Định luật Little**: `số việc đồng thời = throughput × độ trễ`. 400 request/s, mỗi request 0,25 s → khoảng 100 việc đồng thời. Cách dùng định luật này để ước lượng thread, connection, server: [Ước lượng back-of-the-envelope](/posts/uoc-luong-back-of-the-envelope).
-- **Giới hạn phía sau**: 200 thread gọi DB nhưng pool connection (HikariCP) chỉ có 20 thì 180 thread ngồi chờ (xem [ORM và JPA](/posts/orm-va-jpa) về connection pool).
+| Loại việc | Công thức | Ví dụ |
+| --- | --- | --- |
+| **CPU bound** | `số thread ≈ số core` (hoặc +1) | Thêm nữa chỉ tăng context switch |
+| **I/O bound** | `số thread ≈ số core × (1 + thời gian chờ / thời gian tính)` | 8 core, chờ DB 90 ms, tính 10 ms: `8 × (1 + 9) = 80` |
+| **Định luật Little** | `số việc đồng thời = throughput × độ trễ` | 400 request/s × 0,25 s → khoảng 100 việc đồng thời |
+| **Giới hạn phía sau** | Không vượt tài nguyên hẹp nhất | 200 thread gọi DB, HikariCP chỉ 20 connection: 180 thread ngồi chờ |
 
-"Đo lại dưới tải thật" nghĩa là load test có mục tiêu từ SLO, nhìn p99 và độ bão hoà của pool; cách làm cho đúng có ở [Performance test](/posts/performance-test-load-stress-soak).
+Tách pool theo loại việc (**bulkhead**): một pool cho payment, một cho email; payment chậm chỉ làm cạn pool của nó.
 
-Tách pool theo loại việc (**bulkhead**, như vách ngăn khoang tàu): một pool cho payment, một cho email. Payment chậm chỉ làm cạn pool của nó. `@Scheduled` của Spring mặc định chỉ có một thread, xem bài [Cron job](/posts/cron-job).
-
-Ở hàng triệu task mỗi giây, chính hàng đợi giữa các thread thành nút thắt (`ArrayBlockingQueue` dùng một `ReentrantLock` cho cả put lẫn take). LMAX Disruptor thay nó bằng ring buffer cấp phát sẵn, CAS và padding chống false sharing.
+::::deep[Đo dưới tải, @Scheduled và Disruptor]
+- Little's Law để ước lượng thread, connection, server: [Ước lượng back-of-the-envelope](/posts/uoc-luong-back-of-the-envelope). Connection pool: [ORM và JPA](/posts/orm-va-jpa).
+- "Đo lại dưới tải thật" là load test có mục tiêu từ SLO, nhìn p99 và độ bão hoà của pool: [Performance test](/posts/performance-test-load-stress-soak).
+- Bulkhead như vách ngăn khoang tàu. `@Scheduled` của Spring mặc định chỉ có một thread, xem bài [Cron job](/posts/cron-job).
+- Ở hàng triệu task mỗi giây, chính hàng đợi thành nút thắt (`ArrayBlockingQueue` dùng một `ReentrantLock` cho cả put lẫn take). LMAX Disruptor thay bằng ring buffer cấp phát sẵn, CAS và padding chống false sharing.
+::::
 
 ### Tắt pool đúng cách
 
-**Ý chính:** thread trong pool là non-daemon, quên tắt thì JVM không thoát. Tắt theo ba bước: `shutdown()`, chờ có hạn, hết hạn thì `shutdownNow()`.
+**Ý chính:** thread trong pool là non-daemon, quên tắt thì JVM không thoát; tắt bằng `shutdown()` → chờ có hạn → `shutdownNow()`.
 
 ```java
 static void shutdownGracefully(ExecutorService pool) {
@@ -268,8 +279,10 @@ static void shutdownGracefully(ExecutorService pool) {
 }
 ```
 
-- `shutdown()`: không nhận task mới (nộp thêm bị reject), task trong hàng đợi vẫn chạy.
-- `shutdownNow()`: interrupt thread đang chạy, trả về task chưa chạy. Task chỉ dừng thật nếu tôn trọng interrupt (xem [phần 1](/posts/thread-va-concurrency-co-ban), mục 4).
+| Lệnh | Tác dụng |
+| --- | --- |
+| `shutdown()` | Không nhận task mới (nộp thêm bị reject), task trong hàng đợi vẫn chạy |
+| `shutdownNow()` | Interrupt thread đang chạy, trả về task chưa chạy; task chỉ dừng nếu tôn trọng interrupt ([phần 1](/posts/thread-va-concurrency-co-ban), mục 4) |
 
 ::::deep[Spring và try-with-resources (Java 19)]
 Trong Spring, executor là bean (`ThreadPoolTaskExecutor`) nên được tắt cùng context. Bật `spring.task.execution.shutdown.await-termination=true` và đặt `await-termination-period` để task đang chạy có thời gian hoàn tất khi deploy.
@@ -285,16 +298,12 @@ Ra khỏi khối là mọi task đã xong. Pool sống suốt đời app thì v�
 
 ## 2. Virtual thread (Java 21)
 
-**Ý chính:** virtual thread là thread do JVM quản lý, rẻ tới mức tạo hàng triệu cái được. Khi nó chặn chờ I/O, JVM tháo nó khỏi OS thread để OS thread chạy việc khác, nên code chặn tuần tự vẫn phục vụ được rất nhiều kết nối.
+**Ý chính:** thread do JVM quản lý, rẻ tới mức tạo hàng triệu; chặn chờ I/O thì JVM tháo nó khỏi OS thread, nên code chặn tuần tự vẫn phục vụ rất nhiều kết nối.
 
-**Platform thread** (thread truyền thống) bọc một **OS thread**: ~1 MB stack, tạo chậm, OS chịu vài nghìn cái. Thread chờ DB 100 ms vẫn giữ chỗ OS thread, nên người ta từng chuyển sang reactive (WebFlux), đổi lại code khó đọc, khó debug.
-
-**Virtual thread** (JEP 444, chính thức từ Java 21):
-
-- Stack nằm trên heap, ban đầu chỉ vài trăm byte tới vài KB.
-- Chạy trên một nhóm nhỏ **carrier thread** (thread nền chở virtual thread; một `ForkJoinPool`, mặc định bằng số core).
-- Gặp thao tác chặn (sleep, socket, `BlockingQueue`, `ReentrantLock`), JVM **unmount** (tháo) nó khỏi carrier, cất stack lên heap. I/O xong thì gắn lại vào một carrier nào đó chạy tiếp.
-- Bên dưới, socket được đăng ký vào một poller dùng epoll trên Linux; xem [I/O model: blocking, non-blocking, epoll và file descriptor](/posts/io-model-epoll-va-file-descriptor).
+| | Platform thread | Virtual thread (JEP 444) |
+| --- | --- | --- |
+| Chạy trên | Một **OS thread**, ~1 MB stack | Vài **carrier thread** (`ForkJoinPool`, mặc định bằng số core); stack trên heap, vài trăm byte tới vài KB |
+| Khi chặn | Giữ chỗ OS thread | JVM **unmount** khỏi carrier, I/O xong gắn lại |
 
 ```java
 import java.time.Duration;
@@ -326,23 +335,33 @@ public class VirtualThreads {
 // virtual per task : 1050 ms
 ```
 
-10.000 việc chờ I/O 1 giây: pool 200 platform thread cần 50 lượt (50 s); 10.000 virtual thread chạy cùng lúc, xong ~1 s. Tạo bằng `Thread.ofVirtual().start(r)`, `Thread.startVirtualThread(r)` hoặc `Executors.newVirtualThreadPerTaskExecutor()`. Spring Boot 3.2+: `spring.threads.virtual.enabled=true` để Tomcat và `@Async` dùng virtual thread.
+10.000 việc chờ 1 giây: pool 200 thread cần 50 lượt (50 s), virtual thread xong ~1 s. Nó tăng **throughput** cho việc chờ I/O, không giảm **latency**, không giúp việc CPU bound.
 
-Virtual thread **không** làm code nhanh hơn: nó tăng **throughput** cho việc chờ I/O, không giảm **latency** từng việc, và không giúp việc CPU bound. Các thay đổi khác của Java 17–21 đáng biết khi nâng cấp (record, sealed, pattern matching, `javax` → `jakarta`) có ở [bài Java 17 và 21](/posts/java-17-21-record-sealed-pattern-matching).
+::::deep[Tạo virtual thread, reactive và epoll]
+- OS chịu vài nghìn platform thread. Thao tác chặn gây unmount: sleep, socket, `BlockingQueue`, `ReentrantLock`; I/O xong gắn lại vào một carrier bất kỳ.
+- Trước đây thread chờ DB 100 ms vẫn giữ OS thread, nên người ta chuyển sang reactive (WebFlux), đổi lại code khó đọc, khó debug. Virtual thread chính thức từ Java 21.
+- Khi unmount, stack được cất lên heap. Bên dưới, socket đăng ký vào poller dùng epoll trên Linux: [I/O model: blocking, non-blocking, epoll và file descriptor](/posts/io-model-epoll-va-file-descriptor).
+- Tạo bằng `Thread.ofVirtual().start(r)`, `Thread.startVirtualThread(r)` hoặc `Executors.newVirtualThreadPerTaskExecutor()`. Spring Boot 3.2+: `spring.threads.virtual.enabled=true` để Tomcat và `@Async` dùng virtual thread.
+- Các thay đổi khác của Java 17–21 (record, sealed, pattern matching, `javax` → `jakarta`): [bài Java 17 và 21](/posts/java-17-21-record-sealed-pattern-matching).
+::::
 
 :::tradeoff[Pool platform thread vs virtual thread]{level=senior}
-- **Pool platform thread**: vài chục tới vài trăm thread; pool vừa tái sử dụng thread vừa là **giới hạn đồng thời** tự nhiên. Hợp cho **CPU bound** (bằng số core), code dùng nhiều `synchronized` quanh I/O trên Java 21–23, hoặc native/JNI.
-- **Virtual thread**: mỗi task một thread, hàng triệu cái được. Hợp cho **I/O bound với độ đồng thời cao** (gọi DB/HTTP, fan-out nhiều service), giữ code chặn dễ đọc thay vì reactive.
+| | Pool platform thread | Virtual thread |
+| --- | --- | --- |
+| Số lượng | Vài chục tới vài trăm; pool là **giới hạn đồng thời** tự nhiên | Mỗi task một thread |
+| Hợp với | **CPU bound** (bằng số core), nhiều `synchronized` quanh I/O trên Java 21–23, native/JNI | **I/O bound độ đồng thời cao** (DB/HTTP, fan-out), code chặn dễ đọc thay vì reactive |
 
-Đổi tư duy khi dùng virtual thread:
-- **Đừng pool virtual thread.** Chúng rẻ; pool cố định số lượng là mất hết lợi ích.
-- **Giới hạn đồng thời bằng `Semaphore`**, không bằng kích thước pool. Không có gì chặn lại, 10.000 virtual thread sẽ cùng lao vào DB có 20 connection, hoặc vượt rate limit của API ngoài. Vì sao số connection của HikariCP vẫn tính theo Little's Law và `connectionTimeout` thành chốt chặn khi có virtual thread: xem [Connection pool và HikariCP](/posts/connection-pool-hikaricp).
-- **Hạn chế `ThreadLocal` nặng**: một triệu thread là một triệu bản cache. `ScopedValue` (chính thức ở Java 25) thay thế cho việc truyền ngữ cảnh.
+- **Đừng pool virtual thread**; **giới hạn đồng thời bằng `Semaphore`**, không thì 10.000 virtual thread cùng lao vào DB có 20 connection.
+- **Hạn chế `ThreadLocal` nặng**: một triệu thread là một triệu bản cache; dùng `ScopedValue` (chính thức ở Java 25).
 :::
+
+::::deep[Giới hạn đồng thời khi dùng virtual thread]
+Pool cố định số virtual thread là mất hết lợi ích của chúng. Không có `Semaphore` thì cũng dễ vượt rate limit của API ngoài. Vì sao số connection của HikariCP vẫn tính theo Little's Law và `connectionTimeout` thành chốt chặn khi có virtual thread: xem [Connection pool và HikariCP](/posts/connection-pool-hikaricp).
+::::
 
 ### Pinning
 
-**Ý chính:** virtual thread bị **ghim** (pinned) khi không tháo khỏi carrier được lúc chặn: trong khối `synchronized` (Java 21–23) hoặc trong frame native/JNI. Mỗi lần chặn khi bị ghim giữ chặt một carrier, mà carrier chỉ bằng số core.
+**Ý chính:** virtual thread bị **ghim** (pinned) khi chặn mà không tháo khỏi carrier được: trong `synchronized` (Java 21–23) hoặc frame native/JNI; mỗi lần ghim chiếm một carrier, mà carrier chỉ bằng số core.
 
 ```java
 static void blockingCallInsideSynchronized() {
@@ -366,23 +385,23 @@ static void blockingCallInsideReentrantLock() {
 // ReentrantLock : 108 ms
 ```
 
-Mỗi task dùng monitor **riêng**, không ai tranh chấp, vậy mà bản `synchronized` chậm gần 100 lần, chỉ vì 10 carrier bị ghim. Cách sửa: thay `synchronized` bao quanh I/O bằng `ReentrantLock`, hoặc nâng JDK.
-
-::::deep[Tìm chỗ bị ghim trên JDK 21–23]
-Chạy với `-Djdk.tracePinnedThreads=short` để JVM in chỗ bị ghim (`reason:MONITOR`, kèm dòng code), hoặc bật sự kiện JFR `jdk.VirtualThreadPinned`.
-::::
+Monitor **riêng** từng task, không tranh chấp, vậy mà `synchronized` chậm gần 100 lần vì 10 carrier bị ghim. Sửa: thay `synchronized` quanh I/O bằng `ReentrantLock`, hoặc nâng JDK.
 
 :::til[Java 24 gỡ bỏ pinning với `synchronized` (JEP 491)]{level=senior}
-Ở Java 21–23, nhiều thư viện (JDBC driver, HTTP client, connection pool) chặn bên trong `synchronized`, nên app bật virtual thread có thể nghẽn khi chỉ còn vài carrier. Từ **Java 24** (JEP 491), virtual thread nhả được carrier khi chặn hoặc `wait()` trong `synchronized`; lời khuyên "đổi hết sang `ReentrantLock`" không còn cần.
-
-Pinning vẫn xảy ra qua native/JNI (và vài ca hiếm như class initializer). Dùng virtual thread nghiêm túc ở production thì nên chạy LTS **Java 25** thay vì 21. Cờ `jdk.tracePinnedThreads` đã bị bỏ ở 24; dùng JFR `jdk.VirtualThreadPinned`.
+Từ **Java 24** (JEP 491), virtual thread nhả carrier khi chặn hoặc `wait()` trong `synchronized`. Production nên chạy LTS **Java 25** thay vì 21.
 :::
+
+::::deep[Tìm chỗ bị ghim trên JDK 21–23]
+Ở Java 21–23, nhiều thư viện (JDBC driver, HTTP client, connection pool) chặn trong `synchronized`, nên app bật virtual thread có thể nghẽn; từ 24 không cần "đổi hết sang `ReentrantLock`" nữa.
+
+Chạy với `-Djdk.tracePinnedThreads=short` để JVM in chỗ bị ghim (`reason:MONITOR`, kèm dòng code), hoặc bật sự kiện JFR `jdk.VirtualThreadPinned`. Cờ `jdk.tracePinnedThreads` đã bị bỏ ở 24; dùng JFR `jdk.VirtualThreadPinned`. Pinning vẫn xảy ra qua native/JNI (và vài ca hiếm như class initializer).
+::::
 
 ## 3. ThreadLocal và rò rỉ trong thread pool
 
-**Ý chính:** `ThreadLocal<T>` cho mỗi thread một bản giá trị riêng. Thread trong pool không chết sau mỗi task, nên giá trị không `remove()` sẽ sang task kế tiếp chạy trên đúng thread đó.
+**Ý chính:** `ThreadLocal<T>` cho mỗi thread một bản riêng; thread trong pool không chết, nên giá trị không `remove()` sang task kế tiếp trên đúng thread đó.
 
-Framework dùng nó rất nhiều: `SecurityContextHolder` (user đang đăng nhập), `TransactionSynchronizationManager` (transaction hiện tại), MDC của logging (trace id).
+Framework dùng nhiều: `SecurityContextHolder`, `TransactionSynchronizationManager`, MDC của logging (trace id).
 
 ```java
 import java.util.concurrent.*;
@@ -422,14 +441,16 @@ public class ThreadLocalLeak {
 ```
 
 :::pitfall[`ThreadLocal` không `remove()` trong thread pool làm rò dữ liệu giữa các request]{level=senior}
-Giá trị đã `set` mà không `remove` "sống sót" sang task kế tiếp. Hai loại hậu quả:
-- **Sai dữ liệu/bảo mật**: request sau đọc được user, tenant hay trace id của request trước (request ẩn danh bị ghi audit dưới tên người khác).
-- **Rò bộ nhớ**: `ThreadLocalMap` giữ key dạng weak reference nhưng **value là strong reference**; thread pool sống suốt đời app nên value (có khi cả một cache lớn) không được thu hồi. Ở app server cũ, value giữ classloader của webapp, redeploy nhiều lần là hết Metaspace.
-
-Quy tắc: `set` ở đâu thì `remove()` trong `finally` ở đó. Đẩy MDC/SecurityContext sang executor khác thì dùng `TaskDecorator` của Spring để copy vào và dọn sau khi task xong. Thread mới **không** tự thừa hưởng ThreadLocal của thread tạo ra nó.
+Hậu quả: **sai dữ liệu/bảo mật** (request sau đọc user, tenant, trace id của request trước) và **rò bộ nhớ**. Quy tắc: `set` ở đâu thì `remove()` trong `finally` ở đó.
 :::
 
-Mặt kia là ngữ cảnh **bị mất** khi việc nhảy sang thread khác: trace id trong MDC và span OpenTelemetry nằm trong `ThreadLocal`, nên task đẩy sang executor tự tạo ghi log thiếu trace id và sinh span không có cha.
+::::deep[Rò bộ nhớ qua ThreadLocalMap và TaskDecorator]
+- `ThreadLocalMap` giữ key dạng weak reference nhưng **value là strong reference**; pool sống suốt đời app nên value (có khi cả một cache lớn) không được thu hồi. Ở app server cũ, value giữ classloader của webapp, redeploy nhiều lần là hết Metaspace.
+- Đẩy MDC/SecurityContext sang executor khác thì dùng `TaskDecorator` của Spring để copy vào và dọn sau khi task xong.
+- Thread mới **không** tự thừa hưởng ThreadLocal của thread tạo ra nó.
+::::
+
+Mặt kia là context **bị mất** khi nhảy thread: trace id trong MDC và span OpenTelemetry nằm trong `ThreadLocal`, nên task đẩy sang executor tự tạo ghi log thiếu trace id và sinh span không có cha.
 
 ::::deep[Những chỗ context bị mất và cách mang theo]
 Bài [Distributed tracing với OpenTelemetry](/posts/distributed-tracing-opentelemetry), mục "Context bị mất ở đâu", liệt kê các chỗ đó (`ExecutorService`, `CompletableFuture.supplyAsync`, `@Async`, message broker, job đọc outbox) và cách mang context theo bằng `Context.current().wrap(...)` hoặc `Context.taskWrapping(executor)`.
@@ -494,11 +515,12 @@ static Result fetchAll(List<Integer> ids, int maxConcurrent, long timeoutMs) thr
 
 ## Ghi nhớ
 
-- Kể được 4 bước `ThreadPoolExecutor` xử lý một task, và vì sao `newFixedThreadPool` không bao giờ reject.
-- Biết khi nào chọn `AbortPolicy`, khi nào `CallerRunsPolicy`, và tính kích thước hàng đợi từ SLA.
-- Tính được số thread cho việc CPU bound và I/O bound, và chỉ ra tài nguyên phía sau đang chặn.
-- Giải thích được virtual thread tăng gì, không tăng gì, vì sao không pool nó, và pinning là gì.
-- Biết vì sao `ThreadLocal` rò dữ liệu trong pool và cách dọn đúng.
+- [ ] Kể được 4 bước `ThreadPoolExecutor` xử lý một task, và vì sao `newFixedThreadPool` không bao giờ reject.
+- [ ] Biết khi nào chọn `AbortPolicy`, khi nào `CallerRunsPolicy`, và tính kích thước hàng đợi từ SLA.
+- [ ] Tính được số thread cho CPU bound, I/O bound, và chỉ ra tài nguyên phía sau đang chặn.
+- [ ] Tắt pool: `shutdown()` → `awaitTermination` có hạn → `shutdownNow()`.
+- [ ] Virtual thread tăng throughput, không giảm latency; không pool nó; pinning là gì.
+- [ ] `ThreadLocal` trong pool: `set` ở đâu thì `remove()` trong `finally` ở đó.
 
 ## Từ vựng tiếng Anh
 

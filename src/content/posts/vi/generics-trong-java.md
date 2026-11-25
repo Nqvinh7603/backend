@@ -11,16 +11,14 @@ tags: [generics, generic-method, bounded-type, invariance, type-inference, diamo
 
 > Cụm bài **Generics trong Java**: **1. Generic class, method, bounded type** · [2. Wildcard và PECS](/posts/generics-wildcard-va-pecs) · [3. Type erasure và type token](/posts/generics-type-erasure)
 
-Trước Java 5, collection chỉ chứa `Object`: nhét nhầm kiểu vẫn compile, rồi ném `ClassCastException` lúc chạy ở một chỗ xa chỗ gây lỗi. **Generics** đưa kiểu vào chữ ký class và method để compiler bắt lỗi đó lúc biên dịch. Đọc xong, bạn viết được generic class, generic method, bounded type và giải thích được vì sao `List<Integer>` không phải `List<Number>`.
-
-Chỉ cần biết [OOP](/posts/lap-trinh-huong-doi-tuong) và [Collections](/posts/java-collections-list-set-map) cơ bản. [Phần 2](/posts/generics-wildcard-va-pecs) là wildcard và quy tắc PECS, [phần 3](/posts/generics-type-erasure) là type erasure và cách Jackson lấy lại kiểu lúc runtime.
+Trước Java 5, collection chỉ chứa `Object`: nhét nhầm kiểu vẫn compile, rồi ném `ClassCastException` lúc chạy ở chỗ xa nơi gây lỗi. **Generics** đưa kiểu vào chữ ký class và method để compiler bắt lỗi đó lúc biên dịch. Cần biết [OOP](/posts/lap-trinh-huong-doi-tuong) và [Collections](/posts/java-collections-list-set-map) cơ bản.
 
 :::summary
-- Generics chuyển lỗi kiểu từ runtime sang compile time. Cast vẫn còn trong bytecode, nhưng do compiler sinh ra và chứng minh là đúng.
-- Generic class: `class Box<T>`, kiểu gắn với từng object. Generic method: `<T>` đặt trước kiểu trả về, kiểu gắn với một lần gọi.
-- Static method không thấy type parameter của class, nên phải tự là generic method.
-- Bound `<T extends X>` cho phép gọi method của `X`. Luôn dùng `extends`, kể cả với interface; nhiều bound nối bằng `&`, class đứng đầu.
-- Generics **invariant**: `List<Integer>` không phải `List<Number>`. Mảng **covariant**: `Integer[]` là `Number[]`, ghi sai kiểu sẽ ném `ArrayStoreException` lúc chạy.
+- Lỗi kiểu chuyển sang compile time; cast vẫn còn trong bytecode nhưng do compiler sinh.
+- Generic class `class Box<T>`: kiểu gắn với object. Generic method: gắn với một lần gọi.
+- Static method không thấy type parameter của class, phải tự khai báo `<T>`.
+- Bound `<T extends X>` cho gọi method của `X`; luôn `extends`, nhiều bound nối `&`.
+- Generics **invariant**: `List<Integer>` không phải `List<Number>`; mảng **covariant**, ghi sai ném `ArrayStoreException`.
 - Bẫy số 1: `var list = new ArrayList<>();` ra `ArrayList<Object>`, add gì cũng compile.
 
 **Hình dung:** type parameter giống ô trống trên một mẫu đơn; điền `String` vào thì cả mẫu đơn chỉ nhận chuỗi, và người kiểm tra (compiler) soát ngay lúc bạn điền.
@@ -112,9 +110,9 @@ flowchart TD
 
 ## 1. Vì sao cần generics
 
-**Ý chính:** không có generics, lỗi nhét nhầm kiểu chỉ lộ ra lúc chạy. Có generics, compiler chặn ngay khi gõ code và tự chèn cast.
+**Ý chính:** không có generics, nhét nhầm kiểu chỉ lộ ra lúc chạy; có generics, compiler chặn ngay và tự chèn cast.
 
-Code kiểu cũ dùng **raw type** (kiểu generic viết không có `<>`, coi như chứa `Object`):
+Code cũ dùng **raw type** (kiểu generic viết không có `<>`, coi như chứa `Object`):
 
 ```java
 List names = new ArrayList();
@@ -136,21 +134,21 @@ names.add("Alice");
 String first = names.get(0);       // không cần cast
 ```
 
-Generics mang lại ba thứ:
+| Lợi ích | Nghĩa là |
+| --- | --- |
+| Phát hiện lỗi sớm | Lỗi kiểu lộ ra lúc gõ code, không phải lúc khách hàng đang dùng |
+| Bỏ cast thủ công | Compiler chèn cast; không có cảnh báo unchecked thì cast không bao giờ thất bại |
+| Tái sử dụng có kiểm soát | Một `Box<T>`, `Repository<T, ID>`, `sort` cho mọi kiểu, thay vì copy code hay dùng `Object` |
 
-1. **Phát hiện lỗi sớm**: lỗi kiểu chuyển từ runtime (lúc khách hàng đang dùng) sang compile time (lúc bạn đang gõ code).
-2. **Bỏ cast thủ công**: compiler tự chèn cast, và cast đó không bao giờ thất bại nếu code không có cảnh báo unchecked.
-3. **Tái sử dụng có kiểm soát**: một `Box<T>`, một `Repository<T, ID>`, một `sort` cho mọi kiểu so sánh được, thay vì copy code hoặc dùng `Object` mất kiểu.
-
-Điểm 2 đáng nhớ: generics không làm code nhanh hơn hay "an toàn hơn" ở bytecode. Cast vẫn có, chỉ là do compiler sinh ra (xem [phần 3 về type erasure](/posts/generics-type-erasure)).
+Generics không làm bytecode nhanh hơn hay an toàn hơn: cast vẫn có, chỉ do compiler sinh ra ([phần 3 về type erasure](/posts/generics-type-erasure)).
 
 ## 2. Generic class và generic method
 
-**Ý chính:** đặt type parameter ở class khi kiểu là trạng thái của object; đặt ở method khi kiểu chỉ liên quan tới một lần gọi.
+**Ý chính:** kiểu là trạng thái của object thì đặt ở class; chỉ liên quan một lần gọi thì đặt ở method.
 
 ### 2.1. Generic class
 
-**Type parameter** khai báo sau tên class, dùng như một kiểu bình thường bên trong:
+**Type parameter** khai báo sau tên class, dùng như kiểu bình thường bên trong:
 
 ```java
 public final class Box<T> {
@@ -171,18 +169,18 @@ Box<String> name = new Box<>("hello");
 Box<Integer> length = name.map(String::length);   // Box[5]
 ```
 
-Bốn thuật ngữ cần phân biệt:
+| Viết | Gọi là |
+| --- | --- |
+| `T` trong `class Box<T>` | **type parameter** (tham số kiểu) |
+| `String` trong `Box<String>` | **type argument** (đối số kiểu) |
+| `Box<String>` / `Box` không `<>` | **parameterized type** / **raw type** |
+| `new Box<>(...)` | **diamond operator** (Java 7), suy type argument từ vế trái |
 
-- `T` trong `class Box<T>` là **type parameter** (tham số kiểu).
-- `String` trong `Box<String>` là **type argument** (đối số kiểu).
-- `Box<String>` là **parameterized type**; `Box` (không có `<>`) là **raw type**.
-- `new Box<>(...)` dùng **diamond operator** (Java 7): compiler tự suy ra type argument từ vế trái.
-
-Nhiều type parameter thì phân tách bằng dấu phẩy: `Map<K, V>`, `Pair<A, B>`.
+Nhiều type parameter thì cách nhau bằng dấu phẩy: `Map<K, V>`, `Pair<A, B>`.
 
 ### 2.2. Generic method
 
-Generic method tự khai báo type parameter, đặt **trước kiểu trả về**. Class chứa nó có generic hay không cũng được:
+Generic method tự khai báo type parameter **trước kiểu trả về**, dù class chứa nó có generic hay không:
 
 ```java
 public final class Lists {
@@ -197,7 +195,7 @@ String s = Lists.firstOrNull(List.of("a", "b"));        // T được suy ra là
 String t = Lists.<String>firstOrNull(List.of("x"));     // chỉ định tường minh (type witness)
 ```
 
-Compiler thường tự suy ra `T` (**type inference** — suy luận kiểu) từ đối số và từ kiểu mà kết quả được gán vào. Type witness `Lists.<String>firstOrNull(...)` hiếm khi cần, chủ yếu khi inference bị nhập nhằng.
+Compiler thường tự suy ra `T` (**type inference**) từ đối số và kiểu được gán vào. Type witness `Lists.<String>firstOrNull(...)` chỉ cần khi inference nhập nhằng.
 
 :::tradeoff[Type parameter đặt ở class hay ở method]{level=mid}
 - **Ở class** (`class Cache<K, V>`): kiểu là trạng thái của object, nhiều method dùng chung và phải nhất quán. Mỗi instance gắn với một bộ type argument.
@@ -206,7 +204,7 @@ Compiler thường tự suy ra `T` (**type inference** — suy luận kiểu) t�
 :::
 
 ::::deep[Ví dụ printArray và vì sao nó không nhận mảng primitive]
-Ví dụ hay gặp trong tài liệu nhập môn: in mọi phần tử của một mảng bất kỳ kiểu nào.
+In mọi phần tử của một mảng bất kỳ kiểu nào:
 
 ```java
 public static <T> void printArray(T[] arr) {
@@ -227,7 +225,7 @@ Muốn hỗ trợ mảng primitive thì viết overload riêng (`printArray(int[
 
 ### 2.3. Quy ước đặt tên
 
-Tên type parameter là một chữ cái in hoa, để không nhầm với tên class thật: `T` (Type), `E` (Element), `K`/`V` (Key/Value), `R` (Result). Tên dài hơn được khi có nghĩa nghiệp vụ rõ (`ID` trong `JpaRepository<T, ID>`), miễn đừng trùng class có thật.
+Một chữ in hoa để không nhầm với class thật: `T` (Type), `E` (Element), `K`/`V` (Key/Value), `R` (Result). Tên dài được khi có nghĩa rõ (`ID` trong `JpaRepository<T, ID>`), miễn không trùng class có thật.
 
 ::::deep[Bảng quy ước đầy đủ với ví dụ trong JDK]
 | Ký hiệu | Ý nghĩa thường gặp | Ví dụ trong JDK |
@@ -240,11 +238,11 @@ Tên type parameter là một chữ cái in hoa, để không nhầm với tên 
 | `S`, `U` | kiểu thứ 2, thứ 3 | `BiFunction<T, U, R>` |
 ::::
 
-Bẫy hay gặp: diamond suy ra type argument từ vế trái. Với `var list = new ArrayList<>();` vế trái không có kiểu, nên ra `ArrayList<Object>`, và `list.add(1); list.add("oops");` đều compile. Khi dùng `var`, ghi kiểu ở vế phải: `var list = new ArrayList<String>();`.
+Bẫy: diamond suy kiểu từ vế trái, mà `var list = new ArrayList<>();` vế trái không có kiểu, nên ra `ArrayList<Object>` và `list.add(1); list.add("oops");` đều compile. Dùng `var` thì ghi kiểu ở vế phải: `var list = new ArrayList<String>();`.
 
 ## 3. Bounded type parameter
 
-**Ý chính:** `T` trơn chỉ gọi được method của `Object`. Thêm bound `<T extends X>` thì `T` phải là con của `X`, đổi lại được gọi method của `X`.
+**Ý chính:** bound `<T extends X>` buộc `T` là con của `X`, đổi lại được gọi method của `X`.
 
 ```java
 // T phải là Number hoặc lớp con -> được gọi doubleValue()
@@ -259,7 +257,7 @@ static <T extends Number> double sumOf(List<T> values) {
 - **Multiple bounds** dùng `&`, tối đa một class và class đứng đầu: `<T extends Number & Comparable<T>>`.
 - **Recursive bound**: bound nhắc lại chính `T`, như `Enum<E extends Enum<E>>` hay các hàm cần so sánh.
 
-Hàm `max` đúng chuẩn dùng `<T extends Comparable<? super T>>`, không phải `Comparable<T>`, để nhận cả kiểu kế thừa `compareTo` từ lớp cha.
+Hàm `max` chuẩn dùng `<T extends Comparable<? super T>>` chứ không phải `Comparable<T>`, để nhận cả kiểu kế thừa `compareTo` từ lớp cha.
 
 ::::deep[Hàm max đầy đủ và vì sao `Comparable<T>` từ chối `LocalDate`]
 Chữ ký giống `Collections.max`:
@@ -285,7 +283,7 @@ Sửa bằng `<T extends Comparable<? super T>>`: `T` chỉ cần so sánh đư�
 
 ## 4. Invariance: vì sao `List<Integer>` không phải `List<Number>`
 
-**Ý chính:** nếu `List<Integer>` là `List<Number>` thì nhét được `Double` vào list số nguyên. Vì vậy generics **invariant** (không kế thừa theo type argument), còn mảng **covariant** và trả giá bằng kiểm tra lúc chạy.
+**Ý chính:** generics **invariant** (không kế thừa theo type argument) để không nhét được `Double` vào list số nguyên; mảng **covariant** và trả giá bằng kiểm tra lúc chạy.
 
 ```java
 List<Integer> ints = new ArrayList<>(List.of(1, 2));
@@ -294,9 +292,9 @@ nums.add(3.14);                 // giả sử dòng trên được phép: Double
 Integer x = ints.get(2);        // nhưng ints và nums là cùng một list -> ClassCastException
 ```
 
-`List<A>` và `List<B>` không có quan hệ cha con, bất kể `A` và `B` ra sao. Muốn có quan hệ thì dùng wildcard, chủ đề của [phần 2](/posts/generics-wildcard-va-pecs).
+`List<A>` và `List<B>` không có quan hệ cha con, bất kể `A` và `B`. Muốn có quan hệ thì dùng wildcard ([phần 2](/posts/generics-wildcard-va-pecs)).
 
-Mảng thì ngược lại: `Integer[]` là con của `Number[]`. Đây là quyết định từ Java 1.0, trước khi có generics, để viết được hàm như `Arrays.sort(Object[])`. Cái giá: mảng mang kiểu phần tử lúc runtime, JVM kiểm tra mỗi lần ghi và ném `ArrayStoreException` nếu sai.
+Mảng ngược lại: `Integer[]` là con của `Number[]`, quyết định từ Java 1.0 để viết được `Arrays.sort(Object[])`. Cái giá: JVM kiểm tra mỗi lần ghi và ném `ArrayStoreException` nếu sai.
 
 | | Mảng `T[]` | Generics `List<T>` |
 | --- | --- | --- |
@@ -306,13 +304,13 @@ Mảng thì ngược lại: `Integer[]` là con của `Number[]`. Đây là quy�
 | Kiểu phần tử primitive | Được (`int[]`) | Không (`List<Integer>`) |
 
 :::pitfall[Mảng covariant làm lỗi kiểu chỉ lộ ra lúc chạy (`ArrayStoreException`)]{level=mid}
-`Object[] arr = new String[2];` compile được, nhưng `arr[0] = 1;` ném `ArrayStoreException` lúc chạy, vì JVM biết mảng thật là `String[]`. Generics làm ngược lại: `List<Object> l = new ArrayList<String>();` bị chặn lúc compile. Đây là lý do chính để ưu tiên `List<T>` hơn `T[]` trong API.
+`Object[] arr = new String[2];` compile được, nhưng `arr[0] = 1;` ném `ArrayStoreException` lúc chạy vì mảng thật là `String[]`. Còn `List<Object> l = new ArrayList<String>();` bị chặn lúc compile, lý do chính để ưu tiên `List<T>` hơn `T[]` trong API.
 :::
 
 :::tradeoff[Dùng mảng hay `List<T>` trong API]{level=mid}
-- **Mảng**: chứa primitive không boxing (`int[]` gọn và nhanh hơn `List<Integer>` nhiều), biết kiểu phần tử lúc runtime. Nhưng covariant, không trộn tốt với generics (không tạo được `new T[]`, `new List<String>[]`), và luôn mutable.
-- **`List<T>`**: type-safe lúc compile, có bản immutable (`List.of`), API phong phú. Đổi lại phải boxing với số và mất kiểu lúc chạy.
-- Chọn: mảng cho dữ liệu số lớn, code nóng về hiệu năng, hoặc varargs; `List<T>` cho hầu hết API nghiệp vụ.
+- **Mảng**: chứa primitive không boxing (`int[]` gọn, nhanh hơn `List<Integer>` nhiều), biết kiểu lúc runtime. Nhưng covariant, không tạo được `new T[]`, `new List<String>[]`, và luôn mutable.
+- **`List<T>`**: type-safe lúc compile, có bản immutable (`List.of`), API phong phú; đổi lại boxing số và mất kiểu lúc chạy.
+- Chọn: mảng cho dữ liệu số lớn, code nóng, varargs; `List<T>` cho hầu hết API nghiệp vụ.
 :::
 
 ## Bài tập
@@ -345,11 +343,12 @@ Nhận xét khi review: ba type parameter là quá nhiều cho một model nghi�
 
 ## Ghi nhớ
 
-- Giải thích được vì sao generics đưa lỗi kiểu về compile time mà bytecode vẫn có cast.
-- Biết khi nào đặt type parameter ở class, khi nào ở method, và vì sao static method phải tự khai báo `<T>`.
-- Viết được bound nhiều lớp với `&` và giải thích vì sao `max` dùng `Comparable<? super T>`.
-- Giải thích được vì sao `List<Integer>` không phải `List<Number>` còn `Integer[]` là `Number[]`.
-- Biết bẫy `var` cộng diamond và cách tránh.
+- [ ] Generics đưa lỗi kiểu về compile time; bytecode vẫn có cast do compiler sinh.
+- [ ] Kiểu theo object: đặt ở class; theo lần gọi: đặt ở method.
+- [ ] Static method phải tự khai báo `<T>`.
+- [ ] Bound nhiều lớp nối `&`, class đứng đầu; `max` dùng `Comparable<? super T>`.
+- [ ] `List<Integer>` không phải `List<Number>`, còn `Integer[]` là `Number[]`.
+- [ ] `var` cộng diamond ra `ArrayList<Object>`: ghi kiểu ở vế phải.
 
 ## Từ vựng tiếng Anh
 
