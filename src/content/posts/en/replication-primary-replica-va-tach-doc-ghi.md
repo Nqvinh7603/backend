@@ -1,6 +1,6 @@
 ---
 title: "Primary–replica replication and read/write splitting: replication lag, read-your-writes and failover"
-description: "How primary–replica (master–slave) replication works on MySQL and PostgreSQL, asynchronous versus semi-synchronous versus synchronous, the bugs replication lag causes, four ways to keep read-your-writes, routing reads and writes in Spring Boot with AbstractRoutingDataSource, and failover without data loss or split-brain."
+description: "Primary–replica on MySQL and PostgreSQL: async, semi-sync and sync; replication-lag bugs, four ways to keep read-your-writes, read/write routing in Spring Boot, and failover without split-brain."
 date: 2026-11-19
 area: system-design
 level: senior
@@ -9,7 +9,7 @@ series: backend-advanced
 tags: [replication, read-replica, replication-lag, failover, read-your-writes]
 ---
 
-Read-heavy systems usually add read replicas long before they think about sharding. This post explains how replication works, why reading from a replica produces "I just saved it and it's gone" bugs, and how to route reads and writes and fail over correctly. Read the post on [CAP, PACELC and scalability](/en/posts/nguyen-tac-scalability-performance-availability) first.
+Read-heavy systems usually add read replicas long before they think about sharding. This post covers how replication works, why reading a replica produces "I just saved it and it's gone" bugs, and how to route and fail over correctly. Read the post on [CAP, PACELC and scalability](/en/posts/nguyen-tac-scalability-performance-availability) first.
 
 :::summary
 - The primary takes every write and ships its change log (MySQL binlog, PostgreSQL WAL) to replicas to replay. Replicas scale **reads**, not **writes**.
@@ -111,60 +111,88 @@ Pick the replica with the newest GTID/LSN, promote it, **fence** the old primary
 
 ## 1. Why replicas
 
-**Key idea:** replicas do three jobs: share the read load, keep a copy on another machine for failover, and run heavy queries (reports, backups) away from the primary. They don't help when writes are the bottleneck.
+**Key idea:** replicas share the read load, keep a copy for failover, and run reports/backups away from the primary; they don't help when writes are the bottleneck.
 
-- A typical web app is 90–95% reads, 5–10% writes. One primary with two replicas roughly triples read capacity.
-- Adding a replica is far cheaper than sharding: no schema or query changes, you only change where `SELECT`s go.
-- If writes are the bottleneck (primary CPU or I/O from INSERT/UPDATE), replicas don't help, because every replica also replays **every** write. That's when you reach for [sharding](/en/posts/sharding-chon-shard-key-va-resharding).
+- A typical web app is 90–95% reads, 5–10% writes: one primary with two replicas roughly triples read capacity.
+- Cheaper than sharding: no schema or query changes, you only change where `SELECT`s go.
+- Every replica also replays **every** write, so a write bottleneck needs [sharding](/en/posts/sharding-chon-shard-key-va-resharding).
 
-| Model | Where writes go | Where reads go | Consistency | Use when |
-| --- | --- | --- | --- | --- |
-| Single database | 1 | 1 | strong | it still copes |
-| Primary + replicas | 1 | N | strong on primary, replicas lag | read-heavy |
-| Multi-primary | N | N | conflicts must be resolved | writes in several regions, complexity accepted |
-| Sharding (+ replicas per shard) | N (one place per key) | N | strong within a shard | data or writes outgrow one machine |
+| Model | Writes / reads | Use when |
+| --- | --- | --- |
+| Single database | 1 / 1 | It still copes |
+| Primary + replicas | 1 / N | Read-heavy |
+| Multi-primary | N / N | Writes in several regions |
+| Sharding (+ replicas per shard) | N / N | Data or writes outgrow one machine |
+
+::::deep[Consistency of each model]
+- Single database: strong consistency.
+- Primary + replicas: strong on the primary, replicas lag.
+- Multi-primary: conflicts must be resolved, complexity accepted.
+- Sharding: N write locations but one place per key, strong within a shard.
+::::
 
 ## 2. How replication works
 
-**Key idea:** the primary writes every change into a sequential log; replicas pull that log and replay it in order. MySQL and PostgreSQL differ in the kind of log and how it's replayed.
+**Key idea:** the primary writes changes into a sequential log; replicas pull it and replay it in order.
 
-- **MySQL**: every committed transaction goes into the **binlog**. The replica's I/O thread receives it into a **relay log**, and the applier replays it. The default `binlog_format=ROW` logs row changes, not SQL text, so `NOW()` or `UUID()` can't produce different values on the replica. Since 8.0.27 the applier is parallel (`replica_parallel_workers` defaults to 4).
-- **PostgreSQL**: a replica (standby) receives **WAL** via streaming replication (walsender on the primary, walreceiver on the standby) and applies it at the page level. A standby you can query is a hot standby.
-- Positions in the log have names: MySQL uses **GTIDs** (a global transaction id), PostgreSQL uses **LSNs** (a byte position in the WAL). This is what you use to ask "has this replica got my write yet".
+| | MySQL | PostgreSQL |
+| --- | --- | --- |
+| Log | **binlog** → the replica's **relay log** | **WAL** via streaming replication |
+| Replay | Applier thread, default `binlog_format=ROW` | Applied at the page level (a hot standby is queryable) |
+| Log position | **GTID** | **LSN** |
+
+GTID/LSN is what you use to ask "has this replica got my write yet".
+
+::::deep[Binlog and WAL details]
+- MySQL: the I/O thread receives the binlog into the relay log, the applier replays it. `ROW` logs row changes, not SQL text, so `NOW()` or `UUID()` can't produce different values on the replica. Since 8.0.27 the applier is parallel (`replica_parallel_workers` defaults to 4).
+- PostgreSQL: walsender on the primary, walreceiver on the standby. A GTID is a global transaction id; an LSN is a byte position in the WAL.
+::::
 
 ### 2.1. Asynchronous, semi-synchronous, synchronous
 
-**Key idea:** the more the primary waits for replicas, the less data a failover can lose, but every commit gets slower and more likely to stall when a replica has trouble.
+**Key idea:** the more the primary waits for replicas, the less a failover can lose, but commits get slower and can stall.
 
+| Mode | Commit returns when | Data loss | Cost |
+| --- | --- | --- | --- |
+| Asynchronous | Primary wrote its log | Possible | No extra latency |
+| MySQL semi-sync | One replica **received** it | No | One extra RTT |
+| PG `synchronous_commit = on` | Standby **flushed** it | No | Losing the standby stalls writes |
+| PG `remote_apply` | Standby **applied** it | No, reads see it at once | Slowest |
+
+:::pitfall[Semi-sync doesn't mean the replica can read the new data]{level=senior}
+MySQL semi-sync only waits until a replica has **received** the log, not replayed it: "commit OK" then a replica read can still show old data. It reduces data loss at failover, not lag; only `remote_apply` gives both.
+:::
+
+::::deep[Full table of replication modes]
 | Mode | Commit returns when | Data loss if the primary dies | Cost |
 | --- | --- | --- | --- |
 | Asynchronous (default) | the primary has written its own log | transactions no replica received yet can be lost | no extra latency |
 | MySQL semi-sync (`AFTER_SYNC`) | at least one replica confirms it **received** the log into its relay log | transactions acknowledged to clients aren't lost | one extra RTT; past `rpl_semi_sync_source_timeout` it falls back to async |
 | PostgreSQL `synchronous_commit = on` + `synchronous_standby_names` | the synchronous standby has **flushed** the WAL | none | RTT + the standby's fsync; losing the sync standby stalls writes |
 | PostgreSQL `remote_apply` | the synchronous standby has **applied** it | none, and reads on that standby see it immediately | slowest |
-
-:::pitfall[Semi-sync doesn't mean the replica can read the new data]{level=senior}
-MySQL semi-sync only waits until a replica has **received** the log, not replayed it. The client gets "commit OK", reads from that replica straight away and can still see old data. It reduces data-loss risk at failover; it doesn't fix replication lag. Only PostgreSQL `remote_apply` gives you both, at the price of write latency.
-:::
+::::
 
 ## 3. Replication lag and the bugs it causes
 
-**Key idea:** normal lag is milliseconds to under a second, but it can jump to minutes during a big transaction, a DDL, or a long query on a replica. Bugs appear wherever code silently assumes "I just wrote it, so I can read it".
+**Key idea:** lag is usually under a second but can reach minutes; bugs appear wherever code assumes "I just wrote it, so I can read it".
 
-Three classic bugs:
+| Bug | Example |
+| --- | --- |
+| Losing your own write | Edit a profile, the redirect reads a replica, shows the old name |
+| Time going backwards | Two refreshes hit two replicas with different lag; a comment disappears |
+| Wrong decisions | Check email/stock on a replica, then write to the primary; two requests both pass |
 
-- **Losing your own write**: a user edits their profile, the redirect reads from a replica and shows the old name. The user edits it again.
-- **Time going backwards**: two refreshes hit two replicas with different lag; a comment you just saw disappears.
-- **Wrong decisions**: checking "does this email exist" or "is there stock" on a replica, seeing no, then writing to the primary. Two parallel requests both pass.
+| Cause of lag | Why |
+| --- | --- |
+| One transaction updating millions of rows | The replica replays it as one block |
+| Large non-online DDL | Blocks the applier |
+| Long queries on a hot standby | Conflict with incoming WAL |
+| A replica weaker than the primary | The applier can't keep up with the write rate |
 
-Common causes of lag:
+::::deep[Lag from long queries, and measuring lag]
+- Normal lag is milliseconds to under a second; a big transaction grows lag by exactly its replay time. A user who sees the old name often edits it again.
+- PostgreSQL: the standby waits up to `max_standby_streaming_delay` (30 seconds by default) and then cancels the query. With `hot_standby_feedback` it doesn't cancel, but the primary keeps dead tuples longer (table bloat).
 
-- One transaction updating millions of rows: the replica replays it as one block and lag grows by exactly that long.
-- Large non-online DDL (adding a column, building an index): blocks the applier.
-- Long queries on a PostgreSQL hot standby conflict with incoming WAL: the standby waits up to `max_standby_streaming_delay` (30 seconds by default) and then cancels the query. With `hot_standby_feedback` it doesn't cancel, but the primary keeps dead tuples longer (table bloat).
-- A replica weaker than the primary, or an applier that can't keep up with the write rate.
-
-::::deep[Measuring replication lag on MySQL and PostgreSQL]
 MySQL 8:
 
 ```sql
@@ -194,8 +222,22 @@ SELECT pg_last_wal_replay_lsn(), now() - pg_last_xact_replay_timestamp() AS lag;
 
 ## 4. Keeping read-your-writes
 
-**Key idea:** choose by how exact you need to be. Reading the primary right after a write is simplest; carrying the log position (LSN/GTID) with the request is most precise. Accept stale data only on screens nobody compares.
+**Key idea:** reading the primary after a write is simplest; carrying the LSN/GTID with the request is most precise.
 
+| Approach | Trade-off |
+| --- | --- |
+| Read the primary within the same flow | Correct, easy; often forgotten on the next screen |
+| Pin to the primary for a while (`pin_primary_until`) | No query changes; wrong when lag exceeds p99 |
+| Carry the write's LSN/GTID | Exact; must track replicas |
+| Eventual consistency | Cheapest; only for feeds, stats |
+
+**Monotonic reads** (no time going backwards): bind each user to a fixed replica (hash of the user id).
+
+:::pitfall[Reading a replica to decide a write]{level=senior}
+`if (userRepo.existsByEmail(email))` on a replica, then `save()` to the primary: two sign-ups with the same email both pass. A read that leads to a write must run in **the same write transaction** on the primary, plus a `UNIQUE` constraint or a database lock.
+:::
+
+::::deep[The four approaches in detail, and waiting for a replica]
 | Approach | How | Pros | Cons |
 | --- | --- | --- | --- |
 | Read the primary within the same flow | After writing, return the written data, or re-read on the primary connection | Correct, easy | Easy to forget on the next screen |
@@ -203,22 +245,30 @@ SELECT pg_last_wal_replay_lsn(), now() - pg_last_xact_replay_timestamp() AS lag;
 | Carry the write's LSN/GTID | Store the LSN after the write; only send reads to replicas with `replay_lsn ≥ LSN`, else the primary or wait | Exact | Must capture the LSN after commit and track replicas |
 | Accept eventual consistency | Always read replicas | Cheapest | Only for feeds, stats, public pages |
 
-- **Monotonic reads** (no time going backwards): bind each user to a fixed replica (hash of the user id) instead of a random one per request.
 - MySQL has `WAIT_FOR_EXECUTED_GTID_SET(gtid_set, timeout)` to make a replica wait for a transaction; on PostgreSQL compare `pg_last_wal_replay_lsn()` with the LSN you need.
-
-:::pitfall[Reading a replica to decide a write]{level=senior}
-`if (userRepo.existsByEmail(email))` runs on a replica, then `save()` goes to the primary: two sign-ups with the same email inside the lag window both pass. Same for balances, stock, order status. Rule: any read that leads to a write must run in **the same write transaction** on the primary, and you still need a `UNIQUE` constraint or a database lock to stop real races.
-:::
+- Monotonic reads: a fixed replica instead of a random one per request.
+- Reads that decide writes also include balances, stock, order status; `UNIQUE`/locks stop real races, since the bug happens inside the lag window.
+::::
 
 ## 5. Routing reads and writes in Spring Boot
 
-**Key idea:** route at the `DataSource` level: `readOnly = true` transactions go to a replica, everything else to the primary. Wrap it in `LazyConnectionDataSourceProxy`, or the connection is taken before Spring has marked the transaction read-only.
+**Key idea:** `readOnly = true` transactions go to a replica, everything else to the primary; wrap in `LazyConnectionDataSourceProxy` so the read-only flag takes effect in time.
 
-- `AbstractRoutingDataSource.determineCurrentLookupKey()` is called when a **connection is acquired**. With `JpaTransactionManager` the connection is taken as soon as the transaction starts, before the read-only flag matters for routing; the lazy proxy delays acquisition until the first SQL statement.
-- Default to the primary. Mark reads for a replica only when stale data is definitely acceptable.
-- Outside the application: an SQL-aware proxy (ProxySQL, MySQL Router, Pgpool-II) or a managed reader endpoint (Aurora reader endpoint). Less code, but the proxy doesn't know "this user just wrote".
+- Route at the `DataSource` level: `AbstractRoutingDataSource.determineCurrentLookupKey()` runs when a **connection is acquired**; `JpaTransactionManager` takes it at transaction start, so a lazy proxy delays acquisition until the first SQL statement.
+- Default to the primary; read replicas only when stale data is acceptable.
+
+:::tradeoff[Routing in the application or in an SQL proxy]{level=senior}
+| | In the application (routing DataSource) | Proxy (ProxySQL, Pgpool-II, a cloud reader endpoint) |
+| --- | --- | --- |
+| Gains | Knows business context, testable, no extra hop | No code changes, topology in one place, can drop lagging replicas |
+| Costs | Every service does it; two pools double connections | One more component to make HA; doesn't know "this user just wrote" |
+
+Common setup: a proxy for coarse routing, the application deciding when the primary is mandatory.
+:::
 
 ::::deep[A complete routing DataSource configuration]
+Outside the application: an SQL-aware proxy (ProxySQL, MySQL Router, Pgpool-II) or a managed reader endpoint (Aurora reader endpoint). Less code, but read-your-writes still lives in the application.
+
 ```java
 public class ReadWriteRoutingDataSource extends AbstractRoutingDataSource {
     @Override
@@ -267,29 +317,31 @@ class ProfileService {
 Two things to remember: a nested `REQUIRED` transaction reuses the outer transaction's connection, so a `readOnly` method called from inside a write transaction still goes to the primary (which is what you want). Give the replica a database user with only `SELECT`, so a routing mistake fails loudly instead of writing to a replica (MySQL sets `super_read_only=ON` on replicas).
 ::::
 
-:::tradeoff[Routing in the application or in an SQL proxy]{level=senior}
-- **In the application** (routing DataSource): knows the business context (just wrote, reading to decide), testable, no extra hop. But every service does it itself, and two connection pools double the connection count.
-- **Proxy** (ProxySQL, Pgpool-II, a cloud reader endpoint): no code changes, topology changes in one place, can drop replicas that lag too much. But it's one more component to make highly available, and it doesn't know "this user just wrote", so read-your-writes still lives in the application.
-- Common setup: a proxy or reader endpoint for coarse routing, the application deciding when the primary is mandatory.
-:::
-
 ## 6. Failover: when the primary dies
 
-**Key idea:** failover means picking the most up-to-date replica, promoting it, stopping the old primary from writing (fencing), then moving clients to the new address. The hard part isn't the promotion; it's losing no data and never having two primaries accept writes.
+**Key idea:** the hard part isn't the promotion; it's losing no data and never having two primaries accept writes.
 
-1. **Detect**: several components agree the primary is dead (don't trust one health check), because a flaky network looks a lot like a dead primary.
-2. **Pick a candidate**: the replica with the latest GTID/LSN. With async replication, transactions that reached no replica are **lost** (RPO > 0).
-3. **Fence**: take write ability away from the old primary (power it off, remove its IP, revoke its lease) before opening writes on the new one. Skip this and you get **split-brain**: two primaries accepting writes, data forking in two.
-4. **Redirect clients**: DNS, a virtual IP, or a proxy. Connection pools must drop old connections; the JVM also caches DNS (`networkaddress.cache.ttl`).
-5. **Bring the old primary back** as a replica: PostgreSQL uses `pg_rewind` or a full rebuild, because it may hold transactions that never reached the new primary.
-
-Tools: Patroni (PostgreSQL, holds a leader lock in etcd/Consul), Orchestrator or MySQL Group Replication / InnoDB Cluster, managed services (RDS Multi-AZ, Aurora, Cloud SQL).
+| # | Step | Note |
+| --- | --- | --- |
+| 1 | Detect | Several components agree |
+| 2 | Pick a candidate | Latest GTID/LSN; async can **lose** transactions |
+| 3 | Fence | Take writes away from the old primary first; skip it and get **split-brain** |
+| 4 | Redirect clients | DNS, virtual IP, proxy |
+| 5 | Bring the old primary back | As a replica via `pg_rewind` or a rebuild |
 
 :::pitfall[A replica is not a backup]{level=mid}
-A replica copies your mistakes too: a `DELETE` without `WHERE` or a `DROP TABLE` reaches it within milliseconds. A backup is a point-in-time snapshot plus logs to restore to a specific second (point-in-time recovery). A deliberately delayed replica (MySQL `SOURCE_DELAY`, PostgreSQL `recovery_min_apply_delay = '1h'`) buys time to stop the damage, but still doesn't replace backups.
+A `DELETE` without `WHERE` or a `DROP TABLE` reaches the replica within milliseconds. A backup is a snapshot plus logs to restore to a specific second (point-in-time recovery).
 :::
 
-::::deep[Multi-primary: why it's rarely the first choice]
+::::deep[Failover details, delayed replicas and multi-primary]
+- Detect: don't trust one health check, because a flaky network looks a lot like a dead primary.
+- Transactions that reached no replica are lost: RPO > 0.
+- Fencing: power off, remove the IP, revoke the lease before opening writes on the new primary. Split-brain: two primaries accepting writes, data forking in two.
+- Redirect: connection pools must drop old connections; the JVM also caches DNS (`networkaddress.cache.ttl`).
+- The old primary needs a rebuild because it may hold transactions that never reached the new primary.
+- Tools: Patroni (PostgreSQL, holds a leader lock in etcd/Consul), Orchestrator or MySQL Group Replication / InnoDB Cluster, managed services (RDS Multi-AZ, Aurora, Cloud SQL).
+- A deliberately delayed replica (MySQL `SOURCE_DELAY`, PostgreSQL `recovery_min_apply_delay = '1h'`) buys time to stop the damage, but still doesn't replace backups.
+
 Multi-primary (multi-master) allows writes on several nodes, usually to write in several regions. Two nodes changing the same row is a **write conflict**:
 
 - **Last-write-wins** by timestamp: simple, but silently drops a write, and clock skew gets the order wrong.
@@ -375,11 +427,12 @@ An e-commerce system has a primary + 2 replicas with lag p99 of 800 ms. Choose w
 
 ## Remember
 
-- Can you explain why replicas scale reads but not writes?
-- Can you tell async, semi-sync and sync apart by two questions: is data lost at failover, and does a replica read see it immediately?
-- Can you name three replication-lag bugs and how to keep read-your-writes for each screen?
-- Do you know why a routing DataSource needs `LazyConnectionDataSourceProxy`?
-- Can you walk through the failover steps and explain how fencing prevents split-brain?
+- [ ] Replicas scale reads, not writes.
+- [ ] Semi-sync reduces data loss at failover; it doesn't fix replication lag.
+- [ ] Three lag bugs: losing your own write, time going backwards, wrong decisions.
+- [ ] A read that decides a write always goes to the primary, plus `UNIQUE` or a lock.
+- [ ] A routing DataSource needs `LazyConnectionDataSourceProxy`.
+- [ ] Failover needs fencing to prevent split-brain; a replica is not a backup.
 
 ## Useful phrases for interviews
 

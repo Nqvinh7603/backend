@@ -1,6 +1,6 @@
 ---
 title: "Spring Boot từ bên trong: auto-configuration, cấu hình, profile và vòng đời khởi động"
-description: "Auto-configuration được tìm và bật thế nào, @Conditional và cơ chế lùi lại, tự viết một auto-config có test, thứ tự ưu tiên cấu hình, @ConfigurationProperties, profile, các pha của SpringApplication.run, seed data và graceful shutdown trên Spring Boot 4."
+description: "Auto-configuration được tìm và bật thế nào, @Conditional và cơ chế lùi lại, tự viết auto-config có test, thứ tự ưu tiên cấu hình, @ConfigurationProperties, profile, các pha của SpringApplication.run, seed data và graceful shutdown trên Spring Boot 4."
 date: 2026-11-18
 area: spring
 level: mid
@@ -9,17 +9,17 @@ series: backend-fundamentals
 tags: [spring-boot, auto-configuration, configuration-properties, profiles, application-lifecycle]
 ---
 
-Thêm một dependency là ứng dụng tự có Tomcat, DataSource hay security; bài này giải thích cơ chế đằng sau để bạn không còn coi Spring Boot là phép màu. Đọc xong, bạn đọc được condition report, tự viết được một auto-configuration có test, biết giá trị cấu hình nào thắng, và biết code của mình chạy ở pha nào lúc khởi động. Nên đọc trước phần giới thiệu Spring Boot trong bài [REST API và cấu trúc dự án Spring Boot](/posts/thiet-ke-rest-api-spring-boot) và bài [IoC và Dependency Injection](/posts/ioc-va-dependency-injection).
+Thêm một dependency là app tự có Tomcat, DataSource hay security; bài này mở cơ chế đằng sau ra. Đọc xong bạn đọc được condition report, tự viết auto-config có test, biết giá trị cấu hình nào thắng và code chạy ở pha nào lúc khởi động. Nên đọc trước [REST API và cấu trúc dự án Spring Boot](/posts/thiet-ke-rest-api-spring-boot) và [IoC và Dependency Injection](/posts/ioc-va-dependency-injection).
 
 :::summary
-- Auto-config là các class `@AutoConfiguration` liệt kê trong file `META-INF/spring/...AutoConfiguration.imports`, **không** được component scan tìm ra.
-- Mỗi auto-config có điều kiện (`@ConditionalOnClass`, `@ConditionalOnProperty`, `@ConditionalOnMissingBean`...). Bạn tự khai báo bean là nó lùi lại.
-- Muốn biết vì sao một bean có hay không: chạy `--debug` (condition evaluation report) hoặc `/actuator/conditions`.
-- Thứ tự ưu tiên: tham số dòng lệnh > biến môi trường > file theo profile > `application.properties`. Cùng chỗ thì `.properties` thắng `.yml`.
-- Gom cấu hình vào `@ConfigurationProperties` (record, có kiểm tra) thay vì rải `@Value`: sai là chết ngay lúc khởi động.
-- Bẫy số 1: viết `@ConditionalOnMissingBean` trong class `@Configuration` thường; nó phụ thuộc thứ tự quét bean và có thể không lùi lại.
+- Auto-config là class `@AutoConfiguration` liệt kê trong `META-INF/spring/...AutoConfiguration.imports`, **không** do component scan tìm.
+- Mỗi auto-config có điều kiện (`@ConditionalOnClass`, `@ConditionalOnProperty`, `@ConditionalOnMissingBean`...); bạn tự khai báo bean là nó lùi lại.
+- Vì sao bean có hay không: chạy `--debug` (condition evaluation report) hoặc xem `/actuator/conditions`.
+- Ưu tiên: dòng lệnh > biến môi trường > file theo profile > `application.properties`; cùng chỗ thì `.properties` thắng `.yml`.
+- Gom cấu hình vào `@ConfigurationProperties` (record, có kiểm tra) thay vì rải `@Value`: sai là chết lúc khởi động.
+- Bẫy số 1: `@ConditionalOnMissingBean` trong `@Configuration` thường phụ thuộc thứ tự quét, có thể không lùi lại.
 
-**Hình dung:** auto-configuration như nhân viên setup phòng họp: thấy có máy chiếu (thư viện trên classpath) thì cắm sẵn dây, nhưng nếu bạn đã tự mang dây (bean của bạn) thì họ để yên.
+**Hình dung:** auto-configuration như nhân viên setup phòng họp: thấy máy chiếu (thư viện trên classpath) thì cắm sẵn dây, bạn tự mang dây (bean của bạn) thì họ để yên.
 :::
 
 ::::sheet
@@ -106,17 +106,11 @@ flowchart TD
 
 ## 1. Auto-configuration được tìm ra thế nào
 
-**Ý chính:** `@SpringBootApplication` bật `@EnableAutoConfiguration`, annotation này đọc danh sách class trong các file `AutoConfiguration.imports` của mọi jar trên classpath, rồi chỉ bật những class thoả điều kiện.
+**Ý chính:** `@EnableAutoConfiguration` đọc danh sách class trong file `AutoConfiguration.imports` của mọi jar, rồi chỉ bật class thoả điều kiện.
 
-`@SpringBootApplication` là ba annotation gộp lại:
+Auto-config không nằm trong package của bạn nên `@ComponentScan` không thấy; Boot đọc file `.imports`, sắp thứ tự rồi đánh giá điều kiện từng class.
 
-- `@SpringBootConfiguration`: class này là nguồn cấu hình.
-- `@ComponentScan`: quét package của class này **và các package con** để tìm `@Component`, `@Service`...
-- `@EnableAutoConfiguration`: nạp auto-configuration.
-
-Auto-config **không** nằm trong package của bạn nên component scan không thấy chúng. Mỗi module Spring Boot mang một file `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`, mỗi dòng một tên class. Spring Boot đọc hết, sắp thứ tự (`@AutoConfiguration(after = ...)`), rồi đánh giá điều kiện từng class.
-
-Điểm quan trọng: auto-config được xử lý **sau** cấu hình của bạn (nó là một `DeferredImportSelector`, tức bộ chọn import chạy cuối). Nhờ vậy, lúc auto-config hỏi "đã có bean `DataSource` chưa?", bean bạn tự khai báo đã được đăng ký.
+Auto-config chạy **sau** cấu hình của bạn, nên lúc nó hỏi "đã có `DataSource` chưa?", bean của bạn đã được đăng ký.
 
 ```mermaid
 flowchart LR
@@ -129,54 +123,67 @@ flowchart LR
   E -->|không| G[Bỏ qua]
 ```
 
-::::deep[Spring Boot 4: auto-config tách theo module]
+::::deep[@SpringBootApplication, Spring Boot 4 và DevTools]
+| `@SpringBootApplication` gộp | Làm gì |
+| --- | --- |
+| `@SpringBootConfiguration` | Class này là nguồn cấu hình |
+| `@ComponentScan` | Quét package này **và package con** tìm `@Component`, `@Service`... |
+| `@EnableAutoConfiguration` | Nạp auto-configuration |
+
+Đường dẫn đầy đủ: `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`, mỗi module Boot một file, mỗi dòng một class. Thứ tự giữa các auto-config đặt bằng `@AutoConfiguration(after = ...)`. Auto-config đi vào qua `DeferredImportSelector`, bộ chọn import chạy cuối.
+
 Spring Boot 4 chia jar `spring-boot-autoconfigure` khổng lồ thành nhiều module nhỏ theo công nghệ. Ví dụ `DataSourceAutoConfiguration` giờ nằm ở `org.springframework.boot.jdbc.autoconfigure` trong jar `spring-boot-jdbc` (đã kiểm trong jar 4.0.3). Hệ quả thực tế:
 
 - Code `exclude = DataSourceAutoConfiguration.class` viết cho Boot 3 phải đổi import khi lên Boot 4.
 - Starter cũng đổi tên theo: `spring-boot-starter-web` thành `spring-boot-starter-webmvc`. Test cũng có starter riêng theo công nghệ: `spring-boot-starter-webmvc-test`, `spring-boot-starter-data-jpa-test`, `spring-boot-starter-security-oauth2-resource-server-test` (đúng như pom của lab).
 - Lợi ích: classpath gọn hơn, ít auto-config phải đánh giá hơn, khởi động nhanh hơn.
 
-Starter, BOM và cách Maven giải quyết version thuộc chủ đề Maven; bài này chỉ cần nhớ: starter quyết định **thư viện nào có trên classpath**, auto-config quyết định **bean nào được tạo** từ đó.
+Starter quyết định **thư viện nào có trên classpath**, auto-config quyết định **bean nào được tạo** từ đó.
 
-**DevTools** (`spring-boot-devtools`, scope runtime, optional) tự restart ứng dụng khi class thay đổi. Nó dùng hai classloader: thư viện nằm ở classloader cố định, code của bạn ở classloader được tạo lại, nên restart nhanh hơn khởi động từ đầu. DevTools tự tắt khi chạy bằng `java -jar`, không bao giờ cần ở production.
+**DevTools** (`spring-boot-devtools`, scope runtime, optional) tự restart khi class thay đổi. Nó dùng hai classloader: thư viện ở classloader cố định, code của bạn ở classloader được tạo lại, nên restart nhanh hơn khởi động từ đầu. DevTools tự tắt khi chạy bằng `java -jar`, không bao giờ cần ở production.
 ::::
 
 ## 2. Điều kiện và cơ chế lùi lại
 
-**Ý chính:** mỗi auto-config là một class `@Configuration` có gắn điều kiện. Điều kiện hay gặp nhất là `@ConditionalOnMissingBean`: chỉ tạo bean mặc định khi bạn chưa tự tạo.
+**Ý chính:** auto-config là `@Configuration` có điều kiện; `@ConditionalOnMissingBean` chỉ tạo bean mặc định khi bạn chưa tạo.
 
 | Điều kiện | Bật khi | Ví dụ trong Boot |
 | --- | --- | --- |
-| `@ConditionalOnClass` | một class có trên classpath | có `DataSource` và driver JDBC thì cấu hình pool |
-| `@ConditionalOnMissingClass` | class **không** có | |
-| `@ConditionalOnBean` / `@ConditionalOnMissingBean` | đã có / chưa có bean kiểu đó | bạn tự khai báo `ObjectMapper` thì Boot không tạo nữa |
+| `@ConditionalOnClass` | class có trên classpath | có `DataSource` và driver JDBC thì cấu hình pool |
+| `@ConditionalOnBean` / `@ConditionalOnMissingBean` | đã có / chưa có bean kiểu đó | tự khai báo `ObjectMapper` thì Boot không tạo |
 | `@ConditionalOnProperty` | property có giá trị cụ thể | `spring.jpa.open-in-view` |
-| `@ConditionalOnWebApplication` | là ứng dụng web (servlet/reactive) | cấu hình `DispatcherServlet` |
+
+| Ghi đè mặc định (nhẹ → nặng) | Cách làm |
+| --- | --- |
+| 1. Đổi property (ưu tiên) | `server.port=9090`, `spring.jackson.time-zone=UTC` |
+| 2. Khai báo bean cùng kiểu | Auto-config thấy bean của bạn và lùi lại |
+| 3. Loại cả auto-config | `@SpringBootApplication(exclude = ...)` hoặc `spring.autoconfigure.exclude` |
+
+Debug: `java -jar app.jar --debug` in condition evaluation report; có Actuator thì xem `/actuator/conditions`.
+
+::::deep[Điều kiện khác và cách đọc condition report]
+| Điều kiện | Bật khi | Ví dụ trong Boot |
+| --- | --- | --- |
+| `@ConditionalOnMissingClass` | class **không** có | |
+| `@ConditionalOnWebApplication` | là app web (servlet/reactive) | cấu hình `DispatcherServlet` |
 | `@ConditionalOnResource` | có file trên classpath | |
 
-Ba cách "ghi đè" một mặc định, từ nhẹ đến nặng:
+Bật report bằng `--debug` hoặc `debug=true`. Report gồm "Positive matches" (bật, vì sao) và "Negative matches" (không bật, thiếu gì): câu trả lời cho mọi câu hỏi "sao bean này lại có/không có".
 
-1. **Đổi property**: `server.port=9090`, `spring.jackson.time-zone=UTC`. Ưu tiên cách này.
-2. **Khai báo bean cùng kiểu**: auto-config thấy bean của bạn và lùi lại.
-3. **Loại bỏ cả auto-config**: `@SpringBootApplication(exclude = ...)` hoặc property `spring.autoconfigure.exclude`.
-
-**Đọc condition report.** Chạy `java -jar app.jar --debug` (hoặc `debug=true`). Log in ra *condition evaluation report* gồm "Positive matches" (bật, vì sao) và "Negative matches" (không bật, thiếu gì). Có Actuator thì xem `/actuator/conditions`. Đây là câu trả lời cho mọi câu hỏi "sao bean này lại có/không có".
+`@ConditionalOnMissingBean` được đánh giá lúc đăng ký bean definition; với auto-config, Boot bảo đảm nó chạy sau cấu hình của bạn, còn `@Configuration` do component scan tìm thì không, nên điều kiện có thể được kiểm trước khi bean "đè" kịp đăng ký.
+::::
 
 :::pitfall[@ConditionalOnMissingBean trong @Configuration thường là phụ thuộc may rủi]{level=mid}
-`@ConditionalOnMissingBean` được đánh giá **lúc đăng ký bean definition**, theo thứ tự các class được xử lý. Trong auto-config, Boot đảm bảo auto-config chạy sau cấu hình của bạn. Trong một class `@Configuration` thường do component scan tìm ra, thứ tự đó không được bảo đảm: điều kiện có thể được kiểm trước khi bean "đè" kịp đăng ký, nên cả hai bean cùng tồn tại hoặc bean mặc định thắng.
+Thứ tự đăng ký không được bảo đảm: cả hai bean cùng tồn tại hoặc bean mặc định thắng.
 
-Quy tắc: điều kiện kiểu `OnBean`/`OnMissingBean` chỉ dùng trong class `@AutoConfiguration` đăng ký qua file `.imports`.
+Chỉ dùng `OnBean`/`OnMissingBean` trong class `@AutoConfiguration` đăng ký qua `.imports`.
 :::
 
 ## 3. Lab: tự viết một auto-configuration
 
-**Ý chính:** tự viết auto-config theo đúng công thức của Boot (đăng ký qua `.imports`, có điều kiện, biết lùi lại) và test nó bằng `ApplicationContextRunner` trong vài mili giây.
+**Ý chính:** viết theo công thức của Boot (`.imports`, có điều kiện, biết lùi lại) và test bằng `ApplicationContextRunner` trong vài mili giây.
 
-Đề bài: ứng dụng HR cần ghi audit log (ai làm gì với cái gì). Cung cấp sẵn một `AuditLogger` mặc định ghi ra SLF4J, nhưng:
-
-- tắt được bằng `hr.audit.enabled=false`;
-- prefix cấu hình được bằng `hr.audit.prefix`;
-- ứng dụng tự khai báo `AuditLogger` riêng thì bản mặc định phải biến mất.
+Đề: app HR cần một `AuditLogger` mặc định ghi ra SLF4J; tắt được bằng `hr.audit.enabled=false`, prefix đặt qua `hr.audit.prefix`, app tự khai báo `AuditLogger` thì bản mặc định biến mất.
 
 ```java
 @AutoConfiguration
@@ -202,7 +209,7 @@ public record AuditProperties(@DefaultValue("true") boolean enabled,
 dev.lab.hr.audit.AuditAutoConfiguration
 ```
 
-Test không cần `@SpringBootTest`. `ApplicationContextRunner` dựng một context tí hon cho mỗi test:
+Không cần `@SpringBootTest`; `ApplicationContextRunner` dựng context tí hon cho mỗi test:
 
 ```java
 private final ApplicationContextRunner runner = new ApplicationContextRunner()
@@ -223,43 +230,47 @@ void canBeSwitchedOffByProperty() {
 }
 ```
 
-Đã chạy: JDK 21, Spring Boot 4.0.3, ba test (bean mặc định nhận prefix, lùi lại khi có bean riêng, tắt bằng property) đều pass, cả class chạy ~30 ms. Toàn bộ lab `mvn test`: 29 test, 28 pass, 1 skip (test Testcontainers, máy không chạy được Docker).
+Đã chạy (JDK 21, Spring Boot 4.0.3): ba test pass, cả class ~30 ms.
 
-::::deep[Senior sẽ làm thêm gì với auto-config này]
-- **Tách module**: auto-config thật nằm trong một jar `hr-audit-spring-boot-autoconfigure` riêng, kèm một starter rỗng chỉ khai báo dependency. Ứng dụng chỉ cần thêm starter.
-- **Không ép kiểu cụ thể**: `@ConditionalOnMissingBean(AuditLogger.class)` theo **interface**, để ứng dụng thay bằng bất kỳ cài đặt nào.
-- **`@ConditionalOnClass`** nếu cài đặt mặc định cần một thư viện tuỳ chọn (ví dụ Kafka): không có thư viện thì auto-config im lặng, không làm vỡ ứng dụng.
+::::deep[Kết quả lab và senior làm thêm gì]
+Ba test: bean mặc định nhận prefix, lùi lại khi có bean riêng, tắt bằng property. Toàn bộ lab `mvn test`: 29 test, 28 pass, 1 skip (test Testcontainers, máy không chạy được Docker).
+
+- **Tách module**: auto-config thật nằm trong jar `hr-audit-spring-boot-autoconfigure` riêng, kèm một starter rỗng chỉ khai báo dependency. App chỉ cần thêm starter.
+- **Không ép kiểu cụ thể**: `@ConditionalOnMissingBean(AuditLogger.class)` theo **interface**, để app thay bằng bất kỳ cài đặt nào.
+- **`@ConditionalOnClass`** nếu cài đặt mặc định cần thư viện tuỳ chọn (ví dụ Kafka): không có thư viện thì auto-config im lặng, không làm vỡ app.
 - **Metadata cho IDE**: thêm `spring-boot-configuration-processor` để IDE gợi ý `hr.audit.*` và hiện mô tả.
 - **Thứ tự**: dùng `@AutoConfiguration(after = ...)` khi bean của bạn cần bean của auto-config khác.
 ::::
 
 ## 4. Cấu hình bên ngoài: giá trị nào thắng
 
-**Ý chính:** Spring Boot gom property từ nhiều nguồn vào một `Environment`. Nguồn ưu tiên cao đè nguồn thấp; nhớ thứ tự này là đủ debug 90% chuyện "sao config không ăn".
+**Ý chính:** mọi nguồn property gom vào một `Environment`, nguồn cao đè nguồn thấp; nắm thứ tự này là debug được 90% chuyện "config không ăn".
 
-Thứ tự từ cao xuống thấp (rút gọn):
+| Ưu tiên | Nguồn |
+| --- | --- |
+| 1 | Dòng lệnh: `--server.port=9090` |
+| 2 | Biến môi trường: `SERVER_PORT=9090` |
+| 3 | File theo profile: `application-prod.properties` (ngoài jar thắng trong jar) |
+| 4 | File chung: `application.properties` / `application.yml` (ngoài jar thắng trong jar) |
+| 5 | Mặc định trong code (`@DefaultValue`) |
 
-1. Tham số dòng lệnh: `--server.port=9090`.
-2. Biến môi trường của hệ điều hành: `SERVER_PORT=9090`.
-3. File theo profile: `application-prod.properties` (ngoài jar thắng trong jar).
-4. File chung: `application.properties` / `application.yml` (ngoài jar thắng trong jar).
-5. Giá trị mặc định trong code (`@DefaultValue`).
-
-Đây chính là ý "cấu hình nằm ở môi trường" của [twelve-factor app](/posts/twelve-factor-app): cùng một jar, khác biến môi trường cho dev, staging, prod.
-
-**Relaxed binding** (ánh xạ tên lỏng): `app.jwt.access-ttl`, `app.jwt.accessTtl` và biến môi trường `APP_JWT_ACCESSTTL` cùng trỏ vào một property. Với biến môi trường: thay `.` bằng `_`, bỏ `-`, viết hoa.
+**Relaxed binding:** `app.jwt.access-ttl`, `app.jwt.accessTtl` và `APP_JWT_ACCESSTTL` cùng trỏ một property.
 
 :::pitfall[Cùng thư mục có cả application.properties và application.yml]{level=mid}
-Lab gặp đúng chuyện này: lần chạy trước để lại cả `application.yml` (TTL refresh 3 ngày) và `application.properties` (7 ngày). Ứng dụng nhận 7 ngày, vì khi cùng vị trí, `.properties` **được ưu tiên hơn** `.yml`. Không có lỗi nào được báo, chỉ là giá trị "lạ".
+Lab để lại `application.yml` (TTL refresh 3 ngày) và `application.properties` (7 ngày); app nhận 7 ngày vì cùng vị trí thì `.properties` thắng. Không có lỗi, chỉ là giá trị "lạ".
 
-Chọn một định dạng cho cả dự án và xoá file còn lại. Khi nghi ngờ, xem `/actuator/env` (nhớ che secret) để biết property đến từ nguồn nào.
+Chọn một định dạng, xoá file kia; xem `/actuator/env` để biết property từ nguồn nào.
 :::
+
+::::deep[Twelve-factor, relaxed binding và /actuator/env]
+- Cùng jar, khác biến môi trường cho dev, staging, prod: ý "cấu hình nằm ở môi trường" của [twelve-factor app](/posts/twelve-factor-app).
+- Quy tắc tên biến môi trường: `.` thành `_`, bỏ `-`, viết hoa.
+- `/actuator/env` lộ giá trị property: nhớ che secret.
+::::
 
 ## 5. @ConfigurationProperties thay vì rải @Value
 
-**Ý chính:** gom một nhóm property vào một record có kiểu và có kiểm tra. Sai cấu hình thì ứng dụng chết ngay lúc khởi động với thông báo rõ, thay vì lỗi lúc 2 giờ sáng.
-
-Lab đọc cấu hình JWT bằng một record:
+**Ý chính:** gom nhóm property vào record có kiểu và có kiểm tra; sai cấu hình là chết lúc khởi động thay vì lỗi lúc 2 giờ sáng.
 
 ```java
 @ConfigurationProperties(prefix = "app.jwt")
@@ -280,37 +291,52 @@ app.jwt.refresh-ttl=7d
 | --- | --- | --- |
 | Phạm vi | một giá trị | cả nhóm, có cấu trúc |
 | Kiểu | chuyển kiểu cơ bản | `Duration` (`15m`), `DataSize` (`5MB`), list, map, record lồng |
-| Kiểm tra | không | constructor của record hoặc `@Validated` + Bean Validation |
-| Gợi ý trong IDE | không | có (với configuration processor) |
+| Kiểm tra | không | constructor record hoặc `@Validated` + Bean Validation |
+
+`@Value` hợp cho giá trị lẻ; từ ba property cùng prefix trở lên thì gom vào class.
+
+::::deep[Constructor record hay @Validated, và chi tiết khác]
+| | `@Value` | `@ConfigurationProperties` |
+| --- | --- | --- |
+| Gợi ý IDE | không | có (với configuration processor) |
 | Relaxed binding | hạn chế | đầy đủ |
 
-`@Value` vẫn hợp cho một giá trị lẻ, ví dụ danh sách origin CORS trong `SecurityConfig` của lab. Từ ba property cùng prefix trở lên, gom vào properties class.
+Lab vẫn dùng `@Value` cho danh sách origin CORS trong `SecurityConfig`.
 
 :::tradeoff[Kiểm tra cấu hình trong constructor record hay bằng @Validated]{level=mid}
-- **Constructor record** (cách của lab): không cần thêm thư viện, kiểm được ràng buộc phức tạp (khoá HS256 phải ≥ 256 bit sau khi giải Base64).
-- **`@Validated` + `@NotBlank`, `@Min`**: khai báo gọn, thông báo lỗi thống nhất, cần `spring-boot-starter-validation`.
+| Cách | Mạnh ở |
+| --- | --- |
+| Constructor record (cách của lab) | Không thêm thư viện, kiểm được luật phức tạp (khoá HS256 ≥ 256 bit sau khi giải Base64) |
+| `@Validated` + `@NotBlank`, `@Min` | Gọn, thông báo thống nhất; cần `spring-boot-starter-validation` |
 
-Cả hai đều cho kết quả quan trọng nhất: **fail fast** (chết sớm) lúc khởi động. Lỗi mà để đến request đầu tiên mới lộ là lỗi đến tay người dùng.
+Cả hai cho **fail fast** lúc khởi động; lỗi để tới request đầu mới lộ là lỗi tới tay người dùng.
 :::
+::::
 
 ## 6. Profile
 
-**Ý chính:** profile là nhãn bật/tắt cả nhóm bean và nhóm file cấu hình. Dùng nó cho khác biệt giữa môi trường, không dùng để chứa secret.
+**Ý chính:** profile bật/tắt nhóm bean và file cấu hình theo môi trường; không dùng để chứa secret.
 
-- **Bật**: `--spring.profiles.active=dev` hoặc biến `SPRING_PROFILES_ACTIVE=dev`. Không bật gì thì profile `default`.
-- **File theo profile**: `application-dev.properties` được nạp thêm và đè `application.properties`.
-- **Bean theo profile**: lab gắn `@Profile("dev")` lên `DevSeedData`, nên dữ liệu mẫu chỉ được tạo khi chạy dev. Đã chạy: với `--spring.profiles.active=dev`, log in `The following 1 profile is active: "dev"` và đăng nhập bằng tài khoản seed trả 200.
-- **Profile group**: `spring.profiles.group.prod=prod-db,prod-mq` để bật một tên là kéo theo cả nhóm.
+| Việc | Cách |
+| --- | --- |
+| Bật | `--spring.profiles.active=dev` hoặc `SPRING_PROFILES_ACTIVE=dev`; không bật gì là `default` |
+| File theo profile | `application-dev.properties` nạp thêm, đè `application.properties` |
+| Bean theo profile | `@Profile("dev")` trên `DevSeedData`: dữ liệu mẫu chỉ có ở dev |
+| Profile group | `spring.profiles.group.prod=prod-db,prod-mq` |
 
 :::pitfall[Secret production nằm trong application-prod.properties]{level=mid}
-Profile giúp tách cấu hình, nhưng file `application-prod.properties` vẫn nằm trong Git và trong jar. Ai đọc được repo hay jar là có mật khẩu DB.
-
-Secret đọc từ biến môi trường hoặc secret manager (Vault, AWS Secrets Manager, Kubernetes Secret), file chỉ chứa placeholder: `spring.datasource.password=${DB_PASSWORD}`. Lab làm vậy với `JWT_SECRET`; giá trị mặc định trong file chỉ dùng cho dev.
+File này nằm trong Git và trong jar: ai đọc được là có mật khẩu DB. Đọc secret từ biến môi trường hoặc secret manager; file chỉ giữ `spring.datasource.password=${DB_PASSWORD}`.
 :::
+
+::::deep[Chạy profile dev và nơi để secret]
+- Đã chạy với `--spring.profiles.active=dev`: log in `The following 1 profile is active: "dev"`, đăng nhập bằng tài khoản seed trả 200.
+- Secret manager hay dùng: Vault, AWS Secrets Manager, Kubernetes Secret.
+- Lab đọc `JWT_SECRET` từ môi trường; giá trị mặc định trong file chỉ dùng cho dev.
+::::
 
 ## 7. Vòng đời khởi động
 
-**Ý chính:** `SpringApplication.run` đi qua các pha cố định: chuẩn bị Environment, tạo context, refresh (tạo bean, khởi động web server), chạy runner, rồi mới báo sẵn sàng. Biết pha nào giúp đặt code đúng chỗ.
+**Ý chính:** `SpringApplication.run` đi qua pha cố định; biết pha nào để đặt code đúng chỗ.
 
 ```mermaid
 flowchart TB
@@ -323,13 +349,13 @@ flowchart TB
   D -.lỗi.-> H["ApplicationFailedEvent + APPLICATION FAILED TO START"]
 ```
 
-Đặt code ở đâu:
+| Việc | Đặt ở |
+| --- | --- |
+| Khởi tạo một bean | Constructor hoặc `@PostConstruct`; đừng gọi service có transaction |
+| Cần cả context (seed data, warm cache) | `ApplicationRunner` / `CommandLineRunner`: chạy **trước** `ApplicationReadyEvent`, ném exception là app không lên |
+| Chạy nền sau khi sẵn sàng | Lắng nghe `ApplicationReadyEvent` |
 
-- **Khởi tạo một bean**: constructor hoặc `@PostConstruct`. Đừng gọi service khác có transaction ở đây.
-- **Việc cần cả context đã sẵn sàng** (seed data, warm cache): `ApplicationRunner` hoặc `CommandLineRunner`. Runner chạy **trước** `ApplicationReadyEvent`; runner ném exception là ứng dụng không khởi động.
-- **Việc chạy nền sau khi sẵn sàng**: lắng nghe `ApplicationReadyEvent`.
-
-**Graceful shutdown** (tắt êm): khi nhận SIGTERM, web server ngừng nhận request mới, chờ request đang chạy xong trong `spring.lifecycle.timeout-per-shutdown-phase` (mặc định 30s), rồi mới huỷ bean. Từ Spring Boot 3.4 tính năng này bật sẵn. Đó là lý do nên dừng ứng dụng bằng `kill` (SIGTERM), không phải `kill -9` (xem bài [lỗi thường gặp](/posts/loi-thuong-gap-spring-boot-va-cach-debug)).
+**Graceful shutdown:** nhận SIGTERM thì ngừng nhận request mới, chờ request đang chạy trong `spring.lifecycle.timeout-per-shutdown-phase` (mặc định 30s) rồi mới huỷ bean; bật sẵn từ Spring Boot 3.4. Nên dừng app bằng `kill`, không phải `kill -9` ([lỗi thường gặp](/posts/loi-thuong-gap-spring-boot-va-cach-debug)).
 
 ::::deep[Ba cách seed dữ liệu và một hiểu lầm về Flyway]
 | Cách | Hợp với | Lưu ý |
@@ -368,11 +394,12 @@ Thêm một điểm hay bị bỏ qua: `data.sql` cộng `ddl-auto` mà không c
 
 ## Ghi nhớ
 
-- Giải thích được vì sao auto-config không bị component scan tìm ra, và nó được nạp từ đâu.
-- Biết ba cách ghi đè một mặc định của Boot và đọc được condition report.
-- Nói được thứ tự ưu tiên cấu hình, và chuyện gì xảy ra khi có cả `.properties` lẫn `.yml`.
-- Biết khi nào dùng `@ConfigurationProperties` thay cho `@Value`, và vì sao fail fast quan trọng.
-- Đặt đúng code vào constructor, runner hay `ApplicationReadyEvent`, và giải thích graceful shutdown.
+- [ ] Auto-config nạp từ `.imports`, không do component scan, chạy sau bean của bạn.
+- [ ] Ghi đè mặc định: property → bean cùng kiểu → `exclude`; debug bằng condition report.
+- [ ] Thứ tự: dòng lệnh > biến môi trường > file profile > file chung; `.properties` thắng `.yml`.
+- [ ] Từ ba property cùng prefix: `@ConfigurationProperties`, fail fast lúc khởi động.
+- [ ] Secret đọc từ môi trường, không nằm trong file profile.
+- [ ] Constructor cho bean, runner cho việc cần cả context, `ApplicationReadyEvent` cho việc nền; SIGTERM để graceful shutdown.
 
 ## Từ vựng tiếng Anh
 

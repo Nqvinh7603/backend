@@ -9,16 +9,16 @@ series: backend-fundamentals
 tags: [solid, srp, liskov-substitution, dependency-inversion, oop-design]
 ---
 
-"Giải thích SOLID" là câu hỏi mở màn của rất nhiều buổi phỏng vấn. Câu trả lời thuộc lòng năm định nghĩa thường bị hỏi vặn ngay: "đo SRP thế nào", "OCP có luôn tốt không", "DIP khác DI ra sao". Bài này gom năm nguyên lý với ví dụ Java từ hệ thống đặt phòng, cách nhận ra vi phạm và giới hạn của từng nguyên lý.
+"Giải thích SOLID" mở màn rất nhiều buổi phỏng vấn, và năm định nghĩa thuộc lòng thường bị hỏi vặn ngay: "đo SRP thế nào", "OCP có luôn tốt không", "DIP khác DI ra sao". Bài này đi qua năm nguyên lý với ví dụ Java từ hệ thống đặt phòng, cách nhận ra vi phạm và giới hạn của từng nguyên lý.
 
 :::summary
 - SOLID giảm **chi phí thay đổi**. **S**: một class chỉ có một **actor** yêu cầu nó thay đổi, không phải "một method".
-- **O**: biến thể mới = class mới (interface, strategy), không sửa code đang chạy; tập biến thể đóng thì `switch` trên sealed type cũng hợp lệ.
-- **L**: lớp con giữ hợp đồng lớp cha: không đòi nhiều hơn (tiền điều kiện), không hứa ít hơn (hậu điều kiện), giữ bất biến.
+- **O**: biến thể mới = class mới qua điểm mở rộng; tập biến thể đóng thì `switch` trên sealed type cũng hợp lệ.
+- **L**: lớp con không đòi nhiều hơn (tiền điều kiện), không hứa ít hơn (hậu điều kiện), giữ bất biến.
 - **I**: interface nhỏ theo vai trò client. **D**: nghiệp vụ và hạ tầng cùng phụ thuộc abstraction do **phía nghiệp vụ** định nghĩa.
 - Bẫy số 1: thêm interface, factory khi chưa có biến thể thứ hai; chờ thay đổi thật rồi mới mở rộng.
 
-**Hình dung:** một căn bếp tốt. Mỗi người một việc (S); thêm món mới thì thêm công thức chứ không đập bếp (O). Đầu bếp thay ca phải nấu đúng món trong thực đơn (L); người rửa bát không phải học cầm dao (I). Bếp dùng ổ cắm chuẩn nên đổi nồi cơm hãng nào cũng được (D).
+**Hình dung:** căn bếp tốt: mỗi người một việc (S), món mới thì thêm công thức chứ không đập bếp (O), đầu bếp thay ca nấu đúng thực đơn (L), người rửa bát không phải học cầm dao (I), ổ cắm chuẩn nên nồi cơm hãng nào cũng cắm được (D).
 :::
 
 **Sơ đồ tóm tắt:**
@@ -106,7 +106,7 @@ ISP: client chỉ thấy method nó dùng. DIP: interface như `ReportSender` đ
 
 ## 1. Single Responsibility: một actor, một lý do thay đổi
 
-**Ý chính:** SRP không nói "class chỉ làm một việc" hay "ít method"; nó nói class chỉ nên phục vụ **một actor**, tức một nhóm người có thể yêu cầu nó thay đổi. Hai nhóm yêu cầu thay đổi cùng một class là hai trách nhiệm.
+**Ý chính:** class chỉ phục vụ **một actor**, tức một nhóm người có thể yêu cầu nó đổi; hai nhóm là hai trách nhiệm.
 
 ```java
 // Ba actor trong một class: tài chính (cách tính tiền), vận hành (định dạng báo cáo), IT (gửi mail)
@@ -126,22 +126,29 @@ public class BookingReportService {
 }
 ```
 
-Cách đo một class có vi phạm không (dùng được trong code review):
+| Cách đo vi phạm (dùng trong code review) | Dấu hiệu |
+| --- | --- |
+| **Tên** | `Manager`, `Helper`, `Util` hoặc cần chữ "And" (`CalculateAndSend`) |
+| **Ai yêu cầu** | Ticket gần nhất đến từ nhiều nhóm |
+| **Thay đổi cùng nhau** | `git log` xen kẽ commit "sửa định dạng" và "sửa chiết khấu" |
+| **Test** | Test cách tính tiền mà phải dựng SMTP giả |
 
-- **Tên**: tên tự nhiên nhất là `Manager`, `Helper`, `Util` hoặc cần chữ "And" (`CalculateAndSend`).
-- **Ai yêu cầu**: liệt kê các ticket gần nhất chạm vào class; đến từ mấy nhóm khác nhau?
-- **Thay đổi cùng nhau**: các nhóm method có bao giờ đổi độc lập? `git log` của file cho thấy commit "sửa định dạng" và commit "sửa chiết khấu" xen kẽ.
-- **Test**: muốn test cách tính tiền mà phải dựng SMTP giả là dấu hiệu rõ.
-
-Tách theo actor: `RevenueCalculator` (tài chính), `CsvFormatter` (vận hành), `ReportSender` (hạ tầng gửi), và `DailyReportJob` chỉ điều phối. Lời giải đầy đủ ở Bài tập 1; cách đặt tên và tách hàm ở [clean code](/posts/clean-code-dat-ten-ham-va-luong-dieu-khien).
+Tách theo actor: `RevenueCalculator` (tài chính), `CsvFormatter` (vận hành), `ReportSender` (hạ tầng gửi), `DailyReportJob` chỉ điều phối. Lời giải đầy đủ ở Bài tập 1.
 
 :::pitfall[SRP không có nghĩa là chia càng nhỏ càng tốt]{level=mid}
-Tách một class 200 dòng gắn kết chặt thành mười class 20 dòng mà lúc nào cũng phải sửa cùng nhau là làm **tệ** hơn: thay đổi giờ chạm mười file thay vì một. SRP và cohesion (độ gắn kết) là hai mặt: gom những thứ thay đổi cùng nhau, tách những thứ thay đổi vì lý do khác nhau. Một class 20 method vẫn đúng SRP nếu cả 20 cùng phục vụ một actor (ví dụ một `Money` value object với đủ phép toán).
+Tách class 200 dòng gắn kết chặt thành mười class 20 dòng luôn sửa cùng nhau là làm **tệ** hơn: thay đổi chạm mười file thay vì một. Gom thứ thay đổi cùng nhau, tách thứ thay đổi vì lý do khác nhau.
 :::
+
+::::deep[SRP và cohesion]
+- SRP không nói "class chỉ làm một việc" hay "ít method".
+- SRP và cohesion (độ gắn kết) là hai mặt của một vấn đề. Một class 20 method vẫn đúng SRP nếu cả 20 cùng phục vụ một actor (ví dụ một `Money` value object với đủ phép toán).
+- Đo "thay đổi cùng nhau": các nhóm method có bao giờ đổi độc lập không.
+- Cách đặt tên và tách hàm ở [clean code](/posts/clean-code-dat-ten-ham-va-luong-dieu-khien).
+::::
 
 ## 2. Open/Closed: mở để mở rộng, đóng để sửa đổi
 
-**Ý chính:** khi yêu cầu mới là "thêm một biến thể" (loại khách, cổng thanh toán, kênh thông báo), thêm biến thể phải là thêm class mới qua một điểm mở rộng (interface, strategy, plugin). Không mở lại class đang chạy ổn và đã được test.
+**Ý chính:** "thêm một biến thể" (loại khách, cổng thanh toán, kênh thông báo) nghĩa là thêm class mới qua điểm mở rộng, không mở lại class đang chạy ổn.
 
 ```java
 interface DiscountPolicy {
@@ -162,29 +169,33 @@ final class RevenueCalculator {
 // Thêm khách STAFF giảm 30%: thêm một class implement DiscountPolicy, RevenueCalculator không đổi dòng nào.
 ```
 
-Dấu hiệu đang vi phạm: `switch`/`if-else` theo loại lặp lại ở nhiều nơi, `instanceof` rải rác, mỗi tính năng mới đều sửa cùng một class trung tâm. Ví dụ refactor đầy đủ với Strategy ở [design pattern qua refactor](/posts/design-pattern-qua-refactor) và với registry các handler ở [Adapter và Factory](/posts/adapter-va-factory-pattern).
+Dấu hiệu vi phạm: `switch`/`if-else` theo loại lặp ở nhiều nơi, `instanceof` rải rác, tính năng nào cũng sửa cùng một class trung tâm.
 
 :::tradeoff[Đa hình hay `switch` trên sealed type]{level=senior}
-Hai cách mở rộng hai trục khác nhau (gọi là expression problem):
+| Cách | Thêm dễ | Hợp khi |
+| --- | --- | --- |
+| **Interface + nhiều class** (OCP cổ điển) | **Kiểu** mới (thêm class) | Tập biến thể mở: cổng thanh toán, plugin, quy tắc giá |
+| **Sealed interface + `switch` theo pattern** | **Thao tác** mới (thêm một method chứa `switch`) | Tập đóng, ổn định: kết quả thanh toán, trạng thái đơn |
 
-- **Interface + nhiều class** (OCP cổ điển): thêm **kiểu** mới dễ (thêm class), thêm **thao tác** mới khó (sửa mọi class). Hợp khi tập biến thể mở: cổng thanh toán, plugin, quy tắc giá do kinh doanh thêm dần.
-- **Sealed interface + `switch` theo pattern**: thêm **thao tác** mới dễ (thêm một method chứa `switch`), thêm kiểu mới thì compiler chỉ ra mọi `switch` chưa xử lý. Hợp khi tập biến thể đóng và ổn định: kết quả thanh toán `Success | Declined | Pending`, trạng thái đơn.
-
-Vì compiler bắt buộc `switch` đủ trường hợp, sealed + `switch` không còn là "vi phạm OCP" theo nghĩa nguy hiểm: không thể quên một chỗ. Xem [sealed và pattern matching](/posts/java-17-21-record-sealed-pattern-matching).
+Ví dụ tập đóng: `Success | Declined | Pending`. Compiler bắt `switch` đủ trường hợp, nên sealed + `switch` không còn là "vi phạm OCP" nguy hiểm: không thể quên một chỗ.
 :::
+
+::::deep[Expression problem và bài liên quan]
+- Hai cách mở rộng hai trục khác nhau, gọi là expression problem: interface làm thêm **thao tác** khó (sửa mọi class); sealed thì thêm kiểu mới và compiler chỉ ra mọi `switch` chưa xử lý.
+- Điểm mở rộng có thể là interface, strategy, plugin. Class đang chạy ổn là class đã được test.
+- Refactor đầy đủ với Strategy ở [design pattern qua refactor](/posts/design-pattern-qua-refactor), với registry các handler ở [Adapter và Factory](/posts/adapter-va-factory-pattern); sealed ở [sealed và pattern matching](/posts/java-17-21-record-sealed-pattern-matching).
+::::
 
 ## 3. Liskov Substitution: lớp con giữ hợp đồng của lớp cha
 
-**Ý chính:** chỗ nào chạy đúng với kiểu cha thì phải chạy đúng khi đưa vào bất kỳ kiểu con nào. "Đúng" là theo **hợp đồng hành vi**, không chỉ theo chữ ký method: compiler kiểm chữ ký, còn hợp đồng thì chỉ test và review kiểm được.
+**Ý chính:** chỗ nào chạy đúng với kiểu cha phải chạy đúng với mọi kiểu con, theo **hợp đồng hành vi**; compiler chỉ kiểm chữ ký.
 
-Bốn quy tắc của hợp đồng (Design by Contract):
-
-- **Tiền điều kiện không được mạnh hơn**: lớp con không đòi hỏi nhiều hơn ở đầu vào. Cha nhận mọi key, con ném exception với key "chưa đăng ký" là vi phạm.
-- **Hậu điều kiện không được yếu hơn**: lớp con hứa ít nhất những gì cha hứa. Cha hứa "trả `true` thì đã trừ tiền", con trả `true` mà không trừ là vi phạm.
-- **Bất biến giữ nguyên**: điều luôn đúng với cha (số dư không âm, danh sách đã sắp xếp) phải luôn đúng với con.
-- **Không ném exception mới mà client không lường**: Java chặn checked exception mới ở mức biên dịch, nhưng `RuntimeException` thì không ai chặn.
-
-Ví dụ kinh điển `Square extends Rectangle` (setter làm vỡ bất biến của hình chữ nhật) đã có ở [kế thừa và đa hình](/posts/ke-thua-dong-goi-va-da-hinh). Hai ví dụ backend hay gặp hơn:
+| Quy tắc (Design by Contract) | Ví dụ vi phạm |
+| --- | --- |
+| **Tiền điều kiện không được mạnh hơn** | Cha nhận mọi key, con ném exception với key "chưa đăng ký" |
+| **Hậu điều kiện không được yếu hơn** | Cha hứa "trả `true` thì đã trừ tiền", con trả `true` mà không trừ |
+| **Bất biến giữ nguyên** | Số dư không âm, danh sách đã sắp xếp |
+| **Không ném exception mới mà client không lường** | Java chặn checked exception mới, `RuntimeException` thì không |
 
 ```java
 interface PaymentGateway {
@@ -198,20 +209,25 @@ class AlwaysSuccessGateway implements PaymentGateway {
 }
 ```
 
-- **Collection chỉ đọc**: `List.of(...)` là một `List` nhưng `add` ném `UnsupportedOperationException`. JDK cố ý chọn vậy (gọi là optional operation, ghi trong Javadoc của `List`) để giữ số interface ít; cái giá là client nhận `List` không biết chắc gọi `add` được không. Trong API của bạn, đừng bắt chước: trả kiểu cho thấy rõ khả năng (ví dụ nhận `Collection<? extends T>` để đọc, trả bản sao khi client cần sửa).
-
 :::pitfall[Dấu hiệu LSP đang bị vi phạm]{level=mid}
 - Client phải `instanceof` để xử lý riêng một lớp con ("nếu là `PremiumAccount` thì...").
-- Lớp con override method bằng thân rỗng, `return null`, hoặc `throw new UnsupportedOperationException()`.
-- Test viết cho lớp cha fail khi chạy với lớp con.
-- Lớp con đổi ý nghĩa: `pop()` của "stack" mà lấy phần tử đầu (FIFO), `divide` trả 0 khi chia cho 0 thay vì báo lỗi như cha.
+- Lớp con override bằng thân rỗng, `return null`, hoặc `throw new UnsupportedOperationException()`.
+- Test của lớp cha fail khi chạy với lớp con.
 
-Cách sửa: tách interface (ISP) để lớp con không phải nhận hợp đồng nó không giữ được. Cách khác: dùng composition thay kế thừa, hoặc chấp nhận đó là hai kiểu khác nhau không có quan hệ cha con.
+Sửa: tách interface (ISP), dùng composition thay kế thừa, hoặc coi đó là hai kiểu không có quan hệ cha con.
 :::
+
+::::deep[Ví dụ LSP khác]
+- Hợp đồng chỉ test và review kiểm được.
+- Ví dụ kinh điển `Square extends Rectangle` (setter làm vỡ bất biến của hình chữ nhật) ở [kế thừa và đa hình](/posts/ke-thua-dong-goi-va-da-hinh).
+- **Collection chỉ đọc**: `List.of(...)` là một `List` nhưng `add` ném `UnsupportedOperationException`. JDK cố ý chọn vậy (optional operation, ghi trong Javadoc của `List`) để giữ số interface ít; cái giá là client nhận `List` không biết chắc gọi `add` được không. Trong API của bạn đừng bắt chước: nhận `Collection<? extends T>` để đọc, trả bản sao khi client cần sửa.
+- Lớp con đổi ý nghĩa: `pop()` của "stack" mà lấy phần tử đầu (FIFO), `divide` trả 0 khi chia cho 0 thay vì báo lỗi như cha.
+- Tách interface để lớp con không phải nhận hợp đồng nó không giữ được.
+::::
 
 ## 4. Interface Segregation: interface theo vai trò của client
 
-**Ý chính:** không bắt client phụ thuộc vào method nó không dùng. Thay một interface to bằng vài interface nhỏ đặt tên theo vai trò (role interface); một class vẫn có thể implement nhiều vai trò.
+**Ý chính:** không bắt client phụ thuộc method nó không dùng; tách interface to thành role interface, một class vẫn implement được nhiều vai trò.
 
 ```java
 // Interface "to": lễ tân phải mang method gán phòng, kế toán phải mang method check-in
@@ -225,13 +241,17 @@ interface Invoicing     { void issueInvoice(Booking b); }
 class FrontDeskService implements CheckInDesk, RoomAssigner { ... }   // implement đúng vai trò nó có
 ```
 
-- Lợi ích thật: client và test chỉ thấy phần nó cần (mock một method thay vì mười); thay đổi ở method này không bắt biên dịch lại client không dùng nó.
-- Trong Spring Data, repository kế thừa `JpaRepository` nhận hơn 30 method, gồm cả `deleteAll`. Thay vào đó, có thể kế thừa `Repository<T, ID>` và chỉ khai báo method cần dùng: service đọc-chỉ không có cách nào gọi nhầm `delete`.
+Client và test chỉ thấy phần cần: mock một method thay vì mười.
+
+::::deep[ISP trong Spring Data]
+- Thay đổi ở một method không bắt biên dịch lại client không dùng nó.
+- Repository kế thừa `JpaRepository` nhận hơn 30 method, gồm cả `deleteAll`; kế thừa `Repository<T, ID>` thì chỉ khai báo method cần dùng, service đọc-chỉ không gọi nhầm `delete` được.
 - Ví dụ ISP với nhân viên khách sạn và `RoomAssignable` ở [abstract class và interface](/posts/abstract-class-va-interface).
+::::
 
 ## 5. Dependency Inversion: nghiệp vụ sở hữu abstraction
 
-**Ý chính:** module cấp cao (quy tắc nghiệp vụ) không phụ thuộc module cấp thấp (database, mail, HTTP client); cả hai phụ thuộc abstraction. **Abstraction được định nghĩa theo nhu cầu của phía cấp cao**, đặt ở package của nghiệp vụ. "Đảo" là đảo hướng phụ thuộc trong mã nguồn so với hướng lời gọi lúc chạy.
+**Ý chính:** nghiệp vụ và hạ tầng cùng phụ thuộc abstraction **do phía nghiệp vụ định nghĩa**, đặt ở package nghiệp vụ.
 
 ```java
 // package booking.domain: nghiệp vụ nói nó cần gì, bằng ngôn ngữ của nó
@@ -241,34 +261,47 @@ public interface ReportSender { void send(String to, String body); }
 public class SmtpReportSender implements ReportSender { ... }
 ```
 
-| Khái niệm | Là gì | Trả lời câu hỏi |
-| --- | --- | --- |
-| Dependency Inversion (DIP) | nguyên lý thiết kế | interface đặt ở đâu, ai `import` ai |
-| Inversion of Control (IoC) | nguyên lý rộng hơn: framework gọi code của bạn | ai điều khiển luồng chạy |
-| Dependency Injection (DI) | kỹ thuật: dependency được đưa từ ngoài vào (constructor) | object lấy dependency bằng cách nào |
+| Khái niệm | Trả lời câu hỏi |
+| --- | --- |
+| Dependency Inversion (DIP) | Interface đặt ở đâu, ai `import` ai |
+| Inversion of Control (IoC) | Ai điều khiển luồng chạy |
+| Dependency Injection (DI) | Object lấy dependency bằng cách nào |
 
-DI mà không DIP: Spring inject `JpaBookingRepository` cụ thể, hoặc interface "của nghiệp vụ" lại trả `Page<BookingEntity>` của Spring Data, thì nghiệp vụ vẫn dính hạ tầng. DIP mà không cần container: tự `new` adapter ở `main` rồi truyền vào. Đi sâu ở [IoC và DI](/posts/ioc-va-dependency-injection) và áp DIP cho cả codebase thành hexagonal/clean architecture ở [kiến trúc codebase](/posts/kien-truc-layered-hexagonal-clean).
+DI mà không DIP: Spring inject `JpaBookingRepository` cụ thể, hoặc interface "của nghiệp vụ" trả `Page<BookingEntity>`, thì nghiệp vụ vẫn dính hạ tầng.
+
+::::deep[Hướng phụ thuộc và DIP không cần container]
+- Module cấp cao (quy tắc nghiệp vụ) không phụ thuộc module cấp thấp (database, mail, HTTP client). "Đảo" là đảo hướng phụ thuộc trong mã nguồn so với hướng lời gọi lúc chạy.
+- DIP là nguyên lý thiết kế; IoC là nguyên lý rộng hơn (framework gọi code của bạn); DI là kỹ thuật: dependency đưa từ ngoài vào (constructor). `Page<BookingEntity>` là kiểu của Spring Data.
+- DIP mà không cần container: tự `new` adapter ở `main` rồi truyền vào.
+- Đi sâu ở [IoC và DI](/posts/ioc-va-dependency-injection); DIP cho cả codebase thành hexagonal/clean architecture ở [kiến trúc codebase](/posts/kien-truc-layered-hexagonal-clean).
+::::
 
 ## 6. Khi nào SOLID gây hại
 
-**Ý chính:** SOLID là công cụ giảm chi phí của thay đổi **đã biết hoặc rất có thể xảy ra**. Áp cho thay đổi tưởng tượng thì chỉ thêm class, thêm tầng gián tiếp và khó đọc hơn.
+**Ý chính:** SOLID giảm chi phí của thay đổi **đã biết hoặc rất có thể xảy ra**; áp cho thay đổi tưởng tượng chỉ thêm class và tầng gián tiếp.
 
-- **Interface có đúng một cài đặt** "để sau này mở rộng" thường là thừa. Ngoại lệ hợp lý: ranh giới với hạ tầng (repository, gateway) để test nghiệp vụ không cần hạ tầng thật, đúng tinh thần DIP.
-- **Rule of three**: biến thể thứ hai xuất hiện thì cân nhắc, thứ ba thì rút điểm mở rộng. Lúc đó bạn đã biết cái gì thật sự thay đổi.
-- **Đo bằng chi phí thay đổi**, không bằng số nguyên lý được "tuân thủ": một thay đổi nghiệp vụ điển hình chạm bao nhiêu file, cần sửa bao nhiêu test, bao nhiêu người phải review.
-- KISS và YAGNI (không làm thứ chưa cần) cân bằng với SOLID; xem phần độ phức tạp ở [clean code](/posts/clean-code-dat-ten-ham-va-luong-dieu-khien).
+- **Interface có đúng một cài đặt** thường thừa, trừ ranh giới hạ tầng (repository, gateway).
+- **Rule of three**: biến thể thứ hai thì cân nhắc, thứ ba thì rút điểm mở rộng.
+- **Đo bằng chi phí thay đổi**: số file, số test, số người review cho một thay đổi điển hình.
 
+::::deep[SOLID ở mức hệ thống, KISS và YAGNI]
 :::tradeoff[SOLID ở mức class và ở mức hệ thống]{level=senior}
-Cùng ý tưởng xuất hiện ở tầng lớn hơn:
+| Class | Hệ thống |
+| --- | --- |
+| SRP | Một service một bounded context, một team sở hữu |
+| OCP | API versioning và event: thêm consumer không sửa producer |
+| LSP | Tương thích ngược: không đòi thêm field bắt buộc, không bớt field đã hứa |
+| ISP | API theo client (BFF) |
+| DIP | Ports and adapters |
 
-- SRP thành "một service một bounded context, một team sở hữu".
-- OCP thành API versioning và event để thêm consumer không sửa producer.
-- LSP thành tương thích ngược của API (phiên bản mới không đòi thêm field bắt buộc, không bớt field đã hứa).
-- ISP thành API theo client (BFF).
-- DIP thành ports and adapters.
-
-Cái giá ở tầng hệ thống lớn hơn nhiều (network, vận hành), nên ngưỡng "đáng làm" cũng cao hơn: đừng tách microservice chỉ vì SRP. Xem [ranh giới microservice](/posts/microservices-ranh-gioi-service).
+Ở tầng hệ thống giá đắt hơn nhiều (network, vận hành): đừng tách microservice chỉ vì SRP.
 :::
+
+- Interface một cài đặt "để sau này mở rộng"; ranh giới hạ tầng là đúng tinh thần DIP vì test nghiệp vụ không cần hạ tầng thật.
+- Rule of three: tới biến thể thứ ba bạn đã biết cái gì thật sự thay đổi. Đo bằng chi phí thay đổi, không bằng số nguyên lý được "tuân thủ".
+- KISS và YAGNI (không làm thứ chưa cần) cân bằng với SOLID; xem phần độ phức tạp ở [clean code](/posts/clean-code-dat-ten-ham-va-luong-dieu-khien).
+- Ngưỡng "đáng làm" ở tầng hệ thống cũng cao hơn. Xem [ranh giới microservice](/posts/microservices-ranh-gioi-service).
+::::
 
 ## Bài tập
 
@@ -445,12 +478,12 @@ Với JUnit 5, cùng ý tưởng viết thành một abstract test class (hoặc
 
 ## Ghi nhớ
 
-- Giải thích được SRP theo actor và đưa ra ba cách đo một class có vi phạm không.
-- Biết khi nào dùng điểm mở rộng (interface) và khi nào `switch` trên sealed type tốt hơn.
-- Nêu được bốn quy tắc hợp đồng của Liskov và cách kiểm bằng contract test.
-- Nhận ra interface "to" qua method rỗng hoặc `UnsupportedOperationException`.
-- Phân biệt được DIP, IoC, DI và biết abstraction nên đặt ở package nào.
-- Biết khi nào áp SOLID là quá tay.
+- [ ] SRP theo actor; đo bằng tên, ai yêu cầu, thay đổi cùng nhau, test.
+- [ ] Tập biến thể mở: interface; tập đóng: sealed + `switch`.
+- [ ] Liskov: tiền điều kiện không mạnh hơn, hậu điều kiện không yếu hơn, giữ bất biến; kiểm bằng contract test.
+- [ ] Method rỗng hoặc `UnsupportedOperationException` là dấu hiệu interface to.
+- [ ] DIP là hướng phụ thuộc, DI là lắp ráp; abstraction nằm ở package nghiệp vụ.
+- [ ] Chưa có biến thể thứ hai thì chưa cần điểm mở rộng.
 
 ## Từ vựng tiếng Anh
 

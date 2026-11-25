@@ -14,14 +14,14 @@ tags: [sharding, shard-key, consistent-hashing, resharding, snowflake-id]
 Partitioning inside one server is covered in [JOINs and partitioning](/en/posts/join-algorithm-va-partition#7-partitioning-a-table). This post goes on to many servers: when to shard, how to pick a shard key through four real problems, and how to add shards without stopping the system.
 
 :::summary
-- Don't shard until you have a bottleneck. Rough thresholds: ≥ 50M rows → partition; ≥ 200M rows or ≥ 3,000 write TPS → think about sharding.
-- A good shard key is the root entity of your queries (so they don't fan out to many shards), small, and has many distinct values (even spread).
+- No bottleneck, no sharding: ≥ 50M rows → partition; ≥ 200M rows or ≥ 3,000 write TPS → think about sharding.
+- A good shard key is the root entity of your queries, small, and has many distinct values.
 - Range is easy to reason about but creates hot spots; hash spreads evenly but loses range queries. Hash is the usual choice.
 - `hash % N` moves almost every key when N changes; use logical shards or consistent hashing.
-- A query without the shard key becomes scatter-gather (ask every shard). Cross-shard transactions and joins are basically gone.
-- Trap #1: sharding early "just in case". If you do it, do it once for several years: for example 16 databases × 64 logical shards.
+- A query without the shard key becomes scatter-gather; cross-shard transactions and joins are basically gone.
+- Trap #1: sharding early "just in case". If you do it, do it once for years, e.g. 16 databases × 64 logical shards.
 
-**Picture it:** sharding is like splitting a library across several buildings. Pick the wrong shelving rule (shard key) and readers have to run through every building to find one book.
+**Picture it:** sharding is splitting a library across buildings; pick the wrong shelving rule (shard key) and readers run through every building to find one book.
 :::
 
 ::::sheet
@@ -128,41 +128,43 @@ Make `city` the shard key (HCM 45%, HN 30%): `shard0=9250 shard1=750`. Shard 0 c
 
 ## 1. When you need to shard
 
-**Key idea:** shard when one node (even with good indexes, cache, replicas and partitions) can't handle the **write load** or the **data size**. For read-heavy load, replicas and cache are usually enough.
+**Key idea:** shard when one node with indexes, cache, replicas and partitions still can't handle the **write load** or the **data size**.
 
-Suggested thresholds, not rules:
-
-| Signal | Reference threshold |
+| Signal (suggestions, not rules) | Reference threshold |
 | --- | --- |
 | Rows in one table | ≥ 50M: partition; ≥ 200M: consider sharding |
 | Write load | ≥ 3,000 TPS sustained |
 | Latency | p99 of common queries > 120 ms even after tuning |
 | Maintenance | VACUUM, index builds, backups take hours |
 
-Sharding costs you a lot: global unique and foreign keys, cross-shard transactions and joins, global secondary indexes, routing, rebalancing. The full list is in the "Partition or shard" table in [the partitioning post](/en/posts/join-algorithm-va-partition#7-partitioning-a-table).
+::::deep[The cost of sharding and three ways to do it]
+For read-heavy load, replicas and cache are usually enough; no sharding needed yet.
 
-:::tradeoff[Shard the RDBMS yourself, use middleware, or move to a self-sharding system]{level=senior}
-- **Sharding in the application**: full control, no extra infrastructure; but every query must carry the shard key, and resharding is a big project.
-- **Middleware** (Vitess, Citus, ShardingSphere): routing and resharding come with tools; it's one more layer to run and understand deeply.
-- **Self-sharding systems** (Cassandra, MongoDB, TiDB, DynamoDB): sharding is built in; in exchange you accept that system's data model and limits.
-:::
+| How to shard | Gain | Cost |
+| --- | --- | --- |
+| In the application | Full control, no extra infrastructure | Every query must carry the shard key; resharding is a big project |
+| Middleware (Vitess, Citus, ShardingSphere) | Routing and resharding tools | One more layer to run and understand deeply |
+| Self-sharding systems (Cassandra, MongoDB, TiDB, DynamoDB) | Sharding built in | You accept that system's data model and limits |
+
+Sharding costs you a lot: global unique and foreign keys, cross-shard transactions and joins, global secondary indexes, routing, rebalancing. The full list is in the "Partition or shard" table in [the partitioning post](/en/posts/join-algorithm-va-partition#7-partitioning-a-table).
+::::
 
 ## 2. Range, hash and consistent hashing
 
-**Key idea:** the sharding strategy decides two things: whether data spreads evenly, and whether range queries stay cheap. No strategy gives you both.
+**Key idea:** no strategy both spreads data evenly and keeps range queries cheap; hash is the default.
 
-| Strategy | How it works | Pros | Cons |
+| Strategy | How it works | Pro | Con |
 | --- | --- | --- | --- |
-| Range | `created_at` 2024 → shard 0, 2025 → shard 1… | Simple, matches the business, cheap range queries | Needs tuning to stay even; **hot spots** |
-| Hash | `hash(key) % N` | Spreads both data and load evenly | Range queries hit every shard; unusually hot keys still happen |
-| Directory | A lookup table `key → shard` | Flexible, can move single keys | The lookup table is a point of failure and a bottleneck, must be cached |
+| Range | `created_at` 2024 → shard 0, 2025 → shard 1… | Cheap range queries | **Hot spots** |
+| Hash | `hash(key) % N` | Even spread | Ranges hit every shard |
+| Directory | A lookup table `key → shard` | Move single keys | Lookup table is a bottleneck, must be cached |
 
-A range hot spot example: a news feed partitions the `post` table by `created_date`, and 98% of traffic hits the newest partition. Shard that way and one machine does all the work while the rest sit idle.
+Add one shard (N → N+1) and `hash % N` moves about N/(N+1) of the keys. Two fixes:
 
-Hash is the default, but `hash % N` has a hole: add one shard (N → N+1) and about N/(N+1) of the keys move. Two fixes:
-
-- **Logical shards**: pre-split into many logical shards (say 1,024). `hash % 1024` never changes; only the "logical shard → physical server" map changes when you add machines. Redis Cluster does exactly this with 16,384 slots.
-- **Consistent hashing**: put servers and keys on a hash ring; a key belongs to the nearest server going clockwise. A new server only takes keys from one arc of the ring, so about 1/N of the keys move. Use many virtual nodes per server to keep it even. Cassandra and DynamoDB use this idea.
+| Fix | What it does | Who uses it |
+| --- | --- | --- |
+| **Logical shards** | `hash % 1024` never changes; only the logical → physical map does | Redis Cluster (16,384 slots) |
+| **Consistent hashing** | Hash ring; a new server moves only ~1/N of the keys | Cassandra, DynamoDB |
 
 ```mermaid
 flowchart LR
@@ -175,39 +177,52 @@ flowchart LR
 ```
 
 :::pitfall[Hashing still leaves hot keys]{level=senior}
-Hashing spreads **keys** evenly, not **load**. A celebrity with 100 million followers, a shop with 30% of the orders on a sale day: every request for that key still lands on one shard. To handle it: split the hot key into sub-keys (`celeb:42#0..#15`), cache in front, or give the hot key its own shard through a directory.
+Hashing spreads **keys** evenly, not **load**: a celebrity with 100 million followers, a shop with 30% of the orders on a sale day still land on one shard. Split into sub-keys (`celeb:42#0..#15`), cache, or give it its own shard through a directory.
 :::
+
+::::deep[Range hot spots and the hash ring]
+- Hot spot example: a news feed partitions the `post` table by `created_date`, and 98% of traffic hits the newest partition; shard that way and one machine does all the work while the rest sit idle.
+- Range is simple and matches the business but needs tuning to stay even; hash spreads both data and load but unusually hot keys still happen; a directory is flexible but the lookup table is a point of failure.
+- Logical shards: pre-split into many logical shards (say 1,024); only the "logical shard → physical server" map changes when you add machines.
+- Consistent hashing: a key belongs to the nearest server going clockwise; a new server only takes keys from one arc of the ring. Use many virtual nodes per server to keep it even.
+::::
 
 ## 3. Choosing a shard key: three properties
 
-**Key idea:** list the most common queries first, then pick a key those queries always carry. A good key meets as many of these three properties as possible.
+**Key idea:** list the most common queries, then pick a key those queries always carry.
 
-1. **It's the reference entity**: related data sits on one shard, so the main queries don't hit many shards. For example, orders and order items both go by `user_id`.
-2. **It's small**: the key appears in every table, every index and every routing decision. A `bigint` beats a long string.
-3. **It has many distinct values (high cardinality)**: so data spreads evenly. `country_code` has only ~200 values; if Vietnam has most of the users, one shard is overloaded.
+| Property | Why | Example |
+| --- | --- | --- |
+| **Root entity** | Main queries stay on one shard | Orders and order items by `user_id` |
+| **Small** | Appears in every table and index | A `bigint` beats a long string |
+| **Many values** | Even spread | `country_code` with ~200 values is bad |
 
-One more practical condition: the key **doesn't change** over time. Shard by the user's `city_id` and you have to move data every time a user moves house.
+Also: the key **doesn't change** over time; shard by the user's `city_id` and you move data every time a user moves house.
+
+::::deep[The three properties in more detail]
+- Reference entity: related data sits on one shard, so the main queries don't hit many shards.
+- Small: the key appears in every table, every index and every routing decision.
+- High cardinality: `country_code` has only ~200 values; if Vietnam has most of the users, one shard is overloaded.
+::::
 
 ## 4. Four case studies
 
-**Key idea:** the same line of thinking (main query → key → primary key) gives four different answers, including "don't shard".
+**Key idea:** the same thinking (main query → key → primary key) gives four answers, including "don't shard".
 
 | System / table | Main queries | Strategy, key | Primary key |
 | --- | --- | --- | --- |
 | E-commerce / `order` | Create an order, a user's order history, order details | `HASH(user_id)` | `(order_id, user_id)` |
-| Payments / `transaction` | Create a transaction, history for both debit and credit sides, details | **Don't shard** (until you must) | `transaction_id` |
-| Monitoring / `metric_log` | Write device metrics by time, view one device's history, delete old data | `HASH(device_id)` then nested `RANGE(timestamp)`; better: a time-series DB | `(device_id, timestamp)` |
-| Chat (Discord) / `message` | Send a message, view a channel's history | `HASH(channel_id)` | `(channel_id, message_id)`, sorted by `message_id` |
+| Payments / `transaction` | Create a transaction, history for both debit and credit sides | **Don't shard** (until you must) | `transaction_id` |
+| Monitoring / `metric_log` | Write device metrics, one device's history, delete old data | `HASH(device_id)` then nested `RANGE(timestamp)`; better: a time-series DB | `(device_id, timestamp)` |
+| Chat (Discord) / `message` | Send a message, a channel's history | `HASH(channel_id)` | `(channel_id, message_id)`, sorted by `message_id` |
 
-A few points that need explaining:
-
-- **Order**: "order details" only has `order_id`. A neat trick is to **embed the shard key in the ID**: a few bits of `order_id` hold the user's logical shard, so reading the ID tells you the shard, no lookup needed.
-- **Transaction**: one transaction belongs to **two** accounts. Shard by the debit side and the credit side's history has to ask every shard. When you really must shard, the double-entry model helps: each transaction produces two `ledger_entry` rows, each sharded by its own `account_id`, written with a saga/outbox instead of one transaction.
+::::deep[Case study details and Snowflake IDs]
+- **Order**: "order details" only has `order_id`, so **embed the shard key in the ID**: a few bits of `order_id` hold the user's logical shard, no lookup needed.
+- **Transaction**: one transaction belongs to **two** accounts; shard by the debit side and the credit side's history has to ask every shard. When you really must shard, use double entry: each transaction produces two `ledger_entry` rows, each sharded by its own `account_id`, written with a saga/outbox instead of one transaction.
 - **Metric**: nested partitioning works but is hard to operate; TimescaleDB does it for you (see [choosing a database](/en/posts/chon-database-sql-nosql-newsql#5-time-series-and-search)).
 - **Discord**: sorted by `message_id`, not `created_at`, because `message_id` is a Snowflake ID: increasing over time, unique, and no collisions when two messages arrive in the same millisecond.
 
-::::deep[Snowflake IDs and embedding the shard in the ID]
-A Snowflake ID is a 64-bit number: 1 sign bit, 41 bits of milliseconds since an epoch (enough for ~69 years), 10 machine bits (1,024 machines), 12 sequence bits (4,096 IDs per ms per machine). Consequences:
+**Snowflake IDs and embedding the shard in the ID.** A Snowflake ID is a 64-bit number: 1 sign bit, 41 bits of milliseconds since an epoch (enough for ~69 years), 10 machine bits (1,024 machines), 12 sequence bits (4,096 IDs per ms per machine). Consequences:
 
 - Sorting by ID ≈ sorting by time, so one index `(channel_id, message_id)` both locates the channel and paginates by time.
 - No coordination between machines to hand out IDs.
@@ -236,36 +251,50 @@ long nextId(long logicalShard) {          // 0..1023
 
 ## 5. Cross-shard queries and routing
 
-**Key idea:** every query without the shard key is expensive. Design so common queries always carry the key, and replicate data for the rest.
+**Key idea:** every query without the shard key is expensive; make common queries carry the key and replicate data for the rest.
 
-- **Routing**: in the application (a `ShardRouter` that picks a `DataSource`, for example Spring's `AbstractRoutingDataSource`), or through a proxy (Vitess `vtgate`, ShardingSphere-Proxy).
-- **Scatter-gather**: ask every shard and merge. Fine for rare admin tasks, not for user-facing APIs: latency equals the slowest shard and load is multiplied by N.
-- **Global secondary index**: to find orders by `shop_id` when sharding by `user_id` → maintain an `order_by_shop` table sharded by `shop_id`, updated asynchronously through outbox/CDC. Or push it to Elasticsearch.
-- **Joins**: only within one shard (same key). Small tables that rarely change (categories, config) are **replicated** to every shard.
-- **Global pagination** (the 20 newest orders across the whole system): take the top 20 from each shard and merge; it's expensive, so it's usually read from an analytics store.
+| Need | Approach |
+| --- | --- |
+| Orders by `shop_id` | An `order_by_shop` table via outbox/CDC |
+| Joins | Only within one shard; small tables are **replicated** |
+| Top 20 orders system-wide | Top 20 per shard then merge, or an analytics store |
+
+Scatter-gather only suits rare admin tasks: latency equals the slowest shard, load is multiplied by N.
 
 :::pitfall[The database no longer guarantees global uniqueness]{level=mid}
-A unique `email` on a `user` table sharded by `user_id`: each shard checks only its own part, so two shards can accept the same email. You need a lookup table `email → user_id` sharded by `email` (written first, with a unique constraint), or make `email` the shard key of that lookup table.
+A `user` table sharded by `user_id`: each shard checks only its own part, so two shards can accept the same `email`. You need a lookup table `email → user_id` sharded by `email`, written first, with a unique constraint.
 :::
+
+::::deep[Routing and other approaches]
+- Routing in the application: a `ShardRouter` that picks a `DataSource` (for example Spring's `AbstractRoutingDataSource`); or through a proxy (Vitess `vtgate`, ShardingSphere-Proxy).
+- `order_by_shop` is a global secondary index sharded by `shop_id`, updated asynchronously; or push it to Elasticsearch.
+- Small tables that rarely change, to replicate: categories, config. Global pagination (the 20 newest orders across the whole system) is expensive.
+::::
 
 ## 6. Resharding without downtime
 
-**Key idea:** do it once for several years (many logical shards, few physical ones), so later resharding just moves whole logical shards to new machines instead of rehashing every row.
+**Key idea:** many logical shards, few physical machines; later you move whole logical shards instead of rehashing every row.
 
-Example starting point: 1,024 logical shards on 16 physical databases (64 logical per DB). When one DB is overloaded, move half of its logical shards to a new DB:
+Example: 1,024 logical shards on 16 databases (64 logical per DB). When one DB is overloaded, move half of its logical shards to a new DB:
 
-1. **Background copy**: snapshot + change capture (binlog/WAL, for example Debezium or Vitess VReplication) so the new DB catches up.
-2. **Verify**: compare row counts and checksums per logical shard.
-3. **Cutover**: block writes to those logical shards for a few seconds, wait for lag to reach 0, switch the routing map, reopen writes.
-4. **Clean up**: keep the old data for a while so you can roll back, then delete it.
+| Step | What happens |
+| --- | --- |
+| 1. Background copy | Snapshot + CDC (binlog/WAL) |
+| 2. Verify | Compare row counts, checksums |
+| 3. Cutover | Block writes for seconds, lag to 0, switch the map |
+| 4. Clean up | Keep old data to roll back, then delete |
 
 :::tradeoff[Double-writes from the application or copying with CDC]{level=senior}
-- **Double-write**: the application writes to both old and new places during the move. Easy to understand, but the two writes aren't atomic, you need a reconciliation job, and it's easy to miss a write path.
-- **CDC** (reading the database's change log): no application changes, no missed write paths; in exchange you need CDC infrastructure and a moment of blocked writes at cutover.
-- If the system ships tooling (Vitess `Reshard`, Citus `rebalance_table_shards`), use the tooling.
+- **Double-write**: easy to understand, but the two writes aren't atomic, you need a reconciliation job, and it's easy to miss a write path.
+- **CDC**: no application changes, no missed write paths; you need CDC infrastructure and a moment of blocked writes.
+- If the system ships tooling (Vitess `Reshard`, Citus `rebalance_table_shards`), use it.
 :::
 
-Each physical shard should have a primary + replicas like any normal database. Reading from replicas means dealing with replication lag: a "write then read it back" flow (read-your-writes) should read from the primary, or pin the user to the primary for a few seconds after a write.
+::::deep[CDC tooling and replicas per shard]
+- Common CDC: Debezium, Vitess VReplication. Verify per logical shard.
+- Double-write means the application writes to both old and new places during the move; CDC reads the database's change log.
+- Each physical shard should have a primary + replicas like any normal database. Reading from replicas means dealing with replication lag: a "write then read it back" flow (read-your-writes) should read from the primary, or pin the user to the primary for a few seconds after a write.
+::::
 
 ## Exercises
 
@@ -283,11 +312,12 @@ Each physical shard should have a primary + replicas like any normal database. R
 
 ## Remember
 
-- Name the signals that you need to shard, and why read-heavy load usually doesn't need it yet.
-- Explain why `hash % N` makes resharding painful, and how logical shards / consistent hashing fix it.
-- Pick a shard key for orders, transactions, metrics and messages, and explain the primary key.
-- Know four ways to handle queries without the shard key.
-- Walk through the steps of resharding without downtime.
+- [ ] Shard for write load or data size; for heavy reads, replicas and cache come first.
+- [ ] `hash % N` makes resharding painful; logical shards or consistent hashing fix it.
+- [ ] Shard key: root entity, small, many values, doesn't change.
+- [ ] Payments: don't shard until you must; messages: `(channel_id, message_id)`.
+- [ ] Queries without the key: side tables via CDC, lookup tables, replication, rare scatter-gather.
+- [ ] Resharding: background copy, verify, cutover, clean up.
 
 ## Useful phrases for interviews
 

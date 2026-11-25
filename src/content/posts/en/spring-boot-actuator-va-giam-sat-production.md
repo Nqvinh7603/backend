@@ -9,17 +9,17 @@ series: backend-fundamentals
 tags: [spring-boot, actuator, micrometer, health-check, prometheus]
 ---
 
-This post shows how to look inside a running Spring Boot application without SSH or guessing from logs: is it alive, can it take traffic, where is it slow. Afterwards you can configure Actuator safely for production, write your own health indicators and metrics, and wire them into Kubernetes probes. Tracing is covered in [distributed tracing with OpenTelemetry](/en/posts/distributed-tracing-opentelemetry).
+Actuator lets you look inside a running Spring Boot app without SSH: is it alive, can it take traffic, where is it slow. This post configures Actuator safely, writes your own health indicators and metrics, and wires them into Kubernetes probes. Tracing is covered in [distributed tracing with OpenTelemetry](/en/posts/distributed-tracing-opentelemetry).
 
 :::summary
-- Actuator = operational endpoints (`/actuator/health`, `metrics`, `loggers`, `env`...). Over HTTP, Boot 4.0.5 opens **only `health`** by default.
-- Expose exactly what you need, run it on a **separate management port** that isn't on the internet, and require authentication for `env`/`heapdump`/`threaddump`.
-- Health has **groups**: liveness ("does it need a restart?") and readiness ("can it take traffic?"). The DB and the payment gateway go into readiness, **never** into liveness.
-- Metrics come from **Micrometer**: `Counter`, `Gauge`, `Timer`, `DistributionSummary`; Prometheus scrapes them from `/actuator/prometheus`.
-- Alert on p95/p99 and error rate, not averages: 2% of requests at 900 ms push p99 to 905 ms while the mean is only 38 ms.
-- #1 trap: tags with unbounded values (`userId`, raw URLs) explode the number of time series: 10,000 requests became 10,000 series.
+- Actuator = operational endpoints (`/actuator/health`, `metrics`, `loggers`, `env`...); over HTTP Boot 4.0.5 opens **only `health`**.
+- Expose the minimum on a **separate management port** off the internet; `env`/`heapdump`/`threaddump` need authentication.
+- Liveness: "does it need a restart?"; readiness: "can it take traffic?". The DB **never** goes into liveness.
+- **Micrometer** collects `Counter`, `Gauge`, `Timer`, `DistributionSummary`; Prometheus scrapes `/actuator/prometheus`.
+- Alert on p95/p99 and error rate: 2% of requests at 900 ms give p99 = 905 ms, mean 38 ms.
+- #1 trap: unbounded tags (`userId`, raw URLs): 10,000 requests became 10,000 series.
 
-**Picture it:** Actuator is a car's dashboard: the engine warning light (health), the speedometer and temperature gauge (metrics), and a knob to tune sensor sensitivity (loggers). The dashboard sits inside the cabin, not bolted to the outside for passers-by to press.
+**Picture it:** Actuator is a car's dashboard: engine light (health), speed and temperature (metrics), a sensor knob (loggers). It sits inside the cabin, not bolted outside for passers-by to press.
 :::
 
 **At a glance:**
@@ -106,7 +106,7 @@ Alert on symptoms users feel: **error rate** and **p99**. Averages hide the tail
 
 ## 1. What Actuator opens when you add the starter
 
-**Key idea:** adding `spring-boot-starter-actuator` gives you about twenty endpoints, but only `health` is open over HTTP. All the others exist, they just aren't exposed yet.
+**Key idea:** `spring-boot-starter-actuator` brings about twenty endpoints, but only `health` is exposed over HTTP.
 
 A real run of Boot 4.0.5 with the web and actuator starters and no configuration:
 
@@ -117,22 +117,26 @@ GET /actuator/env     -> 404
 GET /actuator/metrics -> 404
 ```
 
-| Endpoint | Tells you / does | Sensitivity |
+| Endpoint | Does | Sensitivity |
 | --- | --- | --- |
-| `health` | Overall and per-component status | Low (details: medium) |
-| `info` | Version, git commit, build | Low |
+| `health`, `info` | Status; version, git commit, build | Low |
 | `metrics`, `prometheus` | Metrics | Medium |
-| `loggers` | Read and **change** log levels at runtime | High (changes behaviour) |
+| `loggers` | Read and **change** log levels at runtime | High |
 | `env`, `configprops` | Properties and where they came from | High |
-| `beans`, `conditions`, `mappings` | Beans, the condition report, every URL | Medium |
-| `threaddump`, `heapdump` | Thread dump, heap dump | Very high (the heap holds passwords, tokens) |
-| `shutdown` | Stops the app | Off by default |
+| `threaddump`, `heapdump` | Thread and heap dumps | Very high (the heap holds passwords, tokens) |
 
-"Exposed" (`management.endpoints.web.exposure.include`) is different from "enabled" (`management.endpoint.<id>.access`, Boot 3.4+; `.enabled` before that): an endpoint must be both enabled and exposed to be reachable over HTTP.
+An endpoint must be both **enabled** (`management.endpoint.<id>.access`, Boot 3.4+; `.enabled` before that) and **exposed** (`management.endpoints.web.exposure.include`) to be reachable over HTTP.
+
+::::deep[The remaining endpoints]
+- `health` with per-component details is medium sensitivity.
+- `beans`, `conditions`, `mappings`: beans, the condition report, every URL; medium sensitivity.
+- `shutdown`: stops the app; off by default.
+- Unexposed endpoints still exist, they just aren't reachable over HTTP.
+::::
 
 ## 2. Exposing and protecting
 
-**Key idea:** list each endpoint you need, move Actuator to its own port that only the internal network can reach, and require authentication for everything except `health` and `info`.
+**Key idea:** list each endpoint, move Actuator to an internal port, require authentication for everything except `health` and `info`.
 
 ```properties
 management.endpoints.web.exposure.include=health,info,metrics,prometheus,loggers
@@ -141,9 +145,7 @@ management.endpoint.health.show-details=when-authorized
 management.endpoint.health.probes.enabled=true
 ```
 
-In a real run with `management.server.port=18081`, `/actuator/health` on the main port returns **404**; it only answers on 18081. A firewall or `NetworkPolicy` lets only Prometheus and the kubelet reach that port.
-
-Protect it with Spring Security, using Boot's built-in matcher rather than hand-written paths:
+In a real run with `management.server.port=18081`, `/actuator/health` on the main port returns **404**; only 18081 answers. A firewall or `NetworkPolicy` lets only Prometheus and the kubelet reach that port.
 
 ```java
 @Bean
@@ -158,25 +160,29 @@ SecurityFilterChain actuator(HttpSecurity http) throws Exception {
 }
 ```
 
-`EndpointRequest` follows `base-path` and the management port, so a config change can't drift away from the security rules.
-
 :::pitfall[`exposure.include=*` in production]{level=mid}
-`*` opens `heapdump` too (a download of every object in the heap: the decrypted DB password, tokens, customer data), plus `env`, `threaddump` and `loggers`. Combined with a public ingress, a single GET request leaks secrets. List endpoints explicitly, keep Actuator on an internal port, and have a test that checks `GET /actuator/heapdump` on the public port returns 404.
+`*` opens `heapdump` too (the decrypted DB password, tokens, customer data), plus `env`, `threaddump`, `loggers`. With a public ingress, one GET leaks secrets. Have a test that checks `GET /actuator/heapdump` on the public port returns 404.
 :::
 
 :::til[Since Boot 3, `env` and `configprops` mask every value by default]{level=mid}
-A real run on Boot 4.0.5: `/actuator/env/app.secret-token` returns `"value":"******"`, and so does `info.app.version` (not a secret). Since Boot 3.0, `management.endpoint.env.show-values` defaults to `NEVER`; before that Boot only masked keys containing `password`, `secret`, `key` or `token`. To see values while debugging, set `show-values=when-authorized` with a role, never `always`.
+Boot 4.0.5: `/actuator/env/app.secret-token` returns `"value":"******"`, and `info.app.version` (not a secret) is `"******"` too. To see values while debugging: `show-values=when-authorized` with a role, never `always`.
 :::
+
+::::deep[EndpointRequest and the history of show-values]
+- Use Boot's built-in matcher (`EndpointRequest`) rather than hand-written paths: it follows `base-path` and the management port, so a config change can't drift away from the security rules.
+- `heapdump` downloads a file with every object in the heap.
+- Since Boot 3.0, `management.endpoint.env.show-values` defaults to `NEVER`; before that Boot only masked keys containing `password`, `secret`, `key` or `token`.
+::::
 
 ## 3. Health: indicators, liveness and readiness groups
 
-**Key idea:** `/actuator/health` aggregates the `HealthIndicator`s (DB, disk, Redis, yours) into one status. Kubernetes asks two different questions, so Boot splits groups: **liveness** only asks "is the process broken", **readiness** asks "should it receive traffic".
+**Key idea:** `/actuator/health` aggregates the `HealthIndicator`s into one status; Boot splits liveness and readiness groups for Kubernetes.
 
 | | Liveness | Readiness |
 | --- | --- | --- |
-| Question | Does the container need a restart? | Should requests be sent to this instance? |
-| What Kubernetes does on failure | Kills and restarts the pod | Removes the pod from the Service, no restart |
-| Should contain | Internal state (`livenessState`) | `readinessState` + dependencies required to serve (DB, payment gateway) |
+| Question | Does the container need a restart? | Should requests go to this instance? |
+| Kubernetes on failure | Kills and restarts the pod | Removes the pod from the Service, no restart |
+| Contains | `livenessState` | `readinessState` + required dependencies (DB, payment gateway) |
 | Must not contain | DB, Redis, external APIs | Optional dependencies |
 
 A custom health indicator (Boot 4: package `org.springframework.boot.health.contributor`; Boot 3: `org.springframework.boot.actuate.health`):
@@ -197,7 +203,7 @@ public class PaymentGatewayHealthIndicator implements HealthIndicator {
 management.endpoint.health.group.readiness.include=readinessState,paymentGateway
 ```
 
-The component name is the bean name without the `HealthIndicator` suffix (`paymentGateway`). A real run with the gateway DOWN:
+A real run with the gateway DOWN: the pod leaves the load balancer but isn't restarted; when the gateway recovers, traffic returns.
 
 ```text
 /actuator/health            -> 503
@@ -205,28 +211,28 @@ The component name is the bean name without the `HealthIndicator` suffix (`payme
 /actuator/health/readiness  -> 503
 ```
 
-The pod leaves the load balancer but isn't restarted; when the gateway recovers, readiness goes UP on its own and traffic returns.
+:::pitfall[Putting the database in the liveness probe causes cascading restarts]{level=senior}
+The DB slows down for 30 seconds, liveness fails on all 20 pods, Kubernetes restarts all 20. On startup all 20 open their pools and run migration checks, piling onto the DB; they fail again, restart again. A restart doesn't fix the DB: external dependencies go into readiness only.
+:::
 
-- Boot 4.0.5 ships the `liveness`/`readiness` groups out of the box (visible in the output in section 1). Boot 3 only enables them automatically when it detects Kubernetes; elsewhere you need `management.endpoint.health.probes.enabled=true`.
+::::deep[Component names, probes by version, shutdown and health-check cost]
+- The component name is the bean name without the `HealthIndicator` suffix (`paymentGateway`).
+- Boot 4.0.5 ships the `liveness`/`readiness` groups out of the box (visible in the section 1 output). Boot 3 only enables them automatically when it detects Kubernetes; elsewhere you need `management.endpoint.health.probes.enabled=true`.
 - On graceful shutdown Boot first switches readiness to `REFUSING_TRAFFIC`, so the load balancer stops sending new requests while in-flight ones finish.
 - Health checks must be **cheap and time-boxed**: Kubernetes calls them every few seconds on every pod. An indicator that calls an external API should cache its result for a few seconds.
-
-:::pitfall[Putting the database in the liveness probe causes cascading restarts]{level=senior}
-The DB slows down for 30 seconds, liveness fails on all 20 pods at once, and Kubernetes restarts all 20. On startup all 20 open their connection pools and run migration checks, piling more load on the struggling DB; it stays slow, pods fail liveness again, and restart again. A temporary DB hiccup becomes a full outage. A restart doesn't fix the DB. External dependencies go into readiness only; liveness should fail only when the process is genuinely broken (an internal deadlock, unrecoverable memory exhaustion).
-:::
+- Liveness should fail only when the process is genuinely broken (an internal deadlock, unrecoverable memory exhaustion). A temporary DB hiccup in liveness becomes a full outage.
+::::
 
 ## 4. Metrics with Micrometer
 
-**Key idea:** Micrometer is a facade for metrics, like SLF4J for logs: code writes to a `MeterRegistry`, and the registry exports to Prometheus, Datadog or OTLP. Boot already measures HTTP, the JVM, connection pools and executors; you add business metrics.
+**Key idea:** Micrometer is SLF4J for metrics: code writes to a `MeterRegistry`, the registry exports to Prometheus, Datadog or OTLP; every tag combination is a time series.
 
 | Meter type | Measures | Example |
 | --- | --- | --- |
 | `Counter` | A count, only increases | Orders placed, payment failures |
-| `Gauge` | A current value, up and down | Queue length, connections in use |
+| `Gauge` | A current value, up and down | Queue length |
 | `Timer` | Count + total time + distribution | Time to call the payment gateway |
-| `DistributionSummary` | Distribution of a non-time value | Payload size, items in a cart |
-
-Reading a built-in metric and filtering by tag (a real run: 3 requests to `/orders/{id}` and one 404):
+| `DistributionSummary` | Distribution of a non-time value | Payload size |
 
 ```text
 GET /actuator/metrics/http.server.requests
@@ -236,9 +242,7 @@ GET /actuator/metrics/http.server.requests?tag=uri:/orders/%7Bid%7D
   COUNT=3.0
 ```
 
-The `uri` tag is the **template** (`/orders/{id}`), not the real path; requests that match no mapping are grouped under `/**`. That keeps the series count from growing with the number of ids.
-
-A business metric:
+The `uri` tag is the **template** (`/orders/{id}`); requests matching no mapping are grouped under `/**`, so the series count doesn't grow with ids.
 
 ```java
 @Service
@@ -253,7 +257,7 @@ class OrderMetrics {
 }
 ```
 
-Prometheus: add `micrometer-registry-prometheus`, expose `prometheus`, and Prometheus scrapes `/actuator/prometheus` every 15 seconds. Names become Prometheus-style (`http.server.requests` turns into `http_server_requests_seconds_count`, `_sum`, `_bucket`). To compute p99 in Prometheus, enable histograms:
+Prometheus: add `micrometer-registry-prometheus`, expose `prometheus`; enable histograms to compute p99:
 
 ```properties
 management.metrics.distribution.percentiles-histogram.http.server.requests=true
@@ -261,11 +265,22 @@ management.metrics.distribution.slo.http.server.requests=100ms,300ms,1s
 management.metrics.tags.application=${spring.application.name}
 ```
 
+| Built-in metric | Watch |
+| --- | --- |
+| `http.server.requests` | 5xx rate and p99 per `uri` |
+| `jvm.gc.pause` | Directly affects latency |
+| `hikaricp.connections.active`, `.pending`, `.max` | Sustained `pending > 0` means the pool is exhausted ([HikariCP](/en/posts/connection-pool-hikaricp)) |
+
 :::pitfall[Tags with unbounded values explode the number of time series]{level=senior}
-Every combination of tag values is its own time series in Prometheus, using memory in both the app and Prometheus. Measured with a `SimpleMeterRegistry`: 10,000 increments of `orders.placed` tagged with `userId` and the raw `path` created **10,000** series; the same number tagged with `channel` (3 values) and `outcome` (2 values) created **6**. Never put a `userId`, email, order id, raw URL or error message in a tag; those belong in logs or traces. Add a safety net with `MeterFilter.maximumAllowableTags(...)`.
+10,000 increments of `orders.placed` tagged with `userId` and the raw `path` created **10,000** series; tagged with `channel` (3 values) and `outcome` (2 values), only **6**. A `userId`, email, order id, raw URL or error message belongs in logs or traces. Safety net: `MeterFilter.maximumAllowableTags(...)`.
 :::
 
-::::deep[Code measuring cardinality and percentiles (Micrometer, JDK 21)]
+::::deep[Code measuring cardinality, percentiles and other metrics (Micrometer, JDK 21)]
+- Boot already measures HTTP, the JVM, connection pools and executors; you add business metrics. `Counter` also fits payment failures; `Gauge` connections in use; `DistributionSummary` items in a cart.
+- Data in the output above: 3 requests to `/orders/{id}` and one 404.
+- Prometheus scrapes `/actuator/prometheus` every 15 seconds. Names become Prometheus-style: `http.server.requests` turns into `http_server_requests_seconds_count`, `_sum`, `_bucket`.
+- Each series uses memory in both the app and Prometheus. The measurements below use a `SimpleMeterRegistry`.
+
 ```java
 MeterRegistry bad = new SimpleMeterRegistry();
 for (int i = 0; i < 10_000; i++) {
@@ -298,24 +313,21 @@ payment.call mean=38ms max=900ms
 ```
 
 Percentiles computed in the app (`publishPercentiles`) can't be aggregated across instances; with several pods, use `percentiles-histogram` and let Prometheus run `histogram_quantile` over the summed buckets.
-::::
 
-Built-in Boot metrics worth watching:
+Meaning of the three metrics in the table above: `http.server.requests` counts requests and time by `uri`/`status`/`outcome`; `jvm.gc.pause` is time stopped for GC; `hikaricp.connections.*` is the DB connection pool. Other metrics:
 
 | Metric | Meaning | Note |
 | --- | --- | --- |
-| `http.server.requests` | Request count and time by `uri`/`status`/`outcome` | 5xx rate and p99 per `uri` |
 | `jvm.memory.used` / `jvm.memory.max` | Heap and non-heap per area | Watch `jvm.memory.usage.after.gc` to spot leaks |
-| `jvm.gc.pause` | Time stopped for GC | Directly affects latency |
 | `jvm.threads.live`, `jvm.threads.states` | Thread count, by state | Ever-growing means a thread leak |
 | `process.cpu.usage` | CPU of **this JVM** | `system.cpu.usage` is CPU of **the whole machine** |
-| `hikaricp.connections.active`, `.pending`, `.max` | The DB connection pool | Sustained `pending > 0` means the pool is exhausted ([HikariCP](/en/posts/connection-pool-hikaricp)) |
 | `executor.active`, `executor.queued` | Thread pools managed by Spring | An ever-growing queue means overload |
 | `tomcat.threads.busy` | Busy Tomcat threads | Only present with `server.tomcat.mbeanregistry.enabled=true` |
+::::
 
 ## 5. Runtime operations: loggers, dumps, info
 
-**Key idea:** Actuator lets you change log levels, take a thread dump, read the condition report and see the running version without a restart. That's exactly why these endpoints need authentication.
+**Key idea:** change log levels, take a thread dump, see the running version without a restart; that's why these endpoints need authentication.
 
 ```text
 GET  /actuator/loggers/lab                      -> {"effectiveLevel":"INFO"}
@@ -323,14 +335,21 @@ POST /actuator/loggers/lab {"configuredLevel":"DEBUG"}  -> 204
 GET  /actuator/loggers/lab                      -> {"configuredLevel":"DEBUG","effectiveLevel":"DEBUG"}
 ```
 
-- A level change applies to **one** instance and is lost on restart. Remember to reset it (`{"configuredLevel":null}`); DEBUG left on fills disks and inflates `logback.events`. What each level should record and where logs end up is covered in [centralized logging with ELK and structured logs](/en/posts/logging-tap-trung-elk-va-structured-log).
-- Use `threaddump` when the app hangs or CPU is high: look for `BLOCKED` threads waiting on the same lock, or a pool `WAITING` for DB connections.
-- `info`: enable `build-info` from the Maven/Gradle plugin and `git-commit-id` to know exactly which build is running; `management.info.env.enabled=true` to include `info.*` from configuration (off by default since Boot 2.6).
-- `conditions` returns the condition report over HTTP, like `--debug` in the [auto-configuration](/en/posts/spring-boot-auto-configuration-va-vong-doi) post.
+| Endpoint | Use when |
+| --- | --- |
+| `loggers` | Changes the level on **one** instance, lost on restart; reset with `{"configuredLevel":null}` |
+| `threaddump` | App hangs, CPU high: look for `BLOCKED` threads on one lock, a pool `WAITING` for DB connections |
+| `info` | Knowing exactly which build is running (`build-info`, `git-commit-id`) |
+| `conditions` | The condition report over HTTP, like `--debug` in the [auto-configuration](/en/posts/spring-boot-auto-configuration-va-vong-doi) post |
+
+::::deep[Log levels and info details]
+- DEBUG left on fills disks and inflates `logback.events`. What each level should record and where logs end up is covered in [centralized logging with ELK and structured logs](/en/posts/logging-tap-trung-elk-va-structured-log).
+- `build-info` comes from the Maven/Gradle plugin. `management.info.env.enabled=true` includes `info.*` from configuration (off by default since Boot 2.6).
+::::
 
 ## 6. What to alert on
 
-**Key idea:** alert on symptoms users feel (error rate, tail latency), and use resource metrics (CPU, heap, pool) for diagnosis. Averages hide the tail.
+**Key idea:** alert on symptoms users feel (error rate, tail latency); resource metrics are for diagnosis.
 
 | Signal | Example alert threshold |
 | --- | --- |
@@ -340,13 +359,20 @@ GET  /actuator/loggers/lab                      -> {"configuredLevel":"DEBUG","e
 | DB pool | `hikaricp.connections.pending > 0` for 5 minutes straight |
 | GC | `jvm.gc.pause` p99 > 500 ms |
 
-A way to remember: **RED** for services (Rate, Errors, Duration), **USE** for resources (Utilization, Saturation, Errors). From section 4: 2% of requests at 900 ms push p99 to 905 ms while the mean is only 38 ms; an alert on the mean would never fire.
+A way to remember: **RED** for services (Rate, Errors, Duration), **USE** for resources (Utilization, Saturation, Errors).
 
 :::tradeoff[Measure in the app with Micrometer, or at the edge (gateway, service mesh)]{level=senior}
-- **Micrometer in the app**: knows the semantics (business tags, a "rejected orders" metric) and sees non-HTTP work (Kafka consumers, jobs). But every service must configure it correctly, and a dead app reports nothing.
-- **At the edge** (Nginx, Envoy, a gateway): uniform across languages, and measures the latency users actually see even when the app hangs. But it knows nothing about the inside.
-- In practice use both: the edge for SLOs and main alerts, Micrometer for diagnosis and business metrics.
+| | Micrometer in the app | At the edge (Nginx, Envoy, a gateway) |
+| --- | --- | --- |
+| Strength | Knows the semantics ("rejected orders"), sees Kafka consumers, jobs | Uniform across languages, measures what users see even when the app hangs |
+| Weakness | Every service configures it; a dead app reports nothing | Knows nothing about the inside |
+
+In practice use both: the edge for SLOs and main alerts, Micrometer for diagnosis and business metrics.
 :::
+
+::::deep[Why not alert on the mean]
+From section 4: 2% of requests at 900 ms push p99 to 905 ms while the mean is only 38 ms; an alert on the mean would never fire. CPU, heap and pool are resource metrics for diagnosis.
+::::
 
 ## Exercises
 
@@ -430,13 +456,15 @@ DistributionSummary.builder("payment.amount")
 The `userId` and the full error message go into a log line with a `traceId`, for lookups when needed.
 ::::
 
+
 ## Remember
 
-- State what Boot exposes over HTTP by default and why not to use `include=*`.
-- Tell liveness from readiness, and know which dependency goes into which group.
-- Pick the right meter type (counter, gauge, timer, summary) for a measurement.
-- Explain tag cardinality and why `userId` must not be a tag.
-- Know why alerts use p99 and error rate rather than the mean.
+- [ ] Boot exposes only `health` by default; never use `include=*`.
+- [ ] Actuator on an internal management port, authentication for everything but `health`, `info`.
+- [ ] Liveness holds only internal state; DB and payment gateway go into readiness.
+- [ ] Pick the right meter: counter, gauge, timer, summary.
+- [ ] Never tag `userId` or raw URLs: every value is a series.
+- [ ] Alert on p99 and error rate, not the mean.
 
 ## Useful phrases for interviews
 

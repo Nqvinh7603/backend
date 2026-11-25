@@ -1,6 +1,6 @@
 ---
 title: "Reverse proxying with Nginx: path-based routing and X-Forwarded headers"
-description: "Build an Nginx reverse proxy that routes /, /api and /blog to three services with Docker Compose and test every request: how location picks a block, the trailing-slash rule of proxy_pass, X-Forwarded headers and when to trust them, plus production settings such as timeouts, keepalive, buffering and retries."
+description: "Build an Nginx reverse proxy that routes /, /api and /blog to three services with Docker Compose and test every request: how location picks a block, the trailing-slash rule of proxy_pass, X-Forwarded headers and when to trust them, and production settings such as timeouts, keepalive, buffering and retries."
 date: 2026-11-18
 area: devops-tooling
 level: mid
@@ -9,20 +9,19 @@ series: backend-advanced
 tags: [nginx, reverse-proxy, proxy-pass, x-forwarded-for, path-routing]
 ---
 
-A frontend, an API and a blog usually live behind one domain; give each its own port or subdomain and you deal with CORS, a TLS certificate per endpoint, and every service doing its own rate limiting, logging and gzip. This post builds an Nginx **reverse proxy** (1.29.8, in Docker Compose) that routes by path to three services, and runs every request to show the real results. Afterwards you'll avoid the four usual mistakes: a `location` that matches too much, a slash in `proxy_pass` that rewrites the path, spoofed `X-Forwarded-*` headers, and defaults that don't suit production.
+Put a frontend, an API and a blog behind one domain and you skip CORS and per-endpoint TLS; rate limiting, logging and gzip live in one place. This post builds an Nginx **reverse proxy** (1.29.8, Docker Compose) that routes by path to three services, runs every request, and shows the four usual mistakes.
 
-Worth reading first: [Advanced REST API design](/en/posts/thiet-ke-rest-api-nang-cao) (the section on URL conventions behind an API gateway).
+Worth reading first: [Advanced REST API design](/en/posts/thiet-ke-rest-api-nang-cao) (URL conventions behind an API gateway).
 
 :::summary
-- A reverse proxy sits on the server side: clients see one address, the proxy reads the path and forwards to the right service.
-- Picking a `location`: an exact `=` match stops; the longest prefix is remembered, but a regex (checked in file order) beats it unless the prefix has `^~`.
-- `proxy_pass` without a URI sends the path unchanged; with a URI (even `/`) the part matching the location is replaced. Location and URI must both have, or both lack, the trailing slash.
+- A reverse proxy sits on the server side: clients see one address, the proxy routes by path.
+- `location`: an exact `=` match stops; the longest prefix is remembered, but a regex beats it unless the prefix has `^~`.
+- `proxy_pass` without a URI: path unchanged; with a URI (even `/`): the part matching the location is replaced.
 - A `proxy_set_header` in a child location drops every header set at `server` level.
-- Trap #1: taking the first `X-Forwarded-For` entry as the client IP lets clients pick their own IP. Read from the right, skipping your own proxies.
-- Production: keepalive needs all three lines, turn buffering off for SSE, don't retry POST, Nginx resolves upstream DNS once at start.
-- Trade-off: strip the prefix at the proxy (service runs at `/`) or keep it (links and redirects come out right).
+- Trap #1: taking the first `X-Forwarded-For` entry as the client IP; read from the right instead.
+- Production: keepalive needs all three lines, buffering off for SSE, don't retry POST, mind upstream DNS.
 
-**Picture it:** a reverse proxy is a building's front desk: visitors know one door, the receptionist reads the department (the path) and sends them to the right floor, and only trusts "where this visitor came from" notes written by the building's own staff.
+**Picture it:** a building's front desk: visitors know one door, the receptionist reads the department (the path) and sends them to the right floor, and only trusts "where this visitor came from" notes written by the desk itself.
 :::
 
 ::::sheet
@@ -92,14 +91,19 @@ Nginx defaults suit static sites, not always APIs.
 
 ## 1. Reverse proxy vs forward proxy, load balancer and API gateway
 
-**Key idea:** a reverse proxy sits on the server side and takes requests on behalf of the services inside. Load balancers and API gateways are reverse proxies specialised in one more job: spreading load, or API-aware logic.
+**Key idea:** a reverse proxy takes requests on behalf of the services inside; load balancers and API gateways are reverse proxies with one more job.
 
-- A **forward proxy** sits on the client side (a corporate proxy, a VPN); the destination sees the proxy's IP.
-- A **reverse proxy** sits on the server side; clients don't know how many services are behind it.
-- A **load balancer**: a reverse proxy spreading load across copies of **the same** service. It can work at layer 4 (TCP, doesn't read HTTP) or layer 7 (reads HTTP).
-- An **API gateway**: a layer-7 reverse proxy plus API-aware logic: token validation, per-client rate limits, quotas, request transformation, response aggregation, API docs. Think Kong, APISIX, Spring Cloud Gateway, AWS API Gateway.
+| Kind | Sits on | Does |
+| --- | --- | --- |
+| **Forward proxy** | Client (corporate proxy, VPN) | The destination sees the proxy's IP |
+| **Reverse proxy** | Server | Hides the services behind it |
+| **Load balancer** | Server, layer 4 (TCP) or 7 (HTTP) | Spreads load across copies of **the same** service |
+| **API gateway** | Server, layer 7 | Adds token validation, per-client rate limits, quotas, response aggregation |
 
 Nginx can play all three server-side roles; here it routes by path.
+
+::::deep[Nginx or a full API gateway]
+API gateways: think Kong, APISIX, Spring Cloud Gateway, AWS API Gateway; they also do request transformation and API docs.
 
 :::tradeoff[Nginx as a reverse proxy vs a full API gateway]{level=mid}
 - **Nginx (or Caddy, HAProxy)**: light, fast, readable static config. Enough for TLS, path/host routing, compression, static caching and per-IP rate limits. Missing: JWT validation, per-API-key quotas, dynamic config over an API (open source needs a reload), dashboards.
@@ -109,12 +113,11 @@ Nginx can play all three server-side roles; here it routes by path.
 
 - Checking a JWT correctly (pinning the algorithm, `exp`, `iss`, `aud`), whether at the gateway or in the service: [Authentication: session cookies and JWT](/en/posts/xac-thuc-session-cookie-va-jwt).
 - Nginx's per-IP `limit_req` is only one layer of defence against application-layer DDoS; combining it with per-user or per-API-key limits: [Web attacks and the OWASP Top 10](/en/posts/tan-cong-web-va-owasp-top-10).
+::::
 
 ## 2. What we're building
 
-**Key idea:** one Nginx in front of three services: `/api/` goes to the backend, `/blog/` and `/content/` to the blog, everything else to the frontend.
-
-The layout:
+**Key idea:** one Nginx in front of three services: `/api/` to the backend, `/blog/` and `/content/` to the blog, everything else to the frontend.
 
 ```mermaid
 flowchart LR
@@ -131,11 +134,11 @@ flowchart LR
 | `/blog/posts/1` | blog | **prefix stripped**: `/posts/1` |
 | `/content/hot` | blog | unchanged, `/content/hot` |
 
-The blog gets two treatments on purpose (prefix kept, prefix stripped) so you can see how `proxy_pass` handles paths.
+The blog gets both treatments on purpose (prefix kept, prefix stripped) to show how `proxy_pass` handles paths.
 
 ## 3. The Docker Compose lab
 
-**Key idea:** the three services behind the proxy are fake Nginx containers that return JSON with the path and headers they received. One look at the response tells you what the proxy did.
+**Key idea:** the three services behind the proxy are fake Nginx containers that return JSON with the path and headers they received.
 
 `gateway.conf` (the main proxy):
 
@@ -254,20 +257,31 @@ What actually came back (trimmed):
 | `/content/hot` | blog | `/content/hot` | |
 | `/healthz` | (proxy) | `ok` | answered by the proxy |
 
-The headers the backend saw for `/api/orders/145`: `host: localhost`, `xff: 6.6.6.6, 172.22.0.1`, `real_ip: 172.22.0.1`, `proto: http`. The `xff` line shows the proxy **appends** the address it sees to whatever the client sent; it doesn't replace it (section 6).
+Headers the backend saw for `/api/orders/145`: `host: localhost`, `xff: 6.6.6.6, 172.22.0.1`, `real_ip: 172.22.0.1`, `proto: http`. The proxy **appends** the address it sees to `xff`; it doesn't replace it (section 6).
 
 ## 4. Which `location` wins
 
-**Key idea:** the longest matching prefix wins, and file order doesn't matter. But an exact `=` match stops at once, and a regex (checked in file order) beats the prefix unless the prefix has `^~`.
+**Key idea:** the longest prefix wins and file order doesn't matter; but `=` stops at once, and a regex beats the prefix unless the prefix has `^~`.
 
 Nginx first normalises the URI (decodes `%XX`, resolves `.` and `..`, merges `//` into `/`), then picks:
 
-1. Check every **prefix location** and remember the one with the **longest matching prefix**.
-2. If a `location = /path` matches **exactly**, stop.
-3. If the longest prefix has `^~`, stop and skip regexes.
-4. Check **regex** locations (`~` case-sensitive, `~*` case-insensitive) **in file order**; the first match wins.
-5. If no regex matches, use the prefix remembered in step 1.
+| Step | Checks | Result |
+| --- | --- | --- |
+| 1 | Every **prefix location** | Remember the **longest** match |
+| 2 | `location = /path` matches **exactly** | Stop |
+| 3 | The longest prefix has `^~` | Stop, skip regexes |
+| 4 | **Regex** locations (`~` case-sensitive, `~*` case-insensitive) **in file order** | First match wins |
+| 5 | No regex matches | Use the prefix from step 1 |
 
+:::pitfall[`location /api` without a trailing slash also matches `/apiv2` and `/api-docs`]{level=mid}
+Prefixes compare characters, not path segments: it also matches `/api-internal`. Write `location /api/`; if you also need bare `/api`, add `location = /api { return 301 /api/; }`.
+:::
+
+:::pitfall[A regex location can steal requests from a longer prefix location]{level=mid}
+Add `location ~* \.(png|jpg|css)$ { root /var/www; }` and `/api/users/7/avatar.png` is served from disk, never reaching the backend. Fix it with `location ^~ /api/` or nest the regex inside the location that needs it.
+:::
+
+::::deep[Sample declarations and the two location traps in detail]
 | Declaration | Meaning |
 | --- | --- |
 | `location = /healthz` | exactly `/healthz` |
@@ -276,23 +290,13 @@ Nginx first normalises the URI (decodes `%XX`, resolves `.` and `..`, merges `//
 | `location /api/` | ordinary prefix |
 | `location /` | catch-all |
 
-:::pitfall[`location /api` without a trailing slash also matches `/apiv2` and `/api-docs`]{level=mid}
-Prefix locations compare characters, not path segments: `location /api` also matches `/apiv2`, `/api-internal` and `/apixyz`.
-
-To catch only paths under `/api/`, write `location /api/` (that's why `/apiv2` falls through to the frontend in the lab). If you also need the bare `/api`, add `location = /api { return 301 /api/; }` or proxy it separately.
-:::
-
-:::pitfall[A regex location can steal requests from a longer prefix location]{level=mid}
-Regexes are checked after the longest prefix is found, and a matching regex wins. With `location /api/ { proxy_pass http://backend; }` and, further down, `location ~* \.(png|jpg|css)$ { root /var/www; }`, the request `/api/users/7/avatar.png` is served from disk and never reaches the backend.
-
-Fix it with `location ^~ /api/` so regexes can't override that prefix, or nest the regex inside the location that needs it.
-:::
+- `location /api` also matches `/apixyz`. In the lab, `/apiv2` falls through to the frontend because we wrote `location /api/`. Instead of a redirect you can proxy bare `/api` separately.
+- Regexes are checked after the longest prefix is found, and a matching regex wins; the full example: `location /api/ { proxy_pass http://backend; }`.
+::::
 
 ## 5. `proxy_pass` with or without a URI
 
-**Key idea:** a `proxy_pass` without a URI (just `http://host:port`) sends the path exactly as the client sent it. With a URI (even just `/`), the part of the path that matched the location is replaced by that URI.
-
-This is the most common mistake. Real results from a test server:
+**Key idea:** without a URI (just `http://host:port`) the path goes as the client sent it; with a URI (even `/`) the part that matched the location is replaced by that URI.
 
 | location | proxy_pass | Request | Backend got |
 | --- | --- | --- | --- |
@@ -303,17 +307,17 @@ This is the most common mistake. Real results from a test server:
 | `/api` | `http://be:8080/` | `/apiv2` | `/v2` |
 | `~ ^/img/(.*)$` | `http://fe:8000/static/$1` | `/img/a.png` | `/static/a.png` |
 
-The two `/api` rows are the classic bug: `/api` is replaced by `/`, so the remaining `/orders` becomes `//orders`, and `/apiv2` becomes `/v2` (a different API altogether).
+The two `/api` rows are the classic bug: `/api` is replaced by `/`, so the remaining `/orders` becomes `//orders`, and `/apiv2` becomes `/v2`.
 
 :::pitfall[The location and the `proxy_pass` URI must both have, or both lack, the trailing slash]{level=mid}
-`location /api { proxy_pass http://be:8080/; }` turns `/api/orders` into `//orders` and `/apiv2` into `/v2`.
+`location /api { proxy_pass http://be:8080/; }` is the broken example.
 
-- To strip the prefix, give both a slash: `location /api/ { proxy_pass http://be:8080/; }`.
-- To keep the path, drop the URI entirely: `proxy_pass http://be:8080;`.
-- In a regex location Nginx can't tell what to replace, so use `proxy_pass` without a URI or build it with variables, such as `http://fe:8000/static/$1`.
+- To strip the prefix, both get a slash: `location /api/ { proxy_pass http://be:8080/; }`.
+- To keep the path, drop the URI: `proxy_pass http://be:8080;`.
+- Regex location: use `proxy_pass` without a URI, or build it with variables such as `http://fe:8000/static/$1`.
 :::
 
-The request `/blog` (no trailing slash) gets a `301` to `/blog/`, and the `Location` **loses port 8088**. The fix is in the block below.
+`/blog` (no trailing slash) gets a `301` to `/blog/`, and the `Location` **loses port 8088**; fix it with `absolute_redirect off;`.
 
 ::::deep[Automatic redirects: why `/blog` gets a 301 without the port, `absolute_redirect` and `proxy_redirect`]
 The exact result: `301 Location: http://localhost/blog/`. Nginx does this on its own: when a prefix location ends in `/` and is handled by `proxy_pass`, a request equal to that string minus the slash is redirected to the version with the slash. The port goes missing because Nginx builds absolute URLs from the server name and the port it `listen`s on (80), and knows nothing about the port mapping outside.
@@ -333,32 +337,36 @@ It only works when the URL in `Location` starts exactly with the `proxy_pass` va
 
 ## 6. X-Forwarded headers and whom to trust
 
-**Key idea:** through a proxy, the backend loses three facts: the client IP, the domain the client called (Host), and HTTP vs HTTPS. Nginx carries them in headers, but clients can send headers themselves, so only trust the parts your own proxies added.
+**Key idea:** through a proxy the backend loses the client IP, Host and scheme; Nginx carries them in headers, but only trust the parts your own proxies added.
 
 | Header | Value Nginx sets | Used for |
 | --- | --- | --- |
 | `Host` | `$host` | the original domain (virtual hosts, building URLs) |
-| `X-Real-IP` | `$remote_addr` | the IP that connected directly to the proxy |
-| `X-Forwarded-For` | `$proxy_add_x_forwarded_for` | IPs along each hop (each proxy on the way): previous value + `, ` + `$remote_addr` |
+| `X-Real-IP` | `$remote_addr` | the IP connected directly to the proxy |
+| `X-Forwarded-For` | `$proxy_add_x_forwarded_for` | IPs along each hop: previous value + `, ` + `$remote_addr` |
 | `X-Forwarded-Proto` | `$scheme` | `https` when TLS ends at the proxy |
-| `X-Request-Id` | `$request_id` | a random id that links proxy logs to backend logs |
-
-- If you set nothing, Nginx sends `Host: $proxy_host` (the name in `proxy_pass`) and no `X-Forwarded-*`; tested: the backend got `host: be:8080` and an empty `xff`.
-- The newer standard is `Forwarded` (RFC 7239: `Forwarded: for=203.0.113.7;proto=https;host=shop.vn`), but `X-Forwarded-*` is far more common.
+| `X-Request-Id` | `$request_id` | links proxy logs to backend logs |
 
 :::pitfall[A `proxy_set_header` in a child location drops every header set at server level]{level=mid}
-`proxy_set_header` is inherited from the parent level only when the current level has **no** `proxy_set_header` of its own. If `server` sets `Host`, `X-Forwarded-For` and `X-Forwarded-Proto`, and `location /ws/` adds only `Upgrade`, that location loses all the server-level headers: the backend is back to `Host: be:8080` and no client IP.
-
-Avoid it by putting the common headers in a file you `include` in every location that adds its own, or by repeating them in full.
+Inheritance only happens when the current level has **no** `proxy_set_header`: `location /ws/` adds `Upgrade` and the backend gets `Host: be:8080` and no client IP. Put the common headers in a file and `include` it again.
 :::
 
 ### How far to trust `X-Forwarded-For`
 
-The lab sent `X-Forwarded-For: 6.6.6.6` and the backend got `6.6.6.6, 172.22.0.1`. If the backend takes the **first entry** as the client IP (very common code), anyone can fake their IP: dodge rate limits, fake their location, pollute the logs.
+:::pitfall[Taking the first `X-Forwarded-For` entry as the client IP lets clients pick their own IP]{level=senior}
+The lab sent `X-Forwarded-For: 6.6.6.6` and the backend got `6.6.6.6, 172.22.0.1`: anyone can fake the first entry (dodge rate limits, pollute logs). Trust the **first entry from the right** that isn't one of your proxies.
 
-The right way: walk **from right to left**, skip the IPs that belong to your own proxies, and the first IP that isn't yours is the client. Nginx's `realip` module does exactly this.
+- Nginx: `set_real_ip_from` with `real_ip_recursive on`.
+- Spring Boot: `server.forward-headers-strategy=native`, with `server.tomcat.remoteip.internal-proxies` set to your load balancer's range.
+- Outermost layer: overwrite with `proxy_set_header X-Forwarded-For $remote_addr;`.
+:::
 
-::::deep[The realip module, tested: config and results]
+::::deep[Default headers, the realip module and the Spring Boot side]
+- If you set nothing, Nginx sends `Host: $proxy_host` (the name in `proxy_pass`) and no `X-Forwarded-*`; tested: the backend got `host: be:8080` and an empty `xff`.
+- The newer standard is `Forwarded` (RFC 7239: `Forwarded: for=203.0.113.7;proto=https;host=shop.vn`), but `X-Forwarded-*` is far more common.
+- The inheritance trap: `server` sets `Host`, `X-Forwarded-For`, `X-Forwarded-Proto`, then a child location with its own `proxy_set_header` loses them all. Besides `include`, you can repeat them in full.
+- A fake IP also fakes location. A client can send any `X-Forwarded-For` and proxies only append to the end, so the first entry is whatever the client put there (very common code reads it anyway). The right way: walk **from right to left**; the first IP that isn't your proxy is the client. Nginx's `realip` module does exactly this.
+
 ```nginx
 set_real_ip_from  172.16.0.0/12;   # only trust proxies in this range
 real_ip_header    X-Forwarded-For;
@@ -369,19 +377,8 @@ real_ip_recursive on;              # skip every trusted IP from the right
 | --- | --- | --- |
 | 127.0.0.1 (untrusted) | `6.6.6.6` | `127.0.0.1` (header ignored) |
 | 172.22.0.2 (trusted) | `1.2.3.4, 6.6.6.6` | `6.6.6.6` (`1.2.3.4` ignored, it's left of the first untrusted IP) |
-::::
 
-:::pitfall[Taking the first `X-Forwarded-For` entry as the client IP lets clients pick their own IP]{level=senior}
-A client can send any `X-Forwarded-For` it likes and proxies only append to the end, so the first entry is whatever the client put there. The trustworthy client IP is the **first entry from the right** that isn't one of your proxies.
-
-- Nginx: `set_real_ip_from` with `real_ip_recursive on`.
-- Spring Boot: `server.forward-headers-strategy=native` (Tomcat's `RemoteIpValve`, which by default trusts only private ranges), with `server.tomcat.remoteip.internal-proxies` set to your load balancer's range.
-- At the outermost layer (the proxy facing the Internet), overwrite the header outright: `proxy_set_header X-Forwarded-For $remote_addr;`.
-:::
-
-### On the Spring Boot side
-
-The backend has to read these headers for `request.getRemoteAddr()`, `request.getScheme()`, `ServletUriComponentsBuilder` and redirects to come out right:
+**On the Spring Boot side.** The backend has to read these headers for `request.getRemoteAddr()`, `request.getScheme()`, `ServletUriComponentsBuilder` and redirects to come out right:
 
 ```properties
 # Tomcat RemoteIpValve reads X-Forwarded-For / -Proto / -Host / -Port
@@ -390,27 +387,35 @@ server.forward-headers-strategy=native
 server.tomcat.remoteip.internal-proxies=10\\.0\\.\\d{1,3}\\.\\d{1,3}
 ```
 
-- The value `framework` uses Spring's `ForwardedHeaderFilter` instead of Tomcat's valve, which suits servers other than Tomcat.
+- `native` uses Tomcat's `RemoteIpValve`, which by default trusts only private ranges. The value `framework` uses Spring's `ForwardedHeaderFilter` instead, which suits servers other than Tomcat.
 - With nothing configured (the default is `none` unless Spring Boot detects a cloud platform), an app behind TLS termination (TLS decrypted at the proxy) generates `http://` links and wrong OAuth2 redirect URIs, and `Secure` cookies aren't set.
+::::
 
 ## 7. Production settings
 
-**Key idea:** Nginx's defaults suit static websites, not necessarily APIs. Six things to revisit: timeouts, keepalive, buffering, retries, body size and upstream DNS. Logs should carry `$request_id` and `$upstream_response_time` (details in the WebSocket block below).
+**Key idea:** Nginx's defaults suit static websites more than APIs.
 
 | Setting | Default | Problem | What to do |
 | --- | --- | --- | --- |
-| Timeouts | connect, read and send all 60s | read is measured **between two reads**, not over the whole response: a backend trickling one byte every 50 seconds keeps the connection forever | connect 1–2s, read per the API's SLA, slow endpoints in their own location |
-| Upstream keepalive | none | a new TCP connection per request: tens of thousands of `TIME_WAIT` sockets, ports run out | `keepalive N;` + `proxy_http_version 1.1;` + `proxy_set_header Connection "";` |
-| Buffering | `proxy_buffering on` | **breaks** Server-Sent Events and streaming: the client gets big chunks | `proxy_buffering off;` or the backend sends `X-Accel-Buffering: no` |
-| Retries | `proxy_next_upstream error timeout;` | since 1.9.13, no retry of `POST`, `PATCH`, `LOCK` once sent, unless you add `non_idempotent` | keep the default, cap tries and time |
-| Body | `client_max_body_size 1m` | a 3 MB upload gets `413` from Nginx, backend logs are empty | set it per location |
-| Upstream DNS | resolved **once, when the config is read** | 502 after a container is recreated with a new IP | see the details block below |
+| Timeouts | connect, read and send all 60s | read is measured **between two reads**: trickling one byte every 50 seconds keeps the connection forever | connect 1–2s, read per SLA |
+| Upstream keepalive | none | a new TCP connection per request: ports run out on `TIME_WAIT` | `keepalive N;` + `proxy_http_version 1.1;` + `proxy_set_header Connection "";` |
+| Buffering | `proxy_buffering on` | **breaks** SSE and streaming | `proxy_buffering off;` or `X-Accel-Buffering: no` |
+| Retries | `proxy_next_upstream error timeout;` | since 1.9.13, no retry of `POST`, `PATCH`, `LOCK` unless `non_idempotent` | keep the default, cap tries |
+| Body | `client_max_body_size 1m` | a 3 MB upload gets `413`, backend logs empty | set it per location |
+| Upstream DNS | resolved **once, when the config is read** | 502 when a container gets a new IP | see the block below |
 
-::::deep[Each default in detail: timeouts, keepalive, buffering, upstream DNS]
-- **Timeouts**: the three are `proxy_connect_timeout`, `proxy_read_timeout` and `proxy_send_timeout`. Keep connect short because inside a data centre a connection takes a few milliseconds. Intentionally slow endpoints (exports, reports) are better moved to [async jobs and Idempotency-Key](/en/posts/rest-api-async-job-va-idempotency-key).
-- **Keepalive**: the `TIME_WAIT` pile-up shows at a few thousand requests per second. Before 1.29.7 Nginx spoke HTTP/1.0 to upstreams by default (connection closed after each request); since 1.29.7 the default is 1.1, but writing it out still helps whoever reads the config and whatever machine runs an older build. Why `TIME_WAIT` sits on the side that closes first and only exhausts ports on the calling side is in [Networking for backend engineers](/en/posts/mang-may-tinh-cho-backend-tcp-dns-tls).
-- **Buffering**: Nginx reads the backend's response quickly into buffers (spilling to temp files if needed) and feeds it to the client at the client's pace, freeing the backend early. Great for normal APIs; turn it off only on streaming locations.
-- **Body**: the upload gets `413 Request Entity Too Large`; give uploads a dedicated location with a larger limit. `client_max_body_size` (default `1m`) must be at least Spring's `spring.servlet.multipart.max-file-size`/`max-request-size`, or Nginx answers `413` before the request reaches Spring.
+:::pitfall[Enabling `proxy_next_upstream ... non_idempotent` can create an order twice]{level=senior}
+The backend wrote `POST /orders`, then timed out: a retry creates the order again. Only enable it when every write endpoint is idempotent ([Idempotency part 1](/en/posts/idempotency-trong-he-thong-phan-tan)); cap `proxy_next_upstream_tries` and `proxy_next_upstream_timeout`.
+:::
+
+Stripping the prefix at the proxy is convenient for the service, but the links and redirects it generates lack the prefix; I keep the prefix.
+
+::::deep[Defaults in detail, upstream DNS, WebSocket, logs and the prefix trade-off]
+- **Timeouts**: the three are `proxy_connect_timeout`, `proxy_read_timeout` and `proxy_send_timeout`; read isn't measured over the whole response. Keep connect short because inside a data centre a connection takes a few milliseconds; slow endpoints get their own location. Intentionally slow endpoints (exports, reports) are better moved to [async jobs and Idempotency-Key](/en/posts/rest-api-async-job-va-idempotency-key).
+- **Keepalive**: tens of thousands of `TIME_WAIT` sockets, a pile-up that shows at a few thousand requests per second. Before 1.29.7 Nginx spoke HTTP/1.0 to upstreams by default (connection closed after each request); since 1.29.7 the default is 1.1, but writing it out still helps whoever reads the config and whatever machine runs an older build. Why `TIME_WAIT` sits on the side that closes first and only exhausts ports on the calling side is in [Networking for backend engineers](/en/posts/mang-may-tinh-cho-backend-tcp-dns-tls).
+- **Buffering**: Nginx reads the backend's response quickly into buffers (spilling to temp files if needed) and feeds it to the client at the client's pace, freeing the backend early. Great for normal APIs; turn it off only on streaming locations (the client gets big chunks). `X-Accel-Buffering: no` is sent by the backend.
+- **Retries**: cap the retry time as well.
+- **Body**: the upload gets `413 Request Entity Too Large` from Nginx; give uploads a dedicated location with a larger limit. `client_max_body_size` (default `1m`) must be at least Spring's `spring.servlet.multipart.max-file-size`/`max-request-size`, or Nginx answers `413` before the request reaches Spring.
 - **DNS**: open-source Nginx resolves host names in `proxy_pass`/`upstream` when it reads the config, and won't start if a name doesn't resolve (`host not found in upstream`).
 
 :::pitfall[Nginx keeps a backend's old IP after the container or pod is recreated]{level=senior}
@@ -420,15 +425,9 @@ The name in `upstream { server be:8080; }` is resolved at start or reload. When 
 - Declare `resolver 127.0.0.11 valid=10s;` (Docker's DNS) and put the host in a variable (`set $be http://be:8080; proxy_pass $be;`) so Nginx re-resolves per TTL.
 - Use the `resolve` parameter on `server` inside `upstream` (open source since 1.27.3; needs a `zone` in the `upstream` and a `resolver`; I ran `upstream dyn { zone dyn 64k; server be:8080 resolve; }` on 1.29.8).
 :::
-::::
 
-:::pitfall[Enabling `proxy_next_upstream ... non_idempotent` can create an order twice]{level=senior}
-When a backend has received `POST /orders`, written to the database, and then times out while sending the response, Nginx can't know the request was processed. Allow retries of non-idempotent requests and it resends to another backend, and the order is created a second time.
+**Retrying non_idempotent.** Nginx can't know the request was processed. Idempotent means an `Idempotency-Key` or a unique constraint. `proxy_next_upstream_timeout` defaults to 0, meaning unlimited; cap it so retries don't multiply the load when the whole cluster is already struggling.
 
-Only enable it when every write endpoint is idempotent through an `Idempotency-Key` or a unique constraint (see [Idempotency part 1](/en/posts/idempotency-trong-he-thong-phan-tan)). Also cap `proxy_next_upstream_tries` and `proxy_next_upstream_timeout` (the default 0 means unlimited) so retries don't multiply the load when the whole cluster is already struggling.
-:::
-
-::::deep[WebSocket, the shared-header include trap, and logs for observability]
 WebSocket needs the upgrade headers forwarded and a read timeout longer than the ping interval:
 
 ```nginx
@@ -447,13 +446,14 @@ location /ws/ {
 You can't `include` the common header file here if it contains `Connection ""`: both `Connection` lines would be sent. I also tried including a file with `proxy_http_version` into a location that sets `proxy_http_version` itself: Nginx refused to start with `"proxy_http_version" directive is duplicate`. Headers don't get a duplicate error like that, which is all the more reason to watch them.
 
 **Observability.** Log JSON with `$request_id`, `$upstream_addr`, `$upstream_status`, `$request_time` (total time) and `$upstream_response_time` (backend time). The gap between the last two tells you whether the slowness is on the network to the client or in the backend. Pass `X-Request-Id` (or better, `traceparent`) to the backend to link it with application logs; see [Distributed tracing with OpenTelemetry](/en/posts/distributed-tracing-opentelemetry).
-::::
 
 :::tradeoff[Strip the prefix at the proxy, or let the backend know its own prefix]{level=mid}
 - **Strip at the proxy** (`location /blog/ { proxy_pass http://blog:9000/; }`): the service runs at `/` just like in local development, and the public prefix can change without touching the service. Downside: absolute links and redirects the service generates (`/posts/1`, `/login`) lack the prefix, and clients wander off to the frontend. You patch that with `proxy_redirect`, `sub_filter` (fragile), or by sending `X-Forwarded-Prefix` and making the service read it (Spring's `ForwardedHeaderFilter` supports it).
 - **Keep the prefix** (`location /api/ { proxy_pass http://backend; }`, with Spring's `server.servlet.context-path=/api` or controllers mapped to `/api/...`): the service generates correct links and the proxy config stays simple. Downside: the prefix is baked into the service.
 - For APIs I keep the prefix (the path is part of the API contract). For web apps with HTML and redirects I also keep it, or give the app its own subdomain instead of a path.
 :::
+::::
+
 
 ## Exercises
 
@@ -543,11 +543,12 @@ I ran it, and it behaves exactly as below.
 
 ## Remember
 
-- Can you state the order in which Nginx picks a `location`, and why a `.png` regex can steal requests from `location /api/`?
-- Can you predict the path the backend gets for any location / `proxy_pass` pair, including `//orders` and `/apiv2` becoming `/v2`?
-- Can you explain why the first `X-Forwarded-For` entry can't be trusted, and configure it correctly in both Nginx and Spring Boot?
-- Do you know the `proxy_set_header` inheritance trap and how `include` avoids it?
-- Can you list the defaults to change for production: timeouts, keepalive, buffering, retries, body size, upstream DNS?
+- [ ] `location` order: `=`, longest prefix, `^~`, regexes in file order.
+- [ ] A `.png` regex can steal requests from `location /api/`; block it with `^~`.
+- [ ] Location and `proxy_pass` URI both have or both lack the trailing slash, or you get `//orders` and `/v2`.
+- [ ] Never take the first `X-Forwarded-For` entry; configure `realip` and `forward-headers-strategy`.
+- [ ] A child `proxy_set_header` wipes the parent's headers; use `include`.
+- [ ] Production: timeouts, keepalive, buffering, retries, body size, upstream DNS.
 
 ## Useful phrases for interviews
 
