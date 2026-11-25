@@ -11,16 +11,17 @@ tags: [jpa, embedded-id, composite-key, jackson-recursion, json-ignore, dto]
 
 > **ORM and JPA** series: [1. Entities and repositories](/en/posts/orm-va-jpa) · [2. Entity relationships](/en/posts/jpa-quan-he-va-persistence-context) · **3. The E-Learning schema, DTOs, JSON** · [4. Persistence context and N+1](/en/posts/jpa-persistence-context-va-n-plus-1) · [5. JPQL, @Transactional, locking](/en/posts/orm-va-jpa-phan-2)
 
-[Part 2](/en/posts/jpa-quan-he-va-persistence-context) explained each kind of relationship on a trimmed-down model. This part applies them to **the real schema of an E-Learning pet project**: eleven tables, a many-to-many with attributes and a progress table with a composite key. The second half deals with what happens the moment you return those entities from an API: Jackson recursing forever, why `@JsonIgnore` is the usual quick fix, and why the right fix is a DTO. Read [part 1](/en/posts/orm-va-jpa) (entities, repositories, layers) and [part 2](/en/posts/jpa-quan-he-va-persistence-context) (owning side, `mappedBy`, cascades) first; I ran every mapping in this post on Hibernate 6.6 with H2.
+[Part 2](/en/posts/jpa-quan-he-va-persistence-context) explained each kind of relationship on a trimmed-down model; this part applies them to **the real schema of an E-Learning pet project**: eleven tables, a many-to-many with attributes and a progress table with a composite key. The second half deals with what happens when you return those entities from an API: Jackson recursing forever, why `@JsonIgnore` is only a quick fix and why the right fix is a DTO. Read [part 1](/en/posts/orm-va-jpa) (entities, repositories, layers) and [part 2](/en/posts/jpa-quan-he-va-persistence-context) (owning side, `mappedBy`, cascades) first; every mapping here ran on Hibernate 6.6 with H2.
 
 :::summary
-- One-to-one User–FullName: the FK `user_id` lives on `full_name`, so `FullName` is the owning side, with `unique = true`.
-- A **plain** many-to-many (User–Address) uses `@ManyToMany`; one **with attributes** (User–Course has `rating`, `status`) must become a `UserCourse` entity with `@EmbeddedId` + `@MapsId`.
-- Progress `user_course_lesson`: a composite FK `(user_id, course_id)` to `user_course` blocks writes without an enrolment, but does **not** guarantee the lesson belongs to that course.
-- Watch for typos like `Tearcher`, `Lession`, `SLICE`; avoid the names `order` and `user` (SQL keywords); store enums as strings.
-- Trap #1: returning entities from an API makes Jackson recurse forever and leaks every column (`password`); fix it with DTOs, not `@JsonIgnore`.
+- One-to-one User–FullName: the FK `user_id` lives on `full_name`, so `FullName` owns it, with `unique = true`.
+- A **plain** many-to-many (User–Address) uses `@ManyToMany`; one **with attributes** (`rating`, `status`) becomes a `UserCourse` entity.
+- `UserCourse` uses `@EmbeddedId` + `@MapsId`: the two key columns are also the two FKs.
+- The composite FK `(user_id, course_id)` blocks progress without enrolment, but **doesn't** guarantee the lesson's course.
+- Fix typos like `Tearcher`, `Lession`, `SLICE`; avoid the names `order`, `user`; store enums as strings.
+- Trap #1: returning entities makes Jackson recurse forever and leaks `password`; fix it with DTOs.
 
-**Picture it:** the entity is the original file in the archive cabinet, the DTO is a certified extract: you copy only the lines the recipient needs instead of handing the whole file over the counter.
+**Picture it:** the entity is the original file in the cabinet, the DTO is a certified extract: only the lines the recipient needs.
 :::
 
 ::::sheet
@@ -97,12 +98,11 @@ Bidirectional relationships make **Jackson recurse forever**, and returning enti
 
 ## 1. The E-Learning schema and how to map it to JPA
 
-**Key idea:** each relationship gets its own mapping: `@ManyToOne` on the child for 1-n chains, owning side on the FK table for 1-1, `@ManyToMany` for plain n-n, and n-n with extra columns becomes an entity.
+**Key idea:** `@ManyToOne` on the child for 1-n chains, owning side on the FK table for 1-1, `@ManyToMany` for plain n-n, and n-n with extra columns becomes an entity.
 
-This section takes the **full design** of the E-Learning pet project and maps exactly that. (SQL queries on the same model are in the [SQL JOIN and GROUP BY exercises](/en/posts/bai-tap-sql-join-group-by).)
+SQL queries on the same model are in the [SQL JOIN and GROUP BY exercises](/en/posts/bai-tap-sql-join-group-by).
 
 ### 1.1. Tables and relationships
-
 ```mermaid
 erDiagram
   USERS ||--o| FULL_NAME : has
@@ -159,6 +159,16 @@ erDiagram
   }
 ```
 
+| Table | Role |
+| --- | --- |
+| `user`, `admin`, `teacher` | Learners, admins, teachers; one table each |
+| `full_name` | Dependent side of the one-to-one with `user` |
+| `course` → `chapter` → `lesson` | The 1-n chain from Teacher |
+| `user_course` | User–Course many-to-many **with attributes**, PK `(user_id, course_id)` |
+| `user_course_lesson` | Per-lesson progress of one enrolment |
+| `user_address`, `address` | **Plain** User–Address many-to-many |
+
+::::deep[Columns of each table and the fixed value sets]
 | Table | Main columns | Role |
 | --- | --- | --- |
 | `user` | `id`, `username` (unique), `password`, `nickname`, `status` | Learners |
@@ -176,32 +186,48 @@ Every table (except the two plain join tables) also has `created_date` and `upda
 - `status` of the configuration tables (`user`, `admin`, `teacher`, `course`, `chapter`, `lesson`): `ACTIVE` / `INACTIVE`.
 - `status` of `user_course` and `user_course_lesson`: `START` (default) / `PROCESSING` / `DONE`.
 - `lesson.type`: `VIDEO` / `PDF` / `DOCX` / `SLIDE`.
+::::
 
 ### 1.2. What to fix on the diagram
 
-- Typos often seen on this kind of diagram: the "Tearcher" table and "tearcher_id" column (should be `teacher`, `teacher_id`), "User_Course_Lession" and "Lession" (should be `lesson`), and the lesson type "SLICE" (should be `SLIDE`). Copy them as-is and your table names, column names and enum constants are wrong from day one; fixing them later is a migration.
-- Two names clash with SQL keywords; see the block below.
+**Key idea:** fix typos and keyword clashes up front; fixing them later is a migration.
+
+| On the diagram | Correct |
+| --- | --- |
+| "Tearcher"/"tearcher_id" | `teacher`, `teacher_id` |
+| "User_Course_Lession", "Lession" | `lesson` |
+| Lesson type "SLICE" | `SLIDE` |
 
 :::pitfall[A column named `order` and a table named `user` clash with SQL keywords]{level=junior}
-`ORDER` is a reserved word in every DBMS, so `CREATE TABLE chapter (..., order INT)` or the SELECTs Hibernate generates fail with a syntax error. `USER` is reserved in PostgreSQL and H2 (not in MySQL), so `@Table(name = "user")` works on MySQL but breaks as soon as you test with H2 or move to PostgreSQL.
-
-The simplest fix is renaming: `sort_order` (or `position`) and `users`. You can keep the names and quote them (`@Column(name = "\"order\"")`, or `hibernate.globally_quoted_identifiers=true`), but then every hand-written SQL statement has to quote them too.
+`ORDER` is a reserved word in every DBMS; `USER` is reserved in PostgreSQL and H2 (not in MySQL), so `@Table(name = "user")` works on MySQL but breaks on H2. Rename them to `sort_order` (or `position`) and `users`.
 :::
+
+::::deep[The exact syntax errors and quoting names]
+- `CREATE TABLE chapter (..., order INT)` or the SELECTs Hibernate generates fail with a syntax error.
+- A table named `user` breaks as soon as you test with H2 or move to PostgreSQL.
+- You can keep the names and quote them (`@Column(name = "\"order\"")`, or `hibernate.globally_quoted_identifiers=true`), but then every hand-written SQL statement has to quote them too.
+::::
 
 ### 1.3. Mapping each table
 
-The shared columns (`created_date`, `updated_date`) go into a `@MappedSuperclass` (a parent class holding shared columns that is not an entity itself). Each fixed value set is an enum stored as a string (`EnumType.STRING`).
+**Key idea:** the shared columns (`created_date`, `updated_date`) go into a `@MappedSuperclass`; each fixed value set is an enum stored with `EnumType.STRING`.
 
 | Relationship | Mapping |
 | --- | --- |
-| User 1-1 FullName | `FullName` holds the FK `user_id` (owning side, `unique = true` so the database really blocks a second full name for the same user); `User` has `mappedBy = "user"`, `cascade = ALL`, `orphanRemoval` |
+| User 1-1 FullName | `FullName` holds the FK `user_id`, `unique = true`; `User` has `mappedBy = "user"`, `cascade = ALL`, `orphanRemoval` |
 | User n-n Address (plain) | `@ManyToMany` + `@JoinTable user_address`, as a `Set` |
-| Teacher → Course → Chapter → Lesson | `@ManyToOne(fetch = LAZY, optional = false)` on the child table; the parent declares a collection only when navigation needs it, and never cascades `REMOVE` |
+| Teacher → Course → Chapter → Lesson | `@ManyToOne(fetch = LAZY, optional = false)` on the child table, never cascade `REMOVE` |
 | User n-n Course (with attributes) | A `UserCourse` entity, composite key `@EmbeddedId` + `@MapsId` |
 | Per-lesson progress | A `UserCourseLesson` entity: auto-increment id, `UNIQUE` on the three columns, composite FK to `user_course` |
 
-Code you often see uses `private int id` and `fetch = FetchType.EAGER` on the `User` side. Prefer `Long` (a `null` id unambiguously means "not saved yet") and LAZY on the owning side. The inverse side of a `@OneToOne` is still loaded eagerly (see the pitfall in section 1.4 of [part 2](/en/posts/jpa-quan-he-va-persistence-context)). So if the API rarely needs the full name you can drop the `fullName` field from `User` altogether.
+Use `Long` ids instead of `private int id`, and LAZY on the owning side instead of `fetch = FetchType.EAGER`.
 
+::::deep[Mapping details: ids, EAGER and the inverse side of 1-1]
+- A `@MappedSuperclass` is a parent class holding shared columns that is not an entity itself.
+- `unique = true` on `user_id` so the database really blocks a second full name for the same user. The parent declares a collection only when navigation needs it.
+- Code you often see uses `private int id` and `fetch = FetchType.EAGER` on the `User` side. With `Long`, a `null` id unambiguously means "not saved yet".
+- The inverse side of a `@OneToOne` is still loaded eagerly (see the pitfall in section 1.4 of [part 2](/en/posts/jpa-quan-he-va-persistence-context)), so if the API rarely needs the full name you can drop the `fullName` field from `User` altogether.
+::::
 ::::deep[Full code: BaseEntity, enums, User, FullName, Address, Course, Lesson]
 ```java
 @MappedSuperclass
@@ -354,8 +380,7 @@ public class Lesson extends BaseEntity {
 `Teacher` (with `@OneToMany(mappedBy = "teacher") List<Course> courses`), `Admin` and `Chapter` (with `sortOrder` and `@ManyToOne Course course`) follow the same pattern.
 ::::
 
-**User – Course (many-to-many with attributes)**: `user_course` has `rating`, `review` and `status`, so `@ManyToMany` **won't do** (it only manages the two FK columns). Map it as a `UserCourse` entity with a composite `@EmbeddedId`, plus `@MapsId` so the two key columns are also the two FKs (derived identity: the id comes from the associations).
-
+**User – Course (many-to-many with attributes)**: `user_course` has `rating`, `review` and `status`, so `@ManyToMany` **won't do** (it only manages the two FK columns). Map it as a `UserCourse` entity with `@EmbeddedId`, plus `@MapsId` so the two key columns are also the two FKs (derived identity: the id comes from the associations).
 ::::deep[Code: UserCourseId and UserCourse]
 
 ```java
@@ -412,8 +437,7 @@ public class UserCourse extends BaseEntity {
 
 ::::
 
-**Per-lesson progress (`user_course_lesson`)**: an auto-increment id is the primary key, and the three columns `(user_id, course_id, lesson_id)` sit in a unique constraint. The composite FK `(user_id, course_id)` points at `user_course`, so the database also refuses progress rows for a course the user never enrolled in.
-
+**Per-lesson progress (`user_course_lesson`)**: an auto-increment id, `UNIQUE(user_id, course_id, lesson_id)`, and a composite FK `(user_id, course_id)` to `user_course` so the database refuses progress for a course the user never enrolled in.
 ::::deep[UserCourseLesson code and the test run on Hibernate 6.6]
 ```java
 @Entity
@@ -454,21 +478,25 @@ Hibernate generated the composite PK for `user_course`, the composite FK from `u
 ::::
 
 :::tradeoff[`@EmbeddedId` (composite key) or an auto-increment id + unique constraint for a join table with attributes]{level=mid}
-**A join table rarely referenced by other tables gets a composite key. A table that will have children or is addressed by id through the API gets a surrogate id (an auto-increment id with no business meaning).**
-
-- `@EmbeddedId` + `@MapsId` (`UserCourse`): faithful to the designed schema, no extra column, and looking up by `(userId, courseId)` is a primary-key lookup. The cost: you write an id class with `equals`/`hashCode`. Because the id is assigned up front, `repository.save()` treats the entity as "existing", goes down the `merge` path and fires an extra SELECT before the INSERT. Avoid it with `entityManager.persist`, implementing `Persistable`, or adding `@Version`.
-- Auto-increment id + `UNIQUE(user_id, course_id, lesson_id)` (`UserCourseLesson`): a simpler entity, `save()` goes down the `persist` path, and other tables can point at it with a single FK column. The price is one more column and one more index.
+| | `@EmbeddedId` + `@MapsId` (`UserCourse`) | Auto-increment id + `UNIQUE(user_id, course_id, lesson_id)` (`UserCourseLesson`) |
+| --- | --- | --- |
+| Gain | Faithful to the schema, no extra column, primary-key lookups | Simpler entity, other tables point at it with one FK column |
+| Cost | An id class with `equals`/`hashCode`; `repository.save()` goes down the `merge` path, one extra SELECT | One more column and one more index |
+| Fits when | Rarely referenced by other tables | It has children, or the API addresses it by id |
 
 Either way, **a unique constraint on the FK pair is mandatory**.
 :::
 
 :::pitfall[A composite FK to `user_course` doesn't guarantee the lesson belongs to that course]{level=senior}
-`lesson_id` only points at `lesson`, so nothing in the database prevents a row `(user 1, course 1, lesson 99)` when lesson 99 belongs to course 2: lesson → chapter → course is two hops away. Two options:
-
-- Check in the service before writing (`lesson.getChapter().getCourse().getId().equals(courseId)`), ideally as one `exists` query rather than loading two levels of associations.
-- If the database must enforce it: denormalize a `course_id` into `lesson`, add `UNIQUE(id, course_id)` on `lesson`, and give `user_course_lesson` a composite FK `(lesson_id, course_id) → lesson(id, course_id)`. Airtight, but you must keep `lesson.course_id` consistent with its chapter.
+`lesson_id` only points at `lesson`, so the database doesn't prevent `(user 1, course 1, lesson 99)` when lesson 99 belongs to course 2. Check in the service with one `exists` query before writing.
 :::
 
+::::deep[Avoiding the extra SELECT of save(), and letting the database block wrong-course lessons]
+- Because the id is assigned up front, `repository.save()` treats the entity as "existing", goes down the `merge` path and fires an extra SELECT before the INSERT. Avoid it with `entityManager.persist`, implementing `Persistable`, or adding `@Version`.
+- With the composite key, looking up by `(userId, courseId)` is a primary-key lookup. With an auto-increment id, `save()` goes down the `persist` path and the three columns `(user_id, course_id, lesson_id)` sit in a unique constraint. A surrogate id is an auto-increment id with no business meaning.
+- lesson → chapter → course is two hops away, so the FK can't see it. Check in the service: `lesson.getChapter().getCourse().getId().equals(courseId)`, ideally as one `exists` query rather than loading two levels of associations.
+- If the database must enforce it: denormalize a `course_id` into `lesson`, add `UNIQUE(id, course_id)` on `lesson`, and give `user_course_lesson` a composite FK `(lesson_id, course_id) → lesson(id, course_id)`. Airtight, but you must keep `lesson.course_id` consistent with its chapter.
+::::
 ::::deep[Two more design choices: account tables and composite PK column order]
 :::tradeoff[Separate `user`, `admin` and `teacher` tables, or one account table + roles]{level=mid}
 **Real systems usually have one `account` table + a `role` table (or `account_role`), with teacher-specific details in a one-to-one `teacher_profile`.**
@@ -488,13 +516,11 @@ One more reason to write the schema as migrations (Flyway) instead of relying on
 
 ## 2. Returning entities as JSON: infinite recursion, `@JsonIgnore` and DTOs
 
-**Key idea:** bidirectional relationships make Jackson go round in circles while serializing (turning objects into JSON). `@JsonIgnore` only breaks the cycle; the right fix is mapping entities to DTOs (objects that only carry data out of the API) in the service, while the transaction is open.
+**Key idea:** `@JsonIgnore` only breaks the cycle; the right fix is mapping entities to DTOs (objects that only carry data out of the API) in the service, while the transaction is open.
 
 ### 2.1. The problem: bidirectional relationships send Jackson round in circles
 
-In a common demo, `GET /api/v1/users/{id}` returns the `User` entity directly, and the JSON has `full_name` nested inside along with an `addresses` list. To make that work, the demo puts `@JsonIgnore` on `FullName.user` and `Address.users`. The reason: Jackson walks every getter/field, so with the bidirectional mapping from section 1.3 it goes `User → fullName → user → fullName → ...` with no end.
-
-Reproducing exactly that (Hibernate 6.6, Jackson 2.18, entities without `@JsonIgnore`):
+A common demo: `GET /api/v1/users/{id}` returns the `User` entity directly. Jackson walks every getter/field, so with a bidirectional mapping it goes `User → fullName → user → fullName → ...` with no end (Hibernate 6.6, Jackson 2.18):
 
 ```text
 JsonMappingException: Document nesting depth (1001) exceeds the maximum allowed
@@ -502,13 +528,16 @@ JsonMappingException: Document nesting depth (1001) exceeds the maximum allowed
 (through reference chain: elearn.FullName["user"]->elearn.User["fullName"]->elearn.FullName["user"]->...)
 ```
 
-Older Jackson versions have no such depth limit, so the error surfaces as a `StackOverflowError`, wrapped as `JsonMappingException: Infinite recursion (StackOverflowError)`. Spring returns a 500 to the client.
-
 :::pitfall[Returning bidirectional entities from an API makes Jackson recurse forever]{level=mid}
-`User.fullName` + `FullName.user` (or `User.addresses` + `Address.users`) make Jackson serialize in circles forever. Jackson 2.16 and later stop at depth 1000 with `Document nesting depth (1001) exceeds the maximum allowed`; older versions report `Infinite recursion (StackOverflowError)`.
-
-The error only appears while serializing the response, after the service has finished and the transaction has committed, so it's easy to miss when you test the service on its own. The real fix is mapping to DTOs; `@JsonIgnore` or `@JsonBackReference` merely break the cycle.
+The error only appears while serializing the response, after the transaction has committed, so it's easy to miss when testing the service alone. Spring returns a 500 to the client.
 :::
+
+::::deep[Depth limits by Jackson version]
+- That demo needs `@JsonIgnore` on `FullName.user` and `Address.users` to work; its JSON has `full_name` nested inside along with an `addresses` list.
+- `User.addresses` + `Address.users` cycle just like `User.fullName` + `FullName.user`.
+- Jackson 2.16 and later stop at depth 1000 with `Document nesting depth (1001) exceeds the maximum allowed`. Older versions have no such limit, so they report `Infinite recursion (StackOverflowError)`: a `StackOverflowError` wrapped as `JsonMappingException: Infinite recursion (StackOverflowError)`.
+- `@JsonIgnore` or `@JsonBackReference` merely break the cycle; the real fix is DTOs.
+::::
 
 ### 2.2. The quick fix: `@JsonIgnore` on the back-reference
 
@@ -533,36 +562,42 @@ public class Address {
 }
 ```
 
-The cycle is broken: `User` includes `fullName`, but `fullName` no longer contains `user`. The price:
+The cycle is broken; the price:
 
-- **One direction is gone from the JSON for good.** A `GET /addresses/{id}` endpoint can never return the residents, even when that screen needs them.
-- **Every other field goes out.** The `@JsonIgnore` version returned `{"id":1,"username":"johndoe","password":"$2a$10$hash","fullName":{"id":1,"lastName":"Doe"}}`. Both the `User` and `Teacher` entities in this schema have a `password` column.
+- **One direction is gone from the JSON for good**: `GET /addresses/{id}` can never return the residents.
+- **Every other field goes out**: `{"id":1,"username":"johndoe","password":"$2a$10$hash","fullName":{"id":1,"lastName":"Doe"}}`.
 
 :::pitfall[Returning entities from an API leaks the `password` column and every internal column]{level=junior}
-An entity maps the **whole** table, so returning it returns every column: `password`, internal states, system timestamps. Even a leaked `password` hash is a security incident, since the hash can be cracked offline. `@JsonIgnore` on `password` patches one field, but every new column added to the table automatically shows up in the API until someone remembers to block it.
-
-A DTO works the other way round: only the fields you list go out, and adding a column to the table doesn't change the API contract.
+An entity maps the **whole** table; even a leaked `password` hash is an incident, since hashes can be cracked offline. `@JsonIgnore` on `password` patches one field and new columns leak automatically; a DTO only lets listed fields out.
 :::
+
+::::deep[Why blocking columns one by one doesn't last]
+- Both the `User` and `Teacher` entities in this schema have a `password` column.
+- Returning an entity returns every column: `password`, internal states, system timestamps.
+- Every new column added to the table shows up in the API until someone remembers to block it. With a DTO, adding a column doesn't change the API contract.
+::::
 
 ### 2.3. Jackson's other options
 
-| Option | Where it goes | `User` JSON (tested) | Notes |
-| --- | --- | --- | --- |
-| `@JsonIgnore` | On the back-reference | `{"id":1,...,"fullName":{"lastName":"Doe"}}` | Simple; the reverse direction is gone |
-| `@JsonManagedReference` / `@JsonBackReference` | `@JsonManagedReference` on the parent, `@JsonBackReference` on the child | `{"id":1,"fullName":{"lastName":"Doe"}}` | Like `@JsonIgnore` on output, but on input Jackson restores the back-reference |
-| `@JsonIdentityInfo` | On both classes | `{"id":1,"fullName":{"id":7,"lastName":"Doe","user":1}}` | The second time it meets the same object it writes only the id; clients must understand that convention |
-| DTO (record) | A separate response class | `{"id":1,"username":"johndoe","fullName":{...},"cities":[...]}` | Full control, no Hibernate involvement |
-
-Another error with the same root cause, common when returning entities with LAZY associations:
+| Option | `User` JSON (tested) | Notes |
+| --- | --- | --- |
+| `@JsonIgnore` | `{"id":1,...,"fullName":{"lastName":"Doe"}}` | The reverse direction is gone |
+| `@JsonManagedReference` / `@JsonBackReference` | `{"id":1,"fullName":{"lastName":"Doe"}}` | On input, restores the back-reference |
+| `@JsonIdentityInfo` | `{"id":1,"fullName":{"id":7,"lastName":"Doe","user":1}}` | Second time, only the id; clients must know the convention |
+| DTO (record) | `{"id":1,"username":"johndoe","fullName":{...},"cities":[...]}` | Full control |
 
 :::pitfall[Serializing a Hibernate LAZY proxy fails on `hibernateLazyInitializer`]{level=mid}
-An unloaded `@ManyToOne(fetch = LAZY)` association is a **proxy** (a stand-in object generated by Hibernate, a class like `Teacher$HibernateProxy`). Jackson hits the internal `hibernateLazyInitializer` field and fails with `InvalidDefinitionException: No serializer found for class org.hibernate.proxy.pojo.bytebuddy.ByteBuddyInterceptor` (reproduced with `getReference` followed by serialization). Touch the proxy after the transaction has closed and the error becomes `LazyInitializationException`.
-
-Don't "fix" it with `@JsonIgnoreProperties({"hibernateLazyInitializer"})`, EAGER or open-in-view: the error goes away, but every response now fires uncontrolled extra queries (N+1). Map to a DTO inside the service while the transaction is open, and fetch exactly what you need.
+An unloaded LAZY association is a **proxy**; Jackson fails with `InvalidDefinitionException: No serializer found for class org.hibernate.proxy.pojo.bytebuddy.ByteBuddyInterceptor`. Don't fix it with EAGER or open-in-view (N+1): map to a DTO in the service and fetch exactly what you need.
 :::
 
-### 2.4. The right fix: map to DTOs in the service
+::::deep[LAZY proxy details and where the Jackson annotations go]
+- A proxy is a stand-in object generated by Hibernate, a class like `Teacher$HibernateProxy`, with an internal `hibernateLazyInitializer` field. Reproduce it with `getReference` followed by serialization. An unloaded `@ManyToOne(fetch = LAZY)` association is the typical case.
+- Touch the proxy after the transaction has closed and the error becomes `LazyInitializationException`.
+- `@JsonIgnoreProperties({"hibernateLazyInitializer"})` also just hides the error: every response fires uncontrolled extra queries.
+- `@JsonIgnore` goes on the back-reference; `@JsonManagedReference` on the parent, `@JsonBackReference` on the child (like `@JsonIgnore` on output); `@JsonIdentityInfo` on both classes; a DTO is a separate response class with no Hibernate involvement.
+::::
 
+### 2.4. The right fix: map to DTOs in the service
 ::::deep[Code: DTO records, service and controller]
 
 ```java
@@ -620,18 +655,23 @@ public class UserController {
 
 ::::
 
-- The entities need no Jackson annotations; a DTO is a tree with no cycles, so bidirectional relationships stop mattering.
-- `password` never leaves the service.
-- If you want `snake_case` JSON (`full_name`, `address_detail`): set `spring.jackson.property-naming-strategy=SNAKE_CASE` or put `@JsonProperty` on the DTO fields.
+- The entities need no Jackson annotations; a DTO is a tree with no cycles, and `password` never leaves the service.
+- For `snake_case` JSON (`full_name`, `address_detail`): `spring.jackson.property-naming-strategy=SNAKE_CASE` or `@JsonProperty` on the DTO.
 
 :::tradeoff[Breaking the JSON cycle: `@JsonIgnore`, `@JsonBackReference`, `@JsonIdentityInfo` or DTOs]{level=mid}
-**Every real API uses DTOs; I only accept returning entities in prototypes or internal tools.**
+**Every real API uses DTOs; returning entities is only acceptable in prototypes or internal tools.**
 
-- `@JsonIgnore`, the `@JsonManagedReference`/`@JsonBackReference` pair: the quickest fix (one annotation), but they tie the API format to the entity, drop one direction of the relationship from every response, and still expose every other column.
-- `@JsonIdentityInfo`: keeps both directions but produces awkward JSON (sometimes an object, sometimes an id).
-- DTOs: one more class and one mapping function per response. In return only the needed fields go out, schema changes don't break the API, there are no proxies or lazy loading during serialization, and each endpoint picks its own JSON shape. You can also use DTO projections at the query level, see [part 4](/en/posts/jpa-persistence-context-va-n-plus-1).
+| Option | Gain | Cost |
+| --- | --- | --- |
+| `@JsonIgnore`, `@JsonManagedReference`/`@JsonBackReference` | Quickest, one annotation | Ties the API to the entity, drops one direction, still exposes columns |
+| `@JsonIdentityInfo` | Keeps both directions | JSON is sometimes an object, sometimes an id |
+| DTOs | Only needed fields go out, schema changes don't break the API | One more class and mapping function |
 :::
 
+::::deep[More on DTOs]
+- DTOs mean no proxies or lazy loading during serialization, and each endpoint picks its own JSON shape.
+- You can also use DTO projections at the query level, see [part 4](/en/posts/jpa-persistence-context-va-n-plus-1).
+::::
 ::::deep[Upgrading to Jackson 3 (Spring Boot 4)]
 :::til[Jackson 3 moved packages, but `@JsonIgnore` stayed where it was]{level=mid}
 Spring Boot 4 moves to Jackson 3, whose core changed packages from `com.fasterxml.jackson.core`/`databind` to `tools.jackson.*` (for example `com.fasterxml.jackson.databind.ObjectMapper` became `tools.jackson.databind.ObjectMapper`, usually created through `JsonMapper.builder()`).
@@ -725,12 +765,12 @@ What a senior would add:
 
 ## Remember
 
-- Pick the mapping for each relationship in the E-Learning schema and explain why User–Course doesn't use `@ManyToMany`.
-- Explain why `repository.save()` with an `@EmbeddedId` fires an extra SELECT, and three ways to avoid it.
-- Know what the composite FK to `user_course` blocks, what it doesn't, and two ways to cover the gap.
-- Explain why returning entities from an API causes infinite recursion, leaks `password` and triggers LAZY proxy errors.
-- Compare `@JsonIgnore`, `@JsonBackReference`, `@JsonIdentityInfo` and DTOs.
-
+- [ ] Pick the mapping for each relationship; User–Course has attributes, so no `@ManyToMany`.
+- [ ] `repository.save()` with `@EmbeddedId` fires an extra SELECT; avoid it with `persist`, `Persistable` or `@Version`.
+- [ ] The composite FK to `user_course` blocks writes without enrolment, not wrong-course lessons.
+- [ ] Avoid the names `order`, `user`; store enums with `EnumType.STRING`.
+- [ ] Returning entities: infinite recursion, leaked `password`, LAZY proxy errors.
+- [ ] `@JsonIgnore` only breaks the cycle; real APIs return DTOs.
 ## Useful phrases for interviews
 
 - "The enrolment table has its own columns, so I mapped it as an entity with an embedded id instead of a many-to-many."

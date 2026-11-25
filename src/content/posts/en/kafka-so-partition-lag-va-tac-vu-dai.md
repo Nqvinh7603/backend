@@ -1,6 +1,6 @@
 ---
 title: "Kafka in practice (1): partition count, large messages, lag and long-running tasks"
-description: "Common Kafka operating problems and the patterns that solve them: sizing partitions from write and read throughput, shrinking a topic, large messages with a claim check, measuring and fixing consumer lag, long-running tasks (async, liveness tuning, pipelines), poison pills with retry topics and a DLT, and hot partitions."
+description: "Common Kafka operating problems and the patterns that solve them: sizing partitions from write and read throughput, shrinking a topic, large messages with a claim check, consumer lag, long-running tasks, poison pills with retry topics and a DLT, and hot partitions."
 date: 2026-11-18
 area: system-design
 level: senior
@@ -11,17 +11,15 @@ tags: [kafka, partitioning, consumer-lag, claim-check, dead-letter-topic, long-r
 
 > **Kafka problems and patterns** series: **1. Partition count, large messages, lag and long-running tasks** · [2. Dual writes, exactly-once and message ordering](/en/posts/kafka-dual-write-exactly-once-va-thu-tu)
 
-Knowing how Kafka works isn't enough; a senior interview asks what you do when a topic is too narrow, a message is too big, a consumer falls behind or one record jams a whole partition. This post collects those problems, each with a pattern and its trade-offs. Read [Why Kafka is fast and durable](/en/posts/kafka-vi-sao-nhanh-va-ben) and [Tuning Kafka for your goal](/en/posts/cau-hinh-kafka-theo-muc-tieu) first.
+A topic too narrow, a message too big, a consumer falling behind, one record jamming a partition: each problem gets a pattern and its trade-offs. Read [Why Kafka is fast and durable](/en/posts/kafka-vi-sao-nhanh-va-ben) and [Tuning Kafka for your goal](/en/posts/cau-hinh-kafka-theo-muc-tieu) first.
 
 :::summary
-- Partitions = target throughput / per-partition throughput, computed for **both** writes and reads; take the larger, and pick a number with many divisors (12, 24).
-- Partitions can only grow, and growing them moves keys to new partitions. To shrink, migrate to a new topic.
-- Large messages: don't raise the 1 MB limit to 10 MB; put the file in object storage and send its URL (claim check).
-- Lag is the number-one consumer KPI. Measure and find the cause first, scale consumers second (and scaling is capped by partitions).
-- Long-running tasks: async loses at-least-once, liveness tuning is fragile, a multi-stage pipeline is the most robust.
-- Trap #1: one bad record (a poison pill) retried forever jams the whole partition. Retry with a cap, then send it to a dead letter topic.
-
-**Picture it:** partitions are the lanes of a motorway. Too few and traffic jams, too many and you pay for asphalt; oversized loads (large messages) should take another road, and a broken-down car (a poison pill) has to be towed to the hard shoulder.
+- Partitions = target throughput / per-partition throughput, for **both** writes and reads; take the larger.
+- Partitions only grow, and growing them moves keys; to shrink, migrate to a new topic.
+- Large messages: don't raise the 1 MB limit to 10 MB; store the file in object storage, send its URL (claim check).
+- Lag is the number-one consumer KPI: find the cause first, scale second (scaling is capped by partitions).
+- Long tasks: async loses at-least-once, liveness tuning is fragile, a multi-stage pipeline is the most robust.
+- Trap #1: a poison pill retried forever jams the partition; cap retries, then send it to a dead letter topic.
 :::
 
 ::::sheet
@@ -104,56 +102,67 @@ h.addNotRetryableExceptions(
 
 ## 1. Choosing the partition count
 
-**Key idea:** compute the partition count separately for writes and for reads, take the larger, then add headroom for growth. Partitions can be added but never removed.
+**Key idea:** compute separately for writes and reads, take the larger, add headroom for growth.
 
-Two facts make this hard:
+It's hard because partitions are **grow-only**, and the partitioner uses `murmur2(key) % partition_count`: change the divisor and keys move, breaking per-key order.
 
-- **Grow-only.** Adding partitions doesn't interrupt clients, but there's no command to remove them.
-- **Hashing isn't consistent across counts.** The default partitioner uses `murmur2(key) % partition_count`. Change the divisor and the same key lands in a different partition, so per-key ordering breaks.
+Formula: `partitions = target throughput / per-partition throughput`. Writes give ~10 MB/s per partition; reads depend on logic and DB, so load test.
 
-Formula: `partitions = target throughput / per-partition throughput`. Throughput has two directions, and the narrower one wins.
+Example: payments peak at 5,000 msg/s × 500 B = 2.5 MB/s, one partition is enough for writes. One consumer handles 400 msg/s, so 5,000 / 400 = 12.5, i.e. 13. Pick **16**: headroom, and it divides evenly across 2, 4 or 8 instances.
 
+:::tradeoff[Over-provision partitions up front or size them just right]{level=senior}
+- **Over-provision**: no key reshuffle later, but costs broker and client resources and slows rebalances.
+- **Just right**: cheaper, but the first increase reshuffles keys.
+
+I over-provision ~2× peak for keyed topics that need ordering, and size unkeyed topics just right.
+:::
+
+:::pitfall[More partitions don't speed up consumers when the database is the bottleneck]{level=mid}
+More consumers just pile more connections onto an overloaded DB. Measure where a record's processing time goes first.
+:::
+
+::::deep[Partition sizing table and limits]
 | Topic type | Examples | Per-partition throughput | Suggestion |
 | --- | --- | --- | --- |
 | Write-heavy | IoT, clickstream | ~10 MB/s writes; ~700 B messages, ~500 B compressed | < 10k msg/s: < 4; 10k–100k: 8–16; 100k–1M: 20–32 |
 | Read-heavy | payments, orders | depends on logic and DB, must load test | < 1k msg/s: ≤ 8; 1k–10k: 8–16 |
 
-Example: a payment-events topic peaks at 5,000 msg/s, 500 B each. Writes: 5,000 × 500 B = 2.5 MB/s, one partition is enough. Reads: a load test shows one consumer (DB write, ledger call) handles 400 msg/s, so 5,000 / 400 = 12.5, i.e. 13 consumers. Pick **16**: enough for 13 consumers, room to grow, and it divides evenly across 2, 4 or 8 instances.
-
-:::tradeoff[Over-provision partitions up front or size them just right]{level=senior}
-**Over-provisioning** avoids adding partitions later (so no key reshuffle) and leaves room to scale consumers. The price: each partition costs file handles and memory on brokers and clients, rebalances and leader elections get slower, and end-to-end latency rises slightly with `acks=all`.
-
-**Just right** is cheaper, but the first increase reshuffles keys. Confluent's guidance: up to about 4,000 partitions per broker and 200,000 per cluster (ZooKeeper-era numbers; KRaft raises the cluster ceiling). I over-provision about 2× expected peak for keyed topics that need ordering, and size unkeyed topics just right.
-:::
-
-:::pitfall[More partitions don't speed up consumers when the database is the bottleneck]{level=mid}
-Read-heavy topics usually bottleneck on the DB or API behind them. Adding partitions and consumers just piles more connections onto an overloaded DB: lag doesn't drop and the DB gets slower. Measure where a record's processing time actually goes before adding partitions.
-:::
+- Adding partitions doesn't interrupt clients, but there's no command to remove them.
+- Over-provisioning costs file handles and memory on brokers and clients; rebalances and leader elections get slower; end-to-end latency rises slightly with `acks=all`. Gain: room to scale consumers.
+- Adding partitions and consumers when the DB is the bottleneck: lag doesn't drop and the DB gets slower.
+- Payment example: the consumer writes to the DB and calls the ledger; 400 msg/s comes from a load test.
+- Confluent's guidance: up to about 4,000 partitions per broker and 200,000 per cluster (ZooKeeper-era numbers; KRaft raises the cluster ceiling).
+- Read-heavy topics usually bottleneck on the DB or API behind them, not on Kafka.
+::::
 
 ## 2. Shrinking a topic: migrate to a new one
 
-**Key idea:** you can't shrink in place, so create a correctly sized topic, copy the data, then move producers and consumers over in order.
+**Key idea:** create a correctly sized topic, copy the data, then move producers and consumers over in order.
 
-1. Create a new topic with the desired partition count.
-2. Copy from the old topic with MirrorMaker 2 (or a hand-written consumer/producer).
-3. When the copy catches up, cut over: pause producers briefly so both sides match.
-4. Switch producers to the new topic (consider double-publishing to both for a while, so consumers that haven't moved don't stall).
-5. Move consumers to the new topic and choose where they start:
-   - `auto.offset.reset=latest`: start from the cutover; consumers must be idempotent because the overlap may be read twice.
-   - `earliest`, or reset offsets to the cutover timestamp (`kafka-consumer-groups --reset-offsets --to-datetime`): nothing missed, but a stretch is definitely read twice.
+1. Create the new topic, copy with MirrorMaker 2.
+2. When the copy catches up, pause producers briefly so both sides match.
+3. Switch producers (consider double-publishing for a while), then consumers.
+4. Choose the start: `auto.offset.reset=latest` (consumers must be idempotent) or reset to the cutover timestamp (`kafka-consumer-groups --reset-offsets --to-datetime`, a stretch is definitely read twice).
 
 :::pitfall[A group on a new topic has no old offsets]{level=mid}
-Offsets belong to a (group, topic, partition) triple, so the old topic's offsets mean nothing on the new one. If you don't choose a starting point deliberately, the default `auto.offset.reset=latest` skips everything that was copied. Write the starting point into the migration runbook.
+Offsets belong to a (group, topic, partition) triple. Without a deliberate starting point, the default `auto.offset.reset=latest` skips everything that was copied; write it into the runbook.
 :::
+
+::::deep[Migration step details]
+- Copy with MirrorMaker 2 or a hand-written consumer/producer.
+- Double-publish to both topics so consumers that haven't moved don't stall.
+- `latest`: start from the cutover; the overlap may be read twice.
+- `earliest`, or reset offsets to the cutover timestamp: nothing missed, but a stretch is definitely read twice.
+::::
 
 ## 3. Large messages: claim check
 
-**Key idea:** a record's default size limit is about 1 MB. Don't raise it; put the payload in object storage and send only a reference.
+**Key idea:** a record's default limit is about 1 MB; don't raise it, put the payload in object storage and send only a reference.
 
-Example: a producer wants to send a 20 MB report file for a consumer to process.
-
-- **Option 1, raise the limit**: `max.message.bytes` (topic), `message.max.bytes` (broker), plus `max.request.size` on the producer and `max.partition.fetch.bytes`, `fetch.max.bytes` on the consumer. This is usually called an anti-pattern, with a practical ceiling of ~10 MB: big records slow replication, cut throughput, eat consumer memory, and one big record blocks every small record behind it in the partition.
-- **Option 2, claim check**: the producer uploads the file to S3 (or MinIO, GCS) and sends a message with the URL, size and checksum. The consumer reads the message and downloads the file. Simple and fast; the cost is one more storage system.
+| Option | What | Cost |
+| --- | --- | --- |
+| Raise the limit (anti-pattern, practical ceiling ~10 MB) | `max.message.bytes` (topic), `message.max.bytes` (broker), `max.request.size` (producer), `max.partition.fetch.bytes`, `fetch.max.bytes` (consumer) | Slower replication, lower throughput, consumer memory, one big record blocks small ones behind it |
+| **Claim check** (e.g. a 20 MB report file) | Upload the file to S3 (MinIO, GCS), send URL, size, checksum | One more storage system |
 
 ::::deep[Claim check details: write order, cleanup, security]
 - **Order**: upload **first**, confirm, then send the message. The other way round, a consumer can receive a URL pointing to a file that doesn't exist yet.
@@ -165,18 +174,14 @@ Example: a producer wants to send a 20 MB report file for a consumer to process.
 
 ## 4. Message lag: measure first, scale second
 
-**Key idea:** lag = the partition's end offset minus the group's committed offset. When lag grows, find the cause through monitoring first; scaling consumers only helps when slow consumers are the cause, and it's capped by the partition count.
+**Key idea:** lag = the partition's end offset minus the committed offset; find the cause first, scaling only helps when consumers are slow.
 
-- **Offset lag**: `log-end-offset − committed-offset`, per partition.
-- **Time lag**: `(last_produced − last_consumed) / produce rate`. This one is easier to put an SLO on ("at most 30 seconds behind").
+| Measure | Formula |
+| --- | --- |
+| Offset lag | `log-end-offset − committed-offset`, per partition |
+| Time lag (easier for an SLO, "at most 30 seconds behind") | `(last_produced − last_consumed) / produce rate` |
 
-Sustained lag causes:
-
-- Unacceptable latency for users.
-- **Data loss**: if lag exceeds retention, records are deleted before anyone reads them.
-- Consumers judged dead and rebalanced, if the cause is slow processing (section 5).
-
-Common causes: producer spikes, consumers slowing down (slow DB, slow external API), long tasks, network, long GC pauses, constant rebalances.
+Lag beyond retention means **data loss**. Causes: producer spikes, a slow DB or external API, long tasks, network, GC pauses, constant rebalances.
 
 ```mermaid
 flowchart LR
@@ -188,6 +193,12 @@ flowchart LR
   F -- yes --> G[See section 5: liveness]
   F -- no --> H[Scale consumers, add partitions if needed]
 ```
+
+::::deep[Effects of sustained lag]
+- Unacceptable latency for users.
+- Records deleted before anyone reads them if lag exceeds retention.
+- Consumers judged dead and rebalanced, if the cause is slow processing (section 5).
+::::
 
 ::::deep[Measuring lag: tools, metrics and Java code]
 - **CLI**: `kafka-consumer-groups.sh --bootstrap-server ... --describe --group payment` prints `CURRENT-OFFSET`, `LOG-END-OFFSET`, `LAG` per partition.
@@ -212,15 +223,15 @@ try (Admin admin = Admin.create(props)) {
 
 ## 5. Long-running tasks: async, liveness tuning, pipeline
 
-**Key idea:** consumers should process as fast as possible. When one record needs minutes (reports, ML jobs, loan applications), there are three options: process asynchronously, loosen the liveness settings, or split the work into a multi-stage pipeline.
+**Key idea:** when one record needs minutes (reports, ML jobs, loan applications): process asynchronously, loosen liveness, or split into a pipeline.
 
-The problem: a consumer is considered dead if it doesn't call `poll()` within `max.poll.interval.ms` (default 5 minutes), or doesn't heartbeat within `session.timeout.ms` (default 45 seconds). Dead means the group rebalances, the partition moves to another consumer, the in-flight record is processed again, and the new consumer is just as slow: a rebalance loop. The heartbeat and coordinator mechanics, with measurements of this loop, are in [consumer groups, rebalancing and liveness](/en/posts/kafka-consumer-group-rebalance-va-liveness).
+No `poll()` within `max.poll.interval.ms` (default 5 minutes) or no heartbeat within `session.timeout.ms` (default 45 seconds) means dead: rebalance, the in-flight record is reprocessed, and the loop repeats ([details](/en/posts/kafka-consumer-group-rebalance-va-liveness)).
 
 | Option | What it does | Gains | Costs |
 | --- | --- | --- | --- |
-| Async | poll, commit immediately, hand records to a thread pool | low latency, simple poll loop | at-most-once (crash = loss), hard error handling, out of order |
-| Liveness tuning | lower `max.poll.records` (500), raise `max.poll.interval.ms` | no code change | fragile: one unusually slow record and you rebalance again; hung consumers detected later |
-| Pipeline | split into stages, each a consumer of the previous stage's topic | at-least-once, traceable per stage, decoupled stages, ordered within one process | more topics, different processes interleave |
+| Async | commit immediately, hand to a thread pool | low latency | at-most-once, out of order |
+| Liveness tuning | lower `max.poll.records`, raise `max.poll.interval.ms` | no code change | fragile |
+| Pipeline | each stage a consumer of the previous stage's topic | at-least-once, traceable per stage | more topics |
 
 ```mermaid
 flowchart LR
@@ -231,11 +242,25 @@ flowchart LR
   T2 --> S2[Stage 2: create contract]
 ```
 
-There is also a leaner variant: an **Initializer** reads the command topic and writes the first stage to **one** shared stage topic; a **Stage Processor** reads the stage topic, performs one step, and writes the next stage back to that same topic until done.
-
 :::pitfall[Raising `session.timeout.ms` doesn't save a long task]{level=senior}
-A common suggestion is to raise `session.timeout.ms` along with `max.poll.interval.ms`. Since Kafka 0.10.1 (KIP-62), heartbeats run on a background thread, so a consumer busy processing still heartbeats on time. The limit you're actually hitting is `max.poll.interval.ms`. A larger `session.timeout.ms` only makes the group slower to notice a consumer that really died.
+Since Kafka 0.10.1 (KIP-62), heartbeats run on a background thread; the limit you hit is `max.poll.interval.ms`. A larger `session.timeout.ms` only makes the group slower to notice a consumer that really died.
 :::
+
+:::tradeoff[Tune liveness or split into a pipeline for long tasks]{level=senior}
+- **Liveness tuning**: stable processing time; keep `records × worst-case time per record` well below `max.poll.interval.ms`.
+- **Pipeline**: time varies a lot or several external calls; a failure is retried at its own stage.
+- **Commit-first async**: only for data you can afford to lose (logs, metrics).
+:::
+
+::::deep[Full comparison and a leaner pipeline variant]
+| Option | What it does | Gains | Costs |
+| --- | --- | --- | --- |
+| Async | poll, commit immediately, hand records to a thread pool | low latency, simple poll loop | at-most-once (crash = loss), hard error handling, out of order |
+| Liveness tuning | lower `max.poll.records` (500), raise `max.poll.interval.ms` | no code change | fragile: one unusually slow record and you rebalance again; hung consumers detected later |
+| Pipeline | split into stages, each a consumer of the previous stage's topic | at-least-once, traceable per stage, decoupled stages, ordered within one process | more topics, different processes interleave |
+
+An **Initializer** reads the command topic and writes the first stage to **one** shared stage topic; a **Stage Processor** reads the stage topic, performs one step, and writes the next stage back to that same topic until done. A multi-stage pipeline keeps each stage short. A common suggestion is to raise `session.timeout.ms` along with `max.poll.interval.ms`; it's wrong, as the pitfall above explains.
+::::
 
 ::::deep[A fourth option: pause partitions and process outside the poll loop]
 To keep at-least-once without building a pipeline: poll a batch, call `consumer.pause(assignment)`, hand the batch to a worker thread, and **keep calling `poll()` regularly** (it returns nothing while paused) so you never exceed `max.poll.interval.ms`. When the worker finishes, commit that batch's offsets from the polling thread (KafkaConsumer isn't thread-safe), then `resume()`.
@@ -245,25 +270,20 @@ You must handle `onPartitionsRevoked`: wait for or cancel the worker and commit 
 Another option for really long jobs (tens of minutes): Kafka only carries the **command**, the job records its state in a DB (a jobs table with `status`, `attempt`, `heartbeat_at`), and a separate scheduler reaps stuck jobs. Kafka then no longer has to keep a consumer alive for the whole job.
 ::::
 
-:::tradeoff[Tune liveness or split into a pipeline for long tasks]{level=senior}
-**Liveness tuning** fits when processing time is stable and only slightly over the limit: set `max.poll.records` so that `records × worst-case time per record` stays well below `max.poll.interval.ms`. A **pipeline** fits when processing time varies a lot or the process has several steps calling external systems: each stage is short, and a failure is retried at its own stage. Commit-first async is only for data you can afford to lose (logs, metrics).
-:::
-
 ## 6. Poison pills, retry topics and dead letter topics
 
-**Key idea:** a record that always fails (a poison pill), retried forever, jams its partition and lag grows without end. Retry a few times with backoff, then move it to a dead letter topic (DLT) so the partition moves on.
+**Key idea:** retry a few times with backoff, then move an always-failing record to a dead letter topic (DLT) so the partition moves on.
 
-Separate two kinds of failure:
-
-- **Transient** (DB timeout, API 503): retrying helps.
-- **Permanent** (can't deserialize, business data invalid): retrying is pointless, send straight to the DLT.
-
-With the plain client (no Spring), an undeserializable record makes `poll()` throw at the same offset until you `seek` past it; see [the consumer group post](/en/posts/kafka-consumer-group-rebalance-va-liveness).
+Transient failures (DB timeout, API 503) get retried; permanent ones (can't deserialize, invalid business data) go straight to the DLT. The plain client is stuck at the bad offset until you `seek` past it ([the consumer group post](/en/posts/kafka-consumer-group-rebalance-va-liveness)).
 
 | Retry style | How | Per-key order | When |
 | --- | --- | --- | --- |
 | Blocking | retry in place with capped backoff, then DLT | kept | order matters (balance events) |
 | Non-blocking | move the record to `orders-retry-1m`, `orders-retry-10m`, then `orders-dlt` | lost | independent records (sending emails) |
+
+::::deep[Poison pills with the plain client]
+With the plain client (no Spring), an undeserializable record makes `poll()` throw at the same offset until you `seek` past it. Transient failures: retrying helps; permanent ones: retrying is pointless.
+::::
 
 ::::deep[Spring Kafka: DefaultErrorHandler, @RetryableTopic and deserialization errors]
 **Blocking retries, then DLT**:
@@ -290,12 +310,14 @@ DefaultErrorHandler errorHandler(KafkaTemplate<Object, Object> template) {
 
 ## 7. Hot partitions
 
-**Key idea:** a skewed key (a big merchant, a bot account) piles load onto one partition; adding partitions doesn't help because that key still goes to one place. This section is my addition.
+**Key idea:** a skewed key (a big merchant, a bot account) piles load onto one partition; more partitions don't help.
 
-- **Detect**: bytes-in per partition heavily skewed, lag growing on one partition only, one consumer at high CPU while the others idle.
-- **Split the hot key**: add a suffix (`merchant-42#0..7`) to spread it across 8 partitions. That key loses ordering, so only do it when its order doesn't matter, or re-merge later.
-- **Separate lane**: route the hot key to its own topic with its own consumers.
-- **Make the consumer faster for that key**: batch many records with the same key into one DB write.
+| Task | How |
+| --- | --- |
+| Detect | Bytes-in per partition heavily skewed, lag growing on one partition, one consumer at high CPU while others idle |
+| Split the hot key | Suffix (`merchant-42#0..7`) spreads it over 8 partitions; that key loses ordering, or re-merge later |
+| Separate lane | Hot key to its own topic with its own consumers |
+| Faster consumer | Batch many same-key records into one DB write |
 
 ## Exercises
 
@@ -326,11 +348,12 @@ Only if all four are clean do you consider more consumers. Also confirm 400,000 
 
 ## Remember
 
-- Size a topic from write throughput and load-tested read throughput, and explain why to pick a number with many divisors.
-- Walk through shrinking a topic via a new topic, and where consumers may read duplicates.
-- Explain why a claim check beats raising `max.message.bytes`.
-- Measure lag in offsets and in time, and know the order of root-cause checks before scaling.
-- Compare the three ways to handle long tasks, and know a poison pill needs capped retries then a DLT.
+- [ ] Size partitions from write and load-tested read throughput; pick a number with many divisors (12, 24).
+- [ ] Shrink via a new topic; know where consumers read duplicates.
+- [ ] A claim check beats raising `max.message.bytes`.
+- [ ] Measure lag in offsets and in time; find the root cause before scaling.
+- [ ] Compare async, liveness tuning and pipelines for long tasks.
+- [ ] Poison pill: capped retries, then the DLT.
 
 ## Useful phrases for interviews
 

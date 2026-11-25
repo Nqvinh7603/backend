@@ -9,16 +9,16 @@ series: backend-advanced
 tags: [jvm, classloader, metaspace, bytecode, class-loading]
 ---
 
-Phỏng vấn senior Java gần như luôn có câu "JVM chia bộ nhớ thế nào" và "ClassLoader hoạt động ra sao". Bài này trả lời hai câu đó bằng thí nghiệm trên JDK 21, đủ để bạn đọc được lỗi `StackOverflowError`, `Metaspace`, `ClassCastException: Cannot cast X to X` và biết nó đến từ vùng nào. GC và các loại `OutOfMemoryError` nằm ở [bài tiếp theo](/posts/garbage-collector-g1-zgc-va-oom).
+Phỏng vấn senior Java gần như luôn hỏi "JVM chia bộ nhớ thế nào" và "ClassLoader hoạt động ra sao". Bài này trả lời bằng thí nghiệm trên JDK 21, đủ để bạn biết `StackOverflowError`, `Metaspace`, `ClassCastException: Cannot cast X to X` đến từ đâu. GC và các loại `OutOfMemoryError` nằm ở [bài tiếp theo](/posts/garbage-collector-g1-zgc-va-oom).
 
 :::summary
-- Mỗi thread có riêng: PC register, JVM stack (các frame), native stack. Dùng chung: heap, metaspace, code cache.
-- Object, mảng trên heap; biến cục bộ, tham chiếu trong frame; field `static` trong object `Class` trên heap (từ JDK 8), không ở metaspace.
-- Class đi qua ba bước: loading, linking (verify, prepare, resolve), initialization (`<clinit>`). Khởi tạo chỉ xảy ra ở lần dùng thật đầu tiên.
-- ClassLoader ba tầng (bootstrap, platform, application), parent delegation: hỏi cha trước; class xác định bởi **tên + loader đã định nghĩa nó**.
-- Bẫy số 1: static map, ThreadLocal hay thread chưa dừng giữ reference tới class của loader con, nên metaspace phình sau mỗi lần redeploy.
+- Riêng mỗi thread: PC register, JVM stack, native stack. Dùng chung: heap, metaspace, code cache.
+- Object, mảng trên heap; biến cục bộ trong frame; field `static` trong object `Class` trên heap (từ JDK 8).
+- Class qua ba bước: loading, linking (verify, prepare, resolve), initialization (`<clinit>`) ở lần dùng thật đầu tiên.
+- Ba loader (bootstrap, platform, application), hỏi cha trước; class xác định bởi **tên + loader đã định nghĩa nó**.
+- Bẫy số 1: static map, ThreadLocal, thread chưa dừng giữ class của loader con, metaspace phình sau mỗi redeploy.
 
-**Hình dung:** JVM là một xưởng. Metaspace là tủ bản vẽ, heap là kho thành phẩm, mỗi thread là một công nhân có bàn làm việc (stack) và tờ ghi "đang làm tới bước nào" (PC register). ClassLoader là người đi lấy bản vẽ, và hai người lấy cùng một bản vẽ về hai tủ khác nhau thì xưởng coi là hai sản phẩm khác nhau.
+**Hình dung:** JVM là xưởng: metaspace là tủ bản vẽ, heap là kho thành phẩm, mỗi thread là công nhân có bàn (stack) và tờ ghi đang làm tới đâu (PC). Hai người lấy cùng bản vẽ về hai tủ khác nhau thì thành hai sản phẩm khác nhau.
 :::
 
 **Sơ đồ tóm tắt:**
@@ -116,7 +116,7 @@ Loader chỉ được dỡ khi **không còn gì** trỏ tới class hay object 
 
 ## 1. Các vùng nhớ runtime
 
-**Ý chính:** JVM spec định nghĩa năm vùng: ba vùng riêng cho mỗi thread (PC register, JVM stack, native method stack) và hai vùng dùng chung (heap, method area). HotSpot hiện thực method area bằng metaspace (bộ nhớ native ngoài heap) và thêm code cache cho code đã JIT.
+**Ý chính:** ba vùng riêng cho mỗi thread, hai vùng dùng chung; HotSpot cài method area bằng metaspace và thêm code cache.
 
 | Vùng | Riêng hay chung | Chứa gì | Lỗi khi đầy |
 | --- | --- | --- | --- |
@@ -127,7 +127,7 @@ Loader chỉ được dỡ khi **không còn gì** trỏ tới class hay object 
 | Metaspace | chung | metadata class: method, field, bytecode, runtime constant pool | `OutOfMemoryError: Metaspace` |
 | Code cache | chung | mã máy do JIT sinh ra | JIT tắt, app chậm hẳn (cảnh báo `CodeCache is full`) |
 
-Ngoài ra còn bộ nhớ native khác: thread stack thật của OS, direct buffer, cấu trúc của GC. Tổng các vùng này mới là RSS (bộ nhớ process đang chiếm thật), chi tiết ở [JVM trong container](/posts/bo-nho-ao-page-cache-va-jvm).
+RSS thật còn gồm thread stack của OS, direct buffer, cấu trúc của GC: xem [JVM trong container](/posts/bo-nho-ao-page-cache-va-jvm).
 
 ```java
 public class Booking {
@@ -145,16 +145,12 @@ public class Booking {
 ```
 
 :::pitfall["Static nằm trong method area" là kiến thức cũ]{level=senior}
-Đến JDK 7, field `static` nằm trong PermGen (vùng cố định thuộc heap). Từ JDK 8, PermGen bị bỏ: metadata class chuyển sang metaspace (native), còn **giá trị** field `static` nằm trong object `java.lang.Class` (gọi là class mirror) trên heap. String pool cũng đã chuyển vào heap từ JDK 7.
-
-Hệ quả thực tế: một `static Map` phình to làm đầy **heap** (`Java heap space`), không phải metaspace. Metaspace chỉ đầy khi có quá nhiều class (proxy sinh động, redeploy rò loader).
+Từ JDK 8, PermGen bị bỏ: metadata class sang metaspace (native), còn **giá trị** field `static` nằm trong object `java.lang.Class` (class mirror) trên heap. Nên `static Map` phình to làm đầy **heap** (`Java heap space`); metaspace chỉ đầy khi quá nhiều class (proxy sinh động, redeploy rò loader).
 :::
 
 ### Stack frame và PC register
 
-**Ý chính:** mỗi lần gọi method, JVM đẩy một frame lên stack của thread; method trả về thì frame bị bỏ. PC register của thread trỏ tới lệnh bytecode tiếp theo trong method hiện tại; nhờ nó, khi OS chuyển thread, thread quay lại đúng chỗ.
-
-Xem bytecode bằng `javap -c -p Room`:
+Mỗi lần gọi method, JVM đẩy một frame lên stack của thread; PC register trỏ tới lệnh bytecode kế tiếp để thread quay lại đúng chỗ khi OS chuyển thread. Xem bytecode bằng `javap -c -p Room`:
 
 ```java
 int total(int pricePerNight) {
@@ -178,13 +174,16 @@ int total(int pricePerNight) {
 18: ireturn
 ```
 
-- Con số bên trái là offset; PC register giữ đúng con số này. Lệnh nhảy (`if_icmple`, `goto`) chỉ là gán PC.
-- `this` không có gì đặc biệt ở mức bytecode: nó là biến cục bộ slot 0 của method instance. Method `static` không có slot đó, nên không có `this`.
+- Số bên trái là offset, đúng giá trị PC giữ; lệnh nhảy (`if_icmple`, `goto`) chỉ là gán PC.
+- `StackOverflowError`: đệ quy quá sâu; kích thước đặt bằng `-Xss` (mặc định 1 MB trên Linux x64).
+
+::::deep[Bytecode, stack và escape analysis]
+- `this` là biến cục bộ slot 0 của method instance; method `static` không có slot đó, nên không có `this`.
 - JVM là máy dùng stack: phép tính đẩy toán hạng lên operand stack rồi lấy xuống (`iload`, `imul`, `istore`).
+- Với stack mặc định, hàm đệ quy nhỏ trong thí nghiệm sâu được vài chục nghìn tầng, tuỳ kích thước frame và method đã được JIT chưa.
+- Đến JDK 7, field `static` nằm trong PermGen (vùng cố định thuộc heap). String pool chuyển vào heap từ JDK 7.
+- **Escape analysis** của JIT C2 (xem object có thoát khỏi method không): object không thoát có thể bị tách thành biến cục bộ (scalar replacement), không cấp phát trên heap. Vì vậy vòng lặp `new byte[64]` triệu lần đôi khi không gây GC nào. "Object luôn nằm trên heap" đúng về ngữ nghĩa, không đúng về cài đặt; đừng dựa vào nó khi thiết kế, nhưng nhớ khi đọc benchmark.
 
-`StackOverflowError` xảy ra khi đệ quy quá sâu làm stack của thread hết chỗ. Kích thước đặt bằng `-Xss` (mặc định 1 MB trên Linux x64). Với stack mặc định, hàm đệ quy nhỏ trong thí nghiệm sâu được vài chục nghìn tầng, tuỳ kích thước frame và việc method đã được JIT chưa.
-
-::::deep[Năm lệnh gọi method trong bytecode]
 | Lệnh | Dùng cho | Chọn method lúc nào |
 | --- | --- | --- |
 | `invokestatic` | method `static` | lúc liên kết, không có đa hình |
@@ -196,17 +195,9 @@ int total(int pricePerNight) {
 Từ JDK 11 (nestmates), method `private` gọi trong cùng class thường dùng `invokevirtual`, nhưng vẫn không bị override vì method `private` không có trong vtable. Chi tiết dynamic dispatch và chi phí của nó ở [kế thừa và đa hình](/posts/ke-thua-dong-goi-va-da-hinh).
 ::::
 
-:::til["Object luôn nằm trên heap" đúng về ngữ nghĩa, không đúng về cài đặt]{level=senior}
-Về ngữ nghĩa Java, mọi object nằm trên heap. Nhưng JIT C2 có **escape analysis** (phân tích xem object có thoát ra khỏi method không). Object không thoát có thể bị tách thành vài biến cục bộ (scalar replacement) và không bao giờ được cấp phát trên heap. Đó là lý do một vòng lặp `new byte[64]` triệu lần đôi khi không gây GC nào. Đừng dựa vào điều này khi thiết kế, nhưng nhớ nó khi đọc benchmark.
-:::
-
 ## 2. Vòng đời một class: loading, linking, initialization
 
-**Ý chính:** JVM nạp class lười (lazy), chỉ khi cần, qua ba bước: loading, linking rồi initialization.
-
-- Loading: đọc bytecode, tạo metadata và object `Class`.
-- Linking: verify bytecode an toàn, prepare cấp giá trị mặc định cho field `static`, resolve tham chiếu tượng trưng thành tham chiếu thật.
-- Initialization: chạy `<clinit>` (các phép gán `static` và khối `static {}` theo thứ tự viết).
+**Ý chính:** JVM nạp class lười, chỉ khi cần, qua ba bước; bước chạy code của bạn (`<clinit>`) chỉ chạy một lần.
 
 ```mermaid
 flowchart LR
@@ -216,13 +207,11 @@ flowchart LR
   R --> I["Initialize: chạy clinit một lần"]
 ```
 
-**Khởi tạo** (bước chạy code của bạn) chỉ xảy ra ở lần dùng chủ động đầu tiên:
-
-- `new`, gọi method `static`, đọc hoặc ghi field `static` không phải hằng.
-- `Class.forName(name)` (mặc định có khởi tạo), reflection gọi method.
-- Khởi tạo lớp con thì lớp cha được khởi tạo trước. Class chứa `main` được khởi tạo khi chạy.
-
-Không kích hoạt khởi tạo: đọc hằng compile-time (`static final int X = 42`, được chép thẳng vào class dùng nó), `ClassLoader.loadClass`, `Class.forName(name, false, loader)`, khai báo mảng `Config[]`. Chạy thử:
+| Kích hoạt khởi tạo | Không kích hoạt |
+| --- | --- |
+| `new`, gọi method `static`, đọc/ghi field `static` không phải hằng | Đọc hằng compile-time (`static final int X = 42`) |
+| `Class.forName(name)` (mặc định có khởi tạo), reflection gọi method | `ClassLoader.loadClass`, `Class.forName(name, false, loader)` |
+| Khởi tạo lớp con (cha trước); class chứa `main` | Khai báo mảng `Config[]` |
 
 ```text
 1. đọc Config.CONST = 42          ← hằng: không khởi tạo
@@ -233,18 +222,29 @@ Không kích hoạt khởi tạo: đọc hằng compile-time (`static final int 
 5. forName lần nữa: không in lại  ← <clinit> chỉ chạy một lần
 ```
 
-JVM giữ lock trong lúc chạy `<clinit>`, nên khởi tạo class là thread-safe sẵn. Đó là nền của holder idiom cho singleton lười (xem [tạo object đúng cách](/posts/tao-object-static-factory-builder-singleton)). Mặt trái: `<clinit>` ném exception thì class hỏng vĩnh viễn trong loader đó; lần đầu thấy `ExceptionInInitializerError`, các lần sau thấy `NoClassDefFoundError: Could not initialize class`.
+JVM giữ lock khi chạy `<clinit>`, nên khởi tạo class thread-safe sẵn: nền của holder idiom cho singleton lười ([tạo object đúng cách](/posts/tao-object-static-factory-builder-singleton)). `<clinit>` ném exception thì class hỏng vĩnh viễn trong loader đó.
 
 :::pitfall[`ClassNotFoundException` và `NoClassDefFoundError` không phải một]{level=mid}
-- **`ClassNotFoundException`** (checked): bạn chủ động nạp theo tên (`Class.forName`, `loadClass`) mà không tìm thấy. Thường do thiếu jar, sai tên, sai loader.
-- **`NoClassDefFoundError`** (Error): code đã biên dịch với class đó, nhưng lúc chạy JVM không nạp được. Hai nguyên nhân hay gặp: jar có lúc build nhưng thiếu lúc chạy (scope `provided`), hoặc `<clinit>` của class từng ném exception.
+| | `ClassNotFoundException` (checked) | `NoClassDefFoundError` (Error) |
+| --- | --- | --- |
+| Khi nào | Nạp theo tên (`Class.forName`, `loadClass`) không thấy | Biên dịch có class, lúc chạy không nạp được |
+| Hay do | Thiếu jar, sai tên, sai loader | Jar thiếu lúc chạy (scope `provided`), hoặc `<clinit>` từng ném exception |
 
-Cách điều tra: đọc dòng `Caused by` đầu tiên, chạy `mvn dependency:tree` để xem jar nào mang class, và chạy với `-verbose:class` (hoặc `-Xlog:class+load`) để thấy class được nạp từ jar nào.
+Điều tra: dòng `Caused by` đầu tiên, `mvn dependency:tree`, chạy với `-verbose:class` (hoặc `-Xlog:class+load`).
 :::
+
+::::deep[Chi tiết các bước nạp class]
+- Loading: đọc bytecode, tạo metadata và object `Class`.
+- Linking: verify bytecode an toàn, prepare cấp giá trị mặc định cho field `static`, resolve tham chiếu tượng trưng thành tham chiếu thật.
+- Initialization: chạy `<clinit>` (các phép gán `static` và khối `static {}` theo thứ tự viết).
+- Hằng compile-time được chép thẳng vào class dùng nó, nên đọc nó không chạm tới class gốc.
+- Class hỏng do `<clinit>`: lần đầu thấy `ExceptionInInitializerError`, các lần sau thấy `NoClassDefFoundError: Could not initialize class`.
+- `-verbose:class` cho thấy class được nạp từ jar nào; `mvn dependency:tree` cho biết jar nào mang class.
+::::
 
 ## 3. Cây ClassLoader và parent delegation
 
-**Ý chính:** từ JDK 9 có ba loader dựng sẵn: bootstrap (viết bằng C++, nạp `java.base`), platform (các module như `java.sql`), application (classpath của bạn). Mỗi loader trước khi tự tìm sẽ hỏi loader cha; nhờ vậy `java.lang.String` luôn là bản của JDK và chỉ có một bản.
+**Ý chính:** ba loader dựng sẵn từ JDK 9, mỗi loader hỏi cha trước khi tự tìm, nên `java.lang.String` luôn chỉ có một bản của JDK.
 
 ```mermaid
 flowchart BT
@@ -280,15 +280,15 @@ protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundE
 }
 ```
 
-Viết loader riêng thì **override `findClass`**, không override `loadClass`, để giữ nguyên delegation: đọc bytes từ đâu cũng được (file, jar, mạng, mã hoá) rồi gọi `defineClass`.
+Viết loader riêng thì **override `findClass`** (đọc bytes từ đâu cũng được rồi gọi `defineClass`), không override `loadClass`, để giữ delegation.
 
-Vì sao cần delegation:
-
-- **An toàn**: app không thể thay `java.lang.String` hay `System` bằng bản của mình. Thử định nghĩa class trong package `java.*` từ loader thường, JVM ném `SecurityException: Prohibited package name: java.lang`.
-- **Một bản duy nhất**: mọi loader đều thấy cùng một `Object`, `String`, nên object truyền qua lại giữa các phần của app vẫn cùng kiểu.
+| Vì sao cần delegation | Ví dụ |
+| --- | --- |
+| An toàn | App không thay được `java.lang.String` hay `System`; định nghĩa class trong `java.*` ném `SecurityException: Prohibited package name: java.lang` |
+| Một bản duy nhất | Mọi loader thấy cùng `Object`, `String`, nên object truyền qua lại vẫn cùng kiểu |
 
 :::pitfall[Cùng tên, cùng bytecode nhưng khác loader là khác kiểu]{level=senior}
-JVM nhận diện một class bằng cặp **(tên đầy đủ, loader đã định nghĩa nó)**. Hai loader cùng nạp `Greeter.class` từ một thư mục:
+JVM nhận diện class bằng cặp **(tên đầy đủ, loader đã định nghĩa nó)**. Hai loader cùng nạp `Greeter.class` từ một thư mục:
 
 ```text
 same name   -> true
@@ -300,10 +300,10 @@ isInstance  -> false
 cast        -> Cannot cast Greeter to Greeter
 ```
 
-Gặp `ClassCastException: X cannot be cast to X` hoặc `LinkageError: loader constraint violation` là dấu hiệu một class bị nạp hai lần bởi hai loader. Hay gặp với Spring Boot DevTools (restart classloader nạp code của bạn, thư viện nằm ở loader khác), plugin nạp jar riêng, hoặc app server có jar trùng giữa thư mục server và app.
+`ClassCastException: X cannot be cast to X` hoặc `LinkageError: loader constraint violation` nghĩa là một class bị nạp hai lần. Hay gặp với Spring Boot DevTools, plugin nạp jar riêng, app server có jar trùng.
 :::
 
-Không phải loader nào cũng hỏi cha trước. Tomcat cho mỗi web app một loader **child-first** (tìm trong `WEB-INF/lib` trước, trừ class của JDK và Servlet API) để hai app dùng được hai phiên bản thư viện khác nhau. Spring Boot fat jar dùng `LaunchedClassLoader` để đọc jar lồng trong `BOOT-INF/lib`.
+Không phải loader nào cũng hỏi cha trước: Tomcat cho mỗi web app một loader **child-first** (tìm `WEB-INF/lib` trước) để hai app dùng hai phiên bản thư viện; Spring Boot fat jar dùng `LaunchedClassLoader` đọc jar trong `BOOT-INF/lib`.
 
 ::::deep[ClassLoader leak: vì sao metaspace phình sau mỗi lần redeploy]
 Một class chỉ được dỡ (unload) khi loader của nó không còn reachable; mà loader còn reachable chừng nào **bất kỳ** class, object hay `Class` nào nó nạp còn được giữ. Chỉ cần một đường dây từ GC root tới một object của app cũ là toàn bộ class của app cũ ở lại metaspace.
@@ -316,21 +316,35 @@ Các đường dây hay gặp khi redeploy trên app server hoặc reload plugin
 - Cache `static` trong thư viện dùng chung giữ object của app.
 
 Triệu chứng: sau vài lần redeploy, `OutOfMemoryError: Metaspace`. Kiểm tra bằng `jcmd <pid> VM.classloader_stats` (số loader và số class mỗi loader) hoặc heap dump: tìm nhiều instance loader của app (ví dụ `ParallelWebappClassLoader`) và xem "path to GC roots". Với service chạy trong container, mỗi lần deploy là một JVM mới nên vấn đề này ít gặp hơn; nó quay lại với code sinh class động không giới hạn (proxy, script engine, `Groovy`).
+
+Thêm: loader bootstrap viết bằng C++, nạp `java.base`; platform nạp các module như `java.sql`; application nạp classpath. DevTools dùng restart classloader cho code của bạn, thư viện nằm ở loader khác. Loader child-first của Tomcat vẫn để class của JDK và Servlet API cho cha. Loader riêng đọc bytes từ file, jar, mạng hay dữ liệu mã hoá đều được.
 ::::
 
 ## 4. Execution engine: interpreter, JIT và code cache
 
-**Ý chính:** bytecode được thông dịch trước; method nào gọi nhiều thì JIT biên dịch thành mã máy, cất trong code cache. HotSpot dùng tiered compilation: C1 biên dịch nhanh, ít tối ưu. Method rất nóng được C2 biên dịch lại với tối ưu mạnh dựa trên số liệu đã thu (kiểu thật hay gặp, nhánh hay đi).
+**Ý chính:** bytecode được thông dịch trước; method nóng được JIT biên dịch ra mã máy, cất trong code cache.
 
-- Nhờ số liệu lúc chạy, JIT làm được điều compiler tĩnh không dám: inline method ảo khi chỉ thấy một kiểu thật, bỏ kiểm tra thừa. Nếu giả định sai (một kiểu mới xuất hiện), JVM **deoptimize** quay về thông dịch rồi biên dịch lại.
-- Hệ quả vận hành: service vừa khởi động chậm hơn lúc đã "ấm"; benchmark phải có warm-up (dùng JMH). Ảnh hưởng tới deploy và autoscale có ở câu hỏi JIT trong [Java cơ bản](/posts/java-co-ban).
-- Code cache đầy (app rất lớn, nhiều code sinh động) thì JIT dừng biên dịch thêm, app chạy chậm hẳn mà không có exception; tăng bằng `-XX:ReservedCodeCacheSize`.
+| Điểm | Chi tiết |
+| --- | --- |
+| Tiered compilation | C1 biên dịch nhanh, ít tối ưu; method rất nóng được C2 biên dịch lại theo số liệu đã thu |
+| Deoptimize | Giả định sai (kiểu mới xuất hiện) thì quay về thông dịch rồi biên dịch lại |
+| Warm-up | Service vừa khởi động chậm hơn; benchmark dùng JMH ([Java cơ bản](/posts/java-co-ban)) |
+| Code cache đầy | JIT dừng, app chậm hẳn không exception; tăng `-XX:ReservedCodeCacheSize` |
 
 :::tradeoff[Vì sao Java đi qua bytecode thay vì biên dịch thẳng ra mã máy]{level=mid}
-- **Được**: một file `.class` chạy trên mọi OS và CPU có JVM. JVM verify được bytecode trước khi chạy (lớp bảo vệ đầu tiên). Nhiều ngôn ngữ (Kotlin, Scala, Groovy) dùng chung JVM, và JIT tối ưu theo hành vi thật.
-- **Mất**: khởi động chậm và tốn RAM lúc warm-up so với binary biên dịch sẵn.
-- **Lựa chọn khác**: GraalVM native image biên dịch trước (AOT) ra binary, khởi động vài chục ms, nhưng phải khai báo trước mọi chỗ dùng reflection và mất tối ưu theo hành vi thật. Hợp với CLI, serverless; service chạy lâu thường vẫn chọn JIT.
+| | Bytecode + JIT | GraalVM native image (AOT) |
+| --- | --- | --- |
+| Được | `.class` chạy mọi OS/CPU, verify trước khi chạy, nhiều ngôn ngữ (Kotlin, Scala, Groovy), tối ưu theo hành vi thật | Khởi động vài chục ms |
+| Mất | Khởi động chậm, tốn RAM lúc warm-up | Khai báo trước mọi chỗ dùng reflection, mất tối ưu theo hành vi thật |
+| Hợp với | Service chạy lâu | CLI, serverless |
 :::
+
+::::deep[JIT tối ưu được gì]
+- C2 dùng số liệu đã thu: kiểu thật hay gặp, nhánh hay đi.
+- Nhờ số liệu lúc chạy, JIT làm được điều compiler tĩnh không dám: inline method ảo khi chỉ thấy một kiểu thật, bỏ kiểm tra thừa.
+- Code cache dễ đầy với app rất lớn, nhiều code sinh động. Ảnh hưởng của warm-up tới deploy và autoscale có ở câu hỏi JIT trong [Java cơ bản](/posts/java-co-ban).
+- Verify bytecode là lớp bảo vệ đầu tiên của JVM.
+::::
 
 ## Bài tập
 
@@ -438,11 +452,12 @@ Kết quả chạy đúng như bảng ở mục 2. Bài học khi làm thư vi�
 
 ## Ghi nhớ
 
-- Kể được vùng nhớ nào riêng cho thread, vùng nào dùng chung, và mỗi vùng đầy thì ra lỗi gì.
-- Giải thích được vì sao field `static` và string pool nằm trên heap từ JDK 7/8, còn metaspace chỉ giữ metadata.
-- Biết thao tác nào kích hoạt khởi tạo class và vì sao khởi tạo class là thread-safe.
-- Vẽ được cây ClassLoader, mô tả parent delegation và lý do tồn tại của nó.
-- Chẩn đoán được `X cannot be cast to X` và metaspace phình sau redeploy.
+- [ ] Kể được vùng nào riêng cho thread, vùng nào chung, đầy thì ra lỗi gì.
+- [ ] Giải thích vì sao field `static` và string pool nằm trên heap từ JDK 7/8.
+- [ ] Biết thao tác nào kích hoạt khởi tạo class và vì sao nó thread-safe.
+- [ ] Vẽ được cây ClassLoader và nói được vì sao có parent delegation.
+- [ ] Chẩn đoán được `X cannot be cast to X`.
+- [ ] Tìm được nguyên nhân metaspace phình sau redeploy.
 
 ## Từ vựng tiếng Anh
 

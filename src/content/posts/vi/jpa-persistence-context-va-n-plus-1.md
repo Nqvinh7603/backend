@@ -11,17 +11,17 @@ tags: [persistence-context, entity-lifecycle, dirty-checking, lazy-loading, n-pl
 
 > Cụm bài **ORM và JPA**: [1. Entity và repository](/posts/orm-va-jpa) · [2. Quan hệ entity](/posts/jpa-quan-he-va-persistence-context) · [3. Schema E-Learning, DTO, JSON](/posts/jpa-anh-xa-e-learning-va-json) · **4. Persistence context và N+1** · [5. JPQL, @Transactional, locking](/posts/orm-va-jpa-phan-2)
 
-Khi các entity đã trỏ vào nhau ([bài 2](/posts/jpa-quan-he-va-persistence-context), [bài 3](/posts/jpa-anh-xa-e-learning-va-json)), Hibernate làm nhiều việc ngầm: sửa field không gọi `save` vẫn có UPDATE, API liệt kê 50 khoá học bắn 51 câu SQL, `LazyInitializationException` bất ngờ xuất hiện. Đọc xong, bạn giải thích được persistence context, dirty checking, flush, và biết phát hiện, chữa N+1. Nên đọc trước [bài 1](/posts/orm-va-jpa) (entity, repository) và [bài 2](/posts/jpa-quan-he-va-persistence-context) (quan hệ entity).
+Khi entity đã trỏ vào nhau ([bài 2](/posts/jpa-quan-he-va-persistence-context), [bài 3](/posts/jpa-anh-xa-e-learning-va-json)), Hibernate làm nhiều việc ngầm: sửa field không gọi `save` vẫn có UPDATE, liệt kê 50 khoá học bắn 51 câu SQL, `LazyInitializationException` bất ngờ xuất hiện. Bài này giải thích persistence context, dirty checking, flush và cách phát hiện, chữa N+1. Nên đọc trước [bài 1](/posts/orm-va-jpa) (entity, repository).
 
 :::summary
-- Persistence context = cache cấp 1 gắn với một transaction: một dòng DB ứng với đúng một object Java.
-- Bốn trạng thái: transient, managed, detached, removed. `merge` trả về bản managed **mới**, object truyền vào vẫn detached.
-- Dirty checking: entity managed bị sửa thì tự có UPDATE khi flush, không cần `save`. Flush khác commit.
-- Mặc định LAZY mọi quan hệ, fetch có chủ đích theo từng use case. EAGER là quyết định tĩnh mọi màn hình phải trả giá.
-- N+1: 1 query lấy N dòng cha, rồi N query lazy lấy quan hệ. Chữa bằng fetch join, `@EntityGraph`, batch fetching hoặc DTO projection.
-- Bẫy số 1: `join fetch` collection kèm `Pageable` thì phân trang trong RAM, bảng lớn là OOM.
+- Persistence context = cache cấp 1 theo transaction: một dòng DB ứng với đúng một object.
+- Bốn trạng thái: transient, managed, detached, removed; `merge` trả về bản managed **mới**.
+- Dirty checking: sửa entity managed là có UPDATE khi flush, không cần `save`; flush khác commit.
+- Mặc định LAZY mọi quan hệ, fetch có chủ đích theo use case; EAGER thì mọi màn hình trả giá.
+- N+1: 1 query lấy N dòng cha, rồi N query lazy; chữa bằng fetch join, `@EntityGraph`, batch, DTO.
+- Bẫy số 1: `join fetch` collection kèm `Pageable` phân trang trong RAM, bảng lớn là OOM.
 
-**Hình dung:** persistence context như bàn làm việc của thủ thư: hồ sơ đã mượn ra nằm trên bàn (không đi kho lần nữa), thủ thư ghi lại chỗ bị sửa và cuối ngày (commit) mới cập nhật vào kho.
+**Hình dung:** bàn của thủ thư: hồ sơ đã mượn nằm trên bàn, chỗ sửa được ghi lại, cuối ngày (commit) mới cập nhật vào kho.
 :::
 
 ::::sheet
@@ -126,16 +126,18 @@ Bước 5 ném `org.hibernate.LazyInitializationException: Could not initialize 
 
 ## 1. Persistence context và vòng đời entity
 
-**Ý chính:** persistence context là nơi Hibernate giữ các entity đang quản lý trong một transaction. Entity ở trạng thái managed thì mọi thay đổi tự được ghi xuống DB khi flush.
+**Ý chính:** entity managed nằm trong persistence context; mọi thay đổi của nó tự xuống DB khi flush.
 
-Vòng senior hay hỏi phần này. Ví dụ dùng entity `Course`, `Teacher`, `Tag` của [bài 2](/posts/jpa-quan-he-va-persistence-context).
+Ví dụ dùng entity `Course`, `Teacher`, `Tag` của bài 2.
 
 ### 1.1. Persistence context là gì
 
-**Persistence context** là vùng nhớ gắn với một `EntityManager` (Hibernate gọi là `Session`), dạng map `(kiểu entity, id) → object`. Trong Spring, mặc định nó sống bằng **một transaction**. Nó đảm bảo hai điều:
+**Persistence context** là map `(kiểu entity, id) → object` gắn với một `EntityManager` (Hibernate gọi là `Session`); trong Spring mặc định sống bằng **một transaction**.
 
-- **Cache cấp 1 (first-level cache)**: `findById(1)` hai lần trong cùng transaction chỉ ra một câu SQL, lần hai lấy từ context.
-- **Identity**: trong cùng context, một dòng DB ứng với đúng **một** object, nên `em.find(Course.class, 1) == em.find(Course.class, 1)` là `true`.
+| Đảm bảo | Nghĩa là |
+| --- | --- |
+| **Cache cấp 1** (first-level cache) | `findById(1)` hai lần trong cùng transaction chỉ ra một câu SQL |
+| **Identity** | Một dòng DB ứng với đúng **một** object: `em.find(Course.class, 1) == em.find(Course.class, 1)` là `true` |
 
 ### 1.2. Bốn trạng thái của entity
 
@@ -160,16 +162,20 @@ stateDiagram-v2
 | **Removed** | Có | Có, đã đánh dấu xoá | DELETE chạy khi flush |
 ::::
 
-- `persist(entity)`: biến chính object đó thành managed.
-- `merge(entity)`: **copy** trạng thái object (thường là detached) vào một bản managed (load từ DB nếu cần) và **trả về bản đó**. Object truyền vào vẫn detached. Bug hay gặp: tiếp tục sửa object cũ sau khi merge.
+| Gọi | Kết quả |
+| --- | --- |
+| `persist(entity)` | Chính object đó thành managed |
+| `merge(entity)` | **Copy** object (thường detached) vào bản managed (load từ DB nếu cần) và **trả về bản đó**; object truyền vào vẫn detached |
+
+Bug hay gặp: tiếp tục sửa object cũ sau khi merge.
 
 :::pitfall[`save()` với id tự gán luôn chạy `merge` và thêm một SELECT]{level=senior}
-`save()` của Spring Data gọi `persist` nếu entity "mới" (id `null` hoặc `@Version` `null`), ngược lại gọi `merge`. Nếu bạn **tự gán id** (ví dụ UUID sinh ở app), `save` luôn đi đường `merge` và bắn thêm một SELECT trước mỗi INSERT. Khắc phục: implement `Persistable<ID>` hoặc thêm field `@Version`.
+`save()` của Spring Data gọi `persist` nếu entity "mới" (id `null` hoặc `@Version` `null`), ngược lại gọi `merge`. **Tự gán id** (ví dụ UUID sinh ở app) thì `save` luôn `merge`, thêm một SELECT trước mỗi INSERT. Chữa: implement `Persistable<ID>` hoặc thêm field `@Version`.
 :::
 
 ### 1.3. Dirty checking và flush
 
-Khi load entity, Hibernate giữ một **snapshot** (bản chụp trạng thái ban đầu). Lúc **flush**, nó so từng field với snapshot, field nào khác thì sinh UPDATE. Đó là **dirty checking**.
+**Dirty checking:** lúc load, Hibernate giữ **snapshot**; lúc **flush**, field nào khác snapshot thì sinh UPDATE.
 
 ```java
 @Transactional
@@ -181,10 +187,10 @@ public void rename(long courseId, String newTitle) {
 }
 ```
 
-**Flush khác commit.** Flush gửi SQL xuống DB nhưng vẫn trong transaction hiện tại; commit mới làm thay đổi bền vững và hiển thị cho transaction khác. Rollback sau flush vẫn huỷ hết.
+**Flush khác commit:** flush gửi SQL nhưng vẫn trong transaction; commit mới bền vững và hiển thị cho transaction khác. Rollback sau flush vẫn huỷ hết.
 
-- Gọi `save()` cho entity đang managed là thừa (vô hại nhưng gây hiểu lầm).
-- Sửa nhầm field của entity managed (ví dụ để "định dạng" cho response) là **thay đổi thật xuống DB**. Thêm một lý do để map sang DTO sớm.
+- Gọi `save()` cho entity managed là thừa (vô hại nhưng gây hiểu lầm).
+- Sửa field entity managed để "định dạng" response là **sửa thật xuống DB**: thêm lý do map sang DTO sớm.
 
 ::::deep[Khi nào flush, UPDATE mọi cột và chi phí với job lớn]
 Flush xảy ra (với `FlushMode.AUTO` mặc định):
@@ -204,20 +210,22 @@ Load 10.000 entity trong một transaction nghĩa là 10.000 snapshot trong heap
 
 ## 2. Lazy, eager và bài toán N+1
 
-**Ý chính:** để quan hệ LAZY rồi fetch đúng thứ cần cho từng use case. N+1 là cái giá khi chạm vào quan hệ lazy trong vòng lặp; chữa bằng cách lấy quan hệ theo lô hoặc trong cùng một câu SQL.
+**Ý chính:** để LAZY, fetch đúng thứ cần; N+1 chữa bằng lấy quan hệ theo lô hoặc trong cùng câu SQL.
 
 ### 2.1. Lazy và eager
 
-- **EAGER**: load entity thì load luôn quan hệ (bằng JOIN hoặc query phụ).
-- **LAZY**: quan hệ được thay bằng **proxy** (object giả đứng chỗ, với `@ManyToOne`) hoặc **collection bọc** (`PersistentBag`, `PersistentSet` với `@OneToMany`). Chỉ khi truy cập dữ liệu bên trong, Hibernate mới chạy query.
+| Kiểu | Hành vi |
+| --- | --- |
+| **EAGER** | Load entity là load luôn quan hệ (JOIN hoặc query phụ) |
+| **LAZY** | Quan hệ là **proxy** (`@ManyToOne`) hoặc **collection bọc** (`PersistentBag`, `PersistentSet` với `@OneToMany`); chạm dữ liệu mới chạy query |
 
 :::tradeoff[LAZY vs EAGER cho quan hệ entity]{level=mid}
-Nên LAZY mọi nơi, kể cả `@ManyToOne`/`@OneToOne` (vốn mặc định EAGER). EAGER là quyết định **tĩnh** áp cho **mọi** use case: màn hình cần hay không cần teacher đều trả giá. Với JPQL, EAGER không được JOIN mà chạy thêm query riêng cho mỗi dòng, chính là N+1. LAZY rồi fetch có chủ đích theo use case mới kiểm soát được.
+LAZY mọi nơi, kể cả `@ManyToOne`/`@OneToOne` (vốn mặc định EAGER). EAGER là quyết định **tĩnh**: màn hình không cần teacher cũng trả giá. Với JPQL, EAGER không JOIN mà chạy thêm query cho mỗi dòng, chính là N+1.
 :::
 
-**`LazyInitializationException`**: truy cập quan hệ lazy sau khi persistence context đã đóng, ví dụ Jackson serialize `course.getTeacher().getName()` ở controller. Sửa đúng là fetch đủ dữ liệu trong service (fetch join, entity graph, DTO projection), **không phải** bật EAGER hay `open-in-view` (xem [bài 5 của cụm](/posts/orm-va-jpa-phan-2)).
+**`LazyInitializationException`**: chạm quan hệ lazy sau khi context đóng, ví dụ Jackson serialize `course.getTeacher().getName()` ở controller. Sửa bằng fetch đủ trong service, **không** bật EAGER hay `open-in-view` ([bài 5 của cụm](/posts/orm-va-jpa-phan-2)).
 
-Lỗi này hay lọt qua test: `@Transactional` trên test giữ session mở đến hết test nên lazy loading vẫn chạy, còn production thì ném exception; xem [bài test Spring Boot](/posts/test-spring-boot-slice-va-testcontainers).
+Lỗi hay lọt test: `@Transactional` trên test giữ session mở nên lazy vẫn chạy, production thì ném ([bài test Spring Boot](/posts/test-spring-boot-slice-va-testcontainers)).
 
 ### 2.2. N+1 là gì
 
@@ -231,9 +239,9 @@ public List<CourseSummary> listCourses() {
 }
 ```
 
-Mỗi khoá học thêm một query lấy giảng viên: **N+1** query, 50 dòng là 51 round-trip (lượt đi về) tới DB. Local nhanh nên không ai thấy; production có độ trễ mạng và nhiều request đồng thời thì sập.
+50 dòng là 51 round-trip tới DB. Local nhanh nên không ai thấy; production có độ trễ mạng và nhiều request đồng thời thì sập.
 
-Phát hiện: bật log SQL khi dev, bật `hibernate.generate_statistics=true`, viết test đếm số câu query (*datasource-proxy* hoặc *Hypersistence Utils* hỗ trợ assert số statement).
+Phát hiện: log SQL khi dev, `hibernate.generate_statistics=true`, test đếm số câu query (*datasource-proxy* hoặc *Hypersistence Utils*).
 
 ### 2.3. Cách khắc phục
 
@@ -251,13 +259,13 @@ List<Course> findWithTeacherByStatus(@Param("status") CourseStatus status);
 List<Course> findByStatus(CourseStatus status);
 ```
 
-**3. Batch fetching**: vẫn lazy, nhưng gom nhiều id vào một câu `WHERE id IN (...)`. N+1 thành 1 + ceil(N/batch). Nên bật mặc định làm "lưới an toàn", hoặc đặt `@BatchSize(size = 50)` trên từng collection/entity.
+**3. Batch fetching**: vẫn lazy, gom id vào `WHERE id IN (...)`: N+1 thành 1 + ceil(N/batch). Bật mặc định làm lưới an toàn, hoặc `@BatchSize(size = 50)` trên từng collection/entity.
 
 ```yaml
 spring.jpa.properties.hibernate.default_batch_fetch_size: 50
 ```
 
-**4. DTO projection**: chỉ select đúng cột cần, không load entity, không dirty checking. Nhanh nhất cho màn hình chỉ đọc.
+**4. DTO projection**: chỉ select cột cần, không load entity, không dirty checking; nhanh nhất cho màn hình chỉ đọc.
 
 ```java
 public record CourseSummary(Long id, String title, String teacherName) {}
@@ -280,7 +288,7 @@ List<CourseSummary> findSummaries(@Param("status") CourseStatus status);
 :::
 
 :::pitfall[`join fetch` collection kèm `Pageable` phân trang trong RAM]{level=senior}
-Hibernate không dùng được `LIMIT` (mỗi teacher bị nhân thành nhiều dòng), nên tải hết rồi phân trang trong bộ nhớ, kèm cảnh báo `HHH90003004`. Bảng lớn là OOM (hết bộ nhớ heap). Cách làm: query trang id trước, rồi fetch join theo danh sách id đó; hoặc dùng batch fetching (`@BatchSize`). [Bài giỏ hàng và đặt hàng](/posts/gio-hang-va-dat-hang-spring) gặp đúng cảnh báo này ở trang quản trị đơn hàng.
+Hibernate không dùng được `LIMIT` (mỗi teacher nhân thành nhiều dòng) nên tải hết rồi phân trang trong RAM, cảnh báo `HHH90003004`; bảng lớn là OOM. Chữa: query trang id trước rồi fetch join theo id, hoặc `@BatchSize`. [Bài giỏ hàng và đặt hàng](/posts/gio-hang-va-dat-hang-spring) gặp đúng cảnh báo này ở trang quản trị đơn hàng.
 :::
 
 ::::deep[Thêm hai chuyện của fetch join với collection]
@@ -342,11 +350,12 @@ Senior sẽ làm thêm: trả `CourseSummary` (DTO projection) cho màn hình ch
 
 ## Ghi nhớ
 
-- Giải thích được persistence context đảm bảo hai điều gì, và nó sống bao lâu trong Spring.
-- Biết vì sao sửa object sau `merge` không có tác dụng, và vì sao `save()` với id tự gán thêm một SELECT.
-- Giải thích được vì sao sửa entity không gọi `save` vẫn có UPDATE, và flush khác commit ở đâu.
-- Kể được bốn cách chữa N+1 và khi nào chọn cách nào.
-- Biết vì sao `join fetch` collection kèm `Pageable` nguy hiểm và cách làm thay.
+- [ ] Persistence context đảm bảo hai điều gì, sống bao lâu trong Spring.
+- [ ] Vì sao sửa object sau `merge` không có tác dụng; vì sao `save()` với id tự gán thêm một SELECT.
+- [ ] Vì sao sửa entity không gọi `save` vẫn có UPDATE; flush khác commit ở đâu.
+- [ ] Vì sao để LAZY mọi quan hệ và sửa `LazyInitializationException` đúng cách.
+- [ ] Bốn cách chữa N+1 và khi nào chọn cách nào.
+- [ ] Vì sao `join fetch` collection kèm `Pageable` nguy hiểm và cách làm thay.
 
 ## Từ vựng tiếng Anh
 

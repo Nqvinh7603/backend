@@ -11,20 +11,19 @@ tags: [json-column, online-ddl, data-types, database-view, materialized-view]
 
 > **Data modeling** series: [1. The data modeling process](/en/posts/quy-trinh-data-modeling-va-table-template) · **2. JSON columns, online DDL, data types and views** · [3. Case studies: translations, ordering, calendars and reports](/en/posts/data-modeling-case-study-da-ngon-ngu-sap-xep-lich)
 
-A schema never stands still: new attributes every sprint, tables growing to hundreds of millions of rows, views appearing "to keep things tidy". Afterwards you'll know when to extend a schema with a JSON column or a real one, how to change it without downtime, which types to pick for strings, numbers, money and time, and where views belong. A lot of familiar advice was written for older MySQL, so each piece of advice is re-checked on MySQL 8.4 and PostgreSQL 16 (Docker on Apple Silicon, so read the numbers as ratios).
 
-Read first: [part 1](/en/posts/quy-trinh-data-modeling-va-table-template) for the table template and its `data` JSON column, and [the database basics post](/en/posts/database) for MySQL's three ALTER algorithms.
+A schema never stands still: new attributes every sprint, tables growing to hundreds of millions of rows, views appearing "to keep things tidy". This post helps you pick JSON or a real column, change a schema without downtime, choose data types and use views where they belong; numbers come from MySQL 8.4 and PostgreSQL 16 (Docker on Apple Silicon, so read them as ratios). Read first: [part 1](/en/posts/quy-trinh-data-modeling-va-table-template) (the `data` JSON column) and [the database basics post](/en/posts/database) (the three ALTER algorithms).
 
 :::summary
-- Spare columns `c1..c6` are an anti-pattern: MySQL 8 adds a column with `INSTANT` (~3 ms on 1 million rows), PostgreSQL 11+ adds one with a constant default as a metadata change.
+- Spare columns `c1..c6` are an anti-pattern: adding a real column now costs a few ms.
 - JSON fields can be indexed: a generated column (MySQL), an expression index or GIN (PostgreSQL).
-- Attributes you filter, join, sort or constrain on → real columns. Sparse, display-only attributes → JSON.
-- An "online" ALTER still takes a brief metadata lock; a long transaction can stall the whole table. Use a short `lock_timeout` and retry.
-- Money: `DECIMAL` or integer minor units, never `FLOAT`/`DOUBLE`. In MySQL it's `TIMESTAMP` that follows `time_zone`, and it stops at 2038.
-- Views' trap #1: a view with `GROUP BY` that gets joined is computed in full before filtering (65 ms versus 0.05 ms).
-- A PostgreSQL view runs with its owner's privileges by default; `security_invoker` makes it check the caller's.
+- Filter, join, sort or constrain on it → real column; sparse, display-only → JSON.
+- An "online" ALTER still takes a metadata lock; a long transaction stalls the table, so set a short `lock_timeout`.
+- Money: `DECIMAL` or integers, never `FLOAT`/`DOUBLE`. MySQL: `TIMESTAMP` follows `time_zone`, stops at 2038.
+- Trap #1: join a view with `GROUP BY` and it's computed in full (65 ms versus 0.05 ms).
+- PostgreSQL views run with the owner's privileges; `security_invoker` checks the caller's.
 
-**Picture it:** a view is a recipe, not a dish. Every call cooks from scratch; a materialized view is the dish cooked ahead and kept in the fridge, fast to serve but possibly cold.
+**Picture it:** a view is a recipe, cooked again on every call; a materialized view is the dish cooked ahead in the fridge, fast but possibly cold.
 :::
 
 **At a glance:**
@@ -111,15 +110,15 @@ A **view** stores only the query. It's fast when the database can merge it into 
 
 ## 1. Extending a schema: JSON columns, spare columns and online DDL
 
-**Key idea:** JSON columns and spare columns used to be proposed because of three limits of old MySQL. MySQL 8 and PostgreSQL removed them all, so now you just add real columns through migrations and keep JSON for the sparse part.
+**Key idea:** JSON and spare columns were workarounds for old MySQL limits that are gone; just `ALTER` in real columns through migrations.
 
 | Old MySQL problem | The old answer | Today |
 | --- | --- | --- |
-| Adding a column locked the table (downtime) | a `data JSON` column, so new attributes need no `ALTER` | `INSTANT` (MySQL 8), metadata change (PG 11+) |
-| No indexes on JSON expressions | **pre-create spare columns** `c1 VARCHAR(200)`, `c2`, …, `c6 INT` and document what each means | generated column, expression index, GIN |
-| Before MySQL 5.6, adding an index locked the table | `pt-online-schema-change` or Online DDL `INPLACE, LOCK=NONE` (from 5.6) | Online DDL |
+| Adding a column locked the table | a `data JSON` column | `INSTANT` (MySQL 8), metadata change (PG 11+) |
+| No indexes on JSON expressions | spare columns `c1 VARCHAR(200)`, `c2`, …, `c6 INT` | generated column, expression index, GIN |
+| Before MySQL 5.6, adding an index locked the table | `pt-online-schema-change` | Online DDL `INPLACE, LOCK=NONE` (from 5.6) |
 
-Measured on 1 million rows: adding a column with `INSTANT` takes 3.6 ms, the old `COPY` way takes 3.56 s because it rewrites the table.
+1 million rows: `INSTANT` 3.6 ms, `COPY` 3.56 s (rewrites the table).
 
 ::::deep[ALTER timings on MySQL 8.4 and PostgreSQL 16 (1 million rows)]
 | Operation (MySQL 8.4, 1 million rows) | Time |
@@ -138,7 +137,7 @@ Measured on 1 million rows: adding a column with `INSTANT` takes 3.6 ms, the old
 `pt-online-schema-change` works in four steps: create a new table, copy the data gradually, keep it in sync with triggers, then rename.
 ::::
 
-Indexing a JSON field no longer needs spare columns. A **generated column** is one the database computes from an expression; an **expression index** indexes the expression's result directly; **GIN** is an inverted index that answers "does this JSON contain that key/value".
+Indexing a JSON field: a **generated column** (computed from an expression), an **expression index** (indexes the expression directly), **GIN** (an inverted index for "does this JSON contain that key/value").
 
 ```sql
 -- MySQL 8: virtual generated column + ordinary index
@@ -161,43 +160,43 @@ SELECT count(*) FROM app_user WHERE data @> '{"tags":["t13"]}';              -- 
 ```
 
 :::pitfall[Pre-created spare columns c1..c6 are an anti-pattern on modern databases]{level=mid}
-The "create `c1 VARCHAR(200)`, `c2`, …, `c6 INT` up front and use them later" trick was born when old MySQL had to lock the table to add a column and couldn't index JSON expressions. Both reasons are gone:
-
-- MySQL 8.0.29+ adds a column at any position with `ALGORITHM=INSTANT` (3 ms on 1 million rows).
-- PostgreSQL 11+ adds a column with a constant default by changing metadata only (0.8 ms).
-- JSON fields can be indexed through generated columns, functional indexes or GIN.
-
-Spare columns leave meaningless names, types guessed wrong, confusing ORM mappings and docs, and nobody dares drop them. Add a real column with the right name and type through a migration (Flyway, Liquibase).
+MySQL 8.0.29+ adds a column at any position with `ALGORITHM=INSTANT`, PostgreSQL 11+ in 0.8 ms. Spare columns leave meaningless names, guessed types, and nobody dares drop them; add a real column through a migration (Flyway, Liquibase).
 :::
 
 :::tradeoff[Put a new attribute into the JSON column or make it a real column]{level=senior}
-- **A real column** when the attribute is used for filtering, joining or sorting, needs constraints (`NOT NULL`, `CHECK`, FK), or is on most rows. The database knows its type, keeps accurate statistics for the planner and stores it compactly.
-- **The JSON column** for sparse attributes that vary by record type (sales-channel metadata, per-tenant settings), or data that is only read and displayed whole. You often hear "leverage JSON if possible"; I'd refine that to "leverage JSON for the sparse, rarely queried part".
-- **In between:** an occasional filter gets a generated column or an expression index; once it becomes a primary filter, promote it to a real column.
-- **Signs of overuse:** `data->>'...'` all over `WHERE`, nobody knows which keys exist, every row has a different shape. Then you need JSON Schema in the application or `CHECK (jsonb_typeof(...))`.
+| Choose | When |
+| --- | --- |
+| Real column | Filtering, joining, sorting, constraints (`NOT NULL`, `CHECK`, FK), present on most rows |
+| JSON | Sparse, varies by record type (sales-channel metadata, per-tenant settings), display only |
+| In between | Occasional filter: generated column/expression index; a primary filter gets promoted to a real column |
 :::
 
-**Online DDL** (changing the schema while reads and writes continue) handles adding indexes; PostgreSQL uses `CREATE INDEX CONCURRENTLY`. External tools such as `pt-online-schema-change` (trigger-based) and `gh-ost` (reads the binlog, no triggers) remain useful when an operation only runs as `COPY` or you need to throttle it. The three ALTER algorithms and expand/contract are in [the database basics post](/en/posts/database).
+::::deep[Why real columns, and online DDL tools]
+- Real column: the database knows its type, keeps accurate planner statistics and stores it compactly.
+- Overuse looks like `data->>'...'` all over `WHERE` and every row a different shape: you need JSON Schema in the application or `CHECK (jsonb_typeof(...))`.
+- The common "leverage JSON if possible" is better as "leverage JSON for the sparse, rarely queried part".
+- **Online DDL** (changing the schema while reads and writes continue) handles adding indexes; PostgreSQL uses `CREATE INDEX CONCURRENTLY`.
+- `pt-online-schema-change` (trigger-based) and `gh-ost` (reads the binlog, no triggers) remain useful when an operation only runs as `COPY` or you need to throttle it.
+- The three ALTER algorithms and expand/contract are in [the database basics post](/en/posts/database).
+::::
 
 :::pitfall[An "online" ALTER can still freeze a whole table because of the metadata lock]{level=senior}
-A **metadata lock** is a lock on the table's definition. Even `INSTANT` or `INPLACE, LOCK=NONE` needs an exclusive metadata lock for a moment at the start and end (often called "a small lock at the end").
+Even `INSTANT` or `INPLACE, LOCK=NONE` needs an exclusive **metadata lock** (a lock on the table definition) briefly at the start and end. A long transaction (a 10-minute report, a session that forgot to commit) makes the ALTER wait and new queries queue behind it; PostgreSQL does the same with `ACCESS EXCLUSIVE`.
 
-If a long transaction is touching the table (a 10-minute report, a session that forgot to commit), the ALTER waits, and every new query queues behind it: the whole table stalls. PostgreSQL does the same with `ACCESS EXCLUSIVE`.
-
-Prevention: set a short `lock_wait_timeout` (MySQL) or `lock_timeout` (PostgreSQL), say 3 seconds, for the migration session and retry; check for long transactions before you start.
+Prevention: set `lock_wait_timeout` (MySQL) or `lock_timeout` (PostgreSQL) to about 3 seconds and retry; check for long transactions first.
 :::
 
 ## 2. Choosing data types
 
-**Key idea:** the three familiar rules still hold: **smaller is usually better**, **simple is good**, **avoid NULL when you can**. Two corrections: the time zone behaviour of `TIMESTAMP`/`DATETIME`, and "avoid NULL" doesn't mean inventing fake values.
+**Key idea:** smaller is usually better, simple is good, avoid NULL when you can; but mind `TIMESTAMP` time zones and never invent fake values.
 
 | Family | Pick | Note |
 | --- | --- | --- |
-| Strings | `VARCHAR` for short, often-read strings; `TEXT` for logs, comments | the criterion is length and query pattern, not update frequency as is often said |
-| Integers | the smallest type that fits; `BIGINT` from day one for ids that may grow | `INT(1)` = `INT(11)`, the number is only a display width |
+| Strings | `VARCHAR` for short strings; `TEXT` for logs, comments | by length and query pattern |
+| Integers | the smallest type that fits; `BIGINT` from day one for ids that may grow | `INT(1)` = `INT(11)`, only a display width |
 | Money | `DECIMAL(p, s)` or integers in the smallest unit | never `FLOAT`/`DOUBLE` |
 | Time | store UTC, with fractional seconds | MySQL's `TIMESTAMP` stops at 2038 |
-| NULL | `NOT NULL` + default for columns that always have a value | genuinely unknown data stays `NULL` |
+| NULL | `NOT NULL` + default for columns that always have a value | unknown stays `NULL` |
 
 ::::deep[Strings and integers in detail on MySQL and PostgreSQL]
 **Strings in MySQL.** `VARCHAR` uses only the bytes it needs plus 1–2 length bytes. InnoDB may move `TEXT`/`BLOB` values to separate overflow pages; they can't be indexed over their full length (prefix indexes only) and can't use an index for sorting.
@@ -207,7 +206,7 @@ Prevention: set a short `lock_wait_timeout` (MySQL) or `lock_timeout` (PostgreSQ
 **Integers.** Changing a primary key type later means migrating the table and every referencing table, so choose `BIGINT` early. MySQL 8.4 warns `Integer display width is deprecated` on `CREATE TABLE`, drops the width from the definition, and `INT(1)` happily stores 123456789.
 ::::
 
-**Money.** IEEE 754, behind `FLOAT`/`DOUBLE`, stores the closest base-2 value, so 0.1 has no exact representation. Run on JDK 21:
+**Money.** `FLOAT`/`DOUBLE` (IEEE 754) store base-2 values, so 0.1 isn't exact (JDK 21):
 
 ```java
 double d = 0;
@@ -223,36 +222,41 @@ BigDecimal.valueOf(0.1);  // 0.1
 new BigDecimal("100.00").divide(new BigDecimal("3"), 2, RoundingMode.HALF_EVEN); // 33.33, times 3 = 99.99
 ```
 
-In the database use `DECIMAL` or integers, as in the [flight booking schema](/en/posts/dat-ve-may-bay-booking-ledger-lich-su). The last line is a reminder: splitting money still needs a rounding rule and a home for the remainder (100.00 split three ways means one person pays 33.34).
-
-**Time.** Many comparisons of MySQL's `TIMESTAMP` and `DATETIME` get the time zone part backwards:
+Use `DECIMAL` or integers as in the [flight booking schema](/en/posts/dat-ve-may-bay-booking-ledger-lich-su), and decide where the remainder goes when splitting (100.00 split three ways means one person pays 33.34).
 
 :::pitfall[In MySQL, TIMESTAMP is the type that depends on time_zone, not DATETIME]{level=mid}
-You often hear that `DATETIME` "depends on the time zone"; it's the other way round. `TIMESTAMP` is converted from the session `time_zone` to UTC on write and back on read; `DATETIME` stores the value as given and knows nothing about zones.
+`TIMESTAMP` is converted from the session `time_zone` to UTC on write and back on read; `DATETIME` stores the value as given. Write `'2026-11-18 09:00:00'` with `time_zone = '+07:00'`, read with `'+00:00'`: `TIMESTAMP` returns `02:00`, `DATETIME` still says `09:00`.
 
-- MySQL 8.4: write `'2026-11-18 09:00:00'` into both columns with `time_zone = '+07:00'`, read with `'+00:00'`: `TIMESTAMP` returns `02:00`, `DATETIME` still says `09:00`.
-- `TIMESTAMP` stops at 2038: writing `'2038-01-19 03:14:08'` (UTC) fails with error 1292.
-- Storage since MySQL 5.6.4: `DATETIME` 5 bytes, `TIMESTAMP` 4 bytes, plus 0–3 bytes for fractional seconds.
-
-For data that lives past 2038 (contracts, installment plans, warranties), don't use `TIMESTAMP`.
+`TIMESTAMP` stops at 2038 (`'2038-01-19 03:14:08'` UTC fails with error 1292): don't use it for contracts, installments, warranties.
 :::
 
-A few suggestions worth following: store fractional seconds (`TIMESTAMP(3)`), also store the time zone when a moment is tied to a place (a doctor's appointment, a departure time), and run the JVM, OS and database in UTC. `timestamptz`, `Instant` and DST are covered in [dates and times in the backend](/en/posts/datetime-timezone-cho-backend) and [storing dates in the database and JSON](/en/posts/luu-ngay-gio-trong-database-va-json).
+::::deep[Time and NULL in detail]
+- Strings: the criterion is length and query pattern, not update frequency as is often said.
+- Many comparisons of MySQL's `TIMESTAMP` and `DATETIME` get the time zone part backwards, claiming `DATETIME` "depends on the time zone".
+- Storage since MySQL 5.6.4: `DATETIME` 5 bytes, `TIMESTAMP` 4 bytes, plus 0–3 bytes for fractional seconds.
+- Store fractional seconds (`TIMESTAMP(3)`), also store the time zone when a moment is tied to a place (a doctor's appointment, a departure time), and run the JVM, OS and database in UTC.
+- `timestamptz`, `Instant` and DST: [dates and times in the backend](/en/posts/datetime-timezone-cho-backend), [storing dates in the database and JSON](/en/posts/luu-ngay-gio-trong-database-va-json).
+- High Performance MySQL advises against nullable columns because they complicate indexes, statistics and comparisons.
+::::
 
-**NULL.** High Performance MySQL advises against nullable columns because they complicate indexes, statistics and comparisons. But don't invent fake values (`'1970-01-01'`, `-1`, an empty string) for unknown data: counts, averages and comparisons silently go wrong. The `paid_at` of an unpaid order should be `NULL`.
+**NULL.** Don't invent fake values (`'1970-01-01'`, `-1`, an empty string): counts and averages silently go wrong. The `paid_at` of an unpaid order should be `NULL`.
 
 ## 3. Views: convenient, and easy to be fooled by
 
-**Key idea:** a view stores only a query; the data stays in the base tables. It's fast when the database can fold it into your query, and surprisingly slow when it must compute the whole view first (a `GROUP BY` view that gets joined).
+**Key idea:** a view stores only a query; fast when folded into your query, slow when it must be computed in full first.
 
-An example: `CREATE VIEW simple_bookings AS SELECT book_ref, date(book_date), total_amount FROM bookings`. MySQL runs a view with one of two algorithms:
+MySQL runs a view with one of two algorithms:
 
-- **MERGE** (the default when possible): merges the user's query with the view definition into one statement on the base tables, so indexes can be used.
-- **TEMPTABLE**: computes the view into a temporary table, then runs the user's query on it. Required when the view has `GROUP BY`, `DISTINCT`, aggregates, `LIMIT` or `UNION`. Forcing `ALGORITHM=MERGE` only earns warning 1354 and MySQL still uses TEMPTABLE.
+| Algorithm | How it runs | When |
+| --- | --- | --- |
+| **MERGE** | Merges your query with the view, runs on the base tables, indexes usable | Default when possible |
+| **TEMPTABLE** | Computes the view into a temp table, then runs your query | Required with `GROUP BY`, `DISTINCT`, aggregates, `LIMIT`, `UNION` |
 
-Older material says TEMPTABLE "loses the indexes"; since MySQL 8.0.22, a condition on the grouping column is pushed inside the view, but a condition coming through a JOIN is not.
+Forcing `ALGORITHM=MERGE` only earns warning 1354. Since MySQL 8.0.22 a condition on the grouping column is pushed into the view, one through a JOIN is not.
 
 ::::deep[View experiments on MySQL 8.4 and PostgreSQL 16]
+A simple view example: `CREATE VIEW simple_bookings AS SELECT book_ref, date(book_date), total_amount FROM bookings`.
+
 MySQL 8.4, a 500,000-row `click` table, view `v_click_count` (`GROUP BY user_id`):
 
 | Query | Result |
@@ -264,6 +268,8 @@ MySQL 8.4, a 500,000-row `click` table, view `v_click_count` (`GROUP BY user_id`
 
 A **derived table** is the intermediate result of a subquery in `FROM`. PostgreSQL 16 behaves the same: filtering the view directly takes 0.06 ms, joining it with a high range of `author_id` values aggregates 1.8 million rows in 242 ms.
 
+Older material says TEMPTABLE "loses the indexes"; that's no longer entirely true since 8.0.22.
+
 :::til[Since MySQL 8.0.22, filters are pushed down into views with GROUP BY]{level=senior}
 Since MySQL 8.0.22 the optimizer does **derived condition pushdown**. With a view `v_click_count` (`GROUP BY user_id`) over 500,000 rows, `SELECT * FROM v_click_count WHERE user_id = 42` still runs a `ref` lookup on `idx_user` and reads only 25 rows, because the condition on the grouping column is applied before aggregation.
 
@@ -272,12 +278,7 @@ Conditions on the aggregated column (`cnt > 30`) or arriving through a JOIN are 
 ::::
 
 :::pitfall[A view with GROUP BY that gets JOINed is computed in full before filtering]{level=senior}
-A view with `GROUP BY` looks like a small, tidy table, so it tends to get joined into other queries. MySQL (TEMPTABLE) and PostgreSQL push down a filter on the grouping column, but not a condition coming through a JOIN: the database computes the entire view and joins afterwards.
-
-- MySQL 8.4: joining 3 users with a click-count view (500,000 rows) took 65 ms because all 20,000 groups were built; against the base table, 0.05 ms.
-- PostgreSQL 16 with 2 million posts: 242 ms versus 0.06 ms.
-
-Always check the `EXPLAIN` of queries on views, especially views stacked on views.
+A condition through a JOIN isn't pushed in, so the database computes the whole view and joins afterwards: MySQL 8.4 took 65 ms (all 20,000 groups) versus 0.05 ms written directly; PostgreSQL 16 with 2 million posts, 242 ms versus 0.06 ms. Always check `EXPLAIN`, especially views stacked on views.
 :::
 
 A **materialized view** stores the result and must be refreshed to update. MySQL has none; PostgreSQL does:
@@ -293,21 +294,22 @@ CREATE UNIQUE INDEX ON mv_post_count (author_id);
 REFRESH MATERIALIZED VIEW CONCURRENTLY mv_post_count;  -- 417 ms, readers not blocked
 ```
 
-A plain `REFRESH` locks out readers for the whole run; `CONCURRENTLY` doesn't, but it's slower because it diffs row by row. The data is stale until the next refresh: fine for reports, not for balances.
+A plain `REFRESH` locks out readers, `CONCURRENTLY` doesn't. Data is stale until the next refresh: fine for reports, not for balances.
 
-The three uses of views:
+Three uses: simplifying queries, a security layer, backward compatibility when renaming a table. Simple views (one table, no aggregation) are **updatable**; best avoided, and if used, add `WITH CHECK OPTION`.
 
-1. **Simplifying complex queries** (joins, functions): handy for analysts; in application code I keep queries in the repository, where they're easy to read and test.
-2. **A security layer**: HR sees profiles, accounting sees balances. In PostgreSQL a view runs with its **owner's** privileges by default, so picking the mode is a deliberate security decision.
-3. **Backward compatibility**: rename the table `user` to `account` and create a view `user` over `account` so old code keeps working.
+::::deep[Uses and privileges of views on PostgreSQL 16]
+| Use of a view | Note |
+| --- | --- |
+| Simplifying complex queries | Handy for analysts; application code keeps queries in the repository |
+| Security layer (HR sees profiles, accounting sees balances) | PostgreSQL runs it with the **owner's** privileges by default |
+| Backward compatibility | Rename table `user` to `account`, create view `user` for old code |
 
-Simple views (one table, no aggregation) are **updatable** in both databases. The usual advice is not to use them; if you do, add `WITH CHECK OPTION` so nobody can write rows outside the view's condition.
-
-::::deep[Testing view privileges and WITH CHECK OPTION on PostgreSQL 16]
 - **Owner's privileges:** a role `hr` with no privilege on the `author` table still read 100,000 rows through the view.
 - **`WITH (security_invoker = true)`** (since PG 15): the view checks the caller's privileges, and `hr` gets `permission denied`.
 - **`security_barrier`**: stops user-written functions from peeking at filtered-out rows.
 - **`WITH CHECK OPTION`:** a view `v_sg_author` filtering `country = 'SG'` rejects moving an author to `VN` through the view with `new row violates check option`.
+- `CONCURRENTLY` is slower because it diffs row by row; picking a view's privilege mode is a deliberate security decision.
 ::::
 
 ## Exercises
@@ -358,11 +360,12 @@ Writing it with `LATERAL` (or a correlated subquery in the `SELECT` list) turns 
 
 ## Remember
 
-- Explain why spare columns `c1..c6` once made sense and why they're an anti-pattern now.
-- Know when an attribute goes into JSON versus a real column, and how to index a JSON field on MySQL and PostgreSQL.
-- Explain why an "online" ALTER can still stall a table, and how to prevent it.
-- Know which types to use for money and time, and point out the common misconception about `TIMESTAMP`/`DATETIME`.
-- Explain when a view can use an index and when it's computed in full; know the privilege trap of PostgreSQL views.
+- [ ] Explain why spare columns `c1..c6` once made sense and are an anti-pattern now.
+- [ ] Choose JSON or a real column, and index a JSON field on both databases.
+- [ ] Know why an "online" ALTER can still stall a table and how `lock_timeout` prevents it.
+- [ ] Pick the right types for money and time; avoid the `TIMESTAMP`/`DATETIME` misconception.
+- [ ] Know when a view can use an index and when it's computed in full.
+- [ ] Know the privilege trap of PostgreSQL views and `security_invoker`.
 
 ## Useful phrases for interviews
 

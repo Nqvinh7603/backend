@@ -11,16 +11,17 @@ tags: [jpa, embedded-id, composite-key, jackson-recursion, json-ignore, dto]
 
 > Cụm bài **ORM và JPA**: [1. Entity và repository](/posts/orm-va-jpa) · [2. Quan hệ entity](/posts/jpa-quan-he-va-persistence-context) · **3. Schema E-Learning, DTO, JSON** · [4. Persistence context và N+1](/posts/jpa-persistence-context-va-n-plus-1) · [5. JPQL, @Transactional, locking](/posts/orm-va-jpa-phan-2)
 
-[Bài 2](/posts/jpa-quan-he-va-persistence-context) giải thích từng loại quan hệ trên mô hình rút gọn. Bài này áp chúng vào **schema thật của pet project E-Learning**: mười một bảng, một quan hệ n-n có thuộc tính và một bảng tiến độ với khoá ghép. Nửa sau xử lý chuyện xảy ra ngay khi trả các entity đó ra API: Jackson lặp vô hạn, vì sao `@JsonIgnore` là cách chữa nhanh hay gặp, và vì sao cách đúng là DTO. Nên đọc trước [bài 1](/posts/orm-va-jpa) (entity, repository, các tầng) và [bài 2](/posts/jpa-quan-he-va-persistence-context) (owning side, `mappedBy`, cascade); mọi mapping trong bài đã chạy thử trên Hibernate 6.6 với H2.
+[Bài 2](/posts/jpa-quan-he-va-persistence-context) giải thích từng loại quan hệ trên mô hình rút gọn; bài này áp chúng vào **schema thật của pet project E-Learning**: mười một bảng, một n-n có thuộc tính và một bảng tiến độ khoá ghép. Nửa sau xử lý chuyện xảy ra khi trả các entity đó ra API: Jackson lặp vô hạn, vì sao `@JsonIgnore` chỉ là chữa nhanh và vì sao cách đúng là DTO. Nên đọc trước [bài 1](/posts/orm-va-jpa) (entity, repository, các tầng) và [bài 2](/posts/jpa-quan-he-va-persistence-context) (owning side, `mappedBy`, cascade); mọi mapping đã chạy thử trên Hibernate 6.6 với H2.
 
 :::summary
-- 1-1 User–FullName: FK `user_id` ở `full_name` nên `FullName` là owning side, kèm `unique = true`.
-- n-n **thuần** (User–Address) dùng `@ManyToMany`; n-n **có thuộc tính** (User–Course có `rating`, `status`) phải thành entity `UserCourse` với `@EmbeddedId` + `@MapsId`.
-- Tiến độ `user_course_lesson`: FK ghép `(user_id, course_id)` sang `user_course` chặn ghi khi chưa đăng ký, nhưng **không** đảm bảo bài thuộc đúng khoá.
-- Tránh lỗi gõ `Tearcher`, `Lession`, `SLICE`; tránh tên `order` và `user` (từ khoá SQL); lưu enum dạng chuỗi.
-- Bẫy số 1: trả entity ra API làm Jackson lặp vô hạn và lộ mọi cột (`password`); sửa bằng DTO, không phải `@JsonIgnore`.
+- 1-1 User–FullName: FK `user_id` ở `full_name`, nên `FullName` là owning side, kèm `unique = true`.
+- n-n **thuần** (User–Address) dùng `@ManyToMany`; n-n **có thuộc tính** (`rating`, `status`) thành entity `UserCourse`.
+- `UserCourse` dùng `@EmbeddedId` + `@MapsId`: hai cột khoá cũng là hai FK.
+- FK ghép `(user_id, course_id)` chặn ghi tiến độ khi chưa đăng ký, **không** đảm bảo bài thuộc đúng khoá.
+- Sửa lỗi gõ `Tearcher`, `Lession`, `SLICE`; tránh tên `order`, `user`; lưu enum dạng chuỗi.
+- Bẫy số 1: trả entity ra API làm Jackson lặp vô hạn và lộ `password`; sửa bằng DTO.
 
-**Hình dung:** entity là hồ sơ gốc trong tủ lưu trữ, DTO là bản trích lục: chỉ chép đúng những dòng người nhận cần, không đưa cả tập hồ sơ ra quầy.
+**Hình dung:** entity là hồ sơ gốc trong tủ, DTO là bản trích lục: chỉ chép đúng dòng người nhận cần.
 :::
 
 ::::sheet
@@ -97,12 +98,11 @@ Quan hệ hai chiều làm **Jackson lặp vô hạn**, và trả entity là l�
 
 ## 1. Schema E-Learning và cách ánh xạ sang JPA
 
-**Ý chính:** mỗi quan hệ có mapping riêng: chuỗi 1-n dùng `@ManyToOne` ở bảng con, 1-1 đặt owning side ở bảng giữ FK, n-n thuần dùng `@ManyToMany`, n-n có thêm cột thành entity riêng.
+**Ý chính:** chuỗi 1-n dùng `@ManyToOne` ở bảng con, 1-1 đặt owning side ở bảng giữ FK, n-n thuần dùng `@ManyToMany`, n-n có thêm cột thành entity riêng.
 
-Phần này dùng **thiết kế đầy đủ** của pet project E-Learning và ánh xạ đúng thiết kế đó. (Phần truy vấn SQL trên cùng mô hình nằm ở [bài tập SQL JOIN và GROUP BY](/posts/bai-tap-sql-join-group-by).)
+Truy vấn SQL trên cùng mô hình nằm ở [bài tập SQL JOIN và GROUP BY](/posts/bai-tap-sql-join-group-by).
 
 ### 1.1. Các bảng và quan hệ
-
 ```mermaid
 erDiagram
   USERS ||--o| FULL_NAME : has
@@ -159,6 +159,16 @@ erDiagram
   }
 ```
 
+| Bảng | Vai trò |
+| --- | --- |
+| `user`, `admin`, `teacher` | Học viên, quản trị, giảng viên; mỗi loại một bảng |
+| `full_name` | Phía phụ thuộc của 1-1 với `user` |
+| `course` → `chapter` → `lesson` | Chuỗi 1-n từ Teacher |
+| `user_course` | n-n User–Course **có thuộc tính**, PK `(user_id, course_id)` |
+| `user_course_lesson` | Tiến độ từng bài của một lượt đăng ký |
+| `user_address`, `address` | n-n User–Address **thuần** |
+
+::::deep[Cột từng bảng và các bộ giá trị cố định]
 | Bảng | Cột chính | Vai trò |
 | --- | --- | --- |
 | `user` | `id`, `username` (unique), `password`, `nickname`, `status` | Học viên |
@@ -176,32 +186,48 @@ Mọi bảng (trừ hai bảng trung gian thuần) có thêm `created_date`, `up
 - `status` của các bảng cấu hình (`user`, `admin`, `teacher`, `course`, `chapter`, `lesson`): `ACTIVE` / `INACTIVE`.
 - `status` của `user_course` và `user_course_lesson`: `START` (mặc định) / `PROCESSING` / `DONE`.
 - `lesson.type`: `VIDEO` / `PDF` / `DOCX` / `SLIDE`.
+::::
 
 ### 1.2. Chỗ cần sửa trên sơ đồ
 
-- Lỗi gõ hay gặp trên sơ đồ loại này: "Tearcher"/"tearcher_id" (đúng là `teacher`, `teacher_id`), "User_Course_Lession", "Lession" (đúng là `lesson`), kiểu bài "SLICE" (đúng là `SLIDE`). Gõ y nguyên thì tên bảng, cột và hằng enum sai từ đầu; sửa về sau là một migration.
-- Hai tên đụng từ khoá SQL, xem khối dưới.
+**Ý chính:** sửa lỗi gõ và tên đụng từ khoá ngay từ đầu; sửa về sau là một migration.
+
+| Trên sơ đồ | Đúng |
+| --- | --- |
+| "Tearcher"/"tearcher_id" | `teacher`, `teacher_id` |
+| "User_Course_Lession", "Lession" | `lesson` |
+| Kiểu bài "SLICE" | `SLIDE` |
 
 :::pitfall[Cột tên `order` và bảng tên `user` đụng từ khoá SQL]{level=junior}
-`ORDER` là từ khoá dành riêng (reserved word) trong mọi DBMS, nên `CREATE TABLE chapter (..., order INT)` hay câu SELECT Hibernate sinh ra sẽ lỗi cú pháp. `USER` là từ khoá trong PostgreSQL và H2 (MySQL thì không), nên `@Table(name = "user")` chạy trên MySQL nhưng hỏng khi test bằng H2 hoặc chuyển sang PostgreSQL.
-
-Cách gọn nhất là đổi tên: `sort_order` (hoặc `position`) và `users`. Có thể giữ tên và quote (`@Column(name = "\"order\"")`, hoặc `hibernate.globally_quoted_identifiers=true`), nhưng khi đó mọi câu SQL viết tay cũng phải quote theo.
+`ORDER` là reserved word trong mọi DBMS; `USER` là từ khoá trong PostgreSQL và H2 (MySQL thì không), nên `@Table(name = "user")` chạy trên MySQL nhưng hỏng trên H2. Đổi tên thành `sort_order` (hoặc `position`) và `users`.
 :::
+
+::::deep[Lỗi cú pháp cụ thể và cách quote tên]
+- `CREATE TABLE chapter (..., order INT)` hay câu SELECT Hibernate sinh ra sẽ lỗi cú pháp.
+- Bảng tên `user` hỏng khi test bằng H2 hoặc chuyển sang PostgreSQL.
+- Có thể giữ tên và quote (`@Column(name = "\"order\"")`, hoặc `hibernate.globally_quoted_identifiers=true`), nhưng khi đó mọi câu SQL viết tay cũng phải quote theo.
+::::
 
 ### 1.3. Ánh xạ từng bảng
 
-Cột chung (`created_date`, `updated_date`) đặt trong một `@MappedSuperclass` (lớp cha chứa cột chung, bản thân không phải entity). Mỗi bộ giá trị cố định là một enum lưu dạng chuỗi (`EnumType.STRING`).
+**Ý chính:** cột chung (`created_date`, `updated_date`) đặt trong `@MappedSuperclass`; mỗi bộ giá trị cố định là enum `EnumType.STRING`.
 
 | Quan hệ | Mapping |
 | --- | --- |
-| User 1-1 FullName | `FullName` giữ FK `user_id` (owning side, `unique = true` để DB chặn hai họ tên cho một user); `User` có `mappedBy = "user"`, `cascade = ALL`, `orphanRemoval` |
+| User 1-1 FullName | `FullName` giữ FK `user_id`, `unique = true`; `User` có `mappedBy = "user"`, `cascade = ALL`, `orphanRemoval` |
 | User n-n Address (thuần) | `@ManyToMany` + `@JoinTable user_address`, dùng `Set` |
-| Teacher → Course → Chapter → Lesson | `@ManyToOne(fetch = LAZY, optional = false)` ở bảng con; bảng cha chỉ khai báo collection khi cần điều hướng, không cascade `REMOVE` |
+| Teacher → Course → Chapter → Lesson | `@ManyToOne(fetch = LAZY, optional = false)` ở bảng con, không cascade `REMOVE` |
 | User n-n Course (có thuộc tính) | Entity `UserCourse`, khoá ghép `@EmbeddedId` + `@MapsId` |
 | Tiến độ từng bài | Entity `UserCourseLesson`: id tự tăng, `UNIQUE` trên bộ ba cột, FK ghép sang `user_course` |
 
-Code mẫu hay gặp dùng `private int id` và `fetch = FetchType.EAGER` ở phía `User`. Nên dùng `Long` (`null` nghĩa rõ ràng là "chưa lưu") và để LAZY ở phía owning. Phía inverse của `@OneToOne` vẫn bị load ngay (xem khối cạm bẫy ở mục 1.4 của [bài 2](/posts/jpa-quan-he-va-persistence-context)), nên nếu API hiếm khi cần họ tên thì có thể bỏ hẳn field `fullName` ở `User`.
+Dùng `Long` cho id thay vì `private int id`, và để LAZY ở phía owning thay vì `fetch = FetchType.EAGER`.
 
+::::deep[Chi tiết mapping: id, EAGER và phía inverse của 1-1]
+- `@MappedSuperclass` là lớp cha chứa cột chung, bản thân không phải entity.
+- `unique = true` trên `user_id` để DB chặn hai họ tên cho một user. Bảng cha chỉ khai báo collection khi cần điều hướng.
+- Code mẫu hay gặp dùng `private int id` và `fetch = FetchType.EAGER` ở phía `User`. `Long` thì `null` nghĩa rõ ràng là "chưa lưu".
+- Phía inverse của `@OneToOne` vẫn bị load ngay (xem khối cạm bẫy ở mục 1.4 của [bài 2](/posts/jpa-quan-he-va-persistence-context)), nên nếu API hiếm khi cần họ tên thì có thể bỏ hẳn field `fullName` ở `User`.
+::::
 ::::deep[Code đầy đủ: BaseEntity, enum, User, FullName, Address, Course, Lesson]
 ```java
 @MappedSuperclass
@@ -354,8 +380,7 @@ public class Lesson extends BaseEntity {
 `Teacher` (có `@OneToMany(mappedBy = "teacher") List<Course> courses`), `Admin` và `Chapter` (có `sortOrder` và `@ManyToOne Course course`) viết theo đúng khuôn trên.
 ::::
 
-**User – Course (n-n có thuộc tính)**: `user_course` có `rating`, `review`, `status`, nên **không** dùng `@ManyToMany` được (nó chỉ quản lý hai cột FK). Ánh xạ thành entity `UserCourse` với khoá chính ghép `@EmbeddedId`, và `@MapsId` để hai cột của khoá cũng chính là hai FK (derived identity: id lấy từ quan hệ).
-
+**User – Course (n-n có thuộc tính)**: `user_course` có `rating`, `review`, `status`, nên **không** dùng `@ManyToMany` được (nó chỉ quản lý hai cột FK). Ánh xạ thành entity `UserCourse` với `@EmbeddedId`, và `@MapsId` để hai cột khoá cũng là hai FK (derived identity: id lấy từ quan hệ).
 ::::deep[Code: UserCourseId và UserCourse]
 
 ```java
@@ -412,8 +437,7 @@ public class UserCourse extends BaseEntity {
 
 ::::
 
-**Tiến độ từng bài (`user_course_lesson`)**: id tự tăng làm khoá chính, bộ ba cột `(user_id, course_id, lesson_id)` nằm trong một unique constraint. FK ghép `(user_id, course_id)` trỏ về `user_course`, nên DB chặn luôn việc ghi tiến độ cho khoá user chưa đăng ký.
-
+**Tiến độ từng bài (`user_course_lesson`)**: id tự tăng, `UNIQUE(user_id, course_id, lesson_id)`, và FK ghép `(user_id, course_id)` về `user_course` để DB chặn ghi tiến độ cho khoá chưa đăng ký.
 ::::deep[Code UserCourseLesson và kết quả chạy thử trên Hibernate 6.6]
 ```java
 @Entity
@@ -454,21 +478,25 @@ Hibernate sinh đúng PK ghép cho `user_course`, FK ghép từ `user_course_les
 ::::
 
 :::tradeoff[`@EmbeddedId` (khoá ghép) hay id tự tăng + unique constraint cho bảng trung gian có thuộc tính]{level=mid}
-**Bảng trung gian ít bị bảng khác tham chiếu thì dùng khoá ghép. Bảng sẽ có bảng con hoặc được gọi qua API bằng id thì dùng surrogate id (id tự tăng không mang nghĩa nghiệp vụ).**
-
-- `@EmbeddedId` + `@MapsId` (`UserCourse`): đúng schema thiết kế, không thêm cột, tra theo `(userId, courseId)` là tra theo khoá chính. Giá: phải viết class id với `equals`/`hashCode`. Id gán sẵn nên `repository.save()` coi entity là "đã tồn tại", đi đường `merge` và bắn thêm một SELECT trước INSERT. Tránh bằng `entityManager.persist`, implement `Persistable`, hoặc thêm `@Version`.
-- Id tự tăng + `UNIQUE(user_id, course_id, lesson_id)` (`UserCourseLesson`): entity đơn giản, `save()` đi đường `persist`, bảng khác trỏ tới chỉ cần một cột FK. Đổi lại thêm một cột và một index.
+| | `@EmbeddedId` + `@MapsId` (`UserCourse`) | Id tự tăng + `UNIQUE(user_id, course_id, lesson_id)` (`UserCourseLesson`) |
+| --- | --- | --- |
+| Được | Đúng schema, không thêm cột, tra theo khoá chính | Entity đơn giản, bảng khác trỏ tới bằng một cột FK |
+| Mất | Viết class id với `equals`/`hashCode`; `repository.save()` đi đường `merge`, thêm một SELECT | Thêm một cột và một index |
+| Hợp khi | Ít bị bảng khác tham chiếu | Có bảng con, hoặc gọi qua API bằng id |
 
 Dù chọn cách nào, **unique constraint trên cặp FK là bắt buộc**.
 :::
 
 :::pitfall[FK ghép sang `user_course` không đảm bảo bài học thuộc đúng khoá học]{level=senior}
-`lesson_id` chỉ trỏ tới `lesson`, nên DB không ngăn dòng `(user 1, course 1, lesson 99)` khi bài 99 thuộc khoá 2: quan hệ lesson → chapter → course đi qua hai bước. Hai cách xử lý:
-
-- Kiểm tra trong service trước khi ghi (`lesson.getChapter().getCourse().getId().equals(courseId)`), nên làm bằng một query `exists` thay vì load hai cấp quan hệ.
-- Muốn DB tự đảm bảo: phi chuẩn hoá thêm `course_id` vào `lesson`, tạo `UNIQUE(id, course_id)` trên `lesson`, và cho `user_course_lesson` một FK ghép `(lesson_id, course_id) → lesson(id, course_id)`. Chắc chắn hơn, nhưng phải giữ `lesson.course_id` khớp với chương của nó.
+`lesson_id` chỉ trỏ tới `lesson`, nên DB không ngăn `(user 1, course 1, lesson 99)` khi bài 99 thuộc khoá 2. Kiểm trong service bằng một query `exists` trước khi ghi.
 :::
 
+::::deep[Tránh SELECT thừa của save() và cách để DB tự chặn bài sai khoá]
+- Id gán sẵn nên `repository.save()` coi entity là "đã tồn tại", đi đường `merge` và bắn thêm một SELECT trước INSERT. Tránh bằng `entityManager.persist`, implement `Persistable`, hoặc thêm `@Version`.
+- Với khoá ghép, tra theo `(userId, courseId)` là tra theo khoá chính. Id tự tăng thì `save()` đi đường `persist`, bộ ba cột `(user_id, course_id, lesson_id)` nằm trong một unique constraint. Surrogate id là id tự tăng không mang nghĩa nghiệp vụ.
+- Quan hệ lesson → chapter → course đi qua hai bước nên FK không thấy. Kiểm trong service: `lesson.getChapter().getCourse().getId().equals(courseId)`, nhưng nên làm bằng query `exists` thay vì load hai cấp quan hệ.
+- Muốn DB tự đảm bảo: phi chuẩn hoá thêm `course_id` vào `lesson`, tạo `UNIQUE(id, course_id)` trên `lesson`, và cho `user_course_lesson` một FK ghép `(lesson_id, course_id) → lesson(id, course_id)`. Chắc chắn hơn, nhưng phải giữ `lesson.course_id` khớp với chương của nó.
+::::
 ::::deep[Thêm hai lựa chọn thiết kế: bảng tài khoản và thứ tự cột của PK ghép]
 :::tradeoff[Ba bảng `user`, `admin`, `teacher` riêng hay một bảng tài khoản + vai trò]{level=mid}
 **Hệ thống thật thường dùng một bảng `account` + bảng `role` (hoặc `account_role`), thông tin riêng của giảng viên để ở `teacher_profile` 1-1.**
@@ -488,13 +516,11 @@ Thêm một lý do để viết schema bằng migration (Flyway) thay vì `ddl-a
 
 ## 2. Trả entity ra JSON: vòng lặp vô hạn, `@JsonIgnore` và DTO
 
-**Ý chính:** quan hệ hai chiều làm Jackson đi vòng mãi khi serialize (chuyển object thành JSON). `@JsonIgnore` chỉ cắt vòng; cách đúng là map entity sang DTO (object chỉ chở dữ liệu ra API) trong service, khi transaction còn mở.
+**Ý chính:** `@JsonIgnore` chỉ cắt vòng lặp; cách đúng là map entity sang DTO (object chỉ chở dữ liệu ra API) trong service, khi transaction còn mở.
 
 ### 2.1. Vấn đề: quan hệ hai chiều làm Jackson lặp mãi
 
-Một demo hay gặp: `GET /api/v1/users/{id}` trả thẳng entity `User`, JSON có `full_name` lồng bên trong cùng danh sách `addresses`. Để chạy được, demo phải đặt `@JsonIgnore` lên `FullName.user` và `Address.users`. Lý do: Jackson đi qua mọi getter/field, nên với mapping hai chiều ở mục 1.3 nó đi `User → fullName → user → fullName → ...` không điểm dừng.
-
-Chạy đúng tình huống đó (Hibernate 6.6, Jackson 2.18, entity chưa có `@JsonIgnore`):
+Demo hay gặp: `GET /api/v1/users/{id}` trả thẳng entity `User`. Jackson đi qua mọi getter/field nên với mapping hai chiều nó đi `User → fullName → user → fullName → ...` không điểm dừng (Hibernate 6.6, Jackson 2.18):
 
 ```text
 JsonMappingException: Document nesting depth (1001) exceeds the maximum allowed
@@ -502,13 +528,16 @@ JsonMappingException: Document nesting depth (1001) exceeds the maximum allowed
 (through reference chain: elearn.FullName["user"]->elearn.User["fullName"]->elearn.FullName["user"]->...)
 ```
 
-Jackson cũ hơn không có giới hạn độ sâu này, nên lỗi hiện thành `StackOverflowError`, bọc trong `JsonMappingException: Infinite recursion (StackOverflowError)`. Spring trả 500 cho client.
-
 :::pitfall[Trả entity quan hệ hai chiều ra API làm Jackson lặp vô hạn]{level=mid}
-`User.fullName` + `FullName.user` (hoặc `User.addresses` + `Address.users`) khiến Jackson serialize vòng mãi. Jackson 2.16 trở lên dừng ở độ sâu 1000 với `Document nesting depth (1001) exceeds the maximum allowed`; bản cũ báo `Infinite recursion (StackOverflowError)`.
-
-Lỗi chỉ xuất hiện lúc serialize response, sau khi service chạy xong và transaction đã commit, nên dễ lọt khi test service riêng lẻ. Sửa tận gốc là map sang DTO; `@JsonIgnore` hay `@JsonBackReference` chỉ cắt vòng lặp.
+Lỗi chỉ hiện lúc serialize response, sau khi transaction đã commit, nên dễ lọt khi test service riêng lẻ. Spring trả 500 cho client.
 :::
+
+::::deep[Giới hạn độ sâu theo phiên bản Jackson]
+- Demo đó phải đặt `@JsonIgnore` lên `FullName.user` và `Address.users` mới chạy; JSON có `full_name` lồng bên trong cùng danh sách `addresses`.
+- `User.addresses` + `Address.users` cũng tạo vòng như `User.fullName` + `FullName.user`.
+- Jackson 2.16 trở lên dừng ở độ sâu 1000 với `Document nesting depth (1001) exceeds the maximum allowed`. Bản cũ không có giới hạn này nên báo `Infinite recursion (StackOverflowError)`: một `StackOverflowError` bọc trong `JsonMappingException: Infinite recursion (StackOverflowError)`.
+- `@JsonIgnore` hay `@JsonBackReference` chỉ cắt vòng lặp; sửa tận gốc là DTO.
+::::
 
 ### 2.2. Cách chữa nhanh: `@JsonIgnore` ở phía tham chiếu ngược
 
@@ -533,36 +562,42 @@ public class Address {
 }
 ```
 
-Vòng lặp bị cắt: `User` có `fullName`, nhưng trong `fullName` không còn `user`. Đổi lại:
+Vòng lặp bị cắt, đổi lại:
 
-- **Một chiều mất vĩnh viễn trong JSON.** `GET /addresses/{id}` không bao giờ trả được danh sách người ở, kể cả khi màn hình cần.
-- **Mọi field còn lại đều ra API.** Bản có `@JsonIgnore` trả `{"id":1,"username":"johndoe","password":"$2a$10$hash","fullName":{"id":1,"lastName":"Doe"}}`. Entity `User` và `Teacher` trong schema này đều có cột `password`.
+- **Một chiều mất vĩnh viễn trong JSON**: `GET /addresses/{id}` không bao giờ trả được danh sách người ở.
+- **Mọi field còn lại đều ra API**: `{"id":1,"username":"johndoe","password":"$2a$10$hash","fullName":{"id":1,"lastName":"Doe"}}`.
 
 :::pitfall[Trả entity ra API làm lộ cột `password` và mọi cột nội bộ]{level=junior}
-Entity ánh xạ **toàn bộ** bảng, nên trả entity là trả mọi cột: `password`, trạng thái nội bộ, ngày giờ hệ thống. Lộ hash của `password` vẫn là sự cố bảo mật vì hash có thể bị dò offline. `@JsonIgnore` trên `password` chữa từng chỗ, nhưng cột mới thêm vào bảng sẽ tự xuất hiện trong API cho tới khi có người nhớ chặn.
-
-DTO làm ngược lại: chỉ field được liệt kê mới ra ngoài, thêm cột vào bảng không đổi hợp đồng API.
+Entity ánh xạ **toàn bộ** bảng; lộ hash của `password` vẫn là sự cố vì hash dò được offline. `@JsonIgnore` trên `password` chữa từng chỗ, cột mới thêm sẽ tự ra API; DTO chỉ cho field được liệt kê ra ngoài.
 :::
+
+::::deep[Vì sao chặn từng cột không bền]
+- Entity `User` và `Teacher` trong schema này đều có cột `password`.
+- Trả entity là trả mọi cột: `password`, trạng thái nội bộ, ngày giờ hệ thống.
+- Cột mới thêm vào bảng tự xuất hiện trong API cho tới khi có người nhớ chặn. Với DTO, thêm cột vào bảng không đổi hợp đồng API.
+::::
 
 ### 2.3. Các cách khác của Jackson
 
-| Cách | Đặt ở đâu | JSON của `User` (đã chạy thử) | Ghi chú |
-| --- | --- | --- | --- |
-| `@JsonIgnore` | Phía tham chiếu ngược | `{"id":1,...,"fullName":{"lastName":"Doe"}}` | Đơn giản; chiều ngược mất hẳn |
-| `@JsonManagedReference` / `@JsonBackReference` | `@JsonManagedReference` ở phía cha, `@JsonBackReference` ở phía con | `{"id":1,"fullName":{"lastName":"Doe"}}` | Như `@JsonIgnore` khi ghi, nhưng khi đọc JSON vào thì Jackson tự gán lại tham chiếu ngược |
-| `@JsonIdentityInfo` | Trên cả hai class | `{"id":1,"fullName":{"id":7,"lastName":"Doe","user":1}}` | Lần thứ hai gặp cùng object thì chỉ ghi id; client phải hiểu quy ước này |
-| DTO (record) | Lớp riêng cho response | `{"id":1,"username":"johndoe","fullName":{...},"cities":[...]}` | Kiểm soát hoàn toàn, không dính Hibernate |
-
-Một lỗi khác cùng gốc, hay gặp khi trả entity có quan hệ LAZY:
+| Cách | JSON của `User` (đã chạy thử) | Ghi chú |
+| --- | --- | --- |
+| `@JsonIgnore` | `{"id":1,...,"fullName":{"lastName":"Doe"}}` | Chiều ngược mất hẳn |
+| `@JsonManagedReference` / `@JsonBackReference` | `{"id":1,"fullName":{"lastName":"Doe"}}` | Khi đọc JSON vào, tự gán lại tham chiếu ngược |
+| `@JsonIdentityInfo` | `{"id":1,"fullName":{"id":7,"lastName":"Doe","user":1}}` | Lần hai chỉ ghi id; client phải hiểu quy ước |
+| DTO (record) | `{"id":1,"username":"johndoe","fullName":{...},"cities":[...]}` | Kiểm soát hoàn toàn |
 
 :::pitfall[Serialize proxy LAZY của Hibernate báo lỗi `hibernateLazyInitializer`]{level=mid}
-Quan hệ `@ManyToOne(fetch = LAZY)` chưa load là một **proxy** (object giả do Hibernate sinh, class kiểu `Teacher$HibernateProxy`). Jackson gặp field nội bộ `hibernateLazyInitializer` và báo `InvalidDefinitionException: No serializer found for class org.hibernate.proxy.pojo.bytebuddy.ByteBuddyInterceptor` (tái hiện bằng `getReference` rồi serialize). Chạm proxy sau khi transaction đóng thì lỗi thành `LazyInitializationException`.
-
-Đừng "chữa" bằng `@JsonIgnoreProperties({"hibernateLazyInitializer"})`, EAGER hay bật open-in-view: lỗi biến mất nhưng mỗi response bắn thêm query không kiểm soát (N+1). Map sang DTO trong service, khi transaction còn mở, và fetch đúng thứ cần.
+Quan hệ LAZY chưa load là **proxy**; Jackson báo `InvalidDefinitionException: No serializer found for class org.hibernate.proxy.pojo.bytebuddy.ByteBuddyInterceptor`. Đừng chữa bằng EAGER hay open-in-view (sinh N+1): map sang DTO trong service và fetch đúng thứ cần.
 :::
 
-### 2.4. Cách nên dùng: map sang DTO trong service
+::::deep[Chi tiết proxy LAZY và nơi đặt annotation Jackson]
+- Proxy là object giả do Hibernate sinh, class kiểu `Teacher$HibernateProxy`, có field nội bộ `hibernateLazyInitializer`. Tái hiện bằng `getReference` rồi serialize. Quan hệ `@ManyToOne(fetch = LAZY)` chưa load là ví dụ điển hình.
+- Chạm proxy sau khi transaction đóng thì lỗi thành `LazyInitializationException`.
+- `@JsonIgnoreProperties({"hibernateLazyInitializer"})` cũng chỉ giấu lỗi: mỗi response bắn thêm query không kiểm soát.
+- `@JsonIgnore` đặt ở phía tham chiếu ngược; `@JsonManagedReference` ở phía cha, `@JsonBackReference` ở phía con (khi ghi giống `@JsonIgnore`); `@JsonIdentityInfo` đặt trên cả hai class; DTO là lớp riêng cho response, không dính Hibernate.
+::::
 
+### 2.4. Cách nên dùng: map sang DTO trong service
 ::::deep[Code: DTO record, service và controller]
 
 ```java
@@ -620,18 +655,23 @@ public class UserController {
 
 ::::
 
-- Entity không cần annotation Jackson nào; DTO là cây không có vòng nên quan hệ hai chiều hết là vấn đề.
-- `password` không bao giờ rời khỏi service.
-- Muốn JSON `snake_case` (`full_name`, `address_detail`): đặt `spring.jackson.property-naming-strategy=SNAKE_CASE` hoặc `@JsonProperty` trên từng field của DTO.
+- Entity không cần annotation Jackson nào; DTO là cây không vòng, và `password` không rời service.
+- Muốn JSON `snake_case` (`full_name`, `address_detail`): `spring.jackson.property-naming-strategy=SNAKE_CASE` hoặc `@JsonProperty` trên DTO.
 
 :::tradeoff[Cắt vòng lặp JSON: `@JsonIgnore`, `@JsonBackReference`, `@JsonIdentityInfo` hay DTO]{level=mid}
-**Mọi API thật dùng DTO; mình chỉ chấp nhận trả entity ở prototype hoặc tool nội bộ.**
+**Mọi API thật dùng DTO; trả entity chỉ chấp nhận ở prototype hoặc tool nội bộ.**
 
-- `@JsonIgnore`, cặp `@JsonManagedReference`/`@JsonBackReference`: sửa nhanh nhất (một annotation), nhưng gắn định dạng API vào entity, mất một chiều quan hệ trong mọi response, và vẫn lộ mọi cột khác.
-- `@JsonIdentityInfo`: giữ cả hai chiều nhưng JSON khó dùng (lúc là object, lúc là id).
-- DTO: tốn thêm một lớp và một hàm map mỗi response. Đổi lại chỉ field cần thiết ra ngoài, đổi schema không vỡ API, không có proxy hay lazy loading lúc serialize, mỗi API chọn hình dạng JSON riêng. Có thể dùng DTO projection ngay ở tầng query, xem [bài 4](/posts/jpa-persistence-context-va-n-plus-1).
+| Cách | Được | Mất |
+| --- | --- | --- |
+| `@JsonIgnore`, `@JsonManagedReference`/`@JsonBackReference` | Nhanh nhất, một annotation | Gắn API vào entity, mất một chiều, vẫn lộ cột |
+| `@JsonIdentityInfo` | Giữ cả hai chiều | JSON lúc là object, lúc là id |
+| DTO | Chỉ field cần ra ngoài, đổi schema không vỡ API | Thêm một lớp và hàm map |
 :::
 
+::::deep[Thêm về DTO]
+- DTO không có proxy hay lazy loading lúc serialize, và mỗi API chọn hình dạng JSON riêng.
+- Có thể dùng DTO projection ngay ở tầng query, xem [bài 4](/posts/jpa-persistence-context-va-n-plus-1).
+::::
 ::::deep[Nâng cấp lên Jackson 3 (Spring Boot 4)]
 :::til[Jackson 3 đổi package nhưng `@JsonIgnore` vẫn ở chỗ cũ]{level=mid}
 Spring Boot 4 chuyển sang Jackson 3: phần lõi đổi package từ `com.fasterxml.jackson.core`/`databind` sang `tools.jackson.*` (ví dụ `com.fasterxml.jackson.databind.ObjectMapper` thành `tools.jackson.databind.ObjectMapper`, thường tạo qua `JsonMapper.builder()`).
@@ -725,12 +765,12 @@ Senior sẽ làm thêm:
 
 ## Ghi nhớ
 
-- Chọn được mapping cho từng quan hệ của schema E-Learning và giải thích vì sao User–Course không dùng `@ManyToMany`.
-- Giải thích được vì sao `repository.save()` với `@EmbeddedId` bắn thêm SELECT, và ba cách tránh.
-- Biết FK ghép sang `user_course` chặn được gì, không chặn được gì, và hai cách bù.
-- Giải thích được vì sao trả entity ra API gây lặp vô hạn, lộ `password` và lỗi proxy LAZY.
-- So sánh được `@JsonIgnore`, `@JsonBackReference`, `@JsonIdentityInfo` và DTO.
-
+- [ ] Chọn mapping cho từng quan hệ; User–Course có thuộc tính nên không dùng `@ManyToMany`.
+- [ ] `repository.save()` với `@EmbeddedId` bắn thêm SELECT; tránh bằng `persist`, `Persistable` hoặc `@Version`.
+- [ ] FK ghép sang `user_course` chặn ghi khi chưa đăng ký, không chặn bài sai khoá.
+- [ ] Tránh tên `order`, `user`; enum lưu `EnumType.STRING`.
+- [ ] Trả entity ra API: lặp vô hạn, lộ `password`, lỗi proxy LAZY.
+- [ ] `@JsonIgnore` chỉ cắt vòng; API thật trả DTO.
 ## Từ vựng tiếng Anh
 
 | Term | Phát âm | Nghĩa | Ví dụ câu dùng trong phỏng vấn |

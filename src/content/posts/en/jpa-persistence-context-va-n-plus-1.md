@@ -11,17 +11,17 @@ tags: [persistence-context, entity-lifecycle, dirty-checking, lazy-loading, n-pl
 
 > **ORM and JPA** series: [1. Entities and repositories](/en/posts/orm-va-jpa) · [2. Entity relationships](/en/posts/jpa-quan-he-va-persistence-context) · [3. The E-Learning schema, DTOs, JSON](/en/posts/jpa-anh-xa-e-learning-va-json) · **4. Persistence context and N+1** · [5. JPQL, @Transactional, locking](/en/posts/orm-va-jpa-phan-2)
 
-Once entities point at each other ([part 2](/en/posts/jpa-quan-he-va-persistence-context), [part 3](/en/posts/jpa-anh-xa-e-learning-va-json)), Hibernate does a lot behind your back: a changed field becomes an UPDATE without `save`, an endpoint listing 50 courses fires 51 SQL statements, and `LazyInitializationException` shows up out of nowhere. After this post you can explain the persistence context, dirty checking and flushing, and you can detect and fix N+1. Read [part 1](/en/posts/orm-va-jpa) (entities, repositories) and [part 2](/en/posts/jpa-quan-he-va-persistence-context) (entity relationships) first.
+Once entities point at each other ([part 2](/en/posts/jpa-quan-he-va-persistence-context), [part 3](/en/posts/jpa-anh-xa-e-learning-va-json)), Hibernate does a lot behind your back: a changed field becomes an UPDATE without `save`, listing 50 courses fires 51 SQL statements, and `LazyInitializationException` shows up out of nowhere. This post explains the persistence context, dirty checking and flushing, and how to detect and fix N+1. Read [part 1](/en/posts/orm-va-jpa) (entities, repositories) first.
 
 :::summary
-- The persistence context is a first-level cache tied to one transaction: one database row maps to exactly one Java object.
-- Four states: transient, managed, detached, removed. `merge` returns a **new** managed instance; the argument stays detached.
-- Dirty checking: change a managed entity and an UPDATE happens on flush, no `save` needed. A flush is not a commit.
-- Make every association LAZY and fetch deliberately per use case. EAGER is a static decision every screen pays for.
-- N+1: one query loads N parents, then N lazy queries load the association. Fix it with a fetch join, `@EntityGraph`, batch fetching or a DTO projection.
+- The persistence context is a per-transaction first-level cache: one row maps to exactly one object.
+- Four states: transient, managed, detached, removed; `merge` returns a **new** managed instance.
+- Dirty checking: change a managed entity and it's UPDATEd on flush, no `save`; flush isn't commit.
+- Make every association LAZY and fetch deliberately per use case; with EAGER every screen pays.
+- N+1: one query for N parents, then N lazy queries; fix with fetch join, `@EntityGraph`, batching, DTOs.
 - Trap #1: a collection `join fetch` with `Pageable` pages in memory; on a large table that's an OOM.
 
-**Picture it:** the persistence context is a librarian's desk. Files already checked out stay on the desk (no second trip to the archive), the librarian notes every edit, and only at the end of the day (commit) are the changes filed back.
+**Picture it:** a librarian's desk: checked-out files stay on the desk, edits are noted, and only at the end of the day (commit) are they filed back.
 :::
 
 ::::sheet
@@ -126,16 +126,18 @@ Step 5 throws `org.hibernate.LazyInitializationException: Could not initialize p
 
 ## 1. The persistence context and entity lifecycle
 
-**Key idea:** the persistence context is where Hibernate keeps the entities it manages during a transaction. Any change to a managed entity is written to the database automatically on flush.
+**Key idea:** managed entities live in the persistence context; any change to them reaches the database on flush.
 
-Senior interviews often ask about this. The examples use the `Course`, `Teacher` and `Tag` entities from [part 2](/en/posts/jpa-quan-he-va-persistence-context).
+The examples use the `Course`, `Teacher` and `Tag` entities from part 2.
 
 ### 1.1. What the persistence context is
 
-The **persistence context** is a memory area tied to an `EntityManager` (a `Session` in Hibernate terms), essentially a map from `(entity type, id)` to object. In Spring, by default it lives as long as **one transaction**. It guarantees two things:
+The **persistence context** is a map from `(entity type, id)` to object, tied to an `EntityManager` (a `Session` in Hibernate terms); in Spring it lives for **one transaction** by default.
 
-- **First-level cache**: calling `findById(1)` twice in the same transaction runs one SQL statement; the second call is served from the context.
-- **Identity**: within one context, a database row maps to exactly **one** object, so `em.find(Course.class, 1) == em.find(Course.class, 1)` is `true`.
+| Guarantee | Meaning |
+| --- | --- |
+| **First-level cache** | `findById(1)` twice in the same transaction runs one SQL statement |
+| **Identity** | One row maps to exactly **one** object: `em.find(Course.class, 1) == em.find(Course.class, 1)` is `true` |
 
 ### 1.2. The four entity states
 
@@ -160,16 +162,20 @@ stateDiagram-v2
 | **Removed** | Yes | Yes, scheduled for deletion | The DELETE runs on flush |
 ::::
 
-- `persist(entity)`: makes *that very object* managed.
-- `merge(entity)`: **copies** the state of the (usually detached) object onto a managed instance (loading it if needed) and **returns that instance**. The argument stays detached. A common bug: keep modifying the original object after merging.
+| Call | Result |
+| --- | --- |
+| `persist(entity)` | *That very object* becomes managed |
+| `merge(entity)` | **Copies** the (usually detached) object onto a managed instance (loading it if needed) and **returns that instance**; the argument stays detached |
+
+A common bug: keep modifying the original object after merging.
 
 :::pitfall[`save()` with an assigned id always runs `merge` and an extra SELECT]{level=senior}
-Spring Data's `save()` calls `persist` if the entity is "new" (null id, or null `@Version`), otherwise `merge`. If you **assign ids yourself** (say, UUIDs generated in the app), `save` always goes down the `merge` path and fires an extra SELECT before every INSERT. Fix: implement `Persistable<ID>` or add a `@Version` field.
+Spring Data's `save()` calls `persist` if the entity is "new" (null id, or null `@Version`), otherwise `merge`. **Assign ids yourself** (say, app-generated UUIDs) and `save` always merges, firing an extra SELECT before every INSERT. Fix: implement `Persistable<ID>` or add a `@Version` field.
 :::
 
 ### 1.3. Dirty checking and flushing
 
-When an entity is loaded, Hibernate keeps a **snapshot** (a copy of its initial state). On **flush**, it compares each field with the snapshot and issues an UPDATE for anything that changed. That's **dirty checking**.
+**Dirty checking:** on load, Hibernate keeps a **snapshot**; on **flush**, any field that differs from it becomes an UPDATE.
 
 ```java
 @Transactional
@@ -181,10 +187,10 @@ public void rename(long courseId, String newTitle) {
 }
 ```
 
-**Flush is not commit.** A flush sends SQL to the database but stays inside the current transaction; only the commit makes it durable and visible to others. A rollback after a flush still undoes everything.
+**Flush is not commit:** a flush sends SQL but stays inside the transaction; only commit makes it durable and visible to others. A rollback after a flush still undoes everything.
 
 - Calling `save()` on a managed entity is redundant (harmless, but misleading).
-- Accidentally changing a field on a managed entity (say, to "format" it for the response) is a **real database change**. One more reason to map to DTOs early.
+- Changing a managed entity to "format" the response is a **real database change**: one more reason to map to DTOs early.
 
 ::::deep[When flushes happen, updating every column, and the cost for big jobs]
 With the default `FlushMode.AUTO`, a flush happens:
@@ -204,20 +210,22 @@ Loading 10,000 entities in one transaction means 10,000 snapshots on the heap an
 
 ## 2. Lazy, eager and the N+1 problem
 
-**Key idea:** keep associations LAZY and fetch exactly what each use case needs. N+1 is the price of touching lazy associations in a loop; fix it by loading the association in batches or in the same SQL statement.
+**Key idea:** keep LAZY, fetch exactly what's needed; fix N+1 by loading associations in batches or in the same statement.
 
 ### 2.1. Lazy vs eager
 
-- **EAGER**: loading the entity loads the association too (via a JOIN or an extra query).
-- **LAZY**: the association is replaced by a **proxy** (a stand-in object, for `@ManyToOne`) or a **wrapper collection** (`PersistentBag`, `PersistentSet` for `@OneToMany`). Hibernate runs the query only when you access the data.
+| Mode | Behavior |
+| --- | --- |
+| **EAGER** | Loading the entity loads the association too (JOIN or extra query) |
+| **LAZY** | The association is a **proxy** (`@ManyToOne`) or **wrapper collection** (`PersistentBag`, `PersistentSet` for `@OneToMany`); the query runs on first access |
 
 :::tradeoff[LAZY vs EAGER for entity associations]{level=mid}
-Go LAZY everywhere, including `@ManyToOne`/`@OneToOne` (which default to EAGER). EAGER is a **static** decision applied to **every** use case: screens that need the teacher pay for it, and so do screens that don't. With JPQL, EAGER associations aren't joined; they're loaded with a separate query per row, which is N+1 in disguise. LAZY plus deliberate, per-use-case fetching keeps you in control.
+Go LAZY everywhere, including `@ManyToOne`/`@OneToOne` (which default to EAGER). EAGER is a **static** decision: screens that don't need the teacher pay too. With JPQL, EAGER isn't joined but loaded with a query per row, which is N+1.
 :::
 
-**`LazyInitializationException`**: you touched a lazy association after the persistence context closed, e.g. Jackson serializing `course.getTeacher().getName()` in the controller. The right fix is to fetch what you need inside the service (fetch join, entity graph, DTO projection), **not** to switch to EAGER or enable `open-in-view` (see [part 5 of the series](/en/posts/orm-va-jpa-phan-2)).
+**`LazyInitializationException`**: a lazy association touched after the context closed, e.g. Jackson serializing `course.getTeacher().getName()` in the controller. Fix it by fetching enough in the service, **not** with EAGER or `open-in-view` ([part 5 of the series](/en/posts/orm-va-jpa-phan-2)).
 
-This bug often slips past tests: `@Transactional` on a test keeps the session open until the test ends, so lazy loading still works there while production throws; see [the Spring Boot testing post](/en/posts/test-spring-boot-slice-va-testcontainers).
+It often slips past tests: `@Transactional` on a test keeps the session open, so lazy loading works there while production throws ([the Spring Boot testing post](/en/posts/test-spring-boot-slice-va-testcontainers)).
 
 ### 2.2. What N+1 is
 
@@ -231,9 +239,9 @@ public List<CourseSummary> listCourses() {
 }
 ```
 
-Each course triggers one more query for its teacher: **N+1** queries, so 50 rows means 51 database round trips. It's fast on localhost so nobody notices; in production, with network latency and concurrent traffic, it falls over.
+50 rows means 51 database round trips. Fast on localhost so nobody notices; in production, with network latency and concurrent traffic, it falls over.
 
-How to catch it: log SQL in development, turn on `hibernate.generate_statistics=true`, write tests that assert the statement count (*datasource-proxy* or *Hypersistence Utils* make that easy).
+Catch it: log SQL in development, `hibernate.generate_statistics=true`, tests asserting the statement count (*datasource-proxy* or *Hypersistence Utils*).
 
 ### 2.3. How to fix it
 
@@ -251,13 +259,13 @@ List<Course> findWithTeacherByStatus(@Param("status") CourseStatus status);
 List<Course> findByStatus(CourseStatus status);
 ```
 
-**3. Batch fetching**: still lazy, but many ids are grouped into one `WHERE id IN (...)`. N+1 becomes 1 + ceil(N/batch). Worth enabling by default as a safety net, or put `@BatchSize(size = 50)` on specific collections/entities.
+**3. Batch fetching**: still lazy, ids grouped into `WHERE id IN (...)`: N+1 becomes 1 + ceil(N/batch). Enable by default as a safety net, or put `@BatchSize(size = 50)` on specific collections/entities.
 
 ```yaml
 spring.jpa.properties.hibernate.default_batch_fetch_size: 50
 ```
 
-**4. DTO projection**: select only the columns you need, with no entities and no dirty checking. The fastest option for read-only screens.
+**4. DTO projection**: select only needed columns, no entities, no dirty checking; fastest for read-only screens.
 
 ```java
 public record CourseSummary(Long id, String title, String teacherName) {}
@@ -280,7 +288,7 @@ List<CourseSummary> findSummaries(@Param("status") CourseStatus status);
 :::
 
 :::pitfall[A collection `join fetch` with `Pageable` pages in memory]{level=senior}
-Hibernate can't apply `LIMIT` (each teacher is multiplied into several rows), so it loads everything and pages in memory, logging warning `HHH90003004`. On a large table that's an OOM (out of heap memory). Instead, query a page of ids first, then fetch-join by those ids; or rely on batch fetching (`@BatchSize`). [The cart and checkout post](/en/posts/gio-hang-va-dat-hang-spring) hits this exact warning on the admin orders page.
+Hibernate can't apply `LIMIT` (each teacher multiplies into several rows), so it loads everything and pages in memory, warning `HHH90003004`; on a large table that's an OOM. Instead, query a page of ids first then fetch-join by id, or use `@BatchSize`. [The cart and checkout post](/en/posts/gio-hang-va-dat-hang-spring) hits this exact warning on the admin orders page.
 :::
 
 ::::deep[Two more fetch-join gotchas with collections]
@@ -342,11 +350,12 @@ What a senior would add: return a `CourseSummary` (DTO projection) for read-only
 
 ## Remember
 
-- Can you explain the two guarantees of the persistence context, and how long it lives in Spring?
-- Do you know why changing the object after `merge` does nothing, and why `save()` with an assigned id adds a SELECT?
-- Can you explain why changing an entity without `save` still produces an UPDATE, and how a flush differs from a commit?
-- Can you name the four N+1 fixes and when to pick each?
-- Do you know why a collection `join fetch` with `Pageable` is dangerous, and what to do instead?
+- [ ] The two guarantees of the persistence context and how long it lives in Spring.
+- [ ] Why changing the object after `merge` does nothing; why `save()` with an assigned id adds a SELECT.
+- [ ] Why changing an entity without `save` still UPDATEs; how flush differs from commit.
+- [ ] Why every association should be LAZY, and the right fix for `LazyInitializationException`.
+- [ ] The four N+1 fixes and when to pick each.
+- [ ] Why a collection `join fetch` with `Pageable` is dangerous, and what to do instead.
 
 ## Useful phrases for interviews
 

@@ -11,20 +11,20 @@ tags: [nested-loop-join, hash-join, merge-join, table-partitioning, partition-pr
 
 > **Query optimization** series: [1. How SQL runs and reading execution plans](/en/posts/sql-chay-the-nao-va-execution-plan) · [2. PostgreSQL index lab on an airline dataset](/en/posts/explain-analyze-postgres-thuc-hanh) · **3. Join algorithms and partitioning**
 
-You write `JOIN`; the database decides **how** to combine the two tables: for the same `bookings JOIN tickets`, a nested loop takes 3.7 seconds and a hash join 0.7. After this post you'll recognize the three join algorithms in a plan, avoid the traps in writing joins, and know when to partition (split a big table into pieces) rather than shard.
+You write `JOIN`; the database decides **how** to combine the two tables: for the same `bookings JOIN tickets`, a nested loop takes 3.7 seconds and a hash join 0.7. This post helps you read the three join algorithms in a plan, avoid the traps in writing joins, and know when to partition (split a big table into pieces) rather than shard. The plans below are real PostgreSQL 16 and MySQL 8.4 output on the dataset from [part 2](/en/posts/explain-analyze-postgres-thuc-hanh) (2.1 million `bookings`, 3.1 million `tickets`).
 
-Read first: join syntax in [ERD, JOIN, GROUP BY](/en/posts/database-erd-join-group-by), indexes in [Indexes, EXPLAIN, N+1 and pagination](/en/posts/database-phan-3), and reading plans in [part 1](/en/posts/sql-chay-the-nao-va-execution-plan). The PostgreSQL 16 and MySQL 8.4 plans below are real output from my runs on the dataset from [part 2](/en/posts/explain-analyze-postgres-thuc-hanh) (2.1 million `bookings`, 3.1 million `tickets`).
+Read first: [ERD, JOIN, GROUP BY](/en/posts/database-erd-join-group-by) · [Indexes, EXPLAIN, N+1 and pagination](/en/posts/database-phan-3) · [part 1](/en/posts/sql-chay-the-nao-va-execution-plan).
 
 :::summary
-- Nested loop: for each outer row, look up the inner table. **Needs an index** on the inner join column; returns the first row immediately, good for `LIMIT`.
-- Hash join: build a hash table from the small input, probe it with the large one. **No index needed, but memory is**; short of it, it spills to disk (`Batches > 1`).
-- Merge join: walk two sorted inputs in step. PostgreSQL uses it all the time, **MySQL doesn't have it**.
+- Nested loop: each outer row looks up the inner table; **needs an inner index**, suits `LIMIT`.
+- Hash join: build from the small input, probe with the large; **needs memory**, else spills (`Batches > 1`).
+- Merge join: walk two sorted inputs in step; PostgreSQL uses it often, **MySQL doesn't have it**.
 - A condition on the right-hand table in `WHERE` turns a `LEFT JOIN` into an `INNER JOIN`.
-- Partitioning splits a table inside **one** server (read less, drop old data cheaply); sharding splits across **many** servers (more write capacity).
-- The #1 partitioning trap: PK/unique must include the partition key, and queries that don't filter on the key read every partition.
-- A table that's too big: climb the ladder query → index → archive → cache → replica → partition/shard → another database.
+- Partitioning splits a table inside **one** server; sharding splits across **many** for write capacity.
+- Partitioning traps: PK/unique must include the key; queries without the key read every partition.
+- A table that's too big: climb the ladder, from rewriting the query to another database.
 
-**Picture it:** a nested loop is looking up each word in a dictionary; a hash join is copying the short list onto a whiteboard and scanning the long list once; a merge join is two people running down two alphabetized lists together.
+**Picture it:** a nested loop looks up each word in a dictionary; a hash join copies the short list onto a whiteboard and scans the long list; a merge join is two people running down two alphabetized lists.
 :::
 
 ::::sheet
@@ -100,7 +100,7 @@ flowchart TD
 
 ## 1. Nested loop join
 
-**Key idea:** for each row of the outer table, find the matching rows in the inner table. Cost ≈ outer rows × the cost of one inner lookup, so the inner table needs an index on the join column.
+**Key idea:** each outer row finds its matches in the inner table; cost ≈ outer rows × one lookup, so the inner table needs an index on the join column.
 
 ```text
 for each row b in bookings where <conditions on b>:           -- outer
@@ -108,9 +108,7 @@ for each row b in bookings where <conditions on b>:           -- outer
         emit (b, t)
 ```
 
-- With an index, each lookup is a few pages. Without one, every outer row means a full scan of the inner table.
-- Works with any join condition (`<`, `BETWEEN`, `LIKE`).
-- Returns its first row almost immediately, which suits `LIMIT` well.
+Without an index, every outer row means a full scan of the inner table. Works with any join condition (`<`, `BETWEEN`, `LIKE`) and returns its first row almost immediately.
 
 Forcing PostgreSQL into a nested loop for the 132,789 bookings with `total_amount >= 500000`:
 
@@ -122,11 +120,11 @@ Nested Loop  (actual time=1.378..428.104 rows=196171 loops=1)
         Index Cond: (book_ref = b.book_ref)
 ```
 
-Each lookup takes only 0.002 ms, but multiplied by `loops=132789` that's about 270 ms. MySQL's block nested loop variant from before 8.0.20 has since been replaced by hash join (section 2).
+Each lookup is 0.002 ms; multiplied by `loops=132789` that's about 270 ms.
 
 ## 2. Hash join
 
-**Key idea:** the **build** phase reads the smaller input into a hash table keyed on the join column; the **probe** phase streams the larger input and looks each row up. Cost ≈ O(n + m), no index needed, but it needs memory.
+**Key idea:** **build** a hash table from the small input, **probe** it with the large one: O(n + m), no index needed, but it needs memory.
 
 ```mermaid
 flowchart LR
@@ -141,7 +139,7 @@ flowchart LR
   L -->|no| X["Discard"]
 ```
 
-Limits: equality conditions only (in PostgreSQL), and no row comes out until the build is finished.
+Equality conditions only (in PostgreSQL), and no row comes out until the build is finished.
 
 ```text
 Hash Join  (actual time=148.566..728.749 rows=196171 loops=1)
@@ -153,15 +151,15 @@ Hash Join  (actual time=148.566..728.749 rows=196171 loops=1)
               Filter: (total_amount >= '500000'::numeric)
 ```
 
-The `Hash` node is the build phase: 7 MB, and `Batches: 1` means it fit in memory. Lower `work_mem` (PostgreSQL's memory for each sort/hash step) to 1 MB and it becomes `Batches: 4  Memory Usage: 1772kB` with `temp written=327`: it spilled to disk.
+The `Hash` node (the build phase) uses 7 MB; `Batches: 1` means it fit in memory. Lower `work_mem` to 1 MB and it becomes `Batches: 4  Memory Usage: 1772kB` with `temp written=327`: it spilled to disk.
 
-:::pitfall[Hash joins need no index but do need memory, and work_mem applies per node]{level=senior}
-A nested loop **needs** an index on the inner join column; a hash join doesn't use an index to combine rows, and an index only helps when it filters an input. What a hash join needs is memory: exceed `work_mem` or `join_buffer_size` (MySQL) and it spills to disk (`Batches > 1`, `temp read/written`).
-
-`work_mem` is a limit **per Sort/Hash node** of every query (hashes also get `hash_mem_multiplier`, 2 by default since PostgreSQL 15). 200 connections × 3 nodes × 256 MB can exhaust the server's RAM, so raise it only for the reporting job: `SET LOCAL work_mem = '256MB'`.
+:::pitfall[work_mem applies per node]{level=senior}
+`work_mem` is a limit **per Sort/Hash node** of every query: 200 connections × 3 nodes × 256 MB can exhaust the server's RAM. Raise it only for the reporting job: `SET LOCAL work_mem = '256MB'`.
 :::
 
 ::::deep[Spilling to disk (Grace hash join), early filtering, the old block nested loop and MySQL's benchmark]
+**Index and memory.** A hash join doesn't use an index to combine rows; an index only helps when it filters an input. Exceed `work_mem` (PostgreSQL's memory for each sort/hash step) or `join_buffer_size` (MySQL) and it spills to disk (`Batches > 1`, `temp read/written`). Hash nodes also get `hash_mem_multiplier`, 2 by default since PostgreSQL 15.
+
 **Block nested loop (BNL).** When the inner table has no index, MySQL before 8.0.20 collects outer rows in a **join buffer** (`join_buffer_size`) and scans the inner table once per full buffer, comparing in memory. If `t1 JOIN t2` yields 10 rows, a plain nested loop typically scans `t3` 10 times; with a join buffer holding all 10 rows, it scans once.
 
 Since **MySQL 8.0.20, BNL has been replaced entirely by hash join**. Seeing `Using join buffer (Block Nested Loop)` means an old MySQL version.
@@ -175,9 +173,9 @@ Since **MySQL 8.0.20, BNL has been replaced entirely by hash join**. Seeing `Usi
 
 ## 3. Merge join
 
-**Key idea:** sort both inputs by the join key, then walk them side by side with two pointers. If both already come sorted from an index there's no sort, and PostgreSQL picks it when `ORDER BY` matches the join key.
+**Key idea:** two pointers walk two inputs sorted by the join key; if the order already comes from an index, there's no sort.
 
-The two pointers: advance whichever side has the smaller key, emit a joined row when they're equal.
+Advance whichever side has the smaller key, emit a joined row when they're equal. PostgreSQL picks it when `ORDER BY` matches the join key:
 
 ```sql
 SELECT b.book_ref, t.ticket_no
@@ -193,31 +191,40 @@ Limit  (actual time=0.014..61.773 rows=100000 loops=1)
         ->  Index Scan using tickets_book_ref_idx on tickets t  (actual time=0.008..20.103 rows=100000 loops=1)
 ```
 
-No Sort, no hash table, and it stops after 100,000 rows. Drop the `ORDER BY ... LIMIT` (count everything) and the planner goes back to a hash join.
+No Sort, no hash table, it stops after 100,000 rows; drop the `ORDER BY ... LIMIT` and it goes back to a hash join.
 
 :::pitfall[MySQL has no merge join; PostgreSQL uses it all the time]{level=mid}
-"Merge joins are rarely used because sorting is expensive" is only true of MySQL, because MySQL has **no** sort-merge join: only nested loops (plus variants such as batched key access) and, since 8.0.18, hash joins. PostgreSQL, SQL Server and Oracle pick merge joins fairly often: inputs already sorted by an index, a result that needs `ORDER BY` on the join key, or two inputs too big for a hash table. Look at the plan before carrying an observation from one database to another.
+MySQL only has nested loops and hash joins (since 8.0.18). Look at the plan before carrying an observation to another database.
 :::
+
+::::deep[When other databases pick a merge join]
+- MySQL has no sort-merge join; besides the plain nested loop it has variants such as batched key access.
+- PostgreSQL, SQL Server and Oracle pick merge joins fairly often: inputs already sorted by an index, a result that needs `ORDER BY` on the join key, or two inputs too big for a hash table.
+- Counting everything (no `LIMIT`) loses the early stop, so the hash join wins.
+::::
 
 ## 4. Comparison and a Java simulation
 
-**Key idea:** no algorithm always wins. Joining all of two large tables, the hash join is far faster; once the filter leaves few rows, it's practically a tie.
+**Key idea:** joining all of two large tables, the hash join is far faster; once the filter leaves few rows, it's practically a tie.
 
-Measured with `\timing` on PostgreSQL (warm cache, no parallelism):
-
-| Query | Hash join | Nested loop + index |
+| Query (`\timing`, warm cache, no parallelism) | Hash join | Nested loop + index |
 | --- | --- | --- |
 | 6% of bookings (`total_amount >= 500000`), ~196,000 result rows | 300–390 ms | ~395 ms |
 | All 2.1 million bookings × 3.1 million tickets | **685 ms** | **3,750 ms** |
 
 :::tradeoff[Nested loop, hash join or merge join]{level=senior}
-- **Nested loop**: small outer side, indexed inner side; first row immediately (good for `LIMIT` and paginated APIs); any join condition. A disaster when the outer side is larger than estimated or the inner index is missing.
-- **Hash join**: joining most of two large tables on an equality with no suitable index (reports, ETL). Needs memory; returns nothing until the build is done.
-- **Merge join** (PostgreSQL): both sides already ordered by the key or the result needs `ORDER BY` on it; light on memory. If it has to sort two large inputs, it usually loses to a hash join.
-- When a plan is bad, suspect a wrong row estimate before the algorithm.
+| | Good when | Fails when |
+| --- | --- | --- |
+| Nested loop | Small outer side, indexed inner side, `LIMIT` | Outer side larger than estimated, inner index missing |
+| Hash join | Joining most of two large tables on an equality | Not enough memory |
+| Merge join (PostgreSQL) | Already ordered by the key, result needs `ORDER BY` on it | Has to sort two large inputs |
+
+When a plan is bad, suspect a wrong row estimate before the algorithm.
 :::
 
 ::::deep[In-memory simulation in Java 21]
+**Choosing in detail.** A nested loop returns its first row immediately (good for paginated APIs) and handles any join condition. A hash join suits cases with no suitable index (reports, ETL), but returns nothing until the build is done. A merge join is light on memory; if it has to sort two large inputs, it usually loses to a hash join.
+
 A simulation with 200,000 persons and 2,000 countries makes the complexity visible. A nested loop without an index is two nested `for` loops, O(n × m); an index nested loop replaces the inner loop with a `TreeMap.get`, O(n log m). The merge join is two pointers over two sorted lists as in section 3 (the full version handles duplicate keys on both sides). The hash join:
 
 ```java
@@ -248,9 +255,9 @@ Inside a database the gaps are smaller, because the dominant cost is reading pag
 
 ## 5. Writing joins that are correct and fast
 
-**Key idea:** the optimizer orders the tables itself, so your job is to index the columns in `ON` and put conditions in the right place (`ON` or `WHERE`) for a `LEFT JOIN`.
+**Key idea:** the optimizer orders the tables itself; you index the columns in `ON` and put `LEFT JOIN` conditions in the right place.
 
-**ON vs WHERE.** With an `INNER JOIN`, both give the same result. With a `LEFT JOIN` it's a different story:
+**ON vs WHERE.** With an `INNER JOIN`, both give the same result; with a `LEFT JOIN` it's a different story:
 
 ```sql
 -- customers: An, Binh, Chi. orders: An has 1 PAID + 1 CANCELLED, Binh has 1 CANCELLED.
@@ -264,13 +271,15 @@ WHERE o.status = 'PAID';
 -- An | 10                                  → only customers with a PAID order
 ```
 
-The tell in a PostgreSQL plan: the second query shows a plain `Hash Join`, not a `Hash Left Join`, because the planner sees that `WHERE` removes every NULL row and downgrades it to an `INNER JOIN`.
+The second query's PostgreSQL plan shows a `Hash Join`, not a `Hash Left Join`: the planner has downgraded it to an `INNER JOIN`.
 
 :::pitfall[A condition on the right-hand table in WHERE turns a LEFT JOIN into an INNER JOIN]{level=mid}
-Customers without a PAID order have `o.status` = NULL, and `NULL = 'PAID'` isn't true, so their rows are dropped. This bug shows up the moment someone adds a status filter to an "all customers and their revenue" report. Conditions on the right-hand table belong in `ON`; put them in `WHERE` only when you really mean to filter (like `WHERE o.id IS NULL` to find customers with no orders).
+Customers without a PAID order have `o.status` = NULL, and `NULL = 'PAID'` isn't true, so they're dropped. Put it in `WHERE` only when you really mean to filter, like `WHERE o.id IS NULL` to find customers with no orders.
 :::
 
 ::::deep[Join order, hints and filtering by another table]
+**Common bug.** The `LEFT JOIN` + `WHERE` trap shows up the moment someone adds a status filter to an "all customers and their revenue" report. The planner spots that `WHERE` removes every NULL row, which is why it downgrades the join.
+
 **Join order.** PostgreSQL tries every order up to `join_collapse_limit` = 8 tables; from 12 tables it switches to GEQO (an approximate search algorithm), which can choose poorly. The advice "join the big table to the small table" is vague: the planner picks the build/outer side from the row counts **after filtering**. Hints (MySQL `/*+ JOIN_ORDER(...) */`, PostgreSQL `pg_hint_plan`) are a last resort.
 
 :::tradeoff[JOIN, IN/EXISTS or JOIN + DISTINCT to filter by another table]{level=mid}
@@ -283,9 +292,11 @@ Customers without a PAID order have `o.status` = NULL, and `NULL = 'PAID'` isn't
 
 ## 6. Case study: join decomposition
 
-**Key idea:** join decomposition splits one JOIN into several single-table queries combined in the application. It trades one round-trip and a consistent snapshot for per-entity caching and the freedom to split services; only worth it when a service or cache boundary forces it.
+**Key idea:** split a JOIN into single-table queries combined in the application; only worth it when a service or cache boundary forces it.
 
 ::::deep[The tag/post case study: the split queries and their cost versus one JOIN]
+Join decomposition trades one round-trip and a consistent snapshot for per-entity caching and the freedom to split services.
+
 **Context.** The "posts by tag" page runs `tag JOIN tag_post JOIN post WHERE tag.name = 'mysql'`; `post` is about to get its own database and is read very heavily. The split:
 
 ```sql
@@ -303,15 +314,16 @@ SELECT * FROM post WHERE id = ANY(:ids);                    -- MySQL: WHERE id I
 
 ## 7. Partitioning a table
 
-**Key idea:** partitioning splits one table's data into separate physical pieces that are still queried as a single table. It lets you read less and drop old data cheaply, but only when queries filter on the partition key.
+**Key idea:** separate physical pieces still queried as one table; it only pays off when queries filter on the partition key.
 
-**Vertical** partitioning splits columns (moving a long, rarely read `description` into a side table); **horizontal** partitioning splits rows by a **partition key**, e.g. `bookings` by month of `book_date`. This post is about the latter. **Pruning** is the planner skipping partitions that can't contain the rows you want.
+Here that means splitting rows by a **partition key** (e.g. `bookings` by month of `book_date`); **pruning** is the planner skipping partitions that can't contain the rows you want.
+
+**Partition or shard:**
 
 | | Partitioning | Sharding |
 | --- | --- | --- |
 | Scope | Pieces inside **one** server | Pieces across **many** servers |
-| Application | Doesn't need to know | Must know (or go through middleware such as Vitess or Citus) |
-| Main purpose | Read less (pruning), cheap removal of old data, per-piece maintenance | Spread write load and storage beyond one machine |
+| Purpose | Read less (pruning), cheap removal of old data | Spread write load and storage beyond one machine |
 | When the server dies | Every partition is gone | Only the shards on that server |
 
 An experiment on PostgreSQL with `bookings_p` partitioned by month (15 partitions):
@@ -335,23 +347,35 @@ CREATE INDEX ON bookings_p (book_date);        -- created on every partition
 | Removing July 2016 (64,981 rows) | `DELETE` 316 ms, generates WAL and dead tuples | `DETACH PARTITION` 2 ms |
 
 :::pitfall[On a partitioned table, PRIMARY KEY and UNIQUE must include the partition key]{level=senior}
-Uniqueness is only checked **within each partition**, so `PRIMARY KEY (book_ref)` fails with *must include all partitioning columns*. The PK becomes `(book_ref, book_date)`, and `book_ref` is **no longer guaranteed** unique across the table: two bookings with the same code in different months can both be inserted.
-
-Ways out: a partition key that's part of the natural key, globally unique ids (a sequence, UUIDv7), or a small side table that enforces global uniqueness. Foreign keys pointing at a partitioned table must reference the whole `(book_ref, book_date)`; MySQL doesn't support foreign keys on partitioned InnoDB tables at all.
+Uniqueness is only checked **within each partition**: `PRIMARY KEY (book_ref)` fails with *must include all partitioning columns*. The PK becomes `(book_ref, book_date)`, and `book_ref` is **no longer guaranteed** unique across the table.
 :::
 
 :::pitfall[Queries that don't filter on the partition key read every partition]{level=mid}
-Pruning only happens when `WHERE` has a condition on the partition key that the planner (or the executor, for run-time parameters) can use. Looking up by `book_ref` produces 15 Index Scans; 500 partitions means 500 index descents, plus planning time that grows with the partition count. Wrapping the key in a function (`WHERE date(book_date) = ...`) kills pruning too. Before partitioning, list the main queries: if most of them lack the key, don't partition.
+Looking up by `book_ref` produces 15 Index Scans; wrapping the key in a function (`WHERE date(book_date) = ...`) kills pruning too. If most main queries lack the key, don't partition.
 :::
 
-**Choose a partition key** by **distribution** (roughly even partitions, no "hot" partition) and **access pattern** (do the main queries filter on it?):
+**Choose a partition key** that gives roughly even partitions (no "hot" partition) and that the main queries filter on.
 
-- RANGE on time for data with a lifecycle. The same idea in NoSQL: a composite partition key `(channel_id, bucket)` where the bucket is a time window, so a busy channel's partition doesn't grow forever; see [Designing a Discord-style chat system](/en/posts/thiet-ke-he-thong-chat-discord).
-- LIST on tenant when queries always stay within one tenant.
-- HASH for even spread when there's no natural range.
+| Type | Use when |
+| --- | --- |
+| RANGE on time | Data has a lifecycle |
+| LIST on tenant | Queries always stay within one tenant |
+| HASH | You need even spread with no natural range |
 
-::::deep[MySQL partitioning limits, and Redis Cluster as a sharding example]
-MySQL partitioning supports RANGE, LIST, HASH, KEY and RANGE/LIST COLUMNS. Limits:
+**Partition first**; shard only when one node (even with read replicas) can't handle the write load or the data size.
+
+::::deep[Partitioning constraints, MySQL partitioning and Redis Cluster]
+**Partition or shard.** Partitioning: the application doesn't need to know, transactions and joins work as usual, but it does **not** add write capacity, RAM or storage beyond one machine. Sharding: the application must know (or go through middleware such as Vitess or Citus), and a failure only affects part of it; the cost is cross-shard transactions/joins that are very expensive or unavailable, a wrong shard key that nearly means starting over, and complex rebalancing. Partitioning also allows per-piece maintenance.
+
+**Vertical partitioning** splits columns (moving a long, rarely read `description` into a side table); this post only covers horizontal.
+
+**Global uniqueness.** With PK `(book_ref, book_date)`, two bookings with the same code in different months can both be inserted. Ways out: a partition key that's part of the natural key, globally unique ids (a sequence, UUIDv7), or a small side table that enforces global uniqueness. Foreign keys pointing at a partitioned table must reference the whole `(book_ref, book_date)`; MySQL doesn't support foreign keys on partitioned InnoDB tables at all.
+
+**Pruning.** Only happens when `WHERE` has a condition on the partition key that the planner (or the executor, for run-time parameters) can use. 500 partitions means 500 index descents, plus planning time that grows with the partition count. Before partitioning, list the main queries.
+
+**NoSQL.** The same idea as RANGE on time: a composite partition key `(channel_id, bucket)` where the bucket is a time window, so a busy channel's partition doesn't grow forever; see [Designing a Discord-style chat system](/en/posts/thiet-ke-he-thong-chat-discord).
+
+**MySQL partitioning** supports RANGE, LIST, HASH, KEY and RANGE/LIST COLUMNS. Limits:
 
 - At most **8,192** partitions per table since 5.6.7 (the often-quoted 1,024 is from older versions).
 - PK/unique keys must include every column in the partitioning expression: `PRIMARY KEY (id)` with `PARTITION BY RANGE (YEAR(created_at))` fails with error 1503.
@@ -360,20 +384,29 @@ MySQL partitioning supports RANGE, LIST, HASH, KEY and RANGE/LIST COLUMNS. Limit
 That's why many teams only use it for time-based log/event tables, to drop old data.
 
 Redis Cluster is a small, easy-to-observe example of sharding: keys hash into 16,384 slots split across the masters, clients get redirected with `MOVED`/`ASK`, and multi-key commands only work when the keys share a slot (hash tags); see [Redis: persistence, replication, Sentinel and Cluster](/en/posts/redis-persistence-replication-cluster).
-::::
-
-:::tradeoff[Partition or shard]{level=senior}
-- **Partition**: one server, no application changes, transactions and joins work as usual. Does **not** add write capacity, RAM or storage beyond one machine; when the server dies, everything is gone.
-- **Shard**: spreads write load and data across machines, and a failure only affects part of it. The cost: cross-shard transactions/joins are very expensive or unavailable, a wrong shard key nearly means starting over, rebalancing is complex.
-- Partition first; shard only when one node (even with read replicas) can't handle the write load or the data size.
-:::
 
 Choosing a shard key, four case studies and resharding without downtime are in [Sharding: choosing a shard key and resharding](/en/posts/sharding-chon-shard-key-va-resharding); when to switch to NoSQL, NewSQL or columnar storage altogether is in [Choosing a database: SQL, NoSQL, NewSQL](/en/posts/chon-database-sql-nosql-newsql).
+::::
 
 ## 8. Case study: what to do with a table that's too big
 
-**Key idea:** measure first, then climb one step at a time, moving up only when the current step isn't enough. Each step is more expensive and harder to undo than the one before.
+**Key idea:** measure first, and move up a step only when the current one isn't enough; each step is more expensive and harder to undo.
 
+| Step | Cost |
+| --- | --- |
+| 1. Rewrite the query | Next to nothing |
+| 2. Index | Slower writes, more storage |
+| 3. Archive | An archive job |
+| 4. Cache | Invalidation, stale data |
+| 5. Read replicas | Replication lag |
+| 6. Partition / shard | Unique-key constraints; sharding loses joins/transactions |
+| 7. A different database | Another system, data sync |
+
+**Example** (illustrative): `bookings` at 800 million rows and 600 GB, the "booking history" API's p95 up from 50 ms to 900 ms. The culprits were a deep `OFFSET` and a missing `(passenger_id, book_date)` index: steps 1–2 brought p95 back to 60 ms.
+
+In an interview: ask for numbers (size, read/write ratio, main queries, hot data) first; don't say "shard" right away.
+
+::::deep[What each step solves, and the rest of the example]
 | Step | Solves | Cost |
 | --- | --- | --- |
 | 1. Rewrite the query | Non-sargable predicates (conditions that can't use an index), `SELECT *`, deep `OFFSET`, N+1 | Next to nothing |
@@ -384,14 +417,11 @@ Choosing a shard key, four case studies and resharding without downtime are in [
 | 6. Partition / shard | Data lifecycle, pruning / write load beyond one node | Unique-key constraints, queries without the key; sharding loses joins/transactions |
 | 7. A different database | Analytics over the whole history | Another system, data sync (CDC: reading changes from the database's log and pushing them to another system) |
 
-**Example** (an illustrative scenario): `bookings` at 800 million rows and 600 GB, the "booking history" API's p95 up from 50 ms to 900 ms, the nightly report overrunning, and someone proposing to shard. The culprits were a deep `OFFSET` and a missing `(passenger_id, book_date)` index: steps 1–2 brought p95 back to 60 ms. 85% of the data was older than 18 months and only read by reports: monthly partitions to detach, reports moved to an analytics database. No sharding needed.
-
-:::tradeoff[Climb the ladder instead of jumping straight to sharding]{level=senior}
+- In the example, someone proposed sharding and the nightly report was overrunning. 85% of the data was older than 18 months and only read by reports: monthly partitions to detach, reports moved to an analytics database. No sharding needed.
 - Query, index: cheap, easy to undo, solve most incidents.
 - Archive, cache: shrink the hot data, at the cost of jobs and invalidation.
 - Replicas, partitions, shards, other databases: change the architecture (lag, schema constraints, operational cost) and are very hard to undo.
-- In an interview: ask for numbers (size, read/write ratio, main queries, hot data) and walk up the steps; don't say "shard" right away.
-:::
+::::
 
 ## Exercises
 
@@ -411,11 +441,12 @@ Safe batched deletion is covered in depth in [Deleting old data safely](/en/post
 
 ## Remember
 
-- Explain why a nested loop needs an index while a hash join needs memory, and read `Batches: 4`.
-- Know when PostgreSQL picks a merge join, and why that doesn't carry over to MySQL.
-- Write a `LEFT JOIN` with a filter on the right-hand table correctly.
-- Name the two costs of partitioning and how it differs from sharding.
-- Answer "what do you do with a huge table" with the ladder, starting by asking for numbers.
+- [ ] Nested loop needs an index, hash join needs memory; read `Batches: 4`.
+- [ ] `work_mem` applies per node; raise it only for the reporting job.
+- [ ] PostgreSQL uses merge joins; MySQL has none.
+- [ ] Conditions on the right-hand table of a `LEFT JOIN` go in `ON`.
+- [ ] Partitioning: the PK includes the key, queries must filter on it; only sharding adds write capacity.
+- [ ] A huge table: ask for numbers, then climb the ladder.
 
 ## Useful phrases for interviews
 

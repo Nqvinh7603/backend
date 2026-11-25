@@ -11,17 +11,17 @@ tags: [jpa, entity-relationships, mapped-by, owning-side, cascade, many-to-many]
 
 > Cụm bài **ORM và JPA**: [1. Entity và repository](/posts/orm-va-jpa) · **2. Quan hệ entity** · [3. Schema E-Learning, DTO, JSON](/posts/jpa-anh-xa-e-learning-va-json) · [4. Persistence context và N+1](/posts/jpa-persistence-context-va-n-plus-1) · [5. JPQL, @Transactional, locking](/posts/orm-va-jpa-phan-2)
 
-[Bài 1](/posts/orm-va-jpa) dựng entity cho từng bảng riêng lẻ; bài này cho các entity trỏ vào nhau. Đọc xong, bạn biết đặt khoá ngoại ở đâu, entity nào là owning side, `mappedBy` nghĩa là gì và cascade tới đâu thì an toàn. Nên đọc trước bài 1 và phần ERD, khoá ngoại trong cụm [Database](/posts/database-erd-join-group-by).
+[Bài 1](/posts/orm-va-jpa) dựng entity cho từng bảng riêng lẻ; bài này cho chúng trỏ vào nhau: FK đặt ở đâu, owning side là gì, `mappedBy` nghĩa là gì, cascade tới đâu thì an toàn. Nên đọc trước bài 1 và phần ERD, khoá ngoại trong cụm [Database](/posts/database-erd-join-group-by).
 
 :::summary
 - FK đặt ở phía "nhiều"; 1-1 đặt ở bảng phụ thuộc kèm `UNIQUE`; n-n cần bảng trung gian.
-- Owning side = bên giữ FK (`@JoinColumn`/`@JoinTable`); bên có `mappedBy` là inverse side. Hay bị gọi ngược.
-- Bẫy số 1: chỉ sửa phía `mappedBy` thì FK vẫn `null`. Dùng helper method cập nhật cả hai chiều.
+- Owning side = bên giữ FK (`@JoinColumn`/`@JoinTable`); bên có `mappedBy` là inverse side.
+- Bẫy số 1: chỉ sửa phía `mappedBy` thì FK vẫn `null`; helper method cập nhật cả hai chiều.
 - Mọi quan hệ để LAZY, fetch có chủ đích khi cần.
-- Cascade `ALL`/`orphanRemoval` chỉ cho composition thật (con không sống thiếu cha); không bao giờ cho `@ManyToMany`.
-- `@ManyToMany` dùng `Set`, không dùng `List`. Quan hệ cần thêm cột thì tách thành entity trung gian.
+- Cascade `ALL`/`orphanRemoval` chỉ cho composition thật; không bao giờ cho `@ManyToMany`.
+- `@ManyToMany` dùng `Set`, không `List`; cần thêm cột thì tách entity trung gian.
 
-**Hình dung:** FK giống tên chủ ghi trên giấy đăng ký xe. Danh sách xe trong sổ tay của chủ (`mappedBy`) chỉ để tra cứu; muốn đổi chủ thật thì phải sửa giấy đăng ký.
+**Hình dung:** FK là tên chủ trên giấy đăng ký xe; danh sách xe trong sổ tay của chủ (`mappedBy`) chỉ để tra cứu.
 :::
 
 ::::sheet
@@ -89,21 +89,21 @@ Cascade `ALL`/**`orphanRemoval`** chỉ cho composition thật (con không sốn
 
 ## 1. Quan hệ giữa các entity
 
-**Ý chính:** quan hệ trong Java phải khớp với khoá ngoại trong database; JPA cần biết bên nào giữ FK để ghi cột đó.
-
-Sau bài này: [bài 3](/posts/jpa-anh-xa-e-learning-va-json) áp các mapping vào schema E-Learning thật và xử lý vòng lặp JSON, [bài 4](/posts/jpa-persistence-context-va-n-plus-1) nói về persistence context và N+1, [bài 5](/posts/orm-va-jpa-phan-2) về JPQL, `@Transactional` và locking.
+**Ý chính:** quan hệ trong Java phải khớp với FK trong DB; JPA cần biết bên nào giữ FK để ghi cột đó.
 
 ### 1.1. Entity, attribute, relationship
 
-**Ý chính:** entity là thứ cần lưu (Teacher, Course), attribute là thông tin của nó (id, tên), relationship là liên hệ giữa các entity, gồm ba loại.
+Entity là thứ cần lưu (Teacher, Course), attribute là thông tin của nó (id, tên), relationship là liên hệ giữa các entity:
 
-- **One-to-One (1-1)**: mỗi sinh viên chỉ mượn một cuốn sách, mỗi cuốn chỉ cho một người mượn.
-- **One-to-Many (1-n)**: mỗi sinh viên mượn được nhiều cuốn.
-- **Many-to-Many (n-n)**: một sinh viên học nhiều lớp, một lớp có nhiều sinh viên.
+| Loại | Ví dụ |
+| --- | --- |
+| **One-to-One (1-1)** | Mỗi sinh viên mượn một cuốn sách, mỗi cuốn cho một người mượn |
+| **One-to-Many (1-n)** | Mỗi sinh viên mượn được nhiều cuốn |
+| **Many-to-Many (n-n)** | Một sinh viên học nhiều lớp, một lớp có nhiều sinh viên |
 
 ### 1.2. Biểu diễn trong database quan hệ
 
-**Ý chính:** các bảng nối nhau bằng foreign key (FK — cột trỏ tới primary key của bảng khác, DB không cho trỏ tới dòng không tồn tại). Loại quan hệ quyết định FK nằm ở đâu.
+Bảng nối nhau bằng foreign key (FK: cột trỏ tới primary key bảng khác, DB không cho trỏ tới dòng không tồn tại). Loại quan hệ quyết định FK nằm ở đâu.
 
 | Quan hệ | FK đặt ở đâu | Vì sao |
 | --- | --- | --- |
@@ -154,25 +154,21 @@ erDiagram
   }
 ```
 
-Student - Course bản chất là n-n, nhưng cần lưu thêm ngày đăng ký, thanh toán, tiến độ, nên bảng trung gian thành entity riêng `Enrollment` (cách làm phổ biến).
+Student - Course bản chất là n-n, nhưng cần lưu ngày đăng ký, thanh toán, tiến độ nên bảng trung gian thành entity riêng `Enrollment`.
 
 ### 1.3. Owning side và mappedBy (hay bị nói ngược)
 
-**Ý chính:** owning side là entity giữ FK (có `@JoinColumn`, hoặc `@JoinTable` với n-n); Hibernate chỉ nhìn bên này để ghi cột FK. Bên khai báo `mappedBy` là inverse side, chỉ để điều hướng trong Java.
-
-Giá trị của `mappedBy` là **tên field Java** ở entity bên kia, không phải tên cột.
+Owning side là entity giữ FK (`@JoinColumn`, hoặc `@JoinTable` với n-n); Hibernate chỉ nhìn bên này để ghi FK. Bên có `mappedBy` là inverse side, chỉ để điều hướng. Giá trị của `mappedBy` là **tên field Java** bên kia, không phải tên cột.
 
 :::pitfall[Thay đổi chỉ ở phía `mappedBy` không được ghi xuống DB]{level=mid}
-Hay gặp mô tả `mappedBy` là "chỉ định entity sở hữu mối quan hệ (entity không có khoá ngoại)". Ý về vị trí FK đúng, nhưng **thuật ngữ bị ngược**: theo đặc tả JPA, bên có `mappedBy` là *inverse side*, bên giữ FK mới là *owning side*.
+Hay gặp mô tả `mappedBy` là "chỉ định entity sở hữu mối quan hệ (entity không có khoá ngoại)": đúng vị trí FK nhưng **ngược thuật ngữ**. Theo đặc tả JPA, bên có `mappedBy` là *inverse side*, bên giữ FK là *owning side*.
 
-Nhầm chỗ này sinh bug kinh điển: chỉ gọi `teacher.getCourses().add(course)` mà không `course.setTeacher(teacher)` thì cột `teacher_id` vẫn `null`.
+Bug kinh điển: chỉ gọi `teacher.getCourses().add(course)` mà không `course.setTeacher(teacher)` thì `teacher_id` vẫn `null`.
 :::
 
 ### 1.4. Quan hệ 1-1
 
-**Ý chính:** đặt `@OneToOne` + `@JoinColumn` ở bảng phụ thuộc (`UserProfile`), `mappedBy` ở bảng chính (`User`). Dùng `@MapsId` để profile dùng chung primary key với user.
-
-Ví dụ: mỗi `User` có đúng một `UserProfile` (họ tên, ngày sinh).
+`@OneToOne` + `@JoinColumn` ở bảng phụ thuộc, `mappedBy` ở bảng chính. Ví dụ: mỗi `User` có đúng một `UserProfile` (họ tên, ngày sinh).
 
 ```java
 @Entity
@@ -207,22 +203,20 @@ public class UserProfile {
 }
 ```
 
-- `@JoinColumn(name = "user_id")` ở `UserProfile`: owning side, giữ FK tới `users`. `mappedBy = "user"` ở `User`: inverse side.
-- `CascadeType.ALL`: mọi thao tác trên `User` lan sang `UserProfile`, hợp lý vì profile thuộc về user.
-- Nhiều ví dụ dùng `FetchType.EAGER`. Mặc định của `@OneToOne` và `@ManyToOne` đúng là EAGER, nhưng nên **luôn đặt LAZY** rồi fetch khi cần (lý do ở [bài 4 của cụm](/posts/jpa-persistence-context-va-n-plus-1)).
-- Mẹo senior: với `@MapsId`, `user_profiles.user_id` vừa là PK vừa là FK: không cần cột id, index riêng, và tìm profile bằng `findById(userId)`.
+- `@JoinColumn(name = "user_id")` ở `UserProfile` là owning side, giữ FK tới `users`; `mappedBy = "user"` ở `User` là inverse side.
+- `CascadeType.ALL` hợp lý vì profile thuộc về user.
+- `@OneToOne` và `@ManyToOne` mặc định EAGER (nhiều ví dụ dùng `FetchType.EAGER`), nhưng nên **luôn đặt LAZY** ([bài 4 của cụm](/posts/jpa-persistence-context-va-n-plus-1)).
+- `@MapsId`: `user_profiles.user_id` vừa là PK vừa là FK, không cần cột id, index riêng; tìm profile bằng `findById(userId)`.
 
 ::::deep[Vì sao phía inverse của @OneToOne vẫn bị load ngay]
 :::pitfall[Phía inverse của `@OneToOne` không lazy được]{level=senior}
-Với `@OneToOne` hai chiều (`User.profile` có `mappedBy`, `UserProfile` giữ FK), phía inverse **không lazy được** trong Hibernate nếu không bật bytecode enhancement. Hibernate phải query để biết là `null` hay có object, nên load `User` luôn kéo thêm một query lấy `UserProfile`. Không thật sự cần điều hướng từ `User` thì bỏ hẳn field `profile`.
+Với `@OneToOne` hai chiều (`User.profile` có `mappedBy`, `UserProfile` giữ FK), phía inverse **không lazy được** nếu không bật bytecode enhancement: Hibernate phải query để biết `null` hay có object, nên load `User` luôn kéo thêm một query lấy `UserProfile`. Không cần điều hướng từ `User` thì bỏ hẳn field `profile`.
 :::
 ::::
 
 ### 1.5. Quan hệ 1-n
 
-**Ý chính:** `@ManyToOne` + `@JoinColumn` ở phía "nhiều" luôn là owning side; `@OneToMany(mappedBy)` ở phía "một". Helper `addCourse` ghi cả hai chiều để FK không `null`.
-
-Ví dụ: một `Teacher` dạy nhiều `Course`. FK `teacher_id` nằm ở bảng `courses`.
+`@ManyToOne` + `@JoinColumn` ở phía "nhiều" luôn là owning side; `@OneToMany(mappedBy)` ở phía "một". Ví dụ: `Teacher` dạy nhiều `Course`, FK `teacher_id` nằm ở `courses`. Helper `addCourse` ghi cả hai chiều để FK không `null`.
 
 ```java
 @Entity
@@ -257,13 +251,13 @@ public class Course {
 }
 ```
 
-- `@OneToMany` mặc định LAZY: `courses` chỉ được query khi gọi tới (`teacher.getCourses().size()`).
-- **`orphanRemoval = true`** khác `CascadeType.REMOVE`: nó xoá con khi con bị **gỡ khỏi collection**; `REMOVE` chỉ xoá con khi **xoá cha**. Dùng cho composition thật (`Order` - `OrderLine`).
+- `@OneToMany` mặc định LAZY: `courses` chỉ query khi gọi tới (`teacher.getCourses().size()`).
+- **`orphanRemoval = true`** xoá con khi con bị **gỡ khỏi collection**; `CascadeType.REMOVE` chỉ xoá con khi **xoá cha**. Dùng cho composition thật (`Order` - `OrderLine`).
 
 :::tradeoff[Cascade `ALL` vs chỉ `PERSIST`/`MERGE` trên `@OneToMany`]{level=mid}
-Nhiều ví dụ dùng `CascadeType.ALL` cho `Teacher.courses`. Nhưng `ALL` gồm cả `REMOVE`: xoá giảng viên là **xoá luôn mọi khoá học**, và nếu course cascade xuống enrollment thì mất luôn dữ liệu học viên.
+`CascadeType.ALL` cho `Teacher.courses` gồm cả `REMOVE`: xoá giảng viên là **xoá mọi khoá học**, course cascade xuống enrollment thì mất luôn dữ liệu học viên.
 
-Dữ liệu nghiệp vụ quan trọng thường chỉ cascade `PERSIST`/`MERGE`, hoặc không cascade. `ALL` (kèm `orphanRemoval`) chỉ hợp với composition thật, nơi con không tồn tại nếu thiếu cha (`Order` - `OrderLine`).
+Dữ liệu nghiệp vụ quan trọng chỉ cascade `PERSIST`/`MERGE`, hoặc không cascade. `ALL` (kèm `orphanRemoval`) chỉ cho composition thật, nơi con không sống thiếu cha.
 :::
 
 ::::deep[Bẫy @OneToMany một chiều không có @JoinColumn]
@@ -272,9 +266,7 @@ Dữ liệu nghiệp vụ quan trọng thường chỉ cascade `PERSIST`/`MERGE`
 
 ### 1.6. Quan hệ n-n
 
-**Ý chính:** owning side đặt `@ManyToMany` + `@JoinTable`, bên kia đặt `mappedBy`. Dùng `Set`, không cascade xoá; bảng trung gian cần thêm cột thì đổi sang entity riêng.
-
-Ví dụ kinh điển là `User` - `Address` (người ở nhiều địa chỉ, địa chỉ có nhiều người); pet project dùng `Course` - `Tag`.
+Owning side đặt `@ManyToMany` + `@JoinTable`, bên kia `mappedBy`. Ví dụ kinh điển là `User` - `Address` (người ở nhiều địa chỉ, địa chỉ có nhiều người); pet project dùng `Course` - `Tag`.
 
 ```java
 @Entity
@@ -305,14 +297,14 @@ public class Tag {
 ```
 
 - `@JoinTable`: `name` là bảng trung gian, `joinColumns` là FK về entity *đang đặt* `@JoinTable`, `inverseJoinColumns` là FK về entity còn lại.
-- **Không cascade `REMOVE`/`ALL` cho `@ManyToMany`**: xoá một course sẽ xoá luôn tag mà course khác đang dùng.
+- **Không cascade `REMOVE`/`ALL` cho `@ManyToMany`**: xoá course sẽ xoá luôn tag mà course khác đang dùng.
 
 :::pitfall[`@ManyToMany` kiểu `List` xoá rồi chèn lại toàn bộ bảng trung gian]{level=mid}
-**Dùng `Set`, không dùng `List`.** `List` không có `@OrderColumn` là một "bag" trong Hibernate: xoá một phần tử khiến Hibernate **xoá toàn bộ** dòng của entity đó trong bảng trung gian rồi chèn lại phần còn lại.
+**Dùng `Set`, không `List`.** `List` không có `@OrderColumn` là "bag": xoá một phần tử thì Hibernate **xoá toàn bộ** dòng của entity đó trong bảng trung gian rồi chèn lại phần còn lại.
 :::
 
 :::tradeoff[`@ManyToMany` vs entity trung gian riêng]{level=mid}
-`@ManyToMany` + `@JoinTable` đủ khi bảng trung gian chỉ có hai cột FK (`course_tags`). **Cần thêm cột** (ngày đăng ký, điểm...) thì chuyển sang entity riêng với hai `@ManyToOne`, như `Enrollment`. Đổi lại phải quản lý thêm một entity, nhưng lưu được thuộc tính của quan hệ và đặt unique constraint trên cặp FK.
+`@ManyToMany` + `@JoinTable` đủ khi bảng trung gian chỉ có hai cột FK (`course_tags`). **Cần thêm cột** (ngày đăng ký, điểm...) thì chuyển sang entity riêng với hai `@ManyToOne`, như `Enrollment`: thêm một entity phải quản lý, nhưng lưu được thuộc tính quan hệ và đặt unique constraint trên cặp FK.
 :::
 
 ::::deep[Code entity trung gian Enrollment]
@@ -339,7 +331,7 @@ public class Enrollment {
 
 ### 1.7. Bảng tổng hợp
 
-**Ý chính:** owning side luôn là bên mang thông tin cột (`@JoinColumn`, `@MapsId`, `@JoinTable`); inverse side luôn là `mappedBy`.
+Owning side luôn mang thông tin cột (`@JoinColumn`, `@MapsId`, `@JoinTable`); inverse side luôn là `mappedBy`.
 
 | Annotation | Owning side đặt gì | Inverse side đặt gì | Fetch mặc định |
 | --- | --- | --- | --- |
@@ -349,20 +341,24 @@ public class Enrollment {
 
 ## Bài tập
 
-Bài tập khai báo quan hệ làm trên schema E-Learning đầy đủ, nên lời giải nằm ở [bài 3, Bài 4](/posts/jpa-anh-xa-e-learning-va-json). Các bài tạo entity, repository và CRUD ở [bài 1](/posts/orm-va-jpa).
+Bài tập khai báo quan hệ dùng schema E-Learning đầy đủ, lời giải ở [bài 3, Bài 4](/posts/jpa-anh-xa-e-learning-va-json). Bài tạo entity, repository, CRUD ở [bài 1](/posts/orm-va-jpa).
 
 ### Đọc thêm
 
 ::::deep[Ba chủ đề nên tự đọc thêm]
 Nên tự tìm hiểu entity relationship (mục 1), **Filter** trong Spring (servlet filter chạy trước DispatcherServlet, dùng cho logging, trace id, xác thực) và **Dependency Injection** (xem [IoC và Dependency Injection](/posts/ioc-va-dependency-injection)).
+
+Sau bài này: [bài 3](/posts/jpa-anh-xa-e-learning-va-json) áp mapping vào schema E-Learning thật và xử lý vòng lặp JSON, [bài 4](/posts/jpa-persistence-context-va-n-plus-1) nói về persistence context và N+1, [bài 5](/posts/orm-va-jpa-phan-2) về JPQL, `@Transactional` và locking.
 ::::
 
 ## Ghi nhớ
 
-- Nói được FK đặt ở bảng nào cho 1-1, 1-n, n-n, và vì sao 1-1 cần `UNIQUE`.
-- Giải thích được vì sao chỉ `teacher.getCourses().add(course)` thì `teacher_id` vẫn `null`.
-- Biết khi nào cascade `ALL`/`orphanRemoval` an toàn, khi nào xoá nhầm dữ liệu.
-- Giải thích được vì sao `@ManyToMany` nên dùng `Set`, và khi nào tách thành entity trung gian.
+- [ ] FK đặt ở bảng nào cho 1-1, 1-n, n-n; vì sao 1-1 cần `UNIQUE`.
+- [ ] Owning side là bên giữ FK; `mappedBy` là inverse side, trỏ tên field bên kia.
+- [ ] Vì sao chỉ `teacher.getCourses().add(course)` thì `teacher_id` vẫn `null`.
+- [ ] Mọi quan hệ để LAZY; phía inverse của `@OneToOne` không lazy được.
+- [ ] Khi nào cascade `ALL`/`orphanRemoval` an toàn, khi nào xoá nhầm dữ liệu.
+- [ ] Vì sao `@ManyToMany` dùng `Set`, khi nào tách entity trung gian.
 
 ## Từ vựng tiếng Anh
 
